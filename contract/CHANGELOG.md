@@ -2,6 +2,16 @@
 
 Neueste oben. Je Abschnitt: was sich geändert hat, und was ein Client tun **muss** (Bruch, Frist) bzw. tun **darf** (neues Feld, neuer Weg). Regeln: [README.md](README.md).
 
+## api 16 · editorApi 1
+
+Synonyme, nur additiv:
+
+- **`GET /openthesaurus/synonyms` schreibt für Schweizer Bücher auf ss um** — dieselbe Regel wie die KI-Synonyme (`POST /jobs/synonym`): deutsches Buch mit Region CH/LI, dessen Text kein ß enthält. Wort und Hinweis werden umgeschrieben; fallen danach zwei Einträge oder ein Eintrag und das Suchwort zusammen, bleibt nur der erste. `gruppe` bleibt erhalten.
+- **`word` über 120 Zeichen** antwortet `200` mit leerer Liste, ohne Anfrage an OpenThesaurus (bisher wurde jeder String weitergereicht). Gleicher Deckel wie `POST /jobs/synonym`.
+- **Bundle:** `createSynonymController` öffnet auf ⌘⇧S den Picker direkt (das Zwischenmenü «Synonyme für …» entfällt, Thesaurus und KI laden sofort), bedient ihn mit ↑/↓ + Enter, stoppt Escape beim Picker (erreicht den Host nicht mehr) und ersetzt nichts, wenn an der Stelle inzwischen nicht mehr das Wort steht. Der Hotkey wirkt auch in Fenstern unter 768 px Breite, der Picker richtet sich am sichtbaren Band aus. Optionen und Signaturen bleiben gleich; die Klasse `.synonym-menu` bleibt im CSS.
+
+**Clients dürfen:** nichts tun. Der i18n-Schlüssel `synonym.menu.searchFor` wird nicht mehr abgefragt; ein Client, der Escape bei offenem Picker selbst abfängt, sieht es nicht mehr.
+
 ## api 15 · editorApi 1
 
 Ideen, nur additiv:

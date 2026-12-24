@@ -118,11 +118,13 @@
     <div class="table-scroll" x-show="adminUsageBehaviorJobs().length">
       <table class="data-table"
              x-data="sortableTable({ rows: () => adminUsageBehaviorJobs(), defaultKey: 'queued', defaultDir: 'desc', persistKey: 'admin.usage.behavior.jobs',
-               types: { queued: 'number', done: 'number', error: 'number', cancelled: 'number', successRate: 'number', medianSec: 'number', users: 'number' } })">
+               types: { queued: 'number', manual: 'number', automatic: 'number', done: 'number', error: 'number', cancelled: 'number', successRate: 'number', medianSec: 'number', users: 'number' } })">
         <thead>
           <tr>
             <th x-bind="sortTh('label')" x-text="$app.t('admin.usage.job.type')"></th>
             <th x-bind="sortTh('queued')" x-text="$app.t('admin.usage.behavior.col.queued')"></th>
+            <th x-bind="sortTh('manual')" :data-tip="$app.t('admin.usage.behavior.col.manualTip')" x-text="$app.t('admin.usage.behavior.col.manual')"></th>
+            <th x-bind="sortTh('automatic')" :data-tip="$app.t('admin.usage.behavior.col.automaticTip')" x-text="$app.t('admin.usage.behavior.col.automatic')"></th>
             <th x-bind="sortTh('done')" x-text="$app.t('admin.usage.behavior.col.done')"></th>
             <th x-bind="sortTh('error')" x-text="$app.t('admin.usage.behavior.col.error')"></th>
             <th x-bind="sortTh('cancelled')" x-text="$app.t('admin.usage.behavior.col.cancelled')"></th>
@@ -136,6 +138,8 @@
             <tr>
               <td x-text="j.label"></td>
               <td class="num" x-text="adminUsageInt(j.queued)"></td>
+              <td class="num" x-text="adminUsageInt(j.manual)"></td>
+              <td class="num" x-text="adminUsageInt(j.automatic)"></td>
               <td class="num" x-text="adminUsageInt(j.done)"></td>
               <td class="num" x-text="adminUsageInt(j.error)"></td>
               <td class="num" x-text="adminUsageInt(j.cancelled)"></td>

@@ -485,7 +485,6 @@ export const pageMethods = {
     // Seite muss weiterlaufen, damit `onDone` → `markPageChecked` den
     // Sidebar-Status aktualisiert (siehe lektorat.js startCheckPoll). Poll
     // räumt sich nach Job-Abschluss in job-helpers.js selbst auf.
-    this.closeSynonymMenu?.();
     this.closeSynonymPicker?.();
     this.closeFigurLookup?.();
     if (this.focusActive) this.exitFocusMode();

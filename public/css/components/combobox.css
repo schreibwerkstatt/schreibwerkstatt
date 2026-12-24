@@ -58,7 +58,7 @@
 .combobox-search {
   display: block;
   width: 100%;
-  padding: var(--pad-btn-compact);
+  padding: var(--pad-option);
   border: none;
   border-bottom: var(--border-thin) solid var(--color-border);
   background: var(--color-bg);
@@ -76,7 +76,7 @@
   overscroll-behavior: contain;
 }
 .combobox-option {
-  padding: var(--pad-btn-compact);
+  padding: var(--pad-option);
   cursor: pointer;
   font-size: var(--font-size-base);
   white-space: nowrap;
@@ -104,7 +104,7 @@
 .combobox-option--selected:hover { background: var(--color-accent-hover); }
 .combobox-empty {
   list-style: none;
-  padding: var(--pad-btn-compact);
+  padding: var(--pad-option);
   font-size: var(--font-size-base);
   color: var(--color-muted);
   font-style: italic;
@@ -169,7 +169,7 @@
   border: none;
   border-top: 1px solid var(--color-border);
   background: transparent;
-  padding: var(--pad-btn-compact);
+  padding: var(--pad-option);
   font-size: var(--font-size-base);
   color: var(--color-accent-text);
   cursor: pointer;

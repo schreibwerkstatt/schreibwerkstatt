@@ -9,6 +9,7 @@ const { setContext } = require('../lib/log-context');
 const logger = require('../logger');
 const { sessionEmail } = require('../lib/acl');
 const { hasPassword } = require('../db/user-credentials');
+const { trackStyleMarksChange } = require('../lib/style-marks-usage');
 
 const router = express.Router();
 const jsonBody = express.json();
@@ -244,7 +245,11 @@ router.patch('/settings', jsonBody, (req, res) => {
   })();
   // Sitzung mitziehen: /config liefert den Namen aus req.session.user.
   if (displayName !== undefined && req.session?.user) req.session.user.name = displayName;
-  res.json({ ok: true, ...toResponse(appUsers.getUser(email)) });
+  const updated = appUsers.getUser(email);
+  if (sm !== undefined) {
+    trackStyleMarksChange({ userEmail: email, before: appUsers.styleMarksOf(existing), after: appUsers.styleMarksOf(updated) });
+  }
+  res.json({ ok: true, ...toResponse(updated) });
 });
 
 // ── Onboarding („Erste Schritte") ────────────────────────────────────────────

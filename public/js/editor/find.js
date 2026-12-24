@@ -4,6 +4,7 @@
 // auf die Sub-Komponente, Root-Zugriffe via window.__app.
 
 import { getEditEl, attachReflow } from './utils.js';
+import { trackUsageEvent } from '../usage-event.js';
 import { collectMatches, createHighlightPair, rangeOf, matchStillValid, firstMatchFrom, revealRange, handleFindBarKeydown, handleReplaceKeydown } from './shared/text-find.js';
 
 // Match-Suche + Offset-Rückmapping + Highlight-Registrierung liegen in
@@ -186,6 +187,7 @@ export const editorFindCardMethods = {
       editEl.focus();
       const at = this.findIndex;
       document.execCommand('insertText', false, this.findReplace);
+      trackUsageEvent('find.replace', { editor: 'notebook', mode: 'one', count: 1 });
       // insertText setzt den Caret hinter den eingefügten Text: dort geht es
       // weiter — nicht am Seitenanfang (recomputeFindMatches setzt den Index
       // auf 0) und nicht im eingefügten Text, falls er den Suchbegriff enthält.
@@ -224,6 +226,7 @@ export const editorFindCardMethods = {
     }
     const app = window.__app;
     app?._markEditDirty?.();
+    if (count) trackUsageEvent('find.replace', { editor: 'notebook', mode: 'all', count });
     app?.setStatus?.(app.t('find.replacedAll', { n: count }), false, 3000);
     this.$nextTick(() => this.recomputeFindMatches());
   },

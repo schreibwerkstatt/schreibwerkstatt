@@ -9,7 +9,9 @@
 // Änderung diesem Buch — sonst sähe man nach dem Klick keine Wirkung, und ein
 // anderes Buch änderte sich still. Sonst die Benutzereinstellung (global).
 // Die Werkzeugleiste sperrt ihre Schalter in einem übersteuerten Buch ohnehin;
-// den Buch-Weg erreicht nur «Kategorie ausblenden».
+// den Buch-Weg erreicht nur «Kategorie ausblenden». Der Reiter «Regeln»
+// in «Mein Profil» schaltet ausgeblendete Kategorien gezielt global bzw. je
+// Buch wieder ein (saveGlobalStyleMarkPrefs / saveBookStyleMarkPrefs).
 
 import { sendJson } from '../../utils.js';
 import { normalizeStyleMarkPrefs } from '../../shared/style-analysis.js';
@@ -31,12 +33,17 @@ export async function saveStyleMarkPrefs(patch) {
   const bookId = window.Alpine.store('nav')?.selectedBookId;
   if (bookId && bookOverrides(isReadability ? 'readability' : 'styleMarks')) {
     const aids = normalizeWritingAids(shell.writingAids);
-    const next = isReadability
-      ? { ...aids, readability: !!patch.readability }
-      : { ...aids, styleMarks: _merge(aids.styleMarks, patch) };
-    await saveBookWritingAids(bookId, next);
+    if (isReadability) await saveBookWritingAids(bookId, { ...aids, readability: !!patch.readability });
+    else await saveBookStyleMarkPrefs(bookId, aids, patch);
     return;
   }
+  await saveGlobalStyleMarkPrefs(patch);
+}
+
+/** Benutzereinstellung (global) ändern, unabhängig vom offenen Buch. */
+export async function saveGlobalStyleMarkPrefs(patch) {
+  const shell = window.Alpine?.store('shell');
+  if (!shell) return;
   const before = normalizeStyleMarkPrefs(shell.styleMarksGlobal);
   const next = _merge(before, patch);
   setGlobalWritingPrefs({ styleMarks: next });
@@ -47,4 +54,12 @@ export async function saveStyleMarkPrefs(patch) {
     setGlobalWritingPrefs({ styleMarks: before });
     throw e;
   }
+}
+
+/** Stilmarkierungen eines Buchs ändern, dessen Übersteuerung sie schon trägt.
+ *  `aids` = ganzer Stand der Übersteuerung dieses Buchs (es muss nicht das
+ *  offene sein). Liefert den gespeicherten, normalisierten Stand. */
+export function saveBookStyleMarkPrefs(bookId, aids, patch) {
+  const a = normalizeWritingAids(aids);
+  return saveBookWritingAids(bookId, { ...a, styleMarks: _merge(a.styleMarks, patch) });
 }

@@ -356,3 +356,115 @@ test('chat.proposal: reason-Allowlist deckt genau die gemeldeten Gründe', () =>
   assert.deepEqual([...reported].filter(r => !allowed.has(r)), [], 'gemeldet, aber nicht erlaubt');
   assert.deepEqual([...allowed].filter(r => !reported.has(r)), [], 'erlaubt, aber nie gemeldet');
 });
+
+test('behaviorReport: Job-Herkunft trennt «von Hand» und «automatisch», Altläufe ohne trigger nur in queued', () => {
+  appUsers.createUser({ email: 'trig@ex.com' });
+  const rec = (meta) => recordUsageEvent({ userEmail: 'trig@ex.com', event: 'job.queued', meta });
+  rec({ type: 'motif-scan', trigger: 'user' });
+  rec({ type: 'motif-scan', trigger: 'cron' });
+  rec({ type: 'motif-scan', trigger: 'auto' });
+  rec({ type: 'motif-scan', trigger: 'chain' });
+  rec({ type: 'motif-scan' });
+  rec({ type: 'motif-scan', trigger: 'nachts' }); // ausserhalb der Spec: fällt weg
+  const j = behaviorReport(RANGE).jobs.find(x => x.type === 'motif-scan');
+  assert.equal(j.queued, 6);
+  assert.equal(j.manual, 1);
+  assert.equal(j.automatic, 3);
+});
+
+test('behaviorReport: Schreibzeit aller Clients aus writing_time, ohne Doppelzählung, Admins aussen vor, gleich Tab «Zeit»', () => {
+  const tt = require('../../db/time-tracking');
+  const { listTimeUsage } = require('../../db/admin-usage');
+  const { localIsoDate, isoAddDays } = require('../../lib/local-date');
+  const today = localIsoDate(new Date());
+  const range = { fromIso: `${today}T00:00:00.000Z`, toIso: `${isoAddDays(today, 1)}T00:00:00.000Z` };
+  const now = new Date().toISOString();
+  appUsers.createUser({ email: 'native@ex.com' });
+  appUsers.createUser({ email: 'web@ex.com' });
+  appUsers.createUser({ email: 'chef@ex.com', globalRole: 'admin' });
+  for (const [id, owner] of [[901, 'native@ex.com'], [902, 'native@ex.com'], [903, 'web@ex.com'], [904, 'chef@ex.com']]) {
+    db.prepare('INSERT INTO books (book_id, name, created_at, updated_at, owner_email) VALUES (?, ?, ?, ?, ?)').run(id, `B${id}`, now, now, owner);
+  }
+  const beat = (userEmail, bookId, seconds) => tt.recordHeartbeat('writing', { userEmail, bookId, date: today, hour: 10, seconds });
+  // Native App: nur Pings, keine editor.*-Events. Zwei Bücher = zwei Sitzungen.
+  beat('native@ex.com', 901, 300);
+  beat('native@ex.com', 901, 300);
+  beat('native@ex.com', 902, 120);
+  // Web: Pings plus Editor-Sitzung über dieselbe Zeit.
+  beat('web@ex.com', 903, 400);
+  recordUsageEvent({ userEmail: 'web@ex.com', event: 'editor.open', meta: { editor: 'notebook' } });
+  recordUsageEvent({ userEmail: 'web@ex.com', event: 'editor.close', meta: { editor: 'notebook', durationSec: 400 } });
+  beat('chef@ex.com', 904, 900);
+
+  const r = behaviorReport(range);
+  assert.deepEqual(r.writing, { totalSec: 1120, users: 2, sessions: 3, medianSessionSec: 400 });
+  assert.ok(r.editors.some(e => e.editor === 'notebook' && e.totalSec === 400), 'Editor-Zeit bleibt separat');
+
+  const sum = (items) => items.reduce((s, x) => s + x.writingSeconds, 0);
+  const from = range.fromIso, to = range.toIso;
+  assert.equal(r.writing.totalSec, sum(listTimeUsage({ from, to })));
+  const all = behaviorReport({ ...range, includeAdmins: true }).writing;
+  assert.deepEqual(all, { totalSec: 2020, users: 3, sessions: 4, medianSessionSec: 500 });
+  assert.equal(all.totalSec, sum(listTimeUsage({ from, to, includeAdmins: true })));
+});
+
+test('stylemarks.settings: nur bei Änderung, Stand danach je Kategorie, Buch-Reset', () => {
+  const { trackStyleMarksChange } = require('../../lib/style-marks-usage');
+  appUsers.createUser({ email: 'sm@ex.com' });
+  const base = { enabled: true, cats: { filler: true, weak: true, long: true, repeat: true }, sentenceMax: 30, repWindow: 30 };
+  assert.equal(trackStyleMarksChange({ userEmail: 'sm@ex.com', before: base, after: { ...base } }), false);
+  trackStyleMarksChange({ userEmail: 'sm@ex.com', before: base, after: { ...base, cats: { ...base.cats, weak: false }, sentenceMax: 40 } });
+  trackStyleMarksChange({ userEmail: 'sm@ex.com', bookId: null, before: undefined, after: undefined });
+  const rows = db.prepare("SELECT meta_json FROM usage_events WHERE user_email = 'sm@ex.com' AND event = 'stylemarks.settings'").all()
+    .map(r => JSON.parse(r.meta_json));
+  assert.deepEqual(rows, [{ scope: 'all', enabled: 'yes', filler: 'yes', weak: 'no', long: 'yes', repeat: 'yes', thresholds: 'yes' }]);
+});
+
+test('stylemarks.settings: erste Buch-Übersteuerung vergleicht die Schwellen mit der globalen Einstellung', () => {
+  const { trackStyleMarksChange } = require('../../lib/style-marks-usage');
+  appUsers.createUser({ email: 'sm-book@ex.com' });
+  const now = new Date().toISOString();
+  db.prepare('INSERT INTO books (book_id, name, created_at, updated_at, owner_email) VALUES (?, ?, ?, ?, ?)').run(911, 'B911', now, now, 'sm-book@ex.com');
+  const global = { enabled: true, cats: { filler: true, weak: true, long: true, repeat: true }, sentenceMax: 30, repWindow: 30 };
+  // Buch war «wie global» (before undefined): gleiche Schwellen → no, andere → yes.
+  trackStyleMarksChange({ userEmail: 'sm-book@ex.com', bookId: 911, before: undefined, after: { ...global }, global });
+  trackStyleMarksChange({ userEmail: 'sm-book@ex.com', bookId: 911, before: undefined, after: { ...global, repWindow: 60 }, global });
+  const rows = db.prepare("SELECT meta_json FROM usage_events WHERE user_email = 'sm-book@ex.com' AND event = 'stylemarks.settings' ORDER BY id").all()
+    .map(r => JSON.parse(r.meta_json).thresholds);
+  assert.deepEqual(rows, ['no', 'yes']);
+});
+
+test('behaviorReport: Werkzeug-Zeilen je Aktion (Stilmarkierung, Wörterbuch)', () => {
+  appUsers.createUser({ email: 'tools@ex.com' });
+  const rec = (event, meta) => recordUsageEvent({ userEmail: 'tools@ex.com', event, meta });
+  rec('stylemark.action', { action: 'open', kind: 'weak', rule: 'adverb', via: 'click' });
+  rec('stylemark.action', { action: 'open', kind: 'filler', via: 'keyboard' });
+  rec('stylemark.action', { action: 'remove', kind: 'filler' });
+  rec('dictionary.change', { action: 'add', scope: 'all' });
+  const tools = Object.fromEntries(behaviorReport(RANGE).tools.map(t => [t.event, t.count]));
+  assert.equal(tools['stylemark.action.open'], 2);
+  assert.equal(tools['stylemark.action.remove'], 1);
+  assert.equal(tools['dictionary.change.add'], 1);
+});
+
+// Die Werkzeug-Tabelle beschriftet jede Zeile über einen dynamisch gebauten Key
+// (admin-usage-behavior.js#adminUsageBehaviorTools) — das i18n-Gate sieht ihn
+// nicht. Darum hier: jede Zeile, die _tools aus dem Katalog bilden kann, hat
+// ihren Key in beiden Sprachen.
+test('Werkzeug-Tabelle: jede mögliche Zeile hat ihren i18n-Key in de und en', () => {
+  const { TOOL_EVENTS } = require('../../db/usage-events');
+  const { USAGE_EVENTS } = require('../../lib/usage-events');
+  const rows = [];
+  for (const event of TOOL_EVENTS) {
+    const meta = USAGE_EVENTS[event]?.meta;
+    assert.ok(meta, `${event} steht nicht im Katalog`);
+    const subs = [...(meta.source?.values || []), ...(meta.action?.values || [])];
+    if (!subs.length || !(meta.source || meta.action)) rows.push(event);
+    for (const sub of subs) rows.push(`${event}.${sub}`);
+  }
+  for (const lang of ['de', 'en']) {
+    const dict = JSON.parse(readFileSync(join(ROOT, 'public/js/i18n', `${lang}.json`), 'utf8'));
+    const missing = rows.filter(r => typeof dict[`admin.usage.behavior.tool.${r}`] !== 'string');
+    assert.deepEqual(missing, [], `${lang}.json: fehlende admin.usage.behavior.tool.*-Keys`);
+  }
+});

@@ -377,7 +377,10 @@ module.exports = {
       'x-clients': MAC,
       'x-contract-untested': 'Proxy auf OpenThesaurus (externer Dienst).',
       summary: 'Synonyme aus OpenThesaurus',
-      parameters: [query('word', str()), query('book_id', int(), 'Buch: bestimmt die Sprache (nur Deutsch) und verlangt mindestens Rolle lektor.')],
+      parameters: [
+        query('word', str(), 'Höchstens 120 Zeichen; ein längeres «Wort» liefert eine leere Liste ohne Abruf.'),
+        query('book_id', int(), 'Buch: bestimmt die Sprache (nur Deutsch), die Schweizer Schreibung (ss statt ß, wie bei den KI-Synonymen) und verlangt mindestens Rolle lektor.'),
+      ],
       responses: {
         200: json(ref('SynonymList')),
         403: error(['NO_BOOK_ACCESS', 'INSUFFICIENT_ROLE']),

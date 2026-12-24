@@ -32,9 +32,13 @@ import { XREF_SEL } from '../../xrefs/xref-html.js';
 import { DIAGRAM_SEL } from '../../diagram/mermaid-html.js';
 import { TABLE_SEL } from '../../table/table-html.js';
 import { MSG_THREAD_SEL } from '../../messages/msg-html.js';
+import { WORD_POPOVER_SEL } from '../../word-popover/word-popover.js';
 
 /** Highlight-Name je Kategorie (CSS: css/editor/notebook/style-marks.css). */
 export const STYLE_HL = Object.freeze(Object.fromEntries(STYLE_KINDS.map(k => [k, 'style-' + k])));
+// Entfernte Wiederholung (Abstand über REP_NEAR, `hit.near === false`): eigene,
+// blasse Ebene — das Auge soll an den nahen Paaren hängen bleiben.
+export const STYLE_HL_REPEAT_FAR = 'style-repeat-far';
 
 // Wort-Kategorien in Vorrang-Reihenfolge: steht ein Wort in mehreren (Füllwort
 // und Adverb), zeigt es nur die erste.
@@ -44,7 +48,8 @@ const PRIO_LONG = -22;
 
 // Block-Einteilung wie entities.js/htmlToBlockLines.
 const BLOCK_SEL = 'p,div,h1,h2,h3,h4,h5,h6,li,ul,ol,dl,dt,dd,blockquote,pre,figure,figcaption,table,caption,tr,td,th';
-const SKIP_SEL = [TABLE_SEL, MSG_THREAD_SEL, DIAGRAM_SEL, CITE_SEL, XREF_SEL].join(',');
+// WORD_POPOVER_SEL: offener LanguageTool-/Stil-Popover ist eine Insel im Editor, kein Text.
+const SKIP_SEL = [TABLE_SEL, MSG_THREAD_SEL, DIAGRAM_SEL, CITE_SEL, XREF_SEL, WORD_POPOVER_SEL].join(',');
 
 const BAND_MARGIN_PX = 200;
 // Kontext für das Wiederholungsfenster: Nachbarblöcke, bis so viele Zeichen je
@@ -58,20 +63,28 @@ const LEKTORAT_HL_PREFIX = 'lektorat-live-';
 const LEKTORAT_HL_SKIP = 'lektorat-live-active';
 
 let _hl = null;
+let _hlFar = null;
 
 function _ensureHighlights() {
   if (!highlightRegistry()) return false;
   if (!_hl) {
     _hl = {};
     for (const k of STYLE_KINDS) _hl[k] = registerHighlight(STYLE_HL[k], { priority: k === 'long' ? PRIO_LONG : PRIO_WORD });
+    _hlFar = registerHighlight(STYLE_HL_REPEAT_FAR, { priority: PRIO_WORD });
   }
   return true;
+}
+
+/** Highlight, in dem eine Marke steht. */
+function _hlOf(kind, hit) {
+  return kind === 'repeat' && hit?.near === false ? _hlFar : _hl[kind];
 }
 
 /** Alle Stilmarken entfernen. */
 export function clearStyleMarks() {
   if (!_hl) return;
   for (const k of STYLE_KINDS) _hl[k]?.clear();
+  _hlFar?.clear();
 }
 
 // ── Band ────────────────────────────────────────────────────────────────────
@@ -195,11 +208,12 @@ function _overlaps(a, b) {
  * Band einsammeln, analysieren, markieren.
  * @param {Element} editEl  Notebook-Edit-Container.
  * @param {object} opts  { prefs (normalisiert), language, extraStopwords: Set,
+ *   ignoreKeys: Set (je Buch ignorierte Grundformen, optional),
  *   repetitionKey (Grundform-Schlüssel, optional), draw: bool }
  * @returns {{ marks: Array<{kind, range, hit, block}>, blocks: Array<{el, text}> }}
  *   `draw: false` sammelt nur die Blöcke (Abnehmer ohne Markierung).
  */
-export function renderStyleMarks(editEl, { prefs, language, extraStopwords, repetitionKey = null, draw = true } = {}) {
+export function renderStyleMarks(editEl, { prefs, language, extraStopwords, ignoreKeys = null, repetitionKey = null, draw = true } = {}) {
   clearStyleMarks();
   if (!editEl) return { marks: [], blocks: [] };
   const kids = editEl.children;
@@ -221,7 +235,7 @@ export function renderStyleMarks(editEl, { prefs, language, extraStopwords, repe
   const bandStart = bandBlocks.length ? bandBlocks[0].start : 0;
   const bandEnd = bandBlocks.length ? bandBlocks[bandBlocks.length - 1].end : 0;
   const hits = analyzeStyleText(runs.text, {
-    language, cats: prefs.cats, sentenceMax: prefs.sentenceMax, repWindow: prefs.repWindow, extraStopwords, repetitionKey,
+    language, cats: prefs.cats, sentenceMax: prefs.sentenceMax, repWindow: prefs.repWindow, extraStopwords, ignoreKeys, repetitionKey,
   }).filter(h => h.end > bandStart && h.start < bandEnd);
 
   // Ein Wort, eine Kategorie (Vorrang WORD_KINDS).
@@ -271,7 +285,7 @@ export function renderStyleMarks(editEl, { prefs, language, extraStopwords, repe
         range.setEnd(p.endNode, p.endOffset);
       } catch { continue; }
       if (kind !== 'long' && foreign.some(f => _overlaps(range, f))) continue;
-      _hl[kind].add(range);
+      _hlOf(kind, list[i]).add(range);
       marks.push({ kind, range, hit: list[i], block: blockOfOffset(list[i].start) });
     }
   }
@@ -310,7 +324,7 @@ export function pruneStyleMarksAtCaret(marks) {
           || (pos < 0 && adjacent(node, off, r.startContainer, r.startOffset));
       } catch { touches = true; }
     }
-    if (touches) _hl[m.kind]?.delete(m.range);
+    if (touches) _hlOf(m.kind, m.hit)?.delete(m.range);
     else keep.push(m);
   }
   return keep;

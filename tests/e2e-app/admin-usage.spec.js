@@ -84,6 +84,7 @@ test('Verhalten mit Daten: Vorschlaege, Jobs, nie geoeffnete Funktionen, Kohorte
       jobs: [{ type: 'check', queued: 3, done: 2, error: 1, cancelled: 0, users: 1, medianSec: 40 }],
       proposals: [{ chat: 'plot', kind: 'beat_update', applied: 3, discarded: 1, reopened: 0, undone: 0, users: 1 }],
       lektorat: { runs: 1, users: 1, shown: 10, selected: 6, applied: 5, skipped: 1 },
+      writing: { totalSec: 7200, users: 3, sessions: 4, medianSessionSec: 1500 },
       editors: [{ editor: 'focus', opens: 2, users: 1, sessions: 2, medianSec: 900, totalSec: 1800 }],
       hours: Array.from({ length: 24 }, (_, h) => (h === 9 ? 2 : 0)),
       tools: [{ event: 'dictation.start', count: 4, users: 1 }],
@@ -100,6 +101,10 @@ test('Verhalten mit Daten: Vorschlaege, Jobs, nie geoeffnete Funktionen, Kohorte
   await expect(pane.locator('tr.admin-usage-row--muted').first()).toBeVisible();
   await expect(pane.locator('tr', { hasText: 'neu@test.dev' })).toBeVisible();
   await expect(pane.locator('canvas').first()).toBeVisible();
+  // Schreibzeit aller Clients als eigene Kacheln, Editor-Tabelle als «nur Web-App».
+  await expect(pane.locator('.overview-tile', { hasText: /Schreibsitzungen|Writing sessions/ })).toContainText('4');
+  await expect(pane.locator('.overview-tile', { hasText: /Personen mit Schreibzeit|People with writing time/ })).toContainText('3');
+  await expect(pane.getByText(/nur Web-App|web app only/)).toBeVisible();
   // Dritter Teil (admin-usage-behavior-flow): Werkzeuge, Abschnitts-Besuche, Reibung.
   await expect(pane.locator('tr', { hasText: /Ideen zum Abschnitt|Ideas for the section/ })).toContainText('7');
   await expect(pane.locator('tr', { hasText: 'leserin@test.dev' })).toContainText('25 %');

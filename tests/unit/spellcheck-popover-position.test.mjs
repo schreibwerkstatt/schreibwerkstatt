@@ -3,7 +3,7 @@
 // an die Oberkante des Sichtbereichs (= aufs Wort) geklemmt.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { placeVertical } from '../../public/js/cards/editor-spellcheck/position.js';
+import { placeVertical } from '../../public/js/word-popover/position.js';
 
 // Popover-Attrappe: Hoehe = min(natuerliche Hoehe, gesetzte max-height).
 function fakeEl(height) {
@@ -71,7 +71,7 @@ test('Remount setzt eine alte Kappung zurueck', () => {
 // hat links 5px Rahmen: ohne clientLeft/clientTop sass der Popover um die
 // Rahmenbreite neben dem Wort.
 test('Scroll-Host mit Rahmen: Popover sitzt buendig unter dem Wort', async () => {
-  const { positionPopover } = await import('../../public/js/cards/editor-spellcheck/position.js');
+  const { positionPopover } = await import('../../public/js/word-popover/position.js');
   const saved = { window: globalThis.window, document: globalThis.document };
   globalThis.window = { innerHeight: 800, innerWidth: 1200 };
   globalThis.document = { body: {} };

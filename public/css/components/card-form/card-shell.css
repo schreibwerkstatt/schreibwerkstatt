@@ -161,7 +161,12 @@
   color: var(--color-muted);
   line-height: 1.4;
 }
-.card-subline .save-indicator { margin-left: 0; }.card-header-aside {
+/* Ganzzahlige Zeilenhöhe: 1.4 × 11 px ergäbe 15,4 px, der Browser rundet den
+   Abstand über der Schrift ab, und «gespeichert …» sässe höher als die
+   Umfangs-Badges daneben (10 px × 1.4 = 14 px). 16 px lässt bei Inter 11 px
+   oben und unten je 1 px. Gegated: tests/e2e-app/notebook-subline-baseline.spec.js. */
+.card-subline .save-indicator { margin-left: 0; line-height: 16px; }
+.card-header-aside {
   display: flex;
   align-items: center;
   gap: var(--space-14);

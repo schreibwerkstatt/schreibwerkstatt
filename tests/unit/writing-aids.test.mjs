@@ -2,7 +2,9 @@
 // Übersteuerung und Verrechnen mit der globalen Einstellung.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeWritingAids, hasWritingAids, resolveWritingAids } from '../../public/js/shared/writing-aids.js';
+import {
+  normalizeWritingAids, hasWritingAids, resolveWritingAids, withRepeatIgnore, normalizeRepeatIgnore, REPEAT_IGNORE_MAX,
+} from '../../public/js/shared/writing-aids.js';
 
 const GLOBAL = {
   nameAutocomplete: true,
@@ -60,4 +62,37 @@ test('resolveWritingAids: Buch schaltet an, was global aus ist', () => {
   assert.equal(eff.nameAutocomplete, true);
   assert.equal(eff.styleMarks.readability, true);
   assert.equal(eff.styleMarks.enabled, false);
+});
+
+test('repeatIgnore: kleingeschrieben, NFC, ohne Doppelte, neueste zuletzt, gedeckelt', () => {
+  const nfd = 'Ka\u0308rtchen';
+  assert.deepEqual(normalizeRepeatIgnore(['Kunst', ' kunst ', nfd, '', 7, 'x'.repeat(61), 'Board']), ['kunst', 'kärtchen', 'board']);
+  assert.deepEqual(normalizeRepeatIgnore(['a', 'b', 'a']), ['b', 'a']);
+  const many = Array.from({ length: REPEAT_IGNORE_MAX + 5 }, (_, i) => 'w' + i);
+  const n = normalizeRepeatIgnore(many);
+  assert.equal(n.length, REPEAT_IGNORE_MAX);
+  assert.equal(n.at(-1), 'w' + (REPEAT_IGNORE_MAX + 4));
+  assert.deepEqual(normalizeWritingAids({ repeatIgnore: [] }), {});
+  assert.deepEqual(normalizeWritingAids({ repeatIgnore: 'kunst' }), {});
+});
+
+test('repeatIgnore: hinzufügen/entfernen lässt die übrigen Schlüssel stehen', () => {
+  const base = { readability: false, styleMarks: { enabled: true } };
+  const a = withRepeatIgnore(base, 'Kunst', true);
+  assert.deepEqual(a.repeatIgnore, ['kunst']);
+  assert.equal(a.readability, false);
+  assert.equal(a.styleMarks.enabled, true);
+  assert.deepEqual(withRepeatIgnore(a, 'kunst', true).repeatIgnore, ['kunst']);
+  const b = withRepeatIgnore(a, 'kunst', false);
+  assert.equal('repeatIgnore' in b, false);
+  assert.equal(b.readability, false);
+});
+
+test('repeatIgnore: zählt nicht als Übersteuerung, kommt aber in die wirksamen Werte', () => {
+  assert.equal(hasWritingAids({ repeatIgnore: ['kunst'] }), false);
+  assert.equal(hasWritingAids({ repeatIgnore: ['kunst'], readability: true }), true);
+  const eff = resolveWritingAids(GLOBAL, { repeatIgnore: ['kunst'] });
+  assert.deepEqual(eff.repeatIgnore, ['kunst']);
+  assert.equal(eff.styleMarks.repWindow, 50, 'Stilmarkierungen bleiben global');
+  assert.deepEqual(resolveWritingAids(GLOBAL, {}).repeatIgnore, []);
 });

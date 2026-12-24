@@ -14,7 +14,7 @@ import { fetchJson } from '../../utils/net.js';
 import { tFetchError } from '../../i18n.js';
 import { normalizeStyleMarkPrefs } from '../../shared/style-analysis.js';
 import { normalizeWritingAids } from '../../shared/writing-aids.js';
-import { saveBookWritingAids } from '../../writing-aids.js';
+import { saveBookWritingAids, rememberBookWritingAids, knownBookWritingAids } from '../../writing-aids.js';
 
 const _tri = (v) => (v === true ? 'on' : v === false ? 'off' : 'global');
 const _fromTri = (v) => (v === 'on' ? true : v === 'off' ? false : undefined);
@@ -58,10 +58,26 @@ export const writingAidsMethods = {
     });
   },
 
+  /** Was gespeichert wird: das Formular plus die Ignorier-Liste der
+   *  Wortwiederholung. Die ist kein Feld des Reiters (Editor-Aktion «In diesem
+   *  Buch ignorieren», Reiter «Regeln» im Profil), liegt aber im selben JSON, und
+   *  der PUT ersetzt den ganzen Stand. Genommen wird der zuletzt bekannte Stand
+   *  (writing-aids.js-Cache), nicht der beim Öffnen: ein Wort, das der Editor
+   *  ignoriert, während der Reiter offen ist, bleibt so erhalten. Nicht Teil von
+   *  _aidsSnapshot — der ist die Vergleichsform für «ungespeichert». */
+  _aidsPayload(bookId) {
+    const ignore = knownBookWritingAids(bookId)?.repeatIgnore;
+    const snap = this._aidsSnapshot();
+    return ignore?.length ? { ...snap, repeatIgnore: ignore } : snap;
+  },
+
   async loadBookWritingAidsForm(bookId) {
     this.bookAidsLoaded = false;
     try {
       const data = await fetchJson(`/me/books/${encodeURIComponent(bookId)}/writing-aids`);
+      // Auch für den Editor: der frische Stand trägt die Ignorier-Liste, die
+      // saveWritingAids mitschickt.
+      rememberBookWritingAids(bookId, data?.writing_aids);
       if (!this._isFormBook(bookId)) return;
       this._applyWritingAidsForm(data?.writing_aids);
     } catch (e) {
@@ -76,7 +92,7 @@ export const writingAidsMethods = {
     this.aidsError = '';
     const sent = this._snapKey('aids');
     try {
-      const saved = await saveBookWritingAids(bookId, this._aidsSnapshot());
+      const saved = await saveBookWritingAids(bookId, this._aidsPayload(bookId));
       if (this._isFormBook(bookId)) this._settleSave('aids', sent, () => this._applyWritingAidsForm(saved));
       this.aidsSaved = true;
       this._flash('aidsSaved');

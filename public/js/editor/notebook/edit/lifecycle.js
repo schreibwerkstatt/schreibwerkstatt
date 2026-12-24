@@ -83,7 +83,6 @@ export const lifecycleMethods = {
     app.conflictResolution = null;
     app.pageEditorFullscreen = false;
     app.pageEditorFitWidth = false;
-    app.closeSynonymMenu?.();
     app.closeSynonymPicker?.();
     app.closeFigurLookup?.();
   },

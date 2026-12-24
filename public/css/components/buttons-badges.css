@@ -1,8 +1,11 @@
 @layer components {
 /* === Buttons === */
+/* Rand 1px wie Input/Select/Combobox-Trigger: nebeneinander gleich hoch auch in
+   WebKit auf HiDPI, wo --border-thin als echte 0.5px-Haarlinie zaehlt
+   (gegated: control-border-parity.test.mjs). */
 button {
   padding: var(--size-default-padding-y) var(--space-lg);
-  border: var(--border-thin) solid var(--color-border-input);
+  border: 1px solid var(--color-border-input);
   border-radius: var(--radius-md);
   background: transparent;
   font: inherit;
@@ -157,11 +160,14 @@ button.primary .count-badge {
 }
 
 /* === Compact Buttons === */
-/* Grösse synchron mit .combobox-wrap--compact über --size-compact-*. */
+/* Grösse synchron mit .combobox-wrap--compact über --size-compact-*; Randstufe
+   wie Compact-Combobox und Filter-Suchfeld (--border-thin), nicht die 1px des
+   Default-Knopfs. */
 .btn-compact {
   font-size: var(--size-compact-font-size);
   line-height: var(--size-compact-line-height);
   padding: var(--size-compact-padding);
+  border-width: var(--border-thin);
 }
 /* Download-/Store-Links in Knopf-Gestalt (Exposé-DOCX, Client-Downloads):
    Rahmen und Farbe wie `button`, Grösse aus `.btn-compact` oben. */

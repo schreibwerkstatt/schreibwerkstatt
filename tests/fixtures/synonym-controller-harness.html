@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="de-CH">
+<head>
+  <meta charset="UTF-8">
+  <title>Synonym-Controller Harness</title>
+  <link rel="stylesheet" href="/public/css/tokens.css">
+  <link rel="stylesheet" href="/public/css/editor/synonym-menu.css">
+  <style>
+    body { margin: 0; padding: 24px; font: 16px/1.6 system-ui, sans-serif; }
+    .editor-root { min-height: 120px; padding: 12px; border: 1px solid #ccc; outline: none; }
+  </style>
+</head>
+<body>
+  <div class="editor-root focus-editor__content" id="editor" contenteditable="true" spellcheck="false"><p>Er ist arm, sehr arm.</p></div>
+
+  <script type="module">
+    // Mountet den Synonym-Controller des OTA-Bundles wie der Mac-Client:
+    // eigene lookupThesaurus/lookupAi (vom Test gesteuert), Standard-Ersetzung.
+    // `?ai=default` nimmt stattdessen den eingebauten Job-Weg (POST /jobs/synonym).
+    import { createSynonymController } from '/public/js/cards/editor-synonyme/controller.js';
+
+    const params = new URLSearchParams(location.search);
+    const root = document.getElementById('editor');
+    let aiResolve = null;
+    window.__aiCalls = 0;
+    window.__resolveAi = (list) => aiResolve?.({ synonyme: list });
+    // Ein Host-Listener in der Bubble-Phase (wie der Escape-Exit des Fokusmodus).
+    window.__hostEscapes = 0;
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') window.__hostEscapes++; });
+
+    const opts = {
+      root,
+      getBookId: () => 1,
+      getPageId: () => 2,
+      i18n: (k, p) => (p?.word ? `${k}:${p.word}` : k),
+      lookupThesaurus: async () => ({ synonyme: [
+        { wort: 'mittellos', hinweis: '', gruppe: 0 },
+        { wort: 'besitzlos', hinweis: '', gruppe: 0 },
+      ] }),
+    };
+    if (params.get('ai') !== 'default') {
+      opts.lookupAi = () => { window.__aiCalls++; return new Promise((r) => { aiResolve = r; }); };
+    }
+    const ctl = createSynonymController(opts);
+    ctl.attach();
+    window.__harnessReady = true;
+  </script>
+</body>
+</html>

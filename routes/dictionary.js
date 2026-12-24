@@ -17,6 +17,7 @@ const { toIntId } = require('../lib/validate');
 const { guardBook, sessionEmail } = require('../lib/acl');
 const { setContext } = require('../lib/log-context');
 const { normWord } = require('../lib/dictionary-forms');
+const { recordUsageEvent } = require('../lib/usage-events');
 
 const router = express.Router();
 const WORD_MAX = 80;
@@ -29,6 +30,11 @@ const _lang = (v) => {
   return !l || l === 'auto' ? '*' : l;
 };
 const _log = (userEmail, bookId) => logger.child({ job: 'lt-dict', user: userEmail, book: bookId || '-' });
+// Nutzungs-Event (docs/usage-events.md): nie das Wort, nur Aktion + Geltungsbereich.
+const _track = (userEmail, action, bookId, count) => recordUsageEvent({
+  userEmail, event: 'dictionary.change', bookId: bookId || null,
+  meta: { action, scope: bookId ? 'book' : 'all', count },
+});
 
 router.get('/', (req, res) => {
   const userEmail = sessionEmail(req);
@@ -48,6 +54,7 @@ router.post('/', express.json({ limit: '4kb' }), (req, res) => {
   try {
     dict.add(userEmail, { word, bookId, lang });
     _log(userEmail, bookId).info(`add "${word}" lang=${lang}`);
+    _track(userEmail, 'add', bookId);
     res.json({ ok: true });
   } catch (err) {
     logger.warn(`dictionary add failed: ${err.message}`);
@@ -75,6 +82,7 @@ router.put('/', express.json({ limit: '4kb' }), (req, res) => {
   const r = dict.update(userEmail, { word, bookId, lang }, { word: newWord, bookId: newBookId });
   if (!r.found) return res.status(404).json({ error_code: 'DICT_ENTRY_NOT_FOUND' });
   _log(userEmail, newBookId).info(`update "${word}"@${bookId || '-'} -> "${newWord}"@${newBookId || '-'} lang=${lang} merged=${r.merged}`);
+  _track(userEmail, 'edit', newBookId);
   res.json({ ok: true, merged: r.merged });
 });
 
@@ -100,6 +108,7 @@ router.post('/import', express.json({ limit: '512kb' }), (req, res) => {
   const added = dict.addMany(userEmail, [...unique], { bookId, lang: '*' });
   const skipped = unique.size - added;
   _log(userEmail, bookId).info(`import added=${added} skipped=${skipped} invalid=${invalid}`);
+  _track(userEmail, 'import', bookId, added);
   res.json({ ok: true, added, skipped, invalid });
 });
 
@@ -116,6 +125,7 @@ router.delete('/', express.json({ limit: '4kb' }), (req, res) => {
   if (bookId) setContext({ book: bookId });
   const changes = dict.remove(userEmail, { word, bookId, lang });
   _log(userEmail, bookId).info(`remove "${word}" lang=${lang} removed=${changes}`);
+  if (changes) _track(userEmail, 'remove', bookId);
   res.json({ ok: true, removed: changes });
 });
 

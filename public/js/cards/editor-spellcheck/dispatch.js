@@ -14,6 +14,7 @@ import { createFormFieldSpellcheck } from './form-controller.js';
 import { addWordRequest } from './requests.js';
 import { applySpellcheckReplacement } from '../../editor/shared/apply-replacement.js';
 import { EVT } from '../../events.js';
+import { trackUsageEvent } from '../../usage-event.js';
 
 const NOTEBOOK_SEL = '.page-content-view--editing';
 const FOCUS_SEL = '.focus-editor__content';
@@ -112,7 +113,12 @@ export function setupSpellcheckDispatch(app) {
       root,
       scrollContainer,
       getHtml: () => root.innerHTML,
-      onApplyReplacement: (range, text) => applySpellcheckReplacement(range, text),
+      // Nutzungs-Event hier im SPA-Dispatcher, nicht im Controller: der liegt im
+      // OTA-Bundle der nativen Clients und importiert kein Tracking.
+      onApplyReplacement: (range, text) => {
+        applySpellcheckReplacement(range, text);
+        trackUsageEvent('spellcheck.applied', { editor: kind });
+      },
       editorKind: kind,
       getBookLocale: _locale,
       getBookId: _bookId,

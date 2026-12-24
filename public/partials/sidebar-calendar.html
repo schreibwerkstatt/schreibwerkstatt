@@ -1,8 +1,9 @@
 <!-- Diary-Calendar-Sidebar. Sichtbar bei isTagebuch() && sidebarMode === 'calendar'.
      Monats-Grid (Montag-Start) mit Tag-Cells; Tag mit Page = klickbar gefüllt,
      leerer Tag bis heute = klickbar zum Nachtragen (canCreate), sonst grau. Header zeigt Monats-Label + Prev/Next-Stepper +
-     Combobox zum Sprung auf Monat mit Einträgen. -->
-<div class="sidebar-calendar" x-show="isTagebuch() && sidebarMode === 'calendar'" x-cloak>
+     Sprung zum heutigen Monat + Combobox zum Sprung auf Monat mit Einträgen. Raster per Pfeiltasten/Bild↑↓ bedienbar. -->
+<div class="sidebar-calendar" x-show="isTagebuch() && sidebarMode === 'calendar'" x-cloak
+     x-init="_diaryStartTodayClock()">
   <div class="sidebar-calendar-header">
     <button type="button" class="icon-btn"
             @click="diaryCalendarStep(-1)"
@@ -11,6 +12,13 @@
       <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-left"/></svg>
     </button>
     <span class="sidebar-calendar-month-label" x-text="diaryCalendarMonthLabel()"></span>
+    <button type="button" class="icon-btn"
+            x-show="diaryCalendarAwayFromToday()"
+            @click="diaryCalendarGoToday()"
+            :data-tip="t('calendar.goToday')"
+            :aria-label="t('calendar.goToday')">
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#calendar"/></svg>
+    </button>
     <button type="button" class="icon-btn"
             @click="diaryCalendarStep(1)"
             :data-tip="t('calendar.nextMonth')"
@@ -42,7 +50,8 @@
     </template>
   </div>
 
-  <div class="sidebar-calendar-grid">
+  <div class="sidebar-calendar-grid" :aria-label="diaryCalendarMonthLabel()" role="group"
+       @keydown="diaryCalendarKeydown($event)">
     <template x-for="(cell, ci) in diaryCalendarMonthGrid()" :key="ci">
       <button :aria-current="cell.isToday ? 'date' : null" type="button"
               class="sidebar-calendar-day"
@@ -51,12 +60,16 @@
                 'sidebar-calendar-day--has-page': cell.hasPage,
                 'sidebar-calendar-day--today': cell.isToday,
                 'sidebar-calendar-day--creatable': cell.canCreate,
-                'sidebar-calendar-day--active': cell.hasPage && currentPage && cell.page && currentPage.id === cell.page.id,
+                'sidebar-calendar-day--active': diaryCalendarDayIsActive(cell),
               }"
+              :data-date="cell.date"
+              :tabindex="cell.tabStop ? 0 : -1"
               :disabled="!cell.hasPage && !cell.canCreate"
-              :data-tip="cell.hasPage ? cell.page.name : (cell.canCreate ? t('calendar.createDayTip', { date: _diaryDateLabel(cell.date) }) : '')"
+              :aria-label="diaryCalendarDayLabel(cell)"
+              :data-tip="cell.hasPage || cell.canCreate ? diaryCalendarDayLabel(cell) : ''"
               @click="selectDiaryCalendarDay(cell)">
         <span x-text="cell.dayNum"></span>
+        <span class="sidebar-calendar-day-multi" x-show="cell.count > 1" aria-hidden="true"></span>
       </button>
     </template>
   </div>
@@ -75,7 +88,7 @@
         <p class="muted-msg muted-msg--sm diary-anniversary-empty" x-text="t('diary.anniversary.empty')"></p>
       </template>
       <ul class="diary-anniversary-list list-reset">
-        <template x-for="entry in diaryAnniversaryEntries()" :key="entry.key">
+        <template x-for="entry in diaryAnniversaryEntries()" :key="entry.page.id">
           <li>
             <button type="button" class="diary-anniversary-item" @click="selectPage(entry.page)">
               <span class="diary-anniversary-meta">
@@ -90,7 +103,7 @@
     </div>
   </div>
 
-  <!-- Zeitraum-Suche: Von/Bis-Datumsfilter über die Diary-Seiten (clientseitig). -->
+  <!-- Zeitraum-Suche: Von/Bis-Datumsfilter über die Diary-Seiten (clientseitig); eine leere Grenze ist offen. -->
   <div class="diary-range">
     <div class="diary-range-header">
       <span class="diary-range-title" x-text="t('diary.range.title')"></span>
@@ -111,11 +124,11 @@
         <input type="date" class="date-input date-input--compact" x-model="diaryRangeTo">
       </label>
     </div>
-    <template x-if="diaryRangeFrom && diaryRangeTo && diaryRangeEntries().length === 0">
+    <template x-if="(diaryRangeFrom || diaryRangeTo) && diaryRangeEntries().length === 0">
       <p class="muted-msg muted-msg--sm diary-anniversary-empty" x-text="t('diary.range.empty')"></p>
     </template>
     <ul class="diary-anniversary-list list-reset" x-show="diaryRangeEntries().length > 0">
-      <template x-for="entry in diaryRangeEntries()" :key="entry.key">
+      <template x-for="entry in diaryRangeEntries()" :key="entry.page.id">
         <li>
           <button type="button" class="diary-anniversary-item" @click="selectPage(entry.page)">
             <span class="diary-anniversary-meta">

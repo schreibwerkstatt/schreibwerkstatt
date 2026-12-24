@@ -53,8 +53,8 @@ test('range: from > bis → Grenzen getauscht, gleiches Ergebnis', () => {
   assert.deepEqual(a.map(e => e.key), ['2024-05-01', '2024-02-01']);
 });
 
-test('range: leere Grenzen → leeres Array', () => {
+test('range: beide Grenzen leer → leeres Array (eine leere Grenze ist offen)', () => {
   const map = mapOf('2024-02-01');
-  assert.deepEqual(_computeRange(map, '', '2024-06-01'), []);
-  assert.deepEqual(_computeRange(map, '2024-01-01', ''), []);
+  assert.deepEqual(_computeRange(map, '', ''), []);
+  assert.deepEqual(_computeRange(map, '', '2024-06-01').map(e => e.key), ['2024-02-01']);
 });

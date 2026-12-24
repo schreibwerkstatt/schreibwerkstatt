@@ -77,6 +77,9 @@ export function registerShellStore() {
     nameAutocompleteGlobal: false,
     styleMarksGlobal: normalizeStyleMarkPrefs(null),
     writingAids: {},
+    // Grundformen, die im offenen Buch nicht als Wiederholung markiert werden
+    // (shared/writing-aids.js#repeatIgnore); gesetzt nur von applyWritingAids().
+    styleRepeatIgnore: [],
     appTimezone: 'Europe/Zurich',
     appName: 'Schreibwerkstatt',
     appVersion: '',

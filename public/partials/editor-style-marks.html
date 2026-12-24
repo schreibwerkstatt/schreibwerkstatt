@@ -1,36 +1,6 @@
-<!-- Live-Stilmarkierungen (Notebook-Editor, Edit-Modus): Tooltip-Host. Die
-     Highlights im contenteditable rechnet editorStyleMarksCard
-     (cards/editor-style-marks-card.js); dieser Teil zeigt nur den Tooltip an
-     einer Marke (Maus ruht darauf oder Toolbar-Menü «Markierung am Cursor»).
-     Nicht modal, nimmt dem Editor den Fokus nicht. -->
-<div x-data="editorStyleMarksCard" class="display-contents">
-  <template x-teleport="body">
-    <div x-show="styleTip" x-cloak x-ref="styleTip" class="style-tip"
-         role="dialog" :aria-label="$app.t('styleMarks.tipLabel')"
-         :class="styleTip ? 'style-tip--' + styleTip.kind : ''"
-         :style="{ left: (styleTip?.left || 0) + 'px', top: (styleTip?.top || 0) + 'px' }"
-         @mouseleave="styleTipLeave()">
-      <template x-if="styleTip">
-        <div>
-          <div class="style-tip__kind" x-text="$app.t('styleMarks.kind.' + styleTip.kind)"></div>
-          <div class="style-tip__text" x-text="styleTipText()"></div>
-          <div class="style-tip__actions">
-            <template x-if="styleTip.remove">
-              <button type="button" class="btn-compact" data-action="remove" @click="styleTipRemove()"
-                      x-text="$app.t('styleMarks.remove')"></button>
-            </template>
-            <template x-if="styleTip.synonym">
-              <button type="button" class="btn-compact" data-action="synonyms" @click="styleTipAlternative()"
-                      x-text="$app.t('styleMarks.synonyms')"></button>
-            </template>
-            <button type="button" class="btn-compact btn-compact--ghost" @click="styleTipHideKind()"
-                    x-text="$app.t('styleMarks.hideKind')"></button>
-          </div>
-          <template x-if="styleTipError">
-            <p class="card-form-error" x-text="styleTipError"></p>
-          </template>
-        </div>
-      </template>
-    </div>
-  </template>
-</div>
+<!-- Live-Stilmarkierungen (Notebook-Editor, Edit-Modus): Host der Karte. Die
+     Highlights im contenteditable und der Popover an einer Marke (Wort-Popover-
+     Kern js/word-popover/, dieselbe Mechanik und Optik wie der LanguageTool-
+     Befund) entstehen in editorStyleMarksCard (cards/editor-style-marks-card.js);
+     dieser Teil trägt nur den Alpine-Scope. -->
+<div x-data="editorStyleMarksCard" class="display-contents"></div>

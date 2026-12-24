@@ -42,6 +42,7 @@ const ltNames = require('../db/languagetool-names');
 const { getUser } = require('../db/app-users');
 const { guardBook, sessionEmail } = require('../lib/acl');
 const { setContext } = require('../lib/log-context');
+const { recordUsageEvent } = require('../lib/usage-events');
 
 const router = express.Router();
 const TEXT_MAX = 500_000;
@@ -330,6 +331,7 @@ router.post('/rules', express.json({ limit: '4kb' }), (req, res) => {
   if (bookId && !guardBook(req, res, bookId, 'viewer')) return;
   ltRules.add(userEmail, { ruleId, bookId, label });
   logger.child({ job: 'lt-rules', user: userEmail, book: bookId || '-' }).info(`disable rule ${ruleId}`);
+  recordUsageEvent({ userEmail, event: 'spellcheck.rule', bookId: bookId || null, meta: { action: 'off', scope: bookId ? 'book' : 'all' } });
   res.json({ ok: true });
 });
 
@@ -343,6 +345,7 @@ router.delete('/rules', express.json({ limit: '4kb' }), (req, res) => {
   if (bookId) setContext({ book: bookId });
   const removed = ltRules.remove(userEmail, { ruleId, bookId });
   logger.child({ job: 'lt-rules', user: userEmail, book: bookId || '-' }).info(`enable rule ${ruleId} removed=${removed}`);
+  if (removed) recordUsageEvent({ userEmail, event: 'spellcheck.rule', bookId: bookId || null, meta: { action: 'on', scope: bookId ? 'book' : 'all' } });
   res.json({ ok: true, removed });
 });
 

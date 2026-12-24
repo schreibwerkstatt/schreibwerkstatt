@@ -3,13 +3,13 @@
    Akzentfarbe per --card-accent (Mapping siehe public/css/card-accents.css). */
 
 .admin-usage-tabs {
-  margin-bottom: var(--space-lg);
+  margin-bottom: var(--card-gap-section);
 }
 
 .admin-usage-range {
   display: flex;
   gap: var(--space-lg);
-  margin-bottom: var(--space-lg);
+  margin-bottom: var(--card-gap-section);
   flex-wrap: wrap;
 }
 
@@ -46,7 +46,7 @@
 .admin-usage-filter {
   display: flex;
   gap: var(--space-lg);
-  margin-bottom: var(--space-lg);
+  margin-bottom: var(--card-gap-section);
 }
 
 .admin-usage-filter label,

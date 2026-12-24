@@ -12,6 +12,7 @@
 import { getEditEl, softBreakNoop, _formatStamp, findBlock, caretAtBlockStart, caretRangeIn } from './_shared.js';
 import { matchHistoryCommand } from '../../shared/shortcuts.js';
 import { isImeComposing } from '../../../utils/keys.js';
+import { EVT } from '../../../events.js';
 import { closestMsgLine, isEmptyMsgLine } from '../../../messages/msg-html.js';
 import { isEmptySlot } from './caret-panel.js';
 
@@ -54,9 +55,14 @@ export const keydownMethods = {
     // Auswahl vor Enter/Shift+Enter/Datumsstempel selbst löschen (toolbar/
     // keydown-delete.js) — konsumiert nicht, die Kette läuft danach weiter.
     if (!app.focusActive) this._kbCollapseForInsert(e, app);
+    // Alt+Enter mit dem Caret in einer Stilmarkierung → deren Popover (vor
+    // Tabelle/Bild: das markierte Wort ist das genauere Ziel). Einen
+    // LanguageTool-Befund am Caret hat dessen Controller schon geöffnet
+    // (Capture am Editor-Root, preventDefault).
     // Alt+Enter neben einer Tabelle → Gitter-Dialog (toolbar/table.js), in der
     // Legende einer Abbildung oder neben ihr → Bild-Dialog (toolbar/image.js).
     // Vor allen Enter-Handlern, die sonst den Absatz teilen würden.
+    if (!app.focusActive && this._kbStyleMarkPopover(e)) return;
     if (!app.focusActive && (this._kbTableEdit(e) || this._kbImageEdit(e))) return;
     if (this._kbTodoToggle(e, app)) return;
     if (this._kbSoftBreak(e, app)) return;
@@ -299,6 +305,18 @@ export const keydownMethods = {
     if (!empty && !(range.collapsed && caretAtBlockStart(range, block))) return false;
     e.preventDefault();
     this._openSlashAt(block, { convert: !empty });
+    return true;
+  },
+
+  /** Alt+Enter im Wort einer Stilmarkierung: die Karte der Stilmarkierungen
+   *  (cards/editor-style-marks-card.js) öffnet den Popover im Tastatur-Modus
+   *  und meldet über `detail.handled`, ob am Caret eine Marke lag. */
+  _kbStyleMarkPopover(e) {
+    if (e.key !== 'Enter' || !e.altKey || e.shiftKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return false;
+    const detail = { keyboard: true, handled: false };
+    window.dispatchEvent(new CustomEvent(EVT.STYLE_MARKS_TIP_AT_CARET, { detail }));
+    if (!detail.handled) return false;
+    e.preventDefault();
     return true;
   },
 };

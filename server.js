@@ -11,6 +11,7 @@ const path = require('path');
 const fs = require('fs');
 const logger = require('./logger');
 const { runWithContext } = require('./lib/log-context');
+const { triggerFromHeader } = require('./lib/job-trigger');
 const { setSessionFingerprintCookie } = require('./lib/session-fingerprint');
 
 // DB-Setup + Migrationen laufen beim Import
@@ -196,6 +197,8 @@ app.use((req, res, next) => {
   runWithContext({
     job: 'http',
     user: req.session?.user?.email || null,
+    // Job-Herkunft für die Nutzungs-Events (lib/job-trigger.js).
+    ...triggerFromHeader(req),
   }, () => next());
 });
 // Auffällige Antworten (5xx, 4xx ausser 401/404, langsam) ins App-Log.

@@ -67,7 +67,7 @@ test('book: escape und close-button schliessen den body-gemounteten popover', as
   await page.evaluate(() => getSelection().removeAllRanges());
   await clickFirstSquiggle(page);
   await page.waitForSelector('.lt-popover');
-  await page.locator('.lt-popover__close').click();
+  await page.locator('.lt-popover .word-popover__close').click();
   await expect.poll(() => page.locator('.lt-popover').count()).toBe(0);
 });
 

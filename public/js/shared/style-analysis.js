@@ -51,6 +51,12 @@ export const REP_MIN_LEN = 4;
 // nur innerhalb eines Satzes («Licht. Licht.» ist keine Figur).
 export const REP_FIGURE_MAX_DISTANCE = 2;
 
+// Nahe Wiederholung: bis hier (Wörter) fällt sie beim Lesen auf und wird
+// deutlich markiert, darüber bis zum Fenster nur blass (`near: false`).
+// Gemessen auf Prod (10 Abschnitte, Fenster 30): 120 von 305 Paaren liegen
+// innerhalb von 10 Wörtern.
+export const REP_NEAR = 10;
+
 function _clampInt(v, { min, max, def }) {
   const n = Math.round(Number(v));
   if (!Number.isFinite(n)) return def;
@@ -106,6 +112,25 @@ export function nameStopwords(names) {
   return out;
 }
 
+// Anreden in gebeugter Form, die die Partikel-Liste (Grundform) nicht kennt.
+const _TITLE_FORMS = new Set(['herrn']);
+const _TITLE_GAP = /^[^\S\n]+$/;
+
+/** Anrede/Titel direkt vor einem Namen («Herr Gisler», «Herrn Gislers»,
+ *  «Dr. Meier»): Teil der Nennung, keine Wortwiederholung — «seine Frau» bleibt
+ *  ein Wort. `key` = Wort-Schlüssel an `end` (Offset hinter dem Wort), `names`
+ *  = Namens-Stoppwörter (nameStopwords). EINE Regel für Stilmarkierungen und
+ *  Wiederholungs-Metrik der Heatmap (lib/page-index.js#computeStyleStats). */
+export function isTitleBeforeName(text, key, end, names) {
+  if (!names || !names.size || !(isNameParticle(key) || _TITLE_FORMS.has(key))) return false;
+  const re = new RegExp(STYLE_WORD_RE.source, 'gu');
+  re.lastIndex = end;
+  const next = re.exec(text);
+  if (!next) return false;
+  const gap = text.slice(end, next.index).replace(/^\./, '');
+  return _TITLE_GAP.test(gap) && names.has(styleWordKey(next[0]));
+}
+
 /** Ende eines Passiv-Treffers: DE-Token ist ein Wort, EN-Token «Hilfsverb
  *  Partizip» mit bis zu zwei Wörtern dazwischen — gesucht wird das letzte Wort. */
 function _passiveEnd(text, index, token) {
@@ -126,11 +151,14 @@ function _passiveEnd(text, index, token) {
  * @param {number} [opts.sentenceMax]  Wörter, ab denen ein Satz lang ist (exklusiv).
  * @param {number} [opts.repWindow]  Fenster der Wiederholung in Wörtern.
  * @param {Set<string>} [opts.extraStopwords]  zusätzliche Wort-Schlüssel ohne Wiederholungs-Markierung.
+ * @param {Set<string>} [opts.ignoreKeys]  Grundform-Schlüssel, die nie als Wiederholung gelten
+ *   (vom User je Buch ignoriert, shared/writing-aids.js#repeatIgnore) — verglichen mit `token`.
  * @param {Function} [opts.repetitionKey]  Grundform-Schlüssel (./repetition-key.js#makeRepetitionKey);
  *   ohne ihn vergleicht die Wiederholung Wortformen. `token` eines Wiederholungs-
  *   Treffers ist dann die Grundform.
- * @returns {Array<{kind:string,rule?:string,start:number,end:number,token?:string,words?:number,distance?:number,after?:boolean}>}
- *   nach `start` sortiert; `after` = Wiederholungs-Gegenstück steht danach statt davor; ein Wort kann in mehreren Kategorien stehen
+ * @returns {Array<{kind:string,rule?:string,start:number,end:number,token?:string,words?:number,distance?:number,after?:boolean,near?:boolean}>}
+ *   nach `start` sortiert; `after` = Wiederholungs-Gegenstück steht danach statt davor;
+ *   `near` (nur Wiederholung) = Abstand höchstens REP_NEAR Wörter; ein Wort kann in mehreren Kategorien stehen
  *   (Füllwort und Adverb) — die Darstellung wählt. `rule` nur bei `weak`.
  */
 export function analyzeStyleText(text, opts = {}) {
@@ -143,11 +171,12 @@ export function analyzeStyleText(text, opts = {}) {
   const stop = repetitionStopwords(styleLanguage(opts.language));
   const extra = opts.extraStopwords instanceof Set ? opts.extraStopwords : null;
   const repKey = on('repeat') && typeof opts.repetitionKey === 'function' ? opts.repetitionKey : null;
+  const ignore = opts.ignoreKeys instanceof Set && opts.ignoreKeys.size ? opts.ignoreKeys : null;
   const sentStarts = repKey ? sentenceStartOffsets(text) : null;
 
   // Ein Wort-Scan für Füllwort, Adverb und Wiederholung — dieselbe Schleife
   // wie computeStyleStats.
-  const lastSeen = new Map();   // Schlüssel → { wordIdx, hit|null, start, end }
+  const lastSeen = new Map();   // Schlüssel → { wordIdx, start, end, hit|null, marked }
   const re = new RegExp(STYLE_WORD_RE.source, 'gu');
   let wordIdx = 0;
   let m;
@@ -156,25 +185,31 @@ export function analyzeStyleText(text, opts = {}) {
     const w = styleWordKey(raw);
     const start = m.index;
     const end = start + raw.length;
-    if (on('filler') && lang.fillerWords.has(w)) hits.push({ kind: 'filler', start, end, token: w });
+    if (on('filler') && lang.isFiller(w, text, start, end)) hits.push({ kind: 'filler', start, end, token: w });
     if (on('weak') && lang.isAdverb(w)) hits.push({ kind: 'weak', rule: 'adverb', start, end, token: w });
-    if (on('repeat') && w.length >= REP_MIN_LEN && !isRepetitionStopword(stop, w) && !(extra && extra.has(w))) {
+    if (on('repeat') && w.length >= REP_MIN_LEN && !isRepetitionStopword(stop, w) && !(extra && extra.has(w))
+      && !isTitleBeforeName(text, w, end, extra)) {
       const rk = repKey ? repKey(w, raw, sentStarts.has(start)) : w;
+      if (ignore && ignore.has(rk)) { wordIdx++; continue; }   // vom User ignoriert
       const prev = lastSeen.get(rk);
       if (prev && wordIdx - prev.wordIdx <= REP_FIGURE_MAX_DISTANCE && !/[.!?\n]/.test(text.slice(prev.end, start))) {
         // Figur: keine Marke; eine spätere Wiederholung zählt ab dem zweiten Glied.
-        lastSeen.set(rk, { wordIdx, start, end, marked: true });
+        lastSeen.set(rk, { wordIdx, start, end, hit: null, marked: true });
       } else if (prev && wordIdx - prev.wordIdx <= repWindow) {
         const distance = wordIdx - prev.wordIdx;
+        const near = distance <= REP_NEAR;
         if (!prev.marked) {
           // Die frühere Stelle zeigt nach vorn: ihr Gegenstück steht danach.
-          hits.push({ kind: 'repeat', start: prev.start, end: prev.end, token: rk, distance, after: true });
-          prev.marked = true;
+          hits.push({ kind: 'repeat', start: prev.start, end: prev.end, token: rk, distance, after: true, near });
+        } else if (near && prev.hit) {
+          // Mitten in einer Kette: nah, sobald ein Nachbar nah ist.
+          prev.hit.near = true;
         }
-        hits.push({ kind: 'repeat', start, end, token: rk, distance });
-        lastSeen.set(rk, { wordIdx, start, end, marked: true });
+        const hit = { kind: 'repeat', start, end, token: rk, distance, near };
+        hits.push(hit);
+        lastSeen.set(rk, { wordIdx, start, end, hit, marked: true });
       } else {
-        lastSeen.set(rk, { wordIdx, start, end, marked: false });
+        lastSeen.set(rk, { wordIdx, start, end, hit: null, marked: false });
       }
     }
     wordIdx++;

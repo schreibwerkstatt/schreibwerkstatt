@@ -35,188 +35,14 @@
   text-decoration-skip-ink: none;
 }
 
-/* Popover-Badge-Kategorie setzt die `--lt-color`-Custom-Property fuer den
- * eingefaerbten Header-Chip. Klassennamen historisch `lt-squiggle--*`, weil
- * der Controller dieselben Strings fuer Kategorie-Mapping erzeugt. */
-.lt-popover__badge.lt-squiggle--typo    { --lt-color: var(--color-err-text); }
-.lt-popover__badge.lt-squiggle--grammar { --lt-color: var(--color-running); }
-.lt-popover__badge.lt-squiggle--style   { --lt-color: var(--color-warn-text); }
-
-/* Popover — absolut im Scroll-Layer (Controller setzt left/top inline).
- * Scrollt nativ mit dem Anker mit (kein scroll-Listener noetig). */
-.lt-popover {
-  position: absolute;
-  z-index: var(--z-popover);
-  background: var(--color-surface);
-  color: var(--color-text);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-none);
-  box-shadow: 0 4px 16px var(--color-shadow-med);
-  padding: var(--space-sm);
-  max-width: 280px;
-  min-width: 180px;
-  /* position.js kappt max-height, wenn weder unter noch ueber dem Wort Platz ist. */
-  overflow-y: auto;
-  /* UI-Popup; nicht erben vom Reading-Frame-Mount (Notebook/Focus scrollContainer). */
-  font-family: var(--font-sans);
-  font-size: var(--font-size-sm);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-}
-
-/* Raster statt Flex-Wrap: Zeile 1 = Fehlertyp-Chip + Schliess-Knopf, der
-   Titel steht darunter über die volle Breite. Mit Wrap rutschte der Knopf je
-   nach Titellänge auf die Titelzeile oder allein in eine eigene. */
-.lt-popover__header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-xs) var(--space-6);
-}
-
-.lt-popover__badge {
-  grid-column: 1;
-  grid-row: 1;
-  justify-self: start;
-  display: inline-block;
-  padding: var(--space-1) var(--space-5);
-  border-radius: var(--radius-none);
-  background: color-mix(in srgb, var(--lt-color) 18%, transparent);
-  color: var(--lt-color);
-  font-size: var(--font-size-micro);
-  font-weight: var(--fw-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-caps);
-}
-
-.lt-popover__title {
-  grid-column: 1 / -1;
-  font-weight: var(--fw-semibold);
-  color: var(--color-text);
-}
-
-/* Sichtbarer Schliess-Knopf, rechte Spalte der ersten Header-Zeile (neben dem
-   Fehlertyp; im Formular-Popover ohne Chip allein rechts). Nur Outside-Click
-   und Escape zu haben reicht nicht: der Popover haengt im contenteditable, auf
-   Touch ist „daneben tippen" ein Klick in den Text, und Escape erwartet nicht
-   jeder. 24x24 als Trefferflaeche (Glyph selbst ist kleiner). */
-.lt-popover__close {
-  appearance: none;
-  grid-column: 2;
-  grid-row: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: none;
-  border-radius: var(--radius-none);
-  background: transparent;
-  color: var(--color-muted);
-  font-size: var(--font-size-md);
-  line-height: 1;
-  cursor: pointer;
-}
-
-.lt-popover__close:hover,
-.lt-popover__close:focus-visible {
-  background: var(--color-hover);
-  color: var(--color-text);
-}
-
-.lt-popover__message {
-  margin: 0;
-  color: var(--color-muted);
-  line-height: 1.35;
-}
-
-.lt-popover__empty {
-  margin: 0;
-  color: var(--color-muted);
-  font-style: italic;
-}
-
-.lt-popover__replacements {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-}
-
-/* Trefferfläche: `min-height` statt reinem Padding, damit ein Chip auch bei
-   kurzem Wort und im Fokus-Modus (grosse Schreibfläche, Maus wandert weit)
-   bequem zu treffen ist. `inline-flex` + `align-items: center` zentriert den
-   Text in der grösseren Box, ohne das Chip-Raster (`gap: var(--space-3)`)
-   optisch auseinanderzuziehen. */
-.lt-popover__replacement {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  min-height: 28px;
-  border: 1px solid var(--color-border);
-  background: var(--color-hover);
-  color: var(--color-text);
-  border-radius: var(--radius-none);
-  padding: var(--space-xs) var(--space-sm);
-  font-size: var(--font-size-sm);
-  cursor: pointer;
-  line-height: var(--lh-tight);
-}
-
-.lt-popover__replacement:hover,
-.lt-popover__replacement:focus-visible,
-.lt-popover__replacement.is-active {
-  background: var(--color-accent-bg);
-  border-color: var(--color-accent);
-  color: var(--color-accent-text);
-}
-
-.lt-popover__footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-6);
-  border-top: 1px solid var(--color-border);
-  padding-top: var(--space-6);
-}
-
-/* Footer-Links: gleiche Trefferhöhe wie die Vorschlags-Chips (28 px), sonst
-   sind sie die kleinsten Ziele im Popover. */
-.lt-popover__ignore,
-.lt-popover__ignore-all,
-.lt-popover__dict,
-.lt-popover__rule,
-.lt-popover__info {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  min-height: 28px;
-  background: transparent;
-  border: none;
-  color: var(--color-muted);
-  cursor: pointer;
-  font-size: var(--font-size-mini);
-  padding: var(--space-1) var(--space-6);
-  text-decoration: none;
-}
-
-.lt-popover__ignore:hover,
-.lt-popover__ignore-all:hover,
-.lt-popover__dict:hover,
-.lt-popover__rule:hover,
-.lt-popover__info:hover,
-.lt-popover__footer .is-active {
-  color: var(--color-text);
-  text-decoration: underline;
-}
-
-.lt-popover__dict[disabled],
-.lt-popover__rule[disabled] {
-  opacity: var(--opacity-muted);
-  cursor: default;
-}
+/* Befund-Popover: Rahmen, Kopf, Wahl-Chips und Aktionszeile kommen aus
+ * components/word-popover.css (Kern js/word-popover/). Hier steht nur die
+ * Akzentfarbe des Kategorie-Chips je Befund-Kategorie; der Controller setzt
+ * dieselbe Klasse (`lt-squiggle--*`, categories.js#badgeClassFor) wie fürs
+ * Kategorie-Mapping an den Popover. */
+.lt-popover.lt-squiggle--typo    { --word-popover-accent: var(--color-err-text);  --word-popover-accent-text: var(--color-err-text); }
+.lt-popover.lt-squiggle--grammar { --word-popover-accent: var(--color-running);   --word-popover-accent-text: var(--color-running); }
+.lt-popover.lt-squiggle--style   { --word-popover-accent: var(--color-warn-text); --word-popover-accent-text: var(--color-warn-text); }
 
 /* Floating-Status-Badge oben-rechts im Editor. Pointer-events: auto fuers
  * Tooltip-Hover; nicht klickbar (Status-Info nur). */
@@ -413,14 +239,6 @@
 .lt-popover[data-editor="focus"] { /* Focus-spezifische Anpassungen hier */ }
 .lt-popover[data-editor="book"]  { /* Bucheditor-spezifische Anpassungen hier */ }
 
-/* Mobile: Popover-Breite gegen Viewport begrenzen, Schliess-Knopf auf
-   Finger-Groesse (auf Touch ist „daneben tippen" ein Klick in den Text — der
-   Knopf ist dort der primaere Schliessweg, nicht der Notausgang). */
-@media (max-width: 640px) {
-  .lt-popover { max-width: calc(100vw - 24px); }
-  .lt-popover__close { width: 32px; height: 32px; }
-}
-
 /* ─── Form-Field-Variante (input/textarea, [data-spellcheck="spelling"]) ──
  * Badge sitzt absolut in der oberen/unteren rechten Ecke des Feldes — der
  * Form-Controller wickelt das Feld dafuer einmalig in .lt-field-wrap ein
@@ -508,7 +326,8 @@ textarea[data-spellcheck="spelling"]:not(.card-title--input, .page-head__input) 
 }
 
 /* Form-Popover haengt am body bzw. im offenen Dialog/Vollbild (position.js),
-   absolute via JS positioniert. */
+   absolute via JS positioniert. Rahmen + Kopf: components/word-popover.css;
+   hier nur Breite und die Befund-Zeilen dieses Listen-Popovers. */
 .lt-popover--form {
   max-width: 320px;
   min-width: 220px;

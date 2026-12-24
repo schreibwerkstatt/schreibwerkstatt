@@ -54,9 +54,9 @@ test('Daten-Laden nie als Text-Hinweis', () => {
   // `common.loading` traegt nur noch das aria-label des Skeletts (skeleton.js).
   const TEXT_LOADER = /x-text="(?:\$app\.)?t\('(?:common\.loading|[\w.]+\.(?:loading|loadingMore))'\)"/;
   // Vorgaenge mit eigenem Verb, kein Daten-Laden — und der Synonym-Picker:
-  // seine Spinner-Zeile teilt er mit dem Alpine-freien Kontextmenü-Picker
-  // (editor-synonyme/controller.js) und der Zeile „KI sucht …" daneben.
-  const PROCESS_KEYS = /'(search\.loading|komplett\.delta\.loading|editor\.synonym\.loading)'/;
+  // seine Spinner-Zeile teilt er mit dem Alpine-freien Picker des
+  // Editor-Bundles (editor-synonyme/controller.js) und der Zeile „KI sucht …" daneben.
+  const PROCESS_KEYS = /'(search\.loading|komplett\.delta\.loading|synonym\.loading)'/;
   for (const file of htmlFiles()) {
     readFileSync(file, 'utf8').split('\n').forEach((line, i) => {
       if (TEXT_LOADER.test(line) && !PROCESS_KEYS.test(line)) offenders.push(`${rel(file)}:${i + 1}`);

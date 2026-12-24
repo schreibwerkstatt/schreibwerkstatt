@@ -16,6 +16,7 @@ const redundancyDb = require('../../db/redundancy');
 const { decorateRedundancyPairs } = require('../../lib/semantic-learning/redundancy');
 const { redundancyPageOrder } = require('../../lib/redundancy-order');
 const { isShuttingDown } = require('../../lib/shutdown');
+const { runAsAutoJob } = require('../../lib/job-trigger');
 const logger = require('../../logger');
 
 async function _backfillRedundancyDismissals(bookId, userEmail, modelKey) {
@@ -110,7 +111,8 @@ function scheduleSemanticLearning(userEmail, modelKey, bookId, delayMs = TRAIN_D
       _timers.delete(key);
       const ids = [...books];
       try {
-        const jobId = createJob('semantic-learning', ids[0] ?? null, userEmail, 'job.label.semanticLearning', null, modelKey);
+        // Entprellt nach Treffer-Feedback: Automatik, nicht der Request, der den Timer stellte.
+        const jobId = runAsAutoJob(() => createJob('semantic-learning', ids[0] ?? null, userEmail, 'job.label.semanticLearning', null, modelKey));
         enqueueJob(jobId, () => runSemanticLearningJob(jobId, ids[0] ?? null, userEmail, modelKey, ids));
       } catch (e) {
         logger.error(`Semantic-Learning-Einplanung fehlgeschlagen: ${e.message}`, { user: userEmail, book: ids[0] ?? null });

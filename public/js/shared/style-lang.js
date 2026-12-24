@@ -49,13 +49,43 @@ const ADVERB_WORDS_DE = new Set([
   'ziemlich', 'durchaus', 'völlig', 'gänzlich', 'nahezu', 'überwiegend', 'vorwiegend',
 ]);
 
+// «schliesslich» ist nur modal ein Füllwort («er hatte schliesslich keine Zeit»);
+// zeitlich («Schliesslich begann er», «antwortete er schliesslich.», «benutzt
+// und schliesslich verschmutzt») erzählt es Handlung. Erkannt an der Stellung:
+// Satzanfang, vor einem Satzzeichen oder nach und/oder.
+const _TEMPORAL_FILLERS_DE = new Set(['schliesslich', 'schließlich']);
+// Zwischen Satzende und Wort: Leerraum (ohne Zeilenumbruch = Blockgrenze), Anführungszeichen, Strich.
+const _OPENER_GAP = /[^\S\n]|[«»„“”"'‹›–—-]/u;
+const _CLAUSE_END_AFTER = /^[\s«»„“”"'‹›]*(?:[.,;:!?()–—]|$)/u;
+const _CONJ_BEFORE = /(?<![\p{L}\p{N}])(?:und|oder)\s+$/iu;
+
+function _atSentenceStart(text, start) {
+  let i = start - 1;
+  while (i >= 0 && _OPENER_GAP.test(text[i])) i--;
+  return i < 0 || '.!?:\n'.includes(text[i]);
+}
+
+function _isTemporalUse(text, start, end) {
+  return _atSentenceStart(text, start)
+    || _CLAUSE_END_AFTER.test(text.slice(end, end + 4))
+    || _CONJ_BEFORE.test(text.slice(Math.max(0, start - 8), start));
+}
+
+/** Füllwort an dieser Stelle? `w` = Wort-Schlüssel (styleWordKey), `start`/`end`
+ *  = Offsets in `text`. Eine Regel für Stil-Heatmap und Stilmarkierungen. */
+function _isFillerDe(w, text, start, end) {
+  if (!FILLER_WORDS_DE.has(w)) return false;
+  return !(_TEMPORAL_FILLERS_DE.has(w) && _isTemporalUse(text, start, end));
+}
+
 function _isAdverbDe(word) {
   const w = word.toLowerCase();
   if (ADVERB_WORDS_DE.has(w)) return true;
   // Typische Adverbial-Suffixe. Mindestlänge 5 verhindert Überzählen von kurzen Wörtern.
   if (w.length < 5) return false;
-  if (w.endsWith('weise')) return true;
-  if (w.endsWith('halber')) return true;
+  // Endung allein ist kein Adverb: «in gewisser Weise» (Nomen), «ein halber Liter».
+  if (w.length > 5 && w.endsWith('weise')) return true;
+  if (w.length > 6 && w.endsWith('halber')) return true;
   return false;
 }
 
@@ -320,6 +350,7 @@ const PROFILE_DE = Object.freeze({
   pronounGroups: PRONOUN_GROUPS_DE,
   wordToGroup: _wordToGroup(PRONOUN_GROUPS_DE),
   fillerWords: FILLER_WORDS_DE,
+  isFiller: _isFillerDe,
   isAdverb: _isAdverbDe,
   findPassives: _findPassivesDe,
   countSyllables: _countSyllablesDe,
@@ -331,6 +362,7 @@ const PROFILE_EN = Object.freeze({
   pronounGroups: PRONOUN_GROUPS_EN,
   wordToGroup: _wordToGroup(PRONOUN_GROUPS_EN),
   fillerWords: FILLER_WORDS_EN,
+  isFiller: (w) => FILLER_WORDS_EN.has(w),
   isAdverb: _isAdverbEn,
   findPassives: _findPassivesEn,
   countSyllables: _countSyllablesEn,

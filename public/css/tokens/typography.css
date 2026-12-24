@@ -67,15 +67,15 @@
   --tracking-caps-wide: 0.06em;
 
   /* === Compact-Controls (Buttons + Dropdowns nebeneinander gleich hoch) === */
-  --size-compact-font-size: 12px;
-  --size-compact-padding: 4px 10px;
+  --size-compact-font-size: var(--font-size-mini);
+  --size-compact-padding: var(--space-xs) var(--space-10);
   /* Gemeinsame Zeilenhöhe: Knopf, Combobox-Trigger und Filter-Suchfeld sind
      nur dann gleich hoch, wenn auch die line-height übereinstimmt — der Knopf
      erbte sonst `normal` (~1.2) und lag 2px unter dem Feld daneben. */
   --size-compact-line-height: 1.4;
 
   /* === Default-Controlgrösse (button, combobox-trigger, input, select) === */
-  --size-default-padding-y: 8px;
+  --size-default-padding-y: var(--space-sm);
   /* Feldrand + Innenabstand: Oberkante der Textzeile in Input/Combobox/Radio —
      Beschriftungen und Lesewerte neben einem Feld setzen hier an. */
   --size-default-text-inset: calc(var(--size-default-padding-y) + var(--space-1));

@@ -10,6 +10,7 @@
 import { collectMatches, collectTextNodes, createHighlightPair, rangeOf, matchStillValid, firstMatchFrom, revealRange, handleFindBarKeydown, handleReplaceKeydown } from '../../editor/shared/text-find.js';
 import { clearRenderedDiagrams, RENDERED_DIAGRAM_SEL } from '../../diagram/mermaid-view.js';
 import { clearCaptionNumbers, XREF_NUM_SEL } from '../../xrefs/caption-preview.js';
+import { trackUsageEvent } from '../../usage-event.js';
 
 const highlights = createHighlightPair('book-editor-find-match', 'book-editor-find-current');
 export const clearHighlights = highlights.clear;
@@ -359,6 +360,7 @@ export const bookEditorFindMethods = {
       // eben eingefügten Text, falls er den Suchbegriff selbst enthält.
       let after = null;
       if (done) {
+        trackUsageEvent('find.replace', { editor: 'book', mode: 'one', count: 1 });
         after = document.createRange();
         after.setStartAfter(done.node);
         after.collapse(true);

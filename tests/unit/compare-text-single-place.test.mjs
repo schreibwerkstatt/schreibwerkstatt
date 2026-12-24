@@ -27,6 +27,7 @@ const ALLOW = {
   'public/js/book/orte-insights.js': 'Tie-Break über IDs',
   'public/js/book/recherche/board.js': 'ISO-Zeitstempel',
   'public/js/book/diary-calendar.js': 'ISO-Tages-Keys',
+  'public/js/book/diary-calendar/pure.js': 'ISO-Tages-Keys',
 };
 
 test('kein localeCompare/Intl.Collator für Anzeige-Texte ausserhalb von compareText', () => {

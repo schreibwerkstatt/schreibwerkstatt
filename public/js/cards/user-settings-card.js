@@ -1,6 +1,6 @@
 // Alpine.data('userSettingsCard') — Sub-Komponente von «Profil & Einstellungen».
 // Reiter wie die Bucheinstellungen: Allgemein · Geräte · KI-Zugang · Wörterbuch
-// · Gefahrenzone (Liste: URL_TABS.userSettings in card-request.js). Fachlicher
+// · Regeln · Lernstand · Gefahrenzone (Liste: URL_TABS.userSettings in card-request.js). Fachlicher
 // State lebt hier, `showUserSettingsCard` + `toggleUserSettingsCard` im Root.
 // Daten werden beim Öffnen geladen (user-bound, nicht buch-bound) — kein
 // book:changed-Hook nötig.
@@ -8,11 +8,11 @@
 import { userSettingsMethods } from '../user-settings.js';
 import { aiAccessState, aiAccessMethods } from '../user-settings-ai-access.js';
 import { dictState, dictMethods } from '../user-settings-dict.js';
+import { rulesMethods } from '../user-settings-rules.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { CARD_REQUEST } from './card-request.js';
 import { registerBusySource } from '../app/boot/update-policy.js';
-import { isSpellerRuleId } from './editor-spellcheck/categories.js';
-import { fmtDateTime, fetchJson, sendJson } from '../utils.js';
+import { fmtDateTime, sendJson } from '../utils.js';
 import { tFetchError } from '../i18n.js';
 import { normalizeStyleMarkPrefs } from '../shared/style-analysis.js';
 import { normalizeContact } from '../shared/author-contact.js';
@@ -40,8 +40,9 @@ export function registerUserSettingsCard() {
     userSettingsFocusGranularity: 'paragraph',
     userSettingsNameAutocomplete: false,
     userSettingsStyleMarks: normalizeStyleMarkPrefs(null),
-    // Bücher, in denen Schreibhilfen übersteuert sind (GET /me/books/writing-aids).
-    userSettingsWritingAidsIds: [],
+    // Bücher, in denen Schreibhilfen übersteuert sind (GET /me/books/writing-aids):
+    // [{ book_id, writing_aids }].
+    userSettingsWritingAids: [],
     // Kontaktdaten für Einreichungen (public/js/shared/author-contact.js)
     userSettingsContact: normalizeContact(null),
     userSettingsDailyGoal: 0,
@@ -88,19 +89,6 @@ export function registerUserSettingsCard() {
     // Zeitpunkt, an dem ein Wort ins Wörterbuch kam bzw. eine Regel aus ging.
     ltEntryDate(iso) {
       return fmtDateTime(iso, this.$store.shell.uiLocale);
-    },
-
-    ltIsSpellerRule(ruleId) { return isSpellerRuleId(ruleId); },
-
-    // Was das Ausschalten bewirkt: bei der Rechtschreibregel die ganze
-    // Rechtschreibprüfung, sonst nur die Befunde dieser einen Regel.
-    ltRuleMeaning(e) {
-      const where = e.book_id
-        ? this.$app.t('spellcheck.rules.whereBook', { book: this.ltScopeLabel(e.book_id) })
-        : this.$app.t('spellcheck.rules.whereAll');
-      return isSpellerRuleId(e.rule_id)
-        ? this.$app.t('spellcheck.rules.meaningSpeller', { where })
-        : this.$app.t('spellcheck.rules.meaning', { where });
     },
 
     _onViewReset: null,
@@ -178,26 +166,9 @@ export function registerUserSettingsCard() {
       if (!this._tabAvailable(this.userSettingsTab)) this.userSettingsTab = 'general';
     },
 
-    async loadLtRules() {
-      if (!this.$store.config.languagetoolEnabled) { this.ltRuleEntries = []; return; }
-      try {
-        const j = await fetchJson('/languagetool/rules');
-        this.ltRuleEntries = Array.isArray(j.entries) ? j.entries : [];
-      } catch (e) {
-        this.ltRuleEntries = [];
-        this._reportLoadError(e);
-      }
-    },
-
     // Ein Ladefehler sieht sonst aus wie eine leere Liste: Hinweis im Kartenkopf.
     _reportLoadError(e) {
       this.userSettingsError = this.$app.t('profile.loadFailed', { msg: tFetchError(e) });
-    },
-
-    async removeLtRule(entry) {
-      if (!entry || !entry.rule_id) return;
-      await this._deleteLtEntry('/languagetool/rules', { ruleId: entry.rule_id, bookId: entry.book_id });
-      await this.loadLtRules();
     },
 
     // Löschen eines Wörterbuch-/Regel-Eintrags; ein Fehlschlag erscheint im
@@ -220,5 +191,6 @@ export function registerUserSettingsCard() {
     ...userSettingsMethods,
     ...aiAccessMethods,
     ...dictMethods,
+    ...rulesMethods,
   }));
 }

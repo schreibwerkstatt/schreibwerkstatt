@@ -112,6 +112,20 @@ export const adminUsageBehaviorMethods = {
     return _derive(b, 'editors', () => (b.editors || []).map(e => ({ ...e, label: t(`admin.usage.behavior.editor.${e.editor}`) })));
   },
 
+  // Schreibzeit aus der Zeiterfassung (Web und native Apps), Server:
+  // db/usage-events/index.js#_writing. Nicht mit der Editor-Tabelle addieren —
+  // die enthält nur die Web-App, deren Zeit hier schon drinsteckt.
+  adminUsageBehaviorWritingTiles() {
+    const w = this.adminUsageBehavior?.writing || {};
+    const t = window.__app.t.bind(window.__app);
+    return [
+      { key: 'total', label: t('admin.usage.behavior.writingTime.total'), value: this.adminUsageHhmm(w.totalSec) },
+      { key: 'users', label: t('admin.usage.behavior.writingTime.users'), value: this.adminUsageInt(w.users) },
+      { key: 'sessions', label: t('admin.usage.behavior.writingTime.sessions'), value: this.adminUsageInt(w.sessions) },
+      { key: 'median', label: t('admin.usage.behavior.writingTime.medianSession'), value: w.medianSessionSec == null ? '—' : this.adminUsageHhmm(w.medianSessionSec) },
+    ];
+  },
+
   adminUsageBehaviorTools() {
     const b = this.adminUsageBehavior;
     const t = window.__app.t.bind(window.__app);

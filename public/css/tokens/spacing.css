@@ -2,9 +2,14 @@
 
 :root {
   /* === Spacing-Scale — 4-Pixel-Raster + Zwischenstufen ===
-     Margins/Gaps/Row-Gaps. Hauptstufen 2xs/xs/sm/md/lg/xl/2xl im 4-px-Raster.
-     Zwischenstufen (6/10/14) für dichte UI-Reihen, wenn 4-px-Sprung zu grob.
-     Ad-hoc Pixel-Werte nur, wenn wirklich kein Token passt. */
+     Margins/Paddings/Gaps. Hauptstufen tragen Groessen-Namen (2xs/xs/sm/md/lg/
+     xl/2xl), Zwischenstufen ihren Pixelwert (1/3/5/6/10/14/18/20) — der Name
+     sagt also, ob ein Wert Haupt- oder Zwischenstufe ist. Zwischenstufen sind fuer dichte
+     UI-Reihen, wenn der 4-px-Sprung zu grob ist, nicht Erstwahl; sie tragen
+     schon rund ein Viertel aller Verwendungen. Die Liste ist eingefroren
+     (spacing-scale.test.mjs): eine neue Stufe ist eine Entscheidung, und ein
+     Alias (`--space-2` neben `--space-2xs`) waere ein zweiter Name fuer
+     dieselbe Erscheinung. Ad-hoc Pixel-Werte nur, wenn wirklich kein Token passt. */
   --space-1:   1px;   /* Mikro-Adjustment, Badge-Inline-Padding */
   --space-2xs: 2px;
   --space-3:   3px;   /* Compact-Row-Padding, Inline-Gap */
@@ -27,7 +32,8 @@
      (Titel -> Inhalt, Balken -> Statuszeile, Kopfzeile -> Tabelle).
      Benannt statt direkt `--space-lg`/`--space-sm` verwendet, weil sie EINE
      Entscheidung sind: wer den Karten-Rhythmus aendern will, aendert hier zwei
-     Zeilen statt 200 Fundstellen. Konsumenten: card-blocks.css. */
+     Zeilen. Konsumenten: card-blocks.css (nur diese zwei Stufen, gegated in
+     spacing-scale.test.mjs) und der Unterrand der Toolbars. */
   --card-gap-section: var(--space-lg);  /* 16px — zwischen zwei Abschnitten */
   --card-gap-tight:   var(--space-sm);  /*  8px — innerhalb eines Abschnitts */
 
@@ -56,15 +62,23 @@
   --sticky-top:        var(--space-xl);  /* 24px */
   --sticky-bottom:     max(var(--sticky-top), calc(var(--job-queue-h, 0px) + var(--space-sm)));
 
-  /* === Padding-Tokens — wiederkehrende Zellgrössen === */
-  --pad-btn-compact: 7px 10px;       /* compact button */
-  --pad-badge:       4px 8px;        /* Badge/Tag/kleiner Pill */
-  --pad-detail:      0.5rem 0.75rem; /* Detail-Box / Drawer-Inhalt */
+  /* === Padding-Tokens — wiederkehrende Zellgrössen ===
+     Nur aus der Skala oben zusammengesetzt (gegated: spacing-scale.test.mjs) —
+     wer eine Stufe verschiebt, verschiebt die Zellen mit. */
+  --pad-option:        var(--space-sm) var(--space-10);  /* Dropdown-Zeile: Combobox-Option, -Suchfeld, -Leerzeile */
+  --pad-field-compact: var(--space-sm) var(--space-10);  /* kompaktes Eingabefeld: Seitensuche, Kommentar-/Share-Textarea */
+  --pad-badge:         var(--space-xs) var(--space-sm);  /* Badge/Tag/kleiner Pill */
+  --pad-detail:        var(--space-sm) var(--space-md);  /* Detail-Box / Drawer-Inhalt */
 
   /* === Border-Width — drei Stufen ===
-     0.5px dezenter Trenner (Card-innere Tabellen, Filter-Chevrons),
-     1px Standard (Card-Rand, Inputs), 2px Akzentband (Tabs-Active,
-     Card-Accent-Stripe, Findings-Severity). */
+     0.5px dezenter Trenner (Card-innere Tabellen, Filter-Chevrons, Compact-
+     Controls), 1px Standard (Card-Rand, Inputs), 2px Akzentband (Tabs-Active,
+     Card-Accent-Stripe, Findings-Severity).
+     Die Haarlinie gibt es nur in WebKit auf HiDPI (Safari, macOS-Client):
+     Chromium und Firefox zeichnen 0.5px auf jeder Pixeldichte als 1px, auch im
+     Layout (gemessen). Darum liegt die Hoehen-Gleichheit nebeneinander stehender
+     Controls nur dann sicher, wenn alle dieselbe Randstufe tragen — nie 0.5px
+     neben literalem 1px mischen. */
   --border-thin:   0.5px;
   --border-thick:  2px;
 

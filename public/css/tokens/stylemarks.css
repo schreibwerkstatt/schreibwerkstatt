@@ -2,18 +2,28 @@
    (editor/notebook/style-marks.css) — Light (`:root`) + Dark
    (`:root[data-theme="dark"]`). Eigene Datei, weil colors.css am LOC-Deckel
    steht. Gepunktete Unterstreichung je Kategorie (Adverb und Passiv = `weak`), bewusst gedämpft unter
-   LanguageTool und Lektorat-Live. */
+   LanguageTool und Lektorat-Live. `--stylemark-strength` = Deckkraft der
+   Linie im Text: ein Abschnitt mit vielen Marken soll ruhig bleiben, der
+   Tooltip-Akzent zeigt die volle Farbe.
+   Farbtöne bewusst ausserhalb der LanguageTool-Familie (Rot = Tippfehler,
+   Orange = Stil, Blau = Grammatik, Welle): Stilmarken nur Oliv, Petrol,
+   Violett, Grau, gepunktet — Hinweis und Fehler sind auf einen Blick getrennt. */
 
 :root {
-  --color-stylemark-filler: #b38600;
+  --color-stylemark-filler: #7f8f22;
   --color-stylemark-weak: #2f8f83;
-  --color-stylemark-repeat: #c2410c;
+  --color-stylemark-repeat: #8e5bb5;
   --color-stylemark-long: #8a8f98;
+  --stylemark-strength: 45%;
+  /* Entfernte Wiederholung (über 10 Wörter): dieselbe Linie, halb so kräftig. */
+  --stylemark-strength-far: 22%;
 }
 
 :root[data-theme="dark"] {
-  --color-stylemark-filler: #d8b040;
+  --color-stylemark-filler: #b3c45a;
   --color-stylemark-weak: #5cc2b4;
-  --color-stylemark-repeat: #f08a5d;
+  --color-stylemark-repeat: #b98ce0;
   --color-stylemark-long: #9aa0a8;
+  --stylemark-strength: 55%;
+  --stylemark-strength-far: 30%;
 }

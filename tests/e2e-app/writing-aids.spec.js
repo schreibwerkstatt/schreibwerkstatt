@@ -98,6 +98,57 @@ test.describe('Schreibhilfen je Buch', () => {
     await expect.poll(() => page.evaluate(() => window.Alpine.store('shell').writingAids)).toEqual({ readability: false });
   });
 
+  // Die Ignorier-Liste der Wortwiederholung ist kein Feld des Reiters, liegt aber
+  // im selben JSON: der Kopf-Knopf ersetzt den ganzen Stand und darf sie nicht
+  // verlieren — weder die beim Öffnen geladene noch ein Wort, das der Editor
+  // ignoriert, während der Reiter offen ist.
+  test('Reiter «Schreibhilfen»: Speichern behält die ignorierten Wörter', async ({ page }) => {
+    await bootApp(page);
+    const bookId = await selectSeededBook(page);
+    expect(await putAids(page, { repeatIgnore: ['kunst'] })).toBe(200);
+    await page.evaluate(async () => {
+      const { openBookSettingsTab } = await import('/js/book/book-settings/open-tab.js');
+      await openBookSettingsTab('aids');
+    });
+    const panel = page.locator('.card--book-settings [role="tabpanel"]:visible');
+    await expect(panel.locator('input[type="radio"]').first()).toBeVisible({ timeout: 15000 });
+    await expect.poll(() => page.evaluate(() =>
+      window.Alpine.$data(document.querySelector('.card--book-settings')).bookAidsLoaded)).toBe(true);
+    // Während der Reiter offen ist, ignoriert der Editor ein zweites Wort.
+    await page.evaluate(async (id) => {
+      const { setRepeatIgnored } = await import('/js/writing-aids.js');
+      await setRepeatIgnored(id, 'board', true);
+    }, bookId);
+    await panel.locator('.form-radio-group').nth(1).locator('input[value="off"]').check();
+    await page.locator('.card--book-settings > .card-header .card-actions button[data-label-ok]').click();
+    await expect.poll(() => getAids(page)).toEqual({ readability: false, repeatIgnore: ['kunst', 'board'] });
+  });
+
+  // Bis die Übersteuerung des frisch geöffneten Buchs geladen ist, ist der
+  // Stand unbekannt: «Ignorieren» darf dann nicht auf {} aufsetzen.
+  test('Ignorieren vor dem Laden der Übersteuerung behält die übrigen Einstellungen', async ({ page }) => {
+    await bootApp(page);
+    const bookId = await selectSeededBook(page);
+    expect(await putAids(page, { readability: false })).toBe(200);
+    // Neu laden; das erste Laden der Übersteuerung hängt, bis «Ignorieren» lief.
+    let release;
+    const held = new Promise((r) => { release = r; });
+    let first = true;
+    await page.route(`**/me/books/${bookId}/writing-aids`, async (route) => {
+      if (route.request().method() === 'GET' && first) { first = false; await held; }
+      await route.continue();
+    });
+    await reboot(page);
+    expect(String(await page.evaluate(() => window.Alpine.store('nav').selectedBookId))).toBe(String(bookId));
+    expect(first).toBe(false);
+    await page.evaluate(async (id) => {
+      const { setRepeatIgnored } = await import('/js/writing-aids.js');
+      await setRepeatIgnored(id, 'kunst', true);
+    }, bookId);
+    release();
+    await expect.poll(() => getAids(page)).toEqual({ readability: false, repeatIgnore: ['kunst'] });
+  });
+
   test('«Profil & Einstellungen»: Stilmarkierungs-Formular und Hinweis auf übersteuerte Bücher', async ({ page }) => {
     await bootApp(page);
     await selectSeededBook(page);

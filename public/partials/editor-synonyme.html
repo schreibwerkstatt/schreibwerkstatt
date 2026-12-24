@@ -1,33 +1,22 @@
-<!-- Synonym-Kontextmenü + Picker (Rechtsklick auf Wort im Edit-Mode).
+<!-- Synonym-Picker (Cmd/Ctrl+Shift+S, «Syn»-Knopf, Stilmarkierung im Edit-Mode).
      Teleport nach <body>, damit position:fixed nicht vom card-Transform
-     eingefangen wird. Alpine.data-Sub — siehe public/js/cards/editor-synonyme-card.js. -->
+     eingefangen wird. Escape und ↑/↓/Enter fängt die Karte selbst ab (Fokus
+     bleibt im Editor). Alpine.data-Sub — siehe public/js/cards/editor-synonyme-card.js. -->
 <div x-data="editorSynonymeCard" class="display-contents">
-  <!-- Synonym-Kontextmenü -->
-  <template x-teleport="body">
-    <div x-show="showSynonymMenu" x-cloak class="synonym-menu"
-         :style="{ left: synonymMenuX + 'px', top: synonymMenuY + 'px' }"
-         @click.outside="closeSynonymMenu()"
-         @keydown.escape.window="closeSynonymMenu()">
-      <button type="button" class="synonym-menu-btn" @click="requestSynonyms()" x-text="$app.t('editor.synonym.searchFor', { word: _synonymWord })"></button>
-    </div>
-  </template>
-
-  <!-- Synonym-Picker -->
   <template x-teleport="body">
     <div x-show="showSynonymPicker" x-cloak class="synonym-picker"
-         :style="{ left: synonymMenuX + 'px', top: synonymMenuY + 'px' }"
-         @click.outside="closeSynonymPicker()"
-         @keydown.escape.window="closeSynonymPicker()">
+         :style="{ left: synonymMenuX + 'px', top: synonymMenuY + 'px', maxHeight: synonymMaxH ? synonymMaxH + 'px' : null }"
+         @click.outside="closeSynonymPicker()">
       <div class="synonym-picker-header">
-        <span x-text="$app.t('editor.synonym.titleFor', { word: _synonymWord })"></span>
-        <button type="button" class="btn-close synonym-picker-close" @click="closeSynonymPicker()" :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+        <span x-text="$app.t('synonym.picker.titleFor', { word: _synonymWord })"></span>
+        <button type="button" class="btn-close synonym-picker-close" @mousedown.prevent @click="closeSynonymPicker()" :data-tip="$app.t('synonym.close')" :aria-label="$app.t('synonym.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
       </div>
 
       <div class="synonym-picker-body">
         <div class="synonym-picker-section" x-show="!synonymThesDisabled">
-          <div class="synonym-picker-subheader" x-text="$app.t('editor.synonym.thesaurus')"></div>
+          <div class="synonym-picker-subheader" x-text="$app.t('synonym.thesaurus')"></div>
           <div x-show="synonymThesLoading" class="synonym-picker-loading">
-            <span class="spinner"></span> <span x-text="$app.t('editor.synonym.loading')"></span>
+            <span class="spinner"></span> <span x-text="$app.t('synonym.loading')"></span>
           </div>
           <div x-show="!synonymThesLoading && synonymThesError" class="synonym-picker-error" x-text="synonymThesError"></div>
           <div x-show="!synonymThesLoading && !synonymThesError && synonymThesList.length === 0" class="synonym-picker-empty" x-text="$app.t('synonym.noMatches')"></div>
@@ -35,7 +24,7 @@
             <template x-for="(g, gi) in synonymThesVisibleGroups()" :key="'g'+gi">
               <div class="synonym-group">
                 <template x-for="(s, i) in g" :key="'t'+gi+'-'+i">
-                  <button type="button" class="synonym-entry" @click="applySynonym(s)">
+                  <button type="button" class="synonym-entry" @mousedown.prevent @click="applySynonym(s)">
                     <span class="synonym-word" x-text="s.wort"></span>
                     <span x-show="s.hinweis" class="synonym-hint truncate" x-text="s.hinweis"></span>
                   </button>
@@ -43,20 +32,20 @@
               </div>
             </template>
             <button type="button" x-show="!synonymThesExpanded && synonymThesGroups.length > synonymThesVisibleGroups().length"
-                    class="synonym-more text-link" @click="showMoreSynonymGroups()" x-text="$app.t('synonym.moreGroups')"></button>
+                    class="synonym-more text-link" @mousedown.prevent @click="showMoreSynonymGroups()" x-text="$app.t('synonym.moreGroups')"></button>
           </div>
         </div>
 
         <div class="synonym-picker-section">
-          <div class="synonym-picker-subheader" x-text="$app.t('editor.synonym.ki')"></div>
+          <div class="synonym-picker-subheader" x-text="$app.t('synonym.ki')"></div>
           <div x-show="synonymKiLoading" class="synonym-picker-loading">
-            <span class="spinner"></span> <span x-text="$app.t('editor.synonym.kiLoading')"></span>
+            <span class="spinner"></span> <span x-text="$app.t('synonym.kiLoading')"></span>
           </div>
           <div x-show="!synonymKiLoading && synonymKiError" class="synonym-picker-error" x-text="synonymKiError"></div>
           <div x-show="!synonymKiLoading && !synonymKiError && synonymKiList.length === 0" class="synonym-picker-empty" x-text="$app.t('synonym.noneFound')"></div>
           <div x-show="!synonymKiLoading && !synonymKiError && synonymKiList.length > 0" class="synonym-picker-list">
             <template x-for="(s, i) in synonymKiList" :key="'k'+i">
-              <button type="button" class="synonym-entry" @click="applySynonym(s)">
+              <button type="button" class="synonym-entry" @mousedown.prevent @click="applySynonym(s)">
                 <span class="synonym-word" x-text="s.wort"></span>
                 <span x-show="s.hinweis" class="synonym-hint truncate" x-text="s.hinweis"></span>
               </button>

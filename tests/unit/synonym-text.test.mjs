@@ -146,3 +146,45 @@ test('groupSynonyms: Bedeutungsgruppen in Reihenfolge, gedeckelt', () => {
   // Ohne gruppe (alte Server, KI): eine einzige Gruppe.
   assert.deepEqual(groupSynonyms([{ wort: 'x' }, { wort: 'y' }]).map(g => g.length), [2]);
 });
+
+// ── Stelle noch gültig / Tastatur im Picker ──────────────────────────────
+
+import { synonymRangeHolds, synonymPickerKey } from '../../public/js/editor/shared/synonym-text.js';
+
+const fakeRange = (text) => ({ toString: () => text });
+
+test('synonymRangeHolds: unverändertes Wort gilt, verändertes oder gelöschtes nicht', () => {
+  assert.equal(synonymRangeHolds(fakeRange('Haus'), 'Haus'), true);
+  assert.equal(synonymRangeHolds(fakeRange('Hausx'), 'Haus'), false);
+  assert.equal(synonymRangeHolds(fakeRange(''), 'Haus'), false);
+  assert.equal(synonymRangeHolds(null, 'Haus'), false);
+});
+
+test('synonymRangeHolds: Randzeichen und NFD wie beim Markieren', () => {
+  assert.equal(synonymRangeHolds(fakeRange('«Haus»'.slice(1, 5)), 'Haus'), true);
+  assert.equal(synonymRangeHolds(fakeRange('-Haus-'), 'Haus'), true);
+  assert.equal(synonymRangeHolds(fakeRange('Häuser'), 'Häuser'), true);
+});
+
+const key = (k, extra = {}) => ({ key: k, isComposing: false, shiftKey: false, altKey: false, ctrlKey: false, metaKey: false, ...extra });
+
+test('synonymPickerKey: Pfeile wandern zyklisch, Start ohne Auswahl', () => {
+  assert.deepEqual(synonymPickerKey(key('ArrowDown'), { count: 3, active: -1 }), { action: 'move', index: 0 });
+  assert.deepEqual(synonymPickerKey(key('ArrowDown'), { count: 3, active: 2 }), { action: 'move', index: 0 });
+  assert.deepEqual(synonymPickerKey(key('ArrowUp'), { count: 3, active: -1 }), { action: 'move', index: 2 });
+  assert.deepEqual(synonymPickerKey(key('ArrowUp'), { count: 3, active: 0 }), { action: 'move', index: 2 });
+  assert.equal(synonymPickerKey(key('ArrowDown'), { count: 0, active: -1 }), null);
+});
+
+test('synonymPickerKey: Enter übernimmt nur mit Auswahl, sonst gehört es dem Editor', () => {
+  assert.deepEqual(synonymPickerKey(key('Enter'), { count: 3, active: 1 }), { action: 'apply', index: 1 });
+  assert.equal(synonymPickerKey(key('Enter'), { count: 3, active: -1 }), null);
+  assert.equal(synonymPickerKey(key('Enter', { shiftKey: true }), { count: 3, active: 1 }), null);
+});
+
+test('synonymPickerKey: Escape schliesst, IME-Komposition und Modifier bleiben unberührt', () => {
+  assert.deepEqual(synonymPickerKey(key('Escape'), { count: 0, active: -1 }), { action: 'close' });
+  assert.equal(synonymPickerKey(key('Escape', { isComposing: true }), { count: 3, active: 0 }), null);
+  assert.equal(synonymPickerKey(key('ArrowDown', { metaKey: true }), { count: 3, active: 0 }), null);
+  assert.equal(synonymPickerKey(key('a'), { count: 3, active: 0 }), null);
+});

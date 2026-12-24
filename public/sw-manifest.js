@@ -5,7 +5,7 @@
 // __SHELL_BUILD: content hash over all listed assets → drives SHELL_CACHE.
 // __SHELL_MANIFEST: the coherent set precached atomically at SW install.
 // __VENDOR_SET: current vendor/ + fonts/ files — VENDOR_CACHE prune list.
-self.__SHELL_BUILD = "44913296cbb5b052";
+self.__SHELL_BUILD = "fab211c33c00657a";
 self.__SHELL_MANIFEST = [
   "/css/admin/admin-backup.css",
   "/css/admin/admin-home.css",
@@ -139,6 +139,7 @@ self.__SHELL_MANIFEST = [
   "/css/components/url-short.css",
   "/css/components/user-chip.css",
   "/css/components/view-menu.css",
+  "/css/components/word-popover.css",
   "/css/components/year-month-heatmap.css",
   "/css/editor/ablage.css",
   "/css/editor/book/book-editor-head.css",
@@ -357,6 +358,9 @@ self.__SHELL_MANIFEST = [
   "/js/book/buchlandkarte/map.js",
   "/js/book/buchlandkarte/matrix.js",
   "/js/book/diary-calendar.js",
+  "/js/book/diary-calendar/create.js",
+  "/js/book/diary-calendar/pure.js",
+  "/js/book/diary-calendar/review.js",
   "/js/book/diary-date.js",
   "/js/book/druckreife.js",
   "/js/book/entity-merge-picker.js",
@@ -589,7 +593,6 @@ self.__SHELL_MANIFEST = [
   "/js/cards/editor-spellcheck/mapping.js",
   "/js/cards/editor-spellcheck/popover-parts.js",
   "/js/cards/editor-spellcheck/popover.js",
-  "/js/cards/editor-spellcheck/position.js",
   "/js/cards/editor-spellcheck/requests.js",
   "/js/cards/editor-spellcheck/retry.js",
   "/js/cards/editor-spellcheck/typing-block.js",
@@ -891,6 +894,7 @@ self.__SHELL_MANIFEST = [
   "/js/editor/shared/page-api.js",
   "/js/editor/shared/page-conflict.js",
   "/js/editor/shared/paste.js",
+  "/js/editor/shared/popup-position.js",
   "/js/editor/shared/quote-normalize.js",
   "/js/editor/shared/quote-normalize/api.js",
   "/js/editor/shared/quote-normalize/classify.js",
@@ -1120,6 +1124,7 @@ self.__SHELL_MANIFEST = [
   "/js/shared/function-words-en.js",
   "/js/shared/idb-store.js",
   "/js/shared/lemma.js",
+  "/js/shared/month-name.js",
   "/js/shared/morfologik.js",
   "/js/shared/offline-search.js",
   "/js/shared/proper-names.js",
@@ -1185,6 +1190,7 @@ self.__SHELL_MANIFEST = [
   "/js/user-chip.js",
   "/js/user-settings-ai-access.js",
   "/js/user-settings-dict.js",
+  "/js/user-settings-rules.js",
   "/js/user-settings.js",
   "/js/utils.js",
   "/js/utils/befund-severity.js",
@@ -1213,6 +1219,9 @@ self.__SHELL_MANIFEST = [
   "/js/utils/url-display.js",
   "/js/utils/uuid.js",
   "/js/view-menu.js",
+  "/js/word-popover/parts.js",
+  "/js/word-popover/position.js",
+  "/js/word-popover/word-popover.js",
   "/js/writing-aids.js",
   "/js/xrefs/caption-preview.js",
   "/js/xrefs/target-cache.js",
@@ -1595,6 +1604,7 @@ self.__SHELL_MANIFEST = [
   "/partials/user-settings-dict.html",
   "/partials/user-settings-general.html",
   "/partials/user-settings-learning.html",
+  "/partials/user-settings-rules.html",
   "/partials/user-settings.html",
   "/partials/view-menu.html",
   "/partials/werkstatt-bogen.html",

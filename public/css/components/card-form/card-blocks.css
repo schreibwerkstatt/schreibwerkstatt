@@ -137,7 +137,7 @@
   padding: var(--space-20);
   text-align: center;
 }
-.muted-msg--spaced { margin-top: var(--space-14); }
+.muted-msg--spaced { margin-top: var(--card-gap-section); }
 
 /* === 7. Fortschrittsbalken ==================================================
    Bisher in `tree-history.css` — eine Tree-Datei als Besitzer eines Balkens,
@@ -191,7 +191,7 @@
   align-items: center;
   gap: var(--space-sm);
   flex-wrap: wrap;
-  margin-bottom: var(--space-10);
+  margin-bottom: var(--card-gap-section);
   padding-bottom: var(--space-10);
   border-bottom: 1px solid var(--color-border);
 }
@@ -296,7 +296,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-sm);
-  margin-bottom: var(--space-sm);
+  margin-bottom: var(--card-gap-tight);
 }
 
 
@@ -334,7 +334,7 @@
   border-radius: var(--radius-md);
   background: var(--color-card-bg);
   padding: var(--space-md);
-  margin-bottom: var(--space-md);
+  margin-bottom: var(--card-gap-section);
 }
 
 /* === Kopierfeld: ein Wert zum Weitergeben + Kopieren-Knopf ===

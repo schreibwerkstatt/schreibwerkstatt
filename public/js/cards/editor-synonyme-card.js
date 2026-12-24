@@ -1,17 +1,16 @@
-// Alpine.data('editorSynonymeCard') — Sub-Komponente für das Synonym-
-// Kontextmenü und den Picker (Rechtsklick auf Wort im Edit-Mode).
+// Alpine.data('editorSynonymeCard') — Sub-Komponente für den Synonym-Picker
+// (Cmd/Ctrl+Shift+S, «Syn»-Knopf, Stilmarkierung im Edit-Mode).
 //
-// Eigener State: showSynonymMenu, synonymMenuX/Y, showSynonymPicker,
+// Eigener State: synonymMenuX/Y/MaxH (Position am sichtbaren Band), showSynonymPicker,
 //   synonymThesList/Groups/Expanded/Loading/Error/Disabled (Groups = Liste nach
 //   Bedeutungsgruppe, Expanded = «Weitere anzeigen» geklickt),
 //   synonymKiList/Loading/Error,
 //   _synonymRange, _synonymWord, _synonymPollTimer, _synonymReflowDetach,
 //   _synonymJobId, _synonymReqSeq/_synonymFetchAbort (veraltete Antworten
-//   verwerfen), _synonymSentenceStart (Schreibung beim Ersetzen).
-// Root behält: `_onEditContextMenu` (Trigger am contenteditable extrahiert
-//   Range+Word und dispatcht `editor:synonym:open {range, word, x, y}`),
-//   Trampoline `closeSynonymMenu/closeSynonymPicker` und `requestSynonyms`
-//   dispatchen an die Sub. `_startPoll` bleibt Root-Utility.
+//   verwerfen), _synonymSentenceStart (Schreibung beim Ersetzen),
+//   _synonymActiveEl (per ↑/↓ gewählter Eintrag).
+// Root behält: Hotkey/Toolbar-Trigger (dispatchen `editor:synonym:open
+//   {range, word}`) und das Trampoline `closeSynonymPicker`.
 
 import { synonymCardMethods } from '../editor/synonyme.js';
 import { EVT } from '../events.js';
@@ -19,9 +18,9 @@ import { EVT } from '../events.js';
 export function registerEditorSynonymeCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
   window.Alpine.data('editorSynonymeCard', () => ({
-    showSynonymMenu: false,
     synonymMenuX: 0,
     synonymMenuY: 0,
+    synonymMaxH: 0,
     showSynonymPicker: false,
     synonymThesList: [],
     synonymThesGroups: [],
@@ -41,16 +40,15 @@ export function registerEditorSynonymeCard() {
     _synonymReqSeq: 0,
     _synonymFetchAbort: null,
     _synonymSentenceStart: false,
+    _synonymActiveEl: null,
     _synonymAbort: null,
 
     init() {
       const abort = new AbortController();
       this._synonymAbort = abort;
       const { signal } = abort;
-      window.addEventListener(EVT.EDITOR_SYNONYM_OPEN,         (e) => this._openSynonymMenu(e.detail || {}), { signal });
-      window.addEventListener(EVT.EDITOR_SYNONYM_CLOSE_MENU,   () => this.closeSynonymMenu(),               { signal });
-      window.addEventListener(EVT.EDITOR_SYNONYM_CLOSE_PICKER, () => this.closeSynonymPicker(),             { signal });
-      window.addEventListener(EVT.EDITOR_SYNONYM_REQUEST,      () => this.requestSynonyms(),                { signal });
+      window.addEventListener(EVT.EDITOR_SYNONYM_OPEN,         (e) => this._openSynonymPicker(e.detail || {}), { signal });
+      window.addEventListener(EVT.EDITOR_SYNONYM_CLOSE_PICKER, () => this.closeSynonymPicker(),               { signal });
     },
 
     destroy() {

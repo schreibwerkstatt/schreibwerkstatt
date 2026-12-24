@@ -1,0 +1,66 @@
+{
+  "version": "7.5.3",
+  "date": "2026-12-24",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Notebook-Editor, Stilmarkierungen: Ein Klick oder Alt+Enter auf eine Markierung öffnet ein Fenster mit Grund, «Entfernen» und Synonymen. Wortwiederholungen wie Themenwörter kannst du dort «In diesem Buch ignorieren».",
+      "en": "Notebook editor, style marks: clicking a mark or pressing Alt+Enter opens a window with the reason, “Remove” and synonyms. Repeated words such as theme words can be set to “Ignore in this book” there."
+    },
+    {
+      "kind": "neu",
+      "de": "Mein Profil, Reiter «Regeln»: Hier stehen alle ausgeschalteten Prüfregeln, ausgeblendeten Stilmarkierungen und im Buch ignorierten Wörter. Jede Zeile schaltest du mit einem Klick wieder ein.",
+      "en": "My profile, “Rules” tab: lists every spell check rule you turned off, every hidden style mark and every word ignored in a book. Each line can be turned back on with one click."
+    },
+    {
+      "kind": "neu",
+      "de": "Tagebuch, Kalender in der Seitenleiste: Tage mit mehreren Einträgen sind markiert, ein weiterer Klick wechselt zum nächsten. Mit den Pfeiltasten gehst du Tag für Tag, «Zum aktuellen Monat» bringt dich zurück.",
+      "en": "Diary, sidebar calendar: days with several entries are marked, and another click moves to the next one. The arrow keys step from day to day, and “Go to current month” takes you back."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Synonymsuche im Editor: Die Liste öffnet sofort ohne Zwischenmenü und lässt sich mit den Pfeiltasten und Enter bedienen. Sie funktioniert jetzt auch auf schmalen Bildschirmen.",
+      "en": "Synonym search in the editor: the list opens right away without an extra menu and works with the arrow keys and Enter. It now also works on narrow screens."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Synonyme in Schweizer Büchern: Auch die Vorschläge aus dem Thesaurus stehen jetzt mit ss statt ß. Wiederholte Abfragen desselben Worts antworten schneller.",
+      "en": "Synonyms in Swiss books: thesaurus suggestions now also use ss instead of ß. Looking up the same word again answers faster."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Stilmarkierungen und Stil-Auswertung treffen genauer: «schliesslich» im Sinn von «zuletzt» zählt nicht mehr als Füllwort, eine Anrede vor einem Namen («Herr Gisler») nicht als Wiederholung. Entfernte Wiederholungen sind blasser markiert als nahe.",
+      "en": "Style marks and the style analysis are more accurate: “schliesslich” meaning “finally” no longer counts as a filler word, and a title before a name (“Herr Gisler”) no longer counts as a repetition. Distant repetitions are marked more faintly than close ones."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Lektorat: In langen Abschnitten lassen sich Befunde, deren Wortlaut mehrfach im Text steht, jetzt meist direkt übernehmen. Die Korrektur nennt dazu ein paar Wörter Umfeld, damit klar ist, welche Stelle gemeint ist.",
+      "en": "Copy-editing: in long sections, findings whose wording appears more than once can now usually be applied directly. The correction includes a few surrounding words so it is clear which spot is meant."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Tagebuch: Ein nachgetragener Eintrag auf einem leeren Kalendertag landet im richtigen Jahr-Kapitel. «Heute» springt um Mitternacht auf den neuen Tag, auch wenn die App offen bleibt.",
+      "en": "Diary: an entry added later on an empty calendar day lands in the right year chapter. “Today” switches to the new day at midnight, even if the app stays open."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Admin, Nutzung: Die KI-Aufgaben sind nach «Von Hand» und «Automatisch» getrennt, und die Schreibzeit aus Web und Apps steht zusammen. Dazu kommen Zahlen zu Rechtschreibung, Wörterbuch und Stilmarkierungen.",
+      "en": "Admin, usage: AI tasks are split into “Manual” and “Automatic”, and writing time from web and apps is shown together. Figures on spell check, dictionary and style marks have been added."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Filterleisten und Auswahllisten: Abstände und Höhen sind überall gleich, und unter der Filterleiste ist etwas mehr Luft zur Liste.",
+      "en": "Filter bars and dropdown lists: spacing and heights are now the same everywhere, with a little more room between the filter bar and the list below."
+    },
+    {
+      "kind": "behoben",
+      "de": "Synonymsuche: Hattest du das Wort inzwischen geändert, ersetzte die Auswahl womöglich die falsche Stelle. Jetzt bleibt der Text dann unverändert.",
+      "en": "Synonym search: if you had changed the word in the meantime, picking a synonym could replace the wrong spot. The text now stays unchanged in that case."
+    },
+    {
+      "kind": "behoben",
+      "de": "Tagebuch: Abschnitte mit einem unmöglichen Datum wie dem 30. Februar erscheinen nicht mehr in der Monatszählung und in den Listen.",
+      "en": "Diary: sections with an impossible date such as 30 February no longer appear in the month counts and lists."
+    }
+  ]
+}

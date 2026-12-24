@@ -63,7 +63,8 @@ function _isSkippedIsland(el) {
   if (!el || el.nodeType !== 1) return false;
   const cl = el.classList;
   if (!cl) return false;
-  if (cl.contains('lt-popover') || cl.contains('lt-badge')) return true;
+  // Kopie von WORD_POPOVER_CLASS (word-popover/word-popover.js)
+  if (cl.contains('word-popover') || cl.contains('lt-popover') || cl.contains('lt-badge')) return true;
   return !!el.matches && (el.matches(DIAGRAM_SKIP_SEL) || el.matches(TABLE_SKIP_SEL));
 }
 

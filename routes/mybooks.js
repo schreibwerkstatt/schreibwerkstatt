@@ -18,12 +18,14 @@
 const express = require('express');
 const bookShelf = require('../db/book-shelf');
 const bookAccess = require('../db/book-access');
+const appUsers = require('../db/app-users');
 const { shelfSettingsForBooks } = require('../db/book-settings');
 const contentStore = require('../lib/content-store');
 const { toIntId } = require('../lib/validate');
 const { guardBook, sessionEmail } = require('../lib/acl');
 const { bookParamHandler } = require('../lib/log-context');
 const logger = require('../logger');
+const { trackStyleMarksChange } = require('../lib/style-marks-usage');
 
 const router = express.Router();
 const jsonBody = express.json({ limit: '8kb' });
@@ -115,8 +117,12 @@ router.get('/last-opened', (req, res) => {
   }
 });
 
-// Obergrenze des writing_aids-JSON (drei Schalter + Stilmarkierungs-Block).
-const WRITING_AIDS_MAX_CHARS = 2000;
+// Obergrenze des writing_aids-JSON: drei Schalter + Stilmarkierungs-Block
+// (~200 Zeichen) + Ignorier-Liste der Wiederholung (REPEAT_IGNORE_MAX Wörter à
+// höchstens REPEAT_IGNORE_WORD_MAX Zeichen, shared/writing-aids.js).
+const WRITING_AIDS_MAX_CHARS = 20000;
+// Body-Grenze dazu passend: Umlaute zählen in UTF-8 doppelt.
+const aidsBody = express.json({ limit: '48kb' });
 
 /**
  * GET /me/books/writing-aids — alle Buecher, in denen der User Schreibhilfen
@@ -157,7 +163,7 @@ router.get('/:book_id/writing-aids', (req, res) => {
  * Body `{ writing_aids: {…} | null }`, ersetzt den ganzen Stand; fehlende
  * Schluessel heissen «wie global». Antwort: der gespeicherte, normalisierte Stand.
  */
-router.put('/:book_id/writing-aids', jsonBody, (req, res) => {
+router.put('/:book_id/writing-aids', aidsBody, (req, res) => {
   const bookId = toIntId(req.params.book_id);
   if (!bookId) return res.status(400).json({ error_code: 'INVALID_BOOK_ID' });
   if (!guardBook(req, res, bookId, 'viewer')) return;
@@ -167,7 +173,12 @@ router.put('/:book_id/writing-aids', jsonBody, (req, res) => {
     return res.status(400).json({ error_code: 'INVALID_VALUE', params: { field: 'writing_aids', allowed: 'object, null' } });
   }
   try {
+    const before = bookShelf.writingAidsOf(bookId, sessionEmail(req)).styleMarks;
     const saved = bookShelf.setWritingAids(bookId, sessionEmail(req), wa);
+    trackStyleMarksChange({
+      userEmail: sessionEmail(req), bookId, before, after: saved.styleMarks,
+      global: before ? undefined : appUsers.styleMarksOf(appUsers.getUser(sessionEmail(req))),
+    });
     logger.info(`Schreibhilfen je Buch gesetzt: book=${bookId} keys=${Object.keys(saved).join(',') || '(wie global)'}.`);
     res.json({ ok: true, writing_aids: saved });
   } catch (e) {

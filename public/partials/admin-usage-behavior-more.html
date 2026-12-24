@@ -38,8 +38,15 @@
   </table>
 </div>
 
-<!-- Schreiben: Editor-Sitzungen + Werkzeuge -->
+<!-- Schreiben: Schreibzeit aller Clients (writing_time), dann Editor-Sitzungen der Web-App + Werkzeuge -->
 <h3 class="admin-usage-h3--spaced" x-text="$app.t('admin.usage.behavior.writing')"></h3>
+<p class="muted-msg muted-msg--sm" x-text="$app.t('admin.usage.behavior.writingTime.hint')"></p>
+<div class="admin-usage-totals">
+  <template x-for="k in adminUsageBehaviorWritingTiles()" :key="k.key">
+    <div class="overview-tile"><div class="overview-tile-label" x-text="k.label"></div><div class="overview-substat-value" x-text="k.value"></div></div>
+  </template>
+</div>
+<p class="muted-msg muted-msg--sm" x-show="adminUsageBehaviorEditors().length" x-text="$app.t('admin.usage.behavior.editorsWebOnly')"></p>
 <div class="table-scroll" x-show="adminUsageBehaviorEditors().length">
   <table class="data-table"
          x-data="sortableTable({ rows: () => adminUsageBehaviorEditors(), defaultKey: 'opens', defaultDir: 'desc', persistKey: 'admin.usage.behavior.editors',

@@ -128,34 +128,7 @@ export function rangeForWordAtClientPoint(x, y) {
   return { range: wordRange, word };
 }
 
-// Hängt scroll (capture) + resize an window und gibt eine Teardown-Fn zurück.
-// Capture-Phase, damit Scrolls in inneren Containern (edit area, focus mode)
-// auch erfasst werden. Wird von Popups (Synonym, Figuren-Lookup, Find-Widget)
-// genutzt, um sich beim Scrollen mitzuneubrechen.
-export function attachReflow(handler) {
-  const ctrl = new AbortController();
-  const { signal } = ctrl;
-  window.addEventListener('scroll', handler, { capture: true, signal });
-  window.addEventListener('resize', handler, { signal });
-  return () => ctrl.abort();
-}
-
-// Berechnet eine Popup-Position relativ zu einem Anker-Rect (oder Punkt-Rect
-// mit width/height = 0). Flippt nach oben, wenn unten kein Platz ist; clamped
-// horizontal an die Viewport-Grenzen. Liefert ganzzahlige Pixelwerte.
-//
-// `popupEl` kann null sein — dann werden `fallback*`-Dimensionen genutzt.
-// `gap` ist der Abstand zum Anker (in Pixeln). `padding` der Abstand zum
-// Viewport-Rand.
-export function positionPopupNearRect(rect, popupEl, opts = {}) {
-  const { gap = 4, padding = 8, fallbackWidth = 280, fallbackHeight = 200 } = opts;
-  const w = popupEl?.offsetWidth  || fallbackWidth;
-  const h = popupEl?.offsetHeight || fallbackHeight;
-  const spaceBelow = window.innerHeight - rect.bottom;
-  const placeBelow = spaceBelow >= h + gap;
-  const x = Math.max(padding, Math.min(Math.round(rect.left), window.innerWidth - w - padding));
-  const y = placeBelow
-    ? Math.round(rect.bottom + gap)
-    : Math.max(padding, Math.round(rect.top - h - gap));
-  return { x, y, placeBelow };
-}
+// Popup-Position am sichtbaren Band + Reflow-Listener (Synonym-Picker,
+// Figuren-Lookup, Find-Widget): import-frei in shared/popup-position.js, weil
+// der Synonym-Controller im OTA-Bundle sie ohne dieses Modul braucht.
+export { attachReflow, positionPopupNearRect } from './shared/popup-position.js';

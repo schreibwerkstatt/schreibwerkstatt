@@ -270,6 +270,8 @@ export const treeLoadMethods = {
     if (bookSwitch || this._sidebarModeBuchtyp !== buchtyp) {
       this.sidebarMode = this.isTagebuch() ? 'calendar' : 'tree';
       this.diaryCalendarYearMonth = null;
+      this.diaryRangeFrom = '';
+      this.diaryRangeTo = '';
     }
     this._sidebarModeBuchtyp = buchtyp;
     this.diaryAnniversaryOpen = this._loadDiaryAnniversaryOpen();

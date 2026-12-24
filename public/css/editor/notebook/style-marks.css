@@ -1,68 +1,56 @@
 /* Live-Stilmarkierungen (Notebook-Editor, Edit-Modus): Highlights via CSS
-   Custom Highlight API (editor/notebook/style-marks.js) + Tooltip
-   (partials/editor-style-marks.html). Gepunktete Unterstreichung — die Kanäle
+   Custom Highlight API (editor/notebook/style-marks.js) + Akzentfarbe des
+   Popovers an einer Marke (Wort-Popover-Kern). Gepunktete Unterstreichung — die Kanäle
    Welle (LanguageTool), durchgezogen + Fläche (Lektorat-Live, Figuren/Orte)
    und Fläche (Suche) bleiben den anderen Ebenen. Priorität −20/−22: bei
-   Überlappung gewinnt jede andere Ebene. */
+   Überlappung gewinnt jede andere Ebene. Linie halbtransparent
+   (`--stylemark-strength`, tokens/stylemarks.css): viele Marken dürfen den
+   Text nicht unruhig machen. */
 
 @layer components {
 
   ::highlight(style-filler) {
-    text-decoration: underline dotted var(--color-stylemark-filler);
+    text-decoration: underline dotted color-mix(in srgb, var(--color-stylemark-filler) var(--stylemark-strength), transparent);
     text-decoration-thickness: 2px;
     text-underline-offset: 3px;
     text-decoration-skip-ink: none;
   }
   /* Adverb und Passiv: eine Kategorie, eine Farbe. */
   ::highlight(style-weak) {
-    text-decoration: underline dotted var(--color-stylemark-weak);
+    text-decoration: underline dotted color-mix(in srgb, var(--color-stylemark-weak) var(--stylemark-strength), transparent);
     text-decoration-thickness: 2px;
     text-underline-offset: 3px;
     text-decoration-skip-ink: none;
   }
   ::highlight(style-repeat) {
-    text-decoration: underline dotted var(--color-stylemark-repeat);
+    text-decoration: underline dotted color-mix(in srgb, var(--color-stylemark-repeat) var(--stylemark-strength), transparent);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+    text-decoration-skip-ink: none;
+  }
+  /* Entfernte Wiederholung (Abstand über REP_NEAR): gleiche Linie, blasser —
+     das Auge bleibt an den nahen Paaren hängen. */
+  ::highlight(style-repeat-far) {
+    text-decoration: underline dotted color-mix(in srgb, var(--color-stylemark-repeat) var(--stylemark-strength-far), transparent);
     text-decoration-thickness: 2px;
     text-underline-offset: 3px;
     text-decoration-skip-ink: none;
   }
   /* Langer Satz: dünner und tiefer, damit Wort-Marken im Satz lesbar bleiben. */
   ::highlight(style-long) {
-    text-decoration: underline dotted var(--color-stylemark-long);
+    text-decoration: underline dotted color-mix(in srgb, var(--color-stylemark-long) var(--stylemark-strength), transparent);
     text-decoration-thickness: 1px;
     text-underline-offset: 5px;
     text-decoration-skip-ink: none;
   }
 
-  /* ── Tooltip (teleport in body) ─────────────────────────────────────────── */
-
-  .style-tip {
-    position: fixed;
-    z-index: var(--z-popover-top);
-    max-width: 22em;
-    padding: var(--space-sm) var(--space-md);
-    background: var(--color-card-bg);
-    color: var(--color-text);
-    border: 1px solid var(--color-border);
-    border-left: 3px solid var(--style-tip-accent, var(--color-border));
-    box-shadow: var(--shadow-md);
-    font-size: var(--font-size-sm);
-  }
-  .style-tip--filler  { --style-tip-accent: var(--color-stylemark-filler); }
-  .style-tip--weak    { --style-tip-accent: var(--color-stylemark-weak); }
-  .style-tip--repeat  { --style-tip-accent: var(--color-stylemark-repeat); }
-  .style-tip--long    { --style-tip-accent: var(--color-stylemark-long); }
-
-  .style-tip__kind {
-    font-weight: var(--fw-semibold);
-  }
-  .style-tip__text {
-    margin-top: var(--space-xs);
-  }
-  .style-tip__actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-sm);
-    margin-top: var(--space-sm);
-  }
+  /* ── Popover an einer Marke ───────────────────────────────────────────────
+     Rahmen, Kopf, Knöpfe: components/word-popover.css (Kern js/word-popover/).
+     Hier nur die Akzentfarbe des Kategorie-Chips je Kategorie; die Schrift
+     darauf bleibt `--color-text` (Vorgabe des Kerns), weil die Markenfarben
+     Linienfarben sind, keine Schriftfarben. */
+  .style-popover.style-popover--filler { --word-popover-accent: var(--color-stylemark-filler); }
+  .style-popover.style-popover--weak   { --word-popover-accent: var(--color-stylemark-weak); }
+  .style-popover.style-popover--repeat { --word-popover-accent: var(--color-stylemark-repeat); }
+  .style-popover.style-popover--long   { --word-popover-accent: var(--color-stylemark-long); }
 }

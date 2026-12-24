@@ -113,7 +113,10 @@ test.describe('Notebook — Stilmarkierungen', () => {
       // Genitiv eines Wörterbuch-Namens und keine Wiederholung.
       await seedCaret(page, `<p>Er ging zum Haus. ${word} stand vor dem Tor des Hauses. ${word}s Hund war gegangen.</p>`, 'p', 'end');
       await arm(page, { cats: { filler: false, weak: false, long: false, repeat: true } });
-      await expect.poll(() => hlTexts(page, 'style-repeat'), { timeout: 15000 }).toEqual(['ging', 'Haus', 'Hauses', 'gegangen']);
+      // «Haus»/«Hauses» liegen 8 Wörter auseinander (nah), «ging»/«gegangen»
+      // 14 (über REP_NEAR, blasse Ebene).
+      await expect.poll(() => hlTexts(page, 'style-repeat-far'), { timeout: 15000 }).toEqual(['ging', 'gegangen']);
+      expect(await hlTexts(page, 'style-repeat')).toEqual(['Haus', 'Hauses']);
       // Das Lexikon liegt unter vendor/ (Vendor-Cache des Service Workers).
       expect(await page.evaluate(async () => (await fetch('/vendor/german-pos-dict-1.2.4.dict', { method: 'HEAD' })).status)).toBe(200);
     } finally {
@@ -146,106 +149,104 @@ test.describe('Notebook — Stilmarkierungen', () => {
     await page.evaluate(() => { window.__app.cancelEdit(); });
   });
 
-  test('Tooltip: Maus auf der Marke und Tastaturweg «Markierung am Cursor»', async ({ page }) => {
-    await enterNotebookEdit(page);
-    await seedCaret(page, '<p>Das war eigentlich klar.</p>', 'p', 'end');
-    await arm(page);
-    await expect.poll(() => hlSize(page, 'style-filler')).toBe(1);
-    const r = await page.evaluate(() => {
-      const b = [...CSS.highlights.get('style-filler')][0].getBoundingClientRect();
-      return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
-    });
-    await page.mouse.move(r.x, r.y);
-    const tip = page.locator('.style-tip');
-    await expect(tip).toBeVisible();
-    await expect(tip).toContainText('eigentlich');
-    await page.keyboard.press('Escape');
-    await expect(tip).toBeHidden();
+  // Popover an der Marke: derselbe Wort-Popover-Kern wie der LanguageTool-
+  // Befund (js/word-popover/), also Klick und Alt+Enter, kein Hover.
+  const markCenter = (page, name) => page.evaluate((n) => {
+    const b = [...CSS.highlights.get(n)][0].getBoundingClientRect();
+    return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2), right: b.right };
+  }, name);
 
-    // Caret in das Wort setzen und über das Ansicht-Menü öffnen.
-    await page.mouse.move(0, 0);
-    await page.evaluate((s) => {
-      const t = document.querySelector(`${s} p`).firstChild;
-      const i = t.nodeValue.indexOf('eigentlich') + 3;
-      getSelection().setBaseAndExtent(t, i, t, i);
-    }, EDIT_SEL);
-    await page.evaluate(() => window.__app.styleMarksTipAtCaret());
-    await expect(tip).toBeVisible();
-    await expect(tip.locator('button')).toHaveCount(2); // Alternative + Kategorie ausblenden
-    await page.evaluate(() => { window.__app.cancelEdit(); });
-  });
-
-  test('Tooltip: Weg von der Marke zum Tooltip schliesst nicht, zurück aufs Wort bleibt er offen', async ({ page }) => {
-    await enterNotebookEdit(page);
-    await seedCaret(page, '<p>Das war eigentlich klar und deutlich zu sehen.</p><p>Danach folgt ein zweiter Absatz ohne Marken.</p>', 'p', 'end');
-    await arm(page, { cats: { filler: true, weak: false, long: false, repeat: false } });
-    await expect.poll(() => hlTexts(page, 'style-filler')).toEqual(['eigentlich']);
-    const w = await page.evaluate(() => {
-      const b = [...CSS.highlights.get('style-filler')][0].getBoundingClientRect();
-      return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2), right: b.right };
-    });
-    const tip = page.locator('.style-tip');
-    await page.mouse.move(w.x, w.y);
-    await expect(tip).toBeVisible();
-
-    // Langsam (1 px je Schritt) senkrecht hinunter in den Tooltip: die Lücke
-    // zwischen Wort und Tooltip darf ihn nicht schliessen.
-    const tb = await tip.boundingBox();
-    for (let y = w.y; y <= Math.round(tb.y) + 10; y++) await page.mouse.move(w.x, y);
-    await page.waitForTimeout(400);
-    await expect(tip).toBeVisible();
-
-    // Vom Tooltip direkt zurück aufs selbe Wort: bleibt offen.
-    await page.mouse.move(w.x, w.y);
-    await page.waitForTimeout(600);
-    await expect(tip).toBeVisible();
-
-    // Auf unmarkierten Text: geht (nach kurzer Schonfrist) zu.
-    await page.mouse.move(w.right + 40, w.y);
-    await expect(tip).toBeHidden();
-    await page.evaluate(() => { window.__app.cancelEdit(); });
-  });
-
-  test('Tooltip: Hover öffnet nichts, solange Synonyme oder LanguageTool offen sind', async ({ page }) => {
+  test('Popover: Klick öffnet, Folgeklick ins selbe Wort setzt nur den Caret, Hover öffnet nichts', async ({ page }) => {
     await enterNotebookEdit(page);
     await seedCaret(page, '<p>Das war eigentlich klar und deutlich zu sehen.</p>', 'p', 'end');
     await arm(page, { cats: { filler: true, weak: false, long: false, repeat: false } });
     await expect.poll(() => hlTexts(page, 'style-filler')).toEqual(['eigentlich']);
-    const w = await page.evaluate(() => {
-      const b = [...CSS.highlights.get('style-filler')][0].getBoundingClientRect();
-      return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2), right: b.right };
-    });
-    const tip = page.locator('.style-tip');
-    const hover = async () => {
-      await page.mouse.move(w.right + 40, w.y);
-      await page.mouse.move(w.x, w.y);
-      await page.waitForTimeout(600);
-    };
+    const w = await markCenter(page, 'style-filler');
+    const pop = page.locator('.style-popover');
 
-    // Synonym-Picker offen (Root-Flag, wie editorSynonymeCard es spiegelt).
-    await page.evaluate(() => { window.__app._synonymPickerOpen = true; });
-    await hover();
-    await expect(tip).toBeHidden();
-    await page.evaluate(() => { window.__app._synonymPickerOpen = false; });
+    // Hover allein öffnet nichts mehr.
+    await page.mouse.move(w.x, w.y);
+    await page.waitForTimeout(600);
+    await expect(pop).toHaveCount(0);
 
-    // LanguageTool-Popover im DOM (hängt nur, solange es offen ist).
-    await page.evaluate(() => {
-      const el = document.createElement('div');
-      el.className = 'lt-popover';
-      el.id = 'test-lt-popover';
-      document.body.appendChild(el);
-    });
-    await hover();
-    await expect(tip).toBeHidden();
-    await page.evaluate(() => document.getElementById('test-lt-popover').remove());
+    await page.mouse.click(w.x, w.y);
+    await expect(pop).toBeVisible();
+    await expect(pop).toHaveClass(/word-popover/);
+    await expect(pop).toHaveClass(/style-popover--filler/);
+    await expect(pop.locator('.word-popover__badge')).toHaveText(await page.evaluate(() => window.__app.t('styleMarks.kind.filler')));
+    await expect(pop.locator('.word-popover__message')).toContainText('eigentlich');
+    await expect(pop.locator('[data-action]')).toHaveCount(2); // Entfernen + Kategorie ausblenden
+    // Hängt als Insel im Editor (scrollt mit dem Wort), nicht am <body>.
+    expect(await page.evaluate((s) => !!document.querySelector(`${s} .style-popover`), EDIT_SEL)).toBe(true);
+    // … und landet nicht im gespeicherten HTML (Save-Filter der Pipeline).
+    expect(await page.evaluate(async (s) => {
+      const { stripLektoratMarks } = await import('/js/editor/shared/html-clean.js');
+      return stripLektoratMarks(document.querySelector(s).innerHTML).replace(/ data-bid="[^"]*"/g, '');
+    }, EDIT_SEL)).toBe('<p>Das war eigentlich klar und deutlich zu sehen.</p>');
 
-    // Nichts mehr offen: Hover öffnet wieder.
-    await hover();
-    await expect(tip).toBeVisible();
+    // Zweiter Klick ins selbe Wort: schliesst und öffnet nicht neu.
+    await page.mouse.click(w.x + 2, w.y);
+    await expect(pop).toHaveCount(0);
+
+    // Klick in unmarkierten Text öffnet nichts; Klick von dort aufs Wort wieder.
+    await page.mouse.click(w.right + 40, w.y);
+    await expect(pop).toHaveCount(0);
+    await page.mouse.click(w.x, w.y);
+    await expect(pop).toBeVisible();
+    await page.locator('.style-popover .word-popover__close').click();
+    await expect(pop).toHaveCount(0);
+
+    // Nach × oder Esc ist der Popover zu: der nächste Klick ins selbe Wort ist
+    // kein Folgeklick, er öffnet wieder.
+    await page.mouse.click(w.x, w.y);
+    await expect(pop).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(pop).toHaveCount(0);
+    await page.mouse.click(w.x + 2, w.y);
+    await expect(pop).toBeVisible();
+    await page.mouse.click(w.x, w.y);
+    await expect(pop).toHaveCount(0);
     await page.evaluate(() => { window.__app.cancelEdit(); });
   });
 
-  test('Vier Kategorien: Adverb und Passiv teilen Marke und Schalter, Tooltip nennt die Regel', async ({ page }) => {
+  test('Popover: Alt+Enter im markierten Wort (Tastatur-Modus) und Menü «Markierung am Cursor»', async ({ page }) => {
+    await enterNotebookEdit(page);
+    await seedCaret(page, '<p>Das war eigentlich klar.</p>', 'p', 'end');
+    await arm(page);
+    await expect.poll(() => hlSize(page, 'style-filler')).toBe(1);
+    const pop = page.locator('.style-popover');
+    const caretIn = (word) => page.evaluate(([s, wd]) => {
+      const t = document.querySelector(`${s} p`).firstChild;
+      const i = t.nodeValue.indexOf(wd) + 3;
+      getSelection().setBaseAndExtent(t, i, t, i);
+    }, [EDIT_SEL, word]);
+
+    await caretIn('eigentlich');
+    await page.keyboard.press('Alt+Enter');
+    await expect(pop).toBeVisible();
+    // Fokus bleibt im Editor, der Popover führt die aktive Wahl.
+    expect(await page.evaluate((s) => document.activeElement === document.querySelector(s), EDIT_SEL)).toBe(true);
+    await expect(pop.locator('[data-action="remove"]')).toHaveClass(/is-active/);
+    await page.keyboard.press('ArrowRight');
+    await expect(pop.locator('[data-action="hide-kind"]')).toHaveClass(/is-active/);
+    await page.keyboard.press('Escape');
+    await expect(pop).toHaveCount(0);
+    expect(await readHtml(page)).toBe('<p>Das war eigentlich klar.</p>');
+
+    // Menüweg öffnet denselben Popover.
+    await page.evaluate(() => window.__app.styleMarksTipAtCaret());
+    await expect(pop).toBeVisible();
+    await expect(pop.locator('[data-action]')).toHaveCount(2);
+    // Erneut öffnen, während er offen ist: die Aktionen wirken auf die Marke.
+    await page.evaluate(() => window.__app.styleMarksTipAtCaret());
+    await expect(pop).toHaveCount(1);
+    await pop.locator('[data-action="remove"]').click();
+    await expect(pop).toHaveCount(0);
+    await expect.poll(() => readHtml(page)).toBe('<p>Das war klar.</p>');
+    await page.evaluate(() => { window.__app.cancelEdit(); });
+  });
+
+  test('Vier Kategorien: Adverb und Passiv teilen Marke und Schalter, Popover nennt die Regel', async ({ page }) => {
     await enterNotebookEdit(page);
     expect(await page.evaluate(() => window.__app.styleMarkKinds())).toEqual(['filler', 'weak', 'long', 'repeat']);
     await seedCaret(page, '<p>Er ging langsam. Das Haus wurde verkauft.</p>', 'p', 'end');
@@ -260,12 +261,12 @@ test.describe('Notebook — Stilmarkierungen', () => {
       getSelection().setBaseAndExtent(t, i, t, i);
     }, EDIT_SEL);
     await page.evaluate(() => window.__app.styleMarksTipAtCaret());
-    const tip = page.locator('.style-tip');
+    const tip = page.locator('.style-popover');
     await expect(tip).toBeVisible();
-    await expect(tip).toHaveClass(/style-tip--weak/);
-    await expect(tip.locator('.style-tip__kind')).toHaveText(await page.evaluate(() => window.__app.t('styleMarks.kind.weak')));
-    await expect(tip.locator('.style-tip__text')).toHaveText(await page.evaluate(() => window.__app.t('styleMarks.tip.passive', { word: 'wurde' })));
-    await expect(tip.locator('button')).toHaveCount(1); // Passiv: keine Alternative
+    await expect(tip).toHaveClass(/style-popover--weak/);
+    await expect(tip.locator('.word-popover__badge')).toHaveText(await page.evaluate(() => window.__app.t('styleMarks.kind.weak')));
+    await expect(tip.locator('.word-popover__message')).toHaveText(await page.evaluate(() => window.__app.t('styleMarks.tip.passive', { word: 'wurde' })));
+    await expect(tip.locator('[data-action]')).toHaveCount(1); // Passiv: keine Wort-Aktion
 
     // Alte Einzelschalter: beide aus → Kategorie aus.
     await page.keyboard.press('Escape');
@@ -278,7 +279,7 @@ test.describe('Notebook — Stilmarkierungen', () => {
     await page.evaluate(() => { window.__app.cancelEdit(); });
   });
 
-  // Tooltip am Wort `word` per Tastaturweg öffnen.
+  // Popover am Wort `word` per Menüweg öffnen.
   async function tipAt(page, word) {
     await page.mouse.move(0, 0);
     await page.evaluate(([s, w]) => {
@@ -287,7 +288,7 @@ test.describe('Notebook — Stilmarkierungen', () => {
       getSelection().setBaseAndExtent(t, i, t, i);
     }, [EDIT_SEL, word]);
     await page.evaluate(() => window.__app.styleMarksTipAtCaret());
-    const tip = page.locator('.style-tip');
+    const tip = page.locator('.style-popover');
     await expect(tip).toBeVisible();
     return tip;
   }
@@ -337,5 +338,59 @@ test.describe('Notebook — Stilmarkierungen', () => {
     await tip.locator('[data-action="remove"]').click();
     expect(await readHtml(page)).toBe('<p>Er ging.</p>');
     await page.evaluate(() => { window.__app.cancelEdit(); });
+  });
+
+  test('Wiederholung: nahe Paare deutlich, entfernte (über 10 Wörter) in der blassen Ebene', async ({ page }) => {
+    await enterNotebookEdit(page);
+    // «Garten» im Abstand 4, «Brunnen» im Abstand 14.
+    const html = '<p>Der Garten lag still, im Garten stand ein Brunnen aus grauem Stein, alt und schief, den niemand mehr pflegte oder ansah, nur der Brunnen.</p>';
+    await seedCaret(page, html, 'p', 'end');
+    await arm(page, { cats: { filler: false, weak: false, long: false, repeat: true } });
+    await expect.poll(() => hlTexts(page, 'style-repeat')).toEqual(['Garten', 'Garten']);
+    expect(await hlTexts(page, 'style-repeat-far')).toEqual(['Brunnen', 'Brunnen']);
+    // Der Popover einer entfernten Marke ist derselbe (Kategorie Wiederholung).
+    const tip = await tipAt(page, 'Brunnen');
+    await expect(tip).toHaveClass(/style-popover--repeat/);
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => { window.__app.cancelEdit(); });
+  });
+
+  test('Wiederholung «In diesem Buch ignorieren»: Grundform fällt im Buch weg, gespeichert je Buch, «Regeln» schaltet sie wieder ein', async ({ page }) => {
+    await enterNotebookEdit(page);
+    const bookId = await page.evaluate(() => window.Alpine.store('nav').selectedBookId);
+    // Globale Einstellung UND wirksamer Wert: das Speichern der Buch-Liste
+    // rechnet die wirksamen Werte aus der globalen Einstellung neu.
+    await page.evaluate(() => {
+      const shell = window.Alpine.store('shell');
+      const sm = { ...shell.styleMarks, enabled: true, repWindow: 50, cats: { filler: false, weak: false, long: false, repeat: true } };
+      shell.styleMarksGlobal = sm;
+      shell.styleMarks = sm;
+    });
+    try {
+      await seedCaret(page, '<p>Der Garten lag still, im Garten blühte nichts, der Baum war kahl, der Baum war alt.</p>', 'p', 'end');
+      await expect.poll(() => hlTexts(page, 'style-repeat')).toEqual(['Garten', 'Garten', 'Baum', 'Baum']);
+
+      // Nur bei der Wiederholung steht der Knopf.
+      const tip = await tipAt(page, 'Garten');
+      await tip.locator('[data-action="ignore-word"]').click();
+      await expect(tip).toBeHidden();
+      await expect.poll(() => hlTexts(page, 'style-repeat')).toEqual(['Baum', 'Baum']);
+      expect(await page.evaluate(() => [...window.Alpine.store('shell').styleRepeatIgnore])).toEqual(['garten']);
+      const saved = await page.evaluate(async (id) => (await (await fetch(`/me/books/${id}/writing-aids`)).json()).writing_aids, bookId);
+      expect(saved.repeatIgnore).toEqual(['garten']);
+      expect(saved.styleMarks).toBeUndefined();
+
+      // Wieder einschalten wie der Reiter «Regeln»: Marke kommt zurück.
+      await page.evaluate(async (id) => {
+        const { setRepeatIgnored } = await import('/js/writing-aids.js');
+        await setRepeatIgnored(id, 'garten', false);
+      }, bookId);
+      await expect.poll(() => hlTexts(page, 'style-repeat')).toEqual(['Garten', 'Garten', 'Baum', 'Baum']);
+    } finally {
+      await page.evaluate(async (id) => {
+        await fetch(`/me/books/${id}/writing-aids`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ writing_aids: null }) });
+        window.__app.cancelEdit();
+      }, bookId);
+    }
   });
 });

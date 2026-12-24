@@ -171,10 +171,38 @@ test('Schreibhilfen: gelten je Person, Liste nur mit Zugriff, null setzt zurueck
   assert.equal(row.writing_aids, null, 'nichts uebersteuert = NULL');
 });
 
+test('Schreibhilfen: volle Ignorier-Liste der Wiederholung passt unter die JSON-Grenze', async () => {
+  // REPEAT_IGNORE_MAX Woerter in maximaler Laenge (shared/writing-aids.js).
+  const words = Array.from({ length: 300 }, (_, i) => String(i).padStart(3, '0') + 'w'.repeat(57));
+  const res = await putAids(ownBook.id, { writing_aids: { readability: true, repeatIgnore: words } });
+  assert.equal(res.status, 200);
+  const saved = (await res.json()).writing_aids;
+  assert.equal(saved.repeatIgnore.length, 300);
+  assert.equal(saved.readability, true);
+  assert.equal((await putAids(ownBook.id, { writing_aids: null })).status, 200);
+});
+
 test('Schreibhilfen: ungueltiger Body 400, fremdes Buch gesperrt', async () => {
   assert.equal((await putAids(ownBook.id, {})).status, 400);
   assert.equal((await putAids(ownBook.id, { writing_aids: [1] })).status, 400);
-  assert.equal((await putAids(ownBook.id, { writing_aids: { pad: 'x'.repeat(3000) } })).status, 400);
+  assert.equal((await putAids(ownBook.id, { writing_aids: { pad: 'x'.repeat(21000) } })).status, 400);
   const res = await putAids(foreignBook.id, { writing_aids: { readability: true } });
   assert.ok(res.status === 403 || res.status === 404, `Status ${res.status}`);
+});
+
+test('Schreibhilfen: Nutzungs-Event stylemarks.settings nur bei geänderter Stilmarkierung, null = reset', async () => {
+  sessionUser = ME;
+  const events = () => db.prepare(
+    "SELECT book_id, meta_json FROM usage_events WHERE user_email = ? AND event = 'stylemarks.settings' ORDER BY id",
+  ).all(ME).map(r => ({ book: r.book_id, ...JSON.parse(r.meta_json) }));
+  assert.equal((await putAids(ownBook.id, { writing_aids: null })).status, 200);
+  const before = events().length;
+  const sm = { enabled: true, cats: { long: false } };
+  assert.equal((await putAids(ownBook.id, { writing_aids: { styleMarks: sm } })).status, 200);
+  assert.equal((await putAids(ownBook.id, { writing_aids: { styleMarks: sm, readability: true } })).status, 200); // Stilmarken gleich
+  assert.equal((await putAids(ownBook.id, { writing_aids: null })).status, 200);
+  assert.deepEqual(events().slice(before), [
+    { book: ownBook.id, scope: 'book', enabled: 'yes', filler: 'yes', weak: 'yes', long: 'no', repeat: 'yes', thresholds: 'no' },
+    { book: ownBook.id, scope: 'book', reset: 'yes' },
+  ]);
 });

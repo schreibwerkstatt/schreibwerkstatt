@@ -6,7 +6,7 @@
 // Die Analyse-Version kommt vom Server (`thresholds.version`) — hier steht KEINE
 // Kopie davon: eine Frontend-Kopie driftet unbemerkt gegen den Server.
 
-import { formatNumber, fmtDateTime, sendJson } from '../utils.js';
+import { formatNumber, fmtDateTime, fetchJson } from '../utils.js';
 import { sameData } from '../utils/same-data.js';
 import { startPoll, isCancelledJob } from '../cards/job-helpers.js';
 import { tRaw, tFetchError } from '../i18n.js';
@@ -73,7 +73,13 @@ export const wortschatzMethods = {
     this.wortschatzLoading = true;
     this.wortschatzStatus = window.__app?.t?.(auto ? 'wortschatz.autoRefresh' : 'wortschatz.running') || '';
     try {
-      const j = await sendJson('/jobs/lexicon-scan', 'POST', { book_id: bookId });
+      // Automatischer Scan beim Öffnen: Header markiert ihn für das Nutzungs-Event
+      // (`job.queued` trigger=auto, lib/job-trigger.js), damit er nicht als Klick zählt.
+      const j = await fetchJson('/jobs/lexicon-scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(auto ? { 'X-Job-Trigger': 'auto' } : {}) },
+        body: JSON.stringify({ book_id: bookId }),
+      });
       if (!isSelectedBook(bookId)) { this.wortschatzLoading = false; this.wortschatzStatus = ''; return; }
       if (!j?.jobId) {
         this.wortschatzLoading = false;

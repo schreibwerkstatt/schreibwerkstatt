@@ -109,14 +109,14 @@ const navigationState = () => ({
   newChapterTitle: '',
   newChapterCreating: false,
   newChapterError: '',
-  // Diary-Calendar (Tagebuch-Bücher): Sidebar-Mode (Tree vs. Kalender) und
-  // aktiver Monat. `sidebarMode` startet 'tree'; auf Buch- oder Buchtyp-Wechsel
-  // setzt tree/load.js#loadPages bei buchtyp='tagebuch' auf 'calendar'.
-  // `_sidebarModeBuchtyp` ist der Buchtyp, für den der Mode zuletzt gesetzt wurde.
+  // Diary-Calendar (Tagebuch): Sidebar-Mode, aktiver Monat, «heute» (reaktiv,
+  // Minuten-Uhr in diary-calendar.js#_diaryStartTodayClock). `sidebarMode` setzt
+  // tree/load.js#loadPages bei Buch-/Buchtyp-Wechsel (`_sidebarModeBuchtyp`).
   sidebarMode: 'tree',
   _sidebarModeBuchtyp: null,
   diaryCalendarYearMonth: null,
   _diaryCalendarJumpModel: '',
+  diaryTodayIso: '',
   // Diary-Rückblick „An diesem Tag" + Zeitraum-Suche (rein lesend, kein KI-Call).
   diaryAnniversaryOpen: true,
   diaryRangeFrom: '',
@@ -286,10 +286,11 @@ const focusState = () => ({
 
 // Restliche Editor-Popup-Felder am Root:
 //   - `_figurLookupIndex`: Lookup-Cache für den synchronen Hit-Test in
-//     `_tryOpenFigurLookupAt` (wird aus Synonym-Kontextmenü aufgerufen).
-//   - `_figurLookupOpen`, `_synonymMenuOpen`, `_synonymPickerOpen`: Spiegel-
-//     Flags, die die Subs setzen, damit editor-focus-onKey (Escape) weiss,
-//     welches Popover offen ist, ohne in die Sub zu greifen.
+//     `_tryOpenFigurLookupAt` (wird aus `_onEditContextMenu` aufgerufen).
+//   - `_figurLookupOpen`, `_synonymPickerOpen`: Spiegel-Flags, die die Subs
+//     setzen, damit editor-focus-onKey (Escape) weiss, welches Popover offen
+//     ist, ohne in die Sub zu greifen. `_synonymMenuOpen` bleibt false (kein
+//     Synonym-Zwischenmenü); der stabilisierte Focus-Editor liest es noch.
 // Der Rest des Synonym-/Figur-Lookup-States lebt in den jeweiligen
 // Alpine.data-Subs (editorSynonymeCard, editorFigurLookupCard).
 const editorPopupState = () => ({

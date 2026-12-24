@@ -12,7 +12,7 @@
      "Cannot read properties of null (reading 'id')". -->
 <template x-if="currentPage && $store.badges.editStatusChain.length > 0">
   <span x-data="menu()" class="editor-edit-status">
-    <button type="button" class="badge editor-edit-status__trigger"
+    <button type="button" class="badge badge--sm editor-edit-status__trigger"
             :class="editStatusBadgeClass(pageEditStatus(currentPage?.id))"
             x-bind="trigger"
             aria-haspopup="menu"

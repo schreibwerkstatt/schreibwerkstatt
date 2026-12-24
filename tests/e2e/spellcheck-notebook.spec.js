@@ -87,7 +87,7 @@ test('notebook: close-button schliesst popover und traegt aria-label', async ({ 
   await waitForSquiggles(page);
   await clickFirstSquiggle(page);
   await page.waitForSelector('.lt-popover');
-  const closeBtn = page.locator('.lt-popover__close');
+  const closeBtn = page.locator('.lt-popover .word-popover__close');
   // i18n im Harness ist Identity → der rohe Key belegt, dass uebersetzt wird.
   await expect(closeBtn).toHaveAttribute('aria-label', 'spellcheck.popover.close');
   // Trefferflaeche >= 24x24.
@@ -108,7 +108,7 @@ test('notebook: close-button ist per tastatur erreichbar + aktivierbar', async (
   // ersten fokussierbaren Element darin, dem Close-Button.
   await page.keyboard.press('Tab');
   const focusedClass = await page.evaluate(() => document.activeElement?.className || '');
-  expect(focusedClass).toContain('lt-popover__close');
+  expect(focusedClass).toContain('word-popover__close');
   await page.keyboard.press('Enter');
   await expect.poll(() => page.locator('.lt-popover').count()).toBe(0);
 });

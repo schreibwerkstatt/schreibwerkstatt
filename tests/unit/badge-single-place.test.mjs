@@ -31,7 +31,7 @@ const ALLOW = {
   'comment-rail__changed-badge': 'Kommentarleiste laeuft auch im Share-Reader (eigene --cr-/--share-Tokenwelt)',
   'icon-btn-badge': 'Benachrichtigungs-Zaehler oben rechts auf einem Icon-Knopf',
   'lt-badge': 'Spellcheck-Zaehler im Eingabefeld (lt-field-wrap)',
-  'lt-popover__badge': 'Regel-Kennzeichen im Spellcheck-Popover',
+  'word-popover__badge': 'Kategorie-Chip im Wort-Popover (LanguageTool-Befund, Stilmarkierung), Farbe per --word-popover-accent',
   'szenen-count-badge': 'klickbarer Szenen-Zaehler je Kapitel (Knopf, oeffnet den Filter)',
   'lt-dict-count': 'Woerterbuch-Zaehler und Versions-Kaestchen im Profil (gerahmt)',
 };

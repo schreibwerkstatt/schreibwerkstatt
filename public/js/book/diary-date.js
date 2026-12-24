@@ -13,8 +13,10 @@ const DIARY_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})\b/;
 export function diaryDayKey(name) {
   const m = DIARY_DATE_RE.exec(name || '');
   if (!m) return null;
-  const month = Number(m[2]);
-  const day = Number(m[3]);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  // Nur echte Kalendertage: ein «2025-02-30» erschiene sonst in Monatszählung
+  // und Listen, aber nie im Raster, das nur existierende Tage erzeugt.
+  const y = Number(m[1]), month = Number(m[2]), day = Number(m[3]);
+  const d = new Date(Date.UTC(y, month - 1, day));
+  if (d.getUTCFullYear() !== y || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) return null;
   return `${m[1]}-${m[2]}-${m[3]}`;
 }

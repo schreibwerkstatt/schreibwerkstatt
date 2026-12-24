@@ -134,7 +134,7 @@
 /* === Seitensuche === */
 .page-search {
   width: 100%;
-  padding: var(--pad-btn-compact);
+  padding: var(--pad-field-compact);
   border: var(--border-thin) solid var(--color-border-input);
   border-radius: var(--radius-md);
   font-size: var(--font-size-sm);

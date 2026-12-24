@@ -97,3 +97,63 @@ test('lookup: wiederholte Anfrage kommt aus dem Cache', async () => {
   assert.equal(calls.length, 1);
   assert.equal(r.synonyme[0].wort, 'Gebäude');
 });
+
+test('lookup: gleichzeitige Anfragen zum selben Wort teilen sich einen Abruf', async () => {
+  ot._resetCache();
+  let release;
+  const gate = new Promise(r => { release = r; });
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(new URL(url).searchParams.get('q'));
+    await gate;
+    return jsonRes({ synsets: [syn('Haus', 'Gebäude')] });
+  };
+  const a = ot.lookup('Haus', { fetchImpl });
+  const b = ot.lookup('Haus', { fetchImpl });
+  release();
+  const [ra, rb] = await Promise.all([a, b]);
+  assert.equal(calls.length, 1);
+  assert.equal(ra.synonyme[0].wort, 'Gebäude');
+  assert.equal(rb.synonyme[0].wort, 'Gebäude');
+});
+
+test('lookup: Abbruch eines Aufrufers trifft den geteilten Abruf nicht', async () => {
+  ot._resetCache();
+  let release;
+  const gate = new Promise(r => { release = r; });
+  const fetchImpl = async () => { await gate; return jsonRes({ synsets: [syn('Haus', 'Gebäude')] }); };
+  const ac = new AbortController();
+  const a = ot.lookup('Haus', { fetchImpl, signal: ac.signal });
+  const b = ot.lookup('Haus', { fetchImpl });
+  ac.abort();
+  await assert.rejects(a, { name: 'AbortError' });
+  release();
+  assert.equal((await b).synonyme[0].wort, 'Gebäude');
+});
+
+test('Cache: ein Treffer frischt den Eintrag auf, verdrängt wird der am längsten ungenutzte', async () => {
+  ot._resetCache();
+  const { fetchImpl, calls } = stubFetch({});
+  const max = ot._CACHE_MAX;
+  for (let i = 0; i < max; i++) await ot.lookup(`w${i}`, { fetchImpl });
+  await ot.lookup('w0', { fetchImpl });           // Treffer: w0 rückt nach hinten
+  await ot.lookup('neu', { fetchImpl });          // verdrängt w1, nicht w0
+  const before = calls.length;
+  await ot.lookup('w0', { fetchImpl });
+  assert.equal(calls.length, before, 'w0 kommt aus dem Cache');
+  await ot.lookup('w1', { fetchImpl });
+  assert.equal(calls.length, before + 1, 'w1 wurde verdrängt');
+});
+
+test('Cache: abgelaufener Eintrag wird beim Lesen entfernt und neu geholt', async () => {
+  ot._resetCache();
+  const { fetchImpl, calls } = stubFetch({ Haus: { synsets: [syn('Haus', 'Gebäude')] } });
+  const realNow = Date.now;
+  try {
+    await ot.lookup('Haus', { fetchImpl });
+    Date.now = () => realNow() + 25 * 60 * 60 * 1000;
+    await ot.lookup('Haus', { fetchImpl });
+    assert.equal(calls.length, 2);
+    assert.equal(ot._cacheSize(), 1);
+  } finally { Date.now = realNow; }
+});

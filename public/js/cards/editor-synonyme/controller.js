@@ -16,10 +16,12 @@
 //   ctl.detach();   // Cleanup (Menue/Picker, Listener, laufender KI-Call)
 //
 // Ablauf:
-//   ⌘/Ctrl+⇧+S -> markiertes Wort bzw. Wort unter Cursor -> Range -> Menue
-//   ("Synonym suchen fuer …") -> Klick -> Picker mit zwei Sektionen
-//   (Thesaurus + KI), beide laden parallel -> Klick auf Vorschlag ->
-//   onApplyReplacement(range, text).
+//   ⌘/Ctrl+⇧+S -> markiertes Wort bzw. Wort unter Cursor -> Range -> Picker
+//   mit zwei Sektionen (Thesaurus + KI), beide laden parallel -> Klick auf
+//   Vorschlag bzw. ↑/↓ + Enter -> onApplyReplacement(range, text). Der Fokus
+//   bleibt im Editor; ↑/↓/Enter/Escape gehören dem Picker, solange er offen
+//   ist (Regel: synonym-text.js#synonymPickerKey). Steht an der Stelle beim
+//   Übernehmen nicht mehr das Wort, schliesst der Picker ohne zu ersetzen.
 //
 // Die Default-Callbacks bilden den SPA-Pfad nach (OpenThesaurus-Sync-Call,
 // /jobs/synonym + Polling, Range-Mutation via shared/apply-replacement.js).
@@ -27,24 +29,32 @@
 // KI-Job fertig, sodass lookupAi direkt { synonyme } liefert).
 //
 // Schlanke Closure: bewusst keine Imports aus editor/utils.js oder
-// job-helpers.js (die zoegen schwere Closures ins Bundle). Popup-Positionierung,
-// Reflow und Job-Poll sind inline. Import-Kopplung nur an zwei import-freie
-// shared/-Module: apply-replacement.js (Range-Mutation) und synonym-text.js
-// (Hotkey, Wort aus der Auswahl, Satz-Kontext mit Wortposition, Schreibung,
-// Dubletten-Filter, Bedeutungsgruppen — geteilt mit dem SPA-Picker).
+// job-helpers.js (die zoegen schwere Closures ins Bundle). Der Job-Poll ist
+// inline. Import-Kopplung nur an import-freie shared/-Module:
+// apply-replacement.js (Range-Mutation), popup-position.js (Position am
+// sichtbaren Band, Reflow) und synonym-text.js (Hotkey, Wort aus der Auswahl,
+// Satz-Kontext mit Wortposition, Schreibung, Dubletten-Filter,
+// Bedeutungsgruppen, Stellenprüfung, Picker-Tastatur — geteilt mit dem SPA-Picker).
+//
+// Die Klasse `.synonym-menu` (früheres Zwischenmenü) erzeugt der Controller
+// nicht mehr; sie bleibt in synonym-menu.css, weil das Host-CSS des Mac-Clients
+// sie nennt (contract/editor-surface.json).
 //
 // lookupAi bekommt neben word/satz auch `wortOffset` (Position des Worts in
 // satz, oder null). Ein Host, der sie als `wort_offset` an POST /jobs/synonym
 // weiterreicht, lässt den Server das gemeinte Vorkommen markieren.
 
 import { applySpellcheckReplacement } from '../../editor/shared/apply-replacement.js';
+import { positionPopupNearRect, attachReflow } from '../../editor/shared/popup-position.js';
 import {
   synonymContext, matchSynonymCase, isSynonymHotkey, synonymTargetFromSelection,
-  withoutDuplicates, groupSynonyms,
+  withoutDuplicates, groupSynonyms, synonymRangeHolds, synonymPickerKey,
 } from '../../editor/shared/synonym-text.js';
 
-const MOBILE_MAX = 768;
 const POLL_INTERVAL_MS = 2000;
+// Deckel fuer das Warten auf den KI-Job: eine volle Queue haelt ihn sonst
+// beliebig lange auf `queued`, und der Picker pollte endlos.
+const AI_TIMEOUT_MS = 120000;
 
 // Default-Callbacks bilden den SPA-Pfad nach. ───────────────────────────────
 
@@ -62,26 +72,42 @@ async function defaultLookupThesaurus({ word, bookId, signal }) {
 
 // POST /jobs/synonym + Polling bis Terminal-Status. Resolved { synonyme }.
 async function defaultLookupAi({ word, satz, wortOffset, bookId, pageId, signal }) {
+  // Das POST laeuft bewusst ohne `signal` zu Ende: abgebrochen legte der Server
+  // den Job trotzdem an, und ohne jobId koennte ihn niemand mehr loeschen.
   const resp = await fetch('/jobs/synonym', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ wort: word, satz, wort_offset: wortOffset ?? null, book_id: bookId, page_id: pageId }),
-    signal,
     credentials: 'same-origin',
   });
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok || !data.jobId) throw new Error(data.error || 'job_failed');
   const jobId = data.jobId;
+  const killJob = () => { fetch('/jobs/' + jobId, { method: 'DELETE' }).catch(() => {}); };
+  // Picker zu, waehrend das POST unterwegs war: das abort-Ereignis ist schon
+  // vorbei, ein spaeter Listener hoerte es nie — Job gleich wieder einsammeln.
+  if (signal?.aborted) { killJob(); throw new DOMException('aborted', 'AbortError'); }
 
   return await new Promise((resolve, reject) => {
     let stopped = false;
-    const finish = (fn) => { if (stopped) return; stopped = true; clearInterval(timer); fn(); };
+    const finish = (fn) => {
+      if (stopped) return;
+      stopped = true;
+      clearInterval(timer);
+      clearTimeout(deadline);
+      signal?.removeEventListener('abort', onAbort);
+      fn();
+    };
     const onAbort = () => {
       // Abbruch durch User (Picker zu / neuer Request): Job serverseitig killen.
-      fetch('/jobs/' + jobId, { method: 'DELETE' }).catch(() => {});
+      killJob();
       finish(() => reject(new DOMException('aborted', 'AbortError')));
     };
     signal?.addEventListener('abort', onAbort, { once: true });
+    const deadline = setTimeout(() => {
+      killJob();
+      finish(() => reject(new Error('ki_timeout')));
+    }, AI_TIMEOUT_MS);
 
     const timer = setInterval(async () => {
       if (stopped) return;
@@ -117,7 +143,6 @@ export function createSynonymController({
   if (!root) throw new Error('synonym: root required');
 
   let attached = false;
-  let menuEl = null;
   let pickerEl = null;
   let anchorRange = null;
   let word = '';
@@ -131,6 +156,7 @@ export function createSynonymController({
   // Zuletzt angezeigte Listen: die KI-Liste wird gegen den Thesaurus gefiltert.
   let thesList = [];
   let aiList = null;            // null = KI laedt noch
+  let activeEntry = null;       // per ↑/↓ gewaehlter Eintrag (Button) oder null
 
   // ─── kleine DOM-/Geometrie-Helfer (inline) ───────────────────────────────
 
@@ -147,43 +173,22 @@ export function createSynonymController({
     return svg;
   }
 
-  // Position relativ zum Anker-Rect: flippt nach oben wenn unten kein Platz,
-  // clamped horizontal an die Viewport-Grenzen. Liefert {x,y}.
-  function _positionNearRect(rect, el, { gap = 4, padding = 8, fallbackWidth = 280, fallbackHeight = 200 } = {}) {
-    const w = el?.offsetWidth || fallbackWidth;
-    const h = el?.offsetHeight || fallbackHeight;
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const placeBelow = spaceBelow >= h + gap;
-    const x = Math.max(padding, Math.min(Math.round(rect.left), window.innerWidth - w - padding));
-    const y = placeBelow
-      ? Math.round(rect.bottom + gap)
-      : Math.max(padding, Math.round(rect.top - h - gap));
-    return { x, y };
-  }
-
   function _reposition() {
-    const el = pickerEl || menuEl;
+    const el = pickerEl;
     if (!el || !anchorRange) return;
     const rect = anchorRange.getBoundingClientRect();
     if (rect.width === 0 && rect.height === 0) { _closeAll(); return; }
-    const isPicker = !!pickerEl;
-    const { x, y } = _positionNearRect(rect, el, {
-      gap: 4,
-      fallbackWidth: isPicker ? 300 : 220,
-      fallbackHeight: isPicker ? 360 : 44,
+    const { x, y, maxHeight } = positionPopupNearRect(rect, el, {
+      gap: 4, fallbackWidth: 300, fallbackHeight: 360,
     });
     el.style.left = `${x}px`;
     el.style.top = `${y}px`;
+    el.style.maxHeight = `${maxHeight}px`;
   }
 
   function _attachReflow() {
     if (reflowDetach) return;
-    const ctrl = new AbortController();
-    const { signal } = ctrl;
-    const handler = () => _reposition();
-    window.addEventListener('scroll', handler, { capture: true, signal });
-    window.addEventListener('resize', handler, { signal });
-    reflowDetach = () => ctrl.abort();
+    reflowDetach = attachReflow(() => _reposition());
   }
 
   function _detachReflow() {
@@ -195,12 +200,31 @@ export function createSynonymController({
   // ─── Dismiss (Outside-Click + Escape) ─────────────────────────────────────
 
   function _onDocMousedown(ev) {
-    if (menuEl && menuEl.contains(ev.target)) return;
     if (pickerEl && pickerEl.contains(ev.target)) return;
     _closeAll();
   }
+  function _entries() {
+    return pickerEl ? [...pickerEl.querySelectorAll('.synonym-entry')] : [];
+  }
+  function _setActive(el) {
+    activeEntry?.classList.remove('synonym-entry--active');
+    activeEntry = el || null;
+    if (activeEntry) {
+      activeEntry.classList.add('synonym-entry--active');
+      activeEntry.scrollIntoView?.({ block: 'nearest' });
+    }
+  }
+  // Capture auf document: laeuft vor dem Editor und dem Host. Was dem Picker
+  // gehoert, endet hier (sonst verliesse Escape z.B. den Fokusmodus mit).
   function _onDocKeydown(ev) {
-    if (ev.key === 'Escape') _closeAll();
+    const list = _entries();
+    const act = synonymPickerKey(ev, { count: list.length, active: list.indexOf(activeEntry) });
+    if (!act) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (act.action === 'close') _closeAll();
+    else if (act.action === 'move') _setActive(list[act.index]);
+    else if (act.action === 'apply') list[act.index]?.click();
   }
   function _bindDismiss() {
     if (dismissBound) return;
@@ -215,34 +239,6 @@ export function createSynonymController({
     document.removeEventListener('keydown', _onDocKeydown, true);
   }
 
-  // ─── Menue ────────────────────────────────────────────────────────────────
-
-  function _closeMenu() {
-    if (menuEl && menuEl.parentNode) menuEl.parentNode.removeChild(menuEl);
-    menuEl = null;
-  }
-
-  function _openMenu(range, wort) {
-    _closeAll();
-    anchorRange = range;
-    word = wort;
-
-    menuEl = document.createElement('div');
-    menuEl.className = 'synonym-menu';
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'synonym-menu-btn';
-    btn.textContent = i18n('synonym.menu.searchFor', { word: wort });
-    btn.addEventListener('mousedown', (ev) => ev.preventDefault());
-    btn.addEventListener('click', () => _requestSynonyms());
-    menuEl.appendChild(btn);
-
-    document.body.appendChild(menuEl);
-    _reposition();
-    _attachReflow();
-    _bindDismiss();
-  }
-
   // ─── Picker ────────────────────────────────────────────────────────────────
 
   function _closePicker() {
@@ -253,10 +249,10 @@ export function createSynonymController({
     aiContentEl = null;
     thesList = [];
     aiList = null;
+    activeEntry = null;
   }
 
   function _closeAll() {
-    _closeMenu();
     _closePicker();
     _detachReflow();
     _unbindDismiss();
@@ -267,6 +263,7 @@ export function createSynonymController({
   // Befuellt einen Sektions-Content-Container mit Loading/Error/Leer/Liste.
   function _fillSection(contentEl, state) {
     if (!contentEl) return;
+    if (activeEntry && contentEl.contains(activeEntry)) activeEntry = null;
     contentEl.replaceChildren();
     if (state.loading) {
       contentEl.className = 'synonym-picker-loading';
@@ -365,10 +362,10 @@ export function createSynonymController({
     return el;
   }
 
-  async function _requestSynonyms() {
-    if (!anchorRange || !word) return;
-    const range = anchorRange;
-    const wort = word;
+  function _openPicker(range, wort) {
+    _closeAll();
+    anchorRange = range;
+    word = wort;
     const ctx = synonymContext(range, wort, root);
     const satz = ctx.satz;
     const wortOffset = ctx.wortOffset;
@@ -376,11 +373,9 @@ export function createSynonymController({
     const bookId = getBookId();
     const pageId = getPageId();
 
-    if (reqAbort) reqAbort.abort();
     reqAbort = new AbortController();
     const { signal } = reqAbort;
 
-    _closeMenu();
     pickerEl = _buildPickerShell(wort, true);
     document.body.appendChild(pickerEl);
     _fillSection(thesContentEl, { loading: true, loadingLabel: i18n('synonym.loading') });
@@ -441,9 +436,10 @@ export function createSynonymController({
 
   function _apply(suggestion) {
     const range = anchorRange;
+    const holds = synonymRangeHolds(range, word);
     const text = matchSynonymCase(word, suggestion, sentenceStart);
     _closeAll();
-    if (!range || !text) return;
+    if (!range || !text || !holds) return;
     if (root && range.startContainer && !root.contains(range.startContainer)) return;
     try { onApplyReplacement(range, text); }
     catch { /* Host-Fehler schlucken; DOM-Stand bleibt konsistent */ }
@@ -454,7 +450,6 @@ export function createSynonymController({
   function _onKeydown(e) {
     if (!attached || !isEnabled()) return;
     if (!isSynonymHotkey(e)) return;
-    if (window.innerWidth <= MOBILE_MAX) return;
 
     const sel = window.getSelection();
     if (!sel || sel.rangeCount === 0) return;
@@ -463,7 +458,7 @@ export function createSynonymController({
     e.preventDefault();
     const target = synonymTargetFromSelection(sel);
     if (!target) return;
-    _openMenu(target.range, target.word);
+    _openPicker(target.range, target.word);
   }
 
   // ─── Public ──────────────────────────────────────────────────────────────

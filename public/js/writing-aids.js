@@ -7,6 +7,8 @@
 //     (/config → userSettings, PATCH /me/settings). Nur hier und in den
 //     Benutzereinstellungen geschrieben.
 //   writingAids — Übersteuerung des offenen Buchs (normalisiert, {} = keine).
+//   styleRepeatIgnore — Ignorier-Liste der Wortwiederholung im offenen Buch
+//     (Grundformen); ergänzt die Stilmarkierungen, übersteuert nichts.
 //   nameAutocomplete / styleMarks — die WIRKSAMEN Werte im offenen Buch. Alle
 //     Konsumenten (Namen vervollständigen, Stilmarkierungen, Lesbarkeit je
 //     Absatz, Werkzeugleiste) lesen nur diese; gesetzt ausschliesslich von
@@ -17,7 +19,7 @@
 
 import { fetchJson, sendJson } from './utils/net.js';
 import { normalizeStyleMarkPrefs } from './shared/style-analysis.js';
-import { normalizeWritingAids, resolveWritingAids } from './shared/writing-aids.js';
+import { normalizeWritingAids, resolveWritingAids, withRepeatIgnore } from './shared/writing-aids.js';
 
 const _shell = () => window.Alpine?.store('shell');
 const _nav = () => window.Alpine?.store('nav');
@@ -37,6 +39,7 @@ export function applyWritingAids() {
   );
   shell.nameAutocomplete = eff.nameAutocomplete;
   shell.styleMarks = eff.styleMarks;
+  shell.styleRepeatIgnore = eff.repeatIgnore;
 }
 
 /** Benutzereinstellungen übernehmen (Boot, Profil-Speichern, Werkzeugleiste).
@@ -90,6 +93,34 @@ export async function saveBookWritingAids(bookId, aids) {
     writing_aids: Object.keys(norm).length ? norm : null,
   });
   return _setBookAids(bookId, data?.writing_aids);
+}
+
+/** Vom Server gelesenen Stand eines Buchs übernehmen (z. B. aus dem Reiter
+ *  «Schreibhilfen» der Bucheinstellungen): Cache, und ist das Buch offen, die
+ *  wirksamen Werte. Liefert den normalisierten Stand. */
+export function rememberBookWritingAids(bookId, aids) {
+  return _setBookAids(bookId, aids);
+}
+
+/** Zuletzt vom Server gelesener oder gespeicherter Stand eines Buchs, sonst
+ *  `undefined` (unbekannt). */
+export function knownBookWritingAids(bookId) {
+  return _cache.get(String(bookId));
+}
+
+/** Grundform `key` in einem Buch als Wiederholung ignorieren (`ignored`) oder
+ *  wieder markieren. Aufgesetzt wird auf `aids` (ganzer Stand des Buchs), sonst
+ *  auf den bekannten Stand (Cache: vom Server gelesen oder gespeichert), sonst
+ *  auf den des Servers — nie auf `{}`. Auch nicht auf `shell.writingAids`: das
+ *  ist `{}`, solange die Übersteuerung des frisch geöffneten Buchs noch lädt,
+ *  und löschte dann die übrigen Einstellungen des Buchs. Wirft bei Fehler. */
+export async function setRepeatIgnored(bookId, key, ignored = true, aids = null) {
+  let base = aids || _cache.get(String(bookId));
+  if (!base) {
+    const data = await fetchJson(`/me/books/${encodeURIComponent(bookId)}/writing-aids`);
+    base = data?.writing_aids || {};
+  }
+  return saveBookWritingAids(bookId, withRepeatIgnore(base, key, ignored));
 }
 
 /** Übersteuert das offene Buch diesen Schlüssel ('nameAutocomplete' |

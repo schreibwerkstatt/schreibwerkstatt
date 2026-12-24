@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import {
   analyzeStyleText, normalizeStyleMarkPrefs, nameStopwords,
-  STYLE_KINDS, SENTENCE_MAX, REP_WINDOW,
+  STYLE_KINDS, SENTENCE_MAX, REP_WINDOW, REP_NEAR,
 } from '../../public/js/shared/style-analysis.js';
 
 const require = createRequire(import.meta.url);
@@ -247,4 +247,65 @@ test('normalizeStyleMarkPrefs: alte Schalter adverb/passive → weak (an, wenn e
   const c = norm({ adverb: false, passive: false, long: false });
   assert.deepEqual(Object.keys(c).sort(), ['filler', 'long', 'repeat', 'weak']);
   assert.equal(c.long, false);
+});
+
+test('Adverb: das nackte «Weise»/«halber» ist kein -weise/-halber-Adverb — in Marken und Heatmap gleich', () => {
+  // Prod «Was macht Adrian?»: «in gewisser Weise» (Nomen), «Die junge Familie»:
+  // «ein halber Liter» (Adjektiv) standen als Adverb da.
+  const only = { filler: false, long: false, repeat: false };
+  const text = 'In gewisser Weise trank er ein halber Liter, sicherheitshalber und teilweise.';
+  const advs = analyzeStyleText(text, { cats: only }).filter(h => h.rule === 'adverb').map(h => h.token);
+  assert.deepEqual(advs, ['sicherheitshalber', 'teilweise']);
+  assert.equal(computeStyleStats(text, { language: 'de' }).adverb_count, 2);
+});
+
+test('Füllwort: «schliesslich» zeitlich (Satzanfang, vor Satzzeichen, nach und/oder) zählt nicht — in Marken und Heatmap gleich', () => {
+  // Prod «Die erste WG»: «Schliesslich begann Herr Gisler seine Rede», «antwortete
+  // Robert schliesslich.» erzählen Handlung; modal («er hatte schliesslich keinen
+  // Alltag») bleibt Füllwort.
+  const only = { weak: false, long: false, repeat: false };
+  const text = [
+    'Schliesslich trank er ein Bier.',
+    '«Ja», antwortete Robert schliesslich.',
+    'Er belehrte ihn schliesslich: «Geh.»',
+    'Sie wurde benutzt und schliesslich verschmutzt.',
+    '«Schließlich kam er.»',
+    'Er hatte schliesslich keinen Alltag mehr.',
+    'Stefan musste schließlich nicht arbeiten.',
+  ].join('\n');
+  const fillers = analyzeStyleText(text, { cats: only }).filter(h => h.kind === 'filler');
+  assert.deepEqual(fillers.map(h => text.slice(h.start, h.end)), ['schliesslich', 'schließlich']);
+  assert.equal(computeStyleStats(text, { language: 'de' }).filler_count, 2);
+});
+
+test('Wiederholung: Anrede direkt vor einem Namen zählt nicht — in Marken und Heatmap gleich', () => {
+  // Prod «Die erste WG»: «Herr/Herrn Gisler» ergab 20 Wiederholungs-Marken.
+  // «seine Frau» ohne Namen bleibt eine Wiederholung.
+  const only = { filler: false, weak: false, long: false };
+  const text = 'Herr Gisler kam. Dann sprach Herrn Gislers Frau mit Herr Gisler. Die Frau lachte. Herr. Gisler ging.';
+  const extra = nameStopwords(['Gisler']);
+  const hits = analyzeStyleText(text, { cats: only, extraStopwords: extra, repetitionKey });
+  const marked = hits.map(h => text.slice(h.start, h.end));
+  assert.deepEqual(marked, ['Frau', 'Frau']);
+  const top = JSON.parse(computeStyleStats(text + ' Frau.', { language: 'de', extraStopwords: extra }).repetition_data).top.map(t => t.word);
+  assert.deepEqual(top, ['frau']);
+});
+
+test('Wiederholung: nah (bis REP_NEAR Wörter) vs. entfernt — in der Kette nah, sobald ein Nachbar nah ist', () => {
+  const only = { filler: false, weak: false, long: false };
+  const pad = (n) => Array.from({ length: n }, () => 'und').join(' ');
+  // Kunst … (20) … Kunst … (5) … Kunst
+  const text = `Kunst ${pad(19)} Kunst ${pad(4)} Kunst.`;
+  const hits = analyzeStyleText(text, { cats: only, repWindow: 30 });
+  assert.deepEqual(hits.map(h => [h.distance, h.near]), [[20, false], [20, true], [5, true]]);
+  assert.equal(REP_NEAR, 10);
+});
+
+test('Wiederholung: vom User ignorierte Grundformen zählen nicht — auch nicht als Kettenglied', () => {
+  const only = { filler: false, weak: false, long: false };
+  const text = 'Die Kunst war ihm fremd. Der Künstler sah die Künste an, der Künstler lachte.';
+  const plain = analyzeStyleText(text, { cats: only, repetitionKey });
+  assert.ok(plain.some(h => h.token === 'kunst'));
+  const hits = analyzeStyleText(text, { cats: only, repetitionKey, ignoreKeys: new Set(['kunst']) });
+  assert.deepEqual([...new Set(hits.map(h => h.token))], ['künstler']);
 });

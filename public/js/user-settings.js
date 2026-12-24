@@ -7,6 +7,7 @@ import { tFetchError, compareText } from './i18n.js';
 import { normalizeStyleMarkPrefs } from './shared/style-analysis.js';
 import { normalizeContact, CONTACT_FIELDS } from './shared/author-contact.js';
 import { setGlobalWritingPrefs } from './writing-aids.js';
+import { hasWritingAids } from './shared/writing-aids.js';
 
 // Protokollwert von DELETE /me/account. Bewusst NICHT lokalisiert und bewusst
 // derselbe String, den der native macOS-Client sendet — der Server kennt genau
@@ -118,18 +119,22 @@ export const userSettingsMethods = {
   },
 
   /** Bücher mit eigenen Schreibhilfen (Bucheinstellungen → Schreibhilfen) —
-   *  für den Hinweis unter den globalen Schaltern. */
+   *  für den Hinweis unter den globalen Schaltern und die ausgeblendeten
+   *  Stilmarkierungen und ignorierten Wörter je Buch im Reiter «Regeln». */
   async loadWritingAidsOverrides() {
     try {
       const data = await fetchJson('/me/books/writing-aids');
-      this.userSettingsWritingAidsIds = (data?.overrides || []).map(o => String(o.book_id));
+      this.userSettingsWritingAids = Array.isArray(data?.overrides) ? data.overrides : [];
     } catch {
-      this.userSettingsWritingAidsIds = [];
+      this.userSettingsWritingAids = [];
     }
   },
-  /** Namen dieser Bücher (Buchliste aus dem nav-Store), sortiert. */
+  /** Namen der Bücher, die eine globale Schreibhilfe übersteuern (Buchliste
+   *  aus dem nav-Store), sortiert. Nur eine Ignorier-Liste übersteuert nichts. */
   userSettingsWritingAidsBooks() {
-    const ids = new Set(this.userSettingsWritingAidsIds || []);
+    const ids = new Set((this.userSettingsWritingAids || [])
+      .filter(o => hasWritingAids(o.writing_aids))
+      .map(o => String(o.book_id)));
     return (Alpine.store('nav').books || [])
       .filter(b => ids.has(String(b.id)))
       .map(b => b.name)

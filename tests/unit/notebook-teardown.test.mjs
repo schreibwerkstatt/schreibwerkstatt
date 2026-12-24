@@ -83,7 +83,6 @@ function ctxWith(app, overrides = {}) {
   app._stopPresenceHeartbeat = () => calls.push('presence');
   app._releaseEditLock = (id) => calls.push('lock:' + id);
   app._editCounterCtx = { teardown: () => calls.push('counter') };
-  app.closeSynonymMenu = () => calls.push('synonymMenu');
   app.closeSynonymPicker = () => calls.push('synonymPicker');
   app.closeFigurLookup = () => calls.push('figurLookup');
   const ctx = {

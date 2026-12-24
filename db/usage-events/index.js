@@ -75,9 +75,15 @@ function _jobs(evts) {
   for (const e of evts) {
     const type = e.meta.type;
     if (!type) continue;
-    const j = _bump(acc, type, () => ({ type, queued: 0, done: 0, error: 0, cancelled: 0, users: new Set(), durations: [] }));
+    const j = _bump(acc, type, () => ({ type, queued: 0, manual: 0, automatic: 0, done: 0, error: 0, cancelled: 0, users: new Set(), durations: [] }));
     j.users.add(e.user_email);
-    if (e.event === 'job.queued') j.queued += 1;
+    if (e.event === 'job.queued') {
+      j.queued += 1;
+      // Herkunft (lib/job-trigger.js): von Hand gegen Automatik/Nacht-Lauf/Folge-Job.
+      // Ältere Events ohne `trigger` zählen nur in `queued`.
+      if (e.meta.trigger === 'user') j.manual += 1;
+      else if (e.meta.trigger) j.automatic += 1;
+    }
     else if (j[e.meta.status] !== undefined) {
       j[e.meta.status] += 1;
       if (e.meta.status === 'done' && Number.isInteger(e.meta.durationSec)) j.durations.push(e.meta.durationSec);
@@ -134,11 +140,42 @@ function _editors(evts) {
   };
 }
 
+// Schreibzeit aus der Zeiterfassung (POST /history/writing-time, db/time-tracking.js):
+// Web und native Apps, die keine editor.*-Events senden. Tagesgrenzen wie der
+// Tab «Zeit» (db/admin-usage.js#listTimeUsage: date >= von, date <= bis), damit
+// die Summen übereinstimmen. Nicht mit `editors` addieren: writing_time enthält
+// die Web-Zeit schon. Sitzungen zählen am Tag ihres Beginns.
+function _writing(fromDay, toDay, excluded) {
+  const time = db.prepare(`
+    SELECT user_email, SUM(seconds) AS seconds FROM writing_time
+     WHERE date >= ? AND date <= ? GROUP BY user_email
+  `).all(fromDay, toDay).filter(r => !excluded.has(r.user_email) && r.seconds > 0);
+  const durations = db.prepare(`
+    SELECT user_email, seconds FROM writing_session WHERE date >= ? AND date <= ?
+  `).all(fromDay, toDay).filter(r => !excluded.has(r.user_email)).map(r => r.seconds || 0);
+  return {
+    totalSec: time.reduce((s, r) => s + r.seconds, 0),
+    users: time.length,
+    sessions: durations.length,
+    medianSessionSec: _median(durations),
+  };
+}
+
+// Events der Werkzeug-Tabelle. Beschriftung je Zeile: i18n-Key
+// `admin.usage.behavior.tool.<event>` bzw. `.<event>.<source|action>` — dynamisch
+// gebaut, darum eigens gegated (tests/unit/usage-events.test.mjs).
+const TOOL_EVENTS = ['dictation.start', 'tts.start', 'synonym.applied', 'xref.applied',
+  'spellcheck.applied', 'dictionary.change', 'spellcheck.rule', 'find.replace', 'idea.update',
+  'stylemark.action', 'stylemarks.settings'];
+
 // Je Werkzeug eine Zeile; Synonyme getrennt nach Thesaurus und KI.
 function _tools(evts) {
   const acc = new Map();
   for (const e of evts) {
-    const key = e.meta.source ? `${e.event}.${e.meta.source}` : e.event;
+    // Unterzeile je Quelle (Synonym: Thesaurus/KI) bzw. je Aktion (Wörterbuch,
+    // Prüfregel, Stilmarkierungs-Popover).
+    const sub = e.meta.source || e.meta.action;
+    const key = sub ? `${e.event}.${sub}` : e.event;
     const t = _bump(acc, key, () => ({ event: key, count: 0, users: new Set() }));
     t.count += 1;
     t.users.add(e.user_email);
@@ -340,9 +377,11 @@ function behaviorReport({ fromIso, toIso, includeAdmins = false }) {
     lektorat: _lektorat(keep(_events(['lektorat.applied'], fromIso, toIso))),
     revisions: _revisions(keep(_events(['revision.view', 'revision.restore', 'revision.pin'], fromIso, toIso))),
     exports: _exports(keep(_events(['export.download'], fromIso, toIso)), jobEvents),
+    // Schreibzeit aller Clients; `editors` ist nur die Web-App.
+    writing: _writing(fromIso.slice(0, 10), toIso.slice(0, 10), excluded),
     editors,
     hours,
-    tools: _tools(keep(_events(['dictation.start', 'tts.start', 'synonym.applied', 'xref.applied'], fromIso, toIso))),
+    tools: _tools(keep(_events(TOOL_EVENTS, fromIso, toIso))),
     reading: _reading(excluded),
     // Verweildauer und Reibung (dwell.js): Werkzeuge am Abschnitt,
     // Abschnitts-Besuche je Person, Konflikte/Save-Fehler/Outbox/Verwerfen.
@@ -353,4 +392,4 @@ function behaviorReport({ fromIso, toIso, includeAdmins = false }) {
   };
 }
 
-module.exports = { insertUsageEvent, behaviorReport };
+module.exports = { insertUsageEvent, behaviorReport, TOOL_EVENTS };

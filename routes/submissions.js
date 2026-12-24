@@ -19,6 +19,7 @@ const { parseLeseprobe } = require('../lib/leseprobe');
 const snapshots = require('../db/book-snapshots');
 const { buildSnapshotPayload, insertPayload, sameAsBaseline } = require('./snapshots/payload');
 const logger = require('../logger');
+const { recordUsageEvent } = require('../lib/usage-events');
 
 const router = express.Router();
 const jsonBody = express.json({ limit: '64kb' });
@@ -156,6 +157,7 @@ router.post('/:book_id', aclParamGuard('editor'), jsonBody, async (req, res) => 
     return subs.getSubmission(req.bookId, r.id);
   });
   logger.info(`Einreichung angelegt: id=${row.id}, Art ${row.kind}, Status ${row.status}.`);
+  recordUsageEvent({ userEmail: sessionEmail(req), event: 'content.created', bookId: req.bookId, meta: { kind: 'submission' } });
   if (created) _announceSnapshot(req.bookId);
   res.status(201).json(row);
 });

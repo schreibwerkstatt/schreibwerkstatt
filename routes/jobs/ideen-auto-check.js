@@ -35,6 +35,7 @@ const { toIntId } = require('../../lib/validate');
 const { guardBook, sessionEmail } = require('../../lib/acl');
 const { resolvePageBookId } = require('../../lib/content-ownership');
 const { setContext } = require('../../lib/log-context');
+const { runAsAutoJob } = require('../../lib/job-trigger');
 const { resolveProvider, aiConfigured } = require('../../lib/ai');
 const { quoteFoundIn } = require('../../lib/quote-verify');
 const ideenCheck = require('../../db/ideen-check');
@@ -89,11 +90,12 @@ async function _afterQuiet(pageId, bookId, userEmail) {
   const base = ideenCheck.getBaseline(pageId, userEmail);
   if (base == null) {
     if (!text.trim()) ideenCheck.setBaseline(pageId, userEmail, text);
-    else enqueueIdeenAutoCheck(pageId, bookId, userEmail);
+    else runAsAutoJob(() => enqueueIdeenAutoCheck(pageId, bookId, userEmail));
     return;
   }
   if (changedWordCount(base, text) < MIN_CHANGED_WORDS) return;
-  enqueueIdeenAutoCheck(pageId, bookId, userEmail);
+  // Entprellt nach einem Save: Automatik, nicht der Save-Request (Nutzungs-Event `trigger`).
+  runAsAutoJob(() => enqueueIdeenAutoCheck(pageId, bookId, userEmail));
 }
 
 /**

@@ -37,13 +37,15 @@ function parseFragment(html) {
 // Entfernt Korrekturvorschlags-Markup:
 //   - .lektorat-ins / .chat-mark-ins → komplett entfernen (nur Vorschlagstext)
 //   - .lektorat-mark / .chat-mark → unwrap (Originaltext behalten)
-//   - .lt-popover / .lt-badge → komplett entfernen (LanguageTool-UI, s.u.)
+//   - .word-popover / .lt-popover / .lt-badge → komplett entfernen (Wort-Popover
+//     von LanguageTool und Stilmarkierung, LanguageTool-Badge, s.u.)
 // Danach via collapse/cleaner durch die gleichen Filter wie der Save-Pfad.
 export function stripLektoratMarks(html) {
   let out = html;
   const hasMark = out && (out.indexOf('lektorat-mark') !== -1 || out.indexOf('chat-mark') !== -1);
   const hasIns = out && (out.indexOf('lektorat-ins') !== -1 || out.indexOf('chat-mark-ins') !== -1);
-  // LanguageTool-UI haengt zur Laufzeit als contenteditable="false"-Insel IM
+  // Wort-Popover (LanguageTool, Stilmarkierung; js/word-popover/) haengen zur
+  // Laufzeit als contenteditable="false"-Insel IM
   // Editier-Root (damit Scroll sie nativ mitnimmt). Wer bei offenem Popover
   // speichert, persistiert sonst das komplette UI-Markup samt <button>/<svg> in
   // die Revision — und bekommt es beim naechsten Laden als Inhalt zurueck.
@@ -54,8 +56,8 @@ export function stripLektoratMarks(html) {
   // Bucheditor-Stream; bliebe sie in der Vergleichsform, gaelte jede Seite mit
   // Abbildung beim blossen Hinsehen als veraendert — und ein Save schriebe die
   // Zaehlung in den Text. Server-Pendant: lib/html-clean.js#_UI_ARTEFACT_SEL.
-  const hasLtUi = out && (out.indexOf('lt-popover') !== -1 || out.indexOf('lt-badge') !== -1
-    || out.indexOf('xref-num') !== -1);
+  const hasLtUi = out && (out.indexOf('word-popover') !== -1 || out.indexOf('lt-popover') !== -1
+    || out.indexOf('lt-badge') !== -1 || out.indexOf('xref-num') !== -1);
   // `contenteditable` ist Editor-Laufzeit, kein Inhalt: der Quellen-Chip
   // (public/js/sources/cite-html.js) bekommt es beim Mount gesetzt, damit der
   // Caret ihn ueberspringt. Bliebe es in der Vergleichsform stehen, gaelte jede
@@ -66,7 +68,7 @@ export function stripLektoratMarks(html) {
   if (hasMark || hasIns || hasLtUi || hasEditableAttr) {
     const tmp = parseFragment(out);
     if (tmp) {
-      tmp.querySelectorAll('.lt-popover, .lt-badge, .xref-num').forEach(ui => {
+      tmp.querySelectorAll('.word-popover, .lt-popover, .lt-badge, .xref-num').forEach(ui => {
         ui.parentNode?.removeChild(ui);
       });
       tmp.querySelectorAll('[contenteditable]').forEach(el => {

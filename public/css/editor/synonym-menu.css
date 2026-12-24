@@ -1,28 +1,12 @@
 @layer components {
-/* === Synonym-Kontextmenü und -Picker === */
+/* === Synonym-Picker === */
+/* `.synonym-menu` (früheres Zwischenmenü) erzeugt kein Code mehr; die Regel
+   bleibt, weil das Host-CSS des Mac-Clients die Klasse nennt
+   (contract/editor-surface.json) — sie fällt erst mit einem editorApi-Bruch. */
 .synonym-menu {
   position: fixed;
   z-index: var(--z-popover);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-md);
-  padding: var(--space-xs);
-  min-width: 220px;
 }
-.synonym-menu-btn {
-  display: block;
-  width: 100%;
-  text-align: left;
-  background: transparent;
-  border: none;
-  padding: var(--space-sm) var(--space-md);
-  border-radius: var(--radius-none);
-  cursor: pointer;
-  font-size: var(--font-size-base);
-  color: var(--color-text);
-}
-.synonym-menu-btn:hover { background: var(--color-hover); }
 
 .synonym-picker {
   position: fixed;
@@ -33,14 +17,19 @@
   box-shadow: var(--shadow-md);
   min-width: 520px;
   max-width: 680px;
+  /* Obergrenze; die JS-Position setzt zusätzlich max-height auf den Platz im
+     sichtbaren Band (editor/shared/popup-position.js), der Rumpf scrollt dann. */
   max-height: 480px;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
 }
 .synonym-picker-body {
   display: flex;
   flex-direction: row;
+  flex: 1 1 auto;
   min-height: 0;
+  overflow-y: auto;
 }
 .synonym-picker-section {
   display: flex;
@@ -109,7 +98,11 @@
   text-align: left;
   line-height: 1.3;
 }
-.synonym-entry:hover { background: var(--color-hover); }
+.synonym-entry:hover,
+.synonym-entry--active { background: var(--color-hover); }
+/* Per ↑/↓ gewählt: der Fokus bleibt im Editor, darum zusätzlich ein Rand
+   statt nur der Hover-Fläche. */
+.synonym-entry--active { box-shadow: inset 2px 0 0 var(--color-accent); }
 /* Bedeutungsgruppe des Thesaurus (OpenThesaurus-Synset): dünne Linie
    zwischen zwei Bedeutungen. Web-App und Mac-Controller nutzen dieselbe Klasse. */
 .synonym-group + .synonym-group {
@@ -144,9 +137,18 @@
 }
 
 @media (max-width: 768px) {
-  .synonym-menu,
-  .synonym-picker,
   .figur-lookup { display: none !important; }
+  /* Schmal: Picker über die Bandbreite, Sektionen untereinander. */
+  .synonym-picker {
+    min-width: 0;
+    width: calc(100vw - 2 * var(--space-sm));
+  }
+  .synonym-picker-body { flex-direction: column; }
+  .synonym-picker-section + .synonym-picker-section {
+    border-left: none;
+    border-top: 1px solid var(--color-border);
+  }
+  .synonym-picker-section .synonym-picker-list { max-height: none; }
 }
 
 }

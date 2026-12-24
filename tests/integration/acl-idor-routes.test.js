@@ -569,3 +569,52 @@ test('GET /openthesaurus/synonyms: Ausfall von OpenThesaurus → 502 THESAURUS_U
     assert.equal(calls.length, 1);
   });
 });
+
+// Antwortet für jedes Suchwort mit einem festen Synset.
+async function withThesaurusBody(body, fn) {
+  const realFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, opts) => {
+    if (String(url).startsWith('https://www.openthesaurus.de/')) {
+      calls.push(String(url));
+      return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    return realFetch(url, opts);
+  };
+  require('../../lib/openthesaurus')._resetCache();
+  try { return await fn(calls); } finally { globalThis.fetch = realFetch; }
+}
+
+test('GET /openthesaurus/synonyms: überlanges «Wort» → leere Liste ohne Anfrage nach aussen', async () => {
+  await withThesaurusStub(200, async (calls) => {
+    const r = await srv.api('GET', `/openthesaurus/synonyms?word=${'a'.repeat(121)}&book_id=${MY_BOOK}`);
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.json.synonyme, []);
+    assert.equal(calls.length, 0);
+  });
+});
+
+test('GET /openthesaurus/synonyms: Schweizer Buch ohne ß → Treffer auf ss, Doppel fallen weg', async () => {
+  const { _clearMemo } = require('../../lib/swiss-spelling-book');
+  db.prepare(`INSERT INTO book_settings (book_id, language, region, updated_at) VALUES (?, 'de', 'CH', ?)
+              ON CONFLICT(book_id) DO UPDATE SET language = 'de', region = 'CH'`).run(MY_BOOK, NOW);
+  _clearMemo();
+  try {
+    await withThesaurusBody({ synsets: [{ terms: [
+      { term: 'gross' }, { term: 'groß' }, { term: 'riesig' }, { term: 'mächtig', level: 'gehoben' },
+      { term: 'gewaltig' }, { term: 'gross' },
+    ] }, { terms: [{ term: 'gross' }, { term: 'Größe', level: 'veraltet; gemäß Duden' }] }] }, async () => {
+      const r = await srv.api('GET', `/openthesaurus/synonyms?word=gross&book_id=${MY_BOOK}`);
+      assert.equal(r.status, 200);
+      const words = r.json.synonyme.map(s => s.wort);
+      assert.ok(!words.some(w => /ß/.test(w)), `kein ß: ${words}`);
+      assert.ok(!words.includes('gross'), 'Suchwort fällt auch nach der Umschreibung heraus');
+      assert.deepEqual(words, ['riesig', 'mächtig', 'gewaltig', 'Grösse']);
+      assert.equal(r.json.synonyme[3].hinweis, 'veraltet; gemäss Duden');
+      assert.equal(r.json.synonyme[3].gruppe, 1);
+    });
+  } finally {
+    db.prepare('DELETE FROM book_settings WHERE book_id = ?').run(MY_BOOK);
+    _clearMemo();
+  }
+});

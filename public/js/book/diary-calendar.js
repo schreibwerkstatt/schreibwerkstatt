@@ -6,116 +6,44 @@
 // Performance: `diaryCalendarPagesMap` läuft einmal pro Load + Cache-Invalidation
 // in `loadPages`. Bei 2'400 Diary-Pages ist der Build ~3 ms (Regex-Match pro
 // Page), wir wollen aber nicht pro Render rebuilden.
+//
+// Facade: Anlage in diary-calendar/create.js, Rückblick + Zeitraum in
+// diary-calendar/review.js, reine Helfer in diary-calendar/pure.js.
 
-import { contentRepo } from '../repo/content.js';
-import { dateTimeFormat, fetchJson, formatIsoDay, localIsoDate } from '../utils.js';
-import { insertChapterItem } from './tree/load.js';
-import { isSelectedBook } from '../cards/book-guard.js';
+import { dateTimeFormat, localIsoDate } from '../utils.js';
 import { diaryDayKey } from './diary-date.js';
-import { isChapterItem, findChapterItem } from './tree/chapter-items.js';
+import {
+  _computeSortedEntries, _computeStartMonth, _ensureCache, _shiftIso,
+} from './diary-calendar/pure.js';
+import { diaryCreateMethods } from './diary-calendar/create.js';
+import { diaryReviewMethods } from './diary-calendar/review.js';
 
-// Abbruch-Signal der Anlage-Kette in _createDiaryEntry: Buch während eines
-// awaits gewechselt. Kein Fehler für den User (er hat das Buch selbst gewechselt).
-class DiaryBookSwitched extends Error {}
-function _assertDiaryBook(bookId) {
-  if (!isSelectedBook(bookId)) throw new DiaryBookSwitched();
-}
+export {
+  _computeAnniversary, _computeRange, _computeStartMonth, _computeSortedEntries,
+} from './diary-calendar/pure.js';
 
-const _CACHE_KEY = '_diaryCalendarCache';
-
-// Pure: alle Map-Keys mit gleichem `MM-DD` und Jahr < `todayYear`, absteigend
-// nach Jahr. `map` ist Map<'YYYY-MM-DD', page> (diaryCalendarPagesMap-Shape).
-// Exakt-Matching auf `MM-DD` (29.02. matcht nur echte 29.02.-Einträge).
-export function _computeAnniversary(map, todayMMDD, todayYear) {
-  const out = [];
-  for (const [key, page] of map.entries()) {
-    if (key.slice(5) !== todayMMDD) continue;
-    const year = parseInt(key.slice(0, 4), 10);
-    if (year >= todayYear) continue;
-    out.push({ key, year, yearsAgo: todayYear - year, page });
-  }
-  out.sort((a, b) => b.year - a.year);
-  return out;
-}
-
-// Pure: alle Map-Keys im inklusiven Bereich [from, to] (ISO-Strings, sortierbar),
-// absteigend nach Datum. Bei from > to werden die Grenzen getauscht.
-export function _computeRange(map, from, to) {
-  if (!from || !to) return [];
-  let lo = from, hi = to;
-  if (lo > hi) { lo = to; hi = from; }
-  const out = [];
-  for (const [key, page] of map.entries()) {
-    if (key >= lo && key <= hi) out.push({ key, page });
-  }
-  out.sort((a, b) => b.key.localeCompare(a.key));
-  return out;
-}
-
-// Pure: Startmonat des Kalenders ohne User-Wahl. `months` absteigend wie
-// diaryCalendarMonths(); `todayMonthKey` = 'YYYY-MM'. Liefert den jüngsten Monat
-// mit Einträgen, der nicht in der Zukunft liegt, oder null.
-export function _computeStartMonth(months, todayMonthKey) {
-  const hit = (months || []).find(m => m.key <= todayMonthKey);
-  return hit ? { year: hit.year, month: hit.month } : null;
-}
-
-// Pure: alle Pages mit Tagesdatum chronologisch, gleicher Tag in Eingangsreihenfolge.
-export function _computeSortedEntries(pages) {
-  return pages
-    .map((page, i) => ({ page, i, key: diaryDayKey(page?.name) }))
-    .filter(e => e.key)
-    .sort((a, b) => a.key.localeCompare(b.key) || a.i - b.i)
-    .map(e => e.page);
-}
-
-function _ensureCache(app) {
-  if (!app[_CACHE_KEY]) app[_CACHE_KEY] = { pagesRef: null, map: null, months: null, langByBookId: {} };
-  return app[_CACHE_KEY];
-}
-
-const MONTH_NAMES_DE = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
-const MONTH_NAMES_EN = ['January','February','March','April','May','June','July','August','September','October','November','December'];
-
-// DE/EN Monatsname → 1-12. Diakritika-tolerant, akzeptiert übliche Abkürzungen.
-// Spiegel zu lib/import-parsers/date-detect.js#parseMonthToken (Server-Side).
-const _MONTH_TOKENS = {
-  januar:1, jan:1, jaenner:1, january:1,
-  februar:2, feb:2, february:2,
-  maerz:3, marz:3, mar:3, mrz:3, march:3,
-  april:4, apr:4,
-  mai:5, may:5,
-  juni:6, jun:6, june:6,
-  juli:7, jul:7, july:7,
-  august:8, aug:8,
-  september:9, sep:9, sept:9,
-  oktober:10, okt:10, oct:10, october:10,
-  november:11, nov:11,
-  dezember:12, dez:12, december:12,
-};
-
-function _parseMonthName(token) {
-  if (!token) return null;
-  const norm = String(token).toLowerCase()
-    .normalize('NFD').replace(/[̀-ͯ]/g, '');
-  for (const part of norm.split(/[\s.,;:_\-/]+/).filter(Boolean)) {
-    if (_MONTH_TOKENS[part]) return _MONTH_TOKENS[part];
-  }
-  return null;
-}
+// Minuten-Uhr für `diaryTodayIso`: einmal je App-Instanz.
+const _todayClocks = new WeakSet();
 
 export const diaryCalendarMethods = {
+  ...diaryCreateMethods,
+  ...diaryReviewMethods,
+
   // Map<'YYYY-MM-DD', page>. Cache invalidiert bei pages-Replacement.
   diaryCalendarPagesMap() {
     const cache = _ensureCache(this);
     if (cache.pagesRef === this.$store.nav.pages && cache.map) return cache.map;
     const m = new Map();
+    const lists = new Map();
     for (const p of (this.$store.nav.pages || [])) {
       const key = diaryDayKey(p.name);
-      if (key && !m.has(key)) m.set(key, p);
+      if (!key) continue;
+      if (!m.has(key)) { m.set(key, p); lists.set(key, [p]); }
+      else lists.get(key).push(p);
     }
     cache.pagesRef = this.$store.nav.pages;
     cache.map = m;
+    cache.lists = lists;
     cache.months = null;
     cache.sorted = null;
     cache.anniversary = null;
@@ -123,7 +51,14 @@ export const diaryCalendarMethods = {
     return m;
   },
 
-  // [{ key:'YYYY-MM', year, month, count }] absteigend sortiert.
+  // Map<'YYYY-MM-DD', page[]>: alle Abschnitte eines Tages in Baumreihenfolge.
+  diaryCalendarDayLists() {
+    this.diaryCalendarPagesMap();
+    return _ensureCache(this).lists;
+  },
+
+  // [{ key:'YYYY-MM', year, month, count }] absteigend sortiert; `count` zählt
+  // Einträge, nicht Tage (zwei Abschnitte am selben Tag sind zwei Einträge).
   diaryCalendarMonths() {
     const cache = _ensureCache(this);
     // pagesRef-Check muss hier eigenständig laufen — Template ruft
@@ -132,11 +67,11 @@ export const diaryCalendarMethods = {
     // zurückkommen (Label + Sprung-Combobox zeigen sonst altes Buch bis ein
     // weiterer Reactive-Trigger feuert).
     if (cache.pagesRef === this.$store.nav.pages && cache.months) return cache.months;
-    const map = this.diaryCalendarPagesMap();
+    const lists = this.diaryCalendarDayLists();
     const counts = new Map();
-    for (const key of map.keys()) {
+    for (const [key, pages] of lists.entries()) {
       const k = key.slice(0, 7);
-      counts.set(k, (counts.get(k) || 0) + 1);
+      counts.set(k, (counts.get(k) || 0) + pages.length);
     }
     const list = [...counts.entries()]
       .map(([k, count]) => {
@@ -155,38 +90,72 @@ export const diaryCalendarMethods = {
   diaryCalendarCurrentMonth() {
     if (this.diaryCalendarYearMonth) return this.diaryCalendarYearMonth;
     // „Heute" in der App-Zeitzone — dieselbe Quelle wie isToday im Grid.
-    const todayIso = localIsoDate();
+    const todayIso = this._diaryToday();
     const now = { year: parseInt(todayIso.slice(0, 4), 10), month: parseInt(todayIso.slice(5, 7), 10) };
     const latest = _computeStartMonth(this.diaryCalendarMonths(), todayIso.slice(0, 7));
     return latest || now;
   },
 
-  // 6x7-Grid, jeweils { date:'YYYY-MM-DD', dayNum, inMonth, hasPage, page, isToday }.
-  // Monday als Wochenanfang (Swiss).
+  // «Heute» (YYYY-MM-DD, App-Zeitzone). Liest den reaktiven `diaryTodayIso`,
+  // damit das Raster um Mitternacht neu rechnet; vor dem ersten Uhr-Tick die
+  // Uhrzeit direkt.
+  _diaryToday() {
+    return this.diaryTodayIso || localIsoDate();
+  },
+
+  // Startet die Minuten-Uhr für `diaryTodayIso` (x-init der Kalender-Sidebar).
+  // Zusätzlich beim Zurückkehren in den Tab: ein schlafender Rechner verpasst
+  // die Intervall-Ticks.
+  _diaryStartTodayClock() {
+    const tick = () => {
+      const iso = localIsoDate();
+      if (this.diaryTodayIso !== iso) this.diaryTodayIso = iso;
+    };
+    tick();
+    const key = globalThis.Alpine?.raw ? globalThis.Alpine.raw(this) : this;
+    if (_todayClocks.has(key)) return;
+    _todayClocks.add(key);
+    setInterval(tick, 60_000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+  },
+
+  // 6x7-Grid, jeweils { date:'YYYY-MM-DD', dayNum, inMonth, hasPage, page,
+  // pages, count, isToday, canCreate }. `page` ist der erste Eintrag des Tages,
+  // `pages` alle. Monday als Wochenanfang (Swiss).
   diaryCalendarMonthGrid() {
     const { year, month } = this.diaryCalendarCurrentMonth();
     const first = new Date(Date.UTC(year, month - 1, 1));
     const dayOfWeek = (first.getUTCDay() + 6) % 7;
-    const map = this.diaryCalendarPagesMap();
-    const todayIso = localIsoDate();
+    const lists = this.diaryCalendarDayLists();
+    const todayIso = this._diaryToday();
     const editable = !!this.canEdit?.();
     const cells = [];
     for (let i = 0; i < 42; i++) {
       const off = i - dayOfWeek;
       const d = new Date(Date.UTC(year, month - 1, 1 + off));
       const ds = d.toISOString().slice(0, 10);
-      const page = map.get(ds) || null;
+      const pages = lists.get(ds) || [];
+      const page = pages[0] || null;
       cells.push({
         date: ds,
         dayNum: d.getUTCDate(),
         inMonth: d.getUTCMonth() === month - 1,
         hasPage: !!page,
         page,
+        pages,
+        count: pages.length,
         isToday: ds === todayIso,
         // Leerer Tag bis heute: Klick legt den Eintrag an (Nachtrag).
         canCreate: !page && editable && ds <= todayIso,
       });
     }
+    // Ein Tab-Halt fürs ganze Raster (Pfeiltasten führen weiter): offener
+    // Eintrag › heute › erster bedienbarer Tag des Monats.
+    const usable = cells.filter(c => c.hasPage || c.canCreate);
+    const curId = this.currentPage?.id;
+    const stop = (curId != null && usable.find(c => c.pages.some(p => p.id === curId)))
+      || usable.find(c => c.isToday) || usable.find(c => c.inMonth) || usable[0];
+    if (stop) stop.tabStop = true;
     return cells;
   },
 
@@ -234,171 +203,85 @@ export const diaryCalendarMethods = {
     this.diaryCalendarYearMonth = { year: parseInt(y, 10), month: parseInt(m, 10) };
   },
 
+  // Zeigt das Raster einen anderen Monat als den heutigen? (Sprung-Knopf «Heute»)
+  diaryCalendarAwayFromToday() {
+    const { year, month } = this.diaryCalendarCurrentMonth();
+    return `${year}-${String(month).padStart(2, '0')}` !== this._diaryToday().slice(0, 7);
+  },
+
+  diaryCalendarGoToday() {
+    const iso = this._diaryToday();
+    this.diaryCalendarYearMonth = { year: parseInt(iso.slice(0, 4), 10), month: parseInt(iso.slice(5, 7), 10) };
+  },
+
+  // Klick auf einen Tag: erster Eintrag; ist schon einer des Tages offen, der
+  // nächste (zyklisch) — so bleibt jeder Abschnitt des Tages erreichbar.
   selectDiaryCalendarDay(cell) {
-    if (cell?.page) { this.selectPage(cell.page); return; }
+    const pages = cell?.pages?.length ? cell.pages : (cell?.page ? [cell.page] : []);
+    if (pages.length) {
+      const cur = pages.findIndex(p => p.id === this.currentPage?.id);
+      this.selectPage(pages[(cur + 1) % pages.length]);
+      return;
+    }
     if (cell?.canCreate) this._createDiaryEntry(cell.date);
   },
 
-  // Heute-Button-Handler. Öffnet bestehenden Eintrag oder legt neuen an.
-  createDiaryEntryToday() {
-    this._createDiaryEntry(localIsoDate());
+  diaryCalendarDayIsActive(cell) {
+    const id = this.currentPage?.id;
+    return id != null && (cell?.pages || []).some(p => p.id === id);
   },
 
-  diaryHasTodayEntry() {
-    return this.diaryCalendarPagesMap().has(localIsoDate());
-  },
-
-  // Lädt Buchsprache (de/en) aus /booksettings, gecacht pro Buch. Default 'de'.
-  async _getDiaryBookLanguage(bookId = this.$store.nav.selectedBookId) {
-    const cache = _ensureCache(this);
-    const id = String(bookId || '');
-    if (!id) return 'de';
-    if (cache.langByBookId[id]) return cache.langByBookId[id];
-    try {
-      const data = await fetchJson(`/booksettings/${id}`);
-      const lang = data?.language === 'en' ? 'en' : 'de';
-      cache.langByBookId[id] = lang;
-      return lang;
-    } catch {
-      return 'de';
+  // Tooltip und Vorlese-Name eines Tages: Datum ausgeschrieben plus Zustand.
+  diaryCalendarDayLabel(cell) {
+    const date = this._diaryDateLabel(cell.date);
+    if (cell.count > 1) return this.tn('calendar.dayEntries', cell.count, { date });
+    if (cell.hasPage) {
+      const preview = (cell.page.preview_text || '').trim();
+      return preview ? `${date}: ${preview.length > 80 ? preview.slice(0, 80) + '…' : preview}` : date;
     }
+    if (cell.canCreate) return this.t('calendar.createDayTip', { date });
+    return date;
   },
 
-  // Liefert Chapter-ID, in die ein neuer Diary-Eintrag für `monthNum` im
-  // `year` gehört. Heuristik: Hat das Jahr-Kapitel Sub-Kapitel, die wie Monate
-  // aussehen (Name enthält DE/EN-Monatsname ODER position 1-12)?
-  // - keine Sub-Kapitel überhaupt → Jahr-Kapitel selbst
-  // - Sub-Kapitel existieren, aber keine month-style → Jahr-Kapitel (User
-  //   organisiert nach anderem Schema; nicht überschreiben)
-  // - month-style Sub-Kapitel vorhanden, gesuchter Monat dabei → matching Sub
-  // - month-style Sub-Kapitel vorhanden, Monat fehlt → neu anlegen
-  //   (Name "YYYY <Monatsname>" in Buchsprache, position = monthNum)
-  async _resolveDiaryEntryChapter(yearChapterId, year, monthNum, bookId) {
-    const subs = (this.$store.nav.tree || []).filter(it =>
-      isChapterItem(it)
-        && String(it.parent_id) === String(yearChapterId)
-    );
-    if (!subs.length) return yearChapterId;
-
-    const monthOf = (sub) => {
-      const byName = _parseMonthName(sub.name);
-      if (byName) return byName;
-      const p = Number(sub.priority);
-      if (Number.isFinite(p) && p >= 1 && p <= 12) return p;
-      return null;
+  // Pfeiltasten im Raster: ±1 Tag / ±1 Woche, Bild↑/↓ ±1 Monat. Übersprungen
+  // werden Tage ohne Aktion (disabled, nicht fokussierbar); am Rasterrand
+  // blättert der Monat mit.
+  diaryCalendarKeydown(ev) {
+    const steps = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+    const date = ev.target?.closest?.('[data-date]')?.dataset?.date;
+    if (!date) return;
+    if (ev.key === 'PageUp' || ev.key === 'PageDown') {
+      ev.preventDefault();
+      this.diaryCalendarStep(ev.key === 'PageUp' ? -1 : 1);
+      return;
+    }
+    const step = steps[ev.key];
+    if (!step) return;
+    ev.preventDefault();
+    const grid = ev.currentTarget;
+    const dir = Math.sign(step);
+    const enabled = (iso) => {
+      const btn = grid.querySelector(`[data-date="${iso}"]`);
+      return btn && !btn.disabled ? btn : null;
     };
-    const monthSubs = subs.map(s => ({ sub: s, month: monthOf(s) })).filter(x => x.month);
-    if (!monthSubs.length) return yearChapterId;
-
-    const match = monthSubs.find(x => x.month === monthNum);
-    if (match) return match.sub.id;
-
-    const lang = await this._getDiaryBookLanguage(bookId);
-    _assertDiaryBook(bookId);
-    const names = lang === 'en' ? MONTH_NAMES_EN : MONTH_NAMES_DE;
-    const subName = `${year} ${names[monthNum - 1]}`;
-    const created = await contentRepo.createChapter({
-      book_id: parseInt(bookId, 10),
-      name: subName,
-      parent_chapter_id: yearChapterId,
-      position: monthNum,
-    });
-    if (!created?.id) throw new Error('createChapter (month) returned no id');
-    _assertDiaryBook(bookId);
-    // Sub-Kapitel-Mutation: granularer Tree-Mirror deckt das nicht zuverlässig
-    // ab. wake-Reload behält Selektion + State, erneuert nur Tree/Pages.
-    await this.loadPages({ source: 'wake' });
-    _assertDiaryBook(bookId);
-    return created.id;
-  },
-
-  // Sichert Jahr-Kapitel `YYYY` (Name = Jahrzahl, position = Jahrzahl).
-  // Pattern stammt aus folder-import (routes/jobs/folder-import.js): ein
-  // Top-Level-Kapitel pro Jahr. Liefert Chapter-ID.
-  async _ensureDiaryYearChapter(year, bookId) {
-    const yearStr = String(year);
-    const existing = this.$store.nav.tree.find(
-      it => isChapterItem(it) && it.name === yearStr
-    );
-    if (existing) return existing.id;
-    const created = await contentRepo.createChapter({
-      book_id: parseInt(bookId, 10),
-      name: yearStr,
-      position: parseInt(yearStr, 10),
-    });
-    if (!created?.id) throw new Error('createChapter returned no id');
-    _assertDiaryBook(bookId);
-    const chapterItem = {
-      type: 'chapter',
-      id: created.id,
-      name: created.name,
-      priority: created.position ?? parseInt(yearStr, 10),
-      depth: 1,
-      parent_id: null,
-      hasChildren: false,
-      open: true,
-      solo: false,
-      pages: [],
-    };
-    // Jahr-Kapitel sind chronologisch sortiert: hinter das letzte frühere Jahr
-    // einfuegen, sonst vor das erste spaetere. Kein globaler priority-Sort —
-    // der wuerde Sub-Kapitel aus ihrem Parent reissen (siehe tree/load.js).
-    const topLevel = this.$store.nav.tree.filter(
-      i => isChapterItem(i) && (i.depth || 1) === 1);
-    const prev = topLevel.filter(i => (i.priority ?? 0) < chapterItem.priority).pop();
-    const next = topLevel.find(i => (i.priority ?? 0) > chapterItem.priority);
-    this.$store.nav.tree = insertChapterItem(this.$store.nav.tree, chapterItem, {
-      afterChapterId: prev?.id ?? null,
-      beforeChapterId: next?.id ?? null,
-    });
-    return created.id;
-  },
-
-  // Erstellt Diary-Page mit Name = dateIso (`YYYY-MM-DD`) im passenden
-  // Jahr-Kapitel und öffnet sie. Existiert bereits eine Page für dieses
-  // Datum, wird sie geöffnet statt dupliziert.
-  // Diary-Cache (pagesRef) wird durch Array-Reassignment invalidiert.
-  async _createDiaryEntry(dateIso) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateIso || '')) return;
-    if (!this.canEdit?.()) return;
-    if (this._diaryCreatingDate === dateIso) return;
-    const existing = this.diaryCalendarPagesMap().get(dateIso);
-    if (existing) { this.selectPage(existing); return; }
-    this._diaryCreatingDate = dateIso;
-    // Buch-ID EINMAL lesen: die Kette legt bis zu drei Objekte an (Jahr, Monat,
-    // Seite). Wechselt der User dazwischen das Buch, darf der Rest weder im
-    // neuen Buch landen noch dessen Tree/Pages mutieren → Abbruch.
-    const bookId = this.$store.nav.selectedBookId;
-    try {
-      const year = parseInt(dateIso.slice(0, 4), 10);
-      const monthNum = parseInt(dateIso.slice(5, 7), 10);
-      const yearChapterId = await this._ensureDiaryYearChapter(year, bookId);
-      const chapterId = await this._resolveDiaryEntryChapter(yearChapterId, year, monthNum, bookId);
-      const created = await contentRepo.createPage({
-        book_id: parseInt(bookId, 10),
-        chapter_id: chapterId,
-        name: dateIso,
-        html: '<p></p>',
+    // Erst das direkte Ziel (auch eine Woche weiter), dann tagweise in
+    // Pfeilrichtung bis zum nächsten bedienbaren Tag; höchstens ein Jahr weit.
+    let target = _shiftIso(date, step);
+    for (let i = 0; i < 366; i++, target = _shiftIso(target, dir)) {
+      const btn = enabled(target);
+      if (btn) { btn.focus(); return; }
+      if (!grid.querySelector(`[data-date="${target}"]`)) break;
+    }
+    if (!grid.querySelector(`[data-date="${target}"]`)) {
+      // Ausserhalb des Rasters: Monat des Ziels zeigen, danach dort fokussieren.
+      this.diaryCalendarYearMonth = { year: parseInt(target.slice(0, 4), 10), month: parseInt(target.slice(5, 7), 10) };
+      this.$nextTick?.(() => {
+        let t = target;
+        for (let i = 0; i < 42; i++, t = _shiftIso(t, dir)) {
+          const btn = enabled(t);
+          if (btn) { btn.focus(); return; }
+        }
       });
-      if (!created?.id) throw new Error('createPage returned no id');
-      _assertDiaryBook(bookId);
-      this.$store.nav.pages = [...this.$store.nav.pages, created];
-      const treeCh = findChapterItem(this.$store.nav.tree, chapterId);
-      if (treeCh) {
-        treeCh.pages = [...treeCh.pages, created];
-        treeCh.open = true;
-      }
-      // Reassignment statt Index-Assign: der `tokTotals`-Memo haengt an der
-      // Identitaet von `tokEsts` (app/app-root-getters.js).
-      this.tokEsts = { ...this.tokEsts, [created.id]: { tok: 0, words: 0, chars: 0 } };
-      this.diaryCalendarYearMonth = { year, month: monthNum };
-      this.openNewSectionForWriting(created);
-    } catch (e) {
-      if (e instanceof DiaryBookSwitched) return;
-      console.error('[_createDiaryEntry]', e);
-      this.setStatus(this.t('calendar.createError'));
-    } finally {
-      this._diaryCreatingDate = null;
     }
   },
 
@@ -439,87 +322,4 @@ export const diaryCalendarMethods = {
     this.sidebarMode = this.sidebarMode === 'calendar' ? 'tree' : 'calendar';
   },
 
-  // ── Rückblick „An diesem Tag" + Zeitraum-Suche (KI-frei, rein lesend) ──────
-
-  // Bezugstag = heute als `MM-DD`, TZ-aware (app.timezone), nicht Browser-TZ.
-  diaryAnniversaryToday() {
-    return localIsoDate().slice(5);
-  },
-
-  // [{ key, year, yearsAgo, weekday, preview, page }] absteigend nach Jahr.
-  // Cache an pagesRef + Bezugstag gekoppelt (Invalidierung in diaryCalendarPagesMap).
-  diaryAnniversaryEntries() {
-    const cache = _ensureCache(this);
-    const mmdd = this.diaryAnniversaryToday();
-    if (cache.pagesRef === this.$store.nav.pages && cache.anniversary && cache.anniversaryKey === mmdd) {
-      return cache.anniversary;
-    }
-    const map = this.diaryCalendarPagesMap();
-    const todayYear = parseInt(localIsoDate().slice(0, 4), 10);
-    const list = _computeAnniversary(map, mmdd, todayYear).map(e => ({
-      ...e,
-      weekday: this._diaryWeekdayLabel(e.key),
-      preview: e.page?.preview_text || '',
-    }));
-    cache.anniversary = list;
-    cache.anniversaryKey = mmdd;
-    return list;
-  },
-
-  // [{ key, dateLabel, weekday, preview, page }] absteigend nach Datum.
-  // Cache an pagesRef + Von/Bis-Bereich gekoppelt.
-  diaryRangeEntries() {
-    const cache = _ensureCache(this);
-    const ck = `${this.diaryRangeFrom}|${this.diaryRangeTo}`;
-    if (cache.pagesRef === this.$store.nav.pages && cache.range && cache.rangeKey === ck) {
-      return cache.range;
-    }
-    const map = this.diaryCalendarPagesMap();
-    const list = _computeRange(map, this.diaryRangeFrom, this.diaryRangeTo).map(e => ({
-      ...e,
-      dateLabel: this._diaryDateLabel(e.key),
-      weekday: this._diaryWeekdayLabel(e.key),
-      preview: e.page?.preview_text || '',
-    }));
-    cache.range = list;
-    cache.rangeKey = ck;
-    return list;
-  },
-
-  // Wochentag (lang) eines `YYYY-MM-DD` — Kalendertag-Label (utils/date.js#formatIsoDay).
-  _diaryWeekdayLabel(dateIso) {
-    return formatIsoDay(dateIso, this.$store.shell.uiLocale, { weekday: 'long' });
-  },
-
-  // Volles Datum (z.B. „3. Juni 2025") eines `YYYY-MM-DD`.
-  _diaryDateLabel(dateIso) {
-    return formatIsoDay(dateIso, this.$store.shell.uiLocale, { day: 'numeric', month: 'long', year: 'numeric' });
-  },
-
-  diaryAnniversaryYearsAgoLabel(yearsAgo) {
-    return this.tn('diary.anniversary.yearsAgo', yearsAgo);
-  },
-
-  // Aufklapp-Zustand des „An diesem Tag"-Panels pro Buch (+ User) im
-  // localStorage. Default `true` (offen) für Bücher ohne gespeicherte Wahl.
-  // `_loadDiaryAnniversaryOpen` ruft tree.js#loadPages bei jedem Buchwechsel.
-  _diaryAnniversaryStorageKey(bookId) {
-    if (!bookId) return '';
-    return `sw:diaryAnniversaryOpen:${this.$store.session.currentUser?.email || ''}:${bookId}`;
-  },
-  _loadDiaryAnniversaryOpen() {
-    try {
-      const key = this._diaryAnniversaryStorageKey(this.$store.nav.selectedBookId);
-      if (!key) return true;
-      const raw = localStorage.getItem(key);
-      return raw === null ? true : raw === '1';
-    } catch { return true; }
-  },
-  toggleDiaryAnniversaryOpen() {
-    this.diaryAnniversaryOpen = !this.diaryAnniversaryOpen;
-    try {
-      const key = this._diaryAnniversaryStorageKey(this.$store.nav.selectedBookId);
-      if (key) localStorage.setItem(key, this.diaryAnniversaryOpen ? '1' : '0');
-    } catch { /* quota / disabled storage — ignore */ }
-  },
 };

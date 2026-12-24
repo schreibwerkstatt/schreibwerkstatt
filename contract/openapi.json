@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Schreibwerkstatt — Client-Vertrag (macOS, Android)",
-    "version": "api 15 · editorApi 1",
+    "version": "api 16 · editorApi 1",
     "description": "Die REST-Fläche, die die nativen Clients nutzen. Regeln, Versionen und Ablauf: contract/README.md. Antworten dürfen Felder tragen, die hier nicht stehen — ein Client ignoriert sie.",
-    "x-api": 15,
+    "x-api": 16,
     "x-editor-api": 1
   },
   "components": {
@@ -4147,7 +4147,8 @@
             "required": false,
             "schema": {
               "type": "string"
-            }
+            },
+            "description": "Höchstens 120 Zeichen; ein längeres «Wort» liefert eine leere Liste ohne Abruf."
           },
           {
             "name": "book_id",
@@ -4156,7 +4157,7 @@
             "schema": {
               "type": "integer"
             },
-            "description": "Buch: bestimmt die Sprache (nur Deutsch) und verlangt mindestens Rolle lektor."
+            "description": "Buch: bestimmt die Sprache (nur Deutsch), die Schweizer Schreibung (ss statt ß, wie bei den KI-Synonymen) und verlangt mindestens Rolle lektor."
           }
         ],
         "responses": {

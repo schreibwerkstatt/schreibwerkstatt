@@ -22,7 +22,7 @@
   background: var(--color-overlay);
 }
 .book-create-title {
-  font-size: var(--font-size-xl, 1.4rem);
+  font-size: var(--font-size-xl);
   font-weight: var(--fw-bold);
 }
 .book-create-input {

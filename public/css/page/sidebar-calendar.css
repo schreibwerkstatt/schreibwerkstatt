@@ -71,6 +71,7 @@
 }
 
 .sidebar-calendar-day {
+  position: relative;
   appearance: none;
   border: 1px solid transparent;
   border-radius: var(--radius-none);
@@ -101,6 +102,17 @@
 .sidebar-calendar-day--has-page:hover {
   background: var(--color-history-active-bg);
   border-color: var(--color-primary);
+}
+
+/* Mehrere Einträge am Tag: kleiner Eckpunkt in der Textfarbe der Zelle
+   (folgt hell/aktiv mit). Anzahl steht in Tooltip + aria-label. */
+.sidebar-calendar-day-multi {
+  position: absolute;
+  top: var(--space-2xs);
+  right: var(--space-2xs);
+  width: 4px;
+  height: 4px;
+  background: currentColor;
 }
 
 .sidebar-calendar-day--creatable {

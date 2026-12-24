@@ -22,7 +22,7 @@
   background: var(--color-overlay);
 }
 .confirm-dialog-message {
-  font-size: var(--font-size-base, 0.95rem);
+  font-size: var(--font-size-base);
   line-height: var(--lh-base);
   white-space: pre-wrap;
 }
@@ -34,7 +34,7 @@
   background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
-  font-size: var(--font-size-base, 0.95rem);
+  font-size: var(--font-size-base);
 }
 .confirm-dialog-field:focus {
   outline: none;
@@ -105,7 +105,7 @@
   margin-bottom: var(--space-lg);
 }
 .shortcuts-title {
-  font-size: var(--font-size-xl, 1.4rem);
+  font-size: var(--font-size-xl);
   font-weight: var(--fw-bold);
 }
 .shortcuts-section {

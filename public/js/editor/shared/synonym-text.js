@@ -137,6 +137,37 @@ export function matchSynonymCase(original, replacement, atSentenceStart) {
   return r;
 }
 
+/** Steht an der gemerkten Stelle noch das gesuchte Wort? Vor dem Ersetzen
+ *  geprüft: der Picker bleibt offen, während die KI lädt, und der Editor behält
+ *  den Fokus — wer in der Zeit ins Wort tippt oder es löscht, bekäme sonst das
+ *  veränderte Wort ersetzt bzw. das Synonym an der Schreibmarke eingefügt. */
+export function synonymRangeHolds(range, word) {
+  if (!range) return false;
+  const now = normalizeSynonymWord(range.toString());
+  return !!now && now === normalizeSynonymWord(word);
+}
+
+/** Tastatur im offenen Picker. Der Fokus bleibt im Editor; nur diese Tasten
+ *  gehören dem Picker: ↑/↓ wandern zyklisch durch alle Einträge (Thesaurus,
+ *  dann KI), Enter übernimmt den gewählten (ohne Wahl bleibt Enter ein
+ *  Zeilenumbruch), Escape schliesst. `count` = Anzahl Einträge, `active` =
+ *  gewählter Index oder -1. Liefert `{ action, index? }` oder null (Taste
+ *  gehört dem Editor). */
+export function synonymPickerKey(e, { count, active }) {
+  if (!e || e.isComposing) return null;
+  if (e.altKey || e.ctrlKey || e.metaKey) return null;
+  if (e.key === 'Escape') return { action: 'close' };
+  if (e.shiftKey) return null;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    if (!count) return null;
+    const down = e.key === 'ArrowDown';
+    if (active < 0) return { action: 'move', index: down ? 0 : count - 1 };
+    return { action: 'move', index: (active + (down ? 1 : count - 1)) % count };
+  }
+  if (e.key === 'Enter' && active >= 0 && active < count) return { action: 'apply', index: active };
+  return null;
+}
+
 // ── Vorschlagslisten ──────────────────────────────────────────────────────
 
 const _key = (s) => String(s?.wort || '').trim().toLocaleLowerCase();

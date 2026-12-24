@@ -17,6 +17,8 @@ const { MAX_INPUT_BYTES: PDF_MAX_BYTES } = require('../lib/pdf-attachment');
 const { sessionEmail, guardBook } = require('../lib/acl');
 const { setContext } = require('../lib/log-context');
 const openThesaurus = require('../lib/openthesaurus');
+const { WORT_MAX, swissSynonyme } = require('../lib/synonym-list');
+const { swissSpellingForBook } = require('../lib/swiss-spelling-book');
 const { clientContract } = require('../lib/client-contract');
 const { tServerParams } = require('../lib/i18n-server');
 const { browserConfig: sentryBrowserConfig } = require('../lib/sentry');
@@ -227,7 +229,9 @@ router.get('/config', (req, res) => {
 });
 
 // OpenThesaurus-Synonyme (nur deutsche Bücher). Logik, Cache und Deckel in
-// lib/openthesaurus.js; hier nur Locale-Gate, ACL und Antwortform.
+// lib/openthesaurus.js; hier nur Locale-Gate, ACL, Schweizer Schreibung und
+// Antwortform. Ein überlanges «Wort» ist kein Einzelwort: leere Liste, kein
+// Abruf (sonst ginge jeder beliebige String nach aussen und in den Cache).
 router.get('/openthesaurus/synonyms', async (req, res) => {
   const word = String(req.query.word || '').trim();
   const bookId = toIntId(req.query.book_id);
@@ -238,6 +242,10 @@ router.get('/openthesaurus/synonyms', async (req, res) => {
   }
   const log = logger.child({ job: 'thesaurus', user: userEmail || '-', book: bookId || '-' });
   if (!word) return res.json({ synonyme: [], disabled: false });
+  if (word.length > WORT_MAX) {
+    log.info(`word (${word.length} Zeichen) skipped: zu lang`);
+    return res.json({ synonyme: [], disabled: false });
+  }
   const locale = bookId ? getBookLocale(bookId, userEmail) : 'de-CH';
   if (!locale || !locale.toLowerCase().startsWith('de')) {
     log.info(`word=«${word}» skipped (locale=${locale})`);
@@ -250,10 +258,20 @@ router.get('/openthesaurus/synonyms', async (req, res) => {
     // Grundform-Hinweis serverseitig übersetzt: der Mac-Client reicht nur
     // wort/hinweis durch, ein Client-seitiger Text aus `lemma` käme dort nicht an.
     const uiLocale = userEmail ? appUsers.getUser(userEmail)?.language : null;
-    const { synonyme, lemma } = await openThesaurus.lookup(word, {
-      signal: budget.signal,
-      baseFormHint: (l) => tServerParams('synonym.baseForm', { lemma: l }, uiLocale),
-    });
+    const [found, swiss] = await Promise.all([
+      openThesaurus.lookup(word, {
+        signal: budget.signal,
+        baseFormHint: (l) => tServerParams('synonym.baseForm', { lemma: l }, uiLocale),
+      }),
+      // Schweizer Buch ohne ß: dieselbe Regel wie die KI-Vorschläge (lib/swiss-spelling-book.js).
+      // Ein Fehler dort lässt die Treffer unverändert, statt als Thesaurus-Ausfall zu enden.
+      bookId ? swissSpellingForBook(bookId, userEmail).catch((e) => {
+        log.warn(`Schweizer Schreibung nicht ermittelt: ${e.message}`);
+        return false;
+      }) : false,
+    ]);
+    const { lemma } = found;
+    const synonyme = swiss ? swissSynonyme(found.synonyme, word) : found.synonyme;
     log.info(`word=«${word}»${lemma ? ` lemma=«${lemma}»` : ''} hits=${synonyme.length} ${Date.now() - t0}ms`);
     res.json({ synonyme, disabled: false, lemma });
   } catch (e) {

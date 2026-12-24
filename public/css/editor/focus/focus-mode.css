@@ -404,8 +404,8 @@ body.palette-open { overflow: hidden; overscroll-behavior: contain; }
 
 /* Zeiger über der Popover-Fläche: normaler Pfeil. Nötig, weil `cursor` erbt —
    ohne diese Deklaration zöge sich das `none` des Containers in das
-   ausgenommene Popover hinein. Buttons darin (`.lt-popover__replacement` &
-   Footer-Links) deklarieren `cursor: pointer` selbst; eine eigene Deklaration
+   ausgenommene Popover hinein. Buttons darin (`.word-popover__*`,
+   components/word-popover.css) deklarieren `cursor: pointer` selbst; eine eigene Deklaration
    gewinnt immer gegen einen geerbten Wert, unabhängig von Spezifität. */
 .focus-editor.is-active.focus-cursor-hidden .focus-editor__content
   :is(.lt-popover, .synonym-menu, .synonym-picker, .figur-lookup, .tip-layer) {

@@ -1,6 +1,8 @@
-// Popover-Geometrie fuer den Spellcheck-Controller — pure DOM-Mathematik ohne
-// Controller-State. Der Popover wird ins Scroll-Layer eingehaengt, damit Scroll
-// ihn physisch mitnimmt (kein JS-Reposition, kein 1-Frame-Trail):
+// Geometrie der Wort-Popover (word-popover.js: LanguageTool-Befund,
+// Stilmarkierung) und des Listen-Popovers der Formularfelder — pure
+// DOM-Mathematik ohne Controller-State. Der Popover wird ins Scroll-Layer
+// eingehaengt, damit Scroll ihn physisch mitnimmt (kein JS-Reposition, kein
+// 1-Frame-Trail):
 //
 //   - scrollEl == window/scrollingElement: Popover an <body>, position absolute
 //     in Dokument-Koordinaten (anchorRect + window.scrollX/Y). Window-Scroll
@@ -16,7 +18,7 @@
 //     Tooltip und Aktionsmenue. Im Dialog `position: fixed` (siehe
 //     _positionFixed), im Vollbild absolut wie im Scroll-Container.
 
-import { topLayerHost } from '../../fullscreen.js';
+import { topLayerHost } from '../fullscreen.js';
 
 const PADDING = 8;
 const GAP = 4;

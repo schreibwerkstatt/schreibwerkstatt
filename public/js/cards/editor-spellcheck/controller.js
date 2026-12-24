@@ -19,18 +19,19 @@
 //   popover.js          Befund-Popover samt Mount/Position/Dismiss
 //   extension-guard.js  Erkennung der LanguageTool-Browser-Erweiterung
 //   mapping.js          Text-Offsets <-> DOM-Ranges, Schutzzonen
-//   position.js         Host-Wahl + Geometrie des Popovers
+//   ../../word-popover/ Rahmen, Host-Wahl, Geometrie und Schliessen des Popovers
 
 import { buildOffsetTable, rangeFromOffset, filterProtectedMatches } from './mapping.js';
 import { createTypingBlock } from './typing-block.js';
 import { createRetry } from './retry.js';
-import { findScrollParent } from './position.js';
+import { findScrollParent } from '../../word-popover/position.js';
 import {
   categoryKey, createHighlightBuckets, matchId, supportsHighlightApi,
   ignoreKey, ignoreAllKey, isIgnored,
 } from './categories.js';
 import { createBadge } from './badge.js';
 import { createPopover } from './popover.js';
+import { WORD_POPOVER_CLASS, WORD_POPOVER_SEL } from '../../word-popover/word-popover.js';
 import { createExtensionGuard } from './extension-guard.js';
 import { checkTextRequest, addWordRequest, disableRuleRequest, dictLang } from './requests.js';
 import { EVT } from '../../events.js';
@@ -132,7 +133,7 @@ export function createSpellcheckController({
   // Sibling von root (siehe badge.js) und damit nicht betroffen.
   function _purgeStrayUi() {
     if (!root.querySelectorAll) return;
-    root.querySelectorAll('.lt-popover, .lt-badge').forEach((n) => n.remove());
+    root.querySelectorAll(`${WORD_POPOVER_SEL}, .lt-popover, .lt-badge`).forEach((n) => n.remove());
   }
 
   // ─── Pruef-Pipeline ──────────────────────────────────────────────────────
@@ -488,22 +489,26 @@ export function createSpellcheckController({
     _scheduleCheck();
   }
 
-  // MutationObserver-Filter: ignoriere Mutationen, die nur das Popover-Subtree
-  // betreffen (Popover ist contenteditable="false"-Insel im Editor-Root). Sonst
-  // triggert das Anhaengen/Entfernen des Popover einen Re-Check, der die
-  // Squiggles vor dem User-Klick verwirft.
+  // MutationObserver-Filter: Mutationen nur an einem Wort-Popover (eigener
+  // Befund oder Stilmarkierung, contenteditable="false"-Insel) loesen keinen
+  // Re-Check aus, der die Squiggles verwerfen wuerde. Entfernte Knoten zaehlen
+  // ueber ihre eigene Klasse oder das Ziel der Mutation.
+  function _inWordPopover(n) {
+    const el = n && n.nodeType === 1 ? n : n?.parentElement;
+    return !!el?.closest?.(WORD_POPOVER_SEL);
+  }
+
   function _isPopoverOnlyMutation(m) {
-    if (!popover.isOpen()) return false;
-    const el = popover.el;
     if (m.type === 'characterData' || m.type === 'attributes') {
-      return el.contains(m.target);
+      return _inWordPopover(m.target);
     }
     if (m.type === 'childList') {
       const added = m.addedNodes ? Array.from(m.addedNodes) : [];
       const removed = m.removedNodes ? Array.from(m.removedNodes) : [];
       if (added.length === 0 && removed.length === 0) return false;
-      const allSelf = (n) => n === el || el.contains(n);
-      return added.every(allSelf) && removed.every(allSelf);
+      if (_inWordPopover(m.target)) return true;
+      const isPopover = (n) => n.nodeType === 1 && !!n.classList?.contains(WORD_POPOVER_CLASS);
+      return added.every(isPopover) && removed.every(isPopover);
     }
     return false;
   }

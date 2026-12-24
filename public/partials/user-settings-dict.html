@@ -1,9 +1,8 @@
-<!-- Reiter «Wörterbuch» von «Profil & Einstellungen»: eigene Wörter (anlegen,
-     bearbeiten, importieren/exportieren, aufräumen) und ausgeschaltete
-     LanguageTool-Regeln. Fragment von user-settings.html im Scope von
-     `userSettingsCard` (Wörterbuch-Logik: user-settings-dict.js). Der Reiter
-     steht immer — das Wörterbuch wirkt auch im KI-Lektorat; die Regeln nur mit
-     LanguageTool. Server: routes/dictionary.js, routes/languagetool.js (/rules). -->
+<!-- Reiter «Wörterbuch» von «Mein Profil»: eigene Wörter (anlegen, bearbeiten,
+     importieren/exportieren, aufräumen). Fragment von user-settings.html im
+     Scope von `userSettingsCard` (Wörterbuch-Logik: user-settings-dict.js). Der
+     Reiter steht immer — das Wörterbuch wirkt auch im KI-Lektorat. Ausgeschaltete
+     Regeln: eigener Reiter (user-settings-rules.html). Server: routes/dictionary.js. -->
     <div class="card-form-grid" x-bind="panel('dict')" x-cloak>
 
       <section class="settings-section">
@@ -60,8 +59,8 @@
             </div>
           </template>
           <!-- Eigenes Scrollfeld mit stehender Kopfzeile: ein importiertes
-               Wörterbuch hat Hunderte Einträge, die Regeln darunter bleiben
-               erreichbar. -->
+               Wörterbuch hat Hunderte Einträge, Suchfeld und Werkzeuge darüber
+               bleiben erreichbar. -->
           <div class="lt-dict-list" x-show="dictEntries.length && dictEntriesFiltered().length">
             <table class="data-table data-table--dense data-table--sticky-head lt-dict-table"
                    x-data="sortableTable({
@@ -105,46 +104,6 @@
           <template x-if="dictEntries.length && !dictEntriesFiltered().length">
             <p class="muted-msg muted-msg--sm" x-text="$app.t('spellcheck.dict.noMatch')"></p>
           </template>
-        </div>
-      </section>
-
-      <section class="settings-section" x-show="$store.config.languagetoolEnabled">
-        <h3 class="card-section-title" x-text="$app.t('spellcheck.rules.title')"></h3>
-        <p class="card-hint" x-text="$app.t('spellcheck.rules.lead')"></p>
-        <div class="lt-dict-body">
-          <p class="muted-msg muted-msg--sm" x-show="!ltRuleEntries.length" x-text="$app.t('spellcheck.rules.empty')"></p>
-          <div class="lt-dict-list" x-show="ltRuleEntries.length">
-            <table class="data-table data-table--dense data-table--sticky-head lt-dict-table"
-                   x-data="sortableTable({
-                     rows: () => ltRuleEntries,
-                     defaultKey: 'created_at',
-                     defaultDir: 'desc',
-                     persistKey: 'profile.ltRules',
-                     types: { book_id: 'number', created_at: 'date' },
-                   })">
-              <thead><tr>
-                <th x-bind="sortTh('rule_label')" x-text="$app.t('spellcheck.rules.colRule')"></th>
-                <th x-bind="sortTh('book_id')" x-text="$app.t('spellcheck.dict.colScope')"></th>
-                <th class="lt-dict-date" x-bind="sortTh('created_at')" x-text="$app.t('spellcheck.rules.colDisabled')"></th>
-                <th class="lt-dict-actions"></th>
-              </tr></thead>
-              <tbody>
-                <template x-for="e in sorted" :key="e.rule_id + '|' + e.book_id">
-                  <tr class="lt-dict-row" :class="ltIsSpellerRule(e.rule_id) && 'lt-dict-row--warn'">
-                    <td>
-                      <span class="lt-dict-word" x-text="e.rule_label || e.rule_id" :data-tip="e.rule_id"></span>
-                      <span class="lt-dict-meaning" x-text="ltRuleMeaning(e)"></span>
-                    </td>
-                    <td class="lt-dict-scope" x-text="ltScopeLabel(e.book_id)"></td>
-                    <td class="lt-dict-date" x-text="e.created_at ? ltEntryDate(e.created_at) : ''"></td>
-                    <td class="lt-dict-actions">
-                      <button type="button" class="btn-compact lt-dict-remove" @click="removeLtRule(e)" x-text="$app.t('spellcheck.rules.enable')"></button>
-                    </td>
-                  </tr>
-                </template>
-              </tbody>
-            </table>
-          </div>
         </div>
       </section>
 

@@ -37,7 +37,7 @@ Unbekannte Werte fallen serverseitig auf `year-month` zurück (`GROUPINGS`-Set i
     - `detectDate(filename, ctx)` — Filename + Pfad-Kontext (7 Patterns: `YYYY-MM-DD`, `DD-MM-YYYY`, `YYYYMMDD`, `DD-monthname`, `monthname-DD`, `DD-only`, `DD-anywhere`).
     - `detectDateInText(text, ctx)` — erste Text-Zeile des Dokuments. Eigene Regex-Tabelle ohne `_stripExt` (sonst frisst Extension-Strip das `.2024` am Ende einer Datumszeile). Verzichtet bewusst auf `DD-only`/`DD-anywhere` (eine einzelne Zahl in Text ist zu vieldeutig).
     - `firstLineFromHtml(html)` — erste nicht-leere Text-Zeile nach Tag-Strip.
-    - `parseMonthToken(token)` — tokenize-tolerant: erkennt `November` in `November 2020`. Strikt: rein-numerische Strings → 1-12; gemischte Strings mit Zahlen → kein Monat (sonst Konflikt mit DD-anywhere-Pfad).
+    - `parseMonthToken(token)` — tokenize-tolerant: erkennt `November` in `November 2020`. Strikt: rein-numerische Strings → 1-12; gemischte Strings mit Zahlen → kein Monat (sonst Konflikt mit DD-anywhere-Pfad). Steht wie `monthFromChapterName` und `monthNames` in [public/js/shared/month-name.js](../public/js/shared/month-name.js) — ein Ort für Ordner-Import und Sidebar-Kalender, der neue Einträge ins Monatskapitel legt; `date-detect.js`/`diary-path.js` laden es per `require`.
     - `scoreSample(samples)` für Filename-Confidence (Schwelle 80%). Die 20 Proben verteilt `spreadSample` gleichmässig über das nach Pfad sortierte Archiv — die ersten Einträge eines ZIP stammen meist aus demselben Monatsordner.
     - `isValidIsoDate(iso)` — alle Muster liefern nur **echte Kalendertage** (kein 30. Februar, 29. Februar nur im Schaltjahr); dieselbe Prüfung läuft über die KI-Antwort.
     - Monatsnamen deutsch, englisch und österreichisch (`Jänner`).

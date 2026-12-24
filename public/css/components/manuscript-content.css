@@ -317,7 +317,7 @@
          Degradation, deshalb ist der Träger ein <pre>. --- */
   :is(.page-content-view, .book-editor-page-body, .share-content) pre.mermaid {
     white-space: pre;
-    font-size: var(--font-size-xs, 12px);
+    font-size: var(--font-size-xs, 11px);
     border-inline-start: 3px solid var(--mc-accent);
   }
   :is(.page-content-view, .book-editor-page-body, .share-content) pre.mermaid.mermaid--rendered {
@@ -355,7 +355,7 @@
          verslängen-gebunden. --- */
   :is(.page-content-view, .book-editor-page-body, .share-content) .poem {
     border-inline-start: 3px solid var(--mc-border);
-    padding-inline-start: var(--space-md, 16px);
+    padding-inline-start: var(--space-md);
     margin: 0.6em 0;
     color: var(--mc-subtle);
     font-style: italic;

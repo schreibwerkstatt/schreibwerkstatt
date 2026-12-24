@@ -223,7 +223,7 @@
 .kapitel-subchapter-chevron:hover { background: var(--color-hover-light); color: var(--color-text); }
 .kapitel-subchapter-name {
   font-weight: var(--fw-semibold);
-  font-size: var(--font-size-base, 1rem);
+  font-size: var(--font-size-base);
   color: var(--color-text);
   flex: 1 1 auto;
   min-width: 0;

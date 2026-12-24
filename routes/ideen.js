@@ -304,6 +304,18 @@ router.post('/', jsonBody, async (req, res) => {
 // Move: `page_id` ODER `chapter_id` setzt den neuen Anker und leert den anderen —
 // eine Kapitel-Idee darf so in einen Abschnitt ziehen und umgekehrt. Beide Felder
 // zugleich und beide `null` loesen den Anker: die Idee wird wieder Buch-Idee.
+// Nutzungs-Event `idea.update` (docs/usage-events.md): nur was sich wirklich
+// geändert hat; ein PATCH ohne Änderung meldet nichts.
+function _trackIdeaUpdate(userEmail, existing, fields, movedTo) {
+  const meta = {};
+  if (fields.status && fields.status !== existing.status) meta.status = fields.status;
+  if (movedTo) meta.to = movedTo.split('=')[0];
+  if (fields.due_date !== undefined && fields.due_date !== existing.due_date) meta.due = fields.due_date ? 'set' : 'cleared';
+  if (fields.content !== undefined && fields.content !== existing.content) meta.content = 'yes';
+  if (!Object.keys(meta).length) return;
+  recordUsageEvent({ userEmail, event: 'idea.update', bookId: existing.book_id, meta });
+}
+
 router.patch('/:id', jsonBody, (req, res) => {
   const existing = _ownedIdee(req, res);
   if (!existing) return;
@@ -376,6 +388,7 @@ router.patch('/:id', jsonBody, (req, res) => {
   }
   if (movedTo) logger.info(`[ideen] move id=${id} from=${movedFrom} to=${movedTo}`);
   if (fields.due_date !== undefined) logger.info(`[ideen] faellig id=${id} ${fields.due_date || '–'}`);
+  _trackIdeaUpdate(userEmail, existing, fields, movedTo);
   res.json(row);
 });
 

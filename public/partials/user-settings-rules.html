@@ -1,0 +1,49 @@
+<!-- Reiter «Regeln» von «Mein Profil»: alles, was der Notebook-Editor nicht mehr
+     markiert, in EINER Liste — ausgeschaltete LanguageTool-Regeln und
+     ausgeblendete Kategorien der Stilmarkierungen (global + je Buch), jeweils
+     mit «Wieder einschalten». Fragment von user-settings.html im Scope von
+     `userSettingsCard` (Logik: user-settings-rules.js). Eigener Reiter, weil die
+     Liste mit Büchern und Regeln lang werden kann. Server: routes/languagetool.js
+     (/rules), PATCH /me/settings, PUT /me/books/:id/writing-aids. -->
+    <div class="card-form-grid" x-bind="panel('rules')" x-cloak>
+
+      <section class="settings-section lt-rules-section">
+        <h3 class="card-section-title" x-text="$app.t('spellcheck.rules.title')"></h3>
+        <p class="card-hint" x-text="$app.t('spellcheck.rules.lead')"></p>
+        <div class="lt-dict-body">
+          <p class="muted-msg muted-msg--sm" x-show="!disabledRuleRows().length" x-text="$app.t('spellcheck.rules.empty')"></p>
+          <div class="lt-dict-list" x-show="disabledRuleRows().length">
+            <table class="data-table data-table--dense data-table--sticky-head lt-dict-table"
+                   x-data="sortableTable({
+                     rows: () => disabledRuleRows(),
+                     defaultKey: 'created_at',
+                     defaultDir: 'desc',
+                     persistKey: 'profile.ltRules',
+                     types: { book_id: 'number', created_at: 'date' },
+                   })">
+              <thead><tr>
+                <th x-bind="sortTh('rule_label')" x-text="$app.t('spellcheck.rules.colRule')"></th>
+                <th x-bind="sortTh('book_id')" x-text="$app.t('spellcheck.dict.colScope')"></th>
+                <th class="lt-dict-date" x-bind="sortTh('created_at')" x-text="$app.t('spellcheck.rules.colDisabled')"></th>
+                <th class="lt-dict-actions"></th>
+              </tr></thead>
+              <tbody>
+                <template x-for="e in sorted" :key="e.rowKey">
+                  <tr class="lt-dict-row" :class="ltIsSpellerRule(e.rule_id) && 'lt-dict-row--warn'">
+                    <td>
+                      <span class="lt-dict-word" x-text="e.rule_label || e.rule_id" :data-tip="e.source === 'lt' ? e.rule_id : null"></span>
+                      <span class="lt-dict-meaning" x-text="ltRuleMeaning(e)"></span>
+                    </td>
+                    <td class="lt-dict-scope" x-text="ltScopeLabel(e.book_id)"></td>
+                    <td class="lt-dict-date" x-text="e.created_at ? ltEntryDate(e.created_at) : ''"></td>
+                    <td class="lt-dict-actions">
+                      <button type="button" class="btn-compact lt-dict-remove" @click="enableDisabledRule(e)" x-text="$app.t('spellcheck.rules.enable')"></button>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>

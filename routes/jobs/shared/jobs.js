@@ -12,6 +12,7 @@ const jobLogBuffer = require('../../../lib/job-log-buffer');
 const { jobTypeLabels } = require('../../../lib/esm-bridge');
 const embed = require('../../../lib/embed');
 const { recordUsageEvent } = require('../../../lib/usage-events');
+const { jobTrigger } = require('../../../lib/job-trigger');
 const { abortError } = require('../../../lib/abort.js');
 
 // Job-Ctx (type/user/book) wird via ALS in `drainQueue` gesetzt – jeder
@@ -46,7 +47,7 @@ function _recordJobFinished(job) {
   recordUsageEvent({
     userEmail: job.userEmail, event: 'job.finished', bookId: job.bookId,
     meta: {
-      type: job.type, status: job.status, durationSec: Number.isFinite(ms) && ms >= 0 ? Math.round(ms / 1000) : undefined,
+      type: job.type, trigger: job.trigger, status: job.status, durationSec: Number.isFinite(ms) && ms >= 0 ? Math.round(ms / 1000) : undefined,
       proposals: Number.isInteger(job.result?.proposals) ? job.result.proposals : undefined,
     },
   });
@@ -228,13 +229,14 @@ function createJob(type, bookId, userEmail, label, labelParams = null, dedupId =
     result: null, error: null, errorParams: null,
     startedAt: null, endedAt: null,
     cancelled: false,
+    trigger: jobTrigger(),
   });
   jobAbortControllers.set(id, new AbortController());
   jobLogBuffer.open(id);
   try { insertJobRun({ id, type, bookId: String(bookId), userEmail, label, provider, model }); } catch (e) {
     logger.error(`insertJobRun: ${e.message}`, { job: type, user: userEmail, book: bookId });
   }
-  recordUsageEvent({ userEmail, event: 'job.queued', bookId, meta: { type } });
+  recordUsageEvent({ userEmail, event: 'job.queued', bookId, meta: { type, trigger: jobs.get(id).trigger } });
   runningJobs.set(key, id);
   return id;
 }

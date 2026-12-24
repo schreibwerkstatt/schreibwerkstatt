@@ -30,7 +30,7 @@ html.revision-viewer-open {
 }
 .revision-viewer__date {
   font-weight: var(--fw-medium);
-  font-size: var(--font-size-sm, 0.875rem);
+  font-size: var(--font-size-sm);
   color: var(--color-muted);
 }
 
@@ -150,7 +150,7 @@ html.revision-viewer-open {
   row-gap: 0.35rem;
   word-wrap: break-word;
   line-height: 1.55;
-  font-size: var(--font-size-md, 1rem);
+  font-size: var(--font-size-md);
 }
 
 .revision-diff-header {
@@ -158,7 +158,7 @@ html.revision-viewer-open {
   grid-template-columns: 1fr 1fr;
   column-gap: 0.6rem;
   margin-bottom: 0.5rem;
-  font-size: var(--font-size-sm, 0.875rem);
+  font-size: var(--font-size-sm);
   font-weight: var(--fw-semibold);
   color: var(--color-muted);
 }
@@ -209,7 +209,7 @@ html.revision-viewer-open {
   border-bottom: 1px dashed var(--color-border);
   border-radius: 0;
   padding: 0.35rem 0.7rem;
-  font-size: var(--font-size-sm, 0.875rem);
+  font-size: var(--font-size-sm);
 }
 /* Aufklappbare Lücke (diff/diff-skip.js): Knopf in der Optik der Lücke. */
 .revision-diff-body button.diff-cell--skip {

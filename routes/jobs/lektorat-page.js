@@ -24,6 +24,7 @@ const { finalizeFehler, validateLektoratFehler, effectiveStylisticCap, _runSig }
 const userDictionary = require('../../db/user-dictionary');
 const { MAX_PROMPT_WORDS, dictionaryWordsOnPage, dropDictionaryFindings } = require('./lektorat-dictionary');
 const { lektoratProgress, markPreviouslyRejected } = require('../../lib/lektorat-progress');
+const { anchorAmbiguous } = require('../../lib/lektorat-anchor');
 const { hasMsgThread, pageWordCount } = require('../../lib/html-text');
 const { textMatch } = require('../../lib/esm-bridge');
 const { checkDialogformat, mergeRegelBefunde, ohneRegelBefunde } = require('../../lib/dialogformat-rules');
@@ -205,8 +206,10 @@ function dropUnlocatable(fehler, text, countInText) {
 
 // Nachbearbeitung der Befunde einer Seite, frischer wie Cache-Pfad: Typ-Validierung,
 // Nachbar-Backstop, Dedup und Stil-Obergrenze (finalizeFehler), Wörterbuch-Backstop,
-// Regelbefunde zur direkten Rede, nicht auffindbare verwerfen, mehrdeutige markieren.
-// Liefert { fehler, dropped } (dropped = verworfen, weil `original` nicht im Text steht).
+// Regelbefunde zur direkten Rede, nicht auffindbare verwerfen, mehrdeutige verankern
+// oder markieren.
+// Liefert { fehler, dropped, anchored } (dropped = verworfen, weil `original` nicht im Text
+// steht; anchored = mehrdeutige über die Stück-Position verankert).
 function postProcessFehler(fehler, {
   text, locale, validTypen, neighbour, local = false, provider = 'claude',
   woerterbuch = [], regelBefunde = [], countInText,
@@ -220,7 +223,11 @@ function postProcessFehler(fehler, {
       dropDictionaryFindings(finalizeFehler(vorab.fehler, locale, validTypen, neighbour, { local, provider }), woerterbuch),
       regelBefunde, text),
     text, countInText);
-  return { fehler: markAmbiguous(located.fehler, text, countInText), dropped: vorab.dropped + located.dropped };
+  // Erst verankern, wo die Stelle bekannt ist (lib/lektorat-anchor.js), dann den Rest markieren.
+  const vorher = located.fehler.map(f => f?.original);
+  const verankert = anchorAmbiguous(located.fehler, text, countInText);
+  const anchored = verankert.filter((f, i) => f?.original !== vorher[i]).length;
+  return { fehler: markAmbiguous(verankert, text, countInText), dropped: vorab.dropped + located.dropped, anchored };
 }
 
 // Erlaubte Fehlertypen. SSoT ist das Buchtyp-Profil in
@@ -362,12 +369,14 @@ async function checkOnePage(run, {
   // (greift auch für Wörter jenseits von MAX_PROMPT_WORDS, die der Prompt nicht sah).
   const { countInText } = await textMatch();
   let unlocatable = 0;
+  let anchored = 0;
   const finalize = (fehler) => {
     const out = postProcessFehler(fehler, {
       text, locale, validTypen, neighbour, local, provider: run.effectiveProvider,
       woerterbuch, regelBefunde, countInText,
     });
     unlocatable = out.dropped;
+    anchored = out.anchored;
     return out.fehler;
   };
   const cached = ctxSig ? loadLektoratCache(bookId, userEmail, pageId, ctxSig, run.effectiveProvider) : null;
@@ -410,6 +419,7 @@ async function checkOnePage(run, {
 
   const fehler = result.fehler || [];
   if (unlocatable) run.logger?.info(`${unlocatable} Befund(e) ohne Fundstelle im Text verworfen (Seite #${pageId}).`);
+  if (anchored) run.logger?.info(`${anchored} mehrdeutige Fundstelle(n) über die Stück-Position verankert (Seite #${pageId}).`);
   const szenen = Array.isArray(result?.szenen) ? result.szenen : [];
   const errorsJson = JSON.stringify(fehler);
 

@@ -12,13 +12,18 @@
 //     Katalogwechsel.
 //   - Nach jeder Neuberechnung: Event `style-marks:updated` (EVT.STYLE_MARKS_UPDATED)
 //     mit den Blöcken des Sichtbands; abgeschaltet mit leerer Liste.
-//   - Tooltip: Maus ruht auf einer Marke (HOVER_DELAY_MS) oder Toolbar-Menü
-//     «Markierung am Cursor» (Tastatur). Hover öffnet nichts, solange Synonyme,
-//     LanguageTool- oder Figur-Popover offen sind. Zu geht er mit Schonfrist
-//     (CLOSE_GRACE_MS), sobald die Maus weder auf seiner Marke noch auf ihm
-//     selbst liegt: der Weg vom Wort in den Tooltip und zurück schliesst nicht.
+//   - Popover (Wort-Popover-Kern word-popover/, dieselbe Mechanik und Optik
+//     wie der LanguageTool-Befund): Klick auf eine Marke oder Alt+Enter mit dem
+//     Caret darin (Kette in editor/notebook/toolbar/keydown.js), dazu das
+//     Toolbar-Menü «Markierung am Cursor». LanguageTool hat Vorrang: trifft der
+//     Klick auch einen LanguageTool-Befund, öffnet dessen Popover und stoppt das
+//     Event; Alt+Enter hat LanguageTool dann schon verbraucht. Ein zweiter
+//     Klick ins selbe Wort setzt nur den Caret. Der Popover hängt als Insel im
+//     contenteditable und scrollt mit; Tippen schliesst ihn.
 //     Aktionen: «Entfernen» (Füllwort, Adverb), «Synonyme» (Adverb,
-//     Wiederholung; Picker direkt) und Kategorie ausblenden.
+//     Wiederholung; Picker direkt), «In diesem Buch ignorieren» (Wiederholung:
+//     die Grundform kommt auf die Ignorier-Liste des Buchs, shared/writing-
+//     aids.js#repeatIgnore) und Kategorie ausblenden.
 
 import { EVT } from '../events.js';
 import { catalogListToken } from './catalog-store.js';
@@ -33,20 +38,19 @@ import {
   loadedRepetitionKey, loadRepetitionKey, loadUserDict, userDictVersion, userDictNameStopwords,
 } from '../editor/notebook/style-marks-sources.js';
 import { saveStyleMarkPrefs } from '../editor/notebook/style-marks-prefs.js';
+import { setRepeatIgnored } from '../writing-aids.js';
 import { NORMAL_SELECTOR } from '../editor/shared/active-editor.js';
 import { synonymContext } from '../editor/shared/synonym-text.js';
 import { removeStyleMarkWord } from '../editor/notebook/style-mark-remove.js';
 import { historyStep } from '../editor/notebook/toolbar/_shared.js';
-import { computePopoverPos, refinePopoverPos, viewportBand } from '../popover-anchor.js';
+import { createWordPopover, caretInRange } from '../word-popover/word-popover.js';
+import { button } from '../word-popover/parts.js';
 import { tFetchError } from '../i18n.js';
+import { trackUsageEvent } from '../usage-event.js';
 
 const INPUT_DEBOUNCE_MS = 400;
 const SCROLL_DEBOUNCE_MS = 120;
-const HOVER_DELAY_MS = 350;
-const CLOSE_GRACE_MS = 200;
-const TIP_W_EST = 280;
-const TIP_H_EST = 110;
-// Wort-Aktionen des Tooltips je Kategorie bzw., in `weak`, je Regel. Ein
+// Wort-Aktionen des Popovers je Kategorie bzw., in `weak`, je Regel. Ein
 // Füllwort wird gestrichen, nicht ersetzt; eine Wiederholung ersetzt, nicht
 // gestrichen; ein Adverb trägt beides; Passiv und langer Satz haben keine.
 const SYNONYM_RULES = new Set(['adverb', 'repeat']);
@@ -54,25 +58,34 @@ const REMOVE_RULES = new Set(['filler', 'adverb']);
 
 export function registerEditorStyleMarksCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
-  window.Alpine.data('editorStyleMarksCard', () => ({
-    // Offener Tooltip: null = zu; sonst { kind, token, words, distance, after, synonym, remove, top, left }.
-    styleTip: null,
-    styleTipError: '',
+  window.Alpine.data('editorStyleMarksCard', () => {
+  // Der Popover lebt ausserhalb des reaktiven Zustands: er hält DOM-Knoten und
+  // eine Range, beides gehört nicht hinter Alpines Proxy.
+  const pop = createWordPopover({
+    editorKind: 'notebook',
+    i18n: (key) => window.__app?.t(key) ?? key,
+    getScrollEl: () => document.querySelector(NORMAL_SELECTOR),
+    className: 'style-popover',
+  });
+  return {
     // Marken des letzten Durchlaufs (kind, range, hit, block) — nicht reaktiv
     // halten (Range-Objekte mag Alpines Proxy nicht), darum `_`-Präfix + raw.
     _marks: [],
+    // Marke des offenen Popovers; Marke, deren Popover beim letzten mousedown
+    // offen war (Folgeklick ins selbe Wort setzt nur den Caret). Gemerkt vor dem
+    // Schliessen: der Klick daneben schliesst den Popover in der Capture-Phase,
+    // bevor _onMousedown läuft. Nach × oder Esc ist nichts offen — der nächste
+    // Klick öffnet wieder.
     _tipMark: null,
-    _tipRect: null,
+    _tipAtDown: null,
     _timer: null,
-    _hoverTimer: null,
-    _hoverMark: null,
-    _closeTimer: null,
-    _overTip: false,
-    _tipByHover: false,
     _abort: null,
     // Namens-Stoppwörter (Katalog + Benutzer-Wörterbuch), gecacht je Stand.
     _namesSrc: null,
     _names: null,
+    // Ignorier-Liste des Buchs als Set, gecacht je Array-Identität im Store.
+    _ignoreSrc: null,
+    _ignore: null,
 
     init() {
       this._abort = new AbortController();
@@ -94,16 +107,25 @@ export function registerEditorStyleMarksCard() {
         if (this._wanted()) this._schedule(INPUT_DEBOUNCE_MS);
       }, { signal });
 
-      const onMove = () => { if (this._wanted()) { this.closeStyleTip(); this._schedule(SCROLL_DEBOUNCE_MS); } };
-      window.addEventListener('scroll', onMove, { capture: true, passive: true, signal });
-      window.addEventListener('resize', onMove, { passive: true, signal });
-      window.visualViewport?.addEventListener('resize', onMove, { passive: true, signal });
+      // Der Popover scrollt im Editor mit (Wort-Popover-Kern); Resize zieht
+      // ihn nur nach.
+      const onScroll = () => { if (this._wanted()) this._schedule(SCROLL_DEBOUNCE_MS); };
+      const onResize = () => { if (this._wanted()) { pop.remount(); this._schedule(SCROLL_DEBOUNCE_MS); } };
+      window.addEventListener('scroll', onScroll, { capture: true, passive: true, signal });
+      window.addEventListener('resize', onResize, { passive: true, signal });
+      window.visualViewport?.addEventListener('resize', onResize, { passive: true, signal });
 
-      document.addEventListener('pointermove', (e) => this._onPointerMove(e), { passive: true, signal });
-      document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && this.styleTip) { this.closeStyleTip(); }
+      // Bubble-Phase: ein Klick auf einen LanguageTool-Befund kommt hier nicht
+      // an (dessen Controller stoppt das Event am Editor-Root).
+      document.addEventListener('mousedown', (e) => this._onMousedown(e), { signal });
+      // Capture, registriert vor jedem Popover: läuft vor dessen Klick-daneben-Schliessen.
+      document.addEventListener('mousedown', () => { this._tipAtDown = this._tipMark; }, { capture: true, signal });
+      // Toolbar-Menü (detail leer) und Alt+Enter (detail.keyboard, meldet
+      // detail.handled zurück an die Tastenkette).
+      window.addEventListener(EVT.STYLE_MARKS_TIP_AT_CARET, (e) => {
+        const opened = this.openStyleTipAtCaret({ keyboard: !!e.detail?.keyboard });
+        if (e.detail) e.detail.handled = opened;
       }, { signal });
-      window.addEventListener(EVT.STYLE_MARKS_TIP_AT_CARET, () => this.openStyleTipAtCaret(), { signal });
       window.addEventListener(EVT.USER_DICTIONARY_CHANGED, () => {
         loadUserDict({ force: true }).then(() => { if (this._wanted()) this._schedule(0); });
       }, { signal });
@@ -111,6 +133,7 @@ export function registerEditorStyleMarksCard() {
 
       const app = () => window.__app;
       this.$watch(() => JSON.stringify(Alpine.store('shell').styleMarks), () => this._schedule(0));
+      this.$watch(() => (Alpine.store('shell').styleRepeatIgnore || []).join('\n'), () => this._schedule(0));
       this.$watch(() => app()?.editMode, () => this._schedule(0));
       this.$watch(() => app()?.focusActive, () => this._schedule(0));
       this.$watch(() => app()?.currentPage?.id, () => this._schedule(0));
@@ -122,8 +145,7 @@ export function registerEditorStyleMarksCard() {
 
     destroy() {
       if (this._timer) { clearTimeout(this._timer); this._timer = null; }
-      if (this._hoverTimer) { clearTimeout(this._hoverTimer); this._hoverTimer = null; }
-      this._cancelClose();
+      pop.close();
       this._abort?.abort();
       clearStyleMarks();
       this._marks = [];
@@ -158,6 +180,16 @@ export function registerEditorStyleMarksCard() {
       return this._names;
     },
 
+    /** Im offenen Buch ignorierte Grundformen (Store, gesetzt von applyWritingAids). */
+    _ignoreKeys() {
+      const list = Alpine.store('shell').styleRepeatIgnore || [];
+      if (this._ignoreSrc !== list) {
+        this._ignoreSrc = list;
+        this._ignore = list.length ? new Set(list) : null;
+      }
+      return this._ignore;
+    },
+
     /** Grundform-Schlüssel der Wiederholung (nur Deutsch). Lexikon und
      *  Wörterbuch laden beim ersten Bedarf nach; ist eins da, rechnet die
      *  Ebene neu — bis dahin gelten Wortformen. */
@@ -186,6 +218,7 @@ export function registerEditorStyleMarksCard() {
         prefs,
         language,
         extraStopwords: this._extraStopwords(language),
+        ignoreKeys: this._ignoreKeys(),
         repetitionKey: this._repetitionKey(prefs, language),
         draw: !!prefs.enabled,
       });
@@ -199,132 +232,128 @@ export function registerEditorStyleMarksCard() {
       window.dispatchEvent(new CustomEvent(EVT.STYLE_MARKS_UPDATED, { detail: { blocks } }));
     },
 
-    // ── Tooltip ───────────────────────────────────────────────────────────────
+    // ── Popover ───────────────────────────────────────────────────────────────
 
-    /** Ein anderes Wort-Popover (Synonyme, LanguageTool, Figur-Lookup) ist
-     *  offen: dann öffnet Hover keinen Stil-Tooltip darüber, sonst stehen zwei
-     *  Popover zu verschiedenen Wörtern nebeneinander. */
-    _otherPopoverOpen() {
-      const app = window.__app;
-      return !!(app?._synonymMenuOpen || app?._synonymPickerOpen || app?._figurLookupOpen
-        || document.querySelector('.lt-popover'));
-    },
-
-    _onPointerMove(e) {
-      if (!this._prefs()?.enabled || !this._marks.length || e.buttons) return;
-      if (this._otherPopoverOpen()) {
-        if (this._hoverTimer) { clearTimeout(this._hoverTimer); this._hoverTimer = null; }
-        this._hoverMark = null;
-        if (this._tipByHover) this.closeStyleTip();
-        return;
-      }
-      this._overTip = !!e.target?.closest?.('.style-tip');
-      if (this._overTip) { this._cancelClose(); return; }
-      if (!e.target?.closest?.(NORMAL_SELECTOR)) {
-        this._hoverMark = null;
-        // Per Tastatur geöffnet: die Maus kommt aus Toolbar/Menü, nicht schliessen.
-        if (this._tipByHover) this._scheduleClose();
-        return;
-      }
+    /** Klick auf eine Marke öffnet ihren Popover. Kein preventDefault: die
+     *  native Caret-Platzierung an die Klickstelle soll laufen. Doppelklick
+     *  bleibt Wortauswahl. */
+    _onMousedown(e) {
+      if (e.button !== 0 || e.detail >= 2) return;
+      if (!this._prefs()?.enabled || !this._marks.length) return;
+      if (pop.contains(e.target)) return;
+      const editEl = e.target?.closest?.(NORMAL_SELECTOR);
+      if (!editEl) return;
       const found = findStyleMarkAtPoint(this._marks, e.clientX, e.clientY);
-      const mark = found?.mark || null;
-      if (mark && mark === this._tipMark) this._cancelClose();
-      if (mark === this._hoverMark) return;
-      this._hoverMark = mark;
-      if (this._hoverTimer) { clearTimeout(this._hoverTimer); this._hoverTimer = null; }
-      if (!mark) { this._scheduleClose(); return; }
-      this._hoverTimer = setTimeout(() => {
-        this._hoverTimer = null;
-        if (this._hoverMark === mark && !this._otherPopoverOpen()) this._openTip(mark, found.rect, { byHover: true });
-      }, HOVER_DELAY_MS);
-    },
-
-    /** Schliessen mit Schonfrist; entfällt, wenn die Maus bis dahin auf dem
-     *  Tooltip oder wieder auf seiner Marke liegt (Reihenfolge von mouseleave
-     *  und pointermove ist nicht garantiert, darum Prüfung beim Ablauf). */
-    _scheduleClose() {
-      if (!this.styleTip || this._closeTimer) return;
-      this._closeTimer = setTimeout(() => {
-        this._closeTimer = null;
-        if (this._overTip || (this._tipMark && this._hoverMark === this._tipMark)) return;
+      if (!found) return;
+      // Zweiter Klick ins selbe Wort, solange dessen Popover offen war: nur
+      // Caret setzen. Gelesen vor der nativen Caret-Platzierung.
+      if (found.mark === this._tipAtDown && caretInRange(found.mark.range, editEl)) {
         this.closeStyleTip();
-      }, CLOSE_GRACE_MS);
+        return;
+      }
+      this._openTip(found.mark);
     },
 
-    _cancelClose() {
-      if (this._closeTimer) { clearTimeout(this._closeTimer); this._closeTimer = null; }
-    },
-
-    /** mouseleave am Tooltip. */
-    styleTipLeave() {
-      this._overTip = false;
-      this._scheduleClose();
-    },
-
-    openStyleTipAtCaret() {
+    /** Menü «Markierung am Cursor» bzw. Alt+Enter; true, wenn eine Marke am
+     *  Caret lag. */
+    openStyleTipAtCaret({ keyboard = false } = {}) {
       const found = findStyleMarkAtCaret(this._marks);
-      if (found) this._openTip(found.mark, found.rect);
+      if (!found) return false;
+      this._openTip(found.mark, { keyboard });
+      return true;
     },
 
-    _openTip(mark, rect, { byHover = false } = {}) {
-      if (!mark?.range || !rect) return;
-      this._cancelClose();
-      this._tipByHover = byHover;
+    _openTip(mark, { keyboard = false } = {}) {
+      if (!mark?.range) return;
+      const app = window.__app;
       const h = mark.hit || {};
-      this._tipMark = mark;
-      this._tipRect = rect;
-      this.styleTipError = '';
-      const band = viewportBand();
-      const pos = computePopoverPos(rect, TIP_W_EST, TIP_H_EST, { align: 'start', band });
-      this.styleTip = {
+      const tip = {
         kind: mark.kind,
         rule: h.rule || null,
         token: h.token || mark.range.toString(),
         words: h.words || 0,
         distance: h.distance || 0,
         after: !!h.after,
-        synonym: SYNONYM_RULES.has(h.rule || mark.kind),
-        remove: REMOVE_RULES.has(h.rule || mark.kind),
-        top: pos.top,
-        left: pos.left,
       };
-      this.$nextTick(() => {
-        const p = refinePopoverPos(this.$refs.styleTip, this._tipRect, { align: 'start', band: viewportBand() });
-        if (p && this.styleTip) { this.styleTip.top = p.top; this.styleTip.left = p.left; }
+      const key = tip.rule || tip.kind;
+      const choices = [];
+      if (REMOVE_RULES.has(key)) {
+        const b = button('word-popover__choice', app.t('styleMarks.remove'));
+        b.dataset.action = 'remove';
+        b.addEventListener('click', () => this.styleTipRemove());
+        choices.push(b);
+      }
+      if (SYNONYM_RULES.has(key)) {
+        const b = button('word-popover__choice', app.t('styleMarks.synonyms'));
+        b.dataset.action = 'synonyms';
+        b.addEventListener('click', () => this.styleTipAlternative());
+        choices.push(b);
+      }
+      let choicesEl = null;
+      if (choices.length) {
+        choicesEl = document.createElement('div');
+        choicesEl.className = 'word-popover__choices';
+        choices.forEach((b) => choicesEl.appendChild(b));
+      }
+      const actions = [];
+      // Themenwort: nur diese Grundform, nur in diesem Buch, nur für mich.
+      if (tip.kind === 'repeat' && h.token && Alpine.store('nav').selectedBookId) {
+        const ignore = button('word-popover__action', app.t('styleMarks.ignoreInBook'));
+        ignore.dataset.action = 'ignore-word';
+        ignore.addEventListener('click', () => this.styleTipIgnoreWord());
+        actions.push(ignore);
+      }
+      const hide = button('word-popover__action', app.t('styleMarks.hideKind'));
+      hide.dataset.action = 'hide-kind';
+      hide.addEventListener('click', () => this.styleTipHideKind());
+      actions.push(hide);
+
+      // Erst schliessen: pop.open schlösse einen offenen Popover selbst, und
+      // dessen onClose nullte dann _tipMark der neuen Marke.
+      this.closeStyleTip();
+      this._tipMark = mark;
+      this._trackTip('open', mark, { via: keyboard ? 'keyboard' : 'click' });
+      pop.open(mark.range, {
+        badge: app.t('styleMarks.kind.' + tip.kind),
+        label: app.t('styleMarks.tipLabel'),
+        message: this._tipText(tip),
+        variant: 'style-popover--' + tip.kind,
+        choices: choicesEl,
+        actions,
+      }, {
+        keyboard,
+        onClose: () => { this._tipMark = null; },
       });
     },
 
     closeStyleTip() {
-      this._cancelClose();
-      if (!this.styleTip) return;
-      this.styleTip = null;
-      this._tipMark = null;
-      this._tipRect = null;
-      this._tipByHover = false;
-      // Sonst öffnet dieselbe Marke unter der ruhenden Maus nicht wieder.
-      this._hoverMark = null;
+      pop.close();
     },
 
-    /** Text des Tooltips (Kategorie-Hinweis mit Wortzahl/Abstand). */
-    styleTipText() {
-      const t = this.styleTip;
-      if (!t) return '';
+    /** Nutzungs-Event `stylemark.action` (docs/usage-events.md): Kategorie und
+     *  Regel der Marke, nie das Wort. */
+    _trackTip(action, mark, extra = {}) {
+      if (!mark?.kind) return;
+      trackUsageEvent('stylemark.action', { action, kind: mark.kind, rule: mark.hit?.rule || undefined, ...extra });
+    },
+
+    /** Meldung des Popovers (Kategorie-Hinweis mit Wortzahl/Abstand). */
+    _tipText(t) {
       const app = window.__app;
       if (t.kind === 'long') return app.tn('styleMarks.tip.long', t.words);
       if (t.kind === 'repeat') return app.tn(t.after ? 'styleMarks.tip.repeatAfter' : 'styleMarks.tip.repeat', t.distance, { word: t.token });
       return app.t('styleMarks.tip.' + (t.rule || t.kind), { word: t.token });
     },
 
-    /** «Synonyme»: Picker sofort mit Ergebnissen, ohne das Zwischenmenü
-     *  «Synonyme für X suchen» (OPEN setzt Wort + Range synchron, REQUEST lädt). */
+    /** «Synonyme»: öffnet den Synonym-Picker für das markierte Wort. */
     styleTipAlternative() {
       const m = this._tipMark;
       if (!m?.range) return;
       const range = m.range.cloneRange();
       const word = range.toString();
+      this._trackTip('synonyms', m);
       this.closeStyleTip();
       window.dispatchEvent(new CustomEvent(EVT.EDITOR_SYNONYM_OPEN, { detail: { range, word } }));
-      window.dispatchEvent(new CustomEvent(EVT.EDITOR_SYNONYM_REQUEST));
     },
 
     /** «Entfernen»: Wort samt einem Leerzeichen löschen, eigener Undo-Schritt;
@@ -340,7 +369,10 @@ export function registerEditorStyleMarksCard() {
       this.closeStyleTip();
       editEl.focus({ preventScroll: true });
       historyStep(app);
-      if (removeStyleMarkWord(range, { sentenceStart })) app?._markEditDirty?.();
+      if (removeStyleMarkWord(range, { sentenceStart })) {
+        app?._markEditDirty?.();
+        this._trackTip('remove', m);
+      }
     },
 
     /** Ansicht-Menü: Ebene oder eine Kategorie umschalten, sofort gespeichert. */
@@ -355,14 +387,45 @@ export function registerEditorStyleMarksCard() {
     },
 
     async styleTipHideKind() {
-      const kind = this.styleTip?.kind;
+      const kind = this._tipMark?.kind;
       if (!kind) return;
       try {
         await saveStyleMarkPrefs({ cats: { [kind]: false } });
+        this._trackTip('hide-kind', this._tipMark);
         this.closeStyleTip();
       } catch (e) {
-        this.styleTipError = tFetchError(e);
+        this._showTipError(e);
       }
     },
-  }));
+
+    /** «In diesem Buch ignorieren»: Grundform der Wiederholung auf die
+     *  Ignorier-Liste des offenen Buchs; der Store-Watch rechnet neu. */
+    async styleTipIgnoreWord() {
+      const m = this._tipMark;
+      const bookId = Alpine.store('nav').selectedBookId;
+      if (m?.kind !== 'repeat' || !m.hit?.token || !bookId) return;
+      try {
+        await setRepeatIgnored(bookId, m.hit.token, true);
+        this._trackTip('ignore-word', m);
+        this.closeStyleTip();
+      } catch (e) {
+        this._showTipError(e);
+      }
+    },
+
+    /** Fehler im offenen Popover zeigen (Formular-Rückmeldung), er bleibt offen. */
+    _showTipError(e) {
+      const el = pop.el;
+      if (!el) return;
+      let err = el.querySelector('.card-form-error');
+      if (!err) {
+        err = document.createElement('p');
+        err.className = 'card-form-error';
+        el.appendChild(err);
+      }
+      err.textContent = tFetchError(e);
+      pop.remount();
+    },
+  };
+  });
 }

@@ -90,9 +90,9 @@ jede Seite neu.
 
 | Metrik | Deutsch | Englisch |
 |---|---|---|
-| Füllwörter | kuratierte Liste (eigentlich, halt, ziemlich …) | kuratierte Liste (just, really, actually …) |
+| Füllwörter | kuratierte Liste (eigentlich, halt, ziemlich …); «schliesslich» nur modal — am Satzanfang, vor einem Satzzeichen und nach und/oder ist es zeitlich und zählt nicht (`isFiller` im Sprachprofil) | kuratierte Liste (just, really, actually …) |
 | Passiv | `werden`-Form mit Partizip II im selben Teilsatz (2 Wörter davor, 12 danach; Kopula «wurde müde» und Futur zählen nicht, starke Partizipien mit untrennbarem Präfix nur nach `wurde`/`worden`) | `be`/`get` + Partizip II (regelmässig auf -ed oder unregelmässige Liste), bis zu zwei Gradwörter/-ly-Adverbien dazwischen; Zustandsadjektive (`was tired`) und -ed-Nomen zählen nicht. Drilldown-Token = Hilfsverb + Partizip |
-| Adverbien | Verstärker/Abschwächer/Art und Weise (feste Liste) + Suffixe -weise, -halber; Ort, Zeit, Häufigkeit zählen nicht | Gradwörter (`very`, `quite` …) + -ly (ohne Adjektive/Nomen wie `lonely`, `family`, `early`) + -wise |
+| Adverbien | Verstärker/Abschwächer/Art und Weise (feste Liste) + Suffixe -weise, -halber (die Endung allein, «Weise», «halber», nicht); Ort, Zeit, Häufigkeit zählen nicht | Gradwörter (`very`, `quite` …) + -ly (ohne Adjektive/Nomen wie `lonely`, `family`, `early`) + -wise |
 | Flesch | Amstad: 180 − ASL − 58,5·ASW | Reading Ease: 206,835 − 1,015·ASL − 84,6·ASW, englische Silbenzählung (stumme -e/-es/-ed) |
 | Pronomen | ich/mich/mein …, er, sie, wir … | I/me/my …, he, she/they, we … |
 

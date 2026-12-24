@@ -15,6 +15,7 @@
 import { selectionState, selectionMethods } from '../../selection-bar.js';
 import { listWindowState, listWindowMethods } from '../../list-window.js';
 import { nameFormReplacement } from '../../editor/shared/text-find.js';
+import { trackUsageEvent } from '../../usage-event.js';
 
 // In sessionState der Karte: Vorschau und Auswahl gehören zum geladenen Buch.
 export function replacePreviewState() {
@@ -81,6 +82,7 @@ export const bookEditorReplacePreviewMethods = {
     if (!items.length) return;
     const textOf = new Map(items.map(it => [it.m, it.newText]));
     const { count, skipped } = this._replaceMatches(items.map(it => it.m), (m) => textOf.get(m));
+    if (count) trackUsageEvent('find.replace', { editor: 'book', mode: 'all', count });
     const app = window.__app;
     const msg = skipped
       ? app?.tn('bookEditor.find.replacedSkipped', count, { skipped })

@@ -7,20 +7,24 @@ import { applySpellcheckReplacement } from './shared/apply-replacement.js';
 import {
   normalizeSynonymWord, synonymContext, matchSynonymCase,
   isSynonymHotkey, synonymTargetFromSelection, withoutDuplicates, groupSynonyms,
+  synonymRangeHolds, synonymPickerKey,
 } from './shared/synonym-text.js';
 import { trackUsageEvent } from '../features-usage.js';
 
-// Synonym-Ermittler für den contenteditable-Editor.
-// Cmd/Ctrl+Shift+S auf markiertem Wort (oder Cursor in Wort) → Custom-Menü →
-// KI-Call → Picker mit Synonymvorschlägen → Klick ersetzt das Wort im DOM.
-// Trigger bewusst per Hotkey statt Rechtsklick — Rechtsklick gehört dem nativen
-// Browser-Menü inkl. Spellcheck.
+// Synonym-Ermittler für den contenteditable-Editor (Notebook- und Focus-Editor
+// der Web-App). Cmd/Ctrl+Shift+S auf markiertem Wort (oder Cursor in Wort),
+// «Syn»-Knopf der Bubble-Toolbar oder «Synonyme» einer Stilmarkierung →
+// Picker, Thesaurus und KI laden parallel → Klick bzw. ↑/↓ + Enter ersetzt das
+// Wort im DOM. Der Fokus bleibt im Editor; ↑/↓/Enter/Escape gehören dem Picker,
+// solange er offen ist (synonym-text.js#synonymPickerKey). Trigger bewusst per
+// Hotkey statt Rechtsklick — Rechtsklick gehört dem nativen Browser-Menü inkl.
+// Spellcheck.
 //
 // Zweigeteilt:
-//   - `synonymMethods`: Root-Trigger (Hotkey + contextmenu für macOS-Figuren-
-//     Lookup-Fallback). Dispatcht `editor:synonym:open {range, word}`.
-//     Trampoline `closeSynonymMenu/Picker`, `requestSynonyms`.
-//   - `synonymCardMethods`: Menü/Picker-Display + Thesaurus/KI-Fetch in
+//   - `synonymMethods`: Root-Trigger (Hotkey, Toolbar-Knopf, contextmenu für
+//     macOS-Figuren-Lookup-Fallback). Dispatcht `editor:synonym:open {range, word}`.
+//     Trampoline `closeSynonymPicker`.
+//   - `synonymCardMethods`: Picker-Display + Thesaurus/KI-Fetch in
 //     Alpine.data('editorSynonymeCard').
 
 // Bedeutungsgruppen des Thesaurus, die ohne «Weitere anzeigen» sichtbar sind.
@@ -42,7 +46,6 @@ export const synonymMethods = {
   handleSynonymHotkey(e) {
     if (!this.editMode) return;
     if (!isSynonymHotkey(e)) return;
-    if (window.innerWidth <= 768) return;
     const editEl = this._getEditEl?.();
     if (!editEl) return;
     const sel = window.getSelection();
@@ -76,72 +79,64 @@ export const synonymMethods = {
     }));
   },
 
-  // Trampoline für Legacy-Aufrufer.
-  closeSynonymMenu() {
-    window.dispatchEvent(new CustomEvent(EVT.EDITOR_SYNONYM_CLOSE_MENU));
-  },
+  // Trampoline für Root-Aufrufer (Seitenwechsel, Edit-Ende).
   closeSynonymPicker() {
     window.dispatchEvent(new CustomEvent(EVT.EDITOR_SYNONYM_CLOSE_PICKER));
-  },
-  // Wird vom Menü-Button im Partial aufgerufen (Root-Scope wegen Event-Bubble).
-  requestSynonyms() {
-    window.dispatchEvent(new CustomEvent(EVT.EDITOR_SYNONYM_REQUEST));
   },
 };
 
 // ── Sub-Komponenten-Methoden ──────────────────────────────────────────────
 // `this` zeigt auf die Alpine.data('editorSynonymeCard')-Instanz.
 export const synonymCardMethods = {
-  _openSynonymMenu({ range, word }) {
+  _openSynonymPicker({ range, word }) {
     if (!range || !word) return;
-    this._cancelSynonymRequest();
     this._synonymRange = range;
     this._synonymWord  = word;
-    this.showSynonymPicker = false;
-    this._resetSynonymLists();
-    this.showSynonymMenu = true;
-    this._syncOpenFlag();
-    this._attachSynonymScroll();
-    this.$nextTick(() => this._positionSynonymUI());
-    this._positionSynonymUI();
+    this.requestSynonyms();
   },
 
   // Spiegelt den Sichtbarkeits-Zustand an den Root, damit focus-onKey
-  // (Escape) weiss, ob ein Menü/Picker offen ist, ohne in die Sub zu greifen.
+  // (Escape) und die Stilmarkierungen wissen, ob der Picker offen ist, ohne in
+  // die Sub zu greifen. `_synonymMenuOpen` gibt es nicht mehr als eigenen
+  // Zustand; der stabilisierte Focus-Editor liest das Feld noch, es bleibt false.
   _syncOpenFlag() {
     const app = window.__app;
     if (app) {
-      app._synonymMenuOpen   = this.showSynonymMenu;
+      app._synonymMenuOpen   = false;
       app._synonymPickerOpen = this.showSynonymPicker;
     }
   },
 
-  // Neupositionierung anhand der aktuellen Range. Wird initial und bei jedem
-  // Scroll/Resize aufgerufen. Flippt nach oben, wenn unten kein Platz ist.
+  // Neupositionierung anhand der aktuellen Range, am sichtbaren Band
+  // (Mobile-Tastatur). Wird initial und bei jedem Scroll/Resize aufgerufen.
   _positionSynonymUI() {
     const range = this._synonymRange;
-    if (!range) return;
+    if (!range || !this.showSynonymPicker) return;
     const rect = range.getBoundingClientRect();
     if (rect.width === 0 && rect.height === 0) {
       // Range ungültig geworden (z.B. DOM-Änderung)
-      this.closeSynonymMenu();
       this.closeSynonymPicker();
       return;
     }
-    const isPicker = this.showSynonymPicker;
-    const el = document.querySelector(isPicker ? '.synonym-picker' : '.synonym-menu');
-    const { x, y } = positionPopupNearRect(rect, el, {
-      gap: 4,
-      fallbackWidth:  isPicker ? 300 : 220,
-      fallbackHeight: isPicker ? 360 : 44,
+    const { x, y, maxHeight } = positionPopupNearRect(rect, this._synonymPickerEl(), {
+      gap: 4, fallbackWidth: 300, fallbackHeight: 360,
     });
     this.synonymMenuX = x;
     this.synonymMenuY = y;
+    this.synonymMaxH = maxHeight;
   },
 
   _attachSynonymScroll() {
     if (this._synonymReflowDetach) return;
-    this._synonymReflowDetach = attachReflow(() => this._positionSynonymUI());
+    const detachReflow = attachReflow(() => this._positionSynonymUI());
+    // Capture auf window: läuft vor dem Editor, dem Focus-Exit und den
+    // globalen Kürzeln. Was dem Picker gehört, endet hier.
+    const onKey = (e) => this._onSynonymKey(e);
+    window.addEventListener('keydown', onKey, true);
+    this._synonymReflowDetach = () => {
+      detachReflow();
+      window.removeEventListener('keydown', onKey, true);
+    };
   },
 
   _detachSynonymScroll() {
@@ -150,10 +145,37 @@ export const synonymCardMethods = {
     this._synonymReflowDetach = null;
   },
 
-  closeSynonymMenu() {
-    this.showSynonymMenu = false;
-    this._syncOpenFlag();
-    if (!this.showSynonymPicker) this._detachSynonymScroll();
+  // Die Picker-Wurzel liegt per x-teleport unter <body>.
+  _synonymPickerEl() {
+    return document.querySelector('.synonym-picker');
+  },
+
+  _synonymEntries() {
+    const el = this._synonymPickerEl();
+    return el ? [...el.querySelectorAll('.synonym-entry')] : [];
+  },
+
+  // Gewählter Eintrag als DOM-Knoten: die Listen rendern per x-for neu, wenn
+  // eine Quelle nachkommt; ein entfernter Knoten zählt dann als keine Wahl.
+  _setSynonymActive(el) {
+    this._synonymActiveEl?.classList.remove('synonym-entry--active');
+    this._synonymActiveEl = el || null;
+    if (el) {
+      el.classList.add('synonym-entry--active');
+      el.scrollIntoView({ block: 'nearest' });
+    }
+  },
+
+  _onSynonymKey(e) {
+    if (!this.showSynonymPicker) return;
+    const list = this._synonymEntries();
+    const act = synonymPickerKey(e, { count: list.length, active: list.indexOf(this._synonymActiveEl) });
+    if (!act) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (act.action === 'close') this.closeSynonymPicker();
+    else if (act.action === 'move') this._setSynonymActive(list[act.index]);
+    else if (act.action === 'apply') list[act.index]?.click();
   },
 
   closeSynonymPicker() {
@@ -163,10 +185,11 @@ export const synonymCardMethods = {
     this._resetSynonymLists();
     this.synonymKiLoading = false;
     this.synonymThesLoading = false;
-    if (!this.showSynonymMenu) this._detachSynonymScroll();
+    this._detachSynonymScroll();
   },
 
   _resetSynonymLists() {
+    this._setSynonymActive(null);
     this.synonymThesList = [];
     this.synonymThesGroups = [];
     this.synonymThesExpanded = false;
@@ -217,7 +240,6 @@ export const synonymCardMethods = {
     const abort = new AbortController();
     this._synonymFetchAbort = abort;
     const { signal } = abort;
-    this.showSynonymMenu = false;
     this._resetSynonymLists();
     this.synonymThesLoading = true;
     this.synonymKiLoading = true;
@@ -249,13 +271,13 @@ export const synonymCardMethods = {
         this.$nextTick(() => this._positionSynonymUI());
       });
 
-    // KI via Job-Queue
+    // KI via Job-Queue. Das POST läuft ohne `signal` zu Ende: abgebrochen legte
+    // der Server den Job trotzdem an, und ohne jobId könnte ihn niemand löschen.
     try {
       const { jobId } = await fetchJson('/jobs/synonym', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ wort, satz, wort_offset: wortOffset, book_id: bookId, page_id: pageId }),
-        signal,
       });
       if (!jobId) throw new Error('no_job');
       // Picker inzwischen zu oder neue Anfrage: Job gleich wieder einsammeln.
@@ -309,6 +331,9 @@ export const synonymCardMethods = {
     if (!range || !entry?.wort) { this.closeSynonymPicker(); return; }
     const editEl = app?._getEditEl?.();
     if (!editEl || !editEl.contains(range.startContainer)) { this.closeSynonymPicker(); return; }
+    // Wort inzwischen verändert oder gelöscht (Picker blieb offen, während die
+    // KI lud): nichts ersetzen.
+    if (!synonymRangeHolds(range, this._synonymWord)) { this.closeSynonymPicker(); return; }
     const text = matchSynonymCase(this._synonymWord, entry.wort, this._synonymSentenceStart);
     try {
       // Range-Mutation + Caret-Restore + bubbelndes `input` über die geteilte

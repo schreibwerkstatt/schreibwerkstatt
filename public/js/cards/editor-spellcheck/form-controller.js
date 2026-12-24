@@ -20,8 +20,10 @@
 
 import { ignoreKey, ignoreAllKey, isIgnored, isSpellingMatch } from './categories.js';
 import { renderBadge } from './badge.js';
-import { resolvePopoverHost, ensurePositioned, positionPopover } from './position.js';
-import { closeButton, replacementList, actionButtons, installDismiss } from './popover-parts.js';
+import { resolvePopoverHost, ensurePositioned, positionPopover } from '../../word-popover/position.js';
+import { replacementList, actionButtons } from './popover-parts.js';
+import { closeButton, installDismiss } from '../../word-popover/parts.js';
+import { WORD_POPOVER_CLASS } from '../../word-popover/word-popover.js';
 import { checkTextRequest, addWordRequest, disableRuleRequest, dictLang } from './requests.js';
 
 const DEFAULT_DEBOUNCE_INPUT = 500;
@@ -147,21 +149,23 @@ export function createFormFieldSpellcheck({
   function _openPopover() {
     _closePopover();
     popover = document.createElement('div');
-    popover.className = 'lt-popover lt-popover--form';
+    // Rahmen, Kopf und Leerzeile aus der Wort-Popover-Optik; die Befund-Zeilen
+    // (`lt-popover__match*`) sind die Geometrie dieses Listen-Popovers.
+    popover.className = `${WORD_POPOVER_CLASS} lt-popover lt-popover--form`;
     popover.setAttribute('role', 'dialog');
     popover.setAttribute('data-editor', 'form');
 
     // Kopf mit Schliessen-Knopf: Schliessweg ohne Tastatur, der nicht „daneben
     // tippen" heisst (auf Touch trifft das das naechste Feld).
     const header = document.createElement('div');
-    header.className = 'lt-popover__header';
+    header.className = 'word-popover__header';
     header.appendChild(closeButton(i18n, _closePopover));
     popover.appendChild(header);
 
     const visible = matches.filter((m) => !isIgnored(ignored, m)).slice(0, POPOVER_MAX_MATCHES);
     if (!visible.length) {
       const empty = document.createElement('p');
-      empty.className = 'lt-popover__empty';
+      empty.className = 'word-popover__empty';
       empty.textContent = i18n('spellcheck.popover.no_suggestions');
       popover.appendChild(empty);
     }

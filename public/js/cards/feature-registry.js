@@ -286,14 +286,14 @@ export const ACTIONS = [
     aliases: ['pdf','export', ...aliases],
     run: () => _openCardWith('PDF_EXPORT_TAB', tab, 'showPdfExportCard', 'togglePdfExportCard'),
   })),
-  // Direktsprung auf einen Reiter von «Profil & Einstellungen». `ai`/`dict`
-  // nur, wenn der Dienst dahinter läuft (Reiter-Knopf im Partial gatet gleich:
-  // user-settings-card.js#_tabAvailable).
+  // Direktsprung auf einen Reiter von «Mein Profil». `ai`/`dict` nur, wenn der
+  // Dienst dahinter läuft (wie user-settings-card.js#_tabAvailable).
   ...[
     ['general', ['allgemein','general','sprache','language','oberfläche','buchtyp','fokus','focus','schreibziel','goal','offline']],
     ['devices', ['geräte','devices','token','mac','macos','client','app','apps','android','erweiterung','extension','chrome','download']],
     ['ai',      ['ki','ai','api','api-key','schlüssel','key','claude','openai','zugang','kosten'], { requiresConfig: 'userAiAccessEnabled' }],
-    ['dict',    ['wörterbuch','dictionary','rechtschreibung','spellcheck','languagetool','regeln','rules','ausgeschaltet'], { requiresConfig: 'languagetoolEnabled' }],
+    ['dict',    ['wörterbuch','dictionary','rechtschreibung','spellcheck','languagetool'], { requiresConfig: 'languagetoolEnabled' }],
+    ['rules',   ['regeln','rules','ausgeschaltet','disabled','einschalten','enable','stilmarkierung','style marks','languagetool']],
     ['learning', ['lernstand','learning','active learning','semantik','semantic','bewertungen','ratings','feedback','daumen']],
     ['danger',  ['gefahrenzone','konto','account','löschen','loeschen','delete','danger']],
   ].map(([tab, aliases, extra]) => ({
