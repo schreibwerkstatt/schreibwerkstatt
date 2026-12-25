@@ -467,7 +467,10 @@ test('Kommentar-Leiste mit leerem Filter bleibt neben dem Stream', async ({ page
 // unter den Stream — der Text bleibt in jedem Modus lesbar breit und liegt nie
 // unter der Leiste.
 test('Kommentar-Leiste im engen Pane: Outline weicht, zurückgeholt rückt die Leiste unter den Text', async ({ page }) => {
-  await page.setViewportSize({ width: 1200, height: 900 });
+  // Bei offenem Bucheditor ist die Seitenleiste eine Schublade, das Pane hat die
+  // volle Breite: 1000 px ergeben ein Pane zwischen «Leiste + Stream» und
+  // «Outline + Leiste + Stream» (paneMode, book-editor-comments.js).
+  await page.setViewportSize({ width: 1000, height: 900 });
   await openBookEditor(page);
   const open = () => page.evaluate(() => {
     const d = window.Alpine.$data(document.querySelector('.card--bookeditor'));

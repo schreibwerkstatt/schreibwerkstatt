@@ -40,12 +40,10 @@
        Main-Thread und hunderte MB Heap beim Buch-Oeffnen. -->
   <template x-if="sidebarMode !== 'calendar'">
   <div class="display-contents">
-  <div x-show="!pageSearch && tokTotals.any" class="tok-totals">
-    <span class="badge badge--sm badge-neutral" x-text="'∑ ' + tokTotals.chars.toLocaleString(_numLocale) + ' ' + t('bookstats.unit.z')"></span>
-    <span class="badge badge--sm badge-neutral" x-text="'∑ ' + tokTotals.normseiten.toLocaleString(_numLocale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' ' + t('bookstats.unit.ns')"></span>
-    <span class="badge badge--sm badge-neutral" x-text="'∑ ' + tokTotals.words.toLocaleString(_numLocale) + ' ' + t('bookstats.unit.w')"></span>
-    <span class="badge badge--sm badge-neutral" x-text="'∑ ' + tokTotals.tok.toLocaleString(_numLocale) + ' ' + t('bookstats.unit.t')"></span>
-  </div>
+  <!-- Buch-Summe: Zeichen + Normseiten ausgeschrieben, Wörter und Tokens im Tooltip. -->
+  <div x-show="!pageSearch && tokTotals.any" class="tok-totals"
+       :data-tip="t('tok.words', { n: tokTotals.words.toLocaleString(_numLocale) }) + ', ' + t('tok.tokens', { n: tokTotals.tok.toLocaleString(_numLocale) })"
+       x-text="'∑ ' + tn('sidebar.totalChars', tokTotals.chars) + ', ' + t('tok.normseiten', { n: tokTotals.normseiten.toLocaleString(_numLocale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })"></div>
   <!-- Batch-Fortschritt -->
   <div class="batch-progress" x-job-progress="{ active: batchLoading, progress: batchProgress, status: batchStatus, timer: '_batchPollTimer' }"></div>
   <!-- ARIA-Tree mit EINEM Tab-Stopp (_treeTabStop); Pfeiltasten + Fokus in

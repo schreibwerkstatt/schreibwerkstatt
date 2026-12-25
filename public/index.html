@@ -481,15 +481,47 @@
           :data-tip="$app.t('spellcheck.extension_conflict.dismiss')" :aria-label="$app.t('spellcheck.extension_conflict.dismiss')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
 </div>
 
-<div class="site-header-row">
-  <div class="site-header-center">
-    <h1 class="site-title">
-      <span class="site-title-link internal-link" @click="resetView()" :data-tip="t('app.titleReset')">
-        <img src="schreibwerkstatt_icon.svg" alt="" class="site-logo" width="64" height="64">
-        <span x-text="$store.shell.appName"></span>
-      </span>
-    </h1>
-    <p class="subtitle"><span x-text="t('app.subtitle')"></span></p>
+<!-- App-Leiste: eine Zeile für Titel, Buchwahl, Palette-Trigger und Aktionen.
+     Unter 960px öffnet der Baum-Knopf die Seitenleiste als Schublade
+     (layout/twocolumn.css, `html.sidebar-drawer-open`). Bricht auf dem Handy in
+     zwei Zeilen um: Titel + Aktionen oben, Buchwahl + Suche darunter. -->
+<header class="site-header-row">
+  <button type="button" class="icon-btn icon-btn--ghost sidebar-drawer-toggle"
+          x-show="hasSidebar && sidebarIsDrawer()" x-cloak
+          @click="toggleSidebarDrawer()"
+          :aria-expanded="$store.shell.sidebarDrawerOpen ? 'true' : 'false'"
+          aria-controls="layout-sidebar"
+          :data-tip="t('app.sidebarDrawer')" :aria-label="t('app.sidebarDrawer')">
+    <svg class="icon" aria-hidden="true"><use href="/icons.svg#list-tree"/></svg>
+  </button>
+  <h1 class="site-title">
+    <span class="site-title-link internal-link" @click="resetView()" :data-tip="t('app.titleReset')">
+      <img src="schreibwerkstatt_icon.svg" alt="" class="site-logo" width="64" height="64">
+      <span class="site-title-name" x-text="$store.shell.appName"></span>
+    </span>
+  </h1>
+  <!-- Buchwahl + Palette-Trigger (⌘K / Strg+K). Existieren Kategorien,
+       gruppiert die Combobox die Bücher nach Kategorie (Header-Sektionen im
+       Dropdown). -->
+  <div class="book-selector-bar"
+       x-show="$store.session.currentUser && showBookCard && !isAdminOnly && $store.nav.books.length > 0"
+       x-cloak>
+    <div class="book-selector-combo"
+         x-data="combobox({ placeholder: () => t('book.chooseBook'), compact: false, label: () => t('book.chooseBook'), footer: { label: () => t('book.create.action'), action: () => openCreateBook() } })"
+         x-modelable="value" x-model="$store.nav.selectedBookId"
+         x-effect="options = bookComboOptions()"
+         @combobox-change="resetView();"></div>
+    <button type="button"
+            class="palette-hero"
+            x-show="$store.nav.selectedBookId"
+            x-cloak
+            @click="openPalette()"
+            :data-tip="withHotkey(t('palette.openHint'), 'palette')"
+            :aria-label="t('palette.openHint')">
+      <svg class="icon palette-hero-icon" aria-hidden="true"><use href="/icons.svg#search"/></svg>
+      <span class="palette-hero-text" x-text="t('palette.hero.text')"></span>
+      <kbd class="palette-hero-kbd" x-text="$store.shell.isMac ? '⌘K' : 'Ctrl+K'"></kbd>
+    </button>
   </div>
   <div class="header-actions" x-show="$store.session.currentUser">
     <div class="header-action-cluster" x-show="$store.session.currentUser && !isAdminOnly && komplettAvailable()" x-cloak>
@@ -593,22 +625,8 @@
       <div id="partial-avatar-menu"></div>
     </div>
   </div>
-</div>
+</header>
 <div class="dev-banner" x-show="$store.session.devMode" x-cloak x-text="t('dev.banner')"></div>
-
-<!-- First-Login-Willkommens-Banner: schlanker, wegklickbarer Zeiger auf „Erste
-     Schritte". Erscheint erst, sobald der User mind. ein Buch hat (davor greift
-     der Welcome-Empty-State darunter) und bleibt, bis er weggeklickt oder das
-     Onboarding abgeschlossen ist (serverseitig gemerkt). -->
-<div class="onboarding-welcome-banner"
-     x-show="onboardingWelcome && $store.session.currentUser && !isAdminOnly && $store.nav.books.length > 0"
-     x-cloak>
-  <span class="onboarding-welcome-text" x-text="t('onboarding.welcome.text')"></span>
-  <span class="onboarding-welcome-actions">
-    <button type="button" class="secondary" @click="openOnboardingFromWelcome()" x-text="t('onboarding.welcome.cta')"></button>
-    <button type="button" class="ghost" @click="dismissOnboardingWelcome()" x-text="t('onboarding.welcome.dismiss')"></button>
-  </span>
-</div>
 
 <!-- Welcome-Empty-State: neuer User ohne Buch. Ersetzt die Buch-Auswahl, solange
      kein einziges Buch existiert. Drei Einstiege, wertvollster zuerst: eigenes
@@ -661,40 +679,13 @@
   </div>
 </div>
 
-<!-- Buchwahl + Kontext-Leiste: eine Zeile = Buchwahl links + breiter
-     Palette-Trigger (⌘K) füllt die restliche Breite. Existieren Kategorien,
-     gruppiert die Combobox die Bücher nach Kategorie (Header-Sektionen im
-     Dropdown) statt einer separaten Filter-Zeile. Umbruch nur bei schmalem
-     Viewport. -->
-<div class="card card--book-selector"
-     x-show="$store.session.currentUser && showBookCard && !isAdminOnly && $store.nav.books.length > 0"
-     x-cloak>
-  <div class="book-selector-bar">
-    <div class="book-selector-combo"
-         x-data="combobox({ placeholder: () => t('book.chooseBook'), compact: false, footer: { label: () => t('book.create.action'), action: () => openCreateBook() } })"
-         x-modelable="value" x-model="$store.nav.selectedBookId"
-         x-effect="options = bookComboOptions()"
-         @combobox-change="resetView();"></div>
-
-    <!-- Palette-Trigger (⌘K / Strg+K): breite Such-Bar, Power-User-Eintritt zu allen Features. -->
-    <button type="button"
-            class="palette-hero"
-            x-show="$store.nav.selectedBookId"
-            x-cloak
-            @click="openPalette()"
-            :data-tip="withHotkey(t('palette.openHint'), 'palette')"
-            :aria-label="t('palette.openHint')">
-      <span class="palette-hero-icon" aria-hidden="true" x-text="$store.shell.isMac ? '⌘' : 'Ctrl'"></span>
-      <span class="palette-hero-text" x-text="t('palette.hero.text')"></span>
-      <kbd class="palette-hero-kbd" x-text="$store.shell.isMac ? '⌘K' : 'Ctrl+K'"></kbd>
-    </button>
-  </div>
-</div>
-
 <!-- Ohne ein einziges Buch hat der Abschnittsbaum nichts zu zeigen (nur
      ausgegraute Werkzeuge) — die Sidebar fällt dann weg wie beim Admin-Konto. -->
-<div class="layout" :class="{ 'layout--no-sidebar': !hasSidebar }">
-<div class="layout-sidebar" x-show="hasSidebar" x-cloak>
+<div class="layout" :class="{ 'layout--no-sidebar': !hasSidebar, 'layout--sidebar-drawer': hasSidebar && sidebarIsDrawer() }">
+<div class="sidebar-drawer-backdrop" x-show="$store.shell.sidebarDrawerOpen" x-cloak @click="closeSidebarDrawer()" aria-hidden="true"></div>
+<div class="layout-sidebar" id="layout-sidebar" x-show="hasSidebar" x-cloak
+     x-trap.inert.noscroll="$store.shell.sidebarDrawerOpen"
+     @keydown.escape="$store.shell.sidebarDrawerOpen && !$event.defaultPrevented && closeSidebarDrawer()">
   <div id="partial-sidebar"></div>
 </div><!-- end layout-sidebar -->
 <div class="layout-main" id="main-content" tabindex="-1"

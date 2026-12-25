@@ -35,6 +35,11 @@
   border-inline-color: color-mix(in oklab, var(--card-accent, var(--color-border)) 22%, var(--color-border));
   border-bottom-color: color-mix(in oklab, var(--card-accent, var(--color-border)) 22%, var(--color-border));
 }
+/* Handy: halber Innenabstand. Die Karte ist hier fast so breit wie der
+   Bildschirm; der volle Abstand nimmt Text und Blatt je Seite 20px weg. */
+@media (max-width: 600px) {
+  .card { padding: var(--space-md); }
+}
 @keyframes cardFadeIn {
   from { opacity: 0; transform: translateY(8px); }
   to   { opacity: 1; transform: translateY(0); }
@@ -159,13 +164,14 @@
   gap: var(--space-sm);
   font-size: var(--font-size-xs);
   color: var(--color-muted);
-  line-height: 1.4;
+  /* Ganzzahlige Zeilenhöhe für die ganze Zeile: 1.4 × 11 px ergäbe 15,4 px, der
+     Browser rundet den Abstand über der Schrift je Element anders ab, und
+     Speicheranzeige, Stand-Plakette und Umfangs-Badges stünden nicht auf einer
+     Grundlinie. 16 px lässt bei Inter 11 px oben und unten je 1 px.
+     Gegated: tests/e2e-app/notebook-subline-baseline.spec.js. */
+  line-height: 16px;
 }
-/* Ganzzahlige Zeilenhöhe: 1.4 × 11 px ergäbe 15,4 px, der Browser rundet den
-   Abstand über der Schrift ab, und «gespeichert …» sässe höher als die
-   Umfangs-Badges daneben (10 px × 1.4 = 14 px). 16 px lässt bei Inter 11 px
-   oben und unten je 1 px. Gegated: tests/e2e-app/notebook-subline-baseline.spec.js. */
-.card-subline .save-indicator { margin-left: 0; line-height: 16px; }
+.card-subline .save-indicator { margin-left: 0; }
 .card-header-aside {
   display: flex;
   align-items: center;

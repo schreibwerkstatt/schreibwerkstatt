@@ -86,6 +86,8 @@ export const researchChatMethods = {
   ...makeChatMethods({
     untitledKey: 'recherche.chat.untitled',
     label: 'ResearchChat',
+    emptyText: () => ['recherche.chat.empty'],
+    starters: ['recherche.chat.starter.fakten', 'recherche.chat.starter.orte', 'recherche.chat.starter.verlage'],
     openProp: 'researchChatOpen',
     inputSelector: '.research-chat-input',
     props: {

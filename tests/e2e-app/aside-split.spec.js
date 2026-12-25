@@ -240,6 +240,6 @@ test('0 Gespräche im Abschnitts-Chat: Leiste im Rahmen, Leerhinweis sichtbar, E
     d.chatSessions = [];
   });
   await expect(page.locator('#chat-card .chat-session-item')).toHaveCount(0);
-  await expect(page.locator('#chat-messages .muted-msg')).toBeVisible();
+  await expect(page.locator('#chat-messages .card-empty-hint')).toBeVisible();
   await expectInputReachable(page);
 });

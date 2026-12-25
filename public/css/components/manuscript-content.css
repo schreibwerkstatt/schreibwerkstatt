@@ -53,6 +53,8 @@
     --mc-callout-err-bg: var(--color-err-bg);
     --mc-callout-err-text: var(--color-err-text);
   }
+  /* Links im Fliesstext: Textfarbe + Akzent-Unterstrich statt Browser-Blau (Share: eigene Regel). */
+  :is(.page-content-view, .book-editor-page-body) a[href] { color: inherit; text-decoration-color: var(--mc-accent); text-underline-offset: 0.15em; }
 
   /* --- Token-Brücke: Share-Reader (eigene Mini-Palette, keine App-Tokens) --- */
   .share-content {

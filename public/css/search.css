@@ -3,46 +3,47 @@
 /* Alpine.js – verhindert Flash of unstyled content */
 [x-cloak] { display: none !important; }
 
-/* Kontext-Leiste der Buch-Übersicht: obere Zeile = Combobox + kompakter
-   Palette-Trigger; Kategorie-Filter folgt in eigener Zeile darunter. Card
-   liefert das Padding, darum kein eigener Außenabstand. Umbruch erlaubt
-   (schmaler Viewport). */
+/* Buchwahl + Palette-Trigger in der App-Leiste (index.html). Einzeilig; die
+   Combobox behält ihre Breite, der Trigger füllt den Rest bis zu einer
+   Lesebreite (eine Suchleiste über die ganze Breite wirkt leer). Die Leiste
+   liegt über den Karten, damit das Buchwahl-Dropdown nicht unter einer
+   transform-animierten Folgekarte verschwindet (jede .card ist eigener
+   Stacking-Context). */
 .book-selector-bar {
+  position: relative;
+  z-index: var(--z-sticky);
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: var(--space-sm);
 }
 .book-selector-combo {
-  flex: 0 1 280px;
-  min-width: 200px;
+  flex: 0 1 260px;
+  min-width: 160px;
 }
-/* Palette-Trigger teilt sich die Zeile mit der Buchwahl und füllt die restliche
-   Breite (statt voller Hero-Bar-Breite + Bottom-Margin der Standalone-Variante). */
 .book-selector-bar .palette-hero {
-  flex: 1 1 320px;
+  flex: 1 1 240px;
+  max-width: 560px;
   width: auto;
   margin-bottom: 0;
+  padding-block: var(--space-sm);
 }
-
-/* Karte mit Combobox-Dropdown muss über spätere .card-Geschwister liegen —
-   absolut positionierte Dropdown-Listen werden sonst von transform-animierten
-   Folgekarten verdeckt (jede .card ist eigener Stacking-Context). */
-/* Schmale Toolbar-Leiste — braucht nicht das volle .card-Padding; vertikal
-   gestrafft, damit oberhalb des Layouts kein Weißraum verschenkt wird. */
-.card--book-selector {
-  position: relative;
-  z-index: var(--z-sticky);
-  padding: var(--space-md) var(--space-20);
-  margin-bottom: var(--space-md);
+/* Handy: Buchwahl und Suche teilen die zweite Zeile der App-Leiste. */
+@media (max-width: 600px) {
+  .book-selector-combo { flex: 1 1 45%; min-width: 0; }
+  .book-selector-bar .palette-hero { flex: 1 1 55%; min-width: 0; }
 }
 
 .search-wrap { margin-bottom: var(--space-10); }
+/* Suchfeld und Baum-Werkzeuge teilen eine Zeile, solange das Feld dabei
+   lesbar breit bleibt; in der schmalen Standard-Leiste rücken die Werkzeuge in
+   die zweite Zeile (sonst bliebe vom Platzhalter nur «Absch»). */
 .sidebar-search-wrap {
   display: flex;
+  flex-wrap: wrap;
   align-items: stretch;
-  gap: var(--space-2xs);
+  gap: var(--space-xs) var(--space-2xs);
 }
+.sidebar-search-wrap > .search-affix { flex: 1 1 200px; }
 .sidebar-search-wrap .page-search {
   flex: 1 1 auto;
   min-width: 0;

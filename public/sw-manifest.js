@@ -5,7 +5,7 @@
 // __SHELL_BUILD: content hash over all listed assets → drives SHELL_CACHE.
 // __SHELL_MANIFEST: the coherent set precached atomically at SW install.
 // __VENDOR_SET: current vendor/ + fonts/ files — VENDOR_CACHE prune list.
-self.__SHELL_BUILD = "c8029bd7c4ceba8f";
+self.__SHELL_BUILD = "b4befa41d82f3442";
 self.__SHELL_MANIFEST = [
   "/css/admin/admin-backup.css",
   "/css/admin/admin-home.css",
@@ -1348,6 +1348,7 @@ self.__SHELL_MANIFEST = [
   "/partials/buchlandkarte.html",
   "/partials/buchorganizer.html",
   "/partials/buchreview.html",
+  "/partials/chat-empty.html",
   "/partials/chat-feedback.html",
   "/partials/chat-history-search.html",
   "/partials/chat-idee-vorschlaege.html",

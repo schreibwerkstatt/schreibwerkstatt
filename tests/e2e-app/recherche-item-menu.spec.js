@@ -115,8 +115,12 @@ test('recherche: Aktionsmenue schliesst nur beim Scroll, der den Trigger bewegt'
   const row = page.locator(`[data-research-id="${itemId}"]`);
   await expect(row).toBeVisible();
   // Scrollposition mit Spiel nach oben UND unten, damit beide Bewegungen
-  // wirklich stattfinden (am Seitenende waere scrollBy ein No-op).
-  await page.evaluate(() => window.scrollTo(0, 140));
+  // wirklich stattfinden (am Seitenende waere scrollTo ein No-op). Aus dem
+  // echten Scrollweg gerechnet, nicht als feste Pixel: der haengt an der Hoehe
+  // von Kopf und Karte.
+  const maxY = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+  expect(maxY, 'Seite muss scrollen, sonst ist der Fall nicht herstellbar').toBeGreaterThan(60);
+  await page.evaluate((y) => window.scrollTo(0, y), Math.round(maxY / 3));
   const menu = page.locator('.research-item-menu');
   await openAndCheckMenu(page,
     row.locator('.research-item-actions > .icon-btn[aria-haspopup="menu"]'), menu);
@@ -127,7 +131,7 @@ test('recherche: Aktionsmenue schliesst nur beim Scroll, der den Trigger bewegt'
   await expect(menu).toBeVisible();
 
   // Die Seite selbst scrollt: der Trigger wandert mit, das Menue schliesst.
-  await page.evaluate(() => window.scrollTo(0, 240));
+  await page.evaluate((y) => window.scrollTo(0, y), Math.round((2 * maxY) / 3));
   await expect(menu).toBeHidden();
 });
 

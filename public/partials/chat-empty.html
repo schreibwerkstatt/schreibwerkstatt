@@ -1,0 +1,14 @@
+<!-- Leeres Gespräch eines Chats (Fragment, string-seitig per Include-Marker in
+     chat.html [Abschnitts- + Buch-Chat], ideen-chat.html, plot-chat.html und
+     recherche-chat.html eingebunden): Erklärung + Beispielfragen. Der Einbinder
+     legt um die Include-Stelle `x-data="{ chatEmpty: <label>EmptyState() }"` an
+     (Adapter aus makeChatMethods, chat-adapters.js). Ein Klick auf eine
+     Beispielfrage sendet sie sofort; Chats ohne `starters` zeigen nur den Text. -->
+<div x-show="chatEmpty.show()" class="card-empty card-empty--compact">
+  <p class="card-empty-hint" x-text="chatEmpty.text()"></p>
+  <div class="card-empty-actions" x-show="chatEmpty.starters().length">
+    <template x-for="key in chatEmpty.starters()" :key="key">
+      <button type="button" class="btn-compact" :disabled="chatEmpty.busy()" @click="chatEmpty.ask(key)" x-text="$app.t(key + 'Label')"></button>
+    </template>
+  </div>
+</div>

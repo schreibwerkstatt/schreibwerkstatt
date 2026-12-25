@@ -22,16 +22,7 @@
   <div x-job-progress="{ active: isIdeenChatSessionRunning(ideenChatSessionId), progress: ideenChatProgress, status: ideenChatStatus }"></div>
 
   <div id="ideen-chat-messages" class="chat-messages ideen-chat-messages aside-split-scroll">
-    <!-- Leeres Gespräch: Erklärung + drei Schnellstart-Aufträge (die Kernaufgaben). -->
-    <div x-show="ideenChatMessages.length === 0 && !ideenChatLoading" class="card-empty card-empty--compact">
-      <p class="card-empty-hint" x-text="$app.t('ideenBoard.chat.empty')"></p>
-      <div class="card-empty-actions">
-        <button type="button" class="btn-compact" @click="askIdeenChat('ideenBoard.chat.starter.erledigt')" x-text="$app.t('ideenBoard.chat.starter.erledigtLabel')"></button>
-        <button type="button" class="btn-compact" @click="askIdeenChat('ideenBoard.chat.starter.orte')" x-text="$app.t('ideenBoard.chat.starter.orteLabel')"></button>
-        <button type="button" class="btn-compact" @click="askIdeenChat('ideenBoard.chat.starter.dubletten')" x-text="$app.t('ideenBoard.chat.starter.dublettenLabel')"></button>
-        <button type="button" class="btn-compact" @click="askIdeenChat('ideenBoard.chat.starter.alt')" x-text="$app.t('ideenBoard.chat.starter.altLabel')"></button>
-      </div>
-    </div>
+    <div x-data="{ chatEmpty: ideenChatEmptyState() }"><!-- @include chat-empty --></div>
 
     <template x-for="(msg, msgIdx) in ideenChatMessages" :key="msgIdx">
       <div :class="'chat-msg chat-msg--' + msg.role + (msg.id != null && msg.id === _hitMsgId ? ' chat-msg--hit' : '')" :data-msg-id="msg.id">

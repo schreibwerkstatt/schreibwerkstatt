@@ -85,7 +85,9 @@ body {
   font-feature-settings: "kern", "liga", "calt", "cv11";
   min-height: 100vh;
   min-height: 100dvh;
-  padding: var(--space-lg) var(--space-lg) 56px;
+  /* Handy: schmaler Seitenrand — Karte und Blatt bringen ihren eigenen
+     Innenabstand mit, ein dritter Rand davor kostet nur Zeilenbreite. */
+  padding: var(--space-md) var(--space-sm) 56px;
   max-width: 860px;
   margin: 0 auto;
 }
@@ -128,9 +130,11 @@ kbd {
 .site-title {
   display: flex;
   align-items: baseline;
+  flex: 0 0 auto;
+  margin: 0;
   font-family: var(--font-serif);
   font-weight: var(--fw-semibold);
-  font-size: var(--font-size-2xl);
+  font-size: var(--font-size-xl);
   letter-spacing: -0.022em;
   font-feature-settings: "kern", "liga", "dlig", "calt", "onum", "ss01";
   text-rendering: optimizeLegibility;
@@ -147,8 +151,8 @@ kbd {
 }
 
 .site-logo {
-  width: 2.5rem;
-  height: 2.5rem;
+  width: 2rem;
+  height: 2rem;
   flex-shrink: 0;
   align-self: center;
 }

@@ -24,10 +24,10 @@
     <span x-text="$app.tn('admin.settings.saved', adminSettingsSavedCount)"></span>
   </div>
 
-  <div x-show="!adminSettingsLoading && Object.keys(adminSettingsMap).length"
+  <div x-show="!adminSettingsLoading && Object.keys(adminSettingsMap).length" class="tabs-rail-layout"
        x-data="tabs(adminSettingsTabs)" x-modelable="value" x-model="adminSettingsTab">
     <!-- Tab-Leiste: Reiterliste aus admin/admin-settings-tabs.js (SSoT) -->
-    <div class="tabs tabs--scrollable" x-bind="tablist">
+    <div class="tabs tabs--scrollable tabs--rail" x-bind="tablist">
       <template x-for="t in tabs" :key="t">
         <button class="tabs-btn" x-bind="tabBtn(t)" x-text="$app.t('admin.settings.tab.' + t)"></button>
       </template>

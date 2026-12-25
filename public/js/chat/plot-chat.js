@@ -34,6 +34,8 @@ export const plotChatMethods = {
   ...makeChatMethods({
     untitledKey: 'plot.chat.untitled',
     label: 'PlotChat',
+    emptyText: () => ['plot.chat.empty'],
+    starters: ['plot.chat.starter.spannung', 'plot.chat.starter.mitte', 'plot.chat.starter.payoff'],
     openProp: 'plotChatOpen',
     inputSelector: '.plot-chat-input',
     props: {

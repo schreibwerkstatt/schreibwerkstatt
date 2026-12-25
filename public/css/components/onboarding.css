@@ -119,33 +119,6 @@
 
 .onboarding-error { margin: var(--space-md) 0 0; }
 
-/* First-Login-Willkommens-Banner: schlanke, wegklickbare Leiste, die einmalig
-   auf die „Erste Schritte"-Karte zeigt. Persistiert wird das Wegklicken
-   serverseitig (welcomeDismissed). Steht oben im Content-Bereich. */
-.onboarding-welcome-banner {
-  display: flex;
-  align-items: center;
-  gap: var(--space-md);
-  margin: 0 0 var(--space-lg);
-  padding: var(--space-sm) var(--space-md);
-  border: 1px solid var(--color-border);
-  border-left: 3px solid var(--card-accent-onboarding);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-}
-.onboarding-welcome-text {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-size: var(--font-size-sm);
-  color: var(--color-text);
-}
-.onboarding-welcome-actions {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-}
-
 @media (max-width: 640px) {
   .onboarding-step {
     flex-wrap: wrap;
@@ -157,9 +130,6 @@
   .onboarding-demo {
     flex-direction: column;
     align-items: stretch;
-  }
-  .onboarding-welcome-banner {
-    flex-wrap: wrap;
   }
 }
 }

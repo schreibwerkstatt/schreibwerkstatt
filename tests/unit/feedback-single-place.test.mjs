@@ -35,7 +35,6 @@ test('keine Eigenbau-Rueckmeldeklassen im Markup', () => {
 // Banner-Klassen mit eigener Flaeche. Ausnahmen mit Grund.
 const BANNER_ALLOW = {
   'public/css/layout/layout-base.css': 'App-Chrom: Session-/Dev-Leiste am Fensterrand (fix positioniert, global), kein Hinweis ueber einem Inhalt',
-  'public/css/components/onboarding.css': 'Willkommens-Kopf der Onboarding-Karte in Karten-Akzentfarbe, keine Statusmeldung',
 };
 
 test('Banner-Flaechen nur aus status-banner.css', () => {

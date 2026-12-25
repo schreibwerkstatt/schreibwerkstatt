@@ -109,7 +109,10 @@ textarea:disabled,
    .form-stack / -inline / -check etc. Komplettes Markup-Muster siehe
    DESIGN.md "Form-Patterns". */
 
+/* Wertspalte gedeckelt: ein Titel- oder URL-Feld über 900px Breite ist
+   schwer zu lesen und lässt das Formular leer wirken. 170px Label + 640px Wert. */
 .card-form-grid {
+  max-width: calc(170px + var(--space-lg) + 640px);
   padding: var(--space-xs) 0 var(--space-sm);
 }
 .card-form-row {
@@ -397,21 +400,28 @@ select[aria-invalid="true"],
   cursor: pointer;
 }
 
-/* Variante „card" (Standard aller Radio-Gruppen): umrandete Radio-Karten mit
-   Akzent-Tint bei Auswahl. --card-accent kommt aus dem umgebenden Karten-Scope. */
+/* Variante „card" (Standard aller Radio-Gruppen): leicht umrandete Optionen,
+   die gewählte trägt Akzent-Rand + Akzent-Tint. --card-accent kommt aus dem
+   umgebenden Karten-Scope. Haarlinie und enger Abstand, damit eine Reihe aus
+   drei, vier Optionen als EIN Feld liest und nicht als Knopfleiste; Höhe wie
+   ein Eingabefeld daneben (Default-Padding). */
 .form-radio-group--card {
-  gap: var(--space-lg);
+  gap: var(--space-sm);
 }
 .form-radio-group--card .form-radio-option {
-  padding: var(--space-sm) var(--space-md);
+  padding: var(--space-6) var(--space-md);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  background: var(--color-bg);
+  background: var(--color-surface);
   transition: border-color var(--duration-base), background var(--duration-base);
+}
+.form-radio-group--card .form-radio-option:hover:not(.is-disabled) {
+  border-color: var(--color-border-input);
+  background: var(--color-hover-light);
 }
 .form-radio-group--card .form-radio-option:has(input:checked) {
   border-color: var(--card-accent);
-  background: color-mix(in srgb, var(--card-accent) 8%, var(--color-bg));
+  background: color-mix(in srgb, var(--card-accent) 6%, var(--color-surface));
 }
 .form-radio-group--card .form-radio-option.is-disabled {
   opacity: var(--opacity-muted);

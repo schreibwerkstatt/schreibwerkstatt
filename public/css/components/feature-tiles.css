@@ -31,9 +31,8 @@
 }
 .palette-hero:active { transform: none; }
 .palette-hero-icon {
-  font-size: var(--font-size-base);
-  color: var(--color-accent-text);
-  font-weight: var(--fw-semibold);
+  flex: 0 0 auto;
+  color: var(--color-subtle);
 }
 .palette-hero-text {
   flex: 1;
@@ -225,8 +224,7 @@
      grösser für Tap-Komfort. */
   .palette-hero-kbd { display: none; }
   .palette-hero { padding: var(--space-md) var(--space-14); }
-  /* Ohne Tastatur kein «Ctrl»/«⌘»-Präfix; der Suchtext bleibt einzeilig. */
-  .palette-hero-icon { display: none; }
+  /* Der Suchtext bleibt einzeilig. */
   .palette-hero-text {
     min-width: 0;
     overflow: hidden;

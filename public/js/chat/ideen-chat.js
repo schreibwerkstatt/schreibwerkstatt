@@ -29,8 +29,8 @@ export function ideenChatState() {
 export const ideenChatMethods = {
   // toggleIdeenChat kommt aus makeChatMethods (openProp).
 
-  // Schnellstart-Auftrag aus dem leeren Panel: schickt den Auftrag ab; ein Entwurf
-  // im Eingabefeld bleibt stehen (sendIdeenChatText, chat-base.js).
+  // Auftrag per Key abschicken (Feature-Tipp unten; die Beispielfragen im leeren
+  // Panel laufen über chat-empty.html); ein Entwurf im Eingabefeld bleibt stehen.
   async askIdeenChat(key) {
     if (this.ideenChatLoading) return;
     await this.sendIdeenChatText(window.__app.t(key));
@@ -58,6 +58,8 @@ export const ideenChatMethods = {
   ...makeChatMethods({
     untitledKey: 'ideenBoard.chat.untitled',
     label: 'IdeenChat',
+    emptyText: () => ['ideenBoard.chat.empty'],
+    starters: ['ideenBoard.chat.starter.erledigt', 'ideenBoard.chat.starter.orte', 'ideenBoard.chat.starter.dubletten', 'ideenBoard.chat.starter.alt'],
     openProp: 'ideenChatOpen',
     inputSelector: '.ideen-chat-input',
     props: {

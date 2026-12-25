@@ -38,8 +38,11 @@
   flex-direction: column;
   gap: var(--space-sm);
   padding: var(--space-14) var(--space-lg);
-  border: var(--border-thin) solid var(--color-border);
-  border-radius: var(--radius-md);
+  /* Getönte Fläche statt Rahmen: die Kachel liegt schon in einer gerahmten
+     Karte, ein zweiter Rahmen je Kachel macht das Grid zum Kästchenmuster.
+     Der Rand bleibt (transparent) für den Hover und die gestrichelte CTA. */
+  border: var(--border-thin) solid transparent;
+  border-radius: var(--radius-lg);
   background: var(--color-bg);
   min-width: 0;
   transition: border-color var(--transition-base), background var(--transition-base), box-shadow var(--transition-base);
@@ -72,6 +75,7 @@
    Erbt Hover/Focus vom klickbaren Tile. */
 .overview-tile--cta {
   border-style: dashed;
+  border-color: var(--color-border);
   justify-content: center;
 }
 .overview-cta-body {

@@ -21,7 +21,7 @@
   <div x-job-progress="{ active: isPlotChatSessionRunning(plotChatSessionId), progress: plotChatProgress, status: plotChatStatus }"></div>
 
   <div id="plot-chat-messages" class="chat-messages aside-split-scroll">
-    <div x-show="plotChatMessages.length === 0 && !plotChatLoading" class="muted-msg muted-msg--sm muted-msg--block" x-text="$app.t('plot.chat.empty')"></div>
+    <div x-data="{ chatEmpty: plotChatEmptyState() }"><!-- @include chat-empty --></div>
 
     <template x-for="(msg, msgIdx) in plotChatMessages" :key="msgIdx">
       <div :class="'chat-msg chat-msg--' + msg.role + (msg.id != null && msg.id === _hitMsgId ? ' chat-msg--hit' : '')" :data-msg-id="msg.id">

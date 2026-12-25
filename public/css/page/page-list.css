@@ -208,13 +208,15 @@
 
 /* Summen-Badges neben der Button-Gruppe (Buchebene) */
 .tok-totals {
-  display: flex;
-  gap: var(--space-xs);
-  align-items: center;
   margin-left: var(--space-xs);
   margin-bottom: var(--space-md);
-  flex-wrap: wrap;
   min-width: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 }

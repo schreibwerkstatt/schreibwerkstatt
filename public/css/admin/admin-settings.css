@@ -40,6 +40,10 @@
   display: grid;
   gap: var(--space-sm);
   min-width: 0;
+  /* Zeilenlänge wie im Bucheinstellungs-Raster (card-form-grid): auf breiten
+     Bildschirmen laufen Feld + Hilfetext sonst über 100 Zeichen. Tabellen
+     (Profile, Tiers) sind keine settingFields und behalten die volle Breite. */
+  max-width: 720px;
 }
 
 /* Label-Zeile: übersetzter Name links, technischer Config-Key als Marker rechts. */

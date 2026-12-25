@@ -17,6 +17,16 @@
     </div>
   </div>
 
+  <!-- Erste-Schritte-Tipp für neue User: wegklickbar, Zustand serverseitig in
+       `app_users.onboarding_state` (onboardingWelcome am Root, nicht der
+       hints-Store — er endet auch, wenn das Onboarding abgeschlossen ist). -->
+  <div class="feature-tip overview-welcome-tip" role="note" x-show="$app.onboardingWelcome" x-cloak>
+    <span class="feature-tip__text" x-text="$app.t('onboarding.welcome.text')"></span>
+    <button type="button" class="feature-tip__action" @click="$app.openOnboardingFromWelcome()" x-text="$app.t('onboarding.welcome.cta')"></button>
+    <button type="button" class="icon-btn icon-btn--ghost feature-tip__close" @click="$app.dismissOnboardingWelcome()"
+            :data-tip="$app.t('onboarding.welcome.dismiss')" :aria-label="$app.t('onboarding.welcome.dismiss')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+  </div>
+
   <!-- Loading / Empty -->
   <div x-show="overviewLoading && !overviewLatest()" x-skeleton="4" x-cloak></div>
   <div x-show="overviewIsEmptyBook()" class="muted-msg muted-msg--spaced" x-text="$app.t('overview.empty')"></div>

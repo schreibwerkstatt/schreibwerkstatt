@@ -17,6 +17,9 @@ const FLUSH_WAIT_MS = 150;
 
 const baseMethods = makeChatMethods({
   label: 'Chat',
+  // Leeres Gespräch: nur die Erklärung — die Schnellaufträge über dem Eingabefeld
+  // (chat-quick-actions.html) stehen ohnehin immer da.
+  emptyText: () => ['chat.emptyPage', { name: window.__app.currentPage?.name || '' }],
   props: {
     sessions: 'chatSessions',
     messages: 'chatMessages',

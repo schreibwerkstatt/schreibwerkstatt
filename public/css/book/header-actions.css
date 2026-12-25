@@ -540,4 +540,18 @@
   }
 }
 
+/* Handy: «Buch analysieren» nur als Symbol, damit die Aktionen neben dem Logo
+   in der ersten Zeile der App-Leiste Platz haben. Die Beschriftung bleibt für
+   Screenreader stehen (Name des Knopfs) und steht im Tooltip. */
+@media (max-width: 600px) {
+  .header-actions .update-all-btn { padding-inline: var(--space-sm); }
+  .header-actions .update-all-btn-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
 }

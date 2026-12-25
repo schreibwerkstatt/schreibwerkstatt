@@ -87,36 +87,40 @@ body.focus-mode .session-banner--offline:hover { opacity: 1; }
   cursor: not-allowed;
 }
 
-/* === Kopfzeile der App (Titel, Buchwahl-Mitte, Avatar) === */
+/* === App-Leiste (Titel, Buchwahl + Palette-Trigger, Aktionen) ===
+   Eine Zeile über dem Layout. Ist die Seitenleiste eine Schublade (unter
+   960px, Bucheditor offen), steht links ihr Knopf (layout/twocolumn.css). Auf dem Handy bricht die
+   Leiste in zwei Zeilen um: Titel + Aktionen oben, Buchwahl + Suche als
+   volle Zeile darunter (`order`). */
 .site-header-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-lg);
+  gap: var(--space-sm) var(--space-lg);
   flex-wrap: wrap;
-  margin-bottom: var(--space-md);
+  margin-bottom: var(--space-lg);
   min-height: 2.5rem;
 }
-.site-header-center {
-  display: flex;
-  align-items: center;
-  gap: var(--space-14);
-  flex-wrap: wrap;
+.site-header-row > .book-selector-bar {
+  flex: 1 1 420px;
   min-width: 0;
 }
+.sidebar-drawer-toggle { flex: 0 0 auto; }
 
-.subtitle {
-  font-size: var(--font-size-sm);
-  color: var(--color-muted);
-  margin-bottom: 0;
-}
-
-/* Handy: die Kopfzeile bricht in Titel- und Knopfzeile um. Der Untertitel
-   bekäme eine dritte Zeile für sich und fällt weg; die umgebrochenen Zeilen
-   rücken enger zusammen. */
 @media (max-width: 600px) {
-  .site-header-row { row-gap: var(--space-sm); }
-  .subtitle { display: none; }
+  .site-header-row { gap: var(--space-sm); }
+  .site-header-row > .book-selector-bar {
+    order: 1;
+    flex-basis: 100%;
+  }
+  /* Titel nur als Logo: der Name kostet die Breite, die die Aktionen brauchen. */
+  .site-title-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 }

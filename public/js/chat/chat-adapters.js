@@ -3,6 +3,7 @@
 //   <l>SessionList()   → chat-session-list.html
 //   <l>SendButton()    → chat-send-btn.html (Senden / Stopp / belegt)
 //   open<L>Question() / retryOpen<L>Question() → «Erneut fragen»
+//   <l>EmptyState()    → chat-empty.html (leeres Gespräch: Erklärung + Beispielfragen)
 // `m` ist das Methoden-Objekt des Chats; die Adapter rufen dessen Methoden
 // (is<L>SessionRunning, send<L>Message, cancel<L>Run, …) zur Laufzeit.
 
@@ -39,6 +40,21 @@ export function addChatAdapters(m, cfg) {
       if (this[p.input] === q.content) this[p.messages].push(q);
       this[p.input] = draft;
     }
+  };
+  // Adapter für das Fragment chat-empty.html: `x-data="{ chatEmpty: <l>EmptyState() }"`
+  // um die Include-Stelle im Verlauf. `cfg.emptyText(ctx)` liefert `[key, params]`
+  // der Erklärung, `cfg.starters` die Basis-Keys der Beispielfragen: `<key>` ist
+  // der gesendete Auftrag, `<key>Label` die Knopf-Beschriftung. Ein Klick sendet
+  // sofort (send<L>Text, chat-base.js), ein Entwurf im Eingabefeld bleibt stehen.
+  m[`${L[0].toLowerCase()}${L.slice(1)}EmptyState`] = function () {
+    const t = (...a) => window.__app.t(...a);
+    return {
+      show: () => this[p.messages].length === 0 && !this[p.loading],
+      text: () => t(...cfg.emptyText(this)),
+      starters: () => cfg.starters || [],
+      busy: () => !!this[p.loading] || m[`is${L}SessionActive`].call(this, this[p.sessionId]),
+      ask: (key) => (this[p.loading] ? null : this[`send${L}Text`](t(key))),
+    };
   };
   // Adapter für das Fragment chat-send-btn.html: `x-data="{ sendBtn: chatSendButton() }"`
   // an der `.chat-input-row`. Ein Knopf, vier Zustände (wie ChatGPT/Claude):

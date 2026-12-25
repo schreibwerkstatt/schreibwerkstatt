@@ -57,4 +57,7 @@
   flex-direction: column;
   gap: var(--space-xs);
 }
+
+/* Erste-Schritte-Tipp über dem Kachel-Grid (bookoverview.html). */
+.overview-welcome-tip { margin-bottom: var(--space-md); }
 }

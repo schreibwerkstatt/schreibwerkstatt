@@ -178,4 +178,51 @@
     text-align: center;
   }
 
+  /* Senkrechte Reiterleiste (`.tabs--rail` an der Reihe, `.tabs-rail-layout`
+     am tabs()-Wrapper): Einstellungs-Karten mit vielen Reitern (Buch,
+     Admin). Auf breiten Fenstern steht die Reihe links neben den Panels und
+     klebt beim Scrollen; schmaler bleibt sie die horizontale, scrollende
+     Reihe — dort sind zwölf und mehr Reiter nebeneinander nur noch zur Hälfte
+     sichtbar. Media- statt Container-Query: ein Container um die Panels wäre
+     ein Containing Block für jedes Combobox-Dropdown darin (public/css/CLAUDE.md). */
+  @media (min-width: 1200px) {
+    .tabs-rail-layout {
+      display: grid;
+      grid-template-columns: minmax(150px, 190px) minmax(0, 1fr);
+      column-gap: var(--space-xl);
+      align-items: start;
+    }
+    .tabs-rail-layout > * { grid-column: 2; }
+    .tabs-rail-layout > .tabs.tabs--rail {
+      grid-column: 1;
+      grid-row: 1 / span 60;
+      position: sticky;
+      top: var(--sticky-top);
+      flex-direction: column;
+      margin: 0;
+      border: none;
+      border-left: var(--border-thin) solid var(--color-border);
+      overflow: visible;
+      background-image: none;
+    }
+    .tabs--rail .tabs-btn {
+      padding: var(--space-6) var(--space-md);
+      white-space: normal;
+      text-align: left;
+    }
+    .tabs--rail .tabs-btn:not(:last-child) { border-right: none; }
+    .tabs--rail .tabs-btn::after {
+      inset: 0 auto 0 calc(-1 * var(--border-thin));
+      width: 2px;
+      height: auto;
+      transform: scaleY(0);
+    }
+    .tabs--rail .tabs-btn:not(.tabs-btn--active):not([aria-selected="true"]):hover::after {
+      transform: scaleY(1);
+      width: 1px;
+      height: auto;
+    }
+    .tabs--rail .tabs-btn--active::after,
+    .tabs--rail .tabs-btn[aria-selected="true"]::after { transform: scaleY(1); }
+  }
 }

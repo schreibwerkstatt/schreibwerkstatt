@@ -154,6 +154,9 @@ export const hashBuildMethods = {
 
   _writeHash(newHash) {
     this._syncAnalyticsProps();
+    // Jede Navigation (Abschnitt, Karte, Übersicht) schliesst die mobile
+    // Seitenleisten-Schublade — sie hat ihren Zweck erfüllt.
+    if (newHash !== location.hash) this.closeSidebarDrawer?.();
     const cleanUrl = location.pathname + location.search;
     const firstWrite = !this._hashInitialized;
     this._hashInitialized = true;

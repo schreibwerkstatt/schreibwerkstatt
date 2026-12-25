@@ -47,6 +47,59 @@
   }
 }
 
+/* Seitenleiste als Schublade (`.layout--sidebar-drawer`, gesetzt über
+   `sidebarIsDrawer()` in app-chrome.js): einspaltig (< 960px) immer, auf dem
+   Desktop solange der Bucheditor offen ist — er bringt seine eigene Gliederung
+   mit, und zwei Inhaltsverzeichnisse nebeneinander liessen dem Manuskript nur
+   die halbe Breite. Die Leiste liegt dann ausserhalb des Flusses links neben
+   dem Bildschirm und fährt über den Knopf in der App-Leiste ein
+   (`html.sidebar-drawer-open`). Hintergrund und Schublade teilen
+   `--z-overlay`; die Schublade steht im DOM danach und liegt damit oben.
+   `visibility` verzögert, damit das Ausfahren sichtbar bleibt und die
+   geschlossene Leiste nicht per Tab erreichbar ist. */
+.layout.layout--sidebar-drawer {
+  grid-template-columns: 1fr;
+  gap: 0;
+}
+.layout--sidebar-drawer > .layout-sidebar {
+  position: fixed;
+  inset-block: 0;
+  inset-inline-start: 0;
+  z-index: var(--z-overlay);
+  width: min(88vw, 380px);
+  max-height: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
+  background: var(--color-surface);
+  transform: translateX(-100%);
+  visibility: hidden;
+  transition: transform var(--duration-emphasized) var(--ease-out), visibility 0s linear var(--duration-emphasized);
+}
+.sidebar-drawer-open .layout--sidebar-drawer > .layout-sidebar {
+  transform: none;
+  visibility: visible;
+  box-shadow: var(--shadow-lg);
+  transition: transform var(--duration-emphasized) var(--ease-out);
+}
+/* Die Schublade ist selbst die Fläche: die Baum-Karte darin verliert Rahmen,
+   Akzentband und Rundung und füllt die Höhe. */
+.layout--sidebar-drawer > .layout-sidebar > #partial-sidebar { min-height: 100%; }
+.layout--sidebar-drawer > .layout-sidebar > #partial-sidebar > .card {
+  min-height: 100%;
+  margin-bottom: 0;
+  border: none;
+  border-radius: 0;
+  animation: none;
+}
+.layout--sidebar-drawer .sidebar-resize-handle { display: none; }
+.sidebar-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-overlay);
+  background: var(--color-overlay);
+}
+
 /* Sidebar-Karte trägt ein schmaleres horizontales Padding als die globale
    `.card` (20px) — der Tree ist eine dichte Navigationsliste, kein Fließtext,
    und die doppelte Karten-Rinne (Sidebar-Padding + Gap + Content-Padding)

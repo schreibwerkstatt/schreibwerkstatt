@@ -29,7 +29,6 @@ const ALLOWED = new Map([
   ['public/partials/editor-findings.html|evidence.close', 'Umschalter Suchen/Schliessen am Befund, kein eigenes Panel'],
   ['public/partials/page-revisions-viewer.html|editor.revisions.viewer.close', 'Fusszeile eines nativen <dialog>; × im Kopf ist zusätzlich da'],
   ['public/index.html|common.close', 'Fusszeile des Offline-Rettungs-Dialogs; × im Kopf ist zusätzlich da'],
-  ['public/index.html|onboarding.welcome.dismiss', 'Banner-Paar Aktion + «Nicht mehr anzeigen» (dauerhaft, nicht nur schliessen)'],
 ]);
 
 const CLOSE_KEY = /(?:^|\.)(?:dismiss|close|closePanel|hide)$/;

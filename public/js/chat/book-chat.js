@@ -107,6 +107,8 @@ export const bookChatMethods = {
 
   ...makeChatMethods({
     label: 'BookChat',
+    emptyText: () => ['chat.emptyBook', { name: window.__app.selectedBookName || '' }],
+    starters: ['chat.starter.book.offen', 'chat.starter.book.widerspruch', 'chat.starter.book.figur'],
     props: {
       sessions: 'bookChatSessions',
       messages: 'bookChatMessages',

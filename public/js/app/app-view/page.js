@@ -15,6 +15,9 @@ export const pageMethods = {
   // zweite Smooth-Animation gegen den Sprung — gleiche Regel wie bei
   // toggleXxxCard({ skipCardScroll }).
   async selectPage(p, { skipCardScroll = false } = {}) {
+    // Auch der Re-Klick auf den offenen Abschnitt schliesst die mobile
+    // Schublade (der Hash ändert sich dann nicht, `_writeHash` greift nicht).
+    this.closeSidebarDrawer?.();
     if (this.currentPage && this.currentPage.id === p.id) {
       // Re-Klick auf bereits offene Seite: SW-Cache umgehen und frischen
       // Server-Stand laden. Aktive Edits nicht überschreiben.

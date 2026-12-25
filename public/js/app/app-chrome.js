@@ -6,6 +6,10 @@ import { lsGet, lsSet, lsRemove } from '../safe-storage.js';
 import { bindColumnResize } from '../column-resize.js';
 import { persistPref } from './pending-prefs.js';
 
+// Einspaltiges Layout (Sidebar wird Schublade) — gleiche Schwelle wie die
+// `max-width: 959.98px`-Regeln in layout/twocolumn.css.
+const NARROW_LAYOUT_MQ = '(max-width: 959.98px)';
+
 export const appChromeMethods = {
   // ── Theme (Hell/Dunkel/Auto) ─────────────────────────────────────────────
   // Anwenden (data-theme + <meta name="theme-color">) liegt in theme-init.js
@@ -107,6 +111,40 @@ export const appChromeMethods = {
       },
     });
   },
+
+  // ── Seitenleiste als Schublade ──────────────────────────────────────────
+  // Einspaltig (< 960px) und bei offenem Bucheditor liegt der Baum nicht in
+  // seiner Spalte, sondern fährt per Knopf in der App-Leiste von links ein
+  // (layout/twocolumn.css, `.layout--sidebar-drawer`). Offen-Zustand in
+  // `$store.shell.sidebarDrawerOpen`, die Wurzelklasse `html.sidebar-drawer-open`
+  // trägt die Optik (kein Wurzel-`:has()`). Geschlossen wird bei jeder
+  // Navigation (`_writeHash`, `selectPage`), per Esc, Klick auf den Hintergrund
+  // und sobald die Leiste wieder eine Spalte ist.
+  sidebarIsDrawer() {
+    return this.$store.shell.narrowLayout || !!this.showBookEditorCard;
+  },
+  _setSidebarDrawer(open) {
+    const next = !!open && this.sidebarIsDrawer();
+    this.$store.shell.sidebarDrawerOpen = next;
+    document.documentElement.classList.toggle('sidebar-drawer-open', next);
+  },
+  toggleSidebarDrawer() {
+    this._setSidebarDrawer(!this.$store.shell.sidebarDrawerOpen);
+  },
+  closeSidebarDrawer() {
+    if (this.$store.shell.sidebarDrawerOpen) this._setSidebarDrawer(false);
+  },
+  _initSidebarDrawer() {
+    const mq = window.matchMedia(NARROW_LAYOUT_MQ);
+    const sync = () => {
+      this.$store.shell.narrowLayout = mq.matches;
+      if (!this.sidebarIsDrawer()) this.closeSidebarDrawer();
+    };
+    sync();
+    mq.addEventListener('change', sync, { signal: this._abortCtrl?.signal });
+    this.$watch('showBookEditorCard', () => { if (!this.sidebarIsDrawer()) this.closeSidebarDrawer(); });
+  },
+
 
   // Scrollbar im Sidebar-Tree initial unsichtbar, erscheint nur während des
   // Scrollens und fadet nach kurzer Idle-Zeit wieder aus. CSS reserviert den

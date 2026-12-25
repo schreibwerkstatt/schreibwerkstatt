@@ -21,7 +21,7 @@
   <div x-job-progress="{ active: isChatSessionRunning(chatSessionId), progress: chatProgress, status: chatStatus }"></div>
 
   <div id="chat-messages" class="chat-messages aside-split-scroll" @pointerenter="onChatPointerEnter()">
-    <div x-show="chatMessages.length === 0" class="muted-msg muted-msg--sm muted-msg--block" x-text="$app.t('chat.emptyPage', { name: $app.currentPage?.name || '' })"></div>
+    <div x-data="{ chatEmpty: chatEmptyState() }"><!-- @include chat-empty --></div>
 
     <template x-for="(msg, msgIdx) in chatMessages" :key="msgIdx">
       <div :class="'chat-msg chat-msg--' + msg.role + (msg.id != null && msg.id === _hitMsgId ? ' chat-msg--hit' : '')" :data-msg-id="msg.id">
@@ -97,7 +97,7 @@
   <div x-job-progress="{ active: isBookChatSessionRunning(bookChatSessionId), progress: bookChatProgress, status: bookChatStatus }"></div>
 
   <div id="book-chat-messages" class="chat-messages">
-    <div x-show="bookChatMessages.length === 0" class="muted-msg muted-msg--sm muted-msg--block" x-text="$app.t('chat.emptyBook', { name: $app.selectedBookName || '' })"></div>
+    <div x-data="{ chatEmpty: bookChatEmptyState() }"><!-- @include chat-empty --></div>
 
     <template x-for="(msg, msgIdx) in bookChatMessages" :key="msgIdx">
       <div :class="'chat-msg chat-msg--' + msg.role + (msg.id != null && msg.id === _hitMsgId ? ' chat-msg--hit' : '')" :data-msg-id="msg.id">

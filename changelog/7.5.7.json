@@ -1,0 +1,46 @@
+{
+  "version": "7.5.7",
+  "date": "2026-12-25",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Buch-, Recherche- und Plot-Chat: Ein leeres Gespräch zeigt jetzt Beispielfragen. Ein Klick darauf stellt die Frage sofort.",
+      "en": "Book, research and plot chat: an empty conversation now shows example questions. One click asks the question right away."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Kopfzeile: Buchwahl und Suche stehen jetzt in einer Zeile neben dem Logo. Dein Text beginnt dadurch deutlich weiter oben.",
+      "en": "Header: book selection and search now sit in one row next to the logo. Your text starts much higher up as a result."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Auf dem Handy und bei offenem Bucheditor klappt die Seitenleiste ein. Über den Knopf links in der Kopfzeile schiebst du sie bei Bedarf herein.",
+      "en": "On phones and while the book editor is open, the sidebar folds away. Use the button on the left of the header to slide it in when you need it."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Bucheinstellungen und App-Einstellungen: Auf breiten Bildschirmen stehen die Reiter senkrecht links, und die Felder bleiben angenehm schmal.",
+      "en": "Book settings and app settings: on wide screens the tabs sit vertically on the left, and the fields stay comfortably narrow."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Die Schrift der Oberfläche ist etwas grösser, die kleinsten Beschriftungen sind besser lesbar.",
+      "en": "The interface text is slightly larger, and the smallest labels are easier to read."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Seitenleiste: Die Summe über dem Kapitelbaum zeigt jetzt in einer Zeile Zeichen und Normseiten. Wörter und Tokens stehen im Tooltip.",
+      "en": "Sidebar: the total above the chapter tree now shows characters and standard pages in one line. Words and tokens are in the tooltip."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buchübersicht: Der Willkommens-Hinweis für neue Konten steht jetzt als Tipp über den Kacheln, die Kacheln wirken ruhiger.",
+      "en": "Book overview: the welcome note for new accounts now appears as a tip above the tiles, and the tiles look calmer."
+    },
+    {
+      "kind": "behoben",
+      "de": "Leseansicht und Bucheditor: Links im Text erschienen in grellem Blau. Sie passen jetzt zur Schrift und sind golden unterstrichen.",
+      "en": "Reading view and book editor: links in the text appeared in bright blue. They now match the text and have a gold underline."
+    }
+  ]
+}

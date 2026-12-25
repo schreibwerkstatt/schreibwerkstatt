@@ -24,6 +24,11 @@
 //   viewSwitching   — Kartenwechsel läuft (alte Ansicht gedimmt, Balken oben);
 //                   geschaltet ausschliesslich von app/view-switch.js.
 //   bossScreenActive— Chef-Taste (F9 im Seiten-Editor): schwarzer Vollbild-Vorhang.
+//   narrowLayout    — Fenster einspaltig (< 960px), per matchMedia nachgeführt
+//                   (app-chrome.js#_initSidebarDrawer); Seitenleiste ist Schublade.
+//   sidebarDrawerOpen — Seitenleisten-Schublade offen; geschaltet ausschliesslich
+//                   über toggle/closeSidebarDrawer (app-chrome.js), die auch
+//                   `html.sidebar-drawer-open` setzen.
 //   themePref       — Theme-Wahl ('auto'|'light'|'dark'), in localStorage gespiegelt.
 //   uiLocale        — UI-Sprache ('de'|'en'); Quelle für t()/tRaw() + Date-Locale.
 //   unitTerm        — Gliederungseinheit des offenen Buchs ('section'|'post'|'entry',
@@ -65,6 +70,8 @@ export function registerShellStore() {
     updateRequired: false,
     viewSwitching: false,
     bossScreenActive: false,
+    narrowLayout: false,
+    sidebarDrawerOpen: false,
     themePref: 'auto',
     uiLocale: '',
     unitTerm: 'section',

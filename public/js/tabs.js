@@ -128,7 +128,10 @@ export function registerTabs() {
       },
 
       _onKeydown(e) {
-        if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
+        // Hoch/Runter zusätzlich: als senkrechte Leiste (`.tabs--rail`) liegt
+        // die Reihe übereinander, und beide Paare zu nehmen erspart der
+        // Komponente das Wissen, welche Ausrichtung das CSS gerade zeigt.
+        if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
         // Aus dem DOM lesen, damit bedingt versteckte Tabs (display:none →
         // offsetParent null) natürlich übersprungen werden.
         const btns = Array.from(this.$el.querySelectorAll('[role=tab]'))
@@ -136,8 +139,8 @@ export function registerTabs() {
         if (!btns.length) return;
         const cur = btns.findIndex((b) => b.getAttribute('aria-selected') === 'true');
         let next = cur < 0 ? 0 : cur;
-        if (e.key === 'ArrowRight') next = (cur + 1) % btns.length;
-        else if (e.key === 'ArrowLeft') next = (cur - 1 + btns.length) % btns.length;
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (cur + 1) % btns.length;
+        else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (cur - 1 + btns.length) % btns.length;
         else if (e.key === 'Home') next = 0;
         else if (e.key === 'End') next = btns.length - 1;
         e.preventDefault();

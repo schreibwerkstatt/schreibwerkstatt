@@ -25,12 +25,12 @@
 
   <div x-show="bookSettingsLoading" x-skeleton="5" x-cloak></div>
 
-  <div x-show="!bookSettingsLoading"
+  <div x-show="!bookSettingsLoading" class="tabs-rail-layout"
        x-data="tabs(['book','goals','context','aids','school','sources','share','publication','expose','series','sync','danger'])"
        x-modelable="value" x-model="bookSettingsTab">
 
     <!-- Tabs (DESIGN.md .tabs / Alpine.data('tabs')) -->
-    <div class="tabs tabs--scrollable" x-bind="tablist">
+    <div class="tabs tabs--scrollable tabs--rail" x-bind="tablist">
       <button class="tabs-btn" x-bind="tabBtn('book')"
               x-text="$app.t('book.settings.tab.book')"></button>
       <button class="tabs-btn" x-bind="tabBtn('goals')"
