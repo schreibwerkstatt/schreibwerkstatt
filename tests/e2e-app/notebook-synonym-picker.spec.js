@@ -1,7 +1,7 @@
 // Synonym-Picker im Notebook-Editor (Alpine-Karte editorSynonymeCard, dieselbe
 // läuft im Focus-Editor): das Kürzel öffnet den Picker direkt, Wortposition an
-// den KI-Job, Bedeutungsgruppen des Thesaurus mit «Weitere anzeigen»,
-// KI-Dubletten ausgeblendet, Ersetzung am gemeinten Vorkommen, Tastatur
+// den KI-Job, Bedeutungsgruppen des Thesaurus gekürzt auf acht Wörter mit
+// «Weitere anzeigen», KI-Dubletten nur gegen sichtbare Wörter ausgeblendet, Ersetzung am gemeinten Vorkommen, Tastatur
 // (↑/↓/Enter/Escape bei Fokus im Editor), keine Ersetzung an einer inzwischen
 // veränderten Stelle, Schliessen ohne Übernahme setzt einen blossen Caret
 // zurück, schmales Fenster. Thesaurus und Job sind gemockt — geprüft
@@ -12,12 +12,13 @@ const { bootApp, selectSeededBook } = require('./_helpers/app');
 const SATZ = 'Er ist arm, sehr arm.';
 const ZWEITES_ARM = SATZ.lastIndexOf('arm'); // 17
 
-// Neun Bedeutungsgruppen à zwei Wörter; «mittellos» kommt auch von der KI.
+// Neun Bedeutungsgruppen à zwei Wörter; «mittellos» (sichtbar) und «wort6a»
+// (verborgen) kommen auch von der KI.
 const THES = Array.from({ length: 9 }, (_, g) => [
   { wort: g === 0 ? 'mittellos' : `wort${g}a`, hinweis: '', gruppe: g },
   { wort: `wort${g}b`, hinweis: g === 1 ? 'gehoben' : '', gruppe: g },
 ]).flat();
-const KI = [{ wort: 'Mittellos', hinweis: '' }, { wort: 'bedürftig', hinweis: 'neutral' }];
+const KI = [{ wort: 'Mittellos', hinweis: '' }, { wort: 'bedürftig', hinweis: 'neutral' }, { wort: 'Wort6a', hinweis: '' }];
 
 async function openEditorWith(page, html) {
   await bootApp(page);
@@ -79,22 +80,76 @@ test('Synonym-Picker: Wortposition, Bedeutungsgruppen, KI-Dubletten, Ersetzung a
   await expect.poll(() => jobBody?.wort_offset).toBe(ZWEITES_ARM);
   expect(jobBody.satz).toBe(SATZ);
 
-  // Thesaurus: acht Gruppen sichtbar, die neunte hinter «Weitere anzeigen».
+  // Thesaurus: vier Gruppen = acht Wörter sichtbar, der Rest hinter «Weitere anzeigen».
   const thesSection = picker.locator('.synonym-picker-section').first();
-  await expect(thesSection.locator('.synonym-group')).toHaveCount(8);
+  await expect(thesSection.locator('.synonym-group')).toHaveCount(4);
+  await expect(thesSection.locator('.synonym-word')).toHaveCount(8);
+
+  // KI: «Mittellos» steht sichtbar im Thesaurus und fällt weg; «Wort6a» steht
+  // nur in einer verborgenen Gruppe und bleibt, bis aufgeklappt ist.
+  const kiSection = picker.locator('.synonym-picker-section').last();
+  await expect(kiSection.locator('.synonym-word')).toHaveText(['bedürftig', 'Wort6a']);
+
+  // Per ↑ das KI-«Wort6a» wählen, aufklappen: es steht jetzt im Thesaurus und
+  // bleibt dort gewählt; Fokus bleibt im Editor.
+  await page.keyboard.press('ArrowUp');
+  await expect(picker.locator('.synonym-entry--active .synonym-word')).toHaveText('Wort6a');
   await thesSection.locator('.synonym-more').click();
   await expect(thesSection.locator('.synonym-group')).toHaveCount(9);
   await expect(thesSection.locator('.synonym-more')).toBeHidden();
-
-  // KI: «Mittellos» steht schon im Thesaurus und fällt weg.
-  const kiSection = picker.locator('.synonym-picker-section').last();
   await expect(kiSection.locator('.synonym-word')).toHaveText(['bedürftig']);
+  await expect(picker.locator('.synonym-entry--active .synonym-word')).toHaveText('wort6a');
+  expect(await page.evaluate(() => window.__app._getEditEl().contains(document.activeElement))).toBe(true);
 
   // Ersetzen trifft das zweite «arm», nicht das erste.
   await kiSection.locator('.synonym-entry').first().click();
   await expect(picker).toBeHidden();
   await expect.poll(() => page.evaluate(() => window.__app._getEditEl().querySelector('p').textContent))
     .toBe('Er ist arm, sehr bedürftig.');
+});
+
+// «Haus» bei OpenThesaurus: fünf Bedeutungsgruppen mit zusammen 22 Wörtern.
+const HAUS = [
+  ['Gebäude', 'Bau', 'Bauwerk', 'Haus'],
+  ['Heim', 'Daheim', 'Zuhause', 'Wohnung', 'Bleibe', 'Behausung'],
+  ['Familie', 'Sippe', 'Geschlecht', 'Dynastie'],
+  ['Firma', 'Unternehmen', 'Betrieb', 'Geschäft'],
+  ['Publikum', 'Saal', 'Zuschauer', 'Theater'],
+].flatMap((g, gruppe) => g.map((wort) => ({ wort, hinweis: '', gruppe })));
+
+test('Synonym-Picker: lange Thesaurus-Liste lässt die KI-Vorschläge bei 1100×760 ohne Scrollen sichtbar', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 760 });
+  await page.route('**/openthesaurus/synonyms?*', (route) => route.fulfill({
+    json: { synonyme: HAUS, disabled: false, lemma: null },
+  }));
+  await page.route('**/jobs/synonym', (route) => route.fulfill({ json: { jobId: 'syn-e2e-h' } }));
+  await page.route('**/jobs/syn-e2e-h', (route) => route.fulfill({
+    json: { id: 'syn-e2e-h', type: 'synonym', status: 'done', progress: 100, result: { synonyme: [{ wort: 'Domizil', hinweis: 'gehoben' }, { wort: 'Anwesen', hinweis: '' }] } },
+  }));
+  await openEditorWith(page, '<p>Sie betrat das Haus am Ende der Strasse.</p>');
+  await caretAt(page, 15);
+  await page.keyboard.press('Control+Shift+S');
+
+  const picker = page.locator('.synonym-picker');
+  const thesSection = picker.locator('.synonym-picker-section').first();
+  const kiSection = picker.locator('.synonym-picker-section').last();
+  await expect(thesSection.locator('.synonym-word')).toHaveText(['Gebäude', 'Bau', 'Bauwerk', 'Haus']);
+  await expect(thesSection.locator('.synonym-more')).toBeVisible();
+  await expect(kiSection.locator('.synonym-word')).toHaveText(['Domizil', 'Anwesen']);
+
+  // KI-Überschrift und erster Vorschlag liegen im sichtbaren Teil des Rumpfs,
+  // ohne dass er gescrollt wurde.
+  const layout = await picker.evaluate((p) => {
+    const body = p.querySelector('.synonym-picker-body');
+    const b = body.getBoundingClientRect();
+    const ki = p.querySelectorAll('.synonym-picker-section')[1];
+    const head = ki.querySelector('.synonym-picker-subheader').getBoundingClientRect();
+    const first = ki.querySelector('.synonym-entry').getBoundingClientRect();
+    return { scrollTop: body.scrollTop, bodyTop: b.top, bodyBottom: b.bottom, headTop: head.top, firstBottom: first.bottom, vh: innerHeight };
+  });
+  expect(layout.scrollTop).toBe(0);
+  expect(layout.headTop).toBeGreaterThanOrEqual(layout.bodyTop);
+  expect(layout.firstBottom).toBeLessThanOrEqual(Math.min(layout.bodyBottom, layout.vh));
 });
 
 test('Synonym-Picker: Ausfall von OpenThesaurus zeigt einen Fehler statt «Keine Treffer»', async ({ page }) => {

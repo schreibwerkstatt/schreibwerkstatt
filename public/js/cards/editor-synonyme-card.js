@@ -2,9 +2,10 @@
 // (Cmd/Ctrl+Shift+S, «Syn»-Knopf, Stilmarkierung im Edit-Mode).
 //
 // Eigener State: synonymMenuX/Y/MaxH (Position am sichtbaren Band), showSynonymPicker,
-//   synonymThesList/Groups/Expanded/Loading/Error/Disabled (Groups = Liste nach
-//   Bedeutungsgruppe, Expanded = «Weitere anzeigen» geklickt),
-//   synonymKiList/Loading/Error,
+//   synonymThesList/Groups/View/Expanded/Loading/Error/Disabled (Groups = Liste nach
+//   Bedeutungsgruppe, View = gekürzte Ansicht { groups, hasMore },
+//   Expanded = «Weitere anzeigen» geklickt),
+//   synonymKiList/Loading/Error (_synonymKiRaw = KI-Antwort vor dem Dubletten-Filter),
 //   _synonymRange, _synonymWord, _synonymCaret (Caret vor der Wort-Erweiterung,
 //   Rückweg beim Schliessen ohne Übernahme), _synonymPollTimer, _synonymReflowDetach,
 //   _synonymJobId, _synonymReqSeq/_synonymFetchAbort (veraltete Antworten
@@ -25,10 +26,12 @@ export function registerEditorSynonymeCard() {
     showSynonymPicker: false,
     synonymThesList: [],
     synonymThesGroups: [],
+    synonymThesView: { groups: [], hasMore: false },
     synonymThesExpanded: false,
     synonymThesLoading: false,
     synonymThesError: '',
     synonymThesDisabled: false,
+    _synonymKiRaw: [],
     synonymKiList: [],
     _synonymKiModel: null,
     synonymKiLoading: false,

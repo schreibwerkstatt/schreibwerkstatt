@@ -2,6 +2,16 @@
 
 Neueste oben. Je Abschnitt: was sich geändert hat, und was ein Client tun **muss** (Bruch, Frist) bzw. tun **darf** (neues Feld, neuer Weg). Regeln: [README.md](README.md).
 
+## api 18 · editorApi 1
+
+Synonyme, nur Bundle, additiv:
+
+- **`createSynonymController` kürzt lange Thesaurus-Listen**, damit die KI-Sektion ohne Scrollen sichtbar bleibt: ganze Bedeutungsgruppen in Server-Reihenfolge bis höchstens acht Wörter, die erste Gruppe immer (allein zu lang auf acht gekürzt). Darunter steht ein Knopf `.synonym-more`, der alle Gruppen zeigt; Fokus und Auswahl bleiben dabei im Editor, eine per ↑/↓ gewählte Zeile bleibt gewählt. Beim nächsten Öffnen ist die Liste wieder gekürzt. Die KI-Liste wird nie gekürzt und nur gegen die sichtbaren Thesaurus-Wörter gefiltert (nach dem Aufklappen gegen alle).
+- **Neuer, optionaler i18n-Key `synonym.moreGroups`** (Knopf-Text, de «Weitere Bedeutungen anzeigen», en «Show more meanings»). Gibt `i18n` den Key selbst zurück, weil der Host ihn nicht kennt, bleibt die Liste ungekürzt wie bisher und der Knopf erscheint nicht.
+- Optionen und Signaturen bleiben gleich; `.synonym-more` bringt sein CSS in `synonym-menu.css` selbst mit.
+
+**Clients dürfen:** `synonym.moreGroups` in ihre an `createSynonymController` gereichten Strings aufnehmen, dann kürzt der Picker. Ohne den Key bleibt alles wie bisher.
+
 ## api 17 · editorApi 1
 
 Gleichzeitiges Bearbeiten, nur additiv:

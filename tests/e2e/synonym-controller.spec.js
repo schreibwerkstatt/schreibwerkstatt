@@ -157,3 +157,91 @@ test('Standard-KI-Weg: Picker zu, während POST unterwegs war → Job wird gelö
   releasePost();
   await expect.poll(() => deletes.length).toBe(1);
 });
+
+// ── Gekürzte Thesaurus-Liste ──────────────────────────────────────────────
+
+const LONG_FIRST = ['mittellos', 'besitzlos', 'unvermögend', 'verarmt'];
+const thesSection = (page) => page.locator('.synonym-picker .synonym-picker-section').first();
+const aiSection = (page) => page.locator('.synonym-picker .synonym-picker-section').last();
+const editorHasFocus = (page) => page.evaluate(() => document.activeElement === document.getElementById('editor'));
+
+test('Lange Thesaurus-Liste: gekürzt mit Knopf, Aufklappen zeigt alles, Fokus bleibt im Editor', async ({ page }) => {
+  await open(page, '?thes=long&more=1');
+  const thes = thesSection(page);
+  await expect(thes.locator('.synonym-word')).toHaveText(LONG_FIRST);
+  const more = thes.locator('.synonym-more');
+  await expect(more).toHaveText('Weitere Bedeutungen anzeigen');
+
+  // ↓ wandert nur durch sichtbare Einträge: zyklisch vom letzten Thesaurus-
+  // Wort nach oben, die verborgenen Gruppen zählen nicht.
+  await page.keyboard.press('ArrowUp');
+  await expect(page.locator('.synonym-entry--active .synonym-word')).toHaveText('verarmt');
+
+  await more.click();
+  await expect(thes.locator('.synonym-group')).toHaveCount(3);
+  await expect(thes.locator('.synonym-word')).toHaveCount(11);
+  await expect(more).toHaveCount(0);
+  // Gewählte Zeile bleibt gewählt, Fokus und Caret bleiben im Editor.
+  await expect(page.locator('.synonym-entry--active .synonym-word')).toHaveText('verarmt');
+  expect(await editorHasFocus(page)).toBe(true);
+  expect(await selection(page)).toEqual({ collapsed: false, offset: 17, text: 'arm' });
+
+  // Beim nächsten Öffnen wieder gekürzt.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+Shift+S');
+  await expect(thes.locator('.synonym-word')).toHaveText(LONG_FIRST);
+  await expect(thes.locator('.synonym-more')).toBeVisible();
+});
+
+test('Lange Thesaurus-Liste: KI-Wort aus verborgener Gruppe erst sichtbar, nach dem Aufklappen weg', async ({ page }) => {
+  await open(page, '?thes=long&more=1');
+  const thes = thesSection(page);
+  await expect(thes.locator('.synonym-word')).toHaveText(LONG_FIRST);
+  await page.evaluate(() => window.__resolveAi([{ wort: 'Mittellos', hinweis: '' }, { wort: 'Bedürftig', hinweis: '' }, { wort: 'klamm', hinweis: '' }]));
+  // «Mittellos» steht sichtbar im Thesaurus, «bedürftig» nur verborgen.
+  await expect(aiSection(page).locator('.synonym-word')).toHaveText(['Bedürftig', 'klamm']);
+
+  // Per ↓ das KI-«Bedürftig» wählen; nach dem Aufklappen steht es im Thesaurus
+  // und bleibt dort gewählt.
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowDown');
+  await expect(page.locator('.synonym-entry--active .synonym-word')).toHaveText('Bedürftig');
+  await thes.locator('.synonym-more').click();
+  await expect(aiSection(page).locator('.synonym-word')).toHaveText(['klamm']);
+  await expect(page.locator('.synonym-entry--active .synonym-word')).toHaveText('bedürftig');
+  await expect(page.locator('.synonym-entry--active')).toHaveCount(1);
+});
+
+test('Lange Thesaurus-Liste: KI antwortet vor dem Thesaurus → Filter nur gegen die sichtbaren Wörter', async ({ page }) => {
+  await page.goto(HARNESS + '?thes=long&more=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => window.__harnessReady === true);
+  // Thesaurus erst nach der KI: lookupThesaurus anhalten, bis die KI da ist.
+  await page.evaluate(() => {
+    const el = document.getElementById('editor');
+    el.focus();
+    const t = el.querySelector('p').firstChild;
+    const r = document.createRange();
+    r.setStart(t, t.data.lastIndexOf('arm') + 1);
+    r.collapse(true);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(r);
+    window.__thesGate = new Promise((res) => { window.__releaseThes = res; });
+  });
+  await page.keyboard.press('Control+Shift+S');
+  await page.evaluate(() => window.__resolveAi([{ wort: 'bedürftig', hinweis: '' }, { wort: 'verarmt', hinweis: '' }]));
+  await expect(aiSection(page).locator('.synonym-word')).toHaveText(['bedürftig', 'verarmt']);
+  await page.evaluate(() => window.__releaseThes());
+  await expect(thesSection(page).locator('.synonym-word')).toHaveText(LONG_FIRST);
+  await expect(aiSection(page).locator('.synonym-word')).toHaveText(['bedürftig']);
+});
+
+test('Host ohne i18n-Key synonym.moreGroups: Liste ungekürzt, kein Knopf', async ({ page }) => {
+  await open(page, '?thes=long');
+  const thes = thesSection(page);
+  await expect(thes.locator('.synonym-word')).toHaveCount(11);
+  await expect(thes.locator('.synonym-more')).toHaveCount(0);
+  await expect(page.getByText('synonym.moreGroups')).toHaveCount(0);
+  // Filter wie bisher gegen den ganzen Thesaurus.
+  await page.evaluate(() => window.__resolveAi([{ wort: 'bedürftig', hinweis: '' }, { wort: 'klamm', hinweis: '' }]));
+  await expect(aiSection(page).locator('.synonym-word')).toHaveText(['klamm']);
+});

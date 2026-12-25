@@ -201,7 +201,50 @@ export function groupSynonyms(list, max = Infinity) {
   return groups;
 }
 
+/** Wörter, die der Thesaurus ohne «Weitere anzeigen» höchstens zeigt. */
+export const THES_WORDS_MAX = 8;
+
+/** Gekürzte Thesaurus-Ansicht: ganze Gruppen in Server-Reihenfolge, solange
+ *  die Summe der Wörter `maxWords` nicht übersteigt; danach Schluss, eine
+ *  spätere kleinere Gruppe rückt nicht vor (die Reihenfolge ist die Wertung
+ *  des Servers). Die erste Gruppe steht immer da, allein zu lang auf
+ *  `maxWords` gekürzt. Hält die KI-Sektion ohne Scrollen sichtbar, auch wenn
+ *  wenige Gruppen viele Wörter tragen. `hasMore`: etwas ist verborgen. */
+export function visibleSynonymGroups(groups, maxWords = THES_WORDS_MAX) {
+  const all = (Array.isArray(groups) ? groups : []).filter(g => Array.isArray(g) && g.length);
+  if (!all.length) return { groups: [], hasMore: false };
+  const [first] = all;
+  if (first.length > maxWords) return { groups: [first.slice(0, maxWords)], hasMore: true };
+  const shown = [first];
+  let words = first.length;
+  for (let i = 1; i < all.length; i++) {
+    if (words + all[i].length > maxWords) break;
+    shown.push(all[i]);
+    words += all[i].length;
+  }
+  return { groups: shown, hasMore: shown.length < all.length };
+}
+
 // ── DOM-Teil ──────────────────────────────────────────────────────────────
+
+const _entryWord = (el) => (el?.querySelector?.('.synonym-word')?.textContent || '').trim().toLocaleLowerCase();
+const PICKER_SECTION_SEL = '.synonym-picker-section';
+
+/** Merkt sich den per ↑/↓ gewählten Picker-Eintrag (Wort + Sektion) und
+ *  liefert eine Funktion, die ihn nach dem Neuzeichnen unter `entries`
+ *  wiederfindet: dasselbe Wort (Schreibung egal, wie withoutDuplicates),
+ *  bevorzugt in derselben Sektion — ist es aus der KI-Liste gefallen, steht es
+ *  jetzt im Thesaurus. Ohne Wahl oder Treffer: null. Web-App und
+ *  Mac-Controller teilen das. */
+export function rememberSynonymEntry(el) {
+  const word = _entryWord(el);
+  const section = el?.closest?.(PICKER_SECTION_SEL) || null;
+  return (entries) => {
+    if (!word) return null;
+    const same = (e) => _entryWord(e) === word;
+    return entries.find(e => same(e) && e.closest(PICKER_SECTION_SEL) === section) || entries.find(same) || null;
+  };
+}
 
 const BLOCK_SEL = 'p, li, blockquote, h1, h2, h3, h4, h5, h6, figcaption, td, th, dt, dd, div';
 

@@ -106,7 +106,9 @@
   margin-top: var(--space-xs);
   padding-top: var(--space-xs);
 }
-/* «Weitere Bedeutungen anzeigen» (nur Web-App; Link-Optik aus .text-link). */
+/* «Weitere Bedeutungen anzeigen» unter der gekürzten Thesaurus-Liste (Web-App
+   und Mac-Controller). Link-Optik hier selbst statt über .text-link: dessen
+   CSS liegt nicht im OTA-Editor-Bundle. */
 .synonym-more {
   display: block;
   background: transparent;
@@ -114,6 +116,12 @@
   padding: var(--space-3) var(--space-10);
   font-size: var(--font-size-sm);
   color: var(--color-muted);
+  cursor: pointer;
+}
+.synonym-more:is(:hover, :focus-visible) {
+  color: var(--color-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .synonym-word {
   font-size: var(--font-size-base);

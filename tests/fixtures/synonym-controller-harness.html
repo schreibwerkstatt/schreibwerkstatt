@@ -28,15 +28,31 @@
     window.__hostEscapes = 0;
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') window.__hostEscapes++; });
 
+    // `?thes=long`: drei Bedeutungsgruppen (4 + 6 + 1 Wörter), «bedürftig» in
+    // der zweiten. `?more=1`: der Host kennt `synonym.moreGroups` (ohne gibt
+    // i18n den Key zurück wie ein älterer Mac-Client).
+    const LONG = [
+      ['mittellos', 'besitzlos', 'unvermögend', 'verarmt'],
+      ['bedürftig', 'notleidend', 'karg', 'dürftig', 'ärmlich', 'kümmerlich'],
+      ['bemitleidenswert'],
+    ].flatMap((g, gruppe) => g.map((wort) => ({ wort, hinweis: '', gruppe })));
+    const SHORT = [
+      { wort: 'mittellos', hinweis: '', gruppe: 0 },
+      { wort: 'besitzlos', hinweis: '', gruppe: 0 },
+    ];
     const opts = {
       root,
       getBookId: () => 1,
       getPageId: () => 2,
-      i18n: (k, p) => (p?.word ? `${k}:${p.word}` : k),
-      lookupThesaurus: async () => ({ synonyme: [
-        { wort: 'mittellos', hinweis: '', gruppe: 0 },
-        { wort: 'besitzlos', hinweis: '', gruppe: 0 },
-      ] }),
+      i18n: (k, p) => {
+        if (k === 'synonym.moreGroups' && params.get('more') === '1') return 'Weitere Bedeutungen anzeigen';
+        return p?.word ? `${k}:${p.word}` : k;
+      },
+      // `window.__thesGate` (vom Test gesetzt) hält die Antwort an.
+      lookupThesaurus: async () => {
+        if (window.__thesGate) await window.__thesGate;
+        return { synonyme: params.get('thes') === 'long' ? LONG : SHORT };
+      },
     };
     if (params.get('ai') !== 'default') {
       opts.lookupAi = () => { window.__aiCalls++; return new Promise((r) => { aiResolve = r; }); };

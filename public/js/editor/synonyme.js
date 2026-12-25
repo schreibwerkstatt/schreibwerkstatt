@@ -7,7 +7,7 @@ import { applySpellcheckReplacement } from './shared/apply-replacement.js';
 import {
   normalizeSynonymWord, synonymContext, matchSynonymCase,
   isSynonymHotkey, synonymTargetFromSelection, restoreSynonymCaret, isSynonymModifierKey,
-  withoutDuplicates, groupSynonyms,
+  withoutDuplicates, groupSynonyms, visibleSynonymGroups, rememberSynonymEntry,
   synonymRangeHolds, synonymPickerKey,
 } from './shared/synonym-text.js';
 import { trackUsageEvent } from '../features-usage.js';
@@ -27,9 +27,6 @@ import { trackUsageEvent } from '../features-usage.js';
 //     Trampoline `closeSynonymPicker`.
 //   - `synonymCardMethods`: Picker-Display + Thesaurus/KI-Fetch in
 //     Alpine.data('editorSynonymeCard').
-
-// Bedeutungsgruppen des Thesaurus, die ohne «Weitere anzeigen» sichtbar sind.
-const THES_GROUPS_MAX = 8;
 
 export const synonymMethods = {
   // contextmenu-Handler: fängt NUR macOS-Ctrl+Leftclick ab (feuert kein `click`,
@@ -210,21 +207,48 @@ export const synonymCardMethods = {
     this._setSynonymActive(null);
     this.synonymThesList = [];
     this.synonymThesGroups = [];
+    this.synonymThesView = { groups: [], hasMore: false };
     this.synonymThesExpanded = false;
     this.synonymThesError = '';
     this.synonymThesDisabled = false;
+    this._synonymKiRaw = [];
     this.synonymKiList = [];
     this.synonymKiError = '';
   },
 
-  // Sichtbare Bedeutungsgruppen des Thesaurus: die ersten THES_GROUPS_MAX,
-  // aufgeklappt alle.
+  // Sichtbare Bedeutungsgruppen des Thesaurus: gekürzt auf wenige Wörter
+  // (synonym-text.js#visibleSynonymGroups), damit die KI-Sektion ohne Scrollen
+  // im Bild bleibt; aufgeklappt alle.
   synonymThesVisibleGroups() {
-    return this.synonymThesExpanded ? this.synonymThesGroups : this.synonymThesGroups.slice(0, THES_GROUPS_MAX);
+    return this.synonymThesExpanded ? this.synonymThesGroups : this.synonymThesView.groups;
+  },
+
+  synonymThesHasMore() {
+    return !this.synonymThesExpanded && this.synonymThesView.hasMore;
   },
 
   showMoreSynonymGroups() {
     this.synonymThesExpanded = true;
+    this._refilterSynonymKi();
+  },
+
+  // KI-Liste ohne die Wörter, die der Thesaurus gerade zeigt — gekürzt nur die
+  // sichtbaren, sonst fehlte ein KI-Vorschlag, der oben verborgen ist. Läuft
+  // bei jeder Quelle und beim Aufklappen, egal wer zuerst antwortet.
+  _refilterSynonymKi() {
+    const shown = this.synonymThesExpanded ? this.synonymThesList : this.synonymThesView.groups.flat();
+    this._keepSynonymActive(() => {
+      this.synonymKiList = withoutDuplicates(this._synonymKiRaw, shown);
+    });
+  },
+
+  // Die per ↑/↓ gewählte Zeile überlebt das Neuzeichnen einer Liste
+  // (synonym-text.js#rememberSynonymEntry); Alpine zeichnet erst im nächsten Tick.
+  _keepSynonymActive(fn) {
+    if (!this._synonymActiveEl) { fn(); return; }
+    const find = rememberSynonymEntry(this._synonymActiveEl);
+    fn();
+    this.$nextTick(() => this._setSynonymActive(find(this._synonymEntries())));
   },
 
   // Bricht die laufende Anfrage ab: Thesaurus-Fetch, Job-POST, Polling und den
@@ -275,8 +299,9 @@ export const synonymCardMethods = {
         const list = Array.isArray(d.synonyme) ? d.synonyme : [];
         this.synonymThesList = list;
         this.synonymThesGroups = groupSynonyms(list);
+        this.synonymThesView = visibleSynonymGroups(this.synonymThesGroups);
         // KI war schneller (selten): ihre Liste gegen den Thesaurus filtern.
-        if (!this.synonymKiLoading) this.synonymKiList = withoutDuplicates(this.synonymKiList, list);
+        if (!this.synonymKiLoading) this._refilterSynonymKi();
       })
       .catch(e => {
         if (e?.name === 'AbortError' || !this._isCurrentSynonymReq(seq)) return;
@@ -334,7 +359,8 @@ export const synonymCardMethods = {
         this.synonymKiLoading = false;
         this._synonymJobId = null;
         // Was der Thesaurus schon zeigt, nicht ein zweites Mal.
-        this.synonymKiList = withoutDuplicates(Array.isArray(job.result?.synonyme) ? job.result.synonyme : [], this.synonymThesList);
+        this._synonymKiRaw = Array.isArray(job.result?.synonyme) ? job.result.synonyme : [];
+        this._refilterSynonymKi();
         this._synonymKiModel = typeof job.result?.model === 'string' ? job.result.model : null;
       },
     });

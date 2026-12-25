@@ -1,0 +1,11 @@
+{
+  "version": "7.5.9",
+  "date": "2026-12-25",
+  "entries": [
+    {
+      "kind": "verbessert",
+      "de": "Synonyme im Editor: lange Thesaurus-Listen zeigen zuerst nur wenige Wörter, die KI-Vorschläge stehen damit ohne Scrollen im Bild. «Weitere Bedeutungen anzeigen» klappt den Rest auf.",
+      "en": "Synonyms in the editor: long thesaurus lists show only a few words at first, so the AI suggestions are visible without scrolling. “Show more meanings” expands the rest."
+    }
+  ]
+}

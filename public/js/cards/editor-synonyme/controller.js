@@ -40,6 +40,12 @@
 // nicht mehr; sie bleibt in synonym-menu.css, weil das Host-CSS des Mac-Clients
 // sie nennt (contract/editor-surface.json).
 //
+// Lange Thesaurus-Listen zeigt der Picker gekürzt (synonym-text.js#
+// visibleSynonymGroups) mit Knopf «Weitere Bedeutungen anzeigen» darunter,
+// damit die KI-Sektion ohne Scrollen sichtbar bleibt. Der Knopf braucht den
+// i18n-Key `synonym.moreGroups`; liefert der Host ihn nicht (i18n gibt den Key
+// zurück, ältere Mac-Clients), bleibt die Liste ungekürzt.
+//
 // lookupAi bekommt neben word/satz auch `wortOffset` (Position des Worts in
 // satz, oder null). Ein Host, der sie als `wort_offset` an POST /jobs/synonym
 // weiterreicht, lässt den Server das gemeinte Vorkommen markieren.
@@ -48,7 +54,8 @@ import { applySpellcheckReplacement } from '../../editor/shared/apply-replacemen
 import { positionPopupNearRect, attachReflow } from '../../editor/shared/popup-position.js';
 import {
   synonymContext, matchSynonymCase, isSynonymHotkey, synonymTargetFromSelection,
-  restoreSynonymCaret, isSynonymModifierKey, withoutDuplicates, groupSynonyms, synonymRangeHolds, synonymPickerKey,
+  restoreSynonymCaret, isSynonymModifierKey, withoutDuplicates, groupSynonyms, visibleSynonymGroups,
+  rememberSynonymEntry, synonymRangeHolds, synonymPickerKey,
 } from '../../editor/shared/synonym-text.js';
 
 const POLL_INTERVAL_MS = 2000;
@@ -158,6 +165,7 @@ export function createSynonymController({
   let thesList = [];
   let aiList = null;            // null = KI laedt noch
   let activeEntry = null;       // per ↑/↓ gewaehlter Eintrag (Button) oder null
+  let thesExpanded = false;     // «Weitere Bedeutungen anzeigen» geklickt (nur fuer diesen Picker)
 
   // ─── kleine DOM-/Geometrie-Helfer (inline) ───────────────────────────────
 
@@ -257,6 +265,7 @@ export function createSynonymController({
     thesList = [];
     aiList = null;
     activeEntry = null;
+    thesExpanded = false;
   }
 
   // `restoreCaret`: Schliessen ohne Übernahme durch Escape, × oder Tippen.
@@ -293,12 +302,61 @@ export function createSynonymController({
       return;
     }
     contentEl.className = 'synonym-picker-list';
-    for (const group of groupSynonyms(list)) {
+    for (const group of state.groups || groupSynonyms(list)) {
       const groupEl = document.createElement('div');
       groupEl.className = 'synonym-group';
       contentEl.appendChild(groupEl);
       for (const s of group) _appendEntry(groupEl, s);
     }
+    if (state.onMore) {
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'synonym-more';
+      more.textContent = state.moreLabel;
+      // mousedown.preventDefault: Fokus und Auswahl bleiben im Editor.
+      more.addEventListener('mousedown', (ev) => ev.preventDefault());
+      more.addEventListener('click', state.onMore);
+      contentEl.appendChild(more);
+    }
+  }
+
+  // Gekürzte Thesaurus-Ansicht, solange nicht aufgeklappt und der Host den
+  // Knopf-Text kennt; sonst alle Gruppen (ältere Mac-Clients: wie bisher).
+  function _thesView() {
+    const groups = groupSynonyms(thesList);
+    const moreLabel = i18n('synonym.moreGroups');
+    if (thesExpanded || !moreLabel || moreLabel === 'synonym.moreGroups') return { groups, hasMore: false, moreLabel };
+    return { ...visibleSynonymGroups(groups), moreLabel };
+  }
+
+  // Die per ↑/↓ gewaehlte Zeile ueberlebt das Neuzeichnen
+  // (synonym-text.js#rememberSynonymEntry).
+  function _keepActive(fn) {
+    if (!activeEntry) { fn(); return; }
+    const find = rememberSynonymEntry(activeEntry);
+    fn();
+    _setActive(find(_entries()));
+  }
+
+  function _fillThes() {
+    const view = _thesView();
+    _fillSection(thesContentEl, {
+      list: thesList,
+      groups: view.groups,
+      emptyLabel: i18n('synonym.noMatches'),
+      moreLabel: view.moreLabel,
+      onMore: view.hasMore ? _expandThes : null,
+    });
+  }
+
+  function _expandThes() {
+    if (!pickerEl) return;
+    thesExpanded = true;
+    _keepActive(() => {
+      _fillThes();
+      if (aiList) _fillAi();
+    });
+    _reposition();
   }
 
   function _appendEntry(parentEl, s) {
@@ -408,12 +466,11 @@ export function createSynonymController({
           return;
         }
         thesList = r.synonyme || [];
-        _fillSection(thesContentEl, {
-          list: thesList,
-          emptyLabel: i18n('synonym.noMatches'),
+        _keepActive(() => {
+          _fillThes();
+          // KI war schneller (selten): ihre Liste gegen den Thesaurus filtern.
+          if (aiList) _fillAi();
         });
-        // KI war schneller (selten): ihre Liste gegen den Thesaurus filtern.
-        if (aiList) _fillAi();
         _reposition();
       })
       .catch((err) => {
@@ -428,7 +485,7 @@ export function createSynonymController({
       .then((res) => {
         if (signal.aborted || !pickerEl) return;
         aiList = (res && res.synonyme) || [];
-        _fillAi();
+        _keepActive(_fillAi);
         _reposition();
       })
       .catch((err) => {
@@ -438,10 +495,12 @@ export function createSynonymController({
       });
   }
 
-  // KI-Sektion: was der Thesaurus schon zeigt, nicht ein zweites Mal.
+  // KI-Sektion: was der Thesaurus gerade zeigt, nicht ein zweites Mal. Gekürzt
+  // nur gegen die sichtbaren Wörter, sonst fehlte ein KI-Vorschlag, der oben
+  // verborgen ist; die KI-Liste selbst wird nie gekürzt.
   function _fillAi() {
     _fillSection(aiContentEl, {
-      list: withoutDuplicates(aiList, thesList),
+      list: withoutDuplicates(aiList, _thesView().groups.flat()),
       emptyLabel: i18n('synonym.noneFound'),
     });
   }

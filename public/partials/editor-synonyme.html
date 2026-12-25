@@ -31,8 +31,8 @@
                 </template>
               </div>
             </template>
-            <button type="button" x-show="!synonymThesExpanded && synonymThesGroups.length > synonymThesVisibleGroups().length"
-                    class="synonym-more text-link" @mousedown.prevent @click="showMoreSynonymGroups()" x-text="$app.t('synonym.moreGroups')"></button>
+            <button type="button" x-show="synonymThesHasMore()"
+                    class="synonym-more" @mousedown.prevent @click="showMoreSynonymGroups()" x-text="$app.t('synonym.moreGroups')"></button>
           </div>
         </div>
 

@@ -147,6 +147,54 @@ test('groupSynonyms: Bedeutungsgruppen in Reihenfolge, gedeckelt', () => {
   assert.deepEqual(groupSynonyms([{ wort: 'x' }, { wort: 'y' }]).map(g => g.length), [2]);
 });
 
+// ── Gekürzte Thesaurus-Ansicht ────────────────────────────────────────────
+
+import { visibleSynonymGroups } from '../../public/js/editor/shared/synonym-text.js';
+
+// Gruppen mit den angegebenen Wortzahlen; Wort = «g<Gruppe>w<Nr>».
+const groupsOf = (...sizes) => sizes.map((n, g) => Array.from({ length: n }, (_, i) => ({ wort: `g${g}w${i}`, gruppe: g })));
+const sizesOf = (r) => r.groups.map(g => g.length);
+
+test('visibleSynonymGroups: leer', () => {
+  assert.deepEqual(visibleSynonymGroups([]), { groups: [], hasMore: false });
+  assert.deepEqual(visibleSynonymGroups(null), { groups: [], hasMore: false });
+  assert.deepEqual(visibleSynonymGroups([[], []]), { groups: [], hasMore: false });
+});
+
+test('visibleSynonymGroups: genau acht Wörter passen ganz, ein neuntes nicht', () => {
+  const r8 = visibleSynonymGroups(groupsOf(3, 5));
+  assert.deepEqual(sizesOf(r8), [3, 5]);
+  assert.equal(r8.hasMore, false);
+  const r9 = visibleSynonymGroups(groupsOf(3, 5, 1));
+  assert.deepEqual(sizesOf(r9), [3, 5]);
+  assert.equal(r9.hasMore, true);
+});
+
+test('visibleSynonymGroups: erste Gruppe zu lang → auf acht gekürzt, Rest verborgen', () => {
+  const r = visibleSynonymGroups(groupsOf(12, 2));
+  assert.deepEqual(sizesOf(r), [8]);
+  assert.deepEqual(r.groups[0].map(s => s.wort), Array.from({ length: 8 }, (_, i) => `g0w${i}`));
+  assert.equal(r.hasMore, true);
+  // Auch ohne weitere Gruppe: die gekürzte erste zählt als «mehr».
+  assert.equal(visibleSynonymGroups(groupsOf(9)).hasMore, true);
+  assert.equal(visibleSynonymGroups(groupsOf(8)).hasMore, false);
+});
+
+test('visibleSynonymGroups: spätere kleine Gruppe rückt nicht vor', () => {
+  // «Haus»-ähnlich: 4 + 6 > 8 → nach der ersten Schluss, obwohl die dritte passte.
+  const r = visibleSynonymGroups(groupsOf(4, 6, 1, 5, 6));
+  assert.deepEqual(sizesOf(r), [4]);
+  assert.equal(r.hasMore, true);
+});
+
+test('visibleSynonymGroups: Einträge ohne `gruppe` bilden eine Gruppe und werden gekürzt', () => {
+  const list = Array.from({ length: 11 }, (_, i) => ({ wort: `w${i}` }));
+  const r = visibleSynonymGroups(groupSynonyms(list));
+  assert.deepEqual(sizesOf(r), [8]);
+  assert.equal(r.hasMore, true);
+  assert.deepEqual(sizesOf(visibleSynonymGroups(groupSynonyms(list), 20)), [11]);
+});
+
 // ── Stelle noch gültig / Tastatur im Picker ──────────────────────────────
 
 import { synonymRangeHolds, synonymPickerKey } from '../../public/js/editor/shared/synonym-text.js';
