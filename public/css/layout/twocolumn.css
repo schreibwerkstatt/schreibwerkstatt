@@ -8,14 +8,11 @@
 @media (min-width: 960px) {
   .layout {
     display: grid;
-    /* `--sidebar-w` schreibt der Griff (app-chrome.js) auf `.layout`; ohne
-       Eintrag gilt der Default. Der Deckel auf 40vw haelt der Hauptspalte auch
-       bei schmalem Desktop-Fenster Platz — der Griff misst nach dem Setzen die
-       tatsaechliche Breite und schreibt sie zurueck, damit Wert und Bild nicht
-       auseinanderlaufen. */
-    grid-template-columns:
-      clamp(var(--sidebar-w-min), var(--sidebar-w, var(--sidebar-w-default)), min(var(--sidebar-w-max), 40vw))
-      1fr;
+    /* Spaltenbreite aus `--sidebar-col` (tokens/spacing.css), dieselbe Formel
+       nutzt die Buchwahl im App-Kopf. Der Griff (app-chrome.js) misst nach dem
+       Setzen die tatsaechliche Breite und schreibt sie zurueck, damit Wert und
+       Bild nicht auseinanderlaufen. */
+    grid-template-columns: var(--sidebar-col) 1fr;
     gap: 0 var(--layout-gap);
     align-items: start;
   }
@@ -112,7 +109,7 @@
 
 /* Resize-Handle: sitzt am rechten Rand der Sidebar, ragt halb in den
    Grid-Gap. JS injiziert das Element in `.layout-sidebar` und schreibt
-   `--sidebar-w` auf `.layout`. Persistenz in localStorage('sidebar-width').
+   `--sidebar-w` auf <html>. Persistenz in localStorage('sidebar-width').
    Mobile (<960px) hat keinen Grid → Handle versteckt.
    Hauptspalte schrumpft mit (1fr); eine Leiste darin (layout/aside-split.css)
    behaelt ihre Breite. `body.col-resizing` (unten) setzt column-resize.js

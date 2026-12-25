@@ -481,11 +481,13 @@
           :data-tip="$app.t('spellcheck.extension_conflict.dismiss')" :aria-label="$app.t('spellcheck.extension_conflict.dismiss')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
 </div>
 
-<!-- App-Leiste: eine Zeile für Titel, Buchwahl, Palette-Trigger und Aktionen.
-     Unter 960px öffnet der Baum-Knopf die Seitenleiste als Schublade
-     (layout/twocolumn.css, `html.sidebar-drawer-open`). Bricht auf dem Handy in
-     zwei Zeilen um: Titel + Aktionen oben, Buchwahl + Suche darunter. -->
-<header class="site-header-row">
+<!-- App-Kopf: oben Titel + Aktionen, darunter die Buchwahl-Leiste (Buchwahl +
+     Palette-Trigger) über die volle Breite. Steht die Seitenleiste als Spalte,
+     ist die Buchwahl so breit wie sie und die Befehlszeile beginnt bündig über
+     der Hauptspalte (`--grid`). Unter 960px öffnet der Baum-Knopf die
+     Seitenleiste als Schublade (layout/twocolumn.css, `html.sidebar-drawer-open`). -->
+<header class="site-header-row"
+        :class="{ 'site-header-row--grid': hasSidebar && !sidebarIsDrawer() }">
   <button type="button" class="icon-btn icon-btn--ghost sidebar-drawer-toggle"
           x-show="hasSidebar && sidebarIsDrawer()" x-cloak
           @click="toggleSidebarDrawer()"

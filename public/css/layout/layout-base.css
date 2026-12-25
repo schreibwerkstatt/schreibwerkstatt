@@ -87,11 +87,11 @@ body.focus-mode .session-banner--offline:hover { opacity: 1; }
   cursor: not-allowed;
 }
 
-/* === App-Leiste (Titel, Buchwahl + Palette-Trigger, Aktionen) ===
-   Eine Zeile über dem Layout. Ist die Seitenleiste eine Schublade (unter
-   960px, Bucheditor offen), steht links ihr Knopf (layout/twocolumn.css). Auf dem Handy bricht die
-   Leiste in zwei Zeilen um: Titel + Aktionen oben, Buchwahl + Suche als
-   volle Zeile darunter (`order`). */
+/* === App-Kopf (Titel + Aktionen, darunter die Buchwahl-Leiste) ===
+   Zwei Zeilen über dem Layout: oben Titel und Aktionen, darunter Buchwahl +
+   Palette-Trigger als volle Zeile (`order`, Optik in search.css). Ist die
+   Seitenleiste eine Schublade (unter 960px, Bucheditor offen), steht links ihr
+   Knopf (layout/twocolumn.css). */
 .site-header-row {
   display: flex;
   align-items: center;
@@ -101,17 +101,14 @@ body.focus-mode .session-banner--offline:hover { opacity: 1; }
   min-height: 2.5rem;
 }
 .site-header-row > .book-selector-bar {
-  flex: 1 1 420px;
+  order: 1;
+  flex: 1 1 100%;
   min-width: 0;
 }
 .sidebar-drawer-toggle { flex: 0 0 auto; }
 
 @media (max-width: 600px) {
   .site-header-row { gap: var(--space-sm); }
-  .site-header-row > .book-selector-bar {
-    order: 1;
-    flex-basis: 100%;
-  }
   /* Titel nur als Logo: der Name kostet die Breite, die die Aktionen brauchen. */
   .site-title-name {
     position: absolute;

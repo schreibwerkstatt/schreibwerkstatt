@@ -55,6 +55,12 @@
   --sidebar-w-default: 280px;
   --sidebar-w-min:     220px;
   --sidebar-w-max:     600px;
+  /* Gerenderte Breite der Seitenleisten-Spalte: eine Formel für das Layout-
+     Grid (layout/twocolumn.css) und die Buchwahl im App-Kopf (search.css), die
+     darüber bündig steht. `--sidebar-w` schreibt der Griff (app-chrome.js) auf
+     <html>, damit beide denselben Wert sehen. Der Deckel auf 40vw hält der
+     Hauptspalte auch bei schmalem Desktop-Fenster Platz. */
+  --sidebar-col: clamp(var(--sidebar-w-min), var(--sidebar-w, var(--sidebar-w-default)), min(var(--sidebar-w-max), 40vw));
   --aside-w:           clamp(380px, 30vw, 560px);
   --aside-w-wide:      clamp(420px, 32vw, 620px);
   --aside-w-min:       320px;

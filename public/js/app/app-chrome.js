@@ -62,9 +62,11 @@ export const appChromeMethods = {
   },
   // ── Sidebar-Resize ──────────────────────────────────────────────────────
   // Handle am rechten Rand der `.layout-sidebar`; verändert `--sidebar-w`
-  // auf `.layout`. Die Hauptspalte (1fr) gibt Platz, eine Leiste darin behält
-  // ihre `--aside-w`. Grenzen und Default stehen nur in tokens/spacing.css
-  // (`--sidebar-w-min/-max/-default`); die CSS deckelt zusätzlich auf 40vw.
+  // auf <html>, damit Layout-Grid und Buchwahl im App-Kopf (beide über
+  // `--sidebar-col`) denselben Wert sehen. Die Hauptspalte (1fr) gibt Platz,
+  // eine Leiste darin behält ihre `--aside-w`. Grenzen und Default stehen nur in
+  // tokens/spacing.css (`--sidebar-w-min/-max/-default`); die CSS deckelt
+  // zusätzlich auf 40vw.
   // Nach jedem Setzen wird die tatsächlich gerenderte Breite zurückgeschrieben —
   // sonst liefe der Wert beim Ziehen über den 40vw-Deckel hinaus, und der Rückweg
   // hätte eine tote Zone.
@@ -82,8 +84,9 @@ export const appChromeMethods = {
     handle.className = 'sidebar-resize-handle';
     handle.setAttribute('aria-label', this.t('sidebar.resizeHandle'));
 
+    const root = document.documentElement;
     const rendered = () => Math.round(sidebar.getBoundingClientRect().width);
-    const set = (w) => layout.style.setProperty('--sidebar-w', Math.max(MIN, Math.min(MAX, Math.round(w))) + 'px');
+    const set = (w) => root.style.setProperty('--sidebar-w', Math.max(MIN, Math.min(MAX, Math.round(w))) + 'px');
     sidebar.appendChild(handle);
     // Nur bei einer Bewegung des Users: der gespeicherte Wert beim Boot bleibt
     // stehen, auch wenn das Fenster gerade schmaler ist — beim Verbreitern
@@ -99,14 +102,14 @@ export const appChromeMethods = {
         set(w);
         const actual = rendered();
         // Unsichtbare Sidebar (Mobile, x-show) misst 0 — dann nichts zurückschreiben.
-        if (actual > 0) layout.style.setProperty('--sidebar-w', actual + 'px');
+        if (actual > 0) root.style.setProperty('--sidebar-w', actual + 'px');
       },
       persist: () => {
-        const cur = parseInt(layout.style.getPropertyValue('--sidebar-w'), 10);
+        const cur = parseInt(root.style.getPropertyValue('--sidebar-w'), 10);
         if (Number.isFinite(cur)) lsSet('sidebar-width', String(cur));
       },
       reset: () => {
-        layout.style.removeProperty('--sidebar-w');
+        root.style.removeProperty('--sidebar-w');
         lsRemove('sidebar-width');
       },
     });

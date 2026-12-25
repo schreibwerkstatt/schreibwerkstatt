@@ -1,0 +1,11 @@
+{
+  "version": "7.5.8",
+  "date": "2026-12-25",
+  "entries": [
+    {
+      "kind": "verbessert",
+      "de": "Kopfzeile: Buchwahl und Suche stehen jetzt in einer eigenen Leiste über die ganze Breite. Die Suche beginnt bündig über deinem Inhalt und hat auch auf dem Laptop Platz für den vollen Text.",
+      "en": "Header: book selection and search now sit in their own bar across the full width. The search starts flush above your content and has room for its full text, even on a laptop."
+    }
+  ]
+}

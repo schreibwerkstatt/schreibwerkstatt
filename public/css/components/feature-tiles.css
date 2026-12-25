@@ -34,8 +34,14 @@
   flex: 0 0 auto;
   color: var(--color-subtle);
 }
+/* Einzeilig: wird der Trigger schmal, kürzt der Platzhalter mit «…», statt
+   umzubrechen und die Leiste aufzublähen. */
 .palette-hero-text {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .palette-hero-kbd {
   font-family: var(--font-mono);

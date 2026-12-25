@@ -3,34 +3,44 @@
 /* Alpine.js – verhindert Flash of unstyled content */
 [x-cloak] { display: none !important; }
 
-/* Buchwahl + Palette-Trigger in der App-Leiste (index.html). Einzeilig; die
-   Combobox behält ihre Breite, der Trigger füllt den Rest bis zu einer
-   Lesebreite (eine Suchleiste über die ganze Breite wirkt leer). Die Leiste
-   liegt über den Karten, damit das Buchwahl-Dropdown nicht unter einer
-   transform-animierten Folgekarte verschwindet (jede .card ist eigener
-   Stacking-Context). */
+/* Buchwahl-Leiste im App-Kopf (index.html): schmale weisse Leiste über die
+   volle Breite, links die Buchwahl, rechts der Palette-Trigger bis zum Rand.
+   Steht die Seitenleiste als Spalte (`.site-header-row--grid`), ist die
+   Buchwahl so breit wie sie, abzüglich Polster und Rand der Leiste; mit dem
+   Spaltenabstand als Lücke beginnt die Befehlszeile bündig über der
+   Hauptspalte. Die Leiste liegt über den Karten, damit das Buchwahl-Dropdown
+   nicht unter einer transform-animierten Folgekarte verschwindet (jede .card
+   ist eigener Stacking-Context). */
 .book-selector-bar {
   position: relative;
   z-index: var(--z-sticky);
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
+  gap: var(--layout-gap);
+  padding: var(--space-xs);
+  background: var(--color-surface);
+  border: var(--border-thin) solid var(--color-border);
+  border-radius: var(--radius-md);
 }
 .book-selector-combo {
   flex: 0 1 260px;
   min-width: 160px;
 }
+.site-header-row--grid .book-selector-combo {
+  flex: 0 0 calc(var(--sidebar-col) - var(--space-xs) - var(--border-thin));
+}
 .book-selector-bar .palette-hero {
-  flex: 1 1 240px;
-  max-width: 560px;
+  flex: 1 1 auto;
+  min-width: 0;
   width: auto;
   margin-bottom: 0;
   padding-block: var(--space-sm);
 }
-/* Handy: Buchwahl und Suche teilen die zweite Zeile der App-Leiste. */
+/* Handy: Buchwahl und Suche teilen sich die Leiste. */
 @media (max-width: 600px) {
+  .book-selector-bar { gap: var(--space-xs); }
   .book-selector-combo { flex: 1 1 45%; min-width: 0; }
-  .book-selector-bar .palette-hero { flex: 1 1 55%; min-width: 0; }
+  .book-selector-bar .palette-hero { flex: 1 1 55%; }
 }
 
 .search-wrap { margin-bottom: var(--space-10); }
