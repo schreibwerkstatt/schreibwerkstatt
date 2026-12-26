@@ -166,6 +166,17 @@ test('K: Statuszeile — Konflikt, Server nicht erreichbar, wirklich offline', (
   assert.equal(indicator({ ...base, saveFailKind: 'locked' }), 'edit.status.failed');
 });
 
+test('K: Statuszeile — ungespeicherter Text im Notebook, Fehler und Save gehen vor, Fokus unverändert', () => {
+  const base = { editMode: true, editDirty: true, editSaving: false, saveOffline: false, draftPersistFailed: false, lastDraftSavedAt: null, lastAutosaveAt: 1, focusActive: false, currentPage: null, $store: { shell: { uiLocale: 'de' } }, t: (k) => k };
+  onLine = true;
+  assert.equal(indicator(base), 'edit.status.dirty');
+  assert.equal(indicator({ ...base, editDirty: false }), 'editor.saved');
+  assert.equal(indicator({ ...base, editSaving: true }), 'edit.status.saving');
+  assert.equal(indicator({ ...base, draftPersistFailed: true }), 'edit.status.unsaved');
+  assert.equal(indicator({ ...base, saveOffline: true, saveFailKind: 'conflict' }), 'edit.status.conflict');
+  assert.equal(indicator({ ...base, focusActive: true }), 'editor.saved');
+});
+
 test('S: Draft-Write frischt den Reload-Snapshot auf', () => {
   clearNormalSnapshot();
   hostApp();

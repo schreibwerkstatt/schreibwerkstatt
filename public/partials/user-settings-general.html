@@ -90,6 +90,16 @@
           </div>
         </div>
 
+        <!-- Kürzel-Hinweis nach dem Mausklick: gilt sofort, je Gerät (shortcut-hint.js). -->
+        <div class="card-form-row card-form-row--full">
+          <div class="card-form-field">
+            <div x-data="toggleSwitch({ label: () => $app.t('profile.shortcutHints') })"
+                 x-modelable="value" x-model="userSettingsShortcutHints"
+                 @toggle-change="setUserSettingsShortcutHints($event.detail)"></div>
+            <p class="card-form-field-note" x-text="$app.t('profile.shortcutHintsHint')"></p>
+          </div>
+        </div>
+
         <div class="card-form-row card-form-row--full">
           <div class="card-form-field">
             <div x-data="toggleSwitch({ label: () => $app.t('readability.settingEnabled') })"

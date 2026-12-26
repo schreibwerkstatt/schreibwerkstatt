@@ -1,0 +1,28 @@
+<!-- @include editor-page-actions-narrow — Leisten-Einträge am Anfang des
+     `⋯`-Menüs im Kopf des Notebook-Editors (Root-Scope), in Lese- und
+     Bearbeiten-Ansicht. Nur ≤600px sichtbar: dort fallen die Knöpfe für Chat,
+     Referenz und Kommentare aus dem Kopf (`.page-actions__wide`), damit die
+     Leiste neben dem Titel auf eine Zeile passt. Kommentare gibt es nur in der
+     Leseansicht. `@mousedown.prevent` hält Caret und Auswahl im Text. -->
+<div class="page-actions__narrow" role="none">
+  <button data-hotkey="pageChat" :aria-checked="showChatCard" type="button" class="context-menu-item context-menu-item--icon" :class="{ 'context-menu-item--on': showChatCard }" role="menuitemcheckbox"
+          x-show="canReview()" :disabled="currentPageEmpty" @mousedown.prevent @click="toggleChatCard()"
+          :data-tip="withHotkey(t('editor.btn.chatTitle'), 'pageChat')">
+    <svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg>
+    <span x-text="t('editor.btn.chat')"></span>
+    <span class="count-badge" x-show="currentPageChatSessionCount > 0" x-text="currentPageChatSessionCount"></span>
+  </button>
+  <button :aria-checked="showReferenceCard" type="button" class="context-menu-item context-menu-item--icon" :class="{ 'context-menu-item--on': showReferenceCard }" role="menuitemcheckbox"
+          @mousedown.prevent @click="toggleReferenceCard()">
+    <svg class="icon" aria-hidden="true"><use href="/icons.svg#book-open"/></svg>
+    <span x-text="t('editor.btn.reference')"></span>
+  </button>
+  <button :aria-checked="pageCommentRailOpen" type="button" class="context-menu-item context-menu-item--icon" :class="{ 'context-menu-item--on': pageCommentRailOpen }" role="menuitemcheckbox"
+          x-show="!editMode && pageCommentTotal > 0"
+          @click="window.dispatchEvent(new CustomEvent('comments-rail:toggle'))">
+    <svg class="icon" aria-hidden="true"><use href="/icons.svg#messages-square"/></svg>
+    <span x-text="t('share.rail.toggle')"></span>
+    <span class="count-badge" x-show="pageCommentCount > 0" x-text="pageCommentCount"></span>
+  </button>
+  <div class="context-menu-sep" role="separator"></div>
+</div>

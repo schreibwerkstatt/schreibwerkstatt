@@ -1,0 +1,89 @@
+<!-- Textarbeit-Kacheln der „Meine Statistik" (nested via
+     <div id="partial-my-stats-work"> in my-stats.html, im x-data="myStatsCard"-
+     Scope; Wrapper display:contents): häufigste Fehlertypen, Neu/gestrichen,
+     Schreibort. Logik: public/js/cards/my-stats-work-methods.js. -->
+
+<!-- Häufigste Fehlertypen aus dem Lektorat, im Zeitraum -->
+<template x-if="myStatsErrorTypes().hasData">
+  <div class="overview-tile overview-tile--medium">
+    <div class="overview-tile-label">
+      <span x-text="$app.t('mystats.errorTypes.title')"></span>
+      <span class="mystats-scope-tag" x-text="myStatsScope('window')"></span>
+    </div>
+    <p class="card-hint card-hint--sm" x-text="$app.t('mystats.errorTypes.hint')"></p>
+    <ul class="overview-chapter-list">
+      <template x-for="e in myStatsErrorTypes().rows" :key="e.typ">
+        <li class="overview-chapter-row">
+          <span class="overview-chapter-name truncate" :data-tip="myStatsErrorTypeLabel(e.typ)" x-text="myStatsErrorTypeLabel(e.typ)"></span>
+          <div class="overview-chapter-bar-track">
+            <div class="overview-chapter-bar-fill" :style="{ width: e.pct + '%' }"></div>
+          </div>
+          <span class="overview-chapter-meta">
+            <span class="overview-chapter-chars">
+              <span x-text="_myStatsFmt(e.found)"></span>
+              <svg class="icon mystats-trend" role="img" x-show="e.trend !== null" :aria-label="myStatsErrorTrendTip(e)" :data-tip="myStatsErrorTrendTip(e)"><use :href="'/icons.svg#' + myStatsTrendIcon(e.trend)"></use></svg>
+            </span>
+            <span class="overview-chapter-chars mystats-goals-muted" x-show="e.acceptedPct !== null"
+                  x-text="$app.t('mystats.errorTypes.accepted', { pct: e.acceptedPct })"></span>
+          </span>
+        </li>
+      </template>
+    </ul>
+  </div>
+</template>
+
+<!-- Neu und gestrichen: eigene gespeicherte Änderungen, im Zeitraum -->
+<template x-if="myStatsActivityStats().hasData">
+  <div class="overview-tile overview-tile--medium">
+    <div class="overview-tile-label">
+      <span x-text="$app.t('mystats.activity.title')" :data-tip="$app.t('mystats.activity.tip')"></span>
+      <span class="mystats-scope-tag" x-text="myStatsScope('window')"></span>
+    </div>
+    <div class="mystats-effort-bar" role="img"
+         :aria-label="$app.t('mystats.activity.aria', { added: _myStatsFmt(myStatsActivityStats().added), removed: _myStatsFmt(myStatsActivityStats().removed) })">
+      <div class="mystats-effort-seg mystats-effort-seg--write" :style="{ width: (100 - myStatsActivityStats().removedPct) + '%' }"></div>
+      <div class="mystats-effort-seg mystats-effort-seg--edit" :style="{ width: myStatsActivityStats().removedPct + '%' }"></div>
+    </div>
+    <div class="overview-consistency-grid">
+      <div class="overview-consistency-item">
+        <span class="overview-consistency-value" x-text="_myStatsFmt(myStatsActivityStats().added)"></span>
+        <span class="overview-consistency-label" x-text="$app.t('mystats.activity.added')"></span>
+      </div>
+      <div class="overview-consistency-item">
+        <span class="overview-consistency-value" x-text="_myStatsFmt(myStatsActivityStats().removed)"></span>
+        <span class="overview-consistency-label" x-text="$app.t('mystats.activity.removed')"></span>
+      </div>
+      <div class="overview-consistency-item">
+        <span class="overview-consistency-value" x-text="myStatsActivityStats().removedPct + '%'"></span>
+        <span class="overview-consistency-label" x-text="$app.t('mystats.activity.share')"></span>
+      </div>
+    </div>
+    <p class="card-hint card-hint--sm" x-show="myStatsActivityHint()" x-text="myStatsActivityHint()"></p>
+  </div>
+</template>
+
+<!-- Wo du schreibst: Anteil je Editor/App, im Zeitraum -->
+<template x-if="myStatsActivityStats().hasData">
+  <div class="overview-tile overview-tile--medium">
+    <div class="overview-tile-label">
+      <span x-text="$app.t('mystats.places.title')" :data-tip="$app.t('mystats.activity.tip')"></span>
+      <span class="mystats-scope-tag" x-text="myStatsScope('window')"></span>
+    </div>
+    <ul class="overview-chapter-list">
+      <template x-for="p in myStatsActivityStats().places" :key="p.key">
+        <li class="overview-chapter-row">
+          <span class="overview-chapter-name truncate" x-text="$app.t('mystats.places.' + p.key)"></span>
+          <div class="overview-chapter-bar-track">
+            <div class="overview-chapter-bar-fill" :style="{ width: p.share + '%' }"></div>
+          </div>
+          <span class="overview-chapter-meta">
+            <span class="overview-chapter-chars" x-text="p.share + '%'"></span>
+          </span>
+        </li>
+      </template>
+    </ul>
+    <p class="card-hint card-hint--sm" x-show="myStatsActivityStats().mobilePct > 0"
+       x-text="$app.t('mystats.places.mobile', { pct: myStatsActivityStats().mobilePct })"></p>
+    <p class="card-hint card-hint--sm" x-show="myStatsActivityHint()" x-text="myStatsActivityHint()"></p>
+  </div>
+</template>

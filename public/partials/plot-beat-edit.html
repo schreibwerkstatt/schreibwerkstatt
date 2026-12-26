@@ -201,10 +201,10 @@
     <!-- Verschieben ohne Drag (Akt/Strang/oben-unten) — eigenes Fragment, File-Limit. -->
     <!-- @include plot-beat-move -->
     <div class="plot-beat-edit-actions">
-      <button type="button" class="icon-btn icon-btn--ghost icon-btn--success plot-icon-btn" @click="saveEditBeat(beat)" :disabled="busy" :data-tip="$app.t('common.save')" :aria-label="$app.t('common.save')">
+      <button type="button" data-hotkey="save" class="icon-btn icon-btn--ghost icon-btn--success plot-icon-btn" @click="saveEditBeat(beat)" :disabled="busy" :data-tip="$app.t('common.save')" :aria-label="$app.t('common.save')">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
       </button>
-      <button type="button" class="icon-btn icon-btn--ghost plot-icon-btn" @click="cancelEditBeat()" :data-tip="$app.t('common.cancel')" :aria-label="$app.t('common.cancel')">
+      <button type="button" data-hotkey="cancel" class="icon-btn icon-btn--ghost plot-icon-btn" @click="cancelEditBeat()" :data-tip="$app.t('common.cancel')" :aria-label="$app.t('common.cancel')">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
       </button>
       <span class="action-sep" aria-hidden="true"></span>

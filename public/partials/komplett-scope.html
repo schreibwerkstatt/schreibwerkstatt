@@ -7,7 +7,7 @@
         x-data="modal()" x-modelable="open" x-model="komplettScopeOpen">
   <div class="komplett-scope-head">
     <span class="komplett-scope-title" x-text="t('komplett.scope.title')"></span>
-    <button type="button" class="icon-btn icon-btn--ghost komplett-scope-close" @click="close()"
+    <button type="button" data-hotkey="cancel" class="icon-btn icon-btn--ghost komplett-scope-close" @click="close()"
             :data-tip="t('common.close')" :aria-label="t('common.close')">
       <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
     </button>
@@ -117,7 +117,7 @@
               x-text="t('komplett.scope.presetKatalog')"></button>
     </div>
     <div class="komplett-scope-confirm">
-      <button type="button" class="confirm-dialog-btn" @click="close()" x-text="t('common.cancel')"></button>
+      <button type="button" data-hotkey="cancel" class="confirm-dialog-btn" @click="close()" x-text="t('common.cancel')"></button>
       <button type="button" class="confirm-dialog-btn confirm-dialog-btn--primary"
               @click="startKomplettRun()"
               :disabled="komplettScopeLoading || komplettScopeCount().on === 0"

@@ -48,11 +48,11 @@
       </template>
     </div>
     <div class="figur-edit-actions">
-      <button type="button" class="primary" :disabled="figurEditBusy" @click="saveFigurEdit(f)">
+      <button type="button" data-hotkey="save" class="primary" :disabled="figurEditBusy" @click="saveFigurEdit(f)">
         <span x-show="figurEditBusy" class="spinner"></span>
         <span x-text="$app.t('common.save')"></span>
       </button>
-      <button type="button" :disabled="figurEditBusy" @click="cancelFigurEdit()" x-text="$app.t('common.cancel')"></button>
+      <button type="button" data-hotkey="cancel" :disabled="figurEditBusy" @click="cancelFigurEdit()" x-text="$app.t('common.cancel')"></button>
     </div>
     <p class="card-form-error" x-show="figurEditError" x-text="figurEditError"></p>
   </section>

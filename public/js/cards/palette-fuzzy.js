@@ -35,7 +35,45 @@ function normalizeMapped(s) {
 
 const WORD_BOUNDARY = /[\s\-_/.,:;()[\]{}]/;
 
+// Buchstabenfolge in Eingabe-Reihenfolge; bei mehreren Wörtern
+// gewinnt die Wortsuche, wenn sie besser passt («meier urs» → «Urs Meier»).
 export function fuzzyMatch(query, target) {
+  const seq = sequenceMatch(query, target);
+  const words = wordsMatch(queryWords(query), [target]);
+  if (!words) return seq;
+  return !seq || words.score < seq.score ? { score: words.score, indices: words.indices } : seq;
+}
+
+export function queryWords(query) {
+  return (query || '').trim().split(/\s+/).filter(Boolean);
+}
+
+// Mehrere Wörter in beliebiger Reihenfolge: jedes muss am Wortanfang eines der
+// Felder stehen. Feld 0 ist das Label — nur dessen Positionen gehen in
+// `indices`; Treffer in weiteren Feldern kosten `penalty`. null unter zwei
+// Wörtern oder sobald eines fehlt.
+export function wordsMatch(words, fields, penalty = 0) {
+  if (words.length < 2) return null;
+  let score = 0;
+  let inLabel = 0;
+  const indices = new Set();
+  for (const w of words) {
+    let best = null;
+    fields.forEach((f, i) => {
+      if (!hasWordPrefix(w, f)) return;
+      const m = sequenceMatch(w, f);
+      const s = m.score + (i ? penalty : 0);
+      if (!best || s < best.score) best = { score: s, indices: i ? [] : m.indices, label: !i };
+    });
+    if (!best) return null;
+    score += best.score;
+    if (best.label) inLabel++;
+    for (const i of best.indices) indices.add(i);
+  }
+  return { score, indices: [...indices].sort((a, b) => a - b), inLabel };
+}
+
+function sequenceMatch(query, target) {
   if (!query) return { score: 0, indices: [] };
   if (!target) return null;
   // Leerzeichen trennen nur Wörter der Eingabe, sie müssen nicht wörtlich im
@@ -81,6 +119,66 @@ export function fuzzyMatch(query, target) {
   }
   if (!best) return null;
   return { score: best.score, indices: [...new Set(best.indices.map(i => map[i]))] };
+}
+
+// Güte eines Treffers im Text: 'exact' (ganzer Text), 'word' (ganzes Wort bzw.
+// ganze Wortfolge), 'prefix' (Wortanfang), 'inner' (zusammenhängend mitten im
+// Wort) oder null (höchstens verstreute Buchstaben).
+export function matchKind(query, target) {
+  if (!query || !target) return null;
+  const q = normalize(query).trim();
+  const t = normalize(target).trim();
+  if (!q) return null;
+  if (t === q) return 'exact';
+  let kind = null;
+  for (let i = t.indexOf(q); i >= 0; i = t.indexOf(q, i + 1)) {
+    if (i > 0 && !WORD_BOUNDARY.test(t[i - 1])) { kind ||= 'inner'; continue; }
+    const end = i + q.length;
+    if (end === t.length || WORD_BOUNDARY.test(t[end])) return 'word';
+    kind = 'prefix';
+  }
+  return kind;
+}
+
+// Tippfehler-Treffer, erst ab TYPO_MIN_LENGTH Zeichen und nur als Rückfall,
+// wenn sonst nichts passt: Eingabe gegen den Anfang jedes Wortes (Trennzeichen
+// zählen nicht), ein Fehler erlaubt, ab TYPO_TWO_LENGTH zwei. Der erste
+// Buchstabe muss stimmen — sonst passt eine kurze Eingabe auf fast jedes Wort.
+export const TYPO_MIN_LENGTH = 5;
+const TYPO_TWO_LENGTH = 8;
+const SEPARATORS = new RegExp(WORD_BOUNDARY.source, 'g');
+
+export function typoMatch(query, target) {
+  if (!query || !target) return null;
+  const q = normalize(query).replace(SEPARATORS, '');
+  if (q.length < TYPO_MIN_LENGTH) return null;
+  const max = q.length >= TYPO_TWO_LENGTH ? 2 : 1;
+  const t = normalize(target);
+  let best = Infinity;
+  for (let i = 0; i < t.length; i++) {
+    if (t[i] !== q[0] || (i > 0 && !WORD_BOUNDARY.test(t[i - 1]))) continue;
+    const tail = t.slice(i).replace(SEPARATORS, '').slice(0, q.length + max);
+    if (tail.length >= q.length - max) best = Math.min(best, prefixDistance(q, tail));
+  }
+  return best <= max ? { score: best * 10 + t.length * 0.05, indices: [] } : null;
+}
+
+// Kleinster Abstand (Einfügen, Löschen, Ersetzen, Nachbarn vertauschen)
+// zwischen `q` und irgendeinem Anfang von `t`.
+function prefixDistance(q, t) {
+  let prev2 = null;
+  let prev = Array.from({ length: t.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= q.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= t.length; j++) {
+      const same = q[i - 1] === t[j - 1];
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (same ? 0 : 1));
+      if (i > 1 && j > 1 && q[i - 1] === t[j - 2] && q[i - 2] === t[j - 1]) cur[j] = Math.min(cur[j], prev2[j - 2] + 1);
+    }
+    prev2 = prev;
+    prev = cur;
+  }
+  return Math.min(...prev);
 }
 
 // Steht die Query zusammenhängend an einem Wortanfang des Targets? Gate für

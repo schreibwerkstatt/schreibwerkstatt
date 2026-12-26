@@ -39,7 +39,7 @@
 
     <div class="avatar-menu-divider"></div>
 
-    <button type="button" class="avatar-menu-item" role="menuitem" @click="showAvatarMenu = false; toggleShortcutsOverlay()">
+    <button type="button" data-hotkey="shortcuts" class="avatar-menu-item" role="menuitem" @click="showAvatarMenu = false; toggleShortcutsOverlay()">
       <span class="avatar-menu-item-label" x-text="t('shortcuts.title')"></span>
       <span class="avatar-menu-item-key">?</span>
     </button>

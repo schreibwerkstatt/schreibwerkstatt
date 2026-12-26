@@ -25,20 +25,20 @@ const HEAD = '#editor-card .page-head';
 // contenteditable des Bearbeitungsmodus — und das steht im DOM zuerst.
 const READ_SHEET = '#editor-card .page-view-wrap .page-content-view';
 
-// Der Ein-/Aus-Schalter steht im «Ansicht»-Menü der Edit-Toolbar und trägt
-// den Zustand in seiner Beschriftung (wie seine Geschwister dort): sichtbarer
-// Kopf → „ausblenden", verborgener → „einblenden". Aus den Locale-Dateien
+// Der Ein-/Aus-Schalter steht im «Ansicht»-Menü der Edit-Toolbar: feste
+// Beschriftung, der Zustand liegt in `aria-checked`. Aus den Locale-Dateien
 // gelesen statt hier kopiert.
 const DE = require(process.cwd() + '/public/js/i18n/de.json');
-const TIP_OFF = DE['headline.head.off'];
-const TIP_ON = DE['headline.head.on'];
+const HEAD_LABEL = DE['headline.head.on'];
 const VIEW_MENU = '.page-editor-toolbar__view';
 
 // Eintrag im «Ansicht»-Menü — öffnet das Menü, falls es zu ist.
-async function viewItem(page, label) {
+// `checked` grenzt auf den Zustand ein, den der Schalter gerade zeigen muss.
+async function viewItem(page, label, checked = null) {
   const trigger = page.locator(`${VIEW_MENU} button[aria-haspopup="menu"]`);
   if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click();
-  return page.locator(`${VIEW_MENU} [role="menuitemcheckbox"]`, { hasText: label });
+  const state = checked === null ? '' : `[aria-checked="${checked}"]`;
+  return page.locator(`${VIEW_MENU} [role="menuitemcheckbox"]${state}`, { hasText: label });
 }
 
 // Seite per Index öffnen (jeder Test auf eigener Seite — die Smoke-DB lebt über
@@ -199,7 +199,7 @@ test.describe('Notebook: Titel-Kopf des Beitrags', () => {
     // weiterhin für beide Modi — genau das prüft dieser Test, nur eben in der
     // Richtung, die es noch gibt: im Editor schalten, im Lesemodus nachsehen.
     await startEdit(page);
-    await (await viewItem(page, TIP_OFF)).click();
+    await (await viewItem(page, HEAD_LABEL, true)).click();
     await expect(page.locator(HEAD)).toBeHidden();
 
     // … und der Zustand überlebt den Rückweg in die Leseansicht.
@@ -209,11 +209,11 @@ test.describe('Notebook: Titel-Kopf des Beitrags', () => {
     // Der Knopf holt ihn zurück — MIT Inhalt. Die Anzeige-Wahl darf nie die
     // Lade-Bedingung gewesen sein.
     await startEdit(page);
-    await (await viewItem(page, TIP_ON)).click();
+    await (await viewItem(page, HEAD_LABEL, false)).click();
     await expect(page.locator(`${HEAD} #page-head-titel`)).toHaveValue('Ein Satz zu viel');
 
     // Wieder aus, und über den Reload hinweg aus (editorPrefs).
-    await (await viewItem(page, TIP_OFF)).click();
+    await (await viewItem(page, HEAD_LABEL, true)).click();
     await expect(page.locator(HEAD)).toBeHidden();
     await reboot(page);
     await selectSeededBook(page);
@@ -224,7 +224,7 @@ test.describe('Notebook: Titel-Kopf des Beitrags', () => {
     // Gegenprobe zum Reload: die Wahl liegt in den Editor-Prefs, nicht am
     // Beitrag, und lässt sich von dort wieder umlegen.
     await startEdit(page);
-    await (await viewItem(page, TIP_ON)).click();
+    await (await viewItem(page, HEAD_LABEL, false)).click();
     await stopEdit(page);
     await expect(page.locator(`${HEAD} .page-head__title`)).toBeVisible();
   });
@@ -336,8 +336,7 @@ test.describe('Notebook: Titel-Kopf des Beitrags', () => {
     await openPage(page, 0);
     await startEdit(page);
     // Menü offen, damit «verborgen» am Eintrag liegt und nicht am zugeklappten Menü.
-    await expect(await viewItem(page, TIP_OFF)).toBeHidden();
-    await expect(await viewItem(page, TIP_ON)).toBeHidden();
+    await expect(await viewItem(page, HEAD_LABEL)).toBeHidden();
     await expect(page.locator(`${VIEW_MENU} [role="menuitemcheckbox"]`).first()).toBeVisible();
   });
 

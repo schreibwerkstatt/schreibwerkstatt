@@ -19,7 +19,7 @@
   <!-- Globaler Zeitraum-Filter: Presets (30/90/365 T, alles) ODER freie Von/Bis-Auswahl.
        Jede Kachel trägt ein Geltungs-Tag (myStatsScope): „im Zeitraum" folgt dem Filter,
        „gesamt"/„aktuell"/„letzte 52 Wochen" nicht. Regeln: docs/my-stats.md. -->
-  <div class="mystats-range" x-show="!myStatsLoading && !myStatsError && myStatsHasContent" x-cloak>
+  <div class="mystats-range" x-show="!myStatsLoading && !myStatsError && myStatsShowGrid" x-cloak>
     <div class="btn-group">
       <template x-for="r in [{v:30,k:'30'},{v:90,k:'90'},{v:365,k:'365'},{v:0,k:'all'}]" :key="r.v">
         <button type="button" class="btn-compact"
@@ -45,7 +45,7 @@
   <p x-show="myStatsError" x-cloak class="card-form-error" x-text="myStatsError"></p>
   <p x-show="myStatsIsEmpty" x-cloak class="muted-msg" x-text="$app.t('mystats.empty')"></p>
 
-  <div class="overview-grid" x-show="!myStatsLoading && !myStatsError && myStatsHasContent">
+  <div class="overview-grid" x-show="!myStatsLoading && !myStatsError && myStatsShowGrid">
     <!-- HERO: Zeichen gross + Sekundär-Kennzahlen inline. Im Zeitraum = Netto-
          Bestandsdifferenz (inkl. Löschungen und Co-Autor:innen, ohne Importe). -->
     <template x-if="myStatsHasContent">
@@ -154,6 +154,9 @@
     <!-- Insight-Tiles (Lesbarkeit, Aufwand, Pro-Buch-Zeit) ausgelagert wg.
          250-LOC-Partial-Limit. display:contents-Wrapper → Tiles bleiben Grid-Kinder. -->
     <div id="partial-my-stats-insights"></div>
+
+    <!-- Fehlertypen, Neu/gestrichen, Schreibort. -->
+    <div id="partial-my-stats-work"></div>
 
     <!-- Pro-Buch-Ziele: geschriebener Umfang + Gesamtziel-Erreichung pro Buch. -->
     <div id="partial-my-stats-book-goals"></div>

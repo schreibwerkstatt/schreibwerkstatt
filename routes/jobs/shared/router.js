@@ -9,7 +9,7 @@ const { guardBook, sessionEmail, requireBook } = require('../../../lib/acl');
 const { setContext } = require('../../../lib/log-context');
 const {
   cancelJob, findActiveJobId, fmtTok, fmtDuration,
-  JOB_TYPE_LABELS, STATS_EXCLUDED_TYPES,
+  JOB_TYPE_LABELS, STATS_EXCLUDED_TYPES, NO_AI_JOB_TYPES,
 } = require('./jobs');
 
 // ── Shared-Router: Job-Status, Queue, Statistiken ─────────────────────────────
@@ -23,7 +23,7 @@ sharedRouter.get('/queue', (req, res) => {
 
 sharedRouter.get('/stats', (req, res) => {
   const userEmail = sessionEmail(req);
-  const { sql: excludedSql, values: excludedVals } = inClause(STATS_EXCLUDED_TYPES);
+  const { sql: excludedSql, values: excludedVals } = inClause([...STATS_EXCLUDED_TYPES, ...NO_AI_JOB_TYPES]);
   const bookId = toIntId(req.query.book_id);
   if (bookId) setContext({ book: bookId });
   const bookClause = bookId ? ' AND book_id = ?' : '';
@@ -39,7 +39,8 @@ sharedRouter.get('/stats', (req, res) => {
       MAX(CASE WHEN status = 'done' THEN ended_at ELSE NULL END) AS lastRun,
       AVG(CASE WHEN status = 'done' THEN tokens_in  ELSE NULL END) AS avgTokensIn,
       AVG(CASE WHEN status = 'done' THEN tokens_out ELSE NULL END) AS avgTokensOut,
-      SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END) AS errorCount
+      SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END) AS errorCount,
+      MIN(queued_at) AS firstRun
     FROM job_runs
     WHERE user_email = ?${bookClause} AND type NOT IN ${excludedSql}
     GROUP BY type
@@ -56,6 +57,8 @@ sharedRouter.get('/stats', (req, res) => {
     avgDuration:  r.avgDuration != null ? r.avgDuration : null,
     avgDurationFmt: fmtDuration(r.avgDuration),
     lastRun:      r.lastRun || null,
+    // Aeltester noch vorhandener Lauf — job_runs wird nach Frist geloescht.
+    firstRun:     r.firstRun || null,
     avgTokensIn:  r.avgTokensIn != null ? Math.round(r.avgTokensIn) : null,
     avgTokensOut: r.avgTokensOut != null ? Math.round(r.avgTokensOut) : null,
     avgTokensFmt: r.avgTokensIn != null

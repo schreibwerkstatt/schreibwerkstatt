@@ -62,7 +62,12 @@
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding: 12vh var(--space-lg) var(--space-lg);
+  /* Sichtbares Band (--palette-band-*, palette-card.js#_fitToVisibleBand): mit
+     offener Bildschirmtastatur kleiner als der Viewport. */
+  --palette-band-top: 0px;
+  --palette-gap-top: 12vh;
+  --palette-gap-bottom: var(--space-lg);
+  padding: calc(var(--palette-band-top) + var(--palette-gap-top)) var(--space-lg) var(--palette-gap-bottom);
 }
 .palette-panel {
   width: 100%;
@@ -73,25 +78,33 @@
   box-shadow: var(--shadow-lg);
   display: flex;
   flex-direction: column;
-  max-height: 70vh;
+  max-height: min(70vh, calc(var(--palette-band-height, 100vh) - var(--palette-gap-top) - var(--palette-gap-bottom)));
 }
-.palette-input {
-  width: 100%;
+/* Kopfzeile: Suchfeld + Schliessen-Knopf (nur am Handy sichtbar). Fokus-Signal ist
+   ihre Unterkante in --color-border-focus (Eingabefeld-Regel). */
+.palette-head {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--color-border);
+}
+.palette-head:focus-within { border-bottom-color: var(--color-border-focus); }
+/* `input.` vorne: (0,1,1) wie die generische input[type=text]-Regel in
+   card-form/form-elements.css, die sonst Rahmen, Radius und Innenabstand setzt. */
+input.palette-input {
+  flex: 1;
+  min-width: 0;
   padding: var(--space-14) var(--space-lg);
   font-size: var(--font-size-reading);
   border: none;
-  border-bottom: 1px solid var(--color-border);
+  border-radius: 0;
   background: transparent;
-  color: var(--color-text);
-  font-family: inherit;
-  border-radius: var(--radius-md) var(--radius-md) 0 0;
 }
 .palette-input::placeholder {
   color: var(--color-muted);
 }
-/* Fokus-Signal: Unterkante in --color-border-focus (Eingabefeld-Regel). */
-.palette-input:focus,
-.palette-input:focus-visible { outline: none; border-bottom-color: var(--color-border-focus); }
+/* Zwei Klassen: `.icon-btn--ghost` setzt selbst `display`. */
+.palette-head .palette-close { display: none; }
 .palette-list {
   overflow-y: auto;
   padding: var(--space-6) 0;
@@ -240,10 +253,19 @@
   /* Palette-Modal: Soft-Keyboard verdeckt sonst Panel. Wenig Padding-Top,
      volle vertikale Reichweite. Safe-Area für Notch/Home-Indicator. */
   .palette-overlay {
-    padding: 4vh var(--space-sm) max(var(--space-sm), env(safe-area-inset-bottom));
+    --palette-gap-top: max(var(--space-md), env(safe-area-inset-top, 0px));
+    --palette-gap-bottom: max(var(--space-sm), env(safe-area-inset-bottom, 0px));
+    padding-inline: var(--space-sm);
   }
   .palette-panel {
-    max-height: calc(100vh - 6vh - env(safe-area-inset-bottom, 0px));
+    max-height: calc(var(--palette-band-height, 100vh) - var(--palette-gap-top) - var(--palette-gap-bottom));
+  }
+  .palette-head .palette-close {
+    display: inline-flex;
+    flex: 0 0 auto;
+    width: 44px;
+    height: 44px;
+    margin-right: var(--space-xs);
   }
   .palette-item {
     padding: var(--space-md) var(--space-lg);

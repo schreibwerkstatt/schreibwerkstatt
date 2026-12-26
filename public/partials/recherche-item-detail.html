@@ -90,11 +90,11 @@
     <div x-show="formError" x-cloak class="card-status card-status--error" role="alert" x-text="formError"></div>
     <!-- Knoepfe, Reihenfolge und Ausrichtung wie im Anlegen- und im Quellen-Formular. -->
     <div class="research-detail__bar">
-      <button type="button" class="primary" @click="saveEdit(item)" :disabled="busy">
+      <button type="button" data-hotkey="save" class="primary" @click="saveEdit(item)" :disabled="busy">
         <span x-show="busy" class="spinner"></span>
         <span x-text="busy ? $app.t('common.saving') : $app.t('recherche.save')"></span>
       </button>
-      <button type="button" @click="cancelEdit()" :disabled="busy" x-text="$app.t('recherche.cancel')"></button>
+      <button type="button" data-hotkey="cancel" @click="cancelEdit()" :disabled="busy" x-text="$app.t('recherche.cancel')"></button>
     </div>
   </div>
   </template>

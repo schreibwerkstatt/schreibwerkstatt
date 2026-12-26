@@ -132,7 +132,7 @@
         <button type="button" class="btn-compact primary" @click="applyAssign()"
                 :disabled="!assignEmail || adminBooksBusy"
                 x-text="$app.t('admin.books.assignBtn')"></button>
-        <button type="button" class="btn-compact" @click="cancelAssign()"
+        <button type="button" data-hotkey="cancel" class="btn-compact" @click="cancelAssign()"
                 x-text="$app.t('common.cancel')"></button>
       </div>
     </div>

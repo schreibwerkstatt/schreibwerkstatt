@@ -28,7 +28,7 @@
       <button type="button" class="btn-compact danger" @click="applyBookMove()"
               :disabled="!bookMoveTarget || organizerSaving"
               x-text="$app.t('bookOrganizer.moveToBookConfirmLabel')"></button>
-      <button type="button" class="btn-compact" @click="cancelBookMove()"
+      <button type="button" data-hotkey="cancel" class="btn-compact" @click="cancelBookMove()"
               x-text="$app.t('common.cancel')"></button>
     </div>
   </div>

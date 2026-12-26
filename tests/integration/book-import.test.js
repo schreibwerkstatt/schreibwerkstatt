@@ -574,6 +574,7 @@ test('Werk-Round-Trip: Publikation, Plot, Share, KI-Ergebnis, Chat-Bild, Quelle 
   ins('INSERT INTO writing_time (user_email,book_id,date,seconds) VALUES (?,?,?,?)', OWNER, 962, '2026-05-29', 3600);
   ins(`INSERT INTO writing_sprints (user_email,book_id,started_at,ended_at,seconds,planned_seconds,chars_start,chars_end)
        VALUES (?,?,?,?,1500,1500,100,900)`, OWNER, 962, iso, iso);
+  ins('INSERT INTO writing_activity (user_email,book_id,date,source,chars_added,chars_removed,saves) VALUES (?,?,?,?,?,?,1)', OWNER, 962, '2026-05-29', 'focus', 700, 50);
   // Einreichung mit Fassung: die Fassung reist nicht mit (verlauf), der Verweis wird NULL.
   const snap = ins(`INSERT INTO book_snapshots (book_id,seq,content_json,created_at) VALUES (?,1,'{}',?)`, 962, iso);
   ins(`INSERT INTO book_submissions (book_id,recipient,kind,status,materials,sent_on,snapshot_id)
@@ -645,6 +646,8 @@ test('Werk-Round-Trip: Publikation, Plot, Share, KI-Ergebnis, Chat-Bild, Quelle 
   assert.equal(one('SELECT seconds FROM writing_time WHERE book_id = ?', nb).seconds, 3600);
   const sprint = one('SELECT * FROM writing_sprints WHERE book_id = ?', nb);
   assert.deepEqual([sprint.user_email, sprint.chars_end - sprint.chars_start], [OWNER, 800]);
+  const activity = one("SELECT * FROM writing_activity WHERE book_id = ? AND source = 'focus'", nb);
+  assert.deepEqual([activity.user_email, activity.chars_added, activity.chars_removed], [OWNER, 700, 50]);
   const sub = one('SELECT * FROM book_submissions WHERE book_id = ?', nb);
   assert.deepEqual([sub.recipient, sub.materials, sub.sent_on, sub.snapshot_id], ['Agentur Nord', '["expose"]', '2026-05-01', null]);
   const stashRows = db.prepare('SELECT page_id, user_email, html FROM book_stash WHERE book_id = ? ORDER BY id').all(nb);

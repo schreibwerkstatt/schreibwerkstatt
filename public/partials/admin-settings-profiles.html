@@ -195,9 +195,9 @@
           </label>
 
           <div class="admin-settings-actions">
-            <button type="button" @click="adminProfilesSave()" :disabled="adminProfilesSaving || !adminProfilesForm.name"
+            <button type="button" data-hotkey="save" @click="adminProfilesSave()" :disabled="adminProfilesSaving || !adminProfilesForm.name"
                     x-text="adminProfilesSaving ? $app.t('common.saving') : $app.t('common.save')"></button>
-            <button type="button" @click="adminProfilesCancel()" x-text="$app.t('common.cancel')"></button>
+            <button type="button" data-hotkey="cancel" @click="adminProfilesCancel()" x-text="$app.t('common.cancel')"></button>
           </div>
         </fieldset>
       </div>

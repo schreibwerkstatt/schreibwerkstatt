@@ -181,7 +181,9 @@ export function computeVocabTrend(historyRows, todayLocal = new Date()) {
   const latest = latestSnapshotPerBook(historyRows);
   const refIso = localIsoDaysAgo(TREND_REF_DAYS, new Date(todayLocal));
   const past = snapshotPerBookOnOrBefore(historyRows, refIso);
-  const common = commonBookIds(latest, past);
+  // Nur Buecher mit Messwert an BEIDEN Stichtagen: NULL (noch nicht gescannt) ist keine 0.
+  const measured = (m) => new Map([...m].filter(([, r]) => r.unique_words != null));
+  const common = commonBookIds(measured(latest), measured(past));
   const sumVocab = (map, onlyIds = null) => {
     let s = 0;
     for (const [id, r] of map) if (!onlyIds || onlyIds.has(id)) s += Number(r.unique_words) || 0;

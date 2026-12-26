@@ -21,10 +21,10 @@
       <div class="card-actions card-actions--grouped">
         <!-- Undo/Redo (max 10 Schritte; Kern cards/board-history.js, Records
              book/recherche/history.js) — Liste und Status-Board teilen sie. -->
-        <button type="button" class="icon-btn icon-btn--ghost" @click="historyUndo()"
+        <button type="button" data-hotkey="undo" class="icon-btn icon-btn--ghost" @click="historyUndo()"
                 :disabled="!_undoStack.length || busy"
                 :data-tip="$app.withHotkey($app.t('recherche.history.undoTip'), 'undo')" :aria-label="$app.t('recherche.history.undo')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#undo"/></svg></button>
-        <button type="button" class="icon-btn icon-btn--ghost" @click="historyRedo()"
+        <button type="button" data-hotkey="redo" class="icon-btn icon-btn--ghost" @click="historyRedo()"
                 :disabled="!_redoStack.length || busy"
                 :data-tip="$app.withHotkey($app.t('recherche.history.redoTip'), 'redo')" :aria-label="$app.t('recherche.history.redo')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#redo"/></svg></button>
         <button type="button" class="icon-btn icon-btn--ghost" x-show="$store.config.researchChatEnabled" :class="{ 'is-active': researchChatOpen }"

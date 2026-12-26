@@ -68,13 +68,13 @@
       <button type="button" class="dock-btn dock-btn--sub tts-dock-btn tts-dock-btn--sub"
               x-show="$store.tts.playing"
               :data-tip="t('tts.prev')" :aria-label="t('tts.prev')"
-              @click="prevTtsProof()">
+              data-hotkey="arrowPrev" @click="prevTtsProof()">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-first"/></svg>
       </button>
       <button type="button" class="dock-btn dock-btn--sub tts-dock-btn tts-dock-btn--sub"
               x-show="$store.tts.playing"
               :data-tip="t('tts.skip')" :aria-label="t('tts.skip')"
-              @click="skipTtsProof()">
+              data-hotkey="arrowNext" @click="skipTtsProof()">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-last"/></svg>
       </button>
       <!-- Stoppen (nur wenn aktiv). -->
@@ -90,7 +90,7 @@
               :class="{ 'is-reading': $store.tts.playing && !$store.tts.paused }"
               :data-tip="!$store.tts.playing ? t('tts.listenHint') : ($store.tts.paused ? t('tts.resume') : t('tts.pause'))"
               :aria-label="!$store.tts.playing ? t('tts.listen') : ($store.tts.paused ? t('tts.resume') : t('tts.pause'))"
-              @click="toggleTtsProof()">
+              :data-hotkey="$store.tts.playing ? 'ttsToggle' : null" @click="toggleTtsProof()">
         <svg class="icon" aria-hidden="true"><use :href="`/icons.svg#${!$store.tts.playing ? 'headphones' : ($store.tts.paused ? 'play' : 'pause')}`"/></svg>
       </button>
     </div>

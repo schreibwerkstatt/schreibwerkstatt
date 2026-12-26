@@ -15,7 +15,7 @@ import {
   cleanContentArtefacts,
   collapseEmptyBlocks,
   stripTrailingEmptyBlocks,
-} from '../../utils.js';
+} from '../../utils/html.js';
 
 export {
   stripFocusArtefacts,

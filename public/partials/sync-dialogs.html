@@ -25,7 +25,7 @@
               <span class="badge" :class="'badge--remote-' + prov.card.pushDialog.remoteState"
                     x-text="t('sync.remote.' + prov.card.pushDialog.remoteState)"></span>
             </template>
-            <button type="button" class="icon-btn icon-btn--ghost" @click="close()" :data-tip="t('common.close')" :aria-label="t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+            <button type="button" data-hotkey="cancel" class="icon-btn icon-btn--ghost" @click="close()" :data-tip="t('common.close')" :aria-label="t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
           </div>
 
           <div class="dialog-shell__body">
@@ -72,7 +72,7 @@
           </div>
 
           <div class="dialog-shell__actions confirm-dialog-actions">
-            <button type="button" class="confirm-dialog-btn confirm-dialog-btn--cancel" @click="close()" x-text="t('common.cancel')"></button>
+            <button type="button" data-hotkey="cancel" class="confirm-dialog-btn confirm-dialog-btn--cancel" @click="close()" x-text="t('common.cancel')"></button>
             <template x-if="prov.card.pushDialogCanPublish()">
               <button type="button" class="confirm-dialog-btn"
                       :disabled="!!prov.card.pushDialog.loading || !prov.card.pushDialog.scheduleAt"
@@ -108,7 +108,7 @@
       <div class="dialog-shell__inner">
         <div class="dialog-shell__head">
           <span class="card-title" :id="'sync-conflict-title-' + prov.key" x-text="t(prov.key + '.conflict.title')"></span>
-          <button type="button" class="icon-btn icon-btn--ghost" @click="close()" :data-tip="t('common.close')" :aria-label="t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+          <button type="button" data-hotkey="cancel" class="icon-btn icon-btn--ghost" @click="close()" :data-tip="t('common.close')" :aria-label="t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
         </div>
         <template x-if="!prov.card.conflictData">
           <div class="dialog-shell__body"><div x-skeleton="3"></div></div>
@@ -132,7 +132,7 @@
           </div>
         </template>
         <div class="dialog-shell__actions confirm-dialog-actions" x-show="prov.card.conflictData">
-          <button type="button" class="confirm-dialog-btn confirm-dialog-btn--cancel" @click="close()" x-text="t('common.cancel')"></button>
+          <button type="button" data-hotkey="cancel" class="confirm-dialog-btn confirm-dialog-btn--cancel" @click="close()" x-text="t('common.cancel')"></button>
           <button type="button" class="confirm-dialog-btn" @click="prov.card.resolveConflict('remote')"
                   x-text="t(prov.key + '.conflict.takeRemote')"></button>
           <button type="button" class="confirm-dialog-btn" @click="prov.card.resolveConflict('app')"

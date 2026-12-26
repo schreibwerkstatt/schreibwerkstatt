@@ -1,6 +1,5 @@
-#!/usr/bin/env node
 'use strict';
-// PostToolUse-Hook (Edit|Write|MultiEdit): erinnert an die drift-gateten
+// Teil von post-edit-checks.js: erinnert an die drift-gateten
 // Folge-Artefakte, die laut CLAUDE.md im selben Commit mitgepflegt werden
 // muessen — sonst wird der zugehoerige Drift-Test in CI rot bzw. eine Metrik
 // erscheint nie in Home Assistant. Reine Reminder (kein Auto-Regen), weil
@@ -21,21 +20,11 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const ROOT = path.resolve(__dirname, '..', '..');
+const REPO_ROOT = path.resolve(__dirname, '..', '..');
 
-let raw = '';
-process.stdin.setEncoding('utf8');
-process.stdin.on('data', (chunk) => { raw += chunk; });
-process.stdin.on('end', () => {
-  let fp = '';
-  try {
-    fp = (JSON.parse(raw || '{}').tool_input || {}).file_path || '';
-  } catch {
-    process.exit(0);
-  }
-  if (!fp) process.exit(0);
-
-  const p = fp.split(path.sep).join('/');
+/** Erinnerung als Text oder null. `rel` ist repo-relativ. */
+function checkFile(rel, ROOT = REPO_ROOT) {
+  const p = '/' + rel;
   const reminders = [];
 
   if (/\/db\/migrations\.js$/.test(p)) {
@@ -132,8 +121,7 @@ process.stdin.on('end', () => {
     );
   }
 
-  if (reminders.length) {
-    console.log('[drift-reminder] ' + reminders.join('\n'));
-  }
-  process.exit(0);
-});
+  return reminders.length ? '[drift-reminder] ' + reminders.join('\n') : null;
+}
+
+module.exports = { checkFile };

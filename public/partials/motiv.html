@@ -18,9 +18,9 @@
     <div class="card-header-aside">
       <div class="card-actions card-actions--grouped">
         <!-- Undo/Redo (Kern cards/board-history.js, Records book/motiv/history.js) -->
-        <button type="button" class="icon-btn icon-btn--ghost" @click="historyUndo()" :disabled="!canUndo()"
+        <button type="button" data-hotkey="undo" class="icon-btn icon-btn--ghost" @click="historyUndo()" :disabled="!canUndo()"
                 :data-tip="$app.withHotkey($app.t('motiv.history.undoTip'), 'undo')" :aria-label="$app.t('motiv.history.undo')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#undo"/></svg></button>
-        <button type="button" class="icon-btn icon-btn--ghost" @click="historyRedo()" :disabled="!canRedo()"
+        <button type="button" data-hotkey="redo" class="icon-btn icon-btn--ghost" @click="historyRedo()" :disabled="!canRedo()"
                 :data-tip="$app.withHotkey($app.t('motiv.history.redoTip'), 'redo')" :aria-label="$app.t('motiv.history.redo')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#redo"/></svg></button>
         <span class="action-sep" aria-hidden="true"></span>
         <!-- Buendel 1: die KI-/Index-Laeufe (Brainstorm, Motiverkennung). Buendel 2: Ansichts-Steuerung des Graphen.
@@ -100,14 +100,14 @@
     <div class="motiv-toolbar-group" @keydown="$editKeys($event, { save: () => addTheme(), cancel: () => { newThemeName = '' } })">
       <input type="text" class="motiv-add-input" x-model="newThemeName" data-spellcheck="spelling"
              :placeholder="$app.t('motiv.theme.namePlaceholder')" @keydown.enter="$enter($event, () => addTheme())">
-      <button type="button" class="btn-compact" @click="addTheme()" :disabled="busy || !newThemeName.trim()" x-text="$app.t('motiv.theme.add')"></button>
+      <button type="button" data-hotkey="save" class="btn-compact" @click="addTheme()" :disabled="busy || !newThemeName.trim()" x-text="$app.t('motiv.theme.add')"></button>
     </div>
     <div class="motiv-toolbar-group" @keydown="$editKeys($event, { save: () => addMotif(), cancel: () => { newMotifName = '' } })">
       <input type="text" class="motiv-add-input" x-model="newMotifName" data-spellcheck="spelling"
              :placeholder="$app.t('motiv.motif.namePlaceholder')" @keydown.enter="$enter($event, () => addMotif())">
       <div class="motiv-theme-select" x-data="combobox($app.t('motiv.motif.themeOptional'), $app.t('motiv.noTheme'))"
            x-modelable="value" x-model="newMotifThemeId" x-effect="options = themeOptions()"></div>
-      <button type="button" class="btn-compact" @click="addMotif()" :disabled="busy || !newMotifName.trim()" x-text="$app.t('motiv.motif.add')"></button>
+      <button type="button" data-hotkey="save" class="btn-compact" @click="addMotif()" :disabled="busy || !newMotifName.trim()" x-text="$app.t('motiv.motif.add')"></button>
     </div>
   </div>
 

@@ -149,3 +149,23 @@ test('Feste Label-Kombinationen: Geräte, Jobs im Speicher und beendete Läufe',
     jobs.delete('m1');
   }
 });
+
+test('KI-Samples: cloud-Feld nach Provider, Profil und globalem Schalter', () => {
+  const appSettings = require('../../lib/app-settings');
+  const aiProfiles = require('../../db/ai-profiles');
+  const ins = db.prepare(`INSERT INTO ai_cost_ledger (ts, user_email, source, type, provider, model, tokens_in, tokens_out, usd, source_ref)
+                          VALUES (?,?,?,?,?,?,?,?,?,?)`);
+  const rows = [['ollama', 'm-ollama'], ['embed', 'm-embed'], ['openai-compat', 'm-hosted'],
+                ['openai-compat', 'm-retired'], ['fremd', 'm-fremd']];
+  rows.forEach(([p, m], i) => ins.run('2000-01-01T00:00:00.000Z', 'a@x.test', 'job', 'chat', p, m, 1, 1, 0, `cloud${i}`));
+  aiProfiles.createProfile({ name: 'Hosted', provider: 'openai-compat', model: 'm-hosted', cloud: true });
+
+  const flags = () => Object.fromEntries(collectMetricsJson().metrics
+    .find(m => m.name === 'sw_tokens_in_total').samples.map(s => [s.labels.model, s.cloud]));
+  assert.deepStrictEqual(flags(), {
+    'claude-x': true, 'm-ollama': false, 'm-embed': false, 'm-hosted': true, 'm-retired': false, 'm-fremd': undefined,
+  });
+  appSettings.set('ai.openai-compat.cloud', true);
+  assert.strictEqual(flags()['m-retired'], true, 'ohne Profil gilt der globale Schalter');
+  assert.doesNotMatch(collectMetrics(), /cloud=/, 'kein Prometheus-Label');
+});

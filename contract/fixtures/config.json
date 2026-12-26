@@ -7,7 +7,7 @@
   "status": 200,
   "response": {
     "clientContract": {
-      "api": 18,
+      "api": 22,
       "editorApi": 1
     },
     "languagetool": {
@@ -22,6 +22,9 @@
         "threshold": 0.015,
         "maxSegmentS": 30
       }
+    },
+    "user": {
+      "email": "autor@test.dev"
     },
     "userSettings": {
       "locale": "de",

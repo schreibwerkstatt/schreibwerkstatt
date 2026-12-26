@@ -10,13 +10,14 @@ import { sameData } from '../utils/same-data.js';
 import { computeWritingTimeGrid, computeStreakStats, secondsByDate, computeWeekdayPattern, computeDerived,
          computeMilestones, computeReadability, computeWeeklyDelta, computePerBookTime, computeEffortSplit,
          computeVolumeDelta, computeGoalAttainment, computeBookGoals, computeWeekdayGoalRate,
-         filterByWindow, resolveWindow, importedTotals, autoGranularity, isoDaysBetween } from './my-stats-compute.js';
+         filterByWindow, resolveWindow, autoGranularity, isoDaysBetween } from './my-stats-compute.js';
 import { computeVolumeByCategory } from './my-stats-category.js';
 import { myStatsTrendMethods } from './my-stats-trends-methods.js';
 import { myStatsChartMethods } from './my-stats-chart-methods.js';
 import { seriesColor } from './chart-style.js';
 import { memoMethods } from './card-memo.js';
 import { openBookSettingsTab } from '../book/book-settings/open-tab.js';
+import { myStatsWorkMethods } from './my-stats-work-methods.js';
 import { myStatsJobsState, myStatsJobsMethods } from './my-stats-jobs-methods.js';
 
 // Meilenstein-Label-Keys pro Kategorie (Wert via {n} interpoliert).
@@ -27,22 +28,35 @@ const MILESTONE_LABELS = {
   books:      'mystats.milestone.books',
 };
 
+const arr = (v) => (Array.isArray(v) ? v : []);
+// Antwort von /me/profile-stats-history → Karten-State (ein Ort für Startwert,
+// Laden, stillen Abgleich und Fehlerfall).
+const historyState = (h) => ({
+  myStatsHistory: arr(h.history),
+  myStatsWriting: arr(h.writing),
+  myStatsWritingOthers: arr(h.writing_others),
+  myStatsLektorat: arr(h.lektorat),
+  myStatsSessions: arr(h.sessions),
+  myStatsHoursByDay: arr(h.hours),       // Tageszeit je App-Tag
+  myStatsSprints: arr(h.sprints),
+  // Messsprache je Buch ({ book_id: 'de'|'en' }) — Lesbarkeit wird je Sprache gemittelt.
+  myStatsLanguages: (h.languages && typeof h.languages === 'object') ? h.languages : {},
+  myStatsFindings: arr(h.findings),      // Fehlertypen je Tag
+  myStatsCheckedWords: arr(h.checked_words), // Textmenge der Erstprüfungen je Tag
+  myStatsActivity: arr(h.activity),      // Textarbeit je Tag, Quelle, Gerät
+  myStatsActivitySince: h.activity_since || null, // ab hier genau erfasst (null = alles)
+});
+
 export function registerMyStatsCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
   window.Alpine.data('myStatsCard', () => ({
     ...myStatsTrendMethods,
     ...myStatsChartMethods,
     ...myStatsJobsMethods,
+    ...myStatsWorkMethods,
     ...myStatsJobsState(),
     myStatsData: null,
-    myStatsHistory: [],
-    myStatsWriting: [],
-    myStatsLektorat: [],
-    myStatsSessions: [],
-    myStatsHoursByDay: [],   // /me/profile-stats-history `hours` (Tageszeit je App-Tag)
-    myStatsSprints: [],      // /me/profile-stats-history `sprints` (Kachel Sprints)
-    // Messsprache je Buch ({ book_id: 'de'|'en' }) — Lesbarkeit wird je Sprache gemittelt.
-    myStatsLanguages: {},
+    ...historyState({}),
     myStatsMetric: 'chars',
     myStatsStreakMode: 'activity', // 'activity' | 'goal' — Streak-Heatmap-Faerbung
     // Globaler Zeitraum-Filter (steuert die ganze Karte). Preset-Tage
@@ -56,12 +70,8 @@ export function registerMyStatsCard() {
     myStatsLoading: false,
     myStatsError: '',
     // Leerzustand des Entwicklungs-Charts: '' | 'noData' (nichts im Zeitraum) |
-    // 'noHistory' (noch kein Nacht-Snapshot) | 'loadError' (Verlauf nicht
-    // ladbar). Gesetzt von renderMyStatsChart().
+    // 'noHistory' (noch kein Nacht-Snapshot). Gesetzt von renderMyStatsChart().
     myStatsChartEmpty: '',
-    // /me/profile-stats-history fehlgeschlagen: der Chart zeigt einen Fehler
-    // statt des Leerzustands „füllt sich nachts".
-    myStatsHistoryError: false,
     _memos: {},
     _lifecycle: null,
 
@@ -98,29 +108,14 @@ export function registerMyStatsCard() {
           fetch('/me/profile-stats', { credentials: 'same-origin' }),
           fetch('/me/profile-stats-history', { credentials: 'same-origin' }),
         ]);
-        if (!statsR.ok) throw new Error('HTTP ' + statsR.status);
-        this.myStatsData = await statsR.json();
-        this.myStatsHistoryError = !histR.ok;
-        if (!histR.ok) console.error('[myStats load] Verlauf: HTTP ' + histR.status);
-        const hist = histR.ok ? await histR.json() : {};
-        this.myStatsHistory = Array.isArray(hist.history) ? hist.history : [];
-        this.myStatsWriting = Array.isArray(hist.writing) ? hist.writing : [];
-        this.myStatsLektorat = Array.isArray(hist.lektorat) ? hist.lektorat : [];
-        this.myStatsSessions = Array.isArray(hist.sessions) ? hist.sessions : [];
-        this.myStatsHoursByDay = Array.isArray(hist.hours) ? hist.hours : [];
-        this.myStatsSprints = Array.isArray(hist.sprints) ? hist.sprints : [];
-        this.myStatsLanguages = (hist.languages && typeof hist.languages === 'object') ? hist.languages : {};
+        // Ohne Verlauf wären Zuwachs, Serien und Prognose 0 statt unbekannt.
+        const bad = [statsR, histR].find(r => !r.ok);
+        if (bad) throw new Error('HTTP ' + bad.status);
+        Object.assign(this, historyState(await histR.json()), { myStatsData: await statsR.json() });
       } catch (e) {
         console.error('[myStats load]', e);
         this.myStatsError = window.__app.t('mystats.loadError');
-        this.myStatsData = null;
-        this.myStatsHistory = [];
-        this.myStatsWriting = [];
-        this.myStatsLektorat = [];
-        this.myStatsSessions = [];
-        this.myStatsHoursByDay = [];
-        this.myStatsSprints = [];
-        this.myStatsLanguages = {};
+        Object.assign(this, historyState({}), { myStatsData: null });
       } finally {
         this.myStatsLoading = false;
       }
@@ -136,22 +131,11 @@ export function registerMyStatsCard() {
           fetch('/me/profile-stats-history', { credentials: 'same-origin' }),
         ]);
         if (!statsR.ok || !histR.ok) return;
-        const data = await statsR.json();
-        const hist = await histR.json();
-        const next = {
-          myStatsData: data,
-          myStatsHistory: Array.isArray(hist.history) ? hist.history : [],
-          myStatsWriting: Array.isArray(hist.writing) ? hist.writing : [],
-          myStatsLektorat: Array.isArray(hist.lektorat) ? hist.lektorat : [],
-          myStatsSessions: Array.isArray(hist.sessions) ? hist.sessions : [],
-          myStatsHoursByDay: Array.isArray(hist.hours) ? hist.hours : [],
-          myStatsSprints: Array.isArray(hist.sprints) ? hist.sprints : [],
-          myStatsLanguages: (hist.languages && typeof hist.languages === 'object') ? hist.languages : {},
-        };
+        const next = { myStatsData: await statsR.json(), ...historyState(await histR.json()) };
         const changed = Object.keys(next).filter(k => !sameData(next[k], this[k]));
         if (!changed.length) return;
         for (const k of changed) this[k] = next[k];
-        this.myStatsHistoryError = false;
+        this.myStatsError = '';
         this._memos = {};
         this.$nextTick(() => requestAnimationFrame(() => this.renderMyStatsChart()));
       } catch (e) {
@@ -167,6 +151,12 @@ export function registerMyStatsCard() {
     get myStatsHasContent() {
       const d = this.myStatsData;
       return !!d && ((Number(d.chars) || 0) > 0 || (Number(d.writing_seconds) || 0) > 0);
+    },
+
+    // Raster sichtbar: eigener Inhalt — oder eigene Arbeit in fremden Büchern
+    // (Mitautorin ohne eigenes Buch: Sprints und Textarbeit sind ihre).
+    get myStatsShowGrid() {
+      return this.myStatsHasContent || this.myStatsSprints.length > 0 || this.myStatsActivity.length > 0;
     },
 
     // Memo-Helper (cards/card-memo.js); Reset bei jedem Daten-Reload via this._memos = {} in loadMyStats().
@@ -306,20 +296,7 @@ export function registerMyStatsCard() {
     },
     myStatsDerived() {
       const win = this._winWriting();
-      // Tempo = Zeichen pro Schreibstunde IM Zeitraum: Volumen-Delta / gefilterte Sekunden.
-      // Ohne Zeitraum: Bestand minus Import-Zuwachs (ein Import ist kein Tempo).
-      const data = this.myStatsWindowActive
-        ? { chars: this.myStatsVolume().chars, writing_seconds: this._sumSeconds(win) }
-        : this._myStatsNetData();
-      return this._memo('derived', [data?.chars, data?.writing_seconds, win], () =>
-        computeDerived(data, win));
-    },
-    _myStatsNetData() {
-      const d = this.myStatsData;
-      return this._memo('netData', [d, this.myStatsHistory], () => {
-        if (!d) return d;
-        return { ...d, chars: Math.max(0, (Number(d.chars) || 0) - importedTotals(this.myStatsHistory).chars) };
-      });
+      return this._memo('derived', [win], () => computeDerived(win));
     },
 
     // Signatur der Buchnamen (Root-Buchliste) — Memo-Dep fuer Ergebnisse mit
@@ -332,7 +309,7 @@ export function registerMyStatsCard() {
     // `books` zaehlt dort nur Buecher mit Inhalt (books_detail).
     myStatsMilestones() {
       return this._memo('milestones', [this.myStatsData, this.myStatsWriting], () =>
-        computeMilestones(this.myStatsData, computeDerived(this.myStatsData, this.myStatsWriting)));
+        computeMilestones(this.myStatsData, computeDerived(this.myStatsWriting)));
     },
 
     get myStatsHasRhythm() {
@@ -492,6 +469,7 @@ export function registerMyStatsCard() {
     myStatsGoalStatusLabel(row) {
       const t = window.__app.t;
       if (row.status === 'reached') return t('mystats.bookGoals.reached');
+      if (row.status === 'finished') return t('mystats.bookGoals.finished');
       if (row.status === 'overdue') return t('mystats.bookGoals.overdue');
       if (row.status === 'due')     return window.__app.tn('mystats.bookGoals.due', row.daysRemaining);
       if (row.status === 'open')    return t('mystats.bookGoals.open');
@@ -580,7 +558,7 @@ export function registerMyStatsCard() {
     },
 
     get myStatsIsEmpty() {
-      return !this.myStatsLoading && !this.myStatsError && !this.myStatsHasContent;
+      return !this.myStatsLoading && !this.myStatsError && !this.myStatsShowGrid;
     },
   }));
 }

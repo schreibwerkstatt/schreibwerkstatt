@@ -8,7 +8,7 @@
   <div class="card-section-head">
     <span class="sources-form-title"
           x-text="srcEditingId === 'new' ? $app.t('sources.form.newTitle') : $app.t(srcEditingReadonly ? 'sources.form.viewTitle' : 'sources.form.editTitle')"></span>
-    <button type="button" class="icon-btn icon-btn--ghost" @click="cancelSourceEdit()"
+    <button type="button" data-hotkey="cancel" class="icon-btn icon-btn--ghost" @click="cancelSourceEdit()"
             :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
   </div>
 
@@ -212,11 +212,11 @@
   <p class="card-form-hint" x-show="!srcEditingReadonly && !srcCanSave() && !srcFormError" x-cloak x-text="$app.t('sources.form.identityHint')"></p>
 
   <div class="sources-form-actions">
-    <button type="button" class="primary" x-show="!srcEditingReadonly" @click="saveSource()" :disabled="!srcCanSave()">
+    <button type="button" data-hotkey="save" class="primary" x-show="!srcEditingReadonly" @click="saveSource()" :disabled="!srcCanSave()">
       <span x-show="sourcesBusy" class="spinner"></span>
       <span x-text="sourcesBusy ? $app.t('common.saving') : $app.t('common.save')"></span>
     </button>
     <!-- Schreibschutz: nur das × oben rechts, kein Text-Knopf «Schliessen». -->
-    <button type="button" x-show="!srcEditingReadonly" @click="cancelSourceEdit()" x-text="$app.t('common.cancel')"></button>
+    <button type="button" data-hotkey="cancel" x-show="!srcEditingReadonly" @click="cancelSourceEdit()" x-text="$app.t('common.cancel')"></button>
   </div>
 </div>

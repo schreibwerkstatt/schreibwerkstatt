@@ -14,7 +14,7 @@ import {
   barDataset, calendarAxisLabel, calendarTooltipLabel, categoryAxis, chartOptions, chartPalette,
   compactTick, crosshairPlugin, lineDataset, refLineDataset, seriesColor, valueAxis, withAlpha,
 } from './chart-style.js';
-import { bucketizeIso, bucketRange, aggregateByBucket, carryForwardTotals, withLiveToday } from './my-stats-compute.js';
+import { bucketizeIso, bucketRange, aggregateByBucket, carryForwardTotals, withLiveToday, rowsWithMetric } from './my-stats-compute.js';
 
 
 // Chart-Metriken: content aus book_stats_history (Summe pro Tag), writing aus
@@ -123,14 +123,14 @@ export const myStatsChartMethods = {
     const byBook = this.myStatsChartMode === 'byBook';
     const cumulative = this.myStatsCumulative && isTime;
 
-    // Leerzustand: Verlauf nicht ladbar → Fehler; ohne jede Snapshot-Historie
+    // Leerzustand: ohne jede Snapshot-Historie
     // (Buecher da, Nacht-Sync noch nicht gelaufen) ein eigener Hinweis, sonst
     // „keine Daten im Zeitraum".
-    if (this.myStatsHistoryError) { this.myStatsChartEmpty = 'loadError'; return; }
     if (!isTime && !this.myStatsHistory.length) { this.myStatsChartEmpty = 'noHistory'; return; }
 
     // Inhalts-Metriken: Snapshots plus Live-Punkt fuer heute (withLiveToday).
-    const history = isTime ? null : withLiveToday(this.myStatsHistory, this.myStatsData?.books_detail, localIsoDate());
+    const history = isTime ? null
+      : rowsWithMetric(withLiveToday(this.myStatsHistory, this.myStatsData?.books_detail, localIsoDate()), metric);
     // Quelle vereinheitlichen auf { book_id, date, raw }.
     const src = isTime ? timeSrc : history;
     let rows = src.map(r => ({ book_id: r.book_id, date: r.recorded_at || r.date, raw: r }));

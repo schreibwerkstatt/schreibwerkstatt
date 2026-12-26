@@ -4,7 +4,7 @@
 // abstützt.
 
 import { getActiveEditorContainer } from './active-editor.js';
-import { localIsoDate } from '../../utils.js';
+import { localIsoDate } from '../../utils/date.js';
 
 const COUNTER_DEBOUNCE_MS = 220;
 const DAILY_BASELINE_KEY = 'focus.dailyBaseline';

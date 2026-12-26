@@ -1,14 +1,14 @@
 ---
 description: Versionsnummer erhöhen + Git-Tag + GitHub-Release erstellen
 argument-hint: "[patch|minor|major|x.y.z]  (Default: patch)"
-allowed-tools: Bash(git:*), Bash(gh:*), Bash(npm run version:sync), Bash(npm run sw:manifest), Bash(npm run squash:regen), Bash(npm run test:unit), Bash(npm run test:ci), Bash(npm run check:clients:*), Read, Write
+allowed-tools: Bash(git:*), Bash(gh:*), Bash(npm run version:sync), Bash(npm run sw:manifest), Bash(npm run squash:regen), Bash(npm run test:unit), Bash(npm run test:ci), Bash(npm run check:clients:*), Bash(npm run test:affected:*), Bash(node --test:*), Bash(find:*), Skill(code-review), AskUserQuestion, Read, Edit, Write
 ---
 
 Du führst einen Release der App durch. SSoT der Version ist die Datei `VERSION` im Projektroot; `package.json#version` folgt via `npm run version:sync`. Zu **jeder** Version gehören Release-Notizen in `changelog/<version>.json` — die App zeigt sie den Usern unter **Hilfe → Neuigkeiten** ([changelog/README.md](../../changelog/README.md)).
 
 Bump-Argument: `$ARGUMENTS` (leer = `patch`).
 
-**Ein Release endet immer gepusht.** Commit, Tag, `git push` und GitHub-Release gehören zum Befehl — sie sind nicht optional und werden nicht zurückgestellt. Ein Lauf, der nur `VERSION` hochzählt und den Tree liegen lässt, ist ein fehlgeschlagener Lauf. **Es wird nicht nachgefragt** — weder für die Release-Notizen noch sonst. Der Lauf hält nur an, wenn ein Schritt fehlschlägt oder die Änderungslage nicht eindeutig ist (Schritt 9); andernfalls läuft er von Schritt 1 bis zum Abschlussbericht in einem Zug durch.
+**Ein Release endet immer gepusht.** Commit, Tag, `git push` und GitHub-Release gehören zum Befehl — sie sind nicht optional und werden nicht zurückgestellt. Ein Lauf, der nur `VERSION` hochzählt und den Tree liegen lässt, ist ein fehlgeschlagener Lauf. **Nachgefragt wird nur zu Review-Befunden, die du nicht selbst einarbeiten kannst** (Schritt 4b), und bei unklarer Änderungslage (Schritt 9) — nicht für die Release-Notizen und nicht für den Push. Sonst hält der Lauf nur an, wenn ein Schritt fehlschlägt; andernfalls läuft er von Schritt 1 bis zum Abschlussbericht in einem Zug durch.
 
 ## Offener Release
 
@@ -18,13 +18,27 @@ Ein `release: v…`-Commit, der vor `origin/main` liegt und noch in keinem `v*`-
 
 1. **Gibt es überhaupt etwas zu releasen?** Letzten Tag bestimmen (`git describe --tags --abbrev=0`), dann `git status --porcelain` und `git rev-list --count <letzterTag>..HEAD` lesen. Sind **beide leer bzw. 0** — keine Commits seit dem letzten Release (weder lokal noch schon gepusht) und keine Änderungen im Working Tree —, gibt es nichts zu releasen: **sofort abbrechen**, nichts bumpen, nichts schreiben, und knapp melden («Nichts zu releasen: HEAD = `<letzterTag>`, Tree sauber»). Kein Wartungs-Release für einen unveränderten Stand.
    Sonst: **Der gesamte Working Tree wird mit dem Release committet** — egal was drin liegt. Es darf nur kein laufender Merge/Rebase-Konflikt (ungemergte Pfade) vorliegen; falls doch: abbrechen und melden.
-2. Aktuelle Version aus `VERSION` lesen. **Abgleich mit dem letzten Tag** (`git describe --tags --abbrev=0`): steht `VERSION` bereits über dem letzten Tag, hat ein früherer Lauf abgebrochen, bevor er committen/taggen konnte. Dann **nicht erneut bumpen** — diesen Stand als `<neueVersion>` übernehmen, fehlende Release-Notizen nachschreiben und ab Schritt 10 normal weiterfahren.
+2. Aktuelle Version aus `VERSION` lesen. **Abgleich mit dem letzten Tag** (`git describe --tags --abbrev=0`): steht `VERSION` bereits über dem letzten Tag, hat ein früherer Lauf abgebrochen, bevor er committen/taggen konnte. Dann **nicht erneut bumpen** — diesen Stand als `<neueVersion>` übernehmen, das Code-Review samt Befunden (Schritte 4a und 4b) erledigen, fehlende Release-Notizen nachschreiben und ab Schritt 10 normal weiterfahren.
 3. Neue Version berechnen:
    - `patch` → letzte Stelle +1 (1.2.3 → 1.2.4)
    - `minor` → mittlere +1, Patch auf 0 (1.2.3 → 1.3.0)
    - `major` → erste +1, Rest auf 0 (1.2.3 → 2.0.0)
    - Explizites `x.y.z` → genau dieser Wert (Semver-Format validieren).
 4. Sicherstellen, dass der Tag `v<neueVersion>` noch nicht existiert (`git tag -l`). Falls doch: abbrechen und melden.
+
+## Code-Review (vor dem Bump)
+
+4a. Alles prüfen, was dieser Release ausliefert: die Commits seit dem letzten Tag **und** den Working Tree samt neuer Dateien. Vor dem Bump, damit ein Abbruch nichts Halbfertiges hinterlässt.
+   - Startzeit merken (`date +%FT%T`), dann den Skill `code-review` aufrufen (nicht das PR-Plugin `code-review:code-review`; Stufe immer angeben, nie `max`/`ultra`), mit ausgeschriebenem Umfang: `medium the working tree of this checkout compared to tag v<letzteVersion>: git diff v<letzteVersion> plus all untracked files from git ls-files --others --exclude-standard; not the v<letzteVersion> commit itself. Also read the unchanged code that depends on the changes (callers, importers, consumers of changed routes, events, DB columns, i18n keys, CSS classes and partials, mirrored client/server logic) and report what the changes break there; do not review unrelated unchanged code`. **Why:** ein blosses `v<letzteVersion>` liest das Review als «prüfe diesen Commit» und prüft den alten Release. Danach abgleichen, ob es den ganzen Umfang gesehen hat: `git diff --stat v<letzteVersion>` plus `git ls-files --others --exclude-standard`. Befunde in unveränderten Dateien zählen, wenn eine Änderung sie auslöst; hängt keiner der Befunde an einer Änderung aus dieser Liste, hat es den falschen Umfang geprüft ⇒ wiederholen. Fehlende Code-Dateien selbst lesen; reine Doku, Tests und generierte Dateien (`public/sw-manifest.js`, `db/squashed-schema.js`) brauchen kein Review.
+   - Jeden Befund am Code nachprüfen (Aufrufer lesen, Fehlerfall nachstellen), bevor er zählt. Was sich nicht bestätigt, fällt weg.
+   - Lief das Review nicht oder nicht zu Ende: abbrechen und melden — kein Review ist kein Grün.
+
+4b. **Jeder bestätigte Befund wird vor dem Bump eingearbeitet oder dem User vorgelegt** — auch ein leichter. Keiner landet nur als Notiz im Abschlussbericht.
+   - **Selbst einarbeiten**, wenn Ursache und richtiges Verhalten eindeutig sind und der Fix klein und örtlich bleibt. Weg wie bei jedem Fehler: roter Test, Fix, Geschwisterstellen suchen, `npm run test:affected -- <dateien>`. In stabilisierten Modulen gilt zusätzlich [docs/stabilisiert.md](../../docs/stabilisiert.md) samt Sonderprüfung.
+   - **Fragen** (`AskUserQuestion`, alle offenen Befunde gebündelt, Empfehlung zuerst), wenn einer dieser Punkte zutrifft: mehrere vertretbare Lösungen oder eine Produktentscheidung; grösserer Umbau, Migration oder Eingriff in den Client-Vertrag; Verdacht, der sich weder belegen noch ausräumen lässt; eine andere Sitzung arbeitet gerade an der Datei (frische mtime, `ListAgents`). Je Befund: Auslöser, Folge für den User, Datei:Zeile, und als Optionen die Lösungswege sowie «so releasen».
+   - **Schwere Befunde** (Textverlust oder falsch gespeicherter Text, Lücke bei Rechten oder Datenschutz, Absturz, kaputte Migration, eine Hauptfunktion geht nicht mehr) gehen nie ungefixt hinaus, ausser der User entscheidet es ausdrücklich. Ohne Antwort oder Fix ⇒ abbrechen.
+   - Fehler, die schon im letzten Release steckten, nur melden; ist einer schwer, fragen.
+   - Den Diff der eigenen Fixes danach selbst gegenlesen; ein zweites volles Review braucht es nicht. Entscheidet sich der User für «so releasen», kommt der Befund mit diesem Vermerk in den Abschlussbericht.
 
 ## Version setzen
 
@@ -61,6 +75,7 @@ Schritt 11 committet den **gesamten** Tree — auch Fremdarbeit, die nicht durch
 
 ## Durchführung
 
+10e. **Nach dem Review geänderter Code?** Parallele Sitzungen schreiben während des Testlaufs weiter: `find server.js logger.js lib routes db public scripts -name vendor -prune -o -type f -newermt "<Startzeit aus 4a>" -print`. Für jede Treffer-Datei, die nicht aus diesem Lauf stammt (`public/sw-manifest.js`, Schema-Regen, eigene Fixes aus 4b), den Diff lesen und Befunde nach 4b behandeln; die Tests dazu haben ihn womöglich nicht gesehen — betroffene mit `node scripts/affected-tests.js <datei> …` nachfahren. Rot ⇒ abbrechen. Wird hier noch Code geändert, `npm run sw:manifest` und `npm run test:ci` (Schritt 10d) wiederholen.
 11. **Gesamten** Working Tree stagen: `git add -A` (inkl. `VERSION`, `package.json` + `changelog/<neueVersion>.json`).
 11a. **Datenleck-Sperre — das Repo ist öffentlich.** `git add -A` nimmt alles mit, was keine `.gitignore`-Regel trifft; so landete einmal eine Prod-DB-Kopie mit Nutzerdaten in einem Release. Darum vor dem Commit:
     - `git diff --cached --diff-filter=A --stat` lesen: jede **neu hinzukommende** Datei muss einem Commit seit dem letzten Release zuzuordnen oder offensichtlich Code/Doku/Test sein. Unbekannte Datei, Binärdatei, Datenexport, Backup, Log ⇒ **abbrechen**, `git restore --staged <datei>` und beim User nachfragen.
@@ -85,6 +100,6 @@ Schritt 11 committet den **gesamten** Tree — auch Fremdarbeit, die nicht durch
 
 ## Abschluss
 
-Melde knapp: alte → neue Version, Anzahl Release-Notizen, Commit-Hash, Tag, die URL des erstellten GitHub-Releases und das Ergebnis des Client-Gates (Schritt 10c: Kontaktstellen je Client, BERÜHRT-Stellen falls vorhanden). Erwähne, dass die Notizen den Usern beim nächsten Laden unter **Hilfe → Neuigkeiten** erscheinen (mit Punkt am „?"-Knopf, bis sie gelesen sind).
+Melde knapp: alte → neue Version, Anzahl Release-Notizen, Commit-Hash, Tag, die URL des erstellten GitHub-Releases und das Ergebnis des Client-Gates (Schritt 10c: Kontaktstellen je Client, BERÜHRT-Stellen falls vorhanden). Dazu das Code-Review (Schritt 4a): was geprüft wurde, welche Befunde eingearbeitet sind (Datei:Zeile, ein Satz) und welche der User so freigegeben hat, oder «keine Befunde». Erwähne, dass die Notizen den Usern beim nächsten Laden unter **Hilfe → Neuigkeiten** erscheinen (mit Punkt am „?"-Knopf, bis sie gelesen sind).
 
 Bei jedem Fehlschlag eines Schritts **stoppen** und den Stand berichten — mit der Angabe, was schon committet/gepusht/getaggt ist und was fehlt, damit der nächste Lauf dort aufsetzt. Kein `gh release create` ohne gepushten Tag, und kein „mache ich später" für Commit oder Push.

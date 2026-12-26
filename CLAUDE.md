@@ -41,6 +41,8 @@ Diese Regeln setzt ein Hook ([.claude/settings.json](.claude/settings.json), [sc
 | Regel | Durchsetzung | Volltext |
 |---|---|---|
 | Kein Roh-SQL-Write auf `pages`/`chapters`/`books` ausserhalb der Facade | `style-guard.js` warnt | oben, „Immer gültig" |
+| Geschriebene Datei ist syntaktisch gültig (JS, JSON) — auch per Bash (`sed`, Python, Heredoc) geschrieben | `post-edit-checks.js` (führt alle Datei-Prüfungen dieser Tabelle aus) | [docs/testing.md](docs/testing.md#claude-code-hooks) |
+| Fehlender Import/Export, vergessenes `await`, doppelte Methode, Zuweisung an `const` | `stop-run-unit-tests.js` (Turn-Ende) + CI | [docs/testing.md](docs/testing.md#import-gate-und-test-inventar) |
 | Jeder String in `de.json` **und** `en.json` | `i18n-check.js` | oben, „Immer gültig" |
 | Zähl-Texte nur über `tn()`/`pluralKey` (`<key>` + `<key>One`), Anzeige-Texte sortiert nur `compareText` | [i18n-plural.test.mjs](tests/unit/i18n-plural.test.mjs) + [compare-text-single-place.test.mjs](tests/unit/compare-text-single-place.test.mjs) | [docs/i18n.md](docs/i18n.md#zähl-texte) |
 | Tastenkürzel im Text nur als `{kbd:mod+Z}`, im Overlay nur `kbdKey()` (Mac ⌘/⌥, sonst Strg/Alt) | [kbd-format.test.mjs](tests/unit/kbd-format.test.mjs) + [hotkey-tips.test.mjs](tests/unit/hotkey-tips.test.mjs) | [docs/i18n.md](docs/i18n.md#tastenkürzel-im-text) |
@@ -125,8 +127,9 @@ Zusätzlich: **eine Regel steht an genau einem Ort.** Wandert sie in eine versch
 
 `npm test` = Import-Gate → Unit → Integration → E2E → Smoke; einzeln `npm run test:imports` / `test:unit` / `test:integration` / `test:e2e` / `test:smoke`. Welche Suite wann, Import-Gate, Mock-AI, Fallen: [docs/testing.md](docs/testing.md).
 
-- **Die volle Unit-Suite nicht selbst starten — das macht der Stop-Hook.** Während der Arbeit nur die betroffenen Dateien: `node --test tests/unit/<datei>.test.mjs`. **Why:** mehrere Sessions teilen sich den Gast; parallele Volläufe enden in OOM-Kills.
+- **Die volle Unit-Suite nicht selbst starten — das macht der Stop-Hook.** Während der Arbeit nur die betroffenen Dateien: `npm run test:affected -- <geänderte Datei> …` findet und fährt sie (nennt auch die Browser-Specs), einzeln `node --test tests/unit/<datei>.test.mjs`. **Why:** mehrere Sessions teilen sich den Gast; parallele Volläufe enden in OOM-Kills.
 - **Nach Modul-Splits `npm run test:imports`** — ein vergessener Import ist syntaktisch gültig und wirft erst beim Aufruf.
+- **Fehler beheben: erst zeigen, dann ändern.** Ursache an Datei:Zeile mit konkretem Input belegen, einen Test schreiben, der **rot** ist, dann der Fix; danach nach demselben Muster an anderen Stellen suchen und sie nennen. Ein Prod-Fehler beginnt mit `npm run glitchtip` und dem Prod-Log, nicht mit einer Vermutung. **Why:** ein Fix ohne roten Test behebt oft nur das Symptom, und Geschwisterstellen bleiben kaputt.
 - **Neue Karte ⇒ `npm run test:smoke`** — öffnet jede Karte aus `EXCLUSIVE_CARDS` in der echten App.
 - **Bei grösseren UI-Änderungen** (Editor, Fokus-Modus, Scroll-/Selection-Verhalten, Lektorat-Flow) vor dem Commit `npm test`. Schlägt etwas fehl, Ursache klären statt Tests anpassen.
 - **Invariante an CSS-Höhenkette, Overlay-Geometrie oder echtem Template-Baum** ⇒ Test nach `tests/e2e-app/`, nicht ins Fixture-Harness; neue Geometrie-Tests einmal mutationsprüfen.

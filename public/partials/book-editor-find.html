@@ -22,11 +22,11 @@
                   ? $app.t('find.counter', { i: findIndex + 1, n: findMatches.length })
                   : $app.t('find.noMatches'))
               : ''"></span>
-      <button type="button" class="find-btn" @click="findPrev()"
+      <button type="button" data-hotkey="findPrev" class="find-btn" @click="findPrev()"
               :disabled="findMatches.length === 0"
               :data-tip="$app.withHotkey($app.t('find.prev'), 'findPrev')" :aria-label="$app.t('find.prev')">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-up"/></svg></button>
-      <button type="button" class="find-btn" @click="findNext()"
+      <button type="button" data-hotkey="findNext" class="find-btn" @click="findNext()"
               :disabled="findMatches.length === 0"
               :data-tip="$app.withHotkey($app.t('find.next'), 'findNext')" :aria-label="$app.t('find.next')">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-down"/></svg></button>
@@ -58,12 +58,12 @@
              @keydown.escape.stop="closeFind()"
              :placeholder="$app.t('find.replacePlaceholder')"
              :aria-label="$app.t('find.replacePlaceholder')">
-      <button type="button" class="find-btn find-btn--text"
+      <button type="button" data-hotkey="replace" class="find-btn find-btn--text"
               @click="replaceCurrent()"
               :disabled="findMatches.length === 0"
               :data-tip="$app.withHotkey($app.t('find.replace'), 'replace')"
               x-text="$app.t('find.replace')"></button>
-      <button type="button" class="find-btn find-btn--text"
+      <button type="button" data-hotkey="replaceAll" class="find-btn find-btn--text"
               @click="replaceAll()"
               :disabled="findMatches.length === 0"
               :data-tip="$app.withHotkey($app.t('find.replaceAll'), 'replaceAll')"

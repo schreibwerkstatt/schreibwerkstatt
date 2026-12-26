@@ -3,7 +3,7 @@
         x-data="modal()" x-modelable="open" x-model="shortcutsOpen">
   <div class="shortcuts-header">
     <span class="shortcuts-title" x-text="t('shortcuts.title')"></span>
-    <button type="button" class="icon-btn icon-btn--ghost shortcuts-close" @click="close()" :data-tip="t('common.close')" :aria-label="t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+    <button type="button" data-hotkey="cancel" class="icon-btn icon-btn--ghost shortcuts-close" @click="close()" :data-tip="t('common.close')" :aria-label="t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
   </div>
 
     <div class="shortcuts-section">
@@ -55,6 +55,14 @@
       <div class="shortcuts-row">
         <span class="shortcuts-keys"><kbd>E</kbd> / <kbd x-text="kbdKey('cmdCtrl')"></kbd>+<kbd>E</kbd></span>
         <span class="shortcuts-desc" x-text="t('shortcuts.item.editToggle')"></span>
+      </div>
+      <div class="shortcuts-row">
+        <span class="shortcuts-keys"><kbd>J</kbd> / <kbd x-text="kbdKey('alt')"></kbd>+<kbd x-text="kbdKey('pgdn')"></kbd></span>
+        <span class="shortcuts-desc" x-text="t('shortcuts.item.sectionNext')"></span>
+      </div>
+      <div class="shortcuts-row">
+        <span class="shortcuts-keys"><kbd>K</kbd> / <kbd x-text="kbdKey('alt')"></kbd>+<kbd x-text="kbdKey('pgup')"></kbd></span>
+        <span class="shortcuts-desc" x-text="t('shortcuts.item.sectionPrev')"></span>
       </div>
       <div class="shortcuts-row">
         <span class="shortcuts-keys"><kbd x-text="kbdKey('cmdCtrl')"></kbd>+<kbd>S</kbd></span>

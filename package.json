@@ -1,6 +1,6 @@
 {
   "name": "schreibwerkstatt",
-  "version": "7.5.9",
+  "version": "7.6.0",
   "description": "Schreibwerkstatt — Schreiben, Lektorat und Buchanalyse mit KI",
   "license": "AGPL-3.0-or-later",
   "main": "server.js",
@@ -18,6 +18,7 @@
     "test": "npm run test:imports && npm run test:unit && npm run test:integration && npm run test:e2e && npm run test:smoke",
     "test:imports": "node scripts/check-imports.js",
     "test:unit": "sh scripts/test-unit.sh",
+    "test:affected": "node scripts/affected-tests.js",
     "test:integration": "node scripts/test-db-setup.js && DB_FSYNC=off node --test --test-concurrency=${TEST_CONCURRENCY:-4} \"tests/integration/*.test.js\"",
     "test:e2e": "playwright test",
     "test:smoke": "node scripts/smoke-parallel.js",

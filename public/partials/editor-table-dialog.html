@@ -139,7 +139,7 @@
               @click="removeTable()" x-text="$app.t('editor.table.remove')"></button>
       <span class="dialog-shell__spacer"></span>
       <button type="button" class="confirm-dialog-btn confirm-dialog-btn--cancel" @click="closeTableDialog()" x-text="$app.t('common.cancel')"></button>
-      <button type="button" class="confirm-dialog-btn confirm-dialog-btn--primary" :disabled="!tableEditing && tableIsEmpty()"
+      <button type="button" data-hotkey="save" class="confirm-dialog-btn confirm-dialog-btn--primary" :disabled="!tableEditing && tableIsEmpty()"
               @click="applyTable()"
               x-text="$app.t(tableEditing ? 'common.save' : 'editor.table.insert')"></button>
     </div>

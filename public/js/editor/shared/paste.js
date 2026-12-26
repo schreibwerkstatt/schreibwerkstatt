@@ -6,11 +6,16 @@
 // Quellen-Chips und Querverweise, fremde Apps bekommen weder Inline-Styles noch
 // Lektorat-Marks, Editor-UI oder Laufzeit-Attribute.
 
-import { sanitizePasteHtml } from '../../utils.js';
+import { sanitizePasteHtml } from '../../utils/html.js';
 import { stripLektoratMarks } from './html-clean.js';
 import { isCiteEl } from '../../sources/cite-html.js';
 import { isXrefEl } from '../../xrefs/xref-html.js';
 import { TODO_TEXT_SEL } from './todo-html.js';
+
+// Klartext der Zwischenablage mit einheitlichem Zeilenende. Text aus Windows-Apps
+// trägt `\r\n`; Chromium schluckt das `\r` bei `insertText`, WebKit behält es als
+// unsichtbares Zeichen im Text.
+const clipText = (cd) => (cd.getData('text/plain') || '').replace(/\r\n?/g, '\n');
 
 // Behandelt ein Paste-Event komplett: preventDefault, Sanitize, Insert.
 // Rückgabe: true wenn etwas eingefügt wurde, false bei leerem Clipboard.
@@ -25,7 +30,7 @@ export function handleEditorPaste(e, { tables = false } = {}) {
   if (!cd) return false;
   e.preventDefault();
 
-  const plain = cd.getData('text/plain') || '';
+  const plain = clipText(cd);
   // Kopie aus dem Editor selbst (Notebook ausserhalb des Fokusmodus): die
   // Struktur-Fassung mit Abbildung, Diagramm und Checkbox-Liste.
   const own = tables ? cd.getData(EDITOR_CLIP_TYPE) : '';
@@ -59,7 +64,7 @@ export function handleEditorPastePlain(e) {
   const cd = e.clipboardData;
   if (!cd) return false;
   e.preventDefault();
-  const plain = cd.getData('text/plain') || '';
+  const plain = clipText(cd);
   if (!plain) return false;
   document.execCommand('insertText', false, plain);
   return true;

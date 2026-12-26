@@ -1,11 +1,11 @@
-#!/usr/bin/env node
 'use strict';
-// PostToolUse-Hook (Edit|Write|MultiEdit): warnt sofort, wenn eine gerade
+// Teil von post-edit-checks.js: warnt sofort, wenn eine gerade
 // bearbeitete Datei den Kategorie-LOC-Cap aus CLAUDE.md („File-Limits /
 // Modularitaet") reisst — bevor loc-limits.test.mjs in CI rot wird.
 //   • public/js/**.js       → Cap 600
 //   • public/partials/*.html → Cap 250
 //   • public/css/**.css      → Cap 600
+//   • lib|routes|db/**.js, server.js, public/sw.js → Cap 600
 // Grandfathering: die gepinnten Ceilings der Altlasten werden LIVE aus
 // tests/unit/loc-limits.test.mjs geparst (einzige Quelle, kein Drift). Eine
 // allowlisted Datei warnt nur, wenn sie ueber ihr Ceiling waechst (Ratsche).
@@ -14,7 +14,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const ROOT = path.resolve(__dirname, '..', '..');
+const REPO_ROOT = path.resolve(__dirname, '..', '..');
 
 // LOC == physische Zeilen, deckungsgleich mit `wc -l` (Schluss-Newline abziehen).
 // Muss mit loc() in loc-limits.test.mjs uebereinstimmen.
@@ -25,11 +25,11 @@ function loc(src) {
 }
 
 // Gepinnte Altlast-Ceilings aus dem Test ziehen — Set-Gleichheit mit der Ratsche.
-function loadCeilings() {
+function loadCeilings(ROOT) {
   const map = new Map();
   try {
     const test = fs.readFileSync(path.join(ROOT, 'tests', 'unit', 'loc-limits.test.mjs'), 'utf8');
-    const re = /'(public\/[^']+)':\s*(\d+)/g;
+    const re = /'([\w-]+\/[^']+)':\s*(\d+)/g;
     let m;
     while ((m = re.exec(test))) map.set(m[1], Number(m[2]));
   } catch { /* Test fehlt → nur Caps pruefen */ }
@@ -40,34 +40,26 @@ function category(rel) {
   if (/^public\/js\/.+\.js$/.test(rel)) return { label: 'JS-Modul', cap: 600 };
   if (/^public\/partials\/[^/]+\.html$/.test(rel)) return { label: 'HTML-Partial', cap: 250 };
   if (/^public\/css\/.+\.css$/.test(rel)) return { label: 'CSS-File', cap: 600 };
+  if (rel === 'db/migrations.js') return null; // append-only, siehe `exclude` im Test
+  if (/^(?:lib|routes|db)\/.+\.js$/.test(rel) || rel === 'server.js' || rel === 'public/sw.js') {
+    return { label: 'Server-/Einstiegs-Modul', cap: 600 };
+  }
   return null;
 }
 
-let raw = '';
-process.stdin.setEncoding('utf8');
-process.stdin.on('data', (chunk) => { raw += chunk; });
-process.stdin.on('end', () => {
-  let fp = '';
-  try {
-    fp = (JSON.parse(raw || '{}').tool_input || {}).file_path || '';
-  } catch {
-    process.exit(0);
-  }
-  if (!fp) process.exit(0);
-
-  const abs = path.resolve(fp);
-  const rel = path.relative(ROOT, abs).split(path.sep).join('/');
+/** Warnung als Text oder null. `rel` ist repo-relativ. */
+function checkFile(rel, ROOT = REPO_ROOT) {
   const cat = category(rel);
-  if (!cat) process.exit(0);
+  if (!cat || /(^|\/)vendor\//.test(rel)) return null;
 
   let n;
   try {
-    n = loc(fs.readFileSync(abs, 'utf8'));
+    n = loc(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
   } catch {
-    process.exit(0); // Datei (noch) nicht lesbar → still
+    return null; // Datei (noch) nicht lesbar → still
   }
 
-  const ceilings = loadCeilings();
+  const ceilings = loadCeilings(ROOT);
   const msgs = [];
 
   if (ceilings.has(rel)) {
@@ -85,6 +77,7 @@ process.stdin.on('end', () => {
     );
   }
 
-  if (msgs.length) console.log('[loc-limit] ' + msgs.join('\n'));
-  process.exit(0);
-});
+  return msgs.length ? '[loc-limit] ' + msgs.join('\n') : null;
+}
+
+module.exports = { checkFile };

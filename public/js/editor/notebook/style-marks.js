@@ -305,8 +305,12 @@ export function pruneStyleMarksAtCaret(marks) {
   const off = sel.focusOffset;
   // Abstand in Zeichen zwischen zwei Punkten = 0? Der Caret kann als Element-
   // Position (<p>, Offset = Kindzahl) neben dem Textknoten stehen.
+  // Läuft je Taste über alle Marken: liegt schon im Start- oder End-Textknoten
+  // Text dazwischen, entscheidet das ohne `toString()` über die ganze Strecke.
   const gap = document.createRange();
   const adjacent = (sn, so, en, eo) => {
+    if (sn === en) { if (sn.nodeType === 3) return so === eo; }
+    else if ((sn.nodeType === 3 && so < sn.length) || (en.nodeType === 3 && eo > 0)) return false;
     gap.setStart(sn, so);
     gap.setEnd(en, eo);
     return gap.toString() === '';

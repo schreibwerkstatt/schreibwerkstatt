@@ -26,7 +26,7 @@
                 :aria-label="$app.t('bookEditor.btn.outline')">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#list"/></svg>
         </button>
-        <button type="button" class="icon-btn icon-btn--ghost" @click="openFind()"
+        <button type="button" data-hotkey="find" class="icon-btn icon-btn--ghost" @click="openFind()"
                 :data-tip="$app.withHotkey($app.t('bookEditor.btn.findTitle'), 'find')"
                 :aria-label="$app.t('bookEditor.btn.find')">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#search"/></svg>
@@ -42,7 +42,7 @@
                 :data-tip="$app.tn('share.openCommentsTitle', commentOpenCount)"></span>
         </span>
         <span class="icon-btn-badge-wrap">
-          <button type="button" class="icon-btn icon-btn--ghost icon-btn--success" @click="saveAllDirty()"
+          <button type="button" data-hotkey="save" class="icon-btn icon-btn--ghost icon-btn--success" @click="saveAllDirty()"
                   :disabled="saveAllRunning || dirtyCount === 0"
                   :data-tip="saveAllRunning ? $app.t('bookEditor.btn.saveAllProgress', { done: saveAllDone, total: saveAllTotal }) : $app.withHotkey($app.t('bookEditor.btn.saveAllTitle'), 'save')"
                   :aria-label="$app.t('bookEditor.btn.saveAll')">

@@ -36,8 +36,8 @@
         <span class="overview-consistency-label"
               x-text="$app.t('mystats.bestDay') + ', ' + myStatsDateLabel(myStatsDerived().bestDayDate)"></span>
       </div>
-      <div class="overview-consistency-item" x-show="myStatsDerived().paceCharsPerHour > 0">
-        <span class="overview-consistency-value" x-text="$app.t('mystats.pace', { n: _myStatsFmt(myStatsDerived().paceCharsPerHour) })"></span>
+      <div class="overview-consistency-item" x-show="myStatsPace() > 0" :data-tip="$app.t('mystats.paceTip')">
+        <span class="overview-consistency-value" x-text="$app.t('mystats.pace', { n: _myStatsFmt(myStatsPace()) })"></span>
         <span class="overview-consistency-label" x-text="$app.t('mystats.paceLabel')"></span>
       </div>
     </div>

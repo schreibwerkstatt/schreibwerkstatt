@@ -8,6 +8,7 @@
 //   - echte Block-Kollision → 409 PAGE_CONFLICT + `merge_conflicts: [bid]`, nichts geschrieben
 //   - ohne `base_html` → 409 wie bisher, kein `merge_conflicts`
 //   - verschachtelte Blöcke gleichen Tags (Liste in Liste) mergen als EIN Block
+//   - geklonte `data-bid` (Enter im Client) → alle Absätze bleiben
 //   - der gemergte Write merkt sich die Save-Kennung nur für den Replay: eine
 //     Wiederholung schreibt nichts, ein Nachfolger mergt erneut (nie «eigen»)
 
@@ -147,6 +148,24 @@ test('Block-Kollision: 409 mit merge_conflicts, nichts geschrieben', async () =>
   assert.equal(r.json.server_updated_at, foreign.updated_at);
   const cur = await srv.api('GET', `/content/pages/${pageId}`);
   assert.match(cur.json.html, /Drei aus dem Browser\./);
+});
+
+test('geklonte data-bid nach Enter: kein Absatz geht verloren', async () => {
+  await foreignWrite(BASE.replace('Drei.', 'Drei, im Browser geändert.'));
+  const clone = (t) => `<p data-bid="b0000000000000b1">${t}</p>`;
+  const local = BASE.replace(clone('Eins.'), clone('Eins.') + clone('Neu 1.') + clone('Neu 2.'));
+  const r = await srv.api('PUT', `/content/pages/${pageId}`, { html: local, base_html: BASE, expected_updated_at: T0 });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(r.json.merged, true);
+  assert.match(r.json.html, /Eins\..*Neu 1\..*Neu 2\..*Drei, im Browser geändert\./s);
+  // Nächster Push auf der gesendeten Basis (Android nach `merged`): die Dubletten
+  // darin treffen die inzwischen vergebenen Server-IDs.
+  const r2 = await srv.api('PUT', `/content/pages/${pageId}`, {
+    html: local.replace('Neu 2.', 'Neu 2, weiter.'), base_html: local, expected_updated_at: T0,
+  });
+  assert.equal(r2.status, 200, JSON.stringify(r2.json));
+  const noBid = (h) => h.replace(/ data-bid="[^"]*"/g, '');
+  assert.equal(noBid(r2.json.html), noBid(r.json.html).replace('Neu 2.', 'Neu 2, weiter.'));
 });
 
 test('ohne base_html bleibt der 409 wie bisher', async () => {

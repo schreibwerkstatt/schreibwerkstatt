@@ -39,6 +39,7 @@ export function registerUserSettingsCard() {
     userSettingsDefaultBuchtyp: '',
     userSettingsFocusGranularity: 'paragraph',
     userSettingsNameAutocomplete: false,
+    userSettingsShortcutHints: true,
     userSettingsStyleMarks: normalizeStyleMarkPrefs(null),
     // Bücher, in denen Schreibhilfen übersteuert sind (GET /me/books/writing-aids):
     // [{ book_id, writing_aids }].

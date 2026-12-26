@@ -11,6 +11,11 @@
   color: var(--color-muted);
   white-space: nowrap;
 }
+/* Schmale Fenster: der Stand steht im Status-Panel; im Kopf bräche er die
+   Aktionen in eine eigene Zeile um. */
+@media (max-width: 959.98px) {
+  .komplett-last-run { display: none; }
+}
 .komplett-status-laststamp {
   font-size: var(--font-size-micro);
   color: var(--color-muted);

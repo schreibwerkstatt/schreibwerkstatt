@@ -139,7 +139,7 @@
                :placeholder="$app.t('admin.users.password.placeholder')"
                :disabled="adminUsersPasswordBusy === adminUsersPasswordEmail"
                @keydown.enter="$enter($event, () => adminUsersPasswordValue && adminUsersPasswordBusy !== adminUsersPasswordEmail && adminUsersPasswordSave())">
-        <button type="button" @click="adminUsersPasswordSave()"
+        <button type="button" data-hotkey="save" @click="adminUsersPasswordSave()"
                 :disabled="!adminUsersPasswordValue || adminUsersPasswordBusy === adminUsersPasswordEmail"
                 x-text="$app.t('common.save')"></button>
         <button type="button" @click="adminUsersPasswordEmail = null; adminUsersPasswordValue = ''"

@@ -117,24 +117,16 @@ test('computeWeekdayPattern: ohne Zeitraum ab dem ersten Schreibtag, heute zaehl
   assert.equal(computeWeekdayPattern(rows, '2026-06-01', '2026-06-30', new Date('2026-06-10T12:00:00'))[4].occurrences, 1);
 });
 
-test('computeDerived: Tagesschnitt, bester Tag, Tempo', () => {
-  const data = { chars: 36000, writing_seconds: 7200 }; // 2 h reine Schreibzeit
+test('computeDerived: Tagesschnitt, bester Tag', () => {
   const rows = [
     { book_id: 1, date: '2026-06-01', seconds: 5400 }, // 90 min — bester Tag
     { book_id: 1, date: '2026-06-02', seconds: 1800 }, // 30 min
   ];
-  const d = computeDerived(data, rows);
+  const d = computeDerived(rows);
   assert.equal(d.activeDays, 2);
   assert.equal(d.dailyAvgMin, 60, '(90+30)/2');
   assert.equal(d.bestDayMin, 90);
   assert.equal(d.bestDayDate, '2026-06-01');
-  assert.equal(d.paceCharsPerHour, 18000, '36000 / 2h');
-});
-
-test('computeDerived: ohne Schreibzeit kein Tempo (keine Division durch 0)', () => {
-  const d = computeDerived({ chars: 1000, writing_seconds: 0 }, []);
-  assert.equal(d.paceCharsPerHour, 0);
-  assert.equal(d.dailyAvgMin, 0);
 });
 
 test('computeMilestones: hoechste erreichte Stufe je Kategorie + naechstes Ziel', () => {
@@ -893,7 +885,6 @@ test('computeVolumeDelta: Import-Zuwachs zaehlt nicht (Snapshot und Live-Stand)'
   assert.equal(v.pages, 1);
   const past = C.computeVolumeDelta(rows, C.isoAddDays(today, -29), C.isoAddDays(today, -1), { booksDetail: detail, todayIso: today });
   assert.equal(past.chars, 1000);
-  assert.deepEqual(C.importedTotals(rows), { chars: 50000, words: 5000, pages: 10 });
 });
 
 test('computeVolumeDelta: importiertes neues Buch zaehlt im Zeitraum 0', () => {
@@ -1024,7 +1015,7 @@ test('computeWritingTimeStreak: Serien-Kennzahlen ueber das ganze Fenster, passe
     { book_id: 1, date: isoDaysAgo(1), seconds: 600 },
   ];
   const s = computeWritingTimeStreak(rows);
-  const d = computeDerived({}, rows);
+  const d = computeDerived(rows);
   assert.equal(s.totalActiveDays, d.activeDays, 'gleicher Nenner wie der Tagesschnitt');
   assert.equal(s.totalActiveDays, 2);
   assert.equal(s.gridActiveDays, 1, 'Raster zeigt nur die letzten 52 Wochen');

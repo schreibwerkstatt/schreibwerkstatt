@@ -25,6 +25,16 @@ export { CARET_BLOCK_SEL, findBlock, topLevelBlock, caretAtBlockStart, caretAtBl
 // dem eingeführten Unterstrich-Namen re-exportiert.
 export { brLeftOfCaret as _brLeftOfCaret, softBreakNoop };
 
+/** Klick-Markierung aller <hr> ausser `keep` aufheben und den Modifier am
+ *  Editor nachführen (`hr-clicked` blendet den Caret aus, page-view.css).
+ *  Klasse statt `:has(hr.hr-selected)`: das liess Chromium bei jedem
+ *  Blockwechsel den Editor mitsamt Absätzen neu stilberechnen. */
+export function clearHrSelected(editEl, keep = null) {
+  if (!editEl) return;
+  editEl.querySelectorAll('hr.hr-selected').forEach((h) => { if (h !== keep) h.classList.remove('hr-selected'); });
+  editEl.classList.toggle('hr-clicked', !!keep?.classList.contains('hr-selected'));
+}
+
 // Blocktyp-Definitionen für Slash-Transform. `tag` ist das Zielelement;
 // `className` optional (aktuell für .poem, .msg-thread + .todo). `innerClass`
 // setzt die Klasse des inneren <p> bei `wrapP`. `list: true` wrappt den

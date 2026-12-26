@@ -39,6 +39,9 @@ export function mountEditorHtml(el, html) {
     p.appendChild(doc.createElement('br'));
     el.replaceChildren(p);
   }
+  // Der frische Inhalt trägt keine angeklickte <hr> mehr: Caret wieder zeigen
+  // (notebook/toolbar/_shared.js#clearHrSelected).
+  el.classList.remove('hr-clicked');
   const beforeNormalize = el.innerHTML;
   normalizeEditorBlocks(el);
   const repaired = el.innerHTML !== beforeNormalize;

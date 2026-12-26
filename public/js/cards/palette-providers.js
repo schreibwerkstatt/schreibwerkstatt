@@ -15,6 +15,8 @@
 // Palette ruft alle beim Öffnen), cancel() bricht laufende Anfragen ab (beim
 // Schliessen). `mixMinLength`: Mindestlänge der Query, ab der der Provider im
 // Mix-Modus (ohne Prefix) mitsucht. `legendKey`: Zeile der Prefix-Legende.
+// `search(root, q, t, match)`: `match` ist fuzzyMatch, im Tippfehler-Rückfall
+// typoMatch (palette-sections.js); die Volltextsuche ignoriert ihn.
 // Prefix-Routing (`#`, `!`, `@`, `$`, `%`, `&`, `?`, `>`) parst `parseQuery`
 // unten; die Sektionen baut palette-sections.js.
 
@@ -97,12 +99,12 @@ export const PROVIDERS = [
     list(root) {
       return Array.isArray(Alpine.store('nav').pages) ? Alpine.store('nav').pages : [];
     },
-    search(root, q, _t) {
+    search(root, q, _t, match = fuzzyMatch) {
       const pages = this.list(root);
       if (!pages.length) return [];
       const out = [];
       for (const p of pages) {
-        const m = fuzzyMatch(q, p.name || '');
+        const m = match(q, p.name || '');
         if (!m) continue;
         out.push({
           key: 'page:' + p.id,
@@ -126,7 +128,7 @@ export const PROVIDERS = [
     list(root) {
       return Array.isArray(Alpine.store('nav').tree) ? Alpine.store('nav').tree.filter(t => t.type === 'chapter' && !t.solo) : [];
     },
-    search(root, q, t) {
+    search(root, q, t, match = fuzzyMatch) {
       const chapters = this.list(root);
       if (!chapters.length) return [];
       const out = [];
@@ -135,7 +137,7 @@ export const PROVIDERS = [
         // Elternkapitel davor (tree/build.js#_chapterLabelMap). Gesucht wird im
         // Label, damit die Treffer-Indizes zur angezeigten Zeichenkette passen.
         const label = chapterLabel(root, c.id) || c.name || '';
-        const m = fuzzyMatch(q, label);
+        const m = match(q, label);
         if (!m) continue;
         // Abschnitte im ganzen Unterbaum — wie das Kapitel-Tag der Sidebar.
         const pageCount = c.pageTotal ?? (c.pages?.length || 0);
@@ -183,14 +185,14 @@ export const PROVIDERS = [
         root.$store.nav.werkstattDrafts = Array.isArray(data) ? data : [];
       });
     },
-    search(root, q, t) {
+    search(root, q, t, match = fuzzyMatch) {
       const items = this.list(root);
       const drafts = this.drafts(root);
       if (!items.length && !drafts.length) return [];
       const out = [];
       for (const f of items) {
         const name = f.name || f.kurzname || '';
-        const m = fuzzyMatch(q, name);
+        const m = match(q, name);
         if (!m) continue;
         out.push({
           key: 'figur:' + f.id,
@@ -206,7 +208,7 @@ export const PROVIDERS = [
       const werkstattLabel = t('palette.figur.werkstatt') || 'Werkstatt';
       for (const d of drafts) {
         const name = d.name || '';
-        const m = fuzzyMatch(q, name);
+        const m = match(q, name);
         if (!m) continue;
         const archetype = d.archetype || '';
         out.push({
@@ -236,12 +238,12 @@ export const PROVIDERS = [
       if (typeof root.loadOrte !== 'function') return;
       ensureLoaded('orte', () => this.list(root), (bookId) => root.loadOrte(bookId));
     },
-    search(root, q, _t) {
+    search(root, q, _t, match = fuzzyMatch) {
       const items = this.list(root);
       if (!items.length) return [];
       const out = [];
       for (const o of items) {
-        const m = fuzzyMatch(q, o.name || '');
+        const m = match(q, o.name || '');
         if (!m) continue;
         out.push({
           key: 'ort:' + o.id,
@@ -270,14 +272,14 @@ export const PROVIDERS = [
       if (typeof root.loadSzenen !== 'function') return;
       ensureLoaded('szenen', () => this.list(root), (bookId) => root.loadSzenen(bookId));
     },
-    search(root, q, _t) {
+    search(root, q, _t, match = fuzzyMatch) {
       const items = this.list(root);
       if (!items.length) return [];
       const out = [];
       for (const s of items) {
         // Ohne `id` ist die Szene nicht adressierbar (openSzeneById fände nichts).
         if (s.id == null) continue;
-        const m = fuzzyMatch(q, s.titel || '');
+        const m = match(q, s.titel || '');
         if (!m) continue;
         out.push({
           key: 'szene:' + s.id,
@@ -306,7 +308,7 @@ export const PROVIDERS = [
       if (typeof root._reloadZeitstrahl !== 'function') return;
       ensureLoaded('ereignisse', () => this.list(root), () => root._reloadZeitstrahl());
     },
-    search(root, q, _t) {
+    search(root, q, _t, match = fuzzyMatch) {
       const items = this.list(root);
       if (!items.length) return [];
       const out = [];
@@ -315,7 +317,7 @@ export const PROVIDERS = [
         // aus dem Figuren-Fallback (`_buildGlobalZeitstrahl`) eines noch nicht
         // konsolidierten Buchs und stehen in keiner `zeitstrahl_events`-Zeile.
         if (ev.id == null) continue;
-        const m = fuzzyMatch(q, ev.ereignis || '');
+        const m = match(q, ev.ereignis || '');
         if (!m) continue;
         // Kanonform: `kapitel` ist immer eine Liste (cards/ereignisse/model.js).
         const kapitel = ev.kapitel?.[0];

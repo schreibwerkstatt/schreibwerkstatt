@@ -29,7 +29,8 @@
   flex: 0 0 auto;
 }
 .save-indicator--saved { color: var(--color-ok-text, var(--color-subtle)); }
-.save-indicator--draft { color: var(--color-warn-text); }
+.save-indicator--draft,
+.save-indicator--dirty { color: var(--color-warn-text); }
 .save-indicator--saving { color: var(--color-accent-text); }
 .save-indicator--offline { color: var(--color-err-text); }
 /* Lokaler Draft-Write fehlgeschlagen (Speicher voll) — der Inhalt liegt nicht

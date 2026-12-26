@@ -51,11 +51,11 @@
       </template>
     </div>
     <div class="gz-edit-actions">
-      <button type="button" class="primary" :disabled="eventEditBusy" @click="saveEventEdit(ev)">
+      <button type="button" data-hotkey="save" class="primary" :disabled="eventEditBusy" @click="saveEventEdit(ev)">
         <span x-show="eventEditBusy" class="spinner"></span>
         <span x-text="$app.t('common.save')"></span>
       </button>
-      <button type="button" :disabled="eventEditBusy" @click="cancelEventEdit()" x-text="$app.t('common.cancel')"></button>
+      <button type="button" data-hotkey="cancel" :disabled="eventEditBusy" @click="cancelEventEdit()" x-text="$app.t('common.cancel')"></button>
     </div>
     <p class="card-form-error" x-show="eventEditError" x-text="eventEditError"></p>
   </div>

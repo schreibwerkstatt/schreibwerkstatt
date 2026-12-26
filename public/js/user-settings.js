@@ -8,6 +8,7 @@ import { normalizeStyleMarkPrefs } from './shared/style-analysis.js';
 import { normalizeContact, CONTACT_FIELDS } from './shared/author-contact.js';
 import { setGlobalWritingPrefs } from './writing-aids.js';
 import { hasWritingAids } from './shared/writing-aids.js';
+import { shortcutHintsEnabled, setShortcutHintsEnabled } from './shortcut-hint.js';
 
 // Protokollwert von DELETE /me/account. Bewusst NICHT lokalisiert und bewusst
 // derselbe String, den der native macOS-Client sendet — der Server kennt genau
@@ -19,6 +20,7 @@ const DISPLAY_NAME_MAX = 80;
 export const userSettingsMethods = {
   async loadUserSettings() {
     this.userSettingsLoading = true;
+    this.userSettingsShortcutHints = shortcutHintsEnabled();
     try {
       const data = await fetchJson('/me/settings');
       this.userSettingsProfile          = { email: data.email, name: data.display_name, created_at: data.created_at, last_login_at: data.last_login_at, nameEditable: !!data.display_name_editable };
@@ -45,6 +47,9 @@ export const userSettingsMethods = {
       this.userSettingsLoading = false;
     }
   },
+
+  // Sofort wirksam, nicht Teil des Formulars (localStorage, je Gerät).
+  setUserSettingsShortcutHints(on) { setShortcutHintsEnabled(on); },
 
   async saveUserSettings() {
     if (this.userSettingsNameInvalid()) {

@@ -330,6 +330,20 @@ test('reine Block-ID-Änderung ist kein eigener Undo-Schritt', () => {
   assert.equal(el.innerHTML, '<p>start</p>', 'zweites Undo nimmt die Eingabe zurück');
 });
 
+test('gewanderte Fokus-Markierung ist kein eigener Undo-Schritt', () => {
+  // Der Fokusmodus hängt `focus-paragraph-*` an den aktiven Absatz und seine
+  // Nachbarn. Ein Absatzwechsel ändert den Inhalt nicht.
+  const { history, el } = makeHistory();
+  setHtml(el, '<p class="focus-paragraph-active">neu</p><p class="poem">b</p>');
+  history.pushNow();
+  setHtml(el, '<p class="focus-paragraph-near">neu</p><p class="poem focus-paragraph-active">b</p>');
+  history.pushNow();
+  assert.equal(history.size(), 2, 'nur die Markierung wanderte → Spitze aufgefrischt');
+  setHtml(el, '<p>neu</p><p>b</p>');
+  history.pushNow();
+  assert.equal(history.size(), 3, 'eine echte Klasse (.poem) zählt weiter');
+});
+
 test('undo/redo ohne Container bewegen den Index nicht', () => {
   let root = null;
   const el = window.document.getElementById('ed');

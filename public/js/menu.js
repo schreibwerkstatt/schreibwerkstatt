@@ -55,7 +55,9 @@ export function menuData() {
       // Ersten Eintrag fokussieren (Tastatur-Bedienung). Der native Button-
       // Outline ist das Fokus-Signal (kein eigener Ring, siehe Fokus-Regel).
       this.$nextTick(() => {
-        this._rootEl?.querySelector('.context-menu [role=menuitem], .context-menu-item')?.focus();
+        // Nur sichtbare: ein per CSS ausgeblendeter Eintrag nimmt keinen Fokus an.
+        [...(this._rootEl?.querySelectorAll('.context-menu [role=menuitem], .context-menu-item') || [])]
+          .find(el => !el.disabled && el.getClientRects().length)?.focus();
       });
     },
     close() { this.open = false; },

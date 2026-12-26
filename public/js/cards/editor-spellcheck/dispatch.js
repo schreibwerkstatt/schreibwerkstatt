@@ -10,6 +10,7 @@
 // Default). Das Frontend schickt 'auto' — die Buchliste traegt keine Locale.
 
 import { createSpellcheckController } from './controller.js';
+import { createVisibleBuckets } from './visible-buckets.js';
 import { createFormFieldSpellcheck } from './form-controller.js';
 import { addWordRequest } from './requests.js';
 import { applySpellcheckReplacement } from '../../editor/shared/apply-replacement.js';
@@ -120,6 +121,7 @@ export function setupSpellcheckDispatch(app) {
         trackUsageEvent('spellcheck.applied', { editor: kind });
       },
       editorKind: kind,
+      ...(kind !== 'book' ? { highlights: createVisibleBuckets(root) } : {}),
       getBookLocale: _locale,
       getBookId: _bookId,
       // Bucheditor: die Seite des aktiven Blocks, nicht `currentPage` (die

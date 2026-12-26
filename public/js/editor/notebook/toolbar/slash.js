@@ -187,6 +187,7 @@ export const slashMethods = {
       // aufgelöst; `_applySlashItem` rechnet beim Einfügen frisch).
       preview: it.insertText ? _formatStamp(it.insertText) : '',
       // Tastenkürzel derselben Aktion (Anzeige aus hotkeys.js, je Plattform).
+      hotkey: it.hotkey || null,
       kbd: it.hotkey ? hotkeyText(it.hotkey, isMac, { short: true }) : '',
     }));
   },

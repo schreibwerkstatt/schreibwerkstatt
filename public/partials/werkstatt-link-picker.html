@@ -34,7 +34,7 @@
     <div class="picker-popover__actions">
       <button type="button" class="btn-compact" :disabled="busy || !selectedLinkFigureId"
               @click="runLinkFigure()" x-text="$app.t('werkstatt.link.confirm')"></button>
-      <button type="button" class="btn-compact" :disabled="busy" @click="cancelLinkFigure()"
+      <button type="button" data-hotkey="cancel" class="btn-compact" :disabled="busy" @click="cancelLinkFigure()"
               x-text="$app.t('common.cancel')"></button>
     </div>
   </div>

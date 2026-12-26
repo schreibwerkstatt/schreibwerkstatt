@@ -13,8 +13,8 @@
       @keydown.enter="$enter($event, () => commitEditIdee(idee), { multiline: true })"></textarea>
     <div class="idee-edit-foot">
       <div class="idee-edit-actions">
-        <button type="button" class="btn-compact btn-compact--ghost" @click="cancelEditIdee()" :disabled="busy" x-text="$app.t('ideen.cancel')"></button>
-        <button type="button" class="btn-compact primary" @click="saveEditIdee(idee)" :disabled="busy" x-text="$app.t('ideen.save')"></button>
+        <button type="button" data-hotkey="cancel" class="btn-compact btn-compact--ghost" @click="cancelEditIdee()" :disabled="busy" x-text="$app.t('ideen.cancel')"></button>
+        <button type="button" data-hotkey="save" class="btn-compact primary" @click="saveEditIdee(idee)" :disabled="busy" x-text="$app.t('ideen.save')"></button>
       </div>
     </div>
   </div>

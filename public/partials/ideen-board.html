@@ -28,10 +28,10 @@
     </div>
     <!-- Undo/Redo (max 10 Schritte; Kern cards/board-history.js, Records
          book/ideen-board/history.js) -->
-    <button type="button" class="icon-btn icon-btn--ghost" @click="historyUndo()"
+    <button type="button" data-hotkey="undo" class="icon-btn icon-btn--ghost" @click="historyUndo()"
             :disabled="!_undoStack.length || busy"
             :data-tip="$app.withHotkey($app.t('ideenBoard.history.undoTip'), 'undo')" :aria-label="$app.t('ideenBoard.history.undo')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#undo"/></svg></button>
-    <button type="button" class="icon-btn icon-btn--ghost" @click="historyRedo()"
+    <button type="button" data-hotkey="redo" class="icon-btn icon-btn--ghost" @click="historyRedo()"
             :disabled="!_redoStack.length || busy"
             :data-tip="$app.withHotkey($app.t('ideenBoard.history.redoTip'), 'redo')" :aria-label="$app.t('ideenBoard.history.redo')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#redo"/></svg></button>
     <!-- Ideen-Chat-Karte (chat/ideen-chat.js): Vorschläge an die Ideen, einzeln übernehmen -->

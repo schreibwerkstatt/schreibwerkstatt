@@ -1,4 +1,5 @@
-// Block-IDs (`data-bid`) in einem Live-Editor pflegen — Notebook-Editor und Bucheditor.
+// Block-IDs (`data-bid`) pflegen — im Live-Editor (Notebook, Bucheditor,
+// Standalone-Focus der nativen Clients) und vor dem Server-Merge (lib/page-merge.js).
 //
 // Der Block-Merge (shared/block-merge.js) führt Blöcke über ihre ID zusammen
 // und hält pro ID genau einen Block. Zwei Wege bringen den Live-Editor davon ab:
@@ -36,13 +37,17 @@ const bidNodes = (root) => [...root.querySelectorAll(BID_SEL)];
 const textKey = (el) => (el.textContent || '').replace(/\s+/g, ' ').trim();
 const tagOf = (el) => el.tagName.toLowerCase();
 
-function parseReference(html) {
+function parseTemplate(html) {
+  const t = document.createElement('template');
+  t.innerHTML = html;
+  return t.content;
+}
+
+function parseReference(html, parse) {
   const byBid = new Map();
   const top = [];
   if (!html) return { byBid, top };
-  const t = document.createElement('template');
-  t.innerHTML = html;
-  for (const el of t.content.children) {
+  for (const el of parse(html).children) {
     const bid = el.getAttribute('data-bid');
     if (!bid || !isBidBlock(el)) continue;
     const entry = { bid, tag: tagOf(el), text: textKey(el), el };
@@ -67,10 +72,12 @@ function parseReference(html) {
 // dort ohnehin ohne IDs, und neu vergebene machten den unveränderten Editor
 // für den Dirty-Vergleich (`isNoChange`) „geändert". Die IDs kommen mit dem
 // ersten Save vom Server.
+// `parse` (HTML → Knoten mit `children`) reicht einen Parser ohne Browser-
+// `document` herein (Server: linkedom).
 // Rückgabe: Anzahl gesetzter/entfernter IDs (0 = nichts geändert).
-export function syncLiveBlockIds(el, referenceHtml) {
+export function syncLiveBlockIds(el, referenceHtml, { parse = parseTemplate } = {}) {
   if (!el || !/\sdata-bid=/.test(referenceHtml || '')) return 0;
-  const ref = parseReference(referenceHtml);
+  const ref = parseReference(referenceHtml, parse);
   let changed = 0;
   const top = [...el.children].filter(isBidBlock);
 

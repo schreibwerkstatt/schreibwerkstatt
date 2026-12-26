@@ -21,7 +21,7 @@
           </button>
         </div>
         <div class="motiv-editor-actions" x-show="themeDirty()" x-cloak>
-          <button type="button" class="icon-btn icon-btn--ghost icon-btn--success"
+          <button type="button" data-hotkey="save" class="icon-btn icon-btn--ghost icon-btn--success"
                   @click="saveThemeEdit()" :disabled="busy || !editThemeName.trim()"
                   :data-tip="$app.t('common.save')" :aria-label="$app.t('common.save')">
             <svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
@@ -54,7 +54,7 @@
         <input type="text" class="motiv-inline-input" x-model="newThemeMotifName" data-spellcheck="spelling" :id="$id('fld3')"
                :placeholder="$app.t('motiv.theme.addMotifHint')"
                @keydown.enter="$enter($event, () => addMotifToTheme())">
-        <button type="button" class="btn-compact" @click="addMotifToTheme()"
+        <button type="button" data-hotkey="save" class="btn-compact" @click="addMotifToTheme()"
                 :disabled="busy || !newThemeMotifName.trim()" x-text="$app.t('motiv.theme.addMotifBtn')"></button>
       </div>
     </div>

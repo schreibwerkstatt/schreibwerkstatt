@@ -152,9 +152,9 @@ export function computeWeekdayGoalRate(writingRows, goalMinutes, fromIso = null,
   return days.map((n, i) => ({ dow: i, days: n, hits: hits[i], pct: n > 0 ? Math.round((hits[i] / n) * 100) : null }));
 }
 
-// Abgeleitete Kennzahlen: Tagesschnitt, bester Tag, Schreibtempo. `activeDays`
+// Abgeleitete Kennzahlen: Tagesschnitt und bester Tag (Tempo: work.js#computeWritingPace). `activeDays`
 // zaehlt dieselben Tage wie computeStreakStats (Sekunden > 0).
-export function computeDerived(data, writingRows) {
+export function computeDerived(writingRows) {
   const secByDate = secondsByDate(writingRows);
   let activeDays = 0, bestSec = 0, bestDate = null, totalSec = 0;
   for (const [iso, s] of secByDate) {
@@ -163,15 +163,11 @@ export function computeDerived(data, writingRows) {
     totalSec += s;
     if (s > bestSec) { bestSec = s; bestDate = iso; }
   }
-  const writingSeconds = Number(data?.writing_seconds) || 0;
-  const chars = Number(data?.chars) || 0;
   return {
     activeDays,
     dailyAvgMin: activeDays > 0 ? Math.round((totalSec / 60) / activeDays) : 0,
     bestDayMin:  Math.round(bestSec / 60),
     bestDayDate: bestDate,
-    // Schreibtempo: Zeichen pro Stunde reiner Schreibzeit (gesamt, nicht pro Tag).
-    paceCharsPerHour: writingSeconds > 0 ? Math.round(chars / (writingSeconds / 3600)) : 0,
   };
 }
 

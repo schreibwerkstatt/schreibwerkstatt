@@ -115,9 +115,9 @@
                   data-spellcheck="spelling"
                   :aria-label="$app.t('autorenprofil.profile.title')"></textarea>
         <div class="ap-profile-actions">
-          <button type="button" class="btn-compact primary" :disabled="apSaving"
+          <button type="button" data-hotkey="save" class="btn-compact primary" :disabled="apSaving"
                   @click="saveApText()" x-text="$app.t('common.save')"></button>
-          <button type="button" class="btn-compact" @click="cancelApEdit()"
+          <button type="button" data-hotkey="cancel" class="btn-compact" @click="cancelApEdit()"
                   x-text="$app.t('common.cancel')"></button>
         </div>
       </div>

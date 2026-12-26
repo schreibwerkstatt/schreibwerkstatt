@@ -85,10 +85,10 @@
     </div>
   </div>
   <div class="figur-edit-actions">
-    <button type="button" class="primary" :disabled="figurStationBusy" @click="saveFigurStationEdit(f)">
+    <button type="button" data-hotkey="save" class="primary" :disabled="figurStationBusy" @click="saveFigurStationEdit(f)">
       <span x-show="figurStationBusy" class="spinner"></span>
       <span x-text="$app.t('common.save')"></span>
     </button>
-    <button type="button" :disabled="figurStationBusy" @click="cancelFigurStationEdit()" x-text="$app.t('common.cancel')"></button>
+    <button type="button" data-hotkey="cancel" :disabled="figurStationBusy" @click="cancelFigurStationEdit()" x-text="$app.t('common.cancel')"></button>
   </div>
 </div>

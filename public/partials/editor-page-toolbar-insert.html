@@ -30,7 +30,7 @@
           :data-tip="t('editor.toolbar.xrefTitle')" :aria-label="t('editor.toolbar.xrefTitle')">
     <svg class="icon" aria-hidden="true"><use href="/icons.svg#list-tree"/></svg>
   </button>
-  <button type="button" class="icon-btn" @mousedown.prevent @click="editorInsert('hr')"
+  <button type="button" data-hotkey="hr" class="icon-btn" @mousedown.prevent @click="editorInsert('hr')"
           :data-tip="withHotkey(t('editor.toolbar.hrTitle'), 'hr')" :aria-label="t('editor.toolbar.hrTitle')">
     <svg class="icon" aria-hidden="true"><use href="/icons.svg#separator-horizontal"/></svg>
   </button>
@@ -71,7 +71,7 @@
       <span x-text="t('editor.toolbar.xrefTitle')"></span>
     </button>
     <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem"
-            @mousedown.prevent @click="editorInsert('hr')">
+            data-hotkey="hr" @mousedown.prevent @click="editorInsert('hr')">
       <svg class="icon" aria-hidden="true"><use href="/icons.svg#separator-horizontal"/></svg>
       <span x-text="t('editor.toolbar.hrTitle')"></span>
     </button>

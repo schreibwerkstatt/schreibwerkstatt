@@ -1,7 +1,9 @@
 <!-- @include editor-page-toolbar-view — «Ansicht»-Menü der Seiten-Toolbar
      (Root-Scope). Reine Anzeige-Wahl: nichts davon ändert den gespeicherten
      Text. Zoom-Einträge und Schalter lassen das Menü offen (`.stop`), damit
-     sich die Wirkung im Menü ablesen und weiterschalten lässt.
+     sich die Wirkung im Menü ablesen und weiterschalten lässt. Schalter tragen
+     eine feste Beschriftung, der Zustand steht im Häkchen (check/square) und in
+     aria-checked; die Zoomstufe steht an «Originalgrösse».
      Schalter: Volle Breite, Steuerzeichen (CSS-Dekoration ¶/↵, editorPrefs),
      Titel-Kopf (nur publizistische Bücher, editorPrefs), Entitäten-Markierung
      (Buch-Setting book_settings.entities_enabled, PUT
@@ -31,46 +33,47 @@
             @click.stop="pageEditorZoomReset()">
       <svg class="icon" aria-hidden="true"><use href="/icons.svg#scan"/></svg>
       <span x-text="t('editor.view.zoomReset')"></span>
+      <span class="count-badge" x-text="Math.round(pageEditorZoom * 100) + ' %'"></span>
     </button>
     <div class="context-menu-sep" role="separator"></div>
     <button :aria-checked="pageEditorFitWidth" type="button" class="context-menu-item context-menu-item--icon" role="menuitemcheckbox"
             :class="{ 'context-menu-item--on': pageEditorFitWidth }"
             @click.stop="togglePageEditorFitWidth()">
-      <svg class="icon" aria-hidden="true"><use href="/icons.svg#move-horizontal"/></svg>
-      <span x-text="pageEditorFitWidth ? t('editor.fitWidthOff') : t('editor.fitWidth')"></span>
+      <svg class="icon" aria-hidden="true"><use :href="pageEditorFitWidth ? '/icons.svg#check' : '/icons.svg#square'"/></svg>
+      <span x-text="t('editor.fitWidth')"></span>
     </button>
     <button :aria-checked="pageEditorShowMarks" type="button" class="context-menu-item context-menu-item--icon" role="menuitemcheckbox"
             :class="{ 'context-menu-item--on': pageEditorShowMarks }"
             @click.stop="togglePageEditorShowMarks()">
-      <svg class="icon" aria-hidden="true"><use href="/icons.svg#pilcrow"/></svg>
-      <span x-text="pageEditorShowMarks ? t('editor.toolbar.marksOff') : t('editor.toolbar.marksOn')"></span>
+      <svg class="icon" aria-hidden="true"><use :href="pageEditorShowMarks ? '/icons.svg#check' : '/icons.svg#square'"/></svg>
+      <span x-text="t('editor.toolbar.marksOn')"></span>
     </button>
     <button :aria-checked="entitiesEnabledForCurrentBook" type="button" class="context-menu-item context-menu-item--icon" role="menuitemcheckbox"
             :class="{ 'context-menu-item--on': entitiesEnabledForCurrentBook }"
             @click.stop="toggleEntitiesEnabledForCurrentBook()">
-      <svg class="icon" aria-hidden="true"><use href="/icons.svg#radio"/></svg>
-      <span x-text="entitiesEnabledForCurrentBook ? t('entities.toggle.off') : t('entities.toggle.on')"></span>
+      <svg class="icon" aria-hidden="true"><use :href="entitiesEnabledForCurrentBook ? '/icons.svg#check' : '/icons.svg#square'"/></svg>
+      <span x-text="t('entities.toggle.on')"></span>
     </button>
     <button :aria-checked="pageEditorShowHead" type="button" class="context-menu-item context-menu-item--icon" role="menuitemcheckbox"
             x-show="isJournalistischesBuch()"
             :class="{ 'context-menu-item--on': pageEditorShowHead }"
             @click.stop="togglePageEditorShowHead()">
-      <svg class="icon" aria-hidden="true"><use href="/icons.svg#heading"/></svg>
-      <span x-text="pageEditorShowHead ? t('headline.head.off') : t('headline.head.on')"></span>
+      <svg class="icon" aria-hidden="true"><use :href="pageEditorShowHead ? '/icons.svg#check' : '/icons.svg#square'"/></svg>
+      <span x-text="t('headline.head.on')"></span>
     </button>
     <div class="context-menu-sep" role="separator"></div>
     <button :aria-checked="$store.shell.styleMarks.enabled" type="button" class="context-menu-item context-menu-item--icon" role="menuitemcheckbox"
             :class="{ 'context-menu-item--on': $store.shell.styleMarks.enabled }"
             :disabled="styleMarksBookLocked()"
             @click.stop="toggleStyleMarks()">
-      <svg class="icon" aria-hidden="true"><use href="/icons.svg#highlighter"/></svg>
+      <svg class="icon" aria-hidden="true"><use :href="$store.shell.styleMarks.enabled ? '/icons.svg#check' : '/icons.svg#square'"/></svg>
       <span x-text="t('styleMarks.menuEnabled')"></span>
     </button>
     <button :aria-checked="!!$store.shell.styleMarks.readability" type="button" class="context-menu-item context-menu-item--icon" role="menuitemcheckbox"
             :class="{ 'context-menu-item--on': !!$store.shell.styleMarks.readability }"
             :disabled="readabilityBookLocked()"
             @click.stop="toggleReadabilityMarks()">
-      <svg class="icon" aria-hidden="true"><use href="/icons.svg#activity"/></svg>
+      <svg class="icon" aria-hidden="true"><use :href="$store.shell.styleMarks.readability ? '/icons.svg#check' : '/icons.svg#square'"/></svg>
       <span x-text="t('readability.menu')"></span>
     </button>
     <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem"
@@ -86,7 +89,7 @@
                   :class="{ 'context-menu-item--on': $store.shell.styleMarks.cats[k] }"
                   :disabled="styleMarksBookLocked()"
                   @click.stop="toggleStyleMarks(k)">
-            <svg class="icon" aria-hidden="true"><use :href="$store.shell.styleMarks.cats[k] ? '/icons.svg#check' : '/icons.svg#minus'"/></svg>
+            <svg class="icon" aria-hidden="true"><use :href="$store.shell.styleMarks.cats[k] ? '/icons.svg#check' : '/icons.svg#square'"/></svg>
             <span x-text="t('styleMarks.kind.' + k)"></span>
           </button>
         </template>

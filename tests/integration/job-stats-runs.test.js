@@ -65,3 +65,10 @@ test('/jobs/stats: alle Bücher vs. ein Buch, nur eigene Läufe', async () => {
   assert.equal(one.json.find(x => x.type === 'review').errorCount, 1);
   assert.equal(one.json.find(x => x.type === 'review').count, 0);
 });
+
+test('/jobs/stats: Läufe ohne KI fehlen, `firstRun` nennt den ältesten vorhandenen Lauf', async () => {
+  db.prepare(`INSERT INTO job_runs (job_id, type, book_id, user_email, status, queued_at) VALUES ('js-lex', 'lexicon-scan', 8801, ?, 'done', '2025-12-01T10:00:00.000Z')`).run(ME);
+  const { json } = await get('/jobs/stats');
+  assert.equal(json.some(r => r.type === 'lexicon-scan'), false);
+  assert.equal(json.find(r => r.type === 'review').firstRun, '2026-01-01T10:00:00.000Z');
+});

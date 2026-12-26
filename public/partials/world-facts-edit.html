@@ -45,10 +45,10 @@
   <p class="card-form-hint" x-text="$app.t('weltfakten.edit.protectHint')"></p>
   <p class="card-form-error" x-show="wfEdit.error" x-cloak x-text="wfEdit.error"></p>
   <div class="weltfakten-edit-actions">
-    <button type="button" class="primary" @click="wfSaveEdit()" :disabled="wfEdit.busy || !wfEdit.draft.fakt.trim()">
+    <button type="button" data-hotkey="save" class="primary" @click="wfSaveEdit()" :disabled="wfEdit.busy || !wfEdit.draft.fakt.trim()">
       <span x-show="wfEdit.busy" class="spinner"></span>
       <span x-text="wfEdit.busy ? $app.t('common.saving') : $app.t('common.save')"></span>
     </button>
-    <button type="button" @click="wfCancelEdit()" x-text="$app.t('common.cancel')"></button>
+    <button type="button" data-hotkey="cancel" @click="wfCancelEdit()" x-text="$app.t('common.cancel')"></button>
   </div>
 </div>

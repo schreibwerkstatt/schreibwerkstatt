@@ -22,7 +22,7 @@
 // Zeichen über einer Auswahl setzt dort der Browser-Default — WebKit verwürfe
 // das Zeichen, wenn ein `beforeinput`-Handler vorher das DOM umbaut.
 
-import { getEditEl, findBlock, caretAtBlockStart, caretAtBlockEnd, caretRangeIn } from './_shared.js';
+import { getEditEl, findBlock, caretAtBlockStart, caretAtBlockEnd, caretRangeIn, clearHrSelected } from './_shared.js';
 
 const BACKWARD = new Set(['deleteContentBackward', 'deleteWordBackward', 'deleteSoftLineBackward', 'deleteHardLineBackward']);
 const FORWARD = new Set(['deleteContentForward', 'deleteWordForward', 'deleteSoftLineForward', 'deleteHardLineForward']);
@@ -91,7 +91,7 @@ export const beforeInputMethods = {
     // Jede Eingabe ausser Löschen hebt die Klick-Markierung einer <hr> auf —
     // Gegenstück zum Keydown-Dispatcher, der Android-Tasten nicht sieht.
     if (!type.startsWith('delete')) {
-      editEl.querySelectorAll('hr.hr-selected').forEach((h) => h.classList.remove('hr-selected'));
+      clearHrSelected(editEl);
     }
     // Eine laufende Komposition gehört der IME, ein nicht abbrechbares Event
     // liefe nach jedem Umbau trotzdem nativ weiter.

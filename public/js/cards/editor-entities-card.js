@@ -251,7 +251,7 @@ export function registerEditorEntitiesCard() {
         : document.querySelector(READ_SELECTOR);
       if (!root) { clearHighlights(); this._highlights = []; return; }
       const entities = toEntitiesList(app.$store.catalog.figuren, app.$store.catalog.orte);
-      this._highlights = applyHighlights(root, entities);
+      this._highlights = applyHighlights(root, entities, { visibleOnly: !!app.editMode });
     },
 
     // ── Navigation ──────────────────────────────────────────────────────────

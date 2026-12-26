@@ -23,7 +23,11 @@ export function patchEditorHtml(el, oldHtml, nextHtml) {
   try {
     part = swapChangedBlocks(el, htmlToBlocks(oldHtml, doc), htmlToBlocks(nextHtml, doc), mountEditorHtml);
   } catch { part = null; }
-  if (part) return true;
+  if (part) {
+    // Der Tausch kann die angeklickte <hr> mitgenommen haben (ohne `input`).
+    if (!el.querySelector('hr.hr-selected')) el.classList.remove('hr-clicked');
+    return true;
+  }
   mountEditorHtml(el, nextHtml);
   return false;
 }

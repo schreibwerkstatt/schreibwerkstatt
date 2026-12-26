@@ -12,7 +12,7 @@
       <div class="dialog-shell__head">
         <span class="card-title"
               x-text="$app.t('submissions.coverLetter.title', { recipient: clSubmission()?.recipient || '' })"></span>
-        <button type="button" class="icon-btn icon-btn--ghost" @click="requestCloseCoverLetter()"
+        <button type="button" data-hotkey="cancel" class="icon-btn icon-btn--ghost" @click="requestCloseCoverLetter()"
                 :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
       </div>
       <div class="dialog-shell__body">
@@ -42,7 +42,7 @@
         <a class="confirm-dialog-btn" x-show="coverLetterDocxHref()" :href="coverLetterDocxHref()" download
            x-text="$app.t('submissions.coverLetter.docx')"></a>
         <span class="card-form-saved" x-show="clSavedAt && !clDirty" x-cloak x-text="$app.t('common.saved')"></span>
-        <button type="button" class="confirm-dialog-btn confirm-dialog-btn--primary" x-show="subCanEdit()"
+        <button type="button" data-hotkey="save" class="confirm-dialog-btn confirm-dialog-btn--primary" x-show="subCanEdit()"
                 :disabled="!clDirty || clSaving || clRunning" @click="saveCoverLetter()">
           <span x-show="clSaving" class="spinner"></span>
           <span x-text="clSaving ? $app.t('common.saving') : $app.t('common.save')"></span>

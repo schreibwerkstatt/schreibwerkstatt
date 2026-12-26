@@ -65,7 +65,7 @@
               x-show="$store.stt.recording"
               x-text="_formatSttElapsed($store.stt.elapsedS)"></span>
       </span>
-      <button type="button" class="dock-btn stt-dock-btn"
+      <button type="button" data-hotkey="dictate" class="dock-btn stt-dock-btn"
               :aria-pressed="$store.stt.recording"
               :class="{ 'is-recording': $store.stt.recording, 'is-pending': $store.stt.pending }"
               :data-tip="($store.stt.recording || $store.stt.pending) ? t('stt.stop') : t('stt.dictate')"

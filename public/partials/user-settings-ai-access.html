@@ -97,7 +97,7 @@
               <div class="card-form-row">
                 <span class="card-form-label"></span>
                 <div class="ai-access-actions">
-                  <button type="button" data-label-ok @click="aiAccessSave()" :disabled="aiAccessBusy">
+                  <button type="button" data-hotkey="save" data-label-ok @click="aiAccessSave()" :disabled="aiAccessBusy">
                     <span x-show="aiAccessBusy" class="spinner"></span>
                     <span x-text="aiAccess ? $app.t('profile.aiAccess.update') : $app.t('profile.aiAccess.activate')"></span>
                   </button>

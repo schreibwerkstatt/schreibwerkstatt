@@ -61,8 +61,11 @@ export interface FocusHandle {
    * Bildschirmposition; kein Sprung ans Ende, kein neuer Auto-Slot, kein Save.
    * Die Undo-Historie bleibt, der Tausch ist ein Schritt. Feuert kein `input`.
    *
+   * Ein gerade getipptes Leerzeichen vor dem Caret bleibt erhalten.
+   *
    * `false`: abgelehnt, weil seit dem zuletzt gesendeten Stand weitergeschrieben
-   * wurde — nichts geändert; der vorgemerkte Autosave pusht die Eingaben (mit
+   * wurde oder eine Eingabemethode gerade komponiert (IME, Android-Tastatur) —
+   * nichts geändert; der vorgemerkte Autosave pusht die Eingaben (mit
    * dem gesendeten Stand als `base_html`), dessen Merge-Antwort folgt.
    *
    * Seit editorApi 1 additiv: per `typeof handle.replaceContent === 'function'`
@@ -83,6 +86,19 @@ export interface FocusHandle {
    * Seit editorApi 1 additiv: per `typeof handle.onSaved === 'function'` prüfen.
    */
   onSaved?(cb: (e: SavedEvent) => void): () => void;
+  /**
+   * Gescheiterten Abschieds-Save abonnieren: `setPage` auf einen anderen
+   * Abschnitt und `destroy()` sichern Ungespeichertes ein letztes Mal; lehnt
+   * `savePage` dabei ab, gibt es keinen Neuversuch, weil der Text den Editor
+   * verlässt. Das Ereignis trägt ihn, die Schale muss ihn selbst sichern. Bei
+   * `destroy()` kommt es, bevor dessen Promise erfüllt ist (es lehnt nie ab). Fehlgeschlagene
+   * Saves des offenen Abschnitts melden nichts (Neuversuch nach `retryMs`).
+   * Rückgabe: Abmelde-Funktion.
+   *
+   * Seit editorApi 1 additiv: per `typeof handle.onSaveFailed === 'function'`
+   * prüfen.
+   */
+  onSaveFailed?(cb: (e: SaveFailedEvent) => void): () => void;
   /**
    * Caret-Zeile auf den Typewriter-Anker ziehen — dieselbe Geometrie wie beim
    * Tippen (Anker aus `host.typewriterAnchor` bzw. 0.5). Leerer Absatz ohne
@@ -134,6 +150,17 @@ export interface SavedEvent {
   dirty: boolean;
   /** Offener Abschnitt; `null` ohne Abschnitt. */
   pageId: number | string | null;
+}
+
+/** Argument von `onSaveFailed`. */
+export interface SaveFailedEvent {
+  /** Der verlassene Abschnitt. */
+  pageId: number | string;
+  name?: string;
+  /** Der nicht gesicherte Stand, wie er an `savePage` ging. */
+  html: string;
+  /** Womit `savePage` ablehnte. */
+  error: unknown;
 }
 
 export interface FocusHostReadable {

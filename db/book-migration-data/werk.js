@@ -62,7 +62,7 @@ const WERK_TABLES = [
   // Chat-Bilder (hängen am Chat-Block)
   'chat_images',
   // Schreib- und Statistikverlauf
-  'writing_time', 'writing_session', 'writing_hour', 'writing_sprints', 'book_stats_history',
+  'writing_time', 'writing_session', 'writing_hour', 'writing_sprints', 'writing_activity', 'book_stats_history',
 ];
 
 // Buchweit geteilte Tabellen, deren `user_email` nur Zuschreibung ist (wer hat

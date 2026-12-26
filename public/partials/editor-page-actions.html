@@ -1,7 +1,7 @@
 <!-- Aktionsleiste im Kopf des Notebook-Editors — beide Haelften: Leseansicht
      (Tagebuch-Navigation, Titel-Kopf-Schalter, Lektorat, Bearbeiten/Fokus,
      Chat/Referenz/Kommentare, Overflow-Menue) und Bearbeitungsmodus
-     (Speichern/Abbrechen, Fokus). Aus editor-notebook.html ausgelagert: die
+     (Speichern/Abbrechen, Lektorat, Fokus, Leisten). Aus editor-notebook.html ausgelagert: die
      Datei lief gegen das Partial-LOC-Limit, und das hier ist eine in sich
      geschlossene Einheit.
 
@@ -9,6 +9,10 @@
      tests/unit/action-icons-tripwire.js seine Icon-Buttons sucht — bleibt er in
      der alten Datei zurueck, findet der Scanner hier nichts mehr und der Test
      wird still gruen (bzw. rot ohne Grund).
+
+     ≤600px steht nur das Nötigste im Kopf (`.page-actions__wide` fällt weg):
+     die Leisten wandern ins `⋯`-Menü (Fragment editor-page-actions-narrow),
+     Speichern steht in der Leiste am Text (editor-page-toolbar.html).
 
      Scope: Root (`lektorat`). Der Platzhalter wird an Ort und Stelle ersetzt,
      die Ausdruecke laufen also unveraendert im selben Scope wie vorher. -->
@@ -19,14 +23,14 @@
             <button type="button" class="icon-btn icon-btn--ghost"
                     @click="diaryGo(-1)"
                     :disabled="!diaryPrevPage()"
-                    :data-tip="t('diary.prevEntry')"
+                    data-hotkey="sectionPrev" :data-tip="withHotkey(t('diary.prevEntry'), 'sectionPrev')"
                     :aria-label="t('diary.prevEntry')">
               <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-left"/></svg>
             </button>
             <button type="button" class="icon-btn icon-btn--ghost"
                     @click="diaryGo(1)"
                     :disabled="!diaryNextPage()"
-                    :data-tip="t('diary.nextEntry')"
+                    data-hotkey="sectionNext" :data-tip="withHotkey(t('diary.nextEntry'), 'sectionNext')"
                     :aria-label="t('diary.nextEntry')">
               <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-right"/></svg>
             </button>
@@ -40,7 +44,7 @@
                Fliesstext etwas bewirkt; die Wahl (pageEditorShowHead) wirkt von
                dort weiterhin auf beide Modi. -->
           <span class="action-group" x-show="canReview()">
-            <button type="button" class="icon-btn icon-btn--ghost" @click="runCheck()" :disabled="checkLoading || currentPageEmpty" :data-tip="currentPageEmpty ? t('editor.btn.pageEmpty') : withHotkey(t('editor.btn.checkTitle'), 'runCheck')" :aria-label="t('editor.btn.check')">
+            <button type="button" data-hotkey="runCheck" class="icon-btn icon-btn--ghost" @click="runCheck()" :disabled="checkLoading || currentPageEmpty" :data-tip="currentPageEmpty ? t('editor.btn.pageEmpty') : withHotkey(t('editor.btn.checkTitle'), 'runCheck')" :aria-label="t('editor.btn.check')">
               <svg class="icon" aria-hidden="true"><use href="/icons.svg#spell-check"/></svg>
             </button>
             <button type="button" class="icon-btn icon-btn--ghost" @click="closeFindings()" x-show="checkDone" :data-tip="t('editor.btn.exitCheckTitle')" :aria-label="t('editor.btn.exitCheck')">
@@ -54,21 +58,21 @@
           </span>
           <span class="action-sep" aria-hidden="true" x-show="canReview() && canEdit()"></span>
           <span class="action-group" x-show="canEdit()">
-            <button type="button" class="icon-btn icon-btn--ghost" @click="startEdit()" :disabled="checkLoading || saveApplying != null || originalHtml === null" :data-tip="withHotkey(t('editor.btn.editTitle'), 'edit')" :aria-label="t('editor.btn.edit')">
+            <button type="button" data-hotkey="edit" class="icon-btn icon-btn--ghost" @click="startEdit()" :disabled="checkLoading || saveApplying != null || originalHtml === null" :data-tip="withHotkey(t('editor.btn.editTitle'), 'edit')" :aria-label="t('editor.btn.edit')">
               <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
             </button>
-            <button type="button" class="icon-btn icon-btn--ghost" @click="enterFocusFromPageview()" :disabled="checkLoading || saveApplying != null || originalHtml === null" :data-tip="withHotkey(t('editor.btn.focusTitle'), 'focusToggle')" :aria-label="t('editor.btn.focus')">
+            <button type="button" data-hotkey="focusToggle" class="icon-btn icon-btn--ghost" @click="enterFocusFromPageview()" :disabled="checkLoading || saveApplying != null || originalHtml === null" :data-tip="withHotkey(t('editor.btn.focusTitle'), 'focusToggle')" :aria-label="t('editor.btn.focus')">
               <svg class="icon" aria-hidden="true"><use href="/icons.svg#focus"/></svg>
             </button>
           </span>
           <span class="action-sep" aria-hidden="true"></span>
           <span class="action-group">
-            <span class="icon-btn-badge-wrap" x-show="canReview()">
-              <button :aria-pressed="showChatCard" type="button" class="icon-btn icon-btn--ghost" @click="toggleChatCard()" :class="{ 'is-active': showChatCard }" :disabled="currentPageEmpty" :data-tip="withHotkey(t('editor.btn.chatTitle'), 'pageChat')" :aria-label="t('editor.btn.chat')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg></button>
+            <span class="icon-btn-badge-wrap page-actions__wide" x-show="canReview()">
+              <button data-hotkey="pageChat" :aria-pressed="showChatCard" type="button" class="icon-btn icon-btn--ghost" @click="toggleChatCard()" :class="{ 'is-active': showChatCard }" :disabled="currentPageEmpty" :data-tip="withHotkey(t('editor.btn.chatTitle'), 'pageChat')" :aria-label="t('editor.btn.chat')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg></button>
               <span class="icon-btn-badge" x-show="currentPageChatSessionCount > 0" x-text="currentPageChatSessionCount" :data-tip="t('editor.btn.chatCountTitle', { n: currentPageChatSessionCount })"></span>
             </span>
-            <button :aria-pressed="showReferenceCard" type="button" class="icon-btn icon-btn--ghost" @click="toggleReferenceCard()" :class="{ 'is-active': showReferenceCard }" :data-tip="t('editor.btn.referenceTitle')" :aria-label="t('editor.btn.reference')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#book-open"/></svg></button>
-            <span class="icon-btn-badge-wrap" x-show="pageCommentTotal > 0">
+            <button :aria-pressed="showReferenceCard" type="button" class="icon-btn icon-btn--ghost page-actions__wide" @click="toggleReferenceCard()" :class="{ 'is-active': showReferenceCard }" :data-tip="t('editor.btn.referenceTitle')" :aria-label="t('editor.btn.reference')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#book-open"/></svg></button>
+            <span class="icon-btn-badge-wrap page-actions__wide" x-show="pageCommentTotal > 0">
               <button type="button" class="icon-btn icon-btn--ghost" @click="window.dispatchEvent(new CustomEvent('comments-rail:toggle'))" :class="{ 'is-active': pageCommentRailOpen }" :data-tip="t('share.rail.toggle')" :aria-label="t('share.rail.toggle')" :aria-pressed="pageCommentRailOpen">
                 <svg class="icon" aria-hidden="true"><use href="/icons.svg#messages-square"/></svg>
               </button>
@@ -82,17 +86,20 @@
                         :data-tip="t('editor.btn.moreActions')" :aria-label="t('editor.btn.moreActions')">
                   <svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg>
                 </button>
-                <span class="icon-btn-badge" :class="{ 'icon-btn-badge--ok': currentPageIdeenHintCount > 0 }" x-show="currentPageIdeenOpenCount > 0" x-text="currentPageIdeenOpenCount"
+                <!-- ≤600px zählt der ⋯-Knopf die offenen Kommentare mit: ihr Knopf steckt dort im Menü. -->
+                <span class="icon-btn-badge page-actions__narrow" x-show="currentPageIdeenOpenCount + pageCommentCount > 0" x-text="currentPageIdeenOpenCount + pageCommentCount"></span>
+                <span class="icon-btn-badge page-actions__wide" :class="{ 'icon-btn-badge--ok': currentPageIdeenHintCount > 0 }" x-show="currentPageIdeenOpenCount > 0" x-text="currentPageIdeenOpenCount"
                       :data-tip="currentPageIdeenHintCount > 0 ? t('ideen.openCountTitle', { n: currentPageIdeenOpenCount }) + ', ' + tn('ideen.check.hintCount', currentPageIdeenHintCount) : t('ideen.openCountTitle', { n: currentPageIdeenOpenCount })"></span>
               </span>
               <div class="context-menu context-menu--dropdown" x-bind="panel" x-cloak>
-                <button :aria-checked="showIdeenCard" type="button" class="context-menu-item context-menu-item--icon" :class="{ 'context-menu-item--on': showIdeenCard }" role="menuitemcheckbox" @click="toggleIdeenCard()">
+                <!-- @include editor-page-actions-narrow -->
+                <button data-hotkey="pageIdeen" :aria-checked="showIdeenCard" type="button" class="context-menu-item context-menu-item--icon" :class="{ 'context-menu-item--on': showIdeenCard }" role="menuitemcheckbox" @click="toggleIdeenCard()">
                   <svg class="icon" aria-hidden="true"><use href="/icons.svg#lightbulb"/></svg>
                   <span x-text="t('ideen.title')"></span>
                   <span class="count-badge" x-show="currentPageIdeenOpenCount > 0" x-text="currentPageIdeenOpenCount"></span>
                   <span class="badge badge-ok" x-show="currentPageIdeenHintCount > 0" x-text="tn('ideen.check.hintCount', currentPageIdeenHintCount)"></span>
                 </button>
-                <button :aria-checked="showAblageCard" type="button" class="context-menu-item context-menu-item--icon" :class="{ 'context-menu-item--on': showAblageCard }" role="menuitemcheckbox" @click="toggleAblageCard()"
+                <button data-hotkey="pageAblage" :aria-checked="showAblageCard" type="button" class="context-menu-item context-menu-item--icon" :class="{ 'context-menu-item--on': showAblageCard }" role="menuitemcheckbox" @click="toggleAblageCard()"
                         :data-tip="withHotkey(t('ablage.openTitle'), 'pageAblage')">
                   <svg class="icon" aria-hidden="true"><use href="/icons.svg#package"/></svg>
                   <span x-text="t('ablage.title')"></span>
@@ -125,7 +132,7 @@
       <template x-if="editMode">
         <span class="display-contents">
           <span class="action-group">
-            <button type="button" class="icon-btn icon-btn--ghost icon-btn--success" @click="saveEdit()" :disabled="editSaving" :data-tip="withHotkey(t('editor.btn.saveEditTitle'), 'save')" :aria-label="t('common.save')">
+            <button type="button" data-hotkey="save" class="icon-btn icon-btn--ghost icon-btn--success page-actions__wide" @click="saveEdit()" :disabled="editSaving" :data-tip="withHotkey(t('editor.btn.saveEditTitle'), 'save')" :aria-label="t('common.save')">
               <span x-show="editSaving" class="spinner"></span>
               <svg x-show="!editSaving" class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
             </button>
@@ -137,7 +144,7 @@
                neben dem Editor (editor/lektorat-live.js). Nicht im Fokusmodus. -->
           <span class="action-sep" aria-hidden="true" x-show="canReview() && !focusActive"></span>
           <span class="action-group" x-show="canReview() && !focusActive">
-            <button type="button" class="icon-btn icon-btn--ghost" @click="runCheck()" :disabled="checkLoading || editSaving" :data-tip="withHotkey(t('editor.btn.checkTitle'), 'runCheck')" :aria-label="t('editor.btn.check')">
+            <button type="button" data-hotkey="runCheck" class="icon-btn icon-btn--ghost" @click="runCheck()" :disabled="checkLoading || editSaving" :data-tip="withHotkey(t('editor.btn.checkTitle'), 'runCheck')" :aria-label="t('editor.btn.check')">
               <svg class="icon" aria-hidden="true"><use href="/icons.svg#spell-check"/></svg>
             </button>
             <!-- Eigenes Symbol: das ✕ daneben bricht die Bearbeitung ab. -->
@@ -151,9 +158,42 @@
           </span>
           <span class="action-sep" aria-hidden="true"></span>
           <span class="action-group">
-            <button type="button" class="icon-btn icon-btn--ghost" @click="focusActive ? exitFocusMode() : enterFocusMode()" :class="{ 'is-active': focusActive }" :aria-pressed="focusActive" :data-tip="focusActive ? withHotkey(t('editor.btn.leaveFocusTitle'), 'focusExit') : withHotkey(t('editor.btn.enterFocusTitle'), 'focusToggle')" :aria-label="focusActive ? t('editor.btn.leaveFocus') : t('editor.btn.focusShort')">
+            <button type="button" class="icon-btn icon-btn--ghost" :data-hotkey="focusActive ? 'focusExit' : 'focusToggle'" @click="focusActive ? exitFocusMode() : enterFocusMode()" :class="{ 'is-active': focusActive }" :aria-pressed="focusActive" :data-tip="focusActive ? withHotkey(t('editor.btn.leaveFocusTitle'), 'focusExit') : withHotkey(t('editor.btn.enterFocusTitle'), 'focusToggle')" :aria-label="focusActive ? t('editor.btn.leaveFocus') : t('editor.btn.focusShort')">
               <svg class="icon" aria-hidden="true"><use href="/icons.svg#focus"/></svg>
             </button>
+          </span>
+          <!-- Leisten neben dem Editor, wie in der Leseansicht (Kürzel:
+               editor/aside-hotkeys.js). `@mousedown.prevent` hält Caret und
+               Auswahl im Text. -->
+          <span class="action-sep" aria-hidden="true" x-show="!focusActive"></span>
+          <span class="action-group" x-show="!focusActive">
+            <button data-hotkey="pageChat" :aria-pressed="showChatCard" type="button" class="icon-btn icon-btn--ghost page-actions__wide" x-show="canReview()" @mousedown.prevent @click="toggleChatCard()" :class="{ 'is-active': showChatCard }" :disabled="currentPageEmpty" :data-tip="withHotkey(t('editor.btn.chatTitle'), 'pageChat')" :aria-label="t('editor.btn.chat')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg></button>
+            <button :aria-pressed="showReferenceCard" type="button" class="icon-btn icon-btn--ghost page-actions__wide" @mousedown.prevent @click="toggleReferenceCard()" :class="{ 'is-active': showReferenceCard }" :data-tip="t('editor.btn.referenceTitle')" :aria-label="t('editor.btn.reference')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#book-open"/></svg></button>
+            <span class="action-overflow" x-data="menu()">
+              <span class="icon-btn-badge-wrap">
+                <button type="button" class="icon-btn icon-btn--ghost" x-bind="trigger" @mousedown.prevent
+                        :class="{ 'is-active': open }"
+                        aria-haspopup="menu"
+                        :data-tip="t('editor.btn.moreActions')" :aria-label="t('editor.btn.moreActions')">
+                  <svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg>
+                </button>
+                <span class="icon-btn-badge" x-show="currentPageIdeenOpenCount > 0" x-text="currentPageIdeenOpenCount" :data-tip="t('ideen.openCountTitle', { n: currentPageIdeenOpenCount })"></span>
+              </span>
+              <div class="context-menu context-menu--dropdown" x-bind="panel" x-cloak>
+                <!-- @include editor-page-actions-narrow -->
+                <button data-hotkey="pageIdeen" :aria-checked="showIdeenCard" type="button" class="context-menu-item context-menu-item--icon" :class="{ 'context-menu-item--on': showIdeenCard }" role="menuitemcheckbox" @mousedown.prevent @click="toggleIdeenCard()"
+                        :data-tip="withHotkey(t('ideen.title'), 'pageIdeen')">
+                  <svg class="icon" aria-hidden="true"><use href="/icons.svg#lightbulb"/></svg>
+                  <span x-text="t('ideen.title')"></span>
+                  <span class="count-badge" x-show="currentPageIdeenOpenCount > 0" x-text="currentPageIdeenOpenCount"></span>
+                </button>
+                <button data-hotkey="pageAblage" :aria-checked="showAblageCard" type="button" class="context-menu-item context-menu-item--icon" :class="{ 'context-menu-item--on': showAblageCard }" role="menuitemcheckbox" @mousedown.prevent @click="toggleAblageCard()"
+                        :data-tip="withHotkey(t('ablage.openTitle'), 'pageAblage')">
+                  <svg class="icon" aria-hidden="true"><use href="/icons.svg#package"/></svg>
+                  <span x-text="t('ablage.title')"></span>
+                </button>
+              </div>
+            </span>
           </span>
         </span>
       </template>

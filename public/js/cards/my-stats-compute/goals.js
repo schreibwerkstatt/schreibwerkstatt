@@ -25,7 +25,7 @@ const FORECAST_MAX_DAYS = 5000;
  * Stand minus letzter Snapshot strikt vor heute, auf >= 0 geklemmt — gleiche
  * Regel wie der Heute-Ring der Buch-Uebersicht) und das Tempo der Prognose.
  * Es zaehlt nur, was Inhalt ODER ein gesetztes Gesamtziel hat. Status:
- *   'reached' | 'overdue' | 'due' (Frist laeuft) | 'open' (ohne Frist) | 'none'
+ *   'reached' | 'finished' (als fertig markiert) | 'overdue' | 'due' (Frist laeuft) | 'open' (ohne Frist) | 'none'
  * Namen werden im Card via _bookName aufgeloest (Content-Store-Regel).
  */
 export function computeBookGoals(booksDetail, historyRows = [], todayLocal = new Date()) {
@@ -63,6 +63,7 @@ export function computeBookGoals(booksDetail, historyRows = [], todayLocal = new
     let status;
     if (!hasGoal) status = 'none';
     else if (reached) status = 'reached';
+    else if (b.is_finished) status = 'finished'; // abgeschlossen: keine Frist mehr
     else if (deadline && daysRemaining < 0) status = 'overdue';
     else if (deadline) status = 'due';
     else status = 'open';

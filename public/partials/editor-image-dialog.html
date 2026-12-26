@@ -67,7 +67,7 @@
               x-text="$app.t('editor.image.remove')"></button>
       <span class="dialog-shell__spacer"></span>
       <button type="button" class="confirm-dialog-btn confirm-dialog-btn--cancel" @click="closeImageDialog()" x-text="$app.t('common.cancel')"></button>
-      <button type="button" class="confirm-dialog-btn confirm-dialog-btn--primary" @click="applyImageMeta()"
+      <button type="button" data-hotkey="save" class="confirm-dialog-btn confirm-dialog-btn--primary" @click="applyImageMeta()"
               x-text="$app.t('common.save')"></button>
     </div>
   </div>

@@ -14,7 +14,7 @@
           <span class="card-eyebrow" x-text="pageName"></span>
           <span class="card-title" id="blog-meta-title" x-text="$app.t('blogMeta.title')"></span>
         </div>
-        <button type="button" class="icon-btn icon-btn--ghost" @click="close()" :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+        <button type="button" data-hotkey="cancel" class="icon-btn icon-btn--ghost" @click="close()" :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
       </div>
 
       <div class="dialog-shell__body">
@@ -104,8 +104,8 @@
       </div>
 
       <div class="dialog-shell__actions confirm-dialog-actions">
-        <button type="button" class="confirm-dialog-btn confirm-dialog-btn--cancel" @click="close()" x-text="$app.t('common.cancel')"></button>
-        <button type="button" class="confirm-dialog-btn confirm-dialog-btn--primary" @click="save()" :disabled="saving || loading"
+        <button type="button" data-hotkey="cancel" class="confirm-dialog-btn confirm-dialog-btn--cancel" @click="close()" x-text="$app.t('common.cancel')"></button>
+        <button type="button" data-hotkey="save" class="confirm-dialog-btn confirm-dialog-btn--primary" @click="save()" :disabled="saving || loading"
                 x-text="$app.t(saving ? 'common.saving' : 'common.save')"></button>
       </div>
     </div>

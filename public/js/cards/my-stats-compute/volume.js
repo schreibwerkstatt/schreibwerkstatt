@@ -36,17 +36,6 @@ const valuesOfLive = (b, latestSnap) => ({
   pages: num(b?.pages) - num(latestSnap?.imported_pages),
 });
 
-/** Summe des kumulativen Import-Zuwachses ueber den juengsten Snapshot je Buch. */
-export function importedTotals(historyRows) {
-  const out = { chars: 0, words: 0, pages: 0 };
-  for (const s of latestSnapshotPerBook(historyRows).values()) {
-    out.chars += num(s.imported_chars);
-    out.words += num(s.imported_words);
-    out.pages += num(s.imported_pages);
-  }
-  return out;
-}
-
 /**
  * Im Zeitfenster [from, to] produzierter Netto-Umfang (Zeichen/Woerter/
  * Abschnitte) je Buch summiert: Endstand minus Basis.

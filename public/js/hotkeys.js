@@ -1,4 +1,6 @@
-// SSoT der Tastenkürzel-Hinweise IM TOOLTIP eines Action-Icons ("Fett (⌘B)").
+// SSoT der Tastenkürzel-Hinweise an einer Aktion: im TOOLTIP ("Fett (⌘B)",
+// `withHotkey`) und als kurzer Hinweis nach dem Mausklick (`data-hotkey`,
+// shortcut-hint.js).
 //
 // Das Kürzel-Overlay ([partials/shortcuts.html](../partials/shortcuts.html) + shortcuts-more.html, `?`)
 // dokumentiert alle Kürzel vollständig; hier stehen nur die, die zusätzlich an
@@ -28,6 +30,10 @@ export const HOTKEYS = {
   edit:          { key: 'E', also: [{ mod: true, key: 'E' }] },
   save:          { mod: true, key: 'S' },
   runCheck:      { ctrl: true, key: 'enter' },
+  // Nächster/voriger Abschnitt (editor/section-nav.js): nackte Taste nur in der
+  // Leseansicht, Alt+Bild↓/↑ auch beim Bearbeiten.
+  sectionNext:   { key: 'J', also: [{ alt: true, key: 'pgdn' }] },
+  sectionPrev:   { key: 'K', also: [{ alt: true, key: 'pgup' }] },
   focusToggle:   { mod: true, shift: true, key: 'E' },
   focusExit:     { key: 'esc' },
   bold:          { mod: true, key: 'B' },
@@ -51,6 +57,23 @@ export const HOTKEYS = {
   // Ersetzen-Feld beider Finder (Notebook, Bucheditor).
   replace:       { key: 'enter' },
   replaceAll:    { mod: true, key: 'enter' },
+  // Speichern/Verwerfen in Formularen und Dialogen ($editKeys, Esc): `save` gilt
+  // dort ebenso, `cancel` ist der Abbrechen-/Schliessen-Knopf.
+  cancel:        { key: 'esc' },
+  shortcuts:     { key: '?' },
+  pageIdeen:     { mod: true, shift: true, key: '2' },
+  dictate:       { mod: true, shift: true, key: 'space' },
+  chatSend:      { key: 'enter' },
+  // Vorlesen (Satz vor/zurück, Pause) und Versionsansicht (blättern, wiederherstellen).
+  ttsToggle:     { key: 'space' },
+  arrowPrev:     { key: 'left' },
+  arrowNext:     { key: 'right' },
+  viewerRestore: { mod: true, key: 'enter' },
+  // Mindmap der Figuren-Werkstatt, Kontextmenü.
+  nodeRename:    { key: 'f2' },
+  nodeAddChild:  { key: 'tab' },
+  nodeAddSibling: { key: 'enter' },
+  nodeDelete:    { key: 'del' },
 };
 
 // Token-Signatur eines Specs (ohne seine `also`-Kürzel — die prüft der
@@ -78,9 +101,9 @@ export function hotkeyText(id, isMac, opts) {
   return [spec, ...(spec.also || [])].map(s => formatCombo(s, isMac, tRaw, opts)).join(' / ');
 }
 
-/** `label` + Kürzel in Klammern. Unbekannte ID → Label unverändert. */
+/** `label` + Kürzel in Klammern. Unbekannte ID oder Kürzel schon im Label → unverändert. */
 export function hotkeyTip(label, id, isMac) {
   const keys = hotkeyText(id, isMac);
-  if (!keys) return label;
+  if (!keys || String(label).includes(keys)) return label;
   return `${label} (${keys})`;
 }

@@ -21,7 +21,7 @@
       <span class="card-form-error" x-show="userSettingsError" x-text="userSettingsError"></span>
       <!-- Nur auf «Allgemein» (einziger Formular-Reiter) — oder solange dort
            Ungespeichertes liegt, damit es von jedem Reiter aus erreichbar bleibt. -->
-      <button type="button" data-label-ok @click="saveUserSettings()" :disabled="userSettingsSaveDisabled()"
+      <button type="button" data-hotkey="save" data-label-ok @click="saveUserSettings()" :disabled="userSettingsSaveDisabled()"
               x-show="userSettingsTab === 'general' || userSettingsDirty()">
         <span x-show="userSettingsSaving" class="spinner"></span>
         <span x-text="userSettingsSaving ? $app.t('common.saving') : $app.t('common.save')"></span>

@@ -7,13 +7,15 @@ const appUsers = require('../../db/app-users');
 const { db } = require('../../db/schema');
 const { listBookIdsForUser } = require('../../db/book-access');
 const bookCategories = require('../../db/book-categories');
-const { localIsoDate, localIsoDaysAgo, dayStartIsoOf } = require('../../lib/local-date');
+const { localIsoDate } = require('../../lib/local-date');
 const { NORMSEITE_CHARS } = require('../../lib/normseite');
 const { styleLanguage } = require('../../lib/style-lang');
 const logger = require('../../logger');
 const { sessionEmail } = require('../../lib/acl');
 const contentStore = require('../../lib/content-store');
 const { listSprints } = require('../../db/writing-sprints');
+const { listActivity } = require('../../db/writing-activity');
+const { lektoratProfile, checkedChars } = require('../../db/profile-lektorat');
 const { qMarks } = require('../../lib/validate');
 
 /** Eigene Buecher des Users (role=owner), bereinigt um Buecher mit
@@ -114,58 +116,21 @@ function register(router) {
         SELECT book_id, daily_goal_chars, goal_target_chars, goal_deadline, is_finished
         FROM book_settings WHERE book_id IN (${ph})
       `).all(...owned);
-      // Lektorat-Qualitaet: Fundstellen aus dem JEWEILS juengsten page_checks-Eintrag
-      // je Seite (= aktueller Befund des Manuskripts) ueber alle eigenen Buecher.
-      // Trend = Vergleich des Schnitts pro gepruefter Seite gegen den Stand vor 30
-      // Tagen (richtungsneutral, analog Lesbarkeit) — nur ueber die Abschnitte,
-      // die zu beiden Zeitpunkten geprueft waren (ein neu gepruefter Abschnitt
-      // verschoebe sonst den Schnitt, ohne dass sich etwas verbessert hat).
+      // Lektorat-Befund: OFFENE Fundstellen je Abschnitt (juengster Lauf minus
+      // Uebernahmen, db/profile-lektorat.js) samt Trend gegen heute − 30 Tage.
       // `perNormpage` nutzt den aktuellen Zeichenstand (page_stats) als Naeherung.
-      // `checked_at` ist ein UTC-Zeitstempel; der Stichtag ist ein App-Tag. Der
-      // Vergleich laeuft darum gegen dessen Beginn als UTC-Instant (dayStartIsoOf)
-      // — ein Datumsstring liesse die Zeitzonen-Verschiebung durch.
-      // Je Seite genau EINE Zeile (juengster Lauf, bei gleichem Zeitstempel die
-      // hoehere id) — ein Join auf MAX(checked_at) zaehlte Gleichstaende doppelt.
-      const lektoratRows = (beforeIso) => {
-        const cond = beforeIso ? 'AND checked_at < ?' : '';
-        const args = beforeIso ? [...owned, beforeIso] : [...owned];
-        return db.prepare(`
-          SELECT lc.page_id, lc.error_count, COALESCE(ps.chars, 0) AS chars
-          FROM (
-            SELECT page_id, error_count,
-                   ROW_NUMBER() OVER (PARTITION BY page_id ORDER BY checked_at DESC, id DESC) AS rn
-            FROM page_checks WHERE book_id IN (${ph}) ${cond}
-          ) lc
-          LEFT JOIN page_stats ps ON ps.page_id = lc.page_id
-          WHERE lc.rn = 1
-        `).all(...args);
-      };
-      const sumFindings = (rows) => rows.reduce((s, r) => s + (Number(r.error_count) || 0), 0);
-      const nowRows = lektoratRows(null);
+      const profile = lektoratProfile(owned);
       let lektorat = null;
-      if (nowRows.length > 0) {
-        const findings = sumFindings(nowRows);
-        const chars = nowRows.reduce((s, r) => s + (Number(r.chars) || 0), 0);
-        const avgPerPage = findings / nowRows.length;
-        const perNormpage = chars > 0 ? findings / (chars / NORMSEITE_CHARS) : null;
-        // Stand bis einschliesslich heute − 30 = vor Beginn des Tages heute − 29.
-        const pastRows = lektoratRows(dayStartIsoOf(localIsoDaysAgo(29)));
-        const pastIds = new Set(pastRows.map(r => r.page_id));
-        const commonNow = nowRows.filter(r => pastIds.has(r.page_id));
-        const commonIds = new Set(commonNow.map(r => r.page_id));
-        const commonPast = pastRows.filter(r => commonIds.has(r.page_id));
-        let trend = 0;
-        if (commonNow.length > 0) {
-          const d = sumFindings(commonNow) / commonNow.length - sumFindings(commonPast) / commonPast.length;
-          trend = d > 0.2 ? 1 : d < -0.2 ? -1 : 0;
-        }
+      if (profile) {
+        const chars = checkedChars(owned);
         lektorat = {
-          pagesChecked: nowRows.length,
-          totalFindings: findings,
-          avgPerPage,
-          perNormpage,
-          trend,
-          trendPages: commonNow.length,
+          pagesChecked: profile.pagesChecked,
+          openFindings: profile.open,
+          totalFindings: profile.reported,
+          avgPerPage: profile.open / profile.pagesChecked,
+          perNormpage: chars > 0 ? profile.open / (chars / NORMSEITE_CHARS) : null,
+          trend: profile.trend,
+          trendPages: profile.trendPages,
         };
       }
 
@@ -241,17 +206,21 @@ function register(router) {
   router.get('/profile-stats-history', (req, res) => {
     const email = sessionEmail(req);
     const owned = ownedBooksForStats(email);
-    let sprints;
+    let sprints, activity;
     try {
       // Schreibsprints aus dem Header (db/writing-sprints.js): Kachel «Sprints».
       // Über alle Bücher des Kontos, nicht nur die eigenen — die Zeilen sind
       // per user_email ohnehin nur die eigenen Sprints.
-      sprints = listSprints(email, accessibleBooksForStats(email));
+      const accessible = accessibleBooksForStats(email);
+      sprints = listSprints(email, accessible);
+      // Eigene Textarbeit je Tag, Quelle und Geraet — ebenfalls ueber alle Buecher.
+      activity = listActivity(email, accessible);
     } catch (e) {
-      logger.error('[me/profile-stats-history] DB-Fehler (Sprints): ' + e.message, { user: email });
+      logger.error('[me/profile-stats-history] DB-Fehler (Sprints/Aktivitaet): ' + e.message, { user: email });
       return res.status(500).json({ error_code: 'DB_ERROR' });
     }
-    if (!owned.length) return res.json({ history: [], writing: [], lektorat: [], sessions: [], hours: [], sprints, languages: {} });
+    const own = { sprints, activity: activity.rows, activity_since: activity.since };
+    if (!owned.length) return res.json({ history: [], writing: [], writing_others: [], lektorat: [], sessions: [], hours: [], languages: {}, findings: [], checked_words: [], ...own });
     try {
       const ph = qMarks(owned);
       const history = db.prepare(`
@@ -264,6 +233,13 @@ function register(router) {
         SELECT book_id, date, seconds
         FROM writing_time WHERE user_email = ? AND book_id IN (${ph}) AND seconds > 0
         ORDER BY date ASC
+      `).all(email, ...owned);
+      // Schreibzeit der Mitautoren je (Buch, Tag), nur als Summe: Nenner des
+      // Schreibtempos — der Snapshot-Zuwachs ist buchweit, enthaelt also ihren Text.
+      const writingOthers = db.prepare(`
+        SELECT book_id, date, SUM(seconds) AS seconds
+        FROM writing_time WHERE user_email <> ? AND book_id IN (${ph}) AND seconds > 0
+        GROUP BY book_id, date ORDER BY date ASC
       `).all(email, ...owned);
       // Lektorats-Sekunden pro (book_id, Tag) — lektorat_time ist seiten-granular,
       // hier auf Tagesebene aggregiert. Basis fuer den zeitraum-gefilterten
@@ -301,7 +277,12 @@ function register(router) {
         languages[r.book_id] = styleLanguage(r.language);
       }
       for (const id of owned) if (!languages[id]) languages[id] = styleLanguage(null);
-      res.json({ history, writing, lektorat, sessions, hours, sprints, languages });
+      // Fehlertypen je App-Tag + Textmenge der Erstpruefungen.
+      const profile = lektoratProfile(owned);
+      res.json({
+        history, writing, writing_others: writingOthers, lektorat, sessions, hours, languages,
+        findings: profile?.types || [], checked_words: profile?.words || [], ...own,
+      });
     } catch (e) {
       logger.error('[me/profile-stats-history] DB-Fehler: ' + e.message, { user: email });
       res.status(500).json({ error_code: 'DB_ERROR' });

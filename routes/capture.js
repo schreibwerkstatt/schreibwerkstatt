@@ -33,7 +33,9 @@ const { normalizeUrl } = require('../lib/url-normalize');
 const { localIsoDate } = require('../lib/local-date');
 const {
   RESEARCH_KINDS, TITLE_MAX, BODY_MAX, SOURCE_MAX, URL_MAX, cleanStr, textFieldError,
+  urlsInputError, normalizeUrls, distinctUrls,
 } = require('../lib/research-validate');
+const { replayIdempotent, rememberIdempotent } = require('../lib/idempotency');
 const logger = require('../logger');
 
 const router = express.Router();
@@ -45,14 +47,17 @@ const MODES = new Set(['research', 'source', 'both']);
 
 // Fenster, in dem ein wortgleicher Fund als Doppel-Klick gilt statt als zweiter
 // Fund. Bewusst kurz: nach zehn Minuten ist ein identisch aussehender Fund eine
-// Entscheidung des Users, kein verrutschter Mausklick.
+// Entscheidung des Users, kein verrutschter Mausklick. Gegen das Nachsenden aus
+// der Warteschlange der Erweiterung (Stunden spaeter) schuetzt nicht dieses
+// Fenster, sondern der `Idempotency-Key`.
 const REDUNDANT_WINDOW_MIN = 10;
 
 /** Wortgleicher Fund im selben Buch aus dem Doppelklick-Fenster, oder null.
- *  Verglichen wird der ganze Inhalt (kind + Titel + Text + URL), nicht nur die
+ *  Verglichen wird der ganze Inhalt (kind + Titel + Text + URLs), nicht nur die
  *  URL: zwei verschiedene Zitate aus derselben Seite sind zwei Fundstuecke und
- *  duerfen sich nicht gegenseitig verschlucken. */
-function _recentTwin(bookId, { kind, title, body, url }) {
+ *  duerfen sich nicht gegenseitig verschlucken. Der Zwilling muss ALLE Verweise
+ *  schon tragen — sonst ginge ein neu mitgeschickter still verloren. */
+function _recentTwin(bookId, { kind, title, body, urls }) {
   const rows = db.prepare(
     `SELECT id FROM research_items
       WHERE book_id = ?
@@ -64,22 +69,26 @@ function _recentTwin(bookId, { kind, title, body, url }) {
       ORDER BY id DESC`
   ).all(bookId, kind, title, body, `-${REDUNDANT_WINDOW_MIN} minutes`);
   if (!rows.length) return null;
-  const target = normalizeUrl(url);
-  if (!target) return rows[0].id;
+  if (!urls.length) return rows[0].id;
+  const wanted = urls.map(u => normalizeUrl(u.url));
   const urlOf = db.prepare(
     'SELECT url FROM research_item_urls WHERE item_id = ? ORDER BY position, id'
   );
   for (const r of rows) {
-    if (urlOf.all(r.id).some(u => normalizeUrl(u.url) === target)) return r.id;
+    const have = new Set(urlOf.all(r.id).map(u => normalizeUrl(u.url)));
+    if (wanted.every(u => have.has(u))) return r.id;
   }
   return null;
 }
 
 // POST /capture
 // Body: { book_id, mode: 'research'|'source'|'both',
-//         url, title, body, kind, tags, source,
+//         url, urls: [{ url, label }], title, body, kind, tags, source,
 //         authors, editors, container_title, publisher, place, year,
 //         issued_date, doi, isbn, csl_type, accessed_at, note }
+// `urls`: weitere Verweise des Fundstuecks (PDF, Permalink) hinter `url`. Die
+// Quelle traegt weiterhin nur `url`.
+// Header `Idempotency-Key` (optional): lib/idempotency.js.
 //
 // Antwort: { research_item, research_created, source, source_created,
 //            source_linked } — jeder Teil sagt einzeln, ob er neu entstanden
@@ -107,12 +116,20 @@ router.post('/', jsonBody, async (req, res) => {
   if (rawUrl && (rawUrl.length > URL_MAX || !normalizeUrl(rawUrl))) {
     return res.status(400).json({ error_code: 'INVALID_URL', params: { max: URL_MAX } });
   }
+  const badUrls = urlsInputError(req.body?.urls);
+  if (badUrls) return res.status(400).json(badUrls);
+  // `https://` ohne Host besteht die Schema-Pruefung, ist aber keine Adresse —
+  // dieselbe Strenge wie bei `url`, auch jenseits des Deckels.
+  if (normalizeUrls(req.body?.urls, { max: Infinity }).urls.some(u => !normalizeUrl(u.url))) {
+    return res.status(400).json({ error_code: 'INVALID_URL', params: { max: URL_MAX } });
+  }
   const badText = textFieldError('title', req.body?.title) || textFieldError('body', req.body?.body)
     || textFieldError('source', req.body?.source);
   if (badText) return res.status(400).json(badText);
 
-  const kind = RESEARCH_KINDS.has(req.body?.kind) ? req.body.kind : (rawUrl ? 'link' : 'note');
   const title = cleanStr(req.body?.title, TITLE_MAX);
+  const urls = distinctUrls([{ url: rawUrl, label: title || '' }, ...(req.body?.urls || [])]);
+  const kind = RESEARCH_KINDS.has(req.body?.kind) ? req.body.kind : (urls.length ? 'link' : 'note');
   const body = cleanStr(req.body?.body, BODY_MAX);
   const source = cleanStr(req.body?.source, SOURCE_MAX);
 
@@ -120,7 +137,7 @@ router.post('/', jsonBody, async (req, res) => {
   const wantsSource = mode === 'source' || mode === 'both';
 
   // Ein Fundstueck ohne Titel, Text und Link waere ein leerer Zettel.
-  if (wantsResearch && !title && !body && !rawUrl) {
+  if (wantsResearch && !title && !body && !urls.length) {
     return res.status(400).json({ error_code: 'EMPTY' });
   }
 
@@ -162,6 +179,11 @@ router.post('/', jsonBody, async (req, res) => {
     if (!hasSourceIdentity(srcDraft)) return res.status(400).json({ error_code: 'SOURCE_IDENTITY_REQ' });
   }
 
+  // Nachgesendet aus der Warteschlange der Erweiterung: derselbe Schluessel
+  // liefert die erste Antwort. NACH allen Pruefungen (ein 400 belegt den
+  // Schluessel nicht), VOR dem Schreiben.
+  if (await replayIdempotent(req, res, 'POST /capture', userEmail)) return;
+
   const out = {
     research_item: null, research_created: false,
     source: null, source_created: false, source_linked: false,
@@ -173,13 +195,12 @@ router.post('/', jsonBody, async (req, res) => {
   // Endpunkt verhindern soll (Quelle ohne Buch, Fund ohne Quelle).
   const run = db.transaction(() => {
     if (wantsResearch) {
-      const twinId = _recentTwin(bookId, { kind, title, body, url: rawUrl });
+      const twinId = _recentTwin(bookId, { kind, title, body, urls });
       if (twinId) {
         out.research_item = emitItem(twinId);
       } else {
         const id = createItem({
-          bookId, userEmail, kind, title, body, source,
-          urls: rawUrl ? [{ url: rawUrl, label: title || '' }] : [],
+          bookId, userEmail, kind, title, body, source, urls,
           tags: req.body?.tags,
         });
         out.research_item = emitItem(id);
@@ -225,8 +246,9 @@ router.post('/', jsonBody, async (req, res) => {
 
   logger.info(
     `[capture] mode=${mode} fund=${out.research_created ? 'neu' : (out.research_item ? 'bekannt' : '-')} `
-    + `quelle=${out.source_created ? 'neu' : (out.source ? 'bekannt' : '-')}`
+    + `quelle=${out.source_created ? 'neu' : (out.source ? 'bekannt' : '-')} urls=${urls.length}`
   );
+  rememberIdempotent(req, 'POST /capture', userEmail, out);
   res.json(out);
 });
 

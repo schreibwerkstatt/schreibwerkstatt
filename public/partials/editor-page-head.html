@@ -20,11 +20,11 @@
      Titel-Werkstatt. -->
 <div x-data="editorPageHeadCard" class="page-head"
      :class="{
-       'page-head--shown': headShown(),
        'page-head--open': (editMode && !focusActive) || !!renderedPageHtml,
        'page-head--editing': editMode,
        'page-head--fit-width': editMode && pageEditorFitWidth
      }"
+     x-effect="$el.closest('.editor-preview-wrap')?.classList.toggle('editor-preview-wrap--head', headShown())"
      :style="{ '--editor-zoom': pageEditorZoom }"
      x-show="headShown()" x-cloak>
 

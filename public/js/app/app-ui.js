@@ -216,6 +216,12 @@ export const appUiMethods = {
     if (this.saveOffline) {
       return { ts: this.lastDraftSavedAt || this.lastAutosaveAt || 0, kind: 'offline' };
     }
+    // Notebook-Bearbeitung mit Text, der noch nicht auf dem Server liegt: nicht
+    // weiter den letzten Serverstand als «gespeichert» melden. Der Fokusmodus
+    // zeigt stattdessen seinen Entwurfs-Zeitstempel (unten).
+    if (this.editMode && this.editDirty && !this.focusActive) {
+      return { ts: 0, kind: 'dirty' };
+    }
     const server = Math.max(
       this.lastAutosaveAt || 0,
       this.currentPage?.updated_at ? new Date(this.currentPage.updated_at).getTime() : 0,
@@ -247,6 +253,7 @@ export const appUiMethods = {
   // 'saving'  → „Speichert…"
   // 'offline' → „Offline – wartet auf Verbindung" (mit letztem Draft-Zeitstempel,
   //             falls vorhanden)
+  // 'dirty'   → „noch nicht gespeichert" (Notebook: ungespeicherte Änderungen)
   // 'draft'   → „Entwurf {when}" (nur Focus-Mode, lokaler ungespeicherter Stand)
   // 'saved'   → „gespeichert {when}"
   // 'none'    → leer (keine Status-Anzeige)
@@ -267,6 +274,7 @@ export const appUiMethods = {
         ? this.t('edit.status.offlineWith', { when })
         : this.t('edit.status.offline');
     }
+    if (kind === 'dirty') return this.t('edit.status.dirty');
     if (kind === 'draft') return this.t('editor.draft', { when });
     if (kind === 'saved') return this.t('editor.saved', { when });
     return '';
@@ -288,6 +296,7 @@ export const appUiMethods = {
     if (kind === 'offline' && this.saveFailKind === 'conflict') return this.t('edit.status.conflictTip');
     if (kind === 'offline' && this._saveUnreachable()) return this.t('edit.status.unreachableTip');
     if (kind === 'offline') return this.t('edit.status.offlineTip');
+    if (kind === 'dirty') return this.t('edit.status.dirtyTip');
     if (kind === 'draft') return this.t('editor.draftTitle');
     if (kind === 'saved') return this.t('editor.savedTitle');
     return '';

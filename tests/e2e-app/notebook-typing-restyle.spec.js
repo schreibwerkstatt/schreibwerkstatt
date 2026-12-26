@@ -16,9 +16,10 @@ const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const EDIT_SEL = '#editor-card .page-content-view--editing';
 const BLOCKS = 300;
-// Ein Blockwechsel berührt Caret-Block, Nachbarn und Editor-Chrome (heute ~26
-// Elemente); ein Selektor über alle Blöcke läge bei > BLOCKS.
-const MAX_RESTYLED = 80;
+// Ein Blockwechsel berührt Caret-Block, Nachbarn und Editor-Chrome (heute wenige
+// Elemente); ein `:has()` am Editor oder seinem Rahmen brächte ~25, ein Selektor
+// über alle Blöcke > BLOCKS.
+const MAX_RESTYLED = 16;
 
 // Eigener Abschnitt je Test (danach gelöscht): Tippen löst den Autosave aus,
 // und der geseedete Abschnitt 1 gehört den Specs, die im selben Shard folgen.
@@ -67,6 +68,10 @@ test('Enter/Backspace auf grossem Abschnitt stilberechnet nicht den ganzen Edito
     document.getSelection().addRange(r);
   }, { sel: EDIT_SEL, n: BLOCKS });
   await page.waitForTimeout(500);
+
+  // Der erste Anschlag schaltet die Statuszeile um (einmalig ~30 Elemente).
+  await page.keyboard.type('x');
+  await page.waitForTimeout(300);
 
   const browser = page.context().browser();
   const counts = {};

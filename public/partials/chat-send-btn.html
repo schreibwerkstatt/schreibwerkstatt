@@ -8,7 +8,7 @@
        disabled() → gesperrt (busy, oder leeres Eingabefeld)
        click()    → senden, Nachtrag senden bzw. abbrechen
        labelKey()/tipKey() → i18n-Keys für Name und Tooltip -->
-<button type="button" class="chat-send-btn" @click="sendBtn.click()" :disabled="sendBtn.disabled()"
+<button type="button" class="chat-send-btn" :data-hotkey="sendBtn.mode() === 'stop' ? null : 'chatSend'" @click="sendBtn.click()" :disabled="sendBtn.disabled()"
         :aria-label="$app.t(sendBtn.labelKey())"
         :data-tip="sendBtn.tipKey() ? $app.t(sendBtn.tipKey()) : null">
   <span x-show="sendBtn.mode() === 'busy'" class="spinner"></span>

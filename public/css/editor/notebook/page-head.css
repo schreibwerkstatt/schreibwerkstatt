@@ -105,9 +105,10 @@
      `position: relative` ist NICHT Layout, sondern Malreihenfolge — der Kopf
      ist positioniert und läge sonst mitsamt seinem Schlagschatten über dem
      Blatt, also quer über der Nahtstelle. Kein Versatz, keine Verschiebung.
-     Der Modifier kommt aus dem Alpine-Scope (editor-page-head.html), weil CSS
-     einem x-show-`display:none` nicht ansieht, ob der Kopf wirklich steht. */
-  .editor-preview-wrap:has(.page-head--shown) .page-content-view {
+     Den Modifier setzt der Kopf an seinem Rahmen (editor-page-head.html), weil
+     CSS einem x-show-`display:none` nicht ansieht, ob er wirklich steht. Kein
+     `:has()`: es stilberechnete das Blatt bei jedem Enter/Backspace neu. */
+  .editor-preview-wrap--head .page-content-view {
     position: relative;
     margin-block-start: 0;
     padding-block-start: var(--space-lg);

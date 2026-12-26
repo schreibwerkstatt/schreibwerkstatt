@@ -76,3 +76,32 @@ test('getBundle: ETag deterministisch ueber Builds, Manifest deckt JS+CSS+Assets
   assert.deepEqual(m.cssFiles, eb.CSS_FILES.filter(f => existsSync(join(PUBLIC_DIR, f))));
   assert.deepEqual(m.extraAssets, eb.EXTRA_ASSETS.filter(f => existsSync(join(PUBLIC_DIR, f))));
 });
+
+test('ETag hängt am Inhalt, nicht am Commit: ein Release ohne Editor-Änderung bleibt 304', async () => {
+  const cp = require('node:child_process');
+  const file = require.resolve('../../lib/editor-bundle.js');
+  const orig = cp.execFileSync;
+  const cached = require.cache[file];
+  const build = async (commit) => {
+    delete require.cache[file];
+    cp.execFileSync = () => Buffer.from(commit);
+    return require(file).getBundle();
+  };
+  try {
+    const a = await build('aaaaaaa');
+    const b = await build('bbbbbbb');
+    assert.equal(b.manifest.sourceCommit, 'bbbbbbb');
+    assert.equal(a.etag, b.etag);
+  } finally {
+    cp.execFileSync = orig;
+    require.cache[file] = cached;
+  }
+});
+
+test('Closure zieht keine Fremd-Bibliotheken der Web-App mit', async () => {
+  // Der Editor-Kern importiert aus utils/<domäne>.js, nie aus der Facade
+  // utils.js: die hängt über markdown.js an lazy-libs.js und damit an
+  // Markdown-Parser, Fehler-Reporter und Wortwolke.
+  const { files } = await eb.buildClosure(eb.ENTRY_MODULES);
+  assert.deepEqual(files.filter(f => f.startsWith('vendor/') || f === 'js/lazy-libs.js' || f === 'js/utils.js'), []);
+});

@@ -123,7 +123,7 @@
   </div>
 </template>
 
-<!-- Lektorat-Qualität: Fundstellen-Dichte + Trend ggü. ~30 Tagen -->
+<!-- Lektorat-Qualität: Dichte der OFFENEN Fundstellen + Trend ggü. ~30 Tagen -->
 <template x-if="myStatsHasQuality">
   <div class="overview-tile overview-tile--medium">
     <div class="overview-tile-label">
@@ -142,8 +142,8 @@
         <span class="overview-consistency-value" x-text="myStatsDec(myStatsQuality().perNormpage)"></span>
         <span class="overview-consistency-label" x-text="$app.t('mystats.qualityPerNormpage')"></span>
       </div>
-      <div class="overview-consistency-item">
-        <span class="overview-consistency-value" x-text="_myStatsFmt(myStatsQuality().totalFindings)"></span>
+      <div class="overview-consistency-item" :data-tip="$app.t('mystats.qualityOpenTip', { total: _myStatsFmt(myStatsQuality().totalFindings) })">
+        <span class="overview-consistency-value" x-text="_myStatsFmt(myStatsQuality().openFindings)"></span>
         <span class="overview-consistency-label" x-text="$app.t('mystats.qualityTotal')"></span>
       </div>
       <div class="overview-consistency-item">

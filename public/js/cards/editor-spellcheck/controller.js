@@ -14,7 +14,7 @@
 // DOM-Mutation; bei strukturellen Aenderungen invalidiert der naechste Check.
 //
 // Hier liegt die Pipeline; die Bestandteile daneben:
-//   categories.js       Klassifikation eines Matches + die drei Highlight-Toepfe
+//   categories.js       Klassifikation eines Matches + die drei Highlight-Toepfe (visible-buckets.js: nur sichtbares Band)
 //   badge.js            Status-Plakette am Editor-Eck
 //   popover.js          Befund-Popover samt Mount/Position/Dismiss
 //   extension-guard.js  Erkennung der LanguageTool-Browser-Erweiterung
@@ -26,12 +26,13 @@ import { createTypingBlock } from './typing-block.js';
 import { createRetry } from './retry.js';
 import { findScrollParent } from '../../word-popover/position.js';
 import {
-  categoryKey, createHighlightBuckets, matchId, supportsHighlightApi,
-  ignoreKey, ignoreAllKey, isIgnored,
+  categoryKey, matchId, supportsHighlightApi, ignoreKey, ignoreAllKey, isIgnored,
 } from './categories.js';
+import { createDefaultBuckets } from './visible-buckets.js';
 import { createBadge } from './badge.js';
 import { createPopover } from './popover.js';
-import { WORD_POPOVER_CLASS, WORD_POPOVER_SEL } from '../../word-popover/word-popover.js';
+import { isPopoverOnlyMutation } from './popover-mutations.js';
+import { WORD_POPOVER_SEL } from '../../word-popover/word-popover.js';
 import { createExtensionGuard } from './extension-guard.js';
 import { checkTextRequest, addWordRequest, disableRuleRequest, dictLang } from './requests.js';
 import { EVT } from '../../events.js';
@@ -57,10 +58,10 @@ export function createSpellcheckController({
   checkText = checkTextRequest,
   addWord = addWordRequest,
   disableRule = disableRuleRequest,
+  highlights = createDefaultBuckets(root, editorKind), // SPA: dispatch.js
 }) {
   if (!root) throw new Error('spellcheck: root required');
 
-  const highlights = createHighlightBuckets();
   const squiggles = new Map(); // matchId -> { match, range, category, text }
 
   const badge = createBadge({ root, editorKind, i18n });
@@ -153,11 +154,10 @@ export function createSpellcheckController({
     retry.cancel();
     const force = opts === true || !!(opts && opts.force === true);
     const table = buildOffsetTable(root);
-    // Text unveraendert seit letztem gerenderten Check -> kein Netz-Roundtrip,
-    // kein Highlight-Re-Register (Flacker-Quelle). Bestehende Squiggles bleiben
-    // gueltig (keine Text-Node-Mutation). Force-Pfade (Wörterbuch, Quote-Norm,
+    // Text unveraendert seit letztem gerenderten Check -> kein Netz-Roundtrip
+    // (_restoreLast stellt bei Bedarf die alte Anzeige wieder her). Force-Pfade (Wörterbuch, Quote-Norm,
     // Extension-cleared, manuelles refresh) pruefen trotzdem.
-    if (!force && lastCheckedText !== null && table.text === lastCheckedText) return;
+    if (!force && lastCheckedText !== null && table.text === lastCheckedText && _restoreLast(table)) return;
     if (serverDisabled && !force) return;
     if (tooLargeLen !== null && table.text.length >= tooLargeLen) {
       badge.update('too_large');
@@ -232,6 +232,24 @@ export function createSpellcheckController({
     lastRender = { matches, text: renderTable.text };
     lastCheckedText = renderTable.text;
     _updateCount();
+  }
+
+  // Der Text ist wieder der zuletzt gerenderte (getippt + geloescht, Undo): die
+  // laufende Anfrage gilt einem anderen Text, ihre Antwort zaehlt nicht mehr.
+  // Neu gerendert wird nur, wenn die Anzeige nicht mehr stimmt — die Plakette
+  // steht auf «prueft»/«Fehler», oder ein Restore hat Knoten samt Markierung
+  // ersetzt; sonst flackerte jeder Klick auf eine Checkbox.
+  // false: kein Render-Stand da -> normal pruefen.
+  function _restoreLast(table) {
+    if (!table.text.trim()) lastRender = { matches: [], text: table.text };
+    if (lastRender?.text !== table.text) return false;
+    if (abortCtrl) { abortCtrl.abort(); abortCtrl = null; }
+    seq++;
+    const intact = [...squiggles.values()].every((e) => e.range.toString() === e.text);
+    if (intact && !['loading', 'error'].includes(badge.state())) return true;
+    _renderMatches(lastRender.matches, table);
+    _updateCount();
+    return true;
   }
 
   // Plakette zaehlt, was markiert ist — nach Ignorieren/Woerterbuch/Regel
@@ -489,30 +507,6 @@ export function createSpellcheckController({
     _scheduleCheck();
   }
 
-  // MutationObserver-Filter: Mutationen nur an einem Wort-Popover (eigener
-  // Befund oder Stilmarkierung, contenteditable="false"-Insel) loesen keinen
-  // Re-Check aus, der die Squiggles verwerfen wuerde. Entfernte Knoten zaehlen
-  // ueber ihre eigene Klasse oder das Ziel der Mutation.
-  function _inWordPopover(n) {
-    const el = n && n.nodeType === 1 ? n : n?.parentElement;
-    return !!el?.closest?.(WORD_POPOVER_SEL);
-  }
-
-  function _isPopoverOnlyMutation(m) {
-    if (m.type === 'characterData' || m.type === 'attributes') {
-      return _inWordPopover(m.target);
-    }
-    if (m.type === 'childList') {
-      const added = m.addedNodes ? Array.from(m.addedNodes) : [];
-      const removed = m.removedNodes ? Array.from(m.removedNodes) : [];
-      if (added.length === 0 && removed.length === 0) return false;
-      if (_inWordPopover(m.target)) return true;
-      const isPopover = (n) => n.nodeType === 1 && !!n.classList?.contains(WORD_POPOVER_CLASS);
-      return added.every(isPopover) && removed.every(isPopover);
-    }
-    return false;
-  }
-
   // ─── Lifecycle ───────────────────────────────────────────────────────────
 
   function attach() {
@@ -535,7 +529,7 @@ export function createSpellcheckController({
 
     mutationObs = new MutationObserver((muts) => {
       for (const m of muts) {
-        if (_isPopoverOnlyMutation(m)) continue;
+        if (isPopoverOnlyMutation(m)) continue;
         _scheduleCheck();
         return;
       }

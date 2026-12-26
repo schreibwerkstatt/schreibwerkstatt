@@ -12,38 +12,16 @@
 //   • toLocaleDateString/toLocaleTimeString/Intl.DateTimeFormat ohne tzOpts()/timeZone
 //     in public/js → WARN (Regel "Frontend-Datums-Display nur via tzOpts()"; reine
 //     Zahlen-toLocaleString sind bewusst NICHT erfasst)
+// Per Bash geschriebene Dateien prueft post-edit-checks.js nachtraeglich mit
+// denselben Regeln (checkText), dort als Warnung.
 // Geprueft wird nur der NEU geschriebene Text (Write.content / Edit.new_string /
 // MultiEdit.edits[].new_string), nicht der Bestand. Block via Exit 2 + stderr;
 // Warnungen non-blocking via additionalContext. Die WARN-Regeln sind bewusst kein
 // harter Gate: der Bestand hat legitime Ausnahmen (Metadaten-Writes, Kalender-Labels),
 // ein CI-grep waere sofort rot — hier reicht der Frueh-Hinweis pro Aenderung.
 
-const path = require('node:path');
-
-let raw = '';
-process.stdin.setEncoding('utf8');
-process.stdin.on('data', (chunk) => { raw += chunk; });
-process.stdin.on('end', () => {
-  let payload;
-  try {
-    payload = JSON.parse(raw || '{}');
-  } catch {
-    process.exit(0);
-  }
-  const ti = payload.tool_input || {};
-  const fp = ti.file_path || '';
-  if (!fp) process.exit(0);
-  const p = fp.split(path.sep).join('/');
-
-  // Neu geschriebenen Text einsammeln
-  let text = '';
-  if (typeof ti.content === 'string') text += ti.content + '\n';
-  if (typeof ti.new_string === 'string') text += ti.new_string + '\n';
-  if (Array.isArray(ti.edits)) {
-    for (const e of ti.edits) if (e && typeof e.new_string === 'string') text += e.new_string + '\n';
-  }
-  if (!text.trim()) process.exit(0);
-
+/** Regeln gegen neu geschriebenen Text. `p` ist ein Pfad mit fuehrendem '/'. */
+function checkText(p, text) {
   const isPublicHtml = /\/public\/.+\.html$/.test(p);
   const isPartial = /\/public\/partials\/.+\.html$/.test(p);
   const isServerCode = /\/(?:db|routes|lib)\/.+\.js$/.test(p);
@@ -108,19 +86,43 @@ process.stdin.on('end', () => {
     }
   }
 
-  if (blocks.length) {
-    process.stderr.write('[style-guard] Aenderung blockiert:\n- ' + blocks.join('\n- ') +
-      (warns.length ? '\nAusserdem: ' + warns.join(' | ') : '') + '\n');
-    process.exit(2);
-  }
+  return { blocks, warns };
+}
 
-  if (warns.length) {
-    process.stdout.write(JSON.stringify({
-      hookSpecificOutput: {
-        hookEventName: 'PreToolUse',
-        additionalContext: '[style-guard] Hinweis: ' + warns.join(' | '),
-      },
-    }));
-  }
-  process.exit(0);
-});
+module.exports = { checkText };
+
+if (require.main === module) main();
+
+function main() {
+  let raw = '';
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', (chunk) => { raw += chunk; });
+  process.stdin.on('end', () => {
+    let payload;
+    try { payload = JSON.parse(raw || '{}'); } catch { process.exit(0); }
+    const ti = payload.tool_input || {};
+    const fp = ti.file_path || '';
+    if (!fp) process.exit(0);
+
+    // Neu geschriebenen Text einsammeln
+    const parts = [ti.content, ti.new_string, ...(Array.isArray(ti.edits) ? ti.edits.map((e) => e?.new_string) : [])];
+    const text = parts.filter((t) => typeof t === 'string').join('\n');
+    if (!text.trim()) process.exit(0);
+
+    const { blocks, warns } = checkText(fp.split('\\').join('/'), text);
+    if (blocks.length) {
+      process.stderr.write('[style-guard] Aenderung blockiert:\n- ' + blocks.join('\n- ') +
+        (warns.length ? '\nAusserdem: ' + warns.join(' | ') : '') + '\n');
+      process.exit(2);
+    }
+    if (warns.length) {
+      process.stdout.write(JSON.stringify({
+        hookSpecificOutput: {
+          hookEventName: 'PreToolUse',
+          additionalContext: '[style-guard] Hinweis: ' + warns.join(' | '),
+        },
+      }));
+    }
+    process.exit(0);
+  });
+}

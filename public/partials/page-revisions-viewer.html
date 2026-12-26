@@ -51,7 +51,7 @@
                 :data-tip="$app.t('editor.revisions.clientTitle')"
                 x-text="viewerRev.client"></span>
         </div>
-        <button type="button"
+        <button type="button" data-hotkey="cancel"
                 class="icon-btn icon-btn--ghost revision-viewer__close"
                 @click="dismissViewer()"
                 :data-tip="$app.t('editor.revisions.viewer.close')"
@@ -134,7 +134,7 @@
         <div class="revision-viewer__nav">
           <button type="button"
                   class="confirm-dialog-btn"
-                  @click="gotoRev('prev')"
+                  data-hotkey="arrowPrev" @click="gotoRev('prev')"
                   :disabled="!hasPrevRev()"
                   :data-tip="$app.t('editor.revisions.viewer.prevTitle')">
             <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-left"/></svg>
@@ -142,7 +142,7 @@
           </button>
           <button type="button"
                   class="confirm-dialog-btn"
-                  @click="gotoRev('next')"
+                  data-hotkey="arrowNext" @click="gotoRev('next')"
                   :disabled="!hasNextRev()"
                   :data-tip="$app.t('editor.revisions.viewer.nextTitle')">
             <span x-text="$app.t('editor.revisions.viewer.next')"></span>
@@ -150,7 +150,7 @@
           </button>
         </div>
         <div class="revision-viewer__foot-actions">
-          <button type="button"
+          <button type="button" data-hotkey="cancel"
                   class="confirm-dialog-btn confirm-dialog-btn--cancel"
                   @click="dismissViewer()"
                   x-text="$app.t('editor.revisions.viewer.close')"></button>
@@ -164,7 +164,7 @@
           <button type="button"
                   class="confirm-dialog-btn confirm-dialog-btn--primary"
                   x-show="canWrite()"
-                  @click="restoreFromViewer()"
+                  data-hotkey="viewerRestore" @click="restoreFromViewer()"
                   :disabled="!canRestore() || restoringId !== null || viewerLoading"
                   :data-tip="restoreTip('')"
                   x-text="restoringId === viewerRev?.id ? $app.t('editor.revisions.restoring') : $app.t('editor.revisions.viewer.restore')"></button>

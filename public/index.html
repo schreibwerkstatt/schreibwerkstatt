@@ -87,6 +87,7 @@
   <link rel="stylesheet" href="css/components/folder-import.css">
   <link rel="stylesheet" href="css/components/share-links.css">
   <link rel="stylesheet" href="css/components/tooltip.css">
+  <link rel="stylesheet" href="css/components/shortcut-hint.css">
   <link rel="stylesheet" href="css/components/url-short.css">
   <link rel="stylesheet" href="css/components/graph-tooltip.css">
   <link rel="stylesheet" href="css/components/entity-ref.css">
@@ -425,7 +426,7 @@
       @keydown.ctrl.s.prevent.window="if (editMode) quickSave()"
       @keydown.meta.s.prevent.window="if (editMode) quickSave()"
       @keydown.capture.window="handleBossKey($event)"
-      @keydown.window="handleShortcutsHotkey($event); handleFocusHotkey($event); handleNavHotkey($event); handleAsideHotkey($event); handleFindingsHotkey($event); handleTreeKeydown($event); handleSynonymHotkey($event)"
+      @keydown.window="handleShortcutsHotkey($event); handleFocusHotkey($event); handleNavHotkey($event); handleAsideHotkey($event); handleSectionNavHotkey($event); handleFindingsHotkey($event); handleTreeKeydown($event); handleSynonymHotkey($event)"
       @app-update-available.window="$store.shell.updateAvailable = true">
 
 <!-- Blog-Sync-Card (WordPress): headless State-Anker, via $blog-Magic erreichbar. -->
@@ -513,7 +514,7 @@
          x-modelable="value" x-model="$store.nav.selectedBookId"
          x-effect="options = bookComboOptions()"
          @combobox-change="resetView();"></div>
-    <button type="button"
+    <button type="button" data-hotkey="palette"
             class="palette-hero"
             x-show="$store.nav.selectedBookId"
             x-cloak
@@ -526,7 +527,8 @@
     </button>
   </div>
   <div class="header-actions" x-show="$store.session.currentUser">
-    <div class="header-action-cluster" x-show="$store.session.currentUser && !isAdminOnly && komplettAvailable()" x-cloak>
+    <div class="header-action-cluster" x-show="$store.session.currentUser && !isAdminOnly && komplettAvailable()" x-cloak
+         :class="{ 'header-action-cluster--idle': !$store.jobs.alleAktualisierenLoading && !showKomplettStatus }">
       <div id="partial-komplett-status"></div>
     </div>
     <!-- Ring + Hilfe + Avatar bleiben eine Gruppe: bricht die Kopfzeile auf
@@ -821,7 +823,7 @@
          data-spellcheck="spelling"
          @keydown.enter="$enter($event, () => _resolveConfirmDialog(true))">
   <div class="confirm-dialog-actions">
-    <button type="button" class="confirm-dialog-btn confirm-dialog-btn--cancel"
+    <button type="button" data-hotkey="cancel" class="confirm-dialog-btn confirm-dialog-btn--cancel"
             x-show="confirmDialogCancelLabel"
             @click="_resolveConfirmDialog(false)" x-text="confirmDialogCancelLabel"></button>
     <button type="button" class="confirm-dialog-btn"
@@ -893,7 +895,7 @@
   </div>
   <div class="card-form-error" x-show="bookCreateError" x-cloak x-text="bookCreateError"></div>
   <div class="confirm-dialog-actions">
-    <button type="button" class="confirm-dialog-btn confirm-dialog-btn--cancel"
+    <button type="button" data-hotkey="cancel" class="confirm-dialog-btn confirm-dialog-btn--cancel"
             :disabled="bookCreateBusy"
             @click="cancelCreateBook()"
             x-text="$app.t('book.create.cancel')"></button>

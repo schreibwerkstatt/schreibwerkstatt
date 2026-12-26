@@ -222,10 +222,10 @@
             <div x-show="!editReview" x-data="toggleSwitch({ label: () => $app.t('share.create.promo') })"
                  x-modelable="value" x-model="editShowPromo"></div>
             <div class="share-row__edit-actions">
-              <button type="button" class="primary" @click="saveEdit(link.token)" :disabled="savingEdit">
+              <button type="button" data-hotkey="save" class="primary" @click="saveEdit(link.token)" :disabled="savingEdit">
                 <span x-text="$app.t('common.save')"></span>
               </button>
-              <button type="button" @click="cancelEdit()" x-text="$app.t('common.cancel')"></button>
+              <button type="button" data-hotkey="cancel" @click="cancelEdit()" x-text="$app.t('common.cancel')"></button>
             </div>
           </div>
         </template>

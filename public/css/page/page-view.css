@@ -110,9 +110,9 @@
 .page-content-view--editing hr.hr-selected { border-top-color: var(--color-accent); border-top-width: 2px; outline: 2px solid var(--color-accent); outline-offset: 4px; }
 /* hr ist void ohne Caret-Slot: der Caret landet quer zwischen Linie und
    Folgeabsatz. Caret ausblenden, solange eine hr per Klick markiert ist
-   (hr-selected) oder eine Text-Selektion über eine hr hinweggeht
+   (hr-clicked, toolbar/_shared.js#clearHrSelected) oder eine Text-Selektion über eine hr hinweggeht
    (hr-in-selection, gesetzt in editor-toolbar-card.js). */
-.page-content-view--editing:has(hr.hr-selected),
+.page-content-view--editing.hr-clicked,
 .page-content-view--editing.hr-in-selection { caret-color: transparent; }
 /* Checkbox-Listen (`/todo`): Basis-Layout liegt in der SSoT
    (components/manuscript-content.css) und ist dort bewusst inert. Die
@@ -278,6 +278,12 @@
 .page-editor-toolbar__insert { display: contents; }
 .page-editor-toolbar__insert-menu { display: none; }
 .page-editor-toolbar__view { display: inline-flex; }
+/* Speichern in der Leiste: nur Mobile, dort scrollt der Kartenkopf weg. */
+.page-editor-toolbar__save { display: none; }
+.page-editor-toolbar__save .save-indicator { margin-left: 0; }
+/* Kopf-Aktionen (partials/editor-page-actions.html): ≤600px wandern die
+   Leisten-Knöpfe ins ⋯-Menü, sonst bricht die Leiste neben dem Titel um. */
+.card-actions .page-actions__narrow { display: none; }
 /* Das «+»-Menü sitzt links in der Leiste: linksbündig aufklappen statt über
    den linken Kartenrand hinaus. */
 .page-editor-toolbar__insert-menu .context-menu--dropdown {
@@ -285,8 +291,14 @@
   left: 0;
 }
 @media (max-width: 600px) {
-  .page-editor-toolbar__insert { display: none; }
-  .page-editor-toolbar__insert-menu { display: inline-flex; }
+  .page-editor-toolbar__insert,
+  .card-actions .page-actions__wide { display: none; }
+  .card-actions .page-actions__narrow { display: contents; }
+  /* Kleinerer Abstand zum Titel: vier Knöpfe passen auch bei 360px auf eine Zeile. */
+  #editor-card .card-header > .card-header-aside { margin-left: var(--space-xs); }
+  .card-actions .icon-btn-badge.page-actions__narrow { display: inline-flex; }
+  .page-editor-toolbar__insert-menu,
+  .page-editor-toolbar__save { display: inline-flex; align-items: center; gap: var(--space-xs); }
 }
 
 /* Overflow-"⋯"-Menü der Seiten-Action-Leiste: Positionierungs-Anker für das

@@ -12,6 +12,7 @@
 import { isWholeName, isNamePart, figureNameParts, figureForenamePhrase } from '../../shared/figure-name-parts.js';
 import { figurAnzeigeName } from '../../book/figur-name.js';
 import { highlightRegistry, registerHighlight } from '../shared/highlights.js';
+import { createVisibleMarks } from '../shared/visible-marks.js';
 
 // Wortzeichen: Unicode-Buchstaben (\p{L}) + Marks (\p{M}) + Ziffern (\p{N})
 // + Apostroph/Bindestrich, damit Namen wie "O'Brien" / "Anna-Lena" als
@@ -177,6 +178,23 @@ const HL_FIGURE = 'entity-figure';
 const HL_LOCATION = 'entity-location';
 let _hlFigure = null;
 let _hlLocation = null;
+// Edit-Modus: registriert sind nur die Marken im sichtbaren Band (shared/visible-marks.js).
+let _band = null;
+let _bandRoot = null;
+
+const hlOf = (kind) => (kind === 'figure' ? _hlFigure : kind === 'location' ? _hlLocation : null);
+
+function bandFor(root) {
+  if (_bandRoot !== root) {
+    _band?.clear();
+    _band = createVisibleMarks(root, {
+      add: (kind, range) => hlOf(kind)?.add(range),
+      remove: (kind, range) => hlOf(kind)?.delete(range),
+    });
+    _bandRoot = root;
+  }
+  return _band;
+}
 
 function ensureHighlights() {
   if (!highlightRegistry()) return false;
@@ -190,6 +208,7 @@ function ensureHighlights() {
 }
 
 export function clearHighlights() {
+  _band?.clear();
   if (_hlFigure) _hlFigure.clear();
   if (_hlLocation) _hlLocation.clear();
 }
@@ -259,9 +278,10 @@ export function locateOffsets(nodes, starts, hits) {
 
 /** Berechnet Ranges aus dem aktuellen DOM-Stand des Editor-Containers
  *  und schiebt sie in die zwei Highlight-Register. Kein DOM-Eingriff.
+ *  `visibleOnly` (Edit-Modus): registriert nur das sichtbare Band.
  *  Liefert die DOM-Ranges + Entity-Metadata zurueck, damit Click-Hit-Tests
  *  direkt gegen die Ranges fahren koennen (kein Wort-Extrakt mehr noetig). */
-export function applyHighlights(rootEl, entities) {
+export function applyHighlights(rootEl, entities, { visibleOnly = false } = {}) {
   if (!ensureHighlights()) return [];
   clearHighlights();
   if (!rootEl) return [];
@@ -280,10 +300,10 @@ export function applyHighlights(rootEl, entities) {
       range.setStart(p.startNode, p.startOffset);
       range.setEnd(p.endNode, p.endOffset);
     } catch { continue; }
-    if (r.kind === 'figure') _hlFigure.add(range);
-    else if (r.kind === 'location') _hlLocation.add(range);
     out.push({ kind: r.kind, id: r.id, name: r.name, range });
   }
+  if (visibleOnly) bandFor(rootEl).addAll(out.map(h => [h.kind, h.range]));
+  else for (const h of out) hlOf(h.kind)?.add(h.range);
   return out;
 }
 
@@ -309,8 +329,8 @@ export function pruneStaleHighlights(highlights) {
   const keep = [];
   for (const h of highlights) {
     if (isRangeIntact(h)) { keep.push(h); continue; }
-    if (h.kind === 'figure') _hlFigure?.delete(h.range);
-    else if (h.kind === 'location') _hlLocation?.delete(h.range);
+    _band?.remove(h.range);
+    hlOf(h.kind)?.delete(h.range);
   }
   return keep;
 }

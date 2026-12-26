@@ -46,8 +46,8 @@
                       x-init="$nextTick(() => $el.focus())"
                       @keydown.enter="$enter($event, () => ablageCommitNote(), { multiline: true })"></textarea>
             <div class="ablage-note-actions">
-              <button type="button" class="btn-compact btn-compact--ghost" @click="ablageCancelNote()" :disabled="ablageNoteBusy" x-text="$app.t('common.cancel')"></button>
-              <button type="button" class="btn-compact primary" @click="ablageCommitNote()" :disabled="ablageNoteBusy" x-text="$app.t('common.save')"></button>
+              <button type="button" data-hotkey="cancel" class="btn-compact btn-compact--ghost" @click="ablageCancelNote()" :disabled="ablageNoteBusy" x-text="$app.t('common.cancel')"></button>
+              <button type="button" data-hotkey="save" class="btn-compact primary" @click="ablageCommitNote()" :disabled="ablageNoteBusy" x-text="$app.t('common.save')"></button>
             </div>
           </div>
         </template>

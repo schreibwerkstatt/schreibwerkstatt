@@ -3,8 +3,7 @@
 // Schritten. Restore tauscht nur die geänderten Blöcke (siehe «Blockweise
 // Momentaufnahmen»).
 //
-// Framework-frei und ohne Import: keine Alpine-Bindung, kein Host-Zugriff, kein
-// DOM-Modul. Konsumenten sind der Notebook-Editor (editor/notebook/history.js,
+// Framework-frei: keine Alpine-Bindung, kein Host-Zugriff, kein DOM-Modul. Konsumenten sind der Notebook-Editor (editor/notebook/history.js,
 // Alpine-Karte, inkl. SPA-Fokusmodus), der Fokusmodus in einer fremden Schale
 // (editor/focus/standalone.js, WKWebView ohne Alpine) und der Bucheditor
 // (cards/book-editor/history.js, eine Instanz pro Seite). Jeder bekommt eigene
@@ -54,6 +53,8 @@
 // zuvor durch die Paste-Cleaner-Kette gelaufen ist. Kein externer String landet
 // hier.
 
+import { sameContent } from './same-content.js';
+
 const DEFAULT_DEBOUNCE_MS = 500;
 // Höchstdauer einer Tipp-Strecke als EIN Schritt. Der Debounce allein trennt
 // nur an Pausen: wer ohne 500-ms-Lücke durchschreibt, bekäme sonst einen
@@ -61,14 +62,6 @@ const DEFAULT_DEBOUNCE_MS = 500;
 // abgeschwächt. Etwa ein Satz.
 const DEFAULT_MAX_WAIT_MS = 3000;
 const DEFAULT_MAX = 100;
-
-// Gleicher Inhalt bis auf Block-IDs. Die IDs setzen Save und Merge-Vorbereitung
-// als reine Attribute ins Live-DOM (shared/block-ids.js) — ohne `input`, also
-// ohne Push. Ein danach eingefrorener Vorher-Stand (Paste, Cut, Ersetzen)
-// unterschiede sich von der Spitze nur darin und würde ein eigener Schritt,
-// dessen Undo nichts Sichtbares tut.
-const BID_ATTR_RE = /\sdata-bid="[^"]*"/g;
-const sameContent = (a, b) => a === b || a.replace(BID_ATTR_RE, '') === b.replace(BID_ATTR_RE, '');
 
 // Caret-Position als reiner Text-Offset ab Editor-Anfang. Robust genug über
 // strukturelle Mutationen (Slash-Menü, HR-Insert, Block-Wrap im Mount): Wrapping

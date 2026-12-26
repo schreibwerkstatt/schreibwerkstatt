@@ -1,0 +1,81 @@
+{
+  "version": "7.6.0",
+  "date": "2026-12-26",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "«Meine Statistik» zeigt die häufigsten Fehlertypen aus dem Lektorat und wie viele Korrekturen du davon übernommen hast. So siehst du, worauf du beim Überarbeiten achten kannst.",
+      "en": "“My statistics” shows the most frequent error types from proofreading and how many of those corrections you accepted. This tells you what to look out for when revising."
+    },
+    {
+      "kind": "neu",
+      "de": "«Meine Statistik» zeigt neu, wie viel Text du geschrieben und gestrichen hast und in welchem Editor oder welcher App du arbeitest. Werte aus der Zeit vor diesem Update sind geschätzt.",
+      "en": "“My statistics” now shows how much text you wrote and deleted, and which editor or app you work in. Figures from before this update are estimates."
+    },
+    {
+      "kind": "neu",
+      "de": "Notebook-Editor: Mit J und K springst du in der Leseansicht zum nächsten oder vorigen Abschnitt. Alt+Bild↓ und Alt+Bild↑ gehen auch beim Bearbeiten.",
+      "en": "Notebook editor: J and K take you to the next or previous section in the reading view. Alt+PgDn and Alt+PgUp also work while editing."
+    },
+    {
+      "kind": "neu",
+      "de": "Klickst du eine Aktion an, die auch ein Tastenkürzel hat, erscheint es kurz am unteren Rand. Abschalten lässt sich das in deinen Einstellungen unter «Tastenkürzel nach dem Klick zeigen».",
+      "en": "When you click an action that also has a keyboard shortcut, the shortcut appears briefly at the bottom of the screen. You can turn this off in your settings."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Die Suchpalette findet Karten und Namen auch bei Tippfehlern und in anderer Wortreihenfolge, etwa «meier urs» für «Urs Meier». Was am besten passt, steht zuoberst.",
+      "en": "The search palette now finds cards and names despite typos and in a different word order, such as “meier urs” for “Urs Meier”. The best match comes first."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Notebook-Editor: Die Anzeige im Kopf sagt «noch nicht gespeichert», solange deine letzten Änderungen erst als Entwurf auf dem Gerät liegen.",
+      "en": "Notebook editor: the status in the header says “not saved yet” while your latest changes exist only as a draft on your device."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Notebook-Editor am Handy: Speichern steht direkt über dem Text, die übrigen Knöpfe findest du im Menü «⋯». Die Suchpalette bleibt auch bei offener Bildschirmtastatur ganz sichtbar.",
+      "en": "Notebook editor on phones: Save sits right above the text, and the other buttons are in the “⋯” menu. The search palette stays fully visible even with the on-screen keyboard open."
+    },
+    {
+      "kind": "verbessert",
+      "de": "In langen Abschnitten mit vielen markierten Namen und Rechtschreib-Befunden reagiert der Editor beim Tippen schneller.",
+      "en": "In long sections with many highlighted names and spelling findings, the editor responds faster while you type."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Im Menü «Ansicht» des Notebook-Editors zeigt ein Häkchen, was gerade eingeschaltet ist, zum Beispiel Steuerzeichen oder Titel-Kopf.",
+      "en": "In the notebook editor’s “View” menu, a check mark shows what is currently switched on, such as formatting marks or the title header."
+    },
+    {
+      "kind": "verbessert",
+      "de": "«Meine Statistik»: Der Lektorat-Befund zählt nur noch offene Fundstellen, übernommene Korrekturen fallen weg. Das Schreibtempo rechnet nur mit Tagen, an denen Schreibzeit und neuer Text erfasst sind.",
+      "en": "“My statistics”: the proofreading figures now count only open findings and leave out accepted corrections. Writing pace uses only days with both recorded writing time and new text."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Browser-Erweiterung: Ein Fundstück kann mehrere Links tragen, etwa Webseite und PDF. Dafür braucht es eine Version der Erweiterung, die weitere Links mitschickt.",
+      "en": "Browser extension: a research item can carry several links, such as a web page and its PDF. This needs a version of the extension that sends additional links."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Mac- und Android-App laden den Editor nach einem Update nur noch neu herunter, wenn sich an ihm etwas geändert hat.",
+      "en": "The Mac and Android apps now download the editor again after an update only if the editor has changed."
+    },
+    {
+      "kind": "behoben",
+      "de": "Mac- und Android-App: Wurde derselbe Abschnitt gleichzeitig an zwei Orten bearbeitet, konnten neu geschriebene Absätze beim Zusammenführen verschwinden oder doppelt dastehen.",
+      "en": "Mac and Android apps: when the same section was edited in two places at once, newly written paragraphs could disappear or appear twice after merging."
+    },
+    {
+      "kind": "behoben",
+      "de": "Mac- und Android-App: Ein eben getipptes Leerzeichen ging manchmal verloren, wenn während des Schreibens ein neuer Stand eintraf. Die Wörter klebten dann zusammen.",
+      "en": "Mac and Android apps: a space you had just typed was sometimes lost when a newer version arrived while you were writing, leaving the words stuck together."
+    },
+    {
+      "kind": "behoben",
+      "de": "Rechtschreibprüfung im Editor: Nach dem Tippen und sofortigen Löschen blieb die Anzeige manchmal auf «prüft» oder «Fehler» stehen.",
+      "en": "Spell check in the editor: after typing and immediately deleting, the indicator sometimes stayed on “checking” or “error”."
+    }
+  ]
+}

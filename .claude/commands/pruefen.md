@@ -1,0 +1,25 @@
+---
+description: Ein Feature oder die letzten Commits auf Fehler prüfen — Befunde belegt, Verbesserungen getrennt
+argument-hint: "<Feature | Datei | commits [n]>"
+---
+
+Du prüfst: **$ARGUMENTS** (leer ⇒ die Commits seit dem vorletzten `v*`-Tag).
+
+Ziel sind **echte Fehler, die Nutzer treffen**, nicht eine lange Liste. Zuerst nur lesen, nichts ändern.
+
+1. **Umfang.** Doku des Bereichs lesen (Doku-Index in [CLAUDE.md](../../CLAUDE.md)), dann alle Schichten auflisten: `db/`, `routes/`, `lib/`, `public/js/`, Partials, i18n, Tests. Editor, Chat oder Kommentar-Oberfläche gemeint? Welche genau. Gehört der Bereich zu einem stabilisierten Modul, gilt [docs/stabilisiert.md](../../docs/stabilisiert.md).
+2. **Prod zuerst.** `npm run glitchtip` und das Prod-Log nach dem Bereich durchsuchen, bei Datenfragen die Prod-DB (`sqlite3 -readonly`). Was dort wirklich auftritt, steht im Bericht oben.
+3. **Den Daten folgen**, vom Klick bis zur DB und zurück. An jeder Stelle fragen, was hier typischerweise bricht:
+   - Buch-, Abschnitts- oder Kartenwechsel, während ein Request läuft (die alte Antwort überschreibt neue Daten)
+   - Doppelklick, zweiter Tab, zweites Gerät, offline, abgelaufene Sitzung
+   - leerer, sehr grosser oder fremder Bestand; Umlaute, Emoji, NBSP; Mitternacht und Zeitzone
+   - Fehlerpfad: verschluckter `catch`, UI bleibt auf «lädt», Eingabe geht verloren
+   - Rechte: `guardBook` mit richtiger Rolle, IDs aus dem Body gegen das Buch geprüft
+   - Frontend und Server rechnen dasselbe verschieden; dieselbe Logik steht an zwei Orten
+4. **Jeden Verdacht widerlegen, bevor er in den Bericht kommt.** Aufrufer lesen, prüfen, ob eine andere Schicht den Fall abfängt, und den Fehler **ausführen**: kleines Skript im Scratchpad oder roter Test. «Gibt es nicht» gilt erst nach Suche in JS, Partials und `index.html`.
+5. **Bericht**, das Schwerste zuerst:
+   - **Fehler** (nachgestellt): Datei:Zeile, Auslöser, was der Nutzer sieht, Fix
+   - **Verdacht** (nicht nachgestellt): was zum Beleg fehlt
+   - **Verbesserungen**: höchstens fünf, je mit Nutzen für den Schreibenden
+   - Was geprüft wurde und in Ordnung ist, in einem Satz
+6. Danach fragen, welche Punkte umgesetzt werden (`AskUserQuestion`, Empfehlung zuerst). Umsetzung je Fehler: roter Test → Fix → Geschwisterstellen → `npm run test:affected`.

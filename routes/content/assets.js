@@ -28,7 +28,7 @@ function register(router) {
   // (Bearer swd_…) wie alle /content/-Routen; keine zusaetzliche unauthentifizierte
   // Flaeche (Editor-JS waere unter public/js zwar ohnehin oeffentlich).
   //
-  // ETag = sha256(sourceCommit + sortierte Datei-Hashes). Bei If-None-Match mit
+  // ETag = sha256(sortierte Datei-Hashes). Bei If-None-Match mit
   // passendem ETag → 304 ohne Body, sodass der Client bei jedem Online-Start
   // konditional anfragen kann, ohne ein unveraendertes Bundle neu zu laden.
   //

@@ -25,7 +25,7 @@
     <div class="picker-popover__actions">
       <button type="button" class="btn-compact" @click="saveDue()" :disabled="busy" x-text="$app.t('ideen.save')"></button>
       <button type="button" class="btn-compact danger" x-show="!!dueIdee()?.due_date" @click="saveDue(null)" :disabled="busy" x-text="$app.t('ideen.due.clear')"></button>
-      <button type="button" class="btn-compact" @click="cancelDue()" :disabled="busy" x-text="$app.t('ideen.cancel')"></button>
+      <button type="button" data-hotkey="cancel" class="btn-compact" @click="cancelDue()" :disabled="busy" x-text="$app.t('ideen.cancel')"></button>
     </div>
   </div>
 </template>

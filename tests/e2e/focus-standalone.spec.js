@@ -408,6 +408,95 @@ test('replaceContent während savePage: der gesendete Stand überschreibt origin
   expect(r.dirty).toBe(false);
 });
 
+// ── Block-IDs vor savePage und in replaceContent (shared/block-ids.js) ──────
+
+const topBids = (page, html) => page.evaluate((h) => {
+  const t = document.createElement('template');
+  t.innerHTML = h;
+  return [...t.content.children].map((el) => [el.textContent, el.getAttribute('data-bid')]);
+}, html);
+
+// Zwei neue Absätze hinter b5 tippen — die Engine klont beim Enter `data-bid`.
+async function typeTwoParagraphs(page) {
+  const len = await page.evaluate(() => document.querySelector('[data-bid="b5"]').textContent.length);
+  await caretAt(page, 'b5', len);
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Neu 1');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Neu 2');
+}
+
+function expectUniqueBids(blocks) {
+  const ids = blocks.map(([, bid]) => bid);
+  expect(ids.every(Boolean)).toBe(true);
+  expect(new Set(ids).size).toBe(ids.length);
+  expect(blocks.find(([t]) => t.startsWith('Absatz 5:'))[1]).toBe('b5');
+  expect(blocks.map(([t]) => t)).toEqual(expect.arrayContaining(['Neu 1', 'Neu 2']));
+}
+
+test('Enter klont data-bid: savePage bekommt eindeutige, vollständige Block-IDs', async ({ page }) => {
+  await loadBidPage(page);
+  await typeTwoParagraphs(page);
+  await page.evaluate(() => window.__standalone.save());
+  const first = await topBids(page, await page.evaluate(() => window.__saveLog.at(-1).html));
+  expectUniqueBids(first);
+  // Weitertippen: die einmal vergebenen IDs bleiben.
+  await page.keyboard.type(' weiter');
+  await page.evaluate(() => window.__standalone.save());
+  const second = await topBids(page, await page.evaluate(() => window.__saveLog.at(-1).html));
+  expect(second.map(([, bid]) => bid)).toEqual(first.map(([, bid]) => bid));
+});
+
+test('setPage auf eine andere Seite: auch der Abschieds-Save hat eindeutige Block-IDs', async ({ page }) => {
+  await loadBidPage(page);
+  await typeTwoParagraphs(page);
+  await page.evaluate(() => window.__standalone.setPage({ id: 43, name: 'Andere', html: '<p data-bid="z1">Z</p>' }));
+  const saved = await page.evaluate(() => window.__saveLog.filter((s) => s.id === 42).at(-1).html);
+  expectUniqueBids(await topBids(page, saved));
+});
+
+test('Seite mit teils fehlenden Block-IDs: blosses Öffnen und save() speichert nicht', async ({ page }) => {
+  await page.evaluate(() => window.__standalone.setPage({ id: 42, name: 'T', html: '<p data-bid="b0">Eins</p><p>Ohne ID</p>' }));
+  await page.evaluate(() => { window.__saveLog.length = 0; return window.__standalone.save(); });
+  await page.evaluate(() => window.__standalone.setPage({ id: 43, name: 'Andere', html: '<p data-bid="z1">Z</p>' }));
+  expect(await page.evaluate(() => window.__saveLog.length)).toBe(0);
+});
+
+// Undo + Redo über einen Save hinweg bringt den Stand vor dem ID-Abgleich zurück
+// (Klone im DOM). Reihenfolge der Clients: die Historie (500 ms) friert ihn ein,
+// bevor der Autosave (dort 1500 ms, im Harness 150 ms) die IDs vergibt.
+async function undoRedoAcrossSave(page) {
+  await loadBidPage(page);
+  await page.evaluate(() => {
+    const { host } = window.__standalone;
+    window.__quickSave = host.quickSave;
+    host.quickSave = async () => {};
+  });
+  await typeTwoParagraphs(page);
+  await page.waitForTimeout(700);
+  await page.evaluate(async () => {
+    const s = window.__standalone;
+    s.host.quickSave = window.__quickSave;
+    await s.save();
+    window.__sent = window.__saveLog.at(-1).html;
+    window.__saveLog.length = 0;
+    s.undo();
+    s.redo();
+  });
+  expect(await page.evaluate(() => document.querySelectorAll('[data-bid="b5"]').length)).toBe(3);
+}
+
+test('Undo + Redo über einen Save: gleicher Text ohne die Save-IDs speichert nicht erneut', async ({ page }) => {
+  await undoRedoAcrossSave(page);
+  await page.evaluate(() => window.__standalone.save());
+  expect(await page.evaluate(() => window.__saveLog.length)).toBe(0);
+});
+
+test('Undo + Redo über einen Save: replaceContent gilt nicht als weitergeschrieben', async ({ page }) => {
+  await undoRedoAcrossSave(page);
+  expect(await page.evaluate(() => window.__standalone.replaceContent('<p data-bid="fremd">FREMD</p>' + window.__sent))).toBe(true);
+});
+
 // ── Dirty-Zustand nach dem Save, onSaved, revealCaret ───────────────────────
 
 // Der nächste savePage hängt, bis der Test `window.__release()` ruft; spätere

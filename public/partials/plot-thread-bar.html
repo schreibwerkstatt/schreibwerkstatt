@@ -16,8 +16,8 @@
       <input type="text" class="plot-thread-add-input" x-model="newThreadName"
              data-spellcheck="spelling" :placeholder="$app.t('plot.thread.namePlaceholder')"
              @keydown.enter="$enter($event, () => addThread())">
-      <button type="button" class="btn-compact" @click="addThread()" :disabled="busy" x-text="$app.t('plot.thread.add')"></button>
-      <button type="button" class="btn-compact btn-compact--ghost" @click="cancelAddThread()" x-text="$app.t('common.cancel')"></button>
+      <button type="button" data-hotkey="save" class="btn-compact" @click="addThread()" :disabled="busy" x-text="$app.t('plot.thread.add')"></button>
+      <button type="button" data-hotkey="cancel" class="btn-compact btn-compact--ghost" @click="cancelAddThread()" x-text="$app.t('common.cancel')"></button>
     </span>
   </template>
   <button type="button" class="btn-add plot-thread-add-btn" x-show="!addingThread"

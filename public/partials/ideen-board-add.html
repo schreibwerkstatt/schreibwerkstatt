@@ -45,7 +45,7 @@
 
     <div class="picker-popover__actions">
       <button type="button" class="btn-compact" @click="confirmAssign()" :disabled="busy || !assignLaneKey" x-text="$app.t(assigningBookIdee() ? 'ideenBoard.assignConfirm' : 'ideen.moveConfirm')"></button>
-      <button type="button" class="btn-compact" @click="cancelAssign()" :disabled="busy" x-text="$app.t('ideen.cancel')"></button>
+      <button type="button" data-hotkey="cancel" class="btn-compact" @click="cancelAssign()" :disabled="busy" x-text="$app.t('ideen.cancel')"></button>
     </div>
   </div>
 </template>

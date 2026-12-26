@@ -286,6 +286,21 @@ test('Ideen: content:write allein erreicht alle vier Routen, capture-Token keine
   assert.deepEqual(await deleted.json(), { ok: true });
 });
 
+// Ein Client erkennt am Konto, ob ein neu gekoppeltes Token zu den wartenden
+// Änderungen gehört. Zwei Konten, damit eine feste oder vertauschte Adresse auffällt.
+test('GET /config: Device-Token erhält die Adresse seines Kontos', async () => {
+  const other = require('../../db/device-tokens').createDeviceToken({
+    userEmail: C.OTHER, deviceName: 'Zweites Konto', platform: 'android',
+  }).plain_token;
+  for (const [token, email] of [[tokens.deviceToken, C.ME], [other, C.OTHER]]) {
+    assert.match(token, /^swd_/);
+    const res = await fetch(`${baseUrl}/config`, { headers: { Authorization: `Bearer ${token}` } });
+    assert.equal(res.status, 200);
+    const body = project(await res.json(), responseSchema('GET /config', 200).content['application/json'].schema, spec);
+    assert.deepEqual(body.user, { email });
+  }
+});
+
 test('keine verwaisten Fixtures', () => {
   const names = new Set(CASES.map((c) => `${c.name}.json`));
   const orphans = fs.existsSync(FIXTURES) ? fs.readdirSync(FIXTURES).filter((f) => f.endsWith('.json') && !names.has(f)) : [];

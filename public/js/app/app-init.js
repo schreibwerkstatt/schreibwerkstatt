@@ -2,6 +2,7 @@
 // destroy() (Teardown). Als Methoden-Modul in die Root gespreadet (app.js);
 // `this` ist zur Laufzeit die fertige Root-Komponente, daher greifen alle
 // gespreadeten Methoden/Getter/State-Felder ganz normal.
+import { installShortcutHints } from '../shortcut-hint.js';
 import { fetchJson, configureTokenEstimate, configureAppTimezone, configureLocaleRegion, effectiveRegion, localeTag } from '../utils.js';
 import { pendingPrefs, flushPendingPrefs } from './pending-prefs.js';
 import { configurePrompts } from '../prompts.js';
@@ -58,6 +59,7 @@ export const appInitMethods = {
     // Tracking-Watcher früh registrieren, damit auch Karten-Öffnungen
     // während der initialen Hash-Anwendung erfasst werden.
     this.setupFeatureUsageWatchers();
+    installShortcutHints();
     setupSpellcheckDispatch(this);
     // Gliederungseinheit folgt dem Buchtyp des offenen Buchs (Blog/Journalismus:
     // Beitrag, Tagebuch: Eintrag). Erst das Modul (tRaw), dann der Store — der

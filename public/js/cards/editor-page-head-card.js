@@ -107,7 +107,7 @@ export function registerEditorPageHeadCard() {
 
     /**
      * Steht der Kopf gerade da? EINE Stelle für die Anzeige-Bedingung, weil das
-     * Markup sie zweimal braucht: `x-show` blendet ein, `page-head--shown`
+     * Markup sie zweimal braucht: `x-show` blendet ein, `editor-preview-wrap--head`
      * meldet es dem Blatt darunter — das gibt seine obere Rundung nur auf,
      * solange der Kopf sie fortsetzt (page-head.css). Zwei getrennt gepflegte
      * Ausdrücke drifteten auseinander und liessen ein Blatt mit gekappter

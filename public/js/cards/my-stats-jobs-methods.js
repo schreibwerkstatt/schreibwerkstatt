@@ -4,7 +4,7 @@
 // Alpine.data('myStatsCard'). Daten: GET /jobs/stats, GET /jobs/runs — beide
 // filtern serverseitig auf die Läufe des angemeldeten Users.
 
-import { fetchJson } from '../utils.js';
+import { fetchJson, localIsoDate } from '../utils.js';
 import { sameData } from '../utils/same-data.js';
 
 export const myStatsJobsState = () => ({
@@ -46,6 +46,13 @@ export const myStatsJobsMethods = {
     } finally {
       if (filter === this.myJobsBookId && !silent) this.myJobStatsLoading = false;
     }
+  },
+
+  // Geltung der Kachel: job_runs wird nach Frist gelöscht, «gesamt» wäre falsch.
+  myJobsSinceLabel() {
+    const first = (this.myJobStats || []).map(r => r.firstRun).filter(Boolean).sort()[0];
+    if (!first) return this.myStatsScope('lifetime');
+    return window.__app.t('mystats.scope.since', { date: this.myStatsDateLabel(localIsoDate(new Date(first))) });
   },
 
   _myJobsBookName(bookId) {

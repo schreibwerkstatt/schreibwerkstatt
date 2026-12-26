@@ -214,3 +214,12 @@ export function withLiveToday(historyRows, booksDetail, todayIso) {
   const liveIds = new Set(live.map(r => r.book_id));
   return [...rows.filter(r => !(r.recorded_at === todayIso && liveIds.has(r.book_id))), ...live];
 }
+
+// Nur Zeilen, in denen die Kennzahl erfasst ist: NULL heisst «an diesem Tag nicht
+// gemessen» (Wortformen vor dem ersten Wortschatz-Scan), nicht 0 — als 0
+// gezeichnet stuerzte die Kurve ab und schnellte am ersten Messtag hoch.
+// `normseiten` rechnet aus den Zeichen.
+export function rowsWithMetric(rows, metric) {
+  const field = metric === 'normseiten' ? 'chars' : metric;
+  return (rows || []).filter(r => r[field] != null);
+}

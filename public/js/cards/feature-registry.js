@@ -146,7 +146,7 @@ export const FEATURES = [
   { key: 'stats',          kind: 'toggle', group: 'analysis', labelKey: 'tile.stats',          descKey: 'tile.stats.desc',          flag: 'showBookStatsCard',      toggle: 'toggleBookStatsCard',      requiresBook: true, minRole: 'editor',
     aliases: ['statistik','progress','wordcount','entwicklung','timeline'] },
   { key: 'bookSettings',   kind: 'toggle', group: 'tools',  labelKey: 'tile.bookSettings',   descKey: 'tile.bookSettings.desc',   flag: 'showBookSettingsCard',   toggle: 'toggleBookSettingsCard',   requiresBook: true, minRole: 'editor',
-    aliases: ['settings','config','buchtyp','booktype','einstellungen','genre'] },
+    aliases: ['settings','config','buchtyp','booktype','einstellungen','bucheinstellungen','book settings','genre'] },
   { key: 'finetuneExport', kind: 'toggle', group: 'export', labelKey: 'tile.finetuneExport', descKey: 'tile.finetuneExport.desc', flag: 'showFinetuneExportCard', toggle: 'toggleFinetuneExportCard', requiresBook: true, minRole: 'editor',
     aliases: ['export','training','jsonl','llm','dataset','samples'] },
   { key: 'snapshots',      kind: 'toggle', group: 'manuscript', labelKey: 'tile.snapshots',      descKey: 'tile.snapshots.desc',      flag: 'showSnapshotsCard',      toggle: 'toggleSnapshotsCard',      requiresPages: true, minRole: 'editor',

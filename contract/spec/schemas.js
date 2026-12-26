@@ -28,6 +28,7 @@ module.exports = {
       provider: str(),
       vad: obj({ silenceMs: int(), threshold: num(), maxSegmentS: int() }),
     }, ['enabled']),
+    user: nul(obj({ email: str('Adresse des Kontos, zu dem das Token gehört.') }, ['email'])),
     userSettings: nul(obj({ locale: nul(str()), focus_granularity: nul(str()) })),
   }, ['clientContract', 'languagetool', 'stt']),
 

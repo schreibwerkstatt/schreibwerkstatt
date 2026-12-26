@@ -2248,7 +2248,7 @@ Breite: `--sidebar-col` = `clamp(--sidebar-w-min, --sidebar-w, min(--sidebar-w-m
 
 ### App-Kopf (`.site-header-row`)
 
-Zwei Zeilen als `<header>`. Oben: Schubladen-Knopf (nur im Drawer-Modus), Logo + Name (`.site-title`), `.header-actions` rechts. Darunter die Buchwahl-Leiste `.book-selector-bar` über die volle Breite: schmale weisse Leiste, links die Buchwahl, rechts der Palette-Trigger bis zum Rand (kein Breitendeckel, der Platzhalter kürzt mit «…» statt umzubrechen). Steht die Seitenleiste als Spalte, trägt der Kopf `.site-header-row--grid`: die Buchwahl ist dann so breit wie `--sidebar-col` (abzüglich Polster und Rand der Leiste), die Lücke ist `--layout-gap`, und die Befehlszeile beginnt bündig über der Hauptspalte, auch beim Ziehen am Seitenleisten-Griff. Im Drawer-Modus behält die Buchwahl ihre eigene Breite. ≤ 600 px teilen sich Buchwahl und Suche die Leiste 45/55, der App-Name ist nur noch für Screenreader da und der Knopf «Buch analysieren» zeigt nur sein Icon (Name bleibt per `aria-label`). **Why volle Breite:** die Befehlszeile ist der Haupteinstieg in alle Werkzeuge; zwischen Buchwahl und Aktionen eingeklemmt bliebe ihr auf Laptop-Breite kaum Platz. CSS: [layout/layout-base.css](public/css/layout/layout-base.css), [search.css](public/css/search.css).
+Zwei Zeilen als `<header>`. Oben: Schubladen-Knopf (nur im Drawer-Modus), Logo + Name (`.site-title`), `.header-actions` rechts. Darunter die Buchwahl-Leiste `.book-selector-bar` über die volle Breite: schmale weisse Leiste, links die Buchwahl, rechts der Palette-Trigger bis zum Rand (kein Breitendeckel, der Platzhalter kürzt mit «…» statt umzubrechen). Steht die Seitenleiste als Spalte, trägt der Kopf `.site-header-row--grid`: die Buchwahl ist dann so breit wie `--sidebar-col` (abzüglich Polster und Rand der Leiste), die Lücke ist `--layout-gap`, und die Befehlszeile beginnt bündig über der Hauptspalte, auch beim Ziehen am Seitenleisten-Griff. Im Drawer-Modus behält die Buchwahl ihre eigene Breite. ≤ 600 px teilen sich Buchwahl und Suche die Leiste 45/55, der App-Name ist nur noch für Screenreader da und die Komplettanalyse steht nur im Kopf, solange sie läuft oder ihr Status offen ist (`.header-action-cluster--idle`; Start über Palette und Buchübersicht). ≤ 768 px zeigt «Buch analysieren» nur sein Icon (Name bleibt für Screenreader), unter 960 px steht der Stand des letzten Laufs nur im Status-Panel. Die Aktionen bleiben so auf jeder Breite in einer Zeile ([header-mobile.spec.js](tests/e2e-app/header-mobile.spec.js)). **Why volle Breite:** die Befehlszeile ist der Haupteinstieg in alle Werkzeuge; zwischen Buchwahl und Aktionen eingeklemmt bliebe ihr auf Laptop-Breite kaum Platz. CSS: [layout/layout-base.css](public/css/layout/layout-base.css), [search.css](public/css/search.css).
 
 Nur einmal verwendet — nicht neu erfinden für andere Kontexte (Karten haben eigene Modal-Logik via `_closeOtherMainCards`). Eine Spalte **neben** einem Hauptinhalt ist der „Split mit Leiste".
 
@@ -3270,6 +3270,16 @@ Hat eine Aktion ein Tastenkürzel, nennt ihr Tooltip es mit: `Bearbeiten (⌘E)`
 
 Die Tabelle listet **nur Kürzel, die an einem Element hängen** — die vollständige Dokumentation ist das Kürzel-Overlay ([partials/shortcuts.html](public/partials/shortcuts.html) mit dem nachgeladenen zweiten Teil [shortcuts-more.html](public/partials/shortcuts-more.html), `?`). Neues Kürzel an einem Icon: Eintrag in `HOTKEYS` **und** Zeile im Overlay; beides gegated durch [tests/unit/hotkey-tips.test.mjs](tests/unit/hotkey-tips.test.mjs) (Kürzel identisch in beiden Quellen, keine unbekannte oder unbenutzte ID).
 
+### Kürzel-Hinweis nach dem Mausklick (`data-hotkey`)
+
+Klickt der User eine Aktion mit der Maus an, die auch ein Tastenkürzel hat, erscheint es kurz unten mittig: `Speichern: ⌘S`. Der Tooltip nennt das Kürzel vor dem Klick, der Hinweis im Moment danach, wo es hängen bleibt.
+
+**Markup:** `data-hotkey="<id>"` am Knopf, ID aus `HOTKEYS`; bedingt als `:data-hotkey="läuft ? 'ttsToggle' : null"`. Speichern-Knopf eines `$editKeys`-Formulars = `save`, Abbrechen/Schliessen mit Esc = `cancel`. Der Name kommt aus `aria-label`, sonst aus dem ersten sichtbaren Text.
+
+**Verhalten** ([public/js/shortcut-hint.js](public/js/shortcut-hint.js), [components/shortcut-hint.css](public/css/components/shortcut-hint.css)): ein globales Element, reine Anzeige, 4 s, in der obersten Ebene (offener `<dialog>`, Vollbild). Nicht bei Auslösung per Tastatur, nicht auf Touch/Stift, nicht im Fokus-Editor. Abschaltbar im Profil («Tastenkürzel nach dem Klick zeigen», je Gerät).
+
+Gegated im selben Test: jeder `withHotkey`-Knopf und jeder Knopf, dessen Methode im selben Partial an `$editKeys` oder Esc hängt, trägt `data-hotkey`. Verhalten: [shortcut-hint.spec.js](tests/e2e-app/shortcut-hint.spec.js).
+
 ---
 
 ## Graph-Tooltip (vis-network)
@@ -3357,7 +3367,8 @@ Nicht eigene Toolbar-Layouts pro Karte erfinden.
 **Klassen** ([public/css/components/feature-tiles.css](public/css/components/feature-tiles.css)):
 - `.palette-hero` / `-icon` / `-text` / `-kbd` — Hero-Trigger im Home
 - `.palette-overlay` — Fullscreen-Overlay mit Backdrop-Blur
-- `.palette-panel` — zentriertes Modal
+- `.palette-panel` — zentriertes Modal, Höhe am sichtbaren Band (`--palette-band-*`, Bildschirmtastatur)
+- `.palette-head` — Kopfzeile: Such-Input + `.palette-close` (×, nur ≤ 600 px)
 - `.palette-input` — Such-Input (mit `role="combobox"`, `aria-controls`)
 - `.palette-list` (`role="listbox"`) + `.palette-section` + `.palette-section-label`
 - `.palette-item` / `--active` / `--disabled` (`role="option"`)
@@ -3881,6 +3892,7 @@ Struktur: 8 thematische Subfolder unter [public/css/](public/css/) + Root-Solit�
 | [components/semantic-feedback.css](public/css/components/semantic-feedback.css) | Treffer-Feedback für semantische Lernaufgaben; Markup + Mechanik setzt `x-semantic-feedback`. Siehe „Semantisches Treffer-Feedback". |
 | [components/feature-tiles.css](public/css/components/feature-tiles.css) | Palette (Hero/Overlay/Panel/Item), Quick-Pills. |
 | [components/tooltip.css](public/css/components/tooltip.css) | `.tip-layer` / `.tip-bubble` / `.tip-arrow` für `[data-tip]`. |
+| [components/shortcut-hint.css](public/css/components/shortcut-hint.css) | `.shortcut-hint` (Kürzel-Hinweis nach dem Mausklick). |
 | [components/url-short.css](public/css/components/url-short.css) | `.url-short` — URL als Link-Text einzeilig mit Ellipse; Text-Kürzung aus `utils/url-display.js`. Siehe „URL als Link-Text". |
 | [components/entity-ref.css](public/css/components/entity-ref.css) | `.entity-ref` (+ `--<typ>`, `--static`, `--unresolved`, `--inherited`), `.entity-refs`, `.entity-ref-group`/`-remove`, `.entity-ref-more` — die eine Darstellung jedes Verweises auf ein Buch-Objekt; Inhalt + Klick setzt die Direktive `x-entity-ref`. Siehe „Entitäts-Referenz". |
 | [components/graph-tooltip.css](public/css/components/graph-tooltip.css) | `.graph-tooltip` (+ `.visible`, `strong`/`em`/`p`-Zeilen) — Hover-Detailkarte über einem vis-network-Canvas. Geteilt von Figuren-Graph (`#figur-tooltip`) und Motiv-Konstellation (`#motiv-tooltip`); positioniert wird in [public/js/graph-kit/tooltip.js](public/js/graph-kit/tooltip.js). Nicht `[data-tip]` — die Karte hängt an einem Canvas-Knoten, nicht an einem DOM-Element. Siehe „Graph-Tooltip (vis-network)". |

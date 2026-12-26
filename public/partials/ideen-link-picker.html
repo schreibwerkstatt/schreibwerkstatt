@@ -34,7 +34,7 @@
     <div class="picker-popover__actions">
       <button type="button" class="btn-compact" @click="confirmLinkPicker()"
               :disabled="busy || !linkPickerTargetId" x-text="$app.t('ideen.link.confirm')"></button>
-      <button type="button" class="btn-compact" @click="cancelLinkPicker()"
+      <button type="button" data-hotkey="cancel" class="btn-compact" @click="cancelLinkPicker()"
               :disabled="busy" x-text="$app.t('common.cancel')"></button>
     </div>
   </div>

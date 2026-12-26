@@ -23,6 +23,7 @@ import { closestDiagramEl } from '../diagram/mermaid-html.js';
 import { closestFigureEl } from '../figure/figure-html.js';
 import { closestImgPlaceholderEl } from '../figure/img-placeholder-html.js';
 import { invalidateXrefTargetCache } from '../editor/notebook/toolbar/xref.js';
+import { clearHrSelected } from '../editor/notebook/toolbar/_shared.js';
 import { EVT } from '../events.js';
 import { actionMenuState } from '../action-menu.js';
 
@@ -456,10 +457,15 @@ export function registerEditorToolbarCard() {
       // Notebook-Edit-Container; Klick irgendwo sonst hebt die Markierung auf.
       document.addEventListener('click', (e) => {
         const editEl = e.target?.closest?.('.page-content-view--editing');
-        editEl?.querySelectorAll('hr.hr-selected').forEach((h) => {
-          if (h !== e.target) h.classList.remove('hr-selected');
-        });
-        if (editEl && e.target.tagName === 'HR') e.target.classList.toggle('hr-selected');
+        if (!editEl) return;
+        const hr = e.target.tagName === 'HR' ? e.target : null;
+        hr?.classList.toggle('hr-selected');
+        clearHrSelected(editEl, hr);
+      }, { signal });
+      // Undo/Redo und Übernahmen tauschen die markierte <hr> aus: Modifier mit.
+      document.addEventListener('input', (e) => {
+        const editEl = e.target?.closest?.('.page-content-view--editing.hr-clicked');
+        if (editEl && !editEl.querySelector('hr.hr-selected')) clearHrSelected(editEl);
       }, { signal });
 
       // Void-<hr> hat keinen Caret-Slot: geht eine Text-Selektion über eine <hr>

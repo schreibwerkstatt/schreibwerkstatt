@@ -1,6 +1,5 @@
-#!/usr/bin/env node
 'use strict';
-// PostToolUse-Hook (Edit|Write|MultiEdit): prueft nach jeder Aenderung an einer
+// Teil von post-edit-checks.js: prueft nach jeder Aenderung an einer
 // Locale-Datei (public/js/i18n/{de,en}.json), dass (a) beide JSON-Dateien
 // weiterhin parsebar sind — fangt den "curly quote → JSON-Parse-Crash der ganzen
 // SPA"-Fall sofort ab — und (b) der Key-Satz beider Locales deckungsgleich ist
@@ -9,20 +8,11 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-let raw = '';
-process.stdin.setEncoding('utf8');
-process.stdin.on('data', (chunk) => { raw += chunk; });
-process.stdin.on('end', () => {
-  let fp = '';
-  try {
-    fp = (JSON.parse(raw || '{}').tool_input || {}).file_path || '';
-  } catch {
-    process.exit(0);
-  }
-  const p = fp.split(path.sep).join('/');
-  if (!/\/public\/js\/i18n\/(?:de|en)\.json$/.test(p)) process.exit(0);
+const ROOT = path.resolve(__dirname, '..', '..');
 
-  const root = path.resolve(__dirname, '..', '..');
+/** Befund als Text oder null. `rel` ist repo-relativ. */
+function checkFile(rel, root = ROOT) {
+  if (!/^public\/js\/i18n\/(?:de|en)\.json$/.test(rel)) return null;
   const files = {
     de: path.join(root, 'public', 'js', 'i18n', 'de.json'),
     en: path.join(root, 'public', 'js', 'i18n', 'en.json'),
@@ -49,8 +39,7 @@ process.stdin.on('end', () => {
     if (missingInDe.length) out.push(`Keys nur in EN, fehlen in DE (${missingInDe.length}): ${fmt(missingInDe)}`);
   }
 
-  if (out.length) {
-    console.log('[i18n-check] ' + out.join('\n'));
-  }
-  process.exit(0);
-});
+  return out.length ? '[i18n-check] ' + out.join('\n') : null;
+}
+
+module.exports = { checkFile };

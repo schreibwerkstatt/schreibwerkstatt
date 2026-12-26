@@ -21,7 +21,9 @@
          @click="onOverlayClick($event)"
          @keydown="onOverlayKeydown($event)"
          @keydown.escape.stop="closePalette()">
-      <div class="palette-panel" role="dialog" aria-modal="true" :aria-label="$app.t('palette.placeholder')">
+      <div class="palette-panel" role="dialog" aria-modal="true" :aria-label="$app.t('palette.placeholder')"
+           @mousedown="onPanelMousedown($event)">
+        <div class="palette-head">
         <input type="text"
                x-ref="paletteInput"
                class="palette-input"
@@ -39,6 +41,10 @@
                spellcheck="false"
                :placeholder="$app.t('palette.placeholder')"
                :aria-label="$app.t('palette.placeholder')">
+        <!-- Nur am Handy (CSS): dort gibt es kein Esc, und neben dem Panel bleibt kaum Fläche. -->
+        <button type="button" class="icon-btn icon-btn--ghost palette-close" @click="closePalette()"
+                :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+        </div>
         <!-- Mode-Pill: zeigt aktiven Suchmodus, sobald ein Prefix erkannt wurde. -->
         <div x-show="paletteCurrentMode()" x-cloak class="palette-mode">
           <template x-if="paletteCurrentMode()">
@@ -90,6 +96,9 @@
           <div class="muted-msg muted-msg--sm muted-msg--block"
                x-show="paletteEmptyState()"
                x-text="paletteEmptyText()"></div>
+          <div class="muted-msg muted-msg--sm muted-msg--block" role="status"
+               x-show="paletteFulltextFailed()"
+               x-text="$app.t('palette.fulltextError')"></div>
         </div>
         <!-- Prefix-Legende: nur sichtbar wenn Suchfeld leer. -->
         <div class="palette-legend" x-show="!paletteQuery" x-cloak>

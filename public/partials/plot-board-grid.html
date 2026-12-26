@@ -97,8 +97,8 @@
                          data-spellcheck="spelling" :placeholder="$app.t('plot.act.namePlaceholder')"
                          @keydown.enter="$enter($event, () => addActScoped())">
                   <div class="plot-add-act-actions">
-                    <button type="button" class="btn-compact" @click="addActScoped()" :disabled="busy" x-text="$app.t('plot.act.add')"></button>
-                    <button type="button" class="btn-compact btn-compact--ghost" @click="cancelAddAct()" x-text="$app.t('common.cancel')"></button>
+                    <button type="button" data-hotkey="save" class="btn-compact" @click="addActScoped()" :disabled="busy" x-text="$app.t('plot.act.add')"></button>
+                    <button type="button" data-hotkey="cancel" class="btn-compact btn-compact--ghost" @click="cancelAddAct()" x-text="$app.t('common.cancel')"></button>
                   </div>
                 </div>
               </template>
@@ -166,10 +166,10 @@
                   <div x-data="entityPicker({ entity: 'chapter', placeholder: $app.t('plot.beat.chapterPlaceholder'), emptyLabel: $app.t('plot.beat.noChapter') })"
                        x-modelable="value" x-model="threadDraft.chapter_id"></div>
                   <div class="plot-beat-edit-actions">
-                    <button type="button" class="icon-btn icon-btn--ghost icon-btn--success plot-icon-btn" @click="saveEditThread(row.lane.thread)" :disabled="busy" :data-tip="$app.t('common.save')" :aria-label="$app.t('common.save')">
+                    <button type="button" data-hotkey="save" class="icon-btn icon-btn--ghost icon-btn--success plot-icon-btn" @click="saveEditThread(row.lane.thread)" :disabled="busy" :data-tip="$app.t('common.save')" :aria-label="$app.t('common.save')">
                       <svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
                     </button>
-                    <button type="button" class="icon-btn icon-btn--ghost plot-icon-btn" @click="cancelEditThread()" :data-tip="$app.t('common.cancel')" :aria-label="$app.t('common.cancel')">
+                    <button type="button" data-hotkey="cancel" class="icon-btn icon-btn--ghost plot-icon-btn" @click="cancelEditThread()" :data-tip="$app.t('common.cancel')" :aria-label="$app.t('common.cancel')">
                       <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
                     </button>
                   </div>
@@ -208,8 +208,8 @@
                               @keydown.enter="$enter($event, () => saveNewBeatCell(act.id, row.lane.id))" @keydown="$editKeys($event, { save: () => saveNewBeatCell(act.id, row.lane.id), cancel: () => cancelAddBeatCell() })"
                               @blur="onAddBeatCellBlur(act.id, row.lane.id, $event)"></textarea>
                     <div class="plot-add-beat-actions">
-                      <button type="button" class="btn-compact" @click="saveNewBeatCell(act.id, row.lane.id)" :disabled="busy" x-text="$app.t('plot.beat.add')"></button>
-                      <button type="button" class="btn-compact btn-compact--ghost" @click="cancelAddBeatCell()" x-text="$app.t('common.cancel')"></button>
+                      <button type="button" data-hotkey="save" class="btn-compact" @click="saveNewBeatCell(act.id, row.lane.id)" :disabled="busy" x-text="$app.t('plot.beat.add')"></button>
+                      <button type="button" data-hotkey="cancel" class="btn-compact btn-compact--ghost" @click="cancelAddBeatCell()" x-text="$app.t('common.cancel')"></button>
                     </div>
                   </div>
                 </template>

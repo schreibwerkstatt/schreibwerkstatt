@@ -37,27 +37,24 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Edit|Write|MultiEdit",
+        "matcher": "Edit|Write|MultiEdit|Bash",
         "hooks": [
           {
             "type": "command",
-            "command": "node scripts/hooks/regen-sw-manifest.js",
-            "statusMessage": "sw-manifest aktualisieren"
-          },
+            "command": "node scripts/hooks/post-edit-checks.js",
+            "statusMessage": "Geschriebene Dateien pruefen"
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
           {
             "type": "command",
-            "command": "node scripts/hooks/drift-reminders.js",
-            "statusMessage": "Drift-Artefakte pruefen"
-          },
-          {
-            "type": "command",
-            "command": "node scripts/hooks/i18n-check.js",
-            "statusMessage": "i18n-Locales pruefen"
-          },
-          {
-            "type": "command",
-            "command": "node scripts/hooks/loc-limits-check.js",
-            "statusMessage": "LOC-Limits pruefen"
+            "command": "node scripts/hooks/post-edit-checks.js",
+            "statusMessage": "Geschriebene Dateien pruefen"
           }
         ]
       }
@@ -90,7 +87,8 @@
           {
             "type": "command",
             "command": "node scripts/hooks/stop-run-unit-tests.js",
-            "statusMessage": "Unit-Tests laufen"
+            "statusMessage": "Unit-Tests laufen",
+            "timeout": 360
           }
         ]
       }

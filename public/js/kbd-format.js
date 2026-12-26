@@ -23,7 +23,7 @@ export function detectMac(nav = typeof navigator !== 'undefined' ? navigator : n
 
 const MAC_GLYPHS = { cmdCtrl: '⌘', mod: '⌘', ctrl: '⌃', alt: '⌥', shift: '⇧', backspace: '⌫', del: '⌦' };
 // Tasten, die auf dem Mac anders heissen (Laptop-Tastaturen: fn+Pfeil sendet Home/End).
-const MAC_KEYS = { home: 'shortcuts.keyMac.home', end: 'shortcuts.keyMac.end' };
+const MAC_KEYS = { home: 'shortcuts.keyMac.home', end: 'shortcuts.keyMac.end', pgup: 'shortcuts.keyMac.pgup', pgdn: 'shortcuts.keyMac.pgdn' };
 // Tasten, die es auf dem Mac nicht gibt.
 const MAC_ABSENT = new Set(['ins']);
 // Namen im Kürzel, die nicht wörtlich angezeigt werden.

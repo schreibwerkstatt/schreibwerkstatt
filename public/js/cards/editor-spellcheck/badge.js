@@ -111,6 +111,8 @@ export function createBadge({ root, editorKind, i18n }) {
       renderBadge(el, state, { count: opts.count, i18n });
     },
 
+    state: () => el?.getAttribute('data-state') || null,
+
     remove() {
       if (el && el.parentNode) el.parentNode.removeChild(el);
       el = null;

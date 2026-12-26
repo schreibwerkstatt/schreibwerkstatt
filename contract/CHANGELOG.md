@@ -2,6 +2,49 @@
 
 Neueste oben. Je Abschnitt: was sich geändert hat, und was ein Client tun **muss** (Bruch, Frist) bzw. tun **darf** (neues Feld, neuer Weg). Regeln: [README.md](README.md).
 
+## api 22 · editorApi 1
+
+Editor-Bundle, nur additiv:
+
+- **Neu `handle.onSaveFailed(cb)`** (optional, Abmelde-Funktion zurück): meldet `{ pageId, name, html, error }`, wenn `savePage` beim letzten Sichern ablehnt: beim Wechsel per `setPage` auf einen anderen Abschnitt und in `destroy()` (vor dem Erfüllen seines Promise). Dafür gibt es keinen Neuversuch, der Text wäre sonst weg.
+- **`replaceContent` gibt auch während einer laufenden Komposition `false` zurück** (IME, Android-Tastatur). Bedeutung wie bisher: nichts geändert, der nächste Save bringt eine neue Merge-Antwort.
+- **`replaceContent` erhält ein gerade getipptes Leerzeichen am Absatzende** und den Caret am Anfang einer weichen Zeile.
+- **`destroy()` sichert auch, was während seines letzten Saves getippt wurde**, und nimmt alle Listener vom Container.
+- **Einfügen vereinheitlicht Zeilenenden** (`\r\n`, `\r` → `\n`); in WebKit blieb sonst ein unsichtbares `\r` im Text.
+- **ETag von `GET /content/editor-bundle.zip` hängt nur noch am Inhalt.** Ein Server-Release ohne Änderung am Bundle antwortet `304`; `sourceCommit` im gecachten `bundle-manifest.json` nennt dann den Stand des letzten Downloads.
+- Das Bundle enthält keine Fremdbibliotheken der Web-App mehr (`js/vendor/`, `js/lazy-libs.js`, `js/utils.js`).
+
+**Clients müssen:** nichts. **Clients dürfen:** `onSaveFailed` abonnieren und den mitgegebenen Text selbst sichern.
+
+## api 21 · editorApi 1
+
+Erfassen aus der Browser-Erweiterung (`POST /capture`), nur additiv. Betrifft macOS und Android nicht; der Endpunkt steht darum nicht in `openapi.json`, sein Vertrag in [docs/clients.md](../docs/clients.md#dritter-client-browser-erweiterung-chrome-capture-scope).
+
+- **`POST /capture` liest optional `urls: [{ url, label }]`**, weitere Verweise des Fundstücks zusätzlich zu `url` (PDF, Permalink). `url` steht zuerst, Schreibweisen derselben Adresse werden zusammengefasst, höchstens 20 insgesamt, Label bis 300 Zeichen. Ein unbrauchbarer Eintrag → `400 INVALID_URL` (`params.max`), kein Array → `400 INVALID_FIELD` (`params.field: "urls"`).
+- **`POST /capture` liest optional den Header `Idempotency-Key`** (8–100 Zeichen `[A-Za-z0-9_-]`) wie `POST /research`: derselbe Schlüssel desselben Kontos liefert 24 h lang die erste Antwort noch einmal, mit `Idempotent-Replayed: true`. Der Speicher überlebt keinen Server-Neustart.
+- **Doppelklick-Schutz (10 Minuten):** ein Fund gilt nur noch als derselbe, wenn der vorhandene alle mitgeschickten Verweise schon trägt.
+- Form der Antwort unverändert.
+
+**Clients müssen:** nichts. **Clients dürfen:** beides immer mitschicken, ein älterer Server ignoriert es. `GET /config` ist für `capture`-Token gesperrt, `clientContract.api` dort also nicht lesbar. Ob `urls` ankam, zeigt `research_item.urls` in der Antwort: fehlt ein mitgeschickter Verweis, kennt der Server das Feld nicht.
+
+## api 20 · editorApi 1
+
+Konto in der Konfiguration, nur additiv:
+
+- **`GET /config` trägt `user`:** `{ email }` des angemeldeten Kontos oder `null`. Mit `Authorization: Bearer swd_…` ist es die Adresse des Kontos, zu dem das Token gehört. Request, Statuscodes (200/401/403) und Auth-Scope bleiben gleich. Der Server liefert das Feld schon länger, neu ist die Zusage; im Schema ist es optional.
+
+**Clients dürfen:** nach dem Koppeln mit einem neuen Token `user.email` mit der gemerkten Adresse vergleichen und wartende Änderungen bei gleichem Konto ohne Nachfrage behalten. Fehlt `user`, ist es `null` oder ist keine Adresse gemerkt, weiterhin nachfragen.
+
+## api 19 · editorApi 1
+
+Block-IDs beim Merge, nur additiv:
+
+- **Server-Merge (`PUT` mit `base_html`) verliert keine Absätze mit doppelter `data-bid` mehr.** Der Browser klont die ID beim Enter; bisher blieb pro ID nur ein Block übrig, die anderen fielen ohne `409` weg. Der Server macht die IDs von Basis und Push jetzt vor dem Merge eindeutig und bildet sie über Blockart und Text auf die IDs ab, die er selbst vergeben hat. Das gilt auch, wenn `base_html` der eigene gesendete Stand ist. Neue Absätze aus einem Push mit verlorener Antwort stehen nach dem nächsten Merge nicht mehr doppelt.
+- **`merge_conflicts` kann eine ID nennen, die der Client nicht kennt**, wenn der kollidierende Block im Push keine eigene hatte. Auswerten: leer oder nicht leer.
+- **Bundle:** `bridge.savePage` bekommt HTML mit eindeutigen, vollständigen Block-IDs, sobald der geladene Stand welche trägt. Eine unveränderte Seite löst weiterhin keinen Save aus. `replaceContent` wertet Unterschiede nur in den IDs nicht als weitergeschrieben. Signaturen bleiben gleich.
+
+**Clients dürfen:** nichts tun. `data-bid` weiterhin nie entfernen. Wer mit `mergeBlocks` aus dem Bundle selbst mergt, sollte dafür HTML aus `savePage` dieses Bundles nehmen; `mergeBlocks` gleicht die IDs nicht selbst ab.
+
 ## api 18 · editorApi 1
 
 Synonyme, nur Bundle, additiv:

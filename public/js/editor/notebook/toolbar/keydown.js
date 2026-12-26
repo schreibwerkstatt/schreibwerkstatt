@@ -9,7 +9,7 @@
 // und Überschreiben ohne deutbare Taste (IME, Android, Kontextmenü):
 // toolbar/beforeinput.js.
 
-import { getEditEl, softBreakNoop, _formatStamp, findBlock, caretAtBlockStart, caretRangeIn } from './_shared.js';
+import { getEditEl, softBreakNoop, _formatStamp, findBlock, caretAtBlockStart, caretRangeIn, clearHrSelected } from './_shared.js';
 import { matchHistoryCommand } from '../../shared/shortcuts.js';
 import { isImeComposing } from '../../../utils/keys.js';
 import { EVT } from '../../../events.js';
@@ -49,7 +49,7 @@ export const keydownMethods = {
     // Wer stattdessen tippt oder den Caret bewegt, hat sich umentschieden —
     // sonst loeschte das naechste Backspace die Linie statt des Zeichens.
     if (e.key !== 'Backspace' && e.key !== 'Delete' && !MODIFIER_KEYS.has(e.key)) {
-      getEditEl()?.querySelectorAll('hr.hr-selected').forEach((h) => h.classList.remove('hr-selected'));
+      clearHrSelected(getEditEl());
     }
 
     // Auswahl vor Enter/Shift+Enter/Datumsstempel selbst löschen (toolbar/

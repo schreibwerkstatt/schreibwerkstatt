@@ -27,13 +27,13 @@
     <button type="button" class="icon-btn"
             :disabled="_geoUndoStack.length === 0 || geoHistoryBusy"
             @click="undoGeoMove()"
-            :data-tip="$app.t('orte.map.undoTip')" :aria-label="$app.t('orte.map.undo')">
+            data-hotkey="undo" :data-tip="$app.t('orte.map.undoTip')" :aria-label="$app.t('orte.map.undo')">
       <svg class="icon" aria-hidden="true"><use href="/icons.svg#undo"/></svg>
     </button>
     <button type="button" class="icon-btn"
             :disabled="_geoRedoStack.length === 0 || geoHistoryBusy"
             @click="redoGeoMove()"
-            :data-tip="$app.t('orte.map.redoTip')" :aria-label="$app.t('orte.map.redo')">
+            data-hotkey="redo" :data-tip="$app.t('orte.map.redoTip')" :aria-label="$app.t('orte.map.redo')">
       <svg class="icon" aria-hidden="true"><use href="/icons.svg#redo"/></svg>
     </button>
     <button type="button" class="icon-btn"

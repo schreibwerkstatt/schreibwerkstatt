@@ -1,7 +1,7 @@
 'use strict';
 // Integration: Eingangspruefung und Randfaelle des Recherche-Boards.
 //   - strikte Feldpruefung (INVALID_FIELD/INVALID_URL/INVALID_KIND) in POST/PATCH
-//     und POST /capture
+//     und POST /capture, dort auch weitere Verweise (`urls`) und Idempotency-Key
 //   - Prototyp-Schluessel als Verknuepfungs-Art → 400 bzw. ignoriert, nie 500
 //   - PATCH ist eine Transaktion
 //   - Volltextsuche gescheitert → 503 SEARCH_FAILED statt ungefilterter Liste
@@ -119,6 +119,127 @@ test('POST /capture: ueberlange URL → 400 INVALID_URL statt Kuerzen; Textfeld-
   assert.equal(r.status, 400);
   assert.deepEqual(r.json, { error_code: 'INVALID_FIELD', params: { field: 'title' } });
   assert.equal(db.prepare('SELECT COUNT(*) n FROM research_items').get().n, 0);
+});
+
+// ── POST /capture: weitere Verweise + Idempotency-Key ────────────────────────
+
+const itemCount = () => db.prepare('SELECT COUNT(*) n FROM research_items').get().n;
+const PAGE = 'https://a.example/artikel';
+
+test('POST /capture urls: url zuerst, normalisierte Dubletten einmal, Labels bleiben', async () => {
+  seedBook({ id: 9120, now: NOW });
+  const r = await srv.api('POST', '/capture', {
+    book_id: 9120, url: PAGE, title: 'Artikel',
+    urls: [
+      { url: 'http://www.a.example/artikel/?utm_source=x', label: 'canonical' },
+      { url: 'https://a.example/artikel.pdf', label: 'PDF' },
+      { url: 'https://de.wikipedia.org/w/index.php?title=X&oldid=1', label: 'x'.repeat(400) },
+      { url: 'https://de.wikipedia.org/w/index.php?oldid=1&title=X', label: 'nochmal' },
+      { url: 'https://de.wikipedia.org/w/index.php?title=X&oldid=2' },
+    ],
+  });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.research_created, true);
+  assert.equal(r.json.research_item.kind, 'link');
+  assert.deepEqual(r.json.research_item.urls.map(u => [u.url, u.label]), [
+    [PAGE, 'Artikel'],
+    ['https://a.example/artikel.pdf', 'PDF'],
+    ['https://de.wikipedia.org/w/index.php?title=X&oldid=1', 'x'.repeat(300)],
+    ['https://de.wikipedia.org/w/index.php?title=X&oldid=2', ''],
+  ]);
+});
+
+test('POST /capture urls: ohne url genuegt ein Verweis; Dublette liefert ein fehlendes Label nach', async () => {
+  seedBook({ id: 9121, now: NOW });
+  const only = await srv.api('POST', '/capture', { book_id: 9121, urls: [{ url: 'https://a.example/x.pdf', label: 'PDF' }] });
+  assert.equal(only.status, 200, only.text);
+  assert.equal(only.json.research_item.kind, 'link');
+  const r = await srv.api('POST', '/capture', { book_id: 9121, url: PAGE, urls: [{ url: `${PAGE}/`, label: 'canonical' }] });
+  assert.deepEqual(r.json.research_item.urls.map(u => [u.url, u.label]), [[PAGE, 'canonical']]);
+});
+
+test('POST /capture urls: hoechstens 20 inklusive url, Dubletten zaehlen nicht', async () => {
+  seedBook({ id: 9122, now: NOW });
+  const urls = [{ url: `${PAGE}/` }, ...Array.from({ length: 25 }, (_, i) => ({ url: `https://a.example/${i}` }))];
+  const r = await srv.api('POST', '/capture', { book_id: 9122, url: PAGE, title: 'T', urls });
+  assert.equal(r.status, 200, r.text);
+  const got = r.json.research_item.urls.map(u => u.url);
+  assert.equal(got.length, 20);
+  assert.equal(got[0], PAGE);
+  assert.equal(got[19], 'https://a.example/18');
+});
+
+test('POST /capture urls: unbrauchbarer Eintrag → 400, auch im Quellen-Modus, nichts angelegt', async () => {
+  seedBook({ id: 9123, now: NOW });
+  for (const bad of ['javascript:alert(1)', 'ftp://a.example/x', 'https://', `https://a.example/${'x'.repeat(2001)}`]) {
+    for (const mode of ['research', 'source', 'both']) {
+      const r = await srv.api('POST', '/capture', {
+        book_id: 9123, mode, url: PAGE, title: 'T', urls: [{ url: 'https://a.example/ok' }, { url: bad }],
+      });
+      assert.equal(r.status, 400, `${mode} ${bad.slice(0, 30)}`);
+      assert.deepEqual(r.json, { error_code: 'INVALID_URL', params: { max: 2000 } });
+    }
+  }
+  const r = await srv.api('POST', '/capture', { book_id: 9123, title: 'T', urls: PAGE });
+  assert.equal(r.status, 400);
+  assert.deepEqual(r.json, { error_code: 'INVALID_FIELD', params: { field: 'urls' } });
+  assert.equal(itemCount(), 0);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM sources').get().n, 0);
+});
+
+test('POST /capture: Doppelklick-Schutz verschluckt keinen neuen Verweis', async () => {
+  seedBook({ id: 9124, now: NOW });
+  const base = { book_id: 9124, url: PAGE, title: 'T' };
+  const pdf = { ...base, urls: [{ url: 'https://a.example/x.pdf', label: 'PDF' }] };
+  const first = await srv.api('POST', '/capture', base);
+  const second = await srv.api('POST', '/capture', pdf);
+  assert.equal(second.json.research_created, true);
+  assert.notEqual(second.json.research_item.id, first.json.research_item.id);
+  const third = await srv.api('POST', '/capture', pdf);
+  assert.equal(third.json.research_created, false);
+  assert.equal(third.json.research_item.id, second.json.research_item.id);
+});
+
+test('POST /capture Idempotency-Key: Wiederholung nach Stunden → dieselbe Antwort, je Konto', async () => {
+  require('../../lib/idempotency')._resetIdempotency();
+  seedBook({ id: 9125, now: NOW });
+  for (const u of ['autor@test.dev', 'zweit@test.dev']) {
+    db.prepare('INSERT OR IGNORE INTO app_users (email, created_at) VALUES (?, ?)').run(u, NOW);
+  }
+  const body = { book_id: 9125, mode: 'both', url: PAGE, title: 'T', urls: [{ url: 'https://a.example/x.pdf' }] };
+  const headers = { 'Idempotency-Key': 'auftrag-00000001' };
+  const first = await srv.api('POST', '/capture', body, { headers });
+  assert.equal(first.status, 200, first.text);
+  assert.equal(first.headers.get('idempotent-replayed'), null);
+  // Ausserhalb des 10-Minuten-Fensters: nur noch der Schluessel schuetzt.
+  db.prepare("UPDATE research_items SET created_at = '2026-01-01T00:00:00.000Z'").run();
+  const again = await srv.api('POST', '/capture', body, { headers });
+  assert.equal(again.status, 200);
+  assert.equal(again.headers.get('idempotent-replayed'), 'true');
+  assert.deepEqual(again.json, first.json);
+  assert.equal(itemCount(), 1);
+  // Anderer Schluessel, unbrauchbarer Schluessel und fremdes Konto legen neu an.
+  const other = await srv.api('POST', '/capture', body, { headers: { 'Idempotency-Key': 'auftrag-00000002' } });
+  assert.equal(other.json.research_created, true);
+  assert.equal(other.headers.get('idempotent-replayed'), null);
+  require('../../db/book-access').grantAccess(9125, 'zweit@test.dev', 'editor', 'autor@test.dev');
+  const foreign = await srv.api('POST', '/capture', { ...body, title: 'Fremd' }, { headers, as: 'zweit@test.dev' });
+  assert.equal(foreign.headers.get('idempotent-replayed'), null);
+  assert.equal(foreign.json.research_item.title, 'Fremd');
+});
+
+test('POST /capture Idempotency-Key: ein 400 belegt den Schluessel nicht; parallel entsteht ein Fund', async () => {
+  require('../../lib/idempotency')._resetIdempotency();
+  seedBook({ id: 9126, now: NOW });
+  const headers = { 'Idempotency-Key': 'auftrag-00000003' };
+  const bad = await srv.api('POST', '/capture', { book_id: 9126, url: PAGE, urls: [{ url: 'ftp://x' }] }, { headers });
+  assert.equal(bad.status, 400);
+  const body = { book_id: 9126, url: PAGE, title: 'T' };
+  const [a, b] = await Promise.all([1, 2].map(() => srv.api('POST', '/capture', body, { headers })));
+  assert.deepEqual(a.json, b.json);
+  assert.equal(a.json.research_created, true);
+  assert.deepEqual([a, b].filter(r => r.headers.get('idempotent-replayed') === 'true').length, 1);
+  assert.equal(itemCount(), 1);
 });
 
 // ── Prototyp-Schluessel ──────────────────────────────────────────────────────

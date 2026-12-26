@@ -24,7 +24,7 @@
         </button>
       </div>
       <div class="motiv-editor-actions" x-show="motifDirty()" x-cloak>
-        <button type="button" class="icon-btn icon-btn--ghost icon-btn--success"
+        <button type="button" data-hotkey="save" class="icon-btn icon-btn--ghost icon-btn--success"
                 @click="saveMotifEdit()" :disabled="busy || !editName.trim()"
                 :data-tip="$app.t('common.save')" :aria-label="$app.t('common.save')">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>

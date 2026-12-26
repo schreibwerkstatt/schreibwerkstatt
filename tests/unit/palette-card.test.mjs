@@ -58,8 +58,11 @@ test('Leerzustand: «Suche läuft» nur, wenn die Volltextsuche zur aktuellen Ei
     assert.equal(c.paletteEmptyState(), 'searching');
     c.paletteQuery = 'ab';                      // unter mixMinLength: keine Volltextsuche
     assert.equal(c.paletteEmptyState(), 'empty');
-    c.paletteQuery = '?a';
-    assert.equal(c.paletteEmptyState(), 'empty');
+    // Die Volltextsuche sucht erst ab zwei Zeichen — «Keine Treffer» wäre falsch.
+    for (const q of ['?', '?a', '? a ']) {
+      c.paletteQuery = q;
+      assert.equal(c.paletteEmptyState(), 'short', q);
+    }
   } finally {
     FT.cancel();
     globalThis.fetch = realFetch;
@@ -73,6 +76,24 @@ test('Leerzustand: Fehler der Volltextsuche heisst «error», nicht «Keine Tref
     FT._cache = { key: 'abc|1', items: [], more: false, error: true };
     c.paletteQuery = 'abc';
     assert.equal(c.paletteEmptyState(), 'error');
+  } finally {
+    FT.cancel();
+  }
+});
+
+test('Volltextausfall bleibt sichtbar, wenn andere Treffer da sind', () => {
+  const c = factory();
+  try {
+    FT._cache = { key: 'abc|1', items: [], more: false, error: true };
+    c.paletteQuery = 'abc';
+    c.paletteSections = () => [{ key: 'orte', items: [{}] }];
+    assert.equal(c.paletteFulltextFailed(), true);
+    c.paletteQuery = 'abd';
+    assert.equal(c.paletteFulltextFailed(), false);
+    // Ohne Treffer sagt es schon der Leerzustand.
+    c.paletteQuery = 'abc';
+    c.paletteSections = () => [];
+    assert.equal(c.paletteFulltextFailed(), false);
   } finally {
     FT.cancel();
   }

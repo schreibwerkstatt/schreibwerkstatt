@@ -71,7 +71,7 @@
 
       <div class="picker-popover__actions">
         <button type="button" class="btn-compact" @click="confirmMoveCurrentIdee()" :disabled="busy || !moveTargetId" x-text="$app.t('ideen.moveConfirm')"></button>
-        <button type="button" class="btn-compact" @click="cancelMoveIdee()" :disabled="busy" x-text="$app.t('ideen.cancel')"></button>
+        <button type="button" data-hotkey="cancel" class="btn-compact" @click="cancelMoveIdee()" :disabled="busy" x-text="$app.t('ideen.cancel')"></button>
       </div>
     </div>
   </template>

@@ -21,6 +21,7 @@ import { markNextUsageSource, trackUsageEvent } from '../features-usage.js';
 import { isTextEntry } from '../utils/scroll-when-ready.js';
 import { EVT } from '../events.js';
 import { mountInTopLayer } from '../fullscreen.js';
+import { visibleBand } from '../viewport-band.js';
 import { isImeComposing } from '../utils/keys.js';
 import { tLive } from '../i18n.js';
 
@@ -28,6 +29,7 @@ const NO_SECTIONS = Object.freeze([]);
 const PALETTE_EMPTY_KEY = Object.freeze({
   searching: 'palette.searching',
   error: 'palette.searchError',
+  short: 'palette.minChars',
   empty: 'palette.empty',
 });
 const FULLTEXT = PROVIDERS.find(p => p.key === 'fulltext');
@@ -89,6 +91,10 @@ export function registerPaletteCard() {
       // sich sein Cache geaendert hat — Memo leeren, damit paletteSections()
       // neu rechnet.
       window.addEventListener(EVT.PALETTE_RERENDER, () => { this._memos = {}; }, { signal });
+      // Bildschirmtastatur fährt aus/ein: das Panel endet über ihr.
+      for (const type of ['resize', 'scroll']) {
+        window.visualViewport?.addEventListener(type, () => { if (this.paletteOpen) this._fitToVisibleBand(); }, { signal });
+      }
     },
 
     destroy() {
@@ -119,6 +125,7 @@ export function registerPaletteCard() {
       // nichts. Waehlt man wirklich ein Ziel, endet das Vollbild ohnehin von selbst
       // (_closeOtherMainCards setzt die Karte auf display:none).
       this._remountPaletteOverlay();
+      this._fitToVisibleBand();
       this.paletteOpen = true;
       this.paletteQuery = '';
       this.paletteIdx = 0;
@@ -168,6 +175,18 @@ export function registerPaletteCard() {
     // weil die Palette global ist und nicht an einem Trigger haengt.
     _remountPaletteOverlay() {
       mountInTopLayer(document.querySelector('.palette-overlay'));
+    },
+
+    // Sichtbares Band als CSS-Variablen ans Overlay: die Bildschirmtastatur
+    // schrumpft und verschiebt nur den visualViewport, `vh` und `position:
+    // fixed` merken nichts davon — die unteren Treffer lägen unerreichbar
+    // hinter der Tastatur.
+    _fitToVisibleBand() {
+      const overlay = document.querySelector('.palette-overlay');
+      if (!overlay) return;
+      const band = visibleBand();
+      overlay.style.setProperty('--palette-band-top', band.top + 'px');
+      overlay.style.setProperty('--palette-band-height', band.height + 'px');
     },
 
     // `{ jump: true }`: die Palette schliesst, weil eine Auswahl ausgeführt wird
@@ -277,6 +296,7 @@ export function registerPaletteCard() {
       const ctx = this._ctx();
       const nav = Alpine.store('nav');
       const catalog = Alpine.store('catalog');
+      const openPageId = root.showEditorCard ? (root.currentPage?.id ?? null) : null;
       const devMode = !!Alpine.store('session')?.devMode;
       const deps = [
         this.paletteQuery,
@@ -287,7 +307,7 @@ export function registerPaletteCard() {
         nav.tree, (nav.tree || []).length, root._chapterLabelMap,
         nav.werkstattDrafts,
         catalog.figuren, catalog.orte, catalog.szenen, catalog.globalZeitstrahl,
-        root.recentFeatureKeys, root.recentPageIds,
+        root.recentFeatureKeys, root.recentPageIds, openPageId,
         Alpine.store('shell').uiLocale, devMode,
       ];
       return this._memo('sections', deps, () => buildPaletteSections({
@@ -296,6 +316,7 @@ export function registerPaletteCard() {
         devMode,
         recentFeatureKeys: root.recentFeatureKeys,
         recentPageIds: root.recentPageIds,
+        openPageId,
         t: (k, p) => this._t(k, p),
         root,
         providers: PROVIDERS,
@@ -355,7 +376,8 @@ export function registerPaletteCard() {
 
     // Leerzustand der Liste: null (Treffer da bzw. leere Query), 'searching'
     // (Volltext-Anfrage zu DIESER Eingabe läuft noch), 'error' (sie ist
-    // fehlgeschlagen) oder 'empty'. Liest paletteSections() zuerst — deren
+    // fehlgeschlagen), 'short' (`?` mit zu kurzer Eingabe: es wurde gar nicht
+    // gesucht) oder 'empty'. Liest paletteSections() zuerst — deren
     // Aufbau stösst die Volltext-Anfrage erst an.
     paletteEmptyState() {
       if (!this.paletteQuery || this.paletteSections().length) return null;
@@ -363,7 +385,15 @@ export function registerPaletteCard() {
       const bookId = Alpine.store('nav').selectedBookId || '';
       if (FULLTEXT?.isPending(q, bookId)) return 'searching';
       if (FULLTEXT?.hasError(q, bookId)) return 'error';
+      if (!q && FULLTEXT && this.paletteCurrentMode()?.key === FULLTEXT.key) return 'short';
       return 'empty';
+    },
+
+    // Volltextsuche ausgefallen, obwohl die Liste andere Treffer zeigt: eigene
+    // Zeile darunter, sonst hält man die Liste für vollständig.
+    paletteFulltextFailed() {
+      if (!this.paletteQuery || !this.paletteSections().length) return false;
+      return !!FULLTEXT?.hasError(fulltextQuery(this.paletteQuery), Alpine.store('nav').selectedBookId || '');
     },
 
     paletteEmptyText() {
@@ -472,6 +502,13 @@ export function registerPaletteCard() {
     // (Kopieren, Einfügen, Alles markieren) unberührt.
     onOverlayKeydown(event) {
       if (isBlockedPaletteChord(event)) event.stopPropagation();
+    },
+
+    // Mausklick im Panel nimmt dem Suchfeld den Fokus nicht weg: die ganze
+    // Tastatur (Tippen, Pfeile, Esc) hängt am Feld bzw. am Overlay und wäre
+    // nach einem Klick auf eine Überschrift oder einen deaktivierten Eintrag tot.
+    onPanelMousedown(event) {
+      if (event.target !== this.$refs.paletteInput) event.preventDefault();
     },
 
     onOverlayClick(event) {

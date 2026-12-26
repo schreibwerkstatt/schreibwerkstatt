@@ -17,7 +17,7 @@
 import {
   getEditEl, placeCaretIn, findTodoLi, findFigcaption, findBlock, topLevelBlock, caretAtBlockStart, caretAtBlockEnd,
   MERGE_BLOCK_TAGS, ATOMIC_BLOCK_TAGS, BOUNDARY_WRAPPER_SEL, wrapperKids, kidEdgeLine,
-  historyStep, collapsedRangeIn, isBlankLine, emptyParagraph,
+  historyStep, collapsedRangeIn, isBlankLine, emptyParagraph, clearHrSelected,
 } from './_shared.js';
 import { TODO_TEXT_SEL, TODO_LIST_SEL } from '../../shared/todo-html.js';
 import { mergeBlocksManually, caretEdge } from '../../shared/block-edge.js';
@@ -207,6 +207,7 @@ export const keydownDeleteMethods = {
       e.preventDefault();
       historyStep(app);
       selectedHr.remove();
+      clearHrSelected(editEl);
       app._markEditDirty?.();
       return true;
     }

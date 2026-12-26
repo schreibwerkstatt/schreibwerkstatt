@@ -22,7 +22,7 @@ document.execCommand = (command, _show, value) => {
   return true;
 };
 
-const { handleEditorPastePlain } = await import('../../public/js/editor/shared/paste.js');
+const { handleEditorPaste, handleEditorPastePlain } = await import('../../public/js/editor/shared/paste.js');
 
 // Minimales clipboardData-/Event-Stub.
 function pasteEvent(data) {
@@ -65,3 +65,11 @@ test('handleEditorPastePlain: kein clipboardData → false', () => {
   assert.equal(res, false);
   assert.equal(calls.length, 0);
 });
+
+for (const [name, handler] of [['handleEditorPaste', handleEditorPaste], ['handleEditorPastePlain', handleEditorPastePlain]]) {
+  test(`${name}: Zeilenenden werden zu \\n vereinheitlicht (WebKit behielte sonst ein \\r)`, () => {
+    calls.length = 0;
+    assert.equal(handler(pasteEvent({ 'text/plain': 'a\r\nb\rc\nd' })), true);
+    assert.deepEqual(calls, [{ command: 'insertText', value: 'a\nb\nc\nd' }]);
+  });
+}

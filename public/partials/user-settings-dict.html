@@ -134,10 +134,10 @@
           <p class="picker-popover__hint" x-text="$app.t('spellcheck.dict.editHint')"></p>
           <p class="card-form-error" x-show="dictError" x-text="dictError"></p>
           <div class="picker-popover__actions">
-            <button type="button" class="btn-compact primary" @click="saveDictEdit()"
+            <button type="button" data-hotkey="save" class="btn-compact primary" @click="saveDictEdit()"
                     :disabled="dictBusy || !dictEditWord.trim()"
                     x-text="$app.t('spellcheck.dict.save')"></button>
-            <button type="button" class="btn-compact" @click="cancelDictEdit()"
+            <button type="button" data-hotkey="cancel" class="btn-compact" @click="cancelDictEdit()"
                     x-text="$app.t('common.cancel')"></button>
           </div>
          </div>

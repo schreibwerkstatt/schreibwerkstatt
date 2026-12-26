@@ -59,10 +59,10 @@
   <p class="card-form-hint" x-show="ortEdit.mode === 'edit'" x-text="$app.t('orte.edit.protectHint')"></p>
   <p class="card-form-error" x-show="ortEdit.error" x-cloak x-text="ortEdit.error"></p>
   <div class="ort-edit-actions">
-    <button type="button" class="primary" @click="saveOrtEdit()" :disabled="ortEdit.busy || !ortEdit.draft.name.trim()">
+    <button type="button" data-hotkey="save" class="primary" @click="saveOrtEdit()" :disabled="ortEdit.busy || !ortEdit.draft.name.trim()">
       <span x-show="ortEdit.busy" class="spinner"></span>
       <span x-text="ortEdit.busy ? $app.t('common.saving') : $app.t('common.save')"></span>
     </button>
-    <button type="button" @click="cancelOrtEdit()" x-text="$app.t('common.cancel')"></button>
+    <button type="button" data-hotkey="cancel" @click="cancelOrtEdit()" x-text="$app.t('common.cancel')"></button>
   </div>
 </div>

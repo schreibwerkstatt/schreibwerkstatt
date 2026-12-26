@@ -1,6 +1,6 @@
 # ERD — schreibwerkstatt
 
-Stand: Schema-Version 417, 210 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
+Stand: Schema-Version 418, 211 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
 
 Quelle: Squashed-Schema-Snapshot in [db/squashed-schema.js](../db/squashed-schema.js) (regeneriert via `npm run squash:regen`) + [db/migrations.js](../db/migrations.js). Drift gegen die Legacy-Migration-Kette ist durch [tests/unit/squash-drift.test.mjs](../tests/unit/squash-drift.test.mjs) gegated. Mermaid-Diagramme — in VSCode mit „Markdown Preview Mermaid Support" (oder GitHub) direkt sichtbar.
 
@@ -86,6 +86,7 @@ erDiagram
   books ||--o{ writing_hour          : has
   books ||--o{ writing_session       : has
   books ||--o{ writing_sprints       : has
+  books ||--o{ writing_activity      : has
   books ||--o{ lektorat_time         : has
   books ||--o{ stt_time              : has
   books ||--o{ chapter_extract_cache : has
@@ -2416,6 +2417,18 @@ erDiagram
     INTEGER chars_start     "Live-Summe des Buchs beim Start"
     INTEGER chars_end       "Live-Summe des Buchs beim Ende"
     TEXT    created_at
+  }
+  writing_activity {
+    INTEGER id              PK
+    TEXT    user_email      FK "ON DELETE CASCADE"
+    INTEGER book_id         FK "ON DELETE CASCADE"
+    TEXT    date            "App-Tag; geschaetzte Zeilen: UTC-Tag"
+    TEXT    source          "Quelle wie page_revisions.source"
+    INTEGER mobile          "1 = Handy/Tablet"
+    INTEGER chars_added     "Zeichen neuer Woerter"
+    INTEGER chars_removed   "Zeichen weggefallener Woerter"
+    INTEGER saves
+    INTEGER estimated       "1 = Altbestand aus Revisionen, Netto-Deltas"
   }
   lektorat_time {
     INTEGER id         PK

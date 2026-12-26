@@ -29,6 +29,8 @@ require('./migrations');
 const { CHARS_PER_TOKEN } = require('../lib/ai');
 const { NOW_ISO_SQL } = require('./now');
 const { htmlToPlainText } = require('../lib/html-text');
+const { recordActivity } = require('./writing-activity');
+const logger = require('../logger');
 
 const VALID_SOURCES = new Set([
   'focus', 'main', 'book', 'chat-apply', 'lektorat-apply', 'review',
@@ -135,6 +137,26 @@ const _lastStmt = db.prepare(`
    LIMIT 1
 `);
 
+// Vergleichsstand fuer die Tageswerte: ohne Offline-Zwischenstaende (rueckdatiert,
+// sie zaehlen selbst nicht) — sonst fehlte ihr Text im Zuwachs.
+const _lastOnlineBodyStmt = db.prepare(`
+  SELECT body_html FROM page_revisions
+   WHERE page_id = ? AND source <> 'offline'
+   ORDER BY created_at DESC, id DESC LIMIT 1
+`);
+
+// Eigenen Save in die Tageswerte buchen (db/writing-activity.js). Umbauten
+// (`before split`/`before merge`) schreiben keinen Text. Darf die Revision nie
+// verhindern.
+function _bookActivity({ pageId, bookId, bodyHtml, source, userEmail, client, summary, prevHtml }) {
+  if (!userEmail || _NOT_WRITING_SUMMARIES.includes(summary)) return;
+  try {
+    recordActivity({ userEmail, bookId, source, client, before: htmlToPlainText(prevHtml), after: htmlToPlainText(bodyHtml) });
+  } catch (e) {
+    logger.warn(`writing_activity fehlgeschlagen (page=${pageId}): ${e.message}`);
+  }
+}
+
 // Dedup: gleiche kanonische Form wie die juengste Revision derselben Seite →
 // skip (siehe `canonicalHtml`). Faengt Autosave-Bursts und Phantom-Revs aus
 // nicht-inhaltlichen HTML-Aenderungen (trailing NBSP, Attribut-Reorder,
@@ -150,6 +172,7 @@ function insert({ pageId, bookId, bodyHtml, source, userEmail = null, client = n
   const hash = canonHash(bodyHtml);
   if (_rowHash(_lastStmt.get(pageId)) === hash) return null;
   const { chars, words, tok } = _statsFromHtml(bodyHtml);
+  const prevHtml = userEmail ? _lastOnlineBodyStmt.get(pageId)?.body_html || '' : '';
   const result = _insertStmt.run({
     page_id: pageId,
     book_id: bookId,
@@ -162,6 +185,7 @@ function insert({ pageId, bookId, bodyHtml, source, userEmail = null, client = n
     canon_hash: hash,
     created_at: typeof createdAt === 'string' && createdAt ? createdAt : null,
   });
+  _bookActivity({ pageId, bookId, bodyHtml, source, userEmail, client, summary, prevHtml });
   return result.lastInsertRowid;
 }
 

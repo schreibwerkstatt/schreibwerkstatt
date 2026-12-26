@@ -31,7 +31,7 @@
                      :placeholder="$app.t('admin.settings.auth.ownPasswordLabel')"
                      :disabled="adminSettingsOwnPasswordBusy"
                      @keydown.enter="$enter($event, () => !adminSettingsOwnPasswordBusy && adminSettingsSetOwnPassword())">
-              <button type="button" @click="adminSettingsSetOwnPassword()"
+              <button type="button" data-hotkey="save" @click="adminSettingsSetOwnPassword()"
                       :disabled="adminSettingsOwnPasswordBusy || !adminSettingsOwnPassword"
                       x-text="$app.t('admin.settings.auth.ownPasswordSubmit')"></button>
             </div>

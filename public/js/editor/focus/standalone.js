@@ -25,8 +25,7 @@ import { focusCardMethods } from './card.js';
 import { normGranularity } from './chrome.js';
 import { collapseSoftNewlines } from './soft-newlines.js';
 import { setEditorHost } from '../shared/editor-host.js';
-import { isNoChange } from '../shared/save-pipeline.js';
-import { stripLektoratMarks } from '../shared/html-clean.js';
+import { changedHtml } from './save-form.js';
 import { handleEditorPastePlain, handleEditorCopy, handleEditorCut } from '../shared/paste.js';
 import { createEditHistory } from '../shared/edit-history.js';
 import { protectNeighbour, focusMerge } from '../shared/block-edge.js';
@@ -36,9 +35,11 @@ import { markTablesAtomic } from '../../table/table-html.js';
 import { captureCaretAnchor, restoreCaretAnchor } from './caret-anchor.js';
 import { findBlockFromNode } from './dom-blocks.js';
 import { applyBlockMarks } from './recenter.js';
-import { getCaretRect, typewriterScroll } from './typewriter.js';
+import { caretTop, caretLineRect, caretToStart } from './caret-line.js';
+import { typewriterScroll } from './typewriter.js';
 import { POINTER_GRACE_MS } from './constants.js';
 import { ensureTrailingParagraph } from '../shared/auto-slot.js';
+import { isImeComposing } from '../shared/ime-composing.js';
 
 // Blöcke, deren Grenzen in der SPA eigene Toolbar-Handler bedienen (Checkbox-
 // Liste, Nachrichtenverlauf). Ohne Toolbar bleiben sie beim Default, statt
@@ -78,17 +79,14 @@ async function saveOnce(host, bridge) {
   // Dirty-Flag muss stehen bleiben, bis der Folge-Save auch sie sichert.
   const seq = host._inputSeq;
   const content = document.querySelector('.focus-editor.is-active .focus-editor__content');
-  // stripLektoratMarks wie im Notebook-Editor (saveEdit): transiente
-  // Fokus-Markup (`focus-paragraph-active`, leerer Auto-Trailing-<p>) raus,
-  // bevor verglichen + persistiert wird.
-  const html = content ? stripLektoratMarks(content.innerHTML) : host.originalHtml;
+  const html = content ? changedHtml(content, host.originalHtml) : null;
   // Inhaltsgleich → kein PUT. quickSave feuert auch bei Escape/Seitenwechsel/
   // destroy, nicht nur beim Tippen; die Fokus-Engine normalisiert das DOM
   // beim Mount (Block-Wrap, Schluss-<p>), sodass roher innerHTML nie
   // byte-gleich zum geladenen Stand ist. Ohne diesen Gate bumpt jeder
   // Öffnen/Wechsel updated_at unnötig. isNoChange bringt beide Seiten via
   // normalizeForCompare auf dieselbe Normalform.
-  if (isNoChange(html, host.originalHtml)) { host.editDirty = false; return; }
+  if (html == null) { host.editDirty = false; return; }
   host.editSaving = true;
   // Gesendeter Stand + Inhalts-Generation für `replaceContent`: der gemergte
   // Server-Stand kommt oft noch WÄHREND `savePage` (die Schale pusht darin).
@@ -108,40 +106,6 @@ async function saveOnce(host, bridge) {
   } finally {
     host.editSaving = false;
   }
-}
-
-// Oberkante der Caret-Zeile (Client-Koordinaten); leerer Absatz ohne Text-
-// Rect → Oberkante seines Blocks.
-function caretTop(container) {
-  const r = getCaretRect(container);
-  if (r) return r.top;
-  const anchor = document.getSelection()?.anchorNode;
-  const el = anchor?.nodeType === 1 ? anchor : anchor?.parentElement;
-  return el && container.contains(el) ? el.getBoundingClientRect().top : null;
-}
-
-// Rect der Caret-Zeile für `revealCaret`; leerer Absatz ohne Text-Rect (der
-// Schreib-Slot am Seitenende) → Rect des Elements, in dem der Caret steht. Steht
-// er direkt im Container, zählt das Kind an seinem Offset — nie der Container
-// selbst, dessen Mitte keine Schreibzeile ist.
-function caretLineRect(container) {
-  const r = getCaretRect(container);
-  if (r) return r;
-  const sel = document.getSelection();
-  const anchor = sel?.anchorNode;
-  if (!anchor || !container.contains(anchor)) return null;
-  let el = anchor.nodeType === 1 ? anchor : anchor.parentElement;
-  if (el === container) el = container.children[Math.min(sel.anchorOffset, container.children.length - 1)] || null;
-  return el ? el.getBoundingClientRect() : null;
-}
-
-function caretToStart(el) {
-  if (!el) return;
-  const range = document.createRange();
-  range.setStart(el, 0);
-  range.collapse(true);
-  const sel = document.getSelection();
-  if (sel) { sel.removeAllRanges(); sel.addRange(range); }
 }
 
 // Bridge-gestützter Host. Erfüllt den editor-host-Vertrag; alles, was der
@@ -177,7 +141,7 @@ function makeHost(bridge, scheduleSave) {
     renderedPageHtml: null,
     originalHtml: null,
     // Zuletzt an `savePage` gegebener Stand und Zähler der Inhaltstausche
-    // durch `replaceContent` (siehe saveOnce).
+    // durch `replaceContent`/`setPage` (siehe saveOnce).
     _lastSentHtml: null,
     _contentGen: 0,
     // Zähler der Eingaben (siehe saveOnce).
@@ -236,8 +200,8 @@ function makeHost(bridge, scheduleSave) {
 
 // Mountet den Standalone-Focus-Editor. Liefert ein Handle:
 //   { host, controller, save(), setPage(), replaceContent(), setGranularity(),
-//     destroy(), undo(), redo(), canUndo(), canRedo(), onSaved(), revealCaret(),
-//     insertHr() }
+//     destroy(), undo(), redo(), canUndo(), canRedo(), onSaved(), onSaveFailed(),
+//     revealCaret(), insertHr() }
 //
 // Undo/Redo liegt zusaetzlich programmatisch am Handle, weil im macOS-Client
 // Cmd+Z NIE in der WebView ankommt: das AppKit-Menue „Bearbeiten ▸ Widerrufen"
@@ -254,6 +218,12 @@ export async function mountStandaloneFocus({ mount, bridge, autosaveMs = DEFAULT
 
   let saveTimer = 0;
   let destroyed = false;
+  // Listener am Content-Element: `destroy` räumt sie ab. Das Gerüst bleibt stehen
+  // und wird beim nächsten Mount wiederverwendet — ein alter `input`-Listener
+  // speicherte dort den neuen Text unter dem alten Abschnitt.
+  const listeners = new AbortController();
+  const { signal } = listeners;
+  const saveFailedListeners = new Set();
   const scheduleSave = (delay = autosaveMs) => {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(runAutosave, delay);
@@ -341,16 +311,16 @@ export async function mountStandaloneFocus({ mount, bridge, autosaveMs = DEFAULT
   // und schieben einen entprellten Snapshot in die Historie. `pushSoon` ist
   // waehrend eines laufenden Restores ein No-op — das vom Restore selbst
   // gefeuerte `input` wird also nicht zum neuen Stack-Eintrag.
-  content.addEventListener('input', () => { host._markEditDirty(); history.pushSoon(); });
+  content.addEventListener('input', () => { host._markEditDirty(); history.pushSoon(); }, { signal });
 
   // Einfügen immer als reiner Text — Formatierung aus der Zwischenablage wird
   // im ablenkungsfreien Focus-Editor grundsätzlich verworfen.
   content.addEventListener('paste', (e) => {
     if (handleEditorPastePlain(e)) host._markEditDirty();
-  });
+  }, { signal });
   // Kopieren/Ausschneiden schreiben analog nur text/plain ins Clipboard.
-  content.addEventListener('copy', (e) => { handleEditorCopy(e); });
-  content.addEventListener('cut', (e) => { if (handleEditorCut(e)) host._markEditDirty(); });
+  content.addEventListener('copy', (e) => { handleEditorCopy(e); }, { signal });
+  content.addEventListener('cut', (e) => { if (handleEditorCut(e)) host._markEditDirty(); }, { signal });
 
   // Grenzschutz beim Löschen (shared/block-edge.js) — in der SPA übernimmt ihn
   // die Notebook-Toolbar, die hier nicht geladen ist. Geschützt ist nur die
@@ -365,9 +335,24 @@ export async function mountStandaloneFocus({ mount, bridge, autosaveMs = DEFAULT
     if (e.isComposing || e.defaultPrevented) return;
     if (protectNeighbour(e, content, { onChange: changed })) return;
     focusMerge(e, content, { skipSel: MERGE_SKIP_SEL, onChange: changed });
-  });
+  }, { signal });
 
-  controller.enterFocusMode();
+  // Der Eintritt hängt den leeren Schreib-Slot an (im `$nextTick`). Er gehört zur
+  // Undo-Baseline, sonst wäre er ein eigener Schritt ohne sichtbare Wirkung.
+  const enter = () => {
+    controller.enterFocusMode();
+    controller.$nextTick(() => { if (!destroyed && !history.canUndo()) history.reset(content.innerHTML); });
+  };
+  enter();
+
+  // Save ohne Neuversuch gescheitert (Abschnittswechsel, Abbau): `html` ist die
+  // letzte Kopie des Texts, die Schale muss sie selbst sichern.
+  const reportSaveFailed = (page, html, error) => {
+    for (const cb of [...saveFailedListeners]) {
+      try { cb({ pageId: page.id, name: page.name, html, error }); }
+      catch (e) { console.error('[focus:standalone:onSaveFailed]', e); }
+    }
+  };
 
   // Ungespeichertes der offenen Seite sichern, bevor `setPage` auf eine ANDERE
   // Seite wechselt (siehe dort). HTML und Seite werden jetzt festgehalten —
@@ -376,11 +361,14 @@ export async function mountStandaloneFocus({ mount, bridge, autosaveMs = DEFAULT
   const savePreviousPage = (next) => {
     const prev = host.currentPage;
     if (!prev || (next && next.id === prev.id)) return Promise.resolve();
-    const html = stripLektoratMarks(content.innerHTML);
-    if (isNoChange(html, host.originalHtml)) return Promise.resolve();
+    const html = changedHtml(content, host.originalHtml);
+    if (html == null) return Promise.resolve();
     return host._whenSaveIdle()
       .then(() => bridge.savePage({ id: prev.id, name: prev.name, html }))
-      .catch((err) => { console.error('[focus:standalone:setPage-save]', err); });
+      .catch((err) => {
+        console.error('[focus:standalone:setPage-save]', err);
+        reportSaveFailed(prev, html, err);
+      });
   };
 
   return {
@@ -413,6 +401,7 @@ export async function mountStandaloneFocus({ mount, bridge, autosaveMs = DEFAULT
       host.renderedPageHtml = content.innerHTML;
       host.originalHtml = content.innerHTML;
       host._lastSentHtml = null;
+      host._contentGen++;   // laufender Save derselben Seite: nicht mehr die Baseline
       host.editDirty = false;
       // Historie ist PRO SEITE: neue Seite = neue Baseline, alte Schritte weg.
       // Bewusst der einzige Reset-Punkt neben dem Mount — insbesondere NICHT
@@ -420,7 +409,7 @@ export async function mountStandaloneFocus({ mount, bridge, autosaveMs = DEFAULT
       // 1,5 s automatisch gespeichert, ein Clear am Save nähme dem User genau
       // die Schritte weg, die er zurückholen will.
       history.reset(content.innerHTML);
-      controller.enterFocusMode();
+      enter();
       return savedPrev;
     },
     // Neuen Server-Stand DESSELBEN Abschnitts einspielen, ohne Abschnittswechsel
@@ -439,11 +428,13 @@ export async function mountStandaloneFocus({ mount, bridge, autosaveMs = DEFAULT
     // weitergeschrieben wurde: der Server-Stand kennt diese Eingaben nicht und
     // überschriebe sie. Der ohnehin vorgemerkte Autosave pusht sie dann mit
     // dem gesendeten Stand als `base_html`, der Server mergt erneut, und dessen
-    // Antwort spielt sich ein, sobald das Tippen pausiert.
+    // Antwort spielt sich ein, sobald das Tippen pausiert. Ebenso während einer
+    // offenen IME-Komposition: der Tausch bräche sie ab, die Tastatur setzte das
+    // Wort danach ein zweites Mal ein.
     replaceContent(html) {
-      const current = stripLektoratMarks(content.innerHTML);
-      const clean = isNoChange(current, host.originalHtml)
-        || (host._lastSentHtml != null && isNoChange(current, host._lastSentHtml));
+      if (isImeComposing()) return false;
+      const clean = changedHtml(content, host.originalHtml) == null
+        || (host._lastSentHtml != null && changedHtml(content, host._lastSentHtml) == null);
       if (!clean) return false;
       clearTimeout(saveTimer);
       saveTimer = 0;
@@ -526,6 +517,14 @@ export async function mountStandaloneFocus({ mount, bridge, autosaveMs = DEFAULT
       host._savedListeners.add(cb);
       return () => { host._savedListeners.delete(cb); };
     },
+    // Meldet die beiden Saves ohne Neuversuch, wenn sie scheitern: den der
+    // bisherigen Seite bei `setPage` und den letzten von `destroy()`.
+    // `cb({ pageId, name, html, error })`, siehe reportSaveFailed.
+    onSaveFailed(cb) {
+      if (typeof cb !== 'function') throw new TypeError('onSaveFailed: Funktion erwartet');
+      saveFailedListeners.add(cb);
+      return () => { saveFailedListeners.delete(cb); };
+    },
     // Caret-Zeile auf den Typewriter-Anker ziehen — dieselbe Geometrie, mit der
     // die Engine beim Tippen scrollt (`typewriterScroll`, Anker aus
     // `host.typewriterAnchor`). Der Scroll ist als eigener markiert, die Engine
@@ -576,7 +575,20 @@ export async function mountStandaloneFocus({ mount, bridge, autosaveMs = DEFAULT
       destroyed = true;
       clearTimeout(saveTimer);
       saveTimer = 0;
-      try { await host.quickSave(); } catch (_) {}
+      const seq = host._inputSeq;
+      let failed = null;
+      const lastSave = () => host.quickSave().then(() => { failed = null; }, (error) => { failed = { error }; });
+      await lastSave();
+      // Während des Saves getippt: noch einmal sichern, danach zählt nichts mehr.
+      listeners.abort();
+      if (host._inputSeq !== seq) await lastSave();
+      if (failed) {
+        console.error('[focus:standalone:save]', failed.error);
+        const html = host.currentPage ? changedHtml(content, host.originalHtml) : null;
+        if (html != null) reportSaveFailed(host.currentPage, html, failed.error);
+      }
+      clearTimeout(saveTimer);
+      saveTimer = 0;
       history.clear();          // offener Debounce-Timer mit weg (Leak-Freiheit)
       controller._focusTeardown();
       controller._focusState = 'idle';

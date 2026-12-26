@@ -155,6 +155,7 @@ Nur User mit Status `active`, Labels `{user, user_name}` (E-Mail, Anzeigename). 
 | `diagnostic` / `enabled_default` | `entity_category: diagnostic` bzw. standardmässig deaktiviert (viele Label-Kombinationen) |
 | `entity: false` | kein Sensor — der Wert gehört in die Geräte-Infos (`sw_build_info` → `sw_version`) |
 | `samples` | eine Entity je Label-Kombination; stabile ID = `name` + sortierte Labels |
+| `samples[].cloud` | nur Token-/Kosten-Kennzahlen mit `{provider,model}`: `true` = Cloud-Anbieter, `false` = selbst gehostet; fehlt bei unbekanntem Provider. Bei `openai-compat` der heutige `cloud`-Schalter des Profils mit diesem Modell, sonst der globale. Kein Label (Labels sind Identität) und nicht in `/metrics` |
 
 ## Beispiele
 

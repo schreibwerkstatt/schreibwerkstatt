@@ -37,12 +37,12 @@
       <button type="button" class="search-clear--icon" x-show="organizerSearch" @click="organizerSearch=''" :aria-label="$app.t('search.clear')" :data-tip="$app.t('search.clear')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
     </span>
     <div class="btn-group organizer-action-group">
-      <button type="button" class="icon-btn"
+      <button type="button" data-hotkey="undo" class="icon-btn"
               @click="historyUndo()"
               :disabled="!canUndo()"
               :data-tip="$app.withHotkey($app.t('bookOrganizer.undoTip'), 'undo')"
               :aria-label="$app.t('bookOrganizer.undo')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#undo"/></svg></button>
-      <button type="button" class="icon-btn"
+      <button type="button" data-hotkey="redo" class="icon-btn"
               @click="historyRedo()"
               :disabled="!canRedo()"
               :data-tip="$app.withHotkey($app.t('bookOrganizer.redoTip'), 'redo')"

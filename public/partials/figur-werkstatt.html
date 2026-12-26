@@ -110,7 +110,7 @@
         </div>
         <div class="card-actions">
           <span class="save-indicator" x-show="isDirty()" x-cloak x-text="$app.t('werkstatt.unsaved')"></span>
-          <button type="button" class="icon-btn icon-btn--ghost icon-btn--success"
+          <button type="button" data-hotkey="save" class="icon-btn icon-btn--ghost icon-btn--success"
                   :disabled="busy || !editName.trim()" @click="saveDraft()"
                   :data-tip="$app.t('werkstatt.action.save')" :aria-label="$app.t('werkstatt.action.save')">
             <svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
@@ -277,20 +277,20 @@
             <span x-text="$app.t('werkstatt.action.brainstorm')"></span>
           </button>
           <div class="context-menu-sep" role="separator"></div>
-          <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon" @click="ctxRename()">
+          <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon" data-hotkey="nodeRename" @click="ctxRename()">
             <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
             <span x-text="$app.t('werkstatt.context.rename')"></span>
           </button>
-          <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon" @click="ctxAddChild()">
+          <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon" data-hotkey="nodeAddChild" @click="ctxAddChild()">
             <svg class="icon" aria-hidden="true"><use href="/icons.svg#git-fork"/></svg>
             <span x-text="$app.t('werkstatt.context.addChild')"></span>
           </button>
-          <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon" @click="ctxAddSibling()">
+          <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon" data-hotkey="nodeAddSibling" @click="ctxAddSibling()">
             <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>
             <span x-text="$app.t('werkstatt.context.addSibling')"></span>
           </button>
           <div class="context-menu-sep" role="separator"></div>
-          <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon context-menu-item--danger" @click="ctxDelete()" :disabled="!canDeleteNode(actionMenuTarget)">
+          <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon context-menu-item--danger" data-hotkey="nodeDelete" @click="ctxDelete()" :disabled="!canDeleteNode(actionMenuTarget)">
             <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
             <span x-text="$app.t('werkstatt.context.delete')"></span>
           </button>
