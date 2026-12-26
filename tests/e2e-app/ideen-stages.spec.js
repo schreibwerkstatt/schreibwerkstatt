@@ -71,8 +71,11 @@ test('ideen-stages: zwei Stufen → zwei Spalten, Umschalten in den Bucheinstell
     await expectStageTargets(['Erledigt']);
 
     // Umgeschaltet wird in den Bucheinstellungen (Reiter «Status & Ziele»), nicht
-    // im Ansichts-Menue: ohne Erledigte/Verworfene hat das gar keinen Eintrag.
-    await expect(card.locator('.view-menu-toggle')).toBeHidden();
+    // im Ansichts-Menue. Ob das «Erledigte einblenden» anbietet, haengt am Bestand,
+    // den fruehere Specs im selben Shard hinterlassen haben: geprueft wird darum
+    // nur, dass es keine anderen Schalter traegt.
+    const viewKeys = await card.evaluate(el => window.Alpine.$data(el).viewMenuSpec().items.map(i => i.key));
+    expect(viewKeys.filter(k => !['showErledigt', 'showVerworfen'].includes(k))).toEqual([]);
     const toggleStage = async (label, on) => {
       await page.evaluate(async () => {
         const { openBookSettingsTab } = await import('/js/book/book-settings/open-tab.js');
