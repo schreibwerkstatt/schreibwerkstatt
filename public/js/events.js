@@ -115,11 +115,18 @@ export const EVT = {
   // Neuberechnung (Tippen, Scroll, Resize, Einstellung) die Blöcke des Sichtbands;
   // abgeschaltet mit leerer Liste. Andockpunkt für weitere Absatz-Ebenen.
   STYLE_MARKS_UPDATED: 'style-marks:updated',   // detail: { blocks: [{ el, text }] }
-  // Ansicht-Menü: Stilmarkierungen an/aus (ohne detail) bzw. eine Kategorie
+  // «Stil»-Menü: Stilmarkierungen an/aus (ohne detail) bzw. eine Kategorie
   // umschalten (detail.kind). Konsument: cards/editor-style-marks-card.js.
   STYLE_MARKS_TOGGLE: 'style-marks:toggle',     // detail: { kind? }
   // Toolbar-Menü «Markierung am Cursor erklären» → Tooltip an der Caret-Marke.
   STYLE_MARKS_TIP_AT_CARET: 'style-marks:tip-at-caret', // kein detail
+  // «Stil»-Menü: Marken des Abschnitts zählen (Antwort synchron in detail.counts)
+  // bzw. ab dem Caret durchgehen. Konsument: cards/editor-style-marks-card.js.
+  STYLE_MARKS_COUNT: 'style-marks:count',       // detail: { counts? } (Rückgabe)
+  STYLE_MARKS_WALK: 'style-marks:walk',         // detail: { kind }
+  // LanguageTool-Befunde im Editor neu markiert oder geräumt (gebündelt je Tick).
+  // Konsument: Stilmarkierungen (Wort-Marke weicht einem Befund).
+  SPELLCHECK_MARKS_CHANGED: 'spellcheck:marks-changed', // kein detail
   // Benutzer-Wörterbuch (LanguageTool) geändert: Eintrag aus dem Rechtschreib-
   // Popover oder Liste in den Einstellungen neu geladen. Konsument: Stilmarkierungen
   // (grossgeschriebene Einträge zählen dort als Namen).

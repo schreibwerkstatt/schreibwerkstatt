@@ -15,6 +15,12 @@ export const contextMenuMethods = {
     this.openActionMenu(ev, `mindmap:${nodeId}`, nodeId, { mark: false });
   },
 
+  // Menü-Kopf: Name des Knotens, auf den die Einträge wirken.
+  mindmapMenuTitle() {
+    const id = this.actionMenuTarget;
+    return (id && this._jm?.get_node(id)?.topic) || '';
+  },
+
   ctxRename() {
     const id = this.actionMenuTarget;
     if (!id || !this._jm) return;

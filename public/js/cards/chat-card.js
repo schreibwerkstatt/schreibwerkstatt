@@ -98,6 +98,7 @@ export function registerChatCard() {
           } },
         ],
       });
+      this._bindChatLive(this._lifecycle.signal);
       // Seitenstand gewechselt (Bearbeiten beendet/abgebrochen, gespeichert,
       // Remote-Stand übernommen, Fassung zurückgeholt) → Vorschlags-Zustände
       // neu prüfen: veraltet, wieder offen nach Rückgängig im Editor, …

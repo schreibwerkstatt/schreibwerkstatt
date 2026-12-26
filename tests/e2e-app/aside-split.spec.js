@@ -119,7 +119,22 @@ test('viele Sitzungen: der Nachrichtenverlauf behält seine Höhe, die Liste scr
   const bookId = await selectSeededBook(page);
   const LONG = 'Lorem ipsum dolor sit amet. '.repeat(120);
 
+  // Beim Öffnen lädt die Karte ihre Sitzungsliste (nach dem Anlegen ein zweites
+  // Mal); käme eine Antwort nach dem Einspielen, überschriebe sie die 20 Zeilen.
+  let listsInFlight = 0;
+  const isList = (r) => /\/chat\/sessions\//.test(r.url());
+  page.on('request', (r) => { if (isList(r)) listsInFlight++; });
+  page.on('requestfinished', (r) => { if (isList(r)) listsInFlight--; });
+  page.on('requestfailed', (r) => { if (isList(r)) listsInFlight--; });
+
   async function fill(host, prefix) {
+    // Ruhe = 300 ms lang keine Ladung unterwegs (die zweite folgt auf die erste).
+    let quietSince = 0;
+    await expect.poll(() => {
+      if (listsInFlight) quietSince = 0;
+      else quietSince ||= Date.now();
+      return quietSince > 0 && Date.now() - quietSince >= 300;
+    }, { intervals: [50] }).toBe(true);
     await page.evaluate(({ host, prefix, LONG }) => {
       const d = window.Alpine.$data(document.querySelector(host));
       d[prefix + 'Messages'] = [

@@ -43,11 +43,12 @@ export const settingsMethods = {
       this.bookSettingsMundartDialoge     = !!data.mundart_dialoge;
       this.bookSettingsLoaded = true;
       this._markClean('settings');
-      // Derselbe Response trägt Zitierstil, Recherche-Profil und Schulsystem
+      // Derselbe Response trägt Zitierstil, Recherche-Profil, Schulsystem und Ideen-Stufen
       // (kein zweiter Fetch); gespeichert werden sie über ihre eigenen Pfade.
       this._applyCitationSettings(data);
       this._applyResearchSettings(data);
       this._applySchoolSettings(data);
+      this._applyIdeenStages(data);
       this._stilprofilReattach(bookId);
       this._loadStilprofilProposal(bookId);
     } catch (e) {

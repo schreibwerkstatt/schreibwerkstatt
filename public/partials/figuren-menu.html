@@ -11,6 +11,7 @@
   <div class="context-menu" x-ref="actionMenu" x-bind="actionMenuPanel()" x-cloak>
     <template x-if="figurMenuFigur()">
       <div>
+        <div class="context-menu-header" x-text="figurMenuFigur()?.name"></div>
         <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
                 @click="figurMenuEdit(figurMenuFigur())">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>

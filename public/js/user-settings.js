@@ -36,6 +36,7 @@ export const userSettingsMethods = {
       this.userSettingsDefaultBuchtyp   = data.default_buchtyp   || '';
       this.userSettingsFocusGranularity = data.focus_granularity || 'paragraph';
       this.userSettingsNameAutocomplete = data.name_autocomplete === true;
+      this.userSettingsIdeenAutoCheck   = data.ideen_auto_check !== false;
       this.userSettingsStyleMarks       = normalizeStyleMarkPrefs(data.style_marks);
       this.userSettingsContact          = normalizeContact(data.contact);
       this.userSettingsDailyGoal        = data.daily_goal_minutes || 0;
@@ -71,6 +72,7 @@ export const userSettingsMethods = {
         default_buchtyp:   this.userSettingsDefaultBuchtyp   || null,
         focus_granularity: this.userSettingsFocusGranularity || 'paragraph',
         name_autocomplete: !!this.userSettingsNameAutocomplete,
+        ideen_auto_check:  !!this.userSettingsIdeenAutoCheck,
         style_marks:       normalizeStyleMarkPrefs(this.userSettingsStyleMarks),
         contact:           normalizeContact(this.userSettingsContact),
         daily_goal_minutes: Math.max(0, Math.min(1440, Math.round(Number(this.userSettingsDailyGoal) || 0))),
@@ -116,7 +118,7 @@ export const userSettingsMethods = {
       (this.userSettingsDisplayName || '').trim(),
       this.userSettingsDefaultLanguage || '', this.userSettingsDefaultRegion || '',
       this.userSettingsDefaultBuchtyp || '', this.userSettingsFocusGranularity || 'paragraph',
-      !!this.userSettingsNameAutocomplete,
+      !!this.userSettingsNameAutocomplete, !!this.userSettingsIdeenAutoCheck,
       normalizeStyleMarkPrefs(this.userSettingsStyleMarks),
       normalizeContact(this.userSettingsContact),
       Math.round(Number(this.userSettingsDailyGoal) || 0),

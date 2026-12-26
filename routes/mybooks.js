@@ -156,6 +156,24 @@ router.get('/:book_id/writing-aids', (req, res) => {
   }
 });
 
+/** Gemeinsamer Rahmen von PUT und PATCH: schreiben, Nutzungs-Event, Antwort. */
+function _writeAids(req, res, bookId, write) {
+  const email = sessionEmail(req);
+  try {
+    const before = bookShelf.writingAidsOf(bookId, email).styleMarks;
+    const saved = write(email);
+    trackStyleMarksChange({
+      userEmail: email, bookId, before, after: saved.styleMarks,
+      global: before ? undefined : appUsers.styleMarksOf(appUsers.getUser(email)),
+    });
+    logger.info(`Schreibhilfen je Buch gesetzt: book=${bookId} keys=${Object.keys(saved).join(',') || '(wie global)'} ignoriert=${saved.repeatIgnore?.length || 0}.`);
+    res.json({ ok: true, writing_aids: saved });
+  } catch (e) {
+    logger.error(`[me/books] Schreibhilfen-Write fehlgeschlagen (book=${bookId}): ${e.message}`);
+    res.status(500).json({ error_code: 'DB_ERROR' });
+  }
+}
+
 /**
  * PUT /me/books/:book_id/writing-aids — Schreibhilfen dieses Buchs setzen.
  * Body `{ writing_aids: {…} | null }`, ersetzt den ganzen Stand; fehlende
@@ -169,19 +187,24 @@ router.put('/:book_id/writing-aids', aidsBody, (req, res) => {
       && (typeof wa !== 'object' || Array.isArray(wa) || JSON.stringify(wa).length > WRITING_AIDS_MAX_CHARS))) {
     return res.status(400).json({ error_code: 'INVALID_VALUE', params: { field: 'writing_aids', allowed: 'object, null' } });
   }
-  try {
-    const before = bookShelf.writingAidsOf(bookId, sessionEmail(req)).styleMarks;
-    const saved = bookShelf.setWritingAids(bookId, sessionEmail(req), wa);
-    trackStyleMarksChange({
-      userEmail: sessionEmail(req), bookId, before, after: saved.styleMarks,
-      global: before ? undefined : appUsers.styleMarksOf(appUsers.getUser(sessionEmail(req))),
-    });
-    logger.info(`Schreibhilfen je Buch gesetzt: book=${bookId} keys=${Object.keys(saved).join(',') || '(wie global)'}.`);
-    res.json({ ok: true, writing_aids: saved });
-  } catch (e) {
-    logger.error(`[me/books] Schreibhilfen-Write fehlgeschlagen (book=${bookId}): ${e.message}`);
-    res.status(500).json({ error_code: 'DB_ERROR' });
+  _writeAids(req, res, bookId, (email) => bookShelf.setWritingAids(bookId, email, wa));
+});
+
+/**
+ * PATCH /me/books/:book_id/writing-aids — Teil-Aenderung auf dem Stand des
+ * Servers. Body `{ set?: { <Schluessel>: Wert | null }, repeatIgnore?: { word,
+ * ignored } }`. Antwort: der gespeicherte, normalisierte Stand.
+ */
+router.patch('/:book_id/writing-aids', aidsBody, (req, res) => {
+  const bookId = requireBook(req, res, req.params.book_id, 'viewer', 'INVALID_BOOK_ID');
+  if (!bookId) return;
+  const { set, repeatIgnore } = req.body || {};
+  const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+  const word = isObj(repeatIgnore) && typeof repeatIgnore.word === 'string' ? repeatIgnore.word.trim() : '';
+  if ((!set && !repeatIgnore) || (set && !isObj(set)) || (repeatIgnore && !word)) {
+    return res.status(400).json({ error_code: 'INVALID_VALUE', params: { field: 'writing_aids', allowed: 'set, repeatIgnore' } });
   }
+  _writeAids(req, res, bookId, (email) => bookShelf.patchWritingAids(bookId, email, { set, repeatIgnore }));
 });
 
 /**

@@ -76,6 +76,7 @@ export const ideenChatMethods = {
     },
     scrollElId: 'ideen-chat-messages',
     activeJobType: 'ideen-chat',
+    cardFlag: 'showIdeenBoardCard',
     canOpen: () => !!Alpine.store('nav').selectedBookId,
     sessionsUrl: () => '/chat/sessions/ideen/' + Alpine.store('nav').selectedBookId,
     newSessionUrl: '/chat/session/ideen',

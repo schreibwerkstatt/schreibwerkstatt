@@ -7,13 +7,15 @@
 //   - Aktiv, wenn `$store.shell.styleMarks.enabled` (oder eine andockende
 //     Absatz-Ebene über `readability`) und Edit-Modus ohne Focus-Editor.
 //   - Neuberechnung: nach Eingabe entprellt (INPUT_DEBOUNCE_MS; sofort fällt nur
-//     die Wort-Marke am Caret, der Rest rückt als lebende Range mit), nach Scroll/Resize kurz entprellt
-//     (SCROLL_DEBOUNCE_MS), nach Einstellungs-, Seiten-, Modus- und
+//     die Wort-Marke am Caret, der Rest rückt als lebende Range mit), beim
+//     Scrollen im selben Frame, sobald das Band zur Hälfte verbraucht ist
+//     (_followScroll), nach Resize kurz entprellt (SETTLE_DEBOUNCE_MS), nach Einstellungs-, Seiten-, Modus- und
 //     Katalogwechsel.
 //   - Nach jeder Neuberechnung: Event `style-marks:updated` (EVT.STYLE_MARKS_UPDATED)
 //     mit den Blöcken des Sichtbands; abgeschaltet mit leerer Liste.
 //   - Popover (Wort-Popover-Kern word-popover/, dieselbe Mechanik und Optik
-//     wie der LanguageTool-Befund): Klick auf eine Marke oder Alt+Enter mit dem
+//     wie der LanguageTool-Befund): Klick auf eine Wort-Marke (langer Satz: nur
+//     Tastatur/Menü, ein Klick setzt dort den Caret) oder Alt+Enter mit dem
 //     Caret darin (Kette in editor/notebook/toolbar/keydown.js), dazu das
 //     Toolbar-Menü «Markierung am Cursor». LanguageTool hat Vorrang: trifft der
 //     Klick auch einen LanguageTool-Befund, öffnet dessen Popover und stoppt das
@@ -29,7 +31,8 @@ import { EVT } from '../events.js';
 import { catalogListToken } from './catalog-store.js';
 import {
   renderStyleMarks, clearStyleMarks, pruneStyleMarksAtCaret,
-  findStyleMarkAtPoint, findStyleMarkAtCaret,
+  findStyleMarkAtPoint, findStyleMarkAtCaret, sameStyleMark, showStyleMarkOther,
+  styleBandLeft, styleContentTop,
 } from '../editor/notebook/style-marks.js';
 import { nameStopwords } from '../shared/style-analysis.js';
 import { properNames } from '../shared/proper-names.js';
@@ -37,11 +40,13 @@ import { styleLanguage } from '../shared/style-lang.js';
 import {
   loadedRepetitionKey, loadRepetitionKey, loadUserDict, userDictVersion, userDictNameStopwords,
 } from '../editor/notebook/style-marks-sources.js';
+import { styleWalkMethods } from '../editor/notebook/style-walk.js';
 import { saveStyleMarkPrefs } from '../editor/notebook/style-marks-prefs.js';
 import { setRepeatIgnored } from '../writing-aids.js';
+import { repeatIgnoreKeys } from '../shared/writing-aids.js';
 import { NORMAL_SELECTOR } from '../editor/shared/active-editor.js';
 import { synonymContext } from '../editor/shared/synonym-text.js';
-import { removeStyleMarkWord } from '../editor/notebook/style-mark-remove.js';
+import { removeStyleMarkWord, canRemoveStyleMarkWord } from '../editor/notebook/style-mark-remove.js';
 import { historyStep } from '../editor/notebook/toolbar/_shared.js';
 import { createWordPopover, caretInRange } from '../word-popover/word-popover.js';
 import { button } from '../word-popover/parts.js';
@@ -49,7 +54,7 @@ import { tFetchError } from '../i18n.js';
 import { trackUsageEvent } from '../usage-event.js';
 
 const INPUT_DEBOUNCE_MS = 400;
-const SCROLL_DEBOUNCE_MS = 120;
+const SETTLE_DEBOUNCE_MS = 120;
 // Wort-Aktionen des Popovers je Kategorie bzw., in `weak`, je Regel. Ein
 // Füllwort wird gestrichen, nicht ersetzt; eine Wiederholung ersetzt, nicht
 // gestrichen; ein Adverb trägt beides; Passiv und langer Satz haben keine.
@@ -68,6 +73,8 @@ export function registerEditorStyleMarksCard() {
     className: 'style-popover',
   });
   return {
+    ...styleWalkMethods,
+
     // Marken des letzten Durchlaufs (kind, range, hit, block) — nicht reaktiv
     // halten (Range-Objekte mag Alpines Proxy nicht), darum `_`-Präfix + raw.
     _marks: [],
@@ -77,14 +84,20 @@ export function registerEditorStyleMarksCard() {
     // bevor _onMousedown läuft. Nach × oder Esc ist nichts offen — der nächste
     // Klick öffnet wieder.
     _tipMark: null,
+    // Durchgang, zu dem der offene Popover gehört (style-walk.js), sonst null.
+    _tipWalk: null,
     _tipAtDown: null,
     _timer: null,
+    // Scroll-Nachführung: laufender Frame und Lage des Inhalts beim letzten Durchlauf.
+    _scrollRaf: 0,
+    _bandTop: 0,
     _abort: null,
     // Namens-Stoppwörter (Katalog + Benutzer-Wörterbuch), gecacht je Stand.
     _namesSrc: null,
     _names: null,
     // Ignorier-Liste des Buchs als Set, gecacht je Array-Identität im Store.
     _ignoreSrc: null,
+    _ignoreRepKey: null,
     _ignore: null,
 
     init() {
@@ -109,8 +122,8 @@ export function registerEditorStyleMarksCard() {
 
       // Der Popover scrollt im Editor mit (Wort-Popover-Kern); Resize zieht
       // ihn nur nach.
-      const onScroll = () => { if (this._wanted()) this._schedule(SCROLL_DEBOUNCE_MS); };
-      const onResize = () => { if (this._wanted()) { pop.remount(); this._schedule(SCROLL_DEBOUNCE_MS); } };
+      const onScroll = () => this._followScroll();
+      const onResize = () => { if (this._wanted()) { pop.remount(); this._schedule(SETTLE_DEBOUNCE_MS); } };
       window.addEventListener('scroll', onScroll, { capture: true, passive: true, signal });
       window.addEventListener('resize', onResize, { passive: true, signal });
       window.visualViewport?.addEventListener('resize', onResize, { passive: true, signal });
@@ -129,6 +142,13 @@ export function registerEditorStyleMarksCard() {
       window.addEventListener(EVT.USER_DICTIONARY_CHANGED, () => {
         loadUserDict({ force: true }).then(() => { if (this._wanted()) this._schedule(0); });
       }, { signal });
+      // Ein Befund kommt nach der Stilmarke (LanguageTool rechnet länger): neu
+      // rechnen, ausser ein Durchlauf steht ohnehin an.
+      window.addEventListener(EVT.SPELLCHECK_MARKS_CHANGED, () => {
+        if (this._wanted() && !this._timer) this._schedule(SETTLE_DEBOUNCE_MS);
+      }, { signal });
+      window.addEventListener(EVT.STYLE_MARKS_COUNT, (e) => { e.detail.counts = this.styleWalkCounts(); }, { signal });
+      window.addEventListener(EVT.STYLE_MARKS_WALK, (e) => this.styleWalkStart(e.detail?.kind), { signal });
       window.addEventListener(EVT.STYLE_MARKS_TOGGLE, (e) => this._toggle(e.detail?.kind || null), { signal });
 
       const app = () => window.__app;
@@ -145,6 +165,7 @@ export function registerEditorStyleMarksCard() {
 
     destroy() {
       if (this._timer) { clearTimeout(this._timer); this._timer = null; }
+      if (this._scrollRaf) { cancelAnimationFrame(this._scrollRaf); this._scrollRaf = 0; }
       pop.close();
       this._abort?.abort();
       clearStyleMarks();
@@ -165,6 +186,21 @@ export function registerEditorStyleMarksCard() {
       this._timer = setTimeout(() => { this._timer = null; this._recompute(); }, ms);
     },
 
+    /** Beim Scrollen nachmarkieren, bevor unmarkierter Text ins Bild kommt.
+     *  Nicht entprellt: solange gescrollt wird, liefe die Frist nie ab, und die
+     *  Marken erschienen erst nach dem Anhalten. Der Nachlauf danach fängt
+     *  Befunde des Lektorats, die ihr eigenes Band später nachführen. */
+    _followScroll() {
+      if (this._scrollRaf || !this._wanted()) return;
+      const editEl = document.querySelector(NORMAL_SELECTOR);
+      if (!editEl || !styleBandLeft(editEl, this._bandTop)) return;
+      this._scrollRaf = requestAnimationFrame(() => {
+        this._scrollRaf = 0;
+        this._recompute();
+        if (!this._timer) this._schedule(SETTLE_DEBOUNCE_MS);
+      });
+    },
+
     _extraStopwords(language) {
       const cat = Alpine.store('catalog');
       const bookId = Alpine.store('nav').selectedBookId;
@@ -181,11 +217,12 @@ export function registerEditorStyleMarksCard() {
     },
 
     /** Im offenen Buch ignorierte Grundformen (Store, gesetzt von applyWritingAids). */
-    _ignoreKeys() {
+    _ignoreKeys(repKey) {
       const list = Alpine.store('shell').styleRepeatIgnore || [];
-      if (this._ignoreSrc !== list) {
+      if (this._ignoreSrc !== list || this._ignoreRepKey !== repKey) {
         this._ignoreSrc = list;
-        this._ignore = list.length ? new Set(list) : null;
+        this._ignoreRepKey = repKey;
+        this._ignore = list.length ? repeatIgnoreKeys(list, repKey) : null;
       }
       return this._ignore;
     },
@@ -202,6 +239,20 @@ export function registerEditorStyleMarksCard() {
       return key;
     },
 
+    /** Eingaben der Analyse (Sichtband und ganzer Abschnitt rechnen gleich). */
+    _analysisOpts() {
+      const prefs = this._prefs();
+      const language = window.__app?.citationLangForCurrentBook;
+      const repetitionKey = this._repetitionKey(prefs, language);
+      return {
+        prefs,
+        language,
+        extraStopwords: this._extraStopwords(language),
+        ignoreKeys: this._ignoreKeys(repetitionKey),
+        repetitionKey,
+      };
+    },
+
     _recompute() {
       const editEl = document.querySelector(NORMAL_SELECTOR);
       if (!this._wanted() || !editEl) {
@@ -213,15 +264,8 @@ export function registerEditorStyleMarksCard() {
       }
       const prefs = this._prefs();
       const t0 = performance.now();
-      const language = window.__app?.citationLangForCurrentBook;
-      const { marks, blocks } = renderStyleMarks(editEl, {
-        prefs,
-        language,
-        extraStopwords: this._extraStopwords(language),
-        ignoreKeys: this._ignoreKeys(),
-        repetitionKey: this._repetitionKey(prefs, language),
-        draw: !!prefs.enabled,
-      });
+      this._bandTop = styleContentTop(editEl);
+      const { marks, blocks } = renderStyleMarks(editEl, { ...this._analysisOpts(), draw: !!prefs.enabled });
       this._marks = marks;
       const ms = performance.now() - t0;
       if (ms > 16) console.debug('[style-marks] Durchlauf', Math.round(ms), 'ms,', marks.length, 'Marken,', blocks.length, 'Blöcke');
@@ -247,7 +291,7 @@ export function registerEditorStyleMarksCard() {
       if (!found) return;
       // Zweiter Klick ins selbe Wort, solange dessen Popover offen war: nur
       // Caret setzen. Gelesen vor der nativen Caret-Platzierung.
-      if (found.mark === this._tipAtDown && caretInRange(found.mark.range, editEl)) {
+      if (sameStyleMark(found.mark, this._tipAtDown) && caretInRange(found.mark.range, editEl)) {
         this.closeStyleTip();
         return;
       }
@@ -263,21 +307,29 @@ export function registerEditorStyleMarksCard() {
       return true;
     },
 
-    _openTip(mark, { keyboard = false } = {}) {
+    /** `walk` ({ kind, index, total }): Schritt eines Durchgangs (style-walk.js) —
+     *  «Weiter» ist dann die erste Wahl, also mit Enter erreichbar. */
+    _openTip(mark, { keyboard = false, walk = null } = {}) {
       if (!mark?.range) return;
       const app = window.__app;
       const h = mark.hit || {};
       const tip = {
         kind: mark.kind,
         rule: h.rule || null,
-        token: h.token || mark.range.toString(),
+        word: this._tipWord(mark),
         words: h.words || 0,
         distance: h.distance || 0,
         after: !!h.after,
       };
       const key = tip.rule || tip.kind;
       const choices = [];
-      if (REMOVE_RULES.has(key)) {
+      if (walk) {
+        const b = button('word-popover__choice', app.t('styleMarks.walk.next'));
+        b.dataset.action = 'walk-next';
+        b.addEventListener('click', () => this.styleWalkNext(mark, walk.kind, 1));
+        choices.push(b);
+      }
+      if (REMOVE_RULES.has(key) && canRemoveStyleMarkWord(mark.range, this._removeOpts(mark.range))) {
         const b = button('word-popover__choice', app.t('styleMarks.remove'));
         b.dataset.action = 'remove';
         b.addEventListener('click', () => this.styleTipRemove());
@@ -296,6 +348,12 @@ export function registerEditorStyleMarksCard() {
         choices.forEach((b) => choicesEl.appendChild(b));
       }
       const actions = [];
+      if (walk) {
+        const prev = button('word-popover__action', app.t('styleMarks.walk.prev'));
+        prev.dataset.action = 'walk-prev';
+        prev.addEventListener('click', () => this.styleWalkNext(mark, walk.kind, -1));
+        actions.push(prev);
+      }
       // Themenwort: nur diese Grundform, nur in diesem Buch, nur für mich.
       if (tip.kind === 'repeat' && h.token && Alpine.store('nav').selectedBookId) {
         const ignore = button('word-popover__action', app.t('styleMarks.ignoreInBook'));
@@ -312,9 +370,11 @@ export function registerEditorStyleMarksCard() {
       // dessen onClose nullte dann _tipMark der neuen Marke.
       this.closeStyleTip();
       this._tipMark = mark;
-      this._trackTip('open', mark, { via: keyboard ? 'keyboard' : 'click' });
+      this._tipWalk = walk;
+      this._trackTip('open', mark, { via: walk ? 'walk' : keyboard ? 'keyboard' : 'click' });
       pop.open(mark.range, {
         badge: app.t('styleMarks.kind.' + tip.kind),
+        title: walk ? app.t('styleMarks.walk.position', { pos: walk.index + 1, total: walk.total }) : undefined,
         label: app.t('styleMarks.tipLabel'),
         message: this._tipText(tip),
         variant: 'style-popover--' + tip.kind,
@@ -322,8 +382,9 @@ export function registerEditorStyleMarksCard() {
         actions,
       }, {
         keyboard,
-        onClose: () => { this._tipMark = null; },
+        onClose: () => { this._tipMark = null; this._tipWalk = null; showStyleMarkOther(null); },
       });
+      showStyleMarkOther(mark);
     },
 
     closeStyleTip() {
@@ -337,12 +398,22 @@ export function registerEditorStyleMarksCard() {
       trackUsageEvent('stylemark.action', { action, kind: mark.kind, rule: mark.hit?.rule || undefined, ...extra });
     },
 
+    /** Wort der Meldung in der Schreibweise des Textes: bei der Wiederholung das
+     *  Gegenstück, von dem der Satz spricht; beim Passiv das Token der Regel (die
+     *  englische Marke umfasst auch ein Adverb dazwischen). */
+    _tipWord(mark) {
+      const h = mark.hit || {};
+      if (mark.kind === 'repeat' && h.other) return h.other;
+      if (h.rule === 'passive' && h.token) return h.token;
+      return mark.range.toString();
+    },
+
     /** Meldung des Popovers (Kategorie-Hinweis mit Wortzahl/Abstand). */
     _tipText(t) {
       const app = window.__app;
       if (t.kind === 'long') return app.tn('styleMarks.tip.long', t.words);
-      if (t.kind === 'repeat') return app.tn(t.after ? 'styleMarks.tip.repeatAfter' : 'styleMarks.tip.repeat', t.distance, { word: t.token });
-      return app.t('styleMarks.tip.' + (t.rule || t.kind), { word: t.token });
+      if (t.kind === 'repeat') return app.tn(t.after ? 'styleMarks.tip.repeatAfter' : 'styleMarks.tip.repeat', t.distance, { word: t.word });
+      return app.t('styleMarks.tip.' + (t.rule || t.kind), { word: t.word });
     },
 
     /** «Synonyme»: öffnet den Synonym-Picker für das markierte Wort. */
@@ -356,26 +427,38 @@ export function registerEditorStyleMarksCard() {
       window.dispatchEvent(new CustomEvent(EVT.EDITOR_SYNONYM_OPEN, { detail: { range, word } }));
     },
 
+    /** Eingaben von «Entfernen» — für den Knopf und die Ausführung dieselben, sonst
+     *  stünde ein Knopf da, der nichts tut. */
+    _removeOpts(range) {
+      const word = range.toString();
+      const editEl = document.querySelector(NORMAL_SELECTOR);
+      return {
+        sentenceStart: /^\p{Lu}/u.test(word) && !!editEl && synonymContext(range, word, editEl).sentenceStart,
+        language: styleLanguage(window.__app?.citationLangForCurrentBook),
+      };
+    },
+
     /** «Entfernen»: Wort samt einem Leerzeichen löschen, eigener Undo-Schritt;
      *  am Satzanfang übernimmt das Folgewort die Grossschreibung. */
     styleTipRemove() {
       const m = this._tipMark;
+      const walk = this._tipWalk;
       const app = window.__app;
       const editEl = document.querySelector(NORMAL_SELECTOR);
       if (!m?.range || !editEl || !editEl.contains(m.range.startContainer)) return;
       const range = m.range.cloneRange();
-      const word = range.toString();
-      const sentenceStart = /^\p{Lu}/u.test(word) && synonymContext(range, word, editEl).sentenceStart;
+      const opts = this._removeOpts(range);
       this.closeStyleTip();
       editEl.focus({ preventScroll: true });
       historyStep(app);
-      if (removeStyleMarkWord(range, { sentenceStart })) {
+      if (removeStyleMarkWord(range, opts)) {
         app?._markEditDirty?.();
         this._trackTip('remove', m);
+        if (walk) this.styleWalkStart(walk.kind);
       }
     },
 
-    /** Ansicht-Menü: Ebene oder eine Kategorie umschalten, sofort gespeichert. */
+    /** «Stil»-Menü: Ebene oder eine Kategorie umschalten, sofort gespeichert. */
     async _toggle(kind) {
       const p = this._prefs();
       const patch = kind ? { cats: { [kind]: p.cats?.[kind] === false } } : { enabled: !p.enabled };
@@ -405,9 +488,11 @@ export function registerEditorStyleMarksCard() {
       const bookId = Alpine.store('nav').selectedBookId;
       if (m?.kind !== 'repeat' || !m.hit?.token || !bookId) return;
       try {
-        await setRepeatIgnored(bookId, m.hit.token, true);
+        await setRepeatIgnored(bookId, m.hit.label || m.hit.token, true);
         this._trackTip('ignore-word', m);
-        this.closeStyleTip();
+        const walk = this._tipMark === m ? this._tipWalk : null;
+        if (walk) this.styleWalkNext(m, walk.kind, 1);
+        else this.closeStyleTip();
       } catch (e) {
         this._showTipError(e);
       }

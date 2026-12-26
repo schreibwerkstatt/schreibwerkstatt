@@ -5,10 +5,10 @@ import { startPoll } from '../cards/job-helpers.js';
 import { EVT } from '../events.js';
 import { applySpellcheckReplacement } from './shared/apply-replacement.js';
 import {
-  normalizeSynonymWord, synonymContext, matchSynonymCase,
+  synonymContext, matchSynonymCase,
   isSynonymHotkey, synonymTargetFromSelection, restoreSynonymCaret, isSynonymModifierKey,
-  withoutDuplicates, groupSynonyms, visibleSynonymGroups, rememberSynonymEntry,
-  synonymRangeHolds, synonymPickerKey,
+  withoutDuplicates, groupSynonyms, visibleSynonymGroups, rememberSynonymEntry, synonymPickerEntries, isSynonymMore,
+  synonymRangeHolds, synonymPickerKey, claimSynonymJob, orderSynonymSections,
 } from './shared/synonym-text.js';
 import { trackUsageEvent } from '../features-usage.js';
 
@@ -52,8 +52,12 @@ export const synonymMethods = {
     // Griff gehört ab hier dem Editor — auch wenn kein Wort passt, sonst
     // öffnet Firefox auf Cmd/Ctrl+Shift+S seinen Bildschirmfoto-Dialog.
     e.preventDefault();
+    if (e.repeat) return;
     const target = synonymTargetFromSelection(sel);
-    if (!target) return;
+    if (!target) {
+      this._showJobToast?.({ message: this.t('synonym.noWord'), severity: 'warn', jobType: 'synonym', bookId: null });
+      return;
+    }
     window.dispatchEvent(new CustomEvent(EVT.EDITOR_SYNONYM_OPEN, {
       detail: { range: target.range, word: target.word, caret: target.caret },
     }));
@@ -68,12 +72,11 @@ export const synonymMethods = {
     if (!editEl) return;
     const sel = window.getSelection();
     if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return;
-    const wort = normalizeSynonymWord(sel.toString());
-    if (!wort) return;
-    const r = sel.getRangeAt(0);
-    if (!editEl.contains(r.commonAncestorContainer)) return;
+    if (!editEl.contains(sel.getRangeAt(0).commonAncestorContainer)) return;
+    const target = synonymTargetFromSelection(sel);
+    if (!target) return;
     window.dispatchEvent(new CustomEvent(EVT.EDITOR_SYNONYM_OPEN, {
-      detail: { range: r.cloneRange(), word: wort },
+      detail: { range: target.range, word: target.word },
     }));
   },
 
@@ -157,18 +160,19 @@ export const synonymCardMethods = {
   },
 
   _synonymEntries() {
-    const el = this._synonymPickerEl();
-    return el ? [...el.querySelectorAll('.synonym-entry')] : [];
+    return synonymPickerEntries(this._synonymPickerEl());
   },
 
   // Gewählter Eintrag als DOM-Knoten: die Listen rendern per x-for neu, wenn
   // eine Quelle nachkommt; ein entfernter Knoten zählt dann als keine Wahl.
-  _setSynonymActive(el) {
+  // `scroll` nur bei Tastendruck: nach dem Neuzeichnen bliebe sonst nicht
+  // stehen, was der User gerade liest.
+  _setSynonymActive(el, { scroll = false } = {}) {
     this._synonymActiveEl?.classList.remove('synonym-entry--active');
     this._synonymActiveEl = el || null;
     if (el) {
       el.classList.add('synonym-entry--active');
-      el.scrollIntoView({ block: 'nearest' });
+      if (scroll) el.scrollIntoView({ block: 'nearest' });
     }
   },
 
@@ -177,16 +181,24 @@ export const synonymCardMethods = {
     const list = this._synonymEntries();
     const act = synonymPickerKey(e, { count: list.length, active: list.indexOf(this._synonymActiveEl) });
     if (!act) {
-      // Tippen bei offenem Picker: war es nur ein Caret, kommt er zurück und
-      // der Anschlag wirkt dort, statt das markierte Wort zu überschreiben.
-      if (this._synonymCaret && !isSynonymModifierKey(e)) this.closeSynonymPicker({ restoreCaret: true });
+      // Tippen schliesst den Picker. War es nur ein Caret, kommt er zurück und der
+      // Anschlag wirkt dort, statt das markierte Wort zu überschreiben.
+      if (!isSynonymModifierKey(e)) this.closeSynonymPicker({ restoreCaret: true });
       return;
     }
     e.preventDefault();
     e.stopPropagation();
     if (act.action === 'close') this.closeSynonymPicker({ restoreCaret: true });
-    else if (act.action === 'move') this._setSynonymActive(list[act.index]);
-    else if (act.action === 'apply') list[act.index]?.click();
+    else if (act.action === 'move') this._setSynonymActive(list[act.index], { scroll: true });
+    else if (act.action === 'apply') this._activateSynonymEntry(list, act.index);
+  },
+
+  _activateSynonymEntry(list, index) {
+    list[index]?.click();
+    if (!isSynonymMore(list[index])) return;
+    this.$nextTick(() => {
+      if (this.showSynonymPicker) this._setSynonymActive(this._synonymEntries()[index], { scroll: true });
+    });
   },
 
   // `restoreCaret`: Schliessen ohne Übernahme durch Escape, × oder Tippen.
@@ -261,7 +273,9 @@ export const synonymCardMethods = {
     if (this._synonymPollTimer) { clearInterval(this._synonymPollTimer); this._synonymPollTimer = null; }
     const jobId = this._synonymJobId;
     this._synonymJobId = null;
-    if (jobId) fetch('/jobs/' + jobId, { method: 'DELETE' }).catch(() => {});
+    if (!jobId) return;
+    // Ohne jobId ist das POST noch unterwegs: requestSynonyms räumt dann selbst ab.
+    if (this._synonymJobRelease?.()) fetch('/jobs/' + jobId, { method: 'DELETE' }).catch(() => {});
   },
 
   _isCurrentSynonymReq(seq) {
@@ -275,13 +289,14 @@ export const synonymCardMethods = {
     const { satz, wortOffset, sentenceStart } = synonymContext(this._synonymRange, wort, app?._getEditEl?.());
     this._synonymSentenceStart = sentenceStart;
     const bookId = app?.currentPage?.book_id || null;
-    const pageId = app?.currentPage?.page_id || null;
+    const pageId = app?.currentPage?.id || null;
     this._cancelSynonymRequest();
     const seq = this._synonymReqSeq;
     const abort = new AbortController();
     this._synonymFetchAbort = abort;
     const { signal } = abort;
     this._resetSynonymLists();
+    orderSynonymSections(this._synonymPickerEl(), false);
     this.synonymThesLoading = true;
     this.synonymKiLoading = true;
     this._synonymKiModel = null;
@@ -298,6 +313,7 @@ export const synonymCardMethods = {
         this.synonymThesDisabled = !!d.disabled;
         const list = Array.isArray(d.synonyme) ? d.synonyme : [];
         this.synonymThesList = list;
+        orderSynonymSections(this._synonymPickerEl(), !!d.lemma);
         this.synonymThesGroups = groupSynonyms(list);
         this.synonymThesView = visibleSynonymGroups(this.synonymThesGroups);
         // KI war schneller (selten): ihre Liste gegen den Thesaurus filtern.
@@ -314,25 +330,37 @@ export const synonymCardMethods = {
 
     // KI via Job-Queue. Das POST läuft ohne `signal` zu Ende: abgebrochen legte
     // der Server den Job trotzdem an, und ohne jobId könnte ihn niemand löschen.
+    const body = JSON.stringify({ wort, satz, wort_offset: wortOffset, book_id: bookId, page_id: pageId });
+    const release = claimSynonymJob(body);
     try {
       const { jobId } = await fetchJson('/jobs/synonym', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ wort, satz, wort_offset: wortOffset, book_id: bookId, page_id: pageId }),
+        body,
       });
       if (!jobId) throw new Error('no_job');
-      // Picker inzwischen zu oder neue Anfrage: Job gleich wieder einsammeln.
+      // Picker inzwischen zu oder neue Anfrage: Job gleich wieder einsammeln,
+      // ausser die neue Anfrage wartet auf denselben (claimSynonymJob).
       if (!this._isCurrentSynonymReq(seq)) {
-        fetch('/jobs/' + jobId, { method: 'DELETE' }).catch(() => {});
+        if (release()) fetch('/jobs/' + jobId, { method: 'DELETE' }).catch(() => {});
         return;
       }
       this._synonymJobId = jobId;
+      this._synonymJobRelease = release;
       this._startSynonymPoll(jobId, seq);
     } catch (e) {
+      release();
       if (e?.name === 'AbortError' || !this._isCurrentSynonymReq(seq)) return;
       this.synonymKiLoading = false;
       this.synonymKiError = e?.body ? tFetchError(e) : (app?.t('synonym.jobFailed') || '');
     }
+  },
+
+  // Job zu Ende: nichts mehr zu löschen, Anmeldung freigeben.
+  _settleSynonymJob() {
+    this.synonymKiLoading = false;
+    this._synonymJobId = null;
+    this._synonymJobRelease?.();
   },
 
   _startSynonymPoll(jobId, seq) {
@@ -344,20 +372,17 @@ export const synonymCardMethods = {
       onProgress: () => { /* keine Progress-Anzeige, kurzer Call */ },
       onNotFound: () => {
         if (!this._isCurrentSynonymReq(seq)) return;
-        this.synonymKiLoading = false;
+        this._settleSynonymJob();
         this.synonymKiError = app?.t('synonym.jobUnavailable') || '';
-        this._synonymJobId = null;
       },
       onError: (job) => {
         if (!this._isCurrentSynonymReq(seq)) return;
-        this.synonymKiLoading = false;
+        this._settleSynonymJob();
         this.synonymKiError = jobErrorText(job, 'synonym.kiFailed');
-        this._synonymJobId = null;
       },
       onDone: (job) => {
         if (!this._isCurrentSynonymReq(seq)) return;
-        this.synonymKiLoading = false;
-        this._synonymJobId = null;
+        this._settleSynonymJob();
         // Was der Thesaurus schon zeigt, nicht ein zweites Mal.
         this._synonymKiRaw = Array.isArray(job.result?.synonyme) ? job.result.synonyme : [];
         this._refilterSynonymKi();

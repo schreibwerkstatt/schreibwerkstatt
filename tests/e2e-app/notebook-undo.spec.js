@@ -127,3 +127,41 @@ test('Undo von Fett lässt das markierte Wort markiert', async ({ page }) => {
   // Nicht awaiten: nach Änderungen wartet cancelEdit auf den Verwerfen-Dialog.
   await page.evaluate(() => { window.__app.cancelEdit(); });
 });
+
+// Klick auf «Anführungszeichen» direkt nach dem Tippen: der 500-ms-Debounce hat
+// das Getippte noch nicht festgehalten. Undo nimmt nur die Umwandlung zurück.
+const QUOTES_BTN = '.page-editor-toolbar button:has(use[href="/icons.svg#quote"])';
+
+const editorText = (page) => page.locator(EDIT_SEL).innerText();
+
+test('Undo nach «Anführungszeichen» lässt das eben Getippte stehen', async ({ page }) => {
+  await openPageInEdit(page, 1, { boot: true });
+  await caretToEnd(page);
+  await page.keyboard.type(' "ZITATPROBE"');
+  await page.locator(QUOTES_BTN).click();
+  await expect.poll(() => editorText(page)).not.toContain('"ZITATPROBE"');
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => editorText(page)).toContain('"ZITATPROBE"');
+  // Nicht awaiten: nach Änderungen wartet cancelEdit auf den Verwerfen-Dialog.
+  await page.evaluate(() => { window.__app.cancelEdit(); });
+});
+
+test('«Anführungszeichen» wirkt nicht auf eine Session, die während des Ladens gewechselt hat', async ({ page }) => {
+  await openPageInEdit(page, 0, { boot: true });
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  let asked = false;
+  await page.route('**/booksettings/*', async (route) => { asked = true; await gate; await route.continue(); });
+  await page.locator(QUOTES_BTN).click();
+  await expect.poll(() => asked).toBe(true);
+  await openPageInEdit(page, 1);
+  await caretToEnd(page);
+  await page.keyboard.type(' "WECHSELPROBE"');
+  const answered = page.waitForResponse('**/booksettings/*');
+  release();
+  await answered;
+  await page.waitForTimeout(300);
+  expect(await editorText(page)).toContain('"WECHSELPROBE"');
+  // Nicht awaiten: nach Änderungen wartet cancelEdit auf den Verwerfen-Dialog.
+  await page.evaluate(() => { window.__app.cancelEdit(); });
+});

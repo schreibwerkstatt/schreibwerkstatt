@@ -9,7 +9,7 @@ import {
   patchSortableOnce, revertSortable, boardSortableOpts, endBoardDrag,
 } from '../../sortable-dnd.js';
 import {
-  IDEE_STATUSES, IDEE_OPTIONAL_STATUSES, ideeStatus, isOpenIdee, LANE_BOOK,
+  IDEE_STATUSES, ideeStatus, isOpenIdee, LANE_BOOK,
   normalizeIdeeStages,
 } from '../ideen-shared.js';
 import {
@@ -21,7 +21,6 @@ import { isSelectedBook, loadToken } from '../../cards/book-guard.js';
 import { ideenBoardTreeDrop } from './tree-drop.js';
 import { ideenBoardMove } from './move.js';
 import { ideenBoardFilters } from './filters.js';
-import { EVT } from '../../events.js';
 
 // Key in einer Klapp-Liste umschalten — immer als neue Liste (siehe
 // toggleLaneFold).
@@ -41,38 +40,6 @@ export const ideenBoardActions = {
   isStageActive(s) { return (this.stages || IDEE_STATUSES).includes(s); },
   inactiveStageTip(s) { return window.__app.t('ideenBoard.stageInactive', { status: this.statusLabel(s) }); },
 
-  // ── Stufen pro Buch ──────────────────────────────────────────────────────
-  // `offen`/`erledigt` sind fest, die uebrigen schaltet das Buch zu
-  // (book_settings.ideen_stages, buchweit). Der Server normalisiert und
-  // antwortet mit dem gespeicherten Stand — der wird uebernommen, nicht der
-  // eigene Wunsch.
-  async toggleStage(s) {
-    const app = window.__app;
-    const bookId = Alpine.store('nav').selectedBookId;
-    if (!bookId || !IDEE_OPTIONAL_STATUSES.includes(s)) return;
-    const cur = this.stages || IDEE_STATUSES;
-    const next = cur.includes(s) ? cur.filter(x => x !== s) : [...cur, s];
-    this.busy = true;
-    try {
-      const data = await fetchJson('/ideen/stages', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ book_id: bookId, stages: next }),
-      });
-      // Gespeichert ist es; nur nicht in die Karte eines inzwischen gewählten
-      // anderen Buchs übernehmen.
-      if (!isSelectedBook(bookId)) return;
-      this.stages = normalizeIdeeStages(data?.stages);
-      this.errorMessage = '';
-      this._memos = {};
-      window.dispatchEvent(new CustomEvent(EVT.IDEEN_STAGES_CHANGED, { detail: { bookId, stages: this.stages } }));
-      await this._ensureBoardSortables();
-    } catch {
-      if (isSelectedBook(bookId)) this.errorMessage = app.t('ideenBoard.error.save');
-    } finally {
-      this.busy = false;
-    }
-  },
   // Ein Pass ueber den Bestand fuer alle Bahnen und Spalten (Memo-Pattern:
   // das Template fragt das Board mehrfach pro Render — Bahnen, Karten, Zaehler).
   board() {
@@ -212,7 +179,7 @@ export const ideenBoardActions = {
       if (!isCurrent()) return;
       const rewrittenIds = Array.isArray(data?.rewritten_ids) ? data.rewritten_ids : [];
       if (silent && sameData(ideen, this.ideen) && sameData(normalizeIdeeStages(data?.stages), this.stages)
-          && (data?.auto_check !== false) === this.autoCheckOn && sameData(rewrittenIds, this.rewrittenIds)) {
+          && sameData(rewrittenIds, this.rewrittenIds)) {
         // Hat dieses stille Laden ein lautes überholt (Tab-Rückkehr mitten im
         // Öffnen), räumt das überholte seine Ladeanzeige nicht mehr ab — dann
         // muss es hier geschehen, sonst bliebe das Raster ausgeblendet.
@@ -225,7 +192,6 @@ export const ideenBoardActions = {
       this._clearHistory();
       this.ideen = ideen;
       this.stages = normalizeIdeeStages(data?.stages);
-      this.autoCheckOn = data?.auto_check !== false;
       this.rewrittenIds = rewrittenIds;
       this.laneOrder = buildLaneOrder(Alpine.store('nav').tree);
       this.errorMessage = '';

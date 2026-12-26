@@ -58,9 +58,6 @@ export function registerIdeenBoardCard() {
     // Filterleiste + Klappung (Besitz: IDEEN_BOARD_FILTER_SCOPES).
     filterChapterId: '',
     showErledigt: false,
-    // Auto-Erledigt-Check an/aus (persönlich, app_users.ideen_auto_check;
-    // geladen mit dem Board, geschaltet im Stufen-Menü — book/ideen-check.js).
-    autoCheckOn: true,
     showVerworfen: false,
     query: '',
     // Nur Ideen mit Hinweis des Auto-Erledigt-Checks zeigen (Filter-Chip
@@ -166,6 +163,7 @@ export function registerIdeenBoardCard() {
           { type: EVT.IDEEN_QUEUE_CHANGED, handler: (e) => { if (e.detail?.flushed && window.__app?.showIdeenBoardCard) this.loadBoard({ silent: true }); } },
         ],
       });
+      this._bindIdeenChatLive(this._lifecycle.signal);
 
       // Cmd/Ctrl+Z · Cmd/Ctrl+Shift+Z · Ctrl+Y (Guards in board-history-keys.js);
       // gesperrt, solange der Fokus im offenen Inline-Edit steht.

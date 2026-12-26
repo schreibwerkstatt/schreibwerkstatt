@@ -239,12 +239,14 @@
   container-type: inline-size;
 }
 /* Seiten-Toolbar des Notebook-Editors (partials/editor-page-toolbar.html):
-   links Undo/Redo + «Einfügen», rechts «Ansicht»-Menü, Vollbild, `⋯`. Der
+   links Undo/Redo + «Einfügen», rechts «Stil»- und «Ansicht»-Menü, Vollbild, `⋯`. Der
    Spacer schiebt die rechte Gruppe an den Rand; eine Zeile auch bei 375px
-   (Mobile: «Einfügen» als Menü). */
+   (Mobile: «Einfügen» als Menü). Darunter bricht sie um; die zweite Zeile steht
+   rechts (flex-end), sonst klappten die rechtsbündigen Menüs links aus dem Bild. */
 .page-editor-toolbar {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   flex-wrap: wrap;
   gap: var(--space-xs);
   margin-top: var(--space-xs);
@@ -277,7 +279,8 @@
    sonst jedes layered `display: none` (icons.css-Unlayered-Falle). */
 .page-editor-toolbar__insert { display: contents; }
 .page-editor-toolbar__insert-menu { display: none; }
-.page-editor-toolbar__view { display: inline-flex; }
+.page-editor-toolbar__view,
+.page-editor-toolbar__style { display: inline-flex; }
 /* Speichern in der Leiste: nur Mobile, dort scrollt der Kartenkopf weg. */
 .page-editor-toolbar__save { display: none; }
 .page-editor-toolbar__save .save-indicator { margin-left: 0; }

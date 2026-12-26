@@ -215,7 +215,7 @@ test('Synonym-Picker: ↑/↓ + Enter übernimmt, Escape schliesst nur den Picke
   await expect.poll(() => paraText(page)).toBe('Er ist arm, sehr bedürftig.');
 });
 
-test('Synonym-Picker: Wort während des Ladens überschrieben → Klick ersetzt nichts', async ({ page }) => {
+test('Synonym-Picker: Wort während des Ladens verändert → Klick ersetzt nichts; Tippen schliesst', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
   await mockSources(page, { kiStatus: 'running' });
   await openEditorWith(page, `<p>${SATZ}</p>`);
@@ -225,14 +225,22 @@ test('Synonym-Picker: Wort während des Ladens überschrieben → Klick ersetzt 
   const picker = page.locator('.synonym-picker');
   await expect(picker.locator('.synonym-word').first()).toHaveText('mittellos');
 
-  // Eigene Auswahl: Tippen ersetzt sie, der Picker bleibt offen.
-  await page.keyboard.type('reich');
-  await expect.poll(() => paraText(page)).toBe('Er ist arm, sehr reich.');
-  await expect(picker).toBeVisible();
-
+  // Ohne Tastendruck verändert (Live-Abgleich, Diktat): der Picker bleibt offen.
+  await page.evaluate(() => {
+    const t = window.__app._getEditEl().querySelector('p').firstChild;
+    t.insertData(t.data.lastIndexOf('arm') + 1, 'x');
+  });
   await picker.locator('.synonym-entry').first().click();
   await expect(picker).toBeHidden();
-  expect(await paraText(page)).toBe('Er ist arm, sehr reich.');
+  expect(await paraText(page)).toBe('Er ist arm, sehr axrm.');
+
+  // Eigene Auswahl: Tippen ersetzt sie und schliesst den Picker.
+  await caretAt(page, 7, 10);
+  await page.keyboard.press('Control+Shift+S');
+  await expect(picker).toBeVisible();
+  await page.keyboard.type('reich');
+  await expect(picker).toBeHidden();
+  await expect.poll(() => paraText(page)).toBe('Er ist reich, sehr axrm.');
 });
 
 test('Synonym-Picker: Caret → Escape / × / tippen setzt den Caret zurück, das Wort bleibt', async ({ page }) => {
@@ -387,3 +395,131 @@ for (const width of [1600, 1000]) {
     if (process.env.SYN_SHOT) await page.screenshot({ path: `${process.env.SYN_SHOT}/syn${width}.png` });
   });
 }
+
+async function openHaus(page, id, ki) {
+  await page.route('**/openthesaurus/synonyms?*', (route) => route.fulfill({
+    json: { synonyme: HAUS, disabled: false, lemma: null },
+  }));
+  await page.route('**/jobs/synonym', (route) => route.fulfill({ json: { jobId: id } }));
+  await page.route(`**/jobs/${id}`, (route) => route.fulfill({
+    json: { id, type: 'synonym', status: 'done', progress: 100, result: { synonyme: ki.map((wort) => ({ wort, hinweis: '' })) } },
+  }));
+  await openEditorWith(page, '<p>Sie betrat das Haus am Ende der Strasse.</p>');
+  await caretAt(page, 15);
+  await page.keyboard.press('Control+Shift+S');
+  const picker = page.locator('.synonym-picker');
+  await expect(picker.locator('.synonym-picker-section').last().locator('.synonym-word')).toHaveCount(ki.length);
+  return picker;
+}
+
+test('Synonym-Picker: ↓ erreicht «Weitere Bedeutungen», Enter klappt auf und wählt das erste neue Wort', async ({ page }) => {
+  const picker = await openHaus(page, 'syn-e2e-more', ['Domizil']);
+  const active = picker.locator('.synonym-entry--active');
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowDown');
+  await expect(active).toHaveClass(/synonym-more/);
+  await page.keyboard.press('Enter');
+  await expect(picker.locator('.synonym-picker-section').first().locator('.synonym-word')).toHaveCount(HAUS.length);
+  await expect(active.locator('.synonym-word')).toHaveText('Heim');
+  // Aufgeklappt gibt es den Knopf nicht mehr: ↑ geht auf das Wort davor.
+  await page.keyboard.press('ArrowUp');
+  await expect(active.locator('.synonym-word')).toHaveText('Haus');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => page.evaluate(() => window.__app._getEditEl().querySelector('p').textContent))
+    .toBe('Sie betrat das Heim am Ende der Strasse.');
+});
+
+test('Synonym-Picker: gehaltenes Enter auf «Weitere Bedeutungen» klappt nur auf und übernimmt kein Wort', async ({ page }) => {
+  const picker = await openHaus(page, 'syn-e2e-hold', ['Domizil']);
+  const active = picker.locator('.synonym-entry--active');
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowDown');
+  await expect(active).toHaveClass(/synonym-more/);
+  await page.keyboard.down('Enter');
+  await expect(active.locator('.synonym-word')).toHaveText('Heim');
+  // Weiteres `down` ohne `up` = Tastenwiederholung (`event.repeat`).
+  await page.keyboard.down('Enter');
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(active.locator('.synonym-word')).toHaveText('Heim');
+  expect(await page.evaluate(() => window.__app._getEditEl().textContent.trim()))
+    .toBe('Sie betrat das Haus am Ende der Strasse.');
+});
+
+test('Synonym-Picker: Aufklappen per Maus scrollt nicht zur gewählten Zeile', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 520 });
+  const picker = await openHaus(page, 'syn-e2e-scroll', Array.from({ length: 12 }, (_, i) => `Ki${i}`));
+  const body = picker.locator('.synonym-picker-body');
+  // Zwei Frames: der ResizeObserver begrenzt die Höhe erst nach dem Zeichnen der
+  // Listen, vorher gibt es nichts zu scrollen.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await page.keyboard.press('ArrowUp');
+  await expect(picker.locator('.synonym-entry--active .synonym-word')).toHaveText('Ki11');
+  expect(await body.evaluate((b) => b.scrollTop), 'Pfeiltaste scrollt zur Zeile').toBeGreaterThan(0);
+  await body.evaluate((b) => { b.scrollTop = 0; });
+  // DOM-Klick: `locator.click()` scrollt den Knopf selbst ins Bild.
+  await picker.locator('.synonym-more').evaluate((b) => b.click());
+  await expect(picker.locator('.synonym-picker-section').first().locator('.synonym-word')).toHaveCount(HAUS.length);
+  // Zwei Frames: die Auswahl wird erst nach dem Neuzeichnen wiederhergestellt.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await expect(picker.locator('.synonym-entry--active .synonym-word')).toHaveText('Ki11');
+  expect(await body.evaluate((b) => b.scrollTop)).toBe(0);
+});
+
+test('Synonym-Picker: gehaltenes Kürzel startet eine Anfrage, der Job trägt den Abschnitt, Grundform-Treffer unter der KI', async ({ page }) => {
+  const bodies = [];
+  let deletes = 0;
+  await page.route('**/openthesaurus/synonyms?*', (route) => route.fulfill({
+    json: { synonyme: HAUS, disabled: false, lemma: 'Haus' },
+  }));
+  await page.route('**/jobs/synonym', (route) => { bodies.push(route.request().postDataJSON()); return route.fulfill({ json: { jobId: 'syn-hold' } }); });
+  await page.route('**/jobs/syn-hold', (route) => {
+    if (route.request().method() === 'DELETE') deletes++;
+    return route.fulfill({ json: { id: 'syn-hold', type: 'synonym', status: 'done', progress: 100, result: { synonyme: [{ wort: 'Heimstatt', hinweis: '' }] } } });
+  });
+  await openEditorWith(page, '<p>Sie betrat das Haus am Ende der Strasse.</p>');
+  await caretAt(page, 15);
+  await page.keyboard.down('Control');
+  await page.keyboard.down('Shift');
+  for (let i = 0; i < 6; i++) await page.keyboard.down('S');
+  await page.keyboard.up('S');
+  await page.keyboard.up('Shift');
+  await page.keyboard.up('Control');
+  const picker = page.locator('.synonym-picker');
+  await expect(picker.locator('.synonym-picker-section').first().locator('.synonym-word')).toHaveText(['Heimstatt']);
+  await expect(picker.locator('.synonym-picker-section').last().locator('.synonym-word').first()).toHaveText(HAUS[0].wort);
+  expect(bodies).toHaveLength(1);
+  expect(deletes).toBe(0);
+  expect(bodies[0].page_id).toBe(await page.evaluate(() => window.__app.currentPage.id));
+  await page.keyboard.press('ArrowDown');
+  await expect(picker.locator('.synonym-entry--active .synonym-word')).toHaveText('Heimstatt');
+});
+
+test('Synonym-Picker: «Syn»-Knopf ersetzt nur das Wort, nicht das mitmarkierte Leerzeichen', async ({ page }) => {
+  await mockSources(page);
+  await openEditorWith(page, `<p>${SATZ}</p>`);
+  await caretAt(page, 7, 10);
+  await page.evaluate(() => {
+    const el = window.__app._getEditEl();
+    const p = el.querySelector('p');
+    p.firstChild.data = 'Er ist arm und still.';
+    const r = document.createRange();
+    r.setStart(p.firstChild, 7); r.setEnd(p.firstChild, 11);
+    const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    window.__app.openSynonymForCurrentSelection();
+  });
+  await page.locator('.synonym-picker .synonym-entry').first().click();
+  expect(await paraText(page)).toBe('Er ist mittellos und still.');
+});
+
+test('Synonym-Picker: Kürzel ohne Wort an der Stelle zeigt einen Hinweis', async ({ page }) => {
+  await openEditorWith(page, '<p>Er kam – und ging.</p>');
+  await caretAt(page, 8);
+  await page.evaluate(() => {
+    const t = window.__app._getEditEl().querySelector('p').firstChild;
+    const r = document.createRange(); r.setStart(t, 7); r.setEnd(t, 8);
+    const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+  });
+  await page.keyboard.press('Control+Shift+S');
+  await expect(page.locator('.synonym-picker')).toBeHidden();
+  await expect(page.locator('.job-toast-msg')).toHaveText(await page.evaluate(() => window.__app.t('synonym.noWord')));
+});

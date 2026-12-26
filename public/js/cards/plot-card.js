@@ -297,6 +297,7 @@ export function registerPlotCard() {
         // hinterlassen — sonst öffnet die Karte beim nächsten Mal direkt im Beat.
         onHide: () => { if (this.editingBeatId != null) this.cancelEditBeat(); },
       });
+      this._bindPlotChatLive(this._lifecycle.signal);
 
       // Strukturelle Änderungen (Akt-/Strang-CRUD, Fork/Unfork, loadBoard-Reassign)
       // tauschen die Beat-Zell-Container im DOM → SortableJS muss neu binden.

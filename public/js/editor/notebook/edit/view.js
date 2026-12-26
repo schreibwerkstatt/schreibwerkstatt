@@ -89,10 +89,20 @@ export const viewMethods = {
     const app = editorHost();
     if (!Alpine.store('nav').selectedBookId) return;
     const editEl = this._getEditEl();
-    if (!editEl) return;
+    if (!editEl || !app.currentPage) return;
+    const pageId = app.currentPage.id;
+    const session = app._editSession || 0;
     const { ok, count } = await runQuoteNormalize({
       bookId: Alpine.store('nav').selectedBookId,
       rootEl: editEl,
+      // Nach dem Laden der Buch-Region: ist die Session gewechselt, gehört der
+      // Text einem anderen Abschnitt. Sonst den Stand davor als eigenen
+      // Undo-Schritt festhalten (offene Tipp-Serie inklusive).
+      beforeApply: () => {
+        if (!this._stillEditing(pageId, session)) return false;
+        this._historyPushNow?.();
+        return true;
+      },
     });
     if (!ok) return;
     if (count > 0) {

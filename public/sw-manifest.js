@@ -5,7 +5,7 @@
 // __SHELL_BUILD: content hash over all listed assets → drives SHELL_CACHE.
 // __SHELL_MANIFEST: the coherent set precached atomically at SW install.
 // __VENDOR_SET: current vendor/ + fonts/ files — VENDOR_CACHE prune list.
-self.__SHELL_BUILD = "7dedcf45630eed6f";
+self.__SHELL_BUILD = "65b54995f7d83135";
 self.__SHELL_MANIFEST = [
   "/css/admin/admin-backup.css",
   "/css/admin/admin-home.css",
@@ -341,6 +341,7 @@ self.__SHELL_MANIFEST = [
   "/js/book/book-settings/citation.js",
   "/js/book/book-settings/expose.js",
   "/js/book/book-settings/hubspot.js",
+  "/js/book/book-settings/ideen-stages.js",
   "/js/book/book-settings/merge.js",
   "/js/book/book-settings/open-tab.js",
   "/js/book/book-settings/publication.js",
@@ -730,6 +731,7 @@ self.__SHELL_MANIFEST = [
   "/js/chat/chat-draft.js",
   "/js/chat/chat-history-search.js",
   "/js/chat/chat-idee-proposals.js",
+  "/js/chat/chat-live.js",
   "/js/chat/chat-render-methods.js",
   "/js/chat/chat-scroll.js",
   "/js/chat/chat.js",
@@ -854,6 +856,7 @@ self.__SHELL_MANIFEST = [
   "/js/editor/notebook/style-marks-prefs.js",
   "/js/editor/notebook/style-marks-sources.js",
   "/js/editor/notebook/style-marks.js",
+  "/js/editor/notebook/style-walk.js",
   "/js/editor/notebook/toolbar.js",
   "/js/editor/notebook/toolbar/_shared.js",
   "/js/editor/notebook/toolbar/beforeinput.js",
@@ -1408,6 +1411,7 @@ self.__SHELL_MANIFEST = [
   "/partials/editor-page-head.html",
   "/partials/editor-page-status.html",
   "/partials/editor-page-toolbar-insert.html",
+  "/partials/editor-page-toolbar-style.html",
   "/partials/editor-page-toolbar-view.html",
   "/partials/editor-page-toolbar.html",
   "/partials/editor-style-marks.html",

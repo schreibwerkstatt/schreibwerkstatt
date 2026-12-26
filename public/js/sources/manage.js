@@ -193,8 +193,9 @@ export const sourcesMethods = {
   viewMenuSpec() {
     const t = (k, p) => window.__app.t(k, p);
     const items = [];
-    if (this.srcShowArchived || this.sources.some(s => s.archived)) {
-      items.push({ kind: 'toggle', key: 'archived', on: this.srcShowArchived, label: t('sources.showArchived'),
+    const n = this.sources.filter(s => s.archived).length;
+    if (this.srcShowArchived || n > 0) {
+      items.push({ kind: 'toggle', key: 'archived', on: this.srcShowArchived, label: t('sources.showArchived', { n }),
         toggle: () => { this.srcShowArchived = !this.srcShowArchived; } });
     }
     return { tip: t('sources.view.tip'), items };

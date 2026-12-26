@@ -279,6 +279,27 @@ test.describe('Notebook — Stilmarkierungen', () => {
     await page.evaluate(() => { window.__app.cancelEdit(); });
   });
 
+  test('«Stil»-Menü als Legende: Farbpunkt je Kategorie in der Farbe der Marke', async ({ page }) => {
+    await enterNotebookEdit(page);
+    await arm(page);
+    await page.locator('.page-editor-toolbar__style button[aria-haspopup="menu"]').click();
+    const dots = page.locator('.page-editor-toolbar__style .style-mark-dot');
+    await expect(dots).toHaveCount(4);
+    await expect(dots.first()).toBeVisible();
+    const { got, want } = await page.evaluate(() => {
+      const probe = document.body.appendChild(document.createElement('i'));
+      const want = window.__app.styleMarkKinds().map((k) => {
+        probe.style.backgroundColor = `var(--color-stylemark-${k})`;
+        return getComputedStyle(probe).backgroundColor;
+      });
+      probe.remove();
+      return { want, got: [...document.querySelectorAll('.page-editor-toolbar__style .style-mark-dot')].map(d => getComputedStyle(d).backgroundColor) };
+    });
+    expect(got).toEqual(want);
+    expect(new Set(got).size).toBe(4);
+    await page.evaluate(() => { window.__app.cancelEdit(); });
+  });
+
   // Popover am Wort `word` per Menüweg öffnen.
   async function tipAt(page, word) {
     await page.mouse.move(0, 0);
@@ -355,6 +376,21 @@ test.describe('Notebook — Stilmarkierungen', () => {
     await page.evaluate(() => { window.__app.cancelEdit(); });
   });
 
+  test('Hinweistext nennt das Wort in der Schreibweise des Textes', async ({ page }) => {
+    await enterNotebookEdit(page);
+    await seedCaret(page, '<p>Eigentlich lag er auf dem Sofa, er blieb auf dem Sofa liegen.</p>', 'p', 'end');
+    await arm(page);
+    await expect.poll(() => hlTexts(page, 'style-repeat')).toEqual(['Sofa', 'Sofa']);
+    const msg = (key, n, word) => page.evaluate(([k, n, w]) => (n ? window.__app.tn(k, n, { word: w }) : window.__app.t(k, { word: w })), [key, n, word]);
+    let tip = await tipAt(page, 'Sofa');
+    await expect(tip.locator('.word-popover__message')).toHaveText(await msg('styleMarks.tip.repeatAfter', 5, 'Sofa'));
+    await page.keyboard.press('Escape');
+    tip = await tipAt(page, 'Eigentlich');
+    await expect(tip.locator('.word-popover__message')).toHaveText(await msg('styleMarks.tip.filler', 0, 'Eigentlich'));
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => { window.__app.cancelEdit(); });
+  });
+
   test('Wiederholung «In diesem Buch ignorieren»: Grundform fällt im Buch weg, gespeichert je Buch, «Regeln» schaltet sie wieder ein', async ({ page }) => {
     await enterNotebookEdit(page);
     const bookId = await page.evaluate(() => window.Alpine.store('nav').selectedBookId);
@@ -375,9 +411,9 @@ test.describe('Notebook — Stilmarkierungen', () => {
       await tip.locator('[data-action="ignore-word"]').click();
       await expect(tip).toBeHidden();
       await expect.poll(() => hlTexts(page, 'style-repeat')).toEqual(['Baum', 'Baum']);
-      expect(await page.evaluate(() => [...window.Alpine.store('shell').styleRepeatIgnore])).toEqual(['garten']);
+      expect(await page.evaluate(() => [...window.Alpine.store('shell').styleRepeatIgnore])).toEqual(['Garten']);
       const saved = await page.evaluate(async (id) => (await (await fetch(`/me/books/${id}/writing-aids`)).json()).writing_aids, bookId);
-      expect(saved.repeatIgnore).toEqual(['garten']);
+      expect(saved.repeatIgnore).toEqual(['Garten']);
       expect(saved.styleMarks).toBeUndefined();
 
       // Wieder einschalten wie der Reiter «Regeln»: Marke kommt zurück.

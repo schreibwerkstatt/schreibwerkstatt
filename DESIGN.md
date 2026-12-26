@@ -323,6 +323,7 @@ Eine eigenständige, per-Boolean klappbare Sektion nutzt **`Alpine.data('collaps
 - **Container:** `.card-actions` (Gap `--space-6`), bei ≥2 semantischen Bündeln `.card-actions--grouped` + `.action-sep`. **Nie** Buttons direkt in `.card-header-aside` setzen — dessen Gap (`--space-14`) ist für Status-/Token-Cluster gedacht und reisst die Icons sichtbar weiter auseinander als auf allen anderen Karten.
 - **Button-Klasse:** `icon-btn icon-btn--ghost` (transparent bis Hover, einheitliche 28×28-Chips). **Nicht** der umrandete `.icon-btn` (default/outlined) für Header-Cluster.
 - **Aktiver Toggle** (Panel offen, Fullscreen ein): `:class="{ 'is-active': … }"` + `:aria-pressed` — nicht eine eigene `.primary`/`.active`-Klasse.
+- **Reihenfolge im Board-Kopf** (Plot, Ideen, Recherche, Motiv): Rückgängig/Wiederholen · Fachaktionen · Chat · Vollbild zuletzt. Gegated: [view-menu-consistency.test.mjs](tests/unit/view-menu-consistency.test.mjs).
 - **Schliessen im Cluster:** liegt der Close-Button mit weiteren Aktionen in derselben `.card-actions`-Reihe, ist er ebenfalls `icon-btn icon-btn--ghost` mit `#x`-Sprite (nicht der abgesetzte `.btn-card-close`, der nur für den Header-Close hinter der `.card-actions`-Reihe gilt — siehe [Action-Icon-Library](#action-icon-library-verbindlich) „Schliessen"). `.btn-card-close` trägt dieselbe Ghost-Optik (28×28, `--icon-ghost-fill`, `--color-text`), damit er neben den Aktions-Icons gleich gross und gleich gewichtet steht; eigen sind nur Abstand und Position.
 - **Schliessen-× nur an Neben-Karten.** Eine Karte, die als `aside-split-aside` mit eigenem Offen-Zustand **neben** einem Hauptinhalt steht (Abschnitts-Chat, Ideen, Referenz neben dem Editor; Plot-, Ideen-, Recherche-Chat neben ihrem Board), trägt `.btn-card-close` hinter `.card-actions`. **Hauptkarten tragen kein ×** — sie schliessen über ihren Eintrag in der Navigation bzw. die Kachel (dort ist das Öffnen, dort das Schliessen). Ausnahmen mit Grund (Teilen-Karte: × kehrt zum Ausgangs-Abschnitt zurück; Onboarding: × blendet dauerhaft aus) stehen in [card-head-single-place.test.mjs](tests/unit/card-head-single-place.test.mjs). Die drei Leisten neben dem Editor schliessen über `$app.closeAside()`. Der Close-Handler ruft nie `$app.toggleXxxCard()`: bei Karten mit `onReclick: 'refresh'` deutet der Toggle den zweiten Aufruf als Neuladen, das × liesse die Karte offen.
 - **Untertitel** unter dem Titel ist immer `.card-subline` in der `.card-header-titlebar` (keine `.card-subtitle`, kein Untertitel neben dem Titel im flachen Kopf). **Eyebrow** = Buchname bei jeder buchbezogenen Karte.
@@ -2668,7 +2669,13 @@ Nur in Sidebar-Tree verwendet. Bei neuer hierarchischer Liste: erst prüfen, ob 
 ### Markup-Vokabular (Pflicht für jedes Menü)
 - **Trigger** ist ein Icon-Button `more-horizontal` (`.icon-btn icon-btn--ghost`), nie ein `⋯`/`≡`/`▾`-Glyph. `aria-haspopup="menu"` + `aria-expanded` + `data-tip`/`aria-label` Pflicht.
 - **Jeder Eintrag** ist `.context-menu-item.context-menu-item--icon` mit **führendem** `<svg class="icon"><use…></svg>` + `<span>`-Label (Reihenfolge: Icon, Label, optional `.count-badge` rechts), `role="menuitem"` (Stufen-Auswahl: `menuitemradio` + `aria-checked`). Kein nackter Text-Eintrag.
-- **Kategorien** trennt `<div class="context-menu-sep" role="separator">` (z. B. Inhalt ↔ Status ↔ Dateien ↔ Löschen; „Teilen" ist eine eigene Kategorie). Ein `x-show` am Trenner trägt dieselbe Bedingung wie der Eintrag, den er einleitet. Ein Gruppen-Kopf mitten im Menü ist `.context-menu-header--inline`; der Ziel-Name oben `.context-menu-header`.
+- **Kategorien** trennt `<div class="context-menu-sep" role="separator">` (z. B. Inhalt ↔ Status ↔ Dateien ↔ Löschen; „Teilen" ist eine eigene Kategorie). Ein `x-show` am Trenner trägt dieselbe Bedingung wie der Eintrag, den er einleitet.
+- **Titel — wann einer steht:**
+  - *Menü an einem Element* (teleportiert): **immer** zuoberst `.context-menu-header` mit dem Namen des Elements (Titel, Name, Ideentext; «Zeile 3» im Tabellen-Dialog), auf zwei Zeilen gekürzt. **Why:** bei Rechtsklick und Long-Press sagt nur er, worauf die Einträge wirken. Ohne Element (leere Fläche im Motiv-Graph) keiner.
+  - *Menü am Knopf* (`menu()`): **keiner** — er wiederholte nur den Knopf.
+  - *Wert-Menü* (der Auslöser zeigt einen Wert statt seiner Funktion: Bearbeitungsstand, Recherche-Status, Beziehungstyp): der Titel nennt, **was** gewählt wird.
+  - *Gruppen-Köpfe:* trägt eine Gruppe eine Beschriftung, dann alle, ausser reinen Aktionsblöcken («Bearbeiten», «Löschen»). Mitten im Menü mit `.context-menu-header--inline`, nach einem Trenner.
+  - Gegated: [context-menu-title.test.mjs](tests/unit/context-menu-title.test.mjs).
 - **Destruktiv** = zusätzlich `.context-menu-item--danger` (Icon `trash`). **Aktiv** (zugehörige Karte offen, aktuelle Stufe) = `.context-menu-item--on`.
 - Lange Menüs scrollen intern (`max-height` an `.context-menu`) statt aus dem Viewport zu ragen.
 - Konsumenten-Marker-Klasse neben `.context-menu` erlaubt (`.pagetree-context-menu`, `.research-item-menu`) — **ohne** eigenes Styling.
@@ -2710,7 +2717,7 @@ viewMenuSpec() {
   return {
     tip: t('recherche.view.tip'),            // was drinsteckt, ggf. «pro Buch gemerkt»
     items: [
-      { kind: 'toggle', key: 'archived', on: this.showArchived, label: t('recherche.filter.showArchived'),
+      { kind: 'toggle', key: 'archived', on: this.showArchived, label: t('recherche.filter.showArchived', { n }),
         toggle: () => { this.showArchived = !this.showArchived; this.applyFilters(); } },
     ],
   };
@@ -2718,12 +2725,15 @@ viewMenuSpec() {
 ```
 
 - **Eintragsarten:** `toggle` (`on`, `toggle()`, optional `base`, `disabled`, `tip`, `counts`), `header` (Gruppen-Kopf mitten im Menü), `sep`, `hint` (Erklärsatz unter einer Gruppe). Jeder Eintrag trägt einen stabilen `key`.
-- **Zählung:** ein Schalter zählt, wenn `on` vom Grundzustand `base` (Standard `false`) abweicht. Was von Haus aus an ist (z.B. «Erledigte ausblenden»), trägt `base: true`. Einstellungen, die keine persönliche Ansicht sind (Stufen eines Buchs, Auto-Check), tragen `counts: false`.
-- **Nur Angebotenes listen:** ein Schalter, der gerade nichts bewirkt (Archiv ohne Archiviertes), fehlt in `items`. Ohne Einträge fällt der Knopf ganz weg.
+- **Zählung:** ein Schalter zählt, wenn `on` vom Grundzustand `base` (Standard `false`) abweicht. Was von Haus aus an ist (z.B. «Erledigte ausblenden»), trägt `base: true`. Ein Schalter, der nicht zählen soll, trägt `counts: false`.
+- **Keine Einstellungen im Ansichts-Menü der Filterleiste:** was für alle im Buch gilt oder KI-Läufe auslöst, steht in den Bucheinstellungen bzw. in «Profil & Einstellungen» (Ideen-Board: Stufen und Auto-Erledigt-Check).
+- **Nur Angebotenes listen:** ein Schalter, der gerade nichts bewirkt (Archiv ohne Archiviertes), fehlt in `items`; ein eingeschalteter bleibt stehen, sonst liesse er sich nicht abschalten. Ohne Einträge fällt der Knopf ganz weg.
+- **Wortlaut:** «<Was> einblenden ({n})» bzw. «<Was> ausblenden» (EN «Show …»/«Hide …»), nie «zeigen»/«anzeigen»; `n` = wie viele Einträge der Schalter zurückholt. Der `tip` sagt, wo die Wahl gemerkt wird.
+- **Icon `eye`** am Knopf, gleich wie im «Ansicht»-Menü der Notebook-Seiten-Toolbar ([editor-page-toolbar-view.html](public/partials/editor-page-toolbar-view.html)). `list-filter` steht für einen Filter, nicht für die Ansicht. Die Einträge des Notebook-Menüs (Zoom, Breite, Steuerzeichen, Figuren und Orte) wirken auf Fliesstext und gehören in kein Board-Menü.
 - **Labels über `window.__app.t`** (reaktiv auf die UI-Sprache), nicht `tRaw`.
 - Schalter halten das Menü offen (`.stop` im Partial).
 
-Konsumenten: Plot-Werkstatt ([board-ui.js](public/js/book/plot/board-ui.js)), Ideen-Board ([ideen-board/view-menu.js](public/js/book/ideen-board/view-menu.js)), Recherche ([recherche/board.js](public/js/book/recherche/board.js)), Quellen ([sources/manage.js](public/js/sources/manage.js)), Kontinuität ([kontinuitaet-view.js](public/js/book/kontinuitaet-view.js)). **Nicht** hierher: Filter, die die Liste auf einen Wert einschränken (Status-Tabs, Combobox) — die bleiben sichtbar in der Leiste; ebenso ein Umschalter zwischen zwei Darstellungen (Raster/Liste, `.seg-toggle`). Gegated: [view-menu-single-place.test.mjs](tests/unit/view-menu-single-place.test.mjs).
+Konsumenten: Plot-Werkstatt ([board-ui.js](public/js/book/plot/board-ui.js)), Ideen-Board ([ideen-board/view-menu.js](public/js/book/ideen-board/view-menu.js)), Recherche ([recherche/board.js](public/js/book/recherche/board.js)), Quellen ([sources/manage.js](public/js/sources/manage.js)), Kontinuität ([kontinuitaet-view.js](public/js/book/kontinuitaet-view.js)), Fehler-Heatmap ([fehler-heatmap.js](public/js/book/fehler-heatmap.js)). **Nicht** hierher: Filter, die die Liste auf einen Wert einschränken (Status-Tabs, Combobox) — die bleiben sichtbar in der Leiste; ebenso ein Umschalter zwischen zwei Darstellungen (Raster/Liste, `.seg-toggle`). Gegated: [view-menu-single-place.test.mjs](tests/unit/view-menu-single-place.test.mjs), [view-menu-consistency.test.mjs](tests/unit/view-menu-consistency.test.mjs).
 
 ### Aktionsmenü teleportiert (⋯, Rechtsklick, Long-Press)
 
@@ -3249,6 +3259,7 @@ Markup: [public/partials/avatar-menu.html](public/partials/avatar-menu.html). Be
 **Klassen** [public/css/components/tooltip.css](public/css/components/tooltip.css):
 - `.tip-layer` (Wrapper, `position: fixed`), `.tip-bubble` (Inhalt), `.tip-arrow` (Dreieck).
 - `data-placement="top|bottom"` schaltet die Pfeilseite. Auto-Flip nach unten, wenn oben kein Platz.
+- `data-tip-at="pointer"` neben `data-tip`: der Tooltip steht auf Höhe des Mauszeigers und folgt ihm. Nur für hohe Ziele, die aus dem Fenster ragen können (Lesbarkeits-Streifen, Textvergleich eines Vorschlags im Abschnitts-Chat); ohne das Attribut ist die Oberkante des Ziels der Anker.
 
 **Wann `title=` ausnahmsweise erlaubt:**
 - Reine Form-Inputs / Icon-Buttons, wo a11y-Screenreader-Hint wichtiger ist als Geschwindigkeit (`<button title="Schliessen">` etc.).
@@ -3962,7 +3973,7 @@ Drei Editoren leben in eigenen Subfoldern (`book/`, `focus/`, `notebook/`); edit
 | [editor/notebook/lektorat.css](public/css/editor/notebook/lektorat.css) | `.lektorat-mark`, Findings-Flash, Hover-Sync. |
 | [editor/notebook/comments-rail.css](public/css/editor/notebook/comments-rail.css) | Kommentar-Leiste der Leseansicht — **nur Layout + Notebook-Chrome**: `.editor-body-wrap.comments-split` (Grid-Split wie Lektorat), `.comment-rail` Container, `.comment-rail__head`/`__section`, die Icon-Aktions-Buttons (`__thread-actions`/`__del`) und `::highlight(comment-rail-anchor)` / `…-active`. Die Karten-Optik selbst kommt aus [components/comment-rail.css](public/css/components/comment-rail.css). |
 | [editor/notebook/entities.css](public/css/editor/notebook/entities.css) | Entity-Linking: `::highlight(entity-figure)` / `::highlight(entity-location)` Inline-Highlights + `.entity-popover` (Klick auf ein Highlight). Die Kontext-Listen leben im Referenz-Slot. |
-| [editor/notebook/style-marks.css](public/css/editor/notebook/style-marks.css) | Live-Stilmarkierungen: `::highlight(style-filler\|weak\|repeat\|long)` (gepunktete Unterstreichung, Farben `--color-stylemark-*`, halbtransparent über `--stylemark-strength`) + Akzentfarbe des Popovers an einer Marke je Kategorie (`.style-popover--*` → `--word-popover-accent`; Rahmen: „Wort-Popover"). |
+| [editor/notebook/style-marks.css](public/css/editor/notebook/style-marks.css) | Live-Stilmarkierungen: `::highlight(style-filler\|weak\|repeat\|long)` (Farbfläche ohne Linie, Farben `--color-stylemark-*`, Deckkraft `--stylemark-strength`/`-far`/`-long`) + Farbpunkt je Kategorie im «Ansicht»-Menü (`.style-mark-dot--*` → `--dot-color`) + Akzentfarbe des Popovers an einer Marke je Kategorie (`.style-popover--*` → `--word-popover-accent`; Rahmen: „Wort-Popover"). |
 | [editor/notebook/name-complete.css](public/css/editor/notebook/name-complete.css) | Namens-Autovervollständigung: `.name-complete-ghost` (Geister-Text am Caret, Schrift/Position aus JS) + `.name-complete-live` (Screenreader-Ansage, visuell versteckt). |
 | [editor/notebook/readability-gutter.css](public/css/editor/notebook/readability-gutter.css) | Lesbarkeit je Absatz: `.page-editor-readability-layer` (Read-only-Schicht über dem Notebook-Editor) + `.readability-stripe--warn/--bad` (Ampel-Streifen am linken Rand, Farben aus den Content-Severity-Tokens). |
 | [editor/notebook/page-head.css](public/css/editor/notebook/page-head.css) | Titel-Kopf des Beitrags im Notebook-Editor (`.page-head*`), nur publizistische Bücher. **Die Eingabe sieht aus wie das Ergebnis:** beide Modi teilen die Typografie über `--ph-*`, die Felder sind randlos und ohne Padding, die Platzhalter tragen die Feldnamen (keine Labels) — beim Moduswechsel bewegt sich nichts. Bedienung erscheint erst auf Anforderung: Zeichenzahl und Lineal (`progress-bar-wrap`/`progress-bar`) bei Fokus bzw. dauerhaft sobald ein Kanal reisst, der Werkstatt-Sprung beim Überfahren. **Zwei Fallen:** `input[type="text"]` aus `components/card-form/form-elements.css` (0,1,1) schlägt eine blosse Klasse — der Reset braucht den Vorfahr-Selektor; und `editor/spellcheck.css` nimmt `.page-head__input` von der Badge-Padding-Reservierung aus (wie `.card-title--input`), sonst verschiebt sich der Satz gegen die Leseansicht. Der Kopf im **Ausgabeweg** steht dagegen in `components/manuscript-stream.css` — er gehört zum server-gerenderten HTML, nicht zum Editor-Chrome. |

@@ -41,25 +41,6 @@ export const ideenCheckMethods = {
     }
   },
 
-  // Persönlicher Schalter (Board, Stufen-Menü). PATCH /me/settings — gilt für
-  // alle Bücher dieses Kontos.
-  async toggleAutoCheck() {
-    if (this.busy) return;
-    const next = !this.autoCheckOn;
-    this.busy = true;
-    try {
-      const data = await fetchJson('/me/settings', {
-        method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({ ideen_auto_check: next }),
-      });
-      this.autoCheckOn = data?.ideen_auto_check !== false;
-      this.errorMessage = '';
-    } catch (e) {
-      this.errorMessage = tFetchError(e);
-    } finally {
-      this.busy = false;
-    }
-  },
-
   // Läuft der Check für den offenen Abschnitt? Die Leiste geht beim
   // Abschnittswechsel mit; ein Check des verlassenen Abschnitts sperrt den
   // Knopf hier nicht und zeigt hier kein Ergebnis.

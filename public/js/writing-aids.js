@@ -19,7 +19,7 @@
 
 import { fetchJson, sendJson } from './utils/net.js';
 import { normalizeStyleMarkPrefs } from './shared/style-analysis.js';
-import { normalizeWritingAids, resolveWritingAids, withRepeatIgnore } from './shared/writing-aids.js';
+import { normalizeWritingAids, resolveWritingAids } from './shared/writing-aids.js';
 
 const _shell = () => window.Alpine?.store('shell');
 const _nav = () => window.Alpine?.store('nav');
@@ -85,14 +85,22 @@ export async function loadBookWritingAids(bookId) {
   }
 }
 
-/** Übersteuerung eines Buchs speichern (ganzer Stand). Liefert den
+let _writes = Promise.resolve();
+
+/** Teil-Änderung an der Übersteuerung eines Buchs speichern
+ *  (shared/writing-aids.js#patchWritingAids; der Server ergänzt seinen Stand).
+ *  Nacheinander, damit die letzte Antwort den neuesten Stand trägt. Liefert den
  *  gespeicherten, normalisierten Stand; wirft bei Fehler. */
-export async function saveBookWritingAids(bookId, aids) {
-  const norm = normalizeWritingAids(aids);
-  const data = await sendJson(`/me/books/${encodeURIComponent(bookId)}/writing-aids`, 'PUT', {
-    writing_aids: Object.keys(norm).length ? norm : null,
-  });
-  return _setBookAids(bookId, data?.writing_aids);
+export function patchBookWritingAids(bookId, patch) {
+  const run = async () => {
+    const data = await sendJson(`/me/books/${encodeURIComponent(bookId)}/writing-aids`, 'PATCH', patch);
+    // Ein noch laufendes Laden desselben Buchs trüge den Stand davor.
+    if (String(_nav()?.selectedBookId ?? '') === String(bookId)) _loadSeq++;
+    return _setBookAids(bookId, data?.writing_aids);
+  };
+  const p = _writes.then(run);
+  _writes = p.catch(() => {});
+  return p;
 }
 
 /** Vom Server gelesenen Stand eines Buchs übernehmen (z. B. aus dem Reiter
@@ -102,25 +110,10 @@ export function rememberBookWritingAids(bookId, aids) {
   return _setBookAids(bookId, aids);
 }
 
-/** Zuletzt vom Server gelesener oder gespeicherter Stand eines Buchs, sonst
- *  `undefined` (unbekannt). */
-export function knownBookWritingAids(bookId) {
-  return _cache.get(String(bookId));
-}
-
-/** Grundform `key` in einem Buch als Wiederholung ignorieren (`ignored`) oder
- *  wieder markieren. Aufgesetzt wird auf `aids` (ganzer Stand des Buchs), sonst
- *  auf den bekannten Stand (Cache: vom Server gelesen oder gespeichert), sonst
- *  auf den des Servers — nie auf `{}`. Auch nicht auf `shell.writingAids`: das
- *  ist `{}`, solange die Übersteuerung des frisch geöffneten Buchs noch lädt,
- *  und löschte dann die übrigen Einstellungen des Buchs. Wirft bei Fehler. */
-export async function setRepeatIgnored(bookId, key, ignored = true, aids = null) {
-  let base = aids || _cache.get(String(bookId));
-  if (!base) {
-    const data = await fetchJson(`/me/books/${encodeURIComponent(bookId)}/writing-aids`);
-    base = data?.writing_aids || {};
-  }
-  return saveBookWritingAids(bookId, withRepeatIgnore(base, key, ignored));
+/** Grundform `word` in einem Buch als Wiederholung ignorieren (`ignored`) oder
+ *  wieder markieren. Wirft bei Fehler. */
+export function setRepeatIgnored(bookId, word, ignored = true) {
+  return patchBookWritingAids(bookId, { repeatIgnore: { word, ignored } });
 }
 
 /** Übersteuert das offene Buch diesen Schlüssel ('nameAutocomplete' |

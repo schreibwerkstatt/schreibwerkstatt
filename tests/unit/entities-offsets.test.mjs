@@ -54,3 +54,10 @@ test('locateOffsets: Aufwand linear in Nodes + Treffer', () => {
   assert.ok(out.every((p, i) => p && p.startNode === nodes[i] && p.endNode === nodes[i]));
   assert.ok(reads() <= 4 * (N + hits.length), `nodeValue ${reads()}× gelesen — quadratisch?`);
 });
+
+test('locateOffsets: Treffer am Knotenanfang beginnt in seinem Knoten, nicht am Ende des vorigen', () => {
+  // «Er war <strong>wirklich</strong> gut»: Inline-Knoten ohne Trenner.
+  const nodes = ['Er war ', 'wirklich', ' gut'].map(nodeValue => ({ nodeValue }));
+  const [p] = locateOffsets(nodes, [0, 7, 15], [{ start: 7, end: 15 }]);
+  assert.deepEqual([p.startNode, p.startOffset, p.endNode, p.endOffset], [nodes[1], 0, nodes[1], 8]);
+});

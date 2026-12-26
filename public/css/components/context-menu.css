@@ -41,7 +41,7 @@
 }
 
 .context-menu-header {
-  padding: var(--space-2xs) var(--space-md);
+  padding: var(--space-2xs) var(--space-md) 0;
   margin: calc(-1 * var(--space-xs)) 0 var(--space-2xs);
   background: var(--color-hover-light);
   font-size: var(--font-size-xs);
@@ -49,10 +49,22 @@
   text-transform: uppercase;
   color: var(--color-muted);
   font-weight: var(--fw-bold);
-  border-bottom: var(--border-thin) solid var(--color-border);
+  /* Unterer Abstand als Rahmen, Linie als Schatten: `overflow` schneidet an der
+     Padding-Kante, im Padding schauten sonst die Umlautpunkte der gekuerzten
+     dritten Zeile hervor. */
+  border-bottom: var(--space-2xs) solid transparent;
+  box-shadow: 0 1px 0 var(--color-border);
   max-width: 100%;
   overflow-wrap: anywhere;
   line-height: 1.3;
+  /* Ideen, Fakten und Passagen sind ganze Saetze: nach zwei Zeilen gekuerzt.
+     flex-shrink: ein Menue mit Scroll-Hoehe wuerde den Kopf sonst stauchen. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  flex-shrink: 0;
 }
 
 /* Gruppen-Kopf MITTEN im Menue (nach einem .context-menu-sep) statt oben:

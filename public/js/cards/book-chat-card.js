@@ -62,6 +62,7 @@ export function registerBookChatCard() {
           } },
         ],
       });
+      this._bindBookChatLive(this._lifecycle.signal);
     },
 
     destroy() { this._lifecycle?.destroy(); },

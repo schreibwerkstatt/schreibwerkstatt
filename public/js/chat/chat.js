@@ -35,6 +35,7 @@ const baseMethods = makeChatMethods({
   },
   scrollElId: 'chat-messages',
   activeJobType: 'chat',
+  cardFlag: 'showChatCard',
   canOpen: (ctx) => !!ctx.$app.currentPage,
   sessionsUrl: (ctx) => '/chat/sessions/' + ctx.$app.currentPage.id,
   newSessionUrl: '/chat/session',

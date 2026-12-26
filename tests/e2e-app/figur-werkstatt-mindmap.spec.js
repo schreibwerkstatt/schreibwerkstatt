@@ -180,6 +180,10 @@ test('Vollbild zeigt nur die Mindmap, Knoten-Menue bleibt sichtbar', async ({ pa
     const menu = page.locator(`${CARD} .werkstatt-context-menu`);
     await expect(menu).toBeVisible();
     expect(await menu.evaluate((m) => document.fullscreenElement.contains(m))).toBe(true);
+    // Titel = Name des Knotens (DESIGN.md «Context-Menu», Titel-Regel).
+    const rootName = (await page.locator(`${CARD} jmnode.root`).innerText()).trim();
+    expect(rootName).not.toBe('');
+    await expect(menu.locator('.context-menu-header')).toHaveText(rootName);
     await page.keyboard.press('Escape');
 
     await page.evaluate(() => document.exitFullscreen());

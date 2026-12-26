@@ -1,0 +1,76 @@
+{
+  "version": "7.6.1",
+  "date": "2026-12-26",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Notebook-Editor: Das neue Menü «Stil prüfen» zählt die Stilmarkierungen des ganzen Abschnitts und führt dich mit «Weiter» von Stelle zu Stelle. Auch schwer lesbare Absätze springst du dort an.",
+      "en": "Notebook editor: the new “Check style” menu counts the style marks in the whole section and takes you from one to the next with “Next”. You can also jump to paragraphs that are hard to read."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Stilmarkierungen sind jetzt zarte Farbflächen statt gepunkteter Linien. So unterscheidest du sie auf einen Blick von Rechtschreibfehlern.",
+      "en": "Style marks are now soft coloured backgrounds instead of dotted lines. This way you can tell them apart from spelling errors at a glance."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Klickst du auf eine Wortwiederholung, hebt der Editor auch das Gegenstück im Text hervor. «Entfernen» berücksichtigt bei Füllwörtern und Adverbien nun auch Kommas und fett oder kursiv gesetzte Wörter.",
+      "en": "When you click a repeated word, the editor also highlights its counterpart in the text. For filler words and adverbs, “Remove” now also handles commas and words in bold or italics."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Chats: Schreibst du auf einem anderen Gerät oder in einem anderen Tab weiter, erscheinen Frage und Antwort von selbst auch im offenen Gespräch hier.",
+      "en": "Chats: if you continue a conversation on another device or in another tab, the question and answer now appear by themselves in the conversation you have open here."
+    },
+    {
+      "kind": "verbessert",
+      "de": "«Namen vervollständigen» schlägt Figuren- und Ortsnamen auch mitten im Text vor, dort als kleines Schild am Wort. Auf Handy und Tablet tippst du das Schild zum Übernehmen an.",
+      "en": "Name completion now also suggests character and place names in the middle of a text, shown there as a small label at the word. On phones and tablets, tap the label to accept it."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Synonyme werden auch für Wörter in Schweizer Schreibung gefunden, etwa «gross» oder «verliess». «Weitere Bedeutungen anzeigen» erreichst du nun mit den Pfeiltasten.",
+      "en": "Synonyms are now also found for words in Swiss spelling, such as “gross” or “verliess”. You can reach “Show more meanings” with the arrow keys."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Welche Stufen das Ideen-Board eines Buchs hat, stellst du jetzt in den Bucheinstellungen unter «Status & Ziele» ein. Die Prüfung offener Ideen nach dem Speichern findest du in «Profil & Einstellungen».",
+      "en": "You now choose the stages of a book’s idea board in the book settings under “Status & goals”. The check of open ideas after saving is in “Profile & settings”."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Aktionsmenüs zeigen zuoberst, worauf sie wirken, etwa den Namen der Figur oder den Titel der Quelle. Im Menü «Ansicht» steht, wie viele Einträge archiviert, erledigt oder verworfen sind.",
+      "en": "Action menus now show at the top what they apply to, such as the character’s name or the source’s title. The “View” menu shows how many entries are archived, done or discarded."
+    },
+    {
+      "kind": "behoben",
+      "de": "Stilmarkierungen: «wird bestimmt regnen» oder «den gesamten Tag» galten fälschlich als Passiv, «der nächste Halt» als Füllwort. Die Stil-Heatmap zählt solche Stellen auch nicht mehr mit.",
+      "en": "Style marks: German phrases such as “wird bestimmt regnen” or “den gesamten Tag” were wrongly marked as passive, and “der nächste Halt” as a filler word. The style heatmap no longer counts them either."
+    },
+    {
+      "kind": "behoben",
+      "de": "Beim Scrollen in langen Abschnitten erschienen Stilmarkierungen erst nach dem Anhalten, und die Lesbarkeits-Streifen blieben stehen. Beides läuft jetzt mit dem Text mit.",
+      "en": "When scrolling through long sections, style marks appeared only after you stopped, and the readability stripes stayed in place. Both now move along with the text."
+    },
+    {
+      "kind": "behoben",
+      "de": "Synonyme ersetzen genau das gemeinte Wort. Ein mitmarkiertes Leerzeichen oder der nächste Absatz bleibt stehen, und teilweise fett oder kursiv gesetzte Wörter werden als Ganzes ersetzt.",
+      "en": "Synonyms replace exactly the word you mean. A space or paragraph break selected along with it stays in place, and words that are partly bold or italic are replaced as a whole."
+    },
+    {
+      "kind": "behoben",
+      "de": "Notebook-Editor: Beim Einfügen mehrerer Zeilen mitten in eine Aufgabenliste oder einen Nachrichtenverlauf rutschte der Rest der Zeile an die falsche Stelle. Er steht jetzt hinter dem eingefügten Text.",
+      "en": "Notebook editor: when you pasted several lines into the middle of a to-do list or message thread, the rest of the line ended up in the wrong place. It now follows the pasted text."
+    },
+    {
+      "kind": "behoben",
+      "de": "Das Vereinheitlichen der Anführungszeichen im Notebook-Editor lässt sich nun als eigener Schritt rückgängig machen, ohne vorher Getipptes zu verlieren.",
+      "en": "Normalising quotation marks in the notebook editor can now be undone as its own step, without losing what you typed before."
+    },
+    {
+      "kind": "behoben",
+      "de": "Hast du in einem Buch rasch nacheinander oder auf zwei Geräten Wörter ignoriert oder Schreibhilfen umgestellt, ging manchmal eine der Änderungen verloren.",
+      "en": "If you ignored words or changed writing aids for a book in quick succession or on two devices, one of the changes was sometimes lost."
+    }
+  ]
+}

@@ -75,6 +75,8 @@ function _isTemporalUse(text, start, end) {
  *  = Offsets in `text`. Eine Regel für Stil-Heatmap und Stilmarkierungen. */
 function _isFillerDe(w, text, start, end) {
   if (!FILLER_WORDS_DE.has(w)) return false;
+  // «Der nächste Halt», «Halt dich fest!»: gross geschrieben nie die Partikel.
+  if (w === 'halt' && text[start] === 'H') return false;
   return !(_TEMPORAL_FILLERS_DE.has(w) && _isTemporalUse(text, start, end));
 }
 
@@ -127,8 +129,10 @@ const _PART_INSEP_DE = /^(?:be|emp|ent|er|ge|miss|ver|zer)\p{L}{2,}t$/u;
 const _PART_LOOKALIKE_DE = new Set([
   'ernst', 'bereit', 'berühmt', 'verrückt', 'beliebt', 'bewusst', 'gerecht', 'getrost',
   'gewiss', 'gesamt', 'erwachsen', 'verlegen', 'verschieden', 'verwandt', 'gescheit',
-  'bekannt', 'gewesen',
+  'bekannt', 'gewesen', 'erneut',
 ]);
+// Vor einem gebeugten Adjektiv: «den gesamten Tag», «in gewissen Aufgaben».
+const _DETERMINER_DE = /^(?:d(?:er|ie|as|en|em|es)|(?:k?ein|mein|dein|sein|ihr|unser|eur)(?:e[nmrs]?)?|(?:dies|jen|jed|all|welch|manch)e[nmrs]?|[ia]m|vom|zu[mr]|beim|ins|ans|in|an|auf|aus|bei|mit|nach|seit|von|zu|vor|über|unter|hinter|neben|zwischen|für|gegen|ohne|um|durch)$/;
 
 /** Partizip II (Heuristik, kleingeschrieben): ge-…-t/-en, abtrennbares Präfix +
  *  ge (losgetreten), untrennbares Präfix + -t (erinnert, benutzt), -iert.
@@ -151,9 +155,21 @@ function _clauseWords(s) {
   return s.match(/\p{L}+/gu) || [];
 }
 
-/** Partizip unter `words`, nicht direkt vor sein/haben. */
-function _hasParticipleDe(words, pastAux) {
-  return words.some((w, i) => _isParticipleDe(w, pastAux) && !_PERF_AUX_INF_DE.has(words[i + 1]));
+/** Kein Partizip an dieser Stelle, obwohl die Form passt: «bestimmt» mitten im
+ *  Teilsatz ist Adverb («wird bestimmt regnen»), am Ende Partizip («wird vom
+ *  Zufall bestimmt»); -en zwischen Artikel/Präposition und Nomen ist ein
+ *  gebeugtes Adjektiv («meinen gesamten Lebenslauf»). */
+function _isParticipleUseDe(words, i, pastAux) {
+  const w = words[i], next = words[i + 1];
+  if (_PERF_AUX_INF_DE.has(next)) return false;
+  if (w === 'bestimmt' && !pastAux && next) return false;
+  return !(w.endsWith('en') && next && /^\p{Lu}/u.test(next) && _DETERMINER_DE.test((words[i - 1] || '').toLowerCase()));
+}
+
+/** Partizip II unter `words` im Bereich [from, to)? Nachbarn zählen über den
+ *  Bereich hinaus. */
+function _hasParticipleDe(words, pastAux, from, to) {
+  return words.some((w, i) => i >= from && i < to && _isParticipleDe(w, pastAux) && _isParticipleUseDe(words, i, pastAux));
 }
 
 /** Passiv-Treffer als [{ index, end, token }] in Textreihenfolge (`end` = Ende
@@ -176,7 +192,7 @@ function _findPassivesDe(text) {
     if (lastCoord >= 0) before = before.slice(lastCoord + 1);
     const firstCoord = after.findIndex((w, i) => i > 0 && _COORD_DE.has(w));
     if (firstCoord >= 0) after = after.slice(0, firstCoord);
-    if (_hasParticipleDe(before.slice(-_PART_BEFORE), pastAux) || _hasParticipleDe(after.slice(0, _PART_AFTER), pastAux)) {
+    if (_hasParticipleDe(before, pastAux, before.length - _PART_BEFORE, before.length) || _hasParticipleDe(after, pastAux, 0, _PART_AFTER)) {
       out.push({ index: pm.index, end, token: aux });
     }
   }

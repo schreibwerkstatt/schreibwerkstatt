@@ -8,7 +8,8 @@
 //   synonymKiList/Loading/Error (_synonymKiRaw = KI-Antwort vor dem Dubletten-Filter),
 //   _synonymRange, _synonymWord, _synonymCaret (Caret vor der Wort-Erweiterung,
 //   Rückweg beim Schliessen ohne Übernahme), _synonymPollTimer, _synonymReflowDetach,
-//   _synonymJobId, _synonymReqSeq/_synonymFetchAbort (veraltete Antworten
+//   _synonymJobId, _synonymJobRelease (Freigabe des Jobs, synonym-text.js#
+//   claimSynonymJob), _synonymReqSeq/_synonymFetchAbort (veraltete Antworten
 //   verwerfen), _synonymSentenceStart (Schreibung beim Ersetzen),
 //   _synonymActiveEl (per ↑/↓ gewählter Eintrag).
 // Root behält: Hotkey/Toolbar-Trigger (dispatchen `editor:synonym:open
@@ -42,6 +43,7 @@ export function registerEditorSynonymeCard() {
     _synonymPollTimer: null,
     _synonymReflowDetach: null,
     _synonymJobId: null,
+    _synonymJobRelease: null,
     _synonymReqSeq: 0,
     _synonymFetchAbort: null,
     _synonymSentenceStart: false,

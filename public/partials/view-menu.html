@@ -9,12 +9,11 @@
 <span x-data="viewMenu()" class="view-menu" x-show="viewMenuSpec().items.length > 0">
   <button type="button" class="btn-compact view-menu-toggle" x-bind="trigger" aria-haspopup="menu"
           :class="{ 'is-active': open }" :data-tip="viewMenuSpec().tip">
-    <svg class="icon" aria-hidden="true"><use href="/icons.svg#list-filter"/></svg>
+    <svg class="icon" aria-hidden="true"><use href="/icons.svg#eye"/></svg>
     <span x-text="$app.t('viewMenu.toggle')"></span>
     <span class="count-badge" x-show="changeCount(viewMenuSpec()) > 0" x-text="changeCount(viewMenuSpec())"></span>
   </button>
   <div class="context-menu context-menu--dropdown view-menu-panel" x-bind="panel" x-cloak>
-    <div class="context-menu-header" x-text="$app.t('viewMenu.toggle')"></div>
     <template x-for="it in viewMenuSpec().items" :key="it.key">
       <div class="view-menu-row" role="none">
         <template x-if="it.kind === 'toggle'">

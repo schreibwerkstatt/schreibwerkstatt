@@ -55,7 +55,8 @@ import { positionPopupNearRect, attachReflow } from '../../editor/shared/popup-p
 import {
   synonymContext, matchSynonymCase, isSynonymHotkey, synonymTargetFromSelection,
   restoreSynonymCaret, isSynonymModifierKey, withoutDuplicates, groupSynonyms, visibleSynonymGroups,
-  rememberSynonymEntry, synonymRangeHolds, synonymPickerKey,
+  rememberSynonymEntry, synonymPickerEntries, isSynonymMore, synonymRangeHolds, synonymPickerKey,
+  claimSynonymJob, orderSynonymSections,
 } from '../../editor/shared/synonym-text.js';
 
 const POLL_INTERVAL_MS = 2000;
@@ -74,6 +75,7 @@ async function defaultLookupThesaurus({ word, bookId, signal }) {
   return {
     synonyme: Array.isArray(d.synonyme) ? d.synonyme : [],
     disabled: !!d.disabled,
+    lemma: d.lemma || null,
   };
 }
 
@@ -81,16 +83,22 @@ async function defaultLookupThesaurus({ word, bookId, signal }) {
 async function defaultLookupAi({ word, satz, wortOffset, bookId, pageId, signal }) {
   // Das POST laeuft bewusst ohne `signal` zu Ende: abgebrochen legte der Server
   // den Job trotzdem an, und ohne jobId koennte ihn niemand mehr loeschen.
+  const body = JSON.stringify({ wort: word, satz, wort_offset: wortOffset ?? null, book_id: bookId, page_id: pageId });
+  const release = claimSynonymJob(body);
   const resp = await fetch('/jobs/synonym', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ wort: word, satz, wort_offset: wortOffset ?? null, book_id: bookId, page_id: pageId }),
+    body,
     credentials: 'same-origin',
-  });
+  }).catch((e) => { release(); throw e; });
   const data = await resp.json().catch(() => ({}));
-  if (!resp.ok || !data.jobId) throw new Error(data.error || 'job_failed');
+  if (!resp.ok || !data.jobId) {
+    release();
+    throw new Error(data.error || 'job_failed');
+  }
   const jobId = data.jobId;
-  const killJob = () => { fetch('/jobs/' + jobId, { method: 'DELETE' }).catch(() => {}); };
+  // Nur, wenn keine neuere Anfrage auf denselben Job wartet (claimSynonymJob).
+  const killJob = () => { if (release()) fetch('/jobs/' + jobId, { method: 'DELETE' }).catch(() => {}); };
   // Picker zu, waehrend das POST unterwegs war: das abort-Ereignis ist schon
   // vorbei, ein spaeter Listener hoerte es nie — Job gleich wieder einsammeln.
   if (signal?.aborted) { killJob(); throw new DOMException('aborted', 'AbortError'); }
@@ -100,6 +108,7 @@ async function defaultLookupAi({ word, satz, wortOffset, bookId, pageId, signal 
     const finish = (fn) => {
       if (stopped) return;
       stopped = true;
+      release();
       clearInterval(timer);
       clearTimeout(deadline);
       signal?.removeEventListener('abort', onAbort);
@@ -214,14 +223,16 @@ export function createSynonymController({
     _closeAll();
   }
   function _entries() {
-    return pickerEl ? [...pickerEl.querySelectorAll('.synonym-entry')] : [];
+    return synonymPickerEntries(pickerEl);
   }
-  function _setActive(el) {
+  // `scroll` nur bei Tastendruck: nach dem Neuzeichnen bliebe sonst nicht
+  // stehen, was der User gerade liest.
+  function _setActive(el, { scroll = false } = {}) {
     activeEntry?.classList.remove('synonym-entry--active');
     activeEntry = el || null;
     if (activeEntry) {
       activeEntry.classList.add('synonym-entry--active');
-      activeEntry.scrollIntoView?.({ block: 'nearest' });
+      if (scroll) activeEntry.scrollIntoView?.({ block: 'nearest' });
     }
   }
   // Capture auf document: laeuft vor dem Editor und dem Host. Was dem Picker
@@ -230,16 +241,20 @@ export function createSynonymController({
     const list = _entries();
     const act = synonymPickerKey(ev, { count: list.length, active: list.indexOf(activeEntry) });
     if (!act) {
-      // Tippen bei offenem Picker: war es nur ein Caret, kommt er zurück und
-      // der Anschlag wirkt dort, statt das markierte Wort zu überschreiben.
-      if (anchorCaret && !isSynonymModifierKey(ev)) _closeAll({ restoreCaret: true });
+      // Tippen schliesst den Picker. War es nur ein Caret, kommt er zurück und der
+      // Anschlag wirkt dort, statt das markierte Wort zu überschreiben.
+      if (!isSynonymModifierKey(ev)) _closeAll({ restoreCaret: true });
       return;
     }
     ev.preventDefault();
     ev.stopPropagation();
     if (act.action === 'close') _closeAll({ restoreCaret: true });
-    else if (act.action === 'move') _setActive(list[act.index]);
-    else if (act.action === 'apply') list[act.index]?.click();
+    else if (act.action === 'move') _setActive(list[act.index], { scroll: true });
+    else if (act.action === 'apply') {
+      const more = isSynonymMore(list[act.index]);
+      list[act.index]?.click();
+      if (more) _setActive(_entries()[act.index], { scroll: true });
+    }
   }
   function _bindDismiss() {
     if (dismissBound) return;
@@ -406,6 +421,7 @@ export function createSynonymController({
     if (withThes) {
       const thesSection = document.createElement('div');
       thesSection.className = 'synonym-picker-section';
+      thesSection.dataset.source = 'thesaurus';
       const thesHead = document.createElement('div');
       thesHead.className = 'synonym-picker-subheader';
       thesHead.textContent = i18n('synonym.thesaurus');
@@ -419,6 +435,7 @@ export function createSynonymController({
 
     const aiSection = document.createElement('div');
     aiSection.className = 'synonym-picker-section';
+    aiSection.dataset.source = 'ai';
     const aiHead = document.createElement('div');
     aiHead.className = 'synonym-picker-subheader';
     aiHead.textContent = i18n('synonym.ki');
@@ -466,6 +483,8 @@ export function createSynonymController({
           return;
         }
         thesList = r.synonyme || [];
+        // Nur, wenn der Host die Grundform mitliefert (`lemma` der Server-Antwort).
+        orderSynonymSections(pickerEl, !!r.lemma);
         _keepActive(() => {
           _fillThes();
           // KI war schneller (selten): ihre Liste gegen den Thesaurus filtern.

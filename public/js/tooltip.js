@@ -16,6 +16,8 @@ import { layoutWidth } from './viewport-band.js';
   let arrow = null;
   let bubble = null;
   let currentTarget = null;
+  // Mauszeiger-Höhe für Ziele mit data-tip-at="pointer"; null = Anzeige per Tastatur.
+  let pointerY = null;
 
   // Quell-Element kann aus dem DOM fallen, während der Tooltip sichtbar ist
   // (Alpine x-show/Re-Render, Karten-/Seitenwechsel, Button rendert sich beim
@@ -57,8 +59,16 @@ import { layoutWidth } from './viewport-band.js';
   // Ein Ziel mit `display: contents` (z.B. Grid-Zeilen, deren Zellen im
   // Eltern-Raster liegen) hat keine eigene Box — getBoundingClientRect() ist
   // 0/0/0/0 und der Tooltip landete oben links. Dann die Fläche des Inhalts nehmen.
+  // Ein Ziel mit data-tip-at="pointer" ist hoch und kann aus dem Fenster ragen
+  // (Lesbarkeits-Streifen eines langen Absatzes): Anker ist dort die Höhe des
+  // Mauszeigers, nicht die Oberkante des Ziels.
+  const POINTER_H = 18; // Platz für den Zeiger, falls der Tooltip darunter steht
+  const atPointer = (target) => target.dataset?.tipAt === 'pointer';
   function anchorRect(target) {
     const rect = target.getBoundingClientRect();
+    if (pointerY !== null && atPointer(target)) {
+      return { left: rect.left, width: rect.width, top: pointerY, bottom: pointerY + POINTER_H };
+    }
     if (rect.width || rect.height || !target.firstChild) return rect;
     const range = document.createRange();
     range.selectNodeContents(target);
@@ -134,9 +144,20 @@ import { layoutWidth } from './viewport-band.js';
   document.addEventListener('mouseover', (e) => {
     if (fromTouch()) return;
     const t = findTip(e.target);
+    pointerY = e.clientY;
     if (t && t !== currentTarget) show(t);
     else if (!t && currentTarget) hide();
   });
+  document.addEventListener('mousemove', (e) => {
+    if (fromTouch()) return;
+    const t = findTip(e.target);
+    if (!t || !atPointer(t)) return;
+    pointerY = e.clientY;
+    // Scrollen blendet den Tooltip aus, ohne dass die Maus ein hohes Ziel
+    // verlässt (kein neues mouseover): die nächste Bewegung holt ihn zurück.
+    if (t === currentTarget) position(t);
+    else show(t);
+  }, { passive: true });
   document.addEventListener('mouseout', (e) => {
     if (!currentTarget) return;
     const next = e.relatedTarget;
@@ -155,6 +176,7 @@ import { layoutWidth } from './viewport-band.js';
     if (fromTouch()) return;
     if (!keyboardFocus(e.target)) return;
     const t = findTip(e.target);
+    pointerY = null;
     if (t) show(t);
   });
   installFloatingDismiss(hide);

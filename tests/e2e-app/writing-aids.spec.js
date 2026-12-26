@@ -48,9 +48,9 @@ test.describe('Schreibhilfen je Buch', () => {
     expect(await page.evaluate(() => window.__app.styleMarksBookLocked())).toBe(false);
 
     await page.evaluate(async (style) => {
-      const { saveBookWritingAids } = await import('/js/writing-aids.js');
-      await saveBookWritingAids(window.Alpine.store('nav').selectedBookId, {
-        readability: false, styleMarks: { ...style, enabled: false },
+      const { patchBookWritingAids } = await import('/js/writing-aids.js');
+      await patchBookWritingAids(window.Alpine.store('nav').selectedBookId, {
+        set: { readability: false, styleMarks: { ...style, enabled: false } },
       });
     }, STYLE_ON);
     await expect.poll(() => hlSize(page, 'style-filler')).toBe(0);
@@ -165,6 +165,6 @@ test.describe('Schreibhilfen je Buch', () => {
     const master = card.getByRole('switch', { name: 'Stilmarkierungen beim Schreiben' });
     if (await master.getAttribute('aria-checked') !== 'true') await master.click();
     await expect(card.getByRole('switch', { name: 'Wortwiederholung' })).toBeVisible();
-    await expect(card.getByText('Langer Satz ab')).toBeVisible();
+    await expect(card.getByText('Langer Satz mit mehr als')).toBeVisible();
   });
 });

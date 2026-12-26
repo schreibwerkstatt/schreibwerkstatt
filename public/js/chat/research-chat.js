@@ -104,6 +104,7 @@ export const researchChatMethods = {
     },
     scrollElId: 'research-chat-messages',
     activeJobType: 'research-chat',
+    cardFlag: 'showRechercheCard',
     canOpen: (ctx) => !!Alpine.store('nav').selectedBookId && !!ctx.$store.config.researchChatEnabled,
     sessionsUrl: (ctx) => '/chat/sessions/research/' + Alpine.store('nav').selectedBookId,
     newSessionUrl: '/chat/session/research',

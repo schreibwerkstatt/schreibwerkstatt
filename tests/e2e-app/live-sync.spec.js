@@ -99,6 +99,29 @@ test('Meta: Idee und Bearbeitungsstand von anderswo ziehen Plaketten live nach',
   }
 });
 
+test('Buch-Chat: Folgefrage von anderswo erscheint im offenen Gespräch', async ({ page }) => {
+  await bootApp(page);
+  await selectSeededBook(page);
+  await page.evaluate(() => window.__app.toggleBookChatCard());
+  const card = page.locator('#book-chat-card');
+  await expect(card).toBeVisible();
+  const sid = () => page.evaluate(() => window.Alpine.$data(document.querySelector('#book-chat-card')).bookChatSessionId);
+  await expect.poll(sid).toBeTruthy();
+  await streamOpen(page);
+  await card.locator('.chat-input').fill('Mein Entwurf');
+
+  // page.request: gleiche Sitzung ohne Tab-Kennung, wie ein anderes Gerät.
+  const id = await sid();
+  const res = await page.request.post('/jobs/book-chat', { data: { session_id: id, message: 'Folgefrage vom Handy' } });
+  expect(res.ok()).toBe(true);
+  try {
+    await expect(card.locator('#book-chat-messages')).toContainText('Folgefrage vom Handy', { timeout: 8000 });
+    await expect(card.locator('.chat-input')).toHaveValue('Mein Entwurf');
+  } finally {
+    await page.request.delete('/chat/session/' + id);
+  }
+});
+
 test('Meta-Echo: eigener Tab löst keinen Nachlade-Lauf aus', async ({ page }) => {
   await bootApp(page);
   const bookId = await selectSeededBook(page);

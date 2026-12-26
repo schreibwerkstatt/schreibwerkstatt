@@ -138,6 +138,30 @@ test('Wiederholung: Genitiv eines Namens zählt wie der Name — in Marken und H
   assert.deepEqual(top, ['blick', 'hand', 'tasche', 'treffen']);
 });
 
+test('Wiederholung: `other` nennt das Gegenstück, wie es im Text steht — nicht die Grundform', () => {
+  const only = { filler: false, weak: false, long: false };
+  const text = 'Er schlief auf dem Sofa ein. Morgens blieb er auf dem Sofa. Er ging hinaus, wollte aber gar nicht gehen.';
+  for (const key of [repetitionKey, undefined]) {
+    const sofa = analyzeStyleText(text, { cats: only, language: 'de', repetitionKey: key }).filter(h => h.token === 'sofa');
+    assert.deepEqual(sofa.map(h => h.other), ['Sofa', 'Sofa']);
+  }
+  const gehen = analyzeStyleText(text, { cats: only, language: 'de', repetitionKey }).filter(h => h.token === 'gehen');
+  // Vorwärts-Marke nennt die spätere, Rückwärts-Marke die frühere Form.
+  assert.deepEqual(gehen.map(h => [text.slice(h.start, h.end), h.other]), [['ging', 'gehen'], ['gehen', 'ging']]);
+});
+
+test('Wiederholung: `label` ist die Grundform in lesbarer Schreibweise — Nomen gross, Satzanfang zählt nicht', () => {
+  const only = { filler: false, weak: false, long: false };
+  const labels = (text, opts = {}) => [...new Set(analyzeStyleText(text, { cats: only, language: 'de', repetitionKey, ...opts }).map(h => h.label))].sort();
+  assert.deepEqual(labels('Er sah das Haus. Vor der Tür des Hauses stand er.'), ['Haus']);
+  // «Sofas» am Satzanfang, das Gegenstück mitten im Satz entscheidet.
+  assert.deepEqual(labels('Sofas mag er. Er liegt auf dem Sofa.'), ['Sofa']);
+  assert.deepEqual(labels('Langsam kam er. Sie sprach langsam.'), ['langsam']);
+  assert.deepEqual(labels('Er ging hinaus. Dann wollte er gehen.'), ['gehen']);
+  assert.deepEqual(labels('Er kam zur NATO. Neben der NATO stand er.', { repetitionKey: null }), ['NATO']);
+  assert.deepEqual(labels('Der Garten lag da. Er sah den Garten.', { repetitionKey: null }), ['Garten']);
+});
+
 test('Wiederholung nach Grundform — in Marken und Heatmap gleich, ohne Lexikon Wortform', () => {
   const only = { filler: false, weak: false, long: false };
   // «Hauses»/«Haus», «ging»/«gehen»/«gegangen» sind je eine Wiederholung;
@@ -291,13 +315,13 @@ test('Wiederholung: Anrede direkt vor einem Namen zählt nicht — in Marken und
   assert.deepEqual(top, ['frau']);
 });
 
-test('Wiederholung: nah (bis REP_NEAR Wörter) vs. entfernt — in der Kette nah, sobald ein Nachbar nah ist', () => {
+test('Wiederholung: nah (bis REP_NEAR Wörter) vs. entfernt — in der Kette zählt der nähere Nachbar', () => {
   const only = { filler: false, weak: false, long: false };
   const pad = (n) => Array.from({ length: n }, () => 'und').join(' ');
   // Kunst … (20) … Kunst … (5) … Kunst
   const text = `Kunst ${pad(19)} Kunst ${pad(4)} Kunst.`;
   const hits = analyzeStyleText(text, { cats: only, repWindow: 30 });
-  assert.deepEqual(hits.map(h => [h.distance, h.near]), [[20, false], [20, true], [5, true]]);
+  assert.deepEqual(hits.map(h => [h.distance, h.near]), [[20, false], [5, true], [5, true]]);
   assert.equal(REP_NEAR, 10);
 });
 
@@ -433,4 +457,32 @@ test('loadUserDict: Fehler wird nicht dauerhaft als leere Liste gemerkt', async 
     globalThis.fetch = realFetch;
     Date.now = realNow;
   }
+});
+
+test('Wiederholung: das mittlere Glied einer Kette nennt das nähere Gegenstück', () => {
+  const only = { filler: false, weak: false, long: false };
+  const gap = (n) => Array.from({ length: n }, (_, i) => ['und', 'oder', 'dass', 'weil'][i % 4]).join(' ');
+  const text = `der Garten ${gap(20)} Gärten ${gap(4)} Garten`;
+  const hits = analyzeStyleText(text, { cats: only, language: 'de', repetitionKey });
+  assert.deepEqual(hits.map(h => [h.distance, !!h.after, h.near, h.other]),
+    [[21, true, false, 'Gärten'], [5, true, true, 'Garten'], [5, false, true, 'Gärten']]);
+  // Ort des Gegenstücks für die Hervorhebung bei offenem Popover.
+  assert.deepEqual(hits.map(h => text.slice(h.otherStart, h.otherEnd)), hits.map(h => h.other));
+  assert.equal(hits[1].otherStart, hits[2].start);
+});
+
+test('Passiv DE: Adverb und gebeugtes Adjektiv in Partizip-Gestalt sind kein Passiv', () => {
+  const passives = (t) => analyzeStyleText(t, { language: 'de', cats: { filler: false, long: false, repeat: false } }).filter(h => h.rule === 'passive').length;
+  for (const t of ['Es wird bestimmt regnen.', 'Das würden sie bestimmt begrüssen.', 'Sie würden Tobias erneut aufsuchen.',
+    'Ich würde meinen gesamten Lebenslauf belügen.', 'Er wird die gelben Blumen kaufen.', 'Wir werden in gewissen Aufgaben schneller.',
+    'Sie wurde im besseren Viertel Lehrerin.']) assert.equal(passives(t), 0, t);
+  for (const t of ['Das wird vom Zufall bestimmt.', 'Der Termin wurde bestimmt und verkündet.', 'Er wurde gebeten Platz zu nehmen.',
+    'Die gelben Blumen werden gekauft.', 'Er wird vom gesamten Team getragen.', 'Als das Haus verlassen wurde, schneite es.']) assert.equal(passives(t), 1, t);
+});
+
+test('Füllwort DE: das Nomen «Halt» zählt nicht, die Partikel «halt» schon', () => {
+  const fill = (t) => analyzeStyleText(t, { language: 'de', cats: { weak: false, long: false, repeat: false } }).length;
+  assert.equal(fill('Der nächste Halt war Sempach.'), 0);
+  assert.equal(fill('Halt dich fest!'), 0);
+  assert.equal(fill('Das ist halt so.'), 1);
 });

@@ -42,4 +42,22 @@
       </div>
     </section>
 
+    <!-- Stufen des Ideen-Boards (book-settings/ideen-stages.js): gelten für alle im Buch. -->
+    <section class="settings-section">
+      <h3 class="card-section-title" x-text="$app.t('ideenBoard.title')"></h3>
+
+      <div x-id="['fld']" class="card-form-row">
+        <span :id="$id('fld')" class="card-form-label" x-text="$app.t('ideenBoard.stages.label')"></span>
+        <div class="card-form-field">
+          <div class="form-stack" role="group" :aria-labelledby="$id('fld')">
+            <template x-for="st in ideenStageOptions()" :key="st">
+              <div x-data="toggleSwitch({ label: () => $app.t('ideen.status.' + st) })"
+                   x-modelable="value" x-model="bookIdeenStages[st]"></div>
+            </template>
+          </div>
+          <p class="card-form-field-note" x-text="$app.t('ideenBoard.stages.hint')"></p>
+        </div>
+      </div>
+    </section>
+
     </div><!-- /tab: goals -->

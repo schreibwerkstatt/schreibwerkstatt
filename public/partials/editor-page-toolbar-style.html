@@ -1,0 +1,93 @@
+<!-- @include editor-page-toolbar-style — «Stil»-Menü der Seiten-Toolbar
+     (Root-Scope): Stilmarken des Abschnitts zählen und der Reihe nach
+     durchgehen, darunter die Schalter von Stilmarkierungen (Benutzereinstellung
+     app_users.style_marks, Event an editorStyleMarksCard) und Lesbarkeit je
+     Absatz. Die Zahlen gelten für den ganzen Abschnitt und werden nur bei
+     offenem Menü gerechnet (style-walk.js). Schalter lassen das Menü offen
+     (`.stop`), ein Eintrag zum Durchgehen schliesst es: weiter geht es im
+     Popover an der Stelle. `@mousedown.prevent` hält den Caret, von dem aus
+     der Durchgang beginnt. -->
+<span class="page-editor-toolbar__style" x-data="{ styleCounts: {} }">
+ <span x-data="menu()" @mousedown.prevent
+       x-effect="if (open) styleCounts = styleWalkCounts()"
+       @style-marks:updated.window="if (open) styleCounts = styleWalkCounts()">
+  <button type="button" class="icon-btn" x-bind="trigger" :class="{ 'is-active': open }"
+          aria-haspopup="menu"
+          :data-tip="t('styleMarks.walk.menu')" :aria-label="t('styleMarks.walk.menu')">
+    <svg class="icon" aria-hidden="true"><use href="/icons.svg#highlighter"/></svg>
+  </button>
+  <div class="context-menu context-menu--dropdown" x-bind="panel" x-cloak>
+    <template x-if="$store.shell.styleMarks.enabled || $store.shell.styleMarks.readability">
+      <div role="group" :aria-label="t('styleMarks.walk.title')">
+        <div class="context-menu-header" x-text="t('styleMarks.walk.title')"></div>
+        <template x-if="$store.shell.styleMarks.enabled">
+          <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" data-walk="all"
+                  :disabled="!styleCounts.all" @click="styleWalkStart('all')">
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-down"/></svg>
+            <span x-text="t('styleMarks.walk.all')"></span>
+            <span class="count-badge" x-text="styleCounts.all || 0"></span>
+          </button>
+        </template>
+        <template x-for="k in styleWalkKinds()" :key="k">
+          <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" :data-walk="k"
+                  :disabled="!styleCounts[k]" @click="styleWalkStart(k)">
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-down"/></svg>
+            <span x-text="t('styleMarks.kind.' + k)"></span>
+            <span class="count-badge" x-text="styleCounts[k] || 0"></span>
+          </button>
+        </template>
+        <template x-if="$store.shell.styleMarks.readability">
+          <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" data-walk="weak-paragraph"
+                  :disabled="!styleCounts.paragraphs" @click="styleWalkParagraph()">
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-down"/></svg>
+            <span x-text="t('styleMarks.walk.paragraphs')"></span>
+            <span class="count-badge" x-text="styleCounts.paragraphs || 0"></span>
+          </button>
+        </template>
+        <div class="context-menu-sep" role="separator"></div>
+      </div>
+    </template>
+    <div class="context-menu-header" x-text="t('styleMarks.menuTitle')"
+         :class="{ 'context-menu-header--inline': $store.shell.styleMarks.enabled || $store.shell.styleMarks.readability }"></div>
+    <button :aria-checked="$store.shell.styleMarks.enabled" type="button" class="context-menu-item context-menu-item--icon" role="menuitemcheckbox"
+            :class="{ 'context-menu-item--on': $store.shell.styleMarks.enabled }"
+            :disabled="styleMarksBookLocked()"
+            @click.stop="toggleStyleMarks()">
+      <svg class="icon" aria-hidden="true"><use :href="$store.shell.styleMarks.enabled ? '/icons.svg#check' : '/icons.svg#square'"/></svg>
+      <span x-text="t('styleMarks.menuEnabled')"></span>
+    </button>
+    <button :aria-checked="!!$store.shell.styleMarks.readability" type="button" class="context-menu-item context-menu-item--icon" role="menuitemcheckbox"
+            :class="{ 'context-menu-item--on': !!$store.shell.styleMarks.readability }"
+            :disabled="readabilityBookLocked()"
+            @click.stop="toggleReadabilityMarks()">
+      <svg class="icon" aria-hidden="true"><use :href="$store.shell.styleMarks.readability ? '/icons.svg#check' : '/icons.svg#square'"/></svg>
+      <span x-text="t('readability.menu')"></span>
+    </button>
+    <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem"
+            x-show="styleMarksBookLocked() || readabilityBookLocked()" x-cloak
+            @click="openWritingAidsSettings()">
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#lock"/></svg>
+      <span x-text="t('writingAids.menuLocked')"></span>
+    </button>
+    <template x-if="$store.shell.styleMarks.enabled">
+      <div role="group" :aria-label="t('styleMarks.menu')">
+        <template x-for="k in styleMarkKinds()" :key="k">
+          <button :aria-checked="$store.shell.styleMarks.cats[k]" type="button" class="context-menu-item context-menu-item--icon" role="menuitemcheckbox"
+                  :class="{ 'context-menu-item--on': $store.shell.styleMarks.cats[k] }"
+                  :disabled="styleMarksBookLocked()"
+                  @click.stop="toggleStyleMarks(k)">
+            <svg class="icon" aria-hidden="true"><use :href="$store.shell.styleMarks.cats[k] ? '/icons.svg#check' : '/icons.svg#square'"/></svg>
+            <span class="dot dot--lg style-mark-dot" :class="'style-mark-dot--' + k" aria-hidden="true"></span>
+            <span x-text="t('styleMarks.kind.' + k)"></span>
+          </button>
+        </template>
+        <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem"
+                @click="styleMarksTipAtCaret()">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#circle-help"/></svg>
+          <span x-text="t('styleMarks.menuTipAtCaret')"></span>
+        </button>
+      </div>
+    </template>
+  </div>
+ </span>
+</span>

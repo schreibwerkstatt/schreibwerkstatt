@@ -10,7 +10,7 @@ test('Chat: Senden-Knopf bündig mit dem Eingabefeld, auch im LanguageTool-Wrapp
   await bootApp(page);
   await selectSeededBook(page);
   await page.evaluate(() => window.__app.togglePlotCard());
-  await page.locator('.card--plot .card-actions button[aria-pressed]').last().click();
+  await page.locator('.card--plot .card-actions button[aria-pressed]:has(use[href="/icons.svg#message-square"])').click();
   const row = page.locator('#plot-chat-card .chat-input-row');
   await expect(row).toBeVisible();
 

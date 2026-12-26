@@ -8,6 +8,7 @@
   <div class="context-menu" x-ref="actionMenu" x-bind="actionMenuPanel()" x-cloak>
     <template x-if="srcMenuSource()">
       <div>
+        <div class="context-menu-header" x-text="srcMenuSource()?.title || $app.t('sources.untitled')"></div>
         <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
                 x-show="srcIsOwner(srcMenuSource())"
                 @click="startEditSource(srcMenuSource())">

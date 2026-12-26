@@ -21,6 +21,10 @@ test('kindForPath: Bereiche, Ausnahmen, Manuskript nicht', () => {
   assert.equal(kindForPath('/draft-figures/1'), 'figuren');
   assert.equal(kindForPath('/content/pages/1'), null, 'Manuskript hat eigenen Anstoss');
   assert.equal(kindForPath('/jobs/lektorat'), null);
+  for (const c of ['chat', 'book-chat', 'research-chat', 'plot-chat', 'ideen-chat']) {
+    assert.equal(kindForPath('/jobs/' + c), 'chat', 'Senden schreibt die Frage: ' + c);
+  }
+  assert.equal(kindForPath('/jobs/book-chat-cache?book_id=1'), null, 'Cache-Wurf ist kein Chat-Write');
   assert.equal(kindForPath('/ideenx'), null);
   assert.equal(kindForPath('/submissions/12'), 'submissions', 'Einreichungen: Mitautoren sehen sie live');
   assert.equal(kindForPath('/submissions/12/5'), 'submissions');

@@ -56,6 +56,7 @@ export const KIND_CARDS = {
   submissions: ['submissions'],
   // Ablage-Leisten (Notebook, Bucheditor) hören selbst auf BOOK_META_CHANGED.
   ablage: [],
+  // Die fünf Chats hören selbst auf BOOK_META_CHANGED (chat/chat-live.js).
   chat: [],
 };
 const ALL_KINDS = Object.keys(KIND_CARDS);

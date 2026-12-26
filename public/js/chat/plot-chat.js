@@ -52,6 +52,7 @@ export const plotChatMethods = {
     },
     scrollElId: 'plot-chat-messages',
     activeJobType: 'plot-chat',
+    cardFlag: 'showPlotCard',
     canOpen: () => !!Alpine.store('nav').selectedBookId,
     sessionsUrl: () => '/chat/sessions/plot/' + Alpine.store('nav').selectedBookId,
     newSessionUrl: '/chat/session/plot',

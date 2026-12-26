@@ -15,8 +15,7 @@
 
 import { sendJson } from '../../utils.js';
 import { normalizeStyleMarkPrefs } from '../../shared/style-analysis.js';
-import { normalizeWritingAids } from '../../shared/writing-aids.js';
-import { setGlobalWritingPrefs, saveBookWritingAids, bookOverrides } from '../../writing-aids.js';
+import { setGlobalWritingPrefs, patchBookWritingAids, bookOverrides } from '../../writing-aids.js';
 
 function _merge(before, patch) {
   return normalizeStyleMarkPrefs({
@@ -32,9 +31,8 @@ export async function saveStyleMarkPrefs(patch) {
   const isReadability = patch && 'readability' in patch;
   const bookId = window.Alpine.store('nav')?.selectedBookId;
   if (bookId && bookOverrides(isReadability ? 'readability' : 'styleMarks')) {
-    const aids = normalizeWritingAids(shell.writingAids);
-    if (isReadability) await saveBookWritingAids(bookId, { ...aids, readability: !!patch.readability });
-    else await saveBookStyleMarkPrefs(bookId, aids, patch);
+    if (isReadability) await patchBookWritingAids(bookId, { set: { readability: !!patch.readability } });
+    else await saveBookStyleMarkPrefs(bookId, patch);
     return;
   }
   await saveGlobalStyleMarkPrefs(patch);
@@ -56,10 +54,8 @@ export async function saveGlobalStyleMarkPrefs(patch) {
   }
 }
 
-/** Stilmarkierungen eines Buchs ändern, dessen Übersteuerung sie schon trägt.
- *  `aids` = ganzer Stand der Übersteuerung dieses Buchs (es muss nicht das
- *  offene sein). Liefert den gespeicherten, normalisierten Stand. */
-export function saveBookStyleMarkPrefs(bookId, aids, patch) {
-  const a = normalizeWritingAids(aids);
-  return saveBookWritingAids(bookId, { ...a, styleMarks: _merge(a.styleMarks, patch) });
+/** Stilmarkierungen eines Buchs ändern, dessen Übersteuerung sie schon trägt
+ *  (es muss nicht das offene sein). Liefert den gespeicherten Stand. */
+export function saveBookStyleMarkPrefs(bookId, patch) {
+  return patchBookWritingAids(bookId, { set: { styleMarks: patch } });
 }

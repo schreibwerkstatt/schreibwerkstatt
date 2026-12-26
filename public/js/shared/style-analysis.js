@@ -143,6 +143,13 @@ export function isTitleBeforeName(text, key, end, names) {
   return _TITLE_GAP.test(gap) && names.has(styleWordKey(next[0]));
 }
 
+/** Schlüssel in der Grossschreibung des Textes («sofa» → «Sofa») oder null, wenn
+ *  die Stelle keine zeigt: klein geschrieben oder Satzanfang. */
+function _capLabel(rk, raw, atSentenceStart) {
+  if (atSentenceStart || raw[0] === raw[0].toLowerCase()) return null;
+  return raw.toLowerCase() === rk ? raw : rk[0].toUpperCase() + rk.slice(1);
+}
+
 /**
  * Stilbefunde eines Textes.
  * @param {string} text  Block-Text (`\n` zwischen Blöcken).
@@ -157,8 +164,10 @@ export function isTitleBeforeName(text, key, end, names) {
  * @param {Function} [opts.repetitionKey]  Grundform-Schlüssel (./repetition-key.js#makeRepetitionKey);
  *   ohne ihn vergleicht die Wiederholung Wortformen. `token` eines Wiederholungs-
  *   Treffers ist dann die Grundform.
- * @returns {Array<{kind:string,rule?:string,start:number,end:number,token?:string,words?:number,distance?:number,after?:boolean,near?:boolean}>}
+ * @returns {Array<{kind:string,rule?:string,start:number,end:number,token?:string,words?:number,distance?:number,after?:boolean,near?:boolean,other?:string,otherStart?:number,otherEnd?:number,label?:string}>}
  *   nach `start` sortiert; `after` = Wiederholungs-Gegenstück steht danach statt davor;
+ *   `other` (nur Wiederholung) = das Gegenstück, wie es im Text steht (Anzeige; `token` ist der Vergleichsschlüssel), `otherStart`/`otherEnd` sein Ort; in einer Kette das nähere;
+ *   `label` (nur Wiederholung) = `token` in lesbarer Schreibweise: gross, wenn eine der beiden Stellen mitten im Satz gross steht;
  *   `near` (nur Wiederholung) = Abstand höchstens REP_NEAR Wörter; ein Wort kann in mehreren Kategorien stehen
  *   (Füllwort und Adverb) — die Darstellung wählt. `rule` nur bei `weak`.
  */
@@ -173,11 +182,11 @@ export function analyzeStyleText(text, opts = {}) {
   const extra = opts.extraStopwords instanceof Set ? opts.extraStopwords : null;
   const repKey = on('repeat') && typeof opts.repetitionKey === 'function' ? opts.repetitionKey : null;
   const ignore = opts.ignoreKeys instanceof Set && opts.ignoreKeys.size ? opts.ignoreKeys : null;
-  const sentStarts = repKey ? sentenceStartOffsets(text) : null;
+  const sentStarts = on('repeat') ? sentenceStartOffsets(text) : null;
 
   // Ein Wort-Scan für Füllwort, Adverb und Wiederholung — dieselbe Schleife
   // wie computeStyleStats.
-  const lastSeen = new Map();   // Schlüssel → { wordIdx, start, end, hit|null, marked }
+  const lastSeen = new Map();   // Schlüssel → { wordIdx, start, end, cap, hit|null, marked }
   const re = new RegExp(STYLE_WORD_RE.source, 'gu');
   let wordIdx = 0;
   let m;
@@ -193,24 +202,26 @@ export function analyzeStyleText(text, opts = {}) {
       const rk = repKey ? repKey(w, raw, sentStarts.has(start)) : w;
       if (ignore && ignore.has(rk)) { wordIdx++; continue; }   // vom User ignoriert
       const prev = lastSeen.get(rk);
+      const cap = _capLabel(rk, raw, sentStarts.has(start));
       if (prev && _isRepetitionFigure(wordIdx - prev.wordIdx, text.slice(prev.end, start))) {
         // Figur: keine Marke; eine spätere Wiederholung zählt ab dem zweiten Glied.
-        lastSeen.set(rk, { wordIdx, start, end, hit: null, marked: true });
+        lastSeen.set(rk, { wordIdx, start, end, cap, hit: null, marked: true });
       } else if (prev && wordIdx - prev.wordIdx <= repWindow) {
         const distance = wordIdx - prev.wordIdx;
         const near = distance <= REP_NEAR;
+        const label = cap || prev.cap || rk;
         if (!prev.marked) {
           // Die frühere Stelle zeigt nach vorn: ihr Gegenstück steht danach.
-          hits.push({ kind: 'repeat', start: prev.start, end: prev.end, token: rk, distance, after: true, near });
-        } else if (near && prev.hit) {
-          // Mitten in einer Kette: nah, sobald ein Nachbar nah ist.
-          prev.hit.near = true;
+          hits.push({ kind: 'repeat', start: prev.start, end: prev.end, token: rk, distance, after: true, near, other: raw, otherStart: start, otherEnd: end, label });
+        } else if (prev.hit && distance < prev.hit.distance) {
+          // Mitten in einer Kette zählt das nähere Gegenstück.
+          Object.assign(prev.hit, { distance, after: true, near, other: raw, otherStart: start, otherEnd: end });
         }
-        const hit = { kind: 'repeat', start, end, token: rk, distance, near };
+        const hit = { kind: 'repeat', start, end, token: rk, distance, near, other: text.slice(prev.start, prev.end), otherStart: prev.start, otherEnd: prev.end, label };
         hits.push(hit);
-        lastSeen.set(rk, { wordIdx, start, end, hit, marked: true });
+        lastSeen.set(rk, { wordIdx, start, end, cap, hit, marked: true });
       } else {
-        lastSeen.set(rk, { wordIdx, start, end, hit: null, marked: false });
+        lastSeen.set(rk, { wordIdx, start, end, cap, hit: null, marked: false });
       }
     }
     wordIdx++;

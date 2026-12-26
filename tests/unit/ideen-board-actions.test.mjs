@@ -34,7 +34,7 @@ const { selectionState, selectionMethods } = await import('../../public/js/selec
 
 function card(ideen, extra = {}) {
   return {
-    ideen, laneOrder: [], stages: ['offen', 'in_arbeit', 'erledigt', 'verworfen'], autoCheckOn: true,
+    ideen, laneOrder: [], stages: ['offen', 'in_arbeit', 'erledigt', 'verworfen'],
     rewrittenIds: [], busy: false, loading: false, errorMessage: '', _memos: {}, _busyHold: 0,
     _historyGroup: null, recs: [], newContent: '', newLaneKey: 'book:0',
     ...selectionState(), ...selectionMethods,

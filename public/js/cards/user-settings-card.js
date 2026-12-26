@@ -39,6 +39,8 @@ export function registerUserSettingsCard() {
     userSettingsDefaultBuchtyp: '',
     userSettingsFocusGranularity: 'paragraph',
     userSettingsNameAutocomplete: false,
+    // Auto-Erledigt-Check der Ideen (app_users.ideen_auto_check, Default an).
+    userSettingsIdeenAutoCheck: true,
     userSettingsShortcutHints: true,
     userSettingsStyleMarks: normalizeStyleMarkPrefs(null),
     // Bücher, in denen Schreibhilfen übersteuert sind (GET /me/books/writing-aids):

@@ -285,10 +285,11 @@ export const rechercheBoardMethods = {
   isFilteredEmpty() {
     return !this.loading && !this.errorMessage && this.items.length === 0 && this.hasBestand();
   },
+  archivedCount() { return this.researchTotals?.archived || 0; },
   // Nur das ausgeblendete Archiv hält die Liste leer (kein Filter aktiv).
   onlyArchivedHidden() {
     return !this.showArchived && !this._rechercheFiltersActive()
-      && (this.researchTotals?.archived || 0) > 0;
+      && this.archivedCount() > 0;
   },
   showArchivedNow() { this.showArchived = true; return this.applyFilters(); },
   countLabel() {
@@ -398,10 +399,12 @@ export const rechercheBoardMethods = {
   // Schalter die Liste neu. Gemerkt pro Buch über RECHERCHE_FILTER_SCOPES.
   viewMenuSpec() {
     const t = (k, p) => window.__app.t(k, p);
-    return {
-      tip: t('recherche.view.tip'),
-      items: [{ kind: 'toggle', key: 'archived', on: this.showArchived, label: t('recherche.filter.showArchived'),
-        toggle: () => { this.showArchived = !this.showArchived; this._archivedByJump = false; this.applyFilters(); } }],
-    };
+    const items = [];
+    const n = this.archivedCount();
+    if (this.showArchived || n > 0) {
+      items.push({ kind: 'toggle', key: 'archived', on: this.showArchived, label: t('recherche.filter.showArchived', { n }),
+        toggle: () => { this.showArchived = !this.showArchived; this._archivedByJump = false; this.applyFilters(); } });
+    }
+    return { tip: t('recherche.view.tip'), items };
   },
 };

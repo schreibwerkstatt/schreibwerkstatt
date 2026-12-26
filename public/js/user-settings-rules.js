@@ -112,10 +112,8 @@ export const rulesMethods = {
   // Wort in diesem Buch wieder als Wiederholung markieren.
   async _enableRepeatWord(row) {
     this.userSettingsError = '';
-    const o = this._bookWritingAids().find(x => x.bookId === Number(row.book_id));
-    if (!o) return;
     try {
-      const saved = await setRepeatIgnored(row.book_id, row.word, false, o.aids);
+      const saved = await setRepeatIgnored(row.book_id, row.word, false);
       this.userSettingsWritingAids = (this.userSettingsWritingAids || []).map(x =>
         String(x.book_id) === String(row.book_id) ? { ...x, writing_aids: saved } : x);
     } catch (e) {
@@ -137,9 +135,7 @@ export const rulesMethods = {
         if (clean) this._markGeneralClean();
         return;
       }
-      const o = this._styleMarkOverrides().find(x => x.bookId === Number(row.book_id));
-      if (!o) return;
-      const saved = await saveBookStyleMarkPrefs(row.book_id, o.aids, patch);
+      const saved = await saveBookStyleMarkPrefs(row.book_id, patch);
       this.userSettingsWritingAids = (this.userSettingsWritingAids || []).map(x =>
         String(x.book_id) === String(row.book_id) ? { ...x, writing_aids: saved } : x);
     } catch (e) {

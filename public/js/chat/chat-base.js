@@ -10,6 +10,7 @@ import { toolLogMethods } from './tool-log-methods.js';
 import { makeDraftMethod, makeToggleMethod } from './chat-draft.js';
 import { uuid } from '../utils/uuid.js';
 import { addChatAdapters } from './chat-adapters.js';
+import { addChatLive } from './chat-live.js';
 import { chatRenderMethods } from './chat-render-methods.js';
 import { scrollChatToBottom } from './chat-scroll.js';
 
@@ -324,6 +325,8 @@ export function makeChatMethods(cfg) {
       await startNewSession.call(this);
     } else if (!this[p.sessionId]) {
       await loadSession.call(this, this[p.sessions][0].id);
+    } else {
+      await m[`_sync${L}Shown`].call(this); // seit dem Schliessen anderswo weitergeführt?
     }
     this.$nextTick(() => scrollToBottom.call(this));
   }
@@ -519,6 +522,7 @@ export function makeChatMethods(cfg) {
   };
   // Adapter der Fragmente (Sitzungsliste, Senden-/Stopp-Knopf) + «Erneut fragen».
   addChatAdapters(m, cfg);
+  addChatLive(m, cfg, { props: p, gen, shownSession, loadSessions, loadSession, runningInQueue });
   // Feedback (Daumen hoch/runter) an einer Assistant-Antwort — alle Chats.
   // Erneuter Klick auf denselben Daumen nimmt es zurück. Optimistisch gesetzt,
   // bei Fehler zurückgerollt; Auswertung im Admin-Usage (db/chat-quality.js).

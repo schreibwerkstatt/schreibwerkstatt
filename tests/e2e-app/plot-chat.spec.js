@@ -58,7 +58,7 @@ test('Plot-Chat: Vorschläge einzeln übernehmen, Undo, Akt-Bezug blockiert bis 
   });
 
   // Chat-Karte öffnen (Toggle am Ende der Kopf-Aktionen der Plot-Karte).
-  await page.locator('.card--plot .card-actions button[aria-pressed]').last().click();
+  await page.locator('.card--plot .card-actions button[aria-pressed]:has(use[href="/icons.svg#message-square"])').click();
   await expect(page.locator('#plot-chat-card')).toBeVisible();
   await expect(page.locator('#plot-chat-card .plot-chat-input')).toBeVisible();
   // Das Öffnen legt asynchron eine Session an und leert dabei den Verlauf — erst
@@ -123,7 +123,7 @@ test('Plot-Chat: Senden-Knopf wird im Lauf zum Stopp-Knopf und bricht den Job de
   await bootApp(page);
   await selectSeededBook(page);
   await openPlot(page);
-  await page.locator('.card--plot .card-actions button[aria-pressed]').last().click();
+  await page.locator('.card--plot .card-actions button[aria-pressed]:has(use[href="/icons.svg#message-square"])').click();
   await page.waitForFunction(() => window.Alpine.$data(document.querySelector('.card--plot')).plotChatSessionId != null);
 
   const sendBtn = page.locator('#plot-chat-card .chat-send-btn');
@@ -163,7 +163,7 @@ test('Plot-Chat: Beat-Beziehung — blockiert bis der neue Beat übernommen ist,
     const body = route.request().postDataJSON();
     await route.fulfill({ json: { proposal: body.action === 'applied' ? { applied_at: new Date().toISOString(), applied_id: body.applied_id } : {} } });
   });
-  await page.locator('.card--plot .card-actions button[aria-pressed]').last().click();
+  await page.locator('.card--plot .card-actions button[aria-pressed]:has(use[href="/icons.svg#message-square"])').click();
   await page.waitForFunction(() => window.Alpine.$data(document.querySelector('.card--plot')).plotChatSessionId != null);
   await plotData(page, `
     d.plotChatMessages = [{ id: 987655, role: 'assistant', content: 'Setup braucht Payoff.', context_info: { mode: 'plot', proposals: [
@@ -214,7 +214,7 @@ test('Plot-Chat: Prüfpunkt als Idee — eigene Karte neben den Board-Vorschläg
     patched.push(body);
     await route.fulfill({ json: { proposal: body.action === 'applied' ? { applied_at: new Date().toISOString(), applied_id: body.applied_id } : {} } });
   });
-  await page.locator('.card--plot .card-actions button[aria-pressed]').last().click();
+  await page.locator('.card--plot .card-actions button[aria-pressed]:has(use[href="/icons.svg#message-square"])').click();
   await page.waitForFunction(() => window.Alpine.$data(document.querySelector('.card--plot')).plotChatSessionId != null);
   await plotData(page, `
     d.plotChatMessages = [{ id: 987656, role: 'assistant', content: 'Tat 2006.', context_info: { mode: 'plot', proposals: [

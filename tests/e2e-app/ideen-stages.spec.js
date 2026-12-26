@@ -1,6 +1,6 @@
 // Ideen-Stufen pro Buch gegen die ECHTE App (docs/ideen-board.md, „Stufen pro
-// Buch"): Spaltenzahl des Rasters, angebotene Stufen-Knoepfe, Umschalten ueber
-// den Schalter „Spalten" — und dass eine Idee in einer abgeschalteten Stufe
+// Buch"): Spaltenzahl des Rasters, angebotene Stufen-Knoepfe, Umschalten in
+// den Bucheinstellungen — und dass eine Idee in einer abgeschalteten Stufe
 // ihre Spalte behaelt.
 //
 // Hier und nicht im Unit-Test, weil die Spaltenzahl eine Layout-Aussage ist
@@ -24,7 +24,7 @@ async function gridColumnCount(board) {
   return board.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length);
 }
 
-test('ideen-stages: zwei Stufen → zwei Spalten, Zuschalten ueber „Spalten", belegte Stufe bleibt', async ({ page }) => {
+test('ideen-stages: zwei Stufen → zwei Spalten, Umschalten in den Bucheinstellungen, belegte Stufe bleibt', async ({ page }) => {
   await bootApp(page);
   const bookId = await selectSeededBook(page);
   const ideeIds = [];
@@ -70,33 +70,34 @@ test('ideen-stages: zwei Stufen → zwei Spalten, Zuschalten ueber „Spalten", 
     };
     await expectStageTargets(['Erledigt']);
 
-    // Zuschalten ueber das Ansichts-Menue der Filterleiste. Ohne die Stufe
-    // `verworfen` bietet es auch das Einblenden der Verworfenen nicht an.
-    const toggle = card.locator('.view-menu-toggle');
-    const stagesMenu = card.locator('.view-menu-panel');
-    const stageItem = (label) => stagesMenu.locator('[role="menuitemcheckbox"]', { hasText: label });
-    await toggle.click();
-    await expect(stagesMenu).toBeVisible();
-    await expect(stageItem('Verworfene anzeigen')).toBeHidden();
-    await stageItem('In Arbeit').click();
-    await expect(stageItem('In Arbeit')).toHaveAttribute('aria-checked', 'true');
-    // Schalter halten das Menue offen — der naechste Schalter ist einen Klick entfernt.
-    await expect(stagesMenu).toBeVisible();
+    // Umgeschaltet wird in den Bucheinstellungen (Reiter «Status & Ziele»), nicht
+    // im Ansichts-Menue: ohne Erledigte/Verworfene hat das gar keinen Eintrag.
+    await expect(card.locator('.view-menu-toggle')).toBeHidden();
+    const toggleStage = async (label, on) => {
+      await page.evaluate(async () => {
+        const { openBookSettingsTab } = await import('/js/book/book-settings/open-tab.js');
+        await openBookSettingsTab('goals');
+      });
+      const settings = page.locator('.card--book-settings');
+      const sw = settings.getByRole('switch', { name: label });
+      await expect(sw).toHaveAttribute('aria-checked', String(!on));
+      await sw.click();
+      await expect(sw).toHaveAttribute('aria-checked', String(on));
+      await settings.locator('[data-hotkey="save"]').click();
+      await expect(settings.locator('.card-header .card-form-saved')).toBeVisible();
+      await page.evaluate((id) => { location.hash = `#book/${id}/ideen`; }, bookId);
+      await expect(board).toBeVisible();
+    };
+    await toggleStage('In Arbeit', true);
     await expect(card.locator('.ideen-board-head-col')).toHaveCount(3);
     expect(await gridColumnCount(board)).toBe(4);
-    await page.keyboard.press('Escape');
-    await expect(stagesMenu).toBeHidden();
     await expectStageTargets(['In Arbeit', 'Erledigt']);
 
     // Idee in „In Arbeit", dann Stufe wieder abschalten: die Spalte bleibt,
     // markiert, und bietet sich nicht mehr als Ziel an.
     await setStage('In Arbeit');
     await expect(card.locator(`[data-idee-status-cell="in_arbeit"] [data-idee-card-id="${idee.id}"]`)).toHaveCount(1);
-    if (!(await stagesMenu.isVisible())) await toggle.click();
-    await stageItem('In Arbeit').click();
-    await expect(stageItem('In Arbeit')).toHaveAttribute('aria-checked', 'false');
-    await page.keyboard.press('Escape');
-    await expect(stagesMenu).toBeHidden();
+    await toggleStage('In Arbeit', false);
     await expect(card.locator('.ideen-board-head-col--inactive')).toHaveCount(1);
     await expect(card.locator('.ideen-board-head-col')).toHaveCount(3);
     await expectStageTargets(['Offen', 'Erledigt']);
@@ -108,5 +109,25 @@ test('ideen-stages: zwei Stufen → zwei Spalten, Zuschalten ueber „Spalten", 
   } finally {
     await putStages(page, bookId, ALL);
     await page.evaluate((ids) => Promise.all(ids.map(id => fetch(`/ideen/${id}`, { method: 'DELETE' }))), ideeIds);
+  }
+});
+
+test('ideen-auto-check: Schalter steht in «Profil & Einstellungen» und bleibt gespeichert', async ({ page }) => {
+  await bootApp(page);
+  await selectSeededBook(page);
+  const read = () => page.evaluate(() => fetch('/me/settings').then(r => r.json()).then(d => d.ideen_auto_check));
+  expect(await read()).toBe(true);
+  try {
+    await page.evaluate(() => window.__app.toggleUserSettingsCard());
+    const card = page.locator('[x-data="userSettingsCard"]');
+    const sw = card.getByRole('switch', { name: 'Offene Ideen nach dem Speichern prüfen' });
+    await expect(sw).toHaveAttribute('aria-checked', 'true');
+    await sw.click();
+    await card.locator('[data-hotkey="save"]').click();
+    await expect.poll(read).toBe(false);
+  } finally {
+    await page.evaluate(() => fetch('/me/settings', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ideen_auto_check: true }),
+    }));
   }
 });

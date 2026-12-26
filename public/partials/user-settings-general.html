@@ -130,6 +130,15 @@
             <p class="card-form-field-note" x-text="$app.t('profile.dailyGoalHint')"></p>
           </div>
         </div>
+
+        <!-- Auto-Erledigt-Check der Ideen (docs/ideen-board.md § 3b): löst KI-Läufe aus. -->
+        <div class="card-form-row card-form-row--full">
+          <div class="card-form-field">
+            <div x-data="toggleSwitch({ label: () => $app.t('ideenBoard.autoCheck.label') })"
+                 x-modelable="value" x-model="userSettingsIdeenAutoCheck"></div>
+            <p class="card-form-field-note" x-text="$app.t('ideenBoard.autoCheck.hint')"></p>
+          </div>
+        </div>
       </section>
 
       <section class="settings-section">

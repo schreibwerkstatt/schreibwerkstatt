@@ -5,6 +5,7 @@
 import { bookSettingsMethods } from '../book/book-settings.js';
 import { CITATION_DEFAULTS, XREF_DEFAULTS } from '../book/book-settings/citation.js';
 import { emptyWritingAidsForm } from '../book/book-settings/writing-aids.js';
+import { ideenStagesForm } from '../book/book-settings/ideen-stages.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { EVT } from '../events.js';
 import { CARD_REQUEST } from './card-request.js';
@@ -117,6 +118,12 @@ export function registerBookSettingsCard() {
     aidsSaving: false,
     aidsSaved: false,
     aidsError: '',
+    // Stufen des Ideen-Boards (Reiter «Status & Ziele») — book-settings/ideen-stages.js.
+    bookIdeenStages: ideenStagesForm(),
+    bookIdeenStagesLoaded: false,
+    ideenStagesSaving: false,
+    ideenStagesSaved: false,
+    ideenStagesError: '',
     // Sharing: Access-Liste + Invite-Form.
     bookAccessList: [],
     bookAccessLoading: false,
@@ -367,6 +374,9 @@ export function registerBookSettingsCard() {
           bookAids: emptyWritingAidsForm(),
           bookAidsLoaded: false,
           aidsError: '',
+          bookIdeenStages: ideenStagesForm(),
+          bookIdeenStagesLoaded: false,
+          ideenStagesError: '',
         }),
         resetStateView: {
           bookSettingsSaved: false,
@@ -397,6 +407,7 @@ export function registerBookSettingsCard() {
           researchError: '',
           schulError: '',
           aidsError: '',
+          ideenStagesError: '',
           exposeError: '',
           pubError: '',
         },

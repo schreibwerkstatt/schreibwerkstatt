@@ -18,6 +18,10 @@ async function expectMenuFor(page, row, actionKey) {
   await row.click({ button: 'right' });
   await expect(menu).toHaveCount(1);
   await expect(menu.locator('.context-menu-item').first()).toBeVisible();
+  // Titel = Name der Zeile, auf die die Einträge wirken (DESIGN.md «Context-Menu»).
+  const title = (await menu.locator('.context-menu-header:visible').first().innerText()).trim();
+  expect(title.length).toBeGreaterThan(0);
+  expect((await row.innerText()).toLowerCase()).toContain(title.toLowerCase());
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
 

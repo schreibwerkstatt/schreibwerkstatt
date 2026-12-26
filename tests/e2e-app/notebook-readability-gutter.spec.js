@@ -133,7 +133,7 @@ test('Lesbarkeit je Absatz: Klick auf einen Streifen setzt den Caret in den näc
 test('Lesbarkeit je Absatz: Sprung findet den nächsten schwachen Absatz auch ausserhalb des Sichtbands', async ({ page }) => {
   await enterNotebookEdit(page);
   // Ein schwacher Absatz oben, der nächste erst nach 40 unauffälligen — weit
-  // ausserhalb von Fenster ±200 px, also nicht in den Blöcken des Sichtbands.
+  // ausserhalb von Fenster ± eine Fensterhöhe, also nicht in den Blöcken des Sichtbands.
   const paras = [BAD, ...Array.from({ length: 40 }, () => OK), BAD];
   await page.evaluate(({ sel, html }) => {
     const root = document.querySelector(sel);
@@ -156,4 +156,47 @@ test('Lesbarkeit je Absatz: Sprung findet den nächsten schwachen Absatz auch au
     const ps = [...document.querySelectorAll(`${sel} > p`)];
     return ps.findIndex((p) => p === a || p.contains(a));
   }, EDIT_SEL)).toBe(paras.length - 1);
+});
+
+test('Lesbarkeit je Absatz: Tooltip steht bei der Maus, auch wenn der Absatz oben aus dem Fenster ragt', async ({ page }) => {
+  await enterNotebookEdit(page);
+  await page.evaluate(({ sel, html }) => {
+    const root = document.querySelector(sel);
+    root.innerHTML = html;
+    root.dispatchEvent(new Event('input', { bubbles: true }));
+    const shell = window.Alpine.store('shell');
+    shell.styleMarks = { ...shell.styleMarks, enabled: false, readability: true };
+    // Mitte des sehr hohen Absatzes ins Bild: Anfang und Ende liegen ausserhalb.
+    root.querySelector('p').scrollIntoView({ block: 'center' });
+  }, { sel: EDIT_SEL, html: `<p>${Array(30).fill(BAD).join(' ')}</p><p>${OK}</p>` });
+
+  // Sichtbarer Teil des Streifens (die Schicht clippt ihn).
+  const visible = () => page.evaluate((sel) => {
+    const layer = document.querySelector(sel).parentElement.querySelector('.page-editor-readability-layer');
+    const s = layer.querySelector('.readability-stripe')?.getBoundingClientRect();
+    if (!s) return null;
+    const l = layer.getBoundingClientRect();
+    return { x: s.left + s.width / 2, stripeTop: s.top,
+      top: Math.max(s.top, l.top, 0), bottom: Math.min(s.bottom, l.bottom, window.innerHeight) };
+  }, EDIT_SEL);
+  await expect.poll(async () => (await visible())?.stripeTop ?? 0, { timeout: 5000 }).toBeLessThan(0);
+  const v = await visible();
+  const tip = page.locator('.tip-layer.tip-visible');
+  const gapTo = async (y) => {
+    const b = await tip.boundingBox();
+    return b ? y - (b.y + b.height) : null;
+  };
+  const near = async (y) => {
+    await expect.poll(() => gapTo(y), { message: `Tooltip knapp über der Maus (y=${y})` }).toBeGreaterThanOrEqual(0);
+    expect(await gapTo(y)).toBeLessThanOrEqual(20);
+  };
+
+  const y1 = Math.round(v.top + (v.bottom - v.top) * 0.4);
+  const y2 = Math.round(v.top + (v.bottom - v.top) * 0.8);
+  await page.mouse.move(v.x, y1);
+  await expect(tip).toBeVisible();
+  await near(y1);
+  // Dem Zeiger entlang des Streifens folgen, nicht am Eintrittspunkt kleben.
+  await page.mouse.move(v.x, y2);
+  await near(y2);
 });

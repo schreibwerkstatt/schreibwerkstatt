@@ -71,12 +71,50 @@ function tipText(r, level, app) {
   });
 }
 
+/** Alle schwer lesbaren Absätze des Abschnitts in Leserichtung (nicht nur das
+ *  Sichtband): Klick-Sprung und Zähler im «Stil»-Menü. */
+function weakParagraphs(editEl, app) {
+  const language = bookLanguage(app);
+  const runs = collectStyleRuns(Array.from(editEl.children));
+  return runs.blocks
+    .map(b => ({ el: b.el, text: runs.text.slice(b.start, b.end) }))
+    .filter(({ el, text }) => {
+      const level = readabilityLevel(blockReadability(el, text, language), language);
+      return level === 'warn' || level === 'bad';
+    })
+    .map(b => b.el);
+}
+
 export const readabilityGutterMethods = {
+  /** Anzahl schwer lesbarer Absätze im Abschnitt (0, wenn die Ampel aus ist). */
+  weakParagraphCount() {
+    const app = editorHost();
+    const editEl = editorEl();
+    return editEl && readabilityGutterActive(app) ? weakParagraphs(editEl, app).length : 0;
+  },
+
+  /** «Stil»-Menü: nächster schwer lesbarer Absatz nach dem Caret. */
+  jumpToWeakParagraphFromCaret() {
+    const node = window.getSelection()?.focusNode;
+    const el = node?.nodeType === 1 ? node : node?.parentElement;
+    return this.jumpToNextWeakParagraph(el && editorEl()?.contains(el) ? el : null);
+  },
+
   // Event-Handler (in init() der Notebook-Karte verdrahtet): `detail.blocks` =
   // [{ el, text }] des Sichtbands. Leere Liste = Stilmarkierungen abgeschaltet.
   _onStyleMarksUpdated(e) {
     this._readabilityBlocks = e?.detail?.blocks || [];
     this._renderReadabilityGutter();
+  },
+
+  // Scroll im Editor (init() der Notebook-Karte): die Schicht liegt über dem
+  // Editor und scrollt nicht mit, darum wandert die Spur im selben Frame nach.
+  // Neu gezeichnet wird erst mit dem nächsten Band der Stilmarkierungen.
+  _onReadabilityScroll(e) {
+    const editEl = e.target;
+    if (!editEl?.matches?.(NORMAL_SELECTOR)) return;
+    const track = layerFor(editEl)?.firstElementChild;
+    if (track) track.style.transform = `translateY(${this._readabilityScrollTop - editEl.scrollTop}px)`;
   },
 
   // Delegierter Klick (init() der Notebook-Karte): Klick auf einen Streifen
@@ -111,7 +149,9 @@ export const readabilityGutterMethods = {
 
     const editRect = editEl.getBoundingClientRect();
     const language = bookLanguage(app);
-    const frag = document.createDocumentFragment();
+    const track = document.createElement('div');
+    track.className = 'readability-track';
+    this._readabilityScrollTop = editEl.scrollTop;
     for (const { el, text } of blocks) {
       if (!el?.isConnected || !editEl.contains(el)) continue;
       const r = blockReadability(el, text, language);
@@ -124,10 +164,11 @@ export const readabilityGutterMethods = {
       s.style.top = (rect.top - editRect.top) + 'px';
       s.style.height = rect.height + 'px';
       s.dataset.tip = tipText(r, level, app);
+      s.dataset.tipAt = 'pointer'; // Streifen ist absatzhoch: Tooltip zur Maus
       _stripeBlock.set(s, el);
-      frag.appendChild(s);
+      track.appendChild(s);
     }
-    layer.replaceChildren(frag);
+    layer.replaceChildren(track);
   },
 
   /** Caret an den Anfang des nächsten schwachen Absatzes nach `fromEl` (am
@@ -140,15 +181,7 @@ export const readabilityGutterMethods = {
     const app = editorHost();
     const editEl = editorEl();
     if (!editEl || !readabilityGutterActive(app)) return null;
-    const language = bookLanguage(app);
-    const runs = collectStyleRuns(Array.from(editEl.children));
-    const weak = runs.blocks
-      .map(b => ({ el: b.el, text: runs.text.slice(b.start, b.end) }))
-      .filter(({ el, text }) => {
-        const level = readabilityLevel(blockReadability(el, text, language), language);
-        return level === 'warn' || level === 'bad';
-      })
-      .map(b => b.el);
+    const weak = weakParagraphs(editEl, app);
     if (!weak.length) return null;
     const next = fromEl
       ? weak.find(el => el !== fromEl && (fromEl.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING))

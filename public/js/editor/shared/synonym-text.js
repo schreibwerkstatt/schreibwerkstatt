@@ -149,12 +149,16 @@ export function synonymRangeHolds(range, word) {
 
 /** Tastatur im offenen Picker. Der Fokus bleibt im Editor; nur diese Tasten
  *  gehören dem Picker: ↑/↓ wandern zyklisch durch alle Einträge (Thesaurus,
- *  dann KI), Enter übernimmt den gewählten (ohne Wahl bleibt Enter ein
- *  Zeilenumbruch), Escape schliesst. `count` = Anzahl Einträge, `active` =
+ *  «Weitere …», dann KI), Enter übernimmt den gewählten (ohne Wahl bleibt Enter ein
+ *  Zeilenumbruch), Escape schliesst. Gehaltenes Enter (`repeat`) schluckt der
+ *  Picker mit `none`: nach «Weitere …» steht die Wahl auf einem Wort, das der
+ *  User nie bestätigt hat. Ebenso das Kürzel selbst, gehalten oder doppelt
+ *  gedrückt: der Picker zeigt das Wort schon. `count` = Anzahl Einträge, `active` =
  *  gewählter Index oder -1. Liefert `{ action, index? }` oder null (Taste
  *  gehört dem Editor). */
 export function synonymPickerKey(e, { count, active }) {
   if (!e || e.isComposing) return null;
+  if (isSynonymHotkey(e)) return { action: 'none' };
   if (e.altKey || e.ctrlKey || e.metaKey) return null;
   if (e.key === 'Escape') return { action: 'close' };
   if (e.shiftKey) return null;
@@ -164,8 +168,29 @@ export function synonymPickerKey(e, { count, active }) {
     if (active < 0) return { action: 'move', index: down ? 0 : count - 1 };
     return { action: 'move', index: (active + (down ? 1 : count - 1)) % count };
   }
-  if (e.key === 'Enter' && active >= 0 && active < count) return { action: 'apply', index: active };
+  if (e.key === 'Enter' && active >= 0 && active < count) {
+    return e.repeat ? { action: 'none' } : { action: 'apply', index: active };
+  }
   return null;
+}
+
+const _jobClaims = new Map(); // Schlüssel → Anzahl offener Anfragen
+
+/** Meldet eine Anfrage an den KI-Job von `key` (Wort + Satz + Stelle) an. Der
+ *  Server gibt gleichen Anfragen denselben laufenden Job; bricht die ältere ab,
+ *  darf sie ihn nicht löschen, solange eine neuere darauf wartet. Liefert die
+ *  Freigabe: sie gibt true zurück, wenn niemand sonst den Job braucht, und wirkt
+ *  einmal. */
+export function claimSynonymJob(key) {
+  _jobClaims.set(key, (_jobClaims.get(key) || 0) + 1);
+  let open = true;
+  return () => {
+    if (!open) return false;
+    open = false;
+    const left = _jobClaims.get(key) - 1;
+    if (left > 0) _jobClaims.set(key, left); else _jobClaims.delete(key);
+    return left <= 0;
+  };
 }
 
 // ── Vorschlagslisten ──────────────────────────────────────────────────────
@@ -229,14 +254,39 @@ export function visibleSynonymGroups(groups, maxWords = THES_WORDS_MAX) {
 
 const _entryWord = (el) => (el?.querySelector?.('.synonym-word')?.textContent || '').trim().toLocaleLowerCase();
 const PICKER_SECTION_SEL = '.synonym-picker-section';
+const MORE_CLASS = 'synonym-more';
+
+/** Was ↑/↓ im Picker erreicht, in Bildschirm-Reihenfolge: alle Wörter und der
+ *  Knopf «Weitere Bedeutungen anzeigen», solange er sichtbar ist. */
+export function synonymPickerEntries(pickerEl) {
+  if (!pickerEl) return [];
+  return [...pickerEl.querySelectorAll(`.synonym-entry, .${MORE_CLASS}`)]
+    .filter(el => !isSynonymMore(el) || el.getClientRects().length > 0);
+}
+
+/** Reihenfolge der Sektionen: bei Grundform-Treffern (`lemma`: «zeigen» zu
+ *  «zeigte») stehen die passend gebeugten KI-Vorschläge oben, sonst der
+ *  Thesaurus. Verschiebt den DOM-Knoten, damit ↑/↓ und Tab der Ansicht folgen. */
+export function orderSynonymSections(pickerEl, aiFirst) {
+  const thes = pickerEl?.querySelector('[data-source="thesaurus"]');
+  const ai = pickerEl?.querySelector('[data-source="ai"]');
+  if (!thes || !ai) return;
+  const [first, second] = aiFirst ? [ai, thes] : [thes, ai];
+  if (first.nextElementSibling !== second) second.parentNode.insertBefore(first, second);
+}
+
+/** Der Knopf «Weitere Bedeutungen anzeigen»? Nach Enter darauf rückt die Wahl
+ *  auf das erste neue Wort: es steht an der Stelle des Knopfs. */
+export const isSynonymMore = (el) => !!el?.classList?.contains(MORE_CLASS);
 
 /** Merkt sich den per ↑/↓ gewählten Picker-Eintrag (Wort + Sektion) und
  *  liefert eine Funktion, die ihn nach dem Neuzeichnen unter `entries`
  *  wiederfindet: dasselbe Wort (Schreibung egal, wie withoutDuplicates),
  *  bevorzugt in derselben Sektion — ist es aus der KI-Liste gefallen, steht es
- *  jetzt im Thesaurus. Ohne Wahl oder Treffer: null. Web-App und
+ *  jetzt im Thesaurus. Der Knopf «Weitere …» bleibt der Knopf. Ohne Wahl oder Treffer: null. Web-App und
  *  Mac-Controller teilen das. */
 export function rememberSynonymEntry(el) {
+  if (isSynonymMore(el)) return (entries) => entries.find(isSynonymMore) || null;
   const word = _entryWord(el);
   const section = el?.closest?.(PICKER_SECTION_SEL) || null;
   return (entries) => {
@@ -257,13 +307,21 @@ function _blockOf(range, root) {
   return root || block || node;
 }
 
-// Text des Blocks vor der Range-Start-Position, gleich normalisiert wie der
-// Volltext (Whitespace kollabiert, führender Whitespace weg).
-function _prefixText(range, block) {
-  const pre = document.createRange();
-  pre.selectNodeContents(block);
-  pre.setEnd(range.startContainer, range.startOffset);
-  return pre.toString().replace(/\s+/g, ' ').trimStart();
+// Text einer Range mit kollabiertem Whitespace. Zeilenumbrüche und verschachtelte
+// Blöcke (Unterliste) trennen Wörter: `textContent` klebte sie zusammen.
+function _spacedText(range) {
+  const frag = range.cloneContents();
+  for (const el of frag.querySelectorAll(`br, ${BLOCK_SEL}`)) { el.before(' '); el.after(' '); }
+  return frag.textContent.replace(/\s+/g, ' ');
+}
+
+// Text des Blocks bzw. nur der Teil vor der Range-Start-Position, beide gleich
+// normalisiert (führender Whitespace weg).
+function _blockText(block, until = null) {
+  const r = document.createRange();
+  r.selectNodeContents(block);
+  if (until) r.setEnd(until.startContainer, until.startOffset);
+  return _spacedText(r).trimStart();
 }
 
 /** Satz-Kontext um die Range: `{ satz, wortOffset, sentenceStart }`.
@@ -271,10 +329,10 @@ function _prefixText(range, block) {
  *  Server markiert damit das gemeinte Vorkommen statt des ersten gleichen. */
 export function synonymContext(range, wort, root) {
   const block = _blockOf(range, root);
-  const full = (block?.textContent || '').replace(/\s+/g, ' ').trim();
+  const full = block ? _blockText(block).trimEnd() : '';
   if (!full) return { satz: wort, wortOffset: 0, sentenceStart: true };
   let prefix = null;
-  try { prefix = _prefixText(range, block); } catch { /* Fallback via indexOf */ }
+  try { prefix = _blockText(block, range); } catch { /* Fallback via indexOf */ }
   let offset = prefix != null ? prefix.length : -1;
   if (offset < 0 || offset > full.length) offset = full.indexOf(wort);
   if (offset < 0) return { satz: windowAround(full, 0, 0, SENTENCE_MAX), wortOffset: null, sentenceStart: false };
@@ -293,6 +351,73 @@ export function isSynonymHotkey(e) {
     && (e.key || '').toLowerCase() === 's');
 }
 
+// Text-Knoten als ein String, mit Rückweg von der Position zum Knoten.
+function _textRun(nodes) {
+  const parts = [];
+  let text = '';
+  for (const node of nodes) {
+    parts.push({ node, from: text.length });
+    text += node.data;
+  }
+  return { text, parts };
+}
+
+// Range über [start, end) eines _textRun. Der Anfang liegt im Knoten des ersten,
+// das Ende im Knoten des letzten Zeichens, nie an der Kante des Nachbarn: sonst
+// landete der Ersatz neben statt in der Formatierung.
+function _runRange({ parts }, start, end) {
+  const at = (pos) => parts.findLast(p => p.from <= pos && p.node.data.length);
+  const first = at(start);
+  const last = at(end - 1);
+  const range = document.createRange();
+  range.setStart(first.node, start - first.from);
+  range.setEnd(last.node, end - last.from);
+  return range;
+}
+
+// Zusammenhängender Text um `node`: alle Text-Knoten des Blocks, zwischen denen
+// nur Formatierung liegt. <br>, verschachtelte Blöcke und nicht editierbare
+// Bausteine (Belege, Querverweise) trennen.
+function _inlineRun(node) {
+  const block = node.parentElement?.closest(BLOCK_SEL) || node.parentNode;
+  const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  let run = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const isText = n.nodeType === Node.TEXT_NODE;
+    if (isText && (n.parentElement.closest(BLOCK_SEL) || block) === block
+      && n.parentElement.isContentEditable === node.parentElement.isContentEditable) {
+      run.push(n);
+    } else if (isText || n.matches(`br, img, ${BLOCK_SEL}`)) {
+      if (run.includes(node)) break;
+      run = [];
+    }
+  }
+  return run.includes(node) ? run : [node];
+}
+
+/** Range genau um das Wort einer Auswahl. Ein Doppelklick nimmt unter Windows
+ *  das Leerzeichen mit, ein Dreifachklick reicht bis in den nächsten Absatz:
+ *  ersetzt würde sonst mehr als das Wort. */
+function _wordRangeIn(range) {
+  const root = range.commonAncestorContainer;
+  const nodes = [];
+  if (root.nodeType === Node.TEXT_NODE) nodes.push(root);
+  else {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (range.intersectsNode(n)) nodes.push(n);
+  }
+  if (!nodes.length) return null;
+  const run = _textRun(nodes);
+  const last = run.parts[run.parts.length - 1];
+  let start = range.startContainer === nodes[0] ? range.startOffset : 0;
+  let end = range.endContainer === last.node ? last.from + range.endOffset : run.text.length;
+  while (start < end && !run.text[start].trim()) start++;
+  while (end > start && !run.text[end - 1].trim()) end--;
+  while (start < end && /['’-]/u.test(run.text[start])) start++;
+  while (end > start && /['’-]/u.test(run.text[end - 1])) end--;
+  return end > start ? _runRange(run, start, end) : null;
+}
+
 /** Ziel der Synonymsuche aus der aktuellen Auswahl: markiertes Einzelwort,
  *  sonst das Wort unter dem Caret (die Auswahl wird dann darauf erweitert).
  *  Liefert `{ range, word, caret }` oder null; `caret` ist der ursprüngliche
@@ -304,15 +429,15 @@ export function synonymTargetFromSelection(sel) {
   const r = sel.getRangeAt(0);
   if (!sel.isCollapsed) {
     const word = normalizeSynonymWord(sel.toString());
-    return word ? { range: r.cloneRange(), word, caret: null } : null;
+    const range = word ? _wordRangeIn(r) : null;
+    return range ? { range, word, caret: null } : null;
   }
   const node = r.startContainer;
   if (node.nodeType !== Node.TEXT_NODE) return null;
-  const hit = wordBoundsAt(node.textContent || '', r.startOffset);
+  const run = _textRun(_inlineRun(node));
+  const hit = wordBoundsAt(run.text, run.parts.find(p => p.node === node).from + r.startOffset);
   if (!hit) return null;
-  const range = document.createRange();
-  range.setStart(node, hit.start);
-  range.setEnd(node, hit.end);
+  const range = _runRange(run, hit.start, hit.end);
   const caret = r.cloneRange();
   sel.removeAllRanges();
   sel.addRange(range.cloneRange());

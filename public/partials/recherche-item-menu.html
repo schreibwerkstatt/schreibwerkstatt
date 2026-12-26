@@ -17,6 +17,7 @@
       <!-- `statusOnly`: von der Status-Plakette der Listenzeile geoeffnet —
            dasselbe Menue, nur der Status-Abschnitt (board.js#openItemMenu). -->
       <div x-data="{ menuCtx: actionMenuTarget.ctx, statusOnly: actionMenuTarget.only === 'status' }">
+        <div class="context-menu-header" x-show="!statusOnly" x-text="item.title || kindLabel(item.kind)"></div>
         <div x-show="!statusOnly">
         <!-- Bearbeiten: derselbe Weg wie der Titel der Listenzeile (Zeile
              aufgeklappt im Bearbeiten-Modus). Steht das Fundstueck schon im
@@ -44,7 +45,7 @@
              No-op, schliesst aber das Menue). -->
         <div class="context-menu-sep" role="separator"></div>
         </div>
-        <div class="context-menu-header context-menu-header--inline" x-text="$app.t('recherche.status.label')"></div>
+        <div class="context-menu-header" :class="{ 'context-menu-header--inline': !statusOnly }" x-text="$app.t('recherche.status.label')"></div>
         <template x-for="st in statuses()" :key="st">
           <button type="button" class="context-menu-item context-menu-item--icon" role="menuitemradio"
                   :class="{ 'context-menu-item--on': itemStatus(item) === st }"

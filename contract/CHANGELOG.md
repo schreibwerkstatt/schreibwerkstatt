@@ -2,6 +2,21 @@
 
 Neueste oben. Je Abschnitt: was sich geändert hat, und was ein Client tun **muss** (Bruch, Frist) bzw. tun **darf** (neues Feld, neuer Weg). Regeln: [README.md](README.md).
 
+## api 23 · editorApi 1
+
+Synonyme, additiv. Bundle:
+
+- **`.synonym-more` ist mit ↑/↓ erreichbar**, Enter klappt auf und wählt das erste neue Wort. Der gewählte Knopf trägt wie ein Wort `.synonym-entry--active`.
+- **Neuzeichnen einer Liste scrollt nicht mehr zur gewählten Zeile** (KI-Antwort, Aufklappen); gescrollt wird nur bei ↑/↓ und nach dem Aufklappen per Enter.
+- **Ersetzt wird genau das Wort:** ein mitmarkiertes Leerzeichen, ein Randzeichen («Haus-») oder der Absatzwechsel nach einem Dreifachklick bleiben stehen. Ein teilweise formatiertes Wort (`<em>Haus</em>tier`) wird als ganzes gesucht und ersetzt.
+- **Tippen schliesst den Picker auch bei eigener Auswahl**; das Kürzel bei offenem Picker (gehalten, doppelt) löst nichts aus.
+- **Satz-Kontext trennt Zeilen:** `<br>` und verschachtelte Blöcke werden im Satz zu einem Leerzeichen.
+- **`lookupThesaurus` darf `lemma` zurückgeben** (Feld der Server-Antwort): dann stehen die KI-Vorschläge über den ungebeugten Thesaurus-Treffern. Ohne `lemma` bleibt die Reihenfolge.
+
+Server: `GET /openthesaurus/synonyms` findet Wörter in Schweizer Schreibung («gross», «verliess») über ihre ß-Form.
+
+**Clients müssen:** nichts. **Clients dürfen:** `lemma` an den Synonym-Controller durchreichen.
+
 ## api 22 · editorApi 1
 
 Editor-Bundle, nur additiv:

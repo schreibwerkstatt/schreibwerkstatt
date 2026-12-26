@@ -1,0 +1,57 @@
+// Abgleich des offenen Gesprächs mit anderen Tabs/Geräten — alle fünf Chats
+// (Teil von makeChatMethods, docs/live-sync.md).
+//
+// Auslöser:
+//   BOOK_META_CHANGED, Bereich `chat`  Frage gestellt, Session angelegt/gelöscht;
+//                                      auch nach Reconnect/Tab-Rückkehr
+//   JOB_FINISHED dieses Chat-Typs      Antwort ist da (auch ohne Event-Stream)
+// Läuft in der offenen Session ein Job, hängt loadSession den Poller an — ab dann
+// kommen Fortschritt und Antwort wie bei einem eigenen Lauf.
+
+import { fetchJson } from '../utils.js';
+import { EVT } from '../events.js';
+
+const idsOf = (msgs) => (msgs || []).map(m => m.id).join(',');
+
+// deps: { props, gen, shownSession, loadSessions, loadSession, runningInQueue }
+export function addChatLive(m, cfg, deps) {
+  const { props: p, gen, shownSession, loadSessions, loadSession, runningInQueue } = deps;
+  const L = cfg.label;
+
+  // Offenes Gespräch still nachziehen: neu geladen wird nur, wenn der Server
+  // andere Nachrichten hat oder ein Lauf hinzugekommen ist. Eingabefeld bleibt.
+  const syncShown = m[`_sync${L}Shown`] = async function () {
+    const id = shownSession(this);
+    // Eigener Lauf (der Poller lädt am Ende selbst), eigenes Senden unterwegs oder
+    // eine nicht gesendete Nachricht im Verlauf: nichts überschreiben.
+    const untouchable = () => (this[p.loading] && (this[p.runningSessionId] == null || this[p.runningSessionId] === id))
+      || (this[p.messages] || []).some(x => x.sendError);
+    if (id == null || untouchable()) return;
+    const g = gen(this);
+    try {
+      const data = await fetchJson('/chat/session/' + id);
+      if (gen(this) !== g || shownSession(this) !== id || untouchable()) return;
+      const changed = idsOf(data.messages) !== idsOf(this[p.messages]);
+      if (!changed && !runningInQueue(id)) return;
+      await loadSession.call(this, id, { jumpToMsgId: this._hitMsgId || null });
+    } catch (e) {
+      console.error(`[sync${L}]`, e);
+    }
+  };
+
+  const visible = (ctx) => !!window.__app?.[cfg.cardFlag] && (!cfg.openProp || !!ctx[cfg.openProp]) && cfg.canOpen(ctx);
+
+  // Von der Karte in init() aufgerufen, `signal` aus setupCardLifecycle.
+  m[`_bind${L}Live`] = function (signal) {
+    window.addEventListener(EVT.BOOK_META_CHANGED, (e) => {
+      if (!e.detail?.kinds?.includes('chat') || !visible(this)) return;
+      loadSessions.call(this);
+      syncShown.call(this);
+    }, { signal });
+    window.addEventListener(EVT.JOB_FINISHED, (e) => {
+      if (e.detail?.type !== cfg.activeJobType || !visible(this)) return;
+      loadSessions.call(this);
+      if (String(e.detail.dedupId) === String(shownSession(this))) syncShown.call(this);
+    }, { signal });
+  };
+}

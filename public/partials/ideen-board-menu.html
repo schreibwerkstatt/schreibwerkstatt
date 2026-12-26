@@ -10,6 +10,7 @@
   <div class="context-menu" x-ref="actionMenu" x-bind="actionMenuPanel()" x-cloak>
     <template x-for="idee in menuIdeen()" :key="actionMenuKey">
       <div>
+        <div class="context-menu-header" x-text="idee.content"></div>
         <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
                 @click="startEdit(idee)" :disabled="busy">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>

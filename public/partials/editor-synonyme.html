@@ -13,7 +13,7 @@
       </div>
 
       <div class="synonym-picker-body">
-        <div class="synonym-picker-section" x-show="!synonymThesDisabled">
+        <div class="synonym-picker-section" data-source="thesaurus" x-show="!synonymThesDisabled">
           <div class="synonym-picker-subheader" x-text="$app.t('synonym.thesaurus')"></div>
           <div x-show="synonymThesLoading" class="synonym-picker-loading">
             <span class="spinner"></span> <span x-text="$app.t('synonym.loading')"></span>
@@ -36,7 +36,7 @@
           </div>
         </div>
 
-        <div class="synonym-picker-section">
+        <div class="synonym-picker-section" data-source="ai">
           <div class="synonym-picker-subheader" x-text="$app.t('synonym.ki')"></div>
           <div x-show="synonymKiLoading" class="synonym-picker-loading">
             <span class="spinner"></span> <span x-text="$app.t('synonym.kiLoading')"></span>

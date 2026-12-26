@@ -90,7 +90,7 @@ test('quellen: anlegen, filtern, bearbeiten, archivieren, loeschen, Fundstellen 
   await page.waitForFunction(() => document.querySelectorAll('.sources-table tbody tr').length === 2);
   // Der Archiv-Schalter sitzt im Ansichts-Menue der Filterleiste (view-menu.html).
   await page.locator('#sources-card .view-menu-toggle').click();
-  await page.locator('#sources-card .view-menu-panel [role="menuitemcheckbox"]', { hasText: 'Archivierte zeigen' }).click();
+  await page.locator('#sources-card .view-menu-panel [role="menuitemcheckbox"]', { hasText: 'Archivierte einblenden' }).click();
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.querySelectorAll('.sources-table tbody tr').length === 3);
   // x-show → alle drei Badges liegen im DOM, nur eines ist sichtbar.

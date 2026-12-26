@@ -261,6 +261,7 @@
         <!-- Eine Instanz für Mindmap-Knoten (mindmap:<id>) und Figurenliste (draft:<id>). -->
         <div class="context-menu werkstatt-context-menu" x-ref="actionMenu" x-bind="actionMenuPanel()" x-cloak>
           <template x-if="menuDraft()"><div>
+            <div class="context-menu-header" x-text="menuDraft()?.name"></div>
             <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon" @click="draftMenuConsistency()" :disabled="busy || consistencyLoading">
               <svg class="icon" aria-hidden="true"><use href="/icons.svg#spell-check"/></svg>
               <span x-text="$app.t('werkstatt.action.consistency')"></span>
@@ -272,6 +273,7 @@
             </button>
           </div></template>
           <template x-if="actionMenuKey && actionMenuKey.startsWith('mindmap:')"><div>
+          <div class="context-menu-header" x-text="mindmapMenuTitle()"></div>
           <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon" @click="ctxBrainstorm()" :disabled="busy || brainstormLoading">
             <svg class="icon" aria-hidden="true"><use href="/icons.svg#zap"/></svg>
             <span x-text="$app.t('werkstatt.action.brainstorm')"></span>

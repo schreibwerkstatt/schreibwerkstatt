@@ -157,3 +157,37 @@ test('Cache: abgelaufener Eintrag wird beim Lesen entfernt und neu geholt', asyn
     assert.equal(ot._cacheSize(), 1);
   } finally { Date.now = realNow; }
 });
+
+test('lookup: Schweizer ss findet die ß-Gruppe («gross» → «groß»), ohne «groß» selbst vorzuschlagen', async () => {
+  ot._resetCache();
+  const { fetchImpl, calls } = stubFetch({ gross: { synsets: [syn('bedeutend', 'groß', 'wichtig')] } });
+  const r = await ot.lookup('gross', { fetchImpl });
+  assert.deepEqual(r.synonyme.map(s => s.wort), ['bedeutend', 'wichtig']);
+  assert.equal(r.lemma, null);
+  assert.deepEqual(calls, ['gross']);
+});
+
+test('lookup: gibt es das Wort mit ss, zählt nur diese Gruppe («Masse», nicht «Maße»)', async () => {
+  ot._resetCache();
+  const { fetchImpl } = stubFetch({ Masse: { synsets: [syn('Masse', 'Menge'), syn('Maße', 'Abmessungen')] } });
+  const r = await ot.lookup('Masse', { fetchImpl });
+  assert.deepEqual(r.synonyme.map(s => s.wort), ['Menge']);
+});
+
+test('lookup: gebeugte Form mit ss sucht mit ß weiter («verliess» → «verließ» → «verlassen»)', async () => {
+  ot._resetCache();
+  const { fetchImpl, calls } = stubFetch({
+    verließ: { synsets: [], baseforms: ['verlassen'] },
+    verlassen: { synsets: [syn('verlassen', 'fortgehen')] },
+  });
+  const r = await ot.lookup('verliess', { fetchImpl });
+  assert.equal(r.lemma, 'verlassen');
+  assert.deepEqual(r.synonyme.map(s => s.wort), ['fortgehen']);
+  assert.deepEqual(calls, ['verliess', 'verließ', 'verlassen']);
+});
+
+test('eszettVariants: jede ss-Stelle einzeln, gedeckelt; ohne ss nichts', () => {
+  assert.deepEqual(ot.eszettVariants('heisst'), ['heißt']);
+  assert.deepEqual(ot.eszettVariants('Fussmassen'), ['Fußmassen', 'Fussmaßen']);
+  assert.deepEqual(ot.eszettVariants('Haus'), []);
+});

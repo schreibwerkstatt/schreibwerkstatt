@@ -182,6 +182,30 @@ test('Schreibhilfen: volle Ignorier-Liste der Wiederholung passt unter die JSON-
   assert.equal((await putAids(ownBook.id, { writing_aids: null })).status, 200);
 });
 
+test('Schreibhilfen: PATCH ergaenzt den Stand des Servers, statt ihn zu ersetzen', async () => {
+  const patch = (bookId, body) => fetch(`${baseUrl}/me/books/${bookId}/writing-aids`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const ignore = (word, ignored = true) => patch(ownBook.id, { repeatIgnore: { word, ignored } });
+  assert.equal((await putAids(ownBook.id, { writing_aids: { readability: false } })).status, 200);
+  // Zwei Geraete kennen den Stand des anderen nicht.
+  await Promise.all([ignore('Kunst'), ignore('Board')]);
+  let res = await patch(ownBook.id, { set: { nameAutocomplete: true } });
+  assert.equal(res.status, 200);
+  let saved = (await res.json()).writing_aids;
+  assert.deepEqual([...saved.repeatIgnore].sort(), ['Board', 'Kunst']);
+  assert.deepEqual([saved.readability, saved.nameAutocomplete], [false, true]);
+  saved = (await (await ignore('kunst', false)).json()).writing_aids;
+  assert.deepEqual(saved.repeatIgnore, ['Board']);
+
+  for (const bad of [{}, { set: [1] }, { repeatIgnore: { word: '' } }, { repeatIgnore: { word: 7 } }]) {
+    assert.equal((await patch(ownBook.id, bad)).status, 400, JSON.stringify(bad));
+  }
+  const foreign = await patch(foreignBook.id, { set: { readability: true } });
+  assert.ok(foreign.status === 403 || foreign.status === 404, `Status ${foreign.status}`);
+  assert.equal((await putAids(ownBook.id, { writing_aids: null })).status, 200);
+});
+
 test('Schreibhilfen: ungueltiger Body 400, fremdes Buch gesperrt', async () => {
   assert.equal((await putAids(ownBook.id, {})).status, 400);
   assert.equal((await putAids(ownBook.id, { writing_aids: [1] })).status, 400);

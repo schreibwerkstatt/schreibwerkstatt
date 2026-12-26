@@ -26,11 +26,17 @@
 export function applySpellcheckReplacement(range, text) {
   if (!range) return false;
   const startEl = range.startContainer?.parentElement || null;
+  const endEl = range.endContainer?.parentElement || null;
   const inserted = document.createTextNode(text);
   try {
     range.deleteContents();
     range.insertNode(inserted);
   } catch { return false; }
+  // Reichte das Wort über eine Formatgrenze («<em>Haus</em>tier»), bleibt die
+  // Formatierung leer zurück.
+  for (const el of [startEl, endEl]) {
+    if (el && !el.textContent && !el.childElementCount && el.matches('em, strong, b, i, u, s, mark, sub, sup')) el.remove();
+  }
   try {
     const sel = window.getSelection();
     sel?.removeAllRanges();
@@ -39,7 +45,7 @@ export function applySpellcheckReplacement(range, text) {
     r2.collapse(true);
     sel?.addRange(r2);
   } catch { /* Selection-API-Edge-Cases: Caret-Restore ist kosmetisch */ }
-  const host = startEl?.closest('[contenteditable="true"]')
+  const host = (startEl?.isConnected && startEl.closest('[contenteditable="true"]'))
     || inserted.parentElement?.closest?.('[contenteditable="true"]')
     || null;
   if (host) host.dispatchEvent(new Event('input', { bubbles: true }));

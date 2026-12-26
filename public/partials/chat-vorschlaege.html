@@ -52,7 +52,7 @@
           <textarea class="card-form-textarea chat-vorschlag-edit" rows="3" data-spellcheck="spelling"
             x-model="v._draft" :aria-label="$app.t('chat.ersatzEditLabel')"></textarea>
         </template>
-        <div x-show="!v._editing || v._applied" class="chat-vorschlag-diff internal-link" @click="locateChatVorschlag(v, { scroll: true })" :data-tip="$app.t('chat.showInText')">
+        <div x-show="!v._editing || v._applied" class="chat-vorschlag-diff internal-link" @click="locateChatVorschlag(v, { scroll: true })" :data-tip="$app.t('chat.showInText')" data-tip-at="pointer">
           <template x-if="v._diff">
             <span class="chat-word-diff"><template x-for="(part, pi) in v._diff" :key="pi"><span :class="part.c" x-text="part.v"></span></template></span>
           </template>

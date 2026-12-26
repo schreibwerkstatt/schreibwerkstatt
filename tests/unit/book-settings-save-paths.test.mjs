@@ -36,6 +36,7 @@ function fakeCard(overrides = {}) {
     _researchSnapshot() { return {}; },
     _schoolSnapshot() { return {}; },
     _aidsSnapshot() { return {}; },
+    _ideenStagesSnapshot() { return {}; },
     ...overrides,
   };
   for (const p of SAVE_PATHS) {

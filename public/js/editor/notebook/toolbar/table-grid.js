@@ -353,6 +353,15 @@ export const tableGridMethods = {
     return this.actionMenuTarget?.kind || null;
   },
 
+  /** Menue-Kopf: «Zeile 3» bzw. «Spalte 2», gezaehlt wie am Zeilen-/Spaltenkopf. */
+  tableMenuTitle() {
+    const n = this.tableMenuIndex() + 1;
+    if (n < 1) return '';
+    return this.tableMenuKind() === 'row'
+      ? window.__app.t('editor.table.rowTitle', { row: n })
+      : window.__app.t('editor.table.colTitle', { col: n });
+  },
+
   tableMenuCanMove(dir) {
     const i = this.tableMenuIndex();
     if (i < 0) return false;

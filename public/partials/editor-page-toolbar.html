@@ -8,7 +8,8 @@
                Querverweis, Trennlinie — am Caret, Fragment
                editor-page-toolbar-insert) · Anführungszeichen normalisieren ·
                Abschnitt hier teilen
-       rechts  «Ansicht»-Menü (Zoom, Breite, Steuerzeichen, Figuren-Markierung,
+       rechts  «Stil»-Menü (Stilmarken durchgehen, Schalter der Stilmarkierungen —
+               Fragment editor-page-toolbar-style) · «Ansicht»-Menü (Zoom, Breite, Steuerzeichen, Figuren-Markierung,
                Titelkopf — Fragment editor-page-toolbar-view) · Vollbild
      Menüs nur über das `menu()`-Primitiv (harte Regel „Aktionsmenü").
      `@mousedown.prevent` an allem, was am Caret wirkt: hält Fokus und Caret im
@@ -68,6 +69,7 @@
 
   <span class="page-editor-toolbar__spacer" aria-hidden="true"></span>
 
+  <!-- @include editor-page-toolbar-style -->
   <!-- @include editor-page-toolbar-view -->
   <button type="button" class="icon-btn"
           :aria-pressed="pageEditorFullscreen"

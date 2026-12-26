@@ -138,7 +138,7 @@ test('ideen-board: Bahnen aus dem Baum, Stufen-Spalten, Filter blendet aus und s
   // Einblenden bringt sie zurueck — sie war nie weg.
   // Der Haken sitzt im Ansichts-Menue der Filterleiste.
   await card.locator('.view-menu-toggle').click();
-  await card.locator('.view-menu-panel [role="menuitemcheckbox"]', { hasText: 'Verworfene anzeigen' }).click();
+  await card.locator('.view-menu-panel [role="menuitemcheckbox"]', { hasText: 'Verworfene einblenden' }).click();
   await page.keyboard.press('Escape');
   await expect(card.locator(`[data-idee-card-id="${made.b}"]`)).toHaveCount(1);
 

@@ -27,8 +27,9 @@
 // Schalter-Felder: `on` (Haken gesetzt), `toggle()`, optional `base` (Zustand
 // der Grundansicht, Standard `false` — ein Schalter, der von Haus aus an ist,
 // z.B. «Erledigte ausblenden», trägt `base: true`), optional `disabled`,
-// optional `tip`, optional `counts: false` für Einstellungen,
-// die keine persönliche Ansicht sind (z.B. die Stufen, die ein Buch verwendet).
+// optional `tip`, optional `counts: false` (zählt nicht mit).
+// Einstellungen, die für alle im Buch gelten oder KI-Läufe auslösen, gehören
+// nicht hierher, sondern in die Bucheinstellungen bzw. ins Profil.
 // Was gerade nicht angeboten wird, lässt die Karte aus der Liste weg — ein
 // Archiv-Haken ohne archivierte Einträge zählt so auch nicht mit.
 // Schalter halten den Klick an (`.stop` im Partial): das Menü bleibt für den

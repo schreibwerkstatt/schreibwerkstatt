@@ -51,7 +51,7 @@
       // `window.__thesGate` (vom Test gesetzt) hält die Antwort an.
       lookupThesaurus: async () => {
         if (window.__thesGate) await window.__thesGate;
-        return { synonyme: params.get('thes') === 'long' ? LONG : SHORT };
+        return { synonyme: params.get('thes') === 'long' ? LONG : SHORT, lemma: params.get('lemma') ? 'arm' : null };
       },
     };
     if (params.get('ai') !== 'default') {

@@ -32,7 +32,7 @@
                 @click="toggleResearchChat()"
                 :aria-label="$app.t('recherche.chat.toggle')"
                 :data-tip="$app.t('recherche.chat.toggle')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg></button>
-        <button type="button" class="icon-btn icon-btn--ghost" :aria-pressed="rechercheFullscreen"
+        <button type="button" class="icon-btn icon-btn--ghost" :class="{ 'is-active': rechercheFullscreen }" :aria-pressed="rechercheFullscreen"
                 @click="toggleRechercheFullscreen()"
                 :aria-label="rechercheFullscreen ? $app.t('recherche.fullscreenExit.tip') : $app.t('recherche.fullscreen.tip')"
                 :data-tip="rechercheFullscreen ? $app.t('recherche.fullscreenExit.tip') : $app.t('recherche.fullscreen.tip')"><svg class="icon" aria-hidden="true"><use :href="rechercheFullscreen ? '/icons.svg#minimize-2' : '/icons.svg#maximize-2'"/></svg></button>
@@ -166,7 +166,7 @@
     <p class="muted-msg muted-msg--sm"
        x-text="onlyArchivedHidden() ? $app.t('recherche.noMatchArchived') : $app.t('recherche.noMatch')"></p>
     <button type="button" class="btn-compact" x-show="_rechercheFiltersActive()" @click="clearFilters()" x-text="$app.t('recherche.filter.reset')"></button>
-    <button type="button" class="btn-compact" x-show="onlyArchivedHidden()" @click="showArchivedNow()" x-text="$app.t('recherche.filter.showArchived')"></button>
+    <button type="button" class="btn-compact" x-show="onlyArchivedHidden()" @click="showArchivedNow()" x-text="$app.t('recherche.filter.showArchived', { n: archivedCount() })"></button>
   </div>
 
   <!-- Schnipsel-Liste (Ansicht „Liste") -->

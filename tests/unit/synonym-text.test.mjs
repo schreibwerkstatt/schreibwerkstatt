@@ -230,9 +230,32 @@ test('synonymPickerKey: Enter übernimmt nur mit Auswahl, sonst gehört es dem E
   assert.equal(synonymPickerKey(key('Enter', { shiftKey: true }), { count: 3, active: 1 }), null);
 });
 
+test('synonymPickerKey: gehaltenes Enter (repeat) übernimmt nichts, bleibt aber beim Picker', () => {
+  assert.deepEqual(synonymPickerKey(key('Enter', { repeat: true }), { count: 3, active: 1 }), { action: 'none' });
+  assert.equal(synonymPickerKey(key('Enter', { repeat: true }), { count: 3, active: -1 }), null);
+  assert.deepEqual(synonymPickerKey(key('ArrowDown', { repeat: true }), { count: 3, active: 0 }), { action: 'move', index: 1 });
+});
+
 test('synonymPickerKey: Escape schliesst, IME-Komposition und Modifier bleiben unberührt', () => {
   assert.deepEqual(synonymPickerKey(key('Escape'), { count: 0, active: -1 }), { action: 'close' });
   assert.equal(synonymPickerKey(key('Escape', { isComposing: true }), { count: 3, active: 0 }), null);
   assert.equal(synonymPickerKey(key('ArrowDown', { metaKey: true }), { count: 3, active: 0 }), null);
   assert.equal(synonymPickerKey(key('a'), { count: 3, active: 0 }), null);
+});
+
+test('synonymPickerKey: das Kürzel bei offenem Picker löst nichts aus (gehalten oder doppelt gedrückt)', () => {
+  const hot = (extra) => key('S', { ctrlKey: true, shiftKey: true, ...extra });
+  assert.deepEqual(synonymPickerKey(hot(), { count: 2, active: -1 }), { action: 'none' });
+  assert.deepEqual(synonymPickerKey(hot({ repeat: true }), { count: 0, active: -1 }), { action: 'none' });
+});
+
+test('claimSynonymJob: nur die letzte Anfrage zum selben Schlüssel darf den Job löschen', async () => {
+  const { claimSynonymJob } = await import('../../public/js/editor/shared/synonym-text.js');
+  const a = claimSynonymJob('k');
+  const b = claimSynonymJob('k');
+  const other = claimSynonymJob('x');
+  assert.equal(a(), false);
+  assert.equal(b(), true);
+  assert.equal(b(), false, 'zweites Freigeben zählt nicht');
+  assert.equal(other(), true);
 });

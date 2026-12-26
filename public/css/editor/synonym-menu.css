@@ -123,6 +123,8 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+/* Per ↑/↓ gewählt wie ein Wort; der Hintergrund oben hebt sonst die Fläche auf. */
+.synonym-more.synonym-entry--active { background: var(--color-hover); color: var(--color-text); }
 .synonym-word {
   font-size: var(--font-size-base);
   color: var(--color-text);

@@ -156,6 +156,7 @@
     <div class="context-menu" x-ref="actionMenu" x-bind="actionMenuPanel()" x-cloak>
       <template x-if="wfMenuFakt()">
         <div>
+          <div class="context-menu-header" x-text="wfMenuFakt()?.fakt"></div>
           <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
                   :disabled="wfEdit.mode === 'new'"
                   @click="wfOpenEdit(wfMenuFakt())">

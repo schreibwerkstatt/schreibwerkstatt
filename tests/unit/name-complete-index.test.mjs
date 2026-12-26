@@ -15,8 +15,20 @@ test('Präfix ab drei Zeichen: Rest des Namens in Katalog-Schreibweise', () => {
   const i = idx([{ id: 'f1', name: 'Leander' }]);
   assert.equal(MIN_PREFIX, 3);
   assert.equal(suggestCompletion(i, 'Le'), null);
-  assert.deepEqual(suggestCompletion(i, 'lea'), { text: 'Leander', suffix: 'nder', matches: 1 });
+  assert.deepEqual(suggestCompletion(i, 'Lea'), { text: 'Leander', suffix: 'nder', matches: 1 });
   assert.deepEqual(suggestCompletion(i, 'LEAN'), { text: 'Leander', suffix: 'der', matches: 1 });
+});
+
+test('klein getipptes Wort schlägt keinen grossgeschriebenen Namen vor', () => {
+  const i = idx([{ id: 'f1', name: 'Leander' }], [
+    { id: 'o1', name: 'Zweifamilienhaus an der Feigelstrasse' },
+    { id: 'o2', name: 'altes Schulhaus' }, { id: 'o3', name: 'Altenburg' },
+  ]);
+  assert.equal(suggestCompletion(i, 'zwe'), null);
+  assert.equal(suggestCompletion(i, 'lea'), null);
+  assert.equal(suggestCompletion(i, 'Zwe')?.text, 'Zweifamilienhaus an der Feigelstrasse');
+  // Klein geschriebene Katalognamen passen; der grosse zählt nicht als mehrdeutig.
+  assert.deepEqual(suggestCompletion(i, 'alt'), { text: 'altes Schulhaus', suffix: 'es Schulhaus', matches: 1 });
 });
 
 test('vollständig getippter Name: kein Vorschlag', () => {
@@ -42,7 +54,7 @@ test('Orte mit Name und Aliassen; ausgemusterte Einträge fallen weg', () => {
   );
   assert.equal(suggestCompletion(i, 'Zac'), null);
   assert.equal(suggestCompletion(i, 'Gri'), null);
-  assert.equal(suggestCompletion(i, 'zürc')?.text, 'Zürcher Hausberg');
+  assert.equal(suggestCompletion(i, 'Zürc')?.text, 'Zürcher Hausberg');
   assert.equal(suggestCompletion(i, 'Züri')?.text, 'Zürichberg');
 });
 
@@ -59,7 +71,7 @@ test('mehrdeutig: nur das gemeinsame Stück, sonst nichts', () => {
 test('gemeinsames Stück endet nicht im Leerraum', () => {
   // Nur Ortsnamen (keine Vornamen-Form dazwischen): gemeinsam «Bad » → «Bad».
   const i = idx([], [{ id: 'o1', name: 'Bader Hof' }, { id: 'o2', name: 'Bader Gasse' }]);
-  assert.equal(suggestCompletion(i, 'bad')?.text, 'Bader');
+  assert.equal(suggestCompletion(i, 'Bad')?.text, 'Bader');
   // Vorname ist selbst eine Form: «Han» → «Hans» (Hans Meier / Hans Müller).
   const k = idx([{ id: 'f1', name: 'Hans Meier' }, { id: 'f2', name: 'Hans Müller' }]);
   assert.equal(suggestCompletion(k, 'Han')?.text, 'Hans');
@@ -67,7 +79,7 @@ test('gemeinsames Stück endet nicht im Leerraum', () => {
 
 test('verschiedene Schreibweise im gemeinsamen Teil: kein Vorschlag', () => {
   const i = idx([{ id: 'f1', name: 'Marie' }], [{ id: 'o1', name: 'MARIENBAD' }]);
-  assert.equal(suggestCompletion(i, 'mar'), null);
+  assert.equal(suggestCompletion(i, 'Mar'), null);
 });
 
 test('Index je Katalog-Stand gemerkt, neuer Stand baut neu', () => {

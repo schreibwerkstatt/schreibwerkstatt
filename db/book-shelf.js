@@ -209,6 +209,12 @@ function setWritingAids(bookId, userEmail, aids) {
   return norm;
 }
 
+/** Teil-Aenderung auf den gespeicherten Stand anwenden (Lesen + Schreiben ohne
+ *  await dazwischen, also unteilbar): shared/writing-aids.js#patchWritingAids. */
+function patchWritingAids(bookId, userEmail, patch) {
+  return setWritingAids(bookId, userEmail, _writingAids().patchWritingAids(writingAidsOf(bookId, userEmail), patch));
+}
+
 /** Alle Uebersteuerungen des Users, eingegrenzt auf `allowedIds` (book_access
  *  des Aufrufers): [{ book_id, writing_aids }]. */
 function listWritingAids(userEmail, allowedIds) {
@@ -382,6 +388,7 @@ module.exports = {
   lastOpenedBook,
   writingAidsOf,
   setWritingAids,
+  patchWritingAids,
   listWritingAids,
   metricsForBooks,
 };

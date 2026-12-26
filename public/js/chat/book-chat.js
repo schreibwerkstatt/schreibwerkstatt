@@ -123,6 +123,7 @@ export const bookChatMethods = {
     },
     scrollElId: 'book-chat-messages',
     activeJobType: 'book-chat',
+    cardFlag: 'showBookChatCard',
     canOpen: (ctx) => !!Alpine.store('nav').selectedBookId,
     sessionsUrl: (ctx) => '/chat/sessions/book/' + Alpine.store('nav').selectedBookId,
     newSessionUrl: '/chat/session/book',

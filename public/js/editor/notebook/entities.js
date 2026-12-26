@@ -265,7 +265,9 @@ export function locateOffsets(nodes, starts, hits) {
   const len = (i) => (lens[i] ??= nodes[i].nodeValue.length);
   let i = 0;
   for (const h of hits) {
-    while (i < nodes.length && h.start > starts[i] + len(i)) i++;
+    // `>=`: am Ende eines Knotens beginnt kein Treffer, er gehört in den nächsten
+    // («Er war <strong>wirklich</strong>»: Start im fetten Wort).
+    while (i < nodes.length && h.start >= starts[i] + len(i)) i++;
     if (i >= nodes.length || h.start < starts[i]) { out.push(null); continue; }
     let j = i;
     while (j < nodes.length && h.end > starts[j] + len(j)) j++;

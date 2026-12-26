@@ -32,7 +32,10 @@ test('Neuaufbau mitten im Ziehen wartet bis zum Loslassen', async ({ page }) => 
   await openOrganizer(page);
 
   const row = (id) => page.locator(`.card--organizer .organizer-page[data-page-id="${id}"]`);
-  await row(pageIds[2]).scrollIntoViewIfNeeded();
+  // In die Bildmitte: nahe am Fensterrand scrollt SortableJS mit
+  // (`scrollSensitivity`), die Liste wandert unter dem stehenden Zeiger weg und
+  // das Loslassen daneben setzt den Zug zurueck (`revertOnSpill`).
+  await row(pageIds[1]).evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
   const grip = await row(pageIds[0]).locator('.organizer-drag-handle').boundingBox();
   const target = await row(pageIds[2]).boundingBox();
 

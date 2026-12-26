@@ -74,21 +74,27 @@ function lowerBound(index, key) {
   return lo;
 }
 
+const isLower = (ch) => ch !== ch.toUpperCase();
+const isUpper = (ch) => ch !== ch.toLowerCase();
+
 /** Vorschlag zum getippten Präfix: `{ text, suffix, matches }` oder null.
  *  `text` ist die einzusetzende Form in Katalog-Schreibweise (ersetzt das
  *  Getippte), `suffix` der Teil hinter dem Getippten (Geister-Text),
- *  `matches` die Zahl der passenden Namen. Pure. */
+ *  `matches` die Zahl der passenden Namen. Ein klein begonnenes Wort passt nur
+ *  auf klein geschriebene Namen («zwe» ist «zweite», nicht «Zweifamilienhaus»). Pure. */
 export function suggestCompletion(index, prefix) {
   const typed = String(prefix || '');
   if (typed.length < MIN_PREFIX || !index?.length) return null;
   const key = foldCase(typed);
   // Faltung muss längenerhaltend sein, sonst stimmen die Offsets nicht.
   if (key.length !== typed.length) return null;
+  const lowerTyped = isLower(typed[0]);
   let common = null;
   let matches = 0;
   for (let i = lowerBound(index, key); i < index.length; i++) {
     const e = index[i];
     if (!e.key.startsWith(key)) break;
+    if (lowerTyped && isUpper(e.name[0])) continue;
     matches++;
     if (common === null) { common = e.name; continue; }
     let n = 0;

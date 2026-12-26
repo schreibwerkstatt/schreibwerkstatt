@@ -1,7 +1,7 @@
 // Teil von bookSettingsMethods (siehe Facade book-settings.js).
 // Speicher-Orchestrierung der Bucheinstellungen: ein Kopf-Knopf, mehrere
 // unabhängige Schreibpfade (book_settings, book_publication, Zitierstil,
-// Querverweise, Recherche, Schule, Exposé, Schreibhilfen).
+// Querverweise, Recherche, Schule, Exposé, Schreibhilfen, Ideen-Stufen).
 //
 // SAVE_PATHS ist die EINE Liste dieser Pfade. saveActiveTab, die header*()-
 // Anzeigen, die Ungespeichert-Erkennung und die Rückfrage beim Verlassen leiten
@@ -29,6 +29,7 @@ export const SAVE_PATHS = Object.freeze([
   { key: 'school',      save: 'saveSchulsystem',      saving: 'schulSaving',        saved: 'schulSaved',        error: 'schulError',        loaded: 'bookSchulsystemLoaded',  snapshot: '_schoolSnapshot' },
   // Schreibhilfen: persönlich (book_shelf), nicht buchweit — gleicher Kopf-Knopf.
   { key: 'aids',        save: 'saveWritingAids',      saving: 'aidsSaving',         saved: 'aidsSaved',         error: 'aidsError',         loaded: 'bookAidsLoaded',         snapshot: '_aidsSnapshot' },
+  { key: 'ideen',       save: 'saveIdeenStages',      saving: 'ideenStagesSaving',  saved: 'ideenStagesSaved',  error: 'ideenStagesError',  loaded: 'bookIdeenStagesLoaded',  snapshot: '_ideenStagesSnapshot' },
   // Exposé führt seinen Ungespeichert-Zustand selbst (markExposeDirty beim Tippen).
   { key: 'expose',      save: 'saveExpose',           saving: 'exposeSaving',       saved: 'exposeSaved',       error: 'exposeError',       dirty: 'exposeDirty' },
 ]);

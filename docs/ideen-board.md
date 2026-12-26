@@ -222,14 +222,12 @@ schreibt keine einzige Idee um. Daraus folgt:
   (`400 IDEE_STATUS_INACTIVE`); derselbe Status noch einmal ist kein Wechsel,
   damit ein PATCH, der ihn mitschickt, nicht scheitert.
 
-Eingestellt wird im Board selbst, im Menü **Ansicht** am Ende der Filterleiste
-(gemeinsames [view-menu.html](../public/partials/view-menu.html), Einträge aus
-[ideen-board/view-menu.js](../public/js/book/ideen-board/view-menu.js)), weil man
-dort sieht, was die Einstellung bewirkt. Dasselbe Menü trägt oben die beiden
-Ansichts-Haken (Erledigte/Verworfene anzeigen, nur für mich) und darunter die
-Stufen des Buchs (für alle) — ein Ort für die Frage „welche Spalten", die zwei
-Geltungsbereiche getrennt beschriftet. Die Zahl am Knopf zählt nur die beiden
-Ansichts-Haken; Buch-Stufen und Auto-Check sind Einstellungen. Die Einstellung reist im Bundle mit
+Eingestellt wird in den **Bucheinstellungen**, Reiter «Status & Ziele»
+([book-settings/ideen-stages.js](../public/js/book/book-settings/ideen-stages.js),
+eigener Schreibpfad `PUT /ideen/stages`), nicht im Menü **Ansicht** des Boards:
+dort steht nur, was der eigene Blick ist (Erledigte/Verworfene einblenden; fehlen,
+solange es keine gibt), und eine Änderung für alle im Buch wäre dort eine
+Überraschung. Die Einstellung reist im Bundle mit
 (`SETTINGS_KEYS` in [lib/book-bundle.js](../lib/book-bundle.js)) — `.swbook` und
 Fassungs-Restore.
 
@@ -798,8 +796,9 @@ Pendenzen, die **direkt an diesem Abschnitt** hängen, gegen seinen neuen Text
   gespeicherter Haken zeigte beim nächsten Öffnen ein leeres Board — und bleibt
   sichtbar, solange er an ist, auch wenn der letzte Hinweis abgearbeitet ist.
 * **Schalter:** persönlich, für alle Bücher (`app_users.ideen_auto_check`,
-  Default an), im Stufen-Menü des Boards; `GET /ideen/board` liefert ihn als
-  `auto_check`, geschaltet über `PATCH /me/settings`.
+  Default an), in «Profil & Einstellungen» → «Allgemein» → «Schreiben»;
+  `PATCH /me/settings`. `GET /ideen/board` meldet ihn als `auto_check`
+  (Client-Vertrag).
 * **Von Hand:** «Gegen Text prüfen» in der Ideen-Karte (Abschnitt) startet
   denselben Job sofort, ohne Schwelle (`POST /jobs/ideen-auto-check`).
 

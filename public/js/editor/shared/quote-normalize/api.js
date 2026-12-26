@@ -25,7 +25,9 @@ export async function loadQuoteStyle(bookId) {
   }
 }
 
-export async function runQuoteNormalize({ bookId, rootEl, range = null }) {
+// `beforeApply` (optional) läuft synchron zwischen Laden und Umsetzen; `false`
+// bricht ab, ohne den Text anzufassen.
+export async function runQuoteNormalize({ bookId, rootEl, range = null, beforeApply = null }) {
   if (!bookId || !rootEl) return { ok: false, count: 0 };
   let style;
   try {
@@ -34,6 +36,7 @@ export async function runQuoteNormalize({ bookId, rootEl, range = null }) {
     console.error('[quote-normalize] booksettings fetch failed', e);
     return { ok: false, count: 0 };
   }
+  if (beforeApply?.() === false) return { ok: false, count: 0 };
   // Buch-Stil vor Region: der ganze Abschnitt entscheidet, auch bei einer Selection.
   style = detectBookQuoteStyle(rootEl, style);
   const count = range

@@ -88,6 +88,23 @@ export function setupSpellcheckDispatch(app) {
     if (bookBlockObserver) { bookBlockObserver.disconnect(); bookBlockObserver = null; }
   }
 
+  // Töpfe, die jede Änderung melden (SPELLCHECK_MARKS_CHANGED, einmal je Tick).
+  // Hier und nicht im Topf: der liegt im OTA-Bundle der nativen Clients.
+  function _announce(buckets) {
+    let queued = false;
+    const changed = () => {
+      if (queued) return;
+      queued = true;
+      queueMicrotask(() => { queued = false; window.dispatchEvent(new CustomEvent(EVT.SPELLCHECK_MARKS_CHANGED)); });
+    };
+    return {
+      ensure: () => buckets.ensure(),
+      add(category, range) { buckets.add(category, range); changed(); },
+      remove(category, range) { buckets.remove(category, range); changed(); },
+      clear() { buckets.clear(); changed(); },
+    };
+  }
+
   function _attachKind(kind) {
     _detach();
     if (!_isEnabled()) return;
@@ -121,7 +138,8 @@ export function setupSpellcheckDispatch(app) {
         trackUsageEvent('spellcheck.applied', { editor: kind });
       },
       editorKind: kind,
-      ...(kind !== 'book' ? { highlights: createVisibleBuckets(root) } : {}),
+      ...(kind === 'notebook' ? { highlights: _announce(createVisibleBuckets(root)) } : {}),
+      ...(kind === 'focus' ? { highlights: createVisibleBuckets(root) } : {}),
       getBookLocale: _locale,
       getBookId: _bookId,
       // Bucheditor: die Seite des aktiven Blocks, nicht `currentPage` (die

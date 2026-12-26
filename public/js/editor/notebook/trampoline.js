@@ -48,11 +48,24 @@ export const notebookTrampoline = {
   // Trennlinie) am Caret — gleicher Event-Weg wie der Beleg-Picker
   // (toolbar/panel-methods.js#insertFromPageToolbar).
   editorInsert(kind) { window.dispatchEvent(new CustomEvent(EVT.EDITOR_INSERT, { detail: { kind } })); },
-  // Live-Stilmarkierungen (Ansicht-Menü) → editorStyleMarksCard, gleicher
+  // Live-Stilmarkierungen («Stil»-Menü) → editorStyleMarksCard, gleicher
   // Event-Weg. `kind` schaltet eine Kategorie, ohne `kind` die ganze Ebene.
   toggleStyleMarks(kind) { window.dispatchEvent(new CustomEvent(EVT.STYLE_MARKS_TOGGLE, { detail: { kind: kind || null } })); },
   styleMarksTipAtCaret() { window.dispatchEvent(new CustomEvent(EVT.STYLE_MARKS_TIP_AT_CARET)); },
   styleMarkKinds() { return STYLE_KINDS; },
+  // Stellen durchgehen (style-walk.js): eingeschaltete Kategorien, Zahlen für den
+  // ganzen Abschnitt (samt schwer lesbarer Absätze) und Beginn ab dem Caret.
+  styleWalkKinds() {
+    const p = window.Alpine?.store('shell')?.styleMarks;
+    return p?.enabled ? STYLE_KINDS.filter(k => p.cats?.[k] !== false) : [];
+  },
+  styleWalkCounts() {
+    const detail = {};
+    window.dispatchEvent(new CustomEvent(EVT.STYLE_MARKS_COUNT, { detail }));
+    return { ...detail.counts, paragraphs: card()?.weakParagraphCount() || 0 };
+  },
+  styleWalkStart(kind) { window.dispatchEvent(new CustomEvent(EVT.STYLE_MARKS_WALK, { detail: { kind } })); },
+  styleWalkParagraph() { card()?.jumpToWeakParagraphFromCaret(); },
   // Lesbarkeit je Absatz (readability-gutter.js): eigener Key im selben Pref.
   toggleReadabilityMarks() { saveStyleMarkPrefs({ readability: !window.Alpine?.store('shell')?.styleMarks?.readability }).catch(() => {}); },
   // Übersteuert das offene Buch den Schalter (Bucheinstellungen → Schreibhilfen),

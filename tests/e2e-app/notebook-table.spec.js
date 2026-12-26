@@ -278,6 +278,7 @@ test('Gitter: Aktionsmenue am Zeilenkopf verschiebt und fuegt ein', async ({ pag
   await rowMenu(0).click();
   const menu = page.locator('.context-menu[role="menu"]:visible');
   await expect(menu).toBeVisible();
+  await expect(menu.locator('.context-menu-header')).toHaveText(/^(Zeile|Row) 1$/);
   await menu.locator('.context-menu-item').nth(3).click(); // nach unten
   await expect(cell(0, 0)).toHaveValue('zwei');
   await expect(cell(1, 0)).toHaveValue('eins');

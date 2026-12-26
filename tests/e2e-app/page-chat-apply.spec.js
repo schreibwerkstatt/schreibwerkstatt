@@ -392,3 +392,41 @@ test('Seiten-Chat: Ideen-Vorschlag am Kapitel erfassen', async ({ page }) => {
     await deletePage(page, pageId);
   }
 });
+
+test('Seiten-Chat: Tooltip eines langen Vorschlags steht bei der Maus, nicht am Anfang des Vergleichs', async ({ page }) => {
+  await bootApp(page);
+  await selectSeededBook(page);
+  const pageId = await createPage(page);
+  try {
+    const ersatz = Array(120).fill('bellt leise und lange in den stillen Abend hinaus').join(', ');
+    await mockChatTurn(page, pageId, {}, [{ original: 'bellt laut', ersatz, begruendung: 'ausführlicher' }]);
+    await openChatAndSend(page);
+    const diff = page.locator('#chat-card .chat-vorschlag-diff');
+    await expect(diff).toBeVisible();
+    await diff.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const box = await diff.boundingBox();
+    const vh = page.viewportSize().height;
+    expect(box.y, 'Anfang des Vergleichs liegt über dem Fenster').toBeLessThan(0);
+    expect(box.y + box.height, 'Ende liegt unter dem Fenster').toBeGreaterThan(vh);
+    const x = box.x + box.width / 2;
+    const tip = page.locator('.tip-layer.tip-visible');
+    const expectTipAt = async (y) => {
+      await expect(tip).toHaveCount(1, { timeout: 5000 });
+      const b = await tip.boundingBox();
+      expect(y - (b.y + b.height)).toBeGreaterThanOrEqual(0);
+      expect(y - (b.y + b.height)).toBeLessThanOrEqual(20);
+    };
+    // Scroll-Events von oben sind durch, bevor die Maus kommt (sie blenden aus).
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const y = Math.round(vh / 2);
+    await page.mouse.move(x, y);
+    await expectTipAt(y);
+    // Scrollen blendet ihn aus; die nächste Bewegung auf demselben Ziel holt ihn zurück.
+    await diff.evaluate((el) => { el.dispatchEvent(new Event('scroll')); });
+    await expect(tip).toHaveCount(0);
+    await page.mouse.move(x, y + 40);
+    await expectTipAt(y + 40);
+  } finally {
+    await deletePage(page, pageId);
+  }
+});

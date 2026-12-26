@@ -90,7 +90,7 @@ test('Ausgeschaltete Regeln: ausgeblendete Stilmarkierungen global und je Buch, 
       data: { style_marks: { enabled: true, cats: { filler: false } } },
     })).status()).toBe(200);
     expect((await page.request.put(`/me/books/${bookId}/writing-aids`, {
-      data: { writing_aids: { styleMarks: { enabled: true, cats: { repeat: false } } } },
+      data: { writing_aids: { styleMarks: { enabled: true, cats: { repeat: false } }, repeatIgnore: ['Sofa'] } },
     })).status()).toBe(200);
     await reboot(page);
 
@@ -102,6 +102,13 @@ test('Ausgeschaltete Regeln: ausgeblendete Stilmarkierungen global und je Buch, 
     await expect(row('Stilmarkierung: Wortwiederholung').locator('.lt-dict-scope')).toHaveText(bookName);
     // Nicht ausgeblendete Kategorien stehen nicht in der Liste.
     await expect(row('Stilmarkierung: Langer Satz')).toHaveCount(0);
+
+    // Ignoriertes Wort in der Schreibweise des Textes; wieder einschalten.
+    const ignored = row('Wortwiederholung: «Sofa»');
+    await expect(ignored.locator('.lt-dict-word')).toHaveText('Wortwiederholung: «Sofa»');
+    await ignored.locator('.lt-dict-remove').click();
+    await expect(ignored).toHaveCount(0);
+    expect((await (await page.request.get(`/me/books/${bookId}/writing-aids`)).json()).writing_aids.repeatIgnore).toBeUndefined();
 
     await row('Stilmarkierung: Füllwort').locator('.lt-dict-remove').click();
     await expect(row('Stilmarkierung: Füllwort')).toHaveCount(0);

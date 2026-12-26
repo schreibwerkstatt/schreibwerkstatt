@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  normalizeWritingAids, hasWritingAids, resolveWritingAids, withRepeatIgnore, normalizeRepeatIgnore, REPEAT_IGNORE_MAX,
+  normalizeWritingAids, hasWritingAids, resolveWritingAids, withRepeatIgnore, patchWritingAids, normalizeRepeatIgnore, repeatIgnoreKeys, REPEAT_IGNORE_MAX,
 } from '../../public/js/shared/writing-aids.js';
 
 const GLOBAL = {
@@ -64,9 +64,9 @@ test('resolveWritingAids: Buch schaltet an, was global aus ist', () => {
   assert.equal(eff.styleMarks.enabled, false);
 });
 
-test('repeatIgnore: kleingeschrieben, NFC, ohne Doppelte, neueste zuletzt, gedeckelt', () => {
+test('repeatIgnore: Schreibweise bleibt, Vergleich ohne Gross/Klein, NFC, ohne Doppelte, neueste zuletzt, gedeckelt', () => {
   const nfd = 'Ka\u0308rtchen';
-  assert.deepEqual(normalizeRepeatIgnore(['Kunst', ' kunst ', nfd, '', 7, 'x'.repeat(61), 'Board']), ['kunst', 'kärtchen', 'board']);
+  assert.deepEqual(normalizeRepeatIgnore(['Kunst', ' kunst ', nfd, '', 7, 'x'.repeat(61), 'Board']), ['kunst', 'Kärtchen', 'Board']);
   assert.deepEqual(normalizeRepeatIgnore(['a', 'b', 'a']), ['b', 'a']);
   const many = Array.from({ length: REPEAT_IGNORE_MAX + 5 }, (_, i) => 'w' + i);
   const n = normalizeRepeatIgnore(many);
@@ -79,7 +79,10 @@ test('repeatIgnore: kleingeschrieben, NFC, ohne Doppelte, neueste zuletzt, gedec
 test('repeatIgnore: hinzufügen/entfernen lässt die übrigen Schlüssel stehen', () => {
   const base = { readability: false, styleMarks: { enabled: true } };
   const a = withRepeatIgnore(base, 'Kunst', true);
-  assert.deepEqual(a.repeatIgnore, ['kunst']);
+  assert.deepEqual(a.repeatIgnore, ['Kunst']);
+  assert.deepEqual([...repeatIgnoreKeys(a.repeatIgnore)], ['kunst']);
+  // Bestand in Kleinschreibung: erneut ignoriert übernimmt er die Schreibweise.
+  assert.deepEqual(withRepeatIgnore({ repeatIgnore: ['kunst'] }, 'Kunst', true).repeatIgnore, ['Kunst']);
   assert.equal(a.readability, false);
   assert.equal(a.styleMarks.enabled, true);
   assert.deepEqual(withRepeatIgnore(a, 'kunst', true).repeatIgnore, ['kunst']);
@@ -95,4 +98,30 @@ test('repeatIgnore: zählt nicht als Übersteuerung, kommt aber in die wirksamen
   assert.deepEqual(eff.repeatIgnore, ['kunst']);
   assert.equal(eff.styleMarks.repWindow, 50, 'Stilmarkierungen bleiben global');
   assert.deepEqual(resolveWritingAids(GLOBAL, {}).repeatIgnore, []);
+});
+
+test('patchWritingAids: ändert nur Genanntes, null entfernt, Rest bleibt', () => {
+  const base = { readability: false, styleMarks: { enabled: true, cats: { long: false }, sentenceMax: 22 }, repeatIgnore: ['Kunst'] };
+  assert.deepEqual(patchWritingAids(base, { repeatIgnore: { word: 'Board', ignored: true } }).repeatIgnore, ['Kunst', 'Board']);
+  const hidden = patchWritingAids(base, { set: { styleMarks: { cats: { weak: false } } } });
+  assert.deepEqual([hidden.styleMarks.cats.weak, hidden.styleMarks.cats.long, hidden.styleMarks.sentenceMax, hidden.styleMarks.enabled], [false, false, 22, true]);
+  assert.deepEqual(hidden.repeatIgnore, ['Kunst']);
+  assert.deepEqual(patchWritingAids(base, { set: { styleMarks: null, readability: null } }), { repeatIgnore: ['Kunst'] });
+  // Ausschnitt ohne Bestand legt keine Übersteuerung an (sie wäre «aus»).
+  assert.deepEqual(patchWritingAids({ readability: true }, { set: { styleMarks: { cats: { weak: false } } } }), { readability: true });
+});
+
+test('repeatIgnoreKeys mit Lexikon: Wortform bringt ihre Grundform mit, ein Nomen nie das gleichlautende Verb', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { Fsa, makeLookup } = await import('../../public/js/shared/morfologik.js');
+  const { createLemmatizer, LEXICON_DICT } = await import('../../public/js/shared/lemma.js');
+  const { makeRepetitionKey } = await import('../../public/js/shared/repetition-key.js');
+  const buf = readFileSync(new URL('../../public/' + LEXICON_DICT, import.meta.url));
+  const repKey = makeRepetitionKey(createLemmatizer(makeLookup(new Fsa(new Uint8Array(buf)))));
+  const keys = (list) => [...repeatIgnoreKeys(list, repKey)].sort();
+  // Vor dem Laden des Lexikons ignorierte Wortformen.
+  assert.deepEqual(keys(['Häusern']), ['haus', 'häusern']);
+  assert.deepEqual(keys(['ging']), ['gehen', 'ging']);
+  // Klein gespeicherte Nomen: «fallen», «blicken», «machen» bleiben markiert.
+  for (const w of ['fall', 'blick', 'macht', 'Fall']) assert.deepEqual(keys([w]), [w.toLowerCase()]);
 });

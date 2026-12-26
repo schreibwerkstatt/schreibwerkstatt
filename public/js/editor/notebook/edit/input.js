@@ -3,6 +3,7 @@ import { editorHost, handleEditorCopy, handleEditorCut, handleEditorPaste, strip
 import { countInHtml, replaceInHtmlRich, richSkipReason } from '../../../utils.js';
 import { normalizeQuotesInHtml } from '../../shared/quote-normalize/walk.js';
 import { deleteRangeClean } from '../line-merge.js';
+import { dropEmptyInline } from '../split-html.js';
 import { TABLE_SEL, markTablesAtomic } from '../../../table/table-html.js';
 import { DIAGRAM_SEL, markDiagramsAtomic } from '../../../diagram/mermaid-html.js';
 import { markFiguresAtomic } from '../../../figure/figure-html.js';
@@ -48,6 +49,25 @@ function rangeFromPoint(x, y) {
   r.setStart(pos.offsetNode, pos.offset);
   r.collapse(true);
   return r;
+}
+
+// Inhalt von `host` hinter dem Caret herausnehmen (samt Formatierung), oder null,
+// wenn dort nichts steht (Caret-Slot, Leerraum, leere Hülle am Schnittrand).
+function takeTailAfterCaret(host) {
+  const sel = document.getSelection();
+  if (!sel?.rangeCount || !host.contains(sel.getRangeAt(0).endContainer)) return null;
+  const caret = sel.getRangeAt(0);
+  const range = document.createRange();
+  range.setStart(caret.endContainer, caret.endOffset);
+  range.setEnd(host, host.childNodes.length);
+  const tail = document.createElement('div');
+  tail.appendChild(range.extractContents());
+  dropEmptyInline(host);
+  dropEmptyInline(tail);
+  if (isEmptyMsgLine(tail)) return null;
+  const frag = document.createDocumentFragment();
+  frag.append(...tail.childNodes);
+  return frag;
 }
 
 // Verlaufszeilen aus dem Clipboard (eigene Fassung bevorzugt, sonst text/html).
@@ -279,6 +299,8 @@ export const inputMethods = {
     // Leere Zielzeile: sie wird zur ersten kopierten Zeile, samt Art.
     if (kinds && isEmptyMsgLine(line)) setMsgKind(line, kinds[0]);
     document.execCommand('insertText', false, lines[0]);
+    // Was hinter dem Caret stand, gehört hinter die letzte eingefügte Zeile.
+    const tail = takeTailAfterCaret(todo || line);
     let prev = todo ? todo.closest('li') : line;
     let last = null;
     for (const [i, text] of lines.slice(1).entries()) {
@@ -290,6 +312,7 @@ export const inputMethods = {
       last = host;
     }
     if (last) placeCaretAtEnd(last);
+    if (last && tail) last.append(tail);
     return true;
   },
 

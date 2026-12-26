@@ -239,6 +239,7 @@ export function registerRechercheCard() {
         },
         onHide: () => this._rechercheHidden(),
       });
+      this._bindResearchChatLive(this._lifecycle.signal);
 
       // Ansichtswechsel: Wahl merken und die Drag-Container des Status-Boards
       // neu binden. Das Board haengt an `x-if` — vor dem Umschalten existieren

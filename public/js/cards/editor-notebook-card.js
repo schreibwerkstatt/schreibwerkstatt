@@ -51,6 +51,7 @@ export function registerEditorNotebookCard() {
       // (editor/notebook/readability-gutter.js); Klick auf einen Streifen springt.
       window.addEventListener(EVT.STYLE_MARKS_UPDATED, (e) => this._onStyleMarksUpdated(e), { signal: this._notebookAbort.signal });
       document.addEventListener('click', (e) => this._onReadabilityStripeClick(e), { signal: this._notebookAbort.signal });
+      window.addEventListener('scroll', (e) => this._onReadabilityScroll(e), { capture: true, passive: true, signal: this._notebookAbort.signal });
       // Schreibsprint endet: ungespeicherten Text jetzt speichern statt im
       // Autosave-Fenster (60–120 s) — der Server zählt die Bilanz aus Revisionen.
       window.addEventListener(EVT.SPRINT_FLUSH, (e) => {

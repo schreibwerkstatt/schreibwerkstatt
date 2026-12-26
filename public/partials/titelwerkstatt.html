@@ -198,6 +198,7 @@
   <template x-teleport="body">
     <div class="context-menu" x-ref="actionMenu" x-bind="actionMenuPanel()" x-cloak>
       <template x-if="twMenuVariant()"><div>
+        <div class="context-menu-header" x-text="twMenuVariant()?.text"></div>
         <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon" @click="twPromote(twMenuVariant().id)">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
           <span x-text="$app.t('headline.promote')"></span>
