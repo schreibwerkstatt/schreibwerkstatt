@@ -7,9 +7,12 @@
 //   1. Import-Gate, Prompt-Config, Boot-Smoke
 //   2. Unit, Integration
 //   3. gleichzeitig: E2E-Harness (Port E2E_PORT, Default 8765), App-Specs Chromium in
-//      TEST_CI_SHARDS Shards (Default 6; die CI-VM setzt 4 nach dem CPU-Budget, ~3 Kerne + ~1,3 GB je
-//      Shard; SMOKE_SHARD ab TEST_CI_SHARD_BASE → Ports 8786/8788/…) und der
-//      Buendel-Smoke (naechster Shard, eigenes Bündel unter tests/.tmp/bundle).
+//      TEST_CI_SHARDS Shards (Default 8, wie auf der CI-VM: gleicher Zuschnitt, gleiche Vorgaenger;
+//      SMOKE_SHARD ab TEST_CI_SHARD_BASE → Ports 8788/8790/…). Rund drei Viertel
+//      der Shards fahren gegen das Prod-Bündel (tests/.tmp/bundle, frisch gebaut),
+//      der Rest gegen die Einzeldateien: welche Spec wohin, scripts/app-spec-sets.js.
+//      Why: ein Test gegen das Bündel braucht die halbe CPU (3,8 statt 8,1 CPU-s,
+//      gemessen auf der CI-VM), und Prod liefert genau diese Fassung aus.
 //
 // `--playwright-only` faehrt nur Schritt 3. So startet CI die Playwright-Phase:
 // im Hintergrund, waehrend die Gates laufen (deploy.yml) — eine Aufteilung der
@@ -24,7 +27,10 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 const PW = path.join(ROOT, 'node_modules', '.bin', 'playwright');
-const SHARDS = Math.max(1, Number(process.env.TEST_CI_SHARDS) || 6);
+// Mindestens zwei: je einer fuer Bündel und Einzeldateien (scripts/app-spec-sets.js).
+const SHARDS = Math.max(2, Number(process.env.TEST_CI_SHARDS) || 8);
+const SINGLE_SHARDS = Math.max(1, Math.round(SHARDS / 4));
+const BUNDLE_SHARDS = SHARDS - SINGLE_SHARDS;
 // Eigener SMOKE_SHARD-Bereich (Default 10 → Ports ab 8786), damit ein parallel
 // laufendes `npm run test:smoke` (8768–8773) weder Port noch DB teilt.
 const BASE = Number(process.env.TEST_CI_SHARD_BASE) || 10;
@@ -72,31 +78,21 @@ async function main() {
     await gate('Integration', 'npm', ['run', '--silent', 'test:integration']);
   }
 
-  const bundleShard = BASE + SHARDS + 1;
   const bundleDir = 'tests/.tmp/bundle';
   await gate('Bündel bauen', 'node', ['scripts/build-bundle.js', '--out', bundleDir]);
 
-  process.stdout.write(`\n===== Playwright parallel: E2E + ${SHARDS} App-Shards + Bündel-Smoke (${secs()}s) =====\n`);
-  const appEnv = { SMOKE_ENGINES: 'chromium' };
-  // Die CI-Gewichte gelten nur fuer genau drei Shards (siehe deploy.yml).
-  if (SHARDS === 3) appEnv.PWTEST_SHARD_WEIGHTS = process.env.PWTEST_SHARD_WEIGHTS || '29:39:32';
+  process.stdout.write(`\n===== Playwright parallel: E2E + ${SHARDS} App-Shards (${BUNDLE_SHARDS} Bündel, ${SINGLE_SHARDS} Einzeldateien) (${secs()}s) =====\n`);
 
+  const appGroups = (label, set, count, offset, env = {}) => Array.from({ length: count }, (_, k) => ({
+    name: `App-Specs ${label} ${k + 1}/${count}`,
+    args: ['test', '--config=playwright.app.config.js', '--project=chromium', '--reporter=list',
+      ...(count > 1 ? [`--shard=${k + 1}/${count}`] : [])],
+    env: { SMOKE_ENGINES: 'chromium', APP_SPEC_SET: set, SMOKE_SHARD: String(BASE + offset + k + 1), ...env },
+  }));
   const groups = [
     { name: 'E2E (Fixture-Harness)', args: ['test', '--reporter=list'] },
-    ...Array.from({ length: SHARDS }, (_, k) => ({
-      name: `App-Specs ${k + 1}/${SHARDS}`,
-      args: ['test', '--config=playwright.app.config.js', '--project=chromium', '--reporter=list',
-        ...(SHARDS > 1 ? [`--shard=${k + 1}/${SHARDS}`] : [])],
-      env: { ...appEnv, SMOKE_SHARD: String(BASE + k + 1) },
-    })),
-    {
-      name: 'Bündel-Smoke',
-      args: ['test', '--config=playwright.app.config.js', '--project=chromium', '--reporter=list',
-        'tests/e2e-app/bundle.spec.js', 'tests/e2e-app/smoke.spec.js',
-        'tests/e2e-app/sw-drafts-sync.spec.js', 'tests/e2e-app/sw-offline-book.spec.js',
-        'tests/e2e-app/sw-offline-editors.spec.js'],
-      env: { SMOKE_ENGINES: 'chromium', SMOKE_SHARD: String(bundleShard), BUNDLE_DIR: bundleDir },
-    },
+    ...appGroups('Bündel', 'buendel', BUNDLE_SHARDS, 0, { BUNDLE_DIR: bundleDir }),
+    ...appGroups('Einzeldateien', 'einzel', SINGLE_SHARDS, BUNDLE_SHARDS),
   ];
 
   // Ein Platz im maschinenweiten Playwright-Deckel fuer alle Gruppen zusammen

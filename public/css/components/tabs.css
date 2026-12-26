@@ -179,7 +179,7 @@
   }
 
   /* Senkrechte Reiterleiste (`.tabs--rail` an der Reihe, `.tabs-rail-layout`
-     am tabs()-Wrapper): Einstellungs-Karten mit vielen Reitern (Buch,
+     am tabs()-Wrapper): Einstellungs-Karten (Buch, Profil,
      Admin). Auf breiten Fenstern steht die Reihe links neben den Panels und
      klebt beim Scrollen; schmaler bleibt sie die horizontale, scrollende
      Reihe — dort sind zwölf und mehr Reiter nebeneinander nur noch zur Hälfte

@@ -55,6 +55,34 @@ export function isFollowUpDue(s, todayIso) {
   return isSubmissionOpen(s) && !!s.follow_up_on && s.follow_up_on <= todayIso;
 }
 
+// So viele Tage vorher gilt ein Einsendeschluss als nah.
+export const DEADLINE_SOON_DAYS = 14;
+
+/** Geplant, und der Einsendeschluss ist nah oder schon vorbei. */
+export function isDeadlineDue(s, todayIso) {
+  if (s?.status !== 'geplant') return false;
+  const d = daysBetween(todayIso, s.deadline_on);
+  return d != null && d <= DEADLINE_SOON_DAYS;
+}
+
+/** Es steht etwas an: Nachfassen oder ein naher Einsendeschluss. */
+export function isSubmissionDue(s, todayIso) {
+  return isFollowUpDue(s, todayIso) || isDeadlineDue(s, todayIso);
+}
+
+/** Nächster Termin der Zeile: vor dem Versand der Einsendeschluss, danach Nachfassen. */
+export function submissionNextDate(s) {
+  return (s.status === 'geplant' ? s.deadline_on : s.follow_up_on) || null;
+}
+
+/** Für die Buch-Übersicht (routes/overview.js): wie viele fällig sind und der
+ *  jüngste fällige Termin — er macht einen weggeklickten Hinweis wieder neu,
+ *  sobald der nächste Termin dazukommt. */
+export function submissionDueSummary(list, todayIso) {
+  const due = (list || []).filter(s => isSubmissionDue(s, todayIso));
+  return { due: due.length, latest: due.map(submissionNextDate).sort().at(-1) || null };
+}
+
 export function emptySubmissionDraft(todayIso) {
   return {
     recipient: '',
@@ -63,8 +91,13 @@ export function emptySubmissionDraft(todayIso) {
     status: 'gesendet',
     materials: [],
     sent_on: todayIso || '',
+    // Vorbelegter (nicht getippter) Wert von sent_on: statusDraftDates nimmt nur ihn zurück.
+    sent_auto: todayIso || '',
     follow_up_on: '',
     response_on: '',
+    deadline_on: '',
+    url: '',
+    email: '',
     notes: '',
     leseprobe_unit: '',
     leseprobe_n: 0,
@@ -82,6 +115,10 @@ export function draftFromSubmission(s) {
     sent_on: s.sent_on || '',
     follow_up_on: s.follow_up_on || '',
     response_on: s.response_on || '',
+    deadline_on: s.deadline_on || '',
+    url: s.url || '',
+    email: s.email || '',
+    sent_auto: '',
     notes: s.notes || '',
     leseprobe_unit: s.leseprobe?.unit || '',
     leseprobe_n: s.leseprobe?.n || 0,
@@ -106,6 +143,31 @@ export function submissionLeseprobe(d) {
   return { unit: d.leseprobe_unit, n: Math.min(n, LESEPROBE_MAX_N) };
 }
 
+/** Link aus dem Formular: ohne Schema getippt («verlag.ch/manuskripte») wird https
+ *  ergänzt; leer → null. Gültigkeit prüft der Server. */
+export function submissionUrl(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s) return null;
+  return /^[a-z][a-z0-9+.-]*:/i.test(s) ? s : `https://${s}`;
+}
+
+/** Offenes Formular nachziehen, wenn dieser Tab dieselbe Einreichung an anderer
+ *  Stelle geändert hat (Verlaufs-Eintrag): neuer Stand und neuer Nachfass-Termin,
+ *  ausser der User hat dort selbst einen getippt. Hat sich sonst noch etwas
+ *  geändert, war es ein anderer Tab — dann bleibt der Konflikt beim Speichern
+ *  sichtbar. `before`/`after` = die Zeile vor und nach der eigenen Änderung. */
+export function draftAfterOwnChange(draft, before, after) {
+  if (!before || !after || draft.expected_updated_at !== before.updated_at) return {};
+  const rest = (s) => JSON.stringify({ ...submissionBody(draftFromSubmission(s)), follow_up_on: null, expected_updated_at: null });
+  if (rest(before) !== rest(after)) return {};
+  const out = { expected_updated_at: after.updated_at };
+  if ((draft.follow_up_on || '') === (before.follow_up_on || '')) out.follow_up_on = after.follow_up_on || '';
+  if (draft.dates_before && (draft.dates_before.follow_up_on || '') === (before.follow_up_on || '')) {
+    out.dates_before = { ...draft.dates_before, follow_up_on: after.follow_up_on || '' };
+  }
+  return out;
+}
+
 /** Formular → Request-Body: Leerstrings werden null, Unterlagen in
  *  Katalog-Reihenfolge. `freeze` nur, wenn es etwas einzufrieren gibt. */
 export function submissionBody(d) {
@@ -113,15 +175,20 @@ export function submissionBody(d) {
     const s = String(v ?? '').trim();
     return s === '' ? null : s;
   };
+  // Geplant: noch nichts hinaus, also auch keine Versand- und Antwortdaten.
+  const planned = d.status === 'geplant';
   return {
     recipient: String(d.recipient ?? '').trim(),
     kind: d.kind,
     contact: opt(d.contact),
     status: d.status,
     materials: SUBMISSION_MATERIALS.filter(m => (d.materials || []).includes(m)),
-    sent_on: opt(d.sent_on),
-    follow_up_on: opt(d.follow_up_on),
-    response_on: opt(d.response_on),
+    sent_on: planned ? null : opt(d.sent_on),
+    follow_up_on: planned ? null : opt(d.follow_up_on),
+    response_on: planned ? null : opt(d.response_on),
+    deadline_on: opt(d.deadline_on),
+    url: submissionUrl(d.url),
+    email: opt(d.email),
     notes: opt(d.notes),
     leseprobe: submissionLeseprobe(d),
     freeze: !!d.freeze && isSentSubmissionStatus(d.status),
@@ -130,12 +197,12 @@ export function submissionBody(d) {
 }
 
 /** Kopfzahlen der Karte: gesamt, offen, nachzufassen, je Status, Antwortzeit.
- *  `responseDays` = Median der Tage von «gesendet» bis «Antwort» über alle
- *  beantworteten mit beiden Daten (null ohne solche); `oldestOpenDays` = die
+ *  `responseDays` = Median der Tage von «gesendet» bis zur ERSTEN Antwort über
+ *  alle beantworteten mit beiden Daten (null ohne solche); `oldestOpenDays` = die
  *  längste Wartezeit einer offenen Einreichung. */
 export function submissionCounts(list, todayIso) {
   const byStatus = Object.fromEntries(SUBMISSION_STATUSES.map(s => [s, 0]));
-  const out = { total: 0, open: 0, due: 0, zusage: 0, absage: 0, closed: 0, byStatus,
+  const out = { total: 0, open: 0, due: 0, deadlines: 0, zusage: 0, absage: 0, closed: 0, byStatus,
     responseDays: null, oldestOpenDays: null };
   const answered = [];
   for (const s of list || []) {
@@ -148,9 +215,10 @@ export function submissionCounts(list, todayIso) {
     }
     if (CLOSED_SUBMISSION_STATUSES.includes(s.status)) out.closed += 1;
     if (isFollowUpDue(s, todayIso)) out.due += 1;
+    if (isDeadlineDue(s, todayIso)) out.deadlines += 1;
     if (s.status === 'zusage') out.zusage += 1;
     if (s.status === 'absage') out.absage += 1;
-    const d = RESPONSE_STATUSES.includes(s.status) ? daysBetween(s.sent_on, s.response_on) : null;
+    const d = RESPONSE_STATUSES.includes(s.status) ? daysBetween(s.sent_on, s.first_response_on || s.response_on) : null;
     if (d != null) answered.push(d);
   }
   if (answered.length) {
@@ -199,14 +267,52 @@ export function submissionDateIssue(d) {
   return null;
 }
 
-/** Felder, die ein Statuswechsel mitbringt, solange sie leer sind: wer auf
- *  einen Versand-Status (SENT_SUBMISSION_STATUSES) stellt, hat heute
- *  verschickt; wer eine Antwort einträgt, hat sie heute bekommen. Vorhandene
- *  Daten bleiben. Spiegel: routes/submissions.js#_freezePayload. */
+/** Felder, die ein Statuswechsel mitbringt: wer auf einen Versand-Status
+ *  (SENT_SUBMISSION_STATUSES) stellt, hat heute verschickt; wer eine Antwort
+ *  einträgt, hat sie heute bekommen. Vorhandene Daten bleiben — ausser das
+ *  Antwortdatum gehört zu einer FRÜHEREN Antwort (mehr angefordert → Zusage), dann
+ *  ist die neue von heute. Kommt eine Antwort, ist der alte Nachfass-Termin
+ *  erledigt. `s` = der Stand vor dem Wechsel. */
 export function statusDateDefaults(s, status, todayIso) {
   const out = {};
   if (isSentSubmissionStatus(status) && !s.sent_on) out.sent_on = todayIso;
-  if (RESPONSE_STATUSES.includes(status) && !s.response_on) out.response_on = todayIso;
+  if (RESPONSE_STATUSES.includes(status)) {
+    // `first_response_on` (Verlauf): auch wer nach einer Nachreichung wieder auf
+    // «gesendet» stand, hatte schon eine Antwort.
+    const newAnswer = s.status !== status && (RESPONSE_STATUSES.includes(s.status) || !!s.first_response_on);
+    if (!s.response_on || newAnswer) out.response_on = todayIso;
+    if (status === 'angefordert' && s.status !== status && s.follow_up_on) out.follow_up_on = null;
+  }
+  return out;
+}
+
+/** Daten des Formular-Entwurfs nach einer Statuswahl. `saved` = gespeicherte Zeile
+ *  (null beim Anlegen). Ein nur vorbelegtes «gesendet am» geht wieder weg, wenn
+ *  der neue Status keinen Versand von heute bedeutet; Getipptes bleibt.
+ *  Wer nur ausprobiert und zum gespeicherten Status zurückkehrt, bekommt die Daten
+ *  von vor dem Wechsel zurück (`draft.dates_before`, nicht Teil des Request-Bodys). */
+export function statusDraftDates(draft, saved, status, todayIso) {
+  if (saved && status === saved.status) {
+    const before = draft.dates_before;
+    if (!before) return {};
+    const typed = draft.sent_on && draft.sent_on !== draft.sent_auto;
+    return { ...before, sent_on: typed ? draft.sent_on : before.sent_on, sent_auto: '', dates_before: null };
+  }
+  const out = {};
+  if (saved && !draft.dates_before) {
+    out.dates_before = { sent_on: draft.sent_on, follow_up_on: draft.follow_up_on, response_on: draft.response_on };
+  }
+  if (status === 'geplant') return { ...out, sent_on: '', sent_auto: '', follow_up_on: '', response_on: '' };
+  if (draft.sent_on && draft.sent_on === draft.sent_auto && !isSentSubmissionStatus(status)) {
+    Object.assign(out, { sent_on: '', sent_auto: '' });
+  }
+  // Nur ein noch unverändertes Datum der Zeile gehört zur früheren Antwort.
+  const same = (k) => !!saved && (draft[k] || '') === (saved[k] || '');
+  const base = { ...draft, status: same('response_on') ? saved.status : status, first_response_on: saved?.first_response_on };
+  const d = statusDateDefaults(base, status, todayIso);
+  if (d.sent_on) Object.assign(out, { sent_on: d.sent_on, sent_auto: d.sent_on });
+  if (d.response_on) out.response_on = d.response_on;
+  if (saved && status === 'angefordert' && saved.status !== status && same('follow_up_on')) out.follow_up_on = '';
   return out;
 }
 
@@ -215,6 +321,7 @@ export function statusDateDefaults(s, status, todayIso) {
  *  geplante Einreichung ohne Fassung jetzt hinausgeht. */
 export function quickStatusBody(s, status, todayIso) {
   const body = { status, ...statusDateDefaults(s, status, todayIso) };
+  // Zurück auf «geplant»: Daten und Textstand räumt der Server (routes/submissions.js#normalize).
   if (s.status === 'geplant' && isSentSubmissionStatus(status) && !s.snapshot_id) body.freeze = true;
   if (s.updated_at) body.expected_updated_at = s.updated_at;
   return body;
@@ -227,7 +334,7 @@ export const SUBMISSION_FILTERS = ['all', 'open', 'due', 'closed', 'planned'];
 export function matchesSubmissionFilter(s, filter, todayIso) {
   switch (filter) {
     case 'open': return isSubmissionOpen(s);
-    case 'due': return isFollowUpDue(s, todayIso);
+    case 'due': return isSubmissionDue(s, todayIso);
     case 'closed': return CLOSED_SUBMISSION_STATUSES.includes(s.status);
     case 'planned': return s.status === 'geplant';
     default: return true;
@@ -239,6 +346,27 @@ export function submissionFilterCounts(list, todayIso) {
   const out = Object.fromEntries(SUBMISSION_FILTERS.map(f => [f, 0]));
   for (const s of list || []) for (const f of SUBMISSION_FILTERS) if (matchesSubmissionFilter(s, f, todayIso)) out[f] += 1;
   return out;
+}
+
+// ── Verlauf (docs/einreichungen.md#verlauf) ───────────────────────────────
+
+// Von Hand eintragbare Schritte; Spiegel von db/submission-events.js#MANUAL_EVENT_KINDS.
+export const SUBMISSION_EVENT_KINDS = ['nachgefasst', 'nachgereicht', 'notiz'];
+
+/** Eintragbar am jetzigen Stand: vor dem Versand nur Notizen. */
+export function submissionEventKinds(s) {
+  return s?.status === 'geplant' ? ['notiz'] : SUBMISSION_EVENT_KINDS;
+}
+
+/** Fragt das Unterlagen-Paket nach dem Textstand? Nur, wenn es Text enthält und
+ *  eine Fassung festgehalten ist. */
+export function packageNeedsTextChoice(s) {
+  return !!s?.snapshot_id && (s.materials || []).some(m => m === 'leseprobe' || m === 'manuskript');
+}
+
+/** Vorauswahl: wer nach «mehr angefordert» packt, reicht den heutigen Text nach. */
+export function packageDefaultText(s) {
+  return s?.status === 'angefordert' ? 'live' : 'snapshot';
 }
 
 // Icon je Art (icons.svg).

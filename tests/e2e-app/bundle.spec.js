@@ -1,6 +1,6 @@
 // Prod-Bündel der Shell (scripts/build-bundle.js, lib/bundle.js): läuft nur,
-// wenn der Server mit BUNDLE_DIR auf ein frisch gebautes Bündel zeigt (CI-Schritt
-// «Bündel-Smoke»). Prüft ausdrücklich, dass das Bündel GELADEN wurde — ein
+// wenn der Server mit BUNDLE_DIR auf ein frisch gebautes Bündel zeigt (Bündel-Satz
+// von `npm run test:ci`, scripts/app-spec-sets.js). Prüft ausdrücklich, dass das Bündel GELADEN wurde — ein
 // veraltetes Bündel ignoriert der Server still, und der Smoke liefe dann grün
 // gegen die Einzeldateien.
 const { test, expect } = require('@playwright/test');
@@ -8,7 +8,7 @@ const JSZip = require('jszip');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
 const { bootApp, waitBooted, selectSeededBook } = require('./_helpers/app');
 
-test.skip(!process.env.BUNDLE_DIR, 'nur im Bündel-Smoke (BUNDLE_DIR gesetzt)');
+test.skip(!process.env.BUNDLE_DIR, 'nur gegen das Bündel (BUNDLE_DIR gesetzt)');
 
 test('Shell bootet aus dem Bündel, ohne eine Einzeldatei aus /js/ als Modul', async ({ page }) => {
   const guard = attachConsoleGuard(page);

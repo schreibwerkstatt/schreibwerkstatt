@@ -28,8 +28,21 @@ async function openOrganizer(page, { expand = true } = {}) {
 // ── Eigene Fixtures fuer die folgenden Tests ─────────────────────────────────
 // Kapitel + Seiten frisch anlegen, damit die Tests nicht von der Seed-Struktur
 // abhaengen (Kapitelzahl entscheidet z.B. ueber den Start-Zuklapp-Zustand).
+//
+// `open` haelt fest, was noch nicht abgeraeumt ist: bricht ein Test vor seinem
+// cleanupChapter ab, raeumt `cleanupSeedsAfterEach` nach. Why: alle Specs eines
+// Shards teilen eine DB — ein liegengebliebenes Kapitel machte spaetere Specs rot,
+// die auf «letzter Abschnitt des Buchs» bauen, und zwar in jedem Retry.
+const open = new Set();
+
+function cleanupSeedsAfterEach(test) {
+  test.afterEach(async ({ page }) => {
+    for (const id of [...open]) await cleanupChapter(page, id);
+  });
+}
+
 async function seedChapter(page, bookId, name, pageNames) {
-  return page.evaluate(async ({ bid, n, pn }) => {
+  const seeded = await page.evaluate(async ({ bid, n, pn }) => {
     const { contentRepo } = await import('/js/repo/content.js');
     const ch = await contentRepo.createChapter({ book_id: parseInt(bid, 10), name: n });
     const pages = [];
@@ -39,6 +52,8 @@ async function seedChapter(page, bookId, name, pageNames) {
     await window.__app.loadPages();
     return { chapterId: ch.id, pageIds: pages };
   }, { bid: bookId, n: name, pn: pageNames });
+  open.add(seeded.chapterId);
+  return seeded;
 }
 
 async function cleanupChapter(page, chapterId) {
@@ -50,6 +65,7 @@ async function cleanupChapter(page, chapterId) {
     }
     try { await contentRepo.deleteChapter(cid); } catch {}
   }, chapterId);
+  open.delete(chapterId);
 }
 
 const organizerData = (page, fn, arg) => page.evaluate(({ src, a }) => {
@@ -58,4 +74,4 @@ const organizerData = (page, fn, arg) => page.evaluate(({ src, a }) => {
   return new Function('ctx', 'a', `return (async () => { ${src} })()`)(ctx, a);
 }, { src: fn, a: arg });
 
-module.exports = { openOrganizer, seedChapter, cleanupChapter, organizerData };
+module.exports = { openOrganizer, seedChapter, cleanupChapter, cleanupSeedsAfterEach, organizerData };

@@ -103,6 +103,9 @@ RSYNC_EXCLUDES=(
   # dahin liest der noch laufende Server seine Bündel-Dateien von der Platte —
   # `--delete` darf sie ihm nicht unter den Füssen wegziehen.
   --exclude='/dist'
+  # Output-Intent-ICC fuer PDF/X-3: per Download geholt, bewusst nicht im Repo
+  # (assets/icc/README.md). Ohne Exclude raeumt --delete es bei jedem Deploy weg.
+  --exclude='/assets/icc/*.icc'
 )
 
 # Demo-Instanz: der Golden-Snapshot und die beiden Marker liegen IM
@@ -138,6 +141,16 @@ if [ "$FLAVOUR" = "prod" ] || [ -f "$INSTALL_DIR/.with-export-tools" ]; then
   bash "$INSTALL_DIR/deploy/apply-migrations.sh" "$INSTALL_DIR"
 else
   echo "→ Deploy-Migrations uebersprungen (Demo ohne --with-export-tools)"
+fi
+
+# Output-Intent-ICC fuer PDF/X-3 bei JEDEM Deploy pruefen, nicht nur einmal ueber
+# den Migrations-Marker: fehlt die Datei, faellt der Export still auf ein
+# unkonvertiertes PDF zurueck. Das Script laedt nur, wenn kein gueltiges Profil
+# da ist. Nicht-fatal: ein Ausfall von color.org darf keinen Deploy verlieren.
+if [ "$FLAVOUR" = "prod" ] || [ -f "$INSTALL_DIR/.with-export-tools" ]; then
+  if ! bash "$INSTALL_DIR/deploy/migrations/003-install-fogra-icc.sh" "$INSTALL_DIR"; then
+    echo "⚠ FOGRA52-ICC fehlt – PDF/X-Export liefert unkonvertierte PDFs"
+  fi
 fi
 
 # Abhängigkeiten aktualisieren — nur wenn sich das Lockfile geaendert hat.

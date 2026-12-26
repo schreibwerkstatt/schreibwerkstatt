@@ -114,3 +114,19 @@ test('computeFigureMentions: blosser Vorname geht an die Figur mit diesem Kurzna
   const figs = [{ id: 1, name: 'Anna Berg', kurzname: 'Anna' }, { id: 2, name: 'Anna Müller' }];
   assert.deepEqual(countOf('Anna kam.', figs), { 1: 1 });
 });
+
+test('Speichern/Sync: gleiche Figur in zwei Katalogen zählt je User voll', () => {
+  const { writeFigureMentionsForPageAllUsers, loadBookFiguresForMentions } = require('../../lib/figure-mentions');
+  const b = newBook();
+  const page = addPage(b, 'Anna kam.');
+  const annaA = addFigur(b, 'fig_1', 'Anna', A);
+  const annaB = addFigur(b, 'fig_1', 'Anna', B);
+  const text = 'Anna kam. Anna ging. Anna schlief. Anna wachte.';
+  const single = loadBookFiguresForMentions(b).filter(f => f.id === annaA);
+  writeFigureMentionsForPageAllUsers(page, b, text, single);
+  const allein = mentionsOf(annaA);
+  assert.ok(allein >= 4);
+  writeFigureMentionsForPageAllUsers(page, b, text);
+  assert.equal(mentionsOf(annaA), allein, 'der Katalog des anderen Users teilt die Zählung nicht');
+  assert.equal(mentionsOf(annaB), allein);
+});

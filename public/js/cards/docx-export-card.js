@@ -134,6 +134,8 @@ export function registerDocxExportCard() {
         const idx = this.profiles.findIndex(p => p.id === this.activeProfile.id);
         if (idx >= 0) this.profiles[idx].name = this.activeProfile.name;
         this._flashSaved();
+      } catch {
+        this.exportError = window.__app.t('docxExport.error.saveFailed');
       } finally {
         this.saving = false;
       }

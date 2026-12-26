@@ -173,3 +173,38 @@ test('estimateInputs: Unterkapitel zählen als Umbruch nur mit breakBeforeSubcha
   assert.equal(geo.estimateInputs(cfg, tree, ts).chapters, 5);
   assert.equal(geo.estimateInputs(cfg, null, ts), null);
 });
+
+// Gemessen an echten Sätzen (lib/pdf-render): dieselben Eingänge, gezählte
+// Innenteil-Seiten. Die Schätzung treibt Rückenbreite und KDP-Bundsteg, bis ein
+// Export die echte Zahl liefert.
+test('estimatePageCount trifft gesetzte Bücher auf ±15 % — über Schriften mit verschiedener natürlicher Zeilenhöhe', () => {
+  const mk = (font, w, h, m, chapter) => {
+    const cfg = defaultConfig();
+    Object.assign(cfg.layout, { pageSize: 'custom', customWidthMm: w, customHeightMm: h, marginsMm: m });
+    Object.assign(cfg.font.body, { paragraphGap: 0, ...font });
+    Object.assign(cfg.chapter, chapter);
+    Object.assign(cfg.toc, { depth: 1, includePages: false });
+    return cfg;
+  };
+  const spectral = mk({ family: 'Spectral', sizePt: 10, lineHeight: 1.42 }, 125, 200, { top: 16, right: 14, bottom: 19, left: 18 }, { spaceBeforeMm: 34 });
+  const crimson = mk({ family: 'Crimson Pro', sizePt: 10, lineHeight: 1.38 }, 120, 190, { top: 15, right: 13, bottom: 18, left: 17 }, { spaceBeforeMm: 38 });
+  const garamond = mk({ family: 'EB Garamond', sizePt: 11.5, lineHeight: 1.5 }, 155, 230, { top: 24, right: 30, bottom: 38, left: 20 }, { spaceBeforeMm: 55, breakBefore: 'right-page' });
+  const reise = { chars: 154413, chapters: 7, sections: 14, tocChapters: 7 };
+  const roman = { chars: 1209721, chapters: 5, sections: 72, tocChapters: 5 };
+  for (const [name, cfg, input, real] of [
+    ['Spectral', spectral, reise, 134],
+    ['Crimson Pro', crimson, reise, 102],
+    ['EB Garamond', garamond, reise, 128],
+    ['EB Garamond, grosser Roman', garamond, roman, 950],
+  ]) {
+    const n = geo.estimatePageCount(cfg, input);
+    assert.ok(Math.abs(n / real - 1) <= 0.15, `${name}: geschätzt ${n}, gesetzt ${real}`);
+  }
+});
+
+test('Schriftmasse decken die ganze Whitelist ab', async () => {
+  require('../../db/migrations');
+  const { listFonts } = require('../../lib/font-fetch');
+  const { FONT_METRICS } = await import('../../public/js/cards/pdf-font-metrics.js');
+  assert.deepEqual(Object.keys(FONT_METRICS).sort(), listFonts().map(f => f.family).sort());
+});

@@ -167,3 +167,41 @@ test('POST /content/pages: scheitert der erste, legt der wartende selbst an', as
     assert.equal(c.replayed, 'true');
   } finally { slow.restore(); }
 });
+
+// Der Client bricht ab (Timeout, Reload): die Verbindung ist zu, der Handler
+// legt aber weiter an. Der Nachspiel-Request muss auf dessen Ausgang warten.
+async function abortedFirst(body, key) {
+  const ctrl = new AbortController();
+  const first = fetch(`${baseUrl}/content/pages`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+    body: JSON.stringify(body), signal: ctrl.signal,
+  }).catch((e) => e.name);
+  await new Promise((r) => setTimeout(r, 50));
+  ctrl.abort();
+  assert.equal(await first, 'AbortError');
+  await new Promise((r) => setTimeout(r, 30));
+}
+
+test('POST /content/pages: Client bricht ab, während der erste noch anlegt → eine Seite', async () => {
+  const slow = slowCreatePage();
+  try {
+    const body = { chapter_id: CHAPTER, name: 'Abgebrochen' };
+    await abortedFirst(body, 'op-gggggggg-7');
+    const b = await api('POST', '/content/pages', body, 'op-gggggggg-7');
+    assert.equal(b.status, 200);
+    assert.equal(b.replayed, 'true');
+    assert.equal(slow.calls(), 1);
+    assert.equal(countPages(), 1);
+  } finally { slow.restore(); }
+});
+
+test('POST /content/pages: abgebrochen und gescheitert → der wartende legt an', async () => {
+  const slow = slowCreatePage({ fail: true });
+  try {
+    const body = { chapter_id: CHAPTER, name: 'Abgebrochen, gescheitert' };
+    await abortedFirst(body, 'op-hhhhhhhh-8');
+    const b = await api('POST', '/content/pages', body, 'op-hhhhhhhh-8');
+    assert.equal(b.status, 200);
+    assert.equal(countPages(), 1);
+  } finally { slow.restore(); }
+});

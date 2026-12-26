@@ -37,6 +37,11 @@ const { buildPlotBoard } = require('./plot');
 const { buildMotifGraph } = require('./motifs');
 const { buildLexiconSummary } = require('./lexicon');
 const { buildIdeenBoard } = require('./ideen');
+const { listSubmissions } = require('../db/book-submissions');
+const { localIsoDate } = require('../lib/local-date');
+const { esmSync } = require('../lib/esm-bridge');
+// Dieselbe Regel wie Filter und Streifen der Karte (Modul ohne DOM).
+const { submissionDueSummary } = esmSync('public/js/book/submissions.js');
 const logger = require('../logger');
 
 const router = express.Router();
@@ -63,6 +68,8 @@ const PARTS = [
   { key: 'motifs', minRole: 'viewer', load: ({ bookId, email }) => buildMotifGraph(bookId, email) },
   { key: 'lexicon', minRole: 'viewer', load: ({ bookId, role }) => buildLexiconSummary(bookId, role === 'owner') },
   { key: 'ideen', minRole: 'editor', load: ({ bookId, email }) => buildIdeenBoard(bookId, email) },
+  // Fällige Einreichungen (Nachfassen, Einsendeschluss): Zähler am Werkzeug und Schritt.
+  { key: 'submissions', minRole: 'viewer', load: ({ bookId }) => submissionDueSummary(listSubmissions(bookId), localIsoDate()) },
   // «Nächste Schritte» fragt nur, OB es Buch-Chat-Gespräche gibt.
   { key: 'bookChat', minRole: 'viewer', load: ({ bookId, email }) => ({ count: chatSessions.listBookSessions(bookId, 'book', email, 1).length }) },
   {

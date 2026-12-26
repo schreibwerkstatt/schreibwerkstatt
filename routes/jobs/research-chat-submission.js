@@ -8,13 +8,15 @@
 //
 // Gespeicherte Form (context_info.proposals, hinter Fundstücken, Änderungen, Ideen):
 //   { type: 'submission_create', fields: { recipient, kind, contact, vorgaben,
-//     leseprobe }, urls: [{url,label}], begruendung, exists_submission_id? }
+//     leseprobe, email, deadline, materials }, urls: [{url,label}], begruendung, exists_submission_id? }
 //   { type: 'vergleichstitel_add', fields: { text }, urls, begruendung, exists_in_publication? }
 // `urls` trägt nach dem Lauf `verified` (research-chat-helpers.js#markProposalUrls).
 
 const { esmSync } = require('../../lib/esm-bridge');
 const { normalizeUrls } = require('../../lib/research-validate');
 const { parseLeseprobe } = require('../../lib/leseprobe');
+const { isValidIsoDay } = require('../../lib/iso-day');
+const { localIsoDate } = require('../../lib/local-date');
 const subs = require('../../db/book-submissions');
 const publication = require('../../db/book-publication');
 
@@ -23,7 +25,8 @@ const { SUBMISSION_PROPOSAL_KINDS } = esmSync('public/js/prompts/recherche-submi
 const SUBMISSION_TYPES = new Set(['submission_create', 'vergleichstitel_add']);
 const MAX_SUBMISSION_PROPOSALS = 10;
 // Gleiche Deckel wie die Ziel-Felder (routes/submissions.js#MAX, lib/publication-meta.js).
-const CAP = { recipient: 200, contact: 200, vorgaben: 2000, begruendung: 600, text: 300 };
+const CAP = { recipient: 200, contact: 200, vorgaben: 2000, begruendung: 600, text: 300, email: 200 };
+const EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
 
 function _str(v, max) {
   if (typeof v !== 'string') return '';
@@ -87,6 +90,15 @@ function proposeSubmission(input, ctx) {
   }
 
   const leseprobe = parseLeseprobe(input.leseprobe) || null;
+  const deadline = isValidIsoDay(input.frist) ? input.frist : null;
+  const today = localIsoDate();
+  if (deadline && deadline < today) {
+    return {
+      ok: false, errorKey: 'chat.toolError.submissionDeadlinePast', errorParams: { date: deadline },
+      error: `Der Einsendeschluss ${deadline} ist vorbei (heute ist ${today}). Such die nächste Ausschreibung oder lass den Adressaten weg.`,
+    };
+  }
+  const email = _str(input.email, CAP.email);
   const proposal = {
     type: 'submission_create',
     fields: {
@@ -94,6 +106,9 @@ function proposeSubmission(input, ctx) {
       contact: _str(input.contact, CAP.contact),
       vorgaben: _text(input.vorgaben, CAP.vorgaben),
       leseprobe,
+      ...(EMAIL_RE.test(email) ? { email } : {}),
+      ...(deadline ? { deadline } : {}),
+      materials: subs.MATERIALS.filter(m => Array.isArray(input.unterlagen) && input.unterlagen.includes(m)),
     },
     urls, begruendung,
   };

@@ -16,7 +16,7 @@ const { toIntId } = require('../../../lib/validate');
 const { effectiveProviderClass } = require('../../../lib/ai');
 const { factcheckGate } = require('../../../lib/factcheck-gate');
 const { guardBook, aclParamGuard, sessionEmail, resolveBookRole } = require('../../../lib/acl');
-const { jsonBody, createJob, enqueueJob, findActiveJobId } = require('../shared');
+const { jsonBody, createJob, enqueueJob, findActiveJobId, findOccupyingJobId } = require('../shared');
 const { runKomplettAnalyseJob, runKontinuitaetJob, runErzaehlprofilJob, runFaktencheckJob, runKomplettAnalyseAll } = require('./job');
 const { runKontinuitaetRecheckJob } = require('./job-recheck');
 const { normalizeKomplettScope } = require('../../../lib/komplett-scope');
@@ -36,7 +36,7 @@ komplettRouter.param('book_id', aclParamGuard('viewer'));
 // reiht diese die Prüfung nach dem Katalog selbst ein (./pruef-jobs.js); sonst nach ihrem
 // Ende erneut starten. Gegenrichtung (Analyse gegen laufende Prüfung): scope.js#activeStepJob.
 function _komplettDedup(res, bookId, userEmail) {
-  const komplettId = findActiveJobId('komplett-analyse', bookId, userEmail);
+  const komplettId = findOccupyingJobId('komplett-analyse', bookId, userEmail);
   if (!komplettId) return false;
   res.status(409).json({ error_code: 'KOMPLETT_ANALYSIS_RUNNING', jobId: komplettId, params: { jobId: komplettId } });
   return true;
@@ -176,7 +176,7 @@ komplettRouter.post('/kontinuitaet/recheck', jsonBody, (req, res) => {
     }
   }
   if (_komplettDedup(res, book_id, userEmail)) return;
-  if (findActiveJobId('kontinuitaet', book_id, userEmail)) return res.status(409).json({ error_code: 'CONTINUITY_RUNNING' });
+  if (findOccupyingJobId('kontinuitaet', book_id, userEmail)) return res.status(409).json({ error_code: 'CONTINUITY_RUNNING' });
   const existing = findActiveJobId('kontinuitaet-recheck', book_id, userEmail);
   if (existing) return res.json({ jobId: existing, existing: true });
   const bookName = String(req.body?.book_name || '');
@@ -199,7 +199,7 @@ komplettRouter.post('/faktencheck', jsonBody, (req, res) => {
   if (!getBookSettings(book_id, userEmail)?.weltfakten_real_pruefen) return res.status(400).json({ error_code: 'FACTCHECK_NOT_ENABLED_FOR_BOOK' });
   // Der Faktencheck ist kein Schritt der Komplettanalyse, liest aber deren Fakten-Index und
   // hängt an deren Kontinuitäts-Check: während eines Laufs nicht starten.
-  const komplettId = findActiveJobId('komplett-analyse', book_id, userEmail);
+  const komplettId = findOccupyingJobId('komplett-analyse', book_id, userEmail);
   if (komplettId) return res.status(409).json({ error_code: 'KOMPLETT_ANALYSIS_RUNNING', jobId: komplettId, params: { jobId: komplettId } });
   // fact_id: nur diesen Fakt (neu) prüfen — «neu prüfen» in der Welt-Karte.
   const factId = req.body?.fact_id != null ? toIntId(req.body.fact_id) : null;

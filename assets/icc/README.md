@@ -20,6 +20,7 @@ Empfohlene Profile (ECI, frei redistribuierbar — https://www.eci.org):
 - **PSO Uncoated v3 (FOGRA52)** — Werkdruckpapier / Roman (Default)
 - **PSO Coated v3 (FOGRA51)** — gestrichenes Papier
 
-Die `.icc`-Binärdateien sind **nicht** im Repo eingecheckt. Beim Deployment in
-diesen Ordner legen (oder `PDFX_ICC_PATH` setzen). Fehlt das Profil, liefert der
-Export non-fatal das unkonvertierte PDF mit Warnung.
+Die `.icc`-Binärdateien sind **nicht** im Repo eingecheckt. Das Default-Profil
+lädt [deploy/deploy.sh](../../deploy/deploy.sh) bei jedem Deploy nach, wenn es
+fehlt; `.icc`-Dateien in diesem Ordner überstehen den Deploy. Fehlt das Profil,
+liefert der Export non-fatal das unkonvertierte PDF mit Warnung.

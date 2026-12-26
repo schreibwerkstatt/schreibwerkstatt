@@ -67,7 +67,7 @@
 //   executeTool(name, input, ctx),
 //   consumeFinalAnswer({ finalUse, ctx, toolLog, iterNum, logger }) → finalText (JSON-String),
 //   parseFinal(finalText, logger, ctx) → antwort-String,
-//   buildContextInfo({ toolLog, iter, rounds, webSearches, webResults, webQueries, ctx, stopReason, costUsd }) → object (oder Promise),
+//   buildContextInfo({ toolLog, iter, rounds, webSearches, webResults, webQueries, ctx, stopReason, costUsd, antwort, logger }) → object (oder Promise),
 //     rounds: Provider-Calls dieser Antwort (Werkzeug-Runden + Synthese) — die Zahl für `iterations`.
 //     webSearches/webResults/webQueries: Server-Tool-Suchen + webStats zusammen.
 //     stopReason: 'final_answer' | 'prose' | 'max_iter' | 'input_cap' | 'context_budget'
@@ -541,7 +541,7 @@ function makeAgenticChatJob(config) {
       // Darf async sein (Buch-Chat: Volltext-Prüfung nur nach einem Deckel-Abbruch).
       const contextInfo = await config.buildContextInfo({
         toolLog, iter, rounds: state.rounds, webSearches: web.searches, webResults: web.results,
-        webQueries: web.queries, ctx, stopReason, costUsd: answerUsd,
+        webQueries: web.queries, ctx, stopReason, costUsd: answerUsd, antwort, logger,
       });
       // Runden-Protokoll für alle agentischen Chats gleich (Werkzeug-Verlauf im UI).
       if (rounds.length) contextInfo.tool_rounds = rounds;

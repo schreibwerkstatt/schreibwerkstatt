@@ -119,3 +119,12 @@ test('jede HubSpot-Sperrkennung hat einen lesbaren Text (de + en)', async () => 
     assert.ok(de[k.key] && en[k.key], `${k.key} fehlt in de/en`);
   }
 });
+
+test('remoteImageKey: ausserhalb von /hubfs/ unterscheidet die Query zwei Bilder', () => {
+  assert.notEqual(remoteImageKey('https://fremd.example/img.php?id=1'), remoteImageKey('https://fremd.example/img.php?id=2'));
+});
+
+test('hubspotToAppHtml: Leerzeichen in leerer Auszeichnung trennt weiterhin die Woerter', () => {
+  assert.equal(hubspotToAppHtml('<p>Hallo<strong> </strong>Welt</p>'), '<p>Hallo Welt</p>');
+  assert.equal(hubspotToAppHtml('<p><strong> </strong></p><p>x</p>'), '<p>x</p>');
+});

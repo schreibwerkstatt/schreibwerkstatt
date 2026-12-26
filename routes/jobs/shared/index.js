@@ -96,6 +96,7 @@ module.exports = {
   throwIfCancelled: jobsMod.throwIfCancelled,
   jobAbortSignal: jobsMod.jobAbortSignal,
   findActiveJobId: jobsMod.findActiveJobId,
+  findOccupyingJobId: jobsMod.findOccupyingJobId,
   findActiveBookJobId: jobsMod.findActiveBookJobId,
   fmtTok: jobsMod.fmtTok,
   i18nError: jobsMod.i18nError,

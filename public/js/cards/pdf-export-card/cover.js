@@ -125,6 +125,8 @@ export function pdfExportCoverSlice() {
         // verwürfe ungespeicherte Änderungen in den anderen Tabs.
         this.activeProfile.has_back_cover = true;
         this.coverPreviewVersion++;
+      } catch {
+        if (this.activeProfile?.id === pid) this.backCoverError = window.__app.t('pdfExport.error.uploadFailed');
       } finally {
         this.backCoverUploading = false;
       }
@@ -133,8 +135,11 @@ export function pdfExportCoverSlice() {
     async removeBackCover() {
       if (!this.activeProfile) return;
       const pid = this.activeProfile.id;
-      const r = await fetch(`/pdf-export/profiles/${pid}/back-cover`, { method: 'DELETE' });
-      if (!r.ok || this.activeProfile?.id !== pid) return;
+      this.backCoverError = '';
+      let ok = false;
+      try { ok = (await fetch(`/pdf-export/profiles/${pid}/back-cover`, { method: 'DELETE' })).ok; } catch { /* Meldung unten */ }
+      if (this.activeProfile?.id !== pid) return;
+      if (!ok) { this.backCoverError = window.__app.t('pdfExport.error.saveFailed'); return; }
       this.activeProfile.has_back_cover = false;
     },
 
@@ -163,6 +168,8 @@ export function pdfExportCoverSlice() {
         }
         this.activeProfile.has_spine = true;
         this.coverPreviewVersion++;
+      } catch {
+        if (this.activeProfile?.id === pid) this.spineImageError = window.__app.t('pdfExport.error.uploadFailed');
       } finally {
         this.spineImageUploading = false;
       }
@@ -171,8 +178,11 @@ export function pdfExportCoverSlice() {
     async removeSpineImage() {
       if (!this.activeProfile) return;
       const pid = this.activeProfile.id;
-      const r = await fetch(`/pdf-export/profiles/${pid}/spine-image`, { method: 'DELETE' });
-      if (!r.ok || this.activeProfile?.id !== pid) return;
+      this.spineImageError = '';
+      let ok = false;
+      try { ok = (await fetch(`/pdf-export/profiles/${pid}/spine-image`, { method: 'DELETE' })).ok; } catch { /* Meldung unten */ }
+      if (this.activeProfile?.id !== pid) return;
+      if (!ok) { this.spineImageError = window.__app.t('pdfExport.error.saveFailed'); return; }
       this.activeProfile.has_spine = false;
     },
 

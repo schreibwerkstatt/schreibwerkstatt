@@ -53,7 +53,7 @@ router.post('/:book_id/check', async (req, res) => {
     const metas = await contentStore.listPages(bookId, ctx);
     if (!metas.length) return res.json({ clusters: [], anchorCount: names.length, checkedAt: new Date().toISOString() });
     const pages = await contentStore.loadPagesBatch(metas, ctx);
-    const text = pages.filter(Boolean).map(p => htmlToPlainText(p.body_html || '')).join('\n');
+    const text = pages.filter(Boolean).map(p => htmlToPlainText(p.html || '')).join('\n');
 
     const ignores = nameGuardDb.list(bookId, userEmail);
     const { clusters } = detectNameVariants({ names, text, ignores });

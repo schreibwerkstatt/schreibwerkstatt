@@ -177,6 +177,8 @@ export function registerEpubExportCard() {
         if (!isSelectedBook(bookId)) return;
         this.pub = saved;
         this._flashSaved();
+      } catch {
+        this.exportError = window.__app.t('epubExport.error.saveFailed');
       } finally {
         this.saving = false;
       }

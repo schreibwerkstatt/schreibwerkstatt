@@ -16,7 +16,7 @@
 // das er wörtlich ersetzt.
 
 const { requireBook, sessionEmail } = require('../../../lib/acl');
-const { findActiveJobId, createJob } = require('./jobs');
+const { findActiveJobId, findOccupyingJobId, createJob } = require('./jobs');
 const { enqueueJob } = require('./queue');
 
 /**
@@ -65,7 +65,7 @@ function startBookJob(req, res, {
  *  auf halbem Stand. Steht der Schritt in ihrem Umfang, reiht sie den Job danach selbst
  *  ein (komplett/pruef-jobs.js). Dieselbe Antwort wie komplett/index.js#_komplettDedup. */
 function komplettRunningPrecheck(bookId, userEmail) {
-  const komplettId = findActiveJobId('komplett-analyse', bookId, userEmail);
+  const komplettId = findOccupyingJobId('komplett-analyse', bookId, userEmail);
   return komplettId
     ? { status: 409, error_code: 'KOMPLETT_ANALYSIS_RUNNING', jobId: komplettId, params: { jobId: komplettId } }
     : null;

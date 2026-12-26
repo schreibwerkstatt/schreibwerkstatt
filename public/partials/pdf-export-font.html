@@ -37,7 +37,7 @@
                            x-effect="options = fontList.map(f => ({ value: f.family, label: f.family }))"
                            @combobox-change="onFontPick(role, $event.detail)"
 ></div>
-                      <p class="card-form-warn" role="status" x-show="isHyphenBroken(activeProfile.config.font[role].family)" x-cloak
+                      <p class="card-form-warn" role="status" x-show="isHyphenBroken(role, activeProfile.config.font[role].family)" x-cloak
                          x-text="$app.t('pdfExport.font.hyphenBroken', { family: activeProfile.config.font[role].family })"></p>
                       <button type="button" class="btn-compact btn-compact--ghost pdfx-font-apply-all"
                               x-show="role !== 'code'"

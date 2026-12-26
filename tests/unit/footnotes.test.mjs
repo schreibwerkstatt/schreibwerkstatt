@@ -271,3 +271,12 @@ test('Zweispaltensatz faellt auf den Kapitelapparat zurueck und meldet das', asy
   // Kapitelapparat traegt seine Ueberschrift; der Seitenfuss-Apparat nicht.
   assert.ok(all.includes('Anmerkungen'), 'Fallback muss den Kapitelapparat zeigen');
 });
+
+test('Fussnotenapparat kommt ohne Transparenz aus — PDF/X-3 verbietet sie, Ghostscript rastert sonst die Seite', async () => {
+  const buf = await renderPdfBuffer({
+    book: { id: 1, name: 'T' }, groups: longGroups(1, 6), profile: { config: fnCfg() },
+    coverBuf: null, token: null, scope: 'book', meta: {}, bibliography: fnBib(),
+  });
+  assert.ok((await pageTexts(buf)).join(' ').includes('Kafka'), 'Apparat vorhanden');
+  assert.doesNotMatch(buf.toString('latin1'), /\/(ca|CA) 0?\.\d/, 'keine Deckkraft < 1');
+});

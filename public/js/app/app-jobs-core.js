@@ -360,7 +360,13 @@ export const appJobsCoreMethods = {
     try {
       const res = await fetch('/jobs/' + jobId, { method: 'DELETE' });
       if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);
-      this.$store.jobs.jobQueueItems = this.$store.jobs.jobQueueItems.filter(j => j.id !== jobId);
+      // Ein laufender Job endet erst an seiner nächsten Prüfstelle — bis dahin bleibt er
+      // stehen, wie ihn auch der Server meldet (serialize.js#_liveStatus).
+      this.$store.jobs.jobQueueItems = this.$store.jobs.jobQueueItems.flatMap(j => {
+        if (j.id !== jobId) return [j];
+        if (j.status !== 'running' || res.status === 404) return [];
+        return [{ ...j, statusText: 'job.cancelling', statusParams: null, canCancel: false }];
+      });
       return true;
     } catch (e) {
       console.error('[cancelJob]', e);
@@ -440,19 +446,28 @@ export const appJobsCoreMethods = {
     else await open();
   },
 
-  // Prüft ob ein gespeicherter Job noch läuft und reconnected ggf.
-  // onRunning(job, jobId) wird aufgerufen wenn der Job aktiv ist.
-  async _reconnectJob(lsKey, onRunning) {
-    const jobId = lsGet(lsKey);
-    if (!jobId) return;
+  // Gemerkter Job unter `lsKey`: der Job, solange er wartet oder läuft, sonst null.
+  // Der Schlüssel fällt nur, wenn der Server den Job für beendet oder unerreichbar
+  // erklärt — Netzfehler und 5xx sagen nichts über ihn aus.
+  async _probeStoredJob(lsKey, jobId) {
     try {
       const resp = await fetch('/jobs/' + jobId);
       if (resp.ok) {
         const job = await resp.json();
-        if (job.status === 'running') { onRunning(job, jobId); return; }
-      }
-    } catch { /* ignore */ }
+        if (job.status === 'queued' || job.status === 'running') return job;
+      } else if (resp.status !== 404 && resp.status !== 403) return null;
+    } catch { return null; }
     lsRemove(lsKey);
+    return null;
+  },
+
+  // Prüft ob ein gespeicherter Job noch aktiv ist und reconnected ggf.
+  // onRunning(job, jobId) wird aufgerufen wenn der Job wartet oder läuft.
+  async _reconnectJob(lsKey, onRunning) {
+    const jobId = lsGet(lsKey);
+    if (!jobId) return;
+    const job = await this._probeStoredJob(lsKey, jobId);
+    if (job) onRunning(job, jobId);
   },
 
   // Prüft beim Laden eines Buchs ob noch ein Job aus einer früheren Session
@@ -479,15 +494,8 @@ export const appJobsCoreMethods = {
       chapterCandidates.push({ index, chapterId: item.id, lsKey, jobId: jobIdLs });
     }
     const chapterProbes = await Promise.all(chapterCandidates.map(async (c) => {
-      try {
-        const resp = await fetch('/jobs/' + c.jobId);
-        if (resp.ok) {
-          const job = await resp.json();
-          if (job.status === 'running') return { ...c, job };
-        }
-      } catch { /* ignore */ }
-      lsRemove(c.lsKey);
-      return null;
+      const job = await this._probeStoredJob(c.lsKey, c.jobId);
+      return job ? { ...c, job } : null;
     }));
     const winners = chapterProbes
       .filter(Boolean)

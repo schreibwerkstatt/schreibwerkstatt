@@ -154,6 +154,57 @@ test('_reconnectJob: Netzwerkfehler → silent fallback, kein Callback', async (
   assert.equal(called, false);
 });
 
+test('_reconnectJob: wartender Job → Callback, lsKey bleibt', async () => {
+  reset();
+  const c = makeCtx();
+  lsStore.set('lektorat_review_job_42', 'job-q');
+  fetchResponses.set('/jobs/job-q', { ok: true, status: 200, body: { id: 'job-q', status: 'queued' } });
+  let received = null;
+  await c._reconnectJob('lektorat_review_job_42', (job, jobId) => { received = jobId; });
+  assert.equal(received, 'job-q', 'ein Job in der Warteschlange läuft noch an');
+  assert.equal(localStorage.getItem('lektorat_review_job_42'), 'job-q');
+});
+
+test('_reconnectJob: Netzfehler oder 5xx sagt nichts über den Job → lsKey bleibt', async () => {
+  const origFetch = globalThis.fetch;
+  for (const f of [async () => { throw new Error('network down'); }, async () => ({ ok: false, status: 503 })]) {
+    reset();
+    const c = makeCtx();
+    lsStore.set('lektorat_review_job_42', 'job-x');
+    globalThis.fetch = f;
+    await c._reconnectJob('lektorat_review_job_42', () => assert.fail('kein Callback'));
+    globalThis.fetch = origFetch;
+    assert.equal(localStorage.getItem('lektorat_review_job_42'), 'job-x');
+  }
+});
+
+test('checkPendingJobs: wartende Kapitel-Bewertung wird wieder aufgenommen', async () => {
+  reset();
+  const c = makeCtx();
+  c.tree = [{ type: 'chapter', id: 44 }];
+  lsStore.set('lektorat_chapter_review_job_42_44', 'kap-q');
+  fetchResponses.set('/jobs/kap-q', { ok: true, status: 200, body: { id: 'kap-q', status: 'queued' } });
+  await c.checkPendingJobs(42);
+  const ev = events.find(e => e.type === 'job:reconnect' && e.detail?.type === 'kapitel-review');
+  assert.equal(ev?.detail.jobId, 'kap-q');
+  assert.equal(localStorage.getItem('lektorat_chapter_review_job_42_44'), 'kap-q');
+});
+
+test('cancelJob: laufender Job bleibt als «Wird abgebrochen …» stehen, wartender verschwindet', async () => {
+  reset();
+  const c = makeCtx();
+  c.$store.jobs.jobQueueItems = [
+    { id: 'run', status: 'running', statusText: 'job.phase.x', statusParams: { a: 1 }, canCancel: true },
+    { id: 'wait', status: 'queued', statusText: 'job.queued', canCancel: true },
+  ];
+  for (const id of ['run', 'wait']) fetchResponses.set('/jobs/' + id, { ok: true, status: 200, body: { ok: true } });
+  assert.equal(await c.cancelJob('run'), true);
+  assert.equal(await c.cancelJob('wait'), true);
+  assert.deepEqual(c.$store.jobs.jobQueueItems, [
+    { id: 'run', status: 'running', statusText: 'job.cancelling', statusParams: null, canCancel: false },
+  ]);
+});
+
 // ── checkPendingJobs ─────────────────────────────────────────────────────────
 test('checkPendingJobs: laufender Review-Job → dispatcht job:reconnect mit type review', async () => {
   reset();

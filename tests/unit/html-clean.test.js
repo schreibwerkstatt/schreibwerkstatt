@@ -527,3 +527,20 @@ test('cleanPageHtml: Bildunterschrift nur mit Caret-Platzhalter wird leer, mit T
     '<figure><img src="a.png"><figcaption></figcaption></figure><figure><img src="b.png"><figcaption>A<br>B</figcaption></figure>',
   );
 });
+
+// Der Sanitizer läuft synchron im Server: eine Laufzeit, die mit der
+// Verschachtelung quadratisch wächst, hält für alle Nutzer den Prozess an
+// (20'000 Ebenen, 214 KB: 15 s). Die Grenze ist grosszügig für einen belasteten
+// Rechner; linear bleibt der Lauf weit darunter.
+for (const [name, html] of [
+  ['<div>-Kette', '<div>'.repeat(20000) + 'x' + '</div>'.repeat(20000)],
+  ['<div>-Kette im Gedicht', '<div class="poem">' + '<div>'.repeat(20000) + '<p>x</p>' + '</div>'.repeat(20000) + '</div>'],
+  ['Leerraum mitten im Text', `<p>a${' '.repeat(200000)}b</p>`],
+]) {
+  test(`cleanPageHtml: ${name} bleibt schnell`, () => {
+    const start = process.hrtime.bigint();
+    cleanPageHtml(html);
+    const ms = Number(process.hrtime.bigint() - start) / 1e6;
+    assert.ok(ms < 5000, `${Math.round(ms)} ms`);
+  });
+}

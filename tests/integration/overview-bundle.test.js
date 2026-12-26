@@ -68,6 +68,7 @@ const SINGLE = {
 };
 
 test('Owner: jeder Teil = Antwort der Einzel-Route', async () => {
+  require('../../db/book-submissions').createSubmission(BOOK, { recipient: 'X', kind: 'verlag', status: 'gesendet', materials: [], sent_on: '2026-01-05', follow_up_on: '2026-02-01' });
   const { status, json } = await srv.api('GET', `/overview/${BOOK}`);
   assert.equal(status, 200);
   for (const [key, path] of Object.entries(SINGLE)) {
@@ -82,6 +83,7 @@ test('Owner: jeder Teil = Antwort der Einzel-Route', async () => {
   }
   const sessions = await srv.api('GET', `/chat/sessions/book/${BOOK}`);
   assert.deepEqual(json.parts.bookChat, { data: { count: sessions.json.length } });
+  assert.deepEqual(json.parts.submissions, { data: { due: 1, latest: '2026-02-01' } }, 'fällige Einreichungen');
   assert.equal(json.parts.rueckblick, undefined, 'kein Tagebuch → kein Rückblick-Teil');
 });
 

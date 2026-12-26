@@ -137,3 +137,40 @@ test('Sperre: Anker, die der Push nicht traegt (Listenpunkt, Gruppe, Zelle)', ()
   assert.deepEqual(wpLossyBlocks('<!-- wp:group --><div class="wp-block-group" id="g"><!-- wp:paragraph --><p>x</p><!-- /wp:paragraph --></div><!-- /wp:group -->'), ['format:anchor']);
   assert.deepEqual(wpLossyBlocks('<table><tbody><tr><td id="z">1</td></tr></tbody></table>'), ['format:anchor']);
 });
+
+test('Classic-<pre> mit `$$`, `$&`, `$\'` kommt zeichengenau an (kein Ersetzungsmuster)', async () => {
+  const app = await wpToAppHtml("<pre>kostet $$5, $& und $'x</pre>\n\nDanach");
+  assert.match(app, /kostet \$\$5, \$(&amp;|&) und \$'x/);
+  assert.doesNotMatch(app, /pre wp-pre-tag/);
+});
+
+test('Tabelle: verbundene Zellen, Zeilenkoepfe und Fusszeile ueberleben Push und Pull', async () => {
+  const app = '<table><thead><tr><th scope="col">A</th><th scope="col" colspan="2">B</th></tr></thead>'
+    + '<tbody><tr><th scope="row" rowspan="2">Z</th><td>1</td><td>2</td></tr><tr><td colspan="2">3</td></tr></tbody>'
+    + '<tfoot><tr><td>S</td><td colspan="2">6</td></tr></tfoot></table>';
+  const wp = appToWpHtml(app);
+  assert.match(wp, /<th colspan="2">B<\/th>/);
+  assert.match(wp, /<tbody><tr><th scope="row" rowspan="2">Z<\/th>/);
+  assert.match(wp, /<td colspan="2">3<\/td><\/tr><\/tbody><tfoot><tr><td>S<\/td>/);
+  assert.equal(await roundTrip(app), app);
+  assert.deepEqual(wpLossyBlocks(wp), []);
+});
+
+test('Tabelle: eine Zeile nur aus <th> mitten im Koerper wird nicht zur Kopfzeile', () => {
+  const wp = appToWpHtml('<table><tbody><tr><td>1</td></tr><tr><th>Zwischentitel</th></tr></tbody></table>');
+  assert.doesNotMatch(wp, /<thead>/);
+  assert.match(wp, /<tr><td>1<\/td><\/tr><tr><th>Zwischentitel<\/th><\/tr>/);
+});
+
+test('Push: loser Text neben Bloecken bleibt als Absatz stehen', () => {
+  const wp = squash(appToWpHtml('<div>loser <em>Text</em> <p>Absatz</p> Ende</div>'));
+  assert.match(wp, /<p>loser <em>Text<\/em><\/p>/);
+  assert.match(wp, /<p>Absatz<\/p>/);
+  assert.match(wp, /<p>Ende<\/p>/);
+  assert.ok(wp.indexOf('loser') < wp.indexOf('Absatz') && wp.indexOf('Absatz') < wp.indexOf('Ende'));
+});
+
+test('Push: HTML-Kommentar im Listenpunkt wird nicht zu sichtbarem Text', () => {
+  const wp = appToWpHtml('<ul><li>Eins<!-- intern --></li></ul>');
+  assert.match(wp, /<li>Eins<\/li>/);
+});

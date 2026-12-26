@@ -30,11 +30,13 @@ const {
   getCover: getBookPublicationCover,
   getAuthorImage: getBookPublicationAuthorImage,
   setInteriorPageCount: setBookPublicationInteriorPages,
+  getInteriorPageSetup,
 } = require('../../db/book-publication');
 const { getBookRole, hasMinRole } = require('../../db/book-access');
 const { getSnapshotMeta } = require('../../db/book-snapshots');
 const { renderPdfBuffer } = require('../../lib/pdf-render');
 const { buildBibliography, pageIdsFromGroups, citationsFromGroups } = require('../../lib/bibliography');
+const { pageSetupFingerprint } = require('../../lib/pdf-page-setup');
 const { renderCoverBuffer, computeSpineMm } = require('../../lib/pdf-cover-render');
 const { isbnBarcodeFinding } = require('../../lib/pdf-barcode');
 const { _imprintHasContent } = require('../../lib/pdf-render/pages');
@@ -116,6 +118,11 @@ function renderWarningsFromMeta(meta = {}) {
     // Kopf-/Fusszeile ins Endformat geklemmt oder in den Satzspiegel geraten
     // (schmale Ränder, lib/pdf-render/chrome.js).
     headerFooterClamped:   !!meta.headerFooterClamped,
+    // Umschlag: gezählte Seitenzahl aus anderen Satz-Einstellungen, sonst null.
+    pageCountOtherSetup:   Number.isInteger(meta.pageCountOtherSetup) ? meta.pageCountOtherSetup : null,
+    // Kapiteltitel (lib/pdf-render/chapter-findings.js).
+    doubleNumbered:        arr(meta.doubleNumbered),
+    emptyChapters:         arr(meta.emptyChapters),
   };
 }
 
@@ -283,7 +290,16 @@ async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubch
         buffer = await renderCoverBuffer({
           book, profile, frontImageBuf, backImageBuf, spineImageBuf, lang: bookLang, meta, signal,
         });
+        // Die Seitenzahl wurde mit anderen Satz-Einstellungen gezählt als denen
+        // dieses Profils: die Rückenbreite passt dann nicht zum Innenteil.
+        const countedWith = frozenPub ? frozenPub.interiorPageSetup : getInteriorPageSetup(book.id);
+        if (countedWith && countedWith !== pageSetupFingerprint(profile.config)) {
+          meta.pageCountOtherSetup = cs.pageCount;
+          log.warn(`Umschlag: ${cs.pageCount} Seiten stammen aus anderen Satz-Einstellungen (profile=${profile.name})`);
+        }
         renderWarnings = renderWarningsFromMeta(meta);
+        lowResImages = renderWarnings.dpiWarnings.length;
+        if (lowResImages) log.warn(`Umschlag: ${lowResImages} Bild(er) unter ${profile.config.print?.dpiWarnThreshold} dpi`);
         if (renderWarnings.blurbTruncated) log.warn(`Klappentext gekuerzt — passt nicht auf die Rueckseite (profile=${profile.name})`);
         log.info(`Umschlag-PDF gerendert (Ruecken=${computeSpineMm(cs).toFixed(1)} mm, ${cs.pageCount} Seiten, profile=${profile.name})`);
       } else {
@@ -416,7 +432,7 @@ async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubch
         && Number.isInteger(interiorPageCount) && interiorPageCount > 0
         && hasMinRole(getBookRole(book.id, userEmail), 'editor')) {
       try {
-        pagesCounted = setBookPublicationInteriorPages(book.id, interiorPageCount);
+        pagesCounted = setBookPublicationInteriorPages(book.id, interiorPageCount, pageSetupFingerprint(profile.config));
         if (pagesCounted) log.info(`Innenteil-Seitenzahl ${interiorPageCount} in book_publication uebernommen`);
       } catch (e) {
         log.warn(`Innenteil-Seitenzahl nicht gespeichert (${e.message})`);

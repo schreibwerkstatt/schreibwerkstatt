@@ -14,7 +14,7 @@ const { resolvePageBookId } = require('../../../lib/content-ownership');
 const { bus: bookEvents } = require('../../../lib/book-events');
 const { guardBook, sessionEmail } = require('../../../lib/acl');
 const {
-  jobs, runningJobs, createJob, enqueueJob, jobKey, findActiveJobId, cancelJob, isJobActive,
+  jobs, runningJobs, createJob, enqueueJob, jobKey, findOccupyingJobId, cancelJob, isJobActive,
 } = require('../shared');
 
 // Nur die Modell-Felder (`original`, `ersatz`, `begruendung`, `typ`) überleben: `applied`/`applied_at`/`status` setzt
@@ -295,7 +295,7 @@ async function _handleChatPost(req, res, { jobType, kind, labelFn, runFn, prefli
       if (dup) { res.json({ jobId: dup.job_id || null, existing: true }); return true; }
     }
     if (allowRunning) return false;
-    const existing = findActiveJobId(jobType, session_id, userEmail);
+    const existing = findOccupyingJobId(jobType, session_id, userEmail);
     if (existing) { res.status(409).json({ error_code: 'CHAT_JOB_RUNNING', jobId: existing }); return true; }
     return false;
   };
@@ -331,7 +331,7 @@ async function _handleChatPost(req, res, { jobType, kind, labelFn, runFn, prefli
   }
   let replacedRun = false;
   if (nachtrag) {
-    const running = findActiveJobId(jobType, session_id, userEmail);
+    const running = findOccupyingJobId(jobType, session_id, userEmail);
     if (running) {
       if (!(await _endRunForNachtrag(running, userEmail))) {
         return res.status(409).json({ error_code: 'CHAT_JOB_RUNNING', jobId: running });

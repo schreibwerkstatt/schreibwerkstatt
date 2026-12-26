@@ -19,7 +19,7 @@ const OHNE_FIGUREN = new Set(['journalismus', 'sachbuch', 'wissenschaft', 'essay
 /**
  * Pure Auswahl (testbar ohne Alpine). Reihenfolge = Priorität.
  * @param {{ bookId, tree, ideen, figurenCount, figurenForbidden, figurenFailed, chars, buchtyp,
- *           pageCount, bookChatSessions, isFinished, isExcluded? }} d
+ *           pageCount, bookChatSessions, isFinished, isExcluded?, submissions? }} d
  *   `isExcluded(chapterId)` kaskadiert den Export-Ausschluss über die Vorfahren
  *   (_chapterRollup); ohne ihn zählt nur das Flag am Kapitel selbst.
  *   `figurenFailed`: der Figuren-Teil ist ausgefallen — eine leere Liste ist dann
@@ -35,6 +35,10 @@ export function computeNextSteps(d, isOpen) {
     const key = `overview.${kind}.${d.bookId}${keySuffix ? '.' + keySuffix : ''}`;
     if (isOpen(key)) out.push({ kind, key, params });
   };
+
+  // Termine zuerst: Nachfassen fällig oder Einsendeschluss nah. Weggeklickt gilt
+  // bis zum nächsten fälligen Termin (`latest`).
+  if (d.submissions?.due > 0) push('submissionsDue', { n: d.submissions.due }, d.submissions.latest || '');
 
   // Komplettanalyse veraltet: Abschnitte, die nach ihrem Ende geändert wurden.
   if (d.analysisAt) {
@@ -83,6 +87,7 @@ export const nextStepsMethods = {
       this.overviewBookId, tree, pages, rollup, latest, analysisAt, hints.dismissed,
       this.overviewIdeen, this.overviewFiguren, this.overviewForbidden, this.overviewLoadErrors,
       this.overviewBuchtyp, this.overviewBookChatSessions, this.overviewIsFinished,
+      this.overviewSubmissions,
     ];
     return this._memo('nextSteps', deps, () => computeNextSteps({
       bookId: this.overviewBookId,
@@ -97,6 +102,7 @@ export const nextStepsMethods = {
       bookChatSessions: this.overviewBookChatSessions,
       isFinished: this.overviewIsFinished,
       isExcluded: rollup.isExcluded,
+      submissions: this.overviewSubmissions,
       analysisAt,
       pages,
     }, key => hints.isOpen(key)));
@@ -104,6 +110,7 @@ export const nextStepsMethods = {
 
   overviewNextStepText(s) {
     if (s.kind === 'analysisStale') return window.__app.tn('overview.next.analysisStale.text', s.params.n, s.params);
+    if (s.kind === 'submissionsDue') return window.__app.tn('overview.next.submissionsDue.text', s.params.n, s.params);
     return window.__app.t(`overview.next.${s.kind}.text`, s.params);
   },
 
@@ -121,6 +128,7 @@ export const nextStepsMethods = {
     if (s.kind === 'bookChat') return app.openBookChatDraft(app.t('overview.next.bookChat.question'));
     if (s.kind === 'ideenCheck' && !app.showIdeenBoardCard) return app.toggleIdeenBoardCard();
     if (s.kind === 'figuren' && !app.showFiguresCard) return app.toggleFiguresCard();
+    if (s.kind === 'submissionsDue' && !app.showSubmissionsCard) return app.toggleSubmissionsCard();
     if (s.kind === 'analysisStale') return app.alleAktualisieren();
   },
 };

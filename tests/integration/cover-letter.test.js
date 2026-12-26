@@ -80,6 +80,16 @@ test('Entwurf: Angaben aus Einreichung, Exposé und Publikation im Prompt; der J
   assert.equal(stored, null, 'KI-Lauf überschreibt nie selbst das Feld');
 });
 
+test('Notizen und Leseprobe-Umfang der Einreichung stehen im Prompt', async () => {
+  const sub = seed(608);
+  require('../../db/book-submissions').updateSubmission(608, sub.id, { notes: 'Auf der Buchmesse getroffen', leseprobe_unit: 'normseiten', leseprobe_n: 25 });
+  let prompt = '';
+  ctx.mockAi.on(isLetter, (e) => { prompt = e.prompt; return { brief: 'Text' }; });
+  assert.equal((await draft(608, sub.id)).status, 'done');
+  assert.match(prompt, /Buchmesse getroffen/);
+  assert.match(prompt, /25 Normseiten/);
+});
+
 test('Autorfassung des Exposés geht vor die KI-Fassung', async () => {
   const sub = seed(702);
   const run = require('../../db/expose').latestExpose(702, USER);

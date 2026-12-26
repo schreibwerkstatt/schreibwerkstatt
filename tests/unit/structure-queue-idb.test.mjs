@@ -128,3 +128,45 @@ test('anderes Konto sieht nichts; ein anderer Tab wird per Broadcast nachgeführ
   channel.onmessage({ data: { type: 'del', qid: 'z' } });
   assert.equal(Q.pendingStructureCount(), 0);
 });
+
+test('gescheiterte Änderung einer schon abgelegten Operation: der neuere Text überlebt den Neustart', async () => {
+  const store = await boot(fakeStore());
+  const page = Q.queueCreatePage({ chapter_id: 3, name: 'Neu', html: '<p>alt</p>' }, { bookId: 7 });
+  await tick(); await tick();
+  store.failPuts(true);
+  Q.patchPendingPage(page.id, { html: '<p>neuer Text</p>' });
+  await tick(); await tick();
+  store.failPuts(false);
+  await Q.initStructureQueue(store);
+  assert.equal(Q.pendingPage(page.id).html, '<p>neuer Text</p>');
+  assert.equal([...store.db.values()][0].body.html, '<p>neuer Text</p>');
+  assert.equal(ls.size, 0);
+});
+
+test('Rückfall-Kopie überschreibt keinen später gelungenen Write', async () => {
+  const store = await boot(fakeStore());
+  const page = Q.queueCreatePage({ chapter_id: 3, name: 'Neu', html: '<p>1</p>' }, { bookId: 7 });
+  await tick(); await tick();
+  store.failPuts(true);
+  Q.patchPendingPage(page.id, { html: '<p>2</p>' });
+  await tick(); await tick();
+  store.failPuts(false);
+  Q.patchPendingPage(page.id, { html: '<p>3</p>' });
+  await tick(); await tick();
+  await Q.initStructureQueue(store);
+  assert.equal(Q.pendingPage(page.id).html, '<p>3</p>');
+});
+
+test('nach einem gescheiterten Write abgespielte Operationen kehren beim Neustart nicht zurück', async () => {
+  const store = await boot(fakeStore());
+  store.failPuts(true);
+  Q.queueRename('page', 9, 'Alter Name');
+  await tick(); await tick();
+  store.failPuts(false);
+  const res = await Q.flushStructureQueue(async () => ({}));
+  assert.equal(res.done, 1);
+  await tick(); await tick();
+  await Q.initStructureQueue(store);
+  assert.equal(Q.pendingStructureCount(), 0);
+  assert.equal(ls.size, 0);
+});

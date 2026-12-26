@@ -73,7 +73,7 @@ function endJobRun(jobId, status, tokensIn, tokensOut, cacheReadIn, cacheCreatio
 function cleanupStuckJobRuns({ keepJobIds = [] } = {}) {
   const keep = [...new Set(keepJobIds)].filter(Boolean);
   const result = db.prepare(
-    `UPDATE job_runs SET status = 'error', ended_at = ${NOW_ISO_SQL}, error = 'Job-Prozess gestorben (Server-Neustart oder Absturz)'
+    `UPDATE job_runs SET status = 'error', ended_at = ${NOW_ISO_SQL}, error = 'job.error.processDied'
      WHERE status IN ('running', 'queued')
        AND job_id NOT IN (SELECT value FROM json_each(?))`
   ).run(JSON.stringify(keep));

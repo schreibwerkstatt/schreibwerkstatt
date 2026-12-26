@@ -546,3 +546,14 @@ test('Recherche-Link auf beide Seiten: UNIQUE-Tupel kollidiert nicht, ein Link b
   assert.equal(db.prepare('SELECT COUNT(*) n FROM research_item_links WHERE item_id = ?').get(item).n, 1);
   assert.ok(fkClean());
 });
+
+test('Figuren-Merge: Rufname der Quelle bleibt, auch wenn gleichzeitig ein eigener zum Kurznamen wird', () => {
+  const b = newBook();
+  const ins = db.prepare('INSERT INTO figures (book_id, fig_id, name, kurzname, weitere_namen, updated_at, user_email) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  const ziel = ins.run(b, 'fig_z', 'Anton Berger', null, '["A. Berger"]', NOW, USER).lastInsertRowid;
+  const quelle = ins.run(b, 'fig_q', 'A. Berger', null, '["Tony"]', NOW, USER).lastInsertRowid;
+  mergeFigures(b, USER, Number(quelle), Number(ziel));
+  const row = db.prepare('SELECT kurzname, weitere_namen FROM figures WHERE id = ?').get(ziel);
+  assert.equal(row.kurzname, 'A. Berger');
+  assert.deepEqual(JSON.parse(row.weitere_namen), ['Tony']);
+});

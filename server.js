@@ -508,6 +508,7 @@ app.use('/submissions', require('./routes/submission-chat-proposals'));
 app.use('/submissions', require('./routes/submissions'));
 app.use('/druckreife', require('./routes/druckreife'));
 app.use('/submissions', require('./routes/submission-cover-letter'));
+app.use('/submissions', require('./routes/submission-events'));
 app.use('/stash', require('./routes/stash'));
 app.use('/usage', usageRouter);
 app.use('/telemetry', require('./routes/telemetry'));

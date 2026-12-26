@@ -80,7 +80,8 @@ function _freezePublication(bookId) {
   const bp = require('../../db/book-publication');
   const meta = bp.getMeta(bookId);
   if (!meta || !meta.created_at) return { meta: null, json: null };
-  const pub = { meta };
+  // Herkunft der Seitenzahl: der Umschlag der Fassung vergleicht sie mit seinem Profil.
+  const pub = { meta, interiorPageSetup: bp.getInteriorPageSetup(bookId) };
   if (meta.has_cover) {
     const c = bp.getCover(bookId);
     if (c && c.image) pub.cover = { b64: c.image.toString('base64'), mime: c.mime || 'image/jpeg' };
@@ -210,7 +211,8 @@ function insertPayload(bookId, payload, { kind = 'manual', label = null, descrip
 
 // Eingefrorene Publikation in Vergleichsform: ohne die Zeitstempel der Zeile —
 // jeder Restore schreibt die Publikation neu und setzt damit `updated_at`, der
-// Stand selbst ist aber derselbe. Alles andere (Textfelder, Seitenzahl, Bilder)
+// Stand selbst ist aber derselbe — und ohne `interiorPageSetup`, das kein Restore
+// zurueckschreibt. Alles andere (Textfelder, Seitenzahl, Bilder)
 // schreibt der Restore zurueck und zaehlt deshalb mit.
 function _publicationState(publicationJson) {
   if (!publicationJson) return null;
@@ -218,7 +220,8 @@ function _publicationState(publicationJson) {
     const pub = JSON.parse(publicationJson);
     if (pub && pub.meta) {
       const { created_at: _c, updated_at: _u, ...meta } = pub.meta;
-      return { ...pub, meta };
+      const { interiorPageSetup: _s, ...rest } = pub;
+      return { ...rest, meta };
     }
     return pub;
   } catch { return publicationJson; }

@@ -1,4 +1,4 @@
-import { CHARS_PER_TOKEN, charBadgeLabel, charsToNormseiten, localDayDiff, localeTag, relativeDay, tzOpts } from '../../utils.js';
+import { CHARS_PER_TOKEN, charBadgeLabel, charsToNormseiten, dateTimeFormat, localDayDiff, relativeDay } from '../../utils.js';
 import { htmlToPlainText } from '../../html-text.js';
 import { EVT } from '../../events.js';
 import { sameStructureTitle } from '../../structure-title.js';
@@ -16,10 +16,10 @@ const STALE_THRESHOLD_DAYS = 30;
 const _diffDays = localDayDiff;
 
 function _fmtTime(d, locale) {
-  return d.toLocaleTimeString(localeTag(locale), tzOpts({ hour: '2-digit', minute: '2-digit' }));
+  return dateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(d);
 }
 function _fmtDateShort(d, locale) {
-  return d.toLocaleDateString(localeTag(locale), tzOpts({ day: '2-digit', month: '2-digit' }));
+  return dateTimeFormat(locale, { day: '2-digit', month: '2-digit' }).format(d);
 }
 
 // Treffer je Kapitel inkl. Unterkapitel in einer gefilterten Baum-Kopie

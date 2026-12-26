@@ -161,7 +161,20 @@ async function deleteDraftFigure(page, id) {
   await page.evaluate((did) => fetch(`/draft-figures/${did}`, { method: 'DELETE' }), id);
 }
 
+// Klappbereich (`collapsible`) oeffnen und das Ende der Aufklapp-Animation
+// abwarten, bevor darin geklickt wird. Playwright scrollt ein Ziel im noch flachen
+// Panel (overflow: hidden) intern ins Bild; waechst das Panel weiter, nimmt der
+// Browser diesen Versatz zurueck und die Zeile springt zwischen Druecken und
+// Loslassen unter dem Zeiger weg: der Klick geht verloren. Von Hand passiert das
+// nicht, ohne internes Scrollen bleibt die Zeile stehen.
+async function openFold(toggle) {
+  await toggle.click();
+  const panel = toggle.locator('xpath=following-sibling::*[1]');
+  await expect.poll(() => panel.evaluate(p => p.clientHeight > 0 && p.clientHeight >= p.scrollHeight)).toBe(true);
+}
+
 module.exports = {
+  openFold,
   bootApp, waitBooted, reboot, selectSeededBook, bootSeededBook, focusUntilItSticks,
   json, jsonResponse, postJson, serverHtml, setBuchtyp, ensureSecondBook, deleteDraftFigure,
 };

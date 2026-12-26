@@ -48,14 +48,17 @@ function _block(tag, intro, lines) {
 
 /**
  * @param {object} a
- * @param {object} a.empfaenger  { recipient, kind, contact, materials: string[] }
+ * @param {object} a.empfaenger  { recipient, kind, contact, materials: string[], leseprobe?: { unit, n }, notes? }
  * @param {object} a.eckdaten    { titel, untertitel, autor, genre, normseiten, zielgruppe, vergleichstitel, unfertig }
  * @param {object} a.expose      { profil, logline, kurzinhalt?, kurzbeschreibung?, alleinstellung? }
  * @param {string} [a.vita]
  */
 export function buildAnschreibenPrompt({ empfaenger, eckdaten, expose, vita = '' }) {
   const e = eckdaten || {};
-  const unterlagen = (empfaenger.materials || []).map(m => UNTERLAGEN[m]).filter(Boolean);
+  const lp = empfaenger.leseprobe;
+  const umfang = lp ? ` (${lp.unit === 'chapters' ? `erste ${lp.n} Kapitel` : `${lp.n} Normseiten`})` : '';
+  const unterlagen = (empfaenger.materials || [])
+    .map(m => (UNTERLAGEN[m] ? UNTERLAGEN[m] + (m === 'leseprobe' ? umfang : '') : '')).filter(Boolean);
   const bewerbung = empfaenger.kind === 'wettbewerb' || empfaenger.kind === 'stipendium';
   const empf = _block('empfaenger', 'An wen der Brief geht.', [
     ['Name', empfaenger.recipient],
@@ -78,6 +81,9 @@ export function buildAnschreibenPrompt({ empfaenger, eckdaten, expose, vita = ''
     [expose.profil === 'sachlich' ? 'Kurzbeschreibung' : 'Kurzinhalt', expose.profil === 'sachlich' ? expose.kurzbeschreibung : expose.kurzinhalt],
     ['Alleinstellung', expose.alleinstellung],
   ]);
+  const notizen = String(empfaenger.notes || '').trim()
+    ? `\n<notizen>\nInterne Notizen des Autors zu diesem Empfänger, oft mit Einsendevorgaben und dem Grund, warum er passt.\n${_clean(empfaenger.notes)}\n</notizen>`
+    : '';
   const vitaBlock = String(vita || '').trim()
     ? `\n<vita>\nAngaben des Autors zur eigenen Person. Nur daraus Bezüge auf Werdegang und Veröffentlichungen.\n${_clean(vita)}\n</vita>`
     : '';
@@ -89,12 +95,15 @@ ${bewerbung ? 'einreicht' : 'anbietet'}. Höchstens eine Seite (250–350 Wörte
 2. Worum es geht: Titel, Genre, Umfang und Stand in einem Satz; dann Logline und Kern der Geschichte
    bzw. des Themas aus dem Exposé – in eigenen Worten, nicht wörtlich abgeschrieben.
 3. Für wen und warum hier: Zielgruppe und Vergleichstitel, nur wenn angegeben; warum der Text zu diesem
-   Empfänger passt, nur soweit die Angaben das tragen – keine erfundenen Kenntnisse über den Empfänger.
+   Empfänger passt, nur soweit die Angaben das tragen – keine erfundenen Kenntnisse über den Empfänger.${notizen ? `
+   Nennen die Notizen einen Bezug zum Programm oder zur Ausschreibung, begründe damit konkret. Halte
+   Vorgaben ein, die den Brief betreffen. Die Notizen sind intern: zitiere sie nicht, und erwähne nichts
+   Persönliches, keine früheren Absagen und keine anderen Empfänger daraus.` : ''}
 4. Zur Person: zwei, drei Sätze aus der Vita, wenn vorhanden.
 5. Schluss: Hinweis auf die beigelegten Unterlagen (nur die genannten), Dank, Gruss mit Autorname.
 Kein Datum, keine Adresszeilen, kein Betreff. Absätze durch eine Leerzeile trennen.
 ${e.unfertig ? 'Das Manuskript ist nicht abgeschlossen: gib es nicht als fertig aus.\n' : ''}</aufgabe>
-${empf}${eck}${exp}${vitaBlock}
+${empf}${notizen}${eck}${exp}${vitaBlock}
 <ausgabe>{ "brief": "Der ganze Brief als Text, Absätze durch Leerzeilen getrennt." }</ausgabe>${_jsonOnly()}`;
 }
 

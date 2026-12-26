@@ -279,3 +279,82 @@ test('Innenteil: ungültige ISBN mit Impressum-Barcode → renderWarnings.isbnIn
   // Ohne ISBN steht keine ISBN-Zeile im Impressum — kein Befund.
   assert.equal(await run('', { barcode: true }), null);
 });
+
+// Die gezählte Seitenzahl gilt nur für die Satz-Einstellungen, mit denen sie
+// gezählt wurde: ein Umschlag mit anderem Profil hätte sonst still den falschen
+// Rücken.
+test('Umschlag: Seitenzahl aus anderen Satz-Einstellungen → Befund, sonst nicht', async () => {
+  const { bookId } = await seedWithText();
+  const bp = require('../../db/book-publication');
+  const { defaultConfig } = require('../../lib/pdf-export-defaults');
+  const d = defaultConfig();
+  const coverSpec = { ...d.coverSpec, paperBulkMmPer1000: 60 };
+  const small = makeProfile({ coverSpec, layout: { ...d.layout, pageSize: 'A5' } });
+  const large = makeProfile({ coverSpec, layout: { ...d.layout, pageSize: 'A4' } });
+  // Gleicher Satz, nur Farbe, Kopfzeile und Umschlag anders.
+  const sameSet = makeProfile({
+    coverSpec: { ...coverSpec, backgroundColor: '#112233' },
+    layout: { ...d.layout, pageSize: 'A5', headerCenter: 'Anders' },
+    font: { ...d.font, heading: { ...d.font.heading, color: '#ff0000' } },
+  });
+  stub.validate = async () => ({ available: false, reason: 'disabled' });
+  stub.interior = async ({ meta }) => { meta.totalPages = 90; meta.interiorPageCount = 90; return Buffer.from('%PDF-body'); };
+  stub.cover = async () => Buffer.from('%PDF-cover');
+  const run = async (profile, target) => {
+    const id = newJob(bookId);
+    await job.runPdfExportJob(id, { scope: 'book', entityId: bookId, profileId: profile.id, target, userEmail: OWNER });
+    const j = shared.jobs.get(id);
+    assert.equal(j.status, 'done', j.error);
+    return j.result.renderWarnings.pageCountOtherSetup;
+  };
+  await run(small, 'interior');
+  assert.equal(await run(small, 'cover'), null);
+  assert.equal(await run(sameSet, 'cover'), null, 'gleicher Satz');
+  assert.equal(await run(large, 'cover'), 90, 'anderes Format');
+  // Von Hand gesetzt: keine Herkunft, kein Befund.
+  bp.patchMeta(bookId, { interior_page_count: 120 });
+  assert.equal(await run(large, 'cover'), null);
+  // Gleiche Zahl, anderes Profil gezählt: die Herkunft zieht trotzdem mit.
+  await run(small, 'interior');
+  await run(large, 'interior');
+  assert.equal(await run(large, 'cover'), null);
+  // Ein anderes Feld speichern lässt die Herkunft stehen.
+  bp.patchMeta(bookId, { subtitle: 'Neu' });
+  assert.equal(await run(small, 'cover'), 90);
+});
+
+// Der Umschlag einer Fassung rechnet mit deren eingefrorener Seitenzahl — also
+// auch mit den Satz-Einstellungen von damals, nicht mit denen des heutigen Buchs.
+test('Umschlag einer Fassung: Herkunft der Seitenzahl aus der Fassung', async () => {
+  const { bookId } = await seedWithText();
+  const snapshots = require('../../db/book-snapshots');
+  const { buildSnapshotPayload, insertPayload, sameAsBaseline } = require('../../routes/snapshots/payload');
+  const d = require('../../lib/pdf-export-defaults').defaultConfig();
+  const coverSpec = { ...d.coverSpec, paperBulkMmPer1000: 60 };
+  const small = makeProfile({ coverSpec, layout: { ...d.layout, pageSize: 'A5' } });
+  const large = makeProfile({ coverSpec, layout: { ...d.layout, pageSize: 'A4' } });
+  stub.validate = async () => ({ available: false, reason: 'disabled' });
+  stub.interior = async ({ meta }) => { meta.totalPages = 90; meta.interiorPageCount = 90; return Buffer.from('%PDF-body'); };
+  stub.cover = async () => Buffer.from('%PDF-cover');
+  const run = async (profile, target, snapshotId = null) => {
+    const id = newJob(bookId);
+    await job.runPdfExportJob(id, { scope: 'book', entityId: bookId, profileId: profile.id, target, snapshotId, userEmail: OWNER });
+    const j = shared.jobs.get(id);
+    assert.equal(j.status, 'done', j.error);
+    return j.result.renderWarnings.pageCountOtherSetup;
+  };
+  const req = { session: { user: { email: OWNER } } };
+  await run(small, 'interior');
+  const snap = insertPayload(bookId, await buildSnapshotPayload(bookId, req), { kind: 'manual', label: 'F', userEmail: OWNER });
+  await run(large, 'interior');
+  assert.equal(await run(small, 'cover', snap.id), null, 'Fassung wurde mit diesem Satz gezählt');
+  assert.equal(await run(large, 'cover', snap.id), 90, 'Fassung wurde anders gezählt');
+  // Die Herkunft ist kein wiederherstellbarer Stand: sie macht keine neue Fassung nötig.
+  assert.equal(sameAsBaseline(bookId, await buildSnapshotPayload(bookId, req), { scope: 'state' }), true);
+  // Fassungen ohne festgehaltene Herkunft: keine Aussage.
+  const { db } = require('../../db/schema');
+  const pub = JSON.parse(snapshots.getSnapshot(bookId, snap.id).publication_json);
+  delete pub.interiorPageSetup;
+  db.prepare('UPDATE book_snapshots SET publication_json = ? WHERE id = ?').run(JSON.stringify(pub), snap.id);
+  assert.equal(await run(large, 'cover', snap.id), null);
+});

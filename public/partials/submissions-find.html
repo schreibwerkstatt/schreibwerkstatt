@@ -1,0 +1,19 @@
+<!-- «Wo einreichen?»: Auswahl, wonach der Recherche-Chat suchen soll. Fragment von
+     submissions.html im Scope von submissionsCard (submissions-find.js). Der Klick
+     öffnet den Recherche-Chat mit vorbelegter Frage, gesendet wird sie von Hand. -->
+<div class="card-section submissions-find" x-show="subFindOpen && subCanFind()" x-cloak>
+  <div class="card-section-head">
+    <span class="card-section-title" x-text="$app.t('submissions.find')"></span>
+    <button type="button" class="icon-btn icon-btn--ghost" @click="toggleSubFind()"
+            :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+  </div>
+  <p class="card-hint" x-text="$app.t('submissions.find.hint')"></p>
+  <div class="submissions-find-kinds">
+    <template x-for="k in subFindKinds()" :key="k">
+      <button type="button" class="btn-compact" @click="askWhereToSubmit(k)">
+        <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + subKindIcon(k)"/></svg>
+        <span x-text="$app.t('submissions.find.kind.' + k)"></span>
+      </button>
+    </template>
+  </div>
+</div>

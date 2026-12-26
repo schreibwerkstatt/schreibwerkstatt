@@ -28,6 +28,8 @@ async function openWerkstattWithDraft(page, name) {
   return draft;
 }
 
+// @einzeldateien: prueft die Reihenfolge der einzelnen <link>-Tags, die das Bündel
+// zu einer CSS-Datei zusammenfasst.
 test('Vendor-CSS laedt mit der Werkstatt und steht vor dem App-CSS', async ({ page }) => {
   await bootApp(page);
   expect(await page.locator('link[href="vendor/jsmind-0.9.1.css"]').count(),

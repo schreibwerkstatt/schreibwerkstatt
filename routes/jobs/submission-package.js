@@ -3,7 +3,8 @@
 // die an einer Einreichung angekreuzten Unterlagen als Word-Dateien in einem
 // ZIP — Anschreiben, Exposé, Synopse, Leseprobe (nach der Vorgabe des
 // Empfängers), Manuskript, Vita. Text aus der eingefrorenen Fassung der
-// Einreichung, sonst live. Kein KI-Call: es wird nur gesetzt, was schon da ist;
+// Einreichung oder im aktuellen Stand (`text`: 'snapshot' | 'live'); ohne Fassung
+// immer live. Kein KI-Call: es wird nur gesetzt, was schon da ist;
 // was fehlt (kein Brief, kein Exposé, keine Vita), nennt das Ergebnis.
 // Doku: docs/einreichungen.md#unterlagen-paket.
 
@@ -36,6 +37,9 @@ const submissionPackageRouter = express.Router();
 
 // Ohne Vorgabe des Empfängers: die übliche Leseprobe deutschsprachiger Verlage.
 const DEFAULT_LESEPROBE = Object.freeze({ unit: 'normseiten', n: 30 });
+// Text von Manuskript und Leseprobe: die festgehaltene Fassung oder der aktuelle
+// Stand (Nachreichen nach «mehr angefordert»).
+const TEXT_CHOICES = ['snapshot', 'live'];
 const ZIP_MIME = 'application/zip';
 
 // jobId → { buffer, filename, timer } — wie beim Word-Export im RAM, bis zum
@@ -59,7 +63,7 @@ function _docxConfig(bookId, userEmail) {
   return { config: p?.config || defaultConfig(), profileName: p?.name || null };
 }
 
-async function runSubmissionPackageJob(jobId, { bookId, submissionId, userEmail }) {
+async function runSubmissionPackageJob(jobId, { bookId, submissionId, userEmail, text = 'snapshot' }) {
   const log = makeJobLogger(jobId);
   const ctrl = jobAbortControllers.get(jobId);
   const aborted = () => { if (ctrl?.signal.aborted) throw new Error('job.cancelled'); };
@@ -67,6 +71,7 @@ async function runSubmissionPackageJob(jobId, { bookId, submissionId, userEmail 
     updateJob(jobId, { progress: 5, statusText: 'job.phase.loadBook' });
     const sub = getSubmission(bookId, submissionId);
     if (!sub) throw i18nError('job.error.submissionNotFound');
+    const snapshotId = text === 'live' ? null : (sub.snapshot_id || null);
     const book = await contentStore.loadBook(bookId);
     const settings = getBookSettings(bookId, userEmail);
     const locale = settings?.language || 'de';
@@ -87,9 +92,9 @@ async function runSubmissionPackageJob(jobId, { bookId, submissionId, userEmail 
       aborted();
       updateJob(jobId, { progress: 10 + Math.round((i / want.length) * 80), statusText: `job.phase.package.${item}` });
       if (item === 'anschreiben') {
-        const text = getCoverLetter(bookId, submissionId);
-        if (!text) { missing.push({ item, reason: 'noLetter' }); continue; }
-        const { buffer } = await buildCoverLetterDocx({ text, locale, author: pub.author_name || '', contact: bookContact(bookId) });
+        const letter = getCoverLetter(bookId, submissionId);
+        if (!letter) { missing.push({ item, reason: 'noLetter' }); continue; }
+        const { buffer } = await buildCoverLetterDocx({ text: letter, locale, author: pub.author_name || '', contact: bookContact(bookId) });
         add(item, 'anschreiben', buffer);
       } else if (item === 'expose') {
         if (!run) { missing.push({ item, reason: 'noExpose' }); continue; }
@@ -104,7 +109,7 @@ async function runSubmissionPackageJob(jobId, { bookId, submissionId, userEmail 
         profileName = cfg.profileName;
         const lp = item === 'leseprobe' ? (sub.leseprobe || DEFAULT_LESEPROBE) : null;
         const { buffer, bundle } = await renderBookDocx({
-          scope: 'book', entityId: bookId, config: cfg.config, userEmail, snapshotId: sub.snapshot_id || null, leseprobe: lp,
+          scope: 'book', entityId: bookId, config: cfg.config, userEmail, snapshotId, leseprobe: lp,
         });
         if (lp) leseprobe = { ...lp, default: !sub.leseprobe, pages: bundle.leseprobe?.pages ?? null, chars: bundle.leseprobe?.chars ?? null };
         add(item, item, buffer);
@@ -129,10 +134,10 @@ async function runSubmissionPackageJob(jobId, { bookId, submissionId, userEmail 
     const lpLog = leseprobe ? `, Leseprobe ${leseprobe.n} ${leseprobe.unit}${leseprobe.default ? ' (Vorgabe)' : ''} → ${leseprobe.pages} Abschnitt(e)` : '';
     log.info(`Einreichungs-Paket für «${sub.recipient}» (Einreichung ${submissionId}): ${included.join(', ')}`
       + `${missing.length ? `; fehlt: ${missing.map(m => `${m.item}=${m.reason}`).join(', ')}` : ''}${lpLog}`
-      + `${sub.snapshot_id ? `, Fassung ${sub.snapshot_id}` : ', Live-Text'} (${Math.round(buffer.length / 1024)} KB)`);
+      + `${snapshotId ? `, Fassung ${snapshotId}` : ', Live-Text'} (${Math.round(buffer.length / 1024)} KB)`);
     completeJob(jobId, {
       ready: true, size: buffer.length, filename, included, missing, leseprobe,
-      snapshotId: sub.snapshot_id || null, profileName,
+      snapshotId, hasSnapshot: !!sub.snapshot_id, profileName,
     }, null, `«${book.name}» → ${sub.recipient}`);
   } catch (e) {
     if (e?.name === 'AbortError' || e?.message === 'job.cancelled') { failJob(jobId, e); return; }
@@ -143,22 +148,24 @@ async function runSubmissionPackageJob(jobId, { bookId, submissionId, userEmail 
   }
 }
 
-// POST /jobs/submission-package { book_id, submission_id } — ab viewer, wie
+// POST /jobs/submission-package { book_id, submission_id, text? } — ab viewer, wie
 // Word-Export und Anschreiben-Download: wer die Einreichung sieht, darf ihre
 // Unterlagen herunterladen. Das Exposé ist das eigene des Kontos.
 submissionPackageRouter.post('/submission-package', jsonBody, (req, res) => {
   const submissionId = toIntId(req.body?.submission_id);
   if (!submissionId) return res.status(400).json({ error_code: 'INVALID_VALUE', params: { field: 'submission_id' } });
+  const text = req.body?.text ?? 'snapshot';
+  if (!TEXT_CHOICES.includes(text)) return res.status(400).json({ error_code: 'INVALID_VALUE', params: { field: 'text' } });
   startBookJob(req, res, {
     type: 'submission-package', minRole: 'viewer', label: 'job.label.submissionPackage',
-    dedupId: (bookId) => `${bookId}:${submissionId}`,
+    dedupId: (bookId) => `${bookId}:${submissionId}:${text}`,
     precheck: (bookId) => {
       const sub = getSubmission(bookId, submissionId);
       if (!sub) return { status: 404, error_code: 'SUBMISSION_NOT_FOUND' };
       if (!sub.materials.length) return 'SUBMISSION_NO_MATERIALS';
       return null;
     },
-    run: (jobId, { bookId, userEmail }) => runSubmissionPackageJob(jobId, { bookId, submissionId, userEmail }),
+    run: (jobId, { bookId, userEmail }) => runSubmissionPackageJob(jobId, { bookId, submissionId, userEmail, text }),
   });
 });
 

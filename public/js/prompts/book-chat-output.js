@@ -44,26 +44,21 @@ const PROPOSE_RECHERCHE_TOOL = {
 const _BOOK_CHAT_OUTPUT_TOOLS = [
   {
     name: 'final_answer',
-    description: 'Liefert die Antwort an den User — Pflicht-Endpunkt und ALLERLETZTER Aufruf einer Runde; Freitext ohne final_answer gilt nicht als Antwort. Sprache: die der Userfrage. Jedes wörtliche Zitat der antwort gehört mit {page_id, offset, length, quote} in `zitate`; der Server prüft sie und zeigt sie als Fussnoten.',
-    see: {
-      quote_passage: 'Die Zitat-Koordinaten liefert `quote_passage`.',
-    },
+    description: 'Liefert die Antwort an den User — Pflicht-Endpunkt und ALLERLETZTER Aufruf einer Runde; Freitext ohne final_answer gilt nicht als Antwort. Sprache: die der Userfrage. Jedes wörtliche Zitat der antwort gehört mit {page_id, quote} in `zitate`; der Server sucht und prüft die Stelle und zeigt sie als Fussnote.',
     input_schema: {
       type: 'object',
       properties: {
         antwort: { type: 'string', description: 'Antwort an den User als Freitext, Markdown erlaubt. Pflichtfeld.' },
         zitate: {
           type: 'array',
-          description: 'Alle wörtlichen Zitate der antwort. Halluzinationsschutz: der Server prüft text.slice(offset, offset+length) == quote im aktuellen Abschnittstext.',
+          description: 'Alle wörtlichen Zitate der antwort. Halluzinationsschutz: der Server sucht jedes im aktuellen Abschnittstext; was dort nicht steht, erscheint als ungültig.',
           items: {
             type: 'object',
             properties: {
               page_id: { type: 'integer', description: 'Abschnitts-ID des Zitats.' },
-              offset:  { type: 'integer', description: 'Start-Offset im Plain-Text (>= 0).' },
-              length:  { type: 'integer', description: 'Länge des Zitats in Zeichen (> 0).' },
               quote:   { type: 'string',  description: 'Der exakt zitierte Text (zeichengenau zum Abschnittsinhalt).' },
             },
-            required: ['page_id', 'offset', 'length', 'quote'],
+            required: ['page_id', 'quote'],
           },
         },
       },

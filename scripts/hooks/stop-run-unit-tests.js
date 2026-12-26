@@ -7,7 +7,9 @@
 // rot werden, BEVOR committet/gepusht wird — nicht erst in CI.
 //
 // Nur wenn der Working Tree Aenderungen hat (git status --porcelain nicht leer) —
-// reine Konversations-Turns ohne Code-Change laufen nicht durch die Suite.
+// und nur, wenn er sich seit dem letzten gruenen Lauf geaendert hat (_green-tree.js):
+// reine Konversations-Turns laufen nicht durch die Suite, auch wenn uncommittete
+// Arbeit im Checkout liegt.
 // Test-Suite gruen → Exit 0, still. Rot → EINMAL `{"decision":"block"}` auf
 // stdout: der Agent bekommt die Endzeilen als Grund und muss reagieren, statt
 // den Turn mit rotem Tree zu beenden. stderr bei Exit 0 sieht niemand — weder
@@ -38,6 +40,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { dirtyFiles } = require('./_touched');
 const { regenFor } = require('./regen-sw-manifest');
+const { treeFingerprint, isKnownGreen, rememberGreen } = require('./_green-tree');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 // Unbelastet rund 2 min; mehrere Projekte teilen sich den Gast. Muss unter dem
@@ -110,6 +113,9 @@ async function main(raw) {
   if (status.status === 0 && !status.stdout.trim()) process.exit(0); // sauberer Tree → nichts zu pruefen
 
   regenFor(dirtyFiles());
+  const before = treeFingerprint(ROOT);
+  if (isKnownGreen(ROOT, before)) process.exit(0); // genau dieser Stand war schon gruen
+
   const jsChanged = /\.(?:js|mjs|cjs)$/m.test(status.stdout) || /\/$/m.test(status.stdout);
   const [unit, imports] = await Promise.all([
     run('test:unit', TEST_TIMEOUT_S),
@@ -124,7 +130,12 @@ async function main(raw) {
   }
   // LOCK_BUSY: die Suite laeuft bereits (andere Sitzung) → nicht doppeln
   if (unit.status !== 0 && unit.status !== LOCK_BUSY) reasons.push(unitReason(unit));
-  if (!reasons.length) process.exit(0); // gruen → still stoppen
+  if (!reasons.length) {
+    // Nur ein eigener gruener Lauf auf einem Stand, der sich dabei nicht geaendert
+    // hat (parallele Sitzungen schreiben mit), gilt als geprueft.
+    if (unit.status === 0 && before === treeFingerprint(ROOT)) rememberGreen(ROOT, before);
+    process.exit(0); // gruen → still stoppen
+  }
 
   process.stdout.write(JSON.stringify({
     decision: 'block',

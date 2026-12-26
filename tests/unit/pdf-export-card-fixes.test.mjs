@@ -305,3 +305,59 @@ test('A: Publikation-Reiter und EPUB-Karte schreiben die Umschlag-Felder nicht z
     assert.ok(src.includes('withoutPdfCoverFields('), `${f} schickt die volle Meta`);
   }
 });
+
+// ── Ohne Netz: jede Aktion meldet sich, keine wirft ──────────────────────────
+test('ohne Netz: Speichern und Export melden den Fehler statt still zu scheitern', async () => {
+  globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
+  const c = card();
+  await c.saveActiveProfile();
+  assert.equal(c.exportError, 'pdfExport.error.saveFailed');
+  assert.equal(c.saving, false);
+  const e = card();
+  let started = false;
+  e._runExportJob = async () => { started = true; };
+  await e.exportPdf('interior');
+  assert.equal(e.exportError, 'pdfExport.error.saveFailed');
+  assert.equal(started, false, 'kein Export mit ungespeichertem Profil');
+});
+
+test('ohne Netz: Umschlag-Bilder und Profil-Aktionen melden den Fehler', async () => {
+  globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
+  window.__app.appConfirm = async () => true;
+  const c = card();
+  for (const [name, run, field] of [
+    ['uploadBackCover', () => c.uploadBackCover({ type: 'image/png' }), 'backCoverError'],
+    ['removeBackCover', () => c.removeBackCover(), 'backCoverError'],
+    ['uploadSpineImage', () => c.uploadSpineImage({ type: 'image/png' }), 'spineImageError'],
+    ['removeSpineImage', () => c.removeSpineImage(), 'spineImageError'],
+    ['createProfile', () => c._createProfileNamed('Neu'), 'exportError'],
+    ['deleteProfile', () => c.deleteProfile(2), 'exportError'],
+    ['setDefaultProfile', () => c.setDefaultProfile(2), 'exportError'],
+  ]) {
+    c[field] = '';
+    await run();
+    assert.ok(c[field], `${name} setzt ${field}`);
+  }
+  assert.equal(c.backCoverUploading, false);
+  assert.equal(c.creating, false);
+  assert.equal(c.profiles.length, 2);
+});
+
+test('neue Befunde: Umschlagbild, Seitenzahl aus anderem Satz, doppelte Nummern, leere Kapitel', () => {
+  const w = buildRenderWarnings({ dpiThreshold: 300, renderWarnings: {
+    dpiWarnings: [{ role: 'front', dpi: 168, px: 1024 }],
+    pageCountOtherSetup: 1286,
+    doubleNumbered: ['Kapitel 1'],
+    emptyChapters: ['Eins', 'Zwei'],
+  } }, t);
+  const by = Object.fromEntries(w.map(x => [x.id, x]));
+  assert.ok(by.lowRes.detail.includes('168') && by.lowRes.detail.includes('pdfExport.warn.imageRole.front'), by.lowRes.detail);
+  assert.ok(by.pageCountOtherSetup.text.includes('1286'));
+  assert.ok(by.doubleNumbered.text.includes('pdfExport.warn.doubleNumberedOne'));
+  assert.equal(by.doubleNumbered.detail, 'Kapitel 1');
+  assert.equal(by.emptyChapters.detail, 'Eins, Zwei');
+  for (const k of ['imageRole.front', 'imageRole.back', 'imageRole.spine', 'pageCountOtherSetup', 'doubleNumbered', 'doubleNumberedOne', 'emptyChapters', 'emptyChaptersOne']) {
+    assert.ok(de['pdfExport.warn.' + k] && en['pdfExport.warn.' + k], `${k} fehlt`);
+  }
+  assert.deepEqual(buildRenderWarnings({ renderWarnings: { pageCountOtherSetup: null, doubleNumbered: [], emptyChapters: [] } }, t), []);
+});

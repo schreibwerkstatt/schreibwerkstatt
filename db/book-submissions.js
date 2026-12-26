@@ -18,12 +18,15 @@ const MATERIALS = ['anschreiben', 'expose', 'synopsis', 'leseprobe', 'manuskript
 // Status ohne ausstehende Antwort: ein Nachfass-Datum ist dort gegenstandslos.
 const CLOSED_STATUSES = ['zusage', 'absage', 'keine_antwort', 'zurueckgezogen'];
 // Status, mit denen der Text hinausgeht: nur sie frieren eine Fassung ein
-// (routes/submissions.js#_freezePayload). «zurueckgezogen» und «keine_antwort»
+// (routes/submission-freeze.js#freezePayload). «zurueckgezogen» und «keine_antwort»
 // nicht — dort ging heute nichts hinaus.
 const SENT_STATUSES = ['gesendet', 'angefordert', 'zusage', 'absage'];
 
+// Status, mit denen eine Antwort eingegangen ist.
+const RESPONSE_STATUSES = ['angefordert', 'zusage', 'absage'];
+
 const COLS = ['recipient', 'kind', 'contact', 'status', 'materials', 'sent_on', 'follow_up_on', 'response_on', 'notes',
-  'leseprobe_unit', 'leseprobe_n'];
+  'leseprobe_unit', 'leseprobe_n', 'deadline_on', 'url', 'email'];
 
 function _row(r) {
   if (!r) return null;
@@ -43,6 +46,13 @@ function _row(r) {
     notes: r.notes,
     // Verlangte Leseprobe (Migration 0412, lib/leseprobe.js) oder null.
     leseprobe: r.leseprobe_unit && r.leseprobe_n ? { unit: r.leseprobe_unit, n: r.leseprobe_n } : null,
+    deadline_on: r.deadline_on,
+    url: r.url,
+    email: r.email,
+    // Aus dem Verlauf (db/submission-events.js): erste Antwort — `response_on`
+    // ist die jüngste — und wie oft nachgefasst wurde.
+    first_response_on: r.first_response_on ?? null,
+    followed_up_n: r.followed_up_n ?? 0,
     snapshot_id: r.snapshot_id,
     snapshot_seq: r.snapshot_seq ?? null,
     created_at: r.created_at,
@@ -51,7 +61,12 @@ function _row(r) {
 }
 
 const _select = `
-  SELECT s.*, bs.seq AS snapshot_seq
+  SELECT s.*, bs.seq AS snapshot_seq,
+    (SELECT MIN(e.on_date) FROM book_submission_events e
+      WHERE e.submission_id = s.id AND e.kind IN (${RESPONSE_STATUSES.map(k => `'${k}'`).join(',')})
+        AND s.sent_on IS NOT NULL AND e.on_date >= s.sent_on) AS first_response_on,
+    (SELECT COUNT(*) FROM book_submission_events e
+      WHERE e.submission_id = s.id AND e.kind = 'nachgefasst') AS followed_up_n
   FROM book_submissions s
   LEFT JOIN book_snapshots bs ON bs.id = s.snapshot_id`;
 
@@ -107,7 +122,7 @@ function deleteSubmission(bookId, id) {
 }
 
 module.exports = {
-  KINDS, STATUSES, MATERIALS, CLOSED_STATUSES, SENT_STATUSES,
+  KINDS, STATUSES, MATERIALS, CLOSED_STATUSES, SENT_STATUSES, RESPONSE_STATUSES,
   listSubmissions, getSubmission, createSubmission, updateSubmission, setSubmissionSnapshot, deleteSubmission,
   inSubmissionTransaction,
 };

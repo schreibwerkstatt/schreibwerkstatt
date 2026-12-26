@@ -4,20 +4,20 @@
 // ACL buch-scoped: viewer lesen, editor schreiben. Doku: docs/einreichungen.md.
 //
 // Fassung festhalten (`freeze: true`): beim Einreichen wird der Text eingefroren,
-// der hinausging. Hält die Baseline-Fassung schon genau diesen Text, verweist die
-// Einreichung auf sie statt eine Kopie anzulegen — zehn Agenturen am selben Tag
-// ergeben eine Fassung, nicht zehn. Einreichung und Fassung entstehen in einer
-// Transaktion: scheitert das Einfrieren, bleibt keine halbe Einreichung zurück
-// (ein zweiter Klick auf Speichern ergäbe sonst eine Dublette).
+// der hinausging (routes/submission-freeze.js). Einreichung, Verlaufs-Eintrag und
+// Fassung entstehen in einer Transaktion: scheitert das Einfrieren, bleibt keine
+// halbe Einreichung zurück (ein zweiter Klick auf Speichern ergäbe sonst eine
+// Dublette).
 const express = require('express');
 const { aclParamGuard, sessionEmail } = require('../lib/acl');
 const { bookParamHandler } = require('../lib/log-context');
-const { emitBookMeta } = require('../lib/book-events');
 const { toIntId } = require('../lib/validate');
 const subs = require('../db/book-submissions');
 const { parseLeseprobe } = require('../lib/leseprobe');
-const snapshots = require('../db/book-snapshots');
-const { buildSnapshotPayload, insertPayload, sameAsBaseline } = require('./snapshots/payload');
+const events = require('../db/submission-events');
+const { freezePayload, linkSnapshot, announceSnapshot } = require('./submission-freeze');
+const { isValidIsoDay } = require('../lib/iso-day');
+const { localIsoDate } = require('../lib/local-date');
 const logger = require('../logger');
 const { recordUsageEvent } = require('../lib/usage-events');
 
@@ -25,14 +25,13 @@ const router = express.Router();
 const jsonBody = express.json({ limit: '64kb' });
 router.param('book_id', bookParamHandler);
 
-const MAX = { recipient: 200, contact: 200, notes: 4000 };
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const MAX = { recipient: 200, contact: 200, notes: 4000, url: 2000, email: 200 };
 
-function _validDate(s) {
-  if (!DATE_RE.test(s)) return false;
-  const d = new Date(s + 'T00:00:00Z');
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+/** Nur http/https — die Karte macht daraus einen anklickbaren Link. */
+function _validUrl(s) {
+  try { return /^https?:$/.test(new URL(s).protocol); } catch { return false; }
 }
+const _validEmail = (s) => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(s);
 
 function _text(v, max) {
   if (v == null) return null;
@@ -59,6 +58,13 @@ function normalize(body, { partial = false } = {}) {
     if (v === undefined) return { field: k };
     out[k] = v;
   }
+  for (const [k, valid] of [['url', _validUrl], ['email', _validEmail]]) {
+    if (!has(k)) continue;
+    // Zu lang ⇒ ablehnen: gekürzt wäre der Link oder die Adresse eine andere.
+    const v = _text(b[k], Infinity);
+    if (v === undefined || (v && (v.length > MAX[k] || !valid(v)))) return { field: k };
+    out[k] = v;
+  }
   if (has('kind') || !partial) {
     const k = b.kind ?? 'agentur';
     if (!subs.KINDS.includes(k)) return { field: 'kind' };
@@ -81,12 +87,16 @@ function normalize(body, { partial = false } = {}) {
     out.leseprobe_unit = lp?.unit ?? null;
     out.leseprobe_n = lp?.n ?? null;
   }
-  for (const k of ['sent_on', 'follow_up_on', 'response_on']) {
+  for (const k of ['sent_on', 'follow_up_on', 'response_on', 'deadline_on']) {
     if (!has(k)) continue;
     const v = b[k] == null || b[k] === '' ? null : b[k];
-    if (v !== null && (typeof v !== 'string' || !_validDate(v))) return { field: k };
+    if (v !== null && (typeof v !== 'string' || !isValidIsoDay(v))) return { field: k };
     out[k] = v;
   }
+  // Geplant heisst: noch nichts hinaus. Ein Versand- oder Antwortdatum wäre
+  // falsch und bliebe beim späteren «gesendet» stehen (statusDateDefaults füllt
+  // nur leere Daten).
+  if (out.status === 'geplant') Object.assign(out, { sent_on: null, follow_up_on: null, response_on: null });
   return { values: out };
 }
 
@@ -101,43 +111,24 @@ function dateOrderIssue(row) {
   return null;
 }
 
-// Payload der einzufrierenden Fassung — async, darum VOR der Transaktion
-// gebaut. null = nichts einzufrieren (kein freeze, kein Versand-Status laut
-// subs.SENT_STATUSES, schon verknüpft, leeres Buch). Spiegel im Formular:
+// Eingefroren wird nur bei einem Versand-Status und nur, solange noch keine
+// Fassung verknüpft ist. Spiegel im Formular:
 // public/js/book/submissions.js#isSentSubmissionStatus.
-async function _freezePayload(req, bookId, { freeze, status, snapshotId }) {
-  if (freeze !== true || !subs.SENT_STATUSES.includes(status) || snapshotId) return null;
-  try {
-    return await buildSnapshotPayload(bookId, req);
-  } catch (e) {
-    if (e.code === 'BOOK_EMPTY') return null;
-    throw e;
-  }
+function _wantsFreeze({ freeze, status, snapshotId }) {
+  return freeze === true && subs.SENT_STATUSES.includes(status) && !snapshotId;
 }
 
-// Synchron, innerhalb der Transaktion: Fassung verknüpfen oder neu anlegen.
-// Liefert true, wenn eine neue Fassung entstand.
-function _linkSnapshot(req, bookId, submission, payload) {
-  let snapshotId;
+// In der Transaktion: Verlauf nachführen, Fassung verknüpfen.
+// → { row, created }
+function _finish(req, before, after, payload) {
+  events.recordStatusChange(before, after, localIsoDate());
   let created = false;
-  if (sameAsBaseline(bookId, payload, { scope: 'tree' })) {
-    snapshotId = snapshots.getBaselineSnapshot(bookId).id;
-    logger.info(`Einreichung ${submission.id}: Text unverändert seit Fassung ${snapshotId}, verknüpft statt neu eingefroren.`);
-  } else {
-    snapshotId = insertPayload(bookId, payload, {
-      kind: 'manual', label: submission.recipient.slice(0, 120), userEmail: sessionEmail(req),
-    }).id;
-    created = true;
-    logger.info(`Einreichung ${submission.id}: Fassung ${snapshotId} eingefroren.`);
+  if (payload && !after.snapshot_id) {
+    const link = linkSnapshot(req, req.bookId, after, payload);
+    events.attachSnapshot(after.id, link.snapshotId);
+    created = link.created;
   }
-  subs.setSubmissionSnapshot(bookId, submission.id, snapshotId);
-  return created;
-}
-
-// Neue Fassung auch der Fassungen-Karte anderer Tabs/Geräte melden (der
-// Request selbst meldet nur den Bereich `submissions`, lib/live-writes.js).
-function _announceSnapshot(bookId) {
-  try { emitBookMeta(bookId, 'fassungen'); } catch { /* Komfort, nie Fehlerquelle */ }
+  return { row: subs.getSubmission(req.bookId, after.id), created };
 }
 
 router.get('/:book_id', aclParamGuard('viewer'), (req, res) => {
@@ -149,17 +140,12 @@ router.post('/:book_id', aclParamGuard('editor'), jsonBody, async (req, res) => 
   if (field) return res.status(400).json({ error_code: 'INVALID_VALUE', params: { field } });
   const order = dateOrderIssue(values);
   if (order) return res.status(400).json({ error_code: 'SUBMISSION_DATE_ORDER', params: { field: order } });
-  const payload = await _freezePayload(req, req.bookId, { freeze: req.body?.freeze, status: values.status });
-  let created = false;
-  const row = subs.inSubmissionTransaction(() => {
-    const r = subs.createSubmission(req.bookId, values);
-    if (!payload) return r;
-    created = _linkSnapshot(req, req.bookId, r, payload);
-    return subs.getSubmission(req.bookId, r.id);
-  });
+  const payload = await freezePayload(req, req.bookId, _wantsFreeze({ freeze: req.body?.freeze, status: values.status }));
+  const { row, created } = subs.inSubmissionTransaction(
+    () => _finish(req, null, subs.createSubmission(req.bookId, values), payload));
   logger.info(`Einreichung angelegt: id=${row.id}, Art ${row.kind}, Status ${row.status}.`);
   recordUsageEvent({ userEmail: sessionEmail(req), event: 'content.created', bookId: req.bookId, meta: { kind: 'submission' } });
-  if (created) _announceSnapshot(req.bookId);
+  if (created) announceSnapshot(req.bookId);
   res.status(201).json(row);
 });
 
@@ -180,31 +166,32 @@ router.patch('/:book_id/:id', aclParamGuard('editor'), jsonBody, async (req, res
   if (field) return res.status(400).json({ error_code: 'INVALID_VALUE', params: { field } });
   const order = dateOrderIssue({ ...before, ...values });
   if (order) return res.status(400).json({ error_code: 'SUBMISSION_DATE_ORDER', params: { field: order } });
-  const payload = await _freezePayload(req, req.bookId, {
+  const payload = await freezePayload(req, req.bookId, _wantsFreeze({
     freeze: req.body?.freeze, status: values.status ?? before.status, snapshotId: before.snapshot_id,
-  });
-  let created = false;
+  }));
   let conflict = null;
-  const row = subs.inSubmissionTransaction(() => {
-    // Sperre erneut prüfen: `_freezePayload` ist async, in der Zwischenzeit
+  const result = subs.inSubmissionTransaction(() => {
+    // Sperre erneut prüfen: `freezePayload` ist async, in der Zwischenzeit
     // kann ein anderer Tab gespeichert haben. Erst hier, synchron in der
     // Transaktion, ist der Vergleich mit dem Schreiben atomar.
-    if (typeof expected === 'string') {
-      const current = subs.getSubmission(req.bookId, id);
-      if (current && current.updated_at !== expected) { conflict = current; return null; }
-    }
-    const r = subs.updateSubmission(req.bookId, id, values);
-    if (!r || !payload || r.snapshot_id) return r;
-    created = _linkSnapshot(req, req.bookId, r, payload);
-    return subs.getSubmission(req.bookId, id);
+    const current = subs.getSubmission(req.bookId, id);
+    if (!current) return null;
+    if (typeof expected === 'string' && current.updated_at !== expected) { conflict = current; return null; }
+    subs.updateSubmission(req.bookId, id, values);
+    // Zurück auf «geplant» (Fehlklick, doch nicht verschickt): die Fassung löst
+    // sich, sonst trüge der echte Versand später den alten Textstand. Im Verlauf
+    // bleibt sie am damaligen Schritt stehen.
+    if (values.status === 'geplant' && current.snapshot_id) subs.setSubmissionSnapshot(req.bookId, id, null);
+    return _finish(req, current, subs.getSubmission(req.bookId, id), payload);
   });
   if (conflict) {
     logger.info(`Einreichung ${id}: Konflikt während des Einfrierens, Stand ${expected} ist überholt (${conflict.updated_at}).`);
     return res.status(409).json({ error_code: 'SUBMISSION_CONFLICT', submission: conflict });
   }
-  if (!row) return res.status(404).json({ error_code: 'SUBMISSION_NOT_FOUND' });
+  if (!result) return res.status(404).json({ error_code: 'SUBMISSION_NOT_FOUND' });
+  const { row, created } = result;
   logger.info(`Einreichung ${id} geändert: Felder ${Object.keys(values).join(',') || 'keine'}.`);
-  if (created) _announceSnapshot(req.bookId);
+  if (created) announceSnapshot(req.bookId);
   res.json(row);
 });
 

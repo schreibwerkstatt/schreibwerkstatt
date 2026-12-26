@@ -4,7 +4,7 @@
 // docs/einreichungen.md#anschreiben, Prompt: public/js/prompts/anschreiben.js.
 //
 // Grundlage sind nur Angaben, die an ihrem eigenen Ort leben und hier live
-// gelesen werden: Empfänger/Art/Ansprechperson/Unterlagen (book_submissions),
+// gelesen werden: Empfänger/Art/Ansprechperson/Unterlagen/Notizen (book_submissions),
 // Logline und Kurzinhalt des jüngsten Exposés des Users (book_exposes,
 // Autorfassung vor KI-Fassung), Vita/Autor/Untertitel/Zielgruppe/Vergleichstitel
 // (book_publication), Genre und Stand (book_settings), Umfang (page_stats).
@@ -67,7 +67,7 @@ async function runCoverLetterJob(jobId, { bookId, submissionId, userEmail }) {
 
     const system = buildAnschreibenSystem(bookResearchContext(prompts, settings));
     const prompt = buildAnschreibenPrompt({
-      empfaenger: { recipient: sub.recipient, kind: sub.kind, contact: sub.contact, materials: sub.materials },
+      empfaenger: { recipient: sub.recipient, kind: sub.kind, contact: sub.contact, materials: sub.materials, leseprobe: sub.leseprobe, notes: sub.notes },
       eckdaten: {
         titel: book.name,
         untertitel: pub.subtitle,

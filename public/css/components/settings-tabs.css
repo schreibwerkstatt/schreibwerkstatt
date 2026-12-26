@@ -42,8 +42,12 @@
    den Abschnitts- statt des engen Abstands. */
 .settings-section > .card-section-title { margin-bottom: var(--card-gap-section); }
 /* Hinweise im Abschnittsfluss bringen keinen Abstand mit (DESIGN.md, Regel 1):
-   den setzt der Nachbar — nach dem Titel traegt der schon seinen eigenen. */
+   den setzt der Nachbar — nach dem Titel traegt der schon seinen eigenen.
+   Alpine rendert x-for/x-if HINTER das unsichtbare `<template>`: dann ist der
+   Nachbar das Element danach (zwei Templates = x-if-Paar, z.B. Reihen-Reiter). */
 .settings-section .card-hint + *,
+.settings-section .card-hint + template + *,
+.settings-section .card-hint + template + template + *,
 .settings-section :not(.card-section-title, .card-form-row) + .card-hint { margin-top: var(--card-gap-tight); }
 
 }

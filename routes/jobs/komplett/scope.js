@@ -9,7 +9,7 @@
 //
 // Der Katalog der abwählbaren Schritte liegt in lib/komplett-scope.js.
 const { db } = require('../../../db/schema');
-const { findActiveJobId } = require('../shared');
+const { findOccupyingJobId } = require('../shared');
 
 /**
  * Orte-Karten aus dem bestehenden Katalog (Schritt «Orte» abgewählt).
@@ -58,7 +58,7 @@ const STEP_JOB_TYPES = {
 /** Laufender/wartender Prüf-Job für Buch + User → `{ jobId, step }`, sonst null. */
 function activeStepJob(bookId, userEmail) {
   for (const [step, type] of Object.entries(STEP_JOB_TYPES)) {
-    const jobId = findActiveJobId(type, bookId, userEmail);
+    const jobId = findOccupyingJobId(type, bookId, userEmail);
     if (jobId) return { jobId, step };
   }
   return null;

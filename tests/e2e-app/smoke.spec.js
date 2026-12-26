@@ -14,8 +14,8 @@
 //
 // Dieselbe Karten-Schleife prüft in Chromium auch, dass jede Combobox-Liste am
 // Trigger aufklappt (_helpers/combobox-anchoring.js) — ein Boot und ein
-// Karten-Rundgang statt zwei. Nicht im Bündel-Smoke (BUNDLE_DIR): der prüft,
-// dass das Bündel läuft, die Geometrie deckt der normale Lauf.
+// Karten-Rundgang statt zwei. Nicht im Bündel-Satz (BUNDLE_DIR): der prüft,
+// dass das Bündel läuft, die Geometrie deckt der Einzeldatei-Satz.
 
 const { test, expect } = require('@playwright/test');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');

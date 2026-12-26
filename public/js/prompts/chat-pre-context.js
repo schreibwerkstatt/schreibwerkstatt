@@ -115,9 +115,7 @@ export function buildBookChatPreContext(passages, status = null, { toolNames } =
     '(Automatisch vorab geholt über die Bedeutungssuche; nach Relevanz sortiert, Ausschnitte können unvollständig sein.',
     'Beantworten diese Stellen die Frage, antworte direkt via `final_answer` — kein weiteres Werkzeug. Sonst arbeite von hier aus weiter:',
     ...(into ? [`\`entity_id\` eines \`<abschnitt>\`-Treffers geht als page_id in ${into}.`] : []),
-    m.has('quote_passage')
-      ? 'Wörtliche Zitate IMMER über quote_passage verifizieren, nie aus diesem Ausschnitt abschreiben.'
-      : 'Wörtliche Zitate nie aus diesem Ausschnitt abschreiben.',
+    'Wörtlich zitieren darfst du nur aus `<abschnitt>`-Treffern, zeichengenau; die übrigen sind Zusammenfassungen, kein Buchtext.',
     `${PASSAGE_RELEVANCE_NOTE})`,
   );
   if (note) head.push(note);

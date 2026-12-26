@@ -88,6 +88,8 @@ export function exportProfileSlice({ base, prefix, errorText }) {
         this.cloneFromId = null;
         this._profileRow = null;
         await this.selectProfile(profile.id);
+      } catch {
+        this.exportError = t(`${prefix}.error.createFailed`);
       } finally {
         this.creating = false;
       }
@@ -105,8 +107,10 @@ export function exportProfileSlice({ base, prefix, errorText }) {
       });
       if (!ok) return;
       const wasDefault = !!this.profiles.find(p => p.id === id)?.is_default;
-      const r = await fetch(`${base}/profiles/${id}`, { method: 'DELETE' });
-      if (!r.ok) return;
+      this.exportError = '';
+      let deleted = false;
+      try { deleted = (await fetch(`${base}/profiles/${id}`, { method: 'DELETE' })).ok; } catch { /* Meldung unten */ }
+      if (!deleted) { this.exportError = t(`${prefix}.error.saveFailed`); return; }
       this.profiles = this.profiles.filter(p => p.id !== id);
       // Ohne Standard fiele das nächste Öffnen auf ein beliebiges Profil —
       // das erste verbleibende übernimmt die Rolle.
@@ -117,8 +121,10 @@ export function exportProfileSlice({ base, prefix, errorText }) {
     },
 
     async setDefaultProfile(id) {
-      const r = await fetch(`${base}/profiles/${id}/default`, { method: 'POST' });
-      if (!r.ok) return;
+      this.exportError = '';
+      let ok = false;
+      try { ok = (await fetch(`${base}/profiles/${id}/default`, { method: 'POST' })).ok; } catch { /* Meldung unten */ }
+      if (!ok) { this.exportError = t(`${prefix}.error.saveFailed`); return; }
       this.profiles.forEach(p => { p.is_default = p.id === id; });
       // Aktives (separat geladenes) Profil mitziehen, sonst bleibt der
       // „Als Standard"-Button sichtbar, obwohl das Profil schon Standard ist.

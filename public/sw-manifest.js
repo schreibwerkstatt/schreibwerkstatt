@@ -5,7 +5,7 @@
 // __SHELL_BUILD: content hash over all listed assets → drives SHELL_CACHE.
 // __SHELL_MANIFEST: the coherent set precached atomically at SW install.
 // __VENDOR_SET: current vendor/ + fonts/ files — VENDOR_CACHE prune list.
-self.__SHELL_BUILD = "65b54995f7d83135";
+self.__SHELL_BUILD = "379ac5fa21ef2cad";
 self.__SHELL_MANIFEST = [
   "/css/admin/admin-backup.css",
   "/css/admin/admin-home.css",
@@ -60,6 +60,7 @@ self.__SHELL_MANIFEST = [
   "/css/book/plot/widgets.css",
   "/css/book/plot/zeit.css",
   "/css/book/submissions-cover-letter.css",
+  "/css/book/submissions-history.css",
   "/css/book/submissions.css",
   "/css/book/sync-dialogs.css",
   "/css/book/titelwerkstatt.css",
@@ -675,9 +676,11 @@ self.__SHELL_MANIFEST = [
   "/js/cards/pdf-export-card/errors.js",
   "/js/cards/pdf-export-geometry.js",
   "/js/cards/pdf-export-presets.js",
+  "/js/cards/pdf-export-templates-serial.js",
   "/js/cards/pdf-export-templates.js",
   "/js/cards/pdf-export-ui.js",
   "/js/cards/pdf-export-warnings.js",
+  "/js/cards/pdf-font-metrics.js",
   "/js/cards/plot-card.js",
   "/js/cards/progress-store.js",
   "/js/cards/recherche-card.js",
@@ -710,6 +713,8 @@ self.__SHELL_MANIFEST = [
   "/js/cards/stt-store.js",
   "/js/cards/submissions-card.js",
   "/js/cards/submissions-cover-letter.js",
+  "/js/cards/submissions-find.js",
+  "/js/cards/submissions-history.js",
   "/js/cards/submissions-package.js",
   "/js/cards/sync/blog-meta-dialog.js",
   "/js/cards/sync/hubspot-actions.js",
@@ -1610,7 +1615,9 @@ self.__SHELL_MANIFEST = [
   "/partials/struktur.html",
   "/partials/style-marks-form.html",
   "/partials/submissions-cover-letter.html",
+  "/partials/submissions-find.html",
   "/partials/submissions-form.html",
+  "/partials/submissions-history.html",
   "/partials/submissions-menu.html",
   "/partials/submissions-package.html",
   "/partials/submissions.html",

@@ -26,7 +26,9 @@ fi
 mkdir -p "$ICC_DIR"
 
 echo "→ FOGRA52-ICC laden von $ICC_URL"
-if ! curl -fsSL -A "Mozilla/5.0" -o "$ICC_PATH.tmp" "$ICC_URL"; then
+# Zeitgrenze: deploy.sh ruft das Script bei jedem Deploy auf — ein Server, der
+# annimmt und schweigt, hielte ihn sonst unbegrenzt an.
+if ! curl -fsSL --connect-timeout 10 --max-time 60 -A "Mozilla/5.0" -o "$ICC_PATH.tmp" "$ICC_URL"; then
   echo "✗ Download fehlgeschlagen"
   rm -f "$ICC_PATH.tmp"
   exit 1

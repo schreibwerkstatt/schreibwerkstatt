@@ -176,7 +176,7 @@ function decide(command, cwd, root = REPO_ROOT) {
   return null;
 }
 
-module.exports = { decide, pushesMain, gitCalls };
+module.exports = { decide, pushesMain, gitCalls, insideRepo, REPO_ROOT };
 
 if (require.main === module) {
   let raw = '';

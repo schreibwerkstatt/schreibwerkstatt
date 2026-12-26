@@ -59,6 +59,11 @@
       <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>
       <span x-text="$app.t('submissions.new')"></span>
     </button>
+    <button type="button" class="btn-compact submissions-find-btn" x-show="subCanFind()" x-cloak
+            :aria-expanded="subFindOpen" @click="toggleSubFind()">
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#search"/></svg>
+      <span x-text="$app.t('submissions.find')"></span>
+    </button>
     <div class="submissions-filters" role="group" :aria-label="$app.t('submissions.filter.label')" x-show="submissions.length > 0" x-cloak>
       <template x-for="f in subFilterChips()" :key="f.key">
         <button type="button" class="filter-chip" :aria-pressed="subFilter === f.key" @click="setSubFilter(f.key)">
@@ -69,6 +74,7 @@
     </div>
   </div>
 
+  <!-- @include submissions-find -->
   <!-- @include submissions-form -->
 
   <div x-show="cardLoading && submissions.length === 0" x-cloak x-skeleton="4"></div>
@@ -78,6 +84,7 @@
     <p class="card-empty-hint" x-text="subCanEdit() ? $app.t('submissions.emptyHint') : $app.t('submissions.emptyHintViewer')"></p>
     <div class="card-empty-actions" x-show="subCanEdit()">
       <button type="button" class="primary" @click="startCreateSubmission()" x-text="$app.t('submissions.new')"></button>
+      <button type="button" x-show="subCanFind() && !subFindOpen" @click="toggleSubFind()" x-text="$app.t('submissions.find')"></button>
     </div>
   </div>
 
@@ -92,7 +99,7 @@
              defaultKey: '_sent',
              defaultDir: 'desc',
              persistKey: 'submissions',
-             types: { recipient: 'string', _kindLabel: 'string', _sent: 'date', _statusOrder: 'number', _followUp: 'date' },
+             types: { recipient: 'string', _kindLabel: 'string', _sent: 'date', _statusOrder: 'number', _next: 'date' },
            })">
       <thead>
         <tr>
@@ -100,7 +107,7 @@
           <th x-bind="sortTh('_kindLabel')" x-text="$app.t('submissions.col.kind')"></th>
           <th x-bind="sortTh('_sent')" x-text="$app.t('submissions.col.sent')"></th>
           <th x-bind="sortTh('_statusOrder')" x-text="$app.t('submissions.col.status')"></th>
-          <th x-bind="sortTh('_followUp')" x-text="$app.t('submissions.col.followUp')"></th>
+          <th x-bind="sortTh('_next')" x-text="$app.t('submissions.col.followUp')"></th>
           <th x-text="$app.t('submissions.col.version')"></th>
           <th></th>
         </tr>
@@ -119,6 +126,12 @@
                   <span class="submissions-recipient" x-text="s.recipient"></span>
                 </template>
                 <span class="submissions-meta" x-show="s.contact" x-text="s.contact"></span>
+                <span class="submissions-links" x-show="s.url || s.email">
+                  <a class="text-link url-short truncate" x-show="s.url" :href="s.url" target="_blank" rel="noopener noreferrer"
+                     :data-tip="$app.t('submissions.openLink')" x-text="s._urlText"></a>
+                  <a class="text-link truncate" x-show="s.email" :href="'mailto:' + s.email"
+                     :data-tip="$app.t('submissions.writeEmail')" x-text="s.email"></a>
+                </span>
                 <span class="submissions-materials-line" x-show="s.materials.length">
                   <template x-for="m in s.materials" :key="m">
                     <span class="submissions-material" x-text="$app.t('submissions.material.' + m)"></span>
@@ -142,8 +155,10 @@
               <span class="submissions-meta" x-show="s.response_on" x-text="subDay(s.response_on)"></span>
             </td>
             <td :class="{ 'submissions-cell--due': s._due }">
-              <span class="submissions-date-cell" x-text="subDay(s.follow_up_on)"></span>
-              <span class="badge badge--sm badge-warn" x-show="s._due" x-cloak x-text="$app.t('submissions.due')"></span>
+              <span class="submissions-date-cell" x-text="subDay(s._next)"></span>
+              <span class="badge badge--sm badge-warn" x-show="s._nextText" x-cloak x-text="s._nextText"></span>
+              <span class="submissions-meta" x-show="s.status === 'geplant' && s.deadline_on" x-text="$app.t('submissions.deadline.label')"></span>
+              <span class="submissions-meta" x-show="s.followed_up_n" x-text="$app.tn('submissions.followedUp', s.followed_up_n)"></span>
             </td>
             <td>
               <template x-if="s.snapshot_seq != null && subCanEdit()">
@@ -169,4 +184,5 @@
 
   <!-- @include submissions-menu -->
   <!-- @include submissions-cover-letter -->
+  <!-- @include submissions-history -->
 </div>

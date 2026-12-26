@@ -72,6 +72,11 @@ test('Werkzeug: sammelt Adressat und Vergleichstitel, meldet Vorhandenes, weist 
   assert.equal(r2.ok, true);
   assert.equal(c.submissionProposals[1].exists_in_publication, true);
   assert.equal(proposeSubmission({ kind: 'verlag', name: 'Diogenes' }, c).errorKey, 'chat.toolError.proposalDuplicate');
+  const past = proposeSubmission({ kind: 'wettbewerb', name: 'Preis Alt', frist: '2020-01-31' }, c);
+  assert.equal(past.errorKey, 'chat.toolError.submissionDeadlinePast');
+  assert.equal(proposeSubmission({ kind: 'wettbewerb', name: 'Preis Neu', frist: '2099-01-31', email: 'an@example.org', unterlagen: ['vita', 'leseprobe', 'geld'] }, c).ok, true);
+  const neu = c.submissionProposals.pop().fields;
+  assert.deepEqual([neu.deadline, neu.email, neu.materials], ['2099-01-31', 'an@example.org', ['leseprobe', 'vita']]);
   assert.equal(proposeSubmission({ kind: 'buchhandlung', name: 'X' }, c).errorKey, 'chat.toolError.invalidParam');
   assert.equal(proposeSubmission({ kind: 'agentur', name: 'Y', url: 'ftp://y' }, c).errorKey, 'chat.toolError.invalidParam');
   assert.equal(proposeSubmission({ kind: 'agentur', name: '  ' }, c).errorKey, 'chat.toolError.proposalEmpty');
@@ -96,6 +101,7 @@ test('Übernehmen: geplante Einreichung mit Art, Kontakt, Leseprobe und Notizen;
   assert.equal(s.recipient, 'Kein & Aber');
   assert.equal(s.contact, 'Lektorat');
   assert.deepEqual(s.leseprobe, { unit: 'normseiten', n: 30 });
+  assert.ok(s.materials.includes('leseprobe'), 'verlangte Leseprobe ist angekreuzt, sonst löscht sie das erste Speichern im Formular');
   assert.equal(s.notes, 'Vorgaben:\nExposé');
   assert.equal(stored(mid)[1].applied_id, s.id);
 
@@ -108,7 +114,8 @@ test('Übernehmen: geplante Einreichung mit Art, Kontakt, Leseprobe und Notizen;
   await srv.api('DELETE', `/submissions/${BOOK}/${s.id}`);
   const third = await apply(mid, 1);
   assert.equal(third.status, 200);
-  assert.match(third.json.submission.notes, /Exposé \+ 30 Normseiten[\s\S]*https:\/\/example\.org\/manuskripte[\s\S]*Familienromanen/);
+  assert.match(third.json.submission.notes, /Exposé \+ 30 Normseiten[\s\S]*Familienromanen/);
+  assert.equal(third.json.submission.url, 'https://example.org/manuskripte');
 });
 
 test('Vergleichstitel: als neue Zeile angehängt; Deckel → 400', async () => {

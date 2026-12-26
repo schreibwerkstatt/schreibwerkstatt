@@ -8,7 +8,8 @@ import {
   SUBMISSION_KINDS, SUBMISSION_STATUSES, SUBMISSION_MATERIALS, CLOSED_SUBMISSION_STATUSES,
   SENT_SUBMISSION_STATUSES, isFollowUpDue, isSubmissionOpen, submissionBody, draftFromSubmission, submissionCounts,
   submissionStatusBadge, submissionStatusOrder, daysBetween, addWeeksIso, submissionDateIssue,
-  statusDateDefaults, quickStatusBody, matchesSubmissionFilter, submissionFilterCounts, SUBMISSION_FILTERS,
+  statusDateDefaults, quickStatusBody, statusDraftDates, submissionUrl, isDeadlineDue, submissionNextDate, submissionDueSummary,
+  SUBMISSION_EVENT_KINDS, submissionEventKinds, packageNeedsTextChoice, packageDefaultText, matchesSubmissionFilter, submissionFilterCounts, SUBMISSION_FILTERS,
 } from '../../public/js/book/submissions.js';
 
 const ROOT = new URL('../../', import.meta.url).pathname;
@@ -27,6 +28,51 @@ test('Werte-Listen spiegeln den Server', () => {
   assert.deepEqual(SUBMISSION_MATERIALS, serverList('MATERIALS'));
   assert.deepEqual(CLOSED_SUBMISSION_STATUSES, serverList('CLOSED_STATUSES'));
   assert.deepEqual(SENT_SUBMISSION_STATUSES, serverList('SENT_STATUSES'));
+});
+
+test('Verlaufsarten: Server, CHECK, Label und Werkzeug des Recherche-Chats', async () => {
+  const src = readFileSync(ROOT + 'db/submission-events.js', 'utf8').match(/MANUAL_EVENT_KINDS = \[([^\]]*)\]/)[1];
+  assert.deepEqual(SUBMISSION_EVENT_KINDS, [...src.matchAll(/'([^']+)'/g)].map(x => x[1]));
+  const mig = readFileSync(ROOT + 'db/migrations/0419-submission-history.js', 'utf8');
+  for (const v of [...SUBMISSION_EVENT_KINDS, ...SUBMISSION_STATUSES]) assert.match(mig, new RegExp(`'${v}'`));
+  for (const loc of ['de', 'en']) {
+    const msgs = JSON.parse(readFileSync(ROOT + `public/js/i18n/${loc}.json`, 'utf8'));
+    for (const k of SUBMISSION_EVENT_KINDS) assert.ok(msgs['submissions.event.' + k], `${loc} ${k}`);
+  }
+  const { SUBMISSION_PROPOSAL_MATERIALS } = await import('../../public/js/prompts/recherche-submission.js');
+  assert.deepEqual(SUBMISSION_PROPOSAL_MATERIALS, SUBMISSION_MATERIALS);
+});
+
+test('Einsendeschluss: nah oder vorbei zählt nur bei geplanten; nächster Termin; Übersicht', () => {
+  const p = (deadline_on, status = 'geplant') => ({ status, deadline_on, follow_up_on: '2026-12-01' });
+  const today = '2026-12-12';
+  assert.equal(isDeadlineDue(p('2026-12-26'), today), true);
+  assert.equal(isDeadlineDue(p('2026-12-27'), today), false);
+  assert.equal(isDeadlineDue(p('2026-12-01'), today), true, 'verpasst bleibt sichtbar');
+  assert.equal(isDeadlineDue(p('2026-12-13', 'gesendet'), today), false);
+  assert.equal(isDeadlineDue(p(null), today), false);
+  assert.equal(submissionNextDate(p('2026-12-26')), '2026-12-26');
+  assert.equal(submissionNextDate(p('2026-12-26', 'gesendet')), '2026-12-01');
+  assert.deepEqual(submissionDueSummary([p('2026-12-20'), p('2026-12-13', 'gesendet'), p('2027-05-01')], today), { due: 2, latest: '2026-12-20' });
+  assert.deepEqual(submissionDueSummary([], today), { due: 0, latest: null });
+});
+
+test('Link: ohne Schema wird https ergänzt; «geplant» schickt keine Versanddaten', () => {
+  assert.equal(submissionUrl(' verlag.ch/manuskripte '), 'https://verlag.ch/manuskripte');
+  assert.equal(submissionUrl('http://a.ch'), 'http://a.ch');
+  assert.equal(submissionUrl(''), null);
+  const b = submissionBody({ recipient: 'X', kind: 'verlag', status: 'geplant', sent_on: '2026-12-01', response_on: '2026-12-02', follow_up_on: '2026-12-03', deadline_on: '2027-01-31' });
+  assert.deepEqual([b.sent_on, b.response_on, b.follow_up_on, b.deadline_on], [null, null, null, '2027-01-31']);
+  assert.equal(statusDraftDates({ sent_on: '2026-12-12', sent_auto: '2026-12-12' }, null, 'geplant', '2026-12-12').sent_on, '');
+});
+
+test('Paket fragt nur, wenn Text enthalten und eine Fassung da ist; nach «angefordert» der heutige', () => {
+  assert.equal(packageNeedsTextChoice({ snapshot_id: 3, materials: ['leseprobe'] }), true);
+  assert.equal(packageNeedsTextChoice({ snapshot_id: 3, materials: ['expose'] }), false);
+  assert.equal(packageNeedsTextChoice({ snapshot_id: null, materials: ['manuskript'] }), false);
+  assert.equal(packageDefaultText({ status: 'angefordert' }), 'live');
+  assert.equal(packageDefaultText({ status: 'gesendet' }), 'snapshot');
+  assert.deepEqual(submissionEventKinds({ status: 'geplant' }), ['notiz']);
 });
 
 test('Werte-Listen spiegeln den CHECK der Migration', () => {
@@ -63,7 +109,7 @@ test('Request-Body: Leerstrings → null, Unterlagen in Katalog-Reihenfolge, kei
   assert.deepEqual(body, {
     recipient: 'Agentur Nord', kind: 'agentur', contact: null, status: 'gesendet',
     materials: ['expose', 'vita'], sent_on: '2026-12-01', follow_up_on: null, response_on: null,
-    notes: null, leseprobe: null, freeze: true,
+    deadline_on: null, url: null, email: null, notes: null, leseprobe: null, freeze: true,
   });
   assert.equal(submissionBody({ ...body, status: 'geplant', freeze: true }).freeze, false);
 });
@@ -204,4 +250,15 @@ test('Versanddatum und Einfrieren nur bei Versand-Status, nicht bei «zurückgez
   assert.equal(submissionBody({ ...draft, status: 'zurueckgezogen' }).freeze, false);
   assert.equal(submissionBody({ ...draft, status: 'keine_antwort' }).freeze, false);
   assert.equal(submissionBody({ ...draft, status: 'zusage' }).freeze, true);
+});
+
+test('neue Antwort nach Nachreichung («gesendet» dazwischen) ist von heute, eine von Hand eingetragene bleibt', async () => {
+  const { statusDateDefaults, statusDraftDates, draftFromSubmission } = await import('../../public/js/book/submissions.js');
+  const row = { status: 'gesendet', sent_on: '2026-01-01', response_on: '2026-02-01', first_response_on: '2026-02-01' };
+  assert.equal(statusDateDefaults(row, 'absage', '2026-03-10').response_on, '2026-03-10');
+  assert.equal(statusDraftDates(draftFromSubmission(row), row, 'absage', '2026-03-10').response_on, '2026-03-10');
+  // Ohne frühere Antwort im Verlauf hat der User das Datum selbst eingetragen.
+  const typed = { ...row, first_response_on: null };
+  assert.equal(statusDateDefaults(typed, 'absage', '2026-03-10').response_on, undefined);
+  assert.equal(statusDraftDates({ ...draftFromSubmission(row), response_on: '2026-03-05' }, row, 'absage', '2026-03-10').response_on, undefined);
 });

@@ -136,7 +136,7 @@ test('Einreichung: überholter Stand beim Speichern → 409 mit dem aktuellen St
 test('Einreichung: Konflikt, der während des Einfrierens entsteht, endet als 409 statt still zu überschreiben', async () => {
   const { bookId } = await seedFixture();
   const r = (await srv.api('POST', `/submissions/${bookId}`, { recipient: 'Agentur Ost', status: 'geplant' })).json;
-  // Während _freezePayload (async) den Text sammelt, speichert ein anderer Tab.
+  // Während freezePayload (async) den Text sammelt, speichert ein anderer Tab.
   const orig = cs.loadBook;
   cs.loadBook = async (...args) => {
     db.prepare("UPDATE book_submissions SET notes = 'Anderer Tab', updated_at = '2099-01-01T00:00:00.000Z' WHERE id = ?").run(r.id);

@@ -39,7 +39,7 @@ Tab **Publikation** in der BookSettings-Karte ([public/partials/book-settings-pu
 [routes/publication.js](../routes/publication.js), gemountet `/publication`, ACL via `aclParamGuard` (viewer lesen, editor schreiben), `/publication` in `NEVER_CACHE_PREFIXES` ([public/sw.js](../public/sw.js)):
 
 - `GET/PUT /publication/:book_id` — Metadaten.
-- `POST/DELETE/GET /publication/:book_id/cover` + `…/author-image` — BLOBs (raw body, `prepareCover`).
+- `POST/DELETE/GET /publication/:book_id/cover` + `…/author-image` — BLOBs (raw body; Cover `preparePrintCover` bis 3600 px, Autorfoto `prepareCover` bis 2400 px).
 
 **Invariante (drift-kritisch): PUT ist ein Voll-Replace, kein Merge.** `upsertMeta` → `validateMeta` startet bei `defaultMeta()` und überlagert nur gesendete Keys — jedes **fehlende** Feld fällt auf seinen Default zurück. Beide schreibenden Frontends (BookSettings-Publikation-Tab **und** EPUB-Export-Card) editieren nur einen Ausschnitt der Felder, müssen aber die **volle geladene Meta** zurückschicken, sonst löscht ein Tab die Felder des anderen (Tab editiert Titelei → würde `epub_*` killen; Card editiert Reflow → würde `author_name` killen). Mechanismus: beide spreaden die GET-Antwort (`body: { ...p }`); `validateMeta` whitelistet serverseitig, Extra-Keys (`has_cover`, `created_at`, …) werden ignoriert. Kein Hand-Listen einzelner Felder im Body — driftet bei jeder neuen Spalte.
 
@@ -71,6 +71,8 @@ Inhalt: Scope-Picker (Buch/Kapitel/Seite, inkl. Subkapitel-Toggle) + die **EPUB-
 Handoff aus dem generischen Export-Dialog ([public/js/book/export.js](../public/js/book/export.js)#`_handoffToEpubCustom`): Event `export:epub:preset` (+ `window.__app.__epubExportPreset` als Cold-Open-Fallback) trägt den gewählten Scope rüber.
 
 ## Überschriften-Gestaltung (PDF + EPUB)
+
+**Abschnitte ohne Kapitel** (Vorwort, Nachwort) drucken ihren Titel in jedem Buch-Export auf der Ebene eines Hauptkapitels. HTML, Markdown, TXT und Substack nehmen ihn aus [shared.js](../lib/export-builders/shared.js)#`looseSectionTitle`: leer bei eigener Schlagzeile und wenn der Text selbst mit einer Überschrift beginnt (gleiche Regel wie im PDF).
 
 **Überschriften im Manuskript sind einzeilig.** Ein `<br>` in `<h1>`–`<h6>` (Alt-Bestand, Import) wird in jedem Export zum Leerzeichen, am Rand fällt es weg — [lib/heading-breaks.js](../lib/heading-breaks.js), aufgerufen in `prepareCitations` (EPUB, HTML, Markdown, Text, Substack, Word) und im PDF-Renderer vor dem Walker. Der Editor setzt dort keinen weichen Umbruch. **Why:** die Ausgabewege lasen den Umbruch verschieden; Markdown schob den Rest der Überschrift in einen Absatz. Test: [tests/unit/export-builders/heading-breaks.test.mjs](../tests/unit/export-builders/heading-breaks.test.mjs).
 

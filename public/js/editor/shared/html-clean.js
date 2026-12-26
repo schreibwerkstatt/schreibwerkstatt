@@ -157,13 +157,17 @@ export function normalizeForCompare(html) {
 // `_edgeTextNodeIn`), iterativ wie dort.
 const EDGE_TRIM_BLOCKS = 'p,h1,h2,h3,h4,h5,h6,li,blockquote,pre,div,td,th,dd,dt,figcaption';
 
-function edgeTextNodeIn(el, first) {
+// `known`: Ergebnis der schon besuchten inneren Blöcke. Ohne ihn liefe jeder
+// Block seine ganze Randkette erneut ab (quadratisch bei tiefer Verschachtelung).
+function edgeTextNodeIn(el, first, known) {
   const down = first ? 'firstChild' : 'lastChild';
   const side = first ? 'nextSibling' : 'previousSibling';
   let n = el[down];
   while (n) {
     if (n.nodeType === 3) return n;
-    if (n.nodeType === 1 && n[down]) { n = n[down]; continue; }
+    const inner = known.get(n);
+    if (inner) return inner;
+    if (inner === undefined && n.nodeType === 1 && n[down]) { n = n[down]; continue; }
     while (n && n !== el && !n[side]) n = n.parentNode;
     if (!n || n === el) return null;
     n = n[side];
@@ -189,11 +193,20 @@ export function serverEquivalentForm(html) {
     a.replaceWith(...a.childNodes);
   }
   wrap.normalize();
-  for (const el of wrap.querySelectorAll(EDGE_TRIM_BLOCKS)) {
-    const last = edgeTextNodeIn(el, false);
-    if (last) last.textContent = last.textContent.replace(/[\s ]+$/u, '');
-    const first = edgeTextNodeIn(el, true);
-    if (first) first.textContent = first.textContent.replace(/^[\s ]+/u, '');
+  // Innere Blöcke zuerst (umgekehrte Dokumentreihenfolge), damit `known` greift.
+  const blocks = Array.from(wrap.querySelectorAll(EDGE_TRIM_BLOCKS)).reverse();
+  for (const first of [false, true]) {
+    const known = new Map();
+    const trimmed = new Set();
+    for (const el of blocks) {
+      const node = edgeTextNodeIn(el, first, known);
+      known.set(el, node);
+      if (!node || trimmed.has(node)) continue;
+      trimmed.add(node);
+      const text = node.textContent;
+      const next = first ? text.trimStart() : text.trimEnd();
+      if (next !== text) node.textContent = next;
+    }
   }
   return wrap.innerHTML;
 }

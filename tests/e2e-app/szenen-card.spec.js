@@ -11,7 +11,7 @@
 
 const { test, expect } = require('@playwright/test');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
-const { bootApp, selectSeededBook, json } = require('./_helpers/app');
+const { bootApp, openFold, selectSeededBook, json } = require('./_helpers/app');
 
 test.describe.configure({ mode: 'serial' });
 
@@ -74,7 +74,7 @@ test('Szenen-Liste: Buchreihenfolge, Zaehler ohne stale, Verteilung filtert', as
   await card.locator('.filter-search-input').fill('');
 
   // Verteilung: Kapitel-Balken ist ein Filter-Umschalter.
-  await card.locator('.szenen-uebersicht .collapsible-toggle').click();
+  await openFold(card.locator('.szenen-uebersicht .collapsible-toggle'));
   const bars = card.locator('.szenen-kapitel-bar-row');
   await expect(bars).toHaveCount(2);
   await expect(bars.first().locator('.szenen-kapitel-total')).toHaveText('2');

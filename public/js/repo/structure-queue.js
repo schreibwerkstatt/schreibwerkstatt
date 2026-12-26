@@ -101,7 +101,8 @@ function _nextSeq() {
 
 // Liegengebliebene localStorage-Listen (Alt-Ablage oder Rückfall nach einem
 // gescheiterten IndexedDB-Write) nach IndexedDB; die Kopie fällt erst nach der
-// Bestätigung.
+// Bestätigung. Steht eine Operation in beiden, gewinnt der neuere Stand (`rev`):
+// scheiterte nur das Ändern, liegt in IndexedDB noch der ältere Text.
 async function _migrateLegacy() {
   const ls = (() => { try { return globalThis.localStorage || null; } catch { return null; } })();
   if (!ls) return;
@@ -113,8 +114,10 @@ async function _migrateLegacy() {
     if (!Array.isArray(list)) { lsRemove(k); continue; }
     try {
       for (const op of list) {
-        if (!op?.qid || _mirror.has(op.qid)) continue;
-        const rec = { ...op, owner: owner === '-' ? null : owner, seq: _nextSeq() };
+        if (!op?.qid) continue;
+        const cur = _mirror.get(op.qid);
+        if (cur && !((op.rev || 0) > (cur.rev || 0))) continue;
+        const rec = { ...op, owner: owner === '-' ? null : owner, seq: op.seq || _nextSeq() };
         await _idb.put(rec);
         _mirror.set(rec.qid, rec);
       }
@@ -139,7 +142,7 @@ export function initStructureQueue(store = openIdbStore(STRUCTURE_QUEUE_DB, STOR
   if (!store.usable()) { _ready = Promise.resolve(); return _ready; }
   _ready = (async () => {
     for (const op of (await store.getAll()) || []) if (op?.qid) _mirror.set(op.qid, op);
-    _seq = Math.max(_seq, ...[..._mirror.values()].map((o) => o.seq || 0));
+    _seq = Math.max(_seq, ...[..._mirror.values()].map((o) => Math.max(o.seq || 0, o.rev || 0)));
     _idbOk = true;
     await _migrateLegacy();
     const ch = _channel();
@@ -182,16 +185,28 @@ function _save(q, { queued = false } = {}) {
       const prev = before.get(op.qid);
       before.delete(op.qid);
       if (prev && JSON.stringify(prev) === JSON.stringify(rec)) continue;
+      rec.rev = _nextSeq();
       _mirror.set(rec.qid, rec);
       _idb.put(rec).then(() => _broadcast({ type: 'put', op: rec })).catch((e) => _fallback(e));
     }
     for (const qid of before.keys()) {
       _mirror.delete(qid);
+      _dropFallback(qid);
       _idb.del(qid).then(() => _broadcast({ type: 'del', qid })).catch((e) => _fallback(e));
     }
   }
   _announce(queued && ok);
   return ok;
+}
+
+// Erledigte Operation auch aus der Rückfall-Kopie nehmen — der nächste Start
+// holte sie sonst zurück und spielte sie ein zweites Mal ab.
+function _dropFallback(qid) {
+  const list = lsGetJSON(KEY(_owner), null);
+  if (!Array.isArray(list)) return;
+  const next = list.filter((o) => o?.qid !== qid);
+  if (next.length) lsSetJSON(KEY(_owner), next);
+  else lsRemove(KEY(_owner));
 }
 
 function _fallback(e) {

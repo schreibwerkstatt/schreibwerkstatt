@@ -1,7 +1,7 @@
 <!-- Anlegen/Bearbeiten einer Einreichung. Fragment-Include von submissions.html
      (`<!-- @include submissions-form -->`), lebt im Scope von `submissionsCard`.
      «Textstand einfrieren» legt beim Speichern eine Fassung an bzw. verknüpft
-     die letzte, wenn der Text seither gleich ist (routes/submissions.js#_freeze). -->
+     die letzte, wenn der Text seither gleich ist (routes/submission-freeze.js). -->
 <div class="card-edit-panel submissions-form" x-show="subEditingId !== null" x-cloak
      @keydown="$editKeys($event, { save: () => saveSubmission(), cancel: () => cancelSubmissionEdit() })">
   <div class="card-section-head">
@@ -29,6 +29,18 @@
       <label :for="$id('fld')" class="card-form-label" x-text="$app.t('submissions.field.contact')"></label>
       <input :id="$id('fld')" type="text" class="card-form-input" x-model="subDraft.contact" maxlength="200"
              :placeholder="$app.t('submissions.field.contact.placeholder')" data-spellcheck="spelling">
+    </div>
+
+    <div x-id="['fld']" class="card-form-row">
+      <label :for="$id('fld')" class="card-form-label" x-text="$app.t('submissions.field.email')"></label>
+      <input :id="$id('fld')" type="email" class="card-form-input" x-model="subDraft.email" maxlength="200"
+             :placeholder="$app.t('submissions.field.email.placeholder')">
+    </div>
+
+    <div x-id="['fld']" class="card-form-row">
+      <label :for="$id('fld')" class="card-form-label" x-text="$app.t('submissions.field.url')"></label>
+      <input :id="$id('fld')" type="text" inputmode="url" class="card-form-input" x-model="subDraft.url" maxlength="2000"
+             :placeholder="$app.t('submissions.field.url.placeholder')">
     </div>
 
     <div x-id="['fld']" class="card-form-row">
@@ -67,11 +79,20 @@
     </div>
 
     <div x-id="['fld']" class="card-form-row">
+      <label :for="$id('fld')" class="card-form-label" x-text="$app.t('submissions.field.deadlineOn')"></label>
+      <div class="card-form-field">
+        <input :id="$id('fld')" type="date" class="card-form-input date-input" x-model="subDraft.deadline_on">
+        <p class="card-form-field-note" x-show="subDraft.status === 'geplant'" x-text="$app.t('submissions.field.deadlineOn.hint')"></p>
+      </div>
+    </div>
+
+    <!-- Versand, Nachfassen, Antwort: erst, wenn etwas hinausging. -->
+    <div x-id="['fld']" class="card-form-row" x-show="subDraft.status !== 'geplant'" x-cloak>
       <label :for="$id('fld')" class="card-form-label" x-text="$app.t('submissions.field.sentOn')"></label>
       <input :id="$id('fld')" type="date" class="card-form-input date-input" x-model="subDraft.sent_on">
     </div>
 
-    <div x-id="['fld']" class="card-form-row">
+    <div x-id="['fld']" class="card-form-row" x-show="subDraft.status !== 'geplant'" x-cloak>
       <label :for="$id('fld')" class="card-form-label" x-text="$app.t('submissions.field.followUpOn')"></label>
       <div class="card-form-field">
         <div class="submissions-date-row">
@@ -86,7 +107,7 @@
       </div>
     </div>
 
-    <div x-id="['fld']" class="card-form-row">
+    <div x-id="['fld']" class="card-form-row" x-show="subDraft.status !== 'geplant'" x-cloak>
       <label :for="$id('fld')" class="card-form-label" x-text="$app.t('submissions.field.responseOn')"></label>
       <input :id="$id('fld')" type="date" class="card-form-input date-input" x-model="subDraft.response_on">
     </div>

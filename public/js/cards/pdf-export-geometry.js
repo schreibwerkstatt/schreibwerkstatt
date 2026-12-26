@@ -8,6 +8,7 @@
 // tests/unit/pdf-export-defaults.test.js.
 
 import { completeLiveBookStats } from '../utils/format.js';
+import { fontMetrics, leadingEm } from './pdf-font-metrics.js';
 
 export const PAGE_DIMS_MM = {
   A4:     [210, 297],
@@ -79,10 +80,6 @@ export function headingChainViolations(cfg) {
   return out;
 }
 
-// Mittlere Zeichenbreite in em. Für Buchschriften in Fliesstext liegt sie bei
-// 0.45–0.52; 0.5 trifft die Whitelist im Mittel und ist bewusst eher vorsichtig
-// (lieber eine Seite zu viel geschätzt als einen zu schmalen Bundsteg).
-const AVG_CHAR_EM = 0.5;
 // Füllgrad einer Textseite: Absatzenden, Witwen-/Waisen-Umbrüche, Leerzeilen.
 const FILL = 0.9;
 
@@ -93,10 +90,12 @@ export function charsPerPage(cfg) {
   const tb = textBlockMm(lay);
   if (tb.width <= 0 || tb.height <= 0) return 0;
   const size = Math.max(4, _n(body.sizePt) || 11);
-  const lineH = size * Math.max(0.8, _n(body.lineHeight) || 1.4);
+  // Zeilenvorschub wie im Satz: natürliche Zeilenhöhe der Schrift plus
+  // (lineHeight − 1) × Grad (pdf-font-metrics.js).
+  const lineH = size * leadingEm(body.family, _n(body.lineHeight) || 1.4);
   const cols = _n(lay.columns) === 2 ? 2 : 1;
   const usableW = tb.width - (cols === 2 ? _n(lay.columnGapMm) : 0);
-  const cpl = (usableW * PT_PER_MM) / (size * AVG_CHAR_EM);
+  const cpl = (usableW * PT_PER_MM) / (size * fontMetrics(body.family).char);
   // Absatzabstand in Zeilen, verteilt auf einen Absatz je ~6 Zeilen.
   const lpp = Math.floor((tb.height * PT_PER_MM) / lineH) / (1 + (_n(body.paragraphGap) / 6));
   return Math.max(0, cpl * lpp * FILL);
@@ -260,7 +259,7 @@ export function satzspiegelPreview(cfg) {
   const tb = textBlockMm(lay);
   const body = fs.body || {};
   const size = Math.max(4, _n(body.sizePt) || 11);
-  const cpl = tb.width > 0 ? Math.round(((tb.width - gap) / (cols ? 2 : 1)) * PT_PER_MM / (size * AVG_CHAR_EM)) : 0;
+  const cpl = tb.width > 0 ? Math.round(((tb.width - gap) / (cols ? 2 : 1)) * PT_PER_MM / (size * fontMetrics(body.family).char)) : 0;
   return {
     bleed: b > 0 ? { x: _r(x0 - b * s), y: _r(y0 - b * s), w: _r(spreadW + 2 * b * s), h: _r(pageH + 2 * b * s) } : null,
     pages: [page(true), page(false)],

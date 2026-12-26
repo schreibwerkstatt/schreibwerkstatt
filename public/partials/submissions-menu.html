@@ -2,7 +2,7 @@
      Instanz je Karte (action-menu.js, DESIGN.md «Context-Menu»). Fragment von
      submissions.html; Ziel = submission.id, aufgelöst über subMenuItem().
      Status und Nachfassen ohne Formular: der häufigste Vorgang ist «Antwort kam».
-     Viewer sehen nur die lesenden Einträge (Anschreiben lesen/Word, Unterlagen als
+     Viewer sehen nur die lesenden Einträge (Verlauf, Anschreiben lesen/Word, Unterlagen als
      ZIP — Server ab viewer); alles Schreibende hängt an subCanEdit() (editor). -->
 <template x-teleport="body">
   <div class="context-menu" x-ref="actionMenu" x-bind="actionMenuPanel()" x-cloak>
@@ -13,6 +13,11 @@
                 x-show="subCanEdit()" @click="startEditSubmission(subMenuItem())">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
           <span x-text="$app.t('common.edit')"></span>
+        </button>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                @click="openSubmissionHistory(subMenuItem())">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#timer"/></svg>
+          <span x-text="$app.t('submissions.history.menu')"></span>
         </button>
         <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
                 @click="openCoverLetter(subMenuItem())">

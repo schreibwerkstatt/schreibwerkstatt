@@ -161,3 +161,53 @@ test('hubspot-stats: Aufrufe an den Links, fehlende Posts 0; 403 → Scope-Hinwe
   assert.equal(denied.status, 'error');
   assert.equal(denied.error, 'hubspot.error.HUBSPOT_STATS_FORBIDDEN');
 });
+
+test('hubspot-state: geplanter Beitrag wird wirklich zurückgezogen, nicht als Entwurf übersprungen', async () => {
+  const BOOK = 97;
+  const pageId = await importOne(BOOK);
+  Object.assign(mock.state.posts[0], { state: 'SCHEDULED', publishDate: '2027-01-01T08:00:00Z' });
+  const job = await stateJob(BOOK, [pageId], 'unpublish');
+  assert.equal(job.status, 'done', `${job.status}: ${job.error || ''}`);
+  assert.equal(job.result.done, 1);
+  assert.equal(mock.state.posts[0].state, 'DRAFT');
+  assert.equal(hubspot.getLinkByPage(pageId).hubspot_state, 'DRAFT');
+});
+
+test('hubspot-state: bleibt ein Beitrag geplant, wird er nicht archiviert und behält den Link', async () => {
+  const BOOK = 98;
+  const pageId = await importOne(BOOK);
+  mock.state.posts[0].state = 'SCHEDULED';
+  mock.state.ignoreUnpublish = true;
+  const job = await stateJob(BOOK, [pageId], 'archive');
+  assert.equal(job.status, 'error');
+  assert.equal(job.error, 'hubspot.error.HUBSPOT_UNPUBLISH_NOT_APPLIED');
+  assert.ok(hubspot.getLinkByPage(pageId));
+});
+
+test('hubspot-state: fremde Bearbeitung vor dem Zurückziehen bleibt offen und kommt mit dem Pull', async () => {
+  const BOOK = 99;
+  const pageId = await importOne(BOOK);
+  mock.editDraft('5001', { postBody: '<p>In HubSpot korrigiert</p>' });
+  const job = await stateJob(BOOK, [pageId], 'unpublish');
+  assert.equal(job.status, 'done', `${job.status}: ${job.error || ''}`);
+  const pull = await pullJob(BOOK);
+  assert.equal(pull.result.updated, 1, JSON.stringify(pull.result));
+  assert.match((await contentStore.loadPage(pageId)).html, /In HubSpot korrigiert/);
+});
+
+test('hubspot-state: ohne fremde Bearbeitung meldet der nächste Pull nichts', async () => {
+  const BOOK = 100;
+  const pageId = await importOne(BOOK);
+  await stateJob(BOOK, [pageId], 'unpublish');
+  const { result } = await pullJob(BOOK);
+  assert.equal(result.updated + result.conflicts, 0, JSON.stringify(result));
+});
+
+test('Status-Helfer: geplant ist nicht live, auch wenn HubSpot PUBLISHED_OR_SCHEDULED meldet', () => {
+  const { isLivePost, isScheduledPost } = require('../../lib/sync/providers/hubspot/publish');
+  const geplant = { state: 'PUBLISHED_OR_SCHEDULED', currentState: 'SCHEDULED' };
+  assert.equal(isLivePost(geplant), false);
+  assert.equal(isScheduledPost(geplant), true);
+  assert.equal(isLivePost({ state: 'PUBLISHED' }), true);
+  assert.equal(isScheduledPost({ state: 'DRAFT' }), false);
+});

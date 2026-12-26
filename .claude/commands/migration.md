@@ -1,17 +1,17 @@
 ---
 description: Neue DB-Migration anlegen (Datei in db/migrations/ + FK-Integrität + squash:regen + erd.md)
 argument-hint: "[kurze Beschreibung der Schema-Änderung]"
-allowed-tools: Read, Edit, Grep, Bash(npm run squash:regen), Bash(node tools/regen-squashed.js), Bash(FORCE_LEGACY_MIGRATIONS=1 npm run squash:regen), Bash(npm run test:unit), Bash(git status:*), Bash(git diff:*)
+allowed-tools: Read, Edit, Grep, Bash(npm run squash:regen), Bash(node tools/regen-squashed.js), Bash(FORCE_LEGACY_MIGRATIONS=1 npm run squash:regen), Bash(node --test:*), Bash(npm run test:affected:*), Bash(git status:*), Bash(git diff:*)
 ---
 
 Du legst eine neue DB-Migration an. Schema-Änderung laut User: **$ARGUMENTS**
 
-Der Workflow folgt der CLAUDE.md-Sektion „Migration hinzufügen" + „Relationale Integrität (Pflicht)". Neue Migrationen sind **Dateien `db/migrations/NNNN-kurzname.js`** (Runner: [db/migration-runner.js](db/migration-runner.js)); die `if (version < N)`-Blöcke in [db/migrations.js](db/migrations.js) sind die Legacy-Kette bis 291 und wachsen nicht mehr.
+Zuerst [db/CLAUDE.md](../../db/CLAUDE.md) lesen, „Migration hinzufügen" + „Relationale Integrität (Pflicht)": dort steht die Begründung, hier die Reihenfolge. Neue Migrationen sind **Dateien `db/migrations/NNNN-kurzname.js`** (Runner: [db/migration-runner.js](../../db/migration-runner.js)); die `if (version < N)`-Blöcke in [db/migrations.js](../../db/migrations.js) sind die Legacy-Kette bis 291 und wachsen nicht mehr.
 
 ## 1. Vorbereitung
 
 1. `ls db/migrations/` — die höchste Dateinummer (ohne Dateien: 291, letzter Legacy-Block) → neue Migration ist **N = höchste + 1**.
-2. Vor neuen Tabellen/Kanten [docs/erd.md](docs/erd.md) prüfen: gibt es ein wiederverwendbares Bridge-Pattern / eine FK-Konvention / ON-DELETE-Strategie? Nicht parallel neu erfinden.
+2. Vor neuen Tabellen/Kanten [docs/erd.md](../../docs/erd.md) prüfen: gibt es ein wiederverwendbares Bridge-Pattern / eine FK-Konvention / ON-DELETE-Strategie? Nicht parallel neu erfinden.
 3. Wenn unklar, welche Tabellen/Spalten/FKs gemeint sind: **nachfragen, nicht raten.**
 
 ## 2. Migration schreiben
@@ -27,14 +27,14 @@ Neue Datei `db/migrations/NNNN-kurzname.js` (vierstellig, Kleinbuchstaben/Ziffer
 
 **Transaktion, `foreign_key_check` und `UPDATE schema_version` macht der Runner** — `up` enthält nur die Schema-/Daten-Änderung.
 
-**FK auf bestehende Tabelle nachrüsten?** SQLite kann kein `ALTER TABLE ADD CONSTRAINT` → Recreate-Pattern mit `fkOff: true` im Export (der Runner schaltet foreign_keys ausserhalb der Transaktion aus und wieder ein); `up`: Pre-Cleanup Orphans → `xxx_new` mit finalen FKs+Indexen → `INSERT SELECT` → DROP/RENAME → Indexe neu. Details in db/CLAUDE.md.
+**FK auf bestehende Tabelle nachrüsten?** SQLite kann kein `ALTER TABLE ADD CONSTRAINT` → Recreate-Pattern mit `fkOff: true` im Export (der Runner schaltet foreign_keys ausserhalb der Transaktion aus und wieder ein); `up`: Pre-Cleanup Orphans → `xxx_new` mit finalen FKs+Indexen → `INSERT SELECT` → DROP/RENAME → Indexe neu. Details in [db/CLAUDE.md](../../db/CLAUDE.md).
 
 ## 3. Squashed-Schema regenerieren (Pflicht)
 
 - Normale Migration: `npm run squash:regen`
 - Enthält die Migration ein **Recreate-Pattern**: `FORCE_LEGACY_MIGRATIONS=1 npm run squash:regen`
 
-Das aktualisiert [db/squashed-schema.js](db/squashed-schema.js) (inkl. `SQUASHED_VERSION`). Ohne das wird `squash-drift.test` in CI rot.
+Das aktualisiert [db/squashed-schema.js](../../db/squashed-schema.js) (inkl. `SQUASHED_VERSION`). Ohne das wird `squash-drift.test` in CI rot.
 
 ## 4. docs/erd.md aktualisieren (Pflicht, selber Commit)
 
@@ -47,7 +47,7 @@ Ohne das wird `erd-drift.test` rot (prüft Stand-Zeile + Set-Gleichheit der Bloc
 
 ## 5. Verifizieren
 
-`npm run test:unit` laufen lassen — deckt `squash-drift` + `erd-drift` + `loc-limits` ab. Grün = fertig.
+`node --test tests/unit/squash-drift.test.mjs tests/unit/erd-drift.test.mjs tests/unit/loc-limits.test.mjs`, dazu `npm run test:affected -- <geänderte Dateien>`. Die volle Unit-Suite fährt der Stop-Hook.
 
 ## Abschluss
 

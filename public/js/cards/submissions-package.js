@@ -2,17 +2,22 @@
 // startet den Job POST /jobs/submission-package und bietet das ZIP zum
 // Download an; nennt, welche angekreuzte Unterlage fehlt (kein Brief, kein
 // Exposé, keine Vita). Slice von submissionsCard, Fragment
-// partials/submissions-package.html. Doku: docs/einreichungen.md#unterlagen-paket.
+// partials/submissions-package.html. Hält die Einreichung eine Fassung fest und
+// gehört Text ins Paket, wählt der User vorher: diese Fassung oder der aktuelle
+// Stand. Doku: docs/einreichungen.md#unterlagen-paket.
 
 import { sendJson } from '../utils.js';
 import { tFetchError, jobErrorText } from '../i18n.js';
 import { startPoll, isCancelledJob } from './job-helpers.js';
-import { LESEPROBE_COUNT_KEY } from '../book/submissions.js';
+import { LESEPROBE_COUNT_KEY, packageNeedsTextChoice, packageDefaultText } from '../book/submissions.js';
 import { selectedBookId } from './book-guard.js';
 
 export function submissionPackageState() {
   return {
     pkgSubId: null,
+    // Wartet auf die Wahl des Textstands ('snapshot' | 'live', pkgText).
+    pkgAsk: false,
+    pkgText: 'snapshot',
     pkgRecipient: '',
     pkgRunning: false,
     pkgProgress: 0,
@@ -25,7 +30,25 @@ export function submissionPackageState() {
 }
 
 export const submissionPackageMethods = {
-  async startSubmissionPackage(sub) {
+  // Aktionsmenü: direkt starten oder zuerst nach dem Textstand fragen.
+  startSubmissionPackage(sub) {
+    if (!sub || this.pkgRunning) return;
+    if (!packageNeedsTextChoice(sub)) return this.runSubmissionPackage(sub, 'snapshot');
+    this.closeSubmissionPackage();
+    Object.assign(this, { pkgSubId: sub.id, pkgRecipient: sub.recipient, pkgAsk: true, pkgText: packageDefaultText(sub) });
+  },
+
+  pkgSubmission() { return (this.submissions || []).find(s => s.id === this.pkgSubId) || null; },
+
+  pkgTextOptions() {
+    const app = window.__app;
+    return [
+      { value: 'live', label: app.t('submissions.package.text.live') },
+      { value: 'snapshot', label: app.t('submissions.package.text.snapshot', { n: this.pkgSubmission()?.snapshot_seq ?? '' }) },
+    ];
+  },
+
+  async runSubmissionPackage(sub, text) {
     const bookId = selectedBookId();
     if (!bookId || !sub || this.pkgRunning) return;
     if (this._pkgPollTimer) { clearInterval(this._pkgPollTimer); this._pkgPollTimer = null; }
@@ -35,7 +58,7 @@ export const submissionPackageMethods = {
     });
     const subId = sub.id;
     try {
-      const { jobId } = await sendJson('/jobs/submission-package', 'POST', { book_id: Number(bookId), submission_id: subId });
+      const { jobId } = await sendJson('/jobs/submission-package', 'POST', { book_id: Number(bookId), submission_id: subId, text });
       if (this.pkgSubId !== subId) return;
       startPoll(this, {
         timerProp: '_pkgPollTimer',
@@ -73,10 +96,18 @@ export const submissionPackageMethods = {
   },
 
   /** Panel sichtbar: Lauf, Ergebnis oder Fehler zu einer Einreichung. */
-  pkgVisible() { return this.pkgSubId !== null && (this.pkgRunning || !!this.pkgResult || !!this.pkgError || !!this.pkgStatus); },
+  pkgVisible() { return this.pkgSubId !== null && (this.pkgAsk || this.pkgRunning || !!this.pkgResult || !!this.pkgError || !!this.pkgStatus); },
 
   pkgDownloadHref() {
     return this.pkgResult?.jobId ? `/jobs/submission-package/${encodeURIComponent(this.pkgResult.jobId)}/file` : '';
+  },
+
+  /** Welcher Textstand im Paket steckt. */
+  pkgTextNote() {
+    const r = this.pkgResult;
+    if (!r) return '';
+    const key = r.snapshotId ? 'fromSnapshot' : (r.hasSnapshot ? 'liveChosen' : 'live');
+    return window.__app.t('submissions.package.' + key);
   },
 
   /** Zeile «enthalten: Anschreiben, Exposé, …». */

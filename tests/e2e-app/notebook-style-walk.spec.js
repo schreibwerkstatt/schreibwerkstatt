@@ -127,7 +127,10 @@ test.describe('Notebook — Stilmarken durchgehen', () => {
       .filter(b => b.getClientRects().length).map(b => Math.round(b.getBoundingClientRect().top)));
     expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(6);
     await openMenu(page);
-    const box = await page.locator(`${MENU} .context-menu`).boundingBox();
+    // Alpine zeigt das Menü erst mit dem nächsten Bild; vorher ist die Box null.
+    const menu = page.locator(`${MENU} .context-menu`);
+    await expect(menu).toBeVisible();
+    const box = await menu.boundingBox();
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(375);
   });

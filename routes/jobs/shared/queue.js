@@ -22,6 +22,9 @@ function _interactiveSlots() {
   const n = parseInt(appSettings.get('jobs.interactive_slots'), 10);
   return Number.isFinite(n) && n >= 0 ? n : 2;
 }
+// Dedup-Schlüssel der Jobs, deren fn gerade läuft. Ein zweiter Job mit demselben Schlüssel
+// (Neustart, während der abgebrochene Vorgänger noch ausläuft) wartet auf dessen Ende.
+const _runningKeys = new Set();
 let activeShared = 0;
 let activeReserved = 0;
 // Graceful Shutdown (lib/shutdown.js): ab hier startet kein Eintrag mehr. Wer
@@ -52,6 +55,7 @@ function drainQueue() {
     const entry = jobQueue[i];
     const job = jobs.get(entry.jobId);
     if (!job) { jobQueue.splice(i, 1); continue; } // Job wurde zwischenzeitlich entfernt
+    if (_runningKeys.has(jobDedupKey(job))) { i++; continue; }
     const slot = _pickSlot(entry, maxShared, reserved);
     if (!slot) { i++; continue; }
     jobQueue.splice(i, 1);
@@ -61,6 +65,8 @@ function drainQueue() {
 
 function _startJob({ jobId, fn }, job, slot) {
   if (slot === 'reserved') activeReserved++; else activeShared++;
+  const key = jobDedupKey(job);
+  _runningKeys.add(key);
   job.status = 'running';
   job.startedAt = new Date().toISOString();
   emitJobChange(job);
@@ -80,6 +86,13 @@ function _startJob({ jobId, fn }, job, slot) {
     // terminal verbucht — ohne failJob bliebe der Job ewig auf 'running' und
     // der Dedup-Slot belegt.
     Promise.resolve().then(fn)
+      .then(() => {
+        // fn ist durch, ohne den Job zu beenden: sonst bliebe er bis zum Neustart 'running'
+        // und sperrte über den Dedup jeden weiteren Start.
+        if (!['queued', 'running'].includes(jobs.get(jobId)?.status)) return;
+        const { failJob, i18nError } = require('./jobs');
+        failJob(jobId, i18nError('job.error.noResult'));
+      })
       .catch(e => {
         logger.error(`Unkontrollierter Job-Fehler: ${e?.message || e}`);
         const j = jobs.get(jobId);
@@ -89,6 +102,7 @@ function _startJob({ jobId, fn }, job, slot) {
         }
       })
       .finally(() => {
+        _runningKeys.delete(key);
         if (slot === 'reserved') activeReserved--; else activeShared--;
         drainQueue();
       });

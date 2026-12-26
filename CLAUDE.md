@@ -51,11 +51,14 @@ Diese Regeln setzt ein Hook ([.claude/settings.json](.claude/settings.json), [sc
 | OTA-Editor-Bundle geändert ⇒ `npm run check:clients` (Breaking Changes macOS + Android) | `drift-reminders.js` | [docs/focus-editor-acceptance.md](docs/focus-editor-acceptance.md#native-clients) |
 | Client-Fläche (REST + Bundle) nur über den Vertrag ändern — additiv, Server vor Clients, `api`/`editorApi` + CHANGELOG | [client-contract.test.js](tests/integration/client-contract.test.js) + [editor-surface.test.js](tests/unit/editor-surface.test.js) + CI-Schritt «Client-Kompatibilität»; `drift-reminders.js` | [contract/README.md](contract/README.md) |
 | Keine DB-Kopie (auch umbenannt), Secrets, `.env`, Logs, Backups oder Dateien > 5 MB im öffentlichen Repo; Sicherungen ausserhalb des Checkouts | pre-commit `.githooks/pre-commit` **blockt** (inkl. gitleaks) + [repo-files-guard.test.mjs](tests/unit/repo-files-guard.test.mjs) | [scripts/check-repo-files.js](scripts/check-repo-files.js) |
+| Doku-Links und Anker zeigen auf Vorhandenes | [doc-links.test.mjs](tests/unit/doc-links.test.mjs) | — |
+| Neue Sicherheitslücke in einem Produktionspaket | CI-Schritt «Abhängigkeiten» meldet, blockt nicht; lokal `npm run audit:deps` | [scripts/audit-deps.js](scripts/audit-deps.js) |
 | Unit-Tests vor dem Commit | `stop-run-unit-tests.js` (Turn-Ende) | unten, „Tests" |
 | Kapitel/Abschnitte in Filtern + KI-Namensauflösung nur per ID (`kapitelId`/`seiteId`, `chapterNameMap`) | [chapter-filter-ids.test.mjs](tests/unit/chapter-filter-ids.test.mjs) | [docs/chapter-hierarchy.md](docs/chapter-hierarchy.md#kapitel-und-abschnitte-per-id-nie-per-name) |
 | Geteiltes UI-Muster: ein Kern + eine Optik, Karten liefern nur Daten/Geometrie/Farbe; jeder `*-single-place`-Gate in einer Kontextdatei verlinkt | [single-place-registry.test.mjs](tests/unit/single-place-registry.test.mjs) | [DESIGN.md](DESIGN.md#ein-muster-ein-ort) |
 | Editor-/Chat-/Kommentar-Mehrdeutigkeit im Prompt | `prompt-disambiguation.js` (injiziert Hinweis) | oben, „Bevor du anfängst" |
 | Nur auf `main` — kein Branch, kein Worktree, kein Subagent mit `isolation: "worktree"` | `main-only-guard.js` **blockt** | unten, „Arbeitsweise" |
+| `git stash` nur mit Pfaden (`git stash push -- <pfade>`) | `main-only-guard.js` **blockt** | unten, „Arbeitsweise" |
 | Offener Release (`release:`-Commit vor `origin/main`, ohne `v*`-Tag) gehört `/release`: kein Push auf main, kein Rebase/Reset dahinter | `release-guard.js` **blockt** | [release.md](.claude/commands/release.md#offener-release) |
 
 Ein Hook warnt, er lehrt nicht: **die Alternative steht im Volltext**, und wer eine dieser Regeln ändern will, liest dort zuerst die Begründung.
@@ -108,6 +111,12 @@ Die drei Sync-Proxy-Ausnahmen zur Job-Queue-Regel sind LanguageTool, STT und TTS
 ### Nur auf main
 
 Entwickelt und committet wird ausschliesslich auf `main`. Keine Feature-/Fix-Branches, keine Worktrees, Subagents **ohne** `isolation: "worktree"` starten — jeder so isolierte Agent hinterlässt einen `worktree-agent-*`-Branch, auch wenn seine Arbeit längst auf `main` liegt.
+
+`git stash` nur mit den eigenen Pfaden: ohne Pfadangabe verschwindet auch die ungespeicherte Arbeit der parallelen Sitzungen aus dem gemeinsamen Checkout.
+
+### Modell für Subagenten
+
+Reine Such-Agenten (Code oder Doku finden, Bestand auflisten; `Explore`, `web-fetch`) mit `model: "sonnet"` starten. Prüfen, Widerlegen, Entwerfen und Umsetzen läuft ohne `model`-Angabe auf dem Modell der Sitzung. Meldet ein Such-Agent «gibt es nicht», vor einer Schlussfolgerung daraus selbst nachsuchen. **Why:** Subagenten erben sonst das Modell der Sitzung, auch fürs Suchen; eine übersehene Fundstelle ist der Preis dafür und fällt nur bei der Gegenprobe auf.
 
 ### Commits nur auf Auftrag
 

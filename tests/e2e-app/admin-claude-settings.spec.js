@@ -7,7 +7,7 @@
 // Alpine-Baum (collapsible + adminSettingsForm).
 
 const { test, expect } = require('../e2e/_helpers/fixtures');
-const { bootApp } = require('./_helpers/app');
+const { bootApp, openFold } = require('./_helpers/app');
 
 async function openClaudeTab(page) {
   await page.evaluate(async () => { await window.__app.toggleAdminSettingsCard(); });
@@ -64,7 +64,7 @@ test('Claude-Tab: Stufen und Zuordnung eingeklappt, Zähler zeigen Abweichungen'
   await setForm(page, { 'ai.claude.tier.job.komplett-analyse': 'max' });
   await expect(jobBadge).toContainText('1');
   await expect(maxToggle).toContainText(/1 Job|1 job/);
-  await jobToggle.click();
+  await openFold(jobToggle);
   for (const type of ['check', 'komplett-extract', 'book-chat', 'chat-title']) {
     await expect(jobRow(type)).toBeVisible();
     await expect(jobRow(type).locator('.seg-toggle button')).toHaveCount(4);

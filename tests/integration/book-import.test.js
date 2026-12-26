@@ -577,8 +577,9 @@ test('Werk-Round-Trip: Publikation, Plot, Share, KI-Ergebnis, Chat-Bild, Quelle 
   ins('INSERT INTO writing_activity (user_email,book_id,date,source,chars_added,chars_removed,saves) VALUES (?,?,?,?,?,?,1)', OWNER, 962, '2026-05-29', 'focus', 700, 50);
   // Einreichung mit Fassung: die Fassung reist nicht mit (verlauf), der Verweis wird NULL.
   const snap = ins(`INSERT INTO book_snapshots (book_id,seq,content_json,created_at) VALUES (?,1,'{}',?)`, 962, iso);
-  ins(`INSERT INTO book_submissions (book_id,recipient,kind,status,materials,sent_on,snapshot_id)
+  const subm = ins(`INSERT INTO book_submissions (book_id,recipient,kind,status,materials,sent_on,snapshot_id)
        VALUES (?,'Agentur Nord','agentur','gesendet','["expose"]','2026-05-01',?)`, 962, snap);
+  ins("INSERT INTO book_submission_events (submission_id,kind,on_date,note,snapshot_id,created_at) VALUES (?,'nachgefasst','2026-06-01','Mail',?,?)", subm, snap, iso);
   // Ablage: buchweit geteilt — auch die Passage des Koautors reist mit; Herkunft,
   // Beleg und Kapitel-Querverweis im Passage-HTML werden umgeschlüsselt.
   ins(`INSERT INTO book_stash (book_id,page_id,user_email,html,created_at) VALUES (?,?,?,?,?)`, 962, 96201, OWNER,
@@ -650,6 +651,8 @@ test('Werk-Round-Trip: Publikation, Plot, Share, KI-Ergebnis, Chat-Bild, Quelle 
   assert.deepEqual([activity.user_email, activity.chars_added, activity.chars_removed], [OWNER, 700, 50]);
   const sub = one('SELECT * FROM book_submissions WHERE book_id = ?', nb);
   assert.deepEqual([sub.recipient, sub.materials, sub.sent_on, sub.snapshot_id], ['Agentur Nord', '["expose"]', '2026-05-01', null]);
+  const step = one('SELECT * FROM book_submission_events WHERE submission_id = ?', sub.id);
+  assert.deepEqual([step.kind, step.on_date, step.note, step.snapshot_id], ['nachgefasst', '2026-06-01', 'Mail', null], 'Verlauf reist mit');
   const stashRows = db.prepare('SELECT page_id, user_email, html FROM book_stash WHERE book_id = ? ORDER BY id').all(nb);
   assert.equal(stashRows.length, 2, 'Ablage reist für alle Mitautoren, nicht nur für den Exportierenden');
   assert.deepEqual(stashRows.map(r => [r.page_id, r.user_email]), [[newPage, OWNER], [null, OWNER]]);

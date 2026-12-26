@@ -89,3 +89,10 @@ test('Figuren: kein Schritt, wenn die Figuren nur nicht geladen werden konnten',
   const d = { ...base, figurenCount: 0, figurenFailed: true };
   assert.deepEqual(computeNextSteps(d, open), []);
 });
+
+test('Fällige Einreichungen zuerst; weggeklickt bis zum nächsten fälligen Termin', () => {
+  const d = { ...base, bookChatSessions: 0, pageCount: 20, submissions: { due: 2, latest: '2026-12-20' } };
+  assert.deepEqual(computeNextSteps(d, open)[0], { kind: 'submissionsDue', key: 'overview.submissionsDue.7.2026-12-20', params: { n: 2 } });
+  assert.equal(computeNextSteps({ ...d, submissions: { due: 0, latest: null } }, open)[0].kind, 'bookChat');
+  assert.equal(computeNextSteps({ ...d, submissions: null }, open)[0].kind, 'bookChat');
+});

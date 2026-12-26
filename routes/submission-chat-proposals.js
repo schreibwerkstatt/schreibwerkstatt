@@ -7,9 +7,10 @@
 // POST /submissions/chat-proposal/apply
 //   Body: { message_id, index, edits?: { recipient?, contact?, notes?, text? } }
 //   submission_create   → legt eine Einreichung mit Status «geplant» an (Art,
-//                         Kontakt, Leseprobe-Vorgabe aus dem Vorschlag; Notizen =
-//                         Vorgaben, Link, Begründung — oder `edits.notes`, wenn das
-//                         Frontend sie beschriftet zusammengesetzt hat).
+//                         Kontakt, E-Mail, Link, Einsendeschluss, Unterlagen und
+//                         Leseprobe-Vorgabe aus dem Vorschlag; Notizen = Vorgaben,
+//                         Begründung — oder `edits.notes`, wenn das Frontend sie
+//                         beschriftet zusammengesetzt hat).
 //   vergleichstitel_add → hängt den Titel als neue Zeile an
 //                         book_publication.vergleichstitel.
 //   Schreiben und «übernommen» (applied_at/applied_id) in EINER Transaktion: ein
@@ -32,6 +33,7 @@ const { META_LIMITS } = require('../lib/publication-meta');
 const { SUBMISSION_TYPES } = require('./jobs/research-chat-submission');
 const { makeChatProposalStatusRouter } = require('./chat-proposal-status');
 const { makeChatProposalApply } = require('./chat-proposal-apply');
+const { isValidIsoDay } = require('../lib/iso-day');
 const logger = require('../logger');
 
 const router = express.Router();
@@ -47,10 +49,19 @@ function _edit(edits, key, fallback, max) {
   return (v || fallback || '').slice(0, max);
 }
 
-/** Notizen ohne Beschriftung (Sprache des Users unbekannt): Vorgaben, Link, Begründung. */
+/** Notizen ohne Beschriftung (Sprache des Users unbekannt): Vorgaben, Begründung. */
 function defaultNotes(p) {
-  return [p.fields?.vorgaben, ...(p.urls || []).map(u => u.url), p.begruendung]
+  return [p.fields?.vorgaben, p.begruendung]
     .map(s => String(s || '').trim()).filter(Boolean).join('\n\n');
+}
+
+/** Verlangte Unterlagen in Katalog-Reihenfolge. Eine Leseprobe-Vorgabe kreuzt die
+ *  Leseprobe an: ohne den Haken zeigt das Formular die Vorgabe nicht und löscht
+ *  sie beim ersten Speichern (public/js/book/submissions.js#submissionLeseprobe). */
+function _materials(f) {
+  const want = new Set(Array.isArray(f.materials) ? f.materials : []);
+  if (f.leseprobe) want.add('leseprobe');
+  return subs.MATERIALS.filter(m => want.has(m));
 }
 
 function _apply(p, bookId, edits) {
@@ -68,10 +79,13 @@ function _apply(p, bookId, edits) {
     kind: subs.KINDS.includes(f.kind) ? f.kind : 'verlag',
     contact: _edit(edits, 'contact', f.contact, 200) || null,
     status: 'geplant',
-    materials: [],
+    materials: _materials(f),
     notes: _edit(edits, 'notes', defaultNotes(p), NOTES_MAX) || null,
     leseprobe_unit: f.leseprobe?.unit || null,
     leseprobe_n: f.leseprobe?.n || null,
+    deadline_on: isValidIsoDay(f.deadline) ? f.deadline : null,
+    url: p.urls?.[0]?.url || null,
+    email: f.email || null,
   });
   return { ok: true, submission: row, appliedId: row.id };
 }

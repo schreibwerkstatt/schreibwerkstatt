@@ -89,6 +89,8 @@ export const toolsMethods = {
       case 'szenen':     n = this.overviewSzenenCount(); break;
       case 'songs':      n = this.overviewSongsCount(); break;
       case 'ideenBoard': n = this.overviewHasIdeen() ? this.overviewIdeenStats().open : 0; break;
+      // Fällige: nachfassen oder naher Einsendeschluss.
+      case 'submissions': n = this.overviewSubmissions?.due || 0; break;
       default: return '';
     }
     return n > 0 ? String(n) : '';

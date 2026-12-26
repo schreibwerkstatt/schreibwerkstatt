@@ -9,7 +9,10 @@ const { getBookRole } = require('../../../db/book-access');
 // Ein wartender Job zeigt seine Position in der FIFO seiner Spur (interaktiv vs.
 // allgemein, queue.js) statt des gespeicherten statusText — die Position ändert
 // sich, ohne dass der Job selbst angefasst wird.
+// Ein abgebrochener, noch auslaufender Job sagt genau das, egal was sein Lauf noch meldet.
+const _isCancelling = (job) => job.status === 'running' && !!job.cancelled;
 function _liveStatus(job) {
+  if (_isCancelling(job)) return { statusText: 'job.cancelling', statusParams: null };
   if (job.status !== 'queued') return { statusText: job.statusText, statusParams: job.statusParams };
   const pos = queuePosition(job.id);
   return pos > 0
@@ -77,7 +80,7 @@ function queueItems(userEmail) {
       tokensOut: job.tokensOut || 0,
       maxTokensOut: job.maxTokensOut || 0,
       tokensPerSec: job.tokensPerSec || 0,
-      canCancel: job.userEmail === userEmail,
+      canCancel: job.userEmail === userEmail && !_isCancelling(job),
     });
   }
   return result;

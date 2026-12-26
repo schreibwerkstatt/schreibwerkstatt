@@ -16,13 +16,16 @@ import { tFetchError } from '../i18n.js';
 import { actionMenuState, actionMenuMethods } from '../action-menu.js';
 import { coverLetterState, coverLetterMethods } from './submissions-cover-letter.js';
 import { submissionPackageState, submissionPackageMethods } from './submissions-package.js';
+import { submissionHistoryState, submissionHistoryMethods } from './submissions-history.js';
+import { submissionFindState, submissionFindMethods } from './submissions-find.js';
+import { registerBusySource } from '../app/boot/update-policy.js';
 import {
   SUBMISSION_KINDS, SUBMISSION_STATUSES, SUBMISSION_MATERIALS, SUBMISSION_FILTERS,
   CLOSED_SUBMISSION_STATUSES, RESPONSE_STATUSES,
-  submissionStatusBadge, isFollowUpDue, isSubmissionOpen, emptySubmissionDraft,
+  submissionStatusBadge, isFollowUpDue, isDeadlineDue, isSubmissionOpen, submissionNextDate, emptySubmissionDraft,
   draftFromSubmission, submissionBody, submissionCounts, submissionFilterCounts,
   matchesSubmissionFilter, submissionStatusOrder, submissionKindIcon,
-  submissionDateIssue, statusDateDefaults, quickStatusBody, isSentSubmissionStatus, daysBetween, addWeeksIso,
+  submissionDateIssue, statusDraftDates, quickStatusBody, isSentSubmissionStatus, daysBetween, addWeeksIso,
   LESEPROBE_UNITS, LESEPROBE_MAX_N, DEFAULT_LESEPROBE, LESEPROBE_COUNT_KEY,
 } from '../book/submissions.js';
 
@@ -40,6 +43,12 @@ const SUBMISSION_FIELD_LABELS = {
   follow_up_on: 'submissions.field.followUpOn',
   response_on: 'submissions.field.responseOn',
   notes: 'submissions.field.notes',
+  deadline_on: 'submissions.field.deadlineOn',
+  url: 'submissions.field.url',
+  email: 'submissions.field.email',
+  leseprobe: 'submissions.field.leseprobe',
+  on_date: 'submissions.history.date',
+  note: 'submissions.history.note',
 };
 
 export function registerSubmissionsCard() {
@@ -51,6 +60,10 @@ export function registerSubmissionsCard() {
     ...coverLetterState(),
     // Unterlagen-Paket als ZIP (submissions-package.js).
     ...submissionPackageState(),
+    // Verlaufs-Dialog je Einreichung (submissions-history.js).
+    ...submissionHistoryState(),
+    // «Wo kann ich einreichen?» → Recherche-Chat (submissions-find.js).
+    ...submissionFindState(),
     submissions: [],
     subError: '',
     subBusy: false,
@@ -58,6 +71,8 @@ export function registerSubmissionsCard() {
     subEditingId: null,
     subDraft: emptySubmissionDraft(''),
     subFormError: '',
+    // Request-Body beim Öffnen des Formulars: weicht der Entwurf ab, ist er ungespeichert.
+    _subDraftBase: '',
     // Ein anderer Tab/Mitautor hat die offene Einreichung inzwischen gespeichert
     // (409): das Formular zeigt den Hinweis, erneutes Speichern überschreibt.
     subConflict: false,
@@ -69,16 +84,28 @@ export function registerSubmissionsCard() {
     // Lade-Token (book-guard.js#loadToken).
     _subLoadSeq: 0,
     _lifecycle: null,
+    _unregisterBusy: null,
 
     init() {
       this._subRootEl = this.$el;
       // Offener Dialog hielte das Dokument inert, auch wenn die Karte zugeht.
-      this.$watch(() => window.__app?.showSubmissionsCard, (v) => { if (!v) this.$refs.coverLetterDialog?.close(); });
+      this.$watch(() => window.__app?.showSubmissionsCard, (v) => { if (!v) { this.leaveCoverLetter(); this.$refs.historyDialog?.close(); } });
       this._lifecycle = setupCardLifecycle(this, {
         name: 'submissions',
         showFlag: 'showSubmissionsCard',
         load: () => this.loadSubmissions(),
         wake: () => this.loadSubmissions(),
+        // Buchwechsel bei offener Karte (Browser-Zurück): Brief des alten Buchs sichern.
+        beforeBookChanged: () => { this.$refs.historyDialog?.close(); this.leaveCoverLetter(); },
+        extraListeners: [{
+          // Neuladen/Tab zu: native Rückfrage (appConfirm geht in beforeunload nicht).
+          type: 'beforeunload',
+          handler: (e) => {
+            if (!this.subHasUnsaved()) return;
+            e.preventDefault();
+            e.returnValue = '';
+          },
+        }],
         // Buchwechsel: ein laufendes Paket gehört zum alten Buch (Poll stoppen).
         resetState: () => (this.closeSubmissionPackage(), {
           submissions: [],
@@ -89,6 +116,7 @@ export function registerSubmissionsCard() {
           subFormError: '',
           subConflict: false,
           subFilter: 'all',
+          ...submissionFindState(),
           _memos: {},
         }),
         resetStateView: () => ({
@@ -98,9 +126,18 @@ export function registerSubmissionsCard() {
           subConflict: false,
         }),
       });
+      // Ein Update der App lädt den Tab nicht neu, solange hier etwas ungespeichert ist.
+      this._unregisterBusy = registerBusySource(() => this.subHasUnsaved());
+    },
+
+    /** Ungespeicherter Brief, Verlaufs-Eintrag oder Formular-Entwurf. */
+    subHasUnsaved() {
+      return !!this.clDirty || !!this.clRunning || this.historyHasInput()
+        || (this.subEditingId !== null && JSON.stringify(submissionBody(this.subDraft)) !== this._subDraftBase);
     },
 
     destroy() {
+      this._unregisterBusy?.();
       this.closeActionMenu();
       this.closeSubmissionPackage();
       this._lifecycle?.destroy();
@@ -140,13 +177,15 @@ export function registerSubmissionsCard() {
             _kindIcon: submissionKindIcon(s.kind),
             _statusLabel: app.t('submissions.status.' + s.status),
             _statusOrder: submissionStatusOrder(s.status),
-            _due: isFollowUpDue(s, today),
+            _due: isFollowUpDue(s, today) || isDeadlineDue(s, today),
+            _nextText: this._subNextText(s, today),
             _closed: closed,
             // Sortierschlüssel als Datum: leeres Datum (null) sinkt in beide
             // Richtungen ans Ende (sortable-table.js#sortRows).
             _sent: s.sent_on || null,
-            _followUp: s.follow_up_on || null,
+            _next: submissionNextDate(s),
             _wait: this._subWaitText(s, today),
+            _urlText: s.url ? s.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '') : '',
             _notesPreview: this._subNotesPreview(s.notes),
           };
         });
@@ -159,6 +198,16 @@ export function registerSubmissionsCard() {
         () => this.subRows().filter(s => matchesSubmissionFilter(s, this.subFilter, today)));
     },
 
+    // Plakette unter dem Termin: Nachfassen fällig bzw. Zeit bis zum Einsendeschluss.
+    _subNextText(s, today) {
+      const app = window.__app;
+      if (isFollowUpDue(s, today)) return app.t('submissions.due');
+      if (!isDeadlineDue(s, today)) return '';
+      const d = daysBetween(today, s.deadline_on);
+      if (d < 0) return app.t('submissions.deadline.past');
+      return d === 0 ? app.t('submissions.deadline.today') : app.tn('submissions.deadline.in', d);
+    },
+
     // «seit 3 Wochen offen» / «Antwort nach 12 Tagen» — die Zahl, die man sonst
     // aus zwei Daten im Kopf rechnet.
     _subWaitText(s, today) {
@@ -169,7 +218,7 @@ export function registerSubmissionsCard() {
         return d != null && d > 0 ? app.t('submissions.wait.open', { span: this._subSpan(d) }) : '';
       }
       if (RESPONSE_STATUSES.includes(s.status)) {
-        const d = daysBetween(s.sent_on, s.response_on);
+        const d = daysBetween(s.sent_on, s.first_response_on || s.response_on);
         if (d === 0) return app.t('submissions.wait.sameDay');
         return d != null && d > 0 ? app.t('submissions.wait.answered', { span: this._subSpan(d) }) : '';
       }
@@ -199,7 +248,10 @@ export function registerSubmissionsCard() {
       const span = (d) => (d == null ? '' : this._subSpan(d));
       return [
         { key: 'open', value: c.open, label: app.t('submissions.stat.open'),
-          sub: c.due ? app.tn('submissions.stat.openDue', c.due) : app.t('submissions.stat.openNone'), warn: c.due > 0 },
+          sub: [c.due ? app.tn('submissions.stat.openDue', c.due) : '',
+            c.deadlines ? app.tn('submissions.stat.deadlines', c.deadlines) : ''].filter(Boolean).join(', ')
+            || app.t('submissions.stat.openNone'),
+          warn: c.due + c.deadlines > 0 },
         { key: 'zusage', value: c.zusage, label: app.t('submissions.stat.zusage'),
           sub: c.byStatus.angefordert ? app.tn('submissions.stat.requested', c.byStatus.angefordert) : '' },
         { key: 'absage', value: c.absage, label: app.t('submissions.stat.absage'),
@@ -234,16 +286,22 @@ export function registerSubmissionsCard() {
       this.subFilter = this.subFilter === f && f !== 'all' ? 'all' : f;
     },
 
-    // Hinweis-Streifen: fällige Nachfass-Termine, solange der Filter sie nicht schon zeigt.
+    // Hinweis-Streifen: fällige Nachfass-Termine und nahe Einsendeschlüsse, solange der Filter sie nicht schon zeigt.
     subDueBannerText() {
       const c = this.subCounts();
-      if (!c.due || this.subFilter === 'due') return '';
-      return window.__app.tn('submissions.dueBanner', c.due);
+      if (this.subFilter === 'due') return '';
+      const app = window.__app;
+      return [
+        c.due ? app.tn('submissions.dueBanner', c.due) : '',
+        c.deadlines ? app.tn('submissions.deadlineBanner', c.deadlines) : '',
+      ].filter(Boolean).join(' ');
     },
 
     subDay(iso) {
       return iso ? formatIsoDay(iso, window.Alpine.store('shell').uiLocale) : '—';
     },
+
+    subKindIcon(kind) { return submissionKindIcon(kind); },
 
     subStatusBadge(status) { return submissionStatusBadge(status); },
 
@@ -267,14 +325,14 @@ export function registerSubmissionsCard() {
       this.subDraft.follow_up_on = addWeeksIso(this.subDraft.sent_on || this._today(), weeks);
     },
 
-    // Statuswahl im Formular: leere Daten wie beim Schnellwechsel vorbelegen.
+    // Statuswahl im Formular: Daten wie beim Schnellwechsel vorbelegen.
     onSubDraftStatus(status) {
       if (!status) return;
       this.subDraft.status = status;
-      Object.assign(this.subDraft, statusDateDefaults(this.subDraft, status, this._today()));
+      Object.assign(this.subDraft, statusDraftDates(this.subDraft, this.subEditingRow(), status, this._today()));
     },
 
-    // Einfrier-Schalter nur bei Versand-Status (routes/submissions.js#_freezePayload).
+    // Einfrier-Schalter nur bei Versand-Status (routes/submissions.js#_wantsFreeze).
     subIsSentStatus(status) { return isSentSubmissionStatus(status); },
 
     // Datumsreihenfolge live im Formular (der Server prüft dasselbe).
@@ -306,7 +364,7 @@ export function registerSubmissionsCard() {
     startCreateSubmission() {
       if (!this.subCanEdit()) return;
       this.subEditingId = 'new';
-      this.subDraft = emptySubmissionDraft(this._today());
+      this._setSubDraft(emptySubmissionDraft(this._today()));
       this.subFormError = '';
       this.subConflict = false;
       this._subRevealForm();
@@ -315,10 +373,15 @@ export function registerSubmissionsCard() {
     startEditSubmission(s) {
       if (!s || !this.subCanEdit()) return;
       this.subEditingId = s.id;
-      this.subDraft = draftFromSubmission(s);
+      this._setSubDraft(draftFromSubmission(s));
       this.subFormError = '';
       this.subConflict = false;
       this._subRevealForm();
+    },
+
+    _setSubDraft(draft) {
+      this.subDraft = draft;
+      this._subDraftBase = JSON.stringify(submissionBody(draft));
     },
 
     // Das Formular steht über der Tabelle: wer eine Zeile weiter unten
@@ -382,7 +445,7 @@ export function registerSubmissionsCard() {
     takeSubmissionRemote() {
       const row = this.subEditingRow();
       if (!row) { this.cancelSubmissionEdit(); return; }
-      this.subDraft = draftFromSubmission(row);
+      this._setSubDraft(draftFromSubmission(row));
       this.subConflict = false;
     },
 
@@ -514,5 +577,7 @@ export function registerSubmissionsCard() {
     },
     ...coverLetterMethods,
     ...submissionPackageMethods,
+    ...submissionHistoryMethods,
+    ...submissionFindMethods,
   }));
 }

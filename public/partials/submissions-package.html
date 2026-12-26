@@ -8,13 +8,20 @@
     <button type="button" class="icon-btn icon-btn--ghost" @click="closeSubmissionPackage()"
             :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
   </div>
+  <div class="submissions-package-ask" x-show="pkgAsk" x-cloak x-id="['fld']">
+    <p class="card-hint" :id="$id('fld')" x-text="$app.t('submissions.package.text.ask')"></p>
+    <div :aria-labelledby="$id('fld')" x-data="radioGroup()" x-modelable="value" x-model="pkgText"
+         x-effect="options = pkgTextOptions()"></div>
+    <button type="button" class="btn-compact primary" @click="runSubmissionPackage(pkgSubmission(), pkgText)"
+            x-text="$app.t('submissions.package.build')"></button>
+  </div>
   <div x-job-progress="{ active: pkgRunning, progress: pkgProgress, text: pkgStatus, timer: '_pkgPollTimer' }"></div>
   <p class="card-form-error" x-show="pkgError" x-cloak x-text="pkgError"></p>
   <template x-if="pkgResult">
     <div class="submissions-package-result">
       <p x-text="$app.t('submissions.package.included', { list: pkgIncludedText() })"></p>
       <p class="card-hint" x-show="pkgLeseprobeText()" x-text="pkgLeseprobeText()"></p>
-      <p class="card-hint" x-text="pkgResult.snapshotId ? $app.t('submissions.package.fromSnapshot') : $app.t('submissions.package.live')"></p>
+      <p class="card-hint" x-text="pkgTextNote()"></p>
       <template x-for="line in pkgMissingLines()" :key="line">
         <p class="card-form-warn" x-text="line"></p>
       </template>
@@ -22,6 +29,9 @@
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#download"/></svg>
         <span x-text="$app.t('submissions.package.download')"></span>
       </a>
+      <button type="button" class="btn-compact" x-show="subCanEdit() && pkgSubmission()?.status === 'angefordert'"
+              @click="openSubmissionHistory(pkgSubmission(), 'nachgereicht')"
+              x-text="$app.t('submissions.package.logHandIn')"></button>
     </div>
   </template>
 </div>

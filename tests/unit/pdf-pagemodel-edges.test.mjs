@@ -312,3 +312,24 @@ test('cropMarks: MediaBox = BleedBox + 6 mm Markenrand, Satz bleibt relativ zum 
   assert.ok(Math.abs((k1.x - slug) - k0.x) < 0.5, `x ${k1.x} vs ${k0.x}`);
   assert.ok(Math.abs((k1.y - slug) - k0.y) < 0.5, `y ${k1.y} vs ${k0.y}`);
 });
+
+// ── Verzeichnis beim Kapitel-Export ──────────────────────────────────────────
+
+test('Kapitel-Export: Unterkapitel stehen im Verzeichnis bis zur Profiltiefe (Jahresband mit Monaten)', async () => {
+  const cfg = cfgBase();
+  cfg.toc.enabled = true;
+  cfg.toc.includePages = false;
+  const groups = [
+    chap(1, 'Jahr', `<p>${text(20)}</p>`),
+    chap(2, 'Januar', `<p>${text(20)}</p>`, 1),
+    chap(3, 'Woche', `<p>${text(20)}</p>`, 2),
+  ];
+  const tocOf = async (depth) => {
+    cfg.toc.depth = depth;
+    const pages = await pdfPages(await render(cfg, groups, { scope: 'chapter', chapter: groups[0].chapter }));
+    const page = pages.find(p => p.items.some(it => /Inhaltsverzeichnis/.test(it.s)));
+    return ['Jahr', 'Januar', 'Woche'].filter(n => page.items.some(it => it.s === n));
+  };
+  assert.deepEqual(await tocOf(2), ['Jahr', 'Januar']);
+  assert.deepEqual(await tocOf(1), ['Jahr']);
+});

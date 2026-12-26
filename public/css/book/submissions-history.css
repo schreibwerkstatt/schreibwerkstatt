@@ -1,0 +1,25 @@
+@layer components {
+/* Verlaufs-Dialog der Karte «Einreichungen» (submissions-history.html). Hülle aus
+   components/dialog-shell.css, Formularzeilen aus dem Karten-Vokabular; hier nur
+   die Liste der Schritte. */
+.submissions-history-list {
+  list-style: none;
+  padding: 0;
+  margin: var(--space-md) 0 0;
+}
+.submissions-history-item {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-sm);
+  padding: var(--space-sm) 0;
+  border-top: var(--border-thin) solid var(--color-border);
+}
+.submissions-history-item .submissions-date-cell { color: var(--color-muted); }
+.submissions-history-label { font-weight: var(--fw-semibold); }
+.submissions-history-note {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+}

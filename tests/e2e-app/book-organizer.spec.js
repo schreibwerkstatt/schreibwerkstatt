@@ -14,8 +14,10 @@
 
 const { test, expect } = require('@playwright/test');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard.js');
-const { bootApp, selectSeededBook } = require('./_helpers/app.js');
-const { openOrganizer, seedChapter, cleanupChapter, organizerData } = require('./_helpers/organizer.js');
+const { bootApp, openFold, selectSeededBook } = require('./_helpers/app.js');
+const { openOrganizer, seedChapter, cleanupChapter, cleanupSeedsAfterEach, organizerData } = require('./_helpers/organizer.js');
+
+cleanupSeedsAfterEach(test);
 
 function organizerRowIds(page) {
   return page.evaluate(() =>
@@ -405,7 +407,7 @@ test('Sprung aus der Laengenverteilung laesst DnD auf der ganzen Karte intakt', 
 
   const tile = page.locator('.card--organizer .organizer-lengthdist');
   await expect(tile).toBeVisible();
-  await tile.locator('.collapsible-toggle').click();
+  await openFold(tile.locator('.collapsible-toggle'));
   const row = tile.locator('.overview-chapter-row').first();
   await row.click();
   await page.waitForTimeout(300);

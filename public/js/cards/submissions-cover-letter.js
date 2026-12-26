@@ -10,7 +10,10 @@
 //
 // Dialog im Karten-Scope (DESIGN.md «Modal-Shell»): x-ref + showModal(),
 // `@close` ist der einzige Aufräum-Punkt; `clSubId` ist die eine SSoT, welche
-// Einreichung offen ist.
+// Einreichung offen ist, `clBookId` hält ihr Buch fest (beim Zugehen der Karte
+// kann schon ein anderes gewählt sein). Solange der gespeicherte Brief nicht
+// geladen ist (`clLoaded`), bleibt das Feld gesperrt: ein leeres Feld nach einem
+// Ladefehler sähe aus wie «noch kein Brief», und Speichern ersetzte den alten.
 
 import { fetchJson, sendJson } from '../utils.js';
 import { tFetchError, jobErrorText } from '../i18n.js';
@@ -20,6 +23,8 @@ import { selectedBookId } from './book-guard.js';
 export function coverLetterState() {
   return {
     clSubId: null,
+    clBookId: null,
+    clLoaded: false,
     clText: '',
     // Kontaktzeilen des Kontos (GET …/cover-letter → signature), für «Kopieren»
     clSignature: '',
@@ -44,18 +49,55 @@ export const coverLetterMethods = {
   async openCoverLetter(sub) {
     const bookId = selectedBookId();
     if (!bookId || !sub) return;
-    Object.assign(this, coverLetterState(), { clSubId: sub.id, clLoading: true });
+    Object.assign(this, coverLetterState(), { clSubId: sub.id, clBookId: bookId, clLoading: true });
     const dlg = this.$refs.coverLetterDialog;
     if (dlg && !dlg.open) dlg.showModal();
+    await this._loadCoverLetter();
+  },
+
+  // Auch «Erneut laden» nach einem Fehler.
+  async _loadCoverLetter() {
+    const sub = { id: this.clSubId };
+    if (!sub.id) return;
+    this.clLoading = true;
+    this.clError = '';
     try {
-      const d = await fetchJson(`/submissions/${bookId}/${sub.id}/cover-letter`);
+      const d = await fetchJson(`/submissions/${this.clBookId}/${sub.id}/cover-letter`);
       if (this.clSubId !== sub.id) return;
+      this.clLoaded = true;
       this.clText = d.cover_letter || '';
       this.clSignature = d.signature || '';
     } catch (e) {
       if (this.clSubId === sub.id) this.clError = tFetchError(e);
     } finally {
       if (this.clSubId === sub.id) this.clLoading = false;
+    }
+  },
+
+  clReadonly() { return !this.subCanEdit?.() || this.clRunning || !this.clLoaded; },
+
+  // Die Karte geht zu (Browser-Zurück, Hash, Buchwechsel), ohne dass jemand × oder
+  // Esc gedrückt hat: ungespeicherten Text nicht still verwerfen. Aufhalten lässt
+  // sich die Navigation nicht mehr, darum fragt die Karte danach und speichert am
+  // festgehaltenen Buch; scheitert es, bleibt der Text für den nächsten Versuch.
+  async leaveCoverLetter() {
+    const { clDirty, clText: text, clBookId: bookId, clSubId: subId } = this;
+    const recipient = this.clSubmission()?.recipient || '';
+    this.$refs.coverLetterDialog?.close();
+    if (!clDirty || !bookId || !subId) return;
+    const app = window.__app;
+    let messageKey = 'submissions.coverLetter.leave';
+    while (await app.appConfirm({
+      message: app.t(messageKey, { recipient }),
+      confirmLabel: app.t('common.save'), cancelLabel: app.t('submissions.coverLetter.leaveDiscard'),
+    })) {
+      try {
+        await sendJson(`/submissions/${bookId}/${subId}/cover-letter`, 'PUT', { cover_letter: text });
+        return;
+      } catch (e) {
+        console.error('[submissions] Anschreiben beim Verlassen speichern:', e);
+        messageKey = 'submissions.coverLetter.leaveRetry';
+      }
     }
   },
 
@@ -80,9 +122,9 @@ export const coverLetterMethods = {
   },
 
   async draftCoverLetter() {
-    const bookId = selectedBookId();
+    const bookId = this.clBookId;
     const subId = this.clSubId;
-    if (!bookId || !subId || this.clRunning) return;
+    if (!bookId || !subId || this.clRunning || !this.clLoaded) return;
     if (this.clText.trim() && !await window.__app.appConfirm({
       message: window.__app.t('submissions.coverLetter.replaceConfirm'),
       confirmLabel: window.__app.t('submissions.coverLetter.draft'),
@@ -124,6 +166,7 @@ export const coverLetterMethods = {
         },
       });
     } catch (e) {
+      if (this.clSubId !== subId) return;
       this.clRunning = false;
       this.clStatus = '';
       this.clError = tFetchError(e);
@@ -131,14 +174,18 @@ export const coverLetterMethods = {
   },
 
   async saveCoverLetter() {
-    const bookId = selectedBookId();
+    const bookId = this.clBookId;
     const subId = this.clSubId;
-    if (!bookId || !subId || this.clSaving || this.clRunning) return;
+    // `clDirty` auch hier: Cmd+S umgeht den gesperrten Knopf.
+    if (!bookId || !subId || this.clSaving || this.clRunning || !this.clLoaded || !this.clDirty) return;
+    const sent = this.clText;
     this.clSaving = true;
     this.clError = '';
     try {
-      const d = await sendJson(`/submissions/${bookId}/${subId}/cover-letter`, 'PUT', { cover_letter: this.clText });
+      const d = await sendJson(`/submissions/${bookId}/${subId}/cover-letter`, 'PUT', { cover_letter: sent });
       if (this.clSubId !== subId) return;
+      // Inzwischen weitergetippt: der neue Text bleibt stehen und ungespeichert.
+      if (this.clText !== sent) return;
       this.clText = d.cover_letter || '';
       this.clDirty = false;
       this.clSavedAt = Date.now();
@@ -165,7 +212,7 @@ export const coverLetterMethods = {
 
   // Word nur vom gespeicherten Stand — ungespeicherte Änderungen wären nicht drin.
   coverLetterDocxHref() {
-    const bookId = selectedBookId();
+    const bookId = this.clBookId;
     if (!bookId || !this.clSubId || this.clDirty || !this.clText.trim()) return null;
     return `/submissions/${bookId}/${this.clSubId}/cover-letter/docx`;
   },

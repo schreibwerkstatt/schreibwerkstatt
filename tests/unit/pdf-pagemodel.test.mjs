@@ -86,7 +86,7 @@ test('blankPageAfter: Leerseite nur hinter dem Hauptkapitel, nicht vor dessen Un
   const second = pages.findIndex(items => items.some(it => it.s === 'Zweites'));
   assert.equal(second, sub + 2, 'genau eine Leerseite zwischen Haupt-Baum und nächstem Kapitel');
   assert.deepEqual(pages[sub + 1], [], 'Leerseite ohne Kopf-/Fusszeile');
-  assert.deepEqual(footerOf(pages[second]), ['S2']);
+  assert.deepEqual(footerOf(pages[second]), ['S3'], 'die Leerseite verbraucht eine Zahl');
 });
 
 // ── 2. Umbruch auf frischer Seite erzeugt keine nummerierte Leerseite ────────
@@ -200,8 +200,8 @@ test('Impressum vorne: keine Titelei-Nummer auf der Impressum-Seite', async () =
   assert.ok(imp > 0);
   assert.deepEqual(pages[imp].filter(x => /^\d+$/.test(x.s)).map(x => x.s), [], 'Impressum ohne Titelei-Nummer');
   const motto = pages.findIndex(it => it.some(x => x.s.includes('MOTTOTEXT')));
-  // Titelseite = 1, Impressum zählt nicht → Motto = 2.
-  assert.deepEqual(pages[motto].filter(x => /^\d+$/.test(x.s)).map(x => x.s), ['2']);
+  // Titelseite = 1, Impressum (Rückseite) = 2 ohne sichtbare Zahl → Motto = 3, rechts.
+  assert.deepEqual(pages[motto].filter(x => /^\d+$/.test(x.s)).map(x => x.s), ['3']);
 });
 
 // ── 6. save/restore pro Seite im Verzeichnis-Stempel ────────────────────────

@@ -54,8 +54,8 @@ function seed(bookId, { expose = true, vita = 'Lebt in Bern.' } = {}) {
   }
 }
 
-async function runPackage(bookId, subId, { as } = {}) {
-  const r = await srv.api('POST', '/jobs/submission-package', { book_id: bookId, submission_id: subId }, as ? { as } : undefined);
+async function runPackage(bookId, subId, { as, text } = {}) {
+  const r = await srv.api('POST', '/jobs/submission-package', { book_id: bookId, submission_id: subId, ...(text ? { text } : {}) }, as ? { as } : undefined);
   assert.equal(r.status, 200, r.text);
   return { jobId: r.json.jobId, job: await waitForJob(ctx.shared, r.json.jobId, { timeoutMs: 15000 }) };
 }
@@ -136,6 +136,19 @@ test('Paket eines Mitarbeiters: Briefkopf und Leseprobe-Titelseite mit dem Konta
     users.setContact(USER, null);
     users.setContact(VIEWER, null);
   }
+});
+
+test('Paket: eingefrorene Fassung oder auf Wunsch der aktuelle Text', async () => {
+  seed(805);
+  const sub = subs().createSubmission(805, { recipient: 'Agentur', kind: 'agentur', status: 'angefordert', materials: ['manuskript'] });
+  const snap = db().prepare(`INSERT INTO book_snapshots (book_id, seq, content_json, created_at) VALUES (805, 1, ?, ?)`)
+    .run(JSON.stringify(await require('../../lib/content-store').loadBook(805, { session: { user: { email: USER } } })), NOW).lastInsertRowid;
+  subs().setSubmissionSnapshot(805, sub.id, Number(snap));
+  const live = (await runPackage(805, sub.id, { text: 'live' })).job;
+  assert.equal(live.status, 'done', JSON.stringify(live.error));
+  assert.deepEqual([live.result.snapshotId, live.result.hasSnapshot], [null, true]);
+  const r = await srv.api('POST', '/jobs/submission-package', { book_id: 805, submission_id: sub.id, text: 'morgen' });
+  assert.equal(r.status, 400);
 });
 
 test('Paket: nichts vorhanden → Fehler; keine Unterlagen → 400; fremder Download 403', async () => {

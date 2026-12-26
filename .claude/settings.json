@@ -9,7 +9,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node scripts/hooks/style-guard.js",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/style-guard.js\"",
             "statusMessage": "Style-/SQL-Regeln pruefen"
           }
         ]
@@ -19,7 +19,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node scripts/hooks/main-only-guard.js",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/main-only-guard.js\"",
             "statusMessage": "Nur-main-Regel pruefen"
           }
         ]
@@ -29,7 +29,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node scripts/hooks/release-guard.js",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/release-guard.js\"",
             "statusMessage": "Offenen Release schuetzen"
           }
         ]
@@ -41,7 +41,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node scripts/hooks/post-edit-checks.js",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/post-edit-checks.js\"",
             "statusMessage": "Geschriebene Dateien pruefen"
           }
         ]
@@ -53,7 +53,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node scripts/hooks/post-edit-checks.js",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/post-edit-checks.js\"",
             "statusMessage": "Geschriebene Dateien pruefen"
           }
         ]
@@ -64,7 +64,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node scripts/hooks/prompt-disambiguation.js",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/prompt-disambiguation.js\"",
             "statusMessage": "Editor-/Chat-/Kommentar-Mehrdeutigkeit pruefen"
           }
         ]
@@ -75,7 +75,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node scripts/hooks/session-git-status.js",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/session-git-status.js\"",
             "statusMessage": "git status"
           }
         ]
@@ -86,7 +86,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node scripts/hooks/stop-run-unit-tests.js",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/stop-run-unit-tests.js\"",
             "statusMessage": "Unit-Tests laufen",
             "timeout": 360
           }

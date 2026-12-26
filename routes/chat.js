@@ -7,7 +7,7 @@ const { aclParamGuard, guardBook, sessionEmail } = require('../lib/acl');
 const { pageBookGuard } = require('../lib/page-guard');
 const chatSessions = require('../db/chat-sessions');
 const chatQuality = require('../db/chat-quality');
-const { htmlToText, bookTextOpts, findActiveJobId, cancelJob } = require('./jobs/shared');
+const { htmlToText, bookTextOpts, findOccupyingJobId, cancelJob } = require('./jobs/shared');
 const { setContext } = require('../lib/log-context');
 const { searchChatHistory } = require('../lib/chat-search');
 const { SEARCHABLE_KINDS } = require('../db/chat-search');
@@ -248,7 +248,7 @@ router.delete('/session/:id', (req, res) => {
   const owned = chatSessions.getOwnedSession(id, userEmail);
   if (owned?.book_id) setContext({ book: owned.book_id });
   const jobType = owned ? CHAT_JOB_TYPE_BY_KIND[owned.kind] : null;
-  const activeJobId = jobType ? findActiveJobId(jobType, id, userEmail) : null;
+  const activeJobId = jobType ? findOccupyingJobId(jobType, id, userEmail) : null;
   if (activeJobId) {
     cancelJob(activeJobId, userEmail);
     logger.info(`[chat/session] Laufender ${jobType}-Job ${activeJobId} vor dem Löschen der Session ${id} abgebrochen.`);

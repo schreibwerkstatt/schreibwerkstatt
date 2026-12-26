@@ -12,7 +12,7 @@
 // Ist eine übernommene Einreichung inzwischen gelöscht, steht der Vorschlag wieder
 // offen («Erneut übernehmen», wie `removed` im Plot- und Ideen-Chat); dafür lädt
 // die Karte die ids der Einreichungen mit jeder Session (researchSubmissionIds).
-import { sendJson, fetchJson } from '../utils.js';
+import { sendJson, fetchJson, formatIsoDay } from '../utils.js';
 import { trackChatProposal } from '../features-usage.js';
 import { persistProposalStatus, proposalBaseState } from './proposal-status.js';
 import { openBookSettingsTab } from '../book/book-settings/open-tab.js';
@@ -21,12 +21,11 @@ const TYPES = new Set(['submission_create', 'vergleichstitel_add']);
 const STATUS_URL = '/submissions/chat-proposal';
 const _key = (msg, idx) => `sub:${msg?.id ?? 'x'}:${idx}`;
 
-/** Notizen einer geplanten Einreichung: Vorgaben, geprüfter Link, Begründung — beschriftet. */
+/** Notizen einer geplanten Einreichung: Vorgaben und Begründung, beschriftet
+ *  (Link, E-Mail, Frist und Unterlagen haben eigene Felder). */
 export function submissionProposalNotes(p, t) {
   const parts = [];
   if (p?.fields?.vorgaben) parts.push(`${t('recherche.chat.submission.field.vorgaben')}:\n${p.fields.vorgaben}`);
-  const url = (p?.urls || [])[0]?.url;
-  if (url) parts.push(`${t('recherche.chat.submission.field.url')}: ${url}`);
   if (p?.begruendung) parts.push(`${t('recherche.chat.submission.field.begruendung')}: ${p.begruendung}`);
   return parts.join('\n\n');
 }
@@ -95,6 +94,12 @@ export const researchSubmissionMethods = {
     return t(title ? 'recherche.chat.submission.titleSuggestion' : `recherche.chat.submission.kind.${p.fields?.kind || 'verlag'}`);
   },
   researchSubmissionName(p) { return p?.fields?.recipient || p?.fields?.text || ''; },
+  researchSubmissionDeadline(p) {
+    return p?.fields?.deadline ? formatIsoDay(p.fields.deadline, window.Alpine.store('shell').uiLocale) : '';
+  },
+  researchSubmissionMaterials(p) {
+    return (p?.fields?.materials || []).map(m => window.__app.t('submissions.material.' + m)).join(', ');
+  },
   researchSubmissionLeseprobe(p) {
     const lp = p?.fields?.leseprobe;
     if (!lp) return '';

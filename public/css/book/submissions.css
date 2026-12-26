@@ -117,6 +117,16 @@
   color: var(--color-muted);
 }
 
+/* Link und E-Mail des Empfängers nebeneinander, lange Adressen gekürzt. */
+.submissions-links {
+  color: var(--color-muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-sm);
+  font-size: var(--font-size-mini);
+}
+.submissions-links > a { max-width: 100%; color: inherit; }
+
 /* Unterlagen als feine, kommagetrennte Liste. */
 .submissions-materials-line {
   font-size: var(--font-size-mini);
@@ -168,6 +178,26 @@
 }
 
 .submissions-cell-actions { text-align: right; }
+
+/* ── Wo einreichen? ───────────────────────────────────────────────────────── */
+
+.submissions-find { margin-bottom: var(--space-md); }
+
+.submissions-find-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  margin-top: var(--space-sm);
+}
+
+/* ── Unterlagen-Paket: Wahl des Textstands ────────────────────────────────── */
+
+.submissions-package-ask {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-sm);
+}
 
 /* ── Formular ─────────────────────────────────────────────────────────────── */
 

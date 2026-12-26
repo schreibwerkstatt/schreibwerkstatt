@@ -1,0 +1,65 @@
+[
+  {
+    "id": "GHSA-4x64-245j-54h4",
+    "package": "css-what",
+    "title": "css-what accepts and re-emits raw CSS structural delimiters in selectors (scope-escape / CSS injection in consumers)",
+    "reason": "Nur ueber css-select (linkedom, epub-gen-memory); betrifft fremde Selektoren, die Selektoren in lib/ und routes/ sind Konstanten. Stand 26.12.2026 kein Update der beiden mit Behebung.",
+    "until": "2027-03-31"
+  },
+  {
+    "id": "GHSA-2xp8-p559-r942",
+    "package": "css-what",
+    "title": "css-what: Deeply nested selectors overflow the parser call stack",
+    "reason": "Nur ueber css-select (linkedom, epub-gen-memory); betrifft fremde Selektoren, die Selektoren in lib/ und routes/ sind Konstanten. Stand 26.12.2026 kein Update der beiden mit Behebung.",
+    "until": "2027-03-31"
+  },
+  {
+    "id": "GHSA-9j36-46c5-8qff",
+    "package": "css-what",
+    "title": "css-what: Serializing deeply nested selector ASTs exhausts the call stack",
+    "reason": "Nur ueber css-select (linkedom, epub-gen-memory); betrifft fremde Selektoren, die Selektoren in lib/ und routes/ sind Konstanten. Stand 26.12.2026 kein Update der beiden mit Behebung.",
+    "until": "2027-03-31"
+  },
+  {
+    "id": "GHSA-42h4-gpjh-8xhf",
+    "package": "domutils",
+    "title": "domutils: Many nodes from deeply nested or wide documents cause excessive CPU use in removeSubsets()",
+    "reason": "Nur ueber linkedom und epub-gen-memory; betrifft tief verschachteltes HTML, linkedom parst 8000 Ebenen in Millisekunden. Stand 26.12.2026 kein Update der beiden mit Behebung.",
+    "until": "2027-03-31"
+  },
+  {
+    "id": "GHSA-qx47-vpjg-465w",
+    "package": "domutils",
+    "title": "domutils: Deeply nested documents make find() and findAll() take quadratic time",
+    "reason": "Nur ueber linkedom und epub-gen-memory; betrifft tief verschachteltes HTML, linkedom parst 8000 Ebenen in Millisekunden. Stand 26.12.2026 kein Update der beiden mit Behebung.",
+    "until": "2027-03-31"
+  },
+  {
+    "id": "GHSA-f3vc-4w2g-4762",
+    "package": "domutils",
+    "title": "domutils: Deeply nested documents overflow the call stack during text extraction",
+    "reason": "Nur ueber linkedom und epub-gen-memory; betrifft tief verschachteltes HTML, linkedom parst 8000 Ebenen in Millisekunden. Stand 26.12.2026 kein Update der beiden mit Behebung.",
+    "until": "2027-03-31"
+  },
+  {
+    "id": "GHSA-5pwf-qwq7-cwxj",
+    "package": "domutils",
+    "title": "domutils: Deeply nested documents overflow the call stack in findOne(), existsOne() and getElementById()",
+    "reason": "Nur ueber linkedom und epub-gen-memory; betrifft tief verschachteltes HTML, linkedom parst 8000 Ebenen in Millisekunden. Stand 26.12.2026 kein Update der beiden mit Behebung.",
+    "until": "2027-03-31"
+  },
+  {
+    "id": "GHSA-pvqx-4ghw-x6gp",
+    "package": "domutils",
+    "title": "domutils: Comparing the positions of deeply nested nodes takes quadratic time",
+    "reason": "Nur ueber linkedom und epub-gen-memory; betrifft tief verschachteltes HTML, linkedom parst 8000 Ebenen in Millisekunden. Stand 26.12.2026 kein Update der beiden mit Behebung.",
+    "until": "2027-03-31"
+  },
+  {
+    "id": "GHSA-67qx-9g9r-35qr",
+    "package": "domutils",
+    "title": "domutils: Nested feed items multiply media objects in getFeed()",
+    "reason": "Nur ueber linkedom und epub-gen-memory; betrifft tief verschachteltes HTML, linkedom parst 8000 Ebenen in Millisekunden. Stand 26.12.2026 kein Update der beiden mit Behebung.",
+    "until": "2027-03-31"
+  }
+]

@@ -53,7 +53,7 @@ export const OVERVIEW_PARTS = {
   coverage: true, heat: true, review: true, recent: true,
   figuren: true, szenen: true, orte: true, songs: true,
   lektorat: true, rueckblick: true,
-  plot: false, motifs: false, lexicon: false, ideen: false, bookChat: false,
+  plot: false, motifs: false, lexicon: false, ideen: false, bookChat: false, submissions: false,
 };
 
 // Fehler-Schlüssel, nach denen die Analyse-Zählkacheln (Figuren/Szenen/Orte)
@@ -113,6 +113,7 @@ export function initialOverviewState() {
     overviewPlot: null,
     overviewIdeen: null,      // eigene Ideen des Buchs (Ideen-Tile); null = nicht ladbar (forbidden)
     overviewBookChatSessions: null, // Zahl eigener Buch-Chat-Gespräche («Nächste Schritte»); null = unbekannt
+    overviewSubmissions: null, // { due, latest } fällige Einreichungen; null = unbekannt
     overviewMotifs: null,
     overviewLexiconData: null,
     overviewLoadErrors: [],
@@ -244,6 +245,7 @@ export const loadMethods = {
       this.overviewPlot = d.plot && Array.isArray(d.plot.beats) ? d.plot : null;
       this.overviewIdeen = d.ideen && Array.isArray(d.ideen.ideen) ? d.ideen.ideen : null;
       this.overviewBookChatSessions = Number.isFinite(d.bookChat?.count) ? d.bookChat.count : null;
+      this.overviewSubmissions = Number.isFinite(d.submissions?.due) ? d.submissions : null;
       this.overviewMotifs = d.motifs && Array.isArray(d.motifs.motifs) ? d.motifs : null;
       this.overviewLexiconData = d.lexicon && typeof d.lexicon === 'object' && !Array.isArray(d.lexicon) ? d.lexicon : null;
       // Rückblick-Heatmap-Coverage liefert der Server nur für Tagebücher.

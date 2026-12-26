@@ -123,7 +123,10 @@ export function pdfExportUiSlice() {
         lower: v.lower === 'body' ? app.t('pdfExport.font.body') : app.t('pdfExport.font.headingSize.' + v.lower),
       }));
     },
-    isHyphenBroken(family) { return HYPHEN_BROKEN_FAMILIES.includes(family); },
+    // Getrennt wird nur in Fliesstext und Quellenverzeichnis (lib/pdf-render/fonts.js).
+    isHyphenBroken(role, family) {
+      return (role === 'body' || role === 'bibliography') && HYPHEN_BROKEN_FAMILIES.includes(family);
+    },
 
     // ── Seitenzahl: gezählt (letzter Ganzbuch-Export) oder geschätzt ──────
     // Schätzung aus Navigationsbaum + Live-Seitenstats (ohne ausgeschlossene

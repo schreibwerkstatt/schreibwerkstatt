@@ -51,3 +51,11 @@ test('uniqueSlug: Konflikt → -2, -3, …', () => {
 test('uniqueSlug: leerer Basis-Slug → "item"', () => {
   assert.equal(uniqueSlug('', () => false), 'item');
 });
+
+test('uniqueSlug: Basis mit voller Länge bekommt die Nummer trotzdem', () => {
+  const root = 'a'.repeat(64);
+  const got = uniqueSlug(root, s => s === root);
+  assert.equal(got, 'a'.repeat(62) + '-2');
+  const dash = 'a'.repeat(61) + '-bb';
+  assert.equal(uniqueSlug(dash, s => s === dash), 'a'.repeat(61) + '-2', 'kein doppelter Bindestrich');
+});

@@ -133,19 +133,35 @@ function emptyScopeError(e) {
   return key ? i18nError(key) : null;
 }
 
+const _isActive = (job) => job?.status === 'queued' || job?.status === 'running';
+
 /**
- * Liefert die jobId eines AKTIVEN (queued/running) Dedup-Matches oder null.
- * `runningJobs` hält Einträge auch nach Abschluss noch CLEANUP_DELAY_MS lang;
- * die nackte Map-Lookup würde abgeschlossene Jobs (status='done'/'error'/
- * 'cancelled') wie laufende behandeln und das Frontend pollt einen toten Job.
+ * Sperr-Prüfung: jobId des wartenden oder laufenden Jobs zu diesem Schlüssel, auch wenn
+ * er schon abgebrochen ist und nur noch ausläuft (er kann bis zu seinem Ende schreiben).
+ * Für Vorbedingungen gegen einen ANDEREN Job-Typ und für die Chats; der Dedup-Check
+ * eines neuen Starts nimmt `findActiveJobId`.
+ */
+function findOccupyingJobId(type, entityId, userEmail) {
+  const id = runningJobs.get(jobKey(type, entityId, userEmail));
+  return id && _isActive(jobs.get(id)) ? id : null;
+}
+
+/**
+ * Dedup-Prüfung: jobId des AKTIVEN Jobs, an den sich ein neuer Start hängen darf, oder null.
+ * Nicht die nackte `runningJobs`-Lookup nehmen: sie kennt den Status nicht. Ein abgebrochener,
+ * noch auslaufender Job zählt nicht — sonst endete der neue Klick mit ihm als «Abgebrochen».
+ * Der neue Lauf wartet in der Queue auf sein Ende (queue.js#drainQueue).
  */
 function findActiveJobId(type, entityId, userEmail) {
-  const id = runningJobs.get(jobKey(type, entityId, userEmail));
-  if (!id) return null;
-  const job = jobs.get(id);
-  if (!job) return null;
-  if (job.status === 'queued' || job.status === 'running') return id;
-  return null;
+  const id = findOccupyingJobId(type, entityId, userEmail);
+  return id && !jobs.get(id).cancelled ? id : null;
+}
+
+// Dedup-Eintrag nur räumen, wenn er noch auf diesen Job zeigt: nach einem Neustart
+// während des Abbruchs gehört er schon dem Nachfolger.
+function _releaseDedup(job) {
+  const key = jobDedupKey(job);
+  if (runningJobs.get(key) === job.id) runningJobs.delete(key);
 }
 
 /** Aktiver (queued/running) Job eines Typs für ein Buch, egal welcher User — für
@@ -279,6 +295,10 @@ function setJobModel(id, provider, model) {
 function completeJob(id, result, tokensPerSec = null, detail = null) {
   const job = jobs.get(id);
   if (!job) return;
+  if (!_isActive(job)) {
+    logger.warn(`completeJob auf beendetem Job ignoriert (${job.status}).`, _jobLogCtx(job));
+    return;
+  }
   // Waehrend des Laufs abgebrochen (cancelJob setzt nur das Flag + Signal): der
   // User hat «Abbrechen» gesehen, also endet der Job auch so — ein Job, dessen
   // Schleife das Signal nicht prueft, kaeme sonst als «fertig» zurueck.
@@ -302,7 +322,7 @@ function completeJob(id, result, tokensPerSec = null, detail = null) {
     `Fertig (${_jobDurationFmt(job.startedAt)}, ${detailSeg}${fmtTok(job.tokensIn)}↑ ${fmtTok(job.tokensOut)}↓${cacheSeg}${job.provider ? `, ${job.provider}/${job.model}` : ''})`,
     _jobLogCtx(job),
   );
-  runningJobs.delete(jobDedupKey(job));
+  _releaseDedup(job);
   jobAbortControllers.delete(id);
   _scheduleJobCleanup(id);
   jobLogBuffer.clear(id);
@@ -318,6 +338,17 @@ function completeJob(id, result, tokensPerSec = null, detail = null) {
 function failJob(id, err) {
   const job = jobs.get(id);
   if (!job) return;
+  // Ein Job endet genau einmal: ein Fehler im Nachlauf macht aus «fertig» kein «Fehler».
+  if (!_isActive(job)) {
+    logger.warn(`failJob auf beendetem Job ignoriert (${job.status}): ${i18nErrText(err)}`, _jobLogCtx(job));
+    return;
+  }
+  // lib/http-util.js wirft auch einen Netz-Timeout als AbortError, aber mit String-`code`.
+  // Das ist ein Fehler, kein Abbruch. (DOMException.code ist eine Zahl.)
+  const isTimeout = err?.name === 'AbortError' && typeof err.code === 'string';
+  if (isTimeout && !job.cancelled) {
+    err = Object.assign(i18nError('job.error.networkTimeout'), { cause: err, code: err.code });
+  }
   const isCancelled = job.cancelled || err?.name === 'AbortError';
   const status = isCancelled ? 'cancelled' : 'error';
   const errorMsg = isCancelled ? 'job.cancelled' : (err.message || String(err));
@@ -339,7 +370,7 @@ function failJob(id, err) {
   // notify-Pfad ist async fire-and-forget und liest die Felder aus job.
   job._logExcerpt = jobLogBuffer.snapshot(id);
   job._errorStack = (err && typeof err.stack === 'string') ? err.stack : null;
-  runningJobs.delete(jobDedupKey(job));
+  _releaseDedup(job);
   jobAbortControllers.delete(id);
   _scheduleJobCleanup(id);
   jobLogBuffer.clear(id);
@@ -382,8 +413,7 @@ function throwIfCancelled(id) {
 /** Ist der Job noch in der Warteschlange oder laeuft er? (Import-Puffer
  *  geben ihren Platz frei, sobald ihr Job terminal ist.) */
 function isJobActive(id) {
-  const status = jobs.get(id)?.status;
-  return status === 'queued' || status === 'running';
+  return _isActive(jobs.get(id));
 }
 
 function cancelJob(id, userEmail) {
@@ -394,15 +424,15 @@ function cancelJob(id, userEmail) {
     const idx = jobQueue.findIndex(e => e.jobId === id);
     if (idx !== -1) jobQueue.splice(idx, 1);
     Object.assign(job, { status: 'cancelled', error: 'job.cancelled', errorParams: null, endedAt: new Date().toISOString() });
-    try { endJobRun(id, 'cancelled', 0, 0, 0, 0, 0, null, 'Abgebrochen'); } catch (e) {
+    try { endJobRun(id, 'cancelled', 0, 0, 0, 0, 0, null, 'job.cancelled'); } catch (e) {
       logger.error(`endJobRun: ${e.message}`, { job: job.type, user: job.userEmail, book: job.bookId });
     }
-    runningJobs.delete(jobDedupKey(job));
+    _releaseDedup(job);
     jobAbortControllers.delete(id);
     _scheduleJobCleanup(id);
     jobLogBuffer.clear(id);
     emitJobChange(job, true);
-  _recordJobFinished(job);
+    _recordJobFinished(job);
     emitQueueShift();
     logger.info('Aus Warteschlange entfernt und abgebrochen.', _jobLogCtx(job));
     return true;
@@ -411,6 +441,7 @@ function cancelJob(id, userEmail) {
     job.cancelled = true;
     const ctrl = jobAbortControllers.get(id);
     if (ctrl) ctrl.abort();
+    emitJobChange(job); // «Wird abgebrochen …» (serialize.js#_liveStatus)
     logger.info('Abbruch signalisiert.', _jobLogCtx(job));
     return true;
   }
@@ -428,7 +459,7 @@ module.exports = {
   makeJobLogger,
   fmtTok, fmtDuration, _jobDurationFmt, _jobLogCtx, tps,
   i18nError, i18nErrText, contentHttpError, emptyScopeError,
-  findActiveJobId, findActiveBookJobId,
+  findActiveJobId, findOccupyingJobId, findActiveBookJobId,
   createJob, updateJob, setJobModel, completeJob, failJob, cancelJob, isJobActive, throwIfCancelled, jobAbortSignal,
   EMBED_PROVIDER, EMBED_JOB_TYPES, STT_PROVIDER, STT_JOB_TYPES, NO_AI_JOB_TYPES,
   JOB_TYPE_LABELS, STATS_EXCLUDED_TYPES,

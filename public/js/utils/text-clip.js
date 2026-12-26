@@ -11,6 +11,7 @@
 export function clipText(s, max, { trimEnd = false } = {}) {
   const t = String(s ?? '').replace(/\s+/g, ' ').trim();
   if (t.length <= max) return t;
-  const head = t.slice(0, max - 1);
+  // Ein Schnitt mitten im Emoji hinterliesse ein halbes Zeichen: ganz weglassen.
+  const head = t.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '');
   return `${trimEnd ? head.trimEnd() : head}…`;
 }

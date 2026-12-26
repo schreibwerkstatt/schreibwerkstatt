@@ -67,12 +67,18 @@
               <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.layout.mirrorMargins') })"
                    x-modelable="value" x-model="activeProfile.config.layout.mirrorMargins"></div>
               <p class="card-form-field-note" x-text="$app.t('pdfExport.layout.mirrorMarginsHint')"></p>
+              <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.layout.justify') })"
+                   x-modelable="value" x-model="activeProfile.config.layout.justify"></div>
+              <p class="card-form-field-note" x-text="$app.t('pdfExport.layout.justifyHint')"></p>
               <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.layout.hyphenate') })"
                    x-modelable="value" x-model="activeProfile.config.layout.hyphenate"></div>
               <p class="card-form-field-note" x-text="$app.t('pdfExport.layout.hyphenateHint')"></p>
               <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.layout.widowOrphan') })"
                    x-modelable="value" x-model="activeProfile.config.layout.widowOrphanControl"></div>
               <p class="card-form-field-note" x-text="$app.t('pdfExport.layout.widowOrphanHint')"></p>
+              <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.layout.breaksAsParagraphs') })"
+                   x-modelable="value" x-model="activeProfile.config.layout.breaksAsParagraphs"></div>
+              <p class="card-form-field-note" x-text="$app.t('pdfExport.layout.breaksAsParagraphsHint')"></p>
             </div>
           </div>
 

@@ -14,7 +14,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { loadBundle, provides, requiredBridge, KINDS } = require('../../scripts/client-surface');
+const { loadBundle, provides, contactPoints, requiredBridge, KINDS } = require('../../scripts/client-surface');
 const { EDITOR_API } = require('../../lib/client-contract');
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -67,4 +67,37 @@ test('Interna in Client-Benutzung nur aus der Schuldenliste', () => {
   const internal = Object.keys(surface.surface.members).filter((n) => n.startsWith('_'));
   const fresh = internal.filter((n) => !INTERNAL_IN_USE.has(n));
   assert.deepEqual(fresh, [], 'Ein Client greift auf ein `_`-Internum zu — öffentliche Handle-API anbieten (editor-api.d.ts) statt es zu deklarieren');
+});
+
+// Ein Client bindet das Handle oft an einen kurzen Namen (`const h = window.__swHandle`).
+// Ohne diese Zugriffe fehlt die Kontaktstelle in der Fläche, und ein Bruch bliebe still.
+const membersOf = (js) => contactPoints([{
+  file: 'host.html', web: js.split('\n').map((text, i) => ({ text, n: i + 1 })), code: [],
+}]).filter((c) => c.kind === 'members');
+
+test('Handle-Zugriffe über einen Alias zählen als Kontaktstelle', () => {
+  const found = membersOf(`function a(html) {
+  const h = window.__swHandle;
+  if (typeof h.replaceContent === 'function') h.replaceContent(html);
+  h?.insertHr();
+}
+function b() {
+  let s = window.__standalone?.controller;
+  s.quickSave();
+}`);
+  assert.deepEqual(found.map((c) => [c.name, c.at]).filter(([n]) => n !== 'controller').sort(),
+    [['insertHr', 'host.html:4'], ['quickSave', 'host.html:8'], ['replaceContent', 'host.html:3']]);
+});
+
+test('Ein Alias gilt nur in seinem Block und nur für das Handle selbst', () => {
+  const found = membersOf(`function a() {
+  const h = window.__swHandle;
+  h.insertHr();
+}
+function b(h) { h.fremd(); obj.h.fremd2(); }
+function c() {
+  const r = window.__swHandle.save();
+  r.then(() => {});
+}`);
+  assert.deepEqual(found.map((c) => c.name).sort(), ['insertHr', 'save']);
 });

@@ -36,6 +36,7 @@ globalThis.DOMParser = StubDOMParser;
 const {
   stripLektoratMarks,
   normalizeForCompare,
+  serverEquivalentForm,
   normalizeEditorBlocks,
 } = await import('../../public/js/editor/shared/html-clean.js');
 const { buildSavePayload, isNoChange } = await import('../../public/js/editor/shared/save-pipeline.js');
@@ -314,3 +315,25 @@ test('isNoChange: URL in <pre> verlinkt der Server nicht — ein Link dort ist e
   const saved = cleanPageHtml('<pre>https://example.com</pre>');
   assert.equal(isNoChange('<pre><a href="https://example.com">https://example.com</a></pre>', saved), false);
 });
+
+// ────────── serverEquivalentForm: Laufzeit und Rand-Trim ──────────
+
+test('serverEquivalentForm: trimmt Rand-Leerraum inkl. NBSP je Block, Mitte bleibt', () => {
+  assert.equal(serverEquivalentForm('<p>\u00a0 a  b \u00a0</p>'), '<p>a  b</p>');
+  assert.equal(serverEquivalentForm('<div><blockquote> x <b> y </b></blockquote> z </div>'),
+    '<div><blockquote>x <b> y</b></blockquote> z</div>');
+  assert.equal(serverEquivalentForm('<ul><li> a<ul><li>b </li></ul></li></ul>'), '<ul><li>a<ul><li>b</li></ul></li></ul>');
+});
+
+// Beide Formen laufen bei jedem Dirty-Check; quadratischer Aufwand friert den Tab ein.
+for (const [name, html] of [
+  ['tief verschachtelte Blöcke', '<div>'.repeat(8000) + '<br>' + '</div>'.repeat(8000)],
+  ['langer Leerraum mitten im Text', `<p>a${' '.repeat(100000)}b</p>`],
+]) {
+  test(`serverEquivalentForm: ${name} bleibt schnell`, () => {
+    const start = process.hrtime.bigint();
+    serverEquivalentForm(html);
+    const ms = Number(process.hrtime.bigint() - start) / 1e6;
+    assert.ok(ms < 1500, `${Math.round(ms)} ms`);
+  });
+}

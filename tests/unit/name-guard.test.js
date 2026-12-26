@@ -112,3 +112,11 @@ test('detectNameVariants: leere Eingaben', () => {
   assert.deepEqual(detectNameVariants({ names: ['Stefan'], text: '' }).clusters, []);
   assert.deepEqual(detectNameVariants({}).clusters, []);
 });
+
+test('Possessiv mit Apostroph ist eine Beugung, keine Schreibvariante', () => {
+  const { clusters } = require('../../lib/name-guard').detectNameVariants({
+    names: ['Margaret', 'Buddenbrook'],
+    text: "Margaret kam. Margaret's Hut. Margaret’s Hut. Buddenbrook’s Haus. Buddenbrook. Margret ging.",
+  });
+  assert.deepEqual(clusters.flatMap(c => c.variants.map(v => v.form)), ['Margret']);
+});

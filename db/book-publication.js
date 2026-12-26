@@ -56,6 +56,8 @@ const _stmtGetCover = db.prepare('SELECT cover_image AS image, cover_mime AS mim
 const _stmtGetAuthorImage = db.prepare('SELECT author_image AS image, author_image_mime AS mime FROM book_publication WHERE book_id = ?');
 
 // Upsert nur der Metadaten-Spalten (BLOBs separat). updated_at immer mit.
+// `interior_page_setup` (Herkunft der gezählten Seitenzahl) fällt weg, sobald
+// die Zahl auf diesem Weg geändert wird — von Hand gesetzt gilt sie immer.
 // Column-Liste aus _META_COLS abgeleitet — kein Hand-Pflege-Drift bei neuen Feldern.
 const _stmtUpsertMeta = db.prepare(`
   INSERT INTO book_publication
@@ -64,6 +66,7 @@ const _stmtUpsertMeta = db.prepare(`
     (@book_id, ${_META_COLS.map(c => `@${c}`).join(', ')}, ${NOW_ISO_SQL}, ${NOW_ISO_SQL})
   ON CONFLICT(book_id) DO UPDATE SET
     ${_META_COLS.map(c => `${c} = @${c}`).join(', ')},
+    interior_page_setup = CASE WHEN interior_page_count IS @interior_page_count THEN interior_page_setup END,
     updated_at = ${NOW_ISO_SQL}
 `);
 
@@ -81,6 +84,9 @@ const _stmtClearAuthorImage = db.prepare(`UPDATE book_publication SET author_ima
 // Gezählte Innenteil-Seitenzahl (PDF-Export-Job) — nur diese Spalte, damit ein
 // Export keine anderen Felder auf den Stand von vor dem Lauf zurücksetzt.
 const _stmtSetInteriorPages = db.prepare(`UPDATE book_publication SET interior_page_count = ?, updated_at = ${NOW_ISO_SQL} WHERE book_id = ? AND interior_page_count IS NOT ?`);
+
+const _stmtSetInteriorSetup = db.prepare('UPDATE book_publication SET interior_page_setup = ? WHERE book_id = ?');
+const _stmtGetInteriorSetup = db.prepare('SELECT interior_page_setup AS setup FROM book_publication WHERE book_id = ?');
 
 // Liefert die validierten Metadaten (Defaults wenn keine Zeile). epub_justify
 // als bool, has_cover/has_author_image als Flags fuer die UI.
@@ -144,17 +150,24 @@ function getAuthorImage(bookId) {
   return r && r.image ? { image: r.image, mime: r.mime } : null;
 }
 
-/** Innenteil-Seitenzahl setzen (Zeile wird bei Bedarf angelegt). Liefert true,
- *  wenn sich der Wert geändert hat; ungültige Zahl → keine Änderung. */
-function setInteriorPageCount(bookId, n) {
+/** Innenteil-Seitenzahl setzen (Zeile wird bei Bedarf angelegt), dazu der
+ *  Fingerabdruck der Satz-Einstellungen, mit denen gezählt wurde
+ *  (lib/pdf-page-setup.js; null = unbekannt). Liefert true, wenn sich die Zahl
+ *  geändert hat; ungültige Zahl → keine Änderung. */
+function setInteriorPageCount(bookId, n, setup = null) {
   const v = interiorPageCount(n);
   if (v == null) return false;
   _stmtEnsureRow.run(parseInt(bookId));
-  return _stmtSetInteriorPages.run(v, parseInt(bookId), v).changes > 0;
+  const changed = _stmtSetInteriorPages.run(v, parseInt(bookId), v).changes > 0;
+  _stmtSetInteriorSetup.run(setup, parseInt(bookId));
+  return changed;
+}
+function getInteriorPageSetup(bookId) {
+  return _stmtGetInteriorSetup.get(parseInt(bookId))?.setup || null;
 }
 
 module.exports = {
-  getMeta, upsertMeta, patchMeta, setInteriorPageCount,
+  getMeta, upsertMeta, patchMeta, setInteriorPageCount, getInteriorPageSetup,
   setCover, clearCover, getCover,
   setAuthorImage, clearAuthorImage, getAuthorImage,
 };

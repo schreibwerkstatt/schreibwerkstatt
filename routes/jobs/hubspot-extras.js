@@ -12,9 +12,10 @@ const express = require('express');
 const { updateJob, completeJob, makeJobLogger } = require('./shared');
 const hubspot = require('../../db/hubspot');
 const hubspotProvider = require('../../lib/sync/providers/hubspot');
-const { isLivePost } = require('../../lib/sync/providers/hubspot/publish');
+const { isLivePost, isScheduledPost } = require('../../lib/sync/providers/hubspot/publish');
 const { hubspotContentHash } = require('../../lib/sync/providers/hubspot/meta');
 const { postUpdatedAt } = require('../../lib/hubspot-client');
+const { newer } = require('../../lib/blog-merge');
 const { codedError } = require('../../lib/sync/request');
 const { errorI18n } = require('../../lib/sync/error-keys');
 const { serializedSync, abortSignal, throwIfAborted, failSyncJob } = require('./sync/push');
@@ -28,27 +29,51 @@ function _stateOpts(body) {
   return STATE_ACTIONS.has(a) ? { mode: a } : false;
 }
 
-/** Live-Post zurueck in den Entwurf. Erfolg zaehlt erst, wenn der Post danach
- *  nicht mehr live ist — `PATCH state=DRAFT` ist in HubSpots Doku nicht
+const _goesOut = (post) => isLivePost(post) || isScheduledPost(post);
+
+/** Entwurf lesen; null, wenn er nicht lesbar ist (Abbruch wirft weiter). */
+async function _readDraft(client, postId) {
+  try { return await client.getPostDraft(postId); }
+  catch (e) {
+    if (e?.name === 'AbortError') throw e;
+    return null;
+  }
+}
+
+/** Entspricht der Entwurf dem Stand, den die App zuletzt gesehen hat? */
+function _draftSeen(link, draft) {
+  if (!link || !draft) return false;
+  const hash = hubspotContentHash(draft);
+  if (hash && link.content_hash) return hash === link.content_hash;
+  const stamp = postUpdatedAt(draft);
+  const seen = hubspotProvider.linkStamp(link);
+  return !!(stamp && seen) && !newer(stamp, seen);
+}
+
+/** Live- oder geplanter Post zurueck in den Entwurf. Erfolg zaehlt erst, wenn
+ *  der Post danach weder live noch geplant ist — `PATCH state=DRAFT` ist in HubSpots Doku nicht
  *  beschrieben, darum nachlesen statt der Antwort trauen. Liefert true, wenn
  *  zurueckgezogen wurde, false, wenn der Post schon Entwurf war. */
 async function _unpublish(client, pageId, postId) {
   const before = await client.getPost(postId);
-  if (!isLivePost(before)) {
+  if (!_goesOut(before)) {
     hubspot.refreshLinkMeta(pageId, { hubspotState: String(before?.state || 'DRAFT').toUpperCase() });
     return false;
   }
+  const draftBefore = await _readDraft(client, postId);
+  const unchanged = _draftSeen(hubspot.getLinkByPage(pageId), draftBefore);
   await client.patchPost(postId, { state: 'DRAFT' });
   const after = await client.getPost(postId);
-  if (isLivePost(after)) throw codedError('HUBSPOT_UNPUBLISH_NOT_APPLIED');
+  if (_goesOut(after)) throw codedError('HUBSPOT_UNPUBLISH_NOT_APPLIED');
   hubspot.refreshLinkMeta(pageId, { hubspotState: String(after?.state || 'DRAFT').toUpperCase() });
   // HubSpot setzt `updated` neu, der Inhalt bleibt: als gesehen merken, sonst
-  // meldete der naechste Push einen Konflikt.
-  try {
-    const draft = await client.getPostDraft(postId);
-    hubspot.setRemoteStamp(pageId, postUpdatedAt(draft), hubspotContentHash(draft) || null);
-  } catch (e) {
-    if (e?.name === 'AbortError') throw e;
+  // meldete der naechste Push einen Konflikt. Nur, wenn drueben niemand
+  // geschrieben hat — sonst holte der Pull die fremde Bearbeitung nie, und der
+  // naechste Push ueberschriebe sie ohne Konflikt.
+  if (unchanged) {
+    const draft = await _readDraft(client, postId);
+    const hash = hubspotContentHash(draft);
+    if (draft && hash === hubspotContentHash(draftBefore)) hubspot.setRemoteStamp(pageId, postUpdatedAt(draft), hash || null);
   }
   return true;
 }

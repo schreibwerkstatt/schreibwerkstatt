@@ -10,7 +10,7 @@
 //     Marker nach (gleiche Orts-Menge → früher kein Neuzeichnen).
 //   * Elternort-Vorschlag aus dem Namen übernehmen setzt `parent` am Server.
 const { test, expect } = require('../e2e/_helpers/fixtures');
-const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { bootApp, openFold, selectSeededBook } = require('./_helpers/app');
 
 const CARD = '.card--orte';
 const RUN = 'stk' + String(Date.now()).slice(-6);
@@ -101,7 +101,7 @@ test('geo-karte: Stapel, nur Gemeinde, Neuzeichnen nach Reload, Elternort-Vorsch
   // 6) Elternort-Vorschlag aus dem Namen: «Kirche Olten …» liegt in «Olten …».
   const parents = card.locator('.ort-map-parents');
   await expect(parents).toBeVisible();
-  await parents.locator('.collapsible-toggle').click();
+  await openFold(parents.locator('.collapsible-toggle'));
   const row = parents.locator('.ort-map-parent-row', { hasText: `Kirche Olten ${RUN}` });
   await expect(row).toContainText(`Olten ${RUN}`);
   await row.getByRole('button', { name: /^(Übernehmen|Accept)$/ }).click();

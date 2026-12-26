@@ -174,10 +174,14 @@
         "android",
         "mac"
       ],
+      "insertHr": [
+        "android"
+      ],
       "quickSave": [
         "mac"
       ],
       "replaceContent": [
+        "android",
         "mac"
       ],
       "save": [

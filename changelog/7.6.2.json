@@ -1,0 +1,111 @@
+{
+  "version": "7.6.2",
+  "date": "2026-12-26",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Einreichungen: Im Aktionsmenü zeigt «Verlauf» jeden Schritt einer Einreichung mit Datum. Statuswechsel stehen von selbst dort, du ergänzt, wann du nachgefasst oder Unterlagen nachgereicht hast.",
+      "en": "Submissions: “History” in the action menu shows every step of a submission with its date. Status changes appear by themselves, and you add when you followed up or handed in more material."
+    },
+    {
+      "kind": "neu",
+      "de": "Einreichungen haben jetzt Einsendeschluss, Link und E-Mail. Zwei Wochen vor Ablauf erinnern dich die Liste und die «Nächsten Schritte» in der Buchübersicht, ebenso ans Nachfassen.",
+      "en": "Submissions now have a deadline, a link and an email address. Two weeks before the deadline, the list and the “Next steps” in the book overview remind you, and they do the same for follow-ups."
+    },
+    {
+      "kind": "neu",
+      "de": "Einreichungen: «Wo einreichen?» übergibt dem Recherche-Chat eine fertige Frage nach Agenturen, Verlagen, Wettbewerben oder Stipendien. Seine Vorschläge bringen Frist, E-Mail und verlangte Unterlagen gleich mit.",
+      "en": "Submissions: “Where to submit?” hands the research chat a ready-made question about agencies, publishers, competitions or grants. Its suggestions now include the deadline, email address and required material."
+    },
+    {
+      "kind": "neu",
+      "de": "PDF-Export: drei neue Vorlagen für Kurzprosa, Tagebuch und Blog als Buch.",
+      "en": "PDF export: three new templates for short prose, diaries and a blog as a book."
+    },
+    {
+      "kind": "neu",
+      "de": "PDF-Export, Layout: Du kannst den Blocksatz ausschalten und einfache Zeilenumbrüche als eigene Absätze setzen lassen.",
+      "en": "PDF export, layout: you can turn off justified text and have simple line breaks set as separate paragraphs."
+    },
+    {
+      "kind": "verbessert",
+      "de": "PDF-Export: Hinweise nach dem Export nennen jetzt auch Kapitel ohne Text, doppelt nummerierte Kapitel und zu grobe Umschlagbilder. Beim Umschlag erfährst du, wenn die Rückenbreite nicht zum Innenteil passt.",
+      "en": "PDF export: the notes after an export now also list chapters without text, chapters numbered twice and cover images with too low a resolution. For the cover, you are told when the spine width does not match the interior."
+    },
+    {
+      "kind": "verbessert",
+      "de": "PDF-Export: Der Zeilenabstand der Vorlagen ist auf jede Schrift abgestimmt, und die geschätzte Seitenzahl liegt näher am fertigen Buch. Umschlagbilder behalten beim Hochladen mehr Auflösung.",
+      "en": "PDF export: line spacing in the templates is tuned to each font, and the estimated page count is closer to the finished book. Cover images keep more resolution when uploaded."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Unterlagen als ZIP: Ist an der Einreichung eine Fassung eingefroren, wählst du zwischen ihr und dem aktuellen Text. Der Entwurf fürs Anschreiben berücksichtigt nun auch deine Notizen zur Einreichung.",
+      "en": "Materials as ZIP: if a version is frozen with the submission, you choose between it and the current text. The cover letter draft now also takes your notes on the submission into account."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buch-Chat: Zitate in einer Antwort bekommen zuverlässiger eine Fussnote mit der Fundstelle, und Antworten mit Zitaten kommen schneller.",
+      "en": "Book chat: quotes in an answer more reliably get a footnote with their source, and answers with quotes arrive faster."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Brichst du eine laufende Aufgabe ab, zeigt die Liste «Wird abgebrochen …», bis sie wirklich zu Ende ist. Du kannst sie gleich neu starten, und Fehlermeldungen nennen den Grund klarer.",
+      "en": "When you cancel a running task, the list shows “Cancelling…” until it has really ended. You can restart it right away, and error messages state the reason more clearly."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Lange Bücher mit vielen Figuren und stark verschachtelte Texte werden beim Speichern und bei der Namensprüfung schneller verarbeitet.",
+      "en": "Long books with many characters and deeply nested texts are processed faster when saving and when checking names."
+    },
+    {
+      "kind": "behoben",
+      "de": "PDF-Export: Vorwort, Nachwort und andere Abschnitte ohne Kapitel standen ohne Titel im Buch. Er steht jetzt im PDF und in den Exporten als HTML, Markdown, Text und für Substack.",
+      "en": "PDF export: forewords, afterwords and other sections without a chapter appeared in the book without a title. The title now appears in the PDF and in the HTML, Markdown, text and Substack exports."
+    },
+    {
+      "kind": "behoben",
+      "de": "PDF-Export: Rechte Seiten tragen wieder durchgehend ungerade Seitenzahlen, auch nach Leerseiten. Der Kolumnentitel steht mittig, und in Tabellen überlappen keine Zeilen mehr.",
+      "en": "PDF export: right-hand pages carry odd page numbers throughout again, even after blank pages. The centred running header is truly centred, and lines in tables no longer overlap."
+    },
+    {
+      "kind": "behoben",
+      "de": "Einreichungen: Ein ungespeichertes Anschreiben ging verloren, wenn du die Karte mit «Zurück» verlassen hast. Jetzt wirst du gefragt, ob du es speichern willst.",
+      "en": "Submissions: an unsaved cover letter was lost when you left the card with “Back”. You are now asked whether to save it."
+    },
+    {
+      "kind": "behoben",
+      "de": "Einreichungen: Eine neue Antwort nach einer früheren bekommt ihr eigenes Datum. Eine am selben Tag zurückgenommene Antwort verfälscht die Antwortzeit nicht mehr.",
+      "en": "Submissions: a new reply after an earlier one gets its own date. A reply you take back on the same day no longer distorts the response time."
+    },
+    {
+      "kind": "behoben",
+      "de": "Namens-Wächter: «Namen prüfen» fand nie eine abweichende Schreibweise, auch wenn welche im Buch standen. Formen wie «Margaret’s» gelten nicht mehr als Tippfehler.",
+      "en": "Name guard: the check never found any variant spellings, even when the book contained some. Forms such as “Margaret’s” no longer count as typos."
+    },
+    {
+      "kind": "behoben",
+      "de": "WordPress: Beim Übertragen gingen verbundene Tabellenzellen, Fusszeilen von Tabellen und loser Text zwischen Absätzen verloren. In HubSpot klebten manchmal zwei Wörter zusammen.",
+      "en": "WordPress: merged table cells, table footers and loose text between paragraphs were lost during transfer. In HubSpot, two words sometimes ended up stuck together."
+    },
+    {
+      "kind": "behoben",
+      "de": "HubSpot: Auch ein geplanter Beitrag lässt sich nun zurückziehen. Wurde er in HubSpot inzwischen bearbeitet, bleibt diese Änderung erhalten.",
+      "en": "HubSpot: scheduled posts can now be withdrawn too. If a post has been edited in HubSpot in the meantime, that change is kept."
+    },
+    {
+      "kind": "behoben",
+      "de": "Bei einem Buch mit mehreren Mitarbeitenden zählte die App Figuren zu selten im Text, wenn beide dieselbe Figur angelegt hatten.",
+      "en": "In a book with several collaborators, the app counted characters too rarely in the text when both had created the same character."
+    },
+    {
+      "kind": "behoben",
+      "de": "Nach schlechter Verbindung konnten neu angelegte oder offline geänderte Kapitel und Abschnitte doppelt entstehen oder auf einen älteren Stand zurückfallen.",
+      "en": "After a poor connection, chapters and sections created or changed offline could appear twice or fall back to an older state."
+    },
+    {
+      "kind": "behoben",
+      "de": "Export-Karten für PDF, Word und E-Book: Scheiterte das Speichern oder Hochladen, passierte sichtbar nichts. Jetzt erscheint eine Meldung.",
+      "en": "Export cards for PDF, Word and e-book: when saving or uploading failed, nothing visible happened. A message now appears."
+    }
+  ]
+}

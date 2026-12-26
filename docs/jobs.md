@@ -18,7 +18,10 @@ queued → running → done | error | cancelled
   - Lokale Provider (Ollama-Mutex, openai-compat-Semaphor) serialisieren weiterhin pro **Call**: ein Chat in der Reserve wartet höchstens auf den gerade laufenden Call der Analyse, nicht auf den ganzen Job.
 - Cleanup: `_scheduleJobCleanup` löscht terminale Jobs nach 2 h aus `jobs`-Map und `runningJobs`-Map.
 - AbortController pro Job (`jobAbortControllers.get(id)`) — `cancelJob` triggert `.abort()`, KI-Calls hören via `signal`-Param.
-- **Abbruch ist terminal:** `cancelJob` auf einen laufenden Job setzt `job.cancelled` + `.abort()`. Erreicht der Job trotzdem `completeJob`, endet er als `cancelled` (über `failJob`), nicht als `done` — der User hat «Abbrechen» gesehen. Schleifen ohne eigenen `signal`-Weg (Importe) prüfen pro Element `throwIfCancelled(jobId)`. Ein Import, der im Modus `new-book` ein Buch angelegt hat, nimmt es bei Abbruch oder Fehler während der Anlage wieder zurück (`lib/book-create.js#discardImportedBook`); ist die Gliederung vollständig angelegt, nicht mehr.
+- **Abbruch ist terminal:** `cancelJob` auf einen laufenden Job setzt `job.cancelled` + `.abort()`. Erreicht der Job trotzdem `completeJob`, endet er als `cancelled` (über `failJob`), nicht als `done` — der User hat «Abbrechen» gesehen. Bis zu seinem Ende zeigen Job-Leiste und Karte `job.cancelling` («Wird abgebrochen …», `serialize.js#_liveStatus`). Schleifen ohne eigenen `signal`-Weg (Importe) prüfen pro Element `throwIfCancelled(jobId)`. Ein Import, der im Modus `new-book` ein Buch angelegt hat, nimmt es bei Abbruch oder Fehler während der Anlage wieder zurück (`lib/book-create.js#discardImportedBook`); ist die Gliederung vollständig angelegt, nicht mehr.
+- **Timeout ist kein Abbruch:** [lib/http-util.js](../lib/http-util.js) wirft einen Netz-Timeout als `AbortError` mit String-`code`; `failJob` verbucht ihn als `error` (`job.error.networkTimeout`), solange der User den Job nicht abgebrochen hat.
+- **Genau ein Ende:** `completeJob`/`failJob` auf einem beendeten Job werden ignoriert und geloggt. Kehrt die Job-Funktion zurück, ohne den Job zu beenden, verbucht ihn die Queue als `job.error.noResult` — `enqueueJob` braucht darum eine Funktion, die das Promise des Laufs **zurückgibt**.
+- **`DELETE /jobs/:id`:** beendeter eigener Job → `200 { ok, status }`, fremder oder unbekannter → `404`.
 - **Import-Puffer** ([lib/import-buffers.js](../lib/import-buffers.js)): `isLive: isJobActive` — Puffer eines Jobs, der nicht mehr wartet oder läuft (z.B. in der Warteschlange abgebrochen, Worker startet nie), zählen bei `admissionError` nicht mehr und werden entfernt.
 
 ## Job-Schema
@@ -62,7 +65,8 @@ Key: `${type}:${dedupId ?? bookId}:${userEmail}`.
 
 - Default-Dedup: ein Job pro (`type`, `bookId`, `userEmail`) gleichzeitig.
 - Pro-Entity: `dedupId` setzen für Sub-Targets (z.B. Lektorat pro `pageId`, Kapitel-Review pro `chapterId`).
-- `runningJobs` hält Einträge auch nach Abschluss bis `_scheduleJobCleanup` greift — `findActiveJobId` filtert auf `status in ('queued','running')`.
+- `findActiveJobId` = Dedup eines neuen Starts: wartende und laufende Jobs, **ohne** abgebrochene, die noch auslaufen. Ein Neustart nach «Abbrechen» ist damit ein eigener Job; die Queue startet ihn erst, wenn die Funktion des Vorgängers mit demselben Schlüssel durch ist (`queue.js`, `_runningKeys`) — zwei Läufe desselben Schlüssels überlappen nie.
+- `findOccupyingJobId` = Sperre, zählt auslaufende Jobs mit, weil sie bis zu ihrem Ende schreiben können: Vorbedingungen gegen einen **anderen** Job-Typ (Komplettanalyse ↔ Prüf-Jobs), die Chats und `GET /jobs/active`.
 - **Pro Buch statt pro User:** Jobs, die geteilte Buch-Ressourcen schreiben, dedupen zusätzlich buchweit. Import und Pull der Blog-Syncs (WordPress `blog-import`/`blog-pull`, HubSpot `hubspot-import`; [routes/jobs/sync/routes.js](../routes/jobs/sync/routes.js)#`activeBookJob`): läuft für das Buch schon einer davon (egal von wem), antwortet die Route `409 BLOG_SYNC_RUNNING` bzw. `409 HUBSPOT_SYNC_RUNNING` — die fremde Job-ID taugt nicht, weil `GET /jobs/:id` nur eigene Jobs zeigt.
 - **Dedup pro Auswahl:** Push-Jobs der Blog-Syncs dedupen über `createJob(…, dedupId)` mit `<book>:<sortierte page_ids>` — ein Push für **andere** Abschnitte ist ein eigener Job, nicht der laufende.
 - **Job-Log-Puffer** ([lib/job-log-buffer.js](../lib/job-log-buffer.js)): `createJob` öffnet ihn, `completeJob`/`failJob`/`cancelJob` räumen ihn. Log-Zeilen mit der jobId eines beendeten Jobs (Fire-and-forget-Nachlauf mit geerbtem ALS-Context) werden verworfen; offene Puffer sind gedeckelt.
@@ -97,7 +101,7 @@ Client: [public/js/event-stream.js](../public/js/event-stream.js), eine EventSou
 ## Reconnect & Persistence-Lücke
 
 Server-Restart verliert In-Memory-Jobs; die Queue kennt kein Wieder-Einreihen. Beim Stopp ([lib/shutdown.js](../lib/shutdown.js)) startet die Queue nichts mehr (`stopQueue`), laufende Jobs bekommen 15 s zum Fertigwerden und werden danach wie ein User-Abbruch über ihren AbortController beendet (`cancelled`, `job_runs` abgeschlossen); Wartende und Abgebrochene startet niemand neu, die übrigen `job_runs` räumt `cleanupStuckJobRuns` beim Boot auf. Mitigation:
-- `localStorage` per Card hält `lsKey: jobId` während der Job läuft. Bei `onNotFound` (404/403) → cleanup.
+- `localStorage` per Card hält `lsKey: jobId` während der Job läuft. Bei `onNotFound` (404/403) → cleanup. Nach dem Neuladen nimmt `_reconnectJob` wartende und laufende Jobs wieder auf; der Schlüssel fällt nur bei 403/404 oder beendetem Job, nicht bei Netzfehler oder 5xx.
 - `checkPendingJobs()` (Root, [public/js/app/app-jobs-core.js](../public/js/app/app-jobs-core.js)) liest `/jobs/queue` beim Login und dispatched `job:reconnect` `{ type, jobId, job, extra? }` → Karten übernehmen Loading-State + starten Polling.
 
 ## Events am `window`

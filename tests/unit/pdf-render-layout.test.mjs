@@ -234,3 +234,27 @@ test('Schrift-Fallback: nicht verfuegbares Gewicht rendert und wird gemeldet', a
   assert.equal(fb.requested, 'Lora 900 normal');
   assert.match(fb.used, /^Lora 700 normal$/);
 });
+
+// ── Kopfzeile: Mitte weicht langen Raendern aus ───────────────────────────────
+
+test('Kopfzeile: der Mittelteil ueberlappt einen langen linken Teil nicht', async () => {
+  const cfg = cfgBase();
+  cfg.layout.headerLeft = 'LINKS '.repeat(10).trim();
+  cfg.layout.headerCenter = 'MITTE';
+  cfg.layout.headerRight = '';
+  cfg.layout.showHeaderOnChapterStart = true;
+  const buf = await renderPdfBuffer({ book, groups: groupsOf(`<p>${text(40)}</p>`), profile: { config: cfg }, coverBuf: null, scope: 'chapter', meta: {} });
+  const { getDocumentProxy } = await import('unpdf');
+  const doc = await getDocumentProxy(new Uint8Array(buf));
+  let checked = 0;
+  for (let p = 1; p <= doc.numPages; p++) {
+    const { items } = await (await doc.getPage(p)).getTextContent();
+    const l = items.filter(i => /LINKS/.test(i.str)).pop();
+    const m = items.find(i => /MITTE/.test(i.str));
+    if (!l || !m) continue;
+    checked++;
+    assert.ok(m.transform[4] >= l.transform[4] + l.width, `Mitte beginnt bei ${m.transform[4].toFixed(1)}, links endet bei ${(l.transform[4] + l.width).toFixed(1)}`);
+    assert.equal(m.str.trim(), 'MITTE', 'nicht gekuerzt');
+  }
+  assert.ok(checked >= 1);
+});

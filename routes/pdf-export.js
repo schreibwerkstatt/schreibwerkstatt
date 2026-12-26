@@ -14,7 +14,7 @@ const {
   setPdfExportProfileDefault,
 } = require('../db/schema');
 const { defaultConfig, validateConfig } = require('../lib/pdf-export-defaults');
-const { prepareCover, MAX_INPUT_BYTES, MAX_INPUT_PIXELS } = require('../lib/cover-prepare');
+const { preparePrintCover, MAX_INPUT_BYTES, MAX_INPUT_PIXELS } = require('../lib/cover-prepare');
 const { listFonts, isAllowed: isFontAllowed, fetchFont, findDisallowedFont } = require('../lib/font-fetch');
 const logger = require('../logger');
 const { mountProfileRoutes } = require('./export-profiles');
@@ -67,7 +67,7 @@ const { loadOwned } = mountProfileRoutes(router, {
 // für das separate Umschlag-PDF (Phase 4).
 
 // ── Umschlag-Rückseiten- und Buchrückenbild (separates Cover-PDF) ────────────
-// Identische sharp-Härtung wie Cover (prepareCover). Das Buchrückenbild erlaubt
+// Identische sharp-Härtung wie Cover (preparePrintCover). Das Buchrückenbild erlaubt
 // ein durchgehendes Motiv als Front/Rücken/Rückseite-Panels.
 function mountProfileImage(path, { set, clear, get, emptyCode, invalidCode, missingCode }) {
   router.post(`/profiles/:id/${path}`, rawCoverBody, async (req, res) => {
@@ -78,7 +78,7 @@ function mountProfileImage(path, { set, clear, get, emptyCode, invalidCode, miss
     }
     let prepared;
     try {
-      prepared = await prepareCover(req.body);
+      prepared = await preparePrintCover(req.body);
     } catch (e) {
       return _imageErrorResponse(res, invalidCode, e);
     }

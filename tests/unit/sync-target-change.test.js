@@ -80,3 +80,13 @@ test('HubSpot-Link: Konfliktstatus, Aufloesung und Push setzen das Sync-Modell w
   assert.equal(l.hubspot_updated_at, '2025-04-01T00:00:00Z');
   assert.throws(() => hubspot.setConflictState(page.id, 'bogus'));
 });
+
+test('HubSpot: Zielwechsel setzt auch «zuletzt geholt» und «Aufrufzahlen» zurück', () => {
+  const hubspot = require('../../db/hubspot');
+  const c = hubspot.getConnection(8802);
+  hubspot.touchPull(c.id);
+  hubspot.touchStats(c.id);
+  const moved = hubspot.upsertConnection({ bookId: 8802, token: 't', blogId: '99', authorId: 'b', portalId: '77' });
+  assert.equal(moved.targetChanged, true);
+  assert.deepEqual([moved.lastPullAt, moved.lastStatsAt], [null, null]);
+});

@@ -5,7 +5,7 @@
 const { resolvePageBookId } = require('../../../lib/content-ownership');
 const contentStore = require('../../../lib/content-store');
 const { htmlToPlainText } = require('../../../lib/html-text');
-const { normalizeForQuoteMatch, quoteFoundIn, quoteParts } = require('../../../lib/quote-verify');
+const { literalMatches, normalizeForQuoteMatch, quoteFoundIn, quoteParts } = require('../../../lib/quote-verify');
 const { throwIfAborted } = require('../../../lib/abort.js');
 
 // Stimmt das Zitat, aber nicht die Position (Modell hat offset/length verzählt — der
@@ -78,23 +78,37 @@ function _relocate(text, quote, offset) {
   return null;
 }
 
+// Zitat ohne Position (der Regelfall: das Modell nennt nur Abschnitt und Wortlaut):
+// dieselbe Suche wie quote_passage, danach die tolerante für Auslassungen. Ohne
+// Mindestlänge — auch «Nein.» ist ein Zitat, wenn es im genannten Abschnitt steht.
+const SEARCH_MAX_CHARS = 800; // darüber kein RegExp (wie quote_passage)
+function _find(text, html, quote) {
+  const at = text.indexOf(quote);
+  if (at >= 0) return { offset: at, length: quote.length };
+  if (quote.length <= SEARCH_MAX_CHARS) {
+    const [hit] = literalMatches(quote, text, html);
+    if (hit) return { offset: hit.index, length: hit.length };
+  }
+  return _relocate(text, quote, 0);
+}
+
 // Zitate pro Antwort: mehr zeigt die Fussnoten-Liste nicht an (book-chat-agent.js
 // #_buildCitations), und jedes weitere kostet einen Seiten-Load.
 const MAX_FINAL_CITATIONS = 30;
 
 async function validateFinalAnswerCitations(zitate, ctx) {
   if (!Array.isArray(zitate) || !zitate.length) return [];
-  const cache = new Map(); // page_id → plain text
+  const cache = new Map(); // page_id → { text, html }
   const out = [];
   for (const z of zitate.slice(0, MAX_FINAL_CITATIONS)) {
     const pageId = z?.page_id;
     const offset = z?.offset;
     const length = z?.length;
     const quote  = typeof z?.quote === 'string' ? z.quote : null;
+    const hasPosition = Number.isInteger(offset) && Number.isInteger(length);
     // length ≤ 0 ohne Zitattext ergäbe eine leere, «gültige» Fussnote. Mit Zitattext
     // versucht die Neu-Verankerung unten, die richtige Länge zu finden.
-    if (!Number.isInteger(pageId) || !Number.isInteger(offset) || !Number.isInteger(length)
-      || (length <= 0 && !quote)) {
+    if (!Number.isInteger(pageId) || !(hasPosition ? length > 0 || quote : quote?.trim())) {
       out.push({ page_id: pageId ?? null, valid: false, reason: 'bad_shape' });
       continue;
     }
@@ -103,16 +117,24 @@ async function validateFinalAnswerCitations(zitate, ctx) {
       out.push({ page_id: pageId, valid: false, reason: 'page_not_in_book' });
       continue;
     }
-    let text = cache.get(pageId);
-    if (text == null) {
+    let page = cache.get(pageId);
+    if (!page) {
       try {
         const pd = await contentStore.loadPage(pageId);
-        text = htmlToPlainText(pd.html || '');
-        cache.set(pageId, text);
+        page = { text: htmlToPlainText(pd.html || ''), html: pd.html || '' };
+        cache.set(pageId, page);
       } catch (e) {
         out.push({ page_id: pageId, valid: false, reason: `load_failed: ${e.message}` });
         continue;
       }
+    }
+    const { text, html } = page;
+    if (!hasPosition) {
+      const found = _find(text, html, quote.trim());
+      out.push(found
+        ? { page_id: pageId, offset: found.offset, length: found.length, valid: true }
+        : { page_id: pageId, valid: false, reason: 'quote_mismatch', expected: quote });
+      continue;
     }
     const inRange = offset >= 0 && offset + length <= text.length;
     const actual = inRange ? text.slice(offset, offset + length) : null;

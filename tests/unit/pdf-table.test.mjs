@@ -16,7 +16,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { renderTable, computeColWidths, normalizeTableConfig, MIN_COL_PT } = require('../../lib/pdf-render/table.js');
+const { renderTable, computeColWidths, normalizeTableConfig, _wrapCell, MIN_COL_PT } = require('../../lib/pdf-render/table.js');
 
 const CHAR_PT = 5;
 
@@ -271,4 +271,43 @@ test('Tabelle ohne Kopfzeile rendert ihre Daten', () => {
 test('leere Tabelle bringt den Renderer nicht um', () => {
   const doc = stubDoc({ height: 400 });
   assert.doesNotThrow(() => renderTable(doc, { kind: 'table', caption: [], align: [], header: null, rows: [] }, CTX()));
+});
+
+// ── Messen = Zeichnen ───────────────────────────────────────────────────────
+
+// Stub, dessen fette Schrift doppelt so breit laeuft: nur so faellt auf, wenn
+// eine Zelle in einer anderen Schrift gemessen als gezeichnet wird.
+function boldWideDoc(opts) {
+  const doc = stubDoc(opts);
+  let key = '';
+  doc._registeredFonts = { body: {}, 'body-bold': {}, 'body-italic': {}, 'body-bolditalic': {} };
+  doc.font = (k) => { key = String(k); return doc; };
+  doc.widthOfString = (s) => String(s).length * CHAR_PT * (/bold/.test(key) ? 2 : 1);
+  return doc;
+}
+
+test('Kopfzeile wird fett gemessen, wie sie gezeichnet wird — kein Ueberhang in die Nachbarspalte', () => {
+  const doc = boldWideDoc();
+  renderTable(doc, tbl({
+    align: ['left', 'left'],
+    header: [runs('Betrag gesamt'), runs('X')],
+    rows: [[runs('1'), runs('zzzzzzzzzz zzzzzzzzzz zzzzzzzzzz zzzzzzzzzz zzzzzzzzzz zzzzzzzzzz')]],
+  }), CTX());
+  const xCol2 = doc.calls.text.find(c => c.t === 'X').x;
+  for (const w of ['Betrag', 'gesamt']) {
+    const c = doc.calls.text.find(t => t.t === w);
+    assert.ok(c.x + w.length * CHAR_PT * 2 <= xCol2, `«${w}» endet bei ${c.x + w.length * CHAR_PT * 2}, Spalte 2 beginnt bei ${xCol2}`);
+  }
+});
+
+test('Satzzeichen und Notenziffer nach einem Stilwechsel bleiben am Wort', () => {
+  const doc = stubDoc();
+  const lines = _wrapCell(doc, [{ text: 'aaaa ' }, { text: 'bbbb', bold: true }, { text: '. ccc' }], 9 * CHAR_PT, 10, 'body');
+  assert.deepEqual(lines.map(l => l.map(w => w.text).join('')), ['aaaa', 'bbbb. ccc']);
+});
+
+test('Wortgruppe, die allein breiter als die Spalte ist, darf am Stilwechsel brechen', () => {
+  const doc = stubDoc();
+  const lines = _wrapCell(doc, [{ text: 'aaaaaa' }, { text: 'bbbbbb', bold: true }], 7 * CHAR_PT, 10, 'body');
+  assert.deepEqual(lines.map(l => l.map(w => w.text).join('')), ['aaaaaa', 'bbbbbb']);
 });

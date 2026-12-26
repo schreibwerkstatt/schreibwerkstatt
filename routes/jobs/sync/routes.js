@@ -94,8 +94,9 @@ function mountSyncJobRoute(router, provider, spec) {
       publish = (spec.parseOpts || _publishOpts)(req.body);
       if (publish === false) return res.status(400).json({ error_code: spec.optsInvalidCode || `${P}_PUBLISH_INVALID` });
       // Der Modus gehoert zum Dedup: ein „veroeffentlichen" waehrend eines
-      // laufenden reinen Pushs derselben Abschnitte ist ein eigener Auftrag.
-      dedupId = `${bookId}:${pageIds.join(',')}${publish ? `:${publish.mode}` : ''}`;
+      // laufenden reinen Pushs derselben Abschnitte ist ein eigener Auftrag,
+      // eine Planung auf einen anderen Termin ebenso.
+      dedupId = `${bookId}:${pageIds.join(',')}${publish ? `:${publish.mode}${publish.at ? `:${publish.at}` : ''}` : ''}`;
     }
     const existing = findActiveJobId(spec.type, dedupId ?? bookId, userEmail);
     if (existing) return res.json({ jobId: existing, existing: true });

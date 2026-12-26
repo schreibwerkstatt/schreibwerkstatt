@@ -3,7 +3,7 @@
 // Null-Sink-Garantie.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sortRows } from '../../public/js/sortable-table.js';
+import { registerSortableTable, sortRows } from '../../public/js/sortable-table.js';
 
 test('sortRows: string asc via localeCompare', () => {
   const rows = [{ name: 'Zebra' }, { name: 'apfel' }, { name: 'Bär' }];
@@ -94,4 +94,20 @@ test('windowRows: kürzt auf das Fenster, kurze Listen bleiben dieselbe Referenz
   assert.deepEqual(windowRows(rows, 3).map(r => r.i), [0, 1, 2]);
   assert.equal(windowRows(rows, 5), rows);
   assert.equal(windowRows(rows, 10), rows);
+});
+
+// Komponente ohne Browser: Alpine.data-Factory abgreifen und die Getter lesen.
+test('sortedAll: In-place-Änderung der Quelle (splice/push) verwirft den Sortier-Cache', () => {
+  const prev = globalThis.window;
+  let factory;
+  globalThis.window = { Alpine: { data: (_n, f) => { factory = f; } } };
+  try { registerSortableTable(); } finally { globalThis.window = prev; }
+  const list = [{ email: 'b', role: 'user' }, { email: 'a', role: 'user' }];
+  const table = factory({ rows: () => list, defaultKey: 'email' });
+  assert.deepEqual(table.sorted.map(r => r.role), ['user', 'user']);
+  assert.equal(table.sortedAll, table.sortedAll, 'unverändert: derselbe Cache');
+  list.splice(1, 1, { email: 'a', role: 'admin' });
+  assert.deepEqual(table.sorted.map(r => r.role), ['admin', 'user']);
+  list.push({ email: 'c', role: 'user' });
+  assert.deepEqual(table.sorted.map(r => r.email), ['a', 'b', 'c']);
 });

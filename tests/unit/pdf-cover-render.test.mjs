@@ -230,3 +230,29 @@ test('Umschlag: fehlende Seitenzahl/Rückentext (nicht im Profil) → Rücken 0,
   assert.ok(Math.abs(mediaBox(buf)[2] - 2 * trimW) < 0.5);
   assert.equal(computeSpineMm({ pageCount: null, paperBulkMmPer1000: 80 }), 0);
 });
+
+test('Umschlag und Innen-Cover melden zu niedrig aufgelöste Bilder nach Druckgrösse', async () => {
+  const { default: sharp } = await import('sharp');
+  const img = (w, h) => sharp({ create: { width: w, height: h, channels: 3, background: '#336699' } }).jpeg().toBuffer();
+  const cfg = coverCfg({});
+  cfg.layout.pageSize = 'A5';
+  cfg.print.bleedMm = 0;
+  cfg.print.dpiWarnThreshold = 300;
+  const small = await img(1024, 1448);  // A5: 148 mm breit → 176 dpi
+  const large = await img(1760, 2500);  // → 302 dpi
+  const meta = {};
+  await renderCoverBuffer({ book, profile: { config: cfg }, frontImageBuf: small, backImageBuf: large, lang: 'de', meta });
+  assert.equal(meta.dpiWarnings.length, 1);
+  assert.equal(meta.dpiWarnings[0].role, 'front');
+  assert.ok(Math.abs(meta.dpiWarnings[0].dpi - 176) <= 1, `dpi ${meta.dpiWarnings[0].dpi}`);
+
+  const { renderPdfBuffer } = await import('../../lib/pdf-render/index.js');
+  const icfg = defaultConfig();
+  icfg.layout.pageSize = 'A5';
+  icfg.cover.enabled = true;
+  icfg.print.dpiWarnThreshold = 300;
+  const groups = [{ chapter: { id: 1, name: 'A' }, pages: [{ p: { id: 1, name: 'A' }, pd: { html: '<p>Text.</p>' } }] }];
+  const im = {};
+  await renderPdfBuffer({ book, groups, profile: { config: icfg }, coverBuf: small, scope: 'book', meta: im });
+  assert.deepEqual(im.dpiWarnings.map(d => d.role), ['front']);
+});

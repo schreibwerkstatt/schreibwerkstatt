@@ -84,11 +84,10 @@ export function formatLastRun(isoStr, t, uiLocale) {
   if (!isoStr) return '';
   const d = new Date(isoStr);
   if (isNaN(d.getTime())) return '';
-  const tag = localeTag(uiLocale);
-  const time = d.toLocaleTimeString(tag, tzOpts({ hour: '2-digit', minute: '2-digit' }));
+  const time = dateTimeFormat(uiLocale, { hour: '2-digit', minute: '2-digit' }).format(d);
   const diffDays = localDayDiff(d);
   if (diffDays < 7) return t('job.lastRun.rel', { rel: relativeDay(diffDays, uiLocale), time });
-  const date = d.toLocaleDateString(tag, tzOpts({ day: '2-digit', month: '2-digit' }));
+  const date = dateTimeFormat(uiLocale, { day: '2-digit', month: '2-digit' }).format(d);
   return t('job.lastRun.dateAt', { date, time });
 }
 
@@ -122,8 +121,17 @@ export function formatRelativeShort(isoStr, uiLocale) {
 //
 // 'en-CA' liefert Format YYYY-MM-DD, ist sortier-tauglich, immutable per ECMA-402.
 // timeZone ist die app-weite appTimezone (matcht Server-Datums-Buckets).
+// Der Formatter ist je Zone gecacht: die Seitenleiste ruft das pro Abschnitt auf,
+// und `toLocaleDateString` baut ihn jedes Mal neu.
+let _dayFormat = null;
+let _dayFormatTz = '';
 export function localIsoDate(d = new Date()) {
-  return d.toLocaleDateString('en-CA', { timeZone: appTimezone });
+  if (Number.isNaN(d.getTime())) return 'Invalid Date';
+  if (_dayFormatTz !== appTimezone) {
+    _dayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: appTimezone });
+    _dayFormatTz = appTimezone;
+  }
+  return _dayFormat.format(d);
 }
 
 // Kalendertage zwischen `then` und `now` in appTimezone (nicht Browser-TZ):

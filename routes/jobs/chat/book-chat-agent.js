@@ -12,6 +12,7 @@ const { isTagebuchBook } = require('../../../lib/buchtyp');
 const { getPrompts, getBookPrompts, getFiguren, getLatestReview } = require('../shared');
 const { executeTool, validateFinalAnswerCitations } = require('../chat-tools');
 const { MAX_FINAL_CITATIONS } = require('../chat-tools/citations');
+const { citationsFromAnswer } = require('../chat-tools/answer-citations');
 const { makeAgenticChatJob, recordFinalAnswer } = require('../agentic-chat');
 const { prepareChatTools } = require('../chat-tools/select');
 const { maxToolIterFor, agentLimits } = require('../agentic-chat/limits');
@@ -158,17 +159,35 @@ const AGENT_FIGUREN_MAX_CHARS    = 48000;
 const FULL_RETRY_STOPS = new Set(['input_cap', 'max_iter']);
 const AGENT_WELTFAKTEN_MAX_CHARS = 24000;
 
+// Antwort ohne `zitate` (v.a. Prosa-Abschluss ohne final_answer): Belege aus den
+// Zitaten im Text. Nicht-fatal — die fertige Antwort geht vor.
+async function _answerCitations(antwort, toolLog, ctx, logger) {
+  if (ctx.citations?.length || !antwort) return ctx.citations;
+  try {
+    const found = await citationsFromAnswer(antwort, {
+      bookId: ctx.bookId, toolLog, preContextPageIds: ctx.preContextPageIds, jobSignal: ctx.jobSignal,
+    });
+    if (found.length) logger?.info?.(`Antwort ohne zitate: ${found.length} Beleg(e) aus dem Text ergänzt.`);
+    return _buildCitations(found, found.map(() => ({ valid: true })), ctx.bookId);
+  } catch (e) {
+    if (e.name === 'AbortError') throw e;
+    logger?.warn?.(`Belege aus dem Antworttext fehlgeschlagen: ${e.message}`);
+    return null;
+  }
+}
+
 // context_info einer agentischen Antwort. Async: «Nochmals mit ganzem Buch» misst den
 // Buchumfang nur nach einem Deckel-Abbruch (FULL_RETRY_STOPS) — nur dort zeigt die
 // Karte den Knopf, jede andere Antwort spart sich die Messung.
-async function _bookChatContextInfo({ toolLog, rounds, ctx, stopReason, costUsd }) {
+async function _bookChatContextInfo({ toolLog, rounds, ctx, stopReason, costUsd, antwort, logger }) {
+  const citations = await _answerCitations(antwort, toolLog, ctx, logger);
   return {
     mode: 'agent',
     tool_calls: toolLog,
     iterations: rounds,
     ...(stopReason ? { stop_reason: stopReason } : {}),
     ...(costUsd > 0 ? { cost_usd: Math.round(costUsd * 10000) / 10000 } : {}),
-    ...(ctx.citations?.length ? { citations: ctx.citations } : {}),
+    ...(citations?.length ? { citations } : {}),
     ...(ctx.recherche ? { recherche_hinweis: true, recherche_frage: ctx.recherche.frage } : {}),
     ...(ctx.proposals?.length ? { proposals: ctx.proposals } : {}),
     ...(ctx.toolSet ? { tool_set: ctx.toolSet, tools_offered: ctx.toolsOffered } : {}),
@@ -305,6 +324,8 @@ const runBookChatJobAgent = makeAgenticChatJob({
         preContext: preContext
           ? { count: preContext.hits.length, chars: preContext.chars }
           : null,
+        // Abschnitte des Erst-Kontexts: Suchraum für Belege aus dem Antworttext.
+        preContextPageIds: (preContext?.hits || []).filter(h => h.kind === 'page').map(h => h.entity_id),
         // «Nochmals mit ganzem Buch» prüft buildContextInfo erst nach dem Lauf und nur
         // nach einem Deckel-Abbruch — nur dann bietet die Karte den Knopf an.
         fullCheck: { bookId: session.book_id, userEmail, aiCfg, messageLen: message.length },

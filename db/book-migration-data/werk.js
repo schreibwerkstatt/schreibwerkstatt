@@ -31,7 +31,7 @@ const { db } = require('../connection');
 // Reihenfolge = Abhängigkeitsfolge (Eltern vor Kindern).
 const WERK_TABLES = [
   // Publikation + Ausgabe (Einreichungen: ihre Fassung reist nicht mit → snapshot_id NULL)
-  'book_publication', 'docx_export_profile', 'pdf_export_profile', 'book_submissions',
+  'book_publication', 'docx_export_profile', 'pdf_export_profile', 'book_submissions', 'book_submission_events',
   // Katalog-Ergänzungen
   'figure_aliases', 'location_aliases',
   // Figuren-Werkstatt, Plot, Motive

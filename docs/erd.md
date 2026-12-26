@@ -1,6 +1,6 @@
 # ERD — schreibwerkstatt
 
-Stand: Schema-Version 418, 211 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
+Stand: Schema-Version 421, 212 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
 
 Quelle: Squashed-Schema-Snapshot in [db/squashed-schema.js](../db/squashed-schema.js) (regeneriert via `npm run squash:regen`) + [db/migrations.js](../db/migrations.js). Drift gegen die Legacy-Migration-Kette ist durch [tests/unit/squash-drift.test.mjs](../tests/unit/squash-drift.test.mjs) gegated. Mermaid-Diagramme — in VSCode mit „Markdown Preview Mermaid Support" (oder GitHub) direkt sichtbar.
 
@@ -904,6 +904,8 @@ erDiagram
   books     ||--o{ book_snapshots : has
   books     ||--o{ book_submissions : has
   book_snapshots |o--o{ book_submissions : "froze text of"
+  book_submissions ||--o{ book_submission_events : "history"
+  book_snapshots |o--o{ book_submission_events : "froze text of"
   books     ||--o{ name_guard_ignores : has
   books             ||--o{ research_items      : has
   research_items    ||--o{ research_item_tags  : tagged
@@ -1867,8 +1869,20 @@ erDiagram
     TEXT    cover_letter "Anschreiben an diesen Empfänger (KI-Entwurf/Autorfassung)"
     TEXT    leseprobe_unit "chapters|normseiten, verlangte Leseprobe (Mig 412, NULL = keine Vorgabe)"
     INTEGER leseprobe_n  "1–5000, Umfang der verlangten Leseprobe"
+    TEXT    deadline_on  "Einsendeschluss, Kalendertag YYYY-MM-DD"
+    TEXT    url          "Ausschreibung/Einsendebedingungen (http/https)"
+    TEXT    email        "Einsendeadresse"
     TEXT    created_at
     TEXT    updated_at
+  }
+  book_submission_events {
+    INTEGER id            PK
+    INTEGER submission_id FK "book_submissions, ON DELETE CASCADE"
+    TEXT    kind          "Status der Einreichung oder nachgefasst|nachgereicht|notiz"
+    TEXT    on_date       "Kalendertag YYYY-MM-DD"
+    TEXT    note
+    INTEGER snapshot_id   FK "book_snapshots, ON DELETE SET NULL — Text, der bei diesem Schritt hinausging"
+    TEXT    created_at
   }
   book_exposes {
     INTEGER id             PK
@@ -2556,6 +2570,7 @@ erDiagram
     INTEGER epub_sub_title_rule "0|1"
     TEXT    epub_page_title_align "left|center"
     INTEGER interior_page_count "Innenteil-Seitenzahl (Rückenbreite, KDP-Bundsteg); Job setzt nach Ganzbuch-Export, NULL = ungezählt"
+    TEXT    interior_page_setup "Fingerabdruck der Satz-Einstellungen, mit denen interior_page_count gezählt wurde; NULL = unbekannt/von Hand"
     TEXT    spine_text "Rückentitel des Umschlags, leer = Buchtitel"
     TEXT    created_at
     TEXT    updated_at

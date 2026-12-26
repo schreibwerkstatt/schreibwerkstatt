@@ -51,3 +51,12 @@ test('capPageTexts: Seitentexte zusammen höchstens max Zeichen (mit Absatzfuge)
   assert.ok(r.pages.join('\n\n').length <= 8);
   assert.deepEqual(capPageTexts(['aaaa', 'bbbb'], 6), { pages: ['aaaa'], truncated: true });
 });
+
+test('Dokument wird nach dem Lesen freigegeben, auch wenn das Lesen scheitert', async () => {
+  const { withPdfDoc } = require('../../lib/pdf-extract.js');
+  let closed = 0;
+  const open = async () => ({ loadingTask: { destroy: async () => { closed++; } } });
+  assert.equal(await withPdfDoc(Buffer.from('%PDF-'), async () => 'ok', open), 'ok');
+  await assert.rejects(withPdfDoc(Buffer.from('%PDF-'), async () => { throw new Error('kaputt'); }, open), /kaputt/);
+  assert.equal(closed, 2);
+});

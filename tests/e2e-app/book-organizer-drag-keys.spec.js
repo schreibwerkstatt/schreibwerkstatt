@@ -10,7 +10,9 @@
 const { test, expect } = require('@playwright/test');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard.js');
 const { bootApp, selectSeededBook } = require('./_helpers/app.js');
-const { openOrganizer, seedChapter, cleanupChapter, organizerData } = require('./_helpers/organizer.js');
+const { openOrganizer, seedChapter, cleanupChapter, cleanupSeedsAfterEach, organizerData } = require('./_helpers/organizer.js');
+
+cleanupSeedsAfterEach(test);
 
 // Seiten-IDs einer Kapitel-Liste: DOM-Reihenfolge und Modell-Reihenfolge.
 function listState(page, chapterId) {

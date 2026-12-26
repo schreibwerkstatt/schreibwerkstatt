@@ -134,3 +134,29 @@ test('Zweispaltensatz: Nachrichtenverlauf bleibt in der Spalte', async () => {
   const maxRight = Math.max(...calls.map(c => c.x + (c.o.textWidth || 0)));
   assert.ok(maxRight <= right + 0.5, `Text endet bei ${maxRight}, Spalte bei ${right}`);
 });
+
+test('Flattersatz (justify: false): kein gedehnter Wortabstand, auch nicht im Initialen-Absatz', async () => {
+  const wordSpacing = async (over) => {
+    const { doc, calls } = mkDoc();
+    const [para] = parseHtmlToBlocks(`<p>${LONG}</p>`);
+    await _renderBlock(doc, para, mkCtx(over));
+    return calls.filter(c => c.size < BODY_PT + 0.01).map(c => c.o.wordSpacing || 0);
+  };
+  for (const dropCap of [true, false]) {
+    const base = { dropCapHint: { pending: dropCap } };
+    assert.ok((await wordSpacing(base)).some(ws => ws > 0), 'Vorgabe bleibt Blocksatz');
+    assert.deepEqual([...new Set(await wordSpacing({ ...base, justify: false }))], [0], `Initiale=${dropCap}`);
+  }
+});
+
+test('Tabellenzeilen überlappen nicht bei engem lineHeight (Schrift mit hoher natürlicher Zeile)', async () => {
+  const { doc, calls } = mkDoc();
+  const ctx = mkCtx();
+  ctx.font.body.lineHeight = 0.9;
+  const [table] = parseHtmlToBlocks(`<table><tbody><tr><td>${LONG}</td></tr></tbody></table>`);
+  renderTable(doc, table, ctx);
+  const ys = [...new Set(calls.map(c => c.y))];
+  assert.ok(ys.length > 2, 'Zelle bricht nicht um');
+  const size = calls[0].size;
+  assert.ok(ys[1] - ys[0] >= size * 1.15 - 0.01, `Zeilenvorschub ${(ys[1] - ys[0]).toFixed(1)} pt bei ${size.toFixed(1)} pt Schrift`);
+});

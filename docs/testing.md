@@ -2,16 +2,16 @@
 
 Vier Suiten, sequenziell via `npm test`. Erstmaliges Setup: `npx playwright install chromium`.
 
-**Schneller lokal: `npm run test:ci`** ([scripts/test-ci.js](../scripts/test-ci.js)) fährt den CI-Job nach: Import-Gate, Prompt-Config, Boot-Smoke, Unit, Integration, dann E2E + App-Specs (nur Chromium, `TEST_CI_SHARDS` Shards, Default 6 — CI-VM: 4, nach dem CPU-Budget in `deploy.yml`) + Bündel-Smoke **gleichzeitig**. Eigener `SMOKE_SHARD`-Bereich ab `TEST_CI_SHARD_BASE` (Default 10 → Ports ab 8786), kollidiert also nicht mit `npm run test:smoke`. Kein Firefox — dafür bleibt `npm run test:smoke`.
+**Schneller lokal: `npm run test:ci`** ([scripts/test-ci.js](../scripts/test-ci.js)) fährt den CI-Job nach: Import-Gate, Prompt-Config, Boot-Smoke, Unit, Integration, dann E2E + App-Specs (nur Chromium, `TEST_CI_SHARDS` Shards, Default 8 wie auf der CI-VM; Aufteilung: [Bündel- und Einzeldatei-Satz](#bündel--und-einzeldatei-satz)) **gleichzeitig**. Eigener `SMOKE_SHARD`-Bereich ab `TEST_CI_SHARD_BASE` (Default 10 → Ports ab 8786), kollidiert also nicht mit `npm run test:smoke`. Kein Firefox — dafür bleibt `npm run test:smoke`.
 
-**Release-Schnappschuss: `npm run release:verify -- <commit>`** ([scripts/release-verify.js](../scripts/release-verify.js)) fährt `test:ci` (6 App-Shards, die CI-VM fährt 4) auf einem per `git archive` entpackten Commit unter `$TMPDIR` statt auf dem Arbeitsbaum — für einen Testlauf auf einem festen Commit, während weitergearbeitet wird. `/release` nutzt es nicht: dort läuft `TEST_CI_SHARDS=3 npm run test:ci` vor dem Commit auf dem Arbeitsbaum. Eigene Ports über `TEST_CI_SHARD_BASE`, `E2E_PORT` (Harness, Default 8765) und `BOOT_SMOKE_PORT` (Default 33737). Darum adressieren E2E-Harness-Specs den Testserver **relativ** (`page.goto('/tests/fixtures/…')`, `page.request.get('/__mock/…')`) über `baseURL`, nie mit festem `http://localhost:8765` — sonst träfe ein zweiter Lauf den Server des ersten.
+**Release-Schnappschuss: `npm run release:verify -- <commit>`** ([scripts/release-verify.js](../scripts/release-verify.js)) fährt `test:ci` (8 App-Shards wie die CI-VM) auf einem per `git archive` entpackten Commit unter `$TMPDIR` statt auf dem Arbeitsbaum — für einen Testlauf auf einem festen Commit, während weitergearbeitet wird. `/release` nutzt es nicht: dort läuft `npm run test:ci` vor dem Commit auf dem Arbeitsbaum. Eigene Ports über `TEST_CI_SHARD_BASE`, `E2E_PORT` (Harness, Default 8765) und `BOOT_SMOKE_PORT` (Default 33737). Darum adressieren E2E-Harness-Specs den Testserver **relativ** (`page.goto('/tests/fixtures/…')`, `page.request.get('/__mock/…')`) über `baseURL`, nie mit festem `http://localhost:8765` — sonst träfe ein zweiter Lauf den Server des ersten.
 
 | Suite | Runner | Pfad | Befehl | Charakter |
 |-------|--------|------|--------|-----------|
 | Unit | `node --test` | [tests/unit/](../tests/unit/) | `npm run test:unit` | Parallelisiert (concurrency 4), kein Browser; DB-Tests je File auf eigener Wegwerf-SQLite |
 | Integration | `node --test` | [tests/integration/](../tests/integration/) | `npm run test:integration` | Parallelisiert (concurrency 4), Mock-AI, Content-Store gegen Test-SQLite |
 | E2E | Playwright | [tests/e2e/](../tests/e2e/) | `npm run test:e2e` | Chromium gegen `tests/server.js` mit Fixture-Harness |
-| Smoke | Playwright | [tests/e2e-app/](../tests/e2e-app/) | `npm run test:smoke` | Chromium gegen die **echte** App (`node server.js`, `LOCAL_DEV_MODE`); lokal zusätzlich Firefox nur für `smoke`, `focus-editor-app` und `notebook-*`. Lokal startet [scripts/smoke-parallel.js](../scripts/smoke-parallel.js) drei Playwright-Prozesse gleichzeitig (Chromium in zwei Shards + Firefox), je mit eigenem Server/DB via `SMOKE_SHARD`; mit Spec-Argumenten läuft Chromium ungeteilt (CI: nur Chromium, drei Shards, gleichzeitig mit der E2E-Suite) |
+| Smoke | Playwright | [tests/e2e-app/](../tests/e2e-app/) | `npm run test:smoke` | Chromium gegen die **echte** App (`node server.js`, `LOCAL_DEV_MODE`); lokal zusätzlich Firefox nur für `smoke`, `focus-editor-app` und `notebook-*`. Lokal startet [scripts/smoke-parallel.js](../scripts/smoke-parallel.js) drei Playwright-Prozesse gleichzeitig (Chromium in zwei Shards + Firefox), je mit eigenem Server/DB via `SMOKE_SHARD`; mit Spec-Argumenten läuft Chromium ungeteilt (CI: nur Chromium, acht Shards, gleichzeitig mit der E2E-Suite) |
 | Sonderprüfung | alle obigen | Umfang je Modul aus [scripts/stable-modules.js](../scripts/stable-modules.js) | `npm run test:focus` / `test:lektorat` / `test:komplett` / `test:offline` | Jede Test-Datei eines stabilisierten Moduls über alle Schichten (Harness zusätzlich WebKit für `*.webkit.spec.js`), freie Ports, stempelt grünen Stand; `npm run stable:status` zeigt seither geänderte Module. Regel: [stabilisiert.md](stabilisiert.md) |
 
 ## Wann welche Suite?
@@ -121,6 +121,17 @@ Specs importieren `test`/`expect` aus [tests/e2e/_helpers/fixtures.js](../tests/
 
 [tests/e2e-app/smoke.spec.js](../tests/e2e-app/smoke.spec.js) wählt das Seed-Buch via Hash-Deeplink, zieht die Toggle-Namen aus `EXCLUSIVE_CARDS` ([feature-registry.js](../public/js/cards/feature-registry.js), kein Drift) und öffnet jede Karte + alle drei Editoren, jeweils mit Console-Guard-Prüfung. **Warum:** Alpine wirft Expression-Fehler asynchron (`setTimeout(() => { throw })`) und loggt sie nur — Unit/Integration sehen davon nichts, Harnesses nur ihre eine Karte. Erst der komplette Template-Baum im echten Browser fängt sie. Neue Karte ⇒ automatisch im Smoke.
 
+### Bündel- und Einzeldatei-Satz
+
+`npm run test:ci` und CI fahren die App-Specs in zwei Sätzen ([scripts/app-spec-sets.js](../scripts/app-spec-sets.js)):
+
+- **Bündel** (Regelfall): gegen das frisch gebaute Prod-Bündel. **Why:** ein Boot braucht damit eine Handvoll statt ~1000 Modul-Requests und die halbe CPU, und getestet wird die Fassung, die Prod ausliefert.
+- **Einzeldateien:** jede Spec, die selbst `import('/js/…')` ruft (automatisch erkannt) oder den Kommentar-Marker `@einzeldateien` trägt. **Why:** neben dem Bündel bekäme sie eine zweite Modul-Instanz mit eigenem Zustand und prüfte ins Leere.
+
+`smoke.spec.js` läuft in beiden. Einzelne Specs und `npm run test:smoke` laufen gegen die Einzeldateien; eine Spec gegen das Bündel: `node scripts/build-bundle.js --out tests/.tmp/bundle`, dann `BUNDLE_DIR=tests/.tmp/bundle SMOKE_ENGINES=chromium npx playwright test --config=playwright.app.config.js <spec>`.
+
+Alle Specs eines Shards teilen eine DB, auch über Retries: eigene Testdaten darum **auch nach einem Fehlschlag** abräumen (`afterEach`/`finally`, im Organizer `cleanupSeedsAfterEach`). Sonst macht ein einzelner Aussetzer spätere Specs in jedem Retry rot.
+
 ## Häufige Fallen
 
 - **Playwright fehlt Chromium**: `npx playwright install chromium`.
@@ -152,11 +163,13 @@ Die folgenden Bereiche haben die kritischsten Tests; bei Aenderungen dort vor Co
 Prüfungen während der Arbeit, verdrahtet in [.claude/settings.json](../.claude/settings.json):
 
 - **Nach jeder Datei-Änderung** ([post-edit-checks.js](../scripts/hooks/post-edit-checks.js), Edit/Write **und** Bash, auch bei fehlgeschlagenem Aufruf): Syntax, `sw-manifest`, i18n-Parität, LOC-Caps, Drift-Erinnerungen, Style-/SQL-Regeln. Welche Dateien ein Bash-Aufruf geschrieben hat, bestimmt [_touched.js](../scripts/hooks/_touched.js) über `git status` + mtime. Warnt nur. Neue Prüfung: Modul mit `checkFile(rel)` in `scripts/hooks/`, Aufruf in `collect`. Meldungen gehören in `additionalContext` — blosses stdout eines PostToolUse-Hooks erreicht den Agenten nicht.
-- **Am Turn-Ende** ([stop-run-unit-tests.js](../scripts/hooks/stop-run-unit-tests.js)): `sw-manifest` regenerieren, dann Unit-Suite und (bei geändertem JS) Import-Gate gleichzeitig. Rot blockt einmal und nennt die roten Dateien samt Einzelbefehl.
+- **Am Turn-Ende** ([stop-run-unit-tests.js](../scripts/hooks/stop-run-unit-tests.js)): `sw-manifest` regenerieren, dann Unit-Suite und (bei geändertem JS) Import-Gate gleichzeitig. Rot blockt einmal und nennt die roten Dateien samt Einzelbefehl. Ist der Arbeitsbaum seit dem letzten grünen Lauf unverändert ([_green-tree.js](../scripts/hooks/_green-tree.js): HEAD, Inhalt aller geänderten und neuen Dateien, Node-Version, installierte Pakete), entfällt der Lauf; der Merker liegt in `tests/.tmp/stop-gate-green`, Löschen erzwingt einen vollen Lauf. Änderungen an ignorierten Dateien wie `.env` lösen keinen neuen Lauf aus.
 
 **Betroffene Tests: `npm run test:affected`** ([scripts/affected-tests.js](../scripts/affected-tests.js)) folgt den Importen zwei Ebenen rückwärts, nimmt Tests dazu, die eine Datei per Pfad nennen, und fährt Unit + Integration; Browser-Specs werden nur aufgelistet. Ohne Argument gelten alle geänderten Dateien des Arbeitsbaums, also auch die paralleler Sitzungen — darum die eigenen Dateien angeben. Ordner-Scans (Drift-, Single-Place-Gates) findet es nicht, die deckt das Turn-Ende ab.
 
-Gegated: [post-edit-checks.test.mjs](../tests/unit/post-edit-checks.test.mjs).
+**Hook-Pfade immer über `$CLAUDE_PROJECT_DIR`** (`node "$CLAUDE_PROJECT_DIR/scripts/hooks/<name>.js"`). **Why:** Hooks starten im aktuellen Verzeichnis der Sitzung; einen relativen Pfad findet Node nach einem `cd` nicht, und Claude Code wertet das als nicht blockierend — Sperre und Test-Gate fehlen dann, ohne dass es jemand merkt.
+
+Gegated: [post-edit-checks.test.mjs](../tests/unit/post-edit-checks.test.mjs), [main-only-guard.test.mjs](../tests/unit/main-only-guard.test.mjs), [stop-gate-green-tree.test.mjs](../tests/unit/stop-gate-green-tree.test.mjs).
 
 ## Import-Gate und Test-Inventar
 

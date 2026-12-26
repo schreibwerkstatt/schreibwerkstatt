@@ -8,7 +8,7 @@ const { jobView, queueItems, BOOK_SYSTEM_JOB_TYPES } = require('./serialize');
 const { guardBook, sessionEmail, requireBook } = require('../../../lib/acl');
 const { setContext } = require('../../../lib/log-context');
 const {
-  cancelJob, findActiveJobId, fmtTok, fmtDuration,
+  cancelJob, findOccupyingJobId, isJobActive, fmtTok, fmtDuration,
   JOB_TYPE_LABELS, STATS_EXCLUDED_TYPES, NO_AI_JOB_TYPES,
 } = require('./jobs');
 
@@ -124,7 +124,7 @@ sharedRouter.get('/runs', (req, res) => {
 
 // Buch-System-Jobs (BOOK_SYSTEM_JOB_TYPES, userEmail null): Suche und
 // Buchlandkarte hängen sich an einen laufenden Lauf — mit der Session-E-Mail fände
-// findActiveJobId ihn nie. Dafür muss der Aufrufer das Buch sehen dürfen.
+// die Suche ihn nie. Dafür muss der Aufrufer das Buch sehen dürfen.
 sharedRouter.get('/active', (req, res) => {
   const { type, book_id, page_id } = req.query;
   const entityId = page_id || book_id;
@@ -135,7 +135,7 @@ sharedRouter.get('/active', (req, res) => {
     if (!bookId) return;
     userEmail = null;
   }
-  const jobId = findActiveJobId(type, entityId, userEmail);
+  const jobId = findOccupyingJobId(type, entityId, userEmail);
   if (!jobId) return res.json({ jobId: null });
   const job = jobs.get(jobId);
   // Live-Felder mitliefern, damit ein Wiederaufnehmen nach dem Neuladen sofort den
@@ -151,7 +151,10 @@ sharedRouter.get('/active', (req, res) => {
 sharedRouter.delete('/:id', (req, res) => {
   const userEmail = sessionEmail(req);
   const job = jobs.get(req.params.id);
-  if (!job) return res.status(404).json({ error_code: 'JOB_NOT_FOUND' });
+  // Fremde Jobs antworten wie unbekannte (wie GET /:id).
+  if (!job || (job.userEmail && job.userEmail !== userEmail)) return res.status(404).json({ error_code: 'JOB_NOT_FOUND' });
+  // Gerade eben fertig geworden: nichts mehr abzubrechen, aber auch kein Fehler.
+  if (job.userEmail && !isJobActive(job.id)) return res.json({ ok: true, status: job.status });
   const ok = cancelJob(req.params.id, userEmail);
   if (!ok) return res.status(400).json({ error_code: 'JOB_CANCEL_FAILED', params: { status: job.status } });
   res.json({ ok: true });

@@ -5,7 +5,7 @@
 
 const express = require('express');
 const { aclParamGuard } = require('../lib/acl');
-const { prepareCover, MAX_INPUT_BYTES } = require('../lib/cover-prepare');
+const { prepareCover, preparePrintCover, MAX_INPUT_BYTES } = require('../lib/cover-prepare');
 const bp = require('../db/book-publication');
 const searchIndex = require('../lib/search');
 const logger = require('../logger');
@@ -47,7 +47,7 @@ router.post('/:book_id/cover', aclParamGuard('editor'), rawCoverBody, async (req
     return res.status(400).json({ error_code: 'COVER_EMPTY' });
   }
   let prepared;
-  try { prepared = await prepareCover(req.body); }
+  try { prepared = await preparePrintCover(req.body); }
   catch (e) { return res.status(400).json({ error_code: 'COVER_INVALID', params: { reason: e.message } }); }
   bp.setCover(req.bookId, prepared.buffer, prepared.mime);
   logger.info(`Cover hochgeladen: ${prepared.width}x${prepared.height} ${prepared.mime} ${Math.round(prepared.buffer.length / 1024)} KB.`);

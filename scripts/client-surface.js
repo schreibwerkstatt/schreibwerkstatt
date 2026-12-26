@@ -156,16 +156,17 @@ function objectKeys(sources, fnNames) {
   return found;
 }
 
-// Zugriffe `<ns>.fn` auf einen Namespace aus `const <ns> = await import(…)`,
-// begrenzt auf den umschliessenden Block der Bindung. Der Name ist frei (macOS:
-// `const m = await import(url)` in `_merge3`) — global nach `m.` zu suchen träfe
-// jedes Regex-Match-Objekt, darum nur bis zur schliessenden Klammer des Blocks.
-function namespaceMembers(sources) {
+// Zugriffe `<name>.feld` auf einen lokal gebundenen Namen, begrenzt auf den
+// umschliessenden Block der Bindung. `bind` fängt den Namen in Gruppe 1. Der Name
+// ist frei (macOS: `const m = await import(url)` in `_merge3`) — global nach `m.`
+// zu suchen träfe jedes Regex-Match-Objekt, darum nur bis zur schliessenden
+// Klammer des Blocks.
+function boundMembers(sources, bind) {
   const found = new Map();
   for (const { file, web } of sources) {
     const text = web.map((l) => l.text).join('\n');
     const lineAt = (i) => web[text.slice(0, i).split('\n').length - 1]?.n;
-    const bind = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*await\s+import\(/g;
+    bind.lastIndex = 0;
     let m;
     while ((m = bind.exec(text)) !== null) {
       let end = m.index;
@@ -173,7 +174,7 @@ function namespaceMembers(sources) {
         if (text[end] === '{') depth++;
         else if (text[end] === '}' && --depth < 0) break;
       }
-      const use = new RegExp(`(?<![\\w$.])${m[1].replace(/\$/g, '\\$')}\\.([A-Za-z_]\\w*)`, 'g');
+      const use = new RegExp(`(?<![\\w$.])${m[1].replace(/\$/g, '\\$')}\\??\\.([A-Za-z_]\\w*)`, 'g');
       const scope = text.slice(m.index, end);
       let u;
       while ((u = use.exec(scope)) !== null) {
@@ -183,6 +184,14 @@ function namespaceMembers(sources) {
   }
   return found;
 }
+
+// Namespace eines dynamischen Imports.
+const NAMESPACE_BIND = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*await\s+import\(/g;
+
+// Alias auf Handle, Host oder Controller (Android: `const h = window.__swHandle`).
+// Der Lookahead verlangt das Objekt selbst: `const r = handle.save()` bindet das
+// Ergebnis eines Aufrufs, keinen Alias.
+const HANDLE_BIND = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:window\??\.)?(?:__standalone|__swHandle|handle)(?:\??\.(?:host|controller))?(?![\w$.([]|\?\.)/g;
 
 // ── Bundle ───────────────────────────────────────────────────────────────────
 async function loadBundle() {
@@ -225,7 +234,7 @@ function contactPoints(sources) {
   // 2. Exporte, die er daraus benutzt (Destrukturierung, `<x>Mod.fn`/`mod.fn`
   //    und `<ns>.fn` auf einem per `await import()` gebundenen Namespace).
   const exports = new Map([
-    ...namespaceMembers(sources),
+    ...boundMembers(sources, NAMESPACE_BIND),
     ...collect(sources, /\{([^}]+)\}\s*=\s*await\s+import\(/g,
       (m) => m[1].split(',').map((x) => x.trim().split(/\s*:\s*/)[0])),
     ...collect(sources, /\b(?:mod|[a-z]\w*Mod)\.([A-Za-z_]\w*)/g, (m) => m[1]),
@@ -237,9 +246,10 @@ function contactPoints(sources) {
   add('options', objectKeys(sources, fnNames));
 
   // 4. Handle-, Host- und Controller-Felder — auch Ketten wie
-  //    `handle.controller._focusUpdateActive` und per defineProperty ersetzte
-  //    Host-Felder (Android: Getter für `typewriterAnchor`).
+  //    `handle.controller._focusUpdateActive`, Zugriffe über einen Alias und per
+  //    defineProperty ersetzte Host-Felder (Android: Getter für `typewriterAnchor`).
   add('members', new Map([
+    ...boundMembers(sources, HANDLE_BIND),
     ...collect(sources, /(?<=(?<![\w/-])(?:__standalone|__swHandle|handle|host|controller)\??\.)([A-Za-z_]\w*)(?![\w-]*\.(?:html|css|js|json))/g,
       (m) => (NATIVE_NOISE.has(m[1]) || /^(html|css|js|json)$/.test(m[1]) ? null : m[1])),
     ...collect(sources, /defineProperty\(\s*host\s*,\s*['"](\w+)['"]/g, (m) => m[1]),

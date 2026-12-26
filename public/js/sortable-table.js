@@ -115,6 +115,14 @@ export function windowRows(rows, size) {
   return rows.length > size ? rows.slice(0, size) : rows;
 }
 
+// Gleiche Zeilen in gleicher Reihenfolge? Liest jede Zeile der Quelle — damit
+// bleibt der Getter auch bei einem Cache-Treffer an In-place-Änderungen gebunden.
+function sameRows(rows, seen) {
+  if (rows.length !== seen.length) return false;
+  for (let i = 0; i < seen.length; i++) if (rows[i] !== seen[i]) return false;
+  return true;
+}
+
 // Spaltenzahl aus der Kopfzeile (inkl. colspan) — für die Fusszeile.
 function headColumnCount(table) {
   const row = table.tHead?.rows?.[0];
@@ -129,7 +137,7 @@ export function registerSortableTable() {
   window.Alpine.data('sortableTable', (cfg = {}) => {
     const persisted = loadPersisted(cfg.persistKey);
     // Nicht-reaktiv: ein Getter, der reaktiven State schreibt, weckte jeden Leser erneut.
-    let sortCache = null;   // { raw, key, dir, val }
+    let sortCache = null;   // { raw, seen, key, dir, val }
     let footCleanup = null;
     return {
       sortKey: persisted?.key ?? (cfg.defaultKey || null),
@@ -173,13 +181,15 @@ export function registerSortableTable() {
 
       // Ganze Liste, sortiert. Cache je Quelle + Sortierung: `sorted` und
       // `sortedRest` lesen beide pro Render, sortiert wird einmal pro Änderung.
+      // `seen` ist die Quelle, wie sie beim Sortieren stand: dieselbe Liste kann
+      // seither per splice/push geändert sein (Zeile nach dem Speichern ersetzt).
       get sortedAll() {
         const raw0 = this._rowsFn() || [];
         const raw = Array.isArray(raw0) ? raw0 : [];
         const c = sortCache;
-        if (c && c.raw === raw && c.key === this.sortKey && c.dir === this.sortDir) return c.val;
+        if (c && c.raw === raw && c.key === this.sortKey && c.dir === this.sortDir && sameRows(raw, c.seen)) return c.val;
         const val = this.sortKey ? sortRows(raw, this.sortKey, this.sortDir, this._types[this.sortKey]) : raw;
-        sortCache = { raw, key: this.sortKey, dir: this.sortDir, val };
+        sortCache = { raw, seen: raw.slice(), key: this.sortKey, dir: this.sortDir, val };
         return val;
       },
 

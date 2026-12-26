@@ -2,6 +2,14 @@
 
 Neueste oben. Je Abschnitt: was sich geändert hat, und was ein Client tun **muss** (Bruch, Frist) bzw. tun **darf** (neues Feld, neuer Weg). Regeln: [README.md](README.md).
 
+## api 24 · editorApi 1
+
+Inhalt eines Exports, kein neues Feld und kein neuer Weg:
+
+- **`GET /export/book/{id}/md` setzt Abschnitten ohne Kapitel ihren Titel voran** (`## Vorwort`), auf der Ebene eines Hauptkapitels. Kein Titel, wo der Text selbst mit einer Überschrift beginnt oder der Abschnitt eine eigene Schlagzeile trägt.
+
+**Clients müssen:** nichts. Wer das Markdown als Datei sichert, bekommt die Überschrift ohne Änderung mit.
+
 ## api 23 · editorApi 1
 
 Synonyme, additiv. Bundle:

@@ -27,6 +27,7 @@ const en = require('../../public/js/i18n/en.json');
 
 const { PDF_TEMPLATES, templateConfig, templateById, HYPHEN_BROKEN_FAMILIES } =
   await import('../../public/js/cards/pdf-export-templates.js');
+const { leadingEm } = await import('../../public/js/cards/pdf-font-metrics.js');
 
 const FONTS = new Map(listFonts().map(f => [f.family, f]));
 
@@ -153,9 +154,68 @@ for (const tpl of PDF_TEMPLATES) {
   });
 }
 
-test('Die beiden Vorlagen sind unterscheidbar, nicht zwei Namen für dasselbe', () => {
-  const [a, b] = PDF_TEMPLATES.map(t => validateConfig(templateConfig(t.id)));
-  assert.notEqual(a.layout.customWidthMm, b.layout.customWidthMm);
-  assert.notEqual(a.font.body.family, b.font.body.family);
-  assert.notEqual(a.chapter.titleStyle, b.chapter.titleStyle);
+for (const tpl of PDF_TEMPLATES) {
+  test(`Vorlage «${tpl.id}»: Durchschuss im Buchsatz-Bereich`, () => {
+    // lineHeight ist kein Vielfaches des Schriftgrads (pdf-font-metrics.js) —
+    // wer die Zahl wie in CSS wählt, bekommt bei Spectral 194 % Durchschuss.
+    const b = validateConfig(templateConfig(tpl.id)).font.body;
+    const lead = leadingEm(b.family, b.lineHeight);
+    // Manuskript (anderthalbzeilig zum Korrigieren) und Lyrik stehen weiter.
+    const [min, max] = tpl.id === 'manuskript-a5' ? [1.7, 1.9] : tpl.id === 'lyrik' ? [1.4, 1.6] : [1.3, 1.5];
+    assert.ok(lead >= min && lead <= max, `Durchschuss ${Math.round(lead * 100)} % (erwartet ${min * 100}–${max * 100} %)`);
+  });
+
+  test(`Vorlage «${tpl.id}»: Verso wiederholt keinen Recto-Slot neben eigenem Text`, () => {
+    // Ein leerer Verso-Slot fällt einzeln auf Recto zurück (chrome.js). Setzt die
+    // Vorlage links den Titel nur für Verso und rechts das Kapitel nur für Recto,
+    // steht das Kapitel auf Verso trotzdem — neben dem Titel.
+    const l = validateConfig(templateConfig(tpl.id)).layout;
+    for (const zone of ['header', 'footer']) {
+      const pos = ['Left', 'Center', 'Right'];
+      if (!pos.some(p => l[`${zone}Verso${p}`])) continue;
+      for (const p of pos) {
+        assert.ok(l[`${zone}Verso${p}`] || !l[zone + p], `${zone}${p} («${l[zone + p]}») erscheint auch auf Verso`);
+      }
+    }
+  });
+
+  test(`Vorlage «${tpl.id}»: Beschreibung nennt nur Schriften, die sie setzt`, () => {
+    const cfg = validateConfig(templateConfig(tpl.id));
+    const used = new Set(Object.values(cfg.font).map(f => f.family));
+    for (const [loc, dict] of [['de', de], ['en', en]]) {
+      const words = ` ${dict[tpl.descKey]} `;
+      for (const family of FONTS.keys()) {
+        const short = family.replace(/ \d$/, '');
+        // «Cormorant» steckt in «Cormorant Garamond» — nur ganze Namen zählen.
+        const longer = [...FONTS.keys()].some(f => f !== family && f.startsWith(short + ' ') && words.includes(f));
+        if (longer || !new RegExp(`[\\s(]${short}[\\s,.;)]`).test(words)) continue;
+        assert.ok(used.has(family), `${loc}: nennt «${family}», gesetzt ist ${[...used].join(', ')}`);
+      }
+    }
+  });
+}
+
+test('Vorlagen sind paarweise unterscheidbar (Format oder Grundschrift)', () => {
+  const sig = PDF_TEMPLATES.map(t => {
+    const c = validateConfig(templateConfig(t.id));
+    return `${c.layout.customWidthMm}x${c.layout.customHeightMm}|${c.font.body.family}`;
+  });
+  assert.equal(new Set(sig).size, sig.length, `zwei Vorlagen gleich: ${sig.join('; ')}`);
+});
+
+test('Datierte und fortlaufende Werke: Einträge laufen durch statt je eine Seite zu öffnen', () => {
+  for (const id of ['tagebuch', 'blog']) {
+    const c = validateConfig(templateConfig(id));
+    assert.equal(c.chapter.pageStructure, 'nested');
+    assert.equal(c.chapter.pageBreakBetweenPages, false);
+    assert.equal(c.chapter.numbering, 'none');
+  }
+  // Ein Jahr Tagebuch hat Hunderte Einträge — im Verzeichnis stehen Jahr und Monat.
+  assert.equal(validateConfig(templateConfig('tagebuch')).toc.includePages, false);
+});
+
+test('Manuskript: Flattersatz, weil Mono-Schrift ohne Trennung im Blocksatz Löcher reisst', () => {
+  const c = validateConfig(templateConfig('manuskript-a5'));
+  assert.equal(c.layout.justify, false);
+  assert.equal(validateConfig({}).layout.justify, true, 'bestehende Profile bleiben im Blocksatz');
 });

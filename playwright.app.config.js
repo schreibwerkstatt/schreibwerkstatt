@@ -42,7 +42,8 @@ module.exports = {
   testDir: './tests/e2e-app',
   // Maschinenweiter Deckel auf gleichzeitige Playwright-Laeufe (Sitzungen + Projekte).
   globalSetup: require.resolve('./scripts/pw-slot.js'),
-  testMatch: '**/*.spec.js',
+  // APP_SPEC_SET (nur test:ci): Bündel- oder Einzeldatei-Satz, scripts/app-spec-sets.js.
+  testMatch: require('./scripts/app-spec-sets').testMatchFor(process.env.APP_SPEC_SET),
   outputDir: SHARD ? `./test-results/app${SUFFIX}` : undefined,
   fullyParallel: false,
   workers: 1,

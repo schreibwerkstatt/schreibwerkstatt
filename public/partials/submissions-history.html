@@ -1,0 +1,77 @@
+<!-- Verlauf einer Einreichung: natives <dialog> im Scope von submissionsCard,
+     geöffnet über openSubmissionHistory() (submissions-history.js). Fragment von
+     submissions.html. Statuswechsel schreibt der Server; eingetragen werden hier
+     Nachfassen, Nachreichen und Notizen. Betrachter lesen nur. @close ist der
+     einzige Aufräum-Punkt. Doku: docs/einreichungen.md#verlauf. -->
+<dialog class="dialog-shell submissions-history-dialog" x-ref="historyDialog"
+        @close="onHistoryClosed()"
+        x-dialog-dismiss="requestCloseHistory()"
+        @keydown="$editKeys($event, { save: () => saveHistoryEvent() })">
+  <template x-if="histSubId !== null">
+    <div class="dialog-shell__inner">
+      <div class="dialog-shell__head">
+        <span class="card-title" x-text="$app.t('submissions.history.title', { recipient: histSubmission()?.recipient || '' })"></span>
+        <button type="button" data-hotkey="cancel" class="icon-btn icon-btn--ghost" @click="requestCloseHistory()"
+                :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+      </div>
+      <div class="dialog-shell__body">
+        <template x-if="subCanEdit()">
+          <div class="submissions-history-form">
+            <p class="card-hint" x-text="$app.t('submissions.history.hint')"></p>
+            <div class="card-form-grid">
+              <div x-id="['fld']" class="card-form-row">
+                <span :id="$id('fld')" class="card-form-label" x-text="$app.t('submissions.history.kind')"></span>
+                <div :aria-labelledby="$id('fld')" x-data="radioGroup()" x-modelable="value" x-model="histDraft.kind"
+                     x-effect="options = histKindOptions()" @radio-change="onHistKind($event.detail)"></div>
+              </div>
+              <div x-id="['fld']" class="card-form-row">
+                <label :for="$id('fld')" class="card-form-label" x-text="$app.t('submissions.history.date')"></label>
+                <input :id="$id('fld')" type="date" class="card-form-input date-input" x-model="histDraft.on_date">
+              </div>
+              <div x-id="['fld']" class="card-form-row card-form-row--top">
+                <label :for="$id('fld')" class="card-form-label" x-text="$app.t('submissions.history.note')"></label>
+                <textarea :id="$id('fld')" class="card-form-textarea" rows="2" maxlength="4000" x-model="histDraft.note"
+                          :placeholder="$app.t('submissions.history.note.placeholder')" data-spellcheck="spelling"></textarea>
+              </div>
+              <div x-id="['fld']" class="card-form-row" x-show="histDraft.kind !== 'notiz'" x-cloak>
+                <label :for="$id('fld')" class="card-form-label" x-text="$app.t('submissions.history.nextFollowUp')"></label>
+                <input :id="$id('fld')" type="date" class="card-form-input date-input" x-model="histDraft.follow_up_on">
+              </div>
+              <div class="card-form-row" x-show="histDraft.kind === 'nachgereicht'" x-cloak>
+                <span class="card-form-label"></span>
+                <div x-data="toggleSwitch({ label: () => $app.t('submissions.history.freeze'), desc: () => $app.t('submissions.history.freeze.desc') })"
+                     x-modelable="value" x-model="histDraft.freeze"></div>
+              </div>
+            </div>
+          </div>
+        </template>
+        <p class="card-form-error" x-show="histError" x-cloak x-text="histError"></p>
+
+        <div x-show="histLoading" x-skeleton="3" x-cloak></div>
+        <p class="muted-msg muted-msg--sm" x-show="!histLoading && !histError && !histEvents.length" x-cloak
+           x-text="$app.t('submissions.history.empty')"></p>
+        <ol class="submissions-history-list" x-show="histEvents.length" x-cloak>
+          <template x-for="ev in histEvents" :key="ev.id">
+            <li class="submissions-history-item">
+              <span class="submissions-date-cell" x-text="subDay(ev.on_date)"></span>
+              <div class="submissions-history-what">
+                <span class="submissions-history-label" x-text="histLabel(ev)"></span>
+                <span class="submissions-meta" x-show="ev.snapshot_seq != null" x-text="$app.t('submissions.version.label', { n: ev.snapshot_seq })"></span>
+                <span class="submissions-history-note" x-show="ev.note" x-text="ev.note"></span>
+              </div>
+              <button type="button" class="icon-btn icon-btn--ghost" x-show="subCanEdit()" :disabled="histBusy" @click="deleteHistoryEvent(ev)"
+                      :data-tip="$app.t('submissions.history.delete')" :aria-label="$app.t('submissions.history.delete')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg></button>
+            </li>
+          </template>
+        </ol>
+      </div>
+      <div class="dialog-shell__actions confirm-dialog-actions" x-show="subCanEdit()">
+        <button type="button" data-hotkey="save" class="confirm-dialog-btn confirm-dialog-btn--primary"
+                :disabled="!histCanSave()" @click="saveHistoryEvent()">
+          <span x-show="histBusy" class="spinner"></span>
+          <span x-text="$app.t('submissions.history.add')"></span>
+        </button>
+      </div>
+    </div>
+  </template>
+</dialog>

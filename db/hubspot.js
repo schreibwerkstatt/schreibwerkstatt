@@ -87,7 +87,8 @@ const _stmtUpdate = db.prepare(`
 // mit dem Wechsel weg, und der Import-Stand beginnt neu.
 const _stmtResetTarget = db.prepare(`
   UPDATE hubspot_connections
-     SET initial_import_done_at = NULL, last_import_at = NULL, last_push_at = NULL
+     SET initial_import_done_at = NULL, last_import_at = NULL, last_push_at = NULL,
+         last_pull_at = NULL, last_stats_at = NULL
    WHERE id = ?
 `);
 const _stmtDeleteLinksForConn = db.prepare('DELETE FROM hubspot_page_links WHERE hub_id = ?');

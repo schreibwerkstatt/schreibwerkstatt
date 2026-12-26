@@ -5,7 +5,7 @@
 // Einklappen verschwindet (collapsible + adminSettingsForm).
 
 const { test, expect } = require('../e2e/_helpers/fixtures');
-const { bootApp } = require('./_helpers/app');
+const { bootApp, openFold } = require('./_helpers/app');
 
 async function openTab(page) {
   await page.evaluate(async () => { await window.__app.toggleAdminSettingsCard(); });
@@ -77,7 +77,7 @@ test('OpenAI-kompatibel: Modellstufen mit Thinking je Stufe, Komplett vorbelegt 
   await expect(tierFold('max').locator('.admin-settings-active-badge')).toContainText('qwen-gross');
 
   // Lektorat auf «standard» umhängen: Zuordnung zählt eine Abweichung, «standard» einen Job.
-  await assign.click();
+  await openFold(assign);
   const row = panel.locator('.admin-tier-row[data-key="ai.openai-compat.tier.job.check"]');
   await row.getByRole('radio', { name: /Standard/i }).click();
   await expect(assign.locator('.admin-settings-active-badge')).toContainText('1');

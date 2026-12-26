@@ -269,6 +269,10 @@ export function registerPdfExportCard() {
         this._takeSnapshot();
         if (!(await this.saveCoverPub())) return;
         this._flashSaved();
+      } catch {
+        // Kein Netz: ohne Meldung bliebe der Klick auf Speichern oder Export
+        // wirkungslos. exportPdf bricht an exportError ab.
+        if (this.activeProfile?.id === profile.id) this.exportError = window.__app.t('pdfExport.error.saveFailed');
       } finally {
         this.saving = false;
       }

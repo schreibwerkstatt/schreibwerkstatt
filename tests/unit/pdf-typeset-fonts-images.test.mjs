@@ -134,3 +134,25 @@ test('absolute Adresse der eigenen Instanz löst ein Manuskript-Bild lokal auf (
     assert.equal(await _fetchImage('https://app.example.test/content/page-image/5', new Map(), { bookId: 2 }), null);
   } finally { globalThis.fetch = realFetch; }
 });
+
+// Trennbarkeit je Rolle: getrennt wird nur in Fliesstext und Verzeichnissen.
+// Eine Schrift mit geteiltem Trennstrich-Glyph auf der Widmung oder in den
+// Überschriften darf die Silbentrennung des Buchs nicht abschalten.
+const hyphenDoc = (sharedKeys) => ({
+  registerFont() {},
+  font(key) {
+    const shared = sharedKeys.some(k => key === k || key.startsWith(k + '-'));
+    this._font = { font: { glyphForCodePoint: (cp) => ({ id: cp === 0xad ? (shared ? 5 : 6) : 5 }) } };
+    return this;
+  },
+});
+
+test('_registerFonts: geteilter Trennstrich-Glyph zählt nur in getrennten Rollen', async () => {
+  const cfg = fontCfg({ dedication: { family: 'Leicht', weight: 400, sizePt: 10, lineHeight: 1.3 } });
+  const none = await _registerFonts(hyphenDoc(['dedication', 'heading', 'title', 'footnote', 'code']), cfg);
+  assert.deepEqual(none.hyphenationUnsafe, { body: [], bibliography: [] });
+  const body = await _registerFonts(hyphenDoc(['body-italic']), cfg);
+  assert.deepEqual(body.hyphenationUnsafe, { body: ['Testfam'], bibliography: [] });
+  const bib = await _registerFonts(hyphenDoc(['bibliography']), cfg);
+  assert.deepEqual(bib.hyphenationUnsafe, { body: [], bibliography: ['Testfam'] });
+});

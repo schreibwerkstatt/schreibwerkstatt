@@ -118,7 +118,7 @@ export function buildRenderWarnings(result, t) {
   if (lowRes) {
     const imgs = Array.isArray(rw.dpiWarnings)
       ? rw.dpiWarnings.map(d => {
-        const name = _imageName(d?.src, t);
+        const name = d?.role ? t('pdfExport.warn.imageRole.' + d.role) : _imageName(d?.src, t);
         return name && Number.isFinite(Number(d?.dpi)) ? t('pdfExport.warn.imageDpi', { name, dpi: Math.round(Number(d.dpi)) }) : name;
       })
       : [];
@@ -135,7 +135,16 @@ export function buildRenderWarnings(result, t) {
   // den Abstand, den die Zeile sonst hält.
   if (rw.headerFooterClamped) push('headerFooterClamped', 'warn', 'pdfExport.warn.headerFooterClamped');
 
+  // ── Kapitel ────────────────────────────────────────────────────────────
+  const titles = (v) => (Array.isArray(v) ? v.map(s => String(s || '').trim()).filter(Boolean) : []);
+  const double = titles(rw.doubleNumbered);
+  if (double.length) pushN('doubleNumbered', 'warn', 'pdfExport.warn.doubleNumbered', double.length, undefined, _detail(double, t));
+  const empty = titles(rw.emptyChapters);
+  if (empty.length) pushN('emptyChapters', 'warn', 'pdfExport.warn.emptyChapters', empty.length, undefined, _detail(empty, t));
+
   // ── Umschlag ───────────────────────────────────────────────────────────
+  // Rückenbreite aus einer Seitenzahl, die mit anderem Satz gezählt wurde.
+  if (rw.pageCountOtherSetup > 0) push('pageCountOtherSetup', 'warn', 'pdfExport.warn.pageCountOtherSetup', { n: rw.pageCountOtherSetup });
   // Klappentext eingepasst (lib/pdf-cover-render.js): gekürzt wiegt schwerer
   // als nur verkleinert, beide können zusammen auftreten.
   const shrunk = Number(rw.blurbShrunkPt);

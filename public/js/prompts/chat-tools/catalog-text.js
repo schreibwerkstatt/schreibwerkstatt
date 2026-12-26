@@ -100,7 +100,7 @@ export const TEXT_TOOLS = [
   },
   {
     name: 'quote_passage',
-    description: 'Zeichengenaues Zitat aus EINEM Abschnitt — Pflicht vor jedem wörtlichen Zitat in der Antwort; nie aus dem Gedächtnis oder aus gekürzten Ausschnitten zitieren. Zwei Wege: offset+length (aus Such- oder Dialog-Treffern) ODER pattern — dann sucht der Server den Text selbst (Literal, Gross-/Kleinschreibung egal; occurrence wählt den n-ten Treffer). Liefert quote, offset, length, page_name, chapter_name, before/after und page_chars, beim pattern-Weg zusätzlich occurrence und total_matches. Höchstens 800 Zeichen.',
+    description: 'Zeichengenaues Zitat aus EINEM Abschnitt, wenn du den Wortlaut nicht vollständig vor dir hast; nie aus dem Gedächtnis oder über abgeschnittene Stellen hinweg zitieren. Zwei Wege: offset+length (aus Such- oder Dialog-Treffern) ODER pattern — dann sucht der Server den Text selbst (Literal, Gross-/Kleinschreibung egal; occurrence wählt den n-ten Treffer). Liefert quote, offset, length, page_name, chapter_name, before/after und page_chars, beim pattern-Weg zusätzlich occurrence und total_matches. Höchstens 800 Zeichen.',
     input_schema: {
       type: 'object',
       properties: {

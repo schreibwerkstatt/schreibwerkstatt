@@ -34,6 +34,18 @@
             <span class="chat-vorschlag-field" x-text="$app.t('recherche.chat.submission.field.contact')"></span>
             <span x-text="e.p.fields?.contact"></span>
           </div>
+          <div class="chat-vorschlag-row" x-show="e.p.fields?.email">
+            <span class="chat-vorschlag-field" x-text="$app.t('recherche.chat.submission.field.email')"></span>
+            <span x-text="e.p.fields?.email"></span>
+          </div>
+          <div class="chat-vorschlag-row" x-show="researchSubmissionDeadline(e.p)">
+            <span class="chat-vorschlag-field" x-text="$app.t('recherche.chat.submission.field.deadline')"></span>
+            <span x-text="researchSubmissionDeadline(e.p)"></span>
+          </div>
+          <div class="chat-vorschlag-row" x-show="researchSubmissionMaterials(e.p)">
+            <span class="chat-vorschlag-field" x-text="$app.t('recherche.chat.submission.field.materials')"></span>
+            <span x-text="researchSubmissionMaterials(e.p)"></span>
+          </div>
           <div class="chat-vorschlag-row" x-show="e.p.fields?.vorgaben">
             <span class="chat-vorschlag-field" x-text="$app.t('recherche.chat.submission.field.vorgaben')"></span>
             <span class="chat-vorschlag-text" x-text="e.p.fields?.vorgaben"></span>

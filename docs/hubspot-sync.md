@@ -98,8 +98,8 @@ Danach neue Posts wie der Import (`importNewPosts`, geteilt mit dem Import-Job).
 
 Aktionsmenü am Beitrag im Abschnittskopf des Notebook-Editors, mit Rückfrage. Body `{ book_id, page_ids, action }`, in der Sync-Kette ([routes/jobs/hubspot-extras.js](../routes/jobs/hubspot-extras.js)):
 
-- **Zurückziehen** (`unpublish`, nur bei live/geplant): `PATCH …/posts/{id}` mit `state: 'DRAFT'`. Das ist in der HubSpot-Doku nicht beschrieben — Erfolg zählt erst, wenn der Post beim Nachlesen nicht mehr live ist, sonst `HUBSPOT_UNPUBLISH_NOT_APPLIED`. Danach Status am Link und Entwurfs-Stempel als gesehen (sonst Schein-Konflikt beim nächsten Push).
-- **Archivieren** (`archive`): erst zurückziehen (falls live), dann `archivedInDashboard: true` (nachgelesen, sonst `HUBSPOT_ARCHIVE_NOT_APPLIED`), dann **Verknüpfung lösen** — der Abschnitt bleibt, ein neuer Push legt einen neuen Entwurf an statt in den archivierten Post zu schreiben. Gelöscht wird nichts.
+- **Zurückziehen** (`unpublish`, nur bei live/geplant): `PATCH …/posts/{id}` mit `state: 'DRAFT'`. Das ist in der HubSpot-Doku nicht beschrieben — Erfolg zählt erst, wenn der Post beim Nachlesen weder live noch geplant ist, sonst `HUBSPOT_UNPUBLISH_NOT_APPLIED`. Danach Status am Link und Entwurfs-Stempel als gesehen (sonst Schein-Konflikt beim nächsten Push) — ausser der Entwurf trug schon vorher eine noch nicht geholte Bearbeitung aus HubSpot: die bleibt offen und kommt mit dem Pull bzw. als Konflikt.
+- **Archivieren** (`archive`): erst zurückziehen (falls live oder geplant), dann `archivedInDashboard: true` (nachgelesen, sonst `HUBSPOT_ARCHIVE_NOT_APPLIED`), dann **Verknüpfung lösen** — der Abschnitt bleibt, ein neuer Push legt einen neuen Entwurf an statt in den archivierten Post zu schreiben. Gelöscht wird nichts.
 
 Scheitert der Auftrag für jeden Abschnitt, scheitert der Job mit dem Grund; sonst Teilfehler als Toast-Warnung.
 

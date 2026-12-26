@@ -155,7 +155,9 @@ function _unionWeitereNamen(target, source, neuerKurzname) {
     out.set(k, n.trim());
   }
   const merged = [...out.values()];
-  return merged.length === eigen.length ? null : JSON.stringify(merged);
+  // Inhalt statt Anzahl vergleichen: faellt ein eigener Name weg (wird Kurzname) und
+  // kommt ein fremder dazu, bleibt die Laenge gleich.
+  return merged.length === eigen.length && merged.every((n, i) => n === eigen[i].trim()) ? null : JSON.stringify(merged);
 }
 
 // ── Figuren ───────────────────────────────────────────────────────────────────
