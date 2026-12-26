@@ -5,7 +5,7 @@
 // __SHELL_BUILD: content hash over all listed assets → drives SHELL_CACHE.
 // __SHELL_MANIFEST: the coherent set precached atomically at SW install.
 // __VENDOR_SET: current vendor/ + fonts/ files — VENDOR_CACHE prune list.
-self.__SHELL_BUILD = "379ac5fa21ef2cad";
+self.__SHELL_BUILD = "aa9ddf99cc47916a";
 self.__SHELL_MANIFEST = [
   "/css/admin/admin-backup.css",
   "/css/admin/admin-home.css",
@@ -227,9 +227,11 @@ self.__SHELL_MANIFEST = [
   "/css/tokens/stylemarks.css",
   "/css/tokens/typography.css",
   "/icons.svg",
+  "/js/ablage/ablage-dnd.js",
   "/js/ablage/ablage-html.js",
   "/js/ablage/ablage-list.js",
   "/js/ablage/ablage-text.js",
+  "/js/ablage/ablage-transfer.js",
   "/js/action-menu.js",
   "/js/admin/admin-ai-profiles.js",
   "/js/admin/admin-backup.js",
@@ -305,6 +307,7 @@ self.__SHELL_MANIFEST = [
   "/js/book-organizer/persist.js",
   "/js/book-organizer/redaktion.js",
   "/js/book-organizer/tree-walk.js",
+  "/js/book-organizer/view-menu.js",
   "/js/book-organizer/view.js",
   "/js/book-overview.js",
   "/js/book-overview/coverage.js",
@@ -823,6 +826,7 @@ self.__SHELL_MANIFEST = [
   "/js/editor/notebook/edit/_shared.js",
   "/js/editor/notebook/edit/autosave.js",
   "/js/editor/notebook/edit/caret-end.js",
+  "/js/editor/notebook/edit/carry-selection.js",
   "/js/editor/notebook/edit/conflict-resolve.js",
   "/js/editor/notebook/edit/conflict.js",
   "/js/editor/notebook/edit/draft-reconcile.js",
@@ -867,12 +871,14 @@ self.__SHELL_MANIFEST = [
   "/js/editor/notebook/toolbar/beforeinput.js",
   "/js/editor/notebook/toolbar/block-edge.js",
   "/js/editor/notebook/toolbar/bubble-anchor.js",
+  "/js/editor/notebook/toolbar/bubble-layout.js",
   "/js/editor/notebook/toolbar/bubble.js",
   "/js/editor/notebook/toolbar/caret-panel.js",
   "/js/editor/notebook/toolbar/cite.js",
   "/js/editor/notebook/toolbar/diagram.js",
   "/js/editor/notebook/toolbar/image.js",
   "/js/editor/notebook/toolbar/img-placeholder.js",
+  "/js/editor/notebook/toolbar/inline-inert.js",
   "/js/editor/notebook/toolbar/keydown-delete.js",
   "/js/editor/notebook/toolbar/keydown-enter.js",
   "/js/editor/notebook/toolbar/keydown-list.js",
@@ -1211,6 +1217,7 @@ self.__SHELL_MANIFEST = [
   "/js/tooltip.js",
   "/js/tts-player.js",
   "/js/tts-segment.js",
+  "/js/unsaved.js",
   "/js/upload-pdf.js",
   "/js/usage-event.js",
   "/js/usage-sessions.js",

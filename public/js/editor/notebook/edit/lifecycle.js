@@ -7,6 +7,7 @@ import { isDiscardAsking, setDiscardAsking } from './save-guard.js';
 import { localIsoDate } from '../../../utils.js';
 import { trackUsageEvent } from '../../../usage-event.js';
 import { placeCaretAtEditorEnd, whenEditorVisible } from './caret-end.js';
+import { captureReadSelection, restoreReadSelection } from './carry-selection.js';
 
 // Wie oft ✓ (saveEdit) das während des PUT Getippte direkt nachspeichert,
 // bevor es dem Autosave überlassen bleibt (Dauer-Tippen über jeden PUT). Der
@@ -140,6 +141,8 @@ export const lifecycleMethods = {
     // Neue Session (save-pin.js): ein Save der vorigen Session auf derselben
     // Seite (A→B→A) fasst diese nicht an.
     this._bumpEditSession();
+    // Vor `editMode`: danach ist die Leseansicht ausgeblendet.
+    const readSelection = captureReadSelection();
     app.editMode = true;
     app.editDirty = false;
     app.editSaving = false;
@@ -213,8 +216,15 @@ export const lifecycleMethods = {
     // ohne Auto-Slot: kein neuer leerer Absatz). Im Fokusmodus setzt dessen
     // Install den Caret selbst. Mit offener Lektorat-Befundliste (checkDone)
     // kein Sprung: dort arbeitet man die Befunde ab, der Caret bleibt am Anfang.
-    if (app.checkDone) setTimeout(() => this._getEditEl()?.focus(), 0);
-    else whenEditorVisible(() => this._getEditEl(), () => app.editMode && !app.focusActive, placeCaretAtEditorEnd);
+    // War in der Leseansicht etwas markiert, geht das vor: dieselbe Stelle ist
+    // markiert und bleibt im Bild (carry-selection.js).
+    const placeDefault = (ed) => (app.checkDone ? ed.focus() : placeCaretAtEditorEnd(ed));
+    if (app.checkDone && !readSelection) setTimeout(() => this._getEditEl()?.focus(), 0);
+    else whenEditorVisible(() => this._getEditEl(), () => app.editMode && !app.focusActive, (ed) => {
+      // Bewusst gewählte Stelle: ein Diktat gehört dorthin, nicht ans Ende.
+      if (restoreReadSelection(ed, readSelection)) app.$store.stt.caretUserSet = true;
+      else placeDefault(ed);
+    });
 
     this._startAutosave();
     this._installOnlineRetry();

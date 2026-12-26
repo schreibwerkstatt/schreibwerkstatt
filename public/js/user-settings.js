@@ -6,7 +6,7 @@ import { fetchJson, sendJson, fmtBytes, fmtDateTime, localeTag, configureLocaleR
 import { tFetchError, compareText } from './i18n.js';
 import { normalizeStyleMarkPrefs } from './shared/style-analysis.js';
 import { normalizeContact, CONTACT_FIELDS } from './shared/author-contact.js';
-import { setGlobalWritingPrefs } from './writing-aids.js';
+import { setGlobalWritingPrefs, recheckSpelling } from './writing-aids.js';
 import { hasWritingAids } from './shared/writing-aids.js';
 import { shortcutHintsEnabled, setShortcutHintsEnabled } from './shortcut-hint.js';
 
@@ -79,6 +79,7 @@ export const userSettingsMethods = {
       });
       window.__app.focusGranularity = this.userSettingsFocusGranularity || 'paragraph';
       setGlobalWritingPrefs({ nameAutocomplete: data?.name_autocomplete === true, styleMarks: data?.style_marks });
+      recheckSpelling();
       this.userSettingsStyleMarks = normalizeStyleMarkPrefs(data?.style_marks);
       this.userSettingsContact = normalizeContact(data?.contact);
       if (nameChanged && data?.display_name) {
@@ -127,7 +128,7 @@ export const userSettingsMethods = {
 
   /** Bücher mit eigenen Schreibhilfen (Bucheinstellungen → Schreibhilfen) —
    *  für den Hinweis unter den globalen Schaltern und die ausgeblendeten
-   *  Stilmarkierungen und ignorierten Wörter je Buch im Reiter «Regeln». */
+   *  Stilmarkierungen und ignorierten Wörter je Buch im Reiter «Ausgeschaltete Regeln». */
   async loadWritingAidsOverrides() {
     try {
       const data = await fetchJson('/me/books/writing-aids');
@@ -191,7 +192,8 @@ export const userSettingsMethods = {
         confirmLabel: app.t('common.save'),
         cancelLabel: app.t('profile.unsaved.discard'),
       });
-      if (save) {
+      // Esc (null) ist keine Entscheidung fürs Verwerfen — dann speichern.
+      if (save !== false) {
         await this.saveUserSettings();
         if (this.userSettingsError || this.userSettingsDirty()) {
           app.setStatus(app.t('profile.unsaved.saveFailed', { msg: this.userSettingsError }), false, 8000);
@@ -385,7 +387,7 @@ export const userSettingsMethods = {
       if (j?.demo_reset) {
         app.setStatus(app.t('profile.deleteAccount.demoReset'), false, 8000);
         Alpine.store('nav').selectedBookId = '';
-        app.resetView();
+        app.resetView({ force: true });
         await app.loadBooks();
         return;
       }

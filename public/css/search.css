@@ -244,7 +244,8 @@
 .search-hit:hover { background: var(--color-hover); border-color: var(--card-accent); }
 .search-hit-row {
   display: flex;
-  gap: var(--space-sm);
+  flex-wrap: wrap;
+  gap: var(--space-2xs) var(--space-sm);
   align-items: center;
   margin-bottom: var(--space-3);
 }
@@ -258,13 +259,16 @@
   flex-shrink: 0;
 }
 .search-hit-title {
+  min-width: 0;
   font-weight: var(--fw-medium);
   color: var(--color-text);
+  overflow-wrap: anywhere;
 }
 .search-hit-chapter {
+  min-width: 0;
   font-size: var(--font-size-sm);
   color: var(--color-muted);
-  flex-shrink: 0;
+  overflow-wrap: anywhere;
 }
 .search-hit-chapter::before {
   content: "—";
@@ -277,6 +281,7 @@
   font-size: var(--font-size-sm);
   color: var(--color-text);
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 /* Inhaltsangabe des Abschnitts: als eigene Zeile unter dem Ausschnitt
    (`inhalt`) oder als Ausschnitt selbst, wenn sie der Treffer ist
@@ -304,9 +309,17 @@
   padding: 0 var(--space-1);
 }
 
-@container (max-width: 480px) {
+/* Handy. Media- statt Container-Query: über der Sortier-Combobox darf kein
+   Container liegen (css/CLAUDE.md «container-type nie über einem Popover»).
+   Treffer: Art und Plaketten links, Daumen rechts, darunter der Titel und das
+   Kapitel je über die volle Breite. */
+@media (max-width: 600px) {
   .search-filters { flex-direction: column; align-items: flex-start; }
   .search-filter-end { margin-left: 0; flex-wrap: wrap; }
+  .search-hit-title { order: 1; flex: 1 0 100%; }
+  .search-hit-chapter { order: 2; flex: 1 0 100%; }
+  .search-hit-chapter::before { content: none; }
+  .search-hit-feedback { margin-left: auto; }
 }
 
 /* Semantik-Modus: Umschalter FTS/Semantik + Index-Bau */
@@ -333,7 +346,7 @@
 
 .search-like-banner { margin-bottom: var(--space-sm); }
 
-@container (max-width: 480px) {
+@media (max-width: 600px) {
   .search-index-actions { margin-left: 0; flex-wrap: wrap; }
 }
 

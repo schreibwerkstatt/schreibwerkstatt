@@ -16,10 +16,10 @@
 // `repeatIgnore` übersteuert nichts, sondern ergänzt: Grundformen («Kunst»,
 // «gehen»), die der User in diesem Buch nicht als Wortwiederholung sehen will
 // (Themenwörter), in lesbarer Schreibweise für die Liste
-// unter «Regeln»; verglichen wird ohne Gross/Klein (`repeatIgnoreKeys`). Nur die Stilmarkierungen lesen sie, nicht die Heatmap — deren
+// unter «Ausgeschaltete Regeln»; verglichen wird ohne Gross/Klein (`repeatIgnoreKeys`). Nur die Stilmarkierungen lesen sie, nicht die Heatmap — deren
 // Werte gelten für alle am Buch.
 
-import { normalizeStyleMarkPrefs } from './style-analysis.js';
+import { normalizeStyleMarkPrefs, STYLE_KINDS } from './style-analysis.js';
 
 const _isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -109,6 +109,32 @@ export function patchWritingAids(current, { set, repeatIgnore } = {}) {
     } else out[k] = set[k];
   }
   return repeatIgnore ? withRepeatIgnore(out, repeatIgnore.word, repeatIgnore.ignored !== false) : normalizeWritingAids(out);
+}
+
+/** Alles im Abschnitt ausgeblendet: jede Kategorie und die Lesbarkeit. */
+export const SECTION_HIDE_ALL = 'all';
+/** Was sich je Abschnitt ausblenden lässt (Tabelle page_style_hidden, `kind`). */
+export const SECTION_HIDE_KINDS = Object.freeze([SECTION_HIDE_ALL, ...STYLE_KINDS, 'readability']);
+
+/** Ausgeblendete Prüfungen eines Abschnitts: nur bekannte Werte, feste Folge. */
+export function normalizeSectionHidden(raw) {
+  return Array.isArray(raw) ? SECTION_HIDE_KINDS.filter(k => raw.includes(k)) : [];
+}
+
+/** Wirksame Stilmarkierungen im Abschnitt: die des Buchs (`resolveWritingAids`)
+ *  ohne das dort Ausgeblendete. Nur abschalten, nie einschalten. */
+export function stylePrefsInSection(prefs, hidden) {
+  const off = normalizeSectionHidden(hidden);
+  if (!off.length) return prefs;
+  const all = off.includes(SECTION_HIDE_ALL);
+  const cats = { ...prefs.cats };
+  for (const k of STYLE_KINDS) if (off.includes(k)) cats[k] = false;
+  return {
+    ...prefs,
+    cats,
+    enabled: !all && prefs.enabled === true,
+    readability: !all && !off.includes('readability') && prefs.readability === true,
+  };
 }
 
 /** Übersteuert die Übersteuerung überhaupt etwas? Die Ignorier-Liste zählt

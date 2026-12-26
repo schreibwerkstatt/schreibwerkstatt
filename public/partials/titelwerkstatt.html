@@ -102,7 +102,7 @@
                        wird beim Verlassen des Feldes, nicht bei jedem Anschlag. -->
                   <template x-if="!twIsLong(feld)">
                     <input type="text" class="tw-input" :id="'tw-' + feld + '-' + row.id"
-                           x-model="twDraft[feld]" @blur="twSaveField(row.id, feld)"
+                           x-unsaved="{ dirty: () => twFieldDirty(row.id, feld), save: () => twSaveField(row.id, feld), cancel: () => twDiscardField(row.id, feld), busy: () => !!twSaving[feld] }" x-model="twDraft[feld]" @blur="twSaveField(row.id, feld)"
                            @keydown.enter="$enter($event, () => $event.target.blur())"
                            :placeholder="$app.t('headline.placeholder.' + feld)"
                            autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true"
@@ -110,7 +110,7 @@
                   </template>
                   <template x-if="twIsLong(feld)">
                     <textarea class="card-form-textarea tw-input tw-input--long" :id="'tw-' + feld + '-' + row.id" rows="3"
-                              x-model="twDraft[feld]" @blur="twSaveField(row.id, feld)"
+                              x-unsaved="{ dirty: () => twFieldDirty(row.id, feld), save: () => twSaveField(row.id, feld), cancel: () => twDiscardField(row.id, feld), busy: () => !!twSaving[feld] }" x-model="twDraft[feld]" @blur="twSaveField(row.id, feld)"
                               :placeholder="$app.t('headline.placeholder.' + feld)"
                               data-spellcheck="spelling"></textarea>
                   </template>

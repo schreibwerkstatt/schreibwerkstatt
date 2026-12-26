@@ -134,3 +134,45 @@ test('Vorschau zeigt Import-Hinweise (Bilder werden verworfen)', async ({ page }
     .toContainText('1 Bild(er) nicht übernommen');
   guard.assertClean('Manuskript-Vorschau mit Bild');
 });
+
+// Nach dem Import wechselt die App ins neue Buch, die Karte bleibt aber mit
+// Zusammenfassung, Hinweisen und Protokoll stehen: der Wechsel darf keine andere
+// Ansicht darüberlegen.
+test('Ergebnis bleibt nach dem Import stehen, das importierte Buch ist gewählt und geladen', async ({ page }) => {
+  const guard = attachConsoleGuard(page);
+  await openManuscriptImport(page);
+  const nav = () => page.evaluate(() => {
+    const n = window.Alpine.store('nav');
+    return { book: String(n.selectedBookId), pages: n.pages.length };
+  });
+  const before = await nav();
+  const start = async () => {
+    await page.setInputFiles('#folder-import-card .folder-import-drop input[type=file]', DOC);
+    await page.getByRole('button', { name: 'Import starten' }).click();
+    await expect(page.locator('.folder-import-result')).toBeVisible({ timeout: 60000 });
+  };
+  const staysOpen = async () => {
+    await page.waitForTimeout(1000);
+    await expect(page.locator('.folder-import-result')).toBeVisible();
+    await expect(page.locator('.card--bookoverview')).toBeHidden();
+    expect(await page.evaluate(() => location.hash)).toBe('#import');
+  };
+
+  await page.locator('#folder-import-card .form-radio-option', { hasText: 'Neues Buch anlegen' }).click();
+  await page.fill('#folder-import-card .folder-import-input', `Manuskript-Ergebnis ${Date.now()}`);
+  await start();
+  await expect.poll(async () => (await nav()).book).not.toBe(before.book);
+  await expect.poll(async () => (await nav()).pages).toBe(4);
+  await staysOpen();
+
+  // Dasselbe beim Import ins offene Buch; der Baum zeigt die neuen Abschnitte.
+  const { book } = await nav();
+  await page.locator('#folder-import-card').getByRole('button', { name: 'Weiteren Import starten' }).click();
+  await page.locator('#folder-import-card .form-radio-option', { hasText: 'Word-/Text-Dokument' }).click();
+  await page.locator('#folder-import-card .form-radio-option', { hasText: 'In offenes Buch importieren' }).click();
+  await start();
+  await expect.poll(async () => (await nav()).pages).toBe(8);
+  expect((await nav()).book).toBe(book);
+  await staysOpen();
+  guard.assertClean('Manuskript-Import, Ergebnis bleibt');
+});

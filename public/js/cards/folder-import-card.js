@@ -335,13 +335,19 @@ export function registerFolderImportCard() {
           this.busy = false;
           this.result = job.result || null;
           if (this.result?.bookId) {
-            window.__app.loadBooks?.().then(() => {
-              Alpine.store('nav').selectedBookId = this.result.bookId;
-              location.hash = '#book/' + this.result.bookId;
-            });
+            this._enterImportedBook(this.result.bookId);
           }
         },
       });
+    },
+
+    // Ins importierte Buch wechseln, die Karte bleibt offen: Zusammenfassung,
+    // Hinweise und Protokoll stehen nur hier. Darum kein Hash-Sprung — der
+    // landete auf der Buchübersicht. Offene Eingaben klärt `_switchToBook`.
+    async _enterImportedBook(bookId) {
+      const app = window.__app;
+      await app.loadBooks(); // lädt auch den Baum des offenen Buchs (Import dort hinein)
+      await app._switchToBook(bookId);
     },
   }));
 }

@@ -39,7 +39,7 @@
       <div x-id="['fld']" class="card-form-row card-form-row--top">
         <label :for="$id('fld')" class="card-form-label" x-text="$app.t('sources.import.text')"></label>
         <div class="card-form-field">
-          <textarea :id="$id('fld')" class="card-form-textarea sources-export-preview" rows="8" x-model="srcImportText"
+          <textarea :id="$id('fld')" class="card-form-textarea sources-export-preview" rows="8" x-unsaved="{ dirty: () => !!srcImportText.trim(), cancel: () => { srcImportText = '' } }" x-model="srcImportText"
                     spellcheck="false" :aria-label="$app.t('sources.import.text')"
                     :placeholder="$app.t('sources.import.textPlaceholder')"></textarea>
         </div>

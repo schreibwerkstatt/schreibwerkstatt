@@ -312,7 +312,9 @@ Das Board ist der Ort, an dem eine Gliederung entsteht:
   Einabschnitts-Kapiteln samt erstem Abschnitt), aber mit
   `openFirstSection: false` — der Abschnitt öffnet sich **nicht** zum Schreiben,
   wer hier gliedert, gliedert weiter. Danach ist das Kapitel im Anlegen-Feld
-  vorgewählt und der Fokus im Textfeld. Kein eigener Anlege-Weg daneben.
+  vorgewählt, seine Bahn ins Bild gescrollt und der Fokus im Textfeld. Kein
+  eigener Anlege-Weg daneben. Der Knopf steht zweimal: in der Anlegen-Zeile und
+  unter dem Brett (Raster und Liste), wo das neue Kapitel erscheint.
 * **Eine Idee je Zeile.** Das Textfeld ist mehrzeilig (Enter legt an,
   Umschalt+Enter bricht um). Mehrere Zeilen werden nach Rückfrage zu je einer
   Idee (`splitIdeenLines` in [ideen-shared.js](../public/js/book/ideen-shared.js):
@@ -345,7 +347,8 @@ Gegated: [tests/e2e-app/ideen-serie.spec.js](../tests/e2e-app/ideen-serie.spec.j
 **Hinweis in der Ideen-Karte.** Legt jemand in einer Sitzung an drei
 verschiedenen Orten eines Buchs Ideen an (`_noteBoardHintPlace` in
 [book/ideen.js](../public/js/book/ideen.js), über Seitenwechsel hinweg), zeigt
-die Karte einmal den Feature-Tipp `ideen.boardOverview` mit Sprung ins Board.
+die Karte einmal den Feature-Tipp `ideen.boardOverview` mit Sprung ins Board — nicht,
+wenn der User das Board schon einmal geöffnet hat.
 Weggeklickt — oder übers Öffnen erledigt — bleibt er über den `hints`-Store
 auf jedem Gerät weg. **Why:** auf Prod wurde Kapitel für
 Kapitel in der Ideen-Karte gegliedert, eine Notiz nach der anderen, ohne das Board zu kennen.

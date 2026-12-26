@@ -7,6 +7,7 @@
 // Was schon in der Bibliothek liegt, wird nicht doppelt angelegt, sondern nur
 // diesem Buch zugeordnet — das Ergebnis meldet das getrennt.
 
+import { afterUnsaved } from '../unsaved.js';
 import { fetchJson } from '../utils.js';
 import { tFetchError } from '../i18n.js';
 import { notifySourcesChanged } from './source-cache.js';
@@ -30,6 +31,10 @@ export function guessBibFormat(filename, text) {
 export const sourcesImportMethods = {
   toggleSourceImport() {
     if (this.srcImportOpen) { this.closeSourceImport(); return; }
+    return afterUnsaved(() => this._openSourceImport());
+  },
+
+  _openSourceImport() {
     this.cancelSourceEdit();
     this.closeSourceCitations();
     this.closeSourcePicker();

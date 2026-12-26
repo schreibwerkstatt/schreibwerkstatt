@@ -153,10 +153,15 @@ export function registerFigurWerkstattCard() {
           this._pendingKnotenId = knotenId;
           return;
         }
-        if (!this.drafts.some(d => d.id === id)) return;
+        if (!this.drafts.some(d => d.id === id)) {
+          this._mirrorDraftId();
+          window.__app?._hashEntryGone?.('werkstatt', id);
+          return;
+        }
         if (this.selectedDraftId !== id) {
           this._pendingKnotenId = knotenId;
-          this.selectDraft(id);
+          // Scheitert das Speichern der bisherigen Figur, bleibt sie gewählt.
+          this.selectDraft(id).then(() => this._mirrorDraftId());
         } else if (knotenId) {
           this._selectNodeQuiet(knotenId);
         }
@@ -201,18 +206,6 @@ export function registerFigurWerkstattCard() {
             if (!this.busy) this.saveDraft();
           },
         }, {
-          // Browser-Reload (F5/Cmd+R) und Tab-Close: native Prompt zeigen,
-          // wenn Werkstatt geöffnet ist und ungespeicherte Änderungen vorliegen.
-          // Custom appConfirm geht hier nicht — Browser blockiert Modals in
-          // beforeunload. Pendant zum Editor-beforeunload in app.js.
-          type: 'beforeunload',
-          handler: (e) => {
-            if (!window.__app?.showFigurWerkstattCard) return;
-            if (!this.isDirty()) return;
-            e.preventDefault();
-            e.returnValue = '';
-          },
-        }, {
           type: EVT.FIGUR_WERKSTATT_SELECT,
           handler: onSelectDraft,
         }],
@@ -230,6 +223,13 @@ export function registerFigurWerkstattCard() {
           }
         },
       });
+    },
+
+    // Store-Spiegel auf die wirklich gewählte Figur: der Hash-Router legt sein
+    // Ziel schon vor der Auswahl hinein (apply.js), und der Watcher oben feuert
+    // nur, wenn sich die Auswahl ändert.
+    _mirrorDraftId() {
+      if (window.Alpine) window.Alpine.store('nav').werkstattDraftId = this.selectedDraftId || null;
     },
 
     destroy() {

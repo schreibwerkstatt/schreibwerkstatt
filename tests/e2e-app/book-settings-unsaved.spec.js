@@ -41,7 +41,7 @@ test('Ungespeichertes: Rückfrage beim Kartenwechsel, Speichern schreibt nur den
 
   // Andere Karte öffnen → Bucheinstellungen schliessen → Rückfrage.
   const saved = page.waitForResponse(r => r.url().endsWith(`/booksettings/${bookId}`) && r.request().method() === 'PUT');
-  await page.evaluate(() => window.__app.toggleMyStatsCard());
+  await page.evaluate(() => { window.__app.toggleMyStatsCard(); });
   const dialog = page.locator('#app-confirm-dialog');
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: 'Speichern' }).click();
@@ -64,7 +64,7 @@ test('Ungespeichertes: «Verwerfen» schreibt nichts, Wiederöffnen zeigt den Se
   const before = await page.evaluate(async (id) => (await fetch(`/booksettings/${id}`)).json(), bookId);
 
   await card.locator('#bs-buchkontext').fill('wird verworfen');
-  await page.evaluate(() => window.__app.toggleMyStatsCard());
+  await page.evaluate(() => { window.__app.toggleMyStatsCard(); });
   const dialog = page.locator('#app-confirm-dialog');
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: 'Verwerfen' }).click();
@@ -73,6 +73,8 @@ test('Ungespeichertes: «Verwerfen» schreibt nichts, Wiederöffnen zeigt den Se
   const after = await page.evaluate(async (id) => (await fetch(`/booksettings/${id}`)).json(), bookId);
   expect(after.buch_kontext ?? null).toBe(before.buch_kontext ?? null);
 
+  // Der Kartenwechsel läuft erst nach der Antwort weiter.
+  await expect(card).toBeHidden();
   await page.evaluate(() => window.__app.toggleBookSettingsCard());
   await card.locator('.tabs-btn', { hasText: 'Kontext' }).click();
   await expect(card.locator('#bs-buchkontext')).toHaveValue(before.buch_kontext || '');

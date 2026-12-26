@@ -24,6 +24,7 @@ export const songsMethods = {
       this.$store.catalogUi.songsUpdatedAt = data?.updated_at || null;
     } catch (e) {
       console.error('[loadSongs]', e);
+      return false; // Fehlschlag, nicht «leer» (Hash-Router: kein Beleg für einen toten Link)
     }
   },
 

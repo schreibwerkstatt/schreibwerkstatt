@@ -118,6 +118,8 @@ function renderWarningsFromMeta(meta = {}) {
     // Kopf-/Fusszeile ins Endformat geklemmt oder in den Satzspiegel geraten
     // (schmale Ränder, lib/pdf-render/chrome.js).
     headerFooterClamped:   !!meta.headerFooterClamped,
+    // Texte, die in der Kopf-/Fusszeile mit «…» gekürzt wurden (ungekürzt).
+    headerFooterTruncated: arr(meta.headerFooterTruncated),
     // Umschlag: gezählte Seitenzahl aus anderen Satz-Einstellungen, sonst null.
     pageCountOtherSetup:   Number.isInteger(meta.pageCountOtherSetup) ? meta.pageCountOtherSetup : null,
     // Kapiteltitel (lib/pdf-render/chapter-findings.js).
@@ -364,6 +366,8 @@ async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubch
         interiorPageCount = Number.isInteger(meta.interiorPageCount) ? meta.interiorPageCount : undefined;
         if (lowResImages) log.warn(`${lowResImages} Bild(er) unter ${profile.config.print?.dpiWarnThreshold || 300} dpi (scope=${scope})`);
         hyphenationDisabled = Array.isArray(meta.hyphenationDisabled) ? meta.hyphenationDisabled : [];
+        const cutTexts = renderWarnings.headerFooterTruncated;
+        if (cutTexts.length) log.warn(`Kopf-/Fusszeile gekuerzt — ${cutTexts.length} Text(e) passen nicht auf die Zeile (scope=${scope}, profile=${profile.name})`);
         if (hyphenationDisabled.length) log.warn(`Silbentrennung deaktiviert — ${hyphenationDisabled.join(', ')} legt Soft-Hyphen und Bindestrich auf denselben Glyph (scope=${scope})`);
         // Druckfertiger Innenteil sollte kein Innen-Cover tragen — Hinweis (non-fatal).
         coverInInterior = !!(scope === 'book' && coverBuf && (profile.config.print?.bleedMm > 0));

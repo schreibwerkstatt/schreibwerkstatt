@@ -10,6 +10,7 @@
 // Gerechnet wird ausschliesslich in book/figure-stationen.js — dieselbe Rechnung
 // wie im Buch-Chat-Werkzeug `get_figure_age`. Kein `get x()` (Spread-Getter-Falle).
 
+import { afterUnsaved } from '../unsaved.js';
 import { fetchJson, sendJson } from '../utils.js';
 import { tFetchError, jobErrorText, tLive } from '../i18n.js';
 import { startPoll } from '../cards/job-helpers.js';
@@ -88,19 +89,23 @@ export const figurenStationenMethods = {
   },
 
   startFigurStationNew(f, kind) {
-    this.figurStationEdit = { figId: f.id, kind, id: null };
-    this.figurStationDraft = _leererEntwurf(kind);
-    this.figurStationError = '';
-    this.figurIdentityNotice = '';
+    return afterUnsaved(() => {
+      this.figurStationEdit = { figId: f.id, kind, id: null };
+      this.figurStationDraft = _leererEntwurf(kind);
+      this.figurStationError = '';
+      this.figurIdentityNotice = '';
+    });
   },
 
   startFigurStationEdit(f, kind, s) {
-    const d = _leererEntwurf(kind);
-    for (const k of Object.keys(d)) d[k] = s[k] ?? d[k];
-    this.figurStationEdit = { figId: f.id, kind, id: s.id };
-    this.figurStationDraft = d;
-    this.figurStationError = '';
-    this.figurIdentityNotice = '';
+    return afterUnsaved(() => {
+      const d = _leererEntwurf(kind);
+      for (const k of Object.keys(d)) d[k] = s[k] ?? d[k];
+      this.figurStationEdit = { figId: f.id, kind, id: s.id };
+      this.figurStationDraft = d;
+      this.figurStationError = '';
+      this.figurIdentityNotice = '';
+    });
   },
 
   cancelFigurStationEdit() {

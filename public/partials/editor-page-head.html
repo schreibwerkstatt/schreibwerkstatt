@@ -55,7 +55,7 @@
           <template x-if="!headIsLong(feld)">
             <input type="text" class="page-head__input"
                    :id="'page-head-' + feld"
-                   x-model="headDraft[feld]"
+                   x-unsaved="{ dirty: () => headFieldDirty(feld), save: () => headSaveField(feld), cancel: () => headDiscardField(feld), busy: () => !!headSaving[feld] }" x-model="headDraft[feld]"
                    @blur="headSaveField(feld)"
                    :disabled="!$app.canEdit()"
                    :placeholder="headFieldLabel(feld)"
@@ -70,7 +70,7 @@
           <template x-if="headIsLong(feld)">
             <textarea class="page-head__input page-head__input--long" rows="1"
                       :id="'page-head-' + feld"
-                      x-model="headDraft[feld]"
+                      x-unsaved="{ dirty: () => headFieldDirty(feld), save: () => headSaveField(feld), cancel: () => headDiscardField(feld), busy: () => !!headSaving[feld] }" x-model="headDraft[feld]"
                       x-init="const fit = () => $nextTick(() => $fitHeight());
                               fit();
                               $watch('headPageId', fit);

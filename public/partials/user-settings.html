@@ -8,6 +8,7 @@
   feature-registry.js.
 -->
 <div class="card card--settings card--settings-tabs" x-data="userSettingsCard" x-show="$app.showUserSettingsCard" x-cloak
+     x-unsaved="{ dirty: () => userSettingsDirty() || userSettingsSaving, ask: true, message: 'profile.unsaved.message', save: () => saveUserSettings(), cancel: () => _markGeneralClean(), busy: () => userSettingsSaving }"
      @keydown="$editKeys($event, { save: () => userSettingsSaveShortcut() })">
   <div class="card-header">
     <!-- Eyebrow wie in den Bucheinstellungen (dort der Buchname): hält die

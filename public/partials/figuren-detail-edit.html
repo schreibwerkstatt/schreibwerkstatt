@@ -14,6 +14,7 @@
 <template x-if="figurEditId === f.id">
   <section class="figur-group figur-edit"
            @click.outside="commitFigurEdit(f, $event)"
+           x-unsaved="{ key: () => figurEditId, draft: () => figurEditDraft, save: () => saveFigurEdit(f), cancel: () => cancelFigurEdit(), busy: () => figurEditBusy }"
            @keydown="$editKeys($event, { save: () => !figurEditBusy && saveFigurEdit(f), cancel: () => cancelFigurEdit() })">
     <h4 class="figur-group-title" x-text="$app.t('figuren.edit.title')"></h4>
     <p class="card-hint" x-text="$app.t('figuren.edit.hint')"></p>

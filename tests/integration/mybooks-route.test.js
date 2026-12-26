@@ -230,3 +230,39 @@ test('Schreibhilfen: Nutzungs-Event stylemarks.settings nur bei geänderter Stil
     { book: ownBook.id, scope: 'book', reset: 'yes' },
   ]);
 });
+
+test('Stilprüfung je Abschnitt: pro Person, nur Abschnitte des Buchs, Teilen erbt, Event nur bei Änderung', async () => {
+  const mk = (book, name) => contentStore.createPage({ book_id: book.id, name, html: '<p>Erster Absatz.</p><p>Zweiter Absatz.</p>' }, null);
+  const page = await mk(sharedBook, 'Stil');
+  const foreign = await mk(foreignBook, 'Fremd');
+  const patch = (bookId, pageId, body) => fetch(`${baseUrl}/me/books/${bookId}/sections/${pageId}/style-hidden`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const hidden = async () => (await (await fetch(`${baseUrl}/me/books/${sharedBook.id}/writing-aids`)).json()).section_hidden;
+  assert.deepEqual(await hidden(), {});
+
+  let res = await patch(sharedBook.id, page.id, { kind: 'weak', hidden: true });
+  assert.equal(res.status, 200);
+  assert.deepEqual((await res.json()).hidden, ['weak']);
+  await patch(sharedBook.id, page.id, { kind: 'weak', hidden: true });
+  assert.deepEqual((await (await patch(sharedBook.id, page.id, { kind: 'all', hidden: true })).json()).hidden, ['all', 'weak']);
+  assert.deepEqual(await hidden(), { [page.id]: ['all', 'weak'] });
+  sessionUser = OTHER;
+  try { assert.deepEqual(await hidden(), {}, 'gilt nur für die eigene Person'); } finally { sessionUser = ME; }
+
+  const split = await contentStore.splitPage(page.id, {
+    head_html: '<p>Erster Absatz.</p>', tail_html: '<p>Zweiter Absatz.</p>', new_name: 'Stil 2',
+  }, null);
+  assert.deepEqual((await hidden())[split.tail.id], ['all', 'weak']);
+
+  assert.deepEqual((await (await patch(sharedBook.id, page.id, { kind: 'all', hidden: false })).json()).hidden, ['weak']);
+  assert.equal((await patch(sharedBook.id, foreign.id, { kind: 'weak', hidden: true })).status, 404);
+  assert.equal((await patch(sharedBook.id, page.id, { kind: 'x', hidden: true })).status, 400);
+  assert.equal((await patch(sharedBook.id, page.id, { kind: 'weak' })).status, 400);
+  res = await patch(foreignBook.id, foreign.id, { kind: 'weak', hidden: true });
+  assert.ok(res.status === 403 || res.status === 404, `Status ${res.status}`);
+  const events = db.prepare("SELECT meta_json FROM usage_events WHERE user_email = ? AND event = 'stylemarks.section' ORDER BY id").all(ME);
+  assert.deepEqual(events.map(e => JSON.parse(e.meta_json)), [
+    { action: 'hide', kind: 'weak' }, { action: 'hide', kind: 'all' }, { action: 'show', kind: 'all' },
+  ]);
+});

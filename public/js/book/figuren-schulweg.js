@@ -13,6 +13,7 @@
 // Server (`geburten` in GET …/schulwege, lib/figure-birth.js), der Browser leitet
 // sie nicht selbst her. Kein `get x()` (Spread-Getter-Falle).
 
+import { afterUnsaved } from '../unsaved.js';
 import { fetchJson, sendJson } from '../utils.js';
 import { tFetchError, jobErrorText, tLive } from '../i18n.js';
 import { startPoll } from '../cards/job-helpers.js';
@@ -243,18 +244,20 @@ export const figurenSchulwegMethods = {
   },
 
   startFigurSchulEdit(f) {
-    const sp = this.figurSchulweg(f);
-    this.figurSchulEditId = f.id;
-    this.figurSchulDraft = {
-      // Ein ungültiger Weg-Key steht nicht in der Auswahl — der Entwurf beginnt beim Standardweg.
-      weg: sp?.weg && wegGueltig(this.figurSchulSystem(), sp) ? sp.weg : '',
-      einschulung_jahr: sp?.einschulung_jahr ?? null,
-      repetitionen: [...(sp?.repetitionen || [])],
-      rep_neu: '',
-    };
-    this.figurSchulError = '';
-    this.figurSchulMessage = '';
-    this.figurIdentityNotice = '';
+    return afterUnsaved(() => {
+      const sp = this.figurSchulweg(f);
+      this.figurSchulEditId = f.id;
+      this.figurSchulDraft = {
+        // Ein ungültiger Weg-Key steht nicht in der Auswahl — der Entwurf beginnt beim Standardweg.
+        weg: sp?.weg && wegGueltig(this.figurSchulSystem(), sp) ? sp.weg : '',
+        einschulung_jahr: sp?.einschulung_jahr ?? null,
+        repetitionen: [...(sp?.repetitionen || [])],
+        rep_neu: '',
+      };
+      this.figurSchulError = '';
+      this.figurSchulMessage = '';
+      this.figurIdentityNotice = '';
+    });
   },
 
   cancelFigurSchulEdit() {

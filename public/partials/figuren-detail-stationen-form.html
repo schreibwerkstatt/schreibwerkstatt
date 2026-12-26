@@ -4,6 +4,7 @@
      und unter der Liste (Anlegen). Scope: `figurenCard` + `f` + `kind`.
      Prüfung wie der Server über book/figure-stationen.js#normalizeStation. -->
 <div class="figur-edit figur-station-form"
+     x-unsaved="{ key: () => figurStationEdit, draft: () => figurStationDraft, ask: true, save: () => saveFigurStationEdit(f), cancel: () => cancelFigurStationEdit(), busy: () => figurStationBusy }"
      @keydown="$editKeys($event, { save: () => saveFigurStationEdit(f), cancel: () => cancelFigurStationEdit() })">
   <div class="card-form-grid">
     <template x-if="kind === 'berufe'">

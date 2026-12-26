@@ -138,7 +138,7 @@
   </div>
 
   <div class="chat-input-row" x-data="{ sendBtn: ideenChatSendButton() }">
-    <textarea class="chat-input ideen-chat-input" x-model="ideenChatInput" rows="2"
+    <textarea class="chat-input ideen-chat-input" x-unsaved="{ keep: true, dirty: () => !!ideenChatInput.trim(), cancel: () => { ideenChatInput = '' } }" x-model="ideenChatInput" rows="2"
               :placeholder="$app.t('ideenBoard.chat.placeholder')" :aria-label="$app.t('ideenBoard.chat.placeholder')"
               :disabled="sendBtn.inputDisabled()" data-spellcheck="spelling"
               @keydown.enter="$enter($event, () => sendIdeenChatMessage(), { multiline: true })"></textarea>

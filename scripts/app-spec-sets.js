@@ -24,6 +24,8 @@ const DIR = path.join(__dirname, '..', 'tests', 'e2e-app');
 const SINGLE_RE = /import\(\s*['"`]\/js\/|@einzeldateien/;
 // Der Karten-Rundgang laeuft in beiden Saetzen: er prueft jede Fassung der Shell.
 const BOTH = ['smoke.spec.js'];
+// Was die App-Suite zusaetzlich in Firefox faehrt (playwright.app.config.js).
+const FIREFOX_MATCH = ['**/smoke.spec.js', '**/focus-editor-app.spec.js', '**/focus-acceptance-app.spec.js', '**/focus-msg-thread-app.spec.js', '**/focus-blocks-app.spec.js', '**/notebook-*.spec.js'];
 
 function appSpecSets(dir = DIR) {
   const all = fs.readdirSync(dir).filter((f) => f.endsWith('.spec.js')).sort();
@@ -40,4 +42,4 @@ function testMatchFor(name) {
   return files.map((f) => `**/${f}`);
 }
 
-module.exports = { appSpecSets, testMatchFor };
+module.exports = { appSpecSets, testMatchFor, FIREFOX_MATCH };

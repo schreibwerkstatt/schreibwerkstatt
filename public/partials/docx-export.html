@@ -7,6 +7,7 @@
   .card-form-row, Tabs, .card-status / .card-form-saved / .card-form-error.
 -->
 <div class="card card--docxexport docx-export-card" x-data="docxExportCard" x-show="$app.showDocxExportCard" x-cloak
+     x-unsaved="{ key: () => canEdit() && activeProfile, draft: () => activeProfile, ask: true, save: () => saveProfile(), cancel: () => loadProfiles(), busy: () => saving }"
      @keydown="$editKeys($event, { save: () => !saving && saveProfile() })">
   <div class="card-header">
     <span class="card-title" x-text="$app.t('docxExport.title')"></span>
@@ -58,7 +59,7 @@
          x-data="combobox({ placeholder: $app.t('docxExport.profile'), compact: false })"
          x-modelable="value" x-model="activeProfileId"
          x-effect="options = profiles.map(p => ({ value: p.id, label: p.name + (p.is_default ? ' (' + $app.t('docxExport.defaultMark') + ')' : '') }))"
-         @combobox-change="selectProfile($event.detail)"></div>
+         @combobox-change="pickProfile($event.detail)"></div>
     <button type="button" class="export-profile-btn" :data-tip="$app.t('docxExport.newProfile')" :aria-label="$app.t('docxExport.newProfile')"
             @click="toggleProfileRow('create')">
       <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>

@@ -5,6 +5,7 @@
      Neuanlage über der Liste speichert nur per Knopf/Cmd+S. -->
 <div class="card-edit-panel weltfakten-edit-panel"
      @click.outside="wfEdit.mode === 'edit' && wfCommitEdit($event)"
+     x-unsaved="{ key: () => wfEdit.mode && (wfEdit.id || 'new'), draft: () => wfEdit.draft, ask: () => wfEdit.mode === 'new', save: () => wfSaveEdit(), cancel: () => wfCancelEdit(), busy: () => wfEdit.busy }"
      @keydown="$editKeys($event, { save: () => wfSaveEdit(), cancel: () => wfCancelEdit() })">
   <div class="card-section-head">
     <span class="card-section-title"

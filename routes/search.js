@@ -45,7 +45,7 @@ const semanticRetrieval = require('../lib/semantic-retrieval');
 const { db } = require('../db/connection');
 const logger = require('../logger');
 const { pageTitle } = require('../db/content-names');
-const { centeredSnippet } = require('../lib/snippet-window');
+const { snippetsForHits } = require('../lib/snippet-rerank');
 const { decorateSemanticHits } = require('../lib/semantic-learning/runtime');
 const pageSummaries = require('../db/page-summaries');
 
@@ -170,11 +170,11 @@ router.post('/chosen', chosenBody, (req, res) => {
 // Snippet fliesst im Frontend in denselben x-html-Sink wie der FTS-Snippet
 // (search.html) → server-seitig escapen (Hard-Rule „x-html nur mit vorab-
 // escaptem Content"). Anders als der FTS-Snippet trägt er KEIN <mark>-Highlight:
-// semantische Treffer haben keine Wort-Offsets. Der Ausschnitt ist das Fenster um
-// den Satz mit den meisten Anfrage-Wörtern (lib/snippet-window.js), nicht der
-// Anfang der 1500-Zeichen-Passage; `jump` trägt dasselbe Fenster als Klartext
-// (unescaped, ohne «…») — daran sucht der Sprung die Stelle im Abschnitt
-// (search-hit.js → gotoPageById → passage-highlight.js).
+// semantische Treffer haben keine Wort-Offsets. Der Ausschnitt ist das Fenster mit
+// den meisten Anfrage-Wörtern, sonst das nach dem Reranker passendste
+// (lib/snippet-rerank.js), nicht der Anfang der 1500-Zeichen-Passage; `jump`
+// trägt dasselbe Fenster als Klartext (unescaped, ohne «…») — daran sucht
+// der Sprung die Stelle im Abschnitt (search-hit.js → gotoPageById → passage-highlight.js).
 const { escHtml: _escHtml } = require('../lib/esm-bridge').escapeSync();
 
 // Treffer-/Quell-Lookups der semantischen Suche. Szenen, Figuren, Schauplätze
@@ -241,7 +241,7 @@ function _resolveLikeId(kind, rawId, bookId, email) {
   return id && _ownedEntity(kind, id, bookId, email) ? id : null;
 }
 
-function _resolveSemanticHits(hits, bookId, email, query = '', { modeLike = false } = {}) {
+async function _resolveSemanticHits(hits, bookId, email, query = '', { modeLike = false, signal, timings } = {}) {
   const out = [];
   // Erst Besitz auflösen, dann dekorieren: gelöschte, verschobene oder fremde
   // (Co-Autor-)Treffer dürfen weder Rangplätze noch Abstands-Features der
@@ -263,14 +263,15 @@ function _resolveSemanticHits(hits, bookId, email, query = '', { modeLike = fals
   // Treffer trägt seine Angabe als `inhalt` — die Karte zeigt sie unter dem Ausschnitt.
   const pageIds = new Set(decorated.filter(h => h.kind === 'page').map(h => h.entity_id));
   const summaries = decorated.some(h => h.kind === 'page' || h.kind === 'summary') ? pageSummaries.summaryMap(bookId) : null;
-  for (const h of decorated) {
+  const shown = decorated.filter(h => !(h.kind === 'summary' && pageIds.has(h.entity_id)));
+  const windows = await snippetsForHits(shown, query, _SNIPPET_MAX, { signal, timings });
+  for (const [i, h] of shown.entries()) {
     const viaSummary = h.kind === 'summary';
-    if (viaSummary && pageIds.has(h.entity_id)) continue;
     const row = h._row;
     let title = String(row.title || '');
     if (title.length > _TITLE_MAX) title = title.slice(0, _TITLE_MAX - 1) + '…';
     const text = String(h.text || '');
-    const win = centeredSnippet(text, query, _SNIPPET_MAX);
+    const win = windows[i];
     const sum = !viaSummary && h.kind === 'page' ? summaries?.get(h.entity_id) : null;
     out.push({
       kind: viaSummary ? 'page' : h.kind, entity_id: h.entity_id, book_id: bookId,
@@ -301,8 +302,9 @@ function _clientAbort(res) {
 }
 
 // Eine Zeile je sinngemässe Suche mit der Zeit jeder Stufe (ms): Anfrage-Embedding,
-// Vektor-Scan, Wortsuche, Auffüllen der Nur-Wort-Treffer, Reranker, Auflösen der
-// Treffer. Steht auch bei Fehler/Abbruch — dann mit den Stufen bis dorthin.
+// Vektor-Scan, Wortsuche, Auffüllen der Nur-Wort-Treffer, Reranker, Wahl der
+// Ausschnitte per Reranker, Auflösen der Treffer. Steht auch bei Fehler/Abbruch —
+// dann mit den Stufen bis dorthin.
 // `Top 10 bis Rang N`: tiefste Pool-Position unter den zehn besten Reranker-
 // Treffern; liegt sie oft nahe der Poolgrösse, brächte ein grösserer Pool mehr.
 function _logSemanticTiming({ label, tm, total, hits, outcome }) {
@@ -311,7 +313,9 @@ function _logSemanticTiming({ label, tm, total, hits, outcome }) {
     ? `rerank ${tm.rerank}` + (tm.reranked ? ` (${tm.reranked} Kandidaten${tm.rerankDeepest ? `, Top 10 bis Rang ${tm.rerankDeepest}` : ''})` : '')
     : null;
   const stages = [part('embed', 'embed'), part('vektoren', 'vectors'), part('fts', 'fts'),
-    part('füllen', 'fill'), rr, part('auflösen', 'resolve')].filter(Boolean).join(', ');
+    part('füllen', 'fill'), rr,
+    tm.snippets != null ? `ausschnitte ${tm.snippets} (${tm.snippetWindows} Fenster)` : null,
+    part('auflösen', 'resolve')].filter(Boolean).join(', ');
   const pools = [tm.semHits != null ? `${tm.semHits} sem` : null, tm.ftsHits != null ? `${tm.ftsHits} fts` : null,
     tm.fused != null ? `${tm.fused} fusioniert` : null].filter(Boolean).join('/');
   logger.info(`[search] Sinngemäss ${label} ${total} ms: ${stages || '–'}${pools ? ` · Pool ${pools}` : ''} · ${outcome ?? `${hits} Treffer`}`);
@@ -341,7 +345,13 @@ router.get('/semantic', async (req, res) => {
   let outcome = null;
   let hitCount = 0;
   let logIt = false;
-  const resolveTimed = (fn) => { const t = performance.now(); const r = fn(); tm.resolve = Math.round(performance.now() - t); hitCount = r.length; return r; };
+  const resolveTimed = async (hits, query, opts = {}) => {
+    const t = performance.now();
+    const r = await _resolveSemanticHits(hits, bookId, email, query, { ...opts, signal, timings: tm });
+    tm.resolve = Math.round(performance.now() - t) - (tm.snippets || 0);
+    hitCount = r.length;
+    return r;
+  };
 
   try {
     if (likeKind) {
@@ -360,7 +370,7 @@ router.get('/semantic', async (req, res) => {
       const sim = await semanticRetrieval.similarToEntity(bookId, likeKind, likeId, { kinds, topK, user: email, signal, timings: tm });
       const notIndexed = !!sim.notIndexed || !semanticRetrieval.indexReady(bookId);
       const likeQuery = semanticChunks.getEntityText(likeKind, likeId, embed.getConfig().model, 2000);
-      const hits = sim.notIndexed ? [] : resolveTimed(() => _resolveSemanticHits(sim.hits, bookId, email, likeQuery, { modeLike: true }));
+      const hits = sim.notIndexed ? [] : await resolveTimed(sim.hits, likeQuery, { modeLike: true });
       return res.json({ hits, mode: 'semantic', notIndexed });
     }
     if (q.length < 2) return res.json({ hits: [], mode: 'semantic' });
@@ -379,7 +389,7 @@ router.get('/semantic', async (req, res) => {
       timings: tm,
     });
     res.json({
-      hits: resolveTimed(() => _resolveSemanticHits(raw, bookId, email, q)), mode: 'semantic',
+      hits: await resolveTimed(raw, q), mode: 'semantic',
       notIndexed: !semanticRetrieval.indexReady(bookId),
     });
   } catch (e) {

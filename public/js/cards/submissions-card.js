@@ -18,7 +18,7 @@ import { coverLetterState, coverLetterMethods } from './submissions-cover-letter
 import { submissionPackageState, submissionPackageMethods } from './submissions-package.js';
 import { submissionHistoryState, submissionHistoryMethods } from './submissions-history.js';
 import { submissionFindState, submissionFindMethods } from './submissions-find.js';
-import { registerBusySource } from '../app/boot/update-policy.js';
+import { afterUnsaved, registerUnsaved } from '../unsaved.js';
 import {
   SUBMISSION_KINDS, SUBMISSION_STATUSES, SUBMISSION_MATERIALS, SUBMISSION_FILTERS,
   CLOSED_SUBMISSION_STATUSES, RESPONSE_STATUSES,
@@ -84,7 +84,7 @@ export function registerSubmissionsCard() {
     // Lade-Token (book-guard.js#loadToken).
     _subLoadSeq: 0,
     _lifecycle: null,
-    _unregisterBusy: null,
+    _unregisterRunning: null,
 
     init() {
       this._subRootEl = this.$el;
@@ -97,15 +97,6 @@ export function registerSubmissionsCard() {
         wake: () => this.loadSubmissions(),
         // Buchwechsel bei offener Karte (Browser-Zurück): Brief des alten Buchs sichern.
         beforeBookChanged: () => { this.$refs.historyDialog?.close(); this.leaveCoverLetter(); },
-        extraListeners: [{
-          // Neuladen/Tab zu: native Rückfrage (appConfirm geht in beforeunload nicht).
-          type: 'beforeunload',
-          handler: (e) => {
-            if (!this.subHasUnsaved()) return;
-            e.preventDefault();
-            e.returnValue = '';
-          },
-        }],
         // Buchwechsel: ein laufendes Paket gehört zum alten Buch (Poll stoppen).
         resetState: () => (this.closeSubmissionPackage(), {
           submissions: [],
@@ -126,18 +117,17 @@ export function registerSubmissionsCard() {
           subConflict: false,
         }),
       });
-      // Ein Update der App lädt den Tab nicht neu, solange hier etwas ungespeichert ist.
-      this._unregisterBusy = registerBusySource(() => this.subHasUnsaved());
+      // Ein laufender KI-Entwurf ist kein Formular, ginge beim Neuladen aber verloren.
+      this._unregisterRunning = registerUnsaved({ own: true, dirty: () => !!this.clRunning });
     },
 
-    /** Ungespeicherter Brief, Verlaufs-Eintrag oder Formular-Entwurf. */
-    subHasUnsaved() {
-      return !!this.clDirty || !!this.clRunning || this.historyHasInput()
-        || (this.subEditingId !== null && JSON.stringify(submissionBody(this.subDraft)) !== this._subDraftBase);
+    /** Ungespeicherter Formular-Entwurf. */
+    subFormDirty() {
+      return this.subEditingId !== null && JSON.stringify(submissionBody(this.subDraft)) !== this._subDraftBase;
     },
 
     destroy() {
-      this._unregisterBusy?.();
+      this._unregisterRunning?.();
       this.closeActionMenu();
       this.closeSubmissionPackage();
       this._lifecycle?.destroy();
@@ -362,21 +352,25 @@ export function registerSubmissionsCard() {
 
     // ── Formular ───────────────────────────────────────────────────────────
     startCreateSubmission() {
-      if (!this.subCanEdit()) return;
-      this.subEditingId = 'new';
-      this._setSubDraft(emptySubmissionDraft(this._today()));
-      this.subFormError = '';
-      this.subConflict = false;
-      this._subRevealForm();
+      return afterUnsaved(() => {
+        if (!this.subCanEdit()) return;
+        this.subEditingId = 'new';
+        this._setSubDraft(emptySubmissionDraft(this._today()));
+        this.subFormError = '';
+        this.subConflict = false;
+        this._subRevealForm();
+      });
     },
 
     startEditSubmission(s) {
-      if (!s || !this.subCanEdit()) return;
-      this.subEditingId = s.id;
-      this._setSubDraft(draftFromSubmission(s));
-      this.subFormError = '';
-      this.subConflict = false;
-      this._subRevealForm();
+      return afterUnsaved(() => {
+        if (!s || !this.subCanEdit()) return;
+        this.subEditingId = s.id;
+        this._setSubDraft(draftFromSubmission(s));
+        this.subFormError = '';
+        this.subConflict = false;
+        this._subRevealForm();
+      });
     },
 
     _setSubDraft(draft) {

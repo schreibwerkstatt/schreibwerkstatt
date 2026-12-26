@@ -79,11 +79,65 @@ test('ideen-board: «+ Kapitel» legt an, Bahn steht leer da, Liste wird eine Id
   }
 });
 
+test('ideen-board: «+ Kapitel» unter dem Brett legt an und holt die neue Bahn ins Bild', async ({ page }) => {
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  await cleanup(page, bookId);
+  const seeded = await page.evaluate(async (id) => {
+    // Genug Ideen, damit das Raster selbst scrollt.
+    const ids = [];
+    for (let n = 0; n < 25; n++) {
+      const row = await fetch('/ideen', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ book_id: id, content: `Fuss-Test ${n}` }),
+      }).then(r => r.json());
+      ids.push(row.id);
+    }
+    return ids;
+  }, bookId);
+  try {
+    await page.evaluate((id) => { location.hash = `#book/${id}/ideen`; }, bookId);
+    const card = page.locator('#ideen-board-card');
+    const foot = card.locator('.ideen-board-foot button');
+    await expect(foot).toBeVisible();
+    const grid = card.locator('.ideen-board');
+    expect(await grid.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+    // Steht unter dem Raster, nicht in der Anlegen-Zeile darueber.
+    expect((await foot.boundingBox()).y).toBeGreaterThan(await grid.evaluate(el => el.getBoundingClientRect().bottom - 1));
+
+    await foot.click();
+    await page.locator(`${DIALOG} .confirm-dialog-field`).fill(CHAPTER_NAME);
+    await page.locator(`${DIALOG} .confirm-dialog-btn:not(.confirm-dialog-btn--cancel)`).click();
+
+    await expect(card.locator('.ideen-board-add-input')).toBeFocused();
+    const laneKey = await page.evaluate(() => window.Alpine.$data(document.getElementById('ideen-board-card')).newLaneKey);
+    expect(laneKey).toMatch(/^(chapter|page):\d+$/);
+    // Im sichtbaren Ausschnitt des Rasters.
+    await expect.poll(() => grid.evaluate((el, key) => {
+      const g = el.getBoundingClientRect();
+      const c = el.querySelector(`[data-idee-lane="${key}"]`).getBoundingClientRect();
+      return c.top >= g.top - 1 && c.bottom <= g.bottom + 1;
+    }, laneKey)).toBe(true);
+
+    // Auch in der Liste angeboten.
+    await page.evaluate(() => window.Alpine.$data(document.getElementById('ideen-board-card')).setView('list'));
+    await expect(card.locator('.ideen-list')).toBeVisible();
+    await expect(foot).toBeVisible();
+  } finally {
+    await page.evaluate(async (ids) => {
+      window.Alpine.$data(document.getElementById('ideen-board-card')).setView('board');
+      await Promise.all(ids.map(i => fetch(`/ideen/${i}`, { method: 'DELETE' })));
+    }, seeded);
+    await cleanup(page, bookId);
+  }
+});
+
 test('ideen-karte: Ideen an drei Orten zeigen den Hinweis aufs Board, der Knopf oeffnet es', async ({ page }) => {
   await bootApp(page);
   const bookId = await selectSeededBook(page);
-  // Der Tipp ist pro User weggeklickt (serverseitig) — fuer diesen Lauf offen.
-  await page.evaluate(() => window.Alpine.store('hints').setDismissed([]));
+  // Weggeklickt und «Board schon geoeffnet» haengen am User (serverseitig) — fuer
+  // diesen Lauf beides zurueck; wer das Board kennt, bekommt den Tipp nicht.
+  await page.evaluate(() => { const h = window.Alpine.store('hints'); h.setDismissed([]); h.usedCards = {}; });
   const pageIds = await page.evaluate(() => window.Alpine.store('nav').pages.slice(0, 3).map(p => p.id));
   expect(pageIds.length, 'Seed-Buch braucht drei Abschnitte').toBe(3);
   try {
@@ -107,6 +161,8 @@ test('ideen-karte: Ideen an drei Orten zeigen den Hinweis aufs Board, der Knopf 
     await hint.locator('.feature-tip__action').click();
     await expect(page.locator('#ideen-board-card')).toBeVisible();
     expect(await page.evaluate(() => window.Alpine.store('hints').isOpen('ideen.boardOverview'))).toBe(false);
+    // Das Oeffnen selbst gilt als «genutzt».
+    await expect.poll(() => page.evaluate(() => window.Alpine.store('hints').cardUsed('ideenBoard'))).toBe(true);
   } finally {
     await page.evaluate(async (id) => {
       const data = await fetch(`/ideen/board?book_id=${id}`).then(r => r.json());

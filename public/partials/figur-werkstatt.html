@@ -169,6 +169,7 @@
            (nach Rückfrage, wenn ungespeichert) — die Mindmap hat eigene Tasten
            und liegt darum ausserhalb; Cmd+S dort fängt der Karten-Listener. -->
       <div class="card-form-grid"
+           x-unsaved="{ dirty: () => isDirty(), save: () => saveDraft(), cancel: () => _reloadSelectedDraft(), busy: () => busy }"
            @keydown="$editKeys($event, { save: () => !busy && editName.trim() && saveDraft(), cancel: () => discardDraftEdits() })">
         <div class="card-form-row">
           <label class="card-form-label" :for="'werkstatt-name-' + selectedDraftId" x-text="$app.t('werkstatt.field.name')"></label>

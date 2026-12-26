@@ -81,6 +81,7 @@ export function registerSourcesCard() {
     srcPdfError: '',
     srcPdfInfo: null,
     srcPdfPendingName: '',
+    srcPdfReadyName: '', // erkannt, aber ein anderes Formular ist offen
     _srcPdfPollTimer: null,
 
     // Semantische Bibliothekssuche (Pool-Scope): Sucht die PDF-Volltexte der
@@ -240,6 +241,7 @@ export function registerSourcesCard() {
           srcPdfError: '',
           srcPdfInfo: null,
           srcPdfPendingName: '',
+          srcPdfReadyName: '',
           _pendingFocusSourceId: null,
           _memos: {},
         }),

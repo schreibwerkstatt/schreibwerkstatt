@@ -3,7 +3,7 @@ const express = require('express');
 const appUsers = require('../db/app-users');
 const { setAutoCheck: setIdeenAutoCheck } = require('../db/ideen-check');
 const { visibleUserDirectory } = require('../db/user-directory');
-const { onboardingSteps } = require('../db/onboarding');
+const { onboardingSteps, usedFeatures } = require('../db/onboarding');
 const { db } = require('../db/connection');
 const { setContext } = require('../lib/log-context');
 const logger = require('../logger');
@@ -272,12 +272,12 @@ function parseOnboardingState(user) {
 
 // Abgeleiteter Checklisten-Fortschritt: db/onboarding.js.
 
-/** Onboarding-State + abgeleiteter Checklisten-Fortschritt des Users. */
+/** Onboarding-State + abgeleiteter Checklisten-Fortschritt + schon Genutztes. */
 router.get('/onboarding', (req, res) => {
   const email = sessionEmail(req);
   const user = appUsers.getUser(email);
   if (!user) return res.status(404).json({ error_code: 'USER_PROFILE_NOT_FOUND' });
-  res.json({ state: parseOnboardingState(user), steps: onboardingSteps(email) });
+  res.json({ state: parseOnboardingState(user), steps: onboardingSteps(email), used: usedFeatures(email) });
 });
 
 /** Persistierten Onboarding-State teilweise aktualisieren

@@ -31,6 +31,7 @@ export const lifecycleMethods = {
     const bookId = Alpine.store('nav').selectedBookId;
     const isCurrent = loadToken(this, '_boardLoadSeq', bookId);
     const stale = () => !isCurrent();
+    let failed = false;
     if (!bookId) { this.acts = []; this.threads = []; this.beats = []; this.draftFiguren = []; this.motifsCatalog = []; this.themesCatalog = []; return; }
     if (!silent) {
       this.loading = true;
@@ -71,6 +72,7 @@ export const lifecycleMethods = {
       this.loadIdeaBacklinks('thread', { into: 'threadIdeaBacklinks' });
     } catch (e) {
       if (stale() || silent) return;
+      failed = true;
       this.errorMessage = app.t('plot.error.load');
       this.acts = []; this.threads = []; this.beats = []; this.relations = []; this.geburtsjahre = {}; this.geburtsjahrAusText = [];
       this.beatAnchorInfo = null;
@@ -111,9 +113,10 @@ export const lifecycleMethods = {
     this.loadConsistencyRuns();
     this.loadBrainstormRuns();
     // Deep-Link-Ziel (#book/X/plot/<beatId>) nach Board-Load anwenden — fehlt der
-    // Beat auch jetzt, verwirft _focusBeatById die ID (fromLoad).
-    const pendingBeat = this._pendingFocusBeatId;
-    this._pendingFocusBeatId = null;
+    // Beat auch jetzt, verwirft _focusBeatById die ID (fromLoad). Ein gescheiterter
+    // Load belegt das nicht: die ID bleibt für den nächsten geparkt.
+    const pendingBeat = failed ? null : this._pendingFocusBeatId;
+    if (!failed) this._pendingFocusBeatId = null;
     if (pendingBeat != null) this._focusBeatById(pendingBeat, { fromLoad: true });
     // Beat-Zellen für SortableJS (neu) binden, sobald das Board gerendert ist.
     this._scheduleReattach?.();

@@ -11,7 +11,6 @@ import { dictState, dictMethods } from '../user-settings-dict.js';
 import { rulesMethods } from '../user-settings-rules.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { CARD_REQUEST } from './card-request.js';
-import { registerBusySource } from '../app/boot/update-policy.js';
 import { fmtDateTime, sendJson } from '../utils.js';
 import { tFetchError } from '../i18n.js';
 import { normalizeStyleMarkPrefs } from '../shared/style-analysis.js';
@@ -30,7 +29,6 @@ export function registerUserSettingsCard() {
     // Speichern beim Schliessen scheiterte: nächstes Öffnen behält die Eingaben.
     _keepUnsavedGeneral: false,
     _settling: null,
-    _unregisterBusy: null,
     userSettingsProfile: null,
     // Bearbeitbarer Anzeigename (nur lokale Konten, profile.nameEditable)
     userSettingsDisplayName: '',
@@ -120,20 +118,7 @@ export function registerUserSettingsCard() {
         },
         onViewReset: () => this._onViewReset(),
         tabRequest: { key: CARD_REQUEST.USER_SETTINGS_TAB, apply: (tab) => { this.userSettingsTab = tab; }, current: () => this.userSettingsTab },
-        extraListeners: [{
-          // Reload/Tab-Close mit Ungespeichertem: native Rückfrage
-          // (appConfirm geht in beforeunload nicht — der Browser blockt Modals).
-          type: 'beforeunload',
-          handler: (e) => {
-            if (!window.__app?.showUserSettingsCard || !this.userSettingsDirty()) return;
-            e.preventDefault();
-            e.returnValue = '';
-          },
-        }],
       });
-      // Ungespeichertes zählt als ungespeicherte Arbeit: ein Pflicht-Update der
-      // Shell lädt den Tab dann nicht neu.
-      this._unregisterBusy = registerBusySource(() => this.userSettingsDirty() || this.userSettingsSaving);
       // Reiter, dessen Knopf mit der Admin-Freigabe verschwindet, darf nicht
       // aktiv bleiben — sonst stünde sein Panel ohne Reiter da.
       this.$watch(() => [this.userSettingsTab, this.aiAccessEnabled, this.aiAccessStored,
@@ -187,7 +172,6 @@ export function registerUserSettingsCard() {
 
     destroy() {
       if (this._savedAtTimer) { clearTimeout(this._savedAtTimer); this._savedAtTimer = null; }
-      this._unregisterBusy?.();
       this._lifecycle?.destroy();
     },
 

@@ -139,7 +139,7 @@
     <div class="card-form-row card-form-row--top" x-id="['fld']">
       <label class="card-form-label" :for="$id('fld')" x-text="$app.t('hubspot.cta.label')"></label>
       <div class="card-form-field">
-        <textarea class="card-form-input" rows="2" :id="$id('fld')" x-model="hubspotCtaDraft"
+        <textarea class="card-form-input" rows="2" :id="$id('fld')" x-unsaved="{ dirty: () => hubspotCtaDraft !== (hubspotConnection?.defaultCta || ''), ask: true, save: () => saveHubspotDefaultCta(), cancel: () => { hubspotCtaDraft = hubspotConnection?.defaultCta || '' }, busy: () => hubspotBusy }" x-model="hubspotCtaDraft"
                   :placeholder="$app.t('hubspot.cta.placeholder')" :disabled="hubspotBusy"></textarea>
         <p class="card-form-field-note" x-text="$app.t('hubspot.cta.hint')"></p>
         <div class="sync-actions">

@@ -18,6 +18,7 @@
 // newProfileName, cloneFromId, creating, exportError, `_selectSeq`, `_formMounted`
 // und `_unmountFormThen(fn)`.
 
+import { settleUnsaved, unsavedBlocks } from '../unsaved.js';
 import { fetchJson } from '../utils/net.js';
 
 export function exportProfileSlice({ base, prefix, errorText }) {
@@ -95,8 +96,20 @@ export function exportProfileSlice({ base, prefix, errorText }) {
       }
     },
 
+    // Profil über die Auswahl wechseln: offene Änderungen zuerst klären. Bleibt
+    // der User, zeigt die Auswahl wieder das offene Profil.
+    async pickProfile(id) {
+      if (String(id) === String(this.activeProfile?.id)) return;
+      if (unsavedBlocks() && !(await settleUnsaved())) {
+        this.activeProfileId = this.activeProfile?.id ?? null;
+        return;
+      }
+      await this.selectProfile(id);
+    },
+
     async createProfile() {
       if (this._confirmDiscard && !(await this._confirmDiscard())) return;
+      if (unsavedBlocks() && !(await settleUnsaved())) return;
       await this._createProfileNamed(this.newProfileName, this.cloneFromId);
     },
 

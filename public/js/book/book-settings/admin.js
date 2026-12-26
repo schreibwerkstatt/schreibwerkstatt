@@ -102,7 +102,7 @@ export const adminMethods = {
       await contentRepo.deleteBook(bookId);
       app.showBookSettingsCard = false;
       Alpine.store('nav').selectedBookId = '';
-      app.resetView();
+      app.resetView({ force: true });
       await app.loadBooks();
       app.setStatus(app.t('book.settings.deleteBookSummary', { name }), false, 5000);
     } catch (e) {

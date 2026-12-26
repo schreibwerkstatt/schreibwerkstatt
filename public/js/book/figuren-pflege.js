@@ -374,7 +374,11 @@ export const figurPflegeMethods = {
     }
     if (ids.join('|') !== (this.figurenLebenslaufIds || []).join('|')) this.figurenLebenslaufIds = ids;
     const ui = Alpine.store('catalogUi');
-    if (betroffen(ui.selectedFigurId)) ui.selectedFigurId = neu(ui.selectedFigurId);
+    if (betroffen(ui.selectedFigurId)) {
+      const n = neu(ui.selectedFigurId);
+      if (n != null) window.__app?._renameHashEntry?.('figur', ui.selectedFigurId, n);
+      ui.selectedFigurId = n;
+    }
     if (betroffen(this.figurenAlterOpenId)) this.figurenAlterOpenId = neu(this.figurenAlterOpenId);
     if (!moved) return;
     this._resetMergePick?.();

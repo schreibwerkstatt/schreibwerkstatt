@@ -56,6 +56,16 @@ const HASH_VIEW_TABS = {
   'buchverlauf': ['buchlandkarteTab', 'matrix'],
 };
 
+// Einzel-Permalinks der Katalog-Karten: `open` öffnet Karte + Zeile, `load` holt
+// die Liste, `list` ist ihr Schlüssel im Katalog-Store, `row` die Listenzeile.
+const ENTRY_HASH = {
+  figur:    { open: 'openFigurById', load: 'loadFiguren', list: 'figuren', selected: 'selectedFigurId', flag: 'showFiguresCard', row: 'data-figid' },
+  ort:      { open: 'openOrtById', load: 'loadOrte', list: 'orte', selected: 'selectedOrtId', flag: 'showOrteCard', row: 'data-ortid' },
+  song:     { open: 'openSongById', load: 'loadSongs', list: 'songs', selected: 'selectedSongId', flag: 'showSongsCard', row: 'data-song-id' },
+  szene:    { open: 'openSzeneById', load: 'loadSzenen', list: 'szenen', selected: 'selectedSzeneId', flag: 'showSzenenCard', row: 'data-szeneid' },
+  ereignis: { open: 'openEreignisById', load: '_reloadZeitstrahl', list: 'globalZeitstrahl', selected: 'selectedEreignisId', flag: 'showEreignisseCard', row: 'data-event-id' },
+};
+
 export const hashApplyMethods = {
   // Karte mit Reiter-Permalink (URL_TABS) öffnen: der Reiter aus der URL geht
   // als Reiter-Wunsch hinein, ohne Reiter der Grund-Reiter — sonst bliebe die
@@ -84,6 +94,72 @@ export const hashApplyMethods = {
       if (!this.showFiguresCard) await this.toggleFiguresCard();
       else { this._closeOtherMainCards('figures'); this._scrollToCardByKey('figures'); }
     });
+  },
+
+  // Abschnitt aus der URL öffnen. false = der User ist in der Rückfrage zum
+  // ungespeicherten Abschnitt geblieben (`_onHashChange` zieht die URL nach).
+  async _applyPageHash(pageId) {
+    const { pages } = this.$store.nav;
+    const page = pages.find(p => String(p.id) === pageId);
+    if (page) {
+      const target = location.hash;
+      if ((await this.selectPage(page)) === false) return false;
+      this._resyncAfterApply(target);
+      return;
+    }
+    // Leere Liste = Baum nicht geladen: kein Beleg, dass der Abschnitt fehlt.
+    if (!pages.length) return;
+    this.setStatus(this.t('app.sectionGone'), false, 6000);
+    const dead = location.hash;
+    await this._maybeOpenBookOverview();
+    this._replaceDeadHash(dead);
+  },
+
+  // Katalog-Eintrag (Figur, Ort, Song, Szene, Ereignis) aus der URL öffnen.
+  async _applyEntryHash(view, id) {
+    const spec = ENTRY_HASH[view];
+    const ui = this.$store.catalogUi;
+    const target = location.hash;
+    const find = () => this.$store.catalog?.[spec.list]?.find(e => String(e.id) === id);
+    // Steht die Zeile schon da, nur auswählen: `open` setzt die Listenfilter
+    // zurück, und Zurück innerhalb einer gefilterten Liste verlöre sie.
+    const row = this[spec.flag] && typeof document !== 'undefined'
+      ? [...document.querySelectorAll(`[${spec.row}]`)].find(el => el.getAttribute(spec.row) === id && el.offsetParent)
+      : null;
+    if (row && find()) {
+      ui[spec.selected] = find().id;
+      row.scrollIntoView({ block: 'nearest' });
+    } else {
+      await this[spec.open](id);
+    }
+    // Nicht in der Liste: erst frisch laden (Deep-Link, anderswo angelegt).
+    if (this[spec.flag] && !find()) {
+      const ok = await this[spec.load]?.(this.$store.nav.selectedBookId);
+      const list = this.$store.catalog?.[spec.list];
+      // Leer oder nicht ladbar ist kein Beleg, dass der Eintrag fehlt; ohne
+      // Server-Zeitstrahl tragen Ereignisse keine IDs.
+      const known = ok !== false && list?.length
+        && (view !== 'ereignis' || this.$store.catalog.zeitstrahlServerLoaded);
+      if (known && !find() && location.hash === target && String(ui[spec.selected]) === id) {
+        this.setStatus(this.t('app.entryGone'), false, 6000);
+        ui[spec.selected] = null;
+        this._replaceDeadHash(target);
+        return;
+      }
+    }
+    this._resyncAfterApply(target);
+  },
+
+  // Klickt der User während des Ladens weiter, war der URL-Write gesperrt: nach
+  // dem Apply nachholen. Ein weiterer Hash-Sprung hat die URL schon.
+  _resyncAfterApply(target) {
+    setTimeout(() => { if (location.hash === target) this._updateHash(); }, 0);
+  },
+
+  // Toter Link: replace statt push, damit der Eintrag aus dem Verlauf
+  // verschwindet — sonst führte Zurück immer wieder auf ihn.
+  _replaceDeadHash(dead) {
+    if (location.hash === dead) this._syncUrlNow();
   },
 
   async _applyHash() {
@@ -280,17 +356,14 @@ export const hashApplyMethods = {
       }
       switch (view) {
         case 'page':
-          if (arg) {
-            const page = this.$store.nav.pages.find(p => String(p.id) === arg);
-            if (page) await this.selectPage(page);
-          }
+          if (arg) return await this._applyPageHash(arg);
           break;
         case 'figur':
-          if (arg) await this.openFigurById(arg);
+          if (arg) await this._applyEntryHash('figur', arg);
           else await this._applyFigurenTab('liste');
           break;
         case 'ort':
-          if (arg) await this.openOrtById(arg);
+          if (arg) await this._applyEntryHash('ort', arg);
           else {
             this.$store.catalogUi.selectedOrtId = null;
             if (!this.showOrteCard) await this.toggleOrteCard();
@@ -298,7 +371,7 @@ export const hashApplyMethods = {
           }
           break;
         case 'song':
-          if (arg) await this.openSongById(arg);
+          if (arg) await this._applyEntryHash('song', arg);
           else {
             this.$store.catalogUi.selectedSongId = null;
             if (!this.showSongsCard) await this.toggleSongsCard();
@@ -315,6 +388,11 @@ export const hashApplyMethods = {
           await this._applyFigurenTab(FIGUREN_TABS.includes(arg) ? arg : 'liste');
           break;
         case 'werkstatt':
+          // Spiegel vor dem Öffnen auf das Ziel: bis die Karte geladen hat, darf
+          // kein URL-Write die alte Figur über die Adresse schreiben. Ohne ID
+          // bleibt die Auswahl einer offenen Karte stehen.
+          if (arg) this.$store.nav.werkstattDraftId = parseInt(arg) || null;
+          else if (!this.showFigurWerkstattCard) this.$store.nav.werkstattDraftId = null;
           if (!this.showFigurWerkstattCard) await this.toggleFigurWerkstattCard();
           if (arg) {
             // Sub übernimmt Draft-Wechsel via `figur-werkstatt:select`-Event.
@@ -323,7 +401,7 @@ export const hashApplyMethods = {
             // verarbeitet.
             window.dispatchEvent(new CustomEvent(EVT.FIGUR_WERKSTATT_SELECT, { detail: { draftId: parseInt(arg) } }));
           } else {
-            this.$store.nav.werkstattDraftId = null;
+            this._resyncAfterApply(location.hash);
           }
           break;
         case 'orte':
@@ -332,7 +410,7 @@ export const hashApplyMethods = {
           else { this._closeOtherMainCards('orte'); this._scrollToCardByKey('orte'); }
           break;
         case 'szene':
-          if (arg) await this.openSzeneById(arg);
+          if (arg) await this._applyEntryHash('szene', arg);
           else {
             this.$store.catalogUi.selectedSzeneId = null;
             if (!this.showSzenenCard) await this.toggleSzenenCard();
@@ -345,7 +423,7 @@ export const hashApplyMethods = {
           else { this._closeOtherMainCards('szenen'); this._scrollToCardByKey('szenen'); }
           break;
         case 'ereignis':
-          if (arg) await this.openEreignisById(arg);
+          if (arg) await this._applyEntryHash('ereignis', arg);
           else {
             this.$store.catalogUi.selectedEreignisId = null;
             if (!this.showEreignisseCard) await this.toggleEreignisseCard();
@@ -364,7 +442,8 @@ export const hashApplyMethods = {
           this.$store.nav.plotBeatId = arg ? String(arg) : null;
           if (!this.showPlotCard) await this.togglePlotCard();
           else { this._closeOtherMainCards('plot'); this._scrollToCardByKey('plot'); }
-          if (arg) window.dispatchEvent(new CustomEvent(EVT.PLOT_FOCUS_BEAT, { detail: { beatId: arg } }));
+          // Ohne ID: die Karte schliesst den offenen Beat.
+          window.dispatchEvent(new CustomEvent(EVT.PLOT_FOCUS_BEAT, { detail: { beatId: arg || null } }));
           break;
         case 'motiv':
           await this._openCardOnUrlTab('motiv', arg);
@@ -385,7 +464,8 @@ export const hashApplyMethods = {
           this.$store.nav.rechercheItemId = arg ? String(arg) : null;
           if (!this.showRechercheCard) await this.toggleRechercheCard();
           else { this._closeOtherMainCards('recherche'); this._scrollToCardByKey('recherche'); }
-          if (arg) window.dispatchEvent(new CustomEvent(EVT.RECHERCHE_FOCUS_ITEM, { detail: { itemId: arg } }));
+          // Ohne ID: die Karte klappt das offene Fundstück zu.
+          window.dispatchEvent(new CustomEvent(EVT.RECHERCHE_FOCUS_ITEM, { detail: { itemId: arg || null } }));
           break;
         case 'quellen':
           // Optionaler Quellen-Permalink (#…/quellen/<sourceId>, Sprung aus dem

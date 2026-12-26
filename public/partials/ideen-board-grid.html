@@ -132,6 +132,7 @@
                       <!-- @include ideen-due -->
                       <template x-if="editingId === idee.id">
                         <div class="idee-board-edit"
+                             x-unsaved="{ key: () => editingId, draft: () => editingDraft, save: () => saveEdit(idee), cancel: () => cancelEdit(), busy: () => busy }"
                              @keydown="$editKeys($event, { save: () => commitEdit(idee), cancel: () => cancelEdit() })"
                              @click.outside="commitEdit(idee)">
                           <textarea class="ideen-input idee-edit-input idee-board-edit-input" x-model="editingDraft" rows="2" :disabled="busy"

@@ -150,9 +150,9 @@ export const ablageListMethods = {
     return tRaw('ablage.insertedAt', { when });
   },
 
-  /** HTML der Passage fürs Einfügen (die Liste trägt keins). Liegt die Passage
+  /** HTML der Passage fürs Einfügen und Kopieren (die Liste trägt keins). Liegt die Passage
    *  nicht mehr in der Ablage, fällt sie aus der Liste; Fehler als Toast, Rückgabe null. */
-  async ablageHtml(entry) {
+  async ablageHtml(entry, errorKey = 'ablage.error.fetch') {
     if (typeof entry?.html === 'string') return entry.html;
     const bookId = _bookId();
     try {
@@ -160,7 +160,7 @@ export const ablageListMethods = {
       return typeof row?.html === 'string' ? row.html : null;
     } catch (e) {
       if (e?.status === 404) this.ablageEntries = this.ablageEntries.filter((x) => x.id !== entry.id);
-      stashToast(stashErrorMessage(e, 'ablage.error.fetch'), 'err');
+      stashToast(stashErrorMessage(e, errorKey), 'err');
       return null;
     }
   },

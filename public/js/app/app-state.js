@@ -458,7 +458,7 @@ const lektoratState = () => ({
   activeHistoryEntryId: null,
   tokEsts: {},
   _tokenEstGen: 0,
-  pageLastChecked: {},
+  pageLastChecked: null, // null = (noch) nicht geladen
   // Lektorat-Check-Polls pro Abschnitt: pageId → Interval-Handle (startPoll mit
   // `timerTarget`), damit ein Seitenwechsel den Poll der Ursprungsseite nicht
   // abreisst. Ein abgeschlossener Poll setzt seinen Eintrag auf null.

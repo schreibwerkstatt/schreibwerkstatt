@@ -110,7 +110,8 @@
     </template>
 
     <template x-if="apEditing">
-      <div class="ap-profile-edit" @keydown="$editKeys($event, { save: () => saveApText(), cancel: () => cancelApEdit() })">
+      <div class="ap-profile-edit" x-unsaved="{ key: () => apEditing, draft: () => apEditText, ask: true, save: () => saveApText(), cancel: () => cancelApEdit(), busy: () => apSaving }"
+           @keydown="$editKeys($event, { save: () => saveApText(), cancel: () => cancelApEdit() })">
         <textarea class="ap-profile-textarea" x-model="apEditText" rows="10"
                   data-spellcheck="spelling"
                   :aria-label="$app.t('autorenprofil.profile.title')"></textarea>

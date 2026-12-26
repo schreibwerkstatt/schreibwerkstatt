@@ -192,6 +192,15 @@
   padding-block: 0;
   box-sizing: border-box;
 }
+/* Ansichts-Menue: Hoehe wie die uebrigen Controls der Zeile. */
+.organizer-view { flex: 0 0 auto; }
+.organizer-view .btn-compact {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-height: 34px;
+  box-sizing: border-box;
+}
 .organizer-action-group {
   display: inline-flex;
   align-items: stretch;

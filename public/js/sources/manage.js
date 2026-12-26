@@ -11,6 +11,7 @@
 // die Quellenliste je Buch und verwerfen sie darauf. Ohne das Event zeigen sie
 // die alte Liste bis zum Buchwechsel.
 
+import { afterUnsaved, settleUnsaved, unsavedBlocks } from '../unsaved.js';
 import { fetchJson, sendJson } from '../utils.js';
 import { tFetchError } from '../i18n.js';
 import { isSelectedBook, loadToken, selectedBookId } from '../cards/book-guard.js';
@@ -222,27 +223,31 @@ export const sourcesMethods = {
 
   // ── Formular ───────────────────────────────────────────────────────────────
   startCreateSource() {
-    this._clearPdfDraft();
-    this.srcEditingId = 'new';
-    this.srcEditingReadonly = false;
-    this.srcDraft = draftFromSource(null);
-    this.srcFormError = '';
-    this.closeSourceCitations();
-    this.closeSourceExport();
-    this.closeSourceImport();
+    return afterUnsaved(() => {
+      this._clearPdfDraft();
+      this.srcEditingId = 'new';
+      this.srcEditingReadonly = false;
+      this.srcDraft = draftFromSource(null);
+      this.srcFormError = '';
+      this.closeSourceCitations();
+      this.closeSourceExport();
+      this.closeSourceImport();
+    });
   },
 
   startEditSource(s) {
-    if (!s?.id) return;
-    this._clearPdfDraft();
-    this.srcEditingId = s.id;
-    // Fremder Bibliothekseintrag (Co-Autor): ansehen ja, aendern nein — der
-    // Server lehnt PUT und PDF-Anhang mit 403 NOT_SOURCE_OWNER ab.
-    this.srcEditingReadonly = !this.srcIsOwner(s);
-    this.srcDraft = draftFromSource(s);
-    this.srcFormError = '';
-    this.closeSourceExport();
-    this.closeSourceImport();
+    return afterUnsaved(() => {
+      if (!s?.id) return;
+      this._clearPdfDraft();
+      this.srcEditingId = s.id;
+      // Fremder Bibliothekseintrag (Co-Autor): ansehen ja, aendern nein — der
+      // Server lehnt PUT und PDF-Anhang mit 403 NOT_SOURCE_OWNER ab.
+      this.srcEditingReadonly = !this.srcIsOwner(s);
+      this.srcDraft = draftFromSource(s);
+      this.srcFormError = '';
+      this.closeSourceExport();
+      this.closeSourceImport();
+    });
   },
 
   cancelSourceEdit() {
@@ -346,6 +351,7 @@ export const sourcesMethods = {
 
   async toggleSourcePicker() {
     if (this.srcPickerOpen) { this.closeSourcePicker(); return; }
+    if (unsavedBlocks() && !(await settleUnsaved())) return;
     this.cancelSourceEdit();
     this.closeSourceCitations();
     // Die Panels sitzen an derselben Stelle unter der Toolbar — nebeneinander

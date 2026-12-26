@@ -161,6 +161,14 @@ export function registerEditorPageHeadCard() {
 
     // ── Speichern ────────────────────────────────────────────────────────────
 
+    // Für x-unsaved: das Feld speichert beim Verlassen, aber Browser-Zurück und
+    // Neuladen verlassen es nicht.
+    headFieldDirty(feld) {
+      return this.headLoaded && !!window.__app?.canEdit?.()
+        && String(this.headDraft[feld] ?? '') !== (this.headSaved[feld] || '');
+    },
+    headDiscardField(feld) { this.headDraft = { ...this.headDraft, [feld]: this.headSaved[feld] || '' }; },
+
     async headSaveField(feld) {
       if (!HEADLINE_HEAD_FIELDS.includes(feld)) return;
       const pageId = this.headPageId;
@@ -182,7 +190,8 @@ export function registerEditorPageHeadCard() {
         const next = EMPTY();
         for (const f of HEADLINE_HEAD_FIELDS) next[f] = h[f] || '';
         this.headSaved = { ...next };
-        this.headDraft = { ...this.headDraft, [feld]: next[feld] };
+        // Während des Speicherns weitergetippt: die Eingabe steht, nicht die Antwort.
+        if (String(this.headDraft[feld] ?? '') === val) this.headDraft = { ...this.headDraft, [feld]: next[feld] };
       } catch {
         if (this.headPageId === pageId) this.headError = window.__app.t('headline.saveError');
       } finally {

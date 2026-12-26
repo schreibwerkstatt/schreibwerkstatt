@@ -56,7 +56,7 @@
     <textarea
       class="chat-input"
       data-spellcheck="spelling"
-      x-model="chatInput"
+      x-unsaved="{ own: true, dirty: () => !!chatInput.trim() }" x-model="chatInput"
       :placeholder="$app.t('chat.placeholder')"
       :aria-label="$app.t('chat.placeholder')"
       rows="2"
@@ -170,7 +170,7 @@
     <textarea
       class="chat-input"
       data-spellcheck="spelling"
-      x-model="bookChatInput"
+      x-unsaved="{ own: true, dirty: () => !!bookChatInput.trim() }" x-model="bookChatInput"
       :placeholder="$app.t('chat.placeholderBook')"
       :aria-label="$app.t('chat.placeholderBook')"
       rows="2"

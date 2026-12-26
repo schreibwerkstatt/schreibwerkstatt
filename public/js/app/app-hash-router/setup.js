@@ -1,6 +1,7 @@
 // Teil von appHashRouterMethods (siehe Facade app-hash-router.js).
 // Lifecycle: haengt die Watcher auf, die den Hash schreiben, und raeumt sie ab.
 import { exitFullscreenOnNavigation } from '../../fullscreen.js';
+import { settleUnsaved, unsavedBlocks } from '../../unsaved.js';
 import { EXCLUSIVE_CARDS } from '../../cards/feature-registry.js';
 export const hashSetupMethods = {
   _setupHashRouting() {
@@ -8,6 +9,11 @@ export const hashSetupMethods = {
     // dann doppelte URL-Writes mit doppeltem History-Eintrag. Existierende
     // Teardowns vorab abräumen.
     this._teardownHashRouting();
+    // Browser-Sprung läuft: Adresse gewechselt, `hashchange` steht noch aus, bzw.
+    // Zahl der laufenden Anwendungen. Solange schreibt `_writeHash` nichts.
+    this._hashJumpPending = false;
+    this._hashJumps = 0;
+    this._hashOverlap = false;
     // Karten-Flags aus EXCLUSIVE_CARDS (SSoT des Karten-Inventars) — eine neue
     // Karte schreibt so ohne Hand-Pflege ihre URL. Dazu die Nicht-Karten-
     // Quellen des Hashes (Editor, Seite, Kapitel-/Reiter-Wahl am Root).
@@ -33,12 +39,14 @@ export const hashSetupMethods = {
       () => this.$store.catalogUi.selectedSongId,
       () => this.$store.catalogUi.selectedSzeneId,
       () => this.$store.catalogUi.selectedEreignisId,
-      // Beat-Permalink: Edit öffnen setzt plotBeatId → #…/plot/<beatId> (replace,
-      // gleiche Kategorie), Schliessen/Esc/Verwerfen nullt ihn → zurück auf #…/plot.
+      // Beat-Permalink: Edit öffnen setzt plotBeatId → #…/plot/<beatId> (push, je
+      // Beat ein Schritt), Schliessen/Esc/Verwerfen nullt ihn → zurück auf #…/plot.
       () => this.$store.nav.plotBeatId,
       // Recherche-Item-Permalink: Öffnen/Fokussieren setzt rechercheItemId →
-      // #…/recherche/<itemId> (replace, gleiche Kategorie), Schliessen nullt ihn.
+      // #…/recherche/<itemId> (push, je Fundstück ein Schritt), Schliessen nullt ihn.
       () => this.$store.nav.rechercheItemId,
+      // Werkstatt-Figur: Auswahl → #…/werkstatt/<draftId> (push, je Figur ein Schritt).
+      () => this.$store.nav.werkstattDraftId,
       () => this.$store.nav.searchScope,
       // Reiter-Permalinks (URL_TABS): ein Eintrag je Karte, Wert = aktiver Reiter.
       () => Object.entries(this.$store.nav.cardTab).join('|'),
@@ -47,10 +55,66 @@ export const hashSetupMethods = {
       const off = this.$watch(getter, () => this._updateHash());
       if (typeof off === 'function') this._hashWatcherTeardowns.push(off);
     }
-    window.addEventListener('hashchange', () => {
-      exitFullscreenOnNavigation();
-      this._applyHash();
-    }, { signal: this._abortCtrl?.signal });
+    window.addEventListener('popstate', () => this._onPopState(), { signal: this._abortCtrl?.signal });
+    window.addEventListener('hashchange', (e) => this._onHashChange(e), { signal: this._abortCtrl?.signal });
+  },
+
+  // `popstate` kommt mit dem Adresswechsel, `hashchange` erst Millisekunden
+  // später: bis dahin keine URL-Writes. Zwischen zwei Einträgen mit gleicher
+  // Adresse bleibt `hashchange` aus, darum die Frist.
+  _onPopState() {
+    this._hashJumpPending = true;
+    clearTimeout(this._hashJumpTimer);
+    this._hashJumpTimer = setTimeout(() => {
+      if (!this._hashJumpPending) return;
+      this._hashJumpPending = false;
+      this._updateHash();
+    }, 250);
+  },
+
+  // Browser-Zurück/Vorwärts und Hash-Sprünge: die URL ist schon gewechselt, die
+  // Ansicht noch nicht — der letzte Moment, offene Eingaben zu klären.
+  async _onHashChange(e) {
+    this._hashJumpPending = false;
+    // Ein weiterer Sprung, während die Rückfrage offen ist: _applyHash liest
+    // danach ohnehin die aktuelle URL.
+    if (this._hashSettling) return;
+    const book = /^#book\/([^/]+)/.exec(location.hash)?.[1];
+    const reset = !!book && book !== String(this.$store.nav.selectedBookId || '');
+    if (unsavedBlocks({ reset })) {
+      // Das Speichern schliesst Formulare, und deren Watcher schrieben sonst den
+      // Hash der alten Ansicht über das Ziel.
+      const prev = this._applyingHash;
+      const prevIn = this._inHashApply;
+      this._hashSettling = true;
+      this._applyingHash = true;
+      this._inHashApply = true;
+      let ok = false;
+      try { ok = await settleUnsaved({ reset }); } finally {
+        this._hashSettling = false;
+        this._applyingHash = prev;
+        this._inHashApply = prevIn;
+      }
+      // Hier bleiben: die URL zeigt wieder die Ansicht, die noch dasteht.
+      if (!ok) { if (e?.oldURL) history.pushState(null, '', e.oldURL); return; }
+    }
+    exitFullscreenOnNavigation();
+    // Der Editor fragt selbst (selectPage). Abgelehnt: URL zurück auf die Ansicht,
+    // die noch dasteht — ausser ein weiterer Sprung hat sie inzwischen gewechselt.
+    const target = location.hash;
+    let applied;
+    if (this._hashJumps > 0) this._hashOverlap = true;
+    this._hashJumps = (this._hashJumps || 0) + 1;
+    try { applied = await this._applyHash(); } finally { this._hashJumps -= 1; }
+    if (applied === false && location.hash === target) {
+      history.pushState(null, '', this._computeHash());
+    }
+    // Haben sich Sprünge überlappt, kann der überholte zuletzt umgeschaltet
+    // haben: steht am Ende nicht das Ziel der URL da, nochmals anwenden.
+    if (this._hashOverlap && this._hashJumps === 0) {
+      this._hashOverlap = false;
+      if (location.hash && this._computeHash() !== location.hash) await this._onHashChange(e);
+    }
   },
 
   _teardownHashRouting() {

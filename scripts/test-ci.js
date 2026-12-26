@@ -18,15 +18,22 @@
 // im Hintergrund, waehrend die Gates laufen (deploy.yml) — eine Aufteilung der
 // Shards, ein Ort fuer lokal und CI.
 //
+// `--stable` (`npm run test:release`): zusaetzlich die Firefox-Specs der
+// stabilisierten Module, gleichzeitig mit dem Rest. Damit deckt ein gruener Lauf
+// alles, was `test:focus`/`test:lektorat`/`test:komplett`/`test:offline` einzeln
+// fahren, und stempelt jedes Modul, dessen Dateien sich waehrenddessen nicht
+// geaendert haben (npm run stable:status).
+//
 // Bewusst NICHT wie CI: kein `CI=true` — die Configs nehmen lokal mehr E2E-
 // Worker und weniger Retries. Der Client-Kompatibilitaets-Check (Netz zu GitHub)
 // bleibt bei `npm run check:clients`.
 
 const { spawn } = require('child_process');
 const path = require('path');
+const { appGroups, runGroups, stableFirefoxSpecs } = require('./pw-groups');
+const { fingerprints, stampUnchanged } = require('./stable-modules');
 
 const ROOT = path.join(__dirname, '..');
-const PW = path.join(ROOT, 'node_modules', '.bin', 'playwright');
 // Mindestens zwei: je einer fuer Bündel und Einzeldateien (scripts/app-spec-sets.js).
 const SHARDS = Math.max(2, Number(process.env.TEST_CI_SHARDS) || 8);
 const SINGLE_SHARDS = Math.max(1, Math.round(SHARDS / 4));
@@ -34,42 +41,34 @@ const BUNDLE_SHARDS = SHARDS - SINGLE_SHARDS;
 // Eigener SMOKE_SHARD-Bereich (Default 10 → Ports ab 8786), damit ein parallel
 // laufendes `npm run test:smoke` (8768–8773) weder Port noch DB teilt.
 const BASE = Number(process.env.TEST_CI_SHARD_BASE) || 10;
-const PLAYWRIGHT_ONLY = process.argv.includes('--playwright-only');
-// In GitHub Actions jede Gruppe einklappbar; die Zusammenfassung bleibt draussen.
-const GH = !!process.env.GITHUB_ACTIONS;
+// Ohne die Gates (Unit, Integration) ist ein Modul nicht geprueft: kein Stempel.
+function parseFlags(argv) {
+  const playwrightOnly = argv.includes('--playwright-only');
+  const stable = argv.includes('--stable');
+  return { playwrightOnly, stable, stamp: stable && !playwrightOnly };
+}
+const { playwrightOnly: PLAYWRIGHT_ONLY, stable: STABLE, stamp: STAMP } = parseFlags(process.argv);
 const t0 = Date.now();
 const secs = () => Math.round((Date.now() - t0) / 1000);
 
-function run(cmd, args, { env = {}, buffer = false } = {}) {
+function run(cmd, args, env = {}) {
   return new Promise((resolve) => {
-    let out = '';
-    const child = spawn(cmd, args, {
-      cwd: ROOT,
-      env: { ...process.env, ...env },
-      stdio: buffer ? ['ignore', 'pipe', 'pipe'] : 'inherit',
-    });
-    if (buffer) {
-      child.stdout.on('data', (d) => { out += d; });
-      child.stderr.on('data', (d) => { out += d; });
-    }
-    child.on('close', (code) => resolve({ code, out }));
+    spawn(cmd, args, { cwd: ROOT, env: { ...process.env, ...env }, stdio: 'inherit' })
+      .on('close', (code) => resolve(code));
   });
 }
 
 async function gate(name, cmd, args, env) {
   process.stdout.write(`\n===== ${name} (${secs()}s) =====\n`);
-  const { code } = await run(cmd, args, { env });
+  const code = await run(cmd, args, env);
   if (code !== 0) {
     process.stdout.write(`\nROT: ${name} (exit ${code}) nach ${secs()}s\n`);
     process.exit(code || 1);
   }
 }
 
-const summary = (out) => out.split('\n')
-  .filter((l) => /^\s+\d+ (passed|failed|flaky|skipped|did not run)/.test(l))
-  .map((l) => l.trim()).join(', ');
-
 async function main() {
+  const before = STAMP ? fingerprints() : null;
   if (!PLAYWRIGHT_ONLY) {
     await gate('Import-Gate', 'npm', ['run', '--silent', 'test:imports']);
     await gate('Prompt-Config', 'node', ['scripts/validate-prompt-config.js']);
@@ -83,36 +82,25 @@ async function main() {
 
   process.stdout.write(`\n===== Playwright parallel: E2E + ${SHARDS} App-Shards (${BUNDLE_SHARDS} Bündel, ${SINGLE_SHARDS} Einzeldateien) (${secs()}s) =====\n`);
 
-  const appGroups = (label, set, count, offset, env = {}) => Array.from({ length: count }, (_, k) => ({
-    name: `App-Specs ${label} ${k + 1}/${count}`,
-    args: ['test', '--config=playwright.app.config.js', '--project=chromium', '--reporter=list',
-      ...(count > 1 ? [`--shard=${k + 1}/${count}`] : [])],
-    env: { SMOKE_ENGINES: 'chromium', APP_SPEC_SET: set, SMOKE_SHARD: String(BASE + offset + k + 1), ...env },
-  }));
+  const app = (label, set, count, offset, env = {}) => appGroups({
+    label: `App-Specs ${label}`, engine: 'chromium', count, firstShard: BASE + offset + 1,
+    env: { APP_SPEC_SET: set, ...env },
+  });
   const groups = [
     { name: 'E2E (Fixture-Harness)', args: ['test', '--reporter=list'] },
-    ...appGroups('Bündel', 'buendel', BUNDLE_SHARDS, 0, { BUNDLE_DIR: bundleDir }),
-    ...appGroups('Einzeldateien', 'einzel', SINGLE_SHARDS, BUNDLE_SHARDS),
+    ...app('Bündel', 'buendel', BUNDLE_SHARDS, 0, { BUNDLE_DIR: bundleDir }),
+    ...app('Einzeldateien', 'einzel', SINGLE_SHARDS, BUNDLE_SHARDS),
+    ...(STABLE ? appGroups({
+      label: 'Firefox (stabilisierte Module)', engine: 'firefox', count: 2,
+      firstShard: BASE + SHARDS + 1, specs: stableFirefoxSpecs(),
+    }) : []),
   ];
 
-  // Ein Platz im maschinenweiten Playwright-Deckel fuer alle Gruppen zusammen
-  // (scripts/pw-slot.js); die Kinder erben PW_SLOT_HELD und warten nicht erneut.
-  await require('./pw-slot.js')();
-  process.env.PW_SLOT_HELD = '1';
-
-  const results = await Promise.all(groups.map(async (g) => {
-    const r = await run(PW, g.args, { env: g.env, buffer: true });
-    const head = `${g.name} (exit ${r.code}, ${secs()}s)`;
-    process.stdout.write(GH ? `::group::${head}\n${r.out}\n::endgroup::\n` : `\n===== ${head} =====\n${r.out}`);
-    return { name: g.name, code: r.code, summary: summary(r.out) };
-  }));
-
-  process.stdout.write(`\n===== Zusammenfassung (${secs()}s) =====\n`);
-  for (const r of results) {
-    process.stdout.write(`${r.code === 0 ? 'ok  ' : 'ROT '} ${r.name}: ${r.summary || '—'}\n`);
-    if (GH && r.code !== 0) process.stdout.write(`::error::${r.name} rot\n`);
-  }
-  process.exit(results.some((r) => r.code !== 0) ? 1 : 0);
+  const ok = await runGroups(groups, { t0 });
+  if (ok && STAMP) stampUnchanged(before);
+  process.exit(ok ? 0 : 1);
 }
 
-main();
+if (require.main === module) main();
+
+module.exports = { parseFlags };

@@ -92,12 +92,14 @@ function altchaWidget() {
  * `error_code`; die Fehlertexte reist das Markup als `data-msg-*` mit, weil
  * public/js/credential-login.js vor dem i18n-Bundle laeuft.
  */
-function pwForm({ id, endpoint, heading, hint, emailLabel, passwordLabel, submitLabel, emailValue, returnTo = '/', extraHtml = '', t }) {
-  return `  <form id="${id}" class="public-form" novalidate data-login-endpoint="${escAttr(endpoint)}" data-returnto="${escAttr(returnTo)}" data-msg-invalid="${escAttr(t('auth.login.errInvalid'))}" data-msg-rate-tpl="${escAttr(t('auth.login.errRateTpl'))}" data-msg-captcha="${escAttr(t('auth.login.errCaptcha'))}" data-msg-inactive="${escAttr(t('auth.login.errInactive'))}">
-    <h2 class="public-form-title">${heading}</h2>
-${hint ? `    <p class="public-sub">${hint}</p>\n` : ''}    <label><span>${emailLabel}</span><input type="email" name="email" required autocomplete="username"${emailValue ? ` value="${escAttr(emailValue)}"` : ''}></label>
+function pwForm({ id, endpoint, heading, hint, emailLabel, passwordLabel, submitLabel, emailValue, returnTo = '/', extraHtml = '', open = false, invalidMsg, t }) {
+  // `open`: Start ohne Zugangsdaten — nur der Knopf (Demo-Zugang per Klick).
+  const fields = open ? '' : `    <label><span>${emailLabel}</span><input type="email" name="email" required autocomplete="username"${emailValue ? ` value="${escAttr(emailValue)}"` : ''}></label>
     <label><span>${passwordLabel || t('auth.login.password')}</span><input type="password" name="password" required autocomplete="current-password"></label>
-${altchaWidget()}    <div class="public-form-actions">
+`;
+  return `  <form id="${id}" class="public-form" novalidate data-login-endpoint="${escAttr(endpoint)}"${open ? ' data-login-open' : ''} data-returnto="${escAttr(returnTo)}" data-msg-invalid="${escAttr(invalidMsg || t('auth.login.errInvalid'))}" data-msg-rate-tpl="${escAttr(t('auth.login.errRateTpl'))}" data-msg-captcha="${escAttr(t('auth.login.errCaptcha'))}" data-msg-inactive="${escAttr(t('auth.login.errInactive'))}">
+    <h2 class="public-form-title">${heading}</h2>
+${hint ? `    <p class="public-sub">${hint}</p>\n` : ''}${fields}${altchaWidget()}    <div class="public-form-actions">
       <button type="submit" class="public-btn public-btn--primary">${submitLabel}</button>
     </div>
     <p class="public-msg public-msg--err" data-login-err hidden></p>

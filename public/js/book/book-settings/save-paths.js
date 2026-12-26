@@ -19,6 +19,9 @@
 // ALTEN Buchs noch auf das alte Buch schreiben kann.
 
 import { isSelectedBook } from '../../cards/book-guard.js';
+import { snapshotKey } from '../../unsaved.js';
+
+export { snapshotKey };
 
 export const SAVE_PATHS = Object.freeze([
   { key: 'settings',    save: 'saveBookSettings',     saving: 'bookSettingsSaving', saved: 'bookSettingsSaved', error: 'bookSettingsError', loaded: 'bookSettingsLoaded',     snapshot: '_settingsSnapshot' },
@@ -40,24 +43,6 @@ const PATH = Object.fromEntries(SAVE_PATHS.map(p => [p.key, p]));
 // (Teilen, Reihe, Sync, Gefahrenzone) speichern je Aktion sofort — dort wäre
 // ein Kopf-Knopf ein Knopf ohne Wirkung.
 const HEADER_SAVE_TABS = new Set(['book', 'goals', 'context', 'school', 'sources', 'publication', 'expose', 'aids']);
-
-// Normalform für den Vergleich: Formularfelder wechseln je nach Komponente
-// zwischen Zahl und String (numInput, x-model), Checkboxen zwischen Boolean
-// und 0/1, leere Felder zwischen null und ''. Ohne Normalisierung meldete
-// schon das blosse Laden «ungespeichert».
-function _norm(v) {
-  if (v == null) return '';
-  if (typeof v === 'boolean') return v ? '1' : '0';
-  if (Array.isArray(v)) return v.map(_norm);
-  if (typeof v === 'object') {
-    const o = {};
-    for (const k of Object.keys(v).sort()) o[k] = _norm(v[k]);
-    return o;
-  }
-  return String(v);
-}
-
-export const snapshotKey = (v) => JSON.stringify(_norm(v));
 
 export const savePathMethods = {
   // ── Buch-Bindung ──────────────────────────────────────────────────────────
@@ -178,9 +163,9 @@ export const savePathMethods = {
   },
 
   // ── Verlassen mit ungespeicherten Änderungen ──────────────────────────────
-  // Läuft NACH dem Schliessen bzw. beim Buchwechsel, nicht davor: die Wege aus
-  // der Karte sind zahlreich (andere Karte, Abschnitt, Hash-Sprung, Home) und
-  // synchron. Die Komponente lebt weiter und hält den Stand — «Speichern»
+  // Gefragt wird vor dem Verlassen (`x-unsaved` der Karte, ../../unsaved.js). Das
+  // hier ist das Netz dahinter für Wege, die niemand aufhalten kann: es läuft
+  // NACH dem Schliessen bzw. beim Buchwechsel. Die Komponente lebt weiter und hält den Stand — «Speichern»
   // schreibt ihn auf das Buch, zu dem er gehört, «Verwerfen» lässt ihn fallen
   // (das nächste Öffnen lädt neu). Ein zweiter Anlass während der offenen
   // Rückfrage (Schliessen + Buchwechsel in einem Zug) wartet auf dieselbe.
@@ -194,7 +179,8 @@ export const savePathMethods = {
         confirmLabel: app.t('common.save'),
         cancelLabel: app.t('book.settings.unsaved.discard'),
       });
-      if (save && !await this._saveDirty(bookId)) {
+      // Esc (null) ist keine Entscheidung fürs Verwerfen — dann speichern.
+      if (save !== false && !await this._saveDirty(bookId)) {
         app.setStatus(app.t('book.settings.unsaved.saveFailed', { msg: this.headerError() }), false, 8000);
       }
       this._discardUnsaved();

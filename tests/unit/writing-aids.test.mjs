@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   normalizeWritingAids, hasWritingAids, resolveWritingAids, withRepeatIgnore, patchWritingAids, normalizeRepeatIgnore, repeatIgnoreKeys, REPEAT_IGNORE_MAX,
+  normalizeSectionHidden, stylePrefsInSection,
 } from '../../public/js/shared/writing-aids.js';
 
 const GLOBAL = {
@@ -124,4 +125,21 @@ test('repeatIgnoreKeys mit Lexikon: Wortform bringt ihre Grundform mit, ein Nome
   assert.deepEqual(keys(['ging']), ['gehen', 'ging']);
   // Klein gespeicherte Nomen: «fallen», «blicken», «machen» bleiben markiert.
   for (const w of ['fall', 'blick', 'macht', 'Fall']) assert.deepEqual(keys([w]), [w.toLowerCase()]);
+});
+
+test('stylePrefsInSection: blendet nur aus, schaltet nie ein', () => {
+  const prefs = { enabled: true, cats: { filler: true, weak: true, long: false, repeat: true }, sentenceMax: 25, repWindow: 40, readability: true };
+  assert.equal(stylePrefsInSection(prefs, undefined), prefs);
+  const weak = stylePrefsInSection(prefs, ['weak']);
+  assert.deepEqual(weak, { ...prefs, cats: { filler: true, weak: false, long: false, repeat: true } });
+  assert.equal(prefs.cats.weak, true, 'Eingabe bleibt unverändert');
+  assert.deepEqual([stylePrefsInSection(prefs, ['readability']).readability, stylePrefsInSection(prefs, ['readability']).enabled], [false, true]);
+  const all = stylePrefsInSection(prefs, ['all']);
+  assert.deepEqual([all.enabled, all.readability], [false, false]);
+  assert.equal(stylePrefsInSection({ ...prefs, enabled: false }, ['weak']).enabled, false);
+});
+
+test('normalizeSectionHidden: nur bekannte Werte, feste Folge', () => {
+  assert.deepEqual(normalizeSectionHidden(['readability', 'x', 'weak', 'weak']), ['weak', 'readability']);
+  assert.deepEqual(normalizeSectionHidden(null), []);
 });

@@ -70,9 +70,12 @@ test('isbnInvalid und headerFooterClamped erscheinen in der Liste', () => {
   assert.ok(ids({ isbnInvalid: '' }).includes('isbnMissing'));
   assert.ok(!ids({ isbnInvalid: null }).some(id => id.startsWith('isbn')));
   assert.ok(ids({ headerFooterClamped: true }).includes('headerFooterClamped'));
+  assert.ok(!ids({ headerFooterTruncated: [] }).includes('headerFooterTruncated'));
+  const cut = buildRenderWarnings({ renderWarnings: { headerFooterTruncated: ['Langer Titel'] } }, t).find(w => w.id === 'headerFooterTruncated');
+  assert.equal(cut.detail, 'Langer Titel');
   const inv = buildRenderWarnings({ renderWarnings: { isbnInvalid: '978-3-16-148410-1' } }, t)[0].text;
   assert.ok(inv.includes('978-3-16-148410-1'), inv);
-  for (const k of ['pdfExport.warn.isbnInvalid', 'pdfExport.warn.isbnMissing', 'pdfExport.warn.headerFooterClamped']) {
+  for (const k of ['pdfExport.warn.isbnInvalid', 'pdfExport.warn.isbnMissing', 'pdfExport.warn.headerFooterClamped', 'pdfExport.warn.headerFooterTruncated']) {
     assert.ok(de[k] && en[k], `${k} fehlt`);
   }
 });

@@ -1,3 +1,4 @@
+import { settleUnsaved, unsavedBlocks } from '../unsaved.js';
 import { EVT } from '../events.js';
 import { highlightOccurrenceOnPage } from '../book/passage-highlight.js';
 import { openCardWith, CARD_REQUEST } from '../cards/card-request.js';
@@ -38,11 +39,13 @@ export const appNavigationMethods = {
 
   // Sprung in ein anderes Buch, bevor eine Zielkarte aufgeht (Job-Queue, Meine
   // Statistik). Der Watcher bleibt still, sonst legte seine Übersichts-Landung
-  // sich über die Zielkarte. false = Buch nicht (mehr) in der Liste.
+  // sich über die Zielkarte. false = Buch nicht (mehr) in der Liste
+  // oder der User bleibt bei seinen offenen Eingaben.
   async _switchToBook(bookId) {
     const id = String(bookId);
     if (id === String(this.$store.nav.selectedBookId)) return true;
     if (!this.$store.nav.books.some(b => String(b.id) === id)) return false;
+    if (unsavedBlocks({ reset: true }) && !(await settleUnsaved({ reset: true }))) return false;
     const prev = this._applyingHash;
     this._applyingHash = true;
     try {

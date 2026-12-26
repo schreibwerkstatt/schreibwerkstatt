@@ -95,16 +95,19 @@ export const crudMethods = {
       if (this.selectedDraftId && !this.drafts.find(d => d.id === this.selectedDraftId)) {
         this.selectedDraftId = null;
       }
+      let gone = null;
       if (this._pendingDraftId) {
         const pid = this._pendingDraftId;
         this._pendingDraftId = null;
         if (this.drafts.some(d => d.id === pid)) {
           this.selectDraft(pid);
-        }
+        } else gone = pid;
       }
       if (!this.selectedDraftId && this.drafts.length > 0) {
         this.selectDraft(this.drafts[0].id);
       }
+      this._mirrorDraftId?.();
+      if (gone) app._hashEntryGone?.('werkstatt', gone);
     } catch (e) {
       if (!isCurrent()) return;
       this.errorMessage = app.t('werkstatt.error.load');

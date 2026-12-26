@@ -46,7 +46,8 @@
                 <template x-if="editingActId === act.id">
                   <input type="text" class="plot-column-title-input" x-model="actDraft"
                          data-spellcheck="spelling"
-                         @keydown.enter="$enter($event, () => saveEditAct(act))" @keydown="$editKeys($event, { save: () => saveEditAct(act), cancel: () => cancelEditAct() })"
+                         @keydown.enter="$enter($event, () => saveEditAct(act))" x-unsaved="{ key: () => editingActId, draft: () => actDraft, save: () => saveEditAct(act), cancel: () => cancelEditAct(), busy: () => busy }"
+                              @keydown="$editKeys($event, { save: () => saveEditAct(act), cancel: () => cancelEditAct() })"
                          @blur="onActBlur(act, $event)">
                 </template>
                 <div class="plot-column-actions">
@@ -92,6 +93,7 @@
               </template>
               <template x-if="addingActScope === (row.thread ? row.thread.id : null)">
                 <div class="plot-add-act-form"
+                     x-unsaved="{ dirty: () => addingActScope !== false && !!newActName.trim(), ask: true, save: () => addActScoped(), cancel: () => cancelAddAct(), busy: () => busy }"
                      @keydown="$editKeys($event, { save: () => addActScoped(), cancel: () => cancelAddAct() })">
                   <input type="text" class="plot-new-act-input" x-model="newActName"
                          data-spellcheck="spelling" :placeholder="$app.t('plot.act.namePlaceholder')"
@@ -148,7 +150,8 @@
 
               <!-- Strang-Lane: Bearbeiten (Name + Figuren-/Kapitel-Bindung) -->
               <template x-if="row.lane.thread && editingThreadId === row.lane.id">
-                <div class="plot-swim-lane-edit" @click.outside="commitEditThread(row.lane.thread)" @keydown="$editKeys($event, { save: () => commitEditThread(row.lane.thread), cancel: () => cancelEditThread() })">
+                <div class="plot-swim-lane-edit" @click.outside="commitEditThread(row.lane.thread)" x-unsaved="{ key: () => editingThreadId, draft: () => threadDraft, save: () => saveEditThread(row.lane.thread), cancel: () => cancelEditThread(), busy: () => busy }"
+                     @keydown="$editKeys($event, { save: () => commitEditThread(row.lane.thread), cancel: () => cancelEditThread() })">
                   <input type="text" class="plot-thread-name-input" x-model="threadDraft.name"
                          data-spellcheck="spelling" :placeholder="$app.t('plot.thread.namePlaceholder')"
                          @keydown.enter="$enter($event, () => commitEditThread(row.lane.thread))">
@@ -205,7 +208,8 @@
                   <div class="plot-add-beat" :data-add-beat-cell="act.id + ':' + (row.lane.id === null ? 'null' : row.lane.id)">
                     <textarea class="plot-add-beat-input" x-model="newBeatTitel" rows="1"
                               data-spellcheck="spelling" :placeholder="$app.t('plot.beat.titelPlaceholder')"
-                              @keydown.enter="$enter($event, () => saveNewBeatCell(act.id, row.lane.id))" @keydown="$editKeys($event, { save: () => saveNewBeatCell(act.id, row.lane.id), cancel: () => cancelAddBeatCell() })"
+                              @keydown.enter="$enter($event, () => saveNewBeatCell(act.id, row.lane.id))" x-unsaved="{ dirty: () => addingCell !== null && !!newBeatTitel.trim(), save: () => saveNewBeatCell(act.id, row.lane.id, { keepAdding: false }), cancel: () => cancelAddBeatCell(), busy: () => busy }"
+                                   @keydown="$editKeys($event, { save: () => saveNewBeatCell(act.id, row.lane.id), cancel: () => cancelAddBeatCell() })"
                               @blur="onAddBeatCellBlur(act.id, row.lane.id, $event)"></textarea>
                     <div class="plot-add-beat-actions">
                       <button type="button" data-hotkey="save" class="btn-compact" @click="saveNewBeatCell(act.id, row.lane.id)" :disabled="busy" x-text="$app.t('plot.beat.add')"></button>

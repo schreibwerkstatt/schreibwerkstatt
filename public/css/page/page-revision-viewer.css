@@ -81,7 +81,7 @@ html.revision-viewer-open {
 .revision-viewer__pin:disabled { cursor: default; }
 .revision-viewer__pin.is-active { color: var(--color-accent-text); }
 .revision-viewer__label {
-  width: min(18em, 100%);
+  flex: 0 1 18em;
   min-width: 0;
   font: inherit;
 }

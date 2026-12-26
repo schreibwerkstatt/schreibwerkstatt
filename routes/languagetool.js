@@ -10,8 +10,8 @@
 // (lib/languagetool-chunk.js); nur Segmente ohne Cache-Eintrag gehen an LT,
 // auf bis zu PARALLEL Anfragen verteilt (packTarget, <= CHUNK_MAX), parallel
 // mit Pool 4 — LT rechnet eine Anfrage auf einem Thread. Der Cache haelt
-// UNGEFILTERTE Treffer — Woerterbuch, Buchnamen und abgeschaltete Regeln des
-// Users filtert lib/languagetool-filter.js beim Ausliefern.
+// UNGEFILTERTE Treffer — Woerterbuch, Buchnamen, abgeschaltete Regeln und
+// einzeln ausgeschaltete Stilmarkierungen des Users filtert lib/languagetool-filter.js beim Ausliefern.
 //
 // Body-Cap 600 KB (text bis TEXT_MAX 500 KB, JSON-Overhead). Timeout
 // UPSTREAM_TIMEOUT_MS pro Upstream-Anfrage; laeuft eine ab, faellt ein Fehler
@@ -35,12 +35,14 @@ const appSettings = require('../lib/app-settings');
 const { toIntId } = require('../lib/validate');
 const { getBookLocale } = require('../db/schema');
 const { splitSegments, packSegments, packTarget, assignMatches, CHUNK_MAX } = require('../lib/languagetool-chunk');
-const { filterMatches, buildNameSet, compoundRests, isSpellingMatch } = require('../lib/languagetool-filter');
+const { filterMatches, mutedStyleKinds, buildNameSet, compoundRests, isSpellingMatch } = require('../lib/languagetool-filter');
 const ltCache = require('../db/languagetool-cache');
 const dict = require('../db/user-dictionary');
 const ltRules = require('../db/languagetool-rules');
 const ltNames = require('../db/languagetool-names');
-const { getUser } = require('../db/app-users');
+const { getUser, styleMarksOf } = require('../db/app-users');
+const { effectiveStyleMarks } = require('../db/book-shelf');
+const { hiddenForPage } = require('../db/page-style-hidden');
 const { guardBook, sessionEmail } = require('../lib/acl');
 const { setContext } = require('../lib/log-context');
 const { recordUsageEvent } = require('../lib/usage-events');
@@ -209,6 +211,12 @@ router.post('/check', express.json({ limit: '600kb' }), async (req, res) => {
         dict: userDict,
         names,
         rules: userEmail ? ltRules.getCheckSet(userEmail, bookId) : null,
+        mutedKinds: userEmail
+          ? mutedStyleKinds(
+            effectiveStyleMarks(bookId, userEmail, styleMarksOf(getUser(userEmail))),
+            hiddenForPage(toIntId(body.pageId), userEmail),
+          )
+          : null,
         okParts,
       });
     } catch (e) { log.warn(`filter failed: ${e.message}`); }

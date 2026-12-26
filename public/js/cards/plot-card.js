@@ -212,6 +212,7 @@ export function registerPlotCard() {
 
     // Deep-Link-Ziel (#book/X/plot/<beatId>): gemerkt, bis das Board geladen ist.
     _pendingFocusBeatId: null,
+    _beatSwitching: false,
 
     // Laufender Beat-Save (saveEditBeat) — teilt sein Ergebnis mit parallelen
     // Commit-Wegen (Klick ausserhalb + Wechsel auf anderen Beat im selben Klick).
@@ -295,7 +296,13 @@ export function registerPlotCard() {
         wake: () => this.loadBoard({ silent: true }),
         // Karte schliessen (anderes Feature / Home) darf keinen offenen Beat-Edit
         // hinterlassen — sonst öffnet die Karte beim nächsten Mal direkt im Beat.
-        onHide: () => { if (this.editingBeatId != null) this.cancelEditBeat(); },
+        // Gespeichert wie beim Klick daneben, nie still verworfen; scheitert das
+        // Speichern, bleibt der Beat mit den Eingaben offen.
+        onHide: () => {
+          if (this.editingBeatId == null) return;
+          const beat = (this.beats || []).find(b => b.id === this.editingBeatId);
+          return beat ? this.commitEditBeat(beat) : this.cancelEditBeat();
+        },
       });
       this._bindPlotChatLive(this._lifecycle.signal);
 

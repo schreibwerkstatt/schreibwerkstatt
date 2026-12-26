@@ -27,8 +27,8 @@
 
 import { getEditEl, historyStep } from './_shared.js';
 import {
-  capHits, cycleIdx, htmlToElement, insertHtmlAtRange, onPickerKeydown, placeCaretAfter, rangeInEditor,
-  restoreEditorRange, trackPanelRange,
+  capHits, cycleIdx, focusPanelInput, htmlToElement, insertHtmlAtRange, onPickerKeydown, placeCaretAfter,
+  rangeInEditor, restoreEditorRange, trackPanelRange,
 } from './caret-panel.js';
 import {
   buildXrefHtml, markXrefsAtomic, collectXrefs, XREF_ATTR_KIND, XREF_ATTR_ID,
@@ -139,15 +139,8 @@ export const xrefMethods = {
       this._recomputeXrefHits();
       if (this.xrefShow) this._schedCaretPanelPosition('xref', { opening: true });
     }
-    // Fokus ins Suchfeld — erst dann gehört Esc/↑/↓/Enter dem Picker. Ein
-    // `$nextTick` allein greift zu früh, wenn die Ziele aus dem Cache kommen:
-    // das Panel ist dann noch `display:none` und nimmt keinen Fokus. Darum im
-    // nächsten Frame nachfassen, solange das Panel offen ist.
-    this.$nextTick(() => {
-      const focus = () => { if (this.xrefShow) this.$refs?.xrefFilter?.focus(); };
-      focus();
-      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(focus);
-    });
+    // Fokus ins Suchfeld — erst dann gehört Esc/↑/↓/Enter dem Picker.
+    this.$nextTick(() => focusPanelInput(() => this.xrefShow && this.$refs?.xrefFilter));
   },
 
   // Trefferliste neu berechnen. Ergebnis liegt in `xrefHits` (deklarierter

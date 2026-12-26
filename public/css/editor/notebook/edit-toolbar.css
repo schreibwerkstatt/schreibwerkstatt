@@ -8,7 +8,13 @@
      am Anker aus bubble-anchor.js, geklemmt ans sichtbare Band — kein translate. */
   position: fixed;
   z-index: var(--z-toolbar);
+  /* Schmales Handy: umbrechen statt rechts hinausragen. `max-content`, weil die
+     Breite sonst mit `left` schrumpfte und die Bubble am Rand grundlos umbräche. */
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--space-sm));
+  box-sizing: border-box;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2xs);
   background: var(--color-surface);
@@ -30,12 +36,20 @@
   font-family: inherit;
   min-width: 1.6em;
 }
+/* Touch: der Hover klebt nach dem Tap und sähe aus wie «gedrückt». Aktiv
+   zurückgesetzt, weil auch das globale `button:hover` färbt. */
 .edit-bubble-btn:hover { background: var(--color-hover); }
+@media (hover: none) {
+  .edit-bubble-btn:hover { background: transparent; }
+}
 .edit-bubble-btn:active { background: var(--color-hover-strong); }
 /* Kein Tab-Stopp, aber per Alt+F10 und Pfeilen erreichbar (bubble.js). */
 .edit-bubble-btn:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-ring-offset-inset); }
 /* Markierung ist schon fett/kursiv. */
 .edit-bubble-btn[aria-pressed="true"] { background: var(--color-hover-strong); }
+/* Absatzart setzt das Format schon (inline-inert.js). Nicht `disabled`: der
+   Tooltip mit dem Grund bleibt erreichbar. */
+.edit-bubble-btn[aria-disabled="true"] { background: transparent; color: var(--color-muted); opacity: var(--opacity-disabled); cursor: default; }
 .edit-bubble-btn--bold   { font-weight: var(--fw-bold); }
 .edit-bubble-btn--italic { font-style: italic; }
 .edit-bubble-btn--syn    { font-size: var(--font-size-mini); }
@@ -45,6 +59,7 @@
 .edit-bubble-btn--cite,
 .edit-bubble-btn--xref,
 .edit-bubble-btn--stash,
+.edit-bubble-btn--stash-copy,
 .edit-bubble-btn--msg {
   padding-inline: var(--space-sm);
   border-left: 1px solid var(--color-border);

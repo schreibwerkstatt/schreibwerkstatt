@@ -98,6 +98,9 @@
   padding-bottom: var(--space-sm);
 }
 
+/* «+ Kapitel» unter dem Brett (Raster und Liste). */
+.ideen-board-foot { margin-top: var(--space-sm); }
+
 /* Spaltenzahl = aktive Stufen des Buches (+ abgeschaltete, die noch Ideen
    tragen) — die Klasse setzt das Template aus `statuses().length`. */
 .ideen-board--cols-2 { --ideen-cols: 2; }

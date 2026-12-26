@@ -1,5 +1,5 @@
 // Teil von appViewMethods (siehe Facade app-view.js).
-import { EVT, EXCLUSIVE_CARDS, _toggleCardGeneric, _withCardTransition, endViewSwitch, fetchJson, generatedToggles, getLastPageId, startViewSwitch } from './_shared.js';
+import { EVT, EXCLUSIVE_CARDS, _toggleCardGeneric, _withCardTransition, endViewSwitch, fetchJson, generatedToggles, getLastPageId, settleUnsaved, startViewSwitch, unsavedBlocks } from './_shared.js';
 import { openCardWith, CARD_REQUEST } from '../../cards/card-request.js';
 
 export const cardsMethods = {
@@ -33,6 +33,7 @@ export const cardsMethods = {
   async closeCard(key) {
     const entry = EXCLUSIVE_CARDS.find(c => c.key === key);
     if (!entry || !this[entry.flag]) return;
+    if (unsavedBlocks() && !(await settleUnsaved())) return;
     // Indikator bis die Übersicht steht (deren Partial ist evtl. noch kalt).
     const sw = await startViewSwitch(['bookoverview']);
     try {
@@ -43,12 +44,20 @@ export const cardsMethods = {
     }
   },
 
+  // Palette «Alles schliessen»: zurück auf die Buchübersicht.
+  async closeAllCards() {
+    if (unsavedBlocks() && !(await settleUnsaved())) return;
+    this._closeOtherMainCards(null);
+    await this._maybeOpenBookOverview({ restoreLastPage: false });
+  },
+
   // Sprung in eine exklusive Hauptkarte ohne Toggle (Indikator-Sprünge):
   // `beforeShow` läuft nach dem Partial-Load und vor dem Sichtbar-Schalten
   // (Filter-Events, die der Lifecycle-Load beim Öffnen schon lesen soll).
   async _jumpToMainCard(key, partial, beforeShow = null) {
     const entry = EXCLUSIVE_CARDS.find(c => c.key === key);
     if (!entry) return;
+    if (!this[entry.flag] && unsavedBlocks() && !(await settleUnsaved())) return;
     const sw = await startViewSwitch([partial]);
     try {
       if (!(await this._ensurePartial(partial))) return;
@@ -357,6 +366,7 @@ export const cardsMethods = {
 
 
   async toggleTreeCard() {
+    if (unsavedBlocks() && !(await settleUnsaved())) return;
     if (this.showTreeCard) { this.showTreeCard = false; this.resetPage(); return; }
     this._closeOtherMainCards('tree');
     this.showTreeCard = true;

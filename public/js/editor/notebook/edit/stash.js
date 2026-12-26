@@ -1,7 +1,7 @@
 // Ablage im Notebook-Editor (docs/ablage.md): Markierung «In Ablage verschieben»
-// (Bubble) und eine abgelegte Passage an der Cursor-Position einfügen (Leiste
+// oder «In Ablage kopieren» (Bubble) und eine abgelegte Passage an der Cursor-Position einfügen (Leiste
 // «Ablage», cards/ablage-card.js). Notebook-only — im Fokusmodus fasst keiner
-// der beiden Wege etwas an (Focus-Editor stabilisiert, docs/stabilisiert.md).
+// der Wege etwas an (Focus-Editor stabilisiert, docs/stabilisiert.md).
 //
 // Verschieben: ERST ablegen (POST), DANN im Text entfernen. Scheitert das
 // Ablegen, bleibt der Text stehen. Hat sich die Markierung während des Requests
@@ -28,14 +28,16 @@ function _rangeIn(editEl) {
 }
 
 export const stashMethods = {
-  async moveSelectionToStash() {
+  // Markierung ablegen (gemeinsamer Teil von Verschieben und Kopieren). Liefert,
+  // was das Entfernen danach braucht, oder null (nichts markiert, Fehler gemeldet).
+  async _stashSelection() {
     const app = editorHost();
-    if (!app?.editMode || app.focusActive || this._stashBusy) return;
+    if (!app?.editMode || app.focusActive || this._stashBusy) return null;
     const editEl = this._getEditEl();
     const range = _rangeIn(editEl);
-    if (!range || range.collapsed) return;
+    if (!range || range.collapsed) return null;
     const passage = passageFromRange(range);
-    if (!passage) return;
+    if (!passage) return null;
     const bookId = window.Alpine?.store('nav')?.selectedBookId;
     const pageId = app.currentPage?.id;
     // Live-Range: wird jede Änderung im markierten Bereich mitgehen — darüber
@@ -46,10 +48,23 @@ export const stashMethods = {
       await postStash(bookId, { html: passage.html, pageId: Number.isInteger(pageId) ? pageId : null });
     } catch (e) {
       stashToast(stashErrorMessage(e), 'err');
-      return;
+      return null;
     } finally {
       this._stashBusy = false;
     }
+    return { editEl, pageId, kept, passage };
+  },
+
+  // Text und Markierung bleiben stehen.
+  async copySelectionToStash() {
+    if (await this._stashSelection()) stashToast(tRaw('ablage.added'), 'ok');
+  },
+
+  async moveSelectionToStash() {
+    const app = editorHost();
+    const stashed = await this._stashSelection();
+    if (!stashed) return;
+    const { editEl, pageId, kept, passage } = stashed;
     const same = app.editMode && !app.focusActive && app.currentPage?.id === pageId
       && this._getEditEl() === editEl && kept.startContainer.isConnected
       && editEl.contains(kept.startContainer) && kept.toString() === passage.text;
@@ -66,6 +81,31 @@ export const stashMethods = {
     this._markEditDirty();
     this._historyPushNow?.();
     stashToast(tRaw('ablage.moved'), 'ok');
+  },
+
+  // Aus der Leiste gezogen (input.js#_onEditDrop): Caret an die Ablegestelle, dann
+  // derselbe Weg wie «Einfügen». Eine Markierung im Text bleibt dabei stehen.
+  // In einem atomaren Block (Tabelle, Chip) geht es dahinter weiter.
+  _dropStashPassage(insert, at) {
+    const editEl = this._getEditEl();
+    const range = document.createRange();
+    if (at) range.setStart(at.startContainer, at.startOffset);
+    else range.selectNodeContents(editEl);
+    range.collapse(!!at);
+    const node = range.startContainer;
+    let atomic = (node.nodeType === 1 ? node : node.parentElement)?.closest('[contenteditable="false"]');
+    while (atomic && editEl.contains(atomic)) {
+      const next = atomic.parentElement === editEl ? atomic.nextElementSibling : null;
+      if (next && next.getAttribute('contenteditable') !== 'false') range.setStart(next, 0);
+      else range.setStartAfter(atomic);
+      range.collapse(true);
+      atomic = atomic.parentElement.closest('[contenteditable="false"]');
+    }
+    editEl.focus({ preventScroll: true });
+    const sel = document.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    return insert();
   },
 
   // Aus der Leiste. Ohne Caret im Text: an die zuletzt gemerkte Stelle

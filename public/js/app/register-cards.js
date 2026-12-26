@@ -130,6 +130,7 @@ import { registerSemanticLearningStatus } from '../semantic-learning-status.js';
 import { registerSkeleton } from '../skeleton.js';
 import { registerListWindow } from '../list-window.js';
 import { registerAsideResize } from '../aside-resize.js';
+import { registerUnsavedDirective } from '../unsaved.js';
 import { handleEditPanelKeydown, handleEnterKey } from '../utils/keys.js';
 import { fitTextareaHeight } from '../utils/textarea.js';
 
@@ -297,6 +298,7 @@ export function registerAllCards() {
   registerViewMenu();
   registerLongPress();
   registerModal();
+  registerUnsavedDirective();
   registerEntityRef();
   registerUserChip();
   registerPageCopresence();

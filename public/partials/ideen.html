@@ -21,7 +21,7 @@
   <div x-show="errorMessage" class="card-status card-status--error" x-text="errorMessage"></div>
 
   <!-- Feature-Tipp: Ideen an mehreren Orten → Gliederung im Ideen-Board (book/ideen.js#_noteBoardHintPlace) -->
-  <template x-if="boardHintDue && $store.hints.isOpen('ideen.boardOverview')">
+  <template x-if="boardHintDue && $store.hints.isOpen('ideen.boardOverview') && !$store.hints.cardUsed('ideenBoard')">
     <div class="feature-tip ideen-board-hint" role="note">
       <span class="feature-tip__text" x-text="$app.t('hint.ideenBoard.text')"></span>
       <button type="button" class="feature-tip__action" @click="openBoardFromHint()" x-text="$app.t('hint.ideenBoard.action')"></button>
@@ -35,7 +35,7 @@
   <div class="ideen-input-row">
     <textarea
       class="ideen-input"
-      x-model="newContent"
+      x-unsaved="{ keep: true, dirty: () => !!newContent.trim(), cancel: () => { newContent = '' } }" x-model="newContent"
       :placeholder="$app.ideenScope === 'chapter' ? $app.t('ideen.placeholderChapter') : $app.t('ideen.placeholder')"
       :aria-label="$app.ideenScope === 'chapter' ? $app.t('ideen.placeholderChapter') : $app.t('ideen.placeholder')"
       rows="2"

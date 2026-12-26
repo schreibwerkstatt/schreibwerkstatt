@@ -12,6 +12,7 @@
 
   <template x-if="addingThread">
     <span class="plot-thread-add-form"
+          x-unsaved="{ dirty: () => addingThread && !!newThreadName.trim(), ask: true, save: () => addThread(), cancel: () => cancelAddThread(), busy: () => busy }"
           @keydown="$editKeys($event, { save: () => addThread(), cancel: () => cancelAddThread() })">
       <input type="text" class="plot-thread-add-input" x-model="newThreadName"
              data-spellcheck="spelling" :placeholder="$app.t('plot.thread.namePlaceholder')"

@@ -512,9 +512,8 @@
        x-cloak>
     <div class="book-selector-combo"
          x-data="combobox({ placeholder: () => t('book.chooseBook'), compact: false, label: () => t('book.chooseBook'), footer: { label: () => t('book.create.action'), action: () => openCreateBook() } })"
-         x-modelable="value" x-model="$store.nav.selectedBookId"
-         x-effect="options = bookComboOptions()"
-         @combobox-change="resetView();"></div>
+         x-effect="options = bookComboOptions(); value = $store.nav.selectedBookId"
+         @combobox-change="chooseBook($event.detail).then(ok => { if (!ok) value = $store.nav.selectedBookId; })"></div>
     <button type="button" data-hotkey="palette"
             class="palette-hero"
             x-show="$store.nav.selectedBookId"
@@ -813,7 +812,7 @@
      via cancel-Event. Click auf ::backdrop schliesst (Listener in app-chrome). -->
 <dialog id="app-confirm-dialog" class="confirm-dialog"
         x-ref="confirmDialog"
-        x-dialog-dismiss="_resolveConfirmDialog(false)">
+        x-dialog-dismiss="_resolveConfirmDialog(null)">
   <div class="confirm-dialog-message" x-text="confirmDialogMessage"></div>
   <input type="text" class="confirm-dialog-field"
          x-show="confirmDialogInput"

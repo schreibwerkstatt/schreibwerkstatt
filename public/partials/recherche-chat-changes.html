@@ -51,7 +51,8 @@
 
         <!-- Bearbeiten vor dem Übernehmen: nur der vorgeschlagene Text -->
         <template x-if="researchChangeEdit(msg, e.idx)">
-          <div class="research-chat-proposal-edit">
+          <div class="research-chat-proposal-edit"
+                         x-unsaved="{ key: () => !!researchChangeEdit(msg, e.idx), draft: () => researchChangeEdit(msg, e.idx), cancel: () => toggleResearchChangeEdit(msg, e.idx) }">
             <template x-if="'title' in researchChangeEdit(msg, e.idx)">
               <input type="text" class="recherche-input" x-model="researchChangeEdit(msg, e.idx).title"
                      :placeholder="$app.t('recherche.field.title')" :aria-label="$app.t('recherche.field.title')" data-spellcheck="spelling">

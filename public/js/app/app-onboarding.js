@@ -10,15 +10,19 @@ import { openCardWith, CARD_REQUEST } from '../cards/card-request.js';
 
 export const appOnboardingMethods = {
   // Beim Bootstrap aufgerufen (app-init): Banner nur zeigen, solange der User
-  // ihn weder weggeklickt noch das Onboarding abgeschlossen hat. Non-blocking.
+  // ihn weder weggeklickt noch das Onboarding abgeschlossen hat und noch eine
+  // Etappe offen ist. Non-blocking.
   async _loadOnboardingWelcome() {
     try {
       const res = await fetch('/me/onboarding', { headers: { Accept: 'application/json' } });
       if (!res.ok) return;
       const data = await res.json();
       const st = data?.state || {};
-      this.onboardingWelcome = !st.welcomeDismissed && !st.completed;
+      const steps = Object.values(data?.steps || {});
+      const allDone = steps.length > 0 && steps.every(Boolean);
+      this.onboardingWelcome = !st.welcomeDismissed && !st.completed && !allDone;
       // Weggeklickte Feature-Tipps (cards/hints-store.js) kommen mit derselben Antwort.
+      this.$store.hints?.setUsed(data?.used);
       this.$store.hints?.setDismissed(st.hints);
     } catch { /* non-fatal — kein Banner, kein Fehler */ }
   },

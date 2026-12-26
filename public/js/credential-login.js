@@ -42,15 +42,20 @@
         err.hidden = false;
       };
       if (err) { err.hidden = true; err.textContent = ''; }
-      const email = form.querySelector('input[name="email"]').value.trim();
-      const password = form.querySelector('input[name="password"]').value;
+      // Demo-Start per Klick: Form ohne Felder, der Server kennt das Konto.
+      const credentials = form.hasAttribute('data-login-open')
+        ? { open: true }
+        : {
+          email: form.querySelector('input[name="email"]').value.trim(),
+          password: form.querySelector('input[name="password"]').value,
+        };
       // ALTCHA-Loesung (form-assoziiertes Widget). Feld fehlt, wenn ALTCHA aus ist.
       const altcha = new FormData(form).get('altcha') || null;
       try {
         const r = await fetch(endpoint, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ email, password, altcha }),
+          body: JSON.stringify({ ...credentials, altcha }),
         });
         if (r.ok) {
           // Der Server darf ein Ziel vorgeben — bei einem vom Admin vergebenen

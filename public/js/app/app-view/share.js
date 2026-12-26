@@ -1,5 +1,5 @@
 // Teil von appViewMethods (siehe Facade app-view.js).
-import { EVT, EXCLUSIVE_CARDS } from './_shared.js';
+import { EVT, EXCLUSIVE_CARDS, settleUnsaved, unsavedBlocks } from './_shared.js';
 
 export const shareMethods = {
 
@@ -66,6 +66,7 @@ export const shareMethods = {
   // Kapitelbewertung oder andere Hauptkarte). Ohne festgehaltenes Ziel fällt
   // es auf die Buchübersicht zurück.
   async closeShareLinks() {
+    if (unsavedBlocks() && !(await settleUnsaved())) return;
     this.showShareLinksCard = false;
     const ret = this._shareReturn;
     this._shareReturn = null;

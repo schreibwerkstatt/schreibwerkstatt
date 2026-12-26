@@ -216,7 +216,8 @@ export const titelwerkstattMethods = {
     this.twError = '';
     try {
       const r = await sendJson(`/headline/page/${pageId}`, 'PUT', { [feld]: val });
-      this._twApplyHeadline(pageId, r.headline);
+      // Während des Speicherns weitergetippt: die Eingabe steht, nicht die Antwort.
+      this._twApplyHeadline(pageId, r.headline, String(this.twDraft[feld] ?? '') === val ? [feld] : []);
     } catch {
       this.twError = window.__app.t('headline.saveError');
     } finally {
@@ -226,12 +227,22 @@ export const titelwerkstattMethods = {
     }
   },
 
-  /** Antwort des Servers in Tabelle und Entwurf zurückspiegeln. */
-  _twApplyHeadline(pageId, headline) {
+  // Für x-unsaved: das Feld speichert beim Verlassen, aber Browser-Zurück und
+  // Neuladen verlassen es nicht.
+  twFieldDirty(pageId, feld) {
+    return this.twOpenId === pageId && !this.twRowLoading && this.twDraft[feld] !== undefined
+      && String(this.twDraft[feld] ?? '') !== (this.twPages[String(pageId)]?.[feld] || '');
+  },
+  twDiscardField(pageId, feld) { this.twDraft[feld] = this.twPages[String(pageId)]?.[feld] || ''; },
+
+  /** Antwort des Servers in Tabelle und Entwurf zurückspiegeln. `felder`: nur
+   *  diese in den Entwurf — ein anderes Feld kann seit dem Absenden
+   *  weitergetippt sein. */
+  _twApplyHeadline(pageId, headline, felder = HEADLINE_FIELDS) {
     const next = { ...this.twPages };
     if (headline) next[String(pageId)] = headline; else delete next[String(pageId)];
     this.twPages = next;
-    for (const f of HEADLINE_FIELDS) this.twDraft[f] = headline?.[f] || '';
+    if (String(this.twOpenId) === String(pageId)) for (const f of felder) this.twDraft[f] = headline?.[f] || '';
     this._twRev++;
   },
 

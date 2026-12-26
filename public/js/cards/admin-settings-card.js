@@ -70,13 +70,6 @@ export function registerAdminSettingsCard() {
           if (this.adminSettingsLoadedOnce && !(await this.adminSettingsConfirmDiscard())) return;
           await this.adminSettingsLoad();
         },
-        // Browser-Reload/Tab-Close: nativer Prompt (appConfirm geht in
-        // beforeunload nicht).
-        extraListeners: [{ type: 'beforeunload', handler: (e) => {
-          if (!window.__app?.showAdminSettingsCard || !this.adminSettingsHasChanges()) return;
-          e.preventDefault();
-          e.returnValue = '';
-        } }],
         tabRequest: { key: CARD_REQUEST.ADMIN_SETTINGS_TAB, apply: (tab) => this.adminSettingsSwitchTab(tab), current: () => this.adminSettingsTab },
         onViewReset: () => {
           this.adminSettingsError = '';

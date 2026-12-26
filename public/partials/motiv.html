@@ -97,12 +97,14 @@
 
   <!-- Anlege-Leiste: Thema und Motiv anlegen (beide Formen in EINER Zeile). -->
   <div class="motiv-toolbar">
-    <div class="motiv-toolbar-group" @keydown="$editKeys($event, { save: () => addTheme(), cancel: () => { newThemeName = '' } })">
+    <div class="motiv-toolbar-group" x-unsaved="{ dirty: () => !!newThemeName.trim(), ask: true, save: () => addTheme(), cancel: () => { newThemeName = '' }, busy: () => busy }"
+         @keydown="$editKeys($event, { save: () => addTheme(), cancel: () => { newThemeName = '' } })">
       <input type="text" class="motiv-add-input" x-model="newThemeName" data-spellcheck="spelling"
              :placeholder="$app.t('motiv.theme.namePlaceholder')" @keydown.enter="$enter($event, () => addTheme())">
       <button type="button" data-hotkey="save" class="btn-compact" @click="addTheme()" :disabled="busy || !newThemeName.trim()" x-text="$app.t('motiv.theme.add')"></button>
     </div>
-    <div class="motiv-toolbar-group" @keydown="$editKeys($event, { save: () => addMotif(), cancel: () => { newMotifName = '' } })">
+    <div class="motiv-toolbar-group" x-unsaved="{ dirty: () => !!newMotifName.trim(), ask: true, save: () => addMotif(), cancel: () => { newMotifName = '' }, busy: () => busy }"
+         @keydown="$editKeys($event, { save: () => addMotif(), cancel: () => { newMotifName = '' } })">
       <input type="text" class="motiv-add-input" x-model="newMotifName" data-spellcheck="spelling"
              :placeholder="$app.t('motiv.motif.namePlaceholder')" @keydown.enter="$enter($event, () => addMotif())">
       <div class="motiv-theme-select" x-data="combobox($app.t('motiv.motif.themeOptional'), $app.t('motiv.noTheme'))"

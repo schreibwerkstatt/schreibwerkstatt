@@ -12,6 +12,8 @@
 import { EVT } from '../../events.js';
 import { STYLE_KINDS } from '../../shared/style-analysis.js';
 import { saveStyleMarkPrefs } from './style-marks-prefs.js';
+import { isHiddenInSection, setHiddenInSection } from '../../writing-aids.js';
+import { tFetchError } from '../../i18n.js';
 import { openBookSettingsTab } from '../../book/book-settings/open-tab.js';
 import { conflictChoice } from '../shared/conflict-resolution.js';
 
@@ -33,8 +35,9 @@ export const notebookTrampoline = {
   pageEditorZoomOut() { card()?.pageEditorZoomOut(); },
   pageEditorZoomReset() { card()?.pageEditorZoomReset(); },
   normalizeQuotes() { return card()?.normalizeQuotes(); },
-  // Ablage (edit/stash.js): Markierung ablegen (Bubble), Passage einfügen (Leiste).
+  // Ablage (edit/stash.js): Markierung verschieben/kopieren (Bubble), Passage einfügen (Leiste).
   moveSelectionToStash() { return card()?.moveSelectionToStash(); },
+  copySelectionToStash() { return card()?.copySelectionToStash(); },
   insertStashPassage(entry) { return card()?.insertStashPassage(entry) ?? false; },
   // «Abschnitt hier teilen» (edit/split.js). `opts.block` = Schnitt vor diesem
   // Block (Slash-Menü), sonst am Caret (Toolbar).
@@ -72,6 +75,16 @@ export const notebookTrampoline = {
   // ist er im Menü gesperrt; der Verweis öffnet den Reiter.
   styleMarksBookLocked() { return !!window.Alpine?.store('shell')?.writingAids?.styleMarks; },
   readabilityBookLocked() { return typeof window.Alpine?.store('shell')?.writingAids?.readability === 'boolean'; },
+  // Nur in diesem Abschnitt ausblenden (writing-aids.js, Knöpfe an den Zeilen des
+  // Durchgangs): `kind` = Kategorie, 'readability' oder 'all'.
+  styleHiddenHere(kind) { return isHiddenInSection(kind); },
+  async toggleStyleHiddenHere(kind) {
+    try {
+      await setHiddenInSection(kind, !isHiddenInSection(kind));
+    } catch (e) {
+      this.appAlert?.({ message: this.t('styleMarks.saveFailed', { msg: tFetchError(e) }) });
+    }
+  },
   openWritingAidsSettings() { openBookSettingsTab('aids'); },
   notebookUndo() { card()?.notebookUndo(); },
   notebookRedo() { card()?.notebookRedo(); },

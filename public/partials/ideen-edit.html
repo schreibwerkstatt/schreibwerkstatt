@@ -5,6 +5,7 @@
      Methoden: public/js/book/ideen.js (commitEditIdee, saveEditIdee …). -->
 <template x-if="editingId === idee.id">
   <div class="idee-edit"
+       x-unsaved="{ key: () => editingId, draft: () => editingDraft, save: () => saveEditIdee(idee), cancel: () => cancelEditIdee(), busy: () => busy }"
        @keydown="$editKeys($event, { save: () => commitEditIdee(idee), cancel: () => cancelEditIdee() })"
        @click.outside="commitEditIdee(idee)">
     <textarea class="ideen-input idee-edit-input" x-model="editingDraft" rows="2" :disabled="busy"

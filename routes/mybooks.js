@@ -24,7 +24,10 @@ const contentStore = require('../lib/content-store');
 const { sessionEmail, requireBook } = require('../lib/acl');
 const { bookParamHandler } = require('../lib/log-context');
 const logger = require('../logger');
-const { trackStyleMarksChange } = require('../lib/style-marks-usage');
+const { trackStyleMarksChange, trackSectionHidden } = require('../lib/style-marks-usage');
+const pageStyleHidden = require('../db/page-style-hidden');
+const { esmSync } = require('../lib/esm-bridge');
+const { toIntId } = require('../lib/validate');
 
 const router = express.Router();
 const jsonBody = express.json({ limit: '8kb' });
@@ -142,14 +145,19 @@ router.get('/writing-aids', (req, res) => {
 
 /**
  * GET /me/books/:book_id/writing-aids — Schreibhilfen dieses Buchs fuer den
- * User: `{ writing_aids }` (normalisiert, `{}` = alles wie global).
+ * User: `{ writing_aids, section_hidden }` — Uebersteuerung (normalisiert, `{}` =
+ * alles wie global) und je Abschnitt ausgeblendete Pruefungen (`{ <page_id>: kind[] }`).
  * Rolle `viewer` wie die uebrigen Regal-Achsen: die Zeile gehoert dem User.
  */
 router.get('/:book_id/writing-aids', (req, res) => {
   const bookId = requireBook(req, res, req.params.book_id, 'viewer', 'INVALID_BOOK_ID');
   if (!bookId) return;
   try {
-    res.json({ writing_aids: bookShelf.writingAidsOf(bookId, sessionEmail(req)) });
+    const email = sessionEmail(req);
+    res.json({
+      writing_aids: bookShelf.writingAidsOf(bookId, email),
+      section_hidden: pageStyleHidden.hiddenForBook(bookId, email),
+    });
   } catch (e) {
     logger.error(`[me/books] Schreibhilfen lesen fehlgeschlagen (book=${bookId}): ${e.message}`);
     res.status(500).json({ error_code: 'DB_ERROR' });
@@ -205,6 +213,35 @@ router.patch('/:book_id/writing-aids', aidsBody, (req, res) => {
     return res.status(400).json({ error_code: 'INVALID_VALUE', params: { field: 'writing_aids', allowed: 'set, repeatIgnore' } });
   }
   _writeAids(req, res, bookId, (email) => bookShelf.patchWritingAids(bookId, email, { set, repeatIgnore }));
+});
+
+/**
+ * PATCH /me/books/:book_id/sections/:page_id/style-hidden — eine Stilpruefung in
+ * diesem Abschnitt aus- oder wieder einblenden, nur fuer den User. Body `{ kind,
+ * hidden }`, `kind` aus SECTION_HIDE_KINDS (shared/writing-aids.js). Antwort:
+ * `{ hidden: kind[] }`, der Stand des Abschnitts danach.
+ */
+router.patch('/:book_id/sections/:page_id/style-hidden', jsonBody, (req, res) => {
+  const bookId = requireBook(req, res, req.params.book_id, 'viewer', 'INVALID_BOOK_ID');
+  if (!bookId) return;
+  const pageId = toIntId(req.params.page_id);
+  if (!pageId) return res.status(400).json({ error_code: 'INVALID_PAGE_ID' });
+  const { kind, hidden } = req.body || {};
+  const { SECTION_HIDE_KINDS } = esmSync('public/js/shared/writing-aids.js');
+  if (!SECTION_HIDE_KINDS.includes(kind) || typeof hidden !== 'boolean') {
+    return res.status(400).json({ error_code: 'INVALID_VALUE', params: { field: 'kind, hidden', allowed: SECTION_HIDE_KINDS.join(', ') } });
+  }
+  const email = sessionEmail(req);
+  try {
+    const saved = pageStyleHidden.setHidden(bookId, pageId, email, kind, hidden);
+    if (!saved) return res.status(404).json({ error_code: 'PAGE_NOT_FOUND' });
+    if (saved.changed) trackSectionHidden({ userEmail: email, bookId, kind, hidden });
+    logger.info(`Stilpruefung im Abschnitt ${hidden ? 'aus' : 'ein'}geblendet: book=${bookId} page=${pageId} kind=${kind} ausgeblendet=${saved.kinds.join(',') || '(nichts)'}.`);
+    res.json({ ok: true, hidden: saved.kinds });
+  } catch (e) {
+    logger.error(`[me/books] Stilpruefung im Abschnitt schreiben fehlgeschlagen (book=${bookId} page=${pageId}): ${e.message}`);
+    res.status(500).json({ error_code: 'DB_ERROR' });
+  }
 });
 
 /**

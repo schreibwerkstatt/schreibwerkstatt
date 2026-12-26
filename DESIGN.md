@@ -10,6 +10,7 @@ Token-Referenz (Farben, Radien, Spacing, Schriftgrössen): [public/css/tokens.cs
 - [Doku-Template](#doku-template-pflicht-für-neue-sections) — Pflicht-Aufbau pro Section
 - [Ein Muster, ein Ort](#ein-muster-ein-ort) — **Prinzip**: geteilte Interaktion = ein Kern (JS) + eine Optik (CSS), Karten liefern nur Daten, Geometrie, Farbe; gegated
 - [Werkstatt-Bedienvertrag](#werkstatt-bedienvertrag) — dieselbe Absicht, derselbe Weg: Bearbeiten, Aktionsmenü, Löschen, Rückgängig, Zusammenführen, Auswahl, KI-Vorschlag; gegated
+- [Ungespeicherte Eingaben](#ungespeicherte-eingaben) — **Prinzip**: niemand verliert, was er eingegeben hat; `x-unsaved` an jedem Formular, gegated
 - [Token-Pflicht](#token-pflicht-keine-ad-hoc-werte) — Schatten, Padding, Spacing, Transition, Opacity, Z-Index
 - [Motion-Patterns](#motion-patterns) — cardFadeIn, `@starting-style`-Eintritt, View Transition beim Kartenwechsel, Hover-Mechaniken
 - [Alpine-Plugins](#alpine-plugins-inventar) — was geladen ist (`x-anchor`/`x-trap`/`x-collapse`/`x-resize`), was mit Absicht nicht
@@ -168,7 +169,7 @@ Pflicht-Reihenfolge: **Use → Markup → Klassen → Regeln → Beispiele**. We
 |---|---|---|
 | **Bearbeiten öffnen** | Klick auf den Titel/Namen des Eintrags (`<button class="… text-link">`) öffnet das Bearbeiten; bei Zeilen mit Aufklappen öffnet er die Zeile direkt im Formular, Aufklappen ohne Bearbeiten über den Chevron-Knopf bzw. den übrigen Zeilenkörper | Stift-Icon, Doppelklick |
 | **Aktionen am Eintrag** | [Aktionsmenü](#aktionsmenü-teleportiert--rechtsklick-long-press): ⋯-Knopf, Rechtsklick, Long-Press — Reihenfolge «Bearbeiten», Fachaktionen, Trenner, «Löschen» | sichtbare oder [Hover-Reveal](#hover-reveal-item-aktionen-auf-zuwendung)-Icons für die häufigste Aktion |
-| **Speichern / Verwerfen** | Formular mit Knopf: [Edit-Tastatur](public/CLAUDE.md) (`$editKeys`: Cmd/Ctrl+S, Esc); Inline-Edit committet zusätzlich beim Klick daneben | Enter im einzeiligen Namensfeld |
+| **Speichern / Verwerfen** | Formular mit Knopf: [Edit-Tastatur](public/CLAUDE.md) (`$editKeys`: Cmd/Ctrl+S, Esc); Inline-Edit committet zusätzlich beim Klick daneben. Weggehen verliert nichts: [Ungespeicherte Eingaben](#ungespeicherte-eingaben) | Enter im einzeiligen Namensfeld |
 | **Löschen** | im Aktionsmenü, mit `appConfirm({ danger: true })` — auf Boards mit Historie stattdessen rückgängig machbar | Hover-Icon |
 | **Rückgängig** | Boards mit Historie (Plot, Organizer, Ideen, Recherche, Motiv): Knöpfe im Kartenkopf + Cmd/Ctrl+Z, Umschalt+Cmd/Ctrl+Z; Kern [board-history.js](public/js/cards/board-history.js), Tasten [board-history-keys.js](public/js/cards/board-history-keys.js). Löschen ist ein Record mit Snapshot (Undo legt neu an, `_remapHistory` schreibt die neue ID um), es leert die Historie nicht | — |
 | **Zusammenführen** | Menüeintrag «Zusammenführen mit …» → Merge-Picker, für aktive wie veraltete Einträge | — |
@@ -180,6 +181,43 @@ Pflicht-Reihenfolge: **Use → Markup → Klassen → Regeln → Beispiele**. We
 - **Ausnahmen mit Grund:** read-only Kataloge (Szenen, Songs) haben kein Bearbeiten — dort klappt der Titel auf. Autosave-Formulare ohne Knopf (Titel-Werkstatt, Umbenennen im Organizer) speichern beim Verlassen des Felds.
 - **Neue Werkstatt:** erfüllt jede Zeile der Tabelle oder begründet die Abweichung im Partial-Kommentar.
 - Gegated: [werkstatt-bedienvertrag.test.mjs](tests/unit/werkstatt-bedienvertrag.test.mjs) (Aktionsmenü je Werkstatt-Eintrag, keine Vorschlags-Eigenoptik, kein Auswahl-Modus-Knopf, Historien-Konsumenten über den Kern).
+
+## Ungespeicherte Eingaben
+
+**Prinzip: Niemand verliert, was er eingegeben hat.** Kein Weg aus einem Formular verwirft still — weder Browser-Zurück noch eine andere Karte, ein anderer Abschnitt, ein anderes Buch, Neuladen, Tab schliessen oder das automatische App-Update. Verworfen wird nur, wenn der User es sagt: Esc oder «Abbrechen» im Formular, «Verwerfen» in der Rückfrage.
+
+**Use:** jedes Element, in das jemand etwas eingibt, das nicht sofort gespeichert wird — Inline-Edit, «Neu»-Zeile, Seitenpanel, Einstellungen, Dialog, Chat-Eingabe.
+
+**Was passiert beim Weggehen:**
+
+| Art der Eingabe | Wechsel innerhalb der App | Option |
+|---|---|---|
+| **Inline-Edit** eines bestehenden Eintrags (Beat, Idee, Figur, Ereignis) | speichert still, wie der Klick daneben | — |
+| **Neuanlage, Einstellungen, Formular mit weitreichender Wirkung** | Rückfrage «Speichern» / «Verwerfen»; Esc bleibt | `ask: true` |
+| **Kein Speichern möglich** (Dialog des Editors, Passwort, bearbeiteter KI-Vorschlag) | Rückfrage «Verwerfen» / «Hier bleiben» | ohne `save` |
+| **Eingabe übersteht den Wechsel** (Chat-Eingabe, Notiz im Board) | nichts; gefragt wird erst, wenn ein Buchwechsel sie löschte | `keep: true` |
+| **Karte regelt es selbst** (Bucheditor speichert beim Schliessen, Kommentar-Entwurf bleibt je Thread) | nichts | `own: true`, mit Begründung |
+
+Scheitert das Speichern (offline, Pflichtfeld leer), entscheidet der User: «Verwerfen» oder «Hier bleiben». Wer bleibt, behält Eingabe, Karte, Buch **und** URL. Neuladen und Tab-Schliessen warnt in allen fünf Fällen der Browser selbst (ein eigener Dialog ist dort technisch nicht möglich), und das App-Update wartet.
+
+**Markup** — am selben Container wie `$editKeys`:
+```html
+<div x-unsaved="{ key: () => editingId, draft: () => draft, save: () => save(item), cancel: () => cancelEdit(), busy: () => busy }"
+     @keydown="$editKeys($event, { save: () => save(item), cancel: () => cancelEdit() })">
+```
+
+- **`draft` + `key`** vergleicht den Entwurf mit dem Stand beim Öffnen; hat die Karte schon eine eigene Prüfung, `dirty: () => …`. Beides zusammen zählt, wenn eines davon zutrifft (gewählte Datei neben den Feldern).
+- **`save` muss bei Erfolg den Entwurf schliessen oder den Ausgangsstand nachziehen** — «gespeichert» erkennt der Kern nur daran, dass nichts mehr offen ist.
+- **`busy`** verhindert das doppelte Speichern, wenn der Klick, der wegführt, das Inline-Edit schon gespeichert hat.
+- **Ein Formular ersetzt ein anderes in derselben Karte** («Neu» bei offenem Edit, andere Zeile, anderes Profil): die Methode läuft in `afterUnsaved(() => { … })`.
+- **Ein neuer Weg aus einer Karte** (Root-Methode, die Karte, Abschnitt oder Buch wechselt) beginnt mit `if (unsavedBlocks() && !(await settleUnsaved())) return;` — bei Buchwechsel mit `{ reset: true }` und **bevor** `selectedBookId` umgestellt wird: die Speicherwege hängen am gewählten Buch. Das Buch wechselt darum nur `chooseBook(id)` oder ein Hash-Sprung.
+- **Esc ist nie «Verwerfen».** `appConfirm` liefert `null` bei Esc oder Klick daneben, `false` nur beim Abbrechen-Knopf. Trägt dieser Knopf «Verwerfen», unterscheidet der Aufrufer beides.
+
+**Eigene Wege haben nur** Notebook- und Fokus-Editor (Entwurf im Browser, `cancelEdit`) und die Offline-Warteschlange.
+
+**Kern:** [unsaved.js](public/js/unsaved.js) — das eine Verzeichnis offener Eingaben, der eine `beforeunload`, die Meldung an die [Update-Politik](docs/caching.md).
+
+**Gegated:** [unsaved-single-place.test.mjs](tests/unit/unsaved-single-place.test.mjs) (jeder `$editKeys`-Container und jedes `<textarea x-model>` liegt in einem `x-unsaved`, kein eigener `beforeunload` in einer Karte, `cancel` ist Pflicht); Verhalten: [unsaved.test.mjs](tests/unit/unsaved.test.mjs) und in der echten App [unsaved-forms.spec.js](tests/e2e-app/unsaved-forms.spec.js). Einzeilige Namensfelder ohne `$editKeys` sieht das Gate nicht — sie bekommen `x-unsaved` von Hand.
 
 ## Token-Pflicht (keine ad-hoc-Werte)
 
@@ -938,7 +976,7 @@ Kontext-Anpassungen (feste Grösse, Segment-Look, kompaktere Variante) laufen ü
 | Zusammenführen | `git-merge` | Abschnitte, Katalog-Einträge |
 | Verschieben / Zuordnen | `arrow-right-left` | `move-horizontal` ist nur Lesebreite |
 | Verknüpfen / Link einfügen | `link` | Lösen: `unlink`; extern öffnen: `external-link` |
-| In die Ablage | `package` | `archive` ist nur Archivieren |
+| In die Ablage | `package` (verschieben, Leiste), `package-plus` (kopieren) | `archive` ist nur Archivieren |
 | KI-Vorschlag / Brainstorm | `zap` | `lightbulb` ist nur die Ideen-Funktion |
 | Kommentare (Share-Leser) | `messages-square` | `message-square` ist nur der Chat |
 | Quelle einfügen / als Quelle übernehmen | `quote` | `book-open` ist Öffnen und Referenz |
@@ -1039,7 +1077,7 @@ Ausblendbare **Karte**: `btn-card-close` im `.card-header` (gleiches Icon, gleic
 
 ## Drag-Griff (sortierbare Karte/Zeile)
 
-**Use:** die einzige Greiffläche jeder per SortableJS sortierbaren Karte oder Zeile. Der Rest der Karte bleibt voll klickbar (Titel → Bearbeiten, Chips → Sprung), ohne Drag/Klick-Konflikt.
+**Use:** die einzige Greiffläche jeder per SortableJS sortierbaren Karte oder Zeile (und der Ablage-Einträge, die in den Text gezogen werden). Der Rest der Karte bleibt voll klickbar (Titel → Bearbeiten, Chips → Sprung), ohne Drag/Klick-Konflikt.
 
 **Markup:**
 ```html
@@ -1081,7 +1119,7 @@ Ausblendbare **Karte**: `btn-card-close` im `.card-header` (gleiches Icon, gleic
 
 **Das Board liefert nur Farben:** `--board-dnd-accent` an der Zelle (Rahmen von Zone und Platzhalter; der Platzhalter erbt die Farbe der Zielzelle) und `--board-dnd-clone-accent` an der Karte (der Klon hängt im `<body>` ohne Zell-Kontext — darum ein globales Token wie `--card-accent-plot`).
 
-**Gegated:** [board-dnd-single-place.test.mjs](tests/unit/board-dnd-single-place.test.mjs) — jede `new Sortable` ausserhalb der Baum-Sortierer läuft über `boardSortableOpts`, keine eigenen Zustandsklassen, `.board-dnd-*` nur in board-dnd.css, jede Board-Zelle trägt `board-dnd-zone`, kein natives HTML5-Drag (`draggable`, `dragstart`) als Umweg. Geometrie: [ideen-board-drag-height.spec.js](tests/e2e-app/ideen-board-drag-height.spec.js).
+**Gegated:** [board-dnd-single-place.test.mjs](tests/unit/board-dnd-single-place.test.mjs) — jede `new Sortable` ausserhalb der Baum-Sortierer läuft über `boardSortableOpts`, keine eigenen Zustandsklassen, `.board-dnd-*` nur in board-dnd.css, jede Board-Zelle trägt `board-dnd-zone`, kein natives HTML5-Drag (`draggable`, `dragstart`) als Umweg. Ausnahme Ablage: sie zieht zwischen Leiste und Caret-Stelle im Text, nicht zwischen Zellen ([docs/ablage.md](docs/ablage.md#kopieren-und-ziehen)). Geometrie: [ideen-board-drag-height.spec.js](tests/e2e-app/ideen-board-drag-height.spec.js).
 
 ---
 
@@ -2318,7 +2356,9 @@ CSS: [public/css/components/confirm-dialog.css](public/css/components/confirm-di
 
 **Nie natives `confirm()`/`alert()`/`prompt()`:** es reisst Chrome auf macOS aus dem Vollbild-Space, blockiert den Event-Loop und sieht anders aus als jede andere Rückfrage. Einzige Ausnahme ist der Share-Reader (eigene SSR-Seite ohne Alpine und ohne diesen Dialog). Gegated: [tests/unit/app-confirm-single-place.test.mjs](tests/unit/app-confirm-single-place.test.mjs).
 
-**Unsaved-Changes-Pattern (Reuse, nicht parallel erfinden):** der einheitliche Discard-Dialog läuft über `appConfirm({ message, confirmLabel: t('edit.discardEdit'), danger: true })`. Beispiele: [editor/notebook/edit/lifecycle.js#cancelEdit](public/js/editor/notebook/edit/lifecycle.js), [figur-werkstatt/crud.js#discardDraftEdits](public/js/figur-werkstatt/crud.js) (Esc im Formular und Karten-Refresh). Pro Feature einen i18n-Key für die Frage (z. B. `edit.cancelConfirm`, `app.switchPageConfirm`, `werkstatt.confirmReload`); der Confirm-Button-Text bleibt der gemeinsame `edit.discardEdit` („Verwerfen" / „Discard").
+**Ergebnis:** `true` = bestätigt, `false` = Abbrechen-Knopf, `null` = Esc oder Klick daneben.
+
+**Ausdrückliches Verwerfen im Formular** (Esc, Neu-Laden der Karte) — das Weggehen regelt [Ungespeicherte Eingaben](#ungespeicherte-eingaben) — läuft einheitlich über `appConfirm({ message, confirmLabel: t('edit.discardEdit'), danger: true })`. Beispiele: [editor/notebook/edit/lifecycle.js#cancelEdit](public/js/editor/notebook/edit/lifecycle.js), [figur-werkstatt/crud.js#discardDraftEdits](public/js/figur-werkstatt/crud.js) (Esc im Formular und Karten-Refresh). Pro Feature einen i18n-Key für die Frage (z. B. `edit.cancelConfirm`, `app.switchPageConfirm`, `werkstatt.confirmReload`); der Confirm-Button-Text bleibt der gemeinsame `edit.discardEdit` („Verwerfen" / „Discard").
 
 ---
 
@@ -2669,6 +2709,7 @@ Nur in Sidebar-Tree verwendet. Bei neuer hierarchischer Liste: erst prüfen, ob 
 ### Markup-Vokabular (Pflicht für jedes Menü)
 - **Trigger** ist ein Icon-Button `more-horizontal` (`.icon-btn icon-btn--ghost`), nie ein `⋯`/`≡`/`▾`-Glyph. `aria-haspopup="menu"` + `aria-expanded` + `data-tip`/`aria-label` Pflicht.
 - **Jeder Eintrag** ist `.context-menu-item.context-menu-item--icon` mit **führendem** `<svg class="icon"><use…></svg>` + `<span>`-Label (Reihenfolge: Icon, Label, optional `.count-badge` rechts), `role="menuitem"` (Stufen-Auswahl: `menuitemradio` + `aria-checked`). Kein nackter Text-Eintrag.
+- **Neben-Aktion einer Zeile** (z.B. Auge «in diesem Abschnitt ausblenden»): `<div class="context-menu-row" role="none">` mit dem Eintrag und rechts einem `.icon-btn.icon-btn--ghost` (`role="menuitem"`, `data-tip` + `aria-label`, `@click.stop` lässt das Menü offen). Nie ein Knopf im Knopf. Beispiel: [editor-page-toolbar-style.html](public/partials/editor-page-toolbar-style.html).
 - **Kategorien** trennt `<div class="context-menu-sep" role="separator">` (z. B. Inhalt ↔ Status ↔ Dateien ↔ Löschen; „Teilen" ist eine eigene Kategorie). Ein `x-show` am Trenner trägt dieselbe Bedingung wie der Eintrag, den er einleitet.
 - **Titel — wann einer steht:**
   - *Menü an einem Element* (teleportiert): **immer** zuoberst `.context-menu-header` mit dem Namen des Elements (Titel, Name, Ideentext; «Zeile 3» im Tabellen-Dialog), auf zwei Zeilen gekürzt. **Why:** bei Rechtsklick und Long-Press sagt nur er, worauf die Einträge wirken. Ohne Element (leere Fläche im Motiv-Graph) keiner.
@@ -3043,7 +3084,7 @@ CSS: [public/css/page/page-view.css](public/css/page/page-view.css).
 - `.callout.pullquote` — zentrierte, gross gesetzte Hervorhebung zwischen Absätzen. Kein Border, kein Background — Typografie trägt allein. Auto-Anführungszeichen via `::before`/`::after` in Akzentfarbe.
 - `.poem` — Sonderlayout für Verse (preserve whitespace)
 - `.lektorat-mark` / `.lektorat-mark--selected` — Inline-Annotationen
-- `.feature-tip.page-aha` — einmaliger Erstkontakt-Nudge **über** dem Lese-Inhalt, der das KI-Lektorat sichtbar macht: ein [Feature-Tipp](#feature-tipp), `.page-aha` trägt nur die Ausrichtung an der Lesebreite. Operational-status-Achse (Hinweis, kein Content-Callout). Dismiss persistiert in `localStorage['sw:ahaLektorat']` (Source of Truth), Markup als self-contained nested `x-data` in [editor-body-view.html](public/partials/editor-body-view.html) — kein Root-State; gegated auf Lese-Modus + `canReview()` + Seite hat Inhalt + kein laufendes/offenes Lektorat.
+- `.feature-tip.page-aha` — einmaliger Erstkontakt-Nudge **über** dem Lese-Inhalt, der das KI-Lektorat sichtbar macht: ein [Feature-Tipp](#feature-tipp), `.page-aha` trägt nur die Ausrichtung an der Lesebreite. Operational-status-Achse (Hinweis, kein Content-Callout). Dismiss persistiert in `localStorage['sw:ahaLektorat']` (Source of Truth), Markup als self-contained nested `x-data` in [editor-body-view.html](public/partials/editor-body-view.html) — kein Root-State; gegated auf Lese-Modus + `canReview()` + Seite hat Inhalt + kein laufendes/offenes Lektorat + Abschnitt noch nie lektoriert (`pageLastChecked`).
 
 **Tagebuch-/Notebook-Optik:**
 - Gemeinsamer Style-Scope für Read + Edit — kein Layout-Sprung beim Toggle. `--editing`-Modifier nur additiv. Edit-only-Properties immer über `--editing`-Selektor hängen.
@@ -3260,6 +3301,7 @@ Markup: [public/partials/avatar-menu.html](public/partials/avatar-menu.html). Be
 - `.tip-layer` (Wrapper, `position: fixed`), `.tip-bubble` (Inhalt), `.tip-arrow` (Dreieck).
 - `data-placement="top|bottom"` schaltet die Pfeilseite. Auto-Flip nach unten, wenn oben kein Platz.
 - `data-tip-at="pointer"` neben `data-tip`: der Tooltip steht auf Höhe des Mauszeigers und folgt ihm. Nur für hohe Ziele, die aus dem Fenster ragen können (Lesbarkeits-Streifen, Textvergleich eines Vorschlags im Abschnitts-Chat); ohne das Attribut ist die Oberkante des Ziels der Anker.
+- `data-tip-side="bottom"` am Ziel oder einem Vorfahren: der Tooltip steht unten, solange dort Platz ist. Nur wo er oben genau das verdeckte, worauf sich der Knopf bezieht (Bubble-Toolbar unter einer Markierung).
 
 **Wann `title=` ausnahmsweise erlaubt:**
 - Reine Form-Inputs / Icon-Buttons, wo a11y-Screenreader-Hint wichtiger ist als Geschwindigkeit (`<button title="Schliessen">` etc.).
@@ -4131,6 +4173,7 @@ Position: absolute innerhalb `.card`, `background: var(--color-surface) / 0.7` m
 - **Wegklicken serverseitig:** `Alpine.store('hints')` ([hints-store.js](public/js/cards/hints-store.js)) hält die weggeklickten Keys aus `app_users.onboarding_state.hints` (`PATCH /me/onboarding { dismissHint }`), damit ein Tipp auf jedem Gerät weg bleibt. Bis die Liste geladen ist, ist kein Tipp offen. Die Aktion klickt den Tipp mit weg — er hat seinen Zweck erfüllt.
 - **Key:** `<karte>.<thema>` (`ideenBoard.erledigtCheck`), buchbezogene Tipps mit Buch-ID (`overview.<kind>.<bookId>`). Format und Deckel prüft der Server.
 - **Bedingung im Ausdruck**, nicht nur der Key: ein Tipp erscheint erst, wenn er passt (genug offene Ideen, genug Abschnitte) — sonst lernt der User, ihn ungelesen wegzuklicken.
+- **Nie für schon Genutztes:** `$store.hints.cardUsed(featureKey)` (Karte je geöffnet) bzw. `chatUsed(kind, bookId?)` (eigenes Gespräch) in die Bedingung nehmen; Quelle ist `used` aus `GET /me/onboarding`, in der Sitzung nachgeführt.
 - Ausnahme `.page-aha`: merkt sich das Wegklicken in `localStorage['sw:ahaLektorat']` (älter als der Store).
 - Ausnahme Willkommens-Tipp (`.overview-welcome-tip` in [bookoverview.html](public/partials/bookoverview.html)): beim ersten Login über der Übersicht, Zustand aus `$app.onboardingWelcome` (Onboarding-State, nicht der Hints-Store); Aktion öffnet «Erste Schritte».
 

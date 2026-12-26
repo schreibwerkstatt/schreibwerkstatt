@@ -99,7 +99,7 @@ test('isBusy: eine werfende Quelle blockiert nicht', () => {
 test('Bucheditor meldet ungespeicherte Blöcke an die Update-Politik', async () => {
   const fs = await import('node:fs');
   const src = fs.readFileSync(new URL('../../public/js/cards/book-editor-card.js', import.meta.url), 'utf8');
-  assert.match(src, /registerBusySource\(\(\) => this\._hasUnsaved\(\)\)/);
+  assert.match(src, /registerUnsaved\(\{ own: true, dirty: \(\) => this\._hasUnsaved\(\) \}\)/);
   // Ungespeichert = dirty/speichernde Blöcke oder ein offenes Titel-Kopf-Feld.
   assert.match(src, /_hasUnsaved\(\) \{\s*return this\.dirtyCount > 0 \|\| this\.savingCount > 0 \|\| this\._headPending\(\);/);
 });

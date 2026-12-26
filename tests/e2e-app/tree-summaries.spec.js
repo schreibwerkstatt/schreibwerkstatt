@@ -47,5 +47,22 @@ test('Gliederung + Organizer: Inhaltsangabe als Tooltip, per Schalter als Unterz
   // Organizer: Unterzeile beim Abschnitt.
   await openOrganizer(page);
   await expect(page.locator(`.card--organizer .organizer-page-summary`).first()).toContainText('Anna verlässt den Hafen.');
+
+  // Ansicht-Menü: ausblenden wirkt, zählt am Knopf und übersteht das Neuladen.
+  const card = page.locator('.card--organizer');
+  const summary = card.locator('.organizer-page-summary');
+  await card.locator('.view-menu-toggle').click();
+  await card.getByRole('menuitemcheckbox', { name: /Inhaltsangaben ausblenden|Hide summaries/ }).click();
+  await expect(summary).toHaveCount(0);
+  await expect(card.locator('.view-menu-toggle .count-badge')).toHaveText('1');
   expect(calls, 'innerhalb von 10 min kein zweiter Abruf').toBe(1);
+
+  await bootApp(page);
+  await selectSeededBook(page);
+  await openOrganizer(page);
+  await expect.poll(() => page.evaluate(() => window.__app.hasPageSummaries())).toBe(true);
+  await expect(summary).toHaveCount(0);
+  await card.locator('.view-menu-toggle').click();
+  await card.getByRole('menuitemcheckbox').click();
+  await expect(summary.first()).toContainText('Anna verlässt den Hafen.');
 });

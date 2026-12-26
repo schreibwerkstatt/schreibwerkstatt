@@ -19,8 +19,8 @@
   <script defer src="/js/plausible-init.js?surface=datenschutz"></script>
 </head>
 <body>
+  {{topbarHtml}}
   <main class="public-shell public-shell--wide public-landing">
-    {{#if langHint}}<p class="public-lang-hint" lang="{{langSwitchLang}}"><a class="public-inline-link" href="{{langSwitchUrl}}" hreflang="{{langSwitchLang}}">{{langHintText}}</a></p>{{/if}}
     {{headerHtml}}
 
     <div class="public-legal">

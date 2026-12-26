@@ -2,7 +2,8 @@
      in orte.html (Neuanlage) und orte-list.html (Bearbeiten im Detail einer
      Zeile) — lebt im Scope von `orteCard`, State `ortEdit` (book/orte-edit.js).
      Korrigierte Felder überschreibt die nächste Komplettanalyse nicht. -->
-<div class="ort-edit" @keydown="$editKeys($event, { save: () => saveOrtEdit(), cancel: () => cancelOrtEdit() })">
+<div class="ort-edit" x-unsaved="{ key: () => ortEdit.mode && (ortEdit.id || 'new'), draft: () => ortEdit.draft, ask: () => ortEdit.mode === 'new', save: () => saveOrtEdit(), cancel: () => cancelOrtEdit(), busy: () => ortEdit.busy }"
+     @keydown="$editKeys($event, { save: () => saveOrtEdit(), cancel: () => cancelOrtEdit() })">
   <div class="card-section-head">
     <span class="card-section-title"
           x-text="ortEdit.mode === 'new' ? $app.t('orte.edit.newTitle') : $app.t('orte.edit.editTitle')"></span>

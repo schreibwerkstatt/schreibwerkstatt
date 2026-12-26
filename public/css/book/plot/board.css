@@ -51,7 +51,8 @@
   }
   .plot-column-title:active { transform: none; }
   .plot-column-title-input {
-    flex: 1 1 auto;
+    flex: 1 1 8rem;
+    min-width: 0;
     font-weight: var(--fw-semibold);
     font-size: var(--font-size-sm);
     padding: var(--space-2xs) var(--space-xs);

@@ -3,6 +3,7 @@
      «Textstand einfrieren» legt beim Speichern eine Fassung an bzw. verknüpft
      die letzte, wenn der Text seither gleich ist (routes/submission-freeze.js). -->
 <div class="card-edit-panel submissions-form" x-show="subEditingId !== null" x-cloak
+     x-unsaved="{ dirty: () => subFormDirty(), ask: true, save: () => saveSubmission(), cancel: () => cancelSubmissionEdit(), busy: () => subBusy }"
      @keydown="$editKeys($event, { save: () => saveSubmission(), cancel: () => cancelSubmissionEdit() })">
   <div class="card-section-head">
     <span class="card-section-title"

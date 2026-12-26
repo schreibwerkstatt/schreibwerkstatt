@@ -206,6 +206,8 @@ test('renderWarnings: isbnInvalid aus meta durchgereicht', async () => {
   // Kopf-/Fusszeile ins Endformat geklemmt (lib/pdf-render/chrome.js).
   assert.equal(job.renderWarningsFromMeta({}).headerFooterClamped, false);
   assert.equal(job.renderWarningsFromMeta({ headerFooterClamped: true }).headerFooterClamped, true);
+  assert.deepEqual(job.renderWarningsFromMeta({}).headerFooterTruncated, []);
+  assert.deepEqual(job.renderWarningsFromMeta({ headerFooterTruncated: ['Titel'] }).headerFooterTruncated, ['Titel']);
 });
 
 // Umschlag-Rücken buchweit: Seitenzahl + Rückentitel kommen aus book_publication.

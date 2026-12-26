@@ -211,7 +211,7 @@ UI: Eintrag «Mit Katalogfigur verknüpfen» im Overflow-Menü des Figur-Details
 - **Job-Dedup:** `findActiveJobId('werkstatt-brainstorm', `${draftId}|${knotenId}`, userEmail)` — Brainstorm pro (Draft, Knoten) eindeutig; Consistency pro Draft eindeutig.
 - **Dirty-Reload:** `card:refresh` (Re-Klick; die Tab-Rückkehr lädt die Werkstatt nicht neu) ruft `appConfirm` mit `werkstatt.confirmReload` bei `isDirty()` und lädt danach den gewählten Draft **wirklich** neu (`_reloadSelectedDraft`: Formular aus der frischen Zeile, Canvas-Remount über `_mindmapMountKey` im `x-for`-Schlüssel). Ohne Remount blieben die verworfenen Knoten im Canvas und gingen beim nächsten Save über den neueren Server-Stand.
 - **Konflikt zweier Tabs/Geräte:** `PUT` mit `expectedUpdatedAt` → `409 DRAFT_CONFLICT` samt `current`; die Karte fragt, welcher Stand gilt (siehe jsMind-Editor oben).
-- **Tab-Close:** `beforeunload` zeigt native Browser-Prompt bei dirty-State (Custom-Modal in beforeunload nicht möglich).
+- **Weggehen:** `x-unsaved` am Formular — ein Wechsel innerhalb der App speichert, Neuladen und Tab-Schliessen warnt der Browser ([DESIGN.md](../DESIGN.md#ungespeicherte-eingaben)).
 - **Draft-Wechsel:** `selectDraft(id)` ruft `saveDraft()` vor Wechsel — kein Edit-Loss.
 - **Buchwechsel:** `onBookChanged` ruft vor `resetDrafts()` `_saveBeforeBookSwitch()` — dasselbe Auto-Save. Der Nav-Store zeigt dann schon das neue Buch; das trägt, weil der PUT an der Draft-ID hängt. Scheitert der Save, fragt `appConfirm` «nochmal speichern» oder «verwerfen» (`werkstatt.bookSwitch.saveFailed`) — der Wechsel selbst lässt sich nicht mehr aufhalten, ein stilles Verwerfen wäre Datenverlust.
 

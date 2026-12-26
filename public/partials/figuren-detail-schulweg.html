@@ -36,6 +36,7 @@
 
     <template x-if="figurSchulEditId === f.id">
       <div class="figur-edit"
+           x-unsaved="{ key: () => figurSchulEditId, draft: () => figurSchulDraft, ask: true, save: () => saveFigurSchulEdit(f), cancel: () => cancelFigurSchulEdit(), busy: () => figurSchulBusy }"
            @keydown="$editKeys($event, { save: () => saveFigurSchulEdit(f), cancel: () => cancelFigurSchulEdit() })">
         <div class="card-form-grid">
           <div x-id="['fld']" class="card-form-row">

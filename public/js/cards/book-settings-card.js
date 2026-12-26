@@ -9,7 +9,6 @@ import { ideenStagesForm } from '../book/book-settings/ideen-stages.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { EVT } from '../events.js';
 import { CARD_REQUEST } from './card-request.js';
-import { registerBusySource } from '../app/boot/update-policy.js';
 import { DEFAULT_DAILY_GOAL_CHARS } from '../utils.js';
 
 // Platzhalter-Meta bis /publication geladen ist: trägt nur das Template (alle
@@ -245,7 +244,6 @@ export function registerBookSettingsCard() {
     pubAuthorError: '',
     pubPreviewVersion: 0,
     _lifecycle: null,
-    _unregisterBusy: null,
 
     init() {
       this._lifecycle = setupCardLifecycle(this, {
@@ -416,22 +414,8 @@ export function registerBookSettingsCard() {
         tabRequest: { key: CARD_REQUEST.BOOK_SETTINGS_TAB, apply: (tab) => { this.bookSettingsTab = tab; }, current: () => this.bookSettingsTab },
         extraListeners: [
           { type: EVT.JOB_FINISHED, handler: (ev) => this._onJobFinished(ev.detail || {}) },
-          {
-            // Reload/Tab-Close mit ungespeicherten Änderungen: native Rückfrage
-            // (appConfirm geht in beforeunload nicht — der Browser blockt Modals).
-            type: 'beforeunload',
-            handler: (e) => {
-              if (!window.__app?.showBookSettingsCard || !this.bookSettingsDirty()) return;
-              e.preventDefault();
-              e.returnValue = '';
-            },
-          },
         ],
       });
-
-      // Ungespeicherte Bucheinstellungen zählen als ungespeicherte Arbeit:
-      // ein Pflicht-Update der Shell lädt den Tab dann nicht neu.
-      this._unregisterBusy = registerBusySource(() => this.bookSettingsDirty() || this.headerSaving());
 
       // Ein Reiter, dessen Knopf mit dem Buchtyp verschwindet (Schule, Exposé,
       // Sync), darf nicht aktiv bleiben — sonst stünde sein Panel ohne Reiter da.
@@ -504,7 +488,6 @@ export function registerBookSettingsCard() {
 
     destroy() {
       this._clearFlashTimers();
-      this._unregisterBusy?.();
       this._lifecycle?.destroy();
     },
 

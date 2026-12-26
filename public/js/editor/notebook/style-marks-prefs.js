@@ -9,13 +9,13 @@
 // Änderung diesem Buch — sonst sähe man nach dem Klick keine Wirkung, und ein
 // anderes Buch änderte sich still. Sonst die Benutzereinstellung (global).
 // Die Werkzeugleiste sperrt ihre Schalter in einem übersteuerten Buch ohnehin;
-// den Buch-Weg erreicht nur «Kategorie ausblenden». Der Reiter «Regeln»
-// in «Mein Profil» schaltet ausgeblendete Kategorien gezielt global bzw. je
+// den Buch-Weg erreicht nur «Kategorie ausblenden». Der Reiter
+// «Ausgeschaltete Regeln» in «Mein Profil» schaltet ausgeblendete Kategorien gezielt global bzw. je
 // Buch wieder ein (saveGlobalStyleMarkPrefs / saveBookStyleMarkPrefs).
 
 import { sendJson } from '../../utils.js';
 import { normalizeStyleMarkPrefs } from '../../shared/style-analysis.js';
-import { setGlobalWritingPrefs, patchBookWritingAids, bookOverrides } from '../../writing-aids.js';
+import { setGlobalWritingPrefs, recheckSpelling, patchBookWritingAids, bookOverrides } from '../../writing-aids.js';
 
 function _merge(before, patch) {
   return normalizeStyleMarkPrefs({
@@ -48,6 +48,7 @@ export async function saveGlobalStyleMarkPrefs(patch) {
   try {
     const data = await sendJson('/me/settings', 'PATCH', { style_marks: next });
     if (data?.style_marks) setGlobalWritingPrefs({ styleMarks: data.style_marks });
+    if (patch?.cats) recheckSpelling();
   } catch (e) {
     setGlobalWritingPrefs({ styleMarks: before });
     throw e;

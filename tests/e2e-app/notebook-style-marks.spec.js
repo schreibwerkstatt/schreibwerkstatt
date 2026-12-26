@@ -175,7 +175,7 @@ test.describe('Notebook — Stilmarkierungen', () => {
     await expect(pop).toHaveClass(/style-popover--filler/);
     await expect(pop.locator('.word-popover__badge')).toHaveText(await page.evaluate(() => window.__app.t('styleMarks.kind.filler')));
     await expect(pop.locator('.word-popover__message')).toContainText('eigentlich');
-    await expect(pop.locator('[data-action]')).toHaveCount(2); // Entfernen + Kategorie ausblenden
+    await expect(pop.locator('[data-action]')).toHaveCount(3); // Entfernen + Kategorie ausblenden (hier, überall)
     // Hängt als Insel im Editor (scrollt mit dem Wort), nicht am <body>.
     expect(await page.evaluate((s) => !!document.querySelector(`${s} .style-popover`), EDIT_SEL)).toBe(true);
     // … und landet nicht im gespeicherten HTML (Save-Filter der Pipeline).
@@ -228,6 +228,8 @@ test.describe('Notebook — Stilmarkierungen', () => {
     expect(await page.evaluate((s) => document.activeElement === document.querySelector(s), EDIT_SEL)).toBe(true);
     await expect(pop.locator('[data-action="remove"]')).toHaveClass(/is-active/);
     await page.keyboard.press('ArrowRight');
+    await expect(pop.locator('[data-action="hide-kind-here"]')).toHaveClass(/is-active/);
+    await page.keyboard.press('ArrowRight');
     await expect(pop.locator('[data-action="hide-kind"]')).toHaveClass(/is-active/);
     await page.keyboard.press('Escape');
     await expect(pop).toHaveCount(0);
@@ -236,7 +238,7 @@ test.describe('Notebook — Stilmarkierungen', () => {
     // Menüweg öffnet denselben Popover.
     await page.evaluate(() => window.__app.styleMarksTipAtCaret());
     await expect(pop).toBeVisible();
-    await expect(pop.locator('[data-action]')).toHaveCount(2);
+    await expect(pop.locator('[data-action]')).toHaveCount(3);
     // Erneut öffnen, während er offen ist: die Aktionen wirken auf die Marke.
     await page.evaluate(() => window.__app.styleMarksTipAtCaret());
     await expect(pop).toHaveCount(1);
@@ -266,7 +268,7 @@ test.describe('Notebook — Stilmarkierungen', () => {
     await expect(tip).toHaveClass(/style-popover--weak/);
     await expect(tip.locator('.word-popover__badge')).toHaveText(await page.evaluate(() => window.__app.t('styleMarks.kind.weak')));
     await expect(tip.locator('.word-popover__message')).toHaveText(await page.evaluate(() => window.__app.t('styleMarks.tip.passive', { word: 'wurde' })));
-    await expect(tip.locator('[data-action]')).toHaveCount(1); // Passiv: keine Wort-Aktion
+    await expect(tip.locator('[data-action]')).toHaveCount(2); // Passiv: keine Wort-Aktion
 
     // Alte Einzelschalter: beide aus → Kategorie aus.
     await page.keyboard.press('Escape');

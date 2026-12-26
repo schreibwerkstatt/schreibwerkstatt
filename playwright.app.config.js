@@ -74,7 +74,7 @@ module.exports = {
     // doppelt zu fahren kostete rund die Haelfte der Suite-Laufzeit.
     {
       name: 'firefox',
-      testMatch: ['**/smoke.spec.js', '**/focus-editor-app.spec.js', '**/focus-acceptance-app.spec.js', '**/focus-msg-thread-app.spec.js', '**/focus-blocks-app.spec.js', '**/notebook-*.spec.js'],
+      testMatch: require('./scripts/app-spec-sets').FIREFOX_MATCH,
       use: { browserName: 'firefox', baseURL: `http://localhost:${PORT_FF}` },
     },
   ].filter((p) => ENGINES.includes(p.name)),

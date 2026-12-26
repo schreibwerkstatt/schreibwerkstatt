@@ -74,6 +74,8 @@ function envAuthenticator({ envEmailKey, envPasswordKey, ensureUser }) {
  *   { ok: true, denied: 'suspended' }   → 403 USER_NOT_ACTIVE
  *   { ok: true, redirect: '/…' }        → 200 ohne Sitzung (z. B. Passwortwechsel faellig)
  *   { ok: true, role, name }            → 200 mit Sitzung
+ * `email` im Ergebnis ersetzt die eingegebene Adresse, `passwordless: true`
+ * heisst: es wurden keine Zugangsdaten geprueft (Demo-Start per Klick).
  */
 function credentialLogin(cfg) {
   const { disabledCode, isEnabled, method, logLabel, authenticate, onSuccess } = cfg;
@@ -92,7 +94,7 @@ function credentialLogin(cfg) {
     const captcha = await altcha.verify(altchaSolution);
     if (!captcha.ok) return res.status(400).json({ error_code: 'CAPTCHA_FAILED' });
 
-    const givenEmail = normEmail(email);
+    let givenEmail = normEmail(email);
     const userAgent = req.headers['user-agent'] || null;
     const result = await authenticate({ email: givenEmail, password, req });
 
@@ -105,7 +107,10 @@ function credentialLogin(cfg) {
       return res.status(401).json({ error_code: 'INVALID_CREDENTIALS' });
     }
 
-    rateLimit.recordSuccess(ip);
+    if (result.email) givenEmail = result.email;
+    // Ohne gepruefte Zugangsdaten den geteilten Zaehler stehen lassen: sonst
+    // setzt ein Demo-Klick die Fehlversuche gegen den Admin-Pfad zurueck.
+    if (!result.passwordless) rateLimit.recordSuccess(ip);
 
     if (result.denied) {
       appUsers.recordAuditEvent(givenEmail, 'login-denied', { ip, userAgent, meta: { method, reason: result.denied } });

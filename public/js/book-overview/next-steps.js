@@ -19,7 +19,7 @@ const OHNE_FIGUREN = new Set(['journalismus', 'sachbuch', 'wissenschaft', 'essay
 /**
  * Pure Auswahl (testbar ohne Alpine). Reihenfolge = Priorität.
  * @param {{ bookId, tree, ideen, figurenCount, figurenForbidden, figurenFailed, chars, buchtyp,
- *           pageCount, bookChatSessions, isFinished, isExcluded?, submissions? }} d
+ *           pageCount, bookChatSessions, ideenChatUsed?, isFinished, isExcluded?, submissions? }} d
  *   `isExcluded(chapterId)` kaskadiert den Export-Ausschluss über die Vorfahren
  *   (_chapterRollup); ohne ihn zählt nur das Flag am Kapitel selbst.
  *   `figurenFailed`: der Figuren-Teil ist ausgefallen — eine leere Liste ist dann
@@ -57,9 +57,10 @@ export function computeNextSteps(d, isOpen) {
   }
 
   const anchored = openAnchoredIdeenCount(d.ideen);
-  if (anchored >= IDEEN_CHECK_MIN) push('ideenCheck', { n: anchored });
+  if (!d.ideenChatUsed && anchored >= IDEEN_CHECK_MIN) push('ideenCheck', { n: anchored });
 
-  if (!d.figurenForbidden && !d.figurenFailed && d.figurenCount === 0 && d.chars >= FIGUREN_MIN_CHARS
+  // Nach einer Komplettanalyse ist «keine Figuren» das Ergebnis, kein offener Schritt.
+  if (!d.analysisAt && !d.figurenForbidden && !d.figurenFailed && d.figurenCount === 0 && d.chars >= FIGUREN_MIN_CHARS
       && !OHNE_FIGUREN.has(d.buchtyp)) push('figuren');
 
   if (d.bookChatSessions === 0 && d.pageCount >= BOOK_CHAT_MIN_PAGES) push('bookChat');
@@ -87,7 +88,7 @@ export const nextStepsMethods = {
       this.overviewBookId, tree, pages, rollup, latest, analysisAt, hints.dismissed,
       this.overviewIdeen, this.overviewFiguren, this.overviewForbidden, this.overviewLoadErrors,
       this.overviewBuchtyp, this.overviewBookChatSessions, this.overviewIsFinished,
-      this.overviewSubmissions,
+      this.overviewSubmissions, hints.usedChats,
     ];
     return this._memo('nextSteps', deps, () => computeNextSteps({
       bookId: this.overviewBookId,
@@ -100,6 +101,7 @@ export const nextStepsMethods = {
       buchtyp: this.overviewBuchtyp,
       pageCount: pages.length,
       bookChatSessions: this.overviewBookChatSessions,
+      ideenChatUsed: hints.chatUsed('ideen', this.overviewBookId),
       isFinished: this.overviewIsFinished,
       isExcluded: rollup.isExcluded,
       submissions: this.overviewSubmissions,

@@ -8,6 +8,7 @@
 const { db } = require('./connection');
 const { listBookIdsForUser } = require('./book-access');
 const { userHasPageCheck } = require('./page-checks');
+const { chatBooksByKind } = require('./chat-sessions');
 const { qMarks } = require('../lib/validate');
 
 const _stmtOpenShares = db.prepare(
@@ -25,4 +26,15 @@ function onboardingSteps(email) {
   return steps;
 }
 
-module.exports = { onboardingSteps };
+const _stmtUsedCards = db.prepare(
+  'SELECT feature_key FROM user_feature_usage WHERE user_email = ? ORDER BY feature_key',
+);
+
+/** Was der User schon nutzt — Feature-Tipps dafür entfallen
+ *  (public/js/cards/hints-store.js). `cards`: je geöffnete Karten,
+ *  `chats`: Bücher mit eigenem Gespräch je Chat-Art. */
+function usedFeatures(email) {
+  return { cards: _stmtUsedCards.all(email).map(r => r.feature_key), chats: chatBooksByKind(email) };
+}
+
+module.exports = { onboardingSteps, usedFeatures };

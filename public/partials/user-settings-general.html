@@ -110,6 +110,12 @@
         <div x-data="styleMarksForm(() => userSettingsStyleMarks)">
           <!-- @include style-marks-form -->
         </div>
+        <div class="card-form-row card-form-row--full">
+          <div class="card-form-field">
+            <p class="card-form-field-note" x-show="$store.config.languagetoolEnabled" x-cloak x-text="$app.t('profile.rulesHint')"></p>
+            <div><button type="button" class="btn-compact" data-goto-rules @click="userSettingsTab = 'rules'" x-text="$app.t('profile.rulesLink')"></button></div>
+          </div>
+        </div>
         <p class="card-form-field-note" x-show="userSettingsWritingAidsBooks().length" x-cloak
            x-text="$app.t('writingAids.profileOverridden', { books: userSettingsWritingAidsBooks().join(', ') })"></p>
       </section>

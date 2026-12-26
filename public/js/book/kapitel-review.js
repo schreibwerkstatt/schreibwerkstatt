@@ -1,6 +1,6 @@
 // Root-seitige Einstiegspunkte für die Kapitel-Bewertung (Sidebar + Hash-Router).
 // Job-Flow, Render, State + History leben in Alpine.data('kapitelReviewCard').
-import { _withCardTransition, endViewSwitch, startViewSwitch } from '../app/app-view/_shared.js';
+import { _withCardTransition, endViewSwitch, settleUnsaved, startViewSwitch, unsavedBlocks } from '../app/app-view/_shared.js';
 import { isChapterItem } from './tree/chapter-items.js';
 
 // Stabiler Leerwert fuer den Memo-Schluessel (ein frisches `{}` je Aufruf brach ihn).
@@ -8,6 +8,7 @@ const NO_STATS = Object.freeze({});
 
 export const kapitelReviewMethods = {
   async toggleKapitelReviewCard() {
+    if (unsavedBlocks() && !(await settleUnsaved())) return;
     if (this.showKapitelReviewCard) {
       this.showKapitelReviewCard = false;
       // Kapitel-Ideen-Karte lebt neben der Kapitelreview-Karte und schliesst

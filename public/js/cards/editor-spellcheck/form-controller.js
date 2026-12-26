@@ -36,6 +36,22 @@ function _extractWord(text, m) {
   return trimmed.length > 0 && trimmed.length <= 80 ? trimmed : '';
 }
 
+// Rolle des Feldes im Eltern-Layout, die der Wrap übernimmt — vor dem Einwickeln
+// gelesen. Ohne sie änderte sich die Feldbreite beim ersten Fokus. Bei `flex-basis: 0`
+// ist ein Feld in einer Zeile nie schmaler als Polster + Rahmen; der Wrap hat
+// beides nicht und bekommt die Summe darum als Basis.
+export function wrapLayout(field) {
+  const cs = getComputedStyle(field);
+  const parent = getComputedStyle(field.parentNode);
+  let basis = cs.flexBasis;
+  if (/^0(px|%)?$/.test(basis) && !parent.flexDirection.startsWith('column')) {
+    const px = [cs.paddingLeft, cs.paddingRight, cs.borderLeftWidth, cs.borderRightWidth]
+      .reduce((sum, v) => sum + (parseFloat(v) || 0), 0);
+    basis = `${px}px`;
+  }
+  return { flex: `${cs.flexGrow} ${cs.flexShrink} ${basis}`, align: cs.alignSelf };
+}
+
 export function createFormFieldSpellcheck({
   el,
   getBookLocale,
@@ -95,6 +111,9 @@ export function createFormFieldSpellcheck({
       }
       wrap = document.createElement('span');
       wrap.className = isTextarea ? 'lt-field-wrap lt-field-wrap--textarea' : 'lt-field-wrap';
+      const layout = wrapLayout(el);
+      wrap.style.setProperty('--lt-field-flex', layout.flex);
+      wrap.style.setProperty('--lt-field-align', layout.align);
       el.parentNode.insertBefore(wrap, el);
       wrap.appendChild(el);
       if (wasFocused) {

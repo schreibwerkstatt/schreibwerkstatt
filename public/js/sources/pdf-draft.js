@@ -12,6 +12,7 @@
 // Namen (`srcPdfPendingName`) fuer die Anzeige. Ein Reload verliert die Datei —
 // darum auch kein Reconnect des Jobs: ohne Datei gaebe es nichts anzuhaengen.
 
+import { afterUnsaved, settleUnsaved, unsavedBlocks } from '../unsaved.js';
 import { sendJson } from '../utils.js';
 import { tFetchError, jobErrorText } from '../i18n.js';
 import { startPoll, isCancelledJob } from '../cards/job-helpers.js';
@@ -22,6 +23,8 @@ import { isSelectedBook, selectedBookId } from '../cards/book-guard.js';
 const POLL_MS = 1500;
 
 let _pendingPdf = null;
+// Fertige Erkennung, die auf den User wartet: { result, file } (`srcPdfReadyName`).
+let _readyDraft = null;
 
 /** Job-Ergebnis von source-pdf-draft → Anzeige-Info ueber dem Formular. */
 export function pdfInfoFromResult(r = {}) {
@@ -56,12 +59,14 @@ export const sourcesPdfDraftMethods = {
     this.srcPdfError = '';
     const bad = checkPdfFile(file);
     if (bad) { this.srcPdfError = bad; return; }
+    if (unsavedBlocks() && !(await settleUnsaved())) return;
 
     this.closeSourcePicker();
     this.closeSourceDetect();
     this.closeSourceExport();
     this.closeSourceImport();
     this.cancelSourceEdit();
+    this._clearReadyPdfDraft();
     this.srcPdfBusy = true;
     this.srcPdfProgress = 0;
     this.srcPdfStatus = app.t('sources.pdfDraft.uploading');
@@ -70,14 +75,14 @@ export const sourcesPdfDraftMethods = {
       // Buch waehrend des Uploads gewechselt: der Lauf gehoert dem alten Buch
       // (`existing_linked` gilt dort) — sein Entwurf darf hier nicht aufgehen.
       if (!isSelectedBook(bookId)) { this._srcPdfIdle(); return; }
-      this._pollSourcePdf(jobId, file);
+      this._pollSourcePdf(jobId, file, bookId);
     } catch (e) {
       this._srcPdfIdle();
       this.srcPdfError = tFetchError(e);
     }
   },
 
-  _pollSourcePdf(jobId, file) {
+  _pollSourcePdf(jobId, file, bookId) {
     const app = window.__app;
     startPoll(this, {
       timerProp: '_srcPdfPollTimer',
@@ -89,12 +94,7 @@ export const sourcesPdfDraftMethods = {
       },
       onDone: (job) => {
         this._srcPdfIdle();
-        const r = job.result || {};
-        this.startCreateSource();
-        this.srcDraft = draftFromSource(r.draft || null);
-        _pendingPdf = file;
-        this.srcPdfPendingName = r.doc_name || file.name || app.t('sources.doc.fallbackName');
-        this.srcPdfInfo = pdfInfoFromResult(r);
+        this._offerPdfDraft(job.result || {}, file, bookId);
       },
       onError: (job) => {
         this._srcPdfIdle();
@@ -107,6 +107,36 @@ export const sourcesPdfDraftMethods = {
         this.srcPdfError = app.t('sources.pdfDraft.interrupted');
       },
     });
+  },
+
+  /** Erkannten Entwurf im Anlage-Formular öffnen. Während des Laufs kann ein
+   *  anderes Formular aufgegangen sein: bleibt der User dort, wartet der Entwurf
+   *  samt PDF mit Hinweis und Knopf, statt verloren zu gehen. */
+  async _offerPdfDraft(r, file, bookId) {
+    const name = r.doc_name || file.name || window.__app.t('sources.doc.fallbackName');
+    const opened = await afterUnsaved(() => {
+      this._clearReadyPdfDraft();
+      this.startCreateSource();
+      this.srcDraft = draftFromSource(r.draft || null);
+      _pendingPdf = file;
+      this.srcPdfPendingName = name;
+      this.srcPdfInfo = pdfInfoFromResult(r);
+      return true;
+    });
+    if (opened || !isSelectedBook(bookId)) return;
+    _readyDraft = { result: r, file, bookId };
+    this.srcPdfReadyName = name;
+  },
+
+  async openReadyPdfDraft() {
+    const d = _readyDraft;
+    if (!d || !isSelectedBook(d.bookId)) { this._clearReadyPdfDraft(); return; }
+    await this._offerPdfDraft(d.result, d.file, d.bookId);
+  },
+
+  _clearReadyPdfDraft() {
+    _readyDraft = null;
+    this.srcPdfReadyName = '';
   },
 
   _srcPdfIdle() {

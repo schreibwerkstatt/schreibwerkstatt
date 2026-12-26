@@ -41,7 +41,7 @@ import { createTimerBag } from '../editor/shared/timers.js';
 import { EVT } from '../events.js';
 import { tErrorRaw } from '../i18n.js';
 import { isSaveShortcut } from '../utils.js';
-import { registerBusySource } from '../app/boot/update-policy.js';
+import { registerUnsaved } from '../unsaved.js';
 import { memoMethods } from './card-memo.js';
 import { setPanelOpen } from '../usage-sessions.js';
 
@@ -206,16 +206,10 @@ export function registerBookEditorCard() {
       this._initCommentLayout();
       this._initDrafts(this._lifecycle.signal);
 
-      window.addEventListener('beforeunload', (e) => {
-        if (this._hasUnsaved()) {
-          e.preventDefault();
-          e.returnValue = '';
-        }
-      }, { signal: this._lifecycle.signal });
-      // Gleiche Aussage für die Update-Politik: kein Generationswechsel über
-      // ungespeicherte Blöcke hinweg (app/boot/update-policy.js#isBusy).
-      const unregisterBusy = registerBusySource(() => this._hasUnsaved());
-      this._lifecycle.signal.addEventListener('abort', unregisterBusy, { once: true });
+      // Ungespeicherte Blöcke warnen beim Neuladen und halten ein Update auf;
+      // den Wechsel innerhalb der App deckt der Autosave (`onHide`) ab.
+      const unregisterUnsaved = registerUnsaved({ own: true, dirty: () => this._hasUnsaved() });
+      this._lifecycle.signal.addEventListener('abort', unregisterUnsaved, { once: true });
 
       // Schreibzeit (book/writing-time.js) zählt im Bucheditor nur, solange ein
       // Abschnitt aktiviert ist — Lesen und Scrollen im Stream ist kein Schreiben.

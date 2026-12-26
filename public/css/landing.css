@@ -359,6 +359,12 @@ html, body {
   background: var(--color-border);
 }
 
+/* «Schon ein Konto?» unter dem Anfrage-Formular (/register). */
+.public-login-hint {
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+
 /* Notfall-Zugang (ENV-Admin) unter dem regulaeren Verfahren: eingeklappt
    hinter einem leisen Link, damit der Verfahrens-Knopf der Einstieg bleibt. */
 .public-fallback {
@@ -487,14 +493,4 @@ html, body {
   .public-form-actions { flex-direction: column-reverse; align-items: stretch; gap: var(--space-sm); }
   .public-feature { padding: var(--space-md); }
   .public-header h1 { font-size: var(--font-size-2xl); }
-}
-
-/* Sprach-Hinweis oben auf den indexierbaren Seiten: erscheint, wenn der
-   Browser Englisch will, die URL aber die deutsche Standardfassung ist
-   (lib/public-render.js#langSwitchVars). */
-.public-lang-hint {
-  margin: 0;
-  font-size: var(--font-size-sm);
-  text-align: center;
-  color: var(--color-muted);
 }

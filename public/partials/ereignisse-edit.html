@@ -13,6 +13,7 @@
 <template x-if="eventEditId != null && eventEditId === ev.id">
   <div class="gz-content gz-edit"
        @click.outside="commitEventEdit(ev, $event)"
+       x-unsaved="{ key: () => eventEditId, draft: () => eventEditDraft, save: () => saveEventEdit(ev), cancel: () => cancelEventEdit(), busy: () => eventEditBusy }"
        @keydown="$editKeys($event, { save: () => !eventEditBusy && saveEventEdit(ev), cancel: () => cancelEventEdit() })">
     <p class="card-hint" x-text="$app.t('events.edit.hint')"></p>
     <div class="card-form-grid">

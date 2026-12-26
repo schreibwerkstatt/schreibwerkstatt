@@ -17,7 +17,7 @@
 // sehen den Streifen nie. Inkrementell: der Wert je Block ist an dessen Text
 // gecacht (WeakMap), neu gerechnet wird nur ein geänderter Block.
 //
-// Aktiv nur wenn editMode && !focusActive && $store.shell.styleMarks.readability
+// Aktiv nur wenn editMode && !focusActive && writing-aids.js#sectionStyleMarks().readability
 // (Benutzereinstellung, Key im Stilmarkierungs-Pref) und der
 // Buchtyp nicht lyrik ist (Verse ohne Satzzeichen ergeben keinen Satzwert).
 
@@ -25,6 +25,7 @@ import { editorHost } from '../shared/editor-host.js';
 import { NORMAL_SELECTOR } from '../shared/active-editor.js';
 import { textReadability, readabilityLevel } from '../../shared/readability.js';
 import { collectStyleRuns } from './style-marks.js';
+import { sectionStyleMarks } from '../../writing-aids.js';
 import { tRaw } from '../../i18n.js';
 import { formatNumber } from '../../utils/format.js';
 
@@ -53,7 +54,7 @@ function layerFor(editEl) {
 
 export function readabilityGutterActive(app = editorHost()) {
   if (!app?.editMode || app.focusActive) return false;
-  if (!window.Alpine?.store('shell')?.styleMarks?.readability) return false;
+  if (!sectionStyleMarks()?.readability) return false;
   const typ = typeof app.currentBuchtyp === 'function' ? app.currentBuchtyp() : null;
   return !NO_READABILITY_BUCHTYPEN.has(typ);
 }

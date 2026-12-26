@@ -6,6 +6,7 @@
 <dialog class="dialog-shell submissions-history-dialog" x-ref="historyDialog"
         @close="onHistoryClosed()"
         x-dialog-dismiss="requestCloseHistory()"
+        x-unsaved="{ dirty: () => historyHasInput(), ask: true, save: () => saveHistoryEvent(), cancel: () => $refs.historyDialog?.close(), busy: () => histBusy }"
         @keydown="$editKeys($event, { save: () => saveHistoryEvent() })">
   <template x-if="histSubId !== null">
     <div class="dialog-shell__inner">

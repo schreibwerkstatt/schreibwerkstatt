@@ -39,11 +39,17 @@ export function registerEditorToolbarCard() {
     // Zustand von Fett/Kursiv an der Markierung (aria-pressed der Knöpfe).
     bubbleBold: false,
     bubbleItalic: false,
+    // Die Absatzart setzt das Format schon, der Knopf bewirkte nichts
+    // (toolbar/inline-inert.js).
+    bubbleBoldInert: false,
+    bubbleItalicInert: false,
+    bubbleTipSide: 'top',
     // Bubble-Ablauf (editor/notebook/toolbar/bubble.js): angemeldeter Frame,
     // ob die Knopf-Zustände darin neu zu rechnen sind, Anker aus
     // bubble-anchor.js, Maus/Shift-Markieren läuft noch, letzte Zeigerart
     // ('touch' → unter der Markierung), mit Esc ausgeblendete Markierung,
-    // Markierung beim Sprung in die Bubble per Alt+F10.
+    // Markierung beim Sprung in die Bubble per Alt+F10, Text wird gezogen,
+    // Abmelden der Layout-Beobachtung.
     _bubbleRaf: 0,
     _bubbleFlagsDue: false,
     _bubbleAnchor: null,
@@ -52,6 +58,8 @@ export function registerEditorToolbarCard() {
     _bubbleLastPointer: '',
     _bubbleDismissed: null,
     _bubbleKbRange: null,
+    _bubbleDragging: false,
+    _bubbleUnwatch: null,
     slashShow: false,
     slashX: 0,
     slashY: 0,
@@ -224,6 +232,7 @@ export function registerEditorToolbarCard() {
       // Markierung, weil darüber das Systemmenü steht.
       document.addEventListener('pointerdown', (e) => {
         this._bubbleLastPointer = e.pointerType || 'mouse';
+        this._bubbleDragging = false;
         if (e.button !== 0 || !e.target?.closest?.('.page-content-view--editing')) return;
         this._bubblePointerDown = true;
         this._hideBubble();
@@ -247,6 +256,22 @@ export function registerEditorToolbarCard() {
       document.addEventListener('keyup', (e) => { if (e.key === 'Shift') keySelectEnd(); }, { signal });
       // Losgelassen ausserhalb des Fensters: kein pointerup/keyup mehr.
       window.addEventListener('blur', () => { pointerEnd(); keySelectEnd(); }, { signal });
+
+      // Text ziehen: die Bubble läge über der Zeile darüber und finge den Drop
+      // ab. `drop` zusätzlich, weil `dragend` ausbleibt, wenn der Quellknoten
+      // beim Verschieben aus dem DOM fällt.
+      document.addEventListener('dragstart', () => {
+        this._bubbleDragging = true;
+        this._hideBubble();
+      }, { signal });
+      const dragOver = () => {
+        if (!this._bubbleDragging) return;
+        this._bubbleDragging = false;
+        this._scheduleBubble();
+      };
+      document.addEventListener('dragend', dragOver, { capture: true, signal });
+      document.addEventListener('drop', dragOver, { capture: true, signal });
+      this.$watch('bubbleShow', () => this._syncBubbleWatch());
 
       // Edit-Modus verlassen oder Abschnitt gewechselt: kein Panel und keine
       // gesicherte Range überlebt in einen Editor, zu dem sie nicht gehört.
@@ -497,6 +522,7 @@ export function registerEditorToolbarCard() {
 
     destroy() {
       this._toolbarAbort?.abort();
+      this._bubbleUnwatch?.();
       if (this._bubbleRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this._bubbleRaf);
     },
 

@@ -8,11 +8,13 @@
 // (Seiten-Share → Notebook-Leseansicht, Buch-/Kapitel-Share → Bucheditor), wo die
 // Kommentar-Leiste verankerte UND allgemeine Threads zeigt und voll bedienbar ist.
 
+import { afterUnsaved } from '../unsaved.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { fetchJson, sendJson, localeTag, fmtDateTime } from '../utils.js';
 import { tFetchError, tRaw } from '../i18n.js';
 import { copyText } from '../copy-button.js';
 import { EVT } from '../events.js';
+import { bookStreamOpen } from '../event-stream.js';
 import { isSelectedBook, loadToken } from './book-guard.js';
 import { shareChapterOptions, sharePageOptions } from './share-target-options.js';
 import { statusRank } from '../redaktion/status.js';
@@ -22,6 +24,11 @@ import { actionMenuState, actionMenuMethods } from '../action-menu.js';
 // Stufe, die ein abgeschlossenes Review anbietet (redaktionelle Kette,
 // docs/bearbeitungsstand.md). Gesetzt wird sie nie automatisch.
 const REVIEW_DONE_STATUS = 'gegengelesen';
+
+// Takt des stillen Polls ohne Event-Stream, und Abstand, nach dem er trotz
+// offenem Stream tickt: Aufrufe, Lesedauer und Fazit meldet kein Anstoss.
+const POLL_MS = 5000;
+const STREAM_SAFETY_MS = 30_000;
 
 export function registerShareLinksCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
@@ -63,6 +70,8 @@ export function registerShareLinksCard() {
     _linksLoadSeq: 0,
     // Live-Poll: aktualisiert Counts/Unread der Links, während die Karte sichtbar ist
     _pollTimer: null,
+    // Zeitpunkt des letzten geglückten Abrufs (Sicherheitsabstand des Polls)
+    _lastLoadedAt: 0,
     // Aufgeklappte Statistik (Kapitel-Drop-off + Fazits) pro Link (Token oder null)
     expandedStatsToken: null,
     statsLoading: false,
@@ -143,9 +152,11 @@ export function registerShareLinksCard() {
       const isCurrent = loadToken(this, '_linksLoadSeq', bookId);
       this.loadingLinks = true;
       this.loadError = '';
+      this._lastLoadedAt = 0;
       try {
         const rows = await fetchJson(`/share/api/links?book_id=${encodeURIComponent(bookId)}`);
         if (!isCurrent()) return;
+        this._lastLoadedAt = Date.now();
         this.links = Array.isArray(rows) ? rows : [];
         // Falls aktuelles Page-Target preselected werden soll
         if (!this.createPageId && window.__app?.currentPage?.id) {
@@ -169,7 +180,13 @@ export function registerShareLinksCard() {
 
     _startPolling() {
       this._stopPolling();
-      this._pollTimer = setInterval(() => this._quietRefresh(), 5000);
+      this._pollTimer = setInterval(() => {
+        // Bei offenem Buch-Kanal kommen Kommentare und Link-Änderungen als
+        // Anstoss (`wake`) — der Poll fährt nur den Sicherheitsabstand.
+        if (bookStreamOpen(Alpine.store('nav').selectedBookId)
+          && Date.now() - this._lastLoadedAt < STREAM_SAFETY_MS) return;
+        this._quietRefresh();
+      }, POLL_MS);
     },
 
     _stopPolling() {
@@ -178,7 +195,7 @@ export function registerShareLinksCard() {
 
     // Stiller Refresh ohne Loading-Flicker: aktualisiert View-/Comment-/Unread-
     // Counts der Links in-place. Reviewer-Kommentare (Buch/Kapitel/Seite) tauchen
-    // so binnen ~5 s als Unread-Badge beim Owner auf.
+    // so als Unread-Badge beim Owner auf: über den Stream sofort, ohne ihn binnen ~5 s.
     async _quietRefresh() {
       if (typeof document !== 'undefined' && document.hidden) return;
       const bookId = Alpine.store('nav').selectedBookId;
@@ -189,6 +206,7 @@ export function registerShareLinksCard() {
       } catch { return; }
       if (!isSelectedBook(bookId)) return;
       if (!Array.isArray(rows)) return;
+      this._lastLoadedAt = Date.now();
       const byToken = new Map(this.links.map(l => [l.token, l]));
       const sameSet = rows.length === this.links.length && rows.every(r => byToken.has(r.token));
       if (sameSet) {
@@ -345,13 +363,15 @@ export function registerShareLinksCard() {
     },
 
     startEdit(link) {
-      this.editingToken = link.token;
-      this.editIntro = link.intro || '';
-      this.editExpiresAt = link.expires_at ? link.expires_at.slice(0, 16) : '';
-      this.editShowToc = !!link.show_toc;
-      this.editShowPromo = link.show_promo !== 0;
-      this.editReview = link.mode === 'review';
-      this.editReviewers = (link.review?.reviewers || []).map(r => r.name);
+      return afterUnsaved(() => {
+        this.editingToken = link.token;
+        this.editIntro = link.intro || '';
+        this.editExpiresAt = link.expires_at ? link.expires_at.slice(0, 16) : '';
+        this.editShowToc = !!link.show_toc;
+        this.editShowPromo = link.show_promo !== 0;
+        this.editReview = link.mode === 'review';
+        this.editReviewers = (link.review?.reviewers || []).map(r => r.name);
+      });
     },
 
     cancelEdit() {

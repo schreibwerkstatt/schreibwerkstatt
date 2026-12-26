@@ -12,6 +12,7 @@
   .card-form-saved / .card-form-error.
 -->
 <div class="card card--pdfexport pdf-export-card" x-data="pdfExportCard" x-show="$app.showPdfExportCard" x-cloak
+     x-unsaved="{ keep: true, dirty: () => anyDirty(), ask: true, save: () => saveActiveProfile(), cancel: () => discardAllDirty(), busy: () => saving }"
      @keydown="$editKeys($event, { save: () => !saving && saveActiveProfile() })">
   <div class="card-header">
     <span class="card-title" x-text="$app.t('pdfExport.title')"></span>

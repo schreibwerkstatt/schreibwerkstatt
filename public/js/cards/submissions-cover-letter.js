@@ -87,10 +87,11 @@ export const coverLetterMethods = {
     if (!clDirty || !bookId || !subId) return;
     const app = window.__app;
     let messageKey = 'submissions.coverLetter.leave';
-    while (await app.appConfirm({
+    // Nur der Verwerfen-Knopf (false) lässt den Text fallen, Esc (null) nicht.
+    while ((await app.appConfirm({
       message: app.t(messageKey, { recipient }),
       confirmLabel: app.t('common.save'), cancelLabel: app.t('submissions.coverLetter.leaveDiscard'),
-    })) {
+    })) !== false) {
       try {
         await sendJson(`/submissions/${bookId}/${subId}/cover-letter`, 'PUT', { cover_letter: text });
         return;

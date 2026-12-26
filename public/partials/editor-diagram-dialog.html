@@ -11,6 +11,7 @@
      er steht deshalb bewusst leer im Markup. -->
 <dialog class="dialog-shell diagram-dialog" x-ref="diagramDlg" @close="onDiagramDialogClose()"
         x-dialog-dismiss="requestDialogClose('diagram')"
+        x-unsaved="{ dirty: () => _dialogDirty('diagram'), cancel: () => $refs.diagramDlg?.close() }"
         @keydown="$editKeys($event, { save: () => (diagramEditing || diagramSource.trim()) && applyDiagram() })">
   <div class="dialog-shell__inner">
     <div class="dialog-shell__head">

@@ -152,7 +152,7 @@
   </div>
 
   <div class="chat-input-row" x-data="{ sendBtn: plotChatSendButton() }">
-    <textarea class="chat-input plot-chat-input" x-model="plotChatInput" rows="2"
+    <textarea class="chat-input plot-chat-input" x-unsaved="{ keep: true, dirty: () => !!plotChatInput.trim(), cancel: () => { plotChatInput = '' } }" x-model="plotChatInput" rows="2"
               :placeholder="$app.t('plot.chat.placeholder')" :aria-label="$app.t('plot.chat.placeholder')"
               :disabled="sendBtn.inputDisabled()" data-spellcheck="spelling"
               @keydown.enter="$enter($event, () => sendPlotChatMessage(), { multiline: true })"></textarea>

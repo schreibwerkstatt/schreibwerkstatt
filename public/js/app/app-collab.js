@@ -178,7 +178,7 @@ export const appCollabMethods = {
     if (this.$store.collab._lockHeartbeatTimer) { clearInterval(this.$store.collab._lockHeartbeatTimer); this.$store.collab._lockHeartbeatTimer = null; }
     this.$store.collab._currentEditLock = null;
     this.$store.nav.selectedBookId = '';
-    this.resetView();
+    this.resetView({ force: true });
     this.loadBooks?.();
     this.setStatus(this.t('collab.bookAccessLost'), false, 6000);
     this.$store.collab._bookAccessLostFor = null;

@@ -70,7 +70,7 @@
 
     <div class="share-create__row">
       <label class="share-create__label" x-text="$app.t('share.intro.label')"></label>
-      <textarea x-model="createIntro" rows="3"
+      <textarea x-unsaved="{ own: true, dirty: () => !!createIntro.trim() }" x-model="createIntro" rows="3"
                 :placeholder="$app.t('share.intro.placeholder')"
                 maxlength="2000"
                 data-spellcheck="spelling"
@@ -202,7 +202,8 @@
 
         <!-- Edit-Form -->
         <template x-if="editingToken === link.token">
-          <div class="share-row__edit" @keydown="$editKeys($event, { save: () => saveEdit(link.token), cancel: () => cancelEdit() })">
+          <div class="share-row__edit" x-unsaved="{ key: () => editingToken, draft: () => [editIntro, editExpiresAt, editShowToc, editShowPromo, editReview, editReviewers], ask: true, save: () => saveEdit(link.token), cancel: () => cancelEdit(), busy: () => savingEdit }"
+               @keydown="$editKeys($event, { save: () => saveEdit(link.token), cancel: () => cancelEdit() })">
             <label class="share-create__label" x-text="$app.t('share.intro.label')"></label>
             <textarea x-model="editIntro" rows="3" maxlength="2000" data-spellcheck="spelling" class="share-create__textarea"></textarea>
             <label class="share-create__label" x-text="$app.t('share.expires.label')"></label>

@@ -117,6 +117,7 @@
              @keydown.escape.window="dictEditEntry && cancelDictEdit()"
              role="dialog" :aria-label="$app.t('spellcheck.dict.editTitle')">
          <div class="lt-dict-edit-form"
+              x-unsaved="{ key: () => dictEditEntry, draft: () => [dictEditWord, dictEditScope], save: () => saveDictEdit(), cancel: () => cancelDictEdit(), busy: () => dictBusy }"
               @keydown="$editKeys($event, { save: () => !dictBusy && saveDictEdit(), cancel: () => cancelDictEdit() })">
           <div class="picker-popover__head">
             <span class="picker-popover__title" x-text="$app.t('spellcheck.dict.editTitle')"></span>

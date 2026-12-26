@@ -495,7 +495,7 @@ import { EVT } from './events.js';
   // die Karten-Positionen rechnet das Layout (eigener resize-Listener).
 
   // ── Live-Poll: Autor-Antworten ohne Reload sichtbar machen ───────────────────
-  // Pendant zum 5-s-Poll der Owner-Karte. fetchThreads() rendert nur bei echter
+  // Pendant zum stillen Poll der Owner-Karte. fetchThreads() rendert nur bei echter
   // Änderung (Signatur), trotzdem pausieren wir, solange der Leser gerade tippt
   // oder selektiert — sonst würde ein Tick den Composer/Selektions-Flow stören.
   // Ein unfokussierter, halb getippter Beitrag hält den Poll nicht an: Antwort-

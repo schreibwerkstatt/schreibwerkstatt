@@ -190,6 +190,12 @@ function _parseAids(json) {
   return _writingAids().normalizeWritingAids(raw);
 }
 
+/** Wirksame Stilmarkierungen eines Users: globale Einstellung (`globalPrefs`),
+ *  darueber die des Buchs; ohne Buch nur die globale. */
+function effectiveStyleMarks(bookId, userEmail, globalPrefs) {
+  return _writingAids().resolveWritingAids({ styleMarks: globalPrefs }, writingAidsOf(bookId, userEmail)).styleMarks;
+}
+
 /** Uebersteuerung eines Buchs fuer einen User (normalisiert, `{}` = keine). */
 function writingAidsOf(bookId, userEmail) {
   const email = userEmail == null ? '' : String(userEmail).trim();
@@ -387,6 +393,7 @@ module.exports = {
   touchOpened,
   lastOpenedBook,
   writingAidsOf,
+  effectiveStyleMarks,
   setWritingAids,
   patchWritingAids,
   listWritingAids,

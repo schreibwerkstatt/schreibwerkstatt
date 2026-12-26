@@ -69,6 +69,11 @@ export function pdfExportUiSlice() {
     anyDirty() {
       return this.isDirty() || !!this.coverPubDirty?.();
     },
+    // Vor einem Buchwechsel verworfen: der Reset räumt Profil und Buchdaten ab.
+    discardAllDirty() {
+      this._savedSnapshot = '';
+      this._setCoverPub(null, null);
+    },
     // true = weitermachen (nichts offen oder Verwerfen bestätigt).
     async _confirmDiscard() {
       if (!this.isDirty()) return true;

@@ -65,6 +65,11 @@ test('GET /landing -> HTML mit Login/Register-Buttons', async () => {
   assert.equal(r.headers['cache-control'], 'private, no-cache');
 });
 
+test('GET /register: Weg zur Anmeldung für bestehende Konten', async () => {
+  const r = await _req('GET', '/register', { headers: { 'accept-language': 'de' } });
+  assert.match(r.raw, /Schon ein Konto\? <a href="\/login">Anmelden<\/a>/);
+});
+
 test('GET /landing ohne Demo-Adresse: Register ist der Hauptknopf, kein Demo-Hinweis', async () => {
   appSettings.set('landing.demo_url', '', { updatedBy: 'test' });
   const r = await _req('GET', '/landing');
@@ -72,13 +77,13 @@ test('GET /landing ohne Demo-Adresse: Register ist der Hauptknopf, kein Demo-Hin
   assert.doesNotMatch(r.raw, /public-hero-note">[^<]*Demo/, 'ohne Demo kein Demo-Hinweis');
 });
 
-test('GET /landing mit Demo-Adresse: Demo-Knopf vorn, Hinweis auf das gemeinsame Konto', async () => {
+test('GET /landing mit Demo-Adresse: Demo-Knopf vorn, Hinweis auf den Zweck der Demo', async () => {
   appSettings.set('landing.demo_url', 'https://demo.example.test/login', { updatedBy: 'test' });
   try {
     const r = await _req('GET', '/landing', { headers: { 'accept-language': 'de' } });
     assert.match(r.raw, /class="public-btn public-btn--primary" href="https:\/\/demo\.example\.test\/login"/);
     assert.match(r.raw, /class="public-btn" href="\/register"/);
-    assert.match(r.raw, /Gemeinsames Demo-Konto/);
+    assert.match(r.raw, /nur zum Ausprobieren/);
   } finally {
     appSettings.set('landing.demo_url', '', { updatedBy: 'test' });
   }

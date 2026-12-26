@@ -42,7 +42,7 @@
   <div x-show="errorMessage" class="card-status card-status--error" x-text="errorMessage"></div>
 
   <!-- Feature-Tipp: offene Ideen an Abschnitten/Kapiteln → Erledigt-Check des Ideen-Chats -->
-  <template x-if="$store.hints.isOpen('ideenBoard.erledigtCheck') && ideenCheckTipDue()">
+  <template x-if="$store.hints.isOpen('ideenBoard.erledigtCheck') && !$store.hints.chatUsed('ideen') && ideenCheckTipDue()">
     <div class="feature-tip ideen-board-tip" role="note">
       <span class="feature-tip__text" x-text="$app.t('hint.ideenErledigt.text')"></span>
       <button type="button" class="feature-tip__action" @click="$store.hints.dismiss('ideenBoard.erledigtCheck'); startIdeenErledigtCheck()" x-text="$app.t('hint.ideenErledigt.action')"></button>
@@ -84,6 +84,15 @@
   <!-- @include ideen-board-grid -->
 
   <!-- @include ideen-board-list -->
+
+  <!-- Neues Kapitel auch am Ende des Bretts (dort haengt es im Buch an): derselbe
+       Weg wie «+ Kapitel» in der Anlegen-Zeile, fuer Raster und Liste. -->
+  <div class="ideen-board-foot" x-cloak
+       x-show="!loading && $app.canEdit() && (totalCount() > 0 || lanes().length > 0)">
+    <button type="button" class="btn-compact" @click="addChapterLane()"
+            :disabled="busy" :data-tip="$app.t('ideenBoard.addChapterTip')"
+            x-text="$app.t('ideenBoard.addChapter')"></button>
+  </div>
 
   <!-- @include ideen-board-menu -->
 </div><!-- /.card--ideenboard -->

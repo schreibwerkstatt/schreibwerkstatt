@@ -2,8 +2,13 @@
      Root (asideSlot === 'ablage', abgeleitet showAblageCard); Liste und Logik
      in Alpine.data('ablageList') — cards/ablage-card.js, dieselbe Komponente
      wie das Ablage-Panel im Bucheditor. Teilt die Leiste mit Abschnitts-Chat,
-     Ideen und Referenz (layout/aside-split.css). -->
-<div class="card card--ablage aside-split-aside" id="ablage-card"
+     Ideen und Referenz (layout/aside-split.css).
+     Ganze Leiste nimmt Gezogenes und ⌘/Strg+V an (ablage/ablage-dnd.js); tabindex=-1,
+     damit auch ein Klick in den Kopf den Fokus dafür hierher holt. -->
+<div class="card card--ablage aside-split-aside" id="ablage-card" tabindex="-1"
+     :class="{ 'ablage-drop-over': ablageDropOver }"
+     @dragover="ablageDragOver($event)" @dragleave="ablageDragLeave($event)" @drop="ablageDrop($event)"
+     @dragstart="ablageAnyDragStart()" @dragend="ablageDragEnd()"
      x-data="ablageList({ host: 'notebook' })" x-show="$app.showAblageCard" x-cloak
      x-effect="ablageShown($app.showAblageCard)">
   <div class="card-header">

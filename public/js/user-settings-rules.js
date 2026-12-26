@@ -1,4 +1,4 @@
-// Reiter «Regeln» in «Mein Profil»: EINE Liste für alles, was der Notebook-
+// Reiter «Ausgeschaltete Regeln» in «Mein Profil»: EINE Liste für alles, was der Notebook-
 // Editor nicht mehr markiert — ausgeschaltete LanguageTool-Regeln
 // (routes/languagetool.js#/rules) und ausgeblendete Kategorien der
 // Stilmarkierungen, global (Benutzereinstellung, PATCH /me/settings) und je
@@ -15,6 +15,7 @@ import { STYLE_KINDS, normalizeStyleMarkPrefs } from './shared/style-analysis.js
 import { normalizeWritingAids } from './shared/writing-aids.js';
 import { saveGlobalStyleMarkPrefs, saveBookStyleMarkPrefs } from './editor/notebook/style-marks-prefs.js';
 import { setRepeatIgnored } from './writing-aids.js';
+import { styleKindLtHintKey } from './style-marks-form.js';
 
 export const rulesMethods = {
   async loadLtRules() {
@@ -42,7 +43,11 @@ export const rulesMethods = {
     const where = e.book_id
       ? this.$app.t('spellcheck.rules.whereBook', { book: this.ltScopeLabel(e.book_id) })
       : this.$app.t('spellcheck.rules.whereAll');
-    if (e.source === 'style') return this.$app.t('spellcheck.rules.meaningStyle', { where });
+    if (e.source === 'style') {
+      const text = this.$app.t('spellcheck.rules.meaningStyle', { where });
+      const lt = this.$store.config.languagetoolEnabled ? styleKindLtHintKey(e.kind) : null;
+      return lt ? `${text} ${this.$app.t(lt)}` : text;
+    }
     if (e.source === 'repeat-word') return this.$app.t('spellcheck.rules.meaningRepeatWord', { where });
     return isSpellerRuleId(e.rule_id)
       ? this.$app.t('spellcheck.rules.meaningSpeller', { where })

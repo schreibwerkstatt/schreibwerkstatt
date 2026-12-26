@@ -1,0 +1,86 @@
+{
+  "version": "7.6.3",
+  "date": "2026-12-26",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Ungespeicherte Eingaben gehen beim Weggehen nicht mehr verloren. Wechselst du Karte, Abschnitt oder Buch, speichert die App kleine Bearbeitungen selbst; bei neuen Einträgen und Einstellungen fragt sie nach.",
+      "en": "Unsaved input is no longer lost when you leave. If you switch card, section or book, the app saves small edits itself; for new entries and settings it asks first."
+    },
+    {
+      "kind": "neu",
+      "de": "Notebook-Editor, Ablage: Markierten Text ziehst du jetzt in die Leiste oder kopierst ihn dorthin, ohne ihn aus dem Abschnitt zu nehmen. Beim Bearbeiten ziehst du Passagen am Griff zurück in den Text.",
+      "en": "Notebook editor, stash: you can now drag or copy selected text into the sidebar without removing it from the section. While editing, drag passages by their handle back into the text."
+    },
+    {
+      "kind": "neu",
+      "de": "Notebook-Editor, Menü «Stil»: Mit dem Auge neben einer Kategorie blendest du Stilmarkierungen nur im offenen Abschnitt aus. Das gilt nur für dich, alle anderen Abschnitte bleiben, wie sie sind.",
+      "en": "Notebook editor, “Style” menu: the eye next to a category hides style marks in the open section only. This applies just to you, and all other sections stay as they are."
+    },
+    {
+      "kind": "neu",
+      "de": "Notebook-Editor: Markierst du beim Lesen eine Stelle und wechselst ins Bearbeiten, ist sie dort weiter markiert. Der Text springt nicht mehr ans Ende.",
+      "en": "Notebook editor: if you select a passage while reading and switch to editing, it stays selected. The text no longer jumps to the end."
+    },
+    {
+      "kind": "neu",
+      "de": "Buchorganizer: Im neuen Menü «Ansicht» blendest du die Inhaltsangaben unter den Abschnitten aus und wieder ein.",
+      "en": "Book organizer: the new “View” menu lets you hide and show the summaries below the sections."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Zurück und Vor im Browser führen jetzt Schritt für Schritt durch geöffnete Abschnitte, Figuren, Orte, Beats und Fundstücke. Ein Link auf etwas Gelöschtes sagt dir, dass es den Eintrag nicht mehr gibt.",
+      "en": "Back and forward in the browser now take you step by step through the sections, characters, places, beats and findings you opened. A link to something deleted tells you that the entry no longer exists."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Suche: Der Ausschnitt unter einem Treffer zeigt zuverlässiger die passende Stelle und beginnt möglichst am Satzanfang. Auf dem Handy haben Titel und Kapitel mehr Platz.",
+      "en": "Search: the excerpt below a result shows the matching passage more reliably and starts at the beginning of a sentence where possible. On phones, titles and chapters have more room."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Schaltest du bei den Stilmarkierungen «Langer Satz» oder «Wortwiederholung» aus, meldet auch die Rechtschreibprüfung diese Dinge nicht mehr.",
+      "en": "If you turn off “Long sentence” or “Repeated word” in the style marks, the spell checker no longer reports them either."
+    },
+    {
+      "kind": "verbessert",
+      "de": "PDF-Export: Zu lange Texte in Kopf- und Fusszeile bleiben auf einer Zeile und enden mit «…». Ein Hinweis nach dem Export nennt sie und sagt, wie du Platz schaffst.",
+      "en": "PDF export: header and footer texts that are too long stay on one line and end with “…”. A note after the export lists them and tells you how to make room."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Ideen-Board: «+ Kapitel» steht jetzt auch unter dem Brett, und die neue Spalte rückt gleich ins Bild.",
+      "en": "Idea board: “+ Chapter” is now also available below the board, and the new column scrolls into view right away."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Tipps zu Funktionen erscheinen nicht mehr, wenn du die Funktion schon benutzt hast.",
+      "en": "Tips about features no longer appear once you have used the feature."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Startseite: Die Demo startet mit einem Klick auf «Demo starten», ohne E-Mail und Passwort. «Anmelden» steht jetzt auf allen öffentlichen Seiten oben rechts.",
+      "en": "Home page: the demo starts with one click on “Start demo”, without email or password. “Sign in” is now at the top right of all public pages."
+    },
+    {
+      "kind": "behoben",
+      "de": "Notebook-Editor: Die kleine Leiste über markiertem Text verdeckte beim Ziehen die Zeile darüber. Beim Einfügen eines Links landete die getippte Adresse manchmal im Text statt im Feld.",
+      "en": "Notebook editor: the small toolbar above selected text covered the line above while dragging. When inserting a link, the typed address sometimes ended up in the text instead of the field."
+    },
+    {
+      "kind": "behoben",
+      "de": "Eingabefelder mit Rechtschreibprüfung änderten beim Hineinklicken manchmal ihre Breite oder verschoben die Knöpfe daneben.",
+      "en": "Input fields with spell checking sometimes changed their width or moved the buttons next to them when you clicked into them."
+    },
+    {
+      "kind": "behoben",
+      "de": "Titel-Werkstatt und Kopfdaten eines Artikels: Was du während des Speicherns weitergetippt hast, wurde vom gespeicherten Stand überschrieben.",
+      "en": "Title workshop and article header fields: what you kept typing while saving was overwritten by the saved version."
+    },
+    {
+      "kind": "behoben",
+      "de": "Quellen, «Aus PDF»: War beim Ende der Erkennung ein anderes Formular offen, konnte das eine das andere verdrängen. Der Entwurf wartet jetzt, bis du ihn öffnest.",
+      "en": "Sources, “From PDF”: if another form was open when the recognition finished, one could replace the other. The draft now waits until you open it."
+    }
+  ]
+}

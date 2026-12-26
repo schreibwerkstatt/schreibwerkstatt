@@ -5,6 +5,7 @@
      Formular ohne Lese-Inhalt daneben, und die Liste bleibt dabei sichtbar.
      Sichtbarkeit haengt an `creating` (items.js#startCreate/closeCreate). -->
 <div class="recherche-create" x-show="creating" x-cloak
+     x-unsaved="{ dirty: () => createDirty(), ask: true, save: () => createItem(), cancel: () => closeCreate(), busy: () => busy }"
      @keydown="$editKeys($event, { save: () => createItem(), cancel: () => closeCreate() })">
   <div class="card-section-head">
     <span class="card-section-title" x-text="$app.t('recherche.new')"></span>

@@ -7,6 +7,7 @@
 <div class="display-contents" x-data="blogMetaDialog">
   <dialog class="dialog-shell blog-meta-dialog" x-data="modal()" x-modelable="open" x-model="visible"
           aria-labelledby="blog-meta-title"
+          x-unsaved="{ key: () => visible && !loading && pageId, draft: () => draft, ask: true, save: () => save(), cancel: () => { visible = false }, busy: () => saving }"
           @keydown="$editKeys($event, { save: () => !saving && save() })">
     <div class="dialog-shell__inner">
       <div class="dialog-shell__head">

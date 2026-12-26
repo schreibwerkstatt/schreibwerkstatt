@@ -166,7 +166,7 @@ function _writing(fromDay, toDay, excluded) {
 // gebaut, darum eigens gegated (tests/unit/usage-events.test.mjs).
 const TOOL_EVENTS = ['dictation.start', 'tts.start', 'synonym.applied', 'xref.applied',
   'spellcheck.applied', 'dictionary.change', 'spellcheck.rule', 'find.replace', 'idea.update',
-  'stylemark.action', 'stylemarks.settings'];
+  'stylemark.action', 'stylemarks.settings', 'stylemarks.section'];
 
 // Je Werkzeug eine Zeile; Synonyme getrennt nach Thesaurus und KI.
 function _tools(evts) {

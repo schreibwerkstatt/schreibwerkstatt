@@ -8,6 +8,7 @@ import { setLastPageId, getLastPageId } from '../../local-prefs.js';
 import { dropJumpFiltersOf, resetFilterScopes, restoreFilterScopes } from '../../filter-persist.js';
 import { getDeviceId } from '../../device-id.js';
 import { EVT } from '../../events.js';
+import { settleUnsaved, unsavedBlocks } from '../../unsaved.js';
 import { settleShowLoads } from '../../cards/card-lifecycle.js';
 import { startViewSwitch, endViewSwitch, isViewSwitchVisible } from '../view-switch.js';
 import { KONTINUITAET_FILTER_DEFAULTS, KONTINUITAET_VIEW_DEFAULTS } from '../../book/kontinuitaet-view.js';
@@ -124,6 +125,8 @@ export async function _toggleCardGeneric(entry, opts = {}) {
   // oeffnen, fuer dessen Typ es sie nicht gibt — die Palette blendet sie dort
   // aus, `#titel` im Roman kam bisher trotzdem durch.
   if (!matchesRequiredBuchtyp(entry, this.currentBuchtyp?.())) return;
+  // Offene Eingaben der Karte, die jetzt zuginge, zuerst klären (unsaved.js).
+  if (unsavedBlocks() && !(await settleUnsaved())) return;
   // Partial VOR der Transition laden — Netzwerk gehört nicht in den
   // View-Transition-Callback (der friert das Rendering ein). Der Indikator
   // (app/view-switch.js) läuft ab hier, bis der Cross-Fade die neue Karte hat.
@@ -168,4 +171,5 @@ for (const entry of EXCLUSIVE_CARDS) {
 // gegenseitig exklusiv (siehe CLAUDE.md-Regel "Feature-Toggle").
 
 export { startViewSwitch, endViewSwitch };
+export { settleUnsaved, unsavedBlocks };
 export { EVT, EXCLUSIVE_CARDS, clearDraft, computeTodayRing, computeWeekBars, computeWritingStreak, contentRepo, decorateMentions, escHtml, fetchJson, fetchJsonRetry, getDeviceId, getLastPageId, htmlToText, readDraft, resetFilterScopes, restoreFilterScopes, setLastPageId };

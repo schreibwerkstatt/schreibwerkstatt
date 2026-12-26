@@ -17,12 +17,13 @@
 // Reassignments im Tree zur Selbst-Reentry führen.
 //
 // Methoden-Pool kommt aus ../book-organizer.js (Slices: dnd, persist, mirror,
-// crud, history, view, redaktion).
+// crud, history, view, view-menu, redaktion).
 
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { loadSortable } from '../lazy-libs.js';
 import { bookOrganizerMethods } from '../book-organizer.js';
 import { actionMenuState, actionMenuMethods } from '../action-menu.js';
+import { organizerViewState } from '../book-organizer/view-menu.js';
 import { MAX_CHAPTER_DEPTH } from '../book-organizer/constants.js';
 import { EVT } from '../events.js';
 import { bindBoardHistoryKeys } from './board-history-keys.js';
@@ -61,6 +62,8 @@ export function registerBookOrganizerCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
   window.Alpine.data('bookOrganizerCard', () => ({
     ...freshState(),
+    // Ansichts-Wahl: nicht buch-skopiert, darum ausserhalb von freshState.
+    ...organizerViewState(),
     maxChapterDepth: MAX_CHAPTER_DEPTH, // Template-Guard fuer Sub-Kapitel-Button
     _sortables: [],
     _lifecycle: null,

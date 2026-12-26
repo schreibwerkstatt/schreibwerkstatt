@@ -113,6 +113,13 @@ export const ideenBoardAdd = {
       this.busy = false;
     }
     await this._ensureBoardSortables();
-    this.$nextTick(() => this.$refs.ideenBoardAddInput?.focus());
+    // Die neue Bahn steht am Ende des Rasters, das selbst scrollt: erst sie ins
+    // Bild holen, dann das Textfeld fokussieren (in der Liste ohne Wirkung).
+    const laneKey = this.newLaneKey;
+    this.$nextTick(() => {
+      const input = this.$refs.ideenBoardAddInput;
+      input?.closest('.card')?.querySelector(`[data-idee-lane="${laneKey}"]`)?.scrollIntoView({ block: 'nearest' });
+      input?.focus();
+    });
   },
 };

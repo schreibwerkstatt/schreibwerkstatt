@@ -129,6 +129,7 @@
     <!-- Passwort-Drawer: Initialpasswort vergeben bzw. ausgestellten Link
          anzeigen (der Weg ohne Mailer). -->
     <div class="admin-users-audit" x-show="adminUsersPasswordEmail"
+         x-unsaved="{ dirty: () => !!adminUsersPasswordEmail && !!adminUsersPasswordValue, cancel: () => { adminUsersPasswordEmail = null; adminUsersPasswordValue = ''; } }"
          @keydown="$editKeys($event, {
            save: () => adminUsersPasswordValue && adminUsersPasswordBusy !== adminUsersPasswordEmail && adminUsersPasswordSave(),
            cancel: () => { adminUsersPasswordEmail = null; adminUsersPasswordValue = ''; } })">

@@ -104,12 +104,21 @@ test('kein natives HTML5-Drag an Elementen', () => {
   // sich per dragstart/dragend nur, dass ein Drop von innen kommt, damit
   // `_onEditDrop` ihn nicht als Ablegen von aussen (Bilddatei, fremdes Markup)
   // behandelt (edit/input.js).
-  const DRAGSTART_EXEMPT = new Set(['public/partials/editor-body-edit.html']);
+  // Die Ablage kopiert Passagen zwischen Text und Leiste: Ziel ist eine
+  // Caret-Stelle im contenteditable bzw. eine fremde Markierung als Quelle, keine
+  // Board-Zelle — das kann SortableJS nicht (docs/ablage.md).
+  // Die Bubble-Toolbar hört nur zu: sie blendet sich aus, solange Text gezogen wird.
+  const DRAGSTART_EXEMPT = new Set([
+    'public/js/cards/editor-toolbar-card.js',
+    'public/partials/editor-body-edit.html', 'public/partials/ablage.html',
+    'public/partials/ablage-list.html', 'public/js/ablage/ablage-transfer.js',
+  ]);
+  const DRAGGABLE_EXEMPT = new Set(['public/partials/ablage-list.html']);
   const bad = [];
   for (const f of files) {
     const r = rel(f);
     const src = r.endsWith('.js') ? stripComments(readFileSync(f, 'utf8')) : stripHtmlComments(readFileSync(f, 'utf8'));
-    if (/\s:?draggable=["']?(true|\{)/.test(src)) bad.push(`${r}: draggable-Attribut`);
+    if (!DRAGGABLE_EXEMPT.has(r) && /\s:?draggable=["']?(true|\{)/.test(src)) bad.push(`${r}: draggable-Attribut`);
     if (/\.draggable\s*=\s*true/.test(src)) bad.push(`${r}: el.draggable = true`);
     if (!DRAGSTART_EXEMPT.has(r) && /@dragstart\b|x-on:dragstart\b|['"]dragstart['"]/.test(src)) bad.push(`${r}: dragstart-Listener`);
   }

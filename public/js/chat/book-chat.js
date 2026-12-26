@@ -1,5 +1,6 @@
 import { makeChatMethods } from './chat-base.js';
 import { EVT } from '../events.js';
+import { noteChatUsed } from '../cards/hints-store.js';
 import { makeChatIdeeProposalMethods } from './chat-idee-proposals.js';
 
 // Buch-Chat-Methoden (werden in Alpine.data('bookChatCard') gespreadet).
@@ -123,6 +124,8 @@ export const bookChatMethods = {
     },
     scrollElId: 'book-chat-messages',
     activeJobType: 'book-chat',
+    // Die Liste führt nur Gespräche mit Nachrichten — Tipps dafür entfallen dann.
+    onSessionsChanged: noteChatUsed('book', 'bookChatSessions'),
     cardFlag: 'showBookChatCard',
     canOpen: (ctx) => !!Alpine.store('nav').selectedBookId,
     sessionsUrl: (ctx) => '/chat/sessions/book/' + Alpine.store('nav').selectedBookId,

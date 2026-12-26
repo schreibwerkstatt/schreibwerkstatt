@@ -55,7 +55,7 @@
         </template>
         <template x-if="e.p.type !== 'idee_update' && e.p._editing">
           <textarea class="card-form-textarea chat-vorschlag-edit" rows="3" data-spellcheck="spelling"
-            x-model="e.p._draft" :aria-label="$app.t('chat.ideeEditLabel')"></textarea>
+            x-unsaved="{ dirty: () => e.p._editing && e.p._draft !== e.p.fields.content, cancel: () => { e.p._draft = null; e.p._editing = false } }" x-model="e.p._draft" :aria-label="$app.t('chat.ideeEditLabel')"></textarea>
         </template>
         <div x-show="e.p.type !== 'idee_update' && !e.p._editing" class="chat-vorschlag-text chat-idee-text" x-text="e.p._draft ?? e.p.fields.content"></div>
         <template x-if="e.p.type !== 'idee_update' && e.p.fields.page_id == null && e.p.fields.chapter_id == null">

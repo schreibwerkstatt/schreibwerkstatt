@@ -78,3 +78,20 @@ test('Schritt lektorat folgt page_checks des Users, nicht fremden Läufen', asyn
   r = await call('GET', null, A);
   assert.equal(r.json.steps.lektorat, true);
 });
+
+test('used: geöffnete Karten und Bücher mit eigenem Gespräch; leere Sitzungen zählen nicht', async () => {
+  const { db } = require('../../db/connection');
+  const { insertBookSession } = require('../../db/chat-sessions');
+  const book = 991; const other = 992;
+  seedBook({ id: book, user: A });
+  seedBook({ id: other, user: A });
+  assert.deepEqual((await call('GET')).json.used, { cards: [], chats: {} });
+
+  db.prepare('INSERT INTO user_feature_usage (user_email, feature_key, last_used, use_count) VALUES (?, ?, ?, 1)').run(A, 'ideenBoard', Date.now());
+  const sid = insertBookSession({ bookId: book, kind: 'ideen', userEmail: A });
+  insertBookSession({ bookId: other, kind: 'ideen', userEmail: A }); // ohne Nachricht
+  db.prepare("INSERT INTO chat_messages (session_id, role, content, created_at) VALUES (?, 'user', 'x', ?)").run(sid, new Date().toISOString());
+
+  assert.deepEqual((await call('GET')).json.used, { cards: ['ideenBoard'], chats: { ideen: [book] } });
+  assert.deepEqual((await call('GET', null, B)).json.used, { cards: [], chats: {} }, 'pro User');
+});

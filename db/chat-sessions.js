@@ -78,6 +78,20 @@ function listBookSessions(bookId, kind, userEmail, previewChars) {
   `).all(bookId, kind, userEmail);
 }
 
+/** Bücher mit eigenem buchweitem Gespräch (mit Nachrichten) je Chat-Art:
+ *  { book: [id…], ideen: [id…] }; Arten ohne Gespräch fehlen. */
+function chatBooksByKind(userEmail) {
+  const rows = db.prepare(`
+    SELECT DISTINCT cs.kind, cs.book_id FROM chat_sessions cs
+    WHERE cs.user_email = ? AND cs.kind <> 'page' AND cs.book_id IS NOT NULL
+      AND EXISTS (SELECT 1 FROM chat_messages WHERE session_id = cs.id)
+    ORDER BY cs.kind, cs.book_id
+  `).all(userEmail);
+  const out = {};
+  for (const r of rows) (out[r.kind] ||= []).push(r.book_id);
+  return out;
+}
+
 // Vollständig (kein LIMIT): ein Zeilen-Deckel liesse ältere Gespräche der Seite
 // unerreichbar in der DB liegen. Der Antwort-Umfang bleibt über den gekappten
 // `preview` begrenzt (wie listBookSessions).
@@ -215,6 +229,7 @@ module.exports = {
   insertPageSession,
   insertBookSession,
   listBookSessions,
+  chatBooksByKind,
   listPageSessions,
   getOwnedSession,
   getSessionForJob,

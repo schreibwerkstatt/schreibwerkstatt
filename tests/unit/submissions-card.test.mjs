@@ -90,11 +90,11 @@ test('Formular: ungespeicherte Eingaben zählen als ungespeicherte Arbeit', () =
   const c = factory();
   c.$refs = {};
   c.startCreateSubmission();
-  assert.equal(c.subHasUnsaved(), false);
+  assert.equal(c.subFormDirty(), false);
   c.subDraft.recipient = 'Verlag';
-  assert.equal(c.subHasUnsaved(), true);
+  assert.equal(c.subFormDirty(), true);
   c.cancelSubmissionEdit();
-  assert.equal(c.subHasUnsaved(), false);
+  assert.equal(c.subFormDirty(), false);
 });
 
 test('Formular: Status ausprobiert und zurück — die gespeicherten Daten sind wieder da', () => {
@@ -110,7 +110,7 @@ test('Formular: Status ausprobiert und zurück — die gespeicherten Daten sind 
     // Der Combobox-Wert steht vor dem Handler schon im Entwurf (x-model).
     for (const st of [...via, 'angefordert']) { c.subDraft.status = st; c.onSubDraftStatus(st); }
     assert.deepEqual(dates(), ['2026-11-01', '2027-01-10', '2026-12-01'], via.join(' → '));
-    assert.equal(c.subHasUnsaved(), false, 'nichts geändert');
+    assert.equal(c.subFormDirty(), false, 'nichts geändert');
   }
   // Im Formular korrigierte Daten überstehen den Umweg ebenso.
   c.startEditSubmission(row);

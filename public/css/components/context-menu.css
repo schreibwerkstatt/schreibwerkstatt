@@ -153,6 +153,16 @@
 .context-menu-item--on .icon {
   color: var(--color-primary);
 }
+/* Zeile mit Neben-Aktion: der Eintrag füllt, rechts ein `.icon-btn--ghost`.
+   Zwei Knöpfe nebeneinander, nie ineinander. */
+.context-menu-row {
+  display: flex;
+  align-items: center;
+  padding-right: var(--space-xs);
+}
+.context-menu-row > .context-menu-item { flex: 1; min-width: 0; }
+.context-menu-row > .icon-btn { flex-shrink: 0; }
+
 /* Danger-Eintrag (z.B. Löschen): Icon erbt die rote Textfarbe statt muted. */
 .context-menu-item--danger.context-menu-item--icon .icon {
   color: inherit;

@@ -35,6 +35,14 @@ test('Ideen-Check ab fünf offenen Ideen mit Ort; ohne Ort und erledigte zählen
   assert.deepEqual(computeNextSteps({ ...base, ideen: ideen(5) }, open)[0].params, { n: 5 });
 });
 
+test('Ideen-Check: Buch mit Ideen-Chat-Gespräch bekommt ihn nicht mehr angeboten', () => {
+  assert.equal(computeNextSteps({ ...base, ideen: ideen(5), ideenChatUsed: true }, open).length, 0);
+});
+
+test('Figuren: nach einer Komplettanalyse ohne Figuren kein Vorschlag mehr', () => {
+  assert.equal(computeNextSteps({ ...base, figurenCount: 0, analysisAt: '2026-05-30T09:40:00.000Z' }, open).length, 0);
+});
+
 test('Figuren: nur ohne Figuren, mit genug Text, erzählendes Buch, Recht vorhanden', () => {
   const d = { ...base, figurenCount: 0 };
   assert.equal(computeNextSteps(d, open)[0].kind, 'figuren');

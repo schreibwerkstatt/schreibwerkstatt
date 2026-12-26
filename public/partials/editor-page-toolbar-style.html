@@ -4,7 +4,9 @@
      app_users.style_marks, Event an editorStyleMarksCard) und Lesbarkeit je
      Absatz. Die Zahlen gelten für den ganzen Abschnitt und werden nur bei
      offenem Menü gerechnet (style-walk.js). Schalter lassen das Menü offen
-     (`.stop`), ein Eintrag zum Durchgehen schliesst es: weiter geht es im
+     (`.stop`), ebenso das Auge je Zeile: es blendet die Prüfung nur in diesem
+     Abschnitt aus (writing-aids.js#setHiddenInSection); die Zeile bleibt stehen,
+     damit sie dort wieder einblendet. Ein Eintrag zum Durchgehen schliesst es: weiter geht es im
      Popover an der Stelle. `@mousedown.prevent` hält den Caret, von dem aus
      der Durchgang beginnt. -->
 <span class="page-editor-toolbar__style" x-data="{ styleCounts: {} }">
@@ -20,29 +22,52 @@
     <template x-if="$store.shell.styleMarks.enabled || $store.shell.styleMarks.readability">
       <div role="group" :aria-label="t('styleMarks.walk.title')">
         <div class="context-menu-header" x-text="t('styleMarks.walk.title')"></div>
-        <template x-if="$store.shell.styleMarks.enabled">
-          <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" data-walk="all"
-                  :disabled="!styleCounts.all" @click="styleWalkStart('all')">
-            <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-down"/></svg>
-            <span x-text="t('styleMarks.walk.all')"></span>
-            <span class="count-badge" x-text="styleCounts.all || 0"></span>
-          </button>
+        <template x-if="$store.shell.styleMarks.enabled || styleHiddenHere('all')">
+          <div class="context-menu-row" role="none">
+            <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" data-walk="all"
+                    :disabled="!styleCounts.all" @click="styleWalkStart('all')">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-down"/></svg>
+              <span x-text="t('styleMarks.walk.all')"></span>
+              <span class="count-badge" x-text="styleCounts.all || 0"></span>
+            </button>
+            <button type="button" class="icon-btn icon-btn--ghost" role="menuitem" data-hide-here="all"
+                    @click.stop="toggleStyleHiddenHere('all')"
+                    :data-tip="t(styleHiddenHere('all') ? 'styleMarks.showAllHere' : 'styleMarks.hideAllHere')" :aria-label="t(styleHiddenHere('all') ? 'styleMarks.showAllHere' : 'styleMarks.hideAllHere')">
+              <svg class="icon" aria-hidden="true"><use :href="styleHiddenHere('all') ? '/icons.svg#eye-off' : '/icons.svg#eye'"/></svg>
+            </button>
+          </div>
         </template>
         <template x-for="k in styleWalkKinds()" :key="k">
-          <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" :data-walk="k"
-                  :disabled="!styleCounts[k]" @click="styleWalkStart(k)">
-            <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-down"/></svg>
-            <span x-text="t('styleMarks.kind.' + k)"></span>
-            <span class="count-badge" x-text="styleCounts[k] || 0"></span>
-          </button>
+          <div class="context-menu-row" role="none">
+            <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" :data-walk="k"
+                    :disabled="!styleCounts[k]" @click="styleWalkStart(k)">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-down"/></svg>
+              <span x-text="t('styleMarks.kind.' + k)"></span>
+              <span class="count-badge" x-text="styleCounts[k] || 0"></span>
+            </button>
+            <button type="button" class="icon-btn icon-btn--ghost" role="menuitem" :data-hide-here="k"
+                    :disabled="styleHiddenHere('all')"
+                    @click.stop="toggleStyleHiddenHere(k)"
+                    :data-tip="t(styleHiddenHere(k) ? 'styleMarks.showHere' : 'styleMarks.hideHere', { kind: t('styleMarks.kind.' + k) })" :aria-label="t(styleHiddenHere(k) ? 'styleMarks.showHere' : 'styleMarks.hideHere', { kind: t('styleMarks.kind.' + k) })">
+              <svg class="icon" aria-hidden="true"><use :href="styleHiddenHere(k) ? '/icons.svg#eye-off' : '/icons.svg#eye'"/></svg>
+            </button>
+          </div>
         </template>
         <template x-if="$store.shell.styleMarks.readability">
-          <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" data-walk="weak-paragraph"
-                  :disabled="!styleCounts.paragraphs" @click="styleWalkParagraph()">
-            <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-down"/></svg>
-            <span x-text="t('styleMarks.walk.paragraphs')"></span>
-            <span class="count-badge" x-text="styleCounts.paragraphs || 0"></span>
-          </button>
+          <div class="context-menu-row" role="none">
+            <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" data-walk="weak-paragraph"
+                    :disabled="!styleCounts.paragraphs" @click="styleWalkParagraph()">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-down"/></svg>
+              <span x-text="t('styleMarks.walk.paragraphs')"></span>
+              <span class="count-badge" x-text="styleCounts.paragraphs || 0"></span>
+            </button>
+            <button type="button" class="icon-btn icon-btn--ghost" role="menuitem" data-hide-here="readability"
+                    :disabled="styleHiddenHere('all')"
+                    @click.stop="toggleStyleHiddenHere('readability')"
+                    :data-tip="t(styleHiddenHere('readability') ? 'styleMarks.showHere' : 'styleMarks.hideHere', { kind: t('readability.menu') })" :aria-label="t(styleHiddenHere('readability') ? 'styleMarks.showHere' : 'styleMarks.hideHere', { kind: t('readability.menu') })">
+              <svg class="icon" aria-hidden="true"><use :href="styleHiddenHere('readability') ? '/icons.svg#eye-off' : '/icons.svg#eye'"/></svg>
+            </button>
+          </div>
         </template>
         <div class="context-menu-sep" role="separator"></div>
       </div>

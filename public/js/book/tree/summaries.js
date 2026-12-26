@@ -49,6 +49,12 @@ export const treeSummariesMethods = {
     return s.stale ? this.t('tree.summaryStale', { text: s.inhalt }) : s.inhalt;
   },
 
+  /** Gibt es im gewählten Buch überhaupt eine Angabe? (Ansichts-Schalter im Organizer) */
+  hasPageSummaries() {
+    return this._pageSummariesBook === this.$store.nav.selectedBookId
+      && Object.values(this.pageSummaries).some(s => s?.inhalt);
+  },
+
   /** Tooltip am Namen — entfällt, wenn die Unterzeile die Angabe schon zeigt. */
   pageSummaryTip(pageId) {
     if (this.treeShowSummaries) return null;

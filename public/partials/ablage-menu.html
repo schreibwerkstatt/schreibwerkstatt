@@ -14,6 +14,12 @@
         <span x-text="$app.t('ablage.insert')"></span>
       </button>
       <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+              @mousedown.prevent
+              @click="ablageCopy(actionMenuTarget)">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#copy"/></svg>
+        <span x-text="$app.t('common.copy')"></span>
+      </button>
+      <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
               x-show="ablageCanEdit()"
               @click="ablageStartNote(actionMenuTarget)">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>

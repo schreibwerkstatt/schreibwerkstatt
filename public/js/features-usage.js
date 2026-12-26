@@ -237,6 +237,7 @@ export const featuresUsageMethods = {
   },
 
   _bumpRecentFeatureKey(key) {
+    this.$store.hints?.markCardUsed(key); // Feature-Tipps für schon Genutztes entfallen
     const cur = Array.isArray(this.recentFeatureKeys) ? this.recentFeatureKeys.slice() : [];
     const idx = cur.indexOf(key);
     if (idx !== -1) cur.splice(idx, 1);

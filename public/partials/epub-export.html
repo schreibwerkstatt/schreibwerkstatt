@@ -6,7 +6,8 @@
   Pattern-Konformität (DESIGN.md): Combobox statt <select>, .card-form-row,
   .card-header > .card-actions, .card-status / .card-form-saved / .card-form-error.
 -->
-<div class="card card--epubexport epub-export-card" x-data="epubExportCard" x-show="$app.showEpubExportCard" x-cloak @keydown="$editKeys($event, { save: () => !saving && savePublication() })">
+<div class="card card--epubexport epub-export-card" x-data="epubExportCard" x-show="$app.showEpubExportCard" x-cloak x-unsaved="{ key: () => canEditPublication() && pubLoaded && pub, draft: () => pub, ask: true, save: () => savePublication(), cancel: () => loadPublication(), busy: () => saving }"
+     @keydown="$editKeys($event, { save: () => !saving && savePublication() })">
   <div class="card-header">
     <span class="card-title" x-text="$app.t('epubExport.title')"></span>
     <div class="card-actions">

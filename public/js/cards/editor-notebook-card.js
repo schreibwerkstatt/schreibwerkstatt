@@ -25,7 +25,7 @@ export function registerEditorNotebookCard() {
     // Reaktivitäts-Zähler für notebookCanUndo/-Redo (onChange des Kerns) —
     // der Stack selbst lebt in einer Closure, die Alpine nicht sieht.
     _historyRev: 0,
-    // «In Ablage verschieben» läuft (edit/stash.js) — kein zweiter Klick.
+    // «In Ablage verschieben/kopieren» läuft (edit/stash.js) — kein zweiter Klick.
     _stashBusy: false,
     // Steuerzeichen-Overlay (Soft-Break-Marken ↵): Listener-/Observer-Handles
     // (siehe editor/notebook/format-marks.js).

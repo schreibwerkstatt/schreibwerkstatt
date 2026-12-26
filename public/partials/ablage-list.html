@@ -20,7 +20,14 @@
   <template x-for="entry in ablageEntries" :key="entry.id">
     <li class="ablage-item">
       <div class="ablage-item-body" @contextmenu="openAblageMenu($event, entry)" x-long-press>
-        <div class="ablage-item-head">
+        <div class="ablage-item-head drag-grip-host">
+          <template x-if="host === 'notebook' && ablageCanEdit()">
+            <span class="drag-grip ablage-item-grip" role="img" draggable="true"
+                  @pointerenter="ablagePrefetch(entry)" @dragstart="ablageGripStart($event, entry)"
+                  :data-tip="$app.t('ablage.dragHint')" :aria-label="$app.t('ablage.dragHint')">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#grip-vertical"/></svg>
+            </span>
+          </template>
           <template x-if="entry.page_id">
             <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: entry.page_id, label: entry.page_name || undefined }"></button>
           </template>
@@ -38,6 +45,7 @@
         <p class="ablage-item-note" x-show="entry.note && ablageNoteId !== entry.id" x-text="entry.note"></p>
         <template x-if="ablageNoteId === entry.id">
           <div class="ablage-note-edit"
+               x-unsaved="{ key: () => ablageNoteId, draft: () => ablageNoteDraft, save: () => ablageCommitNote(), cancel: () => ablageCancelNote(), busy: () => ablageNoteBusy }"
                @keydown="$editKeys($event, { save: () => ablageCommitNote(), cancel: () => ablageCancelNote() })"
                @click.outside="ablageNoteId === entry.id && ablageCommitNote()">
             <textarea class="ablage-note-input" rows="2" x-model="ablageNoteDraft" :maxlength="ablageNoteMax"
@@ -55,6 +63,13 @@
           <span x-show="entry.user_email" x-user-chip="entry.user_email"></span>
           <span class="ablage-item-meta" x-text="ablageDate(entry) + ', ' + $app.tn('ablage.chars', entry.chars)"></span>
           <span class="badge badge--sm badge-ok" x-show="entry.inserted_at" x-text="$app.t('ablage.inserted')" :data-tip="ablageInsertedLabel(entry)"></span>
+          <button type="button" class="icon-btn icon-btn--ghost ablage-item-copy"
+                  @mousedown.prevent
+                  @pointerenter="ablagePrefetch(entry)"
+                  @click="ablageCopy(entry)"
+                  :data-tip="$app.t('ablage.copyTitle')" :aria-label="$app.t('ablage.copyTitle')">
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#copy"/></svg>
+          </button>
           <!-- mousedown.prevent: Caret bzw. Markierung bleiben im Editor, dort wird eingefügt. -->
           <button type="button" class="btn-compact ablage-item-insert"
                   x-show="ablageCanEdit()"

@@ -226,4 +226,20 @@ function writeStamp(name, fp) {
   fs.writeFileSync(stampFile(name), JSON.stringify({ fingerprint: fp, at: new Date().toISOString() }) + '\n');
 }
 
-module.exports = { ROOT, MODULES, listModuleFiles, moduleOf, fingerprint, readStamp, writeStamp, stampFile };
+// Fingerabdruck jedes Moduls vor einem Gesamtlauf (test:ci --stable) …
+const fingerprints = () => Object.fromEntries(Object.keys(MODULES).map((n) => [n, fingerprint(n)]));
+
+/** … und danach: stempelt, was waehrend des Laufs gleich blieb. */
+function stampUnchanged(before) {
+  _allFiles = null; // neue Dateien waehrend des Laufs mitsehen
+  for (const [name, fp] of Object.entries(before)) {
+    if (fingerprint(name) === fp) {
+      writeStamp(name, fp);
+      console.log(`[stable] ${MODULES[name].title}: gestempelt.`);
+    } else {
+      console.log(`[stable] ${MODULES[name].title}: Dateien waehrend des Laufs geaendert — kein Stempel, npm run test:${name}.`);
+    }
+  }
+}
+
+module.exports = { fingerprints, stampUnchanged, ROOT, MODULES, listModuleFiles, moduleOf, fingerprint, readStamp, writeStamp, stampFile };

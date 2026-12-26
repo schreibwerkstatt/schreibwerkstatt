@@ -126,7 +126,7 @@
           </template>
           <span class="badge badge--sm badge-neutral" x-show="hit.archived" x-text="$app.t('search.archived')"></span>
           <span class="badge badge--sm badge-neutral" x-show="hit.viaSummary" x-text="$app.t('search.viaSummary')" :data-tip="$app.t('search.viaSummaryTip')"></span>
-          <span x-semantic-feedback="hit.feedback"></span>
+          <span class="search-hit-feedback" x-semantic-feedback="hit.feedback"></span>
         </div>
         <div class="search-hit-snippet" :class="{ 'search-hit-snippet--summary': hit.viaSummary }" x-show="hit.snippet" x-html="hit.snippet"></div>
         <div class="search-hit-summary" x-show="hit.inhalt">

@@ -13,6 +13,7 @@
      Prosatextfeldern Pflicht"). -->
 <dialog class="dialog-shell table-dialog" x-ref="tableDlg" @close="onTableDialogClose()"
         x-dialog-dismiss="requestDialogClose('table')"
+        x-unsaved="{ dirty: () => _dialogDirty('table'), cancel: () => $refs.tableDlg?.close() }"
         @keydown="$editKeys($event, { save: () => tableSaveShortcut() })">
   <div class="dialog-shell__inner">
     <div class="dialog-shell__head">

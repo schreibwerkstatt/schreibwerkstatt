@@ -130,13 +130,6 @@ export function registerPdfExportCard() {
             this._setCoverPub(null, null);
           });
         },
-        // Reload/Tab-Close mit ungespeichertem Profil: nativer Prompt (appConfirm
-        // geht in beforeunload nicht — Browser blockiert Modals dort).
-        extraListeners: [{ type: 'beforeunload', handler: (e) => {
-          if (!this.anyDirty()) return;
-          e.preventDefault();
-          e.returnValue = '';
-        } }],
         // Sprung auf einen Reiter (Command-Palette). Ein Experten-Reiter schaltet
         // nur für diese Sitzung in den Experten-Modus; die gemerkte Wahl bleibt.
         tabRequest: { key: CARD_REQUEST.PDF_EXPORT_TAB, apply: (tab) => this._applyTab(tab), current: () => this.activeTab },

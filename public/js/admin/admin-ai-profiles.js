@@ -8,6 +8,7 @@
 // vorbelegtes Feld waere beim Speichern eine Kopie, die spaeter nicht mehr
 // mitzieht, wenn der Admin die Instanz-Einstellung aendert.
 
+import { afterUnsaved } from '../unsaved.js';
 import { fetchJson, sendJson } from '../utils.js';
 import { tFetchError, tRaw, tnRaw } from '../i18n.js';
 import { AI_PROFILE_TEMPLATES, aiProfileTemplate } from './ai-profile-templates.js';
@@ -88,35 +89,39 @@ export const adminAiProfilesMethods = {
   },
 
   adminProfilesEdit(profile) {
-    // `api_key` bleibt leer: der Klartext verlaesst den Server nie. Leer lassen =
-    // gespeicherten Key behalten (die Route setzt `__unchanged__`), etwas eintippen
-    // = ersetzen.
-    this.adminProfilesForm = {
-      ...EMPTY_PROFILE,
-      ...profile,
-      api_key: '',
-      temperature: profile.temperature ?? '',
-      context_window: profile.context_window ?? '',
-      max_tokens_out: profile.max_tokens_out ?? '',
-      repeat_penalty: profile.repeat_penalty ?? '',
-      max_parallel: profile.max_parallel ?? '',
-      // Dreiwertig als STRING, weil die Combobox Strings liefert: '' = global,
-      // 'true'/'false' = ausdruecklich gesetzt. Ein Boolean hier wuerde beim
-      // Bearbeiten nie auf eine Option matchen und stumm auf „global" zurueckfallen.
-      cloud: profile.cloud === null || profile.cloud === undefined ? '' : String(profile.cloud),
-      think: profile.think === null || profile.think === undefined ? '' : String(profile.think),
-      model: profile.model || '',
-      host: profile.host || '',
-      notes: profile.notes || '',
-      tiers: _tierForm(profile.tiers),
-    };
-    this.adminProfilesEditing = true;
+    return afterUnsaved(() => {
+      // `api_key` bleibt leer: der Klartext verlaesst den Server nie. Leer lassen =
+      // gespeicherten Key behalten (die Route setzt `__unchanged__`), etwas eintippen
+      // = ersetzen.
+      this.adminProfilesForm = {
+        ...EMPTY_PROFILE,
+        ...profile,
+        api_key: '',
+        temperature: profile.temperature ?? '',
+        context_window: profile.context_window ?? '',
+        max_tokens_out: profile.max_tokens_out ?? '',
+        repeat_penalty: profile.repeat_penalty ?? '',
+        max_parallel: profile.max_parallel ?? '',
+        // Dreiwertig als STRING, weil die Combobox Strings liefert: '' = global,
+        // 'true'/'false' = ausdruecklich gesetzt. Ein Boolean hier wuerde beim
+        // Bearbeiten nie auf eine Option matchen und stumm auf „global" zurueckfallen.
+        cloud: profile.cloud === null || profile.cloud === undefined ? '' : String(profile.cloud),
+        think: profile.think === null || profile.think === undefined ? '' : String(profile.think),
+        model: profile.model || '',
+        host: profile.host || '',
+        notes: profile.notes || '',
+        tiers: _tierForm(profile.tiers),
+      };
+      this.adminProfilesEditing = true;
+    });
   },
 
   adminProfilesCreate() {
-    this.adminProfilesForm = this.adminProfilesNew();
-    this.adminProfilesTemplateId = '';
-    this.adminProfilesEditing = true;
+    return afterUnsaved(() => {
+      this.adminProfilesForm = this.adminProfilesNew();
+      this.adminProfilesTemplateId = '';
+      this.adminProfilesEditing = true;
+    });
   },
 
   // Vorlage beim Anlegen (ai-profile-templates.js): setzt das Formular neu auf die

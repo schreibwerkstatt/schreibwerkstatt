@@ -146,7 +146,9 @@ sich damit den Login-Pfad.
 **Why eine Sequenz:** drei Kopien würden bei jeder Änderung am Fehler-Handling
 auseinanderlaufen, und die Stelle, an der das auffällt, ist die, an der es zu
 spät ist. Nur die Prüfung der Zugangsdaten ist pro Pfad verschieden; sie wird
-als `authenticate`-Funktion hineingereicht.
+als `authenticate`-Funktion hineingereicht. Der Demo-Zugang kann sie mit
+`DEMO_OPEN_LOGIN=true` überspringen (Start per Klick):
+[demo-hosting.md](demo-hosting.md#demo-zugang-store-reviews-testinstanz).
 
 ## Audit-Spur
 

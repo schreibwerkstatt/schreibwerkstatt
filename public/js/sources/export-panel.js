@@ -13,6 +13,7 @@
 // „Nur belegte" ist buch-skopiert (cite_count der Buchliste) und gilt darum
 // nur mit gewaehlten Buechern.
 
+import { settleUnsaved, unsavedBlocks } from '../unsaved.js';
 import { fetchJson, downloadBlob } from '../utils.js';
 import { CITATION_STYLES } from './format.js';
 import { exportSources, exportFileMeta, EXPORT_FORMATS, STYLED_FORMATS } from './export.js';
@@ -28,6 +29,7 @@ function _slug(s) {
 export const sourcesExportMethods = {
   async toggleSourceExport() {
     if (this.srcExportOpen) { this.closeSourceExport(); return; }
+    if (unsavedBlocks() && !(await settleUnsaved())) return;
     this.cancelSourceEdit();
     this.closeSourceCitations();
     this.closeSourcePicker();

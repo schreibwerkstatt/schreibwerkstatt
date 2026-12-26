@@ -17,7 +17,7 @@ const express = require('express');
 const { tServer } = require('../lib/i18n-server');
 const {
   render, escHtml, toInlineJson, pageLang, demoUrl, appName, seoLinks, breadcrumbLd,
-  langSwitchVars, setPublicPageHeaders, headMetaHtml, ogImageUrl, publicHeaderHtml, publicFooterHtml,
+  langSwitchVars, setPublicPageHeaders, headMetaHtml, ogImageUrl, publicTopbarHtml, publicHeaderHtml, publicFooterHtml,
 } = require('../lib/public-render');
 
 const router = express.Router();
@@ -93,6 +93,7 @@ function _renderFeatures(req, res) {
     noindex: !seo.canonical,
     ...seo,
     ...langSwitch,
+    topbarHtml: publicTopbarHtml({ lang, ...langSwitch }),
     headerHtml: publicHeaderHtml({ lang, h1, intro: t('publicFeatures.intro') }),
     footerHtml: publicFooterHtml({ lang, current: FEATURES_PATH, ...langSwitch }),
     title,

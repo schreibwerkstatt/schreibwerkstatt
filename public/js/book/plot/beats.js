@@ -133,7 +133,11 @@ export const beatsMethods = {
     if (this.editingBeatId != null) {
       const prev = (this.beats || []).find(b => b.id === this.editingBeatId);
       if (prev) {
-        const ok = await this.commitEditBeat(prev);
+        // Der Permalink wechselt direkt von Beat zu Beat: ohne den Merker nullte
+        // das Schliessen ihn dazwischen und legte einen Verlaufsschritt an.
+        this._beatSwitching = true;
+        let ok;
+        try { ok = await this.commitEditBeat(prev); } finally { this._beatSwitching = false; }
         if (ok === false) return false;
       } else {
         this.cancelEditBeat();
@@ -159,7 +163,10 @@ export const beatsMethods = {
     };
     return true;
   },
-  cancelEditBeat() { this.editingBeatId = null; if (window.Alpine) window.Alpine.store('nav').plotBeatId = null; },
+  cancelEditBeat() {
+    this.editingBeatId = null;
+    if (window.Alpine && !this._beatSwitching) window.Alpine.store('nav').plotBeatId = null;
+  },
 
   // Zahl der gesetzten Einordnungs-Felder im Entwurf (Kapitel, Zeit, Figuren,
   // Schauplaetze, Motive) — Badge am zugeklappten „Einordnung"-Toggle.
@@ -182,20 +189,38 @@ export const beatsMethods = {
   // Deep-Link-Ziel öffnen: Beat suchen → Edit + zentriert ins Bild. Noch nicht
   // geladenes Board → ID merken, loadBoard() ruft uns danach mit fromLoad erneut
   // auf. Fehlt die ID auch im frisch geladenen Board (gelöscht, fremder Link),
-  // wird sie verworfen statt endlos neu geparkt.
+  // wird sie verworfen statt endlos neu geparkt. Ohne ID (Zurück auf das Board)
+  // schliesst der offene Beat; ungespeicherte Eingaben hat der Hash-Router da
+  // schon geklärt (unsaved.js).
   _focusBeatById(rawId, { fromLoad = false } = {}) {
+    if (rawId == null) {
+      this._pendingFocusBeatId = null;
+      if (this.editingBeatId != null) this.cancelEditBeat();
+      return;
+    }
     const id = parseInt(rawId);
     if (!Number.isInteger(id)) return;
+    // Der Router hat die ID schon in den Store gelegt: zurück auf den Beat, der
+    // wirklich offen ist.
+    const restoreNav = () => {
+      const nav = window.Alpine?.store('nav');
+      if (nav && String(nav.plotBeatId) === String(id)) nav.plotBeatId = this.editingBeatId ?? null;
+    };
     const beat = (this.beats || []).find(b => b.id === id);
     if (!beat) {
-      if (!fromLoad) { this._pendingFocusBeatId = id; return; }
-      const nav = window.Alpine?.store('nav');
-      if (nav && nav.plotBeatId === id) nav.plotBeatId = null;
+      if (!fromLoad) {
+        this._pendingFocusBeatId = id;
+        // Board steht schon: frisch laden, sonst bliebe die ID geparkt.
+        if (!this.loading) this.loadBoard();
+        return;
+      }
+      restoreNav();
+      window.__app?._hashEntryGone?.('plot', id);
       return;
     }
     // Über denselben Weg wie jeder Sprung von aussen: Filter/Faltung/Archiv
     // aufmachen, dann öffnen (board-ui.js#openBeatFromOutside).
-    this.openBeatFromOutside(beat);
+    Promise.resolve(this.openBeatFromOutside(beat)).then((ok) => { if (ok === false) restoreNav(); });
   },
 
   intensitaetScale() { return [1, 2, 3, 4, 5]; },
@@ -291,7 +316,7 @@ export const beatsMethods = {
     const close = () => {
       if (this.editingBeatId !== beat.id) return;
       this.editingBeatId = null;
-      if (window.Alpine) window.Alpine.store('nav').plotBeatId = null;
+      if (window.Alpine && !this._beatSwitching) window.Alpine.store('nav').plotBeatId = null;
     };
     // Dirty-Check: nichts geändert → kein PATCH, kein Undo-Record, nur schliessen.
     if (beatFieldsEqual(before, after)) { close(); this.errorMessage = ''; return true; }

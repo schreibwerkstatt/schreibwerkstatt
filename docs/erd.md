@@ -1,6 +1,6 @@
 # ERD — schreibwerkstatt
 
-Stand: Schema-Version 421, 212 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
+Stand: Schema-Version 422, 213 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
 
 Quelle: Squashed-Schema-Snapshot in [db/squashed-schema.js](../db/squashed-schema.js) (regeneriert via `npm run squash:regen`) + [db/migrations.js](../db/migrations.js). Drift gegen die Legacy-Migration-Kette ist durch [tests/unit/squash-drift.test.mjs](../tests/unit/squash-drift.test.mjs) gegated. Mermaid-Diagramme — in VSCode mit „Markdown Preview Mermaid Support" (oder GitHub) direkt sichtbar.
 
@@ -204,6 +204,7 @@ erDiagram
   pages ||--|| page_locks            : locked
   pages ||--o{ page_images           : "embedded images"
   pages ||--o{ page_revisions        : has
+  pages ||--o{ page_style_hidden     : "checks hidden"
   books ||--o{ page_revisions        : has
   books ||--o{ book_stash            : stashes
   pages |o--o{ book_stash            : "cut from"
@@ -240,6 +241,7 @@ erDiagram
   app_users ||--o{ finetune_exports  : exports
   app_users ||--o{ book_shelf        : "pins/archives"
   app_users ||--o{ komplett_scope    : "chooses run scope"
+  app_users ||--o{ page_style_hidden : "hides checks"
   app_users ||--|| author_profile    : "own style profile"
   app_users ||--o{ ai_proposals      : "open AI suggestion"
   app_users ||--o{ page_locks        : holds
@@ -2245,6 +2247,12 @@ erDiagram
     TEXT    last_opened_at "NULL = nie offen gehabt; groesster Stempel = Startbuch"
     TEXT    updated_at
     TEXT    writing_aids   "JSON Schreibhilfen je Buch; NULL = wie global"
+  }
+  page_style_hidden {
+    INTEGER page_id    PK,FK "pages(page_id) CASCADE"
+    TEXT    user_email PK,FK "app_users(email) CASCADE"
+    TEXT    kind       PK "all | filler | weak | long | repeat | readability"
+    TEXT    created_at
   }
   komplett_scope {
     INTEGER book_id    PK,FK "books(book_id) CASCADE"

@@ -1,6 +1,6 @@
 @layer components {
 /* === Ablage (docs/ablage.md) ================================================
-   Zwischenablage je Buch für ausgeschnittene Passagen. Zwei Wirte, eine Liste:
+   Zwischenablage je Buch für aufgehobene Passagen. Zwei Wirte, eine Liste:
    Leiste neben dem Notebook-Editor (`.card--ablage.aside-split-aside`, Höhe
    aus layout/aside-split.css) und Panel in der rechten Spalte des Bucheditors
    (`.book-editor-ablage`, Mutex mit der Kommentar-Leiste). Die Liste selbst
@@ -33,9 +33,21 @@
 .ablage-item-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-sm);
+  --drag-grip-host-gap: var(--space-sm);
+  gap: var(--drag-grip-host-gap);
   min-width: 0;
+}
+.ablage-item-menu { margin-inline-start: auto; }
+
+/* Griff zum Ziehen in den Text; ohne Maus bleiben «Einfügen» und «Kopieren». */
+@media (hover: none) {
+  .ablage-item-head .ablage-item-grip { display: none; }
+}
+
+/* Gezogener Text über der Leiste: loslassen legt eine Kopie ab. */
+.card--ablage.ablage-drop-over {
+  outline: 2px dashed var(--card-accent, var(--color-accent));
+  outline-offset: -2px;
 }
 
 /* Anriss: Klartext (x-text), Absätze als Zeilenumbruch, höchstens vier Zeilen. */
@@ -91,7 +103,7 @@
   font-size: var(--font-size-xs);
   color: var(--color-subtle);
 }
-.ablage-item-insert { margin-inline-start: auto; }
+.ablage-item-copy { margin-inline-start: auto; }
 
 /* --- Bucheditor: Panel als dritte Rasterspalte ---------------------------
    Gleiche Spaltenbreite wie die Kommentar-Leiste (--book-editor-rail-w aus

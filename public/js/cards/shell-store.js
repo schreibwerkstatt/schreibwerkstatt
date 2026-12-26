@@ -58,6 +58,9 @@
 //                   geschrieben aus den Benutzereinstellungen und dem Toolbar-Menü).
 //   writingAids     — Übersteuerung des offenen Buchs für diesen User
 //                   (book_shelf.writing_aids, {} = alles wie global).
+//   sectionHidden   — je Abschnitt ausgeblendete Stilprüfungen im offenen Buch
+//                   ({ [pageId]: kind[] }, page_style_hidden); gelesen über
+//                   writing-aids.js#sectionStyleMarks.
 //   promptConfig    — Prompt-Config-Rohdaten (/config); Quelle für configurePrompts().
 
 import { normalizeStyleMarkPrefs } from '../shared/style-analysis.js';
@@ -84,6 +87,7 @@ export function registerShellStore() {
     nameAutocompleteGlobal: false,
     styleMarksGlobal: normalizeStyleMarkPrefs(null),
     writingAids: {},
+    sectionHidden: {},
     // Grundformen, die im offenen Buch nicht als Wiederholung markiert werden
     // (shared/writing-aids.js#repeatIgnore); gesetzt nur von applyWritingAids().
     styleRepeatIgnore: [],

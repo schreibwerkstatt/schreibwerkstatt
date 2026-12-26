@@ -204,7 +204,7 @@ export const treeBuildMethods = {
   // nachbauen, und ein Fehler darin gaebe fremde Daten heraus. Die elf laufen
   // parallel, kosten also eine Roundtrip-Latenz, nicht elf.
   //
-  // Jeder Endpunkt faellt einzeln auf `{}` zurueck — auch Stats und Ages: ein
+  // Jeder Endpunkt faellt einzeln auf `{}` (Ages: `null`) zurueck: ein
   // einzelner Fehlschlag darf weder den Baum noch die uebrigen Plaketten kosten
   // (in einem gemeinsamen Promise.all-Reject gingen alle verloren).
   async _loadSidebarBadges(bookId, signal) {
@@ -217,7 +217,7 @@ export const treeBuildMethods = {
       pageStatusRes,
     ] = await Promise.all([
       fetchJson('/history/page-stats/' + bookId, { signal }).catch(() => ({})),
-      fetchJson('/history/page-ages/' + bookId, { signal }).catch(() => ({})),
+      fetchJson('/history/page-ages/' + bookId, { signal }).catch(() => null),
       fetchJson('/ideen/counts?book_id=' + bookId, { signal }).catch(() => ({})),
       fetchJson('/ideen/counts?book_id=' + bookId + '&kind=chapter', { signal }).catch(() => ({})),
       fetchJson('/research/page-counts?book_id=' + bookId, { signal }).catch(() => ({})),
@@ -232,7 +232,9 @@ export const treeBuildMethods = {
     // mit leeren Maps, die nicht ueber das neue Buch geschrieben werden duerfen.
     if (signal?.aborted || !isSelectedBook(bookId)) return;
 
-    this.pageLastChecked = ageMap || {};
+    // Fehlschlag: bisherigen Stand behalten (null = unbekannt, der Tipp
+    // «Abschnitt lektorieren» in editor-body-view.html bleibt dann weg).
+    if (ageMap) this.pageLastChecked = ageMap;
     const badges = this.$store.badges;
     badges.ideenCounts = ideenMap || {};
     badges.chapterIdeenCounts = chapterIdeenMap || {};

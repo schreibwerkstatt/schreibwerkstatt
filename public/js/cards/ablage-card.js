@@ -6,12 +6,15 @@
 //   host 'bookEditor' — Panel in der Bucheditor-Karte (partials/book-editor.html,
 //                       `ablageOpen` der Karte, rechte Spalte statt Kommentaren)
 // Liste, Laden, Suche, Notiz, Live-Abgleich, Löschen: ablage/ablage-list.js.
+// Kopieren, Einfügen in die Leiste und Ziehen: ablage/ablage-dnd.js.
 // Hier nur der Adapter auf den jeweiligen Editor — ob und wie an der
 // Cursor-Position eingefügt wird. Einfügen: HTML holen (die Liste trägt keins),
 // über den Host einfügen, danach den Vermerk «eingefügt» setzen. Der Focus-Editor hat keine Ablage (stabilisiert; im
 // Fokusmodus ist die Leiste ausgeblendet).
 
 import { ablageListState, ablageListMethods } from '../ablage/ablage-list.js';
+import { ablageDndState, ablageDndMethods } from '../ablage/ablage-dnd.js';
+import { installPassageTransfer } from '../ablage/ablage-transfer.js';
 import { selectedBookId } from './book-guard.js';
 import { stashNeedsNotebook } from '../ablage/ablage-text.js';
 import { actionMenuState, actionMenuMethods } from '../action-menu.js';
@@ -47,15 +50,18 @@ const HOSTS = {
 
 export function registerAblageCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
+  installPassageTransfer();
   window.Alpine.data('ablageList', ({ host = 'notebook' } = {}) => ({
     host,
     ...ablageListState(),
+    ...ablageDndState(),
     ...actionMenuState(),
     _abortCtrl: null,
 
     init() {
       this._abortCtrl = new AbortController();
       this._ablageListen(this._abortCtrl.signal);
+      if (this.host === 'notebook') this._ablageListenPaste(this.$el, this._abortCtrl.signal);
     },
     destroy() {
       this._abortCtrl?.abort();
@@ -63,6 +69,7 @@ export function registerAblageCard() {
     },
 
     ...ablageListMethods,
+    ...ablageDndMethods,
     ...actionMenuMethods,
 
     ablageCanEdit() {
@@ -89,6 +96,7 @@ export function registerAblageCard() {
       }
     },
     openAblageMenu(event, entry) {
+      this.ablagePrefetch(entry);
       this.openActionMenu(event, 'ablage:' + entry.id, entry, { closeOn: [EVT.BOOK_CHANGED] });
     },
   }));

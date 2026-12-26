@@ -80,7 +80,7 @@ const NICHT_IM_BUNDLE = {
 
   book_snapshots: 'verlauf', page_revisions: 'verlauf', page_editorial_status_events: 'verlauf',
 
-  komplett_scope: 'praeferenz', book_shelf: 'praeferenz', motif_graph_layout: 'praeferenz',
+  komplett_scope: 'praeferenz', book_shelf: 'praeferenz', page_style_hidden: 'praeferenz', motif_graph_layout: 'praeferenz',
 };
 
 /** Tabellen mit FK-Kette zu `books` (transitiv), aus dem End-Schema. */

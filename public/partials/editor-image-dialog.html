@@ -15,6 +15,7 @@
      keine Schicht prüft (harte Regel „LanguageTool auf Prosatextfeldern"). -->
 <dialog class="dialog-shell image-dialog" x-ref="imageDlg" @close="onImageDialogClose()"
         x-dialog-dismiss="requestDialogClose('image')"
+        x-unsaved="{ dirty: () => _dialogDirty('image'), cancel: () => $refs.imageDlg?.close() }"
         @keydown="$editKeys($event, { save: () => applyImageMeta() })">
   <div class="dialog-shell__inner">
     <div class="dialog-shell__head">

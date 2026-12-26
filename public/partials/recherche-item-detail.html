@@ -84,6 +84,7 @@
        entsteht erst beim Bearbeiten, nicht bei jedem Aufklappen zum Lesen. -->
   <template x-if="detailEditing">
   <div class="recherche-form"
+       x-unsaved="{ key: () => detailEditing && detailItemId, draft: () => draft, save: () => saveEdit(item), cancel: () => cancelEdit(), busy: () => busy }"
        @keydown="$editKeys($event, { save: () => saveEdit(item), cancel: () => cancelEdit() })">
     <!-- @include recherche-form-fields -->
     <!-- Fehler beim Speichern IM Formular, nicht in der Kartenzeile oben. -->

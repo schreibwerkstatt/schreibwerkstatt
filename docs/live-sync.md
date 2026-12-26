@@ -51,7 +51,7 @@ Heute-Ring (samt Wochenbalken und Serie), Sidebar-Plaketten und Σ-Zeile rechnen
 - **Netzfehler:** jeder Nachlader behält bei einem gescheiterten Read die bisherige Map — Plaketten verschwinden nicht auf wackligem Netz. Bucheditor-Blöcke bleiben bei Fehlern unverändert.
 - **Reconnect / Tab-Rückkehr ohne Stream:** einmal alle Bereiche nachholen, gedrosselt auf höchstens alle 30 s (`RESYNC_MIN_MS`) — eine flatternde Verbindung löst keine Request-Lawine aus.
 - **Tab → Tab:** jeder Save in Tab A (auch Autosave) lässt Tab B die offene Seite neu lesen bzw. einen Hinweis zeigen, wie bei einem anderen Gerät. Löscht Tab A einen Abschnitt (`page-deleted`), läuft das in Tab B wie ein fremdes Löschen durch `_applyCollabChanges`: ein dort offener Notebook-Edit wird abgebaut, sein Entwurf wandert in die Sicherung `:orphan` (Dialog «Nicht gespeichert»), der Bucheditor bekommt `EVT.PAGE_REMOTE_CHANGED` mit `kind: 'delete'`.
-- **Ohne Stream** (Proxy, alter Browser): Manuskript über die bestehenden Polls, Meta nur bei Tab-Rückkehr.
+- **Ohne Stream** (Proxy, alter Browser): Manuskript über die bestehenden Polls, Meta nur bei Tab-Rückkehr; die Karte «Geteilte Links» pollt dann alle 5 s ([share-link.md](share-link.md)).
 
 Native Clients halten keinen Stream; ihre Writes erreichen offene Browser trotzdem, weil sie durch dieselben Routen laufen ([clients.md](clients.md)).
 

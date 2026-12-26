@@ -87,7 +87,8 @@ router.get('/login', (req, res) => {
   if (hasDemo) {
     // Demo-Adresse vorbefuellen: sie ist kein Geheimnis (steht in den
     // Store-Reviewer-Notes) und ein Tippfehler des Reviewers kostet einen
-    // Rejection-Zyklus. Das Passwort wird nie vorbefuellt.
+    // Rejection-Zyklus. Das Passwort wird nie vorbefuellt. Mit
+    // DEMO_OPEN_LOGIN entfallen beide Felder, der Knopf meldet direkt an.
     blocks.push(pwForm({
       t,
       id: 'demo-form',
@@ -98,6 +99,8 @@ router.get('/login', (req, res) => {
       emailLabel: t('auth.login.demoEmail'),
       submitLabel: t('auth.login.demoSubmit'),
       emailValue: demoUser.demoEmail(),
+      open: demoUser.isOpen(),
+      invalidMsg: demoUser.isOpen() ? t('auth.login.demoErr') : undefined,
     }));
   }
 
@@ -187,16 +190,25 @@ router.post('/auth/admin-login', express.json(), credentialLogin({
 // Gleiche Haertung wie der Admin-Pfad (geteilte Factory + geteilter
 // Rate-Limit-Bucket), aber ohne Admin-Rechte. Details + Betriebsregeln:
 // lib/demo-user.js.
+const demoCredentials = envAuthenticator({
+  envEmailKey: 'DEMO_EMAIL',
+  envPasswordKey: 'DEMO_PASSWORD',
+  ensureUser: () => demoUser.ensureDemoUser(),
+});
 router.post('/auth/demo-login', express.json(), credentialLogin({
   disabledCode: 'DEMO_LOGIN_DISABLED',
   isEnabled: () => demoUser.isEnabled(),
   method: 'demo',
   logLabel: 'Demo-Login',
-  authenticate: envAuthenticator({
-    envEmailKey: 'DEMO_EMAIL',
-    envPasswordKey: 'DEMO_PASSWORD',
-    ensureUser: () => demoUser.ensureDemoUser(),
-  }),
+  authenticate: async (input) => {
+    // Start per Klick: `open` muss ausdruecklich im JSON-Body stehen. Ein
+    // fremdes Formular kann kein JSON senden und niemanden ungefragt anmelden.
+    if (demoUser.isOpen() && input.req.body?.open === true) {
+      const ensured = demoUser.ensureDemoUser();
+      return { ok: true, passwordless: true, email: demoUser.demoEmail(), ...ensured };
+    }
+    return demoCredentials(input);
+  },
   onSuccess: (email) => demoUser.seedDemoContent(email),
 }));
 

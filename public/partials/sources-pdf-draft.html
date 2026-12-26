@@ -5,7 +5,11 @@
      Anlage-Formular (partials/sources-form.html). -->
   <input type="file" hidden accept="application/pdf" x-ref="srcPdfInput"
          :aria-label="$app.t('sources.pdfDraft.open')" @change="startSourceFromPdf($event)">
-  <div class="sources-pdf-draft" x-show="srcPdfBusy || srcPdfStatus || srcPdfError" x-cloak>
+  <div class="sources-pdf-draft" x-show="srcPdfBusy || srcPdfStatus || srcPdfError || srcPdfReadyName" x-cloak>
     <div x-job-progress="{ active: srcPdfBusy, progress: srcPdfProgress, text: srcPdfStatus, timer: '_srcPdfPollTimer' }"></div>
     <p class="card-form-error" x-show="srcPdfError" x-text="srcPdfError"></p>
+    <p class="card-form-hint" x-show="srcPdfReadyName" role="status">
+      <span x-text="$app.t('sources.pdfDraft.ready', { name: srcPdfReadyName })"></span>
+      <button type="button" class="btn-compact" @click="openReadyPdfDraft()" x-text="$app.t('sources.pdfDraft.openReady')"></button>
+    </p>
   </div>

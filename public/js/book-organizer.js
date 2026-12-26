@@ -12,6 +12,7 @@ import { historyMethods } from './book-organizer/history.js';
 import { viewMethods } from './book-organizer/view.js';
 import { redaktionMethods } from './book-organizer/redaktion.js';
 import { menuMethods } from './book-organizer/menu.js';
+import { viewMenuMethods } from './book-organizer/view-menu.js';
 
 export const bookOrganizerMethods = {
   ...dndMethods,
@@ -22,4 +23,5 @@ export const bookOrganizerMethods = {
   ...viewMethods,
   ...redaktionMethods,
   ...menuMethods,
+  ...viewMenuMethods,
 };

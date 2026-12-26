@@ -11,6 +11,7 @@
 // neue Abschnitt steht direkt darunter im Baum.
 import { contentRepo, editorHost, isNoChange, isPageConflict, stripLektoratMarks } from './_shared.js';
 import { splitEditorAt } from '../split-html.js';
+import { loadBookWritingAids } from '../../../writing-aids.js';
 import { claimSaveOwner, ownsSave } from '../save-owner.js';
 
 const BID_ATTR_RE = /\sdata-bid="[^"]*"/gi;
@@ -110,6 +111,8 @@ export const splitMethods = {
       if (!app.tokEsts?.[res.tail.id]) app.tokEsts = { ...app.tokEsts, [res.tail.id]: { tok: 0, words: 0, chars: 0 } };
       app._syncPageStatsAfterSave?.(res.tail, res.tail.html || '');
       await app.loadPages?.({ fresh: true });
+      // Der neue Abschnitt erbt die ausgeblendeten Stilprüfungen (Server).
+      loadBookWritingAids(app.$store?.nav?.selectedBookId);
       app.setStatus(t('editor.split.done', { name: res.tail.name || name }), false, 5000);
     } catch (e) {
       console.error('[splitSectionHere]', e);

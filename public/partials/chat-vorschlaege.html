@@ -50,7 +50,7 @@
         </div>
         <template x-if="v._editing && !v._applied">
           <textarea class="card-form-textarea chat-vorschlag-edit" rows="3" data-spellcheck="spelling"
-            x-model="v._draft" :aria-label="$app.t('chat.ersatzEditLabel')"></textarea>
+            x-unsaved="{ dirty: () => v._editing && !v._applied && v._draft !== v.ersatz, cancel: () => { v._draft = null; v._editing = false } }" x-model="v._draft" :aria-label="$app.t('chat.ersatzEditLabel')"></textarea>
         </template>
         <div x-show="!v._editing || v._applied" class="chat-vorschlag-diff internal-link" @click="locateChatVorschlag(v, { scroll: true })" :data-tip="$app.t('chat.showInText')" data-tip-at="pointer">
           <template x-if="v._diff">

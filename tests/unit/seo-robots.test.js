@@ -272,3 +272,17 @@ test('jede Themenseite steht im Fuss (interner Link) und trägt drei Fragen', as
     assert.doesNotMatch(res.body, /publicPage\./, `/${key}: unaufgelöster i18n-Key im Markup`);
   }
 });
+
+test('jede öffentliche Inhaltsseite bietet oben «Anmelden» für bestehende Konten', async () => {
+  _setIndexable(true);
+  const paths = ['/landing', '/datenschutz', '/funktionen', '/schreiben', '/lektorat', '/testleser',
+    '/buchanalyse', '/stil', '/plot', '/manuskript', '/sachbuch'];
+  for (const urlPath of paths) {
+    for (const [query, label] of [['', 'Anmelden'], ['?lang=en', 'Sign in']]) {
+      const { body } = await _get(urlPath + query);
+      const login = body.indexOf(`<a class="public-btn" href="/login">${label}</a>`);
+      assert.ok(login > 0, `${urlPath}${query}: Login-Knopf fehlt`);
+      assert.ok(login < body.indexOf('<main'), `${urlPath}${query}: Login-Knopf steht vor dem Inhalt`);
+    }
+  }
+});

@@ -181,11 +181,16 @@ export const appChromeMethods = {
   // (cancel-Event) gratis. Wichtig: window.confirm() reisst Chrome auf macOS
   // aus dem nativen Vollbild-Space; <dialog> ist DOM (kein OS-Modal) und
   // verursacht den Bug nicht.
+  // Ergebnis: true = Bestätigen, false = Abbrechen-Knopf, null = Esc/Klick
+  // daneben. Trägt der Abbrechen-Knopf selbst eine Aktion («Verwerfen»), muss
+  // der Aufrufer null davon unterscheiden.
   // Verwendung:
   //   if (!await this.appConfirm({ message, confirmLabel?, cancelLabel?, danger? })) return;
   appConfirm({ message, confirmLabel, cancelLabel, danger = false } = {}) {
     if (this._confirmDialogResolve) {
-      try { this._confirmDialogResolve(false); } catch {}
+      // null = nicht entschieden (wie Esc), nicht der Abbrechen-Knopf: der trägt
+      // je nach Rückfrage «Verwerfen».
+      try { this._confirmDialogResolve(null); } catch {}
     }
     this.confirmDialogInput = false;
     this.confirmDialogInputValue = '';

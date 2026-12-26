@@ -108,7 +108,7 @@
 <template x-if="commentSelectedRootId === thread.root.id">
   <div class="comment-rail__foot">
     <form class="comment-rail__reply" @submit.prevent="replyToCommentRoot(thread)">
-      <textarea x-model="commentReplyDrafts[thread.root.id]" rows="2"
+      <textarea x-unsaved="{ own: true, dirty: () => !!(commentReplyDrafts[thread.root.id] || '').trim() }" x-model="commentReplyDrafts[thread.root.id]" rows="2"
                 :placeholder="$app.t('share.comments.replyPlaceholder')"
                 maxlength="4000" data-spellcheck="spelling"
                 class="comment-rail__textarea"></textarea>

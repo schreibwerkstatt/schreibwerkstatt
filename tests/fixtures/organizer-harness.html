@@ -31,6 +31,7 @@
   <script type="module">
     const { registerBookOrganizerCard } = await import('/public/js/cards/book-organizer-card.js');
     const { registerCollapsible } = await import('/public/js/collapsible.js');
+    const { registerViewMenu } = await import('/public/js/view-menu.js');
     const { registerHintsStore } = await import('/public/js/cards/hints-store.js');
     const { handleEnterKey } = await import('/public/js/utils/keys.js');
     const { registerLongPress } = await import('/public/js/action-menu.js');
@@ -74,6 +75,7 @@
       // Harness ohne Angaben, die Zeile bleibt aus.
       ensurePageSummaries() {},
       pageSummaryText: () => '',
+      hasPageSummaries: () => false,
       setStatus() {},
       loadPages: async () => {},
       appPrompt: async () => null,
@@ -100,6 +102,7 @@
       // ersetzt ihr innerHTML selbst — fuer die Baum-Struktur irrelevant.
       Alpine.data('combobox', () => ({ value: '', options: [], init() {} }));
       registerCollapsible();
+      registerViewMenu();
       registerHintsStore();
       registerBookOrganizerCard();
       registerLongPress();

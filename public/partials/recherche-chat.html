@@ -110,7 +110,8 @@
 
                   <!-- Bearbeiten vor dem Speichern (Felder, die das Board ohnehin kennt) -->
                   <template x-if="proposalEdit(msg, pi)">
-                    <div class="research-chat-proposal-edit">
+                    <div class="research-chat-proposal-edit"
+                         x-unsaved="{ key: () => !!proposalEdit(msg, pi), draft: () => proposalEdit(msg, pi), cancel: () => toggleProposalEdit(msg, pi) }">
                       <div x-data="segToggle({ label: () => $app.t('recherche.kindLabel'), controlled: true })"
                            x-effect="value = proposalEdit(msg, pi).kind; options = proposalKindOptions()"
                            @seg-change="proposalEdit(msg, pi).kind = $event.detail"></div>
@@ -208,7 +209,7 @@
   </template>
 
   <div class="chat-input-row" x-data="{ sendBtn: researchChatSendButton() }">
-    <textarea class="chat-input research-chat-input" data-spellcheck="spelling" x-model="researchChatInput" rows="2"
+    <textarea class="chat-input research-chat-input" data-spellcheck="spelling" x-unsaved="{ keep: true, dirty: () => !!researchChatInput.trim(), cancel: () => { researchChatInput = '' } }" x-model="researchChatInput" rows="2"
               :placeholder="$app.t('recherche.chat.placeholder')" :aria-label="$app.t('recherche.chat.placeholder')"
               :disabled="sendBtn.inputDisabled()"
               @keydown.enter="$enter($event, () => sendResearchChatMessage(), { multiline: true })"></textarea>

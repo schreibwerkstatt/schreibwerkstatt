@@ -208,13 +208,10 @@ export function registerMyBooksCard() {
 
     // ── Navigation ─────────────────────────────────────────────────────────
     // Buch oeffnen = auswaehlen + Uebersicht zeigen. Genau der Weg, den die
-    // Buchwahl-Combobox nimmt (resetView danach), damit kein zweiter
+    // Buchwahl-Combobox nimmt (`chooseBook`), damit kein zweiter
     // Buchwechsel-Pfad entsteht.
     myBooksOpen(row) {
-      const root = window.__app;
-      root.showMyBooksCard = false;
-      root.$store.nav.selectedBookId = String(row.book_id);
-      root.resetView();
+      return window.__app.chooseBook(row.book_id);
     },
 
     // ── Formatierung ───────────────────────────────────────────────────────

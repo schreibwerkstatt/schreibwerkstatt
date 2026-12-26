@@ -1,4 +1,5 @@
 import { makeChatMethods } from './chat-base.js';
+import { noteChatUsed } from '../cards/hints-store.js';
 import { ideenProposalMethods } from './ideen-chat-proposals.js';
 import { IDEEN_CHECK_MIN, openAnchoredIdeenCount } from '../book/ideen-shared.js';
 
@@ -76,6 +77,8 @@ export const ideenChatMethods = {
     },
     scrollElId: 'ideen-chat-messages',
     activeJobType: 'ideen-chat',
+    // Die Liste führt nur Gespräche mit Nachrichten — Tipps dafür entfallen dann.
+    onSessionsChanged: noteChatUsed('ideen', 'ideenChatSessions'),
     cardFlag: 'showIdeenBoardCard',
     canOpen: () => !!Alpine.store('nav').selectedBookId,
     sessionsUrl: () => '/chat/sessions/ideen/' + Alpine.store('nav').selectedBookId,

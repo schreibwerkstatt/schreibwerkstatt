@@ -90,7 +90,11 @@ import { layoutWidth } from './viewport-band.js';
     let left = rect.left + rect.width / 2 - lw / 2;
     let top = rect.top - lh - 6;
     let placement = 'top';
-    if (top < margin) {
+    // data-tip-side="bottom" am Ziel oder einem Vorfahren: Vorzugsseite unten
+    // (Bubble-Toolbar unter der Markierung — oben läge der markierte Text).
+    const below = target.closest('[data-tip-side]')?.dataset.tipSide === 'bottom'
+      && rect.bottom + 6 + lh + margin <= window.innerHeight;
+    if (below || top < margin) {
       top = rect.bottom + 6;
       placement = 'bottom';
     }

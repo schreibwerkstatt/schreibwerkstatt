@@ -25,7 +25,8 @@
 //     Aktionen: «Entfernen» (Füllwort, Adverb), «Synonyme» (Adverb,
 //     Wiederholung; Picker direkt), «In diesem Buch ignorieren» (Wiederholung:
 //     die Grundform kommt auf die Ignorier-Liste des Buchs, shared/writing-
-//     aids.js#repeatIgnore) und Kategorie ausblenden.
+//     aids.js#repeatIgnore) und Kategorie ausblenden, nur in diesem Abschnitt
+//     oder überall.
 
 import { EVT } from '../events.js';
 import { catalogListToken } from './catalog-store.js';
@@ -42,7 +43,7 @@ import {
 } from '../editor/notebook/style-marks-sources.js';
 import { styleWalkMethods } from '../editor/notebook/style-walk.js';
 import { saveStyleMarkPrefs } from '../editor/notebook/style-marks-prefs.js';
-import { setRepeatIgnored } from '../writing-aids.js';
+import { setRepeatIgnored, setHiddenInSection, sectionStyleMarks } from '../writing-aids.js';
 import { repeatIgnoreKeys } from '../shared/writing-aids.js';
 import { NORMAL_SELECTOR } from '../editor/shared/active-editor.js';
 import { synonymContext } from '../editor/shared/synonym-text.js';
@@ -152,7 +153,7 @@ export function registerEditorStyleMarksCard() {
       window.addEventListener(EVT.STYLE_MARKS_TOGGLE, (e) => this._toggle(e.detail?.kind || null), { signal });
 
       const app = () => window.__app;
-      this.$watch(() => JSON.stringify(Alpine.store('shell').styleMarks), () => this._schedule(0));
+      this.$watch(() => JSON.stringify(this._prefs()), () => this._schedule(0));
       this.$watch(() => (Alpine.store('shell').styleRepeatIgnore || []).join('\n'), () => this._schedule(0));
       this.$watch(() => app()?.editMode, () => this._schedule(0));
       this.$watch(() => app()?.focusActive, () => this._schedule(0));
@@ -172,7 +173,8 @@ export function registerEditorStyleMarksCard() {
       this._marks = [];
     },
 
-    _prefs() { return Alpine.store('shell').styleMarks; },
+    /** Was im offenen Abschnitt gilt (Buch ohne das hier Ausgeblendete). */
+    _prefs() { return sectionStyleMarks(); },
 
     /** Läuft die Ebene überhaupt (Markierung oder andockende Absatz-Ebene)? */
     _wanted() {
@@ -361,6 +363,10 @@ export function registerEditorStyleMarksCard() {
         ignore.addEventListener('click', () => this.styleTipIgnoreWord());
         actions.push(ignore);
       }
+      const hideHere = button('word-popover__action', app.t('styleMarks.hideKindHere'));
+      hideHere.dataset.action = 'hide-kind-here';
+      hideHere.addEventListener('click', () => this.styleTipHideKindHere());
+      actions.push(hideHere);
       const hide = button('word-popover__action', app.t('styleMarks.hideKind'));
       hide.dataset.action = 'hide-kind';
       hide.addEventListener('click', () => this.styleTipHideKind());
@@ -460,12 +466,25 @@ export function registerEditorStyleMarksCard() {
 
     /** «Stil»-Menü: Ebene oder eine Kategorie umschalten, sofort gespeichert. */
     async _toggle(kind) {
-      const p = this._prefs();
+      // Der Schalter gilt für alle Abschnitte, also nicht der Stand dieses einen.
+      const p = Alpine.store('shell').styleMarks;
       const patch = kind ? { cats: { [kind]: p.cats?.[kind] === false } } : { enabled: !p.enabled };
       try {
         await saveStyleMarkPrefs(patch);
       } catch (e) {
         window.__app?.appAlert?.({ message: window.__app.t('styleMarks.saveFailed', { msg: tFetchError(e) }) });
+      }
+    },
+
+    /** «Kategorie im Abschnitt ausblenden»; das Event schreibt der Server. */
+    async styleTipHideKindHere() {
+      const kind = this._tipMark?.kind;
+      if (!kind) return;
+      try {
+        await setHiddenInSection(kind, true);
+        this.closeStyleTip();
+      } catch (e) {
+        this._showTipError(e);
       }
     },
 

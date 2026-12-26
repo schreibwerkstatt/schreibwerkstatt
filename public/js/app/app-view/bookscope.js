@@ -1,5 +1,5 @@
 // Teil von appViewMethods (siehe Facade app-view.js).
-import { EVT, EXCLUSIVE_CARDS, FILTER_SCOPES, getDeviceId, computeTodayRing, computeWeekBars, computeWritingStreak, fetchJson, fetchJsonRetry, resetFilterScopes, restoreFilterScopes } from './_shared.js';
+import { EVT, EXCLUSIVE_CARDS, FILTER_SCOPES, getDeviceId, computeTodayRing, computeWeekBars, computeWritingStreak, fetchJson, fetchJsonRetry, resetFilterScopes, restoreFilterScopes, settleUnsaved, unsavedBlocks } from './_shared.js';
 import { setLastBookId } from '../../local-prefs.js';
 import { onReconnect } from '../boot/reachability.js';
 import { localeTag, resolveDailyGoal, formatIsoDay } from '../../utils.js';
@@ -301,9 +301,24 @@ export const bookscopeMethods = {
   },
 
 
+  // Buch wählen (Combobox im Kopf, Bücherregal): offene Eingaben klären, SOLANGE
+  // das alte Buch noch gewählt ist — die Speicherwege hängen am gewählten Buch.
+  // false = der User bleibt.
+  async chooseBook(bookId) {
+    const id = String(bookId ?? '');
+    if (unsavedBlocks({ reset: true }) && !(await settleUnsaved({ reset: true }))) return false;
+    this.$store.nav.selectedBookId = id;
+    await this.resetView({ force: true });
+    return true;
+  },
+
+
   // Setzt alles zurück: Seiten-Level (via resetPage) + Buch-Level.
   // Sub-Komponenten hören auf `view:reset` und resetten eigenen State.
-  async resetView() {
+  // Offene Eingaben klärt sie zuerst (unsaved.js); lehnt der User ab, bleibt
+  // alles stehen. `force`: das Buch ist schon weg (gelöscht, Zugriff verloren).
+  async resetView({ force = false } = {}) {
+    if (!force && unsavedBlocks({ reset: true }) && !(await settleUnsaved({ reset: true }))) return;
     window.dispatchEvent(new CustomEvent(EVT.VIEW_RESET));
     this.resetPage();
     // Kapitel in der Sidebar bleiben geöffnet (kein c.open = false)

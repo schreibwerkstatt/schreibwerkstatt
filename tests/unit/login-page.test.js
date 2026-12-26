@@ -231,3 +231,88 @@ test('DEMO_EMAIL === ADMIN_EMAIL: Demo-Pfad bleibt aus (kein Rollen-Tauziehen um
   assert.equal(r.body.error_code, 'DEMO_LOGIN_DISABLED');
   process.env.DEMO_EMAIL = saved;
 });
+
+// ── Demo-Start per Klick (DEMO_OPEN_LOGIN=true) ──────────────────────────────
+
+async function withOpenDemo(fn) {
+  process.env.DEMO_OPEN_LOGIN = 'true';
+  try { await fn(); } finally { delete process.env.DEMO_OPEN_LOGIN; }
+}
+
+test('GET /login mit DEMO_OPEN_LOGIN: Demo-Form ist nur ein Knopf, ohne Felder', async () => {
+  await withOpenDemo(async () => {
+    const r = await _req('GET', '/login');
+    const form = r.raw.match(/<form id="demo-form"[\s\S]*?<\/form>/)[0];
+    assert.match(form, /data-login-open/);
+    assert.match(form, /Demo starten/);
+    assert.doesNotMatch(form, /<input/);
+    // Der Admin-Pfad behaelt seine Felder.
+    assert.match(r.raw.match(/<form id="admin-form"[\s\S]*?<\/form>/)[0], /type="password"/);
+  });
+});
+
+test('POST /auth/demo-login { open }: meldet ohne Passwort an, Rolle user', async () => {
+  await withOpenDemo(async () => {
+    const logins = () => appUsers.listAuditForUser('demo@example.com').filter(e => e.event === 'login').length;
+    const before = logins();
+    const r = await _req('POST', '/auth/demo-login', { body: { open: true } });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.ok, true);
+    assert.equal(appUsers.getUser('demo@example.com').global_role, 'user');
+    assert.equal(logins(), before + 1, 'Audit laeuft auf die Demo-Adresse');
+  });
+});
+
+test('POST /auth/demo-login { open } ohne DEMO_OPEN_LOGIN → 401', async () => {
+  const r = await _req('POST', '/auth/demo-login', { body: { open: true } });
+  assert.equal(r.status, 401);
+});
+
+test('POST /auth/demo-login mit DEMO_OPEN_LOGIN: ohne open-Kennung bzw. als Formular-POST → 401', async () => {
+  await withOpenDemo(async () => {
+    assert.equal((await _req('POST', '/auth/demo-login', { body: {} })).status, 401);
+    // Cross-Site-Formulare koennen kein JSON senden: kein untergeschobener Login.
+    const form = await _req('POST', '/auth/demo-login', {
+      body: { open: true }, headers: { 'content-type': 'text/plain' },
+    });
+    assert.equal(form.status, 401);
+    // Zugangsdaten aus den Store-Formularen gelten weiter.
+    const creds = await _req('POST', '/auth/demo-login', { body: { email: 'demo@example.com', password: 'd3mo-pw' } });
+    assert.equal(creds.status, 200);
+  });
+});
+
+test('POST /auth/admin-login { open } mit DEMO_OPEN_LOGIN → 401 (nur der Demo-Pfad ist offen)', async () => {
+  await withOpenDemo(async () => {
+    const r = await _req('POST', '/auth/admin-login', { body: { open: true } });
+    assert.equal(r.status, 401);
+  });
+});
+
+test('Demo-Start per Klick setzt den geteilten Fehlversuchs-Zaehler nicht zurueck', async () => {
+  await withOpenDemo(async () => {
+    const wrong = () => _req('POST', '/auth/admin-login', { body: { email: 'admin@example.com', password: 'wrong' } });
+    for (let i = 0; i < 4; i++) await wrong();
+    assert.equal((await _req('POST', '/auth/demo-login', { body: { open: true } })).status, 200);
+    await wrong();
+    assert.equal((await wrong()).status, 429, 'Admin-Brute-Force darf sich nicht per Demo-Klick freischalten');
+  });
+});
+
+test('Demo-Start: suspendierter Demo-User → 403', async () => {
+  await withOpenDemo(async () => {
+    appUsers.setStatus('demo@example.com', 'suspended');
+    const r = await _req('POST', '/auth/demo-login', { body: { open: true } });
+    assert.equal(r.status, 403);
+    appUsers.setStatus('demo@example.com', 'active');
+  });
+});
+
+test('Gleichzeitige Demo-Starts legen das Beispielbuch nur einmal an', async () => {
+  await withOpenDemo(async () => {
+    db.prepare('DELETE FROM books WHERE owner_email = ?').run('demo@example.com');
+    await Promise.all([1, 2, 3].map(() => _req('POST', '/auth/demo-login', { body: { open: true } })));
+    const n = db.prepare('SELECT COUNT(*) AS n FROM books WHERE owner_email = ?').get('demo@example.com').n;
+    assert.equal(n, 1);
+  });
+});

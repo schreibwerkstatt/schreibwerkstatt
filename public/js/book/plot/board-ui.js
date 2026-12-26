@@ -114,7 +114,8 @@ export const boardUiMethods = {
       if (!document.querySelector('.card--plot')?.getClientRects().length) return;
       if (this.editingBeatId === beat.id) this.cancelEditBeat();
       const nav = window.Alpine?.store('nav');
-      if (nav && nav.plotBeatId === beat.id) nav.plotBeatId = null;
+      if (nav && String(nav.plotBeatId) === String(beat.id)) nav.plotBeatId = null;
+      window.__app?._hashEntryGone?.('plot', beat.id, { notify: false });
     });
     return true;
   },

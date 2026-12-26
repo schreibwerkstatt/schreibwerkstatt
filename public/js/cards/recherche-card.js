@@ -306,15 +306,24 @@ export function registerRechercheCard() {
     // das Fundstück fehlt, liegt es meist hinter dem Filter: Filter zurücksetzen
     // (clearFilters lädt neu und ruft uns am Ende wieder), danach öffnen; fehlt es
     // dann noch, das Archiv einblenden. Fehlt es auch dort, ist der Wunsch nicht
-    // auflösbar und wird verworfen.
+    // auflösbar und wird verworfen. Ohne ID (Zurück auf die Liste) klappt die
+    // offene Zeile zu; ungespeicherte Eingaben hat der Hash-Router da schon
+    // geklärt (unsaved.js).
     _focusRechercheItemById(rawId) {
-      const id = parseInt(rawId, 10);
       this._pendingFocusItemId = null;
+      if (rawId == null) { if (this.detailItemId != null) this.closeDetail(); return; }
+      const id = parseInt(rawId, 10);
       // Verworfener Sprung: der Router hat die ID schon in den Store gelegt
-      // (apply.js) — ohne Rücknahme bliebe sie als toter Permalink in der URL.
-      const drop = () => {
+      // (apply.js) — zurück auf die Zeile, die wirklich offen ist, sonst bliebe
+      // sie als toter Permalink in der URL.
+      const restoreNav = () => {
         const nav = window.Alpine?.store('nav');
-        if (nav && nav.rechercheItemId != null && this.detailItemId == null) nav.rechercheItemId = null;
+        if (nav) nav.rechercheItemId = this.detailItemId ?? null;
+      };
+      const drop = () => {
+        restoreNav();
+        // Nach einem gescheiterten Laden ist nicht belegt, dass es fehlt.
+        window.__app?._hashEntryGone?.('recherche', rawId, { notify: !this.errorMessage });
       };
       if (!Number.isInteger(id)) return drop();
       const item = (this.items || []).find(i => i.id === id);
@@ -340,6 +349,7 @@ export function registerRechercheCard() {
       }
       Promise.resolve(this.openDetail(item)).then(() => {
         if (this.detailItemId === id) this._flashResearchRow(id);
+        else if (String(window.Alpine?.store('nav')?.rechercheItemId) === String(id)) restoreNav();
       });
     },
 

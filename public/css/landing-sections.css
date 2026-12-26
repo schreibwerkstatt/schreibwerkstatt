@@ -2,6 +2,33 @@
    hinaus: Hero, Hinweiszeilen, Themen-Links, «Und ausserdem»,
    Vertrauen, FAQ und Themenseiten (/lektorat, /testleser). Standalone wie landing.css, ohne @layer. */
 
+/* Kopfzeile (lib/public-render.js#publicTopbarHtml): «Anmelden» rechts aussen,
+   links der Sprach-Hinweis, wenn der Browser Englisch will, die URL aber die
+   deutsche Standardfassung ist. */
+.public-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-md);
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: var(--space-md) var(--space-lg) 0;
+}
+
+.public-topbar + .public-shell { padding-top: var(--space-md); }
+
+.public-topbar .public-btn { flex-shrink: 0; }
+
+.public-lang-hint {
+  margin: 0 auto 0 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-muted);
+}
+
+@media (max-width: 480px) {
+  .public-topbar { padding-inline: var(--space-md); }
+}
+
 /* Rhythmus der Landing: zwischen Hauptabschnitten deutlich mehr Luft als
    innerhalb (dort gilt der `gap` des jeweiligen Abschnitts). Gleiche Abstände
    ueberall liessen die Abschnitte ineinanderlaufen. */

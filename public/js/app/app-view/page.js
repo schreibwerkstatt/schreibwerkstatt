@@ -1,5 +1,5 @@
 // Teil von appViewMethods (siehe Facade app-view.js).
-import { EVT, _withCardTransition, clearDraft, endViewSwitch, startViewSwitch, contentRepo, decorateMentions, escHtml, fetchJson, getDeviceId, readDraft, setLastPageId } from './_shared.js';
+import { EVT, _withCardTransition, clearDraft, endViewSwitch, startViewSwitch, contentRepo, decorateMentions, escHtml, fetchJson, getDeviceId, readDraft, setLastPageId, settleUnsaved, unsavedBlocks } from './_shared.js';
 import { lsSet, lsRemove } from '../../safe-storage.js';
 import { markLeadingEmptyParas } from '../../editor/notebook/read-view.js';
 import { isEmptyManuscript } from '../../editor/shared/empty-content.js';
@@ -14,6 +14,7 @@ export const pageMethods = {
   // Textstelle (gotoPageById mit `snippet`). Ein Karten-Scroll daneben liefe als
   // zweite Smooth-Animation gegen den Sprung — gleiche Regel wie bei
   // toggleXxxCard({ skipCardScroll }).
+  // Rückgabe false: der User hat den Wechsel in der Rückfrage abgelehnt.
   async selectPage(p, { skipCardScroll = false } = {}) {
     // Auch der Re-Klick auf den offenen Abschnitt schliesst die mobile
     // Schublade (der Hash ändert sich dann nicht, `_writeHash` greift nicht).
@@ -26,6 +27,9 @@ export const pageMethods = {
       await this._refetchCurrentPage();
       return;
     }
+    // Formulare der offenen Karte bzw. der Leiste daneben (unsaved.js); der
+    // Editor selbst fragt gleich danach.
+    if (unsavedBlocks() && !(await settleUnsaved())) return false;
     if (this.editMode && this.editDirty) {
       // appConfirm statt native confirm(): gleicher Dialog wie cancelEdit /
       // discardDraft. Nicht `danger` — der Entwurf bleibt erhalten (resetPage
@@ -34,7 +38,7 @@ export const pageMethods = {
         message: this.t('app.switchPageConfirm'),
         confirmLabel: this.t('app.switchPageConfirmBtn'),
       });
-      if (!ok) return;
+      if (!ok) return false;
     }
     // Drei Wege in den Editor, alle ohne leeren Zwischen-Frame:
     // - `swap` (Abschnitt → Abschnitt aus der Leseansicht): Karte und gerenderter

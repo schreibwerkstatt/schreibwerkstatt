@@ -102,6 +102,7 @@ test('Querverweis- und Ablage-Knopf gestaltet wie Link und Beleg', async ({ page
   const ref = await look('edit-bubble-btn--link');
   expect(await look('edit-bubble-btn--xref')).toBe(ref);
   expect(await look('edit-bubble-btn--stash')).toBe(ref);
+  expect(await look('edit-bubble-btn--stash-copy')).toBe(ref);
 });
 
 test('mehrzeilig vorwärts markiert: Bubble unter der letzten Zeile', async ({ page }) => {

@@ -24,6 +24,7 @@ import { isSelectedBook } from '../cards/book-guard.js';
 import { startPoll, isCancelledJob } from '../cards/job-helpers.js';
 import { draftToPayload, draftFromSource } from './fields.js';
 import { lsSet } from '../safe-storage.js';
+import { afterUnsaved } from '../unsaved.js';
 import { dedupeByWork, workIdentityKey } from './work-identity.js';
 
 // Reconnect-Anker: ueberlebt den Reload, damit ein laufender Buch-Lauf nach
@@ -44,8 +45,14 @@ export function detectMetaFromResult(r = {}) {
 export const sourcesDetectMethods = {
   // ── Panel ──────────────────────────────────────────────────────────────────
   toggleSourceDetect() {
-    this.srcDetectOpen = !this.srcDetectOpen;
-    if (!this.srcDetectOpen) return;
+    if (this.srcDetectOpen) { this.closeSourceDetect(); return; }
+    // Nur der Import-Text geht beim Öffnen verloren; ein offenes Formular bleibt.
+    if (this.srcImportText?.trim()) return afterUnsaved(() => this._openSourceDetect());
+    this._openSourceDetect();
+  },
+
+  _openSourceDetect() {
+    this.srcDetectOpen = true;
     this.closeSourcePicker();
     this.closeSourceExport();
     this.closeSourceImport();

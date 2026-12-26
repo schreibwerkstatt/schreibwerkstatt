@@ -27,6 +27,7 @@
           <input type="text" class="plot-column-title-input" x-model="actDraft"
                  data-spellcheck="spelling"
                  @keydown.enter="$enter($event, () => saveEditAct(act))"
+                 x-unsaved="{ key: () => editingActId, draft: () => actDraft, save: () => saveEditAct(act), cancel: () => cancelEditAct(), busy: () => busy }"
                  @keydown="$editKeys($event, { save: () => saveEditAct(act), cancel: () => cancelEditAct() })"
                  @blur="onActBlur(act, $event)">
         </template>
@@ -109,6 +110,7 @@
             <textarea class="plot-add-beat-input" x-model="newBeatTitel" rows="1"
                       data-spellcheck="spelling" :placeholder="$app.t('plot.beat.titelPlaceholder')"
                       @keydown.enter="$enter($event, () => saveNewBeat(act.id))"
+                      x-unsaved="{ dirty: () => addingActId === act.id && !!newBeatTitel.trim(), save: () => saveNewBeat(act.id, { keepAdding: false }), cancel: () => cancelAddBeat(), busy: () => busy }"
                       @keydown="$editKeys($event, { save: () => saveNewBeat(act.id), cancel: () => cancelAddBeat() })"
                       @blur="onAddBeatBlur(act.id, $event)"></textarea>
             <div class="plot-add-beat-actions">
@@ -155,6 +157,7 @@
       <span x-text="$app.t('plot.addAct')"></span>
     </button>
     <div class="plot-add-act-form" x-show="addingAct" x-cloak
+         x-unsaved="{ dirty: () => addingAct && !!newActName.trim(), ask: true, save: () => addAct(), cancel: () => cancelAddAct(), busy: () => busy }"
          @keydown="$editKeys($event, { save: () => addAct(), cancel: () => cancelAddAct() })">
       <input type="text" class="plot-new-act-input" x-model="newActName"
              data-spellcheck="spelling" :placeholder="$app.t('plot.act.namePlaceholder')"

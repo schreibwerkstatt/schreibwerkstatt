@@ -363,6 +363,71 @@ test('abgeschaltete Regel faellt raus — pro Buch und global', async () => {
   dropBook(900005);
 });
 
+test('einzeln ausgeschaltete Stilmarkierung unterdrueckt die passende LT-Regel — global und je Buch', async () => {
+  setLT({ enabled: true, url: 'http://lt.lan:8010', picky: true });
+  seedBook(900004, [['tester@test.dev', 'owner']]);
+  seedBook(900005, [['tester@test.dev', 'owner']]);
+  const appUsers = require('../../db/app-users');
+  const shelf = require('../../db/book-shelf');
+  const ids = ['TOO_LONG_SENTENCE_DE', 'DE_REPEATEDWORDS_NUN', 'GERMAN_WORD_REPEAT_RULE', 'GERMAN_WORD_REPEAT_BEGINNING_RULE'];
+  fetchHandler = async () => new Response(JSON.stringify({
+    language: { code: 'de-CH' },
+    matches: ids.map((id, i) => ({ message: id, offset: i, length: 1, rule: { id, category: { id: 'STYLE' } }, replacements: [] })),
+  }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  const shown = async (bookId) => (await check({ text: 'Ein Satz ohne Ende.', bookId })).json.matches.map(m => m.rule.id);
+  const cats = (off) => ({ filler: true, weak: true, long: !off.includes('long'), repeat: !off.includes('repeat') });
+  const setGlobal = (v) => appUsers.setStyleMarks('tester@test.dev', v);
+  try {
+    // Vorgabe (Hauptschalter aus, keine Kategorie einzeln aus): nichts faellt weg.
+    setGlobal({ enabled: false, cats: cats([]) });
+    assert.deepEqual(await shown(900004), ids);
+    setGlobal({ enabled: true, cats: cats(['long']) });
+    assert.deepEqual(await shown(900004), ids.slice(1), 'global gilt im Buch');
+    assert.deepEqual(await shown(undefined), ids.slice(1), 'global gilt ohne Buch');
+    // Eigene Stilmarkierungen des Buchs gewinnen gegen die globalen.
+    shelf.setWritingAids(900005, 'tester@test.dev', { styleMarks: { enabled: true, cats: cats(['repeat']) } });
+    assert.deepEqual(await shown(900005), [ids[0], ids[2], ids[3]]);
+    assert.deepEqual(await shown(900004), ids.slice(1), 'anderes Buch unberuehrt');
+  } finally {
+    setGlobal(null);
+    dropBook(900004);
+    dropBook(900005);
+  }
+});
+
+test('im Abschnitt ausgeblendete Stilprüfung nimmt die gleichen LT-Regeln dort mit', async () => {
+  setLT({ enabled: true, url: 'http://lt.lan:8010' });
+  seedBook(900007, [['tester@test.dev', 'owner'], ['zweite@test.dev', 'editor']]);
+  const now = new Date().toISOString();
+  const { db } = require('../../db/connection');
+  const page = db.prepare('INSERT INTO pages (page_id, book_id, page_name, updated_at) VALUES (?, 900007, ?, ?)');
+  page.run(970001, 'A', now);
+  page.run(970002, 'B', now);
+  const { setHidden } = require('../../db/page-style-hidden');
+  const ids = ['TOO_LONG_SENTENCE_DE', 'DE_REPEATEDWORDS_NUN', 'GERMAN_WORD_REPEAT_RULE'];
+  fetchHandler = async () => new Response(JSON.stringify({
+    language: { code: 'de-CH' },
+    matches: ids.map((id, i) => ({ message: id, offset: i, length: 1, rule: { id, category: { id: 'STYLE' } }, replacements: [] })),
+  }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  const shown = async (pageId) => (await check({ text: 'Noch ein Satz ohne Ende.', bookId: 900007, pageId })).json.matches.map(m => m.rule.id);
+  const hide = (kind, hidden) => setHidden(900007, 970001, 'tester@test.dev', kind, hidden);
+  try {
+    setHidden(900007, 970001, 'zweite@test.dev', 'all', true);
+    assert.deepEqual(await shown(970001), ids, 'fremdes Ausblenden zählt nicht');
+    hide('repeat', true);
+    assert.deepEqual(await shown(970001), [ids[0], ids[2]]);
+    assert.deepEqual(await shown(970002), ids, 'anderer Abschnitt unberührt');
+    assert.deepEqual(await shown(undefined), ids, 'ohne Abschnitt gilt nur Buch bzw. global');
+    hide('repeat', false);
+    hide('weak', true);
+    assert.deepEqual(await shown(970001), ids, 'ohne LT-Gegenstück ändert sich nichts');
+    hide('all', true);
+    assert.deepEqual(await shown(970001), [ids[2]], 'alles ausgeblendet zählt hier, anders als der Hauptschalter');
+  } finally {
+    dropBook(900007);
+  }
+});
+
 test('fremdes Buch -> 403, kein Upstream-Call', async () => {
   setLT({ enabled: true, url: 'http://lt.lan:8010' });
   seedBook(900006, [['owner@test.dev', 'owner']]);

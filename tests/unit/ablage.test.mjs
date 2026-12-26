@@ -229,3 +229,26 @@ test('Bucheditor: während des Requests Abschnitt gewechselt → Text bleibt ste
   assert.deepEqual(toasts.map((t) => [t.message, t.severity]), [['ablage.movedKept', 'warn']]);
   f.el.remove();
 });
+
+// ── Übergabe Text ↔ Leiste (public/js/ablage/ablage-transfer.js) ─────────────
+const { passageFromTransfer, plainToPassage, carriesPassage } = await import('../../public/js/ablage/ablage-transfer.js');
+const transfer = (data) => ({ types: Object.keys(data), getData: (t) => data[t] || '' });
+
+test('passageFromTransfer: fremdes HTML gefiltert, Klartext escaped, Leeres null', () => {
+  const html = passageFromTransfer(transfer({ 'text/html': '<!--StartFragment--><p style="color:red" onclick="x()">Wort <b>fett</b></p><script>1</script>', 'text/plain': 'Wort fett' }));
+  assert.match(html, /<p>Wort <(b|strong)>fett<\/(b|strong)><\/p>/);
+  assert.doesNotMatch(html, /style|onclick|script|<!--/);
+  assert.equal(passageFromTransfer(transfer({ 'text/plain': 'a < b' })), 'a &lt; b');
+  assert.equal(passageFromTransfer(transfer({ 'text/plain': ' \n' })), null);
+  assert.equal(passageFromTransfer(transfer({})), null);
+});
+
+test('plainToPassage: eine Zeile Fliesstext, mehrere Absätze', () => {
+  assert.equal(plainToPassage('Eins'), 'Eins');
+  assert.equal(plainToPassage('Eins\r\n\r\nZwei'), '<p>Eins</p><p>Zwei</p>');
+});
+
+test('carriesPassage: Text ja, reine Datei nein', () => {
+  assert.equal(carriesPassage({ types: ['text/plain'] }), true);
+  assert.equal(carriesPassage({ types: ['Files'] }), false);
+});

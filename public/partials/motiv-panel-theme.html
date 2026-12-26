@@ -4,7 +4,8 @@
      in der aktiven Ansicht. Name/Farbe/Beschreibung mit explizitem Save/Cancel,
      dazu der Schnellweg „Motiv in diesem Thema anlegen". Tastatur über $editKeys. -->
   <template x-if="!selectedMotif() && selectedTheme() && motivView === detailHost">
-    <div class="motiv-editor" x-id="['fld', 'fld2', 'fld3']" @keydown="$editKeys($event, { save: () => saveThemeEdit(), cancel: () => escThemeEdit() })">
+    <div class="motiv-editor" x-id="['fld', 'fld2', 'fld3']" x-unsaved="{ dirty: () => themeDirty(), save: () => saveThemeEdit(), cancel: () => cancelThemeEdit(), busy: () => busy }"
+         @keydown="$editKeys($event, { save: () => saveThemeEdit(), cancel: () => escThemeEdit() })">
       <div class="motiv-editor-head">
         <div class="motiv-editor-titlerow">
           <button type="button" class="icon-btn icon-btn--ghost" @click="deselectTheme()" :disabled="busy"
@@ -50,6 +51,7 @@
            ab; ausstehende Themen-Edits committet selectMotif. -->
       <label class="motiv-field-label" :for="$id('fld3')" x-text="$app.t('motiv.theme.addMotif')"></label>
       <div class="motiv-theme-addmotif"
+           x-unsaved="{ dirty: () => !!newThemeMotifName.trim(), ask: true, save: () => addMotifToTheme(), cancel: () => { newThemeMotifName = '' }, busy: () => busy }"
            @keydown="newThemeMotifName && $editKeys($event, { save: () => addMotifToTheme(), cancel: () => { newThemeMotifName = '' } })">
         <input type="text" class="motiv-inline-input" x-model="newThemeMotifName" data-spellcheck="spelling" :id="$id('fld3')"
                :placeholder="$app.t('motiv.theme.addMotifHint')"

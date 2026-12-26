@@ -6,6 +6,7 @@
   Server-side requireAdmin (lib/admin-mw.js).
 -->
 <div class="card card--admin-settings" x-data="adminSettingsCard" x-show="$app.showAdminSettingsCard" x-cloak
+     x-unsaved="{ dirty: () => adminSettingsHasChanges(), ask: true, save: () => adminSettingsSave(), cancel: () => adminSettingsLoad(), busy: () => adminSettingsSaving }"
      @keydown="$editKeys($event, { save: () => !(adminSettingsLoading || adminSettingsSaving) && adminSettingsSave() })">
   <div class="card-header">
     <span class="card-title" x-text="$app.t('admin.settings.title')"></span>

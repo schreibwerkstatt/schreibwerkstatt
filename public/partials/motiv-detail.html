@@ -5,7 +5,8 @@
      Tastatur über $editKeys am Editor (Cmd/Ctrl+S speichert, Esc verwirft bzw.
      schliesst). Methoden: book/motiv/{crud,detail}.js. -->
 <template x-if="selectedMotif() && motivView === detailHost">
-  <div class="motiv-editor" @keydown="$editKeys($event, { save: () => saveMotifEdit(), cancel: () => escMotifEdit() })">
+  <div class="motiv-editor" x-unsaved="{ dirty: () => motifDirty(), save: () => saveMotifEdit(), cancel: () => cancelMotifEdit(), busy: () => busy }"
+       @keydown="$editKeys($event, { save: () => saveMotifEdit(), cancel: () => escMotifEdit() })">
     <div class="motiv-editor-head">
       <div class="motiv-editor-titlerow">
         <!-- Rückweg: im Panel zur Gliederung, in der Gliederung Zeile zuklappen —

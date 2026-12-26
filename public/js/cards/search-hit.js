@@ -64,7 +64,7 @@ export async function activateSearchHit(root, hit) {
     case 'book': {
       // selectedBookId ist immer ein String (Setter im nav-Store).
       const bid = hit.book_id != null ? String(hit.book_id) : '';
-      if (bid && nav.selectedBookId !== bid) nav.selectedBookId = bid;
+      if (bid && nav.selectedBookId !== bid) return root.chooseBook?.(bid);
       root.toggleBookOverviewCard?.();
       return;
     }

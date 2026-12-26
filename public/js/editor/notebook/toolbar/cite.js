@@ -37,7 +37,7 @@
 
 import { getEditEl, findBlock, historyStep } from './_shared.js';
 import {
-  appendHtmlInto, blockInsertTarget, capHits, cycleIdx, htmlToElement, insertHtmlAtRange,
+  appendHtmlInto, blockInsertTarget, capHits, cycleIdx, focusPanelInput, htmlToElement, insertHtmlAtRange,
   NBSP, onPickerKeydown, placeBlockNode, placeCaretAfter, placeCaretInSlotAfter,
   restoreEditorRange, rangeInEditor, trackPanelRange,
 } from './caret-panel.js';
@@ -221,10 +221,7 @@ export const citeMethods = {
   },
 
   _focusCiteFilter() {
-    this.$nextTick(() => {
-      const inp = this.$refs?.citeFilter;
-      if (inp) inp.focus();
-    });
+    this.$nextTick(() => focusPanelInput(() => this.citeShow && this.$refs?.citeFilter));
   },
 
   // Trefferliste neu berechnen. Ergebnis liegt in `citeHits` (deklarierter

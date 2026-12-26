@@ -19,6 +19,7 @@ import { mapCaretOffset } from '../../shared/edit-history.js';
 import { EDITOR_CLIP_TYPE } from '../../shared/paste.js';
 import { imageFilesOf, adoptForeignImages, pageImageIdsIn } from '../toolbar/image.js';
 import { blockInsertTarget } from '../toolbar/caret-panel.js';
+import { stashDrag } from '../../../ablage/ablage-transfer.js';
 import { EVT } from '../../../events.js';
 
 // Blöcke, die ein Ablegen in einen Absatz/Titel hineinsetzen kann.
@@ -239,6 +240,13 @@ export const inputMethods = {
     if (!dt || !editEl) return;
     const range = rangeFromPoint(e.clientX, e.clientY);
     const at = range && editEl.contains(range.startContainer) ? range : null;
+    // Eintrag aus der Ablage-Leiste: an der Ablegestelle einfügen (edit/stash.js).
+    const insertPassage = stashDrag()?.insert;
+    if (insertPassage) {
+      e.preventDefault();
+      this._dropStashPassage(insertPassage, at);
+      return;
+    }
     const files = imageFilesOf(dt);
     if (!files.length && !hasPasteText(dt)) {
       // Nur Dateien, keine Bilder (PDF, Word-Datei): nichts einsetzen — der

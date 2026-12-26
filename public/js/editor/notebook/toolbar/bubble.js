@@ -8,19 +8,23 @@
 //   • Solange die Maus zieht oder Shift+Pfeil markiert, bleibt sie aus — sie
 //     erscheint, wenn die Markierung steht (Listener in editor-toolbar-card.js).
 //   • Wo sie hängt, entscheidet toolbar/bubble-anchor.js; liegt die Markierung
-//     ausserhalb des sichtbaren Bandes, bleibt sie aus.
+//     ausserhalb des sichtbaren Bandes oder des Schreibfelds, bleibt sie aus.
+//   • Solange Text gezogen wird, bleibt sie aus (sie finge den Drop ab);
+//     verschiebt sich das Layout ohne Scroll, zieht sie nach (bubble-layout.js).
 //   • Tastatur: Alt+F10 im Editor springt hinein, ←/→/Pos1/Ende wandern,
 //     Enter/Leertaste lösen auf der Markierung aus, Esc und Tab kehren mit ihr
 //     in den Editor zurück; Esc im Editor blendet sie für diese Markierung aus.
 
 import { getEditEl, _normalizeLinkUrl, _applyLinkAtRange, caretRangeIn, findAnchor, applyInlineCommand, historyStep } from './_shared.js';
-import { restoreEditorRange } from './caret-panel.js';
+import { focusPanelInput, restoreEditorRange } from './caret-panel.js';
 import { computePopoverPos } from '../../../popover-anchor.js';
 import { visibleBand } from '../../../viewport-band.js';
 import { isImeComposing } from '../../../utils/keys.js';
 import { normalizeSynonymWord } from '../../shared/synonym-text.js';
 import { msgConvertTargets, msgUnwrapTargets } from './msg-convert.js';
 import { bubbleAnchor } from './bubble-anchor.js';
+import { clipBand, watchBubbleLayout } from './bubble-layout.js';
+import { inlineInert } from './inline-inert.js';
 
 // Schätzung für den ersten Frame, solange die Bubble noch `display:none` ist.
 const BUBBLE_EST_W = 260;
@@ -67,6 +71,14 @@ export const bubbleMethods = {
     if (this.bubbleShow) this.bubbleShow = false;
   },
 
+  /** Solange die Bubble steht, auf Layoutwechsel hören ($watch auf bubbleShow). */
+  _syncBubbleWatch() {
+    this._bubbleUnwatch?.();
+    this._bubbleUnwatch = this.bubbleShow
+      ? watchBubbleLayout(getEditEl(), () => this._scheduleBubble({ flags: false }))
+      : null;
+  },
+
   _bubbleHasFocus() {
     const el = this.$refs?.bubble;
     return !!el && el.contains(document.activeElement);
@@ -77,7 +89,7 @@ export const bubbleMethods = {
     if (!app?.editMode || app.focusActive) { this._hideBubble(); return; }
     // Fokus in der Bubble (Alt+F10): sie bleibt, wie sie ist.
     if (this._bubbleHasFocus()) return;
-    if (this._bubblePointerDown || this._bubbleKeySelecting) { this._hideBubble(); return; }
+    if (this._bubblePointerDown || this._bubbleKeySelecting || this._bubbleDragging) { this._hideBubble(); return; }
     const sel = document.getSelection();
     if (!sel || sel.rangeCount === 0 || sel.isCollapsed) {
       this._bubbleDismissed = null;
@@ -92,7 +104,8 @@ export const bubbleMethods = {
       if (sameRange(this._bubbleDismissed, range)) { this._hideBubble(); return; }
       this._bubbleDismissed = null;
     }
-    const anchor = bubbleAnchor(Array.from(range.getClientRects()), visibleBand(), {
+    const band = clipBand(editEl, visibleBand());
+    const anchor = band && bubbleAnchor(Array.from(range.getClientRects()), band, {
       forward: selForward(sel, range),
       touch: this._bubbleLastPointer === 'touch',
     });
@@ -116,8 +129,10 @@ export const bubbleMethods = {
     this.bubbleSingleWord = !!normalizeSynonymWord(sel.toString());
     this.bubbleMsgOk = msgConvertTargets(range, editEl).length > 0;
     this.bubbleMsgUnwrapOk = msgUnwrapTargets(range, editEl).length > 0;
-    this.bubbleBold = commandState('bold');
-    this.bubbleItalic = commandState('italic');
+    this.bubbleBoldInert = inlineInert('bold', range, editEl);
+    this.bubbleItalicInert = inlineInert('italic', range, editEl);
+    this.bubbleBold = !this.bubbleBoldInert && commandState('bold');
+    this.bubbleItalic = !this.bubbleItalicInert && commandState('italic');
     return before !== `${this.bubbleSingleWord}|${this.bubbleMsgOk}|${this.bubbleMsgUnwrapOk}`;
   },
 
@@ -143,6 +158,8 @@ export const bubbleMethods = {
     const { top, left } = computePopoverPos(anchor.rect, w, h, { align: 'center', prefer: anchor.prefer, band: visibleBand() });
     this.bubbleX = left;
     this.bubbleY = top;
+    // Tooltip der Knöpfe auf die Seite, die der Markierung abgewandt ist.
+    this.bubbleTipSide = top >= anchor.rect.bottom ? 'bottom' : 'top';
   },
 
   _applyInline(command) {
@@ -159,8 +176,8 @@ export const bubbleMethods = {
     this._scheduleBubble();
   },
 
-  toolbarBold()   { this._applyInline('bold'); },
-  toolbarItalic() { this._applyInline('italic'); },
+  toolbarBold()   { if (!this.bubbleBoldInert) this._applyInline('bold'); },
+  toolbarItalic() { if (!this.bubbleItalicInert) this._applyInline('italic'); },
 
   // ── Bubble: Tastatur ──────────────────────────────────────────────────
   // Aus dem Keydown-Dispatcher (toolbar/keydown.js), Fokus im Editor.
@@ -268,10 +285,7 @@ export const bubbleMethods = {
     // Position gegen das sichtbare Band (panel-methods.js): Flip, Klemmen,
     // Nachziehen bei Scroll/Tastatur.
     this._openCaretPanelAt('link');
-    this.$nextTick(() => {
-      const inp = this.$refs?.linkInput;
-      if (inp) { inp.focus(); inp.select(); }
-    });
+    this.$nextTick(() => focusPanelInput(() => this.linkShow && this.$refs?.linkInput, { select: true }));
   },
 
   _commitLink() {

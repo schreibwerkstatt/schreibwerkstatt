@@ -15,6 +15,8 @@
         <div class="card-form-field">
           <div x-data="toggleSwitch({ label: () => $app.t('styleMarks.kind.' + k) })"
                x-modelable="value" x-model="sm.cats[k]"></div>
+          <p class="card-form-field-note" x-show="$store.config.languagetoolEnabled && smLtHintKey(k)" x-cloak
+             x-text="smLtHintKey(k) ? $app.t(smLtHintKey(k)) : ''"></p>
         </div>
       </div>
     </template>

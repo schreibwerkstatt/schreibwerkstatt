@@ -258,3 +258,78 @@ test('Kopfzeile: der Mittelteil ueberlappt einen langen linken Teil nicht', asyn
   }
   assert.ok(checked >= 1);
 });
+
+// ── Kopfzeile: zu lange Texte werden gekuerzt, nie umbrochen ──────────────────
+
+// Schmales Taschenbuch, Buchtitel links und Kapitelname mittig: zusammen breiter
+// als der Satzspiegel.
+async function renderTightHeader(header, { bookName = 'Wer braucht denn schon Socken', chapterName = 'Kapitel 1- Lilianes unbeschwertes WG Leben', words = 900 } = {}) {
+  const cfg = cfgBase({
+    pageSize: 'custom', customWidthMm: 128.5, customHeightMm: 198, mirrorMargins: true,
+    marginsMm: { top: 18, right: 17, bottom: 18, left: 15 },
+    headerLeft: '', headerCenter: '', headerRight: '', footerLeft: '', footerCenter: '', footerRight: '',
+    ...header,
+  });
+  cfg.font.header = { family: 'Lora', weight: 400, sizePt: 9, color: '#666666' };
+  const meta = {};
+  const groups = groupsOf('', [
+    { chapter: { id: 1, name: chapterName, parent_chapter_id: null }, pages: [{ p: { id: 1, name: chapterName }, pd: { html: `<p>${text(words)}</p>` } }] },
+  ]);
+  const buf = await renderPdfBuffer({ book: { id: 1, name: bookName }, groups, profile: { config: cfg }, coverBuf: null, scope: 'book', meta });
+  const { getDocumentProxy } = await import('unpdf');
+  const doc = await getDocumentProxy(new Uint8Array(buf));
+  const rows = []; // graue Kopfzeilen-Fragmente = Schriftgroesse 9
+  for (let p = 1; p <= doc.numPages; p++) {
+    const page = await doc.getPage(p);
+    const H = page.view[3];
+    const { items } = await page.getTextContent();
+    const head = items.filter(i => i.str.trim() && Math.abs(i.height - 9) < 0.01)
+      .map(i => ({ s: i.str, x: i.transform[4], w: i.width, top: H - i.transform[5] }));
+    if (head.length) rows.push(head);
+  }
+  return { rows, meta };
+}
+
+test('Kopfzeile: Buchtitel + langer Kapitelname bleiben auf einer Zeile ueber dem Text', async () => {
+  const { rows, meta } = await renderTightHeader({ headerVersoLeft: '{title}', headerVersoCenter: '{chapter}' });
+  assert.ok(rows.length >= 1, 'keine Kopfzeile gefunden');
+  for (const head of rows) {
+    const tops = new Set(head.map(i => i.top.toFixed(1)));
+    assert.equal(tops.size, 1, `Kopfzeile umbrochen: ${JSON.stringify(head)}`);
+    assert.ok(head[0].top < 18 * MM_TO_PT, 'Kopfzeile ragt in den Satzspiegel');
+    const right = Math.max(...head.map(i => i.x + i.w));
+    assert.ok(right <= (128.5 - 15) * MM_TO_PT + 0.5, `ragt rechts hinaus: ${right.toFixed(1)}`);
+    assert.match(head.map(i => i.s).join(''), /…/, 'Kuerzung ist sichtbar');
+  }
+  assert.ok(meta.headerFooterTruncated.includes('Kapitel 1- Lilianes unbeschwertes WG Leben'), JSON.stringify(meta.headerFooterTruncated));
+});
+
+test('Kopfzeile: die Seitenzahl bleibt neben einem ueberlangen Titel vollstaendig', async () => {
+  const { rows, meta } = await renderTightHeader(
+    { headerLeft: 'S{page}', headerRight: '{chapter}' },
+    { chapterName: 'Ein ganz ausserordentlich langer Kapitelname, der auf keine Zeile eines Taschenbuchs passt' },
+  );
+  assert.ok(rows.length >= 1);
+  for (const head of rows) {
+    assert.equal(new Set(head.map(i => i.top.toFixed(1))).size, 1, JSON.stringify(head));
+    assert.match(head[0].s, /^S\d+$/);
+  }
+  assert.equal(meta.headerFooterTruncated.length, 1);
+});
+
+test('Kopfzeile: was passt, wird weder gekuerzt noch gemeldet', async () => {
+  const { rows, meta } = await renderTightHeader({ headerCenter: '{chapter}' });
+  assert.ok(rows.length >= 1);
+  assert.ok(rows.every(h => h.map(i => i.s).join('') === 'Kapitel 1- Lilianes unbeschwertes WG Leben'), JSON.stringify(rows));
+  assert.deepEqual(meta.headerFooterTruncated, []);
+});
+
+test('Kopfzeile: ein gekuerzter Text mit Seitenzahl zaehlt einmal, nicht je Seite', async () => {
+  const { rows, meta } = await renderTightHeader(
+    { headerLeft: '{chapter} {page}' },
+    { chapterName: 'Ein ganz ausserordentlich langer Kapitelname, der auf keine Zeile eines Taschenbuchs passt', words: 2500 },
+  );
+  assert.ok(rows.length >= 2, `nur ${rows.length} Seite(n) mit Kopfzeile`);
+  assert.equal(meta.headerFooterTruncated.length, 1, JSON.stringify(meta.headerFooterTruncated));
+  assert.match(meta.headerFooterTruncated[0], /Taschenbuchs passt \d+$/);
+});

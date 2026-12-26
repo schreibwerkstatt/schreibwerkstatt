@@ -208,22 +208,35 @@ test('_computeHash: Buch-Chat → #book/X/chat', () => {
 });
 
 // ── _hashCategory ────────────────────────────────────────────────────────────
-test('_hashCategory: figur und figuren teilen Kategorie (replace bei Wechsel)', () => {
+test('_hashCategory: jeder Katalog-Eintrag ist eine eigene Kategorie, die Liste ebenso (push)', () => {
   const c = makeCtx();
-  assert.equal(c._hashCategory('#book/42/figuren'), '42:figuren');
-  assert.equal(c._hashCategory('#book/42/figur/11'), '42:figuren');
+  for (const [view, list] of [['figur', 'figuren'], ['ort', 'orte'], ['song', 'songs'], ['szene', 'szenen'], ['ereignis', 'ereignisse']]) {
+    const cats = [`${view}/1`, `${view}/2`, list].map(h => c._hashCategory('#book/42/' + h));
+    assert.equal(new Set(cats).size, 3, view);
+    assert.equal(c._hashCategory('#book/42/' + view), c._hashCategory('#book/42/' + list));
+  }
 });
 
-test('_hashCategory: ort und orte teilen Kategorie', () => {
+test('_hashCategory: Figuren-Reiter teilen die Kategorie der Liste (replace)', () => {
   const c = makeCtx();
-  assert.equal(c._hashCategory('#book/42/orte'), '42:orte');
-  assert.equal(c._hashCategory('#book/42/ort/3'), '42:orte');
+  assert.equal(c._hashCategory('#book/42/figuren/alter'), c._hashCategory('#book/42/figuren'));
 });
 
-test('_hashCategory: Werkstatt-Liste und einzelner Draft teilen Kategorie (replace)', () => {
+test('_hashCategory: jeder Beat, jedes Fundstück und jede Werkstatt-Figur ist eine eigene Kategorie (push)', () => {
   const c = makeCtx();
-  assert.equal(c._hashCategory('#book/42/werkstatt'), '42:werkstatt');
-  assert.equal(c._hashCategory('#book/42/werkstatt/7'), '42:werkstatt');
+  for (const view of ['plot', 'recherche', 'werkstatt']) {
+    const cats = ['', '/7', '/8'].map(x => c._hashCategory(`#book/42/${view}${x}`));
+    assert.equal(new Set(cats).size, 3, view);
+  }
+});
+
+test('_writeHash: Werkstatt ohne Figur → Vorauswahl ist kein eigener Schritt (replace)', () => {
+  for (const [from, to, kind] of [['werkstatt', 'werkstatt/7', 'replace'], ['werkstatt/7', 'werkstatt', 'replace'], ['werkstatt/7', 'werkstatt/8', 'push'], ['stats', 'werkstatt', 'push']]) {
+    const c = makeCtx({ hash: '#book/42/' + from });
+    c._hashInitialized = true;
+    c._writeHash('#book/42/' + to);
+    assert.equal(globalThis.history.calls.at(-1).kind, kind, `${from} → ${to}`);
+  }
 });
 
 test('_hashCategory: anderes Buch → andere Kategorie (push)', () => {
@@ -241,6 +254,11 @@ test('_hashCategory: jeder Rückblick-Eintrag ist eine eigene Kategorie (push)',
   assert.notEqual(c._hashCategory('#book/42/rueckblick/5'), c._hashCategory('#book/42/rueckblick'));
 });
 
+test('_hashCategory: jeder Abschnitt ist eine eigene Kategorie (push)', () => {
+  const c = makeCtx();
+  assert.notEqual(c._hashCategory('#book/42/page/7'), c._hashCategory('#book/42/page/8'));
+});
+
 // ── _writeHash ───────────────────────────────────────────────────────────────
 test('_writeHash: erster Write → replaceState (kein neuer History-Eintrag)', () => {
   const c = makeCtx();
@@ -256,11 +274,27 @@ test('_writeHash: Kategorie-Wechsel → pushState', () => {
   assert.equal(globalThis.history.calls.at(-1).kind, 'push');
 });
 
-test('_writeHash: gleiche Kategorie (Figur → andere Figur) → replaceState', () => {
-  const c = makeCtx({ hash: '#book/42/figur/1' });
+test('_writeHash: gleiche Kategorie (Figuren-Reiter) → replaceState', () => {
+  const c = makeCtx({ hash: '#book/42/figuren/alter' });
   c._hashInitialized = true;
-  c._writeHash('#book/42/figur/2');
+  c._writeHash('#book/42/figuren/familie');
   assert.equal(globalThis.history.calls.at(-1).kind, 'replace');
+});
+
+test('_writeHash: Abschnitt → anderer Abschnitt → pushState, Vollbild bleibt', () => {
+  const c = makeCtx({ hash: '#book/42/page/7' });
+  c._hashInitialized = true;
+  let exits = 0;
+  const prevDoc = globalThis.document;
+  globalThis.document = { fullscreenElement: {}, exitFullscreen: async () => { exits++; } };
+  try {
+    c._writeHash('#book/42/page/8');
+    assert.equal(globalThis.history.calls.at(-1).kind, 'push');
+    assert.equal(exits, 0);
+    globalThis.location.hash = '#book/42/page/8';
+    c._writeHash('#book/42/orte');
+    assert.equal(exits, 1);
+  } finally { globalThis.document = prevDoc; }
 });
 
 test('_writeHash: leerer Hash → räumt URL via replaceState', () => {
@@ -356,6 +390,32 @@ test('_applyHash: Deep-Link auf #book/42/page/7 → selectPage', async () => {
   assert.equal(c.showEditorCard, true);
 });
 
+test('_applyHash: fehlender Abschnitt → Meldung + URL per replace auf die offene Ansicht', async () => {
+  const c = makeCtx({ hash: '#book/42/page/999' });
+  c.selectedBookId = 42;
+  c._initialApplyDone = true;
+  c.pages = [{ id: 7, name: 'Seite 7' }];
+  c.currentPage = c.pages[0];
+  c.showEditorCard = true;
+  const status = [];
+  c.t = (k) => k;
+  c.setStatus = (m) => status.push(m);
+  c._maybeOpenBookOverview = async () => {};
+  await c._applyHash();
+  assert.deepEqual(status, ['app.sectionGone']);
+  assert.deepEqual(globalThis.history.calls, [{ kind: 'replace', url: '#book/42/page/7' }]);
+});
+
+test('_applyHash: Abschnittsliste leer (nicht geladen) → keine Falschmeldung, URL bleibt', async () => {
+  const c = makeCtx({ hash: '#book/42/page/7' });
+  c.selectedBookId = 42;
+  c._initialApplyDone = true;
+  c.t = (k) => k;
+  c.setStatus = () => assert.fail('darf nicht melden');
+  await c._applyHash();
+  assert.equal(globalThis.history.calls.length, 0);
+});
+
 test('_applyHash: unbekannte Buch-ID → no-op (kein Crash)', async () => {
   const c = makeCtx({ hash: '#book/999/figuren' });
   await c._applyHash();
@@ -383,4 +443,47 @@ test('_applyHash: Buchwechsel per Hash (Zurück) läuft über _enterSelectedBook
   assert.deepEqual(calls, [['enter', '99', true, true, '99']]);
   assert.equal(c._applyingHash, false);
   assert.equal(c.showFiguresCard, true);
+});
+
+test('_onHashChange: überlappende Sprünge — das Ende des ersten gibt den URL-Write nicht frei', async () => {
+  const c = makeCtx({ hash: '#book/42/page/7' });
+  c.selectedBookId = 42;
+  c._initialApplyDone = true;
+  c._hashInitialized = true;
+  c.pages = [{ id: 7 }];
+  let endFirst; let endSecond;
+  c.selectPage = function (p) { this.currentPage = p; this.showEditorCard = true; return new Promise(r => { endFirst = r; }); };
+  c.toggleOrteCard = function () {
+    return new Promise(r => { endSecond = () => { this.showEditorCard = false; this.showOrteCard = true; r(); }; });
+  };
+  const first = c._onHashChange({});
+  globalThis.location.hash = '#book/42/orte';
+  const second = c._onHashChange({});
+  endFirst();
+  await first;
+  c._updateHash();
+  await Promise.resolve();
+  assert.deepEqual(globalThis.history.calls, [], 'alte Ansicht darf das Ziel nicht überschreiben');
+  endSecond();
+  await second;
+});
+
+test('_onHashChange: ein überholter Sprung schaltet zuletzt um → das Ziel der URL wird nochmals hergestellt', async () => {
+  const c = makeCtx({ hash: '#book/42/stats' });
+  c.selectedBookId = 42;
+  c._initialApplyDone = true;
+  c._hashInitialized = true;
+  c.showOrteCard = true;
+  c._scrollToCardByKey = () => {};
+  let release;
+  const gate = new Promise(r => { release = r; });
+  c.toggleBookStatsCard = async function () { await gate; this.showBookStatsCard = true; this.showOrteCard = false; };
+  c.toggleOrteCard = async function () { this.showOrteCard = true; this.showBookStatsCard = false; };
+  const first = c._onHashChange({});
+  globalThis.location.hash = '#book/42/orte';
+  await c._onHashChange({});
+  release();
+  await first;
+  assert.equal(c._computeHash(), '#book/42/orte');
+  assert.deepEqual(globalThis.history.calls, []);
 });

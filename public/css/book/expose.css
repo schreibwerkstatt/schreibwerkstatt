@@ -63,7 +63,7 @@
   align-items: flex-start;
   gap: var(--space-xs);
 }
-.expose-list-item > .card-form-textarea { width: 100%; }
+.expose-list-item > .card-form-textarea { align-self: stretch; }
 
 @media (max-width: 600px) {
   .expose-facts { grid-template-columns: 1fr; }

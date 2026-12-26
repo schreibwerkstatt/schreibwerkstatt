@@ -4,6 +4,7 @@
      Welche Felder erscheinen, entscheidet der Quellentyp:
      public/js/sources/fields.js#fieldsForType. -->
 <div class="card-edit-panel sources-form" x-show="srcEditingId !== null" x-cloak
+     x-unsaved="{ key: () => !srcEditingReadonly && srcEditingId, draft: () => srcDraft, dirty: () => !!srcPdfPendingName, ask: true, save: () => saveSource(), cancel: () => cancelSourceEdit(), busy: () => sourcesBusy }"
      @keydown="$editKeys($event, { save: () => saveSource(), cancel: () => cancelSourceEdit() })">
   <div class="card-section-head">
     <span class="sources-form-title"

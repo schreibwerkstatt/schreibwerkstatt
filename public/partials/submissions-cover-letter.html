@@ -6,6 +6,7 @@
 <dialog class="dialog-shell cover-letter-dialog" x-ref="coverLetterDialog"
         @close="onCoverLetterClosed()"
         x-dialog-dismiss="requestCloseCoverLetter()"
+        x-unsaved="{ dirty: () => clDirty, ask: true, save: () => saveCoverLetter(), cancel: () => $refs.coverLetterDialog?.close(), busy: () => clSaving }"
         @keydown="$editKeys($event, { save: () => subCanEdit() && !clSaving && saveCoverLetter() })">
   <template x-if="clSubId !== null">
     <div class="dialog-shell__inner">

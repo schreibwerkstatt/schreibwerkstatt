@@ -11,7 +11,7 @@
   <div class="ideen-board-add-lane"
        x-data="entityPicker({ entity: 'custom', placeholder: $app.t('ideenBoard.addLane'), items: () => newLaneOptions() })"
        x-modelable="value" x-model="newLaneKey"></div>
-  <textarea class="ideen-input ideen-board-add-input" rows="1" x-model="newContent" x-ref="ideenBoardAddInput"
+  <textarea class="ideen-input ideen-board-add-input" rows="1" x-unsaved="{ keep: true, dirty: () => !!newContent.trim(), cancel: () => { newContent = '' } }" x-model="newContent" x-ref="ideenBoardAddInput"
             :placeholder="$app.t('ideenBoard.addPlaceholder')"
             :aria-label="$app.t('ideenBoard.addPlaceholder')"
             :readonly="busy" data-spellcheck="spelling"

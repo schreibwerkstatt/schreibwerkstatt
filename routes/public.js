@@ -41,7 +41,7 @@ const { tServer, tServerParams } = require('../lib/i18n-server');
 const {
   render: _render, escHtml: _escHtml, toInlineJson, bodyLang: _bodyLang, publicUrl: _publicUrl,
   seoIndexable: _seoIndexable, demoUrl, appName: _appName, seoLinks, langUrl, LANGS,
-  pageLang, langSwitchVars, setPublicPageHeaders, headMetaHtml, ogImageUrl, publicHeaderHtml, publicFooterHtml,
+  pageLang, langSwitchVars, setPublicPageHeaders, headMetaHtml, ogImageUrl, publicTopbarHtml, publicHeaderHtml, publicFooterHtml,
   topicLinksHtml,
 } = require('../lib/public-render');
 const { PUBLIC_PAGE_PATHS } = require('./public-pages');
@@ -82,8 +82,8 @@ function _landingLd({ appName, description, url, lang }) {
 // Schluessel der Landing-Texte, die 1:1 als gleichnamige Template-Variable
 // (ohne `landing.`-Praefix) ins Template gehen.
 const LANDING_TEXT_KEYS = [
-  'heroTitle', 'heroText', 'heroShotAlt', 'demoLabel', 'demoNote', 'accessNote', 'loginPrompt', 'statusText',
-  'principleTitle', 'principleText', 'loginLabel', 'registerLabel',
+  'heroTitle', 'heroText', 'heroShotAlt', 'demoLabel', 'demoNote', 'accessNote', 'statusText',
+  'principleTitle', 'principleText', 'registerLabel',
   'featuresTitle', 'featLinkSchreiben', 'featLinkLektorat', 'featLinkTestleser',
   'feat1Title', 'feat1Desc', 'feat2Title', 'feat2Desc', 'feat3Title', 'feat3Desc', 'feat4Title', 'feat4Desc',
   'moreTitle', 'allFeaturesLink',
@@ -119,6 +119,7 @@ function _renderLanding(req, res) {
     noindex:       !seo.canonical,
     ...seo,
     ...langSwitch,
+    topbarHtml:    publicTopbarHtml({ lang, ...langSwitch }),
     headerHtml:    publicHeaderHtml({ lang, h1: texts.heroTitle, intro: texts.heroText, home: true }),
     footerHtml:    publicFooterHtml({ lang, current: '/', ...langSwitch }),
     title,
@@ -159,6 +160,8 @@ function _renderRegister(req, res) {
     sourceNoteLabel: t('register.sourceNoteLabel'),
     submitLabel:    t('register.submitLabel'),
     backToLanding:  t('register.backToLanding'),
+    loginPrompt:    t('landing.loginPrompt'),
+    loginLabel:     t('landing.loginLabel'),
     footerHint:     t('register.footer'),
     privacyLabel:   t('privacy.footerLink'),
     configJson:     JSON.stringify(config).replace(/</g, '\\u003c'),
@@ -186,6 +189,7 @@ function _renderPrivacy(req, res, { alias = false } = {}) {
     noindex:       !seo.canonical,
     ...seo,
     ...langSwitch,
+    topbarHtml:    publicTopbarHtml({ lang, ...langSwitch }),
     headerHtml:    publicHeaderHtml({ lang, h1: t('privacy.title') }),
     footerHtml:    publicFooterHtml({ lang, current: '/datenschutz', ...langSwitch }),
     headMetaHtml:  headMetaHtml({ lang }),

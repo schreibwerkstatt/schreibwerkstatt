@@ -247,13 +247,22 @@
 
 .lt-field-wrap {
   position: relative;
-  display: block;
+  /* Grid statt Block: das Feld wird Grid-Item, die Unterlaengen-Luecke einer
+   * Zeilenbox entfaellt (Chromium/WebKit), und ein gestreckter Wrap streckt
+   * das Feld mit. Sonst wuechse die Zeile beim ersten Fokus um einige Pixel,
+   * und Feld und Nachbar-Knopf stuenden nicht mehr auf einer Hoehe. */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
-  /* Greift nur in flex-Parents — sonst no-op. Behaelt das urspruengliche
-   * flex:1-Verhalten von gewrappten Inputs wie .organizer-name oder
-   * .kapitel-new-page-input. */
-  flex: 1;
+  /* Rolle des Feldes im Eltern-Layout; die Werte setzt der Form-Controller
+   * (wrapLayout) aus den berechneten Stilen des Feldes. */
+  flex: var(--lt-field-flex, 1);
+  align-self: var(--lt-field-align, auto);
 }
+
+/* Auch vor dem Einwickeln keine Unterlaengen-Luecke: in Block-Eltern schrumpfte
+ * die Zeile sonst beim ersten Fokus. */
+textarea[data-spellcheck="spelling"] { vertical-align: top; }
 
 /* Badge-Platz schon vor dem Lazy-Wrap reservieren: der Form-Controller wickelt
  * das Feld erst beim ersten focusin ein und setzt dabei padding-inline-end —

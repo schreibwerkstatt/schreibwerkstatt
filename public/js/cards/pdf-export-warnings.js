@@ -60,6 +60,8 @@ function _imageName(src, t) {
 
 const _count = (v) => (Array.isArray(v) ? v.length : (Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))) : 0));
 
+const titles = (v) => (Array.isArray(v) ? v.map(s => String(s || '').trim()).filter(Boolean) : []);
+
 /** @returns {{ id: string, level: 'warn'|'info', text: string, detail?: string }[]} */
 export function buildRenderWarnings(result, t) {
   const r = result || {};
@@ -135,8 +137,11 @@ export function buildRenderWarnings(result, t) {
   // den Abstand, den die Zeile sonst hält.
   if (rw.headerFooterClamped) push('headerFooterClamped', 'warn', 'pdfExport.warn.headerFooterClamped');
 
+  // Texte, die nebeneinander nicht auf die Zeile passten und mit «…» enden.
+  const cutTexts = titles(rw.headerFooterTruncated);
+  if (cutTexts.length) push('headerFooterTruncated', 'warn', 'pdfExport.warn.headerFooterTruncated', undefined, _detail(cutTexts, t));
+
   // ── Kapitel ────────────────────────────────────────────────────────────
-  const titles = (v) => (Array.isArray(v) ? v.map(s => String(s || '').trim()).filter(Boolean) : []);
   const double = titles(rw.doubleNumbered);
   if (double.length) pushN('doubleNumbered', 'warn', 'pdfExport.warn.doubleNumbered', double.length, undefined, _detail(double, t));
   const empty = titles(rw.emptyChapters);

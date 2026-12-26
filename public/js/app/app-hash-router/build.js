@@ -6,10 +6,19 @@ import { ADMIN_CARDS } from '../../cards/feature-registry.js';
 // schreibt ihn per push/replace in die History.
 //
 // - push vs. replace entscheidet `_hashCategory`: gleiche Kategorie → replace
-//   (z.B. Figur↔Figur), Wechsel → push. `figur`/`figuren`, `ort`/`orte` gelten
-//   als dieselbe Kategorie.
+//   (Reiter, Filter-Zustände), Wechsel → push. Jeder Abschnitt und jeder
+//   Eintrag einer Karte (Figur, Ort, Beat, Fundstück … — `ENTRY_VIEWS`) ist
+//   eine eigene Kategorie: Zurück geht Eintrag für Eintrag.
 // - `_updateHash` buendelt mehrere synchrone Alpine-Watcher-Feuer per Microtask
 //   zu EINEM History-Eintrag.
+// Einzel-Ansicht → Ansicht, zu der sie gehört. Jede ID ist eine eigene
+// History-Kategorie.
+const ENTRY_VIEWS = {
+  page: 'page', figur: 'figuren', ort: 'orte', song: 'songs', szene: 'szenen',
+  ereignis: 'ereignisse', rueckblick: 'rueckblick',
+  plot: 'plot', recherche: 'recherche', werkstatt: 'werkstatt',
+};
+
 export const hashBuildMethods = {
   _computeHash() {
     if (this.showUserSettingsCard) return '#profil' + this._urlTabSuffix('userSettings');
@@ -139,20 +148,14 @@ export const hashBuildMethods = {
     if (parts[0] !== 'book' || !parts[1]) return null;
     const bookId = parts[1];
     const view = parts[2] || 'book';
-    const kind = view === 'figur' ? 'figuren'
-      : view === 'ort' ? 'orte'
-      : view === 'song' ? 'songs'
-      : view === 'szene' ? 'szenen'
-      : view;
-    // Tagebuch-Rückblick: jeder Eintrag ist eine eigene History-Kategorie
-    // (id im Category-Key), damit der Browser-Zurück-Button schrittweise zwischen
-    // Einträgen und zurück zur Kalender-Übersicht navigiert. Bewusste Abweichung
-    // von der Figur/Ort/Seite-Konvention (dort id-Wechsel = replace).
-    if (view === 'rueckblick' && parts[3]) return bookId + ':rueckblick:' + parts[3];
-    return bookId + ':' + kind;
+    const kind = ENTRY_VIEWS[view] || view;
+    return bookId + ':' + kind + (ENTRY_VIEWS[view] && parts[3] ? ':' + parts[3] : '');
   },
 
   _writeHash(newHash) {
+    // Mitten in einem Browser-Sprung zeigt die URL schon das Ziel, der State noch
+    // die alte Ansicht: ein Write überschriebe das Ziel und kappte «Vorwärts».
+    if (this._hashJumpPending || this._hashJumps > 0) return;
     this._syncAnalyticsProps();
     // Jede Navigation (Abschnitt, Karte, Übersicht) schliesst die mobile
     // Seitenleisten-Schublade — sie hat ihren Zweck erfüllt.
@@ -171,17 +174,42 @@ export const hashBuildMethods = {
     if (firstWrite) { history.replaceState(null, '', newHash); return; }
     const oldCat = this._hashCategory(location.hash);
     const newCat = this._hashCategory(newHash);
-    if (oldCat && oldCat === newCat) {
+    const viewOf = (cat) => (cat || '').split(':').slice(0, 2).join(':');
+    const sameView = viewOf(oldCat) === viewOf(newCat);
+    // Die Werkstatt wählt immer eine Figur vor: ihre Adresse ohne Figur ist nur
+    // der Moment davor, kein eigener Schritt.
+    const preselect = sameView && [oldCat, newCat].some(c => /^[^:]+:werkstatt$/.test(c || ''));
+    if (oldCat && (oldCat === newCat || preselect)) {
       history.replaceState(null, '', newHash);
     } else {
-      // Kategorie-Wechsel = Sprung in eine andere Ansicht → Vollbild verlassen.
-      exitFullscreenOnNavigation();
+      // Sprung in eine andere Ansicht → Vollbild verlassen. Ein anderer Eintrag
+      // derselben Ansicht (Abschnitt → Abschnitt, Figur → Figur) bleibt darin.
+      if (!sameView) exitFullscreenOnNavigation();
       history.pushState(null, '', newHash);
     }
     // pushState/replaceState feuern kein hashchange → Plausible manuell triggern.
     // Der Tracker selbst haengt bei hashBasedRouting ausschliesslich an
     // hashchange (Zurueck/Vorwaerts), zaehlt hier also nicht doppelt mit.
     this._trackPageview();
+  },
+
+  // Derselbe Eintrag hat eine neue ID bekommen (Analyse-Lauf): Adresse
+  // nachziehen, ohne dass der alte Eintrag als eigener Schritt stehen bleibt.
+  _renameHashEntry(view, oldId, newId) {
+    const parts = location.hash.split('/');
+    if (parts[2] !== view || parts[3] !== String(oldId)) return;
+    parts[3] = String(newId);
+    history.replaceState(null, '', parts.join('/'));
+  },
+
+  // Eine Karte kann den Eintrag aus der URL nicht zeigen (gelöscht, fremder
+  // Link): Adresse per replace auf ihren Stand ziehen, sonst führte Zurück immer
+  // wieder dorthin. Aufrufer stellen vorher ihren Store-Spiegel richtig.
+  _hashEntryGone(view, id, { notify = true } = {}) {
+    const parts = location.hash.split('/');
+    if (parts[2] !== view || parts[3] !== String(id)) return;
+    if (notify) this.setStatus(this.t('app.entryGone'), false, 6000);
+    this._syncUrlNow();
   },
 
   _trackPageview() {

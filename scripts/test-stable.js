@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 // Sonderpruefung eines stabilisierten Moduls:
-//   node scripts/test-stable.js <lektorat|focus|komplett>   (npm run test:<modul>)
+//   node scripts/test-stable.js <lektorat|focus|komplett|offline>   (npm run test:<modul>)
 //   node scripts/test-stable.js --status                    (npm run stable:status)
 // Faehrt jede Schicht, die das Modul pinnt — Unit, Integration, Harness-E2E
 // (Chromium, dazu WebKit fuer `*.webkit.spec.js`) und die App-Suite mit vollem
@@ -14,11 +14,15 @@
 const { spawnSync } = require('node:child_process');
 const net = require('node:net');
 const { ROOT, MODULES, listModuleFiles, fingerprint, readStamp, writeStamp } = require('./stable-modules');
+const { appGroups, firefoxSpecs, runGroups } = require('./pw-groups');
 
 // Freie Ports statt der Standard-Ports: parallele Sitzungen und Rest-Server
 // belegen 8765/8766 oft, und die App-Config bricht bei belegtem Port bewusst
 // ab. E2E_PORT (Harness) und SMOKE_SHARD (App-Suite: eigene Ports + eigene DB)
-// sind die vorgesehenen Schalter der beiden Playwright-Configs.
+// sind die vorgesehenen Schalter der beiden Playwright-Configs. Die Bereiche
+// liegen ueber denen von test:ci/release:verify; der Startpunkt haengt an der
+// PID, damit zwei gleichzeitig gestartete Sonderpruefungen nicht dieselben
+// (noch freien) Ports waehlen.
 function portFree(port) {
   return new Promise((resolve) => {
     const srv = net.createServer().once('error', () => resolve(false))
@@ -26,35 +30,52 @@ function portFree(port) {
     srv.listen(port);
   });
 }
-async function pickPorts() {
+async function pickPorts(shardCount) {
+  const slot = process.pid % 10;
   let e2ePort = null;
-  for (let p = 8790; p < 8800 && !e2ePort; p++) if (await portFree(p)) e2ePort = p;
-  let shard = null;
-  for (let s = 5; s <= 12 && !shard; s++) {
-    if (await portFree(8766 + s * 2) && await portFree(8767 + s * 2)) shard = s;
+  for (let i = 0; i < 20 && !e2ePort; i++) {
+    const p = 9100 + (slot * 2 + i) % 20;
+    if (await portFree(p)) e2ePort = p;
   }
-  if (!e2ePort || !shard) throw new Error('keine freien Test-Ports gefunden (8790–8799 bzw. SMOKE_SHARD 5–12)');
-  return { e2ePort, shard };
+  // Zusammenhaengender Block von SMOKE_SHARDs (je zwei Ports: 8766/8767 + 2·Shard).
+  for (let b = 0; b < 10; b++) {
+    const first = 60 + ((slot + b) % 10) * 8;
+    let free = true;
+    for (let p = 8766 + first * 2; free && p < 8766 + (first + shardCount) * 2; p++) free = await portFree(p);
+    if (e2ePort && free) return { e2ePort, firstShard: first };
+  }
+  throw new Error('keine freien Test-Ports gefunden (9100–9119 bzw. SMOKE_SHARD 60–139)');
 }
 
-function stages(name, tests, { e2ePort, shard }) {
-  const pick = (re) => tests.filter((f) => re.test(f));
-  const unit = pick(/^tests\/unit\//);
-  const integration = pick(/^tests\/integration\//);
-  const harness = pick(/^tests\/e2e\/.*(?<!\.webkit)\.spec\.js$/);
-  const webkit = pick(/^tests\/e2e\/.*\.webkit\.spec\.js$/);
-  const app = pick(/^tests\/e2e-app\//);
-  // WebKit bricht mit gesetztem GIO_MODULE_DIR bei jeder Navigation ab.
-  const noGio = { ...process.env };
-  delete noGio.GIO_MODULE_DIR;
-  return [
-    { name: 'Unit', files: unit, cmd: 'node', args: ['--test', '--test-concurrency=4', ...unit], env: { ...process.env, DB_FSYNC: 'off' } },
-    { name: 'Integration', files: integration, cmd: 'node', args: ['--test', '--test-concurrency=4', ...integration], env: { ...process.env, DB_FSYNC: 'off' } },
-    { name: 'E2E-Harness (Chromium)', files: harness, cmd: 'npx', args: ['playwright', 'test', '--project=chromium', ...harness], env: { ...process.env, E2E_PORT: String(e2ePort) } },
-    { name: 'E2E-Harness (WebKit)', files: webkit, cmd: 'npx', args: ['playwright', 'test', '--project=webkit', ...webkit], env: { ...noGio, E2E_PORT: String(e2ePort) } },
-    { name: 'E2E-App (volles CSS)', files: app, cmd: 'npx', args: ['playwright', 'test', '--config=playwright.app.config.js', ...app],
-      env: { ...process.env, SMOKE_SHARD: String(shard), SMOKE_ENGINES: MODULES[name].appEngines } },
-  ].filter((st) => st.files.length > 0);
+// Billig vor teuer: Unit und Integration als Gate, danach alles, was einen
+// Browser braucht, gleichzeitig (scripts/pw-groups.js).
+function gates(tests) {
+  const env = { ...process.env, DB_FSYNC: 'off' };
+  return [['Unit', /^tests\/unit\//], ['Integration', /^tests\/integration\//]]
+    .map(([name, re]) => ({ name, env, files: tests.filter((f) => re.test(f)) }))
+    .filter((g) => g.files.length > 0);
+}
+
+/** Zahl der App-Gruppen je Engine: rund drei Specs je Gruppe, mehr bringt die laengste Spec nicht unter. */
+function appPlan(name, tests) {
+  const app = tests.filter((f) => f.startsWith('tests/e2e-app/'));
+  const byEngine = { chromium: app, firefox: firefoxSpecs(app) };
+  return MODULES[name].appEngines.split(',')
+    .map((engine) => ({ engine, specs: byEngine[engine], count: Math.min(4, Math.ceil(byEngine[engine].length / 3)) }))
+    .filter((e) => e.count > 0);
+}
+
+function browserGroups(tests, plan, { e2ePort, firstShard }) {
+  const harness = tests.filter((f) => f.startsWith('tests/e2e/'));
+  const groups = harness.length
+    ? [{ name: 'E2E-Harness', args: ['test', '--reporter=list', ...harness], env: { E2E_PORT: String(e2ePort) } }]
+    : [];
+  let shard = firstShard;
+  for (const { engine, specs, count } of plan) {
+    groups.push(...appGroups({ label: `E2E-App ${engine}`, engine, count, firstShard: shard, specs, args: ['--pass-with-no-tests'] }));
+    shard += count;
+  }
+  return groups;
 }
 
 async function run(name) {
@@ -62,17 +83,23 @@ async function run(name) {
   const before = fingerprint(name);
   const { code, tests } = listModuleFiles(name);
   const t0 = Date.now();
-  const ports = await pickPorts();
-  console.log(`${tag} ${MODULES[name].title}: ${code.length} Code-Datei(en), ${tests.length} Test-Datei(en). Ports: E2E_PORT=${ports.e2ePort}, SMOKE_SHARD=${ports.shard}`);
+  console.log(`${tag} ${MODULES[name].title}: ${code.length} Code-Datei(en), ${tests.length} Test-Datei(en).`);
+  const rot = (stage) => {
+    console.error(`\n${tag} ROT in Stufe «${stage}». Ursache klaeren, nicht den Test anpassen (docs/stabilisiert.md).`);
+    process.exit(1);
+  };
 
-  for (const st of stages(name, tests, ports)) {
-    console.log(`\n${tag} ${st.name} — ${st.files.length} Datei(en)`);
-    const res = spawnSync(st.cmd, st.args, { cwd: ROOT, stdio: 'inherit', env: st.env });
-    if (res.status !== 0) {
-      console.error(`\n${tag} ROT in Stufe «${st.name}». Ursache klaeren, nicht den Test anpassen (docs/stabilisiert.md).`);
-      process.exit(res.status || 1);
-    }
+  for (const g of gates(tests)) {
+    console.log(`\n${tag} ${g.name} — ${g.files.length} Datei(en)`);
+    const res = spawnSync('node', ['--test', '--test-concurrency=4', ...g.files], { cwd: ROOT, stdio: 'inherit', env: g.env });
+    if (res.status !== 0) rot(g.name);
   }
+
+  const plan = appPlan(name, tests);
+  const ports = await pickPorts(plan.reduce((n, e) => n + e.count, 0));
+  const groups = browserGroups(tests, plan, ports);
+  console.log(`\n${tag} Browser gleichzeitig: ${groups.map((g) => g.name).join(', ')} (E2E_PORT=${ports.e2ePort}, SMOKE_SHARD ab ${ports.firstShard})`);
+  if (!await runGroups(groups, { t0 })) rot('Browser');
 
   const after = fingerprint(name);
   const secs = Math.round((Date.now() - t0) / 1000);
@@ -82,6 +109,8 @@ async function run(name) {
   }
   writeStamp(name, after);
   console.log(`\n${tag} gruen nach ${secs} s — Stand gestempelt.`);
+  // Der Playwright-Platz (pw-slot) haelt sonst den Prozess offen.
+  process.exit(0);
 }
 
 function status() {

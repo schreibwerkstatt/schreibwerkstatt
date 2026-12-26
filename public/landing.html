@@ -40,8 +40,8 @@
   <script defer src="/js/plausible-init.js?surface=landing"></script>
 </head>
 <body>
+  {{topbarHtml}}
   <main class="public-shell public-shell--wide public-landing">
-    {{#if langHint}}<p class="public-lang-hint" lang="{{langSwitchLang}}"><a class="public-inline-link" href="{{langSwitchUrl}}" hreflang="{{langSwitchLang}}">{{langHintText}}</a></p>{{/if}}
     <div class="public-hero-block">
       {{headerHtml}}
 
@@ -53,7 +53,6 @@
       <div class="public-hero-notes">
         {{#if demoUrl}}<p class="public-hero-note">{{demoNote}}</p>{{/if}}
         <p class="public-hero-note">{{statusText}}. {{accessNote}}.</p>
-        <p class="public-hero-note">{{loginPrompt}} <a class="public-inline-link" href="/login">{{loginLabel}}</a></p>
       </div>
       <!-- Das Ergebnis statt einer Beschreibung: ein Lektorat-Befund mit
            Vorschlag, Begruendung und «Übernehmen». Ueber dem Falz, darum eager. -->

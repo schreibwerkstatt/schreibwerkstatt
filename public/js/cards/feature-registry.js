@@ -308,7 +308,7 @@ export const ACTIONS = [
     run: () => _openCardWith('HELP_TAB', 'changelog', 'showHelpCard', 'toggleHelpCard') },
   { key: 'action.closeAll',       kind: 'action', group: 'app', labelKey: 'palette.action.closeAll',  descKey: 'palette.action.closeAll.desc',
     aliases: ['esc','dismiss','reset','schliessen'],
-    run: (root) => { root._closeOtherMainCards(null); root._maybeOpenBookOverview({ restoreLastPage: false }); } },
+    run: (root) => root.closeAllCards() },
   { key: 'action.komplett',       kind: 'action', group: 'app', labelKey: 'palette.action.komplett',  descKey: 'palette.action.komplett.desc',
     requiresBook: true, minRole: 'editor', hiddenForBuchtyp: KOMPLETT_HIDDEN_BUCHTYPEN,
     aliases: ['analyse','vollanalyse','reload','aktualisieren','refresh','komplett'],

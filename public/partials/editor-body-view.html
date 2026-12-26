@@ -2,12 +2,13 @@
      Modus): Proof-Listening liest den gerenderten Seitentext satzweise vor. -->
 <div x-show="!editMode" class="page-view-wrap">
   <!-- Aha-Nudge (Erstkontakt): einmaliger Hinweis, der das KI-Lektorat sichtbar
-       macht. Nur im Lese-Modus mit Inhalt, solange Lektorat verfügbar ist und
-       weder läuft noch Findings offen sind. Dismiss persistiert in localStorage
+       macht. Nur im Lese-Modus mit Inhalt, solange Lektorat verfügbar ist,
+       weder läuft noch Findings offen sind und der Abschnitt noch nie
+       lektoriert wurde (`pageLastChecked`; null = noch unbekannt, kein Tipp). Dismiss persistiert in localStorage
        (Source of Truth) — gelesen bei jedem Abschnittswechsel (`x-effect` auf
        `currentPage?.id`; beim Swap bleibt das Template gemountet), zeigt nach
        einmaligem Ausblenden nie wieder. Self-contained, kein Root-State. -->
-  <template x-if="renderedPageHtml && canReview() && !currentPageEmpty && !checkLoading && !checkDone">
+  <template x-if="renderedPageHtml && canReview() && !currentPageEmpty && !checkLoading && !checkDone && pageLastChecked && !pageLastChecked[currentPage?.id]">
     <div x-data="{ dismissed: false, _read(){ try { return localStorage.getItem('sw:ahaLektorat') === '1'; } catch (e) { return false; } }, _dismiss(){ this.dismissed = true; try { localStorage.setItem('sw:ahaLektorat', '1'); } catch (e) {} } }"
          x-effect="currentPage?.id; dismissed = _read()"
          x-show="!dismissed" x-cloak class="feature-tip page-aha" role="note">
