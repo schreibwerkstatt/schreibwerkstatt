@@ -69,6 +69,7 @@ export function registerBookOrganizerCard() {
     _lifecycle: null,
     _onHistoryKeydown: null,
     _cardEl: null,     // Karten-Wurzel fuer DOM-Abfragen (dnd.js#_cardRoot)
+    _dragPressed: false, // Griff gedrueckt, Zug noch nicht begonnen (dnd.js#_initSortables)
     _dragActive: false, // SortableJS-Zug laeuft (dnd.js#_initSortables onStart/onEnd)
     ...pickerPopoverState(),
     ...actionMenuState(),

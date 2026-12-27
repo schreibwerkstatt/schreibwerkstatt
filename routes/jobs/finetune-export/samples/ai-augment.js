@@ -91,7 +91,7 @@ async function buildReversePromptSamples(ctx) {
         pageTitle: p.title || '',
       });
       result = await aiTry(ctx, 'reverse-prompts', `page=${p.id}`, () =>
-        aiCall(jobId, tok, prompt, augmentSystem, null, null, 800, 0.25, augmentMaxTokens(800), undefined, prompts.SCHEMA_FT_REVERSE_PROMPTS));
+        aiCall(jobId, tok, prompt, augmentSystem, null, null, 800, 0.25, augmentMaxTokens(800), undefined, prompts.SCHEMA_FT_REVERSE_PROMPTS), passage);
       if (!result || !Array.isArray(result.instructions)) return;
       saveFinetuneAiCache(bookIdInt, userEmail, 'reverse-prompts', scopeKey, sig, versionTag, result);
     }
@@ -214,7 +214,7 @@ async function buildFactQASamples(ctx) {
         bookName,
       });
       result = await aiTry(ctx, 'fact-qa', ent.scopeKey, () =>
-        aiCall(jobId, tok, prompt, augmentSystem, null, null, 1200, 0.3, augmentMaxTokens(1200), undefined, prompts.SCHEMA_FT_FACT_QA));
+        aiCall(jobId, tok, prompt, augmentSystem, null, null, 1200, 0.3, augmentMaxTokens(1200), undefined, prompts.SCHEMA_FT_FACT_QA), ent.json);
       if (!result || !Array.isArray(result.qa)) return;
       saveFinetuneAiCache(bookIdInt, userEmail, ent.scope, ent.scopeKey, sig, versionTag, result);
     }
@@ -308,7 +308,7 @@ async function rewriteAnswersInBookVoice(ctx) {
         name: t.name, text: t.text, styleSamples, langIsEn, bookName,
       });
       result = await aiTry(ctx, 'voice-rewrite', key, () =>
-        aiCall(jobId, tok, prompt, augmentSystem, null, null, Math.max(400, t.text.length), 0.3, augmentMaxTokens(t.text.length * 1.5), undefined, prompts.SCHEMA_FT_VOICE_REWRITE));
+        aiCall(jobId, tok, prompt, augmentSystem, null, null, Math.max(400, t.text.length), 0.3, augmentMaxTokens(t.text.length * 1.5), undefined, prompts.SCHEMA_FT_VOICE_REWRITE), [t.text, styleSamples]);
       if (!result || typeof result.antwort !== 'string') return;
       saveFinetuneAiCache(bookIdInt, userEmail, 'voice-rewrite', key, sig, versionTag, result);
     }

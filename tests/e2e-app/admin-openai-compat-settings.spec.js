@@ -56,6 +56,21 @@ test('OpenAI-kompatibel: Grundfelder sichtbar, Rest eingeklappt, Zähler zeigen 
   await expect(fieldOf(card, 'ai.openai-compat.komplett.extract_max_tokens')).toBeVisible();
 });
 
+// Der erste Load stellt den Unterreiter auf den aktiven Provider — aber nicht
+// über eine Wahl hinweg, die der User getroffen hat, während er lief.
+test('Provider-Reiter gewählt, während die Einstellungen noch laden: die Wahl bleibt', async ({ page }) => {
+  await bootApp(page);
+  let release;
+  const held = new Promise((r) => { release = r; });
+  await page.route('**/admin/settings', async (route) => { await held; await route.fallback(); });
+  const card = await openTab(page);
+  release();
+  const panel = card.locator('[x-bind="panel(\'openai-compat\')"]');
+  await expect.poll(() => page.evaluate(() =>
+    window.Alpine.$data(document.querySelector('[x-data="adminSettingsCard"]')).adminSettingsLoadedOnce)).toBe(true);
+  await expect(panel).toBeVisible();
+});
+
 test('OpenAI-kompatibel: Modellstufen mit Thinking je Stufe, Komplett vorbelegt auf «max»', async ({ page }) => {
   await bootApp(page);
   const card = await openTab(page);

@@ -14,6 +14,7 @@
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { EVT } from '../events.js';
 import { attachFullscreenSync, toggleWrapFullscreen } from '../fullscreen.js';
+import { dragIdle } from '../sortable-dnd.js';
 import { ideenBoardMethods } from '../book/ideen-board.js';
 import { pickerPopoverState } from '../picker-popover.js';
 import { selectionState } from '../selection-bar.js';
@@ -192,12 +193,15 @@ export function registerIdeenBoardCard() {
       // deleteChapter) — die geladene Zeile zeigte noch den alten Anker, und
       // jede Bearbeitung in der Sammelbahn liefe gegen einen veralteten Stand.
       // Dann wird neu geladen statt nur umgeordnet.
-      this.$watch(() => this.$store.nav.tree, (tree) => {
+      const syncLanes = () => {
         if (!window.__app?.showIdeenBoardCard) return;
+        // Neue Bahnen binden die Sortables neu — nicht unter einer gegriffenen Karte.
+        const idle = dragIdle();
+        if (idle) { idle.then(syncLanes); return; }
         // Mit Aliassen: ein Kapitel-Anker in der Bahn eines Einabschnitts-Kapitels
         // geht ebenso verloren, wenn das Kapitel geloescht wird.
         const before = laneKeySet(this.laneOrder);
-        this.laneOrder = buildLaneOrder(tree);
+        this.laneOrder = buildLaneOrder(this.$store.nav.tree);
         this._memos = {};
         const after = laneKeySet(this.laneOrder);
         const lost = (this.ideen || []).some(i => {
@@ -205,7 +209,8 @@ export function registerIdeenBoardCard() {
           return k !== LANE_BOOK && before.has(k) && !after.has(k);
         });
         if (lost) this.loadBoard();
-      });
+      };
+      this.$watch(() => this.$store.nav.tree, syncLanes);
 
       // Die Auswahl der Liste folgt dem Filter: eine Sammelaktion trifft nur,
       // was gerade zu sehen ist.

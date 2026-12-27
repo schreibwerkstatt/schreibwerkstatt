@@ -39,7 +39,7 @@ export const persistMethods = {
   },
 
   async _flushRerender() {
-    if (this._dragActive || this.organizerSaving) return;
+    if (this._dragPressed || this._dragActive || this.organizerSaving) return;
     const rerender = this._rerenderPending;
     const redaktion = this._redaktionPending;
     this._redaktionPending = false;

@@ -6,7 +6,7 @@ import { sameData } from '../../utils/same-data.js';
 import { patchIdee, patchedIdeeRow, overlayPendingIdeen } from '../../repo/ideen-queue.js';
 import { loadSortable } from '../../lazy-libs.js';
 import {
-  patchSortableOnce, revertSortable, boardSortableOpts, endBoardDrag,
+  patchSortableOnce, revertSortable, boardSortableOpts, endBoardDrag, dragIdle,
 } from '../../sortable-dnd.js';
 import {
   IDEE_STATUSES, ideeStatus, isOpenIdee, LANE_BOOK,
@@ -161,7 +161,8 @@ export const ideenBoardActions = {
 
   // ── Laden ────────────────────────────────────────────────────────────────
   /** `silent`: Tab-Rueckkehr — Board bleibt stehen (kein `loading`), gleiche
-   *  Daten werden verworfen, ein Fehler laesst den alten Stand stehen. */
+   *  Daten werden verworfen, ein Fehler laesst den alten Stand stehen. Ist eine
+   *  Karte gegriffen, wartet es und holt danach frisch. */
   async loadBoard({ silent = false } = {}) {
     const app = window.__app;
     const bookId = Alpine.store('nav').selectedBookId;
@@ -177,6 +178,8 @@ export const ideenBoardActions = {
       // Offline vorgemerkte Writes darüberlegen (repo/ideen-queue.js).
       const ideen = await overlayPendingIdeen(Array.isArray(data?.ideen) ? data.ideen : [], (r) => String(r.book_id) === String(bookId));
       if (!isCurrent()) return;
+      const idle = silent && dragIdle();
+      if (idle) { await idle; return isCurrent() ? this.loadBoard({ silent: true }) : undefined; }
       const rewrittenIds = Array.isArray(data?.rewritten_ids) ? data.rewritten_ids : [];
       if (silent && sameData(ideen, this.ideen) && sameData(normalizeIdeeStages(data?.stages), this.stages)
           && sameData(rewrittenIds, this.rewrittenIds)) {
@@ -444,7 +447,7 @@ export const ideenBoardActions = {
         onEnd: (evt) => {
           const treeLane = this._treeDropLane;
           this._stopTreeDrop();
-          this.onBoardSortEnd(evt, treeLane);
+          return this.onBoardSortEnd(evt, treeLane);
         },
       })));
     }

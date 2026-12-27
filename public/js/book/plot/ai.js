@@ -4,6 +4,7 @@
 
 import { fetchJson, escHtml } from '../../utils.js';
 import { startPoll, runningJobStatus, isCancelledJob } from '../../cards/job-helpers.js';
+import { dragIdle } from '../../sortable-dnd.js';
 import { toggleWrapFullscreen } from '../../fullscreen.js';
 import { normTitle, promoteHiddenBeatOcc } from './constants.js';
 import { EVT } from '../../events.js';
@@ -413,6 +414,7 @@ export const aiMethods = {
           this.anchorStatus = '';
           this._anchorJobId = null;
           this.beatAnchorStale = false;
+          await dragIdle(); // Lauf fertig, waehrend eine Karte gegriffen ist
           await this.loadBoard(); // occ_count/occ_top neu → Badges aktualisieren sich
         },
         onError: (job) => {

@@ -66,6 +66,13 @@ const ENTRY_HASH = {
   ereignis: { open: 'openEreignisById', load: '_reloadZeitstrahl', list: 'globalZeitstrahl', selected: 'selectedEreignisId', flag: 'showEreignisseCard', row: 'data-event-id' },
 };
 
+// Listen-Views, deren Zeilen eine eigene Adresse haben → Flag ihrer Karte.
+const ENTRY_LIST_FLAGS = {
+  figuren: 'showFiguresCard', orte: 'showOrteCard', songs: 'showSongsCard',
+  szenen: 'showSzenenCard', ereignisse: 'showEreignisseCard',
+  plot: 'showPlotCard', recherche: 'showRechercheCard',
+};
+
 export const hashApplyMethods = {
   // Karte mit Reiter-Permalink (URL_TABS) öffnen: der Reiter aus der URL geht
   // als Reiter-Wunsch hinein, ohne Reiter der Grund-Reiter — sonst bliebe die
@@ -149,6 +156,8 @@ export const hashApplyMethods = {
     }
     this._resyncAfterApply(target);
   },
+
+  _openMainCardKey() { return EXCLUSIVE_CARDS.find(c => this[c.flag])?.key || null; },
 
   // Klickt der User während des Ladens weiter, war der URL-Write gesperrt: nach
   // dem Apply nachholen. Ein weiterer Hash-Sprung hat die URL schon.
@@ -325,8 +334,14 @@ export const hashApplyMethods = {
         // hält den selectedBookId-Watcher still, sonst liefe die Kette doppelt
         // und landete auf der Übersicht statt auf der Hash-Ansicht. `awaitRole`:
         // die Ansicht danach kann eine Karte mit Rollen-Schranke öffnen.
+        const target = location.hash;
+        const before = this._openMainCardKey();
         this.$store.nav.selectedBookId = targetBookId;
         await this._enterSelectedBook(targetBookId, { awaitRole: true });
+        // Der User hat während des Ladens schon eine Karte geöffnet: die gilt,
+        // die Landung schlösse sie ihm wieder.
+        const opened = this._openMainCardKey();
+        if (opened && opened !== before) { this._resyncAfterApply(target); return; }
       } else if (isInitialApply) {
         window.dispatchEvent(new CustomEvent(EVT.BOOK_CHANGED, {
           detail: { bookId: this.$store.nav.selectedBookId },
@@ -339,6 +354,7 @@ export const hashApplyMethods = {
 
       const view = parts[2];
       const arg = parts[3];
+      const listTarget = location.hash;
       if (!view) {
         this._closeOtherMainCards('none');
         this._maybeOpenBookOverview();
@@ -507,6 +523,9 @@ export const hashApplyMethods = {
           else { this._closeOtherMainCards('search'); this._scrollToCardByKey('search'); }
           break;
       }
+      // Die Karte steht, bevor ihre Nebenlisten geladen sind (`loadDeps`): eine
+      // Zeile, die der User in dieser Zeit wählt, bekommt ihre Adresse hier.
+      if (!arg && this[ENTRY_LIST_FLAGS[view]]) this._resyncAfterApply(listTarget);
     } finally {
       this._applyingHash = false;
       this._inHashApply = false;

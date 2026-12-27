@@ -5,6 +5,7 @@ import { fetchJson } from '../../utils.js';
 import { sameData } from '../../utils/same-data.js';
 import { isSelectedBook, loadToken } from '../../cards/book-guard.js';
 import { toggleWrapFullscreen } from '../../fullscreen.js';
+import { dragIdle } from '../../sortable-dnd.js';
 import { KINDS, LINK_KINDS, emptyDraft as _emptyDraft } from './shared.js';
 import { rechercheBulkState } from './bulk.js';
 import { rechercheCrosscheckState } from './crosscheck.js';
@@ -54,6 +55,9 @@ export const rechercheBoardMethods = {
         fetchJson(`/research/count?book_id=${bookId}`).catch(() => null),
       ]);
       if (!isCurrent()) return false;
+      // Gegriffene Karte: erst nach dem Ablegen, dann mit frischer Antwort.
+      const idle = silent && dragIdle();
+      if (idle) { await idle; return isCurrent() ? this.loadRecherche({ silent: true }) : false; }
       if (totals) this.researchTotals = totals;
       const next = Array.isArray(rows) ? rows : [];
       if (silent && sameData(next, this.items)) return false;

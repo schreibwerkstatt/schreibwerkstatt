@@ -54,8 +54,11 @@ export const dndMethods = {
     //   sonst endet ein Zug in langen Buechern am sichtbaren Ausschnitt.
     // - chosenClass/ghostClass/dragClass: eigene CSS-Klassen für klares
     //   visuelles Feedback (Pickup-Highlight, Ghost-Slot, Hover-Karte).
-    // - onStart/onEnd: `_dragActive` haelt Neuaufbauten von aussen zurueck
-    //   (persist.js#_requestRerender), bis der Zug vorbei ist.
+    // - onChoose/onUnchoose + onStart/onEnd: `_dragPressed` (Griff gedrueckt) und
+    //   `_dragActive` (Zug laeuft) halten Neuaufbauten von aussen zurueck
+    //   (persist.js#_requestRerender), bis losgelassen ist. Der Griff zaehlt mit,
+    //   weil der Zug erst nach 5 px beginnt (`fallbackTolerance`) und ein
+    //   Neuaufbau davor die gegriffene Liste zerstoert.
     const baseOpts = {
       ...BASE_SORTABLE_OPTS,
       emptyInsertThreshold: 8,
@@ -66,6 +69,8 @@ export const dndMethods = {
       chosenClass: 'organizer-chosen',
       ghostClass: 'organizer-ghost',
       dragClass: 'organizer-drag-active',
+      onChoose: (evt) => { this._dragPressed = true; markDragIgnore(evt); },
+      onUnchoose: (evt) => this._onSortableUnchoose(evt),
       onStart: () => { this._dragActive = true; },
     };
     // Eine Chapter-Liste pro Tiefe — alle teilen die `chapters`-Gruppe, damit
@@ -78,8 +83,6 @@ export const dndMethods = {
         handle: '.organizer-drag-handle--chapter',
         draggable: '.organizer-chapter',
         group: { name: 'chapters', pull: true, put: ['chapters'] },
-        onChoose: markDragIgnore,
-        onUnchoose: unmarkDragIgnore,
         onMove: (evt) => this._validateChapterMove(evt),
         onEnd: (evt) => this._onSortableEnd(evt, () => this._onChapterDrop(evt)),
       }));
@@ -91,11 +94,18 @@ export const dndMethods = {
         handle: '.organizer-drag-handle',
         draggable: '.organizer-page',
         group: { name: 'pages', pull: true, put: ['pages'] },
-        onChoose: markDragIgnore,
-        onUnchoose: unmarkDragIgnore,
         onEnd: (evt) => this._onSortableEnd(evt, () => this._onPageDrop(evt)),
       }));
     }
+  },
+
+  // SortableJS meldet `unchoose` vor `end`: nach einem Zug steht `_dragActive` noch,
+  // und erst `_onSortableEnd` holt den vorgemerkten Neuaufbau nach. Ohne Zug
+  // (nur gedrueckt und losgelassen) kommt kein `end`, dann geschieht es hier.
+  _onSortableUnchoose(evt) {
+    unmarkDragIgnore(evt);
+    this._dragPressed = false;
+    this._flushRerender?.();
   },
 
   // Gemeinsames onEnd beider Gruppen. Ohne `originalEvent` kam das Ende nicht

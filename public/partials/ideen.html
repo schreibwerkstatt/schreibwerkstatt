@@ -204,32 +204,38 @@
          Plakette an der Zeile. Verworfen wird NICHT gelöscht — die Spur der
          Entscheidung ist der Grund, sie festzuhalten. -->
     <template x-if="abgeschlosseneIdeen().length > 0">
-      <div class="ideen-section">
-        <div class="card-section-title" x-text="$app.t('ideen.sectionDone')"></div>
-        <template x-for="idee in abgeschlosseneIdeen()" :key="idee.id">
-          <div class="idee-item idee-item--erledigt" :data-idee-id="idee.id"
-               @contextmenu="if (!busy && editingId !== idee.id) openMenu($event, idee)" x-long-press>
-            <template x-if="ideeStatusBadgeShown(idee)">
-              <div class="stage-badge idee-status-badge" :class="'stage--' + ideeStatus(idee)"
-                   x-text="statusLabel(ideeStatus(idee))"></div>
-            </template>
-            <div class="idee-menu" x-show="editingId !== idee.id">
-              <button type="button"
-                class="icon-btn icon-btn--ghost"
-                @click="openMenu($event, idee)"
-                :disabled="busy"
-                :data-tip="$app.t('ideen.actions')"
-                :aria-label="$app.t('ideen.actions')"
-                :aria-expanded="isActionMenuOpen('idee:' + idee.id)"
-                aria-haspopup="menu"><svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg></button>
+      <!-- Klappbar; der Stand gilt je Abschnitt bzw. Kapitel (book/ideen.js#_setDoneOpen). -->
+      <div class="ideen-section" x-data="collapsible(true)" x-modelable="open" x-model="doneOpen">
+        <button type="button" class="collapsible-toggle" x-bind="trigger">
+          <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
+          <span x-text="$app.t('ideen.sectionDone', { n: abgeschlosseneIdeen().length })"></span>
+        </button>
+        <div x-bind="panel" x-cloak>
+          <template x-for="idee in abgeschlosseneIdeen()" :key="idee.id">
+            <div class="idee-item idee-item--erledigt" :data-idee-id="idee.id"
+                 @contextmenu="if (!busy && editingId !== idee.id) openMenu($event, idee)" x-long-press>
+              <template x-if="ideeStatusBadgeShown(idee)">
+                <div class="stage-badge idee-status-badge" :class="'stage--' + ideeStatus(idee)"
+                     x-text="statusLabel(ideeStatus(idee))"></div>
+              </template>
+              <div class="idee-menu" x-show="editingId !== idee.id">
+                <button type="button"
+                  class="icon-btn icon-btn--ghost"
+                  @click="openMenu($event, idee)"
+                  :disabled="busy"
+                  :data-tip="$app.t('ideen.actions')"
+                  :aria-label="$app.t('ideen.actions')"
+                  :aria-expanded="isActionMenuOpen('idee:' + idee.id)"
+                  aria-haspopup="menu"><svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg></button>
+              </div>
+              <template x-if="editingId !== idee.id">
+                <div class="idee-content" x-text="idee.content"></div>
+              </template>
+              <!-- @include ideen-link-chips -->
+              <!-- @include ideen-edit -->
             </div>
-            <template x-if="editingId !== idee.id">
-              <div class="idee-content" x-text="idee.content"></div>
-            </template>
-            <!-- @include ideen-link-chips -->
-            <!-- @include ideen-edit -->
-          </div>
-        </template>
+          </template>
+        </div>
       </div>
     </template>
   </div>

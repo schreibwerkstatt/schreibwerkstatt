@@ -3,6 +3,7 @@
 
 import { fetchJson } from '../../utils.js';
 import { startPoll } from '../../cards/job-helpers.js';
+import { dragIdle } from '../../sortable-dnd.js';
 import { isSelectedBook } from '../../cards/book-guard.js';
 
 export const scanMethods = {
@@ -78,6 +79,7 @@ export const scanMethods = {
       jobIdProp: 'motivScanJobId', timerProp: '_scanPollTimer', errorKey: 'motiv.error.scan',
       onDone: async (_job, bookId) => {
         if (isSelectedBook(bookId)) afterDone?.();
+        await dragIdle(); // Lauf fertig, waehrend eine Karte gegriffen ist
         await this.loadBoard();
         if (this.selectedMotifId) this.selectMotif(this.selectedMotifId);
       },

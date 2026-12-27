@@ -91,6 +91,7 @@ beide **ein** Ort, siehe „Einabschnitts-Kapitel" in § 2):
 | Frage | Was ist an **dieser** Stelle offen? | Was ist im **ganzen Buch** offen, und wie weit? |
 | Ort | neben dem Editor bzw. neben der Kapitelbewertung | eigene Hauptkarte (exklusiv) |
 | Scope | eine Seite ODER ein Kapitel | ein Buch |
+| Erledigte | klappbare Liste, Standard offen; zugeklappt je Abschnitt bzw. Kapitel gemerkt (localStorage, pro Konto) | Stufen-Spalten |
 | Code | [cards/ideen-card.js](../public/js/cards/ideen-card.js), [book/ideen.js](../public/js/book/ideen.js) | [cards/ideen-board-card.js](../public/js/cards/ideen-board-card.js), [book/ideen-board/](../public/js/book/ideen-board/) |
 | Partial | [ideen.html](../public/partials/ideen.html) | [ideen-board.html](../public/partials/ideen-board.html) |
 | Route | `GET /ideen?page_id=` / `?chapter_id=` | `GET /ideen/board?book_id=` |

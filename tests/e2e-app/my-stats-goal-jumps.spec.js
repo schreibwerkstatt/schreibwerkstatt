@@ -59,3 +59,25 @@ test('Ziel-Zelle öffnet die Bucheinstellungen des Buchs auf dem Reiter Ziele', 
   await expect.poll(() => page.evaluate(() => String(window.Alpine.store('nav').selectedBookId)))
     .toBe(String(seededId));
 });
+
+// Buchwechsel per Adresse (Zurück, Link): der Baum lädt noch, da öffnet der User
+// schon eine Karte. Die Landung auf der Übersicht darf sie nicht wieder schliessen.
+test('Karte geöffnet, während der Buchwechsel noch lädt: sie bleibt offen', async ({ page }) => {
+  await bootApp(page);
+  await selectSeededBook(page);
+  const { id: otherId } = await otherBook(page);
+  let release;
+  const held = new Promise((r) => { release = r; });
+  await page.route(`**/content/books/${otherId}/tree*`, async (route) => { await held; await route.fallback(); });
+  const treeAsked = page.waitForRequest(r => r.url().includes(`/content/books/${otherId}/tree`));
+  await page.evaluate((id) => { location.hash = '#book/' + id; }, otherId);
+  await treeAsked;
+  await page.evaluate(() => window.__app.toggleMyStatsCard());
+  await expect(page.locator('.card--mystats')).toBeVisible();
+  release();
+  await page.waitForFunction(() => !window.__app._inHashApply);
+  await page.waitForTimeout(500);
+  await expect(page.locator('.card--mystats')).toBeVisible();
+  await expect(page.locator('.card--bookoverview')).toBeHidden();
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#meine-statistik');
+});

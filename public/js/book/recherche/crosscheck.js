@@ -5,6 +5,7 @@
 
 import { fetchJson } from '../../utils.js';
 import { startPoll } from '../../cards/job-helpers.js';
+import { dragIdle } from '../../sortable-dnd.js';
 
 export function rechercheCrosscheckState() {
   return {
@@ -50,6 +51,7 @@ export const rechercheCrosscheckMethods = {
           // Hinweis, weil deren alte Befunde stehen bleiben und veraltet sein koennen.
           const failed = r.failed ? app.tn('recherche.crosscheck.failed', r.failed) : '';
           this.crosscheckStatus = [main, failed].filter(Boolean).join(' ');
+          await dragIdle(); // Lauf fertig, waehrend eine Karte gegriffen ist
           await this.loadRecherche();
         },
       });

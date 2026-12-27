@@ -22,6 +22,12 @@ export function patchSortableOnce(Sortable) {
     if (!this.el) return;
     return orig.call(this, evt);
   };
+  // Jedes destroy() bricht einen laufenden Griff ab (Sortable haelt den Zug
+  // modulweit), ohne `unchoose`/`end` zu melden — der Halt muss mit fallen.
+  const destroy = Sortable.prototype.destroy;
+  Sortable.prototype.destroy = function (...args) {
+    try { return destroy.apply(this, args); } finally { abortDragHold(); }
+  };
   Sortable.prototype._dragOverGuarded = true;
 }
 
@@ -72,6 +78,49 @@ export function revertSortable(evt) {
 // und wirft "… is not defined". Nach dem Drag (onEnd) wieder entfernen.
 export function markDragIgnore(evt) { evt.item?.setAttribute('x-ignore', ''); }
 export function unmarkDragIgnore(evt) { evt.item?.removeAttribute('x-ignore'); }
+
+// ── Halt: gegriffen, bis abgelegt und gespeichert ───────────────────────────
+// Ein stilles Nachladen (Tab-Rueckkehr) mit fremden Aenderungen laesst x-for neu
+// rendern und bindet die Sortables neu — beides bricht einen Zug ab. Es wartet
+// darum auf `dragIdle()`. Der Halt beginnt beim Greifen, nicht beim Zugbeginn:
+// der kommt erst nach `fallbackTolerance` Pixeln. SortableJS kennt nur einen Zug
+// zugleich, darum genuegt ein Halt fuer alle Boards.
+let hold = null; // { started, dropping, done, release }
+
+function takeDragHold() {
+  hold?.release(); // verwaister Griff
+  const h = { started: false, dropping: false };
+  h.done = new Promise((resolve) => {
+    h.release = () => { if (hold === h) hold = null; resolve(); };
+  });
+  hold = h;
+}
+
+// Griff ohne Drop beendet. Laeuft der Drop schon, gibt ihn sein Speichern frei.
+function abortDragHold() { if (hold && !hold.dropping) hold.release(); }
+
+/** `null`, wenn nichts gegriffen ist, sonst ein Promise bis zur Freigabe. Nur
+ *  fuer Laden, das von aussen kommt: im Drop-Pfad selbst wartete es auf sich. */
+export function dragIdle() { return hold ? hold.done : null; }
+
+// Sortable-Callbacks mit Halt und x-ignore, fuer jede Liste, deren Karte still
+// nachlaedt. `onEnd` gibt das Promise seines Speicherns zurueck; erst danach
+// faellt der Halt. Reihenfolge von SortableJS: choose → start → unchoose → end;
+// ohne Zug endet es mit unchoose.
+export function dragHoldOpts({ onStart, onEnd, ...opts }) {
+  return {
+    ...opts,
+    onChoose: (evt) => { takeDragHold(); markDragIgnore(evt); },
+    onStart: (evt) => { if (hold) hold.started = true; onStart?.(evt); },
+    onUnchoose: (evt) => { unmarkDragIgnore(evt); if (!hold?.started) abortDragHold(); },
+    onEnd: async (evt) => {
+      const h = hold;
+      if (h) h.dropping = true;
+      unmarkDragIgnore(evt);
+      try { await onEnd?.(evt); } finally { h?.release(); }
+    },
+  };
+}
 
 // Präzisions-Tuning, das beide Boards teilen (gegen "Nachbar verrutscht beim
 // Ziehen"-Flackern, HTML5-DnD-Browser-Quirks, Item-Loss bei Drop ausserhalb):
@@ -157,8 +206,9 @@ export function endBoardDrag(evt) {
 // * invertSwap false: Board-Zellen sind flache Listen, keine verschachtelten.
 //   Der invertierte Swap-Bereich liesse die obere von zwei Karten nicht unter
 //   die untere ziehen — bei zwei Karten der einzige moegliche Zug.
+// * `onEnd` gibt das Promise des Speicherns zurueck (dragHoldOpts).
 export function boardSortableOpts(Sortable, { onStart, onEnd, ...opts }) {
-  return {
+  return dragHoldOpts({
     ...BASE_SORTABLE_OPTS,
     invertSwap: false,
     emptyInsertThreshold: 24,
@@ -166,10 +216,8 @@ export function boardSortableOpts(Sortable, { onStart, onEnd, ...opts }) {
     chosenClass: 'board-dnd-chosen',
     ghostClass: 'board-dnd-ghost',
     dragClass: 'board-dnd-dragging',
-    onChoose: markDragIgnore,
-    onUnchoose: unmarkDragIgnore,
     ...opts,
     onStart: (evt) => { startBoardDrag(Sortable, evt); onStart?.(evt); },
-    onEnd: (evt) => { endBoardDrag(evt); unmarkDragIgnore(evt); onEnd?.(evt); },
-  };
+    onEnd: (evt) => { endBoardDrag(evt); return onEnd?.(evt); },
+  });
 }

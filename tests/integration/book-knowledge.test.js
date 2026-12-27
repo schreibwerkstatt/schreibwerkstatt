@@ -243,6 +243,20 @@ test('page-summaries: leerer Abschnitt bleibt nicht ewig fällig', async () => {
   assert.equal(summaryCoverage(EMPTY).pending, 1);
 });
 
+test('page-summaries: JSON-Rest in der Angabe → abgeschnitten; ohne ganzen Satz davor einzeln nachgefragt', async () => {
+  db.prepare('DELETE FROM page_summaries WHERE book_id = ?').run(MISS);
+  ctx.mockAi.on(MISS_BATCH, { angaben: [
+    { nr: 1, inhalt: "Pia packt.»}]}All in one line is required.-->{" },
+    { nr: 2, inhalt: 'Pia steht am»},{' },
+  ] });
+  ctx.mockAi.on(MISS_SECOND, { angaben: [{ nr: 1, inhalt: 'Pia fährt ab.' }] });
+  const job = await runSummaries(MISS);
+  assert.equal(job.status, 'done', job.error);
+  assert.equal(summariesCalls().length, 2, 'nur der unbrauchbare Abschnitt wird nachgefragt');
+  assert.deepEqual(db.prepare('SELECT page_id, inhalt FROM page_summaries WHERE book_id = ? ORDER BY page_id').all(MISS),
+    [{ page_id: 930801, inhalt: 'Pia packt.' }, { page_id: 930802, inhalt: 'Pia fährt ab.' }]);
+});
+
 test('page-summaries: Speichern während des KI-Calls → Angabe gilt als veraltet', async () => {
   ctx.mockAi.on((e) => e.schemaKeys.includes('angaben'), () => {
     // Der User speichert, während das Modell noch zusammenfasst.

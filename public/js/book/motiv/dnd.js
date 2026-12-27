@@ -10,7 +10,7 @@
 
 import { sendJson } from '../../utils.js';
 import { loadSortable } from '../../lazy-libs.js';
-import { patchSortableOnce, revertSortable, markDragIgnore, unmarkDragIgnore, BASE_SORTABLE_OPTS } from '../../sortable-dnd.js';
+import { patchSortableOnce, revertSortable, dragHoldOpts, BASE_SORTABLE_OPTS } from '../../sortable-dnd.js';
 
 // IDs der Drag-Items eines Containers in DOM-Reihenfolge (Template-Anker übergehen).
 function childIds(el, attr) {
@@ -55,15 +55,13 @@ export const dndMethods = {
     this._destroyThemeSortable();
     const Sortable = await sortableLib();
     if (!Sortable || !el.isConnected) return;
-    this._themeSortable = new Sortable(el, {
+    this._themeSortable = new Sortable(el, dragHoldOpts({
       ...BASE_SORTABLE_OPTS,
       draggable: '.motiv-tree-group',
       handle: '.motiv-theme-grip',
       ghostClass: 'motiv-tree-ghost',
-      onChoose: markDragIgnore,
-      onUnchoose: unmarkDragIgnore,
-      onEnd: (evt) => { unmarkDragIgnore(evt); this.onThemeSortEnd(evt); },
-    });
+      onEnd: (evt) => this.onThemeSortEnd(evt),
+    }));
   },
 
   _destroyThemeSortable() {
@@ -108,16 +106,14 @@ export const dndMethods = {
     }
     const Sortable = await sortableLib();
     if (!Sortable || !el.isConnected) return;
-    this._motifSortables.set(el, new Sortable(el, {
+    this._motifSortables.set(el, new Sortable(el, dragHoldOpts({
       ...BASE_SORTABLE_OPTS,
       group: 'motiv-motifs',
       draggable: '.motiv-tree-motif',
       handle: '.motiv-motif-grip',
       ghostClass: 'motiv-tree-ghost',
-      onChoose: markDragIgnore,
-      onUnchoose: unmarkDragIgnore,
-      onEnd: (evt) => { unmarkDragIgnore(evt); this.onMotifSortEnd(evt); },
-    }));
+      onEnd: (evt) => this.onMotifSortEnd(evt),
+    })));
   },
 
   _destroyMotifSortables() {

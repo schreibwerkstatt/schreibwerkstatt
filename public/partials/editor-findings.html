@@ -4,6 +4,15 @@
 <div x-data="lektoratFindingsCard"
      x-show="$app.checkDone"
      class="lektorat-split-findings">
+  <!-- Kopfzeile, auch ohne Befunde; klebt im Split beim Scrollen (lektorat.css). -->
+  <div class="card-section-head lektorat-findings-head">
+    <div class="card-section-title" x-text="$app.t('editor.findings.title')"></div>
+    <button type="button" class="icon-btn icon-btn--ghost" @click="$app.closeFindings()"
+            :data-tip="$app.t('editor.btn.exitCheckTitle')" :aria-label="$app.t('editor.btn.exitCheck')">
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
+    </button>
+  </div>
+
   <!-- Fortschritt seit dem vorherigen Lektorat dieses Abschnitts
        (lib/lektorat-progress.js): Vergleich ohne KI, nur direkt nach einem Lauf. -->
   <template x-if="$app.lektoratProgress">

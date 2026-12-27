@@ -528,3 +528,45 @@ for (const firstEndsLast of [false, true]) {
     assert.deepEqual(calls, [{ kind: 'replace', url: '#book/42/rueckblick/8' }]);
   });
 }
+
+test('_applyHash: Karte während des Buchwechsels geöffnet → bleibt offen, URL zieht nach', async () => {
+  const c = makeCtx({ hash: '#book/99' });
+  c.selectedBookId = '42';
+  c._initialApplyDone = true;
+  c._hashInitialized = true;
+  const closed = [];
+  c._closeOtherMainCards = (k) => closed.push(k);
+  c._maybeOpenBookOverview = () => closed.push('uebersicht');
+  c.loadPages = async () => { c.showUserSettingsCard = true; };
+  await c._applyHash();
+  assert.deepEqual(closed, [], 'die Landung läuft nicht');
+  let synced = 0;
+  c._updateHash = () => { synced++; };
+  await new Promise(r => setTimeout(r, 5));
+  assert.equal(synced, 1);
+});
+
+test('_applyHash: Karte stand schon vor dem Buchwechsel offen → die Landung schliesst sie', async () => {
+  const c = makeCtx({ hash: '#book/99' });
+  c.selectedBookId = '42';
+  c._initialApplyDone = true;
+  c.showUserSettingsCard = true;
+  const closed = [];
+  c._closeOtherMainCards = (k) => closed.push(k);
+  c._maybeOpenBookOverview = () => closed.push('uebersicht');
+  await c._applyHash();
+  assert.deepEqual(closed, ['none', 'uebersicht']);
+});
+
+test('_applyHash: Liste ohne ID zieht die URL nach, aber nur, wenn ihre Karte offen ist', async () => {
+  for (const opens of [true, false]) {
+    const c = makeCtx({ hash: '#book/42/szenen' });
+    c.selectedBookId = '42';
+    if (!opens) c.toggleSzenenCard = async () => {}; // Rolle/Buchtyp verweigert
+    let synced = 0;
+    c._updateHash = () => { synced++; };
+    await c._applyHash();
+    await new Promise(r => setTimeout(r, 5));
+    assert.equal(synced, opens ? 1 : 0);
+  }
+});

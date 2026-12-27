@@ -71,6 +71,52 @@ test('Neuaufbau mitten im Ziehen wartet bis zum Loslassen', async ({ page }) => 
   await cleanupChapter(page, chapterId);
 });
 
+// Der Zug beginnt erst nach 5 px Bewegung. Ein Neuaufbau zwischen Druecken und
+// Zugbeginn (Live-Abgleich meldet eine Aenderung aus einem anderen Tab) zerstoerte
+// die Sortable-Instanz: der gegriffene Abschnitt liess sich nicht mehr ziehen.
+test('Neuaufbau zwischen Druecken und Zugbeginn bricht das Ziehen nicht ab', async ({ page }) => {
+  const guard = attachConsoleGuard(page);
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  const { chapterId, pageIds } = await seedChapter(page, bookId, 'Griff', ['G1', 'G2', 'G3']);
+  await openOrganizer(page);
+  const row = (id) => page.locator(`.card--organizer .organizer-page[data-page-id="${id}"]`);
+  await row(pageIds[1]).evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  const grip = await row(pageIds[0]).locator('.organizer-drag-handle').boundingBox();
+  const x = grip.x + grip.width / 2, y = grip.y + grip.height / 2;
+  const rename = () => page.evaluate(() => window.dispatchEvent(new CustomEvent('tree:renamed', { detail: {} })));
+
+  // Nur gedrueckt und losgelassen: der vorgemerkte Neuaufbau folgt beim Loslassen.
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await rename();
+  expect((await listState(page, chapterId)).pending, 'waehrend des Griffs vorgemerkt').toBe(true);
+  await page.mouse.up();
+  await expect.poll(async () => (await listState(page, chapterId)).pending).toBe(false);
+
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await rename();
+  await page.mouse.move(x, y + 12, { steps: 4 });
+  await expect.poll(async () => (await listState(page, chapterId)).dragging).toBe(true);
+  const target = await row(pageIds[2]).boundingBox();
+  await page.mouse.move(x, target.y + target.height * 0.9, { steps: 12 });
+  // SortableJS sucht das Ziel im 50-ms-Takt, nicht bei jeder Bewegung: erst
+  // loslassen, wenn der Platzhalter dort angekommen ist.
+  await expect.poll(async () => (await listState(page, chapterId)).dom.indexOf(pageIds[0])).toBeGreaterThan(0);
+  await page.mouse.up();
+  await expect.poll(async () => {
+    const s = await listState(page, chapterId);
+    return !s.saving && !s.pending && !s.dragging;
+  }).toBe(true);
+  const end = await listState(page, chapterId);
+  expect(end.dom, 'DOM folgt dem Modell').toEqual(end.model);
+  expect(end.model.indexOf(pageIds[0]), 'G1 ist gewandert').toBeGreaterThan(0);
+
+  guard.assertClean('rerender between press and drag');
+  await cleanupChapter(page, chapterId);
+});
+
 test('Alt+Shift+Pfeile im Namensfeld verschieben und ruecken ein, Tab nicht', async ({ page }) => {
   const guard = attachConsoleGuard(page);
   await bootApp(page);

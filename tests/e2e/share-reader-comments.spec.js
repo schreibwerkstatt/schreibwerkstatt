@@ -199,6 +199,9 @@ test('share-reader: ungültige Mail wird im Dialog abgewiesen, nicht gespeichert
   await thread.locator('.comment-rail__reply button[type="submit"]').click();
   const modal = page.locator('#share-name-modal');
   const [nameInput, emailInput] = [modal.locator('input').nth(0), modal.locator('input[type="email"]')];
+  // Der Dialog setzt den Fokus kurz nach dem Öffnen; fiele das ins Ausfüllen
+  // der Mail, landete ihr Text im Namensfeld.
+  await expect(nameInput).toBeFocused();
   await nameInput.fill('Max');
   await emailInput.fill('max@firma');
   await modal.locator('.share-composer__submit').click();

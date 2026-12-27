@@ -23,17 +23,17 @@ const NESTED = 'button button, button [role="button"], [role="button"] button, [
 async function openBookReview(page, { model = 'modell-b' } = {}) {
   await bootApp(page);
   await selectSeededBook(page);
+  // Verlauf über die Antwort seeden, nicht über den State: die Karte lädt ihn
+  // beim Öffnen selbst und überschriebe ihn.
+  const review = (note, z) => ({ gesamtnote: note, gesamtnote_begruendung: 'b', zusammenfassung: z,
+    staerken: [], schwaechen: [], empfehlungen: [], fazit: 'f' });
+  await page.route('**/history/review/*', json([
+    { id: 9402, reviewed_at: '2026-10-02T10:00:00.000Z', model, review_json: review(5, 'ZWEITE') },
+    { id: 9401, reviewed_at: '2026-10-01T10:00:00.000Z', model: 'modell-a', review_json: review(3, 'ERSTE') },
+  ]));
   await page.evaluate(() => window.__app.toggleBookReviewCard());
   const card = page.locator('.card--review');
   await expect(card).toBeVisible();
-  await page.evaluate((m) => {
-    const review = (note, z) => ({ gesamtnote: note, gesamtnote_begruendung: 'b', zusammenfassung: z,
-      staerken: [], schwaechen: [], empfehlungen: [], fazit: 'f' });
-    window.__app.bookReviewHistory = [
-      { id: 9402, reviewed_at: '2026-10-02T10:00:00.000Z', model: m, review_json: review(5, 'ZWEITE') },
-      { id: 9401, reviewed_at: '2026-10-01T10:00:00.000Z', model: 'modell-a', review_json: review(3, 'ERSTE') },
-    ];
-  }, model);
   const rows = card.locator('.card-history-section .history-item');
   await expect(rows).toHaveCount(2);
   return { card, row: rows.first() };

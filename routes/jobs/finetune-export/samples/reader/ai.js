@@ -43,12 +43,13 @@ function materialEvidence(material) {
     .join('\n');
 }
 
-async function cachedCall(ctx, scope, scopeKey, sig, buildPrompt, schema, expectedChars) {
+// `source` = Stoff des Prompts, Massstab für den JSON-Rest (aiTry).
+async function cachedCall(ctx, scope, scopeKey, sig, buildPrompt, schema, expectedChars, source) {
   const { bookIdInt, userEmail, versionTag, jobId, tok, augmentSystem } = ctx;
   let result = loadFinetuneAiCache(bookIdInt, userEmail, scope, scopeKey, sig, versionTag);
   if (result) return result;
   result = await aiTry(ctx, scope, scopeKey, () =>
-    aiCall(jobId, tok, buildPrompt(), augmentSystem, null, null, expectedChars, 0.4, SHORT_ANSWER_MAX_TOKENS, undefined, schema));
+    aiCall(jobId, tok, buildPrompt(), augmentSystem, null, null, expectedChars, 0.4, SHORT_ANSWER_MAX_TOKENS, undefined, schema), source);
   if (!result || !Array.isArray(result.paare)) return null;
   saveFinetuneAiCache(bookIdInt, userEmail, scope, scopeKey, sig, versionTag, result);
   return result;
@@ -67,7 +68,7 @@ async function buildPersonaAiSamples(ctx, readerFigures, push) {
     const sig = sha1(material + '|n=' + n + '|lang=' + lang);
     const result = await cachedCall(ctx, 'reader-persona', rf.key, sig,
       () => prompts.buildFinetunePersonaPrompt({ name: rf.name, bookName, material, count: n, langIsEn }),
-      prompts.SCHEMA_FT_PERSONA, 600 * n);
+      prompts.SCHEMA_FT_PERSONA, 600 * n, material);
     if (!result) return;
     const hayNorm = normalizeForQuoteMatch(materialEvidence(material));
     const pairs = [];
@@ -150,7 +151,7 @@ async function buildDeutungAiSamples(ctx, readerFigures, push) {
     const sig = sha1({ passage, figures, n, lang, sceneTitle: u.sceneTitle, chapter: u.chapter });
     const result = await cachedCall(ctx, 'reader-deutung', u.scopeKey, sig,
       () => prompts.buildFinetuneDeutungPrompt({ passage, figures, sceneTitle: u.sceneTitle, chapter: u.chapter, bookName, count: n, langIsEn }),
-      prompts.SCHEMA_FT_DEUTUNG, 700 * n);
+      prompts.SCHEMA_FT_DEUTUNG, 700 * n, [passage, figures]);
     if (!result) return;
     const hayNorm = normalizeForQuoteMatch(passage);
     result.paare.forEach((p, i) => {

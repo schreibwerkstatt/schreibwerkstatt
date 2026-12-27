@@ -4,6 +4,7 @@
 
 import { fetchJson, linkText } from '../../utils.js';
 import { startPoll } from '../../cards/job-helpers.js';
+import { dragIdle } from '../../sortable-dnd.js';
 import { isSelectedBook } from '../../cards/book-guard.js';
 
 // Fehlerarten der Link-Pruefung (lib/url-check.js → `check_error`), je mit Key
@@ -207,6 +208,7 @@ export const rechercheLinkMethods = {
           this.linkCheckRunning = false;
           const r = job.result || {};
           this.linkCheckStatus = app.tn(r.dead ? 'recherche.linkCheck.doneDead' : 'recherche.linkCheck.done', r.checked || 0, { dead: r.dead || 0 });
+          await dragIdle(); // Lauf fertig, waehrend eine Karte gegriffen ist
           await this.loadRecherche();
         },
       });

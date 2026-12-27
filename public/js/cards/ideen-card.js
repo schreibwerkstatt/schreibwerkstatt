@@ -48,6 +48,11 @@ export function registerIdeenCard() {
     // nur deren Haken, nicht die ganze Karte.
     statusPendingIds: [],
     errorMessage: '',
+    // Orte mit zugeklappter Erledigt-Liste (book/ideen.js#_setDoneOpen). Als
+    // Accessor hier statt im Methoden-Spread, der Getter sofort auswerten würde.
+    doneClosedPlaces: [],
+    get doneOpen() { return this._isDoneOpen(); },
+    set doneOpen(open) { this._setDoneOpen(open); },
     // Hinweis aufs Ideen-Board (book/ideen.js#_noteBoardHintPlace): Orte mit neuen
     // Ideen in dieser Sitzung, je Buch. Bewusst nicht in resetIdeen — der
     // Seitenwechsel ist genau der Moment, in dem gezaehlt werden soll.

@@ -132,6 +132,26 @@ test('Neuaufbau von aussen wartet, bis der Zug vorbei ist', async () => {
   assert.equal(renders, 1, 'am Zug-Ende nachgeholt');
 });
 
+test('Neuaufbau von aussen wartet, solange der Griff gedrueckt ist; nach einem Zug holt ihn erst das Zug-Ende nach', async () => {
+  const card = makeCard({ _dragPressed: true });
+  let renders = 0;
+  card._rerender = async function () { renders++; this._rerenderPending = false; };
+  await card._requestRerender();
+  assert.equal(renders, 0, 'gedrueckt: nur vorgemerkt');
+  card._onSortableUnchoose(fakeDragEvt().evt);
+  await Promise.resolve();
+  assert.equal(renders, 1, 'losgelassen ohne Zug: nachgeholt');
+
+  Object.assign(card, { _dragPressed: true, _dragActive: true });
+  await card._requestRerender();
+  card._onSortableUnchoose(fakeDragEvt().evt);
+  await Promise.resolve();
+  assert.equal(renders, 1, 'Zug noch nicht zu Ende');
+  card._onSortableEnd(fakeDragEvt().evt, () => {});
+  await Promise.resolve();
+  assert.equal(renders, 2);
+});
+
 test('Neuaufbau von aussen wartet das Ende einer Speicherung ab', async () => {
   const card = makeCard();
   let renders = 0;

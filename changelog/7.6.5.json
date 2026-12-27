@@ -1,0 +1,51 @@
+{
+  "version": "7.6.5",
+  "date": "2026-12-27",
+  "entries": [
+    {
+      "kind": "verbessert",
+      "de": "Ideen neben dem Text: Die Liste «Erledigt» lässt sich jetzt zuklappen und zeigt, wie viele Ideen darin stehen. Die App merkt sich das für jeden Abschnitt und jedes Kapitel.",
+      "en": "Ideas next to your text: you can now collapse the “Done” list, and it shows how many ideas it holds. The app remembers this for each section and chapter."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Lektorat: Die Liste der Befunde hat jetzt oben ein eigenes × zum Schliessen. In der geteilten Ansicht bleibt es beim Scrollen sichtbar, und dein Text bleibt beim Schliessen offen.",
+      "en": "Copy-editing: the list of findings now has its own × at the top to close it. In the split view it stays visible while you scroll, and your text stays open when you close the list."
+    },
+    {
+      "kind": "behoben",
+      "de": "Buchorganizer: Wenn du gerade einen Abschnitt oder ein Kapitel gegriffen hast und in einem anderen Tab etwas geändert wurde, liess er sich manchmal nicht ziehen. Jetzt klappt das Ziehen auch dann.",
+      "en": "Book organizer: if you had just grabbed a section or chapter while something changed in another tab, it sometimes could not be dragged. Dragging now works in that case too."
+    },
+    {
+      "kind": "behoben",
+      "de": "Ideen-Board, Recherche, Motive und Plot: Eine Karte, die du gerade ziehst, springt nicht mehr zurück, wenn gleichzeitig neue Daten geladen werden. Änderungen aus einem anderen Tab erscheinen, sobald du loslässt.",
+      "en": "Ideas board, research, motifs and plot: a card you are dragging no longer jumps back when new data loads at the same time. Changes from another tab appear as soon as you let go."
+    },
+    {
+      "kind": "behoben",
+      "de": "Buchwechsel über Zurück oder einen Link: Öffnest du eine Karte, während das Buch noch lädt, bleibt sie jetzt offen. Bisher landetest du wieder auf der Übersicht.",
+      "en": "Switching books with Back or a link: if you open a card while the book is still loading, it now stays open. Before, you were sent back to the overview."
+    },
+    {
+      "kind": "behoben",
+      "de": "Zurück-Taste in Figuren, Orten, Songs, Szenen und Ereignissen: Auch ein Eintrag, den du sofort nach dem Öffnen der Liste anklickst, bekommt jetzt seine eigene Adresse.",
+      "en": "Back button in characters, places, songs, scenes and events: an entry you click right after opening the list now gets its own address too."
+    },
+    {
+      "kind": "behoben",
+      "de": "Admin-Einstellungen, Reiter «Provider»: Wählst du einen Unterreiter, während die Einstellungen noch laden, springt die Ansicht nicht mehr zum aktiven Provider zurück.",
+      "en": "Admin settings, “Provider” tab: if you pick a sub-tab while the settings are still loading, the view no longer jumps back to the active provider."
+    },
+    {
+      "kind": "behoben",
+      "de": "Inhaltsangaben der Abschnitte: Am Ende standen in seltenen Fällen Klammern und unverständliche Textreste. Neue Inhaltsangaben werden jetzt davon bereinigt.",
+      "en": "Section summaries: in rare cases they ended with brackets and garbled leftover text. New summaries are now cleaned of this."
+    },
+    {
+      "kind": "behoben",
+      "de": "Fine-Tuning-Export: Einzelne von der KI geschriebene Antworten konnten mit unverständlichen Textresten enden. Sie werden jetzt bereinigt oder neu geschrieben, bevor sie in den Export kommen.",
+      "en": "Fine-tuning export: a few answers written by the AI could end with garbled leftover text. They are now cleaned or rewritten before they go into the export."
+    }
+  ]
+}

@@ -17,6 +17,7 @@ import { ideenSharedMethods } from './ideen-methods-shared.js';
 import { IDEE_STATUSES, ideeStatus, isOpenIdee, ideeStatusBadgeShown, normalizeIdeeStages, compareIdeeManual, IDEE_MAX_LEN, ideenPlace } from './ideen-shared.js';
 import { isTempId as isTempPageId, resolveTempId } from '../repo/structure-queue.js';
 import { loadToken, isSelectedBook } from '../cards/book-guard.js';
+import { getUserPref, setUserPref } from '../local-prefs.js';
 
 // Aktive Scope-IDs aus Root lesen. Liefert { kind, id } oder null.
 function _activeScope(app) {
@@ -30,6 +31,20 @@ function _activeScope(app) {
 // Ort der Karte: { pageId, chapterId } (ideenPlace) oder null.
 function _activePlace(app) {
   return ideenPlace(Alpine.store('nav').tree, _activeScope(app));
+}
+
+// Schlüssel eines Orts: der Abschnitt, wo es einen gibt, sonst das Kapitel.
+function _placeKey(place) {
+  return place.pageId != null ? `page:${place.pageId}` : `chapter:${place.chapterId}`;
+}
+
+// Zugeklappte Erledigt-Listen je Ort, pro Konto im localStorage. Gemerkt wird nur
+// die Abweichung vom Standard (offen); die ältesten fallen über dem Deckel weg.
+const DONE_CLOSED_PREF_KEY = 'ideenDoneClosed';
+const DONE_CLOSED_MAX = 500;
+function _readDoneClosed() {
+  const v = getUserPref(Alpine.store('session').currentUser?.email, DONE_CLOSED_PREF_KEY, []);
+  return Array.isArray(v) ? v : [];
 }
 
 // Hängt die Idee an diesem Ort?
@@ -65,6 +80,7 @@ export const ideenMethods = {
       return fresh() && now?.kind === scope.kind && String(now.id) === String(scope.id);
     };
     if (!silent) this.loading = true;
+    this.doneClosedPlaces = _readDoneClosed();
     try {
       // Offline angelegter Abschnitt (negative, temporäre ID): auf dem Server
       // gibt es ihn noch nicht — nur die vorgemerkten Ideen zeigen. Ist er
@@ -206,7 +222,7 @@ export const ideenMethods = {
   _noteBoardHintPlace(bookId, place) {
     const cur = this._boardHintPlaces;
     const keys = cur?.bookId === bookId ? cur.keys : [];
-    const key = place.pageId != null ? `page:${place.pageId}` : `chapter:${place.chapterId}`;
+    const key = _placeKey(place);
     const next = keys.includes(key) ? keys : [...keys, key];
     this._boardHintPlaces = { bookId, keys: next };
     if (next.length >= BOARD_HINT_PLACES) this.boardHintDue = true;
@@ -443,5 +459,20 @@ export const ideenMethods = {
   // beiden. Welches davon, sagt die Plakette an der Zeile.
   abgeschlosseneIdeen() {
     return (this.ideen || []).filter(i => !isOpenIdee(i));
+  },
+
+  // ── Erledigt-Liste auf-/zugeklappt, je Ort gemerkt (`doneOpen` der Karte) ──
+  _isDoneOpen() {
+    const place = _activePlace(window.__app);
+    return !place || !this.doneClosedPlaces.includes(_placeKey(place));
+  },
+  _setDoneOpen(open) {
+    const place = _activePlace(window.__app);
+    if (!place || !!open === this._isDoneOpen()) return;
+    const key = _placeKey(place);
+    // Frisch gelesen: ein anderer Tab kann inzwischen andere Orte gemerkt haben.
+    const rest = _readDoneClosed().filter(k => k !== key);
+    this.doneClosedPlaces = open ? rest : [...rest, key].slice(-DONE_CLOSED_MAX);
+    setUserPref(Alpine.store('session').currentUser?.email, DONE_CLOSED_PREF_KEY, this.doneClosedPlaces);
   },
 };

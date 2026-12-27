@@ -6,6 +6,7 @@ import { fetchJson } from '../../utils.js';
 import { sameData } from '../../utils/same-data.js';
 import { memoMethods } from '../../cards/card-memo.js';
 import { loadToken } from '../../cards/book-guard.js';
+import { dragIdle } from '../../sortable-dnd.js';
 
 export const lifecycleMethods = {
   // ── Memo-Helper (cards/card-memo.js) ───────────────────────────────────────
@@ -43,6 +44,8 @@ export const lifecycleMethods = {
     try {
       const data = await fetchJson(`/plot?book_id=${bookId}`);
       if (stale()) return;
+      const idle = silent && dragIdle();
+      if (idle) { await idle; return stale() ? undefined : this.loadBoard({ silent: true, keepError }); }
       if (silent && this._boardWriteActive()) { this._pendingWake = true; return; }
       if (silent) {
         const same = sameData(data.acts || [], this.acts) && sameData(data.threads || [], this.threads)

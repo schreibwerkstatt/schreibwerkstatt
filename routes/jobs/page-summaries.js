@@ -25,6 +25,7 @@ const contentStore = require('../../lib/content-store');
 const appSettings = require('../../lib/app-settings');
 const logger = require('../../logger');
 const { aiConfigured } = require('../../lib/ai');
+const { cutSchemaLeak } = require('../../lib/ai/schema-leak');
 const { throwIfAborted: throwIfSignalAborted } = require('../../lib/abort.js');
 
 const pageSummariesRouter = express.Router();
@@ -74,14 +75,19 @@ function batchSections(sections, { maxSections = BATCH_MAX_SECTIONS, maxChars = 
   return batches;
 }
 
-/** Antwort eines Calls → Map nr → inhalt (nur nicht-leere Angaben bekannter nr). */
-function parseAngaben(result, batch) {
+/** Antwort eines Calls → Map nr → inhalt (nur nicht-leere Angaben bekannter nr).
+ *  Ein JSON-Rest am Ende einer Angabe fällt weg (lib/ai/schema-leak.js), `onLeak`
+ *  bekommt Abschnitt, Rest und ob ein Text übrig blieb; ohne Text gilt sie als fehlend. */
+function parseAngaben(result, batch, { onLeak = null } = {}) {
   const out = new Map();
-  const known = new Set(batch.map(s => s.nr));
+  const known = new Map(batch.map(s => [s.nr, s]));
   for (const a of Array.isArray(result?.angaben) ? result.angaben : []) {
     const nr = Number(a?.nr);
-    const inhalt = typeof a?.inhalt === 'string' ? a.inhalt.replace(/\s+/g, ' ').trim() : '';
-    if (known.has(nr) && inhalt && !out.has(nr)) out.set(nr, inhalt);
+    const raw = typeof a?.inhalt === 'string' ? a.inhalt.replace(/\s+/g, ' ').trim() : '';
+    if (!known.has(nr) || !raw || out.has(nr)) continue;
+    const { text: inhalt, leak } = cutSchemaLeak(raw, known.get(nr).text);
+    if (leak && onLeak) onLeak(known.get(nr), leak, !!inhalt);
+    if (inhalt) out.set(nr, inhalt);
   }
   return out;
 }
@@ -198,7 +204,9 @@ async function runPageSummariesJob(jobId, bookId, userEmail, { manual = false } 
         // Abschnitt als offen: kein Marker, denn ein Auslassen ist meist Zufall, und
         // eine vorhandene (veraltete) Angabe bleibt so lesbar. Der nächste Lauf
         // versucht es wieder, zum Preis eines Einzel-Calls.
-        const angaben = parseAngaben(result, batch);
+        const angaben = parseAngaben(result, batch, {
+          onLeak: (s, leak, kept) => jlog.warn(`Inhaltsangaben: Abschnitt ${s.id} mit JSON-Rest in der Angabe (${leak.length} Zeichen: ${JSON.stringify(leak.slice(0, 80))}) — ${kept ? 'abgeschnitten' : 'kein ganzer Satz davor, Angabe verworfen'}.`),
+        });
         const lost = [];
         for (const s of batch) {
           const inhalt = angaben.get(s.nr);

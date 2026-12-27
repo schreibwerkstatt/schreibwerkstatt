@@ -43,6 +43,15 @@
     padding-right: var(--space-xs);
     isolation: isolate;
   }
+  /* Kopfzeile mit × bleibt beim Scrollen der Liste erreichbar. Angesprungene
+     Befunde hält `scroll-margin-top` an .finding (findings.css) darunter frei.
+     -1px: auf gebrochenen Pixeln schiene sonst eine Zeile Text darüber durch. */
+  .lektorat-findings-head {
+    position: sticky;
+    top: -1px;
+    z-index: var(--z-base);
+    background: var(--color-surface);
+  }
 }
 
 @media (max-width: 1099.98px) {

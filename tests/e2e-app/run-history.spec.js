@@ -18,23 +18,23 @@ const DIALOG = '#app-confirm-dialog';
 test('Buchbewertung: Löschen in der Zeile, Aufklappen, Rückfrage', async ({ page }) => {
   await bootApp(page);
   await selectSeededBook(page);
+  const review = (note, z) => ({ gesamtnote: note, gesamtnote_begruendung: 'b', zusammenfassung: z,
+    staerken: [], schwaechen: [], empfehlungen: [], fazit: 'f' });
+  const history = [
+    { id: 9102, reviewed_at: '2026-10-02T10:00:00.000Z', model: 'modell-b', review_json: review(5, 'ZWEITE') },
+    { id: 9101, reviewed_at: '2026-10-01T10:00:00.000Z', model: 'modell-a', review_json: review(3, 'ERSTE') },
+  ];
   let deleted = null;
+  // Verlauf über die Antwort seeden, nicht über den State: die Karte lädt ihn
+  // beim Öffnen selbst und überschriebe ihn.
   await page.route('**/history/review/*', (route) => {
-    if (route.request().method() !== 'DELETE') return route.fallback();
+    if (route.request().method() !== 'DELETE') return json(history)(route);
     deleted = route.request().url();
     return json({ ok: true })(route);
   });
   await page.evaluate(() => window.__app.toggleBookReviewCard());
   const card = page.locator('.card--review');
   await expect(card).toBeVisible();
-  await page.evaluate(() => {
-    const review = (note, z) => ({ gesamtnote: note, gesamtnote_begruendung: 'b', zusammenfassung: z,
-      staerken: [], schwaechen: [], empfehlungen: [], fazit: 'f' });
-    window.__app.bookReviewHistory = [
-      { id: 9102, reviewed_at: '2026-10-02T10:00:00.000Z', model: 'modell-b', review_json: review(5, 'ZWEITE') },
-      { id: 9101, reviewed_at: '2026-10-01T10:00:00.000Z', model: 'modell-a', review_json: review(3, 'ERSTE') },
-    ];
-  });
   const rows = card.locator('.card-history-section .history-item');
   await expect(rows).toHaveCount(2);
   const first = rows.first();

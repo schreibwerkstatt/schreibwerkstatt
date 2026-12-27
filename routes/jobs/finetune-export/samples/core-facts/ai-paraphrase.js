@@ -90,7 +90,7 @@ async function buildAiParaphraseSamples(ctx) {
     if (!result) {
       result = await aiTry(ctx, 'paraphrase', key, () => aiCall(jobId, tok,
         prompts.buildFinetuneParaphrasePrompt({ question, answer, count: want, langIsEn, bookName }),
-        system, null, null, Math.max(300, question.length * want * 2), 1.0, augmentMaxTokens(question.length * want * 2), undefined, prompts.SCHEMA_FT_PARAPHRASE));
+        system, null, null, Math.max(300, question.length * want * 2), 1.0, augmentMaxTokens(question.length * want * 2), undefined, prompts.SCHEMA_FT_PARAPHRASE), [question, answer]);
       if (!result || !Array.isArray(result.varianten)) return;
       saveFinetuneAiCache(bookIdInt, userEmail, 'paraphrase', key, sig, versionTag, result);
     }
@@ -156,7 +156,7 @@ async function buildAiWhyQuestions(ctx) {
     if (!result) {
       result = await aiTry(ctx, 'why-questions', factId, () => aiCall(jobId, tok,
         prompts.buildFinetuneWhyQuestionsPrompt({ event, figure, own, answer, count: WHY_AI_COUNT, langIsEn, bookName }),
-        system, null, null, 600, 1.0, augmentMaxTokens(600 * 2), undefined, prompts.SCHEMA_FT_PARAPHRASE));
+        system, null, null, 600, 1.0, augmentMaxTokens(600 * 2), undefined, prompts.SCHEMA_FT_PARAPHRASE), [probe, answer]);
       if (!result || !Array.isArray(result.varianten)) return;
       saveFinetuneAiCache(bookIdInt, userEmail, 'why-questions', factId, sig, versionTag, result);
     }

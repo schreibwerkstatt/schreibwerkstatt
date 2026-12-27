@@ -59,6 +59,29 @@ for (const k of KINDS) {
   });
 }
 
+// Die Songs-Karte steht schon, waehrend `loadDeps` noch die Figuren holt. Solange
+// gilt der Hash-Sprung als laufend und sperrt URL-Writes — ein Klick auf eine
+// Zeile in dieser Zeit darf seine Adresse nicht verlieren.
+test('Zeile gewählt, während die Karte noch lädt: die Adresse zieht nach', async ({ page }) => {
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  const k = KINDS.find(x => x.view === 'song');
+  await page.route(k.url(bookId), route => route.fulfill({ json: k.body(k.ids) }));
+  let release;
+  const held = new Promise((r) => { release = r; });
+  let asked = false;
+  await page.route(KINDS[0].url(bookId), async (route) => { asked = true; await held; await route.fulfill({ json: { figuren: [] } }); });
+  await page.evaluate(() => { window.Alpine.store('catalog').figuren = []; });
+  await page.evaluate((h) => { location.hash = h; }, `#book/${bookId}/songs`);
+  await expect(page.locator('.card--songs [data-song-id="song_h1"]:visible').first()).toBeVisible();
+  await expect.poll(() => asked).toBe(true);
+  await page.evaluate(() => { window.Alpine.store('catalogUi').selectedSongId = 'song_h1'; });
+  release();
+  await expect.poll(() => hash(page)).toBe(`#book/${bookId}/song/song_h1`);
+  await page.goBack();
+  await expect.poll(() => hash(page)).toBe(`#book/${bookId}/songs`);
+});
+
 test('Figur bekommt durch die Analyse eine neue ID: Adresse folgt ohne neuen Schritt', async ({ page }) => {
   await bootApp(page);
   await selectSeededBook(page);

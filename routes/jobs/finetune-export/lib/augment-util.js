@@ -6,6 +6,7 @@
 
 const crypto = require('crypto');
 const { resolveProvider } = require('../../../../lib/ai');
+const { cutResultLeaks } = require('../../../../lib/ai/schema-leak');
 const { _modelName } = require('../../shared/model');
 const { i18nError } = require('../../shared/jobs');
 
@@ -61,15 +62,31 @@ function augmentVersionTag(ctx, prompts) {
   return `${model}:${prompts.PROMPTS_VERSION || ''}`;
 }
 
+// Ein JSON-Rest in einem Textfeld fällt weg, bevor die Antwort in den Cache oder ein
+// Sample geht. Bleibt ein Feld ohne Text, läuft der Call einmal neu; danach gilt er als
+// gescheitert — eine geleerte Antwort im Cache fehlte sonst in jedem weiteren Export.
+async function cleanCall(ctx, phase, label, fn, source) {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    let emptied = false;
+    const r = cutResultLeaks(await fn(), source, (leak, kept) => {
+      if (!kept) emptied = true;
+      ctx.logger?.warn(`${phase}: ${label} mit JSON-Rest in der Antwort (${leak.length} Zeichen: ${JSON.stringify(leak.slice(0, 80))}) — ${kept ? 'abgeschnitten' : `kein ganzer Satz davor, Versuch ${attempt}/2`}.`);
+    });
+    if (!emptied) return r;
+  }
+  throw new Error('JSON-Rest ohne brauchbaren Text, auch im zweiten Versuch');
+}
+
 // Ein KI-Call einer Export-Phase: zählt Versuche und Fehlschläge je Phase in
 // `ctx.aiCalls` (geht in `stats.aiCalls`, die Karte warnt bei Fehlschlägen) und
 // liefert bei Fehler `null`, damit ein einzelner Call den Export nicht abbricht.
-// AbortError (Job abgebrochen) wird immer weitergeworfen.
-async function aiTry(ctx, phase, label, fn) {
+// AbortError (Job abgebrochen) wird immer weitergeworfen. `source` = Stoff des Calls,
+// Massstab für den JSON-Rest (lib/ai/schema-leak.js).
+async function aiTry(ctx, phase, label, fn, source = '') {
   const calls = ctx.aiCalls || (ctx.aiCalls = {});
   const c = calls[phase] || (calls[phase] = { ok: 0, failed: 0 });
   try {
-    const r = await fn();
+    const r = await cleanCall(ctx, phase, label, fn, source);
     c.ok++;
     return r;
   } catch (err) {

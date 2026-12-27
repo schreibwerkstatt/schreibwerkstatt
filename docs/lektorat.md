@@ -91,6 +91,8 @@ Code: [public/js/editor/lektorat.js](../public/js/editor/lektorat.js) (Workflow)
 
 **Prüflauf abbrechen:** der Fortschritt über der Seite ist `x-job-progress` ([job-progress.js](../public/js/job-progress.js)); solange der Prüflauf läuft, steht dort «Abbrechen» (`cancelLektoratCheck`: Job-ID aus dem Poller des Abschnitts in `_checkPollTimers`, `polledJobId`). Ein abgebrochener Lauf (Prüflauf wie Stapel-Lektorat in der Sidebar) endet mit «Abgebrochen» als neutraler Meldung, nicht als Fehler. Gegated: [tests/e2e-app/job-progress-cancel.spec.js](../tests/e2e-app/job-progress-cancel.spec.js).
 
+**Befundliste schliessen:** die Liste trägt eine eigene Kopfzeile mit × (`closeFindings`), in Leseansicht und Edit-Modus und auch ohne Befunde; im Split klebt sie beim Scrollen oben. Der Knopf in der Abschnittsleiste tut dasselbe. Im Edit-Modus bleibt der Editor mit seinem Text offen. Gegated: [tests/e2e-app/lektorat-findings-close.spec.js](../tests/e2e-app/lektorat-findings-close.spec.js).
+
 **Im Chat besprechen:** unter jedem Szenen-Kommentar, der Stilanalyse und dem Fazit (Renderer [lektorat-analysis.js](../public/js/editor/lektorat-analysis.js), Text als escaptes `data-text`, Klick am `x-html`-Container delegiert → Root `onLektoratAnalysisClick`) öffnet ein Knopf den Abschnitts-Chat mit einer vorformulierten Frage im Eingabefeld ([chats.md](chats.md#abschnitts-chat)). Einzelbefunde haben ihn nicht — sie haben ihre Korrektur.
 
 ### Befund-Klassen

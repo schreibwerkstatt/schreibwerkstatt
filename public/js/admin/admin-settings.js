@@ -40,6 +40,7 @@ export const adminSettingsMethods = {
     if (this.adminSettingsLoading) return;
     this.adminSettingsLoading = true;
     this.adminSettingsError = '';
+    const subtabBefore = this.adminSettingsProviderSubtab;
     try {
       const data = await fetchJson('/admin/settings');
       const map = {};
@@ -54,10 +55,12 @@ export const adminSettingsMethods = {
       this.adminSettingsForm = this._adminSettingsBuildForm(map);
       this.adminSettingsPendingReset = {};
       // Provider-Unterreiter nur beim ersten Laden auf den aktiven Provider
-      // stellen — ein Neu-Laden (auch nach dem Speichern) behält den Reiter.
+      // stellen — ein Neu-Laden (auch nach dem Speichern) behält den Reiter,
+      // ebenso eine Wahl, die der User während des Ladens getroffen hat.
       if (!this.adminSettingsLoadedOnce) {
         const cur = this.adminSettingsForm['ai.provider'];
-        if (cur === 'claude' || cur === 'ollama' || cur === 'openai-compat') {
+        if (this.adminSettingsProviderSubtab === subtabBefore
+            && (cur === 'claude' || cur === 'ollama' || cur === 'openai-compat')) {
           this.adminSettingsProviderSubtab = cur;
         }
         this.adminSettingsLoadedOnce = true;
