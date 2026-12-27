@@ -249,6 +249,31 @@ test('Demo-Konto: Reset statt Loeschung — Konto und Token bleiben, Inhalte sin
   }
 });
 
+test('Demo-Konto: der Reset setzt den KI-Verbrauch nicht zurueck', async () => {
+  // Das Konto ist oeffentlich und sein Budget der einzige Kostendeckel der App.
+  // Faellt der Verbrauch mit dem Reset weg, hebt ihn jeder Besucher per Klick auf.
+  const { checkBudget } = require('../../lib/budget');
+  const email = 'demo-budget@x.test';
+  appUsers.createUser({ email, displayName: 'Demo' });
+  appUsers.setBudget(email, { usd: 5, mode: 'hard' });
+  db.prepare(`INSERT INTO ai_cost_ledger (ts, user_email, source, type, usd, source_ref)
+              VALUES (?, ?, 'job', 'check', 7, 'job:demo-budget')`).run(new Date().toISOString(), email);
+  assert.equal(checkBudget(email).allowed, false);
+
+  process.env.DEMO_EMAIL = email;
+  process.env.DEMO_PASSWORD = 'irrelevant-fuer-diesen-pfad';
+  try {
+    const res = await _request('DELETE', '/me/account', { user: email, body: { confirm: 'DELETE' } });
+    assert.equal(res.json.demo_reset, true);
+    const after = checkBudget(email);
+    assert.equal(after.usd, 7);
+    assert.equal(after.allowed, false);
+  } finally {
+    delete process.env.DEMO_EMAIL;
+    delete process.env.DEMO_PASSWORD;
+  }
+});
+
 // ── Vollstaendigkeit des Plans gegen das echte Schema ────────────────────────
 
 // Spalten, die auf ein Konto zeigen. Bewusst eng und benannt: ein Muster wie

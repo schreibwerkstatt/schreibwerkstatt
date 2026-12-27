@@ -73,7 +73,7 @@ function register(router) {
     // lib/account-delete.js#resetDemoAccount). Der Pruefer sieht den vollstaendigen
     // Ablauf, die Demo bleibt fuer den naechsten nutzbar.
     const demo = require('../../lib/demo-user');
-    const isDemo = demo.isEnabled() && demo.demoEmail() === email.toLowerCase();
+    const isDemo = demo.isDemoAccount(email);
 
     try {
       const accountDelete = require('../../lib/account-delete');

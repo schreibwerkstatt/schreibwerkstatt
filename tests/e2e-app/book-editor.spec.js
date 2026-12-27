@@ -486,6 +486,9 @@ test('Kommentar-Leiste im engen Pane: Outline weicht, zurückgeholt rückt die L
   });
   await open();
   await expect.poll(async () => (await geo()).mode).toBe('no-outline');
+  // x-show blendet sofort aus, aber erst im nächsten Timer ein: auf das
+  // eingeblendete Element warten, sonst misst der Test dazwischen.
+  await expect(card(page).locator('.book-editor-comments')).toBeVisible();
   let g = await geo();
   expect(g.outline, 'Outline weicht').toBeNull();
   expect(g.stream.width, 'Textspalte lesbar breit').toBeGreaterThanOrEqual(480);
@@ -493,6 +496,7 @@ test('Kommentar-Leiste im engen Pane: Outline weicht, zurückgeholt rückt die L
 
   await card(page).locator('.card-actions button:has(use[href="/icons.svg#list"])').click();
   await expect.poll(async () => (await geo()).mode).toBe('flat');
+  await expect(card(page).locator('.book-editor-outline')).toBeVisible();
   g = await geo();
   expect(g.outline, 'Outline wieder da').not.toBeNull();
   expect(g.rail.top, 'Leiste unter dem Stream').toBeGreaterThanOrEqual(g.stream.bottom - 1);

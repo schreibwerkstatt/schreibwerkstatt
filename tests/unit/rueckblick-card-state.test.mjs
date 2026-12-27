@@ -30,8 +30,9 @@ const card = await import('../../public/js/cards/tagebuch-rueckblick-card.js');
 const { tagebuchRueckblickMethods } = await import('../../public/js/book/tagebuch-rueckblick.js');
 const { rueckblickCalendarMethods } = await import('../../public/js/book/rueckblick-calendar.js');
 const { rueckblickVerlaufMethods } = await import('../../public/js/book/rueckblick-verlauf.js');
+const { rueckblickPermalinkMethods } = await import('../../public/js/book/rueckblick-permalink.js');
 const { buildYmHeatRows } = await import('../../public/js/book/ymheatmap.js');
-const M = { ...tagebuchRueckblickMethods, ...rueckblickCalendarMethods, ...rueckblickVerlaufMethods };
+const M = { ...tagebuchRueckblickMethods, ...rueckblickCalendarMethods, ...rueckblickVerlaufMethods, ...rueckblickPermalinkMethods };
 
 const RESULT = { zusammenfassung: 'März.', themen: [], personen: [], orte: [], bemerkenswerteTage: [] };
 const HISTORY = [

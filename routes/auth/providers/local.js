@@ -37,7 +37,7 @@ const { credentialLogin, establishSession } = require('../credential-login');
 const { clientIp } = require('../../../lib/client-ip');
 const { asyncRoute } = require('../async-route');
 const {
-  escAttr, bodyLang, safeReturnTo, renderPublicShell, renderNotice, pwForm, altchaWidget,
+  escAttr, bodyLang, safeReturnTo, renderPublicShell, renderNotice, pwForm, altchaWidget, altchaScripts,
 } = require('../render');
 const { normEmail } = require('../../../lib/email-norm.js');
 
@@ -202,7 +202,7 @@ ${altchaWidget()}    <div class="public-form-actions">
   res.set('Cache-Control', 'no-store');
   res.send(renderPublicShell({
     lang, title, mainHtml,
-    scripts: `${altcha.isEnabled() ? '<script type="module" src="/vendor/altcha-3.8.0.min.js"></script>\n' : ''}<script src="/js/password-form.js"></script>\n`,
+    scripts: `${altchaScripts()}<script src="/js/password-form.js"></script>\n`,
   }));
 }
 
@@ -340,7 +340,7 @@ ${altchaWidget()}    <div class="public-form-actions">
     <a class="public-btn" href="/login">${t('auth.forgot.back')}</a>
   </section>
 </main>`,
-    scripts: `${altcha.isEnabled() ? '<script type="module" src="/vendor/altcha-3.8.0.min.js"></script>\n' : ''}<script src="/js/password-form.js"></script>\n`,
+    scripts: `${altchaScripts()}<script src="/js/password-form.js"></script>\n`,
   }));
 });
 

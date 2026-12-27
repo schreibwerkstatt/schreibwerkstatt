@@ -9,6 +9,7 @@ const bookCategories = require('../db/book-categories');
 const books = require('../db/books');
 const shareLinks = require('../db/share-links');
 const { guardBook, aclParamGuard, sessionEmail } = require('../lib/acl');
+const { isDemoAccount } = require('../lib/demo-user');
 const { resolvePageBookId } = require('../lib/content-ownership');
 const { db } = require('../db/connection');
 const { NOW_ISO_SQL } = require('../db/now');
@@ -35,6 +36,7 @@ function _revokeSharesIfBelowShareRole(bookId, email, newRole) {
 }
 
 function _notifyBookShared({ target, granter, bookId, role }) {
+  if (isDemoAccount(granter)) return; // geteiltes, oeffentliches Konto: Buchname waere freier Mailtext
   try {
     const granterUser = appUsers.getUser(granter);
     const locale = mailer.localeFor(target);

@@ -87,6 +87,14 @@ function altchaWidget() {
     : '';
 }
 
+/** Scripts zum Widget (leer, wenn ALTCHA aus ist). Vor den Form-Handler setzen:
+ *  der wartet beim Absenden ueber `altchaSolution` auf die Loesung. */
+function altchaScripts() {
+  return altcha.isEnabled()
+    ? '<script type="module" src="/vendor/altcha-3.8.0.min.js"></script>\n<script src="/js/altcha-solution.js"></script>\n'
+    : '';
+}
+
 /**
  * Passwort-Formular. `endpoint` bekommt JSON und antwortet mit 2xx oder einem
  * `error_code`; die Fehlertexte reist das Markup als `data-msg-*` mit, weil
@@ -110,5 +118,5 @@ ${extraHtml}  </form>
 module.exports = {
   escAttr, bodyLang, safeReturnTo,
   renderPublicShell, renderNotice, renderDenied,
-  altchaWidget, pwForm,
+  altchaWidget, altchaScripts, pwForm,
 };

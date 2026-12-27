@@ -49,10 +49,12 @@
       source: cfg.source || null,
       // Sprache der Seite → Sprache der Mails an den Anfragenden.
       lang: document.documentElement.lang || null,
-      altcha: altchaOn ? (data.get('altcha') || null) : null,
     };
 
+    const submit = form.querySelector('button[type="submit"]');
+    if (submit) submit.disabled = true;
     try {
+      payload.altcha = altchaOn ? await window.altchaSolution(form) : null;
       const r = await fetch('/register', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -82,6 +84,8 @@
       msg.textContent = I18N.error || '';
       msg.className = 'public-msg public-msg--err';
       msg.hidden = false;
+    } finally {
+      if (submit) submit.disabled = false;
     }
   });
 }());

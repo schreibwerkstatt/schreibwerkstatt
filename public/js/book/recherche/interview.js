@@ -14,7 +14,7 @@ import { fetchJson, sendJson } from '../../utils/net.js';
 import { startPoll, isCancelledJob } from '../../cards/job-helpers.js';
 import { formatTimecode, durationLabel, speakerLabel } from '../../interview/timecode.js';
 import { lsGet, lsSet } from '../../safe-storage.js';
-import { jobErrorText } from '../../i18n.js';
+import { jobErrorText, tFetchError } from '../../i18n.js';
 
 const LS_KEY = (itemId) => `interview_job_${itemId}`;
 
@@ -52,7 +52,7 @@ export const rechercheInterviewMethods = {
       });
       if (!r.ok) {
         const body = await r.json().catch(() => ({}));
-        throw new Error(body.error_code || `HTTP ${r.status}`);
+        throw Object.assign(new Error(`HTTP ${r.status}`), { status: r.status, code: body.error_code || null, body });
       }
       const data = await r.json();
       this._ivPatchItem(data.item);
@@ -63,17 +63,15 @@ export const rechercheInterviewMethods = {
       this.ivTranscript = data.transcript || null;
       this.ivItemId = itemId;
     } catch (e) {
-      if (this.detailItemId === itemId) this.ivError = this._ivErrorText(e.code || e.message);
+      if (this.detailItemId === itemId) this.ivError = this._ivErrorText(e);
     } finally {
       this.ivUploading = false;
     }
   },
 
-  /** Fehlercode des Servers auf einen Satz abbilden; Unbekanntes bleibt generisch. */
-  _ivErrorText(code) {
-    const t = window.__app.t.bind(window.__app);
-    const known = ['AUDIO_TOO_LARGE', 'UNSUPPORTED_AUDIO', 'NO_AUDIO', 'TRANSCRIBE_DISABLED'];
-    return known.includes(code) ? t(`interview.error.${code}`) : t('interview.error.generic');
+  /** Request-Fehler als Satz: eigene Texte der Karte, dann `error.CODE`; Unbekanntes bleibt generisch. */
+  _ivErrorText(e) {
+    return tFetchError(e, { namespaces: ['interview.error'], fallback: 'interview.error.generic' });
   },
 
   /** Geändertes Item in die Board-Liste zurückspiegeln (kind wechselt auf
@@ -118,7 +116,7 @@ export const rechercheInterviewMethods = {
       if (!current()) return;
       // 404 heisst „kein Transkript" und ist kein Fehler: das Fundstück kann
       // eine Aufnahme ohne Lauf sein.
-      if (e.status !== 404) this.ivError = this._ivErrorText(e.code || e.message);
+      if (e.status !== 404) this.ivError = this._ivErrorText(e);
       this.ivTranscript = null;
     }
   },
@@ -165,7 +163,7 @@ export const rechercheInterviewMethods = {
       this._ivPoll(jobId, itemId);
     } catch (e) {
       this._ivIdle();
-      this.ivError = this._ivErrorText(e.code || e.message);
+      this.ivError = this._ivErrorText(e);
     }
   },
 
@@ -218,7 +216,7 @@ export const rechercheInterviewMethods = {
       if (this.ivItemId !== itemId) return;
       this.ivSpeakers = r.speakers || {};
     } catch (e) {
-      if (this.ivItemId === itemId) this.ivError = this._ivErrorText(e.code || e.message);
+      if (this.ivItemId === itemId) this.ivError = this._ivErrorText(e);
     }
   },
 
@@ -238,7 +236,7 @@ export const rechercheInterviewMethods = {
       const r = await sendJson(`/research/${itemId}/audio`, 'DELETE');
       if (this.detailItemId === itemId) this.ivTranscript = r.transcript || null;
     } catch (e) {
-      if (this.detailItemId === itemId) this.ivError = this._ivErrorText(e.code || e.message);
+      if (this.detailItemId === itemId) this.ivError = this._ivErrorText(e);
     }
   },
 };

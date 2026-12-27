@@ -421,6 +421,7 @@ app.use(require('./lib/auth-guard').makeAuthGuard({ localDevMode: LOCAL_DEV_MODE
 // ein `capture:write`-Token (Browser-Erweiterung) kommt nur an die Erfassungs-
 // Endpunkte, `content:write` (native Clients) bleibt ungegated.
 app.use(deviceScopeGate);
+app.use(require('./lib/demo-guard').demoGuard()); // Grenzen des oeffentlichen Demo-Kontos, vor jedem Body-Parser
 
 // ── Aktivitäts-Tracking ──────────────────────────────────────────────────────
 // Aktive Zeit pro User und Tag (lib/user-activity.js: pro User statt pro

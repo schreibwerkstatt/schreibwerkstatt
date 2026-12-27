@@ -53,11 +53,12 @@
         displayName: field('displayName').trim(),
         invite: field('invite'),
         token: field('token'),
-        altcha: new FormData(form).get('altcha') || null,
       };
       const submit = form.querySelector('button[type="submit"]');
       if (submit) submit.disabled = true;
       try {
+        // Fehlt, wenn ALTCHA aus ist: dann laedt die Seite auch den Helfer nicht.
+        body.altcha = window.altchaSolution ? await window.altchaSolution(form) : null;
         const r = await fetch(endpoint, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },

@@ -49,9 +49,11 @@
           email: form.querySelector('input[name="email"]').value.trim(),
           password: form.querySelector('input[name="password"]').value,
         };
-      // ALTCHA-Loesung (form-assoziiertes Widget). Feld fehlt, wenn ALTCHA aus ist.
-      const altcha = new FormData(form).get('altcha') || null;
+      const submit = form.querySelector('button[type="submit"]');
+      if (submit) submit.disabled = true;
       try {
+        // Fehlt, wenn ALTCHA aus ist: dann laedt die Seite auch den Helfer nicht.
+        const altcha = window.altchaSolution ? await window.altchaSolution(form) : null;
         const r = await fetch(endpoint, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
@@ -78,6 +80,8 @@
         }
       } catch (ex) {
         show(ex.message);
+      } finally {
+        if (submit) submit.disabled = false;
       }
     });
   });

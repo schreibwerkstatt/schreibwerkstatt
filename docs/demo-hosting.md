@@ -69,12 +69,26 @@ Reverse-Proxy: dieselbe Konfiguration wie Prod ([deploy/nginx.conf](../deploy/ng
 
 ### Was auf der Demo-Instanz bewusst offen ist
 
-Die Zugangsdaten stehen in Store-Formularen und sind damit öffentlich. Wer sie hat, hat einen vollwertigen `user`-Account: Bücher schreiben und löschen, Dateien hochladen (Cover bis 20 MB, Recherche-Anhänge), Inhalte über Share-Links öffentlich unter der Demo-Domain stellen (`noindex,nofollow`, siehe [docs/share-link.md](share-link.md)) und sich eigene Device-Tokens ausstellen. Das ist Absicht — genau das soll ein Reviewer können. Eingegrenzt wird es durch die Trennung (eigener Container, eigene DB, eigenes `SESSION_SECRET`, Rolle nie `admin`), das Monatsbudget und den nächtlichen Reset, der alles davon zurücknimmt.
+Die Zugangsdaten stehen in Store-Formularen und sind damit öffentlich. Wer sie hat, hat einen vollwertigen `user`-Account: Bücher schreiben und löschen, Dateien hochladen (Cover bis 20 MB, Recherche-Anhänge), Inhalte über Share-Links öffentlich unter der Demo-Domain stellen (`noindex,nofollow`, siehe [docs/share-link.md](share-link.md)) und sich eigene Device-Tokens ausstellen. Das ist Absicht — genau das soll ein Reviewer können.
+
+Was das Demo-Konto **nicht** darf, weil es sich alle Besucher teilen ([lib/demo-guard.js](../lib/demo-guard.js), Gate [tests/unit/demo-guard.test.js](../tests/unit/demo-guard.test.js); andere Konten derselben Instanz sind nicht betroffen):
+
+| Grenze | Antwort | Why |
+|---|---|---|
+| Keine WordPress-/HubSpot-Verbindung, kein eigener KI-Zugang (Lesen und Trennen bleiben offen) | `403 DEMO_RESTRICTED` | der nächste Besucher könnte mit den hinterlegten Zugangsdaten publizieren oder auf fremde Kosten rechnen |
+| Uploads bis 32 MB, höchstens 4 grosse gleichzeitig | `413 DEMO_UPLOAD_TOO_LARGE`, `429 DEMO_BUSY` | Importe liegen ganz im Arbeitsspeicher |
+| Höchstens 10 wartende Jobs | `429 DEMO_BUSY` | die KI-Hardware dahinter kann geteilt sein |
+| Keine Mails durch das Konto (Antwort auf Leser-Kommentare, Buchfreigabe) und keine an seine Adresse | still, die Aktion selbst klappt | sonst verschickt jeder beliebigen Text an beliebige Adressen unter deiner Domain |
+| Geräteliste ohne IP-Adressen | `last_used_ip: null` | jeder Besucher sähe die IP der anderen |
+
+Eine neue Funktion, die Zugangsdaten speichert, Mails auslöst oder grosse Dateien annimmt, gehört hier geprüft (`isDemoAccount` in [lib/demo-user.js](../lib/demo-user.js)).
+
+Eingegrenzt wird der offene Rest durch die Trennung (eigener Container, eigene DB, eigenes `SESSION_SECRET`, Rolle nie `admin`), das Monatsbudget und den nächtlichen Reset, der die Inhalte zurücknimmt. Das Budget ist dabei kein harter Deckel: geprüft wird beim Start eines Jobs, eingereihte Jobs laufen zu Ende, und es gilt nur für `ai.provider = claude`. Die Obergrenze gehört deshalb zusätzlich an den API-Key (eigener Key mit Ausgabenlimit, nie der von Prod).
 
 Zwei Dinge, die der Reset **nicht** abdeckt und die darum auf Infrastruktur-Ebene gehören:
 
 - **Netz-Isolation des Containers.** Alles, was die App an ausgehenden Requests macht, macht sie aus diesem Container heraus — ein öffentlich bekannter Account ist damit ein Fuss im internen Netz. Anwendungsseitig ist der eine user-kontrollierte Pfad (Bild-URLs im Manuskript, geholt beim PDF-Export) über [lib/ssrf-guard.js](../lib/ssrf-guard.js) geschlossen, ebenso die Blog-Connection. Verlassen sollte man sich darauf nicht: die Demo-LXC gehört in ein Segment, aus dem Prod und die Management-Oberflächen **nicht** erreichbar sind. **Achtung beim Egress-Filter:** eine pauschale Regel gegen RFC-1918-Ziele trifft auch den DNS-Resolver, wenn der das Default-Gateway ist — Resolver vorher auf einen öffentlichen Dienst umstellen oder die Regel um seine Adresse ausnehmen, sonst löst die Instanz keinen Namen mehr auf.
-- **Anfragen-Rate.** Innerhalb der App gibt es Rate-Limits nur für Login, Registrierung und Share-Reader; ein authentifizierter Aufrufer kann also Requests und Analyse-Jobs in beliebiger Zahl absetzen (parallel laufen davon `jobs.max_concurrent`, Default 1, plus `jobs.interactive_slots` für Chats und Synonyme, Default 2). Auf einer 2-Core-Demo genügt das, um sie unbenutzbar zu machen. Gehört an den Reverse-Proxy, nicht in die App — und **nicht** in die geteilte [deploy/nginx.conf](../deploy/nginx.conf), sondern in den Demo-Vhost: die SPA pollt Job-Status und Presence im Sekundenbereich, eine zu knappe Zone bricht ihr die Live-Updates. Grosszügig ansetzen und beobachten:
+- **Anfragen-Rate.** Innerhalb der App gibt es Rate-Limits nur für Login, Registrierung und Share-Reader; ein authentifizierter Aufrufer kann also Requests in beliebiger Zahl absetzen; beim Demo-Konto ist nur die Zahl wartender Jobs gedeckelt (parallel laufen davon `jobs.max_concurrent`, Default 1, plus `jobs.interactive_slots` für Chats und Synonyme, Default 2). Auf einer 2-Core-Demo genügt das, um sie unbenutzbar zu machen. Gehört an den Reverse-Proxy, nicht in die App — und **nicht** in die geteilte [deploy/nginx.conf](../deploy/nginx.conf), sondern in den Demo-Vhost: die SPA pollt Job-Status und Presence im Sekundenbereich, eine zu knappe Zone bricht ihr die Live-Updates. Grosszügig ansetzen und beobachten:
 
   ```nginx
   # http-Block:
@@ -97,6 +111,8 @@ bash deploy/demo-reset.sh status    # Snapshot-Alter, Marker, Service- und Timer
 
 `capture` nutzt `sqlite3 .backup` (lock-frei, WAL-konsistent) und schwenkt die Datei atomar ein. `reset` löscht `-wal`/`-shm` mit — bleiben sie liegen, mischt SQLite die alten Transaktionen über die frisch eingesetzte DB und der Reset ist teilweise wieder aufgehoben. Nach jeder bewussten Verbesserung des Demo-Inhalts erneut `capture` aufrufen, sonst fällt die Nacht den Fortschritt wieder ab.
 
+**Der KI-Verbrauch überlebt den Reset:** `reset` übernimmt die Zeilen aus `ai_cost_ledger` der bisherigen Live-DB in die neue, und auch das Zurücksetzen über «Konto löschen» lässt sie dem Demo-User ([lib/account-delete.js](../lib/account-delete.js)#`resetDemoAccount`). **Why:** das Konto ist öffentlich; sonst wäre das Monatsbudget ein Tagesbudget oder per Klick aufhebbar. Scheitert die Übernahme, läuft der Reset durch, die Unit endet aber mit Fehler. Gegated: [tests/unit/demo-reset-ledger.test.js](../tests/unit/demo-reset-ledger.test.js). Alles andere in der DB fällt auf den Snapshot zurück, **auch Einstellungen aus der Admin-Konsole** (KI-Provider, ALTCHA, Budget-Höhe): nach jeder Änderung daran `capture`.
+
 `reset` verlangt **zwei** Bedingungen, sonst bricht es ab: die Marker-Datei `.demo-instance` neben der Live-DB **und** ein gesetztes `DEMO_EMAIL` in der `.env`. **Why:** das Script überschreibt eine Datenbank; ein versehentlicher Aufruf gegen `/opt/schreibwerkstatt` wäre der teuerste mögliche Fehler, und je einzelnes Kriterium wäre zu leicht erfüllt (der Marker kann mitkopiert werden, `DEMO_EMAIL` steht auch in einer Entwickler-`.env`). Fehlt der Golden-Snapshot, bricht es **vor** dem `systemctl stop` ab — sonst stünde die Demo still.
 
 ### Demo-Fixture neu erzeugen
@@ -112,7 +128,7 @@ Das Fixture ist ein gewöhnlicher `.swbook`-Export. Neu erzeugen, wenn sich der 
 
 ## CD: Demo-Instanz automatisch aktuell halten
 
-Die Demo bekommt bei jedem grünen `main`-Push denselben Stand wie Prod. Beide Deploys hängen an denselben Test-Jobs, laufen aber **unabhängig** (kein `needs` zwischen ihnen): ein Prod-Fehler darf die Demo nicht auf einem alten Stand einfrieren, und umgekehrt.
+Die Demo bekommt bei jedem grünen `main`-Push denselben Stand wie Prod, sobald der Deploy freigegeben ist: Prod und Demo haben je eine eigene GitHub-Umgebung (`production`, `demo`) mit Pflicht-Freigabe (Repo → Settings → Environments). Beide Deploys hängen an denselben Test-Jobs, laufen aber **unabhängig** (kein `needs` zwischen ihnen): ein Prod-Fehler darf die Demo nicht auf einem alten Stand einfrieren, und umgekehrt.
 
 Mechanik: ein **zweiter self-hosted Runner** auf der Demo-LXC, adressiert über das Label `demo`. Der Job `deploy-demo` in [.github/workflows/deploy.yml](../.github/workflows/deploy.yml) ruft dasselbe [deploy/deploy.sh](../deploy/deploy.sh) auf wie Prod, nur mit `SW_FLAVOUR=demo`.
 

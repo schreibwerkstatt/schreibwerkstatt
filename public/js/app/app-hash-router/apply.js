@@ -481,7 +481,8 @@ export const hashApplyMethods = {
           // bzw. via $watch auf Alpine.store('nav').rueckblickEntryId.
           this.$store.nav.rueckblickEntryId = arg ? String(arg) : null;
           if (!this.showTagebuchRueckblickCard) await this.toggleTagebuchRueckblickCard();
-          else this._scrollToCardByKey('tagebuchRueckblick');
+          else { this._closeOtherMainCards('tagebuchRueckblick'); this._scrollToCardByKey('tagebuchRueckblick'); }
+          if (!arg) this._resyncAfterApply(location.hash);
           break;
         case 'kapitel':
           // Root-SSoT vor Toggle setzen — `_openKapitelReview` validiert nach

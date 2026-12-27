@@ -310,8 +310,11 @@ jobs:
     needs: [tests]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: [self-hosted, demo]
-    # Kein `environment:` wie bei Prod: die Demo braucht keine Repo-Secrets (ihre
-    # Credentials stehen in der .env auf der Instanz) und keine Approval-Gate.
+    # Eigene Umgebung mit Freigabe wie bei Prod, aber getrennt davon: beide Ziele
+    # lassen sich einzeln freigeben. Die Regel (required reviewers) steht in den
+    # Repo-Einstellungen; Secrets braucht der Job keine, die Credentials der Demo
+    # stehen in der .env auf der Instanz.
+    environment: demo
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
       # Muessen zur Installation passen (deploy/install-demo.sh, gleiche

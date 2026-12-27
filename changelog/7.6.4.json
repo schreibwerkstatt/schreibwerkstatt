@@ -1,0 +1,31 @@
+{
+  "version": "7.6.4",
+  "date": "2026-12-27",
+  "entries": [
+    {
+      "kind": "verbessert",
+      "de": "Rückblick im Tagebuch: Zurück und Vor im Browser führen jetzt durch die Rückblicke, die du geöffnet hast. Die Adresse zeigt immer auf den offenen Rückblick, du kannst sie also als Lesezeichen speichern.",
+      "en": "Retrospective in the diary: back and forward in the browser now take you through the retrospectives you opened. The address always points to the open one, so you can bookmark it."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Demo: Einige Funktionen sind dort jetzt begrenzt, weil sich alle Besucher ein Konto teilen. Verbindungen zu WordPress und HubSpot, ein eigener KI-Zugang und sehr grosse Dateien gehen nicht; ein Hinweis sagt dir jeweils, warum.",
+      "en": "Demo: some features are now limited there because all visitors share one account. Connections to WordPress and HubSpot, your own AI access and very large files are not available; a note tells you why each time."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Demo: Der Schutz ist besser. Andere Besucher sehen in der Geräteliste keine IP-Adressen mehr, und über das gemeinsame Konto lassen sich keine Mails an Fremde verschicken.",
+      "en": "Demo: protection has improved. Other visitors no longer see IP addresses in the device list, and the shared account cannot be used to send emails to strangers."
+    },
+    {
+      "kind": "behoben",
+      "de": "Anmelden, «Demo starten» und «Zugang anfordern»: Wer sehr schnell klickte, bekam «Verifizierung fehlgeschlagen». Jetzt wartet der Knopf kurz, und ein Klick genügt.",
+      "en": "Signing in, “Start demo” and requesting access: clicking very quickly showed “Verification failed”. The button now waits a moment, and one click is enough."
+    },
+    {
+      "kind": "behoben",
+      "de": "Beim Einlesen von Word-Dateien, beim Import und bei Interview-Aufnahmen stand nach einer Ablehnung manchmal nur ein Kürzel oder gar kein Grund. Jetzt steht dort ein verständlicher Satz.",
+      "en": "When reading in Word files, importing or adding interview recordings, a rejection sometimes showed only a code or no reason at all. You now see a clear sentence."
+    }
+  ]
+}

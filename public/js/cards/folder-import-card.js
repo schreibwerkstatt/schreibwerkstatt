@@ -12,7 +12,7 @@ import { startPoll, runningJobStatus } from './job-helpers.js';
 import { fmtDateTime } from '../utils.js';
 import { EVT } from '../events.js';
 import { CARD_REQUEST } from './card-request.js';
-import { jobErrorText } from '../i18n.js';
+import { jobErrorText, tErrorRaw } from '../i18n.js';
 
 export function registerFolderImportCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
@@ -166,7 +166,7 @@ export function registerFolderImportCard() {
         });
         if (!resp.ok) {
           const err = await resp.json().catch(() => ({}));
-          this.errorMessage = window.__app.t('folderImport.error.preview', { code: err.error_code || resp.status });
+          this.errorMessage = window.__app.t('folderImport.error.preview', { code: err.error_code ? tErrorRaw(err) : resp.status });
           this.preview = null;
           return;
         }
@@ -295,7 +295,7 @@ export function registerFolderImportCard() {
         });
         if (!resp.ok) {
           const err = await resp.json().catch(() => ({}));
-          this.errorMessage = window.__app.t('folderImport.error.upload', { code: err.error_code || resp.status });
+          this.errorMessage = window.__app.t('folderImport.error.upload', { code: err.error_code ? tErrorRaw(err) : resp.status });
           this.busy = false;
           return;
         }

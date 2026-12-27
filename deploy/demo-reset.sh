@@ -12,7 +12,9 @@
 #             aufrufen, und danach immer, wenn der Demo-Inhalt bewusst
 #             verbessert wurde.
 #   reset     Service stoppen, Golden-Snapshot ueber die Live-DB legen, Service
-#             starten. DESTRUKTIV fuer alles, was seit dem Capture entstand.
+#             starten. DESTRUKTIV fuer alles, was seit dem Capture entstand —
+#             ausser dem KI-Verbrauch (ai_cost_ledger): der wandert mit, sonst
+#             finge das Monatsbudget des Demo-Users jede Nacht bei null an.
 #   status    Zeigt Golden-Snapshot (Alter/Groesse) + Service-Zustand.
 #
 # Aufruf:
@@ -82,6 +84,33 @@ _assert_demo_instance() {
   fi
 }
 
+# Uebernimmt die Kostenzeilen der bisherigen Live-DB ($1) in die Ziel-DB ($2,
+# frische Kopie des Snapshots). Der Service muss stehen.
+#   - Nur Spalten, die beide kennen: der Snapshot kann ein aelteres Schema tragen.
+#   - Zeilen, die der Snapshot schon hat, bleiben aussen vor.
+#   - `source_ref` bekommt das Praefix `carry:`. Der Snapshot setzt auch die
+#     ID-Zaehler zurueck, `chatmsg:<id>` wird also neu vergeben — und die App
+#     bucht mit INSERT OR IGNORE, eine Kollision verschluckte die neuen Kosten.
+#   - `book_id` faellt weg: dieselbe ID ist nach dem Reset ein anderes Buch.
+_carry_ledger() {
+  local live="$1" target="$2" cols
+  cols=$(sqlite3 -bail "$target" "
+    ATTACH '$live' AS live;
+    SELECT group_concat(name, ', ') FROM pragma_table_info('ai_cost_ledger', 'main')
+     WHERE name NOT IN ('id', 'book_id', 'source_ref')
+       AND name IN (SELECT name FROM pragma_table_info('ai_cost_ledger', 'live'));") || return 1
+  [ -n "$cols" ] || return 1
+  sqlite3 -bail "$target" "
+    ATTACH '$live' AS live;
+    INSERT OR IGNORE INTO main.ai_cost_ledger ($cols, source_ref)
+    SELECT $cols,
+           CASE WHEN source_ref LIKE 'carry:%' THEN source_ref
+                ELSE 'carry:' || ts || ':' || COALESCE(source_ref, id) END
+      FROM live.ai_cost_ledger l
+     WHERE NOT EXISTS (SELECT 1 FROM main.ai_cost_ledger g
+                        WHERE g.ts = l.ts AND g.source_ref IS l.source_ref);"
+}
+
 case "$MODE" in
 
   capture)
@@ -112,13 +141,27 @@ case "$MODE" in
       echo "  Erst 'bash demo-reset.sh capture' aufrufen — ohne Snapshot gibt es kein Ziel."
       exit 1
     fi
+    # Kopie vor dem Stoppen anlegen: scheitert sie (volle Platte), bricht das
+    # Script hier ab und die Demo laeuft weiter.
+    NEXT="${DEMO_DB_FILE}.next"
+    rm -f "$NEXT" "${NEXT}-wal" "${NEXT}-shm" "${NEXT}-journal"
+    cp -f "$DEMO_GOLDEN_DB" "$NEXT"
     echo "→ Stoppe $DEMO_SERVICE…"
     systemctl stop "$DEMO_SERVICE"
+    # Neben der Live-DB aufbauen, erst fertig einschwenken. Scheitert die
+    # Uebernahme (z.B. defekte Live-DB), geht der Reset trotzdem durch — er ist
+    # dann gerade noetig —, endet aber mit Fehler, damit die Unit auffaellt.
+    CARRY_OK=1
+    if [ -f "$DEMO_DB_FILE" ] && ! _carry_ledger "$DEMO_DB_FILE" "$NEXT"; then
+      CARRY_OK=0
+      rm -f "$NEXT" "${NEXT}-wal" "${NEXT}-shm" "${NEXT}-journal"
+      cp -f "$DEMO_GOLDEN_DB" "$NEXT"
+    fi
     # WAL/SHM muessen mit: bleiben sie liegen, mischt SQLite die alten
     # Transaktionen ueber die frisch eingesetzte DB und der Reset ist teilweise
     # wieder aufgehoben.
     rm -f "${DEMO_DB_FILE}-wal" "${DEMO_DB_FILE}-shm"
-    cp -f "$DEMO_GOLDEN_DB" "$DEMO_DB_FILE"
+    mv -f "$NEXT" "$DEMO_DB_FILE"
     chown --reference="$(dirname "$DEMO_DB_FILE")" "$DEMO_DB_FILE" 2>/dev/null || true
     echo "→ Starte $DEMO_SERVICE…"
     systemctl start "$DEMO_SERVICE"
@@ -128,6 +171,10 @@ case "$MODE" in
     else
       echo "✗ Service laeuft nach dem Reset nicht:"
       journalctl -u "$DEMO_SERVICE" -n 20 --no-pager
+      exit 1
+    fi
+    if [ "$CARRY_OK" != 1 ]; then
+      echo "✗ KI-Verbrauch nicht uebernommen — das Budget des Demo-Users zaehlt ab dem Snapshot-Stand."
       exit 1
     fi
     ;;

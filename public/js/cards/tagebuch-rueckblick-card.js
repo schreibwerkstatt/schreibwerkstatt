@@ -11,6 +11,7 @@
 import { tagebuchRueckblickMethods } from '../book/tagebuch-rueckblick.js';
 import { rueckblickVerlaufMethods } from '../book/rueckblick-verlauf.js';
 import { rueckblickCalendarMethods } from '../book/rueckblick-calendar.js';
+import { rueckblickPermalinkMethods } from '../book/rueckblick-permalink.js';
 import { createCardJobFeature } from './job-feature-card.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 
@@ -92,19 +93,23 @@ export const rueckblickResetState = () => ({
 // sein onDone öffnet das Ergebnis.
 export async function rueckblickOnOpen() {
   const nav = window.Alpine.store('nav');
-  const entryId = nav.rueckblickEntryId;
   const pending = nav.pendingRueckblickZeitraum;
   nav.pendingRueckblickZeitraum = null;
-  await Promise.all([this.loadRueckblickHistory(), this.loadRueckblickCoverage()]);
+  const [loaded] = await Promise.all([this.loadRueckblickHistory(), this.loadRueckblickCoverage()]);
   if (this.rueckblickLoading) return;
   if (pending) { this._applyRueckblickZeitraum(pending); return; }
   if (!this.rueckblickZeitraum) this.rueckblickZeitraum = this.defaultZeitraum();
+  // Erst jetzt lesen: während des Ladens kann die Adresse gewechselt haben.
+  const entryId = nav.rueckblickEntryId;
   if (entryId && this._openRueckblickEntryById(entryId)) return;
   // Schon ein Lauf dieses Zeitraums offen (Karte nur aus- und eingeblendet): bleibt.
   const sel = this.rbViewedEntry();
-  if (sel && sel.zeitraum === this.rueckblickZeitraum) return;
-  const existing = this._latestEntryFor(this.rueckblickZeitraum);
-  if (existing) this.openRueckblickHistory(existing);
+  if (!sel || sel.zeitraum !== this.rueckblickZeitraum) {
+    const existing = this._latestEntryFor(this.rueckblickZeitraum);
+    if (existing) this.openRueckblickHistory(existing);
+  }
+  if (!entryId) this._mirrorRueckblickId();
+  else if (loaded !== false) this._dropRueckblickId(entryId, { notify: true });
 }
 
 // Erneuter Klick (sichtbar) bzw. Tab-Rückkehr (`silent`): Liste, Coverage und
@@ -123,7 +128,11 @@ export async function rueckblickOnRefresh({ silent = false } = {}) {
   if (this.rueckblickLoading) return;
   if (pending) { this._applyRueckblickZeitraum(pending); return; }
   // Angezeigter Lauf anderswo gelöscht: zurück auf den Zustand des Zeitraums.
-  if (!silent && this.selectedRueckblickId != null && !this.rbViewedEntry()) this.closeRueckblick();
+  const gone = this.selectedRueckblickId;
+  if (!silent && gone != null && !this.rbViewedEntry()) {
+    this.closeRueckblick();
+    this._dropRueckblickId(gone);
+  }
 }
 
 export function registerTagebuchRueckblickCard() {
@@ -156,6 +165,8 @@ export function registerTagebuchRueckblickCard() {
     rbVerlaufSearch: '',
     // Geladene Ergebnisse je History-id (die Liste trägt nur Metadaten).
     _rbResults: {},
+    // Ein beendeter Lauf räumt noch auf: Adresse erst am Schluss spiegeln.
+    _rbSettling: false,
     _rueckblickPollTimer: null,
     _rbSearchTimer: null,
     _lifecycle: null,
@@ -177,17 +188,18 @@ export function registerTagebuchRueckblickCard() {
         wake: () => rueckblickOnRefresh.call(this, { silent: true }),
       });
 
-      // Permalink-Spiegel: lokaler selectedRueckblickId → Alpine.store('nav')
-      // (Hash-Router liest von dort).
-      this.$watch('selectedRueckblickId', (id) => {
-        if (window.Alpine) window.Alpine.store('nav').rueckblickEntryId = id || null;
+      // Permalink-Spiegel (book/rueckblick-permalink.js).
+      this.$watch('selectedRueckblickId', () => this._mirrorRueckblickId());
+      this.$watch('rueckblickLoading', (on) => {
+        if (!on && !this._rbSettling) this._settleRueckblickId();
       });
       // Permalink-Eingang: Klick auf #…/rueckblick/<id> bei offener Karte.
       // Wird die id null (Browser-Zurück auf die Kalender-Übersicht #…/rueckblick),
-      // den offenen Eintrag schliessen, damit die Anzeige der URL folgt.
+      // den offenen Eintrag schliessen, damit die Anzeige der URL folgt. Solange
+      // die Liste zum ersten Mal lädt, übernimmt rueckblickOnOpen.
       this.$watch(() => window.Alpine?.store('nav').rueckblickEntryId, (id) => {
-        if (!window.__app?.showTagebuchRueckblickCard) return;
-        if (id && String(id) !== String(this.selectedRueckblickId)) this._openRueckblickEntryById(id);
+        if (!window.__app?.showTagebuchRueckblickCard || !this.rbHistoryLoaded) return;
+        if (id && String(id) !== String(this.selectedRueckblickId)) this._followRueckblickId(id);
         else if (!id && this.selectedRueckblickId) this.closeRueckblick();
       });
       // Zeitraum-Wechsel (Kalender, Liste, ‹ ›, Permalink): vorhandenen Rückblick des Zeitraums anzeigen
@@ -223,6 +235,7 @@ export function registerTagebuchRueckblickCard() {
     ...tagebuchRueckblickMethods,
     ...rueckblickCalendarMethods,
     ...rueckblickVerlaufMethods,
+    ...rueckblickPermalinkMethods,
 
     ...createCardJobFeature({
       name: 'rueckblick',
@@ -259,7 +272,13 @@ export function registerTagebuchRueckblickCard() {
           zeitraum: this.rueckblickZeitraum,
         };
       },
-      onDone: rueckblickOnDone,
+      async onDone(job) {
+        this._rbSettling = true;
+        try { await rueckblickOnDone.call(this, job); } finally {
+          this._rbSettling = false;
+          this._settleRueckblickId();
+        }
+      },
       onOpen: rueckblickOnOpen,
     }),
   }));

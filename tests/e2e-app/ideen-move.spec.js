@@ -44,8 +44,9 @@ test('ideen-karte: Kapitel-Idee per Picker in einen Abschnitt verschieben', asyn
   await expect(item).toBeVisible();
 
   const trigger = item.locator('.idee-menu button[aria-haspopup="menu"]');
-  const tr = await trigger.boundingBox();
   await trigger.click();
+  // Erst nach dem Klick messen: vorher blendet die Karte noch ein (cardFadeIn, 8px).
+  const tr = await trigger.boundingBox();
   await page.getByRole('menuitem', { name: 'Verschieben' }).click();
 
   // Verschieben ist ein Popover wie das Verknuepfen, verankert am Menue-KNOPF

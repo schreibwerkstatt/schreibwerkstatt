@@ -81,6 +81,9 @@ export const cardsMethods = {
   openRueckblickFor(zeitraum) {
     if (!zeitraum) return;
     this.$store.nav.pendingRueckblickZeitraum = zeitraum;
+    // Der zuletzt gezeigte Rückblick ist nicht das Ziel: ohne das stünde er kurz
+    // in der Adresse und als eigener Schritt im Verlauf.
+    if (!this.showTagebuchRueckblickCard) this.$store.nav.rueckblickEntryId = null;
     this.toggleTagebuchRueckblickCard();
   },
 

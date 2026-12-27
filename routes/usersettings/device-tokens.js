@@ -18,7 +18,10 @@ function register(router) {
   /** Liste der Device-Tokens des eingeloggten Users (ohne Klartext). */
   router.get('/device-tokens', (req, res) => {
     const email = sessionEmail(req);
-    res.json({ tokens: deviceTokens.listDeviceTokens(email) });
+    const tokens = deviceTokens.listDeviceTokens(email);
+    // Geteiltes Demo-Konto: die Liste zeigte jedem Besucher die IP der anderen.
+    if (require('../../lib/demo-user').isDemoAccount(email)) for (const t of tokens) t.last_used_ip = null;
+    res.json({ tokens });
   });
 
   /** Neuen Device-Token ausstellen. Body: { device_name, platform?, kind? }.

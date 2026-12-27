@@ -397,19 +397,22 @@ export const tagebuchRueckblickMethods = {
   },
 
   // ── History (Metadaten aller Läufe; Ergebnis lazy pro Eintrag) ─────────────
+  // false = Liste nicht geladen (Fehler, Buch gewechselt).
   async loadRueckblickHistory({ silent = false } = {}) {
     const bookId = Alpine.store('nav').selectedBookId;
-    if (!bookId) { this.rueckblickHistory = []; this.rbHistoryLoaded = true; return; }
+    if (!bookId) { this.rueckblickHistory = []; this.rbHistoryLoaded = true; return false; }
     try {
       const data = await fetchJson('/history/rueckblick/' + bookId);
-      if (!isSelectedBook(bookId)) return;
+      if (!isSelectedBook(bookId)) return false;
       const list = Array.isArray(data) ? data : (data?.entries || []);
       if (!sameData(this.rueckblickHistory, list)) this.rueckblickHistory = list;
       this.rbCurrentModel = data?.current_model || '';
+      return true;
     } catch (e) {
-      if (!isSelectedBook(bookId)) return;
+      if (!isSelectedBook(bookId)) return false;
       console.error('[loadRueckblickHistory]', e);
       if (!silent) this.rueckblickHistory = [];
+      return false;
     } finally {
       // Erst nach dem ersten Fetch darf der Leer-Hinweis erscheinen.
       this.rbHistoryLoaded = true;
@@ -502,6 +505,7 @@ export const tagebuchRueckblickMethods = {
     if (!isSelectedBook(bookId) || this.selectedRueckblickId !== entry.id) return;
     if (!row?.result_json) {
       this.selectedRueckblickId = null;
+      this._dropRueckblickId(entry.id);
       this.rbError = 'rueckblick.error.load';
       return;
     }
@@ -539,7 +543,7 @@ export const tagebuchRueckblickMethods = {
     }
     this.rueckblickHistory = (this.rueckblickHistory || []).filter(e => e.id !== id);
     delete this._rbResults[id];
-    if (this.selectedRueckblickId === id) this.closeRueckblick();
+    if (this.selectedRueckblickId === id) { this.closeRueckblick(); this._dropRueckblickId(id); }
     // Der Verlauf enthält den gelöschten Monat noch — beim nächsten Öffnen neu.
     this.rbVerlauf = null;
     await this.loadRueckblickCoverage();

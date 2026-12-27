@@ -239,6 +239,15 @@ test('_writeHash: Werkstatt ohne Figur → Vorauswahl ist kein eigener Schritt (
   }
 });
 
+test('_writeHash: Rückblick ohne ID wird vom nächsten Eintrag ersetzt, sonst ist jeder Wechsel ein Schritt', () => {
+  for (const [from, to, kind] of [['rueckblick', 'rueckblick/7', 'replace'], ['rueckblick/7', 'rueckblick', 'push'], ['rueckblick/7', 'rueckblick/8', 'push']]) {
+    const c = makeCtx({ hash: '#book/42/' + from });
+    c._hashInitialized = true;
+    c._writeHash('#book/42/' + to);
+    assert.equal(globalThis.history.calls.at(-1).kind, kind, `${from} → ${to}`);
+  }
+});
+
 test('_hashCategory: anderes Buch → andere Kategorie (push)', () => {
   const c = makeCtx();
   assert.notEqual(c._hashCategory('#book/42/figuren'), c._hashCategory('#book/99/figuren'));
@@ -487,3 +496,35 @@ test('_onHashChange: ein überholter Sprung schaltet zuletzt um → das Ziel der
   assert.equal(c._computeHash(), '#book/42/orte');
   assert.deepEqual(globalThis.history.calls, []);
 });
+
+for (const firstEndsLast of [false, true]) {
+  test(`_onHashChange: überlappender Sprung auf den Rückblick ohne ID behält die Vorauswahl (erster endet ${firstEndsLast ? 'zuletzt' : 'zuerst'})`, async () => {
+    const c = makeCtx({ hash: '#book/42/orte' });
+    c.selectedBookId = 42;
+    c._initialApplyDone = true;
+    c._hashInitialized = true;
+    c._scrollToCardByKey = () => {};
+    c._closeOtherMainCards = () => {};
+    const { calls } = globalThis.history;
+    for (const kind of ['push', 'replace']) {
+      globalThis.history[`${kind}State`] = (_s, _t, url) => { calls.push({ kind, url }); globalThis.location.hash = url; };
+    }
+    let endOrte; let endRueckblick;
+    c.toggleOrteCard = function () { this.showOrteCard = true; return new Promise(r => { endOrte = r; }); };
+    c.toggleTagebuchRueckblickCard = function () {
+      this.showOrteCard = false;
+      this.showTagebuchRueckblickCard = true;
+      return new Promise(r => { endRueckblick = () => { c.$store.nav.rueckblickEntryId = 8; r(); }; });
+    };
+    const first = c._onHashChange({});
+    globalThis.location.hash = '#book/42/rueckblick';
+    const second = c._onHashChange({});
+    for (const [end, done] of firstEndsLast ? [[endRueckblick, second], [endOrte, first]] : [[endOrte, first], [endRueckblick, second]]) {
+      end();
+      await done;
+      await new Promise(r => setTimeout(r, 5));
+    }
+    assert.equal(c.$store.nav.rueckblickEntryId, 8, 'das zweite Anwenden darf die Vorauswahl nicht räumen');
+    assert.deepEqual(calls, [{ kind: 'replace', url: '#book/42/rueckblick/8' }]);
+  });
+}

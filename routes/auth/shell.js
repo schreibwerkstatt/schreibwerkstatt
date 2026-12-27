@@ -15,7 +15,6 @@ const express = require('express');
 const logger = require('../../logger');
 const appUsers = require('../../db/app-users');
 const appSettings = require('../../lib/app-settings');
-const altcha = require('../../lib/altcha');
 const avatarCache = require('../../lib/avatar-cache');
 const demoUser = require('../../lib/demo-user');
 const { tServer } = require('../../lib/i18n-server');
@@ -23,7 +22,7 @@ const { sessionEmail } = require('../../lib/acl');
 const providers = require('./providers');
 const { credentialLogin, envAuthenticator } = require('./credential-login');
 const { clientIp } = require('../../lib/client-ip');
-const { escAttr, bodyLang, safeReturnTo, renderPublicShell, renderNotice, pwForm } = require('./render');
+const { escAttr, bodyLang, safeReturnTo, renderPublicShell, renderNotice, pwForm, altchaScripts } = require('./render');
 
 const router = express.Router();
 
@@ -140,7 +139,7 @@ ${adminHtml}    </div>
   // ueberhaupt eine Form auf der Seite steht.
   const hasPwForm = !!adminHtml || blocks.some(b => b.includes('data-login-endpoint'));
   const scripts = hasPwForm
-    ? `${altcha.isEnabled() ? '<script type="module" src="/vendor/altcha-3.8.0.min.js"></script>\n' : ''}<script src="/js/credential-login.js"></script>\n`
+    ? `${altchaScripts()}<script src="/js/credential-login.js"></script>\n`
     : '';
   res.set('Cache-Control', 'no-store');
   res.send(renderPublicShell({

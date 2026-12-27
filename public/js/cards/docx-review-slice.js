@@ -12,7 +12,7 @@ import { sendJson } from '../utils.js';
 import { startPoll } from './job-helpers.js';
 import { formatRunDate } from '../run-history.js';
 import { acceptSuggestionsOnPage } from '../editor/comment-suggestion-bulk.js';
-import { jobErrorText, tLive } from '../i18n.js';
+import { jobErrorText, tErrorRaw, tLive } from '../i18n.js';
 
 const REVIEW_ERROR_KEYS = {
   WORD_REVIEW_RUNNING: 'docxReview.error.running',
@@ -68,10 +68,11 @@ export function docxReviewSlice() {
     _reviewQuery() {
       return new URLSearchParams({ book_id: String(this._bookId()), filename: this.reviewFile?.name || '' }).toString();
     },
-    // Bekannte Server-Codes mit eigener Meldung; sonst die allgemeine mit Code.
-    _reviewErr(key, code) {
-      const own = REVIEW_ERROR_KEYS[code];
-      this.reviewError = own ? this._t(own) : this._t(key, { code });
+    // Server-Codes mit eigener Meldung der Karte; sonst die allgemeine mit dem
+    // übersetzten Grund (`error.CODE`), ohne Code mit Status bzw. Meldung.
+    _reviewErr(key, body, detail) {
+      const own = REVIEW_ERROR_KEYS[body?.error_code];
+      this.reviewError = own ? this._t(own) : this._t(key, { code: body?.error_code ? tErrorRaw(body) : detail });
     },
 
     // Datei gewählt → gleich die Vorschau (schreibt nichts).
@@ -87,12 +88,12 @@ export function docxReviewSlice() {
         });
         if (!r.ok) {
           const d = await r.json().catch(() => ({}));
-          this._reviewErr('docxReview.error.preview', d.error_code || r.status);
+          this._reviewErr('docxReview.error.preview', d, r.status);
           return;
         }
         this.reviewPreview = await r.json();
       } catch (e) {
-        this._reviewErr('docxReview.error.preview', e.message);
+        this._reviewErr('docxReview.error.preview', null, e.message);
       } finally {
         this.reviewBusy = false;
       }
@@ -111,7 +112,7 @@ export function docxReviewSlice() {
         });
         if (!r.ok) {
           const d = await r.json().catch(() => ({}));
-          this._reviewErr('docxReview.error.upload', d.error_code || r.status);
+          this._reviewErr('docxReview.error.upload', d, r.status);
           this.reviewBusy = false;
           return;
         }
@@ -140,7 +141,7 @@ export function docxReviewSlice() {
           },
         });
       } catch (e) {
-        this._reviewErr('docxReview.error.upload', e.message);
+        this._reviewErr('docxReview.error.upload', null, e.message);
         this.reviewBusy = false;
       }
     },

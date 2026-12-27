@@ -177,8 +177,11 @@ export const hashBuildMethods = {
     const viewOf = (cat) => (cat || '').split(':').slice(0, 2).join(':');
     const sameView = viewOf(oldCat) === viewOf(newCat);
     // Die Werkstatt wählt immer eine Figur vor: ihre Adresse ohne Figur ist nur
-    // der Moment davor, kein eigener Schritt.
-    const preselect = sameView && [oldCat, newCat].some(c => /^[^:]+:werkstatt$/.test(c || ''));
+    // der Moment davor, kein eigener Schritt. Der Rückblick wählt den jüngsten
+    // vor, kennt aber auch Zeiträume ohne Rückblick: dort gilt es nur für das,
+    // was auf die Adresse ohne ID folgt.
+    const preselect = sameView && ([oldCat, newCat].some(c => /^[^:]+:werkstatt$/.test(c || ''))
+      || /^[^:]+:rueckblick$/.test(oldCat));
     if (oldCat && (oldCat === newCat || preselect)) {
       history.replaceState(null, '', newHash);
     } else {

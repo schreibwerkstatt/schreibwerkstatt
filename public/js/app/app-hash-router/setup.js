@@ -47,6 +47,8 @@ export const hashSetupMethods = {
       () => this.$store.nav.rechercheItemId,
       // Werkstatt-Figur: Auswahl → #…/werkstatt/<draftId> (push, je Figur ein Schritt).
       () => this.$store.nav.werkstattDraftId,
+      // Rückblick: Auswahl → #…/rueckblick/<entryId> (push, je Rückblick ein Schritt).
+      () => this.$store.nav.rueckblickEntryId,
       () => this.$store.nav.searchScope,
       // Reiter-Permalinks (URL_TABS): ein Eintrag je Karte, Wert = aktiver Reiter.
       () => Object.entries(this.$store.nav.cardTab).join('|'),
@@ -113,7 +115,13 @@ export const hashSetupMethods = {
     // haben: steht am Ende nicht das Ziel der URL da, nochmals anwenden.
     if (this._hashOverlap && this._hashJumps === 0) {
       this._hashOverlap = false;
-      if (location.hash && this._computeHash() !== location.hash) await this._onHashChange(e);
+      const shown = this._computeHash();
+      if (!location.hash || shown === location.hash) return;
+      // Rückblick ohne ID: nochmals angewendet hiesse «keiner offen» und räumte
+      // die eben getroffene Vorauswahl. Er steht schon da, nur die URL fehlt.
+      const cat = this._hashCategory(location.hash);
+      if (/^[^:]+:rueckblick$/.test(cat || '') && this._hashCategory(shown)?.startsWith(cat + ':')) this._updateHash();
+      else await this._onHashChange(e);
     }
   },
 

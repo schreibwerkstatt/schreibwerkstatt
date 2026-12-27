@@ -254,6 +254,8 @@ Jede Fehlerantwort ist JSON mit dem Feld `error_code` (Ausnahmen unten). **Diese
 | `NOT_LOGGED_IN` | 401 | `swd_`-Token fehlt, ist unbekannt, widerrufen oder abgelaufen; oder der User ist `suspended`/`deleted` | alle |
 | `DEVICE_SCOPE_FORBIDDEN` | 403 | Methode+Pfad stehen in keiner Allowlist des Tokens. Greift **vor** der Route — es wird nichts geladen und nichts geschrieben | alle |
 | `DEMO_TOKEN_FIXED` | 403 | Versuch, ein ENV-festgenageltes Demo-Token zu widerrufen/löschen | `POST /me/device-tokens/:id/revoke`, `DELETE /me/device-tokens/:id`. **Mit einem `capture`-Token nicht erreichbar** (`/me/*` ist nicht allowlistet → vorher `DEVICE_SCOPE_FORBIDDEN`); nur über die Browser-Session des Demo-Users |
+| `DEMO_UPLOAD_TOO_LARGE` | 413 | Nur Demo-Konto ([lib/demo-guard.js](../lib/demo-guard.js)): Body über 32 MB oder ohne `Content-Length`. `params.mb` nennt die Grenze | alle mit Body |
+| `DEMO_BUSY` | 429 | Nur Demo-Konto: zu viele grosse Uploads gleichzeitig oder zu viele wartende Jobs. Trägt `Retry-After: 30` | alle mit Body, `POST /jobs/*` |
 | `SHUTTING_DOWN` | 503 | Server wird gerade gestoppt/neu gestartet (Deploy); kommt nur auf einer schon offenen Verbindung, neue Verbindungen werden abgelehnt. Trägt `Retry-After: 5` — wie einen Netzfehler behandeln und erneut versuchen. Es wurde nichts geschrieben | alle |
 
 **Buch-ACL** ([lib/acl.js](../lib/acl.js)) — greift auf jeder Route mit `book_id`, gleich ob Session oder Token:

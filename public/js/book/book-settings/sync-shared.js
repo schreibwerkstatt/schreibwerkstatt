@@ -19,6 +19,10 @@ export function syncErrorText(providerKey, code) {
     const httpText = t(httpKey, { status: m[2] });
     if (httpText && httpText !== httpKey) return httpText;
   }
+  // Codes ausserhalb des Providers (z.B. DEMO_RESTRICTED) haben ihren Text unter `error.*`.
+  const generalKey = `error.${code}`;
+  const generalText = t(generalKey);
+  if (generalText && generalText !== generalKey) return generalText;
   return code;
 }
 
