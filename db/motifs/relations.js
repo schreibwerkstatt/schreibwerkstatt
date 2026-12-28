@@ -29,12 +29,15 @@ const _stmtDeleteRelation = db.prepare('DELETE FROM motif_relations WHERE id = ?
 // (UNIQUE from/to/typ), bleibt die Zeile unverändert und changes=0.
 const _stmtUpdateRelationTyp = db.prepare('UPDATE OR IGNORE motif_relations SET typ = ? WHERE id = ?');
 
+// Richtung drehen; wie oben ohne Treffer bei einer Kollision.
+const _stmtReverseRelation = db.prepare('UPDATE OR IGNORE motif_relations SET from_motif_id = to_motif_id, to_motif_id = from_motif_id WHERE id = ?');
+
 function listRelations(bookId, userEmail) {
   return _stmtListRelations.all(parseInt(bookId), userEmail);
 }
 // Owner/Buch der Beziehung über das Quell-Motiv (für den ACL-Check beim Löschen).
 const _stmtRelationOwner = db.prepare(`
-  SELECT m.book_id, m.user_email
+  SELECT m.book_id, m.user_email, r.from_motif_id, r.to_motif_id
     FROM motif_relations r JOIN motifs m ON m.id = r.from_motif_id
    WHERE r.id = ?
 `);
@@ -55,5 +58,9 @@ function deleteRelation(id) {
 function updateRelationTyp(id, typ) {
   return _stmtUpdateRelationTyp.run(String(typ), parseInt(id)).changes > 0;
 }
+// Richtung einer Kante drehen. false = die Gegenkante mit diesem Typ gibt es schon.
+function reverseRelation(id) {
+  return _stmtReverseRelation.run(parseInt(id)).changes > 0;
+}
 
-module.exports = { listRelations, getRelationOwner, createRelation, deleteRelation, updateRelationTyp };
+module.exports = { listRelations, getRelationOwner, createRelation, deleteRelation, updateRelationTyp, reverseRelation };

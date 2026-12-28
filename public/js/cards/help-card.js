@@ -81,6 +81,7 @@ export function registerHelpCard() {
       // Reiter in die URL, damit ein Reload auf den Neuigkeiten bleibt.
       this._lifecycle = setupCardLifecycle(this, {
         showFlag: 'showHelpCard',
+        filterUsage: [{ scope: 'help', defaults: { helpQuery: '' } }],
         showNeedsBookId: false,
         tabRequest: { key: CARD_REQUEST.HELP_TAB, apply: (tab) => { this.helpTab = tab; }, current: () => this.helpTab },
       });

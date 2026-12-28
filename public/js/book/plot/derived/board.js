@@ -130,7 +130,7 @@ export const boardMethods = {
   // Ein archivierter Akt ist abgeschlossen (seine Beats sind eingearbeitet) und
   // verlässt die Board-Spalten, bis der Archiv-Schalter (plotShowArchived) ihn
   // wieder einblendet. Das Flag wirkt AUSSCHLIESSLICH auf die Spalten-Sichtbarkeit:
-  // seine Beats bleiben in boardStats/actStats, im Spannungsbogen, in der
+  // seine Beats bleiben in boardStats/actStats, in der
   // Kapitel-/Figuren-Coverage und in der Beat-Verankerung — sie stehen im Buch.
   // Deshalb filtert keine der beatsFor*-Methoden nach Archiv.
   _actVisible(act) {
@@ -295,7 +295,7 @@ export const boardMethods = {
     return classifyBeatAnchor(
       beat && beat.status, beat && beat.occ_count, beat && beat.verworfen,
       this.beatAnchorIndexKnown(), beat && beat.occ_best_rerank,
-      Number(this.beatAnchorInfo?.confirmRerankFloor) || 0,
+      Number(this.beatAnchorInfo?.confirmRerankFloor) || 0, beat && beat.occ_geprueft,
     );
   },
 
@@ -358,10 +358,14 @@ export const boardMethods = {
     if (state === 'none') return '';
     const count = beat.occ_count || 0;
     const key = 'plot.anchor.state.' + state;
-    const head = app.t(state === 'drift' ? key : pluralKey(key, count), { n: count });
+    // Geprüft am Volltext: das Ergebnis sagt mehr als die Zahl der Fundstellen.
+    const head = beat.occ_geprueft && beat.status === 'im_buch'
+      ? app.t('plot.abgleich.state.' + beat.occ_geprueft)
+      : app.t(state === 'drift' ? key : pluralKey(key, count), { n: count });
     // Klickbare Zustände (Fundstellen vorhanden): Hinweis aufs Popover statt einer
-    // langen Namensliste im Tooltip. 'drift' (kein Fund) bleibt beim reinen Satz.
+    // langen Namensliste im Tooltip. 'drift' (kein Fund) bietet die Suche an.
     if (beat.occ_count) return `${head} — ${app.t('plot.anchor.popover.hint')}`;
+    if (state === 'drift') return `${head} — ${app.t('plot.anchor.candidates.tip')}`;
     return head;
   },
 };

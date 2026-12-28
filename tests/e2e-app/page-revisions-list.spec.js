@@ -87,7 +87,7 @@ test('Revisionsliste: Sitzung, Vergleich, Anheften, Sperre im Edit-Modus', async
     await rows.first().click();
     const dlg = page.locator('dialog.revision-viewer');
     await expect(dlg).toBeVisible();
-    await dlg.locator('.revision-viewer__tabs .revision-viewer__tab').nth(1).click();
+    await dlg.locator('.revision-viewer__tabs .tabs-btn').nth(1).click();
     const formatRow = dlg.locator('.revision-diff-body .diff-cell--format.diff-cell--right');
     await expect(formatRow).toContainText('Revisionstest Absatz.');
     await expect(formatRow.locator('.diff-format-mark')).toHaveText(await t(page, 'editor.revisions.viewer.diffFormat'));

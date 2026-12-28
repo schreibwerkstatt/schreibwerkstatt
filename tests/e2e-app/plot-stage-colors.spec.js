@@ -54,12 +54,12 @@ test('plot: Stufen-Töne der Beats entsprechen der Stufen-Plakette', async ({ pa
     expect(await seg('geplant')).toBe(offen);
     expect(await seg('im_buch')).toBe(eingearbeitet);
 
-    // Aktiver Status-Reiter im Beat-Edit: Rahmen im Stufen-Ton.
+    // Aktives Status-Segment im Beat-Edit: Rahmen im Stufen-Ton.
     const card = cardOf(ids.imBuch);
     await card.hover();
     await card.locator('.plot-beat-menu-btn').click();
     await page.locator('.card--plot .context-menu[x-ref="actionMenu"] .context-menu-item:visible').first().click();
-    const active = card.locator('.plot-status-tabs .tabs-btn--active');
+    const active = card.locator('.plot-status-seg .seg-toggle--active');
     await expect(active).toBeVisible();
     expect(await active.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe(eingearbeitet);
   } finally {

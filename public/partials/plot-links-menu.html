@@ -1,0 +1,37 @@
+<!-- Aktionsmenü der Plot-Werkstatt, Abschnitt «Verknüpfung» (Fragment-Include aus
+     plot-actions-menu.html): Typ einer neuen Verknüpfung wählen bzw. eine bestehende
+     ändern, umdrehen, löschen. Verhalten: book/plot/links.js. -->
+<template x-if="linkMenuNew()">
+  <div>
+    <div class="context-menu-header" x-text="linkMenuNewTitle()"></div>
+    <template x-for="tp in linkMenuNewTypes()" :key="tp">
+      <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+              @click="createLink(linkMenuNew(), tp)">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#link"/></svg>
+        <span x-text="relTypeLabel(tp)"></span>
+      </button>
+    </template>
+  </div>
+</template>
+<template x-if="linkMenuRel()">
+  <div>
+    <div class="context-menu-header" x-text="linkSentence(linkMenuRel())"></div>
+    <template x-for="tp in relationTypes()" :key="tp">
+      <button type="button" role="menuitemradio" class="context-menu-item context-menu-item--icon"
+              :aria-checked="linkMenuRel()?.typ === tp" :class="{ 'context-menu-item--on': linkMenuRel()?.typ === tp }"
+              @click="setLinkTyp(linkMenuRel(), tp)">
+        <svg class="icon" aria-hidden="true"><use :href="linkMenuRel()?.typ === tp ? '/icons.svg#check' : '/icons.svg#circle'"/></svg>
+        <span x-text="relTypeLabel(tp)"></span>
+      </button>
+    </template>
+    <div class="context-menu-sep" role="separator"></div>
+    <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon" @click="reverseLink(linkMenuRel())">
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-right-left"/></svg>
+      <span x-text="$app.t('plot.links.reverse')"></span>
+    </button>
+    <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon context-menu-item--danger" @click="deleteBeatRelationById(linkMenuRel().id)">
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
+      <span x-text="$app.t('plot.links.delete')"></span>
+    </button>
+  </div>
+</template>

@@ -278,6 +278,10 @@ function loadWeltContext(bookId, userEmail, kapitelNamen = []) {
   }
 }
 
+// Zahl der Belege eines Beats: sagt die KI-Prüfung am Volltext «nicht gefunden»,
+// zählen die nur ähnlichen Fundstellen nicht.
+function _imText(e) { return !e || e.geprueft === 'nicht_gefunden' ? 0 : e.count; }
+
 /** Lädt die GEPLANTEN Beats der Plot-Werkstatt, die auf die bewerteten Kapitel
  *  zielen — Autor-Absicht (Soll), keine Buchwahrheit. Ein Beat zielt aufs Kapitel
  *  über sein eigenes `chapter_id`, sonst über das seines Strangs (Live-Vererbung,
@@ -329,7 +333,7 @@ function loadChapterPlanContext(bookId, userEmail, chapterIds = []) {
         figuren: [...new Set(figuren)].slice(0, 6),
         orte: (b.locations || []).map(l => l.name).filter(Boolean).slice(0, 4),
         intensitaet: b.intensitaet || null,
-        im_text: verankert ? (occ.get(b.id)?.count || 0) : null,
+        im_text: verankert ? _imText(occ.get(b.id)) : null,
       };
     });
     return { beats, gesamt: inScope.length, verankert };
@@ -414,7 +418,7 @@ function loadOpenPlanBeats(bookId, userEmail, chapterNameById = new Map()) {
         akt: actById.get(b.act_id)?.name || null,
         strang: t?.name || null,
         intensitaet: b.intensitaet || null,
-        im_text: verankert ? (occ.get(b.id)?.count || 0) : null,
+        im_text: verankert ? _imText(occ.get(b.id)) : null,
       };
     });
     return { beats, gesamt: offen.length, verankert };

@@ -11,10 +11,22 @@ function _zeile(f) {
   return `- ${f.subjekt ? `${f.subjekt}: ` : ''}${f.fakt}`;
 }
 
+// Zeile mit Fundstelle und Stand (lib/lektorat-weltfakten.js): «[aus «Ankunft», früher
+// im Buch; älterer Stand]». Ohne diese Angaben gleich `_zeile`.
+const LAGE = { vorher: 'früher im Buch', nachher: 'später im Buch' };
+function _zeileMitHerkunft(f) {
+  const ort = f.seite ? `aus «${f.seite}»${LAGE[f.lage] ? `, ${LAGE[f.lage]}` : ''}` : '';
+  const info = [ort, f.veraltet ? 'älterer Stand' : ''].filter(Boolean).join('; ');
+  return info ? `${_zeile(f)} [${info}]` : _zeile(f);
+}
+
+// Was sich im Lauf einer Geschichte ändern kann — bei Fakten mit älterem Stand kein Befund.
+const VERAENDERLICH = 'Fahrzeug, Wohnort, Arbeitsstelle, Besitz, Beziehung, Gewohnheit';
+
 /** Kontextblock «etablierte Welt-Fakten» ('' ohne Fakten). */
 export function _buildWeltfaktenContextBlock(weltfakten) {
   if (!weltfakten?.length) return '';
-  return `\nEtablierte Welt-Fakten aus anderen Stellen des Buchs (automatisch aus dem Text erhoben, kein geprüfter Kanon – Prüfgrundlage für «weltfakt»):\n${weltfakten.map(_zeile).join('\n')}\n`;
+  return `\nEtablierte Welt-Fakten aus anderen Stellen des Buchs (automatisch aus dem Text erhoben, kein geprüfter Kanon – Prüfgrundlage für «weltfakt»):\n${weltfakten.map(_zeileMitHerkunft).join('\n')}\n`;
 }
 
 /** Kontextblock «Sprechweise der Figuren» ('' ohne Einträge). */
@@ -23,13 +35,17 @@ export function _buildSoziolektContextBlock(soziolekte) {
   return `\nErfasste Sprechweise von Figuren in diesem Abschnitt (aus anderen Stellen des Buchs – Prüfgrundlage für «soziolekt»):\n${soziolekte.map(_zeile).join('\n')}\n`;
 }
 
-export function _buildWeltfaktBlock() {
+export function _buildWeltfaktBlock(weltfakten = []) {
+  // Nur mit veralteten Fakten: ein Wechsel kann in einem Abschnitt stehen, den weder der
+  // Index noch dieser Prompt kennt.
+  const standRegel = weltfakten.some(f => f.veraltet) ? `
+- Fakten mit «älterer Stand»: Seit ihrer Erhebung wurde das Buch an anderer Stelle geändert; ein Wechsel kann dort erzählt sein, ohne dass du es siehst. Betrifft der Widerspruch etwas, das sich im Lauf einer Geschichte ändern kann (${VERAENDERLICH}) → KEIN Eintrag, auch nicht als Hinweis, der Wechsel sei zu erwähnen. Widersprüche zu Festem (Masse und Bauart eines Gebäudes, Lage, Vergangenes, Regeln der Welt) weiterhin melden.` : '';
   return `
 Welt-Fakt-Regeln (typ: «weltfakt»):
 - Wird AUSSCHLIESSLICH gegen den oben gelieferten Block «Etablierte Welt-Fakten» geprüft. KEINE externe Welt-Annahme, kein Allgemeinwissen. Schweigt der Block zur Stelle → kein Eintrag.
 - Melden, wenn eine Aussage im Text einem dort gelisteten Fakt klar widerspricht: Zahl, Ort, Lage, Zeitpunkt, Zugehörigkeit, Regel der Welt, Zustand eines Gegenstands («sieben Stockwerke» gegen «neun Stockwerke», «liegt am Stadtrand» gegen «mitten in der Altstadt»).
 - Figuren-Eigenschaften, die der Figuren-Block trägt, gehören zu «figurenmerkmal»; Orts-Eigenschaften aus dem Schauplätze-Block zu «schauplatzmerkmal». «weltfakt» ist für alles Übrige.
-- NICHT melden: Figurenrede, die irrt, lügt oder bewusst übertreibt; Erinnerung oder Gerücht als solche gekennzeichnet; nachvollziehbare Entwicklung im Plot (etwas wurde umgebaut, verlegt, geändert); blosse Ergänzung ohne Widerspruch.
+- NICHT melden: Figurenrede, die irrt, lügt oder bewusst übertreibt; Erinnerung oder Gerücht als solche gekennzeichnet; nachvollziehbare Entwicklung im Plot (etwas wurde umgebaut, verlegt, geändert); blosse Ergänzung ohne Widerspruch.${standRegel}
 - «original»: die widersprechende Phrase zeichengenau aus dem Text.
 - «korrektur»: dieselbe Phrase, angeglichen an den Fakt.
 - «erklaerung»: MUSS den Fakt nennen («laut Welt-Fakten: Der Turm hat sieben Stockwerke») und offenlassen, welche Seite gilt – der Fakt kann veraltet sein.
@@ -56,8 +72,12 @@ export function buildPageChatWeltLines(weltfakten, soziolekte) {
   const sozio = Array.isArray(soziolekte) ? soziolekte : [];
   if (!welt.length && !sozio.length) return [];
   const out = ['=== WELT-FAKTEN ZU DIESEM ABSCHNITT (automatisch aus dem Buch erhoben, kein geprüfter Kanon – im Zweifel gilt der Text) ==='];
-  out.push(...welt.map(_zeile));
+  out.push(...welt.map(_zeileMitHerkunft));
   if (sozio.length) out.push('Erfasste Sprechweise der Figuren:', ...sozio.map(_zeile));
-  out.push('', 'Hinweis: Halte Vorschläge mit diesen Fakten und Sprechweisen in Einklang und weise auf Widersprüche im Abschnitt hin. Es sind Aussagen über die Welt des Buchs, nicht über die reale Welt.', '');
+  out.push('', 'Hinweis: Halte Vorschläge mit diesen Fakten und Sprechweisen in Einklang und weise auf Widersprüche im Abschnitt hin. Es sind Aussagen über die Welt des Buchs, nicht über die reale Welt.');
+  if (welt.some(f => f.veraltet)) {
+    out.push(`«älterer Stand»: Seit der Erhebung des Fakts wurde das Buch an anderer Stelle geändert; ein Wechsel kann dort erzählt sein, ohne dass du es siehst. Weicht der Abschnitt bei etwas ab, das sich im Lauf einer Geschichte ändern kann (${VERAENDERLICH}), ist das kein Widerspruch: schlage keine Angleichung an den Fakt vor. Fragt der Nutzer danach, nenne den Fakt mit seiner Fundstelle und sage, dass er überholt sein kann.`);
+  }
+  out.push('');
   return out;
 }

@@ -189,6 +189,18 @@ export const strukturMethods = {
     }
   },
 
+  /** Ganzes Buch prüfen, mit Rückfrage vor dem kostenpflichtigen Lauf. Ohne
+   *  Beitrag mit Textsorte ruft der Job die KI nicht auf, dann ohne Rückfrage. */
+  async confirmRunStruktur() {
+    if (this.strukturRunning) return;
+    const app = window.__app;
+    const n = this.strukturRows().filter(r => r.textsorte).length;
+    if (n && !await app.appConfirm({
+      message: app.tn('struktur.confirm', n), confirmLabel: app.t('struktur.confirmStart'),
+    })) return;
+    return this.runStrukturCheck();
+  },
+
   /** Struktur-Check starten — fuer das ganze Buch oder eine einzelne Seite. */
   async runStrukturCheck(pageId = null) {
     const bookId = window.Alpine?.store('nav')?.selectedBookId;

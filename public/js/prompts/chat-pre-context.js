@@ -18,8 +18,10 @@ const TREFFER_ART = { scene: 'szene', figure: 'figur', location: 'ort', fact: 'w
  * STABILE Relevanzangabe — Rang (1 = bester) und roher Cosinus. Der
  * stufenabhängige Pipeline-Score (RRF ~0.03, Rerank, Cosinus) geht bewusst nicht
  * ans Modell: als RRF-Wert sähe jeder Treffer irrelevant aus.
+ * `inhalt` (nur Abschnitte): Inhaltsangabe des ganzen Abschnitts als Attribut, damit
+ * sie nicht als zitierbarer Buchtext im Tag steht.
  * `ids: false` (Abschnitts-Chat, ohne Werkzeuge): nur Titel und Kapitel.
- * @param {{kind:string,entity_id:number,title?:string,chapter_path?:string,rank?:number,similarity?:number,text?:string}} p
+ * @param {{kind:string,entity_id:number,title?:string,chapter_path?:string,rank?:number,similarity?:number,inhalt?:string,text?:string}} p
  */
 export function formatPassage(p, { ids = true } = {}) {
   const attrs = {
@@ -29,13 +31,20 @@ export function formatPassage(p, { ids = true } = {}) {
     ...(ids && Number.isFinite(p.similarity) ? { aehnlichkeit: p.similarity } : {}),
   };
   const text = String(p.text || '').trim();
-  if (p.kind === 'page') return formatAbschnitt({ title: p.title || '', text }, attrs);
+  if (p.kind === 'page') return formatAbschnitt({ title: p.title || '', text }, { ...attrs, inhalt: p.inhalt || null });
   return formatTreffer({ art: TREFFER_ART[p.kind] || p.kind, titel: p.title || '', ...attrs }, text);
 }
 
 /** Lesehilfe zur Relevanzangabe der Kopfzeilen (einmal pro Block). */
 export const PASSAGE_RELEVANCE_NOTE =
   'rang = Reihenfolge der Suche (1 = bester Treffer); aehnlichkeit = Kosinus 0–1, nur relativ zwischen den Treffern zu lesen.';
+
+/** Lesehilfe zum Attribut `inhalt`; leer, wenn keine Passage eines trägt. */
+export function passageInhaltNote(passages) {
+  return passages.some(p => p.kind === 'page' && p.inhalt)
+    ? ['(`inhalt` = Inhaltsangabe des ganzen Abschnitts, aus dem der Ausschnitt stammt — sie sagt meist, wann und wo er spielt; such das nicht noch einmal. Kein Buchtext: nie daraus zitieren.)']
+    : [];
+}
 
 /**
  * Die seit dem Indexlauf geänderten Abschnitte mit Name + page_id
@@ -52,7 +61,7 @@ function staleRefsLine(st, tools, toolNames) {
   const rest = (st.stalePages || refs.length) - refs.length;
   const names = refs.map(r => `«${r.name}» (page_id ${r.id})`).join(', ');
   return `\n(Geändert seit dem Indexlauf: ${names}${rest > 0 ? ` und ${rest} weitere` : ''}. `
-    + `Betrifft die Frage etwas, das dort stehen könnte (Namen, Fakten, «kommt X vor?»), lies diese Abschnitte gezielt mit ${ways} (page_id), bevor du sagst, dass etwas fehlt oder unbekannt ist.)`;
+    + `Betrifft die Frage etwas, das dort stehen könnte (Namen, Fakten, «kommt X vor?»), lies diese Abschnitte gezielt mit ${ways} (page_id) — gleich in der ersten Runde, zusammen mit deinen übrigen Aufrufen —, bevor du sagst, dass etwas fehlt oder unbekannt ist.)`;
 }
 
 /**
@@ -93,7 +102,7 @@ export function passageStatusNote(status, { tools = true, toolNames } = {}) {
  * zur aktuellen Frage, vorab geholt über dieselbe Pipeline wie `search_similar`.
  * Steht als eigener Textblock vor der Frage in deren User-Nachricht (nicht im
  * System-Prompt — dort bräche er den Cache-Präfix).
- * `passages` = [{ kind, entity_id, title, chapter_path?, rank, similarity?, text }]
+ * `passages` = [{ kind, entity_id, title, chapter_path?, rank, similarity?, inhalt?, text }]
  * oder leer/null; `status` siehe passageStatusNote.
  *
  * Ohne Treffer bleibt der Block mit Begründung stehen — unvollständiger Index,
@@ -118,6 +127,7 @@ export function buildBookChatPreContext(passages, status = null, { toolNames } =
     'Wörtlich zitieren darfst du nur aus `<abschnitt>`-Treffern, zeichengenau; die übrigen sind Zusammenfassungen, kein Buchtext.',
     `${PASSAGE_RELEVANCE_NOTE})`,
   );
+  head.push(...passageInhaltNote(list));
   if (note) head.push(note);
   for (const p of list) head.push(formatPassage(p), '');
   return head.join('\n');
@@ -138,6 +148,7 @@ export function buildPassageBlockLines(passages, { classic, status = null, intro
     lines.push(classic || !toolMentions(toolNames).has('get_pages')
       ? `(${PASSAGE_RELEVANCE_NOTE})`
       : `(\`entity_id\` eines \`<abschnitt>\`-Treffers = page_id für \`get_pages\`. ${PASSAGE_RELEVANCE_NOTE})`);
+    lines.push(...passageInhaltNote(list));
     if (note) lines.push(note);
     for (const p of list) lines.push(formatPassage(p));
   } else {

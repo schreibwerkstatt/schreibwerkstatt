@@ -1,6 +1,7 @@
 import { makeChatMethods } from './chat-base.js';
 import { noteChatUsed } from '../cards/hints-store.js';
 import { ideenProposalMethods } from './ideen-chat-proposals.js';
+import { makeResearchAskMethods } from './research-chat-ask.js';
 import { IDEEN_CHECK_MIN, openAnchoredIdeenCount } from '../book/ideen-shared.js';
 
 // Ideen-Chat-Methoden (gespreadet in die ideenBoardCard). Agentischer Chat NEBEN
@@ -55,6 +56,7 @@ export const ideenChatMethods = {
   },
 
   ...ideenProposalMethods,
+  ...makeResearchAskMethods('ideenChatMessages'),
 
   ...makeChatMethods({
     untitledKey: 'ideenBoard.chat.untitled',

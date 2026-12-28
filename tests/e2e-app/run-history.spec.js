@@ -75,6 +75,7 @@ test('Plot-Prüfung: geteilte Zeile, Zähl-Text, Öffnen als Toggle, Löschen', 
     ? json({ ok: true })(route)
     : json({ ...run, result: { konflikte: [], fazit: 'FAZIT-9201', erledigt: [] } })(route)));
   await page.evaluate(() => window.__app.togglePlotCard());
+  await page.locator('.card--plot .plot-view-tabs .tabs-btn').nth(2).click();
   const card = page.locator('.card--plot');
   await expect(card).toBeVisible();
 

@@ -2,7 +2,7 @@
 // Die Auswahl (welche Hunks, wie viel Verlauf) trifft der Job über
 // routes/jobs/chat/page-chat-context.js — hier steht nur der Wortlaut.
 
-import { formatPassage, passageStatusNote } from './chat-pre-context.js';
+import { formatPassage, passageInhaltNote, passageStatusNote } from './chat-pre-context.js';
 import { _obj, _str, _num, _nullableEnum } from './schema-utils.js';
 import { CHAT_IDEEN_MAX, CHAT_IDEEN_AENDERUNGEN_MAX } from './chat-caps.js';
 import { clipText } from '../utils/text-clip.js';
@@ -211,6 +211,7 @@ export function buildPageChatBookContext(passages, status = null) {
   const out = [
     head,
     '(Automatisch geholt: die semantisch nächsten Stellen zur Frage, nicht aus diesem Abschnitt; Ausschnitte können unvollständig sein. Nutze sie, um Bezüge zum übrigen Buch herzustellen — Figurenwissen, frühere Ereignisse, Widersprüche. Änderungsvorschläge (`vorschlaege`) beziehen sich AUSSCHLIESSLICH auf den aktuellen Abschnitt oben (`<abschnitt aktuell="ja">`); `original` nie aus einem `<abschnitt>` dieses Blocks nehmen.)',
+    ...passageInhaltNote(list),
     ...(note ? [note] : []),
   ];
   for (const p of list) {

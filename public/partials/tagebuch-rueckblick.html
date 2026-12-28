@@ -24,13 +24,10 @@
       <span class="card-title" x-text="$app.t('rueckblick.title')"></span>
     </div>
     <div class="card-actions">
-      <div class="tabs" x-show="rbHasVerlauf()" x-cloak>
-        <button type="button" class="tabs-btn" :class="{ 'tabs-btn--active': rbMainView === 'period' }"
-                :aria-pressed="rbMainView === 'period'" @click="rbMainView = 'period'"
-                x-text="$app.t('rueckblick.viewPeriod')"></button>
-        <button type="button" class="tabs-btn" :class="{ 'tabs-btn--active': rbMainView === 'verlauf' }"
-                :aria-pressed="rbMainView === 'verlauf'" @click="rbMainView = 'verlauf'"
-                x-text="$app.t('rueckblick.viewVerlauf')"></button>
+      <div class="tabs" x-show="rbHasVerlauf()" x-cloak :aria-label="$app.t('rueckblick.viewLabel')"
+           x-tab-row="{ value: rbMainView, set: v => rbMainView = v }">
+        <button type="button" class="tabs-btn" data-tab="period" x-text="$app.t('rueckblick.viewPeriod')"></button>
+        <button type="button" class="tabs-btn" data-tab="verlauf" x-text="$app.t('rueckblick.viewVerlauf')"></button>
       </div>
     </div>
   </div>

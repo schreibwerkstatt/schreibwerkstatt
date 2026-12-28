@@ -1,10 +1,11 @@
 // Plot-Werkstatt: Ansichts-Werkzeuge des Boards — Dichte-Modus, einklappbare
-// Akte, Leer-Zustand-Einstieg, Tastatur-Bedienung der beiden teleportierten
+// Akte und Stränge, Leer-Zustand-Einstieg, Tastatur-Bedienung der beiden teleportierten
 // Menüs (Strang-Aktionen, Fundstellen) und der Archiv-Hinweis beim Öffnen eines
 // Brainstorm-Laufs. Reine Anzeige-Achsen: nichts hier schreibt auf den Server.
 
 import { lsGetJSON, lsSetJSON } from '../../safe-storage.js';
 import { getUserPref, setUserPref } from '../../local-prefs.js';
+import { syncFilterUsage } from '../../filter-usage.js';
 
 // Dichte: 'normal' (Beschreibung auf drei Zeilen gekappt) | 'compact' (nur die
 // Kopfzeile der Beat-Karte). Per User persistiert wie plotHideImBuch — eine
@@ -12,16 +13,21 @@ import { getUserPref, setUserPref } from '../../local-prefs.js';
 const DENSITY_PREF_KEY = 'plotDensity';
 const DENSITIES = ['normal', 'compact'];
 
-// Eingeklappte Akte: pro Buch + User, Schlüssel nach dem Muster der übrigen
+// Eingeklappte Akte und Stränge: pro Buch + User, Schlüssel nach dem Muster der übrigen
 // Buch-Prefs (`sw:<bereich>:<email>:<bookId>`), damit storage-sweep.js sie mit
 // dem Buch abräumt.
-const COLLAPSED_AREA = 'plotActsCollapsed';
+const COLLAPSED_ACTS_AREA = 'plotActsCollapsed';
+const COLLAPSED_THREADS_AREA = 'plotThreadsCollapsed';
+// Schlüssel der „ohne Strang"-Zeile (thread_id NULL).
+const threadKey = (threadId) => (threadId == null ? 'none' : String(threadId));
 
 export function plotBoardUiState() {
   return {
     plotDensity: 'normal',
     // { [actId]: true } — eingeklappte Akt-Spalten des aktuellen Buchs.
     collapsedActs: {},
+    // { [threadId|'none']: true } — eingeklappte Strang-Zeilen des Grids.
+    collapsedThreads: {},
     // Trigger des zuletzt geöffneten Menüs (Fokus-Rückgabe bei Esc).
     _menuTriggerEl: null,
   };
@@ -33,11 +39,11 @@ export const boardUiMethods = {
     const email = Alpine.store('session').currentUser?.email;
     const d = getUserPref(email, DENSITY_PREF_KEY, 'normal');
     this.plotDensity = DENSITIES.includes(d) ? d : 'normal';
-    this._loadCollapsedActs();
-    this.$watch(() => Alpine.store('nav').selectedBookId, () => this._loadCollapsedActs());
+    this._loadCollapsed();
+    this.$watch(() => Alpine.store('nav').selectedBookId, () => this._loadCollapsed());
     // Ein anderer Prüflauf bringt andere Befund-Typen mit — der Typ-Filter des
     // alten Laufs liesse die Liste sonst womöglich leer erscheinen.
-    this.$watch('consistencyResult', () => { this.konfliktTypFilter = ''; });
+    this.$watch('consistencyResult', () => { this.konfliktTypFilter = ''; syncFilterUsage('plotFilters'); });
   },
 
   // ── Dichte ───────────────────────────────────────────────────────────────
@@ -61,6 +67,9 @@ export const boardUiMethods = {
       items.push({ kind: 'toggle', key: 'hideImBuch', on: this.plotHideImBuch,
         label: t('plot.filter.hideImBuch'),
         toggle: () => { this.plotHideImBuch = !this.plotHideImBuch; } });
+      items.push({ kind: 'toggle', key: 'hideVerworfen', on: this.plotHideVerworfen,
+        label: t('plot.filter.hideVerworfen'),
+        toggle: () => { this.plotHideVerworfen = !this.plotHideVerworfen; } });
       items.push({ kind: 'toggle', key: 'density', on: this.plotDensity === 'compact',
         label: t('plot.density.compact'),
         toggle: () => this.setPlotDensity(this.plotDensity !== 'compact') });
@@ -68,25 +77,29 @@ export const boardUiMethods = {
     return { tip: t('plot.view.tip'), items };
   },
 
-  // ── Akte einklappen ──────────────────────────────────────────────────────
-  _collapsedKey() {
+  // ── Akte und Stränge einklappen ──────────────────────────────────────────────────────
+  _collapsedKey(area) {
     const bookId = Alpine.store('nav').selectedBookId;
     if (!bookId) return null;
-    return `sw:${COLLAPSED_AREA}:${Alpine.store('session').currentUser?.email || ''}:${bookId}`;
+    return `sw:${area}:${Alpine.store('session').currentUser?.email || ''}:${bookId}`;
   },
 
-  _loadCollapsedActs() {
-    const key = this._collapsedKey();
-    const ids = key ? lsGetJSON(key, []) : [];
-    const map = {};
-    for (const id of Array.isArray(ids) ? ids : []) map[id] = true;
-    this.collapsedActs = map;
+  _loadCollapsed() {
+    const read = (area) => {
+      const key = this._collapsedKey(area);
+      const ids = key ? lsGetJSON(key, []) : [];
+      const map = {};
+      for (const id of Array.isArray(ids) ? ids : []) map[id] = true;
+      return map;
+    };
+    this.collapsedActs = read(COLLAPSED_ACTS_AREA);
+    this.collapsedThreads = read(COLLAPSED_THREADS_AREA);
   },
 
   isActCollapsed(actId) { return !!this.collapsedActs[actId]; },
 
   // Akt-Spalte sichtbar machen: aufklappen, ein archivierter Akt holt das Archiv
-  // ein. Mit `scroll` danach in den Blick (Plot-Chat: neuer/geänderter Akt).
+  // ein. Mit `scroll` danach in den Blick (Plot-Chat: «Im Board zeigen»).
   _revealAct(actId, { scroll = false } = {}) {
     const act = this.acts.find(a => a.id === actId);
     if (act?.archiviert && !this.plotShowArchived) this.plotShowArchived = true;
@@ -97,10 +110,26 @@ export const boardUiMethods = {
     }
   },
 
+  // Verbirgt die aktuelle Ansicht den Akt bzw. Beat (Archiv, Einklappen, Filter,
+  // Verworfen-Faltung des flachen Boards)? Gegenstück zu _revealAct/_revealBeat.
+  _actHiddenInView(actId) {
+    const act = this.acts.find(a => a.id === actId);
+    return !!act && (!this._actVisible(act) || this.isActCollapsed(actId));
+  },
+
+  _beatHiddenInView(beat) {
+    if (!beat) return false;
+    if (this._actHiddenInView(beat.act_id)) return true;
+    if (this.threads.length && this.isThreadCollapsed(beat.thread_id)) return true;
+    if (this.plotFilterActive() && !this._beatMatchesFilter(beat)) return true;
+    return !!beat.verworfen && !this.threads.length
+      && !this.verworfenOpen[beat.act_id] && this.plotFilters.status !== 'verworfen';
+  },
+
   // ── Beat von aussen ansteuern ────────────────────────────────────────────
   // Einziger Weg, einen Beat aus einer Stelle ausserhalb seiner Karte zu öffnen
-  // (Spannungsbogen-Punkt, Deep-Link #book/X/plot/<beatId>, Beziehungs-Chip):
-  // erst sichtbar machen (_revealBeat: Filter ab, Akt auf, Archiv/Verworfene
+  // (Deep-Link #book/X/plot/<beatId>, Beziehungs-Chip):
+  // erst sichtbar machen (_revealBeat: Filter ab, Akt/Strang auf, Archiv/Verworfene
   // ein, scrollen), dann mit `edit` den Bearbeiten-Modus öffnen. Lässt sich die
   // Karte trotzdem nicht zeigen (Akt fehlt im Board), bleibt kein offener Edit
   // und kein Permalink auf einen unsichtbaren Beat stehen.
@@ -130,8 +159,26 @@ export const boardUiMethods = {
     const next = { ...this.collapsedActs };
     if (next[actId]) delete next[actId]; else next[actId] = true;
     this.collapsedActs = next;
-    const key = this._collapsedKey();
+    const key = this._collapsedKey(COLLAPSED_ACTS_AREA);
     if (key) lsSetJSON(key, Object.keys(next).map(Number));
+  },
+
+  // Strang-Zeile des Grids; null = „ohne Strang". Eingeklappt zeigt jede Zelle nur
+  // ihre Beat-Zahl; ein strang-eigener Akt-Kopf geht mit. Rein CSS (tools.css): die
+  // Zellen bleiben im DOM, SortableJS muss nicht neu binden.
+  isThreadCollapsed(threadId) { return !!this.collapsedThreads?.[threadKey(threadId)]; },
+
+  toggleThreadCollapsed(threadId) {
+    const k = threadKey(threadId);
+    const next = { ...this.collapsedThreads };
+    if (next[k]) delete next[k]; else next[k] = true;
+    this.collapsedThreads = next;
+    const key = this._collapsedKey(COLLAPSED_THREADS_AREA);
+    if (key) lsSetJSON(key, Object.keys(next));
+  },
+
+  _revealThread(threadId) {
+    if (this.isThreadCollapsed(threadId)) this.toggleThreadCollapsed(threadId);
   },
 
   // ── Leer-Zustand: ersten Akt anlegen ─────────────────────────────────────
@@ -140,6 +187,7 @@ export const boardUiMethods = {
   // „geteilten Akt anlegen" (addingActScope = null). Ein addingAct = true allein
   // bliebe dann unsichtbar, der Knopf wäre tot.
   startFirstAct() {
+    this.setPlotView('board'); // die Eingabefelder sitzen im Board-Reiter
     if ((this.threads || []).length) { this.startAddAct(null); return; }
     this.addingAct = true;
     this.$nextTick(() => this.$root?.querySelector('#partial-plot-board-flat .plot-new-act-input')?.focus());
@@ -160,6 +208,10 @@ export const boardUiMethods = {
       this.errorMessage = window.__app.t('plot.brainstorm.actArchived');
       return;
     }
+    // Das Panel sitzt in der Zelle — eingeklappt oder im anderen Reiter bliebe es unsichtbar.
+    this.setPlotView('board');
+    this._revealAct(run.act_id);
+    this._revealThread(run.thread_id);
     this.openBrainstormRun(run);
   },
 

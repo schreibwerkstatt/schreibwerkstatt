@@ -24,10 +24,12 @@
             x-text="$app.t('wortschatz.outdated')"></span>
       <span class="muted-msg muted-msg--sm" x-show="wortschatzHasResult && !wortschatzLoading"
             x-text="$app.t('wortschatz.scannedAt', { at: wsScannedAt() })"></span>
-      <button type="button" class="primary" data-label-ok
-              :disabled="wortschatzLoading || !$store.nav.selectedBookId"
-              @click="runWortschatzScan()"
-              x-text="$app.t(wortschatzHasResult ? 'wortschatz.rerun' : 'wortschatz.run')"></button>
+      <button type="button" class="icon-btn icon-btn--ghost"
+              @click="runWortschatzScan()" :disabled="wortschatzLoading || !$store.nav.selectedBookId"
+              :data-tip="$app.t(wortschatzHasResult ? 'wortschatz.rerun' : 'wortschatz.run')" :aria-label="$app.t(wortschatzHasResult ? 'wortschatz.rerun' : 'wortschatz.run')">
+        <span x-show="wortschatzLoading" class="spinner"></span>
+        <svg x-show="!wortschatzLoading" class="icon" aria-hidden="true"><use href="/icons.svg#rotate-cw"/></svg>
+      </button>
     </div>
   </div>
 
@@ -127,31 +129,14 @@
       </div>
 
       <!-- Ranglisten ------------------------------------------------------- -->
-      <div class="tabs wortschatz-tabs" role="tablist">
-        <button role="tab" :aria-selected="wortschatzTab === 'terms'" type="button" class="tabs-btn"
-                :class="{ 'tabs-btn--active': wortschatzTab === 'terms' }"
-                @click="wortschatzTab = 'terms'"
-                x-text="$app.t('wortschatz.tab.terms', { n: wortschatzTerms.length })"></button>
-        <button role="tab" :aria-selected="wortschatzTab === 'phrases'" type="button" class="tabs-btn"
-                :class="{ 'tabs-btn--active': wortschatzTab === 'phrases' }"
-                @click="wortschatzTab = 'phrases'"
-                x-text="$app.t('wortschatz.tab.phrases', { n: wortschatzNgrams.length })"></button>
-        <button role="tab" :aria-selected="wortschatzTab === 'hapax'" type="button" class="tabs-btn"
-                :class="{ 'tabs-btn--active': wortschatzTab === 'hapax' }"
-                @click="wortschatzTab = 'hapax'"
-                x-text="$app.t('wortschatz.tab.hapax', { n: wortschatzHapax.length })"></button>
-        <button role="tab" :aria-selected="wortschatzTab === 'cloud'" type="button" class="tabs-btn"
-                :class="{ 'tabs-btn--active': wortschatzTab === 'cloud' }"
-                @click="wortschatzTab = 'cloud'"
-                x-text="$app.t('wortschatz.tab.cloud')"></button>
-        <button role="tab" :aria-selected="wortschatzTab === 'chapters'" type="button" class="tabs-btn"
-                :class="{ 'tabs-btn--active': wortschatzTab === 'chapters' }"
-                @click="wortschatzTab = 'chapters'"
-                x-text="$app.t('wortschatz.tab.chapters', { n: wortschatzChapters.length })"></button>
-        <button role="tab" :aria-selected="wortschatzTab === 'figures'" type="button" class="tabs-btn"
-                :class="{ 'tabs-btn--active': wortschatzTab === 'figures' }"
-                @click="wortschatzTab = 'figures'"
-                x-text="$app.t('wortschatz.tab.figures', { n: wortschatzIdiolect.length })"></button>
+      <div class="tabs wortschatz-tabs" :aria-label="$app.t('wortschatz.title')"
+           x-tab-row="{ value: wortschatzTab, set: v => wortschatzTab = v }">
+        <button type="button" class="tabs-btn" data-tab="terms" id="wortschatz-tab-terms"><span x-text="$app.t('wortschatz.tab.terms')"></span><span class="count-badge tabs-btn-count" x-text="wortschatzTerms.length"></span></button>
+        <button type="button" class="tabs-btn" data-tab="phrases" id="wortschatz-tab-phrases"><span x-text="$app.t('wortschatz.tab.phrases')"></span><span class="count-badge tabs-btn-count" x-text="wortschatzNgrams.length"></span></button>
+        <button type="button" class="tabs-btn" data-tab="hapax" id="wortschatz-tab-hapax"><span x-text="$app.t('wortschatz.tab.hapax')"></span><span class="count-badge tabs-btn-count" x-text="wortschatzHapax.length"></span></button>
+        <button type="button" class="tabs-btn" data-tab="cloud" id="wortschatz-tab-cloud" x-text="$app.t('wortschatz.tab.cloud')"></button>
+        <button type="button" class="tabs-btn" data-tab="chapters" id="wortschatz-tab-chapters"><span x-text="$app.t('wortschatz.tab.chapters')"></span><span class="count-badge tabs-btn-count" x-text="wortschatzChapters.length"></span></button>
+        <button type="button" class="tabs-btn" data-tab="figures" id="wortschatz-tab-figures"><span x-text="$app.t('wortschatz.tab.figures')"></span><span class="count-badge tabs-btn-count" x-text="wortschatzIdiolect.length"></span></button>
       </div>
 
       <!-- @include wortschatz-terms -->

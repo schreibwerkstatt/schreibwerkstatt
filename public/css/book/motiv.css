@@ -111,6 +111,9 @@
   background: var(--color-bg);
 }
 
+.motiv-graph-container.is-linking { cursor: crosshair; }
+.motiv-link-mode { display: flex; align-items: center; gap: var(--space-sm); }
+
 /* Steuerelemente am Graphen (Zoom, Einpassen) — Auflage in der oberen linken
    Ecke der Zeichenflaeche. Links, weil rechts das Seitenpanel steht: die
    Grid-Origin von `.motiv-layout` ist die linke obere Ecke des Graphen, eine

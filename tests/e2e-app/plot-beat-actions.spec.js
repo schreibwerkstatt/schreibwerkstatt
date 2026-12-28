@@ -147,3 +147,49 @@ test('plot: Der Textstellen-Chip zeigt die Zahl und öffnet das Fundstellen-Popo
     await page.evaluate((id) => fetch(`/plot/acts/${id}`, { method: 'DELETE' }), ids.actId);
   }
 });
+
+test('plot: Das rote Badge sucht die wahrscheinlichsten Stellen und springt dorthin', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.__app && window.Alpine.store('nav').selectedBookId);
+  const ids = await seedBeat(page, 'Xylophonkonzert im Orbit', 'im_buch');
+  // Der Testserver hat kein Embedding-Backend: Board-Zustand und Suchantwort gestellt.
+  let release;
+  const gate = new Promise(r => { release = r; });
+  await page.route(`**/plot/beats/${ids.beatId}/candidates`, async (route) => {
+    await gate;
+    await route.fulfill({ json: { available: true, candidates: [
+      { page_id: 1, page_name: 'Erste Stelle', snippet: 'Ein Auszug aus dem Text.' },
+      { page_id: 2, page_name: 'Zweite Stelle', snippet: 'Noch ein Auszug.' },
+    ] } });
+  });
+  await page.route('**/plot?book_id=*', async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    json.beatAnchor = { ...json.beatAnchor, ranAt: '2026-01-01T00:00:00.000Z', stale: false };
+    await route.fulfill({ response: res, json });
+  });
+
+  try {
+    const card = await openPlotCard(page, ids.beatId);
+    const badge = card.locator('button.plot-beat-anchor--drift');
+    await expect(badge).toBeVisible();
+    await badge.click();
+    const popover = page.locator('.plot-occ-popover');
+    await expect(popover).toBeVisible();
+    await expect(popover.locator('.plot-occ-candidates')).toHaveAttribute('aria-busy', 'true');
+    release();
+    await expect(popover.locator('.plot-occ-item')).toHaveCount(2);
+    await expect(popover.locator('.plot-occ-item').first()).toBeFocused();
+    await expect(badge).toBeVisible(); // Kandidaten sind kein Beleg
+    const box = await popover.boundingBox();
+    const vp = page.viewportSize();
+    expect(box.y + box.height).toBeLessThanOrEqual(vp.height);
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+    await page.evaluate(() => { window.__app.gotoPageById = (id) => { window.__jump = id; }; });
+    await popover.locator('.plot-occ-item').first().click();
+    await expect(popover).toBeHidden();
+    expect(await page.evaluate(() => window.__jump)).toBe(1);
+  } finally {
+    await page.evaluate((id) => fetch(`/plot/acts/${id}`, { method: 'DELETE' }), ids.actId);
+  }
+});

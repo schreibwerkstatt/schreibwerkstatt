@@ -27,6 +27,11 @@ const BOOK = 81101;
 appUsers.createUser({ email: USER });
 db.prepare(`INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, 'Plotbuch', strftime('%Y-%m-%dT%H:%M:%fZ','now'), strftime('%Y-%m-%dT%H:%M:%fZ','now'))`).run(BOOK);
 appSettings.set('ai.provider', 'claude');
+// Bucheinstellungen: müssen im Prompt des echten Laufs ankommen (promptParts).
+db.prepare(`INSERT INTO book_settings (book_id, language, region, updated_at, buchtyp, zeitlinie_real, goal_target_chars)
+            VALUES (?, 'de', 'CH', strftime('%Y-%m-%dT%H:%M:%fZ','now'), 'krimi', 1, 400000)`).run(BOOK);
+db.prepare(`INSERT INTO pages (page_id, book_id, page_name, updated_at) VALUES (811011, ?, 'A', strftime('%Y-%m-%dT%H:%M:%fZ','now'))`).run(BOOK);
+db.prepare('INSERT INTO page_stats (page_id, book_id, chars) VALUES (811011, ?, 100000)').run(BOOK);
 const act = plot.createAct(BOOK, USER, { name: 'Akt Eins' });
 plot.createBeat(BOOK, act.id, USER, { titel: 'Erster Beat' });
 
@@ -54,8 +59,12 @@ proposalChatJobContract({
     type: 'beat_create',
     snapshot: () => plot.listBeats(BOOK, USER).length,
     assertUnchanged: (n) => assert.equal(plot.listBeats(BOOK, USER).length, n, 'Board unverändert'),
-    checkPrompt: ({ preface, tools }) => {
-      assert.match(preface, new RegExp(`AKT \\[#${act.id}\\] «Akt Eins»`));
+    checkPrompt: ({ preface, tools, calls }) => {
+      const sys = calls[0].system.map(b => b.text).join('\n');
+      assert.match(sys, /BUCHRAHMEN[\s\S]*Red Herrings/, 'Genre-Schwerpunkt des Buchtyps');
+      assert.match(sys, /REALE ZEITLINIE:/);
+      assert.match(preface, /WERKSTAND: geschrieben: 100000 von 400000 Zeichen \(25 %\)/);
+      assert.match(preface, new RegExp(`AKT \\[act#${act.id}\\] «Akt Eins»`));
       assert.match(preface, /«Erster Beat»/);
       // Board steht ungekürzt im Vorspann → get_plot_board wäre doppelt bezahlt.
       assert.ok(!tools.includes('get_plot_board'), 'ungekürztes Board: kein get_plot_board');

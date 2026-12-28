@@ -10,10 +10,7 @@ const embed = require('../../../lib/embed');
 const semanticRetrieval = require('../../../lib/semantic-retrieval');
 const { _truncateResult, resolveEntityTitle, semanticIndexStatus, indexIncompleteFields, relevanceFields, clampInt, assertScope, zeitraumFilter } = require('./shared');
 const { getPageWithChapter, listPageIdsInChapter } = require('../../../db/book-chat/text');
-const { summaryMap } = require('../../../db/page-summaries');
-
-// Markierung einer Inhaltsangabe, deren Abschnitt seither gespeichert wurde (wie list_chapters).
-const STALE_MARK = '(veraltet) ';
+const { summaryMap, STALE_MARK } = require('../../../db/page-summaries');
 
 // Snippet-Länge pro Treffer. Ein Chunk ist ~1500 Zeichen (lib/embed-chunk.js#CHUNK_CHARS).
 // Bewusst gross: ein zu kurzes Snippet ist nur ein Zeiger, nach dem das Modell die

@@ -1,7 +1,7 @@
 import { makeChatMethods } from './chat-base.js';
-import { EVT } from '../events.js';
 import { noteChatUsed } from '../cards/hints-store.js';
 import { makeChatIdeeProposalMethods } from './chat-idee-proposals.js';
+import { makeResearchAskMethods } from './research-chat-ask.js';
 
 // Buch-Chat-Methoden (werden in Alpine.data('bookChatCard') gespreadet).
 // Keine Textvorschläge – freie Konversation über das gesamte Buch (Agent-Flow);
@@ -9,6 +9,7 @@ import { makeChatIdeeProposalMethods } from './chat-idee-proposals.js';
 
 export const bookChatMethods = {
   ...makeChatIdeeProposalMethods('book'),
+  ...makeResearchAskMethods('bookChatMessages'),
 
   // Validierte Zitate aus final_answer (context_info.citations) als Fussnoten.
   bookChatCitations(msg) {
@@ -52,15 +53,6 @@ export const bookChatMethods = {
     return '';
   },
 
-  // Frage, die an den Recherche-Chat geht: vom Modell vorgeschlagen, sonst die
-  // User-Frage, auf die diese Antwort reagiert.
-  _bookChatResearchQuestion(msgIdx) {
-    const msg = this.bookChatMessages[msgIdx];
-    const proposed = (msg?.context_info?.recherche_frage || '').trim();
-    if (proposed) return proposed;
-    return this._bookChatQuestionFor(msgIdx);
-  },
-
   // Antwort brach an einem Deckel ab (input_cap/max_iter): dieselbe Frage als neuen
   // Lauf stellen (gleiche Deckel, frischer Werkzeug-Verlauf).
   _bookChatCanRetry(msg) {
@@ -89,19 +81,6 @@ export const bookChatMethods = {
     this._bookChatSupersedes = Number.isInteger(answerId) ? answerId : null;
     try { await this.sendBookChatText(q); }
     finally { this._bookChatSendMode = null; this._bookChatSupersedes = null; }
-  },
-
-  // Frage an den Recherche-Chat übergeben. Schnittstelle: Window-Event
-  // EVT.RESEARCH_CHAT_ASK, detail { question, bookId } (docs/chats.md „Übergabe
-  // Buch-Chat → Recherche-Chat"). Der Empfänger (public/js/chat/research-chat-ask.js)
-  // öffnet die Recherche-Karte samt Chat-Panel, legt die Frage in eine neue Session
-  // und belegt deren Eingabe vor — gesendet wird erst durch den User (Web-Suchen
-  // kosten). Darum hier kein eigenes Öffnen der Karte: zwei Öffner liefen gegeneinander.
-  askInResearchChat(msgIdx) {
-    const bookId = parseInt(Alpine.store('nav').selectedBookId, 10);
-    const question = this._bookChatResearchQuestion(msgIdx);
-    if (!bookId || !question) return;
-    window.dispatchEvent(new CustomEvent(EVT.RESEARCH_CHAT_ASK, { detail: { question, bookId } }));
   },
 
   // cancelBookChatRun kommt aus makeChatMethods (chat-base.js).

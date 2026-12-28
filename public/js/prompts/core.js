@@ -524,17 +524,17 @@ export function getLocalePromptsForBook(localeKey, buchtyp, buchKontext, isFinis
 /**
  * Buch-Kontext für den Recherche-Chat: Sprachnorm der Locale (nur `baseRules`,
  * ohne die Lektorat-`commonRules`) + Buchtyp/Autoren-Angaben/Hauptland.
- * Bewusst OHNE Chat-Persona, Stilprofil, „Werk abgeschlossen" und den
- * Zeitlinien-Block (der spricht Extraktionsfelder an, keine Recherche):
+ * Reale Zeitlinie in der Lese-Variante (ohne Extraktionsfelder).
+ * Bewusst OHNE Chat-Persona, Stilprofil und „Werk abgeschlossen":
  * der Recherche-Chat erzeugt keinen Manuskripttext und gibt kein Stil-Feedback —
  * die Buch-Chat-Persona („kritischer Lektor") würde genau das wieder erlauben.
  * @returns {string} Kontext-Block ('' wenn nichts gesetzt)
  */
-export function getResearchPromptContext(localeKey, { buchtyp = null, buchKontext = null, hauptland = null, handlungsjahr = null, orteReal = false } = {}) {
+export function getResearchPromptContext(localeKey, { buchtyp = null, buchKontext = null, hauptland = null, handlungsjahr = null, orteReal = false, zeitlinieReal = false } = {}) {
   const ortho = (_orthoRulesByLocale.get(localeKey) || _orthoRulesByLocale.get(_defaultLocale) || '').trim();
   // Lese-Variante: Hauptland ohne «land»-Feld-Anweisung — keiner dieser Prompts
   // (Recherche-, Plot-, Ideen-Chat, Exposé) hat ein solches Feld.
-  const parts = _bookContextParts(localeKey, buchtyp, (buchKontext || '').trim(), false, hauptland, false, { extraktion: false, handlungsjahr, orteReal });
+  const parts = _bookContextParts(localeKey, buchtyp, (buchKontext || '').trim(), false, hauptland, zeitlinieReal, { extraktion: false, handlungsjahr, orteReal });
   return [ortho, ...parts].filter(Boolean).join('\n\n');
 }
 

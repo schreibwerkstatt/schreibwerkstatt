@@ -21,6 +21,7 @@
 // Rein rückwärtsgewandt: findet Bestehendes, schreibt nie in den Buchtext.
 
 const contentStore = require('../../../lib/content-store');
+const { summaryMap, STALE_MARK } = require('../../../db/page-summaries');
 const appSettings = require('../../../lib/app-settings');
 const embed = require('../../../lib/embed');
 const semanticRetrieval = require('../../../lib/semantic-retrieval');
@@ -233,6 +234,13 @@ function _livePassage(live, { wide, core }, remaining) {
   return null;
 }
 
+// Inhaltsangabe eines Abschnitts-Treffers; eine wörtliche Angabe (kurzer Abschnitt)
+// IST der Text und fiele doppelt an.
+function _inhaltField(s) {
+  if (!s?.inhalt || s.verbatim) return {};
+  return { inhalt: (s.stale ? STALE_MARK : '') + s.inhalt };
+}
+
 /**
  * Erst-Kontext: `topK` Treffer, um ihre Nachbar-Chunks erweitert und hart auf
  * `chars` gedeckelt — KEIN Budget-Füllen. semanticQuery liefert pro Entität nur
@@ -245,7 +253,7 @@ function _livePassage(live, { wide, core }, remaining) {
  *     (resolveEntityTitle-Scope).
  *   topK, chars — Default `jobs.book_chat.pre_rag_top_k` / `…pre_rag_chars`; 0 = aus.
  *   excludePageIds — Seiten, die schon vollständig im Prompt stehen (Seiten-Chat).
- * Rückgabe: { hits:[{ kind, entity_id, title, chapter_path?, rank, similarity?, text }],
+ * Rückgabe: { hits:[{ kind, entity_id, title, chapter_path?, rank, similarity?, inhalt?, text }],
  * chars, indexIncomplete, stalePages, staleOther, stalePageRefs, staleDropped? } — `hits` kann leer sein;
  * `stalePageRefs` = die ersten STALE_REFS_MAX geänderten Abschnitte als { id, name };
  * `staleDropped` zählt Abschnitts-Treffer, deren Stelle im Live-Text fehlt; `indexIncomplete` sagt,
@@ -253,7 +261,10 @@ function _livePassage(live, { wide, core }, remaining) {
  * Abschnitte bzw. `staleOther` Analyse-Einträge seit dem Lauf neu/geändert, oder `stalePages`
  * Abschnitte seit dem Lauf neu/geändert). null = abgeschaltet (top_k/chars 0).
  * `rank`/`similarity` (roher Cosinus) sind stabil; der stufenabhängige Pipeline-`score`
- * geht nicht ans Modell.
+ * geht nicht ans Modell. `inhalt` = Inhaltsangabe des ganzen Abschnitts
+ * (page_summaries): der Ausschnitt sagt selten, wann und wo er spielt — das Jahr steht
+ * oft nur am Abschnittsanfang, und das Modell suchte es sonst über mehrere Runden.
+ * Zählt nicht gegen `chars` (≤ 60 Wörter je Treffer).
  */
 async function preContextPassages(bookId, query, {
   signal, userEmail = null, topK = null, chars = null, excludePageIds = null,
@@ -305,6 +316,8 @@ async function preContextPassages(bookId, query, {
   // Szenen/Figuren/Orte/Fakten sind Analyse-Daten, kein Buchtext — sie bleiben.
   const liveText = await _loadLiveTexts(bookId, [...new Set(kept.filter(h => h.kind === 'page').map(h => h.entity_id))], signal, userEmail);
 
+  const summaries = liveText.size ? summaryMap(bookId) : new Map();
+
   const hits = [];
   let used = 0;
   let stale = 0;
@@ -326,6 +339,7 @@ async function preContextPassages(bookId, query, {
       title: h.title,
       ...(h.kind === 'page' && pathById.has(h.entity_id) ? { chapter_path: pathById.get(h.entity_id) } : {}),
       ...relevanceFields(h, h.rank),
+      ...(h.kind === 'page' ? _inhaltField(summaries.get(h.entity_id)) : {}),
       text,
     });
     used += text.length;
@@ -345,7 +359,7 @@ async function agentPreContext(bookId, query, { signal, logger, userEmail = null
   try {
     const pre = await preContextPassages(bookId, query, { signal, userEmail });
     if (pre) {
-      logger?.info?.(`Erst-Kontext: ${pre.hits.length} Passagen, ${pre.chars} Zeichen`
+      logger?.info?.(`Erst-Kontext: ${pre.hits.length} Passagen (${pre.hits.filter(h => h.inhalt).length} mit Inhaltsangabe), ${pre.chars} Zeichen`
         + `${pre.indexIncomplete ? `, Index unvollständig (${pre.stalePages} Abschnitte${pre.stalePageRefs?.length ? ` [${pre.stalePageRefs.map(r => r.id).join(',')}]` : ''}, ${pre.staleOther || 0} weitere Einträge seit Lauf geändert)` : ''}`
         + `${pre.staleDropped ? `, ${pre.staleDropped} veraltete Index-Stellen verworfen` : ''}.`);
     }

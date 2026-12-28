@@ -64,6 +64,15 @@
                       <div class="chat-vorschlag-title" x-text="plotProposalRelationText(p)"></div>
                     </div>
                   </template>
+                  <!-- Idee ↔ Beat -->
+                  <template x-if="p.type === 'link_create'">
+                    <div class="chat-vorschlag-diff">
+                      <div class="chat-vorschlag-title" x-text="p.labels?.idee"></div>
+                      <div class="chat-vorschlag-meta">
+                        <span x-text="$app.t('ideenBoard.chat.meta.link', { kind: $app.t('ideen.link.kind.beat'), name: p.labels?.target || '' })"></span>
+                      </div>
+                    </div>
+                  </template>
                   <template x-if="p.type === 'act_create' || p.type === 'thread_create'">
                     <div class="chat-vorschlag-diff">
                       <div class="chat-vorschlag-title" x-text="p.name"></div>
@@ -130,6 +139,7 @@
           <!-- Prüfpunkte als Ideen (propose_idee): Index in derselben proposals-Liste -->
           <!-- @include chat-idee-vorschlaege -->
 
+          <!-- @include chat-research-hint -->
           <!-- @include chat-msg-foot -->
         </div>
         <!-- Gescheiterter Lauf: Grund + Teil-Verlauf an der Frage -->

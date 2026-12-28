@@ -11,22 +11,11 @@
       <span class="card-title" x-text="$app.t('fehlerHeatmap.title')"></span>
     </div>
     <div class="card-actions">
-      <div class="tabs">
-        <button :aria-pressed="fehlerHeatmapMode === 'open'" type="button"
-                :class="{ 'tabs-btn--active': fehlerHeatmapMode === 'open' }"
-                class="tabs-btn"
-                @click="setFehlerHeatmapMode('open')"
-                x-text="$app.t('fehlerHeatmap.mode.open')"></button>
-        <button :aria-pressed="fehlerHeatmapMode === 'applied'" type="button"
-                :class="{ 'tabs-btn--active': fehlerHeatmapMode === 'applied' }"
-                class="tabs-btn"
-                @click="setFehlerHeatmapMode('applied')"
-                x-text="$app.t('fehlerHeatmap.mode.applied')"></button>
-        <button :aria-pressed="fehlerHeatmapMode === 'all'" type="button"
-                :class="{ 'tabs-btn--active': fehlerHeatmapMode === 'all' }"
-                class="tabs-btn"
-                @click="setFehlerHeatmapMode('all')"
-                x-text="$app.t('fehlerHeatmap.mode.all')"></button>
+      <div class="tabs" :aria-label="$app.t('fehlerHeatmap.modeLabel')"
+           x-tab-row.filter="{ value: fehlerHeatmapMode, set: v => setFehlerHeatmapMode(v) }">
+        <button type="button" class="tabs-btn" data-tab="open" x-text="$app.t('fehlerHeatmap.mode.open')"></button>
+        <button type="button" class="tabs-btn" data-tab="applied" x-text="$app.t('fehlerHeatmap.mode.applied')"></button>
+        <button type="button" class="tabs-btn" data-tab="all" x-text="$app.t('fehlerHeatmap.mode.all')"></button>
       </div>
     </div>
   </div>

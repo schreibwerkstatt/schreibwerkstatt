@@ -2,7 +2,7 @@
    neben einem Text: Lektorats-Status im Baum, Figurentyp, Kategorie, Legende,
    Speicherzustand im Bucheditor-Outline, Befund-Art. Eckig (Editorial-Leitmotiv
    wie Badges); rund bleiben nur Punkte IN einem Diagramm/einer Karte
-   (Spannungskurve, Zeitleisten-Marker, Karten-Pins).
+   (Zeitleisten-Marker, Karten-Pins).
 
    Die Karte liefert nur die Farbe: `--dot-color` (Modifier-Klasse oder
    :style). Groessen: Standard 8px, `--sm` 6px (Zeilen-Marker in dichten

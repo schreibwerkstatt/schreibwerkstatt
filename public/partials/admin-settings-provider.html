@@ -4,7 +4,7 @@
 
       <div class="admin-settings-subtabs-wrap"
            x-data="tabs(['claude','ollama','openai-compat','profiles'])" x-modelable="value" x-model="adminSettingsProviderSubtab">
-      <div class="tabs tabs--scrollable" x-bind="tablist">
+      <div class="tabs tabs--scrollable" x-bind="tablist" :aria-label="$app.t('admin.settings.tab.provider')">
         <template x-for="p in tabs" :key="p">
           <button class="tabs-btn" x-bind="tabBtn(p)">
             <span x-text="$app.t('admin.settings.section.' + p)"></span>

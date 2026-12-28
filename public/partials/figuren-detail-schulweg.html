@@ -66,7 +66,7 @@
                 <template x-for="r in (figurSchulDraft.repetitionen || [])" :key="r.stufe + ':' + r.klasse">
                   <span class="chip" :class="{ 'figur-schule-rep--ungueltig': figurSchulRepUngueltig(r) }">
                     <span x-text="figurSchulRepLabel(r)"></span>
-                    <button type="button" class="chip-remove" :aria-label="$app.t('common.remove')"
+                    <button type="button" class="chip-remove" :data-tip="$app.t('common.remove')" :aria-label="$app.t('common.remove')"
                             @click="removeFigurSchulRepetition(r)"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
                   </span>
                 </template>

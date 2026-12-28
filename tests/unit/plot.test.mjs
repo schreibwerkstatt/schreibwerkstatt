@@ -796,10 +796,10 @@ test('plot prompts: System-Prompt verbietet Fliesstext + erzwingt JSON (Claude-M
 const { plotMethods } = await import('../../public/js/book/plot.js');
 
 // Minimaler Karten-Kontext: plotMethods auf ein Plain-Object gemappt, `this`=ctx.
-function makeCtx({ beats = [], acts = [], threads = [], verworfenOpen = {}, plotFilters, plotHideImBuch = false, plotShowArchived = false } = {}) {
+function makeCtx({ beats = [], acts = [], threads = [], verworfenOpen = {}, plotFilters, plotHideImBuch = false, plotHideVerworfen = false, plotShowArchived = false } = {}) {
   return Object.assign(
     {
-      _memos: {}, beats, acts, threads, verworfenOpen, plotHideImBuch, plotShowArchived,
+      _memos: {}, beats, acts, threads, verworfenOpen, plotHideImBuch, plotHideVerworfen, plotShowArchived,
       plotFilters: plotFilters || { kapitelId: '', figurId: '', draftFigurId: '', status: '', text: '' },
     },
     plotMethods,
@@ -873,38 +873,6 @@ test('plotMethods.boardStats/_computeStats: binärer Status + verworfen als eige
   assert.deepEqual(s.by, { geplant: 2, im_buch: 1, verworfen: 2 });
   assert.equal(s.imBuch, 1);
   assert.equal(s.geplant, 2);
-});
-
-test('plotMethods.tensionCurve: nur Beats mit Intensität, Board-Reihenfolge, verworfen excluded', () => {
-  const acts = [{ id: 1, name: 'A1', position: 0 }, { id: 2, name: 'A2', position: 1 }];
-  const beats = [
-    { id: 10, act_id: 2, sort_order: 0, status: 'geplant', intensitaet: 4, titel: 'Mitte' },
-    { id: 11, act_id: 1, sort_order: 1, status: 'im_buch', intensitaet: 2, titel: 'Auftakt2' },
-    { id: 12, act_id: 1, sort_order: 0, status: 'geplant', intensitaet: 1, titel: 'Auftakt1' },
-    { id: 13, act_id: 2, sort_order: 1, status: 'geplant', verworfen: 1, intensitaet: 5, titel: 'gestrichen' },
-    { id: 14, act_id: 2, sort_order: 2, status: 'geplant', intensitaet: null, titel: 'ohne' },
-  ];
-  const curve = makeCtx({ beats, acts }).tensionCurve();
-  // verworfen (13) + ohne Intensität (14) fliegen raus → 3 Punkte
-  assert.equal(curve.count, 3);
-  // Reihenfolge: Akt-Position dann sort_order → 12, 11, 10
-  assert.deepEqual(curve.points.map(p => p.beat.id), [12, 11, 10]);
-  // x von 5 % bis 95 %, y aus Intensität (1 → bottom 10 %, 4 → bottom 70 %)
-  assert.equal(curve.points[0].xPct, 5);
-  assert.equal(curve.points[2].xPct, 95);
-  assert.equal(curve.points[0].bottomPct, 10);
-  assert.equal(curve.points[2].bottomPct, 70);
-  // Punktfarbe folgt dem Akt-Akzent
-  assert.equal(curve.points[2].color, 'var(--card-accent)');
-  // Polyline-String hat 3 Koordinatenpaare
-  assert.equal(curve.polyline.split(' ').length, 3);
-});
-
-test('plotMethods.tensionCurve: <2 Punkte → count steuert Sichtbarkeit', () => {
-  const acts = [{ id: 1, name: 'A1', position: 0 }];
-  const curve = makeCtx({ beats: [{ id: 1, act_id: 1, sort_order: 0, status: 'geplant', intensitaet: 3 }], acts }).tensionCurve();
-  assert.equal(curve.count, 1);
-  assert.equal(curve.points[0].xPct, 50); // Einzelpunkt zentriert
 });
 
 test('plotMethods.visibleBeatsForAct: verworfen versteckt bis aufgeklappt', () => {
@@ -1033,4 +1001,59 @@ test('plotMethods: Umlegen von plotHideImBuch invalidiert die Memos', () => {
   assert.deepEqual(ctx.filteredBeatsForAct(1).map(b => b.id), [1, 2]);
   assert.deepEqual(ctx.filteredBeatsForCell(1, null).map(b => b.id), [1, 2]);
   assert.equal(ctx.filteredBeatCount(), 2);
+});
+
+// Ausblend-Schalter „Verworfene" (plotHideVerworfen) — flach samt Toggle-Zeile, Grid, Zähler.
+const verworfenBeats = () => [
+  { id: 1, act_id: 1, sort_order: 0, titel: 'Beat eins', status: 'geplant', fig_ids: [], draft_fig_ids: [] },
+  { id: 2, act_id: 1, sort_order: 1, titel: 'Beat zwei', status: 'geplant', verworfen: 1, fig_ids: [], draft_fig_ids: [] },
+];
+
+test('plotMethods: plotHideVerworfen allein nimmt verworfene Beats aus beiden Boards', () => {
+  const ctx = makeCtx({ beats: verworfenBeats(), verworfenOpen: { 1: true }, plotHideVerworfen: true });
+  assert.equal(ctx.plotFilterActive(), true);
+  assert.deepEqual(ctx.visibleBeatsForAct(1).map(b => b.id), [1]);
+  assert.equal(ctx.verworfenCountForAct(1), 0);
+  assert.deepEqual(ctx.filteredBeatsForCell(1, null).map(b => b.id), [1]);
+  assert.equal(ctx.filteredBeatCount(), 1);
+  assert.equal(ctx.boardStats().by.verworfen, 1); // Statistik bleibt vollständig
+});
+
+// Volltext hält den Memo-Pfad aktiv (siehe plotHideImBuch oben).
+test('plotMethods: Umlegen von plotHideVerworfen invalidiert die Memos', () => {
+  const plotFilters = { kapitelId: '', figurId: '', draftFigurId: '', status: '', text: 'beat' };
+  const ctx = makeCtx({ beats: verworfenBeats(), plotFilters, plotHideVerworfen: true });
+  const read = () => [ctx.filteredBeatsForAct(1).length, ctx.filteredBeatsForCell(1, null).length, ctx.filteredBeatCount()];
+  assert.deepEqual(read(), [1, 1, 1]);
+  ctx.plotHideVerworfen = false;
+  assert.deepEqual(read(), [2, 2, 2]);
+});
+
+test('plotMethods._dropHiddenStatusFilter: Status-Filter fällt nur beim passenden Ausblend-Schalter', () => {
+  const run = (status, flags) => {
+    const ctx = makeCtx({ plotFilters: { kapitelId: '', figurId: '', draftFigurId: '', status, text: '' }, ...flags });
+    ctx._dropHiddenStatusFilter();
+    return ctx.plotFilters.status;
+  };
+  assert.equal(run('verworfen', { plotHideVerworfen: true }), '');
+  assert.equal(run('im_buch', { plotHideImBuch: true }), '');
+  assert.equal(run('verworfen', { plotHideImBuch: true }), 'verworfen');
+  assert.equal(run('geplant', { plotHideVerworfen: true, plotHideImBuch: true }), 'geplant');
+});
+
+test('plotMethods._revealBeat: verworfenes Ziel schaltet „Verworfene ausblenden" aus, ein anderes nicht', () => {
+  const jump = (id) => {
+    const ctx = makeCtx({
+      beats: verworfenBeats(), acts: [{ id: 1, position: 0 }], plotHideVerworfen: true,
+      plotFilters: { kapitelId: '', figurId: '', draftFigurId: '', status: 'im_buch', text: '' },
+    });
+    ctx.collapsedActs = {};
+    ctx.$nextTick = () => {};
+    ctx._revealBeat(ctx.beats.find(b => b.id === id));
+    return ctx;
+  };
+  const ziel = jump(2);
+  assert.equal(ziel.plotHideVerworfen, false);
+  assert.deepEqual(ziel.visibleBeatsForAct(1).map(b => b.id), [1, 2]);
+  assert.equal(jump(1).plotHideVerworfen, true);
 });

@@ -1,4 +1,4 @@
-// Ansichts-Menue der Plot-Filterleiste (view-menu.html): die drei
+// Ansichts-Menue der Plot-Filterleiste (view-menu.html): die
 // Schalter des Arbeitsmodus stehen in einem Menue statt als Haken in der
 // Leiste. Gegen die echte App, weil `menu()` und die per User persistierten
 // Schalter erst in der gebooteten Karte zusammenspielen.
@@ -16,7 +16,8 @@ test('plot: Ansichts-Menue schaltet, bleibt dabei offen und zaehlt Abweichungen 
     }).then(r => r.json());
     const act = await post('/plot/acts', { book_id: bookId, name: 'Ansichts-Akt' });
     const beat = await post('/plot/beats', { book_id: bookId, act_id: act.id, titel: 'Ansichts-Beat' });
-    return { actId: act.id, beatId: beat.id };
+    const weg = await post('/plot/beats', { book_id: bookId, act_id: act.id, titel: 'Verworfen-Beat', verworfen: 1 });
+    return { actId: act.id, beatId: beat.id, wegId: weg.id };
   }, bookId);
 
   // Geteilter Seed-Stand der App-Suite: Akt samt Beat fallen am Ende wieder weg,
@@ -42,19 +43,28 @@ test('plot: Ansichts-Menue schaltet, bleibt dabei offen und zaehlt Abweichungen 
     await expect(card).toHaveClass(/plot--compact/);
     // Schalter halten das Menue offen — der naechste ist einen Klick entfernt.
     await expect(panel).toBeVisible();
-    await item('ausblenden').click();
-    await expect(item('ausblenden')).toHaveAttribute('aria-checked', 'true');
+    await item('«im Buch» ausblenden').click();
+    await expect(item('«im Buch» ausblenden')).toHaveAttribute('aria-checked', 'true');
     await expect(toggle.locator('.count-badge')).toHaveText('2');
+
+    // Verworfene ausblenden nimmt auch die «N verworfen»-Zeile der Spalte weg.
+    const wegToggle = card.locator('.plot-column', { hasText: 'Ansichts-Akt' }).locator('.plot-verworfen-toggle');
+    await expect(wegToggle).toBeVisible();
+    await item('Verworfene ausblenden').click();
+    await expect(wegToggle).toBeHidden();
+    await expect(toggle.locator('.count-badge')).toHaveText('3');
 
     await page.keyboard.press('Escape');
     await expect(panel).toBeHidden();
     // Geschlossen sagt die Zahl am Knopf, dass die Ansicht abweicht.
-    await expect(toggle.locator('.count-badge')).toHaveText('2');
+    await expect(toggle.locator('.count-badge')).toHaveText('3');
   } finally {
     await page.evaluate(async (ids) => {
       const plot = window.Alpine.$data(document.querySelector('.card--plot'));
       plot.setPlotDensity(false);
       plot.plotHideImBuch = false;
+      plot.plotHideVerworfen = false;
+      await fetch(`/plot/beats/${ids.wegId}`, { method: 'DELETE' });
       await fetch(`/plot/beats/${ids.beatId}`, { method: 'DELETE' });
       await fetch(`/plot/acts/${ids.actId}`, { method: 'DELETE' });
     }, ids);

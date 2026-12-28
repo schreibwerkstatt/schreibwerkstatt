@@ -258,8 +258,8 @@ test('Kontinuität: «Nicht mehr gemeldet» — Tab, Badge, Datum, Sammel-Nachpr
   await expect(card.locator('.entity-list .entity-row')).toHaveCount(3);
   await expect(card.locator('.kontinuitaet-missing-badge:visible')).toHaveCount(1);
 
-  const tab = card.locator('.tabs-btn', { hasText: await tr(page, 'kontinuitaet.status.missing') });
-  await expect(tab.locator('.tabs-btn-count')).toHaveText('1');
+  const tab = card.locator('.filter-chip', { hasText: await tr(page, 'kontinuitaet.status.missing') });
+  await expect(tab.locator('.count-badge')).toHaveText('1');
   await tab.click();
   await expect(tab).toHaveAttribute('aria-pressed', 'true');
   const rows = card.locator('.entity-list .entity-row');

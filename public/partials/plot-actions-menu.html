@@ -14,9 +14,19 @@
       <div>
         <div class="context-menu-header" x-text="beatMenuBeat().titel"></div>
         <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
-                @click="startEditBeat(beatMenuBeat())">
+                @click="plotView === 'links' ? editBeatFromLinks(beatMenuBeat()) : startEditBeat(beatMenuBeat())">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
           <span x-text="$app.t('plot.menu.edit')"></span>
+        </button>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                x-show="plotView === 'links' && beats.length > 1" @click="startLinkFromMenu(beatMenuBeat())">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#link"/></svg>
+          <span x-text="$app.t('plot.links.start')"></span>
+        </button>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                x-show="plotView === 'links' && linkChainId !== beatMenuBeat().id && hasLinkChain(beatMenuBeat())" @click="showLinkChain(beatMenuBeat())">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#workflow"/></svg>
+          <span x-text="$app.t('plot.links.chain.show')"></span>
         </button>
         <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
                 x-show="canMoveBeatStep(beatMenuBeat(), -1)" @click="moveBeatStep(beatMenuBeat(), -1)">
@@ -95,6 +105,11 @@
           <span x-text="$app.t('plot.menu.edit')"></span>
         </button>
         <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                @click="developThread(threadMenuLane().thread)">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg>
+          <span x-text="$app.t('plot.strang.develop')"></span>
+        </button>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
                 @click="moveThread(threadMenuLane().thread, -1)">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-up"/></svg>
           <span x-text="$app.t('plot.thread.moveUp')"></span>
@@ -118,5 +133,8 @@
         </button>
       </div>
     </template>
+
+    <!-- Verknüpfung (Reiter «Verknüpfungen») -->
+    <!-- @include plot-links-menu -->
   </div>
 </template>

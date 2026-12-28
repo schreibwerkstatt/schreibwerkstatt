@@ -17,7 +17,6 @@ const OWNER_CSS = 'public/css/components/dot.css';
 const EXCLUDE = [/\/share\/|share\.css|tokens/];
 
 const ALLOW = {
-  'plot-tension-dot': 'Datenpunkt auf der Spannungskurve der Plot-Werkstatt (Diagramm, Hit-Fläche via ::before)',
 };
 
 const dotClasses = (sel) => [...sel.matchAll(/\.([\w-]+-dot)(?![\w-]*[a-z]-)\b/g)].map((x) => x[1]);

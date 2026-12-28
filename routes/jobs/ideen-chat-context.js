@@ -3,8 +3,8 @@
 //   loadIdeenState       — Ideen des Users, aktive Stufen, Gliederung, Link-Ziele
 //   ideenOutline         — alle Ideen in Buch-Reihenfolge mit [#id]-Markern
 //   fitIdeenOutline      — dieselbe Liste, aufs Zeichenbudget gekürzt
-//   gliederungOutline    — Kapitel + Abschnitte mit ids (Ziel für Anker-Vorschläge),
-//                          wenn Platz ist mit der Inhaltsangabe je Abschnitt
+//   gliederungOutline    — Kapitel + Abschnitte mit ids (gliederung-outline.js, geteilt
+//                          mit dem Plot-Chat)
 //   targetsOutline       — verknüpfbare Ziele (Beat, Strang, Motiv, Werkstatt, Recherche)
 //   sessionIdeenProposalMemory — frühere Vorschläge der Session + ihr Status
 //
@@ -17,9 +17,8 @@ const { listBoardIdeen, listIdeaLinkTargets } = require('../../db/ideen');
 const { getBookIdeenStages } = require('../../db/book-settings');
 const { IDEA_LINK_KINDS, isOpenIdeeStatus } = require('../../lib/ideen-status');
 const { localIsoDate } = require('../../lib/local-date');
-const { listBookStatus } = require('../../db/redaktion');
-const { summaryMap } = require('../../db/page-summaries');
-const { sessionProposalMemory, proposalState: sharedProposalState, oneLine: _oneLine } = require('./proposal-chat-shared');
+const { gliederungState, gliederungOutline, standSuffix } = require('./gliederung-outline');
+const { sessionProposalMemory, earlierDiscardedProposals, proposalState: sharedProposalState, oneLine: _oneLine } = require('./proposal-chat-shared');
 
 // Vorschau-Länge je Kürzungsstufe: offen / abgeschlossen; ab Stufe 2 stehen
 // abgeschlossene Ideen nur noch als Zahl je Gruppe (fitIdeenOutline).
@@ -37,35 +36,18 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 function loadIdeenState(bookId, userEmail, tree = {}) {
   const ideen = listBoardIdeen(bookId, userEmail);
-  const chaptersFlat = tree.chaptersFlat || [];
-  const pages = (tree.pages || []).map(p => ({ id: p.id, name: p.name || p.page_name || '', chapter_id: p.chapter_id ?? null }));
-  const depthById = new Map();
-  for (const c of chaptersFlat) depthById.set(c.id, c.parent_id ? (depthById.get(c.parent_id) || 0) + 1 : 0);
+  const gliederung = gliederungState(bookId, tree);
+  const { chaptersFlat, pages } = gliederung;
   return {
     ideen,
     stages: getBookIdeenStages(bookId),
-    chaptersFlat,
-    pages,
+    ...gliederung,
     targets: listIdeaLinkTargets(bookId, userEmail),
     ideeById: new Map(ideen.map(i => [i.id, i])),
     chapterNames: new Map(chaptersFlat.map(c => [c.id, c.path || c.name])),
-    chapterDepth: depthById,
     pageById: new Map(pages.map(p => [p.id, p])),
-    // Bearbeitungsstand je Abschnitt (docs/bearbeitungsstand.md) — steht an den
-    // Abschnitten der Outlines, damit «final + offene Pendenz» auffaellt.
-    editStatus: listBookStatus(bookId),
-    // Inhaltsangabe je Abschnitt (docs/inhaltsangaben.md) — zeigt in der Gliederung,
-    // was wo geschieht: Grundlage, um einer Buch-Idee einen Ort zu suchen.
-    summaries: summaryMap(bookId),
     now: Date.now(),
   };
-}
-
-// « — Stand: final (seither geändert)» oder leer.
-function _standSuffix(state, pageId) {
-  const e = state.editStatus?.[String(pageId)];
-  if (!e?.status) return '';
-  return ` — Stand: ${e.status}${e.stale ? ' (seither geändert)' : ''}`;
 }
 
 const LINK_KIND_LABEL = { research: 'Recherche', beat: 'Beat', thread: 'Strang', motif: 'Motiv', draft: 'Werkstatt-Figur' };
@@ -177,7 +159,7 @@ function ideenOutline(state, { level = 0 } = {}) {
   const pageBlock = (p, indent) => {
     const list = state.ideen.filter(i => i.page_id === p.id);
     if (!list.length) return;
-    out.push(`${indent}ABSCHNITT [page#${p.id}] «${p.name}»${_standSuffix(state, p.id)}`);
+    out.push(`${indent}ABSCHNITT [page#${p.id}] «${p.name}»${standSuffix(state, p.id)}`);
     emit(list, indent);
   };
   for (const c of state.chaptersFlat) {
@@ -218,60 +200,6 @@ function fitIdeenOutline(state, { budgetChars = Infinity } = {}) {
   const cut = text.slice(0, Math.max(0, budgetChars));
   const nl = cut.lastIndexOf('\n');
   return { text: `${nl > 0 ? cut.slice(0, nl) : cut}\n… (Ideenliste gekürzt — weitere Ideen nicht aufgeführt)`, trimmed: true, clipped: true };
-}
-
-/**
- * Kapitel + Abschnitte mit ids — Ziele für Anker-Vorschläge und get_pages.
- * `budgetChars`: passt die volle Gliederung nicht, stehen die Kapitel (mit ids) und
- * je Kapitel nur die Zahl der Abschnitte da; reicht auch das nicht, harter Schnitt an
- * einer Zeile. Ein Buch mit über tausend Abschnitten sprengte sonst auf einem kleinen
- * Modell schon mit dem Vorspann das Fenster.
- */
-function gliederungOutline(state, { budgetChars = Infinity } = {}) {
-  // Stufen: mit Inhaltsangaben → ohne → nur Kapitel mit Abschnittszahl → Schnitt.
-  if (state.summaries?.size) {
-    const withSum = _gliederungFull(state, { summaries: true });
-    if (withSum.length <= budgetChars) return withSum;
-  }
-  const full = _gliederungFull(state);
-  if (full.length <= budgetChars) return full;
-  const counts = new Map();
-  for (const p of state.pages) counts.set(p.chapter_id ?? null, (counts.get(p.chapter_id ?? null) || 0) + 1);
-  const lines = state.chaptersFlat.map((c) => {
-    const n = counts.get(c.id) || 0;
-    return `${'  '.repeat(state.chapterDepth.get(c.id) || 0)}- Kapitel [chapter#${c.id}] «${c.name}»${n ? ` (${n} Abschnitte)` : ''}`;
-  });
-  if (counts.get(null)) lines.push(`- ${counts.get(null)} Abschnitte ohne Kapitel`);
-  const note = '… (Gliederung gekürzt — Abschnitte nicht einzeln aufgeführt; ihre ids liefern die Werkzeuge zur Gliederung bzw. zum Kapiteltext)';
-  let text = lines.join('\n');
-  if (text.length + note.length + 1 > budgetChars) {
-    const cut = text.slice(0, Math.max(0, budgetChars - note.length - 1));
-    text = cut.slice(0, Math.max(0, cut.lastIndexOf('\n')));
-  }
-  return `${text}\n${note}`;
-}
-
-// « — Inhalt: …» (Inhaltsangabe des Abschnitts) oder leer.
-function _summarySuffix(state, pageId) {
-  const s = state.summaries?.get(pageId);
-  return s?.inhalt ? ` — Inhalt: ${s.stale ? '(veraltet) ' : ''}${_oneLine(s.inhalt, 400)}` : '';
-}
-
-function _gliederungFull(state, { summaries = false } = {}) {
-  const out = [];
-  const pagesByChapter = new Map();
-  for (const p of state.pages) {
-    const k = p.chapter_id ?? null;
-    if (!pagesByChapter.has(k)) pagesByChapter.set(k, []);
-    pagesByChapter.get(k).push(p);
-  }
-  for (const c of state.chaptersFlat) {
-    const indent = '  '.repeat(state.chapterDepth.get(c.id) || 0);
-    out.push(`${indent}- Kapitel [chapter#${c.id}] «${c.name}»`);
-    for (const p of pagesByChapter.get(c.id) || []) out.push(`${indent}  - Abschnitt [page#${p.id}] «${p.name}»${_standSuffix(state, p.id)}${summaries ? _summarySuffix(state, p.id) : ''}`);
-  }
-  for (const p of pagesByChapter.get(null) || []) out.push(`- Abschnitt [page#${p.id}] «${p.name}» (ohne Kapitel)${_standSuffix(state, p.id)}${summaries ? _summarySuffix(state, p.id) : ''}`);
-  return out.join('\n');
 }
 
 /** Verknüpfbare Ziele je Art, gedeckelt — die Kappung wird ausgewiesen. */
@@ -327,7 +255,12 @@ function sessionIdeenProposalMemory(sessionId, state = null) {
   });
 }
 
+/** Verworfene neue Ideen früherer Ideen-Gespräche zu diesem Buch. */
+function earlierIdeenDiscards(session, userEmail) {
+  return earlierDiscardedProposals(session, userEmail, { kind: 'ideen', label: proposalLabel, typeLabels: PROPOSAL_TYPE_LABEL });
+}
+
 module.exports = {
   loadIdeenState, ideenOutline, fitIdeenOutline, gliederungOutline, targetsOutline,
-  sessionIdeenProposalMemory, proposalLabel, proposalState, PROPOSAL_TYPE_LABEL, IDEE_STALE_DAYS,
+  sessionIdeenProposalMemory, earlierIdeenDiscards, proposalLabel, proposalState, PROPOSAL_TYPE_LABEL, IDEE_STALE_DAYS,
 };

@@ -131,3 +131,53 @@ test('Buttons: keine klassischen Text-Buttons in .card-actions (Icon oder data-l
     `Klassische Text-Buttons in Action-Leiste (DESIGN.md → Action-Icon-Library):\n${offenders.join('\n')}`,
   );
 });
+
+// Kartenkopf (`.card-header`, auch `.card-header-aside`): Aktionen sind reine
+// Icon-Buttons, das Label lebt in `data-tip` + `aria-label`. Ein Icon MIT Text
+// daneben zaehlt nicht als Icon-Button. Beschriftet bleibt nur die Hauptaktion
+// eines Formulars/Exports — die Partials stehen hier mit Grund, `data-label-ok`
+// allein reicht im Kopf nicht.
+const HEAD_LABEL_ALLOW = {
+  'partials/book-settings.html': 'Speichern der Einstellungen',
+  'partials/user-settings.html': 'Speichern der Einstellungen',
+  'partials/docx-export.html': 'Speichern, Exportieren, Abbrechen',
+  'partials/epub-export.html': 'Speichern, Exportieren, Abbrechen',
+  'partials/pdf-export.html': 'Speichern, Probeseiten, Exportieren, Abbrechen',
+  'partials/pdf-export-status.html': 'Speichern des Profils',
+};
+
+function collectHeadButtons(html) {
+  const { document } = parseHTML(`<!DOCTYPE html><html><body>${html}</body></html>`);
+  const out = new Set();
+  const scan = (root, inHead) => {
+    for (const btn of root.querySelectorAll('button')) {
+      if (inHead || btn.closest('.card-header')) out.add(btn);
+    }
+    for (const tpl of root.querySelectorAll('template')) {
+      if (tpl.content) scan(tpl.content, inHead || !!tpl.closest('.card-header'));
+    }
+  };
+  scan(document, false);
+  return [...out];
+}
+
+test('Kartenkopf: Aktionen sind reine Icon-Buttons mit data-tip und aria-label', () => {
+  const offenders = [];
+  let checked = 0;
+  for (const [file, html] of sources()) {
+    if (file.startsWith('partials/admin-') || HEAD_LABEL_ALLOW[file]) continue;
+    for (const btn of collectHeadButtons(html)) {
+      const classes = (btn.getAttribute('class') || '').split(/\s+/);
+      // Reiter tragen ihr eigenes Label-Pattern, Menue-Eintraege Icon + Text.
+      if (classes.includes('tabs-btn') || classes.includes('context-menu-item')) continue;
+      checked++;
+      const has = (n) => btn.hasAttribute(n) || btn.hasAttribute(`:${n}`);
+      const isIcon = classes.includes('icon-btn') || classes.includes('btn-card-close');
+      const name = `${file}: <button @click="${btn.getAttribute('@click') || ''}">`;
+      if (!isIcon) offenders.push(`${name} → icon-btn icon-btn--ghost statt Text-Knopf`);
+      else if (!has('data-tip') || !has('aria-label')) offenders.push(`${name} → data-tip und aria-label fehlen`);
+    }
+  }
+  assert.ok(checked > 20, `Scan greift nicht (${checked} Knoepfe)`);
+  assert.deepEqual(offenders, [], `Kartenkopf (DESIGN.md → Action-Icon-Library):\n${offenders.join('\n')}`);
+});

@@ -64,6 +64,8 @@ const { maxToolIterFor, agentLimits } = require('./agentic-chat/limits');
 const { getBookSettings } = require('../../db/book-settings');
 const { narrativeLabels } = require('./narrative-labels');
 const { cleanProposalInput, nextProposalSeq, MAX_ITER_MARKER, proposalsOnlyFallback: fallbackFor } = require('./proposal-chat-shared');
+const { RECHERCHE_TOOL, proposeRecherche, rechercheContextInfo } = require('./recherche-handoff');
+const { researchChatGate } = require('../../lib/research-chat-gate');
 const QUESTION_HEAD = '=== FRAGE ===';
 
 // Anteil des Input-Budgets für den Vorspann-Katalog: Board + Figurenliste (Plot)
@@ -114,7 +116,9 @@ function makeProposalChatJob(cfg) {
 
   // Vorschlags-Aufrufe beider Pfade durch dieselbe Säuberung (leer = nicht angegeben).
   // Jeder Vorschlags-Aufruf bekommt seine Aufrufnummer (Bezüge *_ref, proposal-chat-shared.js).
+  // Die Übergabe an den Recherche-Chat ist kein Vorschlag: sie bekommt keine Nummer.
   function runTool(name, input, ctx) {
+    if (name === RECHERCHE_TOOL && ctx.offeredTools?.has(name)) return proposeRecherche(input, ctx);
     if (!cfg.proposeToolNames.has(name)) return cfg.executeTool(name, input, ctx);
     nextProposalSeq(ctx);
     return cfg.executeTool(name, cleanProposalInput(input), ctx);
@@ -307,9 +311,12 @@ function makeProposalChatJob(cfg) {
       const base = await cfg.loadContext(session, userEmail, { outlineBudgetChars: outlineBudgetChars(aiCfg), classic: false });
       // Werkzeugsatz wie in allen agentischen Chats (chat-tools/select.js): Slim/voll,
       // ohne Werkzeuge ohne Endpunkt oder Daten; Handler-Hinweise folgen ctx.offeredTools.
+      // Übergabe an den Recherche-Chat nur, wenn der User ihn nutzen kann — sonst
+      // verwiese die Antwort auf einen Knopf, den es nicht gibt.
+      const outputTools = researchChatGate(userEmail) ? proposeTools : [...proposeTools, p.PROPOSE_RECHERCHE_TOOL];
       const { tools, toolNames, offeredTools, toolSet, unavailable } = prepareChatTools({
         chat: kind, prompts: p, provider, userEmail,
-        ctx: { ...base.toolCtx, logger }, outputTools: proposeTools,
+        ctx: { ...base.toolCtx, logger }, outputTools,
         withhold: cfg.withholdReadTools?.(base) || [],
       });
       // Erst-Kontext wie im agentischen Buch-Chat: die semantisch nächsten Passagen zur
@@ -347,7 +354,7 @@ function makeProposalChatJob(cfg) {
         ...limits, // toolResultCap, maxToolsPerRound, roundResultCapChars, inputTokenCap
         forceFinalInstruction,
         // Vorschläge sammeln nur: kein Runden-Deckel, auch im Synthese-Turn erlaubt.
-        collectTools: cfg.proposeToolNames,
+        collectTools: [...cfg.proposeToolNames, RECHERCHE_TOOL],
         ...(preamble ? { userPreamble: `${preamble}\n\n${QUESTION_HEAD}` } : {}),
         cacheHistory: true,
         ctx,
@@ -378,6 +385,7 @@ function makeProposalChatJob(cfg) {
       ...(stopReason ? { stop_reason: stopReason } : {}),
       ...(costUsd > 0 ? { cost_usd: Math.round(costUsd * 10000) / 10000 } : {}),
       ...(ctx.proposals.length ? { proposals: ctx.proposals } : {}),
+      ...rechercheContextInfo(ctx),
       ...(ctx.preContext ? { pre_context: ctx.preContext } : {}),
     }),
 

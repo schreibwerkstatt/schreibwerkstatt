@@ -58,3 +58,11 @@ test('Motiv: eingeblendete Fundstelle verliert das hidden-Flag, Rest unveränder
   assert.equal(next[1].feedback.label, 1);
   assert.equal(unhideMotifOcc(occ, fb('q', 'zz')), null);
 });
+
+test('Beat: der am Volltext geprüfte Abschnitt bleibt zuoberst', () => {
+  const beat = {
+    occ_count: 1, occ_top: [{ page_id: 9, score: null, rerank: null, geprueft: true }], occ_best_rerank: null,
+    occ_hidden: [{ page_id: 1, score: 0.5, rerank: 0.9, feedback: fb('q', 't') }], occ_hidden_count: 1,
+  };
+  assert.deepEqual(promoteHiddenBeatOcc(beat, fb('q', 't')).occ_top.map(o => o.page_id), [9, 1]);
+});

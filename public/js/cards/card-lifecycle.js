@@ -1,6 +1,7 @@
 import { EVT } from '../events.js';
 import { takeCardRequest, isKnownTab } from './card-request.js';
 import { dropJumpFiltersOf, ownedFilterKeys, resetFilterScopes, restoreFilterScopes, watchFilterScopes } from '../filter-persist.js';
+import { watchFilterUsage } from '../filter-usage.js';
 
 // Lade-Promises der Karten, die gerade eingeblendet wurden (Show-Watcher unten).
 // `_withCardTransition` (app/app-view/_shared.js) wartet darauf, bevor der
@@ -98,6 +99,9 @@ export function settleShowLoads(maxMs) {
 //                              (markJumpFilter) wird nicht gespeichert und
 //                              beim Ausblenden bzw. erneuten Anklicken der
 //                              Karte zurueckgenommen.
+//   filterUsage              — gleiche Spec-Form fuer Filter und Ansichts-
+//                              Schalter, die NICHT gemerkt werden: nur fuers
+//                              Nutzungs-Event `filter.use` (filter-usage.js).
 //
 // `ctx.cardLoading` (vom Helper gesetzt, nicht deklarieren): true, solange ein
 // Lade-Hook dieser Karte laeuft — Einblenden (load/onShow), Buchwechsel
@@ -242,6 +246,8 @@ export function setupCardLifecycle(ctx, cfg) {
       });
     }
   }
+
+  if (cfg.filterUsage) watchFilterUsage(ctx, ctx, cfg.filterUsage, { flag: cfg.showFlag || null });
 
   window.addEventListener(EVT.BOOK_CHANGED, onBookChanged, { signal });
   window.addEventListener(EVT.VIEW_RESET, onViewReset, { signal });

@@ -6,7 +6,7 @@
      Hälfte aller Wortformen eines Buchs kommt genau einmal vor: ein Ausschnitt, der
      nicht als solcher gekennzeichnet ist, liest sich als Vollständigkeit. -->
 <template x-if="wortschatzTab === 'hapax'">
-<div role="tabpanel">
+<div role="tabpanel" aria-labelledby="wortschatz-tab-hapax">
   <p class="wortschatz-list-hint" x-text="$app.t('wortschatz.hapax.hint')"></p>
   <p class="wortschatz-list-hint" x-show="wortschatzData.stats.lemma_types != null"
      x-text="$app.t('wortschatz.hapax.lemmaHint')"></p>

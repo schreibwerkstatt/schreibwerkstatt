@@ -4,9 +4,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-const { buildChatSystemPrompt } = await import('../../public/js/prompts.js');
+const { buildChatSystemPrompt, buildBookChatAgentSystemPrompt, buildBookChatSystemPrompt } = await import('../../public/js/prompts.js');
 const { buildPageChatBookContext } = await import('../../public/js/prompts/page-chat.js');
-const { formatPassage, buildBookChatPreContext } = await import('../../public/js/prompts/chat-pre-context.js');
+const { formatPassage, buildBookChatPreContext, buildPassageBlockLines } = await import('../../public/js/prompts/chat-pre-context.js');
 
 test('Abschnitts-Chat: aktueller Abschnitt als <abschnitt> mit Absätzen', () => {
   const blocks = buildChatSystemPrompt('Tom & Jerry', 'Erster.\n\nZweiter.', [], null);
@@ -39,4 +39,30 @@ test('formatPassage: Treffer ohne Abschnitt tragen art, Sprungziel und Relevanz'
 test('Buch-Chat Erst-Kontext: Verweis auf <abschnitt>-Treffer für get_pages', () => {
   const text = buildBookChatPreContext([{ kind: 'page', entity_id: 1, title: 'A', text: 'x' }], null, { toolNames: ['get_pages', 'quote_passage'] });
   assert.match(text, /`entity_id` eines `<abschnitt>`-Treffers geht als page_id/);
+});
+
+test('Inhaltsangabe steht als Attribut am <abschnitt>, nie im zitierbaren Text — in allen Chats mit Passagen', () => {
+  const p = { kind: 'page', entity_id: 1, title: 'Die Tat', inhalt: 'Im November 2002 fährt Tom weg.', text: 'Er kramte im Kombi.' };
+  const outs = [
+    buildBookChatPreContext([p], null),
+    buildPassageBlockLines([p], { classic: false }).join('\n'),
+    buildPassageBlockLines([p], { classic: true }).join('\n'),
+    buildPageChatBookContext([p]),
+  ];
+  for (const out of outs) {
+    assert.match(out, /<abschnitt titel="Die Tat"[^>]* inhalt="Im November 2002 fährt Tom weg\.">\nEr kramte im Kombi\.\n<\/abschnitt>/);
+    assert.match(out, /`inhalt` = Inhaltsangabe des ganzen Abschnitts/);
+  }
+  assert.doesNotMatch(buildBookChatPreContext([{ ...p, inhalt: undefined }], null), /inhalt/, 'ohne Angabe kein Hinweis');
+});
+
+test('Geänderte Abschnitte: Nachlesen gebündelt in der ersten Runde', () => {
+  const text = buildBookChatPreContext([], { indexIncomplete: true, stalePages: 1, stalePageRefs: [{ id: 7, name: 'Neu' }] }, { toolNames: ['search_passages'] });
+  assert.match(text, /gleich in der ersten Runde, zusammen mit deinen übrigen Aufrufen/);
+});
+
+test('Buch-Chat: schmale Faktenfrage knapp beantworten, agentisch und klassisch', () => {
+  const agent = buildBookChatAgentSystemPrompt('B', [], null).map(b => b.text).join('\n');
+  const classic = [].concat(buildBookChatSystemPrompt('B', [], [], null)).map(b => b.text ?? b).join('\n');
+  for (const t of [agent, classic]) assert.match(t, /KÜRZE: .*zwei bis drei Sätzen.*Schreibtipps.*nur, wenn der Autor danach fragt/);
 });

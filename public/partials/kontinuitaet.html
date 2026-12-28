@@ -76,21 +76,15 @@
       <input type="text" x-model="$store.catalogUi.kontinuitaetFilters.suche" :placeholder="$app.t('common.search')" :aria-label="$app.t('common.search')" class="filter-search-input">
       <button type="button" class="search-clear--icon" x-show="$store.catalogUi.kontinuitaetFilters.suche" @click="$store.catalogUi.kontinuitaetFilters.suche=''" :aria-label="$app.t('search.clear')" :data-tip="$app.t('search.clear')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
     </span>
-    <div class="tabs">
-      <button type="button" class="tabs-btn"
-              :class="{ 'tabs-btn--active': $store.catalogUi.kontinuitaetFilters.schwere === '' }"
-              :aria-pressed="$store.catalogUi.kontinuitaetFilters.schwere === '' ? 'true' : 'false'"
-              @click="$store.catalogUi.kontinuitaetFilters.schwere = ''">
+    <div class="tabs" :aria-label="$app.t('kontinuitaet.severityLabel')"
+         x-tab-row.filter="{ value: $store.catalogUi.kontinuitaetFilters.schwere, set: v => $store.catalogUi.kontinuitaetFilters.schwere = v, toggle: true }">
+      <button type="button" class="tabs-btn" data-tab="">
         <span x-text="$app.t('common.all')"></span>
         <span class="count-badge tabs-btn-count" x-text="kontinuitaetSeverityCounts().all"></span>
       </button>
       <!-- Aktiver Tab bleibt klickbar (abwählen), auch wenn er gerade 0 zählt. -->
       <template x-for="sev in ['kritisch','mittel','niedrig']" :key="sev">
-        <button type="button" class="tabs-btn"
-                :class="{ 'tabs-btn--active': $store.catalogUi.kontinuitaetFilters.schwere === sev }"
-                :aria-pressed="$store.catalogUi.kontinuitaetFilters.schwere === sev ? 'true' : 'false'"
-                :disabled="kontinuitaetSeverityCounts()[sev] === 0 && $store.catalogUi.kontinuitaetFilters.schwere !== sev"
-                @click="$store.catalogUi.kontinuitaetFilters.schwere = $store.catalogUi.kontinuitaetFilters.schwere === sev ? '' : sev">
+        <button type="button" class="tabs-btn" :data-tab="sev" :disabled="kontinuitaetSeverityCounts()[sev] === 0 && $store.catalogUi.kontinuitaetFilters.schwere !== sev">
           <span x-text="$app.t('kontinuitaet.severity.' + sev)"></span>
           <span class="count-badge tabs-btn-count" x-text="kontinuitaetSeverityCounts()[sev]"></span>
         </button>
@@ -108,16 +102,13 @@
     </div>
     <!-- Fokus: offene Befunde früherer Läufe, die der letzte Lauf nicht mehr gemeldet hat.
          Übersteuert die Ansicht (book/kontinuitaet-view.js#kontinuitaetVisible). -->
-    <div class="tabs" x-show="kontinuitaetMissingIssues().length > 0">
-      <button type="button" class="tabs-btn"
-              :class="{ 'tabs-btn--active': $store.catalogUi.kontinuitaetFilters.fokus === 'missing' }"
-              :aria-pressed="$store.catalogUi.kontinuitaetFilters.fokus === 'missing' ? 'true' : 'false'"
-              :data-tip="$app.t('kontinuitaet.missing.tip')"
-              @click="kontinuitaetToggleFokusMissing()">
-        <span x-text="$app.t('kontinuitaet.status.missing')"></span>
-        <span class="count-badge tabs-btn-count" x-text="kontinuitaetMissingIssues().length"></span>
-      </button>
-    </div>
+    <button type="button" class="filter-chip" x-show="kontinuitaetMissingIssues().length > 0"
+            :aria-pressed="$store.catalogUi.kontinuitaetFilters.fokus === 'missing'"
+            :data-tip="$app.t('kontinuitaet.missing.tip')"
+            @click="kontinuitaetToggleFokusMissing()">
+      <span x-text="$app.t('kontinuitaet.status.missing')"></span>
+      <span class="count-badge" x-text="kontinuitaetMissingIssues().length"></span>
+    </button>
     <!-- Ansichts-Menue (Erledigte / «Kein Fehler» / Verworfene), Eintraege aus
          book/kontinuitaet-view.js#viewMenuSpec -->
     <!-- @include view-menu -->

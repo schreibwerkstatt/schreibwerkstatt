@@ -51,8 +51,8 @@
       <!-- Verankerungs-Badge (Soll status vs. Ist-Fundstellen aus der semantischen
            Suche). Nur „im Buch"-Beats werden verankert: 'confirmed' zeigt die
            Fundstellen-Zahl und öffnet bei Klick das Fundstellen-Popover (Liste →
-           Sprung zur Textstelle); 'drift' (im_buch ohne Fund) warnt — ohne Popup,
-           darum kein Button, sondern eine reine Plakette (role=img).
+           Sprung zur Textstelle); 'drift' (im_buch ohne Fund) warnt, der Klick
+           sucht die wahrscheinlichsten Stellen.
            'none' (geplant/verworfen) rendert nichts. -->
       <template x-if="beatAnchorState(beat) !== 'none' && beat.occ_count">
         <button type="button" class="plot-beat-anchor" :class="'plot-beat-anchor--' + beatAnchorState(beat)"
@@ -61,13 +61,9 @@
                 :data-tip="beatAnchorTip(beat)" :aria-label="beatAnchorTip(beat)"
                 x-text="beat.occ_count"></button>
       </template>
-      <template x-if="beatAnchorState(beat) === 'drift' && !beat.occ_hidden_count">
-        <span class="plot-beat-anchor plot-beat-anchor--drift" role="img"
-              :data-tip="beatAnchorTip(beat)" :aria-label="beatAnchorTip(beat)"><span aria-hidden="true">!</span></span>
-      </template>
-      <!-- Drift, aber das Lernmodell hat Fundstellen ausgeblendet: dann öffnet das
-           Badge das Popover, damit falsch Verworfene korrigierbar bleiben. -->
-      <template x-if="beatAnchorState(beat) === 'drift' && beat.occ_hidden_count">
+      <!-- Drift: das Popover sucht beim Öffnen die wahrscheinlichsten Stellen (und
+           zeigt vom Lernmodell ausgeblendete Fundstellen zum Korrigieren). -->
+      <template x-if="beatAnchorState(beat) === 'drift'">
         <button type="button" class="plot-beat-anchor plot-beat-anchor--drift"
                 @click.stop="_rememberMenuTrigger($event); openBeatOccPopover($event, beat)"
                 aria-haspopup="menu" :aria-expanded="beatOccPopoverBeatId === beat.id"

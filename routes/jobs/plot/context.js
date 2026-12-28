@@ -281,16 +281,22 @@ function anchorContext(bookId, userEmail) {
     const map = plotDb.beatOccurrenceMap(bookId, userEmail);
     const boardMap = plotDb.beatOccurrenceMap(bookId, userEmail, anchorReadOpts(userEmail));
     const rerankFloor = Number(appSettings.get('plot.anchor.confirm_min_rerank')) || 0;
-    let occTotal = 0;
+    let verankert = false;
     const obj = {};
     for (const [beatId, e] of map) {
       const board = boardMap.get(beatId);
-      const weak = !board
+      // Die KI-Prüfung am Volltext schlägt die Ähnlichkeits-Schwelle.
+      const weak = e.geprueft ? !['passt', 'abweichung'].includes(e.geprueft) : !board
         || (rerankFloor > 0 && board.bestRerank != null && board.bestRerank < rerankFloor);
       obj[beatId] = { ...e, weak };
-      occTotal += e.count;
+      if (e.top.some(o => !o.geprueft)) verankert = true;
     }
-    if (occTotal === 0) return { anchorMap: null, anchorInfo: {} };
+    if (!Object.keys(obj).length) return { anchorMap: null, anchorInfo: {} };
+    // Nur «Plan gegen Text» gelaufen, nie verankert: ein Beat ohne Eintrag ist
+    // ungeprüft, nicht «ohne Textbeleg».
+    if (!verankert) {
+      for (const b of plotDb.listBeats(bookId, userEmail)) obj[b.id] ??= { count: 0, top: [], unbekannt: true };
+    }
     return { anchorMap: obj, anchorInfo: { stale: plotDb.beatAnchorStale(bookId, userEmail) } };
   } catch (e) {
     logger.warn(`[plot-consistency] Textbeleg-Kontext übersprungen: ${e.message}`);

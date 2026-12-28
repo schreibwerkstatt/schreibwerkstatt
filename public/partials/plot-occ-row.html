@@ -8,6 +8,7 @@
           :aria-label="$app.t('plot.anchor.popover.jump')">
     <span class="plot-occ-item-head">
       <span class="plot-occ-item-name" x-text="occ.page_name || (occ.scene_titel ? $app.t('plot.anchor.popover.scene', { titel: occ.scene_titel }) : $app.t('plot.anchor.popover.unknownPlace'))"></span>
+      <span class="badge badge-ok" x-show="occ.geprueft" x-text="$app.t('plot.abgleich.checked')" :data-tip="$app.t('plot.abgleich.checkedTip')"></span>
       <span class="plot-occ-item-score" x-show="occ.score != null && Math.round(occ.score * 100) >= 1" x-text="Math.round((occ.score || 0) * 100) + '%'"
             :data-tip="$app.t('plot.anchor.popover.cosineTip')"></span>
       <span class="plot-occ-item-rerank" x-show="occ.rerank != null" x-text="occ.rerank != null ? occ.rerank.toFixed(2) : ''"

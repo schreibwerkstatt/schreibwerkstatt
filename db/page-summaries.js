@@ -26,6 +26,8 @@ require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
 
 const MARKER_MODELS = Object.freeze({ empty: 'empty', truncated: 'truncated' });
+/** Vorsatz im Prompt für eine Angabe, deren Abschnitt seither gespeichert wurde. */
+const STALE_MARK = '(veraltet) ';
 const STALE_SQL = 'julianday(p.updated_at) > julianday(s.updated_at)';
 
 const _selCandidates = db.prepare(`
@@ -123,7 +125,7 @@ function summaryCoverage(bookId) {
 }
 
 module.exports = {
-  MARKER_MODELS,
+  MARKER_MODELS, STALE_MARK,
   listSummaryCandidates, listSummaryCandidateStamps, summarySigs, upsertSummary, touchSummary,
   summaryMap, listSummaryTexts, countSummaries, summaryCoverage,
 };

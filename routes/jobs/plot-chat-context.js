@@ -1,7 +1,11 @@
 'use strict';
 // Kontext des Plot-Chats (routes/jobs/plot-chat.js), ohne Loop/KI unit-testbar:
 //   loadBoardState      — Akte/Stränge/Beats + Namens-Maps eines (Buch, User)
-//   boardOutline        — kompakte Text-Gliederung des Boards mit [#id]-Markern
+//   boardOutline        — kompakte Text-Gliederung des Boards. Kennungen tragen ihre
+//                         Art (`act#1`, `thread#5`, `chapter#21`): die Nummern der
+//                         Tabellen überschneiden sich, eine nackte `#5` liess das
+//                         Modell eine Strang-id als Kapitel lesen. Nur Beats stehen als
+//                         `[#id]` — diese Form löst plot/beat-refs.js in Titel auf
 //   fitBoardOutline     — dieselbe Gliederung, aufs Zeichenbudget gekürzt
 //   figurenOutline      — Katalog- + Werkstatt-Figuren, jede mit ihrer Kennung
 //   katalogOutline      — Schauplätze + Motive, je mit Kennung (Felder orte/motive)
@@ -16,9 +20,10 @@ const { listMotifs } = require('../../db/motifs');
 const { listLocationNames } = require('../../db/locations-read');
 const { listDraftFigures } = require('../../db/draft-figures');
 const { listFigureNamesForUser } = require('../../db/book-chat/figures');
-const { ideaNotesByTarget } = require('../../lib/idea-context');
+const { ideaNotesByTarget, chapterIdeaNotesByThread } = require('../../lib/idea-context');
 const { laneReadingOrder } = require('../../lib/plot-reading-order');
-const { sessionProposalMemory, proposalState: sharedProposalState } = require('./proposal-chat-shared');
+const { anchorContext } = require('./plot/context');
+const { sessionProposalMemory, earlierDiscardedProposals, proposalState: sharedProposalState } = require('./proposal-chat-shared');
 
 // Beschreibungslänge je Kürzungsstufe (0 = keine Beschreibung).
 const DESC_LEVELS = [300, 120, 0];
@@ -59,6 +64,10 @@ function loadBoardState(bookId, userEmail, chapterNames = new Map()) {
     // Pendenzen des Autors je Beat (offen / verworfen) — siehe lib/idea-context.js.
     ideasByBeat: ideaNotesByTarget('beat', bookId, userEmail),
     ideasByThread: ideaNotesByTarget('thread', bookId, userEmail),
+    // Ideen am Kapitel des Strangs: dort liegen Einfälle zur Handlung, die nie mit dem Strang verknüpft wurden.
+    chapterIdeasByThread: chapterIdeaNotesByThread(threads, bookId, userEmail),
+    // Was davon im Text steht: «Plan gegen Text» und Verankerung (null = nie gelaufen).
+    anchorMap: anchorContext(bookId, userEmail).anchorMap,
   };
 }
 
@@ -92,14 +101,14 @@ function readingBlocks(state) {
 function _actScopeLabel(act, state) {
   if (act.thread_id == null) return 'geteilt';
   const t = state.threadById.get(act.thread_id);
-  return `nur Strang «${t?.name || '?'}» [#${act.thread_id}]`;
+  return `nur Strang «${t?.name || '?'}» [thread#${act.thread_id}]`;
 }
 
-function _beatLine(b, state, ideenMarker, descMax) {
+function _beatLine(b, state, { ideenMarker, textMarker, descMax }) {
   const parts = [`[#${b.id}] «${b.titel}»`, b.status === 'im_buch' ? 'im Buch' : 'geplant'];
   if (b.verworfen) parts.push('VERWORFEN');
-  if (b.thread_id != null) parts.push(`Strang «${state.threadById.get(b.thread_id)?.name || '?'}» [#${b.thread_id}]`);
-  if (b.chapter_id) parts.push(`Kapitel «${state.chapterNames.get(b.chapter_id) || b.chapter_name || '?'}» [#${b.chapter_id}]`);
+  if (b.thread_id != null) parts.push(`Strang «${state.threadById.get(b.thread_id)?.name || '?'}» [thread#${b.thread_id}]`);
+  if (b.chapter_id) parts.push(`Kapitel «${state.chapterNames.get(b.chapter_id) || b.chapter_name || '?'}» [chapter#${b.chapter_id}]`);
   if (b.intensitaet) parts.push(`Spannung ${b.intensitaet}`);
   if (b.zeit) parts.push(`Zeit «${b.zeit}»`);
   const figs = [
@@ -109,7 +118,7 @@ function _beatLine(b, state, ideenMarker, descMax) {
   if (figs.length) parts.push(`Figuren: ${figs.join(', ')}`);
   if ((b.locations || []).length) parts.push(`Orte: ${b.locations.map(l => l.name).join(', ')}`);
   if ((b.motifs || []).length) parts.push(`Motive: ${b.motifs.map(m => m.name).join(', ')}`);
-  const lines = [`  - ${parts.join('; ')}`];
+  const lines = [`  - ${parts.join('; ')}${textMarker ? textMarker(b, state.anchorMap, { mitKennung: true }) : ''}`];
   // Beat-Beziehungen (Setup/Payoff, Kausalität), ausgehend und eingehend — ohne
   // sie schlägt der Chat Kanten doppelt vor und sieht hängende Setups nicht. Die
   // eingehenden braucht das Urteil «offenes Setup»: «#12 zahlt-ein #5» steht nur
@@ -135,10 +144,10 @@ function _beatLine(b, state, ideenMarker, descMax) {
  * Beats eines Akts nach Lane (Strang-Reihenfolge, «ohne Strang» zuletzt), dann
  * sort_order — sort_order gilt pro Zelle, Beats verschiedener Lanes haben keine
  * gemeinsame Reihenfolge.
- * @param {object} opts { ideenMarker, descMax (0 = ohne Beschreibung),
+ * @param {object} opts { ideenMarker, textMarker (Stand im Text), descMax (0 = ohne Beschreibung),
  *                        collapseVerworfen (verworfene Beats nur zählen) }
  */
-function boardOutline(state, { ideenMarker = null, descMax = DESC_LEVELS[0], collapseVerworfen = false } = {}) {
+function boardOutline(state, { ideenMarker = null, textMarker = null, descMax = DESC_LEVELS[0], collapseVerworfen = false } = {}) {
   if (!state.acts.length) return '';
   const out = [];
   if (state.threads.length) {
@@ -147,8 +156,9 @@ function boardOutline(state, { ideenMarker = null, descMax = DESC_LEVELS[0], col
       const figur = t.fig_id ? state.figNameById.get(t.fig_id)
         : (t.draft_figure_id ? state.draftNameById.get(t.draft_figure_id) : null);
       const ideen = ideenMarker ? ideenMarker(state.ideasByThread?.get(t.id)) : '';
+      const kapIdeen = ideenMarker ? ideenMarker(state.chapterIdeasByThread?.get(t.id)) : '';
       const own = threadHasOwnActs(state, t.id) ? ', eigene Aktstruktur' : '';
-      out.push(`- [#${t.id}] «${t.name}»${figur ? `, Hauptfigur ${figur}` : ''}${t.chapter_name ? `, Kapitel «${t.chapter_name}»` : ''}${own}${ideen ? ` ${ideen}` : ''}`);
+      out.push(`- [thread#${t.id}] «${t.name}»${figur ? `, Hauptfigur ${figur}` : ''}${t.chapter_name ? `, Kapitel «${t.chapter_name}» [chapter#${t.chapter_id}]` : ''}${own}${ideen ? ` ${ideen}` : ''}${kapIdeen ? ` Ideen am Kapitel: ${kapIdeen}` : ''}`);
     }
     out.push('');
   }
@@ -159,17 +169,17 @@ function boardOutline(state, { ideenMarker = null, descMax = DESC_LEVELS[0], col
       if (bl.threadId == null) out.push('=== GETEILTE AKTE — gemeinsame Lesereihenfolge aller Stränge ohne eigene Akte ===');
       else {
         const name = state.threadById.get(bl.threadId)?.name || `#${bl.threadId}`;
-        out.push(`=== STRANG «${name}» [#${bl.threadId}] — EIGENE AKTSTRUKTUR, eigene Lesereihenfolge ===`);
+        out.push(`=== STRANG «${name}» [thread#${bl.threadId}] — EIGENE AKTSTRUKTUR, eigene Lesereihenfolge ===`);
       }
     }
     for (const a of bl.acts) {
-      out.push(`AKT [#${a.id}] «${a.name}» (${_actScopeLabel(a, state)}${a.archiviert ? ', archiviert' : ''})`);
+      out.push(`AKT [act#${a.id}] «${a.name}» (${_actScopeLabel(a, state)}${a.archiviert ? ', archiviert' : ''})`);
       const all = state.beats
         .filter(b => b.act_id === a.id)
         .sort((x, y) => (laneRank(x.thread_id) - laneRank(y.thread_id)) || (x.sort_order - y.sort_order) || (x.id - y.id));
       const shown = collapseVerworfen ? all.filter(b => !b.verworfen) : all;
       if (!all.length) out.push('  (keine Beats)');
-      for (const b of shown) out.push(_beatLine(b, state, ideenMarker, descMax));
+      for (const b of shown) out.push(_beatLine(b, state, { ideenMarker, textMarker, descMax }));
       const hidden = all.length - shown.length;
       if (hidden) out.push(`  (+ ${hidden} verworfene${hidden === 1 ? 'r' : ''} Beat${hidden === 1 ? '' : 's'}, hier nicht aufgeführt)`);
     }
@@ -182,10 +192,10 @@ function boardOutline(state, { ideenMarker = null, descMax = DESC_LEVELS[0], col
  * ab Stufe 2 verworfene Beats nur gezählt; reicht auch das nicht, harter Schnitt
  * mit Hinweis. → { text, trimmed } — `trimmed` steuert den Hinweis im Prompt.
  */
-function fitBoardOutline(state, { ideenMarker = null, budgetChars = Infinity } = {}) {
+function fitBoardOutline(state, { ideenMarker = null, textMarker = null, budgetChars = Infinity } = {}) {
   let text = '';
   for (let i = 0; i < DESC_LEVELS.length; i++) {
-    text = boardOutline(state, { ideenMarker, descMax: DESC_LEVELS[i], collapseVerworfen: i > 0 });
+    text = boardOutline(state, { ideenMarker, textMarker: DESC_LEVELS[i] ? textMarker : null, descMax: DESC_LEVELS[i], collapseVerworfen: i > 0 });
     if (text.length <= budgetChars) return { text, trimmed: i > 0 };
   }
   const cut = text.slice(0, Math.max(0, budgetChars));
@@ -237,6 +247,7 @@ const PROPOSAL_TYPE_LABEL = {
   thread_create: 'neuer Strang', thread_update: 'Strang ändern',
   relation_create: 'Beat-Beziehung',
   idee_create: 'Idee (Pendenz)',
+  link_create: 'Idee mit Beat verknüpfen',
 };
 
 /** Anzeige-Titel eines gespeicherten Vorschlags (für Gedächtnis-Block + Logs). */
@@ -250,6 +261,7 @@ function proposalLabel(p) {
   if (p.type === 'thread_update') return p.fields?.name || p.labels?.thread || '';
   if (p.type === 'relation_create') return `${p.labels?.from || '?'} ${p.typ} ${p.labels?.to || '?'}`;
   if (p.type === 'idee_create') return `${p.fields?.content || ''}${p.labels?.anchor ? ` (an «${p.labels.anchor}»)` : ''}`;
+  if (p.type === 'link_create') return `${p.labels?.idee || '?'} ↔ ${p.labels?.target || '?'}`;
   return '';
 }
 
@@ -281,7 +293,12 @@ function sessionPlotProposalMemory(sessionId, state = null) {
   });
 }
 
+/** Verworfene Neu-Vorschläge früherer Plot-Gespräche zu diesem Buch. */
+function earlierPlotDiscards(session, userEmail) {
+  return earlierDiscardedProposals(session, userEmail, { kind: 'plot', label: proposalLabel, typeLabels: PROPOSAL_TYPE_LABEL });
+}
+
 module.exports = {
   loadBoardState, boardOutline, fitBoardOutline, figurenOutline, katalogOutline, katalogTrimmed, readingBlocks, threadHasOwnActs,
-  sessionPlotProposalMemory, proposalLabel, proposalState, PROPOSAL_TYPE_LABEL,
+  sessionPlotProposalMemory, earlierPlotDiscards, proposalLabel, proposalState, PROPOSAL_TYPE_LABEL,
 };

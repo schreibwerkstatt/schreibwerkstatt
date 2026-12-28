@@ -275,14 +275,26 @@ router.post('/relations', jsonBody, (req, res) => {
   res.json({ id, from_motif_id: fromId, to_motif_id: toId, typ });
 });
 
-// Typ einer Beziehung ändern (statt löschen + neu anlegen). 409, wenn das Paar
-// den Zieltyp schon trägt.
+// Typ ODER Richtung einer Beziehung ändern (statt löschen + neu anlegen). Richtung:
+// `from_motif_id`/`to_motif_id` = die gewünschten Enden, nur dasselbe Paar ist erlaubt
+// (umhängen ist kein Fall); schon so gerichtet = nichts zu tun. 409, wenn es die
+// Ziel-Kante schon gibt.
 router.patch('/relations/:id', jsonBody, (req, res) => {
   const typ = _str(req.body?.typ, MAX_TYP);
-  if (!typ) return res.status(400).json({ error_code: 'TYP_REQ' });
+  const from = toIntId(req.body?.from_motif_id);
+  const to = toIntId(req.body?.to_motif_id);
+  if (!typ && !(from && to)) return res.status(400).json({ error_code: 'TYP_REQ' });
   const owner = _loadOwned(req, res, motifsDb.getRelationOwner, 'RELATION_NOT_FOUND');
   if (!owner) return;
   const id = toIntId(req.params.id);
+  if (!typ) {
+    const same = owner.from_motif_id === from && owner.to_motif_id === to;
+    const swapped = owner.from_motif_id === to && owner.to_motif_id === from;
+    if (!same && !swapped) return res.status(400).json({ error_code: 'RELATION_PAIR_MISMATCH' });
+    if (swapped && !motifsDb.reverseRelation(id)) return res.status(409).json({ error_code: 'RELATION_EXISTS' });
+    logger.info(`[motiv] relation reverse id=${id} book=${owner.book_id}`);
+    return res.json({ id, from_motif_id: from, to_motif_id: to });
+  }
   if (!motifsDb.updateRelationTyp(id, typ)) return res.status(409).json({ error_code: 'RELATION_EXISTS' });
   logger.info(`[motiv] relation update id=${id} book=${owner.book_id}`);
   res.json({ id, typ });

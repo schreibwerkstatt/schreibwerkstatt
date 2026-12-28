@@ -183,7 +183,7 @@
         <button type="button" class="text-link" @click="setUiMode('expert')" x-text="$app.t('pdfExport.mode.showExpert')"></button>
       </p>
       <!-- Tabs (DESIGN.md .tabs / Alpine.data('tabs')) -->
-      <div class="tabs tabs--scrollable export-tabs" x-bind="tablist">
+      <div class="tabs tabs--scrollable export-tabs" x-bind="tablist" :aria-label="$app.t('pdfExport.title')">
         <template x-for="tab in tabs" :key="tab">
           <button class="tabs-btn"
                   x-show="tabVisible(tab)"

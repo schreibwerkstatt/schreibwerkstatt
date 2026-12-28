@@ -17,6 +17,7 @@ const CASES = [
   { name: 'DOCX-Export',         view: '#book/{id}/docx',          tab: 'structure', def: 'layout',     sel: '.card--docxexport',     field: 'activeTab' },
   { name: 'Wortschatz',          view: '#book/{id}/wortschatz',    tab: 'phrases',   def: 'terms',      sel: '.card--wortschatz',     field: 'wortschatzTab' },
   { name: 'Motiv-Werkstatt',     view: '#book/{id}/motiv',         tab: 'outline',   def: 'graph',      sel: '.card--motiv',          field: 'motivView' },
+  { name: 'Plot-Werkstatt',      view: '#book/{id}/plot',          tab: 'checks',    def: 'board',      sel: '.card--plot',           field: 'plotView' },
   { name: 'Meine Bücher',        view: '#meine-buecher',           tab: 'fertig',    def: 'aktiv',      sel: '.card--mybooks',        field: 'myBooksTab' },
   { name: 'Admin-Nutzer',        view: '#admin/users',             tab: 'invites',   def: 'users',      sel: '.card--admin-users',    field: 'adminUsersTab' },
   { name: 'Admin-Einstellungen', view: '#admin/settings',          tab: 'smtp',      def: 'auth',       sel: '.card--admin-settings', field: 'adminSettingsTab' },

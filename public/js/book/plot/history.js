@@ -14,6 +14,8 @@
 //   { kind: 'thread-fields', id, before: {...}, after: {...} }
 //   { kind: 'thread-order',  before: [threadIds], after: [threadIds] }
 //   { kind: 'create-beat' | 'create-act' | 'create-thread' | 'create-relation', id }
+//   { kind: 'relation-fields', id, before, after } — Typ/Richtung (book/plot/relations.js)
+//   { kind: 'delete-relation', id, snapshot }      — Beziehung löschen (ebenda)
 //   { kind: 'delete-beat',   id, snapshot }  — Beat-Löschen (book/plot/beat-restore.js)
 //
 // Sonderfall create: Undo löscht das frisch Erzeugte. Danach verwirft der Kern
@@ -26,7 +28,7 @@
 // Platzierung, Beziehungen, Ideen-Verknüpfungen) und schreibt die neue ID per
 // `_remapHistory` in alle Records um; das Redo löscht ihn wieder.
 //
-// Akt-/Strang-Löschen, Beziehung-Löschen, Fork/Unfork und jeder Board-Reload
+// Akt-/Strang-Löschen, Fork/Unfork und jeder Board-Reload
 // rufen `_clearHistory()`: ein Akt kaskadiert all seine Beats samt Kanten (ein
 // Snapshot müsste das halbe Board tragen und beim Wiederanlegen jede Beat-ID
 // umschreiben), Fork remappt act_id über viele Beats, ein Reload kann fremde
@@ -143,6 +145,8 @@ export const historyMethods = {
     if (rec.kind === 'create-act')     return this._hUndoCreateAct(rec.id);
     if (rec.kind === 'create-thread')  return this._hUndoCreateThread(rec.id);
     if (rec.kind === 'create-relation') return this._hDeleteRelation(rec.id);
+    if (rec.kind === 'relation-fields') return this._hPatchRelation(rec.id, rec.before);
+    if (rec.kind === 'delete-relation') return this._hRestoreRelation(rec);
     if (rec.kind === 'delete-beat')    return this._hRestoreBeat(rec);
     return false;
   },
@@ -151,6 +155,8 @@ export const historyMethods = {
   // Redo-Stack leer (neue ID beim Wiederanlegen), ein Redo kann nie anliegen.
   async _applyForward(rec) {
     if (rec.kind === 'delete-beat')   return this._hRedeleteBeat(rec);
+    if (rec.kind === 'relation-fields') return this._hPatchRelation(rec.id, rec.after);
+    if (rec.kind === 'delete-relation') return this._hDeleteRelation(rec.id);
     if (rec.kind === 'beat-place')    return this._hApplyPlacements(rec.after);
     if (rec.kind === 'beat-fields')   return this._hPatchBeat(rec.id, rec.after);
     if (rec.kind === 'beat-fields-batch') return (await this._hPatchBeats(rec.items.map(i => ({ id: i.id, fields: i.after })))).length === rec.items.length;
@@ -409,22 +415,6 @@ export const historyMethods = {
     } catch (e) {
       if (!g.ok()) return false;
       this.errorMessage = this._plotErrorText(e, 'plot.error.delete');
-      return false;
-    }
-  },
-
-  async _hDeleteRelation(id) {
-    const g = this._mutationScope();
-    try {
-      await fetchJson(`/plot/beat-relations/${id}`, { method: 'DELETE' });
-      if (!g.ok()) return false;
-      this.relations = (this.relations || []).filter(r => r.id !== id);
-      this._memos = {};
-      this.errorMessage = '';
-      return true;
-    } catch (e) {
-      if (!g.ok()) return false;
-      this.errorMessage = this._plotErrorText(e, 'plot.relation.error');
       return false;
     }
   },

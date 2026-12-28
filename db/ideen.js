@@ -210,6 +210,38 @@ function ideaLinksByTarget(targetKind, bookId, userEmail) {
 }
 
 /**
+ * Ideen an den Kapiteln eines Teilbaums: Map Wurzel-Kapitel → [{ idea_id, content,
+ * status }], neueste zuerst. Zaehlt Kapitel-Ideen samt Unterkapiteln; Ideen an
+ * einem Abschnitt nur, wenn er der einzige seines Kapitels ist (dort IST der
+ * Abschnitt der Kapitel-Anker, lib/idee-anchor.js). Nur die Ideen von `userEmail`.
+ */
+function ideasByChapterTree(chapterIds, bookId, userEmail) {
+  const out = new Map();
+  const ids = [...new Set((chapterIds || []).filter(id => id != null))];
+  if (!ids.length || !userEmail) return out;
+  const rows = db.prepare(`
+    WITH RECURSIVE tree(root_id, chapter_id) AS (
+      SELECT chapter_id, chapter_id FROM chapters WHERE book_id = ? AND chapter_id IN (${qMarks(ids)})
+      UNION
+      SELECT t.root_id, c.chapter_id FROM chapters c JOIN tree t ON c.parent_chapter_id = t.chapter_id
+    )
+    SELECT t.root_id, i.id AS idea_id, i.content, i.status
+      FROM ideen i
+      LEFT JOIN pages p ON p.page_id = i.page_id
+      JOIN tree t ON t.chapter_id = COALESCE(i.chapter_id, p.chapter_id)
+     WHERE i.book_id = ? AND i.user_email = ?
+       AND (i.page_id IS NULL
+            OR (SELECT COUNT(*) FROM pages q WHERE q.chapter_id = p.chapter_id) = 1)
+     ORDER BY i.created_at DESC, i.id DESC
+  `).all(bookId, ...ids, bookId, userEmail);
+  for (const r of rows) {
+    if (!out.has(r.root_id)) out.set(r.root_id, []);
+    out.get(r.root_id).push({ idea_id: r.idea_id, content: r.content, status: normalizeIdeeStatus(r.status) });
+  }
+  return out;
+}
+
+/**
  * Ideen-Anrisse an eine bereits geladene Liste haengen (`rows[i].ideas`).
  * Der eine Griff, den Recherche-Karte, Beat-Board und Motiv-Werkstatt teilen —
  * sonst schriebe jede Gegenseite ihre eigene Gruppierung.
@@ -521,6 +553,7 @@ module.exports = {
   addIdeaLink,
   removeIdeaLink,
   ideaLinksByTarget,
+  ideasByChapterTree,
   listIdeaLinkTargets,
   attachIdeasTo,
 };

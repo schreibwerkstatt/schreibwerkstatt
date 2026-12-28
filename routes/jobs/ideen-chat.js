@@ -18,7 +18,7 @@ const { makeProposalChatJob } = require('./proposal-chat');
 const { splitOutlineBudget } = require('./proposal-chat-shared');
 const { executeIdeenChatTool, PROPOSE_TOOLS } = require('./ideen-chat-tools');
 const {
-  loadIdeenState, fitIdeenOutline, gliederungOutline, targetsOutline, sessionIdeenProposalMemory,
+  loadIdeenState, fitIdeenOutline, gliederungOutline, targetsOutline, sessionIdeenProposalMemory, earlierIdeenDiscards,
 } = require('./ideen-chat-context');
 
 /**
@@ -29,7 +29,7 @@ const {
  */
 async function ideenChatContext(session, userEmail, { outlineBudgetChars = Infinity } = {}) {
   const p = await getPrompts(userEmail);
-  const { buildIdeenProposalMemoryBlock } = p;
+  const { buildIdeenProposalMemoryBlock, buildEarlierDiscardedBlock } = p;
   const tree = await loadOrderedBookContents(session.book_id, { includeExcluded: true });
   const state = loadIdeenState(session.book_id, userEmail, tree);
   const settings = getBookSettings(session.book_id, userEmail);
@@ -44,7 +44,10 @@ async function ideenChatContext(session, userEmail, { outlineBudgetChars = Infin
     gliederungOutline: gliederung,
     targetsOutline: targetsOutline(state),
     stages: state.stages,
-    proposalMemory: buildIdeenProposalMemoryBlock(sessionIdeenProposalMemory(session.id, state)),
+    proposalMemory: [
+      buildIdeenProposalMemoryBlock(sessionIdeenProposalMemory(session.id, state)),
+      buildEarlierDiscardedBlock(earlierIdeenDiscards(session, userEmail)),
+    ].filter(Boolean).join('\n\n'),
     toolCtx: {
       bookId: session.book_id, sessionId: session.id, userEmail,
       tree, _ideen: state,

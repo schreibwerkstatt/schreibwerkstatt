@@ -9,19 +9,11 @@
      @semantic-feedback-changed="onSemanticFeedbackChanged($event)"
      role="tabpanel" id="buchlandkarte-panel-redundanz" aria-labelledby="buchlandkarte-tab-redundanz">
   <div class="buchlandkarte-toolbar" x-show="redundanzAvailable && redundanzHasIndex">
-    <div class="tabs redundanz-threshold">
-      <button :aria-pressed="redundanzThreshold === 'strict'" type="button" class="tabs-btn"
-              :class="{ 'tabs-btn--active': redundanzThreshold === 'strict' }"
-              @click="setRedundanzThreshold('strict')"
-              x-text="$app.t('redundanz.threshold.strict')"></button>
-      <button :aria-pressed="redundanzThreshold === 'medium'" type="button" class="tabs-btn"
-              :class="{ 'tabs-btn--active': redundanzThreshold === 'medium' }"
-              @click="setRedundanzThreshold('medium')"
-              x-text="$app.t('redundanz.threshold.medium')"></button>
-      <button :aria-pressed="redundanzThreshold === 'loose'" type="button" class="tabs-btn"
-              :class="{ 'tabs-btn--active': redundanzThreshold === 'loose' }"
-              @click="setRedundanzThreshold('loose')"
-              x-text="$app.t('redundanz.threshold.loose')"></button>
+    <div class="tabs redundanz-threshold" :aria-label="$app.t('redundanz.threshold.label')"
+         x-tab-row.filter="{ value: redundanzThreshold, set: v => setRedundanzThreshold(v) }">
+      <button type="button" class="tabs-btn" data-tab="strict" x-text="$app.t('redundanz.threshold.strict')"></button>
+      <button type="button" class="tabs-btn" data-tab="medium" x-text="$app.t('redundanz.threshold.medium')"></button>
+      <button type="button" class="tabs-btn" data-tab="loose" x-text="$app.t('redundanz.threshold.loose')"></button>
     </div>
     <button type="button" class="primary" data-label-ok
             :disabled="redundanzLoading || redundanzIndexing"

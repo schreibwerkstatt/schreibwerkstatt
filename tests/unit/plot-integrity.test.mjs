@@ -363,7 +363,8 @@ test('_anchorBeat: restrictTo geht an die Suche, Treffer ausserhalb des Figuren-
     const beat = { id: 1, titel: 'Banklehre', beschreibung: '', status: 'im_buch' };
     const restrictTo = { page: [11], scene: [5] };
     const rows = await _anchorBeat(1, beat, true, () => undefined, 0.45, { promote: false, restrictTo });
-    assert.deepEqual(seen, restrictTo);
+    // Inhaltsangaben (nur für die Reihenfolge) im selben Seiten-Scope.
+    assert.deepEqual(seen, { ...restrictTo, summary: [11] });
     assert.deepEqual(rows.map(r => r.pageId ?? r.sceneId).sort(), [11, 5].sort());
   } finally {
     retrieval.semanticQuery = orig;
@@ -423,7 +424,7 @@ test('_anchorBeat: Promotion braucht zusätzlich den Rerank-Wert; ohne Rerank-We
     assert.deepEqual(promo.map(r => r.pageId), [2, 3]);
     // Bestätigung (im_buch) kennt kein Rerank-Tor — echte Belege liegen dort auch bei 0.01–0.05.
     const confirm = await _anchorBeat(1, { ...beat, status: 'im_buch' }, true, () => undefined, 0.45, { promote: false, rerankFloor: 0.7 });
-    assert.deepEqual(confirm.map(r => r.pageId), [1, 2, 3]);
+    assert.deepEqual(confirm.map(r => r.pageId), [2, 1, 3], 'alle, bester Beleg zuerst');
   } finally {
     retrieval.semanticQuery = orig;
     delete require.cache[require.resolve('../../routes/jobs/beat-anchor')];

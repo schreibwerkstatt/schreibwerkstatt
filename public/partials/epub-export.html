@@ -58,7 +58,7 @@
   <!-- Tabs (DESIGN.md .tabs / Alpine.data('tabs')) -->
   <div x-data="tabs(['typography','structure','metadata'])"
        x-modelable="value" x-model="activeTab">
-  <div class="tabs tabs--scrollable export-tabs" x-bind="tablist">
+  <div class="tabs tabs--scrollable export-tabs" x-bind="tablist" :aria-label="$app.t('epubExport.title')">
     <template x-for="tab in tabs" :key="tab">
       <button class="tabs-btn"
               x-bind="tabBtn(tab)"
@@ -182,6 +182,7 @@
               <span class="chip">
                 <span x-text="chip.label"></span>
                 <button type="button" class="chip-remove"
+                        :data-tip="$app.t('common.remove')"
                         :aria-label="$app.t('common.remove')"
                         @click="removeUnnumberedChapter(chip.id)"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
               </span>

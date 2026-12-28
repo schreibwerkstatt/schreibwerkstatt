@@ -65,10 +65,10 @@ test('Wortschatz: Scan laeuft, alle Reiter rendern mit Daten', async ({ page }) 
 
   // Reiter 5 + 6: Kapitel-Band und Figuren-Idiolekt rendern (Figuren darf leer sein —
   // dann steht der Hinweis mit der Mindestmenge da, keine leere Tabelle).
-  await card.getByRole('tab', { name: /^Kapitel \(/ }).click();
+  await card.getByRole('tab', { name: /^Kapitel \d/ }).click();
   const chapterRows = card.locator('div[x-show="wortschatzTab === \'chapters\'"] tbody tr');
   await expect.poll(() => chapterRows.count()).toBeGreaterThan(0);
-  await card.getByRole('tab', { name: /^Figuren \(/ }).click();
+  await card.getByRole('tab', { name: /^Figuren \d/ }).click();
   const figPane = card.locator('div[x-show="wortschatzTab === \'figures\'"]');
   await expect(figPane).toBeVisible();
   await expect.poll(async () => (await figPane.locator('tbody tr').count())

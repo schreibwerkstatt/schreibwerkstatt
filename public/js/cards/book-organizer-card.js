@@ -84,6 +84,7 @@ export function registerBookOrganizerCard() {
       this._lifecycle = setupCardLifecycle(this, {
         name: 'bookOrganizer',
         showFlag: 'showBookOrganizerCard',
+        filterUsage: [{ scope: 'bookOrganizer', defaults: { organizerSearch: '', hideSummaries: false } }],
         onShow: async () => {
           await loadSortable();
           await this._rerender();

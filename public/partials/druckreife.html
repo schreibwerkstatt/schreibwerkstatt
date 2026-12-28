@@ -11,10 +11,10 @@
     </div>
     <!-- Prüfziel: Export (PDF/EPUB/Word) oder Einreichung (Agentur, Verlag). -->
     <div class="card-actions">
-      <div class="tabs" role="group" :aria-label="$app.t('druckreife.target.label')">
+      <div class="tabs" :aria-label="$app.t('druckreife.target.label')"
+           x-tab-row.filter="{ value: drTarget(), set: v => drSetTarget(v) }">
         <template x-for="o in drTargetOptions()" :key="o.value">
-          <button type="button" class="tabs-btn" :class="{ 'tabs-btn--active': drTarget() === o.value }"
-                  :aria-pressed="drTarget() === o.value" @click="drSetTarget(o.value)" x-text="o.label"></button>
+          <button type="button" class="tabs-btn" :data-tab="o.value" x-text="o.label"></button>
         </template>
       </div>
     </div>

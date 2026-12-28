@@ -363,7 +363,7 @@ ${journal
       aktiv('amtsdeutsch')          && _buildAmtsdeutschBlock(),
       figurenkonsistenzBlock,
       schauplatzkonsistenzBlock,
-      aktiv('weltfakt') && weltfakten.length > 0 && _buildWeltfaktBlock(),
+      aktiv('weltfakt') && weltfakten.length > 0 && _buildWeltfaktBlock(weltfakten),
       aktiv('soziolekt') && soziolekte.length > 0 && _buildSoziolektBlock(),
     ].filter(Boolean).join('\n') + '\n';
   const weltBlock = _isLocal ? '' : (aktiv('weltfakt') ? _buildWeltfaktenContextBlock(weltfakten) : '')

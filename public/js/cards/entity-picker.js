@@ -28,8 +28,8 @@
 //        x-modelable="value" x-model="linkPickerTargetId"></div>
 //
 //   <!-- frei: Optionen kommen aus einem Thunk (Mapping im Karten-Scope) -->
-//   <div x-data="entityPicker({ entity: 'custom', items: () => tensionFigurOptions() })"
-//        x-modelable="value" x-model="tensionFocusFigur"></div>
+//   <div x-data="entityPicker({ entity: 'custom', items: () => meineOptionen() })"
+//        x-modelable="value" x-model="meineAuswahl"></div>
 //
 // Entity-Quellen:
 //   chapter   — Kapitel aus $store.nav.tree                       (global)

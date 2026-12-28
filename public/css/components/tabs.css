@@ -9,24 +9,19 @@
    der Platzmangel entsteht: eine schmale Karte, ein Header-Flex-Item oder ein
    Tablet-Viewport schneiden die hinteren Tabs sonst unerreichbar ab.
 
-   Markup (a11y-Soll: role="tablist" + role="tab" + aria-selected):
-     <div class="tabs" role="tablist">
-       <button class="tabs-btn" role="tab"
-               :class="{ 'tabs-btn--active': mode === 'a' }"
-               :aria-selected="mode === 'a'">A</button>
-       <button class="tabs-btn" role="tab" :aria-selected="mode === 'b'">B</button>
-     </div>
+   Zustand, ARIA, Tastatur und Mitscrollen kommen aus `x-tab-row`
+   (public/js/tab-row.js) bzw. `Alpine.data('tabs')`; Markup: DESIGN.md
+   «Tabs / Modus-Toggle».
 
-   Look: bordered Wrapper (eckig, radius-sm) mit dezenten Trennstrichen pro
-   Button. Active markiert via Akzentfarbe + 2px-Underline, der animiert
-   (scaleX 0→1). Hover zeigt 1px gedämpfte Vorschau-Linie. aria-selected ist
-   additiver a11y-Hook parallel zur Klasse.
+   Look: Wrapper mit Rahmen (eckig, radius-none) und Trennstrichen zwischen den
+   Knöpfen. Aktiv = Akzentfarbe + 2px-Underline, die einläuft (scaleX 0→1);
+   Hover zeigt eine 1px-Vorschau-Linie.
 
    Warum keine Container-Queries: `container-type: inline-size` auf einem
    `display: inline-flex` setzt Inline-Size-Containment, was content-basiertes
    Sizing unterdrückt — der Wrapper collapsed dann auf 0 Breite. Wenn
-   karten-spezifische Compactness nötig wird, lokale Class auf das passende
-   .tabs-Element setzen (z.B. .pdfx-tabs in pdf-export.css).
+   karten-spezifische Compactness nötig wird, eine lokale Klasse neben `.tabs`
+   setzen.
 */
 @layer components {
   .tabs {
@@ -167,15 +162,14 @@
   }
 
   /* Fullwidth-Variante: Tabs füllen Container, jeder Button gleich breit.
-     Verwendung: Modus-Toggle in Karten mit fester schmaler Spalte (Figuren-Graph,
-     wo 3 Modi gleichberechtigt sind). */
+     Verwendung: gleichberechtigte Ansichten einer Karte (Figuren). */
   .tabs--fullwidth {
     display: flex;
     width: 100%;
   }
   .tabs--fullwidth .tabs-btn {
     flex: 1;
-    text-align: center;
+    justify-content: center;
   }
 
   /* Senkrechte Reiterleiste (`.tabs--rail` an der Reihe, `.tabs-rail-layout`

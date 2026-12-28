@@ -67,11 +67,12 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Durchsicht der Zeitvorschläge (plot-zeit-review.html). Das collapsible-Panel
-     bleibt ungestylt; Layout sitzt am Kind .plot-zeit-review-body. */
-  .plot-zeit-review { margin-bottom: var(--space-sm); }
-  .plot-zeit-review-body { padding-top: var(--space-xs); }
-  .plot-zeit-review-body .card-hint { margin: 0 0 var(--space-xs); }
+  /* Kasten «Zeit» im Reiter Prüfen (plot-zeit-review.html): Messung + Vorschläge. Das
+     collapsible-Panel bleibt ungestylt, Layout sitzt an den Abschnitten darin; der
+     Kasten ist .plot-fold (widgets.css). */
+  .plot-zeit-section { padding: var(--space-xs) 0; }
+  .plot-zeit-section > .card-hint { margin: var(--space-2xs) 0 var(--space-xs); }
+  .plot-zeit-section-head { display: flex; align-items: center; gap: var(--space-xs); }
   .plot-zeit-review-row {
     display: grid;
     grid-template-columns: minmax(7rem, max-content) 1fr;

@@ -15,9 +15,14 @@ import { ideenBacklinkMethods } from '../book/ideen-backlinks.js';
 import { plotChatMethods, plotChatState } from '../chat/plot-chat.js';
 import { plotBoardUiState } from '../book/plot/board-ui.js';
 import { konfliktActionState } from '../book/plot/konflikt-actions.js';
+import { abgleichState } from '../book/plot/abgleich.js';
+import { candidatesState } from '../book/plot/candidates.js';
+import { plotLinksState } from '../book/plot/links.js';
+import { CARD_REQUEST } from './card-request.js';
 import { actionMenuState, actionMenuMethods } from '../action-menu.js';
 
 const HIDE_IM_BUCH_PREF_KEY = 'plotHideImBuch';
+const HIDE_VERWORFEN_PREF_KEY = 'plotHideVerworfen';
 const SHOW_ARCHIVED_PREF_KEY = 'plotShowArchived';
 
 // Filterleiste pro Buch im localStorage (siehe public/js/filter-persist.js).
@@ -89,6 +94,10 @@ export function registerPlotCard() {
     // applyDraftFigureFilter plotFilters komplett neu zu.
     plotHideImBuch: false,
 
+    // Verworfene Beats ganz ausblenden (im flachen Board samt «N verworfen»-Zeile,
+    // im Grid die durchgestrichenen Karten). Gewohnheit pro User wie plotHideImBuch.
+    plotHideVerworfen: false,
+
     // Archivierte Akte einblenden. Ein archivierter Akt ist abgeschlossen (Beats
     // eingearbeitet) und verlässt die Board-Spalten — dieser Schalter holt ihn
     // zurück ins Bild (zum Nachlesen oder Wiederaufnehmen). Wie plotHideImBuch
@@ -137,11 +146,6 @@ export function registerPlotCard() {
 
     // Eingeklappte „verworfen"-Beats pro Akt ({ [actId]: true }).
     verworfenOpen: {},
-
-    // Spannungsbogen-Figur-Fokus (Feature: Figurenbogen über die Kurve). Encodierter
-    // Wert `c:<figId>` (Katalog) bzw. `w:<draftId>` (Werkstatt), '' = kein Fokus.
-    // Hebt die Beats dieser Figur auf der Kurve hervor (Rest gedämpft).
-    tensionFocusFigur: '',
 
     // Native-Fullscreen-Status (gespiegelt vom fullscreenchange-Listener) — mehr
     // horizontaler Platz fürs Akt-Board. Toggle in plotMethods.togglePlotFullscreen.
@@ -240,6 +244,13 @@ export function registerPlotCard() {
     ...plotBoardUiState(),
     ...konfliktActionState(),
 
+    // Reiter «Verknüpfungen»: aktiver Reiter, Pfeile, laufendes Verknüpfen.
+    ...plotLinksState(),
+
+    // «Plan gegen Text»: laufender Job, Liste offen/zu (book/plot/abgleich.js).
+    ...abgleichState(),
+    ...candidatesState(),
+
     init() {
       // „im Buch ausblenden" ist eine Arbeitsgewohnheit, kein Buch-Datum —
       // darum User-Pref (buch-unabhängig), nicht FILTER_SCOPES (die tragen
@@ -247,6 +258,7 @@ export function registerPlotCard() {
       // der Karte). Muster wie bookStatsMetric.
       const email = Alpine.store('session').currentUser?.email;
       this.plotHideImBuch = getUserPref(email, HIDE_IM_BUCH_PREF_KEY, false) === true;
+      this.plotHideVerworfen = getUserPref(email, HIDE_VERWORFEN_PREF_KEY, false) === true;
       this.plotShowArchived = getUserPref(email, SHOW_ARCHIVED_PREF_KEY, false) === true;
       this.$watch('plotShowArchived', (v) => {
         setUserPref(Alpine.store('session').currentUser?.email, SHOW_ARCHIVED_PREF_KEY, v);
@@ -257,11 +269,15 @@ export function registerPlotCard() {
       });
       this.$watch('plotHideImBuch', (v) => {
         setUserPref(Alpine.store('session').currentUser?.email, HIDE_IM_BUCH_PREF_KEY, v);
-        // Widerspruchsfreie Leiste: „nur im Buch" + „im Buch ausblenden" ergäbe
-        // eine garantiert leere Sackgasse. Die Status-Combobox blendet die
-        // Option aus (plot.html), hier fällt die schon getroffene Wahl weg.
-        if (v && this.plotFilters.status === 'im_buch') this.plotFilters.status = '';
+        this._dropHiddenStatusFilter();
       });
+      this.$watch('plotHideVerworfen', (v) => {
+        setUserPref(Alpine.store('session').currentUser?.email, HIDE_VERWORFEN_PREF_KEY, v);
+        this._dropHiddenStatusFilter();
+      });
+      // Auch beim Laden: der Status-Filter kommt pro Buch aus dem localStorage,
+      // die Ausblend-Schalter gelten über alle Bücher.
+      this.$watch('plotFilters.status', () => this._dropHiddenStatusFilter());
 
       this._initPlotBoardUi();
 
@@ -275,6 +291,10 @@ export function registerPlotCard() {
         // loadBoard / $watch) bindet die Beat-Zellen, sobald window.Sortable da ist.
         onShow: async () => { await loadSortable(); await this.loadBoard(); },
         filterScopes: PLOT_FILTER_SCOPES,
+        filterUsage: [{ scope: 'plotFilters', defaults: {
+          plotHideImBuch: false, plotHideVerworfen: false, plotShowArchived: false, plotDensity: 'normal', konfliktTypFilter: '',
+        } }],
+        tabRequest: { key: CARD_REQUEST.PLOT_TAB, apply: (view) => this.setPlotView(view), current: () => this.plotView },
         onBookChanged: () => {
           this._destroySortables();
           this.resetPlot();
@@ -352,6 +372,7 @@ export function registerPlotCard() {
 
     destroy() {
       this.closeActionMenu();
+      this.cancelLink();
       this._clearJobs();
       this.resetPlotChat();
       this._destroySortables();

@@ -19,6 +19,7 @@ import { selectedBookId } from './book-guard.js';
 import { stashNeedsNotebook } from '../ablage/ablage-text.js';
 import { actionMenuState, actionMenuMethods } from '../action-menu.js';
 import { EVT } from '../events.js';
+import { watchFilterUsage } from '../filter-usage.js';
 
 const HOSTS = {
   notebook: {
@@ -60,6 +61,7 @@ export function registerAblageCard() {
 
     init() {
       this._abortCtrl = new AbortController();
+      watchFilterUsage(this, this, [{ scope: 'ablage', defaults: { ablageQuery: '' } }]);
       this._ablageListen(this._abortCtrl.signal);
       if (this.host === 'notebook') this._ablageListenPaste(this.$el, this._abortCtrl.signal);
     },

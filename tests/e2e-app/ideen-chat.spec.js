@@ -102,15 +102,32 @@ test('Ideen-Chat: Ort, Stufe mit Beleg und neue Idee einzeln übernehmen', async
 
   // ── Verknüpfung mit idee_ref: blockiert, bis die neue Idee übernommen ist ─
   await expect(applyBtn(3)).toBeDisabled();
-  // Ein Suchfilter, der die neue Idee nicht trifft, darf sie nicht verstecken.
+  // Ein Suchfilter, der die neue Idee nicht trifft, bleibt stehen; die Karte sagt es.
   await boardData(page, 'd.query = "Pendenz";');
   await applyBtn(2).click();
   await expect(cards.nth(2).locator('.chat-vorschlag-label')).toHaveText('Übernommen');
   await expect(applyBtn(3)).toBeEnabled();
 
-  // Sofort sichtbar: die neue Idee steht ohne Reload als Karte auf dem Board.
+  await expect(cards.nth(2).locator('.chat-vorschlag-note')).toContainText('ausgeblendet');
+  expect(await boardData(page, 'return d.query;')).toBe('Pendenz');
+
+  // «Im Board zeigen» räumt den Filter ab: die neue Idee steht ohne Reload da.
+  await cards.nth(2).getByRole('button', { name: 'Im Board zeigen' }).click();
   await expect(page.locator(`${CARD} [data-idee-card-id]`, { hasText: 'Chat-Test: neue Idee' })).toBeVisible();
   expect(await boardData(page, 'return d.query;')).toBe('');
+  await expect(cards.nth(2).locator('.chat-vorschlag-note')).toHaveCount(0);
+
+  // Offener Entwurf: der echte Klick auf Übernehmen speichert ihn genau einmal.
+  await boardData(page, `d.ideenChatMessages = [...d.ideenChatMessages, { id: 987656, role: 'assistant', content: 'Noch eine.', context_info: { mode: 'ideen', proposals: [
+    { type: 'idee_create', ref: 1, fields: { content: 'Chat-Test: zweite Idee' }, labels: {} }] } }];`);
+  await boardData(page, 'd.startEdit(d.ideen.find(i => i.id === a)); d.editingDraft = "Chat-Test: Entwurf bleibt";', made.bookIdee);
+  let patches = 0;
+  page.on('request', (r) => { if (r.method() === 'PATCH' && r.url().endsWith(`/ideen/${made.bookIdee}`)) patches += 1; });
+  await applyBtn(4).click();
+  await expect(cards.nth(4).locator('.chat-vorschlag-label')).toHaveText('Übernommen');
+  expect(await boardData(page, 'return d.ideen.find(i => i.id === a).content;', made.bookIdee)).toBe('Chat-Test: Entwurf bleibt');
+  expect(await boardData(page, 'return d.editingId;')).toBeNull();
+  expect(patches).toBe(1);
 
   // Persistiert: nach Board-Reload steht alles so da.
   await boardData(page, 'return d.loadBoard();');

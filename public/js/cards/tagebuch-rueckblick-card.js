@@ -181,6 +181,9 @@ export function registerTagebuchRueckblickCard() {
       this._lifecycle = setupCardLifecycle(this, {
         name: 'tagebuchRueckblick',
         showFlag: 'showTagebuchRueckblickCard',
+        filterUsage: [{ scope: 'tagebuchRueckblick', defaults: {
+          rbHistorySearch: '', rbHistoryView: 'cal', rbVerlaufFacet: 'personen', rbVerlaufSearch: '',
+        } }],
         timerKeys: ['_rueckblickPollTimer', '_rbSearchTimer'],
         onShow: () => this._onVisibleRueckblick(),
         resetState: rueckblickResetState,

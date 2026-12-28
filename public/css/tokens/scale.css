@@ -10,10 +10,10 @@
   --z-overlay:     2000;  /* Palette-Overlay, ähnliche Fullscreen-Trigger */
   --z-popover-top: 2050;  /* nach <body> teleportierte Popover (Aktionsmenü, Picker-Popover, Entity-Ref-Vorschau, Lektorat-Tipp) — über Overlay/Vollbild-Ebene, unter Toolbars */
   --z-toolbar:     2100;  /* Edit-Bubble-Toolbar, Slash-Menü, Find-and-Replace — über Fullscreen-Karte */
-  --z-tooltip:     2200;  /* geteilter [data-tip]-Layer — über Vollbild-Karte und Toolbars, deren Knöpfe ihn auslösen */
   --z-modal:       9500;  /* Confirm-Dialog Overlay */
   --z-banner:      10000; /* Session-Banner, Dev-Banner (oben fixed) */
   --z-modal-front: 11000; /* Confirm-Dialog Panel (über Banner/Palette) */
-  --z-toast:       12000; /* höchster regulärer Layer */
+  --z-toast:       12000; /* Toasts — über Dialogen und Bannern */
+  --z-tooltip:     12500; /* geteilter [data-tip]-Layer — über jeder Ebene, deren Knöpfe ihn auslösen (auch Toasts) */
   --z-boss-screen: 13000; /* Chef-Taste: schwarzer Privacy-Vorhang über allem */
 }

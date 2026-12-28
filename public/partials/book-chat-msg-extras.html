@@ -58,13 +58,7 @@
       </div>
     </template>
 
-    <!-- Frage zur Aussenwelt: Übergabe an den Recherche-Chat -->
-    <template x-if="msg.context_info.recherche_hinweis && $store.config.researchChatEnabled">
-      <div class="book-chat-research-hint">
-        <span class="muted-msg" x-text="$app.t('chat.researchHint')"></span>
-        <button type="button" class="btn-compact" @click="askInResearchChat(msgIdx)" x-text="$app.t('chat.askResearchChat')"></button>
-      </div>
-    </template>
+    <!-- @include chat-research-hint -->
 
     <!-- Abbruch-Grund (Deckel) + dieselbe Frage neu stellen -->
     <template x-if="_bookChatStopNote(msg)">

@@ -15,12 +15,10 @@
       </div>
     </div>
     <div class="card-actions">
-      <button type="button" class="btn-compact"
-              x-show="$store.nav.selectedBookId"
-              :disabled="ortEdit.mode !== null"
-              @click="startOrtCreate()">
+      <button type="button" class="icon-btn icon-btn--ghost" x-show="$store.nav.selectedBookId"
+              @click="startOrtCreate()" :disabled="ortEdit.mode !== null"
+              :data-tip="$app.t('orte.edit.new')" :aria-label="$app.t('orte.edit.new')">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>
-        <span x-text="$app.t('orte.edit.new')"></span>
       </button>
     </div>
   </div>
@@ -45,14 +43,10 @@
   <div x-show="cardLoading && $store.catalog.orte.length === 0" x-skeleton="6" class="entity-list--accented" x-cloak></div>
 
   <!-- Ansicht-Umschalter (Liste / Grid / Karte) — Karte nur bei realen Orten -->
-  <div x-show="$store.catalog.orte.length > 0" class="tabs entity-view-toggle" role="tablist" :aria-label="$app.t('orte.viewLabel')">
+  <div x-show="$store.catalog.orte.length > 0" class="tabs entity-view-toggle" :aria-label="$app.t('orte.viewLabel')"
+       x-tab-row="{ value: viewMode, set: m => viewMode = m }">
     <template x-for="m in (orteRealEnabled ? ['list','grid','map'] : ['list','grid'])" :key="m">
-      <button type="button" role="tab"
-              class="tabs-btn"
-              :class="{ 'tabs-btn--active': viewMode === m }"
-              :aria-selected="viewMode === m"
-              @click="viewMode = m"
-              x-text="$app.t('orte.view.' + m)"></button>
+      <button type="button" class="tabs-btn" :data-tab="m" x-text="$app.t('orte.view.' + m)"></button>
     </template>
   </div>
 

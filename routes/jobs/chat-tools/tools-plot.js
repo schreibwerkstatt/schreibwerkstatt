@@ -4,12 +4,16 @@
 // zeigt, was der User VORHAT, nicht was schon im Manuskript steht. Pro Buch + User
 // skopiert (kein geteilter Katalog). Read-only, kein KI-Call.
 
-const { listActs, listThreads, listBeats, listBeatRelations } = require('../../../db/plot');
+const { listActs, listThreads, listBeats, listBeatRelations, beatOccurrenceMap } = require('../../../db/plot');
 const { listDraftFigures } = require('../../../db/draft-figures');
 const { listFigureNamesForUser } = require('../../../db/book-chat/figures');
 const { _truncateResult, clip, groupBy, invalidEnum } = require('./shared');
 
 const BEAT_DESC_PREVIEW = 600;
+const _imText = (a) => ({
+  ergebnis: a.ergebnis, ...(a.page_id ? { page_id: a.page_id, abschnitt: a.page_name } : {}),
+  ...(a.satz ? { abweichung: a.satz } : {}), ...(a.gewollt ? { so_gewollt: true } : {}),
+});
 // status = binäre Realisierungsachse (Idee ↔ eingearbeitet); verworfen ist ein
 // eigenes Flag, kein Status-Wert.
 const BEAT_STATUS = ['geplant', 'im_buch'];
@@ -63,6 +67,8 @@ function tool_get_plot_board(input, ctx) {
   // bleibt mit, damit das Modell den Payoff auch in einem gefilterten Snapshot findet.
   const relsByBeat = groupBy(listBeatRelations(ctx.bookId, userEmail), r => r.from_beat_id,
     r => ({ typ: r.typ, zu_beat_id: r.to_beat_id, zu: r.to_titel }));
+  // Geltende Prüfungen von «Plan gegen Text»: was der Text wirklich erzählt.
+  const imText = beatOccurrenceMap(ctx.bookId, userEmail);
   const figNames = _figureNameMap(ctx.bookId, userEmail);
   const draftNames = _draftFigureNameMap(ctx.bookId, userEmail);
 
@@ -113,6 +119,7 @@ function tool_get_plot_board(input, ctx) {
       ...(b.verworfen ? { verworfen: true } : {}),
       ...(b.intensitaet != null ? { intensitaet: b.intensitaet } : {}),
       ...(b.zeit ? { zeit: b.zeit } : {}),
+      ...(imText.get(b.id)?.geprueft && !b.verworfen ? { im_text: _imText(imText.get(b.id).abgleich) } : {}),
       chapter_id: b.chapter_id || null,
       chapter_name: b.chapter_name || null,
       thread: b.thread_id != null ? (threadNameById[b.thread_id] || null) : null,
@@ -149,7 +156,7 @@ function tool_get_plot_board(input, ctx) {
     status_counts: statusCounts,
     ...(statusFilter ? { status_filter: statusFilter } : {}),
     status_legende: 'status = geplant (Idee, noch nicht geschrieben) oder im_buch (im Manuskript umgesetzt). verworfen ist ein separates Flag (true = ausgemustert, soll nicht mehr ins Buch) — unabhaengig vom status.',
-    felder_legende: 'Optionale Beat-Felder: intensitaet = geplante Spannung 1–5 (Spannungsbogen); zeit = WANN der Beat in der erzählten Welt spielt (Freitext); orte = Schauplätze; motive = verknüpfte Motive der Motiv-Werkstatt; beziehungen = ausgehende Kanten zu anderen Beats (typ bereitet-vor/zahlt-ein = Setup/Payoff, fuehrt-zu/motiviert/blockiert/spiegelt = Kausalität; zu_beat_id = Ziel-Beat).',
+    felder_legende: 'Optionale Beat-Felder: intensitaet = geplante Spannung 1–5; zeit = WANN der Beat in der erzählten Welt spielt (Freitext); orte = Schauplätze; motive = verknüpfte Motive der Motiv-Werkstatt; beziehungen = ausgehende Kanten zu anderen Beats (typ bereitet-vor/zahlt-ein = Setup/Payoff, fuehrt-zu/motiviert/blockiert/spiegelt = Kausalität; zu_beat_id = Ziel-Beat); im_text = am Volltext geprüft, was der Text erzählt (passt, abweichung, angedeutet, nicht_gefunden; so_gewollt = vom Autor entschieden), fehlt es, ist der Stand unbekannt.',
     ...(threadList.length ? { strang_hinweis: 'threads = parallele Erzähllinien (Swimlanes), oft je Hauptfigur, optional mit gebundenem Kapitel. Jeder Beat trägt sein thread-Feld (Strang-Name oder null = ohne Strang). Beats erben die Hauptfigur (geerbte_figur) und — ohne eigenes Kapitel — das Kapitel (geerbtes_kapitel) ihres Strangs implizit. Akte ohne eigener_akt_von_strang sind GETEILT (gelten für alle Stränge); ein Akt mit eigener_akt_von_strang gehört nur diesem Strang (Hybrid — dieser Strang plant mit einer eigenen Aktstruktur).' } : {}),
     ...(threadList.length ? { threads: threadList } : {}),
     acts: actList,

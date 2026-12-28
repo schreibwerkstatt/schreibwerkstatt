@@ -6,6 +6,7 @@
 // Abschnitte des aktuellen Buchs (shared/offline-search.js).
 
 import { setupCardLifecycle, isWakeRefresh } from './card-lifecycle.js';
+import { syncFilterUsage } from '../filter-usage.js';
 import { formatRelativeShort } from '../utils.js';
 import { startPoll } from './job-helpers.js';
 import { tRaw, tErrorRaw } from '../i18n.js';
@@ -69,12 +70,13 @@ export function registerSearchCard() {
       this._lifecycle = setupCardLifecycle(this, {
         name: 'search',
         showFlag: 'showSearchCard',
+        filterUsage: [{ scope: 'search', defaults: { activeKinds: DEFAULT_KINDS, scopeMode: 'book', sortBy: 'relevance' } }],
         showNeedsBookId: false,
         onShow: async () => {
           // Scope aus dem Hash-Router-Spiegel wiederherstellen (Deep-Link/Reload):
           // #book/:id/suche → 'book', #search → 'all'.
           const s = Alpine.store('nav').searchScope;
-          if (s === 'all' || s === 'book') this.scopeMode = s;
+          if (s === 'all' || s === 'book') { this.scopeMode = s; syncFilterUsage('search'); }
           await this.$nextTick();
           const input = this.$el?.querySelector('.search-q');
           if (input) input.focus();
@@ -174,7 +176,7 @@ export function registerSearchCard() {
       this.mode = m;
       this.likeEntity = null;
       this.notIndexed = false;
-      this.activeKinds = m === 'semantic' ? [...SEMANTIC_KINDS] : [...DEFAULT_KINDS];
+      this.activeKinds = m === 'semantic' ? [...SEMANTIC_KINDS] : [...DEFAULT_KINDS]; syncFilterUsage('search');
       if (m === 'semantic') this.loadIndexStatus();
       this.runSearch();
     },
@@ -456,7 +458,7 @@ export function registerSearchCard() {
       const valid = (kinds || []).filter(k => ALL_KINDS.includes(k));
       this.activeKinds = valid.length ? valid : [...DEFAULT_KINDS];
       if (Alpine.store('nav').selectedBookId) this.scopeMode = 'book';
-      this.runSearch();
+      syncFilterUsage('search'); this.runSearch();
     },
 
     // „Ähnliche Stellen zu dieser Figur/Szene/Seite" — von Entity-Karten via
@@ -465,7 +467,7 @@ export function registerSearchCard() {
       if (!this.semanticAvailable) return;
       this.mode = 'semantic';
       this.q = '';
-      this.activeKinds = [...SEMANTIC_KINDS];
+      this.activeKinds = [...SEMANTIC_KINDS]; syncFilterUsage('search');
       this.likeEntity = { kind, id, label: label || '' };
       this.runSemantic({ like: this.likeEntity });
     },

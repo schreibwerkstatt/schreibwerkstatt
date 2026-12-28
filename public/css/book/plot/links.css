@@ -1,0 +1,222 @@
+/* Plot-Werkstatt: Reiter «Verknüpfungen» — Beats als schmale Karten im Raster
+   Akte × Stränge, Beziehungen als SVG-Pfeile dahinter (Rechnung: links-geometry.js).
+   Farbe = Familie des Typs, Strichart = Typ innerhalb der Familie. */
+
+@layer components {
+
+  .plot-view-tabs { margin-bottom: var(--card-gap-section); }
+  .plot-links-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs) var(--space-lg);
+    margin-bottom: var(--card-gap-section);
+  }
+  .plot-links-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2xs) var(--space-md);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--font-size-xs);
+    color: var(--color-muted);
+  }
+  .plot-links-legend-item { display: inline-flex; align-items: center; gap: var(--space-2xs); }
+  .plot-links-legend-line { width: 28px; height: 8px; overflow: visible; }
+  .plot-links-mode,
+  .plot-links-chain { display: flex; align-items: center; gap: var(--space-sm); margin-bottom: var(--card-gap-section); }
+  .plot-links > .plot-links-check { margin-bottom: var(--card-gap-section); } /* einzelne Klappe, kein Stapel wie im Board */
+  .plot-links-check-list { margin: 0; padding: var(--space-xs) 0 0; list-style: none; }
+  .plot-links-check-list > li { padding-bottom: var(--space-xs); }
+  .plot-links-check-link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--color-text);
+    font-size: var(--font-size-sm);
+    text-align: left;
+  }
+  .plot-links-check-link:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-ring-offset); }
+
+  /* ── Raster ─────────────────────────────────────────────────────────────── */
+  .plot-links-scroll { overflow-x: auto; padding-bottom: var(--space-md); }
+  .plot-links-canvas {
+    --lane-w: 120px;
+    --node-w: 190px;
+    --link-gutter: 90px; /* Raum rechts der Karten für Pfeile und Bögen */
+    --step-gap: 44px;    /* zwischen zwei Schritten desselben Akts */
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-lg);
+    width: max-content;
+    min-width: 100%;
+    padding-bottom: var(--space-2xl); /* Platz, um einen Pfeil unter die letzte Karte zu ziehen */
+  }
+  .plot-links-row { display: flex; align-items: flex-start; }
+  .plot-links-row--header { align-items: flex-end; margin-bottom: var(--space-xs); } /* Spuren über der ersten Karte bleiben unter der Aktlinie */
+  /* Breite eines Akts: so viele Schritte, wie seine längste Ursachenkette hat. */
+  .plot-links-act,
+  .plot-links-cell {
+    flex: 0 0 auto;
+    width: calc(var(--steps, 1) * (var(--node-w) + var(--step-gap)) - var(--step-gap));
+  }
+  .plot-links-act {
+    margin-right: var(--link-gutter);
+    font-size: var(--font-size-sm);
+    font-weight: var(--fw-semibold);
+  }
+  /* Der Name eines breiten Akts läuft beim Querscrollen mit. */
+  .plot-links-act-name { position: sticky; left: calc(var(--lane-w) + var(--space-md)); }
+  .plot-links-cell {
+    display: grid;
+    grid-template-columns: repeat(var(--steps, 1), var(--node-w));
+    gap: var(--space-lg) var(--step-gap);
+    align-items: start;
+    margin-right: var(--link-gutter);
+  }
+  /* Strangname bleibt beim Querscrollen stehen und deckt die Pfeile ab. */
+  .plot-links-lane {
+    position: sticky;
+    left: 0;
+    z-index: var(--z-sticky);
+    align-self: stretch;
+    flex: 0 0 var(--lane-w);
+    width: var(--lane-w);
+    margin-right: var(--space-md);
+    padding-left: var(--space-xs);
+    border-left: var(--border-thick) solid var(--col-accent);
+    background: var(--color-surface);
+    font-size: var(--font-size-sm);
+    font-weight: var(--fw-semibold);
+    overflow-wrap: anywhere;
+  }
+  .plot-links-row--header .plot-links-lane { border-left-color: transparent; }
+
+  /* ── Beat ───────────────────────────────────────────────────────────────── */
+  .plot-link-node {
+    position: relative;
+    z-index: var(--z-base);
+    display: flex;
+    align-items: flex-start;
+    border: 1px solid var(--color-border);
+    border-left: 3px solid var(--stage-accent, var(--color-border));
+    border-radius: var(--radius-none);
+    background: var(--color-card-bg);
+    user-select: none; /* mit der Maus zieht die ganze Karte */
+  }
+  .plot-link-node:hover { border-color: var(--card-accent); }
+  .plot-link-node--verworfen { border-style: dashed; }
+  .plot-link-node--verworfen .plot-link-node-title { text-decoration: line-through; color: var(--color-subtle); }
+  .plot-link-node.is-source,
+  .plot-link-node.is-over { border-color: var(--card-accent); outline: 2px solid var(--card-accent); }
+  .plot-link-node-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: var(--space-xs);
+    border: 0;
+    background: none;
+    color: var(--color-text);
+    font: inherit;
+    font-size: var(--font-size-sm);
+    text-align: left;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+    cursor: pointer;
+  }
+  .plot-link-node-title:focus-visible,
+  .plot-link-handle:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-ring-offset-inset); }
+
+  /* Griff an der rechten Kante: ziehen oder antippen. */
+  .plot-link-handle {
+    align-self: stretch;
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 var(--space-2xs);
+    border: 0;
+    border-left: 1px solid var(--color-border);
+    background: none;
+    color: var(--color-muted);
+    cursor: crosshair;
+    touch-action: none; /* der Finger zieht den Pfeil, nicht die Seite */
+  }
+  .plot-link-handle:hover,
+  .is-source .plot-link-handle { color: var(--card-accent); background: var(--color-tag-bg); }
+
+  /* ── Pfeil ──────────────────────────────────────────────────────────────── */
+  .plot-link {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+  }
+  .plot-link,
+  .plot-links-legend-item { --link-color: var(--color-muted); --link-dash: none; }
+  .plot-link--bereitet-vor { --link-color: var(--palette-blue); }
+  .plot-link--zahlt-ein    { --link-color: var(--palette-blue); --link-dash: 6 4; }
+  .plot-link--fuehrt-zu    { --link-color: var(--palette-green); }
+  .plot-link--motiviert    { --link-color: var(--palette-green); --link-dash: 6 4; }
+  .plot-link--blockiert    { --link-color: var(--palette-orange); }
+  .plot-link--spiegelt     { --link-color: var(--palette-purple); --link-dash: 2 3; }
+  .plot-link--warn         { --link-color: var(--color-err-text); }
+  .plot-link--drag         { --link-color: var(--card-accent); --link-dash: 4 4; }
+
+  .plot-link-line { fill: none; stroke: var(--link-color); stroke-width: 1.75; stroke-dasharray: var(--link-dash); }
+  .plot-link-head { fill: var(--link-color); }
+  /* Breite, unsichtbare Trefferfläche für Maus und Finger. */
+  .plot-link-grab { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; }
+  .plot-link-hit { cursor: pointer; }
+  .plot-link-hit:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-ring-offset); }
+  .is-linking .plot-link-grab { pointer-events: none; }
+  .is-linking .plot-link-node-title { cursor: crosshair; }
+
+  /* Platzhalter an der Ablagestelle, solange Gegenstück und Typ gewählt werden. */
+  .plot-link-ghost {
+    position: absolute;
+    visibility: hidden;
+    width: var(--node-w);
+    height: 32px;
+    border: 2px dashed var(--card-accent);
+    pointer-events: none;
+  }
+  .plot-link-ghost.is-on { visibility: visible; }
+
+  /* ── Suchfenster (Rahmen: .picker-popover) ──────────────────────────────── */
+  .plot-link-pick-input { width: 100%; }
+  .plot-link-pick-list { display: flex; flex-direction: column; max-height: 40vh; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+  .plot-link-pick-row {
+    display: flex;
+    flex-direction: column;
+    padding: var(--space-2xs) var(--space-xs);
+    font-size: var(--font-size-sm);
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .plot-link-pick-row.is-active { background: var(--color-tag-bg); }
+  .plot-link-pick-row--new { border-top: 1px solid var(--color-border); font-weight: var(--fw-semibold); }
+  .plot-link-pick-meta { color: var(--color-muted); font-size: var(--font-size-xs); font-weight: var(--fw-regular); }
+
+  .plot-link-label {
+    visibility: hidden;
+    fill: var(--color-text);
+    stroke: var(--color-surface);
+    stroke-width: 4;
+    paint-order: stroke;
+    font-size: var(--font-size-xs);
+    dominant-baseline: middle;
+  }
+  /* Karte oder Pfeil unter Maus/Fokus: ihre Pfeile nach vorn, Rest blass;
+     den Typ nennt nur der einzeln gemeinte Pfeil. */
+  .plot-link.is-hot { z-index: calc(var(--z-base) + 1); }
+  .plot-link.is-hot .plot-link-line { stroke-width: 3; }
+  .plot-link.is-named .plot-link-label { visibility: visible; }
+  .plot-link.is-dim { opacity: var(--opacity-disabled); }
+
+  @media (max-width: 599px) {
+    .plot-links-canvas { --lane-w: 64px; --node-w: 170px; --link-gutter: 72px; --step-gap: 36px; }
+  }
+}

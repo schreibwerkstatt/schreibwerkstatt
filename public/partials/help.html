@@ -9,7 +9,7 @@
   </div>
 
   <div x-data="tabs(['features','changelog'])" x-modelable="value" x-model="helpTab">
-    <div class="tabs tabs--scrollable" x-bind="tablist">
+    <div class="tabs tabs--scrollable" x-bind="tablist" :aria-label="$app.t('help.title')">
       <template x-for="tab in tabs" :key="tab">
         <button class="tabs-btn" x-bind="tabBtn(tab)">
           <span x-text="$app.t('help.tab.' + tab)"></span>

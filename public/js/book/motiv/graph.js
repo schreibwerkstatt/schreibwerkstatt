@@ -42,6 +42,14 @@ export function parseNode(id) {
   return { kind, id: Number(m[2]) };
 }
 
+// Kanten-ID einer Motiv-Beziehung im Bild. Themen- und Ebenen-Kanten tragen eine
+// von vis vergebene ID und sind darum nie eine Beziehung.
+export function relEdgeId(id) { return `r${id}`; }
+export function parseRelEdge(id) {
+  const m = /^r(\d+)$/.exec(String(id ?? ''));
+  return m ? Number(m[1]) : null;
+}
+
 // Knotengrösse der Motiv-Naben — reine Skala, ohne DOM und ohne Karten-State.
 // Zwei Dimensionen fliessen ein, nicht bloss die Fundstellen-Zahl:
 //   1. Ist-Dichte  — Anzahl Fundstellen, √-gedämpft und gegen die reale Spanne
@@ -103,6 +111,15 @@ export const graphMethods = {
     if (!container) return;
 
     if (!await ensureVis(container)) return;
+    // Neu gezeichnet wird auch aus einem Menü-Eintrag heraus (Motiv/Beziehung
+    // angelegt → loadBoard). `this` ist dann der Scope dieses Eintrags, den x-if
+    // gleich entfernt: `$refs` der Handler unten wäre danach leer, und das nächste
+    // Menü schlösse sich beim Klick auf seine eigenen Einträge. Darum immer im
+    // Scope des Containers zeichnen.
+    return this._drawMotivGraph.call(window.Alpine.$data(container), container);
+  },
+
+  _drawMotivGraph(container) {
 
     // vis-network zeichnet auf Canvas → CSS-Custom-Properties werden NICHT
     // aufgelöst. Konkrete Farben zur Render-Zeit auflösen (geteilt mit dem
@@ -249,6 +266,7 @@ export const graphMethods = {
       // Reihenfolge ableiten, damit Hin- und Rückkante gegenläufig ausweichen.
       const cw = r.from_motif_id < r.to_motif_id;
       edges.push({
+        id: relEdgeId(r.id),
         from: nodeId('motif', r.from_motif_id), to: nodeId('motif', r.to_motif_id),
         label: this.motifRelLabel(r.typ),
         arrows: 'to', color: { color: warn ? REL_WARN : '#b45309' }, width: warn ? 3 : 2,
@@ -281,18 +299,16 @@ export const graphMethods = {
       edges: { selectionWidth: 1, smooth: false },
     });
 
-    this._motivNetwork.on('click', (params) => {
-      const ref = parseNode(params.nodes?.[0]);
-      this.closeActionMenu();
-      if (ref?.kind === 'motif') this.selectMotif(ref.id);
-      else if (ref?.kind === 'theme') this.selectTheme(ref.id);
-    });
+    this._motivNetwork.on('click', (params) => this._onGraphClick(container, params));
     // Rechtsklick auf einen Knoten (oder die leere Fläche) öffnet das Kontextmenü —
     // Thema-Knoten → Motiv anlegen, Motiv-Knoten → bearbeiten/anlegen/löschen.
     this._motivNetwork.on('oncontext', (params) => {
       params.event.preventDefault();
       const nid = this._motivNetwork?.getNodeAt(params.pointer.DOM);
-      this.openGraphMenu(params.event, nid);
+      const relId = nid ? null : parseRelEdge(this._motivNetwork?.getEdgeAt(params.pointer.DOM));
+      this.cancelMotifLink();
+      if (relId != null) this.openRelationEdgeMenu(params.event, relId);
+      else this.openGraphMenu(params.event, nid);
     });
     // Nach dem Ziehen eines Knotens die Anordnung persistieren (debounced).
     this._motivNetwork.on('dragEnd', (params) => {
@@ -421,6 +437,14 @@ export const graphMethods = {
       showTipAt(html, event.clientX, event.clientY);
     });
     this._motivNetwork.on('blurNode', hideTip);
+    // Beziehungslinie: Aussage als Satz, dazu der Befund, der sie rot färbt.
+    this._motivNetwork.on('hoverEdge', ({ edge, event }) => {
+      const rel = this._relationById(parseRelEdge(edge));
+      if (!rel) return;
+      showTipAt(this.relationTipHtml(rel), event.clientX, event.clientY);
+      container.style.cursor = 'pointer';
+    });
+    this._motivNetwork.on('blurEdge', () => { hideTip(); container.style.cursor = ''; });
     this._motivNetwork.on('dragStart', hideTip);
   },
 

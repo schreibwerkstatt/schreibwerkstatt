@@ -253,6 +253,10 @@ export function registerFigurenCard() {
       this._lifecycle = setupCardLifecycle(this, {
         name: 'figuren',
         showFlag: 'showFiguresCard',
+        filterUsage: [
+          { scope: 'figurenAlter', key: 'figurenAlterFilters', defaults: { suche: '', typ: '', nur: '', kapitelId: '' } },
+          { scope: 'figurenLebenslauf', key: 'figurenLebenslaufFilters', defaults: { suche: '', typ: '' } },
+        ],
         load: async (root) => {
           this._memos = {};
           this.loadPlotBacklinks('figure');

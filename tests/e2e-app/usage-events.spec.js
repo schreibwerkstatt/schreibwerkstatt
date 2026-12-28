@@ -133,3 +133,47 @@ test('card.open trägt die Quelle: Seitenleiste, Tastenkürzel, automatisch', as
   await page.evaluate(() => window.__app.toggleBookStatsCard());
   await expect.poll(() => sourceOf('stats')).toBe('auto');
 });
+
+test('Filter ändern meldet filter.use ohne Wert; Öffnen mit gemerktem Filter nicht', async ({ page }) => {
+  const seen = eventsOf(page);
+  const uses = () => seen.filter(e => e.event === 'filter.use').map(e => e.meta);
+  await bootApp(page);
+  await selectSeededBook(page);
+  await page.evaluate(() => window.__app.toggleIdeenBoardCard());
+  const set = (name, patch) => page.evaluate(([n, p]) => {
+    const el = [...document.querySelectorAll('[x-data]')].find(e => e.getAttribute('x-data').startsWith(n));
+    Object.assign(window.Alpine.$data(el), p);
+  }, [name, patch]);
+  await expect(page.locator('[x-data^="ideenBoardCard"]')).toBeVisible();
+  await page.waitForTimeout(2000);
+  expect(uses()).toEqual([]);
+
+  await set('ideenBoardCard', { query: 'streng geheim', onlyStale: true });
+  await expect.poll(uses, { timeout: 5000 }).toHaveLength(2);
+  expect(uses()).toEqual(expect.arrayContaining([
+    { filter: 'ideenBoard', field: 'query', action: 'set' },
+    { filter: 'ideenBoard', field: 'onlyStale', action: 'set' },
+  ]));
+
+  await page.evaluate(() => window.__app.togglePlotCard());
+  await expect(page.locator('[x-data^="plotCard"]')).toBeVisible();
+  await page.waitForTimeout(2000);
+  expect(uses()).toHaveLength(2);
+  await set('plotCard', { plotHideImBuch: true });
+  await expect.poll(uses, { timeout: 5000 }).toHaveLength(3);
+  expect(uses()[2]).toEqual({ filter: 'plotFilters', field: 'plotHideImBuch', action: 'set' });
+
+  // Katalog-Leiste (Store): derselbe Weg.
+  await page.evaluate(() => window.__app.toggleSzenenCard());
+  await page.waitForTimeout(300);
+  await page.evaluate(() => { window.Alpine.store('catalogUi').szenenFilters.suche = 'x'; });
+  await expect.poll(uses, { timeout: 5000 }).toHaveLength(4);
+  expect(uses()[3]).toEqual({ filter: 'szenenFilters', field: 'suche', action: 'set' });
+
+  // Neu laden: der gemerkte Suchtext kommt zurück, ohne als Benutzung zu zählen.
+  await page.reload();
+  await page.waitForFunction(() => !!window.__app?.showBookCard || !!window.Alpine?.store('nav')?.selectedBookId);
+  if (!await page.evaluate(() => window.__app.showIdeenBoardCard)) await page.evaluate(() => window.__app.toggleIdeenBoardCard());
+  await page.waitForTimeout(2500);
+  expect(uses()).toHaveLength(4);
+});

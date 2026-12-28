@@ -27,16 +27,6 @@
       </div>
     </div>
     <div class="card-header-aside">
-      <!-- Konsistenz-Prüfung: beschrifteter Knopf abseits der Icon-Gruppe, weil er
-           einen kostenpflichtigen KI-Lauf startet (Rückfrage in confirmRunConsistency)
-           und als Icon neben «Verankern» mit «neu laden» verwechselt wurde. -->
-      <button type="button" class="btn-compact"
-              @click="confirmRunConsistency()"
-              :disabled="consistencyLoading || !beats.length"
-              :data-tip="$app.t('plot.consistency.runTip')">
-        <span x-show="consistencyLoading" class="spinner"></span>
-        <span x-text="$app.t('plot.consistency.runLabel')"></span>
-      </button>
       <div class="card-actions card-actions--grouped">
         <!-- Undo/Redo (Kern cards/board-history.js, Records book/plot/history.js) -->
         <button type="button" data-hotkey="undo" class="icon-btn icon-btn--ghost" @click="historyUndo()"
@@ -45,6 +35,21 @@
         <button type="button" data-hotkey="redo" class="icon-btn icon-btn--ghost" @click="historyRedo()"
                 :disabled="!canRedo()"
                 :data-tip="$app.withHotkey($app.t('plot.history.redoTip'), 'redo')" :aria-label="$app.t('plot.history.redo')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#redo"/></svg></button>
+        <span class="action-sep" aria-hidden="true"></span>
+        <!-- KI-Läufe übers Board, beide kostenpflichtig und mit Rückfrage. Nie `rotate-cw`:
+             der Kreispfeil liest sich als «neu laden». -->
+        <button type="button" class="icon-btn icon-btn--ghost"
+                @click="confirmRunConsistency()" :disabled="consistencyLoading || !beats.length"
+                :data-tip="$app.t('plot.consistency.runLabel') + '\n' + $app.t('plot.consistency.runTip')" :aria-label="$app.t('plot.consistency.runLabel')">
+          <span x-show="consistencyLoading" class="spinner"></span>
+          <svg x-show="!consistencyLoading" class="icon" aria-hidden="true"><use href="/icons.svg#spell-check"/></svg>
+        </button>
+        <button type="button" class="icon-btn icon-btn--ghost"
+                @click="confirmRunAbgleich()" :disabled="abgleichLoading || !abgleichBeats().length"
+                :data-tip="$app.t('plot.abgleich.runLabel') + '\n' + $app.t('plot.abgleich.runTip')" :aria-label="$app.t('plot.abgleich.runLabel')">
+          <span x-show="abgleichLoading" class="spinner"></span>
+          <svg x-show="!abgleichLoading" class="icon" aria-hidden="true"><use href="/icons.svg#git-compare"/></svg>
+        </button>
         <!-- Beat-Verankerung: findet je Beat die Fundstellen im Buchtext (Ist-Index
              via semantische Suche/FTS, kein callAI) → Drift-Badges auf den Karten.
              Achtungs-Punkt (icon-btn--attention), wenn der Ist-Index veraltet ist. -->
@@ -57,6 +62,7 @@
           <span x-show="anchorLoading" class="spinner"></span>
           <svg x-show="!anchorLoading" class="icon" aria-hidden="true"><use href="/icons.svg#scan"/></svg>
         </button>
+        <span class="action-sep" aria-hidden="true"></span>
         <!-- Plot-Chat-Karte (chat/plot-chat.js): Vorschläge ans Board, einzeln übernehmen -->
         <button type="button" class="icon-btn icon-btn--ghost" :class="{ 'is-active': plotChatOpen }"
                 :aria-pressed="plotChatOpen" @click="togglePlotChat()"
@@ -112,6 +118,15 @@
     </button>
   </div>
 
+  <!-- Ansicht: Board, Verknüpfungen (book/plot/links.js) oder Prüfen (plot-checks.html). x-tab-row statt
+       tabs(): dessen eigener Scope verböge `$root` für das Board darin (wie motiv.html). -->
+  <div class="tabs tabs--scrollable plot-view-tabs" :aria-label="$app.t('plot.tab.label')" x-show="acts.length > 0 || consistencyRuns.length > 0" x-cloak
+       x-tab-row="{ value: plotView, set: v => setPlotView(v) }">
+    <button type="button" class="tabs-btn" data-tab="board" x-text="$app.t('plot.tab.board')"></button>
+    <button type="button" class="tabs-btn" data-tab="links"><span x-text="$app.t('plot.tab.links')"></span><span class="count-badge tabs-btn-count" x-show="relations.length" x-text="relations.length"></span></button>
+    <button type="button" class="tabs-btn" data-tab="checks"><span x-text="$app.t('plot.tab.checks')"></span><span class="count-badge tabs-btn-count" x-show="plotCheckCount()" x-text="plotCheckCount()"></span></button>
+  </div>
+
   <!-- Filter-Leiste (Volltext / Kapitel / Figur) — filtert die Beats pro Akt-Spalte/Zelle.
        Such-Feld ist Filter (kein Spellcheck — User sucht ggf. nach Tippfehlern).
        Traegt ausserdem das Ansichts-Menue (view-menu.html, Eintraege aus
@@ -119,7 +134,7 @@
        Schalter haengt nicht an den Beats — ein archivierter Akt ohne Beats muss
        erreichbar bleiben —, darum steht die Beat-Bedingung an den Beat-Filtern
        statt an der Leiste. -->
-  <div class="filter-bar" x-show="beats.length > 0 || archivedActCount() > 0" x-cloak>
+  <div class="filter-bar" x-show="plotView !== 'checks' && (beats.length > 0 || archivedActCount() > 0)" x-cloak>
     <span class="filter-search-wrap" x-show="beats.length > 0">
       <input type="text" class="filter-search-input filter-search-input--wide" x-model.debounce.200ms="plotFilters.text"
              :placeholder="$app.t('plot.filter.searchPlaceholder')"
@@ -139,60 +154,35 @@
          x-modelable="value" x-model="plotFilters.kapitelId"
          x-effect="options = plotKapitelOptionen()">
     </div>
-    <!-- „im Buch" fällt aus den Status-Optionen, solange der Ausblend-Schalter
-         steht — die Kombination beider wäre eine garantiert leere Auswahl.
+    <!-- „im Buch" bzw. „verworfen" fällt aus den Status-Optionen, solange der
+         zugehörige Ausblend-Schalter steht — die Kombination beider wäre eine garantiert leere Auswahl.
          „verworfen" ist kein Status, sondern die Flag-Achse: als Option zeigt
          sie nur die verworfenen Beats (_beatMatchesFilter). -->
     <div x-data="catalogFilter('status')" x-show="beats.length > 0"
          x-modelable="value" x-model="plotFilters.status" :data-tip="$app.t('plot.help.status')"
-         x-effect="options = [...statusList().filter(s => !(plotHideImBuch && s === 'im_buch')), 'verworfen'].map(s => ({value: s, label: $app.t('plot.status.' + s)}))">
+         x-effect="options = [...statusList().filter(s => !(plotHideImBuch && s === 'im_buch')), ...(plotHideVerworfen ? [] : ['verworfen'])].map(s => ({value: s, label: $app.t('plot.status.' + s)}))">
     </div>
-    <!-- Ansichts-Schalter (Archiv / „im Buch" / Dichte) als Menue -->
+    <!-- Ansichts-Schalter (Archiv / „im Buch" / Verworfene / Dichte) als Menue -->
     <!-- @include view-menu -->
     <span class="filter-count" x-show="beats.length > 0" x-text="filteredBeatCount() + ' / ' + beats.length"></span>
   </div>
 
-  <!-- Figuren-Coverage (Cross-Feature Plot ↔ Figuren-Werkstatt, lokal): geplante
-       Tiefe ↔ geplante Handlung. Chips → öffnen die Werkstatt-Figur. -->
-  <div class="plot-coverage" x-show="figureCoverageRelevant()" x-cloak x-data="collapsible(false)">
-    <button type="button" class="collapsible-toggle" x-bind="trigger">
-      <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
-      <span x-text="$app.t('plot.figcoverage.title')"></span>
-    </button>
-    <div x-bind="panel" x-cloak>
-      <div class="plot-coverage-body">
-        <div class="plot-coverage-group" x-show="figureCoverage().developedNoPlot.length">
-          <span class="entity-meta-label" x-text="$app.t('plot.figcoverage.developedNoPlot', { n: figureCoverage().developedNoPlot.length })"></span>
-          <div class="entity-refs">
-            <template x-for="d in figureCoverage().developedNoPlot" :key="d.id">
-              <button type="button" class="entity-ref" x-entity-ref="{ type: 'werkstatt', id: d.id, label: d.name }"></button>
-            </template>
-          </div>
-        </div>
-        <div class="plot-coverage-group" x-show="figureCoverage().inPlotNoArc.length">
-          <span class="entity-meta-label" x-text="$app.t('plot.figcoverage.inPlotNoArc', { n: figureCoverage().inPlotNoArc.length })"></span>
-          <div class="entity-refs">
-            <template x-for="d in figureCoverage().inPlotNoArc" :key="d.id">
-              <button type="button" class="entity-ref" x-entity-ref="{ type: 'werkstatt', id: d.id, label: d.name }"></button>
-            </template>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
+  <!-- Reiter «Verknüpfungen» -->
+  <div id="partial-plot-links"></div>
 
-  <!-- Zeitvorschläge aus dem Text: Durchsicht mit Belegen (ausgelagert; File-Limit). -->
-  <div id="partial-plot-zeit-review"></div>
-
-  <!-- Spannungsbogen: Intensitäts-Kurve der Beats (ausgelagert; File-Limit). -->
-  <div id="partial-plot-tension"></div>
-
+  <!-- Reiter «Board»: bleibt gemountet (x-show), damit der Wechsel nichts neu aufbaut -->
+  <div x-show="plotView === 'board'">
   <!-- Strang-Leiste (Opt-in-Einstieg zu den Swimlanes) -->
   <div id="partial-plot-thread-bar"></div>
 
   <!-- Board: flach (ohne Stränge) ODER Akte×Stränge-Grid (mit Strängen) -->
   <div id="partial-plot-board-flat"></div>
   <div id="partial-plot-board-grid"></div>
+  <div id="partial-plot-brainstorm-runs"></div>
+  </div><!-- /Reiter «Board» -->
+
+  <!-- Reiter «Prüfen»: alles, was das Board gegen Zeit, Figuren und Text hält -->
+  <div id="partial-plot-checks" x-show="plotView === 'checks' && (acts.length || consistencyRuns.length)" x-cloak></div>
 
   <!-- Anchor-Fundstellen-Popover (teleportiert, ausgelagert; File-Limit). -->
   <div id="partial-plot-anchor-popover"></div>
@@ -200,10 +190,6 @@
   <!-- Aktionsmenü für Beat, Akt und Strang (teleportiert) auf Kartenebene, nicht im Grid: das Grid
        hängt an x-if und existiert ohne Stränge nicht. -->
   <!-- @include plot-actions-menu -->
-
-  <!-- KI-Konsistenz (Fortschritt + Ergebnis) + Lauf-Historien (Konsistenz + Brainstorm).
-       Ausgelagert (File-Limit), via _loadPartials in den plotCard-Scope injiziert. -->
-  <div id="partial-plot-ki-runs"></div>
 </div><!-- /.card--plot -->
 
 <!-- @include plot-chat -->

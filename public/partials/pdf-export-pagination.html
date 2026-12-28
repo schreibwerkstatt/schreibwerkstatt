@@ -122,6 +122,7 @@
                   <span class="chip">
                     <span x-text="chip.label"></span>
                     <button type="button" class="chip-remove"
+                            :data-tip="$app.t('common.remove')"
                             :aria-label="$app.t('common.remove')"
                             @click="removeSkipPageCounterChapter(chip.id)"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
                   </span>
@@ -141,6 +142,7 @@
                   <span class="chip">
                     <span x-text="chip.label"></span>
                     <button type="button" class="chip-remove"
+                            :data-tip="$app.t('common.remove')"
                             :aria-label="$app.t('common.remove')"
                             @click="removeSkipPageCounterPage(chip.id)"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
                   </span>

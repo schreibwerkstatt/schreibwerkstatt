@@ -31,7 +31,7 @@ const RECHERCHE_FILTER_SCOPES = [
   { scope: 'recherche', defaults: {
     filterKind: '', filterTag: '', filterLinked: '', filterLinkedKind: '',
     filterLinkedTargetId: '', filterText: '', sortBy: 'updated', showArchived: false,
-  } },
+  }, usageSkip: ['filterLinkedKind', 'filterLinkedTargetId'] },
 ];
 
 export function registerRechercheCard() {

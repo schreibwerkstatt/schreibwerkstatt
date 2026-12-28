@@ -1,0 +1,12 @@
+<!-- @expects msg, msgIdx -->
+<!--
+  Frage zur Aussenwelt (context_info.recherche_hinweis, Werkzeug propose_recherche):
+  Übergabe an den Recherche-Chat. String-Include in der Nachrichten-Schleife von Buch-,
+  Plot- und Ideen-Chat; Methode aus chat/research-chat-ask.js#makeResearchAskMethods.
+-->
+<template x-if="msg.role === 'assistant' && msg.context_info?.recherche_hinweis && $store.config.researchChatEnabled">
+  <div class="book-chat-research-hint">
+    <span class="muted-msg" x-text="$app.t('chat.researchHint')"></span>
+    <button type="button" class="btn-compact" @click="askInResearchChat(msgIdx)" x-text="$app.t('chat.askResearchChat')"></button>
+  </div>
+</template>

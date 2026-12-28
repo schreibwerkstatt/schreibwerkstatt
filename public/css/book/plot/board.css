@@ -2,7 +2,7 @@
    Status-Farben aus den semantischen Tokens (ok/warn/neutral). Akzentfarbe via
    var(--card-accent) (Mapping in card-accents.css → --card-accent-plot).
    Analyse-Widgets (Brainstorm/Consistency/Coverage/Verteilungsbalken/Farbpalette/
-   Intensität/Spannungsbogen) liegen in plot/widgets.css; das Swimlane-Grid in
+   Intensität) liegen in plot/widgets.css; das Swimlane-Grid in
    plot/swimlane.css — beide laden NACH dieser Datei (sie wiederverwenden Board-Klassen). */
 
 @layer components {
@@ -343,6 +343,10 @@
     font-size: var(--font-size-xs);
     color: var(--color-muted);
   }
+  /* Wahrscheinlichste Stellen (rotes Badge): Hinweis über den Zeilen. */
+  .plot-occ-candidates > .card-hint {
+    padding: var(--space-xs) var(--space-md);
+  }
   /* Vom Lernmodell ausgeblendete Fundstellen: eingeklappt unter den Belegen. */
   .plot-occ-hidden {
     border-top: 1px solid var(--color-border);
@@ -416,28 +420,21 @@
     color: var(--color-text);
   }
   .plot-beat-edit-desc { resize: vertical; }
-  .plot-status-tabs {
+  /* Status im Beat-Formular: segToggle, umgebrochen — jede Stufe mit eigenem
+     Rahmen. Die aktive trägt den Stufen-Ton (`.stage--<stufe>` am Segment,
+     components/stage.css), getönt wie die Stufen-Plakette. */
+  .seg-toggle.plot-status-seg {
     display: flex;
     flex-wrap: wrap;
-    width: 100%;
     gap: var(--space-3);
   }
-  .plot-status-tabs .tabs-btn {
+  .seg-toggle.plot-status-seg button {
     flex: 1 1 40%;
     padding: var(--space-2xs) var(--space-xs);
     font-size: var(--font-size-xs);
-    text-align: center;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-none);
-    color: var(--color-muted);
+    border-left-width: var(--border-thin);
   }
-  /* Status-Picker signalisiert die Auswahl über die semantische Füllfarbe (s. u.),
-     nicht über den generischen Akzent-Underline des Tab-Patterns; jede Stufe ist
-     eine eigene Pille (eigener Rahmen, kein Shared-Border). */
-  .plot-status-tabs .tabs-btn::after { content: none; }
-  /* Aktive Stufe trägt den Stufen-Ton (`.stage--<stufe>` am Knopf,
-     components/stage.css) — getönt wie die Stufen-Plakette. */
-  .plot-status-tabs .tabs-btn--active {
+  .seg-toggle.plot-status-seg button.seg-toggle--active {
     background: color-mix(in srgb, var(--stage-accent, var(--color-border)) 12%, transparent);
     color: var(--stage-text, var(--color-text));
     border-color: var(--stage-accent, var(--color-border));

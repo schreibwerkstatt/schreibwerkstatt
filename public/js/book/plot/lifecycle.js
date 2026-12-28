@@ -156,7 +156,9 @@ export const lifecycleMethods = {
     this.addingThread = false;
     this.newThreadName = '';
     this.closeActionMenu();
+    this.resetPlotLinks();
     this.beatOccPopoverBeatId = null;
+    this.resetBeatCandidates?.();
     this._detachOccPopoverListeners?.();
     this._dragBeatId = null;
     this.brainstormResult = null;
@@ -171,6 +173,8 @@ export const lifecycleMethods = {
     this.selectedRunId = null;
     this.brainstormRuns = [];
     this.selectedBrainstormRunId = null;
+    this.abgleichOpen = false;
+    this.abgleichShowGewollt = false;
     this.beatAnchorStale = false;
     this.beatAnchorInfo = null;
     this.anchorProgress = 0;
@@ -184,7 +188,6 @@ export const lifecycleMethods = {
     // Persistenz-Layer (PLOT_FILTER_SCOPES in plot-card.js), der sie beim
     // Buchwechsel aus dem localStorage restauriert und bei `view:reset` auf
     // Defaults setzt. Ein Reset hier gewänne gegen den restaurierten Stand.
-    this.tensionFocusFigur = '';
     this.verworfenOpen = {};
     this.errorMessage = '';
     this.busy = false;

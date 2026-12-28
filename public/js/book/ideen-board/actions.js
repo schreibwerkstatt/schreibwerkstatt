@@ -21,6 +21,7 @@ import { isSelectedBook, loadToken } from '../../cards/book-guard.js';
 import { ideenBoardTreeDrop } from './tree-drop.js';
 import { ideenBoardMove } from './move.js';
 import { ideenBoardFilters } from './filters.js';
+import { syncFilterUsage } from '../../filter-usage.js';
 
 // Key in einer Klapp-Liste umschalten — immer als neue Liste (siehe
 // toggleLaneFold).
@@ -329,24 +330,40 @@ export const ideenBoardActions = {
     this._memos = {};
   },
 
-  // Eine Idee ins Bild holen (z.B. gerade aus dem Ideen-Chat übernommen):
+  // Was die Ansicht ändern müsste, damit die Idee sichtbar ist (leer = ist sie).
+  _ideeRevealPatch(idee) {
+    return ideeRevealPatch(idee, {
+      ...this._filterArgs(),
+      collapsedLanes: this.collapsedLanes, collapsedChapters: this.collapsedChapters,
+    });
+  },
+  ideeHiddenInView(idee) { return Object.keys(this._ideeRevealPatch(idee)).length > 0; },
+
+  // Eine Idee ins Bild holen (z.B. «Im Board zeigen» im Ideen-Chat):
   // Filter, die sie ausblenden, und Klappungen ihrer Bahn zurücknehmen
   // (model.js#ideeRevealPatch), dann zur Karte bzw. Listenzeile scrollen und
   // sie kurz aufleuchten lassen.
   async revealIdee(id) {
     const idee = (this.ideen || []).find(i => i.id === id);
     if (!idee) return;
-    const patch = ideeRevealPatch(idee, {
-      ...this._filterArgs(),
-      collapsedLanes: this.collapsedLanes, collapsedChapters: this.collapsedChapters,
-    });
-    if (Object.keys(patch).length) { Object.assign(this, patch); this._memos = {}; }
+    const patch = this._ideeRevealPatch(idee);
+    if (Object.keys(patch).length) { Object.assign(this, patch); this._memos = {}; syncFilterUsage('ideenBoard'); }
     await this.$nextTick();
     await this._ensureBoardSortables();
-    const el = this.$root?.querySelector(`[data-idee-card-id="${id}"], [data-idee-row-id="${id}"]`);
-    if (!el) return;
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+    this._ideeEl(id)?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+    this.flashIdee(id);
+  },
+
+  _ideeEl(id) {
+    return this.$root?.querySelector(`[data-idee-card-id="${id}"], [data-idee-row-id="${id}"]`) || null;
+  },
+
+  // Nur kurz aufleuchten lassen, ohne zu scrollen (Ideen-Chat-Übernahme).
+  async flashIdee(id) {
+    await this.$nextTick();
+    const el = this._ideeEl(id);
+    if (!el) return;
     el.classList.remove('idee-reveal-flash');
     void el.offsetWidth;
     el.classList.add('idee-reveal-flash');

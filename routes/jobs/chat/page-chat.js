@@ -114,10 +114,13 @@ async function _loadOutline(bookId, logger) {
     const titles = outline.filter(n => n.type === 'page').map(n => ({
       id: n.id, name: n.name, chapter: contentStore.formatChapterPath(n.path),
     }));
-    return { outline, titles };
+    // Abschnitte mit Änderungsdatum: Stand der Welt-Fakten (lib/lektorat-weltfakten.js).
+    const stand = new Map((await contentStore.listPages(bookId)).map(p => [p.id, p.updated_at]));
+    const pages = titles.map(t => ({ id: t.id, name: t.name, updated_at: stand.get(t.id) || null }));
+    return { outline, titles, pages };
   } catch (e) {
     logger.warn(`Gliederung nicht geladen (${e.message}) – Seiten-Chat ohne Titelliste.`);
-    return { outline: [], titles: [] };
+    return { outline: [], titles: [], pages: [] };
   }
 }
 
@@ -206,13 +209,13 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
       (chId) => getFiguren(session.book_id, userEmail, chId), pageChapterId);
     const review  = getLatestReview(session.book_id, userEmail);
     const lektorat = getLatestPageCheck(session.page_id, userEmail);
+    const { outline, titles: bookTitles, pages: bookPages } = await _loadOutline(session.book_id, logger);
     // Welt-Fakten + Sprechweise zu diesem Abschnitt (gleiche Auswahl wie das Lektorat).
     const { welt: weltfakten, soziolekte } = selectPageWorldFacts({
-      facts: listWorldFacts(session.book_id, userEmail, { withChapterIds: true }),
-      chapterId: pageChapterId, text: pageText, pageName: pd.name,
+      facts: listWorldFacts(session.book_id, userEmail, { withChapterIds: true, withManual: true }),
+      chapterId: pageChapterId, text: pageText, pageName: pd.name, pageId: session.page_id, pages: bookPages,
     });
     const { SYSTEM_CHAT: chatSysPrompt } = await getBookPrompts(session.book_id, userEmail);
-    const { outline, titles: bookTitles } = await _loadOutline(session.book_id, logger);
     // Offene Ideen des Abschnitts und aller Kapitel seines Pfads (Pendenzen am
     // Oberkapitel gelten für jeden Abschnitt darunter). Ohne Gliederung nur das
     // direkte Kapitel.

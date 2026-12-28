@@ -26,6 +26,7 @@
 //   idee_create   { fields: { content, page_id?|chapter_id? }, labels }   — Idee (Pendenz)
 //                 wie im Ideen-Chat (idee-create-proposal.js); Status über
 //                 PATCH /ideen/chat-proposal, nicht /plot/chat-proposal
+//   link_create   { idee_id|idee_ref, target_kind: 'beat', target_id|target_ref } — plot-chat-ideen.js
 // Position (beat_create/beat_move): after_beat_id (bestehender Beat; liegt er
 // erst durch eine Verschiebung dieser Antwort in der Zelle, steht deren ref als
 // after_move_ref daneben), after_beat_ref (neuer Beat dieser Antwort), at_start.
@@ -42,6 +43,7 @@ const { loadBoardState, threadHasOwnActs } = require('./plot-chat-context');
 const { str: _str, posInt: _int } = require('../../lib/proposal-input');
 const { err: _err, pushProposal: _push, refProposal, makeProposalToolExecutor } = require('./proposal-chat-shared');
 const { proposeIdeeCreate } = require('./idee-create-proposal');
+const { proposeIdeeLink } = require('./plot-chat-ideen');
 const { validAfter: _validAfter, posFields: _posFields, inferThread: _inferThread } = require('./plot/proposal-position');
 
 const MAX_PROPOSALS = 30;
@@ -51,7 +53,7 @@ const MAX_BESCHREIBUNG = PLOT_LIMITS.beschreibung;
 const MAX_ZEIT = PLOT_LIMITS.zeit;
 const MAX_NAME = Math.min(PLOT_LIMITS.actName, PLOT_LIMITS.threadName);
 
-const PROPOSE_TOOLS = new Set(['propose_beat', 'propose_beat_move', 'propose_act', 'propose_thread', 'propose_beat_relation', 'propose_idee']);
+const PROPOSE_TOOLS = new Set(['propose_beat', 'propose_beat_move', 'propose_act', 'propose_thread', 'propose_beat_relation', 'propose_idee', 'propose_idee_link']);
 // Neue Ideen pro Antwort — gleicher Deckel wie in Abschnitts-, Buch- und Recherche-Chat
 // (lib/chat-idee-proposals.js, Prompt-Zahl CHAT_IDEEN_MAX).
 const { MAX_CHAT_IDEE_PROPOSALS: MAX_IDEEN } = require('../../lib/chat-idee-proposals');
@@ -574,6 +576,7 @@ const PROPOSE_HANDLERS = {
   propose_thread: _proposeThread,
   propose_beat_relation: _proposeBeatRelation,
   propose_idee: _proposeIdee,
+  propose_idee_link: (input, ctx) => proposeIdeeLink(input, ctx, _state(ctx)),
 };
 
 const executePlotChatTool = makeProposalToolExecutor({

@@ -66,14 +66,10 @@
        Bestand: die Liste zeigt, was gesammelt ist, das Board, wo es auf dem Weg
        in den Buchtext steht. Filterleiste und Sortierung gelten fuer beide —
        darum steht der Umschalter darueber und nicht in der Filterleiste. -->
-  <div x-show="!loading && hasBestand()" class="tabs entity-view-toggle" role="tablist" :aria-label="$app.t('recherche.viewLabel')">
+  <div x-show="!loading && hasBestand()" class="tabs entity-view-toggle" :aria-label="$app.t('recherche.viewLabel')"
+       x-tab-row="{ value: viewMode, set: m => viewMode = m }">
     <template x-for="m in ['list','status']" :key="m">
-      <button type="button" role="tab"
-              class="tabs-btn"
-              :class="{ 'tabs-btn--active': viewMode === m }"
-              :aria-selected="viewMode === m"
-              @click="viewMode = m"
-              x-text="$app.t('recherche.view.' + m)"></button>
+      <button type="button" class="tabs-btn" :data-tab="m" x-text="$app.t('recherche.view.' + m)"></button>
     </template>
   </div>
 

@@ -27,6 +27,7 @@ const { runBookChatJob, _applyBookChatAiOverrides, fullBookPossible } = require(
 const { MAX_CHAT_IDEE_PROPOSALS } = require('../../../lib/chat-idee-proposals');
 const { proposeIdeeCreate, dbIdeeAnchors } = require('../idee-create-proposal');
 const { err: proposalErr } = require('../proposal-chat-shared');
+const { RECHERCHE_TOOL, proposeRecherche, rechercheContextInfo } = require('../recherche-handoff');
 const { getBookRole, hasMinRole } = require('../../../db/book-access');
 
 // ── Agentic Buch-Chat (Tool-Use) ───────────────────────────────────────────────
@@ -116,22 +117,9 @@ function _proposeIdee(input, ctx) {
   return proposeIdeeCreate(input || {}, ctx, ctx.ideeAnchors, { maxPerAnswer: MAX_CHAT_IDEE_PROPOSALS });
 }
 
-// Recherche-Hinweis (Werkzeug propose_recherche, Fragen zur Aussenwelt, siehe
-// buildBookChatOutsideWorldRule): sammelt in ctx.recherche, sobald das Modell ihn
-// gibt — wie propose_idee übersteht er so einen Prosa-Abschluss ohne final_answer.
-// Die Frage geht unverändert als Text an den Recherche-Chat — gedeckelt, nicht
-// umformuliert. Ein zweiter Aufruf ersetzt den ersten (eine Übergabe je Antwort).
-const RECHERCHE_FRAGE_MAX = 1000;
-function _proposeRecherche(input, ctx) {
-  const frage = typeof input?.frage === 'string' ? input.frage.trim().slice(0, RECHERCHE_FRAGE_MAX) : '';
-  if (!frage) return proposalErr('`frage` fehlt.', 'missing');
-  ctx.recherche = { frage };
-  return { ok: true };
-}
-
 function _executeBookChatTool(name, input, ctx) {
   if (name === 'propose_idee') return _proposeIdee(input, ctx);
-  if (name === 'propose_recherche') return _proposeRecherche(input, ctx);
+  if (name === RECHERCHE_TOOL) return proposeRecherche(input, ctx);
   return executeTool(name, input, ctx);
 }
 
@@ -188,7 +176,7 @@ async function _bookChatContextInfo({ toolLog, rounds, ctx, stopReason, costUsd,
     ...(stopReason ? { stop_reason: stopReason } : {}),
     ...(costUsd > 0 ? { cost_usd: Math.round(costUsd * 10000) / 10000 } : {}),
     ...(citations?.length ? { citations } : {}),
-    ...(ctx.recherche ? { recherche_hinweis: true, recherche_frage: ctx.recherche.frage } : {}),
+    ...rechercheContextInfo(ctx),
     ...(ctx.proposals?.length ? { proposals: ctx.proposals } : {}),
     ...(ctx.toolSet ? { tool_set: ctx.toolSet, tools_offered: ctx.toolsOffered } : {}),
     ...(ctx.komplettMissing ? { komplett_missing: true } : {}),
@@ -294,7 +282,7 @@ const runBookChatJobAgent = makeAgenticChatJob({
       inputCapInstruction: BOOK_CHAT_BUDGET_FINAL_INSTRUCTION,
       // propose_idee/propose_recherche sammeln nur: kein Runden-Deckel, laufen auch
       // neben final_answer und im Synthese-Turn.
-      collectTools: ideenAllowed ? ['propose_idee', 'propose_recherche'] : ['propose_recherche'],
+      collectTools: ideenAllowed ? ['propose_idee', RECHERCHE_TOOL] : [RECHERCHE_TOOL],
       ctx: {
         ...toolCtx,
         jobSignal,

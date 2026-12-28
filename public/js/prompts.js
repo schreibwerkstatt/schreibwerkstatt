@@ -349,6 +349,7 @@ export { buildPendingTurn } from './prompts/chat-pending-turn.js';
 // Buch-Chat-only: Gliederungs-Block (klassisch) + Aussenwelt-Regel.
 export { buildGliederungBlock } from './prompts/book-outline.js';
 export { BOOK_CHAT_OUTPUT_TOOLS, bookChatOutputTools, buildBookChatOutsideWorldRule, BOOK_CHAT_IDEEN_CHAT_RULE } from './prompts/book-chat-output.js';
+export { PROPOSE_RECHERCHE_TOOL } from './prompts/chat-recherche.js';
 
 // Gemeinsamer Werkzeug-Katalog der agentischen Chats (Buch, Plot, Ideen, Recherche).
 export {
@@ -415,7 +416,18 @@ export {
   PLOT_KONFLIKT_TYP_ENUM,
   PLOT_AKTION_REL_TYPES,
   ideenMarker,
+  beatAnchorMarker,
 } from './prompts/plot.js';
+
+export {
+  buildPlotAbgleichSystemPrompt,
+  buildPlotOrtenPrompt,
+  SCHEMA_PLOT_ORTEN,
+  buildPlotAbgleichPrompt,
+  SCHEMA_PLOT_ABGLEICH,
+  buildPlotBuendelnPrompt,
+  SCHEMA_PLOT_BUENDELN,
+} from './prompts/plot-abgleich.js';
 
 export {
   buildPlotChatSystemPrompt,
@@ -424,6 +436,8 @@ export {
   PLOT_CHAT_FORCE_FINAL_INSTRUCTION,
   SCHEMA_PLOT_CHAT_CLASSIC,
 } from './prompts/plot-chat.js';
+
+export { buildEarlierDiscardedBlock } from './prompts/proposal-memory.js';
 
 export {
   buildIdeenChatSystemPrompt,

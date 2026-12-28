@@ -6,7 +6,6 @@
 //   - Undo/Redo setzt busy; Mutationen kehren währenddessen früh zurück
 //   - Applier leert die Historie → Record wird nicht zurückgelegt
 //   - moveAct / _hApplyActOrder rollen bei PUT-Fehler den Snapshot zurück
-//   - Spannungsbogen: „ohne Strang" als eigene Serie
 //   - relTargetTitle: Ziel-Titel live aus dem Board
 //   - Beat-Löschen ist rückgängig machbar: Neuanlage aus dem Snapshot, ID-Remap, Redo löscht wieder
 //   - Mutations-Guard: Buchwechsel während POST/PATCH → nichts landet im neuen Board
@@ -19,9 +18,9 @@ import { mergeBeatRow, beatFieldsEqual } from '../../public/js/book/plot/constan
 import { historyMethods } from '../../public/js/book/plot/history.js';
 import { lifecycleMethods } from '../../public/js/book/plot/lifecycle.js';
 import { boardMethods } from '../../public/js/book/plot/derived/board.js';
-import { tensionMethods } from '../../public/js/book/plot/derived/tension.js';
 import { beatsMethods } from '../../public/js/book/plot/beats.js';
 import { actsMethods } from '../../public/js/book/plot/acts.js';
+import { linksMethods } from '../../public/js/book/plot/links.js';
 import { beatRestoreMethods } from '../../public/js/book/plot/beat-restore.js';
 import { mutationMethods } from '../../public/js/book/plot/mutation.js';
 import { coverageMethods } from '../../public/js/book/plot/derived/coverage.js';
@@ -51,7 +50,7 @@ function makeCtx(extra = {}) {
   fetchLog = []; fetchQueue = [];
   nav.plotBeatId = null;
   return {
-    ...lifecycleMethods, ...boardMethods, ...tensionMethods, ...historyMethods, ...beatsMethods, ...actsMethods,
+    ...lifecycleMethods, ...boardMethods, ...historyMethods, ...beatsMethods, ...actsMethods,
     ...beatRestoreMethods, ...mutationMethods, ...coverageMethods, ...beatMoveMethods,
     acts: [], threads: [], beats: [], relations: [],
     plotFilters: { kapitelId: '', figurId: '', draftFigurId: '', status: '', text: '' },
@@ -233,25 +232,6 @@ test('_hApplyActOrder rollt bei Fehler den lokalen Stand zurück', async () => {
   assert.equal(ctx.acts, acts);
 });
 
-test('Spannungsbogen mit Strängen: „ohne Strang"-Beats bilden eine eigene Serie', () => {
-  const ctx = makeCtx({
-    acts: [{ id: 1, position: 0 }],
-    threads: [{ id: 7, position: 0, name: 'A-Story' }],
-    beats: [
-      { id: 1, act_id: 1, thread_id: 7, sort_order: 0, intensitaet: 2 },
-      { id: 2, act_id: 1, thread_id: null, sort_order: 1, intensitaet: 4 },
-      { id: 3, act_id: 1, thread_id: 42, sort_order: 2, intensitaet: 5 }, // gelöschter Strang
-    ],
-  });
-  const tc = ctx.tensionCurve();
-  assert.deepEqual(tc.series.map(s => [s.key, s.count]), [['t7', 1], ['tnone', 2]]);
-  assert.equal(tc.series.reduce((n, s) => n + s.count, 0), tc.count, 'Serien decken count ab');
-  assert.equal(tc.series[1].thread, null);
-  // Ohne Stränge keine Serien (flaches Board, globale Kurve).
-  const flat = makeCtx({ acts: ctx.acts, beats: ctx.beats.map(b => ({ ...b, thread_id: null })) });
-  assert.equal(flat.tensionCurve().series.length, 0);
-});
-
 test('relTargetTitle liest den Ziel-Titel live aus dem Board, Snapshot nur als Fallback', () => {
   const ctx = makeCtx({ beats: [fullBeat(2, 'Umbenannt')] });
   assert.equal(ctx.relTargetTitle({ to_beat_id: 2, to_titel: 'Alt' }), 'Umbenannt');
@@ -318,6 +298,7 @@ test('Mutations-Guard: Buchwechsel während POST → kein Beat, kein Record im n
   // Buchwechsel: Karte wird zurückgesetzt, neues Buch.
   nav.selectedBookId = 2;
   ctx.resetPlot = lifecycleMethods.resetPlot;
+  Object.assign(ctx, linksMethods);
   ctx._clearJobs = () => {}; ctx.closeActionMenu = () => {};
   ctx.resetPlot();
   d.release();
@@ -441,28 +422,6 @@ test('↑/↓ mit aktivem Filter tauscht mit dem nächsten sichtbaren Nachbarn',
   assert.equal(ctx.canMoveBeatStep(ctx.beats.find(b => b.id === 1), 1), false, 'sichtbar schon unten');
   await ctx.moveBeatStep(ctx.beats.find(b => b.id === 1), -1);
   assert.deepEqual(ctx.beatsForCell(1, null).map(b => b.id), [2, 1, 3]);
-});
-
-test('Spannungsbogen mit Strängen: x-Achse hängt am Akt-Rang der Lane', () => {
-  const ctx = makeCtx({
-    acts: [{ id: 1, position: 0 }, { id: 2, position: 1 }],
-    threads: [{ id: 7, position: 0, name: 'A' }, { id: 8, position: 1, name: 'B' }],
-    beats: [
-      // Strang A: zwei Beats in Akt 1, einer in Akt 2. Strang B: je einer in Akt 1 und 2.
-      { id: 1, act_id: 1, thread_id: 7, sort_order: 0, intensitaet: 2 },
-      { id: 2, act_id: 1, thread_id: 7, sort_order: 1, intensitaet: 3 },
-      { id: 3, act_id: 2, thread_id: 7, sort_order: 0, intensitaet: 4 },
-      { id: 4, act_id: 1, thread_id: 8, sort_order: 0, intensitaet: 1 },
-      { id: 5, act_id: 2, thread_id: 8, sort_order: 0, intensitaet: 5 },
-    ],
-  });
-  const tc = ctx.tensionCurve();
-  const x = Object.fromEntries(tc.series.flatMap(s => s.points.map(p => [p.beat.id, p.xPct])));
-  // Akt 1 = 5..50 %, Akt 2 = 50..95 %.
-  assert.ok(x[1] > 5 && x[2] < 50 && x[1] < x[2], 'Akt-1-Beats von A im ersten Slot');
-  assert.equal(x[4], 27.5, 'einziger Akt-1-Beat von B mittig im ersten Slot');
-  assert.equal(x[3], 72.5);
-  assert.equal(x[5], 72.5, 'Akt 2 beider Stränge übereinander');
 });
 
 test('Mutations-Guard hält unter Alpine-Proxy: end() gibt busy frei', async () => {

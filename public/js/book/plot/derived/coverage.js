@@ -143,7 +143,7 @@ export const coverageMethods = {
   // Zwei Achsen mit unterschiedlicher Reichweite: plotFilters ist die Auswahl
   // FÜR DIESES BUCH (pro Buch im localStorage, PLOT_FILTER_SCOPES in
   // plot-card.js; applyDraftFigureFilter weist sie komplett neu zu),
-  // plotHideImBuch die Arbeitsgewohnheit ÜBER ALLE BÜCHER (sw:userpref:).
+  // plotHideImBuch/plotHideVerworfen die Arbeitsgewohnheit ÜBER ALLE BÜCHER (sw:userpref:).
   // Kapitel-Optionen aus den Beats ableiten (buchgeordnet via Root-Helper),
   // damit nur Kapitel angeboten werden, die im Board überhaupt vorkommen.
   plotKapitelOptionen() {
@@ -160,7 +160,17 @@ export const coverageMethods = {
 
   plotFilterActive() {
     const f = this.plotFilters;
-    return !!(this._plotKapitelFilter() || f.figurId || f.draftFigurId || f.status || this.plotHideImBuch || (f.text || '').trim());
+    return !!(this._plotKapitelFilter() || f.figurId || f.draftFigurId || f.status || this.plotHideImBuch || this.plotHideVerworfen || (f.text || '').trim());
+  },
+
+  // Widerspruchsfreie Leiste: „nur X" + „X ausblenden" ergäbe eine garantiert
+  // leere Sackgasse. Die Status-Combobox blendet die Option aus (plot.html), hier
+  // fällt eine schon getroffene (oder aus dem Buch-Speicher geladene) Wahl weg.
+  _dropHiddenStatusFilter() {
+    const s = this.plotFilters.status;
+    if ((this.plotHideImBuch && s === 'im_buch') || (this.plotHideVerworfen && s === 'verworfen')) {
+      this.plotFilters.status = '';
+    }
   },
 
   // Beteiligt ein Beat die Katalog-Figur figId — explizit verlinkt ODER implizit
@@ -187,6 +197,7 @@ export const coverageMethods = {
     return (!txt || (b.titel || '').toLowerCase().includes(txt) || (b.beschreibung || '').toLowerCase().includes(txt)) &&
            (!kapitelId || sameId(this.effectiveChapterIdForBeat(b), kapitelId)) &&
            (!this.plotHideImBuch || b.status !== 'im_buch') &&
+           (!this.plotHideVerworfen || !b.verworfen) &&
            // „verworfen" ist kein Status-Wert, sondern die Flag-Achse — als
            // Filter-Option zeigt sie nur die verworfenen Beats.
            (!f.status || (f.status === 'verworfen' ? !!b.verworfen : b.status === f.status)) &&
@@ -210,25 +221,26 @@ export const coverageMethods = {
     const f = this.plotFilters;
     const base = this.beatsForAct(actId);
     if (!this.plotFilterActive()) return base;
-    return this._memo(`fbeats:${actId}`, [base, this.threads, f.kapitelId, f.figurId, f.draftFigurId, f.status, f.text, this.plotHideImBuch], () =>
+    return this._memo(`fbeats:${actId}`, [base, this.threads, f.kapitelId, f.figurId, f.draftFigurId, f.status, f.text, this.plotHideImBuch, this.plotHideVerworfen], () =>
       base.filter(b => this._beatMatchesFilter(b)));
   },
 
   filteredBeatCount() {
     const f = this.plotFilters;
-    return this._memo('fcount', [this.beats, this.threads, f.kapitelId, f.figurId, f.draftFigurId, f.status, f.text, this.plotHideImBuch], () =>
+    return this._memo('fcount', [this.beats, this.threads, f.kapitelId, f.figurId, f.draftFigurId, f.status, f.text, this.plotHideImBuch, this.plotHideVerworfen], () =>
       (this.beats || []).filter(b => this._beatMatchesFilter(b)).length);
   },
 
   // Gefilterte Beats einer Grid-Zelle — Pendant zu filteredBeatsForAct. Anders als
   // der flache Akt-Pfad gibt es im Grid keinen Verworfen-Collapse (Zellen sind klein,
-  // verworfene Beats bleiben sichtbar/durchgestrichen).
+  // verworfene Beats bleiben sichtbar/durchgestrichen, bis plotHideVerworfen sie
+  // ausblendet).
   filteredBeatsForCell(actId, threadId) {
     const f = this.plotFilters;
     const base = this.beatsForCell(actId, threadId);
     if (!this.plotFilterActive()) return base;
     const tid = threadId == null ? null : threadId;
-    return this._memo(`fcell:${actId}:${tid}`, [base, this.threads, f.kapitelId, f.figurId, f.draftFigurId, f.status, f.text, this.plotHideImBuch], () =>
+    return this._memo(`fcell:${actId}:${tid}`, [base, this.threads, f.kapitelId, f.figurId, f.draftFigurId, f.status, f.text, this.plotHideImBuch, this.plotHideVerworfen], () =>
       base.filter(b => this._beatMatchesFilter(b)));
   },
 };

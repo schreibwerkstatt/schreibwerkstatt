@@ -31,7 +31,7 @@
        x-modelable="value" x-model="bookSettingsTab">
 
     <!-- Tabs (DESIGN.md .tabs / Alpine.data('tabs')) -->
-    <div class="tabs tabs--scrollable tabs--rail" x-bind="tablist">
+    <div class="tabs tabs--scrollable tabs--rail" x-bind="tablist" :aria-label="$app.t('book.settings.title')">
       <button class="tabs-btn" x-bind="tabBtn('book')"
               x-text="$app.t('book.settings.tab.book')"></button>
       <button class="tabs-btn" x-bind="tabBtn('goals')"

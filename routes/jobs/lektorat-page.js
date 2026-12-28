@@ -127,10 +127,16 @@ async function prepareLektoratRun(bookId, userEmail, logger) {
 
 // Welt-Fakten dieses Abschnitts (lib/lektorat-weltfakten.js). Lokal leer — die Typen
 // stehen nicht im lokalen Set.
-function _pageWorldFacts(run, pd, text) {
+function _pageWorldFacts(run, pd, text, pageId, pages) {
   if (run.local || !run.bookId) return { welt: [], soziolekte: [] };
-  if (!run._worldFacts) run._worldFacts = listWorldFacts(run.bookId, run.userEmail, { withChapterIds: true });
-  return selectPageWorldFacts({ facts: run._worldFacts, chapterId: pd.chapter_id, text, pageName: pd.name });
+  if (!run._worldFacts) run._worldFacts = listWorldFacts(run.bookId, run.userEmail, { withChapterIds: true, withManual: true });
+  const out = selectPageWorldFacts({
+    facts: run._worldFacts, chapterId: pd.chapter_id, text, pageName: pd.name, pageId, pages,
+  });
+  if (out.welt.length) {
+    run.logger?.info(`Welt-Fakten: ${out.welt.length} geprüft, ${out.welt.filter(f => f.veraltet).length} mit älterem Stand (Seite #${pageId}).`);
+  }
+  return out;
 }
 
 // Absatz-Lader für Nachbarseiten mit Cache pro page_id ({ first, last }), damit
@@ -315,7 +321,7 @@ async function checkOnePage(run, {
   const textsorte = effectiveTextsorte(pageId, bookSettings);
   // Welt-Fakten + Soziolekte als Prüfgrundlage. Ohne passenden Fakt fallen die beiden
   // Typen aus der Validierung — ein Befund ohne Grundlage wäre geraten.
-  const { welt: weltfakten, soziolekte } = _pageWorldFacts(run, pd, text);
+  const { welt: weltfakten, soziolekte } = _pageWorldFacts(run, pd, text, pageId, pages);
   const validTypen = _validTypen(run, textsorte);
   if (!weltfakten.length) validTypen.delete('weltfakt');
   if (!soziolekte.length) validTypen.delete('soziolekt');

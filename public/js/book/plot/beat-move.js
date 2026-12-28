@@ -96,8 +96,9 @@ export const beatMoveMethods = {
     }
     if (aid == null) return;
     if (aid === beat.act_id && tid === (beat.thread_id ?? null)) return;
-    // Eingeklappter Ziel-Akt: aufklappen, sonst verschwände der Beat aus dem Bild.
+    // Eingeklappter Ziel-Akt/-Strang: aufklappen, sonst verschwände der Beat aus dem Bild.
     if (this.isActCollapsed?.(aid)) this.toggleActCollapsed(aid);
+    this._revealThread?.(tid);
     await this._moveBeatVia(beat, aid, tid, null, null);
   },
 

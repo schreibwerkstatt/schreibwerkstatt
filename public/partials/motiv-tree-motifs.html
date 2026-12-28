@@ -14,7 +14,7 @@
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#grip-vertical"/></svg>
       </span>
       <button type="button" class="motiv-tree-name truncate text-link" :class="{ 'motiv-tree-name--ghost': isGhost(m) }"
-              @click="selectMotif(m.id)" @focus="hoverTreeMotif(m.id)" @blur="hoverTreeMotif(null)"
+              @click="pickMotif($event, m.id)" @focus="hoverTreeMotif(m.id)" @blur="hoverTreeMotif(null)"
               :data-tip="isGhost(m) ? $app.t('motiv.tip.ghost') : null"
               :aria-label="isGhost(m) ? m.name + ' – ' + $app.t('motiv.tip.ghost') : null">
         <span x-text="m.name"></span>

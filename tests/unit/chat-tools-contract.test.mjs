@@ -23,8 +23,9 @@ const CATALOG = P.CHAT_TOOLS;
 const NAMES = CATALOG.map(t => t.name);
 const OUTPUTS = {
   book: P.BOOK_CHAT_OUTPUT_TOOLS,
-  plot: P.PLOT_CHAT_PROPOSE_TOOLS,
-  ideen: P.IDEEN_CHAT_PROPOSE_TOOLS,
+  // propose_recherche hängt proposal-chat.js an, wenn der Recherche-Chat nutzbar ist.
+  plot: [...P.PLOT_CHAT_PROPOSE_TOOLS, P.PROPOSE_RECHERCHE_TOOL],
+  ideen: [...P.IDEEN_CHAT_PROPOSE_TOOLS, P.PROPOSE_RECHERCHE_TOOL],
   research: [...P.buildResearchChatTools({ webSearchMode: 'searxng', submissions: true }), ...P.buildResearchChatTools({ webSearchMode: 'anthropic', submissions: true })],
 };
 const OUTPUT_NAMES = new Set(Object.values(OUTPUTS).flat().map(t => t.name));
@@ -39,8 +40,8 @@ const MAX_PARAMS = 8;
 const MAX_SCHEMA_DEPTH = 3;
 const SET_BUDGET = {   // [Werkzeuge inkl. Ausgabe, Zeichen JSON]
   'book/full': [40, 39100], 'book/slim': [23, 22000],   // +2: propose_idee/propose_recherche statt final_answer-Feldern; +1: list_sources
-  'plot/full': [29, 28500], 'plot/slim': [16, 17050],
-  'ideen/full': [27, 26800], 'ideen/slim': [10, 11700],   // full +1: list_sources
+  'plot/full': [34, 32200], 'plot/slim': [18, 18200],   // +3 (full): Recherche-Archiv; +2: propose_idee_link, propose_recherche
+  'ideen/full': [28, 27300], 'ideen/slim': [11, 12050],   // full +1: list_sources; beide +1: propose_recherche
   'research/full': [15, 16250], 'research/slim': [11, 12200],   // full +1: list_sources; beide +1: propose_submission (Verlagsrecherche)
 };
 const NAME_RE = /^(list|get|search|read|quote|find|lookup|generate)_[a-z]+(_[a-z]+)*$/;

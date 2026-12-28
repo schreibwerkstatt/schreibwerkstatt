@@ -20,7 +20,7 @@
 
 const contentStore = require('../../../lib/content-store');
 const { listChaptersWithStats, listPagesWithStats } = require('../../../db/book-chat/catalog');
-const { summaryMap } = require('../../../db/page-summaries');
+const { summaryMap, STALE_MARK } = require('../../../db/page-summaries');
 const { latestRueckblickResults } = require('../../../db/rueckblick');
 const { listPageNamesForBook } = require('../../../db/content-names');
 const { parseDateRange, buildRueckblickCoverage } = require('../rueckblick-dates');
@@ -30,7 +30,6 @@ const {
 
 const PAGE_FORMAT = '[page_id, page_name, words]';
 const PAGE_FORMAT_INHALT = '[page_id, page_name, words, inhalt] (inhalt null = noch keine Inhaltsangabe; «(veraltet)» = Text seither geändert)';
-const STALE_MARK = '(veraltet) ';
 const RUECKBLICK_MAX = 24;
 const RUECKBLICK_TEXT_CHARS = 1500;
 // Platz für paging_hint im Kopf; untere Grenze eines geteilten Eintrags.

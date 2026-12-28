@@ -1,8 +1,8 @@
 @layer components {
 /* === Geteilter Tooltip-Layer für [data-tip] ===
    Ein einziges Element pro Seite, von public/js/tooltip.js positioniert.
-   Liegt über --z-toolbar: auslösende Knöpfe sitzen auch in der Vollbild-Karte
-   (--z-overlay) und in nach <body> teleportierten Editor-Leisten. */
+   Liegt über --z-toast: auslösende Knöpfe sitzen auch in der Vollbild-Karte,
+   in Editor-Leisten, der Befehlspalette und in Toasts. */
 .tip-layer {
   position: fixed;
   top: 0;

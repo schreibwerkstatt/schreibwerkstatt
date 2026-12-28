@@ -49,7 +49,7 @@ test('Vorbelegung: standard = Sonnet 5.5, leicht = Haiku 5.5, sonst stark; «max
     for (const t of ['chat', 'ideen-chat', 'plot-chat', 'research-chat', 'check', 'batch-check', 'komplett-analyse', 'komplett-extract', 'kontinuitaet',
       'kontinuitaet-recheck', 'erzaehlprofil', 'faktencheck', 'review', 'chapter-review', 'expose',
       'stilprofil', 'autorenprofil', 'headline-variants', 'werkstatt-brainstorm', 'werkstatt-consistency',
-      'plot-brainstorm', 'plot-consistency', 'motif-brainstorm', 'motif-consistency']) {
+      'plot-brainstorm', 'plot-consistency', 'plot-abgleich', 'motif-brainstorm', 'motif-consistency']) {
       assert.equal(tier.jobTier(t), 'strong', t);
     }
   } finally { teardown(); }

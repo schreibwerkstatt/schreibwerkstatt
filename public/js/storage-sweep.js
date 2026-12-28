@@ -18,7 +18,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const JOB_KEY_RE = /^[a-z][\w-]*_job_/;
 
 // Buch-Prefs mit Konto im Schlüssel: `sw:<bereich>:<email>:<bookId>[:…]`.
-const BOOK_AREAS_WITH_EMAIL = ['lastPage', 'filters', 'treeOpen', 'diaryAnniversaryOpen', 'plotActsCollapsed'];
+const BOOK_AREAS_WITH_EMAIL = ['lastPage', 'filters', 'treeOpen', 'diaryAnniversaryOpen', 'plotActsCollapsed', 'plotThreadsCollapsed'];
 // Buch-Prefs ohne Konto: `sw:<bereich>:<bookId>`.
 const BOOK_PREFIXES_NO_EMAIL = ['sw:snapshotDrift:dismissed:'];
 

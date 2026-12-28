@@ -33,7 +33,7 @@ import {
   _reihenfolgeRegel, _spannungLines, _cutNote, _kuerzungsRegel, _deltaBlock, plotSprachRegel,
 } from './plot/board.js';
 
-export { plotReadingBlocks, plotSprachRegel } from './plot/board.js';
+export { plotReadingBlocks, plotSprachRegel, _beatAnchorMarker as beatAnchorMarker } from './plot/board.js';
 export { _ideenMarker as ideenMarker } from './plot/lines.js';
 
 const SEVERITY_ENUM = ['kritisch', 'stark', 'mittel', 'schwach', 'niedrig'];
@@ -238,7 +238,8 @@ TEXTBELEGE (semantische Suche über das ECHTE Manuskript): Nur "im Buch"-Beats w
 - "im Buch" + „KEIN Textbeleg" → starkes Drift-Signal: der Plan behauptet etwas, das die Textsuche NICHT findet. Priorisiere das und nenne den Beat samt Abschnitt, falls bekannt.
 - "im Buch" + Textbeleg → im Text belegt; beanstande ihn NICHT als „fehlt", ausser der Beleg-Ausschnitt passt inhaltlich erkennbar nicht zum Beat.
 - "im Buch" + „Textbeleg (SCHWACH …)" → die Fundstellen sind nur thematisch ähnlich (gleiche Figuren/Themen), das geplante Ereignis selbst ist durch die Suche NICHT belegt. Prüfe den Ausschnitt genau: zeigt er das Ereignis doch, ist der Beat bestätigt; zeigt er nur das Themenfeld, behandle den Beat wie einen fehlenden Beleg (Drift-Kandidat) und nenne ihn samt Abschnitt.
-Der Marker ist Ähnlichkeit, kein Beweis — urteile am Beleg-Ausschnitt, nicht blind. Nenne den belegenden Abschnitt im "problem"/"vorschlag", damit die Autorin ihn anspringen kann.${anchorInfo.stale ? ' HINWEIS: Der Beleg-Index ist evtl. veraltet (Beats seit dem letzten Verankerungs-Lauf geändert) — behandle fehlende Belege bei offensichtlich frisch bearbeiteten Beats mit Vorsicht.' : ''}
+- „am Volltext GEPRÜFT" → ein früherer Lauf hat den Abschnitt ganz gelesen; das geht der Ähnlichkeit vor. Abweichungen, „nur angedeutet" und „in keinem Abschnitt gefunden" sieht die Autorin bereits in einer eigenen Liste: melde sie NICHT noch einmal, ausser daraus folgt ein Widerspruch zu einem anderen Beat. „von der Autorin so gewollt" ist entschieden. Trägt ein GEPLANTER Beat „steht schon im Text", behandle ihn als geschrieben, nicht als Vorhaben.
+Die übrigen Marker sind Ähnlichkeit, kein Beweis — urteile am Beleg-Ausschnitt, nicht blind. Nenne den belegenden Abschnitt im "problem"/"vorschlag", damit die Autorin ihn anspringen kann.${anchorInfo.stale ? ' HINWEIS: Der Beleg-Index ist evtl. veraltet (Beats seit dem letzten Verankerungs-Lauf geändert) — behandle fehlende Belege bei offensichtlich frisch bearbeiteten Beats mit Vorsicht.' : ''}
 ` : '';
   const spannLines = _spannungLines(acts, beats, threads);
   const spannSeg = spannLines

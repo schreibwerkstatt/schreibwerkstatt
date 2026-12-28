@@ -6,6 +6,7 @@
 
 import { toolMentions } from './chat-tools/mentions.js';
 import { CHAT_IDEEN_MAX } from './chat-caps.js';
+import { PROPOSE_RECHERCHE_TOOL } from './chat-recherche.js';
 
 // Ideen-Vorschläge als eigenes Werkzeug statt als Feld in final_answer: ein Aufruf
 // sammelt sofort (ctx.proposals), auch wenn das Modell danach in Prosa endet statt
@@ -23,21 +24,6 @@ export const PROPOSE_IDEE_TOOL = {
       begruendung: { type: 'string',  description: 'Optional: kurz, was du bemerkt hast.' },
     },
     required: ['content'],
-  },
-};
-
-// Übergabe an den Recherche-Chat als eigenes Werkzeug statt als Feld in final_answer
-// — aus demselben Grund wie propose_idee: ein Prosa-Abschluss ohne final_answer nahm
-// das Feld mit. Wann es dran ist, sagt die Aussenwelt-Regel im System-Block.
-const PROPOSE_RECHERCHE_TOOL = {
-  name: 'propose_recherche',
-  description: 'Bietet dem Autor an, eine Frage zu realen Fakten ausserhalb des Manuskripts an den Recherche-Chat (mit Web-Suche) zu übergeben. Höchstens ein Aufruf pro Antwort; die Antwort selbst gibst du trotzdem.',
-  input_schema: {
-    type: 'object',
-    properties: {
-      frage: { type: 'string', description: 'Die Frage, eigenständig formuliert und ohne Bezug auf diesen Chat, wie sie der Recherche-Chat bekommen soll.' },
-    },
-    required: ['frage'],
   },
 };
 

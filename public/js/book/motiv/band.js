@@ -21,6 +21,7 @@ export const bandMethods = {
     const next = ['band', 'checks', 'outline'].includes(mode) ? mode : 'graph';
     if (this.motivView === next) return;
     this.motivView = next;
+    this.cancelMotifLink();
     // Zell-Detail gehört zum Band; es beim Verlassen offen zu lassen, hiesse beim
     // Zurückkommen eine Aufklappung ohne den Klick zu zeigen, der sie erzeugt hat.
     this.activeBandDetailKey = null;

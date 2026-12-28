@@ -42,6 +42,11 @@
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
           <span x-text="$app.t('motiv.graph.menu.editMotif')"></span>
         </button>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon" x-show="motifs.length > 1"
+                @click="startMotifLink(graphMenuMotif())">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#link"/></svg>
+          <span x-text="$app.t('motiv.graph.menu.connect')"></span>
+        </button>
         <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
                 @click="createMotifAt(graphMenuMotif().theme_id || null)">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>
@@ -56,11 +61,25 @@
       </div>
     </template>
 
-    <!-- Beziehungstyp einer Motiv-Kante ändern (aus dem Detail-Editor, Reiter
-         Beziehungen). Ein Klick wählt den Typ. -->
+    <!-- Neue Beziehung aus der Konstellation: Art wählen legt sie an (graph-edit.js). -->
+    <template x-if="relationMenuNew()">
+      <div>
+        <div class="context-menu-header" x-text="$app.t('motiv.relations.typPick')"></div>
+        <template x-for="tp in motifRelTypes()" :key="tp">
+          <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                  @click="createMotifRelation(relationMenuNew().from, relationMenuNew().to, tp)">
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#link"/></svg>
+            <span x-text="motifRelLabel(tp)"></span>
+          </button>
+        </template>
+      </div>
+    </template>
+
+    <!-- Bestehende Beziehung (Linie in der Konstellation oder Reiter «Beziehungen»):
+         Art, Richtung, Befund, Löschen. -->
     <template x-if="relationMenuRel()">
       <div>
-        <div class="context-menu-header" x-text="$app.t('motiv.relations.changeTyp')"></div>
+        <div class="context-menu-header" x-text="relationSentence(relationMenuRel())"></div>
         <template x-for="tp in motifRelTypes()" :key="tp">
           <button type="button" role="menuitemradio" class="context-menu-item context-menu-item--icon"
                   :aria-checked="relationMenuRel()?.typ === tp"
@@ -70,6 +89,22 @@
             <span x-text="motifRelLabel(tp)"></span>
           </button>
         </template>
+        <div class="context-menu-sep" role="separator"></div>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                x-show="relationChecks(relationMenuRel()).length" @click="showRelationCheck(relationMenuRel())">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#alert-triangle"/></svg>
+          <span x-text="$app.t('motiv.relations.showCheck')"></span>
+        </button>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                @click="reverseRelation(relationMenuRel())">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-right-left"/></svg>
+          <span x-text="$app.t('motiv.relations.reverse')"></span>
+        </button>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon context-menu-item--danger"
+                @click="deleteRelation(relationMenuRel())">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
+          <span x-text="$app.t('motiv.relations.delete')"></span>
+        </button>
       </div>
     </template>
 

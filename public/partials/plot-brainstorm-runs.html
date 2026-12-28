@@ -1,0 +1,9 @@
+<!-- Brainstorm-Lauf-Historie: persistierte Läufe pro Buch (zusätzlich pro Akt/
+     Strang). Klick lädt die Vorschläge zurück ins Inline-Panel des Akts/der Zelle
+     (selectedBrainstormRunId). Läufe mit gelöschtem Akt sind nicht reaktivierbar. -->
+<div class="history-bar" x-show="brainstormRuns.length > 0" x-cloak x-data="{ runRow: plotBrainstormRunRow() }">
+  <div class="history-heading" x-text="$app.t('plot.brainstorm.runs', { count: brainstormRuns.length })"></div>
+  <template x-for="r in brainstormRuns" :key="r.id">
+    <!-- @include run-history-row -->
+  </template>
+</div>

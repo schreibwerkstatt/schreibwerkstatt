@@ -1,6 +1,7 @@
 // Plot-Chat (Panel in der Plot-Werkstatt). Entwickelt das Beat-Board im
 // Gespräch und schlägt Änderungen am Board vor (propose_beat / propose_beat_move /
-// propose_act / propose_thread / propose_beat_relation / propose_idee). Ein Vorschlag schreibt NICHTS — der User
+// propose_act / propose_thread / propose_beat_relation / propose_idee /
+// propose_idee_link). Ein Vorschlag schreibt NICHTS — der User
 // übernimmt jeden einzeln. Nie generativ in den Buchtext: Beats sind
 // Struktur-Stichpunkte, keine Prosa.
 // Zwei Pfade, ein Prompt-Kern: agentisch (Provider mit Werkzeug-Protokoll, liest
@@ -20,6 +21,8 @@ import { _reihenfolgeRegel, BEAT_REF_REGEL } from './plot/board.js';
 import { buildProposalMemoryBlock } from './proposal-memory.js';
 import { BEAT_REL_TYPES, STATUSES } from '../book/plot/constants.js';
 import { CHAT_IDEEN_MAX } from './chat-caps.js';
+import { plotMassstabLines, plotBuchrahmenLines, plotWerkstandLine } from './plot-handwerk.js';
+import { outsideWorldRule } from './chat-recherche.js';
 import { toolBudgetRule, finalAnswerRule, passagesFirstRule, toolDisciplineRule } from './chat-tool-rules.js';
 
 export const PLOT_CHAT_FORCE_FINAL_INSTRUCTION =
@@ -61,7 +64,7 @@ export const PLOT_CHAT_PROPOSE_TOOLS = [
         status: { type: 'string', enum: STATUSES, description: 'im_buch nur, wenn du die Stelle im Text gesehen hast — nenne sie in der Begründung. Ohne = geplant.' },
         intensitaet: { type: 'integer', description: 'Spannung 1–5.' },
         zeit: { type: 'string', description: 'Erzählte Zeit, z.B. „Sommer 1987".' },
-        chapter_id: { type: 'integer', description: 'Zielkapitel (id aus Board oder Gliederung).' },
+        chapter_id: { type: 'integer', description: 'Zielkapitel (chapter#-id).' },
         figuren: _list('Figuren: fig_id, draft#id oder Name'),
         orte: _list('Schauplätze: loc_id oder Name'),
         motive: _list('Motive: motiv_id oder Name'),
@@ -153,6 +156,21 @@ export const PLOT_CHAT_PROPOSE_TOOLS = [
     },
   },
   {
+    name: 'propose_idee_link',
+    description: 'EINE offene Idee des Autors mit dem Beat verknüpfen, in dem sie aufgeht oder zu dem sie gehört.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        idee_id: { type: 'integer', description: 'Bestehende Idee (idee#-id).' },
+        idee_ref: { type: 'integer', description: 'Statt idee_id: `ref` einer neuen Idee DIESER Antwort.' },
+        beat_id: { type: 'integer', description: 'Bestehender Beat (id).' },
+        beat_ref: _REF('beat'),
+        begruendung: _BEGRUENDUNG,
+      },
+      required: ['begruendung'],
+    },
+  },
+  {
     name: 'final_answer',
     description: 'Liefert die Antwort an den User. ALLERLETZTER Aufruf — Pflicht-Endpunkt. Markdown erlaubt. Hast du Änderungen vorgeschlagen, sage kurz, was sie bewirken; wiederhole sie nicht im Volltext — sie stehen unten zum Übernehmen bereit. Sprache: die der Userfrage.',
     input_schema: {
@@ -230,8 +248,9 @@ export function buildPlotProposalMemoryBlock(list = []) {
  *
  * @param {string} bookName
  * @param {object} ctx { mode ('agent'|'classic'), maxToolIter, toolNames,
- *                       bookContext, boardOutline, boardTrimmed, boardActs,
- *                       figurenOutline, katalogOutline, proposalMemory, passages (classic immer;
+ *                       bookContext, buchrahmen + werkstand (plot-handwerk.js), boardOutline, boardTrimmed, boardActs,
+ *                       figurenOutline, katalogOutline, ideenOutline (offene Ideen),
+ *                       gliederungOutline (nur agentisch), proposalMemory, passages (classic immer;
  *                       agent als Erst-Kontext, null = ohne Embedding-Endpunkt),
  *                       passageStatus (Index-/Suchstand, chat-pre-context.js) }
  */
@@ -241,13 +260,20 @@ export function buildPlotChatSystemPrompt(bookName, ctx = {}) {
   const m = toolMentions(ctx.toolNames);
   const bookContext = String(ctx.bookContext || '').trim();
   const erzaehlweise = String(ctx.erzaehlweise || '').trim();
+  const rahmen = plotBuchrahmenLines(ctx.buchrahmen);
+  const buchBlock = [
+    ...(rahmen.length ? ['', ...rahmen] : []),
+    ...(bookContext ? ['', bookContext] : []),
+  ];
 
   const stable = [
-    'Du bist Dramaturgin / Dramaturg und Plot-Coach für ein Buchprojekt. Du entwickelst mit dem Autor / der Autorin im Gespräch die Handlung auf dem Beat-Board der Plot-Werkstatt: Akte (Spalten), Beats (Handlungspunkte) und Handlungsstränge (Swimlanes, oft je Hauptfigur).',
+    'Du bist Dramaturgin / Dramaturg und auf Plots spezialisiert: klug gebaut, aus den Figuren begründet und genau diesem Buch angemessen. Du entwickelst mit dem Autor / der Autorin im Gespräch die Handlung auf dem Beat-Board der Plot-Werkstatt: Akte (Spalten), Beats (Handlungspunkte) und Handlungsstränge (Swimlanes, oft je Hauptfigur).',
     ...chatAnredeRule(),
     '',
     `Buch: «${bookName}»`,
     ...(erzaehlweise ? [erzaehlweise] : []),
+    '',
+    ...plotMassstabLines(),
     '',
     'Was du tust:',
     '- Du denkst mit: Struktur, Wendepunkte, Spannungsbogen, Setup/Payoff, Kausalität, Figurenbögen (Want/Need/Wound/Lie aus der Figuren-Werkstatt), Strang-Verflechtung, Schauplätze und Motive.',
@@ -268,16 +294,20 @@ export function buildPlotChatSystemPrompt(bookName, ctx = {}) {
       '- `propose_thread` — neuer Strang (optional mit Hauptfigur) oder Änderung.',
       '- `propose_beat_relation` — Beziehung zwischen zwei Beats (Setup/Payoff, Kausalität).',
       '- `propose_idee` — offener Punkt als Idee (Pendenz): Fakt nachprüfen, Widerspruch im Text, ausstehende Entscheidung.',
+      '- `propose_idee_link` — offene Idee des Autors mit einem bestehenden (beat_id) oder neuen Beat (beat_ref) verknüpfen.',
       'Ein Vorschlag pro Aufruf; mehrere Vorschläge = mehrere Aufrufe, gebündelt in einer Runde. Baust du etwas Neues auf (z.B. neue Aktstruktur mit Beats darin), schlage zuerst die Akte/Stränge vor und verweise in den Beats per act_ref/thread_ref auf deren `ref`; Beziehungen zu neuen Beats kommen nach den Beats (from_beat_ref/to_beat_ref).',
       'Meldet ein Vorschlags-Werkzeug einen Fehler (unbekannte id, falscher Akt, mehrdeutige Figur), korrigiere den Aufruf — rate keine ids, sie stehen im Board im Vorspann der Frage.',
       'Ein leerer Wert heisst «nicht ändern». Ein Feld leeren (z.B. das Kapitel eines Beats entfernen) nur über `leeren`.',
     ]),
     BEAT_REF_REGEL,
+    'Kennungen: jede Nummer gehört zu ihrer Art — [act#1] → act_id 1, [thread#5] → thread_id 5, [chapter#21] → chapter_id 21, [page#40] → page_id 40, [idee#3] → idee_id 3, eine nackte [#12] ist immer ein Beat. Sie gehören nur in die Werkzeug-Felder; in Antwort, Titeln und Begründungen nennst du Akt, Strang, Kapitel und Abschnitt beim Namen und eine Idee mit ihren ersten Wörtern in «…».',
     'Strang: hat das Buch Stränge, sag bei jedem neuen Beat, wohin er gehört — thread_id (bzw. thread_ref) oder ohne_strang: true. Ohne Angabe gilt nur der Strang des Bezugs-Beats bzw. eines strang-eigenen Akts.',
     'Reihenfolge: Baust du in einer Zelle eine Kette (mehrere Beats verschieben oder neu anlegen), lege sie in Lesereihenfolge an — jeder folgende Vorschlag hinter dem vorigen (after_beat_id auf den eben verschobenen Beat, after_beat_ref auf den eben angelegten). Ohne Position landet ein Beat am Ende der Zelle, und die Reihenfolge hängt dann davon ab, in welcher Folge der User übernimmt.',
     'Prüfpunkte: Was der Autor vor dem Schreiben nachprüfen oder entscheiden muss (eine Tatsache, bei der du dir nicht sicher bist, ein Datum im Text, das dem Board widerspricht), nennst du in der Antwort UND hältst es mit `propose_idee` fest — am Abschnitt bzw. Kapitel, wo es zu tun gibt, sonst am Buch. Sonst geht es mit dem Gespräch verloren.',
+    'Stand im Text: ⟨…⟩ hinter einem Beat sagt, was davon geschrieben ist. «am Volltext GEPRÜFT» ist verlässlich (der Abschnitt wurde gelesen), «Textbeleg» heisst nur ähnlich. Erzählt der Text einen Beat anders als geplant, gilt der Text: baue darauf auf und schlage bei Bedarf vor, den Beat anzupassen. «so gewollt» ist entschieden. Steht ein geplanter Beat schon im Text, schlage status im_buch vor. Ohne ⟨…⟩ ist der Stand unbekannt.',
+    'Ideen des Autors: Im Vorspann stehen seine offenen Ideen. Passt eine zur Frage, baue auf ihr auf, statt sie neu zu erfinden, und schlage sie nicht noch einmal mit `propose_idee` vor. Wird aus einer Idee ein Beat oder gehört sie erkennbar zu einem bestehenden, verknüpfe sie mit `propose_idee_link`, damit sie am Beat sichtbar bleibt.',
     'Löschen kannst du nicht vorschlagen. Statt einen Beat zu löschen, schlage vor, ihn zu verwerfen (`propose_beat` mit beat_id und verworfen: true).',
-    'Schlage nicht ungefragt das ganze Board um. Bei offenen Fragen („was meinst du?") antworte erst inhaltlich und biete Vorschläge an; bei klaren Aufträgen („mach mir drei Beats für …") schlage direkt vor.',
+    'Bei offenen Fragen („was meinst du?") antworte erst inhaltlich und biete Vorschläge an; bei klaren Aufträgen („mach mir drei Beats für …") schlage direkt vor.',
     '',
     'NIE GENERATIV IN DEN BUCHTEXT: Beats sind Struktur-Stichpunkte — Titel als prägnanter Handlungspunkt, Beschreibung als Stichpunkte (was passiert, welcher Konflikt, welche Wendung, was steht auf dem Spiel). Du schreibst keine Szenen, keine Dialoge, keine Romanprosa, auch nicht „als Beispiel".',
     '',
@@ -287,7 +317,7 @@ export function buildPlotChatSystemPrompt(bookName, ctx = {}) {
       'Grundlage: das Board und die Figurenliste im Vorspann der Frage, der HANDLUNGSVERLAUF (was in welchem Kapitel geschieht, falls vorhanden) sowie die TEXTPASSAGEN (die semantisch nächsten Stellen des Manuskripts zur Frage, falls vorhanden). Was dort nicht steht, kennst du nicht — sage das, statt zu raten.',
       '',
       'ANTWORTFORMAT: ein JSON-Objekt {"antwort": "…", "vorschlaege": [ … ]}. `antwort` ist deine Antwort an den User (Markdown erlaubt), `vorschlaege` die Liste der Board-Vorschläge (leer, wenn keine). Sprache: die der Userfrage.',
-      ...(bookContext ? ['', bookContext] : []),
+      ...buchBlock,
     );
     return _finish(stable, ctx, { classic: true });
   }
@@ -298,7 +328,8 @@ export function buildPlotChatSystemPrompt(bookName, ctx = {}) {
     ...m.route('Figuren, Beziehungen', ['list_figures', 'get_figure_profile', 'get_figure_relations']),
     ...m.route('Geplante Figuren mit psychologischem Kern (Want/Need/Wound/Lie, Bogen)', ['list_werkstatt_drafts']),
     ...m.route('Was schon geschrieben ist (Szenen, Ereignisse in Reihenfolge)', ['list_scenes', 'get_timeline']),
-    ...m.route('Handlungsverlauf ohne Volltext: was in welchem Kapitel geschieht, ob ein Beat im Text schon steht', ['list_chapters'], ' mit inhalt=true (Inhaltsangabe je Abschnitt; für Details danach den Text lesen)'),
+    '- Was in welchem Kapitel geschieht und ob ein Beat im Text schon steht, zeigt die GLIEDERUNG im Vorspann (Inhaltsangabe je Abschnitt: eine Verdichtung, kein Beleg; für Details den Text lesen).',
+    ...m.route('Ungekürzte Inhaltsangaben eines Kapitels, wenn sie im Vorspann fehlen oder abgeschnitten sind', ['list_chapters'], ' mit chapter_id und inhalt=true'),
     ...m.route('Stellen im Text (nach Sinn bzw. Wortlaut)', ['search_similar', 'search_passages']),
     ...m.route('Einzelne Abschnitte lesen (page_id aus einem Treffer, mehrere in EINEM Aufruf)', ['get_pages']),
     ...m.route('Ganze Kapitel lesen (teuer, nur wenn der Zusammenhang nötig ist)', ['get_chapter_text']),
@@ -306,11 +337,13 @@ export function buildPlotChatSystemPrompt(bookName, ctx = {}) {
     ...m.route('Themen & Motive', ['get_motifs']),
     ...m.route('Wie weit welche Kapitel sind (vom Autor gesetzter Bearbeitungsstand)', ['get_edit_status'], ' — ein neuer Beat in einem als fertig markierten Kapitel heisst Umbau: sag das dazu'),
     '',
+    ...outsideWorldRule(m, 'ein Beat oder eine Wendung'),
+    '',
     toolBudgetRule(maxToolIter, { bundle: true, proposals: true }),
     finalAnswerRule(),
     ...roundNoteRule(),
     ...completenessRule(),
-    ...(bookContext ? ['', bookContext] : []),
+    ...buchBlock,
   );
 
   stable.push(...toolDisciplineRule({ idSource: 'dem Board' }));
@@ -323,13 +356,15 @@ export function buildPlotChatSystemPrompt(bookName, ctx = {}) {
 function _finish(stable, ctx, { classic }) {
   const m = toolMentions(classic ? [] : ctx.toolNames);
   const volatile = [
-    '=== AKTUELLES BEAT-BOARD (Stand dieser Frage; [#id] = id für die Vorschläge) ===',
+    '=== AKTUELLES BEAT-BOARD (Stand dieser Frage; [#id] = Beat-id, [act#id] = act_id, [thread#id] = thread_id, [chapter#id] = chapter_id) ===',
     String(ctx.boardOutline || '').trim() || '(Board ist leer — noch keine Akte angelegt.)',
   ];
   if (Array.isArray(ctx.boardActs) && ctx.boardActs.length) volatile.push('', `REIHENFOLGE: ${_reihenfolgeRegel(ctx.boardActs)}`);
   if (ctx.boardTrimmed) {
     volatile.push('', `HINWEIS: Das Board ist für den Prompt gekürzt (Beschreibungen verkürzt, verworfene Beats nur gezählt).${m.has('get_plot_board') ? ' Vollständige Beats liefert `get_plot_board`.' : ' Frag den User, wenn dir ein Detail fehlt.'}`);
   }
+  const werkstand = plotWerkstandLine(ctx.werkstand);
+  if (werkstand) volatile.push('', werkstand);
   const fig = String(ctx.figurenOutline || '').trim();
   if (fig) volatile.push('', '=== FIGUREN (Name, fig_id bzw. draft#id = Kennung für figuren/figur) ===', fig);
   // Gekürzte Listen: wo die ganze steht (Katalog-Werkzeug blättert), sonst per Name.
@@ -339,10 +374,16 @@ function _finish(stable, ctx, { classic }) {
   if (kat) volatile.push('', kat);
   const fullKat = ctx.katalogTrimmed ? m.fullList('list_locations', 'Schauplätze') : '';
   if (fullKat) volatile.push(`HINWEIS: Schauplatzliste gekürzt. ${fullKat}`);
+  const ideen = String(ctx.ideenOutline || '').trim();
+  if (ideen) volatile.push('', '=== OFFENE IDEEN DES AUTORS ([idee#id] = idee_id) ===', ideen);
+  const fullIdeen = ctx.ideenTrimmed ? m.fullList('list_ideen', 'Ideen') : '';
+  if (fullIdeen) volatile.push(`HINWEIS: Ideenliste gekürzt. ${fullIdeen}`);
+  const glied = classic ? '' : String(ctx.gliederungOutline || '').trim();
+  if (glied) volatile.push('', '=== GLIEDERUNG DES MANUSKRIPTS ([chapter#id] = chapter_id, [page#id] = page_id; «Inhalt:» = Inhaltsangabe des Abschnitts) ===', glied);
   const mem = String(ctx.proposalMemory || '').trim();
   if (mem) volatile.push('', mem);
-  // Klassisch: Handlungsverlauf aus den Inhaltsangaben (agentisch liefert ihn
-  // list_chapters mit inhalt=true). Ohne ids — Beats verweisen auf Kapitel.
+  // Klassisch: Handlungsverlauf aus den Inhaltsangaben (agentisch stehen sie in der
+  // Gliederung). Ohne ids — Beats verweisen auf Kapitel.
   if (classic && ctx.handlungsverlauf) {
     const verlauf = buildHandlungsverlaufLines(ctx.handlungsverlauf, { maxChars: ctx.verlaufMaxChars, withIds: false });
     if (verlauf.length) volatile.push('', ...verlauf.slice(0, -1));

@@ -1,0 +1,127 @@
+<!-- Plot-Werkstatt, Reiter «Verknüpfungen»: Beat-Beziehungen als Pfeile im Raster
+     Akte × Stränge. Verhalten: book/plot/links.js, Pfeilrechnung: links-geometry.js.
+     Nur gemountet, solange der Reiter offen ist (x-if): das Board daneben bleibt warm. -->
+<template x-if="plotView === 'links' && acts.length">
+<div class="plot-links" @keydown.escape="linkFromId !== null && ($event.stopPropagation(), cancelLink())">
+
+  <div class="plot-links-bar">
+    <div class="tabs" :aria-label="$app.t('plot.links.scope')"
+         x-tab-row.filter="{ value: linkChainBeat() ? null : (plotLinksAll ? 'all' : 'linked'), set: v => setLinkScope(v === 'all') }">
+      <button type="button" class="tabs-btn" data-tab="linked" x-text="$app.t('plot.links.scopeLinked')"></button>
+      <button type="button" class="tabs-btn" data-tab="all" x-text="$app.t('plot.links.scopeAll')"></button>
+    </div>
+    <ul class="plot-links-legend" x-show="relations.length" :aria-label="$app.t('plot.links.legend')">
+      <template x-for="tp in relationTypes()" :key="tp">
+        <li class="plot-links-legend-item" :class="'plot-link--' + tp">
+          <svg class="plot-links-legend-line" viewBox="0 0 28 8" aria-hidden="true"><path class="plot-link-line" d="M0 4H21"/><path class="plot-link-head" d="M28 4l-7 -4v8z"/></svg>
+          <span x-text="relTypeLabel(tp)"></span>
+        </li>
+      </template>
+    </ul>
+  </div>
+
+  <!-- Verknüpfen läuft (Griff angetippt): was jetzt zu tun ist, mit Ausstieg -->
+  <div class="status-banner status-banner--info plot-links-mode" role="status" x-show="linkFromId !== null && !linkDragD" x-cloak>
+    <span x-text="$app.t('plot.links.pickTarget', { titel: linkSourceTitle() })"></span>
+    <button type="button" class="btn-compact" @click="openLinkPickFromMode($event)" x-text="$app.t('plot.links.pick.open')"></button>
+    <button type="button" class="btn-compact btn-compact--ghost" data-hotkey="cancel" @click="cancelLink()" x-text="$app.t('common.cancel')"></button>
+  </div>
+
+  <!-- Nur eine Kette im Bild (Beat-Menü): welche, mit Rückweg -->
+  <div class="status-banner status-banner--info plot-links-chain" role="status" x-show="linkChainBeat()" x-cloak>
+    <span x-text="linkChainBeat() ? $app.tn('plot.links.chain.shown', linkChain().size, { titel: linkChainBeat().titel }) : ''"></span>
+    <button type="button" class="btn-compact btn-compact--ghost" @click="linkChainId = null" x-text="$app.t('plot.links.chain.leave')"></button>
+  </div>
+
+  <!-- Zu prüfen: Verknüpfungen, die im Plan nicht aufgehen (gemessen, keine KI) -->
+  <div class="plot-fold plot-links-check" x-show="flaggedLinks().length" x-cloak x-data="collapsible(false)">
+    <button type="button" class="collapsible-toggle" x-bind="trigger">
+      <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
+      <span x-text="$app.t('plot.links.check')"></span>
+      <span class="count-badge" x-text="flaggedLinks().length"></span>
+    </button>
+    <div x-bind="panel" x-cloak>
+      <ul class="plot-links-check-list">
+        <template x-for="f in flaggedLinks()" :key="f.rel.id">
+          <li>
+            <button type="button" class="text-link plot-links-check-link" @click="showLink(f.rel)" x-text="linkSentence(f.rel)"></button>
+            <span class="card-hint" x-text="linkReasonText(f.reasons)"></span>
+          </li>
+        </template>
+      </ul>
+    </div>
+  </div>
+
+  <div class="card-empty" x-show="!relations.length && !plotLinksAll">
+    <p class="card-empty-text" x-text="$app.t('plot.links.empty')"></p>
+    <button type="button" class="primary card-empty-cta" x-show="beats.length > 1" @click="plotLinksAll = true" x-text="$app.t('plot.links.emptyCta')"></button>
+  </div>
+  <p class="card-hint" x-show="hiddenLinkCount() > 0" x-text="$app.tn('plot.links.hidden', hiddenLinkCount())"></p>
+
+  <p class="card-hint" x-show="beats.length && !linkRows().length && (plotLinksAll || relations.length)" x-text="$app.t('common.noMatch')"></p>
+
+  <div class="plot-links-scroll" x-show="linkRows().length">
+    <div class="plot-links-canvas" :class="{ 'is-linking': linkFromId !== null }"
+         x-effect="visibleLinks(); linkRows(); $nextTick(() => scheduleLinkLayout())"
+         x-resize="scheduleLinkLayout()" @pointerdown="linkPinnedRelId = null">
+
+      <!-- Je Pfeil ein deckungsgleiches SVG: x-for braucht ein HTML-Template, das
+           es innerhalb eines SVG nicht gibt. Nur die Linie nimmt den Zeiger an. -->
+      <template x-for="p in linkPaths" :key="p.id">
+        <svg class="plot-link" :class="linkClass(p.id)" :data-link="p.id">
+          <g class="plot-link-hit" role="button" tabindex="0" aria-haspopup="menu" :aria-label="linkSentence(_linkById(p.id))"
+             @click="openLinkMenu($event, p.id)" @contextmenu="openLinkMenu($event, p.id)" x-long-press
+             @keydown.enter.prevent="openLinkMenu($event, p.id)" @keydown.space.prevent="openLinkMenu($event, p.id)"
+             @mouseenter="linkHotRelId = p.id" @mouseleave="linkHotRelId = null"
+             @focus="linkHotRelId = p.id" @blur="linkHotRelId = null">
+            <path class="plot-link-grab" :d="p.d"/>
+            <path class="plot-link-line" :d="p.d"/>
+            <path class="plot-link-head" :d="p.head"/>
+          </g>
+          <text class="plot-link-label" text-anchor="middle" :x="p.lx" :y="p.ly" x-text="linkLabel(p.id)"></text>
+        </svg>
+      </template>
+      <svg class="plot-link plot-link--drag" x-show="linkPreview()" aria-hidden="true"><path class="plot-link-line" :d="linkPreview()?.d || 'M0 0'"/><path class="plot-link-head" :d="linkPreview()?.head || 'M0 0'"/></svg>
+
+      <!-- Platzhalter, wo ein Pfeil ins Leere gezogen wurde; Anker des Suchfensters -->
+      <div class="plot-link-ghost" :class="{ 'is-on': !linkDragD && linkPreview()?.head === '' }" aria-hidden="true"></div>
+
+      <template x-for="row in linkRows()" :key="row.key">
+        <div class="plot-links-row" :class="'plot-links-row--' + row.kind">
+          <div class="plot-links-lane" x-show="threads.length"
+               :style="{ '--col-accent': row.lane?.thread ? threadAccent(row.lane.thread) : 'var(--color-border)' }"
+               x-text="row.kind === 'header' ? (row.thread ? row.thread.name : '') : (row.lane.thread ? row.lane.thread.name : $app.t('plot.thread.noThread'))"></div>
+
+          <template x-for="act in (row.acts || [])" :key="act.id">
+            <div class="board-col-head plot-links-act" :style="{ '--board-col-accent': actAccent(act), '--steps': row.steps[act.id] }"><span class="plot-links-act-name" x-text="act.name"></span></div>
+          </template>
+
+          <template x-for="cell in (row.cells || [])" :key="cell.act.id">
+            <div class="plot-links-cell" :style="{ '--steps': cell.steps }" :data-link-act="cell.act.id" :data-link-thread="row.lane.id ?? ''">
+              <template x-for="{ beat, col, line } in cell.places" :key="beat.id">
+                <div class="plot-link-node" :style="{ gridColumn: col, gridRow: line }" :data-link-beat="beat.id"
+                     :class="{ ['stage--' + (beat.verworfen ? 'verworfen' : beat.status)]: true, 'plot-link-node--verworfen': !!beat.verworfen, 'is-source': linkSourceId() === beat.id, 'is-over': linkTargetId() === beat.id }"
+                     @pointerdown="onLinkNodeDown($event, beat)"
+                     @contextmenu="openBeatMenu($event, beat)" x-long-press
+                     @mouseenter="linkHotBeatId = beat.id" @mouseleave="linkHotBeatId = null"
+                     @focusin="linkHotBeatId = beat.id" @focusout="linkHotBeatId = null">
+                  <button type="button" class="plot-link-node-title" @click="onLinkNodeClick($event, beat)"
+                          :data-tip="linkFromId === null ? $app.t('plot.links.openBeat') : null" x-text="beat.titel"></button>
+                  <button type="button" class="icon-btn icon-btn--ghost plot-icon-btn" @click="openBeatMenu($event, beat)"
+                          aria-haspopup="menu" :aria-expanded="isActionMenuOpen('beat:' + beat.id)"
+                          :data-tip="$app.t('plot.beat.actions')" :aria-label="$app.t('plot.beat.actions')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg></button>
+                  <button type="button" class="plot-link-handle" :aria-pressed="linkFromId === beat.id"
+                          @pointerdown.stop="onLinkHandleDown($event, beat)" @click="onLinkHandleClick($event, beat)"
+                          :data-tip="$app.t('plot.links.handle')" :aria-label="$app.t('plot.links.handleFor', { titel: beat.titel })"><svg class="icon" aria-hidden="true"><use href="/icons.svg#link"/></svg></button>
+                </div>
+              </template>
+            </div>
+          </template>
+        </div>
+      </template>
+    </div>
+  </div>
+
+  <!-- @include plot-links-pick -->
+</div>
+</template>

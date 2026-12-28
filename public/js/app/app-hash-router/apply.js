@@ -451,16 +451,17 @@ export const hashApplyMethods = {
           if (!this.showEreignisseCard) await this.toggleEreignisseCard();
           else { this._closeOtherMainCards('ereignisse'); this._scrollToCardByKey('ereignisse'); }
           break;
-        case 'plot':
-          // Optionaler Beat-Permalink (#…/plot/<beatId>). Root-SSoT vor dem Toggle
+        case 'plot': {
+          // Reiter-Permalink (#…/plot/links) oder Beat-Permalink (#…/plot/<beatId>). Root-SSoT vor dem Toggle
           // setzen; die plotCard fokussiert den Beat nach dem Board-Load (bzw.
           // sofort, falls schon geladen) via `plot:focus-beat` + _pendingFocusBeatId.
-          this.$store.nav.plotBeatId = arg ? String(arg) : null;
-          if (!this.showPlotCard) await this.togglePlotCard();
-          else { this._closeOtherMainCards('plot'); this._scrollToCardByKey('plot'); }
+          const beatId = /^\d+$/.test(arg || '') ? String(arg) : null;
+          this.$store.nav.plotBeatId = beatId;
+          await this._openCardOnUrlTab('plot', beatId ? null : arg);
           // Ohne ID: die Karte schliesst den offenen Beat.
-          window.dispatchEvent(new CustomEvent(EVT.PLOT_FOCUS_BEAT, { detail: { beatId: arg || null } }));
+          window.dispatchEvent(new CustomEvent(EVT.PLOT_FOCUS_BEAT, { detail: { beatId } }));
           break;
+        }
         case 'motiv':
           await this._openCardOnUrlTab('motiv', arg);
           break;

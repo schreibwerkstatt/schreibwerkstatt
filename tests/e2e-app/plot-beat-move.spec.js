@@ -77,6 +77,7 @@ test('plot: Befund-Aktion „verwerfen" läuft über den Beat-Pfad und blendet s
   // legen — der KI-Lauf selbst ist hier nicht Gegenstand.
   await page.evaluate((ids) => {
     const card = window.Alpine.$data(document.querySelector('.card--plot'));
+    card.setPlotView('checks');
     card.consistencyResult = {
       fazit: 'Test',
       erledigt: ['Alter Befund'],

@@ -13,6 +13,7 @@ const MAX_BEGRUENDUNG = 600;
 // Länge eines Vorschlags im Gedächtnis-Block — beide Chats gleich.
 const MEMORY_LABEL_MAX = 140;
 const MEMORY_LIMIT = 40;
+const EARLIER_LIMIT = 20;
 
 // Abgelehnter Vorschlag: `msg` ist der Korrekturhinweis fürs Modell (deutsch), `kind`
 // der Grund fürs UI — `chat.toolError.proposal<Kind>`; der Werkzeug-Verlauf zeigt ihn
@@ -164,7 +165,7 @@ function proposalState(p, createdExists = null) {
 // Beat, Verknüpfung der neuen Idee). Positions-Bezüge (after_beat_ref,
 // after_move_ref) gehören nicht dazu: fällt der Bezug weg, landet der Vorschlag
 // einfach am Ende der Zelle.
-const DEPENDENT_REF_KEYS = ['act_ref', 'thread_ref', 'from_beat_ref', 'to_beat_ref', 'idee_ref'];
+const DEPENDENT_REF_KEYS = ['act_ref', 'thread_ref', 'from_beat_ref', 'to_beat_ref', 'idee_ref', 'target_ref'];
 
 /**
  * Hängt ein offener Vorschlag an einem verworfenen Vorschlag derselben Antwort
@@ -214,6 +215,42 @@ function sessionProposalMemory(sessionId, { label, typeLabels, createdExists = n
   return out.slice(-limit);
 }
 
+const _stmtEarlierProposals = db.prepare(
+  `SELECT m.context_info FROM chat_messages m
+     JOIN chat_sessions s ON s.id = m.session_id
+    WHERE s.book_id = ? AND s.user_email = ? AND s.kind = ? AND s.id <> ?
+      AND m.role = 'assistant' AND m.context_info LIKE '%"proposals"%'
+    ORDER BY m.id DESC`
+);
+
+/**
+ * Neu-Vorschläge (`*_create`), die der User in FRÜHEREN Gesprächen desselben Chats
+ * zu diesem Buch verworfen hat — jüngste zuerst, ohne Dubletten. Was unter gleichem
+ * Namen später doch übernommen wurde, zählt nicht. Verworfene Änderungen (Status,
+ * Zeit, Verschiebung) bleiben weg: sie galten dem damaligen Stand und können heute
+ * richtig sein.
+ */
+function earlierDiscardedProposals(session, userEmail, { kind, label, typeLabels, limit = EARLIER_LIMIT }) {
+  const discarded = new Map();
+  const applied = new Set();
+  for (const r of _stmtEarlierProposals.all(session.book_id, userEmail, kind, session.id)) {
+    let ci;
+    try { ci = JSON.parse(r.context_info); } catch { continue; }
+    for (const p of Array.isArray(ci?.proposals) ? ci.proposals : []) {
+      if (!String(p?.type || '').endsWith('_create')) continue;
+      const l = label(p);
+      if (!l) continue;
+      const key = `${p.type}|${l}`;
+      const st = proposalState(p);
+      if (st === 'applied') applied.add(key);
+      else if (st === 'discarded' && !discarded.has(key)) {
+        discarded.set(key, { type: typeLabels[p.type] || p.type, label: String(l).slice(0, MEMORY_LABEL_MAX) });
+      }
+    }
+  }
+  return [...discarded].filter(([key]) => !applied.has(key)).map(([, v]) => v).slice(0, limit);
+}
+
 function oneLine(s, max) {
   const t = String(s || '').replace(/\s+/g, ' ').trim();
   return t.length > max ? t.slice(0, max) + '…' : t;
@@ -245,6 +282,6 @@ module.exports = {
   MAX_ITER_MARKER, EMPTY_MARKERS, proposalsOnlyFallback, splitOutlineBudget,
   nextProposalSeq, refProposal,
   MAX_BEGRUENDUNG, MEMORY_LABEL_MAX,
-  err, PROPOSAL_REJECT_KINDS, cleanProposalInput, pushProposal, proposalState, sessionProposalMemory, oneLine,
+  err, PROPOSAL_REJECT_KINDS, cleanProposalInput, pushProposal, proposalState, sessionProposalMemory, earlierDiscardedProposals, oneLine,
   dependsOnDiscarded, DEPENDENT_REF_KEYS,
 };

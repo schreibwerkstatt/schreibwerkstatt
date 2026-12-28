@@ -18,7 +18,7 @@
 
         <!-- ── Kopfzeile (geteilt ODER strang-eigen) ─────────────────────────── -->
         <template x-if="row.kind === 'header'">
-          <div class="plot-swim-row plot-swim-row--header" :class="{ 'plot-swim-row--ownhead': row.thread }">
+          <div class="plot-swim-row plot-swim-row--header" x-show="!row.thread || !isThreadCollapsed(row.thread.id)" :class="{ 'plot-swim-row--ownhead': row.thread }">
             <div class="plot-swim-corner" :class="{ 'plot-swim-corner--thread': row.thread }"
                  x-text="row.thread ? row.thread.name : $app.t('plot.thread.axisLabel')"></div>
             <template x-for="act in row.acts" :key="act.id">
@@ -110,11 +110,20 @@
 
         <!-- ── Strang-Zeile (Lane-Label + Zellen) ────────────────────────────── -->
         <template x-if="row.kind === 'lane'">
-          <div class="plot-swim-row" :class="{ 'plot-swim-row--default': row.lane.isDefault }">
+          <div class="plot-swim-row" :class="{ 'plot-swim-row--default': row.lane.isDefault, 'plot-swim-row--collapsed': isThreadCollapsed(row.lane.id) }">
 
             <!-- Lane-Label (sticky links) -->
             <div class="plot-swim-lane"
                  :style="{ '--col-accent': row.lane.thread ? threadAccent(row.lane.thread) : 'var(--card-accent)' }">
+
+              <!-- Strang einklappen: alle Zellen dieser Zeile (board-ui.js) -->
+              <button type="button" class="icon-btn icon-btn--ghost plot-icon-btn plot-thread-collapse"
+                      x-show="row.lane.isDefault || editingThreadId !== row.lane.id"
+                      @click="toggleThreadCollapsed(row.lane.id)" :aria-expanded="isThreadCollapsed(row.lane.id) ? 'false' : 'true'"
+                      :data-tip="isThreadCollapsed(row.lane.id) ? $app.t('plot.thread.expand') : $app.t('plot.thread.collapse')"
+                      :aria-label="isThreadCollapsed(row.lane.id) ? $app.t('plot.thread.expand') : $app.t('plot.thread.collapse')">
+                <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + (isThreadCollapsed(row.lane.id) ? 'chevron-right' : 'chevron-down')"/></svg>
+              </button>
 
               <!-- „ohne Strang"-Lane -->
               <template x-if="row.lane.isDefault">
@@ -183,8 +192,8 @@
             <!-- Zellen (Akt × Strang) -->
             <template x-for="act in row.acts" :key="act.id">
               <div class="plot-swim-cell" :class="{ 'plot-swim-cell--collapsed': isActCollapsed(act.id) }">
-                <!-- Eingeklappter Akt: nur die Beat-Zahl der Zelle (Rest per CSS aus). -->
-                <span class="plot-swim-cell-count" x-show="isActCollapsed(act.id)"
+                <!-- Eingeklappter Akt oder Strang: nur die Beat-Zahl der Zelle (Rest per CSS aus). -->
+                <span class="plot-swim-cell-count" x-show="isActCollapsed(act.id) || isThreadCollapsed(row.lane.id)"
                       x-text="filteredBeatsForCell(act.id, row.lane.id).length || ''"></span>
                 <span class="plot-swim-cell-zeit" x-show="!isActCollapsed(act.id) && aktFenster(act.id, row.lane.id)" :data-tip="aktFenster(act.id, row.lane.id)?.tip" x-text="aktFenster(act.id, row.lane.id)?.text"></span>
 

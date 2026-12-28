@@ -15,6 +15,7 @@
               x-entity-ref="{ type: link.target_kind, id: link.target_id, label: link.label }"></button>
       <button type="button" class="entity-ref-remove" @click.stop="removeIdeeLink(idee, link)"
               :disabled="busy"
+              :data-tip="$app.t('ideen.link.remove')"
               :aria-label="$app.t('ideen.link.remove')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
     </span>
   </template>

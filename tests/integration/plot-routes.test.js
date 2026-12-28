@@ -193,6 +193,19 @@ test('Zeitfenster im Payload + figurAnZweiOrten über die Route (Orts-Hierarchie
   assert.ok(board.beats.every(b => b.zeit_key && b.zeit_key.precision === 'day'));
 });
 
+test('GET /beats/:id/candidates: ohne semantische Suche available=false, fremder Beat 404', async () => {
+  const B = 9571;
+  seedBook({ id: B, name: 'Kandidatenbuch', user: OWNER, now: NOW });
+  const act = (await srv.api('POST', '/plot/acts', { book_id: B, name: 'A' })).json;
+  const beat = (await srv.api('POST', '/plot/beats', { book_id: B, act_id: act.id, titel: 'Der Brief', status: 'im_buch' })).json;
+  const r = await srv.api('GET', `/plot/beats/${beat.id}/candidates`);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.json, { candidates: [], available: false });
+  const f = await srv.api('GET', '/plot/beats/99999999/candidates');
+  assert.equal(f.status, 404);
+  assert.equal(f.json.error_code, 'BEAT_NOT_FOUND');
+});
+
 test('GET /zeit-vorschlaege: aus dem Text der besten Fundstelle, nur Beats im Buch; Akt-Spanne im Board', async () => {
   const B = 9524;
   seedBook({ id: B, name: 'Vorschlagsbuch', user: OWNER, now: NOW });
@@ -213,10 +226,10 @@ test('GET /zeit-vorschlaege: aus dem Text der besten Fundstelle, nur Beats im Bu
   const ziel = await mk('Schwangerschaft');
   const geplant = await mk('Geplant', { status: 'geplant' });
   await mk('Mit Zeit', { zeit: '2001' });
-  // Beste Fundstelle zählt (höchster Score), nicht die schwächere.
+  // Beste Fundstelle zählt, nicht die schwächere (der Anker-Lauf schreibt beste zuerst).
   plotDb.replaceBeatOccurrences(ziel.id, B, [
-    { kind: 'page', pageId: 952402, score: 0.5, snippet: 'k', source: 'semantic' },
     { kind: 'page', pageId: 952401, score: 0.9, snippet: 'd', source: 'semantic' },
+    { kind: 'page', pageId: 952402, score: 0.5, snippet: 'k', source: 'semantic' },
   ]);
   plotDb.replaceBeatOccurrences(geplant.id, B, [{ kind: 'page', pageId: 952401, score: 0.9, snippet: 'd', source: 'semantic' }]);
 
@@ -327,6 +340,7 @@ test('Fremder User: PATCH/DELETE auf Beat/Akt/Strang/Kante/Lauf des Autors → 4
     ['DELETE', `/plot/threads/${thread.id}`, null, 'THREAD_NOT_FOUND'],
     ['POST', `/plot/threads/${thread.id}/fork-acts`, null, 'THREAD_NOT_FOUND'],
     ['DELETE', `/plot/beat-relations/${rel.id}`, null, 'REL_NOT_FOUND'],
+    ['PATCH', `/plot/beat-relations/${rel.id}`, { typ: 'x' }, 'REL_NOT_FOUND'],
     ['GET', `/plot/consistency-runs/${cRun}`, null, 'RUN_NOT_FOUND'],
     ['DELETE', `/plot/consistency-runs/${cRun}`, null, 'RUN_NOT_FOUND'],
     ['GET', `/plot/brainstorm-runs/${bRun}`, null, 'RUN_NOT_FOUND'],
@@ -510,4 +524,61 @@ test('Board und Zähler: vom Strang geerbtes Kapitel zählt im Indikator', async
   await srv.api('POST', '/plot/beats', { book_id: B, act_id: act.id, thread_id: t.id, titel: 'geerbt' });
   assert.deepEqual((await srv.api('GET', `/plot/chapter-beat-counts?book_id=${B}`)).json, { [kap]: 1 });
   assert.deepEqual((await srv.api('GET', `/plot/page-beat-counts?book_id=${B}`)).json, { 952901: 1 });
+});
+
+test('PATCH /beat-relations: Typ und Richtung ändern, Doppelkante und ungültige Ziele abweisen', async () => {
+  const act = (await srv.api('POST', '/plot/acts', { book_id: BOOK, name: 'Verknüpfungs-Akt' })).json;
+  const mk = async (titel) => (await srv.api('POST', '/plot/beats', { book_id: BOOK, act_id: act.id, titel })).json;
+  const a = await mk('A'), b = await mk('B');
+  const post = async (typ) => (await srv.api('POST', '/plot/beat-relations', { book_id: BOOK, from_beat_id: a.id, to_beat_id: b.id, typ })).json;
+  const r1 = await post('fuehrt-zu');
+  const r2 = await post('motiviert');
+  const url = `/plot/beat-relations/${r1.id}`;
+
+  const typ = await srv.api('PATCH', url, { typ: 'spiegelt' });
+  assert.equal(typ.status, 200);
+  assert.equal(typ.json.id, r1.id);
+  assert.equal(typ.json.typ, 'spiegelt');
+  assert.equal(typ.json.from_beat_id, a.id);
+
+  const rev = await srv.api('PATCH', url, { from_beat_id: b.id, to_beat_id: a.id });
+  assert.equal(rev.status, 200);
+  assert.deepEqual([rev.json.from_beat_id, rev.json.to_beat_id, rev.json.typ], [b.id, a.id, 'spiegelt']);
+
+  const dup = await srv.api('PATCH', url, { from_beat_id: a.id, to_beat_id: b.id, typ: 'motiviert' });
+  assert.equal(dup.status, 409);
+  assert.equal(dup.json.error_code, 'RELATION_EXISTS');
+
+  const self = await srv.api('PATCH', url, { to_beat_id: b.id });
+  assert.equal(self.status, 400);
+  const gone = await srv.api('PATCH', url, { to_beat_id: 999999 });
+  assert.equal(gone.status, 400);
+
+  // Nichts davon hat eine der beiden Kanten verändert.
+  const still = await srv.api('PATCH', `/plot/beat-relations/${r2.id}`, {});
+  assert.equal(still.json.typ, 'motiviert');
+  assert.equal((await srv.api('PATCH', url, {})).json.typ, 'spiegelt');
+});
+
+test('PATCH /plot/beats/:id/abgleich: «so gewollt» am Board sichtbar, ohne Prüfung 404', async () => {
+  const act = (await srv.api('POST', '/plot/acts', { book_id: BOOK, name: 'Abgleich' })).json;
+  const beat = (await srv.api('POST', '/plot/beats', { book_id: BOOK, act_id: act.id, titel: 'Geprüft', status: 'im_buch' })).json;
+  const url = `/plot/beats/${beat.id}/abgleich`;
+  const none = await srv.api('PATCH', url, { gewollt: true });
+  assert.equal(none.status, 404);
+  assert.equal(none.json.error_code, 'ABGLEICH_NOT_FOUND');
+
+  plotDb.saveAbgleich({ beatId: beat.id, ergebnis: 'nicht_gefunden', beatSig: plotDb.beatSig(beat), geprueftAt: '2099-01-01T00:00:00.000Z' });
+  const get = async () => (await srv.api('GET', `/plot?book_id=${BOOK}`)).json.beats.find(b => b.id === beat.id);
+  assert.equal((await get()).occ_geprueft, 'nicht_gefunden');
+  assert.equal((await srv.api('PATCH', url, { gewollt: 'ja' })).status, 400);
+  assert.equal((await srv.api('PATCH', url, { gewollt: true })).status, 200);
+  const b = await get();
+  assert.equal(b.abgleich.gewollt, true);
+  assert.equal(b.occ_geprueft, 'passt');
+
+  // Plan geändert: die Prüfung gilt nicht mehr, hängt aber als veraltet am Beat.
+  const upd = await srv.api('PATCH', `/plot/beats/${beat.id}`, { titel: 'Anders' });
+  assert.equal(upd.json.occ_geprueft, null);
+  assert.equal(upd.json.abgleich.veraltet, true);
 });

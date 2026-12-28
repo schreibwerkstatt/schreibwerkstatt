@@ -179,3 +179,19 @@ test('Lektorat-Kontext: Soll auf Oberkapitel gilt im Abschnitt des Unterkapitels
   // Fremder Ast (Teil 2) erbt nichts.
   assert.ok(!motifsDb.getPageMotifs(BOOK, 74020, 74121, OWNER).map(x => x.name).includes('Glocke'));
 });
+
+test('PATCH /relations/:id dreht die Richtung, nur für dasselbe Paar, Kollision = 409', async () => {
+  const [a, b, c] = ['Ebbe', 'Flut', 'Mond'].map(name => motifsDb.createMotif(BOOK, OWNER, { name }).id);
+  const id = motifsDb.createRelation(a, b, 'bedingt');
+  const ends = () => { const r = motifsDb.listRelations(BOOK, OWNER).find(x => x.id === id); return [r.from_motif_id, r.to_motif_id]; };
+  const patch = (from, to) => srv.api('PATCH', `/motifs/relations/${id}`, { from_motif_id: from, to_motif_id: to });
+
+  assert.equal((await patch(b, a)).status, 200);
+  assert.deepEqual(ends(), [b, a]);
+  assert.equal((await patch(b, a)).status, 200, 'schon so gerichtet: nichts zu tun');
+  assert.deepEqual(ends(), [b, a]);
+  assert.equal((await patch(a, c)).status, 400);
+  motifsDb.createRelation(a, b, 'bedingt');
+  assert.equal((await patch(a, b)).status, 409);
+  assert.deepEqual(ends(), [b, a]);
+});

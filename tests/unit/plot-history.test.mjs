@@ -209,7 +209,7 @@ test('jede schreibende Plot-Methode zeichnet auf oder leert die Historie', () =>
   // Dazu die Module, die über andere Wege aufs Board schreiben: Befund-Aktionen,
   // Verschieben ohne Drag, Drag & Drop, Plot-Chat-Übernahme.
   const files = [
-    ...['acts', 'beats', 'threads', 'ai', 'history', 'konflikt-actions', 'beat-move', 'dnd']
+    ...['acts', 'beats', 'threads', 'ai', 'history', 'konflikt-actions', 'beat-move', 'dnd', 'relations', 'links']
       .map(f => `public/js/book/plot/${f}.js`),
     'public/js/chat/plot-chat-proposals.js',
   ];

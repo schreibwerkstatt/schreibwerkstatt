@@ -6,6 +6,7 @@
       <span class="job-toast-msg" x-text="collabToastText()"></span>
       <button type="button"
               class="btn-close job-toast-close"
+              :data-tip="t('common.close')"
               :aria-label="t('common.close')"
               @click="_dismissCollabToast()"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
     </div>

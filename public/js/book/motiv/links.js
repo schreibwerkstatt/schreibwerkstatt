@@ -22,19 +22,26 @@ export const linkMethods = {
     const from = this.selectedMotifId;
     const to = this.newRelationTargetId ? Number(this.newRelationTargetId) : null;
     const typ = (this.newRelationTyp || '').trim();
+    if (!from || !to || from === to || !typ) return;
+    if (!await this.createMotifRelation(from, to, typ)) return;
+    this.newRelationTargetId = '';
+    this.newRelationTyp = '';
+  },
+  // Ein Weg für Reiter «Beziehungen» und Konstellation. true = angelegt.
+  async createMotifRelation(from, to, typ) {
     // Doppelklick: der zweite Request bekäme 409 und meldete „existiert schon",
     // obwohl der erste gerade erfolgreich war.
-    if (!from || !to || from === to || !typ || this._relationAdding) return;
+    if (this._relationAdding) return false;
     this._relationAdding = true;
     try {
       const rel = await sendJson('/motifs/relations', 'POST', { from_motif_id: from, to_motif_id: to, typ });
       this._pushUndo({ kind: 'create-relation', id: rel?.id });
-      this.newRelationTargetId = '';
-      this.newRelationTyp = '';
       await this.loadBoard();
+      return true;
     } catch (e) {
       // 409: das Paar trägt diesen Typ schon — sagen, statt still nichts zu tun.
       this.errorMessage = window.__app.t(e?.status === 409 ? 'motiv.relations.exists' : 'motiv.error.save');
+      return false;
     } finally { this._relationAdding = false; }
   },
   async deleteRelation(rel) {

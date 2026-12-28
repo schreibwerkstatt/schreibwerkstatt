@@ -18,7 +18,7 @@
 
   <!-- Reiter Benutzer / Einladungen / Anfragen: tabs()-Instanz um Leiste und Panels -->
   <div x-data="tabs(['users','invites','requests'])" x-modelable="value" x-model="adminUsersTab">
-    <div class="tabs tabs--scrollable" x-bind="tablist">
+    <div class="tabs tabs--scrollable" x-bind="tablist" :aria-label="$app.t('admin.users.title')">
       <template x-for="tab in tabs" :key="tab">
         <button class="tabs-btn" x-bind="tabBtn(tab)" x-text="$app.t('admin.users.tab.' + tab)"></button>
       </template>

@@ -21,16 +21,9 @@
            @keydown.enter="$enter($event, () => commitEditBeat(beat))">
     <textarea class="plot-beat-edit-desc" x-model="beatDraft.beschreibung" rows="3"
               data-spellcheck="spelling" :placeholder="$app.t('plot.beat.descPlaceholder')"></textarea>
-    <div class="tabs plot-status-tabs" role="group" :aria-label="$app.t('plot.beat.statusLabel')">
-      <template x-for="s in statusList()" :key="s">
-        <button type="button" class="tabs-btn"
-                :class="{ ['stage--' + s]: true, 'tabs-btn--active': beatDraft.status === s }"
-                :aria-pressed="beatDraft.status === s ? 'true' : 'false'"
-                :data-tip="$app.t('plot.help.status')"
-                @click="beatDraft.status = s"
-                x-text="$app.t('plot.status.' + s)"></button>
-      </template>
-    </div>
+    <div class="plot-status-seg" x-data="segToggle({ label: () => $app.t('plot.beat.statusLabel') })"
+         x-modelable="value" x-model="beatDraft.status"
+         x-effect="options = statusList().map(s => ({ value: s, label: $app.t('plot.status.' + s), tip: $app.t('plot.help.status'), cls: 'stage--' + s }))"></div>
     <label class="plot-edit-label" :id="$id('pbe-int')" x-text="$app.t('plot.beat.intensitaet')"></label>
     <div class="plot-intensity" role="group" :aria-labelledby="$id('pbe-int')">
       <template x-for="n in intensitaetScale()" :key="n">
@@ -114,14 +107,14 @@
           <template x-for="figId in (beatDraft.figure_ids || [])" :key="figId">
             <span class="entity-ref-group">
               <button type="button" class="entity-ref" x-entity-ref="{ type: 'figur', id: figId, static: true }"></button>
-              <button type="button" class="entity-ref-remove" :aria-label="$app.t('common.remove')"
+              <button type="button" class="entity-ref-remove" :data-tip="$app.t('common.remove')" :aria-label="$app.t('common.remove')"
                       @click="toggleBeatDraftFigure(figId)"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
             </span>
           </template>
           <template x-for="chip in beatWerkstattChips()" :key="'d' + chip.id">
             <span class="entity-ref-group">
               <button type="button" class="entity-ref" x-entity-ref="{ type: 'werkstatt', id: chip.id, label: chip.label, static: true }"></button>
-              <button type="button" class="entity-ref-remove" :aria-label="$app.t('common.remove')"
+              <button type="button" class="entity-ref-remove" :data-tip="$app.t('common.remove')" :aria-label="$app.t('common.remove')"
                       @click="toggleBeatDraftWerkstattFigure(chip.id)"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
             </span>
           </template>
@@ -136,7 +129,7 @@
           <template x-for="chip in beatMotifChips()" :key="'m' + chip.id">
             <span class="entity-ref-group">
               <button type="button" class="entity-ref" x-entity-ref="{ type: 'motiv', id: chip.id, label: chip.label, static: true }"></button>
-              <button type="button" class="entity-ref-remove" :aria-label="$app.t('common.remove')"
+              <button type="button" class="entity-ref-remove" :data-tip="$app.t('common.remove')" :aria-label="$app.t('common.remove')"
                       @click="toggleBeatDraftMotif(chip.id)"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
             </span>
           </template>
@@ -152,7 +145,7 @@
           <template x-for="ortId in (beatDraft.location_ids || [])" :key="'l' + ortId">
             <span class="entity-ref-group">
               <button type="button" class="entity-ref" x-entity-ref="{ type: 'ort', id: ortId, static: true }"></button>
-              <button type="button" class="entity-ref-remove" :aria-label="$app.t('common.remove')"
+              <button type="button" class="entity-ref-remove" :data-tip="$app.t('common.remove')" :aria-label="$app.t('common.remove')"
                       @click="toggleBeatDraftOrt(ortId)"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
             </span>
           </template>
@@ -190,7 +183,7 @@
                 <span class="entity-ref-group">
                   <button type="button" class="entity-ref"
                           x-entity-ref="{ type: 'beat', id: rel.to_beat_id, label: relTargetTitle(rel), onOpen: () => revealBeatById(rel.to_beat_id) }"></button>
-                  <button type="button" class="entity-ref-remove" :aria-label="$app.t('common.remove')"
+                  <button type="button" class="entity-ref-remove" :data-tip="$app.t('common.remove')" :aria-label="$app.t('common.remove')"
                           @click="deleteBeatRelationById(rel.id)"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
                 </span>
               </span>

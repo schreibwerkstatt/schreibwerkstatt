@@ -8,11 +8,10 @@
      `commentThreads`, `commentGeneralThreads`, `commentFilterStatus`,
      `commentFilterReviewer`, `_railSetFilter`, `_railReviewerNames`. -->
 <div class="comment-rail__filters" x-show="bookComments.length">
-  <div class="tabs comment-rail__filter-status" role="group" :aria-label="$app.t('share.comments.filter.statusLabel')">
+  <div class="tabs comment-rail__filter-status" :aria-label="$app.t('share.comments.filter.statusLabel')"
+       x-tab-row.filter="{ value: commentFilterStatus, set: v => _railSetFilter({ status: v }) }">
     <template x-for="v in ['all', 'open', 'resolved']" :key="v">
-      <button type="button" class="tabs-btn" :class="{ 'tabs-btn--active': commentFilterStatus === v }"
-              :aria-pressed="commentFilterStatus === v" @click="_railSetFilter({ status: v })"
-              x-text="$app.t('share.comments.filter.' + v)"></button>
+      <button type="button" class="tabs-btn" :data-tab="v" x-text="$app.t('share.comments.filter.' + v)"></button>
     </template>
   </div>
   <div class="comment-rail__filter-reviewer" x-show="_railReviewerNames().length > 1"

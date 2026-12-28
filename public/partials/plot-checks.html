@@ -1,0 +1,39 @@
+<!-- Plot-Werkstatt, Reiter «Prüfen»: gemessen (Zeit, Figuren-Abdeckung), dann KI (Plan
+     gegen Text, Konsistenz). Nested-Partial von plot.html im plotCard-Scope. Ein Klick auf
+     einen Befund springt ins Board (ai.js#_revealBeat wechselt den Reiter). -->
+<p class="card-hint" x-show="plotChecksEmpty()" x-text="$app.t('plot.checks.empty')"></p>
+
+<div id="partial-plot-strang"></div>
+<div id="partial-plot-zeit-review"></div>
+
+<!-- Figuren-Coverage (Cross-Feature Plot ↔ Figuren-Werkstatt, lokal): geplante
+     Tiefe ↔ geplante Handlung. Chips → öffnen die Werkstatt-Figur. -->
+<div class="plot-fold plot-coverage" x-show="figureCoverageRelevant()" x-cloak x-data="collapsible(false)">
+  <button type="button" class="collapsible-toggle" x-bind="trigger">
+    <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
+    <span x-text="$app.t('plot.figcoverage.title')"></span>
+  </button>
+  <div x-bind="panel" x-cloak>
+    <div class="plot-coverage-body">
+      <div class="plot-coverage-group" x-show="figureCoverage().developedNoPlot.length">
+        <span class="entity-meta-label" x-text="$app.t('plot.figcoverage.developedNoPlot', { n: figureCoverage().developedNoPlot.length })"></span>
+        <div class="entity-refs">
+          <template x-for="d in figureCoverage().developedNoPlot" :key="d.id">
+            <button type="button" class="entity-ref" x-entity-ref="{ type: 'werkstatt', id: d.id, label: d.name }"></button>
+          </template>
+        </div>
+      </div>
+      <div class="plot-coverage-group" x-show="figureCoverage().inPlotNoArc.length">
+        <span class="entity-meta-label" x-text="$app.t('plot.figcoverage.inPlotNoArc', { n: figureCoverage().inPlotNoArc.length })"></span>
+        <div class="entity-refs">
+          <template x-for="d in figureCoverage().inPlotNoArc" :key="d.id">
+            <button type="button" class="entity-ref" x-entity-ref="{ type: 'werkstatt', id: d.id, label: d.name }"></button>
+          </template>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="partial-plot-abgleich"></div>
+<div id="partial-plot-ki-runs"></div>

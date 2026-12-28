@@ -1,0 +1,106 @@
+{
+  "version": "7.6.6",
+  "date": "2026-12-28",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Plot-Werkstatt, Reiter «Prüfen»: «Plan gegen Text» vergleicht deine Beats mit dem geschriebenen Text und zeigt, was anders erzählt ist als geplant. Was so bleiben soll, markierst du mit «So gewollt».",
+      "en": "Plot workshop, “Check” tab: “Plan vs. text” compares your beats with the written text and shows what is told differently than planned. Mark whatever should stay that way with “As intended”."
+    },
+    {
+      "kind": "neu",
+      "de": "Plot-Werkstatt, Reiter «Prüfen»: Die KI kann auch deine geplanten Beats im Text suchen. So siehst du, was du schon geschrieben hast, und entscheidest selbst, ob ein Beat auf «im Buch» wechselt.",
+      "en": "Plot workshop, “Check” tab: the AI can also look for your planned beats in the text. You see what you have already written and decide yourself whether a beat moves to “in book”."
+    },
+    {
+      "kind": "neu",
+      "de": "Plot-Werkstatt, Reiter «Verknüpfungen»: Pfeile zeigen, welcher Beat wozu führt. Zieh vom Griff eines Beats auf einen anderen, oder ins Leere, um einen Beat zu suchen oder neu anzulegen.",
+      "en": "Plot workshop, “Links” tab: arrows show which beat leads to what. Drag from a beat's handle to another beat, or into empty space to search for a beat or create a new one."
+    },
+    {
+      "kind": "neu",
+      "de": "Plot-Werkstatt, Reiter «Prüfen»: Zu jedem Strang steht, was noch fehlt, etwa Akte ohne Beat oder Beats ohne Beschreibung. «Im Chat entwickeln» öffnet den Plot-Chat mit einer vorbereiteten Frage dazu.",
+      "en": "Plot workshop, “Check” tab: for each thread you see what is still missing, such as acts without a beat or beats without a description. “Develop in chat” opens the plot chat with a prepared question."
+    },
+    {
+      "kind": "neu",
+      "de": "Motiv-Werkstatt, Konstellation: Motive verbindest du jetzt direkt im Bild über «Verbinden mit …». Ein Klick auf eine Linie ändert Art und Richtung der Beziehung oder löscht sie.",
+      "en": "Motif workshop, constellation: connect motifs right in the picture with “Connect to …”. Click a line to change the type or direction of the relationship, or to delete it."
+    },
+    {
+      "kind": "neu",
+      "de": "Plot-Chat: Er kennt jetzt deine offenen Ideen und schlägt vor, sie mit passenden Beats zu verknüpfen. Übernommen wird wie immer nur, was du bestätigst.",
+      "en": "Plot chat: it now knows your open ideas and suggests linking them to matching beats. As always, only what you confirm is applied."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Plot-Chat: Vorschläge richten sich stärker nach deinem Buch, zum Beispiel nach Genre, Zielgruppe, Klappentext und dem, was schon geschrieben ist. Was du in früheren Gesprächen verworfen hast, berücksichtigt er.",
+      "en": "Plot chat: suggestions now fit your book better, for example its genre, audience, blurb and what is already written. It also takes into account what you discarded in earlier conversations."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Plot-Chat und Ideen-Chat: Fragen zu Fakten ausserhalb deines Buchs kannst du mit einem Klick an den Recherche-Chat weitergeben. Bisher ging das nur im Buch-Chat.",
+      "en": "Plot chat and ideas chat: pass questions about facts outside your book to the research chat with one click. Until now only the book chat could do this."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Plot-Chat und Ideen-Chat: Übernimmst du einen Vorschlag, bleiben Filter und Position im Board, wie sie sind. «Im Board zeigen» springt zur Stelle, und ein gerade offener Eintrag wird vorher gespeichert statt verworfen.",
+      "en": "Plot chat and ideas chat: when you accept a suggestion, the board keeps its filters and position. “Show on board” jumps to the spot, and an entry you have open is saved first instead of discarded."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Plot-Werkstatt: Ein Klick auf das rote Zeichen eines Beats zeigt die wahrscheinlichsten Stellen im Text. So prüfst du schnell, ob das Ereignis wirklich fehlt.",
+      "en": "Plot workshop: click the red mark on a beat to see the most likely places in the text. This lets you quickly check whether the event is really missing."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Plot-Werkstatt: Stränge lassen sich einklappen und verworfene Beats ganz ausblenden. In grossen Boards behältst du so leichter die Übersicht.",
+      "en": "Plot workshop: you can collapse threads and hide discarded beats completely. This makes large boards easier to keep track of."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Plot-Werkstatt: Board, Verknüpfungen und Prüfungen haben jetzt eigene Reiter. Die Kurve «Spannungsbogen» gibt es nicht mehr, die Intensität der Beats bleibt erhalten.",
+      "en": "Plot workshop: board, links and checks now have their own tabs. The tension curve is gone; the intensity of your beats is kept."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Plot- und Motiv-Werkstatt: Fundstellen im Text werden genauer bestimmt, vor allem in langen Abschnitten. Du landest öfter direkt an der Stelle, um die es geht.",
+      "en": "Plot and motif workshops: places in the text are found more precisely, especially in long sections. You land more often right at the passage in question."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buch-Chat: Auf einfache Fragen nach Fakten antwortet er kürzer. Zu gefundenen Stellen kennt er auch die Inhaltsangabe des Abschnitts und ordnet sie so besser ein.",
+      "en": "Book chat: it gives shorter answers to simple questions about facts. For the passages it finds it also knows the section summary, so it places them better."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Lektorat und Abschnitts-Chat: Bei Welt-Fakten berücksichtigt die KI, woher ein Fakt stammt und ob der Text dort seither geändert wurde. Überholte Fakten führen so seltener zu falschen Hinweisen.",
+      "en": "Copy-editing and section chat: for world facts the AI considers where a fact comes from and whether the text there has changed since. Outdated facts lead to wrong hints less often."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Karte «Struktur»: Bevor die KI alle Beiträge prüft, fragt die App jetzt nach und nennt die Zahl der Beiträge. So startest du keine kostenpflichtige Prüfung aus Versehen.",
+      "en": "“Structure” card: before the AI checks all pieces, the app now asks and tells you how many there are. You no longer start a paid check by accident."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Reiter und Umschalter funktionieren jetzt in allen Karten gleich: Bei Ansichten wechselst du mit den Pfeiltasten, und in schmalen Fenstern rückt der aktive Reiter von selbst ins Bild.",
+      "en": "Tabs and switches now work the same in every card: change views with the arrow keys, and in narrow windows the active tab moves into view by itself."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Nutzungsstatistik: Die App zählt neu auch, welche Filter und Ansichten du benutzt, damit sie sich gezielt verbessern lassen. Was du suchst oder auswählst, wird dabei nicht gespeichert.",
+      "en": "Usage statistics: the app now also counts which filters and views you use, so they can be improved where it matters. What you search for or select is not stored."
+    },
+    {
+      "kind": "behoben",
+      "de": "Plot-Werkstatt, Zeitvorschläge: Ein Beat bekam manchmal das Datum eines Weltereignisses, das im Abschnitt nur erwähnt wird. Solche Daten werden nicht mehr vorgeschlagen.",
+      "en": "Plot workshop, time suggestions: a beat sometimes got the date of a world event that is only mentioned in the section. Such dates are no longer suggested."
+    },
+    {
+      "kind": "behoben",
+      "de": "Synonyme: In Vorschlägen standen manchmal «ae», «oe» oder «ue» statt Umlauten. Neue Vorschläge haben jetzt richtige Umlaute.",
+      "en": "Synonyms: suggestions sometimes had “ae”, “oe” or “ue” instead of umlauts. New suggestions now use proper umlauts."
+    }
+  ]
+}

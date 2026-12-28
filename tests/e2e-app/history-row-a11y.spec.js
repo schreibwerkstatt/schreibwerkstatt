@@ -91,6 +91,7 @@ test('Lauf-Verlauf (Laden ins Panel): Öffnen-Knopf ist ein Umschalter (aria-pre
   await page.route('**/plot/consistency-runs?*', json([run]));
   await page.route('**/plot/consistency-runs/9501', json({ ...run, result: { konflikte: [], fazit: 'F', erledigt: [] } }));
   await page.evaluate(() => window.__app.togglePlotCard());
+  await page.locator('.card--plot .plot-view-tabs .tabs-btn').nth(2).click();
   const row = page.locator('.card--plot .history-bar .history-item');
   await expect(row).toHaveCount(1);
   const open = row.locator(':scope > .history-item-open');

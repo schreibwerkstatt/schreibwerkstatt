@@ -15,10 +15,12 @@
       <span class="card-title" x-text="$app.t('struktur.title')"></span>
     </div>
     <div class="card-actions">
-      <button type="button" class="primary" data-label-ok
-              :disabled="strukturRunning || !$store.nav.selectedBookId || !strukturHasRows"
-              @click="runStrukturCheck()"
-              x-text="$app.t(strukturMitBefund > 0 ? 'struktur.rerun' : 'struktur.run')"></button>
+      <button type="button" class="icon-btn icon-btn--ghost"
+              @click="confirmRunStruktur()" :disabled="strukturRunning || !$store.nav.selectedBookId || !strukturHasRows"
+              :data-tip="$app.t(strukturMitBefund > 0 ? 'struktur.rerun' : 'struktur.run')" :aria-label="$app.t(strukturMitBefund > 0 ? 'struktur.rerun' : 'struktur.run')">
+        <span x-show="strukturRunning" class="spinner"></span>
+        <svg x-show="!strukturRunning" class="icon" aria-hidden="true"><use href="/icons.svg#spell-check"/></svg>
+      </button>
     </div>
   </div>
 

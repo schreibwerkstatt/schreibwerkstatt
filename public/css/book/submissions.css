@@ -70,12 +70,8 @@
 
 /* ── Toolbar ──────────────────────────────────────────────────────────────── */
 
-.submissions-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-xs);
-  margin-left: auto;
-}
+/* min-width: 0 — auf schmalen Karten scrollt die Reihe, statt die Leiste zu sprengen. */
+.submissions-filters { flex: 0 1 auto; margin-left: auto; min-width: 0; }
 
 .submissions-filter-empty { margin: var(--space-md) 0; }
 

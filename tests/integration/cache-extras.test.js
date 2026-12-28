@@ -210,6 +210,13 @@ test('Lektorat: «weltfakt» nur mit passendem Welt-Fakt, Fakt in Prompt und Sig
   assert.equal(ctx.mockAi.log.length, 2, 'neuer Fakt → Cache-MISS');
   assert.ok(ctx.mockAi.log.at(-1).prompt.includes('- Turm: Der Turm hat sieben Stockwerke'));
   assert.deepEqual(mit.result.fehler.map(f => f.typ), ['weltfakt']);
+  assert.ok(ctx.mockAi.log.at(-1).prompt.includes('[aus «Ankunft», später im Buch]'), 'Fundstelle ohne Stand-Marke');
+
+  // Ein anderer Abschnitt ändert sich nach der Erhebung → «älterer Stand», neue Signatur.
+  ctx.dbSchema.db.prepare("UPDATE pages SET updated_at = '2999-01-01T00:00:00.000Z', local_updated_at = '2999-01-01T00:00:00.000Z' WHERE page_id = 2072").run();
+  await runCheck(BOOK_ID, PAGE_ID);
+  assert.equal(ctx.mockAi.log.length, 3, 'veralteter Fakt → Cache-MISS');
+  assert.ok(ctx.mockAi.log.at(-1).prompt.includes('[aus «Ankunft», später im Buch; älterer Stand]'));
 });
 
 // ── Lektorat Batch ───────────────────────────────────────────────────────────

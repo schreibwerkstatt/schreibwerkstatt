@@ -1,6 +1,6 @@
 /* Plot-Werkstatt — Analyse-/Planungs-Widgets rund ums Board: KI-Brainstorm,
    Consistency-Panel, Figuren-Coverage, Status-Verteilungsbalken, Akt-Farbpalette,
-   Beat-Intensität + Editor, der Spannungsbogen und der Archiv-Schalter.
+   Beat-Intensität + Editor und der Archiv-Schalter.
    Ergänzt plot/board.css
    (lädt NACH board.css; wiederverwendet dessen --col-accent/Tokens). */
 
@@ -78,8 +78,21 @@
     color: var(--color-text);
   }
 
+  /* ── Klappbereich der Karte ────────────────────────────────────────────
+     Ein Kasten für alle (Zeit, Figuren-Abdeckung, Plan gegen Text,
+     «Zu prüfen» im Reiter Verknüpfungen): sie stehen untereinander und müssen
+     zu- wie aufgeklappt gleich aussehen. Eigene Klassen je Bereich tragen nur
+     den Inhalt, nie Rahmen, Fläche oder Aussenabstand. */
+  .plot-fold {
+    margin-bottom: var(--space-sm);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    padding: var(--space-xs) var(--space-sm);
+  }
+  .plot-fold > .collapsible-toggle { width: 100%; }
+
   /* ── Coverage-Panel (lokales Aggregat, kein KI-Job) ───────────────────── */
-  .plot-coverage { margin-bottom: var(--space-sm); }
   .plot-coverage-body {
     display: flex;
     flex-direction: column;
@@ -158,88 +171,5 @@
     background: var(--col-accent);
     border-color: var(--col-accent);
     color: var(--color-on-accent-fill);
-  }
-
-  /* ── Spannungsbogen (Tension-Arc) ──────────────────────────────────────── */
-  .plot-tension {
-    margin-bottom: var(--space-md);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--color-surface);
-    padding: var(--space-xs) var(--space-sm);
-  }
-  .plot-tension-toggle { width: 100%; }
-  /* Innenabstand des Klapp-Panels liegt an den KINDERN, nicht am Panel selbst:
-     `x-collapse` animiert ausschliesslich `height`, vertikales Padding am Panel
-     bleibt stehen und wird damit zum Boden der Animation — die letzten Pixel
-     springen dann (Panel haelt bei Padding-Hoehe, dann `display: none`) statt zu
-     gleiten. `flow-root` ist dabei Pflicht: das Panel muss seinen Block-
-     Formatierungskontext PERMANENT aufspannen, damit die Kind-Margins immer in
-     seiner Hoehe liegen. Sonst klappen sie im Ruhezustand heraus, der Plugin-
-     Messwert beim Zuklappen faellt um genau diese Margins zu klein aus — und der
-     Sprung wandert nur vom Ende an den Anfang der Animation. */
-  .plot-tension-body { display: flow-root; padding: 0; }
-  .plot-tension-chart {
-    position: relative;
-    height: 110px;
-    margin: var(--space-sm) var(--space-sm) var(--space-2xs);
-  }
-  .plot-tension-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-  .plot-tension-svg polyline {
-    fill: none;
-    stroke: var(--card-accent);
-    stroke-width: 2;
-    stroke-linejoin: round;
-    stroke-linecap: round;
-    /* Höhere Deckkraft: bei mehreren Strang-Kurven (jeweils eigene Farbe) bleiben
-       die Linien trennbar statt zu Grau-Matsch zu überlagern. */
-    opacity: var(--opacity-soft);
-  }
-  .plot-tension-dot {
-    position: absolute;
-    width: 12px; height: 12px;
-    padding: 0;
-    border-radius: 50%;
-    background: var(--col-accent, var(--card-accent));
-    border: 2px solid var(--color-card-bg);
-    box-shadow: 0 0 0 1px var(--color-border);
-    transform: translate(-50%, 50%);
-    cursor: pointer;
-    transition: transform var(--transition-fast);
-  }
-  /* 12px-Dot ist unter dem 24px-Touch-Mindestmaß: unsichtbare Hit-Area aufspannen,
-     ohne die visuelle Punktgröße zu ändern. */
-  .plot-tension-dot::before {
-    content: '';
-    position: absolute;
-    inset: -8px;
-    border-radius: 50%;
-  }
-  .plot-tension-dot:hover {
-    background: var(--col-accent, var(--card-accent));
-    transform: translate(-50%, 50%) scale(1.35);
-  }
-  .plot-tension-axis {
-    position: absolute;
-    left: 0;
-    font-size: var(--font-size-micro);
-    color: var(--color-muted);
-    pointer-events: none;
-  }
-  .plot-tension-axis--high { top: 0; }
-  .plot-tension-axis--low { bottom: 0; }
-
-  /* ── Figur-Fokus (Figurenbogen über die Spannungskurve) ───────────────────── */
-  .plot-tension-focus { margin: var(--space-sm) var(--space-sm) var(--space-2xs); display: flex; }
-  /* Fokus-Kurve: nur die Beats der gewählten Figur, kräftiger als die Grundkurve. */
-  .plot-tension-svg--focus polyline { stroke: var(--card-accent); stroke-width: 3; opacity: 1; }
-  /* Bei aktivem Fokus die Grund-/Strang-Kurven dämpfen, Punkte je nach Treffer. */
-  .plot-tension-chart--focused .plot-tension-svg:not(.plot-tension-svg--focus) polyline { opacity: var(--opacity-ghost); }
-  .plot-tension-dot--dim { opacity: var(--opacity-ghost); }
-  .plot-tension-dot--focus { box-shadow: 0 0 0 2px var(--card-accent); z-index: 1; }
-
-  /* ── Mobile ────────────────────────────────────────────────────────────── */
-  @media (max-width: 600px) {
-    .plot-tension-chart { height: 88px; }
   }
 }

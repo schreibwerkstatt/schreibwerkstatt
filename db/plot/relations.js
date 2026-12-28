@@ -28,6 +28,12 @@ const _stmtInsertBeatRelation = db.prepare(`
   VALUES (?, ?, ?, ?, ?, ${NOW_ISO_SQL}, ${NOW_ISO_SQL})
 `);
 const _stmtFindBeatRelation = db.prepare('SELECT id FROM plot_beat_relations WHERE from_beat_id = ? AND to_beat_id = ? AND typ = ?');
+// OR IGNORE: existiert die Zielkante schon (UNIQUE), bleibt die Zeile stehen (changes 0).
+const _stmtUpdateBeatRelation = db.prepare(`
+  UPDATE OR IGNORE plot_beat_relations
+     SET from_beat_id = ?, to_beat_id = ?, typ = ?, updated_at = ${NOW_ISO_SQL}
+   WHERE id = ?
+`);
 const _stmtDeleteBeatRelation = db.prepare('DELETE FROM plot_beat_relations WHERE id = ? AND user_email = ?');
 
 function listBeatRelations(bookId, userEmail) {
@@ -38,10 +44,8 @@ function getBeatRelation(id) {
   return _stmtGetBeatRelation.get(parseInt(id)) || null;
 }
 
-// Kante anlegen. Beide Beats muessen zu (Buch, User) gehoeren; keine Selbst-Kante.
-// Bei bestehender identischer Kante (UNIQUE) wird die vorhandene zurueckgegeben
-// (idempotent). Wirft mit .code fuer die Route.
-function createBeatRelation(bookId, userEmail, { fromBeatId, toBeatId, typ }) {
+// Beide Beats muessen zu (Buch, User) gehoeren; keine Selbst-Kante, Typ gesetzt.
+function _validRelation(bookId, userEmail, { fromBeatId, toBeatId, typ }) {
   const fid = parseInt(fromBeatId);
   const tid = parseInt(toBeatId);
   if (!Number.isInteger(fid) || !Number.isInteger(tid)) throw _codedError('BEAT_REQUIRED');
@@ -49,13 +53,33 @@ function createBeatRelation(bookId, userEmail, { fromBeatId, toBeatId, typ }) {
   if (!_beatBelongs(bookId, userEmail, fid) || !_beatBelongs(bookId, userEmail, tid)) throw _codedError('BEAT_MISMATCH');
   const cleanTyp = typeof typ === 'string' ? typ.trim().slice(0, 40) : '';
   if (!cleanTyp) throw _codedError('TYP_REQUIRED');
+  return { fid, tid, cleanTyp };
+}
+
+// Kante anlegen (Regeln: _validRelation).
+// Bei bestehender identischer Kante (UNIQUE) wird die vorhandene zurueckgegeben
+// (idempotent). Wirft mit .code fuer die Route.
+function createBeatRelation(bookId, userEmail, rel) {
+  const { fid, tid, cleanTyp } = _validRelation(bookId, userEmail, rel);
   const info = _stmtInsertBeatRelation.run(parseInt(bookId), userEmail, fid, tid, cleanTyp);
   const id = info.changes ? info.lastInsertRowid : _stmtFindBeatRelation.get(fid, tid, cleanTyp)?.id;
   return id ? getBeatRelation(id) : null;
+}
+
+// Kante aendern (Typ und/oder Richtung). `rel` ist die bestehende Zeile; nicht
+// uebergebene Felder bleiben. null = genau diese Kante gibt es schon.
+function updateBeatRelation(rel, { fromBeatId, toBeatId, typ }) {
+  const { fid, tid, cleanTyp } = _validRelation(rel.book_id, rel.user_email, {
+    fromBeatId: fromBeatId === undefined ? rel.from_beat_id : fromBeatId,
+    toBeatId: toBeatId === undefined ? rel.to_beat_id : toBeatId,
+    typ: typ === undefined ? rel.typ : typ,
+  });
+  const { changes } = _stmtUpdateBeatRelation.run(fid, tid, cleanTyp, rel.id);
+  return changes ? getBeatRelation(rel.id) : null;
 }
 
 function deleteBeatRelation(id, userEmail) {
   return _stmtDeleteBeatRelation.run(parseInt(id), userEmail).changes;
 }
 
-module.exports = { listBeatRelations, getBeatRelation, createBeatRelation, deleteBeatRelation, REL_ERROR_CODES };
+module.exports = { listBeatRelations, getBeatRelation, createBeatRelation, updateBeatRelation, deleteBeatRelation, REL_ERROR_CODES };

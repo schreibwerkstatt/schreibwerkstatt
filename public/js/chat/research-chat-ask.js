@@ -1,5 +1,5 @@
 // Schnittstelle „Im Recherche-Chat fragen" — andere Oberflächen (z.B. der
-// Buch-Chat) übergeben eine vorbelegte Frage an den Recherche-Chat:
+// Buch-, Plot- und Ideen-Chat) übergeben eine vorbelegte Frage an den Recherche-Chat:
 //
 //   window.dispatchEvent(new CustomEvent(EVT.RESEARCH_CHAT_ASK, {   // 'research-chat:ask'
 //     detail: { bookId, question },
@@ -50,6 +50,27 @@ function _onAsk(e) {
   // offen, kein Toggle — `onReclick: 'refresh'` würde das Board neu laden.
   if (!app.showRechercheCard && typeof app.toggleRechercheCard === 'function') app.toggleRechercheCard();
   window.dispatchEvent(new CustomEvent(RESEARCH_CHAT_ASK_PENDING));
+}
+
+/**
+ * Knopf «Im Recherche-Chat fragen» unter einer Antwort mit `recherche_hinweis`
+ * (Fragment chat-research-hint.html) — für Buch-, Plot- und Ideen-Chat. Übergeben wird
+ * die vom Modell vorgeschlagene Frage, sonst die User-Frage vor dieser Antwort.
+ * Kein eigenes Öffnen der Karte: das macht der Empfänger oben.
+ * @param {string} messagesProp  State-Feld mit den Nachrichten des Chats
+ */
+export function makeResearchAskMethods(messagesProp) {
+  return {
+    askInResearchChat(msgIdx) {
+      const list = this[messagesProp] || [];
+      const bookId = parseInt(window.Alpine.store('nav').selectedBookId, 10);
+      const proposed = String(list[msgIdx]?.context_info?.recherche_frage || '').trim();
+      const question = proposed
+        || String(list.slice(0, msgIdx).findLast(m => m?.role === 'user')?.content || '').trim();
+      if (!bookId || !question) return;
+      window.dispatchEvent(new CustomEvent(EVT.RESEARCH_CHAT_ASK, { detail: { question, bookId } }));
+    },
+  };
 }
 
 let _installed = false;

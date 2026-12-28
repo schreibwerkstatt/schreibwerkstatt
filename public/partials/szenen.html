@@ -34,14 +34,10 @@
   <!-- Alle Szenen -->
   <div x-show="$store.catalog.szenen.length > 0" class="szenen-liste-section">
     <!-- Ansicht-Umschalter (Liste / Grid) -->
-    <div class="tabs entity-view-toggle" role="tablist" :aria-label="$app.t('szenen.viewLabel')">
+    <div class="tabs entity-view-toggle" :aria-label="$app.t('szenen.viewLabel')"
+         x-tab-row="{ value: viewMode, set: m => viewMode = m }">
       <template x-for="m in ['list','grid']" :key="m">
-        <button type="button" role="tab"
-                class="tabs-btn"
-                :class="{ 'tabs-btn--active': viewMode === m }"
-                :aria-selected="viewMode === m"
-                @click="viewMode = m"
-                x-text="$app.t('szenen.view.' + m)"></button>
+        <button type="button" class="tabs-btn" :data-tab="m" x-text="$app.t('szenen.view.' + m)"></button>
       </template>
     </div>
     <!-- Filter-Leiste -->
@@ -51,18 +47,14 @@
         <button type="button" class="search-clear--icon" x-show="$store.catalogUi.szenenFilters.suche" @click="$store.catalogUi.szenenFilters.suche=''" :aria-label="$app.t('search.clear')" :data-tip="$app.t('search.clear')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
       </span>
       <!-- Zähler ohne stale-Szenen; die stehen unten mit eigenem Hinweis. -->
-      <div class="tabs">
-        <button :aria-pressed="$store.catalogUi.szenenFilters.wertung === ''" type="button" class="tabs-btn"
-                :class="{ 'tabs-btn--active': $store.catalogUi.szenenFilters.wertung === '' }"
-                @click="$store.catalogUi.szenenFilters.wertung = ''">
+      <div class="tabs" :aria-label="$app.t('szenen.ratingLabel')"
+           x-tab-row.filter="{ value: $store.catalogUi.szenenFilters.wertung, set: v => $store.catalogUi.szenenFilters.wertung = v, toggle: true }">
+        <button type="button" class="tabs-btn" data-tab="">
           <span x-text="$app.t('common.all')"></span>
           <span class="count-badge tabs-btn-count" x-text="activeCount"></span>
         </button>
         <template x-for="w in ['stark','mittel','schwach']" :key="w">
-          <button :aria-pressed="$store.catalogUi.szenenFilters.wertung === w" type="button" class="tabs-btn"
-                  :class="{ 'tabs-btn--active': $store.catalogUi.szenenFilters.wertung === w }"
-                  :disabled="wertungCounts[w] === 0 && $store.catalogUi.szenenFilters.wertung !== w"
-                  @click="$store.catalogUi.szenenFilters.wertung = $store.catalogUi.szenenFilters.wertung === w ? '' : w">
+          <button type="button" class="tabs-btn" :data-tab="w" :disabled="wertungCounts[w] === 0 && $store.catalogUi.szenenFilters.wertung !== w">
             <span x-text="$app.t('szenen.rating.' + w)"></span>
             <span class="count-badge tabs-btn-count" x-text="wertungCounts[w]"></span>
           </button>

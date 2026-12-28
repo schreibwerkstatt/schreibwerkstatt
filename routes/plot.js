@@ -30,6 +30,8 @@ const jsonBody = express.json();
 router.use('/', require('./plot-chat-proposals').plotChatProposalsRouter);
 // Lauf-Historien der KI-Jobs (Konsistenz, Brainstorm) — nur Lesen + Löschen.
 router.use('/', require('./plot-runs'));
+router.use('/', require('./plot-abgleich'));
+router.use('/', require('./plot-candidates'));
 
 // Status ist die binäre Realisierungsachse (Idee ↔ eingearbeitet). „Verworfen" ist
 // ein eigenes Flag (verworfen 0/1), keine Status-Stufe. Auf Akt-Ebene gibt es
@@ -532,6 +534,28 @@ router.post('/beat-relations', jsonBody, (req, res) => {
   if (!rel) return res.status(400).json({ error_code: 'REL_FAILED' });
   logger.info(`[plot] beat-relation create id=${rel.id} from=${rel.from_beat_id} to=${rel.to_beat_id} book=${bookId}`);
   res.json(rel);
+});
+
+// Typ und/oder Richtung einer Kante aendern (statt loeschen + neu anlegen: die ID
+// bleibt, Undo-Records behalten ihr Ziel). 409, wenn es die Zielkante schon gibt.
+router.patch('/beat-relations/:id', jsonBody, (req, res) => {
+  const rel = _loadOwned(req, res, plotDb.getBeatRelation, 'REL_NOT_FOUND');
+  if (!rel) return;
+  const has = (k) => Object.prototype.hasOwnProperty.call(req.body || {}, k);
+  let updated;
+  try {
+    updated = plotDb.updateBeatRelation(rel, {
+      fromBeatId: has('from_beat_id') ? toIntId(req.body.from_beat_id) : undefined,
+      toBeatId: has('to_beat_id') ? toIntId(req.body.to_beat_id) : undefined,
+      typ: has('typ') ? req.body.typ : undefined,
+    });
+  } catch (e) {
+    if (plotDb.REL_ERROR_CODES.has(e.code)) return res.status(400).json({ error_code: e.code });
+    throw e;
+  }
+  if (!updated) return res.status(409).json({ error_code: 'RELATION_EXISTS' });
+  logger.info(`[plot] beat-relation update id=${rel.id} typ=${updated.typ} from=${updated.from_beat_id} to=${updated.to_beat_id} book=${rel.book_id}`);
+  res.json(updated);
 });
 
 router.delete('/beat-relations/:id', (req, res) => {

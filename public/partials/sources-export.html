@@ -26,7 +26,7 @@
             <template x-for="chip in srcExportBookChips()" :key="chip.id">
               <span class="chip">
                 <span x-text="chip.label"></span>
-                <button type="button" class="chip-remove" :aria-label="$app.t('common.remove')"
+                <button type="button" class="chip-remove" :data-tip="$app.t('common.remove')" :aria-label="$app.t('common.remove')"
                         @click="removeSrcExportBook(chip.id)"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
               </span>
             </template>
@@ -45,7 +45,7 @@
             <template x-for="t in srcExportTags" :key="t">
               <span class="chip">
                 <span x-text="t"></span>
-                <button type="button" class="chip-remove" :aria-label="$app.t('common.remove')"
+                <button type="button" class="chip-remove" :data-tip="$app.t('common.remove')" :aria-label="$app.t('common.remove')"
                         @click="removeSrcExportTag(t)"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
               </span>
             </template>

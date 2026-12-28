@@ -46,6 +46,7 @@ export const JOB_TYPE_LABELS = Object.freeze({
   'werkstatt-consistency': 'job.label.werkstattConsistency',
   'plot-brainstorm':       'job.label.plotBrainstormType',
   'plot-consistency':      'job.label.plotConsistency',
+  'plot-abgleich':         'job.label.plotAbgleich',
   'docx-export':           'job.label.docxExportType',
   'submission-package':    'job.label.submissionPackage',
   'embed-index':           'job.label.embedIndex',

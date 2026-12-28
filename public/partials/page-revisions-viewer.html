@@ -67,10 +67,10 @@
       <div class="revision-viewer__tabset"
            x-data="tabs(['content', 'diff'])" x-modelable="value" x-model="viewerMode"
            @tab-change="setViewerMode($event.detail)">
-        <div class="revision-viewer__tabs" x-bind="tablist">
-          <button class="revision-viewer__tab" x-bind="tabBtn('content')"
+        <div class="tabs revision-viewer__tabs" x-bind="tablist" :aria-label="$app.t('editor.revisions.viewer.viewLabel')">
+          <button class="tabs-btn" x-bind="tabBtn('content')"
                   x-text="$app.t('editor.revisions.viewer.tabContent')"></button>
-          <button class="revision-viewer__tab" x-bind="tabBtn('diff')"
+          <button class="tabs-btn" x-bind="tabBtn('diff')"
                   x-text="$app.t('editor.revisions.viewer.tabDiff')"></button>
         </div>
 
@@ -93,17 +93,10 @@
             <!-- Modus-Toggle (DESIGN.md „Tabs / Modus-Toggle"), kein Panel-Set. -->
             <div class="revision-viewer__compare">
               <span class="revision-viewer__compare-label" x-text="$app.t('editor.revisions.viewer.compareLabel')"></span>
-              <div class="tabs">
-                <button type="button" class="tabs-btn"
-                        :class="{ 'tabs-btn--active': viewerCompare === 'prev' }"
-                        :aria-pressed="viewerCompare === 'prev'"
-                        @click="setViewerCompare('prev')"
-                        x-text="$app.t('editor.revisions.viewer.compareWithPrev')"></button>
-                <button type="button" class="tabs-btn"
-                        :class="{ 'tabs-btn--active': viewerCompare === 'current' }"
-                        :aria-pressed="viewerCompare === 'current'"
-                        @click="setViewerCompare('current')"
-                        x-text="$app.t('editor.revisions.viewer.compareWithCurrent')"></button>
+              <div class="tabs" :aria-label="$app.t('editor.revisions.viewer.compareLabel')"
+                   x-tab-row.filter="{ value: viewerCompare, set: v => setViewerCompare(v) }">
+                <button type="button" class="tabs-btn" data-tab="prev" x-text="$app.t('editor.revisions.viewer.compareWithPrev')"></button>
+                <button type="button" class="tabs-btn" data-tab="current" x-text="$app.t('editor.revisions.viewer.compareWithCurrent')"></button>
               </div>
             </div>
             <!-- Vergleich «aktuell» ohne Server: lief gegen den lokalen Stand. -->

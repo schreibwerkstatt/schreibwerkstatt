@@ -5,6 +5,7 @@
 
 import { fetchJson, sendJson } from '../../utils.js';
 import { isSelectedBook } from '../../cards/book-guard.js';
+import { syncFilterUsage } from '../../filter-usage.js';
 import { THEME_COLOR_KEYS, defaultThemeColorKey } from './graph.js';
 import { splitTriggerInput, mergeTriggerTerms } from './detail.js';
 
@@ -443,6 +444,7 @@ export const crudMethods = {
     if (!sameId) {
       this.occurrences = [];
       this.occSourceFilter = '';
+      syncFilterUsage('motiv');
       this._loadMotifBuffer(this.motifById(id));
       this._loadLinkBuffer(this.motifById(id));
     }

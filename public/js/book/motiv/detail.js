@@ -154,6 +154,18 @@ export const detailMethods = {
       this.errorMessage = window.__app.t(e?.status === 409 ? 'motiv.relations.exists' : 'motiv.error.save');
     }
   },
+  async reverseRelation(rel) {
+    if (!rel) return;
+    const before = { from: rel.from_motif_id, to: rel.to_motif_id };
+    const after = { from: before.to, to: before.from };
+    try {
+      await sendJson(`/motifs/relations/${rel.id}`, 'PATCH', { from_motif_id: after.from, to_motif_id: after.to });
+      this._pushUndo({ kind: 'relation-richtung', id: rel.id, before, after });
+      await this.loadBoard();
+    } catch (e) {
+      this.errorMessage = window.__app.t(e?.status === 409 ? 'motiv.relations.exists' : 'motiv.error.save');
+    }
+  },
   // Ziel-Optionen fürs Anlegen: alle anderen Motive. Partner, mit denen schon eine
   // Kante besteht, tragen den Hinweis in der Gruppe (Typ ändern statt doppeln).
   relationTargetOptions() {

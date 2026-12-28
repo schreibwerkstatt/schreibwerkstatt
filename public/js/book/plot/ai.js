@@ -209,6 +209,7 @@ export const aiMethods = {
     const app = window.__app;
     if (!this.beats.length) { this.errorMessage = app.t('plot.error.boardEmpty'); return; }
     const bookId = Alpine.store('nav').selectedBookId;
+    this.setPlotView('checks'); // Fortschritt und Ergebnis stehen dort
     this.consistencyLoading = true;
     this.consistencyStatus = '';
     this.consistencyResult = null;
@@ -299,6 +300,13 @@ export const aiMethods = {
     const el = this._visibleBeatEl(beatId);
     if (!el) return;
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    this.flashBeat(beatId);
+  },
+
+  // Nur hervorheben, ohne zu scrollen (Plot-Chat-Übernahme).
+  flashBeat(beatId) {
+    const el = this._visibleBeatEl(beatId);
+    if (!el) return;
     el.classList.remove('plot-beat--flash');
     void el.offsetWidth; // Reflow erzwingen → Animation startet auch beim zweiten Klick neu
     el.classList.add('plot-beat--flash');
@@ -322,18 +330,17 @@ export const aiMethods = {
   // Ein Sprungziel, das Filter, ein eingeklappter Akt, das ausgeblendete Archiv
   // oder die Verworfen-Faltung verbirgt, hat keine Karte im DOM — der Klick
   // liefe still ins Leere. Darum erst sichtbar machen: Filter ab (auch «im Buch
-  // ausblenden», der Befund gilt oft gerade einem eingearbeiteten Beat), Akt auf,
-  // Archiv bzw. Verworfene des Akts einblenden, dann scrollen. Auch der Plot-Chat
-  // zeigt so jeden übernommenen Beat sofort (chat/plot-chat-proposals.js).
+  // ausblenden», der Befund gilt oft gerade einem eingearbeiteten Beat; «Verworfene
+  // ausblenden» nur, wenn das Ziel selbst verworfen ist), Akt und Strang auf,
+  // Archiv bzw. Verworfene des Akts einblenden, dann scrollen. Was verbirgt,
+  // beschreibt _beatHiddenInView (board-ui.js) — beide zusammen ändern.
   _revealBeat(beat) {
     if (!beat) return;
-    if (this.plotFilterActive() && !this._beatMatchesFilter(beat)) {
-      this.plotFilters = { kapitelId: '', figurId: '', draftFigurId: '', status: '', text: '' };
-      markJumpFilter('plotFilters', this);
-      this.plotHideImBuch = false;
-    }
+    this.setPlotView('board');
+    this._unhideBeat(beat);
     if (beat.act_id != null) {
       this._revealAct(beat.act_id);
+      this._revealThread(beat.thread_id);
       if (beat.verworfen && !this.verworfenOpen[beat.act_id] && this.plotFilters.status !== 'verworfen') {
         this.toggleVerworfen(beat.act_id);
       }
@@ -341,11 +348,24 @@ export const aiMethods = {
     this.$nextTick(() => this.scrollToBeat(beat.id));
   },
 
+  // Was beide Reiter verbirgt: Filter und Archiv. Die Faltung (Akt, Strang, Verworfene)
+  // kennt nur das Board und ist gespeichert — der Reiter «Verknüpfungen» lässt sie stehen.
+  _unhideBeat(beat) {
+    if (this.plotFilterActive() && !this._beatMatchesFilter(beat)) {
+      this.plotFilters = { kapitelId: '', figurId: '', draftFigurId: '', status: '', text: '' };
+      this.plotHideImBuch = false;
+      if (beat.verworfen) this.plotHideVerworfen = false;
+      markJumpFilter('plotFilters', this);
+    }
+    if (this.acts.find(a => a.id === beat.act_id)?.archiviert) this.plotShowArchived = true;
+  },
+
   // Vom Warn-Badge eines Beats zum Befund: ersten zugehörigen Konflikt aufklappen
   // und das Consistency-Panel ins Sichtfeld holen.
   focusKonfliktForBeat(beat) {
     const list = this.beatKonflikte(beat);
     if (!list.length) return;
+    this.setPlotView('checks');
     this.selectedKonfliktIdx = list[0].idx;
     this.$nextTick(() => {
       this.$root?.querySelector('.plot-consistency-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -445,7 +465,9 @@ export const aiMethods = {
   // overflow/transform-Scrollcontainer, in dem ein verankertes Popover geclippt
   // würde → JS-positioniert aus dem Trigger-Rect (Pattern wie das Strang-Menü).
   openBeatOccPopover(ev, beat) {
-    if (!beat || !((beat.occ_top || []).length || (beat.occ_hidden || []).length)) return;
+    // Rotes Badge: es gibt keine Fundstelle, das Popover sucht die wahrscheinlichsten Stellen.
+    const drift = this.beatAnchorState(beat) === 'drift';
+    if (!beat || !(drift || (beat.occ_top || []).length || (beat.occ_hidden || []).length)) return;
     if (this.beatOccPopoverBeatId === beat.id) { this.closeBeatOccPopover(); return; }
     // Hover-Tooltip des Anker-Badges wegblenden — er hinge sonst über dem Popover.
     window.dispatchEvent(new CustomEvent(EVT.TOOLTIP_HIDE));
@@ -456,6 +478,8 @@ export const aiMethods = {
     this.beatOccPopoverPos = computePopoverPos(this._occTriggerRect, 280, 220);
     this.beatOccPopoverBeatId = beat.id;
     this._attachOccPopoverListeners();
+    if (drift) this.loadBeatCandidates(beat);
+    else this.resetBeatCandidates();
     this.$nextTick(() => {
       const pos = refinePopoverPos(this.$refs.occPopover, this._occTriggerRect);
       if (pos) this.beatOccPopoverPos = pos;
@@ -472,6 +496,7 @@ export const aiMethods = {
 
   closeBeatOccPopover() {
     this.beatOccPopoverBeatId = null;
+    this.resetBeatCandidates();
     this._detachOccPopoverListeners();
   },
 
@@ -492,6 +517,7 @@ export const aiMethods = {
     // Neues Array + Memos leeren: Statistik und Zellen sind über this.beats memoisiert.
     this.beats = this.beats.map(b => (b.id === beat.id ? { ...b, ...patch } : b));
     this._memos = {};
+    this.resetBeatCandidates?.(); // jetzt gibt es einen Beleg
     this.$nextTick(() => this.refineBeatOccPopover());
   },
 
@@ -549,6 +575,7 @@ export const aiMethods = {
   },
 
   _clearJobs() {
+    this._clearAbgleichJob();
     if (this._brainstormPollTimer) { clearInterval(this._brainstormPollTimer); this._brainstormPollTimer = null; }
     if (this._consistencyPollTimer) { clearInterval(this._consistencyPollTimer); this._consistencyPollTimer = null; }
     if (this._anchorPollTimer) { clearInterval(this._anchorPollTimer); this._anchorPollTimer = null; }

@@ -43,6 +43,7 @@
                :aria-label="$app.t('palette.placeholder')">
         <!-- Nur am Handy (CSS): dort gibt es kein Esc, und neben dem Panel bleibt kaum Fläche. -->
         <button type="button" class="icon-btn icon-btn--ghost palette-close" @click="closePalette()"
+                :data-tip="$app.t('common.close')"
                 :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
         </div>
         <!-- Mode-Pill: zeigt aktiven Suchmodus, sobald ein Prefix erkannt wurde. -->

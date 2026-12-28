@@ -89,6 +89,46 @@ function proposalChatJobContract(spec) {
     agent.assertUnchanged(snap);
   });
 
+  test(`${name}: propose_recherche geht als Übergabe in context_info, nicht als Vorschlag; ohne Recherche-Chat fehlt es`, async () => {
+    const vorher = appSettings.get('research_chat.enabled');
+    const lauf = async () => {
+      let tools = [];
+      ai.callAIWithTools = async (messages, system, t) => {
+        tools = t.map(x => x.name);
+        return res({
+          stopReason: 'tool_use',
+          toolUses: [
+            { id: 'r', name: 'propose_recherche', input: { frage: 'Wie lange dauerte die Rekrutenschule 1995?' } },
+            { id: 'p', ...spec.proposalsOnly.toolUse },
+            { id: 'f', name: 'final_answer', input: { antwort: 'Ungeprüft.' } },
+          ],
+        });
+      };
+      const jobId = startJob();
+      await spec.run(jobId, newSession(), 1, spec.frage, user);
+      const j = jobs.get(jobId);
+      assert.equal(j.status, 'done', `Job nicht done: ${j.error}`);
+      return { tools, ci: JSON.parse(message(j.result.assistant_message_id).context_info) };
+    };
+    appSettings.set('ai.claude.api_key', 'test-key');
+    try {
+      appSettings.set('research_chat.enabled', true);
+      const an = await lauf();
+      assert.ok(an.tools.includes('propose_recherche'));
+      assert.equal(an.ci.recherche_hinweis, true);
+      assert.equal(an.ci.recherche_frage, 'Wie lange dauerte die Rekrutenschule 1995?');
+      assert.equal(an.ci.proposals.length, 1, 'die Übergabe ist kein Vorschlag');
+      assert.equal(an.ci.proposals[0].ref ?? 1, 1, 'und belegt keine Nummer');
+      appSettings.set('research_chat.enabled', false);
+      const aus = await lauf();
+      assert.ok(!aus.tools.includes('propose_recherche'));
+      assert.equal(aus.ci.recherche_hinweis, undefined);
+    } finally {
+      appSettings.set('research_chat.enabled', vorher ?? true);
+      appSettings.set('ai.claude.api_key', '');
+    }
+  });
+
   test(`${name}: nur Vorschläge, leere Antwort → eigener Hinweis-Marker statt Abbruch`, async () => {
     let n = 0;
     ai.callAIWithTools = async () => {

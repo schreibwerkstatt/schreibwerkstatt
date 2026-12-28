@@ -126,7 +126,7 @@ export const beatsMethods = {
   // danach überschreibt der neue Draft den alten — sonst gingen dessen Edits still
   // verloren (der @click.outside des alten Panels feuert NACH diesem Handler und
   // sieht editingBeatId schon umgesetzt). Scheitert das Speichern, bleibt der alte
-  // Beat offen. Derselbe Beat erneut (z. B. Spannungsbogen-Punkt) → Draft bleibt.
+  // Beat offen. Derselbe Beat erneut (z. B. Beziehungs-Chip) → Draft bleibt.
   async startEditBeat(beat) {
     if (!beat) return false;
     if (this.editingBeatId === beat.id) return true;
@@ -445,58 +445,6 @@ export const beatsMethods = {
     this._memos = {};
     window.__app?.refreshPlotBeatCounts?.();
     this.loadTimeChecks?.();
-  },
-
-  // ── Beat-zu-Beat-Beziehungen (Kausalität + Setup/Payoff) ────────────────────
-  // Kante vom aktuell bearbeiteten Beat (`from`) auf den im Picker gewählten
-  // Ziel-Beat (`to`) mit dem gewählten Typ. Server validiert Selbst-Kante +
-  // Fremd-Verweise; UNIQUE macht Doppel-Kanten idempotent. Sofort persistiert
-  // (wie toggleBeatVerworfen — eigene Achse neben dem Beat-Draft-Save).
-  async addBeatRelation(fromBeat) {
-    const app = window.__app;
-    if (!fromBeat) return;
-    const toId = this.relDraftTarget ? parseInt(this.relDraftTarget) : null;
-    const typ = this.relDraftTyp || '';
-    if (!toId || !typ) { this.errorMessage = app.t('plot.relation.incomplete'); return; }
-    const m = this._beginMutation();
-    if (!m) return;
-    try {
-      const rel = await fetchJson('/plot/beat-relations', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ book_id: m.bookId, from_beat_id: fromBeat.id, to_beat_id: toId, typ }),
-      });
-      if (!m.ok()) return;
-      // Idempotent: bei bestehender Kante liefert der Server die vorhandene zurück —
-      // nur einreihen, wenn sie noch nicht in der Liste ist.
-      if (rel && !this.relations.some(r => r.id === rel.id)) {
-        this.relations = [...this.relations, rel];
-        this._recordCreate('relation', rel.id);
-      }
-      this._memos = {};
-      this.relDraftTarget = '';
-      this.relDraftTyp = '';
-      this.errorMessage = '';
-    } catch (e) {
-      if (m.ok()) this.errorMessage = this._plotErrorText(e, 'plot.relation.error');
-    } finally { m.end(); }
-  },
-
-  async deleteBeatRelationById(relId) {
-    if (!relId) return;
-    const m = this._beginMutation();
-    if (!m) return;
-    try {
-      await fetchJson(`/plot/beat-relations/${relId}`, { method: 'DELETE' });
-      if (!m.ok()) return;
-      // Wie jedes Löschen: nicht reversibel (Wiederanlegen vergibt eine neue ID).
-      this._clearHistory();
-      this.relations = this.relations.filter(r => r.id !== relId);
-      this._memos = {};
-      this.errorMessage = '';
-    } catch (e) {
-      if (m.ok()) this.errorMessage = this._plotErrorText(e, 'plot.relation.error');
-    } finally { m.end(); }
   },
 
   // ── Drop-Mechanik (von SortableJS via dnd.js#onBeatSortEnd aufgerufen) ──────

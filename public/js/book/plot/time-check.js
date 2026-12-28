@@ -32,6 +32,16 @@ export const timeCheckMethods = {
     }
   },
 
+  // Reiter «Prüfen»: offene Befunde am Reiter. Zeitvorschläge zählen nicht mit (Angebote,
+  // keine Befunde), KI-Konflikte auch nicht (Stand eines Laufs, nicht des Boards).
+  plotCheckCount() { return this.timeChecks.length + this.abgleichInfo().befunde.length; },
+
+  plotChecksEmpty() {
+    return !this.threads.length && !this.timeChecks.length && !this.zeitReviewList().length && !this.figureCoverageRelevant()
+      && !this.abgleichInfo().geprueft && !this.abgleichInfo().geplant.length && !this.abgleichInfo().ohnePlan.length && !this.abgleichLoading
+      && !this.consistencyResult && !this.consistencyLoading && !this.consistencyRuns.length;
+  },
+
   timeCheckText(f) {
     return window.__app.t('plot.check.' + f.code, f.params || {}) || f.code;
   },

@@ -6,6 +6,7 @@
 // destroy() + Ausblenden räumen beide auf.
 
 import {
+  FEHLER_VIEW_DEFAULTS,
   fehlerHeatmapMethods,
   fehlerInitialView,
   _destroyFehlerTrendChart,
@@ -39,6 +40,10 @@ export function registerFehlerHeatmapCard() {
     init() {
       this._lifecycle = setupCardLifecycle(this, {
         showFlag: 'showFehlerHeatmapCard',
+        filterUsage: [
+          { scope: 'fehlerHeatmap', defaults: { fehlerHeatmapMode: 'open' } },
+          { scope: 'fehlerHeatmap', key: 'fehlerView', defaults: FEHLER_VIEW_DEFAULTS },
+        ],
         load: async () => {
           await this.loadFehlerHeatmap();
           await this.loadFehlerTrend();

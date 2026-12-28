@@ -130,6 +130,27 @@ test('preContextPassages: Abschnitts-Treffer aus dem Live-Text, veraltete Index-
   assert.equal(pre.staleDropped, 1);
 });
 
+test('preContextPassages: Abschnitts-Treffer trägt die Inhaltsangabe, veraltete markiert, wörtliche nicht', async () => {
+  readyIndex();
+  const { upsertSummary } = require('../../db/page-summaries');
+  const add = (pageId, inhalt, model, sourceUpdatedAt = now) => upsertSummary({ pageId, bookId: BOOK, contentSig: 's', inhalt, model, sourceUpdatedAt });
+  add(92011, 'Im November 2002 fährt Tom nach Hägendorf.', 'm');
+  add(92012, 'Früher Stand.', 'm', '2000-01-01T00:00:00.000Z');
+  add(92013, WORDS, 'verbatim');
+  try {
+    semanticRetrieval.semanticQuery = async () => [hit(92011, WORDS), hit(92012, WORDS), hit(92013, WORDS)];
+    semanticRetrieval.withNeighbors = (hits) => hits;
+    contentStore.loadPagesBatch = async (metas) => metas.map(m => ({ id: m.id, html: `<p>${WORDS}</p>` }));
+    const pre = await preContextPassages(BOOK, 'Auto', { topK: 5, chars: 5000 });
+    const inhalt = Object.fromEntries(pre.hits.map(h => [h.entity_id, h.inhalt]));
+    assert.equal(inhalt[92011], 'Im November 2002 fährt Tom nach Hägendorf.');
+    assert.equal(inhalt[92012], '(veraltet) Früher Stand.');
+    assert.equal(inhalt[92013], undefined, 'die Angabe IST der Abschnittstext — keine Doppelung');
+  } finally {
+    db.prepare('DELETE FROM page_summaries WHERE book_id = ?').run(BOOK);
+  }
+});
+
 test('preContextPassages: top_k 0 schaltet ab', async () => {
   semanticRetrieval.semanticQuery = async () => { throw new Error('darf nicht laufen'); };
   assert.equal(await preContextPassages(BOOK, 'q', { topK: 0 }), null);

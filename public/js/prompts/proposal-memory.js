@@ -21,3 +21,14 @@ export function buildProposalMemoryBlock(list, intro, fmt = (l) => l) {
   const lines = list.map(p => `- ${p.type}: ${fmt(p.label)} — ${STATE[p.state] || STATE.open}`);
   return `${intro}\n${lines.join('\n')}`;
 }
+
+/**
+ * Verworfene Neu-Vorschläge aus früheren Gesprächen zum selben Buch
+ * (proposal-chat-shared.js#earlierDiscardedProposals); beide Chats gleich.
+ * @param {Array<{type,label}>} list
+ */
+export function buildEarlierDiscardedBlock(list) {
+  if (!Array.isArray(list) || !list.length) return '';
+  return ['IN FRÜHEREN GESPRÄCHEN VERWORFEN (der User wollte das nicht; schlage es auch umformuliert nicht erneut vor, ausser er bittet darum):',
+    ...list.map(p => `- ${p.type}: «${p.label}»`)].join('\n');
+}

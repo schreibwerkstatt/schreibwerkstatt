@@ -558,6 +558,8 @@ test('Werk-Round-Trip: Publikation, Plot, Share, KI-Ergebnis, Chat-Bild, Quelle 
   const beat = ins(`INSERT INTO plot_beats (book_id,act_id,thread_id,user_email,titel,status,verworfen,chapter_id,sort_order,created_at,updated_at)
        VALUES (?,?,?,?,?,'geplant',0,?,0,?,?)`, 962, act, thread, OWNER, 'Begegnung', 9621, iso, iso);
   ins('INSERT INTO plot_beat_figures (beat_id, figure_id) VALUES (?,?)', beat, fig);
+  ins("INSERT INTO plot_beat_abgleich (beat_id,book_id,page_id,ergebnis,satz,gewollt,beat_sig,geprueft_at) VALUES (?,?,?,'abweichung','anders',1,'s',?)", beat, 962, 96201, iso);
+  ins('INSERT INTO plot_beat_abgleich_stellen (beat_id,page_id,page_sig) VALUES (?,?,?)', beat, 96201, 'sig');
   // Fremdes Plot-Board im selben Buch: reist nicht mit (ein Board pro Bundle).
   ins('INSERT INTO plot_acts (book_id,user_email,name,position,archiviert,created_at,updated_at) VALUES (?,?,?,0,0,?,?)', 962, OTHER, 'Fremder Akt', iso, iso);
   ins("INSERT INTO page_editorial_status (page_id,book_id,status,updated_by,updated_at) VALUES (?,?,'ueberarbeitet',?,?)", 96201, 962, OWNER, iso);
@@ -624,6 +626,9 @@ test('Werk-Round-Trip: Publikation, Plot, Share, KI-Ergebnis, Chat-Bild, Quelle 
   assert.equal(b.chapter_id, newChap);
   assert.equal(one('SELECT figure_id FROM plot_threads WHERE id = ?', b.thread_id).figure_id, newFig);
   assert.equal(one('SELECT figure_id FROM plot_beat_figures WHERE beat_id = ?', b.id).figure_id, newFig);
+  const abg = one('SELECT * FROM plot_beat_abgleich WHERE beat_id = ?', b.id);
+  assert.deepEqual([abg.book_id, abg.page_id, abg.satz, abg.gewollt], [nb, newPage, 'anders', 1]);
+  assert.equal(one('SELECT page_id FROM plot_beat_abgleich_stellen WHERE beat_id = ?', b.id).page_id, newPage);
 
   assert.equal(one('SELECT status FROM page_editorial_status WHERE page_id = ?', newPage).status, 'ueberarbeitet');
   assert.equal(one('SELECT chapter_id FROM chapter_reviews WHERE book_id = ?', nb).chapter_id, newChap);

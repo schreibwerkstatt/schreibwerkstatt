@@ -6,6 +6,7 @@ import { lifecycleMethods } from './motiv/lifecycle.js';
 import { crudMethods } from './motiv/crud.js';
 import { linkMethods } from './motiv/links.js';
 import { graphMethods } from './motiv/graph.js';
+import { graphEditMethods } from './motiv/graph-edit.js';
 import { scanMethods } from './motiv/scan.js';
 import { brainstormMethods } from './motiv/brainstorm.js';
 import { dndMethods } from './motiv/dnd.js';
@@ -22,6 +23,7 @@ export const motivMethods = {
   ...crudMethods,
   ...linkMethods,
   ...graphMethods,
+  ...graphEditMethods,
   ...scanMethods,
   ...brainstormMethods,
   ...dndMethods,

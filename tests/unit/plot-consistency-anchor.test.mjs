@@ -66,3 +66,13 @@ test('ohne Index (anchorMap=null): keine Marker, kein Regelblock (Rückwärtskom
   assert.doesNotMatch(p, /⟨/);
   assert.doesNotMatch(p, /TEXTBELEGE \(semantische Suche/);
 });
+
+test('Prüfung am Volltext ersetzt den Ähnlichkeits-Marker; Ungeprüftes ohne Index bleibt stumm', () => {
+  const g = (ergebnis, extra = {}) => ({ count: 1, top: [], geprueft: extra.gewollt ? 'passt' : ergebnis, abgleich: { ergebnis, page_name: 'S. 12', ...extra } });
+  const row = (a) => line(buildPlotConsistencyPrompt(ACTS, BEATS, [], [], [], '', [], [], [], [], [], [], { 10: a }, {}), 'Aufbruch');
+  assert.match(row(g('abweichung', { satz: 'Geplant war Flucht, erzählt wird Abschied.' })), /GEPRÜFT: erzählt, aber anders als geplant «S\. 12» — «Geplant war Flucht/);
+  assert.match(row(g('angedeutet')), /nur angedeutet/);
+  assert.match(row(g('nicht_gefunden', { page_name: null })), /in keinem Abschnitt gefunden/);
+  assert.match(row(g('abweichung', { gewollt: true, satz: 'x' })), /so gewollt/);
+  assert.doesNotMatch(row({ count: 0, top: [], unbekannt: true }), /⟨/);
+});

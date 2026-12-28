@@ -15,6 +15,7 @@
 
 import { fetchJson, sendJson, escHtml } from '../utils.js';
 import { EVT } from '../events.js';
+import { trackFilterUse } from '../filter-usage.js';
 import { loadDiff } from '../lazy-libs.js';
 import { renderInline } from '../page-revision-diff.js';
 import { locateRange, resolveCurrentQuote, anchorFromRow, quoteWindow } from '../share-anchor.js';
@@ -413,6 +414,8 @@ export function createCommentRail(cfg) {
     // reviewer: Name oder '' (alle). Schliesst eine ggf. offene Auswahl, die der
     // Filter ausblendet (Recompute nullt selectedRootId, wenn nicht mehr sichtbar).
     _railSetFilter({ status, reviewer } = {}) {
+      if (K.filterStatus && status !== undefined && status !== this[K.filterStatus]) trackFilterUse('comments', 'status', status === 'all');
+      if (K.filterReviewer && reviewer !== undefined && reviewer !== this[K.filterReviewer]) trackFilterUse('comments', 'reviewer', !reviewer);
       if (K.filterStatus && status !== undefined) this[K.filterStatus] = status;
       if (K.filterReviewer && reviewer !== undefined) this[K.filterReviewer] = reviewer;
       this._railRecompute();

@@ -7,6 +7,7 @@ import { fetchJson, configureTokenEstimate, configureAppTimezone, configureLocal
 import { pendingPrefs, flushPendingPrefs } from './pending-prefs.js';
 import { configurePrompts } from '../prompts.js';
 import { dropJumpFiltersOf, watchFilterScopes } from '../filter-persist.js';
+import { watchFilterUsage } from '../filter-usage.js';
 import { configureI18n, getSupportedLocales, setUnitTerm } from '../i18n.js';
 import { unitTermFor } from '../i18n-unit-term.js';
 import { setupSpellcheckDispatch } from '../cards/editor-spellcheck/dispatch.js';
@@ -437,6 +438,7 @@ export const appInitMethods = {
         email: () => this.$store.session.currentUser?.email,
         bookId: () => this.$store.nav.selectedBookId,
       });
+      watchFilterUsage(this, this, [{ scope: 'tree', defaults: { treeEditFilter: false } }]);
       // Katalog-Karte zu: Sprung-Filter zurücknehmen (filter-persist.js#markJumpFilter).
       for (const spec of FILTER_SCOPES.filter(s => s.flag)) {
         this.$watch(() => this[spec.flag], (visible) => {

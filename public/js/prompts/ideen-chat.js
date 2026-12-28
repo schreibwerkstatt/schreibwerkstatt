@@ -17,6 +17,7 @@ import { roundNoteRule } from './chat-round-note.js';
 import { completenessRule } from './chat-completeness.js';
 import { chatAnredeRule } from './chat-anrede.js';
 import { buildProposalMemoryBlock } from './proposal-memory.js';
+import { outsideWorldRule } from './chat-recherche.js';
 import { toolBudgetRule, finalAnswerRule, passagesFirstRule, toolDisciplineRule } from './chat-tool-rules.js';
 
 export const IDEEN_CHAT_FORCE_FINAL_INSTRUCTION =
@@ -172,8 +173,12 @@ export function buildIdeenChatSystemPrompt(bookName, ctx = {}) {
     '- Was geschrieben ist, gilt. Ein «erledigt» ohne Textstelle, die es trägt, ist eine Behauptung — die gibst du nicht ab. Zitiere nur, was du tatsächlich gelesen hast.',
     '- Ein Ideentext zeigt den Stand beim Notieren. Was er über das Manuskript behauptet («Abschnitt ist leer», «fehlt noch», «steht nur in X»), prüfst du gegen Inhaltsangabe und Text, bevor du es wiederholst. Ist es überholt, sag das und schlage vor, den Ideentext anzupassen — oder «erledigt» bzw. «verworfen» mit Beleg.',
     '- In der Antwort beschreibst du als Vorschlag nur, was du tatsächlich als Vorschlag abgegeben hast; alles andere formulierst du als Empfehlung.',
-    '- Prüfe lieber wenige Ideen gründlich als alle oberflächlich. Sage am Ende, welche du geprüft hast und welche noch offen sind.',
-    ...(classic ? [] : ['- Offene Ideen zum selben Gedanken oder am selben Ort wie die, nach denen der User fragt, gehören zum Auftrag: prüfe sie in derselben Antwort mit, solange Iterationen übrig sind, statt sie nur als «nicht geprüft» zu nennen.']),
+    ...(classic ? [
+      '- Prüfe alle Ideen, die der Auftrag umfasst, jede an den TEXTPASSAGEN und Inhaltsangaben im Vorspann. Reichen sie für eine Idee nicht, sag das bei dieser Idee.',
+    ] : [
+      '- Prüfe alle Ideen, die der Auftrag umfasst, jede am Text. Dazu gehören auch offene Ideen zum selben Gedanken oder am selben Ort: prüfe sie in derselben Antwort mit. Lies die Abschnitte gebündelt (mehrere in einem Aufruf). Als «nicht geprüft» nennst du eine Idee erst, wenn die Iterationen aufgebraucht sind.',
+    ]),
+    '- Nummern ([#id], beat#…, research#…, page#…, chapter#…) gehören nur in die Werkzeug-Felder; der Autor sieht sie nirgends. In Antwort und Begründung nennst du eine Idee mit ihren ersten Wörtern in «…» und ihrem Ort, ein Ziel (Beat, Motiv, Fundstück) bei seinem Titel.',
     '- Eine verworfene Idee schlägst du nicht wieder vor; eine erledigte öffnest du nur wieder, wenn der Text die Einlösung verloren hat.',
     '- NIE GENERATIV IN DEN BUCHTEXT: Du schreibst keine Szenen, Dialoge oder Romanprosa, auch nicht „als Beispiel". Eine Idee ist ein Stichpunkt.',
     '',
@@ -212,9 +217,11 @@ export function buildIdeenChatSystemPrompt(bookName, ctx = {}) {
     ...m.route('Ort für eine Buch-Idee oder Einlösung irgendwo im Buch (nach Sinn bzw. Wortlaut)', ['search_similar', 'search_passages']),
     ...m.route('Wo eine Figur zum ersten / letzten Mal vorkommt', ['get_figure_mentions']),
     ...m.route('Wo ein Ort vorkommt (erste Erwähnung, letztes Kapitel)', ['list_locations']),
-    ...m.route('Inhalt der Verknüpfungsziele', ['get_plot_board', 'get_motifs', 'list_werkstatt_drafts', 'list_research_items', 'read_research_item']),
+    ...m.route('Inhalt der Verknüpfungsziele', ['get_plot_board', 'get_motifs', 'list_werkstatt_drafts', 'read_research_item']),
     ...m.route('Pendenz zu Belegen oder Literatur prüfen (welche Quelle wo zitiert ist)', ['list_sources']),
     ...m.route('Figuren, Szenen, Zeitstrahl, Weltregeln', ['list_figures', 'list_scenes', 'get_timeline', 'list_world_facts']),
+    '',
+    ...outsideWorldRule(m, 'eine Pendenz'),
     '',
     toolBudgetRule(maxToolIter, { bundle: true, proposals: true }),
     finalAnswerRule(),

@@ -11,52 +11,97 @@
 // Deep-Doc: docs/plot-chat.md
 
 const { getBookSettings } = require('../../db/schema');
+const { getMeta: getPublicationMeta } = require('../../db/book-publication');
+const { bookChars } = require('../../db/expose');
 const { getPrompts, loadOrderedBookContents, bookResearchContext } = require('./shared');
 const { makeProposalChatJob } = require('./proposal-chat');
 const { loadHandlungsverlauf } = require('../../lib/handlungsverlauf');
+const { listBoardIdeen } = require('../../db/ideen');
+const { gliederungState, gliederungOutline } = require('./gliederung-outline');
+const { openIdeenOutline } = require('./plot-chat-ideen');
 const { splitOutlineBudget } = require('./proposal-chat-shared');
 const { executePlotChatTool, PROPOSE_TOOLS } = require('./plot-chat-tools');
 const {
-  loadBoardState, fitBoardOutline, figurenOutline, katalogOutline, katalogTrimmed, sessionPlotProposalMemory,
+  loadBoardState, fitBoardOutline, figurenOutline, katalogOutline, katalogTrimmed, sessionPlotProposalMemory, earlierPlotDiscards,
 } = require('./plot-chat-context');
+
+/**
+ * Buchrahmen und Werkstand für den Prompt (prompts/plot-handwerk.js): woran sich
+ * «passend» bei diesem Buch misst. Publikationsfelder werden an ihrem Ort gelesen
+ * (book_publication, Reihe aus book_series über getMeta).
+ */
+function plotBuchrahmen(p, bookId, settings) {
+  const s = settings || {};
+  const pub = getPublicationMeta(bookId) || {};
+  return {
+    buchrahmen: {
+      genreSchwerpunkt: p.getBuchtypReviewSchwerpunkt(`${s.language || 'de'}-${s.region || 'CH'}`, s.buchtyp || null),
+      zielgruppe: pub.zielgruppe || '',
+      klappentext: pub.description || '',
+      vergleichstitel: pub.vergleichstitel || '',
+      reihe: pub.series || '',
+      reihenBand: pub.series_index || '',
+      abgeschlossen: !!s.is_finished,
+    },
+    werkstand: s.is_finished ? null : {
+      zeichen: bookChars(bookId), zielZeichen: s.goal_target_chars, termin: s.goal_deadline || '',
+    },
+  };
+}
+
+// Offene Ideen: Anteil des Vorspann-Budgets, mindestens so viel.
+const IDEEN_MIN_CHARS = 1500;
 
 /**
  * Kontext beider Pfade: Board-Stand, Prompt-Bausteine (Board-Gliederung aufs
  * Budget gekürzt, Figurenliste, Schauplätze + Motive, Gedächtnis früherer Vorschläge, Buch-Kontext,
- * klassisch der Handlungsverlauf aus den Inhaltsangaben) und die Felder,
+ * die offenen Ideen des Autors, agentisch die Gliederung mit Inhaltsangaben,
+ * klassisch der Handlungsverlauf daraus) und die Felder,
  * die die Vorschlags-Handler im ctx brauchen. Kapitel nur über die
  * Content-Store-Facade, inkl. ausgeschlossener (ein Beat darf darauf zeigen).
  */
 async function plotChatContext(session, userEmail, { outlineBudgetChars = Infinity, classic = false } = {}) {
   const p = await getPrompts(userEmail);
-  const { buildPlotProposalMemoryBlock, ideenMarker } = p;
-  const { chaptersFlat, pages } = await loadOrderedBookContents(session.book_id, { includeExcluded: true });
+  const { buildPlotProposalMemoryBlock, buildEarlierDiscardedBlock, ideenMarker, beatAnchorMarker } = p;
+  const tree = await loadOrderedBookContents(session.book_id, { includeExcluded: true });
+  const { chaptersFlat, pages } = tree;
   const chapterNames = new Map((chaptersFlat || []).map(c => [c.id, c.path || c.name]));
   const state = loadBoardState(session.book_id, userEmail, chapterNames);
   const settings = getBookSettings(session.book_id, userEmail);
   // Board und Figurenliste teilen sich das Vorspann-Budget.
   const { first: board, second: figuren } = splitOutlineBudget(outlineBudgetChars,
     (b) => figurenOutline(state, { budgetChars: b }),
-    (b) => fitBoardOutline(state, { ideenMarker, budgetChars: b }));
+    (b) => fitBoardOutline(state, { ideenMarker, textMarker: beatAnchorMarker, budgetChars: b }));
+  const finite = Number.isFinite(outlineBudgetChars);
+  const ideen = listBoardIdeen(session.book_id, userEmail);
+  const offeneIdeen = openIdeenOutline(ideen, { budgetChars: finite ? Math.max(IDEEN_MIN_CHARS, Math.floor(outlineBudgetChars / 6)) : Infinity });
+  // Überblick übers Manuskript, eigener Deckel neben Board und Figuren.
+  const verlaufMaxChars = finite ? Math.floor(outlineBudgetChars * 2 / 3) : null;
   return {
     state,
+    offeneIdeen,
     bookContext: bookResearchContext(p, settings),
+    ...plotBuchrahmen(p, session.book_id, settings),
     board,
     figurenOutline: figuren,
     figurenTrimmed: figuren !== figurenOutline(state),
     katalogOutline: katalogOutline(state),
     katalogTrimmed: katalogTrimmed(state),
-    proposalMemory: buildPlotProposalMemoryBlock(sessionPlotProposalMemory(session.id, state)),
-    // Klassisch (ohne list_chapters): der Handlungsverlauf aus den Inhaltsangaben
-    // ist die einzige Gesamtsicht aufs Manuskript neben den Textpassagen.
-    // Eigener Deckel (⅔ des Vorspann-Budgets), Kürzung im Prompt-Baustein.
+    proposalMemory: [
+      buildPlotProposalMemoryBlock(sessionPlotProposalMemory(session.id, state)),
+      buildEarlierDiscardedBlock(earlierPlotDiscards(session, userEmail)),
+    ].filter(Boolean).join('\n\n'),
+    // Agentisch die Gliederung mit Kennungen und Inhaltsangaben: Kapitel-ids für
+    // Vorschläge und Lese-Aufrufe, und was wo schon geschieht, ohne eigene Runde.
+    // Klassisch der Handlungsverlauf (gleiche Angaben ohne ids, Kürzung im
+    // Prompt-Baustein; proposal-chat.js kürzt ihn weiter, wenn der Prompt nicht passt).
     ...(classic ? {
       handlungsverlauf: await loadHandlungsverlauf(session.book_id).catch(() => null),
-      verlaufMaxChars: Number.isFinite(outlineBudgetChars) ? Math.floor(outlineBudgetChars * 2 / 3) : 8000,
-    } : {}),
+      verlaufMaxChars: verlaufMaxChars ?? 8000,
+    } : { gliederungOutline: gliederungOutline(gliederungState(session.book_id, tree), { budgetChars: verlaufMaxChars ?? Infinity }) }),
     toolCtx: {
       bookId: session.book_id, sessionId: session.id, userEmail,
-      chapterNames, _board: state,
+      chapterNames, _board: state, ideen,
       // Anker für propose_idee (Abschnitte des Buchs, Content-Store-Facade).
       pageById: new Map((pages || []).map(p => [p.id, { name: p.name || p.page_name || '' }])),
     },
@@ -79,6 +124,8 @@ const plotChat = makeProposalChatJob({
   loadContext: plotChatContext,
   promptParts: (base) => ({
     bookContext: base.bookContext,
+    buchrahmen: base.buchrahmen,
+    werkstand: base.werkstand,
     boardOutline: base.board.text,
     boardTrimmed: base.board.trimmed,
     // Akte (nur thread_id) für die Reihenfolge-Regel (prompts/plot/board.js#_reihenfolgeRegel).
@@ -88,6 +135,9 @@ const plotChat = makeProposalChatJob({
     katalogOutline: base.katalogOutline,
     katalogTrimmed: base.katalogTrimmed,
     proposalMemory: base.proposalMemory,
+    ideenOutline: base.offeneIdeen.text,
+    ideenTrimmed: base.offeneIdeen.trimmed,
+    gliederungOutline: base.gliederungOutline || '',
     handlungsverlauf: base.handlungsverlauf || null,
     verlaufMaxChars: base.verlaufMaxChars,
   }),

@@ -120,7 +120,7 @@
   <!-- Konfiguration (erst wenn Profil geladen — x-if verhindert combobox-Race auf null) -->
   <template x-if="_formMounted && activeProfile">
     <div x-data="tabs(['layout','structure','frontmatter'])" x-modelable="value" x-model="activeTab">
-      <div class="tabs tabs--scrollable export-tabs" x-bind="tablist">
+      <div class="tabs tabs--scrollable export-tabs" x-bind="tablist" :aria-label="$app.t('docxExport.title')">
         <template x-for="tab in tabs" :key="tab">
           <button class="tabs-btn" x-bind="tabBtn(tab)" x-text="$app.t('docxExport.section.' + tab)"></button>
         </template>

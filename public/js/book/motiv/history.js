@@ -12,6 +12,7 @@
 //   { kind: 'motif-move',   id, beforeTheme, afterTheme, beforeOrder, afterOrder } — Baum-Drag
 //   { kind: 'theme-order',  before: [ids], after: [ids] }
 //   { kind: 'relation-typ', id, before, after }
+//   { kind: 'relation-richtung', id, before: { from, to }, after: { from, to } }
 //   { kind: 'delete-relation' | 'delete-motif' | 'delete-theme', id, snapshot }
 //
 // Löschen ist rückgängig machbar: das Undo legt aus dem Snapshot neu an
@@ -42,6 +43,9 @@ export function remapMotivRecord(rec, type, oldId, newId) {
       s.order = arr(s.order);
       for (const r of s.relations || []) { r.from = m(r.from); r.to = m(r.to); }
     }
+    if (rec.kind === 'relation-richtung') {
+      for (const side of [rec.before, rec.after]) { side.from = m(side.from); side.to = m(side.to); }
+    }
     if (rec.kind === 'delete-relation' && s) { s.from = m(s.from); s.to = m(s.to); }
     if (rec.kind === 'delete-theme' && s) s.motifIds = arr(s.motifIds);
   } else if (type === 'theme') {
@@ -54,7 +58,7 @@ export function remapMotivRecord(rec, type, oldId, newId) {
     if (rec.kind === 'motif-move') { rec.beforeTheme = m(rec.beforeTheme); rec.afterTheme = m(rec.afterTheme); }
     if (rec.kind === 'delete-motif' && s?.core) s.core.theme_id = m(s.core.theme_id);
   } else if (type === 'relation') {
-    if (['create-relation', 'relation-typ', 'delete-relation'].includes(rec.kind)) rec.id = m(rec.id);
+    if (['create-relation', 'relation-typ', 'relation-richtung', 'delete-relation'].includes(rec.kind)) rec.id = m(rec.id);
     if (rec.kind === 'delete-motif' && s) for (const r of s.relations || []) r.id = m(r.id);
   }
 }
@@ -129,6 +133,7 @@ export const motivHistoryMethods = {
       case 'motif-move':      return this._mhRun(() => this._mhMotifMove(rec.id, rec.beforeTheme, rec.beforeOrder, rec.afterTheme));
       case 'theme-order':     return this._mhRun(() => this._mhPutOrder('/motifs/themes/order', rec.before));
       case 'relation-typ':    return this._mhRun(() => sendJson(`/motifs/relations/${rec.id}`, 'PATCH', { typ: rec.before }));
+      case 'relation-richtung': return this._mhRun(() => this._mhRelationDir(rec.id, rec.before));
       case 'delete-relation': return this._mhRestoreRelation(rec);
       case 'delete-motif':    return this._mhRestoreMotif(rec);
       case 'delete-theme':    return this._mhRestoreTheme(rec);
@@ -144,6 +149,7 @@ export const motivHistoryMethods = {
       case 'motif-move':      return this._mhRun(() => this._mhMotifMove(rec.id, rec.afterTheme, rec.afterOrder, rec.beforeTheme));
       case 'theme-order':     return this._mhRun(() => this._mhPutOrder('/motifs/themes/order', rec.after));
       case 'relation-typ':    return this._mhRun(() => sendJson(`/motifs/relations/${rec.id}`, 'PATCH', { typ: rec.after }));
+      case 'relation-richtung': return this._mhRun(() => this._mhRelationDir(rec.id, rec.after));
       case 'delete-relation': return this._mhRedelete(rec, 'relation');
       case 'delete-motif':    return this._mhRedelete(rec, 'motif');
       case 'delete-theme':    return this._mhRedelete(rec, 'theme');
@@ -175,6 +181,10 @@ export const motivHistoryMethods = {
   async _mhMotifEdit(id, side) {
     if (side?.core) await sendJson(`/motifs/${id}`, 'PATCH', side.core);
     if (side?.links) await sendJson(`/motifs/${id}/links`, 'PUT', side.links);
+  },
+
+  async _mhRelationDir(id, { from, to }) {
+    await sendJson(`/motifs/relations/${id}`, 'PATCH', { from_motif_id: from, to_motif_id: to });
   },
 
   async _mhPutOrder(url, ids) {

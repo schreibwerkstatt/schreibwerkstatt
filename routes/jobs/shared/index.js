@@ -49,7 +49,7 @@ async function getBookPrompts(bookId, userEmail = null) {
 
 // Buchkontext der Prompts ohne Lektorats-Persona und Stilprofil (Recherche-, Plot-,
 // Ideen-Chat, Exposé): Sprachnorm der Buch-Locale + Buchtyp, Angaben des Autors,
-// Hauptland, Handlungsjahr, reale Schauplätze. Eine Zuordnung Einstellung → Option
+// Hauptland, Handlungsjahr, reale Schauplätze, reale Zeitlinie. Eine Zuordnung Einstellung → Option
 // für alle vier Aufrufer (prompts/core.js#getResearchPromptContext).
 function bookResearchContext(prompts, settings) {
   const s = settings || {};
@@ -59,6 +59,7 @@ function bookResearchContext(prompts, settings) {
     hauptland: s.schauplatz_land || null,
     handlungsjahr: s.handlungsjahr ?? null,
     orteReal: !!s.orte_real,
+    zeitlinieReal: !!s.zeitlinie_real,
   });
 }
 

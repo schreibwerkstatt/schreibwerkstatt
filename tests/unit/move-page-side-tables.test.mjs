@@ -89,7 +89,7 @@ test('movePage: seitengebundene Tabellen ziehen mit bzw. werden gekappt', async 
   assert.equal(n('SELECT COUNT(*) AS n FROM redundancy_dismissals WHERE book_id = ?', SRC), 0);
 
   // Kein buchgebundener Katalog des Quellbuchs zeigt mehr auf die Seite im Zielbuch.
-  for (const t of ['motif_occurrences', 'research_item_findings', 'draft_figure_occurrences', 'plot_beat_occurrences',
+  for (const t of ['motif_occurrences', 'research_item_findings', 'draft_figure_occurrences', 'plot_beat_occurrences', 'plot_beat_abgleich',
     'figure_age_belege']) {
     assert.equal(n(`SELECT COUNT(*) AS n FROM ${t} WHERE page_id = ? AND book_id <> ?`, pid, DST), 0, t);
   }

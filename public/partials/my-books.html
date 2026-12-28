@@ -61,12 +61,10 @@
       </div>
 
       <div class="card-toolbar">
-        <div class="tabs" role="group" :aria-label="$app.t('mybooks.title')">
+        <div class="tabs" :aria-label="$app.t('mybooks.title')"
+             x-tab-row.filter="{ value: myBooksTab, set: v => myBooksTab = v }">
           <template x-for="tab in myBooksTabs" :key="tab">
-            <button type="button" class="tabs-btn"
-                    :class="{ 'tabs-btn--active': myBooksTab === tab }"
-                    :aria-pressed="myBooksTab === tab"
-                    @click="myBooksTab = tab">
+            <button type="button" class="tabs-btn" :data-tab="tab">
               <span x-text="$app.t('mybooks.tab.' + tab)"></span>
               <span class="count-badge tabs-btn-count" x-text="myBooksTabCount(tab)"></span>
             </button>

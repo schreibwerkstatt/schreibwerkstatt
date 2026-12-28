@@ -16,9 +16,6 @@ export const DIST_SEGMENTS = ['geplant', 'im_buch', 'verworfen'];
 // fällt bei unbekanntem/leerem Wert auf den Karten-Akzent zurück (kein Inline-Hue).
 export const ACT_PALETTE = ['blue', 'green', 'amber', 'orange', 'red', 'wine', 'pink', 'purple', 'brown', 'gray'];
 
-// Intensität → vertikale Position im Spannungsband (10–90 %, etwas Rand oben/unten).
-export const _intensityBottomPct = (i) => 10 + ((i - 1) / 4) * 80;
-
 // Kuratierte Typen der gerichteten Beat-zu-Beat-Beziehungen (from --typ--> to).
 // `typ` ist serverseitig Freitext (analog figure_relations); dies ist die im
 // Frontend angebotene Auswahl. Zwei Familien: Setup/Payoff (bereitet-vor/zahlt-ein)
@@ -64,32 +61,41 @@ export const normTitle = (s) => (s || '').trim().toLowerCase().replace(/\s+/g, '
 // bestRerank = bester Cross-Encoder-Wert der Fundstellen (null = keiner bewertet,
 // z.B. Reranker aus beim Lauf) → fällt auf die Cosinus-Bestätigung zurück.
 // rerankFloor = plot.anchor.confirm_min_rerank (0 = aus, dann immer confirmed).
-export function classifyBeatAnchor(status, occCount, verworfen, anchored = true, bestRerank = null, rerankFloor = 0) {
+// geprueft = Ergebnis von «Plan gegen Text» am Volltext (occ_geprueft; null = keine
+// geltende Prüfung) → geht der Ähnlichkeit vor.
+export function classifyBeatAnchor(status, occCount, verworfen, anchored = true, bestRerank = null, rerankFloor = 0, geprueft = null) {
   if (verworfen) return 'none';
   const has = (occCount || 0) > 0;
   if (status === 'im_buch') {
+    if (geprueft === 'passt' || geprueft === 'abweichung') return 'confirmed';
+    if (geprueft) return has ? 'weak' : 'drift';
     if (!has) return anchored ? 'drift' : 'none';
     if (rerankFloor > 0 && bestRerank != null && bestRerank < rerankFloor) return 'weak';
     return 'confirmed';
   }
-  if (status === 'geplant') return has ? 'promote' : 'none';
+  if (status === 'geplant') {
+    if (geprueft) return geprueft === 'passt' || geprueft === 'abweichung' ? 'promote' : 'none';
+    return has ? 'promote' : 'none';
+  }
   return 'none';
 }
 
 // Pure: 👍 auf eine vom Lernmodell ausgeblendete Fundstelle (`occ_hidden`) — der
 // Server hat sie auf hidden = 0 gesetzt; hier wandert sie in die Belege. Liefert
 // die neuen Anker-Felder des Beats oder null (Fundstelle nicht in der Liste).
-// Belege in Server-Ordnung: Rerank absteigend, dann Cosinus.
+// Der Server ordnet nach dem Rang des Anker-Laufs (db/plot/anchor.js), den die Zeile
+// nicht mitbringt: bis zum Neuladen ist ihr Platz nach Rerank und Cosinus eine Näherung.
 export function promoteHiddenBeatOcc(beat, feedback) {
   const hidden = beat?.occ_hidden || [];
   const ix = hidden.findIndex(o => sameFeedbackTarget(o.feedback, feedback));
   if (ix < 0) return null;
   const occ = { ...hidden[ix], feedback: { ...hidden[ix].feedback, label: 1 } };
-  const rank = o => [o.rerank ?? -Infinity, o.score ?? -Infinity];
-  const top = [...(beat.occ_top || []), occ].sort((a, b) => {
-    const [ra, sa] = rank(a), [rb, sb] = rank(b);
-    return rb - ra || sb - sa;
-  });
+  // Einfügen statt neu sortieren: die Serverreihenfolge trägt auch den Rang aus den
+  // Inhaltsangaben. Ein am Volltext geprüfter Abschnitt bleibt zuoberst.
+  const top = [...(beat.occ_top || [])];
+  const lower = o => !o.geprueft && ((o.rerank ?? -1) - (occ.rerank ?? -1) || (o.score ?? -1) - (occ.score ?? -1)) < 0;
+  const at = top.findIndex(lower);
+  top.splice(at < 0 ? top.length : at, 0, occ);
   const best = beat.occ_best_rerank;
   return {
     occ_top: top,
@@ -114,7 +120,7 @@ export function beatAnchorKnown(beatAnchor, beats) {
 // Einzel-Beat-Antwort von PATCH. Fehlen sie in der Antwort, übernimmt
 // mergeBeatRow sie vom bisherigen Board-Stand — sonst kippt das Anker-Badge
 // nach jedem Speichern auf 'drift'.
-export const BEAT_GET_ONLY_FIELDS = ['occ_count', 'occ_top', 'occ_best_rerank'];
+export const BEAT_GET_ONLY_FIELDS = ['occ_count', 'occ_top', 'occ_best_rerank', 'occ_geprueft', 'abgleich'];
 
 // Pure: Server-Antwort (updated) über den bisherigen Board-Beat (cur) legen; nur
 // die GET-only-Felder, die der Antwort fehlen, werden vom alten Stand geerbt.
@@ -153,10 +159,9 @@ export function beatFieldsEqual(a, b) {
 // Index des Strangs nach `position`, „ohne Strang" (auch unbekannter Strang)
 // zuletzt; Rang = Index des Akts in der Akt-Liste seiner Lane (strang-eigene
 // Akte, falls der Strang welche hat, sonst die geteilten; beide nach position).
-// `actCount` = Zahl der Akte dieser Lane. Akt nicht in der Lane → Rang
-// MAX_SAFE_INTEGER. Liefert eine Funktion beat → { lane, rank, actCount }.
-// Pure; geteilt von beatReadingOrder und dem Spannungsbogen (x-Achse je Akt-Rang).
-export function beatLaneRanker({ acts = [], threads = [] } = {}) {
+// Akt nicht in der Lane → Rang MAX_SAFE_INTEGER. Liefert eine Funktion
+// beat → { lane, rank }. Pure.
+function beatLaneRanker({ acts = [], threads = [] } = {}) {
   const tSorted = [...(threads || [])].sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
   const laneIdx = new Map(tSorted.map((t, i) => [t.id, i]));
   const noneLane = tSorted.length;
@@ -174,15 +179,15 @@ export function beatLaneRanker({ acts = [], threads = [] } = {}) {
     const lane = tid == null ? noneLane : laneIdx.get(tid);
     if (!cache.has(lane)) {
       const list = (tid != null && ownBy.get(tid)) || shared;
-      cache.set(lane, { idx: new Map(list.map((a, i) => [a.id, i])), count: list.length });
+      cache.set(lane, { idx: new Map(list.map((a, i) => [a.id, i])) });
     }
     return { lane, ...cache.get(lane) };
   };
   return (b) => {
     const tid = (b.thread_id != null && laneIdx.has(b.thread_id)) ? b.thread_id : null;
-    const { lane, idx, count } = laneActs(tid);
+    const { lane, idx } = laneActs(tid);
     const ai = idx.get(b.act_id);
-    return { lane, rank: ai == null ? Number.MAX_SAFE_INTEGER : ai, actCount: count };
+    return { lane, rank: ai == null ? Number.MAX_SAFE_INTEGER : ai };
   };
 }
 

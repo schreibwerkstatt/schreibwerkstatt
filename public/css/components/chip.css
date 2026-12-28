@@ -68,6 +68,13 @@
     white-space: nowrap;
     cursor: pointer;
   }
+  /* In der Filterleiste auf Höhe der Nachbarn (DESIGN.md «Höhen-Invariante»). */
+  .filter-bar .filter-chip {
+    padding: var(--space-xs) var(--space-md);
+    font-size: var(--font-size-mini);
+    line-height: var(--size-compact-line-height);
+    border-width: var(--border-thin);
+  }
   .filter-chip:hover:not(:disabled) { color: var(--color-text); background: var(--color-hover); }
   /* Am Deckel einer Mehrfachauswahl gesperrt, nicht ignoriert. */
   .filter-chip:disabled { opacity: var(--opacity-hint); cursor: not-allowed; }

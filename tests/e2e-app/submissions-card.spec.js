@@ -57,7 +57,12 @@ test('einreichungen: anlegen mit eingefrorener Fassung, Nachfassen faellig, loes
   await page.locator('.submissions-due-banner button').click();
   await expect(page.locator('.submissions-table tbody tr')).toHaveCount(1);
   await expect(page.locator('.submissions-due-banner')).toBeHidden();
-  await page.locator('.submissions-filters .filter-chip').first().click();
+  const filters = page.locator('.submissions-filters .tabs-btn');
+  await filters.first().click();
+  await expect(filters.first()).toHaveAttribute('aria-pressed', 'true');
+  const [rowH, btnH] = await page.evaluate(() => ['.submissions-filters .tabs', '.card--submissions .card-toolbar .btn-compact']
+    .map((s) => document.querySelector(s).getBoundingClientRect().height));
+  expect(Math.abs(rowH - btnH), 'Filter so hoch wie die Knöpfe daneben').toBeLessThanOrEqual(1);
   await expect(page.locator('.submissions-table tbody tr')).toHaveCount(2);
   if (process.env.SUB_SHOT) await page.locator('#submissions-card').screenshot({ path: process.env.SUB_SHOT });
 

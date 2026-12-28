@@ -21,7 +21,7 @@
 //
 // Facade: die Umsetzung liegt in ./plot/ — structure (Akte, Stränge, Hybrid-Akte,
 // Lückenlos-Nummerierung), beats (CRUD, Brücken, Reorder), figure-usage, relations,
-// runs (KI-Lauf-Historien) und anchor (Ist-Index). Externe Konsumenten importieren
+// runs (KI-Lauf-Historien), anchor (Ist-Index) und abgleich (KI-Prüfung am Volltext). Externe Konsumenten importieren
 // nur diese Datei.
 
 const structure = require('./plot/structure');
@@ -31,6 +31,7 @@ const { plotEntityLinks } = require('./plot/entity-links');
 const relations = require('./plot/relations');
 const runs = require('./plot/runs');
 const anchor = require('./plot/anchor');
+const abgleich = require('./plot/abgleich');
 
 module.exports = {
   listActs: structure.listActs, getAct: structure.getAct, createAct: structure.createAct,
@@ -48,7 +49,7 @@ module.exports = {
   resolveFigureIds: beats.resolveFigureIds, resolveDraftFigureIds: beats.resolveDraftFigureIds,
   resolveMotifIds: beats.resolveMotifIds, resolveLocationIds: beats.resolveLocationIds,
   listBeatRelations: relations.listBeatRelations, getBeatRelation: relations.getBeatRelation,
-  createBeatRelation: relations.createBeatRelation, deleteBeatRelation: relations.deleteBeatRelation,
+  createBeatRelation: relations.createBeatRelation, updateBeatRelation: relations.updateBeatRelation, deleteBeatRelation: relations.deleteBeatRelation,
   REL_ERROR_CODES: relations.REL_ERROR_CODES,
   figurePlotUsage, plotEntityLinks,
   insertPlotConsistencyRun: runs.insertPlotConsistencyRun, listPlotConsistencyRuns: runs.listPlotConsistencyRuns,
@@ -59,5 +60,7 @@ module.exports = {
   beatOccurrenceMap: anchor.beatOccurrenceMap, beatOccurrenceEntry: anchor.beatOccurrenceEntry,
   beatAnchorStale: anchor.beatAnchorStale, beatAnchorLastRun: anchor.beatAnchorLastRun,
   beatAnchorState: anchor.beatAnchorState,
+  beatSig: abgleich.beatSig, abgleichRows: abgleich.abgleichRows, saveAbgleich: abgleich.saveAbgleich,
+  touchAbgleich: abgleich.touchAbgleich, setAbgleichGewollt: abgleich.setAbgleichGewollt,
   unhideLearnedBeatOccurrences: anchor.unhideLearnedBeatOccurrences,
 };

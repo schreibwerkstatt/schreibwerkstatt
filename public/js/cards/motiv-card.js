@@ -109,6 +109,8 @@ export function registerMotivCard() {
     layerFigures: false,
     layerBeats: false,
     layerChapters: false,
+    // Verbinden in der Konstellation läuft: Quell-Motiv (graph-edit.js)
+    motifLinkFromId: null,
     // Aktionsmenü (action-menu.js): Graph-Knoten, leere Fläche, Baum-Einträge
     // (Thema/Motiv), Beziehungstyp — Ziel { ctx, id } bzw. Knoten-ID.
     ...actionMenuState(),
@@ -214,6 +216,9 @@ export function registerMotivCard() {
       this._lifecycle = setupCardLifecycle(this, {
         name: 'motiv',
         showFlag: 'showMotivCard',
+        filterUsage: [{ scope: 'motiv', defaults: {
+          motivQuery: '', occSourceFilter: '', layerFigures: false, layerBeats: false, layerChapters: false,
+        } }],
         tabRequest: { key: CARD_REQUEST.MOTIV_TAB, apply: (view) => { this.motivView = view; }, current: () => this.motivView },
         // _layoutSaveTimer bewusst NICHT hier: ein ausstehender Drag-Save wird beim
         // Buchwechsel noch unter dem ALTEN Buch geschrieben (_flushLayoutSave),

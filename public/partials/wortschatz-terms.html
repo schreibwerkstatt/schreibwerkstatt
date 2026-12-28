@@ -8,7 +8,7 @@
      drin, `kind='key'` wegen der Auffälligkeit gegen die übrigen Bücher desselben
      Autors. Die zweite Sorte ist per Definition NICHT häufig — ohne die Markierung
      sähe sie wie ein Ausreisser am Tabellenende aus. -->
-<div role="tabpanel" x-show="wortschatzTab === 'terms'">
+<div role="tabpanel" aria-labelledby="wortschatz-tab-terms" x-show="wortschatzTab === 'terms'">
   <p class="wortschatz-list-hint">
     <span x-text="$app.t('wortschatz.terms.hint')"></span>
     <button type="button" class="text-link wortschatz-stil-link" @click="wsOpenStil()"

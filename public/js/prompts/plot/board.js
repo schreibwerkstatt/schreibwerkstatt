@@ -70,13 +70,38 @@ function _beatsOfAct(beats, actId, laneRank) {
 // `weak` (abgestufte Bestätigung, plot.anchor.confirm_min_rerank): bester Rerank-
 // Wert unter der Schwelle → der Marker trägt SCHWACH, damit die KI den Beleg als
 // unsicher behandelt statt als gesicherte Buchrealität.
-function _beatAnchorMarker(beat, anchorMap) {
-  if (!anchorMap || beat.verworfen || beat.status !== 'im_buch') return '';
+//
+// `geprueft` (Job «Plan gegen Text», db/plot/abgleich.js): eine KI hat den Abschnitt am
+// Volltext gelesen — das Ergebnis ersetzt die Ähnlichkeit. `unbekannt` = weder
+// verankert noch geprüft, also keine Aussage.
+function _geprueftMarker(a, ortOf) {
+  const { ergebnis, satz, zitat, gewollt } = a.abgleich || {};
+  const ort = a.abgleich ? ortOf(a.abgleich) : null;
+  if (gewollt) return ` ⟨am Volltext GEPRÜFT: von der Autorin so gewollt${ort ? `, ${ort}` : ''}⟩`;
+  if (ergebnis === 'nicht_gefunden') return ' ⟨am Volltext GEPRÜFT: Ereignis in keinem Abschnitt gefunden⟩';
+  const wo = `${ort || 'Abschnitt'}${zitat ? `: ${_q(_trunc(zitat, 120))}` : ''}`;
+  if (ergebnis === 'angedeutet') return ` ⟨am Volltext GEPRÜFT: nur angedeutet, nicht erzählt ${wo}⟩`;
+  if (ergebnis === 'abweichung') return ` ⟨am Volltext GEPRÜFT: erzählt, aber anders als geplant ${wo}${satz ? ` — ${_q(_trunc(satz, 240))}` : ''}⟩`;
+  return ` ⟨am Volltext GEPRÜFT: erzählt wie geplant ${wo}⟩`;
+}
+
+// Geplante Beats tragen nur dann einen Marker, wenn die Prüfung das Ereignis im Text
+// gefunden hat. `mitKennung`: Abschnitte mit [page#id] (Plot-Chat, der sie lesen kann).
+export function _beatAnchorMarker(beat, anchorMap, { mitKennung = false } = {}) {
+  if (!anchorMap || beat.verworfen) return '';
   const a = anchorMap[beat.id];
+  const ortOf = (o) => (o.page_name ? `${_q(o.page_name)}${mitKennung && o.page_id ? ` [page#${o.page_id}]` : ''}`
+    : (o.scene_titel ? `Szene ${_q(o.scene_titel)}` : null));
+  if (beat.status !== 'im_buch') {
+    return ['passt', 'abweichung'].includes(a?.geprueft)
+      ? _geprueftMarker(a, ortOf).replace('GEPRÜFT: ', 'GEPRÜFT, steht schon im Text: ') : '';
+  }
+  if (a?.unbekannt) return '';
   const has = a && a.count > 0;
+  if (a?.geprueft) return _geprueftMarker(a, ortOf);
   if (!has) return ' ⟨KEIN Textbeleg im Manuskript gefunden⟩';
   const wo = (n) => (a.top || []).slice(0, n)
-    .map(t => (t.page_name ? _q(t.page_name) : (t.scene_titel ? `Szene ${_q(t.scene_titel)}` : null)))
+    .map(ortOf)
     .filter(Boolean).join(', ');
   const snip = a.top[0] && a.top[0].snippet ? `: ${_q(_trunc(a.top[0].snippet, 120))}` : '';
   const qual = a.weak ? ' (SCHWACH — nur thematisch ähnlich, Ereignis nicht belegt)' : '';
@@ -169,16 +194,23 @@ export function _reihenfolgeRegel(acts) {
 // ── Spannungsverlauf ─────────────────────────────────────────────────────────
 // Intensität (1–5) je Lane über die Akte ihres Blocks: „Akt [3, 4] → Akt [–, 5]".
 // Verworfene Beats zählen nicht. „–" = kein Wert gesetzt (optional, kein Mangel).
-// Leer, wenn kein einziger Beat eine Intensität trägt.
+// Eine Lane erscheint erst, wenn genug ihrer Beats bewertet sind (mindestens
+// SPANNUNG_MIN_WERTE und SPANNUNG_MIN_ANTEIL). **Why:** aus drei Werten auf hundert
+// Beats lässt sich kein Bogen lesen; das Modell meldete dann Scheinbefunde.
+const SPANNUNG_MIN_WERTE = 4;
+const SPANNUNG_MIN_ANTEIL = 0.5;
 export function _spannungLines(acts, beats, threads = []) {
   const live = (beats || []).filter(b => b && !b.verworfen);
-  if (!live.some(b => Number.isInteger(b.intensitaet))) return '';
   const threadInfo = _threadInfoMap(threads);
   const blocks = plotReadingBlocks(acts, threads);
   const ownThreads = new Set(blocks.filter(b => b.threadId != null).map(b => b.threadId));
   const laneLine = (label, blockActs, laneId) => {
+    const actIds = new Set(blockActs.map(a => a.id));
+    const lane = live.filter(b => actIds.has(b.act_id) && (b.thread_id ?? null) === laneId);
+    const werte = lane.filter(b => Number.isInteger(b.intensitaet)).length;
+    if (werte < SPANNUNG_MIN_WERTE || werte < lane.length * SPANNUNG_MIN_ANTEIL) return null;
     const parts = blockActs.map(a => {
-      const vals = live.filter(b => b.act_id === a.id && (b.thread_id ?? null) === laneId)
+      const vals = lane.filter(b => b.act_id === a.id)
         .map(b => (Number.isInteger(b.intensitaet) ? String(b.intensitaet) : '–'));
       return vals.length ? `${_q(a.name)} [${vals.join(', ')}]` : null;
     }).filter(Boolean);

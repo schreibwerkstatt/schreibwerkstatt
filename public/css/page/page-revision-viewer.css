@@ -37,30 +37,10 @@ html.revision-viewer-open {
 /* Wrapper der tabs-Komponente (Tab-Leiste + Body): keine eigene Box, damit
    Leiste und Body direkte Flex-Kinder des Dialogs bleiben. */
 .revision-viewer__tabset { display: contents; }
+/* Reihe selbst: components/tabs.css; hier nur der Platz im Dialog. */
 .revision-viewer__tabs {
-  display: flex;
-  gap: 0.25rem;
-  padding: var(--space-sm) var(--space-lg) 0;
-  border-bottom: 1px solid var(--color-border);
-}
-.revision-viewer__tab {
-  background: transparent;
-  border: 1px solid transparent;
-  border-bottom: 0;
-  padding: 0.45rem 0.9rem;
-  font: inherit;
-  font-weight: var(--fw-semibold);
-  color: var(--color-muted);
-  cursor: pointer;
-  border-top-left-radius: var(--radius-none);
-  border-top-right-radius: var(--radius-none);
-  margin-bottom: calc(-1 * var(--space-1));
-}
-.revision-viewer__tab:hover { color: var(--color-text); }
-.revision-viewer__tab.tabs-btn--active {
-  color: var(--color-text);
-  border-color: var(--color-border);
-  background: var(--color-card-bg);
+  align-self: flex-start;
+  margin: var(--space-sm) var(--space-lg);
 }
 
 /* Anheften + Name unter dem Kopf. */

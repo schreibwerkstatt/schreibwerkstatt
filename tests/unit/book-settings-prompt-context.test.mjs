@@ -38,4 +38,8 @@ test('Chats: Schreib-Konventionen im Abschnitts-/Buch-Chat, Recherche-Kontext nu
   const r = m.getResearchPromptContext('de-CH', { handlungsjahr: 1912, orteReal: true });
   assert.match(r, /HANDLUNGSJAHR: .*1912/);
   assert.match(r, /REALE SCHAUPLÄTZE:/);
+  assert.doesNotMatch(r, /REALE ZEITLINIE:/);
+  const z = m.getResearchPromptContext('de-CH', { zeitlinieReal: true });
+  assert.match(z, /REALE ZEITLINIE:/);
+  assert.doesNotMatch(z, /datum_year|story_tag/, 'Lese-Variante ohne Extraktionsfelder');
 });

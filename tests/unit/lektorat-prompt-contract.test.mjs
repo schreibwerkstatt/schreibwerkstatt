@@ -429,6 +429,21 @@ test('Welt-Fakten: Kontext + Regeln nur mit Fakten, nie lokal', () => {
   assert.ok(!sach.includes('Welt-Fakt'));
 });
 
+// Ein Fakt mit älterem Stand trägt Fundstelle + Marke, und nur dann steht die Regel da,
+// die veränderliche Zustände (Auto, Wohnort) vom Melden ausnimmt.
+test('Welt-Fakten: Fundstelle und «älterer Stand» samt Regel nur, wenn zutreffend', () => {
+  prompts.configurePrompts(cfg, 'claude');
+  const fakt = { subjekt: 'Stefans Auto', fakt: 'Ford Fiesta', seite: 'Die junge Familie', lage: 'vorher' };
+  for (const build of [prompts.buildLektoratPrompt, prompts.buildStilLektoratPrompt]) {
+    const alt = build(SAMPLE, { langCode: 'de', weltfakten: [{ ...fakt, veraltet: true }] });
+    assert.ok(alt.includes('- Stefans Auto: Ford Fiesta [aus «Die junge Familie», früher im Buch; älterer Stand]'));
+    assert.ok(alt.includes('- Fakten mit «älterer Stand»:'));
+    const frisch = build(SAMPLE, { langCode: 'de', weltfakten: [fakt] });
+    assert.ok(frisch.includes('- Stefans Auto: Ford Fiesta [aus «Die junge Familie», früher im Buch]'));
+    assert.ok(!frisch.includes('älterer Stand'));
+  }
+});
+
 // Der Objektiv-Pass korrigiert Rechtschreibung — die Korrektur-Sprache der Locale
 // (de-CH ss, en-GB British spelling) muss dort stehen, nicht nur im Stil-Pass.
 test('Objektiv-Pass trägt die Korrektur-Sprache der Locale', () => {

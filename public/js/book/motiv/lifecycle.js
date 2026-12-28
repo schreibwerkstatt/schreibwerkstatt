@@ -87,6 +87,7 @@ export const lifecycleMethods = {
     this.relations = [];
     this.selectedMotifId = null;
     this.selectedThemeId = null;
+    this.motifLinkFromId = null;
     this.motivView = 'graph';
     this.activeBandDetailKey = null;
     this.bandOccCache = {};

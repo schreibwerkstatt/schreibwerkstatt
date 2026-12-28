@@ -47,6 +47,7 @@ export function registerMyBooksCard() {
         name: 'myBooks',
         refreshNeedsBookId: false,
         showFlag: 'showMyBooksCard',
+        filterUsage: [{ scope: 'myBooks', defaults: { myBooksQuery: '' } }],
         showNeedsBookId: false,
         onShow: () => this.loadMyBooks(),
         tabRequest: { key: CARD_REQUEST.MY_BOOKS_TAB, apply: (tab) => { this.myBooksTab = tab; }, current: () => this.myBooksTab },

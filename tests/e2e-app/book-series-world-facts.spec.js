@@ -42,7 +42,7 @@ test('Welt-Fakten: anlegen, als gepflegt markiert, ändern, löschen', async ({ 
 
   await page.evaluate(() => window.__app.toggleWorldFactsCard());
   await expect(card).toBeVisible();
-  await card.getByRole('button', { name: 'Fakt', exact: true }).click();
+  await card.getByRole('button', { name: 'Neuer Welt-Fakt', exact: true }).click();
 
   const panel = card.locator('.weltfakten-edit-panel');
   await expect(panel).toBeVisible();
@@ -87,7 +87,7 @@ test('Welt-Fakten: Kapitel-Bezug im Formular wird manueller Bezug am Fakt', asyn
   const card = page.locator('.card--weltfakten');
   await page.evaluate(() => window.__app.toggleWorldFactsCard());
   await expect(card).toBeVisible();
-  await card.getByRole('button', { name: 'Fakt', exact: true }).click();
+  await card.getByRole('button', { name: 'Neuer Welt-Fakt', exact: true }).click();
 
   const panel = card.locator('.weltfakten-edit-panel');
   const fakt = `Die Brücke ${RUN} ist aus Holz`;

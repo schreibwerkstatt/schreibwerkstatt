@@ -82,9 +82,19 @@ test('plot: Durchsicht der Zeitvorschläge — Belege sichtbar, nur eindeutige v
 
   try {
     await page.evaluate(() => window.__app.togglePlotCard());
+    await page.locator('.card--plot .plot-view-tabs .tabs-btn').nth(2).click();
     const review = page.locator('.card--plot .plot-zeit-review');
     await expect(review).toBeVisible();
-    await review.locator('.collapsible-toggle').click();
+    // Alle Klappbereiche im Reiter «Prüfen» teilen einen Kasten (.plot-fold).
+    const boxes = await page.evaluate(() => ['.plot-zeit', '.plot-coverage', '.plot-abgleich'].map(sel => {
+      const el = document.querySelector(`.card--plot ${sel}`);
+      const s = getComputedStyle(el);
+      const t = getComputedStyle(el.querySelector(':scope > .collapsible-toggle'));
+      return [s.borderTopWidth, s.borderTopStyle, s.borderTopColor, s.borderTopLeftRadius, s.backgroundColor,
+        s.padding, s.marginBottom, t.fontSize, t.color, t.padding].join(' | ');
+    }));
+    expect(boxes[0]).toContain('1px | solid');
+    expect(new Set(boxes).size, boxes.join('\n')).toBe(1);
     const rows = review.locator('.plot-zeit-review-row');
     await expect(rows).toHaveCount(2);
     await expect(rows.nth(0)).toContainText('Renate ist schwanger');
@@ -177,9 +187,16 @@ test('plot: Zeit-Messung-Befund springt zur sichtbaren Karte im Swimlane-Grid', 
     const visible = page.locator(`.card--plot .plot-swimlane .plot-beat[data-beat-id="${ids.b}"]`);
     await expect(visible).toBeVisible();
 
+    // Der Befund steht im Reiter «Prüfen», nicht unter dem Board; der Reiter zählt ihn.
+    const tab = page.locator('.card--plot .plot-view-tabs .tabs-btn').nth(2);
+    await expect(page.locator('.card--plot .plot-time-check')).toBeHidden();
+    await expect(tab.locator('.count-badge')).not.toHaveText('0');
+    await tab.click();
+    await expect(visible).toBeHidden();
     const finding = page.locator('.card--plot .plot-konflikt', { hasText: 'Sprung-B' }).first();
     await expect(finding).toBeVisible();
     await finding.click();
+    await expect(tab).toHaveAttribute('aria-selected', 'false');
     await expect(visible).toHaveClass(/plot-beat--flash/);
   } finally {
     await page.evaluate(async ({ actId, threadId }) => {

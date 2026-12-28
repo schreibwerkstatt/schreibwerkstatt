@@ -179,6 +179,27 @@ export const ideenProposalMethods = {
     return window.__app.t(`ideen.link.kind.${p?.target_kind}`);
   },
 
+  // Idee, die ein übernommener Vorschlag betrifft — null, wenn sie nicht (mehr) da ist.
+  ideenProposalTarget(p, msg = null) {
+    let id = p?.idee_id;
+    if (p?.type === 'idee_create') id = p.applied_id;
+    else if (p?.idee_ref) id = refAppliedIdeeId(this.ideenProposals(msg), p.idee_ref, this.ideen);
+    return _find(this.ideen, id);
+  },
+
+  showIdeenProposal(p, msg = null) {
+    const idee = this.ideenProposalTarget(p, msg);
+    if (idee) this.revealIdee(idee.id);
+  },
+
+  // Hinweis «ausgeblendet» an der Karte. Nicht bei einer Stufen-Änderung: wer
+  // Erledigte ausblendet, will sie nicht sehen.
+  ideenProposalHidden(p, msg = null) {
+    if (p?.fields?.status) return false;
+    const idee = this.ideenProposalTarget(p, msg);
+    return !!idee && this.ideeHiddenInView(idee);
+  },
+
   // ideenProposalCanApply / applyIdeenProposal / discardIdeenProposal / ideenProposalView
   ...makeProposalApplyMethods({
     url: '/ideen/chat-proposal',
@@ -187,11 +208,23 @@ export const ideenProposalMethods = {
     view: {
       appliedKey: 'ideenBoard.chat.applied', reapplyKey: 'ideenBoard.chat.reapply', staleKey: 'ideenBoard.chat.stale', removedKey: 'ideenBoard.chat.removed',
       typeLabel: 'ideenProposalTypeLabel',
+      show: { can: 'ideenProposalTarget', run: 'showIdeenProposal', labelKey: 'ideenBoard.chat.show' },
+      hidden: { is: 'ideenProposalHidden', key: 'ideenBoard.chat.hidden' },
       // Status-Keys der Stufen im Blockier-Grund übersetzen.
       blockedParams(params) { return params.status ? { ...params, status: this.statusLabel(params.status) } : params; },
     },
     applyKey: 'ideenBoard.chat.applyError',
     statusKey: 'ideenBoard.chat.statusError',
+    openEdit: {
+      errorKey: 'ideenBoard.chat.editOpen',
+      async commit() {
+        if (this.editingId == null) return true;
+        const idee = _find(this.ideen, this.editingId);
+        if (!idee) this.cancelEdit();
+        else await this.commitEdit(idee);
+        return this.editingId == null;
+      },
+    },
     async confirmFirst(msg, pi, p) {
       if (!(await confirmIdeeBeleg(msg, pi, p, (s) => this.statusLabel(s)))) return false;
       // Zusammenführen löscht die aufgehenden Ideen — einmal ausdrücklich bestätigen.
@@ -209,15 +242,8 @@ export const ideenProposalMethods = {
       this._publishCounts();
       await this._ensureBoardSortables();
     },
-    // Neue oder umgehängte Idee sofort im Board zeigen — auch wenn ein Filter
-    // oder eine eingeklappte Bahn sie verdecken würde. Gilt, sobald das Board
-    // geschrieben ist, auch wenn danach nur der Status-PATCH scheitert.
-    async afterApply(p, id) {
-      const f = p.fields || {};
-      if (id != null && (p.type === 'idee_create' || (p.type === 'idee_update' && ('page_id' in f || 'chapter_id' in f)))) {
-        await this.revealIdee(id);
-      }
-    },
+    // Nur kurz hervorheben; die Ansicht verstellt erst «Im Board zeigen».
+    afterApply(p, id) { if (id != null) this.flashIdee(id); },
   }),
 
   // Ein Schreibweg je Art, über die regulären /ideen-Routen. Wirft bei Fehler

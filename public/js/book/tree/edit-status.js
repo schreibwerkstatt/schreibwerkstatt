@@ -11,24 +11,13 @@ import { fetchJson, sendJson } from '../../utils/net.js';
 import { statusLabelKey, weakestStatus } from '../../redaktion/status.js';
 import { bedenkenHinweis } from '../../redaktion/bedenken.js';
 import { isSelectedBook } from '../../cards/book-guard.js';
-import { findChapterItem } from './chapter-items.js';
+import { findChapterItem, childChapterMap } from './chapter-items.js';
 
 // Memos ausserhalb von Alpine: in den reaktiven Root geschrieben, loeste jedes
 // Nachtragen (Map.set im Render) einen erneuten Render aus. Es gibt genau eine
 // Root-Instanz, darum reicht Modul-State.
 let _chapterMemo = null;
 let _filterMemo = null;
-
-// Kapitel-ID → direkte Unterkapitel aus dem flachen nav.tree.
-function _childMap(tree) {
-  const kids = new Map();
-  for (const it of tree) {
-    if (it.type !== 'chapter' || it.solo || !it.parent_id) continue;
-    const arr = kids.get(it.parent_id);
-    if (arr) arr.push(it); else kids.set(it.parent_id, [it]);
-  }
-  return kids;
-}
 
 export const treeEditStatusMethods = {
   async refreshPageStatus(bookId = this.$store.nav.selectedBookId, signal) {
@@ -150,7 +139,7 @@ export const treeEditStatusMethods = {
   // `children` (Kapitel-ID → Unterkapitel) darf der Aufrufer mitgeben, der
   // mehrere Kapitel fragt — sonst wird die Map hier einmal gebaut.
   _chapterSubtreePageIds(item, children = null) {
-    const kids = children || _childMap(this.$store.nav.tree || []);
+    const kids = children || childChapterMap(this.$store.nav.tree || []);
     const ids = [];
     const walk = (it) => {
       for (const p of it.pages || []) ids.push(p.id);
@@ -178,7 +167,7 @@ export const treeEditStatusMethods = {
     if (!_chapterMemo || _chapterMemo.map !== map || _chapterMemo.tree !== tree || _chapterMemo.rev !== rev) {
       const items = new Map();
       for (const it of tree || []) if (it.type === 'chapter') items.set(it.id, it);
-      _chapterMemo = { map, tree, rev, byId: new Map(), items, children: _childMap(tree || []) };
+      _chapterMemo = { map, tree, rev, byId: new Map(), items, children: childChapterMap(tree || []) };
     }
     const byId = _chapterMemo.byId;
     if (!byId.has(item.id)) {

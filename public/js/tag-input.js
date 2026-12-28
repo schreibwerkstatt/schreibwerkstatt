@@ -63,6 +63,7 @@ const TEMPLATE = [
   '    <span class="chip">',
   '      <span x-text="t"></span>',
   '      <button type="button" class="chip-remove" @click="remove(t)"',
+  '              :data-tip="$app.t(\'common.remove\')"',
   '              :aria-label="$app.t(\'common.remove\') + \': \' + t">',
   '        <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>',
   '      </button>',

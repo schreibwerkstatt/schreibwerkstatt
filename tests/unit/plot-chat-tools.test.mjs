@@ -208,9 +208,9 @@ test('Lese-Werkzeug ausserhalb der angebotenen Liste wirft', async () => {
 test('boardOutline: Akte, Strang-eigene Akte, Beats mit [#id] und Figuren', () => {
   const state = loadBoardState(BOOK, USER, chapterNames);
   const text = boardOutline(state);
-  assert.match(text, new RegExp(`STRÄNGE:\\n- \\[#${thread.id}\\] «Annas Weg»`));
-  assert.match(text, new RegExp(`AKT \\[#${act1.id}\\] «Aufbruch» \\(geteilt\\)`));
-  assert.match(text, new RegExp(`AKT \\[#${ownAct.id}\\] «Annas eigener Akt» \\(nur Strang «Annas Weg»`));
+  assert.match(text, new RegExp(`STRÄNGE:\\n- \\[thread#${thread.id}\\] «Annas Weg»`));
+  assert.match(text, new RegExp(`AKT \\[act#${act1.id}\\] «Aufbruch» \\(geteilt\\)`));
+  assert.match(text, new RegExp(`AKT \\[act#${ownAct.id}\\] «Annas eigener Akt» \\(nur Strang «Annas Weg»`));
   assert.match(text, new RegExp(`\\[#${beatB.id}\\] «Abschied»; geplant; Figuren: Anna Berger`));
   // Geteilte Akte vor den strang-eigenen, Reihenfolge = Board-Reihenfolge.
   assert.ok(text.indexOf('«Aufbruch»') < text.indexOf('«Konfrontation»'));
@@ -329,7 +329,7 @@ test('boardOutline: Blöcke der Lesereihenfolge, Beats je Akt nach Lane-Rang', (
   const state = loadBoardState(BOOK, USER, chapterNames);
   const text = boardOutline(state);
   assert.match(text, /=== GETEILTE AKTE — gemeinsame Lesereihenfolge/);
-  assert.match(text, new RegExp(`=== STRANG «Annas Weg» \\[#${thread.id}\\] — EIGENE AKTSTRUKTUR`));
+  assert.match(text, new RegExp(`=== STRANG «Annas Weg» \\[thread#${thread.id}\\] — EIGENE AKTSTRUKTUR`));
   assert.ok(text.indexOf('=== GETEILTE AKTE') < text.indexOf('«Aufbruch»'));
   assert.ok(text.indexOf('«Lane-Akt»') < text.indexOf('=== STRANG «Annas Weg»'), 'geteilte Akte im ersten Block');
   assert.ok(text.indexOf(`[#${bLane.id}]`) < text.indexOf(`[#${bNone.id}]`), '«ohne Strang» als letzte Lane');

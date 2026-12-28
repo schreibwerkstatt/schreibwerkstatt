@@ -5,6 +5,7 @@ const { db } = require('../connection');
 const { NOW_ISO_SQL, dbTsMs } = require('../now');
 const { restoreStoredLearning, backfillStoredLearning } = require('../../lib/semantic-learning/runtime');
 const { qMarks } = require('../../lib/validate');
+const { abgleichRows, abgleichRowsForBeat, mergeAbgleich } = require('./abgleich');
 
 // ── Ist-Index (plot_beat_occurrences) ───────────────────────────────────────
 // Abgeleitete Beat-Verankerung: wo ein geplanter Beat semantisch/wörtlich im
@@ -54,7 +55,8 @@ const _stmtInsertBeatOcc = db.prepare(`
 `);
 
 // Full-Replace der Fundstellen eines Beats (ein Anchor-Ergebnis). rows:
-// [{ kind:'page'|'scene', pageId?, sceneId?, score, snippet, source, rerankScore? }].
+// [{ kind:'page'|'scene', pageId?, sceneId?, score, snippet, source, rerankScore? }],
+// bester Beleg zuerst — die Leser behalten diese Reihenfolge (_OCC_ORDER).
 // score = roher Cosinus (semantisch) bzw. null (wörtlicher FTS-Treffer).
 // rerankScore = Cross-Encoder-Wert (null ohne Bewertung) — speist die abgestufte
 // Bestätigung (plot.anchor.confirm_min_rerank) am Lese-Chokepoint.
@@ -96,11 +98,11 @@ const _OCC_SELECT = `
     LEFT JOIN figure_scenes s ON s.id = o.scene_id
     LEFT JOIN pages sp        ON sp.page_id = s.page_id
 `;
-// Reihenfolge: bewertete Treffer zuerst (Cross-Encoder-Relevanz), dann der rohe
-// Cosinus. Der stärkste Beleg steht so oben — Popover, Consistency-Marker und
-// Zeit-Vorschlag lesen alle top[0]. Treffer ohne Rerank-Wert (Reranker aus beim
-// Lauf, wörtlicher FTS-Treffer) fallen hinter die bewerteten.
-const _OCC_ORDER = 'ORDER BY (o.rerank_score IS NULL), o.rerank_score DESC, o.score DESC, o.id';
+// Reihenfolge = Schreibreihenfolge des Anker-Laufs (stärkster Beleg zuerst). Der
+// Lauf ordnet nach Text UND Inhaltsangabe; der gespeicherte rerank_score trägt nur
+// den Textwert, eine Sortierung danach verlöre den Rang. Popover, Consistency-
+// Marker und Zeit-Vorschlag lesen alle top[0].
+const _OCC_ORDER = 'ORDER BY o.id';
 const _stmtBeatOccForBook = db.prepare(`${_OCC_SELECT} WHERE b.book_id = ? AND b.user_email = ? ${_OCC_ORDER}`);
 const _stmtBeatOccForBeat = db.prepare(`${_OCC_SELECT} WHERE o.beat_id = ? ${_OCC_ORDER}`);
 const BEAT_OCC_TOP_N = 8;
@@ -119,14 +121,17 @@ const BEAT_OCC_HIDDEN_N = 25;
 // bestRerank). opts.includeHidden: sie zusätzlich als `hidden[]`/`hiddenCount`
 // liefern — nur fürs Board (Popover «Ausgeblendete anzeigen»). Dann gibt es auch
 // Einträge mit count 0; jeder andere Leser bekommt nur Beats mit Beleg.
+// Hier fliesst auch die KI-Prüfung am Volltext ein (./abgleich.js): ein geprüfter
+// Abschnitt steht zuoberst, `geprueft`/`abgleich` tragen ihr Ergebnis.
 function beatOccurrenceMap(bookId, userEmail, opts = {}) {
-  return _aggregateOcc(_stmtBeatOccForBook.all(parseInt(bookId), userEmail), { ...opts, userEmail });
+  return mergeAbgleich(_aggregateOcc(_stmtBeatOccForBook.all(parseInt(bookId), userEmail), { ...opts, userEmail }),
+    abgleichRows(bookId, userEmail), opts);
 }
 
 // Dieselbe Aggregation für EINEN Beat (Antwort von POST/PATCH /plot/beats — ohne
 // buchweiten Scan). Rückgabe { count, top[] } (count 0 / top [] ohne Fundstellen).
 function beatOccurrenceEntry(beatId, opts = {}) {
-  return _aggregateOcc(_stmtBeatOccForBeat.all(parseInt(beatId)), opts).get(parseInt(beatId))
+  return mergeAbgleich(_aggregateOcc(_stmtBeatOccForBeat.all(parseInt(beatId)), opts), abgleichRowsForBeat(beatId), opts).get(parseInt(beatId))
     || { count: 0, top: [], bestRerank: null, ...(opts.includeHidden ? { hidden: [], hiddenCount: 0 } : {}) };
 }
 

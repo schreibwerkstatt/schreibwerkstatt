@@ -34,7 +34,7 @@ export const plotMethods = {
         if (b.verworfen) { by.verworfen++; continue; }
         if (b.status === 'im_buch') by.im_buch++;
         else by.geplant++;
-        const cls = classifyBeatAnchor(b.status, b.occ_count, b.verworfen, anchored, b.occ_best_rerank, rerankFloor);
+        const cls = classifyBeatAnchor(b.status, b.occ_count, b.verworfen, anchored, b.occ_best_rerank, rerankFloor, b.occ_geprueft);
         if (cls === 'drift') drift++;
         else if (cls === 'weak') weak++;
         else if (cls === 'confirmed') confirmed++;

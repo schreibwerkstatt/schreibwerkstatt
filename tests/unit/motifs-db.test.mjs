@@ -261,3 +261,15 @@ test('Brainstorm-Lauf-Historie: insert/list/get/delete + User-Scope', () => {
   assert.equal(motifs.listBrainstormRuns(BOOK, USER).length, 0);
   assert.equal(motifs.getBrainstormRun(id), null);
 });
+
+test('Motiv-Beziehungen: Richtung drehen, Kollision mit der Gegenkante meldet false', () => {
+  const a = motifs.createMotif(BOOK, USER, { name: 'Ebbe' });
+  const b = motifs.createMotif(BOOK, USER, { name: 'Flut' });
+  const r1 = motifs.createRelation(a.id, b.id, 'bedingt');
+  const ends = (id) => { const r = motifs.listRelations(BOOK, USER).find(x => x.id === id); return [r.from_motif_id, r.to_motif_id]; };
+  assert.equal(motifs.reverseRelation(r1), true);
+  assert.deepEqual(ends(r1), [b.id, a.id]);
+  motifs.createRelation(a.id, b.id, 'bedingt');
+  assert.equal(motifs.reverseRelation(r1), false);
+  assert.deepEqual(ends(r1), [b.id, a.id]);
+});

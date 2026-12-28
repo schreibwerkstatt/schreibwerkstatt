@@ -70,3 +70,42 @@ test('Zeichendeckel überspringt einen zu langen Fakt, statt die Liste abzubrech
   ];
   assert.deepEqual(selectPageWorldFacts({ facts, text: 'Turm' }).welt.map(f => f.fakt), ['kurz', 'auch kurz']);
 });
+
+// Prod-Beleg (28.12.): «Ford Focus Kombi» wurde gegen den Fakt «Ford Fiesta» gemeldet,
+// weil der Abschnitt mit dem Autowechsel erst nach der Analyse entstand. Mit `pages`
+// trägt jeder Fakt seine Fundstelle samt Lage und die Marke «älterer Stand».
+const ALT = '2026-11-07T21:39:39.440Z';
+const SEITEN = [
+  { id: 1, name: 'Die junge Familie', updated_at: '2026-07-20T00:00:00.000Z' },
+  { id: 2, name: 'Die erste Tat', updated_at: '2026-11-19T00:00:00.000Z' },
+  { id: 3, name: 'Die zerbrochene Familie', updated_at: '2026-12-28T00:00:00.000Z' },
+  { id: 4, name: 'Danach', updated_at: '2026-07-20T00:00:00.000Z' },
+];
+const auto = (o) => F({ kategorie: 'objekt', subjekt: 'Auto', fakt: 'Ford Fiesta', seite: 'Die junge Familie', updated_at: ALT, ...o });
+const waehle = (facts, pages = SEITEN) => selectPageWorldFacts({
+  facts, text: 'Das Auto stand da.', pageName: 'Die zerbrochene Familie', pageId: '3', pages,
+}).welt;
+
+test('Fakt trägt Fundstelle, Lage und «veraltet», wenn ein anderer Abschnitt seither geändert wurde', () => {
+  assert.deepEqual(waehle([auto()]), [{
+    kategorie: 'objekt', subjekt: 'Auto', fakt: 'Ford Fiesta',
+    seite: 'Die junge Familie', lage: 'vorher', veraltet: true,
+  }]);
+  assert.equal(waehle([auto({ seite: 'Danach' })])[0].lage, 'nachher');
+});
+
+test('Nicht veraltet: nur der geprüfte Abschnitt selbst ist neuer, oder der Autor pflegt den Fakt', () => {
+  const nurSelbst = SEITEN.map(p => (p.id === 2 ? { ...p, updated_at: '2026-07-20T00:00:00.000Z' } : p));
+  assert.equal('veraltet' in waehle([auto()], nurSelbst)[0], false);
+  assert.equal('veraltet' in waehle([auto({ manuell: true })])[0], false);
+});
+
+test('Mehrdeutiger oder unbekannter Abschnittsname: Fundstelle ohne Lage', () => {
+  const doppelt = [...SEITEN, { id: 5, name: 'Die junge Familie', updated_at: ALT }];
+  assert.equal('lage' in waehle([auto()], doppelt)[0], false);
+  assert.equal(waehle([auto({ seite: 'Umbenannt' })])[0].seite, 'Umbenannt');
+});
+
+test('Ohne Seitenliste bleibt die Form unverändert', () => {
+  assert.deepEqual(waehle([auto()], null), [{ kategorie: 'objekt', subjekt: 'Auto', fakt: 'Ford Fiesta' }]);
+});

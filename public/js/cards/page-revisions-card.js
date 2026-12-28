@@ -19,6 +19,7 @@ import { fetchJson, numberFormat, dateTimeFormat, localIsoDate, localDayDiff } f
 import { contentRepo } from '../repo/content.js';
 import { EVT } from '../events.js';
 import { memoMethods } from './card-memo.js';
+import { syncFilterUsage, watchFilterUsage } from '../filter-usage.js';
 import { groupRevisions, groupByDay, filterGroups, revisionDeltas, summaryInfo } from '../page-revisions-groups.js';
 import { viewerState, viewerMethods } from './page-revisions/viewer.js';
 import { tFetchError } from '../i18n.js';
@@ -69,6 +70,7 @@ export function registerPageRevisionsCard() {
       const cur = app?.currentPage?.id || null;
       if (cur) this.loadRevisions(cur);
 
+      watchFilterUsage(this, this, [{ scope: 'pageRevisions', defaults: { filterSource: '', filterUser: '' } }]);
       this.$watch(() => window.__app?.currentPage?.id, (pid) => {
         if (!pid) { this.reset(); return; }
         this.loadRevisions(pid);
@@ -111,6 +113,7 @@ export function registerPageRevisionsCard() {
     _resetPageScope() {
       this.filterSource = '';
       this.filterUser = '';
+      syncFilterUsage('pageRevisions');
       this.expanded = {};
       this.closeViewer();
       this._resetBodyCache();

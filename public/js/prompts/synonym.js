@@ -13,7 +13,7 @@ export const SYNONYM_SATZ_MAX = 1000;
 // Steigt bei jeder Änderung an buildSynonymPrompt — der Prompt-Body hängt an
 // Call-Argumenten und fliesst nicht in PROMPTS_VERSION, ohne diese Zahl
 // lieferte der synonym_cache weiter Antworten des alten Prompts.
-export const SYNONYM_PROMPT_REV = 2;
+export const SYNONYM_PROMPT_REV = 3;
 
 const MARK_OPEN = '⟦';
 const MARK_CLOSE = '⟧';
@@ -54,6 +54,7 @@ Regeln:
 - Stil, Ton und Register des Autors berücksichtigen
 - Keine offensichtlich unpassenden oder weit entfernten Begriffe
 - Duplikate und das Originalwort selbst vermeiden
+- Korrekte Rechtschreibung, echte Umlaute (ä, ö, ü), nie als ae/oe/ue umschrieben
 
 Antworte mit diesem JSON-Schema:
 {

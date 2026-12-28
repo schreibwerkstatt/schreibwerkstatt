@@ -21,6 +21,12 @@ export function finalAnswerRule() {
   return 'Liefere deine finale Antwort IMMER über das Werkzeug `final_answer` (Pflicht-Endpunkt). Kein Freitext-Output ohne Tool-Call — auch wenn keine Recherche-Tools nötig sind, muss die Antwort via final_answer kommen. Sprache der Antwort: passe dich der Sprache der Userfrage an, nicht der Sprache dieses Prompts.';
 }
 
+/** Buch-Chat (beide Pfade): eine schmale Faktenfrage bekommt eine kurze Antwort. Der
+ *  Abschluss ist die längste Runde — ungefragter Rat verlängert genau sie. */
+export function shortFactAnswerRule() {
+  return 'KÜRZE: Eine schmale Faktenfrage (Alter, Datum, Name, Ort, Gegenstand, «hatte X …?») beantwortest du in zwei bis drei Sätzen: die Antwort zuerst, dann die Stelle, auf die sie sich stützt, und was der Text offenlässt. Schreibtipps, Dramaturgie-Hinweise und Nebenbefunde nur, wenn der Autor danach fragt; einzig einen Widerspruch im Text zur gefragten Sache nennst du in einem Satz. Breite Fragen, Analysen und Ideen-Wünsche beantwortest du so ausführlich wie nötig.';
+}
+
 /** TEXTPASSAGEN zur Frage stehen schon im Vorspann — nur mit semantischer Suche. */
 export function passagesFirstRule(m) {
   return m.has('search_similar')

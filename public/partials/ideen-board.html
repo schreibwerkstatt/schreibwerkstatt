@@ -53,13 +53,10 @@
   <!-- Ansicht-Umschalter (Raster / Liste): zwei Blicke auf DENSELBEN Bestand,
        Filterleiste und Zaehler gelten fuer beide — darum steht er darueber und
        nicht in der Filterleiste (DESIGN.md „Status-Board", wie die Recherche). -->
-  <div x-show="!loading && totalCount() > 0" class="tabs entity-view-toggle" role="tablist" :aria-label="$app.t('ideenBoard.view.label')">
+  <div x-show="!loading && totalCount() > 0" class="tabs entity-view-toggle" :aria-label="$app.t('ideenBoard.view.label')"
+       x-tab-row="{ value: view, set: m => setView(m) }">
     <template x-for="m in ['board','list']" :key="m">
-      <button type="button" role="tab" class="tabs-btn"
-              :class="{ 'tabs-btn--active': view === m }"
-              :aria-selected="view === m"
-              @click="setView(m)"
-              x-text="$app.t('ideenBoard.view.' + m)"></button>
+      <button type="button" class="tabs-btn" :data-tab="m" x-text="$app.t('ideenBoard.view.' + m)"></button>
     </template>
   </div>
 

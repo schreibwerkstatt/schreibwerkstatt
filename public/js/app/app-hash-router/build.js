@@ -77,7 +77,7 @@ export const hashBuildMethods = {
     else if (this.showSongsCard) parts.push('songs');
     else if (this.showSzenenCard) parts.push('szenen');
     else if (this.showEreignisseCard) parts.push('ereignisse');
-    else if (this.showPlotCard) parts.push('plot');
+    else if (this.showPlotCard) parts.push('plot', ...this._urlTabPart('plot'));
     else if (this.showMotivCard) parts.push('motiv', ...this._urlTabPart('motiv'));
     else if (this.showWorldFactsCard) parts.push('fakten');
     else if (this.showRechercheCard) parts.push('recherche');

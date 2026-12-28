@@ -41,6 +41,7 @@ const IDEEN_BOARD_FILTER_SCOPES = [
   {
     scope: 'ideenBoard',
     defaults: { filterChapterId: '', showErledigt: false, showVerworfen: false, query: '', collapsedLanes: [], collapsedChapters: [], columnSort: {}, view: 'board' },
+    usageSkip: ['collapsedLanes', 'collapsedChapters'],
   },
 ];
 
@@ -147,6 +148,7 @@ export function registerIdeenBoardCard() {
         name: 'ideenBoard',
         showFlag: 'showIdeenBoardCard',
         filterScopes: IDEEN_BOARD_FILTER_SCOPES,
+        filterUsage: [{ scope: 'ideenBoard', defaults: { onlyHints: false, onlyStale: false, onlyOverdue: false } }],
         resetState: { editingId: null, linkPickerIdeeId: null, assigningId: null, dueId: null, busy: false, selectedIds: [] },
         load: async () => { await this.loadBoard(); },
         wake: () => this.loadBoard({ silent: true }),

@@ -8,7 +8,7 @@
      Kurze Kapitel tragen das Delta ihres Blocks (`delta_block`, Stern + Spanne vor
      der Begründung); eine Zeile je Kapitel, weil die übrigen Spalten pro Kapitel
      gelten. -->
-<div role="tabpanel" x-show="wortschatzTab === 'chapters'">
+<div role="tabpanel" aria-labelledby="wortschatz-tab-chapters" x-show="wortschatzTab === 'chapters'">
   <p class="wortschatz-list-hint" x-text="$app.t('wortschatz.chapters.hint')"></p>
   <p class="wortschatz-list-hint" x-show="wsDeltaNote()" x-text="wsDeltaNote()"></p>
   <div x-show="!wortschatzChapters.length" class="muted-msg muted-msg--spaced" x-text="$app.t('wortschatz.chapters.empty')"></div>

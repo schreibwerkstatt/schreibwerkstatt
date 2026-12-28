@@ -66,13 +66,14 @@ test('nur Beats im Buch, ohne Zeit, nicht verworfen', () => {
   assert.deepEqual(run(e, { beat: { verworfen: 1 } }), []);
 });
 
-test('Geburten und unsichere Daten zählen nicht, Welt-Ereignisse nur ohne persönliche', () => {
+test('Geburten und unsichere Daten zählen nicht, Welt-Ereignisse datieren nie', () => {
   assert.deepEqual(run([ev({ datum_year: 1968, subtyp: 'geburt' })]), []);
   assert.deepEqual(run([ev({ datum_year: 1999, datum_unsicher: 1 })]), []);
   const [v] = run([ev({ datum_year: 1989, typ: 'extern' }), ev({ datum_year: 1999 })]);
   assert.equal(v.zeit, '1999');
-  const [w] = run([ev({ datum_year: 1989, typ: 'extern' })]);
-  assert.equal(w.zeit, '1989');
+  // Ein Abschnitt, der nur Zeitgeschichte datiert (Bank-Privatisierung), sagt nicht,
+  // wann die persönliche Szene des Beats spielt.
+  assert.deepEqual(run([ev({ datum_year: 1995, datum_month: 1, datum_day: 1, typ: 'extern' })]), []);
 });
 
 test('breite Streuung ist nicht eindeutig', () => {

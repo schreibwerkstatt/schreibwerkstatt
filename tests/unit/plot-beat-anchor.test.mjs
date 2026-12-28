@@ -89,3 +89,23 @@ test('weak gilt nur für im_buch — geplant/verworfen/ohne Fund bleiben wie geh
   assert.equal(classifyBeatAnchor('im_buch', 0, 0, false, null, 0.2), 'none');
   assert.equal(classifyBeatAnchor('im_buch', 3, 1, true, 0.01, 0.2), 'none');
 });
+
+test('Prüfung am Volltext geht Ähnlichkeit und Schwellen vor', () => {
+  const c = (count, geprueft, rerank = null) => classifyBeatAnchor('im_buch', count, 0, true, rerank, 0.2, geprueft);
+  assert.equal(c(1, 'passt', 0.01), 'confirmed');
+  assert.equal(c(1, 'abweichung', 0.01), 'confirmed', 'anders erzählt ist trotzdem erzählt');
+  assert.equal(c(3, 'angedeutet', 0.9), 'weak');
+  assert.equal(c(3, 'nicht_gefunden', 0.9), 'weak');
+  assert.equal(c(0, 'nicht_gefunden'), 'drift');
+  assert.equal(c(0, 'passt'), 'confirmed', 'als gewollt abgenickt: keine Warnung');
+  assert.equal(classifyBeatAnchor('im_buch', 0, 0, false, null, 0, 'nicht_gefunden'), 'drift', 'auch ohne Verankerungs-Lauf');
+  assert.equal(classifyBeatAnchor('im_buch', 1, 1, true, null, 0, 'passt'), 'none', 'verworfen');
+});
+
+test('geplanter Beat: die Prüfung am Volltext geht der Ähnlichkeit vor', () => {
+  const c = (count, geprueft) => classifyBeatAnchor('geplant', count, 0, true, null, 0, geprueft);
+  assert.equal(c(1, 'passt'), 'promote');
+  assert.equal(c(1, 'abweichung'), 'promote');
+  assert.equal(c(3, 'nicht_gefunden'), 'none', 'nur ähnlich, nicht erzählt');
+  assert.equal(c(3, 'angedeutet'), 'none');
+});

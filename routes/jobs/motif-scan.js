@@ -21,6 +21,7 @@ const { getSceneTitleForUser } = require('../../db/book-chat/figures');
 const searchIndex = require('../../lib/search');
 const contentStore = require('../../lib/content-store');
 const { plainSnippet: _plainSnippet, makeLiveSnippets } = require('../../lib/anchor-snippet');
+const { ALL_PASSAGES, bestPerEntity } = require('../../lib/anchor-passages');
 const logger = require('../../logger');
 const { toIntId } = require('../../lib/validate');
 const { hasBookRole } = require('../../db/book-access');
@@ -65,6 +66,14 @@ function _triggerQuery(term) {
   return t.length >= TRIGGER_PREFIX_MIN ? `${t}*` : `"${t}"`;
 }
 
+// Zwei Suchen je Motiv: die erste mit einer Passage je Ort trägt die Ist-Dichte,
+// die zweite mit allen Passagen findet zu einem Ort die bessere Stelle. Ein Ort,
+// den NUR die zweite kennt, zählt erst ab diesem Rerank-Wert. Why: je mehr
+// Passagen ein langer Abschnitt ins Rennen schickt, desto öfter rutscht eine
+// knapp über rerank.min_score. Gemessen am Buch «Der Amoklauf» (28 Motive): ohne
+// die Hürde 240 → 447 Fundstellen, das Mehr fast nur Themen-Rauschen unter 0.1.
+const EXTRA_PASSAGE_MIN_RERANK = 0.1;
+
 function _occKey(kind, entityId) { return `${kind}:${entityId}`; }
 function _toOcc(kind, entityId, score, snippet, source, rerankScore = null, learning = null) {
   const isPage = kind === 'page';
@@ -87,19 +96,17 @@ async function _scanMotif(bookId, motif, useSemantic, signalFn, topK, userEmail 
   if (useSemantic) {
     const query = [motif.name, motif.beschreibung].map(s => String(s || '').trim()).filter(Boolean).join('. ');
     if (query) {
-      const hits = await retrieval.semanticQuery(bookId, query, { kinds: SCAN_KINDS, topK, signal: signalFn(), strictRerank: true, user: userEmail, background: true });
-      let candidates = [];
-      for (const h of hits) {
-        // Als Konfidenz zählt der rohe Cosinus (0–1, absolut interpretierbar für
-        // %-Anzeige + Score-Floor). Reine FTS-Fusions-Kandidaten (kein Cosinus)
-        // sind semantisch nicht belegt → hier überspringen; die wörtliche Erkennung
-        // deckt Trigger-Begriffe separat und bewusst ab.
-        if (h.semScore == null) continue;
-        if (!own(h)) continue;
-        const snippet = snippetFor ? await snippetFor(h) : _plainSnippet(h.text);
-        if (snippet == null) continue;
-        candidates.push({ h, snippet });
-      }
+      const search = (opts) => retrieval.semanticQuery(bookId, query, { kinds: SCAN_KINDS, signal: signalFn(), strictRerank: true, user: userEmail, background: true, ...opts });
+      const single = await search({ topK });
+      const known = new Set(single.map(h => _occKey(h.kind, h.entity_id)));
+      const extra = (await search(ALL_PASSAGES))
+        .filter(h => known.has(_occKey(h.kind, h.entity_id)) || (h.rerankScore != null && h.rerankScore >= EXTRA_PASSAGE_MIN_RERANK));
+      // Als Konfidenz zählt der rohe Cosinus (0–1, absolut interpretierbar für
+      // %-Anzeige + Score-Floor). Reine FTS-Fusions-Kandidaten (kein Cosinus)
+      // sind semantisch nicht belegt → hier überspringen; die wörtliche Erkennung
+      // deckt Trigger-Begriffe separat und bewusst ab.
+      const usable = [...single, ...extra].filter(h => h.semScore != null && own(h));
+      let candidates = await bestPerEntity(usable, snippetFor || (h => _plainSnippet(h.text)), topK);
       candidates = decorateSemanticHits(candidates.map(c => ({ ...c.h, text: c.snippet })), {
         task: 'motif', userEmail, bookId, queryText: query,
         extra: { description: motif.beschreibung ? 1 : 0 },

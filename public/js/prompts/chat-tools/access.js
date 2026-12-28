@@ -9,7 +9,8 @@
 // (routes/jobs/chat-tools/index.js#AVAILABILITY).
 //
 // Schwerpunkte: Buch-Chat = alles, was Fragen zum Buch beantwortet; Plot-Chat =
-// ohne Stil-/Lektorat-/Revisions-/Bild-Werkzeuge (beantworten keine Plotfrage);
+// ohne Stil-/Lektorat-/Revisions-/Bild-Werkzeuge (beantworten keine Plotfrage),
+// die Gliederung steht im Vorspann;
 // Ideen-Chat = Text (Erledigt-Check, Ortssuche) + planende Kataloge, an denen
 // eine Idee hängt — Gliederung und Ideen stehen im Vorspann (`list_ideen` hält der
 // Job zurück, solange die Ideenliste dort ungekürzt ist);
@@ -82,9 +83,11 @@ export const CHAT_TOOL_ACCESS = {
   get_motifs:               { book: F, plot: F, ideen: F },
   list_werkstatt_drafts:    { book: F, plot: S, ideen: F },
   list_ideen:               { book: S, plot: F, ideen: S },
-  list_research_items:      { book: F, ideen: F, research: S },
-  read_research_item:       { book: F, ideen: F, research: S },
-  search_research_passages: { book: F, ideen: F, research: S },
+  // Plot-/Ideen-Chat: ein Beat oder eine Pendenz hängt oft an einer Tatsache, die der
+  // Autor schon gesammelt hat — nur im Archiv nachsehen, keine Web-Suche.
+  list_research_items:      { book: F, plot: F, ideen: F, research: S },
+  read_research_item:       { book: F, plot: F, ideen: F, research: S },
+  search_research_passages: { book: F, plot: F, ideen: F, research: S },
   lookup_literature:        { research: S },
   list_sources:             { book: F, ideen: F, research: F },
   list_book_entities:       { research: S },

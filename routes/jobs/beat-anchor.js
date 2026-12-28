@@ -22,12 +22,16 @@ const { getSceneTitleForUser } = require('../../db/book-chat/figures');
 const searchIndex = require('../../lib/search');
 const logger = require('../../logger');
 const { decorateSemanticHits, learningPayload } = require('../../lib/semantic-learning/runtime');
+const rerank = require('../../lib/rerank');
+const { beatQuery } = require('../../lib/beat-search');
+const { ALL_PASSAGES, bestPerEntity, withSummaryScope, splitSummaries, orderWithSummaries } = require('../../lib/anchor-passages');
 
 const beatAnchorRouter = express.Router();
 
 // Fund-Kinds im Text (Seiten + Szenen — genau die, die plot_beat_occurrences via
 // CHECK erlaubt; Figuren-Chunks des Embedding-Index sind für Beats nicht sinnvoll).
 const SCAN_KINDS = ['page', 'scene'];
+// Fundstellen je Beat (Abschnitte/Szenen, nicht Passagen).
 const TOP_K = 25;
 
 const { plainSnippet: _plainSnippet, makeLiveSnippets } = require('../../lib/anchor-snippet');
@@ -78,34 +82,38 @@ function _toOcc(kind, entityId, score, snippet, source, rerankScore = null, lear
 // ohne Rerank-Wert (Reranker aus) fällt auf das reine Cosinus-Tor zurück.
 // `opts.rerankMargin` (nur Promotion, zusammen mit rerankFloor): Mindestabstand des
 // besten zum zweitbesten Rerank-Wert. Der Cross-Encoder prüft dafür nur den Titel
-// als Kernaussage; Retrieval + Hybrid nutzen weiterhin Titel + Beschreibung.
+// als Kernaussage; Retrieval + Hybrid nutzen weiterhin Titel + Beschreibung. Die
+// so gefundene beste Passage muss `rerankFloor` danach auch gegen Titel +
+// Beschreibung erreichen: ein kurzer Titel passt sonst auf eine Stelle, die der
+// Rest des Plans widerlegt.
+//
+// Je Abschnitt gehen alle Passagen an die Suche, die beste zählt (lib/anchor-
+// passages.js). Bei „im Buch"-Beats suchen die Inhaltsangaben mit; sie bestimmen
+// nur die Reihenfolge der Rückgabe, nie einen Treffer oder Wert.
 async function _anchorBeat(bookId, beat, useSemantic, signalFn, minScore = 0, opts = {}) {
   const { promote = minScore > 0, snippetFor = null, restrictTo = null, rerankFloor = 0, rerankMargin = 0 } = opts;
   const inScope = h => !restrictTo || (restrictTo[h.kind] || []).includes(Number(h.entity_id));
   const scoped = Object.prototype.hasOwnProperty.call(opts, 'userEmail');
   const own = h => !scoped || h.kind !== 'scene' || getSceneTitleForUser(h.entity_id, opts.userEmail ?? null) != null;
   const found = new Map();
-  const query = [beat.titel, beat.beschreibung].map(s => String(s || '').trim()).filter(Boolean).join('. ');
+  const query = beatQuery(beat);
   if (!query) return [];
 
   if (useSemantic) {
     const hits = await retrieval.semanticQuery(bookId, query, {
-      kinds: SCAN_KINDS, topK: TOP_K, signal: signalFn(), strictRerank: true, background: true,
+      kinds: promote ? SCAN_KINDS : [...SCAN_KINDS, 'summary'], ...ALL_PASSAGES,
+      signal: signalFn(), strictRerank: true, background: true,
       ...(scoped ? { user: opts.userEmail ?? null } : {}),
-      ...(restrictTo ? { restrictTo } : {}),
+      ...(restrictTo ? { restrictTo: promote ? restrictTo : withSummaryScope(restrictTo) } : {}),
       // Die Beschreibung erweitert den Suchraum; die Promotion darf aber nur die
       // Kernaussage des Titels belegen, nicht einen beliebigen Nebenaspekt davon.
       ...(promote && beat.titel ? { rerankQuery: beat.titel } : {}),
     });
-    let candidates = [];
-    for (const h of hits) {
-      if (h.semScore == null) continue;
-      if (!own(h) || !inScope(h)) continue;
-      if (minScore > 0 && h.semScore < minScore) continue;
-      const snippet = snippetFor ? await snippetFor(h) : _plainSnippet(h.text);
-      if (snippet == null) continue;
-      candidates.push({ h, snippet });
-    }
+    const { text, summaries } = splitSummaries(hits);
+    const usable = text.filter(h => h.semScore != null && own(h) && inScope(h)
+      && !(minScore > 0 && h.semScore < minScore));
+    let candidates = await bestPerEntity(usable, snippetFor || (h => _plainSnippet(h.text)), TOP_K);
+    const bestPassage = candidates[0]?.h;
     // Lernmetadaten beziehen sich auf denselben Live-Auszug, den der Autor später
     // bewertet. Ohne aktives, validiertes Konto-Modell ist learningAccepted null.
     candidates = decorateSemanticHits(candidates.map(c => ({ ...c.h, text: c.snippet })), {
@@ -121,7 +129,9 @@ async function _anchorBeat(bookId, beat, useSemantic, signalFn, minScore = 0, op
       : [];
     const ambiguous = scored.length > 1
       && scored[0].h.rerankScore - scored[1].h.rerankScore < rerankMargin;
-    for (const { h, snippet } of candidates) {
+    if (promote && rerankFloor > 0 && !ambiguous && bestPassage?.rerankScore >= rerankFloor
+      && !(await _planMatches(query, beat, bestPassage.text, rerankFloor, signalFn()))) return [];
+    for (const { h, snippet } of orderWithSummaries(candidates, summaries)) {
       if (promote && h.rerankScore != null
         && ((rerankFloor > 0 && h.rerankScore < rerankFloor) || ambiguous)) continue;
       // Zusätzliches kontospezifisches Gate NACH den Fachfiltern. Ein positiv
@@ -152,6 +162,16 @@ async function _anchorBeat(bookId, beat, useSemantic, signalFn, minScore = 0, op
   }
 
   return [...found.values()];
+}
+
+// Trägt die Passage auch den ganzen Plan (Titel + Beschreibung)? Ohne Beschreibung
+// oder ohne Reranker gibt es nichts zusätzlich zu prüfen.
+async function _planMatches(query, beat, passage, floor, signal) {
+  if (!String(beat.beschreibung || '').trim() || !rerank.isEnabled()) return true;
+  const [r] = await rerank.rerank(query, [passage], { signal, background: true });
+  const ok = !!r && r.score >= floor;
+  if (!ok) logger.info(`[beat-anchor] Beat ${beat.id}: Titel belegt, ganzer Plan nicht (Rerank ${r ? r.score.toFixed(3) : '–'} < ${floor}) — keine Promotion.`);
+  return ok;
 }
 
 async function runBeatAnchorJob(jobId, bookId, userEmail) {
@@ -206,23 +226,23 @@ async function runBeatAnchorJob(jobId, bookId, userEmail) {
       const minScore = promote ? promoteFloor : confirmFloor;
       // Ein Fehler (Embedding-/Rerank-Endpunkt weg, kaputte Query) kostet nur diesen Beat:
       // geloggt, übersprungen, seine bisherigen Fundstellen bleiben stehen (kein
-      // Full-Replace mit [] — ein Ausfall ist keine Aussage „nicht im Text").
-      let rows;
+      // Full-Replace mit [] — ein Ausfall ist keine Aussage „nicht im Text"). Auch der
+      // Schreibschritt gehört dazu: verschwindet eine Seite/Szene zwischen Suche und
+      // Write (FK-Fehler), kostet das nur diesen Beat, nicht den Lauf.
       try {
-        rows = await _anchorBeat(bookId, beat, useSemantic, signal, minScore, {
+        const rows = await _anchorBeat(bookId, beat, useSemantic, signal, minScore, {
           promote, userEmail, snippetFor, rerankFloor, rerankMargin,
           restrictTo: plotDb.anchorFigureScope(beat.figure_ids),
         });
+        // false = Beat während des Laufs gelöscht → nichts zu schreiben.
+        if (plotDb.replaceBeatOccurrences(beat.id, bookId, rows)) {
+          totalOcc += rows.filter(r => !r.hidden).length;
+          totalHidden += rows.filter(r => r.hidden).length;
+        }
       } catch (e) {
         if (e.name === 'AbortError') throw e;
         failed++;
         log.warn(`Beat-Anchor: Beat ${beat.id} übersprungen: ${e.message}`);
-        continue;
-      }
-      // false = Beat während des Laufs gelöscht → nichts zu schreiben.
-      if (plotDb.replaceBeatOccurrences(beat.id, bookId, rows)) {
-        totalOcc += rows.filter(r => !r.hidden).length;
-        totalHidden += rows.filter(r => r.hidden).length;
       }
       updateJob(jobId, {
         statusText: 'job.phase.beatAnchor', statusParams: { done: i + 1, total: beats.length },

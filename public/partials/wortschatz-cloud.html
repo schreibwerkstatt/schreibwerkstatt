@@ -5,21 +5,12 @@
      die Ranglisten, nur nach Gewicht skaliert. Zwei Modi, weil die Wortliste zwei
      Auswahlachsen hat (Häufigkeit vs. Keyness, siehe docs/wortschatz.md).
      Layout: d3-cloud, lazy geladen — siehe public/js/book/wortschatz-cloud.js. -->
-<div role="tabpanel" x-show="wortschatzTab === 'cloud'">
+<div role="tabpanel" aria-labelledby="wortschatz-tab-cloud" x-show="wortschatzTab === 'cloud'">
   <div class="wortschatz-cloud-head">
-    <div class="tabs" role="group" :aria-label="$app.t('wortschatz.cloud.modeLabel')">
-      <button type="button"
-              class="tabs-btn" :class="{ 'tabs-btn--active': wsCloudMode === 'freq' }"
-              :aria-pressed="wsCloudMode === 'freq'"
-              @click="wsSetCloudMode('freq')"
-              x-text="$app.t('wortschatz.cloud.modeFreq')"></button>
-      <button type="button"
-              class="tabs-btn" :class="{ 'tabs-btn--active': wsCloudMode === 'key' }"
-              :aria-pressed="wsCloudMode === 'key'"
-              :disabled="!wortschatzHasKeyness"
-              :data-tip="wortschatzHasKeyness ? '' : $app.t('wortschatz.cloud.keyUnavailable')"
-              @click="wsSetCloudMode('key')"
-              x-text="$app.t('wortschatz.cloud.modeKey')"></button>
+    <div class="tabs" :aria-label="$app.t('wortschatz.cloud.modeLabel')"
+         x-tab-row.filter="{ value: wsCloudMode, set: v => wsSetCloudMode(v) }">
+      <button type="button" class="tabs-btn" data-tab="freq" x-text="$app.t('wortschatz.cloud.modeFreq')"></button>
+      <button type="button" class="tabs-btn" data-tab="key" :disabled="!wortschatzHasKeyness" :data-tip="wortschatzHasKeyness ? '' : $app.t('wortschatz.cloud.keyUnavailable')" x-text="$app.t('wortschatz.cloud.modeKey')"></button>
     </div>
     <p class="wortschatz-list-hint"
        x-text="$app.t(wsCloudMode === 'key' ? 'wortschatz.cloud.hintKey' : 'wortschatz.cloud.hintFreq')"></p>

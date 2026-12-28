@@ -91,6 +91,7 @@
                   x-show="e.stack && e.stack.length"
                   @click="adminLogsToggleStack(e)"
                   :aria-expanded="adminLogsExpanded[String(e._k)] ? 'true' : 'false'"
+                  :data-tip="$app.t('admin.logs.toggleStack')"
                   :aria-label="$app.t('admin.logs.toggleStack')">
             <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-down"></use></svg>
           </button>

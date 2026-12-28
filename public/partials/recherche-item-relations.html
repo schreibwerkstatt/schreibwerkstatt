@@ -11,7 +11,7 @@
     <span class="entity-ref-group">
       <button type="button" class="entity-ref"
               x-entity-ref="{ type: link.target_kind, id: link.ref_id ?? link.target_id, label: link.label }"></button>
-      <button type="button" class="entity-ref-remove" @click="removeLink(item, link)" :aria-label="$app.t('recherche.link.remove')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+      <button type="button" class="entity-ref-remove" @click="removeLink(item, link)" :data-tip="$app.t('recherche.link.remove')" :aria-label="$app.t('recherche.link.remove')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
     </span>
   </template>
 </div>

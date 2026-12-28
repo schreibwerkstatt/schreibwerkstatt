@@ -34,6 +34,7 @@ export const CARD_REQUEST = Object.freeze({
   DOCX_EXPORT_TAB:   'docxExportTab',     // cards/docx-export-card.js (activeTab)
   WORTSCHATZ_TAB:    'wortschatzTab',     // cards/wortschatz-card.js (wortschatzTab)
   MOTIV_TAB:         'motivTab',          // cards/motiv-card.js (motivView)
+  PLOT_TAB:          'plotTab',           // cards/plot-card.js (plotView)
   MY_BOOKS_TAB:      'myBooksTab',        // cards/my-books-card.js (myBooksTab)
   ADMIN_USERS_TAB:   'adminUsersTab',     // cards/admin-users-card.js (adminUsersTab)
   ADMIN_SETTINGS_TAB: 'adminSettingsTab', // cards/admin-settings-card.js (adminSettingsTab)
@@ -63,6 +64,8 @@ export const URL_TABS = Object.freeze({
     tabs: ['terms', 'phrases', 'hapax', 'figures', 'chapters', 'cloud'] },
   motiv:         { request: CARD_REQUEST.MOTIV_TAB, default: 'graph',
     tabs: ['graph', 'band', 'outline', 'checks'] },
+  plot:          { request: CARD_REQUEST.PLOT_TAB, default: 'board',
+    tabs: ['board', 'links', 'checks'] },
   myBooks:       { request: CARD_REQUEST.MY_BOOKS_TAB, default: 'aktiv',
     tabs: SHELF_TABS },
   adminUsers:    { request: CARD_REQUEST.ADMIN_USERS_TAB, default: 'users',

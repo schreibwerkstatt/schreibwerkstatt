@@ -93,6 +93,7 @@ export function registerSubmissionsCard() {
       this._lifecycle = setupCardLifecycle(this, {
         name: 'submissions',
         showFlag: 'showSubmissionsCard',
+        filterUsage: [{ scope: 'submissions', defaults: { subFilter: 'all' } }],
         load: () => this.loadSubmissions(),
         wake: () => this.loadSubmissions(),
         // Buchwechsel bei offener Karte (Browser-Zurück): Brief des alten Buchs sichern.
@@ -263,7 +264,7 @@ export function registerSubmissionsCard() {
       return this.subDistSegments().map(s => `${s.label}: ${s.n}`).join(', ');
     },
 
-    subFilterChips() {
+    subFilterTabs() {
       const today = this._today();
       const counts = this._memo('filterCounts', [this.submissions, today], () => submissionFilterCounts(this.submissions, today));
       const app = window.__app;

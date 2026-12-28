@@ -5,7 +5,7 @@
      Zugeordnet ist nur Rede mit eindeutiger Inquit-Formel („…«, sagte Anna."). Die
      Abdeckung steht darum über der Tabelle — sonst liest sich der Ausschnitt als
      die ganze Rede der Figur. -->
-<div role="tabpanel" x-show="wortschatzTab === 'figures'">
+<div role="tabpanel" aria-labelledby="wortschatz-tab-figures" x-show="wortschatzTab === 'figures'">
   <p class="wortschatz-list-hint" x-text="$app.t('wortschatz.figures.hint')"></p>
   <p class="wortschatz-list-hint" x-show="wsIdiolectCoverage()" x-text="wsIdiolectCoverage()"></p>
   <div x-show="!wortschatzIdiolect.length" class="muted-msg muted-msg--spaced"

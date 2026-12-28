@@ -29,7 +29,16 @@ const PICKER_CSS = 'public/css/components/picker-popover.css';
 const ALLOWED_CONSUMER_PROPS = new Set(['--picker-popover-w']);
 
 // Oeffnungstag (mehrzeilig) eines Elements mit Klasse `picker-popover`; Inhalt
-// bis zum `</template>` des Teleports (das Popover ist dessen einziges Kind).
+// bis zum `</template>` des Teleports (das Popover ist dessen einziges Kind;
+// Listen im Popover haben eigene, verschachtelte `<template x-for>`).
+function teleportEnd(src, from) {
+  let depth = 0;
+  for (const m of src.slice(from).matchAll(/<template\b|<\/template>/g)) {
+    if (m[0] !== '</template>') depth++;
+    else if (depth-- === 0) return from + m.index;
+  }
+  return -1;
+}
 function popovers() {
   const out = [];
   const re = /<(\w+)\b[^>]*?\bclass="([^"]*)"[^>]*>/g;
@@ -44,7 +53,7 @@ function popovers() {
       const teleported = tplOpen >= 0
         && before.lastIndexOf('</template>') < tplOpen
         && /\bx-teleport=/.test(tplTag);
-      const end = src.indexOf('</template>', m.index);
+      const end = teleportEnd(src, m.index);
       out.push({
         where: `${rel(file)}:${lineOf(src, m.index)}`,
         tag: m[0],

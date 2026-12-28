@@ -21,7 +21,16 @@
        x-effect="beatOccPopoverBeatId !== null && plotMenuFocusFirst($el)">
     <template x-if="beatOccPopoverBeat()">
       <div>
-        <div class="context-menu-header" x-text="$app.t('plot.anchor.popover.title', { n: beatOccPopoverBeat().occ_count || 0 })"></div>
+        <div class="context-menu-header" x-text="beatCandidatesStatus ? $app.t('plot.anchor.candidates.title') : $app.t('plot.anchor.popover.title', { n: beatOccPopoverBeat().occ_count || 0 })"></div>
+        <!-- Rotes Badge: Live-Suche statt gespeicherter Fundstellen (plot/candidates.js). -->
+        <template x-if="beatCandidatesStatus">
+          <div class="plot-occ-candidates" :aria-busy="beatCandidatesStatus === 'loading'">
+            <p class="card-hint card-hint--sm" role="status" x-text="beatCandidatesHint()"></p>
+            <template x-for="occ in beatCandidates" :key="occ.page_id">
+              <!-- @include plot-occ-row -->
+            </template>
+          </div>
+        </template>
         <template x-for="(occ, i) in (beatOccPopoverBeat().occ_top || [])" :key="i">
           <!-- @include plot-occ-row -->
         </template>
@@ -50,7 +59,13 @@
         </template>
         <!-- Schwacher Beleg: im_buch-Beat, dessen Fundstellen den Rerank-Floor nicht
              erreichen — Hinweis ohne Aktion, der Autor prüft die Stellen selbst. -->
-        <div class="plot-occ-weak" x-show="beatAnchorState(beatOccPopoverBeat()) === 'weak'">
+        <!-- «Plan gegen Text» gilt noch: sein Ergebnis steht hier statt des Schwach-Hinweises. -->
+        <template x-if="beatOccPopoverBeat().occ_geprueft && beatOccPopoverBeat().status === 'im_buch'">
+          <div class="plot-occ-weak">
+            <p class="card-hint card-hint--sm" x-text="abgleichHinweis(beatOccPopoverBeat())"></p>
+          </div>
+        </template>
+        <div class="plot-occ-weak" x-show="beatAnchorState(beatOccPopoverBeat()) === 'weak' && !beatOccPopoverBeat().occ_geprueft">
           <p class="card-hint card-hint--sm" x-text="$app.t('plot.anchor.weak.hint')"></p>
         </div>
         <!-- Promotion: geplanter Beat mit starkem Textbeleg → Vorschlag, ihn auf

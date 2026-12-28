@@ -31,9 +31,9 @@
 
   <!-- Tabs (DESIGN.md .tabs / Alpine.data('tabs')). Nur der Tablist im tabs-
        Scope; die Panels lesen referenceTab direkt aus der Karte. -->
-  <div class="card-section" x-data="tabs(referenceTabs())"
+  <div class="card-section" x-data="tabs(referenceTabs(), { panels: false })"
        x-modelable="value" x-model="referenceTab">
-    <div class="tabs tabs--scrollable" x-bind="tablist">
+    <div class="tabs tabs--scrollable" x-bind="tablist" :aria-label="$app.t('reference.title')">
       <button class="tabs-btn" x-bind="tabBtn('plan')" x-show="referenceTabVisible('plan')">
         <span x-text="$app.t('reference.tab.plan')"></span>
         <span class="count-badge tabs-btn-count" x-show="referenceCount('plan') > 0" x-text="referenceCount('plan')"></span>

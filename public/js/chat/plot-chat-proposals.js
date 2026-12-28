@@ -15,6 +15,7 @@ import { sendJson } from '../utils.js';
 import { diffParts } from '../diff/diff-parts.js';
 import { makeProposalApplyMethods, proposalBaseState } from './proposal-status.js';
 import { sameBeatRelation } from '../book/plot/constants.js';
+import { notifyIdeenChanged } from '../book/ideen-notify.js';
 
 const CREATE_KIND = { beat_create: 'beat', act_create: 'act', thread_create: 'thread', relation_create: 'relation' };
 const BOARD_LIST = { beat: 'beats', act: 'acts', thread: 'threads', relation: 'relations' };
@@ -31,6 +32,18 @@ export function relationBeatId(p, side, proposals, board) {
   if (ref) return refAppliedId(proposals, ref, 'beat', board);
   const id = p?.[`${side}_beat_id`];
   return _exists(board, 'beat', id) ? id : null;
+}
+
+/** Beat-id einer Verknüpfung Idee ↔ Beat (target_id oder target_ref). null = (noch) keiner. */
+export function linkBeatId(p, proposals, board) {
+  if (p?.target_ref) return refAppliedId(proposals, p.target_ref, 'beat', board);
+  return _exists(board, 'beat', p?.target_id) ? p.target_id : null;
+}
+
+// id der Idee einer Verknüpfung: bestehend oder die übernommene neue derselben Antwort.
+function _linkIdeeId(p, proposals) {
+  const r = p.idee_ref ? proposals?.[p.idee_ref - 1] : null;
+  return p.idee_ref ? (r?.applied_at ? r.applied_id : null) : p.idee_id;
 }
 
 // Ziel-Entität eines Änderungs-/Verschiebe-Vorschlags.
@@ -52,7 +65,7 @@ export function refAppliedId(proposals, ref, kind, board) {
 // Bezüge, ohne die ein Vorschlag sinnlos ist — Spiegel von DEPENDENT_REF_KEYS in
 // routes/jobs/proposal-chat-shared.js. Positions-Bezüge (after_beat_ref,
 // after_move_ref) zählen nicht: fällt der Bezug weg, landet der Beat am Ende.
-const DEPENDENT_REF_KEYS = ['act_ref', 'thread_ref', 'from_beat_ref', 'to_beat_ref'];
+const DEPENDENT_REF_KEYS = ['act_ref', 'thread_ref', 'from_beat_ref', 'to_beat_ref', 'idee_ref', 'target_ref'];
 
 /** Verworfener Vorschlag derselben Antwort, an dem `p` (auch über eine Kette)
  *  hängt — dann entfällt `p`. null = keiner. Pure. */
@@ -69,7 +82,7 @@ export function discardedDependency(p, proposals, depth = 0) {
 }
 
 function _proposalName(r) {
-  return r?.fields?.titel || r?.name || r?.labels?.beat || '';
+  return r?.fields?.titel || r?.name || r?.labels?.beat || String(r?.fields?.content || '').slice(0, 60);
 }
 
 /** Beat, hinter den ein neuer bzw. verschobener Beat kommt: bestehender Beat oder
@@ -161,6 +174,16 @@ export function proposalStatus(p, proposals, board) {
         out.blocked = { key: 'plot.chat.block.beatGone' };
         return out;
       }
+    }
+    return out;
+  }
+  if (p.type === 'link_create') {
+    if (!linkBeatId(p, proposals, board)) {
+      out.blocked = p.target_ref
+        ? { key: 'plot.chat.block.refBeat', params: { name: _proposalName(proposals[p.target_ref - 1]) } }
+        : { key: 'plot.chat.block.beatGone' };
+    } else if (!_linkIdeeId(p, proposals)) {
+      out.blocked = { key: 'ideenBoard.chat.block.refIdee', params: { text: _proposalName(proposals[p.idee_ref - 1]) } };
     }
     return out;
   }
@@ -304,12 +327,36 @@ export const plotProposalMethods = {
     if (p?.type === 'beat_create') return p.applied_id || null;
     if (p?.type === 'beat_update' || p?.type === 'beat_move') return p.beat_id;
     if (p?.type === 'relation_create') return relationBeatId(p, 'from', this.plotProposals(msg), this._plotBoardRef());
+    if (p?.type === 'link_create') return linkBeatId(p, this.plotProposals(msg), this._plotBoardRef());
     return null;
   },
 
-  showPlotProposalBeat(p, msg = null) {
-    const id = this.plotProposalBeatId(p, msg);
-    if (id) this._revealBeat(this.beats.find(b => b.id === id));
+  // Ziel eines übernommenen Vorschlags im Board: { kind: 'beat'|'act'|'thread',
+  // row } — null, wenn es (noch) nicht oder nicht mehr da ist.
+  plotProposalTarget(p, msg = null) {
+    const kind = /^(act|thread)_/.exec(p?.type || '')?.[1] || 'beat';
+    const id = kind === 'beat' ? this.plotProposalBeatId(p, msg) : (p.applied_id || p[`${kind}_id`]);
+    const row = id ? (this[BOARD_LIST[kind]] || []).find(x => x.id === id) : null;
+    return row ? { kind, row } : null;
+  },
+
+  // «Im Board zeigen» — der einzige Weg aus dem Chat, der die Ansicht verstellt
+  // (Filter ab, Akt auf, Archiv ein, scrollen).
+  showPlotProposal(p, msg = null) {
+    const target = this.plotProposalTarget(p, msg);
+    if (!target) return;
+    this.setPlotView?.('board');
+    if (target.kind === 'beat') this._revealBeat(target.row);
+    else if (target.kind === 'act') this._revealAct(target.row.id, { scroll: true });
+    else this._scrollToPlotLane(target.row.id);
+  },
+
+  // Verbirgt die aktuelle Ansicht das Ziel? Speist den Hinweis an der Karte.
+  plotProposalHidden(p, msg = null) {
+    const target = this.plotProposalTarget(p, msg);
+    if (target?.kind === 'beat') return this._beatHiddenInView(target.row);
+    if (target?.kind === 'act') return this._actHiddenInView(target.row.id);
+    return false;
   },
 
   // plotProposalCanApply / applyPlotProposal / discardPlotProposal / plotProposalView
@@ -320,13 +367,20 @@ export const plotProposalMethods = {
     view: {
       appliedKey: 'plot.chat.applied', reapplyKey: 'plot.chat.reapply', staleKey: 'plot.chat.stale', removedKey: 'plot.chat.removed',
       typeLabel: 'plotProposalTypeLabel',
-      show: { can: 'plotProposalBeatId', run: 'showPlotProposalBeat', labelKey: 'plot.chat.show' },
+      show: { can: 'plotProposalTarget', run: 'showPlotProposal', labelKey: 'plot.chat.show' },
+      hidden: { is: 'plotProposalHidden', key: 'plot.chat.hidden' },
     },
     applyKey: 'plot.chat.applyError',
     statusKey: 'plot.chat.statusError',
     locked() { return !!this._inHistoryFlight; },
-    // Ein offenes Beat-Edit-Panel committet sonst per click.outside über die Übernahme.
-    beforeApply() { if (this.editingBeatId != null) this.cancelEditBeat(); },
+    openEdit: {
+      errorKey: 'plot.chat.editOpen',
+      commit() {
+        if (this.editingBeatId == null) return true;
+        const beat = this.beats.find(b => b.id === this.editingBeatId);
+        return beat ? this.commitEditBeat(beat) : this.cancelEditBeat();
+      },
+    },
     write(p, list) { return this._applyPlotProposalByType(p, list); },
     // Der Kern leert `errorMessage` nach dem Schreiben; ein Platzierungsfehler
     // (Vorschlag übernommen, Reihenfolge nicht) soll trotzdem sichtbar bleiben.
@@ -362,7 +416,7 @@ export const plotProposalMethods = {
       }
       window.__app.refreshPlotBeatCounts?.();
       this.loadTimeChecks();
-      this._revealBeat(beat);
+      this._flashApplied(beat.id);
       return beat.id;
     }
 
@@ -378,7 +432,7 @@ export const plotProposalMethods = {
       this._replaceBeat({ ...updated, occ_count: beat.occ_count, occ_top: beat.occ_top });
       this._recordBeatFields(p.beat_id, before, { ...p.fields });
       window.__app.refreshPlotBeatCounts?.();
-      this._revealBeat(this.beats.find(b => b.id === p.beat_id));
+      this._flashApplied(p.beat_id);
       return p.beat_id;
     }
 
@@ -400,7 +454,7 @@ export const plotProposalMethods = {
       if (!g.ok()) return beat.id;
       if (!ok) throw new Error('persist');
       this._recordBeatPlace(placeBefore);
-      this._revealBeat(beat);
+      this._flashApplied(beat.id);
       return beat.id;
     }
 
@@ -426,7 +480,6 @@ export const plotProposalMethods = {
         }
         if (!g.ok()) return act.id;
       }
-      this._revealAct(act.id, { scroll: true });
       return act.id;
     }
 
@@ -437,7 +490,6 @@ export const plotProposalMethods = {
       this.acts = this.acts.map(a => (a.id === updated.id ? updated : a));
       this._memos = {};
       this._recordActFields(p.act_id, { name: act.name }, { name: p.name });
-      this._revealAct(p.act_id, { scroll: true });
       return p.act_id;
     }
 
@@ -451,7 +503,6 @@ export const plotProposalMethods = {
       this.threads = [...this.threads, thread];
       this._memos = {};
       this._recordCreate('thread', thread.id);
-      this._scrollToPlotLane(thread.id);
       return thread.id;
     }
 
@@ -466,7 +517,6 @@ export const plotProposalMethods = {
       this.threads = this.threads.map(x => (x.id === updated.id ? updated : x));
       this._memos = {};
       this._recordThreadFields(p.thread_id, before, { ...p.fields });
-      this._scrollToPlotLane(p.thread_id);
       return p.thread_id;
     }
     if (p.type === 'relation_create') {
@@ -484,15 +534,31 @@ export const plotProposalMethods = {
         this._recordCreate('relation', rel.id);
       }
       this._memos = {};
-      this._revealBeat(this.beats.find(b => b.id === fromId));
+      this._flashApplied(fromId);
       return rel.id;
+    }
+    if (p.type === 'link_create') {
+      const ideeId = _linkIdeeId(p, list);
+      const beatId = linkBeatId(p, list, board);
+      await sendJson(`/ideen/${ideeId}/links`, 'POST', { target_kind: 'beat', target_id: beatId });
+      notifyIdeenChanged();
+      if (!g.ok()) return ideeId;
+      this.loadIdeaBacklinks('beat');
+      this._flashApplied(beatId);
+      return ideeId;
     }
     throw new Error(`unknown proposal type ${p.type}`);
   },
 
-  // Strang-Zeile im Grid in den Blick holen (ein neuer erster Strang schaltet
-  // das Board erst aufs Grid um — darum nach dem Render).
+  // Übernommenen Beat kurz hervorheben, ohne die Ansicht zu verstellen: wer
+  // mehrere Vorschläge nacheinander übernimmt, behält Filter und Scrollposition.
+  _flashApplied(beatId) {
+    this.$nextTick(() => this.flashBeat(beatId));
+  },
+
+  // Strang-Zeile im Grid in den Blick holen.
   _scrollToPlotLane(threadId) {
+    this._revealThread(threadId);
     this.$nextTick(() => this.$root?.querySelector(`[data-plot-cell][data-thread-id="${threadId}"]`)
       ?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' }));
   },

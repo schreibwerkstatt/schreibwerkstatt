@@ -89,6 +89,10 @@ test('buildSynonymPrompt: Sprache folgt dem Buch', () => {
   assert.match(buildSynonymPrompt('schnell', 'x', null), /^Schlage/);
 });
 
+test('buildSynonymPrompt: deutscher Prompt verlangt echte Umlaute', () => {
+  assert.match(buildSynonymPrompt('trennen', 'Sie wollen sich ⟦trennen⟧.', 'de'), /echte Umlaute \(ä, ö, ü\), nie als ae\/oe\/ue/);
+});
+
 test('prepareSynonymSatz: markiert das Vorkommen an der übergebenen Position', () => {
   const satz = 'Er ist arm, sehr arm.';
   assert.equal(prepareSynonymSatz('arm', satz, 17), 'Er ist arm, sehr ⟦arm⟧.');

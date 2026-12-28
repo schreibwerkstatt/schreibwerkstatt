@@ -6,6 +6,12 @@ export function isSaveShortcut(event) {
     && (event.key === 's' || event.key === 'S');
 }
 
+// Pfeil-/Home-/End-Navigation einer Knopfreihe (tab-row.js, seg-toggle.js) gehört
+// mit Alt/Ctrl/Cmd dem Browser bzw. System (Alt+Pfeil links = Zurück).
+export function hasCommandModifier(event) {
+  return !!(event.altKey || event.ctrlKey || event.metaKey);
+}
+
 // Panel-weite Kürzel eines Edit-Formulars (am Container, damit sie bei Fokus in
 // jedem Feld greifen): Cmd/Ctrl+S → `save`, Escape → `cancel`. Ohne `cancel`
 // (Einstellungsseite ohne Abbrechen-Knopf) bleibt Escape unberührt. Beide Tasten

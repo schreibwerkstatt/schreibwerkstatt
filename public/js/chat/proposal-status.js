@@ -159,7 +159,8 @@ export function proposalApplyError(r, { applyKey, statusKey }) {
  * @param {string} cfg.applyKey / cfg.statusKey  Fehlertexte (proposalApplyError)
  * @param {Function} cfg.write   (p, list) → id des Geschriebenen; wirft bei Fehler
  * @param {Function} [cfg.locked]      () → true = jetzt nicht (z.B. Undo läuft)
- * @param {Function} [cfg.beforeApply] (p) synchron vor allem (offenes Panel schliessen)
+ * @param {{ commit: Function, errorKey: string }} [cfg.openEdit]  offener Entwurf auf dem Board:
+ *                               commit() speichert ihn wie beim Klick daneben, false = gescheitert
  * @param {Function} [cfg.confirmFirst] (msg, pi, p) → true = weiter; nur vor dem ersten Schreiben
  * @param {Function} [cfg.afterWrite]  (p, id) direkt nach dem Schreiben (busy schon frei)
  * @param {Function} [cfg.afterApply]  (p, id) nach dem Status — auch wenn nur der Status scheiterte
@@ -167,10 +168,27 @@ export function proposalApplyError(r, { applyKey, statusKey }) {
  *   names.view wird erzeugt: (msg, pi) → Anzeige-Modell. Schlüssel:
  *   appliedKey/reapplyKey/staleKey/removedKey (i18n), typeLabel (Methodenname, p → Text),
  *   blockedParams (optional, (params) → params: Werte des Blockier-Grunds übersetzen),
- *   show (optional, { can: Methodenname (p, msg) → bool, run: Methodenname (p, msg), labelKey }).
+ *   show (optional, { can: Methodenname (p, msg) → bool, run: Methodenname (p, msg), labelKey }),
+ *   hidden (optional, { is: Methodenname (p, msg) → bool, key }): Hinweis, solange die
+ *   Ansicht des Boards das Übernommene verbirgt.
  */
 export function makeProposalApplyMethods(cfg) {
   const n = cfg.names;
+
+  // Offenen Entwurf vor der Übernahme speichern, nie verwerfen. false = nicht
+  // übernehmen: Speichern gescheitert, oder der Entwurf hat gerade die Felder
+  // geändert, die der Vorschlag überschriebe — dann zeigt die Karte «veraltet»
+  // bzw. die Blockade, und erst ein zweiter Klick überschreibt.
+  async function commitOpenEdit(card, msg, pi, p) {
+    const wasStale = !!card[n.status](msg, pi).stale;
+    if (await cfg.openEdit.commit.call(card) === false) {
+      p._error = window.__app.t(cfg.openEdit.errorKey);
+      return false;
+    }
+    const st = card[n.status](msg, pi);
+    return !st.blocked && (wasStale || !st.stale);
+  }
+
   return {
     [n.canApply](msg, pi) {
       const p = this[n.list](msg)[pi];
@@ -182,12 +200,12 @@ export function makeProposalApplyMethods(cfg) {
       const list = this[n.list](msg);
       const p = list[pi];
       if (!this[n.canApply](msg, pi)) return;
-      cfg.beforeApply?.call(this, p);
       p._applying = true;
       p._error = '';
       let writtenId = null;
       let written = false;
       try {
+        if (!p._written && cfg.openEdit && !(await commitOpenEdit(this, msg, pi, p))) return;
         if (!p._written && cfg.confirmFirst && !(await cfg.confirmFirst.call(this, msg, pi, p))) return;
         this.busy = true;
         const r = await applyProposalOnce(cfg.url, msg, pi, async () => {
@@ -229,6 +247,7 @@ export function makeProposalApplyMethods(cfg) {
       if (state === 'open' && blockedText) notes.push(blockedText);
       if (state === 'open' && !st.blocked && st.stale) notes.push(t(v.staleKey));
       if (st.removed) notes.push(t(v.removedKey));
+      if (v.hidden && state === 'applied' && this[v.hidden.is](p, msg)) notes.push(t(v.hidden.key));
       const canShow = !!(v.show && state === 'applied' && this[v.show.can](p, msg));
       return {
         state,

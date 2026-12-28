@@ -11,10 +11,11 @@
 //        x-modelable="value" x-model="$store.sprint.mode"
 //        x-effect="options = [{ value: 'time', label: $app.t('sprint.mode.time') }, …]"></div>
 //
-// Optionen `[{ value, label, tip?, disabled?, icon? }]`:
+// Optionen `[{ value, label, tip?, disabled?, icon?, cls? }]`:
 //   tip       Tooltip (`data-tip`) des Segments.
 //   disabled  true → gedimmt, nicht wählbar; bleibt sichtbar (Reihe springt nicht).
 //   icon      Sprite-Id → Nur-Icon-Segment; `label` wird a11y-Name + Tooltip.
+//   cls       zusätzliche Klasse nur dieses Segments (Stufen-Ton `stage--<stufe>`).
 //
 // Config:
 //   label       Funktion/String → aria-label der Gruppe (sonst `aria-labelledby`
@@ -28,6 +29,8 @@
 //
 // Tastatur (WAI-ARIA Radio Group): nur das aktive Segment ist im Tab-Fluss,
 // Pfeil links/rechts wählt das vorige/nächste freie Segment.
+
+import { hasCommandModifier } from './utils/keys.js';
 
 export function segToggleData(cfg = {}) {
   return {
@@ -56,6 +59,7 @@ export function segToggleData(cfg = {}) {
     },
 
     _move(ev, step) {
+      if (hasCommandModifier(ev)) return;
       const enabled = this.options.filter(o => o.disabled !== true);
       if (!enabled.length) return;
       ev.preventDefault();
@@ -77,7 +81,7 @@ export function segToggleData(cfg = {}) {
       const template = [
         '<template x-for="opt in options" :key="String(opt.value)">',
         `  <button type="button" role="radio"${cls}`,
-        '          :class="{ \'seg-toggle--active\': _is(opt.value) }"',
+        '          :class="[opt.cls || \'\', _is(opt.value) ? \'seg-toggle--active\' : \'\']"',
         '          :aria-checked="_is(opt.value) ? \'true\' : \'false\'"',
         '          :tabindex="_tabIndex(opt)" :disabled="opt.disabled === true"',
         '          :data-tip="opt.tip || (opt.icon ? opt.label : null)"',

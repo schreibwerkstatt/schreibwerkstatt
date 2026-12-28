@@ -16,6 +16,9 @@ import { fetchJson } from '../../utils.js';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
+// Records, deren `id` eine Beziehung ist (book/plot/relations.js).
+const REL_KINDS = ['create-relation', 'relation-fields', 'delete-relation'];
+
 export const beatRestoreMethods = {
   // Snapshot eines Board-Beats VOR dem Löschen (Plain-Objekte, keine Referenzen).
   _beatDeleteSnapshot(beat) {
@@ -48,8 +51,13 @@ export const beatRestoreMethods = {
         rec.id = b(rec.id);
       } else if (rec.kind === 'beat-fields-batch') {
         for (const it of rec.items || []) it.id = b(it.id);
-      } else if (rec.kind === 'create-relation' && relMap.has(rec.id)) {
-        rec.id = relMap.get(rec.id);
+      } else if (REL_KINDS.includes(rec.kind)) {
+        if (relMap.has(rec.id)) rec.id = relMap.get(rec.id);
+        for (const f of [rec.before, rec.after, rec.snapshot]) {
+          if (!f) continue;
+          f.from_beat_id = b(f.from_beat_id);
+          f.to_beat_id = b(f.to_beat_id);
+        }
       }
       if (rec.kind === 'delete-beat' && rec.snapshot) {
         for (const r of rec.snapshot.relations || []) {

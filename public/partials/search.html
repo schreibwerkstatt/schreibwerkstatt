@@ -8,11 +8,10 @@
   </div>
 
   <div class="search-mode-row" x-show="semanticAvailable">
-    <div class="tabs" role="group" :aria-label="$app.t('search.title')">
-      <button :aria-pressed="mode === 'fts'" type="button" class="tabs-btn" :class="{ 'tabs-btn--active': mode === 'fts' }"
-        @click="setMode('fts')" x-text="$app.t('search.mode.fts')"></button>
-      <button :aria-pressed="mode === 'semantic'" type="button" class="tabs-btn" :class="{ 'tabs-btn--active': mode === 'semantic' }"
-        @click="setMode('semantic')" x-text="$app.t('search.mode.semantic')"></button>
+    <div class="tabs" :aria-label="$app.t('search.title')"
+         x-tab-row.filter="{ value: mode, set: v => setMode(v) }">
+      <button type="button" class="tabs-btn" data-tab="fts" x-text="$app.t('search.mode.fts')"></button>
+      <button type="button" class="tabs-btn" data-tab="semantic" x-text="$app.t('search.mode.semantic')"></button>
     </div>
     <span class="search-enh-flag muted-msg muted-msg--sm" x-show="mode === 'semantic' && semanticEnhancedLabel"
           x-text="semanticEnhancedLabel"></span>

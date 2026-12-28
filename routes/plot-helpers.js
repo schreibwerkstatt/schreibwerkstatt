@@ -92,7 +92,7 @@ function _validChapterId(bookId, chapterId) {
   return resolveChapterBookId(chapterId) === bookId ? parseInt(chapterId, 10) : null;
 }
 
-// Spannungswert (1–5) für den Spannungsbogen. undefined = ungültig (→ 400
+// Spannungswert (1–5) am Beat. undefined = ungültig (→ 400
 // INVALID_INTENSITAET), null = leeren. Ganzzahl oder Ziffern-String, sonst nichts.
 function _parseIntensitaet(raw) {
   if (raw === null || raw === '') return null;
@@ -121,7 +121,9 @@ function _withAnchor(beat, occ) {
   return {
     ...beat, occ_count: e ? e.count : 0, occ_top: e ? e.top : [],
     occ_hidden: e?.hidden || [], occ_hidden_count: e?.hiddenCount || 0,
-    occ_best_rerank: e ? e.bestRerank : null, zeit_key: timeKeyOf(beat.zeit),
+    occ_best_rerank: e ? e.bestRerank : null,
+    // KI-Prüfung am Volltext («Plan gegen Text»): Ergebnis, solange sie gilt, und die Zeile selbst.
+    occ_geprueft: e?.geprueft || null, abgleich: e?.abgleich || null, zeit_key: timeKeyOf(beat.zeit),
   };
 }
 

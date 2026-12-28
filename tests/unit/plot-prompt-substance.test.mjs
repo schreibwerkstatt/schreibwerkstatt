@@ -98,17 +98,32 @@ test('Spannungsverlauf: je Lane über die Akte, verworfene ausgenommen, fehlende
   const beats = [
     { id: 1, act_id: 1, titel: 'a', status: 'geplant', intensitaet: 2 },
     { id: 2, act_id: 1, titel: 'b', status: 'geplant', intensitaet: null },
-    { id: 3, act_id: 2, titel: 'c', status: 'geplant', intensitaet: 5 },
-    { id: 4, act_id: 2, titel: 'd', status: 'geplant', intensitaet: 1, verworfen: 1 },
+    { id: 3, act_id: 1, titel: 'c', status: 'geplant', intensitaet: 3 },
+    { id: 4, act_id: 2, titel: 'd', status: 'geplant', intensitaet: 5 },
+    { id: 5, act_id: 2, titel: 'e', status: 'geplant', intensitaet: 4 },
+    { id: 6, act_id: 2, titel: 'f', status: 'geplant', intensitaet: 1, verworfen: 1 },
   ];
   const out = cons(acts, beats);
   assert.ok(out.includes('SPANNUNGSVERLAUF'));
-  assert.ok(out.includes('- Board: «A1» [2, –] → «A2» [5]'));
+  assert.ok(out.includes('- Board: «A1» [2, –, 3] → «A2» [5, 4]'));
   assert.ok(/Spannungsbogen:/.test(out));
   assert.ok(/KEIN Mangel/.test(out), 'fehlende Intensität ist kein Mangel');
-  const ohne = cons(acts, beats.map(b => ({ ...b, intensitaet: null })));
-  assert.ok(!ohne.includes('SPANNUNGSVERLAUF'));
-  assert.ok(!/Spannungsbogen:/.test(ohne));
+});
+
+test('Spannungsverlauf: einzelne Werte lösen keine Bogen-Prüfung aus', () => {
+  const acts = [{ id: 1, name: 'A1' }];
+  const mk = (n, werte, thread_id = null, ab = 0) => Array.from({ length: n }, (_, i) => (
+    { id: ab + i + 1, act_id: 1, thread_id, titel: `b${ab + i}`, status: 'geplant', intensitaet: i < werte ? 5 : null }));
+  for (const [n, werte, erwartet] of [[3, 3, false], [106, 3, false], [9, 4, false], [8, 4, true], [4, 0, false]]) {
+    const out = cons(acts, mk(n, werte));
+    assert.equal(out.includes('SPANNUNGSVERLAUF'), erwartet, `${werte} von ${n} Beats bewertet`);
+    assert.equal(/Spannungsbogen:/.test(out), erwartet);
+  }
+  // Je Lane: ein voll bewerteter Strang wird geprüft, ein kaum bewerteter daneben fehlt.
+  const threads = [{ id: 7, name: 'Mara' }, { id: 8, name: 'Luca' }];
+  const out = cons(acts, [...mk(4, 4, 7), ...mk(10, 1, 8, 20)], {}, { threads });
+  assert.ok(out.includes('- Strang «Mara»: «A1» [5, 5, 5, 5]'));
+  assert.ok(!out.includes('- Strang «Luca»: «A1» ['));
 });
 
 test('Kürzungen: (N von M gezeigt) + Regel, Fehlendes nicht als Mangel zu werten', () => {

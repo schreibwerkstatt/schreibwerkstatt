@@ -13,25 +13,11 @@
       <span class="card-title" x-text="$app.t('buchlandkarte.title')"></span>
     </div>
     <div class="card-actions">
-      <div class="tabs" role="tablist">
-        <button type="button" class="tabs-btn" role="tab" id="buchlandkarte-tab-map"
-                aria-controls="buchlandkarte-panel-map"
-                :class="{ 'tabs-btn--active': $app.buchlandkarteTab === 'map' }"
-                :aria-selected="$app.buchlandkarteTab === 'map' ? 'true' : 'false'"
-                @click="$app.buchlandkarteTab = 'map'"
-                x-text="$app.t('buchlandkarte.tab.map')"></button>
-        <button type="button" class="tabs-btn" role="tab" id="buchlandkarte-tab-matrix"
-                aria-controls="buchlandkarte-panel-map"
-                :class="{ 'tabs-btn--active': $app.buchlandkarteTab === 'matrix' }"
-                :aria-selected="$app.buchlandkarteTab === 'matrix' ? 'true' : 'false'"
-                @click="$app.buchlandkarteTab = 'matrix'"
-                x-text="$app.t('buchlandkarte.tab.matrix')"></button>
-        <button type="button" class="tabs-btn" role="tab" id="buchlandkarte-tab-redundanz"
-                aria-controls="buchlandkarte-panel-redundanz"
-                :class="{ 'tabs-btn--active': $app.buchlandkarteTab === 'redundanz' }"
-                :aria-selected="$app.buchlandkarteTab === 'redundanz' ? 'true' : 'false'"
-                @click="$app.buchlandkarteTab = 'redundanz'"
-                x-text="$app.t('buchlandkarte.tab.redundanz')"></button>
+      <div class="tabs" :aria-label="$app.t('buchlandkarte.title')"
+           x-tab-row="{ value: $app.buchlandkarteTab, set: v => $app.buchlandkarteTab = v }">
+        <button type="button" class="tabs-btn" data-tab="map" id="buchlandkarte-tab-map" aria-controls="buchlandkarte-panel-map" x-text="$app.t('buchlandkarte.tab.map')"></button>
+        <button type="button" class="tabs-btn" data-tab="matrix" id="buchlandkarte-tab-matrix" aria-controls="buchlandkarte-panel-map" x-text="$app.t('buchlandkarte.tab.matrix')"></button>
+        <button type="button" class="tabs-btn" data-tab="redundanz" id="buchlandkarte-tab-redundanz" aria-controls="buchlandkarte-panel-redundanz" x-text="$app.t('buchlandkarte.tab.redundanz')"></button>
       </div>
     </div>
   </div>

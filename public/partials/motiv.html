@@ -77,22 +77,15 @@
        (Konstellation / Verlaufsband / Befunde) ist die uebergeordnete Achse der
        Karte und waehlt aus, was darunter ueberhaupt steht — steht sie in
        derselben Zeile wie die Anlege-Felder, ist sie ein Knopf unter vielen. -->
-  <div class="tabs tabs--scrollable motiv-view-tabs" role="tablist" :aria-label="$app.t('motiv.view.label')">
-    <button type="button" class="tabs-btn" role="tab"
-            :class="{ 'tabs-btn--active': motivView === 'graph' }" :aria-selected="motivView === 'graph'"
-            @click="setMotivView('graph')" x-text="$app.t('motiv.view.graph')"></button>
-    <button type="button" class="tabs-btn" role="tab"
-            :class="{ 'tabs-btn--active': motivView === 'band' }" :aria-selected="motivView === 'band'"
-            @click="setMotivView('band')" x-text="$app.t('motiv.view.band')"></button>
-    <button type="button" class="tabs-btn" role="tab"
-            :class="{ 'tabs-btn--active': motivView === 'checks' }" :aria-selected="motivView === 'checks'"
-            @click="setMotivView('checks')">
+  <div class="tabs tabs--scrollable motiv-view-tabs" :aria-label="$app.t('motiv.view.label')"
+       x-tab-row="{ value: motivView, set: v => setMotivView(v) }">
+    <button type="button" class="tabs-btn" data-tab="graph" x-text="$app.t('motiv.view.graph')"></button>
+    <button type="button" class="tabs-btn" data-tab="band" x-text="$app.t('motiv.view.band')"></button>
+    <button type="button" class="tabs-btn" data-tab="checks">
       <span x-text="$app.t('motiv.view.checks')"></span>
       <span class="count-badge tabs-btn-count" x-show="checks.length" x-text="checks.length"></span>
     </button>
-    <button type="button" class="tabs-btn" role="tab"
-            :class="{ 'tabs-btn--active': motivView === 'outline' }" :aria-selected="motivView === 'outline'"
-            @click="setMotivView('outline')" x-text="$app.t('motiv.view.outline')"></button>
+    <button type="button" class="tabs-btn" data-tab="outline" x-text="$app.t('motiv.view.outline')"></button>
   </div>
 
   <!-- Anlege-Leiste: Thema und Motiv anlegen (beide Formen in EINER Zeile). -->
@@ -142,9 +135,16 @@
     </button>
   </div>
 
+  <!-- Verbinden läuft («Verbinden mit …» im Motiv-Menü): was jetzt zu tun ist, mit Ausstieg -->
+  <div class="status-banner status-banner--info motiv-link-mode" role="status" x-show="motifLinkSource()" x-cloak
+       @keydown.escape.window="cancelMotifLink()">
+    <span x-text="$app.t('motiv.graph.pickTarget', { name: motifLinkSource()?.name || '' })"></span>
+    <button type="button" class="btn-compact btn-compact--ghost" data-hotkey="cancel" @click="cancelMotifLink()" x-text="$app.t('common.cancel')"></button>
+  </div>
+
   <div class="motiv-layout" x-show="motivView === 'graph'" :style="motivPanelVars()">
     <!-- Konstellations-Graph -->
-    <div id="motiv-graph" class="motiv-graph-container" role="img" :aria-label="$app.t('motiv.graph.ariaLabel')" x-long-press></div>
+    <div id="motiv-graph" class="motiv-graph-container" :class="{ 'is-linking': motifLinkSource() }" role="img" :aria-label="$app.t('motiv.graph.ariaLabel')" x-long-press></div>
     <!-- Minimale Steuerelemente am Graphen (wie in der Figuren-Karte): Zoom und
          Einpassen. Als Auflage in der Ecke der Zeichenflaeche statt als eigene
          Zeile — `.motiv-layout` ist ein Zwei-Spalten-Grid, ein drittes Kind

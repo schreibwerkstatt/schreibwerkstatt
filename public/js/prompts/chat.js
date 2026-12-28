@@ -18,7 +18,7 @@ import { buildPageChatZeitstrahlLines, buildPageChatKontinuitaetLines, buildPage
 export { buildWeltfaktenBlock, WELTFAKTEN_BLOCK_DEFAULT_MAX_CHARS } from './weltfakten-block.js';
 import { buildFigurenBlock } from './figuren-block.js';
 import { buildNachbarVerlaufLines } from './handlungsverlauf.js';
-import { toolBudgetRule, finalAnswerRule, toolDisciplineRule } from './chat-tool-rules.js';
+import { toolBudgetRule, finalAnswerRule, shortFactAnswerRule, toolDisciplineRule } from './chat-tool-rules.js';
 export { buildFigurenBlock, FIGUREN_BLOCK_DEFAULT_MAX_CHARS } from './figuren-block.js';
 
 /**
@@ -366,6 +366,7 @@ export function buildBookChatAgentSystemPrompt(bookName, figuren, review, system
 
   parts.push(
     finalAnswerRule(),
+    shortFactAnswerRule(),
     ...roundNoteRule(),
     ...completenessRule(),
     ...chatAnredeRule(),
@@ -398,6 +399,7 @@ export function buildBookChatSystemPrompt(bookName, relevantPages, figuren, revi
   const stable = [
     systemOverride ?? SYSTEM_BOOK_CHAT,
     ...chatAnredeRule(),
+    shortFactAnswerRule(),
     '',
     `Buch: «${bookName}»`,
   ];

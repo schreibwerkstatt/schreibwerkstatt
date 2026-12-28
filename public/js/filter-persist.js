@@ -11,6 +11,8 @@
 //     defaults — Default je Feld; zugleich SSoT der Feldliste. Nur genannte
 //                Keys werden gespeichert, restauriert und zurueckgesetzt — ein
 //                Feld, das hier fehlt, ist stillschweigend nicht persistent.
+//     usageSkip — Felder, die das Nutzungs-Event `filter.use` nicht zählt
+//                (filter-usage.js).
 //
 // Host ist `Alpine.store('catalogUi')` fuer die Katalog-Karten (Figuren, Orte,
 // Szenen, Songs, Ereignisse, Kontinuitaet) und die Karten-Komponente selbst fuer
@@ -34,6 +36,7 @@
 // Klick auf «Recherche» zeigte weiter nur die Einträge eines Abschnitts.
 
 import { getFilters, setFilters } from './local-prefs.js';
+import { meterFilterUsage, syncFilterUsage } from './filter-usage.js';
 
 // Scope → { spec, host, email, bookId, flag } (von watchFilterScopes registriert;
 // `flag` = Show-Flag der Karte, der die Leiste gehört) und Scope → Signatur des
@@ -83,13 +86,14 @@ export function applyFilterScope(host, spec, saved) {
 }
 
 export function resetFilterScopes(host, specs) {
-  for (const spec of specs || []) { _jumpMarks.delete(spec.scope); applyFilterScope(host, spec, null); }
+  for (const spec of specs || []) { _jumpMarks.delete(spec.scope); applyFilterScope(host, spec, null); syncFilterUsage(spec.scope); }
 }
 
 export function restoreFilterScopes(host, specs, email, bookId) {
   for (const spec of specs || []) {
     _jumpMarks.delete(spec.scope);
     applyFilterScope(host, spec, bookId ? getFilters(email, bookId, spec.scope) : null);
+    syncFilterUsage(spec.scope);
   }
 }
 
@@ -110,6 +114,7 @@ export function markJumpFilter(scope, host) {
   const reg = _scopes.get(scope);
   if (!reg || !host) return;
   _jumpMarks.set(scope, _sig(host, reg.spec));
+  syncFilterUsage(scope);
 }
 
 // Karte geschlossen oder erneut angeklickt: steht in einer ihrer Leisten noch
@@ -122,6 +127,7 @@ export function dropJumpFiltersOf(flag) {
     _jumpMarks.delete(scope);
     const bookId = reg.bookId();
     applyFilterScope(_hostOf(reg.host), reg.spec, bookId ? getFilters(reg.email(), bookId, scope) : null);
+    syncFilterUsage(scope);
     dropped = true;
   }
   return dropped;
@@ -135,7 +141,8 @@ export function dropJumpFiltersOf(flag) {
 export function watchFilterScopes(ctx, host, specs, { email, bookId, flag = null }) {
   for (const spec of specs || []) {
     _scopes.set(spec.scope, { spec, host, email, bookId, flag: spec.flag || flag });
-    const save = () => persistFilterScope(_hostOf(host), spec, email(), bookId());
+    const noteUsage = meterFilterUsage(host, spec, flag);
+    const save = () => { persistFilterScope(_hostOf(host), spec, email(), bookId()); noteUsage(); };
     if (spec.key) {
       const get = () => (typeof host === 'function' ? host() : host)[spec.key];
       ctx.$watch(get, save);

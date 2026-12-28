@@ -1,0 +1,77 @@
+<!-- Plot-Werkstatt, «Plan gegen Text»: Fortschritt + Liste der Beats, die der Text anders
+     erzählt als geplant (book/plot/abgleich.js, Job plot-abgleich). Nested-Partial von
+     plot.html. Beobachtungen ohne Schweregrad; der Autor hakt ab, was so bleiben soll. -->
+<div x-job-progress="{ active: abgleichLoading, progress: abgleichProgress, status: abgleichStatus, cancel: () => cancelAbgleich() }"></div>
+
+<!-- Geplante Beats im Text suchen: eigener, kostenpflichtiger Lauf (Rückfrage). -->
+<div class="plot-abgleich-geplant" x-show="abgleichInfo().geplantOffen > 0" x-cloak>
+  <span x-text="$app.tn('plot.abgleich.geplant.open', abgleichInfo().geplantOffen)"></span>
+  <button type="button" class="btn-compact" :disabled="abgleichLoading" :data-tip="$app.t('plot.abgleich.geplant.runTip')"
+          @click="confirmRunAbgleich({ geplant: true })" x-text="$app.t('plot.abgleich.geplant.run')"></button>
+</div>
+
+<div x-show="abgleichInfo().geprueft > 0 || abgleichInfo().schonImText.length > 0" class="plot-fold plot-abgleich" x-cloak
+     x-data="collapsible(false)" x-modelable="open" x-model="abgleichOpen">
+  <button type="button" class="collapsible-toggle" x-bind="trigger">
+    <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
+    <span x-text="$app.t('plot.abgleich.title')"></span>
+    <span class="count-badge" x-show="abgleichInfo().befunde.length" x-text="abgleichInfo().befunde.length"></span>
+  </button>
+  <div x-bind="panel" x-cloak>
+    <div class="plot-abgleich-body">
+      <p class="card-hint">
+        <span x-show="abgleichInfo().geprueft" x-text="$app.tn('plot.abgleich.summary', abgleichInfo().geprueft, { passt: abgleichInfo().passt })"></span>
+        <span x-show="abgleichInfo().offen" x-text="$app.tn('plot.abgleich.open', abgleichInfo().offen)"></span>
+        <span x-show="abgleichInfo().befunde.length" x-text="$app.t('plot.abgleich.hint')"></span>
+      </p>
+      <ul class="plot-abgleich-list">
+        <template x-for="b in abgleichRows()" :key="b.id">
+          <li class="plot-abgleich-row" :class="{ 'plot-abgleich-row--gewollt': b.abgleich.gewollt }">
+            <div class="plot-abgleich-head">
+              <button type="button" class="entity-ref"
+                      x-entity-ref="{ type: 'beat', id: b.id, label: b.titel, onOpen: () => _revealBeat(b) }"></button>
+              <span class="badge badge-neutral" x-text="$app.t('plot.abgleich.ergebnis.' + (b.status === 'geplant' ? 'schonImText' : b.abgleich.ergebnis))"></span>
+              <span class="badge badge-warn" x-show="b.abgleich.veraltet" :data-tip="$app.t('plot.abgleich.staleTip')"
+                    x-text="$app.t('plot.abgleich.stale')"></span>
+              <button type="button" class="btn-compact plot-abgleich-action" :disabled="busy" x-show="b.status === 'geplant'"
+                      @click="promoteBeat(b)" x-text="$app.t('plot.anchor.promote.action')"></button>
+              <button type="button" class="btn-compact plot-abgleich-action" :disabled="busy" x-show="b.status !== 'geplant'"
+                      @click="setAbgleichGewollt(b, !b.abgleich.gewollt)"
+                      x-text="b.abgleich.gewollt ? $app.t('plot.abgleich.gewolltUndo') : $app.t('plot.abgleich.gewollt')"></button>
+            </div>
+            <p class="plot-abgleich-satz" x-text="abgleichHinweis(b)"></p>
+            <div class="plot-abgleich-beleg" x-show="b.abgleich.page_id">
+              <q x-show="b.abgleich.zitat" x-text="b.abgleich.zitat"></q>
+              <template x-if="b.abgleich.page_id">
+                <button type="button" class="entity-ref"
+                        x-entity-ref="{ type: 'seite', id: b.abgleich.page_id, name: b.abgleich.page_name, snippet: b.abgleich.zitat }"></button>
+              </template>
+            </div>
+          </li>
+        </template>
+      </ul>
+      <button type="button" class="text-link plot-abgleich-more" x-show="abgleichInfo().gewollt.length"
+              :aria-pressed="abgleichShowGewollt" @click="abgleichShowGewollt = !abgleichShowGewollt"
+              x-text="$app.tn('plot.abgleich.gewolltShow', abgleichInfo().gewollt.length)"></button>
+    </div>
+  </div>
+</div>
+
+<!-- Im Buch, aber ohne Beschreibung: der Vergleich findet dort nur das Ereignis, keine Abweichung. -->
+<div class="plot-fold plot-ohne-plan" x-show="abgleichInfo().ohnePlan.length > 0" x-cloak x-data="collapsible(false)">
+  <button type="button" class="collapsible-toggle" x-bind="trigger">
+    <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
+    <span x-text="$app.t('plot.abgleich.ohnePlan.title')"></span>
+    <span class="count-badge" x-text="abgleichInfo().ohnePlan.length"></span>
+  </button>
+  <div x-bind="panel" x-cloak>
+    <div class="plot-abgleich-body">
+      <p class="card-hint" x-text="$app.t('plot.abgleich.ohnePlan.hint')"></p>
+      <div class="entity-refs">
+        <template x-for="b in abgleichInfo().ohnePlan" :key="b.id">
+          <button type="button" class="entity-ref" x-entity-ref="{ type: 'beat', id: b.id, label: b.titel, onOpen: () => openBeatFromOutside(b) }"></button>
+        </template>
+      </div>
+    </div>
+  </div>
+</div>

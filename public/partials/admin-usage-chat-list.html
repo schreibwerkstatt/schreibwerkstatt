@@ -11,10 +11,10 @@
   <!-- @include admin-usage-user-filter -->
   <div class="admin-usage-filter-field" x-id="['fld']">
     <span :id="$id('fld')" x-text="$app.t('admin.usage.filter.feedback')"></span>
-    <div class="tabs" role="group" :aria-labelledby="$id('fld')">
+    <div class="tabs" :aria-labelledby="$id('fld')"
+         x-tab-row.filter="{ value: adminUsageChatFeedback, set: v => adminUsageChatFeedback = v }">
       <template x-for="o in [{ value: '', label: $app.t('admin.usage.filter.allFeedback') }, ...adminUsageFeedbackFilterOptions()]" :key="o.value">
-        <button type="button" class="tabs-btn" :class="{ 'tabs-btn--active': adminUsageChatFeedback === o.value }"
-                :aria-pressed="adminUsageChatFeedback === o.value" @click="adminUsageChatFeedback = o.value" x-text="o.label"></button>
+        <button type="button" class="tabs-btn" :data-tab="o.value" x-text="o.label"></button>
       </template>
     </div>
   </div>

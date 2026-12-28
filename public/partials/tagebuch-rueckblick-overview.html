@@ -4,12 +4,10 @@
        Zeitraum; was er zeigt, entscheidet der Hauptbereich. -->
   <div class="card card--tagebuchRueckblick rb-nav aside-split-aside" x-show="rbHasCalendar()" x-cloak>
     <div class="card-section-head">
-      <div class="tabs rb-history-tabs">
-        <button :aria-pressed="rbHistoryView === 'cal'" type="button" class="tabs-btn" :class="{ 'tabs-btn--active': rbHistoryView === 'cal' }"
-                @click="rbHistoryView = 'cal'" x-text="$app.t('rueckblick.viewCalendar')"></button>
-        <button :aria-pressed="rbHistoryView === 'list'" type="button" class="tabs-btn" :class="{ 'tabs-btn--active': rbHistoryView === 'list' }"
-                :disabled="!rueckblickHistory.length"
-                @click="rbHistoryView = 'list'" x-text="$app.t('rueckblick.viewList')"></button>
+      <div class="tabs rb-history-tabs" :aria-label="$app.t('rueckblick.viewLabel')"
+           x-tab-row="{ value: rbHistoryView, set: v => rbHistoryView = v }">
+        <button type="button" class="tabs-btn" data-tab="cal" x-text="$app.t('rueckblick.viewCalendar')"></button>
+        <button type="button" class="tabs-btn" data-tab="list" :disabled="!rueckblickHistory.length" x-text="$app.t('rueckblick.viewList')"></button>
       </div>
     </div>
 

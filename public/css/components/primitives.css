@@ -195,7 +195,7 @@
 }
 .collapsible-toggle:hover { color: var(--color-text); }
 /* Kein Press-Scale: `button:active { transform: scale(0.98) }` zieht bei einem
-   breiten Toggle (`.plot-tension-toggle`, `width: 100%`) die linke Kante um
+   breiten Toggle (`.plot-fold`, `width: 100%`) die linke Kante um
    ~1 % der Breite nach innen — der Chevron am Rand wandert unter dem Zeiger
    weg, mouseup landet ausserhalb des Buttons und der Click feuert nicht. */
 .collapsible-toggle:active { transform: none; }

@@ -103,13 +103,33 @@ test('Plot-Chat: Vorschläge einzeln übernehmen, Undo, Akt-Bezug blockiert bis 
   await applyBtn(2).click();
   await expect(page.locator(`${BOARD} .plot-column-title`, { hasText: 'Chat-Akt Neu' })).toBeVisible();
   await expect(applyBtn(1)).toBeEnabled();
-  // Sofort sichtbar auch gegen einen Filter, der den neuen Beat verbergen würde:
-  // die Übernahme räumt ihn ab (_revealBeat), statt den Beat unsichtbar anzulegen.
+  // Ein Filter, der den neuen Beat verbirgt, bleibt beim Übernehmen stehen; die
+  // Karte sagt es, und erst «Im Board zeigen» räumt ihn ab.
   await plotData(page, "d.plotFilters = { ...d.plotFilters, text: 'kein-treffer-xyz' };");
   await applyBtn(1).click();
   const newCol = page.locator(`${BOARD} .plot-column`, { has: page.locator('.plot-column-title', { hasText: 'Chat-Akt Neu' }) });
+  await expect(cards.nth(1).locator('.chat-vorschlag-label')).toHaveText('Übernommen');
+  await expect(cards.nth(1).locator('.chat-vorschlag-note')).toContainText('ausgeblendet');
+  expect(await plotData(page, 'return d.plotFilters.text;')).toBe('kein-treffer-xyz');
+  await cards.nth(1).getByRole('button', { name: 'Im Board zeigen' }).click();
   await expect(newCol.locator('.plot-beat', { hasText: 'Chat-Beat im neuen Akt' })).toBeVisible();
   expect(await plotData(page, 'return d.plotFilters.text;')).toBe('');
+  await expect(cards.nth(1).locator('.chat-vorschlag-note')).toHaveCount(0);
+
+  // Offener Entwurf: der echte Klick auf Übernehmen speichert ihn (zusammen mit
+  // click.outside genau einmal) und übernimmt danach.
+  const beatId = await plotData(page, "return d.beats.find(b => b.titel === 'Chat-Beat im neuen Akt').id;");
+  await plotData(page, `d.plotChatMessages = [...d.plotChatMessages, { id: 987655, role: 'assistant', content: 'Noch einer.', context_info: { mode: 'plot', proposals: [
+    { type: 'beat_create', ref: 1, act_id: a, thread_id: null, fields: { titel: 'Chat-Beat Zwei' }, labels: { act: 'x' } }] } }];`, actId);
+  await plotData(page, 'return d.startEditBeat(d.beats.find(b => b.id === a));', beatId);
+  await plotData(page, "d.beatDraft.beschreibung = 'Entwurf bleibt';");
+  let patches = 0;
+  page.on('request', (r) => { if (r.method() === 'PATCH' && r.url().endsWith(`/plot/beats/${beatId}`)) patches += 1; });
+  await applyBtn(3).click();
+  await expect(cards.nth(3).locator('.chat-vorschlag-label')).toHaveText('Übernommen');
+  await expect(page.locator(`${BOARD} .plot-beat`, { hasText: 'Chat-Beat Zwei' })).toBeVisible();
+  expect(await plotData(page, 'return d.beats.find(b => b.id === a).beschreibung;', beatId)).toBe('Entwurf bleibt');
+  expect(patches).toBe(1);
 
   // Persistiert: nach Board-Reload stehen Akt + Beat weiter da.
   await plotData(page, 'return d.loadBoard();');
@@ -238,5 +258,54 @@ test('Plot-Chat: Prüfpunkt als Idee — eigene Karte neben den Board-Vorschläg
   // Status über die Ideen-Route mit dem Index in derselben proposals-Liste.
   expect(patched.filter(b => b.action === 'applied').map(b => b.index)).toEqual([1]);
 
+  expect(guard.unmatched().map((f) => `[${f.channel}] ${f.text}`)).toEqual([]);
+});
+
+test('Plot-Chat: Idee mit neuem Beat verknüpfen und Frage an den Recherche-Chat übergeben', async ({ page }) => {
+  const guard = attachConsoleGuard(page);
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  await openPlot(page);
+  await addAct(page, 'Link-Akt');
+  const actId = await plotData(page, 'return d.acts.find(x => x.name === a).id;', 'Link-Akt');
+  const ideeId = await plotData(page, `return fetch('/ideen', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ book_id: Alpine.store('nav').selectedBookId, content: 'Brief taucht wieder auf' }) }).then(r => r.json()).then(i => i.id);`);
+  expect(ideeId).toBeTruthy();
+
+  await page.route('**/plot/chat-proposal', async (route) => {
+    const body = route.request().postDataJSON();
+    await route.fulfill({ json: { proposal: body.action === 'applied' ? { applied_at: new Date().toISOString(), applied_id: body.applied_id } : {} } });
+  });
+  await page.evaluate(() => {
+    window.__askEvents = [];
+    window.addEventListener('research-chat:ask', (e) => { window.__askEvents.push(e.detail); e.stopImmediatePropagation(); }, true);
+    window.Alpine.store('config').researchChatEnabled = true;
+  });
+  await page.locator('.card--plot .card-actions button[aria-pressed]:has(use[href="/icons.svg#message-square"])').click();
+  await page.waitForFunction(() => window.Alpine.$data(document.querySelector('.card--plot')).plotChatSessionId != null);
+  await plotData(page, `
+    d.plotChatMessages = [{ id: 987657, role: 'assistant', content: 'Der Brief trägt.', context_info: { mode: 'plot',
+      recherche_hinweis: true, recherche_frage: 'Wie lange lief ein Brief 1995?', proposals: [
+      { type: 'beat_create', ref: 1, act_id: a.act, thread_id: null, fields: { titel: 'Der Brief kommt an' }, labels: { act: 'Link-Akt' } },
+      { type: 'link_create', ref: 2, idee_id: a.idee, target_kind: 'beat', target_ref: 1, labels: { idee: 'Brief taucht wieder auf', target: 'Der Brief kommt an' } },
+    ] } }];`, { act: actId, idee: ideeId });
+
+  const cards = page.locator('#plot-chat-card .plot-chat-proposals .chat-vorschlag');
+  await expect(cards).toHaveCount(2);
+  await expect(cards.nth(1).locator('.chat-vorschlag-title')).toHaveText('Brief taucht wieder auf');
+  await expect(cards.nth(1).locator('.chat-vorschlag-meta')).toContainText('Der Brief kommt an');
+  const applyBtn = (i) => cards.nth(i).locator('.chat-vorschlag-btn').first();
+  await expect(applyBtn(1)).toBeDisabled();
+  await applyBtn(0).click();
+  await expect(applyBtn(1)).toBeEnabled();
+  await applyBtn(1).click();
+  await expect(cards.nth(1).locator('.chat-vorschlag-label')).toHaveText('Übernommen');
+  const beatId = await plotData(page, "return d.beats.find(b => b.titel === 'Der Brief kommt an').id;");
+  await expect.poll(() => plotData(page, 'return (d.ideaBacklinks?.[a] || []).length;', beatId)).toBe(1);
+
+  await page.locator('#plot-chat-card .book-chat-research-hint button').click();
+  expect(await page.evaluate(() => window.__askEvents)).toEqual([{ question: 'Wie lange lief ein Brief 1995?', bookId: Number(bookId) }]);
+
+  await plotData(page, "return fetch('/ideen/' + a, { method: 'DELETE' }).then(r => r.ok);", ideeId);
   expect(guard.unmatched().map((f) => `[${f.channel}] ${f.text}`)).toEqual([]);
 });

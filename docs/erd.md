@@ -1,6 +1,6 @@
 # ERD — schreibwerkstatt
 
-Stand: Schema-Version 422, 213 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
+Stand: Schema-Version 424, 215 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
 
 Quelle: Squashed-Schema-Snapshot in [db/squashed-schema.js](../db/squashed-schema.js) (regeneriert via `npm run squash:regen`) + [db/migrations.js](../db/migrations.js). Drift gegen die Legacy-Migration-Kette ist durch [tests/unit/squash-drift.test.mjs](../tests/unit/squash-drift.test.mjs) gegated. Mermaid-Diagramme — in VSCode mit „Markdown Preview Mermaid Support" (oder GitHub) direkt sichtbar.
 
@@ -148,6 +148,11 @@ erDiagram
   plot_beats ||--o{ plot_beat_draft_figures : has
   draft_figures ||--o{ plot_beat_draft_figures : "appears in beat"
   plot_beats ||--o{ plot_beat_relations : "causal/setup edge"
+  books ||--o{ plot_beat_abgleich     : has
+  plot_beats ||--o| plot_beat_abgleich : "plan vs. text"
+  pages ||--o{ plot_beat_abgleich     : "belegt in"
+  plot_beats ||--o{ plot_beat_abgleich_stellen : "hängt an"
+  pages ||--o{ plot_beat_abgleich_stellen : "geprüft in"
   draft_figures ||--o{ motif_draft_figures : "soll"
   books }o--o| book_categories       : "category_id"
   books ||--o| blog_connections      : "wp-link"
@@ -1551,7 +1556,7 @@ erDiagram
     TEXT    status       "geplant|im_buch — Idee vs. eingearbeitet"
     INTEGER verworfen    "0/1 — eigene Verwerfen-Achse (nicht im Status)"
     INTEGER chapter_id   FK "SET NULL — landet in Kapitel"
-    INTEGER intensitaet  "1-5, optional — Spannungsbogen"
+    INTEGER intensitaet  "1-5, optional — geplante Spannung"
     TEXT    zeit         "erzaehlte Zeit, Freitext (\"Sommer 1987\") — Jahr via yearFromString"
     INTEGER sort_order   "Reihenfolge in Zelle (Akt × Strang)"
     TEXT    created_at
@@ -1605,6 +1610,25 @@ erDiagram
     INTEGER hidden        "0|1, vom gelernten Gate verworfen: zählt nie als Beleg, im Popover/Detail korrigierbar"
     TEXT    created_at
   }
+  plot_beat_abgleich {
+    INTEGER beat_id     PK "FK plot_beats, CASCADE (eine Prüfung je Beat)"
+    INTEGER book_id     FK "CASCADE"
+    INTEGER page_id     FK "CASCADE, nullbar (nicht_gefunden)"
+    TEXT    ergebnis       "passt|abweichung|angedeutet|nicht_gefunden (CHECK)"
+    TEXT    satz           "geplant X, erzählt Y, nullbar"
+    TEXT    zitat          "wörtlich aus dem Abschnitt, nullbar"
+    INTEGER gewollt        "0|1, vom Autor abgenickt"
+    TEXT    beat_sig       "Titel + Beschreibung beim Prüfen"
+    TEXT    page_sig       "Abschnittstext beim Prüfen, nullbar"
+    TEXT    model
+    TEXT    geprueft_at    "Stand vor dem Lesen"
+    TEXT    created_at
+  }
+  plot_beat_abgleich_stellen {
+    INTEGER beat_id     PK "FK plot_beats, CASCADE"
+    INTEGER page_id     PK "FK pages, CASCADE (weiterer verglichener Abschnitt)"
+    TEXT    page_sig       "Abschnittstext beim Prüfen"
+  }
   plot_beat_relations {
     INTEGER id           PK
     INTEGER book_id      FK "CASCADE"
@@ -1643,6 +1667,11 @@ erDiagram
   plot_beats        ||--o{ plot_beat_occurrences      : "detected (ist)"
   pages             ||--o{ plot_beat_occurrences      : ist
   figure_scenes     ||--o{ plot_beat_occurrences      : ist
+  books             ||--o{ plot_beat_abgleich         : has
+  plot_beats        ||--o| plot_beat_abgleich         : "plan vs. text"
+  pages             ||--o{ plot_beat_abgleich         : "belegt in"
+  plot_beats        ||--o{ plot_beat_abgleich_stellen : "hängt an"
+  pages             ||--o{ plot_beat_abgleich_stellen : "geprüft in"
   books             ||--o{ plot_beat_relations        : has
   plot_beats        ||--o{ plot_beat_relations        : "from (causal/setup)"
   plot_beats        ||--o{ plot_beat_relations        : "to (causal/setup)"

@@ -3,11 +3,10 @@
      rueckblick-verlauf.js; Klick öffnet den Monat mit den Belegen. -->
 <div class="rb-verlauf" x-show="rbMainView === 'verlauf' && rbHasVerlauf()" x-cloak>
   <div class="filter-bar">
-    <div class="tabs">
+    <div class="tabs" :aria-label="$app.t('rueckblick.verlauf.facetLabel')"
+         x-tab-row.filter="{ value: rbVerlaufFacet, set: v => rbVerlaufFacet = v }">
       <template x-for="f in ['personen', 'orte', 'themen']" :key="f">
-        <button type="button" class="tabs-btn" :class="{ 'tabs-btn--active': rbVerlaufFacet === f }"
-                :aria-pressed="rbVerlaufFacet === f" @click="rbVerlaufFacet = f"
-                x-text="$app.t('rueckblick.verlauf.facet.' + f)"></button>
+        <button type="button" class="tabs-btn" :data-tab="f" x-text="$app.t('rueckblick.verlauf.facet.' + f)"></button>
       </template>
     </div>
     <span class="filter-search-wrap rb-history-search-wrap">
