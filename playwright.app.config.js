@@ -26,6 +26,9 @@
 // weiterhin genau einen Seed-Stand. `SMOKE_ENGINES=chromium` bootet nur den
 // Chromium-Server — Playwright startet sonst jeden webServer-Eintrag
 // unabhaengig vom --project-Filter.
+const fs = require('fs');
+const path = require('path');
+
 const SHARD = Number(process.env.SMOKE_SHARD) || 0;
 const ENGINES = (process.env.SMOKE_ENGINES || 'chromium,firefox').split(',');
 const SUFFIX = SHARD ? `-s${SHARD}` : '';
@@ -33,6 +36,21 @@ const DB = `./tests/.tmp/smoke${SUFFIX}.db`;
 const PORT = 8766 + SHARD * 2;
 const DB_FF = `./tests/.tmp/smoke-firefox${SUFFIX}.db`;
 const PORT_FF = 8767 + SHARD * 2;
+
+// Eigene Wegwerf-DB fuer den Testprozess selbst: Specs duerfen Server-Module laden
+// (word-review.spec.js → DOCX-Export → db/connection). Ohne das oeffnen sie die
+// geerbte DB_PATH, die sich in CI alle Shards teilen — eine frische DB gleichzeitig
+// auf WAL umzustellen scheitert sofort mit «database is locked» —, lokal die Dev-DB.
+// Je Prozess (Hauptprozess und Worker laden diese Datei beide); die Server bekommen
+// ihre DB unten im Befehl. Gate: tests/unit/app-spec-db-isolation.test.mjs.
+const TEST_DB = path.join(__dirname, 'tests', '.tmp', `pw-process-${process.pid}.db`);
+if (process.env.DB_PATH !== TEST_DB) {
+  fs.mkdirSync(path.dirname(TEST_DB), { recursive: true });
+  process.env.DB_PATH = TEST_DB;
+  process.on('exit', () => {
+    for (const s of ['', '-wal', '-shm', '.migration-lock']) fs.rmSync(TEST_DB + s, { force: true });
+  });
+}
 
 // `mkdir -p`: tests/.tmp/ ist gitignored und fehlt in jedem frischen Checkout (CI).
 const serve = (db, port) =>
