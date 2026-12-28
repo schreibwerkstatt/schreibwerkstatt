@@ -446,8 +446,8 @@ Nachtläufen solche Leerläufe, und ein ruhendes Konto sah in den Auswertungen a
 
 **Laufzeit** (gemessen, 900 Seiten / 2,6 Mio Zeichen HTML / 607k Token): ~1,4 s,
 ~100–130 MB Heap-Spitze. Der Speicher-Höhepunkt ist die unbeschnittene Bigramm-Map;
-Level 3+ bleiben durch Apriori klein. Zwischen den Phasen gibt der Job per
-`setImmediate` an den Event-Loop zurück (`onYield`) und prüft dort das Abort-Signal.
+Level 3+ bleiben durch Apriori klein. Der Scan rechnet als Aufgabe `analyzeLexicon` im
+Worker ([lib/worker-task.js](../lib/worker-task.js)); ein Abbruch beendet den Worker.
 
 ## Frontend
 

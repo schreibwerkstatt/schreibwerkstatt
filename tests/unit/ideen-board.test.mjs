@@ -312,8 +312,12 @@ test('Buch-Idee: ein Kapitel-Filter blendet sie aus und zaehlt sie als ausgeblen
   assert.equal(hiddenByFilter, 1);
 });
 
-const { compareIdeen, cellOrderAfterDrop, columnSortOf, nextColumnSort } =
+const { compareIdeen, IDEE_SORT_KEYS } =
   await import(path.join(ROOT, 'public', 'js', 'book', 'ideen-board', 'model.js'));
+const sortCore = await import(path.join(ROOT, 'public', 'js', 'cards', 'board-column-sort.js'));
+const { cellOrderAfterDrop } = sortCore;
+const columnSortOf = (map, col) => sortCore.columnSortOf(map, col, IDEE_SORT_KEYS);
+const nextColumnSort = (map, col, by) => sortCore.nextColumnSort(map, col, by, IDEE_SORT_KEYS);
 
 test('Sortierung: Default ist die urspruengliche Position — sort_order, nie einsortierte (0) oben, neueste zuerst', () => {
   const ideen = [

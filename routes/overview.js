@@ -42,6 +42,7 @@ const { localIsoDate } = require('../lib/local-date');
 const { esmSync } = require('../lib/esm-bridge');
 // Dieselbe Regel wie Filter und Streifen der Karte (Modul ohne DOM).
 const { submissionDueSummary } = esmSync('public/js/book/submissions.js');
+const { createPacer } = require('../lib/yield-loop');
 const logger = require('../logger');
 
 const router = express.Router();
@@ -79,16 +80,18 @@ const PARTS = [
   },
 ];
 
-router.get('/:book_id', (req, res) => {
+router.get('/:book_id', async (req, res) => {
   const ctx = { bookId: req.bookId, email: sessionEmail(req), role: req.bookRole };
   const skip = new Set(String(req.query.skip || '').split(',').filter(Boolean));
   const parts = {};
-  // Dauer je Teil: alle Teile laufen synchron in diesem Request — die Log-Zeile
-  // zeigt bei grossen Büchern, welcher bremst.
+  // Dauer je Teil: jeder Teil läuft synchron, dazwischen kommen andere Requests
+  // dran — die Log-Zeile zeigt bei grossen Büchern, welcher bremst.
+  const pace = createPacer();
   const timings = [];
   const t0 = performance.now();
   for (const part of PARTS) {
     if (skip.has(part.key)) continue;
+    await pace();
     if (!hasMinRole(ctx.role, part.minRole)) { parts[part.key] = { forbidden: true }; continue; }
     const start = performance.now();
     try {

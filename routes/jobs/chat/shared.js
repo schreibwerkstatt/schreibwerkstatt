@@ -26,7 +26,7 @@ const {
 // verdoppelte den Leerraum. Eine Leerzeile im `ersatz` ist gewollt (Absatz-
 // teilung, public/js/utils/html-replace-rich.js) — Zeilenenden vereinheitlicht,
 // mehr als eine Leerzeile auf eine gekürzt. `typ` nur aus dem Enum, sonst weg.
-const VORSCHLAG_TYPEN = new Set(['korrektur', 'stil']);
+const VORSCHLAG_TYPEN = new Set(['korrektur', 'stil', 'ergaenzung']);
 function _sanitizeVorschlaege(arr) {
   if (!Array.isArray(arr)) return [];
   const out = [];
@@ -232,6 +232,15 @@ function retriedQuestionContext(raw) {
   return Object.keys(ci).length ? ci : null;
 }
 
+// Kontext der offenen Frage am Ende der Session (ein Nachtrag hat ihren Lauf abgelöst).
+// Kam die Antwort noch vor dem Abbruch, ist nichts offen → null.
+function _openQuestionContext(sessionId) {
+  const last = db.prepare(
+    'SELECT role, context_info FROM chat_messages WHERE session_id = ? ORDER BY created_at DESC, id DESC LIMIT 1',
+  ).get(sessionId);
+  return last?.role === 'user' ? retriedQuestionContext(last.context_info) : null;
+}
+
 // Nachtrag während eines Laufs (`nachtrag: true`, alle fünf Chats): der laufende
 // Job derselben Session wird abgebrochen, und erst wenn er wirklich beendet ist,
 // startet der neue — sonst könnte die späte Antwort des alten Laufs nach der neuen
@@ -354,11 +363,12 @@ async function _handleChatPost(req, res, { jobType, kind, labelFn, runFn, prefli
   // `contextFn` prueft ihn gegen das Buch der Session und liefert das, was an der
   // User-Nachricht als context_info steht — der Job liest es von dort, statt die
   // Job-Signatur aller Chats zu erweitern. Ungueltiges faellt still weg.
+  // `replacedContext`: Kontext der Frage, deren Lauf dieser Nachtrag abgeloest hat.
   // Eine Wiederholung behält den Kontext, mit dem die Frage gestellt wurde —
   // nicht den, den der Chip inzwischen zeigt.
   const baseContext = replaced
     ? retriedQuestionContext(replaced.context_info)
-    : (contextFn ? contextFn(req, session) : null);
+    : (contextFn ? contextFn(req, session, { replacedContext: replacedRun ? _openQuestionContext(session.id) : null }) : null);
   // `supersedes` (alle Chats; heute sendet es der Buch-Chat bei «Frage erneut
   // stellen» nach einem Deckel-Abbruch): ID einer Antwort dieser Session, deren
   // Runde der Modell-Verlauf ab jetzt auslässt (shared/queries.js#buildChatMessageHistory).

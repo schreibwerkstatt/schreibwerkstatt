@@ -73,6 +73,7 @@
 .komplett-tok-tps {
   display: inline-block;
   min-width: 11ch;
+  margin-left: var(--space-xs);
 }
 .komplett-phase-list {
   list-style: none;

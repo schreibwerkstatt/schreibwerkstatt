@@ -109,7 +109,7 @@ async function runSubmissionPackageJob(jobId, { bookId, submissionId, userEmail,
         profileName = cfg.profileName;
         const lp = item === 'leseprobe' ? (sub.leseprobe || DEFAULT_LESEPROBE) : null;
         const { buffer, bundle } = await renderBookDocx({
-          scope: 'book', entityId: bookId, config: cfg.config, userEmail, snapshotId, leseprobe: lp,
+          scope: 'book', entityId: bookId, config: cfg.config, userEmail, snapshotId, leseprobe: lp, signal: ctrl?.signal || null,
         });
         if (lp) leseprobe = { ...lp, default: !sub.leseprobe, pages: bundle.leseprobe?.pages ?? null, chars: bundle.leseprobe?.chars ?? null };
         add(item, item, buffer);

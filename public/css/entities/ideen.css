@@ -33,13 +33,19 @@
 .ideen-loading,
 .ideen-section { margin-top: var(--space-md); }
 .idee-item {
+  /* Breite der Knopfgruppe rechts oben (.idee-menu, .icon-btn--ghost = 28px). */
+  --idee-menu-w: 28px;
   position: relative;
   border: var(--border-thin) solid var(--color-border);
   background: var(--color-bg);
-  padding: var(--space-10) 38px var(--space-10) var(--space-md);
+  padding: var(--space-10) calc(var(--idee-menu-w) + var(--space-10)) var(--space-10) var(--space-md);
   margin-bottom: var(--space-6);
   border-radius: var(--radius-none);
 }
+/* Offene Zeile: Haken + ⋯ nebeneinander. Der Platz bleibt auch im Ruhezustand
+   frei (hover-reveal): die Knopffläche ist durchscheinend, über Text wären
+   Haken und Wörter unlesbar. */
+.idee-item:has(.idee-done-btn) { --idee-menu-w: calc(2 * 28px + var(--space-3)); }
 .idee-item--erledigt { opacity: var(--opacity-disabled); }
 .idee-item--erledigt .idee-content { text-decoration: line-through; }
 /* Im Bearbeiten (ideen-edit.html) voll deckend: ein gedimmtes Feld sähe gesperrt aus. */

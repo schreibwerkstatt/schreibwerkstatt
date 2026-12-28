@@ -19,15 +19,14 @@ const {
   createJob, enqueueJob, findActiveJobId, jsonBody, startBookJob, jobAbortSignal } = require('./shared');
 const contentStore = require('../../lib/content-store');
 const lexiconDb = require('../../db/lexicon');
-const { analyzeBook, LEXICON_VERSION, MATTR_WINDOW } = require('../../lib/lexicon');
-const { findDialogRanges, buildFigureNamePatterns } = require('../../lib/page-index');
+const { LEXICON_VERSION, MATTR_WINDOW } = require('../../lib/lexicon');
 // Signatur + Eingaben teilen Job, Cron und Lesepfad (GET /lexicon → `outdated`).
 const {
   computeContentSig, computeInputSig, scanInputs, isUnchanged,
 } = require('../../lib/lexicon-scan-inputs');
 const logger = require('../../logger');
 const { throwIfAborted } = require('../../lib/abort.js');
-const { setImmediate: yieldToLoop } = require('timers/promises');
+const { runTask } = require('../../lib/worker-task');
 
 const lexiconScanRouter = express.Router();
 
@@ -103,20 +102,11 @@ async function runLexiconScanJob(jobId, bookId, userEmail, opts = {}) {
     }
 
     updateJob(jobId, { statusText: 'job.phase.lexiconMeasure' });
-    const reference = lexiconDb.loadReferenceCorpus(bookId, LEXICON_VERSION, language);
-    const result = await analyzeBook(pages, {
-      language,
-      nameStopwords: names.stopwords,
-      reference,
-      idiolect: {
-        figures: names.figures,
-        deps: { findDialogRanges, buildFigureNamePatterns },
-      },
-      onYield: async () => {
-        _checkAbort(signal);
-        await yieldToLoop();
-      },
-    });
+    // Neben dem Server (lib/worker-task/tasks.js#analyzeLexicon): Zählung und
+    // Wendungen eines grossen Buchs sind mehrere Sekunden am Stück.
+    const { reference, ...result } = await runTask('analyzeLexicon', [pages, {
+      bookId, language, nameStopwords: names.stopwords, figures: names.figures,
+    }], { signal });
     _checkAbort(signal);
 
     result.stats.content_sig = sig;

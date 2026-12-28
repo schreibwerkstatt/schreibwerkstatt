@@ -31,6 +31,7 @@ const RECHERCHE_FILTER_SCOPES = [
   { scope: 'recherche', defaults: {
     filterKind: '', filterTag: '', filterLinked: '', filterLinkedKind: '',
     filterLinkedTargetId: '', filterText: '', sortBy: 'updated', showArchived: false,
+    hideEingearbeitet: false, hideVerworfen: false, columnSort: {},
   }, usageSkip: ['filterLinkedKind', 'filterLinkedTargetId'] },
 ];
 
@@ -103,6 +104,12 @@ export function registerRechercheCard() {
     filterText: '',
     sortBy: 'updated',
     showArchived: false,
+    // Erledigte Stufen in der Liste ausblenden (board.js#listItems).
+    hideEingearbeitet: false,
+    hideVerworfen: false,
+    // Reihenfolge je Status-Spalte: Map Stufe → { by, dir } (board-column-sort.js);
+    // ohne Eintrag die per Drag gespeicherte Position. Immer als NEUES Objekt.
+    columnSort: {},
 
     // Aktionsmenü eines Fundstücks (action-menu.js), Ziel = { ctx, id }.
     ...actionMenuState(),
@@ -250,6 +257,9 @@ export function registerRechercheCard() {
         if (v === 'status') this._closeDetailForBoard();
         this._ensureStatusBoard();
       });
+
+      // Ziehen INNERHALB einer Spalte nur, solange sie in ihrer eigenen Position steht.
+      this.$watch(() => this.columnSort, () => this._applyManualSortOption());
 
       // Cmd/Ctrl+Z · Cmd/Ctrl+Shift+Z · Ctrl+Y (Guards in board-history-keys.js);
       // gesperrt, solange der Fokus im offenen Bearbeiten- oder Anlegen-Formular steht.

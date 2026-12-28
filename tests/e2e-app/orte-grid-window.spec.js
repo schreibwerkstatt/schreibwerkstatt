@@ -16,8 +16,8 @@ test('schauplatz-grid: Fenster, Sortierung über alle Zeilen, nachladen', async 
   const card = page.locator(CARD);
   await expect(card).toBeVisible();
 
-  // Schrittweite aus der Karte selbst (list-window.js#LIST_WINDOW_STEP).
-  const STEP = await page.evaluate(() => Alpine.$data(document.querySelector('.card--orte')).listWindowStep);
+  // Schrittweite der Tabelle (sortable-table.js), nicht die der Listenansicht.
+  const STEP = await page.evaluate(async () => (await import('/js/list-window.js')).LIST_WINDOW_STEP);
   const N = STEP + 50;
   await page.evaluate((n) => {
     const pad = (i) => String(i).padStart(3, '0');

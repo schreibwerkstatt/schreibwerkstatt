@@ -18,18 +18,18 @@
 const express = require('express');
 const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError,
-  createJob, enqueueJob, findActiveJobId, isJobActive, throwIfCancelled,
+  createJob, enqueueJob, findActiveJobId, isJobActive, throwIfCancelled, jobAbortSignal,
 } = require('./shared');
 const contentStore = require('../../lib/content-store');
-const { parseImportFile, extOf, SUPPORTED_EXTS } = require('../../lib/import-parsers/dispatch');
+const { extOf, SUPPORTED_EXTS } = require('../../lib/import-parsers/dispatch');
 const {
-  splitManuscript, countHeadings, parseHeadingMap, serializeHeadingMap,
+  parseHeadingMap, serializeHeadingMap,
 } = require('../../lib/import-parsers/manuscript-split');
 const { toIntId } = require('../../lib/validate');
 const { setContext } = require('../../lib/log-context');
 const { guardBook, sessionEmail } = require('../../lib/acl');
 const { createOwnedBook, discardImportedBook, bookNameError, BOOK_NAME_MAX } = require('../../lib/book-create');
-const { ZipLimitError } = require('../../lib/zip-limits');
+const { runTask } = require('../../lib/worker-task');
 const { ImportBufferStore, contentHash } = require('../../lib/import-buffers');
 const { makeImportRollback } = require('../../lib/import-rollback');
 const { makeImportAudit, warningKey } = require('../../lib/import-audit');
@@ -67,28 +67,29 @@ function _fallbackNames(bookId, userEmail) {
     : { untitledPage: 'Abschnitt', untitledChapter: 'Kapitel' };
 }
 
-async function _parseDocument(filename, buffer) {
+/** Datei lesen und gliedern: `{ parsed: { warnings }, split, headingCounts }`. */
+async function _parseDocument(filename, buffer, splitOpts, signal = null) {
   const ext = extOf(filename);
   if (!SUPPORTED_EXTS.has(ext)) {
     const err = i18nError('job.error.unsupportedDocument');
     err.error_code = 'UNSUPPORTED_EXT';
     throw err;
   }
-  let parsed;
+  let res;
   try {
-    parsed = await parseImportFile(filename, buffer);
+    res = await runTask('parseImport', [filename, buffer, splitOpts], { signal });
   } catch (e) {
     // Entpackt zu gross (DOCX/ODT sind ZIPs, lib/zip-limits.js): eigener Code
     // statt PARSE_FAILED, die i18n-Meldung steht schon im Fehler.
-    if (e instanceof ZipLimitError) e.error_code = 'DOCUMENT_TOO_LARGE';
+    if (e.name === 'ZipLimitError') e.error_code = 'DOCUMENT_TOO_LARGE';
     throw e;
   }
-  if (!parsed) {
+  if (!res) {
     const err = i18nError('job.error.unsupportedDocument');
     err.error_code = 'UNSUPPORTED_EXT';
     throw err;
   }
-  return parsed;
+  return res;
 }
 
 // Gliederung fuer die Vorschau: nur Namen + Zeichenzahl, kein HTML (der Body
@@ -123,13 +124,13 @@ async function runManuscriptImportJob(jobId, { userEmail, mode, bookName, bookId
     if (!entry) throw i18nError('job.error.importBufferMissing');
 
     updateJob(jobId, { progress: 8, statusText: 'job.manuscript-import.parsing' });
-    const parsed = await _parseDocument(entry.filename, entry.buffer);
+    const names = _fallbackNames(mode === 'merge' ? bookId : null, userEmail);
+    const { parsed, split } = await _parseDocument(entry.filename, entry.buffer,
+      { headingMap, keepHeadings, ...names }, jobAbortSignal(jobId));
     const docWarnings = parsed.warnings || [];
     for (const w of docWarnings) audit('warn', warningKey(w.code), w);
 
     updateJob(jobId, { progress: 20, statusText: 'job.manuscript-import.splitting' });
-    const names = _fallbackNames(mode === 'merge' ? bookId : null, userEmail);
-    const split = splitManuscript(parsed.html, { headingMap, keepHeadings, ...names });
     audit('info', 'importLog.mapping', { chapters: split.chapterCount, pages: split.pageCount });
     for (const w of split.warnings) audit('warn', warningKey(w.code), w);
     if (!split.pageCount) throw i18nError('job.error.noPagesFound');
@@ -305,15 +306,14 @@ router.post('/manuscript-import/preview', rawDocBody, async (req, res) => {
   if (previewInFlight.has(lockKey)) return res.status(429).json({ error_code: 'PREVIEW_PENDING' });
   previewInFlight.add(lockKey);
   try {
-    const parsed = await _parseDocument(guarded.filename, req.body);
-    const split = splitManuscript(parsed.html, {
+    const { parsed, split, headingCounts } = await _parseDocument(guarded.filename, req.body, {
       headingMap: guarded.headingMap,
       keepHeadings: guarded.keepHeadings,
       ..._fallbackNames(bookId, userEmail),
     });
     res.json({
       headingMap: serializeHeadingMap(guarded.headingMap),
-      headingCounts: countHeadings(parsed.html),
+      headingCounts,
       chapterCount: split.chapterCount,
       pageCount: split.pageCount,
       outline: _outline(split.nodes),

@@ -6,7 +6,7 @@ const { aclParamGuard } = require('../lib/acl');
 const { toIntId, qMarks } = require('../lib/validate');
 const contentStore = require('../lib/content-store');
 const { writePageIndex, writeFigureMentionsForPageAllUsers, loadBookFiguresForMentions } = require('../lib/page-index');
-const { PAGE_BATCH, computeStats, upsertPageStatsMany, styleIndexContext, pageTextForms, computePageStyle, reindexStaleStyle } = require('../lib/page-style-index');
+const { PAGE_BATCH, computeStats, upsertPageStats, styleIndexContext, pageTextForms, computePageStyle, reindexStaleStyle } = require('../lib/page-style-index');
 const { invalidateBookPageCache } = require('./jobs/chat');
 const { localIsoDate } = require('../lib/local-date');
 const searchIndex = require('../lib/search');
@@ -14,7 +14,7 @@ const { htmlToPlainText } = require('../lib/html-text');
 const { stampLexiconHistory } = require('../db/lexicon');
 const { MATTR_WINDOW } = require('../lib/lexicon/measures');
 const { listChaptersForBook, listPageNamesForBook } = require('../db/content-names');
-const { setImmediate: yieldToLoop } = require('timers/promises');
+const { createPacer, pacedWrites } = require('../lib/yield-loop');
 
 const router = express.Router();
 // Sync ist Write-Pfad (Pages-Upsert, Stats-Recompute) → editor+.
@@ -41,12 +41,11 @@ function _errDetail(e) {
   return parts.join(' | ');
 }
 
-// Event-Loop-Yield zwischen Backfill-Batches. Die Stats-/Preview-Schleifen lesen
-// je Batch synchron aus better-sqlite3 (`loadPagesBatch`); bei einem grossen Tagebuch
-// (tausende Seiten) blockiert das sonst den single-threaded Server, sodass ein
-// interaktiver Seiten-GET beim Buchwechsel bis zum 30s-Client-Timeout hinter dem
-// Backfill ansteht. setImmediate gibt den Loop frei — ein blosses `await` yieldet
-// nur Microtasks, lässt aber keine gequeueten HTTP-Requests durch (nur Macrotasks).
+// Rechnen und Schreiben laufen in kurzen Stücken (lib/yield-loop.js): ein Tagebuch
+// mit tausenden Abschnitten hielte sonst jeden anderen User sekundenlang an. Zwischen
+// zwei Stücken schreiben andere, darum prüft jeder Schreibschritt sein Ziel.
+const _pageExists = db.prepare('SELECT 1 FROM pages WHERE page_id = ?').pluck();
+const writePages = (items, write) => pacedWrites(db, items, (it) => { if (_pageExists.get(it.page_id)) write(it); });
 
 // Concurrent-Backfill-Coalescing: mehrere Tabs feuern beim Buchwechsel denselben
 // Full-Backfill (/sync/pages + /sync/page-stats ohne ids) gleichzeitig → N-fache
@@ -86,7 +85,7 @@ const _delChapterCacheByChapterId = db.prepare(
 // Wird sowohl von syncBook() als auch vom /sync/pages/:book_id-Endpunkt genutzt.
 // In `pages`/`chapters` schreibt der Sync nichts: die Tabellen SIND der
 // Content-Store, `pages`/`chapters` aus dem Aufrufer sind ein Snapshot, und
-// syncBook braucht fuer ein grosses Buch Sekunden (Batch-Loop mit yieldToLoop), in
+// syncBook braucht fuer ein grosses Buch Sekunden (in kurzen Stücken), in
 // denen Saves, Renames, Neuanlagen und Loeschungen weiterlaufen. Ein Upsert aus
 // dem Snapshot setzte updated_at einer frisch gespeicherten Seite zurueck
 // (Folge-Save → PAGE_CONFLICT), ein Abgleich gegen ihn hielte eine im Fenster
@@ -145,13 +144,15 @@ async function syncPagesCache(bookId, ctx, { source = 'ohne' } = {}) {
   // listPages liefert preview_text mit — kein zweiter Lesepfad auf `pages`.
   const toFetch = pages.filter(p => p.preview_text == null);
   if (toFetch.length) {
+    const pace = createPacer();
     for (let i = 0; i < toFetch.length; i += PAGE_BATCH) {
-      if (i > 0) await yieldToLoop();
+      await pace();
       let loaded;
       try { loaded = await _loadSlice(toFetch.slice(i, i + PAGE_BATCH), ctx); }
       catch { continue; /* Batch überspringen */ }
       const items = [];
       for (const pd of loaded) {
+        await pace();
         try {
           const text = htmlToText(pd.html || '').trim();
           // Leerer Abschnitt → '' (nicht NULL): NULL heisst «noch nicht berechnet»
@@ -217,14 +218,16 @@ async function syncBook(bookId, ctx, { day = null } = {}) {
     // `updated_at` des geladenen Texts: daran misst der Stil-Stempel (metrics_src).
     return { page_id: p.id, book_id: bookId, tok, words, chars, updated_at: p.updated_at || null, cached_at: now, preview, forms, srcStamp: pd.updated_at || p.updated_at || null };
   };
+  const pace = createPacer();
   for (let i = 0; i < pages.length; i += PAGE_BATCH) {
-    if (i > 0) await yieldToLoop();
+    await pace();
     const batch = pages.slice(i, i + PAGE_BATCH);
     const metaById = new Map(batch.map(p => [p.id, p]));
     let loaded = [];
     try { loaded = await _loadSlice(batch, ctx); }
     catch (e) { logger.warn(`Sync Buch ${bookId}: Seiten-Batch übersprungen: ${e.message}`); }
     for (const pd of loaded) {
+      await pace();
       let value;
       try { value = computePage(metaById.get(pd.id) || pd, pd); }
       catch (e) { logger.warn(`Sync Buch ${bookId}: Seite ${pd.id} übersprungen: ${e.message}`); continue; }
@@ -271,22 +274,21 @@ async function syncBook(bookId, ctx, { day = null } = {}) {
   // FK an pages, und eine Seite darf nicht ueber den Sync zurueckkommen.
   const livePageIds = new Set(listPageNamesForBook(bookId).map(r => r.page_id));
   const isLive = (it) => livePageIds.has(it.page_id);
-  upsertPageStatsMany(statsItems.filter(isLive));
+  await writePages(statsItems.filter(isLive), upsertPageStats);
   const liveIndexItems = indexItems.filter(isLive);
 
-  contentStore.setPagePreviews(previewItems);
+  await pacedWrites(db, previewItems, (it) => contentStore.setPagePreviews([it]));
 
   // Index-Felder (Pronomen, Dialog, Sätze, Content-Sig) schreiben —
-  // muss nach upsertPageStatsMany laufen, weil es UPDATE auf existierende Rows nutzt.
-  if (liveIndexItems.length) {
-    db.transaction(() => { for (const item of liveIndexItems) writePageIndex(item.page_id, item.index, item.stamp); })();
-  }
+  // muss nach den Umfangs-Zeilen laufen, weil es UPDATE auf existierende Rows nutzt.
+  await writePages(liveIndexItems, (it) => writePageIndex(it.page_id, it.index, it.stamp));
 
   // Figuren-Mentions mit Volltext neu berechnen (präziser als preview_text-Hook in saveFigurenToDb).
   // Läuft über alle User, die Figuren für dieses Buch haben (figure_id ist eindeutig pro User).
   // Figuren-Liste einmal pro Buch laden und durchreichen — die Query ist pro Seite identisch.
   const bookFigures = loadBookFiguresForMentions(bookId);
   for (const item of liveIndexItems) {
+    await pace();
     try { writeFigureMentionsForPageAllUsers(item.page_id, bookId, item.fullText, bookFigures); }
     catch (e) { logger.warn(`Figuren-Mentions für Seite ${item.page_id} fehlgeschlagen: ${e.message}`); }
   }
@@ -294,20 +296,16 @@ async function syncBook(bookId, ctx, { day = null } = {}) {
   // Volltext-Index nachziehen (Buch-Meta, Kapitel, seit dem letzten Sync
   // geänderte Seiten). Den laufenden Stand hält der Schreib-Chokepoint der
   // Content-Store-Facade; hier nur ein Nachzug für Seiten, die der vorige Sync
-  // nicht kannte. Alle Seiten neu zu schreiben, je Seite eine Transaktion, hielt
-  // bei einem Buch mit 2500 Seiten den Prozess 13 s am Stück an — jeder Save
-  // anderer Tabs und User wartete so lange. Eine Transaktion statt einer pro Zeile.
+  // nicht kannte.
   const stampNowById = new Map(statsItems.map(s => [s.page_id, s.updated_at]));
   const staleIndexItems = liveIndexItems.filter(it => {
     const prev = statsStampById.get(it.page_id);
     return prev == null || prev !== stampNowById.get(it.page_id);
   });
   try {
-    db.transaction(() => {
-      searchIndex.upsertBookMeta(bookId);
-      for (const ch of chapters) searchIndex.upsertChapter(ch.id);
-      for (const item of staleIndexItems) searchIndex.upsertPage(item.page_id);
-    })();
+    searchIndex.upsertBookMeta(bookId);
+    await pacedWrites(db, chapters, (ch) => searchIndex.upsertChapter(ch.id));
+    await pacedWrites(db, staleIndexItems, (it) => searchIndex.upsertPage(it.page_id));
   } catch (e) {
     logger.warn(`Search-Index Sync Buch ${bookId} fehlgeschlagen: ${e.message}`);
   }
@@ -405,8 +403,7 @@ router.post('/pages/:book_id', async (req, res) => {
 });
 
 // Stats für veraltete/fehlende Seiten neu berechnen. `requestedSet` (Set|null)
-// grenzt auf konkrete Seiten ein (Lazy-Pfad); null = alle. Yield zwischen Batches,
-// damit der Backfill den Event-Loop nicht monopolisiert.
+// grenzt auf konkrete Seiten ein (Lazy-Pfad); null = alle.
 async function _recomputeStalePageStats(bookId, pages, requestedSet, ctx) {
   const existing = Object.fromEntries(
     db.prepare('SELECT page_id, updated_at FROM page_stats WHERE book_id = ?')
@@ -420,20 +417,22 @@ async function _recomputeStalePageStats(bookId, pages, requestedSet, ctx) {
 
   const now = new Date().toISOString();
   const newItems = [];
+  const pace = createPacer();
   for (let i = 0; i < stale.length; i += PAGE_BATCH) {
-    if (i > 0) await yieldToLoop();
+    await pace();
     const slice = stale.slice(i, i + PAGE_BATCH);
     const metaById = new Map(slice.map(p => [p.id, p]));
     let loaded = [];
     try { loaded = await _loadSlice(slice, ctx); }
     catch (e) { logger.warn(`page-stats Buch ${bookId}: Seiten-Batch übersprungen: ${e.message}`); }
     for (const pd of loaded) {
+      await pace();
       const p = metaById.get(pd.id) || pd;
       const { words, chars, tok } = computeStats(pd.html || '');
       newItems.push({ page_id: p.id, book_id: bookId, tok, words, chars, updated_at: p.updated_at || null, cached_at: now });
     }
   }
-  if (newItems.length) upsertPageStatsMany(newItems);
+  await writePages(newItems, upsertPageStats);
   return { computed: newItems.length, total: pages.length };
 }
 

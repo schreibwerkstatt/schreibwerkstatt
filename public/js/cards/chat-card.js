@@ -37,6 +37,7 @@ export function registerChatCard() {
     _chatGen: 0,               // Generationszähler gegen späte Responses nach Reset (chat-base.js)
     _hitMsgId: null,           // Treffer der Verlaufssuche: Sprungziel + Hervorhebung (chat-base.js)
     _chatPendingRefresh: false,
+    _chatSendMode: null,       // Modus der gerade gesendeten Frage: 'logik' | 'folgen' (chat.js#askChatQuick)
     // Flush vor dem Senden gescheitert → der Chat sieht den gespeicherten Stand
     // (Hinweis über dem Eingabefeld, chat.js#onBeforeSend).
     chatFlushFailed: false,

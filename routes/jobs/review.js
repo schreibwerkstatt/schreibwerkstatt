@@ -10,7 +10,7 @@ const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError, contentHttpError,
   aiCall, getPrompts, getBookPrompts,
   loadOrderedBookContents, loadPageContents, groupByChapter, splitGroupsIntoChunks, buildSinglePassBookText,
-  chunkLimitsFor, BATCH_SIZE, settledAll,
+  chunkLimitsFor, fitsSinglePass, BATCH_SIZE, settledAll,
   _modelName, applyReviewAiOverrides, tps,
   jobs, runningJobs, createJob, enqueueJob, jobKey, findActiveJobId,
   jsonBody, normalizeGesamtnote, assertChapterAnalysis, sortEmpfehlungen,
@@ -94,7 +94,7 @@ async function runReviewJob(jobId, bookId, bookName, userEmail) {
   const bookIdInt = parseInt(bookId);
   const email = userEmail || '';
   const effectiveProvider = resolveProvider({ userEmail });
-  const { singlePass: SINGLE_PASS_LIMIT, perChunk: PER_CHUNK_LIMIT, inputBudget: INPUT_BUDGET } = chunkLimitsFor(effectiveProvider);
+  const limits = chunkLimitsFor(effectiveProvider);
   // Cache-Version: Modellname + Prompts-Schema-Version. Ändert sich eins davon,
   // werden alle persistierten Review-Caches automatisch verworfen.
   const effortSuffix = applyReviewAiOverrides(effectiveProvider, logger);
@@ -171,21 +171,16 @@ async function runReviewJob(jobId, bookId, bookName, userEmail) {
     // Bewertung und bekommt keine zweite Historien-Zeile.
     let fromCache = false;
 
-    // Single-Pass nur, wenn der FERTIGE Prompt ins Budget passt: SINGLE_PASS_LIMIT
-    // misst nur den Buchtext, die Kontext-Blöcke (Komplettanalyse, Motive, Welt,
-    // Struktur) kommen obendrauf. Passt er nicht, Multi-Pass statt Preflight-Fehler.
-    let singlePrompt = null, bookText = null;
-    if (totalChars <= SINGLE_PASS_LIMIT) {
-      bookText = buildSinglePassBookText(groups, groupOrder);
-      singlePrompt = buildBookReviewSinglePassPrompt(bookName, pageContents.length, bookText, reviewOptions);
-      const promptChars = singlePrompt.length + systemChars(SYSTEM_BUCHBEWERTUNG);
-      if (promptChars > INPUT_BUDGET) {
-        logger.info(`Single-Pass-Prompt ${promptChars} Zeichen > Budget ${INPUT_BUDGET} – weiche auf Multi-Pass aus.`);
-        singlePrompt = null;
-      }
-    }
+    // Am Stück, solange der FERTIGE Prompt ins Budget passt (fitsSinglePass): die
+    // Kontext-Blöcke (Komplettanalyse, Motive, Welt, Struktur) kommen zum Buchtext
+    // obendrauf. Passt er nicht, Multi-Pass statt Preflight-Fehler.
+    const bookText = buildSinglePassBookText(groups, groupOrder);
+    const singlePrompt = buildBookReviewSinglePassPrompt(bookName, pageContents.length, bookText, reviewOptions);
+    const promptChars = singlePrompt.length + systemChars(SYSTEM_BUCHBEWERTUNG);
+    const singlePass = fitsSinglePass(effectiveProvider, limits, { textChars: totalChars, promptChars });
+    logger.info(`${singlePass ? 'Single-Pass' : 'Multi-Pass'}: Text ${totalChars} Zeichen (Schwelle ${limits.singlePass}), Prompt ${promptChars} von ${limits.inputBudget} Zeichen.`);
 
-    if (singlePrompt) {
+    if (singlePass) {
       updateJob(jobId, { progress: 65, statusText: 'job.phase.aiBookReview' });
       const bookPagesSig = buildBookReviewPagesSig(pageContents, { bookName, optionsSig, cacheVersion });
       const cached = loadBookReviewCache(bookIdInt, email, bookPagesSig, effectiveProvider);
@@ -210,7 +205,7 @@ async function runReviewJob(jobId, bookId, bookName, userEmail) {
       }
       basis = 'single';
     } else {
-      const { chunkOrder, chunks } = splitGroupsIntoChunks(groups, groupOrder, PER_CHUNK_LIMIT);
+      const { chunkOrder, chunks } = splitGroupsIntoChunks(groups, groupOrder, limits.perChunk);
       const placement = chunkPlacement(chunkOrder, groupOrder);
       const chapterSigs = new Array(chunkOrder.length);
       const chapterAnalyses = [];

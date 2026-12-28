@@ -1,4 +1,5 @@
 const path = require('path');
+const { isMainThread } = require('worker_threads');
 const Database = require('better-sqlite3');
 const { applyPendingRestore } = require('./apply-pending-restore');
 
@@ -25,8 +26,10 @@ const DB_FILE = process.env.DB_PATH || path.join(__dirname, '..', 'schreibwerkst
 // Admin-DB-Restore: liegt eine validierte Pending-Datei vor, wird die DB VOR dem
 // Oeffnen geswappt (Sicherheitskopie inklusive). Schlaegt das fehl, brechen wir
 // den Boot ab — lieber sichtbar als still auf einer halb-getauschten DB laufen.
+// Nur beim Boot: ein Worker (lib/worker-task.js) oeffnet die DB mitten im Betrieb
+// und duerfte sie dem laufenden Server nicht unter den Fuessen tauschen.
 try {
-  applyPendingRestore(DB_FILE);
+  if (isMainThread) applyPendingRestore(DB_FILE);
 } catch (e) {
   console.error(`[db-restore] Pending-Restore FEHLGESCHLAGEN, Boot abgebrochen: ${e.message}`);
   throw e;

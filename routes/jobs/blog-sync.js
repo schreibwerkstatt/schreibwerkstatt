@@ -20,7 +20,7 @@ const {
 const { buildRelinkIndex, relinkToastWarnings } = require('../../lib/sync/relink');
 const { seedImportBaseline } = require('../../lib/import-baseline');
 const { metaUpdatedAt } = require('../../lib/sync/local-stamp');
-const { wpLossyBlocks } = require('../../lib/wp-html');
+const { wpLossyBlocks } = require('../../lib/blog-html');
 const wordpress = require('../../lib/sync/providers/wordpress');
 const { runSyncPushJob, serializedSync, abortSignal, throwIfAborted, failSyncJob } = require('./sync/push');
 const { runSyncReconcileJob } = require('./sync/reconcile');
@@ -250,7 +250,7 @@ async function _runBlogPullJob(jobId, bookId, userEmail) {
 
         // Push-Sperre nachfuehren: drueben eine Galerie eingefuegt (oder wieder
         // entfernt) aendert, ob die App den Beitrag schreiben darf.
-        blogs.setLockedBlocks(link.page_id, wpLossyBlocks(post?.content?.raw || ''));
+        blogs.setLockedBlocks(link.page_id, await wpLossyBlocks(post?.content?.raw || ''));
         // Status/Slug bei JEDEM gesehenen Post nachziehen, auch ohne Inhalts-
         // aenderung: „in WordPress veroeffentlicht" soll in der App ankommen.
         blogs.refreshLinkMeta(link.page_id, { wpStatus: post.status || null, wpSlug: post.slug || null });

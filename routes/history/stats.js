@@ -9,11 +9,10 @@ const { toIntId } = require('../../lib/validate');
 const { ACLError, requireBookAccess } = require('../../lib/acl');
 const logger = require('../../logger');
 const { jsonBodyLarge } = require('./shared');
-const { loadStyleRows, loadStyleSamples, loadChapterList, chapterNameOf } = require('../../db/style-stats');
+const { loadStyleSamples, chapterNameOf } = require('../../db/style-stats');
 const { getDescendantChapterIds } = require('../../db/book-order');
-const { buildStilHeatmap, buildStilDetail, isSampleBucket, UNCAT } = require('../../lib/stil-heatmap');
-const { METRICS_VERSION } = require('../../lib/page-index');
-const { stalePageIds } = require('../../lib/page-style-index');
+const { buildStilDetail, isSampleBucket, UNCAT } = require('../../lib/stil-heatmap');
+const { stilHeatmap } = require('../../lib/stil-heatmap-load');
 const { chapterGrowthRows } = require('../../db/chapter-growth');
 const { buildChapterGrowth } = require('../../lib/chapter-growth');
 const { currentTz } = require('../../lib/local-date');
@@ -164,11 +163,8 @@ function register(router) {
   // ein paar hundert Zeilen. Darum aggregiert der Server (Muster /fehler-heatmap);
   // die Beispielsaetze holt /style-samples pro aufgeklappter Zelle nach.
   // `stalePages` nach derselben Regel, nach der /sync/style nachrechnet.
-  router.get('/style-stats/:book_id', (req, res) => {
-    const rows = loadStyleRows(req.bookId);
-    const chapters = loadChapterList(req.bookId);
-    const stalePages = stalePageIds(req.bookId).length;
-    res.json(buildStilHeatmap({ rows, chapters, metricsVersion: METRICS_VERSION, stalePages }));
+  router.get('/style-stats/:book_id', async (req, res) => {
+    res.json(await stilHeatmap(req.bookId));
   });
 
   // Drilldown einer Heatmap-Zelle: die Treffer-Beispiele EINES Kapitels fuer EINEN

@@ -12,15 +12,16 @@
      Filterleiste darueber. Verschoben wird per Drag am Griff (SortableJS, Logik
      in public/js/book/recherche/status.js); der tastaturerreichbare Weg ist das
      Aktionsmenue der Karte (Abschnitt „Status" in recherche-item-menu.html).
-     Eine Reihenfolge INNERHALB der Spalte gibt es nicht: `research_items` hat
-     keine sort_order, die Ordnung kommt aus der gewaehlten Sortierung. -->
+     Innerhalb der Spalte ordnet der Drag, solange sie in ihrer urspruenglichen
+     Position steht (`research_items.sort_order`); sortiert wird je Spalte im Kopf. -->
 <div class="research-status-board" x-init="$app._bindScrollFade($el, { idleMs: 200 })" :class="{ 'is-refreshing': refreshing }"
      x-show="!loading && items.length > 0" x-cloak>
   <template x-for="st in statuses()" :key="st">
     <div class="research-status-column" :class="'stage--' + st">
-      <div class="board-col-head board-col-head--sticky research-status-column-head">
+      <div class="board-col-head board-col-head--sticky research-status-column-head hover-reveal-host">
         <span class="board-col-title" x-text="statusLabel(st)"></span>
         <span class="count-badge board-col-count" x-text="itemsForStatus(st).length"></span>
+        <!-- @include board-col-sort -->
       </div>
 
       <!-- SortableJS-Container: haelt ausser dem x-for-Anker nur die Karten.

@@ -69,6 +69,7 @@ async function runDocxExportJob(jobId, { scope, entityId, profileId, includeSubc
     updateJob(jobId, { progress: 50, statusText: 'job.phase.renderDocx' });
     const { buffer, bundle, opts } = await renderBookDocx({
       scope, entityId, config: profile.config, userEmail, includeSubchapters, snapshotId, leseprobe, review,
+      signal: ctrl?.signal || null,
     });
 
     if (ctrl?.signal.aborted) throw new Error('job.cancelled');

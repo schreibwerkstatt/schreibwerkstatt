@@ -5,7 +5,7 @@
 const { test, expect } = require('../e2e/_helpers/fixtures');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
-test('recherche: Auswählen markiert, Tag ergänzen und Archivieren wirken auf genau die markierten', async ({ page }) => {
+test('recherche: Auswählen markiert, Schlagwort hinzufügen und Archivieren wirken auf genau die markierten', async ({ page }) => {
   await bootApp(page);
   const bookId = await selectSeededBook(page);
 
@@ -37,7 +37,7 @@ test('recherche: Auswählen markiert, Tag ergänzen und Archivieren wirken auf g
   await expect(page.locator('#recherche-card .selection-bar__all')).toContainText('2');
 
   await page.locator('#recherche-card .selection-bar .filter-search-input').fill('bulktag');
-  await page.locator('#recherche-card .selection-bar button', { hasText: 'Tag ergänzen' }).click();
+  await page.locator('#recherche-card .selection-bar button', { hasText: 'Schlagwort hinzufügen' }).click();
   await expect.poll(async () => page.evaluate(async (ids) => {
     const rows = await fetch(`/research?book_id=${ids.book}&tag=bulktag`).then(r => r.json());
     return rows.map(r => r.id).sort((x, y) => x - y);

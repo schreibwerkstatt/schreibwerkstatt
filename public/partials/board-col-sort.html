@@ -1,0 +1,24 @@
+<!-- @expects st -->
+<!-- Sortierung EINER Board-Spalte (`st`), Methoden aus
+     public/js/cards/board-column-sort.js#columnSortMethods: ein Kriterium waehlen,
+     nochmal klicken kehrt die Richtung um; der Reset holt die urspruengliche, per
+     Drag gesetzte Position zurueck. Bewusst Knoepfe statt Combobox — im Raster des
+     Ideen-Boards darf kein verankertes Popover aufgehen (container-type). Erst
+     beim Ueberfahren des Spaltenkopfs sichtbar (hover-reveal) — ausser die Spalte
+     ist sortiert: dann muss man sehen, dass sie nicht in ihrer eigenen
+     Reihenfolge steht. -->
+<span class="board-col-sort hover-reveal" :class="{ 'board-col-sort--active': !isColumnManual(st) }">
+  <span class="seg-toggle" role="group" :aria-label="$app.t('boardSort.label')">
+    <template x-for="k in sortKeys()" :key="k">
+      <button type="button" :class="{ 'seg-toggle--active': colSort(st).by === k }" :aria-pressed="colSort(st).by === k"
+              @click="setColumnSort(st, k)" :data-tip="sortKeyTip(st, k)" :aria-label="sortKeyTip(st, k)">
+        <span x-text="sortKeyLabel(k)"></span><svg class="icon" aria-hidden="true" x-show="colSort(st).by === k"><use :href="sortDirIcon(st)"/></svg>
+      </button>
+    </template>
+  </span>
+  <button type="button" class="icon-btn icon-btn--ghost"
+          x-show="!isColumnManual(st)" @click="resetColumnSort(st)"
+          :data-tip="$app.t('boardSort.reset')" :aria-label="$app.t('boardSort.reset')">
+    <svg class="icon" aria-hidden="true"><use href="/icons.svg#rotate-ccw"/></svg>
+  </button>
+</span>

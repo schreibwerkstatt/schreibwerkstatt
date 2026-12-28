@@ -88,7 +88,7 @@ Echtes OpenAI o. Ä.: Host = `https://api.openai.com`, Modell z. B. `gpt-image-1
 
 ### Verifizieren
 
-Erst der Admin-Test-Button („Bild-Host prüfen", pingt `/v1/models`). Voller End-to-End-Check per curl:
+Erst der Admin-Test-Button („Bild-Host testen", pingt `/v1/models`). Voller End-to-End-Check per curl:
 
 ```bash
 curl -s http://localhost:8080/v1/images/generations \

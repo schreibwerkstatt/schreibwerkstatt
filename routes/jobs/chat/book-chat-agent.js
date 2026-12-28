@@ -139,13 +139,17 @@ function _agentWeltContext(bookId, userEmail, logger) {
 }
 
 // Absolute Deckel der zwei buch-stabilen Prompt-Blöcke im agentischen Pfad
-// (~12k bzw. ~6k Tokens). Was darüber hinausgeht, weist der jeweilige Block als
-// gekappt aus und verweist aufs Detail-Werkzeug.
-const AGENT_FIGUREN_MAX_CHARS    = 48000;
+// (~12k bzw. ~4k Tokens). Was darüber hinausgeht, weist der jeweilige Block als
+// gekappt aus und verweist aufs Detail-Werkzeug. Bewusst knapp: der Vorspann wird bei
+// jedem kalten Cache neu geschrieben und kostet dann mehr als die ganze Recherche.
+// Figuren: die vordersten mit Stammdaten, alle übrigen als Kurzzeile
+// (prompts/figuren-block.js). Welt-Fakten: die Weltgesetze (regel/technik) stehen
+// vorn; Fakten zur Frage holt schon der Erst-Kontext (Kind `fact`).
+const AGENT_FIGUREN_MAX_CHARS    = 24000;
 // Deckel-Abbrüche, nach denen die Karte «Nochmals mit ganzem Buch» anbietet
 // (public/js/chat/book-chat.js#_bookChatCanRetry).
 const FULL_RETRY_STOPS = new Set(['input_cap', 'max_iter']);
-const AGENT_WELTFAKTEN_MAX_CHARS = 24000;
+const AGENT_WELTFAKTEN_MAX_CHARS = 8000;
 
 // Antwort ohne `zitate` (v.a. Prosa-Abschluss ohne final_answer): Belege aus den
 // Zitaten im Text. Nicht-fatal — die fertige Antwort geht vor.

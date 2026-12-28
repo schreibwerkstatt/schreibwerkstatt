@@ -11,7 +11,7 @@ const { getOwnerEmail } = require('../../../db/book-access');
 const { getUser } = require('../../../db/app-users');
 const { bookContact } = require('../../../lib/book-contact');
 const bp = require('../../../db/book-publication');
-const { buildDocxProfile } = require('../../../lib/export-builders/docx');
+const { runTask } = require('../../../lib/worker-task');
 const { buildBibliography, pageIdsFromGroups } = require('../../../lib/bibliography');
 const { bookIdOf } = require('../../../lib/export-builders/shared');
 const { leseprobeDocxConfig } = require('../../../lib/leseprobe');
@@ -32,12 +32,13 @@ function _resolveAuthor(bookId) {
  * @param {object} a.config       Word-Profil-Config (lib/docx-export-defaults.js)
  * @param {string} a.userEmail    exportierendes Konto (Quellen, Review-Sichtbarkeit)
  * @param {boolean} [a.includeSubchapters]
+ * @param {AbortSignal|null} [a.signal]  bricht Warten und Rendern ab
  * @param {number|null} [a.snapshotId]  Fassung statt Live-Text
  * @param {{unit, n}|null} [a.leseprobe] nur der Buchanfang (lib/leseprobe.js)
  * @param {{allLinks}|null} [a.review]  offene Kommentare als Word-Änderungen
  * @returns {Promise<{ buffer: Buffer, bundle: object, opts: object }>}
  */
-async function renderBookDocx({ scope, entityId, config, userEmail, includeSubchapters = false, snapshotId = null, leseprobe = null, review = null }) {
+async function renderBookDocx({ signal = null, scope, entityId, config, userEmail, includeSubchapters = false, snapshotId = null, leseprobe = null, review = null }) {
   const { bundle } = await loadExportBundle({ scope, entityId, includeSubchapters: !!includeSubchapters, snapshotId, leseprobe });
   const { book } = bundle;
   // Buch-ID aus dem Bundle; ohne Buch faellt nur der Buch-Scope auf seine
@@ -69,8 +70,8 @@ async function renderBookDocx({ scope, entityId, config, userEmail, includeSubch
   // Offene Vorschläge + Kommentare als Word-Änderungen (docs/word-review.md);
   // Sichtbarkeit wie in den Owner-Leisten.
   if (review && bookId) opts.reviewThreads = openThreadsForExport(userEmail, bookId, { allLinks: review.allLinks });
-  let buffer = await buildDocxProfile(bundle, opts);
-  if (!Buffer.isBuffer(buffer)) buffer = Buffer.from(buffer);
+  const { buffer, reviewStats } = await runTask('buildDocx', [bundle, opts], { signal });
+  if (reviewStats) opts.reviewStats = reviewStats;
   return { buffer, bundle, opts };
 }
 

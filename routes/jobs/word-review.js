@@ -14,7 +14,7 @@
 const express = require('express');
 const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError,
-  createJob, enqueueJob, findActiveJobId, isJobActive,
+  createJob, enqueueJob, findActiveJobId, isJobActive, jobAbortSignal,
 } = require('./shared');
 const contentStore = require('../../lib/content-store');
 const { readReviewDocx } = require('../../lib/docx-review/parse');
@@ -27,6 +27,7 @@ const { setContext } = require('../../lib/log-context');
 const { sessionEmail, requireBook } = require('../../lib/acl');
 const { emitBookMeta } = require('../../lib/book-events');
 const { ZipLimitError } = require('../../lib/zip-limits');
+const { runTask } = require('../../lib/worker-task');
 const { ImportBufferStore } = require('../../lib/import-buffers');
 const logger = require('../../logger');
 
@@ -45,8 +46,8 @@ const reviewBuffers = new ImportBufferStore({
   isLive: isJobActive,
 });
 
-// Vorschau-Plätze: die Vorschau läuft synchron im Request (parse + derive auf
-// dem ganzen Buch). Je User höchstens eine gleichzeitig, insgesamt wenige —
+// Vorschau-Plätze: der Request wartet auf die Vorschau (parse + derive auf dem
+// ganzen Buch, gerechnet im Worker). Je User höchstens eine gleichzeitig, insgesamt wenige —
 // dieselbe Admission wie reviewBuffers für den Job, nur ohne Ablage.
 const MAX_PREVIEWS_PER_USER = 1;
 const MAX_PREVIEWS_TOTAL = 4;
@@ -112,6 +113,8 @@ function existingOf(userEmail, bookId) {
   };
 }
 
+/** Datei lesen und gegen das Buch abgleichen, Aufgabe `wordReview`
+ *  (lib/worker-task/tasks.js): parst Dokument und ganzes Buch. */
 async function analyse(buffer, bookId, userEmail) {
   let doc;
   try {
@@ -125,7 +128,7 @@ async function analyse(buffer, bookId, userEmail) {
   const blocks = await loadBookBlocks(bookId);
   const foreignBook = !!(doc.origin.bookId && doc.origin.bookId !== bookId);
   const result = deriveReview(doc, blocks, { existing: existingOf(userEmail, bookId), foreignBook });
-  return { doc, result, foreignBook };
+  return { doc: { origin: doc.origin }, result, foreignBook };
 }
 
 function summary({ doc, result, foreignBook }) {
@@ -151,7 +154,7 @@ async function runWordReviewJob(jobId, { userEmail, bookId, filename }) {
     if (!entry) throw i18nError('job.error.importBufferMissing');
     setContext({ book: bookId });
     updateJob(jobId, { progress: 10, statusText: 'job.word-review.parsing' });
-    const analysed = await analyse(entry.buffer, bookId, userEmail);
+    const analysed = await runTask('wordReview', [entry.buffer, bookId, userEmail], { signal: jobAbortSignal(jobId) });
     const { result } = analysed;
     updateJob(jobId, { progress: 70, statusText: 'job.word-review.saving' });
     const created = reviewImports.createImport({
@@ -204,7 +207,7 @@ router.post('/word-review/preview', upload, async (req, res) => {
   if (admission) return res.status(429).json({ error_code: admission });
   const release = previewSlots.acquire(g.userEmail);
   try {
-    res.json(summary(await analyse(req.body, g.bookId, g.userEmail)));
+    res.json(summary(await runTask('wordReview', [req.body, g.bookId, g.userEmail])));
   } catch (e) {
     if (e.error_code) return res.status(e.error_code === 'DOCUMENT_TOO_LARGE' ? 413 : 422).json({ error_code: e.error_code });
     logger.warn(`word-review preview fail: ${e.message}`);
@@ -228,4 +231,4 @@ router.post('/word-review', upload, (req, res) => {
   res.status(202).json({ jobId });
 });
 
-module.exports = { wordReviewRouter: router, runWordReviewJob, reviewBuffers, previewSlots };
+module.exports = { wordReviewRouter: router, runWordReviewJob, analyse, reviewBuffers, previewSlots };

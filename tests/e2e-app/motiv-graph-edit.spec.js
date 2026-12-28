@@ -93,7 +93,7 @@ for (const touch of [false, true]) {
         await undo();
         await expect.poll(() => serverRels(page, ids)).toEqual(['a>b:spiegelt']);
         await onLine();
-        await menu.getByRole('menuitem', { name: 'Beziehung löschen' }).click();
+        await menu.getByRole('menuitem', { name: 'Beziehung entfernen' }).click();
         await expect.poll(() => serverRels(page, ids)).toEqual([]);
         await undo();
         await expect.poll(() => serverRels(page, ids)).toEqual(['a>b:spiegelt']);
@@ -126,7 +126,7 @@ for (const touch of [false, true]) {
 
 // Aus dem Menü heraus neu gezeichnet: die Handler des Bildes dürfen nicht am
 // entfernten Menü-Eintrag hängen, sonst wirkt im nächsten Menü kein Eintrag mehr.
-test('Motiv-Konstellation: nach «Motiv hinzufügen» aus dem Menü wirkt auch das nächste Menü', async ({ page }) => {
+test('Motiv-Konstellation: nach «Motiv anlegen» aus dem Menü wirkt auch das nächste Menü', async ({ page }) => {
   await bootApp(page);
   await selectSeededBook(page);
   const ids = await seed(page);
@@ -141,7 +141,7 @@ test('Motiv-Konstellation: nach «Motiv hinzufügen» aus dem Menü wirkt auch d
     for (const n of [1, 2]) {
       const box = await page.locator('#motiv-graph').boundingBox();
       await page.mouse.click(box.x + box.width - 12, box.y + 12, { button: 'right' });
-      await menu.getByRole('menuitem', { name: 'Motiv hinzufügen' }).click();
+      await menu.getByRole('menuitem', { name: 'Motiv anlegen' }).click();
       await expect.poll(count).toBe(start + n);
       await page.waitForTimeout(500);
     }

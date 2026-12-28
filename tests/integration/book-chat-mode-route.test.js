@@ -21,6 +21,7 @@ const NOW = '2026-01-01T00:00:00.000Z';
 
 let ctx; let db; let srv; let sid;
 const runs = [];
+let hold; // Promise: der Lauf bleibt offen, bis der Test ihn beendet
 
 test.before(async () => {
   ctx = bootstrap();
@@ -30,7 +31,7 @@ test.before(async () => {
   const modPath = path.resolve(__dirname, '../../routes/jobs/chat/book-chat.js');
   require.cache[modPath].exports = {
     ...real,
-    runBookChatJobDispatch: (jobId, sessionId, userMsgId) => { runs.push({ jobId, sessionId, userMsgId }); },
+    runBookChatJobDispatch: (jobId, sessionId, userMsgId) => { runs.push({ jobId, sessionId, userMsgId }); return hold; },
   };
   delete require.cache[require.resolve('../../routes/jobs/chat')];
   const { chatRouter } = require('../../routes/jobs/chat');
@@ -110,4 +111,30 @@ test('`supersedes`: Antwort dieser Session landet an der Frage, fremde ID fällt
   row = db.prepare('SELECT context_info FROM chat_messages WHERE id = ?').get(runs.at(-1).userMsgId);
   assert.equal(row.context_info, null, 'Antwort einer anderen Session wird nicht abgelöst');
   assert.ok(foreign);
+});
+
+test('Nachtrag in den laufenden Lauf mit ganzem Buch behält den Modus; sonst nicht', async () => {
+  const { failJob } = require('../../routes/jobs/shared');
+  const { _requestedMode } = require('../../routes/jobs/chat/book-chat');
+  for (const mode of ['full', undefined]) {
+    const s = db.prepare(
+      "INSERT INTO chat_sessions (book_id, kind, user_email, created_at, last_message_at) VALUES (?, 'book', ?, ?, ?)",
+    ).run(BOOK, OWNER, NOW, NOW).lastInsertRowid;
+    let release;
+    hold = new Promise((res) => { release = res; });
+    const a = await post({ session_id: s, message: 'Wer ist Anna?', mode });
+    await new Promise((res) => setImmediate(res));
+    hold = undefined;
+    // Der gestubbte Lauf endet nicht von selbst: wie der echte auf den Abbruch reagieren.
+    setTimeout(() => {
+      failJob(a.json.jobId, Object.assign(new Error('Abbruch'), { name: 'AbortError' }));
+      release();
+    }, 100);
+    const vorher = runs.length;
+    const r = await post({ session_id: s, message: 'Und ihre Mutter?', nachtrag: true });
+    assert.equal(r.status, 200);
+    for (let i = 0; i < 100 && runs.length === vorher; i++) await new Promise((res) => setTimeout(res, 10));
+    assert.equal(runs.length, vorher + 1);
+    assert.equal(_requestedMode(runs.at(-1).userMsgId), mode ?? null);
+  }
 });

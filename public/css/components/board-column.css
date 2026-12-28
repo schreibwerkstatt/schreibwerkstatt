@@ -30,4 +30,25 @@
   top: 0;
   z-index: var(--z-base);
 }
+
+/* Sortierung einer Spalte (partials/board-col-sort.html: .seg-toggle +
+   Reset-Knopf), rechtsbuendig im Spaltenkopf; bricht bei schmaler Spalte unter
+   den Titel. */
+.board-col-sort {
+  margin-left: auto;
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-2xs);
+}
+/* Eine sortierte Spalte zeigt ihre Sortierung immer (Delta zu hover-reveal). */
+.board-col-sort.board-col-sort--active { opacity: 1; }
+.board-col-sort .seg-toggle button {
+  padding-inline: var(--space-xs);
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+}
 }

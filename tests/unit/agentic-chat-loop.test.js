@@ -1309,3 +1309,99 @@ test('_roundAssistantTurn: vollständige Paare und programmatische Aufrufe bleib
   ]);
   assert.deepEqual(interleaved.map(b => b.type), ['tool_use']);
 });
+
+// ── Werkzeug-Aufruf als Text statt als tool_use (./agentic-chat/leaked-calls.js) ──
+const LEAK_TOOLS = [
+  { name: 'side_effect', input_schema: { type: 'object', properties: { v: { type: 'string' }, n: { type: 'integer' }, list: { type: 'array' } } } },
+  { name: 'lookup' }, FINAL,
+];
+const leak = (name, params) => `<invoke name="${name}">\n${Object.entries(params).map(([k, v]) => `<parameter name="${k}">${v}</parameter>`).join('\n')}\n</invoke>`;
+const leakPrep = { tools: LEAK_TOOLS, collectTools: ['side_effect'] };
+
+test('Sammel-Werkzeug als Text in der Prosa-Antwort: Aufruf läuft, Markup fehlt in der Antwort', async () => {
+  const calls = mockCalls([res({ text: `Die Antwort.\n\n${leak('side_effect', { v: 'Durfte er die Waffe behalten?' })}` })]);
+  const out = await runJob(makeJob({ prep: leakPrep }), newSession());
+  assert.equal(out.content, 'Die Antwort.');
+  assert.deepEqual(out.ci.effects, ['Durfte er die Waffe behalten?']);
+  assert.equal(out.ci.stop, 'prose');
+  assert.equal(calls.length, 1, 'keine zusätzliche Runde');
+});
+
+test('Als Text geschriebene Aufrufe: Hülle, mehrere, fehlendes Ende, Typen nach Schema', async () => {
+  const inputs = [];
+  const text = `A\n<function_calls>\n${leak('side_effect', { v: '7', n: '7', list: '["x"]' })}\n</function_calls>\nB\n<invoke name="side_effect">\n<parameter name="v">offen`;
+  mockCalls([res({ text })]);
+  const out = await runJob(makeJob({ prep: leakPrep, toolResult: (_n, input) => { inputs.push(input); return { ok: true }; } }), newSession());
+  assert.equal(out.content, 'A\n\nB');
+  assert.deepEqual(inputs, [{ v: '7', n: 7, list: ['x'] }, { v: 'offen' }]);
+});
+
+test('Lese-Werkzeug als Text: der Text davor ist keine Antwort → Synthese', async () => {
+  mockCalls([
+    res({ text: `Ich schaue nach.\n${leak('lookup', { q: 'x' })}` }),
+    res({ stopReason: 'tool_use', toolUses: [tu('final_answer', { antwort: 'gerettet' })] }),
+  ]);
+  const job = makeJob({ prep: leakPrep });
+  const out = await runJob(job, newSession());
+  assert.equal(out.content, 'gerettet');
+  assert.deepEqual(job.executed, []);
+});
+
+test('final_answer als Text: sein Inhalt ist die Antwort', async () => {
+  mockCalls([res({ text: `Moment.\n${leak('final_answer', { antwort: 'Inhalt' })}` })]);
+  const out = await runJob(makeJob({ prep: leakPrep }), newSession());
+  assert.equal(out.content, 'Inhalt');
+  assert.equal(out.ci.stop, 'final_answer');
+});
+
+test('Synthese-Turn in Prosa mit Aufruf als Text: gleiche Behandlung, Text bleibt die Antwort', async () => {
+  mockCalls([
+    res({ stopReason: 'tool_use', toolUses: [tu('lookup')] }),
+    res({ text: `Antwort.\n${leak('side_effect', { v: 'q' })}\n${leak('lookup', { q: 'x' })}` }),
+  ]);
+  const out = await runJob(makeJob({ prep: { ...leakPrep, maxToolIter: 1 } }), newSession());
+  assert.equal(out.content, 'Antwort.');
+  assert.deepEqual(out.ci.effects, ['q']);
+});
+
+test('Markup eines nicht angebotenen Namens bleibt Text der Antwort', async () => {
+  const text = `Beispiel: ${leak('irgendwas', { a: 'b' })}`;
+  mockCalls([res({ text })]);
+  const out = await runJob(makeJob({ prep: leakPrep }), newSession());
+  assert.equal(out.content, text);
+});
+
+// Zweite Form: echtes final_answer, aber das Aufruf-Markup hängt im Feld `antwort`.
+const finalWith = (antwort, over = {}) => res({ stopReason: 'tool_use', toolUses: [tu('final_answer', { antwort, ...over })] });
+
+test('final_answer mit Markup-Rest am Ende der antwort: Rest fällt weg', async () => {
+  for (const tail of ['</antwort>\n</invoke>', '</parameter>\n</invoke>\n</function_calls>', '\n</invoke>']) {
+    mockCalls([finalWith(`Die Antwort.${tail}`)]);
+    assert.equal((await runJob(makeJob({ prep: leakPrep }), newSession())).content, 'Die Antwort.', tail);
+  }
+});
+
+test('final_answer: im Text gelandete Felder und Vorschläge kommen an, gesetzte Felder bleiben', async () => {
+  const tools = [LEAK_TOOLS[0], { name: 'final_answer', input_schema: { type: 'object', properties: { antwort: { type: 'string' }, zitate: { type: 'array' } } } }];
+  const text = `Antwort.</antwort>\n<parameter name="zitate">[{"page_id":1,"quote":"q"}]</parameter>\n</invoke>\n${leak('side_effect', { v: 'idee' })}`;
+  for (const [over, want] of [[{}, [{ page_id: 1, quote: 'q' }]], [{ zitate: [] }, []]]) {
+    mockCalls([finalWith(text, over)]);
+    let seen = null;
+    const job = makeJob({ prep: { ...leakPrep, tools }, config: { consumeFinalAnswer: ({ finalUse }) => { seen = finalUse.input; return JSON.stringify({ antwort: finalUse.input.antwort }); } } });
+    const out = await runJob(job, newSession());
+    assert.equal(out.content, 'Antwort.');
+    assert.deepEqual(seen.zitate, want);
+    assert.deepEqual(out.ci.effects, ['idee']);
+  }
+});
+
+test('final_answer im Synthese-Turn: Markup-Rest fällt ebenso weg', async () => {
+  mockCalls([res({ stopReason: 'tool_use', toolUses: [tu('lookup')] }), finalWith('Synthese.</antwort>\n</invoke>')]);
+  assert.equal((await runJob(makeJob({ prep: { ...leakPrep, maxToolIter: 1 } }), newSession())).content, 'Synthese.');
+});
+
+test('final_answer: Markup mitten im Satz ist Inhalt und bleibt stehen', async () => {
+  const text = 'Das Tag </invoke> schliesst den Aufruf.';
+  mockCalls([finalWith(text)]);
+  assert.equal((await runJob(makeJob({ prep: leakPrep }), newSession())).content, text);
+});

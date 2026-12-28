@@ -109,7 +109,8 @@ test('ideeDueState: überfällig/heute nur offen, abgeschlossen nie überfällig
 });
 
 test('Sortierung «Fällig»: früheste zuerst, ohne Termin in beiden Richtungen hinten', async () => {
-  const { compareIdeen, IDEE_SORT_KEYS, nextColumnSort, columnSortOf } = await esm('public/js/book/ideen-board/model.js');
+  const { compareIdeen, IDEE_SORT_KEYS } = await esm('public/js/book/ideen-board/model.js');
+  const { nextColumnSort, columnSortOf } = await esm('public/js/cards/board-column-sort.js');
   assert.ok(IDEE_SORT_KEYS.includes('due'));
   const list = [
     { id: 1, due_date: null }, { id: 2, due_date: '2027-05-01' }, { id: 3, due_date: '2027-04-01' }, { id: 4 },
@@ -117,7 +118,7 @@ test('Sortierung «Fällig»: früheste zuerst, ohne Termin in beiden Richtungen
   assert.deepEqual([...list].sort(compareIdeen('due', 'asc')).map(i => i.id), [3, 2, 1, 4]);
   assert.deepEqual([...list].sort(compareIdeen('due', 'desc')).map(i => i.id), [2, 3, 1, 4]);
   // Spalten-Map kennt das Kriterium (sonst fiele ein Klick auf «manual» zurück).
-  assert.deepEqual(columnSortOf(nextColumnSort({}, 'offen', 'due'), 'offen'), { by: 'due', dir: 'asc' });
+  assert.deepEqual(columnSortOf(nextColumnSort({}, 'offen', 'due', IDEE_SORT_KEYS), 'offen', IDEE_SORT_KEYS), { by: 'due', dir: 'asc' });
 });
 
 test('Filter «Überfällig»: nur offene mit verstrichener Frist; reveal nimmt ihn zurück', async () => {

@@ -83,6 +83,14 @@
   margin-top: var(--space-xs);
   overflow-wrap: break-word;
 }
+/* Vorschlag doppelt ein Wort im Umfeld (lib/lektorat-echo.js). */
+.finding-echo {
+  display: block;
+  color: var(--color-warn-text);
+  font-size: var(--font-size-xs);
+  margin-top: var(--space-xs);
+  overflow-wrap: break-word;
+}
 
 /* Eigener Korrekturvorschlag: inline-Edit + Abgrenzung zum KI-Vorschlag.
    KI-Korrektur = grüner Tint, eigener Vorschlag = Akzent (Gold) + Inset-Kante. */

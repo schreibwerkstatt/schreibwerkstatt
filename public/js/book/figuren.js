@@ -162,7 +162,7 @@ export const figurenMethods = {
       // Identische Antwort: Katalog, Lookup-Index und Zeitstrahl stehen schon.
       if (!assignCatalogList('figuren', bookId, data?.figuren || [], (l) => l.map(_sanitizeFigur))) return;
       this._figurLookupIndex = null;
-      this._buildGlobalZeitstrahl();
+      this._refreshZeitstrahlFallback();
     } catch (e) {
       if (e?.name === 'AbortError') return;
       console.error('[loadFiguren]', e);
@@ -185,7 +185,7 @@ export const figurenMethods = {
       this.$store.catalog.figuren = this.$store.catalog.figuren.filter(x => x.id !== f.id);
       this.$store.catalogUi.figurenStatus = '';
       this._figurLookupIndex = null;
-      this._buildGlobalZeitstrahl();
+      this._refreshZeitstrahlFallback();
     } catch (e) {
       console.error('[deleteStaleFigur]', e);
       this.$store.catalogUi.figurenStatus = this.t('figuren.deleteStaleFailed', { name: f.name });

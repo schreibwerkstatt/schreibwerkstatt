@@ -21,7 +21,7 @@ test('Titel-Block: Lesereihenfolge, Kapitel, Regel zum Muster, keine Markierung'
   const out = buildBookTitlesBlock(titles);
   assert.ok(out.startsWith('=== ABSCHNITTSTITEL DES BUCHS (Lesereihenfolge) ==='));
   assert.ok(out.indexOf("I'd stand alone") < out.indexOf('smash that car'));
-  assert.ok(out.includes('- [Teil 1] I would not delete WhatsApps\n'));
+  assert.ok(out.includes('- [Teil 1] I would not delete WhatsApps [2]\n'));
   assert.ok(!out.includes('dieser Abschnitt'));
   assert.ok(out.includes('Muster der bestehenden Titel'));
 });
@@ -45,6 +45,13 @@ test('Titel-Block: über dem Deckel erst ohne Kapitel, dann ausgewiesen gekürzt
   const out = buildBookTitlesBlock(many, { maxChars: 2000 });
   assert.ok(!out.includes('[Ein recht langer'));
   assert.match(out, /\(… \d+ weitere Abschnitte nicht aufgeführt\)/);
+});
+
+test('Titel-Block: die page_id zählt nicht zum Deckel, sie verdrängt keinen Titel', () => {
+  const list = [{ id: 1000001, name: 'Eins', chapter: 'K' }, { id: 1000002, name: 'Zwei', chapter: 'K' }];
+  const out = buildBookTitlesBlock(list, { maxChars: '- [K] Eins\n- [K] Zwei'.length });
+  assert.ok(out.includes('- [K] Eins [1000001]\n- [K] Zwei [1000002]\n'));
+  assert.ok(!out.includes('nicht aufgeführt'));
 });
 
 test('Lektorats-Block: Szenen-Bewertungen gehen mit', () => {

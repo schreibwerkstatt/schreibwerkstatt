@@ -440,7 +440,7 @@ Zwei Ziele:
   (`.tree-drop-target`). Die Stufe bleibt.
 
 **Die Reihenfolge der Karten wählt jede Spalte für sich**
-([model.js](../public/js/book/ideen-board/model.js)#`columnSortOf`/`nextColumnSort`).
+([board-column-sort.js](../public/js/cards/board-column-sort.js), geteilt mit dem Recherche-Status-Board).
 Im Spaltenkopf steht — erst beim Überfahren sichtbar (`hover-reveal`), bei einer
 sortierten Spalte dauerhaft — ein Segment-Umschalter **Angelegt** / **A–Z** (dem Text, Ideen
 haben keinen eigenen Titel) / **Fällig** (§ 3d); ein zweiter Klick aufs aktive Kriterium kehrt die

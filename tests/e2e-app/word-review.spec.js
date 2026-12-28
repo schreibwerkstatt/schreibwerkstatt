@@ -1,7 +1,7 @@
 // Word-Rücklauf gegen die ECHTE App (docs/word-review.md):
 //   Word-Export-Karte: Bereich «Änderungen mit Word austauschen» aufklappen,
 //     überarbeitete .docx wählen → Vorschau → Einlesen → Rücklauf in der Liste
-//   Notebook-Leseansicht: beide Vorschläge in der Leiste, «Alle annehmen»
+//   Notebook-Leseansicht: beide Vorschläge in der Leiste, «Alle übernehmen»
 //     schreibt den Abschnitt einmal und erledigt beide
 // Die Datei entsteht im Testprozess über den echten Export (Block-IDs der
 // angelegten Seite als Lesezeichen) und eine simulierte Word-Überarbeitung.
@@ -100,7 +100,7 @@ test('Word-Rücklauf: einlesen in der Export-Karte, im Notebook alle annehmen', 
 });
 
 // Ein zweiter Rücklauf, der nur eine neue Word-Antwort auf einen schon
-// eingelesenen Kommentar bringt: die Vorschau nennt sie, und «Einlesen» geht,
+// eingelesenen Kommentar bringt: die Vorschau nennt sie, und «Importieren» geht,
 // obwohl es weder Vorschläge noch neue Kommentare gibt.
 test('Word-Rücklauf: nur neue Antworten — Vorschau zählt sie, Einlesen ist möglich', async ({ page }) => {
   await bootApp(page);

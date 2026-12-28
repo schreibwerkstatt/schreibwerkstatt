@@ -38,7 +38,7 @@ const { quoteFoundIn } = require('../../../lib/quote-verify');
 const { getPageStatus, statusChain } = require('../../../db/redaktion');
 const { getBookSettings, getBookIdeenStages } = require('../../../db/book-settings');
 const { isJournalisticBook } = require('../../../lib/buchtyp');
-const { formatProposalNote, formatIdeenNote, stripHistoryNote } = require('../../../lib/chat-history-note');
+const { formatProposalNote, formatIdeenNote, formatBefundeNote, stripHistoryNote } = require('../../../lib/chat-history-note');
 const { swissSpellingForBook, swissChatOutput, swissVorschlaege } = require('../../../lib/swiss-spelling-book');
 
 // Zeichendeckel des Buch-Kontext-Blocks: der kleinere Wert aus dem Erst-Kontext-
@@ -232,7 +232,10 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
         try { parts.push(formatProposalNote(JSON.parse(r.vorschlaege))); } catch { /* kaputtes JSON: ohne Anhang */ }
       }
       if (r.context_info) {
-        try { parts.push(formatIdeenNote(JSON.parse(r.context_info).proposals)); } catch { /* dito */ }
+        try {
+          const ci = JSON.parse(r.context_info);
+          parts.push(formatBefundeNote(ci.logik_befunde), formatIdeenNote(ci.proposals));
+        } catch { /* dito */ }
       }
       return parts.filter(Boolean).join('\n\n');
     };

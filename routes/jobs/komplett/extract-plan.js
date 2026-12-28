@@ -77,13 +77,13 @@ function buildExtractTier(effectiveProvider) {
  *  Buch sehen. Nur Cloud-Klasse. */
 function resolveExtractLimits(effectiveProvider) {
   const isCloudModel = providerClass(effectiveProvider) === 'cloud';
-  const { singlePass: singlePassLimit, perChunk: perChunkLimit } =
+  const { singlePass: singlePassLimit, perChunk: perChunkLimit, inputBudget } =
     chunkLimitsFor(effectiveProvider, { maxTokensOut: komplettMaxTokens(effectiveProvider) });
   const extractCapChars = isCloudModel
     ? Math.max(0, parseInt(appSettings.get('ai.komplett.extract_single_pass_cap'), 10) || 0)
     : 0;
   const extractSinglePassLimit = resolveExtractSinglePassLimit(singlePassLimit, extractCapChars);
-  return { singlePassLimit, perChunkLimit, extractCapChars, extractSinglePassLimit };
+  return { singlePassLimit, inputBudget, perChunkLimit, extractCapChars, extractSinglePassLimit };
 }
 
 /** Einstellungen, die den Inhalt der Extraktion verändern — darum in der Cache-Version,

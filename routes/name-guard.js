@@ -16,9 +16,7 @@ const express = require('express');
 const logger = require('../logger');
 const { db } = require('../db/schema');
 const { aclParamGuard, sessionEmail } = require('../lib/acl');
-const contentStore = require('../lib/content-store');
-const { htmlToPlainText } = require('../lib/html-text');
-const { detectNameVariants } = require('../lib/name-guard');
+const { runTask } = require('../lib/worker-task');
 const nameGuardDb = require('../db/name-guard');
 
 const router = express.Router();
@@ -44,19 +42,13 @@ function _canonicalNames(bookId, userEmail) {
 router.post('/:book_id/check', async (req, res) => {
   const bookId = req.bookId;
   const userEmail = sessionEmail(req);
-  const ctx = { session: req.session };
   const log = logger.child({ job: 'name-guard', user: userEmail || '-', book: bookId });
   try {
     const names = _canonicalNames(bookId, userEmail);
     if (!names.length) return res.json({ clusters: [], anchorCount: 0, checkedAt: new Date().toISOString() });
 
-    const metas = await contentStore.listPages(bookId, ctx);
-    if (!metas.length) return res.json({ clusters: [], anchorCount: names.length, checkedAt: new Date().toISOString() });
-    const pages = await contentStore.loadPagesBatch(metas, ctx);
-    const text = pages.filter(Boolean).map(p => htmlToPlainText(p.html || '')).join('\n');
-
     const ignores = nameGuardDb.list(bookId, userEmail);
-    const { clusters } = detectNameVariants({ names, text, ignores });
+    const { clusters } = await runTask('nameGuard', [bookId, names, ignores]);
     log.info(`Namens-Check: ${names.length} Namen, ${clusters.length} Cluster.`);
     res.json({ clusters, anchorCount: names.length, checkedAt: new Date().toISOString() });
   } catch (e) {

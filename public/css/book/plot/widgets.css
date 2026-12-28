@@ -128,11 +128,11 @@
   .plot-progress-legend {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-xs) var(--space-sm);
+    gap: var(--space-xs) var(--space-md);
     font-size: var(--font-size-micro);
     color: var(--color-muted);
   }
-  .plot-legend-item { display: inline-flex; align-items: center; gap: var(--space-2xs); }
+  .plot-legend-item { display: inline-flex; align-items: center; gap: var(--space-6); }
   .plot-legend-swatch { width: 10px; height: 10px; border-radius: var(--radius-none); flex: 0 0 auto; }
 
   /* Akt-/Strang-Farbe: Swatch + Palette-Popover via .color-picker*

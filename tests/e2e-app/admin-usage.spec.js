@@ -95,7 +95,7 @@ test('Verhalten mit Daten: Vorschlaege, Jobs, nie geoeffnete Funktionen, Kohorte
       friction: [{ key: 'conflict.merged', count: 2, users: 1 }, { key: 'discard.keep', count: 0, users: 0 }],
     };
   });
-  await expect(pane.locator('tr', { hasText: /Beat ändern|Edit beat/ })).toContainText('75 %');
+  await expect(pane.locator('tr', { hasText: /Beat ändern|Change beat/ })).toContainText('75 %');
   await expect(pane.locator('tr', { hasText: /Plot-Werkstatt|Plot/ }).first()).toBeVisible();
   // Funktionen ohne Oeffnung stehen mit 0 in der Tabelle (gedimmt).
   await expect(pane.locator('tr.admin-usage-row--muted').first()).toBeVisible();

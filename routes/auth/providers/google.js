@@ -115,7 +115,7 @@ router.get('/auth/callback', async (req, res) => {
     if (!flow) {
       logger.warn(`Auth callback: kein passender Login-Flow für state=${state}`);
       return res.status(400).send(
-        'Anmeldung abgelaufen oder ungültig. <a href="/login">Erneut anmelden</a>'
+        'Anmeldung abgelaufen oder ungültig. <a href="/login">Neu anmelden</a>'
       );
     }
     const tokens = await oidc.authorizationCodeGrant(config, currentUrl, {

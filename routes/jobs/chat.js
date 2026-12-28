@@ -4,7 +4,8 @@
 // Job-Typen (siehe docs/chats.md).
 //
 //   chat/shared.js    — Antwort-Parsing, _handleChatPost, Buch-Chat-Seiten-Cache.
-//   chat/page-chat.js — Seiten-Chat (kind='page', vorschlaege-Envelope).
+//   chat/page-chat.js — Seiten-Chat (kind='page', vorschlaege-Envelope); mit `mode`
+//                       die Logik-Prüfung (chat/page-logik-agent.js).
 //   chat/book-chat.js — Buch-Chat (kind='book', klassisch + agentisch + Dispatch).
 //   ../research-chat  — Recherche-Chat (kind='research', Claude-only, Web-Suche).
 //   ../plot-chat      — Plot-Chat (kind='plot', Panel der Plot-Werkstatt, Vorschläge ans Board).
@@ -14,7 +15,8 @@ const express = require('express');
 const { toIntId } = require('../../lib/validate');
 const { jsonBody } = require('./shared');
 const { _handleChatPost, bookPageCache, invalidateBookPageCache } = require('./chat/shared');
-const { runChatJob, pageChatPreflight } = require('./chat/page-chat');
+const { pageChatPreflight } = require('./chat/page-chat');
+const { runPageChatJobDispatch, pageChatModeBlock, pageChatModeContext } = require('./chat/page-chat-mode');
 const { runBookChatJobDispatch } = require('./chat/book-chat');
 const { runResearchChatJob } = require('./research-chat');
 const { runPlotChatJobDispatch } = require('./plot-chat');
@@ -33,10 +35,13 @@ chatRouter.post('/chat', jsonBody, (req, res) => _handleChatPost(req, res, {
   labelFn: s => s.page_name
     ? { key: 'job.label.chatPage', params: { name: s.page_name } }
     : { key: 'job.label.chat', params: null },
-  runFn: runChatJob,
-  // Abschnitt oder Frage über dem Deckel: 422 statt einer Frage, die nie beantwortet wird.
+  // Optionales `mode` («Logik prüfen»/«Folgen prüfen», ./chat/page-chat-mode.js).
+  runFn: runPageChatJobDispatch,
+  contextFn: (req2, _session, { replacedContext }) => pageChatModeContext(req2.body?.mode, replacedContext),
+  // Unbekannter Modus, Abschnitt oder Frage über dem Deckel: Fehler statt einer Frage,
+  // die nie beantwortet wird.
   preflight: async (req2, res2, { session, userEmail }) => {
-    const block = await pageChatPreflight(session, userEmail, req2.body?.message);
+    const block = pageChatModeBlock(req2.body?.mode, userEmail) || await pageChatPreflight(session, userEmail, req2.body?.message);
     if (block) {
       res2.status(block.status).json({ error_code: block.error_code, params: block.params });
       return false;
@@ -61,7 +66,8 @@ chatRouter.post('/book-chat', jsonBody, (req, res) => _handleChatPost(req, res, 
     res2.status(400).json({ error_code: 'BOOK_CHAT_MODE_INVALID' });
     return false;
   },
-  contextFn: (req2) => (req2.body?.mode === 'full' ? { book_chat_mode: 'full' } : null),
+  // Ein Nachtrag behält den Modus des Laufs, den er ablöst.
+  contextFn: (req2, _session, { replacedContext }) => ((req2.body?.mode ?? replacedContext?.book_chat_mode) === 'full' ? { book_chat_mode: 'full' } : null),
 }));
 
 chatRouter.post('/research-chat', jsonBody, (req, res) => _handleChatPost(req, res, {

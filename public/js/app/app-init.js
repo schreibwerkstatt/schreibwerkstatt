@@ -408,10 +408,17 @@ export const appInitMethods = {
         // koexistieren so deterministisch).
         if (this.$store.nav.selectedBookId) this._restoreBookPrefs(this.$store.nav.selectedBookId);
       }
+      let appliedHash = location.hash;
       await this._applyHash();
       if (!this.isAdminOnly && this.$store.nav.selectedBookId) this._loadBookRole(this.$store.nav.selectedBookId);
       if (!this.isAdminOnly && this.$store.nav.selectedBookId) this._loadBookFlagsForCurrentBook(this.$store.nav.selectedBookId);
       if (!this.isAdminOnly) await this._maybeOpenBookOverview();
+      // Adresse während des Starts gewechselt (Link, Lesezeichen): der Listener
+      // hängt noch nicht, und `_syncUrlNow` überschriebe das Ziel.
+      while (location.hash !== appliedHash) {
+        appliedHash = location.hash;
+        await this._applyHash();
+      }
       this._syncUrlNow();
       this._applyingHash = false;
       // Startbuch als „zuletzt offen" melden. Ohne `force`: hat `_applyHash`

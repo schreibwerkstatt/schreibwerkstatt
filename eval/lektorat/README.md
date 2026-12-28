@@ -7,10 +7,11 @@ Kleine, kuratierte Stichprobe, um **Prompt-Änderungen empirisch zu messen** sta
 ```bash
 npm run eval:lektorat                                   # Kombi + Split, beide Gold-Sets
 npm run eval:lektorat -- --mode=split --set=stil          # nur Split, nur Stil-Fälle
+npm run eval:lektorat -- --mode=stil --set=stilschutz    # nur der Stil-Pass, Stilschutz-Fälle
 EVAL_ONLY=stil-roman-verdraengung npm run eval:lektorat   # einzelne Fälle
 ```
 
-`--mode`: `kombi` (ein Call) oder `split` (Objektiv- + Stil-Pass, Produktion bei Claude). Die Prüfung langer Abschnitte in Stücken greift erst über `ai.lektorat_chunk_chars` (Default 10'000 Zeichen); die Gold-Fälle sind kürzer und messen sie nicht. `--set`: `objektiv` ([gold.mjs](gold.mjs)), `stil` ([gold-stil.mjs](gold-stil.mjs)) oder `alle`. Nachbearbeitung, Modell und Effort wie im Job.
+`--mode`: `kombi` (ein Call), `split` (Objektiv- + Stil-Pass, Produktion bei Claude) oder `stil` (nur der Stil-Pass: für Änderungen, die den Objektiv-Pass nicht berühren). Die Prüfung langer Abschnitte in Stücken greift erst über `ai.lektorat_chunk_chars` (Default 10'000 Zeichen); die Gold-Fälle sind kürzer und messen sie nicht. `--set`: `objektiv` ([gold.mjs](gold.mjs)), `stil` ([gold-stil.mjs](gold-stil.mjs)), `stilschutz` ([gold-stilschutz.mjs](gold-stilschutz.mjs)) oder `alle`. `--cases=<datei>` nimmt statt der Gold-Sets private Fälle (`export const CASES`, gleiche Form; echter Buchtext gehört nie ins Repo), `--json=<datei>` schreibt die Befunde je Fall. Nachbearbeitung, Modell und Effort wie im Job.
 
 Nutzt den in `app_settings` konfigurierten KI-Provider (Claude/Ollama/OpenAI-compat) und macht echte Calls — **nicht** Teil von `npm test` (kostet Tokens, braucht Provider + Key). Ohne Claude-Key bricht der Runner sauber ab.
 
@@ -23,6 +24,8 @@ Pro Fall in [gold.mjs](gold.mjs):
 - **False-Positives** — Findings, die einen als **korrekt** markierten (Schweizer) Satz anstreichen. Ziel: 0. Anti-Pedanterie-Kontrolle (ss statt ß, Helvetismen, saubere Prosa).
 
 Das Stil-Gold-Set ([gold-stil.mjs](gold-stil.mjs)) misst dasselbe für Stil-, Handwerks- und Konsistenz-Typen — nur an Stellen, die jeder Lektor anstreichen würde. Die Fälle sind lang und mit vielen kleinen Schwächen durchsetzt: geprüft wird, ob seltene Typen (Perspektivbruch, Tempuswechsel, Welt-Fakt, Beleg) neben Füllwörtern und Passiv bestehen. Gewöhnliche Stil-Funde ausserhalb der Gold-Stellen stehen als «sonstig» im Report und zählen nicht.
+
+Das Stilschutz-Set ([gold-stilschutz.mjs](gold-stilschutz.mjs)) prüft die Gegenrichtung: eigenwillige Prosa mit Stilprofil, in der nur die gepflanzten Fehler gemeldet werden dürfen. **Eingriff** nennt je Lauf, welchen Anteil der Wörter die Stil-Korrekturen im Mittel ändern und wie viele einen Satz teilen. Die Fälle sind kurz und erfunden; wie stark das Lektorat in einen echten Text eingreift, zeigt nur `--cases`. Der deterministische Stil-Schutz des Jobs (`lib/lektorat-style-guard.js`, braucht frühere Läufe) greift im Eval nicht.
 
 Je Modus nennt der Report zusätzlich Calls, Tokens und Laufzeit; bei mehreren Modi folgt eine Vergleichstabelle.
 

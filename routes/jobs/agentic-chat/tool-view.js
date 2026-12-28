@@ -44,7 +44,7 @@ const NAME_KEYS = {
   figur_name: 'figure', figur: 'figure', motif_name: 'motif', act_ref: 'act', thread_ref: 'thread',
 };
 // Freitext-Argumente, die als Zitat erscheinen.
-const QUOTE_KEYS = new Set(['pattern', 'query', 'q', 'suche', 'titel', 'title', 'name', 'content', 'prompt', 'beleg', 'ereignis']);
+const QUOTE_KEYS = new Set(['pattern', 'query', 'q', 'suche', 'titel', 'title', 'name', 'content', 'prompt', 'beleg', 'ereignis', 'zitat_hier']);
 // Filter, die die Auswahl sichtbar ändern (Rest: technische Deckel).
 const FILTER_KEYS = new Set([
   'status', 'typ', 'kind', 'art', 'scope', 'schwere', 'kategorie', 'subjekt', 'metric',
@@ -61,7 +61,7 @@ const SEARCH_TOOLS = new Set([
 const SECTION_TOOLS = new Set(['get_pages', 'get_chapter_text']);
 const PROPOSE_TOOLS = new Set([
   'propose_beat', 'propose_beat_move', 'propose_act', 'propose_thread', 'propose_beat_relation',
-  'propose_idee', 'propose_idee_link', 'propose_research_item',
+  'propose_idee', 'propose_idee_link', 'propose_research_item', 'propose_widerspruch',
 ]);
 
 const { clipText } = require('../../../lib/esm-bridge').textClip();

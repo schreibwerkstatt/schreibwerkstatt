@@ -20,7 +20,7 @@ const { getUser } = require('../../db/app-users');
 const { publicUrl } = require('../../lib/public-url');
 const bp = require('../../db/book-publication');
 const { getSnapshotMeta } = require('../../db/book-snapshots');
-const { buildEpub } = require('../../lib/export-builders/epub');
+const { runTask } = require('../../lib/worker-task');
 const { validateEpub } = require('../../lib/epubcheck-validate');
 const { buildExportFilename } = require('../../lib/filenames');
 const { resolveSlug } = require('../../lib/export-builders/shared');
@@ -86,8 +86,7 @@ async function runEpubExportJob(jobId, { scope, entityId, includeSubchapters, sn
       }
     }
 
-    let buffer = await buildEpub(bundle, opts);
-    if (!Buffer.isBuffer(buffer)) buffer = Buffer.from(buffer);
+    const buffer = await runTask('buildEpub', [bundle, opts], { signal: ctrl?.signal || null });
 
     if (ctrl?.signal.aborted) throw new Error('job.cancelled');
 

@@ -110,3 +110,23 @@ test('Anlegen mehrerer Zeilen: Buchwechsel mittendrin — nichts im neuen Board'
   assert.deepEqual(c.ideen, []);
   assert.equal(n, 1, 'nach dem Wechsel wird nicht weiter angelegt');
 });
+
+test('Verschieben-Auswahl: geschlossen baut sie keine Zielliste, offen bleibt sie referenzstabil', () => {
+  const c = card([idee(1)], { assigningId: null });
+  let built = 0;
+  c.newLaneOptions = () => { built++; return [{ value: 'book:0' }, { value: 'page:7' }, { value: 'page:9' }]; };
+  c._laneKeyOf = (i) => `page:${i.page_id}`;
+  c.laneOrder = [{ key: 'page:7' }, { key: 'page:9' }];
+  assert.deepEqual(c.assignTargetOptions(), []);
+  assert.equal(c.assignTargetOptions(), c.assignTargetOptions());
+  assert.equal(built, 0);
+
+  c.assigningId = 1;
+  const open = c.assignTargetOptions();
+  assert.deepEqual(open.map(o => o.value), ['book:0', 'page:9']);
+  assert.equal(c.assignTargetOptions(), open);
+  // Andere Idee an anderem Ort: andere Ziele.
+  c.ideen = [idee(1), idee(2, { page_id: 9 })];
+  c.assigningId = 2;
+  assert.deepEqual(c.assignTargetOptions().map(o => o.value), ['book:0', 'page:7']);
+});

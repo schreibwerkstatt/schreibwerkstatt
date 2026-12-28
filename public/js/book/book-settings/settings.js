@@ -6,6 +6,7 @@ import { DEFAULT_DAILY_GOAL_CHARS } from '../../utils.js';
 import { tFetchError } from '../../i18n.js';
 import { startPoll, runningJobStatus, isCancelledJob } from '../../cards/job-helpers.js';
 import { diffParts } from '../../diff/diff-parts.js';
+import { keepEigenheiten } from '../stil-eigenheiten.js';
 import { POV_OPTIONS, TEMPUS_OPTIONS } from '../narrative-options.js';
 
 export const settingsMethods = {
@@ -235,6 +236,7 @@ export const settingsMethods = {
 
   _setStilprofilSuggestion(text) {
     if (!text) return;
+    text = keepEigenheiten(this.bookSettingsStilprofil, text);
     this.stilprofilSuggestion = { text, diff: diffParts(this.bookSettingsStilprofil || '', text) };
   },
 
@@ -299,7 +301,7 @@ export const settingsMethods = {
         this.stilprofilError = window.__app.t('book.settings.stilprofil.noAuthorProfile');
         return;
       }
-      this.bookSettingsStilprofil = text;
+      this.bookSettingsStilprofil = keepEigenheiten(this.bookSettingsStilprofil, text);
     } catch (e) {
       this.stilprofilError = tFetchError(e);
     } finally {

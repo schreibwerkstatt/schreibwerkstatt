@@ -134,6 +134,7 @@ test('Phase: gescheiterte Kapitel → Warnung + alter Stand; Autoren-Befund-Fehl
     groups, groupOrder: [...groups.keys()], idMaps: { chNameToId }, sys: {}, warnings,
     prompts: {
       buildErzaehlprofilChapterPrompt: (_b, chName) => chName,
+      buildErzaehlprofilSinglePassPrompt: () => 'single',
       buildAutorenBefundPrompt: () => 'befund',
       SCHEMA_ERZAEHLPROFIL_CHAPTER: {}, SCHEMA_AUTOREN_BEFUND: {},
     },

@@ -24,12 +24,13 @@ const contentStore = require('../lib/content-store');
 const { NOW_ISO_SQL } = require('../db/now');
 const searchIndex = require('../lib/search');
 const {
-  RESEARCH_KINDS, LIST_FILTER_KINDS, RESEARCH_STATUS_SET,
+  RESEARCH_KINDS, LIST_FILTER_KINDS, RESEARCH_STATUS_SET, RESEARCH_OPEN_STATUS_LIST_SQL,
   TITLE_MAX, BODY_MAX, SOURCE_MAX, TAG_MAX, cleanStr,
   textFieldError, flagFieldError, urlsInputError,
   FTS_PREFILTER_LIMIT, CLIENT_LIST_LIMIT, clampListLimit, clampListOffset, toClientItem,
 } = require('../lib/research-validate');
-const { parseRestoreFields } = require('../lib/restore-fields');
+const { moveInColumn, setItemRanks } = require('../db/research-order');
+const { parseRestoreFields, parseRank } = require('../lib/restore-fields');
 const logger = require('../logger');
 // Bedeutungs-Index nach Textänderung: entprellt wie beim Abschnitt-Speichern, der
 // Delta-Cache bettet nur das geänderte Fundstück neu ein.
@@ -201,7 +202,7 @@ router.get('/', (req, res) => {
   const rows = db.prepare(
     `SELECT ri.id, ri.book_id, ri.user_email, ri.kind, ri.title, ri.body,
             ri.source, ri.image_mime, ri.doc_mime, ri.doc_name, ri.doc_pages, ri.doc_chars,
-            ri.status, ri.pinned, ri.archived, ri.created_at, ri.updated_at,
+            ri.status, ri.pinned, ri.archived, ri.sort_order, ri.created_at, ri.updated_at,
             ${STATUS_SELECT_SQL}${selectExtra}
        FROM research_items ri
       WHERE ${where.join(' AND ')}
@@ -259,8 +260,8 @@ router.get('/link-targets', async (req, res) => {
   });
 });
 
-// Map page_id → Anzahl verknüpfter, nicht-archivierter Recherche-Items eines
-// Buchs. Speist den Seiten-Indikator (Sidebar + Editor) wie /ideen/counts.
+// Map page_id → Anzahl verknüpfter, offener (offen/in Arbeit), nicht-archivierter
+// Recherche-Items eines Buchs. Speist den Seiten-Indikator (Sidebar + Editor) wie /ideen/counts.
 // Buchweit geteilt → kein user_email-Filter (anders als Ideen).
 router.get('/page-counts', (req, res) => {
   const bookId = bookScope(req, res);
@@ -270,6 +271,7 @@ router.get('/page-counts', (req, res) => {
        FROM research_item_links l
        JOIN research_items ri ON ri.id = l.item_id
       WHERE ri.book_id = ? AND ri.archived = 0
+        AND ri.status IN (${RESEARCH_OPEN_STATUS_LIST_SQL})
         AND l.target_kind = 'page' AND l.page_id IS NOT NULL
       GROUP BY l.page_id`
   ).all(bookId);
@@ -278,8 +280,8 @@ router.get('/page-counts', (req, res) => {
   res.json(map);
 });
 
-// Map chapter_id → Anzahl verknüpfter, nicht-archivierter Recherche-Items eines
-// Buchs. Speist den Kapitel-Indikator in der Sidebar (analog /page-counts).
+// Map chapter_id → Anzahl verknüpfter, offener (offen/in Arbeit), nicht-archivierter
+// Recherche-Items eines Buchs. Speist den Kapitel-Indikator in der Sidebar (analog /page-counts).
 // Buchweit geteilt → kein user_email-Filter (anders als Ideen).
 router.get('/chapter-counts', (req, res) => {
   const bookId = bookScope(req, res);
@@ -289,6 +291,7 @@ router.get('/chapter-counts', (req, res) => {
        FROM research_item_links l
        JOIN research_items ri ON ri.id = l.item_id
       WHERE ri.book_id = ? AND ri.archived = 0
+        AND ri.status IN (${RESEARCH_OPEN_STATUS_LIST_SQL})
         AND l.target_kind = 'chapter' AND l.chapter_id IS NOT NULL
       GROUP BY l.chapter_id`
   ).all(bookId);
@@ -337,7 +340,7 @@ router.post('/', jsonBody, async (req, res) => {
   }
 
   // Undo eines Löschens: Stand aus dem Snapshot (Anlegedatum, Status, Anheften,
-  // Archiv) statt «heute angelegt».
+  // Archiv, Rang in der Spalte) statt «heute angelegt».
   const parsed = parseRestoreFields(b.restore, { isStatus: (v) => RESEARCH_STATUS_SET.has(v) });
   if (parsed.error_code) return res.status(400).json({ error_code: parsed.error_code });
   let restore = parsed.value;
@@ -345,7 +348,9 @@ router.post('/', jsonBody, async (req, res) => {
     const r = b.restore;
     const bad = flagFieldError('pinned', r.pinned ?? false) || flagFieldError('archived', r.archived ?? false);
     if (bad) return res.status(400).json(bad);
-    restore = { ...restore, pinned: !!r.pinned, archived: !!r.archived };
+    const sortOrder = parseRank(r.sort_order);
+    if (sortOrder === null) return res.status(400).json({ error_code: 'INVALID_RESTORE' });
+    restore = { ...restore, pinned: !!r.pinned, archived: !!r.archived, sortOrder };
   }
 
   const id = createItem({
@@ -356,6 +361,36 @@ router.post('/', jsonBody, async (req, res) => {
   const item = emitItem(id);
   rememberIdempotent(req, 'POST /research', userEmail, item);
   res.json(item);
+});
+
+// ── Reihenfolge in einer Status-Spalte ──────────────────────────────────────
+// Zwei Formen: `{ moved_id, ids, status? }` = Drop auf dem Board (`ids` = die
+// Spalte, wie sie danach zu sehen ist; `status` = Zielspalte), der Server ordnet
+// die ausgeblendeten Fundstücke ein. `{ ranks: [{ id, sort_order }] }` = genau
+// diese Ränge (Undo/Redo). Geschrieben wird nur in diesem Buch.
+router.put('/order', jsonBody, (req, res) => {
+  const b = req.body || {};
+  const bookId = requireBook(req, res, b.book_id, 'editor', 'BOOKID_REQ');
+  if (!bookId) return;
+
+  if (Array.isArray(b.ranks)) {
+    const ranks = b.ranks.map(r => ({ id: toIntId(r?.id), sort_order: parseRank(r?.sort_order) }));
+    if (!ranks.length || ranks.some(r => !r.id || r.sort_order === null)) return res.status(400).json({ error_code: 'ORDER_REQ' });
+    setItemRanks(bookId, ranks);
+    return res.json({ ok: true });
+  }
+
+  const movedId = toIntId(b.moved_id);
+  const ids = Array.isArray(b.ids) ? b.ids.map(toIntId) : [];
+  if (!movedId || !ids.includes(movedId) || ids.some(id => !id) || new Set(ids).size !== ids.length) {
+    return res.status(400).json({ error_code: 'ORDER_REQ' });
+  }
+  if (b.status !== undefined && !RESEARCH_STATUS_SET.has(b.status)) return res.status(400).json({ error_code: 'INVALID_STATUS' });
+  const moved = moveInColumn(bookId, movedId, ids, { status: b.status || null, userEmail: sessionEmail(req) });
+  if (!moved) return res.status(400).json({ error_code: 'ORDER_MISMATCH' });
+  const item = emitItem(movedId);
+  logger.info(`[research] order id=${movedId} status=${item.status} rang=${item.sort_order} geaendert=${moved.after.length}`);
+  res.json({ ok: true, item, ...moved });
 });
 
 // ── Aktualisieren (Felder + pinned + archived + Tags optional einzeln) ──────

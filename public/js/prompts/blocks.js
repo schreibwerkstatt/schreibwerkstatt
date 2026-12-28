@@ -144,7 +144,7 @@ Satzbau-Regeln (typ: «satzbau»):
   - UMSTÄNDLICHE KONSTRUKTION: schwerfällige Voranstellungen, übermässige Inversion, gestelzte Wortfolge, Nominalstil-Bandwurm über den ganzen Satz, der sich klarer als Verbalstil sagen liesse.
 - In direkter Rede / Dialog NICHT melden: Figurensprache darf holprig oder verschachtelt sein. «satzbau» gilt ausschliesslich für Erzähltext.
 - «original»: vollständiger Satz (bei Monotonie der erste betroffene Satz) ODER eindeutig abgrenzbare Phrase zeichengenau aus dem Text – denselben Span-Typ in «korrektur» beibehalten.
-- «korrektur»: derselbe Satz klarer konstruiert (entschachteln, Klammer schliessen, Satzanfang variieren, Nominal- zu Verbalstil) – Bedeutung und Stimme erhalten, nicht bloss kürzen.
+- «korrektur»: derselbe Satz mit möglichst wenig Umbau klarer konstruiert (Klammer schliessen, Einschub versetzen, Satzanfang variieren, Nominal- zu Verbalstil) – Bedeutung, Länge und Stimme erhalten.
 - «erklaerung»: EIN Satz, benennt das verletzte Muster («tief verschachtelter Schachtelsatz», «dritter Satz in Folge mit gleichem Anfang», «weit auseinandergerissene Satzklammer»).
 - Severity-Schwelle: nur deutliche Fälle, die ein Lektor anstreichen würde. Ein leicht längerer, aber gut lesbarer Satz ist KEIN Finding. Bei Zweifel → weglassen.`;
 }
@@ -256,7 +256,7 @@ export function _buildShowVsTellBlock(einheit = EINHEIT_SZENE) {
   // Szene wäre schlimmer als der Zustand, den sie ersetzt.
   const korrektur = einheit === EINHEIT_EINTRAG
     ? '- «korrektur»: derselbe Satz umformuliert mit der konkreten Beobachtung, die der Eintrag bereits enthält (Worte, Geräusch, Wetter, Uhrzeit, Gegenstand) – NICHTS ergänzen, was nicht im Material steht (NICHT der ganze Absatz – nur den einen Satz ersetzen)'
-    : '- «korrektur»: derselbe Satz umformuliert mit konkreten Sinneseindrücken, Handlungen, Körpersprache oder Details, die das Gleiche zeigen (NICHT der ganze Absatz – nur den einen Satz ersetzen)';
+    : '- «korrektur»: derselbe Satz, gezeigt mit dem, was die Szene bereits hergibt (Handlung, Geste, Gegenstand, Worte aus dem Text). Gibt sie nichts her: «korrektur» leer lassen ("") – dann formuliert der Autor selbst (NICHT der ganze Absatz – nur den einen Satz ersetzen)';
   const schwelle = einheit === EINHEIT_EINTRAG
     ? `- Nur melden, wenn der Text den Zustand BEHAUPTET statt beobachtet – nicht, weil eine szenische Variante lebendiger wäre. Ein Tagebucheintrag darf Zustände benennen und abkürzen, ohne sie auszumalen («müde», «kurz vor dem Termin», «alles wie immer»): Abbreviaturen sind sein Material, kein Mangel. Melden nur, wo die Behauptung dem Eintrag seine Substanz nimmt, obwohl das Material sie hergibt.
 - Selbsttest: Trägt der Eintrag so, wie er dasteht? Wenn ja, weglassen. Ein Finding ist hier erst berechtigt, wenn die Abstraktion den Eintrag ärmer macht – nicht bloss kürzer.`
@@ -324,7 +324,7 @@ KI-Geruch-Regeln (typ: «ki_geruch»):
   - GENERISCHE METAPHERN: abstrakte Sinnbild-Phrasen ohne Bodenhaftung («Reise zu sich selbst», «Tanz des Schicksals», «Symphonie der Gefühle», «Echo der Vergangenheit», «Wandteppich der Zeit», «Faden der Erinnerung», «Spiegel der Seele», «Schleier des Vergessens», «Funke der Hoffnung»). Hohle Metapher-Floskeln, die auf alles und nichts passen.
   - ERKLÄR-TICS / AUFGESETZTE BEDEUTSAMKEIT: Inquit-Adverbien-INFLATION (mehrere erklärende Redebegleit-Adverbien gehäuft in derselben Passage: «sagte sie nachdenklich» … «flüsterte er sanft» … «erwiderte sie zögernd» …; ein EINZELNES solches Adverb gehört zu «show_vs_tell», nicht hierher), Bedeutungs-Präambeln («Mit jedem Atemzug ...», «In diesem Moment wusste sie ...», «Es war, als ob ...», «Tief in ihrem Inneren ...», «Etwas in ihr ...»), redundante Gefühls-Doppelung («ein Lächeln, das gleichzeitig Trauer und Hoffnung trug»).
 - «original»: vollständiger Satz oder eindeutig abgrenzbare Phrase zeichengenau aus dem Text (denselben Span-Typ in «korrektur» beibehalten).
-- «korrektur»: konkrete Umformulierung mit sinnlicher Verankerung, präzisem Verb, eigener Stimme – nicht bloss kürzen, nicht das nächste KI-Muster.
+- «korrektur»: dieselbe Aussage schlicht und genau, in der Stimme des umgebenden Textes – ohne neue Details, nicht das nächste KI-Muster.
 - «erklaerung»: EIN Satz, benennt das verletzte Muster («Generic-Adjektive ohne sinnliche Verankerung», «Tricola-Rhythmus mit drei parallelen Kola», «generische Metapher ohne Bodenhaftung», «Erklär-Inquit / aufgesetzte Bedeutsamkeit»).
 - In direkter Rede / Dialog NICHT melden: Figuren dürfen klischeehaft oder pathetisch sprechen – das charakterisiert. «ki_geruch» gilt ausschliesslich für Erzähltext.
 - NICHT melden bei: bewusstem Pathos (Trauerrede, feierlicher Anlass, Prolog/Epilog mit erhöhtem Ton), Ironie/Persiflage, lyrischen Passagen mit deutlich poetischem Register, Genre-Konvention (Märchen, Fabel, Saga).

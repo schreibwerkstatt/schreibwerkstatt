@@ -34,7 +34,8 @@
 
 .research-status-column {
   flex: 1 1 0;
-  min-width: 14rem;
+  /* Breite der Spalten-Sortierung samt Reset-Knopf in einer Zeile. */
+  min-width: 15.5rem;
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);

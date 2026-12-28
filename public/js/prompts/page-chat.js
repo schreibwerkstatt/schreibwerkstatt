@@ -14,12 +14,13 @@ export const SCHEMA_CHAT = _obj({
   antwort: _str,
   vorschlaege: {
     type: 'array',
-    items: _obj({ original: _str, ersatz: _str, begruendung: _str, typ: { type: 'string', enum: ['korrektur', 'stil'] } }),
+    items: _obj({ original: _str, ersatz: _str, begruendung: _str, typ: { type: 'string', enum: ['korrektur', 'stil', 'ergaenzung'] } }),
   },
   titel_varianten: { type: 'array', items: _str },
   ideen: {
     type: 'array',
-    items: _obj({ inhalt: _str, begruendung: _str, ort: { type: 'string', enum: ['abschnitt', 'kapitel'] } }),
+    // page_id: anderer Abschnitt aus der Titelliste; 0 = der aktuelle.
+    items: _obj({ inhalt: _str, begruendung: _str, ort: { type: 'string', enum: ['abschnitt', 'kapitel'] }, page_id: _num }),
   },
   // Änderungen an den offenen Ideen im Prompt; leerer Text / null = «nicht angegeben»
   // (Normalisierung lib/chat-idee-proposals.js#normalizeChatIdeeUpdates).
@@ -49,13 +50,14 @@ export function pageChatNachrichtenHinweis(langCode = 'de') {
   return `Hinweis Nachrichtenverlauf: Text zwischen «[${label}]» und «[${end}]» sind Handy-/Chatnachrichten der Figuren, jede Zeile eine Nachricht, ein Absendername oder ein Zeitstempel. Kleinschreibung, Abkürzungen, fehlende oder doppelte Satzzeichen, Emojis und Umgangssprache sind dort gewollte Figurenrede — schlage dafür keine vorschlaege vor, ausser der Autor fragt ausdrücklich danach. Ein Vorschlag dort betrifft immer nur EINE Zeile, nie Absendername oder Zeitstempel, und zitiert nie die Marken selbst.`;
 }
 
-// Regeln zum Feld `ideen`: Pendenzen, die der Autor als Idee am Abschnitt
-// oder an dessen Kapitel festhält (er bestätigt jede einzeln; Normalisierung
+// Regeln zum Feld `ideen`: Pendenzen, die der Autor als Idee an diesem
+// oder einem anderen Abschnitt oder an dessen Kapitel festhält (er bestätigt jede einzeln; Normalisierung
 // lib/chat-idee-proposals.js).
 export const PAGE_CHAT_IDEEN_RULES = [
   'IDEEN-REGELN:',
-  '- ideen sind Pendenzen, die der Autor an diesem Abschnitt oder an seinem Kapitel festhalten kann (er bestätigt jede einzeln). Nutze sie für einen Widerspruch (auch zu einer anderen Stelle des Buchs), einen inhaltlichen Fehler, eine Unstimmigkeit oder einen offenen Punkt, den du bemerkst und der sich nicht als vorschlaege-Ersetzung lösen lässt — z.B. weil er eine andere Stelle, eine Entscheidung des Autors oder eine Recherche braucht. Oder wenn der Autor ausdrücklich bittet, etwas zu notieren.',
-  '- ort: "abschnitt", wenn die Korrektur in diesem Abschnitt ansetzt; "kapitel", wenn der Punkt das ganze Kapitel betrifft (z.B. Zeitlinie, Ablauf über mehrere Abschnitte).',
+  '- ideen sind Pendenzen, die der Autor an diesem Abschnitt, an einem anderen Abschnitt des Buchs oder am Kapitel festhalten kann (er bestätigt jede einzeln). Nutze sie für einen Widerspruch (auch zu einer anderen Stelle des Buchs), einen inhaltlichen Fehler, eine Unstimmigkeit oder einen offenen Punkt, den du bemerkst und der sich nicht als vorschlaege-Ersetzung lösen lässt — z.B. weil er eine andere Stelle, eine Entscheidung des Autors oder eine Recherche braucht. Oder wenn der Autor ausdrücklich bittet, etwas zu notieren.',
+  '- ort: "abschnitt", wenn die Korrektur in einem bestimmten Abschnitt ansetzt — in diesem oder einem anderen; "kapitel" nur, wenn der Punkt mehrere Abschnitte des Kapitels betrifft (z.B. Zeitlinie, Ablauf) oder sich kein einzelner Abschnitt nennen lässt.',
+  '- page_id: 0, wenn die Korrektur in diesem Abschnitt ansetzt. Muss sie in einem ANDEREN Abschnitt gemacht werden, die Zahl in eckigen Klammern am Ende seiner Zeile in der Titelliste des Buchs, mit ort "abschnitt" — nicht das Kapitel nehmen und den Abschnitt bloss im Text nennen. Nur Zahlen aus dieser Liste; steht der Abschnitt nicht darin, 0 und ort "kapitel".',
   '- inhalt ist ein knapper, eigenständig verständlicher Stichpunkt (keine Prosa, kein Bezug auf diesen Chat), z.B. «Augenfarbe von Lena: hier grün, in Kapitel 2 blau — vereinheitlichen».',
   `- Keine Idee für etwas, das ein Eintrag in vorschlaege schon behebt, und keine, die inhaltlich schon bei den offenen Ideen des Autors steht. Höchstens ${CHAT_IDEEN_MAX}. Sonst ein leeres Array.`,
 ];
@@ -107,7 +109,9 @@ export function pageChatIdeenAenderungRules(stages, { hatIdeen = true } = {}) {
 
 // Abschnittstitel des Buchs in Lesereihenfolge (Block 1, buch-stabil): das
 // Modell leitet bei Titelfragen das Muster der übrigen Titel ab (Satzanfang,
-// Form, Länge, Ton) und meidet Doppelungen. Über dem Deckel fallen zuerst die
+// Form, Länge, Ton) und meidet Doppelungen. Die Zahl am Zeilenende ist die page_id
+// (Ziel von `ideen[].page_id`); sie zählt nicht zum Deckel, sonst verdrängte sie
+// Titel. Über dem Deckel fallen zuerst die
 // Kapitelpfade weg, danach wird ausgewiesen gekürzt.
 // Der Block ist für alle Abschnitte eines Buchs byte-gleich — den aktuellen
 // Abschnitt markiert er bewusst NICHT, sonst wäre Block 1 je Abschnitt ein anderer
@@ -126,15 +130,17 @@ export function buildBookTitlesBlock(titles, { maxChars = TITLES_MAX_CHARS } = {
     const ch = withChapter && t.chapter ? `[${_clip(t.chapter, 60)}] ` : '';
     return `- ${ch}${_clip(t.name, 120)}`;
   };
+  const ids = list.map(t => (t.id != null ? ` [${t.id}]` : ''));
   let lines = list.map(t => line(t, true));
   if (lines.join('\n').length > maxChars) lines = list.map(t => line(t, false));
   let omitted = 0;
   while (lines.length > 1 && lines.join('\n').length > maxChars) { lines.pop(); omitted++; }
   return [
     '=== ABSCHNITTSTITEL DES BUCHS (Lesereihenfolge) ===',
-    ...lines,
+    ...lines.map((l, i) => l + ids[i]),
     ...(omitted ? [`(… ${omitted} weitere Abschnitte nicht aufgeführt)`] : []),
     '',
+    'Die Zahl in eckigen Klammern am Zeilenende ist die page_id des Abschnitts, nicht Teil des Titels. Sie dient nur dem Feld ideen; nenne sie nie in antwort oder titel_varianten.',
     'Hinweis Titel: Fragt der Autor nach einem Titel, einer Überschrift oder Headline, erkenne zuerst das Muster der bestehenden Titel (gemeinsamer Satzanfang oder Satzbau, Länge, Ton, Sprache) und halte dich daran, sofern der Autor nichts anderes verlangt. Jede Variante zeigt konkret, worum es in diesem Abschnitt geht, statt allgemein zu bleiben, und verrät die Pointe nicht. Schlage keinen Titel vor, der einem anderen Abschnittstitel gleicht oder ihm sehr ähnelt; weise auf solche Doppelungen unter den bestehenden Titeln hin, wenn sie den aktuellen Abschnitt betreffen.',
   ].join('\n');
 }

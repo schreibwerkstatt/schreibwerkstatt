@@ -1,0 +1,48 @@
+<!-- @expects msg -->
+<!--
+  Fragment (via @include in chat.html, nur Abschnitts-Chat): Widersprüche aus
+  «Logik prüfen»/«Folgen prüfen» (context_info.logik_befunde,
+  routes/jobs/chat/page-logik-befunde.js). Beide Zitate hat der Server am Text
+  geprüft. Die Behebung steht darunter als Änderungs- bzw. Ideen-Vorschlag mit
+  derselben Nummer (`befund`); ohne Behebung lässt sich der Widerspruch hier als
+  Idee erfassen (chatBefundIdeen, chat/chat-idee-proposals.js). Alle KI-Felder per x-text — kein x-html.
+-->
+<template x-if="msg.role === 'assistant' && msg.context_info?.logik_befunde?.length > 0">
+  <div class="chat-vorschlaege chat-logik-befunde">
+    <template x-for="b in msg.context_info.logik_befunde" :key="b.n">
+      <div class="chat-vorschlag chat-vorschlag--stacked">
+        <div class="chat-vorschlag-header">
+          <span class="chat-vorschlag-heading">
+            <span class="chat-vorschlag-label" x-text="$app.t('chat.logik.befund', { n: b.n })"></span>
+            <span class="badge" :class="b.gewissheit === 'sicher' ? 'badge-err' : 'badge-warn'"
+              x-text="$app.t(b.gewissheit === 'sicher' ? 'chat.logik.sicher' : 'chat.logik.moeglich')"></span>
+          </span>
+        </div>
+        <div class="chat-vorschlag-text" x-text="b.erklaerung"></div>
+        <div class="chat-vorschlag-row">
+          <span class="chat-vorschlag-field" x-text="$app.t('chat.logik.hier')"></span>
+          <q class="chat-vorschlag-quote" x-text="b.zitat"></q>
+        </div>
+        <div class="chat-vorschlag-row">
+          <span class="chat-vorschlag-field">
+            <span x-show="b.page_id === $app.currentPage?.id" x-text="$app.t('chat.logik.selberAbschnitt')"></span>
+            <button type="button" class="entity-ref" x-show="b.page_id !== $app.currentPage?.id"
+              x-entity-ref="{ type: 'seite', id: b.page_id, label: b.page_name || undefined }"></button>
+          </span>
+          <q class="chat-vorschlag-quote" x-text="b.zitat_dort"></q>
+        </div>
+        <template x-for="e in chatBefundIdeen(msg, b.n)" :key="e.idx">
+          <div x-show="$app.canEdit()">
+            <button type="button" class="chat-vorschlag-btn chat-vorschlag-btn--ghost" x-show="chatIdeeState(e.p) !== 'applied'"
+              @click="captureChatIdee(msg, e.idx)" :disabled="!!e.p._busy">
+              <span x-show="e.p._busy" class="spinner"></span>
+              <span x-text="$app.t('chat.ideeCapture')"></span>
+            </button>
+            <span class="chat-vorschlag-meta" x-show="chatIdeeState(e.p) === 'applied'" x-text="$app.t('chat.ideeCaptured')"></span>
+            <div x-show="e.p._error" class="chat-vorschlag-error" x-text="e.p._error"></div>
+          </div>
+        </template>
+      </div>
+    </template>
+  </div>
+</template>

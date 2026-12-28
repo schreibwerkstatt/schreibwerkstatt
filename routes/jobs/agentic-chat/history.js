@@ -4,7 +4,7 @@
 // Prosa-Abschluss.
 
 const { buildChatMessageHistory } = require('../shared');
-const { formatCitationNote, formatSourceNote, formatConsultedNote, stripHistoryNote } = require('../../../lib/chat-history-note');
+const { formatCitationNote, formatSourceNote, formatConsultedNote, formatBefundeNote, stripHistoryNote } = require('../../../lib/chat-history-note');
 
 // Modell-Drift: schreibt Prosa-Antwort und hängt am Ende ```json\n{}\n``` als
 // Compliance-Theater an. extractBalancedJson greift dann das leere {} → antwort
@@ -70,7 +70,8 @@ function _citationNote(row) {
   const ci = _ciOf(row);
   if (!ci) return '';
   if (ci.mode === 'research') return formatSourceNote(ci.answer_sources);
-  return formatCitationNote(ci.citations) || formatConsultedNote(ci.tool_calls);
+  // Logik-Prüfung des Abschnitts-Chats: die gemeldeten Widersprüche statt der gelesenen Abschnitte.
+  return formatCitationNote(ci.citations) || formatBefundeNote(ci.logik_befunde) || formatConsultedNote(ci.tool_calls);
 }
 
 // Rolling-Window: erste user+assistant-Runde als Kontext-Anker + höchstens

@@ -55,7 +55,7 @@ test('/info meldet Boot-ID und keine Vormerkung', async () => {
 });
 
 test('Upload merkt vor, DELETE /pending verwirft die Vormerkung', async () => {
-  const snap = dbBackup.createSnapshotFile();
+  const snap = await dbBackup.createSnapshotFile();
   let raw;
   try { raw = fs.readFileSync(snap); } finally { fs.rmSync(snap, { force: true }); }
   const res = await srv.api('POST', '/admin/backup/restore', zlib.gzipSync(raw), OCTET);

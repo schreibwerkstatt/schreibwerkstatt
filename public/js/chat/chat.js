@@ -46,6 +46,9 @@ const baseMethods = makeChatMethods({
     page_name: ctx.$app.currentPage.name,
   }),
   sendUrl: '/jobs/chat',
+  // «Logik prüfen»/«Folgen prüfen» (askChatQuick): agentischer Lauf statt klassischer Antwort.
+  resendExtra: true,
+  sendExtra: (ctx) => (ctx._chatSendMode ? { mode: ctx._chatSendMode } : {}),
   // Vor dem Senden: Editor-Stand auf den Server bringen, damit der Job den Text
   // sieht, den der User vor Augen hat (Autosave läuft nur alle 30s), und den
   // View-State auf den Server-Stand ziehen, gegen den die Vorschläge entstehen.
@@ -111,9 +114,26 @@ export const chatMethods = {
   // cancelChatRun kommt aus makeChatMethods (chat-base.js).
   // Schnellauftrag (chat-quick-actions.html): vorformulierte Frage sofort senden;
   // ein Entwurf im Eingabefeld bleibt stehen (sendChatText, chat-base.js).
-  async askChatQuick(key) {
+  // `mode`: 'logik' | 'folgen' (routes/jobs/chat/page-chat-mode.js), sonst klassisch.
+  async askChatQuick(key, mode = null) {
     if (this.chatLoading) return;
-    await this.sendChatText(window.__app.t(key));
+    this._chatSendMode = mode;
+    try { await this.sendChatText(window.__app.t(key)); }
+    finally { this._chatSendMode = null; }
+  },
+  // Übernommene Vorschläge im offenen Gespräch: erst dann gibt es Folgen zu prüfen.
+  chatHasApplied() {
+    return this.chatMessages.some(m => (m.vorschlaege || []).some(v => v._applied));
+  },
+  // Umfang einer Logik-Prüfung (context_info.logik_umfang, vom Server gezählt): was im
+  // Volltext vorlag und wie viele Abschnitte nur über Suchen berührt wurden.
+  chatLogikUmfang(umfang) {
+    if (!umfang) return '';
+    const app = window.__app;
+    const namen = (umfang.gelesen || []).map(g => app.t('chat.logik.zitatTitel', { name: g.page_name || '#' + g.page_id })).join(', ');
+    const gelesen = namen ? app.t('chat.logik.gelesen', { namen }) : app.t('chat.logik.nichtsGelesen');
+    if (!umfang.uebrige) return gelesen;
+    return gelesen + ' ' + app.tn('chat.logik.uebrige', umfang.uebrige);
   },
   ...pageChatMarksMethods,
   ...pageChatApplyMethods,

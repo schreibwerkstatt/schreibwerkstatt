@@ -37,7 +37,7 @@ curl http://localhost:8001/v1/models
 | Temperatur | `0` (deterministisch, weniger Halluzinationen) |
 | Upstream-Timeout (ms) | `30000` (großzügig; deckt Last-/Reload-Spitzen) |
 
-Dann **„Whisper-Host prüfen"** (pingt `/v1/models`) → **„Diktat aktiv"**. Die VAD-Schwellen (Stille/Threshold/Max-Segment) bleiben App-seitig.
+Dann **„Whisper-Host testen"** (pingt `/v1/models`) → **„Diktat aktiv"**. Die VAD-Schwellen (Stille/Threshold/Max-Segment) bleiben App-seitig.
 
 ## Reverse-Proxy (NGINX vor der App)
 

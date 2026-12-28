@@ -176,3 +176,26 @@ test('searchSimilar-Cache: CASCADE-Delete am Modul vorbei räumt den Treffer', (
   db.prepare('DELETE FROM research_items WHERE id = ?').run(itemId);
   assert.deepEqual(semanticChunks.searchSimilar(BOOK, MODEL, V.e0, { topK: 5 }), []);
 });
+
+test('warmBookVectors: Schreiben während des Vorladens hinterlässt keinen alten Stand', async () => {
+  const BOOK = 9406;
+  const { itemId } = seed(BOOK);
+  semanticChunks.replaceEntity('research', itemId, BOOK, MODEL, DIM, [row(0, V.e2, 'alt')]);
+  const warming = semanticChunks.warmBookVectors(BOOK, MODEL);
+  semanticChunks.replaceEntity('research', itemId, BOOK, MODEL, DIM, [row(0, V.e0, 'neu')]);
+  await warming;
+  const hits = semanticChunks.searchSimilar(BOOK, MODEL, V.e0, { topK: 5 });
+  assert.equal(hits[0].text, 'neu');
+  assert.ok(hits[0].score > 0.99);
+});
+
+test('warmBookVectors: gleiche Treffer wie ohne Vorladen', async () => {
+  const BOOK = 9407;
+  const { itemId } = seed(BOOK);
+  semanticChunks.replaceEntity('research', itemId, BOOK, MODEL, DIM, [row(0, V.e0, 'a'), row(1, V.e2, 'b')]);
+  const cold = semanticChunks.searchSimilar(BOOK, MODEL, V.e0, { topK: 5, perEntity: 2, minChunkGap: 1 });
+  semanticChunks.replaceEntity('research', itemId, BOOK, MODEL, DIM, [row(0, V.e0, 'a'), row(1, V.e2, 'b')]);
+  await semanticChunks.warmBookVectors(BOOK, MODEL);
+  const warm = semanticChunks.searchSimilar(BOOK, MODEL, V.e0, { topK: 5, perEntity: 2, minChunkGap: 1 });
+  assert.deepEqual(warm.map(h => [h.text, h.score]), cold.map(h => [h.text, h.score]));
+});

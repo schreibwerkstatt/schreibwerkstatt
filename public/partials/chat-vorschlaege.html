@@ -27,9 +27,9 @@
           <span class="chat-vorschlag-heading">
             <span class="chat-vorschlag-label"
               x-text="v._applied ? $app.t('chat.applied') : v._discarded ? $app.t('chat.discarded') : v._notFound ? $app.t('chat.notFoundSuggestion') : v._stale ? $app.t('chat.staleSuggestion') : v._ambiguous ? $app.t('chat.ambiguousSuggestion') : $app.t('chat.suggestion')"></span>
-            <span x-show="v.typ === 'korrektur' || v.typ === 'stil'" class="badge"
-              :class="v.typ === 'korrektur' ? 'badge-err' : 'badge-neutral'"
-              x-text="$app.t(v.typ === 'korrektur' ? 'chat.typ.korrektur' : 'chat.typ.stil')"></span>
+            <span x-show="v.typ" class="badge"
+              :class="{ korrektur: 'badge-err', ergaenzung: 'badge-info' }[v.typ] || 'badge-neutral'"
+              x-text="v.typ ? $app.t('chat.typ.' + v.typ) : ''"></span>
           </span>
           <span class="chat-vorschlag-actions">
             <button type="button" class="chat-vorschlag-btn" x-show="$app.canEdit() && !v._applied && !v._discarded"
@@ -63,6 +63,7 @@
             </span>
           </template>
         </div>
+        <div x-show="v.befund" class="chat-vorschlag-meta" x-text="$app.t('chat.logik.zuBefund', { n: v.befund })"></div>
         <div x-show="v.begruendung" class="chat-vorschlag-begruendung" x-text="v.begruendung"></div>
         <div x-show="v._error" class="chat-vorschlag-error" x-text="v._error"></div>
       </div>

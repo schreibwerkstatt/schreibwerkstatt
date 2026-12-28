@@ -70,6 +70,7 @@
                 : { type: 'seite', id: e.p.fields.page_id, label: e.p.labels?.anchor || undefined }"></button>
           </div>
         </template>
+        <div x-show="e.p.befund" class="chat-vorschlag-meta" x-text="$app.t('chat.logik.zuBefund', { n: e.p.befund })"></div>
         <div x-show="e.p.begruendung" class="chat-vorschlag-begruendung" x-text="e.p.begruendung"></div>
         <div x-show="e.p._error" class="chat-vorschlag-error" x-text="e.p._error"></div>
       </div>

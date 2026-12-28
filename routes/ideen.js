@@ -31,7 +31,7 @@ const { rewrittenIdeenIds } = require('../lib/ideen-rewritten');
 const ideenCheck = require('../db/ideen-check');
 const searchIndex = require('../lib/search');
 const { replayIdempotent, rememberIdempotent } = require('../lib/idempotency');
-const { parseRestoreFields, parseStamp } = require('../lib/restore-fields');
+const { parseRestoreFields, parseStamp, parseRank } = require('../lib/restore-fields');
 const { parseOptionalIsoDay } = require('../lib/iso-day');
 const logger = require('../logger');
 
@@ -232,14 +232,12 @@ router.post('/', jsonBody, async (req, res) => {
   if (parsed.error_code) return res.status(400).json({ error_code: parsed.error_code });
   let restore = parsed.value;
   if (restore) {
-    const so = req.body.restore.sort_order;
-    if (so !== undefined && so !== null && !(Number.isInteger(so) && so >= 0)) {
-      return res.status(400).json({ error_code: 'INVALID_RESTORE' });
-    }
+    const sortOrder = parseRank(req.body.restore.sort_order);
+    if (sortOrder === null) return res.status(400).json({ error_code: 'INVALID_RESTORE' });
     // Seit wann die Idee an ihrem Ort hing (Veraltet-Signal); fehlt/ungültig →
     // Anlegedatum. Nicht vor dem Anlegen.
     const anchoredAt = parseStamp(req.body.restore.anchored_at);
-    restore = { ...restore, sortOrder: so || 0, anchoredAt: anchoredAt && anchoredAt >= restore.createdAt ? anchoredAt : null };
+    restore = { ...restore, sortOrder, anchoredAt: anchoredAt && anchoredAt >= restore.createdAt ? anchoredAt : null };
   }
   // Herkunft (Chat bzw. Analyse-Befund, lib/ideen-status.js#IDEE_SOURCE_KINDS):
   // optional, tolerant gelesen — eine unbekannte Art lässt nur die Herkunft

@@ -3,8 +3,9 @@
 // (SYSTEM_STILPROFIL), hier nur User-Prompt-Builder + Schema.
 //
 // Das Ergebnis wird pro Buch in book_settings.stilprofil gespeichert und in
-// text-erzeugende Prompts (Lektorat/Synonym/Chat) als Imitations-Referenz sowie
-// in Buch-/Kapitel-Review als Massstab fuer Stimmen-Treue injiziert. Es ist
+// Synonym-Suche und Chat als Imitations-Referenz, im Lektorat als Schutz
+// (stilprofilLektoratBlock) und in Buch-/Kapitel-Review als Massstab fuer
+// Stimmen-Treue injiziert. Es ist
 // rein deskriptiv – kein Werturteil, keine Textfortschreibung.
 
 import { _obj, _str } from './schema-utils.js';
@@ -43,3 +44,21 @@ ${text}
 export const SCHEMA_STILPROFIL = _obj({
   stilprofil: _str,
 });
+
+/**
+ * Stilprofil im Lektorat: beschriebene Eigenheiten sind Absicht und kein Befund.
+ * Why: wer sein Stilprofil pflegt, erwartet, dass das Lektorat diesen Stil stehen
+ * laesst — als blosse Formulierungsvorlage schliff es ihn Lauf fuer Lauf ab.
+ * Der Block geht an alle Paesse des Lektorats, darum nennt er die mechanischen
+ * Fehler ausdruecklich als weiterhin meldepflichtig.
+ */
+export function stilprofilLektoratBlock(stilprofil) {
+  const stp = (stilprofil || '').trim();
+  if (!stp) return '';
+  return `ETABLIERTES STILPROFIL DES AUTORS – GEWOLLT, NICHT BEANSTANDEN (geht allen Stil-Regeln vor, auch denen im Auftrag und der Regel «URTEIL VS. FORMULIERUNG TRENNEN»):
+- Was das Profil als Eigenheit beschreibt – Satzbau, Satzlänge, Wortstellung, Wortwahl, Register, Wiederholungen, Erzählhaltung, Interpunktion als Stilmittel, Lieblingswörter –, ist Absicht: NICHT melden, auch nicht unter einem anderen Typ. Kein Synonym-Tausch, kein Straffen und kein Glätten, wenn der Satz sonst verständlich und richtig ist. Im Zweifel, ob Eigenheit oder Schwäche: stehen lassen.
+- Weiterhin VOLLSTÄNDIG melden, auch in einem profiltypischen Satz: Rechtschreibung, Grammatik, Zeichensetzung, Tempus- und Perspektivbrüche, Konsistenz-Befunde; falsches Wort oder falsche Kollokation, unklarer Bezug, Widerspruch, unverständlicher Satz, doppelt gemachte Aussage, dasselbe Wort versehentlich zweimal im selben Satz; ausserdem deutliche Schwächen, die das Profil nicht beschreibt.
+- Korrekturvorschläge müssen sich nahtlos in diesen Stil einfügen, als wären sie vom Autor selbst geschrieben.
+Profil:
+${stp}`;
+}

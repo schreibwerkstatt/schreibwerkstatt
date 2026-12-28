@@ -78,6 +78,8 @@ async function runCheckJob(jobId, pageId, bookId, userEmail) {
       pageName: pd.name,
       checkId: r.checkId,
       progress,
+      // Vom Stil-Schutz zurückgehalten (lib/lektorat-style-guard.js): die Karte nennt die Zahl.
+      settledStyle: r.settled.length,
       // Länge des geprüften Texts: ab LONG_SECTION_CHARS (editor/lektorat.js)
       // rät die Karte, den Abschnitt zu teilen — nur, wenn er am Stück geprüft
       // wurde (`chunked`, lib/lektorat-chunks.js).

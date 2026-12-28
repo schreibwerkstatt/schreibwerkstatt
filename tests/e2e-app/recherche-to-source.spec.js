@@ -49,7 +49,7 @@ test('recherche: ein einzelner Link wird zur Quelle', async ({ page }) => {
   await expect(rows).toHaveCount(2);
 
   // Zweite Zeile uebernehmen.
-  await rows.nth(1).getByRole('button', { name: 'Diesen Link als Quelle in die Bibliothek übernehmen' }).click();
+  await rows.nth(1).getByRole('button', { name: 'Diesen Link als Quelle in der Bibliothek anlegen' }).click();
 
   // Bestaetigung als Toast, kein Ansichtswechsel: das Board bleibt offen.
   await expect(page.locator('.job-toast')).toContainText('Als Quelle übernommen');

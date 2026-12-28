@@ -138,22 +138,6 @@
   letter-spacing: var(--tracking-caps);
   color: var(--color-muted);
 }
-/* Sortierung pro Spalte (.seg-toggle aus book/book-settings.css + Reset-Knopf),
-   rechtsbuendig im Spaltenkopf; bricht bei schmaler Spalte unter den Titel. */
-.ideen-board-col-sort {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2xs);
-}
-/* Eine sortierte Spalte zeigt ihre Sortierung immer (Delta zu hover-reveal). */
-.ideen-board-col-sort.ideen-board-col-sort--active { opacity: 1; }
-.ideen-board-col-sort .seg-toggle button {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2xs);
-}
-
 /* Stufen-Farben: .stage--<stufe> an Spaltenkopf und Zelle (components/stage.css),
    dieselbe Zuordnung wie Recherche-Board und Plaketten. */
 
@@ -416,7 +400,7 @@ body.ideen-tree-drop-active .page-tree .tree-drop-target {
 /* Read-only Referenzen an Recherche-Fundstueck, Plot-Beat und Motiv
    (partials/ideen-backlinks.html). Der Ideen-Text ist Freitext beliebiger
    Laenge — gedeckelt, damit eine lange Notiz die Beat-Karte nicht sprengt. */
-.idee-backlinks > .entity-ref { max-width: 14rem; }
+.idee-backlinks > .entity-ref { max-width: min(14rem, 100%); }
 
 /* ── Schmaler Container ─────────────────────────────────────────────────── */
 /* Reicht der Platz nicht, bleibt das Raster wie es ist und die Flaeche scrollt

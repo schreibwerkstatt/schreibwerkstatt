@@ -296,9 +296,34 @@ export const rechercheBoardMethods = {
       && this.archivedCount() > 0;
   },
   showArchivedNow() { this.showArchived = true; return this.applyFilters(); },
+
+  // ── Ansicht: erledigte Stufen ausblenden (nur Liste) ─────────────────────
+  // Die Zeilen der LISTE. Ausgeblendet wird im Browser: `items` bleibt der
+  // gemeinsame Bestand beider Ansichten, das Status-Board zeigt seine Spalten
+  // weiter ganz. Die aufgeklappte Zeile bleibt stehen, egal welche Stufe sie
+  // hat — sonst verschwände sie beim Statuswechsel unter dem offenen Formular,
+  // und ein Permalink auf ein eingearbeitetes Fundstück zeigte nichts.
+  listItems() {
+    if (!this.hideEingearbeitet && !this.hideVerworfen) return this.items;
+    return this.items.filter(i => i.id === this.detailItemId || !this._statusHidden(this.itemStatus(i)));
+  },
+  _statusHidden(status) {
+    return (status === 'eingearbeitet' && !!this.hideEingearbeitet)
+      || (status === 'verworfen' && !!this.hideVerworfen);
+  },
+  // Was die aktuelle Ansicht zeigt (Zähler, Auswahl, Leerzustand).
+  shownItems() { return this.viewMode === 'list' ? this.listItems() : this.items; },
+  // Treffer sind da, aber alle von den beiden Schaltern verborgen.
+  allDoneHidden() {
+    return !this.loading && !this.errorMessage && this.items.length > 0 && this.shownItems().length === 0;
+  },
+  showDoneNow() { this.hideEingearbeitet = false; this.hideVerworfen = false; },
+  // Auswahl mitziehen: eine Sammelaktion trifft nie, was nicht zu sehen ist.
+  _toggleHideStatus(field) { this[field] = !this[field]; this._pruneSelection?.(); },
+
   countLabel() {
     const app = window.__app;
-    const n = this.items.length;
+    const n = this.shownItems().length;
     const total = this.bestandCount();
     return n < total
       ? app.tn('recherche.countFiltered', n, { total })
@@ -389,10 +414,16 @@ export const rechercheBoardMethods = {
     return t(fallbackKey);
   },
   _replaceItem(row) { this.items = this.items.map(i => (i.id === row.id ? row : i)); },
-  // Indikator-Maps (Seiten + Kapitel) nach Link-/Archiv-/Lösch-Änderungen frisch
+  // Indikator-Maps (Seiten + Kapitel) nach Status-/Link-/Archiv-/Lösch-Änderungen frisch
   // ziehen — buchweit geteilt, Nachlader am Root (app-view/badges.js).
   _refreshRechercheCounts(targetKind) {
     return window.__app?.refreshRechercheCounts?.(targetKind);
+  },
+  // Nur die Maps, in denen dieses Fundstück überhaupt zählt.
+  _refreshItemCounts(item) {
+    for (const kind of ['page', 'chapter']) {
+      if ((item?.links || []).some(l => l.target_kind === kind)) this._refreshRechercheCounts(kind);
+    }
   },
   kindLabel(k) { return window.__app.t(`recherche.kind.${k}`); },
   linkKindLabel(k) { return window.__app.t(`recherche.linkKind.${k}`); },
@@ -409,6 +440,16 @@ export const rechercheBoardMethods = {
       items.push({ kind: 'toggle', key: 'archived', on: this.showArchived, label: t('recherche.filter.showArchived', { n }),
         toggle: () => { this.showArchived = !this.showArchived; this._archivedByJump = false; this.applyFilters(); } });
     }
-    return { tip: t('recherche.view.tip'), items };
+    // Je Stufe ein Schalter, benannt wie die Stufe (wie Plot und Ideen-Board).
+    // Nur in der Liste: im Status-Board bliebe sonst eine leere Spalte stehen.
+    const isList = this.viewMode === 'list';
+    if (isList) {
+      for (const [status, field] of [['eingearbeitet', 'hideEingearbeitet'], ['verworfen', 'hideVerworfen']]) {
+        if (!this[field] && !this.items.some(i => this.itemStatus(i) === status)) continue;
+        items.push({ kind: 'toggle', key: field, on: this[field], label: t(`recherche.filter.${field}`),
+          toggle: () => this._toggleHideStatus(field) });
+      }
+    }
+    return { tip: t(isList ? 'recherche.view.tipList' : 'recherche.view.tip'), items };
   },
 };

@@ -37,7 +37,7 @@ In [config/voice_to_speaker.yaml](config/voice_to_speaker.yaml) eine DE- und ein
 | Format | `mp3` |
 | Tempo | `1` |
 
-Dann **„Speech-Host prüfen"** (pingt `/v1/models`) → **„Vorlesen aktiv"**. Die App löst die Stimme pro Buch aus der Buch-Locale auf (`tts.voice.de` / `tts.voice.en`, sonst Standard-Stimme).
+Dann **„Speech-Host testen"** (pingt `/v1/models`) → **„Vorlesen aktiv"**. Die App löst die Stimme pro Buch aus der Buch-Locale auf (`tts.voice.de` / `tts.voice.en`, sonst Standard-Stimme).
 
 ## Schnelltest
 

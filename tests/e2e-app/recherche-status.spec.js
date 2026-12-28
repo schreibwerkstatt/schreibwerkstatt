@@ -187,3 +187,89 @@ test('recherche: „Verknuepfen" im Menue einer Board-Karte oeffnet den Picker o
   await expect(picker).toBeHidden();
 
 });
+
+// Reihenfolge in der Spalte: Drag speichert den Platz (research_items.sort_order),
+// auch beim Spaltenwechsel; Sortieren und Reset wirken nur auf diese Spalte.
+async function dragCard(page, fromId, toId, frac) {
+  const card = (id) => page.locator(`[data-research-card-id="${id}"]`);
+  const grip = await card(fromId).locator('.research-status-grip').boundingBox();
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + grip.width / 2 + 4, grip.y + grip.height / 2 - 10, { steps: 4 });
+  const to = await card(toId).boundingBox();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height * frac, { steps: 12 });
+  await page.waitForTimeout(150);
+  await page.mouse.up();
+}
+
+test('recherche: Reihenfolge in der Status-Spalte per Drag, Sortierung im Spaltenkopf, Undo', async ({ page }) => {
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  await clearResearch(page, bookId);
+  const ids = await page.evaluate(async (id) => {
+    const out = [];
+    for (const [title, status] of [['Beta', 'offen'], ['Alpha', 'offen'], ['Gamma', 'offen'], ['Ziel', 'in_arbeit']]) {
+      const r = await fetch('/research', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ book_id: id, kind: 'note', title }),
+      }).then(x => x.json());
+      if (status !== 'offen') {
+        await fetch(`/research/${r.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) });
+      }
+      out.push(r.id);
+      await new Promise(res => setTimeout(res, 5));
+    }
+    return out;
+  }, bookId);
+  created.push(...ids);
+  const [beta, alpha, gamma, ziel] = ids;
+
+  await page.evaluate((id) => { location.hash = `#book/${id}/recherche`; }, bookId);
+  await page.locator('.entity-view-toggle .tabs-btn', { hasText: 'Status' }).click();
+  const board = page.locator('.research-status-board');
+  await expect(board).toBeVisible();
+  // Die Listen-Sortierung gilt hier nicht.
+  await expect(page.locator('#recherche-card .filter-bar [x-model="sortBy"]')).toBeHidden();
+  const order = (st) => board.locator(`[data-research-status-cell="${st}"] [data-research-card-id]`)
+    .evaluateAll(els => els.map(e => Number(e.dataset.researchCardId)));
+  const server = () => page.evaluate(async (id) => {
+    const rows = await fetch(`/research?book_id=${id}`).then(r => r.json());
+    return rows.filter(r => r.status === 'offen').sort((a, b) => a.sort_order - b.sort_order).map(r => r.id);
+  }, bookId);
+  await expect.poll(() => order('offen')).toEqual([gamma, alpha, beta]);
+  await page.waitForTimeout(400);
+
+  // Unterste Karte nach oben.
+  await dragCard(page, beta, gamma, 0.25);
+  await expect.poll(() => order('offen')).toEqual([beta, gamma, alpha]);
+  await expect.poll(server).toEqual([beta, gamma, alpha]);
+
+  // Aus einer anderen Spalte an eine bestimmte Stelle; danach rueckgaengig.
+  await dragCard(page, ziel, gamma, 0.25);
+  await expect.poll(() => order('offen')).toEqual([beta, ziel, gamma, alpha]);
+  await expect.poll(server).toEqual([beta, ziel, gamma, alpha]);
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => order('in_arbeit')).toEqual([ziel]);
+  await expect.poll(() => order('offen')).toEqual([beta, gamma, alpha]);
+
+  // Spaltenkopf: A–Z, umkehren, zuruecksetzen.
+  const sort = board.locator('.research-status-column.stage--offen .board-col-sort');
+  const az = sort.locator('.seg-toggle button').nth(2);
+  await az.click();
+  await expect.poll(() => order('offen')).toEqual([alpha, beta, gamma]);
+  await az.click();
+  await expect.poll(() => order('offen')).toEqual([gamma, beta, alpha]);
+  // Umschalter und Reset stehen in einer Zeile innerhalb der Spalte.
+  const [col, seg, reset] = await Promise.all([
+    board.locator('.research-status-column.stage--offen').boundingBox(),
+    sort.locator('.seg-toggle').boundingBox(), sort.locator('.icon-btn').boundingBox(),
+  ]);
+  expect(reset.x + reset.width).toBeLessThanOrEqual(col.x + col.width);
+  expect(reset.y).toBeLessThan(seg.y + seg.height);
+  await sort.locator('.icon-btn').click();
+  await expect.poll(() => order('offen')).toEqual([beta, gamma, alpha]);
+
+  // Nach dem Neuladen steht alles noch so.
+  await page.reload();
+  await expect.poll(() => order('offen')).toEqual([beta, gamma, alpha]);
+});

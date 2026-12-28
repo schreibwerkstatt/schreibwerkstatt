@@ -12,7 +12,7 @@ const express = require('express');
 const { aclParamGuard, sessionEmail } = require('../lib/acl');
 const { bookParamHandler } = require('../lib/log-context');
 const { toIntId } = require('../lib/validate');
-const { cleanPageHtml } = require('../lib/html-clean');
+const { cleanFragment } = require('../lib/clean-page-body');
 const stash = require('../db/book-stash');
 const { passageHasContent, stashText, stashPreview, stashCharCount, stashNeedsNotebook, STASH_NOTE_MAX } = require('../lib/ablage-text');
 const logger = require('../logger');
@@ -26,9 +26,9 @@ const BID_ATTR_RE = /\sdata-bid="[^"]*"/g;
 
 /** Rohes Passage-HTML → gespeicherte Form, oder `{ error_code }`. Ob die
  *  Passage etwas trägt, entscheidet dieselbe Regel wie im Browser. */
-function normalizePassage(raw) {
+async function normalizePassage(raw) {
   if (typeof raw !== 'string') return { error_code: 'INVALID_VALUE' };
-  const html = String(cleanPageHtml(raw) || '').replace(BID_ATTR_RE, '');
+  const html = String(await cleanFragment(raw) || '').replace(BID_ATTR_RE, '');
   if (!passageHasContent(html)) return { error_code: 'STASH_EMPTY' };
   if (html.length > stash.STASH_MAX_HTML) return { error_code: 'STASH_TOO_LARGE', params: { max: stash.STASH_MAX_HTML } };
   return { html };
@@ -75,8 +75,8 @@ router.get('/:book_id/:id', aclParamGuard('viewer'), (req, res) => {
   res.json(row);
 });
 
-router.post('/:book_id', aclParamGuard('editor'), jsonBody, (req, res) => {
-  const { html, error_code, params } = normalizePassage(req.body?.html);
+router.post('/:book_id', aclParamGuard('editor'), jsonBody, async (req, res) => {
+  const { html, error_code, params } = await normalizePassage(req.body?.html);
   if (error_code) {
     const status = error_code === 'STASH_TOO_LARGE' ? 413 : 400;
     return res.status(status).json({ error_code, ...(params ? { params } : {}) });

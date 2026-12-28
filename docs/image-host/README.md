@@ -98,7 +98,7 @@ wird. Weitere Modelle: einfach eine YAML in `models/` ergänzen (jeweils mit
 
 ### 6. Verifizieren
 
-Erst der Admin-Test-Button („Bild-Host prüfen" → pingt `/v1/models`). Dann
+Erst der Admin-Test-Button („Bild-Host testen" → pingt `/v1/models`). Dann
 End-to-End per curl:
 
 ```bash

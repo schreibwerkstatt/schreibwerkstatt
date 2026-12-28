@@ -34,10 +34,10 @@ const {
 } = require('../../db/book-publication');
 const { getBookRole, hasMinRole } = require('../../db/book-access');
 const { getSnapshotMeta } = require('../../db/book-snapshots');
-const { renderPdfBuffer } = require('../../lib/pdf-render');
+const { runTask } = require('../../lib/worker-task');
 const { buildBibliography, pageIdsFromGroups, citationsFromGroups } = require('../../lib/bibliography');
 const { pageSetupFingerprint } = require('../../lib/pdf-page-setup');
-const { renderCoverBuffer, computeSpineMm } = require('../../lib/pdf-cover-render');
+const { computeSpineMm } = require('../../lib/pdf-cover-render');
 const { isbnBarcodeFinding } = require('../../lib/pdf-barcode');
 const { _imprintHasContent } = require('../../lib/pdf-render/pages');
 const { validatePdfa } = require('../../lib/pdfa-validate');
@@ -289,9 +289,11 @@ async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubch
         // Klappentext-Befunde (blurbShrunkPt/blurbTruncated) schreibt der
         // Umschlag-Satz in `meta` — gleicher Weg wie beim Innenteil.
         const meta = {};
-        buffer = await renderCoverBuffer({
-          book, profile, frontImageBuf, backImageBuf, spineImageBuf, lang: bookLang, meta, signal,
-        });
+        const cover = await runTask('renderCover', [{
+          book, profile, frontImageBuf, backImageBuf, spineImageBuf, lang: bookLang,
+        }], { signal });
+        buffer = cover.buffer;
+        Object.assign(meta, cover.meta);
         // Die Seitenzahl wurde mit anderen Satz-Einstellungen gezählt als denen
         // dieses Profils: die Rückenbreite passt dann nicht zum Innenteil.
         const countedWith = frozenPub ? frozenPub.interiorPageSetup : getInteriorPageSetup(book.id);
@@ -329,20 +331,21 @@ async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubch
 
         updateJob(jobId, { progress: 40, statusText: 'job.phase.renderPdf' });
         const meta = {};
-        // pdfkit setzt synchron im Server-Prozess: solange der Satz rechnet,
-        // beantwortet die App keinen Request. Die Blockaden waehrend des Renderns
-        // zeigen im Log, wie stark ein Export die App gebremst hat (Grundlage fuer
-        // die Frage, ob der Satz in einen Worker-Thread muss).
+        // Der Satz laeuft neben dem Server (lib/worker-task.js). Die Blockaden
+        // des Event-Loops waehrend des Renderns stehen trotzdem im Log: sie
+        // zeigen, ob die App dabei wirklich erreichbar blieb.
         // Messung erst ab Slot-Vergabe: Wartezeit ist keine Satzzeit.
         const loop = watchLoopStalls();
         const renderStart = performance.now();
         try {
-          buffer = await renderPdfBuffer({
+          const pdf = await runTask('renderPdf', [{
             book, groups, profile,
             coverBuf, authorImageBuf, lang: bookLang, region: bookRegion,
-            scope, chapter, page, meta, bibliography,
-            signal, sample: partial,
-          });
+            scope, chapter, page, bibliography,
+            sample: partial,
+          }], { signal });
+          buffer = pdf.buffer;
+          Object.assign(meta, pdf.meta);
         } finally {
           loop.stop();
         }

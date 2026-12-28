@@ -10,7 +10,7 @@ const { sessionEmail } = require('../lib/acl');
 const { emitBookMeta } = require('../lib/book-events');
 const subs = require('../db/book-submissions');
 const snapshots = require('../db/book-snapshots');
-const { buildSnapshotPayload, insertPayload, sameAsBaseline } = require('./snapshots/payload');
+const { capturePayload, insertPayload, sameAsBaseline } = require('./snapshots/payload');
 const logger = require('../logger');
 
 /** Payload der einzufrierenden Fassung — async, darum VOR der Transaktion
@@ -18,7 +18,7 @@ const logger = require('../logger');
 async function freezePayload(req, bookId, wanted) {
   if (!wanted) return null;
   try {
-    return await buildSnapshotPayload(bookId, req);
+    return await capturePayload(bookId, req);
   } catch (e) {
     if (e.code === 'BOOK_EMPTY') return null;
     throw e;

@@ -4,6 +4,10 @@
 
 import { IDEE_OPEN_STATUSES, ideeStatus, isOpenIdee, isBookIdee, LANE_BOOK } from '../ideen-shared.js';
 
+// Ziele der geschlossenen Auswahl: eine feste Referenz, damit das Memo des
+// Pickers (cards/entity-picker.js) greift.
+const NO_TARGETS = Object.freeze([]);
+
 export const ideenBoardMove = {
   // ── Zuordnen / Verschieben (Idee → Kapitel/Abschnitt/Buch) ───────────────
   // Nur solange offen (der Server lehnt den Move einer abgeschlossenen Idee ab,
@@ -35,12 +39,15 @@ export const ideenBoardMove = {
   assigningBookIdee() { return isBookIdee(this.assigningIdee()); },
   // Ziele des Pickers: alle Anker ausser dem, an dem die Idee schon haengt —
   // fuer eine verankerte Idee zuerst das ganze Buch (Anker loesen).
+  // Der Picker haengt auch geschlossen im DOM; ohne Idee gibt es keine Ziele,
+  // sonst baute jedes Oeffnen des Boards die Liste ueber alle Abschnitte.
   assignTargetOptions() {
-    const idee = this.assigningIdee();
-    const cur = idee ? this._laneKeyOf(idee) : '';
-    return cur === LANE_BOOK
-      ? this.anchorLaneOptions()
-      : this.newLaneOptions().filter(o => o.value !== cur);
+    const idee = this.assigningId == null ? null : this.assigningIdee();
+    if (!idee) return NO_TARGETS;
+    const cur = this._laneKeyOf(idee);
+    if (cur === LANE_BOOK) return this.anchorLaneOptions();
+    return this._memo('assignTargetOptions', [this.laneOrder, cur],
+      () => this.newLaneOptions().filter(o => o.value !== cur));
   },
   async confirmAssign() {
     const idee = this.assigningIdee();

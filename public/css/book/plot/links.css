@@ -22,11 +22,12 @@
     font-size: var(--font-size-xs);
     color: var(--color-muted);
   }
-  .plot-links-legend-item { display: inline-flex; align-items: center; gap: var(--space-2xs); }
+  .plot-links-legend-item { display: inline-flex; align-items: center; gap: var(--space-6); }
   .plot-links-legend-line { width: 28px; height: 8px; overflow: visible; }
   .plot-links-mode,
   .plot-links-chain { display: flex; align-items: center; gap: var(--space-sm); margin-bottom: var(--card-gap-section); }
   .plot-links > .plot-links-check { margin-bottom: var(--card-gap-section); } /* einzelne Klappe, kein Stapel wie im Board */
+  .plot-links > .card-hint { margin-bottom: var(--card-gap-section); } /* sonst klebt der Hinweis an den Aktköpfen */
   .plot-links-check-list { margin: 0; padding: var(--space-xs) 0 0; list-style: none; }
   .plot-links-check-list > li { padding-bottom: var(--space-xs); }
   .plot-links-check-link {
@@ -52,7 +53,7 @@
     gap: var(--space-lg);
     width: max-content;
     min-width: 100%;
-    padding-bottom: var(--space-2xl); /* Platz, um einen Pfeil unter die letzte Karte zu ziehen */
+    padding-bottom: var(--space-lg); /* Platz, um einen Pfeil unter die letzte Karte zu ziehen */
   }
   .plot-links-row { display: flex; align-items: flex-start; }
   .plot-links-row--header { align-items: flex-end; margin-bottom: var(--space-xs); } /* Spuren über der ersten Karte bleiben unter der Aktlinie */
@@ -85,6 +86,7 @@
     flex: 0 0 var(--lane-w);
     width: var(--lane-w);
     margin-right: var(--space-md);
+    padding-top: var(--space-xs); /* Strangname auf der Höhe der ersten Titelzeile */
     padding-left: var(--space-xs);
     border-left: var(--border-thick) solid var(--col-accent);
     background: var(--color-surface);

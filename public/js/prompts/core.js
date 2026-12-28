@@ -7,6 +7,7 @@
 // → _rebuildKomplettSchemas → configureLocales. Schemas vor configureLocales,
 // weil _buildLocalePrompts → buildSystemKomplett* → _jsonOnly() den _isLocal-Flag liest.
 
+import { stilprofilLektoratBlock } from './stilprofil.js';
 import { _isLocal, _jsonOnly } from './state.js';
 import {
   buildSystemKomplett,
@@ -199,9 +200,11 @@ function _buildLocalePrompts(localeConfig, globalErklaerungRule, buchKontext = '
   // Konsumenten ohne Multi-Block-Support (chat-builder, proxies.js) bleiben funktionsfähig.
   const _aug = (core) => bookContextStr ? `${core}\n\n${bookContextStr}` : core;
 
-  // Stilprofil-Injektion (per-Buch, gezielt). Zwei Framings:
-  //  · Imitate  → text-erzeugende Prompts (Lektorat/Synonym/Chat): Vorschläge
-  //    sollen sich in den Stil einfügen, ohne die Schärfe der Kritik zu mildern.
+  // Stilprofil-Injektion (per-Buch, gezielt). Drei Framings:
+  //  · Schutz   → Lektorat (stilprofilLektoratBlock): beschriebene Eigenheiten sind
+  //    gewollt und kein Befund, Vorschläge fügen sich in den Stil ein.
+  //  · Imitate  → Synonym/Chat: Vorschläge sollen sich in den Stil einfügen, ohne
+  //    die Schärfe der Kritik zu mildern.
   //  · Reference → Bewertungs-Prompts (Buch-/Kapitel-Review): das Profil ist der
   //    Massstab für Stimmen-Treue, Abweichungen werden benannt.
   // Bewusst NICHT in Analyse-Prompts (Figuren/Komplett/Orte/Kontinuität) – dort
@@ -213,9 +216,9 @@ function _buildLocalePrompts(localeConfig, globalErklaerungRule, buchKontext = '
   const stilReference = stp
     ? `ETABLIERTES STILPROFIL DES AUTORS (Massstab für Stimmen-Treue: Passagen, die deutlich von diesem Stil abweichen oder generisch/fremd klingen, im Urteil benennen):\n${stp}`
     : '';
-  const lektoratCtx = [leseContextStr, schreibCtx, stilImitate].filter(Boolean).join('\n\n');
+  const lektoratCtx = [leseContextStr, schreibCtx, stilprofilLektoratBlock(stp)].filter(Boolean).join('\n\n');
   const reviewCtx   = [bookContextStr, schreibCtx, stilReference].filter(Boolean).join('\n\n');
-  const chatCtx     = [lektoratCtx, (chatExtra || '').trim()].filter(Boolean).join('\n\n');
+  const chatCtx     = [leseContextStr, schreibCtx, stilImitate, (chatExtra || '').trim()].filter(Boolean).join('\n\n');
   // Wie _aug, aber mit explizitem Kontext-String (statt dem geteilten bookContextStr).
   const _augCtx = (core, ctx) => ctx ? `${core}\n\n${ctx}` : core;
 
@@ -249,7 +252,7 @@ function _buildLocalePrompts(localeConfig, globalErklaerungRule, buchKontext = '
     // im Core eingebaut (buildSystemSynonym) — kein zusätzlicher Cache-Split nötig.
     SYSTEM_SYNONYM:              buildSystemSynonym(sp.synonym    || '', localeConfig.korrekturRegeln || '', buchKontext, stilImitate),
     // Chat-Prompts bleiben String (chat-builder konkateniert weitere Sektionen).
-    // lektoratCtx (= leseContextStr + Stilprofil-Imitate) wird hier inline
+    // chatCtx (= leseContextStr + Stilprofil-Imitate + Erzählweise) wird hier inline
     // gemerged — kein Multi-Block-Split, weil der Builder darauf String erwartet.
     SYSTEM_CHAT:                 _augCtx(buildSystemNoJson(sp.chat        || '', withAutorenstil(rules)), chatCtx) + chatAddonSuffix,
     SYSTEM_BOOK_CHAT:            _augCtx(buildSystemNoJson(sp.buchchat    || '', rules), chatCtx) + chatAddonSuffix,

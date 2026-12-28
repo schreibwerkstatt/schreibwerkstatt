@@ -182,8 +182,8 @@
                     class="count-badge count-badge--outline recherche-count-badge internal-link" tabindex="-1"
                     @click.stop.prevent="openRechercheForPage(page.id)"
                     x-text="$store.badges.rechercheCounts[page.id]"
-                    :data-tip="t('recherche.openCountTitle', { n: $store.badges.rechercheCounts[page.id] })"
-                    :aria-label="t('recherche.openCountTitle', { n: $store.badges.rechercheCounts[page.id] })"></span>
+                    :data-tip="tn('recherche.openCountTitle', $store.badges.rechercheCounts[page.id])"
+                    :aria-label="tn('recherche.openCountTitle', $store.badges.rechercheCounts[page.id])"></span>
               <template x-if="_isSingleSectionChapter(item)">
                 <span class="tok-stats-wrap">
                   <!-- @include sidebar-tree-chapter-badges -->

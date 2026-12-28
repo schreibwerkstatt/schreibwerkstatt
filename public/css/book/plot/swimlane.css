@@ -167,8 +167,14 @@
      editierende Lane über --z-popover heben hebt ihren Subtree (inkl. Dropdown)
      über alle anderen Zeilen. */
   .plot-swim-lane:has(.plot-swim-lane-edit) { z-index: var(--z-popover); }
-  .plot-swim-lane-view { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: var(--space-2xs); width: 100%; }
-  .plot-swim-lane-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2xs); overflow-wrap: break-word; }
+  /* Erste Zeile Farbe | Name | Aktionsmenü, darunter je eine volle Zeile für
+     Referenzen und Marker. `.plot-swim-lane-text` ist nur Gruppe (contents), damit
+     das Menü in der ersten Zeile bleibt. min-width: 0, sonst wäre die
+     Mindestbreite der längste nowrap-Chip und das Menü läge auf der Nachbarzelle. */
+  .plot-swim-lane-view { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2xs); flex: 1 1 0; min-width: 0; }
+  .plot-swim-lane-text { display: contents; overflow-wrap: break-word; }
+  .plot-swim-lane-text > * { order: 1; flex: 0 0 100%; min-width: 0; }
+  .plot-swim-lane-text > .plot-swim-lane-name { order: 0; flex: 1 1 0; }
   .plot-swim-lane-view > .color-picker,
   .plot-swim-lane-view > .plot-icon-btn { flex: 0 0 auto; align-self: flex-start; }
   .plot-swim-lane-name { font-weight: var(--fw-semibold); font-size: var(--font-size-sm); color: var(--color-text); }
@@ -279,5 +285,11 @@
   @media (max-width: 600px) {
     /* Lane + eine Zelle (108 + 200) passen so in eine typische Telefonbreite. */
     .plot-swim { --lane-w: 108px; --cell-w: 200px; }
+    /* Neben Einklappen, Farbe und Menü bleibt kein Platz für den Namen: er bekommt
+       wie die Referenzen eine eigene Zeile über die ganze Spalte. */
+    .plot-swim-lane { flex-wrap: wrap; align-content: flex-start; }
+    .plot-swim-lane-view { display: contents; }
+    .plot-swim-lane-view > .plot-icon-btn { margin-left: auto; }
+    .plot-swim-lane-text > .plot-swim-lane-name { order: 1; flex: 0 0 100%; }
   }
 }

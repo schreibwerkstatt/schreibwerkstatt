@@ -17,6 +17,7 @@ import { highlight } from './palette-fuzzy.js';
 import { PROVIDERS, PALETTE_LEGEND, parseQuery, fulltextQuery } from './palette-providers.js';
 import { buildPaletteSections } from './palette-sections.js';
 import { memoMethods } from './card-memo.js';
+import { logSearchChoice } from './search-choice-log.js';
 import { markNextUsageSource, trackUsageEvent } from '../features-usage.js';
 import { isTextEntry } from '../utils/scroll-when-ready.js';
 import { EVT } from '../events.js';
@@ -439,7 +440,7 @@ export function registerPaletteCard() {
       }
       const root = window.__app;
       if (!root) return;
-      if (item.searchLog) this._logSearchChoice(item.searchLog);
+      if (item.searchLog) logSearchChoice({ ...item.searchLog, mode: 'fts', via: 'palette' });
       const choice = this._choiceFor(item, sectionKey);
 
       // Karten-Toggle
@@ -480,21 +481,6 @@ export function registerPaletteCard() {
       const flat = this._flatItems();
       const idx = flat.findIndex(it => it.sectionKey === sectionKey && it.key === item.key);
       return { item: { ...item, sectionKey }, rank: idx >= 0 ? idx + 1 : 0 };
-    },
-
-    // Gewählter Volltext-Treffer (Enter oder Klick) ins Server-Log: die Suche
-    // selbst loggt jeden entprellten Zwischenstand, erst diese Zeile sagt, mit
-    // welchem Suchtext der User fündig wurde. Best-Effort, Fehler fallen still.
-    _logSearchChoice(log) {
-      try {
-        fetch('/search/chosen', {
-          method: 'POST',
-          credentials: 'same-origin',
-          keepalive: true,
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(log),
-        }).catch(() => {});
-      } catch { /* Logging ist Best-Effort */ }
     },
 
     // Am Overlay (Bubbling aus dem ganzen Panel): Chords nicht an die window-

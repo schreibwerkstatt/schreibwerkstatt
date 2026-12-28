@@ -80,6 +80,9 @@ button.danger:hover { background: var(--color-err-bg); }
 }
 button > .count-badge,
 .tabs-btn > .count-badge { margin-left: var(--space-6); }
+/* Mit Icon ist der Knopf Flex: der Gap (icons.css) traegt den Abstand der Zahl. */
+button:where(:has(> .icon)) > .count-badge,
+.tabs-btn:where(:has(> .icon)) > .count-badge { margin-left: 0; }
 /* Auf der Primärfläche: Deckung aus der Schriftfarbe statt festem Weiss —
    bleibt sichtbar, wenn --color-primary im Dark-Theme hell wird. */
 button.primary .count-badge {

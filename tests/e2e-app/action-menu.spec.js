@@ -151,3 +151,55 @@ test('recherche: Long-Press oeffnet das Menue; in der aufgeklappten Zeile schlie
     await ctx.close();
   }
 });
+
+// Das Menue ist `position: fixed`: am rechten Rand darf seine Breite nicht an
+// `left` haengen, sonst misst der ResizeObserver, rueckt nach links, das Menue
+// wird breiter, er misst erneut — es waechst sichtbar ueber mehrere Frames, und
+// der Browser meldet «ResizeObserver loop …».
+test('ideen-karte: Menue am rechten Rand steht mit langem Ideentext sofort in voller Breite', async ({ page }) => {
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  const made = await page.evaluate(async ([id, run]) => {
+    const tree = await fetch(`/content/books/${id}/tree`).then((r) => r.json());
+    const pageId = tree.chapters?.[0]?.pages?.[0]?.id;
+    const idee = await fetch('/ideen', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ book_id: id, page_id: pageId, content: `Menue-Breite ${run} ${'langer Ideentext mit vielen Woertern '.repeat(6)}` }),
+    }).then((r) => r.json());
+    return { pageId, ideeId: idee.id };
+  }, [bookId, RUN]);
+  cleanup.push(`/ideen/${made.ideeId}`);
+  await page.evaluate(async (pid) => {
+    await window.__app.selectPage(window.Alpine.store('nav').pages.find((p) => p.id === pid));
+  }, made.pageId);
+  await page.evaluate(() => window.__app.toggleIdeenCard());
+  const trigger = page.locator(`#ideen-card [data-idee-id="${made.ideeId}"] .idee-menu button[aria-haspopup="menu"]`);
+  await expect(trigger).toBeVisible();
+
+  const seen = await trigger.evaluate((btn) => new Promise((resolve) => {
+    // Knopf an den rechten Fensterrand, wie in der Split-Ansicht.
+    // Verschoben um den gemessenen Rest: ein Vorfahre kann Bezugsrahmen sein.
+    const rest = window.innerWidth - 12 - btn.getBoundingClientRect().right;
+    Object.assign(btn.style, { position: 'relative', left: `${rest}px` });
+    const loops = [];
+    const onError = (e) => { if (/ResizeObserver loop/.test(e.message || '')) loops.push(e.message); };
+    window.addEventListener('error', onError);
+    const widths = [];
+    const triggerRight = btn.getBoundingClientRect().right;
+    btn.click();
+    let frames = 0;
+    const tick = () => {
+      const menu = [...document.querySelectorAll('.context-menu[x-ref="actionMenu"]')].find((m) => m.offsetWidth);
+      if (menu) widths.push(menu.offsetWidth);
+      if (++frames < 30) { requestAnimationFrame(tick); return; }
+      window.removeEventListener('error', onError);
+      resolve({ loops, widths, triggerRight, viewport: window.innerWidth });
+    };
+    requestAnimationFrame(tick);
+  }));
+  // Voraussetzung der Probe: der Knopf steht wirklich am rechten Rand.
+  expect(seen.viewport - seen.triggerRight).toBeLessThan(40);
+  expect(seen.widths.length).toBeGreaterThan(5);
+  expect([...new Set(seen.widths)]).toHaveLength(1);
+  expect(seen.loops).toEqual([]);
+});

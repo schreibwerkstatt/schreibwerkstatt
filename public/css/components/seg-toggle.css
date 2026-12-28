@@ -1,7 +1,7 @@
 /* Segment-Toggle: zwei bis vier aneinanderliegende Buttons fuer sich gegenseitig
    ausschliessende Werte, aktiver Zustand getintet. Eckig. Markup rendert
    ausschliesslich Alpine.data('segToggle') (public/js/seg-toggle.js); einzige
-   Ausnahme ist die Spalten-Sortierung im Ideen-Board (Klick aufs aktive Segment
+   Ausnahme ist die Spalten-Sortierung der Boards (board-col-sort.html; Klick aufs aktive Segment
    dreht die Richtung). Pattern-Doku: DESIGN.md „Segment-Umschalter (segToggle)". */
 @layer components {
   .seg-toggle { display: inline-flex; }

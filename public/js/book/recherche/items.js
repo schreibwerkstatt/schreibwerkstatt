@@ -423,8 +423,7 @@ export const rechercheItemMethods = {
       } else { this._replaceItem({ ...item, archived: item.archived ? 0 : 1 }); }
       this._loadResearchTotals();
       // Archivierte Items zählen nicht im Seiten-/Kapitel-Indikator.
-      if ((item.links || []).some(l => l.target_kind === 'page')) this._refreshRechercheCounts('page');
-      if ((item.links || []).some(l => l.target_kind === 'chapter')) this._refreshRechercheCounts('chapter');
+      this._refreshItemCounts(item);
     } catch { this.errorMessage = window.__app.t('recherche.error.save'); }
   },
 
@@ -442,8 +441,7 @@ export const rechercheItemMethods = {
       if (this.detailItemId === item.id) this.closeDetail();
       this._loadTags();
       this._loadResearchTotals();
-      if ((item.links || []).some(l => l.target_kind === 'page')) this._refreshRechercheCounts('page');
-      if ((item.links || []).some(l => l.target_kind === 'chapter')) this._refreshRechercheCounts('chapter');
+      this._refreshItemCounts(item);
     } catch { this.errorMessage = app.t('recherche.error.delete'); }
   },
 

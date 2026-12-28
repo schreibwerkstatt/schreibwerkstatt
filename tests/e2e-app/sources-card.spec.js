@@ -112,7 +112,7 @@ test('quellen: anlegen, filtern, bearbeiten, archivieren, loeschen, Fundstellen 
   const pickerRow = page.locator('.sources-picker-item').filter({ hasText: 'Testquelle' });
   await expect(pickerRow).toHaveCount(1);
   // Zurueckholen: dieselbe id, keine Kopie.
-  await pickerRow.getByRole('button', { name: 'Übernehmen' }).click();
+  await pickerRow.getByRole('button', { name: 'Hinzufügen' }).click();
   await page.waitForFunction(() => document.querySelectorAll('.sources-table tbody tr').length === 3);
   await expect(page.locator('.sources-picker-item').filter({ hasText: 'Testquelle' })).toHaveCount(0);
 

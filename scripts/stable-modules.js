@@ -79,6 +79,7 @@ const MODULES = {
       'public/sw-drafts.js',
       'public/sw-domain.js',
       'scripts/sw-manifest.js',                 // entscheidet den Precache-Satz
+      'public/js/sprite-fresh.js',              // Icon-Sprite im Tab ohne SW
       // Boot: Generationswechsel, Netz-/Erreichbarkeitslage, Sitzungswechsel
       'public/js/app/boot/fetch-guard.js',
       'public/js/app/boot/net-required.js',

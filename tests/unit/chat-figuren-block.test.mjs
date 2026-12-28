@@ -91,6 +91,27 @@ test('detailTools nennt die Nachlade-Werkzeuge nur im agentischen Pfad', () => {
   assert.match(ohne.text, /NICHT als vollständiges Ensemble/);
 });
 
+test('mit Werkzeugen fehlt keine Figur: Hauptfiguren mit Stammdaten, der Rest als Kurzzeile', () => {
+  const list = Array.from({ length: 60 }, (_, i) => figur(i, 3));
+  const blk = buildFigurenBlock(list, { maxChars: 10000, detailTools: true });
+  assert.equal(blk.mode, 'gestuft');
+  assert.ok(blk.chars <= 10000, `Block hält das Budget (${blk.chars})`);
+  assert.equal(blk.shown, 60);
+  assert.ok(blk.full > 0 && blk.full < 60);
+  assert.match(blk.text, /"id":"fig_0"/, 'die erste Figur steht mit Stammdaten');
+  for (const f of list) assert.ok(blk.text.includes(f.name), `${f.name} ist genannt`);
+  assert.ok(!blk.text.includes('fehlen ganz'));
+});
+
+test('zu knapp auch für die Kurzzeilen: Budget hält, fehlende Figuren sind gezählt', () => {
+  const list = Array.from({ length: 400 }, (_, i) => figur(i, 1));
+  const blk = buildFigurenBlock(list, { maxChars: 6000, detailTools: true });
+  assert.equal(blk.mode, 'gekappt');
+  assert.ok(blk.chars <= 6000, `Block hält das Budget (${blk.chars})`);
+  assert.ok(blk.full > 0);
+  assert.match(blk.text, new RegExp(`${400 - blk.shown} weitere fehlen ganz`));
+});
+
 test('alle drei Chat-Prompts kappen den Figuren-Block', () => {
   const list = Array.from({ length: 60 }, (_, i) => figur(i, 4));
   const unbudgeted = JSON.stringify(list, null, 2).length;

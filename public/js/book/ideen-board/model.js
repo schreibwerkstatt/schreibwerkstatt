@@ -7,6 +7,7 @@
 import { IDEE_STATUSES, ideeStatus, ideeLaneKey, LANE_BOOK, compareIdeeManual, soleChapterPages, isIdeeOverdue } from '../ideen-shared.js';
 import { compareText } from '../../i18n.js';
 import { searchFold } from '../tree/search.js';
+import { SORT_MANUAL, columnSortOf } from '../../cards/board-column-sort.js';
 
 export { compareIdeeManual };
 
@@ -124,57 +125,9 @@ const chapterIdOf = (l) => (l.kind === 'chapter' ? l.id : l.chapterId);
  * Gleichstand faellt auf die id, damit die Reihenfolge stabil bleibt.
  */
 export const IDEE_SORT_KEYS = ['created', 'title', 'due'];
-export const IDEE_SORT_MANUAL = 'manual';
 
-/** Sortierung einer Spalte; ohne gueltigen Eintrag die manuelle Position. */
-export function columnSortOf(columnSort, status) {
-  const e = columnSort?.[status];
-  if (!e || !IDEE_SORT_KEYS.includes(e.by)) return { by: IDEE_SORT_MANUAL, dir: 'asc' };
-  return { by: e.by, dir: e.dir === 'desc' ? 'desc' : 'asc' };
-}
-
-/**
- * Klick auf ein Sortier-Kriterium einer Spalte: dasselbe Kriterium noch einmal
- * kehrt die Richtung um, ein anderes beginnt aufsteigend. `null` als Kriterium
- * setzt die Spalte auf ihre urspruengliche Position zurueck. Liefert immer eine
- * NEUE Map (der Board-Memo vergleicht per Identitaet, und die Scope-Defaults
- * sind ein geteiltes Objekt).
- */
-export function nextColumnSort(columnSort, status, by) {
-  const next = { ...(columnSort || {}) };
-  if (!IDEE_SORT_KEYS.includes(by)) { delete next[status]; return next; }
-  const cur = columnSortOf(columnSort, status);
-  next[status] = { by, dir: cur.by === by && cur.dir === 'asc' ? 'desc' : 'asc' };
-  return next;
-}
-
-
-/**
- * Neue manuelle Reihenfolge einer Zelle nach einem Drop.
- *
- * `cellIds` ist der GANZE Zellbestand in manueller Reihenfolge — auch die Ideen,
- * die der Textfilter gerade ausblendet. `domIds` ist, was die Zelle nach dem
- * Drop zeigt. Ein Drag verschiebt genau eine Karte; die anderen behalten ihre
- * relative Lage. Darum wird die gezogene Idee nur vor ihren sichtbaren
- * Nachfolger gesetzt (ohne Nachfolger hinter ihren Vorgaenger, sonst ans Ende) —
- * eine ausgeblendete Idee wandert so nie mit und verliert ihren Platz nicht.
- */
-export function cellOrderAfterDrop(cellIds, domIds, draggedId) {
-  const rest = (cellIds || []).filter(id => id !== draggedId);
-  const at = (domIds || []).indexOf(draggedId);
-  if (at < 0) return rest;
-  const next = domIds[at + 1];
-  const prev = domIds[at - 1];
-  let pos = next != null ? rest.indexOf(next) : -1;
-  if (pos < 0) {
-    const p = prev != null ? rest.indexOf(prev) : -1;
-    pos = p >= 0 ? p + 1 : (next != null ? 0 : rest.length);
-  }
-  rest.splice(pos, 0, draggedId);
-  return rest;
-}
-
-export function compareIdeen(sortBy = IDEE_SORT_MANUAL, sortDir = 'asc') {
+// Kern (Spalten-Wahl, Drop-Reihenfolge): cards/board-column-sort.js.
+export function compareIdeen(sortBy = SORT_MANUAL, sortDir = 'asc') {
   if (!IDEE_SORT_KEYS.includes(sortBy)) return compareIdeeManual;
   const dir = sortDir === 'desc' ? -1 : 1;
   const byId = (a, b) => (a.id || 0) - (b.id || 0);
@@ -409,7 +362,7 @@ export function buildBoard({
   let visible = 0;
   const cmps = {};
   for (const s of IDEE_STATUSES) {
-    const { by, dir } = columnSortOf(columnSort, s);
+    const { by, dir } = columnSortOf(columnSort, s, IDEE_SORT_KEYS);
     cmps[s] = compareIdeen(by, dir);
   }
   for (const b of buckets.values()) {

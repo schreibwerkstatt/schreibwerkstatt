@@ -21,10 +21,10 @@ export function rechercheBulkState() {
 
 export const rechercheBulkMethods = {
   ...selectionMethods,
-  // Gezaehlt und geschrieben wird nur, was die Liste gerade zeigt (`items` ist
-  // schon gefiltert): ein Filterwechsel darf keine unsichtbare Auswahl
+  // Gezaehlt und geschrieben wird nur, was die Liste gerade zeigt (Filter
+  // und ausgeblendete Stufen): ein Filterwechsel darf keine unsichtbare Auswahl
   // mitschleppen, die dann still mitgeloescht wird.
-  selectionVisibleIds() { return this.items.map(i => i.id); },
+  selectionVisibleIds() { return this.shownItems().map(i => i.id); },
   bulkStatusOptions() { return STATUSES.map(s => ({ value: s, label: this.statusLabel(s) })); },
 
   async bulkApply(action, extra = {}) {
@@ -58,7 +58,7 @@ export const rechercheBulkMethods = {
       // add_tag: Fundstuecke am Tag-Deckel ueberspringt der Server und zaehlt sie
       // in `skipped`. Nach dem Reload melden — loadRecherche leert errorMessage.
       if (r?.skipped) this.errorMessage = app.tn('recherche.bulk.tagSkipped', r.skipped);
-      // Seiten-/Kapitel-Indikatoren haengen an Verknuepfung + Archiv-Stand.
+      // Seiten-/Kapitel-Indikatoren haengen an Verknuepfung, Status + Archiv-Stand.
       this._refreshRechercheCounts('page');
       this._refreshRechercheCounts('chapter');
     } catch (e) {

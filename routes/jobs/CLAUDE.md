@@ -42,7 +42,7 @@ Ein KI-Pfad holt Abschnitte über **einen** Weg: `readSections(bookId, { pageIds
 
 ## Two-Tier-Analyse
 
-Jobs in `routes/jobs/` verwenden ein Single-Pass/Multi-Pass-Muster. Die Grenzen liefert `chunkLimitsFor(provider)` aus `routes/jobs/shared/loader.js` — `singlePass` und `perChunk` skalieren aus dem Input-Budget des gefragten Providers (70% / 35%), mit dessen Zeichen/Token-Rate.
+Jobs in `routes/jobs/` verwenden ein Single-Pass/Multi-Pass-Muster. Die Grenzen liefert `chunkLimitsFor(provider)` aus `routes/jobs/shared/loader.js` — `singlePass` und `perChunk` skalieren aus dem Input-Budget des gefragten Providers (70% / 35%), mit dessen Zeichen/Token-Rate. Ein Job, der den Text im Zusammenhang **beurteilt**, vergleicht nicht selbst mit `singlePass`, sondern fragt `fitsSinglePass` mit dem fertigen Prompt ([docs/ai-providers.md](../../docs/ai-providers.md)).
 
 ## Komplettanalyse-Job
 

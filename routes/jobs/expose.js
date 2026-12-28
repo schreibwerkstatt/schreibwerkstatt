@@ -24,7 +24,7 @@ const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError, contentHttpError,
   aiCall, getPrompts,
   loadOrderedBookContents, loadPageContents, groupByChapter, splitGroupsIntoChunks, buildSinglePassBookText,
-  chunkLimitsFor, BATCH_SIZE, settledAll,
+  chunkLimitsFor, fitsSinglePass, BATCH_SIZE, settledAll,
   _modelName, tps, jsonBody, startBookJob, systemChars: _systemChars,
   bookTextOpts, bookResearchContext, jobAbortSignal } = require('./shared');
 const { formatAbschnitte } = require('./shared/book-text-format');
@@ -162,7 +162,8 @@ async function runExposeJob(jobId, bookId, userEmail) {
 
     const provider = resolveProvider({ userEmail });
     const model = _modelName(provider);
-    const { singlePass: SINGLE_PASS_LIMIT, perChunk: PER_CHUNK_LIMIT, inputBudget: INPUT_BUDGET } = chunkLimitsFor(provider);
+    const limits = chunkLimitsFor(provider);
+    const { perChunk: PER_CHUNK_LIMIT, inputBudget: INPUT_BUDGET } = limits;
 
     updateJob(jobId, { statusText: 'job.phase.loadingPages', progress: 0 });
     const book = await contentStore.loadBook(bookIdInt).catch(e => { throw contentHttpError(e); });
@@ -213,14 +214,10 @@ async function runExposeJob(jobId, bookId, userEmail) {
     const tok = { in: 0, out: 0, ms: 0 };
     let quelle = null;
     let basis = 'single';
-    if (totalChars <= SINGLE_PASS_LIMIT) {
-      quelle = { kind: 'volltext', text: buildSinglePassBookText(groups, groupOrder) };
-      const probe = buildExposePrompt({ profil, eckdaten, figuren, kapitel, quelle });
-      if (probe.length + _systemChars(system) > INPUT_BUDGET) {
-        logger.info(`Single-Pass-Prompt ${probe.length} Zeichen > Budget ${INPUT_BUDGET} – weiche auf Inhaltsangaben aus.`);
-        quelle = null;
-      }
-    }
+    const volltext = { kind: 'volltext', text: buildSinglePassBookText(groups, groupOrder) };
+    const promptChars = buildExposePrompt({ profil, eckdaten, figuren, kapitel, quelle: volltext }).length + _systemChars(system);
+    if (fitsSinglePass(provider, limits, { textChars: totalChars, promptChars })) quelle = volltext;
+    logger.info(`Exposé «${book.name}»: ${quelle ? 'Volltext' : 'Inhaltsangaben'}, Text ${totalChars} Zeichen (Schwelle ${limits.singlePass}), Prompt ${promptChars} von ${INPUT_BUDGET} Zeichen.`);
 
     // Erzählend + zu lang: zuerst die Inhaltsangaben je Abschnitt (page_summaries,
     // nachts aktuell gehalten) — kein Zusammenfassungs-Call je Kapitel. Nur bei

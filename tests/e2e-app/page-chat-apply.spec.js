@@ -94,13 +94,13 @@ async function mockChatTurn(page, pageId, contextInfo = { titel_varianten: ['Hof
   return patches;
 }
 
-async function openChatAndSend(page) {
+async function openChatAndSend(page, count = 1) {
   await page.evaluate(() => window.__app.toggleChatCard());
   await expect(page.locator('#chat-card')).toBeVisible();
   await page.waitForFunction(() => !!window.Alpine.$data(document.getElementById('chat-card')).chatSessionId);
   await page.locator('#chat-card .chat-input').fill('Mach es leiser');
   await page.locator('#chat-card .chat-send-btn').click();
-  await expect(page.locator('#chat-card .chat-vorschlaege:not(.chat-idee-vorschlaege) .chat-vorschlag')).toHaveCount(1);
+  await expect(page.locator('#chat-card .chat-vorschlaege:not(.chat-idee-vorschlaege) .chat-vorschlag')).toHaveCount(count);
 }
 
 test('Seiten-Chat (Leseansicht): Übernehmen speichert, Marke verschwindet, Rückgängig nimmt zurück, Titel übernehmen', async ({ page }) => {
@@ -207,6 +207,31 @@ test('Seiten-Chat: Textfeld schliesst nach Übernehmen und beim Verwerfen', asyn
   }
 });
 
+// Neuer Text trägt «Ergänzung» und bleibt beim Sammelknopf «Nur Korrekturen» offen.
+test('Seiten-Chat: Ergänzung mit eigenem Badge, «Nur Korrekturen» lässt sie aus', async ({ page }) => {
+  await bootApp(page);
+  await selectSeededBook(page);
+  const pageId = await createPage(page);
+  try {
+    await page.waitForFunction(() => window.__app.showEditorCard && (window.__app.originalHtml || '').includes('bellt laut'));
+    await mockChatTurn(page, pageId, null, [
+      { original: 'bellt laut', ersatz: 'bellt leise', begruendung: 'Fehler', typ: 'korrektur' },
+      { original: 'Die Katze', ersatz: 'Niemand hörte hin. Die Katze', begruendung: 'Neuer Satz', typ: 'ergaenzung' },
+    ]);
+    await openChatAndSend(page, 2);
+    const cards = page.locator('#chat-card .chat-vorschlag');
+    await expect(cards.nth(1).locator('.badge')).toHaveText(/^(Ergänzung|Addition)$/);
+
+    await page.locator('#chat-card .chat-vorschlaege-actions button:visible').first().click();
+    await expect.poll(() => serverHtml(page, pageId)).toContain('bellt leise');
+    expect(await serverHtml(page, pageId)).not.toContain('Niemand hörte hin');
+    await expect(cards.nth(0)).toHaveClass(/chat-vorschlag--applied/);
+    await expect(cards.nth(1)).not.toHaveClass(/chat-vorschlag--applied/);
+  } finally {
+    await deletePage(page, pageId);
+  }
+});
+
 // Ersatz mit *kursiv* und Leerzeile: echtes <em> und zwei Absätze statt Sternchen
 // und verklebter Sätze (utils/html-replace-rich.js); Rückgängig über die Karte gesperrt.
 test('Seiten-Chat: Übernehmen mit Hervorhebung und Absatzteilung', async ({ page }) => {
@@ -285,7 +310,7 @@ test('Seiten-Chat: Ideen-Vorschlag bearbeiten und als Idee am Abschnitt erfassen
     // Bearbeiten → Text ändern → Erfassen legt die Idee mit dem geänderten Text an.
     await idee.getByRole('button', { name: /Bearbeiten|Edit/ }).click();
     await idee.locator('textarea.chat-vorschlag-edit').fill('Hund: laut oder stumm? Kapitel 2 prüfen');
-    await idee.getByRole('button', { name: /Als Idee erfassen|Note as idea/ }).click();
+    await idee.getByRole('button', { name: /Als Idee festhalten|Save as idea/ }).click();
     await expect(idee).toHaveClass(/chat-vorschlag--applied/);
     const ideen = await page.evaluate(async (pid) => (await (await fetch('/ideen?page_id=' + pid)).json()), pageId);
     expect(ideen.map(i => i.content)).toEqual(['Hund: laut oder stumm? Kapitel 2 prüfen']);
@@ -378,7 +403,7 @@ test('Seiten-Chat: Ideen-Vorschlag am Kapitel erfassen', async ({ page }) => {
     const idee = page.locator('#chat-card .chat-idee-vorschlaege .chat-vorschlag');
     await expect(idee.locator('.chat-idee-anchor .entity-ref')).toBeVisible();
     await expect(idee.locator('.chat-idee-anchor > span')).toHaveText(/Kapitel|chapter/);
-    await idee.getByRole('button', { name: /Als Idee erfassen|Note as idea/ }).click();
+    await idee.getByRole('button', { name: /Als Idee festhalten|Save as idea/ }).click();
     await expect(idee).toHaveClass(/chat-vorschlag--applied/);
     created = await page.evaluate(async (cid) => (await (await fetch('/ideen?chapter_id=' + cid)).json()), chapterId);
     expect(created.map(i => i.content)).toContain('Zeitlinie des Kapitels prüfen');

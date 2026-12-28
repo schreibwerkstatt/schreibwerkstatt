@@ -79,7 +79,7 @@
                     @click="$app.openRechercheForChapter($app.kapitelReviewChapterId)">
               <svg class="icon" aria-hidden="true"><use href="/icons.svg#book-open"/></svg>
               <span x-text="$app.t('recherche.title')"></span>
-              <span class="count-badge" x-text="$store.badges.chapterRechercheCounts[$app.kapitelReviewChapterId]" :data-tip="$app.t('recherche.openCountTitle', { n: $store.badges.chapterRechercheCounts[$app.kapitelReviewChapterId] })"></span>
+              <span class="count-badge" x-text="$store.badges.chapterRechercheCounts[$app.kapitelReviewChapterId]" :data-tip="$app.tn('recherche.openCountTitle', $store.badges.chapterRechercheCounts[$app.kapitelReviewChapterId])"></span>
             </button>
             <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem"
                     x-show="($store.badges.chapterPlotBeatCounts[$app.kapitelReviewChapterId] || 0) > 0"

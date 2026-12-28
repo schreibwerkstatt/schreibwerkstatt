@@ -93,6 +93,32 @@ test('Abschnitts-Chat: ort=kapitel → Kapitel des eigenen Abschnitts; ohne Kapi
   assert.deepEqual(c.fields, { content: 'Abschnitt', page_id: P1 });
 });
 
+test('Abschnitts-Chat: unbekannte oder fremde page_id → eigener Abschnitt statt Verlust', () => {
+  const out = normalizeChatIdeeProposals([
+    { inhalt: 'unbekannt', page_id: 999999999, ort: 'abschnitt' },
+    { inhalt: 'fremd', page_id: P_FOREIGN, ort: 'abschnitt' },
+    { inhalt: 'kapitel unbekannt', page_id: 999999999, ort: 'kapitel' },
+  ], { bookId: BOOK, defaultPageId: P1 });
+  // 0 = «kein anderer Abschnitt».
+  assert.deepEqual(normalizeChatIdeeProposals([{ inhalt: 'null', page_id: 0, ort: 'abschnitt' }], { bookId: BOOK, defaultPageId: P1 })[0].fields, { content: 'null', page_id: P1 });
+  assert.deepEqual(out.map(p => p.fields), [
+    { content: 'unbekannt', page_id: P1 },
+    { content: 'fremd', page_id: P1 },
+    { content: 'kapitel unbekannt', chapter_id: CH1 },
+  ]);
+});
+
+test('Abschnitts-Chat: Schema, Regeln und Antwortformat kennen page_id für einen anderen Abschnitt', async () => {
+  const { PAGE_CHAT_IDEEN_RULES, SCHEMA_CHAT } = await import('../../public/js/prompts/page-chat.js');
+  const { buildChatSystemPrompt } = await import('../../public/js/prompts.js');
+  const item = SCHEMA_CHAT.properties.ideen.items;
+  assert.ok(item.required.includes('page_id'));
+  assert.equal(item.properties.page_id.type, 'number');
+  assert.match(PAGE_CHAT_IDEEN_RULES.join('\n'), /- page_id: .*ANDEREN Abschnitt/);
+  const text = buildChatSystemPrompt('Der Brief', 'Text.', [], null).map(b => b.text).join('\n');
+  assert.match(text, /"ideen": \[\{[^\]]*"page_id": 0/);
+});
+
 test('Buch-Chat: chapter_id als Anker, page_id hat Vorrang, fremdes Kapitel fällt heraus', () => {
   const out = normalizeChatIdeeProposals([
     { inhalt: 'Kapitel', chapter_id: CH1 },

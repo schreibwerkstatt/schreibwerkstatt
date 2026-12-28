@@ -7,6 +7,11 @@
 //   { kind: 'item-fields', id, before, after }
 //        Teilmenge von { kind, title, body, urls, source, tags, status, pinned,
 //        archived } — Bearbeiten, Stufe (auch per Drag), Anheften, Archivieren.
+//        `ranksBefore` (nur Stufe): Platz in der alten Spalte, den der Server beim
+//        Wechsel auf 0 setzt — das Undo stellt ihn wieder her.
+//   { kind: 'item-order', id, statusBefore, statusAfter, before, after }
+//        Drop im Status-Board: Raenge `[{ id, sort_order }]` der geaenderten
+//        Fundstuecke, dazu die Stufe, falls die Spalte wechselte.
 //   { kind: 'item-link', id, op: 'add'|'remove', target_kind, target_id }
 //   { kind: 'create-item', id }                       — Undo = loeschen, kein Redo
 //   { kind: 'delete-items', snaps: [{ id, row }] }    — Undo legt neu an
@@ -55,6 +60,8 @@ export function remapResearchRecord(rec, from, to) {
   if (!rec) return;
   if (rec.id === from) rec.id = to;
   if (Array.isArray(rec.ids)) rec.ids = rec.ids.map(id => (id === from ? to : id));
+  if (rec.kind === 'item-order') for (const r of [...rec.before, ...rec.after]) if (r.id === from) r.id = to;
+  if (Array.isArray(rec.ranksBefore)) for (const r of rec.ranksBefore) if (r.id === from) r.id = to;
   if (Array.isArray(rec.added)) rec.added = rec.added.map(id => (id === from ? to : id));
   if (rec.before && typeof rec.before === 'object' && from in rec.before && rec.kind === 'bulk') {
     rec.before[to] = rec.before[from];
@@ -72,11 +79,12 @@ export const rechercheHistoryMethods = {
     else this._pushUndo(rec);
   },
 
-  _recordResearchFields(before, row, keys) {
+  _recordResearchFields(before, row, keys, extra = {}) {
     if (!before || !row) return;
     this._recordResearch({
       kind: 'item-fields', id: row.id,
       before: researchFieldSnap(before, keys), after: researchFieldSnap(row, keys),
+      ...extra,
     });
   },
   _recordResearchEdit(before, row) { this._recordResearchFields(before, row, TEXT_KEYS); },
@@ -100,7 +108,7 @@ export const rechercheHistoryMethods = {
     const before = {};
     for (const id of ids) {
       const it = (this.items || []).find(i => i.id === id);
-      if (it) before[id] = { ...researchFieldSnap(it, ['status', 'archived', 'tags']), links: (it.links || []).map(l => `${l.target_kind}:${l.target_id}`) };
+      if (it) before[id] = { ...researchFieldSnap(it, ['status', 'archived', 'tags']), sort_order: it.sort_order || 0, links: (it.links || []).map(l => `${l.target_kind}:${l.target_id}`) };
     }
     return { kind: 'bulk', action, ids: [...ids], extra: { ...extra }, before };
   },
@@ -140,6 +148,11 @@ export const rechercheHistoryMethods = {
     switch (rec.kind) {
       case 'item-fields':
         await this._patchItem(rec.id, this._researchPatchBody(undo ? rec.before : rec.after));
+        if (undo && rec.ranksBefore) await this._putResearchRanks(rec.ranksBefore);
+        return true;
+      case 'item-order':
+        if (rec.statusBefore !== rec.statusAfter) await this._patchItem(rec.id, { status: undo ? rec.statusBefore : rec.statusAfter });
+        await this._putResearchRanks(undo ? rec.before : rec.after);
         return true;
       case 'item-link': {
         const add = (rec.op === 'add') !== undo;
@@ -188,6 +201,8 @@ export const rechercheHistoryMethods = {
         byStatus.get(st).push(id);
       }
       for (const [status, list] of byStatus) await this._researchBulk('status', list, { status });
+      const ranks = ids.filter(id => before[id]).map(id => ({ id, sort_order: before[id].sort_order || 0 }));
+      if (ranks.length) await this._putResearchRanks(ranks);
       return true;
     }
     if (action === 'archive' || action === 'unarchive') {
@@ -231,6 +246,14 @@ export const rechercheHistoryMethods = {
     });
   },
 
+  // Raenge genau setzen; inzwischen geloeschte Fundstuecke ueberspringt der Server.
+  _putResearchRanks(ranks) {
+    return fetchJson('/research/order', {
+      method: 'PUT', headers: JSON_HEADERS,
+      body: JSON.stringify({ book_id: Alpine.store('nav').selectedBookId, ranks }),
+    });
+  },
+
   // Geloeschtes Fundstueck aus dem Snapshot neu anlegen. Liefert die neue ID.
   async _restoreResearch(row) {
     const bookId = Alpine.store('nav').selectedBookId;
@@ -244,7 +267,7 @@ export const rechercheHistoryMethods = {
         // Zeitpunkt, Anheften, Archiv — sonst käme es als «heute angelegt» zurück.
         ...(row.created_at ? { restore: {
           created_at: row.created_at, status: row.status || null, status_at: row.status_at || null,
-          pinned: !!row.pinned, archived: !!row.archived,
+          pinned: !!row.pinned, archived: !!row.archived, sort_order: row.sort_order || 0,
         } } : {}),
       }),
     });

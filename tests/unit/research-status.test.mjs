@@ -121,7 +121,7 @@ test('Unbekannter oder fehlender Status landet in der ersten Spalte, nicht im Ni
     { id: 2, links: [] },
     { id: 3, status: 'erledigt', links: [] },
   ]);
-  assert.deepEqual(ctx.statusBuckets().offen.map(i => i.id), [1, 2, 3]);
+  assert.deepEqual(ctx.statusBuckets().offen.map(i => i.id).sort(), [1, 2, 3]);
   const total = RESEARCH_STATUSES.reduce((n, st) => n + ctx.itemsForStatus(st).length, 0);
   assert.equal(total, 3, 'Kein Fundstueck darf beim Aufteilen verschwinden');
 });
@@ -166,4 +166,75 @@ test('Der PATCH-Deskriptor validiert gegen dieselbe Menge', () => {
   assert.match(src, /ri\.status/, 'Die Listen-Route muss `status` mitliefern, sonst hat das Board keine Spalte');
   assert.ok(RESEARCH_STATUS_SET.has('offen') && !RESEARCH_STATUS_SET.has('offen '),
     'RESEARCH_STATUS_SET enthaelt getrimmte Werte');
+});
+
+// ── Indikatoren im Seitenbaum ──────────────────────────────────────────────
+// Sie zaehlen nur offene Stufen (routes/research.js), haengen also am Status:
+// jeder Schreibpfad des Boards zieht sie nach.
+test('Statuswechsel (Menü und Drag) zieht die Seiten-/Kapitel-Indikatoren nach', async () => {
+  const item = { id: 1, status: 'offen', sort_order: 0, links: [{ link_id: 1, target_kind: 'page', target_id: 7 }] };
+  const saved = { window: globalThis.window, Alpine: globalThis.Alpine, fetch: globalThis.fetch };
+  globalThis.window = { __app: { t: (k) => k } };
+  globalThis.Alpine = { store: () => ({ selectedBookId: 1 }) };
+  globalThis.fetch = async () => new Response(
+    JSON.stringify({ item: { ...item, status: 'eingearbeitet' }, before: [], after: [{ id: 1, sort_order: 1 }] }),
+    { status: 200, headers: { 'Content-Type': 'application/json' } },
+  );
+  const make = () => {
+    const refreshed = [];
+    const ctx = {
+      ...boardCtx([item]), refreshed,
+      _replaceItem(row) { this.items = this.items.map(i => (i.id === row.id ? row : i)); },
+      _patchItem: async (id, body) => ({ ...item, ...body }),
+      _refreshItemCounts(it) { refreshed.push(it.id); },
+    };
+    return ctx;
+  };
+  try {
+    const menu = make();
+    await menu.setItemStatus(item, 'eingearbeitet');
+    assert.deepEqual(menu.refreshed, [1], 'Menü');
+
+    const drag = make();
+    await drag._saveStatusOrder(item, 'eingearbeitet', [1]);
+    assert.equal(drag.errorMessage, '');
+    assert.deepEqual(drag.refreshed, [1], 'Drag');
+
+    const sameColumn = make();
+    await sameColumn._saveStatusOrder(item, 'offen', [1]);
+    assert.deepEqual(sameColumn.refreshed, [], 'Umsortieren in der Spalte ändert keinen Zähler');
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+});
+
+// ── Reihenfolge in der Spalte ──────────────────────────────────────────────
+const { compareResearch, keepsPinOrder } = await import('../../public/js/book/recherche/status.js');
+const row = (id, over = {}) => ({ id, status: 'offen', links: [], pinned: 0, sort_order: 0, title: `T${id}`, created_at: `2026-01-0${id}T00:00:00Z`, ...over });
+
+test('Spalte: urspruengliche Position, nie einsortierte oben, Angeheftete vorn', () => {
+  const ctx = boardCtx([row(1, { sort_order: 2 }), row(2, { sort_order: 1 }), row(3), row(4), row(5, { pinned: 1, sort_order: 9 })]);
+  assert.deepEqual(ctx.itemsForStatus('offen').map(i => i.id), [5, 4, 3, 2, 1]);
+});
+
+test('Spalte: Kriterium gilt nur fuer sie, Angeheftete bleiben vorn, ohne Titel hinten', () => {
+  const ctx = boardCtx([
+    row(1, { title: 'Zoll' }), row(2, { title: 'Akte' }), row(3, { title: null }), row(4, { title: 'Mitte', pinned: 1 }),
+    row(5, { status: 'verworfen' }), row(6, { status: 'verworfen' }),
+  ]);
+  ctx.setColumnSort('offen', 'title');
+  assert.deepEqual(ctx.itemsForStatus('offen').map(i => i.id), [4, 2, 1, 3]);
+  ctx.setColumnSort('offen', 'title');
+  assert.deepEqual(ctx.itemsForStatus('offen').map(i => i.id), [4, 1, 2, 3]);
+  assert.deepEqual(ctx.itemsForStatus('verworfen').map(i => i.id), [6, 5]);
+  ctx.resetColumnSort('offen');
+  assert.deepEqual(ctx.columnSort, {});
+  assert.deepEqual([row(1), row(2)].sort(compareResearch('created', 'desc')).map(i => i.id), [2, 1]);
+});
+
+test('keepsPinOrder: Angeheftete und uebrige tauschen nie die Seite', () => {
+  assert.equal(keepsPinOrder(0, 1, false), false);
+  assert.equal(keepsPinOrder(1, 1, false), true);
+  assert.equal(keepsPinOrder(1, 1, true), true);
+  assert.equal(keepsPinOrder(2, 1, true), false);
 });

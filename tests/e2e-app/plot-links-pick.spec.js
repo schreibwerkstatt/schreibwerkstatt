@@ -63,6 +63,8 @@ for (const pointer of ['mouse', 'touch']) {
       }
       await expect(pick).toBeVisible();
       await expect(card.locator('.plot-link-ghost')).toBeVisible();
+      // Der Platzhalter bleibt im Raster: am unteren Rand keine senkrechte Laufleiste.
+      expect(await card.locator('.plot-links-scroll').evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
       await expect(pick.locator('input')).toBeFocused();
       if (process.env.SHOT_DIR && pointer === 'mouse') await page.screenshot({ path: `${process.env.SHOT_DIR}/suche.png` });
       // Der ausgeblendete Beat derselben Zelle steht zuoberst.
@@ -129,7 +131,7 @@ test('plot: nur diese Kette zeigen und wieder verlassen', async ({ page }) => {
     await card.getByRole('button', { name: 'Alle Beats' }).click();
     await expect(node(ids.b3)).toBeVisible();
     await node(ids.b1).click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'Nur diese Kette zeigen' }).click();
+    await page.getByRole('menuitem', { name: 'Nur diese Kette anzeigen' }).click();
     await expect(card.locator('.plot-links-chain')).toContainText('2 Beats');
     await expect(card.locator('.plot-link-node')).toHaveCount(2);
     await page.screenshot({ path: process.env.SHOT_DIR ? `${process.env.SHOT_DIR}/kette.png` : test.info().outputPath('kette.png') });
@@ -137,7 +139,7 @@ test('plot: nur diese Kette zeigen und wieder verlassen', async ({ page }) => {
     await expect(node(ids.b3)).toBeVisible();
     // Ein Beat ohne Verknüpfung hat keine Kette.
     await node(ids.b3).click({ button: 'right' });
-    await expect(page.getByRole('menuitem', { name: 'Nur diese Kette zeigen' })).toBeHidden();
+    await expect(page.getByRole('menuitem', { name: 'Nur diese Kette anzeigen' })).toBeHidden();
   } finally { await cleanup(page, ids); }
 });
 

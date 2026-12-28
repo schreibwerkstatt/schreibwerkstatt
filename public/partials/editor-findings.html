@@ -96,6 +96,7 @@
           <span x-show="!_findingDone(f) && $app.findingInMsgThread(f)" class="tag" x-text="$app.t('editor.findings.inMsgThread')" :data-tip="$app.t('editor.findings.inMsgThreadTip')"></span>
           <span x-show="!_findingDone(f) && (f.mehrdeutig || $app.findingAmbiguousNow(f))" class="tag" x-text="$app.t('editor.findings.ambiguous')" :data-tip="$app.t($app.editMode ? 'editor.findings.ambiguousEditTip' : 'editor.findings.ambiguousTip')"></span>
           <span x-show="!_findingDone(f) && $app.findingRejectedBefore(f)" class="tag" x-text="$app.t('editor.findings.rejected')" :data-tip="$app.t('editor.findings.rejectedTip')"></span>
+          <span x-show="f.meinStil" class="tag" x-text="$app.t('lektorat.ownStyle.tag')"></span>
           <span class="finding-content">
             <!-- Edit-Modus: Klick zeigt die Stelle im Editor (statt das Häkchen umzuschalten);
                  Hover hebt sie nur hervor (editor/lektorat-live.js#lektoratLiveReveal). -->
@@ -122,6 +123,9 @@
                   <span x-show="f.userEdited" class="tag" x-text="$app.t('editor.findings.yourSuggestion')"></span>
                   <button type="button" class="finding-edit-btn" x-show="f.userEdited" @click.stop="resetKorrektur(i)"
                           x-text="$app.t('editor.findings.resetToAi')"></button>
+                  <button type="button" class="finding-edit-btn" x-show="$app.findingCanBeOwnStyle(f)" :disabled="!!f.stilSaving"
+                          @click.stop="$app.markOwnStyle(i)" x-text="$app.t('lektorat.ownStyle.mark')"
+                          :data-tip="$app.t('lektorat.ownStyle.markTip')"></button>
                 </span>
               </span>
             </template>
@@ -142,6 +146,9 @@
               </span>
             </template>
 
+            <!-- Der Vorschlag doppelt ein Wort im Umfeld (lib/lektorat-echo.js); gilt nur für den KI-Vorschlag. -->
+            <span class="finding-echo" x-show="f.echo && !f.userEdited && !_findingDone(f)"
+                  x-text="f.echo ? $app.tn(f.echo.danach ? 'editor.findings.echoAfter' : 'editor.findings.echoBefore', f.echo.abstand, { wort: f.echo.treffer }) : ''"></span>
             <span class="finding-explanation" x-text="$app.findingErklaerung(f)"></span>
 
             <!-- Belegvorschlag: nur bei `unbelegt` (siehe editor/lektorat-evidence.js).

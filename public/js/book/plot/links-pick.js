@@ -127,7 +127,7 @@ export const linkPickMethods = {
     if (!ghost) return;
     const o = canvas.getBoundingClientRect();
     ghost.style.left = `${Math.max(0, Math.min(o.width - ghost.offsetWidth, x - o.left))}px`;
-    ghost.style.top = `${y - o.top}px`;
+    ghost.style.top = `${Math.max(0, Math.min(o.height - ghost.offsetHeight, y - o.top))}px`;
     this._openLinkPick(ghost, fromId, spot, path);
   },
   // Aus der Hinweiszeile beim Antippen: neu angelegt würde direkt nach der Quelle.

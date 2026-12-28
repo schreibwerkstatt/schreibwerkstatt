@@ -20,7 +20,7 @@ import { lsGet, lsSet } from '../safe-storage.js';
 import { formatLastRun } from '../utils/date.js';
 import { fetchJson } from '../utils/net.js';
 import { plotBacklinkMethods } from '../book/plot-backlinks.js';
-import { listWindowState, listWindowMethods } from '../list-window.js';
+import { LIST_WINDOW_STEP_HEAVY, listWindowState, listWindowMethods } from '../list-window.js';
 import { entityMergePickerState, entityMergePickerResetState, entityMergePickerMethods } from '../book/entity-merge-picker.js';
 import { compareText } from '../i18n.js';
 import { actionMenuState, actionMenuMethods } from '../action-menu.js';
@@ -88,7 +88,7 @@ export function registerOrteCard() {
     _geocodeJobTimer: null,   // transienter Poll-Timer fuer den KI-Geocode-Fallback-Job
     _orteMapStatusTimer: null,// Auto-Clear-Timer fuer orteMapStatus
     // Liste rendert schrittweise (list-window.js): bei ~1000 Orten sonst Sekunden Main-Thread.
-    ...listWindowState(),
+    ...listWindowState(LIST_WINDOW_STEP_HEAVY),
     _lifecycle: null,
     // Pflege-Formular (book/orte-edit.js): { mode: null|'new'|'edit', id, draft, busy, error }.
     ortEdit: closedOrtEdit(),
@@ -133,7 +133,7 @@ export function registerOrteCard() {
         name: 'orte',
         showFlag: 'showOrteCard',
         timerKeys: ['_geocodeJobTimer', '_orteMapStatusTimer'],
-        resetState: { plotBacklinks: {}, orteError: '', staleDeleting: false, orteRealEnabled: false, geocodingId: null, geocodingAll: false, geoHistoryBusy: false, parentSuggestBusy: false, highlightOrtId: null, orteMapStatus: '', ...entityMergePickerResetState(), ...listWindowState() },
+        resetState: { plotBacklinks: {}, orteError: '', staleDeleting: false, orteRealEnabled: false, geocodingId: null, geocodingAll: false, geoHistoryBusy: false, parentSuggestBusy: false, highlightOrtId: null, orteMapStatus: '', ...entityMergePickerResetState(), ...listWindowState(LIST_WINDOW_STEP_HEAVY) },
         load: (root) => { this.loadPlotBacklinks('location'); return root.loadOrte(Alpine.store('nav').selectedBookId); },
         onShow: async (root) => {
           const tasks = [root.loadOrte(Alpine.store('nav').selectedBookId), this.loadOrteReal(), this.loadPlotBacklinks('location')];

@@ -63,6 +63,7 @@ import {
 import {
   _buildWeltfaktenContextBlock, _buildSoziolektContextBlock, _buildWeltfaktBlock, _buildSoziolektBlock,
 } from './blocks-welt.js';
+import { _buildEingriffBlock } from './blocks-eingriff.js';
 import { textsorteLabel } from './textsorten.js';
 import { _buildNachbarBlocks } from './lektorat-nachbar.js';
 import { _buildStammdatenBlocks, _buildBisherBlock } from './lektorat-kontext.js';
@@ -427,7 +428,7 @@ ${journal
   return `<aufgabe>
 ${aufgabeSatz}
 </aufgabe>
-${metaBlock}${povBlock}${wichtigBlock}${korrekturPuritaetBlock}${zitattreueBlock}${severityBlock}${filterBlock}
+${metaBlock}${povBlock}${wichtigBlock}${korrekturPuritaetBlock}${_buildEingriffBlock()}${zitattreueBlock}${severityBlock}${filterBlock}
 <output_format>
 ${schemaBlock}
 </output_format>

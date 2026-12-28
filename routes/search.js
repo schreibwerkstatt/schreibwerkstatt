@@ -129,9 +129,12 @@ router.get('/', async (req, res) => {
   }
 });
 
-// POST /search/chosen — die Command-Palette meldet den gewählten Volltext-
-// Treffer (Enter/Klick) mit dem endgültigen Suchtext; nur eine Log-Zeile, keine
-// Speicherung. Body: { q, kind ('all' = «Alle Treffer»), id, rank, shown, book_id }.
+// POST /search/chosen — Command-Palette und Suchkarte melden den gewählten Treffer
+// (Enter/Klick) mit dem endgültigen Suchtext; nur eine Log-Zeile, keine Speicherung.
+// Body: { q, mode ('fts' | 'semantic'), via ('palette' | 'suche'), kind ('all' =
+// «Alle Treffer»), id, rank, shown, book_id, like_kind }. `like_kind` ersetzt `q` bei
+// «ähnliche Stellen zu …».
+const CHOSEN_KINDS = new Set(['all', 'summary', ...SEMANTIC_KINDS, ...searchIndex.VALID_KINDS]);
 const chosenBody = express.json({ limit: '4kb' });
 const _posInt = (v) => { const n = parseInt(v, 10); return Number.isFinite(n) && n > 0 ? n : null; };
 router.post('/chosen', chosenBody, (req, res) => {
@@ -139,8 +142,10 @@ router.post('/chosen', chosenBody, (req, res) => {
   if (!email) return res.status(401).json({ error_code: 'NOT_LOGGED_IN' });
   const b = req.body || {};
   const q = (b.q || '').toString().trim().slice(0, 200);
-  const kind = b.kind === 'all' || searchIndex.VALID_KINDS.has(b.kind) ? b.kind : null;
-  if (!q || !kind) return res.status(400).json({ error_code: 'INVALID_VALUE' });
+  const semantic = b.mode === 'semantic';
+  const likeKind = semantic && SEMANTIC_KINDS.includes(b.like_kind) ? b.like_kind : null;
+  const kind = CHOSEN_KINDS.has(b.kind) ? b.kind : null;
+  if ((!q && !likeKind) || !kind) return res.status(400).json({ error_code: 'INVALID_VALUE' });
   const bookId = b.book_id ? toIntId(b.book_id) : null;
   if (b.book_id && !bookId) return res.status(400).json({ error_code: 'INVALID_BOOK_ID' });
   if (bookId) {
@@ -151,7 +156,8 @@ router.post('/chosen', chosenBody, (req, res) => {
   const shown = _posInt(b.shown);
   const target = kind === 'all' ? '«Alle Treffer» (Suchkarte)' : `${kind} ${id ?? '?'}`;
   const pos = rank ? ` · Rang ${rank}${shown ? `/${shown}` : ''}` : (shown ? ` · ${shown} gezeigt` : '');
-  logger.info(`[search] Volltext gewählt ${JSON.stringify(q)} via palette → ${target}${pos} · ${bookId ? `buch ${bookId}` : 'alle Bücher'}`);
+  const what = likeKind ? `ähnlich zu ${likeKind}` : JSON.stringify(q);
+  logger.info(`[search] ${semantic ? 'Sinngemäss' : 'Volltext'} gewählt ${what} via ${b.via === 'suche' ? 'suche' : 'palette'} → ${target}${pos} · ${bookId ? `buch ${bookId}` : 'alle Bücher'}`);
   res.status(204).end();
 });
 

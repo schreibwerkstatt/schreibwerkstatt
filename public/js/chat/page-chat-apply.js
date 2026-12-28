@@ -318,7 +318,7 @@ export const pageChatApplyMethods = {
 
   // „Alle passenden übernehmen": nur offene Vorschläge der Nachricht, deren
   // Stelle eindeutig dasteht. Blockierte fallen im Guard heraus und behalten
-  // ihre Begründung am Vorschlag. `typ` ('korrektur'|'stil') schränkt ein —
+  // ihre Begründung am Vorschlag. `typ` ('korrektur'|'stil'|'ergaenzung') schränkt ein —
   // „Nur Korrekturen übernehmen".
   applyAllChatVorschlaege(msgIdx, typ = null) {
     const msg = this.chatMessages[msgIdx];
@@ -335,7 +335,7 @@ export const pageChatApplyMethods = {
   },
 
   // Knopf „Nur Korrekturen" lohnt nur, wenn neben offenen Korrekturen auch
-  // offene Stil-Vorschläge stehen (sonst täte er dasselbe wie „Alle").
+  // offene Stil-Vorschläge oder Ergänzungen stehen (sonst täte er dasselbe wie „Alle").
   chatShowCorrectionsOnly(msg) {
     const k = this.chatOpenVorschlagCount(msg, 'korrektur');
     return k > 0 && k < this.chatOpenVorschlagCount(msg);

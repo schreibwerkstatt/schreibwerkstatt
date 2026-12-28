@@ -189,12 +189,12 @@ async function _runHubspotImageRepairJob(jobId, bookId, userEmail) {
         continue;
       }
       if (hubspotProvider.isGone(draft)) { skip(pageId, 'REMOTE_GONE'); continue; }
-      const missing = missingImageCount(draft.postBody || '', { html, bookId, hubId: conn.id });
-      const missingCtas = missingCtaCount(draft.postBody || '', { html });
+      const missing = await missingImageCount(draft.postBody || '', { html, bookId, hubId: conn.id });
+      const missingCtas = await missingCtaCount(draft.postBody || '', { html });
       if (!missing && !missingCtas) {
         // Nichts fehlt (mehr): eine alte Bild-/CTA-Sperre faellt, die
         // strukturelle kommt frisch vom Entwurf.
-        hubspot.setLockedBlocks(pageId, structuralLocks(draft));
+        hubspot.setLockedBlocks(pageId, await structuralLocks(draft));
         continue;
       }
       const missingLocks = [...(missing ? [IMAGE_MISSING] : []), ...(missingCtas ? [CTA_MISSING] : [])];
@@ -208,7 +208,7 @@ async function _runHubspotImageRepairJob(jobId, bookId, userEmail) {
         continue;
       }
       if (localChanged) {
-        hubspot.setLockedBlocks(pageId, [...structuralLocks(draft), ...missingLocks]);
+        hubspot.setLockedBlocks(pageId, [...await structuralLocks(draft), ...missingLocks]);
         skip(pageId, 'LOCAL_CHANGES');
         continue;
       }
@@ -223,7 +223,7 @@ async function _runHubspotImageRepairJob(jobId, bookId, userEmail) {
         if (e?.code === 'PAGE_CONFLICT') { skip(pageId, 'LOCAL_CHANGES'); continue; }
         throw e;
       }
-      hubspotProvider.db.markLinkPulled(pageId, draft, applied?.syncedAt || null);
+      await hubspotProvider.db.markLinkPulled(pageId, draft, applied?.syncedAt || null);
       images += missing;
       ctas += missingCtas;
       repaired.push(pageId);
@@ -334,7 +334,7 @@ async function _runHubspotPullJob(jobId, bookId, userEmail) {
         conflicts++;
         continue;
       }
-      hubspotProvider.db.markLinkPulled(pageId, draft, applied?.syncedAt || null);
+      await hubspotProvider.db.markLinkPulled(pageId, draft, applied?.syncedAt || null);
       if (applied?.name) renamed.push({ pageId, name: applied.name });
       logger.info(`HubSpot-Pull: Page ${pageId} "${applied?.name || pageRow.name}" aus Post ${link.hubspot_post_id} aktualisiert`);
       updated++;

@@ -114,7 +114,7 @@ test('recherche-chat: Ideen-Vorschlag neben Fundstück, getrennt gerendert und e
 
   let created = [];
   try {
-    await idee.getByRole('button', { name: /Als Idee erfassen|Note as idea/ }).click();
+    await idee.getByRole('button', { name: /Als Idee festhalten|Save as idea/ }).click();
     await expect(idee).toHaveClass(/chat-vorschlag--applied/);
     created = await page.evaluate(async (pid) => (await (await fetch('/ideen?page_id=' + pid)).json()), pageId);
     const mine = created.filter(i => i.content === 'Bahnfahrt 1845 prüfen — Strecke erst 1847 eröffnet');

@@ -135,7 +135,7 @@ async function runKomplettAnalyseJob(jobId, bookId, bookName, userEmail, provide
   const spelling = { swiss: false };
   const call = makeKomplettCall(effectiveProvider, { spelling });
   // Grenzen (gegen das Output-Cap der Pipeline) und Extraktions-Schwelle: ./extract-plan.js.
-  const { singlePassLimit, perChunkLimit, extractCapChars, extractSinglePassLimit } =
+  const { singlePassLimit, inputBudget, perChunkLimit, extractCapChars, extractSinglePassLimit } =
     resolveExtractLimits(effectiveProvider);
   const prompts = await getPrompts(userEmail);
   const sys = await getBookPrompts(bookId, email);
@@ -209,7 +209,7 @@ async function runKomplettAnalyseJob(jobId, bookId, bookName, userEmail, provide
     const ctx = {
       katalogAnker, katalogBlock: katalogAnker?.block || null, scope,
       jobId, bookIdInt, bookName, email, call, tok, log,
-      effectiveProvider, singlePassLimit, extractSinglePassLimit, perChunkLimit,
+      effectiveProvider, singlePassLimit, inputBudget, extractSinglePassLimit, perChunkLimit,
       cacheVersion, chunkCacheVersion, bookPagesSig, prompts, sys,
       idMaps, pageContents, groups, groupOrder, totalChars, fullBookText, warnings, completenessPasses,
       extractTier, gapTier, coverageTier,

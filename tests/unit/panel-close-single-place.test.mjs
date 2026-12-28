@@ -20,7 +20,7 @@ import { htmlFiles, lineOf, rel } from './_helpers/scan.mjs';
 
 // `datei|key` → Begruendung.
 const ALLOWED = new Map([
-  ['public/partials/admin-settings-api.html|common.hide', 'Einmal-Anzeige eines API-Tokens: ausgeschriebenes «Verbergen», damit das Geheimnis nicht versehentlich weggeklickt wird'],
+  ['public/partials/admin-settings-api.html|common.hide', 'Einmal-Anzeige eines API-Tokens: ausgeschriebenes «Ausblenden», damit das Geheimnis nicht versehentlich weggeklickt wird'],
   ['public/partials/user-settings-devices.html|common.hide', 'Einmal-Anzeige eines Geräte-Tokens (wie Admin-API-Token)'],
   ['public/partials/buchlandkarte-redundanz.html|redundanz.dismiss', 'Entscheidung je Paar («Ignorieren»), schliesst kein Panel'],
   ['public/partials/orte-map-view.html|orte.map.parents.dismiss', 'Entscheidung je Elternort-Vorschlag («Verwerfen» neben «Übernehmen»), schliesst kein Panel'],

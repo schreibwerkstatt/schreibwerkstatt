@@ -10,14 +10,14 @@
 const express = require('express');
 const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError,
-  jobs, createJob, enqueueJob, findActiveJobId, isJobActive, throwIfCancelled,
+  jobs, createJob, enqueueJob, findActiveJobId, isJobActive, throwIfCancelled, jobAbortSignal,
   applyTierAiOverrides,
 } = require('./shared');
 const contentStore = require('../../lib/content-store');
 const { detectDate, detectDateInText, firstLineFromHtml, extractTitle, scoreSample } = require('../../lib/import-parsers/date-detect');
 const { parseDiaryPath, dateFromMtime, spreadSample, monthFromChapterName, monthNames } = require('../../lib/import-parsers/diary-path');
 const { aiDates: _aiDates, plausibleIso: _plausibleIso } = require('./folder-import/ai-dates');
-const { parseImportFile, extOf, SUPPORTED_EXTS } = require('../../lib/import-parsers/dispatch');
+const { extOf, SUPPORTED_EXTS } = require('../../lib/import-parsers/dispatch');
 const { toIntId } = require('../../lib/validate');
 const { setContext } = require('../../lib/log-context');
 const { resolveProvider } = require('../../lib/ai');
@@ -25,6 +25,7 @@ const { guardBook, sessionEmail } = require('../../lib/acl');
 const { getBookLocale, getBookSettings, setBookBuchtyp } = require('../../db/schema');
 const { BUCHTYP_TAGEBUCH } = require('../../lib/buchtyp');
 const { createOwnedBook, discardImportedBook, bookNameError, BOOK_NAME_MAX } = require('../../lib/book-create');
+const { runTask } = require('../../lib/worker-task');
 const { openCappedZip, ZipLimitError } = require('../../lib/zip-limits');
 const { ImportBufferStore, contentHash } = require('../../lib/import-buffers');
 const { makeImportRollback } = require('../../lib/import-rollback');
@@ -149,10 +150,10 @@ async function runFolderImportJob(jobId, { userEmail, mode, bookName, bookId, gr
       }
       let parsed;
       try {
-        parsed = await parseImportFile(f.file, buf);
+        parsed = (await runTask('parseImport', [f.file, buf, null], { signal: jobAbortSignal(jobId) }))?.parsed;
       } catch (e) {
         log.warn(`Parse fail ${f.relativePath}: ${e.message}`);
-        recordSkip(f.relativePath, e instanceof ZipLimitError ? 'FILE_TOO_LARGE' : 'PARSE_FAILED');
+        recordSkip(f.relativePath, e.name === 'ZipLimitError' ? 'FILE_TOO_LARGE' : 'PARSE_FAILED');
         continue;
       }
       if (!parsed) {

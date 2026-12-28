@@ -236,6 +236,23 @@ test('GET /page-counts + /chapter-counts: zählen verknüpfte, nicht-archivierte
   assert.equal(pc2.json[pageId], 1);
 });
 
+test('GET /page-counts + /chapter-counts: nur offene Stufen zählen, eingearbeitet und verworfen nicht', async () => {
+  const BOOK = 8390;
+  const { pageId, chapterId } = seedBook(BOOK);
+  addPage(BOOK, chapterId, 'Seite 2');
+  const item = await createItem(BOOK);
+  await srv.api('POST', `/research/${item.id}/links`, { target_kind: 'page', target_id: pageId });
+  await srv.api('POST', `/research/${item.id}/links`, { target_kind: 'chapter', target_id: chapterId });
+
+  for (const [status, n] of [['in_arbeit', 1], ['eingearbeitet', undefined], ['verworfen', undefined], ['offen', 1]]) {
+    await srv.api('PATCH', `/research/${item.id}`, { status });
+    const pc = await srv.api('GET', `/research/page-counts?book_id=${BOOK}`);
+    const cc = await srv.api('GET', `/research/chapter-counts?book_id=${BOOK}`);
+    assert.equal(pc.json[pageId], n, `Abschnitt, ${status}`);
+    assert.equal(cc.json[chapterId], n, `Kapitel, ${status}`);
+  }
+});
+
 test('GET /count: Bestand ohne Filter, aktiv und archiviert getrennt', async () => {
   const BOOK = 8319;
   seedBook(BOOK);
@@ -794,4 +811,72 @@ test('Bedeutungs-Index: Anlegen und Textänderung stossen ihn an, Anheften nicht
   assert.deepEqual(autoIndexed, [], 'Schalter stehen nicht im Index');
   assert.equal((await srv.api('PATCH', `/research/${item.id}`, { body: 'Zweite Fassung' })).status, 200);
   assert.deepEqual(autoIndexed, [7301]);
+});
+
+// ── Reihenfolge in der Status-Spalte ────────────────────────────────────────
+
+async function ranksOf(bookId) {
+  const rows = (await srv.api('GET', `/research?book_id=${bookId}&archived=1`)).json;
+  return new Map(rows.map(r => [r.id, r.sort_order]));
+}
+const byRank = (ranks, ids) => [...ids].sort((x, y) => ranks.get(x) - ranks.get(y));
+
+test('PUT /order: Drop ordnet die ganze Spalte, Ausgeblendetes behält seinen Platz', async () => {
+  seedBook(4410);
+  const ids = [];
+  for (const title of ['a', 'b', 'c', 'd']) ids.push((await createItem(4410, { title })).id);
+  const [a, b, c, d] = ids;
+  // Ausgangslage a b c d, dann archiviert b (in der Ansicht unsichtbar).
+  await srv.api('PUT', '/research/order', { book_id: 4410, ranks: ids.map((id, i) => ({ id, sort_order: i + 1 })) });
+  await srv.api('PATCH', `/research/${b}`, { archived: true });
+  const stamp = db.prepare('SELECT updated_at FROM research_items WHERE id = ?').get(d).updated_at;
+
+  const r = await srv.api('PUT', '/research/order', { book_id: 4410, moved_id: d, ids: [d, a, c] });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.deepEqual(byRank(await ranksOf(4410), ids), [d, a, b, c]);
+  assert.equal(db.prepare('SELECT updated_at FROM research_items WHERE id = ?').get(d).updated_at, stamp);
+
+  // `before` dreht genau zurück.
+  await srv.api('PUT', '/research/order', { book_id: 4410, ranks: r.json.before });
+  assert.deepEqual(byRank(await ranksOf(4410), ids), [a, b, c, d]);
+});
+
+test('PUT /order: mit status wechselt die Spalte im selben Request; Statuswechsel allein setzt den Rang auf 0', async () => {
+  seedBook(4411);
+  const a = (await createItem(4411, { title: 'a' })).id;
+  const b = (await createItem(4411, { title: 'b' })).id;
+  const c = (await createItem(4411, { title: 'c' })).id;
+  await srv.api('PATCH', `/research/${a}`, { status: 'in_arbeit' });
+  await srv.api('PATCH', `/research/${b}`, { status: 'in_arbeit' });
+  const r = await srv.api('PUT', '/research/order', { book_id: 4411, moved_id: c, ids: [b, c, a], status: 'in_arbeit' });
+  assert.equal(r.json.item.status, 'in_arbeit');
+  assert.ok(r.json.item.status_at);
+  assert.deepEqual(byRank(await ranksOf(4411), [a, b, c]), [b, c, a]);
+
+  await srv.api('PATCH', `/research/${c}`, { status: 'in_arbeit' });
+  assert.equal((await ranksOf(4411)).get(c), 2, 'gleiche Stufe behält den Platz');
+  await srv.api('PATCH', `/research/${c}`, { status: 'offen' });
+  assert.equal((await ranksOf(4411)).get(c), 0);
+});
+
+test('PUT /order: Angeheftete bleiben vorn; fremde IDs und kaputte Bodies', async () => {
+  seedBook(4412);
+  const a = (await createItem(4412, { title: 'a' })).id;
+  const p = (await createItem(4412, { title: 'p' })).id;
+  await srv.api('PATCH', `/research/${p}`, { pinned: true });
+  await srv.api('PUT', '/research/order', { book_id: 4412, moved_id: a, ids: [a, p] });
+  assert.deepEqual(byRank(await ranksOf(4412), [a, p]), [p, a]);
+
+  seedBook(4413);
+  const fremd = (await createItem(4413, { title: 'f' })).id;
+  const put = (body) => srv.api('PUT', '/research/order', { book_id: 4412, ...body });
+  assert.equal((await put({ moved_id: fremd, ids: [fremd] })).json.error_code, 'ORDER_MISMATCH');
+  await put({ ranks: [{ id: fremd, sort_order: 7 }] });
+  assert.equal((await ranksOf(4413)).get(fremd), 0, 'fremdes Buch bleibt unberührt');
+  assert.equal((await put({ moved_id: a, ids: [a, a] })).json.error_code, 'ORDER_REQ');
+  assert.equal((await put({ moved_id: a, ids: [p] })).json.error_code, 'ORDER_REQ');
+  assert.equal((await put({ ranks: [{ id: a, sort_order: -1 }] })).json.error_code, 'ORDER_REQ');
+  assert.equal((await put({ moved_id: a, ids: [a], status: 'quatsch' })).json.error_code, 'INVALID_STATUS');
+  srv.user = 'fremd@test.dev';
+  assert.equal((await put({ moved_id: a, ids: [a] })).status, 403);
 });

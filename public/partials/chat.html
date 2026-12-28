@@ -11,7 +11,7 @@
       <span class="card-title" x-text="$app.t('chat.title')"></span>
     </div>
     <div class="card-actions">
-      <button type="button" class="icon-btn icon-btn--ghost" @click="startNewChatSession()" :disabled="chatLoading" :data-tip="$app.t('chat.newSessionTitle')" :aria-label="$app.t('chat.newSession')">
+      <button type="button" data-hotkey="chatNew" class="icon-btn icon-btn--ghost" @click="startNewChatSession()" :disabled="chatLoading" :data-tip="$app.withHotkey($app.t('chat.newSessionTitle'), 'chatNew')" :aria-label="$app.t('chat.newSession')">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>
       </button>
     </div>
@@ -31,9 +31,15 @@
           <div x-show="msg.role === 'assistant' && msg.context_info?.parse_fallback" class="chat-msg-hint" x-text="$app.t(msg.context_info?.lost_vorschlaege ? 'chat.parseFallbackLost' : 'chat.parseFallback')"></div>
           <div x-show="msg.role === 'assistant' && msg.context_info?.history_trimmed" class="chat-msg-hint" x-text="$app.t('chat.historyTrimmed', { n: msg.context_info?.history_trimmed || 0 })"></div>
           <div x-show="msg.role === 'assistant' && msg.context_info?.figuren_fallback" class="chat-msg-hint" x-text="$app.t('chat.figurenFallback')"></div>
+          <div x-show="msg.role === 'assistant' && msg.context_info?.logik_umfang" class="chat-msg-hint" x-text="chatLogikUmfang(msg.context_info?.logik_umfang)"></div>
+          <!-- Logik-Prüfung (agentisch): Abbruch-Hinweis + Werkzeug-Verlauf -->
+          <!-- @include chat-stop-note -->
+          <!-- @include chat-tool-log -->
           <!-- @include chat-msg-foot -->
         </div>
 
+        <!-- @include chat-run-failed -->
+        <!-- @include chat-logik-befunde -->
         <!-- Änderungsvorschläge + Titelvarianten (nur Seiten-Chat) -->
         <!-- @include chat-vorschlaege -->
         <!-- @include chat-titel-varianten -->
@@ -44,6 +50,11 @@
 
     <div x-show="isChatSessionRunning(chatSessionId)" class="chat-skeleton-wrapper">
       <!-- @include chat-skeleton -->
+      <template x-for="msg in (_liveToolMsg() ? [_liveToolMsg()] : [])" :key="'live'">
+        <div class="chat-tool-log-live">
+          <!-- @include chat-tool-log -->
+        </div>
+      </template>
     </div>
     <div x-show="openChatQuestion()" class="chat-retry-row">
       <button type="button" class="chat-vorschlag-btn" @click="retryOpenChatQuestion()" x-text="$app.t('chat.retryQuestion')"></button>
@@ -88,7 +99,7 @@
       <span class="card-title" x-text="$app.t('chat.titleBook')"></span>
     </div>
     <div class="card-actions">
-      <button type="button" class="icon-btn icon-btn--ghost" @click="startNewBookChatSession()" :disabled="bookChatLoading" :data-tip="$app.t('chat.newSessionTitle')" :aria-label="$app.t('chat.newSession')">
+      <button type="button" data-hotkey="chatNew" class="icon-btn icon-btn--ghost" @click="startNewBookChatSession()" :disabled="bookChatLoading" :data-tip="$app.withHotkey($app.t('chat.newSessionTitle'), 'chatNew')" :aria-label="$app.t('chat.newSession')">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>
       </button>
     </div>

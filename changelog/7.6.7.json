@@ -1,0 +1,106 @@
+{
+  "version": "7.6.7",
+  "date": "2026-12-28",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Abschnitts-Chat: «Logik prüfen» vergleicht den Abschnitt mit dem ganzen Buch und meldet Widersprüche bei Daten, Alter, Schauplätzen und Abläufen. Zu jedem siehst du die beiden Textstellen und kannst ihn als Idee festhalten.",
+      "en": "Section chat: “Check logic” compares the section with the whole book and reports contradictions in dates, ages, locations and sequence of events. For each one you see both passages and can keep it as an idea."
+    },
+    {
+      "kind": "neu",
+      "de": "Abschnitts-Chat: «Folgen prüfen» zeigt nach einer Änderung, welche anderen Stellen im Abschnitt und im Buch nicht mehr dazu passen. So findest du Folgefehler, bevor sie stehen bleiben.",
+      "en": "Section chat: after a change, “Check consequences” shows which other passages in the section and in the book no longer fit. You find follow-on errors before they stay in the text."
+    },
+    {
+      "kind": "neu",
+      "de": "Lektorat: Mit «Das ist mein Stil» hältst du eine Eigenheit im Stilprofil des Buchs fest. Das Lektorat streicht sie und Gleichartiges danach nicht mehr an.",
+      "en": "Copy-editing: “That’s my style” records a habit of yours in the book’s style profile. Copy-editing will no longer flag it or similar passages."
+    },
+    {
+      "kind": "neu",
+      "de": "Recherche: Fundstücke ordnest du in jeder Spalte von Hand per Ziehen oder sortierst die Spalte, zum Beispiel nach Datum oder A–Z. Die eigene Reihenfolge bleibt erhalten.",
+      "en": "Research: arrange items in each column by dragging, or sort the column, for example by date or A–Z. Your own order is kept."
+    },
+    {
+      "kind": "neu",
+      "de": "Command-Palette: Zu deiner Eingabe gibt es jetzt die Zeile «sinngemäss suchen». Sie findet passende Stellen nach Bedeutung, auch zu ganzen Fragen.",
+      "en": "Command palette: your input now comes with a “Search by meaning” row. It finds matching passages by meaning, even for full questions."
+    },
+    {
+      "kind": "neu",
+      "de": "Alle fünf Chats: Mit Cmd/Strg+Shift+O beginnst du ein neues Gespräch, ohne zur Maus zu greifen.",
+      "en": "All five chats: start a new conversation with Cmd/Ctrl+Shift+O, without reaching for the mouse."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Lektorat: Stil-Vorschläge zu Stellen, über die du schon entschieden hast, werden ausgeblendet, und Korrekturen greifen weniger in deinen Text ein. Ein Hinweis nennt, wie viele ausgeblendet sind.",
+      "en": "Copy-editing: style suggestions for passages you have already decided on are hidden, and corrections interfere less with your text. A note tells you how many are hidden."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Lektorat: Bringt ein Vorschlag eine neue Wiederholung in den Text, steht das jetzt direkt beim Befund. Du siehst auch, wie nah das gleiche Wort schon steht.",
+      "en": "Copy-editing: if a suggestion would add a new repetition to the text, the finding now says so. You also see how close the same word already is."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Lektorat: «Alle Fehler auswählen» wählt nur noch echte Fehler aus, keine Stil-Vorschläge. Über deinen Stil entscheidest du damit immer selbst.",
+      "en": "Copy-editing: “Select all errors” selects only real errors, not style suggestions. Decisions about your style always stay with you."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Die App bleibt auch dann flüssig, wenn jemand ein grosses Buch exportiert, importiert oder auswertet. Das gilt für PDF, Word und EPUB ebenso wie für Fassungen und Lese-Links.",
+      "en": "The app stays responsive even while someone exports, imports or analyses a large book. This covers PDF, Word and EPUB as well as versions and reading links."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Recherche: In der Liste blendest du eingearbeitete und verworfene Fundstücke aus. Die Zahlen neben Kapiteln und Abschnitten zählen nur noch offene.",
+      "en": "Research: hide incorporated and discarded items in the list. The numbers next to chapters and sections now count open items only."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buchbewertung, Kapitelbewertung, Exposé und Kontinuität: Auch lange Bücher liest die KI jetzt öfter am Stück statt in Teilen. Zusammenhänge über weite Strecken erkennt sie so besser.",
+      "en": "Book review, chapter review, pitch documents and continuity: the AI now reads long books in one go more often instead of in parts. It recognises connections over long distances better."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buch-Chat: Er kennt von Anfang an alle Figuren deines Buchs beim Namen. Fragen zu Nebenfiguren gehen damit seltener ins Leere.",
+      "en": "Book chat: it knows all the characters in your book by name from the start. Questions about minor characters lead nowhere less often."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Ereignisse, Schauplätze und Welt-Fakten öffnen sich bei grossen Büchern schneller. Auch das Blättern in langen Listen geht flüssiger.",
+      "en": "Events, locations and world facts open faster for large books. Scrolling through long lists is smoother, too."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Gleiche Aktionen heissen jetzt überall gleich, zum Beispiel «Anlegen», «Löschen» und «Entfernen». So weisst du in jeder Karte, was ein Knopf tut.",
+      "en": "The same actions now have the same name everywhere, for example for creating, deleting and removing. You know in every card what a button does."
+    },
+    {
+      "kind": "behoben",
+      "de": "Chats: In manchen Antworten standen technische Zeichenfolgen mitten im Text. Sie erscheinen nicht mehr.",
+      "en": "Chats: some answers contained technical strings in the middle of the text. They no longer appear."
+    },
+    {
+      "kind": "behoben",
+      "de": "Lektorat: Das Zeichen «früher abgelehnt» stand auch an Befunden, zu denen es gar keinen Vorschlag gab. Er erscheint nur noch, wenn du wirklich etwas stehen gelassen hast.",
+      "en": "Copy-editing: the tag “rejected before” also appeared on findings that had no suggestion at all. It now appears only when you really left something as it was."
+    },
+    {
+      "kind": "behoben",
+      "de": "Nach einer Aktualisierung der App fehlten manchmal neue Symbole auf Knöpfen. Sie erscheinen jetzt sofort.",
+      "en": "After an app update, new icons on buttons were sometimes missing. They now appear right away."
+    },
+    {
+      "kind": "behoben",
+      "de": "Plot-Werkstatt, Board: Bei langen Verknüpfungen ragte der Kopf eines Strangs aus seiner Spalte heraus. Lange Namen werden jetzt gekürzt.",
+      "en": "Plot workshop, board: with long links the header of a thread stuck out of its column. Long names are now shortened."
+    },
+    {
+      "kind": "behoben",
+      "de": "Direktlinks: Wer eine Adresse oder ein Lesezeichen öffnete, während die App noch startete, landete manchmal auf der Übersicht. Jetzt öffnet sich immer die gewünschte Karte.",
+      "en": "Direct links: if you opened an address or bookmark while the app was still starting, you sometimes ended up on the overview. Now the card you wanted always opens."
+    }
+  ]
+}

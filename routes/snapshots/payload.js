@@ -18,6 +18,7 @@ const { imageHash } = require('../../lib/snapshot-export');
 const { restorableSettings } = require('../../lib/snapshot-drift');
 const bookOrder = require('../../db/book-order');
 const snapshots = require('../../db/book-snapshots');
+const { runTask } = require('../../lib/worker-task');
 
 function _err(code) { const e = new Error(code); e.code = code; return e; }
 
@@ -197,11 +198,30 @@ async function buildSnapshotPayload(bookId, req, { light = false } = {}) {
   return { content, extrasJson, extrasSummaryJson, publicationJson, lektoratMetrics, ...stats };
 }
 
+// Momentaufnahme fertig zum Ablegen: `contentJson` statt des Objekts, dazu der
+// Vergleich mit der Baseline-Fassung (`baselineCheck`, siehe sameAsBaseline).
+// Rechnet im Worker (lib/worker-task/tasks.js#snapshotPayload) — ein grosses Buch
+// laden, zaehlen, serialisieren und vergleichen dauert Hunderte Millisekunden.
+async function frozenPayload(bookId, userEmail) {
+  const { content, ...payload } = await buildSnapshotPayload(bookId, { session: { user: { email: userEmail } } });
+  const base = snapshots.getBaselineSnapshot(bookId);
+  return {
+    ...payload,
+    contentJson: JSON.stringify(content),
+    baselineCheck: base ? { id: base.id, tree: _sameAs(base, content, null, 'tree'), state: _sameAs(base, content, payload.publicationJson, 'state') } : null,
+  };
+}
+
+/** Wie buildSnapshotPayload, aber neben dem Server gerechnet (frozenPayload). */
+function capturePayload(bookId, req) {
+  return runTask('snapshotPayload', [bookId, sessionEmail(req)]);
+}
+
 // Payload als neue Fassung ablegen. Liefert { id, seq }.
 function insertPayload(bookId, payload, { kind = 'manual', label = null, description = null, userEmail = null } = {}) {
   return snapshots.createSnapshot({
     bookId, kind, label, description,
-    contentJson: JSON.stringify(payload.content), extrasJson: payload.extrasJson,
+    contentJson: payload.contentJson ?? JSON.stringify(payload.content), extrasJson: payload.extrasJson,
     extrasSummary: payload.extrasSummaryJson || null,
     publicationJson: payload.publicationJson, lektoratMetrics: payload.lektoratMetrics,
     chars: payload.chars, words: payload.words, pages: payload.pages, chapters: payload.chapters,
@@ -249,13 +269,21 @@ function _restoreState(content, publicationJson) {
 // ueberschreibt (_restoreState) — fuer die Auto-Sicherung: sie ist nur dann
 // ueberfluessig, wenn nichts davon verloren ginge.
 function sameAsBaseline(bookId, payload, { scope = 'tree' } = {}) {
+  // Schon beim Bauen verglichen (frozenPayload) — gilt, solange dieselbe Fassung
+  // die Baseline ist; hier in der Transaktion zaehlt jede Millisekunde.
+  const check = payload.baselineCheck;
+  if (check && check.id === snapshots.getBaselineId(bookId)) return check[scope];
   const base = snapshots.getBaselineSnapshot(bookId);
   if (!base) return false;
+  const content = payload.content || JSON.parse(payload.contentJson);
+  return _sameAs(base, content, payload.publicationJson, scope);
+}
+
+function _sameAs(base, content, publicationJson, scope) {
   try {
     const stored = JSON.parse(base.content_json);
-    if (scope === 'tree') return JSON.stringify(stored.tree) === JSON.stringify(payload.content.tree);
-    return _restoreState(stored, base.publication_json)
-      === _restoreState(payload.content, payload.publicationJson);
+    if (scope === 'tree') return JSON.stringify(stored.tree) === JSON.stringify(content.tree);
+    return _restoreState(stored, base.publication_json) === _restoreState(content, publicationJson);
   } catch { return false; }
 }
 
@@ -267,7 +295,7 @@ function sameAsBaseline(bookId, payload, { scope = 'tree' } = {}) {
 async function captureSnapshot(bookId, req, { kind = 'manual', label = null, description = null, dedup = false, userEmail = null } = {}) {
   let payload;
   try {
-    payload = await buildSnapshotPayload(bookId, req);
+    payload = await capturePayload(bookId, req);
   } catch (e) {
     if (e.code !== 'BOOK_EMPTY') logger.warn(`Auto-Capture fehlgeschlagen (book=${bookId}): ${e.message}`);
     return null;
@@ -281,4 +309,4 @@ async function captureSnapshot(bookId, req, { kind = 'manual', label = null, des
   }
 }
 
-module.exports = { buildSnapshotPayload, insertPayload, captureSnapshot, sameAsBaseline, extrasSummary };
+module.exports = { buildSnapshotPayload, frozenPayload, capturePayload, insertPayload, captureSnapshot, sameAsBaseline, extrasSummary };

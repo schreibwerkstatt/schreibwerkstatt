@@ -1,7 +1,7 @@
 // Admin-Konsole gegen die ECHTE App (Backup, Bücher, Logs, JS-Fehler):
 //  - Backup: eine Vormerkung (auch aus einer früheren Sitzung) steht als
 //    Hinweis in der Karte, «Vormerkung verwerfen» löscht sie auf dem Server.
-//  - Bücher: Owner zuweisen geht als Picker-Popover am Zeilen-Knopf auf, keine
+//  - Bücher: Besitzer zuordnen geht als Picker-Popover am Zeilen-Knopf auf, keine
 //    Combobox je Tabellenzeile.
 //  - Logs: mit Filter ist Live-Tail gesperrt und aus; Filter zurücksetzen
 //    startet den Stream wieder. Filterfelder wenden sich selbst an.
@@ -80,7 +80,7 @@ test('Logs: Live-Tail mit Filter gesperrt, Zurücksetzen startet den Stream wied
   await expect.poll(() => page.evaluate(() =>
     window.Alpine.$data(document.querySelector('[x-data="adminLogsCard"]')).adminLogsEventSource)).toBe(null);
 
-  await card.getByRole('button', { name: /Filter zurücksetzen|Reset filter|Clear filter/ }).click();
+  await card.getByRole('button', { name: /Filter zurücksetzen|Reset filters/ }).click();
   await expect(live).toBeEnabled();
   await expect(live).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(() => page.evaluate(() =>

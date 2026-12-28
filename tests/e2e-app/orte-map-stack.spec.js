@@ -101,6 +101,8 @@ test('geo-karte: Stapel, nur Gemeinde, Neuzeichnen nach Reload, Elternort-Vorsch
   // 6) Elternort-Vorschlag aus dem Namen: «Kirche Olten …» liegt in «Olten …».
   const parents = card.locator('.ort-map-parents');
   await expect(parents).toBeVisible();
+  // Zugeklappt stehen keine Zeilen im DOM (150 davon bremsten das Öffnen der Karte).
+  await expect(parents.locator('.ort-map-parent-row')).toHaveCount(0);
   await openFold(parents.locator('.collapsible-toggle'));
   const row = parents.locator('.ort-map-parent-row', { hasText: `Kirche Olten ${RUN}` });
   await expect(row).toContainText(`Olten ${RUN}`);

@@ -51,13 +51,15 @@ function _store(name) { return window.Alpine?.store?.(name) || {}; }
 // Interner Memo pro Picker-Instanz: rebuilt nur, wenn sich die Dep-Referenzen
 // ändern (shallow ===). Deps werden VOR dem Memo gelesen (im Builder), damit
 // Alpine die reaktiven Reads auch bei Memo-Treffer registriert.
-function _memo(self, deps, build) {
-  const prev = self._epMemo;
+// `holder` liegt neben der Komponente, nicht in ihr: ein Schreiben in den
+// reaktiven Zustand aus dem Getter heraus stiesse die lesenden Effekte erneut an.
+function _memo(holder, deps, build) {
+  const prev = holder.last;
   if (prev && prev.deps.length === deps.length && prev.deps.every((d, i) => d === deps[i])) {
     return prev.val;
   }
   const val = build();
-  self._epMemo = { deps, val };
+  holder.last = { deps, val };
   return val;
 }
 
@@ -150,6 +152,7 @@ export function registerEntityPicker() {
       multiple: spec.multiple,
       compact: spec.compact,
     });
+    const memo = {};
     // `options` als reaktiver Getter statt Daten-Feld: baut aus der Quelle,
     // trackt deren Reads automatisch, memoisiert das Ergebnis.
     Object.defineProperty(base, 'options', {
@@ -157,7 +160,7 @@ export function registerEntityPicker() {
       enumerable: true,
       get() {
         const { deps, build } = builder(spec, this);
-        return _memo(this, deps, build);
+        return _memo(memo, deps, build);
       },
     });
     return base;

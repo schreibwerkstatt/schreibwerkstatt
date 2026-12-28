@@ -68,6 +68,8 @@ function _normKat(k) {
 // Zeilen je Kategorie, bevor «Weitere anzeigen» nachlädt — klein genug, dass die
 // aufgeklappten Gruppen eines grossen Buchs nicht Hunderte Zeilen auf einmal bauen.
 const WF_GROUP_STEP = 40;
+// Fenster über die Gruppen hinweg (Schlüssel in listWindowSizes, keine Kategorie).
+const WF_GROUPS_KEY = '*';
 
 /** Stilles Neuladen (Tab-Rückkehr): bringt die Antwort nichts, was die Karte anders
  *  zeigen würde? Vergleicht jedes angezeigte Feld — Fakten, Stand, Scan, Faktencheck-
@@ -484,5 +486,26 @@ export function registerWorldFactsCard() {
           .map(k => ({ kategorie: k, fakten: groups.get(k) }));
       });
     },
+
+    // Gerenderte Gruppen: eine Gruppe steht, sobald die Startzeilen der Gruppen
+    // vor ihr ins Fenster passen. Gemessen an der Start-, nicht an der gewachsenen
+    // Zeilenzahl — sonst blendete Nachladen oben eine Gruppe unten wieder aus.
+    get wfGroupsShown() {
+      const groups = this.wfGrouped;
+      const size = this.listWindowSize(WF_GROUPS_KEY);
+      return this._memo('groupsShown', [groups, size], () => {
+        let before = 0;
+        return groups.filter(g => {
+          const shown = before < size;
+          before += Math.min(g.fakten.length, WF_GROUP_STEP);
+          return shown;
+        });
+      });
+    },
+    // Fakten in den noch nicht gerenderten Gruppen.
+    get wfGroupsRest() {
+      return this.wfGrouped.slice(this.wfGroupsShown.length).reduce((n, g) => n + g.fakten.length, 0);
+    },
+    wfGroupsMore() { this.listWindowMore(WF_GROUPS_KEY); },
   }));
 }

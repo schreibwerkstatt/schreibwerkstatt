@@ -192,13 +192,13 @@ async function _claimExisting(provider, { existing, conn, pageId, pageRow, appHt
   const tag = `${provider.logTag}-Push: Page ${pageId} "${pageRow.name}"`;
   const ref = `${provider.remoteLabel} ${existing.id}`;
   if (await provider.remoteDiffers(existing, { appHtml, hl, bookId, pageId, userEmail })) {
-    provider.adoptRemote({ pageId, conn, remote: existing, pageRow, conflict: true });
+    await provider.adoptRemote({ pageId, conn, remote: existing, pageRow, conflict: true });
     logger.info(`${tag} — unverknuepfter ${ref} gleichen Titels hat anderen Text: verknuepft, Konflikt gesetzt`);
     return { code: `${P}_CONFLICT` };
   }
   const lossy = await provider.lossyParts(existing, { pageId, bookId, html: pageRow.html || pageRow.body_html || '' });
   if (lossy.length) {
-    provider.adoptRemote({ pageId, conn, remote: existing, pageRow, conflict: false });
+    await provider.adoptRemote({ pageId, conn, remote: existing, pageRow, conflict: false });
     provider.db.setLockedParts?.(pageId, lossy);
     logger.info(`${tag} — unverknuepfter ${ref} enthaelt nicht uebernehmbare Bloecke (${lossy.join(', ')}): verknuepft, gesperrt`);
     return { code: `${P}_UNSUPPORTED_BLOCKS`, blocks: lossy };

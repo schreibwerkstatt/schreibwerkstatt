@@ -308,3 +308,24 @@ test('Zeit-Log: eine Zeile je sinngemässe Suche mit den Stufen, auch bei Abbruc
     logger.info = orig;
   }
 });
+
+test('POST /search/chosen: sinngemäss gewählter Treffer steht mit Rang im Log', async () => {
+  const logger = require('../../logger');
+  const orig = logger.info;
+  const lines = [];
+  logger.info = (msg, ...rest) => { if (String(msg).includes('gewählt')) lines.push(String(msg)); return orig.call(logger, msg, ...rest); };
+  try {
+    const base = { mode: 'semantic', via: 'suche', kind: 'fact', id: 12, rank: 2, shown: 28, book_id: BOOK };
+    assert.equal((await srv.api('POST', '/search/chosen', { ...base, q: 'Wann ist das Daily?' })).status, 204);
+    assert.equal((await srv.api('POST', '/search/chosen', { ...base, q: '', like_kind: 'figure' })).status, 204);
+    assert.equal((await srv.api('POST', '/search/chosen', { q: 'Urs', kind: 'idea', id: 3, rank: 1, shown: 8, book_id: BOOK })).status, 204);
+    assert.equal(lines.length, 3);
+    assert.ok(lines[0].endsWith(`Sinngemäss gewählt "Wann ist das Daily?" via suche → fact 12 · Rang 2/28 · buch ${BOOK}`), lines[0]);
+    assert.ok(lines[1].includes('Sinngemäss gewählt ähnlich zu figure via suche'), lines[1]);
+    assert.ok(lines[2].includes('Volltext gewählt "Urs" via palette → idea 3'), lines[2]);
+    assert.equal((await srv.api('POST', '/search/chosen', { ...base, q: '' })).status, 400);
+    assert.equal((await srv.api('POST', '/search/chosen', { ...base, q: 'x y', book_id: OTHER_BOOK })).status, 403);
+  } finally {
+    logger.info = orig;
+  }
+});

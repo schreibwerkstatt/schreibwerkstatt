@@ -267,7 +267,7 @@ Voraussetzung: Initial-Import durch. Sonst endet der Job mit `blog.error.BLOG_IM
 
 ### Reparatur: Job `blog-repull` → `repullPages({ bookId, pageIds, userEmail, signal?, logger?, onProgress? })`
 
-Knopf «Unbearbeitete neu einlesen» in den Bucheinstellungen (`appConfirm` davor) startet `runBlogRepullJob` über **alle** Links der Verbindung; pro Buch exklusiv wie Import/Pull. Übersprungene lokal bearbeitete Abschnitte und Konflikte meldet ein gelber Toast (`sync.repull.skipped`).
+Knopf «Unbearbeitete neu importieren» in den Bucheinstellungen (`appConfirm` davor) startet `runBlogRepullJob` über **alle** Links der Verbindung; pro Buch exklusiv wie Import/Pull. Übersprungene lokal bearbeitete Abschnitte und Konflikte meldet ein gelber Toast (`sync.repull.skipped`).
 
 Zieht die verlinkten Posts der Abschnitte neu (`applyPostToPage`: Inhalt, Titel, Lead, Teaser) — für Abschnitte, die ein früherer Import falsch umgesetzt hat (Classic-Posts ohne Absatzbildung). Rechte und Buchtyp prüft der Aufrufer. Überschrieben wird nur, was seit dem Sync-Punkt lokal unverändert ist (Seite und Titel-Werkstatt nicht jünger als `max(last_pulled_at, last_pushed_at)`, kein offener Konflikt), mit `expected_updated_at`. Revision: `contentStore.savePage` legt vorher eine Baseline an, falls der Abschnitt noch keine hat, und danach eine Revision des neuen Stands (Quelle `import`) — der alte Stand bleibt wiederherstellbar. Rückgabe `{ repulled, skipped: [{ pageId, reason }], renamed }`, Gründe `NOT_LINKED`, `PAGE_NOT_FOUND`, `CONFLICT`, `LOCAL_CHANGES`, `REMOTE_GONE` oder der Remote-Code (`BLOG_*`).
 
@@ -309,7 +309,7 @@ Aktion-Buttons:
 - **„Initial-Import starten"** — nur sichtbar wenn `!initial_import_done_at`
 - **„Pull"** — nur sichtbar wenn Import durch
 - **„Verbindung prüfen"** — Reconcile-Job; nur sichtbar wenn Import durch. Ruft `GET /posts/{id}` für jeden Link, dropt gelöschte (404 `rest_post_invalid_id`) und Papierkorb-Orphans, prüft den Bild-Cache je Medium. Confirm-Dialog vor Start (kann je nach Link-Anzahl dauern).
-- **„Unbearbeitete neu einlesen"** — Reparatur-Job `blog-repull` (siehe „Reparatur"); nur sichtbar wenn Import durch.
+- **„Unbearbeitete neu importieren"** — Reparatur-Job `blog-repull` (siehe „Reparatur"); nur sichtbar wenn Import durch.
 - **„Disconnect"** — löscht Connection-Row + Links via FK-CASCADE; die Rückfrage (`blog.connect.disconnectConfirm`) nennt die Folgen und den Wieder-Anschluss beim nächsten Import
 
 ### Sync-Core (geteilt mit HubSpot)

@@ -16,6 +16,7 @@ import {
 } from './feature-registry.js';
 import { fuzzyMatch, hasWordPrefix, matchKind, queryWords, typoMatch, wordsMatch, TYPO_MIN_LENGTH } from './palette-fuzzy.js';
 import { parseQuery, chapterLabel } from './palette-providers.js';
+import { withSemantic } from './palette-semantic.js';
 
 // Score-Budget pro Query-Char für Provider- und Karten-Treffer.
 // Höhere Query-Länge = grössere absolute fuzzyMatch-Scores (Gap-Penalty
@@ -283,7 +284,8 @@ export function buildPaletteSections(args) {
   if (parsed.mode === 'provider') {
     let items = parsed.provider.search(root, parsed.q, t);
     if (!items.length && parsed.provider.key !== 'fulltext') items = parsed.provider.search(root, parsed.q, t, typoMatch);
-    return items.length ? [{ key: parsed.provider.key, labelKey: parsed.provider.sectionKey, items }] : [];
+    const own = items.length ? [{ key: parsed.provider.key, labelKey: parsed.provider.sectionKey, items }] : [];
+    return parsed.provider.key === 'fulltext' ? withSemantic(own, parsed.q, ctx, t) : own;
   }
 
   const actions = visiblePaletteActions(ctx, devMode);
@@ -369,5 +371,5 @@ export function buildPaletteSections(args) {
   if (matched.length) sections.push({ key: 'matches', labelKey: 'palette.section.matches', items: matched });
   sections.push(...names.filter(s => !leading.includes(s)));
   if (fulltext) sections.push(fulltext);
-  return sections;
+  return withSemantic(sections, q, ctx, t);
 }

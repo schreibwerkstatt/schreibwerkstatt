@@ -209,13 +209,14 @@ export const cardsMethods = {
     window.dispatchEvent(new CustomEvent(EVT.SEARCH_SIMILAR, { detail: { kind, id, label: label || '' } }));
   },
 
-  // Volltextsuche mit fertiger Anfrage öffnen (Palette: «Alle Treffer in der
-  // Suche»). Die Suchkarte übernimmt Anfrage + Arten und sucht im aktuellen Buch.
-  async openSearchWithQuery(q, kinds) {
+  // Suchkarte mit fertiger Anfrage öffnen (Palette: «Alle Treffer in der Suche» =
+  // Volltext, «… sinngemäss suchen» = mode 'semantic'). Die Karte übernimmt Anfrage +
+  // Arten und sucht im aktuellen Buch.
+  async openSearchWithQuery(q, kinds, mode = 'fts') {
     if (!this.showSearchCard) await this.toggleSearchCard();
     else await this._ensurePartial('search');
     await this.$nextTick();
-    window.dispatchEvent(new CustomEvent(EVT.SEARCH_QUERY, { detail: { q, kinds } }));
+    window.dispatchEvent(new CustomEvent(EVT.SEARCH_QUERY, { detail: { q, kinds, mode } }));
   },
 
   // Kapitel-Ideen: lebt parallel zur Kapitelreview-Karte (gleicher Slot wie

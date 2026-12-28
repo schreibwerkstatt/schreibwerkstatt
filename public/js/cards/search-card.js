@@ -8,12 +8,13 @@
 import { setupCardLifecycle, isWakeRefresh } from './card-lifecycle.js';
 import { syncFilterUsage } from '../filter-usage.js';
 import { formatRelativeShort } from '../utils.js';
-import { startPoll } from './job-helpers.js';
 import { tRaw, tErrorRaw } from '../i18n.js';
 import { searchOfflineBook } from '../shared/offline-search.js';
 import { isOfflineRejection } from '../app/boot/net-required.js';
 import { isOffline } from '../app/boot/reachability.js';
 import { activateSearchHit, firstSummaryPerPage, hitStage } from './search-hit.js';
+import { logSearchChoice } from './search-choice-log.js';
+import { indexBuildMethods } from './search-card/index-build.js';
 import { EVT } from '../events.js';
 
 const DEBOUNCE_MS = 220;
@@ -116,11 +117,11 @@ export function registerSearchCard() {
           // per „Mehr laden" nachgeholten Seiten.
           handler: (e) => { if (e?.detail?.name === 'search' && !isWakeRefresh(e)) this.runSearch(); },
         }, {
-          // Palette «Alle Treffer in der Suche» (openSearchWithQuery).
+          // Palette «Alle Treffer in der Suche» und «… sinngemäss suchen» (openSearchWithQuery).
           type: EVT.SEARCH_QUERY,
           handler: (e) => {
             const d = e?.detail;
-            if (d?.q) this.runQuery(d.q, d.kinds);
+            if (d?.q) this.runQuery(d.q, d.kinds, d.mode);
           },
         }, {
           // Root/Entity-Karten stossen „ähnliche Stellen zu X" an (findSimilar).
@@ -449,14 +450,15 @@ export function registerSearchCard() {
       }
     },
 
-    // Volltext mit vorgegebener Anfrage + Arten im aktuellen Buch (aus der Palette).
-    runQuery(q, kinds) {
-      this.mode = 'fts';
+    // Suche mit vorgegebener Anfrage + Arten im aktuellen Buch (aus der Palette).
+    // mode 'semantic' ohne Bedeutungssuche fällt auf den Volltext zurück.
+    runQuery(q, kinds, mode = 'fts') {
+      this.mode = mode === 'semantic' && this.semanticAvailable ? 'semantic' : 'fts';
       this.likeEntity = null;
       this.notIndexed = false;
       this.q = String(q || '');
-      const valid = (kinds || []).filter(k => ALL_KINDS.includes(k));
-      this.activeKinds = valid.length ? valid : [...DEFAULT_KINDS];
+      const valid = (kinds || []).filter(k => this.kindOptions().includes(k));
+      this.activeKinds = valid.length ? valid : [...(this.mode === 'semantic' ? SEMANTIC_KINDS : DEFAULT_KINDS)];
       if (Alpine.store('nav').selectedBookId) this.scopeMode = 'book';
       syncFilterUsage('search'); this.runSearch();
     },
@@ -478,107 +480,20 @@ export function registerSearchCard() {
       this.notIndexed = false;
     },
 
-    // Embedding-Index für das aktuelle Buch (neu) aufbauen. Delta-Cache im Job
-    // embeddet nur geänderte Chunks neu; Erstlauf kann dauern.
-    async buildIndex() {
-      const bookId = Alpine.store('nav').selectedBookId;
-      if (!bookId || this.indexing) return;
-      this.indexing = true;
-      this.indexStatus = tRaw('search.semantic.indexStarting');
-      try {
-        const r = await fetch('/jobs/embed-index', {
-          method: 'POST', credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ book_id: bookId }),
-        });
-        const j = await r.json().catch(() => ({}));
-        // Buch während des POST gewechselt: onBookChanged hat die Build-Anzeige
-        // schon zurückgesetzt; der Job läuft serverseitig für das alte Buch
-        // weiter, sein Fortschritt gehört aber nicht in die Anzeige des neuen.
-        if (Alpine.store('nav').selectedBookId !== bookId) return;
-        if (!r.ok || !j.jobId) {
-          this.indexing = false;
-          this.indexStatus = tRaw('search.semantic.indexError');
-          return;
-        }
-        this._pollIndex(j.jobId);
-      } catch {
-        if (Alpine.store('nav').selectedBookId !== bookId) return;
-        this.indexing = false;
-        this.indexStatus = tRaw('search.semantic.indexError');
-      }
-    },
+    ...indexBuildMethods,
 
-    _pollIndex(jobId) {
-      startPoll(this, {
-        timerProp: '_indexPollTimer',
-        jobId,
-        intervalMs: 1200,
-        onProgress: (j) => { this.indexStatus = `${j.progress || 0}%`; },
-        onDone: () => {
-          this.indexing = false;
-          this.indexStatus = tRaw('search.semantic.indexDone');
-          this.loadIndexStatus();
-        },
-        onError: () => this._indexFailed(),
-        onNotFound: () => this._indexFailed(),
+    // Gewählter Treffer ins Server-Log. Offline bleibt es still.
+    _logChoice(hit) {
+      if (this.offlineInfo) return;
+      const like = this.mode === 'semantic' ? this.likeEntity : null;
+      logSearchChoice({
+        q: like ? '' : (this.q || '').trim(),
+        ...(like ? { like_kind: like.kind } : {}),
+        mode: this.mode, via: 'suche',
+        kind: hit.kind, id: hit.entity_id,
+        rank: this.hits.indexOf(hit) + 1, shown: this.hits.length,
+        book_id: this.mode === 'semantic' || this.scopeMode === 'book' ? (Alpine.store('nav').selectedBookId || null) : null,
       });
-    },
-
-    // Inhaltsangaben je Abschnitt erstellen (nur fehlende/geänderte, gedeckelt je
-    // Lauf). Der Job reiht danach selbst einen Index-Lauf ein.
-    async buildSummaries() {
-      const bookId = Alpine.store('nav').selectedBookId;
-      if (!bookId || this.summarizing) return;
-      this.summarizing = true;
-      this.summaryStatus = tRaw('search.summaries.starting');
-      const failed = () => { this.summarizing = false; this.summaryStatus = tRaw('search.summaries.error'); };
-      try {
-        const r = await fetch('/jobs/page-summaries', {
-          method: 'POST', credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ book_id: bookId }),
-        });
-        const j = await r.json().catch(() => ({}));
-        if (Alpine.store('nav').selectedBookId !== bookId) return;
-        // Ein Lauf je Buch: den eines anderen (Nachtlauf, Mitautor) kann diese Karte
-        // nicht verfolgen — Hinweis statt Fehler.
-        if (r.status === 409 && j.error_code === 'SUMMARIES_RUNNING') {
-          this.summarizing = false;
-          this.summaryStatus = tRaw('error.SUMMARIES_RUNNING');
-          return;
-        }
-        if (!r.ok || !j.jobId) return failed();
-        startPoll(this, {
-          timerProp: '_summaryPollTimer',
-          jobId: j.jobId,
-          intervalMs: 1500,
-          onProgress: (p) => { this.summaryStatus = `${p.progress || 0}%`; },
-          onDone: (job) => {
-            this.summarizing = false;
-            this.summaryStatus = tRaw('search.summaries.done');
-            // Der Job hat einen Index-Lauf für die neuen Angaben eingereiht:
-            // ihm folgen, der Stand wird erst nach dessen Ende geladen.
-            const indexJobId = job?.result?.indexJobId;
-            if (indexJobId && !this.indexing) {
-              this.indexing = true;
-              this.indexStatus = tRaw('search.semantic.indexStarting');
-              this._pollIndex(indexJobId);
-            } else {
-              this.loadIndexStatus();
-            }
-          },
-          onError: failed,
-          onNotFound: failed,
-        });
-      } catch {
-        if (Alpine.store('nav').selectedBookId === bookId) failed();
-      }
-    },
-
-    _indexFailed() {
-      this.indexing = false;
-      this.indexStatus = tRaw('search.semantic.indexError');
     },
 
     hitKindLabel(kind) {
@@ -590,6 +505,7 @@ export function registerSearchCard() {
 
     // Treffer-Aktivierung: geteilt mit der Command-Palette (search-hit.js).
     async activateHit(hit) {
+      this._logChoice(hit);
       try {
         await activateSearchHit(window.__app, hit);
       } catch (e) {

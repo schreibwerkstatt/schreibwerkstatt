@@ -5,7 +5,7 @@
 //   - `globalZeitstrahl` (Alpine.store('catalog'))
 //   - `ereignisseFilters` (Alpine.store('catalogUi') — app-navigation schreibt darauf)
 // Root behält:
-//   - `_buildGlobalZeitstrahl` (wird aus figuren.js / loadFiguren gerufen)
+//   - `_refreshZeitstrahlFallback` (wird aus figuren.js / loadFiguren gerufen)
 //   - `_reloadZeitstrahl` (wird aus app-komplett.js gerufen)
 //
 // Die Sachlogik liegt als reine Module im Subfolder `ereignisse/` (Datum,
@@ -21,7 +21,7 @@ import { normalizeEvent, normalizeEvents, compareEvents, sortEvents, eventGroupK
 import { ereignisEditMethods } from './ereignisse/edit.js';
 import { memoMethods } from './card-memo.js';
 import { activeFilterId, hasId, sameId } from '../chapter-filter.js';
-import { listWindowState, listWindowMethods } from '../list-window.js';
+import { LIST_WINDOW_STEP_HEAVY, listWindowState, listWindowMethods } from '../list-window.js';
 import { actionMenuState, actionMenuMethods } from '../action-menu.js';
 import { figurAnzeigeName } from '../book/figur-name.js';
 
@@ -105,7 +105,7 @@ export function registerEreignisseCard() {
     // geschätzte («ca.», aus dem Alter abgeleitet).
     chronoEstimated: false,
     // Liste rendert schrittweise (list-window.js): bei ~1000 Ereignissen sonst Sekunden Main-Thread.
-    ...listWindowState(),
+    ...listWindowState(LIST_WINDOW_STEP_HEAVY),
     // Aktionsmenü je Ereignis (action-menu.js); Ziel = Index in filteredEreignisse()
     // (der Figuren-Fallback eines unkonsolidierten Buchs trägt keine ID).
     ...actionMenuState(),
@@ -121,7 +121,7 @@ export function registerEreignisseCard() {
           eventEditBusy: false,
           eventEditError: '',
           eventEditMessage: '',
-          ...listWindowState(),
+          ...listWindowState(LIST_WINDOW_STEP_HEAVY),
         },
         load: async (root) => {
           this._memos = {};

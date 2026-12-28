@@ -1,4 +1,5 @@
-// Werkzeug-Verlauf der agentischen Chats (Buch-, Recherche-, Plot-, Ideen-Chat) als
+// Werkzeug-Verlauf der agentischen Chats (Buch-, Recherche-, Plot-, Ideen-Chat,
+// Logik-Prüfung im Abschnitts-Chat) als
 // Karten-Methoden — von makeChatMethods (chat-base.js) in jede Chat-Karte gehängt.
 // Die Einträge baut chat/tool-log.js; gerendert wird über das Fragment
 // chat-tool-log.html (Verlauf), chat-stop-note.html (Abbruch-Hinweis) und

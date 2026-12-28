@@ -98,8 +98,8 @@ test('Pflichtfeld leer → Fehler, keine Zeile', async () => {
 });
 
 test('Multi-Pass: Inhaltsangaben je Kapitel, Cache trifft beim zweiten Lauf', async () => {
-  // 3 Seiten × ~40K Zeichen → über SINGLE_PASS_LIMIT des Test-Budgets.
-  seed(304, { body: '<p>' + 'Anna ging weiter durch das Land. '.repeat(1215) + '</p>', pages: 3 });
+  // 3 Seiten × ~56K Zeichen → Volltext-Prompt über dem Test-Budget (~162K).
+  seed(304, { body: '<p>' + 'Anna ging weiter durch das Land. '.repeat(1700) + '</p>', pages: 3 });
   let syn = 0, exp = 0, lastPrompt = '';
   ctx.mockAi.on(isSynopsis, () => { syn++; return { inhalt: `Teil ${syn}: Anna reist.` }; });
   ctx.mockAi.on(isExpose, ({ prompt }) => { exp++; lastPrompt = prompt; return romanResponse(); });
@@ -117,7 +117,7 @@ test('Multi-Pass: Inhaltsangaben je Kapitel, Cache trifft beim zweiten Lauf', as
 });
 
 test('Multi-Pass erzählend: frische Inhaltsangaben je Abschnitt ersetzen die Kapitel-Calls', async () => {
-  seed(307, { body: '<p>' + 'Anna ging weiter durch das Land. '.repeat(1215) + '</p>', pages: 3 });
+  seed(307, { body: '<p>' + 'Anna ging weiter durch das Land. '.repeat(1700) + '</p>', pages: 3 });
   const LATER = '2026-10-26T10:00:00.000Z';
   const ins = db().prepare(`INSERT INTO page_summaries (page_id, book_id, content_sig, inhalt, model, created_at, updated_at) VALUES (?, 307, 'sig', ?, 'm', ?, ?)`);
   for (let i = 1; i <= 3; i++) ins.run(30700 + i, `Anna erreicht Ort ${i}.`, LATER, LATER);
@@ -227,7 +227,7 @@ test('Word-HTML: Kontaktdaten des Kontos als letzter Abschnitt, escaped; ohne Da
   assert.doesNotMatch(buildExposeHtml(escHtml, { ...base, contact: {} }), /Kontakt/);
 });
 
-const BIG_BODY = '<p>' + 'Anna ging weiter durch das Land. '.repeat(1215) + '</p>';
+const BIG_BODY = '<p>' + 'Anna ging weiter durch das Land. '.repeat(1700) + '</p>';
 const isCondense = (e) => isSynopsis(e) && /Ziehe die folgenden/.test(e.prompt);
 
 test('Multi-Pass: zu lange Inhaltsangaben werden verdichtet, bevor der Exposé-Prompt das Budget sprengt', async () => {

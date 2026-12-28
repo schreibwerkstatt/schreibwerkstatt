@@ -64,6 +64,9 @@ export function registerCatalogStore() {
     // datierten Events und das Jahres-Band flackert/verschwindet. Reset bei
     // Buchwechsel via clear().
     zeitstrahlServerLoaded: false,
+    // Der Server hat fuer dieses Buch geantwortet (auch «kein Zeitstrahl» oder
+    // Fehler) — erst dann darf der Ersatz aus den Figuren einspringen.
+    zeitstrahlAnswered: false,
 
     clear() {
       this.figuren = [];
@@ -74,6 +77,7 @@ export function registerCatalogStore() {
       this.zeitstrahlChronology = null;
       this.zeitstrahlChronologyEstimated = null;
       this.zeitstrahlServerLoaded = false;
+      this.zeitstrahlAnswered = false;
     },
   });
 }

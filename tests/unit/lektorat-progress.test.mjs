@@ -103,6 +103,17 @@ test('markPreviouslyRejected: alle entschiedenen Läufe zählen, nicht nur der V
   assert.equal('abgelehnt' in out[1], false, 'Vorlauf ohne Übernahme entscheidet nichts');
 });
 
+test('markPreviouslyRejected: ein Befund ohne Vorschlag war nicht ablehnbar', () => {
+  const text = 'Er ging schnell nach Hause. Sie lachte laut.';
+  const prev = prevRow(
+    [F('stil', 'ging schnell'), F('stil', 'lachte laut', 'lachte laut'), F('grammatik', 'Hause', 'Haus')],
+    [F('grammatik', 'Hause', 'Haus')],
+  );
+  const out = markPreviouslyRejected(prev, [F('stil', 'ging schnell'), F('stil', 'lachte laut', 'kicherte')], text);
+  assert.equal('abgelehnt' in out[0], false, 'es gab nichts zu übernehmen');
+  assert.equal('abgelehnt' in out[1], false, 'Vorschlag gleich der Stelle');
+});
+
 test('markPreviouslyRejected: umgeschriebene Stelle ist nicht mehr abgelehnt', () => {
   const prev = prevRow([F('stil', 'ging schnell', 'eilte'), F('grammatik', 'Hause', 'Haus')], [F('grammatik', 'Hause', 'Haus')]);
   const out = markPreviouslyRejected([prev], [F('stil', 'ging schnell', 'eilte')], 'Er ging rasch heim.');
@@ -134,7 +145,7 @@ test('viaApply als Multimenge: eine Übernahme deckt genau eine behobene Stelle'
 });
 
 test('früher abgelehnt als Multimenge: eins übernommen, eins stehen gelassen', () => {
-  const run = prevRow([F('fuellwort', 'plötzlich'), F('fuellwort', 'plötzlich')], [F('fuellwort', 'plötzlich')]);
-  const out = markPreviouslyRejected([run], [F('fuellwort', 'plötzlich')], 'Er kam plötzlich.');
+  const run = prevRow([F('fuellwort', 'plötzlich', 'auf einmal'), F('fuellwort', 'plötzlich', 'auf einmal')], [F('fuellwort', 'plötzlich', 'auf einmal')]);
+  const out = markPreviouslyRejected([run], [F('fuellwort', 'plötzlich', 'auf einmal')], 'Er kam plötzlich.');
   assert.equal(out[0].abgelehnt, true);
 });

@@ -167,6 +167,7 @@ module.exports = {
 
   BATCH_SIZE: loader.BATCH_SIZE,
   chunkLimitsFor: loader.chunkLimitsFor,
+  fitsSinglePass: loader.fitsSinglePass,
   resolveExtractSinglePassLimit: loader.resolveExtractSinglePassLimit,
   bundleBlocks,
 

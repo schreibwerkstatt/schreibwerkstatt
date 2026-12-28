@@ -36,7 +36,7 @@ const ALLOW = {
   'public/partials/tagebuch-rueckblick-history-row.html':
     'Rückblick-Auswahlliste: feste Spalten (Zeitraum zuerst), Container-Query blendet das Modell aus, Auswahl (`--active`) zeigt den Rückblick im Hauptbereich.',
   'public/partials/page-revisions-row.html':
-    'Abschnitts-Revisionen: Personen-Chip, Anheften, Wiederherstellen — kein KI-Lauf.',
+    'Abschnitts-Versionen: Personen-Chip, Anheften, Wiederherstellen — kein KI-Lauf.',
   'public/partials/page-revisions.html':
     '«Weitere laden»-Zeile am Ende der Revisionsliste, keine Lauf-Zeile.',
 };

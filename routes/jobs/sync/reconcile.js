@@ -75,7 +75,7 @@ async function refreshLink(provider, client, link, { removeGone = true, logger =
     provider.db.deleteLink(link.page_id);
     return 'removed';
   }
-  provider.db.refreshLinkMeta(link.page_id, remote);
+  await provider.db.refreshLinkMeta(link.page_id, remote);
   // Push-Sperre neu messen, wo der Anbieter sie nicht am gelesenen Beitrag
   // ablesen kann (HubSpot: der Push ueberschreibt den Entwurf, nicht den
   // Live-Post). Scheitert das, bleibt die bisherige Sperre stehen.

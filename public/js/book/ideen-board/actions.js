@@ -13,10 +13,11 @@ import {
   normalizeIdeeStages,
 } from '../ideen-shared.js';
 import {
-  buildLaneOrder, buildBoard, chapterFilterOptions, statusTotals, boardColumns, IDEE_SORT_MANUAL, IDEE_SORT_KEYS,
-  columnSortOf, nextColumnSort, compareIdeeManual, cellOrderAfterDrop, laneKeyResolver, ideeRevealPatch,
+  buildLaneOrder, buildBoard, chapterFilterOptions, statusTotals, boardColumns, IDEE_SORT_KEYS,
+  compareIdeeManual, laneKeyResolver, ideeRevealPatch,
 } from './model.js';
 import { memoMethods } from '../../cards/card-memo.js';
+import { columnSortMethods, cellOrderAfterDrop } from '../../cards/board-column-sort.js';
 import { isSelectedBook, loadToken } from '../../cards/book-guard.js';
 import { ideenBoardTreeDrop } from './tree-drop.js';
 import { ideenBoardMove } from './move.js';
@@ -77,19 +78,7 @@ export const ideenBoardActions = {
   // Jede Stufe sortiert fuer sich (`columnSort`, Filter-Scope `ideenBoard`);
   // ohne Eintrag steht die Spalte in ihrer urspruenglichen, per Drag gesetzten
   // Position (`sort_order`). Nur dort zieht man innerhalb der Spalte.
-  colSort(s) { return columnSortOf(this.columnSort, s); },
-  isColumnManual(s) { return this.colSort(s).by === IDEE_SORT_MANUAL; },
-  setColumnSort(s, by) { this.columnSort = nextColumnSort(this.columnSort, s, by); },
-  resetColumnSort(s) { this.columnSort = nextColumnSort(this.columnSort, s, null); },
-  sortDirIcon(s) { return this.colSort(s).dir === 'desc' ? '/icons.svg#arrow-down' : '/icons.svg#arrow-up'; },
-  sortKeys() { return IDEE_SORT_KEYS; },
-  sortKeyLabel(k) { return window.__app.t(`ideenBoard.sort.${k}`); },
-  sortKeyTip(s, k) {
-    const app = window.__app;
-    const cur = this.colSort(s);
-    if (cur.by !== k) return app.t('ideenBoard.sort.by', { key: this.sortKeyLabel(k) });
-    return app.t(cur.dir === 'desc' ? 'ideenBoard.sort.desc' : 'ideenBoard.sort.asc', { key: this.sortKeyLabel(k) });
-  },
+  ...columnSortMethods(IDEE_SORT_KEYS),
   chapterOptions() {
     return this._memo('chapterOptions', [this.ideen, this.laneOrder],
       () => chapterFilterOptions(this.ideen, this.laneOrder));

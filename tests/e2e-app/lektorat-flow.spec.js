@@ -249,10 +249,9 @@ test('Leseansicht → Edit → Leseansicht: Auswahl wandert mit, Rest per «Ange
   await expect.poll(() => previewIns(page)).not.toContain('sagte, er kommt');
   await expect(page.locator(VIEW_SEL)).toContainText('sagte er kommt');
 
-  // Übernommenes lässt sich auch per «Alle» nicht erneut anwählen.
+  // «Alle» wählt weder Übernommenes noch den Stil-Befund (F_LUEKE) an.
   await page.evaluate(() => window.__app.selectAllFindings(true));
-  expect(await page.evaluate(() => [...window.__app.selectedFindings])).toEqual([false, true, true]);
-  await r.nth(1).locator('.finding-checkbox').uncheck();
+  expect(await page.evaluate(() => [...window.__app.selectedFindings])).toEqual([false, false, true]);
 
   await (await applySelIn(page, 'bar', 1)).click();
   await expect(r.nth(2)).toHaveClass(/finding--applied/);

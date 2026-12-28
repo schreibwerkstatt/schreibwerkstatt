@@ -111,6 +111,7 @@ export const bookChatMethods = {
     newSessionUrl: '/chat/session/book',
     newSessionBody: () => ({ book_id: parseInt(Alpine.store('nav').selectedBookId) }),
     sendUrl: '/jobs/book-chat',
+    resendExtra: true,
     sendExtra: (ctx) => ({
       ...(ctx._bookChatSendMode === 'full' ? { mode: 'full' } : {}),
       ...(ctx._bookChatSupersedes ? { supersedes: ctx._bookChatSupersedes } : {}),

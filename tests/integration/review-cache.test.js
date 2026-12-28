@@ -60,9 +60,9 @@ function seedSmallBook(bookId, chapterId, pageId) {
   });
 }
 
-// 3 Seiten × ~40K Zeichen = 120K → Multi-Pass (SINGLE_PASS_LIMIT 113400 aus dem
-// Test-Budget in _helpers/setup.js); je Seite ein Chunk (PER_CHUNK_LIMIT ~56K).
-const LONG_BODY = '<p>' + 'Anna ging weiter durch das Land. '.repeat(1215) + '</p>';
+// 3 Seiten × ~56K Zeichen = 168K → Multi-Pass (Prompt über inputBudget ≈ 162K aus dem
+// Test-Budget in _helpers/setup.js); je Seite ein Chunk (perChunk 56'700).
+const LONG_BODY = '<p>' + 'Anna ging weiter durch das Land. '.repeat(1700) + '</p>';
 
 function reviewRows(bookId) {
   return ctx.dbSchema.db.prepare('SELECT id FROM book_reviews WHERE book_id = ? AND user_email = ?').all(bookId, USER);

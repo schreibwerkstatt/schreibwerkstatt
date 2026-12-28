@@ -207,7 +207,7 @@ function mountSyncRoutes(router, provider, opts = {}) {
           renamedTo = applied?.name || null;
           // `syncedAt` (falls der Adapter ihn liefert): Stempel des eigenen Writes
           // statt „jetzt" — siehe db/blogs.js#markLinkPulled.
-          provider.db.markLinkPulled(pageId, remote, applied?.syncedAt || null);
+          await provider.db.markLinkPulled(pageId, remote, applied?.syncedAt || null);
         } else {
           provider.db.markConflictResolvedApp(pageId, provider.remoteStamp(remote), remote);
         }

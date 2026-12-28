@@ -279,6 +279,24 @@ test('runChatJob: Seite über dem Deckel → eigener Fehler statt Kontext-Überl
 });
 
 // ── Fundstellen-Prüfung beim Erzeugen (routes/jobs/chat/page-chat-verify.js) ──
+// Neuer Text ist weder Fehlerkorrektur noch Stil. Ohne eigene Kategorie landete er
+// unter «Stil» oder, schlimmer, im Sammelknopf «Nur Korrekturen übernehmen».
+test('Vorschlags-Kategorie «ergaenzung»: Server, Schema, Prompt und Labels kennen dieselben Werte', async () => {
+  const { SCHEMA_CHAT } = await import('../../public/js/prompts/page-chat.js');
+  const { buildChatSystemPrompt } = await import('../../public/js/prompts/chat.js');
+  const typen = SCHEMA_CHAT.properties.vorschlaege.items.properties.typ.enum;
+  assert.deepEqual([...typen].sort(), ['ergaenzung', 'korrektur', 'stil']);
+  const prompt = JSON.stringify(buildChatSystemPrompt('Titel', 'Der Hund bellt.', [], null, 'System'));
+  for (const typ of typen) {
+    assert.deepEqual(_sanitizeVorschlaege([{ original: 'a', ersatz: 'b', typ }]), [{ original: 'a', ersatz: 'b', typ }]);
+    assert.ok(prompt.includes(typ), `Prompt nennt «${typ}» nicht`);
+    for (const lang of ['de', 'en']) {
+      assert.ok(require(`../../public/js/i18n/${lang}.json`)[`chat.typ.${typ}`], `${lang}: chat.typ.${typ} fehlt`);
+    }
+  }
+  assert.deepEqual(_sanitizeVorschlaege([{ original: 'a', ersatz: 'b', typ: 'anderes' }]), [{ original: 'a', ersatz: 'b' }]);
+});
+
 test('_sanitizeVorschlaege: original/ersatz getrimmt gespeichert', () => {
   assert.deepEqual(_sanitizeVorschlaege([{ original: ' bellt laut ', ersatz: 'bellt leise ' }]),
     [{ original: 'bellt laut', ersatz: 'bellt leise' }]);

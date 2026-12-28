@@ -126,11 +126,12 @@
                :aria-label="$app.t('recherche.filter.search')">
         <button type="button" class="search-clear--icon" x-show="filterText" @click="filterText=''; applyFilters()" :aria-label="$app.t('search.clear')" :data-tip="$app.t('search.clear')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
       </span>
-      <div x-data="combobox($app.t('recherche.sort.label'))"
+      <!-- Nur Liste: im Status-Board sortiert jede Spalte fuer sich (Spaltenkopf). -->
+      <div x-show="viewMode === 'list'" x-data="combobox($app.t('recherche.sort.label'))"
            x-modelable="value" x-model="sortBy"
            x-effect="options = sortOptions()"
            @combobox-change="sortBy = $event.detail; applySort()"></div>
-      <!-- Ansicht: Archiv einblenden (book/recherche/board.js#viewMenuSpec) -->
+      <!-- Ansicht: Archiv einblenden, Eingearbeitete/Verworfene ausblenden (book/recherche/board.js#viewMenuSpec) -->
       <!-- @include view-menu -->
       <!-- «n von m»: ein ausgeblendetes Fundstueck ist sonst von einem fehlenden
            nicht zu unterscheiden (Bestand aus GET /research/count). -->
@@ -165,8 +166,16 @@
     <button type="button" class="btn-compact" x-show="onlyArchivedHidden()" @click="showArchivedNow()" x-text="$app.t('recherche.filter.showArchived', { n: archivedCount() })"></button>
   </div>
 
+  <!-- Treffer da, aber alle in ausgeblendeten Stufen (Ansicht-Menue). -->
+  <template x-if="allDoneHidden()">
+    <div class="recherche-no-match">
+      <p class="muted-msg muted-msg--sm" x-text="$app.tn('recherche.allHidden', items.length)"></p>
+      <button type="button" class="btn-compact" @click="showDoneNow()" x-text="$app.t('recherche.showHidden')"></button>
+    </div>
+  </template>
+
   <!-- Schnipsel-Liste (Ansicht „Liste") -->
-  <div class="recherche-list" :class="{ 'is-refreshing': refreshing }" x-show="!loading && items.length > 0 && viewMode === 'list'">
+  <div class="recherche-list" :class="{ 'is-refreshing': refreshing }" x-show="!loading && listItems().length > 0 && viewMode === 'list'">
     <!-- @include recherche-item -->
   </div>
 

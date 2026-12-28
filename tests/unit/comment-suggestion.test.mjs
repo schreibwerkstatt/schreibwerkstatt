@@ -106,7 +106,7 @@ test('insert_after: schon eingefügt → alreadyApplied', () => {
 });
 
 test('insert_after: zwei Vorschläge am selben Block landen nacheinander in Anlage-Reihenfolge', () => {
-  // So wendet «Alle annehmen» an (comment-suggestion-bulk.js): nacheinander auf
+  // So wendet «Alle übernehmen» an (comment-suggestion-bulk.js): nacheinander auf
   // demselben, noch nicht gespeicherten HTML. Eingefügte Absätze haben noch
   // keine Block-ID; der zweite Vorschlag setzt sich dahinter, nicht davor.
   const list = sortSuggestionsForApply([

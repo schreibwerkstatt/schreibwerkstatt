@@ -1,6 +1,6 @@
 # Word-Rücklauf (Änderungsverfolgung mit Word)
 
-Mitautorinnen und Verlagslektorat arbeiten in Word mit eingeschalteter Änderungsverfolgung. Der Rundweg: **Word-Export** (auf Wunsch mit den offenen Vorschlägen und Kommentaren als Word-Änderungen) → Bearbeitung in Word → **Rücklauf einlesen**. Jede Änderung wird ein Vorschlag am Block, jeder Word-Kommentar ein Kommentar. Angenommen und abgelehnt wird in der App.
+Mitautorinnen und Verlagslektorat arbeiten in Word mit eingeschalteter Änderungsverfolgung. Der Rundweg: **Word-Export** (auf Wunsch mit den offenen Vorschlägen und Kommentaren als Word-Änderungen) → Bearbeitung in Word → **Rücklauf importieren**. Jede Änderung wird ein Vorschlag am Block, jeder Word-Kommentar ein Kommentar. Angenommen und abgelehnt wird in der App.
 
 Es gibt **keine Änderungsverfolgung beim Tippen** in der App. Die Markierung lebt nie im Abschnitts-HTML: Vorschläge sind Datensätze (Block, Stelle, Ersatz, Urheber, Datum). **Why:** eine Markierung im HTML liefe durch jeden Leseweg (KI-Prompts, Statistik, PDF/EPUB, Suche, Sync) und müsste dort überall herausgefiltert werden. Als Datensatz erreicht eine Löschung, die noch niemand angenommen hat, keinen dieser Wege.
 
@@ -37,7 +37,7 @@ Es gibt **keine Änderungsverfolgung beim Tippen** in der App. Die Markierung le
    - Ein in Word **erledigter** Kommentar (`w15:done`) wird erledigt angelegt (`resolved_at`). Für einen schon vorhandenen Faden ändert ein Rücklauf den Erledigt-Stand nicht.
 3. **Anlegen** in einer Transaktion (`createImport`), danach `emitBookMeta(bookId, 'comments')`: die Leisten laden live nach.
 
-Je User läuft höchstens eine Vorschau gleichzeitig (`429 PREVIEW_PENDING`), insgesamt vier (`429 IMPORT_CAPACITY`) — sie rechnet synchron im Request. Läuft schon ein Rücklauf desselben Users für das Buch, antwortet `POST /jobs/word-review` mit `409 WORD_REVIEW_RUNNING`, statt die jobId des laufenden (anderen) Imports zurückzugeben; die Karte zeigt dazu eine eigene Meldung.
+Je User läuft höchstens eine Vorschau gleichzeitig (`429 PREVIEW_PENDING`), insgesamt vier (`429 IMPORT_CAPACITY`) — der Request wartet auf das Ergebnis, gerechnet wird im Worker ([lib/worker-task.js](../lib/worker-task.js)). Läuft schon ein Rücklauf desselben Users für das Buch, antwortet `POST /jobs/word-review` mit `409 WORD_REVIEW_RUNNING`, statt die jobId des laufenden (anderen) Imports zurückzugeben; die Karte zeigt dazu eine eigene Meldung.
 
 Die Vorschau zeigt die Zähler je Art (Ersetzungen, neue und gelöschte Absätze, Kommentare, dazu neue Antworten auf vorhandene Kommentare, sobald es welche gibt), die Urheber und den Bericht. Eingelesen wird erst auf Knopfdruck; der Knopf geht, sobald es Vorschläge, Kommentare oder neue Antworten gibt — auch ein Rücklauf, der nur Antworten bringt, lässt sich einlesen.
 
@@ -53,8 +53,8 @@ Die Vorschau zeigt die Zähler je Art (Ersetzungen, neue und gelöschte Absätze
 
 | Oberfläche | Was |
 |---|---|
-| Word-Export-Karte, Bereich «Änderungen mit Word austauschen» ([docx-review.html](../public/partials/docx-review.html), [docx-review-slice.js](../public/js/cards/docx-review-slice.js)) | Schalter für den Export, Rücklauf einlesen mit Vorschau, Liste der Rückläufe mit «Alle annehmen» und Entfernen |
-| Notebook-Leseansicht | einzeln entscheiden, «Alle annehmen» je Abschnitt. Kommentare ohne Anker zeigt sie nicht: ihr allgemeiner Bereich nimmt nur Kommentare eines Abschnitts-Links |
+| Word-Export-Karte, Bereich «Änderungen mit Word austauschen» ([docx-review.html](../public/partials/docx-review.html), [docx-review-slice.js](../public/js/cards/docx-review-slice.js)) | Schalter für den Export, Rücklauf einlesen mit Vorschau, Liste der Rückläufe mit «Alle übernehmen» und Entfernen |
+| Notebook-Leseansicht | einzeln entscheiden, «Alle übernehmen» je Abschnitt. Kommentare ohne Anker zeigt sie nicht: ihr allgemeiner Bereich nimmt nur Kommentare eines Abschnitts-Links |
 | Bucheditor | einzeln entscheiden (geteilter Kern der Leisten); Kommentare ohne Anker erscheinen nur hier, im allgemeinen Bereich der Leiste |
 | Share-Reader-View | zeigt Importzeilen **nie**: er liest über das Link-Token. Auch eine Word-Antwort, die an einem Link-Kommentar hängt, sieht nur der Owner |
 | Focus-Editor | nur ein Hinweis beim Einstieg aus der Leseansicht, einmal je Abschnitt («N offene Änderungsvorschläge … in der Leseansicht»). Die Leiste der Leseansicht hört auf das Einstiegs-Ereignis, der stabilisierte Focus-Code bleibt unberührt. Gesperrt wird nichts. |

@@ -2,7 +2,7 @@
 // Phase 3b: kapitelübergreifende Beziehungen (Multi-Pass) · Phase 6: Zeitstrahl.
 const { addFigurenBeziehungen, saveZeitstrahlEvents } = require('../../../../db/schema');
 const { listFigureEventsForTimeline } = require('../../../../db/zeitstrahl');
-const { i18nError, i18nErrText, updateJob, toSystemBlocks } = require('../../shared');
+const { i18nError, i18nErrText, updateJob, toSystemBlocks, fitsSinglePass, systemChars } = require('../../shared');
 const { formatKapitel } = require('../../shared/book-text-format');
 const { consolidationFitsCap } = require('../utils');
 const { bookSystemBlock: buildBookBlock } = require('../book-text');
@@ -27,7 +27,7 @@ const P3B_EXCERPT_MAX_CHARS = 200000;
  * verschiedener Kapitel hier nachträglich identifiziert.
  */
 async function runPhase3b(ctx, figuren) {
-  const { jobId, log, sys, singlePassLimit, bookName, fullBookText, pageContents, effectiveProvider } = ctx;
+  const { jobId, log, sys, prompts, singlePassLimit, inputBudget, bookName, fullBookText, pageContents, effectiveProvider } = ctx;
 
   updateJob(jobId, { progress: PHASE_END.songsConsolidate, statusText: 'job.phase.crossChapterRelations' });
 
@@ -35,10 +35,14 @@ async function runPhase3b(ctx, figuren) {
   // in Chunks gezwungen), geht es als derselbe 1h-Buchblock mit wie in den Prüf-Jobs — P3b
   // schreibt ihn, Erzählprofil und Kontinuität lesen ihn (gleiches Tier, kein Schema). Billiger als ein
   // ungecachter Auszug und vollständiger.
-  if (providerClass(effectiveProvider) === 'cloud' && fullBookText && fullBookText.length <= singlePassLimit) {
-    const bookSystemBlock = buildBookBlock(bookName, pageContents.length, fullBookText);
-    log.info(`Phase 3b – ganzes Buch (${fullBookText.length} Zeichen) als gecachter Buchblock.`);
-    return _runPhase3bCall(ctx, figuren, null, [bookSystemBlock, ...toSystemBlocks(sys.SYSTEM_FIGUREN_BLOCKS, '1h')]);
+  if (providerClass(effectiveProvider) === 'cloud' && fullBookText) {
+    const system = [buildBookBlock(bookName, pageContents.length, fullBookText), ...toSystemBlocks(sys.SYSTEM_FIGUREN_BLOCKS, '1h')];
+    const promptChars = prompts.buildKapiteluebergreifendeBeziehungenPrompt(bookName, figuren, null).length + systemChars(system);
+    if (fitsSinglePass(effectiveProvider, { singlePass: singlePassLimit, inputBudget }, { textChars: fullBookText.length, promptChars })) {
+      log.info(`Phase 3b – ganzes Buch (${fullBookText.length} Zeichen, Prompt ${promptChars} von ${inputBudget}) als gecachter Buchblock.`);
+      return _runPhase3bCall(ctx, figuren, null, system);
+    }
+    log.info(`Phase 3b – Buch passt nicht am Stück (${fullBookText.length} Zeichen, Prompt ${promptChars} von ${inputBudget}) – Auszug.`);
   }
   const excerptMax = Math.min(singlePassLimit, P3B_EXCERPT_MAX_CHARS);
 

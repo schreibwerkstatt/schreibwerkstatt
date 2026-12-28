@@ -11,7 +11,9 @@ const { aclParamGuard, sessionEmail } = require('../lib/acl');
 const logger = require('../logger');
 const { captureSnapshot } = require('./snapshots');
 const { getBookSchulsystem, setBookSchulsystem } = require('../db/book-settings');
-const { schoolPath } = require('../lib/esm-bridge');
+const { schoolPath, esmSync } = require('../lib/esm-bridge');
+
+const { appendEigenheit } = esmSync('public/js/book/stil-eigenheiten.js');
 
 const router = express.Router();
 const jsonBody = express.json();
@@ -206,6 +208,28 @@ router.put('/:book_id', aclParamGuard('editor'), jsonBody, (req, res) => {
   // Antwort: der vollstaendige gespeicherte Stand (wie GET), nicht das Echo des
   // Bodys — bei einem Teil-PUT sieht die Oberflaeche so auch die unveraenderten Felder.
   res.json({ ok: true, ...saved, locale: `${saved.language}-${saved.region}` });
+});
+
+/** «Das ist mein Stil» am Lektorat-Befund: hängt die Stelle als Eigenheit ans
+ *  Stilprofil an (public/js/book/stil-eigenheiten.js). Anhängen auf dem Server, damit
+ *  der Client nicht mit einem veralteten Profil den Text überschreibt. */
+router.post('/:book_id/stilprofil/eigenheit', aclParamGuard('editor'), jsonBody, (req, res) => {
+  const bookId = req.bookId;
+  const text = (k) => (typeof req.body?.[k] === 'string' ? req.body[k].trim() : '');
+  const eintrag = { label: text('label'), original: text('original'), erklaerung: text('erklaerung') };
+  if (!eintrag.label || !eintrag.original) {
+    return res.status(400).json({ error_code: 'INVALID_VALUE', params: { field: 'original', allowed: 'text' } });
+  }
+  const cur = getBookSettings(bookId, sessionEmail(req));
+  const stilprofil = appendEigenheit(cur.stilprofil || '', eintrag, cur.language);
+  if (stilprofil !== cur.stilprofil) {
+    if (stilprofil.length > STILPROFIL_MAX) {
+      return res.status(400).json({ error_code: 'STILPROFIL_TOO_LONG', params: { max: STILPROFIL_MAX } });
+    }
+    saveBookSettings(bookId, { stilprofil });
+    logger.info(`Stil-Eigenheit festgehalten (${eintrag.label}, Stilprofil ${stilprofil.length} Zeichen).`);
+  }
+  res.json({ ok: true, stilprofil });
 });
 
 /** Quick-Toggle aus Notebook-Toolbar — patcht nur entities_enabled,

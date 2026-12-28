@@ -184,10 +184,14 @@ export function comboboxData(cfg = {}) {
         }
         // Transient zeigt im Ruhezustand immer den Platzhalter (siehe _isSelected).
         if (this._transient && this.value == null) return '';
-        const v = this.value ?? '';
-        const opt = this._allOptions.find(o => String(o.value) === String(v));
-        if (opt) return opt.label;
-        return this.emptyLabel || '';
+        // Auf den rohen Optionen suchen: der Trigger haengt am Array, nicht an
+        // jeder Option — sonst liest jedes geschlossene Feld die ganze Liste
+        // reaktiv. Die Leer-Option steht in `_allOptions` vorn, gewinnt also.
+        const v = String(this.value ?? '');
+        const empty = this.emptyLabel;
+        if (empty && v === '') return empty;
+        const opt = (rawOf(this.options) || []).find(o => String(o.value) === v);
+        return opt ? opt.label : (empty || '');
       },
 
       toggle() {

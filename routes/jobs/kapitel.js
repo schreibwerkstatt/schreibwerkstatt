@@ -14,7 +14,7 @@ const {
   htmlToText, splitGroupsIntoChunks, loadOrderedBookContents,
   _modelName, applyReviewAiOverrides, tps,
   jobs, runningJobs, createJob, enqueueJob, jobKey, findActiveJobId,
-  jsonBody, chunkLimitsFor, jobAbortSignal } = require('./shared');
+  jsonBody, chunkLimitsFor, fitsSinglePass, jobAbortSignal } = require('./shared');
 const { formatAbschnitte, formatKapitel } = require('./shared/book-text-format');
 const { readSections } = require('./shared/section-reader');
 const contentStore = require('../../lib/content-store');
@@ -81,7 +81,7 @@ async function runChapterReviewJob(jobId, bookId, chapterId, chapterName, bookNa
   const chapterIdInt = parseInt(chapterId);
   const email = userEmail || '';
   const effectiveProvider = resolveProvider({ userEmail });
-  const { singlePass: SINGLE_PASS_LIMIT, perChunk: PER_CHUNK_LIMIT, inputBudget: INPUT_BUDGET } = chunkLimitsFor(effectiveProvider);
+  const limits = chunkLimitsFor(effectiveProvider);
   const effortSuffix = applyReviewAiOverrides(effectiveProvider, logger);
   const cacheVersion = `${_modelName(effectiveProvider)}${effortSuffix}:${PROMPTS_VERSION || ''}`;
   try {
@@ -290,21 +290,16 @@ async function runChapterReviewJob(jobId, bookId, chapterId, chapterName, bookNa
     let basis;
     const reviewOptions = { ...narrative, reviewSchwerpunkt, komplettContext, position, werkstand, strukturContext, planContext, ideenContext };
 
-    // Single-Pass nur, wenn der FERTIGE Prompt ins Budget passt (wie review.js):
-    // SINGLE_PASS_LIMIT misst nur den Kapiteltext, Kartei, Plot-Beats, Ideen,
-    // Struktur und das Stilprofil im System-Prompt kommen obendrauf.
-    let singlePrompt = null, chText = null;
-    if (totalChars <= SINGLE_PASS_LIMIT) {
-      chText = _buildText(contents);
-      singlePrompt = buildChapterReviewPrompt(chapterName, bookName, contents.length, chText, reviewOptions);
-      const promptChars = singlePrompt.length + systemChars(SYSTEM_KAPITELREVIEW);
-      if (promptChars > INPUT_BUDGET) {
-        logger.info(`Single-Pass-Prompt ${promptChars} Zeichen > Budget ${INPUT_BUDGET} – weiche auf Multi-Pass aus.`);
-        singlePrompt = null;
-      }
-    }
+    // Am Stück, solange der FERTIGE Prompt ins Budget passt (fitsSinglePass, wie
+    // review.js): Kartei, Plot-Beats, Ideen, Struktur und das Stilprofil im
+    // System-Prompt kommen zum Kapiteltext obendrauf.
+    const chText = _buildText(contents);
+    const singlePrompt = buildChapterReviewPrompt(chapterName, bookName, contents.length, chText, reviewOptions);
+    const promptChars = singlePrompt.length + systemChars(SYSTEM_KAPITELREVIEW);
+    const singlePass = fitsSinglePass(effectiveProvider, limits, { textChars: totalChars, promptChars });
+    logger.info(`${singlePass ? 'Single-Pass' : 'Multi-Pass'}: Text ${totalChars} Zeichen (Schwelle ${limits.singlePass}), Prompt ${promptChars} von ${limits.inputBudget} Zeichen.`);
 
-    if (singlePrompt) {
+    if (singlePass) {
       updateJob(jobId, { progress: 65, statusText: 'job.phase.aiChapterReview' });
       r = spell(await aiCall(jobId, tok,
         singlePrompt,
@@ -323,7 +318,7 @@ async function runChapterReviewJob(jobId, bookId, chapterId, chapterName, bookNa
       const groupKey = String(chapterIdInt);
       const groupName = includeSubchapters ? chapterName : (chMap[chapterIdInt] || chapterName);
       const baseGroups = new Map([[groupKey, { name: groupName, pages: contents }]]);
-      const { chunkOrder, chunks } = splitGroupsIntoChunks(baseGroups, [groupKey], PER_CHUNK_LIMIT);
+      const { chunkOrder, chunks } = splitGroupsIntoChunks(baseGroups, [groupKey], limits.perChunk);
       logger.info(`Multi-Pass: ${chunkOrder.length} Teilabschnitte (${totalChars} chars)`);
       const narrativeSig = _sigHash(narrative);
       const systemSig = _sigHash(SYSTEM_KAPITELANALYSE);

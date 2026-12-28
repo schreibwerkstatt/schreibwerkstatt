@@ -3,10 +3,12 @@
 // Locale-Datei (public/js/i18n/{de,en}.json), dass (a) beide JSON-Dateien
 // weiterhin parsebar sind — fangt den "curly quote → JSON-Parse-Crash der ganzen
 // SPA"-Fall sofort ab — und (b) der Key-Satz beider Locales deckungsgleich ist
-// (Regel: jeder String in DE und EN). Reiner Reminder/Warner, blockt nichts.
+// (Regel: jeder String in DE und EN) und (c) die Texte sich an den Wortschatz
+// halten (scripts/ui-wortschatz.js: gleiche Aktion, gleiches Wort). Reiner Reminder/Warner, blockt nichts.
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { pruefe } = require('../ui-wortschatz');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 
@@ -37,6 +39,12 @@ function checkFile(rel, root = ROOT) {
     const fmt = (arr) => arr.slice(0, 12).join(', ') + (arr.length > 12 ? ` … (+${arr.length - 12})` : '');
     if (missingInEn.length) out.push(`Keys nur in DE, fehlen in EN (${missingInEn.length}): ${fmt(missingInEn)}`);
     if (missingInDe.length) out.push(`Keys nur in EN, fehlen in DE (${missingInDe.length}): ${fmt(missingInDe)}`);
+
+    const wort = pruefe(parsed.de, parsed.en);
+    if (wort.length) {
+      out.push(`Wortschatz (${wort.length}), Verzeichnis docs/ui-wortschatz.md:`);
+      for (const v of wort.slice(0, 8)) out.push(`  ${v.key}: ${v.hinweis}`);
+    }
   }
 
   return out.length ? '[i18n-check] ' + out.join('\n') : null;

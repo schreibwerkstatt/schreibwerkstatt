@@ -48,7 +48,15 @@ export function makeChatIdeeProposalMethods(chat) {
     chatIdeeProposals(msg) {
       const list = msg?.role === 'assistant' ? msg.context_info?.proposals : null;
       if (!Array.isArray(list)) return [];
-      return list.map((p, idx) => ({ p, idx })).filter(e => e.p?.type === 'idee_create' || e.p?.type === 'idee_update');
+      return list.map((p, idx) => ({ p, idx })).filter(e => (e.p?.type === 'idee_create' && !e.p.aus_befund) || e.p?.type === 'idee_update');
+    },
+
+    /** Idee aus einem Widerspruch ohne Behebung (Logik-Prüfung, `aus_befund`), als
+     *  [{ p, idx }] mit höchstens einem Eintrag — steht am Widerspruch selbst. */
+    chatBefundIdeen(msg, n) {
+      const list = msg?.context_info?.proposals;
+      if (!Array.isArray(list)) return [];
+      return list.map((p, idx) => ({ p, idx })).filter(e => e.p?.aus_befund && e.p.befund === n);
     },
 
     /** Feld-Zeilen eines idee_update (vorher → nachher, Text als Wort-Diff). */

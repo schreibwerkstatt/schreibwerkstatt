@@ -78,7 +78,7 @@ export function registerIdeenBoardCard() {
     // umgeschrieben wurde (GET /ideen/board → rewritten_ids). Neue Liste je Laden.
     rewrittenIds: [],
     // Reihenfolge der Karten pro Spalte: Map Stufe → { by, dir }
-    // (columnSortOf/nextColumnSort in ideen-board/model.js). Ohne Eintrag die
+    // (cards/board-column-sort.js). Ohne Eintrag die
     // urspruengliche, per Drag gespeicherte Position (ideen.sort_order). Immer
     // als NEUES Objekt schreiben — der Default oben ist geteilt.
     columnSort: {},

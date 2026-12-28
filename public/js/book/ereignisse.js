@@ -1,5 +1,5 @@
 // Ereignisse/Zeitstrahl-Methoden am Root-Spread (figuren.js ruft
-// _buildGlobalZeitstrahl, app-komplett.js ruft _reloadZeitstrahl).
+// _refreshZeitstrahlFallback, app-komplett.js ruft _reloadZeitstrahl).
 //
 // Beide Pfade schreiben `Alpine.store('catalog').globalZeitstrahl` und sind
 // damit die EINZIGEN Stellen, an denen die Kanonform hergestellt wird
@@ -11,6 +11,14 @@ import { figurAnzeigeName } from './figur-name.js';
 import { isSelectedBook } from '../cards/book-guard.js';
 
 export const ereignisseMethods = {
+  // Neue Figuren: den Ersatz nachziehen, aber erst nach der Antwort des Servers.
+  // Vorher wuerde die Karte ihre Liste zweimal rendern (Ersatz, dann Server-
+  // Daten), und der gefuellte Katalog hielte Palette und Referenz-Slot davon ab,
+  // die echten Ereignisse zu laden.
+  _refreshZeitstrahlFallback() {
+    if (this.$store.catalog.zeitstrahlAnswered) this._buildGlobalZeitstrahl();
+  },
+
   _buildGlobalZeitstrahl() {
     // Reiner Fallback: nie die kanonischen Server-Daten (zeitstrahl_events)
     // überschreiben. loadFiguren ruft diese Methode bei jedem Figuren-Reload —
@@ -90,6 +98,7 @@ export const ereignisseMethods = {
     try {
       const { ereignisse, chronology, chronologyEstimated } = await fetchJson(`/figures/zeitstrahl/${bookId}`);
       if (!isSelectedBook(bookId)) return;
+      this.$store.catalog.zeitstrahlAnswered = true;
       // Jahres-Kennzahlen (nur bei book_settings.zeitlinie_real serverseitig
       // berechnet, sonst null → Banner bleibt aus).
       this.$store.catalog.zeitstrahlChronology = chronology || null;
@@ -111,7 +120,10 @@ export const ereignisseMethods = {
       }
     } catch (e) {
       console.error('[reloadZeitstrahl]', e);
-      if (isSelectedBook(bookId) && !this.$store.catalog.globalZeitstrahl.length) this._buildGlobalZeitstrahl();
+      if (isSelectedBook(bookId)) {
+        this.$store.catalog.zeitstrahlAnswered = true;
+        if (!this.$store.catalog.globalZeitstrahl.length) this._buildGlobalZeitstrahl();
+      }
       return false; // Fehlschlag für palette-providers#ensureLoaded
     }
   },

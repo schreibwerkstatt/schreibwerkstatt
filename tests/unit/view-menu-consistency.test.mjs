@@ -36,6 +36,18 @@ test('Recherche: Archiv-Schalter nennt die Zahl und fehlt ohne Archivierte', () 
   assert.ok(item(spec({ showArchived: true }), 'archived'));
 });
 
+test('Recherche-Liste: je Stufe ein Ausblende-Schalter, im Status-Board keiner', () => {
+  const spec = (items, over) => rechercheBoardMethods.viewMenuSpec.call({
+    ...rechercheBoardMethods, itemStatus: (i) => i.status, researchTotals: null,
+    viewMode: 'list', showArchived: false, hideEingearbeitet: false, hideVerworfen: false, items, ...over });
+  assert.deepEqual(spec([{ status: 'offen' }]).items, []);
+  const all = [{ status: 'eingearbeitet' }, { status: 'verworfen' }];
+  assert.deepEqual(spec(all).items.map(i => i.key), ['hideEingearbeitet', 'hideVerworfen']);
+  assert.deepEqual(spec(all, { viewMode: 'status', hideVerworfen: true }).items, []);
+  // Eingeschaltet bleibt er stehen, sonst liesse er sich nicht abschalten.
+  assert.ok(item(spec([], { hideVerworfen: true }), 'hideVerworfen'));
+});
+
 test('Quellen: Archiv-Schalter nennt die Zahl und fehlt ohne Archivierte', () => {
   const spec = (sources) => sourcesMethods.viewMenuSpec.call({ srcShowArchived: false, sources });
   assert.deepEqual(spec([{ id: 1 }]).items, []);
@@ -70,6 +82,11 @@ test('Schalter-Texte: ein Verb («einblenden» / «Show»), Zahl in Klammern', (
     'kontinuitaet.view.showDismissed', 'kontinuitaet.view.showDiscarded']) {
     assert.match(de[k], / einblenden \(\{n\}\)$/, k);
     assert.match(en[k], /^Show .+ \(\{n\}\)$/, k);
+  }
+  for (const k of ['plot.filter.hideImBuch', 'plot.filter.hideVerworfen',
+    'recherche.filter.hideEingearbeitet', 'recherche.filter.hideVerworfen']) {
+    assert.match(de[k], / ausblenden$/, k);
+    assert.match(en[k], /^Hide /, k);
   }
   for (const k of ['editor.toolbar.marksOn', 'styleMarks.menuEnabled', 'headline.head.on']) {
     assert.match(de[k], / einblenden$/, k);

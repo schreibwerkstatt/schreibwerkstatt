@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { applyFinding, korrekturOk } = await import('../../eval/lektorat/korrektur-check.mjs');
+const { applyFinding, korrekturOk, eingriff } = await import('../../eval/lektorat/korrektur-check.mjs');
 
 test('richtiger Vorschlag: Inquit-Komma steht danach nach dem Anführungszeichen', () => {
   const text = '«Hier,» sage ich und reiche ihr den Becher.';
@@ -33,4 +33,17 @@ test('Stelle nicht im Text: keine Übernahme', () => {
 test('Absätze bleiben getrennt, Rest des Texts unverändert', () => {
   const text = 'Sie wusste dass er kam.\n\nEr kam.';
   assert.equal(applyFinding(text, { original: 'wusste dass', korrektur: 'wusste, dass' }), 'Sie wusste, dass er kam.\n\nEr kam.');
+});
+
+test('Eingriff: Anteil geänderter Wörter, geteilte Sätze', () => {
+  assert.deepEqual(eingriff('Er fand Gefallen.', 'Er fand Gefallen.'), { anteil: 0, geteilt: false });
+  assert.equal(eingriff('tatenlos schnellte die Zeit vorbei', 'tatenlos verstrich die Zeit').anteil, 0.4);
+  assert.equal(eingriff('Er ging, und sie blieb.', 'Er ging. Sie blieb.').geteilt, true);
+});
+
+test('Stilschutz-Gold: Nadeln und saubere Sätze stehen wörtlich im Falltext', async () => {
+  const { STILSCHUTZ_CASES } = await import('../../eval/lektorat/gold-stilschutz.mjs');
+  for (const c of STILSCHUTZ_CASES) {
+    for (const n of [...c.mustCatch.map(m => m.needle), ...c.cleanSpans]) assert.ok(c.text.includes(n), `${c.id}: «${n}»`);
+  }
 });

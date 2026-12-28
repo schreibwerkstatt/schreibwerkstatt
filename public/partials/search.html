@@ -35,12 +35,9 @@
     </template>
     <template x-if="indexInfo?.indexed">
       <span>
-        <span x-text="$app.t('search.semantic.lastIndexed', { when: indexLastLabel })"></span>
-        <span class="search-index-flag" x-show="indexInfo.staleCount > 0"
-              x-text="', ' + $app.t('search.semantic.stale', { n: indexInfo.staleCount })"></span>
-        <span class="search-index-flag" x-show="indexInfo.staleModelChunks > 0"
-              x-text="', ' + $app.t('search.semantic.modelChanged')"></span>
-        <span x-show="indexInfo.summaries?.total > 0"
+        <span x-text="$app.t('search.semantic.lastIndexed', { when: indexLastLabel })"></span><span class="search-index-flag" x-show="indexInfo.staleCount > 0"
+              x-text="', ' + $app.t('search.semantic.stale', { n: indexInfo.staleCount })"></span><span class="search-index-flag" x-show="indexInfo.staleModelChunks > 0"
+              x-text="', ' + $app.t('search.semantic.modelChanged')"></span><span x-show="indexInfo.summaries?.total > 0"
               x-text="', ' + $app.t('search.summaries.coverage', { done: indexInfo.summaries?.done || 0, total: indexInfo.summaries?.total || 0 })"></span>
       </span>
     </template>

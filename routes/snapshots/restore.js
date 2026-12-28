@@ -21,7 +21,7 @@ const snapshots = require('../../db/book-snapshots');
 const { MAX_CHAPTER_DEPTH } = require('../../db/book-order');
 const pagePresence = require('../../db/page-presence');
 const { SETTINGS_FIELDS } = require('../../lib/snapshot-drift');
-const { buildSnapshotPayload, insertPayload, sameAsBaseline } = require('./payload');
+const { capturePayload, insertPayload, sameAsBaseline } = require('./payload');
 
 // Label der automatischen Sicherung, die ein Restore anlegt. Persistiert als
 // __i18n:-Marker, damit der spaetere Betrachter die Bezeichnung in seiner
@@ -59,7 +59,7 @@ function _otherEditors(bookId, userEmail) {
 // sichern); jeder andere Fehler wirft.
 async function _backup(bookId, req, userEmail) {
   let cur;
-  try { cur = await buildSnapshotPayload(bookId, req); }
+  try { cur = await capturePayload(bookId, req); }
   catch (e) { if (e.code === 'BOOK_EMPTY') return; throw e; }
   if (sameAsBaseline(bookId, cur, { scope: 'state' })) return;
   insertPayload(bookId, cur, { kind: 'auto_backup', label: AUTO_BACKUP_LABEL, userEmail });

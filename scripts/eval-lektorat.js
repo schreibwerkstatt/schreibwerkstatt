@@ -4,8 +4,13 @@
 //
 //   npm run eval:lektorat                          Kombi + Split, alle Fälle
 //   npm run eval:lektorat -- --mode=split          nur den Split
+//   npm run eval:lektorat -- --mode=stil           nur der Stil-Pass des Splits (halbe Kosten)
 //   npm run eval:lektorat -- --set=stil            nur das Stil-Gold-Set
 //   npm run eval:lektorat -- --set=objektiv        nur das Objektiv-Gold-Set
+//   npm run eval:lektorat -- --set=stilschutz      nur das Stilschutz-Gold-Set
+//   npm run eval:lektorat -- --cases=/pfad/faelle.mjs   private Fälle (export CASES) statt der Gold-Sets;
+//                                                  echter Buchtext bleibt so ausserhalb des Repos
+//   npm run eval:lektorat -- --json=/pfad/out.json      Befunde je Fall zusätzlich als JSON
 //   EVAL_PROVIDER=claude npm run eval:lektorat     Provider erzwingen
 //   EVAL_ONLY=id1,id2 npm run eval:lektorat        nur diese Gold-Fälle
 //
@@ -29,6 +34,9 @@
 //                 treffenden Befunds (echter Ersetzungs-Kern + Anführungszeichen
 //                 im Buch-Stil, eval/lektorat/korrektur-check.mjs) der erwartete
 //                 Text da? Misst, ob der Vorschlag stimmt, nicht nur der Fund.
+//   • EINGRIFF  – je Stil-Befund der Anteil geänderter Wörter und ob die Korrektur
+//                 Sätze teilt (eval/lektorat/korrektur-check.mjs#eingriff): wie stark
+//                 ein Vorschlag in den Personalstil eingreift.
 // Dazu je Modus Tokens, Calls und Laufzeit — die Kosten-Seite der Entscheidung.
 // Eine Handvoll Fälle ist keine Statistik, aber ein verlässlicher Regress-Wecker;
 // streut ein Ergebnis, Fälle mit EVAL_ONLY mehrfach laufen lassen.
@@ -67,12 +75,16 @@ async function main() {
   const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'prompt-config.json'), 'utf8'));
   const prompts = await imp('public/js/prompts.js');
   prompts.configurePrompts(cfg, provider);
-  const { OBJEKTIV_TYPEN } = await imp('public/js/prompts/lektorat-typen.js');
+  const { OBJEKTIV_TYPEN, STILISTISCHE_TYPEN } = await imp('public/js/prompts/lektorat-typen.js');
   const { GOLD_CASES } = await imp('eval/lektorat/gold.mjs');
   const { STIL_CASES } = await imp('eval/lektorat/gold-stil.mjs');
-  const { korrekturOk } = await imp('eval/lektorat/korrektur-check.mjs');
+  const { STILSCHUTZ_CASES } = await imp('eval/lektorat/gold-stilschutz.mjs');
+  const { korrekturOk, eingriff } = await imp('eval/lektorat/korrektur-check.mjs');
 
-  const pool = set === 'objektiv' ? GOLD_CASES : set === 'stil' ? STIL_CASES : [...GOLD_CASES, ...STIL_CASES];
+  const casesFile = arg('cases');
+  const pool = casesFile ? (await import(pathToFileURL(path.resolve(casesFile)).href)).CASES
+    : set === 'objektiv' ? GOLD_CASES : set === 'stil' ? STIL_CASES
+    : set === 'stilschutz' ? STILSCHUTZ_CASES : [...GOLD_CASES, ...STIL_CASES, ...STILSCHUTZ_CASES];
   const only = (process.env.EVAL_ONLY || '').split(',').filter(Boolean);
   const CASES = only.length ? pool.filter(c => only.includes(c.id)) : pool;
 
@@ -101,7 +113,8 @@ async function main() {
     const buchtyp = c.buchtyp || 'roman';
     const textsorte = c.textsorte || null;
     const kontext = c.kontext || {};
-    const system = prompts.getLocalePromptsForBook(locale, buchtyp, null, false).SYSTEM_LEKTORAT;
+    const system = prompts.getLocalePromptsForBook(
+      locale, buchtyp, c.buch?.kontext || null, false, null, c.buch?.stilprofil || null).SYSTEM_LEKTORAT;
     const cap = effectiveStylisticCap(c.text.length);
     const opts = { langCode, locale, buchtyp, textsorte, stylisticCap: cap, ...kontext };
     const maxTokens = lektoratMaxTokens(c.text.length);
@@ -139,6 +152,9 @@ async function main() {
         call(prompts.buildStilLektoratPrompt(c.text, opts), prompts.buildLektoratSchema({ buchtyp, textsorte, stilOnly: true })),
       ]);
       fehler = finalizeFehler(mergePasses([obj, stil], c.text), locale, validTypen, neighbour);
+    } else if (mode === 'stil') {
+      const ki = await call(prompts.buildStilLektoratPrompt(c.text, opts), prompts.buildLektoratSchema({ buchtyp, textsorte, stilOnly: true }));
+      fehler = finalizeFehler(ki, locale, validTypen, neighbour);
     } else {
       throw new Error(`Unbekannter Modus: ${mode}`);
     }
@@ -187,9 +203,13 @@ async function main() {
     const results = await Promise.all(CASES.map(c =>
       analyze(c, mode).then(r => ({ ...r, err: null }), e => ({ findings: [], usage: null, ms: 0, err: e.message }))));
 
+    if (arg('json')) {
+      fs.writeFileSync(arg('json'), JSON.stringify(CASES.map((c, i) => ({ id: c.id, mode, err: results[i].err, findings: results[i].findings })), null, 1));
+    }
+
     const agg = {
       mode, n: CASES.length, obj: { found: 0, total: 0 }, stil: { found: 0, total: 0 },
-      typOk: 0, korr: { ok: 0, total: 0 }, fp: 0, findings: 0, ms: 0, usage: { calls: 0, tokIn: 0, tokOut: 0, cacheRead: 0, cacheWrite: 0 },
+      typOk: 0, korr: { ok: 0, total: 0 }, fp: 0, findings: 0, eingriffe: [], ms: 0, usage: { calls: 0, tokIn: 0, tokOut: 0, cacheRead: 0, cacheWrite: 0 },
     };
     const perTyp = new Map();   // typ → { found, total } über alle Fälle
 
@@ -218,6 +238,7 @@ async function main() {
       });
       agg.fp += fps.length;
       agg.findings += findings.length;
+      agg.eingriffe.push(...findings.filter(f => STILISTISCHE_TYPEN.includes(f.typ) && f.korrektur).map(f => eingriff(f.original, f.korrektur)));
 
       const recall = c.mustCatch.length ? `${found}/${c.mustCatch.length}` : '– (keine)';
       const u = usage ? `   ${usage.calls} Calls, ${usage.tokOut} Out-Tok, ${(ms / 1000).toFixed(1)} s` : '';
@@ -246,6 +267,11 @@ async function main() {
     console.log('  ────────────────────────────────────────');
     console.log(`  GESAMT   Recall: ${totFound}/${totCatch} (${recallPct}%)   objektiv ${agg.obj.found}/${agg.obj.total} · stil ${agg.stil.found}/${agg.stil.total}   Typ ✔ ${pct(agg.typOk, totFound)}   Korrektur ✔ ${agg.korr.ok}/${agg.korr.total}   False-Positives: ${agg.fp}   Findings: ${agg.findings}`);
     console.log(`  Verbrauch: ${agg.usage.calls} Calls · Out ${agg.usage.tokOut} · In ${agg.usage.tokIn} + Cache-Read ${agg.usage.cacheRead} + Cache-Write ${agg.usage.cacheWrite}`);
+    if (agg.eingriffe.length) {
+      const n = agg.eingriffe.length;
+      const mean = agg.eingriffe.reduce((a, e) => a + e.anteil, 0) / n;
+      console.log(`  Eingriff: ${n} Stil-Befunde · im Mittel ${Math.round(mean * 100)} % der Wörter geändert · ${agg.eingriffe.filter(e => e.geteilt).length} teilen einen Satz`);
+    }
     const missed = [...perTyp].filter(([, t]) => t.found < t.total).map(([typ, t]) => `${typ} ${t.found}/${t.total}`);
     if (missed.length) console.log(`  Verpasst je Typ: ${missed.join(' · ')}`);
     const ok = recallPct >= 80 && agg.fp === 0 && agg.korr.ok === agg.korr.total;

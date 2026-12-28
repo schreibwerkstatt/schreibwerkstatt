@@ -113,6 +113,28 @@ test('ideen: scheitert das Abhaken, steht die Idee wieder offen da', async ({ pa
   await expect(page.locator(`#ideen-card [data-idee-id="${ids[0]}"] .idee-done-btn`)).toHaveCount(1);
 });
 
+// Der Haken hat eine durchscheinende Fläche: liegt er über dem Text, sind beide
+// unlesbar. Geprüft wird an den gesetzten Zeilen, nicht an der Box.
+test('ideen: Haken und ⋯ liegen nicht über dem Ideentext', async ({ page }) => {
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  const { pageId, ids } = await seedIdeen(page, bookId, ['mm '.repeat(120).trim()]);
+  created = ids;
+  await openIdeenAt(page, pageId);
+  const item = page.locator(`#ideen-card [data-idee-id="${ids[0]}"]`);
+  await item.hover();
+  await expect(item.locator('.idee-done-btn')).toHaveCSS('opacity', '1');
+  const { textRight, menuLeft } = await item.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el.querySelector('.idee-content'));
+    return {
+      textRight: Math.max(...[...range.getClientRects()].map(r => r.right)),
+      menuLeft: el.querySelector('.idee-menu').getBoundingClientRect().left,
+    };
+  });
+  expect(textRight).toBeLessThanOrEqual(menuLeft);
+});
+
 test('ideen: Hinweis des Erledigt-Checks färbt die Plakette am ⋯-Knopf und steht im Menü', async ({ page }) => {
   await bootApp(page);
   const bookId = await selectSeededBook(page);

@@ -172,7 +172,8 @@ export const actionMenuMethods = {
     // Inhalt, der nach der ersten Messung nachrendert (x-for/x-show im Menue),
     // aendert die Hoehe: dann neu verankern, sonst ragt ein unten geoeffnetes
     // Menue ueber den Viewport, statt nach oben auszuweichen. Das Umsetzen
-    // aendert nur top/left, nie die Groesse — keine Rueckkopplung.
+    // aendert nur top/left; die Groesse haengt nicht daran, weil `.context-menu`
+    // `width: max-content` traegt. Mit `auto` waere es eine Rueckkopplung.
     if (el && typeof ResizeObserver === 'function') {
       const ro = new ResizeObserver(() => {
         if (this.actionMenuKey === key) this._remeasureActionMenu();

@@ -45,7 +45,7 @@ const SMALL_COMBO_ALLOW = {
 
 // Handgeschriebene Segment-Reihen — Datei → Grund.
 const SEG_HANDWRITTEN = {
-  'public/partials/ideen-board-grid.html': 'Spalten-Sortierung: Klick aufs aktive Segment dreht die Richtung, Richtungs-Icon im Segment',
+  'public/partials/board-col-sort.html': 'Spalten-Sortierung: Klick aufs aktive Segment dreht die Richtung, Richtungs-Icon im Segment',
 };
 
 const MAX_LABEL = RADIO_MAX_LABEL;

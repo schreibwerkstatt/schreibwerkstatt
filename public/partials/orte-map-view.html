@@ -78,7 +78,8 @@
       <button type="button" class="btn-compact" :disabled="parentSuggestBusy"
               @click="acceptAllParentSuggestions()" x-text="$app.t('orte.map.parents.acceptAll')"></button>
     </div>
-    <div x-bind="panel">
+    <!-- Zeilen erst aufgeklappt bauen: die Vorschläge sind bei grossen Katalogen so lang wie die Ortsliste. -->
+    <div x-bind="panel"><template x-if="open">
       <div class="ort-map-parents-list">
         <p class="card-hint card-hint--sm" x-text="$app.t('orte.map.parents.hint')"></p>
         <template x-for="s in listWindowed(orteParentSuggestions(), 'parents')" :key="s.id">
@@ -98,7 +99,7 @@
                 x-list-more="listWindowMore('parents')" @click="listWindowMore('parents')"
                 x-text="$app.t('common.showMore', { n: listWindowRest(orteParentSuggestions(), 'parents') })"></button>
       </div>
-    </div>
+    </template></div>
   </div>
   <div class="card-section-head">
     <span class="ort-map-locate-count"

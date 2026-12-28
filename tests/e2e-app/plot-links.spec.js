@@ -85,7 +85,7 @@ test('plot: Verknüpfungen zeichnen, ziehen, ändern, umkehren, löschen und zur
 
     // Löschen und rückgängig: dieselbe Verknüpfung ist wieder da.
     await open();
-    await menu.getByRole('menuitem', { name: 'Verknüpfung löschen' }).click();
+    await menu.getByRole('menuitem', { name: 'Verknüpfung entfernen' }).click();
     await expect.poll(() => serverRels(page, ids)).toEqual([`${ids.b1}>${ids.b3}:motiviert`]);
     await page.evaluate(() => window.Alpine.$data(document.querySelector('.card--plot')).historyUndo());
     await expect.poll(() => serverRels(page, ids)).toContain(`${ids.b2}>${ids.b1}:bereitet-vor`);
@@ -172,6 +172,26 @@ test('plot: Reiterleiste hält denselben Abstand wie die Filterleiste, in beiden
       return [Math.round(check.top - bar.bottom), Math.round(grid.top - check.bottom)];
     });
     expect(inner).toEqual([links.after, links.after]);
+    // Hinweis auf ausgeblendete Verknüpfungen: gleicher Abstand zum Raster, Strangname auf Höhe des Beat-Titels.
+    await plotData(page, (c) => { c.plotFilters.text = 'Link-Streit'; });
+    const hint = card.locator('.plot-links > .card-hint:visible');
+    await expect(hint).toHaveCount(1);
+    const m = await page.evaluate(() => {
+      const r = (q) => document.querySelector(`.card--plot ${q}`).getBoundingClientRect();
+      const textTop = (el) => { const g = document.createRange(); g.selectNodeContents(el); return g.getBoundingClientRect().top; };
+      const row = document.querySelector('.card--plot .plot-link-node').closest('.plot-links-row');
+      const lane = row.querySelector('.plot-links-lane');
+      lane.style.display = ''; // ohne Stränge ausgeblendet; geprüft wird die Geometrie
+      const hintEl = [...document.querySelectorAll('.card--plot .plot-links > .card-hint')].find(e => e.offsetParent);
+      return {
+        hint: Math.round(r('.plot-links-scroll').top - hintEl.getBoundingClientRect().bottom),
+        lane: textTop(lane) - textTop(row.querySelector('.plot-link-node-title')),
+      };
+    });
+    expect(m.hint).toBe(links.after);
+    expect(Math.abs(m.lane)).toBeLessThanOrEqual(1.5);
+    if (process.env.SHOT) await card.screenshot({ path: process.env.SHOT });
+    await plotData(page, (c) => { c.plotFilters.text = ''; });
     await card.getByRole('tab', { name: 'Board' }).click();
     await expect(card.locator('.plot-thread-bar')).toBeVisible();
     const board = await gaps();

@@ -13,6 +13,7 @@ import { trackUsageEvent } from '../features-usage.js';
 import { patchBookedLists, mergeByOriginal, bookingEntry } from './lektorat-booking.js';
 import { newlyBooked } from './lektorat/newly-booked.js';
 import { lektoratBatchMethods } from './lektorat/batch.js';
+import { lektoratOwnStyleMethods } from './lektorat/own-style.js';
 
 // Lektorat-Workflow-Methoden (werden in die Alpine-Komponente gespreadet)
 // `this` bezieht sich auf die Alpine-Komponente.
@@ -78,7 +79,7 @@ export const lektoratMethods = {
   // ist. Übernommene stehen oft weiter im Text („sagte er" → „sagte er,"): ein
   // zweites Anwenden schriebe „sagte er,,". Umgeschriebene stehen nicht mehr da.
   findingSelectable(f) {
-    return !!f?.korrektur && f.korrektur !== f.original && !f.umgeschrieben && !this.appliedOriginals.includes(f.original);
+    return !!f?.korrektur && f.korrektur !== f.original && !f.umgeschrieben && !f.meinStil && !this.appliedOriginals.includes(f.original);
   },
 
   // Steht die Stelle gerade mehrfach im Text? Edit-Modus: Live-Text (`mehrfach`,
@@ -253,11 +254,6 @@ export const lektoratMethods = {
     const next = !this.selectedFindings[i];
     if (next && !this.findingSelectable(this.lektoratFindings[i])) return;
     this.selectedFindings[i] = next;
-    this._refreshLektoratPreview();
-  },
-
-  selectAllFindings(val) {
-    this.selectedFindings = this.lektoratFindings.map(f => val && this.findingSelectable(f));
     this._refreshLektoratPreview();
   },
 
@@ -446,7 +442,7 @@ export const lektoratMethods = {
         const hardErrors = findings.filter(f => isHardFinding(f.typ));
         this.hasErrors = hardErrors.length > 0;
         this.updatePageView();
-        let out = '';
+        let out = this._settledStyleNotice(r.settledStyle);
         // Hinweis nur, wenn der Fremd-Write wirklich Befunde gekostet hat. Haben
         // alle überlebt, gibt es nichts zu warnen — ein „0 von N verworfen"
         // trainiert den User nur, die Warnbox zu überlesen.
@@ -594,4 +590,5 @@ export const lektoratMethods = {
   },
 
   ...lektoratBatchMethods,
+  ...lektoratOwnStyleMethods,
 };

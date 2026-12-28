@@ -18,8 +18,8 @@
 // Feld-Bedeutung (alle: Map id → count, plain Object):
 //   ideenCounts            — page_id    → offene Ideen.
 //   chapterIdeenCounts     — chapter_id → offene Ideen.
-//   rechercheCounts        — page_id    → verknüpfte Recherche-Items.
-//   chapterRechercheCounts — chapter_id → verknüpfte Recherche-Items.
+//   rechercheCounts        — page_id    → verknüpfte offene Recherche-Items (offen/in Arbeit).
+//   chapterRechercheCounts — chapter_id → verknüpfte offene Recherche-Items (offen/in Arbeit).
 //   plotBeatCounts         — page_id    → nicht-verworfene Plot-Beats des Kapitels.
 //   chapterPlotBeatCounts  — chapter_id → nicht-verworfene Plot-Beats.
 //   shareCommentCounts     — page_id    → offene Reviewer-Kommentare aus Share-Links.

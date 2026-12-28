@@ -127,7 +127,7 @@ function emitItem(id) {
   const row = db.prepare(
     `SELECT ri.id, ri.book_id, ri.user_email, ri.kind, ri.title, ri.body, ri.source, ri.image_mime,
             ri.doc_mime, ri.doc_name, ri.doc_pages, ri.doc_chars, ri.status, ri.pinned, ri.archived,
-            ri.created_at, ri.updated_at, ${STATUS_SELECT_SQL}
+            ri.sort_order, ri.created_at, ri.updated_at, ${STATUS_SELECT_SQL}
        FROM research_items ri WHERE ri.id = ?`
   ).get(id);
   if (!row) return null;
@@ -166,7 +166,8 @@ function replaceUrls(itemId, urls) {
 /** Status mehrerer Fundstuecke setzen — der EINE Schreibweg fuer Einzel-PATCH,
  *  Status-Board-Drag und Mehrfachauswahl. Haelt fest, wer und wann
  *  (`status_by` nur, wenn das Konto existiert: FK auf app_users). Gibt die Zahl
- *  geaenderter Zeilen zurueck. Aufrufer pruefen Status-Wert und Buch-Zugehoerigkeit. */
+ *  geaenderter Zeilen zurueck. Ein Stufenwechsel setzt `sort_order` auf 0: der
+ *  Rang der alten Spalte gilt in der neuen nicht, das Fundstueck steht dort oben. Aufrufer pruefen Status-Wert und Buch-Zugehoerigkeit. */
 function setItemsStatus(ids, status, userEmail) {
   if (!ids.length) return 0;
   const ph = qMarks(ids);
@@ -175,10 +176,11 @@ function setItemsStatus(ids, status, userEmail) {
   const before = db.prepare(`SELECT id, status FROM research_items WHERE id IN (${ph})`).all(...ids);
   const changes = db.prepare(
     `UPDATE research_items
-        SET status = ?, status_at = ${NOW_ISO_SQL}, updated_at = ${NOW_ISO_SQL},
+        SET sort_order = CASE WHEN status IS NOT ? THEN 0 ELSE sort_order END,
+            status = ?, status_at = ${NOW_ISO_SQL}, updated_at = ${NOW_ISO_SQL},
             status_by = (SELECT email FROM app_users WHERE email = ? COLLATE NOCASE)
       WHERE id IN (${ph})`
-  ).run(status, userEmail || null, ...ids).changes;
+  ).run(status, status, userEmail || null, ...ids).changes;
   for (const r of before) {
     if (r.status !== status) logger.info(`[research] status id=${r.id} ${r.status}→${status}`);
   }
@@ -214,10 +216,10 @@ const createItem = db.transaction(({ bookId, userEmail, kind, title, body, sourc
     db.prepare(`UPDATE research_items
                    SET status = COALESCE(?, status), status_at = ?,
                        status_by = (SELECT email FROM app_users WHERE email = ? COLLATE NOCASE),
-                       pinned = ?, archived = ?
+                       pinned = ?, archived = ?, sort_order = ?
                  WHERE id = ?`)
       .run(restore.status, restore.statusAt, restore.status ? userEmail : null,
-        restore.pinned ? 1 : 0, restore.archived ? 1 : 0, id);
+        restore.pinned ? 1 : 0, restore.archived ? 1 : 0, restore.sortOrder || 0, id);
   }
   replaceUrls(id, urls || []);
   replaceTags(id, tags || []);

@@ -30,6 +30,13 @@ export const LEXICON_DICT = 'vendor/german-pos-dict-1.2.4.dict';
 
 const MIN_COMPOUND_HEAD = 4;
 const MIN_COMPOUND_PREFIX = 3;
+// Längere Zeichenfolgen sind kein Wort (Buchstabensalat, eingefügte Kodierung).
+// Die Zusammensetzungs-Suche schlägt jedes Wortende einzeln nach; ohne Deckel
+// wächst ihr Speicher mit dem Quadrat der Länge und reisst den Server um.
+const MAX_WORD_CHARS = 100;
+// Gemerkte Lesarten: der Lemmatisierer lebt so lange wie der Prozess bzw. der Tab.
+const MAX_READINGS = 200000;
+const NO_READINGS = new Map();
 // „ss" kann im Text für „ß" stehen (Schweizer Norm, ß→ss im Tokenizer); das
 // Lexikon führt die ß-Schreibung. Mehr als drei „ss" in einem Wort sind selten,
 // die Varianten wachsen mit 2^n.
@@ -91,6 +98,8 @@ export function createLemmatizer(lookup) {
       if (!e) { e = { display: key, pos: new Set() }; r.set(key, e); }
       e.pos.add(pos);
     }
+    if (!r.size) r = NO_READINGS;
+    if (readingsCache.size >= MAX_READINGS) readingsCache.clear();
     readingsCache.set(surface, r);
     return r;
   }
@@ -118,6 +127,7 @@ export function createLemmatizer(lookup) {
   // „weiss" ist meist „wissen", nicht die Farbe — das entscheidet der Aufrufer
   // über die Häufigkeit im Buch.
   function candidates(t, hint, shown) {
+    if (t.length > MAX_WORD_CHARS && !t.includes('-')) return { lemmas: [{ key: t, display: null }], how: 'unknown' };
     let direct = _direct(t, hint);
     // Klein geschriebenes Nomen („frau", „liebe grüsse" im Chat-Stil): hat die
     // kleine Schreibung keine Lesart, gilt die grosse.

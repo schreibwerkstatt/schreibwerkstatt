@@ -606,10 +606,10 @@ test('ideen-board: manuell sortieren per Drag in der Spalte, gespeichert', async
   await head.locator('.seg-toggle button').nth(1).click();
   await expect.poll(async () => (await order()).filter(i => [one, two, three].includes(i)))
     .toEqual([two, one, three]);
-  await head.locator('.ideen-board-col-sort .icon-btn').click();
+  await head.locator('.board-col-sort .icon-btn').click();
   await expect.poll(async () => (await order()).filter(i => [one, two, three].includes(i)))
     .toEqual([one, three, two]);
-  await expect(head.locator('.ideen-board-col-sort .icon-btn')).toBeHidden();
+  await expect(head.locator('.board-col-sort .icon-btn')).toBeHidden();
 });
 
 // Zuordnen per Drag: eine offene Idee wechselt die Zeile. Zwei Ziele: die Bahn

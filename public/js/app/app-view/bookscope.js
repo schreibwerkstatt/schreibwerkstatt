@@ -2,7 +2,8 @@
 import { EVT, EXCLUSIVE_CARDS, FILTER_SCOPES, getDeviceId, computeTodayRing, computeWeekBars, computeWritingStreak, fetchJson, fetchJsonRetry, resetFilterScopes, restoreFilterScopes, settleUnsaved, unsavedBlocks } from './_shared.js';
 import { setLastBookId } from '../../local-prefs.js';
 import { onReconnect } from '../boot/reachability.js';
-import { localeTag, resolveDailyGoal, formatIsoDay } from '../../utils.js';
+import { memoMethods } from '../../cards/card-memo.js';
+import { localeTag, localIsoDate, resolveDailyGoal, formatIsoDay } from '../../utils.js';
 
 // In-Flight-Handle von `loadDailyProgress`. Modul-Scope statt Store: ein
 // Promise im reaktiven Alpine-Proxy wird beim `await` mit dem Proxy als `this`
@@ -15,6 +16,13 @@ let _dailyProgressInflight = { bookId: null, promise: null };
 // zweier abwechselnd benutzter Tabs nicht mehr messbar.
 const TOUCH_THROTTLE_MS = 60_000;
 let _lastTouch = { bookId: null, ts: 0 };
+
+// Memo der Heute-Kennzahlen im Kopf: die Vorlage ruft sie rund 25-mal je
+// Durchlauf, und jede summiert alle Abschnitte des Buchs. Modul-Scope statt
+// Root-State, weil ein Schreiben in den reaktiven Root aus einem Effekt heraus
+// die anderen Ring-Effekte erneut ausloeste.
+const _ringMemo = { ...memoMethods };
+const _raw = (x) => globalThis.Alpine?.raw?.(x) ?? x;
 
 export const bookscopeMethods = {
 
@@ -41,6 +49,7 @@ export const bookscopeMethods = {
     this.$store.catalog.zeitstrahlChronology = null;
     this.$store.catalog.zeitstrahlChronologyEstimated = null;
     this.$store.catalog.zeitstrahlServerLoaded = false;
+    this.$store.catalog.zeitstrahlAnswered = false;
     this.$store.nav.werkstattDrafts = [];
     this.$store.nav.werkstattDraftId = null;
     this.bookReviewHistory = [];
@@ -337,6 +346,7 @@ export const bookscopeMethods = {
     this.$store.catalog.zeitstrahlChronology = null;
     this.$store.catalog.zeitstrahlChronologyEstimated = null;
     this.$store.catalog.zeitstrahlServerLoaded = false;
+    this.$store.catalog.zeitstrahlAnswered = false;
     this.$store.catalogUi.selectedEreignisId = null;
     this.showGlobalZeitstrahl = false;
     this.$store.catalog.szenen = [];
@@ -495,16 +505,29 @@ export const bookscopeMethods = {
       && !(progress.dailyProgressStats || []).length;
   },
 
-  headerTodayRing() {
+  // Kennzahl `key` aus Verlauf + Live-Stand, neu gerechnet nur bei neuem Stand.
+  // Verlauf und `tokEsts` werden stets neu zugewiesen (Referenz genuegt),
+  // `nav.pages` auch per `splice` veraendert (darum die Laenge). Gerechnet wird
+  // auf den Rohdaten: die Effekte haengen an diesen Referenzen, nicht an jedem
+  // einzelnen Abschnitt.
+  _headerRingValue(key, compute, extra = {}) {
     const progress = this.$store.progress;
-    return computeTodayRing({
+    const pages = this.$store.nav.pages;
+    const opts = {
       stats: progress.dailyProgressStats,
       tokEsts: this.tokEsts,
-      pages: this.$store.nav.pages,
+      pages,
       goalChars: resolveDailyGoal(progress.dailyProgressDailyGoalChars),
-      r: 14,
       newBookBaseline: this.headerIsNewBook(),
-    });
+      todayIso: localIsoDate(),
+    };
+    return _ringMemo._memo(key, [...Object.values(opts), pages?.length], () => compute({
+      ...opts, stats: _raw(opts.stats), tokEsts: _raw(opts.tokEsts), pages: _raw(pages), ...extra,
+    }));
+  },
+
+  headerTodayRing() {
+    return this._headerRingValue('ring', computeTodayRing, { r: 14 });
   },
 
   // Naeherungs-Hinweis des Rings: Vergleichsstand aelter als gestern
@@ -518,38 +541,17 @@ export const bookscopeMethods = {
   // Mini-Popover des Header-Rings: 7-Tage-Balken (Live-Delta für heute) +
   // aktuelle Schreib-Serie. Gleiche Datenquelle wie der Donut → kein Drift.
   headerWeekBars() {
-    const progress = this.$store.progress;
-    return computeWeekBars({
-      stats: progress.dailyProgressStats,
-      tokEsts: this.tokEsts,
-      pages: this.$store.nav.pages,
-      goalChars: resolveDailyGoal(progress.dailyProgressDailyGoalChars),
-      newBookBaseline: this.headerIsNewBook(),
-    });
+    return this._headerRingValue('week', computeWeekBars);
   },
 
   headerStreak() {
-    const progress = this.$store.progress;
-    return computeWritingStreak({
-      stats: progress.dailyProgressStats,
-      tokEsts: this.tokEsts,
-      pages: this.$store.nav.pages,
-      newBookBaseline: this.headerIsNewBook(),
-    });
+    return this._headerRingValue('streak', computeWritingStreak);
   },
 
   // Grösserer Fokus-Donut fürs Ring-Popover (r=26, viewBox 60×60) — gleiche
   // Math wie der Header-Ring, nur mehr Fläche für die %-Zahl in der Mitte.
   headerRingDetail() {
-    const progress = this.$store.progress;
-    return computeTodayRing({
-      stats: progress.dailyProgressStats,
-      tokEsts: this.tokEsts,
-      pages: this.$store.nav.pages,
-      goalChars: resolveDailyGoal(progress.dailyProgressDailyGoalChars),
-      r: 26,
-      newBookBaseline: this.headerIsNewBook(),
-    });
+    return this._headerRingValue('detail', computeTodayRing, { r: 26 });
   },
 
   // Narrow-Wochentag (M/D/M…) für die Balken-Beschriftung. UTC-Mittag-Anker +

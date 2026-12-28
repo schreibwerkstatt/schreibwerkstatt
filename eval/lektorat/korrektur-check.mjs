@@ -57,3 +57,22 @@ export function korrekturOk(text, finding, fixed, locale) {
   const out = applyFinding(text, finding, locale);
   return { ok: out != null && ws(out).includes(ws(fixed)), result: out };
 }
+
+const woerter = (s) => ws(s).toLowerCase().split(' ').filter(Boolean);
+const satzgrenzen = (s) => (ws(s).match(/[.!?;:](?=\s)/g) || []).length;
+
+/**
+ * Wie stark ein Vorschlag in den Text eingreift: Anteil geänderter Wörter (1 minus
+ * längste gemeinsame Wortfolge / längere Seite) und ob er den Satz zerlegt.
+ */
+export function eingriff(original, korrektur) {
+  const a = woerter(original), b = woerter(korrektur);
+  let prev = new Array(b.length + 1).fill(0);
+  for (const x of a) {
+    const cur = [0];
+    for (let j = 1; j <= b.length; j++) cur[j] = x === b[j - 1] ? prev[j - 1] + 1 : Math.max(prev[j], cur[j - 1]);
+    prev = cur;
+  }
+  const len = Math.max(a.length, b.length);
+  return { anteil: len ? 1 - prev[b.length] / len : 0, geteilt: satzgrenzen(korrektur) > satzgrenzen(original) };
+}

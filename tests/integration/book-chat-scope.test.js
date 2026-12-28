@@ -80,10 +80,26 @@ test('übrige Seiten-/Kapitel-Werkzeuge weisen fremde IDs ab', async () => {
   assert.match((await call('get_chapter_text', { chapter_id: 93021 })).error, /nicht im aktuellen Buch/);
   assert.match(call('list_revisions', { page_id: 930201 }).error, /nicht im aktuellen Buch/);
   assert.match(call('list_revisions', { page_id: 930201, diff: true }).error, /nicht im aktuellen Buch/);
-  const dlg = call('get_dialogue', { page_id: 930201 });
-  assert.deepEqual(dlg.results, []);
+  assert.match(call('get_dialogue', { page_id: 930201 }).error, /nicht im aktuellen Buch/);
   const rep = call('find_repetitions', { scope: 'page', page_id: 930201 });
   assert.ok(!JSON.stringify(rep).includes('GEHEIM'));
+});
+
+test('erfundene Kapitel-/Abschnitts-ID im Filter → Fehler statt «keine Treffer»', async () => {
+  // Das Modell rät `chapter_id: 1`; eine leere Liste läse es als «kommt im Buch nicht vor».
+  for (const [name, input] of [
+    ['search_passages', { pattern: 'Anna', chapter_id: 1 }],
+    ['search_passages', { pattern: 'Anna|Bert', regex: true, chapter_id: 93021 }],
+    ['get_dialogue', { chapter_id: 1 }],
+    ['get_stil_metrics', { scope: 'chapter', chapter_id: 1 }],
+  ]) {
+    const r = await call(name, input);
+    assert.equal(r.errorKey, 'chat.toolError.chapterNotInBook', `${name} ${JSON.stringify(input)}`);
+  }
+  assert.equal((await call('search_passages', { pattern: 'GEHEIM', page_id: 930201 })).errorKey, 'chat.toolError.pageNotInBook');
+  assert.equal((await call('search_passages', { pattern: 'Anna', chapter_id: 93011 })).results.length, 1);
+  // page_id hat Vorrang vor chapter_id (Werkzeug-Beschreibung).
+  assert.equal((await call('search_passages', { pattern: 'Anna', page_id: 930101, chapter_id: 1 })).results.length, 1);
 });
 
 test('resolveEntityTitle: mit userEmail fallen Szenen/Figuren anderer User weg', () => {

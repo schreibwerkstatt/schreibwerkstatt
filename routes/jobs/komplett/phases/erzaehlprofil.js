@@ -12,7 +12,7 @@
 // das es so nicht mehr gibt).
 const { saveChapterNarrativeProfiles, getBookSettings } = require('../../../../db/schema');
 const { getNarrativeReport, saveAutorenBefund, deleteAutorenBefund } = require('../../../../db/narrative-report');
-const { updateJob, toSystemBlocks, retryOnTransientAi, settledAll, i18nError, i18nErrText } = require('../../shared');
+const { updateJob, toSystemBlocks, fitsSinglePass, systemChars, retryOnTransientAi, settledAll, i18nError, i18nErrText } = require('../../shared');
 const { formatAbschnitte } = require('../../shared/book-text-format');
 const { bookSystemBlock: buildBookBlock } = require('../book-text');
 const { komplettMaxTokens } = require('./tokens');
@@ -22,17 +22,29 @@ const { POV_LABELS, TEMPUS_LABELS, narrativeLabels } = require('../../narrative-
 const { buildFigNameLookup } = require('../utils');
 const { chapterIdByName } = require('../../../../db/write-helpers');
 
+/** Prompt + System des einen Calls über das ganze Buch (Antwort: Array pro Kapitel).
+ *  Buchtext im gecachten System-Block, byte-identisch zu P1/P3b der Komplettanalyse und zur
+ *  Kontinuität (geteilter 1h-Präfix, kein Schema) → Cache-Read statt Neuübertragung.
+ *  Kapitel-Liste (ID + eindeutiger Pfad) im User-Prompt: die Antwort trägt die ID als
+ *  Bezug, weil Kapitelnamen nicht eindeutig sind (chapterNameMap verwirft Doppel). */
+function _wholeBookCall({ bookName, pageContents, fullBookText, groups, prompts, sys }, chapterOrder) {
+  const kapitelListe = chapterOrder.map(id => ({ id, pfad: groups.get(String(id))?.name || '' }));
+  return {
+    prompt: prompts.buildErzaehlprofilSinglePassPrompt(bookName, null, kapitelListe),
+    system: [buildBookBlock(bookName, pageContents.length, fullBookText), ...toSystemBlocks(sys.SYSTEM_KOMPLETT_EXTRAKTION_BLOCKS, '1h')],
+  };
+}
+
 /** @returns {number} Anzahl gespeicherter Kapitel-Profile (0 wenn nichts erzeugt). */
 async function runErzaehlprofil(ctx, opts = {}) {
   const {
     jobId, bookIdInt, bookName, email, call, tok, log, effectiveProvider,
-    singlePassLimit, totalChars, fullBookText, pageContents, groups, groupOrder, idMaps, prompts, sys,
+    singlePassLimit, inputBudget, totalChars, fullBookText, pageContents, groups, groupOrder, idMaps, prompts, sys,
   } = ctx;
   const { figuren = [], fromPct = 98, toPct = 99 } = opts;
   if (!groupOrder?.length) return 0;
 
   const cap = komplettMaxTokens(effectiveProvider);
-  const singlePass = totalChars <= singlePassLimit && providerClass(effectiveProvider) === 'cloud';
   updateJob(jobId, { progress: fromPct, statusText: 'job.phase.narrativeProfile' });
 
   const warn = (w) => { if (Array.isArray(ctx.warnings)) ctx.warnings.push(w); };
@@ -42,18 +54,14 @@ async function runErzaehlprofil(ctx, opts = {}) {
   // Kapitel, deren Multi-Pass-Call scheiterte: ihr bisheriges Profil bleibt erhalten.
   let keepChapterIds = [];
   let profiles = [];
+  const whole = providerClass(effectiveProvider) === 'cloud' ? _wholeBookCall(ctx, chapterOrder) : null;
+  const singlePass = !!whole && fitsSinglePass(effectiveProvider, { singlePass: singlePassLimit, inputBudget }, {
+    textChars: totalChars, promptChars: whole.prompt.length + systemChars(whole.system),
+  });
+  log.info(`Erzählprofil ${singlePass ? 'Single-Pass' : 'Multi-Pass'}: Buch ${totalChars} Zeichen (Schwelle ${singlePassLimit}, Budget ${inputBudget}).`);
   if (singlePass) {
-    // Ein Call über das ganze Buch → Array pro Kapitel. Buchtext im gecachten
-    // System-Block, byte-identisch zu P1/P3b der Komplettanalyse und zur Kontinuität
-    // (geteilter 1h-Präfix, kein Schema) → Cache-Read statt Neuübertragung.
-    const bookSystemBlock = buildBookBlock(bookName, pageContents.length, fullBookText);
-    // Kapitel-Liste (ID + eindeutiger Pfad) im User-Prompt: die Antwort trägt die ID als
-    // Bezug, weil Kapitelnamen nicht eindeutig sind (chapterNameMap verwirft Doppel).
-    const kapitelListe = chapterOrder.map(id => ({ id, pfad: groups.get(String(id))?.name || '' }));
     const res = await retryOnTransientAi(() => call(jobId, tok,
-      prompts.buildErzaehlprofilSinglePassPrompt(bookName, null, kapitelListe),
-      [bookSystemBlock, ...toSystemBlocks(sys.SYSTEM_KOMPLETT_EXTRAKTION_BLOCKS, '1h')],
-      fromPct, toPct, undefined, 0.2, cap, prompts.SCHEMA_ERZAEHLPROFIL, costTier(COST_LABEL.erzaehlprofil),
+      whole.prompt, whole.system, fromPct, toPct, undefined, 0.2, cap, prompts.SCHEMA_ERZAEHLPROFIL, costTier(COST_LABEL.erzaehlprofil),
     ), { log, label: 'Erzählprofil Single-Pass' });
     if (!Array.isArray(res?.kapitel)) throw i18nError('job.error.narrativeProfileMissing');
     // Zuordnung per kapitel_id, sofern sie ein Kapitel dieses Laufs nennt; sonst Rückfall

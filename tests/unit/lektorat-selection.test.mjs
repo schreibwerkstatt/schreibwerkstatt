@@ -76,6 +76,23 @@ test('übernommene und vorschlagslose Befunde sind nicht auswählbar', () => {
   assert.equal(app.selectedFindings[3], false, 'Abwählen bleibt möglich');
 });
 
+test('«Alle anhaken» nimmt nur Fehler, Stil-Befunde bleiben Einzelentscheid', () => {
+  const app = makeApp({
+    lektoratFindings: [
+      F('grammatik', 'und ging', 'und lief'),
+      F('stil', 'nach Hause', 'heim'),
+      F('wertung', '«Ja»', 'ja'),
+    ],
+    selectedFindings: [false, true, false],
+  });
+  app.selectAllFindings(true);
+  assert.deepEqual(app.selectedFindings, [true, true, false], 'einzeln angehakter Stil-Befund bleibt angehakt');
+  app.selectAllFindings(false);
+  assert.deepEqual(app.selectedFindings, [false, false, false]);
+  app.toggleFinding(1);
+  assert.equal(app.selectedFindings[1], true, 'einzeln anhaken bleibt möglich');
+});
+
 test('mehrdeutige Fundstelle ist nicht vorausgewählt', () => {
   const app = makeApp();
   assert.equal(app.findingPreselected(F('grammatik', 'und ging', 'und lief')), true);

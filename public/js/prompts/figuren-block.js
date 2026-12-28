@@ -19,6 +19,11 @@ import { toolMentions } from './chat-tools/index.js';
  *   'voll'    — die Dossiers passen ins Budget (kleines Ensemble: unverändert)
  *   'stamm'   — nur Stammdaten je Figur, die Detaillisten als ANZAHL
  *   'gekappt' — Stammdaten bis zum Budget, der Rest offengelegt
+ * Mit Detail-Werkzeugen statt 'gekappt' die Stufe
+ *   'gestuft' — Stammdaten der vordersten Figuren, alle übrigen als Kurzzeile
+ *               (id, Name, Rolle, Jahrgang, Beruf): das Modell weiss, dass es sie gibt,
+ *               und holt den Rest mit get_figure_profile. Reicht das Budget nicht einmal
+ *               für die Kurzzeilen, bleibt es bei 'gekappt' samt Zahl der fehlenden.
  *
  * GERATEN WIRD NICHTS: was der Block nicht trägt, wird als fehlend AUSGEWIESEN —
  * sonst hält das Modell ein gekapptes Ensemble für das ganze. `detailTools: true`
@@ -35,7 +40,8 @@ import { toolMentions } from './chat-tools/index.js';
  *   dropLists — Detaillisten, die im Volldossier fehlen sollen (Abschnitts-Chat-Modus
  *               `ohne_listen`: ['szenen', 'schauplätze']); ihre Anzahl steht als
  *               `weggelassen` an der Figur, wie im Stammdaten-Modus
- * @returns {{ text, mode, shown, total, chars }|null}  null = kein Block
+ * @returns {{ text, mode, shown, total, chars, full? }|null}  null = kein Block;
+ *          `full` = Figuren mit vollen Stammdaten (nur mit Detail-Werkzeugen)
  */
 export const FIGUREN_BLOCK_DEFAULT_MAX_CHARS = 40000;
 const FIGUREN_DETAIL_KEYS = ['lebensereignisse', 'beziehungen', 'schauplätze', 'szenen'];
@@ -53,6 +59,48 @@ function _figurStamm(f, keys = FIGUREN_DETAIL_KEYS) {
   }
   if (Object.keys(details).length) out.weggelassen = details;
   return out;
+}
+
+// Kurzzeilen dürfen höchstens diesen Anteil des Budgets belegen — die Hauptfiguren
+// behalten so immer Platz für ihre Stammdaten.
+const SHORT_ROWS_SHARE = 0.6;
+const SHORT_BERUF_CHARS = 60;
+
+function _figurKurz(f) {
+  const kurz = f.kurzname && !String(f.name || '').includes(f.kurzname) ? ` («${f.kurzname}»)` : '';
+  const beruf = String(f.beruf || '').replace(/\s+/g, ' ').trim();
+  return [
+    f.id, `${f.name || ''}${kurz}`, f.typ, f.geburtsjahr ? `*${f.geburtsjahr}` : '',
+    beruf.length > SHORT_BERUF_CHARS ? `${beruf.slice(0, SHORT_BERUF_CHARS - 1).trimEnd()}…` : beruf,
+  ].filter(Boolean).join(' | ');
+}
+
+// Stufe 'gestuft' (Kopfkommentar oben): so viele volle Zeilen von vorn, wie neben den
+// Kurzzeilen aller übrigen Figuren ins Budget passen.
+function _tieredBlock(list, rows, { lead, maxChars, m, wrap }) {
+  const overhead = lead.join('\n').length + 700;   // Kopf + Stufen-/Kappungs-Hinweis
+  const shorts = list.map(_figurKurz);
+  const shortBudget = Math.floor((maxChars - overhead) * SHORT_ROWS_SHARE);
+  let named = 0, shortUsed = 0;
+  while (named < shorts.length && shortUsed + shorts[named].length + 1 <= shortBudget) {
+    shortUsed += shorts[named].length + 1;
+    named++;
+  }
+  let full = 0, used = shortUsed + overhead;
+  // Eine volle Zeile ersetzt die Kurzzeile derselben Figur.
+  while (full < named && used - shorts[full].length - 1 + rows[full].length + 2 <= maxChars) {
+    used += rows[full].length + 2 - shorts[full].length - 1;
+    full++;
+  }
+  const missing = list.length - named;
+  const head = [
+    ...lead,
+    `(NUR ${full} von ${list.length} Figuren stehen hier mit Stammdaten, ${named - full} weitere darunter als Kurzzeile: id | Name | Rolle | *Jahrgang | Beruf. `
+    + 'Schliesse aus einer Kurzzeile nicht, dass über die Figur nichts bekannt ist — hol sie mit `get_figure_profile`.)',
+  ];
+  if (missing) head.push(`(${missing} weitere fehlen ganz. ${m.fullList('list_figures', 'Figuren mit Rolle')})`);
+  const text = [wrap(head, rows.slice(0, full)), 'WEITERE FIGUREN:', ...shorts.slice(full, named)].join('\n');
+  return { text, mode: missing ? 'gekappt' : 'gestuft', shown: named, full, total: list.length, chars: text.length };
 }
 
 export function buildFigurenBlock(figuren, opts = {}) {
@@ -102,6 +150,8 @@ export function buildFigurenBlock(figuren, opts = {}) {
     return { text: stamm, mode: 'stamm', shown: list.length, total: list.length, chars: stamm.length };
   }
 
+  if (withTools) return _tieredBlock(list, rows, { lead, maxChars, m, wrap });
+
   const overhead = wrap([...lead, ''], []).length + 120;   // Kopf + Kappungs-Hinweis
   const shownRows = [];
   let used = 0;
@@ -114,9 +164,7 @@ export function buildFigurenBlock(figuren, opts = {}) {
   const capped = [
     ...lead,
     `(NUR ${shownRows.length} von ${list.length} Figuren aufgeführt — ${rest} weitere fehlen in diesem Block. `
-    + (withTools
-      ? [m.fullList('list_figures', 'Figuren mit Rolle'), 'Eine fehlende Figur gezielt via `get_figure_profile`.)'].filter(Boolean).join(' ')
-      : 'Behandle die Liste NICHT als vollständiges Ensemble.)'),
+    + 'Behandle die Liste NICHT als vollständiges Ensemble.)',
   ];
   const text = wrap(capped, shownRows);
   return { text, mode: 'gekappt', shown: shownRows.length, total: list.length, chars: text.length };

@@ -23,6 +23,7 @@ const {
   toolHint,
   clampInt,
   zeitraumFilter,
+  assertScope,
 } = require('./shared');
 
 // Kein Treffer für eine Wortfolge (Literal mit mehreren Wörtern, Regex mit
@@ -77,6 +78,12 @@ async function tool_search_passages(input, ctx) {
     return { error: `pattern zu lang (max ${REGEX_MAX_PATTERN}).`, errorKey: 'chat.toolError.invalidParam', errorParams: { param: 'pattern' } };
   }
 
+  // page_id hat Vorrang vor chapter_id (Werkzeug-Beschreibung).
+  const pageId = Number.isInteger(input.page_id) ? input.page_id : null;
+  const scope = { pageId, chapterId: pageId == null && Number.isInteger(input.chapter_id) ? input.chapter_id : null };
+  const scopeErr = assertScope(ctx, scope);
+  if (scopeErr) return scopeErr;
+
   let re;
   try { re = _buildSearchRegex(pattern, isRegex); }
   catch (e) { return { error: `Ungueltiges Regex-Muster: ${e.message}`, errorKey: 'chat.toolError.invalidParam', errorParams: { param: 'pattern' } }; }
@@ -99,10 +106,7 @@ async function tool_search_passages(input, ctx) {
 
   const zf = zeitraumFilter(ctx, input.zeitraum);
   if (zf?.error) return zf;
-  const pages = listPagesForPassageSearch(ctx.bookId, {
-    chapterId: Number.isInteger(input.chapter_id) ? input.chapter_id : null,
-    pageId:    Number.isInteger(input.page_id)    ? input.page_id    : null,
-  }).filter(p => !zf || zf.pageIds.has(p.page_id));
+  const pages = listPagesForPassageSearch(ctx.bookId, scope).filter(p => !zf || zf.pageIds.has(p.page_id));
 
   let orderedPages = pages;
   if (candidatePageIds?.length) {
@@ -511,6 +515,12 @@ function _dialogueMatchesFigure(text, [a, b], sender, { inContext, isSender }) {
 }
 
 function tool_get_dialogue(input, ctx) {
+  const scope = {
+    chapterId: Number.isInteger(input?.chapter_id) ? input.chapter_id : null,
+    pageId:    Number.isInteger(input?.page_id)    ? input.page_id    : null,
+  };
+  const scopeErr = assertScope(ctx, scope);
+  if (scopeErr) return scopeErr;
   const limit = clampInt(input?.limit, DIALOGUE_DEFAULT_LIMIT, 1, DIALOGUE_MAX_LIMIT);
   const minLen = clampInt(input?.min_length, 4, 1);
 
@@ -522,10 +532,7 @@ function tool_get_dialogue(input, ctx) {
     figMatch = _figureMatchers(figRow);
   }
 
-  const pages = listPagesForDialogue(ctx.bookId, {
-    chapterId: Number.isInteger(input?.chapter_id) ? input.chapter_id : null,
-    pageId:    Number.isInteger(input?.page_id)    ? input.page_id    : null,
-  });
+  const pages = listPagesForDialogue(ctx.bookId, scope);
   if (!pages.length) return { results: [], hint: 'Keine Abschnitte im Scope.' };
 
   const results = [];

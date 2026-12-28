@@ -84,13 +84,13 @@ test('Rand am Ende: eine CTA, die der Body schon als Platzhalter schreibt, steht
 test('Adapter: CTA mitten im Entwurf, die der Abschnitt nicht traegt, sperrt (cta-missing)', async () => {
   const draft = { postBody: `<p>Eins</p><p>${HUBL}</p><p>Zwei</p>` };
   const old = '<p>Eins</p><p>Zwei</p>';
-  assert.equal(provider.missingCtaCount(draft.postBody, { html: old }), 1);
+  assert.equal(await provider.missingCtaCount(draft.postBody, { html: old }), 1);
   assert.deepEqual(await provider.lossyParts(draft, { html: old }), [provider.CTA_MISSING]);
   const withEmbed = hubspotToAppHtml(draft.postBody);
-  assert.equal(provider.missingCtaCount(draft.postBody, { html: withEmbed }), 0);
+  assert.equal(await provider.missingCtaCount(draft.postBody, { html: withEmbed }), 0);
   assert.deepEqual(await provider.lossyParts(draft, { html: withEmbed }), []);
   // CTA nur im Rand: erhaelt update ohnehin, keine Sperre.
-  assert.equal(provider.missingCtaCount(`<p>Eins</p><p>${HUBL}</p>`, { html: '<p>Eins</p>' }), 0);
+  assert.equal(await provider.missingCtaCount(`<p>Eins</p><p>${HUBL}</p>`, { html: '<p>Eins</p>' }), 0);
 });
 
 test('Ausgabewege ohne Blog entfernen den Platzhalter, sonst nichts', () => {

@@ -30,16 +30,16 @@ test('Server und Browser teilen eine Fassung der Regeln (keine Kopie)', () => {
   assert.equal(serverText.passageHasContent, passageHasContent);
 });
 
-test('normalizePassage: Sanitizer, ohne data-bid, leer und zu gross abgelehnt', () => {
-  const ok = _normalizePassage('<p data-bid="x1">Satz <script>alert(1)</script><em>kursiv</em></p>');
+test('normalizePassage: Sanitizer, ohne data-bid, leer und zu gross abgelehnt', async () => {
+  const ok = await _normalizePassage('<p data-bid="x1">Satz <script>alert(1)</script><em>kursiv</em></p>');
   assert.ok(ok.html);
   assert.doesNotMatch(ok.html, /data-bid|<script|alert/);
   assert.match(ok.html, /<em>kursiv<\/em>/);
 
-  assert.equal(_normalizePassage('<p>&nbsp; </p>').error_code, 'STASH_EMPTY');
-  assert.equal(_normalizePassage('<p>&#160;</p>').error_code, 'STASH_EMPTY');
-  assert.equal(_normalizePassage(42).error_code, 'INVALID_VALUE');
-  const big = _normalizePassage(`<p>${'a'.repeat(SERVER_MAX)}</p>`);
+  assert.equal((await _normalizePassage('<p>&nbsp; </p>')).error_code, 'STASH_EMPTY');
+  assert.equal((await _normalizePassage('<p>&#160;</p>')).error_code, 'STASH_EMPTY');
+  assert.equal((await _normalizePassage(42)).error_code, 'INVALID_VALUE');
+  const big = await _normalizePassage(`<p>${'a'.repeat(SERVER_MAX)}</p>`);
   assert.equal(big.error_code, 'STASH_TOO_LARGE');
   assert.equal(big.params.max, SERVER_MAX);
 });
@@ -52,7 +52,7 @@ test('passageHasContent: Text oder sichtbare Struktur', () => {
   assert.equal(passageHasContent(''), false);
 });
 
-test('normalizeNote: getrimmt, leer = null, zu lang abgelehnt', () => {
+test('normalizeNote: getrimmt, leer = null, zu lang abgelehnt', async () => {
   assert.deepEqual(_normalizeNote('  für Kapitel 7  '), { note: 'für Kapitel 7' });
   assert.deepEqual(_normalizeNote('   '), { note: null });
   assert.deepEqual(_normalizeNote(null), { note: null });

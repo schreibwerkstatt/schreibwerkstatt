@@ -193,3 +193,42 @@ test('Kontinuität multi-pass: nachgeholtes Kapitel bleibt in Buchreihenfolge, S
   assert.equal(stored.issues[0].page_a_id, 231, 'Anker über den Seitennamen des zitierten Fakts');
   assert.equal(stored.issues[0].page_b_id, 232);
 });
+
+// Ein Buch zwischen der 70-%-Schwelle (`singlePass`) und dem vollen Prompt-Budget
+// (`inputBudget`) passt ganz ins Kontextfenster — die Prüfung liest es am Stück, statt
+// auf herausgezogene Fakten auszuweichen. Entscheidend ist der FERTIGE Prompt.
+async function runWithBookChars(bookId, chars) {
+  const half = '<p>' + 'Nebel '.repeat(Math.ceil(chars / 12)) + '</p>';
+  ctx.dbSeed.setBook({
+    chapters: [
+      { id: bookId * 10, book_id: bookId, name: 'Kapitel Eins' },
+      { id: bookId * 10 + 1, book_id: bookId, name: 'Kapitel Zwei' },
+    ],
+    pages: [
+      { id: bookId * 10, book_id: bookId, chapter_id: bookId * 10, name: 'Anfang', updated_at: '2026-01-01' },
+      { id: bookId * 10 + 1, book_id: bookId, chapter_id: bookId * 10 + 1, name: 'Ende', updated_at: '2026-01-01' },
+    ],
+    pageBodies: { [bookId * 10]: half, [bookId * 10 + 1]: half },
+  });
+  ctx.mockAi.on((entry) => entry.schemaKeys.includes('fakten'), { fakten: [] });
+  ctx.mockAi.on((entry) => entry.schemaKeys.includes('probleme'), { zusammenfassung: 'ok', probleme: [] });
+  const jobId = ctx.shared.createJob('kontinuitaet', bookId, 'tester@test.dev', 'job.label.kontinuitaet');
+  ctx.shared.enqueueJob(jobId, () =>
+    ctx.komplett.runKontinuitaetJob(jobId, bookId, 'Testbuch', 'tester@test.dev', 'claude'),
+  );
+  const job = await waitForJob(ctx.shared, jobId);
+  assert.equal(job.status, 'done', `expected done, got ${job.status}: ${job.error || ''}`);
+  return ctx.mockAi.log.filter(e => e.schemaKeys.includes('fakten')).length;
+}
+
+test('Kontinuität: Buch über der 70-%-Schwelle, das ins Budget passt, wird am Stück gelesen', async () => {
+  const { singlePass, inputBudget } = ctx.shared.chunkLimitsFor('claude');
+  const factCalls = await runWithBookChars(47, Math.floor((singlePass + inputBudget) / 2));
+  assert.equal(factCalls, 0, 'kein Fakten-Weg');
+  assert.equal(ctx.mockAi.log.length, 1);
+});
+
+test('Kontinuität: Buch passt nur ohne Prompt-Blöcke ins Budget → Fakten-Weg statt Preflight-Fehler', async () => {
+  const { inputBudget } = ctx.shared.chunkLimitsFor('claude');
+  assert.equal(await runWithBookChars(48, inputBudget - 500), 2, 'Fakten je Kapitel');
+});

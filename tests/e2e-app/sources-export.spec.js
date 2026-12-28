@@ -1,4 +1,4 @@
-// Schlagworte + Verzeichnis-Export der Quellen-Karte gegen die ECHTE App.
+// Schlagwörter + Verzeichnis-Export der Quellen-Karte gegen die ECHTE App.
 //
 // Warum App-Ebene: der Export lebt von der Kette Combobox (multiple) →
 // Karten-State → Rohliste per /sources bzw. /sources/pool → pures Formatieren
@@ -8,7 +8,7 @@
 const { test, expect } = require('../e2e/_helpers/fixtures');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
-test('quellen: Schlagworte setzen, filtern und als Verzeichnis exportieren', async ({ page }) => {
+test('quellen: Schlagwörter setzen, filtern und als Verzeichnis exportieren', async ({ page }) => {
   await bootApp(page);
   const bookId = await selectSeededBook(page);
 
@@ -49,7 +49,7 @@ test('quellen: Schlagworte setzen, filtern und als Verzeichnis exportieren', asy
   await toolbarTag.locator('.combobox-option', { hasText: 'Roman' }).click();
   await expect(page.locator('.sources-table tbody tr')).toHaveCount(1);
   await toolbarTag.locator('.combobox-trigger').click();
-  await toolbarTag.locator('.combobox-option', { hasText: 'Alle Schlagworte' }).click();
+  await toolbarTag.locator('.combobox-option', { hasText: 'Alle Schlagwörter' }).click();
   await expect(page.locator('.sources-table tbody tr')).toHaveCount(3);
 
   // Export: Standard ist das aktuelle Buch, alle drei Quellen.
@@ -60,7 +60,7 @@ test('quellen: Schlagworte setzen, filtern und als Verzeichnis exportieren', asy
   await expect(panel.getByText('3 Quellen')).toBeVisible();
 
   // Schlagwort ZHAW waehlen → nur die beiden Kurs-Quellen.
-  const tagBox = panel.locator('.card-form-row').filter({ has: page.locator('.card-form-label', { hasText: /^Schlagworte$/ }) });
+  const tagBox = panel.locator('.card-form-row').filter({ has: page.locator('.card-form-label', { hasText: /^Schlagwörter$/ }) });
   await tagBox.locator('.combobox-trigger').click();
   await tagBox.locator('.combobox-option', { hasText: 'ZHAW' }).click();
   await page.keyboard.press('Escape');

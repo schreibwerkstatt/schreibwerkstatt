@@ -1,4 +1,5 @@
 const winston = require('winston');
+const { isMainThread, parentPort } = require('node:worker_threads');
 const { getContext, als } = require('./lib/log-context');
 const jobLogBuffer = require('./lib/job-log-buffer');
 const sentry = require('./lib/sentry');
@@ -31,7 +32,27 @@ const recordTrail = winston.format((info) => {
   return info;
 });
 
-const logger = winston.createLogger({
+// Im Worker (lib/worker-task.js) schreibt nicht der Worker, sondern der
+// Hauptprozess: zwei Schreiber auf eine rotierende Datei verlieren Zeilen, und
+// Kontext, Job-Log und Fehler-Tracking haengen am Hauptprozess.
+function _workerLogger() {
+  const Transport = require('winston-transport');
+  class ToMain extends Transport {
+    log({ level, message, stack, job, user, book, jobId }, callback) {
+      const entry = { level, message: String(message ?? '') };
+      for (const [k, v] of Object.entries({ stack, job, user, book, jobId })) if (v != null) entry[k] = v;
+      parentPort.postMessage({ type: 'log', entry });
+      callback();
+    }
+  }
+  return winston.createLogger({
+    level: process.env.LOG_LEVEL || 'info',
+    format: winston.format.errors({ stack: true }),
+    transports: [new ToMain()],
+  });
+}
+
+const logger = (!isMainThread && parentPort) ? _workerLogger() : winston.createLogger({
   level: process.env.LOG_LEVEL || 'info',
   format: winston.format.combine(
     enrichWithContext(),
@@ -56,6 +77,6 @@ const logger = winston.createLogger({
 
 // Fehler-Tracking (GlitchTip/Sentry): nur bei gesetztem SENTRY_DSN, nur Level
 // error. Ein Aufruf mit `{ sentry: false }` ist schon als Exception gemeldet.
-if (sentry.isEnabled()) logger.add(sentry.makeWinstonTransport());
+if (isMainThread && sentry.isEnabled()) logger.add(sentry.makeWinstonTransport());
 
 module.exports = logger;

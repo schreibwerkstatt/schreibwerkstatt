@@ -114,6 +114,8 @@ export const researchChangeMethods = {
       trackChatProposal('research', 'applied', p.type.replace('research_', ''));
       if (this._changeEdits[_key(msg, idx)]) { const n = { ...this._changeEdits }; delete n[_key(msg, idx)]; this._changeEdits = n; }
       await this.loadRecherche();
+      // Status, Verknuepfung und Zusammenlegen aendern die Seiten-/Kapitel-Indikatoren.
+      this._refreshRechercheCounts();
     } catch (e) {
       const code = e?.body?.error_code;
       if (e?.status === 409 && code === 'BELEG_MISSING') {

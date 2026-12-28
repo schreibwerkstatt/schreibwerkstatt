@@ -29,6 +29,9 @@
 // `resetState` zurück (`listWindowState()` erneut).
 
 export const LIST_WINDOW_STEP = 150;
+// Fuer Zeilen mit vielen Verweis-Chips und Bindings (Ereignisse, Schauplaetze):
+// 150 davon halten beim Oeffnen der Karte noch rund eine halbe Sekunde an.
+export const LIST_WINDOW_STEP_HEAVY = 50;
 
 // Fenstergrösse, damit `index` enthalten ist — auf ganze Schritte gerundet.
 export function listWindowSizeFor(index, current, step = LIST_WINDOW_STEP) {

@@ -35,7 +35,7 @@ test('Gliederung + Organizer: Inhaltsangabe als Tooltip, per Schalter als Unterz
   await expect(page.locator('.page-tree .page-item-summary')).toHaveCount(0);
 
   // Schalter: Unterzeile statt Tooltip, Wahl bleibt gespeichert.
-  const toggle = page.locator('button[aria-label="Inhaltsangaben unter den Abschnitten zeigen"], button[aria-label="Show summaries under sections"]').first();
+  const toggle = page.locator('button[aria-label="Inhaltsangaben unter den Abschnitten einblenden"], button[aria-label="Show summaries under sections"]').first();
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   await expect(row.locator('.page-item-summary')).toContainText('Anna verlässt den Hafen.');

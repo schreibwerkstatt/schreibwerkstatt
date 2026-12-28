@@ -6,6 +6,7 @@
 
 const { db } = require('../connection');
 const { RESEARCH_STATUS_SET, LIST_FILTER_KINDS } = require('../../lib/research-validate');
+const { parseRank } = require('../../lib/restore-fields');
 
 function _now() { return new Date().toISOString(); }
 function _all(sql, ...args) { return db.prepare(sql).all(...args); }
@@ -52,15 +53,15 @@ function restoreResearch(bookId, data, ctx) {
 
   const insItem = db.prepare(`INSERT INTO research_items
     (book_id,user_email,kind,title,body,source,image,image_mime,doc,doc_mime,doc_name,doc_text,doc_pages,doc_chars,
-     pinned,archived,status,created_at,updated_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+     pinned,archived,status,sort_order,created_at,updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
   for (const r of arr('items')) {
     const kind = LIST_FILTER_KINDS.has(r.kind) ? r.kind : 'note';
     const status = RESEARCH_STATUS_SET.has(r.status) ? r.status : 'offen';
     const res = insItem.run(bookId, email, kind, r.title ?? null, r.body ?? null, r.source ?? null,
       _unb64(r.image), _mime('safeImageMime', r.image_mime), _unb64(r.doc), _mime('safeDocMime', r.doc_mime), r.doc_name ?? null,
       r.doc_text ?? null, r.doc_pages ?? null, r.doc_chars ?? null, r.pinned ? 1 : 0, r.archived ? 1 : 0,
-      status, r.created_at || _now(), r.updated_at || _now());
+      status, parseRank(r.sort_order) ?? 0, r.created_at || _now(), r.updated_at || _now());
     itemMap.set(r.id, res.lastInsertRowid);
   }
 

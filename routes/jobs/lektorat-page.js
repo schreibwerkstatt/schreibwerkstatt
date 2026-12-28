@@ -20,10 +20,14 @@ const { effectiveTextsorte } = require('../../db/textsorte');
 const { lektoratAnalyze, applyLektoratAiOverrides } = require('./lektorat-split');
 const { lastParagraph, firstParagraph, neighbourPages, isChapterChange, verlaufVorher } = require('./lektorat-context');
 const { loadHandlungsverlauf } = require('../../lib/handlungsverlauf');
-const { finalizeFehler, validateLektoratFehler, effectiveStylisticCap, _runSig } = require('./lektorat-filter');
+const { finalizeFehler, validateLektoratFehler, effectiveStylisticCap, _runSig, STYLISTIC_TYPEN } = require('./lektorat-filter');
+const { dropSettledStyle } = require('../../lib/lektorat-style-guard');
+const { markEchoes } = require('../../lib/lektorat-echo');
+const { styleIndexContext } = require('../../lib/page-style-index');
 const userDictionary = require('../../db/user-dictionary');
 const { MAX_PROMPT_WORDS, dictionaryWordsOnPage, dropDictionaryFindings } = require('./lektorat-dictionary');
 const { lektoratProgress, markPreviouslyRejected } = require('../../lib/lektorat-progress');
+const { parseFindings } = require('../../lib/lektorat-findings');
 const { anchorAmbiguous } = require('../../lib/lektorat-anchor');
 const { hasMsgThread, pageWordCount } = require('../../lib/html-text');
 const { textMatch } = require('../../lib/esm-bridge');
@@ -65,6 +69,15 @@ const _decidedPrevChecksStmt = db.prepare(`
    WHERE page_id = ? AND user_email IS ? AND id != ?
      AND (checked_at < (SELECT checked_at FROM page_checks WHERE id = ?)
           OR (checked_at = (SELECT checked_at FROM page_checks WHERE id = ?) AND id < ?))
+     AND applied_errors_json IS NOT NULL AND applied_errors_json != '[]'
+   ORDER BY checked_at DESC, id DESC
+   LIMIT 50
+`);
+// Entschiedene Läufe dieser Seite für den Stil-Schutz (lib/lektorat-style-guard.js):
+// vor dem History-Eintrag des laufenden Checks gelesen, darum ohne Vorlauf-Grenze.
+const _decidedChecksStmt = db.prepare(`
+  SELECT errors_json, applied_errors_json FROM page_checks
+   WHERE page_id = ? AND user_email IS ?
      AND applied_errors_json IS NOT NULL AND applied_errors_json != '[]'
    ORDER BY checked_at DESC, id DESC
    LIMIT 50
@@ -120,6 +133,8 @@ async function prepareLektoratRun(bookId, userEmail, logger) {
     dict: userDictionary.getCheckDict(userEmail, bookId, locale),
     local,
     verlauf,
+    // Sprache und Eigennamen für den Echo-Hinweis (lib/lektorat-echo.js).
+    echoCtx: bookId ? styleIndexContext(bookId) : null,
     // Welt-Fakten-Index (lazy, einmal je Lauf): Grundlage der Typen «weltfakt»/«soziolekt».
     _worldFacts: null,
   };
@@ -211,29 +226,41 @@ function dropUnlocatable(fehler, text, countInText) {
 }
 
 // Nachbearbeitung der Befunde einer Seite, frischer wie Cache-Pfad: Typ-Validierung,
-// Nachbar-Backstop, Dedup und Stil-Obergrenze (finalizeFehler), Wörterbuch-Backstop,
+// Stil-Schutz (dropSettledStyle), Nachbar-Backstop, Dedup und Stil-Obergrenze (finalizeFehler), Wörterbuch-Backstop,
 // Regelbefunde zur direkten Rede, nicht auffindbare verwerfen, mehrdeutige verankern
-// oder markieren.
-// Liefert { fehler, dropped, anchored } (dropped = verworfen, weil `original` nicht im Text
+// oder markieren, Doppelungen durch Stil-Vorschläge kennzeichnen (markEchoes).
+// Liefert { fehler, dropped, anchored, settled } (settled = vom Stil-Schutz zurückgehalten; dropped = verworfen, weil `original` nicht im Text
 // steht; anchored = mehrdeutige über die Stück-Position verankert).
 function postProcessFehler(fehler, {
   text, locale, validTypen, neighbour, local = false, provider = 'claude',
   woerterbuch = [], regelBefunde = [], countInText,
+  prevRuns = [], stilprofil = '', normText = null, echoCtx = null,
 }) {
   // Nicht auffindbare zuerst verwerfen: die Stil-Obergrenze in finalizeFehler
   // soll ihre Plätze an Befunde vergeben, die der User auch sehen kann.
   const vorab = dropUnlocatable(
     validateLektoratFehler(ohneRegelBefunde(fehler), locale, validTypen), text, countInText);
+  // Ebenfalls vor der Obergrenze: erledigte Stil-Stellen sollen keinen Platz belegen.
+  const offen = normText
+    ? dropSettledStyle(vorab.fehler, { prevRuns, stilprofil, text, countInText, norm: normText, isStyle: (t) => STYLISTIC_TYPEN.has(t) })
+    : { fehler: vorab.fehler, dropped: [] };
   const located = dropUnlocatable(
     mergeRegelBefunde(
-      dropDictionaryFindings(finalizeFehler(vorab.fehler, locale, validTypen, neighbour, { local, provider }), woerterbuch),
+      dropDictionaryFindings(finalizeFehler(offen.fehler, locale, validTypen, neighbour, { local, provider }), woerterbuch),
       regelBefunde, text),
     text, countInText);
   // Erst verankern, wo die Stelle bekannt ist (lib/lektorat-anchor.js), dann den Rest markieren.
   const vorher = located.fehler.map(f => f?.original);
   const verankert = anchorAmbiguous(located.fehler, text, countInText);
   const anchored = verankert.filter((f, i) => f?.original !== vorher[i]).length;
-  return { fehler: markAmbiguous(verankert, text, countInText), dropped: vorab.dropped + located.dropped, anchored };
+  const markiert = markAmbiguous(verankert, text, countInText);
+  const mitEcho = normText
+    ? markEchoes(markiert, text, {
+      isStyle: (t) => STYLISTIC_TYPEN.has(t), norm: normText, countInText,
+      language: echoCtx?.language, names: echoCtx?.extraStopwords,
+    })
+    : markiert;
+  return { fehler: mitEcho, dropped: vorab.dropped + located.dropped, anchored, settled: offen.dropped };
 }
 
 // Erlaubte Fehlertypen. SSoT ist das Buchtyp-Profil in
@@ -373,14 +400,18 @@ async function checkOnePage(run, {
   }) : null;
   // Nachbearbeitung für frische und gecachte Ergebnisse, plus Wörterbuch-Backstop
   // (greift auch für Wörter jenseits von MAX_PROMPT_WORDS, die der Prompt nicht sah).
-  const { countInText } = await textMatch();
+  const { countInText, normalizeMatchText } = await textMatch();
+  const prevRuns = _decidedChecksStmt.all(parseInt(pageId, 10), userEmail || null);
+  let settled = [];
   let unlocatable = 0;
   let anchored = 0;
   const finalize = (fehler) => {
     const out = postProcessFehler(fehler, {
       text, locale, validTypen, neighbour, local, provider: run.effectiveProvider,
       woerterbuch, regelBefunde, countInText,
+      prevRuns, stilprofil: bookSettings?.stilprofil || '', normText: normalizeMatchText, echoCtx: run.echoCtx,
     });
+    settled = out.settled;
     unlocatable = out.dropped;
     anchored = out.anchored;
     return out.fehler;
@@ -393,7 +424,9 @@ async function checkOnePage(run, {
     result = cached;
     // Re-Validate + Dedup auf dem Cache-Pfad: ältere Cache-Rows können Duplikate,
     // das tote `kontext`-Feld oder 1:1-Vorschläge (== Original) enthalten.
-    if (Array.isArray(result?.fehler)) result.fehler = finalize(result.fehler);
+    // Zurückgehaltene Stil-Befunde liegen daneben (`settled`) und laufen erneut durch den
+    // Stil-Schutz: ohne sie fehlte beim zweiten Prüfen der Hinweis auf die Stellen.
+    if (Array.isArray(result?.fehler)) result.fehler = finalize([...result.fehler, ...(result.settled || [])]);
   } else {
     result = await lektoratAnalyze({
       jobId, tok, text, local, prompts: run.prompts, system: run.system,
@@ -420,12 +453,15 @@ async function checkOnePage(run, {
       },
     });
     result.fehler = finalize(result.fehler);
-    if (ctxSig) saveLektoratCache(bookId, userEmail, pageId, ctxSig, result, run.effectiveProvider);
+    if (ctxSig) saveLektoratCache(bookId, userEmail, pageId, ctxSig, { ...result, settled }, run.effectiveProvider);
   }
 
   const fehler = result.fehler || [];
   if (unlocatable) run.logger?.info(`${unlocatable} Befund(e) ohne Fundstelle im Text verworfen (Seite #${pageId}).`);
+  if (settled.length) run.logger?.info(`Stil-Schutz: ${settled.length} Stil-Befund(e) an entschiedenen Stellen zurückgehalten (Seite #${pageId}; ${settled.map(f => f.typ).join(', ')}).`);
   if (anchored) run.logger?.info(`${anchored} mehrdeutige Fundstelle(n) über die Stück-Position verankert (Seite #${pageId}).`);
+  const echos = fehler.filter(f => f.echo);
+  if (echos.length) run.logger?.info(`Echo-Hinweis: ${echos.length} Stil-Vorschlag/-Vorschläge doppeln ein Wort im Umfeld (Seite #${pageId}; ${echos.map(f => `${f.typ} ${f.echo.abstand}W`).join(', ')}).`);
   const szenen = Array.isArray(result?.szenen) ? result.szenen : [];
   const errorsJson = JSON.stringify(fehler);
 
@@ -462,7 +498,7 @@ async function checkOnePage(run, {
     stilanalyse: result.stilanalyse || null,
     fazit: result.fazit || null,
     checkId, historyDedup, cached: !!cached,
-    text,
+    text, settled,
   };
 }
 
@@ -475,7 +511,14 @@ async function progressSincePrevious(pageId, userEmail, r) {
   if (!id) return null;
   const prev = _prevPageCheckStmt.get(parseInt(pageId, 10), userEmail || null, id, id, id, id);
   const { normalizeMatchText } = await textMatch();
-  return lektoratProgress(prev, r.fehler, r.text, normalizeMatchText);
+  const p = lektoratProgress(prev, r.fehler, r.text, normalizeMatchText);
+  // Zurückgehaltene Stil-Befunde hat das Modell sehr wohl gemeldet: keine Streuung.
+  if (p && r.settled?.length) {
+    const vorher = new Set(parseFindings(prev.errors_json).map(e => normalizeMatchText(e?.original)));
+    const n = r.settled.filter(f => vorher.has(normalizeMatchText(f.original))).length;
+    p.notReported = Math.max(0, p.notReported - n);
+  }
+  return p;
 }
 
 // Befunde dieses Laufs an Stellen, die der Autor in einem früheren Lauf bewusst

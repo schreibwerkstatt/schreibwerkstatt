@@ -64,6 +64,8 @@ export const HOTKEYS = {
   pageIdeen:     { mod: true, shift: true, key: '2' },
   dictate:       { mod: true, shift: true, key: 'space' },
   chatSend:      { key: 'enter' },
+  // Neues Gespräch in jedem der fünf Chats (chat/chat-new-hotkey.js).
+  chatNew:       { mod: true, shift: true, key: 'O' },
   // Vorlesen (Satz vor/zurück, Pause) und Versionsansicht (blättern, wiederherstellen).
   ttsToggle:     { key: 'space' },
   arrowPrev:     { key: 'left' },

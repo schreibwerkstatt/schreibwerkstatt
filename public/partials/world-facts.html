@@ -73,7 +73,7 @@
     <!-- Gruppe = klappbare Sektion (collapsible); der Klappzustand liegt je Kategorie
          in wfOpenGroups (x-modelable). Bei aktivem Filter öffnet wfGroupForced die
          Gruppe, damit Treffer sichtbar sind; bei gewählter Kategorie fehlt der Kopf. -->
-    <template x-for="g in wfGrouped" :key="g.kategorie">
+    <template x-for="g in wfGroupsShown" :key="g.kategorie">
       <div class="weltfakten-group" x-data="collapsible(true)" x-modelable="open" x-model="wfOpenGroups[g.kategorie]"
            x-effect="if (wfGroupForced()) open = true">
         <button type="button" class="collapsible-toggle weltfakten-group-head" x-bind="trigger"
@@ -140,6 +140,8 @@
         </div>
       </div>
     </template>
+    <button type="button" class="btn-compact list-window-more" x-show="wfGroupsRest > 0" x-cloak
+            x-list-more="wfGroupsMore()" @click="wfGroupsMore()" x-text="$app.t('common.showMore', { n: wfGroupsRest })"></button>
     <p class="muted-msg muted-msg--sm" x-show="wfFiltered.length === 0" x-text="$app.t('common.noMatch')"></p>
   </div>
 

@@ -84,7 +84,7 @@ test('Vorlauf bei gleichem checked_at: der Eintrag mit kleinerer id ist der frü
     VALUES (?, ?, 2110, ?, ?, ?, ?, ?)`);
   const prevErr = [
     { typ: 'rechtschreibung', original: 'wald', korrektur: 'Wald', erklaerung: 'x' },
-    { typ: 'fuellwort', original: 'eigentlich', korrektur: '', erklaerung: 'x' },
+    { typ: 'fuellwort', original: 'eigentlich', korrektur: 'im Grunde', erklaerung: 'x' },
   ];
   const a = ins.run(PAGE_ID, BOOK_ID, at, 2, JSON.stringify(prevErr),
     JSON.stringify([prevErr[0]]), USER).lastInsertRowid;

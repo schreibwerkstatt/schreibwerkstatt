@@ -52,7 +52,7 @@ async function runErzaehlprofilJob(jobId, bookId, bookName, userEmail, provider 
   // Geteilter Buch-Präfix → kein Schema (Cache-Regel, siehe ./call.js).
   const spelling = { swiss: false };
   const call = makeKomplettCall(effectiveProvider, { spelling });
-  const { singlePass: singlePassLimit } = chunkLimitsFor(effectiveProvider);
+  const { singlePass: singlePassLimit, inputBudget } = chunkLimitsFor(effectiveProvider);
   const prompts = await getPrompts(userEmail);
   const sys = await getBookPrompts(bookId, email);
   const tok = { in: 0, out: 0, ms: 0, inflight: new Map() };
@@ -82,7 +82,7 @@ async function runErzaehlprofilJob(jobId, bookId, bookName, userEmail, provider 
     const warnings = [];
     const ctx = {
       jobId, bookIdInt, bookName, email, call, tok, log, effectiveProvider,
-      singlePassLimit, totalChars, fullBookText, pageContents, groups, groupOrder,
+      singlePassLimit, inputBudget, totalChars, fullBookText, pageContents, groups, groupOrder,
       idMaps: { chNameToId }, prompts, sys, warnings,
     };
     const saved = await runErzaehlprofil(ctx, { figuren, fromPct: 55, toPct: 98 });

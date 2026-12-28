@@ -28,6 +28,8 @@ Gilt zusaetzlich zur Root-[CLAUDE.md](../../../CLAUDE.md).
   - `weltfakten-block.js` — gebudgeteter Welt-Fakten-Block des agentischen Buch-Chats (re-exportiert über `chat.js`)
   - `figuren-block.js` — gebudgeteter Figuren-Block (`buildFigurenBlock`) von Abschnitts-, Buch- und Recherche-Chat (re-exportiert über `chat.js`)
   - `book-chat-output.js` — `final_answer` + Aussenwelt-Regel des Buch-Chats
+  - `blocks-eingriff.js` — «Kleinster Eingriff» für jede Lektorat-Korrektur (Stil- und Kombi-Pass)
+  - `page-logik.js` — Logik-Prüfung des Abschnitts-Chats: Auftrag, Vorspann, `propose_widerspruch`
   - `chat-recherche.js` — Werkzeug `propose_recherche` (Buch-, Plot-, Ideen-Chat) + Aussenwelt-Regel von Plot- und Ideen-Chat
   - `chat-anrede.js` — Anrede-Regel aller fünf Chats («du», auch gegen abweichende Antworten im Verlauf)
   - `chat-round-note.js` — Zwischenstand-Regel der vier agentischen Chats (ein Satz neben den Werkzeug-Aufrufen, nur Cloud)

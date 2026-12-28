@@ -83,12 +83,12 @@ test('quellen-erkennung: Panel, Funde, Uebernehmen, Lauf-Historie', async ({ pag
   await expect(page.locator('#sources-card')).toBeVisible();
 
   // Panel oeffnen.
-  await page.getByRole('button', { name: 'Erwähnte Werke finden' }).first().click();
+  await page.getByRole('button', { name: 'Erwähnte Werke suchen' }).first().click();
   const panel = page.locator('.sources-detect');
   await expect(panel).toBeVisible();
 
   // Lauf starten (gestubbt) → beide Funde erscheinen.
-  await panel.getByRole('button', { name: 'Text durchsuchen' }).click();
+  await panel.getByRole('button', { name: 'Im Text suchen' }).click();
   const items = panel.locator('.sources-detect-item');
   await expect(items).toHaveCount(2);
 

@@ -16,7 +16,7 @@ const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError, i18nErrText, contentHttpError,
   getPrompts, getBookPrompts, toSystemBlocks,
   loadOrderedBookContents, loadPageContents,
-  chunkLimitsFor, BATCH_SIZE, jobAbortControllers,
+  chunkLimitsFor, fitsSinglePass, BATCH_SIZE, jobAbortControllers, systemChars,
   tps, retryOnTransientAi, summarizeCostByPhase,
 } = require('../shared');
 const { formatAbschnitte } = require('../shared/book-text-format');
@@ -51,7 +51,7 @@ async function runKontinuitaetJob(jobId, bookId, bookName, userEmail, provider =
   // Geteilter Buch-Präfix → kein Schema (Cache-Regel, siehe ./call.js).
   const spelling = { swiss: false };
   const call = makeKomplettCall(effectiveProvider, { spelling });
-  const { singlePass: singlePassLimit } = chunkLimitsFor(effectiveProvider);
+  const limits = chunkLimitsFor(effectiveProvider);
   const prompts = await getPrompts(userEmail);
   const sys = await getBookPrompts(bookId, email);
 
@@ -114,15 +114,21 @@ async function runKontinuitaetJob(jobId, bookId, bookName, userEmail, provider =
     const verifyCtx = { call, prompts, sys, jobId, tok, bookName, groups, groupOrder, log, bookIdInt, email, pageContents, warnings };
     pt.mark('Laden');
 
-    if (totalChars <= singlePassLimit) {
+    // Buchtext als gecachter System-Block, Auftrag im User-Prompt. Byte-identisch zu
+    // P1/P3b der Komplettanalyse und zum Erzählprofil (geteilter 1h-Präfix, kein Schema):
+    // nach einer Komplettanalyse liest dieser Call das Buch aus dem Cache, statt es neu
+    // zu schreiben (pruef-jobs.js reiht ihn darum hinter das Erzählprofil).
+    const singlePrompt = prompts.buildKontinuitaetSinglePassPrompt(bookName, null, figurenKompakt, orteKompakt, narrativeLabels(getBookSettings(bookIdInt, email)), anachronismus);
+    const singleSystem = [bookSystemBlock(bookName, pageContents.length, fullBookText), ...toSystemBlocks(sys.SYSTEM_KONTINUITAET_BLOCKS)];
+    // Widersprüche über Kapitel hinweg brauchen den Text, nicht Fakten daraus.
+    const promptChars = singlePrompt.length + systemChars(singleSystem);
+    const singlePass = fitsSinglePass(effectiveProvider, limits, { textChars: totalChars, promptChars });
+    log.info(`Kontinuität ${singlePass ? 'Single-Pass' : 'Multi-Pass'}: Buch ${totalChars} Zeichen (Schwelle ${limits.singlePass}), Prompt ${promptChars} von ${limits.inputBudget} Zeichen.`);
+
+    if (singlePass) {
       updateJob(jobId, { progress: 60, statusText: 'job.phase.checkContinuity' });
-      // Buchtext als gecachter System-Block, Auftrag im User-Prompt. Byte-identisch zu
-      // P1/P3b der Komplettanalyse und zum Erzählprofil (geteilter 1h-Präfix, kein Schema):
-      // nach einer Komplettanalyse liest dieser Call das Buch aus dem Cache, statt es neu
-      // zu schreiben (pruef-jobs.js reiht ihn darum hinter das Erzählprofil).
       result = await retryOnTransientAi(() => call(jobId, tok,
-        prompts.buildKontinuitaetSinglePassPrompt(bookName, null, figurenKompakt, orteKompakt, narrativeLabels(getBookSettings(bookIdInt, email)), anachronismus),
-        [bookSystemBlock(bookName, pageContents.length, fullBookText), ...toSystemBlocks(sys.SYSTEM_KONTINUITAET_BLOCKS)], 60, 95, undefined, 0.2, komplettMaxTokens(effectiveProvider), prompts.SCHEMA_KONTINUITAET_PROBLEME,
+        singlePrompt, singleSystem, 60, 95, undefined, 0.2, komplettMaxTokens(effectiveProvider), prompts.SCHEMA_KONTINUITAET_PROBLEME,
         costTier(COST_LABEL.kontinuitaet),
       ), { log, label: 'Kontinuität Single-Pass' });
       pt.mark('Single-Pass Check');

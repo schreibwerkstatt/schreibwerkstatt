@@ -17,8 +17,7 @@
               @click="pickMotif($event, m.id)" @focus="hoverTreeMotif(m.id)" @blur="hoverTreeMotif(null)"
               :data-tip="isGhost(m) ? $app.t('motiv.tip.ghost') : null"
               :aria-label="isGhost(m) ? m.name + ' – ' + $app.t('motiv.tip.ghost') : null">
-        <span x-text="m.name"></span>
-        <span class="sr-only" x-show="isGhost(m)" x-text="', ' + $app.t('motiv.tip.ghost')"></span>
+        <span x-text="m.name"></span><span class="sr-only" x-show="isGhost(m)" x-text="', ' + $app.t('motiv.tip.ghost')"></span>
       </button>
       <span class="motiv-spark" aria-hidden="true">
         <template x-for="c in motifSpark(m)" :key="c.key">

@@ -10,6 +10,7 @@
 
 import { fetchJson } from '../utils.js';
 import { EVT } from '../events.js';
+import { handleNewChatHotkey } from './chat-new-hotkey.js';
 
 const idsOf = (msgs) => (msgs || []).map(m => m.id).join(',');
 
@@ -52,6 +53,15 @@ export function addChatLive(m, cfg, deps) {
       if (e.detail?.type !== cfg.activeJobType || !visible(this)) return;
       loadSessions.call(this);
       if (String(e.detail.dedupId) === String(shownSession(this))) syncShown.call(this);
+    }, { signal });
+    // ⌘/Strg+Shift+O; ein offener Dialog (Palette, Rückfrage) liegt darüber.
+    window.addEventListener('keydown', (e) => {
+      if (!visible(this) || document.querySelector('dialog[open]')) return;
+      handleNewChatHotkey(e, {
+        input: () => this.$root?.querySelector(cfg.inputSelector || '.chat-input'),
+        busy: () => !!this[p.loading],
+        start: () => this[`startNew${L}Session`](),
+      });
     }, { signal });
   };
 }

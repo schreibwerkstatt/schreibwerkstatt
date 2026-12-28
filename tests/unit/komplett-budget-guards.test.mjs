@@ -105,6 +105,22 @@ test('consolidationFitsCap: knapp unter dem Cap → Call wird geführt', () => {
   } finally { ctx.teardown(); }
 });
 
+test('fitsSinglePass: über 70 % entscheidet bei der Cloud-Klasse der fertige Prompt', () => {
+  const ctx = _bootstrap();
+  try {
+    const { fitsSinglePass } = ctx.loader;
+    const limits = { singlePass: 700, inputBudget: 1000 };
+    const fits = (provider, textChars, promptChars, l = limits) => fitsSinglePass(provider, l, { textChars, promptChars });
+    assert.equal(fits('claude', 700, 1000), true);
+    assert.equal(fits('claude', 701, 1000), true, 'über der Schwelle, Prompt passt genau');
+    assert.equal(fits('claude', 701, 1001), false);
+    assert.equal(fits('claude', 600, 1001), false, 'unter der Schwelle, grosse Kontext-Blöcke');
+    // Lokale Modelle verlieren bei vollen Fenstern an Qualität: dort bleibt die Schwelle hart.
+    assert.equal(fits('ollama', 701, 800), false);
+    assert.equal(fits('ollama', 700, 800), true);
+  } finally { ctx.teardown(); }
+});
+
 test('consolidationFitsCap: über der Reserve → Call wird übersprungen', () => {
   const ctx = _bootstrap();
   try {

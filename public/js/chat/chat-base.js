@@ -46,6 +46,7 @@ export function makeChatMethods(cfg) {
   // kommt erst beim Zurückkehren dorthin ins Eingabefeld (loadSession) — im
   // fremden Gespräch ginge er beim nächsten Senden an die falsche Stelle.
   const FAILED_DRAFT = `_${L[0].toLowerCase()}${L.slice(1)}FailedDraft`;
+  const FAILED_EXTRA = `${FAILED_DRAFT}Extra`; // Zusatzfelder dazu: { sessionId, text, extra }
 
   // Laeuft für Session `id` ein Job dieses Chats? Aus dem globalen Job-Snapshot
   // (Alpine.store('jobs').jobQueueItems, Dedup-ID = Session-ID) — kennt auch Läufe
@@ -437,14 +438,17 @@ export function makeChatMethods(cfg) {
     // wechselt oder die Karte zurückgesetzt wird.
     const sessionId = this[p.sessionId];
     const g = gen(this);
+    // `sendExtra`: Body-Felder eines Chats, an der User-Nachricht abgelegt. Mit `resendExtra`
+    // trägt derselbe Text sie nach einem Fehlschlag wieder («Logik prüfen» → mode).
+    const failed = this[FAILED_EXTRA];
+    this[FAILED_EXTRA] = null;
+    const extra = { ...(failed?.sessionId === sessionId && failed.text === msg ? failed.extra : {}), ...cfg.sendExtra?.(this) };
     try {
       // Im try: wirft der Vorlauf, räumt der catch auf (sonst hinge `loading`, Text weg).
       if (cfg.onBeforeSend) await cfg.onBeforeSend.call(this);
-      // `sendExtra`: zusätzliche Body-Felder eines Chats (Recherche-Chat:
-      // `context` des Kontext-Chips). Der Server legt sie an der User-Nachricht ab.
       const { jobId } = await sendJson(cfg.sendUrl, 'POST', {
         session_id: sessionId, message: msg, client_msg_id: clientMsgId,
-        ...(cfg.sendExtra ? cfg.sendExtra(this) : {}),
+        ...extra,
         ...(retryOf ? { retry_of: retryOf } : {}),
         ...(nachtrag ? { nachtrag: true } : {}),
       });
@@ -462,6 +466,7 @@ export function makeChatMethods(cfg) {
       await loadSessions.call(this);
     } catch (e) {
       if (gen(this) !== g) return;
+      if (cfg.resendExtra) this[FAILED_EXTRA] = { sessionId, text: msg, extra };
       // Inzwischen ein anderes Gespräch offen: Text, Fehler und Hinweis gehören
       // nicht dorthin. Text für die Rückkehr merken, Eingabe freigeben.
       if (shownSession(this) !== sessionId) {

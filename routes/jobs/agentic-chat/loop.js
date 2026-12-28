@@ -108,8 +108,9 @@ const { recordChatLedgerEntry } = require('../../../db/cost-ledger');
 const { insertAssistantMessage } = require('../../../db/chat-sessions');
 const { generateSessionTitle } = require('../chat-title');
 const {
-  buildAgenticHistory, REFUSAL_MARKER, EMPTY_ANSWER_MARKER, _ensureNonEmptyFinal, _proseFinal,
+  buildAgenticHistory, REFUSAL_MARKER, EMPTY_ANSWER_MARKER, _ensureNonEmptyFinal,
 } = require('./history');
+const { makeFinalizer } = require('./leaked-calls');
 const { stripHistoryNote } = require('../../../lib/chat-history-note');
 const { swissSpellingForBook, swissChatOutput } = require('../../../lib/swiss-spelling-book');
 const {
@@ -304,6 +305,11 @@ function makeAgenticChatJob(config) {
         else if (others.length) publishLive();
       };
 
+      const { consumeFinal, proseFinal } = makeFinalizer({
+        tools, collectTools, runTools, skipLog, logger,
+        consumeFinalAnswer: (finalUse, iterNum) => config.consumeFinalAnswer({ finalUse, ctx, toolLog, iterNum, logger }),
+      });
+
       for (iter = 0; iter < maxToolIter; iter++) {
         throwIfAborted(jobSignal);
         phaseStatus.set({
@@ -367,28 +373,23 @@ function makeAgenticChatJob(config) {
         if (finalUse) {
           const others = toolUses.filter(tu => tu.name !== 'final_answer');
           await runFinalRoundTools(others, iter + 1);
-          finalText = await config.consumeFinalAnswer({ finalUse, ctx, toolLog, iterNum: iter + 1, logger });
+          finalText = await consumeFinal(finalUse, iter + 1);
           stopReason = 'final_answer';
           break;
         }
 
-        // stop_reason `tool_use` ohne einen einzigen tool_use-Block: es gibt nichts
-        // auszuführen, und ein leeres tool_result-Array wäre in der Folgerunde eine
-        // leere User-Nachricht (Anthropic: 400 «user messages must have non-empty
-        // content»). Mit Text ist das ein Prosa-Abschluss, ohne Text ein Synthese-Turn.
-        if (result.stopReason === 'tool_use' && !toolUses.length) {
-          const kinds = (result.rawContentBlocks || []).map(b => b?.type).join(',') || '-';
-          logger.warn(`stop_reason=tool_use ohne Werkzeug-Aufruf (Blöcke: ${kinds}) – kein Werkzeug-Turn.`);
-          finalText = _proseFinal(result.text);
-          stopReason = finalText == null ? 'empty_tool_turn' : 'prose';
-          break;
-        }
-
-        if (result.stopReason !== 'tool_use') {
-          // Modell beendet mit Prosa statt final_answer-Tool (Sonnet-Drift).
-          // Prosa IST die finale Antwort (Ausnahme: schon {antwort:…}-JSON → unverändert).
-          finalText = _proseFinal(result.text) ?? '';
-          stopReason = 'prose';
+        // Kein Werkzeug-Aufruf: Prosa statt final_answer IST die Antwort
+        // (./leaked-calls.js; dort auch Aufrufe, die als Text ausgeschrieben sind).
+        // Auch stop_reason `tool_use` ohne einen einzigen Block endet hier: ein leeres
+        // tool_result-Array wäre in der Folgerunde eine leere User-Nachricht (400).
+        if (!toolUses.length) {
+          const emptyTurn = result.stopReason === 'tool_use';
+          if (emptyTurn) {
+            logger.warn(`stop_reason=tool_use ohne Werkzeug-Aufruf (Blöcke: ${(result.rawContentBlocks || []).map(b => b?.type).join(',') || '-'}) – kein Werkzeug-Turn.`);
+          }
+          ({ finalText, stopReason } = await proseFinal(result.text, iter + 1));
+          if (finalText == null && emptyTurn) stopReason = 'empty_tool_turn';
+          else if (finalText == null && stopReason === 'prose') finalText = '';
           break;
         }
 
@@ -500,13 +501,13 @@ function makeAgenticChatJob(config) {
           if (finalUse?.parseError) throw i18nError('job.error.agentFinalAnswerInvalid');
           if (finalUse) {
             await runFinalRoundTools(others, state.rounds);
-            finalText = await config.consumeFinalAnswer({ finalUse, ctx, toolLog, iterNum: state.rounds, logger });
+            finalText = await consumeFinal(finalUse, state.rounds);
           } else if (others.some(tu => collectTools.has(tu.name))) {
             // Vorschläge ohne Antwort: ausführen (sammeln nur); parseFinal setzt den Hinweis.
             await runTools(others.filter(tu => collectTools.has(tu.name)), state.rounds);
           } else if (!others.length && result.stopReason !== 'pause_turn') {
             // Modell antwortete in Prosa statt via final_answer — Prosa IST die Antwort.
-            finalText = _proseFinal(result.text);
+            ({ finalText } = await proseFinal(result.text, state.rounds, { last: true }));
           }
           if (finalText == null) finalText = JSON.stringify({ antwort: '__i18n:chat.errors.maxIterReached__' });
         }
@@ -547,7 +548,7 @@ function makeAgenticChatJob(config) {
       if (rounds.length) contextInfo.tool_rounds = rounds;
       if (swiss) swissChatOutput({ proposals: contextInfo.proposals });
       const assistantMsgId = insertAssistantMessage(session.id, {
-        content: antwort, contextInfo, provider, model, tps: tpsVal,
+        content: antwort, contextInfo, vorschlaege: ctx.vorschlaege?.length ? ctx.vorschlaege : null, provider, model, tps: tpsVal,
         tokensIn: state.totalTokIn, tokensOut: state.totalTokOut,
         cacheReadIn: state.totalCacheRead, cacheCreationIn: state.totalCacheCreation,
         cacheCreation1hIn: state.totalCacheCreation1h, webSearches: state.webSearches,

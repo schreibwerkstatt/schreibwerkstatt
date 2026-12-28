@@ -40,7 +40,8 @@ const { rechercheBoardMethods } = await import('../../public/js/book/recherche/b
 const { rechercheItemMethods } = await import('../../public/js/book/recherche/items.js');
 const { rechercheMediaMethods } = await import('../../public/js/book/recherche/media.js');
 const { rechercheInterviewMethods, rechercheInterviewState } = await import('../../public/js/book/recherche/interview.js');
-const { rechercheBulkState } = await import('../../public/js/book/recherche/bulk.js');
+const { rechercheStatusMethods } = await import('../../public/js/book/recherche/status.js');
+const { rechercheBulkState, rechercheBulkMethods } = await import('../../public/js/book/recherche/bulk.js');
 const { rechercheCrosscheckState } = await import('../../public/js/book/recherche/crosscheck.js');
 const { makeChatMethods } = await import('../../public/js/chat/chat-base.js');
 
@@ -425,6 +426,32 @@ test('countLabel: «n von m» nur, wenn etwas ausgeblendet ist; Archiv zählt nu
   assert.equal(c.countLabel(), 'recherche.count|{"n":3}');
   c.showArchived = true;
   assert.equal(c.countLabel(), 'recherche.countFiltered|{"total":5,"n":3}');
+});
+
+test('Ausgeblendete Stufen: Liste, Zähler und Auswahl ohne sie, Board und offene Zeile mit', () => {
+  const c = card({
+    ...rechercheStatusMethods, ...rechercheBulkMethods, viewMode: 'list', showArchived: false,
+    hideEingearbeitet: false, hideVerworfen: false, researchTotals: { active: 3, archived: 0 },
+    items: [{ id: 1, status: 'offen' }, { id: 2, status: 'eingearbeitet' }, { id: 3, status: 'verworfen' }],
+    selectedIds: [1, 2],
+  });
+  const ids = () => c.listItems().map(i => i.id);
+  assert.deepEqual(ids(), [1, 2, 3]);
+  c._toggleHideStatus('hideEingearbeitet');
+  assert.deepEqual(ids(), [1, 3]);
+  assert.deepEqual(c.selectedIds, [1], 'Unsichtbares fällt aus der Auswahl');
+  assert.equal(c.countLabel(), 'recherche.countFiltered|{"total":3,"n":2}');
+  c.detailItemId = 2;
+  assert.deepEqual(ids(), [1, 2, 3], 'aufgeklappte Zeile bleibt');
+  c.detailItemId = null;
+  c.viewMode = 'status';
+  assert.equal(c.shownItems().length, 3);
+  c.viewMode = 'list';
+  c.hideVerworfen = true;
+  c.items = c.items.slice(1);
+  assert.equal(c.allDoneHidden(), true);
+  c.showDoneNow();
+  assert.equal(c.allDoneHidden(), false);
 });
 
 test('onlyArchivedHidden: nur ohne Filter und mit ausgeblendetem Archiv', () => {

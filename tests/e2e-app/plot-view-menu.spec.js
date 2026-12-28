@@ -33,6 +33,20 @@ test('plot: Ansichts-Menue schaltet, bleibt dabei offen und zaehlt Abweichungen 
     await expect(card.locator('.filter-bar input[type="checkbox"]')).toHaveCount(0);
     await expect(toggle.locator('.count-badge')).toBeHidden();
 
+    // Auge, Text und Zahl stehen mit gleichem Abstand; der Knopf bleibt so hoch wie seine Nachbarn.
+    const geo = await toggle.evaluate((el) => {
+      const [icon, text, badge] = [...el.children];
+      const shown = badge.style.display;
+      badge.style.display = '';
+      const r = [icon, text, badge].map(n => n.getBoundingClientRect());
+      const out = { gaps: [r[1].left - r[0].right, r[2].left - r[1].right].map(Math.round), h: el.getBoundingClientRect().height,
+        bar: el.closest('.filter-bar').querySelector('.combobox-trigger').getBoundingClientRect().height };
+      badge.style.display = shown;
+      return out;
+    });
+    expect(geo.gaps).toEqual([6, 6]);
+    expect(geo.h).toBeCloseTo(geo.bar, 0);
+
     await toggle.click();
     await expect(panel).toBeVisible();
     // Ohne archivierte Akte bietet das Menue das Archiv nicht an.

@@ -14,5 +14,5 @@
       class="count-badge count-badge--outline recherche-count-badge internal-link" tabindex="-1"
       @click.stop.prevent="openRechercheForChapter(item.id)"
       x-text="$store.badges.chapterRechercheCounts[item.id]"
-      :data-tip="t('recherche.openCountTitle', { n: $store.badges.chapterRechercheCounts[item.id] })"
-      :aria-label="t('recherche.openCountTitle', { n: $store.badges.chapterRechercheCounts[item.id] })"></span>
+      :data-tip="tn('recherche.openCountTitle', $store.badges.chapterRechercheCounts[item.id])"
+      :aria-label="tn('recherche.openCountTitle', $store.badges.chapterRechercheCounts[item.id])"></span>

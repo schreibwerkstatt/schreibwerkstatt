@@ -151,7 +151,7 @@ test.describe('Seitenbaum im Filtermodus', () => {
       await window.__app.refreshPageStatus();
       window.__app.treeEditFilter = true;
     });
-    const off = page.locator('#partial-sidebar .sidebar-empty-book button', { hasText: 'Filter aufheben' });
+    const off = page.locator('#partial-sidebar .sidebar-empty-book button', { hasText: 'Filter zurücksetzen' });
     await expect(off).toBeVisible();
     await off.click();
     await expect(page.locator(`${TREE} a.page-item`).first()).toBeVisible();

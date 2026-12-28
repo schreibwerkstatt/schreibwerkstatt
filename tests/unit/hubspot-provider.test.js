@@ -55,11 +55,11 @@ test('markLinkPulled nimmt den Stempel der eigenen Writes, sonst jetzt', async (
   const { bookId, conn } = newBook();
   const page = await contentStore.createPage({ book_id: bookId, name: 'P', html: '<p>x</p>' }, null);
   hubspot.upsertLink({ pageId: page.id, hubId: conn.id, hubspotPostId: 'p-pull' });
-  provider.db.markLinkPulled(page.id, { updated: '2026-03-01T00:00:00.000Z' }, '2026-03-02T00:00:00.000Z');
+  await provider.db.markLinkPulled(page.id, { updated: '2026-03-01T00:00:00.000Z' }, '2026-03-02T00:00:00.000Z');
   let link = hubspot.getLinkByPage(page.id);
   assert.equal(link.last_pulled_at, '2026-03-02T00:00:00.000Z');
   assert.equal(link.hubspot_updated_at, '2026-03-01T00:00:00.000Z');
-  provider.db.markLinkPulled(page.id, { updated: '2026-03-03T00:00:00.000Z' });
+  await provider.db.markLinkPulled(page.id, { updated: '2026-03-03T00:00:00.000Z' });
   link = hubspot.getLinkByPage(page.id);
   assert.match(link.last_pulled_at, /^\d{4}-\d{2}-\d{2}T/);
   assert.notEqual(link.last_pulled_at, '2026-03-02T00:00:00.000Z');

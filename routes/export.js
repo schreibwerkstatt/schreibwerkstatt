@@ -22,7 +22,7 @@ const { loadContents } = require('../lib/load-contents');
 const { FORMATS } = require('../lib/export-builders');
 const { buildExportFilename } = require('../lib/filenames');
 const { toIntId } = require('../lib/validate');
-const { buildExportMeta, sendExportBuffer } = require('../lib/export-send');
+const { buildExportMeta, buildFormat, sendExportBuffer } = require('../lib/export-send');
 const { guardBook, sessionEmail, sendACLError, ACLError } = require('../lib/acl');
 const contentStore = require('../lib/content-store');
 const { recordUsageEvent } = require('../lib/usage-events');
@@ -99,11 +99,10 @@ router.get('/:scope/:id/:fmt', async (req, res) => {
     pageIds: scope === 'book' ? null : pageIdsFromGroups(bundle.groups),
     userEmail: sessionEmail(req),
   });
-  buildOpts.signal = abort.signal;
 
   let buf;
   try {
-    buf = await spec.build(bundle, buildOpts);
+    buf = await buildFormat(fmt, bundle, buildOpts, { signal: abort.signal });
   } catch (e) {
     if (e?.name === 'AbortError' || abort.signal.aborted) {
       logger.info(`Export abgebrochen — Verbindung geschlossen (scope=${scope}, id=${id}, fmt=${fmt})`);

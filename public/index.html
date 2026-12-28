@@ -17,6 +17,8 @@
   <!-- Theme-Init synchron VOR dem ersten Paint, damit es FOUC verhindert.
        Kein defer/module – muss vor body-Render laufen. -->
   <script src="js/theme-init.js"></script>
+  <!-- Icon-Sprite nach einem Deploy frisch, vor dem ersten <use> (Tab ohne SW). -->
+  <script src="js/sprite-fresh.js"></script>
   <script src="js/ios-viewport.js"></script>
   <!-- Globaler JS-Fehler-Reporter (klassisch, vor ESM) → /telemetry/js-error.
        VOR failsafe-reveal.js, weil dieses den Boot-Ausfall über den hier

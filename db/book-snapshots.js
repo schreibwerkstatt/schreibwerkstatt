@@ -110,15 +110,17 @@ function setExtrasSummary(bookId, id, summaryJson) {
 // wurde: sie halten den Stand VOR einem Restore fest, nicht den danach. Gibt es
 // nur Sicherungen, faellt die Wahl auf die juengste Zeile ueberhaupt.
 // Zeile wie getSnapshot (content_json/publication_json, ohne extras_json) — nur serverseitig.
-function getBaselineSnapshot(bookId) {
+function _baseline(bookId, cols) {
   return db.prepare(`
-    SELECT ${CONTENT_COLS} FROM book_snapshots
+    SELECT ${cols} FROM book_snapshots
     WHERE book_id = ? AND (kind != 'auto_backup' OR restored_at IS NOT NULL)
     ORDER BY COALESCE(restored_at, created_at) DESC, id DESC LIMIT 1
   `).get(bookId) || db.prepare(`
-    SELECT ${CONTENT_COLS} FROM book_snapshots WHERE book_id = ? ORDER BY created_at DESC, id DESC LIMIT 1
+    SELECT ${cols} FROM book_snapshots WHERE book_id = ? ORDER BY created_at DESC, id DESC LIMIT 1
   `).get(bookId) || null;
 }
+const getBaselineSnapshot = (bookId) => _baseline(bookId, CONTENT_COLS);
+const getBaselineId = (bookId) => _baseline(bookId, 'id')?.id ?? null;
 
 // Das Buch wurde auf diese Fassung zurueckgesetzt → sie ist ab jetzt die Baseline.
 function markRestored(bookId, id) {
@@ -160,6 +162,6 @@ function listLektoratTrend(bookId) {
 
 module.exports = {
   createSnapshot, listSnapshots, getSnapshot, getSnapshotView, getSnapshotMeta,
-  getExtrasJson, setExtrasSummary, getBaselineSnapshot, markRestored,
+  getExtrasJson, setExtrasSummary, getBaselineSnapshot, getBaselineId, markRestored,
   deleteSnapshot, countSnapshots, setPublished, listLektoratTrend,
 };

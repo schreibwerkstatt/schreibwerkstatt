@@ -1,5 +1,5 @@
 'use strict';
-const { getContextConfigFor } = require('../../../lib/ai');
+const { getContextConfigFor, providerClass } = require('../../../lib/ai');
 const contentStore = require('../../../lib/content-store');
 const { i18nError } = require('./jobs');
 const { pageTextForAi, formatBook } = require('./book-text-format');
@@ -9,8 +9,8 @@ const { splitGroupsIntoChunks, halveChunkPages, pageSigSuffix } = require('./chu
 
 // Multi-Pass-Grenzen skalieren mit dem Input-Budget (context_window − max_tokens_out)
 // des gefragten Providers — nur über `chunkLimitsFor(provider)`:
-// singlePass: Schwelle, ab der in Chunks zerlegt wird. 70% des Budgets für
-//   Buchtext, 30% für System-Prompt + Schema + Output-Reserve.
+// singlePass: 70% des Budgets für Buchtext, 30% für System-Prompt + Schema. Bis hier
+//   geht ein Buch am Stück durch; darüber entscheidet je Job `fitsSinglePass`.
 // perChunk:   Max-Grösse eines einzelnen Chunks. Kleinere lokale Modelle
 //   (Mistral Small u.ä.) verlieren bei grossen Inputs Extraktionsqualität;
 //   Obergrenze 200K Zeichen kappt absurde Werte bei grossen Kontextfenstern.
@@ -46,6 +46,19 @@ function chunkLimitsFor(provider, { maxTokensOut } = {}) {
     singlePass: Math.max(20000, Math.min(SINGLE_PASS_CHAR_CEILING, Math.floor(budget * 0.70))),
     perChunk:   Math.max(10000, Math.min(200000, Math.floor(budget * 0.35))),
   };
+}
+
+// Liest ein Job das Buch am Stück? Für Jobs, die den Text im Zusammenhang BEURTEILEN
+// (Kontinuität, Erzählprofil, Beziehungen über Kapitel hinweg, Bewertungen, Exposé):
+// ihnen fehlt im Multi-Pass der Text selbst, sie urteilen dort über Verdichtungen.
+// `promptChars` = fertiger Prompt (User + System, inkl. Buchtext), dieselbe Rechnung wie
+// der Preflight in aiCall. Er muss immer ins Budget passen. Über der 70-%-Schwelle reicht
+// das nur der Cloud-Klasse: lokale Modelle verlieren bei fast vollem Fenster an Qualität.
+// Jobs, die Einzelfunde sammeln (Motiv-Vorschläge, Quellen-Erkennung), bleiben bei
+// `singlePass`: Stücke finden dort nicht weniger.
+function fitsSinglePass(provider, { singlePass, inputBudget }, { textChars, promptChars }) {
+  if (textChars <= singlePass) return !(promptChars > inputBudget);
+  return providerClass(provider) === 'cloud' && promptChars <= inputBudget;
 }
 
 // EXTRAKTIONS-Single-Pass-Schwelle, ENTKOPPELT von der Kontinuitäts-Schwelle
@@ -214,7 +227,7 @@ function buildSinglePassBookText(groups, groupOrder) {
 }
 
 module.exports = {
-  BATCH_SIZE, chunkLimitsFor, resolveExtractSinglePassLimit,
+  BATCH_SIZE, chunkLimitsFor, fitsSinglePass, resolveExtractSinglePassLimit,
   loadOrderedBookContents, idMapsFromContents,
   loadPageContents, groupByChapter, splitGroupsIntoChunks, halveChunkPages, pageSigSuffix, buildSinglePassBookText,
 };

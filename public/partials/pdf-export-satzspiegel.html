@@ -27,8 +27,7 @@
                   <line class="pdfx-ss-fold" :x1="g.fold.x" :x2="g.fold.x" :y1="g.fold.y1" :y2="g.fold.y2"></line>
                 </svg>
                 <figcaption class="card-form-field-note">
-                  <span x-text="$app.t('pdfExport.layout.preview.summary', { w: g.textWidthMm, h: g.textHeightMm, cpl: g.charsPerLine })"></span>
-                  <span x-show="pageCountLabel()" x-text="', ' + pageCountLabel()"></span>
+                  <span x-text="$app.t('pdfExport.layout.preview.summary', { w: g.textWidthMm, h: g.textHeightMm, cpl: g.charsPerLine })"></span><span x-show="pageCountLabel()" x-text="', ' + pageCountLabel()"></span>
                 </figcaption>
               </figure>
             </template>

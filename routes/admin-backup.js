@@ -49,23 +49,23 @@ router.get('/info', (req, res) => {
 
 // Schritt 1 des Downloads aus der Karte: der Snapshot entsteht hier, ein
 // Fehler kommt als JSON zurueck statt als Seite, auf die der Browser navigiert.
-router.post('/snapshot', (req, res) => {
+router.post('/snapshot', async (req, res) => {
   try {
-    res.json(dbBackup.prepareSnapshot(sessionEmail(req)));
+    res.json(await dbBackup.prepareSnapshot(sessionEmail(req)));
   } catch (e) {
     logger.error(`admin-backup snapshot failed: ${e.message}`);
     res.status(500).json({ error_code: 'SNAPSHOT_FAILED', message: e.message });
   }
 });
 
-router.get('/download', (req, res) => {
+router.get('/download', async (req, res) => {
   let snap;
   if (req.query.token) {
     snap = dbBackup.takeSnapshot(req.query.token, sessionEmail(req));
     if (!snap) return res.status(410).json({ error_code: 'SNAPSHOT_EXPIRED' });
   } else {
     try {
-      snap = dbBackup.createSnapshotFile();
+      snap = await dbBackup.createSnapshotFile();
     } catch (e) {
       logger.error(`admin-backup snapshot failed: ${e.message}`);
       return res.status(500).json({ error_code: 'SNAPSHOT_FAILED', message: e.message });
@@ -87,12 +87,12 @@ router.get('/download', (req, res) => {
   logger.info(`[admin-backup] Download durch ${sessionEmail(req)}`);
 });
 
-router.post('/restore', rawBackupBody, (req, res) => {
+router.post('/restore', rawBackupBody, async (req, res) => {
   if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
     return res.status(400).json({ error_code: 'EMPTY_UPLOAD' });
   }
   try {
-    const info = dbBackup.stageRestore(req.body);
+    const info = await dbBackup.stageRestore(req.body);
     logger.warn(`[admin-backup] Restore vorbereitet durch ${sessionEmail(req)} (Schema ${info.schemaVersion}, ${info.bytes} Bytes)`);
     res.json({ ok: true, ...info });
   } catch (e) {

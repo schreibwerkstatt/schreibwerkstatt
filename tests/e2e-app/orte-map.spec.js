@@ -7,7 +7,7 @@
 //   * Rote Pins (ohne Koordinaten) bleiben nach einem Neu-Einpassen im Bild.
 //   * Erbende Unterort-Pins halten ihren Pixel-Versatz beim Zoomen.
 //   * Klick auf einen Ortsnamen öffnet dessen Popup.
-//   * «Georeferenz löschen» ist rückgängig machbar (Serverstand).
+//   * «Georeferenz entfernen» ist rückgängig machbar (Serverstand).
 //   * Manuelles Platzieren: «Platzieren» + Karten-Klick setzt den Ort, Esc bricht
 //     ab, Mausrad-Zoom danach hält den Pin an seiner Bildschirmstelle, Cmd/Ctrl+Z
 //     macht rückgängig, die Ortssuche verschiebt den Ausschnitt.
@@ -98,12 +98,12 @@ test('geo-karte: Startansicht Land, rote Pins im Bild, erbende Pins zoomfest, Po
   await card.locator('.ort-map-locate-row', { hasText: `Fiktiv ${RUN}` }).locator('.ort-map-locate-name').click();
   await expect(card.locator('.leaflet-popup .ort-popup__name')).toHaveText(`Fiktiv ${RUN}`);
 
-  // 5) Georeferenz löschen → Rückgängig stellt den Serverstand wieder her.
+  // 5) Georeferenz entfernen → Rückgängig stellt den Serverstand wieder her.
   const serverCoords = () => page.evaluate(async ({ bookId, id }) => {
     const o = (await (await fetch(`/locations/${bookId}`)).json()).orte.find(x => x.id === id);
     return o.lat == null ? null : [o.lat, o.lng];
   }, { bookId, id: ids.stadt });
-  await card.locator('.ort-map-locate-row', { hasText: `Stadt ${RUN}` }).getByRole('button', { name: /Georeferenz löschen|Clear geo-reference/ }).click();
+  await card.locator('.ort-map-locate-row', { hasText: `Stadt ${RUN}` }).getByRole('button', { name: /Georeferenz entfernen|Remove geo-reference/ }).click();
   await expect.poll(serverCoords).toBeNull();
   await card.locator('.ort-map-actions').getByRole('button', { name: /^(Rückgängig|Undo)$/ }).click();
   await expect.poll(serverCoords).toEqual([35.68, 139.7]);

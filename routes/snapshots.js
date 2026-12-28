@@ -8,21 +8,20 @@
 //   snapshots/restore.js  Restore (ganzes Buch, einzelne Seite/Kapitel)
 // extras_json wird gespeichert, aber nie roh an den Client geliefert.
 
-const crypto = require('crypto');
 const express = require('express');
 const logger = require('../logger');
 const { bookParamHandler } = require('../lib/log-context');
-const { snapshotDiff } = require('../lib/esm-bridge');
 const { validateBookJson } = require('../lib/book-bundle');
 const { snapshotToBundle, snapshotPublication } = require('../lib/snapshot-export');
 const { FORMATS } = require('../lib/export-builders');
-const { buildExportMeta, sendExportBuffer } = require('../lib/export-send');
+const { buildExportMeta, buildFormat, sendExportBuffer } = require('../lib/export-send');
 const { buildExportFilename } = require('../lib/filenames');
 const { toIntId } = require('../lib/validate');
 const { guardBook, sessionEmail, requireBook } = require('../lib/acl');
 const snapshots = require('../db/book-snapshots');
 const { recordUsageEvent } = require('../lib/usage-events');
-const { buildSnapshotPayload, insertPayload, captureSnapshot, extrasSummary } = require('./snapshots/payload');
+const { runTask } = require('../lib/worker-task');
+const { capturePayload, insertPayload, captureSnapshot, extrasSummary } = require('./snapshots/payload');
 const { registerRestoreRoutes } = require('./snapshots/restore');
 
 const router = express.Router();
@@ -63,9 +62,8 @@ router.get('/:bookId', (req, res) => {
 // (book-snapshot-diff.js), damit Vergleich und Drift dieselben Regeln haben.
 // Muss vor /:bookId/:id stehen, sonst schluckt :id das Literal `drift`.
 //
-// Ergebnis-Cache: der Wort-Diff ist teuer, das Laden des aktuellen Stands nicht.
-// Schluessel = Baseline (id + restored_at) + Hash des aktuellen Stands → jeder
-// Edit, jede neue Fassung, jeder Restore ergibt einen neuen Schluessel.
+// Gerechnet wird im Worker (./snapshots/drift.js); hier liegt nur der Cache der
+// Ergebnisse, Schluessel = Baseline + Hash des aktuellen Stands.
 const DRIFT_CACHE_MAX = 50;
 const _driftCache = new Map();
 
@@ -84,50 +82,23 @@ router.get('/:bookId/drift', async (req, res) => {
   const bookId = requireBook(req, res, req.params.bookId, 'viewer', 'ID_REQUIRED');
   if (!bookId) return;
 
-  const baseline = snapshots.getBaselineSnapshot(bookId);
-  if (!baseline) return res.json({ hasBaseline: false });
-
-  let baselineContent;
-  try { baselineContent = JSON.parse(baseline.content_json); }
-  catch { return res.status(422).json({ error_code: 'CORRUPT_SNAPSHOT' }); }
-  const basePub = snapshotPublication(baseline.publication_json);
-
-  let payload;
+  let r;
+  let drift = null;
   try {
-    payload = await buildSnapshotPayload(bookId, req, { light: true });
-  } catch (e) {
-    if (e.code === 'BOOK_EMPTY') return res.json({ hasBaseline: false, empty: true });
+    r = await runTask('snapshotDrift', [bookId, [..._driftCache.keys()]]);
+    drift = r.drift || (r.key && _driftCacheGet(r.key));
+    // Eintrag inzwischen verdraengt: einmal voll rechnen.
+    if (r.status === 'ok' && !drift) { r = await runTask('snapshotDrift', [bookId, []]); drift = r.drift; }
+  }
+  catch (e) {
     logger.error(`Drift-Check fehlgeschlagen (book=${bookId}): ${e.message}`);
     return res.status(502).json({ error_code: 'DRIFT_FAILED' });
   }
-
-  const baselineInfo = {
-    id: baseline.id, seq: baseline.seq, kind: baseline.kind, label: baseline.label,
-    created_at: baseline.created_at, restored_at: baseline.restored_at || null,
-  };
-  const cacheKey = `${baseline.id}:${baseline.restored_at || ''}:` + crypto.createHash('sha1')
-    .update(JSON.stringify(payload.content)).update(JSON.stringify(payload.publicationMeta || null))
-    .digest('hex');
-  const cached = _driftCacheGet(cacheKey);
-  if (cached) return res.json({ hasBaseline: true, baseline: baselineInfo, drift: cached });
-
-  let drift;
-  try {
-    const { diffSnapshots, diffPublication } = await snapshotDiff();
-    const { computeDrift } = require('../lib/snapshot-drift');
-    drift = computeDrift({
-      baselineContent, currentContent: payload.content,
-      structureSummary: diffSnapshots(baselineContent, payload.content).summary,
-      publicationFields: diffPublication(basePub ? basePub.meta : null, payload.publicationMeta).map((d) => d.key),
-      baselineSettings: baselineContent?.book?.settings || null,
-      currentSettings: payload.content?.book?.settings || null,
-    });
-  } catch (e) {
-    logger.error(`Drift-Berechnung fehlgeschlagen (book=${bookId}): ${e.message}`);
-    return res.status(502).json({ error_code: 'DRIFT_FAILED' });
-  }
-  _driftCacheSet(cacheKey, drift);
-  return res.json({ hasBaseline: true, baseline: baselineInfo, drift });
+  if (r.status === 'corrupt') return res.status(422).json({ error_code: 'CORRUPT_SNAPSHOT' });
+  if (r.status === 'empty') return res.json({ hasBaseline: false, empty: true });
+  if (r.status !== 'ok') return res.json({ hasBaseline: false });
+  if (r.drift) _driftCacheSet(r.key, r.drift);
+  return res.json({ hasBaseline: true, baseline: r.baseline, drift });
 });
 
 // ── Get (Inhalt fuer Reader + Vergleich) ───────────────────────────────────────
@@ -222,7 +193,7 @@ router.get('/:bookId/:id/export/:fmt', async (req, res) => {
 
   let buf;
   try {
-    buf = await spec.build(bundle, await buildExportMeta(bookId, fmt, {
+    buf = await buildFormat(fmt, bundle, await buildExportMeta(bookId, fmt, {
       publication, citations, userEmail: sessionEmail(req),
     }));
   } catch (e) {
@@ -249,7 +220,7 @@ router.post('/:bookId', express.json({ limit: '1mb' }), async (req, res) => {
 
   let payload;
   try {
-    payload = await buildSnapshotPayload(bookId, req);
+    payload = await capturePayload(bookId, req);
   } catch (e) {
     if (e.code === 'NOT_FOUND') return res.status(404).json({ error_code: 'NOT_FOUND' });
     if (e.code === 'BOOK_EMPTY') return res.status(400).json({ error_code: 'BOOK_EMPTY' });
