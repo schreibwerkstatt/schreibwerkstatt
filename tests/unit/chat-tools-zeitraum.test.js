@@ -25,24 +25,29 @@ page(830103, BOOK, 'Vorwort');
 page(830201, OTHER, '2005-03-02');
 
 test('zeitraumFilter: Abschnitte des eigenen Buchs im Bereich, undatierte zählen nicht', () => {
-  const r = zeitraumFilter({ bookId: BOOK }, '2005-03');
+  const { filter: r, fields } = zeitraumFilter({ bookId: BOOK }, '2005-03');
   assert.deepEqual([...r.pageIds], [830101]);
-  assert.equal(r.dated, 2);
   assert.deepEqual(r.range, { from: '2005-03-01', to: '2005-03-31' });
+  assert.deepEqual(fields, { zeitraum: '2005-03-01..2005-03-31' });
 });
 
 test('zeitraumFilter: kein Filter, ungültige Form, Buch ohne Daten', () => {
-  assert.equal(zeitraumFilter({ bookId: BOOK }, ''), null);
+  assert.deepEqual(zeitraumFilter({ bookId: BOOK }, ''), { filter: null, fields: {} });
   assert.equal(zeitraumFilter({ bookId: BOOK }, '2005..2006..2007').errorKey, 'chat.toolError.invalidParam');
   db.prepare('INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run(83003, 'leer', NOW, NOW);
   page(830301, 83003, 'Kapitel eins');
-  assert.equal(zeitraumFilter({ bookId: 83003 }, '2005').errorKey, 'chat.toolError.noDatedPages');
+  // Ein Roman hat keine datierten Abschnitte: ungefiltert weiter, mit Hinweis — ein
+  // Fehler verwürfe die ganze Suche.
+  const r = zeitraumFilter({ bookId: 83003 }, '2005');
+  assert.equal(r.error, undefined);
+  assert.equal(r.filter, null);
+  assert.match(r.fields.zeitraum_ignoriert, /nicht nach Zeitraum gefiltert/);
 });
 
 test('zeitraumFilter: datiert einmal je Lauf (ctx), ein neuer Lauf sieht neue Abschnitte', () => {
   const ctx = { bookId: BOOK };
-  assert.equal(zeitraumFilter(ctx, '2005').pageIds.size, 2);
+  assert.equal(zeitraumFilter(ctx, '2005').filter.pageIds.size, 2);
   page(830104, BOOK, '2005-05-05');
-  assert.equal(zeitraumFilter(ctx, '2005').pageIds.size, 2, 'derselbe Lauf: gemerkte Datierung');
-  assert.equal(zeitraumFilter({ bookId: BOOK }, '2005').pageIds.size, 3, 'neuer Lauf: frisch datiert');
+  assert.equal(zeitraumFilter(ctx, '2005').filter.pageIds.size, 2, 'derselbe Lauf: gemerkte Datierung');
+  assert.equal(zeitraumFilter({ bookId: BOOK }, '2005').filter.pageIds.size, 3, 'neuer Lauf: frisch datiert');
 });

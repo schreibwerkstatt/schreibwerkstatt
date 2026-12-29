@@ -240,6 +240,24 @@ test('normalizeQuotes: <pre> bleibt unangetastet', () => {
   assert.equal(root.querySelector('pre').textContent, 'const x = "bar";');
 });
 
+test('normalizeQuotes: Code und Bild zählen als Inhalt, Leerzeichen daneben bleiben', () => {
+  const style = resolveQuoteStyle('de', 'CH');
+  for (const [html, want] of [
+    ['<p>"nimm <code>ls</code>", ja</p>', '<p>«nimm <code>ls</code>», ja</p>'],
+    ['<p>"<code>ls</code> zeigt"</p>', '<p>«<code>ls</code> zeigt»</p>'],
+    ['<p>Er tippt "<code>ls</code>" ein</p>', '<p>Er tippt «<code>ls</code>» ein</p>'],
+    ['<p>der <code>ls</code>\'s "Text"</p>', '<p>der <code>ls</code>’s «Text»</p>'],
+    ['<p>«nimm <img src="x"/>» ja</p>', '<p>«nimm <img src="x"/>» ja</p>'],
+    ['<p><img src="x"/>\'Hallo\'</p>', '<p><img src="x"/>‹Hallo›</p>'],
+    ['<p><a id="x"></a>\'Hallo\'</p>', '<p><a id="x"></a>‹Hallo›</p>'],
+  ]) {
+    const root = makeRoot(html);
+    normalizeQuotes(root, style);
+    const soll = makeRoot(want);
+    assert.equal(root.innerHTML, soll.innerHTML, html);
+  }
+});
+
 test('normalizeQuotes: <code> bleibt unangetastet', () => {
   const root = makeRoot('<p>Beispiel: <code>"x"</code> und "y".</p>');
   const style = resolveQuoteStyle('de', 'CH');

@@ -88,8 +88,8 @@ async function tool_search_similar(input, ctx) {
   const chapterId = Number.isInteger(input.chapter_id) ? input.chapter_id : null;
   const scopeErr = assertScope(ctx, { chapterId });
   if (scopeErr) return scopeErr;
-  const zf = zeitraumFilter(ctx, input.zeitraum);
-  if (zf?.error) return zf;
+  const zr = zeitraumFilter(ctx, input.zeitraum), zf = zr.filter;
+  if (zr.error) return zr;
   let restrictTo = null;
   let filteredKinds = kinds;
   if (chapterId != null || zf) {
@@ -98,7 +98,7 @@ async function tool_search_similar(input, ctx) {
     filteredKinds = kinds.filter(k => PLACED_KINDS.includes(k));
     if (!filteredKinds.length) filteredKinds = ['page'];
     if (!ids.length) {
-      return { query, count: 0, results: [], hint: zf
+      return { query, count: 0, results: [], ...zr.fields, hint: zf
         ? 'Kein datierter Abschnitt in diesem Zeitraum (im Kapitel) — es gibt keinen Eintrag dazu.'
         : 'Das Kapitel hat keine Abschnitte.' };
     }
@@ -172,7 +172,7 @@ async function tool_search_similar(input, ctx) {
   return _truncateResult({
     query, count: results.length,
     ...(chapterId != null ? { chapter_id: chapterId } : {}),
-    ...(zf ? { zeitraum: `${zf.range.from}..${zf.range.to}` } : {}),
+    ...zr.fields,
     ...(restrictTo && filteredKinds.length < kinds.length ? { kinds_used: filteredKinds } : {}),
     ...indexIncompleteFields(indexStatus, ctx), results,
   });

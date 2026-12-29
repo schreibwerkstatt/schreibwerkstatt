@@ -98,6 +98,32 @@ test('assertScope: eigenes Kapitel/Abschnitt null, fremdes → Fehler-Key', asyn
   assert.equal((await assertScope(ctx(), { chapterId: 99999999 })).errorKey, 'chat.toolError.chapterNotInBook');
 });
 
+test('assertScope: falsche chapter_id → Fehler nennt die Kapitel des eigenen Buchs mit ID', async () => {
+  // Das Modell rät gern die Kapitelnummer; ohne die Liste gibt es die Suche auf.
+  const r = assertScope(ctx(), { chapterId: chForeign });
+  assert.deepEqual(r.chapters, [
+    { chapter_id: chTop, chapter_name: 'Teil Eins' },
+    { chapter_id: chSub, chapter_name: 'Unterkapitel' },
+  ]);
+  assert.match(r.hint, /ID, nicht die Kapitelnummer/);
+  // Eigener Pfad über die Gliederung, gleiche Hilfe.
+  const t = await run('get_chapter_text', { chapter_id: 99999999 });
+  assert.equal(t.errorKey, 'chat.toolError.chapterNotInBook');
+  assert.equal(t.chapters.length, 2);
+});
+
+test('assertScope: viele Kapitel → gedeckelte Liste, Verweis nur auf ein angebotenes Werkzeug', () => {
+  const BIG = 771303;
+  schema.upsertBookByName(BIG, 'Viele Kapitel');
+  for (let i = 1; i <= 60; i++) insChapter.run(BIG, `K${i}`, null, i);
+  const r = assertScope({ ...ctx(), bookId: BIG }, { chapterId: 99999999 });
+  assert.equal(r.chapters.length, 40);
+  assert.equal(r.total_chapters, 60);
+  assert.match(r.hint, /list_chapters/);
+  const without = assertScope({ ...ctx(), bookId: BIG, offeredTools: new Set(['search_passages']) }, { chapterId: 99999999 });
+  assert.doesNotMatch(without.hint, /list_chapters/);
+});
+
 // ── Teilbaum ─────────────────────────────────────────────────────────────────
 
 test('list_ideen: chapter_id umfasst Unterkapitel', async () => {

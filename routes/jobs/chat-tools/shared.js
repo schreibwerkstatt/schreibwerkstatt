@@ -393,6 +393,24 @@ function ambiguousNameError(needle, candidates, candidateFn, idParam) {
 
 // ── Scope-Prüfung ────────────────────────────────────────────────────────────
 
+const CHAPTER_CHOICES_MAX = 40;
+
+/** Fehler-Ergebnis für eine chapter_id, die es im Buch nicht gibt. Meist hat das Modell
+ *  die Kapitelnummer statt der ID genommen: die Kapitel samt ID stehen darum dabei,
+ *  sonst gibt es die Abfrage auf, statt sie mit der richtigen ID zu wiederholen. */
+function chapterNotInBookError(ctx, chapterId, chapters = listChaptersForBook(ctx.bookId)) {
+  const more = chapters.length > CHAPTER_CHOICES_MAX;
+  return {
+    error: `Kapitel ${chapterId} nicht im aktuellen Buch.`,
+    errorKey: 'chat.toolError.chapterNotInBook',
+    errorParams: { id: chapterId },
+    hint: 'chapter_id ist die ID, nicht die Kapitelnummer. Mit der passenden ID aus chapters erneut aufrufen.'
+      + (more ? toolHint(ctx, 'list_chapters', ' Weitere Kapitel: list_chapters.') : ''),
+    ...(more ? { total_chapters: chapters.length } : {}),
+    chapters: chapters.slice(0, CHAPTER_CHOICES_MAX).map(c => ({ chapter_id: c.chapter_id, chapter_name: c.chapter_name })),
+  };
+}
+
 /** Prüft `chapterId`/`pageId` (je null/undefined = kein Filter) gegen das Buch des
  *  laufenden Chats (ctx.bookId). Rückgabe null (alles im Buch) oder das
  *  Fehler-Ergebnis für den Handler. Ohne die Prüfung liefert ein Filter auf eine
@@ -401,8 +419,9 @@ function ambiguousNameError(needle, candidates, candidateFn, idParam) {
  *  der lesende Zugriff auf pages/chapters für Handler), damit die Handler ihre
  *  Signatur behalten. */
 function assertScope(ctx, { chapterId = null, pageId = null } = {}) {
-  if (chapterId != null && !listChaptersForBook(ctx.bookId).some(c => c.chapter_id === chapterId)) {
-    return { error: `Kapitel ${chapterId} nicht im aktuellen Buch.`, errorKey: 'chat.toolError.chapterNotInBook', errorParams: { id: chapterId } };
+  if (chapterId != null) {
+    const chapters = listChaptersForBook(ctx.bookId);
+    if (!chapters.some(c => c.chapter_id === chapterId)) return chapterNotInBookError(ctx, chapterId, chapters);
   }
   if (pageId != null && pageTitle(pageId)?.book_id !== ctx.bookId) {
     return { error: `Abschnitt ${pageId} nicht im aktuellen Buch.`, errorKey: 'chat.toolError.pageNotInBook', errorParams: { id: pageId } };
@@ -413,10 +432,11 @@ function assertScope(ctx, { chapterId = null, pageId = null } = {}) {
 /** Datumsfilter `zeitraum` der Text-Werkzeuge (Tagebuch: Abschnittsnamen sind
  *  Daten). Datiert wird über `entryDate` — dieselbe Funktion wie Rückblick und
  *  Kalender, kein zweiter Parser. Ergebnis:
- *   - `null`: kein Filter gesetzt
- *   - `{ error, errorKey }`: ungültige Form oder das Buch hat keine datierten
- *     Abschnitte — still leer wäre ein Befund («nichts passiert»), den es nicht gibt
- *   - `{ pageIds: Set, range, dated }`: Abschnitte im Bereich (kann leer sein). */
+ *   - `{ error, errorKey }`: ungültige Form
+ *   - `{ filter, fields }`: `filter` = `{ pageIds: Set, range }` (Abschnitte im Bereich,
+ *     kann leer sein) oder null (nicht filtern); `fields` gehört ins Ergebnis. Ein Buch
+ *     ohne datierte Abschnitte (Roman) läuft ungefiltert mit `zeitraum_ignoriert`: ein
+ *     Fehler verwürfe die ganze Suche, still leer wäre ein Befund («nichts passiert»). */
 // Datierte Abschnitte des Buchs, einmal je Lauf (`ctx` lebt einen Chat-Lauf lang):
 // mehrere Werkzeug-Aufrufe mit zeitraum in einer Runde datieren nicht jedes Mal neu.
 function _datedPages(ctx) {
@@ -431,21 +451,19 @@ function _datedPages(ctx) {
 }
 
 function zeitraumFilter(ctx, zeitraum) {
-  if (zeitraum == null || String(zeitraum).trim() === '') return null;
+  if (zeitraum == null || String(zeitraum).trim() === '') return { filter: null, fields: {} };
   const range = parseDateRange(zeitraum);
   if (!range) {
     return { error: `Ungültiger zeitraum «${zeitraum}» — erwartet 2005, 2005-03, 2005-03-14 oder 2005-03..2005-06.`,
       errorKey: 'chat.toolError.invalidParam', errorParams: { param: 'zeitraum' } };
   }
   const datedPages = _datedPages(ctx);
+  if (!datedPages.length) {
+    return { filter: null, fields: { zeitraum_ignoriert: 'Ergebnis ist nicht nach Zeitraum gefiltert: zeitraum wirkt nur auf Abschnitte mit Datum im Namen (Tagebuch), dieses Buch hat keine.' } };
+  }
   const pageIds = new Set();
   for (const p of datedPages) if (entryInRange(p.ed, range)) pageIds.add(p.page_id);
-  const dated = datedPages.length;
-  if (!dated) {
-    return { error: 'Die Abschnittsnamen dieses Buchs tragen kein Datum — zeitraum filtert nur datierte Abschnitte (Tagebuch).',
-      errorKey: 'chat.toolError.noDatedPages' };
-  }
-  return { pageIds, range, dated };
+  return { filter: { pageIds, range }, fields: { zeitraum: `${range.from}..${range.to}` } };
 }
 
 /** Lookup einer Figur per fig_id (exakt) oder figur_name (LIKE + Exact-Match-Bonus). */
@@ -485,6 +503,7 @@ module.exports = {
   findByName,
   ambiguousNameError,
   assertScope,
+  chapterNotInBookError,
   zeitraumFilter,
   datedPages: _datedPages,
   MAX_RESULT_CHARS,

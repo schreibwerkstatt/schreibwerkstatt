@@ -1,11 +1,13 @@
 // Aufrufer-Seite: Buch-Locale laden, passende Normalize-Variante fahren.
 // Zieht neben den Anführungszeichen auch Bindestriche als Gedankenstriche
-// (../dash-normalize.js, Regel in shared/dash-rule.js).
+// (../dash-normalize.js, Regel in shared/dash-rule.js) und fasst sichtbare doppelte
+// Leerzeichen zusammen (../space-normalize.js, Regel in shared/space-rule.js).
 // Gemeinsam genutzt von Notebook-Slash, Bubble-Selection und Focus-Topbar.
 
 import { resolveQuoteStyle } from './styles.js';
 import { normalizeQuotes, normalizeQuotesInRange, detectBookQuoteStyle } from './walk.js';
 import { normalizeDashes } from '../dash-normalize.js';
+import { normalizeSpaces } from '../space-normalize.js';
 import { resolveDashStyle } from '../../../shared/dash-rule.js';
 
 async function _loadStyle(bookId) {
@@ -22,12 +24,14 @@ async function _loadStyle(bookId) {
 // off-DOM ziehen. Striche nur, wo die Textlänge gleich bleibt (`sameLength`):
 // offene Befunde finden ihre Stelle über Text und Position, und die Fundstellen-
 // Suche faltet Strich-Zeichen (utils/text-match.js), aber keine Leerzeichen weg.
+// Doppelte Leerzeichen dürfen schrumpfen: die Suche zählt einen Lauf als eines.
 export function normalizeTypoInHtml(html, typoStyle) {
   if (!html || !typoStyle) return html;
   const div = document.createElement('div');
   div.innerHTML = html;
   normalizeQuotes(div, detectBookQuoteStyle(div, typoStyle.quote));
   normalizeDashes(div, typoStyle.dash, { sameLength: true });
+  normalizeSpaces(div);
   return div.innerHTML;
 }
 
@@ -61,7 +65,7 @@ export async function runQuoteNormalize({ bookId, rootEl, range = null, beforeAp
   const style = detectBookQuoteStyle(rootEl, typo.quote);
   const count = range
     ? normalizeQuotesInRange(range, style)
-    : normalizeQuotes(rootEl, style) + normalizeDashes(rootEl, typo.dash);
+    : normalizeQuotes(rootEl, style) + normalizeDashes(rootEl, typo.dash) + normalizeSpaces(rootEl);
   return { ok: true, count };
 }
 

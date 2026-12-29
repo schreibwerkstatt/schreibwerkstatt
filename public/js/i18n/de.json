@@ -4324,7 +4324,7 @@
   "editor.toolbar.xrefFmtTitleShort": "3: Titel",
   "editor.toolbar.xrefFmtTitleTip": "Nummer und Titel: «Kapitel 3: Die Verwandlung».",
   "editor.toolbar.hrTitle": "Trennlinie einfügen",
-  "editor.toolbar.quotesTitle": "Anführungszeichen und Gedankenstriche normalisieren",
+  "editor.toolbar.quotesTitle": "Anführungszeichen, Gedankenstriche und doppelte Leerzeichen normalisieren",
   "editor.toolbar.quotesDone": "{count} Zeichen normalisiert",
   "editor.toolbar.quotesNone": "Bereits normalisiert",
   "editor.toolbar.undoTitle": "Rückgängig",

@@ -103,8 +103,8 @@ async function tool_list_chapters(input, ctx) {
   const chapterId = Number.isInteger(input?.chapter_id) ? input.chapter_id : null;
   const scopeErr = assertScope(ctx, { chapterId });
   if (scopeErr) return scopeErr;
-  const zf = zeitraumFilter(ctx, input?.zeitraum);
-  if (zf?.error) return zf;
+  const zr = zeitraumFilter(ctx, input?.zeitraum), zf = zr.filter;
+  if (zr.error) return zr;
   const withInhalt = input?.inhalt === true;
 
   const outline = await contentStore.bookOutline(ctx.bookId);
@@ -182,7 +182,7 @@ async function tool_list_chapters(input, ctx) {
     total_words:    totalWords,
     ...(filtered ? { pages_in_scope: shownPages } : {}),
     ...(chapterId != null ? { chapter_id: chapterId } : {}),
-    ...(zf ? { zeitraum: `${zf.range.from}..${zf.range.to}` } : {}),
+    ...zr.fields,
     hint:           _hint(totalChars, ctx, { filtered, withInhalt, missing, stale }),
     page_format:    withInhalt ? PAGE_FORMAT_INHALT : PAGE_FORMAT,
   };

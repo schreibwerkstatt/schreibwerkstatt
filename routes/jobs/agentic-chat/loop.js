@@ -51,6 +51,8 @@
 //     collectTools (opt-in): Set der Werkzeuge, die nur sammeln (propose_*). Sie
 //       zählen nicht gegen maxToolsPerRound und laufen auch im Synthese-Turn — ein
 //       Vorschlag neben final_answer geht nicht verloren (./run-tools.js).
+//     answerBesideCollect (opt-in): ausführlicher Text neben gelungenen Vorschlägen ist
+//       die Antwort (./leaked-calls.js#besideFinal), statt nochmals geschrieben zu werden.
 //     parallelTools (opt-in): Set der Netz-Werkzeuge, die gleichzeitig laufen dürfen
 //       (./run-tools.js).
 //     readOnlyTools (opt-in): weitere reine Lese-Werkzeuge neben dem Katalog
@@ -236,6 +238,7 @@ function makeAgenticChatJob(config) {
       const call = async (msgs, { synthesis = false } = {}) => {
         const callTools = synthesis ? synthTools : tools;
         const t0 = Date.now();
+        citedUrls = []; // Belege gelten nur für den Text derselben Runde
         // Synthese: `final_answer` verlangen. openai-compat erzwingt es als benanntes
         // tool_choice (gleiche Werkzeugliste → gleicher Präfix); Claude ignoriert es,
         // dort steuert allein die Anweisung (siehe Synthese-Turn unten).
@@ -270,8 +273,7 @@ function makeAgenticChatJob(config) {
       let citedUrls = [];
       const prose = (result) => {
         const p = splitServerProse(result, state.webResults);
-        citedUrls = p.citedUrls;
-        return p;
+        return ({ citedUrls } = p);
       };
 
       // Ablehnung (stop_reason `refusal`): Hinweis speichern, Teil-Output verwerfen.
@@ -299,8 +301,8 @@ function makeAgenticChatJob(config) {
         else if (others.length) publishLive();
       };
 
-      const { consumeFinal, proseFinal } = makeFinalizer({
-        tools, collectTools, runTools, skipLog, logger,
+      const { consumeFinal, proseFinal, besideFinal } = makeFinalizer({
+        tools, collectTools, runTools, skipLog, logger, answerBesideCollect: prep.answerBesideCollect,
         consumeFinalAnswer: (finalUse, iterNum) => config.consumeFinalAnswer({ finalUse, ctx, toolLog, iterNum, logger }),
       });
 
@@ -391,10 +393,8 @@ function makeAgenticChatJob(config) {
           break;
         }
 
-        // Kontext-Budget überschritten: diese Werkzeug-Runde nicht mehr ausführen (ihre
-        // Ergebnisse kämen obendrauf), sondern aus dem bisher Gesammelten synthetisieren.
-        // Der Text vor dem Werkzeug-Aufruf ist Erzählung («ich schaue nach …»), keine
-        // Antwort — er wird nicht gespeichert.
+        // Kontext-Budget überschritten: Runde nicht mehr ausführen (ihre Ergebnisse kämen
+        // obendrauf), sondern Synthese. Ihr Text ist Erzählung, keine Antwort.
         const promptTokens = result.promptTokensIn ?? result.tokensIn;
         if (promptTokens > tokenBudget) {
           logger.warn(`Context-Budget überschritten (${promptTokens}/${tokenBudget} Input-Tokens) – erzwinge Synthese.`);
@@ -406,6 +406,8 @@ function makeAgenticChatJob(config) {
         // Tool-Use: alle tool_uses ausführen, als user-tool_result anhängen.
         messages.push({ role: 'assistant', content: _roundAssistantTurn(result.rawContentBlocks, logger) });
         const toolResults = await runTools(toolUses, iter + 1);
+        const beside = await besideFinal(toolUses, toolResults, prose(result).text || '', iter + 1);
+        if (beside) { ({ finalText, stopReason } = beside); break; }
         const status = prep.roundStatus ? prep.roundStatus({ iter: iter + 1, webSearches: allWeb().searches, unrunSearches: state.unrunSearches }) : null;
         messages.push({ role: 'user', content: status ? [...toolResults, { type: 'text', text: status }] : toolResults });
 
@@ -425,9 +427,8 @@ function makeAgenticChatJob(config) {
         // eine auf final_answer verkürzte Liste änderte den vordersten Cache-Block
         // (der grösste Call des Laufs liefe ohne Cache) und den Präfix, an den die
         // Thinking-Blöcke der Runden gebunden sind. Die Anweisung steuert; erzwungenes
-        // tool_choice lehnen Opus 5.5 & Co. ab — nur openai-compat bekommt es zusätzlich
-        // (`forceTool` in `call`, benanntes tool_choice). Greift das Modell trotzdem zu einem
-        // Werkzeug, bekommt es einmal «nicht ausgeführt» zurück und eine zweite Chance.
+        // tool_choice lehnen Opus 5.5 & Co. ab, nur openai-compat bekommt es (`forceTool`).
+        // Ruft das Modell trotzdem ein Werkzeug: «nicht ausgeführt» und eine zweite Chance.
         if (!stopReason) {
           stopReason = 'max_iter';
           logger.warn(`Max-Iterationen (${maxToolIter}) erreicht – erzwinge Synthese aus dem bereits gesammelten Kontext.`);

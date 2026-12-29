@@ -26,8 +26,10 @@ const SKIP_SEL  = 'pre, code, script, style';
 // `innerBlockSel` (optional) stoppt die Rekursion an Block-Elementen — die
 // laufen als eigener Durchgang, sonst leakt der Zustand zwischen Geschwister-
 // Paragraphen einer Blockquote/Liste. `<br>` wird als Marker mitgesammelt:
-// weiche Zeilengrenze innerhalb eines Blocks (Dialog je Zeile).
-export function collectTextNodes(root, out, innerBlockSel) {
+// weiche Zeilengrenze innerhalb eines Blocks (Dialog je Zeile). `gaps` nimmt auch
+// übersprungene und leere Elemente (Code, Bild, innerer Block) als Marker auf —
+// ohne sie sähe der Aufrufer den Text davor und dahinter als direkt benachbart.
+export function collectTextNodes(root, out, innerBlockSel, { gaps = false } = {}) {
   for (let n = root.firstChild; n; n = n.nextSibling) {
     if (n.nodeType === 3) {
       const parent = n.parentElement;
@@ -35,11 +37,23 @@ export function collectTextNodes(root, out, innerBlockSel) {
       out.push(n);
     } else if (n.nodeType === 1) {
       if (n.nodeName === 'BR') { out.push(n); continue; }
-      if (n.matches && n.matches(SKIP_SEL)) continue;
-      if (innerBlockSel && n.matches && n.matches(innerBlockSel)) continue;
-      collectTextNodes(n, out, innerBlockSel);
+      if (n.matches && (n.matches(SKIP_SEL) || (innerBlockSel && n.matches(innerBlockSel)))) {
+        if (gaps) out.push(n);
+        continue;
+      }
+      if (gaps && !n.firstChild) { out.push(n); continue; }
+      collectTextNodes(n, out, innerBlockSel, { gaps });
     }
   }
+}
+
+// Übersprungenes Element als Nachbar: Code und Bild sind Inhalt, vor ihnen öffnet
+// eine Rede wie vor einem Wort. Rückgabe = Zeichen, als das der Text dahinter sie
+// sieht: Code als Wort (`<code>ls</code>'s`), ein Bild als Satzende (kein Apostroph).
+// '' = unsichtbar oder eigener Durchgang, zählt nicht.
+function _objectChar(node) {
+  if (node.nodeName === 'CODE') return 'x';
+  return node.matches('img, svg, video, audio') ? '…' : '';
 }
 
 function _isBr(node) {
@@ -70,13 +84,15 @@ function _buildStream(textNodes, range, common) {
       if (common) lastBlock = _closestBlock(node, common);
       continue;
     }
-    const s = node.nodeValue;
+    const object = node.nodeType === 1 ? _objectChar(node) : '';
+    const s = object || node.nodeValue;
     if (!s) continue;
     if (common) {
       const blk = _closestBlock(node, common);
       if (lastBlock && blk !== lastBlock) items.push({ boundary: true });
       lastBlock = blk;
     }
+    if (object) { items.push({ n, ch: 'x', object, editable: false }); continue; }
     const nodeInRange = range ? range.intersectsNode(node) : true;
     const from = (range && node === range.startContainer) ? range.startOffset : 0;
     const to   = (range && node === range.endContainer)   ? range.endOffset   : s.length;
@@ -174,6 +190,13 @@ function _process(textNodes, style, range, common) {
       stack.length = 0;
       continue;
     }
+    if (it.object) {
+      push(it.n, '', false); // hält die Leerzeichen davor
+      prevRaw = it.object;
+      prevSig = it.object;
+      dropFollowing = false;
+      continue;
+    }
     const c = it.ch;
     if (dropFollowing) {
       if (SPACES.has(c) && it.editable) continue;
@@ -265,7 +288,7 @@ function _process(textNodes, style, range, common) {
   let count = 0;
   for (let n = 0; n < textNodes.length; n++) {
     const node = textNodes[n];
-    if (_isBr(node)) continue;
+    if (node.nodeType === 1) continue;
     const orig = node.nodeValue;
     if (orig == null || orig === '') continue;
     const next = byNode.get(n) ?? '';
@@ -291,7 +314,7 @@ export function normalizeQuotes(rootEl, style) {
     const nodes = [];
     // Innere Blocks (z.B. <p> in <blockquote>) laufen als eigener Durchgang —
     // kein Doppel-Processing, kein Zustands-Leak.
-    collectTextNodes(b, nodes, QUOTE_BLOCK_SEL);
+    collectTextNodes(b, nodes, QUOTE_BLOCK_SEL, { gaps: true });
     if (nodes.length) total += _process(nodes, style, null, null);
   }
   return total;
@@ -305,7 +328,7 @@ export function normalizeQuotesInRange(range, style) {
   const common = anchor.nodeType === 1 ? anchor : anchor.parentElement;
   if (!common) return 0;
   const nodes = [];
-  collectTextNodes(common, nodes);
+  collectTextNodes(common, nodes, null, { gaps: true });
   if (!nodes.length) return 0;
   return _process(nodes, style, range, common);
 }

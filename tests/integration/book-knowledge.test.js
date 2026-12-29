@@ -383,8 +383,28 @@ test('list_chapters/search_passages mit zeitraum: nur datierte Abschnitte im Ber
 
   const bad = await call('list_chapters', { zeitraum: 'März' }, DIARY);
   assert.equal(bad.errorKey, 'chat.toolError.invalidParam');
+  // Buch ohne datierte Abschnitte: volles Ergebnis, ausdrücklich ungefiltert.
   const undated = await call('list_chapters', { zeitraum: '2005' }, BOOK);
-  assert.equal(undated.errorKey, 'chat.toolError.noDatedPages');
+  assert.match(undated.zeitraum_ignoriert, /nicht nach Zeitraum gefiltert/);
+  assert.equal(undated.zeitraum, undefined);
+  assert.ok(undated.chapters.flatMap(c => c.pages).length > 0);
+  const found = await call('search_passages', { pattern: 'Mara', zeitraum: '2005' }, BOOK);
+  assert.match(found.zeitraum_ignoriert, /nicht nach Zeitraum gefiltert/);
+  assert.deepEqual(found.results, (await call('search_passages', { pattern: 'Mara' }, BOOK)).results);
+  assert.ok(found.results.length > 0);
+  // Auch der frühe Ausstieg (Kapitel ohne Abschnitte) sagt, dass zeitraum nicht wirkte.
+  const embed = require('../../lib/embed');
+  const { isEnabled } = embed;
+  embed.isEnabled = () => true;
+  db.prepare("INSERT INTO chapters (chapter_id, book_id, chapter_name, position) VALUES (93019, ?, 'Leer', 9)").run(BOOK);
+  try {
+    const leer = await call('search_similar', { query: 'Mara', chapter_id: 93019, zeitraum: '2005' }, BOOK);
+    assert.equal(leer.count, 0);
+    assert.match(leer.zeitraum_ignoriert, /nicht nach Zeitraum gefiltert/);
+  } finally {
+    embed.isEnabled = isEnabled;
+    db.prepare('DELETE FROM chapters WHERE chapter_id = 93019').run();
+  }
 });
 
 test('search_passages: 0 Treffer einer Wortfolge → Hinweis, breiter zu suchen; Einzelwort ohne Hinweis', async () => {

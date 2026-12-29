@@ -56,6 +56,10 @@ function splitAnswerTail(text, finalTool) {
   return { text: text.slice(0, start).trimEnd(), input: _parseCall('final_answer', tail, finalTool || {}, 0).input };
 }
 
+// Ab dieser Länge ist Text neben einem Vorschlag die Antwort und kein Zwischenstand
+// (der ist auf 20 Wörter begrenzt: public/js/prompts/chat-round-note.js).
+const BESIDE_ANSWER_MIN_CHARS = 600;
+
 /**
  * Abschluss-Helfer des Loops: `consumeFinal(finalUse, iterNum)` wertet ein final_answer
  * aus (Antworttext vorher von Markup befreit), `proseFinal` einen Prosa-Abschluss.
@@ -65,8 +69,13 @@ function splitAnswerTail(text, finalTool) {
  * ist die Antwort. Ein anderes Werkzeug heisst: das Modell wollte weiterarbeiten, sein
  * Text ist Zwischenstand → Synthese. Im Synthese-Turn (`last`) gibt es keinen weiteren
  * Turn, dort bleibt der Text die Antwort.
+ *
+ * `besideFinal(toolUses, toolResults, text, iterNum)`: Runde nur aus gelungenen Sammel-
+ * Werkzeugen, daneben ausführlicher Text → der Text ist die Antwort (Ergebnis wie
+ * proseFinal), sonst null. Nur mit prep.answerBesideCollect. Ein abgelehnter Vorschlag
+ * führt in die nächste Runde: das Modell soll ihn korrigieren können.
  */
-function makeFinalizer({ tools, collectTools, runTools, consumeFinalAnswer, skipLog, logger }) {
+function makeFinalizer({ tools, collectTools, runTools, consumeFinalAnswer, skipLog, logger, answerBesideCollect = false }) {
   const finalTool = (tools || []).find(t => t?.name === 'final_answer');
 
   // Ausgeschriebene Aufrufe eines Textes: Sammel-Werkzeuge laufen, der Rest wird
@@ -101,7 +110,20 @@ function makeFinalizer({ tools, collectTools, runTools, consumeFinalAnswer, skip
     return { finalText: _proseFinal(text), stopReason: 'prose' };
   }
 
-  return { consumeFinal, proseFinal };
+  async function besideFinal(toolUses, toolResults, text, iterNum) {
+    if (!answerBesideCollect || text.length < BESIDE_ANSWER_MIN_CHARS) return null;
+    if (!toolUses.every(tu => collectTools.has(tu.name)) || toolResults.some(r => r.is_error)) return null;
+    // Ein ausgeschriebenes anderes Werkzeug heisst: das Modell arbeitet weiter. Vor
+    // proseFinal prüfen, das führte die ausgeschriebenen Vorschläge sonst schon aus.
+    const { calls } = extractLeakedCalls(text, tools);
+    if (calls.some(c => c.name !== 'final_answer' && !collectTools.has(c.name))) return null;
+    const done = await proseFinal(text, iterNum);
+    if (done.finalText == null) return null;
+    logger.info(`Antwort stand als Text neben ${toolUses.length} Vorschlag/Vorschlägen (${text.length} Zeichen) – übernommen, keine weitere Runde.`);
+    return done;
+  }
+
+  return { consumeFinal, proseFinal, besideFinal };
 }
 
 module.exports = { extractLeakedCalls, makeFinalizer };

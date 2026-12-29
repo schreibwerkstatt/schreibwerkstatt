@@ -23,7 +23,7 @@ const {
   toolHint,
   clampInt,
   zeitraumFilter,
-  assertScope,
+  assertScope, chapterNotInBookError,
   openIdeenHint,
 } = require('./shared');
 
@@ -105,8 +105,8 @@ async function tool_search_passages(input, ctx) {
     ftsUsed = true;
   }
 
-  const zf = zeitraumFilter(ctx, input.zeitraum);
-  if (zf?.error) return zf;
+  const zr = zeitraumFilter(ctx, input.zeitraum), zf = zr.filter;
+  if (zr.error) return zr;
   const pages = listPagesForPassageSearch(ctx.bookId, scope).filter(p => !zf || zf.pageIds.has(p.page_id));
 
   let orderedPages = pages;
@@ -187,7 +187,7 @@ async function tool_search_passages(input, ctx) {
     ...(ftsUsed ? { fts: true } : {}),
     ...(Number.isInteger(input.chapter_id) ? { chapter_id: input.chapter_id } : {}),
     ...(Number.isInteger(input.page_id)    ? { page_id:    input.page_id    } : {}),
-    ...(zf ? { zeitraum: `${zf.range.from}..${zf.range.to}`, pages_in_range: zf.pageIds.size } : {}),
+    ...zr.fields, ...(zf ? { pages_in_range: zf.pageIds.size } : {}),
     ...(zf && !zf.pageIds.size ? { hint: 'Kein datierter Abschnitt in diesem Zeitraum — das heisst nicht, dass nichts geschah, sondern dass es keinen Eintrag dazu gibt.' } : {}),
     // Am Trefferdeckel bricht der Scan ab: dahinter liegende Abschnitte sind
     // ungeprüft. Ohne das Signal hält das Modell die Liste für alle Fundstellen und
@@ -314,7 +314,7 @@ async function tool_get_chapter_text(input, ctx) {
   if (!Number.isInteger(chapterId)) return { error: 'chapter_id fehlt', errorKey: 'chat.toolError.missingParam', errorParams: { param: 'chapter_id' } };
   const outline = await contentStore.bookOutline(ctx.bookId);
   const chapter = outline.find(n => n.type === 'chapter' && n.id === chapterId);
-  if (!chapter) return { error: 'Kapitel nicht im aktuellen Buch.', errorKey: 'chat.toolError.chapterNotInBook' };
+  if (!chapter) return chapterNotInBookError(ctx, chapterId);
 
   const includeSub = input?.include_subchapters !== false;
   const subchapters = outline

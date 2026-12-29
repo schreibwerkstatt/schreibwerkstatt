@@ -287,6 +287,7 @@ const runBookChatJobAgent = makeAgenticChatJob({
       // propose_idee/propose_recherche sammeln nur: kein Runden-Deckel, laufen auch
       // neben final_answer und im Synthese-Turn.
       collectTools: ideenAllowed ? ['propose_idee', RECHERCHE_TOOL] : [RECHERCHE_TOOL],
+      answerBesideCollect: true,
       ctx: {
         ...toolCtx,
         jobSignal,

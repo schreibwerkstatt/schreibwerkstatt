@@ -78,6 +78,13 @@ test('sameLength: ändert die Textlänge nie', () => {
   assert.equal(applyDashes('Er ging -- weg - weit.', DE, { sameLength: true }), 'Er ging -- weg – weit.');
 });
 
+test('DOM: Code und Bilder trennen, statt beidseits Text zu verkleben', () => {
+  assert.deepEqual(dom('<p>der <code>ls</code> - er zeigt</p>', DE), ['<p>der <code>ls</code> – er zeigt</p>', 1]);
+  assert.deepEqual(dom('<p>She <code>ls</code> - gone</p>', US), ['<p>She <code>ls</code>—gone</p>', 1]);
+  assert.equal(dom('<p>wort -<code>ls</code> dann</p>', DE)[1], 0, 'kein Leerzeichen nach dem Strich');
+  assert.equal(dom('<ul><li>eins -<ul><li>zwei</li></ul> drei</li></ul>', DE)[1], 0, 'innerer Block ist Zeilengrenze');
+});
+
 test('DOM: über Inline-Tags, NBSP, je Block; Code und Nachrichten bleiben', () => {
   assert.deepEqual(dom('<p>ein <em>Wort</em> - und <b>noch</b> eins</p>', DE),
     ['<p>ein <em>Wort</em> – und <b>noch</b> eins</p>', 1]);

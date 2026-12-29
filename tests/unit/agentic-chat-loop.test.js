@@ -1377,6 +1377,36 @@ test('_roundAssistantTurn: vollständige Paare und programmatische Aufrufe bleib
   assert.deepEqual(interleaved.map(b => b.type), ['tool_use']);
 });
 
+// ── Fertige Antwort als Text neben einem Vorschlag (prep.answerBesideCollect) ──
+const LONG = 'Am besten passt der Schluss des Kapitels, weil dort der Entscheid fällt. '.repeat(12).trim();
+const besidePrep = { collectTools: ['side_effect'], answerBesideCollect: true };
+const beside = (over = {}) => res({ stopReason: 'tool_use', text: LONG, toolUses: [tu('side_effect', { v: 'idee' })], ...over });
+const later = () => res({ stopReason: 'tool_use', toolUses: [tu('final_answer', { antwort: 'nochmals' })] });
+
+test('Antwort neben Vorschlag: der Text ist die Antwort, keine zweite Runde', async () => {
+  const calls = mockCalls([beside(), later()]);
+  const out = await runJob(makeJob({ prep: besidePrep }), newSession());
+  assert.equal(out.content, LONG);
+  assert.equal(out.ci.stop, 'prose');
+  assert.deepEqual(out.ci.effects, ['idee']);
+  assert.equal(calls.length, 1);
+});
+
+test('Antwort neben Vorschlag: Zwischenstand, Lese-Werkzeug, Fehlschlag oder ohne opt-in → nächste Runde', async () => {
+  const cases = [
+    ['kurzer Text', beside({ text: 'Ich halte die Idee fest.' }), { prep: besidePrep }],
+    ['Lese-Werkzeug dabei', beside({ toolUses: [tu('side_effect', { v: 'x' }), tu('lookup')] }), { prep: besidePrep }],
+    ['Vorschlag abgelehnt', beside(), { prep: besidePrep, toolResult: () => ({ error: 'nein', errorKey: 'chat.toolError.invalidParam' }) }],
+    ['ohne opt-in', beside(), { prep: { collectTools: ['side_effect'] } }],
+  ];
+  for (const [label, first, over] of cases) {
+    const calls = mockCalls([first, later()]);
+    const out = await runJob(makeJob(over), newSession());
+    assert.equal(out.content, 'nochmals', label);
+    assert.equal(calls.length, 2, label);
+  }
+});
+
 // ── Werkzeug-Aufruf als Text statt als tool_use (./agentic-chat/leaked-calls.js) ──
 const LEAK_TOOLS = [
   { name: 'side_effect', input_schema: { type: 'object', properties: { v: { type: 'string' }, n: { type: 'integer' }, list: { type: 'array' } } } },
@@ -1438,6 +1468,15 @@ test('Markup eines nicht angebotenen Namens bleibt Text der Antwort', async () =
   assert.equal(out.content, text);
 });
 
+test('Text neben Vorschlag mit ausgeschriebenem Lese-Aufruf: nichts davon läuft, nächste Runde', async () => {
+  const text = `${LONG}\n${leak('side_effect', { v: 'geschrieben' })}\n${leak('lookup', { q: 'x' })}`;
+  const calls = mockCalls([beside({ text }), later()]);
+  const out = await runJob(makeJob({ prep: { ...leakPrep, answerBesideCollect: true } }), newSession());
+  assert.equal(out.content, 'nochmals');
+  assert.deepEqual(out.ci.effects, ['idee']);
+  assert.equal(calls.length, 2);
+});
+
 // Zweite Form: echtes final_answer, aber das Aufruf-Markup hängt im Feld `antwort`.
 const finalWith = (antwort, over = {}) => res({ stopReason: 'tool_use', toolUses: [tu('final_answer', { antwort, ...over })] });
 
@@ -1496,6 +1535,34 @@ test('Prosa nach Server-Suchen: Zwischenstände stehen im Verlauf statt in der A
   assert.equal(ci.stop, 'prose');
   assert.deepEqual(job.ctx().citedUrls, ['https://b.ch', 'https://a.ch']);
   assert.equal(ci.tool_rounds[0].note, 'Ich suche das Baujahr. Ich suche gezielter.');
+});
+
+test('Belege eines Zwischentexts gehören nicht zur späteren final_answer', async () => {
+  for (const prep of [{ collectTools: ['side_effect'] }, { collectTools: ['side_effect'], answerBesideCollect: true }]) {
+    mockCalls([
+      res({
+        stopReason: 'tool_use', text: 'Zwischenstand.', toolUses: [tu('side_effect', { v: 'x' })],
+        rawContentBlocks: _searchBlocks('https://a.ch'), textParts: [[_seg('Zwischenstand.', 'https://a.ch')]],
+      }),
+      res({ stopReason: 'tool_use', toolUses: [tu('final_answer', { antwort: 'Fertig.' })] }),
+    ]);
+    const job = makeJob({ prep });
+    assert.equal((await runJob(job, newSession())).content, 'Fertig.');
+    assert.deepEqual(job.ctx().citedUrls, []);
+  }
+});
+
+test('Belege eines unfertigen Textes gehören nicht zur Synthese', async () => {
+  mockCalls([
+    res({
+      text: 'x', rawContentBlocks: _searchBlocks('https://a.ch'),
+      textParts: [[_seg('Ich schaue nach.', 'https://a.ch'), _seg(`\n${leak('lookup', { q: 'x' })}`)]],
+    }),
+    res({ stopReason: 'tool_use', toolUses: [tu('final_answer', { antwort: 'Fertig.' })] }),
+  ]);
+  const job = makeJob({ prep: leakPrep });
+  assert.equal((await runJob(job, newSession())).content, 'Fertig.');
+  assert.deepEqual(job.ctx().citedUrls, []);
 });
 
 test('Prosa nach Server-Suchen: ein längerer Textteil vor der letzten Suche ist Antwort und bleibt', async () => {

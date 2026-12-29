@@ -1,0 +1,31 @@
+{
+  "version": "7.6.12",
+  "date": "2026-12-29",
+  "entries": [
+    {
+      "kind": "verbessert",
+      "de": "Lektorat: Übernimmst du einen Befund, verschwinden auch die sichtbaren doppelten Leerzeichen im selben Abschnitt. Du musst sie nicht mehr einzeln bestätigen. Gedichte und Chat-Nachrichten bleiben unverändert.",
+      "en": "Proofreading: when you accept a finding, visible double spaces in the same section disappear too. You no longer confirm them one by one. Poems and chat messages stay as they are."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Notebook-Editor: Der Knopf für Anführungszeichen und Gedankenstriche entfernt jetzt auch doppelte Leerzeichen im Abschnitt.",
+      "en": "Notebook editor: the button for quotation marks and dashes now also removes double spaces in the section."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buch-Chat: Steht die fertige Antwort schon neben einer vorgeschlagenen Idee, wird sie sofort gezeigt. Der Chat schreibt sie nicht mehr ein zweites Mal, das spart Zeit und Kosten.",
+      "en": "Book chat: if the finished answer already comes with a suggested idea, it is shown right away. The chat no longer writes it a second time, which saves time and cost."
+    },
+    {
+      "kind": "behoben",
+      "de": "Buch-, Recherche-, Plot- und Ideen-Chat: Die Suche im Buch brach manchmal ab, wenn der Chat ein Kapitel falsch zuordnete oder in einem Roman nach einem Zeitraum suchte. Er findet die Stellen jetzt trotzdem.",
+      "en": "Book, research, plot and ideas chat: searching the book sometimes failed when the chat mixed up a chapter or looked for a time period in a novel. It now finds the passages anyway."
+    },
+    {
+      "kind": "behoben",
+      "de": "Anführungszeichen und Gedankenstriche: Neben Code oder einem Bild im Satz ging beim Vereinheitlichen manchmal ein Leerzeichen verloren, oder das Schlusszeichen war falsch.",
+      "en": "Quotation marks and dashes: next to code or an image within a sentence, a space was sometimes lost when tidying up, or the closing mark was wrong."
+    }
+  ]
+}

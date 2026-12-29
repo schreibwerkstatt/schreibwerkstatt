@@ -5,7 +5,7 @@
 // __SHELL_BUILD: content hash over all listed assets → drives SHELL_CACHE.
 // __SHELL_MANIFEST: the coherent set precached atomically at SW install.
 // __VENDOR_SET: current vendor/ + fonts/ files — VENDOR_CACHE prune list.
-self.__SHELL_BUILD = "2213e173c2254917";
+self.__SHELL_BUILD = "7b4c3445cef48cf4";
 self.__SHELL_MANIFEST = [
   "/css/admin/admin-backup.css",
   "/css/admin/admin-home.css",
@@ -961,6 +961,7 @@ self.__SHELL_MANIFEST = [
   "/js/editor/shared/save-pipeline.js",
   "/js/editor/shared/shortcuts.js",
   "/js/editor/shared/soft-break.js",
+  "/js/editor/shared/space-normalize.js",
   "/js/editor/shared/synonym-text.js",
   "/js/editor/shared/text-find.js",
   "/js/editor/shared/text-locate.js",
@@ -1206,6 +1207,7 @@ self.__SHELL_MANIFEST = [
   "/js/shared/repetition-key.js",
   "/js/shared/repetition-stopwords.js",
   "/js/shared/sentence-split.js",
+  "/js/shared/space-rule.js",
   "/js/shared/stopwords-de.js",
   "/js/shared/stopwords-en.js",
   "/js/shared/style-analysis.js",

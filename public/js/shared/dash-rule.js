@@ -44,8 +44,10 @@ export function detectDashStyle(text, fallback) {
 // liefe das auf langen Leerzeichen-Läufen quadratisch.
 const RUN_RE = /-{1,3}/g;
 const _isSpace = (c) => c === ' ' || c === '\u00a0';
-const BEFORE = /[\p{L}\p{N}.,;:!?…%)\]»«"“”„’‘']/u;
-const AFTER = /[\p{L}\p{N}([…«»"“”„‚‘’']/u;
+// Platzhalter für Code, Bild oder leeres Element im Satz (dash-normalize.js).
+export const OBJECT_CHAR = '\ufffc';
+const BEFORE = /[\ufffc\p{L}\p{N}.,;:!?…%)\]»«"“”„’‘']/u;
+const AFTER = /[\ufffc\p{L}\p{N}([…«»"“”„‚‘’']/u;
 const WORD_END = /[\p{L}\p{N}'’-]+$/u;
 const WORD_START = /^[\p{L}\p{N}'’-]+/u;
 const UPPER = /^\p{Lu}/u;

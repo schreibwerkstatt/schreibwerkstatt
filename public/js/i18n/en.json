@@ -4324,7 +4324,7 @@
   "editor.toolbar.xrefFmtTitleShort": "3: Title",
   "editor.toolbar.xrefFmtTitleTip": "Number and title: “Chapter 3: The Metamorphosis”.",
   "editor.toolbar.hrTitle": "Insert horizontal rule",
-  "editor.toolbar.quotesTitle": "Normalize quotation marks and dashes",
+  "editor.toolbar.quotesTitle": "Normalize quotation marks, dashes and double spaces",
   "editor.toolbar.quotesDone": "{count} marks normalized",
   "editor.toolbar.quotesNone": "Already normalized",
   "editor.toolbar.undoTitle": "Undo",
