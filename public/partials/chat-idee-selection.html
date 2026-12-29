@@ -1,0 +1,39 @@
+<!-- Markierter Text einer Chat-Nachricht → Idee: Menü an der Markierung, danach die
+     Stelle im Buch. Eine Instanz für alle fünf Chats, eigenständige Komponente
+     (public/js/chat/chat-idee-selection.js). -->
+<div x-data="chatIdeeSelection()">
+  <template x-teleport="body">
+    <div class="context-menu chat-idee-menu" x-ref="chatIdeeMenu" role="menu"
+         x-show="menuOpen" x-cloak
+         :aria-label="$app.t('ideen.capture.action')"
+         :style="{ top: menuPos.top + 'px', left: menuPos.left + 'px' }"
+         @mousedown.prevent
+         @keydown.escape.window="dismissMenu()">
+      <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" @click="openPicker($event)">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#lightbulb"/></svg>
+        <span x-text="$app.t('ideen.capture.action')"></span>
+      </button>
+    </div>
+  </template>
+
+  <template x-teleport="body">
+    <div class="picker-popover chat-idee-picker" x-ref="chatIdeePicker" role="dialog"
+         x-show="picked !== null" x-cloak
+         :aria-label="$app.t('ideen.capture.action')"
+         :style="{ top: pickerPopoverPos.top + 'px', left: pickerPopoverPos.left + 'px' }"
+         @keydown.escape.window="cancelPicker()">
+      <div class="picker-popover__head">
+        <span class="picker-popover__title" x-text="$app.t('ideen.capture.action')"></span>
+        <span class="picker-popover__subject" x-text="picked?.text || ''"></span>
+      </div>
+
+      <div x-data="entityPicker({ entity: 'custom', placeholder: $app.t('ideenBoard.addLane'), items: () => laneOptions() })"
+           x-modelable="value" x-model="laneKey"></div>
+
+      <div class="picker-popover__actions">
+        <button type="button" class="btn-compact" @click="save()" :disabled="busy || !laneKey" x-text="$app.t('ideen.capture.action')"></button>
+        <button type="button" data-hotkey="cancel" class="btn-compact" @click="cancelPicker()" :disabled="busy" x-text="$app.t('ideen.cancel')"></button>
+      </div>
+    </div>
+  </template>
+</div>

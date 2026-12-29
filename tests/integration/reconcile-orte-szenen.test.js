@@ -1,5 +1,5 @@
 'use strict';
-// Reconcile-Netz fuer Orte (saveOrteToDb matchBy:'name') und Szenen
+// Reconcile-Netz fuer Orte (saveOrteToDb) und Szenen
 // (saveSzenenAndEvents): locations.id / figure_scenes.id bleiben ueber Re-Analysen
 // stabil, verschwundene Eintraege werden als stale=1 markiert statt geloescht — damit
 // FK-Refs (hier: research_item_links.location_id/scene_id) NICHT per CASCADE wegbrechen.
@@ -17,7 +17,7 @@ before(() => {
   ctx = bootstrap();
   db = require('../../db/connection').db;
   dbSchema = ctx.dbSchema;
-  ({ saveSzenenAndEvents } = require('../../routes/jobs/komplett/remap'));
+  ({ saveSzenenAndEvents } = require('../../routes/jobs/komplett/szenen-save'));
   ctx.dbSeed.setBook({ books: [{ id: BOOK, name: 'Reconcile-Test' }] });
 });
 after(() => ctx.cleanup());
@@ -41,14 +41,13 @@ const linkExists = (linkId) =>
 
 test('Ort: Re-Analyse mit neuer loc_id behaelt die DB-id und den Recherche-Link', () => {
   db.prepare('DELETE FROM locations WHERE book_id = ?').run(BOOK);
-  const opts = { matchBy: 'name', onMissing: 'stale' };
 
-  dbSchema.saveOrteToDb(BOOK, [{ id: 'ort_1', name: 'Burg Falkenstein' }], EMAIL, {}, {}, opts);
+  dbSchema.saveOrteToDb(BOOK, [{ id: 'ort_1', name: 'Burg Falkenstein' }], EMAIL, {}, {});
   const id1 = db.prepare('SELECT id FROM locations WHERE book_id = ? AND loc_id = ?').get(BOOK, 'ort_1').id;
   const linkId = linkResearch('location', 'location_id', id1);
 
   // AI regeneriert die loc_id (ort_1 → ort_3), gleicher Name → Match per Name.
-  dbSchema.saveOrteToDb(BOOK, [{ id: 'ort_3', name: 'Burg Falkenstein' }], EMAIL, {}, {}, opts);
+  dbSchema.saveOrteToDb(BOOK, [{ id: 'ort_3', name: 'Burg Falkenstein' }], EMAIL, {}, {});
   const row = db.prepare('SELECT id, loc_id, stale FROM locations WHERE book_id = ?').get(BOOK);
   assert.equal(row.id, id1, 'DB-id muss stabil bleiben');
   assert.equal(row.loc_id, 'ort_3', 'loc_id wird auf den frischen Lauf-Wert gebogen');
@@ -58,14 +57,13 @@ test('Ort: Re-Analyse mit neuer loc_id behaelt die DB-id und den Recherche-Link'
 
 test('Ort: verschwundener Ort wird stale=1 (nicht geloescht), Link bleibt; Wiederauftauchen revived', () => {
   db.prepare('DELETE FROM locations WHERE book_id = ?').run(BOOK);
-  const opts = { matchBy: 'name', onMissing: 'stale' };
 
-  dbSchema.saveOrteToDb(BOOK, [{ id: 'ort_1', name: 'Burg Falkenstein' }], EMAIL, {}, {}, opts);
+  dbSchema.saveOrteToDb(BOOK, [{ id: 'ort_1', name: 'Burg Falkenstein' }], EMAIL, {}, {});
   const id1 = db.prepare('SELECT id FROM locations WHERE book_id = ?').get(BOOK).id;
   const linkId = linkResearch('location', 'location_id', id1);
 
   // Naechster Lauf findet den Ort nicht mehr → stale, nicht geloescht.
-  dbSchema.saveOrteToDb(BOOK, [{ id: 'ort_1', name: 'Ganz anderer Ort' }], EMAIL, {}, {}, opts);
+  dbSchema.saveOrteToDb(BOOK, [{ id: 'ort_1', name: 'Ganz anderer Ort' }], EMAIL, {}, {});
   const stale = db.prepare('SELECT id, loc_id, stale FROM locations WHERE id = ?').get(id1);
   assert.ok(stale, 'Ort darf NICHT geloescht werden');
   assert.equal(stale.stale, 1);
@@ -73,7 +71,7 @@ test('Ort: verschwundener Ort wird stale=1 (nicht geloescht), Link bleibt; Wiede
   assert.ok(linkExists(linkId), 'Link bleibt trotz stale erhalten');
 
   // Wiederauftauchen → revived (gleiche id, stale=0).
-  dbSchema.saveOrteToDb(BOOK, [{ id: 'ort_9', name: 'Burg Falkenstein' }], EMAIL, {}, {}, opts);
+  dbSchema.saveOrteToDb(BOOK, [{ id: 'ort_9', name: 'Burg Falkenstein' }], EMAIL, {}, {});
   const revived = db.prepare('SELECT id, stale FROM locations WHERE id = ?').get(id1);
   assert.equal(revived.stale, 0, 'wiederaufgetauchter Ort wird revived');
 });
@@ -125,18 +123,17 @@ test('Ausgefallenes Kapitel: Ort und Szene, die nur dort stehen, bleiben aktiv',
   const k1 = chId('Kapitel Eins'), k2 = chId('Kapitel Zwei');
   const chMap = { 'Kapitel Eins': k1, 'Kapitel Zwei': k2 };
   const idMaps = { chNameToId: chMap, pageNameToIdByChapter: {} };
-  const opts = { matchBy: 'name', onMissing: 'stale' };
   const scene = (titel, kapitel) => ({ kapitel, seite: null, titel, wertung: null, kommentar: null, fig_ids: [], ort_ids: [], sort_order: 0 });
 
   dbSchema.saveOrteToDb(BOOK, [
     { id: 'ort_1', name: 'Burg', kapitel: ['Kapitel Eins'] },
     { id: 'ort_2', name: 'Hafen', kapitel: ['Kapitel Zwei'] },
-  ], EMAIL, chMap, {}, opts);
+  ], EMAIL, chMap, {});
   saveSzenenAndEvents(BOOK, EMAIL, [scene('Ankunft', 'Kapitel Eins'), scene('Abfahrt', 'Kapitel Zwei')], [], {}, idMaps, log, null);
 
   // Lauf, in dem Kapitel Zwei ausgefallen ist: weder Hafen noch Abfahrt geliefert.
   const keepChapterIds = new Set([k2]);
-  dbSchema.saveOrteToDb(BOOK, [{ id: 'ort_1', name: 'Burg', kapitel: ['Kapitel Eins'] }], EMAIL, chMap, {}, { ...opts, keepChapterIds });
+  dbSchema.saveOrteToDb(BOOK, [{ id: 'ort_1', name: 'Burg', kapitel: ['Kapitel Eins'] }], EMAIL, chMap, {}, { keepChapterIds });
   saveSzenenAndEvents(BOOK, EMAIL, [scene('Ankunft', 'Kapitel Eins')], [], {}, idMaps, log, null, { keepChapterIds });
 
   const hafen = db.prepare("SELECT stale, loc_id FROM locations WHERE book_id = ? AND name = 'Hafen'").get(BOOK);
@@ -146,7 +143,7 @@ test('Ausgefallenes Kapitel: Ort und Szene, die nur dort stehen, bleiben aktiv',
     'Szene im ausgefallenen Kapitel bleibt aktiv');
 
   // Ohne Ausfall gilt wieder: verschwunden → stale.
-  dbSchema.saveOrteToDb(BOOK, [{ id: 'ort_1', name: 'Burg', kapitel: ['Kapitel Eins'] }], EMAIL, chMap, {}, opts);
+  dbSchema.saveOrteToDb(BOOK, [{ id: 'ort_1', name: 'Burg', kapitel: ['Kapitel Eins'] }], EMAIL, chMap, {});
   assert.equal(db.prepare("SELECT stale FROM locations WHERE book_id = ? AND name = 'Hafen'").get(BOOK).stale, 1);
 });
 
@@ -160,8 +157,7 @@ test('Ort: doppeltes Kapitel im kapitel-Array bricht die Transaktion nicht (hoeh
   ).run(BOOK, 'Kapitel Eins');
   const orte = [{ id: 'ort_1', name: 'Burg Falkenstein',
     kapitel: ['Kapitel Eins', { name: 'Kapitel Eins', haeufigkeit: 3 }] }];
-  assert.doesNotThrow(() => dbSchema.saveOrteToDb(BOOK, orte, EMAIL, { 'Kapitel Eins': chapId }, {},
-    { matchBy: 'name', onMissing: 'stale' }));
+  assert.doesNotThrow(() => dbSchema.saveOrteToDb(BOOK, orte, EMAIL, { 'Kapitel Eins': chapId }, {}));
   const rows = db.prepare(`SELECT lc.haeufigkeit FROM location_chapters lc
     JOIN locations l ON l.id = lc.location_id WHERE l.book_id = ?`).all(BOOK);
   assert.equal(rows.length, 1);
@@ -176,7 +172,7 @@ test('Szene: Within-Run-Dedup behaelt die Ort-Links der aufgegangenen Szene', ()
     `INSERT INTO chapters (book_id, chapter_name, updated_at) VALUES (?, ?, '2026-01-01T00:00:00.000Z')`
   ).run(BOOK, 'Kapitel Eins');
   dbSchema.saveOrteToDb(BOOK, [{ id: 'ort_1', name: 'Bahnhof Olten' }, { id: 'ort_2', name: 'Buffet' }],
-    EMAIL, {}, {}, { matchBy: 'name', onMissing: 'stale' });
+    EMAIL, {}, {});
   const locIdToDbId = Object.fromEntries(db.prepare('SELECT loc_id, id FROM locations WHERE book_id = ?')
     .all(BOOK).map(r => [r.loc_id, r.id]));
   const idMaps = { chNameToId: { 'Kapitel Eins': chapId }, pageNameToIdByChapter: {} };
@@ -195,7 +191,7 @@ test('Szene: Within-Run-Dedup behaelt die Ort-Links der aufgegangenen Szene', ()
 });
 
 test('Kontinuitaet: Befunde des Attribut-Detektors (_source attr) sind von der Zitat-Belegpruefung ausgenommen', () => {
-  const { saveKontinuitaetResult } = require('../../routes/jobs/komplett/remap');
+  const { saveKontinuitaetResult } = require('../../routes/jobs/komplett/pruefung/kontinuitaet-save');
   const pageContents = [{ id: 1, title: 'S1', chapter: 'Kapitel Eins', chapter_id: null,
     text: 'Anna wurde im Jahr 1952 geboren und zog nach Olten.' }];
   const probleme = [

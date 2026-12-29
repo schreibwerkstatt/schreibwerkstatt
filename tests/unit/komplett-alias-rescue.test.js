@@ -7,13 +7,14 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { karte } = require('./_helpers/namens-karte');
 
 const { useTmpDb } = require('./_helpers/tmp-db');
 useTmpDb('komplett-alias-rescue');
 require('../../db/migrations');
 
 const { applyAliasClusters } = require('../../routes/jobs/komplett/figuren-merge');
-const { resolveRemapNames, resolveRemapOrtNames } = require('../../routes/jobs/komplett/job-shared');
+const { resolveRemapNames, resolveRemapOrtNames } = require('../../routes/jobs/komplett/namen-rescue');
 
 function captureLog() {
   const warns = [];
@@ -66,8 +67,7 @@ const rescueInput = () => ({
   chapterSzenen: [{ kapitel: 'K1', szenen: [{ figuren_namen: ['Annchen'] }] }],
   chapterAssignments: [],
   figuren: [{ id: 'fig_1', name: 'Anna Weber' }],
-  figNameToId: { 'Anna Weber': 'fig_1' },
-  figNameToIdLower: { 'anna weber': 'fig_1' },
+  figNamen: karte({ 'Anna Weber': 'fig_1' }),
 });
 
 test('resolveRemapNames: fehlendes zuordnungen-Array wird als Fehler gemeldet (non-fatal)', async () => {
@@ -77,7 +77,7 @@ test('resolveRemapNames: fehlendes zuordnungen-Array wird als Fehler gemeldet (n
   assert.equal(added, 0);
   assert.equal(warns.length, 1);
   assert.match(warns[0], /nameResolutionMissing/);
-  assert.equal(input.figNameToIdLower.annchen, undefined);
+  assert.equal(input.figNamen.finde('Annchen'), null);
 });
 
 test('resolveRemapNames: gültige Zuordnung wird als Alias eingespeist', async () => {
@@ -86,7 +86,7 @@ test('resolveRemapNames: gültige Zuordnung wird als Alias eingespeist', async (
   const added = await resolveRemapNames(ctx, input);
   assert.equal(added, 1);
   assert.equal(warns.length, 0);
-  assert.equal(input.figNameToIdLower.annchen, 'fig_1');
+  assert.equal(input.figNamen.finde('Annchen'), 'fig_1');
 });
 
 test('resolveRemapOrtNames: umbenannter Ort aus Szenen wird dem Katalog zugeordnet', async () => {
@@ -109,14 +109,13 @@ test('resolveRemapOrtNames: umbenannter Ort aus Szenen wird dem Katalog zugeordn
       { orte_namen: ['Rumpel-Restaurant', 'Strassenstrich', 'Frohheim'] },
     ] }],
     orte: [{ id: 'ort_1', name: 'Rumpel' }, { id: 'ort_2', name: 'Frohheim' }],
-    ortNameToId: { Rumpel: 'ort_1', Frohheim: 'ort_2' },
-    ortNameToIdLower: { rumpel: 'ort_1', frohheim: 'ort_2' },
+    ortNamen: karte({ Rumpel: 'ort_1', Frohheim: 'ort_2' }),
   };
   const added = await resolveRemapOrtNames(ctx, input);
   assert.equal(added, 1);
   assert.equal(seen.kind, 'ort');
   assert.deepEqual(seen.sys, ['ort'], 'Orte-System-Prompt');
   assert.deepEqual(seen.unknown, ['Rumpel-Restaurant', 'Strassenstrich'], 'nur unauflösbare Namen');
-  assert.equal(input.ortNameToIdLower['rumpel-restaurant'], 'ort_1');
-  assert.equal(input.ortNameToIdLower.strassenstrich, undefined);
+  assert.equal(input.ortNamen.finde('Rumpel-Restaurant'), 'ort_1');
+  assert.equal(input.ortNamen.finde('Strassenstrich'), null);
 });

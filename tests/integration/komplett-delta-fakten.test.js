@@ -12,7 +12,7 @@ let ctx, M;
 test.before(() => {
   ctx = bootstrap();
   M = {
-    ...require('../../routes/jobs/komplett/delta-save'),
+    ...require('../../routes/jobs/komplett/delta/save'),
     ...require('../../routes/jobs/komplett/textstand'),
     ...require('../../db/komplett-delta-bestand'),
     ...require('../../db/world-facts'),

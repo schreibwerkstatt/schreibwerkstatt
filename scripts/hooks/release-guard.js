@@ -6,9 +6,11 @@
 // Commit und Tag des Release-Laufs ([.claude/commands/release.md]). Solange
 // einer offen ist, blockt der Hook in DIESEM Repo:
 //   • git push auf main — enthält der Push den Release-Commit, ginge er vor
-//     dem grünen Test raus; enthält er ihn nicht, überholt ein Fremd-Commit den
-//     Release und dessen Push wird abgewiesen. Der Release selbst taggt vor dem
-//     Push, ist dann also nicht mehr offen.
+//     den lokalen Prüfungen raus; enthält er ihn nicht, überholt ein Fremd-Commit
+//     den Release und dessen Push wird abgewiesen. Der Release-Lauf selbst
+//     committet und pusht in EINEM Befehl (beim Prüfen ist noch nichts offen);
+//     muss er nach einem abgewiesenen Push nachfassen, trägt der Aufruf
+//     `RELEASE_LAUF=1` davor — frei sind damit nur push und pull --rebase.
 //   • git rebase / git pull --rebase — schreibt den getesteten Commit um; der
 //     neue SHA ist ungetestet und nicht taggbar.
 //   • git reset auf einen Stand, der den Release-Commit nicht enthält.
@@ -69,7 +71,7 @@ function gitCalls(command, startDir) {
     if (cOpt) callDir = path.resolve(dir, unquote(cOpt[1]));
     // Quotierte Argumente bleiben ein Token: eine Message mit «--amend» ist kein Flag.
     const args = (m[3].match(/'[^']*'|"(?:[^"\\]|\\.)*"|\S+/g) || []).map(unquote);
-    calls.push({ dir: callDir, sub: m[2], args });
+    calls.push({ dir: callDir, sub: m[2], args, releaseRun: /^(?:\w+=\S*\s+)*RELEASE_LAUF=1\s/.test(part) });
   }
   return calls;
 }
@@ -119,6 +121,7 @@ function pushesMain(args) {
 function checkCall(call, open, root) {
   const { sub, args } = call;
   const shown = `git ${sub} ${args.join(' ')}`.trim();
+  if (call.releaseRun && (sub === 'pull' || (sub === 'push' && !args.some((a) => /^(-f$|--force|\+)/.test(a))))) return null;
   if (sub === 'push') {
     if (pushesMain(args)) return `\`${shown}\` schiebt main, während der Release offen ist.`;
     return null;
@@ -167,7 +170,7 @@ function decide(command, cwd, root = REPO_ROOT) {
     if (reason) {
       const list = open.map((r) => `${r.sha.slice(0, 8)} release: v${r.ver}`).join(', ');
       return `${reason}\nOffener Release (noch ohne Tag): ${list}.\n`
-        + 'Bis /release getaggt und gepusht hat, gehört dieser Commit dem Release-Lauf. '
+        + 'Bis /release ihn gepusht hat, gehört dieser Commit dem Release-Lauf. '
         + 'Eigene Änderungen lokal auf ihm committen — sie gehen danach mit dem nächsten Push raus. '
         + 'Ist der Release-Lauf rot/abgebrochen: nachbessern und /release erneut starten (setzt über Schritt 2 auf). '
         + 'Bewusst übergehen darf das nur der User selbst im Terminal.';

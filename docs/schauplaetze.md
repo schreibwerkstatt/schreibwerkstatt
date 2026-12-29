@@ -10,7 +10,7 @@ Die Extraktion (`ORTE_RULES` in [schema-strings.js](../public/js/prompts/komplet
 
 | Weg | Code | Was er schreibt |
 |---|---|---|
-| Komplettanalyse | [db/locations-write.js](../db/locations-write.js)#`saveOrteToDb` (`matchBy:'name'`, `onMissing:'stale'`, `preserveExistingCoords`), danach [db/location-parents.js](../db/location-parents.js)#`applyAnalysisParents` | Name/Typ/Beschreibung/Stimmung/Land, Kapitel (`location_chapters`), Figuren (`location_figures`), erste Erwähnung, `ki_name`, Elternort (`parent_id`, `ki_parent_id`) |
+| Komplettanalyse | [db/locations-write.js](../db/locations-write.js)#`saveOrteToDb` (Abgleich über den Namen, Verschwundene werden `stale`, Koordinaten bleiben), danach [db/location-parents.js](../db/location-parents.js)#`applyAnalysisParents` | Name/Typ/Beschreibung/Stimmung/Land, Kapitel (`location_chapters`), Figuren (`location_figures`), erste Erwähnung, `ki_name`, Elternort (`parent_id`, `ki_parent_id`) |
 | Autor | [db/locations-edit.js](../db/locations-edit.js) über `POST /locations/:book_id`, `PATCH /locations/:book_id/:id`, `POST …/:id/restore-analysis`, `DELETE …/:id` | Stammdaten, `parent_id`, Feld-Schutz |
 
 Ein Full-Replace des Katalogs aus dem Client gibt es nicht. **Why:** der Reconcile hängt am ganzen Array (Match, stale-Markierung, Koordinaten-Heuristik); ein Client, der eine veraltete Liste zurückschreibt, verlöre nebenläufige Änderungen. Jeder Edit adressiert genau einen Ort über seine öffentliche `loc_id`; Koordinaten laufen über den eigenen Patch `PATCH …/coords`.
@@ -23,7 +23,7 @@ Ein Full-Replace des Katalogs aus dem Client gibt es nicht. **Why:** der Reconci
 - **`manually_created = 1`** (`POST`): die Analyse hat den Ort nie gefunden, also markiert sie ihn auch nie «nicht mehr im Text». Er wird nur aus dem `ort_N`-Namespace geparkt (`loc_id = 'man_<id>'`) und reiht sich hinter die Analyse-Orte (`sort_order` ab n). Findet ein späterer Lauf ihn doch, wird er zugeordnet statt dupliziert und ist ab da ein Analyse-Ort (`manually_created = 0`: kann verwaisen, nur dann löschbar); seine Stammdaten bleiben über den Feld-Schutz beim Autor.
 - **Aliasse `location_aliases`** ([db/location-aliases.js](../db/location-aliases.js)): beim Zusammenführen werden Name, `ki_name` und Aliasse der Quelle Aliasse des Ziels. `planOrteMatch` gibt sie als bestätigte Paare in den Abgleich (ein echter Name eines anderen Bestandsorts schlägt den Alias, Katalog-Anker und Judge schlagen beide); liefert ein Lauf Name und Alias zugleich, faltet `foldIncomingAliases` beide vorher zu einem Eintrag.
 - **`parent_id`** setzt die Analyse, solange `parent` nicht geschützt ist (siehe «Hierarchie»).
-- **Koordinaten** (`preserveExistingCoords`): stammen zuerst vom **zugeordneten** Bestands-Eintrag, erst dann vom Namens-Lookup. Der Abgleich verbindet auch Schreibvarianten; ein Lookup über den neuen Namen verlöre dort die Pins. Den Geocode-Resolve-Cache behält die Analyse ebenfalls — der Abgleich hat «derselbe Ort» entschieden. Eine Umbenennung durch den **Autor** nullt den Cache dagegen (neues Toponym), die Koordinaten bleiben.
+- **Koordinaten**: die Analyse liefert keine, sie stammen zuerst vom **zugeordneten** Bestands-Eintrag, erst dann vom Namens-Lookup. Der Abgleich verbindet auch Schreibvarianten; ein Lookup über den neuen Namen verlöre dort die Pins. Den Geocode-Resolve-Cache behält die Analyse ebenfalls — der Abgleich hat «derselbe Ort» entschieden. Eine Umbenennung durch den **Autor** nullt den Cache dagegen (neues Toponym), die Koordinaten bleiben.
 
 ## Häufigkeit je Kapitel
 

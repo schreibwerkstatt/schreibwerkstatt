@@ -6,7 +6,7 @@
 // Handler `safedel` statt des eingebauten `delnode`), die Rückfrage über den
 // echten appConfirm-Dialog und der Undo-Stapel über die Edit-Events von jsMind —
 // nichts davon existiert in einem Fixture-Harness.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook, deleteDraftFigure } = require('./_helpers/app');
 
 const CARD = '.card--werkstatt';

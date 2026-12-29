@@ -23,7 +23,7 @@
 //      Leerzeile; ¶ einer Listenzeile mit Umbruch und Unterliste steht an deren
 //      eigener letzter Zeile.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const {
   EDIT_SEL, enterNotebookEdit, seedCaret: seed, selectRange: range, paste, readHtml, expectNoStyle, caretTag,
 } = require('./_helpers/notebook');

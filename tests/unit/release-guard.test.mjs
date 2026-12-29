@@ -82,6 +82,19 @@ test('amend nur auf dem Release-Commit selbst blockiert', () => {
   assert.equal(decide('git commit -q -m "Hook blockt --amend auf ihn" -- a.txt', r.repo, r.repo), null, 'Message erwähnt --amend');
 });
 
+test('Release-Lauf: Commit und Push in einem Befehl, Nachfassen nur mit RELEASE_LAUF=1', () => {
+  const r = setup();
+  const d = (cmd) => decide(cmd, r.repo, r.repo);
+  assert.equal(d('RELEASE_LAUF=1 git push origin HEAD'), null);
+  assert.equal(d('RELEASE_LAUF=1 git pull --rebase origin main'), null);
+  assert.ok(d('RELEASE_LAUF=1 git push --force origin main'), 'kein Force-Push');
+  assert.ok(d(`RELEASE_LAUF=1 git reset --hard ${r.base}`), 'kein Reset');
+  assert.ok(d('RELEASE_LAUF=1 git push origin v1 && git push origin main'), 'gilt nur für den eigenen Aufruf');
+  assert.ok(d('git push origin HEAD'));
+  sh(r.repo, 'push', '-q', 'origin', 'main');
+  assert.equal(d('git commit -q -m "release: v1.0.2" && git push origin HEAD'), null, 'beim Prüfen ist nichts offen');
+});
+
 test('nach dem Tag ist der Release nicht mehr offen: Release-Push frei', () => {
   const r = setup();
   sh(r.repo, 'tag', '-a', 'v1.0.1', r.release, '-m', 'v1.0.1');

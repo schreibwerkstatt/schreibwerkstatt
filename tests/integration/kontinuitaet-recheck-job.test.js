@@ -1,5 +1,5 @@
 'use strict';
-// Integration: Nachprüf-Job der Kontinuität (routes/jobs/komplett/job-recheck.js).
+// Integration: Nachprüf-Job der Kontinuität (routes/jobs/komplett/pruefung/job-recheck.js).
 // Befunde, die dieselben Abschnitte brauchen, teilen sich einen Aufruf — der Buchtext
 // ist fast der ganze Preis. Geprüft wird, dass dabei kein Urteil beim falschen Befund
 // landet und ein fehlendes Urteil nicht als geprüft durchgeht.
@@ -51,7 +51,7 @@ test.beforeEach(() => {
 
 async function run(ids) {
   const shared = require('../../routes/jobs/shared');
-  const { runKontinuitaetRecheckJob } = require('../../routes/jobs/komplett/job-recheck');
+  const { runKontinuitaetRecheckJob } = require('../../routes/jobs/komplett/pruefung/job-recheck');
   const jobId = shared.createJob('kontinuitaet-recheck', B, U, 'job.label.kontinuitaetRecheck');
   shared.enqueueJob(jobId, () => runKontinuitaetRecheckJob(jobId, B, 'Buch', U, ids));
   return waitForJob(shared, jobId);

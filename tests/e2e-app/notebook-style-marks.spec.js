@@ -58,6 +58,17 @@ test.describe('Notebook — Stilmarkierungen', () => {
     expect(await readHtml(page)).toBe(html.replace('nichts.</p>', 'nichts. Ende.</p>'));
   });
 
+  test('Marken in direkter Rede ausblenden: Füllwort und Wiederholung nur noch im Erzähltext', async ({ page }) => {
+    await enterNotebookEdit(page);
+    await seedCaret(page, '<p>«Das ist <em>eigentlich</em> klar. Der Garten, ein Garten eben», sagte sie.</p><p>Es war wirklich still.</p>', 'p', 'end');
+    await arm(page);
+    await expect.poll(() => hlTexts(page, 'style-filler')).toEqual(expect.arrayContaining(['eigentlich', 'wirklich']));
+    expect(await hlTexts(page, 'style-repeat')).toEqual(['Garten', 'Garten']);
+    await arm(page, { skipDialog: true });
+    await expect.poll(() => hlTexts(page, 'style-filler')).toEqual(['wirklich']);
+    expect(await hlTexts(page, 'style-repeat')).toEqual([]);
+  });
+
   test('Tippen über die Neuberechnung: kein Caret-Sprung, Text bleibt zusammenhängend', async ({ page }) => {
     await enterNotebookEdit(page);
     await seedCaret(page, `<p>Er war wirklich müde.</p><p id="z">${LONG}</p>`, '#z', 'end');

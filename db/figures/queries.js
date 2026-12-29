@@ -470,6 +470,6 @@ module.exports = {
   rebuildFigureAppearances,
   getChapterFigureRelations,
   getFigureWithDetails,
-  // Re-Export für die Komplettanalyse (job-erzaehlprofil.js); Quelle lib/json-col.js.
+  // Re-Export für die Komplettanalyse (pruefung/job-erzaehlprofil.js); Quelle lib/json-col.js.
   parseJsonArray,
 };

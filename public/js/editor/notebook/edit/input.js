@@ -1,7 +1,7 @@
 // Teil von notebookEditMethods (siehe Facade edit.js).
 import { editorHost, handleEditorCopy, handleEditorCut, handleEditorPaste, stripLektoratMarks } from './_shared.js';
 import { countInHtml, replaceInHtmlRich, richSkipReason } from '../../../utils.js';
-import { normalizeQuotesInHtml } from '../../shared/quote-normalize/walk.js';
+import { normalizeTypoInHtml } from '../../shared/quote-normalize/api.js';
 import { deleteRangeClean } from '../line-merge.js';
 import { dropEmptyInline } from '../split-html.js';
 import { TABLE_SEL, markTablesAtomic } from '../../../table/table-html.js';
@@ -89,13 +89,13 @@ export const inputMethods = {
   // Dieselben Guards wie der Server-Pfad (chat.js), gegen die Save-Normalform
   // (`stripLektoratMarks`): 0 Treffer → 'notFound', >1 → 'ambiguous', No-Op von
   // `replaceInHtmlRich` → `richSkipReason` (Ersatz darf *kursiv*/**fett** und eine
-  // Absatzteilung tragen). `quoteStyle` (optional, Stil des Buchs): danach die
-  // Anführungszeichen ziehen wie der Server-Pfad (`_loadApplyAndSave`) — sonst
+  // Absatzteilung tragen). `typoStyle` (optional, Stil des Buchs): danach die
+  // Anführungszeichen und Gedankenstriche ziehen wie der Server-Pfad (`_loadApplyAndSave`) — sonst
   // blieben gerade `"` der KI im Text. Eingehängt blockweise über
   // `_mountAcceptedHtml` (Caret, Scroll und Fokus bleiben). Notebook-only: im Fokusmodus
   // löst `_getEditEl` auf den Fokus-Container auf — dort wird nichts angefasst.
   // Liefert { ok: true } oder { ok: false, reason }.
-  _applyTextReplacement(original, replacement, { quoteStyle = null } = {}) {
+  _applyTextReplacement(original, replacement, { typoStyle = null } = {}) {
     const app = editorHost();
     if (!app?.editMode) return { ok: false, reason: 'notEditing' };
     if (app.focusActive) return { ok: false, reason: 'focus' };
@@ -107,7 +107,7 @@ export const inputMethods = {
     if (n > 1) return { ok: false, reason: 'ambiguous' };
     let next = replaceInHtmlRich(html, original, replacement);
     if (next === html) return { ok: false, reason: richSkipReason(html, original, replacement) };
-    if (quoteStyle) next = normalizeQuotesInHtml(next, quoteStyle);
+    if (typoStyle) next = normalizeTypoInHtml(next, typoStyle);
     // Vorher-Stand als eigenen Undo-Schritt einfrieren (offene Tipp-Serie
     // inklusive), sonst fasste der Debounce Tippen + Übernahme zusammen.
     this._historyPushNow?.();
@@ -125,7 +125,7 @@ export const inputMethods = {
   // Schreiben entsteht so leicht ein zweites Vorkommen vor der gemeinten Stelle.
   // Alle Befunde zusammen sind EIN Undo-Schritt. Notebook-only. Liefert
   // { applied, skipped } oder { applied: [], skipped: [], reason }.
-  _applyLektoratInEditor(fehler, { quoteStyle = null } = {}) {
+  _applyLektoratInEditor(fehler, { typoStyle = null } = {}) {
     const app = editorHost();
     if (!app?.editMode) return { applied: [], skipped: [], reason: 'notEditing' };
     if (app.focusActive) return { applied: [], skipped: [], reason: 'focus' };
@@ -135,7 +135,7 @@ export const inputMethods = {
     const skipped = [];
     let next = app._applyCorrections(html, fehler, skipped, { checkAmbiguous: true });
     if (next === html) return { applied: [], skipped };
-    if (quoteStyle) next = normalizeQuotesInHtml(next, quoteStyle);
+    if (typoStyle) next = normalizeTypoInHtml(next, typoStyle);
     this._historyPushNow?.();
     this._mountAcceptedHtml(el, html, next);
     this._markEditDirty();

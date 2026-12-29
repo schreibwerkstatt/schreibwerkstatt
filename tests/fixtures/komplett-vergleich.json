@@ -1,0 +1,1661 @@
+{
+ "Multi-Pass, zweiter Lauf mit ausgefallenem Kapitel": {
+  "erster": {
+   "ergebnis": {
+    "figCount": 8,
+    "orteCount": 4,
+    "songsCount": 1,
+    "szenenCount": 7,
+    "warnings": []
+   },
+   "calls": [
+    "beziehungen",
+    "cluster",
+    "figuren",
+    "figuren+beziehungen",
+    "figuren+orte+songs+fakten+szenen+assignments",
+    "figuren+orte+songs+fakten+szenen+assignments",
+    "figuren+orte+songs+fakten+szenen+assignments",
+    "figuren+orte+songs+fakten+szenen+assignments",
+    "figuren+orte+songs+fakten+szenen+assignments",
+    "figuren+orte+songs+fakten+szenen+assignments",
+    "gruppen",
+    "orte",
+    "songs",
+    "zuordnungen"
+   ]
+  },
+  "katalog1": {
+   "figure_appearances": [
+    "figure_id=1 | chapter_id=900 | haeufigkeit=2",
+    "figure_id=1 | chapter_id=901 | haeufigkeit=2",
+    "figure_id=1 | chapter_id=902 | haeufigkeit=2",
+    "figure_id=2 | chapter_id=900 | haeufigkeit=1",
+    "figure_id=2 | chapter_id=901 | haeufigkeit=1",
+    "figure_id=2 | chapter_id=902 | haeufigkeit=1",
+    "figure_id=3 | chapter_id=900 | haeufigkeit=1",
+    "figure_id=3 | chapter_id=901 | haeufigkeit=1",
+    "figure_id=3 | chapter_id=902 | haeufigkeit=1",
+    "figure_id=4 | chapter_id=901 | haeufigkeit=1",
+    "figure_id=5 | chapter_id=901 | haeufigkeit=1",
+    "figure_id=6 | chapter_id=902 | haeufigkeit=1",
+    "figure_id=7 | chapter_id=900 | haeufigkeit=2",
+    "figure_id=7 | chapter_id=901 | haeufigkeit=2",
+    "figure_id=7 | chapter_id=902 | haeufigkeit=2",
+    "figure_id=8 | chapter_id=900 | haeufigkeit=1",
+    "figure_id=8 | chapter_id=901 | haeufigkeit=1",
+    "figure_id=8 | chapter_id=902 | haeufigkeit=1"
+   ],
+   "figure_events": [
+    "id=1 | figure_id=1 | datum=1990 | datum_label=1990 | datum_year=1990 | ereignis=Ereignis 1 Ankunft | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=0 | chapter_id=900 | page_id=9000 | datum_unsicher=0",
+    "id=2 | figure_id=1 | datum=1991 | datum_label=1991 | datum_year=1991 | ereignis=Ereignis 2 Ankunft | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=1 | chapter_id=900 | page_id=9000 | datum_unsicher=0",
+    "id=3 | figure_id=1 | datum=1993 | datum_label=1993 | datum_year=1993 | ereignis=Ereignis 1 Im Tal | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=2 | chapter_id=901 | page_id=9010 | datum_unsicher=0",
+    "id=4 | figure_id=1 | datum=1994 | datum_label=1994 | datum_year=1994 | ereignis=Ereignis 2 Im Tal | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=3 | chapter_id=901 | page_id=9010 | datum_unsicher=0",
+    "id=5 | figure_id=1 | datum=1996 | datum_label=1996 | datum_year=1996 | ereignis=Ereignis 1 Abschied | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=4 | chapter_id=902 | page_id=9020 | datum_unsicher=0",
+    "id=6 | figure_id=1 | datum=1997 | datum_label=1997 | datum_year=1997 | ereignis=Ereignis 2 Abschied | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=5 | chapter_id=902 | page_id=9020 | datum_unsicher=0",
+    "id=7 | figure_id=8 | datum=1950 | datum_label=1950 | datum_year=1950 | ereignis=Geburt | typ=persoenlich | subtyp=geburt | manually_edited=0 | sort_order=0 | chapter_id=900 | datum_unsicher=0"
+   ],
+   "figure_relations": [
+    "id=1 | book_id=9 | from_fig_id=1 | to_fig_id=2 | typ=freund | beschreibung=reist mit Bert Koch | user_email=tester@test.dev | machtverhaltnis=2 | origin=ki",
+    "id=2 | book_id=9 | from_fig_id=1 | to_fig_id=3 | typ=andere | beschreibung=hört Lina zu | user_email=tester@test.dev | origin=ki"
+   ],
+   "figure_scenes": [
+    "id=1 | book_id=9 | user_email=tester@test.dev | titel=Weg durch das Dorf Ankunft | wertung=mittel | kommentar=ruhig | sort_order=0 | chapter_id=900 | page_id=9000 | stale=0",
+    "id=2 | book_id=9 | user_email=tester@test.dev | titel=Lied im Gasthof Ankunft | wertung=stark | kommentar=dicht | sort_order=1 | chapter_id=900 | stale=0",
+    "id=3 | book_id=9 | user_email=tester@test.dev | titel=Weg durch das Dorf Im Tal | wertung=mittel | kommentar=ruhig | sort_order=2 | chapter_id=901 | page_id=9010 | stale=0",
+    "id=4 | book_id=9 | user_email=tester@test.dev | titel=Post am Mittag | wertung=schwach | sort_order=3 | chapter_id=901 | page_id=9010 | stale=0",
+    "id=5 | book_id=9 | user_email=tester@test.dev | titel=Lied im Gasthof Im Tal | wertung=stark | kommentar=dicht | sort_order=4 | chapter_id=901 | stale=0",
+    "id=6 | book_id=9 | user_email=tester@test.dev | titel=Weg durch das Dorf Abschied | wertung=mittel | kommentar=ruhig | sort_order=5 | chapter_id=902 | page_id=9020 | stale=0",
+    "id=7 | book_id=9 | user_email=tester@test.dev | titel=Lied im Gasthof Abschied | wertung=stark | kommentar=dicht | sort_order=6 | chapter_id=902 | stale=0"
+   ],
+   "figure_tags": [
+    "figure_id=1 | tag=still",
+    "figure_id=2 | tag=still",
+    "figure_id=3 | tag=still",
+    "figure_id=4 | tag=still",
+    "figure_id=5 | tag=still",
+    "figure_id=6 | tag=still"
+   ],
+   "figures": [
+    "id=1 | book_id=9 | fig_id=fig_1 | name=Anna Berg | kurzname=Anna | typ=protagonist | beschreibung=Anna Berg im Dorf | sort_order=0 | user_email=tester@test.dev | sozialschicht=gehobenes_buergertum | praesenz=zentral | schluesselzitate=[\"Ich habe nie gelogen\"] | stale=0 | manually_edited=0 | ki_name=Anna Berg | ist_erzaehler=1 | verstorben=0",
+    "id=2 | book_id=9 | fig_id=fig_2 | name=Bert Koch | typ=nebenfigur | beschreibung=Bert Koch im Dorf | sort_order=1 | user_email=tester@test.dev | sozialschicht=mittelschicht | praesenz=regelmaessig | stale=0 | manually_edited=0 | ki_name=Bert Koch | ist_erzaehler=0 | verstorben=0",
+    "id=3 | book_id=9 | fig_id=fig_3 | name=Lina | typ=nebenfigur | beschreibung=Lina im Dorf | sort_order=2 | user_email=tester@test.dev | sozialschicht=mittelschicht | praesenz=regelmaessig | stale=0 | manually_edited=0 | ki_name=Lina | ist_erzaehler=0 | verstorben=0",
+    "id=4 | book_id=9 | fig_id=fig_11 | name=Herr Tobler | typ=nebenfigur | beschreibung=Herr Tobler im Dorf | sort_order=3 | user_email=tester@test.dev | sozialschicht=mittelschicht | praesenz=regelmaessig | stale=0 | manually_edited=0 | ki_name=Herr Tobler | ist_erzaehler=0 | verstorben=0",
+    "id=5 | book_id=9 | fig_id=fig_7 | name=Postbote Senn | typ=nebenfigur | beschreibung=Postbote Senn im Dorf | sort_order=4 | user_email=tester@test.dev | sozialschicht=mittelschicht | praesenz=regelmaessig | stale=0 | manually_edited=0 | ki_name=Postbote Senn | ist_erzaehler=0 | verstorben=0",
+    "id=6 | book_id=9 | fig_id=fig_8 | name=Doktor Frey | typ=nebenfigur | beschreibung=Doktor Frey im Dorf | sort_order=5 | user_email=tester@test.dev | sozialschicht=mittelschicht | praesenz=regelmaessig | stale=0 | manually_edited=0 | ki_name=Doktor Frey | ist_erzaehler=0 | verstorben=0",
+    "id=7 | book_id=9 | fig_id=fig_9 | name=Wirtin | typ=andere | sort_order=6 | user_email=tester@test.dev | sozialschicht=andere | stale=0 | manually_edited=0 | ki_name=Wirtin | ist_erzaehler=0 | verstorben=0",
+    "id=8 | book_id=9 | fig_id=fig_10 | name=Der Doktor | typ=andere | sort_order=7 | user_email=tester@test.dev | sozialschicht=andere | stale=0 | manually_edited=0 | ki_name=Der Doktor | ist_erzaehler=0 | verstorben=0"
+   ],
+   "komplett_page_state": [
+    "page_id=9000 | user_email=tester@test.dev",
+    "page_id=9001 | user_email=tester@test.dev",
+    "page_id=9010 | user_email=tester@test.dev",
+    "page_id=9011 | user_email=tester@test.dev",
+    "page_id=9020 | user_email=tester@test.dev",
+    "page_id=9021 | user_email=tester@test.dev"
+   ],
+   "location_chapters": [
+    "location_id=1 | chapter_id=900 | haeufigkeit=5",
+    "location_id=1 | chapter_id=901 | haeufigkeit=3",
+    "location_id=1 | chapter_id=902 | haeufigkeit=2",
+    "location_id=2 | chapter_id=900 | haeufigkeit=2",
+    "location_id=2 | chapter_id=901 | haeufigkeit=1",
+    "location_id=2 | chapter_id=902 | haeufigkeit=1",
+    "location_id=3 | chapter_id=901 | haeufigkeit=1",
+    "location_id=4 | chapter_id=902 | haeufigkeit=1"
+   ],
+   "location_figures": [
+    "location_id=1 | figure_id=1",
+    "location_id=1 | figure_id=2",
+    "location_id=2 | figure_id=3",
+    "location_id=4 | figure_id=4"
+   ],
+   "locations": [
+    "id=1 | book_id=9 | loc_id=ort_1 | name=Oberau | typ=stadt | beschreibung=Ort Oberau | sort_order=0 | user_email=tester@test.dev | stale=0 | manually_edited=0 | manually_created=0 | ki_name=Oberau | ki_typ=stadt | ki_beschreibung=Ort Oberau",
+    "id=2 | book_id=9 | loc_id=ort_2 | name=Gasthof zur Krone | typ=gebaeude | beschreibung=Ort Gasthof zur Krone | sort_order=1 | user_email=tester@test.dev | stale=0 | manually_edited=0 | manually_created=0 | ki_name=Gasthof zur Krone | ki_typ=gebaeude | ki_beschreibung=Ort Gasthof zur Krone",
+    "id=3 | book_id=9 | loc_id=ort_3 | name=Mühle | typ=gebaeude | beschreibung=Ort Mühle | sort_order=2 | user_email=tester@test.dev | stale=0 | parent_id=1 | manually_edited=0 | manually_created=0 | ki_name=Mühle | ki_typ=gebaeude | ki_beschreibung=Ort Mühle | ki_parent_id=1",
+    "id=4 | book_id=9 | loc_id=ort_4 | name=Bahnhof | typ=gebaeude | beschreibung=Ort Bahnhof | sort_order=3 | user_email=tester@test.dev | stale=0 | manually_edited=0 | manually_created=0 | ki_name=Bahnhof | ki_typ=gebaeude | ki_beschreibung=Ort Bahnhof"
+   ],
+   "page_figure_mentions": [
+    "page_id=9000 | figure_id=1 | count=232 | first_offset=0",
+    "page_id=9000 | figure_id=2 | count=116 | first_offset=19",
+    "page_id=9000 | figure_id=3 | count=116 | first_offset=61",
+    "page_id=9000 | figure_id=4 | count=116 | first_offset=89",
+    "page_id=9000 | figure_id=6 | count=116 | first_offset=162",
+    "page_id=9001 | figure_id=1 | count=232 | first_offset=0",
+    "page_id=9001 | figure_id=2 | count=116 | first_offset=19",
+    "page_id=9001 | figure_id=3 | count=116 | first_offset=61",
+    "page_id=9001 | figure_id=4 | count=116 | first_offset=89",
+    "page_id=9001 | figure_id=6 | count=116 | first_offset=162",
+    "page_id=9010 | figure_id=1 | count=232 | first_offset=0",
+    "page_id=9010 | figure_id=2 | count=116 | first_offset=19",
+    "page_id=9010 | figure_id=3 | count=116 | first_offset=61",
+    "page_id=9010 | figure_id=4 | count=116 | first_offset=89",
+    "page_id=9010 | figure_id=6 | count=116 | first_offset=162",
+    "page_id=9011 | figure_id=1 | count=232 | first_offset=0",
+    "page_id=9011 | figure_id=2 | count=116 | first_offset=19",
+    "page_id=9011 | figure_id=3 | count=116 | first_offset=61",
+    "page_id=9011 | figure_id=4 | count=116 | first_offset=89",
+    "page_id=9011 | figure_id=6 | count=116 | first_offset=162",
+    "page_id=9020 | figure_id=1 | count=232 | first_offset=0",
+    "page_id=9020 | figure_id=2 | count=116 | first_offset=19",
+    "page_id=9020 | figure_id=3 | count=116 | first_offset=61",
+    "page_id=9020 | figure_id=4 | count=116 | first_offset=89",
+    "page_id=9020 | figure_id=6 | count=116 | first_offset=162",
+    "page_id=9021 | figure_id=1 | count=232 | first_offset=0",
+    "page_id=9021 | figure_id=2 | count=116 | first_offset=19",
+    "page_id=9021 | figure_id=3 | count=116 | first_offset=61",
+    "page_id=9021 | figure_id=4 | count=116 | first_offset=89",
+    "page_id=9021 | figure_id=6 | count=116 | first_offset=162"
+   ],
+   "page_location_mentions": [
+    "page_id=9000 | location_id=1 | count=116",
+    "page_id=9000 | location_id=4 | count=116",
+    "page_id=9001 | location_id=1 | count=116",
+    "page_id=9001 | location_id=4 | count=116",
+    "page_id=9010 | location_id=1 | count=116",
+    "page_id=9010 | location_id=4 | count=116",
+    "page_id=9011 | location_id=1 | count=116",
+    "page_id=9011 | location_id=4 | count=116",
+    "page_id=9020 | location_id=1 | count=116",
+    "page_id=9020 | location_id=4 | count=116",
+    "page_id=9021 | location_id=1 | count=116",
+    "page_id=9021 | location_id=4 | count=116"
+   ],
+   "scene_figures": [
+    "scene_id=1 | figure_id=1",
+    "scene_id=1 | figure_id=2",
+    "scene_id=1 | figure_id=7",
+    "scene_id=2 | figure_id=3",
+    "scene_id=2 | figure_id=7",
+    "scene_id=2 | figure_id=8",
+    "scene_id=3 | figure_id=1",
+    "scene_id=3 | figure_id=2",
+    "scene_id=3 | figure_id=7",
+    "scene_id=4 | figure_id=5",
+    "scene_id=5 | figure_id=3",
+    "scene_id=5 | figure_id=7",
+    "scene_id=5 | figure_id=8",
+    "scene_id=6 | figure_id=1",
+    "scene_id=6 | figure_id=2",
+    "scene_id=6 | figure_id=7",
+    "scene_id=7 | figure_id=3",
+    "scene_id=7 | figure_id=7",
+    "scene_id=7 | figure_id=8"
+   ],
+   "scene_locations": [
+    "scene_id=1 | location_id=1",
+    "scene_id=2 | location_id=1",
+    "scene_id=2 | location_id=2",
+    "scene_id=3 | location_id=1",
+    "scene_id=4 | location_id=1",
+    "scene_id=5 | location_id=1",
+    "scene_id=5 | location_id=2",
+    "scene_id=6 | location_id=1",
+    "scene_id=7 | location_id=1",
+    "scene_id=7 | location_id=2",
+    "scene_id=7 | location_id=4"
+   ],
+   "song_chapters": [
+    "song_id=1 | chapter_id=900 | haeufigkeit=2"
+   ],
+   "song_figures": [
+    "song_id=1 | figure_id=3"
+   ],
+   "songs": [
+    "id=1 | book_id=9 | song_uid=song_1 | titel=Abendlied | interpret=Lina | sort_order=0 | user_email=tester@test.dev"
+   ],
+   "world_fact_chapters": [
+    "fact_id=1 | chapter_id=900 | manual=0",
+    "fact_id=2 | chapter_id=900 | manual=0",
+    "fact_id=2 | chapter_id=901 | manual=0",
+    "fact_id=2 | chapter_id=902 | manual=0",
+    "fact_id=3 | chapter_id=901 | manual=0",
+    "fact_id=4 | chapter_id=901 | manual=0",
+    "fact_id=5 | chapter_id=902 | manual=0"
+   ],
+   "world_fact_pages": [
+    "fact_id=1 | page_id=9000",
+    "fact_id=3 | page_id=9010",
+    "fact_id=4 | page_id=9010",
+    "fact_id=5 | page_id=9020"
+   ],
+   "world_facts": [
+    "id=1 | book_id=9 | kategorie=sonstiges | subjekt=Oberau | fakt=In Ankunft liegt Nebel | seite_label=Morgen | sort_order=0 | user_email=tester@test.dev | manually_edited=0",
+    "id=2 | book_id=9 | kategorie=regel | subjekt=Krone | fakt=Der Gasthof schliesst um zehn | sort_order=1 | user_email=tester@test.dev | manually_edited=0",
+    "id=3 | book_id=9 | kategorie=sonstiges | subjekt=Oberau | fakt=In Im Tal liegt Nebel | seite_label=Morgen | sort_order=2 | user_email=tester@test.dev | manually_edited=0",
+    "id=4 | book_id=9 | kategorie=technik | subjekt=Mühle | fakt=Das Rad steht still | seite_label=Morgen | sort_order=3 | user_email=tester@test.dev | manually_edited=0",
+    "id=5 | book_id=9 | kategorie=sonstiges | subjekt=Oberau | fakt=In Abschied liegt Nebel | seite_label=Morgen | sort_order=4 | user_email=tester@test.dev | manually_edited=0"
+   ],
+   "world_facts_scan": [
+    "id=1 | book_id=9 | user_email=tester@test.dev"
+   ],
+   "zeitstrahl_event_chapters": [
+    "id=1 | event_id=1 | chapter_id=900 | sort_order=0",
+    "id=2 | event_id=2 | chapter_id=900 | sort_order=0",
+    "id=3 | event_id=3 | chapter_id=901 | sort_order=0",
+    "id=4 | event_id=4 | chapter_id=901 | sort_order=0",
+    "id=5 | event_id=5 | chapter_id=902 | sort_order=0",
+    "id=6 | event_id=6 | chapter_id=902 | sort_order=0"
+   ],
+   "zeitstrahl_event_figures": [
+    "id=1 | event_id=1 | figure_id=8 | figur_name=Der Doktor | sort_order=0",
+    "id=2 | event_id=1 | figure_id=1 | figur_name=Anna Berg | sort_order=1",
+    "id=3 | event_id=2 | figure_id=1 | figur_name=Anna Berg | sort_order=0",
+    "id=4 | event_id=3 | figure_id=1 | figur_name=Anna Berg | sort_order=0",
+    "id=5 | event_id=4 | figure_id=1 | figur_name=Anna Berg | sort_order=0",
+    "id=6 | event_id=5 | figure_id=1 | figur_name=Anna Berg | sort_order=0",
+    "id=7 | event_id=6 | figure_id=1 | figur_name=Anna Berg | sort_order=0"
+   ],
+   "zeitstrahl_event_pages": [
+    "id=1 | event_id=1 | page_id=9000 | sort_order=0",
+    "id=2 | event_id=2 | page_id=9000 | sort_order=0",
+    "id=3 | event_id=3 | page_id=9010 | sort_order=0",
+    "id=4 | event_id=4 | page_id=9010 | sort_order=0",
+    "id=5 | event_id=5 | page_id=9020 | sort_order=0",
+    "id=6 | event_id=6 | page_id=9020 | sort_order=0"
+   ],
+   "zeitstrahl_events": [
+    "id=1 | book_id=9 | user_email=tester@test.dev | datum=1950 | datum_label=1950 | datum_year=1950 | ereignis=Zusammengelegt | typ=persoenlich | subtyp=geburt | bedeutung=x | manually_edited=0 | sort_order=0 | datum_unsicher=0",
+    "id=2 | book_id=9 | user_email=tester@test.dev | datum=1991 | datum_label=1991 | datum_year=1991 | ereignis=Ereignis 2 Ankunft | typ=persoenlich | subtyp=wendepunkt | bedeutung=gross | manually_edited=0 | sort_order=1 | datum_unsicher=0",
+    "id=3 | book_id=9 | user_email=tester@test.dev | datum=1993 | datum_label=1993 | datum_year=1993 | ereignis=Ereignis 1 Im Tal | typ=persoenlich | subtyp=wendepunkt | bedeutung=gross | manually_edited=0 | sort_order=2 | datum_unsicher=0",
+    "id=4 | book_id=9 | user_email=tester@test.dev | datum=1994 | datum_label=1994 | datum_year=1994 | ereignis=Ereignis 2 Im Tal | typ=persoenlich | subtyp=wendepunkt | bedeutung=gross | manually_edited=0 | sort_order=3 | datum_unsicher=0",
+    "id=5 | book_id=9 | user_email=tester@test.dev | datum=1996 | datum_label=1996 | datum_year=1996 | ereignis=Ereignis 1 Abschied | typ=persoenlich | subtyp=wendepunkt | bedeutung=gross | manually_edited=0 | sort_order=4 | datum_unsicher=0",
+    "id=6 | book_id=9 | user_email=tester@test.dev | datum=1997 | datum_label=1997 | datum_year=1997 | ereignis=Ereignis 2 Abschied | typ=persoenlich | subtyp=wendepunkt | bedeutung=gross | manually_edited=0 | sort_order=5 | datum_unsicher=0"
+   ]
+  },
+  "zweiter": {
+   "ergebnis": {
+    "figCount": 8,
+    "orteCount": 4,
+    "songsCount": 1,
+    "szenenCount": 5,
+    "warnings": [
+     {
+      "key": "job.warn.chunksTruncated",
+      "params": {
+       "count": 1,
+       "chapters": "Im Tal"
+      }
+     },
+     {
+      "key": "job.warn.orteKonsolidierungDegraded"
+     }
+    ]
+   },
+   "calls": [
+    "beziehungen",
+    "cluster",
+    "figuren",
+    "figuren+beziehungen",
+    "figuren+orte+songs+fakten+szenen+assignments",
+    "figuren+orte+songs+fakten+szenen+assignments",
+    "figuren+orte+songs+fakten+szenen+assignments",
+    "figuren+orte+songs+fakten+szenen+assignments",
+    "figuren+orte+songs+fakten+szenen+assignments",
+    "gruppen",
+    "orte",
+    "songs",
+    "zuordnungen"
+   ]
+  },
+  "katalog2": {
+   "figure_appearances": [
+    "figure_id=1 | chapter_id=900 | haeufigkeit=2",
+    "figure_id=1 | chapter_id=901 | haeufigkeit=2",
+    "figure_id=1 | chapter_id=902 | haeufigkeit=2",
+    "figure_id=2 | chapter_id=900 | haeufigkeit=1",
+    "figure_id=2 | chapter_id=901 | haeufigkeit=1",
+    "figure_id=2 | chapter_id=902 | haeufigkeit=1",
+    "figure_id=3 | chapter_id=900 | haeufigkeit=1",
+    "figure_id=3 | chapter_id=901 | haeufigkeit=1",
+    "figure_id=3 | chapter_id=902 | haeufigkeit=1",
+    "figure_id=4 | chapter_id=901 | haeufigkeit=1",
+    "figure_id=5 | chapter_id=901 | haeufigkeit=1",
+    "figure_id=6 | chapter_id=902 | haeufigkeit=1",
+    "figure_id=7 | chapter_id=900 | haeufigkeit=2",
+    "figure_id=7 | chapter_id=901 | haeufigkeit=2",
+    "figure_id=7 | chapter_id=902 | haeufigkeit=2",
+    "figure_id=8 | chapter_id=900 | haeufigkeit=1",
+    "figure_id=8 | chapter_id=901 | haeufigkeit=1",
+    "figure_id=8 | chapter_id=902 | haeufigkeit=1"
+   ],
+   "figure_events": [
+    "id=8 | figure_id=1 | datum=1990 | datum_label=1990 | datum_year=1990 | ereignis=Ereignis 1 Ankunft | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=0 | chapter_id=900 | page_id=9000 | datum_unsicher=0",
+    "id=9 | figure_id=1 | datum=1991 | datum_label=1991 | datum_year=1991 | ereignis=Ereignis 2 Ankunft | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=1 | chapter_id=900 | page_id=9000 | datum_unsicher=0",
+    "id=10 | figure_id=1 | datum=1996 | datum_label=1996 | datum_year=1996 | ereignis=Ereignis 1 Abschied | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=2 | chapter_id=902 | page_id=9020 | datum_unsicher=0",
+    "id=11 | figure_id=1 | datum=1997 | datum_label=1997 | datum_year=1997 | ereignis=Ereignis 2 Abschied | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=3 | chapter_id=902 | page_id=9020 | datum_unsicher=0",
+    "id=12 | figure_id=8 | datum=1950 | datum_label=1950 | datum_year=1950 | ereignis=Geburt | typ=persoenlich | subtyp=geburt | manually_edited=0 | sort_order=0 | chapter_id=900 | datum_unsicher=0"
+   ],
+   "figure_relations": [
+    "id=3 | book_id=9 | from_fig_id=1 | to_fig_id=2 | typ=freund | beschreibung=reist mit Bert Koch | user_email=tester@test.dev | machtverhaltnis=2 | origin=ki",
+    "id=4 | book_id=9 | from_fig_id=1 | to_fig_id=3 | typ=andere | beschreibung=hört Lina zu | user_email=tester@test.dev | origin=ki"
+   ],
+   "figure_scenes": [
+    "id=1 | book_id=9 | user_email=tester@test.dev | titel=Weg durch das Dorf Ankunft | wertung=mittel | kommentar=ruhig | sort_order=0 | chapter_id=900 | page_id=9000 | stale=0",
+    "id=2 | book_id=9 | user_email=tester@test.dev | titel=Lied im Gasthof Ankunft | wertung=stark | kommentar=dicht | sort_order=1 | chapter_id=900 | stale=0",
+    "id=3 | book_id=9 | user_email=tester@test.dev | titel=Weg durch das Dorf Im Tal | wertung=mittel | kommentar=ruhig | sort_order=2 | chapter_id=901 | page_id=9010 | stale=0",
+    "id=4 | book_id=9 | user_email=tester@test.dev | titel=Post am Mittag | wertung=schwach | sort_order=2 | chapter_id=901 | page_id=9010 | stale=0",
+    "id=5 | book_id=9 | user_email=tester@test.dev | titel=Lied im Gasthof Im Tal | wertung=stark | kommentar=dicht | sort_order=4 | chapter_id=901 | stale=0",
+    "id=6 | book_id=9 | user_email=tester@test.dev | titel=Weg durch das Dorf Abschied | wertung=mittel | kommentar=ruhig | sort_order=3 | chapter_id=902 | page_id=9020 | stale=0",
+    "id=7 | book_id=9 | user_email=tester@test.dev | titel=Lied im Gasthof Abschied | wertung=stark | kommentar=dicht | sort_order=4 | chapter_id=902 | stale=0"
+   ],
+   "figure_tags": [
+    "figure_id=1 | tag=still",
+    "figure_id=2 | tag=still",
+    "figure_id=3 | tag=still",
+    "figure_id=4 | tag=still",
+    "figure_id=5 | tag=still",
+    "figure_id=6 | tag=still"
+   ],
+   "figures": [
+    "id=1 | book_id=9 | fig_id=fig_1 | name=Anna Berg | kurzname=Anna | typ=protagonist | beschreibung=Anna Berg im Dorf | sort_order=0 | user_email=tester@test.dev | sozialschicht=gehobenes_buergertum | praesenz=zentral | schluesselzitate=[\"Ich habe nie gelogen\"] | stale=0 | manually_edited=0 | ki_name=Anna Berg | ist_erzaehler=1 | verstorben=0",
+    "id=2 | book_id=9 | fig_id=fig_2 | name=Bert Koch | typ=nebenfigur | beschreibung=Bert Koch im Dorf | sort_order=1 | user_email=tester@test.dev | sozialschicht=mittelschicht | praesenz=regelmaessig | stale=0 | manually_edited=0 | ki_name=Bert Koch | ist_erzaehler=0 | verstorben=0",
+    "id=3 | book_id=9 | fig_id=fig_3 | name=Lina | typ=nebenfigur | beschreibung=Lina im Dorf | sort_order=2 | user_email=tester@test.dev | sozialschicht=mittelschicht | praesenz=regelmaessig | stale=0 | manually_edited=0 | ki_name=Lina | ist_erzaehler=0 | verstorben=0",
+    "id=4 | book_id=9 | fig_id=fig_11 | name=Herr Tobler | typ=nebenfigur | beschreibung=Herr Tobler im Dorf | sort_order=3 | user_email=tester@test.dev | sozialschicht=mittelschicht | praesenz=regelmaessig | stale=0 | manually_edited=0 | ki_name=Herr Tobler | ist_erzaehler=0 | verstorben=0",
+    "id=5 | book_id=9 | fig_id=fig_7 | name=Postbote Senn | typ=nebenfigur | beschreibung=Postbote Senn im Dorf | sort_order=4 | user_email=tester@test.dev | sozialschicht=mittelschicht | praesenz=regelmaessig | stale=0 | manually_edited=0 | ki_name=Postbote Senn | ist_erzaehler=0 | verstorben=0",
+    "id=6 | book_id=9 | fig_id=fig_8 | name=Doktor Frey | typ=nebenfigur | beschreibung=Doktor Frey im Dorf | sort_order=5 | user_email=tester@test.dev | sozialschicht=mittelschicht | praesenz=regelmaessig | stale=0 | manually_edited=0 | ki_name=Doktor Frey | ist_erzaehler=0 | verstorben=0",
+    "id=7 | book_id=9 | fig_id=fig_9 | name=Wirtin | typ=andere | sort_order=6 | user_email=tester@test.dev | sozialschicht=andere | stale=0 | manually_edited=0 | ki_name=Wirtin | ist_erzaehler=0 | verstorben=0",
+    "id=8 | book_id=9 | fig_id=fig_10 | name=Der Doktor | typ=andere | sort_order=7 | user_email=tester@test.dev | sozialschicht=andere | stale=0 | manually_edited=0 | ki_name=Der Doktor | ist_erzaehler=0 | verstorben=0"
+   ],
+   "komplett_page_state": [
+    "page_id=9000 | user_email=tester@test.dev",
+    "page_id=9001 | user_email=tester@test.dev",
+    "page_id=9010 | user_email=tester@test.dev",
+    "page_id=9011 | user_email=tester@test.dev",
+    "page_id=9020 | user_email=tester@test.dev",
+    "page_id=9021 | user_email=tester@test.dev"
+   ],
+   "location_chapters": [
+    "location_id=1 | chapter_id=900 | haeufigkeit=2",
+    "location_id=1 | chapter_id=901 | haeufigkeit=3",
+    "location_id=1 | chapter_id=902 | haeufigkeit=2",
+    "location_id=2 | chapter_id=900 | haeufigkeit=1",
+    "location_id=2 | chapter_id=901 | haeufigkeit=1",
+    "location_id=2 | chapter_id=902 | haeufigkeit=1",
+    "location_id=3 | chapter_id=901 | haeufigkeit=1",
+    "location_id=4 | chapter_id=902 | haeufigkeit=1"
+   ],
+   "location_figures": [
+    "location_id=1 | figure_id=1",
+    "location_id=1 | figure_id=2",
+    "location_id=2 | figure_id=3",
+    "location_id=4 | figure_id=4"
+   ],
+   "locations": [
+    "id=1 | book_id=9 | loc_id=ort_1 | name=Oberau | typ=stadt | beschreibung=Ort Oberau | sort_order=0 | user_email=tester@test.dev | stale=0 | manually_edited=0 | manually_created=0 | ki_name=Oberau | ki_typ=stadt | ki_beschreibung=Ort Oberau",
+    "id=2 | book_id=9 | loc_id=ort_2 | name=Gasthof Krone | typ=gebaeude | beschreibung=Ort Gasthof Krone | sort_order=1 | user_email=tester@test.dev | stale=0 | parent_id=1 | manually_edited=0 | manually_created=0 | ki_name=Gasthof Krone | ki_typ=gebaeude | ki_beschreibung=Ort Gasthof Krone | ki_parent_id=1",
+    "id=3 | book_id=9 | loc_id=ort_3 | name=Mühle | typ=gebaeude | beschreibung=Ort Mühle | sort_order=2 | user_email=tester@test.dev | stale=0 | parent_id=1 | manually_edited=0 | manually_created=0 | ki_name=Mühle | ki_typ=gebaeude | ki_beschreibung=Ort Mühle | ki_parent_id=1",
+    "id=4 | book_id=9 | loc_id=ort_4 | name=Bahnhof | typ=gebaeude | beschreibung=Ort Bahnhof | sort_order=3 | user_email=tester@test.dev | stale=0 | manually_edited=0 | manually_created=0 | ki_name=Bahnhof | ki_typ=gebaeude | ki_beschreibung=Ort Bahnhof"
+   ],
+   "page_figure_mentions": [
+    "page_id=9000 | figure_id=1 | count=232 | first_offset=0",
+    "page_id=9000 | figure_id=2 | count=116 | first_offset=19",
+    "page_id=9000 | figure_id=3 | count=116 | first_offset=61",
+    "page_id=9000 | figure_id=4 | count=116 | first_offset=89",
+    "page_id=9000 | figure_id=6 | count=116 | first_offset=162",
+    "page_id=9001 | figure_id=1 | count=232 | first_offset=0",
+    "page_id=9001 | figure_id=2 | count=116 | first_offset=19",
+    "page_id=9001 | figure_id=3 | count=116 | first_offset=61",
+    "page_id=9001 | figure_id=4 | count=116 | first_offset=89",
+    "page_id=9001 | figure_id=6 | count=116 | first_offset=162",
+    "page_id=9010 | figure_id=1 | count=232 | first_offset=0",
+    "page_id=9010 | figure_id=2 | count=116 | first_offset=19",
+    "page_id=9010 | figure_id=3 | count=116 | first_offset=61",
+    "page_id=9010 | figure_id=4 | count=116 | first_offset=89",
+    "page_id=9010 | figure_id=6 | count=116 | first_offset=162",
+    "page_id=9011 | figure_id=1 | count=232 | first_offset=0",
+    "page_id=9011 | figure_id=2 | count=116 | first_offset=19",
+    "page_id=9011 | figure_id=3 | count=116 | first_offset=61",
+    "page_id=9011 | figure_id=4 | count=116 | first_offset=89",
+    "page_id=9011 | figure_id=6 | count=116 | first_offset=162",
+    "page_id=9020 | figure_id=1 | count=232 | first_offset=0",
+    "page_id=9020 | figure_id=2 | count=116 | first_offset=19",
+    "page_id=9020 | figure_id=3 | count=116 | first_offset=61",
+    "page_id=9020 | figure_id=4 | count=116 | first_offset=89",
+    "page_id=9020 | figure_id=6 | count=116 | first_offset=162",
+    "page_id=9021 | figure_id=1 | count=232 | first_offset=0",
+    "page_id=9021 | figure_id=2 | count=116 | first_offset=19",
+    "page_id=9021 | figure_id=3 | count=116 | first_offset=61",
+    "page_id=9021 | figure_id=4 | count=116 | first_offset=89",
+    "page_id=9021 | figure_id=6 | count=116 | first_offset=162"
+   ],
+   "page_location_mentions": [
+    "page_id=9000 | location_id=1 | count=116",
+    "page_id=9000 | location_id=2 | count=116",
+    "page_id=9000 | location_id=4 | count=116",
+    "page_id=9001 | location_id=1 | count=116",
+    "page_id=9001 | location_id=2 | count=116",
+    "page_id=9001 | location_id=4 | count=116",
+    "page_id=9010 | location_id=1 | count=116",
+    "page_id=9010 | location_id=2 | count=116",
+    "page_id=9010 | location_id=4 | count=116",
+    "page_id=9011 | location_id=1 | count=116",
+    "page_id=9011 | location_id=2 | count=116",
+    "page_id=9011 | location_id=4 | count=116",
+    "page_id=9020 | location_id=1 | count=116",
+    "page_id=9020 | location_id=2 | count=116",
+    "page_id=9020 | location_id=4 | count=116",
+    "page_id=9021 | location_id=1 | count=116",
+    "page_id=9021 | location_id=2 | count=116",
+    "page_id=9021 | location_id=4 | count=116"
+   ],
+   "scene_figures": [
+    "scene_id=1 | figure_id=1",
+    "scene_id=1 | figure_id=2",
+    "scene_id=1 | figure_id=7",
+    "scene_id=2 | figure_id=3",
+    "scene_id=2 | figure_id=7",
+    "scene_id=2 | figure_id=8",
+    "scene_id=3 | figure_id=1",
+    "scene_id=3 | figure_id=2",
+    "scene_id=3 | figure_id=7",
+    "scene_id=4 | figure_id=5",
+    "scene_id=5 | figure_id=3",
+    "scene_id=5 | figure_id=7",
+    "scene_id=5 | figure_id=8",
+    "scene_id=6 | figure_id=1",
+    "scene_id=6 | figure_id=2",
+    "scene_id=6 | figure_id=7",
+    "scene_id=7 | figure_id=3",
+    "scene_id=7 | figure_id=7",
+    "scene_id=7 | figure_id=8"
+   ],
+   "scene_locations": [
+    "scene_id=1 | location_id=1",
+    "scene_id=2 | location_id=1",
+    "scene_id=2 | location_id=2",
+    "scene_id=3 | location_id=1",
+    "scene_id=4 | location_id=1",
+    "scene_id=5 | location_id=1",
+    "scene_id=5 | location_id=2",
+    "scene_id=6 | location_id=1",
+    "scene_id=7 | location_id=1",
+    "scene_id=7 | location_id=2",
+    "scene_id=7 | location_id=4"
+   ],
+   "song_chapters": [
+    "song_id=1 | chapter_id=900 | haeufigkeit=2"
+   ],
+   "song_figures": [
+    "song_id=1 | figure_id=3"
+   ],
+   "songs": [
+    "id=1 | book_id=9 | song_uid=song_1 | titel=Abendlied | interpret=Lina | sort_order=0 | user_email=tester@test.dev"
+   ],
+   "world_fact_chapters": [
+    "fact_id=6 | chapter_id=900 | manual=0",
+    "fact_id=6 | chapter_id=901 | manual=0",
+    "fact_id=6 | chapter_id=902 | manual=0",
+    "fact_id=7 | chapter_id=901 | manual=0",
+    "fact_id=8 | chapter_id=901 | manual=0",
+    "fact_id=9 | chapter_id=900 | manual=0",
+    "fact_id=10 | chapter_id=902 | manual=0"
+   ],
+   "world_fact_pages": [
+    "fact_id=7 | page_id=9010",
+    "fact_id=8 | page_id=9010",
+    "fact_id=9 | page_id=9000",
+    "fact_id=10 | page_id=9020"
+   ],
+   "world_facts": [
+    "id=6 | book_id=9 | kategorie=regel | subjekt=Krone | fakt=Der Gasthof schliesst um zehn | sort_order=0 | user_email=tester@test.dev | manually_edited=0",
+    "id=7 | book_id=9 | kategorie=sonstiges | subjekt=Oberau | fakt=In Im Tal liegt Nebel | seite_label=Morgen | sort_order=1 | user_email=tester@test.dev | manually_edited=0",
+    "id=8 | book_id=9 | kategorie=technik | subjekt=Mühle | fakt=Das Rad steht still | seite_label=Morgen | sort_order=2 | user_email=tester@test.dev | manually_edited=0",
+    "id=9 | book_id=9 | kategorie=sonstiges | subjekt=Oberau | fakt=In Ankunft liegt Nebel | seite_label=Morgen | sort_order=3 | user_email=tester@test.dev | manually_edited=0",
+    "id=10 | book_id=9 | kategorie=sonstiges | subjekt=Oberau | fakt=In Abschied liegt Nebel | seite_label=Morgen | sort_order=4 | user_email=tester@test.dev | manually_edited=0"
+   ],
+   "world_facts_scan": [
+    "id=1 | book_id=9 | user_email=tester@test.dev"
+   ],
+   "zeitstrahl_event_chapters": [
+    "id=7 | event_id=7 | chapter_id=900 | sort_order=0",
+    "id=8 | event_id=8 | chapter_id=900 | sort_order=0",
+    "id=9 | event_id=9 | chapter_id=902 | sort_order=0",
+    "id=10 | event_id=10 | chapter_id=902 | sort_order=0"
+   ],
+   "zeitstrahl_event_figures": [
+    "id=8 | event_id=7 | figure_id=8 | figur_name=Der Doktor | sort_order=0",
+    "id=9 | event_id=7 | figure_id=1 | figur_name=Anna Berg | sort_order=1",
+    "id=10 | event_id=8 | figure_id=1 | figur_name=Anna Berg | sort_order=0",
+    "id=11 | event_id=9 | figure_id=1 | figur_name=Anna Berg | sort_order=0",
+    "id=12 | event_id=10 | figure_id=1 | figur_name=Anna Berg | sort_order=0"
+   ],
+   "zeitstrahl_event_pages": [
+    "id=7 | event_id=7 | page_id=9000 | sort_order=0",
+    "id=8 | event_id=8 | page_id=9000 | sort_order=0",
+    "id=9 | event_id=9 | page_id=9020 | sort_order=0",
+    "id=10 | event_id=10 | page_id=9020 | sort_order=0"
+   ],
+   "zeitstrahl_events": [
+    "id=7 | book_id=9 | user_email=tester@test.dev | datum=1950 | datum_label=1950 | datum_year=1950 | ereignis=Zusammengelegt | typ=persoenlich | subtyp=geburt | bedeutung=x | manually_edited=0 | sort_order=0 | datum_unsicher=0",
+    "id=8 | book_id=9 | user_email=tester@test.dev | datum=1991 | datum_label=1991 | datum_year=1991 | ereignis=Ereignis 2 Ankunft | typ=persoenlich | subtyp=wendepunkt | bedeutung=gross | manually_edited=0 | sort_order=1 | datum_unsicher=0",
+    "id=9 | book_id=9 | user_email=tester@test.dev | datum=1996 | datum_label=1996 | datum_year=1996 | ereignis=Ereignis 1 Abschied | typ=persoenlich | subtyp=wendepunkt | bedeutung=gross | manually_edited=0 | sort_order=2 | datum_unsicher=0",
+    "id=10 | book_id=9 | user_email=tester@test.dev | datum=1997 | datum_label=1997 | datum_year=1997 | ereignis=Ereignis 2 Abschied | typ=persoenlich | subtyp=wendepunkt | bedeutung=gross | manually_edited=0 | sort_order=3 | datum_unsicher=0"
+   ]
+  }
+ },
+ "Single-Pass, zweiter Lauf ohne Fakten": {
+  "erster": {
+   "ergebnis": {
+    "figCount": 8,
+    "orteCount": 7,
+    "songsCount": 1,
+    "szenenCount": 7,
+    "warnings": [
+     {
+      "key": "job.warn.relationConflicts",
+      "params": {
+       "n": 1,
+       "main": 0
+      }
+     }
+    ]
+   },
+   "calls": [
+    "assignments",
+    "beziehungen",
+    "fakten",
+    "fakten",
+    "figuren",
+    "figuren",
+    "gruppen",
+    "orte+songs+szenen",
+    "orte+songs+szenen",
+    "orte+songs+szenen",
+    "zuordnungen"
+   ]
+  },
+  "katalog1": {
+   "figure_appearances": [
+    "figure_id=1 | chapter_id=800 | haeufigkeit=1",
+    "figure_id=1 | chapter_id=801 | haeufigkeit=3",
+    "figure_id=1 | chapter_id=802 | haeufigkeit=3",
+    "figure_id=2 | chapter_id=802 | haeufigkeit=1",
+    "figure_id=3 | chapter_id=801 | haeufigkeit=1",
+    "figure_id=3 | chapter_id=802 | haeufigkeit=1",
+    "figure_id=4 | chapter_id=801 | haeufigkeit=1",
+    "figure_id=5 | chapter_id=800 | haeufigkeit=1",
+    "figure_id=5 | chapter_id=801 | haeufigkeit=1",
+    "figure_id=5 | chapter_id=802 | haeufigkeit=1",
+    "figure_id=6 | chapter_id=800 | haeufigkeit=2",
+    "figure_id=6 | chapter_id=801 | haeufigkeit=2",
+    "figure_id=6 | chapter_id=802 | haeufigkeit=2",
+    "figure_id=7 | chapter_id=800 | haeufigkeit=1",
+    "figure_id=7 | chapter_id=801 | haeufigkeit=1",
+    "figure_id=7 | chapter_id=802 | haeufigkeit=1",
+    "figure_id=8 | chapter_id=800 | haeufigkeit=1",
+    "figure_id=8 | chapter_id=801 | haeufigkeit=1",
+    "figure_id=8 | chapter_id=802 | haeufigkeit=1"
+   ],
+   "figure_events": [
+    "id=1 | figure_id=1 | datum=1990 | datum_label=1990 | datum_year=1990 | ereignis=Ereignis 1 Ankunft | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=0 | chapter_id=800 | page_id=8000 | datum_unsicher=0",
+    "id=2 | figure_id=1 | datum=1991 | datum_label=1991 | datum_year=1991 | ereignis=Ereignis 2 Ankunft | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=1 | chapter_id=800 | page_id=8000 | datum_unsicher=0",
+    "id=3 | figure_id=1 | datum=1993 | datum_label=1993 | datum_year=1993 | ereignis=Ereignis 1 Im Tal | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=2 | chapter_id=801 | page_id=8010 | datum_unsicher=0",
+    "id=4 | figure_id=1 | datum=1994 | datum_label=1994 | datum_year=1994 | ereignis=Ereignis 2 Im Tal | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=3 | chapter_id=801 | page_id=8010 | datum_unsicher=0",
+    "id=5 | figure_id=1 | datum=1996 | datum_label=1996 | datum_year=1996 | ereignis=Ereignis 1 Abschied | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=4 | chapter_id=802 | page_id=8020 | datum_unsicher=0",
+    "id=6 | figure_id=1 | datum=1997 | datum_label=1997 | datum_year=1997 | ereignis=Ereignis 2 Abschied | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=5 | chapter_id=802 | page_id=8020 | datum_unsicher=0",
+    "id=7 | figure_id=8 | datum=1950 | datum_label=1950 | datum_year=1950 | ereignis=Geburt | typ=persoenlich | subtyp=geburt | manually_edited=0 | sort_order=0 | chapter_id=800 | datum_unsicher=0"
+   ],
+   "figure_relations": [
+    "id=1 | book_id=8 | from_fig_id=1 | to_fig_id=2 | typ=freund | beschreibung=reist mit Bert Koch | user_email=tester@test.dev | machtverhaltnis=1 | origin=ki",
+    "id=2 | book_id=8 | from_fig_id=1 | to_fig_id=3 | typ=andere | beschreibung=hört Lina zu | user_email=tester@test.dev | origin=ki"
+   ],
+   "figure_scenes": [
+    "id=1 | book_id=8 | user_email=tester@test.dev | titel=Weg durch das Dorf Ankunft | wertung=mittel | kommentar=ruhig | sort_order=0 | chapter_id=800 | page_id=8000 | stale=0",
+    "id=2 | book_id=8 | user_email=tester@test.dev | titel=Lied im Gasthof Ankunft | wertung=stark | kommentar=dicht | sort_order=1 | chapter_id=800 | stale=0",
+    "id=3 | book_id=8 | user_email=tester@test.dev | titel=Weg durch das Dorf Im Tal | wertung=mittel | kommentar=ruhig | sort_order=2 | chapter_id=801 | page_id=8010 | stale=0",
+    "id=4 | book_id=8 | user_email=tester@test.dev | titel=Post am Mittag | wertung=schwach | sort_order=3 | chapter_id=801 | page_id=8010 | stale=0",
+    "id=5 | book_id=8 | user_email=tester@test.dev | titel=Lied im Gasthof Im Tal | wertung=stark | kommentar=dicht | sort_order=4 | chapter_id=801 | stale=0",
+    "id=6 | book_id=8 | user_email=tester@test.dev | titel=Weg durch das Dorf Abschied | wertung=mittel | kommentar=ruhig | sort_order=5 | chapter_id=802 | page_id=8020 | stale=0",
+    "id=7 | book_id=8 | user_email=tester@test.dev | titel=Lied im Gasthof Abschied | wertung=stark | kommentar=dicht | sort_order=6 | chapter_id=802 | stale=0"
+   ],
+   "figure_tags": [
+    "figure_id=1 | tag=still",
+    "figure_id=2 | tag=still",
+    "figure_id=3 | tag=still",
+    "figure_id=4 | tag=still"
+   ],
+   "figures": [
+    "id=1 | book_id=8 | fig_id=fig_1 | name=Anna Berg | kurzname=Anna | typ=protagonist | beschreibung=Anna Berg im Dorf | sort_order=0 | user_email=tester@test.dev | sozialschicht=mittelschicht | praesenz=zentral | schluesselzitate=[\"Ich habe nie gelogen\"] | stale=0 | manually_edited=0 | ki_name=Anna Berg | ist_erzaehler=1 | verstorben=0",
+    "id=2 | book_id=8 | fig_id=fig_2 | name=Doktor Frey | typ=nebenfigur | beschreibung=Doktor Frey im Dorf | sort_order=1 | user_email=tester@test.dev | sozialschicht=mittelschicht | praesenz=regelmaessig | stale=0 | manually_edited=0 | ki_name=Doktor Frey | ist_erzaehler=0 | verstorben=0",
+    "id=3 | book_id=8 | fig_id=fig_3 | name=Herr Tobler | typ=antagonist | beschreibung=Herr Tobler im Dorf | sort_order=2 | user_email=tester@test.dev | sozialschicht=mittelschicht | praesenz=regelmaessig | stale=0 | manually_edited=0 | ki_name=Herr Tobler | ist_erzaehler=0 | verstorben=0",
+    "id=4 | book_id=8 | fig_id=fig_10 | name=Postbote Senn | typ=nebenfigur | beschreibung=Postbote Senn im Dorf | sort_order=3 | user_email=tester@test.dev | sozialschicht=mittelschicht | praesenz=regelmaessig | stale=0 | manually_edited=0 | ki_name=Postbote Senn | ist_erzaehler=0 | verstorben=0",
+    "id=5 | book_id=8 | fig_id=fig_11 | name=bert koch | typ=andere | sort_order=4 | user_email=tester@test.dev | sozialschicht=andere | stale=0 | manually_edited=0 | ki_name=bert koch | ist_erzaehler=0 | verstorben=0",
+    "id=6 | book_id=8 | fig_id=fig_12 | name=Wirtin | typ=andere | sort_order=5 | user_email=tester@test.dev | sozialschicht=andere | stale=0 | manually_edited=0 | ki_name=Wirtin | ist_erzaehler=0 | verstorben=0",
+    "id=7 | book_id=8 | fig_id=fig_13 | name=Lina | typ=andere | sort_order=6 | user_email=tester@test.dev | sozialschicht=andere | stale=0 | manually_edited=0 | ki_name=Lina | ist_erzaehler=0 | verstorben=0",
+    "id=8 | book_id=8 | fig_id=fig_14 | name=Der Doktor | typ=andere | sort_order=7 | user_email=tester@test.dev | sozialschicht=andere | stale=0 | manually_edited=0 | ki_name=Der Doktor | ist_erzaehler=0 | verstorben=0"
+   ],
+   "komplett_page_state": [
+    "page_id=8000 | user_email=tester@test.dev",
+    "page_id=8001 | user_email=tester@test.dev",
+    "page_id=8010 | user_email=tester@test.dev",
+    "page_id=8011 | user_email=tester@test.dev",
+    "page_id=8020 | user_email=tester@test.dev",
+    "page_id=8021 | user_email=tester@test.dev"
+   ],
+   "location_chapters": [
+    "location_id=1 | chapter_id=800 | haeufigkeit=2",
+    "location_id=2 | chapter_id=800 | haeufigkeit=1",
+    "location_id=2 | chapter_id=801 | haeufigkeit=1",
+    "location_id=2 | chapter_id=802 | haeufigkeit=1",
+    "location_id=3 | chapter_id=801 | haeufigkeit=2",
+    "location_id=4 | chapter_id=801 | haeufigkeit=1",
+    "location_id=5 | chapter_id=800 | haeufigkeit=2",
+    "location_id=5 | chapter_id=801 | haeufigkeit=3",
+    "location_id=5 | chapter_id=802 | haeufigkeit=2",
+    "location_id=6 | chapter_id=800 | haeufigkeit=1",
+    "location_id=6 | chapter_id=801 | haeufigkeit=1",
+    "location_id=6 | chapter_id=802 | haeufigkeit=1",
+    "location_id=7 | chapter_id=801 | haeufigkeit=1"
+   ],
+   "location_figures": [
+    "location_id=1 | figure_id=1",
+    "location_id=1 | figure_id=5",
+    "location_id=2 | figure_id=7",
+    "location_id=3 | figure_id=1",
+    "location_id=3 | figure_id=5",
+    "location_id=4 | figure_id=7",
+    "location_id=5 | figure_id=1",
+    "location_id=5 | figure_id=5",
+    "location_id=6 | figure_id=3"
+   ],
+   "locations": [
+    "id=1 | book_id=8 | loc_id=ort_1 | name=Oberau | typ=stadt | beschreibung=Ort Oberau | sort_order=0 | user_email=tester@test.dev | stale=0 | manually_edited=0 | manually_created=0 | ki_name=Oberau | ki_typ=stadt | ki_beschreibung=Ort Oberau",
+    "id=2 | book_id=8 | loc_id=ort_2 | name=Gasthof Krone | typ=gebaeude | beschreibung=Ort Gasthof Krone | sort_order=1 | user_email=tester@test.dev | stale=0 | parent_id=5 | manually_edited=0 | manually_created=0 | ki_name=Gasthof Krone | ki_typ=gebaeude | ki_beschreibung=Ort Gasthof Krone | ki_parent_id=5",
+    "id=3 | book_id=8 | loc_id=ort_3 | name=Oberau | typ=stadt | beschreibung=Ort Oberau | sort_order=2 | user_email=tester@test.dev | stale=0 | manually_edited=0 | manually_created=0 | ki_name=Oberau | ki_typ=stadt | ki_beschreibung=Ort Oberau",
+    "id=4 | book_id=8 | loc_id=ort_4 | name=Krone | typ=gebaeude | beschreibung=Ort Krone | sort_order=3 | user_email=tester@test.dev | stale=0 | parent_id=5 | manually_edited=0 | manually_created=0 | ki_name=Krone | ki_typ=gebaeude | ki_beschreibung=Ort Krone | ki_parent_id=5",
+    "id=5 | book_id=8 | loc_id=ort_5 | name=Oberau | typ=stadt | beschreibung=Ort Oberau | sort_order=4 | user_email=tester@test.dev | stale=0 | manually_edited=0 | manually_created=0 | ki_name=Oberau | ki_typ=stadt | ki_beschreibung=Ort Oberau",
+    "id=6 | book_id=8 | loc_id=ort_6 | name=Bahnhof | typ=gebaeude | beschreibung=Ort Bahnhof | sort_order=5 | user_email=tester@test.dev | stale=0 | manually_edited=0 | manually_created=0 | ki_name=Bahnhof | ki_typ=gebaeude | ki_beschreibung=Ort Bahnhof",
+    "id=7 | book_id=8 | loc_id=ort_7 | name=Mühle | typ=gebaeude | beschreibung=Ort Mühle | sort_order=6 | user_email=tester@test.dev | stale=0 | parent_id=5 | manually_edited=0 | manually_created=0 | ki_name=Mühle | ki_typ=gebaeude | ki_beschreibung=Ort Mühle | ki_parent_id=5"
+   ],
+   "page_figure_mentions": [
+    "page_id=8000 | figure_id=1 | count=24 | first_offset=0",
+    "page_id=8000 | figure_id=2 | count=12 | first_offset=162",
+    "page_id=8000 | figure_id=3 | count=12 | first_offset=89",
+    "page_id=8000 | figure_id=5 | count=12 | first_offset=19",
+    "page_id=8000 | figure_id=7 | count=12 | first_offset=61",
+    "page_id=8001 | figure_id=1 | count=24 | first_offset=0",
+    "page_id=8001 | figure_id=2 | count=12 | first_offset=162",
+    "page_id=8001 | figure_id=3 | count=12 | first_offset=89",
+    "page_id=8001 | figure_id=5 | count=12 | first_offset=19",
+    "page_id=8001 | figure_id=7 | count=12 | first_offset=61",
+    "page_id=8010 | figure_id=1 | count=24 | first_offset=0",
+    "page_id=8010 | figure_id=2 | count=12 | first_offset=162",
+    "page_id=8010 | figure_id=3 | count=12 | first_offset=89",
+    "page_id=8010 | figure_id=5 | count=12 | first_offset=19",
+    "page_id=8010 | figure_id=7 | count=12 | first_offset=61",
+    "page_id=8011 | figure_id=1 | count=24 | first_offset=0",
+    "page_id=8011 | figure_id=2 | count=12 | first_offset=162",
+    "page_id=8011 | figure_id=3 | count=12 | first_offset=89",
+    "page_id=8011 | figure_id=5 | count=12 | first_offset=19",
+    "page_id=8011 | figure_id=7 | count=12 | first_offset=61",
+    "page_id=8020 | figure_id=1 | count=24 | first_offset=0",
+    "page_id=8020 | figure_id=2 | count=12 | first_offset=162",
+    "page_id=8020 | figure_id=3 | count=12 | first_offset=89",
+    "page_id=8020 | figure_id=5 | count=12 | first_offset=19",
+    "page_id=8020 | figure_id=7 | count=12 | first_offset=61",
+    "page_id=8021 | figure_id=1 | count=24 | first_offset=0",
+    "page_id=8021 | figure_id=2 | count=12 | first_offset=162",
+    "page_id=8021 | figure_id=3 | count=12 | first_offset=89",
+    "page_id=8021 | figure_id=5 | count=12 | first_offset=19",
+    "page_id=8021 | figure_id=7 | count=12 | first_offset=61"
+   ],
+   "page_location_mentions": [
+    "page_id=8000 | location_id=1 | count=12",
+    "page_id=8000 | location_id=2 | count=12",
+    "page_id=8000 | location_id=3 | count=12",
+    "page_id=8000 | location_id=5 | count=12",
+    "page_id=8000 | location_id=6 | count=12",
+    "page_id=8001 | location_id=1 | count=12",
+    "page_id=8001 | location_id=2 | count=12",
+    "page_id=8001 | location_id=3 | count=12",
+    "page_id=8001 | location_id=5 | count=12",
+    "page_id=8001 | location_id=6 | count=12",
+    "page_id=8010 | location_id=1 | count=12",
+    "page_id=8010 | location_id=2 | count=12",
+    "page_id=8010 | location_id=3 | count=12",
+    "page_id=8010 | location_id=5 | count=12",
+    "page_id=8010 | location_id=6 | count=12",
+    "page_id=8011 | location_id=1 | count=12",
+    "page_id=8011 | location_id=2 | count=12",
+    "page_id=8011 | location_id=3 | count=12",
+    "page_id=8011 | location_id=5 | count=12",
+    "page_id=8011 | location_id=6 | count=12",
+    "page_id=8020 | location_id=1 | count=12",
+    "page_id=8020 | location_id=2 | count=12",
+    "page_id=8020 | location_id=3 | count=12",
+    "page_id=8020 | location_id=5 | count=12",
+    "page_id=8020 | location_id=6 | count=12",
+    "page_id=8021 | location_id=1 | count=12",
+    "page_id=8021 | location_id=2 | count=12",
+    "page_id=8021 | location_id=3 | count=12",
+    "page_id=8021 | location_id=5 | count=12",
+    "page_id=8021 | location_id=6 | count=12"
+   ],
+   "scene_figures": [
+    "scene_id=1 | figure_id=1",
+    "scene_id=1 | figure_id=5",
+    "scene_id=1 | figure_id=6",
+    "scene_id=2 | figure_id=6",
+    "scene_id=2 | figure_id=7",
+    "scene_id=2 | figure_id=8",
+    "scene_id=3 | figure_id=1",
+    "scene_id=3 | figure_id=5",
+    "scene_id=3 | figure_id=6",
+    "scene_id=4 | figure_id=4",
+    "scene_id=5 | figure_id=6",
+    "scene_id=5 | figure_id=7",
+    "scene_id=5 | figure_id=8",
+    "scene_id=6 | figure_id=1",
+    "scene_id=6 | figure_id=5",
+    "scene_id=6 | figure_id=6",
+    "scene_id=7 | figure_id=6",
+    "scene_id=7 | figure_id=7",
+    "scene_id=7 | figure_id=8"
+   ],
+   "scene_locations": [
+    "scene_id=1 | location_id=5",
+    "scene_id=2 | location_id=2",
+    "scene_id=2 | location_id=5",
+    "scene_id=2 | location_id=6",
+    "scene_id=3 | location_id=5",
+    "scene_id=4 | location_id=5",
+    "scene_id=5 | location_id=2",
+    "scene_id=5 | location_id=5",
+    "scene_id=5 | location_id=6",
+    "scene_id=6 | location_id=5",
+    "scene_id=7 | location_id=2",
+    "scene_id=7 | location_id=5",
+    "scene_id=7 | location_id=6"
+   ],
+   "song_chapters": [
+    "song_id=1 | chapter_id=800 | haeufigkeit=1",
+    "song_id=1 | chapter_id=801 | haeufigkeit=1"
+   ],
+   "song_figures": [
+    "song_id=1 | figure_id=1",
+    "song_id=1 | figure_id=7 | kontext_typ=spielt"
+   ],
+   "songs": [
+    "id=1 | book_id=8 | song_uid=song_1 | titel=Abendlied | interpret=Lina | kontext_typ=spielt | sort_order=0 | user_email=tester@test.dev"
+   ],
+   "world_facts": [
+    "id=1 | book_id=8 | kategorie=sonstiges | subjekt=Oberau | fakt=In Ankunft liegt Nebel | seite_label=Morgen | sort_order=0 | user_email=tester@test.dev | manually_edited=0",
+    "id=2 | book_id=8 | kategorie=regel | subjekt=Krone | fakt=Der Gasthof schliesst um zehn | sort_order=1 | user_email=tester@test.dev | manually_edited=0",
+    "id=3 | book_id=8 | kategorie=sonstiges | subjekt=Oberau | fakt=In Im Tal liegt Nebel | seite_label=Morgen | sort_order=2 | user_email=tester@test.dev | manually_edited=0",
+    "id=4 | book_id=8 | kategorie=sonstiges | subjekt=Oberau | fakt=In Abschied liegt Nebel | seite_label=Morgen | sort_order=3 | user_email=tester@test.dev | manually_edited=0",
+    "id=5 | book_id=8 | kategorie=technik | subjekt=Mühle | fakt=Das Rad steht still | seite_label=Morgen | sort_order=4 | user_email=tester@test.dev | manually_edited=0"
+   ],
+   "world_facts_scan": [
+    "id=1 | book_id=8 | user_email=tester@test.dev"
+   ],
+   "zeitstrahl_event_chapters": [
+    "id=1 | event_id=1 | chapter_id=800 | sort_order=0",
+    "id=2 | event_id=2 | chapter_id=800 | sort_order=0",
+    "id=3 | event_id=3 | chapter_id=801 | sort_order=0",
+    "id=4 | event_id=4 | chapter_id=801 | sort_order=0",
+    "id=5 | event_id=5 | chapter_id=802 | sort_order=0",
+    "id=6 | event_id=6 | chapter_id=802 | sort_order=0"
+   ],
+   "zeitstrahl_event_figures": [
+    "id=1 | event_id=1 | figure_id=8 | figur_name=Der Doktor | sort_order=0",
+    "id=2 | event_id=1 | figure_id=1 | figur_name=Anna Berg | sort_order=1",
+    "id=3 | event_id=2 | figure_id=1 | figur_name=Anna Berg | sort_order=0",
+    "id=4 | event_id=3 | figure_id=1 | figur_name=Anna Berg | sort_order=0",
+    "id=5 | event_id=4 | figure_id=1 | figur_name=Anna Berg | sort_order=0",
+    "id=6 | event_id=5 | figure_id=1 | figur_name=Anna Berg | sort_order=0",
+    "id=7 | event_id=6 | figure_id=1 | figur_name=Anna Berg | sort_order=0"
+   ],
+   "zeitstrahl_event_pages": [
+    "id=1 | event_id=1 | page_id=8000 | sort_order=0",
+    "id=2 | event_id=2 | page_id=8000 | sort_order=0",
+    "id=3 | event_id=3 | page_id=8010 | sort_order=0",
+    "id=4 | event_id=4 | page_id=8010 | sort_order=0",
+    "id=5 | event_id=5 | page_id=8020 | sort_order=0",
+    "id=6 | event_id=6 | page_id=8020 | sort_order=0"
+   ],
+   "zeitstrahl_events": [
+    "id=1 | book_id=8 | user_email=tester@test.dev | datum=1950 | datum_label=1950 | datum_year=1950 | ereignis=Zusammengelegt | typ=persoenlich | subtyp=geburt | bedeutung=x | manually_edited=0 | sort_order=0 | datum_unsicher=0",
+    "id=2 | book_id=8 | user_email=tester@test.dev | datum=1991 | datum_label=1991 | datum_year=1991 | ereignis=Ereignis 2 Ankunft | typ=persoenlich | subtyp=wendepunkt | bedeutung=gross | manually_edited=0 | sort_order=1 | datum_unsicher=0",
+    "id=3 | book_id=8 | user_email=tester@test.dev | datum=1993 | datum_label=1993 | datum_year=1993 | ereignis=Ereignis 1 Im Tal | typ=persoenlich | subtyp=wendepunkt | bedeutung=gross | manually_edited=0 | sort_order=2 | datum_unsicher=0",
+    "id=4 | book_id=8 | user_email=tester@test.dev | datum=1994 | datum_label=1994 | datum_year=1994 | ereignis=Ereignis 2 Im Tal | typ=persoenlich | subtyp=wendepunkt | bedeutung=gross | manually_edited=0 | sort_order=3 | datum_unsicher=0",
+    "id=5 | book_id=8 | user_email=tester@test.dev | datum=1996 | datum_label=1996 | datum_year=1996 | ereignis=Ereignis 1 Abschied | typ=persoenlich | subtyp=wendepunkt | bedeutung=gross | manually_edited=0 | sort_order=4 | datum_unsicher=0",
+    "id=6 | book_id=8 | user_email=tester@test.dev | datum=1997 | datum_label=1997 | datum_year=1997 | ereignis=Ereignis 2 Abschied | typ=persoenlich | subtyp=wendepunkt | bedeutung=gross | manually_edited=0 | sort_order=5 | datum_unsicher=0"
+   ]
+  },
+  "zweiter": {
+   "ergebnis": {
+    "figCount": 8,
+    "orteCount": 7,
+    "songsCount": 1,
+    "szenenCount": 7,
+    "warnings": [
+     {
+      "key": "job.warn.faktenFailed"
+     },
+     {
+      "key": "job.warn.relationConflicts",
+      "params": {
+       "n": 1,
+       "main": 0
+      }
+     }
+    ]
+   },
+   "calls": [
+    "assignments",
+    "beziehungen",
+    "fakten",
+    "figuren",
+    "figuren",
+    "orte+songs+szenen",
+    "orte+songs+szenen",
+    "orte+songs+szenen",
+    "zuordnungen"
+   ]
+  },
+  "katalog2": {
+   "figure_appearances": [
+    "figure_id=1 | chapter_id=800 | haeufigkeit=1",
+    "figure_id=1 | chapter_id=801 | haeufigkeit=3",
+    "figure_id=1 | chapter_id=802 | haeufigkeit=3",
+    "figure_id=2 | chapter_id=802 | haeufigkeit=1",
+    "figure_id=3 | chapter_id=801 | haeufigkeit=1",
+    "figure_id=3 | chapter_id=802 | haeufigkeit=1",
+    "figure_id=4 | chapter_id=801 | haeufigkeit=1",
+    "figure_id=5 | chapter_id=800 | haeufigkeit=1",
+    "figure_id=5 | chapter_id=801 | haeufigkeit=1",
+    "figure_id=5 | chapter_id=802 | haeufigkeit=1",
+    "figure_id=6 | chapter_id=800 | haeufigkeit=2",
+    "figure_id=6 | chapter_id=801 | haeufigkeit=2",
+    "figure_id=6 | chapter_id=802 | haeufigkeit=2",
+    "figure_id=7 | chapter_id=800 | haeufigkeit=1",
+    "figure_id=7 | chapter_id=801 | haeufigkeit=1",
+    "figure_id=7 | chapter_id=802 | haeufigkeit=1",
+    "figure_id=8 | chapter_id=800 | haeufigkeit=1",
+    "figure_id=8 | chapter_id=801 | haeufigkeit=1",
+    "figure_id=8 | chapter_id=802 | haeufigkeit=1"
+   ],
+   "figure_events": [
+    "id=8 | figure_id=1 | datum=1990 | datum_label=1990 | datum_year=1990 | ereignis=Ereignis 1 Ankunft | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=0 | chapter_id=800 | page_id=8000 | datum_unsicher=0",
+    "id=9 | figure_id=1 | datum=1991 | datum_label=1991 | datum_year=1991 | ereignis=Ereignis 2 Ankunft | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=1 | chapter_id=800 | page_id=8000 | datum_unsicher=0",
+    "id=10 | figure_id=1 | datum=1993 | datum_label=1993 | datum_year=1993 | ereignis=Ereignis 1 Im Tal | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=2 | chapter_id=801 | page_id=8010 | datum_unsicher=0",
+    "id=11 | figure_id=1 | datum=1994 | datum_label=1994 | datum_year=1994 | ereignis=Ereignis 2 Im Tal | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=3 | chapter_id=801 | page_id=8010 | datum_unsicher=0",
+    "id=12 | figure_id=1 | datum=1996 | datum_label=1996 | datum_year=1996 | ereignis=Ereignis 1 Abschied | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=4 | chapter_id=802 | page_id=8020 | datum_unsicher=0",
+    "id=13 | figure_id=1 | datum=1997 | datum_label=1997 | datum_year=1997 | ereignis=Ereignis 2 Abschied | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=5 | chapter_id=802 | page_id=8020 | datum_unsicher=0",
+    "id=14 | figure_id=8 | datum=1950 | datum_label=1950 | datum_year=1950 | ereignis=Geburt | typ=persoenlich | subtyp=geburt | manually_edited=0 | sort_order=0 | chapter_id=800 | datum_unsicher=0"
+   ],
+   "figure_relations": [
+    "id=3 | book_id=8 | from_fig_id=1 | to_fig_id=2 | typ=freund | beschreibung=reist mit Bert Koch | user_email=tester@test.dev | machtverhaltnis=1 | origin=ki",
+    "id=4 | book_id=8 | from_fig_id=1 | to_fig_id=3 | typ=andere | beschreibung=hört Lina zu | user_email=tester@test.dev | origin=ki"
+   ],
+   "figure_scenes": [
+    "id=1 | book_id=8 | user_email=tester@test.dev | titel=Weg durch das Dorf Ankunft | wertung=mittel | kommentar=ruhig | sort_order=0 | chapter_id=800 | page_id=8000 | stale=0",
+    "id=2 | book_id=8 | user_email=tester@test.dev | titel=Lied im Gasthof Ankunft | wertung=stark | kommentar=dicht | sort_order=1 | chapter_id=800 | stale=0",
+    "id=3 | book_id=8 | user_email=tester@test.dev | titel=Weg durch das Dorf Im Tal | wertung=mittel | kommentar=ruhig | sort_order=2 | chapter_id=801 | page_id=8010 | stale=0",
+    "id=4 | book_id=8 | user_email=tester@test.dev | titel=Post am Mittag | wertung=schwach | sort_order=3 | chapter_id=801 | page_id=8010 | stale=0",
+    "id=5 | book_id=8 | user_email=tester@test.dev | titel=Lied im Gasthof Im Tal | wertung=stark | kommentar=dicht | sort_order=4 | chapter_id=801 | stale=0",
+    "id=6 | book_id=8 | user_email=tester@test.dev | titel=Weg durch das Dorf Abschied | wertung=mittel | kommentar=ruhig | sort_order=5 | chapter_id=802 | page_id=8020 | stale=0",
+    "id=7 | book_id=8 | user_email=tester@test.dev | titel=Lied im Gasthof Abschied | wertung=stark | kommentar=dicht | sort_order=6 | chapter_id=802 | stale=0"
+   ],
+   "figure_tags": [
+    "figure_id=1 | tag=still",
+    "figure_id=2 | tag=still",
+    "figure_id=3 | tag=still",
+    "figure_id=4 | tag=still"
+   ],
+   "figures": [
+    "id=1 | book_id=8 | fig_id=fig_1 | name=Anna Berg | kurzname=Anna | typ=protagonist | beschreibung=Anna Berg im Dorf | sort_order=0 | user_email=tester@test.dev | sozialschicht=mittelschicht | praesenz=zentral | schluesselzitate=[\"Ich habe nie gelogen\"] | stale=0 | manually_edited=0 | ki_name=Anna Berg | ist_erzaehler=1 | verstorben=0",
+    "id=2 | book_id=8 | fig_id=fig_2 | name=Doktor Frey | typ=nebenfigur | beschreibung=Doktor Frey im Dorf | sort_order=1 | user_email=tester@test.dev | sozialschicht=mittelschicht | praesenz=regelmaessig | stale=0 | manually_edited=0 | ki_name=Doktor Frey | ist_erzaehler=0 | verstorben=0",
+    "id=3 | book_id=8 | fig_id=fig_3 | name=Herr Tobler | typ=antagonist | beschreibung=Herr Tobler im Dorf | sort_order=2 | user_email=tester@test.dev | sozialschicht=mittelschicht | praesenz=regelmaessig | stale=0 | manually_edited=0 | ki_name=Herr Tobler | ist_erzaehler=0 | verstorben=0",
+    "id=4 | book_id=8 | fig_id=fig_10 | name=Postbote Senn | typ=nebenfigur | beschreibung=Postbote Senn im Dorf | sort_order=3 | user_email=tester@test.dev | sozialschicht=mittelschicht | praesenz=regelmaessig | stale=0 | manually_edited=0 | ki_name=Postbote Senn | ist_erzaehler=0 | verstorben=0",
+    "id=5 | book_id=8 | fig_id=fig_11 | name=bert koch | typ=andere | sort_order=4 | user_email=tester@test.dev | sozialschicht=andere | stale=0 | manually_edited=0 | ki_name=bert koch | ist_erzaehler=0 | verstorben=0",
+    "id=6 | book_id=8 | fig_id=fig_12 | name=Wirtin | typ=andere | sort_order=5 | user_email=tester@test.dev | sozialschicht=andere | stale=0 | manually_edited=0 | ki_name=Wirtin | ist_erzaehler=0 | verstorben=0",
+    "id=7 | book_id=8 | fig_id=fig_13 | name=Lina | typ=andere | sort_order=6 | user_email=tester@test.dev | sozialschicht=andere | stale=0 | manually_edited=0 | ki_name=Lina | ist_erzaehler=0 | verstorben=0",
+    "id=8 | book_id=8 | fig_id=fig_14 | name=Der Doktor | typ=andere | sort_order=7 | user_email=tester@test.dev | sozialschicht=andere | stale=0 | manually_edited=0 | ki_name=Der Doktor | ist_erzaehler=0 | verstorben=0"
+   ],
+   "komplett_page_state": [
+    "page_id=8000 | user_email=tester@test.dev",
+    "page_id=8001 | user_email=tester@test.dev",
+    "page_id=8010 | user_email=tester@test.dev",
+    "page_id=8011 | user_email=tester@test.dev",
+    "page_id=8020 | user_email=tester@test.dev",
+    "page_id=8021 | user_email=tester@test.dev"
+   ],
+   "location_chapters": [
+    "location_id=1 | chapter_id=800 | haeufigkeit=2",
+    "location_id=2 | chapter_id=800 | haeufigkeit=1",
+    "location_id=2 | chapter_id=801 | haeufigkeit=1",
+    "location_id=2 | chapter_id=802 | haeufigkeit=1",
+    "location_id=3 | chapter_id=801 | haeufigkeit=2",
+    "location_id=4 | chapter_id=801 | haeufigkeit=1",
+    "location_id=5 | chapter_id=800 | haeufigkeit=2",
+    "location_id=5 | chapter_id=801 | haeufigkeit=3",
+    "location_id=5 | chapter_id=802 | haeufigkeit=2",
+    "location_id=6 | chapter_id=800 | haeufigkeit=1",
+    "location_id=6 | chapter_id=801 | haeufigkeit=1",
+    "location_id=6 | chapter_id=802 | haeufigkeit=1",
+    "location_id=7 | chapter_id=801 | haeufigkeit=1",
+    "location_id=8 | chapter_id=801 | haeufigkeit=2",
+    "location_id=9 | chapter_id=800 | haeufigkeit=2",
+    "location_id=9 | chapter_id=801 | haeufigkeit=3",
+    "location_id=9 | chapter_id=802 | haeufigkeit=2"
+   ],
+   "location_figures": [
+    "location_id=1 | figure_id=1",
+    "location_id=1 | figure_id=5",
+    "location_id=2 | figure_id=7",
+    "location_id=3 | figure_id=1",
+    "location_id=3 | figure_id=5",
+    "location_id=4 | figure_id=7",
+    "location_id=5 | figure_id=1",
+    "location_id=5 | figure_id=5",
+    "location_id=6 | figure_id=3",
+    "location_id=8 | figure_id=1",
+    "location_id=8 | figure_id=5",
+    "location_id=9 | figure_id=1",
+    "location_id=9 | figure_id=5"
+   ],
+   "locations": [
+    "id=1 | book_id=8 | loc_id=ort_1 | name=Oberau | typ=stadt | beschreibung=Ort Oberau | sort_order=0 | user_email=tester@test.dev | stale=0 | manually_edited=0 | manually_created=0 | ki_name=Oberau | ki_typ=stadt | ki_beschreibung=Ort Oberau",
+    "id=2 | book_id=8 | loc_id=ort_2 | name=Gasthof Krone | typ=gebaeude | beschreibung=Ort Gasthof Krone | sort_order=1 | user_email=tester@test.dev | stale=0 | parent_id=9 | manually_edited=0 | manually_created=0 | ki_name=Gasthof Krone | ki_typ=gebaeude | ki_beschreibung=Ort Gasthof Krone | ki_parent_id=9",
+    "id=3 | book_id=8 | loc_id=orphan_3 | name=Oberau | typ=stadt | beschreibung=Ort Oberau | sort_order=2 | user_email=tester@test.dev | stale=1 | manually_edited=0 | manually_created=0 | ki_name=Oberau | ki_typ=stadt | ki_beschreibung=Ort Oberau",
+    "id=4 | book_id=8 | loc_id=ort_4 | name=Krone | typ=gebaeude | beschreibung=Ort Krone | sort_order=3 | user_email=tester@test.dev | stale=0 | parent_id=9 | manually_edited=0 | manually_created=0 | ki_name=Krone | ki_typ=gebaeude | ki_beschreibung=Ort Krone | ki_parent_id=9",
+    "id=5 | book_id=8 | loc_id=orphan_5 | name=Oberau | typ=stadt | beschreibung=Ort Oberau | sort_order=4 | user_email=tester@test.dev | stale=1 | manually_edited=0 | manually_created=0 | ki_name=Oberau | ki_typ=stadt | ki_beschreibung=Ort Oberau",
+    "id=6 | book_id=8 | loc_id=ort_6 | name=Bahnhof | typ=gebaeude | beschreibung=Ort Bahnhof | sort_order=5 | user_email=tester@test.dev | stale=0 | manually_edited=0 | manually_created=0 | ki_name=Bahnhof | ki_typ=gebaeude | ki_beschreibung=Ort Bahnhof",
+    "id=7 | book_id=8 | loc_id=ort_7 | name=Mühle | typ=gebaeude | beschreibung=Ort Mühle | sort_order=6 | user_email=tester@test.dev | stale=0 | parent_id=9 | manually_edited=0 | manually_created=0 | ki_name=Mühle | ki_typ=gebaeude | ki_beschreibung=Ort Mühle | ki_parent_id=9",
+    "id=8 | book_id=8 | loc_id=ort_3 | name=Oberau | typ=stadt | beschreibung=Ort Oberau | sort_order=2 | user_email=tester@test.dev | stale=0 | manually_edited=0 | manually_created=0 | ki_name=Oberau | ki_typ=stadt | ki_beschreibung=Ort Oberau",
+    "id=9 | book_id=8 | loc_id=ort_5 | name=Oberau | typ=stadt | beschreibung=Ort Oberau | sort_order=4 | user_email=tester@test.dev | stale=0 | manually_edited=0 | manually_created=0 | ki_name=Oberau | ki_typ=stadt | ki_beschreibung=Ort Oberau"
+   ],
+   "page_figure_mentions": [
+    "page_id=8000 | figure_id=1 | count=24 | first_offset=0",
+    "page_id=8000 | figure_id=2 | count=12 | first_offset=162",
+    "page_id=8000 | figure_id=3 | count=12 | first_offset=89",
+    "page_id=8000 | figure_id=5 | count=12 | first_offset=19",
+    "page_id=8000 | figure_id=7 | count=12 | first_offset=61",
+    "page_id=8001 | figure_id=1 | count=24 | first_offset=0",
+    "page_id=8001 | figure_id=2 | count=12 | first_offset=162",
+    "page_id=8001 | figure_id=3 | count=12 | first_offset=89",
+    "page_id=8001 | figure_id=5 | count=12 | first_offset=19",
+    "page_id=8001 | figure_id=7 | count=12 | first_offset=61",
+    "page_id=8010 | figure_id=1 | count=24 | first_offset=0",
+    "page_id=8010 | figure_id=2 | count=12 | first_offset=162",
+    "page_id=8010 | figure_id=3 | count=12 | first_offset=89",
+    "page_id=8010 | figure_id=5 | count=12 | first_offset=19",
+    "page_id=8010 | figure_id=7 | count=12 | first_offset=61",
+    "page_id=8011 | figure_id=1 | count=24 | first_offset=0",
+    "page_id=8011 | figure_id=2 | count=12 | first_offset=162",
+    "page_id=8011 | figure_id=3 | count=12 | first_offset=89",
+    "page_id=8011 | figure_id=5 | count=12 | first_offset=19",
+    "page_id=8011 | figure_id=7 | count=12 | first_offset=61",
+    "page_id=8020 | figure_id=1 | count=24 | first_offset=0",
+    "page_id=8020 | figure_id=2 | count=12 | first_offset=162",
+    "page_id=8020 | figure_id=3 | count=12 | first_offset=89",
+    "page_id=8020 | figure_id=5 | count=12 | first_offset=19",
+    "page_id=8020 | figure_id=7 | count=12 | first_offset=61",
+    "page_id=8021 | figure_id=1 | count=24 | first_offset=0",
+    "page_id=8021 | figure_id=2 | count=12 | first_offset=162",
+    "page_id=8021 | figure_id=3 | count=12 | first_offset=89",
+    "page_id=8021 | figure_id=5 | count=12 | first_offset=19",
+    "page_id=8021 | figure_id=7 | count=12 | first_offset=61"
+   ],
+   "page_location_mentions": [
+    "page_id=8000 | location_id=1 | count=12",
+    "page_id=8000 | location_id=2 | count=12",
+    "page_id=8000 | location_id=3 | count=12",
+    "page_id=8000 | location_id=5 | count=12",
+    "page_id=8000 | location_id=6 | count=12",
+    "page_id=8000 | location_id=8 | count=12",
+    "page_id=8000 | location_id=9 | count=12",
+    "page_id=8001 | location_id=1 | count=12",
+    "page_id=8001 | location_id=2 | count=12",
+    "page_id=8001 | location_id=3 | count=12",
+    "page_id=8001 | location_id=5 | count=12",
+    "page_id=8001 | location_id=6 | count=12",
+    "page_id=8001 | location_id=8 | count=12",
+    "page_id=8001 | location_id=9 | count=12",
+    "page_id=8010 | location_id=1 | count=12",
+    "page_id=8010 | location_id=2 | count=12",
+    "page_id=8010 | location_id=3 | count=12",
+    "page_id=8010 | location_id=5 | count=12",
+    "page_id=8010 | location_id=6 | count=12",
+    "page_id=8010 | location_id=8 | count=12",
+    "page_id=8010 | location_id=9 | count=12",
+    "page_id=8011 | location_id=1 | count=12",
+    "page_id=8011 | location_id=2 | count=12",
+    "page_id=8011 | location_id=3 | count=12",
+    "page_id=8011 | location_id=5 | count=12",
+    "page_id=8011 | location_id=6 | count=12",
+    "page_id=8011 | location_id=8 | count=12",
+    "page_id=8011 | location_id=9 | count=12",
+    "page_id=8020 | location_id=1 | count=12",
+    "page_id=8020 | location_id=2 | count=12",
+    "page_id=8020 | location_id=3 | count=12",
+    "page_id=8020 | location_id=5 | count=12",
+    "page_id=8020 | location_id=6 | count=12",
+    "page_id=8020 | location_id=8 | count=12",
+    "page_id=8020 | location_id=9 | count=12",
+    "page_id=8021 | location_id=1 | count=12",
+    "page_id=8021 | location_id=2 | count=12",
+    "page_id=8021 | location_id=3 | count=12",
+    "page_id=8021 | location_id=5 | count=12",
+    "page_id=8021 | location_id=6 | count=12",
+    "page_id=8021 | location_id=8 | count=12",
+    "page_id=8021 | location_id=9 | count=12"
+   ],
+   "scene_figures": [
+    "scene_id=1 | figure_id=1",
+    "scene_id=1 | figure_id=5",
+    "scene_id=1 | figure_id=6",
+    "scene_id=2 | figure_id=6",
+    "scene_id=2 | figure_id=7",
+    "scene_id=2 | figure_id=8",
+    "scene_id=3 | figure_id=1",
+    "scene_id=3 | figure_id=5",
+    "scene_id=3 | figure_id=6",
+    "scene_id=4 | figure_id=4",
+    "scene_id=5 | figure_id=6",
+    "scene_id=5 | figure_id=7",
+    "scene_id=5 | figure_id=8",
+    "scene_id=6 | figure_id=1",
+    "scene_id=6 | figure_id=5",
+    "scene_id=6 | figure_id=6",
+    "scene_id=7 | figure_id=6",
+    "scene_id=7 | figure_id=7",
+    "scene_id=7 | figure_id=8"
+   ],
+   "scene_locations": [
+    "scene_id=1 | location_id=9",
+    "scene_id=2 | location_id=2",
+    "scene_id=2 | location_id=6",
+    "scene_id=2 | location_id=9",
+    "scene_id=3 | location_id=9",
+    "scene_id=4 | location_id=9",
+    "scene_id=5 | location_id=2",
+    "scene_id=5 | location_id=6",
+    "scene_id=5 | location_id=9",
+    "scene_id=6 | location_id=9",
+    "scene_id=7 | location_id=2",
+    "scene_id=7 | location_id=6",
+    "scene_id=7 | location_id=9"
+   ],
+   "song_chapters": [
+    "song_id=1 | chapter_id=800 | haeufigkeit=1",
+    "song_id=1 | chapter_id=801 | haeufigkeit=1"
+   ],
+   "song_figures": [
+    "song_id=1 | figure_id=1",
+    "song_id=1 | figure_id=7 | kontext_typ=spielt"
+   ],
+   "songs": [
+    "id=1 | book_id=8 | song_uid=song_1 | titel=Abendlied | interpret=Lina | kontext_typ=spielt | sort_order=0 | user_email=tester@test.dev"
+   ],
+   "world_facts": [
+    "id=1 | book_id=8 | kategorie=sonstiges | subjekt=Oberau | fakt=In Ankunft liegt Nebel | seite_label=Morgen | sort_order=0 | user_email=tester@test.dev | manually_edited=0",
+    "id=2 | book_id=8 | kategorie=regel | subjekt=Krone | fakt=Der Gasthof schliesst um zehn | sort_order=1 | user_email=tester@test.dev | manually_edited=0",
+    "id=3 | book_id=8 | kategorie=sonstiges | subjekt=Oberau | fakt=In Im Tal liegt Nebel | seite_label=Morgen | sort_order=2 | user_email=tester@test.dev | manually_edited=0",
+    "id=4 | book_id=8 | kategorie=sonstiges | subjekt=Oberau | fakt=In Abschied liegt Nebel | seite_label=Morgen | sort_order=3 | user_email=tester@test.dev | manually_edited=0",
+    "id=5 | book_id=8 | kategorie=technik | subjekt=Mühle | fakt=Das Rad steht still | seite_label=Morgen | sort_order=4 | user_email=tester@test.dev | manually_edited=0"
+   ],
+   "world_facts_scan": [
+    "id=1 | book_id=8 | user_email=tester@test.dev"
+   ],
+   "zeitstrahl_event_chapters": [
+    "id=7 | event_id=7 | chapter_id=800 | sort_order=0",
+    "id=8 | event_id=8 | chapter_id=800 | sort_order=0",
+    "id=9 | event_id=9 | chapter_id=801 | sort_order=0",
+    "id=10 | event_id=10 | chapter_id=801 | sort_order=0",
+    "id=11 | event_id=11 | chapter_id=802 | sort_order=0",
+    "id=12 | event_id=12 | chapter_id=802 | sort_order=0"
+   ],
+   "zeitstrahl_event_figures": [
+    "id=8 | event_id=7 | figure_id=8 | figur_name=Der Doktor | sort_order=0",
+    "id=9 | event_id=7 | figure_id=1 | figur_name=Anna Berg | sort_order=1",
+    "id=10 | event_id=8 | figure_id=1 | figur_name=Anna Berg | sort_order=0",
+    "id=11 | event_id=9 | figure_id=1 | figur_name=Anna Berg | sort_order=0",
+    "id=12 | event_id=10 | figure_id=1 | figur_name=Anna Berg | sort_order=0",
+    "id=13 | event_id=11 | figure_id=1 | figur_name=Anna Berg | sort_order=0",
+    "id=14 | event_id=12 | figure_id=1 | figur_name=Anna Berg | sort_order=0"
+   ],
+   "zeitstrahl_event_pages": [
+    "id=7 | event_id=7 | page_id=8000 | sort_order=0",
+    "id=8 | event_id=8 | page_id=8000 | sort_order=0",
+    "id=9 | event_id=9 | page_id=8010 | sort_order=0",
+    "id=10 | event_id=10 | page_id=8010 | sort_order=0",
+    "id=11 | event_id=11 | page_id=8020 | sort_order=0",
+    "id=12 | event_id=12 | page_id=8020 | sort_order=0"
+   ],
+   "zeitstrahl_events": [
+    "id=7 | book_id=8 | user_email=tester@test.dev | datum=1950 | datum_label=1950 | datum_year=1950 | ereignis=Zusammengelegt | typ=persoenlich | subtyp=geburt | bedeutung=x | manually_edited=0 | sort_order=0 | datum_unsicher=0",
+    "id=8 | book_id=8 | user_email=tester@test.dev | datum=1991 | datum_label=1991 | datum_year=1991 | ereignis=Ereignis 2 Ankunft | typ=persoenlich | subtyp=wendepunkt | bedeutung=gross | manually_edited=0 | sort_order=1 | datum_unsicher=0",
+    "id=9 | book_id=8 | user_email=tester@test.dev | datum=1993 | datum_label=1993 | datum_year=1993 | ereignis=Ereignis 1 Im Tal | typ=persoenlich | subtyp=wendepunkt | bedeutung=gross | manually_edited=0 | sort_order=2 | datum_unsicher=0",
+    "id=10 | book_id=8 | user_email=tester@test.dev | datum=1994 | datum_label=1994 | datum_year=1994 | ereignis=Ereignis 2 Im Tal | typ=persoenlich | subtyp=wendepunkt | bedeutung=gross | manually_edited=0 | sort_order=3 | datum_unsicher=0",
+    "id=11 | book_id=8 | user_email=tester@test.dev | datum=1996 | datum_label=1996 | datum_year=1996 | ereignis=Ereignis 1 Abschied | typ=persoenlich | subtyp=wendepunkt | bedeutung=gross | manually_edited=0 | sort_order=4 | datum_unsicher=0",
+    "id=12 | book_id=8 | user_email=tester@test.dev | datum=1997 | datum_label=1997 | datum_year=1997 | ereignis=Ereignis 2 Abschied | typ=persoenlich | subtyp=wendepunkt | bedeutung=gross | manually_edited=0 | sort_order=5 | datum_unsicher=0"
+   ]
+  }
+ },
+ "Teil-Lauf ohne Orte und Songs": {
+  "zweiter": {
+   "ergebnis": {
+    "figCount": 8,
+    "orteCount": 7,
+    "songsCount": 1,
+    "szenenCount": 7,
+    "warnings": [
+     {
+      "key": "job.warn.relationConflicts",
+      "params": {
+       "n": 1,
+       "main": 0
+      }
+     }
+    ]
+   },
+   "calls": [
+    "assignments",
+    "beziehungen",
+    "fakten",
+    "fakten",
+    "figuren",
+    "figuren",
+    "orte+songs+szenen",
+    "orte+songs+szenen",
+    "orte+songs+szenen"
+   ]
+  },
+  "katalog2": {
+   "figure_appearances": [
+    "figure_id=1 | chapter_id=700 | haeufigkeit=1",
+    "figure_id=1 | chapter_id=701 | haeufigkeit=3",
+    "figure_id=1 | chapter_id=702 | haeufigkeit=3",
+    "figure_id=2 | chapter_id=702 | haeufigkeit=1",
+    "figure_id=3 | chapter_id=701 | haeufigkeit=1",
+    "figure_id=3 | chapter_id=702 | haeufigkeit=1",
+    "figure_id=4 | chapter_id=701 | haeufigkeit=1",
+    "figure_id=5 | chapter_id=700 | haeufigkeit=1",
+    "figure_id=5 | chapter_id=701 | haeufigkeit=1",
+    "figure_id=5 | chapter_id=702 | haeufigkeit=1",
+    "figure_id=6 | chapter_id=700 | haeufigkeit=2",
+    "figure_id=6 | chapter_id=701 | haeufigkeit=2",
+    "figure_id=6 | chapter_id=702 | haeufigkeit=2",
+    "figure_id=7 | chapter_id=700 | haeufigkeit=1",
+    "figure_id=7 | chapter_id=701 | haeufigkeit=1",
+    "figure_id=7 | chapter_id=702 | haeufigkeit=1",
+    "figure_id=8 | chapter_id=700 | haeufigkeit=1",
+    "figure_id=8 | chapter_id=701 | haeufigkeit=1",
+    "figure_id=8 | chapter_id=702 | haeufigkeit=1"
+   ],
+   "figure_events": [
+    "id=1 | figure_id=1 | datum=1990 | datum_label=1990 | datum_year=1990 | ereignis=Ereignis 1 Ankunft | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=0 | chapter_id=700 | page_id=7000 | datum_unsicher=0",
+    "id=2 | figure_id=1 | datum=1991 | datum_label=1991 | datum_year=1991 | ereignis=Ereignis 2 Ankunft | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=1 | chapter_id=700 | page_id=7000 | datum_unsicher=0",
+    "id=3 | figure_id=1 | datum=1993 | datum_label=1993 | datum_year=1993 | ereignis=Ereignis 1 Im Tal | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=2 | chapter_id=701 | page_id=7010 | datum_unsicher=0",
+    "id=4 | figure_id=1 | datum=1994 | datum_label=1994 | datum_year=1994 | ereignis=Ereignis 2 Im Tal | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=3 | chapter_id=701 | page_id=7010 | datum_unsicher=0",
+    "id=5 | figure_id=1 | datum=1996 | datum_label=1996 | datum_year=1996 | ereignis=Ereignis 1 Abschied | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=4 | chapter_id=702 | page_id=7020 | datum_unsicher=0",
+    "id=6 | figure_id=1 | datum=1997 | datum_label=1997 | datum_year=1997 | ereignis=Ereignis 2 Abschied | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=5 | chapter_id=702 | page_id=7020 | datum_unsicher=0",
+    "id=7 | figure_id=8 | datum=1950 | datum_label=1950 | datum_year=1950 | ereignis=Geburt | typ=persoenlich | subtyp=geburt | manually_edited=0 | sort_order=0 | chapter_id=700 | datum_unsicher=0"
+   ],
+   "figure_relations": [
+    "id=1 | book_id=7 | from_fig_id=1 | to_fig_id=2 | typ=freund | beschreibung=reist mit Bert Koch | user_email=tester@test.dev | machtverhaltnis=1 | origin=ki",
+    "id=2 | book_id=7 | from_fig_id=1 | to_fig_id=3 | typ=andere | beschreibung=hört Lina zu | user_email=tester@test.dev | origin=ki"
+   ],
+   "figure_scenes": [
+    "id=1 | book_id=7 | user_email=tester@test.dev | titel=Weg durch das Dorf Ankunft | wertung=mittel | kommentar=ruhig | sort_order=0 | chapter_id=700 | page_id=7000 | stale=0",
+    "id=2 | book_id=7 | user_email=tester@test.dev | titel=Lied im Gasthof Ankunft | wertung=stark | kommentar=dicht | sort_order=1 | chapter_id=700 | stale=0",
+    "id=3 | book_id=7 | user_email=tester@test.dev | titel=Weg durch das Dorf Im Tal | wertung=mittel | kommentar=ruhig | sort_order=2 | chapter_id=701 | page_id=7010 | stale=0",
+    "id=4 | book_id=7 | user_email=tester@test.dev | titel=Post am Mittag | wertung=schwach | sort_order=3 | chapter_id=701 | page_id=7010 | stale=0",
+    "id=5 | book_id=7 | user_email=tester@test.dev | titel=Lied im Gasthof Im Tal | wertung=stark | kommentar=dicht | sort_order=4 | chapter_id=701 | stale=0",
+    "id=6 | book_id=7 | user_email=tester@test.dev | titel=Weg durch das Dorf Abschied | wertung=mittel | kommentar=ruhig | sort_order=5 | chapter_id=702 | page_id=7020 | stale=0",
+    "id=7 | book_id=7 | user_email=tester@test.dev | titel=Lied im Gasthof Abschied | wertung=stark | kommentar=dicht | sort_order=6 | chapter_id=702 | stale=0"
+   ],
+   "figure_tags": [
+    "figure_id=1 | tag=still",
+    "figure_id=2 | tag=still",
+    "figure_id=3 | tag=still",
+    "figure_id=4 | tag=still"
+   ],
+   "figures": [
+    "id=1 | book_id=7 | fig_id=fig_1 | name=Anna Berg | kurzname=Anna | typ=protagonist | beschreibung=Anna Berg im Dorf | sort_order=0 | user_email=tester@test.dev | sozialschicht=mittelschicht | praesenz=zentral | schluesselzitate=[\"Ich habe nie gelogen\"] | stale=0 | manually_edited=0 | ki_name=Anna Berg | ist_erzaehler=1 | verstorben=0",
+    "id=2 | book_id=7 | fig_id=fig_2 | name=Doktor Frey | typ=nebenfigur | beschreibung=Doktor Frey im Dorf | sort_order=1 | user_email=tester@test.dev | sozialschicht=mittelschicht | praesenz=regelmaessig | stale=0 | manually_edited=0 | ki_name=Doktor Frey | ist_erzaehler=0 | verstorben=0",
+    "id=3 | book_id=7 | fig_id=fig_3 | name=Herr Tobler | typ=antagonist | beschreibung=Herr Tobler im Dorf | sort_order=2 | user_email=tester@test.dev | sozialschicht=mittelschicht | praesenz=regelmaessig | stale=0 | manually_edited=0 | ki_name=Herr Tobler | ist_erzaehler=0 | verstorben=0",
+    "id=4 | book_id=7 | fig_id=fig_10 | name=Postbote Senn | typ=nebenfigur | beschreibung=Postbote Senn im Dorf | sort_order=3 | user_email=tester@test.dev | sozialschicht=mittelschicht | praesenz=regelmaessig | stale=0 | manually_edited=0 | ki_name=Postbote Senn | ist_erzaehler=0 | verstorben=0",
+    "id=5 | book_id=7 | fig_id=fig_11 | name=bert koch | typ=andere | sort_order=4 | user_email=tester@test.dev | sozialschicht=andere | stale=0 | manually_edited=0 | ki_name=bert koch | ist_erzaehler=0 | verstorben=0",
+    "id=6 | book_id=7 | fig_id=fig_12 | name=Wirtin | typ=andere | sort_order=5 | user_email=tester@test.dev | sozialschicht=andere | stale=0 | manually_edited=0 | ki_name=Wirtin | ist_erzaehler=0 | verstorben=0",
+    "id=7 | book_id=7 | fig_id=fig_13 | name=Lina | typ=andere | sort_order=6 | user_email=tester@test.dev | sozialschicht=andere | stale=0 | manually_edited=0 | ki_name=Lina | ist_erzaehler=0 | verstorben=0",
+    "id=8 | book_id=7 | fig_id=fig_14 | name=Der Doktor | typ=andere | sort_order=7 | user_email=tester@test.dev | sozialschicht=andere | stale=0 | manually_edited=0 | ki_name=Der Doktor | ist_erzaehler=0 | verstorben=0"
+   ],
+   "komplett_page_state": [
+    "page_id=7000 | user_email=tester@test.dev",
+    "page_id=7001 | user_email=tester@test.dev",
+    "page_id=7010 | user_email=tester@test.dev",
+    "page_id=7011 | user_email=tester@test.dev",
+    "page_id=7020 | user_email=tester@test.dev",
+    "page_id=7021 | user_email=tester@test.dev"
+   ],
+   "location_chapters": [
+    "location_id=1 | chapter_id=700 | haeufigkeit=2",
+    "location_id=2 | chapter_id=700 | haeufigkeit=1",
+    "location_id=2 | chapter_id=701 | haeufigkeit=1",
+    "location_id=2 | chapter_id=702 | haeufigkeit=1",
+    "location_id=3 | chapter_id=701 | haeufigkeit=2",
+    "location_id=4 | chapter_id=701 | haeufigkeit=1",
+    "location_id=5 | chapter_id=700 | haeufigkeit=2",
+    "location_id=5 | chapter_id=701 | haeufigkeit=3",
+    "location_id=5 | chapter_id=702 | haeufigkeit=2",
+    "location_id=6 | chapter_id=700 | haeufigkeit=1",
+    "location_id=6 | chapter_id=701 | haeufigkeit=1",
+    "location_id=6 | chapter_id=702 | haeufigkeit=1",
+    "location_id=7 | chapter_id=701 | haeufigkeit=1"
+   ],
+   "location_figures": [
+    "location_id=1 | figure_id=1",
+    "location_id=1 | figure_id=5",
+    "location_id=2 | figure_id=7",
+    "location_id=3 | figure_id=1",
+    "location_id=3 | figure_id=5",
+    "location_id=4 | figure_id=7",
+    "location_id=5 | figure_id=1",
+    "location_id=5 | figure_id=5",
+    "location_id=6 | figure_id=3"
+   ],
+   "locations": [
+    "id=1 | book_id=7 | loc_id=ort_1 | name=Oberau | typ=stadt | beschreibung=Ort Oberau | sort_order=0 | user_email=tester@test.dev | stale=0 | manually_edited=0 | manually_created=0 | ki_name=Oberau | ki_typ=stadt | ki_beschreibung=Ort Oberau",
+    "id=2 | book_id=7 | loc_id=ort_2 | name=Gasthof Krone | typ=gebaeude | beschreibung=Ort Gasthof Krone | sort_order=1 | user_email=tester@test.dev | stale=0 | parent_id=5 | manually_edited=0 | manually_created=0 | ki_name=Gasthof Krone | ki_typ=gebaeude | ki_beschreibung=Ort Gasthof Krone | ki_parent_id=5",
+    "id=3 | book_id=7 | loc_id=ort_3 | name=Oberau | typ=stadt | beschreibung=Ort Oberau | sort_order=2 | user_email=tester@test.dev | stale=0 | manually_edited=0 | manually_created=0 | ki_name=Oberau | ki_typ=stadt | ki_beschreibung=Ort Oberau",
+    "id=4 | book_id=7 | loc_id=ort_4 | name=Krone | typ=gebaeude | beschreibung=Ort Krone | sort_order=3 | user_email=tester@test.dev | stale=0 | parent_id=5 | manually_edited=0 | manually_created=0 | ki_name=Krone | ki_typ=gebaeude | ki_beschreibung=Ort Krone | ki_parent_id=5",
+    "id=5 | book_id=7 | loc_id=ort_5 | name=Oberau | typ=stadt | beschreibung=Ort Oberau | sort_order=4 | user_email=tester@test.dev | stale=0 | manually_edited=0 | manually_created=0 | ki_name=Oberau | ki_typ=stadt | ki_beschreibung=Ort Oberau",
+    "id=6 | book_id=7 | loc_id=ort_6 | name=Bahnhof | typ=gebaeude | beschreibung=Ort Bahnhof | sort_order=5 | user_email=tester@test.dev | stale=0 | manually_edited=0 | manually_created=0 | ki_name=Bahnhof | ki_typ=gebaeude | ki_beschreibung=Ort Bahnhof",
+    "id=7 | book_id=7 | loc_id=ort_7 | name=Mühle | typ=gebaeude | beschreibung=Ort Mühle | sort_order=6 | user_email=tester@test.dev | stale=0 | parent_id=5 | manually_edited=0 | manually_created=0 | ki_name=Mühle | ki_typ=gebaeude | ki_beschreibung=Ort Mühle | ki_parent_id=5"
+   ],
+   "page_figure_mentions": [
+    "page_id=7000 | figure_id=1 | count=24 | first_offset=0",
+    "page_id=7000 | figure_id=2 | count=12 | first_offset=162",
+    "page_id=7000 | figure_id=3 | count=12 | first_offset=89",
+    "page_id=7000 | figure_id=5 | count=12 | first_offset=19",
+    "page_id=7000 | figure_id=7 | count=12 | first_offset=61",
+    "page_id=7001 | figure_id=1 | count=24 | first_offset=0",
+    "page_id=7001 | figure_id=2 | count=12 | first_offset=162",
+    "page_id=7001 | figure_id=3 | count=12 | first_offset=89",
+    "page_id=7001 | figure_id=5 | count=12 | first_offset=19",
+    "page_id=7001 | figure_id=7 | count=12 | first_offset=61",
+    "page_id=7010 | figure_id=1 | count=24 | first_offset=0",
+    "page_id=7010 | figure_id=2 | count=12 | first_offset=162",
+    "page_id=7010 | figure_id=3 | count=12 | first_offset=89",
+    "page_id=7010 | figure_id=5 | count=12 | first_offset=19",
+    "page_id=7010 | figure_id=7 | count=12 | first_offset=61",
+    "page_id=7011 | figure_id=1 | count=24 | first_offset=0",
+    "page_id=7011 | figure_id=2 | count=12 | first_offset=162",
+    "page_id=7011 | figure_id=3 | count=12 | first_offset=89",
+    "page_id=7011 | figure_id=5 | count=12 | first_offset=19",
+    "page_id=7011 | figure_id=7 | count=12 | first_offset=61",
+    "page_id=7020 | figure_id=1 | count=24 | first_offset=0",
+    "page_id=7020 | figure_id=2 | count=12 | first_offset=162",
+    "page_id=7020 | figure_id=3 | count=12 | first_offset=89",
+    "page_id=7020 | figure_id=5 | count=12 | first_offset=19",
+    "page_id=7020 | figure_id=7 | count=12 | first_offset=61",
+    "page_id=7021 | figure_id=1 | count=24 | first_offset=0",
+    "page_id=7021 | figure_id=2 | count=12 | first_offset=162",
+    "page_id=7021 | figure_id=3 | count=12 | first_offset=89",
+    "page_id=7021 | figure_id=5 | count=12 | first_offset=19",
+    "page_id=7021 | figure_id=7 | count=12 | first_offset=61"
+   ],
+   "page_location_mentions": [
+    "page_id=7000 | location_id=1 | count=12",
+    "page_id=7000 | location_id=2 | count=12",
+    "page_id=7000 | location_id=3 | count=12",
+    "page_id=7000 | location_id=5 | count=12",
+    "page_id=7000 | location_id=6 | count=12",
+    "page_id=7001 | location_id=1 | count=12",
+    "page_id=7001 | location_id=2 | count=12",
+    "page_id=7001 | location_id=3 | count=12",
+    "page_id=7001 | location_id=5 | count=12",
+    "page_id=7001 | location_id=6 | count=12",
+    "page_id=7010 | location_id=1 | count=12",
+    "page_id=7010 | location_id=2 | count=12",
+    "page_id=7010 | location_id=3 | count=12",
+    "page_id=7010 | location_id=5 | count=12",
+    "page_id=7010 | location_id=6 | count=12",
+    "page_id=7011 | location_id=1 | count=12",
+    "page_id=7011 | location_id=2 | count=12",
+    "page_id=7011 | location_id=3 | count=12",
+    "page_id=7011 | location_id=5 | count=12",
+    "page_id=7011 | location_id=6 | count=12",
+    "page_id=7020 | location_id=1 | count=12",
+    "page_id=7020 | location_id=2 | count=12",
+    "page_id=7020 | location_id=3 | count=12",
+    "page_id=7020 | location_id=5 | count=12",
+    "page_id=7020 | location_id=6 | count=12",
+    "page_id=7021 | location_id=1 | count=12",
+    "page_id=7021 | location_id=2 | count=12",
+    "page_id=7021 | location_id=3 | count=12",
+    "page_id=7021 | location_id=5 | count=12",
+    "page_id=7021 | location_id=6 | count=12"
+   ],
+   "scene_figures": [
+    "scene_id=1 | figure_id=1",
+    "scene_id=1 | figure_id=5",
+    "scene_id=1 | figure_id=6",
+    "scene_id=2 | figure_id=6",
+    "scene_id=2 | figure_id=7",
+    "scene_id=2 | figure_id=8",
+    "scene_id=3 | figure_id=1",
+    "scene_id=3 | figure_id=5",
+    "scene_id=3 | figure_id=6",
+    "scene_id=4 | figure_id=4",
+    "scene_id=5 | figure_id=6",
+    "scene_id=5 | figure_id=7",
+    "scene_id=5 | figure_id=8",
+    "scene_id=6 | figure_id=1",
+    "scene_id=6 | figure_id=5",
+    "scene_id=6 | figure_id=6",
+    "scene_id=7 | figure_id=6",
+    "scene_id=7 | figure_id=7",
+    "scene_id=7 | figure_id=8"
+   ],
+   "scene_locations": [
+    "scene_id=1 | location_id=5",
+    "scene_id=2 | location_id=2",
+    "scene_id=2 | location_id=5",
+    "scene_id=2 | location_id=6",
+    "scene_id=3 | location_id=5",
+    "scene_id=4 | location_id=5",
+    "scene_id=5 | location_id=2",
+    "scene_id=5 | location_id=5",
+    "scene_id=5 | location_id=6",
+    "scene_id=6 | location_id=5",
+    "scene_id=7 | location_id=2",
+    "scene_id=7 | location_id=5",
+    "scene_id=7 | location_id=6"
+   ],
+   "song_chapters": [
+    "song_id=1 | chapter_id=700 | haeufigkeit=1",
+    "song_id=1 | chapter_id=701 | haeufigkeit=1"
+   ],
+   "song_figures": [
+    "song_id=1 | figure_id=1",
+    "song_id=1 | figure_id=7 | kontext_typ=spielt"
+   ],
+   "songs": [
+    "id=1 | book_id=7 | song_uid=song_1 | titel=Abendlied | interpret=Lina | kontext_typ=spielt | sort_order=0 | user_email=tester@test.dev"
+   ],
+   "world_facts": [
+    "id=1 | book_id=7 | kategorie=sonstiges | subjekt=Oberau | fakt=In Ankunft liegt Nebel | seite_label=Morgen | sort_order=0 | user_email=tester@test.dev | manually_edited=0",
+    "id=2 | book_id=7 | kategorie=regel | subjekt=Krone | fakt=Der Gasthof schliesst um zehn | sort_order=1 | user_email=tester@test.dev | manually_edited=0",
+    "id=3 | book_id=7 | kategorie=sonstiges | subjekt=Oberau | fakt=In Im Tal liegt Nebel | seite_label=Morgen | sort_order=2 | user_email=tester@test.dev | manually_edited=0",
+    "id=4 | book_id=7 | kategorie=sonstiges | subjekt=Oberau | fakt=In Abschied liegt Nebel | seite_label=Morgen | sort_order=3 | user_email=tester@test.dev | manually_edited=0",
+    "id=5 | book_id=7 | kategorie=technik | subjekt=Mühle | fakt=Das Rad steht still | seite_label=Morgen | sort_order=4 | user_email=tester@test.dev | manually_edited=0"
+   ],
+   "world_facts_scan": [
+    "id=1 | book_id=7 | user_email=tester@test.dev"
+   ],
+   "zeitstrahl_event_chapters": [
+    "id=1 | event_id=1 | chapter_id=700 | sort_order=0",
+    "id=2 | event_id=2 | chapter_id=700 | sort_order=0",
+    "id=3 | event_id=3 | chapter_id=701 | sort_order=0",
+    "id=4 | event_id=4 | chapter_id=701 | sort_order=0",
+    "id=5 | event_id=5 | chapter_id=702 | sort_order=0",
+    "id=6 | event_id=6 | chapter_id=702 | sort_order=0"
+   ],
+   "zeitstrahl_event_figures": [
+    "id=1 | event_id=1 | figure_id=8 | figur_name=Der Doktor | sort_order=0",
+    "id=2 | event_id=1 | figure_id=1 | figur_name=Anna Berg | sort_order=1",
+    "id=3 | event_id=2 | figure_id=1 | figur_name=Anna Berg | sort_order=0",
+    "id=4 | event_id=3 | figure_id=1 | figur_name=Anna Berg | sort_order=0",
+    "id=5 | event_id=4 | figure_id=1 | figur_name=Anna Berg | sort_order=0",
+    "id=6 | event_id=5 | figure_id=1 | figur_name=Anna Berg | sort_order=0",
+    "id=7 | event_id=6 | figure_id=1 | figur_name=Anna Berg | sort_order=0"
+   ],
+   "zeitstrahl_event_pages": [
+    "id=1 | event_id=1 | page_id=7000 | sort_order=0",
+    "id=2 | event_id=2 | page_id=7000 | sort_order=0",
+    "id=3 | event_id=3 | page_id=7010 | sort_order=0",
+    "id=4 | event_id=4 | page_id=7010 | sort_order=0",
+    "id=5 | event_id=5 | page_id=7020 | sort_order=0",
+    "id=6 | event_id=6 | page_id=7020 | sort_order=0"
+   ],
+   "zeitstrahl_events": [
+    "id=1 | book_id=7 | user_email=tester@test.dev | datum=1950 | datum_label=1950 | datum_year=1950 | ereignis=Zusammengelegt | typ=persoenlich | subtyp=geburt | bedeutung=x | manually_edited=0 | sort_order=0 | datum_unsicher=0",
+    "id=2 | book_id=7 | user_email=tester@test.dev | datum=1991 | datum_label=1991 | datum_year=1991 | ereignis=Ereignis 2 Ankunft | typ=persoenlich | subtyp=wendepunkt | bedeutung=gross | manually_edited=0 | sort_order=1 | datum_unsicher=0",
+    "id=3 | book_id=7 | user_email=tester@test.dev | datum=1993 | datum_label=1993 | datum_year=1993 | ereignis=Ereignis 1 Im Tal | typ=persoenlich | subtyp=wendepunkt | bedeutung=gross | manually_edited=0 | sort_order=2 | datum_unsicher=0",
+    "id=4 | book_id=7 | user_email=tester@test.dev | datum=1994 | datum_label=1994 | datum_year=1994 | ereignis=Ereignis 2 Im Tal | typ=persoenlich | subtyp=wendepunkt | bedeutung=gross | manually_edited=0 | sort_order=3 | datum_unsicher=0",
+    "id=5 | book_id=7 | user_email=tester@test.dev | datum=1996 | datum_label=1996 | datum_year=1996 | ereignis=Ereignis 1 Abschied | typ=persoenlich | subtyp=wendepunkt | bedeutung=gross | manually_edited=0 | sort_order=4 | datum_unsicher=0",
+    "id=6 | book_id=7 | user_email=tester@test.dev | datum=1997 | datum_label=1997 | datum_year=1997 | ereignis=Ereignis 2 Abschied | typ=persoenlich | subtyp=wendepunkt | bedeutung=gross | manually_edited=0 | sort_order=5 | datum_unsicher=0"
+   ]
+  }
+ },
+ "Lokales Modell, Multi-Pass": {
+  "erster": {
+   "ergebnis": {
+    "figCount": 8,
+    "orteCount": 3,
+    "songsCount": 1,
+    "szenenCount": 6,
+    "warnings": []
+   },
+   "calls": [
+    "beziehungen",
+    "figuren",
+    "figuren+assignments",
+    "figuren+assignments",
+    "figuren+assignments",
+    "gruppen",
+    "orte",
+    "orte+songs+szenen",
+    "orte+songs+szenen",
+    "orte+songs+szenen",
+    "songs"
+   ]
+  },
+  "katalog1": {
+   "figure_appearances": [
+    "figure_id=1 | chapter_id=600 | haeufigkeit=2",
+    "figure_id=1 | chapter_id=601 | haeufigkeit=2",
+    "figure_id=1 | chapter_id=602 | haeufigkeit=2",
+    "figure_id=2 | chapter_id=600 | haeufigkeit=1",
+    "figure_id=2 | chapter_id=601 | haeufigkeit=1",
+    "figure_id=2 | chapter_id=602 | haeufigkeit=1",
+    "figure_id=3 | chapter_id=600 | haeufigkeit=1",
+    "figure_id=3 | chapter_id=601 | haeufigkeit=1",
+    "figure_id=3 | chapter_id=602 | haeufigkeit=1",
+    "figure_id=4 | chapter_id=601 | haeufigkeit=1",
+    "figure_id=5 | chapter_id=601 | haeufigkeit=1",
+    "figure_id=6 | chapter_id=602 | haeufigkeit=1",
+    "figure_id=7 | chapter_id=600 | haeufigkeit=2",
+    "figure_id=7 | chapter_id=601 | haeufigkeit=2",
+    "figure_id=7 | chapter_id=602 | haeufigkeit=2",
+    "figure_id=8 | chapter_id=600 | haeufigkeit=1",
+    "figure_id=8 | chapter_id=601 | haeufigkeit=1",
+    "figure_id=8 | chapter_id=602 | haeufigkeit=1"
+   ],
+   "figure_events": [
+    "id=1 | figure_id=1 | datum=1990 | datum_label=1990 | datum_year=1990 | ereignis=Ereignis 1 Ankunft | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=0 | chapter_id=600 | page_id=6000 | datum_unsicher=0",
+    "id=2 | figure_id=1 | datum=1991 | datum_label=1991 | datum_year=1991 | ereignis=Ereignis 2 Ankunft | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=1 | chapter_id=600 | page_id=6000 | datum_unsicher=0",
+    "id=3 | figure_id=1 | datum=1993 | datum_label=1993 | datum_year=1993 | ereignis=Ereignis 1 Im Tal | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=2 | chapter_id=601 | page_id=6010 | datum_unsicher=0",
+    "id=4 | figure_id=1 | datum=1994 | datum_label=1994 | datum_year=1994 | ereignis=Ereignis 2 Im Tal | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=3 | chapter_id=601 | page_id=6010 | datum_unsicher=0",
+    "id=5 | figure_id=1 | datum=1996 | datum_label=1996 | datum_year=1996 | ereignis=Ereignis 1 Abschied | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=4 | chapter_id=602 | page_id=6020 | datum_unsicher=0",
+    "id=6 | figure_id=1 | datum=1997 | datum_label=1997 | datum_year=1997 | ereignis=Ereignis 2 Abschied | bedeutung=gross | typ=persoenlich | subtyp=wendepunkt | manually_edited=0 | sort_order=5 | chapter_id=602 | page_id=6020 | datum_unsicher=0",
+    "id=7 | figure_id=8 | datum=1950 | datum_label=1950 | datum_year=1950 | ereignis=Geburt | typ=persoenlich | subtyp=geburt | manually_edited=0 | sort_order=0 | chapter_id=600 | datum_unsicher=0"
+   ],
+   "figure_relations": [
+    "id=1 | book_id=6 | from_fig_id=1 | to_fig_id=2 | typ=freund | beschreibung=reist mit Bert Koch | user_email=tester@test.dev | machtverhaltnis=1 | origin=ki",
+    "id=2 | book_id=6 | from_fig_id=1 | to_fig_id=3 | typ=andere | beschreibung=hört Lina zu | user_email=tester@test.dev | origin=ki"
+   ],
+   "figure_scenes": [
+    "id=1 | book_id=6 | user_email=tester@test.dev | titel=Weg durch das Dorf Ankunft | wertung=mittel | kommentar=ruhig | sort_order=0 | chapter_id=600 | page_id=6000 | stale=0",
+    "id=2 | book_id=6 | user_email=tester@test.dev | titel=Lied im Gasthof Ankunft | wertung=stark | kommentar=dicht | sort_order=1 | chapter_id=600 | stale=0",
+    "id=3 | book_id=6 | user_email=tester@test.dev | titel=Weg durch das Dorf Im Tal | wertung=mittel | kommentar=ruhig | sort_order=2 | chapter_id=601 | page_id=6010 | stale=0",
+    "id=4 | book_id=6 | user_email=tester@test.dev | titel=Lied im Gasthof Im Tal | wertung=stark | kommentar=dicht | sort_order=3 | chapter_id=601 | stale=0",
+    "id=5 | book_id=6 | user_email=tester@test.dev | titel=Weg durch das Dorf Abschied | wertung=mittel | kommentar=ruhig | sort_order=4 | chapter_id=602 | page_id=6020 | stale=0",
+    "id=6 | book_id=6 | user_email=tester@test.dev | titel=Lied im Gasthof Abschied | wertung=stark | kommentar=dicht | sort_order=5 | chapter_id=602 | stale=0"
+   ],
+   "figure_tags": [
+    "figure_id=1 | tag=still",
+    "figure_id=2 | tag=still",
+    "figure_id=3 | tag=still",
+    "figure_id=4 | tag=still",
+    "figure_id=5 | tag=still",
+    "figure_id=6 | tag=still"
+   ],
+   "figures": [
+    "id=1 | book_id=6 | fig_id=fig_1 | name=Anna Berg | kurzname=Anna | typ=protagonist | beschreibung=Anna Berg im Dorf | sort_order=0 | user_email=tester@test.dev | sozialschicht=mittelschicht | praesenz=zentral | schluesselzitate=[\"Ich habe nie gelogen\"] | stale=0 | manually_edited=0 | ki_name=Anna Berg | ist_erzaehler=1 | verstorben=0",
+    "id=2 | book_id=6 | fig_id=fig_2 | name=Bert Koch | typ=nebenfigur | beschreibung=Bert Koch im Dorf | sort_order=1 | user_email=tester@test.dev | sozialschicht=mittelschicht | praesenz=regelmaessig | stale=0 | manually_edited=0 | ki_name=Bert Koch | ist_erzaehler=0 | verstorben=0",
+    "id=3 | book_id=6 | fig_id=fig_3 | name=Lina | typ=nebenfigur | beschreibung=Lina im Dorf | sort_order=2 | user_email=tester@test.dev | sozialschicht=mittelschicht | praesenz=regelmaessig | stale=0 | manually_edited=0 | ki_name=Lina | ist_erzaehler=0 | verstorben=0",
+    "id=4 | book_id=6 | fig_id=fig_11 | name=Herr Tobler | typ=nebenfigur | beschreibung=Herr Tobler im Dorf | sort_order=3 | user_email=tester@test.dev | sozialschicht=mittelschicht | praesenz=regelmaessig | stale=0 | manually_edited=0 | ki_name=Herr Tobler | ist_erzaehler=0 | verstorben=0",
+    "id=5 | book_id=6 | fig_id=fig_7 | name=Die alte Lina | typ=nebenfigur | beschreibung=Die alte Lina im Dorf | sort_order=4 | user_email=tester@test.dev | sozialschicht=mittelschicht | praesenz=regelmaessig | stale=0 | manually_edited=0 | ki_name=Die alte Lina | ist_erzaehler=0 | verstorben=0",
+    "id=6 | book_id=6 | fig_id=fig_8 | name=Doktor Frey | typ=nebenfigur | beschreibung=Doktor Frey im Dorf | sort_order=5 | user_email=tester@test.dev | sozialschicht=mittelschicht | praesenz=regelmaessig | stale=0 | manually_edited=0 | ki_name=Doktor Frey | ist_erzaehler=0 | verstorben=0",
+    "id=7 | book_id=6 | fig_id=fig_9 | name=Wirtin | typ=andere | sort_order=6 | user_email=tester@test.dev | sozialschicht=andere | stale=0 | manually_edited=0 | ki_name=Wirtin | ist_erzaehler=0 | verstorben=0",
+    "id=8 | book_id=6 | fig_id=fig_10 | name=Der Doktor | typ=andere | sort_order=7 | user_email=tester@test.dev | sozialschicht=andere | stale=0 | manually_edited=0 | ki_name=Der Doktor | ist_erzaehler=0 | verstorben=0"
+   ],
+   "komplett_page_state": [
+    "page_id=6000 | user_email=tester@test.dev",
+    "page_id=6001 | user_email=tester@test.dev",
+    "page_id=6010 | user_email=tester@test.dev",
+    "page_id=6011 | user_email=tester@test.dev",
+    "page_id=6020 | user_email=tester@test.dev",
+    "page_id=6021 | user_email=tester@test.dev"
+   ],
+   "location_chapters": [
+    "location_id=1 | chapter_id=600 | haeufigkeit=5",
+    "location_id=1 | chapter_id=601 | haeufigkeit=2",
+    "location_id=1 | chapter_id=602 | haeufigkeit=2",
+    "location_id=2 | chapter_id=600 | haeufigkeit=2",
+    "location_id=2 | chapter_id=601 | haeufigkeit=1",
+    "location_id=3 | chapter_id=602 | haeufigkeit=1"
+   ],
+   "location_figures": [
+    "location_id=1 | figure_id=1",
+    "location_id=1 | figure_id=2",
+    "location_id=2 | figure_id=3",
+    "location_id=3 | figure_id=4"
+   ],
+   "locations": [
+    "id=1 | book_id=6 | loc_id=ort_1 | name=Oberau | typ=stadt | beschreibung=Ort Oberau | sort_order=0 | user_email=tester@test.dev | stale=0 | manually_edited=0 | manually_created=0 | ki_name=Oberau | ki_typ=stadt | ki_beschreibung=Ort Oberau",
+    "id=2 | book_id=6 | loc_id=ort_2 | name=Gasthof zur Krone | typ=gebaeude | beschreibung=Ort Gasthof zur Krone | sort_order=1 | user_email=tester@test.dev | stale=0 | manually_edited=0 | manually_created=0 | ki_name=Gasthof zur Krone | ki_typ=gebaeude | ki_beschreibung=Ort Gasthof zur Krone",
+    "id=3 | book_id=6 | loc_id=ort_3 | name=Bahnhof | typ=gebaeude | beschreibung=Ort Bahnhof | sort_order=2 | user_email=tester@test.dev | stale=0 | manually_edited=0 | manually_created=0 | ki_name=Bahnhof | ki_typ=gebaeude | ki_beschreibung=Ort Bahnhof"
+   ],
+   "page_figure_mentions": [
+    "page_id=6000 | figure_id=1 | count=232 | first_offset=0",
+    "page_id=6000 | figure_id=2 | count=116 | first_offset=19",
+    "page_id=6000 | figure_id=4 | count=116 | first_offset=89",
+    "page_id=6000 | figure_id=5 | count=116 | first_offset=52",
+    "page_id=6000 | figure_id=6 | count=116 | first_offset=162",
+    "page_id=6001 | figure_id=1 | count=232 | first_offset=0",
+    "page_id=6001 | figure_id=2 | count=116 | first_offset=19",
+    "page_id=6001 | figure_id=4 | count=116 | first_offset=89",
+    "page_id=6001 | figure_id=5 | count=116 | first_offset=52",
+    "page_id=6001 | figure_id=6 | count=116 | first_offset=162",
+    "page_id=6010 | figure_id=1 | count=232 | first_offset=0",
+    "page_id=6010 | figure_id=2 | count=116 | first_offset=19",
+    "page_id=6010 | figure_id=4 | count=116 | first_offset=89",
+    "page_id=6010 | figure_id=5 | count=116 | first_offset=52",
+    "page_id=6010 | figure_id=6 | count=116 | first_offset=162",
+    "page_id=6011 | figure_id=1 | count=232 | first_offset=0",
+    "page_id=6011 | figure_id=2 | count=116 | first_offset=19",
+    "page_id=6011 | figure_id=4 | count=116 | first_offset=89",
+    "page_id=6011 | figure_id=5 | count=116 | first_offset=52",
+    "page_id=6011 | figure_id=6 | count=116 | first_offset=162",
+    "page_id=6020 | figure_id=1 | count=232 | first_offset=0",
+    "page_id=6020 | figure_id=2 | count=116 | first_offset=19",
+    "page_id=6020 | figure_id=4 | count=116 | first_offset=89",
+    "page_id=6020 | figure_id=5 | count=116 | first_offset=52",
+    "page_id=6020 | figure_id=6 | count=116 | first_offset=162",
+    "page_id=6021 | figure_id=1 | count=232 | first_offset=0",
+    "page_id=6021 | figure_id=2 | count=116 | first_offset=19",
+    "page_id=6021 | figure_id=4 | count=116 | first_offset=89",
+    "page_id=6021 | figure_id=5 | count=116 | first_offset=52",
+    "page_id=6021 | figure_id=6 | count=116 | first_offset=162"
+   ],
+   "page_location_mentions": [
+    "page_id=6000 | location_id=1 | count=116",
+    "page_id=6000 | location_id=3 | count=116",
+    "page_id=6001 | location_id=1 | count=116",
+    "page_id=6001 | location_id=3 | count=116",
+    "page_id=6010 | location_id=1 | count=116",
+    "page_id=6010 | location_id=3 | count=116",
+    "page_id=6011 | location_id=1 | count=116",
+    "page_id=6011 | location_id=3 | count=116",
+    "page_id=6020 | location_id=1 | count=116",
+    "page_id=6020 | location_id=3 | count=116",
+    "page_id=6021 | location_id=1 | count=116",
+    "page_id=6021 | location_id=3 | count=116"
+   ],
+   "scene_figures": [
+    "scene_id=1 | figure_id=1",
+    "scene_id=1 | figure_id=2",
+    "scene_id=1 | figure_id=7",
+    "scene_id=2 | figure_id=3",
+    "scene_id=2 | figure_id=7",
+    "scene_id=2 | figure_id=8",
+    "scene_id=3 | figure_id=1",
+    "scene_id=3 | figure_id=2",
+    "scene_id=3 | figure_id=7",
+    "scene_id=4 | figure_id=3",
+    "scene_id=4 | figure_id=7",
+    "scene_id=4 | figure_id=8",
+    "scene_id=5 | figure_id=1",
+    "scene_id=5 | figure_id=2",
+    "scene_id=5 | figure_id=7",
+    "scene_id=6 | figure_id=3",
+    "scene_id=6 | figure_id=7",
+    "scene_id=6 | figure_id=8"
+   ],
+   "scene_locations": [
+    "scene_id=1 | location_id=1",
+    "scene_id=2 | location_id=1",
+    "scene_id=2 | location_id=2",
+    "scene_id=3 | location_id=1",
+    "scene_id=4 | location_id=1",
+    "scene_id=4 | location_id=2",
+    "scene_id=5 | location_id=1",
+    "scene_id=6 | location_id=1",
+    "scene_id=6 | location_id=3"
+   ],
+   "song_chapters": [
+    "song_id=1 | chapter_id=600 | haeufigkeit=2"
+   ],
+   "song_figures": [
+    "song_id=1 | figure_id=3"
+   ],
+   "songs": [
+    "id=1 | book_id=6 | song_uid=song_1 | titel=Abendlied | interpret=Lina | sort_order=0 | user_email=tester@test.dev"
+   ],
+   "world_facts_scan": [
+    "id=1 | book_id=6 | user_email=tester@test.dev"
+   ],
+   "zeitstrahl_event_chapters": [
+    "id=1 | event_id=1 | chapter_id=600 | sort_order=0",
+    "id=2 | event_id=2 | chapter_id=600 | sort_order=0",
+    "id=3 | event_id=3 | chapter_id=601 | sort_order=0",
+    "id=4 | event_id=4 | chapter_id=601 | sort_order=0",
+    "id=5 | event_id=5 | chapter_id=602 | sort_order=0",
+    "id=6 | event_id=6 | chapter_id=602 | sort_order=0"
+   ],
+   "zeitstrahl_event_figures": [
+    "id=1 | event_id=1 | figure_id=8 | figur_name=Der Doktor | sort_order=0",
+    "id=2 | event_id=1 | figure_id=1 | figur_name=Anna Berg | sort_order=1",
+    "id=3 | event_id=2 | figure_id=1 | figur_name=Anna Berg | sort_order=0",
+    "id=4 | event_id=3 | figure_id=1 | figur_name=Anna Berg | sort_order=0",
+    "id=5 | event_id=4 | figure_id=1 | figur_name=Anna Berg | sort_order=0",
+    "id=6 | event_id=5 | figure_id=1 | figur_name=Anna Berg | sort_order=0",
+    "id=7 | event_id=6 | figure_id=1 | figur_name=Anna Berg | sort_order=0"
+   ],
+   "zeitstrahl_event_pages": [
+    "id=1 | event_id=1 | page_id=6000 | sort_order=0",
+    "id=2 | event_id=2 | page_id=6000 | sort_order=0",
+    "id=3 | event_id=3 | page_id=6010 | sort_order=0",
+    "id=4 | event_id=4 | page_id=6010 | sort_order=0",
+    "id=5 | event_id=5 | page_id=6020 | sort_order=0",
+    "id=6 | event_id=6 | page_id=6020 | sort_order=0"
+   ],
+   "zeitstrahl_events": [
+    "id=1 | book_id=6 | user_email=tester@test.dev | datum=1950 | datum_label=1950 | datum_year=1950 | ereignis=Zusammengelegt | typ=persoenlich | subtyp=geburt | bedeutung=x | manually_edited=0 | sort_order=0 | datum_unsicher=0",
+    "id=2 | book_id=6 | user_email=tester@test.dev | datum=1991 | datum_label=1991 | datum_year=1991 | ereignis=Ereignis 2 Ankunft | typ=persoenlich | subtyp=wendepunkt | bedeutung=gross | manually_edited=0 | sort_order=1 | datum_unsicher=0",
+    "id=3 | book_id=6 | user_email=tester@test.dev | datum=1993 | datum_label=1993 | datum_year=1993 | ereignis=Ereignis 1 Im Tal | typ=persoenlich | subtyp=wendepunkt | bedeutung=gross | manually_edited=0 | sort_order=2 | datum_unsicher=0",
+    "id=4 | book_id=6 | user_email=tester@test.dev | datum=1994 | datum_label=1994 | datum_year=1994 | ereignis=Ereignis 2 Im Tal | typ=persoenlich | subtyp=wendepunkt | bedeutung=gross | manually_edited=0 | sort_order=3 | datum_unsicher=0",
+    "id=5 | book_id=6 | user_email=tester@test.dev | datum=1996 | datum_label=1996 | datum_year=1996 | ereignis=Ereignis 1 Abschied | typ=persoenlich | subtyp=wendepunkt | bedeutung=gross | manually_edited=0 | sort_order=4 | datum_unsicher=0",
+    "id=6 | book_id=6 | user_email=tester@test.dev | datum=1997 | datum_label=1997 | datum_year=1997 | ereignis=Ereignis 2 Abschied | typ=persoenlich | subtyp=wendepunkt | bedeutung=gross | manually_edited=0 | sort_order=5 | datum_unsicher=0"
+   ]
+  }
+ }
+}

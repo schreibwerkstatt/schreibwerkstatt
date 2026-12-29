@@ -19,9 +19,9 @@ const { db } = require('../../db/connection');
 const { seedBook } = require('./_helpers/seed');
 const {
   buildAttributeContradictions, runAttributeContradictionCheck, ATTR_SOURCE,
-} = require('../../routes/jobs/komplett/attribute-check');
-const { verifyKontinuitaetProbleme } = require('../../routes/jobs/komplett/job-shared');
-const { _stelleQuote } = require('../../routes/jobs/komplett/utils');
+} = require('../../routes/jobs/komplett/pruefung/attribute-check');
+const { verifyKontinuitaetProbleme } = require('../../routes/jobs/komplett/pruefung/kontinuitaet-verify');
+const { _stelleQuote } = require('../../routes/jobs/komplett/pruefung/beleg-zitat');
 const { COST_LABEL } = require('../../routes/jobs/komplett/cost-labels');
 
 const USER = 'attr@example.com';
@@ -216,7 +216,7 @@ test('verifyKontinuitaetProbleme: 4000er-Deckel + Effort low, Grund des Verwerfe
 });
 
 test('_judgeOneFact: jede Tool-Runde landet im Kosten-Bucket factcheck', async () => {
-  const { _judgeOneFact } = require('../../routes/jobs/komplett/job-faktencheck');
+  const { _judgeOneFact } = require('../../routes/jobs/komplett/pruefung/job-faktencheck');
   const { summarizeCostByPhase } = require('../../routes/jobs/shared');
   const tok = { in: 0, out: 0, ms: 0 };
   let turn = 0;

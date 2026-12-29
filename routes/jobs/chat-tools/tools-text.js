@@ -24,6 +24,7 @@ const {
   clampInt,
   zeitraumFilter,
   assertScope,
+  openIdeenHint,
 } = require('./shared');
 
 // Kein Treffer für eine Wortfolge (Literal mit mehreren Wörtern, Regex mit
@@ -280,6 +281,7 @@ async function tool_get_pages(input, ctx) {
   const { sections, missing } = await readSections(ctx.bookId, {
     pageIds: toFetch, userEmail: ctx.userEmail, signal: ctx.jobSignal,
   });
+  const ideen = openIdeenHint(ctx);
   const results = sections.map(sec => {
     const latestCheck = _latestCheckForPage(sec.id, ctx.userEmail);
     return {
@@ -287,6 +289,7 @@ async function tool_get_pages(input, ctx) {
       page_name: sec.title,
       chapter_name: sec.chapterName,
       ...(sec.depth > 1 ? { chapter_path: sec.chapterPath } : {}),
+      ...(ideen?.pages.has(sec.id) ? { offene_ideen: ideen.pages.get(sec.id) } : {}),
       ...pageWindow(sec.text, offset, maxChars),
       ...(latestCheck ? { latest_check: latestCheck } : {}),
     };
@@ -294,6 +297,7 @@ async function tool_get_pages(input, ctx) {
   const dropped = ids.length - toFetch.length;
   return _truncateResult({
     ...(results.some(r => r.truncated) ? { hint: WINDOW_HINT } : {}),
+    ...(results.some(r => r.offene_ideen) ? { ideen_hint: ideen.hint } : {}),
     pages: results,
     ...(missing.length ? { missing } : {}),
     ...(dropped > 0 ? { dropped, note: `${dropped} weitere IDs ignoriert (max ${MAX_PAGES_PER_FETCH} pro Aufruf).` } : {}),
@@ -541,12 +545,12 @@ function tool_get_dialogue(input, ctx) {
   let stoppedEarly = false;
   for (let pi = 0; pi < pages.length; pi++) {
     const p = pages[pi];
-    const { text, msgRanges, msgSenders } = htmlToPlainTextWithMsgRanges(p.body_html);
+    const { text, lineText, msgRanges, msgSenders } = htmlToPlainTextWithMsgRanges(p.body_html);
     // Nachricht → Absender (lib/html-text.js, Regel wie msgUtterances). Eine
     // Nachricht beginnt ihren Dialog-Bereich: findDialogRanges legt nur
     // Ueberlappendes zusammen, und Nachrichten trennt mindestens ein Leerzeichen.
     const senderAt = new Map(msgRanges.map(([s], i) => [s, msgSenders[i]]));
-    const ranges = findDialogRanges(text, msgRanges);
+    const ranges = findDialogRanges(lineText, msgRanges);
     for (const [a, b] of ranges) {
       const segment = text.slice(a, b).trim();
       if (segment.length < minLen) continue;

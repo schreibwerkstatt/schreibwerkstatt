@@ -5,9 +5,9 @@
 // Caret aus der Leiste (der Knopf darf die Markierung nicht stehlen), und im
 // Bucheditor teilt sich das Panel die rechte Spalte mit der Kommentar-Leiste.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { EDIT_SEL, enterNotebookEdit, seedCaret, selectRange } = require('./_helpers/notebook');
-const { card, data, openBookEditor, settleActivation } = require('./_helpers/book-editor');
+const { card, data, openBookEditor: openBookEditorCard, settleActivation } = require('./_helpers/book-editor');
 const { bootApp, selectSeededBook, ensureSecondBook } = require('./_helpers/app');
 
 const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
@@ -29,6 +29,13 @@ const seedStash = (page, html, pageId = null) => page.evaluate(async ({ html, pa
   if (!r.ok) throw new Error('stash POST ' + r.status);
   return r.json();
 }, { html, pageId });
+
+// Die Datei teilt sich eine App (warm-app.js): das Panel kann vom vorigen Test
+// noch offen stehen, und der Knopf schaltet um.
+async function openBookEditor(page) {
+  await openBookEditorCard(page);
+  await data(page, (d) => { if (d.ablageOpen) d.toggleAblagePanel(); });
+}
 
 // Ablage-Panel im Bucheditor öffnen (der Knopf in der Kopfleiste).
 async function openBookEditorAblage(page) {
@@ -136,7 +143,7 @@ test.describe('Ablage — Kopieren und Ziehen (Notebook)', () => {
     const bookId = await selectSeededBook(page);
     await clearStash(page);
     pageId = await page.evaluate(async ({ bid, html }) => {
-      const { contentRepo } = await import('/js/repo/content.js');
+      const contentRepo = await window.__testContentRepo();
       const created = await contentRepo.createPage({ book_id: parseInt(bid, 10), name: 'Ablage-Kopie', html });
       await window.__app.loadPages();
       await window.__app.selectPage(window.Alpine.store('nav').pages.find((x) => x.id === created.id));
@@ -191,17 +198,21 @@ test.describe('Ablage — Kopieren und Ziehen (Notebook)', () => {
     await expect(page.locator(VIEW_SEL)).toContainText('Eins zwei drei');
   });
 
-  test('Lesen: Markierung in die Leiste ziehen legt eine Kopie mit Herkunft ab', async ({ page }) => {
-    await openReading(page, '<p>Ziehtext <strong>fett</strong></p><p>Rest</p>');
-    const from = await select(page, `${VIEW_SEL} p`);
-    await drag(page, from, await centerOf(page.locator('#ablage-card')),
-      () => expect(page.locator('#ablage-card')).toHaveClass(/ablage-drop-over/));
-    await expect(page.locator('#ablage-card .ablage-item').filter({ hasText: 'Ziehtext fett' })).toBeVisible();
-    await expect(page.locator('#ablage-card')).not.toHaveClass(/ablage-drop-over/);
-    const entries = await stashList(page);
-    expect(entries.length).toBe(1);
-    expect(entries[0].page_id).toBe(pageId);
-    await expect(page.locator(VIEW_SEL)).toContainText('Ziehtext fett');
+  // Eigener App-Start: das Ziehen haengt am Selektions- und Drag-Zustand des Browsers.
+  test.describe('frische App', () => {
+    test.use({ freshApp: true });
+    test('Lesen: Markierung in die Leiste ziehen legt eine Kopie mit Herkunft ab', async ({ page }) => {
+      await openReading(page, '<p>Ziehtext <strong>fett</strong></p><p>Rest</p>');
+      const from = await select(page, `${VIEW_SEL} p`);
+      await drag(page, from, await centerOf(page.locator('#ablage-card')),
+        () => expect(page.locator('#ablage-card')).toHaveClass(/ablage-drop-over/));
+      await expect(page.locator('#ablage-card .ablage-item').filter({ hasText: 'Ziehtext fett' })).toBeVisible();
+      await expect(page.locator('#ablage-card')).not.toHaveClass(/ablage-drop-over/);
+      const entries = await stashList(page);
+      expect(entries.length).toBe(1);
+      expect(entries[0].page_id).toBe(pageId);
+      await expect(page.locator(VIEW_SEL)).toContainText('Ziehtext fett');
+    });
   });
 
   test('Bearbeiten: Ziehen und Strg+C/V in die Leiste lassen den Text stehen', async ({ page }) => {
@@ -330,7 +341,7 @@ test.describe('Ablage — Liste', () => {
     const otherBook = await ensureSecondBook(page, TARGET_BOOK);
     targetBookId = otherBook;
     const { movedId, stayId } = await page.evaluate(async (bid) => {
-      const { contentRepo } = await import('/js/repo/content.js');
+      const contentRepo = await window.__testContentRepo();
       const created = await contentRepo.createPage({ book_id: parseInt(bid, 10), name: 'Wanderabschnitt', html: '<p>Start.</p>' });
       await window.__app.loadPages();
       return { movedId: created.id, stayId: window.Alpine.store('nav').pages.find((p) => p.id !== created.id).id };
@@ -340,7 +351,7 @@ test.describe('Ablage — Liste', () => {
 
     // Derselbe Weg wie «In anderes Buch» im Buchorganizer (crud.js#movePageToBook).
     await page.evaluate(async ({ id, target, source }) => {
-      const { contentRepo } = await import('/js/repo/content.js');
+      const contentRepo = await window.__testContentRepo();
       await contentRepo.movePage(id, { target_book_id: target }, { sourceBookId: parseInt(source, 10) });
       window.__app._removePageFromTree(id);
     }, { id: movedId, target: otherBook, source: bookId });

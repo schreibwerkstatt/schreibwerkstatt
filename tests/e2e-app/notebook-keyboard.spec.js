@@ -17,7 +17,7 @@
 //   8. Liste mit Unterliste: Backspace hängt an die tiefste Zeile darüber.
 //   9. Struktur-Taste ist ein eigener Undo-Schritt.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const {
   EDIT_SEL, enterNotebookEdit, seedCaret: seed, selectRange: select, readHtml, expectNoStyle,
 } = require('./_helpers/notebook');

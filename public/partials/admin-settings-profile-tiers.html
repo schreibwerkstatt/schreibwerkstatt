@@ -10,7 +10,7 @@
                 <button type="button" class="collapsible-toggle" x-bind="trigger">
                   <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
                   <span class="admin-tier-name" x-text="$app.t('admin.settings.jobTier.tier.' + tier)"></span>
-                  <span class="badge badge-info admin-settings-active-badge" x-show="adminProfilesTierCount(tier) > 0"
+                  <span class="badge badge--sm badge-info admin-settings-active-badge" x-show="adminProfilesTierCount(tier) > 0"
                         x-text="$app.t('admin.settings.claude.overridesActive', { n: adminProfilesTierCount(tier) })"></span>
                 </button>
                 <div x-bind="panel" x-cloak>

@@ -18,7 +18,7 @@
 //   5. Abschnitt nur mit Abbildung: Autosave und ✓ speichern, die Leseansicht
 //      zeigt das Bild statt des Leer-Zustands (shared/empty-content.js).
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { EDIT_SEL, enterNotebookEdit: enterEdit, readHtml } = require('./_helpers/notebook');
 
 const PX = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';

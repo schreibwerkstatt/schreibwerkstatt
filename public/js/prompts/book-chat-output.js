@@ -14,7 +14,7 @@ import { PROPOSE_RECHERCHE_TOOL } from './chat-recherche.js';
 // Recherche-Chat (./recherche.js#buildResearchChatTools, Suchweg Anthropic).
 export const PROPOSE_IDEE_TOOL = {
   name: 'propose_idee',
-  description: `EIN Punkt, den der Autor als Idee (Pendenz) festhalten kann; er übernimmt jeden einzeln. Für Widerspruch, Fehler, offenen Punkt, Notizwunsch oder einen im Gespräch gefundenen Plan-Schritt. Aufrufen, sobald du ihn nennst, nicht erst am Schluss. Nichts, was schon offen in der Ideenliste steht. Fragt der Autor, wo er ändern muss: je Stelle eine Idee. Höchstens ${CHAT_IDEEN_MAX} pro Antwort.`,
+  description: `EIN Punkt, den der Autor als Idee (Pendenz) festhalten kann; er übernimmt jeden einzeln. Für Widerspruch, Fehler, offenen Punkt, Notizwunsch oder einen im Gespräch gefundenen Plan-Schritt. Aufrufen, sobald du ihn nennst, nicht erst am Schluss. Nichts, was schon offen in der Ideenliste steht oder in diesem Gespräch vorgeschlagen ist. Fragt der Autor, wo er ändern muss: je Stelle eine Idee. Höchstens ${CHAT_IDEEN_MAX} pro Antwort.`,
   input_schema: {
     type: 'object',
     properties: {

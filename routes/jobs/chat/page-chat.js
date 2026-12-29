@@ -12,6 +12,7 @@ const {
   bookTextOpts, bindJobTier, splitCurrentTurn, jobAbortSignal, settleAiUsage, aiTruncatedError } = require('../shared');
 const contentStore = require('../../../lib/content-store');
 const { listWorldFacts } = require('../../../db/schema');
+const { listFigureVoices } = require('../../../db/figures');
 const { selectPageWorldFacts } = require('../../../lib/lektorat-weltfakten');
 const { hasMsgThread } = require('../../../lib/html-text');
 const { generateSessionTitle } = require('../chat-title');
@@ -213,6 +214,7 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     // Welt-Fakten + Sprechweise zu diesem Abschnitt (gleiche Auswahl wie das Lektorat).
     const { welt: weltfakten, soziolekte } = selectPageWorldFacts({
       facts: listWorldFacts(session.book_id, userEmail, { withChapterIds: true, withManual: true }),
+      figuren: listFigureVoices(session.book_id, userEmail),
       chapterId: pageChapterId, text: pageText, pageName: pd.name, pageId: session.page_id, pages: bookPages,
     });
     const { SYSTEM_CHAT: chatSysPrompt } = await getBookPrompts(session.book_id, userEmail);

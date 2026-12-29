@@ -12,7 +12,7 @@ const { parseAnker, ankerHints, mergeHints, szenenAnkerBlock } = require('../../
 const { extractCacheBase, sysSig, EXTRACT_SYS_KEYS } = require('../../routes/jobs/komplett/signatures');
 const { appendFigurenKollisionsfrei } = require('../../routes/jobs/komplett/phases/extraktion/multi-pass');
 const { annotateBeziehungenNames } = require('../../routes/jobs/komplett/figuren-merge');
-const { buildFigNameLookup } = require('../../routes/jobs/komplett/utils');
+const { buildFigNameLookup } = require('../../routes/jobs/komplett/namen');
 const {
   scoreFigurePair, matchLocations, figureHintKey, locationHintKey, sceneHintKey,
   dedupeLocationsWithinRun, dedupeScenesWithinRun, matchScenes, SAME, UNSURE,
@@ -98,25 +98,25 @@ test('appendFigurenKollisionsfrei: Gap-Output mit eigenem fig_1 bindet Basis-Bez
 });
 
 test('buildFigNameLookup: «Frau Weber» bindet nicht an den einzigen «Weber», wenn das Geschlecht nicht passt', () => {
-  const { figNameToIdLower } = buildFigNameLookup([
+  const figNamen = buildFigNameLookup([
     { id: 'fig_1', name: 'Hans Weber', geschlecht: 'männlich' },
-  ], [], [{ kapitel: 'K1', assignments: [{ figur_name: 'Frau Weber' }] }], [], NOLOG, 'job');
-  assert.equal(figNameToIdLower['frau weber'], undefined);
+  ], { chapterAssignments: [{ kapitel: 'K1', assignments: [{ figur_name: 'Frau Weber' }] }] }, NOLOG);
+  assert.equal(figNamen.finde('Frau Weber'), null);
 });
 
 test('buildFigNameLookup: «Frau Weber» bindet an die einzige weibliche Weber', () => {
-  const { figNameToIdLower } = buildFigNameLookup([
+  const figNamen = buildFigNameLookup([
     { id: 'fig_1', name: 'Hans Weber', geschlecht: 'männlich' },
     { id: 'fig_2', name: 'Anna Weber', geschlecht: 'weiblich' },
-  ], [], [{ kapitel: 'K1', assignments: [{ figur_name: 'Frau Weber' }] }], [], NOLOG, 'job');
-  assert.equal(figNameToIdLower['frau weber'], 'fig_2');
+  ], { chapterAssignments: [{ kapitel: 'K1', assignments: [{ figur_name: 'Frau Weber' }] }] }, NOLOG);
+  assert.equal(figNamen.finde('Frau Weber'), 'fig_2');
 });
 
 test('buildFigNameLookup: ein Teil eines mehrteiligen Namens bindet ohne Anrede nicht («Peter Weber» ≠ «Anna Weber»)', () => {
-  const { figNameToIdLower } = buildFigNameLookup([
+  const figNamen = buildFigNameLookup([
     { id: 'fig_2', name: 'Anna Weber', geschlecht: 'weiblich' },
-  ], [], [{ kapitel: 'K1', assignments: [{ figur_name: 'Peter Weber' }] }], [], NOLOG, 'job');
-  assert.equal(figNameToIdLower['peter weber'], undefined);
+  ], { chapterAssignments: [{ kapitel: 'K1', assignments: [{ figur_name: 'Peter Weber' }] }] }, NOLOG);
+  assert.equal(figNamen.finde('Peter Weber'), null);
 });
 
 test('scoreFigurePair: Rename-Fallback braucht ein unterscheidendes Indiz', () => {

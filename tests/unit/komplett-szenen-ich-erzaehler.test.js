@@ -16,7 +16,7 @@ delete process.env.ADMIN_EMAIL;
 
 require('../../db/migrations');
 const { db } = require('../../db/connection');
-const { saveSzenenAndEvents, planSzenenMatch } = require('../../routes/jobs/komplett/remap');
+const { saveSzenenAndEvents, planSzenenMatch } = require('../../routes/jobs/komplett/szenen-save');
 
 const USER = 'autor@x.ch';
 const log = { info() {}, warn() {} };

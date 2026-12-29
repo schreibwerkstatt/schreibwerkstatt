@@ -316,6 +316,42 @@ test('buildResearchProposalMemoryBlock: Archiv-Stand + frühere Vorschläge (Tur
   assert.match(both, /aktuell 4 Einträge[\s\S]*«Genua» \(fact\) — gespeichert als Eintrag id=9/);
 });
 
+// «noch offen» las das Modell als «steht schon als Idee im Buch» und meldete dem Autor
+// eine Pendenz, die es nie gab — ein offener Vorschlag ist nur ein Vorschlag.
+test('Vorschlags-Gedächtnis: ein offener Vorschlag steht als nicht erfasst da (alle Chats)', async () => {
+  const { buildResearchProposalMemoryBlock } = await import('../../public/js/prompts/recherche.js');
+  const { buildProposalMemoryBlock } = await import('../../public/js/prompts/proposal-memory.js');
+  const { formatIdeenNote } = require('../../lib/chat-history-note');
+  const research = buildResearchProposalMemoryBlock([
+    { title: 'A', kind: 'idee', idee_state: 'open' }, { title: 'B', kind: 'change', item_id: 1, what: 'x', change_state: 'open' },
+    { title: 'C', kind: 'einreichung', submission_state: 'open' }, { title: 'D', kind: 'vergleichstitel', submission_state: 'open' },
+    { title: 'E', kind: 'idee', idee_state: 'applied' },
+  ]);
+  const plot = buildProposalMemoryBlock([{ type: 'idee_create', label: 'A', state: 'open' }], 'X');
+  const note = formatIdeenNote([{ type: 'idee_create', fields: { content: 'A' } }, { type: 'idee_update', idee_id: 3, fields: { status: 'erledigt' } }]);
+  for (const text of [research, plot, note]) {
+    assert.match(text, /nur vorgeschlagen/);
+    assert.doesNotMatch(text, /noch offen|\[offen\]/);
+  }
+  assert.equal(research.match(/nur vorgeschlagen/g).length, 5, 'vier Zeilen + die Erklärung');
+  assert.match(research, /«E» — als Idee erfasst/);
+});
+
+test('System-Prompt: Kürze, keine Ersatzformulierung, nur abgegebene Vorschläge ankündigen', async () => {
+  const { buildResearchChatAgentSystemPrompt, RESEARCH_CHAT_TOOLS } = await import('../../public/js/prompts/recherche.js');
+  const p = buildResearchChatAgentSystemPrompt('B', null, 6, [], [], {}, { toolNames: ['web_search', 'search_passages', 'get_pages', 'propose_idee', 'propose_research_item', 'final_answer'] });
+  assert.match(p, /KÜRZE:/);
+  assert.match(p, /Ersatzformulierung/);
+  assert.match(p, /Kündige nur Vorschläge an/);
+  assert.match(p, /`get_pages`/);
+  assert.match(p, /gespeicherten Stand/);
+  // Ohne Manuskript-Werkzeuge (Suchweg SearXNG) keine Rede davon.
+  const s = buildResearchChatAgentSystemPrompt('B', null, 6, [], [], {}, { webSearchMode: 'searxng', toolNames: ['web_search', 'read_web_page', 'propose_research_item', 'final_answer'] });
+  assert.doesNotMatch(s, /get_pages|search_passages/);
+  // Direkte Websuche: ohne dynamische Filterung (Umsetzung lib/ai/claude.js#_claudeTools).
+  assert.deepEqual(RESEARCH_CHAT_TOOLS.find(t => t.name === 'web_search').allowed_callers, ['direct']);
+});
+
 test('System-Prompt: ohne Archivzahl stabil; Web-Inhalte sind Daten, kein Manuskripttext in Suchen', async () => {
   const { buildResearchChatAgentSystemPrompt } = await import('../../public/js/prompts/recherche.js');
   const toolNames = ['web_search', 'read_web_page', 'propose_research_item', 'final_answer'];

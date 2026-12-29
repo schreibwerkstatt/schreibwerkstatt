@@ -45,7 +45,7 @@ const facts = (bookId) => db.prepare(
   'SELECT id, subjekt, fakt, manually_edited FROM world_facts WHERE book_id = ? AND user_email = ? ORDER BY sort_order, id',
 ).all(bookId, USER);
 
-const FIG_ANALYSE = { reconcile: true, onMissing: 'stale' };
+const FIG_ANALYSE = { onMissing: 'stale' };
 const idMaps = (bookId) => ({ chNameToId: { 'Kapitel 1': bookId * 10 }, pageNameToIdByChapter: {} });
 
 // ── Welt-Fakten: gepflegt vs. Analyse ───────────────────────────────────────
@@ -163,7 +163,7 @@ test('Übernahme kopiert gepflegt, überspringt Vorhandenes, Analyse lässt die 
   // Schulweg: Autor-Felder reisen mit, Vorschlag und Klassenangaben (Belege aus Band 1) nicht.
   db.prepare(`INSERT INTO figure_school_paths (figure_id, weg, einschulung_jahr, repetitionen_json, source, vorschlag_json, klassenangaben_json)
     VALUES (?, 'bez_gym', 1991, '[{"stufe":"primar","klasse":2}]', 'autor', '{"weg":"bez"}', '[{"jahr":1995}]')`).run(anna1);
-  dbSchema.saveOrteToDb(b1, [{ id: 'ort_1', name: 'Burg' }], USER, {}, {}, { matchBy: 'name', onMissing: 'stale' });
+  dbSchema.saveOrteToDb(b1, [{ id: 'ort_1', name: 'Burg' }], USER, {}, {});
   dbSchema.saveFaktenToDb(b1, [{ kapitel: 'Kapitel 1', fakten: [{ subjekt: 'Burg', fakt: 'hat drei Türme' }] }], USER);
   // Im Zielband gibt es Bruno schon.
   dbSchema.saveFigurenToDb(b2, [{ id: 'fig_1', name: 'Bruno' }], USER, idMaps(b2), FIG_ANALYSE);

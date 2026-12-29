@@ -18,7 +18,7 @@ import { composeBlockSel } from '../dom-block.js';
 // (steht in SKIP_SEL — Code bleibt unangetastet), dafür Tabellenzellen und
 // Gedichtzeilen. Eigener Name, weil der Inhalt sich von den Editor-Selektoren
 // unterscheidet; Kern kommt aus shared/dom-block.js.
-const QUOTE_BLOCK_SEL = composeBlockSel('td', 'th', 'div.poem');
+export const QUOTE_BLOCK_SEL = composeBlockSel('td', 'th', 'div.poem');
 const SKIP_SEL  = 'pre, code, script, style';
 
 // Eigene Walk-Logik statt TreeWalker — linkedom (Unit-Test-Umgebung) ignoriert
@@ -27,7 +27,7 @@ const SKIP_SEL  = 'pre, code, script, style';
 // laufen als eigener Durchgang, sonst leakt der Zustand zwischen Geschwister-
 // Paragraphen einer Blockquote/Liste. `<br>` wird als Marker mitgesammelt:
 // weiche Zeilengrenze innerhalb eines Blocks (Dialog je Zeile).
-function _collectTextNodes(root, out, innerBlockSel) {
+export function collectTextNodes(root, out, innerBlockSel) {
   for (let n = root.firstChild; n; n = n.nextSibling) {
     if (n.nodeType === 3) {
       const parent = n.parentElement;
@@ -37,7 +37,7 @@ function _collectTextNodes(root, out, innerBlockSel) {
       if (n.nodeName === 'BR') { out.push(n); continue; }
       if (n.matches && n.matches(SKIP_SEL)) continue;
       if (innerBlockSel && n.matches && n.matches(innerBlockSel)) continue;
-      _collectTextNodes(n, out, innerBlockSel);
+      collectTextNodes(n, out, innerBlockSel);
     }
   }
 }
@@ -291,7 +291,7 @@ export function normalizeQuotes(rootEl, style) {
     const nodes = [];
     // Innere Blocks (z.B. <p> in <blockquote>) laufen als eigener Durchgang —
     // kein Doppel-Processing, kein Zustands-Leak.
-    _collectTextNodes(b, nodes, QUOTE_BLOCK_SEL);
+    collectTextNodes(b, nodes, QUOTE_BLOCK_SEL);
     if (nodes.length) total += _process(nodes, style, null, null);
   }
   return total;
@@ -305,7 +305,7 @@ export function normalizeQuotesInRange(range, style) {
   const common = anchor.nodeType === 1 ? anchor : anchor.parentElement;
   if (!common) return 0;
   const nodes = [];
-  _collectTextNodes(common, nodes);
+  collectTextNodes(common, nodes);
   if (!nodes.length) return 0;
   return _process(nodes, style, range, common);
 }
@@ -313,7 +313,7 @@ export function normalizeQuotesInRange(range, style) {
 // Text des Containers mit `\n` an jeder Block- und Zeilengrenze — die
 // Stil-Erkennung muss sehen, wo ein Absatz endet (`…ging.»` + `«Hallo`), sonst
 // liest sie ein Schlusszeichen am Absatzende als Öffner. Skip wie beim Walk.
-function _textWithBreaks(root) {
+export function textWithBreaks(root) {
   let s = '';
   const rec = (node) => {
     for (let n = node.firstChild; n; n = n.nextSibling) {
@@ -332,7 +332,7 @@ function _textWithBreaks(root) {
 /** Stil, den der Inhalt von `rootEl` durchhält, sonst `fallback` (Region). */
 export function detectBookQuoteStyle(rootEl, fallback) {
   if (!rootEl || !fallback) return fallback;
-  return detectQuoteStyle(_textWithBreaks(rootEl), fallback);
+  return detectQuoteStyle(textWithBreaks(rootEl), fallback);
 }
 
 // String-Variante: normalisiert die Quotes in einem HTML-String off-DOM.

@@ -56,6 +56,12 @@ test('Kerndateien liegen im richtigen Modul', () => {
   assert.deepEqual(moduleOf('public/js/cards/plot-card.js'), []);
 });
 
+test('Komplett-Umfang nimmt Tests mit, die ein Modul des Ordners laden, auch ohne Modulnamen', () => {
+  const { tests } = listModuleFiles('komplett');
+  assert.ok(tests.includes('tests/unit/pruef-jobs-order.test.mjs'));
+  assert.ok(tests.includes('tests/unit/attribute-check.test.js'));
+});
+
 test('Offline-Umfang: SW-Dateien ja, generiertes Manifest nein', () => {
   const { code } = listModuleFiles('offline');
   for (const f of ['public/sw.js', 'public/sw-net.js', 'public/js/app/app-outbox.js', 'public/js/app/boot/sw-register.js']) {

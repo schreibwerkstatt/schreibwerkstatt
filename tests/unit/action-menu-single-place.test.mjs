@@ -26,6 +26,12 @@ import { JS_DIR, htmlFiles, lineOf, rel, walk } from './_helpers/scan.mjs';
 const CONTENT_POPOVERS = new Map([
   ['plot-occ-popover', 'Plot-Fundstellen-Popover (Seitenname + Score + Snippet, plot/ai.js)'],
 ]);
+// Menue-Optik ohne Ausloeser: erscheint von selbst, solange Text markiert ist.
+// Beide Mechaniken setzen den Fokus auf den ersten Eintrag — blosses Markieren
+// darf ihn nicht wegnehmen (DESIGN.md „Menü an der Textmarkierung").
+const SELECTION_MENUS = new Map([
+  ['chat-idee-menu', 'Markierter Chat-Text → Idee (chat/chat-idee-selection.js)'],
+]);
 // ⋯-Knoepfe, die kein Aktionsmenue oeffnen.
 const NOT_A_MENU_TRIGGER = new Map([
   ['showKomplettStatus', 'Komplettanalyse-Statuspanel (Fortschritt + Aktionen, oeffnet auch per Hover)'],
@@ -45,7 +51,7 @@ test('jedes .context-menu bindet menu() oder action-menu', () => {
       if (!cls) continue;
       const classes = cls.split(/\s+/);
       if (!classes.includes('context-menu')) continue;
-      if (classes.some((c) => CONTENT_POPOVERS.has(c))) continue;
+      if (classes.some((c) => CONTENT_POPOVERS.has(c) || SELECTION_MENUS.has(c))) continue;
       if (/x-bind="panel"/.test(m[2]) || /x-bind="actionMenuPanel\(\)"/.test(m[2])) continue;
       bad.push(`${rel(file)}:${lineOf(src, m.index)}  <${m[1]} class="${cls}">`);
     }

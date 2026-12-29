@@ -19,7 +19,7 @@
           <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
           <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#laptop-minimal"/></svg>
           <span x-text="$app.t('profile.macApp.title')"></span>
-          <span class="lt-dict-count" x-show="macRelease.available" x-text="macRelease.version"></span>
+          <span class="badge badge--sm badge-neutral" x-show="macRelease.available" x-text="macRelease.version"></span>
         </button>
         <div x-bind="panel" x-cloak>
           <div class="device-tokens-body">
@@ -51,7 +51,7 @@
           <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
           <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#smartphone"/></svg>
           <span x-text="$app.t('profile.androidApp.title')"></span>
-          <span class="lt-dict-count" x-text="androidRelease.version"></span>
+          <span class="badge badge--sm badge-neutral" x-text="androidRelease.version"></span>
         </button>
         <div x-bind="panel" x-cloak>
           <div class="device-tokens-body">
@@ -85,7 +85,7 @@
           <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
           <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#puzzle"/></svg>
           <span x-text="$app.t('profile.extensionApp.title')"></span>
-          <span class="lt-dict-count" x-show="extensionRelease.available" x-text="extensionRelease.version"></span>
+          <span class="badge badge--sm badge-neutral" x-show="extensionRelease.available" x-text="extensionRelease.version"></span>
         </button>
         <div x-bind="panel" x-cloak>
           <div class="device-tokens-body">

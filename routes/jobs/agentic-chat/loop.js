@@ -32,9 +32,9 @@
 //     stopBeforeRound({ iter, webSearches }) → stopReason-String oder null (opt-in):
 //       vor jeder weiteren Runde gefragt; ein String beendet die Recherche und führt
 //       in den Synthese-Turn (Recherche-Chat: Web-Such-Gesamtdeckel → 'web_cap').
-//     roundStatus({ iter, webSearches }) → Text oder null (opt-in): nach jeder
-//       Werkzeug-Runde als Text-Block hinter die tool_results gehängt (Recherche-Chat:
-//       Web-Suchen bisher/übrig). Steht im Verlaufsende, bricht den Cache-Präfix nicht.
+//     roundStatus({ iter, webSearches, unrunSearches }) → Text oder null (opt-in): nach
+//       jeder Werkzeug-Runde als Text-Block hinter die tool_results gehängt (Recherche-
+//       Chat: Web-Suchen bisher/übrig, nicht ausgeführte Suchen dieser Runde). Steht im Verlaufsende, bricht den Cache-Präfix nicht.
 //     inputTokenCap: Kosten-Deckel — kumulierte Input-Tokens pro Antwort. Erreicht,
 //       läuft statt weiterer Runden der erzwungene Synthese-Turn (mit
 //       inputCapInstruction ?? forceFinalInstruction). 0/undefined = aus.
@@ -133,7 +133,7 @@ function makeAgenticChatJob(config) {
     const state = {
       totalTokIn: 0, totalTokOut: 0,
       totalCacheRead: 0, totalCacheCreation: 0, totalCacheCreation1h: 0,
-      genMs: 0, lastModel: null, webSearches: 0, webResults: [], webQueries: [], rounds: 0,
+      genMs: 0, lastModel: null, webSearches: 0, webResults: [], webQueries: [], unrunSearches: [], rounds: 0,
     };
     let session = null;
     let persisted = false;
@@ -191,13 +191,7 @@ function makeAgenticChatJob(config) {
 
       // Token-Summen fortschreiben + UI mit echten Provider-Zahlen nachziehen
       // (onProgress liefert nur eine chars-basierte Schätzung über Text und
-      // Werkzeug-Eingaben, ohne Denk-Tokens). Zählt zudem
-      // web_search-Nutzung (server_tool_use-Blöcke, nur Claude-Web-Suche) und
-      // sammelt die web_search_result-Trefferdokumente in Auftrittsreihenfolge
-      // (für klickbare Zitat-Quellen im Recherche-Chat). NICHT dedupen: das
-      // Modell referenziert Treffer über ihre Position (`(cite index="N-…">` →
-      // N-tes Dokument); Dedup würde die Indizes verschieben. Buch-Chat nutzt
-      // keine Web-Suche → bleibt leer und unberührt.
+      // Werkzeug-Eingaben, ohne Denk-Tokens). Serverseitige Web-Suchen: runLog.serverWeb.
       const accumulate = (result) => {
         state.totalTokIn  += result.tokensIn;
         state.totalTokOut += result.tokensOut;
@@ -206,21 +200,7 @@ function makeAgenticChatJob(config) {
         state.totalCacheCreation1h += (result.cacheCreation1hIn || 0);
         if (result.genDurationMs) state.genMs += result.genDurationMs;
         if (result.model) state.lastModel = result.model;
-        for (const b of result.rawContentBlocks || []) {
-          if (b.type === 'server_tool_use' && b.name === 'web_search') {
-            state.webSearches++;
-            state.webQueries.push(runLog.serverSearch(b, state.rounds));
-          }
-          if (b.type === 'web_search_tool_result') runLog.serverSearchResult(b);
-          // Fehler-Results haben content als Objekt (nicht Array) → Array-Guard.
-          if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) {
-            for (const r of b.content) {
-              if (r && r.type === 'web_search_result' && r.url) {
-                state.webResults.push({ url: r.url, title: r.title || r.url });
-              }
-            }
-          }
-        }
+        runLog.serverWeb(result, state);
         const digest = serverToolDigest(result.rawContentBlocks);
         if (digest) logger.info(`Server-Werkzeuge Runde ${state.rounds}: ${digest.line}`);
         // webSearches: endJobRun schreibt job.webSearches nach job_runs (Job-Statistik).
@@ -407,7 +387,7 @@ function makeAgenticChatJob(config) {
         // Tool-Use: alle tool_uses ausführen, als user-tool_result anhängen.
         messages.push({ role: 'assistant', content: _roundAssistantTurn(result.rawContentBlocks, logger) });
         const toolResults = await runTools(toolUses, iter + 1);
-        const status = prep.roundStatus ? prep.roundStatus({ iter: iter + 1, webSearches: allWeb().searches }) : null;
+        const status = prep.roundStatus ? prep.roundStatus({ iter: iter + 1, webSearches: allWeb().searches, unrunSearches: state.unrunSearches }) : null;
         messages.push({ role: 'user', content: status ? [...toolResults, { type: 'text', text: status }] : toolResults });
 
         // Kosten-Deckel: die Ergebnisse dieser Runde sind bezahlt und hängen an —

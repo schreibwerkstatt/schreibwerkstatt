@@ -60,7 +60,7 @@ test.before(async () => {
     { id: 'fig_2', name: 'Paul Kern' },
     { id: 'fig_3', name: 'Pauli' },
   ], ME, { chNameToId: { 'Kapitel 1': CH }, pageNameToIdByChapter: { [CH]: { Anfang: PAGE } } },
-  { reconcile: true, onMissing: 'stale' });
+  { onMissing: 'stale' });
 });
 
 test.after(() => new Promise((resolve) => server.close(resolve)));
@@ -111,7 +111,7 @@ test('Verstorben: Datum setzt den Schalter, Ausschalten nimmt es mit, die Analys
   const { saveFigurenToDb } = require('../../db/figures');
   const idMaps = { chNameToId: { 'Kapitel 1': CH }, pageNameToIdByChapter: { [CH]: { Anfang: PAGE } } };
   saveFigurenToDb(BOOK, [{ id: 'fig_1', name: 'Anna Berg' }, { id: 'fig_2', name: 'Paul Kern' }, { id: 'fig_3', name: 'Pauli' }],
-    ME, idMaps, { reconcile: true, onMissing: 'stale' });
+    ME, idMaps, { onMissing: 'stale' });
   assert.equal((await lies()).todestag, '3. Mai 1972');
 
   assert.equal((await patch({ verstorben: false })).status, 200);
@@ -128,7 +128,7 @@ test('Ich-Erzählstimme + Rufnamen: Analyse setzt, Autor korrigiert, PUT löscht
   const analyse = (erz) => saveFigurenToDb(BOOK, [
     { id: 'fig_1', name: 'Anna Berg', ist_erzaehler: erz, weitere_namen: ['Anni', 'Anna Berg', 'anni'] },
     { id: 'fig_2', name: 'Paul Kern' }, { id: 'fig_3', name: 'Pauli' },
-  ], ME, idMaps, { reconcile: true, onMissing: 'stale' });
+  ], ME, idMaps, { onMissing: 'stale' });
   analyse(true);
   let anna = (await call('GET', `/figures/${BOOK}`)).body.figuren.find(f => f.name === 'Anna Berg');
   assert.equal(anna.ist_erzaehler, true);
@@ -195,7 +195,7 @@ test('Merge zweier AKTIVER Figuren per fig_id (Katalog-Menü): Beziehungen, Szen
       beziehungen: [{ figur_id: 'fig_m2', typ: 'freund' }, { figur_id: 'fig_m3', typ: 'kollege' }] },
     { id: 'fig_m2', name: 'Martha Lind', beziehungen: [{ figur_id: 'fig_m3', typ: 'kollege' }] },
     { id: 'fig_m3', name: 'Otto Hahn' },
-  ], ME, idMaps, { reconcile: true, onMissing: 'stale' });
+  ], ME, idMaps, { onMissing: 'stale' });
   const row = (fig) => db.prepare('SELECT id, stale FROM figures WHERE book_id = ? AND fig_id = ?').get(BOOK, fig);
   const src = row('fig_m1'); const tgt = row('fig_m2'); const third = row('fig_m3');
   assert.equal(src.stale, 0, 'Quelle ist aktiv');

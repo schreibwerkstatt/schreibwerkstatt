@@ -7,7 +7,7 @@
 // Der Hinweis selbst entsteht serverseitig im KI-Job (tests/unit/ideen-auto-check.test.js);
 // hier wird er in den Board-State gelegt, um Markup und Schreibwege zu prüfen.
 
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_helpers/warm-app');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard.js');
 const { bootApp, selectSeededBook } = require('./_helpers/app.js');
 

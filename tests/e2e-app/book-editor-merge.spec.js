@@ -6,7 +6,7 @@
 //  - derselbe Absatz → Auflösungs-Modal; «Beide behalten» übernimmt beide
 //    Fassungen, der Rest bleibt gemergt.
 
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootSeededBook } = require('./_helpers/app');
 const { card, data, settleActivation } = require('./_helpers/book-editor');
 

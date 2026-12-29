@@ -93,6 +93,22 @@ test('buildSynonymPrompt: deutscher Prompt verlangt echte Umlaute', () => {
   assert.match(buildSynonymPrompt('trennen', 'Sie wollen sich ⟦trennen⟧.', 'de'), /echte Umlaute \(ä, ö, ü\), nie als ae\/oe\/ue/);
 });
 
+test('buildSynonymPrompt: verlangt die gebeugte Form, Unpassendes fällt weg', () => {
+  const de = buildSynonymPrompt('mied', 'Abends ⟦mied⟧ sie Aufenthalte.', 'de');
+  assert.match(de, /unverändert an der markierten Stelle/);
+  assert.match(de, /«lief», nicht «laufen» oder «läuft»/);
+  assert.match(de, /«er kommt an», nie «er ankommt»/);
+  assert.match(de, /weglassen, statt es mit einem Vorbehalt/);
+  assert.doesNotMatch(de, /Thesaurus/);
+  const en = buildSynonymPrompt('ran', 'He ⟦ran⟧.', 'en');
+  assert.match(en, /"walked", not "walk" or "walks"/);
+});
+
+test('buildSynonymPrompt: Thesaurus-Kandidaten stehen als ungebeugte Vorlage im Prompt', () => {
+  const de = buildSynonymPrompt('mied', 'Abends ⟦mied⟧ sie Aufenthalte.', 'de', ['umgehen', 'scheuen']);
+  assert.match(de, /Thesaurus.*Grundform.*umgehen, scheuen/s);
+});
+
 test('prepareSynonymSatz: markiert das Vorkommen an der übergebenen Position', () => {
   const satz = 'Er ist arm, sehr arm.';
   assert.equal(prepareSynonymSatz('arm', satz, 17), 'Er ist arm, sehr ⟦arm⟧.');
@@ -204,6 +220,11 @@ test('visibleSynonymGroups: Einträge ohne `gruppe` bilden eine Gruppe und werde
 import { synonymRangeHolds, synonymPickerKey } from '../../public/js/editor/shared/synonym-text.js';
 
 const fakeRange = (text) => ({ toString: () => text });
+
+test('visibleSynonymGroups: Grundform-Treffer (0 Wörter) ganz eingeklappt', () => {
+  assert.deepEqual(visibleSynonymGroups([[{ wort: 'scheuen' }]], 0), { groups: [], hasMore: true });
+  assert.deepEqual(visibleSynonymGroups([], 0), { groups: [], hasMore: false });
+});
 
 test('synonymRangeHolds: unverändertes Wort gilt, verändertes oder gelöschtes nicht', () => {
   assert.equal(synonymRangeHolds(fakeRange('Haus'), 'Haus'), true);

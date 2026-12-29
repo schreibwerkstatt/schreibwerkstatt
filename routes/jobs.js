@@ -7,7 +7,7 @@ const { sharedRouter } = require('./jobs/shared');
 const { lektoratRouter } = require('./jobs/lektorat');
 const { reviewRouter } = require('./jobs/review');
 const { kapitelRouter } = require('./jobs/kapitel');
-const { komplettRouter, runKomplettAnalyseAll } = require('./jobs/komplett');
+const { komplettRouter, runKomplettDeltaAll } = require('./jobs/komplett');
 const { chatRouter } = require('./jobs/chat');
 const { synonymeRouter } = require('./jobs/synonyme');
 const { stilprofilRouter } = require('./jobs/stilprofil');
@@ -126,4 +126,4 @@ router.use('/', headlineRouter);
 router.use('/', interviewRouter);
 router.use('/', sharedRouter);
 
-module.exports = { router, runKomplettAnalyseAll };
+module.exports = { router, runKomplettDeltaAll };

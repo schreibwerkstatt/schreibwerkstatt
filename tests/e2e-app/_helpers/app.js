@@ -6,8 +6,17 @@
 
 const { expect } = require('@playwright/test');
 
+// Seiten, die `_helpers/warm-app.js` schon gestartet und zurueckgesetzt hat:
+// das NAECHSTE `bootApp` navigiert dort nicht. Nur eines je Test, damit ein
+// zweites `bootApp` weiterhin wirklich neu laedt.
+const warmPages = new WeakSet();
+// Seite → Funktion, die `waitBooted` nach jedem echten Start ruft (dort merkt sich
+// warm-app.js den Ausgangsstand).
+const bootHooks = new WeakMap();
+
 // App-Boot abwarten: Alpine-Root in window.__app verfuegbar + Buecher geladen.
 async function bootApp(page) {
+  if (warmPages.delete(page)) return;
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await waitBooted(page);
 }
@@ -44,6 +53,13 @@ async function waitBooted(page) {
     null,
     { timeout: 30000 },
   );
+  // Testdaten anlegen/abraeumen: `const contentRepo = await window.__testContentRepo()`.
+  // Hier statt als `import('/js/…')` in der Spec: die Spec laeuft so gegen das
+  // Prod-Bündel (scripts/app-spec-sets.js), und der Boot kostet weniger als die Haelfte.
+  await page.evaluate(() => {
+    window.__testContentRepo = async () => (await import('/js/repo/content.js')).contentRepo;
+  });
+  await bootHooks.get(page)?.();
 }
 
 // Frischer Boot vom Server ohne zweite Navigation: Hash weg (sonst wendet der
@@ -175,6 +191,6 @@ async function openFold(toggle) {
 
 module.exports = {
   openFold,
-  bootApp, waitBooted, reboot, selectSeededBook, bootSeededBook, focusUntilItSticks,
+  bootApp, waitBooted, reboot, warmPages, bootHooks, selectSeededBook, bootSeededBook, focusUntilItSticks,
   json, jsonResponse, postJson, serverHtml, setBuchtyp, ensureSecondBook, deleteDraftFigure,
 };

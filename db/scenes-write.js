@@ -1,6 +1,6 @@
 'use strict';
 // Szenen schreiben: eine Zeile anlegen oder ersetzen. Gemeinsam für den Volllauf
-// (routes/jobs/komplett/remap.js) und den Delta-Lauf (./komplett-delta-save.js); welche
+// (routes/jobs/komplett/szenen-save.js) und den Delta-Lauf (./komplett-delta-save.js); welche
 // Szene welche Zeile trifft, was ausgemustert wird und wer beteiligt ist, entscheiden sie.
 const { db } = require('./connection');
 require('./migrations');

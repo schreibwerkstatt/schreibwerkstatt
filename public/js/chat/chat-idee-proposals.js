@@ -37,12 +37,13 @@ async function _currentIdee(p) {
 export const CHAT_IDEE_KINDS = ['page', 'book', 'research', 'plot'];
 
 /**
- * Methoden für einen Chat-Wirt. `chat` nennt den Chat ausdrücklich — eine
+ * Methoden für einen Chat-Wirt; `ideen` nur für den Bereich «Aus Chats» im
+ * Ideen-Board (ideen-board/chat-proposals.js). `chat` nennt den Chat ausdrücklich — eine
  * unbekannte Art ist ein Programmierfehler und wirft beim Laden.
- * @param {'page'|'book'|'research'|'plot'} chat
+ * @param {'page'|'book'|'research'|'plot'|'ideen'} chat
  */
 export function makeChatIdeeProposalMethods(chat) {
-  if (!CHAT_IDEE_KINDS.includes(chat)) throw new Error(`makeChatIdeeProposalMethods: unbekannter Chat ${chat}`);
+  if (!CHAT_IDEE_KINDS.includes(chat) && chat !== 'ideen') throw new Error(`makeChatIdeeProposalMethods: unbekannter Chat ${chat}`);
   return {
     /** Ideen-Vorschläge einer Nachricht als [{ p, idx }] (idx = Index in proposals). */
     chatIdeeProposals(msg) {

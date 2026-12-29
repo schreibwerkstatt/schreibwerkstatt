@@ -223,6 +223,7 @@ export const synonymCardMethods = {
     this.synonymThesExpanded = false;
     this.synonymThesError = '';
     this.synonymThesDisabled = false;
+    this.synonymThesLemma = false;
     this._synonymKiRaw = [];
     this.synonymKiList = [];
     this.synonymKiError = '';
@@ -230,7 +231,8 @@ export const synonymCardMethods = {
 
   // Sichtbare Bedeutungsgruppen des Thesaurus: gekürzt auf wenige Wörter
   // (synonym-text.js#visibleSynonymGroups), damit die KI-Sektion ohne Scrollen
-  // im Bild bleibt; aufgeklappt alle.
+  // im Bild bleibt; aufgeklappt alle. Treffer über die Grundform sind ungebeugt
+  // und stehen ganz hinter dem Knopf.
   synonymThesVisibleGroups() {
     return this.synonymThesExpanded ? this.synonymThesGroups : this.synonymThesView.groups;
   },
@@ -247,10 +249,11 @@ export const synonymCardMethods = {
   // KI-Liste ohne die Wörter, die der Thesaurus gerade zeigt — gekürzt nur die
   // sichtbaren, sonst fehlte ein KI-Vorschlag, der oben verborgen ist. Läuft
   // bei jeder Quelle und beim Aufklappen, egal wer zuerst antwortet.
+  // Gegen Grundform-Treffer wird nicht gefiltert: die KI-Liste steht dort oben.
   _refilterSynonymKi() {
     const shown = this.synonymThesExpanded ? this.synonymThesList : this.synonymThesView.groups.flat();
     this._keepSynonymActive(() => {
-      this.synonymKiList = withoutDuplicates(this._synonymKiRaw, shown);
+      this.synonymKiList = this.synonymThesLemma ? this._synonymKiRaw : withoutDuplicates(this._synonymKiRaw, shown);
     });
   },
 
@@ -313,9 +316,10 @@ export const synonymCardMethods = {
         this.synonymThesDisabled = !!d.disabled;
         const list = Array.isArray(d.synonyme) ? d.synonyme : [];
         this.synonymThesList = list;
-        orderSynonymSections(this._synonymPickerEl(), !!d.lemma);
+        this.synonymThesLemma = !!d.lemma;
+        orderSynonymSections(this._synonymPickerEl(), this.synonymThesLemma);
         this.synonymThesGroups = groupSynonyms(list);
-        this.synonymThesView = visibleSynonymGroups(this.synonymThesGroups);
+        this.synonymThesView = visibleSynonymGroups(this.synonymThesGroups, this.synonymThesLemma ? 0 : undefined);
         // KI war schneller (selten): ihre Liste gegen den Thesaurus filtern.
         if (!this.synonymKiLoading) this._refilterSynonymKi();
       })

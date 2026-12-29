@@ -11,7 +11,7 @@
 //      im Häkchen; die Zoomstufe ist ablesbar.
 //   5. Eine angeklickte Trennlinie blendet den Cursor nur aus, solange sie markiert ist.
 //   6. «⋯»-Menü per Tastatur geöffnet: der Fokus steht auf dem ersten sichtbaren Eintrag.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { EDIT_SEL, enterNotebookEdit } = require('./_helpers/notebook');
 
 const ACTIONS = '#editor-card .card-actions';

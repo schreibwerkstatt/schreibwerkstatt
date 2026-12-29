@@ -264,7 +264,7 @@ export const FAKTEN_RULES_LOCAL = `Fakten-Regeln:
 // Befund-Typen der Kontinuitätsprüfung — SSoT für Prompt-Enum und Schema-Enum
 // (SCHEMA_KONTINUITAET_PROBLEME). Ein Typ-Key ist eine Persistenz-Konstante
 // (continuity_issues.typ, i18n kontinuitaet.typ.*): ergänzen ja, umbenennen nein.
-// Server-Spiegel: KONTINUITAET_TYPEN in routes/jobs/komplett/remap.js (CJS, kein
+// Server-Spiegel: KONTINUITAET_TYPEN in routes/jobs/komplett/pruefung/kontinuitaet-save.js (CJS, kein
 // ESM-Import möglich; Drift-Test tests/unit/kontinuitaet-typen-drift.test.mjs).
 // `faktenfehler` fehlt hier bewusst: den setzt nur der Faktencheck-Job.
 export const KONTINUITAET_TYPEN = [

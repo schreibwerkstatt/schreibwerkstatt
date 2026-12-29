@@ -99,11 +99,11 @@ test('Analyse-Neulauf ohne Nähe behält die bekannte Nähe; ein neuer Wert erse
   seed(BOOK_ID);
   ctx.dbSchema.db.prepare('UPDATE figure_relations SET naehe = -1 WHERE book_id = ?').run(BOOK_ID);
   const ohne = FIGUREN().map(f => ({ ...f, beziehungen: (f.beziehungen || []).map(({ naehe, ...bz }) => bz) }));
-  ctx.dbSchema.saveFigurenToDb(BOOK_ID, ohne, USER, null, { reconcile: true });
+  ctx.dbSchema.saveFigurenToDb(BOOK_ID, ohne, USER, null);
   assert.deepEqual(Object.values(naeheByPair(BOOK_ID)), [-1, -1, -1]);
   const neu = FIGUREN();
   neu[0].beziehungen[0].naehe = -2;
-  ctx.dbSchema.saveFigurenToDb(BOOK_ID, neu, USER, null, { reconcile: true });
+  ctx.dbSchema.saveFigurenToDb(BOOK_ID, neu, USER, null);
   assert.equal(naeheByPair(BOOK_ID)['f_stefan>f_renate'], -2);
 });
 

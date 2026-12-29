@@ -61,6 +61,25 @@ test('lookup: Grundform-Treffer tragen den Grundform-Hinweis auch neben einer St
   assert.equal(r.synonyme[1].hinweis, 'Grundform: fügen, umgangssprachlich');
 });
 
+test('lookup: Verb-Grundform zieht nicht die Gruppe des Substantivs («mied» → «meiden», nicht «das Meiden»)', async () => {
+  ot._resetCache();
+  const { fetchImpl } = stubFetch({
+    mied: { synsets: [], baseforms: ['meiden'] },
+    meiden: { synsets: [syn('Umgehung', 'Vermeidung', 'Meiden'), syn('meiden', 'umgehen', 'scheuen')] },
+  });
+  const r = await ot.lookup('mied', { fetchImpl });
+  assert.deepEqual(r.synonyme.map(s => [s.wort, s.gruppe]), [['umgehen', 0], ['scheuen', 0]]);
+});
+
+test('extractSynonyms: Gross-/Kleinschreibung nur beim kleingeschriebenen Suchwort, sonst wie gehabt', () => {
+  const data = { synsets: [syn('Meiden', 'Umgehung'), syn('meiden', 'scheuen')] };
+  assert.deepEqual(ot.extractSynonyms(data, 'meiden').map(s => s.wort), ['scheuen']);
+  // Gross kann Satzanfang sein: beide Wortarten bleiben.
+  assert.deepEqual(ot.extractSynonyms(data, 'Meiden').map(s => s.wort), ['Umgehung', 'scheuen']);
+  // Klein geschrieben, aber nur als Substantiv geführt: lieber das als nichts.
+  assert.deepEqual(ot.extractSynonyms({ synsets: [syn('Haus', 'Gebäude')] }, 'haus').map(s => s.wort), ['Gebäude']);
+});
+
 test('lookup: Bedeutungsgruppen nummeriert, leere Gruppen übersprungen', async () => {
   ot._resetCache();
   const { fetchImpl } = stubFetch({

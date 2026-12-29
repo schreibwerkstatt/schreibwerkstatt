@@ -54,7 +54,7 @@ const zeitstrahl = () => db().prepare('SELECT ereignis FROM zeitstrahl_events WH
 
 async function run() {
   const shared = require('../../routes/jobs/shared');
-  const { runKomplettDeltaJob } = require('../../routes/jobs/komplett/job-delta');
+  const { runKomplettDeltaJob } = require('../../routes/jobs/komplett/delta/job');
   const jobId = shared.createJob('komplett-delta', B, U, 'job.label.komplettDelta');
   shared.enqueueJob(jobId, () => runKomplettDeltaJob(jobId, B, 'Buch', U, {}));
   return waitForJob(shared, jobId);
@@ -102,7 +102,7 @@ test('Abbruch vor dem Zeitstrahl: der nächste Lauf holt ihn nach, auch ohne Tex
 });
 
 test('Start-Dialog: ein offener Zeitstrahl ist gemeldet und macht den Lauf möglich', async () => {
-  const { computeKomplettDelta } = require('../../routes/jobs/komplett/delta');
+  const { computeKomplettDelta } = require('../../routes/jobs/komplett/indikation');
   db().prepare(`INSERT INTO job_runs (job_id, type, book_id, user_email, status, queued_at, started_at, ended_at)
     VALUES ('voll-94','komplett-analyse',?,?,'done',?,?,?)`).run(B, U, '2026-02-01T00:00:00.000Z', '2026-02-01T00:00:00.000Z', '2026-02-01T01:00:00.000Z');
   let d = await computeKomplettDelta(B, U);

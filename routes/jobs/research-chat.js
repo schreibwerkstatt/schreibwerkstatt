@@ -129,7 +129,7 @@ const runResearchChatJob = makeAgenticChatJob({
       // der Textauszug im Schreibkontext (buildResearchWritingContextBlock): wer
       // fremde Seiten liest, kann angestiftet werden, Buchtext in eine URL zu
       // packen. Auf dem Suchweg SearXNG gibt es darum kein «eingearbeitet».
-      withhold: searxng ? ['search_passages'] : [],
+      withhold: searxng ? ['search_passages', 'get_pages'] : [],
     });
     // Archiv-Stand + frühere Vorschläge dieser Session (gespeichert ja/nein) —
     // Folge-Turns sollen sie kennen, ohne dass sie in der Gesprächshistorie stehen.
@@ -181,7 +181,7 @@ const runResearchChatJob = makeAgenticChatJob({
       // Stand der Web-Suchen nach jeder Runde (beide Suchwege): das Modell sieht, dass
       // noch Suchen übrig sind, statt eine abgelehnte Suche als Ende zu lesen.
       ...(offeredTools.has('web_search')
-        ? { roundStatus: ({ webSearches }) => researchSearchStatusNote(webSearches, maxWebSearches) } : {}),
+        ? { roundStatus: ({ webSearches, unrunSearches }) => researchSearchStatusNote(webSearches, maxWebSearches, unrunSearches) } : {}),
       // Suchen des SearXNG-Handlers (ctx.web) für Deckel, context_info, Zusammenfassung.
       webStats: (ctx) => (ctx.web ? { searches: ctx.web.searches, queries: ctx.web.queries, results: ctx.web.results } : null),
       maxToolIter,

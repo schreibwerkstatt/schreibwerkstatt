@@ -12,6 +12,8 @@ import { fetchJson } from '../utils.js';
 import { EVT } from '../events.js';
 import { handleNewChatHotkey } from './chat-new-hotkey.js';
 import { handleOpenChatHotkey } from './chat-open-hotkey.js';
+import { takeCardRequest } from '../cards/card-request.js';
+import { chatJumpKey } from './chat-jump.js';
 
 const idsOf = (msgs) => (msgs || []).map(m => m.id).join(',');
 
@@ -41,6 +43,21 @@ export function addChatLive(m, cfg, deps) {
     }
   };
 
+  // Sprung zu einer Antwort (chat-jump.js) abholen. Öffnen der Karte und das Event
+  // können beide kommen: der zweite Aufruf wartet auf den ersten, statt daneben das
+  // jüngste Gespräch zu laden. → true, wenn ein Gespräch dasteht.
+  const jumpKey = chatJumpKey(cfg.activeJobType);
+  const IN_FLIGHT = `_${L}JumpInFlight`;
+  const takeJump = m[`_take${L}Jump`] = function () {
+    if (this[IN_FLIGHT]) return this[IN_FLIGHT];
+    const r = takeCardRequest(jumpKey);
+    if (!r) return Promise.resolve(false);
+    this[IN_FLIGHT] = Promise.all([
+      loadSessions.call(this), loadSession.call(this, r.sessionId, { jumpToMsgId: r.messageId }),
+    ]).then(() => shownSession(this) === r.sessionId).finally(() => { this[IN_FLIGHT] = null; });
+    return this[IN_FLIGHT];
+  };
+
   const cardReady = (ctx) => !!window.__app?.[cfg.cardFlag] && cfg.canOpen(ctx);
   const visible = (ctx) => cardReady(ctx) && (!cfg.openProp || !!ctx[cfg.openProp]);
 
@@ -55,6 +72,12 @@ export function addChatLive(m, cfg, deps) {
       if (e.detail?.type !== cfg.activeJobType || !visible(this)) return;
       loadSessions.call(this);
       if (String(e.detail.dedupId) === String(shownSession(this))) syncShown.call(this);
+    }, { signal });
+    window.addEventListener(EVT.CARD_REQUEST, (e) => {
+      if (e.detail?.key !== jumpKey || !cardReady(this)) return;
+      // Panel zu: Aufklappen holt den Sprung über onVisible ab.
+      if (cfg.openProp && !this[cfg.openProp]) this[`toggle${L}`]();
+      else takeJump.call(this);
     }, { signal });
     const input = () => this.$root?.querySelector(cfg.inputSelector || '.chat-input');
     // ⌘/Strg+Shift+1 für die Panels neben einer Werkstatt; Abschnitts- und

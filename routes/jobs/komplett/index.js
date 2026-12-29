@@ -17,12 +17,12 @@ const { effectiveProviderClass } = require('../../../lib/ai');
 const { factcheckGate } = require('../../../lib/factcheck-gate');
 const { guardBook, aclParamGuard, sessionEmail, resolveBookRole } = require('../../../lib/acl');
 const { jsonBody, createJob, enqueueJob, findActiveJobId, findOccupyingJobId, findOccupyingKatalogJobId } = require('../shared');
-const { runKomplettAnalyseJob, runKomplettDeltaJob, runKontinuitaetJob, runErzaehlprofilJob, runFaktencheckJob, runKomplettAnalyseAll } = require('./job');
-const { runKontinuitaetRecheckJob } = require('./job-recheck');
+const { runKomplettAnalyseJob, runKomplettDeltaJob, runKontinuitaetJob, runErzaehlprofilJob, runFaktencheckJob, runKomplettDeltaAll } = require('./job');
+const { runKontinuitaetRecheckJob } = require('./pruefung/job-recheck');
 const { normalizeKomplettScope, normalizeDeltaScope } = require('../../../lib/komplett-scope');
 const { activeStepJob } = require('./scope');
 const { loadPageStates, stateBaselineRun } = require('../../../db/komplett-page-state');
-const { computeKomplettDelta } = require('./delta');
+const { computeKomplettDelta } = require('./indikation');
 const { SP_TRUNC_CP_TYPE } = require('./extract-plan');
 const { CONSOLIDATION_CP_TYPE } = require('../../../db/komplett-page-state');
 const { forgetTimelineAnswer } = require('../../../db/komplett-zeitstrahl-stand');
@@ -103,7 +103,7 @@ komplettRouter.post('/komplett-analyse', jsonBody, (req, res) => {
   if (_startBlocked(res, book_id, userEmail, 'komplett-delta')) return;
   // Lauf-Umfang (Teil-Lauf): welche Schritte dieser Lauf neu berechnet. Katalog +
   // Normalisierung in lib/komplett-scope.js; fehlt `scope`, läuft alles (unverändertes
-  // Verhalten für bestehende Aufrufer und den Nacht-Cron).
+  // Verhalten für bestehende Aufrufer).
   //
   // Der gestartete Umfang wird zugleich zur Vorbelegung des nächsten Laufs: ein Wert,
   // ein Schreiber. Ein separat gespeicherter „Standard" neben dem zuletzt gestarteten
@@ -120,14 +120,14 @@ komplettRouter.post('/komplett-analyse', jsonBody, (req, res) => {
   const label = book_name ? 'job.label.komplettBook' : 'job.label.komplett';
   const labelParams = book_name ? { name: book_name } : null;
   const jobId = createJob('komplett-analyse', book_id, userEmail, label, labelParams);
-  // provider bleibt undefined (Slot 6) — den setzt nur der Nacht-Cron; opts folgt dahinter.
+  // provider bleibt undefined (Slot 6) — der Job löst ihn selbst auf; opts folgt dahinter.
   enqueueJob(jobId, () => runKomplettAnalyseJob(jobId, book_id, book_name || '', userEmail,
     undefined, { scope }));
   res.json({ jobId });
 });
 
 // Delta-Lauf «Nur Änderungen»: gleicht nur geänderte Abschnitte mit dem Katalog ab
-// (./job-delta.js). `scope` nennt die Prüfungen danach, Fehlendes ist aus; er wird nicht
+// (./delta/job.js). `scope` nennt die Prüfungen danach, Fehlendes ist aus; er wird nicht
 // gespeichert — die Vorbelegung gehört dem Volllauf.
 komplettRouter.post('/komplett-delta', jsonBody, (req, res) => {
   const { book_name } = req.body;
@@ -302,7 +302,7 @@ komplettRouter.get('/komplett-scope/:book_id', (req, res) => {
 });
 
 // Indikation im Start-Modal: Änderungen seit dem letzten erfolgreichen Lauf und ob
-// sich ein neuer lohnt (./delta.js). viewer+, reine Lese-Frage ohne KI-Call.
+// sich ein neuer lohnt (./indikation.js). viewer+, reine Lese-Frage ohne KI-Call.
 komplettRouter.get('/komplett-delta/:book_id', async (req, res) => {
   res.json(await computeKomplettDelta(req.bookId, sessionEmail(req)));
 });
@@ -314,4 +314,4 @@ komplettRouter.delete('/chapter-cache/:book_id', (req, res) => {
   res.json({ ok: true, deleted: _clearAnalysisCaches(bookId, userEmail) });
 });
 
-module.exports = { komplettRouter, runKomplettAnalyseAll, runKomplettAnalyseJob, runKomplettDeltaJob, runKontinuitaetJob, runErzaehlprofilJob, runFaktencheckJob };
+module.exports = { komplettRouter, runKomplettDeltaAll, runKomplettAnalyseJob, runKomplettDeltaJob, runKontinuitaetJob, runErzaehlprofilJob, runFaktencheckJob };

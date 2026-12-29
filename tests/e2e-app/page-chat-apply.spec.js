@@ -11,7 +11,7 @@
 //
 // Eigene Wegwerf-Seite statt der Seed-Seiten: andere Specs zählen den Seed.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const PAGE_HTML = '<p>Der Hund bellt laut im Hof. Die Katze schläft am Ofen.</p>';

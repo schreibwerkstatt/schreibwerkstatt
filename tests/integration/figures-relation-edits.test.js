@@ -49,7 +49,7 @@ function analyse() {
     ] },
     { id: 'fig_5', name: 'Stefanies Mutter', typ: 'randfigur' },
     { id: 'fig_6', name: 'Retos Vater', typ: 'randfigur' },
-  ], ME, {}, { reconcile: true, onMissing: 'stale' });
+  ], ME, {}, { onMissing: 'stale' });
 }
 
 function rels() {
@@ -159,7 +159,7 @@ test('.swbook: Löschmarken reisen mit und wirken im Zielbuch', () => {
   saveFigurenToDb(TARGET, [
     { id: 'fig_1', name: 'Stefan', typ: 'hauptfigur', beziehungen: [{ figur_id: 'fig_3', typ: 'elternteil' }] },
     { id: 'fig_3', name: 'Adrian', typ: 'nebenfigur' },
-  ], ME, {}, { reconcile: true, onMissing: 'stale' });
+  ], ME, {}, { onMissing: 'stale' });
   const back = db.prepare(`SELECT COUNT(*) AS n FROM figure_relations r JOIN figures ft ON ft.id = r.to_fig_id
     WHERE r.book_id = ? AND ft.name = 'Adrian'`).get(TARGET).n;
   assert.equal(back, 0);

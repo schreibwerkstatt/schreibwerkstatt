@@ -15,7 +15,7 @@ test('neues Buch: Kopfzeilen-Ring, Popover-Balken und Serie zählen den Text von
   await page.route(`**/history/book-stats/${bookId}`, (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
   await page.evaluate(async (bid) => {
-    const { contentRepo } = await import('/js/repo/content.js');
+    const contentRepo = await window.__testContentRepo();
     await contentRepo.createPage({ book_id: bid, name: 'Erster', html: '<p>Heute geschrieben, noch ohne Nacht-Abgleich.</p>' });
     await window.__app._switchToBook(bid);
   }, bookId);

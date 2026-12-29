@@ -25,7 +25,7 @@
 //      Checkbox: Backspace/Delete sind No-Op statt Sprung bzw. gefressener
 //      Checkbox.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { enterNotebookEdit, seedCaret, selectRange, readHtml } = require('./_helpers/notebook');
 
 const LIST_TWO = '<p>Vorher</p><ul class="todo">'

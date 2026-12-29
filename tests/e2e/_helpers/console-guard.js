@@ -47,11 +47,10 @@ function attachConsoleGuard(page, opts = {}) {
     errors.push({ channel, text: String(text || ''), detail });
   }
 
-  page.on('pageerror', (err) => {
+  const onPageError = (err) => {
     record('pageerror', err && err.message ? err.message : String(err), err && err.stack);
-  });
-
-  page.on('console', (msg) => {
+  };
+  const onConsole = (msg) => {
     const type = msg.type();
     const text = msg.text();
     if (type === 'error') {
@@ -59,7 +58,9 @@ function attachConsoleGuard(page, opts = {}) {
     } else if (type === 'warning' && ALPINE_WARN_MARKERS.some((re) => re.test(text))) {
       record('alpine.warn', text);
     }
-  });
+  };
+  page.on('pageerror', onPageError);
+  page.on('console', onConsole);
 
   function unmatched() {
     return errors.filter((e) => !allow.some((re) => re.test(e.text)));
@@ -72,6 +73,8 @@ function attachConsoleGuard(page, opts = {}) {
     skip() { enabled = false; return this; },
     resume() { enabled = true; return this; },
     unmatched,
+    // Fuer Seiten, die mehrere Tests ueberleben (e2e-app/_helpers/warm-app.js).
+    detach() { page.off('pageerror', onPageError); page.off('console', onConsole); },
     assertClean(label = '') {
       if (!enabled) return;
       const bad = unmatched();

@@ -3,7 +3,7 @@
 // regelbasierter Fallback, Rückholen weggelassener Songs. Ohne DB-Writes, ohne KI.
 // Aufrufer: ../orte.js.
 const { songKey, songTitleKey, normInterpret, SONG_FIG_ROLLEN } = require('../../../../../db/songs');
-const { _remapFigNames } = require('../../utils');
+const { _remapFigNames } = require('../../namen');
 const { unionKapitel, fillEmpty, copyKap, findOmitted, filterSources } = require('../../../../../lib/entity-match/merge-fields');
 
 // Beim Zusammenführen gewinnt der aussagekräftigere Kontext: ein Song, der irgendwo als
@@ -103,10 +103,10 @@ function dedupeSongsWithinRun(songs, { sumKapitel = false } = {}) {
 /** Figuren-Refs eines Songs (Klarnamen, je mit optionaler Rolle `rolle`) gegen die
  *  kanonische Figurenliste auflösen → [{ fig_id, kontext_typ }]. Nicht auflösbare Namen
  *  fallen weg (wie _remapFigNames), unbekannte Rollen werden zu null. */
-function remapSongFiguren(refs, figNameToId, figNameToIdLower) {
+function remapSongFiguren(refs, figNamen) {
   const out = [];
   for (const r of (refs || [])) {
-    const [fig_id] = _remapFigNames([r], figNameToId, figNameToIdLower);
+    const [fig_id] = _remapFigNames([r], figNamen);
     if (!fig_id) continue;
     const rolle = typeof r === 'object' && r && typeof r.rolle === 'string' ? r.rolle.trim() : '';
     _mergeSongFiguren(out, [{ fig_id, kontext_typ: SONG_FIG_ROLLEN.includes(rolle) ? rolle : null }]);
@@ -114,9 +114,9 @@ function remapSongFiguren(refs, figNameToId, figNameToIdLower) {
   return out;
 }
 
-const _withFiguren = (songs, figNameToId, figNameToIdLower) => (songs || []).map(s => ({
+const _withFiguren = (songs, figNamen) => (songs || []).map(s => ({
   ...s,
-  figuren: remapSongFiguren(s.figuren_namen, figNameToId, figNameToIdLower),
+  figuren: remapSongFiguren(s.figuren_namen, figNamen),
 }));
 
 /** Regelbasierter Songs-Merge als Fallback, wenn die KI-Konsolidierung scheitert (analog
@@ -124,10 +124,10 @@ const _withFiguren = (songs, figNameToId, figNameToIdLower) => (songs || []).map
  *  erst innerhalb jedes Chunks zusammen (Häufigkeit = Maximum, ein Modell nennt denselben
  *  Song mitunter zweimal) und dann über die Chunks (Häufigkeit = Summe, ein grosses
  *  Kapitel ist auf mehrere Chunks gleichen Namens verteilt). */
-function buildFallbackSongs(chapterSongs, figNameToId, figNameToIdLower) {
+function buildFallbackSongs(chapterSongs, figNamen) {
   const flat = [];
   for (const ch of (chapterSongs || [])) {
-    flat.push(...dedupeSongsWithinRun(_withFiguren(ch.songs, figNameToId, figNameToIdLower)));
+    flat.push(...dedupeSongsWithinRun(_withFiguren(ch.songs, figNamen)));
   }
   return dedupeSongsWithinRun(flat, { sumKapitel: true });
 }
@@ -139,7 +139,7 @@ function buildFallbackSongs(chapterSongs, figNameToId, figNameToIdLower) {
  *  dedupeSongsWithinRun), oder wenn sein Titel als Quellname eines Ausgabe-Songs steht.
  *  Gleicher Titel mit zwei verschiedenen Interpreten ist eine Cover-Version, also nicht
  *  abgedeckt. Die zurückgeholten Songs baut der regelbasierte Fallback-Merge. */
-function restoreOmittedSongs(kiSongs, chapterSongs, figNameToId, figNameToIdLower) {
+function restoreOmittedSongs(kiSongs, chapterSongs, figNamen) {
   const keys = new Set();
   const titlesOhneInterpret = new Set();
   const titlesMitInterpret = new Set();
@@ -168,7 +168,7 @@ function restoreOmittedSongs(kiSongs, chapterSongs, figNameToId, figNameToIdLowe
   });
   if (!omitted.length) return [];
   const want = new Set(omitted.map(songKey));
-  return buildFallbackSongs(filterSources(chapterSongs, 'songs', songKey, want), figNameToId, figNameToIdLower);
+  return buildFallbackSongs(filterSources(chapterSongs, 'songs', songKey, want), figNamen);
 }
 
 module.exports = {

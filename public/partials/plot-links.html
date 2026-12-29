@@ -54,7 +54,7 @@
 
   <div class="card-empty" x-show="!relations.length && !plotLinksAll">
     <p class="card-empty-text" x-text="$app.t('plot.links.empty')"></p>
-    <button type="button" class="primary card-empty-cta" x-show="beats.length > 1" @click="plotLinksAll = true" x-text="$app.t('plot.links.emptyCta')"></button>
+    <button type="button" class="primary card-empty-cta" @click="plotLinksAll = true" x-text="$app.t('plot.links.emptyCta')"></button>
   </div>
   <p class="card-hint" x-show="hiddenLinkCount() > 0" x-text="$app.tn('plot.links.hidden', hiddenLinkCount())"></p>
 
@@ -115,6 +115,10 @@
                           :data-tip="$app.t('plot.links.handle')" :aria-label="$app.t('plot.links.handleFor', { titel: beat.titel })"><svg class="icon" aria-hidden="true"><use href="/icons.svg#link"/></svg></button>
                 </div>
               </template>
+              <!-- Loser Beat in dieser Zelle; in der Grundansicht verschwände er sofort -->
+              <button type="button" class="btn-add btn-add--block plot-links-add" x-show="linkShowsAll() && !cell.act.archiviert"
+                      :style="{ gridRow: cell.lines + 1 }" @click="openNewBeatInCell($event, cell.act, row.lane)" aria-haspopup="dialog"
+                      :data-tip="$app.t('plot.links.new.loose')" :aria-label="$app.t('plot.links.new.loose')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg></button>
             </div>
           </template>
         </div>

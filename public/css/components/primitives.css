@@ -186,6 +186,7 @@
 .collapsible-toggle {
   display: inline-flex;
   align-items: center;
+  justify-content: flex-start; /* auch mit Zähler, vgl. button:has(> .count-badge) */
   gap: var(--space-6);
   background: transparent;
   border: none;

@@ -340,3 +340,19 @@ test('pruneOrphans kennt jede Art des Index (Drift-Gate)', async () => {
     assert.deepEqual(Object.keys(SOURCE_TABLES).sort(), [...search.VALID_KINDS].sort());
   } finally { teardown(); }
 });
+
+// FTS5 erlaubt das implizite AND nicht neben einer Klammer: ein ss-/ß-Wort (ODER-Gruppe
+// beider Schreibungen) neben einem zweiten Wort war ein Syntaxfehler, also null Treffer.
+test('buildMatchQuery: ss-/ß-Wort neben weiteren Wörtern ist gültiges FTS5 und trifft', () => {
+  const { db, search, teardown } = _bootstrap();
+  try {
+    db.exec("CREATE VIRTUAL TABLE t_ss USING fts5(body, tokenize='unicode61 remove_diacritics 2')");
+    db.prepare('INSERT INTO t_ss (body) VALUES (?)').run('Simon hat keine Tagesstruktur an der Hauptstraße mehr');
+    const hits = (q) => db.prepare('SELECT count(*) AS n FROM t_ss WHERE t_ss MATCH ?').get(search.buildMatchQuery(q)).n;
+    for (const q of ['Tagesstruktur Simon', 'Simon Tagesstruktur', 'Tagesstruktur Hauptstrasse', 'Simon Tagesstruktur keine', '"Simon hat" Tagesstruktur', 'Tagesstruktur Simon -Olten', 'Simon -Fluss']) {
+      assert.equal(hits(q), 1, q);
+    }
+    assert.equal(hits('Tagesstruktur Olten'), 0, 'weiterhin UND');
+    assert.equal(hits('Tagesstruktur Simon -Hauptstrasse'), 0);
+  } finally { teardown(); }
+});

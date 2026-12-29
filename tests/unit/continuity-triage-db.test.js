@@ -16,7 +16,7 @@ process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test';
 require('../../db/migrations').runMigrations();
 const { db } = require('../../db/connection');
 const continuity = require('../../db/continuity');
-const { buildAttributeContradictions } = require('../../routes/jobs/komplett/job-shared');
+const { buildAttributeContradictions } = require('../../routes/jobs/komplett/pruefung/attribute-check');
 
 const USER = 'triage@example.com';
 const NOW = '2026-10-04T10:00:00.000Z';
@@ -248,7 +248,7 @@ test('CHECK: discard_reason nur mit dismissed=1 und bekanntem Grund', () => {
 // ── Ausgemusterte Figuren (stale) fallen aus F4- und Anachronismus-Daten ─────────
 test('F4/Anachronismus: Ereignisse ausgemusterter Figuren zählen nicht (db/figures/active.js)', () => {
   const { listFigureDeathsWithChapterNames, listDatedLifeEventsWithChapterNames } = require('../../db/content-names');
-  const { buildAnachronismusData } = require('../../routes/jobs/komplett/job-shared');
+  const { buildAnachronismusData } = require('../../routes/jobs/komplett/pruefung/anachronismus');
   const bookId = newBook();
   const k1 = addChapter(bookId, 'Eins', 1);
   const aktiv = addFigur(bookId, 'fig_a', 'Anna');

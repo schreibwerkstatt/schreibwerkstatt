@@ -9,6 +9,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { karte } = require('./_helpers/namens-karte');
 
 const { useTmpDb } = require('./_helpers/tmp-db');
 useTmpDb('komplett-chapter-name-lookup');
@@ -96,12 +97,13 @@ test('saveZeitstrahlEvents: Kapitel mit geradem Apostroph trifft das Kapitel mit
 });
 
 test('Szenen: Kapitelname der KI bleibt erhalten und löst typografisch tolerant auf', () => {
-  const { remapSzenen, resolveSzenenForSave } = require('../../routes/jobs/komplett/remap');
+  const { remapSzenen } = require('../../routes/jobs/komplett/remap');
+  const { resolveSzenenForSave } = require('../../routes/jobs/komplett/szenen-save');
   const CH = { [CURLY]: 10, 'Anderes': 20 };
   const MAP = { 10: { 'Im Laden': 101 }, 20: { 'Im Laden': 201 } };
   // Chunk-Kapitel «Anderes», die KI nennt das Kapitel der Szene mit geradem Apostroph.
   const szenen = remapSzenen([{ kapitel: 'Anderes', szenen: [{ titel: 'Tanz', kapitel: STRAIGHT, seite: 'Im Laden' }] }],
-    {}, {}, {}, {}, CH, null, MAP);
+    { figNamen: karte(), ortNamen: karte() }, { chNameToId: CH, pageNameToIdByChapter: MAP });
   assert.equal(szenen[0].kapitel, STRAIGHT);
   const { szenen: [s] } = resolveSzenenForSave(
     [{ titel: 'Tanz', kapitel: STRAIGHT, seite: 'Im Laden', fig_ids: [], ort_ids: [] }],

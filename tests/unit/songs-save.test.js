@@ -9,6 +9,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { karte } = require('./_helpers/namens-karte');
 
 const { useTmpDb } = require('./_helpers/tmp-db');
 useTmpDb('songs-save');
@@ -126,7 +127,7 @@ test('buildFallbackSongs: Figurennamen aufgeloest, ueber Kapitel zusammengefuehr
   const out = buildFallbackSongs([
     { songs: [{ titel: 'Heroes', interpret: 'Bowie', figuren_namen: ['Anna'] }] },
     { songs: [{ titel: 'HEROES', interpret: 'Bowie', figuren_namen: ['Ben'] }] },
-  ], { Anna: 'fig_a', Ben: 'fig_b' }, { anna: 'fig_a', ben: 'fig_b' });
+  ], karte({ Anna: 'fig_a', Ben: 'fig_b' }));
   assert.equal(out.length, 1);
   assert.deepEqual(out[0].figuren.map(f => f.fig_id), ['fig_a', 'fig_b']);
 });
@@ -173,7 +174,7 @@ test('buildFallbackSongs: Haeufigkeit ueber Chunks summiert, innerhalb eines Chu
       { titel: 'Heroes', interpret: 'Bowie', kapitel: [{ name: 'K1', haeufigkeit: 2 }] },
     ] },
     { kapitel: 'K1', songs: [{ titel: 'Heroes', interpret: 'Bowie', kapitel: [{ name: 'K1', haeufigkeit: 3 }] }] },
-  ], {}, {});
+  ], karte());
   assert.deepEqual(out[0].kapitel, [{ name: 'K1', haeufigkeit: 5 }]);
 });
 
@@ -183,7 +184,7 @@ test('remapSongFiguren: Rolle je Figur, unbekannte Rolle und Name fallen weg', (
     { name: 'ben', rolle: 'tanzt' },
     { name: 'Niemand', rolle: 'hört' },
     'Anna',
-  ], { Anna: 'fig_a' }, { anna: 'fig_a', ben: 'fig_b' });
+  ], karte({ Anna: 'fig_a', Ben: 'fig_b' }));
   assert.deepEqual(out, [{ fig_id: 'fig_a', kontext_typ: 'spielt' }, { fig_id: 'fig_b', kontext_typ: null }]);
 });
 

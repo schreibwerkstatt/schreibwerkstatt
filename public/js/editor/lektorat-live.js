@@ -42,7 +42,7 @@ import { normalizeMatchText } from '../utils/text-match.js';
 import { rangeOf } from './shared/text-find.js';
 import { stripLektoratMarks } from './shared/html-clean.js';
 import { isNoChange } from './shared/save-pipeline.js';
-import { loadQuoteStyle } from './shared/quote-normalize/api.js';
+import { loadTypoStyle } from './shared/quote-normalize/api.js';
 import { patchBookedLists, mergeByOriginal, withoutEntries, bookingEntry } from './lektorat-booking.js';
 import { highlightRegistry, registerHighlight } from './shared/highlights.js';
 
@@ -154,7 +154,7 @@ function _anchoredOn(pageId) {
 // Per Strg+Z geöffnete Übernahme von `f`, an deren Anker wieder die Korrektur
 // steht (Redo) — nur mit Anker: eine kurze Korrektur steht oft auch anderswo.
 function _redoneEntry(index, f) {
-  return [..._unbook, ..._undone].find(p => p.f === f && anchorState(index.text, p) === 'applied') || null;
+  return [..._unbook, ..._undone].find(p => p.f === f && anchorState(index.raw, p) === 'applied') || null;
 }
 
 // Anker auf den aktuellen Index-Text nachführen (Tippen seit dem letzten Stand).
@@ -166,14 +166,14 @@ function _trackAnchors(text, pageId) {
 // Hat Strg+Z die Übernahme zurückgenommen? Mit Anker: steht dort wieder das
 // Original. Ohne (Anker nicht bestimmbar): Korrektur nirgends, Original da.
 function _isUndone(index, p) {
-  const state = anchorState(index.text, p);
+  const state = anchorState(index.raw, p);
   if (state) return state === 'undone';
   return !locateInIndex(index, p.f.korrektur) && !!locateInIndex(index, p.f.original);
 }
 
 // Stelle einer Übernahme im Text: am Anker, sonst die erste Fundstelle der Korrektur.
 function _appliedMatch(index, p) {
-  if (anchorState(index.text, p) === 'applied') return locateAtOffset(index, p.at, normalizeMatchText(p.f.korrektur).length);
+  if (anchorState(index.raw, p) === 'applied') return locateAtOffset(index, p.at, normalizeMatchText(p.f.korrektur).length);
   return locateInIndex(index, p.f.korrektur);
 }
 
@@ -297,7 +297,7 @@ export const lektoratLiveMethods = {
     if (!this._lektoratLiveOn() || !_observedEl) return;
     const hl = _highlights();
     const index = buildLocateIndex(_observedEl);
-    _trackAnchors(index.text, this.currentPage?.id);
+    _trackAnchors(index.raw, this.currentPage?.id);
     const findings = this.lektoratFindings;
     let redonePending = false;
     for (let i = 0; i < findings.length; i++) {
@@ -395,16 +395,16 @@ export const lektoratLiveMethods = {
     try {
       const pageId = this.currentPage?.id;
       const checkId = this.lastCheckId;
-      const quoteStyle = await loadQuoteStyle(this.$store.nav.selectedBookId);
+      const typoStyle = await loadTypoStyle(this.$store.nav.selectedBookId);
       if (!this._lektoratLiveOn() || this.currentPage?.id !== pageId || this.lastCheckId !== checkId) return;
       // Vorher offen und auffindbar: verschwindet so eine Stelle durch DIESE
       // Übernahme, ist sie „durch andere Korrektur erledigt", nicht umgeschrieben.
       const openBefore = this.lektoratFindings.filter((f, i) => _ranges[i] && !this.appliedOriginals.includes(f.original));
       // Stellen vor dem Mount: Anker der neuen Übernahmen und Caret danach.
       const before = buildLocateIndex(_observedEl);
-      _trackAnchors(before.text, pageId);
+      _trackAnchors(before.raw, pageId);
       const origAt = new Map(list.map(f => [f, offsetInIndex(before, f.original)]));
-      const { applied, skipped, reason } = this._applyLektoratInEditor(list, { quoteStyle });
+      const { applied, skipped, reason } = this._applyLektoratInEditor(list, { typoStyle });
       if (reason) return;
       // Ersetzt wurden die Stellen in Textreihenfolge: jede verschiebt die
       // dahinter um ihre Längenänderung — bestehende Anker wie neue.
@@ -413,7 +413,7 @@ export const lektoratLiveMethods = {
         .sort((a, b) => a.at - b.at);
       shiftAnchorsByEdits(edits, _anchoredOn(pageId));
       const after = buildLocateIndex(_observedEl);
-      _anchorText = after.text;
+      _anchorText = after.raw;
       let shift = 0;
       const newAt = new Map();
       for (const ed of edits) { newAt.set(ed.f, ed.at + shift); shift += ed.delta; }
@@ -425,7 +425,7 @@ export const lektoratLiveMethods = {
         _undone = _undone.filter(x => x.f !== f);
         const entry = { pageId, checkId, f, at: newAt.has(f) ? newAt.get(f) : -1 };
         // Steht dort nicht die Korrektur (Ersatz anders normalisiert): ohne Anker.
-        if (anchorState(after.text, entry) !== 'applied') entry.at = -1;
+        if (anchorState(after.raw, entry) !== 'applied') entry.at = -1;
         _pending.push(entry);
       }
       const caretAt = applied.length === 1 && newAt.has(applied[0]) ? newAt.get(applied[0]) : -1;
@@ -478,7 +478,7 @@ export const lektoratLiveMethods = {
       if (savedText == null) {
         const box = document.createElement('div');
         box.innerHTML = savedHtml || '';
-        savedText = buildLocateIndex(box).text;
+        savedText = buildLocateIndex(box).raw;
       }
       return anchorStateIn(_anchorText, savedText, p);
     };

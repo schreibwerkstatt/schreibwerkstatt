@@ -10,11 +10,16 @@
 //     chat-idee-proposals.js); geprüft
 //     mit derselben Normalisierung wie beim Vorschlagen
 //     (routes/jobs/ideen-chat-tools.js#belegInPage). Kein KI-Call.
+//   GET   /ideen/chat-proposals/open?book_id=  Vorschläge für neue Ideen aus allen
+//     fünf Chats, weder festgehalten noch verworfen (lib/open-idee-proposals.js) —
+//     Bereich «Aus Chats» im Ideen-Board. Web-only, nicht im Client-Vertrag.
 // Deep-Doc: docs/ideen-chat.md
 
 const express = require('express');
 const { db } = require('../db/schema');
 const { toIntId } = require('../lib/validate');
+const { requireBook, sessionEmail } = require('../lib/acl');
+const { listOpenIdeeProposals } = require('../lib/open-idee-proposals');
 const { openProposal, readProposalContext } = require('./chat-proposal-apply');
 const ideenDb = require('../db/ideen');
 const { makeChatProposalStatusRouter } = require('./chat-proposal-status');
@@ -51,6 +56,12 @@ router.post('/chat-proposal/beleg-check', express.json(), async (req, res) => {
   const pageId = toIntId(p.beleg?.page_id);
   if (!p.beleg?.text || !pageId) return res.json({ checked: false, found: null });
   res.json({ checked: true, found: await belegInPage(pageId, p.beleg.text, session.book_id) });
+});
+
+router.get('/chat-proposals/open', async (req, res) => {
+  const bookId = requireBook(req, res, req.query.book_id, 'editor', 'INVALID_ID');
+  if (!bookId) return;
+  res.json(await listOpenIdeeProposals(bookId, sessionEmail(req)));
 });
 
 module.exports = { ideenChatProposalsRouter: router, ideenAppliedExists };

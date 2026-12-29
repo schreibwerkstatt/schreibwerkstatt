@@ -4,7 +4,7 @@
 // Warum E2E: hängt an echter Selection, am echten Knopf-Klick (darf die
 // Markierung nicht vorher löschen) und an der Höhenkette der beiden Ansichten.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 const { EDIT_SEL } = require('./_helpers/notebook');
 
@@ -15,7 +15,7 @@ async function openRead(page, html) {
   await bootApp(page);
   const bookId = await selectSeededBook(page);
   freshPageId = await page.evaluate(async ({ bid, html }) => {
-    const { contentRepo } = await import('/js/repo/content.js');
+    const contentRepo = await window.__testContentRepo();
     const created = await contentRepo.createPage({ book_id: parseInt(bid, 10), name: 'Markierung', html });
     await window.__app.loadPages();
     await window.__app.selectPage(window.Alpine.store('nav').pages.find((x) => x.id === created.id));

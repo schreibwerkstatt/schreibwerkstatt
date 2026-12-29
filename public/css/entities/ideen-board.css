@@ -73,6 +73,17 @@
   resize: none;
 }
 
+/* «Aus Chats»: Kartenoptik aus components/chat-vorschlag.css, hier nur Abstand. */
+.ideen-from-chats { margin-bottom: var(--card-gap-section); }
+.ideen-from-chats-body {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-sm);
+  padding-top: var(--space-sm);
+}
+.ideen-from-chats-body > .btn-compact { align-self: flex-start; }
+
 /* ── Raster ─────────────────────────────────────────────────────────────── */
 /* Eine Spalte fuer die Bahnbeschriftung, danach eine je Stufe. Die Spaltenbreite
    liegt am Container (nicht am Viewport): das Board steht je nach Zustand in der

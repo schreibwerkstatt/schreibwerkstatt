@@ -1,0 +1,76 @@
+{
+  "version": "7.6.10",
+  "date": "2026-12-29",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Alle Chats: Markiere Text in einer Nachricht und halte ihn mit «Als Idee festhalten» am Buch, Kapitel oder Abschnitt fest. Der Chat bleibt dabei offen.",
+      "en": "All chats: select text in a message and use “Save as idea” to keep it with the book, a chapter or a section. The chat stays open."
+    },
+    {
+      "kind": "neu",
+      "de": "Ideen-Board, Bereich «Aus Chats, nicht festgehalten»: Hier stehen Ideen, die dir ein Chat vorgeschlagen hat und die noch offen sind. Du kannst sie festhalten, verwerfen oder das Gespräch dazu öffnen.",
+      "en": "Idea board, area “From chats, not saved”: ideas a chat suggested to you that are still open. You can save them, discard them or open the conversation they came from."
+    },
+    {
+      "kind": "neu",
+      "de": "Plot-Werkstatt, Reiter «Verknüpfungen»: Ziehst du von einem Beat ins Leere, legst du gleich einen neuen, verknüpften Beat an. Im Menü eines Beats gibt es dafür «Neuer Beat davor» und «Neuer Beat danach».",
+      "en": "Plot Workshop, “Links” tab: drag from a beat into empty space to create a new, linked beat. A beat's menu also offers “New beat before” and “New beat after”."
+    },
+    {
+      "kind": "neu",
+      "de": "Stilmarkierungen: «Marken in direkter Rede ausblenden» lässt Füllwörter und Wiederholungen in Dialogen unmarkiert. Du stellst es für alle Bücher oder pro Buch ein.",
+      "en": "Style marks: “Hide marks in direct speech” leaves filler words and repetitions in dialogue unmarked. You can set it for all books or per book."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Lektorat: Übernimmst du einen Befund, werden Bindestriche im selben Abschnitt zu Gedankenstrichen, wo sie so gemeint sind. Du musst sie nicht mehr einzeln bestätigen. Strecken wie «Olten - Aarau» bleiben stehen.",
+      "en": "Proofreading: when you accept a finding, hyphens used as dashes in the same section become proper dashes. You no longer confirm them one by one. Routes such as “Olten - Aarau” stay as they are."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Notebook-Editor: Der Knopf für Anführungszeichen setzt jetzt auch die Gedankenstriche im Abschnitt. Mit Cmd/Strg+Z nimmst du beides zurück.",
+      "en": "Notebook editor: the button for quotation marks now also sets the dashes in the section. Cmd/Ctrl+Z undoes both."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Lektorat: Ob eine Figur aus ihrer Sprechweise fällt, wird jetzt am Feld «Stimme» der Figur gemessen. Passt du es dort an, richtet sich das nächste Lektorat danach.",
+      "en": "Proofreading: whether a character falls out of their way of speaking is now checked against the character's “Voice” field. If you change it there, the next proofreading follows it."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Synonyme: Die Vorschläge der KI passen besser in den Satz, etwa «lief» statt «laufen» für «ging». Wörter, die nur in der Grundform vorliegen, zeigt «Grundformen anzeigen».",
+      "en": "Synonyms: AI suggestions fit the sentence better, for example “walked” instead of “walk” for “ran”. Words available only in their base form appear under “Show base forms”."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buch-Chat und Abschnitts-Chat: Beide wissen, zu welchen Kapiteln und Abschnitten du offene Ideen hast, und wiederholen eigene Vorschläge seltener.",
+      "en": "Book chat and section chat: both know which chapters and sections have open ideas, and they repeat their own suggestions less often."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Recherche-Chat: Die Antworten kommen schneller auf den Punkt. Bevor der Chat sagt, etwas stehe nicht im Manuskript, kann er jetzt den ganzen Abschnitt lesen.",
+      "en": "Research chat: answers get to the point sooner. Before the chat says something is not in the manuscript, it can now read the whole section."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Stil-Heatmap: Direkte Rede wird genauer erkannt, auch bei langen Zitaten. Der Dialoganteil kann sich dadurch leicht ändern.",
+      "en": "Style heatmap: direct speech is recognized more accurately, including long quotes. The share of dialogue may change slightly as a result."
+    },
+    {
+      "kind": "behoben",
+      "de": "Recherche-Chat: Ideen ohne passende Stelle im Buch verschwanden manchmal. Sie erscheinen jetzt als Vorschlag für das ganze Buch.",
+      "en": "Research chat: ideas without a matching place in the book sometimes disappeared. They now appear as a suggestion for the whole book."
+    },
+    {
+      "kind": "behoben",
+      "de": "Recherche-Chat: Unter Antworten mit Websuche fehlten manchmal die Quellen.",
+      "en": "Research chat: answers based on a web search were sometimes missing their sources."
+    },
+    {
+      "kind": "behoben",
+      "de": "Suche: Mehrere Wörter mit «ss» oder «ß», etwa «Strasse Bern», fanden nichts.",
+      "en": "Search: several words including one with “ss” or “ß”, such as “Strasse Bern”, found nothing."
+    }
+  ]
+}

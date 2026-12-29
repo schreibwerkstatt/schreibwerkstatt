@@ -1,14 +1,18 @@
 // Positions-Anker der Übernahmen im Notebook-Edit-Modus (editor/lektorat-live.js).
-// Pure, ohne DOM: gerechnet wird auf dem Index-Text von shared/text-locate.js
-// (Anführungszeichen gefaltet, Whitespace kollabiert) — `at` ist der Offset der
-// eingesetzten Korrektur darin, -1 = unbekannt.
+// Pure, ohne DOM: gerechnet wird auf dem ungefalteten Index-Text (`raw`) von
+// shared/text-locate.js (Whitespace kollabiert) — `at` ist der Offset der
+// eingesetzten Korrektur darin, -1 = unbekannt. Verglichen wird gefaltet; ungefaltet
+// nur, wo sich Original und Korrektur allein in Strich- oder Anführungszeichen
+// unterscheiden («Olten - Aarau» → «Olten – Aarau»).
 //
 // Strg+Z ist erst dann erkannt, wenn genau an der Stelle der Übernahme wieder
 // das Original steht. Eine Suche im ganzen Abschnitt fände dieselbe Korrektur
 // auch anderswo («dass» steht in fast jedem Text) und hielte die Übernahme
 // für noch da.
 
-import { normalizeMatchText } from '../../utils/text-match.js';
+import { foldQuotes, normalizeMatchText } from '../../utils/text-match.js';
+
+const _ws = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 
 /** Längenänderung einer Übernahme im Index-Text. */
 export function correctionDelta(f) {
@@ -52,8 +56,14 @@ export function anchorState(text, entry) {
   if (!(entry.at >= 0)) return null;
   const k = normalizeMatchText(entry.f.korrektur);
   const o = normalizeMatchText(entry.f.original);
+  const here = text.slice(entry.at, entry.at + Math.max(k.length, o.length));
+  if (k && k === o) {
+    if (foldQuotes(here) !== k) return 'lost';
+    return here === _ws(entry.f.original) && here !== _ws(entry.f.korrektur) ? 'undone' : 'applied';
+  }
+  const folded = foldQuotes(here);
   const forms = k.length >= o.length ? [[k, 'applied'], [o, 'undone']] : [[o, 'undone'], [k, 'applied']];
-  for (const [form, state] of forms) if (form && text.startsWith(form, entry.at)) return state;
+  for (const [form, state] of forms) if (form && folded.startsWith(form)) return state;
   return 'lost';
 }
 

@@ -99,7 +99,7 @@ test('saveOrteToDb: erste Erwähnung mit geradem Apostroph trifft den Abschnitt 
 // Dieselbe Toleranz an den `seite`-Feldern (Szenen, Lebensereignisse, Beziehungs-Belege,
 // Zeitstrahl): der Name kommt aus derselben KI-Antwort zurück.
 test('resolveSzenenForSave: seite mit geradem Apostroph trifft den Abschnitt', () => {
-  const { resolveSzenenForSave } = require('../../routes/jobs/komplett/remap');
+  const { resolveSzenenForSave } = require('../../routes/jobs/komplett/szenen-save');
   const { szenen: [s] } = resolveSzenenForSave(
     [{ titel: 'Tanz', kapitel: 'Kapitel A', seite: "I'd dance in a supermarket.", fig_ids: [], ort_ids: [] }],
     { chNameToId: CH, pageNameToIdByChapter: MAP });

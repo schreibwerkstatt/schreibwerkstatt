@@ -19,7 +19,7 @@
 //      (als `<br>`, wie beim `<br>`-Code-Block); Doppel-Enter verlässt ihn.
 //   9. Delete vor einem Bild im Absatz ist kein Absatzende.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { EDIT_SEL, enterNotebookEdit, seedCaret: seed, readHtml, expectNoStyle } = require('./_helpers/notebook');
 
 const PX = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';

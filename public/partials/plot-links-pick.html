@@ -1,21 +1,22 @@
 <!-- Plot-Werkstatt, Reiter «Verknüpfungen»: Gegenstück einer Verknüpfung suchen oder
-     neu anlegen (Fragment-Include aus plot-links.html). Verhalten: book/plot/links-pick.js,
+     neu anlegen, oder nur einen Beat anlegen (`linkPick.create`) (Fragment-Include aus plot-links.html). Verhalten: book/plot/links-pick.js,
      Rahmen: picker-popover.js. Ein Klick auf eine Zeile wählt sofort, darum kein
      Übernehmen-Knopf. Der Fokus bleibt im Feld (mousedown.prevent an der Liste). -->
 <template x-teleport=".card--plot">
   <div class="picker-popover plot-link-pick" x-ref="plotLinkPick" x-show="linkPick !== null" x-cloak
        :style="{ top: pickerPopoverPos.top + 'px', left: pickerPopoverPos.left + 'px' }"
        @keydown.escape.window="linkPick !== null && cancelLinkPick()"
-       role="dialog" :aria-label="$app.t('plot.links.pick.title')">
+       role="dialog" :aria-label="linkPickHead()">
     <div class="picker-popover__head">
-      <span class="picker-popover__title" x-text="$app.t('plot.links.pick.title')"></span>
-      <span class="picker-popover__subject" x-text="linkPickSourceTitle()"></span>
+      <span class="picker-popover__title" x-text="linkPickHead()"></span>
+      <span class="picker-popover__subject" x-text="linkPickSubject()"></span>
     </div>
     <input type="text" class="plot-link-pick-input" autocomplete="off" maxlength="200"
            :value="linkPick?.query || ''"
            @input="linkPick.query = $event.target.value; linkPick.active = 0; _refinePickerPopover('plotLinkPick')"
            @keydown="onLinkPickKey($event)"
-           :placeholder="$app.t('plot.links.pick.placeholder')" :aria-label="$app.t('plot.links.pick.placeholder')"
+           :placeholder="$app.t(linkPick?.create ? 'plot.links.new.placeholder' : 'plot.links.pick.placeholder')"
+           :aria-label="$app.t(linkPick?.create ? 'plot.links.new.placeholder' : 'plot.links.pick.placeholder')"
            role="combobox" aria-expanded="true" aria-controls="plot-link-pick-list"
            :aria-activedescendant="linkPickRows().length ? 'plot-link-pick-' + linkPick.active : null">
     <ul class="plot-link-pick-list" id="plot-link-pick-list" role="listbox" :aria-label="$app.t('plot.links.pick.list')" @mousedown.prevent>
@@ -29,7 +30,7 @@
       </template>
     </ul>
     <p class="picker-popover__hint" x-show="linkPickMore() > 0" x-text="$app.tn('plot.links.pick.more', linkPickMore())"></p>
-    <p class="picker-popover__hint" x-show="!linkPickRows().length" x-text="$app.t('plot.links.pick.none')"></p>
+    <p class="picker-popover__hint" x-show="!linkPickRows().length" x-text="$app.t(linkPick?.create ? 'plot.links.new.hint' : 'plot.links.pick.none')"></p>
     <div class="picker-popover__actions">
       <button type="button" class="btn-compact" data-hotkey="cancel" @click="cancelLinkPick()" x-text="$app.t('common.cancel')"></button>
     </div>

@@ -26,7 +26,7 @@ before(() => {
   searxng = require('../../lib/websearch/searxng');
   urlScrape = require('../../lib/url-scrape');
   ({ factcheckGate } = require('../../lib/factcheck-gate'));
-  ({ judgeWithSearxng, makeEvidence, MAX_SEARCHES } = require('../../routes/jobs/komplett/factcheck-web'));
+  ({ judgeWithSearxng, makeEvidence, MAX_SEARCHES } = require('../../routes/jobs/komplett/pruefung/factcheck-web'));
   realCall = ai.callAIWithTools; realSearch = searxng.search; realScrape = urlScrape.scrapeUrl;
 
   db.prepare("INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, 'Mondbuch', ?, ?)").run(BOOK, NOW, NOW);
@@ -164,7 +164,7 @@ test('runFaktencheckJob mit openai-compat: «falsch» nur mit gesehener Quelle',
     return res({ text: '{"urteil":"korrekt"}' });
   };
 
-  const { runFaktencheckJob } = require('../../routes/jobs/komplett/job-faktencheck');
+  const { runFaktencheckJob } = require('../../routes/jobs/komplett/pruefung/job-faktencheck');
   const { createJob, jobs } = require('../../routes/jobs/shared');
   const jobId = createJob('faktencheck', BOOK, USER, 'x');
   await runFaktencheckJob(jobId, BOOK, 'Mondbuch', USER);
@@ -196,7 +196,7 @@ test('runFaktencheckJob: «korrekt» speichert die gesehene Quelle als Beleg, ei
     if (prompt.includes('Mauerfall')) return res({ text: '{"urteil":"korrekt","quelle":"https://erfunden.example/mauer"}' });
     return res({ text: '{"urteil":"unklar"}' });
   };
-  const { runFaktencheckJob } = require('../../routes/jobs/komplett/job-faktencheck');
+  const { runFaktencheckJob } = require('../../routes/jobs/komplett/pruefung/job-faktencheck');
   const { createJob, jobs } = require('../../routes/jobs/shared');
   const jobId = createJob('faktencheck', BOOK, USER, 'x');
   await runFaktencheckJob(jobId, BOOK, 'Mondbuch', USER);
@@ -212,7 +212,7 @@ test('runFaktencheckJob: «korrekt» speichert die gesehene Quelle als Beleg, ei
 test('runFaktencheckJob: Gate im Job — Websuche zwischen POST und Start abgeschaltet', async () => {
   useSearxng();
   appSettings.set('websearch.provider', 'off');
-  const { runFaktencheckJob } = require('../../routes/jobs/komplett/job-faktencheck');
+  const { runFaktencheckJob } = require('../../routes/jobs/komplett/pruefung/job-faktencheck');
   const { createJob, jobs } = require('../../routes/jobs/shared');
   const jobId = createJob('faktencheck', BOOK, USER, 'x');
   await runFaktencheckJob(jobId, BOOK, 'Mondbuch', USER);

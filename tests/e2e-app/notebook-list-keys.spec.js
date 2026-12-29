@@ -21,7 +21,7 @@
 //   6. Kein Tastendruck erzeugt ein `style`-Attribut oder eine Liste direkt in
 //      einer Liste.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { EDIT_SEL, enterNotebookEdit } = require('./_helpers/notebook');
 
 // Inhalt setzen, Caret an den Anfang (`atStart`) bzw. ans Ende des eigenen

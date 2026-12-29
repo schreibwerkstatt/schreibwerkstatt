@@ -3,17 +3,16 @@
 const { saveFaktenToDb } = require('../../../db/schema');
 const { jobAbortControllers } = require('../shared');
 const { matchFactAnchors } = require('./world-facts-match');
-const { skippedChapterIds } = require('./utils');
+const { skippedChapterIds } = require('./ausfall');
 
-/** Ein ausgefallener Fakten-Pass ersetzt den Index nicht mit [] (`ctx.faktenFailure`
- *  aus Phase 1): ganz ausgefallen → bestehende Fakten bleiben; einzelne Kapitel
+/** Ein ausgefallener Fakten-Pass ersetzt den Index nicht mit [] (`ctx.ausfall`
+ *  aus Phase 1, ./ausfall.js): ganz ausgefallen → bestehende Fakten bleiben; einzelne Kapitel
  *  ausgefallen → nur diese behalten ihre bisherigen Fakten (saveFaktenToDb keepChapterIds).
  *  Vorab: Umformulierungen verworfener/gepflegter Fakten per Embedding erkennen
  *  (world-facts-match.js) — der Schreibpfad selbst ist synchron. */
 async function persistWorldFacts(ctx, chapterFakten, chNameToId) {
   const { bookIdInt, email, log } = ctx;
-  const failure = ctx.faktenFailure;
-  if (failure?.all) {
+  if (ctx.ausfall?.faktenGanz) {
     log.warn('Welt-Fakten nicht ersetzt: Fakten-Pass ausgefallen, bestehender Index bleibt.');
     return;
   }

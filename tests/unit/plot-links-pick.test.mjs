@@ -83,7 +83,8 @@ function ctxWith(t, { relFails = false } = {}) {
     _beginMutation: scope, _mutationScope: scope,
     _plotErrorText: () => 'fehler',
     _persistCells: async (c) => { card.persisted = c; return true; },
-    _revealPickedLink(r) { this.shown.push(r?.id ?? null); },
+    _revealPickedLink(r, beatId) { this.shown.push(r?.id ?? null); this.scrolledTo = beatId; },
+    _revealLooseBeat(b) { this.shown.push(`beat${b.id}`); },
     _pruneBeatsLocal(ids) {
       this.beats = this.beats.filter(b => !ids.includes(b.id));
       this.relations = this.relations.filter(r => !ids.includes(r.from_beat_id) && !ids.includes(r.to_beat_id));
@@ -104,6 +105,47 @@ test('Neuer Beat: am gewünschten Platz, verknüpft, EIN Undo-Schritt nimmt beid
   assert.deepEqual(card.relations.map(r => r.id), [5]);
 });
 
+test('Neuer Beat davor: er ist die Quelle, steht vor dem Beat, und die Typen passen zur Richtung', async (t) => {
+  const { card } = ctxWith(t);
+  const before = { ctx: 'linknew', from: null, to: 3, neu };
+  card.actionMenuTarget = before;
+  assert.equal(card.linkMenuNewTypes()[0], 'fuehrt-zu');
+  const made = await card.createLink(before, 'fuehrt-zu');
+  assert.deepEqual([made.from_beat_id, made.to_beat_id], [100, 3]);
+  assert.equal(card.scrolledTo, 100, 'gezeigt wird der neue Beat, nicht der alte');
+  assert.deepEqual(card.beatsForCell(2, null).map(b => b.id), [2, 100, 3]);
+  await card.historyUndo();
+  assert.deepEqual(card.relations.map(r => r.id), [5]);
+});
+
+test('Loser Beat aus der Zelle: ohne Verknüpfung, ein Undo-Schritt', async (t) => {
+  const { card, calls } = ctxWith(t);
+  await card.createLooseBeat({ titel: 'Lose', act_id: 2, thread_id: null, sort_order: null });
+  assert.deepEqual(calls, ['POST /plot/beats']);
+  assert.deepEqual(card.shown, ['beat100']);
+  assert.deepEqual(card.relations.map(r => r.id), [5]);
+  assert.deepEqual(card._undoStack.map(r => r.kind), ['create-beat']);
+});
+
+test('Nur anlegen: das Fenster bietet keine bestehenden Beats an, Enter trifft immer den neuen', (t) => {
+  const { card } = ctxWith(t);
+  const spot = { act_id: 2, thread_id: null, sort_order: 0.5 };
+  card.linkPick = { from: 1, to: null, create: false, spot, query: 'B', active: 0 };
+  assert.ok(card.linkPickRows().length > 1);
+  card.linkPick = { ...card.linkPick, create: true };
+  assert.deepEqual(card.linkPickRows().map(r => r.key), ['neu']);
+});
+
+test('Davor/danach nur im Reiter, nicht an verworfenen Beats und nicht im archivierten Akt', (t) => {
+  const { card } = ctxWith(t);
+  assert.equal(card.canCreateBeside(card.beats[0]), false, 'Board');
+  card.plotView = 'links';
+  assert.equal(card.canCreateBeside(card.beats[0]), true);
+  assert.equal(card.canCreateBeside({ ...card.beats[0], verworfen: 1 }), false);
+  card.acts = card.acts.map(a => ({ ...a, archiviert: 1 }));
+  assert.equal(card.canCreateBeside(card.beats[0]), false);
+});
+
 test('Scheitert die Verknüpfung, bleibt kein loser Beat und kein Undo-Schritt', async (t) => {
   const { card, calls } = ctxWith(t, { relFails: true });
   assert.equal(await card.createLink({ from: 1, to: null, neu }, 'fuehrt-zu'), null);
@@ -118,7 +160,7 @@ test('Kette in der Ansicht: nur ihre Beats, verdeckte zählen nur aus ihr, Umfan
   const lane = { id: null, thread: null };
   const acts = [...actMap.values()];
   const card = {
-    ...memoMethods, ...plotLinksState(), ...linksMethods, _memos: {}, plotFilters: {}, acts, beats,
+    ...memoMethods, ...plotLinksState(), ...linksMethods, _memos: {}, plotFilters: {}, plotFilterActive: () => false, acts, beats,
     relations: [rel(1, 1, 2), rel(2, 4, 5)],
     gridRows() { return this._grid ??= [{ kind: 'header', key: 'h', thread: null, acts }, { kind: 'lane', key: 'l', lane }]; },
     filteredBeatsForCell: (id) => beats.filter(b => b.act_id === id),

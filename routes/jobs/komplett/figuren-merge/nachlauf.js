@@ -3,7 +3,8 @@
 // Backfill aus Szenen/Events, Pseudo-Figuren, ID-Eindeutigkeit, Alias-Cluster. Facade:
 // ../figuren-merge.js.
 
-const { _refToString } = require('../utils');
+const { _refToString } = require('../namen');
+const { hoechsteNummer } = require('../namens-karte');
 const { normName: _normalizeName, nameTokens: _nameTokens } = require('../../../../lib/name-normalize');
 const { escapeRegex } = require('../../../../lib/regex-escape');
 const { normalizeForQuoteMatch, quoteFoundIn } = require('../../../../lib/quote-verify');
@@ -105,11 +106,7 @@ function backfillFiguren(figuren, chapterSzenen, chapterAssignments, log, opts =
   for (const { assignments: chAss } of (chapterAssignments || []))
     for (const a of (chAss || [])) bump(a?.figur_name);
 
-  let maxIdx = 0;
-  for (const f of figuren) {
-    const m = /^fig_(\d+)$/.exec(f.id || '');
-    if (m) maxIdx = Math.max(maxIdx, parseInt(m[1], 10));
-  }
+  let maxIdx = hoechsteNummer(figuren, 'fig');
 
   let created = 0;
   for (const { display, count } of refs.values()) {
@@ -169,11 +166,7 @@ function ensureUniqueFigIds(figuren, log = null) {
   figuren.length = w;
 
   // Schritt 2: eindeutige, nicht-leere id pro (jetzt distinkter) Figur.
-  let maxIdx = 0;
-  for (const f of figuren) {
-    const m = /^fig_(\d+)$/.exec(f.id || '');
-    if (m) maxIdx = Math.max(maxIdx, parseInt(m[1], 10));
-  }
+  let maxIdx = hoechsteNummer(figuren, 'fig');
   const seen = new Set();
   const collidedIds = new Set(); // Original-IDs, die wegen Kollision neu vergeben wurden
   let reassigned = 0;

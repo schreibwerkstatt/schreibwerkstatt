@@ -390,7 +390,7 @@ function refutedFactKeys(bookId, userEmail) {
  *  jede als falsch belegte Aussage, die im aktuellen Index noch steht. Vom Autor
  *  verworfene sind dabei — der Triage-Übertrag des Speicherpfads (carryOverStatus)
  *  setzt ihr „kein Fehler" wieder. Quelle für den Faktencheck-Job und für das
- *  Nachziehen in jeden neuen Kontinuitäts-Check (remap.js#saveKontinuitaetResult). */
+ *  Nachziehen in jeden neuen Kontinuitäts-Check (pruefung/kontinuitaet-save.js#saveKontinuitaetResult). */
 function faktenfehlerIssues(bookId, userEmail) {
   const verdicts = getFactVerdicts(bookId, userEmail);
   if (!verdicts.size) return [];

@@ -26,6 +26,7 @@ import { nameForms } from './dictionary-forms.js';
 import { isNameParticle } from './figure-name-parts.js';
 import { STOPWORDS_DE_BASE } from './stopwords-de.js';
 import { sentenceStartOffsets } from './repetition-key.js';
+import { findDialogRanges } from './dialog-ranges.js';
 
 /** Markierungs-Kategorien in Anzeige-Reihenfolge. `weak` = Adverb und Passiv
  *  in einer Kategorie mit einem Schalter; der Treffer trägt die Regel in
@@ -92,6 +93,7 @@ export function normalizeStyleMarkPrefs(raw) {
     cats,
     sentenceMax: _clampInt(src.sentenceMax ?? SENTENCE_MAX.def, SENTENCE_MAX),
     repWindow: _clampInt(src.repWindow ?? REP_WINDOW.def, REP_WINDOW),
+    skipDialog: src.skipDialog === true,
   };
 }
 
@@ -158,6 +160,8 @@ function _capLabel(rk, raw, atSentenceStart) {
  * @param {object} [opts.cats]  Kategorie → bool (fehlend = an).
  * @param {number} [opts.sentenceMax]  Wörter, ab denen ein Satz lang ist (exklusiv).
  * @param {number} [opts.repWindow]  Fenster der Wiederholung in Wörtern.
+ * @param {boolean} [opts.skipDialog]  Füllwörter und Wiederholungen in direkter Rede auslassen
+ *   (dort meist gewollt); ein Wort in der Rede ist dann auch kein Gegenstück für den Erzähltext.
  * @param {Set<string>} [opts.extraStopwords]  zusätzliche Wort-Schlüssel ohne Wiederholungs-Markierung.
  * @param {Set<string>} [opts.ignoreKeys]  Grundform-Schlüssel, die nie als Wiederholung gelten
  *   (vom User je Buch ignoriert, shared/writing-aids.js#repeatIgnore) — verglichen mit `token`.
@@ -188,6 +192,8 @@ export function analyzeStyleText(text, opts = {}) {
   // wie computeStyleStats.
   const lastSeen = new Map();   // Schlüssel → { wordIdx, start, end, cap, hit|null, marked }
   const re = new RegExp(STYLE_WORD_RE.source, 'gu');
+  const speech = opts.skipDialog === true ? findDialogRanges(text) : [];
+  let speechIdx = 0;
   let wordIdx = 0;
   let m;
   while ((m = re.exec(text)) !== null) {
@@ -195,9 +201,11 @@ export function analyzeStyleText(text, opts = {}) {
     const w = styleWordKey(raw);
     const start = m.index;
     const end = start + raw.length;
-    if (on('filler') && lang.isFiller(w, text, start, end)) hits.push({ kind: 'filler', start, end, token: w });
+    while (speechIdx < speech.length && speech[speechIdx][1] <= start) speechIdx++;
+    const spoken = speechIdx < speech.length && speech[speechIdx][0] <= start;
+    if (on('filler') && !spoken && lang.isFiller(w, text, start, end)) hits.push({ kind: 'filler', start, end, token: w });
     if (on('weak') && lang.isAdverb(w, raw)) hits.push({ kind: 'weak', rule: 'adverb', start, end, token: w });
-    if (on('repeat') && w.length >= REP_MIN_LEN && !isRepetitionStopword(stop, w) && !(extra && extra.has(w))
+    if (on('repeat') && !spoken && w.length >= REP_MIN_LEN && !isRepetitionStopword(stop, w) && !(extra && extra.has(w))
       && !isTitleBeforeName(text, w, end, extra)) {
       const rk = repKey ? repKey(w, raw, sentStarts.has(start)) : w;
       if (ignore && ignore.has(rk)) { wordIdx++; continue; }   // vom User ignoriert

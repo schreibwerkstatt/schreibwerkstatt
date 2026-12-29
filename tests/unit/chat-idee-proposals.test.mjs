@@ -160,9 +160,14 @@ test('Recherche-Chat: Anker nur aus dem Schreibkontext, Modell-IDs fallen weg', 
   assert.deepEqual(researchIdeeProposals([{ inhalt: 'Kapitelweit', ort: 'kapitel' }], { kind: 'page', id: P_SOLE }, BOOK).map(p => p.fields), [
     { content: 'Kapitelweit', page_id: P_SOLE },
   ]);
-  // Ohne Kontext, mit fremdem Kontext oder ohne Liste: keine Ideen.
-  assert.deepEqual(researchIdeeProposals(raw, null, BOOK), []);
-  assert.deepEqual(researchIdeeProposals(raw, { kind: 'page', id: P_FOREIGN }, BOOK), []);
+  // Ohne oder mit fremdem Kontext: am Buch — die Antwort kündigt die Idee an, sie darf
+  // nicht still verschwinden. Eine geratene page_id zählt auch hier nicht.
+  for (const rc of [null, { kind: 'page', id: P_FOREIGN }, { kind: 'chapter', id: CH_FOREIGN }]) {
+    const got = researchIdeeProposals(raw, rc, BOOK);
+    assert.deepEqual(got.map(p => p.fields), [{ content: 'Datum prüfen' }, { content: 'Kapitelweit' }]);
+    assert.deepEqual(got.map(p => p.labels), [{}, {}], 'Form einer Buch-Idee wie propose_idee');
+  }
+  // Ohne Liste: keine Ideen.
   assert.deepEqual(researchIdeeProposals(undefined, { kind: 'page', id: P1 }, BOOK), []);
 });
 
@@ -214,7 +219,7 @@ test('Verlauf nennt den Status früherer Ideen-Vorschläge', () => {
   ]);
   assert.match(txt, /1\. \[als Idee erfasst\] Erfasst/);
   assert.match(txt, /2\. \[verworfen\] Weg/);
-  assert.match(txt, /3\. \[offen\] Offen/);
+  assert.match(txt, /3\. \[nur vorgeschlagen, NICHT als Idee erfasst\] Offen/);
   assert.equal(formatIdeenNote(undefined), '');
 });
 

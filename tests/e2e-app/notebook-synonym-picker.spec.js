@@ -6,7 +6,7 @@
 // veränderten Stelle, Schliessen ohne Übernahme setzt einen blossen Caret
 // zurück, schmales Fenster. Thesaurus und Job sind gemockt — geprüft
 // wird der gerenderte Picker in der echten App.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const SATZ = 'Er ist arm, sehr arm.';
@@ -486,7 +486,12 @@ test('Synonym-Picker: gehaltenes Kürzel startet eine Anfrage, der Job trägt de
   await page.keyboard.up('Control');
   const picker = page.locator('.synonym-picker');
   await expect(picker.locator('.synonym-picker-section').first().locator('.synonym-word')).toHaveText(['Heimstatt']);
-  await expect(picker.locator('.synonym-picker-section').last().locator('.synonym-word').first()).toHaveText(HAUS[0].wort);
+  // Grundform-Treffer sind ungebeugt: eingeklappt, bis man sie verlangt.
+  const thes = picker.locator('.synonym-picker-section').last();
+  await expect(thes.locator('.synonym-word')).toHaveCount(0);
+  await expect(thes.locator('.synonym-more')).toHaveText('Grundformen anzeigen');
+  await thes.locator('.synonym-more').click();
+  await expect(thes.locator('.synonym-word')).toHaveCount(HAUS.length);
   expect(bodies).toHaveLength(1);
   expect(deletes).toBe(0);
   expect(bodies[0].page_id).toBe(await page.evaluate(() => window.__app.currentPage.id));

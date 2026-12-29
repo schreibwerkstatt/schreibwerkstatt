@@ -1,5 +1,5 @@
-// Text-Vergleich für Fundstellen-Suche (pure, ohne DOM): Anführungszeichen-
-// Faltung + Whitespace-Normalform. Geteilt von html-find.js (Browser: Suchen/
+// Text-Vergleich für Fundstellen-Suche (pure, ohne DOM): Faltung von
+// Anführungszeichen und Gedankenstrichen + Whitespace-Normalform. Geteilt von html-find.js (Browser: Suchen/
 // Ersetzen in HTML) und dem Abschnitts-Chat-Job (Server via lib/esm-bridge.js:
 // Prüfung von `vorschlaege.original` gegen den Abschnittstext) — beide Seiten
 // müssen dieselbe Stelle für „gleich" halten, sonst meldet der Server
@@ -9,20 +9,24 @@
 // im Buch stehen (gerade `"` statt «» / „“), und das Übernehmen normalisiert sie
 // nachträglich auf den Buch-Stil (editor/shared/quote-normalize.js). Ohne
 // Faltung fände weder der Apply-Guard das Original noch Rückgängig den
-// eingesetzten Ersatz.
+// eingesetzten Ersatz. Dasselbe gilt für Bindestriche, die das Übernehmen auf den
+// Gedankenstrich zieht (editor/shared/dash-normalize.js).
 //
 // `tagGapIsSpace` (unten) gehört dazu: es entscheidet, WO eine Klartext-Sicht
 // aus HTML überhaupt ein Wort trennt.
 
 const DOUBLE_QUOTES = '"„“”«»‟';
 const SINGLE_QUOTES = '\'‚‘’‹›‛';
+const DASHES = '–—';
 
 const _FOLD = new Map();
 for (const ch of DOUBLE_QUOTES) _FOLD.set(ch, '"');
 for (const ch of SINGLE_QUOTES) _FOLD.set(ch, '\'');
-const _FOLD_RE = new RegExp(`[${[...DOUBLE_QUOTES, ...SINGLE_QUOTES].join('').replace(/[\\\]^-]/g, '\\$&')}]`, 'g');
+for (const ch of DASHES) _FOLD.set(ch, '-');
+const _FOLD_RE = new RegExp(`[${[...DOUBLE_QUOTES, ...SINGLE_QUOTES, ...DASHES].join('').replace(/[\\\]^-]/g, '\\$&')}]`, 'g');
 
-/** Typografische Anführungszeichen/Apostrophe auf `"` bzw. `'` falten.
+/** Typografische Anführungszeichen/Apostrophe auf `"` bzw. `'`, Gedankenstriche
+ *  auf `-` falten.
  *  Längenerhaltend (1 Zeichen → 1 Zeichen) — Positionen bleiben gültig. */
 export function foldQuotes(s) {
   return String(s ?? '').replace(_FOLD_RE, ch => _FOLD.get(ch));

@@ -16,7 +16,7 @@
 //      wartet den Save ab — sonst nähme der nächste Editor-Save den Haken
 //      still zurück (edit/lifecycle.js#startEdit, book/page-view.js#_todoIdle).
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { EDIT_SEL, enterNotebookEdit, seedCaret, selectRange, readHtml } = require('./_helpers/notebook');
 
 const VIEW_BOX_SEL = '#editor-card .page-view-wrap .page-content-view ul.todo > li.todo-item > input[type="checkbox"]';

@@ -9,6 +9,7 @@
 //
 // Der Katalog der abwählbaren Schritte liegt in lib/komplett-scope.js.
 const { db } = require('../../../db/schema');
+const { NamensKarte } = require('./namens-karte');
 const { findOccupyingJobId } = require('../shared');
 
 /**
@@ -22,12 +23,9 @@ function loadOrteFromDb(bookIdInt, email) {
   const rows = db.prepare(
     'SELECT loc_id, name FROM locations WHERE book_id = ? AND user_email = ? AND stale = 0 ORDER BY sort_order'
   ).all(bookIdInt, email);
-  const ortNameToId = {}, ortNameToIdLower = {};
-  for (const r of rows) {
-    ortNameToId[r.name] = r.loc_id;
-    ortNameToIdLower[r.name.toLowerCase()] = r.loc_id;
-  }
-  return { orte: rows.map(r => ({ id: r.loc_id, name: r.name })), ortNameToId, ortNameToIdLower };
+  const ortNamen = new NamensKarte();
+  for (const r of rows) ortNamen.setze(r.name, r.loc_id);
+  return { orte: rows.map(r => ({ id: r.loc_id, name: r.name })), ortNamen };
 }
 
 /** Song-Bestand (Schritt «Songs» abgewählt) — nur für die Kennzahl im Job-Result. */

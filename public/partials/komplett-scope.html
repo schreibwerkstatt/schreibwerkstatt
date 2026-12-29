@@ -15,7 +15,7 @@
   <p class="card-hint komplett-scope-hint" x-text="t('komplett.scope.hint')"></p>
 
   <!-- Indikation «Lohnt sich ein Lauf?»: Änderungen seit dem letzten erfolgreichen
-       Lauf, ohne KI-Call berechnet (routes/jobs/komplett/delta.js). Nur Hinweis —
+       Lauf, ohne KI-Call berechnet (routes/jobs/komplett/indikation.js). Nur Hinweis —
        der Start bleibt immer möglich. -->
   <section class="komplett-delta" :class="komplettDeltaLevel() && 'komplett-delta--' + komplettDeltaLevel()"
            x-show="komplettDeltaState !== 'idle'" aria-live="polite">
@@ -62,7 +62,7 @@
     </template>
   </section>
 
-  <!-- Ganzes Buch oder nur Änderungen (Delta-Lauf, routes/jobs/komplett/job-delta.js).
+  <!-- Ganzes Buch oder nur Änderungen (Delta-Lauf, routes/jobs/komplett/delta/job.js).
        Der Lauf über das ganze Buch bleibt die Vorgabe. -->
   <div class="komplett-scope-mode" x-show="komplettDeltaOffered()">
     <div class="card-section-title" id="komplett-mode-label" x-text="t('komplett.mode.label')"></div>

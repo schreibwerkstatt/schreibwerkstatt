@@ -264,7 +264,8 @@ function _otherRanges(runs, hits) {
 
 function _analyze(text, { prefs, language, extraStopwords, ignoreKeys = null, repetitionKey = null }) {
   return analyzeStyleText(text, {
-    language, cats: prefs.cats, sentenceMax: prefs.sentenceMax, repWindow: prefs.repWindow, extraStopwords, ignoreKeys, repetitionKey,
+    language, cats: prefs.cats, sentenceMax: prefs.sentenceMax, repWindow: prefs.repWindow,
+    skipDialog: prefs.skipDialog, extraStopwords, ignoreKeys, repetitionKey,
   });
 }
 

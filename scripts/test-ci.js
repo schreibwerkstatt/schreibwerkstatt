@@ -18,11 +18,14 @@
 // im Hintergrund, waehrend die Gates laufen (deploy.yml) — eine Aufteilung der
 // Shards, ein Ort fuer lokal und CI.
 //
-// `--stable` (`npm run test:release`): zusaetzlich die Firefox-Specs der
-// stabilisierten Module, gleichzeitig mit dem Rest. Damit deckt ein gruener Lauf
-// alles, was `test:focus`/`test:lektorat`/`test:komplett`/`test:offline` einzeln
-// fahren, und stempelt jedes Modul, dessen Dateien sich waehrenddessen nicht
-// geaendert haben (npm run stable:status).
+// `--release` (`npm run test:release`): der lokale Teil eines Releases. Gates, Unit
+// und Integration wie oben; im Browser nur, was CI nicht faehrt oder was die
+// Aenderungen seit dem letzten Tag trifft (scripts/release-plan.js): die
+// Firefox-Specs der stabilisierten Module, der Karten-Rundgang, die betroffenen
+// Specs und jede Spec eines seit seinem Stempel geaenderten stabilisierten Moduls.
+// Die volle Chromium-Suite faehrt CI nach dem Push; getaggt wird erst, wenn sie
+// gruen ist (scripts/ci-wait.js, .claude/commands/release.md). Gestempelt wird nur
+// ein Modul, dessen Specs dieser Lauf alle enthielt und dessen Dateien gleich blieben.
 //
 // Bewusst NICHT wie CI: kein `CI=true` — die Configs nehmen lokal mehr E2E-
 // Worker und weniger Retries. Der Client-Kompatibilitaets-Check (Netz zu GitHub)
@@ -32,6 +35,7 @@ const { spawn } = require('child_process');
 const path = require('path');
 const { appGroups, runGroups, stableFirefoxSpecs } = require('./pw-groups');
 const { fingerprints, stampUnchanged } = require('./stable-modules');
+const { currentReleasePlan } = require('./release-plan');
 
 const ROOT = path.join(__dirname, '..');
 // Mindestens zwei: je einer fuer Bündel und Einzeldateien (scripts/app-spec-sets.js).
@@ -41,13 +45,17 @@ const BUNDLE_SHARDS = SHARDS - SINGLE_SHARDS;
 // Eigener SMOKE_SHARD-Bereich (Default 10 → Ports ab 8786), damit ein parallel
 // laufendes `npm run test:smoke` (8768–8773) weder Port noch DB teilt.
 const BASE = Number(process.env.TEST_CI_SHARD_BASE) || 10;
+// Summe der App-Spec-Testzeit ueber alle Shards, ab der die volle Suite warnt (nie
+// rot, scripts/pw-times.js). 55 min = Stand vor der geteilten App (_helpers/warm-app.js);
+// sinkt die gemessene Zeit in CI, diesen Wert nachziehen.
+const APP_TIME_BUDGET_MIN = 55;
 // Ohne die Gates (Unit, Integration) ist ein Modul nicht geprueft: kein Stempel.
 function parseFlags(argv) {
   const playwrightOnly = argv.includes('--playwright-only');
-  const stable = argv.includes('--stable');
-  return { playwrightOnly, stable, stamp: stable && !playwrightOnly };
+  const release = argv.includes('--release');
+  return { playwrightOnly, release, stamp: release && !playwrightOnly };
 }
-const { playwrightOnly: PLAYWRIGHT_ONLY, stable: STABLE, stamp: STAMP } = parseFlags(process.argv);
+const { playwrightOnly: PLAYWRIGHT_ONLY, release: RELEASE, stamp: STAMP } = parseFlags(process.argv);
 const t0 = Date.now();
 const secs = () => Math.round((Date.now() - t0) / 1000);
 
@@ -67,6 +75,47 @@ async function gate(name, cmd, args, env) {
   }
 }
 
+const app = (label, set, count, offset, env = {}, extra = {}) => appGroups({
+  label: `App-Specs ${label}`, engine: 'chromium', count, firstShard: BASE + offset + 1,
+  env: { APP_SPEC_SET: set, ...env }, ...extra,
+});
+
+function fullGroups(bundleDir) {
+  return {
+    text: `E2E + ${SHARDS} App-Shards (${BUNDLE_SHARDS} Bündel, ${SINGLE_SHARDS} Einzeldateien)`,
+    groups: [
+      { name: 'E2E (Fixture-Harness)', args: ['test', '--reporter=list'] },
+      ...app('Bündel', 'buendel', BUNDLE_SHARDS, 0, { BUNDLE_DIR: bundleDir }),
+      ...app('Einzeldateien', 'einzel', SINGLE_SHARDS, BUNDLE_SHARDS),
+    ],
+  };
+}
+
+function releaseGroups(bundleDir) {
+  const plan = currentReleasePlan();
+  // Rund vier Specs je Gruppe; die Saetze filtern dieselbe Liste ueber testMatch.
+  const shards = (n, max) => Math.max(1, Math.min(max, Math.ceil(n / 4)));
+  const { buendel, einzel } = require('./app-spec-sets').appSpecSets();
+  const inSet = (set) => plan.app.filter((f) => set.includes(path.posix.basename(f)));
+  const b = inSet(buendel);
+  const e = inSet(einzel);
+  const bn = shards(b.length, BUNDLE_SHARDS);
+  const en = shards(e.length, SINGLE_SHARDS);
+  return {
+    text: `${plan.harness.length} Harness- und ${plan.app.length} App-Specs seit ${plan.tag}, Firefox (stabilisierte Module); volle Suite: CI`,
+    modules: plan.modules,
+    groups: [
+      ...(plan.harness.length ? [{ name: 'E2E (Fixture-Harness)', args: ['test', '--reporter=list', ...plan.harness] }] : []),
+      ...app('Bündel', 'buendel', bn, 0, { BUNDLE_DIR: bundleDir }, { specs: b, args: ['--pass-with-no-tests'] }),
+      ...app('Einzeldateien', 'einzel', en, bn, {}, { specs: e, args: ['--pass-with-no-tests'] }),
+      ...appGroups({
+        label: 'Firefox (stabilisierte Module)', engine: 'firefox', count: 2,
+        firstShard: BASE + SHARDS + 1, specs: stableFirefoxSpecs(),
+      }),
+    ],
+  };
+}
+
 async function main() {
   const before = STAMP ? fingerprints() : null;
   if (!PLAYWRIGHT_ONLY) {
@@ -80,24 +129,11 @@ async function main() {
   const bundleDir = 'tests/.tmp/bundle';
   await gate('Bündel bauen', 'node', ['scripts/build-bundle.js', '--out', bundleDir]);
 
-  process.stdout.write(`\n===== Playwright parallel: E2E + ${SHARDS} App-Shards (${BUNDLE_SHARDS} Bündel, ${SINGLE_SHARDS} Einzeldateien) (${secs()}s) =====\n`);
+  const { groups, modules = [], text } = RELEASE ? releaseGroups(bundleDir) : fullGroups(bundleDir);
+  process.stdout.write(`\n===== Playwright parallel: ${text} (${secs()}s) =====\n`);
 
-  const app = (label, set, count, offset, env = {}) => appGroups({
-    label: `App-Specs ${label}`, engine: 'chromium', count, firstShard: BASE + offset + 1,
-    env: { APP_SPEC_SET: set, ...env },
-  });
-  const groups = [
-    { name: 'E2E (Fixture-Harness)', args: ['test', '--reporter=list'] },
-    ...app('Bündel', 'buendel', BUNDLE_SHARDS, 0, { BUNDLE_DIR: bundleDir }),
-    ...app('Einzeldateien', 'einzel', SINGLE_SHARDS, BUNDLE_SHARDS),
-    ...(STABLE ? appGroups({
-      label: 'Firefox (stabilisierte Module)', engine: 'firefox', count: 2,
-      firstShard: BASE + SHARDS + 1, specs: stableFirefoxSpecs(),
-    }) : []),
-  ];
-
-  const ok = await runGroups(groups, { t0 });
-  if (ok && STAMP) stampUnchanged(before);
+  const ok = await runGroups(groups, { t0, budgetMin: RELEASE ? 0 : APP_TIME_BUDGET_MIN });
+  if (ok && STAMP) stampUnchanged(before, modules);
   process.exit(ok ? 0 : 1);
 }
 

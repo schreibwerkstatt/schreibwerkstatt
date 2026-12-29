@@ -18,7 +18,7 @@ const { normName: _normalizeName, nameTokens: _nameTokens, nameQualifier, stripN
  *  db/figures/save.js filtert nur auf Existenz der id, und `fig_2` existiert ja.
  *  Der Name ist der einzige chunk-übergreifend stabile Schlüssel — dieselbe
  *  Begründung, aus der Songs/Orte ihre Figuren schon über Namen referenzieren
- *  (utils.js#_remapFigNames). Der Konsolidierungs-Prompt liest `bz.name` bereits als
+ *  (namen.js#_remapFigNames). Der Konsolidierungs-Prompt liest `bz.name` bereits als
  *  Fallback (prompts/komplett/figuren.js), das Feld ist also vorgesehen und macht
  *  zugleich den Prompt für chunk-fremde Ziele lesbar. */
 function annotateBeziehungenNames(chapterFiguren) {

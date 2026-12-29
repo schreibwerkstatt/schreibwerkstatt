@@ -15,7 +15,7 @@ const {
 const motifsDb = require('../../db/motifs');
 const { getBookSettings } = require('../../db/schema');
 const { resolveProvider } = require('../../lib/ai');
-const { bookSettingsSigPart, buildBookPagesSig } = require('./komplett/utils');
+const { bookSettingsSigPart, buildBookPagesSig } = require('./komplett/buch-signatur');
 const { throwIfAborted: throwIfSignalAborted } = require('../../lib/abort.js');
 
 const searchIndex = require('../../lib/search');

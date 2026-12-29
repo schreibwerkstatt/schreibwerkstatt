@@ -4,7 +4,7 @@
 //
 // Warum hier: alles hängt am echten Template (x-if-Blöcke der Liste), am
 // Seitenwechsel über `selectPage` und am Karten-Lifecycle (onShow/onHide).
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const PREFIX = 'E2E-Leiste ';

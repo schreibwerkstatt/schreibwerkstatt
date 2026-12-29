@@ -1,21 +1,41 @@
 // Aufrufer-Seite: Buch-Locale laden, passende Normalize-Variante fahren.
+// Zieht neben den Anführungszeichen auch Bindestriche als Gedankenstriche
+// (../dash-normalize.js, Regel in shared/dash-rule.js).
 // Gemeinsam genutzt von Notebook-Slash, Bubble-Selection und Focus-Topbar.
 
 import { resolveQuoteStyle } from './styles.js';
-import { normalizeQuotes, normalizeQuotesInRange, normalizeQuotesInHtml, detectBookQuoteStyle } from './walk.js';
+import { normalizeQuotes, normalizeQuotesInRange, detectBookQuoteStyle } from './walk.js';
+import { normalizeDashes } from '../dash-normalize.js';
+import { resolveDashStyle } from '../../../shared/dash-rule.js';
 
 async function _loadStyle(bookId) {
   const r = await fetch(`/booksettings/${bookId}`, { credentials: 'same-origin' });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const data = await r.json();
-  return resolveQuoteStyle(data.language, data.region);
+  return {
+    quote: resolveQuoteStyle(data.language, data.region),
+    dash: resolveDashStyle(data.language, data.region),
+  };
 }
 
-// Stil des Buchs für einen späteren synchronen `normalizeQuotesInHtml`-Aufruf
+// Übernahme von KI-Text: Anführungszeichen und Gedankenstriche eines HTML-Strings
+// off-DOM ziehen. Striche nur, wo die Textlänge gleich bleibt (`sameLength`):
+// offene Befunde finden ihre Stelle über Text und Position, und die Fundstellen-
+// Suche faltet Strich-Zeichen (utils/text-match.js), aber keine Leerzeichen weg.
+export function normalizeTypoInHtml(html, typoStyle) {
+  if (!html || !typoStyle) return html;
+  const div = document.createElement('div');
+  div.innerHTML = html;
+  normalizeQuotes(div, detectBookQuoteStyle(div, typoStyle.quote));
+  normalizeDashes(div, typoStyle.dash, { sameLength: true });
+  return div.innerHTML;
+}
+
+// Stil des Buchs für einen späteren synchronen `normalizeTypoInHtml`-Aufruf
 // (Abschnitts-Chat im Notebook-Edit-Modus, chat/page-chat-apply.js). null bei
 // Fehler — der Ersatz bleibt dann unnormalisiert, wie bei `runQuoteNormalizeHtml`.
 // Bewusst nicht über die Facade quote-normalize.js exportiert (Bundle-Fläche).
-export async function loadQuoteStyle(bookId) {
+export async function loadTypoStyle(bookId) {
   if (!bookId) return null;
   try {
     return await _loadStyle(bookId);
@@ -29,19 +49,19 @@ export async function loadQuoteStyle(bookId) {
 // bricht ab, ohne den Text anzufassen.
 export async function runQuoteNormalize({ bookId, rootEl, range = null, beforeApply = null }) {
   if (!bookId || !rootEl) return { ok: false, count: 0 };
-  let style;
+  let typo;
   try {
-    style = await _loadStyle(bookId);
+    typo = await _loadStyle(bookId);
   } catch (e) {
     console.error('[quote-normalize] booksettings fetch failed', e);
     return { ok: false, count: 0 };
   }
   if (beforeApply?.() === false) return { ok: false, count: 0 };
   // Buch-Stil vor Region: der ganze Abschnitt entscheidet, auch bei einer Selection.
-  style = detectBookQuoteStyle(rootEl, style);
+  const style = detectBookQuoteStyle(rootEl, typo.quote);
   const count = range
     ? normalizeQuotesInRange(range, style)
-    : normalizeQuotes(rootEl, style);
+    : normalizeQuotes(rootEl, style) + normalizeDashes(rootEl, typo.dash);
   return { ok: true, count };
 }
 
@@ -49,7 +69,7 @@ export async function runQuoteNormalizeHtml({ bookId, html }) {
   if (!bookId || !html) return { ok: false, html };
   try {
     const style = await _loadStyle(bookId);
-    return { ok: true, html: normalizeQuotesInHtml(html, style) };
+    return { ok: true, html: normalizeTypoInHtml(html, style) };
   } catch (e) {
     console.error('[quote-normalize] booksettings fetch failed', e);
     return { ok: false, html };

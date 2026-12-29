@@ -237,3 +237,51 @@ test('PATCH /ideen/:id: Anker lösen (page_id = chapter_id = null) macht die Ide
   assert.equal(r.json.page_id, null);
   assert.equal(r.json.chapter_id, null);
 });
+
+test('GET /ideen/chat-proposals/open: offene neue Ideen aller Chats, ohne Erledigtes, Wiederholtes und Fremdes', async () => {
+  const B = 9513;
+  seedBook({ id: B, user: OWNER, now: NOW });
+  require('../../db/book-access').grantAccess(B, OTHER, 'editor', OWNER);
+  require('../../db/book-access').grantAccess(B, LEKTOR, 'lektor', OWNER);
+  db.prepare("INSERT INTO pages (page_id, book_id, page_name, updated_at) VALUES (951301, ?, 'Abschnitt', ?)").run(B, NOW);
+  const answer = (kind, proposals, { user = OWNER, at = new Date().toISOString() } = {}) => {
+    const sid = db.prepare(
+      'INSERT INTO chat_sessions (book_id, page_id, kind, user_email, created_at, last_message_at) VALUES (?, ?, ?, ?, ?, ?)'
+    ).run(B, kind === 'page' ? 951301 : null, kind, user, at, at).lastInsertRowid;
+    return db.prepare("INSERT INTO chat_messages (session_id, role, content, context_info, created_at) VALUES (?, 'assistant', 'x', ?, ?)")
+      .run(sid, JSON.stringify({ proposals }), at).lastInsertRowid;
+  };
+  const idee = (content, extra = {}, anchor = {}) => ({ type: 'idee_create', fields: { content, ...anchor }, ...extra });
+  const empty = await call('GET', `/ideen/chat-proposals/open?book_id=${B}`);
+  assert.deepEqual(empty.json.items, []);
+
+  const old = answer('page', [idee('Kinderkrippe Schürmatt: Existenz und Namen prüfen', {}, { page_id: 951301 })], { at: '2020-01-01T00:00:00.000Z' });
+  answer('book', [idee('Adrians Semesterrechnung korrigieren: 14 Semester')]);
+  const m = answer('book', [
+    idee('Adrians Semesterrechnung im Kapitel korrigieren: 14 Semester, noch neun'),
+    idee('Adrians Semesterrechnung im Kapitel korrigieren: 15 Semester, noch neun'),
+    idee('Schon festgehalten', { applied_at: 'T', applied_id: 1 }),
+    idee('Schon verworfen', { status: 'discarded' }),
+    idee('Widerspruch der Logik-Prüfung', { aus_befund: true, befund: 1 }),
+    { type: 'idee_update', idee_id: 1, fields: { status: 'erledigt' } },
+  ]);
+  const gone = answer('plot', [{ type: 'beat_create', fields: { titel: 'x' } }, idee('Freikirchen im Oberbaselbiet recherchieren', {}, { page_id: 999999 })]);
+  answer('research', [idee('Pub in Aarau zeitlich einordnen')]);
+  answer('book', [idee('Fremder Vorschlag')], { user: OTHER });
+  await call('POST', '/ideen', { book_id: B, content: 'Pub in Aarau zeitlich einordnen (1986 oder 1987)' });
+
+  const r = await call('GET', `/ideen/chat-proposals/open?book_id=${B}`);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.json.items.map(i => [i.message_id, i.index, i.recent]), [
+    [gone, 1, true], [m, 1, true], [m, 0, true], [old, 0, false],
+  ]);
+  assert.equal(r.json.items[0].page_id, null, 'gelöschter Abschnitt → am Buch');
+  assert.equal(r.json.items[3].page_id, 951301);
+  assert.equal(r.json.items[3].kind, 'page');
+  assert.equal((await call('GET', `/ideen/chat-proposals/open?book_id=${B}`, null, LEKTOR)).status, 403);
+  assert.equal((await call('GET', '/ideen/chat-proposals/open')).status, 400);
+
+  await call('PATCH', '/ideen/chat-proposal', { message_id: gone, index: 1, action: 'discarded' });
+  const after = await call('GET', `/ideen/chat-proposals/open?book_id=${B}`);
+  assert.ok(!after.json.items.some(i => i.message_id === gone));
+});

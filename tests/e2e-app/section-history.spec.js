@@ -1,7 +1,7 @@
 // Browser-Zurück/Vorwärts zwischen Abschnitten gegen die echte App
 // (public/js/app/app-hash-router/). Jeder Abschnitt ist ein eigener Schritt im
 // Verlauf; ein Link auf einen fehlenden Abschnitt sagt das und hält nicht fest.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const hash = (page) => page.evaluate(() => location.hash);

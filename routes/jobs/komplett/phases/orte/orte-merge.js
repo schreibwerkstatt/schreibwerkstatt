@@ -1,7 +1,8 @@
 'use strict';
 // Pure Orte-Merges der Phase 3: regelbasierter Fallback, Rückholen weggelassener Orte,
 // Alias- und Namens-Lookups für die Szenen. Ohne DB, ohne KI. Aufrufer: ../orte.js.
-const { _remapFigNames } = require('../../utils');
+const { _remapFigNames } = require('../../namen');
+const { NamensKarte } = require('../../namens-karte');
 const { scoreLocationPair, SAME } = require('../../../../../lib/entity-match');
 const { unionKapitel, fillEmpty, copyKap, findOmitted, filterSources } = require('../../../../../lib/entity-match/merge-fields');
 
@@ -11,7 +12,7 @@ const { unionKapitel, fillEmpty, copyKap, findOmitted, filterSources } = require
  *  Felder aus späteren Vorkommen gefüllt) und löst figuren_namen gegen die kanonische
  *  Figurenliste zu fig_ids auf – analog Single-Pass.
  *  Ohne Kapitel-Union behielte ein Ort, der in mehreren Kapiteln vorkommt, nur das erste. */
-function buildFallbackOrte(chapterOrte, figNameToId, figNameToIdLower) {
+function buildFallbackOrte(chapterOrte, figNamen) {
   const nameKey = o => (o.name || '').trim().toLowerCase();
   const anchorOf = o => (o.katalog_id ? String(o.katalog_id) : '');
   // Schlüssel = Name + Katalog-Anker: zwei Orte mit verschiedener katalog_id sind zwei
@@ -19,7 +20,7 @@ function buildFallbackOrte(chapterOrte, figNameToId, figNameToIdLower) {
   const keyOf = o => `${nameKey(o)}\u0000${anchorOf(o)}`;
   const fresh = o => ({
     ...o,
-    figuren: [...new Set(_remapFigNames(o.figuren_namen, figNameToId, figNameToIdLower))],
+    figuren: [...new Set(_remapFigNames(o.figuren_namen, figNamen))],
     figuren_namen: [...(o.figuren_namen || [])],
     // Kapitel-Array kopieren: der Merge erweitert es, chapterOrte bleibt roh.
     kapitel: (o.kapitel || []).map(copyKap),
@@ -69,7 +70,7 @@ function buildFallbackOrte(chapterOrte, figNameToId, figNameToIdLower) {
   // loc_id IMMER sequenziell neu vergeben: die kapitelweise extrahierten Orte tragen
   // pro Kapitel neu startende ids (ort_1, ort_2, …), nach dem Flatten kollidieren also
   // verschiedene Namen auf derselben id → UNIQUE(book_id, loc_id, user_email) in
-  // saveOrteToDb. Das run-interne Text-Handle ist frei wählbar (ortNameToId wird daraus
+  // saveOrteToDb. Das run-interne Text-Handle ist frei wählbar (ortNamen wird daraus
   // gebaut, downstream zählt die DB-id), darum hier kollisionsfrei durchnummerieren.
   return [...byKey.values()].map((o, i) => ({ ...o, id: 'ort_' + (i + 1) }));
 }
@@ -84,7 +85,7 @@ function buildFallbackOrte(chapterOrte, figNameToId, figNameToIdLower) {
  *  regelbasierte Merge wie der Fallback.
  *  Liefert { restored, quellOf }: quellOf = Kapitelname (lowercase) → Name des
  *  Ausgabe-Orts, in den er laut Modell aufgegangen ist (eindeutig, sonst fehlt er). */
-function restoreOmittedOrte(kiOrte, chapterOrte, figNameToId, figNameToIdLower) {
+function restoreOmittedOrte(kiOrte, chapterOrte, figNamen) {
   const lc = v => String(v || '').trim().toLowerCase();
   const covered = new Set();
   const anchors = new Set();
@@ -112,29 +113,20 @@ function restoreOmittedOrte(kiOrte, chapterOrte, figNameToId, figNameToIdLower) 
   });
   if (!omitted.length) return { restored: [], quellOf };
   const keys = new Set(omitted.map(o => lc(o.name)));
-  const restored = buildFallbackOrte(filterSources(chapterOrte, 'orte', o => lc(o?.name), keys), figNameToId, figNameToIdLower);
+  const restored = buildFallbackOrte(filterSources(chapterOrte, 'orte', o => lc(o?.name), keys), figNamen);
   return { restored, quellOf };
 }
 
-/** Name → loc_id-Lookup für remapSzenen. Erst die Namen der Orte selbst, danach die
+/** Namens-Karte der Orte für remapSzenen. Erst die Namen der Orte selbst, danach die
  *  aufgegangenen Varianten (`aliasesByIdx[i]` = Namen, die in orte[i] verschmolzen sind)
  *  — ein Alias überschreibt nie einen echten Ortsnamen. */
 function buildOrtNameLookup(orte, aliasesByIdx = []) {
-  const ortNameToId = {}, ortNameToIdLower = {};
-  for (const o of orte) {
-    if (!o?.name) continue;
-    ortNameToId[o.name] = o.id;
-    ortNameToIdLower[o.name.toLowerCase()] = o.id;
-  }
+  const ortNamen = new NamensKarte();
+  for (const o of orte) if (o?.name) ortNamen.setze(o.name, o.id);
   orte.forEach((o, i) => {
-    for (const alias of (aliasesByIdx[i] || [])) {
-      if (!alias) continue;
-      if (!(alias in ortNameToId)) ortNameToId[alias] = o.id;
-      const lk = alias.toLowerCase();
-      if (!(lk in ortNameToIdLower)) ortNameToIdLower[lk] = o.id;
-    }
+    for (const alias of (aliasesByIdx[i] || [])) if (alias) ortNamen.ergaenze(alias, o.id);
   });
-  return { ortNameToId, ortNameToIdLower };
+  return ortNamen;
 }
 
 /** Multi-Pass: welche Kapitel-Ortsnamen hat die Konsolidierung in einen anders benannten

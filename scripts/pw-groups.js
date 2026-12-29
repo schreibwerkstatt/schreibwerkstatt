@@ -9,8 +9,12 @@
 // Stueck geschrieben, damit die Reports nicht ineinanderlaufen.
 
 const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { MODULES, listModuleFiles } = require('./stable-modules');
+
+const { collectTimes, timeReport } = require('./pw-times');
 
 const ROOT = path.join(__dirname, '..');
 const PW = path.join(ROOT, 'node_modules', '.bin', 'playwright');
@@ -66,18 +70,36 @@ function runGroup(g, secs) {
   });
 }
 
-/** Faehrt alle Gruppen gleichzeitig, schreibt die Zusammenfassung, liefert true bei Gruen. */
-async function runGroups(groups, { t0 = Date.now() } = {}) {
+/** Haengt den Zeit-Reporter an jede Gruppe. */
+const withTimes = (groups, dir) => groups.map((g) => ({
+  ...g,
+  args: g.args.map((a) => (a === '--reporter=list' ? `--reporter=list,${path.join(__dirname, 'pw-times.js')}` : a)),
+  env: { ...g.env, PW_TIMES_DIR: dir },
+}));
+
+/**
+ * Faehrt alle Gruppen gleichzeitig, schreibt die Zusammenfassung, liefert true bei Gruen.
+ * Mit `budgetMin` dazu die Testzeit der App-Specs samt teuersten Dateien (scripts/pw-times.js).
+ */
+async function runGroups(groups, { t0 = Date.now(), budgetMin = 0 } = {}) {
   const secs = () => Math.round((Date.now() - t0) / 1000);
   // Ein Platz im maschinenweiten Playwright-Deckel fuer alle Gruppen zusammen
   // (scripts/pw-slot.js); die Kinder erben PW_SLOT_HELD und warten nicht erneut.
   await require('./pw-slot.js')();
   process.env.PW_SLOT_HELD = '1';
-  const results = await Promise.all(groups.map((g) => runGroup(g, secs)));
+  const timesDir = budgetMin ? fs.mkdtempSync(path.join(os.tmpdir(), 'pw-times-')) : null;
+  const results = await Promise.all((timesDir ? withTimes(groups, timesDir) : groups).map((g) => runGroup(g, secs)));
   process.stdout.write(`\n===== Zusammenfassung (${secs()}s) =====\n`);
   for (const r of results) {
     process.stdout.write(`${r.code === 0 ? 'ok  ' : 'ROT '} ${r.name}: ${r.summary || '—'}\n`);
     if (GH && r.code !== 0) process.stdout.write(`::error::${r.name} rot\n`);
+  }
+  if (timesDir) {
+    // Reine Anzeige: ein Fehler hier darf den Lauf nicht rot machen.
+    try {
+      process.stdout.write(`\n${timeReport(collectTimes(timesDir), budgetMin, { gh: GH }).join('\n')}\n`);
+    } catch (e) { process.stdout.write(`Testzeit nicht auswertbar: ${e.message}\n`); }
+    fs.rmSync(timesDir, { recursive: true, force: true });
   }
   return results.every((r) => r.code === 0);
 }

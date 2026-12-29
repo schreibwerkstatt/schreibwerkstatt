@@ -51,7 +51,7 @@ const _insLocationChapter = db.prepare(`INSERT INTO location_chapters (location_
   ON CONFLICT(location_id, chapter_id) DO UPDATE SET haeufigkeit = MAX(COALESCE(haeufigkeit, 0), excluded.haeufigkeit)`);
 
 /** Ort anlegen → locations.id. Gemeinsam für Katalog-Speichern und Delta-Lauf; die
- *  Transaktion öffnet der Aufrufer. `kiName`: nur im Analyse-Modus (planOrteMatch). */
+ *  Transaktion öffnet der Aufrufer. `kiName`: Name laut Analyse (planOrteMatch). */
 function insertLocation(bookId, userEmail, o, { locId, land, lat = null, lng = null, erstePageId, sortOrder, kiName = null }) {
   return Number(_insLocation.run(bookId, locId, o.name, o.typ || null, o.beschreibung || null, o.erste_erwaehnung || null,
     erstePageId, o.stimmung || null, land, lat, lng, sortOrder, userEmail || null, kiName).lastInsertRowid);
@@ -147,18 +147,20 @@ function _withAliasHints(bookId, userEmail, existing, incoming, hint) {
   return out;
 }
 
-// Reconcile statt Delete+Re-Insert, damit locations.id (und FK-Refs darauf:
-// research_item_links.location_id, scene_locations …) ueber Re-Analysen stabil bleibt.
-// chNameToId: optionaler Map Kapitelname → chapter_id. Wird er nicht übergeben,
-// wird er aus der chapters-Tabelle aufgebaut (für UI-Endpunkt ohne Job-Kontext).
-// pageNameToIdByChapter: optional. Fehlt er, wird er aus der pages-Tabelle
-// aufgebaut — kapitel-scoped gegen Namenskollisionen zwischen Kapiteln.
-// opts.matchBy 'name' (Komplettanalyse) | 'locId' (Default, Manual-Edit);
-// opts.onMissing 'stale' (markieren) | 'delete' (Default).
-// opts.matchHint (Map loc_id → locations.id): vom KI-Judge bestaetigte Paare, die die
-//   Regel allein nicht entscheiden konnte. Nur im 'name'-Modus wirksam. Kommt aus dem
-//   Job (routes/jobs/komplett/entity-reconcile.js), weil eine DB-Schreibfunktion keinen
-//   KI-Call machen darf (harte Regel „KI-Calls nur via Job-Queue").
+// Orte eines Analyse-Laufs speichern. Abgleich statt Delete+Re-Insert, damit locations.id
+// (und FK-Refs darauf: research_item_links.location_id, scene_locations …) über
+// Re-Analysen stabil bleibt: gematcht wird über den Namen (planOrteMatch), weil die loc_id
+// pro Lauf frisch vergeben wird (ort_N, NICHT identitätsstabil). Wiedergefunden → stale=0,
+// verschwunden → stale=1 statt Löschen. Ortsänderungen des Autors laufen ort-granular
+// (db/locations-edit.js), nie über diese Funktion.
+// chNameToId / pageNameToIdByChapter: Name → ID; fehlen sie, werden sie aus der DB aufgebaut
+// (Seiten kapitel-scoped gegen Namenskollisionen zwischen Kapiteln).
+// opts.keepChapterIds (Set): Kapitel, deren Extraktion ausfiel — nur dort belegte Orte
+//   bleiben aktiv.
+// opts.matchHint (Map loc_id → locations.id): vom KI-Judge bestätigte Paare, die die Regel
+//   allein nicht entscheiden konnte. Kommt aus dem Job (routes/jobs/komplett/
+//   entity-reconcile.js), weil eine DB-Schreibfunktion keinen KI-Call machen darf (harte
+//   Regel „KI-Calls nur via Job-Queue").
 function saveOrteToDb(bookId, orte, userEmail, chNameToId = null, pageNameToIdByChapter = null, opts = {}) {
   if (chNameToId == null) {
     const rows = db.prepare('SELECT chapter_id, chapter_name FROM chapters WHERE book_id = ?').all(bookId);
@@ -178,18 +180,10 @@ function saveOrteToDb(bookId, orte, userEmail, chNameToId = null, pageNameToIdBy
     resolveFirstMentionPageId(ersteErwaehnung, kapitel, chNameToId, pageNameToIdByChapter);
   const emailCond = userEmail ? 'user_email = ?' : 'user_email IS NULL';
   const emailVal  = userEmail ? [userEmail] : [];
-  // Reconcile-Modus (siehe figures.js): matchBy 'name' (Komplettanalyse) matcht per
-  // normalisiertem Namen, weil die loc_id pro Lauf frisch vergeben wird (ort_N, NICHT
-  // identitaetsstabil) → re-detektiert behaelt seine locations.id (FK-Refs ueberleben),
-  // re-detektiert → stale=0, verschwunden → stale=1 statt Loeschen. matchBy 'locId'
-  // (Default, Manual-Edit-CRUD) matcht per loc_id (round-trippt stabil durch GET→PUT),
-  // verschwundene werden geloescht (User autoritativ).
-  const matchByName = opts.matchBy === 'name';
-  const onMissingStale = opts.onMissing === 'stale';
   // Name und Alias desselben Bestandsorts im selben Lauf → ein Eintrag (der Job faltet
   // schon vorher, damit seine Szenen-Auflösung die Namen kennt; hier für alle anderen
   // Aufrufer — ein zweites Falten findet nichts mehr).
-  if (matchByName) orte = foldIncomingAliases(bookId, userEmail, orte).orte;
+  orte = foldIncomingAliases(bookId, userEmail, orte).orte;
   let droppedFigRefs = 0;
 
   db.transaction(() => {
@@ -200,103 +194,70 @@ function saveOrteToDb(bookId, orte, userEmail, chNameToId = null, pageNameToIdBy
     ).all(bookId, ...emailVal);
     const prevById = Object.fromEntries(existing.map(r => [r.id, r]));
 
-    // Komplettanalyse liefert keine Geo-Daten (AI extrahiert kein lat/lng) und
-    // wuerde manuell gepinnte/gegeocodete Koordinaten beim Full-Replace mit NULL
-    // ueberschreiben. Bei `preserveExistingCoords` Bestandskoordinaten per
-    // normalisiertem Namen reattachen — loc_id taugt nicht (AI regeneriert ids).
-    // Manuell-Pfad (routes/locations.js) setzt das Flag NICHT → Coords bleiben
-    // dort leerbar.
-    let coordByName = null;
-    let geoByName = null;
-    if (opts.preserveExistingCoords) {
-      coordByName = new Map();
-      const cr = db.prepare(
-        `SELECT name, lat, lng, land, geo_fallback FROM locations WHERE book_id = ? AND ${emailCond} AND lat IS NOT NULL AND lng IS NOT NULL`
-      ).all(bookId, ...emailVal);
-      for (const r of cr) {
-        const key = String(r.name || '').trim().toLowerCase();
-        if (key && !coordByName.has(key)) coordByName.set(key, r);
+    // Die Analyse liefert keine Geo-Daten und würde gepinnte oder verortete Koordinaten mit
+    // NULL überschreiben → Bestandskoordinaten per normalisiertem Namen übernehmen.
+    const nameKey = (v) => String(v || '').trim().toLowerCase();
+    const firstByName = (rows) => {
+      const map = new Map();
+      for (const r of rows) {
+        const key = nameKey(r.name);
+        if (key && !map.has(key)) map.set(key, r);
       }
-      // Geocode-Resolve-Cache (geo_query/geo_land) ueber die Komplettanalyse-
-      // Reextraktion retten — die regeneriert loc_ids und wuerde die Rows sonst
-      // neu anlegen (Cache verloren → naechster «Alle verorten»-Lauf ruft die KI
-      // erneut). Per normalisiertem Namen reattachen, unabhaengig von Koordinaten
-      // (auch rein fiktive Orte mit geo_query='' sollen den Cache behalten).
-      geoByName = new Map();
-      const gr = db.prepare(
-        `SELECT name, geo_query, geo_land FROM locations WHERE book_id = ? AND ${emailCond} AND geo_query IS NOT NULL`
-      ).all(bookId, ...emailVal);
-      for (const r of gr) {
-        const key = String(r.name || '').trim().toLowerCase();
-        if (key && !geoByName.has(key)) geoByName.set(key, r);
-      }
-    }
+      return map;
+    };
+    const coordByName = firstByName(db.prepare(
+      `SELECT name, lat, lng, land, geo_fallback FROM locations WHERE book_id = ? AND ${emailCond} AND lat IS NOT NULL AND lng IS NOT NULL`
+    ).all(bookId, ...emailVal));
+    // Geocode-Resolve-Cache (geo_query/geo_land) ebenso: für eine neu angelegte Zeile ginge
+    // er sonst verloren, und der nächste «Alle verorten»-Lauf riefe die KI erneut.
+    // Unabhängig von Koordinaten (auch rein fiktive Orte mit geo_query='' behalten ihn).
+    const geoByName = firstByName(db.prepare(
+      `SELECT name, geo_query, geo_land FROM locations WHERE book_id = ? AND ${emailCond} AND geo_query IS NOT NULL`
+    ).all(bookId, ...emailVal));
 
-    // Match neue Orte → bestehende (greedy, jede Bestands-Row hoechstens einmal).
-    const matchOf = new Map();       // incomingIndex → existingId
-    const usedExisting = new Set();
-    if (matchByName) {
-      // Auch stale-Orte sind Match-Kandidaten — ein wiederaufgetauchter Ort wird revived.
-      // Geplant wird in planOrteMatch (dieselbe Funktion, die der Job vor dem Judge
-      // ruft): exakter Name → Token-Teilmenge/-Overlap + Indizien, Unsicheres bleibt
-      // getrennt. `opts.matchHint` sind die vom Judge bestaetigten Paare.
-      const locMatch = planOrteMatch(bookId, orte, userEmail, chNameToId, opts.matchHint || null);
-      for (const [i, exId] of locMatch.matchOf) { matchOf.set(i, exId); usedExisting.add(exId); }
-    } else {
-      const byLocId = new Map(existing.map(ex => [ex.loc_id, ex.id]));
-      for (let i = 0; i < orte.length; i++) {
-        const exId = byLocId.get(orte[i].id);
-        if (exId != null && !usedExisting.has(exId)) { matchOf.set(i, exId); usedExisting.add(exId); }
-      }
-    }
+    // Neue Orte → bestehende, jede Bestands-Row höchstens einmal. Geplant wird in
+    // planOrteMatch (dieselbe Funktion, die der Job vor dem Judge ruft): exakter Name →
+    // Token-Teilmenge/-Overlap + Indizien, Unsicheres bleibt getrennt. Auch stale-Orte sind
+    // Kandidaten — ein wiederaufgetauchter Ort wird wieder aktiv.
+    const { matchOf } = planOrteMatch(bookId, orte, userEmail, chNameToId, opts.matchHint || null);
+    const usedExisting = new Set(matchOf.values());
 
     // Verschwundene (nicht wiedergefundene) Bestands-Orte behandeln.
     const missing = existing.filter(ex => !usedExisting.has(ex.id));
-    if (onMissingStale) {
-      // stale=1 statt Loeschen → FK-Refs (research_item_links.location_id, scene_locations)
-      // ueberleben. loc_id auf 'orphan_<id>' ziehen, damit der 'ort_N'-Namespace fuer den
-      // naechsten Lauf kollisionsfrei (UNIQUE(book_id, loc_id, user_email)) bleibt.
-      // Vom Autor angelegte Orte hat die Analyse nie gefunden — «nicht mehr im Text»
-      // waere fuer sie falsch. Sie bleiben aktiv und raeumen nur den Namespace.
-      const markStale = db.prepare("UPDATE locations SET stale = 1, loc_id = 'orphan_' || id WHERE id = ?");
-      // Selbst angelegte Orte reihen sich hinter die Analyse-Orte (die bekommen 0…n-1).
-      const parkManual = db.prepare("UPDATE locations SET loc_id = 'man_' || id, sort_order = ? WHERE id = ?");
-      let manualSort = orte.length;
-      // Nur in Kapiteln belegt, deren Extraktion ausgefallen ist (`opts.keepChapterIds`):
-      // das Fehlen sagt nichts, der Ort bleibt aktiv (Muster figures/save.js).
-      const parkKept = db.prepare("UPDATE locations SET loc_id = 'kept_' || id WHERE id = ?");
-      const onlyInSkipped = onlyInChapters(opts.keepChapterIds?.size ? db.prepare(`
-        SELECT lc.location_id AS id, lc.chapter_id FROM location_chapters lc
-        JOIN locations l ON l.id = lc.location_id WHERE l.book_id = ? AND l.user_email IS ?`).all(bookId, userEmail || null) : [],
-        opts.keepChapterIds);
-      for (const ex of missing) {
-        if (ex.manually_created) parkManual.run(manualSort++, ex.id);
-        else if (onlyInSkipped(ex.id)) parkKept.run(ex.id);
-        else markStale.run(ex.id);
-      }
-    } else {
-      // CASCADE entfernt location_figures, location_chapters, scene_locations.
-      const delLoc = db.prepare('DELETE FROM locations WHERE id = ?');
-      for (const ex of missing) delLoc.run(ex.id);
+    // stale=1 statt Loeschen → FK-Refs (research_item_links.location_id, scene_locations)
+    // ueberleben. loc_id auf 'orphan_<id>' ziehen, damit der 'ort_N'-Namespace fuer den
+    // naechsten Lauf kollisionsfrei (UNIQUE(book_id, loc_id, user_email)) bleibt.
+    // Vom Autor angelegte Orte hat die Analyse nie gefunden — «nicht mehr im Text»
+    // waere fuer sie falsch. Sie bleiben aktiv und raeumen nur den Namespace.
+    const markStale = db.prepare("UPDATE locations SET stale = 1, loc_id = 'orphan_' || id WHERE id = ?");
+    // Selbst angelegte Orte reihen sich hinter die Analyse-Orte (die bekommen 0…n-1).
+    const parkManual = db.prepare("UPDATE locations SET loc_id = 'man_' || id, sort_order = ? WHERE id = ?");
+    let manualSort = orte.length;
+    // Nur in Kapiteln belegt, deren Extraktion ausgefallen ist (`opts.keepChapterIds`):
+    // das Fehlen sagt nichts, der Ort bleibt aktiv (Muster figures/save.js).
+    const parkKept = db.prepare("UPDATE locations SET loc_id = 'kept_' || id WHERE id = ?");
+    const onlyInSkipped = onlyInChapters(opts.keepChapterIds?.size ? db.prepare(`
+      SELECT lc.location_id AS id, lc.chapter_id FROM location_chapters lc
+      JOIN locations l ON l.id = lc.location_id WHERE l.book_id = ? AND l.user_email IS ?`).all(bookId, userEmail || null) : [],
+      opts.keepChapterIds);
+    for (const ex of missing) {
+      if (ex.manually_created) parkManual.run(manualSort++, ex.id);
+      else if (onlyInSkipped(ex.id)) parkKept.run(ex.id);
+      else markStale.run(ex.id);
     }
 
-    // Beim Name-Match werden die loc_ids auf die frischen Lauf-Werte umgebogen — matched
+    // Die loc_ids werden auf die frischen Lauf-Werte umgebogen — matched
     // Rows zuerst transient auf 'tmp_<id>' setzen, sonst kollidieren zwei Orte, die ihre
     // loc_ids tauschen, in UNIQUE(book_id, loc_id, user_email).
-    if (matchByName) {
-      const tmpRename = db.prepare("UPDATE locations SET loc_id = 'tmp_' || id WHERE id = ?");
-      for (const exId of usedExisting) tmpRename.run(exId);
-    }
+    const tmpRename = db.prepare("UPDATE locations SET loc_id = 'tmp_' || id WHERE id = ?");
+    for (const exId of usedExisting) tmpRename.run(exId);
 
     const upd = db.prepare(`
       UPDATE locations SET loc_id=?, name=?, typ=?, beschreibung=?, erste_erwaehnung=?, erste_erwaehnung_page_id=?, stimmung=?,
-        land=?, lat=?, lng=?, sort_order=?, ki_name=COALESCE(?, ki_name), ${matchByName ? 'stale=0, manually_created=0, ' : ''}updated_at=${NOW_ISO_SQL}
+        land=?, lat=?, lng=?, sort_order=?, ki_name=COALESCE(?, ki_name), stale=0, manually_created=0, updated_at=${NOW_ISO_SQL}
       WHERE id=?`);
     const delLf = db.prepare('DELETE FROM location_figures WHERE location_id = ?');
     const delLc = db.prepare('DELETE FROM location_chapters WHERE location_id = ?');
-    // Geocode-Resolve-Cache: bei Umbenennung nullen (Toponym-Aufloesung ist dann
-    // stale), bei Komplett-Reextraktion per Name reattachen (geoByName).
-    const resetGeo = db.prepare('UPDATE locations SET geo_query = NULL, geo_land = NULL, geo_fallback = NULL WHERE id = ?');
     const setGeo = db.prepare('UPDATE locations SET geo_query = ?, geo_land = ? WHERE id = ?');
     const setFallback = db.prepare('UPDATE locations SET geo_fallback = ? WHERE id = ?');
     // location_figures.figure_id ist INTEGER (figures.id) seit Mig 73 — Lookup TEXT → INT.
@@ -313,19 +274,19 @@ function saveOrteToDb(bookId, orte, userEmail, chNameToId = null, pageNameToIdBy
       // Namensvarianten («Schulhaus Frohheim» ↔ «Frohheim-Schule Olten»), und eine Suche
       // ueber den neuen Namen faende dort nichts — die Pins gingen still verloren.
       // Der Namens-Lookup bleibt fuer neu angelegte Zeilen (Pfad ohne Zuordnung).
-      if (opts.preserveExistingCoords && (o.lat == null || o.lng == null)) {
+      if (o.lat == null || o.lng == null) {
         const m = (prev && prev.lat != null && prev.lng != null)
           ? prev
-          : coordByName.get(String(o.name || '').trim().toLowerCase());
+          : coordByName.get(nameKey(o.name));
         if (m) { o.lat = m.lat; o.lng = m.lng; if (m !== prev) o._geoFallback = m.geo_fallback || null; }
         if (!o.land && (prev?.land || m?.land)) o.land = prev?.land || m.land;
       }
       const lat = _lat(o.lat);
       const lng = _lng(o.lng);
       let land = landCode(o.land);
-      // Der Name, den die Analyse liefert — nur im Analyse-Modus, damit ein spaeter
-      // umbenannter Ort weiter ueber seinen Textnamen gefunden wird (planOrteMatch).
-      const kiName = matchByName ? (o.name || null) : null;
+      // Der Name, den die Analyse liefert: ein spaeter umbenannter Ort wird weiter ueber
+      // seinen Textnamen gefunden (planOrteMatch).
+      const kiName = o.name || null;
       const kiLand = land;
       let locDbId = existingId;
       if (existingId != null) {
@@ -333,7 +294,7 @@ function saveOrteToDb(bookId, orte, userEmail, chNameToId = null, pageNameToIdBy
         // nur noch die abgeleiteten Felder (Kapitel, Figuren, erste Erwaehnung).
         // Pro Feld: nur die vom Autor korrigierten Felder (manual_fields) bleiben stehen.
         const vals = { name: o.name, typ: o.typ, beschreibung: o.beschreibung, stimmung: o.stimmung, land };
-        if (matchByName) for (const f of manualFieldSet(prev)) vals[f] = prev[f];
+        for (const f of manualFieldSet(prev)) vals[f] = prev[f];
         const { name, typ, beschreibung, stimmung } = vals;
         land = vals.land;
         // integer id (und scene_locations) bleibt erhalten; loc_id wird auf den
@@ -344,28 +305,17 @@ function saveOrteToDb(bookId, orte, userEmail, chNameToId = null, pageNameToIdBy
         if (o._geoFallback && lat != null) setFallback.run(o._geoFallback, locDbId);
         delLf.run(locDbId);
         delLc.run(locDbId);
-        // Resolve-Cache fallen lassen, wenn das Label sich aendert ODER der User
-        // die Georeferenz manuell entfernt (hatte Koordinaten, jetzt keine) — Letzteres
-        // ist sein «nochmal von vorn»-Signal, dann soll auch die KI neu aufloesen.
-        // Die Komplett-Reextraktion (preserveExistingCoords) behaelt ihn: der Abgleich
-        // hat entschieden, dass es derselbe Ort ist, eine Schreibvariante ist kein
-        // neues Toponym.
-        if (!opts.preserveExistingCoords) {
-          const renamed = String(prev?.name ?? '') !== String(name ?? '');
-          const clearedCoords = prev && prev.lat != null && prev.lng != null && (lat == null || lng == null);
-          if (renamed || clearedCoords) resetGeo.run(locDbId);
-        }
+        // Der Geocode-Resolve-Cache der Zeile bleibt: der Abgleich hat entschieden, dass es
+        // derselbe Ort ist, eine Schreibvariante ist kein neues Toponym.
       } else {
         locDbId = insertLocation(bookId, userEmail, o, { locId: o.id, land, lat, lng, erstePageId: erstPageId, sortOrder: i, kiName });
-        // Komplett-Reextraktion: Cache der namensgleichen Vorgaenger-Row uebernehmen.
-        if (geoByName) {
-          const g = geoByName.get(String(o.name || '').trim().toLowerCase());
-          if (g) setGeo.run(g.geo_query, g.geo_land || null, locDbId);
-        }
+        // Geocode-Resolve-Cache der namensgleichen Vorgänger-Zeile übernehmen.
+        const g = geoByName.get(nameKey(o.name));
+        if (g) setGeo.run(g.geo_query, g.geo_land || null, locDbId);
         // Genauigkeit gehört zu den übernommenen Koordinaten (coordByName).
         if (o._geoFallback && lat != null) setFallback.run(o._geoFallback, locDbId);
       }
-      if (matchByName) setLocationKi(locDbId, o, kiLand);
+      setLocationKi(locDbId, o, kiLand);
       for (const fid of (o.figuren || [])) {
         const ref = _toRefString(fid);
         const rowId = ref ? figIdToRowId[ref] : null;
@@ -385,8 +335,8 @@ function saveOrteToDb(bookId, orte, userEmail, chNameToId = null, pageNameToIdBy
 }
 
 // Koordinaten einzelner Schauplätze patchen (Marker-Drag, Undo/Redo, Georeferenz
-// löschen). Bewusst KEIN Full-Replace via saveOrteToDb: dort hängen Match-/
-// Reconcile-Heuristiken (clearedCoords, loc_id-Tausch) am ganzen Array — bei
+// löschen). Bewusst KEIN Full-Replace via saveOrteToDb: dort hängt der
+// Abgleich (loc_id-Tausch, «nicht mehr im Text») am ganzen Array — bei
 // nebenläufigen Einzel-Edits race-anfällig. Hier wird streng pro loc_id nur
 // lat/lng gesetzt und die KI-Herkunft (geo_query/geo_land/geo_fallback) genullt:
 // ein Patch ist eine Hand-Entscheidung des Users (Ziehen, Löschen), die Position

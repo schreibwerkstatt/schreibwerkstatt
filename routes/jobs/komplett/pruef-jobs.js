@@ -85,8 +85,8 @@ function enqueuePruefJobs({ bookId, bookName, userEmail, scope, provider }) {
   }
   if (providerClass(provider) !== 'cloud') return out;
   // Lazy: job.js lädt diese Datei über job-komplett.js — ein Top-Level-require wäre zirkulär.
-  const { runKontinuitaetJob } = require('./job-kontinuitaet');
-  const { runErzaehlprofilJob } = require('./job-erzaehlprofil');
+  const { runKontinuitaetJob } = require('./pruefung/job-kontinuitaet');
+  const { runErzaehlprofilJob } = require('./pruefung/job-erzaehlprofil');
   const labelParams = bookName ? { name: bookName } : null;
   let erzaehlprofilJobId = null;
   if (scope.erzaehlprofil && appSettings.get('ai.komplett.narrative_profile') !== false) {

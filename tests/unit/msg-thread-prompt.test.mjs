@@ -146,7 +146,7 @@ test('Prompt-Text: Zeilenart auch absatzerhaltend, ohne Marken für den Embeddin
 });
 
 test('Kontinuität nachprüfen liest Verläufe wie der Prüflauf (komplettTextOpts)', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'routes/jobs/komplett/job-recheck.js'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'routes/jobs/komplett/pruefung/job-recheck.js'), 'utf8');
   assert.match(src, /komplettTextOpts\(bookId, userEmail\)/);
   assert.match(src, /htmlToTextForPrompt\(pd\.html \|\| '', textOpts\)/);
 });

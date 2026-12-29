@@ -1,5 +1,5 @@
 'use strict';
-// Integration: Delta-Lauf «Nur Änderungen» (routes/jobs/komplett/job-delta.js) — der Job,
+// Integration: Delta-Lauf «Nur Änderungen» (routes/jobs/komplett/delta/job.js) — der Job,
 // der Erkennung, Prompt und Speichern verbindet. Was hier schiefgeht, kostet Geld (zu viel
 // gelesen) oder lässt den Katalog still veralten (Ausfall gilt als analysiert).
 const test = require('node:test');
@@ -64,7 +64,7 @@ async function analysedThen(texts, opts) {
 }
 async function run(scope) {
   const shared = require('../../routes/jobs/shared');
-  const { runKomplettDeltaJob } = require('../../routes/jobs/komplett/job-delta');
+  const { runKomplettDeltaJob } = require('../../routes/jobs/komplett/delta/job');
   const jobId = shared.createJob('komplett-delta', B, U, 'job.label.komplettDelta');
   shared.enqueueJob(jobId, () => runKomplettDeltaJob(jobId, B, 'Buch', U, { scope }));
   return waitForJob(shared, jobId);
@@ -197,7 +197,7 @@ test('Buch ohne Textstand: Vergleich nach Speicherzeit, danach steht der ganze S
 });
 
 test('Indikation: Delta-Lauf ist der letzte Lauf, die Drift zählt weiter ab dem Volllauf', async () => {
-  const { computeKomplettDelta } = require('../../routes/jobs/komplett/delta');
+  const { computeKomplettDelta } = require('../../routes/jobs/komplett/indikation');
   const ins = db().prepare(`INSERT INTO job_runs (job_id, type, book_id, user_email, status, queued_at, started_at, ended_at)
                 VALUES (?, ?, ?, ?, 'done', ?, ?, ?)`);
   ins.run('voll-93b', 'komplett-analyse', B, U, '2026-02-01T00:00:00.000Z', '2026-02-01T00:00:00.000Z', '2026-02-01T01:00:00.000Z');
@@ -217,7 +217,7 @@ test('Indikation: Delta-Lauf ist der letzte Lauf, die Drift zählt weiter ab dem
 });
 
 test('Indikation misst an der zuletzt gelesenen Fassung: ein im letzten Lauf ausgefallener Abschnitt zählt', async (t) => {
-  const { computeKomplettDelta } = require('../../routes/jobs/komplett/delta');
+  const { computeKomplettDelta } = require('../../routes/jobs/komplett/indikation');
   const ins = db().prepare(`INSERT INTO job_runs (job_id, type, book_id, user_email, status, queued_at, started_at, ended_at)
                 VALUES (?, ?, ?, ?, 'done', ?, ?, ?)`);
   ins.run('voll-93c', 'komplett-analyse', B, U, '2026-02-01T00:00:00.000Z', '2026-02-01T00:00:00.000Z', '2026-02-01T01:00:00.000Z');

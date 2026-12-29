@@ -25,7 +25,7 @@ const { latestRueckblickResults } = require('../../../db/rueckblick');
 const { listPageNamesForBook } = require('../../../db/content-names');
 const { parseDateRange, buildRueckblickCoverage } = require('../rueckblick-dates');
 const {
-  _truncateResult, resultCapFor, toolHint, offeredList, clampInt, clip, assertScope, zeitraumFilter,
+  _truncateResult, resultCapFor, toolHint, offeredList, clampInt, clip, assertScope, zeitraumFilter, openIdeenHint,
 } = require('./shared');
 
 const PAGE_FORMAT = '[page_id, page_name, words]';
@@ -58,6 +58,16 @@ function _splitLargeEntries(entries, maxChars) {
     out.push(cur);
   }
   return out;
+}
+
+/** Offene Ideen am Kapitel selbst und an den Abschnitten des Eintrags (ohne
+ *  Unterkapitel, die eigene Einträge haben); Feld nur, wenn es welche gibt. */
+function _withOpenIdeen(entry, { pages, chapters }) {
+  const own = entry.continued ? 0 : chapters.get(entry.chapter_id) || 0;
+  const n = entry.pages.reduce((sum, p) => sum + (pages.get(p[0]) || 0), own);
+  if (!n) return entry;
+  const { pages: list, ...head } = entry;
+  return { ...head, offene_ideen: n, pages: list };
 }
 
 /** Kapitel-ID + alle Unterkapitel (aus der Gliederung). */
@@ -160,7 +170,9 @@ async function tool_list_chapters(input, ctx) {
   }
   // Zeitraum: Kapitel ohne Abschnitt im Bereich sind Rauschen — ein Tagebuch hat
   // hunderte Monats-Kapitel.
-  const chapterEntries = zf ? allChapters.filter(c => c.pages.length) : allChapters;
+  const ideen = openIdeenHint(ctx);
+  const withIdeen = ideen ? allChapters.map(c => _withOpenIdeen(c, ideen)) : allChapters;
+  const chapterEntries = zf ? withIdeen.filter(c => c.pages.length) : withIdeen;
 
   const filtered = subtree || zf;
   const offset = clampInt(input?.offset, 0, 0);
@@ -175,6 +187,7 @@ async function tool_list_chapters(input, ctx) {
     page_format:    withInhalt ? PAGE_FORMAT_INHALT : PAGE_FORMAT,
   };
   if (!head.hint) delete head.hint;
+  if (chapterEntries.some(c => c.offene_ideen)) head.ideen_hint = ideen.hint;
   if (zf) {
     const rb = _rueckblickeFor(ctx, zf.range);
     if (rb.length) head.rueckblicke = rb;

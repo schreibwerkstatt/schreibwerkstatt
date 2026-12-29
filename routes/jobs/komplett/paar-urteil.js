@@ -1,6 +1,6 @@
 'use strict';
 // KI-Urteil über Verdachtspaare: «sind A und B dasselbe?». Gemeinsamer Kern von Volllauf
-// (./entity-reconcile.js) und Delta-Lauf (./delta-dubletten.js): Schalter, Call, Aufteilung,
+// (./entity-reconcile.js) und Delta-Lauf (./delta/dubletten.js): Schalter, Call, Aufteilung,
 // Pflichtfeld, Ausfall, Deckel. Welche Paare vorgelegt werden und was ein «gleich» bewirkt,
 // entscheidet jeder Lauf selbst.
 //

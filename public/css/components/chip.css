@@ -68,6 +68,8 @@
     white-space: nowrap;
     cursor: pointer;
   }
+  /* Mit Zaehler: Abstand und Zeile wie im Knopf (.count-badge, 16px). */
+  .filter-chip:has(> .count-badge) { gap: var(--space-6); line-height: 16px; }
   /* Farbpunkt vor dem Text klebte am ersten Buchstaben. */
   .filter-chip > .dot { margin-right: var(--space-2xs); }
   /* In der Filterleiste auf Höhe der Nachbarn (DESIGN.md «Höhen-Invariante»). */

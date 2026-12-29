@@ -7,7 +7,7 @@
 // Server-Seite des Blogs (/links, /remote) per page.route: geprueft wird das
 // Frontend, nicht WordPress.
 
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_helpers/warm-app');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard.js');
 const { bootApp, selectSeededBook } = require('./_helpers/app.js');
 
@@ -88,7 +88,7 @@ test('Push-Dialog: nichts zu pushen → Aktualisieren gesperrt, Veröffentlichen
   await selectSeededBook(page);
   const localHtml = await page.evaluate(async () => {
     const id = (Alpine.store('nav').pages || [])[0]?.id;
-    const { contentRepo } = await import('/js/repo/content.js');
+    const contentRepo = await window.__testContentRepo();
     const p = await contentRepo.loadPage(id, { fresh: true });
     return p.html || p.body_html || '';
   });

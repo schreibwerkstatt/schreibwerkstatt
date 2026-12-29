@@ -6,11 +6,12 @@
 //     → id wird IMMER neu vergeben (beide KI-Pfade, wie bei den Songs).
 //   * Serieller KI-Pfad (ohne Prefetch, lokale Provider) löst figuren_namen auf.
 //   * Output-Cap im maxTokens-Slot (9. Argument), nicht im expectedChars-Slot.
-//   * Varianten, die in einem Ort aufgegangen sind, bleiben über ortNameToId auflösbar.
+//   * Varianten, die in einem Ort aufgegangen sind, bleiben über ortNamen auflösbar.
 //   * Regelbasierter Fallback vereinigt Kapitel.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { karte } = require('./_helpers/namens-karte');
 
 const { useTmpDb } = require('./_helpers/tmp-db');
 useTmpDb('komplett-orte-phase3');
@@ -64,12 +65,12 @@ test('runPhase3 seriell: doppelte ort_N der KI werden neu nummeriert, figuren_na
     ],
   }));
   const chapterOrte = [{ kapitel: 'Kapitel 1', orte: [{ name: 'Burg Falkenstein' }, { name: 'Marktplatz' }] }];
-  const { orte, ortNameToId } = await runPhase3(ctx, chapterOrte, [], false,
-    { Anna: 'fig_1', Bert: 'fig_2' }, { anna: 'fig_1', bert: 'fig_2' });
+  const { orte, ortNamen } = await runPhase3(ctx, chapterOrte, [], false,
+    karte({ Anna: 'fig_1', Bert: 'fig_2' }));
 
   assert.deepEqual(orte.map(o => o.id), ['ort_1', 'ort_2']);
   assert.deepEqual(orte.map(o => o.figuren), [['fig_1'], ['fig_2']]);
-  assert.equal(ortNameToId.Marktplatz, 'ort_2');
+  assert.equal(ortNamen.finde('Marktplatz'), 'ort_2');
   const rows = db.prepare('SELECT loc_id FROM locations WHERE book_id = ? ORDER BY loc_id').all(bookId);
   assert.deepEqual(rows.map(r => r.loc_id), ['ort_1', 'ort_2']);
 
@@ -86,7 +87,7 @@ test('runPhase3 prefetched: doppelte ort_N werden ebenfalls neu nummeriert', asy
     { id: 'ort_3', name: 'Kirche', figuren_namen: [] },
     { id: 'ort_3', name: 'Schule', figuren_namen: [] },
   ] };
-  const { orte } = await runPhase3(ctx, [], [], false, {}, {}, { prefetchedOrteRaw });
+  const { orte } = await runPhase3(ctx, [], [], false, karte(), { prefetchedOrteRaw });
   assert.deepEqual(orte.map(o => o.id), ['ort_1', 'ort_2']);
 });
 
@@ -97,10 +98,10 @@ test('runPhase3 Single-Pass: im Dedup aufgegangene Variante bleibt auflösbar', 
     { name: 'Mathys AG', typ: 'GEBAEUDE' },
     { name: 'Mathys AG Produktionsstätte Bettlach', typ: 'GEBAEUDE' },
   ] }];
-  const { orte, ortNameToId, ortNameToIdLower } = await runPhase3(ctx, chapterOrte, [], true, {}, {});
+  const { orte, ortNamen } = await runPhase3(ctx, chapterOrte, [], true, karte());
   assert.equal(orte.length, 1);
-  assert.equal(ortNameToId['Mathys AG'], orte[0].id);
-  assert.equal(ortNameToIdLower['mathys ag'], orte[0].id);
+  assert.equal(ortNamen.finde('Mathys AG'), orte[0].id);
+  assert.equal(ortNamen.finde('mathys ag'), orte[0].id);
 });
 
 test('runPhase3 Multi-Pass: doppelt gelieferter Ort der KI wird zusammengeführt, Variante bleibt auflösbar', async () => {
@@ -113,12 +114,12 @@ test('runPhase3 Multi-Pass: doppelt gelieferter Ort der KI wird zusammengeführt
     ],
   }));
   const chapterOrte = [{ kapitel: 'Kapitel 1', orte: [{ name: 'Mathys AG' }, { name: 'Marktplatz' }] }];
-  const { orte, ortNameToId } = await runPhase3(ctx, chapterOrte, [], false,
-    { Anna: 'fig_1', Bert: 'fig_2' }, { anna: 'fig_1', bert: 'fig_2' });
+  const { orte, ortNamen } = await runPhase3(ctx, chapterOrte, [], false,
+    karte({ Anna: 'fig_1', Bert: 'fig_2' }));
   assert.equal(orte.length, 2, 'keine Dublette');
   const mathys = orte.find(o => o.name.startsWith('Mathys'));
   assert.deepEqual([...mathys.figuren].sort(), ['fig_1', 'fig_2'], 'Figuren beider Varianten');
-  assert.equal(ortNameToId['Mathys AG'], mathys.id);
+  assert.equal(ortNamen.finde('Mathys AG'), mathys.id);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM locations WHERE book_id = ?').get(bookId).n, 2);
 });
 
@@ -130,7 +131,7 @@ test('runPhase3 Fallback: Varianten über Kapitel hinweg werden zusammengeführt
     { kapitel: 'Kapitel 1', orte: [{ name: 'Mathys AG Produktionsstätte Bettlach', typ: 'GEBAEUDE', figuren_namen: ['Bert'], kapitel: ['Kapitel 1'] }] },
   ];
   const { orte } = await runPhase3(ctx, chapterOrte, [], false,
-    { Anna: 'fig_1', Bert: 'fig_2' }, { anna: 'fig_1', bert: 'fig_2' });
+    karte({ Anna: 'fig_1', Bert: 'fig_2' }));
   assert.equal(orte.length, 1);
   assert.deepEqual([...orte[0].figuren].sort(), ['fig_1', 'fig_2']);
 });
@@ -140,7 +141,7 @@ test('buildFallbackOrte: Kapitel werden vereinigt, Rohdaten bleiben unverändert
     { kapitel: 'K1', orte: [{ name: 'Wald', kapitel: [{ name: 'K1', haeufigkeit: 1 }] }] },
     { kapitel: 'K2', orte: [{ name: 'wald', typ: 'NATUR', kapitel: [{ name: 'K2', haeufigkeit: 2 }, { name: 'K1', haeufigkeit: 4 }] }] },
   ];
-  const out = buildFallbackOrte(chapterOrte, {}, {});
+  const out = buildFallbackOrte(chapterOrte, karte());
   assert.equal(out.length, 1);
   // Über Chunks summiert: ein grosses Kapitel liegt auf mehreren Chunks gleichen Namens.
   assert.deepEqual(out[0].kapitel, [{ name: 'K1', haeufigkeit: 5 }, { name: 'K2', haeufigkeit: 2 }]);
@@ -154,7 +155,7 @@ test('buildFallbackOrte: innerhalb eines Chunks Maximum, nicht Summe', () => {
       { name: 'Bahnhof', kapitel: [{ name: 'K1', haeufigkeit: 2 }] },
       { name: 'Bahnhof', kapitel: [{ name: 'K1', haeufigkeit: 3 }] },
     ] },
-  ], {}, {});
+  ], karte());
   assert.deepEqual(out[0].kapitel, [{ name: 'K1', haeufigkeit: 3 }]);
 });
 
@@ -162,12 +163,12 @@ test('buildFallbackOrte: verschiedene Katalog-Anker bleiben getrennt, ankerloser
   const zwei = buildFallbackOrte([
     { kapitel: 'K1', orte: [{ name: 'Bahnhof', katalog_id: 'L1' }] },
     { kapitel: 'K2', orte: [{ name: 'Bahnhof', katalog_id: 'L2' }, { name: 'Bahnhof' }] },
-  ], {}, {});
+  ], karte());
   assert.equal(zwei.length, 3, 'zwei Anker → ankerloser bleibt eigener Eintrag');
   const einer = buildFallbackOrte([
     { kapitel: 'K1', orte: [{ name: 'Bahnhof', katalog_id: 'L1', kapitel: [{ name: 'K1', haeufigkeit: 1 }] }] },
     { kapitel: 'K2', orte: [{ name: 'bahnhof', land: 'ch', kapitel: [{ name: 'K2', haeufigkeit: 1 }] }] },
-  ], {}, {});
+  ], karte());
   assert.equal(einer.length, 1);
   assert.equal(einer[0].katalog_id, 'L1');
   assert.equal(einer[0].land, 'ch');
@@ -176,9 +177,9 @@ test('buildFallbackOrte: verschiedene Katalog-Anker bleiben getrennt, ankerloser
 
 test('buildOrtNameLookup: Alias überschreibt nie einen echten Ortsnamen', () => {
   const orte = [{ id: 'ort_1', name: 'Bahnhof Olten' }, { id: 'ort_2', name: 'Bahnhof' }];
-  const { ortNameToId } = buildOrtNameLookup(orte, [['Bahnhof', 'Olten Bahnhof'], []]);
-  assert.equal(ortNameToId.Bahnhof, 'ort_2');
-  assert.equal(ortNameToId['Olten Bahnhof'], 'ort_1');
+  const ortNamen = buildOrtNameLookup(orte, [['Bahnhof', 'Olten Bahnhof'], []]);
+  assert.equal(ortNamen.finde('Bahnhof'), 'ort_2');
+  assert.equal(ortNamen.finde('Olten Bahnhof'), 'ort_1');
 });
 
 test('ortAliasesFromSources: eindeutige Variante wird Alias, mehrdeutige nicht', () => {
@@ -226,7 +227,7 @@ test('runPhase3 Single-Pass: teil_von_name wird zum Elternort (Name ohne Gross-/
     { name: 'Mission der Heilsarmee', typ: 'raum', teil_von_name: 'bahnhof zoo' },
     { name: 'Küchenzelt', typ: 'raum', teil_von_name: 'Zeltdorf' }, // Elternort nicht erfasst
   ] }];
-  await runPhase3(ctx, chapterOrte, [], true, {}, {});
+  await runPhase3(ctx, chapterOrte, [], true, karte());
   assert.equal(parentOf(bookId, 'Bahnhof Zoo'), 'Berlin');
   assert.equal(parentOf(bookId, 'Mission der Heilsarmee'), 'Bahnhof Zoo');
   assert.equal(parentOf(bookId, 'Küchenzelt'), null);
@@ -242,7 +243,7 @@ test('runPhase3 Multi-Pass: teil_von der Konsolidierung (id derselben Antwort) w
     ],
   }));
   const chapterOrte = [{ kapitel: 'Kapitel 1', orte: [{ name: 'Hamburg' }, { name: 'Hamburger Hauptbahnhof' }] }];
-  await runPhase3(ctx, chapterOrte, [], false, {}, {});
+  await runPhase3(ctx, chapterOrte, [], false, karte());
   assert.equal(parentOf(bookId, 'Hamburger Hauptbahnhof'), 'Hamburg');
 });
 

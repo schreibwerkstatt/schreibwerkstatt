@@ -197,7 +197,7 @@ function cleanPageTextForAi(text) {
 // Nachrichtenverlauf-Optionen beider Varianten (lib/html-text.js#markMsgThreads):
 // `langCode` = Sprache der Marken, immer die Buchsprache des Jobs
 // (shared/index.js#bookTextOpts); `msgRows` = Zeilenart jeder Verlaufszeile im
-// Text (Komplettanalyse, komplett/job-shared.js#komplettTextOpts);
+// Text (Komplettanalyse, komplett/book-text.js#komplettTextOpts);
 // `msgMarks: false` = ohne Marken (Embedding-Index).
 function htmlToText(html, { msgRows = false, langCode = 'de', msgMarks = true } = {}) {
   return _decodeEntities(stripTagsKeepPunctuation(summarizeTableBlocks(markMsgThreads(stripDiagramBlocks(html), { rows: msgRows, langCode, marks: msgMarks }))), HTML_NAMED_ENTITIES)

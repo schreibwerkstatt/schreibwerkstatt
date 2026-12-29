@@ -4,7 +4,7 @@
 //
 // Warum das ein eigener Test ist: `beziehungen[].figur_id` ist CHUNK-LOKAL (der
 // Extraktions-Prompt verlangt pro Chunk «Eindeutige IDs (fig_1, fig_2, …)», und
-// utils.js#extractField hält pro Chunk einen eigenen Eintrag). Wer die Figuren danach
+// phases/extraktion/multi-pass.js#extractField hält pro Chunk einen eigenen Eintrag). Wer die Figuren danach
 // global durchnummeriert, ohne die Beziehungen mitzunehmen, bindet sie an eine FREMDE
 // Figur — und db/figures/save.js#dedupRelations fängt das NICHT, weil es nur prüft, ob
 // die id existiert. Unten in der DB ist der Fehler dann nicht mehr erkennbar.

@@ -2,7 +2,7 @@
 // geöffnete Rückblick ist ein eigener Schritt im Verlauf, und Karte und Adresse
 // folgen einander. Die Rückblicke selbst sind gestubbt (kein KI-Lauf); Router,
 // Karte und Verlauf sind echt. Geschwister: workshop-history.spec.js.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootSeededBook, setBuchtyp, json, jsonResponse } = require('./_helpers/app');
 
 const GONE = 'Diesen Eintrag gibt es nicht mehr.';

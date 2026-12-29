@@ -39,7 +39,7 @@ test.before(async () => {
     { id: 'fig_2', name: 'Peter', typ: 'nebenfigur', geschlecht: 'm채nnlich' },
     { id: 'fig_3', name: 'Adrian', typ: 'nebenfigur', geschlecht: 'm채nnlich' },
     { id: 'fig_4', name: 'Gisela', typ: 'nebenfigur', geschlecht: 'weiblich' },
-  ], ME, {}, { reconcile: true, onMissing: 'stale' });
+  ], ME, {}, { onMissing: 'stale' });
 
   srv = await startApp({ user: ME, mount: (app) => {
     app.use('/figures', require('../../routes/figures'));
@@ -90,7 +90,7 @@ test('Fehlalarm: Befund wandert nach dismissed, 체bersteht einen Analyselauf, l�
     { id: 'fig_2', name: 'Peter', typ: 'nebenfigur', geschlecht: 'm채nnlich' },
     { id: 'fig_3', name: 'Adrian', typ: 'nebenfigur', geschlecht: 'm채nnlich' },
     { id: 'fig_4', name: 'Gisela', typ: 'nebenfigur', geschlecht: 'weiblich' },
-  ], ME, {}, { reconcile: true, onMissing: 'stale' });
+  ], ME, {}, { onMissing: 'stale' });
   lauf('elternteil');
   const after = (await srv.api('GET', url)).json;
   assert.deepEqual(after.conflicts, []);

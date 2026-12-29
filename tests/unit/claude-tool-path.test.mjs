@@ -99,6 +99,12 @@ test('Web-Suche: dynamische Filterung auf Opus 5.5, alte Variante auf älteren M
   assert.equal(old.body.tools.find(t => t.name === 'web_search').type, 'web_search_20250305');
 });
 
+test('Web-Suche mit allowed_callers direct: keine dynamische Filterung, Feld geht nicht raus', async () => {
+  const { req } = await run(END, { tools: [...TOOLS, { ...WEB, allowed_callers: ['direct'], allowed_domains: ['a.ch'] }] });
+  assert.deepEqual(req.body.tools.find(t => t.name === 'web_search'),
+    { type: 'web_search_20250305', name: 'web_search', max_uses: 3, allowed_domains: ['a.ch'] });
+});
+
 // Dynamische Filterung: die Suchen laufen IN der Code-Ausführung. Ihre Blöcke tragen
 // `caller` (Verweis auf die Code-Ausführung), und die Suchanfrage kommt komplett im
 // content_block_start statt per input_json_delta. Beides muss in der nächsten Runde

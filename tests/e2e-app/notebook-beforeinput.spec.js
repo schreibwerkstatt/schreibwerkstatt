@@ -11,7 +11,7 @@
 // Caret-Bezug (Android `deleteSurroundingText`, synthetisch), Ersetzung und
 // Löschen ohne Richtung über eine Auswahl (synthetisch).
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { EDIT_SEL, enterNotebookEdit, seedCaret, selectRange, readHtml, expectNoStyle } = require('./_helpers/notebook');
 
 const QUOTE = '<p>ab</p><blockquote><p>cd</p></blockquote>';

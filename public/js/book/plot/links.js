@@ -95,7 +95,8 @@ export const linksMethods = {
   },
 
   // Zeilen-Plan auf Basis von gridRows() (Kopfzeilen + Bahnen, Hybrid-Akte).
-  // Leere Bahnen fallen weg, in der Grundansicht auch Akte ohne sichtbaren Beat.
+  // In der Grundansicht fallen leere Bahnen und Akte weg; «Alle Beats» zeigt sie, denn
+  // dort legt das Plus an. Bei aktivem Filter fehlen leere Bahnen immer.
   linkRows() {
     const f = this.plotFilters;
     const grid = this.gridRows();
@@ -104,9 +105,12 @@ export const linksMethods = {
     () => this._computeLinkRows(grid));
   },
 
+  linkShowsAll() { return this.plotLinksAll && !this.linkChain(); },
+
   _computeLinkRows(grid) {
     const chain = this.linkChain();
-    const all = this.plotLinksAll && !chain;
+    const all = this.linkShowsAll();
+    const emptyLanes = all && !this.plotFilterActive();
     const linked = this.linkedBeatIds();
     const only = chain || linked;
     const beatsOf = (act, lane) => {
@@ -121,7 +125,7 @@ export const linksMethods = {
       for (let j = i + 1; j < grid.length && grid[j].kind === 'lane'; j++) {
         const lane = grid[j].lane;
         const cells = head.acts.map(act => ({ act, beats: beatsOf(act, lane) }));
-        if (cells.some(c => c.beats.length)) lanes.push({ key: grid[j].key, lane, cells });
+        if (cells.length && (emptyLanes || cells.some(c => c.beats.length))) lanes.push({ key: grid[j].key, lane, cells });
       }
       if (!lanes.length) continue;
       const keep = head.acts.map((_, k) => all || lanes.some(l => l.cells[k].beats.length));
@@ -130,7 +134,7 @@ export const linksMethods = {
       for (const l of lanes) {
         l.cells = l.cells.map((c, k) => {
           const places = placeCell(c.beats, plans[k], this.relations, linked);
-          return { act: c.act, steps: plans[k].count, places, beats: places.map(p => p.beat) };
+          return { act: c.act, steps: plans[k].count, lines: Math.max(0, ...places.map(p => p.line)), places, beats: places.map(p => p.beat) };
         });
       }
       const steps = Object.fromEntries(head.acts.map((act, k) => [act.id, plans[k].count]));
@@ -286,19 +290,19 @@ export const linksMethods = {
 
   // Bis der Typ gewählt ist, bleiben Pfeil und beide Karten hervorgehoben. Die Vorschau
   // hängt am Menü-Ziel und verschwindet darum mit dem Menü, wie auch immer es schliesst.
-  // toId null = neuer Beat (`extra.neu`, links-pick.js); `extra.path` ersetzt die Vorschau,
+  // fromId oder toId null = neuer Beat (`extra.neu`, links-pick.js); `extra.path` ersetzt die Vorschau,
   // solange das Ziel keine Karte im Bild hat.
   _offerLinkTypes(ev, fromId, toId, extra = {}) {
     this.cancelLink();
     const canvas = this._linkCanvas();
     const path = canvas ? computeLinkPaths(this._linkRects(canvas), [{ id: 0, from_beat_id: fromId, to_beat_id: toId }])[0] : null;
-    // Quelle inzwischen gelöscht (Beat-Menü, Undo, Abgleich mit einem anderen Tab).
-    if (!this._linkMaps().beats.has(fromId)) return;
-    this.openActionMenu(ev, `linknew:${fromId}:${toId ?? 'neu'}`, { ctx: 'linknew', from: fromId, to: toId, ...extra, path: path || extra.path || null }, { mark: false });
+    // Ausgangs-Beat inzwischen gelöscht (Beat-Menü, Undo, Abgleich mit einem anderen Tab).
+    if (!this._linkMaps().beats.has(fromId ?? toId)) return;
+    this.openActionMenu(ev, `linknew:${fromId ?? 'neu'}:${toId ?? 'neu'}`, { ctx: 'linknew', from: fromId, to: toId, ...extra, path: path || extra.path || null }, { mark: false });
   },
 
   linkSourceId() { return this.linkFromId ?? this.linkPick?.from ?? this.linkMenuNew()?.from ?? null; },
-  linkTargetId() { return this.linkOverId ?? this.linkMenuNew()?.to ?? null; },
+  linkTargetId() { return this.linkOverId ?? this.linkPick?.to ?? this.linkMenuNew()?.to ?? null; },
   linkPreview() {
     return this.linkDragD ? { d: this.linkDragD, head: '' } : this.linkPick?.path || this.linkMenuNew()?.path || null;
   },
@@ -416,14 +420,15 @@ export const linksMethods = {
     const t = this.linkMenuNew();
     if (!t) return '';
     if (!t.neu) return this.linkSentence({ from_beat_id: t.from, to_beat_id: t.to });
-    return window.__app.t('plot.links.sentence', { from: this._linkMaps().beats.get(t.from)?.titel || '', typ: '→', to: t.neu.titel });
+    const titleOf = (id) => (id == null ? t.neu.titel : this._linkMaps().beats.get(id)?.titel || '');
+    return window.__app.t('plot.links.sentence', { from: titleOf(t.from), typ: '→', to: titleOf(t.to) });
   },
   // Typen fürs neue Verknüpfen, die zur Lage der beiden Beats passenden zuerst.
   linkMenuNewTypes() {
     const t = this.linkMenuNew();
     if (!t) return [];
     const maps = this._linkMaps();
-    return orderLinkTypes(this.relationTypes(), maps.beats.get(t.from), t.neu || maps.beats.get(t.to), maps.acts);
+    return orderLinkTypes(this.relationTypes(), maps.beats.get(t.from) || t.neu, maps.beats.get(t.to) || t.neu, maps.acts);
   },
 
   _linkExists(from, to, typ, exceptId = null) {
@@ -434,7 +439,12 @@ export const linksMethods = {
 
   createLink(target, typ) {
     if (!target) return null;
-    if (target.neu) return this.createLinkedBeat(target, typ).then(rel => { this._revealPickedLink(rel); return rel; });
+    if (target.neu) {
+      return this.createLinkedBeat(target, typ).then(rel => {
+        this._revealPickedLink(rel, target.from == null ? rel?.from_beat_id : rel?.to_beat_id);
+        return rel;
+      });
+    }
     if (this._linkExists(target.from, target.to, typ)) { this._refuseDuplicate(); return null; }
     const made = this.createRelation(target.from, target.to, typ);
     return target.picked ? made.then(rel => { this._revealPickedLink(rel); return rel; }) : made;

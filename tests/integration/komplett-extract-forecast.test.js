@@ -1,6 +1,6 @@
 'use strict';
 // Integration: Prognose des Extraktions-Caches im Start-Dialog der Komplettanalyse
-// (routes/jobs/komplett/extract-plan.js#forecastExtractCache, über ./delta.js).
+// (routes/jobs/komplett/extract-plan.js#forecastExtractCache, über ./indikation.js).
 //
 // Die Prognose ist nur so viel wert, wie sie die Keys des Jobs trifft. Darum hier gegen
 // einen echten Lauf: danach kommt jedes Kapitel aus dem Cache; eine Bearbeitung kostet
@@ -82,7 +82,7 @@ async function runJob() {
 }
 
 async function forecast() {
-  const { computeKomplettDelta } = require('../../routes/jobs/komplett/delta');
+  const { computeKomplettDelta } = require('../../routes/jobs/komplett/indikation');
   const d = await computeKomplettDelta(BOOK_ID, USER);
   assert.ok(d.extract, 'Prognose vorhanden');
   return d.extract;

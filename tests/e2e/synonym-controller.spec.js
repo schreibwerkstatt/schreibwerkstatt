@@ -243,6 +243,18 @@ test('Grundform-Treffer: KI-Vorschläge stehen oben, ↓ beginnt dort', async ({
   await expect(page.locator('.synonym-entry--active .synonym-word')).toHaveText('bedürftig');
 });
 
+test('Grundform-Treffer: eingeklappt hinter eigenem Knopf, KI-Liste bleibt beim Aufklappen vollständig', async ({ page }) => {
+  await open(page, '?lemma=1&more=1');
+  await page.evaluate(() => window.__resolveAi([{ wort: 'bedürftig', hinweis: '' }, { wort: 'mittellos', hinweis: '' }]));
+  const words = page.locator('.synonym-picker .synonym-word');
+  const more = page.locator('.synonym-picker .synonym-more');
+  await expect(words).toHaveText(['bedürftig', 'mittellos']);
+  await expect(more).toHaveText('Grundformen anzeigen');
+  await more.click();
+  await expect(words).toHaveText(['bedürftig', 'mittellos', 'mittellos', 'besitzlos']);
+  await expect(more).toHaveCount(0);
+});
+
 test('Standard-KI-Weg: Picker zu, während POST unterwegs war → Job wird gelöscht', async ({ page }) => {
   let releasePost;
   const postGate = new Promise((r) => { releasePost = r; });

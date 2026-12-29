@@ -48,7 +48,7 @@ async function openEditor(page) {
   await bootApp(page);
   const bookId = await selectSeededBook(page);
   freshPageId = await page.evaluate(async (bid) => {
-    const { contentRepo } = await import('/js/repo/content.js');
+    const contentRepo = await window.__testContentRepo();
     const created = await contentRepo.createPage({
       book_id: parseInt(bid, 10), name: 'LT-Popover',
       html: '<p>Bericht. <i>Movicol<strong>:</strong> Versuchsweises Absetzen von Movicol.</i></p><p>Neue Dosirung ab morgen.</p>',

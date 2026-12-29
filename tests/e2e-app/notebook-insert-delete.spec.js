@@ -26,7 +26,7 @@
 //      (toolbar/_shared.js#historyStep).
 //   9. Kürzel bei offenem Slash-Menü schliessen es (toolbar/keydown.js).
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const {
   EDIT_SEL, enterNotebookEdit, seedCaret: seed, selectRange: range, paste, readHtml, expectNoStyle,
 } = require('./_helpers/notebook');

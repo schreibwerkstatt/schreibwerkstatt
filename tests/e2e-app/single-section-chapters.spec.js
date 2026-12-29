@@ -11,7 +11,7 @@ const TEMP_BOOK = 'zz-Ein-Abschnitt-Testbuch';
 
 async function seedSingleSectionBook(page) {
   return page.evaluate(async (name) => {
-    const { contentRepo } = await import('/js/repo/content.js');
+    const contentRepo = await window.__testContentRepo();
     const r = await fetch('/content/books', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

@@ -1,6 +1,6 @@
 // Verlauf, Textwahl des Unterlagen-Pakets, «Wo einreichen?» und der Schutz des
 // ungespeicherten Anschreibens gegen die ECHTE App (docs/einreichungen.md).
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 async function openWith(page, body) {

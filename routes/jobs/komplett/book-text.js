@@ -8,8 +8,31 @@
 // Input-Preis). Darum gibt es die Aufbereitung genau einmal, hier.
 // Gegated: tests/unit/komplett-book-block.test.mjs.
 
-const { groupByChapter, buildSinglePassBookText, cleanPageTextForAi } = require('../shared');
-const { buildBookSystemBlockText } = require('./utils');
+const { groupByChapter, buildSinglePassBookText, cleanPageTextForAi, bookTextOpts } = require('../shared');
+
+// Text-Optionen fuer jeden Seitenlader der Komplettanalyse (loader.js#loadPageContents)
+// und den Delta-Vergleich: Nachrichtenverlaeufe mit Zeilenart, Marken in der
+// Buchsprache (docs/nachrichtenverlauf.md). Ein Ort, damit Lauf und Delta denselben
+// Text sehen — sonst zaehlte jede Seite mit Verlauf als geaendert.
+function komplettTextOpts(bookId, userEmail) {
+  return { msgRows: true, ...bookTextOpts(bookId, userEmail || null) };
+}
+
+/**
+ * Baut den System-Block mit dem Buchtext, der über mehrere Claude-Calls gecached wird.
+ * Byte-identische Formatierung in Phase 1 Pass A/B und Phase 8 Kontinuität,
+ * damit der Cache-Prefix-Match greift (erster cache_control-Breakpoint).
+ */
+function buildBookSystemBlockText(bookName, pageCount, fullBookText) {
+  return `Buch: «${bookName}»\n\nBuchtext (${pageCount} Abschnitte):\n\n${fullBookText}`;
+}
+
+/** Multi-Pass-Pendant zu buildBookSystemBlockText: der Kapiteltext eines Chunks als
+ *  vorderster System-Block, damit Basis- und Gap-Pass desselben Chunks ihn aus dem
+ *  Cache lesen statt ihn im User-Turn je Pass neu zu bezahlen. */
+function buildChapterSystemBlockText(bookName, chapterName, pageCount, chText) {
+  return `Buch: «${bookName}»\n\nKapitel «${chapterName}» (${pageCount} Abschnitte):\n\n${chText}`;
+}
 
 /**
  * Bereitet geladene Abschnitte für die Calls auf. Bei Cloud-Modellen werden Entities,
@@ -38,4 +61,4 @@ function bookSystemBlock(bookName, pageCount, fullBookText) {
   return { text: buildBookSystemBlockText(bookName, pageCount, fullBookText), ttl: '1h', sharedPrefix: true };
 }
 
-module.exports = { prepareBookText, bookSystemBlock };
+module.exports = { komplettTextOpts, prepareBookText, bookSystemBlock, buildChapterSystemBlockText };

@@ -4,6 +4,10 @@
 // Beat des Boards (auch die in der Grundansicht ausgeblendeten), die letzte Zeile
 // legt den getippten Titel als neuen Beat an. Danach fragt das Typ-Menü wie immer.
 //
+// Dasselbe Fenster nur zum Anlegen (`create`), ohne Suche: «Neuer Beat davor/danach»
+// aus dem Beat-Menü und das Plus in einer Zelle («Alle Beats»). Das Plus legt einen
+// losen Beat an, darum fragt dort kein Typ-Menü.
+//
 // Neuer Beat + Verknüpfung sind EIN Undo-Schritt: aufgezeichnet wird nur
 // `create-beat`, sein Undo löscht den Beat, die Verknüpfung kaskadiert mit.
 
@@ -86,7 +90,9 @@ export function nearestCard(cards, x, y) {
 
 export function linkPickState() {
   return {
-    linkPick: null, // offene Suche: { from, spot, path, query, active }
+    // Offenes Fenster: { from, to, create, spot, path, query, active }. Die Seite, die
+    // gesucht oder angelegt wird, ist null; beim losen Beat sind es beide.
+    linkPick: null,
     ...pickerPopoverState(),
   };
 }
@@ -128,20 +134,39 @@ export const linkPickMethods = {
     const o = canvas.getBoundingClientRect();
     ghost.style.left = `${Math.max(0, Math.min(o.width - ghost.offsetWidth, x - o.left))}px`;
     ghost.style.top = `${Math.max(0, Math.min(o.height - ghost.offsetHeight, y - o.top))}px`;
-    this._openLinkPick(ghost, fromId, spot, path);
+    this._openLinkPick(ghost, { from: fromId, spot, path });
   },
   // Aus der Hinweiszeile beim Antippen: neu angelegt würde direkt nach der Quelle.
   openLinkPickFromMode(ev) {
     const from = this._linkMaps().beats.get(this.linkFromId);
     if (!from) return;
     const anchor = ev.currentTarget;
-    this._openLinkPick(anchor, from.id, { act_id: from.act_id, thread_id: from.thread_id ?? null, sort_order: from.sort_order + 0.5 }, null);
+    this._openLinkPick(anchor, { from: from.id, spot: this._spotBeside(from, 0.5) });
   },
-  _openLinkPick(anchor, from, spot, path) {
+  // Aus dem Beat-Menü: davor = der neue Beat ist die Quelle, danach = das Ziel.
+  canCreateBeside(beat) {
+    return this.plotView === 'links' && !!beat && !beat.verworfen && !this._linkMaps().acts.get(beat.act_id)?.archiviert;
+  },
+  openNewBeatBeside(beat, side) {
+    const node = beat && this._linkNodeEl(beat.id);
+    if (!node) return;
+    const before = side === 'before';
+    this._openLinkPick(node, {
+      from: before ? null : beat.id, to: before ? beat.id : null, create: true, spot: this._spotBeside(beat, before ? -0.5 : 0.5),
+    });
+  },
+  // Plus in einer Zelle: loser Beat ans Ende der Zelle.
+  openNewBeatInCell(ev, act, lane) {
+    this._openLinkPick(ev.currentTarget, { create: true, spot: { act_id: act.id, thread_id: lane.id ?? null, sort_order: null } });
+  },
+  _spotBeside(beat, offset) {
+    return { act_id: beat.act_id, thread_id: beat.thread_id ?? null, sort_order: beat.sort_order + offset };
+  },
+  _openLinkPick(anchor, { from = null, to = null, create = false, spot, path = null }) {
     // Anker messen, bevor die Hinweiszeile mit dem Verknüpfen-Modus verschwindet.
     this._openPickerPopover(anchor, 'plotLinkPick', () => this.cancelLinkPick());
     this.cancelLink({ keepPick: true });
-    this.linkPick = { from, spot, path, query: '', active: 0 };
+    this.linkPick = { from, to, create, spot, path, query: '', active: 0 };
     // x-show blendet erst im nächsten Frame ein: vorher nähme das Feld keinen Fokus an
     // (die ersten getippten Zeichen gingen verloren) und das Fenster hätte keine Grösse.
     this.$nextTick(() => requestAnimationFrame(() => {
@@ -159,7 +184,7 @@ export const linkPickMethods = {
   // ── Trefferliste ──────────────────────────────────────────────────────────
   _linkPickMatches() {
     const p = this.linkPick;
-    if (!p) return [];
+    if (!p || p.create) return [];
     const maps = this._linkMaps();
     return this._memo('linkPickMatches', [maps, this.threads, this.relations, p.from, p.spot, p.query, this.plotShowArchived], () => rankPickBeats({
       beats: this.beats.filter(b => this._actVisible(maps.acts.get(b.act_id))),
@@ -180,7 +205,19 @@ export const linkPickMethods = {
     const thread = (this.threads || []).find(t => t.id === at.thread_id)?.name;
     return thread ? `${act} / ${thread}` : act;
   },
-  linkPickSourceTitle() { return this._linkMaps().beats.get(this.linkPick?.from)?.titel || ''; },
+  // Kopf des Fensters: was entsteht, und woran es anschliesst.
+  linkPickHead() {
+    const p = this.linkPick;
+    if (!p?.create) return window.__app.t('plot.links.pick.title');
+    if (p.from == null && p.to == null) return window.__app.t('plot.links.new.loose');
+    return window.__app.t(p.to != null ? 'plot.links.new.beforeOf' : 'plot.links.new.afterOf');
+  },
+  linkPickSubject() {
+    const p = this.linkPick;
+    if (!p) return '';
+    const id = p.from ?? p.to;
+    return id == null ? this._linkPlaceLabel(p.spot) : this._linkMaps().beats.get(id)?.titel || '';
+  },
 
   onLinkPickKey(ev) {
     const n = this.linkPickRows().length;
@@ -204,16 +241,25 @@ export const linkPickMethods = {
     // Im Scope der Karte öffnen, nicht in dem der angeklickten Zeile: die verschwindet
     // mit der Liste, und das Menü fände danach seine Refs nicht mehr.
     const card = window.Alpine?.$data(root) || this;
+    if (p.from == null && p.to == null) { card.createLooseBeat(neu); return; }
     card._offerLinkTypes({ type: 'point', currentTarget: root, clientX: at.x, clientY: at.y },
-      p.from, row.beat?.id ?? null, { neu, path: p.path, picked: true });
+      p.from, row.beat?.id ?? p.to, { neu, path: p.path, picked: true });
   },
 
   // ── Schreiben ─────────────────────────────────────────────────────────────
-  // Neuen Beat an der Ablagestelle anlegen und verknüpfen. Scheitert die
+  async createLinkedBeat(target, typ) {
+    const made = await this._createBeatAt(target.neu, (id) => ({ from_beat_id: target.from ?? id, to_beat_id: target.to ?? id, typ }));
+    return made?.rel ?? null;
+  },
+  async createLooseBeat(neu) {
+    const made = await this._createBeatAt(neu, null);
+    if (made) this._revealLooseBeat(made.beat);
+    return made?.beat ?? null;
+  },
+  // Neuen Beat an seinem Platz anlegen, mit `relOf` samt Verknüpfung. Scheitert die
   // Verknüpfung, geht der Beat wieder weg: ein loser Beat fiele in der
   // Grundansicht niemandem auf.
-  async createLinkedBeat(target, typ) {
-    const { titel, act_id, thread_id, sort_order } = target.neu;
+  async _createBeatAt({ titel, act_id, thread_id, sort_order }, relOf) {
     const m = this._beginMutation();
     if (!m) return null;
     const post = (url, body) => fetchJson(url, {
@@ -223,15 +269,15 @@ export const linkPickMethods = {
     try {
       beat = await post('/plot/beats', { act_id, thread_id, titel });
       if (!m.ok()) return null;
-      const rel = await post('/plot/beat-relations', { from_beat_id: target.from, to_beat_id: beat.id, typ });
+      const rel = relOf ? await post('/plot/beat-relations', relOf(beat.id)) : null;
       if (!m.ok()) return null;
       this.beats = [...this.beats, beat];
-      this.relations = [...this.relations, rel];
+      if (rel) this.relations = [...this.relations, rel];
       this._memos = {};
       this.errorMessage = '';
       this._recordCreate('beat', beat.id);
       if (sort_order != null) await this._hApplyPlacements([{ id: beat.id, act_id, thread_id, sort_order }]);
-      return m.ok() ? rel : null;
+      return m.ok() ? { beat, rel } : null;
     } catch (e) {
       if (!m.ok()) return null;
       if (beat) await this._hDeleteBeat(beat.id);
@@ -242,11 +288,16 @@ export const linkPickMethods = {
 
   // Eine über die Suche entstandene Verknüpfung zeigen: ihr Gegenstück stand eben
   // noch nicht im Bild. Hervorgehoben bis zum nächsten Klick ins Bild.
-  _revealPickedLink(rel) {
+  _revealPickedLink(rel, beatId = rel?.to_beat_id) {
     if (!rel) return;
     if (!this.visibleLinks().some(r => r.id === rel.id)) { this.showLink(rel); return; }
     this.linkPinnedRelId = rel.id;
     // Das Gegenstück kann in einem anderen Strang weit unten stehen.
-    this.$nextTick(() => this._linkNodeEl(rel.to_beat_id)?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' }));
+    this.$nextTick(() => this._linkNodeEl(beatId)?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' }));
+  },
+  // Passt der neue Beat nicht zum Filter, fällt der Filter weg, sonst wirkte das Anlegen wirkungslos.
+  _revealLooseBeat(beat) {
+    this._unhideBeat(beat);
+    this.$nextTick(() => this._linkNodeEl(beat.id)?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' }));
   },
 };

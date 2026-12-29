@@ -113,22 +113,7 @@
   to { transform: rotate(360deg); }
 }
 
-/* Wörterbuch-Reiter im Profil (eigene Wörter, ausgeschaltete Regeln); `.lt-dict-count`
-   ist zugleich das Versions-Kästchen der App-Downloads im Reiter «Geräte». */
-.lt-dict-count {
-  display: inline-block;
-  min-width: 1.5em;
-  padding: 0 var(--space-6);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-none);
-  background: var(--color-tag-bg);
-  color: var(--color-tag-text);
-  font-size: var(--font-size-mini);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.5;
-  text-align: center;
-}
-
+/* Wörterbuch-Reiter im Profil (eigene Wörter, ausgeschaltete Regeln). */
 .lt-dict-body {
   display: flex;
   flex-direction: column;

@@ -14,6 +14,7 @@
 //   ideen-board/history.js — Undo/Redo-Records (Kern: cards/board-history.js)
 //   ideen-board/menu.js    — Aktionsmenü einer Idee in Raster und Liste
 //   ideen-board/due.js     — Fälligkeit setzen/entfernen (Picker-Popover)
+//   ideen-board/chat-proposals.js — «Aus Chats»: nicht festgehaltene Vorschläge
 //   ideen-board/filters.js — Filter-Satz (Raster/Liste/reveal) + Zahlen der Prüf-Chips
 //   ideen-methods-shared.js — Löschen, Stufen-Label (geteilt mit der Ideen-Karte)
 //   ideen-check.js         — Hinweise des Auto-Erledigt-Checks (geteilt mit der Ideen-Karte)
@@ -31,6 +32,7 @@ import { ideenBoardViewMenu } from './ideen-board/view-menu.js';
 import { ideenBoardHistory } from './ideen-board/history.js';
 import { ideenBoardMenu } from './ideen-board/menu.js';
 import { ideenBoardDue } from './ideen-board/due.js';
+import { ideenBoardChatProposals } from './ideen-board/chat-proposals.js';
 import { ideenSharedMethods } from './ideen-methods-shared.js';
 import { actionMenuMethods } from '../action-menu.js';
 import { boardHistoryMethods } from '../cards/board-history.js';
@@ -52,6 +54,7 @@ export const ideenBoardMethods = {
   ...ideenBoardHistory,
   ...ideenBoardMenu,
   ...ideenBoardDue,
+  ...ideenBoardChatProposals,
 };
 
 export { buildLaneOrder, buildBoard, chapterFilterOptions, statusTotals, boardColumns } from './ideen-board/model.js';

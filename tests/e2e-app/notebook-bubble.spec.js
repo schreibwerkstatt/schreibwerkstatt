@@ -15,7 +15,7 @@
 //   7. Tastatur: Alt+F10 hinein, Pfeile, Esc zurück (Markierung bleibt), Esc
 //      im Editor blendet aus; Fett/Kursiv zeigen ihren Zustand.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { EDIT_SEL, enterNotebookEdit } = require('./_helpers/notebook');
 
 const BUBBLE = '.edit-bubble-toolbar';

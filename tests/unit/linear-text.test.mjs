@@ -34,6 +34,7 @@ const { parseDatum } = (() => {
   return { parseDatum: m.parseDatum || Object.values(m).find(f => typeof f === 'function') };
 })();
 const tok = require('../../lib/lexicon/tokenize');
+const { findDialogRanges } = require('../../lib/page-index');
 const { checkDialogformat } = require('../../lib/dialogformat-rules');
 const { stripTableBlocks, htmlToPlainText } = text;
 
@@ -53,6 +54,7 @@ const CASES = [
   ['replaceMsgThreads: <div', () => text.replaceMsgThreads(rep('<div class="'), () => '')],
   ['msgThreadLines: <p>', () => text.msgThreadLines('<div class="msg-thread">' + rep('<p>') + '</div>')],
   ['htmlToPlainTextWithMsgRanges: <', () => text.htmlToPlainTextWithMsgRanges(rep('<'))],
+  ['htmlToPlainTextWithMsgRanges: <p', () => text.htmlToPlainTextWithMsgRanges(rep('<p '))],
   ['htmlToBlockLines: <', () => text.htmlToBlockLines(rep('<'))],
   ['normalizeForQuoteMatch: Leerraum', () => quote.normalizeForQuoteMatch('x' + rep(' ') + 'x')],
   ['normalizeForQuoteMatch: Klammer', () => quote.normalizeForQuoteMatch('[' + rep(' ') + 'x')],
@@ -62,6 +64,8 @@ const CASES = [
   ['tokenize: on', () => tok.tokenizeSegments ? tok.tokenizeSegments(rep('on')) : tok.tokenize(rep('on'))],
   ['checkDialogformat de: ein Wort', () => checkDialogformat(rep('a'), 'de')],
   ['checkDialogformat de: Anführung', () => checkDialogformat('sagte, „A' + rep('sagte, „A'), 'de')],
+  ...['«', '»', '„', '“', '”', '"', '‹', '‚', '‘', '’', ' ‘a.', '«a»', '„a"', 'sagte:', '\n– a'].map(s =>
+    [`findDialogRanges: ${JSON.stringify(s)}`, () => findDialogRanges(rep(s) + rep('a'))]),
   ['checkDialogformat en: ein Wort', () => checkDialogformat(rep('a'), 'en')],
 ];
 

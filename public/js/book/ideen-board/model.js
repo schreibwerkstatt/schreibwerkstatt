@@ -88,6 +88,26 @@ export function laneKeyResolver(laneOrder) {
   };
 }
 
+/**
+ * Bahnen als Picker-Optionen, nur echte Anker (Kapitel, Abschnitte).
+ *
+ * Erst alle Kapitel-Bahnen, dann alle Seiten-Bahnen — INNERHALB jeder Gruppe
+ * bleibt die Buch-Reihenfolge aus `laneOrder`. Die Gruppen muessen
+ * zusammenhaengen: die Combobox setzt ihre Kopfzeile beim Gruppenwechsel, und in
+ * der reinen Buch-Reihenfolge wechselt die Art bei fast jeder Zeile.
+ */
+export function laneAnchorOptions(laneOrder, t) {
+  const isChapter = (l) => l.kind === 'chapter' || !!l.merged;
+  const opt = (l) => ({
+    value: l.key,
+    label: isChapter(l) ? l.label : `${l.chapterLabel ? l.chapterLabel + ' / ' : ''}${l.label}`,
+    // Einabschnitts-Kapitel stehen als Kapitel — Kapitel und Abschnitt sind dort ein Ort.
+    group: t(isChapter(l) ? 'ideenBoard.groupChapters' : 'ideenBoard.groupPages'),
+  });
+  const lanes = (laneOrder || []).filter(l => l.kind !== 'book');
+  return [...lanes.filter(isChapter).map(opt), ...lanes.filter(l => !isChapter(l)).map(opt)];
+}
+
 /** Alle Anker-Keys, die eine Bahn im Baum haben — eigene Keys und Aliasse. */
 export function laneKeySet(laneOrder) {
   const out = new Set();

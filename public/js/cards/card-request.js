@@ -20,7 +20,8 @@ import { EVT } from '../events.js';
 import { SHELF_TABS } from './my-books-compute.js';
 import { ADMIN_SETTINGS_TABS } from '../admin/admin-settings-tabs.js';
 
-// Bekannte Wünsche: Schlüssel → wer ihn abholt.
+// Bekannte Wünsche: Schlüssel → wer ihn abholt. Nicht hier: der Sprung zu einer
+// Chat-Antwort (ein Schlüssel je Chat, chat/chat-jump.js#chatJumpKey).
 export const CARD_REQUEST = Object.freeze({
   BOOK_SETTINGS_TAB: 'bookSettingsTab',   // cards/book-settings-card.js (bookSettingsTab)
   FIGUREN_TAB:       'figurenTab',        // cards/figuren-card.js (figurenGraphModus)

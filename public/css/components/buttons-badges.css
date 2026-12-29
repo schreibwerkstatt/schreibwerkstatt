@@ -61,7 +61,9 @@ button.danger:hover { background: var(--color-err-bg); }
 /* Zähler-Plakette — DESIGN.md «Zähler-Plakette (.count-badge)». EINE Optik für
    jede Anzahl neben einem Label: Knopf, Reiter, Board-Spalte, Menüeintrag,
    zugeklappter Toggle. min-width + tabular-nums halten ein-/zweistellige
-   Zahlen gleich breit. Eckig (Projektregel). */
+   Zahlen gleich breit. Eckig (Projektregel). Zeilenhoehe in ganzen Pixeln: bei
+   gebrochener Hoehe (1.4 × 11px) rundet der Browser die Grundlinie, die Ziffer
+   sitzt dann 1px zu hoch im Kasten. */
 .count-badge {
   display: inline-flex;
   align-items: center;
@@ -72,17 +74,21 @@ button.danger:hover { background: var(--color-err-bg); }
   font-size: var(--font-size-xs);
   font-weight: var(--fw-semibold);
   font-variant-numeric: tabular-nums;
-  line-height: 1.4;
+  line-height: 16px;
   background: var(--color-tag-bg);
   color: var(--color-tag-text);
   border-radius: var(--radius-none);
   vertical-align: middle;
 }
-button > .count-badge,
-.tabs-btn > .count-badge { margin-left: var(--space-6); }
-/* Mit Icon ist der Knopf Flex: der Gap (icons.css) traegt den Abstand der Zahl. */
-button:where(:has(> .icon)) > .count-badge,
-.tabs-btn:where(:has(> .icon)) > .count-badge { margin-left: 0; }
+/* Knopf mit Zaehler ist Flex: Zahl mittig zum Label, Abstand nur aus dem Gap.
+   `:where` haelt die Regel schwach — eine Knopf-Klasse mit eigenem display/gap gewinnt. */
+button:where(:has(> .count-badge)),
+:where(.tabs-btn:has(> .count-badge)) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-6);
+}
 /* Auf der Primärfläche: Deckung aus der Schriftfarbe statt festem Weiss —
    bleibt sichtbar, wenn --color-primary im Dark-Theme hell wird. */
 button.primary .count-badge {

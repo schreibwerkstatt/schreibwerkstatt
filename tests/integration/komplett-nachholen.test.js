@@ -91,7 +91,7 @@ async function run(scope = NUR_KATALOG) {
   return { job, calls: ctx.mockAi.log.slice(vorher).filter(e => e.jobType === 'komplett-analyse'), warn: job.result.warnings.map(w => w.key) };
 }
 const aktiveOrte = () => db().prepare('SELECT name FROM locations WHERE book_id = ? AND stale = 0 ORDER BY name').all(BOOK_ID).map(r => r.name);
-const indikation = () => require('../../routes/jobs/komplett/delta').computeKomplettDelta(BOOK_ID, USER);
+const indikation = () => require('../../routes/jobs/komplett/indikation').computeKomplettDelta(BOOK_ID, USER);
 
 test('ausgefallene Schauplatz-Konsolidierung: der nächste Lauf holt sie nach, der übernächste überspringt', async () => {
   seedBook();

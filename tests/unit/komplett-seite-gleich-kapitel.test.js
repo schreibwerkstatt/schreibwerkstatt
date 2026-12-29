@@ -8,6 +8,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { karte } = require('./_helpers/namens-karte');
 
 const { useTmpDb } = require('./_helpers/tmp-db');
 useTmpDb('komplett-seite-gleich-kapitel');
@@ -57,7 +58,7 @@ test('remapSzenen: seite = Kapitelname bleibt, wenn das Kapitel einen gleichnami
   const out = remapSzenen([
     { kapitel: KAP_GLEICH, szenen: [{ titel: 'A', kapitel: KAP_GLEICH, seite: KAP_GLEICH }] },
     { kapitel: KAP_ANDERS, szenen: [{ titel: 'B', kapitel: KAP_ANDERS, seite: KAP_ANDERS }] },
-  ], {}, {}, {}, {}, idMaps.chNameToId, noopLog, idMaps.pageNameToIdByChapter);
+  ], { figNamen: karte(), ortNamen: karte() }, idMaps, noopLog);
   assert.equal(out[0].seite, KAP_GLEICH);
   assert.equal(out[1].seite, null, 'Kapitel ohne gleichnamigen Abschnitt: Kapitelname ist keine seite');
 });

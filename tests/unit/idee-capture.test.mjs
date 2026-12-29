@@ -92,6 +92,8 @@ test('Chats: jeder Ideen-Schreibweg trägt die Herkunft des Chats', async () => 
   }
   const { makeChatIdeeProposalMethods, CHAT_IDEE_KINDS } = await import('../../public/js/chat/chat-idee-proposals.js');
   assert.deepEqual([...CHAT_IDEE_KINDS].sort(), Object.values(hosts).sort());
-  assert.throws(() => makeChatIdeeProposalMethods('ideen'), /unbekannter Chat/);
+  assert.throws(() => makeChatIdeeProposalMethods('quatsch'), /unbekannter Chat/);
+  // `ideen` nur für «Aus Chats» im Board; der Ideen-Chat selbst hat eigene Methoden.
+  assert.doesNotMatch(read('public/js/chat/ideen-chat.js'), /makeChatIdeeProposalMethods/);
   assert.match(read('public/js/chat/ideen-chat-proposals.js'), /source: \{ kind: 'chat_ideen' \}/);
 });

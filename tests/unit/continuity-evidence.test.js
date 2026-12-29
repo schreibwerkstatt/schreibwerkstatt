@@ -71,7 +71,7 @@ test('normalizeForQuoteMatch: unsichtbare Zeichen weg, Klammer-Auslassungen = «
 });
 
 // _stelleQuote: alle Zitat-Paare, Kapitel-Titel raus, längstes Zitat, Mindestgrösse.
-const { _stelleQuote } = require('../../routes/jobs/komplett/utils');
+const { _stelleQuote } = require('../../routes/jobs/komplett/pruefung/beleg-zitat');
 
 test('_stelleQuote: Kapitelname in «» vor dem Zitat wird nicht als Zitat genommen', () => {
   assert.equal(_stelleQuote('Kapitel «Die Flucht»: «Marek lag reglos unter den Trümmern»'), 'Marek lag reglos unter den Trümmern');
@@ -103,6 +103,13 @@ test('_stelleQuote: inneres «…» im «…»-Zitat schneidet das äussere nich
     'als Ambiente wählte er die noch junge Platte «Geogaddi» des schottischen Duos Boards of Canada');
   assert.equal(_stelleQuote('Kapitel 4: »Er legte »Kid A« auf und ging fort«'), 'Er legte »Kid A« auf und ging fort');
   assert.equal(_stelleQuote('Kapitel 4: ‹Er legte ‹Kid A› auf und ging fort›'), 'Er legte ‹Kid A› auf und ging fort');
+});
+
+// Ein «…» in einem „…“-Zitat liess im äusseren eine Lücke — das echte Zitat galt als erfunden.
+test('_stelleQuote: inneres «…» im „…“-Zitat bleibt im Wortlaut stehen', () => {
+  const q = _stelleQuote('Kapitel 4: „Er legte «Kid A» auf und ging fort“');
+  assert.equal(q, 'Er legte «Kid A» auf und ging fort');
+  assert.equal(quotesFabricated([q], normalizeForQuoteMatch('Dann: Er legte «Kid A» auf und ging fort.')), false);
 });
 
 test('_stelleQuote: verschachteltes Zitat wird im Buchtext gefunden und verankert', () => {

@@ -20,7 +20,7 @@
 //   6. Leeres Kapitel laesst sich per Rechtsklick loeschen.
 //   7. Typeahead: ein Buchstabe springt zum naechsten passenden Eintrag.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const TREE = '#partial-sidebar [role="tree"]';

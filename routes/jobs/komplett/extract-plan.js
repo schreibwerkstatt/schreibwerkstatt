@@ -3,7 +3,7 @@
 // welche Grenzen gelten, unter welcher Cache-Version und in welchen Chunks sie läuft,
 // und wie der Delta-Cache-Key eines Chunks aussieht. Ein Ort für zwei Konsumenten:
 //   - der Job (job-komplett.js, phases/extraktion.js, phases/extraktion/multi-pass.js),
-//   - die Prognose im Start-Dialog (forecastExtractCache, über ./delta.js), die ohne
+//   - die Prognose im Start-Dialog (forecastExtractCache, über ./indikation.js), die ohne
 //     KI-Call sagt, wie viele Kapitel aus dem Cache kämen.
 // Why: die Prognose ist nur so viel wert, wie sie die Keys des Jobs trifft. Eine
 // zweite Rechnung daneben läge nach der nächsten Signatur-Änderung still daneben.
@@ -21,10 +21,10 @@ const {
 const { loadCheckpoint, loadChapterExtractCache, getBookSettings, countExtractCacheForVersion } = require('../../../db/schema');
 const { komplettMaxTokens } = require('./phases/tokens');
 const { extractCacheBase } = require('./signatures');
-const { buildBookPagesSig, bookSettingsSigPart } = require('./utils');
+const { buildBookPagesSig, bookSettingsSigPart } = require('./buch-signatur');
 const { prepareBookText } = require('./book-text');
 const { COST_LABEL } = require('./cost-labels');
-const { _komplettAiOverrides } = require('./job-shared');
+const { _komplettAiOverrides } = require('./ai-overrides');
 
 // Merker «Single-Pass ist an diesem Buch am Output-Cap gerissen». Ohne ihn startet jeder
 // Folgelauf A1/B/C wieder über das ganze Buch, lässt sie bis zum Cap laufen und verwirft

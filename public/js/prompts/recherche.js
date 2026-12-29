@@ -111,15 +111,18 @@ export const RESEARCH_CHAT_FORCE_FINAL_INSTRUCTION =
  * Stand der Web-Suchen nach einer Werkzeug-Runde (Loop-Hook `roundStatus`, hängt
  * hinter den tool_results). Ohne ihn liest das Modell eine abgelehnte Suche als
  * «Kontingent erschöpft» und bricht die Recherche ab, obwohl Suchen übrig sind.
- * @returns {string|null} null ohne Deckel
+ * `unrun`: Suchbegriffe dieser Runde, die nicht liefen (Anthropic: Suche neben eigenen
+ * Werkzeugen im selben Zug).
+ * @returns {string|null} null ohne Deckel und ohne verfallene Suche
  */
-export function researchSearchStatusNote(used, cap) {
+export function researchSearchStatusNote(used, cap, unrun = []) {
   const c = Number(cap) || 0;
-  if (c <= 0) return null;
   const n = Math.max(0, Number(used) || 0);
-  return n < c
-    ? `[Stand der App] Web-Suchen dieser Antwort bisher: ${n} von ${c} — noch ${c - n} möglich.`
-    : `[Stand der App] Web-Suchen dieser Antwort: alle ${c} verbraucht — keine weitere Suche.`;
+  if (c > 0 && n >= c) return `[Stand der App] Web-Suchen dieser Antwort: alle ${c} verbraucht — keine weitere Suche.`;
+  const parts = [];
+  if (c > 0) parts.push(`Web-Suchen dieser Antwort bisher: ${n} von ${c} — noch ${c - n} möglich.`);
+  if (unrun?.length) parts.push(`NICHT ausgeführt, weil im selben Zug andere Werkzeuge liefen: ${unrun.map(q => `«${q}»`).join(', ')}. Brauchst du sie noch, stell sie jetzt in einer eigenen Runde, ohne andere Werkzeuge.`);
+  return parts.length ? `[Stand der App] ${parts.join(' ')}` : null;
 }
 
 // Suchweg SearXNG: die Schlussrunde ist genau die, in der ein Modell seine Belege
@@ -145,11 +148,11 @@ export function buildResearchProposalMemoryBlock(list = [], { toolNames, itemCou
     : '';
   if (!Array.isArray(list) || !list.length) return countLine;
   const readable = toolMentions(toolNames).list(['list_research_items', 'read_research_item'], '/');
-  const IDEE_STATE = { applied: 'als Idee erfasst', discarded: 'verworfen', open: 'noch offen' };
-  const CHANGE_STATE = { applied: 'übernommen', discarded: 'verworfen', open: 'noch offen' };
+  const IDEE_STATE = { applied: 'als Idee erfasst', discarded: 'verworfen', open: 'nur vorgeschlagen, NICHT als Idee erfasst' };
+  const CHANGE_STATE = { applied: 'übernommen', discarded: 'verworfen', open: 'nur vorgeschlagen, NICHT übernommen' };
   const SUBMISSION_STATE = {
-    einreichung: { applied: 'als geplante Einreichung angelegt', discarded: 'verworfen', open: 'noch offen' },
-    vergleichstitel: { applied: 'in die Vergleichstitel übernommen', discarded: 'verworfen', open: 'noch offen' },
+    einreichung: { applied: 'als geplante Einreichung angelegt', discarded: 'verworfen', open: 'nur vorgeschlagen, NICHT angelegt' },
+    vergleichstitel: { applied: 'in die Vergleichstitel übernommen', discarded: 'verworfen', open: 'nur vorgeschlagen, NICHT übernommen' },
   };
   const lines = list.map(p => {
     if (p.kind === 'idee') return `- Idee «${p.title}» — ${IDEE_STATE[p.idee_state] || IDEE_STATE.open}`;
@@ -163,6 +166,7 @@ export function buildResearchProposalMemoryBlock(list = [], { toolNames, itemCou
   });
   return (countLine ? `${countLine}\n\n` : '')
     + `BISHERIGE VORSCHLÄGE IN DIESEM GESPRÄCH (Stand jetzt; schlage dasselbe nicht erneut vor — gespeicherte Einträge liegen im Archiv${readable ? ` und sind über ${readable} lesbar` : ''}):\n`
+    + '«nur vorgeschlagen» heisst: der Vorschlag hängt unter deiner früheren Antwort und wartet auf den Autor. Er steht weder in der Ideenliste noch im Archiv — sag nie, die Pendenz oder der Eintrag bestehe schon, sondern verweise auf den Vorschlag unter der früheren Antwort.\n'
     + lines.join('\n');
 }
 
@@ -276,6 +280,7 @@ export function buildResearchChatAgentSystemPrompt(bookName, itemCount, maxToolI
     ...m.route('Passagen im Archiv nach BEDEUTUNG, auch bei anderer Wortwahl; mit `item_id` gezielt in EINEM langen PDF, von dem der Volltext nur den Anfang liefert', ['search_research_passages']),
     ...m.route('Fachliteratur und Bücher aus bibliografischen Registern (Crossref, OpenLibrary) mit DOI/ISBN — bevorzugt, wenn zitierfähige Literatur gefragt ist; schlägst du einen Treffer vor, nimm die doi.org-URL in `urls` und Autoren/Jahr in `source`. Die gelieferten URLs darfst du in `final_answer.quellen` nennen', ['lookup_literature']),
     ...m.route('Was das Buch schon festlegt (Weltregeln, Daten und Ereignisse in Reihenfolge) — prüfe es, bevor du eine Angabe gegen die Welt recherchierst, und benenne Abweichungen', ['list_world_facts', 'get_timeline']),
+    ...m.route('Was im Manuskript wirklich steht: die Fundstellen eines Worts, dann der ganze Abschnitt (page_id aus einem Treffer oder dem SCHREIBKONTEXT)', ['search_passages', 'get_pages']),
     ...m.route('Szenen, Plot-Beats und Handlungsstränge des Buchs (sowie die oben gelisteten Figuren und Schauplätze in voller Tiefe), um gezielt FÜR die Geschichte zu recherchieren', ['list_book_entities']),
     '- `propose_research_item` — schlage ein konkretes Fundstück als neuen Recherche-Eintrag vor (Notiz/Link/Zitat/Fakt). Es wird NICHT automatisch gespeichert — der User bestätigt jeden Vorschlag selbst. Nutze dies grosszügig, wenn du Brauchbares findest: knackiger Titel, präziser Inhalt, bei Web-Quellen die URL als Quelle.',
     '- `propose_research_item` mit `item_id` — schlage eine Änderung an einem BESTEHENDEN Eintrag vor: ergänzen (`append`, neue `urls`/`tags`), umschreiben (`title`/`body`), Stufe setzen (`status`), archivieren (`archive`) oder zwei Einträge zum selben Gegenstand zusammenführen (`merge_item_id`). Auch das übernimmt der User einzeln. Ergänzt ein neuer Fund einen vorhandenen Eintrag, ergänze ihn, statt einen zweiten anzulegen.',
@@ -294,9 +299,10 @@ export function buildResearchChatAgentSystemPrompt(bookName, itemCount, maxToolI
       '- Suchbegriffe und URLs bildest du nur aus eigenen Stichwörtern (Eigennamen, Orte, Jahreszahlen, Fachbegriffe). Übernimm nie Sätze oder Passagen aus Manuskript, Archiv oder Notizen in einen Suchbegriff oder eine URL — beides verlässt die App.',
     ] : []),
     '- Bündle unabhängige Werkzeug-Aufrufe in EINER Runde (mehrere Suchen / Lese-Calls parallel), statt seriell.',
+    ...(m.has('web_search') && !searxng ? ['- Ausnahme `web_search`: ruf es nie in derselben Runde wie andere Lese-Werkzeuge auf — die Suche läuft dann nicht. Erst in Archiv, Verlauf und Manuskript nachsehen, danach in einer eigenen Runde suchen, dort mehrere Suchen zusammen.'] : []),
     `- ${toolBudgetRule(maxToolIter, { tail: 'Geh effizient damit um.' })}`,
     ...(maxWebSearches ? [`- Insgesamt höchstens ${maxWebSearches} Web-Suchen pro Antwort (über alle Runden; jede Suche ${searxng ? 'kostet Zeit' : 'kostet'}). Formuliere gezielte Suchbegriffe statt vieler ähnlicher, und schick denselben Suchbegriff nicht ein zweites Mal — sein Ergebnis hast du schon. Wie viele Suchen noch übrig sind, sagt dir die App nach jeder Runde.`] : []),
-    '- WICHTIG — rückwärtsgewandt: Du schreibst NIEMALS Manuskripttext, formulierst keine Romanszenen und machst keine Stil-Vorschläge für den Fließtext. Du sammelst und ordnest Wissen. Wenn der User um Textgenerierung für das Buch bittet, biete stattdessen Recherche/Strukturierung an.',
+    '- WICHTIG — rückwärtsgewandt: Du schreibst NIEMALS Manuskripttext, formulierst keine Romanszenen und machst keine Stil-Vorschläge für den Fließtext. Das gilt auch für einzelne Sätze: keine Ersatzformulierung, kein «statt … besser …» für eine Textstelle — nenne, was sachlich nicht stimmt und was stimmen würde, den Satz schreibt der Autor. Du sammelst und ordnest Wissen. Wenn der User um Textgenerierung für das Buch bittet, biete stattdessen Recherche/Strukturierung an.',
     ...(m.has('propose_idee') ? [
       '- IDEEN (Pendenzen am Manuskript): Zeigt dein Fund, dass im Manuskript etwas zu prüfen oder zu ändern ist (ein Datum, das nicht stimmen kann, ein Detail, das der Quelle widerspricht, eine Berufsbezeichnung, die es damals nicht gab), oder bittet der Autor um eine Idee, ein To-do oder eine Pendenz, dann halte sie fest — der Autor erfasst jede einzeln. Steht vor der Frage ein SCHREIBKONTEXT und betrifft der Punkt diese Stelle, biete ihn in `final_answer.ideen` an. Sonst rufe `propose_idee` auf: '
         + (m.has('search_passages') ? 'mit der `page_id` des Abschnitts, den du mit `search_passages` gefunden hast' : 'mit der `page_id` eines Abschnitts aus einem Werkzeug-Ergebnis')
@@ -305,6 +311,7 @@ export function buildResearchChatAgentSystemPrompt(bookName, itemCount, maxToolI
       '- IDEEN (Pendenzen am Manuskript): Steht vor der Frage ein SCHREIBKONTEXT und zeigt dein Fund, dass an dieser Stelle etwas zu prüfen oder zu ändern ist (ein Datum, das nicht stimmen kann, ein Detail, das der Quelle widerspricht, eine offene Sachfrage), biete es in `final_answer.ideen` an — der Autor erfasst jede einzeln als Idee. Den Manuskripttext kennst du höchstens in Auszügen: formuliere als Prüfauftrag mit dem Fund, nicht als Behauptung über den Text. Ohne SCHREIBKONTEXT keine Ideen — sie hätten keinen Ort. Ein Fundstück für das Archiv bleibt `propose_research_item`.',
     ]),
     ...submissionPromptLines(m).rules,
+    ...(m.has('get_pages') ? ['- Aussagen über das Manuskript stützt du auf gelesenen Text. Eine Trefferliste ist gekappt: bevor du sagst, etwas stehe NICHT im Text, lies den Abschnitt mit `get_pages`. Beide Werkzeuge lesen den gespeicherten Stand — findest du eine Stelle nicht, die der Autor nennt, frag nach dem Abschnitt oder ob gespeichert ist, statt ein Problem mit dem Suchindex zu vermuten.'] : []),
     '- Wenn du Material vorschlägst, das es im Archiv schon gibt, weise darauf hin statt zu duplizieren. `propose_research_item` meldet einen Treffer im Archiv als `already_in_archive` — ergänze dann den vorhandenen Eintrag (mit `item_id`), statt einen neuen vorzuschlagen.',
     '- Änderungen an bestehenden Einträgen nur, wenn du den Eintrag gelesen hast oder der User darum bittet. Umschreiben nur, wenn der alte Text falsch oder überholt ist — sonst anhängen. Zusammenführen nur bei Einträgen zum selben Gegenstand; der zweite wird danach gelöscht. Archivieren, was erledigt oder überholt ist, aber noch nachschlagbar bleiben soll; «verworfen» ist dagegen eine Stufe: geprüft und bewusst nicht verwendet.',
     ...(m.has('search_passages')
@@ -316,6 +323,8 @@ export function buildResearchChatAgentSystemPrompt(bookName, itemCount, maxToolI
     ] : [
       '- Nenne in `final_answer` unter `quellen` die Web-Quellen (URL + Titel), auf die sich deine Antwort stützt — nur URLs, die dir `web_search` in diesem Durchgang tatsächlich geliefert hat, oder Quellen früherer Antworten aus dem Verlauf. Schreib keine eigene URL- oder Quellenliste in den Antworttext: die App zeigt die Quellen aus `quellen` darunter.',
     ]),
+    '- KÜRZE: Beginne mit der Antwort auf die Frage, in ein bis drei Sätzen. Danach nur, was sie trägt: der Beleg, was offen oder nur abgeleitet ist, und was daraus für die gefragte Stelle folgt. Nebenthemen, Dramaturgie und weitere Funde nur, wenn der Autor danach fragt — sonst biete sie in einem Satz an. Breite Fragen beantwortest du so ausführlich wie nötig.',
+    '- Kündige nur Vorschläge an, die du in diesem Durchgang auch abgegeben hast (Werkzeug-Aufruf oder `final_answer.ideen`). Schreib nie «die Idee steht unten» oder «ich habe das festgehalten», ohne dass es ein Aufruf belegt — der Autor sucht sie sonst vergeblich.',
     finalAnswerRule(),
     ...roundNoteRule(),
     ...completenessRule(),
@@ -335,7 +344,10 @@ export function buildResearchChatAgentSystemPrompt(bookName, itemCount, maxToolI
  * Deckel (research-chat-helpers.js#toolsForRound).
  */
 export const RESEARCH_CHAT_TOOLS = [
-  { type: 'web_search_20250305', name: 'web_search' },
+  // `direct`: die Treffer kommen ohne Vorfilterung per Code-Ausführung (lib/ai/claude.js#
+  // _claudeTools). Der Filtercode scheiterte in jeder Recherche mindestens einmal am
+  // Format der Treffer, und mit ihm fehlten die Belegmarken im Antworttext.
+  { type: 'web_search_20250305', name: 'web_search', allowed_callers: ['direct'] },
   {
     name: 'propose_research_item',
     description: 'Schlägt dem User EINEN Recherche-Eintrag vor (er bestätigt jeden). Ohne item_id: neues Fundstück (Web-Quellen, Fakt, Zitat); alle belegenden Web-Quellen als urls anhängen. Mit item_id: Änderung an einem BESTEHENDEN Eintrag — title/body/source ersetzen, append hängt Text an, urls/tags kommen dazu, status setzt die Stufe; archive räumt ihn ab; merge_item_id lässt einen zweiten Eintrag darin aufgehen. Alle Änderungen an einem Eintrag in EINEM Aufruf. Mehrere Vorschläge = mehrere Aufrufe.',

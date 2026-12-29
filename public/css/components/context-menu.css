@@ -144,6 +144,7 @@
 .context-menu-item.context-menu-item--icon {
   display: flex;
   align-items: center;
+  justify-content: flex-start; /* auch mit Zähler, vgl. button:has(> .count-badge) */
   gap: var(--space-sm);
 }
 .context-menu-item--icon .icon {

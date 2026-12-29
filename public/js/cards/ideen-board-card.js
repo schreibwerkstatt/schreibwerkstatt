@@ -137,6 +137,11 @@ export function registerIdeenBoardCard() {
     // Speicher des EINEN Memo-Helfers der Karte (_memo in ideen-board/actions.js).
     _memos: {},
     _boardLoadSeq: 0,  // Lade-Token (book-guard.js#loadToken)
+    // «Aus Chats»: vorgeschlagene, nicht festgehaltene Ideen (ideen-board/chat-proposals.js).
+    chatProposals: [],
+    chatProposalDays: 30,
+    chatProposalsOlder: false,
+    _chatProposalSeq: 0,
     _lifecycle: null,
 
     // Ideen-Chat: eigene Karte neben dem Board, Scope-Wurzel = Split (chat/ideen-chat.js). Vorschläge des Chats
@@ -150,18 +155,20 @@ export function registerIdeenBoardCard() {
         filterScopes: IDEEN_BOARD_FILTER_SCOPES,
         filterUsage: [{ scope: 'ideenBoard', defaults: { onlyHints: false, onlyStale: false, onlyOverdue: false } }],
         resetState: { editingId: null, linkPickerIdeeId: null, assigningId: null, dueId: null, busy: false, selectedIds: [] },
-        load: async () => { await this.loadBoard(); },
-        wake: () => this.loadBoard({ silent: true }),
+        load: async () => { this.loadChatProposals(); await this.loadBoard(); },
+        wake: () => { this.loadChatProposals(); return this.loadBoard({ silent: true }); },
         // Reset + bei offener Karte gleich das neue Buch laden — sonst bliebe
         // das Board leer stehen, bis jemand es neu öffnet.
         onBookChanged: () => {
           this.resetBoard(); this.resetIdeenChat(); this.ideenChatOpen = false;
-          if (window.__app?.showIdeenBoardCard && Alpine.store('nav').selectedBookId) this.loadBoard();
+          if (window.__app?.showIdeenBoardCard && Alpine.store('nav').selectedBookId) { this.loadChatProposals(); this.loadBoard(); }
         },
         onViewReset: () => { this.resetBoard(); this.resetIdeenChat(); this.ideenChatOpen = false; },
         // Offline vorgemerkte Ideen sind auf dem Server: neu laden, damit die
         // temporären IDs den echten weichen (repo/ideen-queue.js).
         extraListeners: [
+          // Antwort eines Chats ist da: vielleicht mit neuen Vorschlägen.
+          { type: EVT.JOB_FINISHED, handler: (e) => { if (/chat$/.test(e.detail?.type || '') && window.__app?.showIdeenBoardCard) this.loadChatProposals(); } },
           // Still: das Board bleibt stehen, nur die geänderten Zeilen kommen neu.
           { type: EVT.IDEEN_QUEUE_CHANGED, handler: (e) => { if (e.detail?.flushed && window.__app?.showIdeenBoardCard) this.loadBoard({ silent: true }); } },
         ],

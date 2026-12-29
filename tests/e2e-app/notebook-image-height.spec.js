@@ -35,7 +35,7 @@ const IMG_SRC = 'data:image/svg+xml,' + encodeURIComponent(
 
 async function openFreshPage(page, bookId, html = '<p>Kurz.</p>') {
   const id = await page.evaluate(async ({ bid, html }) => {
-    const { contentRepo } = await import('/js/repo/content.js');
+    const contentRepo = await window.__testContentRepo();
     const created = await contentRepo.createPage({ book_id: parseInt(bid, 10), name: 'Bildhoehe', html });
     await window.__app.loadPages();
     const p = window.Alpine.store('nav').pages.find((x) => x.id === created.id);

@@ -208,6 +208,7 @@ export const lektoratMethods = {
     // KI-Korrekturen/Vorschläge liefern oft gerade `"`/`'` — auf Buch-Style
     // ziehen (de-CH «», de-DE „" …), bevor sie persistiert werden. Ganze Seite,
     // damit Quotes vollen Open/Close-Kontext haben. Idempotent, fehlertolerant.
+    // Zieht auch « - » auf den Gedankenstrich; das Lektorat meldet ihn darum nicht.
     if (selectedErrors.length > 0 && this.$store.nav.selectedBookId) {
       const { html } = await runQuoteNormalizeHtml({ bookId: this.$store.nav.selectedBookId, html: finalHtml });
       finalHtml = html;

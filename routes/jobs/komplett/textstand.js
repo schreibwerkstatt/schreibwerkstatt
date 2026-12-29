@@ -2,8 +2,8 @@
 // Textstand je Abschnitt: was der Volllauf gelesen hat, und was sich seither geändert hat.
 // Grundlage des Delta-Laufs (docs/komplett.md «Textstand je Abschnitt»).
 const { loadOrderedBookContents, loadPageContents } = require('../shared/loader');
-const { komplettTextOpts } = require('./job-shared');
-const { skippedChapterIds } = require('./utils');
+const { komplettTextOpts } = require('./book-text');
+const { skippedChapterIds } = require('./ausfall');
 const { textHash, classifyTextState, stampMs } = require('../../../lib/komplett-textstand');
 const { loadPageReads, savePageStates, stateBaselineRun } = require('../../../db/komplett-page-state');
 const { revisionBaselines, revisionsUpTo } = require('../../../db/komplett-delta');
@@ -28,7 +28,7 @@ function persistTextState(ctx) {
   if (!email || !textState?.length) return;
   try {
     const failed = skippedChapterIds(ctx);
-    const isUnclean = (s) => ctx.extractPartial
+    const isUnclean = (s) => ctx.ausfall?.teilweise
       && (!failed.size || s.chapterId == null || failed.has(s.chapterId));
     const clean = textState.filter(s => !isUnclean(s));
     const unclean = textState.filter(isUnclean).map(s => s.pageId);
@@ -73,7 +73,7 @@ const TAG_MS = 86400000;
 
 /**
  * Welche Fassung eines Abschnitts steht im Katalog? Eine Basis für alle, die «was kam dazu,
- * was wurde gestrichen» fragen (./delta.js, ./delta-songs.js). Nicht der letzte Lauf zählt,
+ * was wurde gestrichen» fragen (./indikation.js, ./delta/songs.js). Nicht der letzte Lauf zählt,
  * sondern der letzte, der DIESEN Abschnitt ausgewertet hat: fiel sein Block aus, gilt die
  * Fassung davor.
  * @param changes  detectTextChanges, vor dem ersten gespeicherten Block

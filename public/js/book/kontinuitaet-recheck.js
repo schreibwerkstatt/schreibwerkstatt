@@ -1,5 +1,5 @@
 // «Nachprüfen» der Kontinuitäts-Karte (gespreadet in Alpine.data('kontinuitaetCard')).
-// Ein Job prüft einzelne Befunde am aktuellen Text (routes/jobs/komplett/job-recheck.js);
+// Ein Job prüft einzelne Befunde am aktuellen Text (routes/jobs/komplett/pruefung/job-recheck.js);
 // «behoben» mit Beleg erledigt den Befund serverseitig, die Karte lädt danach neu.
 // `changed` am Issue (Server: Stelle nach Prüflauf/letzter Nachprüfung gespeichert)
 // macht die Kandidaten für «Geänderte nachprüfen» sichtbar; `missing_since` die

@@ -6,7 +6,7 @@
 // (`@include sources-pdf-draft`), der Entwurf im Anlage-Formular und die zwei
 // Schreibwege danach — POST /sources und POST /sources/:id/doc mit dem PDF,
 // das im Browser zwischen Job und Speichern gehalten wird.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const JOB_ID = 'stub-source-pdf-draft';

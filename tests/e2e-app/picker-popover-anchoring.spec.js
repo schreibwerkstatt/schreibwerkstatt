@@ -11,7 +11,7 @@
 // ueber) seinem Trigger, rechtsbuendig zu ihm, ganz im Viewport. Das Hochklappen
 // ist der Fall, der den Mess-Pass braucht: mit der blossen Hoehen-Schaetzung
 // stuende das Popover mit Luecke ueber dem Knopf.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 // Abstand Trigger ↔ Popover: popover-anchor.js GAP = 4, Toleranz fuer Subpixel.

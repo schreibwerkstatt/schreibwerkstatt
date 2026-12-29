@@ -1,7 +1,7 @@
 // Tab-Reihen (`.tabs`, public/js/tab-row.js) gegen die ECHTE App: Mitscrollen,
 // Tastatur und Beschriftung hängen am Layout und am echten Template-Baum —
 // ein Fixture-Harness sieht weder die Scrollbreite noch die Karten-Scopes.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootSeededBook } = require('./_helpers/app');
 
 const inRow = (row) => row.evaluate((el) => {

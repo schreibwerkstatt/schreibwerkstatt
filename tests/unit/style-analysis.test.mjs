@@ -486,3 +486,35 @@ test('Füllwort DE: das Nomen «Halt» zählt nicht, die Partikel «halt» schon
   assert.equal(fill('Halt dich fest!'), 0);
   assert.equal(fill('Das ist halt so.'), 1);
 });
+
+// ── Direkte Rede auslassen ──────────────────────────────────────────────────
+
+test('skipDialog: Füllwörter und Wiederholungen in der Rede fallen weg, der Rest bleibt', () => {
+  const text = '«Das ist halt die Brücke. Die Brücke wurde langsam gebaut», sagte er halt.\nDie Brücke war alt, eine Brücke eben.';
+  const found = (opts) => analyzeStyleText(text, { language: 'de', ...opts }).map(h => [h.rule || h.kind, h.start]);
+  const all = found({});
+  const skipped = found({ skipDialog: true });
+  const end = text.indexOf('», sagte');
+  const inSpeech = (list, k) => list.filter(([kind, s]) => kind === k && s < end).length;
+  assert.ok(inSpeech(all, 'filler') > 0 && inSpeech(all, 'repeat') > 0);
+  assert.equal(inSpeech(skipped, 'filler') + inSpeech(skipped, 'repeat'), 0);
+  assert.equal(inSpeech(skipped, 'passive'), inSpeech(all, 'passive'));
+  assert.equal(inSpeech(skipped, 'adverb'), inSpeech(all, 'adverb'));
+  assert.equal(inSpeech(skipped, 'passive'), 1);
+  // Erzähltext: Füllwort und Wiederholung bleiben markiert.
+  assert.ok(skipped.some(([k, s]) => k === 'filler' && s > end));
+  assert.equal(skipped.filter(([k, s]) => k === 'repeat' && s > end).length, 2);
+});
+
+test('skipDialog: ein Wort in der Rede ist auch kein Gegenstück für den Erzähltext', () => {
+  const text = '«Die Brücke ist alt.» Sie sah zur Brücke hinüber.';
+  const rep = (o) => analyzeStyleText(text, { cats: { filler: false, weak: false, long: false }, ...o }).length;
+  assert.equal(rep({}), 2);
+  assert.equal(rep({ skipDialog: true }), 0);
+});
+
+test('normalizeStyleMarkPrefs: skipDialog ist aus, nur true schaltet ein', () => {
+  assert.equal(normalizeStyleMarkPrefs(null).skipDialog, false);
+  assert.equal(normalizeStyleMarkPrefs({ skipDialog: 'ja' }).skipDialog, false);
+  assert.equal(normalizeStyleMarkPrefs({ skipDialog: true }).skipDialog, true);
+});

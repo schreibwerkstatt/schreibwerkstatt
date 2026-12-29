@@ -495,6 +495,34 @@ test('buildAgenticHistory: Antwort ohne Belege trägt die gelesenen Abschnitte, 
   assert.doesNotMatch(h[3].content, /Gelesene Abschnitte/);
 });
 
+test('buildAgenticHistory: Buch-Chat trägt den Status früherer Ideen-Vorschläge, Plot-Chat nicht (eigener Gedächtnis-Block)', () => {
+  const { buildAgenticHistory } = require('../../routes/jobs/agentic-chat');
+  const run = (kind) => {
+    const sid = newSession();
+    db.prepare('UPDATE chat_sessions SET kind = ?, page_id = NULL WHERE id = ?').run(kind, sid);
+    db.prepare('DELETE FROM chat_messages WHERE session_id = ?').run(sid);
+    const ins = db.prepare('INSERT INTO chat_messages (session_id, role, content, context_info, created_at) VALUES (?, ?, ?, ?, ?)');
+    ins.run(sid, 'user', 'F1', null, '2026-01-01T00:00:01.000Z');
+    ins.run(sid, 'assistant', 'Antwort', JSON.stringify({
+      mode: 'agent',
+      citations: [{ n: 1, page_id: 7, page_name: 'Kap 1', quote: 'Zitat.', valid: true }],
+      proposals: [
+        { type: 'idee_create', fields: { content: 'Semester nachrechnen' } },
+        { type: 'idee_create', fields: { content: 'Namen angleichen' }, status: 'discarded' },
+        { type: 'idee_create', fields: { content: 'Alter prüfen' }, applied_at: '2026-01-01T00:00:02.000Z' },
+      ],
+    }), '2026-01-01T00:00:02.000Z');
+    ins.run(sid, 'user', 'F2', null, '2026-01-01T00:00:03.000Z');
+    return buildAgenticHistory(sid, 10)[1].content;
+  };
+  const book = run('book');
+  assert.match(book, /Belege der vorigen Antwort/);
+  assert.match(book, /1\. \[nur vorgeschlagen, NICHT als Idee erfasst\] Semester nachrechnen/);
+  assert.match(book, /2\. \[verworfen\] Namen angleichen/);
+  assert.match(book, /3\. \[als Idee erfasst\] Alter prüfen/);
+  assert.doesNotMatch(run('plot'), /Ideen-Vorschläge/);
+});
+
 test('buildAgenticHistory: das Fenster rückt in Sprüngen vor — der Präfix bleibt über mehrere Turns gleich', () => {
   const { buildAgenticHistory } = require('../../routes/jobs/agentic-chat');
   const sid = newSession();
@@ -1286,6 +1314,33 @@ test('Werkzeug-Runde: offener Server-Aufruf (code_execution ohne Ergebnis) geht 
   assert.ok(!turn.content.some(b => b.type === 'server_tool_use'), 'offener Aufruf fällt weg');
   assert.ok(turn.content.some(b => b.type === 'tool_use' && b.id === look.id), 'Client-Aufruf bleibt (Paarung mit tool_result)');
   assert.equal(turn.content[0].type, 'thinking', 'Denkblock VOR dem entfernten Aufruf bleibt');
+});
+
+// Ruft das Modell web_search zusammen mit eigenen Werkzeugen, stoppt die API für diese,
+// ohne die Suche laufen zu lassen. Sie fällt aus dem Verlauf — ohne Meldung stellte das
+// Modell sie erneut, und jede verfallene Suche zählte gegen Deckel und Kosten.
+test('Werkzeug-Runde: nicht ausgeführte Web-Suche zählt nicht, steht als solche im Verlauf und wird dem Modell gemeldet', async () => {
+  const calls = mockCalls([
+    res({ stopReason: 'tool_use', toolUses: [tu('lookup')], rawContentBlocks: [
+      { type: 'server_tool_use', id: 'ok1', name: 'web_search', input: { query: 'Aare 2005' } },
+      { type: 'web_search_tool_result', tool_use_id: 'ok1', content: [{ type: 'web_search_result', url: 'https://a.ch', title: 'A' }] },
+      { type: 'server_tool_use', id: 'offen1', name: 'web_search', input: { query: 'Hochwasser Olten' } },
+    ] }),
+    res({ stopReason: 'tool_use', toolUses: [tu('final_answer', { antwort: 'fertig' })] }),
+  ]);
+  const seen = [];
+  const job = makeJob({ prep: { roundStatus: (i) => { seen.push(i); return 'STAND'; } } });
+  const jobId = createJob('research-chat', BOOK, USER, 'x');
+  jobs.get(jobId).status = 'running';
+  await job.run(jobId, newSession(), 1, 'Frage?', USER);
+  assert.equal(jobs.get(jobId).status, 'done', jobs.get(jobId).error);
+  assert.equal(seen[0].webSearches, 1);
+  assert.deepEqual(seen[0].unrunSearches, ['Hochwasser Olten']);
+  assert.equal(db.prepare('SELECT web_searches FROM job_runs WHERE job_id = ?').get(jobId).web_searches, 1, 'nicht bezahlt gebucht');
+  const row = job.ctx().toolLog.filter(e => e.name === 'web_search')[1];
+  assert.equal(row.skipped, true);
+  assert.equal(row.errorKey, 'chat.toolError.searchNotRun');
+  assert.equal(calls.length, 2);
 });
 
 test('_roundAssistantTurn: vollständige Paare und programmatische Aufrufe bleiben, Denkblock danach fällt mit', () => {

@@ -27,7 +27,7 @@ function _bootstrap() {
     appSettings: require_('../../lib/app-settings'),
     ai: require_('../../lib/ai'),
     loader: require_('../../routes/jobs/shared/loader'),
-    utils: require_('../../routes/jobs/komplett/utils'),
+    budget: require_('../../routes/jobs/komplett/output-budget'),
     tokens: require_('../../routes/jobs/komplett/phases/tokens'),
     teardown: () => { try { rmSync(dir, { recursive: true, force: true }); } catch {} },
   };
@@ -97,7 +97,7 @@ test('consolidationFitsCap: knapp unter dem Cap → Call wird geführt', () => {
   const ctx = _bootstrap();
   try {
     // 100 000 Zeichen / 4 = 25 000 Tokens, Reserve 0.9 × 32 000 = 28 800.
-    const fit = ctx.utils.consolidationFitsCap({
+    const fit = ctx.budget.consolidationFitsCap({
       promptText: 'x'.repeat(100000), charsPerToken: 4, cap: 32000,
     });
     assert.equal(fit.estOut, 25000);
@@ -125,7 +125,7 @@ test('consolidationFitsCap: über der Reserve → Call wird übersprungen', () =
   const ctx = _bootstrap();
   try {
     // Der gemessene Realfall: 36 033 Tokens Prompt gegen ein 32 000er Cap.
-    const fit = ctx.utils.consolidationFitsCap({
+    const fit = ctx.budget.consolidationFitsCap({
       promptText: 'x'.repeat(36033 * 4), charsPerToken: 4, cap: 32000,
     });
     assert.equal(fit.fits, false);
@@ -136,10 +136,10 @@ test('consolidationFitsCap: über der Reserve → Call wird übersprungen', () =
 test('consolidationFitsCap: Reserve ist der Grenzwert, nicht das Cap', () => {
   const ctx = _bootstrap();
   try {
-    const knappDrunter = ctx.utils.consolidationFitsCap({
+    const knappDrunter = ctx.budget.consolidationFitsCap({
       promptText: 'x'.repeat(28800 * 4), charsPerToken: 4, cap: 32000,
     });
-    const knappDrueber = ctx.utils.consolidationFitsCap({
+    const knappDrueber = ctx.budget.consolidationFitsCap({
       promptText: 'x'.repeat(28804 * 4), charsPerToken: 4, cap: 32000,
     });
     assert.equal(knappDrunter.fits, true);
@@ -150,7 +150,7 @@ test('consolidationFitsCap: Reserve ist der Grenzwert, nicht das Cap', () => {
 test('consolidationFitsCap: ohne brauchbares Cap wird nicht geraten', () => {
   const ctx = _bootstrap();
   try {
-    const fit = ctx.utils.consolidationFitsCap({ promptText: 'x'.repeat(999999), charsPerToken: 4, cap: 0 });
+    const fit = ctx.budget.consolidationFitsCap({ promptText: 'x'.repeat(999999), charsPerToken: 4, cap: 0 });
     assert.equal(fit.fits, true, 'kein Cap → bisheriges Verhalten (rufen)');
   } finally { ctx.teardown(); }
 });
@@ -193,8 +193,8 @@ test('consolidationFitsCap: mit dataText zählt nur, was die Konsolidierung zur�
   try {
     const schema = 'x'.repeat(40000);   // statischer Teil: Schema, Regeln, Aufgabe
     const data = 'y'.repeat(4000);      // eingespeiste Figuren
-    const ganz = ctx.utils.consolidationFitsCap({ promptText: schema + data, charsPerToken: 4, cap: 4000 });
-    const nurDaten = ctx.utils.consolidationFitsCap({ promptText: schema + data, dataText: data, charsPerToken: 4, cap: 4000 });
+    const ganz = ctx.budget.consolidationFitsCap({ promptText: schema + data, charsPerToken: 4, cap: 4000 });
+    const nurDaten = ctx.budget.consolidationFitsCap({ promptText: schema + data, dataText: data, charsPerToken: 4, cap: 4000 });
     assert.equal(ganz.fits, false);
     assert.equal(nurDaten.fits, true);
     assert.equal(nurDaten.estOut, 1000);

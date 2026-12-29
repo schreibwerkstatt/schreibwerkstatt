@@ -32,7 +32,7 @@ export function _buildWeltfaktenContextBlock(weltfakten) {
 /** Kontextblock «Sprechweise der Figuren» ('' ohne Einträge). */
 export function _buildSoziolektContextBlock(soziolekte) {
   if (!soziolekte?.length) return '';
-  return `\nErfasste Sprechweise von Figuren in diesem Abschnitt (aus anderen Stellen des Buchs – Prüfgrundlage für «soziolekt»):\n${soziolekte.map(_zeile).join('\n')}\n`;
+  return `\nErfasste Sprechweise von Figuren in diesem Abschnitt (aus dem Figurenkatalog, gilt für das ganze Buch – Prüfgrundlage für «soziolekt»):\n${soziolekte.map(_zeile).join('\n')}\n`;
 }
 
 export function _buildWeltfaktBlock(weltfakten = []) {

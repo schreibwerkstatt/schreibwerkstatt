@@ -51,7 +51,7 @@ function setFlag(on, orteReal = false) {
 before(() => {
   bootstrap();
   ({ db } = require('../../db/connection'));
-  ({ buildFactCheckCandidates } = require('../../routes/jobs/komplett/job-faktencheck'));
+  ({ buildFactCheckCandidates } = require('../../routes/jobs/komplett/pruefung/job-faktencheck'));
   ({ saveFaktencheckIssues, saveContinuityCheck, getLatestContinuityCheck } = require('../../db/schema'));
 });
 
@@ -113,7 +113,7 @@ test('faktenfehlerIssues: «falsch»-Urteile werden in jeden neuen Kontinuitäts
   assert.equal(issues[0].stelle_a, 'Mondlandung: fand 1968 statt');
   assert.deepEqual(issues[0].kapitel, ['Kapitel 1']);
   // Neuer Kontinuitäts-Check (wie nach einer Komplettanalyse) + Nachziehen.
-  const { saveKontinuitaetResult } = require('../../routes/jobs/komplett/remap');
+  const { saveKontinuitaetResult } = require('../../routes/jobs/komplett/pruefung/kontinuitaet-save');
   const log = { info() {}, warn() {} };
   saveKontinuitaetResult(BOOK, EMAIL, { zusammenfassung: 'neu', probleme: [] }, {}, { 'Kapitel 1': 91001 }, 'claude', log);
   const latest = getLatestContinuityCheck(BOOK, EMAIL);
@@ -181,7 +181,7 @@ test('saveFaktencheckIssues: legt Check an, wenn keiner existiert', () => {
 // scheinbar vollständiges „falsch"-Urteil.
 
 test('_judgeOneFact: truncated → wirft job.error.aiTruncated statt Teil-Urteil', async () => {
-  const { _judgeOneFact } = require('../../routes/jobs/komplett/job-faktencheck');
+  const { _judgeOneFact } = require('../../routes/jobs/komplett/pruefung/job-faktencheck');
   const tok = { in: 0, out: 0 };
   const stub = async () => ({
     text: '{"urteil":"falsch","quelle":"https://example.org/x","beschreibung":"Die Mondl',
@@ -195,7 +195,7 @@ test('_judgeOneFact: truncated → wirft job.error.aiTruncated statt Teil-Urteil
 });
 
 test('_judgeOneFact: pause_turn wird fortgesetzt, vollständiges Urteil kommt durch', async () => {
-  const { _judgeOneFact } = require('../../routes/jobs/komplett/job-faktencheck');
+  const { _judgeOneFact } = require('../../routes/jobs/komplett/pruefung/job-faktencheck');
   const tok = { in: 0, out: 0 };
   let calls = 0;
   const stub = async () => {
@@ -209,7 +209,7 @@ test('_judgeOneFact: pause_turn wird fortgesetzt, vollständiges Urteil kommt du
 });
 
 test('_judgeOneFact: auch nach der letzten Runde noch pause_turn → wirft statt leerem Urteil', async () => {
-  const { _judgeOneFact } = require('../../routes/jobs/komplett/job-faktencheck');
+  const { _judgeOneFact } = require('../../routes/jobs/komplett/pruefung/job-faktencheck');
   const tok = { in: 0, out: 0 };
   const stub = async () => ({ text: 'Ich suche noch …', stopReason: 'pause_turn', rawContentBlocks: [], tokensIn: 1, tokensOut: 1 });
   await assert.rejects(() => _judgeOneFact(tok, 'prompt', 'system', null, stub),
@@ -217,8 +217,8 @@ test('_judgeOneFact: auch nach der letzten Runde noch pause_turn → wirft statt
 });
 
 test('_judgeOneFact (Anthropic): zählt Web-Suchen und sammelt Treffer-URLs als Beleg', async () => {
-  const { _judgeOneFact } = require('../../routes/jobs/komplett/job-faktencheck');
-  const { makeEvidence } = require('../../routes/jobs/komplett/factcheck-web');
+  const { _judgeOneFact } = require('../../routes/jobs/komplett/pruefung/job-faktencheck');
+  const { makeEvidence } = require('../../routes/jobs/komplett/pruefung/factcheck-web');
   const tok = { in: 0, out: 0 };
   const evidence = makeEvidence();
   const stub = async () => ({

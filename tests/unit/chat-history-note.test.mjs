@@ -42,7 +42,7 @@ test('Ideen-Anhang nennt die Ideen mit Status', () => {
     { type: 'idee_create', fields: { content: 'Alter prüfen' } },
     { type: 'idee_create', fields: { content: 'Ort prüfen' }, applied_at: '2026-01-01T00:00:00.000Z' },
   ]);
-  assert.match(note, /\[offen\] Alter prüfen/);
+  assert.match(note, /\[nur vorgeschlagen, NICHT als Idee erfasst\] Alter prüfen/);
   assert.match(note, /\[als Idee erfasst\] Ort prüfen/);
 });
 

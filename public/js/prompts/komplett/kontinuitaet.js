@@ -302,7 +302,7 @@ ${items}
 }
 
 // Werkzeuge des Faktenchecks auf dem Suchweg SearXNG (Handler:
-// routes/jobs/komplett/factcheck-web.js). Deckel je Fakt hält der Handler.
+// routes/jobs/komplett/pruefung/factcheck-web.js). Deckel je Fakt hält der Handler.
 export const FACTCHECK_WEB_TOOLS = [
   {
     name: 'web_search',

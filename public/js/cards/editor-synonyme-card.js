@@ -3,7 +3,7 @@
 //
 // Eigener State: synonymMenuX/Y/MaxH (Position am sichtbaren Band), showSynonymPicker,
 //   synonymThesList/Groups/View/Expanded/Loading/Error/Disabled (Groups = Liste nach
-//   Bedeutungsgruppe, View = gekürzte Ansicht { groups, hasMore },
+//   Bedeutungsgruppe, synonymThesLemma = Treffer über die Grundform, View = gekürzte Ansicht { groups, hasMore },
 //   Expanded = «Weitere anzeigen» geklickt),
 //   synonymKiList/Loading/Error (_synonymKiRaw = KI-Antwort vor dem Dubletten-Filter),
 //   _synonymRange, _synonymWord, _synonymCaret (Caret vor der Wort-Erweiterung,
@@ -32,6 +32,7 @@ export function registerEditorSynonymeCard() {
     synonymThesLoading: false,
     synonymThesError: '',
     synonymThesDisabled: false,
+    synonymThesLemma: false,
     _synonymKiRaw: [],
     synonymKiList: [],
     _synonymKiModel: null,

@@ -116,6 +116,7 @@ test('openai-compat + SearXNG: Suche, Seite lesen, belegte Antwort, keine Suchko
   assert.ok(first.every(t => !t.type), 'kein Server-Tool');
   assert.ok(first.every(t => t.max_uses === undefined), 'Deckel liegt im Handler, nicht am Werkzeug');
   assert.ok(first.find(t => t.name === 'read_web_page'));
+  for (const n of ['search_passages', 'get_pages']) assert.ok(!first.find(t => t.name === n), `${n}: kein Manuskripttext neben read_web_page`);
   for (const c of calls) assert.deepEqual(c.tools, first, 'Werkzeugliste bleibt konstant');
   assert.notEqual(calls[0].provider, 'claude', 'Provider nicht auf Claude erzwungen');
 
@@ -184,6 +185,7 @@ test('Gegenprobe Claude/Anthropic: Server-Tool, keine Function-Tools, Suche beza
   const web = calls[0].tools.find(t => t.name === 'web_search');
   assert.equal(web.type, 'web_search_20250305');
   assert.ok(!calls[0].tools.find(t => t.name === 'read_web_page'));
+  assert.ok(calls[0].tools.find(t => t.name === 'get_pages'), 'Manuskript lesbar, solange keine fremde Seite gelesen wird');
   assert.equal(msg.web_searches, 1, 'Anthropic-Suche bleibt bezahlt gezählt');
 });
 

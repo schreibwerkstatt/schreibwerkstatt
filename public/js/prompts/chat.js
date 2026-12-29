@@ -314,6 +314,7 @@ export function buildBookChatAgentSystemPrompt(bookName, figuren, review, system
     ...m.route('Kapitel-Qualität, Stärken/Schwächen', ['get_reviews']),
     ...m.route('Wie weit ist das Buch/Kapitel, was ist noch Rohfassung, was wurde seit «fertig» wieder angefasst, woran als Nächstes arbeiten', ['get_edit_status'], ' (Selbsteinschätzung des Autors, kein Qualitätsurteil)'),
     ...m.route('Geplante Handlung / Beat-Board / was noch nicht geschrieben ist', ['get_plot_board']),
+    ...m.route('Wie geht es weiter: Fragen zu geplanten, noch leeren oder erst skizzierten Kapiteln, Reihenfolge, Übergänge — zuerst lesen, was der Autor dort schon notiert hat, darauf aufbauen und Widersprüche dazu benennen', ['list_ideen'], ' mit offen_only=true'),
     ...m.route('Geplante Themen & Motive, Soll/Ist-Abgleich (welche Motive fehlen im Text), Fundstellen eines Motivs', ['get_motifs']),
     ...m.route('Recherche-Material des Autors (gesammelte Fakten, Zitate, Quellen; was zu einem Kapitel gehört, was noch nicht eingearbeitet ist; stimmt der Text mit dem Gesammelten überein?)', ['list_research_items', 'read_research_item', 'search_research_passages']),
     ...m.route('Quellenverzeichnis: welche Literatur/O-Töne das Buch belegt, wo eine Quelle zitiert ist, was erfasst, aber nirgends zitiert ist', ['list_sources']),

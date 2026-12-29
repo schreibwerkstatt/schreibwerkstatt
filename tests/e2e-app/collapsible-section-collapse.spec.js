@@ -97,3 +97,74 @@ for (const c of CASES) test(`${c.name}: klappt ohne Sprung bis auf Hoehe 0 zu un
   //    dem Aufklappen dort, wo er vorher sass (kein Nachrutschen der Margins).
   expect(rec.after).toEqual(rec.before);
 });
+
+// Plakette im Klapp-Kopf: Ziffer/Text auf der Grundlinie des Labels, Kasten mittig
+// zur Zeile, Abstand nur aus dem Gap. Haengt an Zeilenhoehen und an
+// `button > .count-badge` (buttons-badges.css), darum gegen das echte Shell-CSS.
+for (const cls of ['count-badge', 'badge badge--sm badge-info']) {
+  test(`Plakette im Klapp-Kopf sitzt auf der Zeile des Labels (${cls})`, async ({ page }) => {
+    await bootApp(page);
+    const m = await page.evaluate((c) => {
+      const btn = document.createElement('button');
+      btn.className = 'collapsible-toggle';
+      btn.innerHTML = `<span class="history-chevron"></span><span class="lbl">Aus Chats</span><span class="${c} bdg">3</span>`;
+      document.body.prepend(btn);
+      const lbl = btn.querySelector('.lbl');
+      const bdg = btn.querySelector('.bdg');
+      const L = lbl.getBoundingClientRect();
+      const B = bdg.getBoundingClientRect();
+      // Hoehe der Textbox (Inline-Inhalt) statt des Kastens: ihre Mitte ist die der Ziffer.
+      const textMid = (el) => {
+        const r = document.createRange();
+        r.selectNodeContents(el);
+        const b = r.getBoundingClientRect();
+        return (b.top + b.bottom) / 2;
+      };
+      const res = { text: textMid(bdg) - textMid(lbl), box: (B.top + B.bottom - L.top - L.bottom) / 2, height: B.height, gap: B.left - L.right, flexGap: parseFloat(getComputedStyle(btn).columnGap) };
+      btn.remove();
+      return res;
+    }, cls);
+    expect(Math.abs(m.text), 'Ziffer gegen Label').toBeLessThanOrEqual(0.1);
+    expect(Math.abs(m.box), 'Kasten gegen Label').toBeLessThanOrEqual(0.1);
+    // Gebrochene Hoehe ⇒ der Browser rundet die Grundlinie, die Ziffer rutscht 1px hoch.
+    expect(m.height % 1, `Kastenhoehe ${m.height}`).toBeCloseTo(0, 2);
+    expect(m.gap, 'Abstand nur aus dem Gap').toBeCloseTo(m.flexGap, 1);
+  });
+}
+
+// Dieselbe Zaehler-Plakette in ihren uebrigen Traegern (DESIGN.md «Zähler-Plakette»):
+// mittig zum Label, ganzzahlige Hoehe, 6px Abstand — auch wenn im Template
+// Leerraum zwischen den Spans steht (der zaehlte im Inline-Knopf mit).
+test('Zaehler-Plakette sitzt in jedem Traeger mittig neben dem Label', async ({ page }) => {
+  await bootApp(page);
+  const res = await page.evaluate(() => {
+    const inner = '<span class="lbl">Alle</span>\n <span class="count-badge bdg">3</span>';
+    const icon = '<svg class="icon" aria-hidden="true"><use href="/icons.svg#eye"/></svg>';
+    const hosts = {
+      reiter: `<div class="tabs"><button type="button" class="tabs-btn">${inner}</button></div>`,
+      reiterIcon: `<div class="tabs"><button type="button" class="tabs-btn">${icon}${inner}</button></div>`,
+      knopf: `<button type="button" class="btn-compact">${inner}</button>`,
+      knopfIcon: `<button type="button" class="btn-compact">${icon}${inner}</button>`,
+      knopfGross: `<button type="button">${inner}</button>`,
+      chip: `<button type="button" class="filter-chip">${inner}</button>`,
+      titel: `<h4 class="card-section-title">${inner}</h4>`,
+      menue: `<div class="context-menu" style="position:static;animation:none"><button type="button" class="context-menu-item context-menu-item--icon">${icon}${inner}</button></div>`,
+    };
+    const out = {};
+    for (const [name, html] of Object.entries(hosts)) {
+      const el = document.createElement('div');
+      el.innerHTML = html;
+      document.body.prepend(el);
+      const L = el.querySelector('.lbl').getBoundingClientRect();
+      const B = el.querySelector('.bdg').getBoundingClientRect();
+      out[name] = { mid: (B.top + B.bottom - L.top - L.bottom) / 2, height: B.height, gap: B.left - L.right };
+      el.remove();
+    }
+    return out;
+  });
+  for (const [name, m] of Object.entries(res)) {
+    expect(Math.abs(m.mid), `${name}: Kasten gegen Label`).toBeLessThanOrEqual(0.5);
+    expect(m.height, `${name}: Hoehe`).toBeCloseTo(16, 1);
+    if (name !== 'menue') expect(m.gap, `${name}: Abstand`).toBeCloseTo(6, 1);
+  }
+});

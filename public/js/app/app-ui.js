@@ -316,6 +316,7 @@ export const appUiMethods = {
     const ESSENTIAL = [
       'avatar-menu', 'header-sprint', 'komplett-status', 'sidebar',
       'palette', 'job-toast', 'collab-toast', 'shortcuts',
+      'chat-idee-selection',
     ];
     await Promise.all(ESSENTIAL.map(name => this._ensurePartial(name)));
   },

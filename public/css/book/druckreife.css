@@ -23,6 +23,9 @@
 
 .druckreife-scope { margin-bottom: var(--space-md); }
 
+/* Status und Anzahl gehören zum Titel, nicht an den rechten Rand. */
+.druckreife-section > .card-section-head { justify-content: flex-start; }
+
 .druckreife-list {
   list-style: none;
   margin: 0;

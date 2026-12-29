@@ -33,11 +33,11 @@ test.before(() => {
 });
 
 function _komplettLauf(figuren) {
-  saveFigurenToDb(BOOK, figuren, USER, idMaps, { reconcile: true, onMissing: 'stale' });
+  saveFigurenToDb(BOOK, figuren, USER, idMaps, { onMissing: 'stale' });
   rebuildFigureAppearances(BOOK, USER, figuren, idMaps);
 }
 const _katalogPut = (figuren) =>
-  saveFigurenToDb(BOOK, figuren, USER, null, { reconcile: true, matchBy: 'figId', onMissing: 'delete' });
+  saveFigurenToDb(BOOK, figuren, USER, null, { matchBy: 'figId', onMissing: 'delete' });
 const _get = () => listFigurenWithDetails(BOOK, USER).figuren;
 const _row = (name) => db.prepare('SELECT * FROM figures WHERE book_id = ? AND name = ?').get(BOOK, name);
 const _rels = () => db.prepare(`

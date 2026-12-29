@@ -138,6 +138,11 @@ function getSessionForJob(id, userEmail) {
   return _stmtForJob.get(id, userEmail) || null;
 }
 
+/** Art einer Session (`page`/`book`/…) oder null — für den Verlauf im Job, der die
+ *  Session schon über den Besitz geladen hat. */
+const _stmtKind = db.prepare('SELECT kind FROM chat_sessions WHERE id = ?').pluck();
+function getSessionKind(id) { return _stmtKind.get(id) || null; }
+
 // Volle Session-Row fuer den Seiten-Chat-Job (inkl. opening_page_text).
 const _stmtFull = db.prepare('SELECT * FROM chat_sessions WHERE id = ? AND user_email = ?');
 
@@ -234,6 +239,7 @@ module.exports = {
   getOwnedSession,
   getSessionForJob,
   getSessionRow,
+  getSessionKind,
   getSessionWithBookName,
   setOpeningPageText,
 };

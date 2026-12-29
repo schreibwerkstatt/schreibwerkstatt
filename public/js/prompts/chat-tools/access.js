@@ -15,7 +15,7 @@
 // eine Idee hängt — Gliederung und Ideen stehen im Vorspann (`list_ideen` hält der
 // Job zurück, solange die Ideenliste dort ungekürzt ist);
 // Recherche-Chat = Archiv + Literatur-Register + kompakte Welt-Übersicht, dazu
-// die Wortlaut-Suche für den Beleg einer Status-Änderung.
+// Wortlaut-Suche und Abschnitts-Lektüre für Belege aus dem Manuskript.
 // Gegated: tests/unit/chat-tools-contract.test.mjs.
 
 const S = 'slim';
@@ -33,7 +33,9 @@ export const CHAT_TOOL_ACCESS = {
   search_similar:           { book: S, plot: S, ideen: S },
   // Plot-Chat: Einzelabschnitte im Slim-Satz, ganze Kapitel nur im vollen — die
   // Kosten-Leiter (Passage → Abschnitt → Kapitel) gilt auch hier.
-  get_pages:                { book: S, plot: S, ideen: S },
+  // Recherche-Chat: eine Trefferliste ist gekappt; ob ein Detail im Abschnitt steht,
+  // zeigt erst der Abschnitt. Nur auf dem Suchweg ohne Seitenlesen (`withhold`).
+  get_pages:                { book: S, plot: S, ideen: S, research: F },
   get_chapter_text:         { book: S, plot: F, ideen: S },
   // Ideen-Chat: der Beleg eines «erledigt» muss wörtlich stimmen.
   quote_passage:            { book: S, ideen: F },

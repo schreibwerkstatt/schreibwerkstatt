@@ -320,7 +320,7 @@ export function makeChatMethods(cfg) {
   }
 
   async function onVisible() { // Karte/Panel geöffnet
-    if (!cfg.canOpen(this)) return;
+    if (!cfg.canOpen(this) || await m[`_take${L}Jump`].call(this)) return;
     await loadSessions.call(this);
     if (this[p.sessions].length === 0) {
       await startNewSession.call(this);

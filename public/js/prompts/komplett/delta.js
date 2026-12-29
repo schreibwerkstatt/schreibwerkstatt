@@ -194,7 +194,7 @@ ${text}
 
 const _PAAR_ART = { figur: 'Figur', ort: 'Schauplatz', fakt: 'Fakt', name: 'Name', szene: 'Szene', ereignis: 'Ereignis' };
 
-/** Urteil über Verdachtspaare vor dem Speichern (routes/jobs/komplett/delta-dubletten.js).
+/** Urteil über Verdachtspaare vor dem Speichern (routes/jobs/komplett/delta/dubletten.js).
  *  Antwortform wie buildEntityMatchJudgePrompt (SCHEMA_ENTITY_MATCH). */
 export function buildDeltaDublettenPrompt(bookName, paare) {
   const arten = new Set(paare.map(p => p.art));

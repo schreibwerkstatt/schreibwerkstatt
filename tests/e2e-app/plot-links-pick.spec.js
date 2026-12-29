@@ -186,3 +186,78 @@ test('plot: mit Strängen landet der neue Beat im Strang der Ablagestelle, auch 
     await cleanup(page, ids);
   }
 });
+
+test('plot: neuer Beat davor/danach aus dem Beat-Menü und lose über das Plus der Zelle', async ({ page }) => {
+  const ids = await seed(page);
+  const shot = (name) => (process.env.SHOT_DIR ? page.screenshot({ path: `${process.env.SHOT_DIR}/${name}.png` }) : null);
+  try {
+    const card = await open(page);
+    const node = (id) => card.locator(`[data-link-beat="${id}"]`);
+    const pick = page.locator('.plot-link-pick');
+    const menu = page.locator('.context-menu:visible');
+    await expect(card.locator('.plot-links-add:visible')).toHaveCount(0); // Grundansicht
+
+    // Per Tastatur aus dem Menü: der Fokus muss ins Feld, nicht zurück zur Karte.
+    await node(ids.b2).getByRole('button', { name: 'Aktionen' }).click();
+    await shot('menue');
+    await menu.getByRole('menuitem', { name: 'Neuer Beat davor' }).press('Enter');
+    await expect(pick).toContainText('Neuer Beat vor');
+    await expect(pick).toContainText('Pick-Flucht');
+    await expect(pick.locator('input')).toBeFocused();
+    await expect(node(ids.b2)).toHaveClass(/is-over/);
+    await page.keyboard.type('Pick'); // passt auf bestehende Beats, die hier nicht zur Wahl stehen
+    await expect(pick.getByRole('option')).toHaveCount(1);
+    await page.keyboard.type('-Anlass');
+    await shot('davor');
+    await page.keyboard.press('Enter');
+    await expect(menu.locator('.context-menu-header')).toHaveText(/Pick-Anlass.*→.*Pick-Flucht/);
+    await menu.getByRole('menuitem', { name: 'führt zu' }).click();
+    await expect.poll(async () => (await board(page, ids)).rels).toContain('Pick-Anlass>Pick-Flucht:fuehrt-zu');
+
+    await node(ids.b2).click({ button: 'right' });
+    await menu.getByRole('menuitem', { name: 'Neuer Beat danach' }).click();
+    await expect(pick.locator('input')).toBeFocused();
+    await page.keyboard.type('Pick-Folge');
+    await page.keyboard.press('Enter');
+    await menu.getByRole('menuitem', { name: 'führt zu' }).click();
+    await expect.poll(async () => (await board(page, ids)).rels).toContain('Pick-Flucht>Pick-Folge:fuehrt-zu');
+    expect((await board(page, ids)).act2).toEqual(['Pick-Anlass', 'Pick-Flucht', 'Pick-Folge', 'Pick-Heimkehr']);
+
+    // Plus: unter der letzten Karte seiner Zelle, legt ohne Typ-Menü an.
+    await card.getByRole('button', { name: 'Alle Beats' }).click();
+    const cell = card.locator(`.plot-links-cell[data-link-act="${ids.acts[1]}"][data-link-thread=""]`);
+    const plus = cell.locator('.plot-links-add');
+    await plus.scrollIntoViewIfNeeded();
+    const low = await cell.locator('.plot-link-node').evaluateAll(els => Math.max(...els.map(e => e.getBoundingClientRect().bottom)));
+    expect((await plus.boundingBox()).y).toBeGreaterThanOrEqual(low);
+    await shot('alle');
+    await plus.click();
+    await expect(pick.locator('input')).toBeFocused();
+    await page.keyboard.type('Pick-Lose');
+    await shot('lose');
+    await page.keyboard.press('Enter');
+    await expect(card.locator('.plot-link-node', { hasText: 'Pick-Lose' })).toBeVisible();
+    await expect(menu).toHaveCount(0);
+    const now = await board(page, ids);
+    expect(now.act2.at(-1)).toBe('Pick-Lose');
+    expect(now.rels.join()).not.toContain('Pick-Lose');
+    await undo(page);
+    await expect.poll(async () => (await board(page, ids)).act2).not.toContain('Pick-Lose');
+  } finally { await cleanup(page, ids); }
+});
+
+test('plot: Akte ohne einen einzigen Beat, der erste entsteht im Reiter', async ({ page }) => {
+  const ids = await seed(page);
+  try {
+    await page.evaluate(async (ids) => { for (const b of [ids.b1, ids.b2, ids.b3, ids.b4]) await fetch(`/plot/beats/${b}`, { method: 'DELETE' }); }, ids);
+    await page.evaluate(() => window.__app.togglePlotCard());
+    const card = page.locator('.card--plot');
+    await card.getByRole('tab', { name: /Verknüpfungen/ }).click();
+    await card.getByRole('button', { name: 'Beats verknüpfen' }).click();
+    await card.locator(`.plot-links-cell[data-link-act="${ids.acts[0]}"] .plot-links-add`).first().click();
+    await expect(page.locator('.plot-link-pick input')).toBeFocused();
+    await page.keyboard.type('Pick-Erster');
+    await page.keyboard.press('Enter');
+    await expect(card.locator('.plot-link-node', { hasText: 'Pick-Erster' })).toBeVisible();
+  } finally { await cleanup(page, ids); }
+});

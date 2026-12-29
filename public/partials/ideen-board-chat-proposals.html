@@ -1,0 +1,46 @@
+<!-- «Aus Chats, nicht festgehalten»: neue Ideen, die ein Chat vorgeschlagen hat
+     und die weder festgehalten noch verworfen sind (ideen-board/chat-proposals.js).
+     Zugeklappt, gezählt werden nur die jüngsten. KI-Felder nur per x-text. -->
+<div class="ideen-from-chats" x-show="!loading && $app.canEdit() && openChatProposals().length > 0" x-cloak x-data="collapsible()">
+  <button type="button" class="collapsible-toggle" x-bind="trigger">
+    <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
+    <span x-text="$app.t('ideenBoard.fromChats.title')"></span>
+    <span class="count-badge" x-show="recentChatProposals().length > 0" x-text="recentChatProposals().length"></span>
+  </button>
+  <div x-bind="panel" x-cloak>
+    <div class="ideen-from-chats-body">
+      <p class="card-hint" x-text="$app.t(recentChatProposals().length ? 'ideenBoard.fromChats.hint' : 'ideenBoard.fromChats.none', { days: chatProposalDays })"></p>
+      <template x-for="e in shownChatProposals()" :key="e.key">
+        <div class="chat-vorschlag" :data-chat-proposal="e.key">
+          <div class="chat-vorschlag-header">
+            <span class="chat-vorschlag-label" x-text="chatProposalMeta(e)"></span>
+            <span class="chat-vorschlag-actions">
+              <button type="button" class="chat-vorschlag-btn" @click="captureChatProposal(e)" :disabled="!!chatProposalOf(e)._busy">
+                <span x-show="chatProposalOf(e)._busy" class="spinner"></span>
+                <span x-text="$app.t('chat.ideeCapture')"></span>
+              </button>
+              <button type="button" class="chat-vorschlag-btn chat-vorschlag-btn--ghost" x-show="canOpenChatProposal(e)"
+                @click="openChatProposal(e)" x-text="$app.t('ideenBoard.fromChats.openChat')"></button>
+              <button type="button" class="chat-vorschlag-btn chat-vorschlag-btn--ghost" @click="discardChatProposal(e)"
+                :disabled="!!chatProposalOf(e)._busy" x-text="$app.t('chat.discard')"></button>
+            </span>
+          </div>
+          <div class="chat-vorschlag-text chat-idee-text" x-text="e.row.content"></div>
+          <div class="chat-vorschlag-meta chat-idee-anchor">
+            <template x-if="e.row.page_id == null && e.row.chapter_id == null">
+              <span x-text="$app.t('chat.ideeAtBook')"></span>
+            </template>
+            <template x-if="e.row.page_id != null || e.row.chapter_id != null">
+              <button type="button" class="entity-ref"
+                x-entity-ref="e.row.page_id != null ? { type: 'seite', id: e.row.page_id } : { type: 'kapitel', id: e.row.chapter_id }"></button>
+            </template>
+          </div>
+          <div x-show="e.row.begruendung" class="chat-vorschlag-begruendung" x-text="e.row.begruendung"></div>
+          <div x-show="chatProposalOf(e)._error" class="chat-vorschlag-error" x-text="chatProposalOf(e)._error"></div>
+        </div>
+      </template>
+      <button type="button" class="btn-compact btn-compact--ghost" x-show="olderChatProposalCount() > 0" @click="chatProposalsOlder = !chatProposalsOlder"
+        x-text="chatProposalsOlder ? $app.t('ideenBoard.fromChats.olderHide') : $app.tn('ideenBoard.fromChats.older', olderChatProposalCount())"></button>
+    </div>
+  </div>
+</div>

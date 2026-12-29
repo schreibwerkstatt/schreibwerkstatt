@@ -8,10 +8,10 @@
 // Schlüssel heisst «wie global»:
 //   { nameAutocomplete?: boolean,
 //     readability?: boolean,
-//     styleMarks?: { enabled, cats, sentenceMax, repWindow },
+//     styleMarks?: { enabled, cats, sentenceMax, repWindow, skipDialog },
 //     repeatIgnore?: string[] }
 // `styleMarks` übersteuert die Stilmarkierungen als Ganzes (an/aus, Kategorien,
-// Schwellen); Lesbarkeit ist ein eigener Schlüssel, obwohl sie global im selben
+// Schwellen, direkte Rede auslassen); Lesbarkeit ist ein eigener Schlüssel, obwohl sie global im selben
 // JSON liegt — sie wird unabhängig davon übersteuert.
 // `repeatIgnore` übersteuert nichts, sondern ergänzt: Grundformen («Kunst»,
 // «gehen»), die der User in diesem Buch nicht als Wortwiederholung sehen will
@@ -81,8 +81,8 @@ export function normalizeWritingAids(raw) {
   if (typeof src.nameAutocomplete === 'boolean') out.nameAutocomplete = src.nameAutocomplete;
   if (typeof src.readability === 'boolean') out.readability = src.readability;
   if (_isObj(src.styleMarks)) {
-    const { enabled, cats, sentenceMax, repWindow } = normalizeStyleMarkPrefs(src.styleMarks);
-    out.styleMarks = { enabled, cats, sentenceMax, repWindow };
+    const { enabled, cats, sentenceMax, repWindow, skipDialog } = normalizeStyleMarkPrefs(src.styleMarks);
+    out.styleMarks = { enabled, cats, sentenceMax, repWindow, skipDialog };
   }
   const ignore = normalizeRepeatIgnore(src.repeatIgnore);
   if (ignore.length) out.repeatIgnore = ignore;

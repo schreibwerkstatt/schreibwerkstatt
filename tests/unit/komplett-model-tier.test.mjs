@@ -1,4 +1,4 @@
-// Komplettanalyse auf Modellstufen (routes/jobs/komplett/job-shared.js#_komplettAiOverrides,
+// Komplettanalyse auf Modellstufen (routes/jobs/komplett/ai-overrides.js#_komplettAiOverrides,
 // extract-plan.js#buildExtractTier).
 //
 // Claude: Modell/Fenster/Output kommen aus der Stufe des Jobs, Effort und
@@ -30,7 +30,7 @@ function _bootstrap() {
   return {
     appSettings,
     logCtx: require_('../../lib/log-context'),
-    shared: require_('../../routes/jobs/komplett/job-shared'),
+    shared: require_('../../routes/jobs/komplett/ai-overrides'),
     plan: require_('../../routes/jobs/komplett/extract-plan'),
     sig: require_('../../routes/jobs/komplett/signatures'),
     teardown: () => { try { rmSync(dir, { recursive: true, force: true }); } catch {} },

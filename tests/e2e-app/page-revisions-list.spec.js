@@ -38,7 +38,7 @@ async function openFreshPage(page) {
 // Zwei Saves ueber den echten Repo-Pfad: erst Text, dann nur Fett.
 async function twoSaves(page, pid) {
   await page.evaluate(async (id) => {
-    const { contentRepo } = await import('/js/repo/content.js');
+    const contentRepo = await window.__testContentRepo();
     const cur = await contentRepo.loadPage(id, { fresh: true });
     // Drei feste Absaetze davor: der Vergleich laesst unveraenderte Bloecke
     // jenseits des Kontexts aus — so steht sicher eine aufklappbare Luecke da.

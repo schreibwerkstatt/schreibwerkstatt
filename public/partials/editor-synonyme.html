@@ -32,7 +32,7 @@
               </div>
             </template>
             <button type="button" x-show="synonymThesHasMore()"
-                    class="synonym-more" @mousedown.prevent @click="showMoreSynonymGroups()" x-text="$app.t('synonym.moreGroups')"></button>
+                    class="synonym-more" @mousedown.prevent @click="showMoreSynonymGroups()" x-text="$app.t(synonymThesLemma ? 'synonym.showBaseForms' : 'synonym.moreGroups')"></button>
           </div>
         </div>
 

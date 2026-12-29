@@ -1,5 +1,5 @@
 'use strict';
-// Integration: Songs im Delta-Lauf (db/komplett-delta-songs.js, routes/jobs/komplett/delta-songs.js).
+// Integration: Songs im Delta-Lauf (db/komplett-delta-songs.js, routes/jobs/komplett/delta/songs.js).
 //
 // Ergänzen darf das Modell, entfernen nur die Textregel: der Titel stand in der früheren
 // Fassung und steht heute nirgends mehr. Im Zweifel bleibt ein Song stehen.
@@ -67,7 +67,7 @@ async function lauf(vorher, nachher, raw, { revision = true, opts, status } = {}
 }
 async function deltaLauf(status = 'done') {
   const shared = require('../../routes/jobs/shared');
-  const { runKomplettDeltaJob } = require('../../routes/jobs/komplett/job-delta');
+  const { runKomplettDeltaJob } = require('../../routes/jobs/komplett/delta/job');
   const jobId = shared.createJob('komplett-delta', B, U, 'job.label.komplettDelta');
   shared.enqueueJob(jobId, () => runKomplettDeltaJob(jobId, B, 'Buch', U, {}));
   const job = await waitForJob(shared, jobId);

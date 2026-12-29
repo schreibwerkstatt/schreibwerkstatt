@@ -43,7 +43,7 @@ function _dbId(figId) {
 // `figure_appearances` bewusst nicht mehr selbst — die Kapitel-Auftritte sind hier
 // relevant, weil planFigurenMatch sie als Indizien-Signal fürs Rename-Matching liest.
 function _komplettLauf(figuren) {
-  saveFigurenToDb(BOOK, figuren, USER, idMaps, { reconcile: true, onMissing: 'stale' });
+  saveFigurenToDb(BOOK, figuren, USER, idMaps, { onMissing: 'stale' });
   rebuildFigureAppearances(BOOK, USER, figuren, idMaps);
 }
 
@@ -158,7 +158,7 @@ test('Manual-Edit (matchBy figId): id-stabil, behaltene Figur behält Referenz, 
       kapitel: [{ name: 'Kapitel 1' }], eigenschaften: ['weise'], beziehungen: [] },
     { id: 'fig_2', name: 'Lena Neu', typ: 'randfigur', beruf: 'Bäckerin', geschlecht: 'w',
       kapitel: [{ name: 'Kapitel 1' }], beziehungen: [] },
-  ], USER, null, { reconcile: true, matchBy: 'figId', onMissing: 'delete' });
+  ], USER, null, { matchBy: 'figId', onMissing: 'delete' });
 
   assert.equal(_dbId('fig_1'), paulId, 'Paul behält id über Manual-Save (fig_id-Match)');
   assert.equal(db.prepare('SELECT name FROM figures WHERE id = ?').get(paulId).name, 'Paul Schmidt-Neu', 'Name aktualisiert');
@@ -176,7 +176,7 @@ test('Manual-Edit (matchBy figId): id-stabil, behaltene Figur behält Referenz, 
   saveFigurenToDb(BOOK, [
     { id: 'fig_1', name: 'Paul Schmidt-Neu', typ: 'hauptfigur', beruf: 'Arzt', geschlecht: 'm',
       kapitel: [{ name: 'Kapitel 1' }], beziehungen: [] },
-  ], USER, null, { reconcile: true, matchBy: 'figId', onMissing: 'delete' });
+  ], USER, null, { matchBy: 'figId', onMissing: 'delete' });
 
   assert.equal(_dbId('fig_2'), undefined, 'im Katalog entfernte Figur wird gelöscht (nicht stale)');
   assert.equal(_dbId('fig_1'), paulId, 'Paul weiterhin id-stabil');
@@ -214,7 +214,7 @@ test('Reconcile: Figur nur im ausgefallenen Kapitel bleibt aktiv', () => {
     .run(9002, BOOK, 'Kapitel 2', 1, new Date().toISOString());
   const maps = { chNameToId: { 'Kapitel 1': 9001, 'Kapitel 2': 9002 }, pageNameToIdByChapter: {} };
   const lauf = (figuren, opts = {}) => {
-    saveFigurenToDb(BOOK, figuren, USER, maps, { reconcile: true, onMissing: 'stale', ...opts });
+    saveFigurenToDb(BOOK, figuren, USER, maps, { onMissing: 'stale', ...opts });
     rebuildFigureAppearances(BOOK, USER, figuren, maps);
   };
   const otto = { id: 'fig_1', name: 'Otto Berg', typ: 'nebenfigur', kapitel: [{ name: 'Kapitel 1', haeufigkeit: 2 }], beziehungen: [] };

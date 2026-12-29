@@ -315,6 +315,7 @@ Eine eigenständige, per-Boolean klappbare Sektion nutzt **`Alpine.data('collaps
 **Regeln:**
 - Chevron rotiert via `.history-chevron.open` (90°). CSS in [public/css/components/primitives.css](public/css/components/primitives.css). Nur die Klasse `.open` dreht — **nicht** `.is-open` o.ä.
 - Button-Stil `.collapsible-toggle` (uppercase, kleinere Schrift, `inline-flex`). CSS in [public/css/components/primitives.css](public/css/components/primitives.css).
+- **Plakette im Toggle** steht als direktes Kind hinter dem Label-`<span>`: Anzahl als `.count-badge`, Status/Wert als `.badge.badge--sm` (die normale `.badge` ist grösser als das 11-px-Label). Den Abstand trägt der Gap des Toggles, nie die Karte. Gegated: [badge-single-place.test.mjs](tests/unit/badge-single-place.test.mjs), Geometrie in [collapsible-section-collapse.spec.js](tests/e2e-app/collapsible-section-collapse.spec.js).
 - Kein `<details>`/`<summary>` — nicht stylebar genug, andere optische Sprache.
 - **Nicht** für Listen-/Tree-Row-Chevrons verwenden, die per `selectedXId === item.id` oder einer Per-Item-Map (`chapterOpen[id]`, Tree-`item.open`) gesteuert werden — das ist Single-Select-/Tree-Expansion, kein eigenständiger Boolean-Toggle. Dort bleibt die `.history-chevron`-Rotation, der State aber im Selektionsmodell. Ebenso Sonderfälle mit eigener Persistenz (localStorage) oder State, der in eine Berechnung einfliesst.
 - **Toggle-Button NICHT lokal auf `display: flex; width: 100%` umstellen.** Hat in der Vergangenheit horizontalen Wackel-Shift beim Öffnen verursacht (PDF-Export-Karte). Block-Stapelung kommt vom `.collapsible-wrap`-Container, nicht vom Button selbst.
@@ -658,6 +659,8 @@ mit `myCardOptions() { return this.cardData.map(...); }` am Karten-Scope.
 ### Zähler-Plakette (`.count-badge`)
 
 Eine Anzahl neben einem Label — im Knopf, im Reiter (`.count-badge.tabs-btn-count`), am Board-Spaltenkopf, im Menüeintrag, am zugeklappten Toggle — ist **immer** `.count-badge` (Tag-Fläche, halbfett, `tabular-nums`, `min-width`). Auf `button.primary` leitet sie die Deckung aus `--color-on-primary` ab. **Outline** (`.count-badge--outline`, Farbe über `--count-accent`/`--count-accent-text`) für Marker, die keine weitere Kennzahl sein sollen (Ideen/Recherche je Abschnitt im Baum). Feature-Klassen daneben sind nur Hook (Layout, Test-Selektor).
+
+**Ausrichtung:** mittig zum Text, 6 px dahinter; im Menüeintrag und im Board-Spaltenkopf rechts. Knopf und Reiter mit `.count-badge` werden dadurch von selbst Flex mit Gap ([buttons-badges.css](public/css/components/buttons-badges.css)); eigene Ränder oder Zeilenhöhen an der Plakette sind unnötig. Die Höhe ist ganzzahlig (16 px), weil der Browser sonst die Grundlinie rundet und die Ziffer 1 px zu hoch sitzt. Gegated: [collapsible-section-collapse.spec.js](tests/e2e-app/collapsible-section-collapse.spec.js).
 
 ### Stufen-Plakette (`.stage-badge`)
 
@@ -2814,6 +2817,7 @@ menuOpenIdee() { return this.ideen.find(i => i.id === this.actionMenuTarget) || 
 - **Kein Rechtsklick ohne Long-Press** — Touch-Geräte haben keinen Rechtsklick. Ausnahme: der Rechtsklick im Notebook-/Focus-Editor (`_onEditContextMenu`), der Rechtschreib-/Synonym-Vorschläge zum markierten Text zeigt, kein Element-Menü.
 - **Wann nicht:** selten genutzte Aktionen ohne räumlichen Kontext → Command-Palette; Bulk-Operationen → [Auswahl-Leiste](#auswahl-leiste-selection-bar); **Wählen statt Auslösen** → [Picker-Popover](#picker-popover-picker-popover).
 - **Content-Popover-Ausnahme:** ein Popover, das reichen Inhalt statt Aktionen listet (mehrzeilige Zeilen mit Titel + Metadaten/Snippet), darf die `.context-menu`-Hülle mit eigener Zeilenklasse und eigener Positionierung nutzen. Einziger Konsument: Plot-Fundstellen-Popover ([plot-anchor-popover.html](public/partials/plot-anchor-popover.html), `openBeatOccPopover` in [plot/ai.js](public/js/book/plot/ai.js)).
+- **Menü an der Textmarkierung:** erscheint von selbst, solange Text markiert ist, und hat keinen Auslöser. Es nutzt die `.context-menu`-Optik ohne `actionMenuPanel()`, weil beide Mechaniken den Fokus auf den ersten Eintrag setzen und blosses Markieren ihn nicht wegnehmen darf; dazu `@mousedown.prevent`, damit die Markierung beim Klick stehen bleibt. Einziger Konsument: markierter Chat-Text → Idee ([chat-idee-selection.html](public/partials/chat-idee-selection.html)).
 - Gegated: [action-menu-single-place.test.mjs](tests/unit/action-menu-single-place.test.mjs) — jedes `.context-menu` bindet `menu()` oder `actionMenuPanel()`, jeder ⋯-Knopf hängt an einem der beiden, jedes `@contextmenu` hat `x-long-press`, keine eigene Outside-Click-Mechanik daneben. Verhalten in der echten App: [tests/e2e-app/action-menu.spec.js](tests/e2e-app/action-menu.spec.js).
 
 ---

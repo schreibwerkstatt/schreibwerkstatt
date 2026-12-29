@@ -6,7 +6,7 @@
 // Gegen die echte App (wie notebook-msg-thread.spec.js): Undo-Kern, Paste-
 // Pipeline und Zeilenleiste hängen an der gebooteten Karte.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { enterNotebookEdit } = require('./_helpers/notebook');
 
 // Seed + Auswahl vom Anfang der Zeile `from` bis zum Ende der Zeile `to`

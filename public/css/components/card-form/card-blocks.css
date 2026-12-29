@@ -75,6 +75,15 @@
   line-height: var(--lh-tight);
   color: var(--color-muted);
 }
+/* Titel mit Zaehler, im Titel selbst oder daneben in der Kopfzeile: gleiche
+   Zeilenhoehe wie `.count-badge`, sonst sitzt der Titel 1px hoeher als die Zahl. */
+.card-section-title:has(> .count-badge),
+.card-section-head:has(> .count-badge) > .card-section-title { line-height: 16px; }
+.card-section-title:has(> .count-badge) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+}
 /* In einer `.card-section-head` traegt die Kopfzeile den Abstand — das gilt
    fuer JEDE Ueberschrift darin, nicht nur die Caps-Zeile. Ohne diese Regel
    brauchte jede Karte, die eine `.section-heading` (Serif-Zwischentitel) in

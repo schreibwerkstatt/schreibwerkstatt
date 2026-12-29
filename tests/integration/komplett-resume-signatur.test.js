@@ -13,7 +13,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { bootstrap, waitForJob } = require('./_helpers/setup');
-const { buildBookPagesSig } = require('../../routes/jobs/komplett/utils');
+const { buildBookPagesSig } = require('../../routes/jobs/komplett/buch-signatur');
 
 const EMAIL = 'tester@test.dev';
 let ctx;

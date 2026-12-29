@@ -1,7 +1,7 @@
 'use strict';
 // lib/name-normalize.js: Anrede-Geschlecht und Namenszusatz. Beide speisen den
 // Figuren-Abgleich der Komplettanalyse — `salutationGender` das Geschlechts-Gate
-// im Token-Fallback (routes/jobs/komplett/utils.js#buildFigNameLookup,
+// im Token-Fallback (routes/jobs/komplett/namen.js#buildFigNameLookup,
 // docs/komplett.md «Token-Fallback zählt Anrede und Titel nicht als Token; trägt
 // der Name eine Anrede, bindet er nur an eine Figur mit belegt passendem
 // Geschlecht») und den Anrede-Widerspruch (lib/entity-match.js#figureEvidence);

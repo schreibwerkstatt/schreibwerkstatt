@@ -15,7 +15,7 @@
 //
 // Ablauf pro Gattung (`matchHintFor`), immer in dieser Reihenfolge:
 //   0. Katalog-Anker (katalog-anker.js): was die Extraktion selbst zugeordnet hat, ist entschieden
-//   1. `plan*Match` (NUR LESEND, aus db/ bzw. remap.js) → { matchOf, unsure }
+//   1. `plan*Match` (NUR LESEND, aus db/ bzw. szenen-save.js) → { matchOf, unsure }
 //   2. `judgeEntityPairs` beurteilt `unsure` → Hint-Map der bestätigten Paare
 //   3. `save*` mit `opts.matchHint` — die Schreibfunktion plant erneut, diesmal mit Hint
 // Schritt 3 plant absichtlich neu statt den Plan aus Schritt 1 zu übernehmen: der Plan

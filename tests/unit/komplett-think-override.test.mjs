@@ -1,6 +1,6 @@
 // Komplettanalyse ohne Thinking (openai-compat): die Komplett-Familie ist auf die
 // Modellstufe «max» vorbelegt, deren Thinking-Schalter `ai.openai-compat.think.tier.max`
-// per Default «off» ist. _komplettAiOverrides (routes/jobs/komplett/job-shared.js) bindet
+// per Default «off» ist. _komplettAiOverrides (routes/jobs/komplett/ai-overrides.js) bindet
 // die Stufe als Job-Bag; lib/ai/config.js#openaiCompatThink liest den Bag vor
 // Profil/Instanz. Chats und Lektorat laufen auf «stark» ohne Bag und denken weiter nach
 // der globalen Einstellung. Die Extraktions-Cache-Version trägt den Schalter, sonst
@@ -30,7 +30,7 @@ function _bootstrap() {
   return {
     appSettings,
     logCtx: require_('../../lib/log-context'),
-    shared: require_('../../routes/jobs/komplett/job-shared'),
+    shared: require_('../../routes/jobs/komplett/ai-overrides'),
     config: require_('../../lib/ai/config'),
     sig: require_('../../routes/jobs/komplett/signatures'),
     teardown: () => { try { rmSync(dir, { recursive: true, force: true }); } catch {} },

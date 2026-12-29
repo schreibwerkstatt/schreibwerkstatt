@@ -2,7 +2,7 @@
 // Recherche-Abgleich: prueft das Manuskript gegen das, was der Autor selbst im
 // Recherche-Board gesammelt hat — Fakten (Widerspruch?) und Zitate (Wortlaut
 // abweichend?). Nicht gegen die Wirklichkeit: das macht der Weltfakten-
-// Faktencheck (routes/jobs/komplett/job-faktencheck.js, Web-Suche). Darum
+// Faktencheck (routes/jobs/komplett/pruefung/job-faktencheck.js, Web-Suche). Darum
 // provider-neutral und ohne Web.
 //
 // Ablauf: Kandidaten (fact/quote, nicht archiviert, nicht verworfen) → je

@@ -7,7 +7,9 @@ const { answerOrtRefMap, resolveOrtTeilVon } = require('../szenen-ort-refs');
 const searchIndex = require('../../../../lib/search');
 const { refreshCatalogMentions } = require('../../../../lib/catalog-mentions');
 const { updateJob, i18nErrText } = require('../../shared');
-const { _remapFigNames, consolidationFitsCap, skippedChapterIds, warnDegraded } = require('../utils');
+const { _remapFigNames } = require('../namen');
+const { consolidationFitsCap } = require('../output-budget');
+const { skippedChapterIds, warnDegraded } = require('../ausfall');
 const { komplettMaxTokens } = require('./tokens');
 const { getContextConfigFor } = require('../../../../lib/ai');
 const { COST_LABEL, costTier } = require('../cost-labels');
@@ -44,9 +46,9 @@ function _kollabiert(bestand, neu) {
  *  Single-Pass-Optimierung analog zu Phase 2: Wenn Phase 1 im Single-Pass-Modus lief,
  *  sind die Orte bereits holistisch extrahiert – ein Konsolidierungs-Call fügt nichts
  *  hinzu und kostet ~15K Tokens. Die Figuren-Referenzen der Orte kommen als Klarnamen
- *  (figuren_namen) und werden nach P2 via figNameToId/figNameToIdLower (exakt + lowercase-
- *  Fallback) zu kanonischen fig_ids aufgelöst – nicht auflösbare Namen werden verworfen. */
-async function runPhase3(ctx, chapterOrte, figurenKompakt, isSinglePass, figNameToId, figNameToIdLower, opts = {}) {
+ *  (figuren_namen) und werden nach P2 über die Namens-Karte `figNamen` zu
+ *  kanonischen fig_ids aufgelöst – nicht auflösbare Namen werden verworfen. */
+async function runPhase3(ctx, chapterOrte, figurenKompakt, isSinglePass, figNamen, opts = {}) {
   // bookName/effectiveProvider bewusst nicht hier: Prompt-Bau und Output-Cap liegen in
   // _orteKonsolPrompt, das sie selbst aus ctx zieht.
   const { jobId, bookIdInt, email, call, tok, log, prompts, sys, idMaps } = ctx;
@@ -83,10 +85,10 @@ async function runPhase3(ctx, chapterOrte, figurenKompakt, isSinglePass, figName
       // Single-Pass-Completeness-Gap (runPhase1) kann ort_1… doppelt erzeugen, wenn der
       // Erst-Pass id-lose Orte lieferte → Kollision im konkatenierten Array →
       // UNIQUE(book_id, loc_id, user_email) in saveOrteToDb. Das Handle ist frei wählbar
-      // (ortNameToId wird daraus gebaut; downstream zählt die DB-id). Orte haben — anders
+      // (ortNamen wird daraus gebaut; downstream zählt die DB-id). Orte haben — anders
       // als Figuren — kein ensureUniqueLocIds-Netz, darum hier deterministisch durchnummerieren.
       id: 'ort_' + (i + 1),
-      figuren: _remapFigNames(o.figuren_namen, figNameToId, figNameToIdLower),
+      figuren: _remapFigNames(o.figuren_namen, figNamen),
     }));
     const mergedN = raw.length - deduped.length;
     log.info(`Phase 3 übersprungen (Single-Pass, ${orte.length} Orte aus P1 übernommen`
@@ -139,14 +141,14 @@ async function runPhase3(ctx, chapterOrte, figurenKompakt, isSinglePass, figName
         log.warn('Orte-Konsolidierung lieferte kein orte-Array – Fallback auf kapitel-extrahierte Orte.');
         warnDegraded(ctx, 'job.warn.orteKonsolidierungDegraded');
       }
-      orte = buildFallbackOrte(chapterOrte, figNameToId, figNameToIdLower);
+      orte = buildFallbackOrte(chapterOrte, figNamen);
       updateJob(jobId, { progress: PHASE_END.orteConsolidate });
     } else {
       // teil_von zeigt auf die ids dieser Antwort; die werden unten neu vergeben.
       resolveOrtTeilVon(orteResultRaw.orte, answerOrtRefMap(orteResultRaw.orte));
       // Was das Modell weggelassen hat, kommt aus den Kapitel-Orten zurück — sonst
       // markierte der Abgleich den Bestandsort als «nicht mehr im Text».
-      const res = restoreOmittedOrte(orteResultRaw.orte, chapterOrte, figNameToId, figNameToIdLower);
+      const res = restoreOmittedOrte(orteResultRaw.orte, chapterOrte, figNamen);
       quellOf = res.quellOf;
       if (res.restored.length) {
         log.info(`Orte-Konsolidierung: ${res.restored.length} von der KI weggelassene Ort(e) aus den Kapiteln übernommen: `
@@ -165,7 +167,7 @@ async function runPhase3(ctx, chapterOrte, figurenKompakt, isSinglePass, figName
     orte = deduped.map((o, i) => ({
       ...o,
       id: 'ort_' + (i + 1),
-      figuren: _remapFigNames(o.figuren_namen, figNameToId, figNameToIdLower),
+      figuren: _remapFigNames(o.figuren_namen, figNamen),
     }));
     const srcAliases = ortAliasesFromSources(orte, chapterOrte, quellOf, dedupAliases);
     aliasesByIdx = orte.map((_, i) => [...new Set([...(dedupAliases?.[i] || []), ...(srcAliases[i] || [])])]);
@@ -201,25 +203,23 @@ async function runPhase3(ctx, chapterOrte, figurenKompakt, isSinglePass, figName
     plan: (hint) => planOrteMatch(bookIdInt, orte, email, idMaps.chNameToId, hint),
   });
   saveOrteToDb(bookIdInt, orte, email, idMaps.chNameToId, idMaps.pageNameToIdByChapter,
-    { preserveExistingCoords: true, matchBy: 'name', onMissing: 'stale',
-      keepChapterIds: skippedChapterIds(ctx),
-      matchHint });
+    { keepChapterIds: skippedChapterIds(ctx), matchHint });
   log.info(`${orte.length} Schauplätze gespeichert.`);
   await _refreshMentions(ctx);
 
-  const { ortNameToId, ortNameToIdLower } = buildOrtNameLookup(orte, aliasesByIdx);
-  _saveHierarchie(ctx, orte, ortNameToId, ortNameToIdLower);
-  return { orte, ortNameToId, ortNameToIdLower };
+  const ortNamen = buildOrtNameLookup(orte, aliasesByIdx);
+  _saveHierarchie(ctx, orte, ortNamen);
+  return { orte, ortNamen };
 }
 
 /** Elternorte aus `teil_von_name` (über Namen und Varianten aufgelöst) speichern — als
  *  Analysewert immer, als Elternort nur, wo der Autor die Hierarchie nicht selbst
  *  entschieden hat (db/location-parents.js). Non-fatal: ein Fehler kostet nur die Hierarchie. */
-function _saveHierarchie(ctx, orte, ortNameToId, ortNameToIdLower) {
+function _saveHierarchie(ctx, orte, ortNamen) {
   const { bookIdInt, email, log } = ctx;
   const pairs = orte.map(o => {
     const n = o.teil_von_name;
-    const parentLocId = n ? (ortNameToId[n] || ortNameToIdLower[String(n).toLowerCase()] || null) : null;
+    const parentLocId = n ? ortNamen.finde(String(n)) : null;
     return { locId: o.id, parentLocId: parentLocId === o.id ? null : parentLocId };
   });
   const offen = orte.filter((o, i) => o.teil_von_name && !pairs[i].parentLocId).length;
@@ -233,9 +233,9 @@ function _saveHierarchie(ctx, orte, ortNameToId, ortNameToIdLower) {
 }
 
 /** Phase 3 Songs: Musikbibliothek konsolidieren analog zu Orten.
- *  Single-Pass: Songs aus Pass B übernehmen (figuren_namen → fig_id via figNameToId aufgelöst).
+ *  Single-Pass: Songs aus Pass B übernehmen (figuren_namen → fig_id via figNamen aufgelöst).
  *  Multi-Pass: KI-Call konsolidiert dedupliziert (Titel+Interpret) über alle Kapitel. */
-async function runPhase3Songs(ctx, chapterSongs, figurenKompakt, isSinglePass, figNameToId, figNameToIdLower) {
+async function runPhase3Songs(ctx, chapterSongs, figurenKompakt, isSinglePass, figNamen) {
   const { jobId, bookIdInt, bookName, email, call, tok, log, prompts, sys, idMaps, effectiveProvider } = ctx;
 
   // Platzhalter («(Reggae-Musik)», ohne Interpret) vor Dedup und Konsolidierung verwerfen.
@@ -251,7 +251,7 @@ async function runPhase3Songs(ctx, chapterSongs, figurenKompakt, isSinglePass, f
   if (isSinglePass) {
     updateJob(jobId, { progress: PHASE_END.songsConsolidate, statusText: 'job.phase.consolidatingSongs' });
     const raw = chapterSongs[0]?.songs || [];
-    songs = dedupeSongsWithinRun(_withFiguren(raw, figNameToId, figNameToIdLower));
+    songs = dedupeSongsWithinRun(_withFiguren(raw, figNamen));
     log.info(`Phase 3 Songs übersprungen (Single-Pass, ${songs.length} Songs aus P1 übernommen).`);
   } else {
     updateJob(jobId, { statusText: 'job.phase.consolidatingSongs' });
@@ -296,18 +296,18 @@ async function runPhase3Songs(ctx, chapterSongs, figurenKompakt, isSinglePass, f
         // Die id der KI wird verworfen: doppelt oder fehlend liefe sie in
         // UNIQUE(book_id, song_uid, user_email) und braeche die Transaktion.
         // Weggelassene Kapitel-Songs zurückholen, bevor saveSongsToDb sie samt Deep-Links löscht.
-        const restored = restoreOmittedSongs(songsResultRaw.songs, chapterSongs, figNameToId, figNameToIdLower);
+        const restored = restoreOmittedSongs(songsResultRaw.songs, chapterSongs, figNamen);
         if (restored.length) {
           log.info(`Songs-Konsolidierung: ${restored.length} von der KI weggelassene Song(s) aus den Kapiteln übernommen: `
             + `${restored.slice(0, 5).map(x => `«${x.titel}»`).join(', ')}${restored.length > 5 ? ', …' : ''}.`);
         }
-        songs = dedupeSongsWithinRun([..._withFiguren(songsResultRaw.songs, figNameToId, figNameToIdLower), ...restored]);
+        songs = dedupeSongsWithinRun([..._withFiguren(songsResultRaw.songs, figNamen), ...restored]);
       } else {
         if (songsResultRaw !== null) {
           log.warn('Songs-Konsolidierung lieferte kein songs-Array – Fallback auf kapitel-extrahierte Songs.');
           warnDegraded(ctx, 'job.warn.songsKonsolidierungDegraded');
         }
-        songs = buildFallbackSongs(chapterSongs, figNameToId, figNameToIdLower);
+        songs = buildFallbackSongs(chapterSongs, figNamen);
       }
       updateJob(jobId, { progress: PHASE_END.songsConsolidate });
     }

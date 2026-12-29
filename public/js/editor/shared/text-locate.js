@@ -20,8 +20,9 @@
 import { foldQuotes, normalizeMatchText, BINDS_LEFT, BINDS_RIGHT, BLOCK_TAG } from '../../utils/text-match.js';
 import { collectTextNodes } from './text-find.js';
 
-/** Index über alle Text-Nodes unter `container`: gefalteter Klartext mit
- *  kollabiertem Whitespace und je Zeichen die Herkunft (Node + Offset). */
+/** Index über alle Text-Nodes unter `container`: gefalteter Klartext (`text`) mit
+ *  kollabiertem Whitespace und je Zeichen die Herkunft (Node + Offset). `raw` ist
+ *  derselbe Text ungefaltet, mit denselben Offsets. */
 export function buildLocateIndex(container) {
   const chars = [];
   const pos = [];
@@ -42,7 +43,8 @@ export function buildLocateIndex(container) {
       if (!first) prevNode = node;
     }
   }
-  return { text: foldQuotes(chars.join('')), pos };
+  const raw = chars.join('');
+  return { text: foldQuotes(raw), raw, pos };
 }
 
 const _isBlockEl = (el) => BLOCK_TAG.test('<' + el.localName + '>');

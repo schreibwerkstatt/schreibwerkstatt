@@ -58,3 +58,14 @@ test('shiftAnchorsByEdits: nur Ersetzungen vor dem Anker zählen', () => {
 test('correctionDelta rechnet in der Normalform', () => {
   assert.equal(correctionDelta(f('das  er', 'dass er')), 1);
 });
+
+test('Korrektur ändert nur Strich oder Anführungszeichen: Strg+Z erkannt', () => {
+  const dash = { f: f('Olten - Aarau', 'Olten – Aarau'), at: 4 };
+  assert.equal(anchorState('Von Olten – Aarau aus', dash), 'applied');
+  assert.equal(anchorState('Von Olten - Aarau aus', dash), 'undone');
+  assert.equal(anchorState('Von Olten bis Aarau aus', dash), 'lost');
+  const quote = { f: f('"Ja"', '«Ja»'), at: 0 };
+  assert.equal(anchorState('«Ja» sagte', quote), 'applied');
+  assert.equal(anchorState('"Ja" sagte', quote), 'undone');
+  assert.equal(anchorState('„Ja“ sagte', quote), 'applied', 'auf den Buch-Stil gezogen');
+});

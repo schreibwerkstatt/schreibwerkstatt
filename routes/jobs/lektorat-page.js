@@ -11,6 +11,7 @@ const {
   getPageMotifs, listWorldFacts,
   loadLektoratCache, saveLektoratCache,
 } = require('../../db/schema');
+const { listFigureVoices } = require('../../db/figures');
 const { selectPageWorldFacts } = require('../../lib/lektorat-weltfakten');
 const { getPrompts, getBookPrompts, htmlToTextForPrompt, contentHttpError, loadOrderedBookContents, sigHash: _sigHash } = require('./shared');
 const contentStore = require('../../lib/content-store');
@@ -23,6 +24,7 @@ const { loadHandlungsverlauf } = require('../../lib/handlungsverlauf');
 const { finalizeFehler, validateLektoratFehler, effectiveStylisticCap, _runSig, STYLISTIC_TYPEN } = require('./lektorat-filter');
 const { dropSettledStyle } = require('../../lib/lektorat-style-guard');
 const { markEchoes } = require('../../lib/lektorat-echo');
+const { dropDashFindings } = require('../../lib/lektorat-dashes');
 const { styleIndexContext } = require('../../lib/page-style-index');
 const userDictionary = require('../../db/user-dictionary');
 const { MAX_PROMPT_WORDS, dictionaryWordsOnPage, dropDictionaryFindings } = require('./lektorat-dictionary');
@@ -137,6 +139,7 @@ async function prepareLektoratRun(bookId, userEmail, logger) {
     echoCtx: bookId ? styleIndexContext(bookId) : null,
     // Welt-Fakten-Index (lazy, einmal je Lauf): Grundlage der Typen «weltfakt»/«soziolekt».
     _worldFacts: null,
+    _figureVoices: null,   // Sprechweise der Figuren (lazy, wie _worldFacts)
   };
 }
 
@@ -145,11 +148,15 @@ async function prepareLektoratRun(bookId, userEmail, logger) {
 function _pageWorldFacts(run, pd, text, pageId, pages) {
   if (run.local || !run.bookId) return { welt: [], soziolekte: [] };
   if (!run._worldFacts) run._worldFacts = listWorldFacts(run.bookId, run.userEmail, { withChapterIds: true, withManual: true });
+  if (!run._figureVoices) run._figureVoices = listFigureVoices(run.bookId, run.userEmail);
   const out = selectPageWorldFacts({
-    facts: run._worldFacts, chapterId: pd.chapter_id, text, pageName: pd.name, pageId, pages,
+    facts: run._worldFacts, figuren: run._figureVoices, chapterId: pd.chapter_id, text, pageName: pd.name, pageId, pages,
   });
   if (out.welt.length) {
     run.logger?.info(`Welt-Fakten: ${out.welt.length} geprüft, ${out.welt.filter(f => f.veraltet).length} mit älterem Stand (Seite #${pageId}).`);
+  }
+  if (out.soziolekte.length) {
+    run.logger?.info(`Sprechweise: ${out.soziolekte.length} Figuren als Prüfgrundlage (Seite #${pageId}).`);
   }
   return out;
 }
@@ -229,21 +236,23 @@ function dropUnlocatable(fehler, text, countInText) {
 // Stil-Schutz (dropSettledStyle), Nachbar-Backstop, Dedup und Stil-Obergrenze (finalizeFehler), Wörterbuch-Backstop,
 // Regelbefunde zur direkten Rede, nicht auffindbare verwerfen, mehrdeutige verankern
 // oder markieren, Doppelungen durch Stil-Vorschläge kennzeichnen (markEchoes).
-// Liefert { fehler, dropped, anchored, settled } (settled = vom Stil-Schutz zurückgehalten; dropped = verworfen, weil `original` nicht im Text
+// Liefert { fehler, dropped, anchored, settled, striche } (striche = reine Gedankenstrich-Befunde, lib/lektorat-dashes.js; settled = vom Stil-Schutz zurückgehalten; dropped = verworfen, weil `original` nicht im Text
 // steht; anchored = mehrdeutige über die Stück-Position verankert).
 function postProcessFehler(fehler, {
   text, locale, validTypen, neighbour, local = false, provider = 'claude',
   woerterbuch = [], regelBefunde = [], countInText,
-  prevRuns = [], stilprofil = '', normText = null, echoCtx = null,
+  prevRuns = [], stilprofil = '', normText = null, echoCtx = null, language = null, region = null,
 }) {
   // Nicht auffindbare zuerst verwerfen: die Stil-Obergrenze in finalizeFehler
   // soll ihre Plätze an Befunde vergeben, die der User auch sehen kann.
   const vorab = dropUnlocatable(
     validateLektoratFehler(ohneRegelBefunde(fehler), locale, validTypen), text, countInText);
+  // Reine Gedankenstrich-Befunde: die setzt das Übernehmen selbst (lib/lektorat-dashes.js).
+  const striche = dropDashFindings(vorab.fehler, { text, language, region });
   // Ebenfalls vor der Obergrenze: erledigte Stil-Stellen sollen keinen Platz belegen.
   const offen = normText
-    ? dropSettledStyle(vorab.fehler, { prevRuns, stilprofil, text, countInText, norm: normText, isStyle: (t) => STYLISTIC_TYPEN.has(t) })
-    : { fehler: vorab.fehler, dropped: [] };
+    ? dropSettledStyle(striche.fehler, { prevRuns, stilprofil, text, countInText, norm: normText, isStyle: (t) => STYLISTIC_TYPEN.has(t) })
+    : { fehler: striche.fehler, dropped: [] };
   const located = dropUnlocatable(
     mergeRegelBefunde(
       dropDictionaryFindings(finalizeFehler(offen.fehler, locale, validTypen, neighbour, { local, provider }), woerterbuch),
@@ -260,7 +269,7 @@ function postProcessFehler(fehler, {
       language: echoCtx?.language, names: echoCtx?.extraStopwords,
     })
     : markiert;
-  return { fehler: mitEcho, dropped: vorab.dropped + located.dropped, anchored, settled: offen.dropped };
+  return { fehler: mitEcho, dropped: vorab.dropped + located.dropped, anchored, settled: offen.dropped, striche: striche.dropped };
 }
 
 // Erlaubte Fehlertypen. SSoT ist das Buchtyp-Profil in
@@ -405,15 +414,18 @@ async function checkOnePage(run, {
   let settled = [];
   let unlocatable = 0;
   let anchored = 0;
+  let striche = 0;
   const finalize = (fehler) => {
     const out = postProcessFehler(fehler, {
       text, locale, validTypen, neighbour, local, provider: run.effectiveProvider,
       woerterbuch, regelBefunde, countInText,
       prevRuns, stilprofil: bookSettings?.stilprofil || '', normText: normalizeMatchText, echoCtx: run.echoCtx,
+      language: bookSettings?.language, region: bookSettings?.region,
     });
     settled = out.settled;
     unlocatable = out.dropped;
     anchored = out.anchored;
+    striche = out.striche;
     return out.fehler;
   };
   const cached = ctxSig ? loadLektoratCache(bookId, userEmail, pageId, ctxSig, run.effectiveProvider) : null;
@@ -458,6 +470,7 @@ async function checkOnePage(run, {
 
   const fehler = result.fehler || [];
   if (unlocatable) run.logger?.info(`${unlocatable} Befund(e) ohne Fundstelle im Text verworfen (Seite #${pageId}).`);
+  if (striche) run.logger?.info(`${striche} Gedankenstrich-Befund(e) ausgelassen, das Übernehmen setzt sie selbst (Seite #${pageId}).`);
   if (settled.length) run.logger?.info(`Stil-Schutz: ${settled.length} Stil-Befund(e) an entschiedenen Stellen zurückgehalten (Seite #${pageId}; ${settled.map(f => f.typ).join(', ')}).`);
   if (anchored) run.logger?.info(`${anchored} mehrdeutige Fundstelle(n) über die Stück-Position verankert (Seite #${pageId}).`);
   const echos = fehler.filter(f => f.echo);

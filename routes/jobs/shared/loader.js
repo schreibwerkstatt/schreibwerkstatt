@@ -155,7 +155,7 @@ function idMapsFromContents({ chNameToId, pages }) {
 }
 
 // `textOpts` geht an ./book-text-format.js#pageTextForAi (Text mit Absätzen) — `{ msgRows, langCode }` setzt nur die
-// Komplettanalyse (komplett/utils.js#komplettTextOpts, auch im Delta-Vergleich).
+// Komplettanalyse (komplett/book-text.js#komplettTextOpts, auch im Delta-Vergleich).
 // `keepHtml: true` reicht zusaetzlich das Seiten-HTML durch (Alters-Analyse: sie
 // liest Nachrichtenverlaeufe zeilenweise aus dem Markup, figur-alter.js).
 async function loadPageContents(pages, chMap, minLength, onBatch, signal = null, { keepHtml = false, ...textOpts } = {}) {

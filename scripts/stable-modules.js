@@ -7,7 +7,8 @@
 // dieselbe Verhaltensaenderung wie ein geaenderter Filter. Tests eines Moduls
 // sind (a) die Testdateien mit dem Modulnamen, (b) jede Testdatei, die die
 // Moduldoku verlinkt (was die Doku als «gegated» nennt, laeuft in der
-// Sonderpruefung mit), (c) explizite Zusaetze.
+// Sonderpruefung mit), (c) jede Testdatei, die eine Datei aus `testLoads` laedt oder
+// liest, gleich wie sie heisst, (d) explizite Zusaetze.
 
 const { execFileSync } = require('node:child_process');
 const crypto = require('node:crypto');
@@ -63,6 +64,7 @@ const MODULES = {
       'db/world-fact-write.js',
     ],
     testName: /komplett|kontinuitaet|erzaehlprofil|entity-match|figuren-/i,
+    testLoads: 'routes/jobs/komplett/',
     testExplicit: [],
     appEngines: 'chromium',
   },
@@ -188,6 +190,11 @@ function listModuleFiles(name) {
 
   const tests = docLinkedTests(mod);
   for (const f of files) if (TEST_FILE.test(f) && mod.testName.test(path.posix.basename(f))) tests.add(f);
+  if (mod.testLoads) {
+    // Pfad als String (require, import, readFileSync), nicht die Nennung in einem Kommentar.
+    const loads = new RegExp(`['"\`][./]*${mod.testLoads}`);
+    for (const f of files) if (TEST_FILE.test(f) && !tests.has(f) && loads.test(read(f))) tests.add(f);
+  }
   for (const f of mod.testExplicit || []) tests.add(f);
 
   const exist = (f) => fs.existsSync(path.join(ROOT, f));
@@ -229,13 +236,14 @@ function writeStamp(name, fp) {
   fs.writeFileSync(stampFile(name), JSON.stringify({ fingerprint: fp, at: new Date().toISOString() }) + '\n');
 }
 
-// Fingerabdruck jedes Moduls vor einem Gesamtlauf (test:ci --stable) …
+// Fingerabdruck jedes Moduls vor einem Gesamtlauf (test:ci --release) …
 const fingerprints = () => Object.fromEntries(Object.keys(MODULES).map((n) => [n, fingerprint(n)]));
 
-/** … und danach: stempelt, was waehrend des Laufs gleich blieb. */
-function stampUnchanged(before) {
+/** … und danach: stempelt von den ganz gefahrenen Modulen, was waehrend des Laufs gleich blieb. */
+function stampUnchanged(before, names = Object.keys(before)) {
   _allFiles = null; // neue Dateien waehrend des Laufs mitsehen
-  for (const [name, fp] of Object.entries(before)) {
+  for (const name of names) {
+    const fp = before[name];
     if (fingerprint(name) === fp) {
       writeStamp(name, fp);
       console.log(`[stable] ${MODULES[name].title}: gestempelt.`);

@@ -128,7 +128,7 @@ function firstMentionChapterResolver(bookId) {
   };
 }
 
-// ── Attribut-Widerspruchs-Detektor (F4, routes/jobs/komplett/attribute-check.js) ──
+// ── Attribut-Widerspruchs-Detektor (F4, routes/jobs/komplett/pruefung/attribute-check.js) ──
 
 /** Tod-Ereignisse der aktiven Figuren eines Buchs mit Figur- und Kapitelname. Nur Ereignisse
  *  MIT Kapitel (inner JOIN) — ohne Kapitel lässt sich kein „später" bestimmen. */

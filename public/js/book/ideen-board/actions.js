@@ -13,7 +13,7 @@ import {
   normalizeIdeeStages,
 } from '../ideen-shared.js';
 import {
-  buildLaneOrder, buildBoard, chapterFilterOptions, statusTotals, boardColumns, IDEE_SORT_KEYS,
+  buildLaneOrder, laneAnchorOptions, buildBoard, chapterFilterOptions, statusTotals, boardColumns, IDEE_SORT_KEYS,
   compareIdeeManual, laneKeyResolver, ideeRevealPatch,
 } from './model.js';
 import { memoMethods } from '../../cards/card-memo.js';
@@ -205,6 +205,7 @@ export const ideenBoardActions = {
   },
 
   resetBoard() {
+    this.resetChatProposals();
     this.ideen = [];
     this.rewrittenIds = [];
     this.onlyStale = false;
@@ -361,26 +362,8 @@ export const ideenBoardActions = {
 
   // Nur echte Anker (Kapitel, Seiten) — die Ziele beim Zuordnen einer Buch-Idee.
   anchorLaneOptions() {
-    // Erst alle Kapitel-Bahnen, dann alle Seiten-Bahnen — INNERHALB jeder Gruppe
-    // bleibt die Buch-Reihenfolge aus `laneOrder`. Die Gruppen muessen
-    // zusammenhaengen: die Combobox setzt ihre Kopfzeile beim Gruppenwechsel,
-    // und in der reinen Buch-Reihenfolge wechselt die Art bei fast jeder Zeile —
-    // dann stuenden „Kapitel" und „Seiten" abwechselnd zwischen den Eintraegen
-    // statt als die zwei Bloecke, die die beiden Labels versprechen.
-    return this._memo('anchorLaneOptions', [this.laneOrder], () => {
-      const t = window.__app.t.bind(window.__app);
-      const opt = (l) => ({
-        value: l.key,
-        label: l.kind === 'chapter' || l.merged ? l.label : `${l.chapterLabel ? l.chapterLabel + ' / ' : ''}${l.label}`,
-        // Einabschnitts-Kapitel stehen als Kapitel — Kapitel und Abschnitt sind dort ein Ort.
-        group: t(l.kind === 'chapter' || l.merged ? 'ideenBoard.groupChapters' : 'ideenBoard.groupPages'),
-      });
-      const lanes = this.laneOrder || [];
-      return [
-        ...lanes.filter(l => l.kind === 'chapter' || l.merged).map(opt),
-        ...lanes.filter(l => l.kind !== 'chapter' && !l.merged).map(opt),
-      ];
-    });
+    return this._memo('anchorLaneOptions', [this.laneOrder],
+      () => laneAnchorOptions(this.laneOrder, window.__app.t.bind(window.__app)));
   },
 
   // Löschen: ideen-methods-shared.js#deleteIdee (geteilt mit der Ideen-Karte).

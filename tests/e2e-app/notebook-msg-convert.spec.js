@@ -8,7 +8,7 @@
 // WARUM DIESE SCHICHT: die Bubble hängt an `selectionchange` und am echten
 // Template (x-show auf `bubbleMsgOk`); ein Fixture-Harness lädt beides nicht.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { EDIT_SEL, enterNotebookEdit, readHtml } = require('./_helpers/notebook');
 
 const BTN_IN = '.edit-bubble-btn--msg >> nth=0';

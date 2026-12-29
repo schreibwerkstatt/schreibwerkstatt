@@ -25,7 +25,7 @@
 
 import { escHtml, countInHtml, replaceInHtmlRich, richSkipReason, parseRichReplacement, clearStatusAfter, stripFocusArtefacts, sendJson } from '../utils.js';
 import { contentRepo } from '../repo/content.js';
-import { loadQuoteStyle } from '../editor/shared/quote-normalize/api.js';
+import { loadTypoStyle } from '../editor/shared/quote-normalize/api.js';
 import { trackChatProposal } from '../features-usage.js';
 
 const REASON_KEYS = {
@@ -118,14 +118,14 @@ export const pageChatApplyMethods = {
       // im Editor der fremden Seite (Server-Pfad pinnt ebenso, s. unten).
       const pageIdAtStart = root.currentPage.id;
       const genAtStart = this._chatGen;
-      // Anführungszeichen wie im Server-Pfad auf den Stil des Buchs ziehen.
-      const quoteStyle = await loadQuoteStyle(root.$store?.nav?.selectedBookId);
+      // Anführungszeichen und Gedankenstriche wie im Server-Pfad auf den Stil des Buchs ziehen.
+      const typoStyle = await loadTypoStyle(root.$store?.nav?.selectedBookId);
       if (root.currentPage?.id !== pageIdAtStart || this._chatGen !== genAtStart) return null;
       if (!root.editMode || root.focusActive) return { mode: 'editor', done: [], failed: items.map(item => ({ item, reason: 'notEditing' })) };
       const done = [];
       const failed = [];
       for (const item of items) {
-        const r = root._applyTextReplacement(item.from, item.to, { quoteStyle });
+        const r = root._applyTextReplacement(item.from, item.to, { typoStyle });
         if (r?.ok) done.push(item); else failed.push({ item, reason: r?.reason || 'notEditing' });
       }
       return { mode: 'editor', done, failed };

@@ -291,11 +291,12 @@ async function loadResearchContext(rc, bookId) {
 }
 
 /**
- * Ideen-Vorschläge aus `final_answer.ideen`. Der Recherche-Chat liest das
- * Manuskript nicht und kennt keine Abschnitts-IDs — Anker ist allein der
+ * Ideen-Vorschläge aus `final_answer.ideen`. Das Schema führt
+ * dort keine Abschnitts-IDs — Anker ist allein der
  * Schreibkontext der Frage (Kontext-Chip): beim Abschnitt dieser selbst bzw. mit
  * `ort: 'kapitel'` dessen Kapitel, beim Kapitel das Kapitel. Vom Modell genannte
- * IDs fallen weg (geraten). Ohne Schreibkontext keine Ideen. Format und Prüfung
+ * IDs fallen weg (geraten). Ohne (gültigen) Schreibkontext hängen sie am Buch: die
+ * Antwort kündigt sie an, still verwerfen hiesse, der Autor sucht sie vergeblich. Format und Prüfung
  * wie in Abschnitts- und Buch-Chat (lib/chat-idee-proposals.js).
  *
  * @param {unknown} raw  final_answer.ideen
@@ -303,15 +304,17 @@ async function loadResearchContext(rc, bookId) {
  * @param {number} bookId
  */
 function researchIdeeProposals(raw, rc, bookId) {
-  if (!Array.isArray(raw) || !rc?.id || (rc.kind !== 'page' && rc.kind !== 'chapter')) return [];
+  if (!Array.isArray(raw)) return [];
+  const kind = rc?.id && (rc.kind === 'page' || rc.kind === 'chapter') ? rc.kind : null;
   const items = raw.map(i => {
     if (!i || typeof i !== 'object') return null;
     const base = { inhalt: i.inhalt, begruendung: i.begruendung };
-    return rc.kind === 'chapter'
+    if (!kind) return base;
+    return kind === 'chapter'
       ? { ...base, chapter_id: rc.id }
       : { ...base, ort: i.ort === 'kapitel' ? 'kapitel' : 'abschnitt' };
   });
-  return normalizeChatIdeeProposals(items, { bookId, defaultPageId: rc.kind === 'page' ? rc.id : null });
+  return normalizeChatIdeeProposals(items, { bookId, defaultPageId: kind === 'page' ? rc.id : null, bookFallback: true });
 }
 
 /**

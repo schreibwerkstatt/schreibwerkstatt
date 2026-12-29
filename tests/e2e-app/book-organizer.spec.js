@@ -12,7 +12,7 @@
 // aber im offenen Buchorganizer als Zeile stehen, weil kein `pages:loaded`
 // feuert und die Karte ihr workTree nie neu snapshotete.
 
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_helpers/warm-app');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard.js');
 const { bootApp, openFold, selectSeededBook } = require('./_helpers/app.js');
 const { openOrganizer, seedChapter, cleanupChapter, cleanupSeedsAfterEach, organizerData } = require('./_helpers/organizer.js');
@@ -52,10 +52,8 @@ test('remote-delete einer Kapitel-Seite aktualisiert die Organizer-Liste', async
   const victim = parseInt(rows[rows.length - 1], 10);
 
   await remoteDelete(page, victim, 'X');
-  await page.waitForTimeout(400);
-
-  const after = await organizerRowIds(page);
-  expect(after.includes(String(victim)), 'Zeile aus Organizer-Liste entfernt').toBe(false);
+  await expect.poll(async () => (await organizerRowIds(page)).includes(String(victim)),
+    'Zeile aus Organizer-Liste entfernt').toBe(false);
   const navHas = await page.evaluate((id) =>
     window.Alpine.store('nav').pages.some((p) => p.id === id), victim);
   expect(navHas, 'Seite aus nav.pages entfernt').toBe(false);
@@ -70,7 +68,7 @@ test('remote-delete einer Solo-Seite aktualisiert die Organizer-Liste', async ({
   // Solo-Seite (ohne Kapitel) lokal im Store nachziehen — sie existiert nur
   // clientseitig, das reicht: der gepruefte Pfad ist rein clientseitig.
   const soloId = await page.evaluate(async (bid) => {
-    const { contentRepo } = await import('/js/repo/content.js');
+    const contentRepo = await window.__testContentRepo();
     const created = await contentRepo.createPage({ book_id: parseInt(bid, 10), name: 'Solo-Remote-Delete', html: '<p>x</p>' });
     await window.__app.loadPages();
     return created.id;
@@ -81,16 +79,14 @@ test('remote-delete einer Solo-Seite aktualisiert die Organizer-Liste', async ({
   expect(rows.includes(String(soloId)), 'Solo-Zeile vorhanden').toBe(true);
 
   await remoteDelete(page, soloId, 'Solo-Remote-Delete');
-  await page.waitForTimeout(400);
-
-  const after = await organizerRowIds(page);
-  expect(after.includes(String(soloId)), 'Solo-Zeile aus Organizer-Liste entfernt').toBe(false);
+  await expect.poll(async () => (await organizerRowIds(page)).includes(String(soloId)),
+    'Solo-Zeile aus Organizer-Liste entfernt').toBe(false);
   guard.assertClean('remote-delete solo-seite');
 
   // Hygiene: die Suite teilt sich eine DB pro Lauf — die Test-Seite serverseitig
   // aufraeumen (der Remote-Delete oben war bewusst nur clientseitig).
   await page.evaluate(async (id) => {
-    const { contentRepo } = await import('/js/repo/content.js');
+    const contentRepo = await window.__testContentRepo();
     await contentRepo.deletePage(id);
   }, soloId);
 });
@@ -107,7 +103,7 @@ test('deletePageById entfernt die Seite aus Sidebar-Store, Organizer und Server'
   const bookId = await selectSeededBook(page);
 
   const victim = await page.evaluate(async (bid) => {
-    const { contentRepo } = await import('/js/repo/content.js');
+    const contentRepo = await window.__testContentRepo();
     const created = await contentRepo.createPage({ book_id: parseInt(bid, 10), name: 'Local-Delete-Ziel', html: '<p>x</p>' });
     await window.__app.loadPages();
     return created.id;
@@ -150,7 +146,7 @@ test('Organizer-deletePage laeuft durch dieselbe Methode', async ({ page }) => {
   const bookId = await selectSeededBook(page);
 
   const victim = await page.evaluate(async (bid) => {
-    const { contentRepo } = await import('/js/repo/content.js');
+    const contentRepo = await window.__testContentRepo();
     const created = await contentRepo.createPage({ book_id: parseInt(bid, 10), name: 'Organizer-Delete-Ziel', html: '<p>x</p>' });
     await window.__app.loadPages();
     return created.id;
@@ -205,7 +201,7 @@ test('Sidebar-Kapitelanlage bei offenem Organizer landet im Workstate und im Ord
   guard.assertClean('sidebar-kapitel im organizer');
 
   await page.evaluate(async (id) => {
-    const { contentRepo } = await import('/js/repo/content.js');
+    const contentRepo = await window.__testContentRepo();
     await contentRepo.deleteChapter(id);
   }, chapterId);
 });
@@ -333,7 +329,7 @@ test('Sub-Kapitel-Anlage spiegelt in-place ohne loadPages', async ({ page }) => 
   expect(ok).toBe(true);
   guard.assertClean('subchapter in place');
   await page.evaluate(async (id) => {
-    const { contentRepo } = await import('/js/repo/content.js');
+    const contentRepo = await window.__testContentRepo();
     await contentRepo.deleteChapter(id);
   }, res.childId);
   await cleanupChapter(page, parent.chapterId);

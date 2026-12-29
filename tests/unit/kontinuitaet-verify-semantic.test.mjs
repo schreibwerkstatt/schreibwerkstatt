@@ -17,7 +17,7 @@ process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test';
 require_('../../db/connection');
 require_('../../db/migrations').runMigrations();
 
-const jobShared = require_('../../routes/jobs/komplett/job-shared');
+const jobShared = require_('../../routes/jobs/komplett/pruefung/kontinuitaet-verify');
 const retrieval = require_('../../lib/semantic-retrieval');
 const appSettings = require_('../../lib/app-settings');
 const { _verifyExcerpt, verifyKontinuitaetProbleme, _semanticExcerpt } = jobShared;

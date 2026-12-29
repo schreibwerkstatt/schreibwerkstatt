@@ -234,10 +234,12 @@ export const THES_WORDS_MAX = 8;
  *  spätere kleinere Gruppe rückt nicht vor (die Reihenfolge ist die Wertung
  *  des Servers). Die erste Gruppe steht immer da, allein zu lang auf
  *  `maxWords` gekürzt. Hält die KI-Sektion ohne Scrollen sichtbar, auch wenn
- *  wenige Gruppen viele Wörter tragen. `hasMore`: etwas ist verborgen. */
+ *  wenige Gruppen viele Wörter tragen. `maxWords` 0 klappt alles ein (Treffer über
+ *  die Grundform: ungebeugt, im Satz meist falsch). `hasMore`: etwas ist verborgen. */
 export function visibleSynonymGroups(groups, maxWords = THES_WORDS_MAX) {
   const all = (Array.isArray(groups) ? groups : []).filter(g => Array.isArray(g) && g.length);
   if (!all.length) return { groups: [], hasMore: false };
+  if (maxWords <= 0) return { groups: [], hasMore: true };
   const [first] = all;
   if (first.length > maxWords) return { groups: [first.slice(0, maxWords)], hasMore: true };
   const shown = [first];

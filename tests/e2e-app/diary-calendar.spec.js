@@ -35,7 +35,7 @@ test.describe('Tagebuch: Sidebar-Kalender', () => {
     await page.waitForFunction((id) => String(window.Alpine.store('nav').selectedBookId) === String(id), bookId);
     await setBuchtyp(page, 'tagebuch');
     await page.evaluate(async (bid) => {
-      const { contentRepo } = await import('/js/repo/content.js');
+      const contentRepo = await window.__testContentRepo();
       const b = parseInt(bid, 10);
       const year = await contentRepo.createChapter({ book_id: b, name: '2020', position: 2020 });
       await contentRepo.createChapter({ book_id: b, name: 'Sommerreise', parent_chapter_id: year.id });

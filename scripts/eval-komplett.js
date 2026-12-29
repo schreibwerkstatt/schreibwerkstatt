@@ -113,7 +113,7 @@ async function run(evalDb, outDir) {
   const { prepareBookText } = require('../routes/jobs/komplett/book-text');
   const { providerClass } = require('../lib/ai');
   const { tierModel } = require('../routes/jobs/shared/model-tier');
-  const { komplettTextOpts } = require('../routes/jobs/komplett/job-shared');
+  const { komplettTextOpts } = require('../routes/jobs/komplett/book-text');
   const { collectMetrics, collectCost } = require('../eval/komplett/metrics');
   const { db } = require('../db/schema');
   const email = book.owner_email || null;

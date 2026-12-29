@@ -13,16 +13,16 @@ const { resolvePageBookIds } = require('../../../lib/content-ownership');
 const { htmlToPlainText } = require('../../../lib/html-text');
 const { normalizeForQuoteMatch, quoteFoundIn } = require('../../../lib/quote-verify');
 const { throwIfAborted } = require('../../../lib/abort.js');
+const { outerQuotes } = require('../../../lib/dialog-quotes');
 const { MAX_FINAL_CITATIONS } = require('./citations');
 
-const QUOTED_RE = /«([^«»]+)»|»([^«»]+)«|„([^„“”]+)[“”]|“([^“”]+)”|"([^"\n]+)"/g;
 // Jeder Abschnitt kostet einen Seiten-Load.
 const MAX_SEARCH_PAGES = 60;
 
 function quotedTexts(antwort) {
   const out = new Set();
-  for (const m of String(antwort || '').matchAll(QUOTED_RE)) {
-    const quote = m.slice(1).find(Boolean).replace(/[*_]{1,3}/g, '').replace(/\s+/g, ' ').trim();
+  for (const q of outerQuotes(antwort)) {
+    const quote = q.replace(/[*_]{1,3}/g, '').replace(/\s+/g, ' ').trim();
     if (quote) out.add(quote);
   }
   return [...out];

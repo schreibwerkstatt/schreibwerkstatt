@@ -14,6 +14,7 @@
 
 const { db } = require('../../../db/schema');
 const { capLogInput } = require('./run-tools');
+const { _openServerToolIds } = require('./helpers');
 const { roundNote, liveTools, serverSearchEntry, applyServerSearchResult, LIVE_MAX_ROUNDS } = require('./tool-view');
 
 const FAILED_ERROR_MAX = 300;
@@ -54,16 +55,42 @@ function makeRunLog({ jobId, updateJob }) {
       return note;
     },
 
-    /** Serverseitige Suche (Anthropic) als Verlaufszeile; die Trefferzahl trägt der Result-Block nach. */
-    serverSearch(block, iter) {
-      const query = String(block.input?.query || '');
-      const entry = serverSearchEntry(query, iter);
-      toolLog.push(entry);
-      if (block.id) serverSearches.set(block.id, entry);
-      return query;
-    },
-    serverSearchResult(block) {
-      applyServerSearchResult(serverSearches.get(block.tool_use_id), block);
+    /**
+     * Serverseitige Suchen (Anthropic) eines Provider-Calls: Verlaufszeilen samt
+     * Trefferzahl, dazu Zahl, Suchbegriffe und Trefferdokumente in `state`
+     * (`webSearches`, `webQueries`, `webResults`). Treffer NICHT dedupen: das Modell
+     * referenziert sie über ihre Position (`(cite index="N-…">` → N-tes Dokument).
+     * Steht eine Suche neben eigenen Werkzeugen, stoppt die API für diese, ohne sie
+     * laufen zu lassen: sie zählt nicht (weder Deckel noch Kosten) und steht in
+     * `state.unrunSearches` (nur dieser Call), damit der Rundenstatus sie meldet. Bei
+     * `pause_turn` läuft sie dagegen im nächsten Call weiter und zählt.
+     */
+    serverWeb(result, state) {
+      const blocks = result.rawContentBlocks || [];
+      const unrun = result.stopReason === 'tool_use' ? _openServerToolIds(blocks) : new Set();
+      state.unrunSearches = [];
+      for (const b of blocks) {
+        if (b.type === 'server_tool_use' && b.name === 'web_search') {
+          const query = String(b.input?.query || '');
+          const entry = serverSearchEntry(query, state.rounds);
+          toolLog.push(entry);
+          if (unrun.has(b.id)) {
+            counters.skipped++;
+            state.unrunSearches.push(query);
+            Object.assign(entry, { ok: false, skipped: true, error: 'chat.toolError.searchNotRun', errorKey: 'chat.toolError.searchNotRun' });
+            continue;
+          }
+          if (b.id) serverSearches.set(b.id, entry);
+          state.webSearches++;
+          state.webQueries.push(query);
+        } else if (b.type === 'web_search_tool_result') {
+          applyServerSearchResult(serverSearches.get(b.tool_use_id), b);
+          // Fehler-Results haben content als Objekt (nicht Array).
+          for (const r of Array.isArray(b.content) ? b.content : []) {
+            if (r?.type === 'web_search_result' && r.url) state.webResults.push({ url: r.url, title: r.title || r.url });
+          }
+        }
+      }
     },
 
     /** Aufruf, den der Loop nicht ausführt (Synthese, final_answer-Runde, verworfene Runde). */

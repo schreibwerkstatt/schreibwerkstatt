@@ -1,6 +1,6 @@
 {
   "name": "schreibwerkstatt",
-  "version": "7.6.9",
+  "version": "7.6.10",
   "description": "Schreibwerkstatt — Schreiben, Lektorat und Buchanalyse mit KI",
   "license": "AGPL-3.0-or-later",
   "main": "server.js",
@@ -25,7 +25,8 @@
     "test:e2e": "playwright test",
     "test:smoke": "node scripts/smoke-parallel.js",
     "test:ci": "node scripts/test-ci.js",
-    "test:release": "TEST_CONCURRENCY=${TEST_CONCURRENCY:-10} node scripts/test-ci.js --stable",
+    "test:release": "TEST_CONCURRENCY=${TEST_CONCURRENCY:-10} node scripts/test-ci.js --release",
+    "ci:wait": "node scripts/ci-wait.js",
     "release:verify": "node scripts/release-verify.js",
     "test:lektorat": "node scripts/test-stable.js lektorat",
     "test:komplett": "node scripts/test-stable.js komplett",

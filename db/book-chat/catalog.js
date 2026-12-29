@@ -98,6 +98,25 @@ function listIdeenWithPlaces(bookId, userEmail, { status = null, offenOnly = fal
   return db.prepare(sql).all(...params);
 }
 
+const _stmtOpenIdeenCounts = db.prepare(`
+    SELECT i.page_id, i.chapter_id, COUNT(*) AS n
+    FROM ideen i
+    WHERE i.book_id = ? AND i.user_email = ? AND ${openStatusSql('i')}
+      AND (i.page_id IS NOT NULL OR i.chapter_id IS NOT NULL)
+    GROUP BY i.page_id, i.chapter_id
+  `);
+
+/** Offene Ideen (offen + in_arbeit) des Users je Anker:
+ *  `{ pages: Map(page_id → n), chapters: Map(chapter_id → n) }`. */
+function countOpenIdeenByAnchor(bookId, userEmail) {
+  const pages = new Map(), chapters = new Map();
+  for (const r of _stmtOpenIdeenCounts.all(bookId, userEmail)) {
+    if (r.page_id != null) pages.set(r.page_id, r.n);
+    else chapters.set(r.chapter_id, r.n);
+  }
+  return { pages, chapters };
+}
+
 // ── Orte ─────────────────────────────────────────────────────────────────────
 
 /** Orte eines Buchs mit Name der Erst-Erwähnungs-Seite, optional nur Orte, die
@@ -328,6 +347,7 @@ module.exports = {
   listPagesWithStats,
   getPageHeader,
   listIdeenWithPlaces,
+  countOpenIdeenByAnchor,
   listLocationsWithFirstPage,
   listLocationChaptersForLocations,
   listLocationFiguresForLocations,

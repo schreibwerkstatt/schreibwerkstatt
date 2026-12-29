@@ -2,7 +2,7 @@
 // Haken neben dem ⋯-Knopf erledigt (Hover-Reveal, gleicher Schreibpfad wie das
 // Menü), und ein Hinweis des Erledigt-Checks steht schon ohne offene Karte an
 // der Plakette des ⋯-Knopfs im Editor-Kopf.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 let created = [];

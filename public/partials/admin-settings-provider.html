@@ -27,7 +27,7 @@
           <button type="button" class="collapsible-toggle" x-bind="trigger">
             <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
             <span x-text="$app.t('admin.settings.claude.effortTitle')"></span>
-            <span class="badge badge-info admin-settings-active-badge" x-show="adminClaudeEffortChangedCount() > 0"
+            <span class="badge badge--sm badge-info admin-settings-active-badge" x-show="adminClaudeEffortChangedCount() > 0"
                   x-text="$app.t('admin.settings.claude.overridesActive', { n: adminClaudeEffortChangedCount() })"></span>
           </button>
           <div x-bind="panel" x-cloak>
@@ -57,7 +57,7 @@
           <button type="button" class="collapsible-toggle" x-bind="trigger">
             <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
             <span x-text="$app.t('admin.settings.claude.advancedTitle')"></span>
-            <span class="badge badge-info admin-settings-active-badge" x-show="adminClaudeOverrideCount() > 0"
+            <span class="badge badge--sm badge-info admin-settings-active-badge" x-show="adminClaudeOverrideCount() > 0"
                   x-text="$app.t('admin.settings.claude.overridesActive', { n: adminClaudeOverrideCount() })"></span>
           </button>
           <div x-bind="panel" x-cloak>

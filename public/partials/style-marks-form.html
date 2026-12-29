@@ -38,5 +38,12 @@
         <p class="card-form-field-note" x-text="$app.t('styleMarks.repWindowHint', smLimits().rep)"></p>
       </div>
     </div>
+    <div class="card-form-row card-form-row--full">
+      <div class="card-form-field">
+        <div x-data="toggleSwitch({ label: () => $app.t('styleMarks.skipDialog') })"
+             x-modelable="value" x-model="sm.skipDialog"></div>
+        <p class="card-form-field-note" x-text="$app.t('styleMarks.skipDialogHint')"></p>
+      </div>
+    </div>
   </div>
 </template>

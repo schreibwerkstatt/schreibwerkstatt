@@ -33,8 +33,8 @@ function stubModule(rel, name, type) {
     },
   };
 }
-stubModule('../../routes/jobs/komplett/job-erzaehlprofil', 'runErzaehlprofilJob', 'erzaehlprofil');
-stubModule('../../routes/jobs/komplett/job-kontinuitaet', 'runKontinuitaetJob', 'kontinuitaet');
+stubModule('../../routes/jobs/komplett/pruefung/job-erzaehlprofil', 'runErzaehlprofilJob', 'erzaehlprofil');
+stubModule('../../routes/jobs/komplett/pruefung/job-kontinuitaet', 'runKontinuitaetJob', 'kontinuitaet');
 const { enqueuePruefJobs } = require('../../routes/jobs/komplett/pruef-jobs');
 
 async function waitFor(pred, ms = 2000) {

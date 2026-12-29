@@ -149,3 +149,14 @@ test('früher abgelehnt als Multimenge: eins übernommen, eins stehen gelassen',
   const out = markPreviouslyRejected([run], [F('fuellwort', 'plötzlich', 'auf einmal')], 'Er kam plötzlich.');
   assert.equal(out[0].abgelehnt, true);
 });
+
+test('Korrektur ändert nur den Strich: gesetzt zählt als behoben, sonst als nicht gemeldet', async () => {
+  const { normalizeMatchText } = await import('../../public/js/utils/text-match.js');
+  const prev = prevRow([F('grammatik', 'Olten - Aarau', 'Olten – Aarau')]);
+  const done = lektoratProgress(prev, [], 'Die Linie Olten – Aarau fuhr.', normalizeMatchText);
+  assert.equal(done.fixed, 1);
+  assert.equal(done.notReported, 0);
+  const still = lektoratProgress(prev, [], 'Die Linie Olten - Aarau fuhr.', normalizeMatchText);
+  assert.equal(still.fixed, 0);
+  assert.equal(still.notReported, 1);
+});

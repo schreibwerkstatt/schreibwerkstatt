@@ -1,5 +1,5 @@
 'use strict';
-// saveKontinuitaetResult (routes/jobs/komplett/remap.js): Form-Härtung der Modell-
+// saveKontinuitaetResult (routes/jobs/komplett/pruefung/kontinuitaet-save.js): Form-Härtung der Modell-
 // Antwort, Selbst-Entwarnung über das Pflichtfeld `entwarnung`, typ-Normalisierung und
 // Beleg-Prüfung mit Kapitelname in Anführungszeichen. Reine DB-Logik, kein AI-Mock.
 
@@ -14,7 +14,7 @@ const log = { info() {}, warn() {} };
 
 before(() => {
   ctx = bootstrap();
-  ({ saveKontinuitaetResult } = require('../../routes/jobs/komplett/remap'));
+  ({ saveKontinuitaetResult } = require('../../routes/jobs/komplett/pruefung/kontinuitaet-save'));
   ctx.dbSeed.setBook({
     books: [{ id: BOOK, name: 'Kontinuitaet-Save' }],
     pages: [{ id: 93101, book_id: BOOK, name: 'Der Angriff' }, { id: 93102, book_id: BOOK, name: 'Heimkehr' }],

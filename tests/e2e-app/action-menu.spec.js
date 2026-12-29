@@ -203,3 +203,22 @@ test('ideen-karte: Menue am rechten Rand steht mit langem Ideentext sofort in vo
   expect([...new Set(seen.widths)]).toHaveLength(1);
   expect(seen.loops).toEqual([]);
 });
+
+test('Menüeintrag und Klapp-Knopf mit Zähler bleiben linksbündig', async ({ page }) => {
+  await bootApp(page);
+  // Echte Klassen im Shell-CSS: der Zähler (auch ausgeblendet) darf nicht zentrieren.
+  const offsets = await page.evaluate(() => {
+    const box = document.createElement('div');
+    box.style.width = '400px';
+    const icon = '<svg class="icon"></svg>';
+    const badge = '<span class="count-badge" style="display:none">3</span>';
+    box.innerHTML = ['', badge].map((b) =>
+      `<button class="context-menu-item context-menu-item--icon">${icon}<span>Ideen</span>${b}</button>`
+      + `<button class="collapsible-toggle" style="width:100%"><span>Zu prüfen</span>${b}</button>`).join('');
+    document.body.append(box);
+    const out = [...box.children].map((b) => Math.round(b.firstElementChild.getBoundingClientRect().left - b.getBoundingClientRect().left));
+    box.remove();
+    return out;
+  });
+  expect(offsets.slice(2)).toEqual(offsets.slice(0, 2));
+});

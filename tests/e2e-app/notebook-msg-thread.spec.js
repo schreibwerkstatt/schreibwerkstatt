@@ -8,7 +8,7 @@
 // Inline-`style` einbäckt. Die Anordnung hängt am echten Stylesheet
 // (manuscript-content.css), das ein Fixture-Harness nicht lädt.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { enterNotebookEdit, readHtml, expectNoStyle } = require('./_helpers/notebook');
 
 const THREAD = '<p>Vorher</p><div class="msg-thread"><p class="msg-in">Hallo</p><p class="msg-out">Hi</p></div><p>Nachher</p>';

@@ -1,5 +1,5 @@
 // Unit: Prompt des Delta-Laufs (public/js/prompts/komplett/delta.js) und seine
-// Vorbereitung (routes/jobs/komplett/delta-plan.js).
+// Vorbereitung (routes/jobs/komplett/delta/plan.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -13,10 +13,10 @@ const cfg = JSON.parse(fs.readFileSync(new URL('../../prompt-config.json', impor
 prompts.configurePrompts(cfg, 'claude');
 
 const { EXTRACT_SYS_KEYS } = require('../../routes/jobs/komplett/signatures');
-const { planDeltaBlocks, formatDeltaText, pickUmfeld } = require('../../routes/jobs/komplett/delta-plan');
+const { planDeltaBlocks, formatDeltaText, pickUmfeld } = require('../../routes/jobs/komplett/delta/plan');
 const { loadDeltaBestand } = require('../../db/komplett-delta-bestand');
 const { placeScenes } = require('../../db/komplett-delta-save');
-const { FIGUR_FELDER, ORT_FELDER } = require('../../routes/jobs/komplett/delta-answer');
+const { FIGUR_FELDER, ORT_FELDER } = require('../../routes/jobs/komplett/delta/answer');
 const { db } = require('../../db/connection');
 
 const sysText = () => [].concat(prompts.getLocalePromptsForBook('de-CH', null, '').SYSTEM_KOMPLETT_DELTA_BLOCKS)

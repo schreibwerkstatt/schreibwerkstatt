@@ -8,7 +8,7 @@
 // Die Assistant-Nachricht wird in den Karten-State gelegt; nur der Status-PATCH
 // (der eine echte chat_messages-Zeile bräuchte) ist geroutet.
 
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_helpers/warm-app');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard.js');
 const { bootApp, selectSeededBook } = require('./_helpers/app.js');
 

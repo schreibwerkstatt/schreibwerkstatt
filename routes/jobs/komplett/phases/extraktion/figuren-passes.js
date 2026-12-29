@@ -101,7 +101,7 @@ function _phase1Concurrency() {
  * (kein Totalverlust); die Teile einer geteilten Figur vereinigt remap.js#remapAssignments.
  * Gibt `{ assignments, failed, batches }`.
  */
-async function runEventsPassBatched(ctx, { bookSystemBlock, claudeExtractCap, stammFiguren }) {
+async function runEventsPassBatched(ctx, { bookSystemBlock, claudeExtractCap, stammFiguren, erzaehler }) {
   const { jobId, bookName, call, tok, log, prompts, sys, extractTier } = ctx;
   const kapitel = (ctx.groupOrder || []).map(key => {
     const g = ctx.groups?.get(key);
@@ -111,7 +111,7 @@ async function runEventsPassBatched(ctx, { bookSystemBlock, claudeExtractCap, st
   const multi = batches.length > 1;
   const settled = await settledAll(batches.map((batch, bi) => () => retryOnTransientAi(() => call(jobId, tok,
     prompts.buildExtraktionEventsPassPrompt(bookName, batch.figuren, null,
-      { erzaehler: ctx.erzaehler, nurKapitel: batch.nurKapitel }),
+      { erzaehler, nurKapitel: batch.nurKapitel }),
     [bookSystemBlock, ...toSystemBlocks(sys.SYSTEM_KOMPLETT_EVENTS_PASS_BLOCKS, '1h')],
     null, null, claudeExtractCap, 0.2, null, prompts.SCHEMA_KOMPLETT_EVENTS, extractTier,
   ), { log, label: `Single-Pass Lebensereignisse (E)${multi ? ` Batch ${bi + 1}/${batches.length}` : ''}`
@@ -136,7 +136,7 @@ async function runEventsPassBatched(ctx, { bookSystemBlock, claudeExtractCap, st
  * (unabhängig von der Batch-Reihenfolge). Non-fatal (Cache-Skip bei Teilfehler). Gibt
  * `{ flatBz, failed, batches }`.
  */
-async function runRelationsPassBatched(ctx, { bookSystemBlock, claudeExtractCap, stammFiguren }) {
+async function runRelationsPassBatched(ctx, { bookSystemBlock, claudeExtractCap, stammFiguren, erzaehler }) {
   const { jobId, bookName, call, tok, log, prompts, sys, extractTier } = ctx;
   const batchSize = Math.max(1, ctx.figureBatchSize || 20);
   const single = stammFiguren.length <= batchSize;
@@ -144,7 +144,7 @@ async function runRelationsPassBatched(ctx, { bookSystemBlock, claudeExtractCap,
   const settled = await settledAll(batches.map((batch, bi) => () => retryOnTransientAi(() => call(jobId, tok,
     prompts.buildFigurenBeziehungenExtraktionPrompt(
       bookName, single ? batch : stammFiguren, null, single ? null : batch.map(f => f.name).filter(Boolean),
-      { erzaehler: ctx.erzaehler }),
+      { erzaehler }),
     [bookSystemBlock, ...toSystemBlocks(sys.SYSTEM_FIGUREN_BLOCKS, '1h')],
     // Extraktions-Tier wie A1/B/C/E: der Cache ist pro Modell, und ein anderer Effort
     // kann je nach Modell den System-Cache brechen — auf einem eigenen Tier schriebe

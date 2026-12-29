@@ -5,7 +5,7 @@
 // __SHELL_BUILD: content hash over all listed assets → drives SHELL_CACHE.
 // __SHELL_MANIFEST: the coherent set precached atomically at SW install.
 // __VENDOR_SET: current vendor/ + fonts/ files — VENDOR_CACHE prune list.
-self.__SHELL_BUILD = "63bdd6257fb13f8e";
+self.__SHELL_BUILD = "08ad85fea4140ac8";
 self.__SHELL_MANIFEST = [
   "/css/admin/admin-backup.css",
   "/css/admin/admin-home.css",
@@ -409,6 +409,7 @@ self.__SHELL_MANIFEST = [
   "/js/book/ideen-board.js",
   "/js/book/ideen-board/actions.js",
   "/js/book/ideen-board/add.js",
+  "/js/book/ideen-board/chat-proposals.js",
   "/js/book/ideen-board/due.js",
   "/js/book/ideen-board/edit-status.js",
   "/js/book/ideen-board/filters.js",
@@ -761,6 +762,8 @@ self.__SHELL_MANIFEST = [
   "/js/chat/chat-draft.js",
   "/js/chat/chat-history-search.js",
   "/js/chat/chat-idee-proposals.js",
+  "/js/chat/chat-idee-selection.js",
+  "/js/chat/chat-jump.js",
   "/js/chat/chat-live.js",
   "/js/chat/chat-new-hotkey.js",
   "/js/chat/chat-open-hotkey.js",
@@ -931,6 +934,7 @@ self.__SHELL_MANIFEST = [
   "/js/editor/shared/conflict-diff.js",
   "/js/editor/shared/conflict-resolution.js",
   "/js/editor/shared/conflict-text.js",
+  "/js/editor/shared/dash-normalize.js",
   "/js/editor/shared/dom-block.js",
   "/js/editor/shared/edit-counter.js",
   "/js/editor/shared/edit-history.js",
@@ -1183,6 +1187,8 @@ self.__SHELL_MANIFEST = [
   "/js/share-theme-init.js",
   "/js/shared/abbreviation-dot.js",
   "/js/shared/author-contact.js",
+  "/js/shared/dash-rule.js",
+  "/js/shared/dialog-ranges.js",
   "/js/shared/dictionary-forms.js",
   "/js/shared/figure-name-parts.js",
   "/js/shared/fold-sharp-s.js",
@@ -1415,6 +1421,7 @@ self.__SHELL_MANIFEST = [
   "/partials/chat-empty.html",
   "/partials/chat-feedback.html",
   "/partials/chat-history-search.html",
+  "/partials/chat-idee-selection.html",
   "/partials/chat-idee-vorschlaege.html",
   "/partials/chat-logik-befunde.html",
   "/partials/chat-msg-foot.html",
@@ -1514,6 +1521,7 @@ self.__SHELL_MANIFEST = [
   "/partials/help.html",
   "/partials/ideen-backlinks.html",
   "/partials/ideen-board-add.html",
+  "/partials/ideen-board-chat-proposals.html",
   "/partials/ideen-board-due.html",
   "/partials/ideen-board-grid.html",
   "/partials/ideen-board-list.html",

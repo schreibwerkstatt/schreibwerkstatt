@@ -4,7 +4,8 @@
 // Prosa-Abschluss.
 
 const { buildChatMessageHistory } = require('../shared');
-const { formatCitationNote, formatSourceNote, formatConsultedNote, formatBefundeNote, stripHistoryNote } = require('../../../lib/chat-history-note');
+const { getSessionKind } = require('../../../db/chat-sessions');
+const { formatCitationNote, formatSourceNote, formatConsultedNote, formatBefundeNote, formatIdeenNote, stripHistoryNote } = require('../../../lib/chat-history-note');
 
 // Modell-Drift: schreibt Prosa-Antwort und hängt am Ende ```json\n{}\n``` als
 // Compliance-Theater an. extractBalancedJson greift dann das leere {} → antwort
@@ -74,6 +75,16 @@ function _citationNote(row) {
   return formatCitationNote(ci.citations) || formatBefundeNote(ci.logik_befunde) || formatConsultedNote(ci.tool_calls);
 }
 
+// Ideen-Vorschläge früherer Antworten samt Status — sonst schlägt das Modell dieselbe
+// Idee nochmals vor. Nur Buch-Chat und Logik-Prüfung des Abschnitts-Chats: Plot-,
+// Ideen- und Recherche-Chat führen ihre Vorschläge als Gedächtnis-Block im Prompt
+// (sessionProposalMemory).
+const IDEEN_NOTE_KINDS = new Set(['book', 'page']);
+function _historyNote(row, withIdeen) {
+  const ideen = withIdeen && row.role === 'assistant' ? formatIdeenNote(_ciOf(row)?.proposals) : '';
+  return [_citationNote(row), ideen].filter(Boolean).join('\n\n');
+}
+
 // Rolling-Window: erste user+assistant-Runde als Kontext-Anker + höchstens
 // tailMessages der jüngsten Nachrichten. Verhindert unbegrenztes Historien-Wachstum.
 // Das Fenster rückt in Sprüngen vor, nicht mit jeder Frage: sein Anfang liegt auf
@@ -86,7 +97,8 @@ function _citationNote(row) {
 // Folge — Anthropic verschmilzt sie stumm, strikte Chat-Vorlagen lokaler Modelle
 // werfen). Führende Antworten des Tails fallen darum weg.
 function buildAgenticHistory(sessionId, tailMessages = 10) {
-  const all = buildChatMessageHistory(sessionId, { annotate: _citationNote, sanitize: _stripEcho })
+  const withIdeen = IDEEN_NOTE_KINDS.has(getSessionKind(sessionId));
+  const all = buildChatMessageHistory(sessionId, { annotate: (row) => _historyNote(row, withIdeen), sanitize: _stripEcho })
     .map(m => (m.role === 'assistant' ? { ...m, content: _neutralizeMarkers(m.content) } : m));
   while (all.length && all[0].role !== 'user') all.shift();
   if (all.length <= tailMessages + 2) return all;

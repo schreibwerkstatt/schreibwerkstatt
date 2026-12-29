@@ -7,7 +7,7 @@
 // Figur wird darum in den Katalog-Store gelegt, die Referenzen werden in einen
 // Container gerendert und per `Alpine.initTree` belebt.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 test.describe.configure({ mode: 'serial' });

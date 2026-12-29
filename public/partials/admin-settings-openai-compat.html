@@ -23,7 +23,7 @@
           <button type="button" class="collapsible-toggle" x-bind="trigger">
             <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
             <span x-text="$app.t('admin.settings.openaiCompat.operationTitle')"></span>
-            <span class="badge badge-info admin-settings-active-badge" x-show="adminOpenaiCompatChangedCount('operation') > 0"
+            <span class="badge badge--sm badge-info admin-settings-active-badge" x-show="adminOpenaiCompatChangedCount('operation') > 0"
                   x-text="$app.t('admin.settings.claude.overridesActive', { n: adminOpenaiCompatChangedCount('operation') })"></span>
           </button>
           <div x-bind="panel" x-cloak>
@@ -39,7 +39,7 @@
           <button type="button" class="collapsible-toggle" x-bind="trigger">
             <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
             <span x-text="$app.t('admin.settings.openaiCompat.samplingTitle')"></span>
-            <span class="badge badge-info admin-settings-active-badge" x-show="adminOpenaiCompatChangedCount('sampling') > 0"
+            <span class="badge badge--sm badge-info admin-settings-active-badge" x-show="adminOpenaiCompatChangedCount('sampling') > 0"
                   x-text="$app.t('admin.settings.claude.overridesActive', { n: adminOpenaiCompatChangedCount('sampling') })"></span>
           </button>
           <div x-bind="panel" x-cloak>
@@ -58,7 +58,7 @@
           <button type="button" class="collapsible-toggle" x-bind="trigger">
             <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
             <span x-text="$app.t('admin.settings.openaiCompat.komplettTitle')"></span>
-            <span class="badge badge-info admin-settings-active-badge" x-show="adminOpenaiCompatChangedCount('komplett') > 0"
+            <span class="badge badge--sm badge-info admin-settings-active-badge" x-show="adminOpenaiCompatChangedCount('komplett') > 0"
                   x-text="$app.t('admin.settings.claude.overridesActive', { n: adminOpenaiCompatChangedCount('komplett') })"></span>
           </button>
           <div x-bind="panel" x-cloak>

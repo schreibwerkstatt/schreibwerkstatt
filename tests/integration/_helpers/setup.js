@@ -107,6 +107,13 @@ function bootstrap() {
   const shared = require('../../../routes/jobs/shared');
   const dbSchema = require('../../../db/schema');
 
+  // Der Synonym-Job schlägt Kandidaten bei openthesaurus.de nach — im Test nie ins Netz.
+  // Tests, die Treffer brauchen, ersetzen `lookup` oder `fetch` selbst.
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => (String(url).startsWith('https://www.openthesaurus.de/')
+    ? new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } })
+    : realFetch(url, opts));
+
   // Warm-up: Module, die sonst erst *waehrend* des ersten Jobs lazy geladen
   // werden (lib/notify zieht die komplette nodemailer-Kette, ~140 Files), hier
   // im before-Hook cold-requiren. `require` ist synchrones FS-I/O und blockiert

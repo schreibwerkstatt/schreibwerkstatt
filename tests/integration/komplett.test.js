@@ -9,7 +9,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { bootstrap, waitForJob } = require('./_helpers/setup');
-const { buildBookPagesSig } = require('../../routes/jobs/komplett/utils');
+const { buildBookPagesSig } = require('../../routes/jobs/komplett/buch-signatur');
 
 let ctx;
 // Nur die Calls der Komplettanalyse selbst — die danach eingereihten Prüf-Jobs
@@ -1286,7 +1286,7 @@ test('Komplettanalyse F4: buildAttributeContradictions findet Jahres-Konflikt ei
   const job = await waitForJob(ctx.shared, jobId, { timeoutMs: 8000 });
   assert.equal(job.status, 'done');
 
-  const { buildAttributeContradictions } = require('../../routes/jobs/komplett/job-shared.js');
+  const { buildAttributeContradictions } = require('../../routes/jobs/komplett/pruefung/attribute-check.js');
   const cands = buildAttributeContradictions(BOOK_ID, email);
   const geburt = cands.find(c => c.entity === 'Anna' && c.attribut === 'Geburtsjahr');
   assert.ok(geburt, 'Geburtsjahr-Konflikt als Kandidat erkannt');

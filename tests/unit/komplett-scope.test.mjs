@@ -8,7 +8,7 @@
 //      Phase, die niemand einschalten kann.
 //   2. Jeder Schritt braucht Label UND Hinweis in BEIDEN Locales; ein Kern-Schritt
 //      wenigstens sein Label (er steht als Inventar-Zeile im Modal).
-//   3. Fehlend muss AN bedeuten: ein Aufrufer ohne `scope` (Nacht-Cron) und eine
+//   3. Fehlend muss AN bedeuten: ein Aufrufer ohne `scope` und eine
 //      gespeicherte Zeile von vor einem neuen Schritt sollen vollstaendig laufen,
 //      nicht still eine Phase auslassen.
 

@@ -14,7 +14,7 @@ process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test';
 require('../../db/migrations').runMigrations();
 const { db } = require('../../db/connection');
 const retrieval = require('../../lib/semantic-retrieval');
-const { _researchEvidence } = require('../../routes/jobs/komplett/job-faktencheck');
+const { _researchEvidence } = require('../../routes/jobs/komplett/pruefung/job-faktencheck');
 
 const BOOK = 9601;
 const now = new Date().toISOString();

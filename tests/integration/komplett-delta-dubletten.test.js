@@ -1,5 +1,5 @@
 'use strict';
-// Integration: Dubletten-Prüfung des Delta-Laufs (routes/jobs/komplett/delta-dubletten.js).
+// Integration: Dubletten-Prüfung des Delta-Laufs (routes/jobs/komplett/delta/dubletten.js).
 //
 // Ein verpasstes Doppel kostet einen Handgriff, ein falsches Zusammenlegen verschmilzt zwei
 // echte Einträge. Darum prüfen die Tests vor allem, wann NICHTS passiert.
@@ -10,7 +10,7 @@ const { bootstrap } = require('./_helpers/setup');
 let ctx, M;
 test.before(() => {
   ctx = bootstrap();
-  M = { ...require('../../routes/jobs/komplett/delta-save'), ...require('../../routes/jobs/komplett/textstand'), ...require('../../db/komplett-delta-bestand') };
+  M = { ...require('../../routes/jobs/komplett/delta/save'), ...require('../../routes/jobs/komplett/textstand'), ...require('../../db/komplett-delta-bestand') };
 });
 test.after(() => { ctx.cleanup(); });
 
@@ -101,7 +101,7 @@ test('Urteil «verschieden», Ausfall oder kein Judge: beide bleiben', async () 
 test('Ausfall des Urteils steht im Ergebnis: gescheiterter Call wie Antwort ohne paare-Liste', async () => {
   const gemeldet = [{ key: 'job.warn.entityMatchDegraded' }];
   assert.deepEqual((await save(answer({ fakten: [fakt(URS2)] }), () => { throw new Error('kaputt'); })).warnings, gemeldet);
-  const { beurteileDubletten } = require('../../routes/jobs/komplett/delta-dubletten');
+  const { beurteileDubletten } = require('../../routes/jobs/komplett/delta/dubletten');
   const paare = [{ nr: 1, art: 'fakt', key: 0, a: { name: 'A' }, b: { name: 'B' } }];
   const warnings = [];
   assert.deepEqual(await beurteileDubletten(paare, async () => ({ irgendwas: true }), log, warnings), []);
@@ -111,7 +111,7 @@ test('Ausfall des Urteils steht im Ergebnis: gescheiterter Call wie Antwort ohne
 });
 
 test('mehr Verdachtspaare als ein Call trägt: weitere Calls, ein Ausfall verliert nur seinen Teil', async () => {
-  const { beurteileDubletten, PAARE_PRO_CALL, MAX_CALLS } = require('../../routes/jobs/komplett/delta-dubletten');
+  const { beurteileDubletten, PAARE_PRO_CALL, MAX_CALLS } = require('../../routes/jobs/komplett/delta/dubletten');
   const mk = (n) => Array.from({ length: n }, (_, i) => ({ nr: i + 1, art: 'fakt', key: i, a: { name: `A${i}` }, b: { name: `B${i}` } }));
   const calls = [];
   const alle = async (paare) => { calls.push(paare.length); return { paare: paare.map(p => ({ nr: p.nr, gleich: true })) }; };
@@ -286,7 +286,7 @@ test('zwei gleiche Ereignisse in einer Antwort: eines bleibt, mit den Figuren be
 });
 
 test('grosser Bestand: die Paarsuche hält den Server nicht an', async () => {
-  const { dublettenPaare } = require('../../routes/jobs/komplett/delta-dubletten');
+  const { dublettenPaare } = require('../../routes/jobs/komplett/delta/dubletten');
   const satz = (i) => `Person${i % 97} besitzt seit Jahr${i} ein Haus an der Strasse${i % 31} neben Laden${i % 53}, Garten und Werkstatt.`;
   const bestand = { figuren: [], orte: [], fakten: Array.from({ length: 6000 }, (_, i) => ({ id: i + 1, page_ids: [i], subjekt: `Person${i % 97}`, fakt: satz(i) })) };
   bestand.szenen = [];

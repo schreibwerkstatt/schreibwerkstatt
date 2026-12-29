@@ -403,6 +403,32 @@ test('Synonym-Job: wort_offset markiert das gemeinte Vorkommen und trennt den Ca
   assert.equal(ctx.mockAi.log.length, before + 2, 'anderes Vorkommen → eigener Cache-Eintrag');
 });
 
+async function runSyn(wort, satz, key) {
+  const jobId = ctx.shared.createJob('synonym', 0, 'tester@test.dev', 'job.label.synonymWord', { word: wort }, key);
+  ctx.shared.enqueueJob(jobId, () => ctx.synonyme.runSynonymJob(jobId, wort, satz, null, 'tester@test.dev'));
+  return waitForJob(ctx.shared, jobId);
+}
+
+test('Synonym-Job: Grundform-Treffer des Thesaurus gehen als Kandidaten in den Prompt, Ausfall stört nicht', async () => {
+  const ot = require('../../lib/openthesaurus');
+  const orig = ot.lookup;
+  ctx.mockAi.on((e) => e.schemaKeys.includes('synonyme'), { synonyme: [{ wort: 'scheute', hinweis: '' }] });
+  try {
+    ot.lookup = async () => ({ lemma: 'meiden', synonyme: [{ wort: 'scheuen', hinweis: '', gruppe: 0 }] });
+    assert.equal((await runSyn('mied', 'Kandidaten: sie mied ihn.', 'mied|k1')).status, 'done');
+    assert.match(ctx.mockAi.log.at(-1).prompt, /Thesaurus.*scheuen/s);
+
+    // Direkter Treffer: steht schon im Picker, kein Kandidat.
+    ot.lookup = async () => ({ lemma: null, synonyme: [{ wort: 'Gehölz', hinweis: '', gruppe: 0 }] });
+    await runSyn('Wald', 'Kandidaten: der Wald.', 'mied|k2');
+    assert.doesNotMatch(ctx.mockAi.log.at(-1).prompt, /Gehölz/);
+
+    ot.lookup = async () => { throw Object.assign(new Error('weg'), { code: 'THESAURUS_UNAVAILABLE' }); };
+    assert.equal((await runSyn('mied', 'Ausfall: sie mied ihn.', 'mied|k3')).status, 'done');
+    assert.doesNotMatch(ctx.mockAi.log.at(-1).prompt, /Thesaurus/);
+  } finally { ot.lookup = orig; }
+});
+
 test('Synonym-Cache: anderer Satz → MISS', async () => {
   ctx.mockAi.on(
     (e) => e.schemaKeys.includes('synonyme'),

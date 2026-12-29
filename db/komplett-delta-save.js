@@ -193,7 +193,7 @@ function _saveEvents(bookId, email, ops, { pages, maps, touched }) {
 /**
  * Speichert einen Block. Eine Transaktion: Katalog und Textstand rücken zusammen vor oder
  * gar nicht — ein Abbruch lässt die Abschnitte als geändert stehen.
- * @param {object} ops  routes/jobs/komplett/delta-answer.js#resolveDeltaAnswer
+ * @param {object} ops  routes/jobs/komplett/delta/answer.js#resolveDeltaAnswer
  * @param {Array<{pageId, hash}>} p.stand  gelesener Text der Abschnitte des Blocks
  * @param {Map} p.pagePos  page_id → Leseposition
  * @param {Map} p.factMatches  world-facts-match.js#matchFactAnchors

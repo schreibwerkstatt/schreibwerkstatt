@@ -38,7 +38,7 @@ test('Notebook: ignorierter Befund bleibt nach Verlassen und Wiederbetreten des 
   await bootApp(page);
   const bookId = await selectSeededBook(page);
   freshPageId = await page.evaluate(async ({ bid, w }) => {
-    const { contentRepo } = await import('/js/repo/content.js');
+    const contentRepo = await window.__testContentRepo();
     const created = await contentRepo.createPage({ book_id: parseInt(bid, 10), name: 'LT', html: `<p>Ein ${w} steht da.</p>` });
     await window.__app.loadPages();
     await window.__app.selectPage(window.Alpine.store('nav').pages.find((x) => x.id === created.id));

@@ -33,7 +33,7 @@
 
 .komplett-scope-hint { margin-top: var(--space-2xs); }
 
-/* Indikation «Lohnt sich ein Lauf?» (routes/jobs/komplett/delta.js). Der Akzent
+/* Indikation «Lohnt sich ein Lauf?» (routes/jobs/komplett/indikation.js). Der Akzent
    links trägt die Empfehlung; Text bleibt in Grundfarbe, damit nichts alarmiert,
    was nur ein Hinweis ist. */
 .komplett-delta {

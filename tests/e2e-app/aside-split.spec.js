@@ -6,7 +6,7 @@
 //     ihr Inhalt viel höher ist (sonst wäre ihr Ende — Eingabefeld — erst am
 //     Seitenende erreichbar, während sie klebt);
 //   - Chat und Referenz teilen den Platz (`asideSlot`), der Split bleibt stehen.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 test('Leiste neben dem Editor: Breite, Viewport-Deckel, ein Platz für Chat und Referenz', async ({ page }) => {
@@ -202,7 +202,12 @@ async function openPageChat(page, width, height) {
     window.__app.toggleChatCard();
   });
   await expect(page.locator('#chat-card')).toBeVisible();
-  await page.waitForFunction(() => !!window.Alpine.$data(document.getElementById('chat-card')).chatSessionId);
+  // Die Session-ID steht, bevor die Sitzungsliste geladen ist: erst nach dem ganzen
+  // Anlegen einspielen, sonst überschreibt die Server-Antwort die eingespielte Liste.
+  await page.waitForFunction(() => {
+    const d = window.Alpine.$data(document.getElementById('chat-card'));
+    return !!d.chatSessionId && !d._newChatSessionInFlight;
+  });
 }
 
 async function expectInputReachable(page) {

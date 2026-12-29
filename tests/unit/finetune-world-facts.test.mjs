@@ -37,7 +37,7 @@ function seedFacts() {
 }
 
 /** Faktencheck-Befund anlegen: `stelle_a` traegt die geprüfte Aussage als
- *  `subjekt: fakt` — genau wie routes/jobs/komplett/job-faktencheck.js sie schreibt. */
+ *  `subjekt: fakt` — genau wie routes/jobs/komplett/pruefung/job-faktencheck.js sie schreibt. */
 function seedFaktenfehler(stelleA) {
   const { lastInsertRowid: cid } = db.prepare(
     `INSERT INTO continuity_checks (book_id, user_email, summary, model, checked_at)

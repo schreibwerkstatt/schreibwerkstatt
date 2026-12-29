@@ -2,7 +2,7 @@
 const crypto = require('crypto');
 const express = require('express');
 const {
-  getBookSettings,
+  getBookSettings, getBookLocale,
   loadSynonymCache, saveSynonymCache,
 } = require('../../db/schema');
 const {
@@ -17,19 +17,21 @@ const appSettings = require('../../lib/app-settings');
 const { resolveProvider, _claudeUsesAdaptiveThinking } = require('../../lib/ai');
 const { guardBook, sessionEmail } = require('../../lib/acl');
 const { swissSpellingForBook } = require('../../lib/swiss-spelling-book');
-const { WORT_MAX, dedupeSynonyme, swissSynonyme } = require('../../lib/synonym-list');
+const { WORT_MAX, dedupeSynonyme, swissSynonyme, thesaurusCandidates } = require('../../lib/synonym-list');
+const openThesaurus = require('../../lib/openthesaurus');
 
 const synonymeRouter = express.Router();
 
 // Wort und Satz gehen unverändert in den Schlüssel: «Sie»/«sie», «Arm»/«arm»
 // sind verschiedene Wörter mit verschiedenen Synonymen. Der Satz trägt die
-// ⟦…⟧-Markierung, also auch, welches Vorkommen gemeint ist.
-function _synonymKeyHash(wort, satz, bookSettings, cacheVersion) {
+// ⟦…⟧-Markierung, also auch, welches Vorkommen gemeint ist. Die Kandidaten stehen
+// im Prompt, also auch hier.
+function _synonymKeyHash(wort, satz, bookSettings, cacheVersion, kandidaten) {
   const buchtyp = bookSettings?.buchtyp || '';
   const locale = `${bookSettings?.language || 'de'}-${bookSettings?.region || 'CH'}`;
   const buchKontext = bookSettings?.buch_kontext || '';
   const stilprofil = bookSettings?.stilprofil || '';
-  const raw = `${wort.trim()}|${satz.trim()}|${buchtyp}|${locale}|${buchKontext}|${stilprofil}|${cacheVersion}`;
+  const raw = `${wort.trim()}|${satz.trim()}|${buchtyp}|${locale}|${buchKontext}|${stilprofil}|${cacheVersion}|${kandidaten.join(',')}`;
   return crypto.createHash('sha1').update(raw).digest('hex');
 }
 
@@ -52,6 +54,28 @@ function applySynonymAiOverrides(effectiveProvider, logger) {
   return { model, cacheSuffix };
 }
 
+// Länger wartet die KI-Suche nicht auf den Thesaurus (üblich: 0.2–0.4 s, oft schon im
+// Cache, weil der Picker dasselbe Wort parallel nachschlägt).
+const CANDIDATES_TIMEOUT_MS = 2500;
+
+// Thesaurus-Treffer als Kandidaten für das Modell, nur wenn sie über die Grundform
+// kommen («mied» → «meiden»): die kann der Picker nicht gebeugt anbieten. Direkte
+// Treffer stehen dort schon passend. Ein Ausfall kostet nur die Kandidaten.
+async function _loadCandidates(wort, bookId, userEmail, swiss, logger) {
+  const locale = bookId ? getBookLocale(bookId, userEmail) : 'de-CH';
+  if (!String(locale || '').toLowerCase().startsWith('de')) return [];
+  try {
+    const { synonyme, lemma } = await openThesaurus.lookup(wort, { signal: AbortSignal.timeout(CANDIDATES_TIMEOUT_MS) });
+    if (!lemma) return [];
+    const out = thesaurusCandidates(swiss ? swissSynonyme(synonyme, wort) : synonyme);
+    logger.info(`«${wort}» – ${out.length} Thesaurus-Kandidaten über Grundform «${lemma}» (${synonyme.length} Treffer).`);
+    return out;
+  } catch (e) {
+    logger.warn(`«${wort}» – ohne Thesaurus-Kandidaten: ${e.message}`);
+    return [];
+  }
+}
+
 async function runSynonymJob(jobId, wort, satz, bookId, userEmail, pageId, wortOffset = null) {
   const logger = makeJobLogger(jobId);
   const pageTag = pageId ? ` page=${pageId}` : '';
@@ -64,7 +88,6 @@ async function runSynonymJob(jobId, wort, satz, bookId, userEmail, pageId, wortO
   const effectiveProvider = resolveProvider({ userEmail });
   const { model, cacheSuffix } = applySynonymAiOverrides(effectiveProvider, logger);
   const cacheVersion = `${model}${cacheSuffix}:${PROMPTS_VERSION || ''}:syn${SYNONYM_PROMPT_REV}`;
-  const keyHash = _synonymKeyHash(wort, promptSatz, bookSettings, cacheVersion);
   try {
     logger.info(`Start: «${wort}»${pageTag}`);
     updateJob(jobId, { statusText: 'job.phase.searchingSynonyms', progress: 10 });
@@ -73,6 +96,8 @@ async function runSynonymJob(jobId, wort, satz, bookId, userEmail, pageId, wortO
     // Cache-Treffer, die vor dieser Regel gespeichert wurden.
     const swiss = await swissSpellingForBook(bookId, userEmail);
     const spell = (list) => (swiss ? swissSynonyme(list, wort) : list);
+    const kandidaten = await _loadCandidates(wort, bookId, userEmail, swiss, logger);
+    const keyHash = _synonymKeyHash(wort, promptSatz, bookSettings, cacheVersion, kandidaten);
     const cachedRaw = loadSynonymCache(userEmail, keyHash, effectiveProvider);
     const cached = cachedRaw ? spell(cachedRaw) : null;
     if (cached) {
@@ -84,7 +109,7 @@ async function runSynonymJob(jobId, wort, satz, bookId, userEmail, pageId, wortO
 
     const tok = { in: 0, out: 0, ms: 0 };
     const result = await aiCall(jobId, tok,
-      buildSynonymPrompt(wort, promptSatz, bookSettings?.language),
+      buildSynonymPrompt(wort, promptSatz, bookSettings?.language, kandidaten),
       SYSTEM_SYNONYM,
       10, 95, 800, 0.3, SHORT_ANSWER_MAX_TOKENS, undefined, SCHEMA_SYNONYM,
     );

@@ -227,6 +227,19 @@ test('htmlToPlainTextWithMsgRanges: Text zeichengleich mit htmlToPlainText', () 
   }
 });
 
+test('htmlToPlainTextWithMsgRanges: lineText = text mit \\n an Blockgrenzen, gleiche Offsets', () => {
+  const cases = [
+    ['<h2>Eins</h2><p>Zwei <em>drei</em></p>\n<p>vier<br>fünf</p>', 'Eins\nZwei drei\nvier\nfünf'],
+    ['<p>a</p><div class="msg-thread"><p class="msg-in">b c</p><p class="msg-out">d</p></div><p>e</p>', 'a\nb c\nd\ne'],
+    ['', ''],
+  ];
+  for (const [html, want] of cases) {
+    const { text, lineText } = htmlToPlainTextWithMsgRanges(html);
+    assert.equal(lineText, want);
+    assert.equal(lineText.replace(/\n/g, ' '), text);
+  }
+});
+
 test('htmlToPlainTextWithMsgRanges: nur Nachrichten, nicht Absender/Zeit', () => {
   const html = '<p>Sie wartete.</p><div class="msg-thread"><p class="msg-name">Lena</p><p class="msg-in">bist du schon da?</p><p class="msg-out">gleich, 5 min</p><p class="msg-meta">Di, 14:32</p><p>ich auch</p><p class="msg-in"> </p></div>';
   const { text, msgRanges } = htmlToPlainTextWithMsgRanges(html);

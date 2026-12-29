@@ -251,12 +251,11 @@ const VARIANT = [{
   id: 'ort_1', name: 'Frohheim-Schule Olten', typ: 'GEBAEUDE',
   kapitel: [{ name: 'Kapitel 1', haeufigkeit: 1 }], figuren: [],
 }];
-const SAVE_OPTS = { matchBy: 'name', onMissing: 'stale', preserveExistingCoords: true };
 
 test('ohne Hint: unsichere Variante wird ein zweiter Eintrag, alte Zeile stale', () => {
   const book = 8101;
   const oldId = seedBookWithLocation(book, 'Schulhaus Frohheim');
-  saveOrteToDb(book, JSON.parse(JSON.stringify(VARIANT)), 'a@x.ch', { 'Kapitel 1': book * 10 }, {}, SAVE_OPTS);
+  saveOrteToDb(book, JSON.parse(JSON.stringify(VARIANT)), 'a@x.ch', { 'Kapitel 1': book * 10 }, {});
   const rows = db.prepare('SELECT id, name, stale FROM locations WHERE book_id = ? ORDER BY id').all(book);
   assert.equal(rows.length, 2);
   assert.equal(rows.find(r => r.id === oldId).stale, 1, 'alte Zeile verwaist');
@@ -267,7 +266,7 @@ test('mit Hint: dieselbe Variante behaelt die locations.id (Referenzen ueberlebe
   const book = 8102;
   const oldId = seedBookWithLocation(book, 'Schulhaus Frohheim');
   saveOrteToDb(book, JSON.parse(JSON.stringify(VARIANT)), 'a@x.ch', { 'Kapitel 1': book * 10 }, {},
-    { ...SAVE_OPTS, matchHint: new Map([['ort_1', oldId]]) });
+    { matchHint: new Map([['ort_1', oldId]]) });
   const rows = db.prepare('SELECT id, name, stale FROM locations WHERE book_id = ?').all(book);
   assert.equal(rows.length, 1, 'kein zweiter Eintrag');
   assert.equal(rows[0].id, oldId, 'id stabil');
@@ -280,7 +279,7 @@ test('Qualifizierer-Konflikt: ein Hint kann ihn ueberstimmen, die Regel nie', ()
   const book = 8103;
   const oldId = seedBookWithLocation(book, 'Restaurant Kreuz (Olten)');
   const incoming = [{ id: 'ort_1', name: 'Restaurant Kreuz (Bern)', typ: 'GEBAEUDE', kapitel: [], figuren: [] }];
-  saveOrteToDb(book, JSON.parse(JSON.stringify(incoming)), 'a@x.ch', { 'Kapitel 1': book * 10 }, {}, SAVE_OPTS);
+  saveOrteToDb(book, JSON.parse(JSON.stringify(incoming)), 'a@x.ch', { 'Kapitel 1': book * 10 }, {});
   assert.equal(db.prepare('SELECT COUNT(*) n FROM locations WHERE book_id = ?').get(book).n, 2);
   assert.equal(db.prepare('SELECT stale FROM locations WHERE id = ?').get(oldId).stale, 1);
 });

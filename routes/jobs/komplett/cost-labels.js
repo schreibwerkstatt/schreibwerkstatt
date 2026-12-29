@@ -54,7 +54,7 @@ const COST_LABEL = Object.freeze({
   // ai.komplett.factcheck, Buch-Opt-in weltfakten_real_pruefen. Die Web-Such-
   // Gebühr selbst steckt NICHT in diesem Bucket (nur Tokens).
   factcheck: 'factcheck',
-  // Delta-Lauf: Abgleich der geänderten Abschnitte (./job-delta.js). Hebel: Stufe von
+  // Delta-Lauf: Abgleich der geänderten Abschnitte (./delta/job.js). Hebel: Stufe von
   // `komplett-delta` + ai.claude.effort.komplett; sein Zeitstrahl-Call zählt als `zeitstrahl`.
   delta: 'delta',
 });

@@ -81,7 +81,7 @@ function _figuren(bookId, email, ops, { idMaps, touched }) {
       if (_benenne(bookId, email, id, wert, byName)) { touched.figuren.add(id); geaendert++; }
       continue;
     }
-    // `feld` stammt aus der Whitelist von delta-answer.js.
+    // `feld` stammt aus der Whitelist von delta/answer.js.
     const n = db.prepare(`UPDATE figures SET ${feld} = @wert${feld === 'geburtstag' ? ', ki_geburtstag = @wert' : ''}, updated_at = ${NOW_ISO_SQL}
         WHERE id = @id AND book_id = @bookId AND user_email = @email AND manually_edited = 0 AND ${feld} IS NOT @wert`)
       .run({ id, wert, bookId, email }).changes;

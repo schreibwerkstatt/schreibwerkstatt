@@ -1,26 +1,16 @@
 'use strict';
-const {
-  db, updateFigurenEvents, saveContinuityCheck,
-  saveFaktencheckIssues, faktenfehlerIssues,
-} = require('../../../db/schema');
-const { effectiveCallSig } = require('./signatures');
-const { COST_LABEL, costTier } = require('./cost-labels');
-const { _refToString, _stelleQuote } = require('./utils');
-const { openTimeline } = require('../../../db/komplett-zeitstrahl-stand');
-const { insertScene, updateScene, linkSceneFigure, linkSceneLocation, clearSceneFigures, clearSceneLocations } = require('../../../db/scenes-write');
-const { matchScenes, dedupeScenesWithinRun } = require('../../../lib/entity-match');
-const { buildPageIndex, buildFactIndex, locateStelle, quotesFabricated } = require('../../../lib/continuity-evidence');
-const { ATTR_SOURCE } = require('./attribute-check');
+// Klarnamen der Extraktion (Szenen, Lebensereignisse) auf die IDs der konsolidierten Figuren
+// und Schauplätze abbilden. Ohne Schreibzugriff — gespeichert wird in ./szenen-save.js.
+const { _refToString } = require('./namen');
 const { usablePageRef } = require('../../../lib/ungrouped-chapter');
-const { getBookSettings } = require('../../../db/book-settings');
-const { pageIdInChapter, chapterIdByName } = require('../../../db/write-helpers');
+const { chapterIdByName } = require('../../../db/write-helpers');
 
 /** Mappt Szenen-Klarnamen (aus Phase 1) auf konsolidierte Figuren-/Ort-IDs.
  *  Nicht auflösbare Namen (KI-Halluzination, Tippfehler, in Phase 2/3 wegkonsolidiert)
  *  werden gedroppt und – wenn `log` übergeben – aggregiert geloggt (sonst still).
- *  `pageNameToIdByChapter` (idMaps): entscheidet, ob ein Kapitelname als `seite` ein
+ *  `idMaps.pageNameToIdByChapter` entscheidet, ob ein Kapitelname als `seite` ein
  *  gleichnamiger Abschnitt ist (lib/ungrouped-chapter.js#usablePageRef). */
-function remapSzenen(chSzenen, figNameToId, figNameToIdLower, ortNameToId, ortNameToIdLower, chNameToId, log = null, pageNameToIdByChapter = null) {
+function remapSzenen(chSzenen, { figNamen, ortNamen }, { chNameToId, pageNameToIdByChapter = null }, log = null) {
   const szenen = [];
   const droppedFig = new Set();
   const droppedOrt = new Set();
@@ -46,14 +36,14 @@ function remapSzenen(chSzenen, figNameToId, figNameToIdLower, ortNameToId, ortNa
         fig_ids: (s.figuren_namen || []).map(n => {
           const name = _refToString(n);
           if (!name) return null;
-          const id = figNameToId[name] || figNameToIdLower[name.toLowerCase()] || null;
+          const id = figNamen.finde(name);
           if (!id) droppedFig.add(name);
           return id;
         }).filter(Boolean),
         ort_ids: (s.orte_namen || []).map(n => {
           const name = _refToString(n);
           if (!name) return null;
-          const id = ortNameToId[name] || ortNameToIdLower[name.toLowerCase()] || null;
+          const id = ortNamen.finde(name);
           if (!id) droppedOrt.add(name);
           return id;
         }).filter(Boolean),
@@ -70,16 +60,16 @@ function remapSzenen(chSzenen, figNameToId, figNameToIdLower, ortNameToId, ortNa
 }
 
 /** Mappt Assignments auf konsolidierte Figuren-IDs, dedupliziert und sortiert. */
-function remapAssignments(chAssignments, figNameToId, figNameToIdLower, chNameToId, log, jobId) {
+function remapAssignments(chAssignments, figNamen, { chNameToId }, log) {
   const mergedEvtMap = new Map();
   let dropped = 0;
 
   for (const { kapitel, assignments: chAss } of (chAssignments || [])) {
     for (const assignment of (chAss || [])) {
       // figur_name kann als Objekt statt String kommen (KI-Drift) → _refToString,
-      // sonst wirft .toLowerCase() und der gesamte Job failt nach gespeichertem Katalog.
+      // sonst fände die Karte ihn nie.
       const figName = _refToString(assignment.figur_name);
-      const figId = (figName && (figNameToId[figName] || figNameToIdLower[figName.toLowerCase()])) || null;
+      const figId = figNamen.finde(figName);
       if (!figId) {
         dropped++;
         log.warn(`Assignment «${figName ?? '(ohne Name)'}» (${assignment.lebensereignisse?.length || 0} Ereignisse) – keine Figuren-ID.`);
@@ -112,337 +102,4 @@ function remapAssignments(chAssignments, figNameToId, figNameToIdLower, chNameTo
   return allAssignments;
 }
 
-/** figures.id der Ich-Erzählstimme, die an jede Szene gehört — oder null. Nur bei
- *  Ich-Perspektive des Buchs (`book_settings.erzaehlperspektive`, nicht «gemischt»:
- *  dort trägt eine Ich-Stimme oft nur einzelne Kapitel) und genau einer aktiven Figur
- *  mit `ist_erzaehler`. Die Ich-Stimme erlebt jede Szene ihrer Erzählung, das Modell
- *  trägt sie aber oft nicht in `figuren_namen` ein, weil ihr Name im Text kaum steht. */
-function ichErzaehlerFigureId(bookIdInt, email) {
-  if (getBookSettings(bookIdInt)?.erzaehlperspektive !== 'ich') return null;
-  const rows = db.prepare(
-    'SELECT id FROM figures WHERE book_id = ? AND user_email IS ? AND ist_erzaehler = 1 AND stale = 0'
-  ).all(bookIdInt, email);
-  return rows.length === 1 ? rows[0].id : null;
-}
-
-/** Match-Planung Szenen (NUR LESEND) — SSoT fuer beide Seiten: `saveSzenenAndEvents`
- *  ruft sie selbst, und der Job ruft sie VOR dem Speichern, um die unsicheren Paare vom
- *  KI-Judge beurteilen zu lassen. `resolved` sind die auf chapterId/pageId aufgeloesten
- *  Szenen (siehe resolveSzenenForSave), `locIdToDbId` die loc_id→locations.id-Map des
- *  Laufs. `hint` = Map(sceneHintKey → figure_scenes.id) der bestaetigten Paare. */
-function planSzenenMatch(bookIdInt, email, resolved, locIdToDbId, hint = null) {
-  const existing = db.prepare(
-    'SELECT id, chapter_id, page_id, titel, stale FROM figure_scenes WHERE book_id = ? AND user_email IS ?'
-  ).all(bookIdInt, email);
-  // Indizien fuers Matching (lib/entity-match.js#sceneEvidence): die Seite ist das
-  // staerkste Signal, dazu die beteiligten Figuren/Orte. Bestand haelt INTEGER-ids,
-  // die neuen Szenen fig_id/loc_id-Strings des Laufs — beide Seiten auf die
-  // Bestands-ids bringen, sonst findet der Vergleich nie eine Ueberschneidung.
-  const exFigRows = db.prepare(`
-    SELECT sf.scene_id AS sid, sf.figure_id AS fid FROM scene_figures sf
-    JOIN figure_scenes fs ON fs.id = sf.scene_id
-    WHERE fs.book_id = ? AND fs.user_email IS ?`).all(bookIdInt, email);
-  const exLocRows = db.prepare(`
-    SELECT sl.scene_id AS sid, sl.location_id AS lid FROM scene_locations sl
-    JOIN figure_scenes fs ON fs.id = sl.scene_id
-    WHERE fs.book_id = ? AND fs.user_email IS ?`).all(bookIdInt, email);
-  const exBridges = new Map();
-  const bucket = (sid) => {
-    if (!exBridges.has(sid)) exBridges.set(sid, { figures: [], locations: [] });
-    return exBridges.get(sid);
-  };
-  // Die Ich-Erzählstimme steht in jeder Szene (ichErzaehlerFigureId) und ist darum
-  // kein Indiz: zählte sie, teilten alle Szenen eine Figur, und der Widerspruch
-  // «anderer Abschnitt + disjunkte Figuren» griffe nie.
-  const erzaehlerId = ichErzaehlerFigureId(bookIdInt, email);
-  for (const r of exFigRows) if (r.fid !== erzaehlerId) bucket(r.sid).figures.push(r.fid);
-  for (const r of exLocRows) bucket(r.sid).locations.push(r.lid);
-  const exCands = existing.map(ex => {
-    const b = exBridges.get(ex.id) || { figures: [], locations: [] };
-    return { ...ex, figures: b.figures, locations: b.locations };
-  });
-  const figRows = db.prepare(
-    'SELECT id, fig_id FROM figures WHERE book_id = ? AND user_email IS ?'
-  ).all(bookIdInt, email);
-  const figIdToRowId = Object.fromEntries(figRows.map(r => [r.fig_id, r.id]));
-  const incoming = resolved.map(s => ({
-    titel: s.titel, chapterId: s.chapterId, pageId: s.pageId, katalog_id: s.katalog_id,
-    figures: (s.fig_ids || []).map(f => figIdToRowId[f]).filter(v => v != null && v !== erzaehlerId),
-    locations: (s.ort_ids || []).map(l => locIdToDbId[l]).filter(Boolean),
-  }));
-  const plan = matchScenes(exCands, incoming, { hint });
-  return { ...plan, existing };
-}
-
-/** Loest Szenen auf chapterId/pageId auf und dedupliziert Varianten desselben Laufs.
- *  Geteilt zwischen Match-Planung (Job) und Speichern — beide muessen auf DERSELBEN
- *  Szenenliste arbeiten, sonst zeigen die geplanten Indizes ins Leere. */
-function resolveSzenenForSave(szenen, idMaps) {
-  const resolvedRaw = szenen.map(s => {
-    const chapterId = chapterIdByName(idMaps.chNameToId, s.kapitel);
-    const pageId = s.seite
-      ? pageIdInChapter(idMaps.pageNameToIdByChapter, chapterId, s.seite)
-      : null;
-    return { ...s, chapterId, pageId };
-  });
-  // Within-Run-Dedup: bisher gab es nur den EXAKTEN `titel|kapitel`-Schluessel im
-  // Szenen-Backfill — zwei Titel-Varianten derselben Szene aus zwei Extraktions-
-  // Paessen («Ankunft» / «Ankunft am Bahnhof», gleiche Seite) landeten als zwei
-  // Szenen und beim naechsten Lauf als stale-Dublette. Konservativ (Kapitel gleich +
-  // Titel-Teilmenge bzw. Seiten-Indiz), Pendant zu dedupeLocationsWithinRun.
-  return dedupeScenesWithinRun(resolvedRaw);
-}
-
-/** Speichert Szenen und Figuren-Events in die DB. Gibt { szenenCount, eventsCount } zurück. */
-function saveSzenenAndEvents(bookIdInt, email, szenen, assignments, locIdToDbId, idMaps, log, jobId, opts = {}) {
-  // Teil-Lauf: die beiden Schritte teilen sich diesen Schreibpfad, sind aber
-  // einzeln abwählbar. `writeSzenen: false` MUSS die Szenen-Transaktion ganz
-  // auslassen — mit leerer Liste würde ihr Reconcile jede bestehende Szene als
-  // verschwunden markieren (stale=1), also genau den Bestand entwerten, den das
-  // Abwählen schützen soll.
-  const writeSzenen = opts.writeSzenen !== false;
-  const writeEvents = opts.writeEvents !== false;
-  // Gespeichert wird die aufgeloeste, deduplizierte Liste — gezaehlt muss dieselbe werden,
-  // sonst meldet Log und Job-Result die Szenen vor dem Within-Run-Dedup.
-  let savedCount = 0;
-  let abgleich = '';
-  if (writeSzenen) db.transaction(() => {
-    // Reconcile statt DELETE+INSERT, damit figure_scenes.id (und FK-Refs darauf:
-    // research_item_links.scene_id, scene_locations) ueber Re-Analysen stabil bleibt.
-    // figure_scenes hat keinen lauf-stabilen Identifier → Match ueber matchScenes (pro
-    // Kapitel: Katalog-Anker → exakter Titel → Token-Teilmenge des Titels), damit leichte Titel-Varianten
-    // zwischen Laeufen nicht als stale-Dublette akkumulieren; re-detektiert behaelt id +
-    // stale=0, verschwundene → stale=1 statt Loeschen. Spiegelt das figures-/locations-
-    // Reconcile-Netz.
-    // Eingehende Szenen vorab auf chapter_id/page_id aufloesen (fuer Match-Key + Save).
-    // Aufloesen + Within-Run-Dedup: der Job hat (falls er geplant hat) auf genau
-    // dieser Liste geplant — siehe resolveSzenenForSave.
-    const { szenen: resolved, unsure: dedupUnsure } = opts.resolved || resolveSzenenForSave(szenen, idMaps);
-    savedCount = resolved.length;
-    if (szenen.length !== resolved.length) {
-      log.info(`Szenen-Within-Run-Dedup: ${szenen.length - resolved.length} Titel-Variante(n) derselben Szene verschmolzen.`);
-    }
-    // Within-Run-Verdachtsfaelle bleiben getrennt (Begruendung wie bei den Orten in
-    // phases/orte.js): der Judge-Hint zeigt auf eine Bestands-Zeile, nicht auf einen
-    // zweiten Eintrag desselben Laufs.
-    if (dedupUnsure?.length) {
-      log.info(`Szenen-Within-Run: ${dedupUnsure.length} aehnliche Titel-Paar(e) bewusst getrennt gelassen.`);
-    }
-    const sceneMatch = planSzenenMatch(bookIdInt, email, resolved, locIdToDbId, opts.matchHint || null);
-    const existing = sceneMatch.existing;
-    const matchOf = sceneMatch.matchOf;                // resolvedIndex → existingId
-    const usedExisting = new Set(matchOf.values());
-    // Verschwundene → stale=1 (Refs bleiben), statt Loeschen. Ausnahme: Szenen in Kapiteln,
-    // deren Extraktion ausgefallen ist (`opts.keepChapterIds`) — dort sagt das Fehlen nichts.
-    const keep = opts.keepChapterIds;
-    const markStale = db.prepare('UPDATE figure_scenes SET stale = 1 WHERE id = ?');
-    let ausgeschieden = 0;
-    for (const ex of existing) {
-      if (usedExisting.has(ex.id) || (keep?.size && keep.has(ex.chapter_id))) continue;
-      markStale.run(ex.id);
-      if (!ex.stale) ausgeschieden++;
-    }
-    abgleich = ` (${usedExisting.size} aus dem Bestand, ${resolved.length - usedExisting.size} neu, ${ausgeschieden} nicht mehr gefunden)`;
-
-    // scene_figures.figure_id ist INTEGER (figures.id) seit Mig 73 — Lookup TEXT → INT.
-    const figRows = db.prepare(
-      'SELECT id, fig_id FROM figures WHERE book_id = ? AND user_email IS ?'
-    ).all(bookIdInt, email);
-    const figIdToRowId = Object.fromEntries(figRows.map(r => [r.fig_id, r.id]));
-    const erzaehlerId = ichErzaehlerFigureId(bookIdInt, email);
-    let erzaehlerErgaenzt = 0;
-    for (let i = 0; i < resolved.length; i++) {
-      const s = resolved[i];
-      const existingId = matchOf.get(i);
-      const sceneId = existingId ?? insertScene(bookIdInt, email, s);
-      if (existingId != null) {
-        updateScene(sceneId, s);
-        // Analyse-Bridges neu schreiben (CASCADE-Kinder ohne externe Refs).
-        clearSceneFigures(sceneId);
-        clearSceneLocations(sceneId);
-      }
-      for (const fid of s.fig_ids) {
-        const rowId = figIdToRowId[fid];
-        if (rowId != null) linkSceneFigure(sceneId, rowId);
-      }
-      if (erzaehlerId != null && linkSceneFigure(sceneId, erzaehlerId)) erzaehlerErgaenzt++;
-      for (const locIdStr of s.ort_ids) {
-        const dbLocId = locIdToDbId[locIdStr];
-        if (dbLocId) linkSceneLocation(sceneId, dbLocId);
-      }
-    }
-    if (erzaehlerErgaenzt) {
-      log.info(`Szenen: Ich-Erzählstimme (figures.id ${erzaehlerId}) in ${erzaehlerErgaenzt} von ${resolved.length} Szene(n) ergänzt.`);
-    }
-  })();
-
-  const eventsCount = writeEvents ? assignments.reduce((s, a) => s + (a.lebensereignisse?.length || 0), 0) : 0;
-  if (eventsCount > 0) {
-    openTimeline(bookIdInt, email);
-    updateFigurenEvents(bookIdInt, assignments, email, idMaps);
-  }
-  // `figure_appearances` baut der Job selbst neu auf, gleich nach diesem Aufruf
-  // (rebuildFigureAppearances) — dort liegt die konsolidierte Figuren-Liste, die als
-  // dritte Quelle dazugehört. Hier wird der Index absichtlich nicht angefasst.
-  // Den Suchindex führt ebenfalls der Job nach (refreshKindsForBook), in Häppchen.
-  log.info(`${savedCount} Szenen${abgleich}, ${eventsCount} Ereignisse gespeichert.`);
-  return { szenenCount: savedCount, eventsCount };
-}
-
-// Server-Spiegel von KONTINUITAET_TYPEN (public/js/prompts/komplett/schema-strings.js,
-// ESM — hier kein Import möglich) plus `faktenfehler` (Faktencheck-Job). Ein unbekannter
-// typ (Freitext-Pfad ohne Schema-Zwang) wird beim Speichern zu `sonstiges` — sonst
-// rendert die Karte einen rohen Key ohne Label. Drift-Test:
-// tests/unit/kontinuitaet-typen-drift.test.mjs.
-const KONTINUITAET_TYPEN = [
-  'figur', 'name', 'zeitlinie', 'zeitluecke', 'ort', 'objekt', 'verhalten',
-  'soziolekt', 'erzaehlform', 'anachronismus', 'sonstiges', 'faktenfehler',
-];
-const _TYP_SET = new Set(KONTINUITAET_TYPEN);
-function _normTyp(typ) {
-  const t = typeof typ === 'string' ? typ.trim().toLowerCase() : '';
-  return _TYP_SET.has(t) ? t : 'sonstiges';
-}
-
-// Form-Härtung: das Modell liefert gelegentlich einen String statt einer Liste, null-
-// Einträge oder eine Nicht-URL als Quelle. Nichts davon darf den Save werfen lassen
-// oder als Müll in der Karte landen.
-function _asList(v) {
-  if (Array.isArray(v)) return v;
-  if (typeof v === 'string' && v.trim()) return [v];
-  return [];
-}
-function _str(v) {
-  if (typeof v === 'string') return v;
-  if (v && typeof v === 'object') return _refToString(v) || '';
-  return v == null ? '' : String(v);
-}
-function _httpUrl(v) {
-  const s = typeof v === 'string' ? v.trim() : '';
-  return /^https?:\/\//i.test(s) ? s : null;
-}
-
-// Selbst-Entwarnung: massgeblich ist ausschliesslich das Pflichtfeld `entwarnung`
-// (SCHEMA_KONTINUITAET_PROBLEME, PROBLEME_RULES in public/js/prompts/komplett/schema-
-// strings.js). Kein Text-Fallback über die Prosa: ein Muster wie «bis Kapitel 5 konsistent»
-// steht genauso in echten Befunden, und ein verworfener Befund ist jetzt sichtbar
-// (Karte «Verworfen») — ein übersehenes Feld kostet einen Klick, ein falscher Regex-
-// Treffer kostete einen echten Fehler. Der String «true» zählt mit: Provider-Pfade ohne
-// Schema-Zwang liefern Booleans gelegentlich als Text.
-function _isEntwarnung(p) {
-  return p?.entwarnung === true || (typeof p?.entwarnung === 'string' && p.entwarnung.trim().toLowerCase() === 'true');
-}
-
-/** Speichert Kontinuitätsprüfung in die DB (eine Zeile pro Issue + Bridge-Tabellen
- *  für Figuren-/Kapitel-Referenzen). Gibt normalizedIssues (die offenen Befunde)
- *  zurück, oder null bei ungültiger Antwort.
- *
- *  Verworfen wird nie still: Selbst-Entwarnungen (`entwarnung`), Befunde mit erfundenem
- *  Zitat und die von der Verify-Stufe abgelehnten (`kontResult.verworfen`, siehe
- *  job-shared.js#verifyKontinuitaetProbleme) landen mit Grund als verworfene Zeilen im
- *  selben Check (db/continuity.js, `discard_reason`).
- *
- *  opts.pageContents: geladene Seiten ({id,title,chapter,chapter_id,text}) — Basis der
- *    Beleg-Prüfung und der Seiten-Anker (page_a_id/page_b_id).
- *  opts.requireQuoteEvidence: Zitate sind wörtliche Buchsätze (Single-Pass) → ein
- *    Befund mit einem im Buch nicht auffindbaren Zitat gilt als erfunden. Satzzeichen-
- *    Abweichungen zählen nicht (quote-verify `ignorePunctuation`).
- *  opts.chapterFacts: Multi-Pass-Fakten ({kapitel,fakten[{fakt,seite}]}) — dort zitiert
- *    das Modell Fakten statt Buchsätzen; der Seitenname des Fakts liefert den Anker.
- *  opts.stats: optionales Objekt, in das `discarded` (Anzahl verworfener Befunde dieses
- *    Laufs) geschrieben wird — fürs Job-Result. */
-// Modell, das die Kontinuitäts-Calls dieses Jobs tatsächlich fahren (Komplett-Override aus
-// dem ALS-Job-Bag, Tier der Kontinuität) — nicht das globale Modell.
-function _checkModelName(provider) {
-  return effectiveCallSig(provider, costTier(COST_LABEL.kontinuitaet)).model;
-}
-
-function saveKontinuitaetResult(bookIdInt, email, kontResult, figNameToId, chNameToId, effectiveProvider, log, opts = {}) {
-  const { pageContents = null, requireQuoteEvidence = false, chapterFacts = null, stats = null } = opts;
-  if (typeof kontResult?.zusammenfassung === 'undefined') return null;
-  const isObj = (p) => p && typeof p === 'object' && !Array.isArray(p);
-  const rawProbleme = (Array.isArray(kontResult.probleme) ? kontResult.probleme : []).filter(isObj);
-  const discarded = [];
-  // Verify-Verwürfe (Multi-Pass) kommen vom Aufrufer mit Grund.
-  for (const v of (Array.isArray(kontResult.verworfen) ? kontResult.verworfen : [])) {
-    if (isObj(v?.problem)) discarded.push({ p: v.problem, reason: 'verify', detail: _str(v.grund) || null });
-  }
-  let filtered = [];
-  for (const p of rawProbleme) {
-    if (_isEntwarnung(p)) discarded.push({ p, reason: 'entwarnung', detail: null });
-    else filtered.push(p);
-  }
-  const selfCancelled = discarded.filter(d => d.reason === 'entwarnung').length;
-  if (selfCancelled > 0) log.warn(`Kontinuität: ${selfCancelled} Selbst-Entwarnung(en) verworfen (als «verworfen» gespeichert).`);
-  const kapOf = (p) => _asList(p.kapitel).map(_refToString).filter(Boolean);
-
-  const pages = buildPageIndex(pageContents);
-  // Beleg-Prüfung NUR für Single-Pass-Pfade (voller Buchtext im Prompt, Zitat-Pflicht
-  // ist wörtlich). Der Multi-Pass-Fakten-Pfad zitiert Fakt-Aussagen, nicht den Buchtext
-  // → dort hat die separate Verify-Stufe den Originaltext geprüft.
-  if (requireQuoteEvidence && pages.length) {
-    const hayNorm = pages.map(p => p.norm).join(' ');
-    const hayLoose = pages.map(p => p.loose).join(' ');
-    // Befunde des Attribut-Detektors (F4, attribute-check.js, `_source: 'attr'`) tragen
-    // synthetische Stellen («Geburtsjahr: 1952 (Kapitel 3)», Szenentitel, Attributwerte
-    // mit Anführungszeichen) — kein Buchzitat, also auch nichts, was erfunden sein könnte.
-    // Ein Zitat unter der Mindestgrösse (_stelleQuote) gilt als «kein Zitat»: weder
-    // Beleg noch Fabrikations-Nachweis.
-    const kept = [];
-    let evDropped = 0;
-    for (const p of filtered) {
-      const kapitel = kapOf(p);
-      const fabricated = p._source !== ATTR_SOURCE && quotesFabricated(
-        [_stelleQuote(_str(p.stelle_a), { kapitel }), _stelleQuote(_str(p.stelle_b), { kapitel })],
-        hayNorm, { hayLoose });
-      if (fabricated) { discarded.push({ p, reason: 'zitat', detail: null }); evDropped++; }
-      else kept.push(p);
-    }
-    filtered = kept;
-    if (evDropped > 0) log.warn(`Kontinuität: ${evDropped} Problem(e) mit erfundenem Beleg-Zitat (nicht im Buchtext) verworfen (als «verworfen» gespeichert).`);
-  }
-
-  const facts = chapterFacts ? buildFactIndex(chapterFacts) : null;
-  const anchor = (stelle, kapitel) => {
-    const page = locateStelle(_refToString(stelle) || '', _stelleQuote(stelle, { kapitel }), pages, { kapitel, facts });
-    return page ? page.id : null;
-  };
-  const toIssue = (p) => {
-    const kapitel = kapOf(p);
-    const stelleA = _str(p.stelle_a);
-    const stelleB = _str(p.stelle_b);
-    return {
-      schwere: p.schwere, typ: _normTyp(p.typ), beschreibung: _str(p.beschreibung),
-      stelle_a: stelleA, stelle_b: stelleB, empfehlung: _str(p.empfehlung),
-      quelle: _httpUrl(p.quelle),
-      page_a_id: anchor(stelleA, kapitel),
-      page_b_id: anchor(stelleB, kapitel),
-      figuren: _asList(p.figuren).map(_refToString).filter(Boolean),
-      kapitel,
-    };
-  };
-  const issues = filtered.map(toIssue);
-  const discardedIssues = discarded.map(d => ({ ...toIssue(d.p), discard: { reason: d.reason, detail: d.detail } }));
-  const { normalizedIssues, missingCount } = saveContinuityCheck(
-    bookIdInt, email, kontResult.zusammenfassung || '',
-    _checkModelName(effectiveProvider), issues, figNameToId, chNameToId, discardedIssues,
-  );
-  if (stats && typeof stats === 'object') stats.discarded = (stats.discarded || 0) + discardedIssues.length;
-  const carried = normalizedIssues.filter(i => i.resolved || i.dismissed).length;
-  log.info(`Kontinuitätsprüfung gespeichert (${normalizedIssues.length} Probleme${carried ? `, Triage von ${carried} übernommen` : ''}${discardedIssues.length ? `, ${discardedIssues.length} verworfen` : ''}${missingCount ? `, ${missingCount} nicht mehr gemeldet mitgeführt` : ''}).`);
-  // Faktencheck-Befunde aus dem Urteils-Cache in den neuen Check nachziehen — sonst
-  // verdeckte jeder Kontinuitätslauf (Komplettanalyse wie Standalone) die belegten
-  // Abweichungen bis zum nächsten Faktencheck. Kein KI-Call, keine Web-Suche.
-  const faktenfehler = faktenfehlerIssues(bookIdInt, email);
-  if (faktenfehler.length) {
-    const { normalizedIssues: ff } = saveFaktencheckIssues(
-      bookIdInt, email, _checkModelName(effectiveProvider), faktenfehler, {}, chNameToId);
-    normalizedIssues.push(...ff);
-    log.info(`${ff.length} Faktenfehler aus dem Faktencheck übernommen.`);
-  }
-  return normalizedIssues;
-}
-
-module.exports = {
-  planSzenenMatch, resolveSzenenForSave, remapSzenen, remapAssignments, saveSzenenAndEvents, saveKontinuitaetResult, _isEntwarnung,
-  KONTINUITAET_TYPEN, ichErzaehlerFigureId };
+module.exports = { remapSzenen, remapAssignments };

@@ -1,9 +1,9 @@
 'use strict';
-// Urteil des Nachprüf-Jobs (routes/jobs/komplett/job-recheck.js#judgeRecheck):
+// Urteil des Nachprüf-Jobs (routes/jobs/komplett/pruefung/job-recheck.js#judgeRecheck):
 // «behoben» erledigt nur mit einem Beleg, der im mitgegebenen Text wörtlich steht.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { judgeRecheck } = require('../../routes/jobs/komplett/job-recheck');
+const { judgeRecheck } = require('../../routes/jobs/komplett/pruefung/job-recheck');
 const { normalizeForQuoteMatch } = require('../../lib/quote-verify');
 
 const hay = normalizeForQuoteMatch('Renate war im März 1999 schwanger. Stefan wusste es seit Silvester.');

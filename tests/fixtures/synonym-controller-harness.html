@@ -45,6 +45,7 @@
       getBookId: () => 1,
       getPageId: () => 2,
       i18n: (k, p) => {
+        if (k === 'synonym.showBaseForms' && params.get('more') === '1') return 'Grundformen anzeigen';
         if (k === 'synonym.moreGroups' && params.get('more') === '1') return 'Weitere Bedeutungen anzeigen';
         return p?.word ? `${k}:${p.word}` : k;
       },

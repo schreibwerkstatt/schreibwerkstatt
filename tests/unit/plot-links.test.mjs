@@ -107,6 +107,7 @@ function linkCtx() {
   return {
     ...memoMethods, ...plotLinksState(), ...linksMethods,
     acts, beats, relations: [rel(1, 1, 2)], plotFilters: {}, _memos: {},
+    plotFilterActive() { return !!this.hide; },
     gridRows() { return this._grid ??= [{ kind: 'header', key: 'h', thread: null, acts }, { kind: 'lane', key: 'l', lane }]; },
     filteredBeatsForCell(actId) { return beats.filter(b => b.act_id === actId && !this.hide?.has(b.id)); },
   };
@@ -121,6 +122,19 @@ test('linkRows: Grundansicht nur verknüpfte Beats und ihre Akte, «Alle Beats»
   [head, lane] = ctx.linkRows();
   assert.deepEqual(head.acts.map(a => a.id), [1, 2, 3]);
   assert.deepEqual(lane.cells.map(c => c.beats.map(b => b.id)), [[1, 4], [2], [3]]);
+});
+
+test('linkRows: «Alle Beats» zeigt auch leere Bahnen (dort legt das Plus an), mit Filter und in der Grundansicht nicht', () => {
+  const ctx = linkCtx();
+  ctx._grid = [...ctx.gridRows(), { kind: 'lane', key: 'l9', lane: { id: 9, thread: { id: 9 } } }];
+  const inner = ctx.filteredBeatsForCell;
+  ctx.filteredBeatsForCell = function (actId, laneId) { return laneId === 9 ? [] : inner.call(this, actId); };
+  const lanes = () => { ctx._memos = {}; return ctx.linkRows().filter(r => r.kind === 'lane'); };
+  assert.equal(lanes().length, 1);
+  ctx.plotLinksAll = true;
+  assert.deepEqual(lanes().map(r => r.cells.map(c => c.lines)), [[2, 1, 1], [0, 0, 0]]);
+  ctx.hide = new Set([2]);
+  assert.equal(lanes().length, 1);
 });
 
 test('hiddenLinkCount zählt, was ein Filter verdeckt', () => {

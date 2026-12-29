@@ -97,7 +97,7 @@ router.put('/:book_id', jsonBody, async (req, res) => {
   // Reconcile per fig_id (round-trippt stabil durch GET→PUT): behaltene Figuren
   // behalten ihre figures.id → externe Referenzen (Plot/Recherche/Events) überleben
   // den manuellen Save. Im Katalog entfernte Figuren werden gelöscht (User autoritativ).
-  saveFigurenToDb(bookId, figuren, userEmail, idMaps, { reconcile: true, matchBy: 'figId', onMissing: 'delete' });
+  saveFigurenToDb(bookId, figuren, userEmail, idMaps, { matchBy: 'figId', onMissing: 'delete' });
   res.json({ ok: true });
   // FTS-Index nachziehen: saveFigurenToDb ist Full-Replace pro Buch — daher
   // kind/book droppen und neu indexieren. Beides bewusst OHNE user_email:

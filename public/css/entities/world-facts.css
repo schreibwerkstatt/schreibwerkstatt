@@ -25,17 +25,7 @@
   flex-shrink: 0;
 }
 
-/* Filter-Tabs der Welt-Fakten tragen ein Kategorie-Icon — nur Gap zwischen
-   Icon, Label und Count; Flex/Zentrierung kommen aus der .tabs-btn-Basis. */
-.card--weltfakten .tabs-btn { gap: var(--space-2xs); }
-.card--weltfakten .tabs-btn-count { margin-left: 0; }
 .card--weltfakten .tabs-btn .icon { width: 0.9em; height: 0.9em; }
-
-.weltfakten-group-count {
-  font-size: var(--font-size-xs);
-  color: var(--color-muted);
-  font-variant-numeric: tabular-nums;
-}
 
 /* Glossar-Zeile: Subjekt als feste linke Schlüssel-Spalte, Aussage rechts
    daneben (durch dezenten Divider getrennt), Kapitel/Seite darunter im

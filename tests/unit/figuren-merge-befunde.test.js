@@ -202,14 +202,14 @@ test('beziehungsBeschreibung: Kurzname matcht nur als ganzes Wort', () => {
 
 // ── buildFigNameLookup: Vollname schlägt fremden Kurznamen ────────────────────
 test('buildFigNameLookup: Kurzname/Alias überschreibt keinen Vollnamen einer anderen Figur', () => {
-  const { buildFigNameLookup } = require('../../routes/jobs/komplett/utils');
-  const { figNameToId, figNameToIdLower } = buildFigNameLookup([
+  const { buildFigNameLookup } = require('../../routes/jobs/komplett/namen');
+  const figNamen = buildFigNameLookup([
     { id: 'fig_1', name: 'Anna' },
     { id: 'fig_2', name: 'Anna Weber', kurzname: 'Anna', __aliasNamen: ['Annchen'] },
-  ], [], [], [], NOLOG, 'job');
-  assert.equal(figNameToId.Anna, 'fig_1');
-  assert.equal(figNameToId['Anna Weber'], 'fig_2');
-  assert.equal(figNameToIdLower.annchen, 'fig_2');
+  ], {}, NOLOG);
+  assert.equal(figNamen.finde('Anna'), 'fig_1');
+  assert.equal(figNamen.finde('Anna Weber'), 'fig_2');
+  assert.equal(figNamen.finde('Annchen'), 'fig_2');
 });
 
 // Prod-Fall «Der Amoklauf»: die Konsolidierung trennt Namensvettern mit Zusatz, eine

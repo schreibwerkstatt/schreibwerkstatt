@@ -11,7 +11,7 @@ const { SP_TRUNC_CP_TYPE, chooseExtractChunks, tooDenseChunkLimit, extractModelO
 const {
   i18nError, i18nErrText, settledAll, retryOnTransientAi, splitGroupsIntoChunks, updateJob, toSystemBlocks,
 } = require('../../shared');
-const { buildBookPagesSig } = require('../utils');
+const { buildBookPagesSig } = require('../buch-signatur');
 const { bookSystemBlock: buildBookBlock } = require('../book-text');
 const { _normalizeName } = require('../figuren-merge');
 const appSettings = require('../../../../lib/app-settings');
@@ -22,6 +22,8 @@ const { resolveSinglePassFakten } = require('./extraktion/fakten-pass');
 const { runEventsPassBatched, runRelationsPassBatched, foldRelations } = require('./extraktion/figuren-passes');
 const { assertMinContent } = require('./extraktion/min-content');
 const { szenenAnkerBlock } = require('../katalog-anker');
+const { hoechsteNummer } = require('../namens-karte');
+const { KEIN_AUSFALL } = require('../ausfall');
 const { PHASE_END } = require('../../../../lib/komplett-scope');
 const {
   answerOrtRefMap, knownOrtRefs, resolveSzenenOrtRefs, anchorGapSzenen, placeGapSzenen, pageOrderFromGroups,
@@ -103,10 +105,10 @@ async function runCompletenessGap(ctx, {
  * nach A1-Warmup, alle zahlen cache_read); jeder Strom intern loop-until-dry. settledAll cappt
  * auf phase1_concurrency (TPM-Schutz). Rein ADDITIV → gibt `{ stammFiguren, passB }` zurück.
  */
-async function runSinglePassCompletenessGaps(ctx, { bookSystemBlock, claudeExtractCap, stammFiguren, passB, faktenFailed }) {
+async function runSinglePassCompletenessGaps(ctx, { bookSystemBlock, claudeExtractCap, stammFiguren, passB, faktenFailed, erzaehler }) {
   const { bookName, prompts, sys, log } = ctx;
   const completenessPasses = ctx.completenessPasses || 0;
-  const eOpts = { erzaehler: ctx.erzaehler };
+  const eOpts = { erzaehler };
   // Known-Listen VOR dem Fan-out kapseln; die additiven Merges laufen danach sequenziell (pure JS).
   const knownOrte = passB.orte || [];
   const knownFakten = passB.fakten || [];
@@ -175,8 +177,7 @@ async function runSinglePassCompletenessGaps(ctx, { bookSystemBlock, claudeExtra
     // Frische, kollisionsfreie IDs (Gap-Output beginnt wieder bei fig_1).
     // Events/Assignments referenzieren Klarnamen → von der Neu-ID unberührt;
     // A2 unten bezieht die ergänzten Figuren über die vereinigte Liste ein.
-    let maxIdx = 0;
-    for (const f of stammFiguren) { const m = /^fig_(\d+)$/.exec(f.id || ''); if (m) maxIdx = Math.max(maxIdx, +m[1]); }
+    let maxIdx = hoechsteNummer(stammFiguren, 'fig');
     for (const f of freshFig) f.id = 'fig_' + (++maxIdx);
     stammFiguren = stammFiguren.concat(freshFig);
     log.info(`Completeness: +${freshFig.length} Figuren ergänzt (gesamt ${stammFiguren.length}).`);
@@ -188,8 +189,7 @@ async function runSinglePassCompletenessGaps(ctx, { bookSystemBlock, claudeExtra
     // Frische, kollisionsfreie ort_ids (Gap-Output beginnt wieder bei ort_1 →
     // Kollision mit dem Erst-Pass; Phase 3 Single-Pass behält explizite ids bei →
     // sonst UNIQUE(book_id, loc_id, user_email)-Verletzung beim Speichern).
-    let maxIdx = 0;
-    for (const o of knownOrte) { const m = /^ort_(\d+)$/.exec(o.id || ''); if (m) maxIdx = Math.max(maxIdx, +m[1]); }
+    let maxIdx = hoechsteNummer(knownOrte, 'ort');
     for (const o of freshOrte) o.id = 'ort_' + (++maxIdx);
     passB.orte = knownOrte.concat(freshOrte);
     log.info(`Completeness: +${freshOrte.length} Orte ergänzt (gesamt ${passB.orte.length}).`);
@@ -218,7 +218,7 @@ async function runSinglePassCompletenessGaps(ctx, { bookSystemBlock, claudeExtra
  * passB.szenen), nur der Fix braucht KI. Non-fatal; mutiert passB nicht in place. Gibt das
  * (ggf. ergänzte) passB zurück.
  */
-async function runSceneBackfill(ctx, { bookSystemBlock, claudeExtractCap, passB }) {
+async function runSceneBackfill(ctx, { bookSystemBlock, claudeExtractCap, passB, erzaehler }) {
   const { jobId, bookName, call, tok, log, prompts, sys, groups, groupOrder, gapTier } = ctx;
   const minChars = ctx.sceneBackfillMinChars || 3000;
   const sceneCountByChapter = new Map();
@@ -244,7 +244,7 @@ async function runSceneBackfill(ctx, { bookSystemBlock, claudeExtractCap, passB 
   let res;
   try {
     res = await retryOnTransientAi(() => call(jobId, tok,
-      prompts.buildTargetedSzenenPrompt(bookName, targets, orteRefs.lines, { erzaehler: ctx.erzaehler,
+      prompts.buildTargetedSzenenPrompt(bookName, targets, orteRefs.lines, { erzaehler,
         szenenBlock: szenenAnkerBlock(ctx.szenenAnker, targetPages, { vergeben: passB.szenen }) }),
       [bookSystemBlock, ...toSystemBlocks(sys.SYSTEM_KOMPLETT_ORTE_PASS_BLOCKS, '1h')],
       null, null, claudeExtractCap, 0.2, null, prompts.SCHEMA_KOMPLETT_ORTE_PASS, gapTier,
@@ -307,8 +307,9 @@ async function extractSinglePassSplit(ctx, { claudeExtractCap }) {
   // '__singlepass__' eingefroren werden (Phantom-leerer-Katalog). A1 ist hart.
   // Legitim figurenloses Buch liefert figuren:[] (Array) → passiert den Guard.
   if (!Array.isArray(stamm.figuren)) throw i18nError('job.error.figurenMissing');
-  ctx.erzaehler = erzaehlerNamen(stamm.figuren);
-  const eOpts = { erzaehler: ctx.erzaehler };
+  // Namen der Erzählstimme für die Folge-Pässe.
+  let erzaehler = erzaehlerNamen(stamm.figuren);
+  const eOpts = { erzaehler };
   const [orteRes, faktenRes] = await settledAll([
     () => retryOnTransientAi(() => call(jobId, tok,
       prompts.buildExtraktionOrtePassPrompt('Gesamtbuch', bookName, pageContents.length, null, ctx.katalogBlock,
@@ -337,7 +338,7 @@ async function extractSinglePassSplit(ctx, { claudeExtractCap }) {
   if (droppedRefs) log.warn(`Single-Pass B: ${droppedRefs} Szenen-Ortsverweis(e) ohne Ort in der Antwort verworfen.`);
   // Fakten-Pass (C): nicht fatal, abgeschnitten → kapitelgruppenweise Rettung
   // (./extraktion/fakten-pass.js). Ein Ausfall hinterlässt leere Fakten + Warnung.
-  const fc = await resolveSinglePassFakten(ctx, faktenRes, { bookSystemBlock, claudeExtractCap });
+  const fc = await resolveSinglePassFakten(ctx, faktenRes, { bookSystemBlock, claudeExtractCap, erzaehler });
   failed.fakten = fc.failed;
   passB.fakten = fc.fakten;
 
@@ -351,17 +352,17 @@ async function extractSinglePassSplit(ctx, { claudeExtractCap }) {
   if (completenessPasses > 0) {
     let gapFailed;
     ({ stammFiguren, passB: workingB, gapFailed } = await runSinglePassCompletenessGaps(ctx, {
-      bookSystemBlock, claudeExtractCap, stammFiguren, passB, faktenFailed: failed.fakten,
+      bookSystemBlock, claudeExtractCap, stammFiguren, passB, faktenFailed: failed.fakten, erzaehler,
     }));
     if (gapFailed) failed.gaps = true;
-    ctx.erzaehler = erzaehlerNamen(stammFiguren);
+    erzaehler = erzaehlerNamen(stammFiguren);
   }
 
   // Szenen-Backfill (#3), gegated + non-fatal. Mutiert workingB, das anschliessend gecacht
   // wird (Enablement/Parameter stecken in der cacheVersion). Scheitert er, ist das wie eine
   // gescheiterte Gap-Runde ein Teilfehler: der Lauf nimmt den Stand, der Cache nicht.
   if (ctx.sceneBackfillEnabled) {
-    workingB = await runSceneBackfill(ctx, { bookSystemBlock, claudeExtractCap, passB: workingB });
+    workingB = await runSceneBackfill(ctx, { bookSystemBlock, claudeExtractCap, passB: workingB, erzaehler });
     if (workingB.__backfillFailed) { failed.gaps = true; delete workingB.__backfillFailed; }
   }
 
@@ -377,9 +378,9 @@ async function extractSinglePassSplit(ctx, { claudeExtractCap }) {
   if (runEvents || runRelations) {
     updateJob(jobId, { progress: 19, statusText: 'job.phase.extractingEvents' });
     const [evOut, bzOut] = await Promise.all([
-      runEvents ? runEventsPassBatched(ctx, { bookSystemBlock, claudeExtractCap, stammFiguren })
+      runEvents ? runEventsPassBatched(ctx, { bookSystemBlock, claudeExtractCap, stammFiguren, erzaehler })
         : Promise.resolve({ assignments: [], failed: false, batches: 0 }),
-      runRelations ? runRelationsPassBatched(ctx, { bookSystemBlock, claudeExtractCap, stammFiguren })
+      runRelations ? runRelationsPassBatched(ctx, { bookSystemBlock, claudeExtractCap, stammFiguren, erzaehler })
         : Promise.resolve({ flatBz: [], failed: false, batches: 0 }),
     ]);
     if (runEvents) {
@@ -437,7 +438,7 @@ function assembleSinglePassChapters(passA, passB) {
 /**
  * Single-Pass für kleine Bücher. Persistenter Cache (chapter_key='__singlepass__' +
  * Gesamt-Seitensignatur): unveränderter Seitenstand → P1-Ergebnis wiederverwenden (überlebt
- * Job-Ende, anders als der 1h-Anthropic-Prompt-Cache). Gibt `{ chapters, partialFailure }`.
+ * Job-Ende, anders als der 1h-Anthropic-Prompt-Cache). Gibt `{ chapters, ausfall }`.
  */
 async function extractSinglePass(ctx, { claudeExtractCap, callExtract }) {
   const { jobId, bookIdInt, email, log, effectiveProvider, cacheVersion, pageContents } = ctx;
@@ -458,7 +459,7 @@ async function extractSinglePass(ctx, { claudeExtractCap, callExtract }) {
         chapterSzenen:      cached.chapterSzenen      || [{ kapitel: 'Gesamtbuch', szenen: [] }],
         chapterAssignments: cached.chapterAssignments || [{ kapitel: 'Gesamtbuch', assignments: [] }],
       },
-      partialFailure: false,
+      ausfall: KEIN_AUSFALL,
     };
   }
 
@@ -477,9 +478,7 @@ async function extractSinglePass(ctx, { claudeExtractCap, callExtract }) {
 
   // A2/C/E-Teilfehler: den beziehungs-/fakten-/eventlosen Teilstand NICHT unter
   // '__singlepass__' einfrieren (sonst Phantom-Erfolg bei jedem Folgelauf bis zur
-  // Seitenedition). Cache-Skip + Checkpoint-Skip (partialFailure fliesst nach oben).
-  // Ausgefallener Fakten-Pass: der Job darf den bestehenden Index nicht mit [] ersetzen.
-  if (failed.fakten) ctx.faktenFailure = { all: true, kapitel: [] };
+  // Seitenedition). Cache-Skip + Checkpoint-Skip (ausfall.teilweise fliesst nach oben).
   const partialFailure = failed.relations || failed.fakten || failed.events || failed.gaps;
   if (failed.gaps) ctx.warnings?.push({ key: 'job.warn.gapsFailed' });
   if (partialFailure) {
@@ -490,7 +489,8 @@ async function extractSinglePass(ctx, { claudeExtractCap, callExtract }) {
   } else {
     saveChapterExtractCache(bookIdInt, email, '__singlepass__', bookPagesSig, chapters, effectiveProvider);
   }
-  return { chapters, partialFailure };
+  // Ausgefallener Fakten-Pass: der Job darf den bestehenden Index nicht mit [] ersetzen.
+  return { chapters, ausfall: { teilweise: partialFailure, faktenGanz: failed.fakten, kapitelIds: [] } };
 }
 
 /**
@@ -499,11 +499,9 @@ async function extractSinglePass(ctx, { claudeExtractCap, callExtract }) {
  * Checkpoint den degradierten Stand einfrieren und der Resume Phase 1 überspringen, ohne
  * die fehlenden Pässe je nachzuholen (Phantom-Erfolg über den zweiten Resume-Mechanismus).
  */
-function writePhase1Checkpoint(ctx, chapters, partialFailure) {
+function writePhase1Checkpoint(ctx, { chapters, ausfall }) {
   const { log, bookIdInt, email, tok } = ctx;
-  if (partialFailure) {
-    // Der Textstand (../textstand.js) darf die betroffenen Abschnitte nicht als analysiert führen.
-    ctx.extractPartial = true;
+  if (ausfall.teilweise) {
     log.warn('Checkpoint übersprungen – Phase-1-Teilfehler; ein Resume re-extrahiert Phase 1 vollständig (gecachte Chunks per HIT).');
     return;
   }
@@ -520,6 +518,7 @@ function writePhase1Checkpoint(ctx, chapters, partialFailure) {
  * Single-Pass für kleine Bücher, Multi-Pass mit Delta-Cache für grosse.
  * Schema und Regeln im System-Prompt (SYSTEM_KOMPLETT_EXTRAKTION) → gecacht über alle Kapitel.
  * Szenen/Assignments verwenden Klarnamen statt IDs; Remapping nach P2/P3-Konsolidierung.
+ * @returns {Promise<{ chapters: object, ausfall: object }>} ausfall: ../ausfall.js#KEIN_AUSFALL
  */
 async function runPhase1(ctx) {
   const { jobId, call, tok, log, effectiveProvider, singlePassLimit, perChunkLimit,
@@ -558,9 +557,9 @@ async function runPhase1(ctx) {
   let result;
   if (plan.tooDense) {
     log.info(`Phase 1 – Single-Pass riss zuletzt am Output-Cap (${truncMarker.totalChars} Zeichen) – direkt Multi-Pass (${plan.chunkOrder.length} Chunks).`);
-    const r = await extractMultiPass(ctx, { chunks: plan.chunks, chunkOrder: plan.chunkOrder, claudeExtractCap, callExtract });
-    writePhase1Checkpoint(ctx, r.chapters, r.partialFailure);
-    return r.chapters;
+    result = await extractMultiPass(ctx, { chunks: plan.chunks, chunkOrder: plan.chunkOrder, claudeExtractCap, callExtract });
+    writePhase1Checkpoint(ctx, result);
+    return result;
   }
   if (plan.mode === 'single') {
     try {
@@ -591,9 +590,8 @@ async function runPhase1(ctx) {
     result = await extractMultiPass(ctx, { chunks: plan.chunks, chunkOrder: plan.chunkOrder, claudeExtractCap, callExtract });
   }
 
-  const { chapters, partialFailure } = result;
-  writePhase1Checkpoint(ctx, chapters, partialFailure);
-  return chapters;
+  writePhase1Checkpoint(ctx, result);
+  return result;
 }
 
 module.exports = { runPhase1, erzaehlerNamen, _extractSinglePassSplit: extractSinglePassSplit };

@@ -14,7 +14,7 @@ const { saveChapterNarrativeProfiles, getChapterNarrativeProfile } = require('..
 const { getNarrativeReport, saveAutorenBefund, getAutorenBefund } = require('../../db/narrative-report');
 const { NARRATIVE_REPORT_THRESHOLDS } = require('../../lib/narrative-report');
 const { saveBookSettings } = require('../../db/book-settings');
-const { _computedOnly } = require('../../routes/jobs/komplett/phases/erzaehlprofil');
+const { _computedOnly } = require('../../routes/jobs/komplett/pruefung/erzaehlprofil');
 
 const USER = 'autor@x.ch';
 const NOW = new Date().toISOString();
@@ -118,7 +118,7 @@ test('Speichern: keepChapterIds behält das alte Profil gescheiterter Kapitel', 
 });
 
 test('Phase: gescheiterte Kapitel → Warnung + alter Stand; Autoren-Befund-Fehler → Warnung + alter Befund weg', async () => {
-  const { runErzaehlprofil } = require('../../routes/jobs/komplett/phases/erzaehlprofil');
+  const { runErzaehlprofil } = require('../../routes/jobs/komplett/pruefung/erzaehlprofil');
   const min = NARRATIVE_REPORT_THRESHOLDS.MIN_CHAPTERS_FOR_REPORT;
   const { bookId, chNameToId } = newBook(min);
   const names = Object.keys(chNameToId);
@@ -182,8 +182,8 @@ function addFigure(bookId, figId, name, extra = {}) {
 }
 
 test('Erzählerfigur: Kurzname und weitere Namen lösen auf die Katalogfigur auf (Prod: «Lilli» → «Liliane»)', async () => {
-  const { runErzaehlprofil } = require('../../routes/jobs/komplett/phases/erzaehlprofil');
-  const { loadNarratorCandidates } = require('../../routes/jobs/komplett/job-erzaehlprofil');
+  const { runErzaehlprofil } = require('../../routes/jobs/komplett/pruefung/erzaehlprofil');
+  const { loadNarratorCandidates } = require('../../routes/jobs/komplett/pruefung/job-erzaehlprofil');
   const { bookId, chNameToId } = newBook(3);
   addFigure(bookId, 'fig_lili', 'Liliane', { kurzname: 'Lilli' });
   addFigure(bookId, 'fig_max', 'Maximilian Weber', { weitere_namen: ['Maxi'] });
@@ -200,7 +200,7 @@ test('Erzählerfigur: Kurzname und weitere Namen lösen auf die Katalogfigur auf
 });
 
 test('Call-Argumente: Output-Cap im maxTokens-Slot, keine Zeichen-Schätzung aus dem Cap', async () => {
-  const { runErzaehlprofil } = require('../../routes/jobs/komplett/phases/erzaehlprofil');
+  const { runErzaehlprofil } = require('../../routes/jobs/komplett/pruefung/erzaehlprofil');
   const { komplettMaxTokens } = require('../../routes/jobs/komplett/phases/tokens');
   const cap = komplettMaxTokens('claude');
   for (const singlePass of [false, true]) {
@@ -220,7 +220,7 @@ test('Call-Argumente: Output-Cap im maxTokens-Slot, keine Zeichen-Schätzung aus
 });
 
 test('Single-Pass: vom Modell ausgelassenes Kapitel behält sein Profil + Warnung', async () => {
-  const { runErzaehlprofil } = require('../../routes/jobs/komplett/phases/erzaehlprofil');
+  const { runErzaehlprofil } = require('../../routes/jobs/komplett/pruefung/erzaehlprofil');
   const { bookId, chNameToId } = newBook(3);
   const order = Object.values(chNameToId);
   saveChapterNarrativeProfiles(bookId, USER, Object.keys(chNameToId).map(k => ({ kapitel: k, perspektive: 'ich' })), chNameToId, {}, { chapterOrder: order });
@@ -234,7 +234,7 @@ test('Single-Pass: vom Modell ausgelassenes Kapitel behält sein Profil + Warnun
 });
 
 test('Multi-Pass: leere Antwort eines Kapitels behält sein Profil + Warnung', async () => {
-  const { runErzaehlprofil } = require('../../routes/jobs/komplett/phases/erzaehlprofil');
+  const { runErzaehlprofil } = require('../../routes/jobs/komplett/pruefung/erzaehlprofil');
   const { bookId, chNameToId } = newBook(2);
   saveChapterNarrativeProfiles(bookId, USER, Object.keys(chNameToId).map(k => ({ kapitel: k, perspektive: 'ich' })), chNameToId, {});
   const warnings = [];
@@ -246,7 +246,7 @@ test('Multi-Pass: leere Antwort eines Kapitels behält sein Profil + Warnung', a
 });
 
 test('Unbekannte Perspektive/Erzählzeit → leer statt Rohwert (zählt nicht als Abweichung)', async () => {
-  const { runErzaehlprofil } = require('../../routes/jobs/komplett/phases/erzaehlprofil');
+  const { runErzaehlprofil } = require('../../routes/jobs/komplett/pruefung/erzaehlprofil');
   const { bookId, chNameToId } = newBook(2);
   saveBookSettings(bookId, { erzaehlperspektive: 'ich', erzaehlzeit: 'praeteritum' });
   const ctx = phaseCtx({ bookId, chNameToId, call: async (_j, _t, prompt) => (prompt === 'Kap 1'
@@ -261,7 +261,7 @@ test('Unbekannte Perspektive/Erzählzeit → leer statt Rohwert (zählt nicht al
 });
 
 test('Autoren-Befund: deklarierte Erzählform als lesbare Bezeichnung, nicht als Schlüssel', async () => {
-  const { runErzaehlprofil } = require('../../routes/jobs/komplett/phases/erzaehlprofil');
+  const { runErzaehlprofil } = require('../../routes/jobs/komplett/pruefung/erzaehlprofil');
   const { POV_LABELS, TEMPUS_LABELS } = require('../../routes/jobs/narrative-labels');
   const min = NARRATIVE_REPORT_THRESHOLDS.MIN_CHAPTERS_FOR_REPORT;
   const { bookId, chNameToId } = newBook(min);
@@ -361,7 +361,7 @@ function twoPrologCtx({ bookId, chNameToId, groups, call, warnings, prompts = {}
 }
 
 test('Single-Pass: zwei gleichnamige Kapitel erhalten beide ihr Profil über kapitel_id, keine Warnung', async () => {
-  const { runErzaehlprofil } = require('../../routes/jobs/komplett/phases/erzaehlprofil');
+  const { runErzaehlprofil } = require('../../routes/jobs/komplett/pruefung/erzaehlprofil');
   const b = bookWithTwoPrologs();
   const warnings = [];
   let offered = null;
@@ -381,7 +381,7 @@ test('Single-Pass: zwei gleichnamige Kapitel erhalten beide ihr Profil über kap
 });
 
 test('Single-Pass: fremde/unbekannte kapitel_id zählt nicht; eindeutiger Pfad greift als Rückfall', async () => {
-  const { runErzaehlprofil } = require('../../routes/jobs/komplett/phases/erzaehlprofil');
+  const { runErzaehlprofil } = require('../../routes/jobs/komplett/pruefung/erzaehlprofil');
   const b = bookWithTwoPrologs();
   const warnings = [];
   const ctx = twoPrologCtx({ ...b, warnings,

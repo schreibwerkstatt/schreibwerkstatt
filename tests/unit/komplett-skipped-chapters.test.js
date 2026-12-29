@@ -9,7 +9,7 @@ const { useTmpDb } = require('./_helpers/tmp-db');
 useTmpDb('komplett-skipped-chapters');
 const schema = require('../../db/schema');
 const { chapterNameMap } = require('../../db/write-helpers');
-const { skippedChapterIds, failedChunkChapterIds } = require('../../routes/jobs/komplett/utils');
+const { skippedChapterIds, failedChunkChapterIds } = require('../../routes/jobs/komplett/ausfall');
 const { persistWorldFacts } = require('../../routes/jobs/komplett/world-facts-save');
 const db = schema.db;
 
@@ -27,9 +27,9 @@ test('failedChunkChapterIds: Kapitel-IDs aus den Seiten der ausgefallenen Chunks
   assert.deepEqual(failedChunkChapterIds(chunks), [62012]);
 });
 
-test('skippedChapterIds: IDs aus faktenFailure, auch bei gleichnamigen Kapiteln', () => {
+test('skippedChapterIds: IDs aus dem Ausfall von Phase 1, auch bei gleichnamigen Kapiteln', () => {
   const ctx = { idMaps: { chNameToId: chapterNameMap(CHAPTERS) },
-    faktenFailure: { all: false, kapitel: ['Prolog'], chapterIds: [62012] } };
+    ausfall: { teilweise: true, faktenGanz: false, kapitelIds: [62012] } };
   assert.deepEqual([...skippedChapterIds(ctx)], [62012]);
 });
 
@@ -47,7 +47,7 @@ test('persistWorldFacts: ausgefallenes gleichnamiges Kapitel behält seine Fakte
 
   const chNameToId = chapterNameMap(CHAPTERS);
   const ctx = { bookIdInt: BOOK, email: USER, log, jobId: 'skip-test', idMaps: { chNameToId },
-    faktenFailure: { all: false, kapitel: ['Prolog'], chapterIds: [62012] } };
+    ausfall: { teilweise: true, faktenGanz: false, kapitelIds: [62012] } };
   await persistWorldFacts(ctx, [{ kapitel: 'Ende', fakten: [{ kategorie: 'ort', subjekt: 'Hafen', fakt: 'Der Hafen ist leer' }] }], chNameToId);
   const rows = db.prepare('SELECT subjekt FROM world_facts WHERE book_id = ? ORDER BY subjekt').all(BOOK).map(r => r.subjekt);
   assert.deepEqual(rows, ['Hafen', 'Turm']);

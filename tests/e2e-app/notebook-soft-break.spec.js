@@ -14,7 +14,7 @@
 //   6. Ein weicher Umbruch am Absatzanfang ist Inhalt: Backspace löscht ihn,
 //      statt den Absatz hochzuziehen (shared/dom-block.js#caretAtBlockStart).
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { EDIT_SEL, enterNotebookEdit, seedCaret: seed, readHtml } = require('./_helpers/notebook');
 
 const height = (page, sel) => page.evaluate(({ s, sel }) =>

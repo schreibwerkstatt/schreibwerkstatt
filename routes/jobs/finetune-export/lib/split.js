@@ -1,6 +1,7 @@
 'use strict';
 
 const { hashSplit } = require('./names');
+const { outerQuotes } = require('../../../../lib/dialog-quotes');
 const { words, makeVocab, forEachShingle, hashWindow } = require('./shingles');
 
 // Train/Val-Split nach Einheiten (docs/finetuning.md#trainval-split):
@@ -86,7 +87,7 @@ function buildPageIndex(pageContents) {
 }
 
 // Kurze Zitate im Prompt («Wer sagt das: ‹…›?») erreichen die 8 Wörter nicht.
-const QUOTED = /[«„“"‹]([^«»„“”"‹›\n]{20,400})[»“”"›]/g;
+const QUOTE_MIN = 20, QUOTE_MAX = 400;
 
 function pagesOfText(index, text, out) {
   const w = words(text);
@@ -127,7 +128,9 @@ function pagesOfSample(index, sample) {
   for (const m of sample.messages) {
     if (m.role === 'system') continue;
     pagesOfText(index, m.content, out);
-    if (m.role === 'user') for (const q of m.content.matchAll(QUOTED)) pagesOfText(index, q[1], out);
+    if (m.role === 'user') {
+      for (const q of outerQuotes(m.content)) if (q.length >= QUOTE_MIN && q.length <= QUOTE_MAX) pagesOfText(index, q, out);
+    }
   }
   return out;
 }

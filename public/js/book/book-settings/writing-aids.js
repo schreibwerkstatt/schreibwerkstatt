@@ -24,12 +24,12 @@ function _globalStyleMarks() {
 }
 
 export function emptyWritingAidsForm() {
-  const { enabled, cats, sentenceMax, repWindow } = _globalStyleMarks();
+  const { enabled, cats, sentenceMax, repWindow, skipDialog } = _globalStyleMarks();
   return {
     nameAutocomplete: 'global',
     readability: 'global',
     styleMarksMode: 'global',
-    styleMarks: { enabled, cats: { ...cats }, sentenceMax, repWindow },
+    styleMarks: { enabled, cats: { ...cats }, sentenceMax, repWindow, skipDialog },
   };
 }
 

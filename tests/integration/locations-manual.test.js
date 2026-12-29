@@ -1,6 +1,6 @@
 'use strict';
 // Schauplätze: manuelle Pflege (POST/PATCH/DELETE /locations) und wie die
-// Komplettanalyse (saveOrteToDb matchBy:'name') sie respektiert — docs/schauplaetze.md.
+// Komplettanalyse (saveOrteToDb) sie respektiert — docs/schauplaetze.md.
 //
 // Kern der Sache:
 //  - Koordinaten überleben eine Re-Analyse auch dann, wenn der Abgleich den Ort über
@@ -18,7 +18,6 @@ const { seedBook } = require('./_helpers/db-seed');
 
 const USER = 'autor@test.dev';
 const NOW = '2026-01-01T00:00:00.000Z';
-const ANALYSE = { matchBy: 'name', onMissing: 'stale', preserveExistingCoords: true };
 let ctx, db, dbSchema, srv, seq = 0;
 
 test.before(async () => {
@@ -40,13 +39,13 @@ const row = (bookId, where, ...args) =>
 
 test('Re-Analyse mit Namensvariante behält Koordinaten, Land und Geocode-Cache', () => {
   const book = newBook();
-  dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'Schulhaus Frohheim', land: 'ch' }], USER, {}, {}, ANALYSE);
+  dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'Schulhaus Frohheim', land: 'ch' }], USER, {}, {});
   const id = row(book, "loc_id = 'ort_1'").id;
   db.prepare("UPDATE locations SET lat = 47.35, lng = 7.9, geo_query = 'Olten', geo_land = 'ch' WHERE id = ?").run(id);
 
   // Der Judge hat die Variante als denselben Ort bestätigt (matchHint: loc_id → id).
   dbSchema.saveOrteToDb(book, [{ id: 'ort_7', name: 'Frohheim-Schule Olten' }], USER, {}, {},
-    { ...ANALYSE, matchHint: new Map([['ort_7', id]]) });
+    { matchHint: new Map([['ort_7', id]]) });
 
   const r = row(book, 'id = ?', id);
   assert.equal(r.name, 'Frohheim-Schule Olten');
@@ -58,13 +57,13 @@ test('Re-Analyse mit Namensvariante behält Koordinaten, Land und Geocode-Cache'
 
 test('Vom Autor korrigierte Felder überleben die Analyse, Umbenennung matcht über ki_name', async () => {
   const book = newBook();
-  dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'Burg Falkenstein', typ: 'gebaeude', beschreibung: 'KI-Text' }], USER, {}, {}, ANALYSE);
+  dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'Burg Falkenstein', typ: 'gebaeude', beschreibung: 'KI-Text' }], USER, {}, {});
   const id = row(book, "loc_id = 'ort_1'").id;
 
   const p = await srv.api('PATCH', `/locations/${book}/ort_1`, { name: 'Die Feste', beschreibung: 'Meine Beschreibung', typ: 'region' });
   assert.equal(p.status, 200);
 
-  dbSchema.saveOrteToDb(book, [{ id: 'ort_3', name: 'Burg Falkenstein', typ: 'gebaeude', beschreibung: 'neuer KI-Text' }], USER, {}, {}, ANALYSE);
+  dbSchema.saveOrteToDb(book, [{ id: 'ort_3', name: 'Burg Falkenstein', typ: 'gebaeude', beschreibung: 'neuer KI-Text' }], USER, {}, {});
 
   const r = row(book, 'id = ?', id);
   assert.equal(r.stale, 0, 'umbenannter Ort wird über den Textnamen gefunden, nicht verwaist');
@@ -82,7 +81,7 @@ test('Selbst angelegter Ort wird nie stale und räumt den ort_N-Namespace', asyn
   assert.equal(c.status, 200);
   assert.match(c.json.id, /^man_\d+$/);
 
-  dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'Bahnhof' }], USER, {}, {}, ANALYSE);
+  dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'Bahnhof' }], USER, {}, {});
 
   const r = row(book, 'loc_id = ?', c.json.id);
   assert.equal(r.stale, 0);
@@ -94,7 +93,7 @@ test('Haeufigkeit je Kapitel kommt aus den Szenen (MAX, nie absenken)', () => {
   const book = newBook();
   const ch = 97000 + seq;
   db.prepare('INSERT INTO chapters (chapter_id, book_id, chapter_name, position, updated_at) VALUES (?, ?, ?, 0, ?)').run(ch, book, 'Kapitel 1', NOW);
-  dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'Hafen', kapitel: ['Kapitel 1'] }], USER, { 'Kapitel 1': ch }, {}, ANALYSE);
+  dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'Hafen', kapitel: ['Kapitel 1'] }], USER, { 'Kapitel 1': ch }, {});
   const loc = row(book, "loc_id = 'ort_1'").id;
   for (const titel of ['A', 'B', 'C']) {
     const sid = db.prepare('INSERT INTO figure_scenes (book_id, user_email, titel, chapter_id, updated_at) VALUES (?, ?, ?, ?, ?)')
@@ -164,7 +163,7 @@ test('Feld-Schutz: nur geänderte Felder; ein gesetzter Elternort schützt nur d
   dbSchema.saveOrteToDb(book, [
     { id: 'ort_1', name: 'Olten', typ: 'stadt', beschreibung: 'KI Olten' },
     { id: 'ort_2', name: 'Hotel Krone', typ: 'gebaeude', beschreibung: 'KI alt', stimmung: 'ruhig' },
-  ], USER, {}, {}, ANALYSE);
+  ], USER, {}, {});
 
   // Elternort + unverändert mitgeschickte Felder → nur die Hierarchie ist geschützt
   // (die Analyse setzt Elternorte selbst, die Entscheidung des Autors gewinnt).
@@ -184,7 +183,7 @@ test('Feld-Schutz: nur geänderte Felder; ein gesetzter Elternort schützt nur d
   dbSchema.saveOrteToDb(book, [
     { id: 'ort_1', name: 'Olten', typ: 'stadt' },
     { id: 'ort_2', name: 'Hotel Krone', typ: 'gebaeude', beschreibung: 'KI neu', stimmung: 'laut' },
-  ], USER, {}, {}, ANALYSE);
+  ], USER, {}, {});
   r = row(book, 'id = ?', r.id);
   assert.equal(r.beschreibung, 'Meine Krone', 'geschütztes Feld bleibt');
   assert.equal(r.stimmung, 'laut', 'ungeschütztes Feld folgt der Analyse');
@@ -198,7 +197,7 @@ test('Feld-Schutz: nur geänderte Felder; ein gesetzter Elternort schützt nur d
 
 test('Analyse-Werte übernehmen: Schutz weg, Analysewert zurück; selbst angelegt → 409', async () => {
   const book = newBook();
-  dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'Burg', typ: 'gebaeude', beschreibung: 'KI-Text' }], USER, {}, {}, ANALYSE);
+  dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'Burg', typ: 'gebaeude', beschreibung: 'KI-Text' }], USER, {}, {});
   await srv.api('PATCH', `/locations/${book}/ort_1`, { name: 'Die Feste', beschreibung: 'Meins' });
   const list = (await srv.api('GET', `/locations/${book}`)).json.orte;
   assert.deepEqual(list[0].manual_fields, ['name', 'beschreibung']);
@@ -222,30 +221,30 @@ test('Analyse-Werte übernehmen: Schutz weg, Analysewert zurück; selbst angeleg
 test('Selbst angelegter Ort, den die Analyse findet: Flag weg, Stammdaten bleiben', async () => {
   const book = newBook();
   const id = (await srv.api('POST', `/locations/${book}`, { name: 'Café Mira', beschreibung: 'Meins' })).json.id;
-  dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'Café Mira', beschreibung: 'KI' }], USER, {}, {}, ANALYSE);
+  dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'Café Mira', beschreibung: 'KI' }], USER, {}, {});
   const r = row(book, "name = 'Café Mira'");
   assert.equal(r.loc_id, 'ort_1');
   assert.equal(r.manually_created, 0, 'jetzt ein Analyse-Ort');
   assert.equal(r.beschreibung, 'Meins', 'Autorentext bleibt geschützt');
   assert.equal(r.ki_beschreibung, 'KI');
   // Verschwindet er aus dem Text, wird er wie jeder Analyse-Ort verwaist.
-  dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'Bahnhof' }], USER, {}, {}, ANALYSE);
+  dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'Bahnhof' }], USER, {}, {});
   assert.equal(row(book, 'id = ?', r.id).stale, 1);
 });
 
 test('Selbst angelegte Orte reihen sich hinter die Analyse-Orte', async () => {
   const book = newBook();
   await srv.api('POST', `/locations/${book}`, { name: 'Café' });
-  dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'A' }, { id: 'ort_2', name: 'B' }], USER, {}, {}, ANALYSE);
+  dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'A' }, { id: 'ort_2', name: 'B' }], USER, {}, {});
   const names = db.prepare('SELECT name FROM locations WHERE book_id = ? ORDER BY sort_order, id').all(book).map(r => r.name);
   assert.deepEqual(names, ['A', 'B', 'Café']);
 });
 
 test('Merge: verwaistes Ziel → 409; Quellname wird Alias, nächste Analyse legt ihn nicht neu an', async () => {
   const book = newBook();
-  dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'Schulhaus Frohheim' }, { id: 'ort_2', name: 'Frohheimschule' }], USER, {}, {}, ANALYSE);
+  dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'Schulhaus Frohheim' }, { id: 'ort_2', name: 'Frohheimschule' }], USER, {}, {});
   // ort_2 verschwindet → verwaist (loc_id orphan_<id>).
-  dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'Schulhaus Frohheim' }, { id: 'ort_9', name: 'Bahnhof' }], USER, {}, {}, ANALYSE);
+  dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'Schulhaus Frohheim' }, { id: 'ort_9', name: 'Bahnhof' }], USER, {}, {});
   const stale = row(book, "name = 'Frohheimschule'");
   assert.equal(stale.stale, 1);
   const bad = await srv.api('POST', `/locations/${book}/merge`, { source: 'ort_1', target: stale.loc_id });
@@ -258,7 +257,7 @@ test('Merge: verwaistes Ziel → 409; Quellname wird Alias, nächste Analyse leg
 
   dbSchema.saveOrteToDb(book, [
     { id: 'ort_1', name: 'Schulhaus Frohheim' }, { id: 'ort_2', name: 'Frohheimschule' }, { id: 'ort_3', name: 'Bahnhof' },
-  ], USER, {}, {}, ANALYSE);
+  ], USER, {}, {});
   const all = db.prepare('SELECT name, stale FROM locations WHERE book_id = ? ORDER BY id').all(book);
   assert.equal(all.filter(r => r.name === 'Frohheimschule').length, 0, 'keine neue Zeile für den Alias');
   assert.equal(all.length, 2);
@@ -268,7 +267,7 @@ test('Kollaps-Zählung ignoriert nie gefundene, selbst angelegte Orte', async ()
   const { countActiveLocations } = require('../../db/katalog-anker');
   const book = newBook();
   for (const n of ['A', 'B', 'C']) await srv.api('POST', `/locations/${book}`, { name: n });
-  dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'Hafen' }, { id: 'ort_2', name: 'A' }], USER, {}, {}, ANALYSE);
+  dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'Hafen' }, { id: 'ort_2', name: 'A' }], USER, {}, {});
   assert.equal(countActiveLocations(book, USER), 2, 'Hafen + der gefundene «A»');
 });
 
@@ -277,8 +276,8 @@ test('locationParentMap ist pro User: gleiche loc_id zweier Analysen kollidiert 
   const book = newBook();
   const OTHER = 'zweit@test.dev';
   db.prepare('INSERT OR IGNORE INTO app_users (email, display_name) VALUES (?, ?)').run(OTHER, 'Z');
-  dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'Olten' }, { id: 'ort_2', name: 'Krone' }], USER, {}, {}, ANALYSE);
-  dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'Bern' }, { id: 'ort_2', name: 'Bär' }], OTHER, {}, {}, ANALYSE);
+  dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'Olten' }, { id: 'ort_2', name: 'Krone' }], USER, {}, {});
+  dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'Bern' }, { id: 'ort_2', name: 'Bär' }], OTHER, {}, {});
   await srv.api('PATCH', `/locations/${book}/ort_2`, { parent: 'ort_1' });
   assert.equal(locationParentMap(book, USER).get('ort_2'), 'ort_1');
   assert.equal(locationParentMap(book, OTHER).size, 0);
@@ -289,7 +288,7 @@ test('locationParentMap ist pro User: gleiche loc_id zweier Analysen kollidiert 
 // die Hierarchie dieses Orts nicht selbst entschieden hat (manual_fields «parent»).
 
 function analyse(bookId, orte, pairs) {
-  dbSchema.saveOrteToDb(bookId, orte, USER, {}, {}, ANALYSE);
+  dbSchema.saveOrteToDb(bookId, orte, USER, {}, {});
   return dbSchema.applyAnalysisParents(bookId, USER, pairs);
 }
 const parentName = (bookId, name) => {

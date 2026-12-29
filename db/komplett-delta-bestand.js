@@ -96,7 +96,7 @@ function loadDeltaBestand(bookId, userEmail, pageIds) {
   return { szenen, ereignisse, fakten, figuren, orte, beziehungen, songs };
 }
 
-/** Alles, womit ein neuer Eintrag doppelt sein könnte (routes/jobs/komplett/delta-dubletten.js):
+/** Alles, womit ein neuer Eintrag doppelt sein könnte (routes/jobs/komplett/delta/dubletten.js):
  *  buchweit, nur Aktives, Aussagen ohne die vom Autor verworfenen. `kapitelVon`: Kapitel je
  *  Abschnitt, für Szenen, die nur ihr Kapitel kennen. */
 function loadDublettenBestand(bookId, userEmail) {

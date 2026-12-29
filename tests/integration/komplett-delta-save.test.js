@@ -1,5 +1,5 @@
 'use strict';
-// Integration: Speicherpfad des Delta-Laufs (routes/jobs/komplett/delta-save.js).
+// Integration: Speicherpfad des Delta-Laufs (routes/jobs/komplett/delta/save.js).
 //
 // Kern-Invariante: ein Block ändert nur Einträge SEINER Abschnitte. Alles andere — andere
 // Abschnitte, Gepflegtes, ein zweiter User — bleibt Zeile für Zeile gleich. Ein Fehler hier
@@ -12,7 +12,7 @@ let ctx, M;
 test.before(() => {
   ctx = bootstrap();
   M = {
-    ...require('../../routes/jobs/komplett/delta-save'),
+    ...require('../../routes/jobs/komplett/delta/save'),
     ...require('../../routes/jobs/komplett/textstand'),
     ...require('../../db/komplett-delta-bestand'),
   };

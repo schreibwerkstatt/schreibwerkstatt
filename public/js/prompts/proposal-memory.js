@@ -7,7 +7,7 @@ const STATE = {
   applied: 'übernommen',
   removed: 'übernommen, danach rückgängig gemacht bzw. gelöscht — steht NICHT mehr im Bestand',
   discarded: 'vom User verworfen',
-  open: 'noch offen',
+  open: 'nur vorgeschlagen, vom User noch NICHT übernommen — steht nicht im Bestand',
   obsolete: 'entfällt — hängt an einem verworfenen Vorschlag; nicht erneut vorschlagen, ausser der User bittet darum',
 };
 

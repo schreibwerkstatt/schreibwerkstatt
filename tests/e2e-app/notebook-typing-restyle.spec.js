@@ -29,7 +29,7 @@ async function openFreshPage(page) {
   await bootApp(page);
   const bookId = await selectSeededBook(page);
   freshPageId = await page.evaluate(async (bid) => {
-    const { contentRepo } = await import('/js/repo/content.js');
+    const contentRepo = await window.__testContentRepo();
     const created = await contentRepo.createPage({ book_id: parseInt(bid, 10), name: 'Tipp-Last', html: '<p>Start.</p>' });
     await window.__app.loadPages();
     await window.__app.selectPage(window.Alpine.store('nav').pages.find((x) => x.id === created.id));

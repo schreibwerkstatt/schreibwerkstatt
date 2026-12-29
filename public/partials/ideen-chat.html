@@ -21,7 +21,7 @@
 
   <div x-job-progress="{ active: isIdeenChatSessionRunning(ideenChatSessionId), progress: ideenChatProgress, status: ideenChatStatus }"></div>
 
-  <div id="ideen-chat-messages" class="chat-messages ideen-chat-messages aside-split-scroll">
+  <div id="ideen-chat-messages" data-chat-kind="ideen" class="chat-messages ideen-chat-messages aside-split-scroll">
     <div x-data="{ chatEmpty: ideenChatEmptyState() }"><!-- @include chat-empty --></div>
 
     <template x-for="(msg, msgIdx) in ideenChatMessages" :key="msgIdx">

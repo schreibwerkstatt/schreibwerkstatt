@@ -206,7 +206,7 @@ test('planFigurenMatch: gepflegte Figur wird gegen den letzten KI-Wert vergliche
   const b = newBook();
   // Analyse-Lauf: «Kim Meier», männlich, 1960.
   saveFigurenToDb(b, [{ id: 'fig_1', name: 'Kim Meier', geschlecht: 'männlich', geburtstag: '1960' }], USER, null,
-    { reconcile: true, onMissing: 'stale' });
+    { onMissing: 'stale' });
   const fig = db.prepare('SELECT fig_id FROM figures WHERE book_id = ?').get(b);
   // Autor korrigiert Geschlecht und Geburtsjahr.
   patchFigure(b, USER, fig.fig_id, { geschlecht: 'weiblich', geburtstag: '1965' });
@@ -214,7 +214,7 @@ test('planFigurenMatch: gepflegte Figur wird gegen den letzten KI-Wert vergliche
   const next = [{ id: 'fig_1', name: 'Kim Meier', geschlecht: 'männlich', geburtstag: '1960' }];
   const plan = planFigurenMatch(b, next, USER);
   assert.ok(plan.matchOf.has(0), 'kein Widerspruch zur eigenen Korrektur → dieselbe Figur');
-  saveFigurenToDb(b, next, USER, null, { reconcile: true, onMissing: 'stale' });
+  saveFigurenToDb(b, next, USER, null, { onMissing: 'stale' });
   const rows = db.prepare('SELECT geschlecht, geburtstag, stale, ki_geschlecht FROM figures WHERE book_id = ?').all(b);
   assert.equal(rows.length, 1, 'keine Dublette');
   assert.equal(rows[0].geschlecht, 'weiblich', 'Korrektur bleibt');
@@ -236,11 +236,11 @@ test('Katalog-PUT mit idMaps: erste Erwähnung und Beleg-IDs überleben den Roun
     { id: 'fig_1', name: 'A', erste_erwaehnung: 'Anfang', kapitel: [{ name: 'Kapitel 1' }],
       beziehungen: [{ figur_id: 'fig_2', typ: 'freund', belege: [{ kapitel: 'Kapitel 1', seite: 'Anfang' }] }] },
     { id: 'fig_2', name: 'B' },
-  ], USER, idMaps, { reconcile: true, onMissing: 'stale' });
+  ], USER, idMaps, { onMissing: 'stale' });
 
   const round = listFigurenWithDetails(b, USER).figuren;
   assert.equal(round.find(f => f.id === 'fig_1').erste_erwaehnung_page_id, pg);
-  saveFigurenToDb(b, round, USER, idMaps, { reconcile: true, matchBy: 'figId', onMissing: 'delete' });
+  saveFigurenToDb(b, round, USER, idMaps, { matchBy: 'figId', onMissing: 'delete' });
 
   const after = listFigurenWithDetails(b, USER).figuren.find(f => f.id === 'fig_1');
   assert.equal(after.erste_erwaehnung_page_id, pg);
@@ -253,7 +253,7 @@ test('Katalog-PUT: fremde page_id im Body wird nicht übernommen', () => {
   const pg = addPage(b, ch, 'S');
   const idMaps = { chNameToId: { K: ch }, pageNameToIdByChapter: {}, validPageIds: new Set([pg]), validChapterIds: new Set([ch]) };
   saveFigurenToDb(b, [{ id: 'fig_1', name: 'A', erste_erwaehnung: 'Unbekannt', erste_erwaehnung_page_id: 999999 }],
-    USER, idMaps, { reconcile: true, matchBy: 'figId', onMissing: 'delete' });
+    USER, idMaps, { matchBy: 'figId', onMissing: 'delete' });
   assert.equal(db.prepare('SELECT erste_erwaehnung_page_id x FROM figures WHERE book_id = ?').get(b).x, null);
 });
 

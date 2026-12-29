@@ -34,7 +34,6 @@ const ALLOW = {
   'lt-badge': 'Spellcheck-Zaehler im Eingabefeld (lt-field-wrap)',
   'word-popover__badge': 'Kategorie-Chip im Wort-Popover (LanguageTool-Befund, Stilmarkierung), Farbe per --word-popover-accent',
   'szenen-count-badge': 'klickbarer Szenen-Zaehler je Kapitel (Knopf, oeffnet den Filter)',
-  'lt-dict-count': 'Woerterbuch-Zaehler und Versions-Kaestchen im Profil (gerahmt)',
 };
 
 // Share-Reader (eigene Tokenwelt) und die Token-Definitionen.
@@ -76,6 +75,22 @@ test('Farb-Variante nur zusammen mit .badge', () => {
     }
   }
   assert.deepEqual(bad, [], 'Plakette ohne Grundform — `class="badge badge-…"` setzen:\n' + bad.join('\n'));
+});
+
+// Neben dem 11-px-Label eines Klapp-Kopfs ist die normale Plakette (12 px)
+// groesser als ihr Titel und sitzt tiefer als er.
+test('Status-Plakette im Klapp-Kopf ist .badge--sm', () => {
+  const bad = [];
+  for (const file of htmlFiles()) {
+    const src = stripHtmlComments(readFileSync(file, 'utf8'));
+    for (const m of src.matchAll(/<button\b[^>]*class="[^"]*\bcollapsible-toggle\b[\s\S]*?<\/button>/g)) {
+      for (const c of m[0].matchAll(/\sclass="([^"]*)"/g)) {
+        const cls = c[1].split(/\s+/);
+        if (cls.includes('badge') && !cls.includes('badge--sm')) bad.push(`${rel(file)}:${lineOf(src, m.index + c.index)}`);
+      }
+    }
+  }
+  assert.deepEqual(bad, [], 'Plakette im `.collapsible-toggle` — `badge badge--sm badge-…` setzen:\n' + bad.join('\n'));
 });
 
 test('Zaehler nur als .count-badge', () => {

@@ -27,7 +27,7 @@
 // Gegated: tests/unit/book-text-format.test.js.
 
 // ./ai wird erst in pageTextForAi geladen: die Format-Funktionen sind pur und
-// werden von reinen Helfern (komplett/utils.js) importiert, die Tests vor dem
+// werden von reinen Helfern (komplett/coverage-stichprobe.js) importiert, die Tests vor dem
 // Mock von lib/ai laden — ein Top-Level-require zöge dort das echte lib/ai nach.
 
 // Browser-/Prompt-Zwilling: public/js/prompts/book-text-format.js (die Chat-Prompts

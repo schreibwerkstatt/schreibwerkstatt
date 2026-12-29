@@ -4,7 +4,7 @@
 // components/card-form/form-elements.css), das Bedienelement seinen aus eigenem
 // Rahmen + Innenabstand. Passen die beiden nicht zusammen, sitzt die Schrift
 // sichtbar versetzt. Hängt am echten CSS und Template-Baum, darum hier.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootSeededBook } = require('./_helpers/app');
 
 // Zeilen, deren erstes Bedienelement Text trägt (Radio-Kachel, Kompakt-Knopf,

@@ -47,6 +47,13 @@ kein Befundtext), Figuren-Dubletten (eigenes Zusammenführen). Der Status eines
 Kontinuitäts-Befunds und die Stufe der Pendenz bleiben getrennt.
 Gegated: [tests/unit/idee-capture.test.mjs](../tests/unit/idee-capture.test.mjs).
 
+**Markierten Chat-Text festhalten.** In allen fünf Chats: Text in einer Nachricht
+markieren, «Als Idee festhalten» am Menü der Markierung, Stelle im Buch wählen —
+der Chat bleibt offen. Eine Instanz
+([chat-idee-selection.js](../public/js/chat/chat-idee-selection.js)), derselbe
+Schreibweg `captureFindingAsIdee`; Details in
+[chats.md](chats.md#markierten-text-als-idee-festhalten).
+
 **Herkunft.** Tabelle `idea_sources` hält fest, woher eine Idee kommt: aus
 einem der fünf Chats (`chat_page`, `chat_book`, `chat_research`, `chat_plot`,
 `chat_ideen`) oder aus einem festgehaltenen Befund (`chapter_review`,
@@ -897,6 +904,18 @@ mit. Die Ideen-Karte neben dem Editor zeigt ihn nur an (an offenen Ideen).
 Gegated: [tests/unit/ideen-due-date.test.js](../tests/unit/ideen-due-date.test.js),
 Vertragsfälle `idee-due-*` / `idee-create-due*`.
 
+## 3e · Aus Chats, nicht festgehalten
+
+Zugeklappter Bereich über dem Raster ([ideen-board-chat-proposals.html](../public/partials/ideen-board-chat-proposals.html), [chat-proposals.js](../public/js/book/ideen-board/chat-proposals.js)): neue Ideen (`idee_create`), die einer der fünf Chats vorgeschlagen hat und die weder festgehalten noch verworfen sind. Nur mit Schreibrecht, nur die eigenen Gespräche. **Why:** ein Vorschlag lebt sonst nur an seiner Antwort; ist das Gespräch weitergelaufen, findet ihn niemand wieder.
+
+- **Zeitfenster:** gezeigt und gezählt werden die letzten 30 Tage, ältere über den Knopf darunter. Vieles Ältere ist im Text längst gelöst, und das weiss die App nicht — eine Gesamtzahl sähe nach Pendenzen aus, die keine sind.
+- **Jeder Gedanke einmal** ([lib/open-idee-proposals.js](../lib/open-idee-proposals.js)): ein Vorschlag entfällt, wenn mindestens 80 % seiner Wörter **und** alle seine Zahlen in einem späteren Vorschlag, einem festgehaltenen oder einer vorhandenen Idee stehen. Gerichtet: der ausführlichere Vorschlag bleibt neben der knappen Idee stehen. Wer einen Vorschlag verwirft, verwirft damit auch dessen frühere Wiederholungen.
+- **Nicht dabei:** Änderungen an bestehenden Ideen (`idee_update`) und Ideen aus Widersprüchen der Logik-Prüfung (`aus_befund`).
+- **Festhalten und Verwerfen** laufen über dieselben Methoden wie an der Antwort (`makeChatIdeeProposalMethods`), samt Herkunft und Sperre gegen Dubletten. Gibt es Abschnitt oder Kapitel nicht mehr, hängt die Idee am Buch.
+- **«Gespräch öffnen»** springt zur Antwort ([chat-jump.js](../public/js/chat/chat-jump.js), [chats.md](chats.md#sprung-zu-einer-antwort)).
+
+Tests: [ideen-board-chat-proposals.test.mjs](../tests/unit/ideen-board-chat-proposals.test.mjs), [ideen-chat-routes.test.js](../tests/integration/ideen-chat-routes.test.js), [ideen-from-chats.spec.js](../tests/e2e-app/ideen-from-chats.spec.js).
+
 ## 4 · Routen
 
 | Route | Zweck |
@@ -913,6 +932,7 @@ Vertragsfälle `idee-due-*` / `idee-create-due*`.
 | `POST /ideen/:id/links` · `DELETE /ideen/:id/links/:linkId` | Kante setzen / lösen |
 | `POST /ideen/:id/merge` | Dubletten zusammenführen (§ 3a) |
 | `DELETE /ideen/:id/check-hint` | Hinweis des Auto-Erledigt-Checks verwerfen (§ 3b) |
+| `GET /ideen/chat-proposals/open?book_id=` | Vorgeschlagene, nicht festgehaltene Ideen (editor, nur Web), § 3e |
 | `PATCH /ideen/chat-proposal` | Status eines Ideen-Chat-Vorschlags (übernommen / verworfen / wieder offen), [ideen-chat.md](ideen-chat.md) |
 | `DELETE /ideen/:id` | löschen |
 

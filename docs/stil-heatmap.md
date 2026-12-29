@@ -122,7 +122,11 @@ Die Pronomen-**Schlüssel** sind sprachunabhängig (`ich`, `du`, `er`, `sie_sg`,
 Sprachwissen. `they` steht wie das deutsche Plural-„sie" in `sie_sg`, `you` in `du`, nur
 `yourselves` in `ihr_pl`, `man` hat im Englischen nur `oneself`.
 
-LIX, Satzlängen, Satzanfänge und Dialog-Erkennung sind sprachneutral. Die Wortgrenze ist die des
+LIX, Satzlängen, Satzanfänge und Dialog-Erkennung sind sprachneutral. Direkte Rede erkennt
+[public/js/shared/dialog-ranges.js](../public/js/shared/dialog-ranges.js)#`findDialogRanges` (Anführungszeichen ohne
+Längengrenze, Redeverb + Doppelpunkt, Gedankenstrich am Zeilenanfang), immer nur innerhalb eines Absatzes: die
+Eingabe ist `lineText` aus `htmlToPlainTextWithMsgRanges`. Ein Begriff in Anführungszeichen zählt mit — in Blog und
+Tagebuch ist der Dialoganteil darum wenig aussagekräftig. Änderung ⇒ `METRICS_VERSION` und `LEXICON_VERSION` erhöhen. Die Wortgrenze ist die des
 Wortschatzes ([public/js/shared/token-re.js](../public/js/shared/token-re.js)#`TOKEN_RE`, übernommen in
 [public/js/shared/sentence-split.js](../public/js/shared/sentence-split.js)#`STYLE_WORD_RE`): Buchstaben aller Schriften,
 Kontraktionen mit innerem Apostroph sind **ein** Wort (`don't`, `geht's`). Typografische Apostrophe

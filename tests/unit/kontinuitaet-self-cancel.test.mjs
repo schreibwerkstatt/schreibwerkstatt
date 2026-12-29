@@ -1,5 +1,5 @@
 // Selbst-Entwarnung der Kontinuitätsprüfung: massgeblich ist ausschliesslich das
-// Pflichtfeld `entwarnung` (routes/jobs/komplett/remap.js#_isEntwarnung). Prosa wird
+// Pflichtfeld `entwarnung` (routes/jobs/komplett/pruefung/kontinuitaet-save.js#_isEntwarnung). Prosa wird
 // nicht mehr per Regex ausgewertet — ein Befund wie «bis Kapitel 5 konsistent, in
 // Kapitel 9 grün» ist ein echter Widerspruch und darf nicht verschwinden.
 import { test } from 'node:test';
@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { _isEntwarnung } = require('../../routes/jobs/komplett/remap.js');
+const { _isEntwarnung } = require('../../routes/jobs/komplett/pruefung/kontinuitaet-save.js');
 
 test('entwarnung === true (auch als String «true») ist eine Entwarnung', () => {
   assert.equal(_isEntwarnung({ entwarnung: true }), true);
@@ -27,5 +27,5 @@ test('entwarnung false/fehlend ist keine Entwarnung — egal, was die Prosa sagt
 });
 
 test('der Regex-Fallback ist entfernt (kein _isSelfCancelled-Export mehr)', () => {
-  assert.equal(require('../../routes/jobs/komplett/remap.js')._isSelfCancelled, undefined);
+  assert.equal(require('../../routes/jobs/komplett/pruefung/kontinuitaet-save.js')._isSelfCancelled, undefined);
 });

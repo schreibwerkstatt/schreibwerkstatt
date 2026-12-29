@@ -126,6 +126,7 @@ import { registerUserChip } from '../user-chip.js';
 import { registerPageCopresence } from '../page-copresence.js';
 import { registerJobProgress } from '../job-progress.js';
 import { registerIdeeCapture } from '../book/idee-capture.js';
+import { registerChatIdeeSelection } from '../chat/chat-idee-selection.js';
 import { registerSemanticFeedback } from '../semantic-feedback.js';
 import { registerSemanticLearningStatus } from '../semantic-learning-status.js';
 import { registerSkeleton } from '../skeleton.js';
@@ -306,6 +307,7 @@ export function registerAllCards() {
   registerPageCopresence();
   registerJobProgress();
   registerIdeeCapture();
+  registerChatIdeeSelection();
   registerSemanticFeedback();
   registerSemanticLearningStatus();
   registerSkeleton();

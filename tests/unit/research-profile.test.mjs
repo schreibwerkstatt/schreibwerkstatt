@@ -135,6 +135,10 @@ test('Web-Such-Stand nach jeder Runde: bisher/übrig, am Deckel «keine weitere 
   assert.match(prompts.researchSearchStatusNote(10, 10), /alle 10 verbraucht/);
   assert.match(prompts.researchSearchStatusNote(12, 10), /alle 10 verbraucht/);
   assert.equal(prompts.researchSearchStatusNote(3, 0), null);
+  // Nicht ausgeführte Suchen stehen mit Grund da, auch ohne Deckel; am Deckel nicht (dort läuft keine mehr).
+  assert.match(prompts.researchSearchStatusNote(2, 10, ['A B']), /NICHT ausgeführt[^\n]*«A B»[^\n]*eigenen Runde/);
+  assert.match(prompts.researchSearchStatusNote(2, 0, ['A B']), /NICHT ausgeführt/);
+  assert.doesNotMatch(prompts.researchSearchStatusNote(10, 10, ['A B']), /NICHT ausgeführt/);
 });
 
 test('Prompt: Deckel über alle Runden + keine identische Suche wiederholen', () => {

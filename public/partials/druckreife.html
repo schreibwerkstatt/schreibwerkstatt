@@ -54,7 +54,7 @@
         <div class="card-section druckreife-section" :class="'druckreife-section--' + section.severity">
           <div class="card-section-head">
             <span class="card-section-title" x-text="$app.t('druckreife.section.' + section.key)"></span>
-            <span class="badge" :class="section.severity === 'block' ? 'badge-err' : 'badge-info'"
+            <span class="badge badge--sm" :class="section.severity === 'block' ? 'badge-err' : 'badge-info'"
                   x-text="$app.t('druckreife.severity.' + section.severity)"></span>
             <span class="count-badge" x-text="section.rows.length"></span>
           </div>

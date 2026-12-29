@@ -2,6 +2,17 @@
 
 Neueste oben. Je Abschnitt: was sich geändert hat, und was ein Client tun **muss** (Bruch, Frist) bzw. tun **darf** (neues Feld, neuer Weg). Regeln: [README.md](README.md).
 
+## api 25 · editorApi 1
+
+Synonyme, Bundle, additiv:
+
+- **Treffer über die Grundform sind eingeklappt** (`lookupThesaurus` gibt `lemma` zurück): sie sind ungebeugt und würden im Satz meist falsch stehen. Der Knopf `.synonym-more` zeigt sie, die KI-Liste darüber bleibt vollständig. Ohne `lemma` ändert sich nichts.
+- **Neuer, optionaler i18n-Key `synonym.showBaseForms`** (Knopf-Text, de «Grundformen anzeigen», en «Show base forms»). Fehlt er, gilt `synonym.moreGroups`; fehlen beide, bleibt die Liste ungekürzt.
+
+Server: `GET /openthesaurus/synonyms` lässt bei einem klein geschriebenen Wort die Gruppen des gleichlautenden Substantivs weg («meiden» ohne «das Meiden»). `POST /jobs/synonym` gibt der KI bei gebeugten Wörtern die Thesaurus-Treffer der Grundform als Kandidaten mit; Anfrage und Antwort bleiben gleich.
+
+**Clients müssen:** nichts. **Clients dürfen:** `lemma` und beide i18n-Keys an den Synonym-Controller durchreichen.
+
 ## api 24 · editorApi 1
 
 Inhalt eines Exports, kein neues Feld und kein neuer Weg:

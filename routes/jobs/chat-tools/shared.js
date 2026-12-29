@@ -5,6 +5,7 @@
 const { INPUT_BUDGET_CHARS } = require('../../../lib/ai');
 const { pageTitle, listChaptersForBook, listPageNamesForBook } = require('../../../db/content-names');
 const { lastKomplettRun } = require('../../../db/komplett-delta');
+const { countOpenIdeenByAnchor } = require('../../../db/book-chat/catalog');
 const { truncateToolResult } = require('./truncate');
 const {
   getFigureByFigId, findFigureByName, getSceneTitle, getFigureName,
@@ -159,6 +160,16 @@ function toolHint(ctx, name, text) {
 /** Die angebotenen Namen aus `names`, mit `sep` verbunden ('' wenn keiner). */
 function offeredList(ctx, names, sep = ', ') {
   return names.filter(n => offered(ctx, n)).join(sep);
+}
+
+/** Offene Ideen des Autors je Anker plus Hinweis aufs Lese-Werkzeug, für Gliederung und
+ *  Abschnitts-Text: ein geplanter, noch leerer Abschnitt sieht sonst aus, als gäbe es
+ *  dazu nichts. null, wenn es keine gibt oder `list_ideen` in diesem Lauf fehlt. */
+function openIdeenHint(ctx) {
+  const hint = toolHint(ctx, 'list_ideen', 'offene_ideen = Zahl der offenen Ideen, die der Autor dort notiert hat (sein Plan, oft an noch leeren Abschnitten). Geht es um diese Stellen, lies sie mit list_ideen (offen_only, page_id/chapter_id), bevor du etwas vorschlägst.');
+  if (!hint) return null;
+  const { pages, chapters } = countOpenIdeenByAnchor(ctx.bookId, ctx.userEmail || '');
+  return pages.size || chapters.size ? { pages, chapters, hint } : null;
 }
 
 // Stabile Relevanzangabe eines semanticQuery-Treffers: `rank` (1 = bester) und
@@ -493,4 +504,5 @@ module.exports = {
   offered,
   toolHint,
   offeredList,
+  openIdeenHint,
 };

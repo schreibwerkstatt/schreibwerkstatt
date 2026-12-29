@@ -83,7 +83,7 @@
             <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + wfKatIcon(g.kategorie)"/></svg>
             <span x-text="wfKatLabel(g.kategorie)"></span>
           </span>
-          <span class="weltfakten-group-count" x-text="g.fakten.length"></span>
+          <span class="count-badge" x-text="g.fakten.length"></span>
         </button>
         <div x-bind="panel" x-cloak>
         <div class="entity-list entity-list--accented">

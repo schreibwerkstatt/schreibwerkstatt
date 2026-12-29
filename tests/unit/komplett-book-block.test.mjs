@@ -87,13 +87,13 @@ test('Buchblock: Aufbereitung und Block nur in book-text.js gebaut', () => {
   const offenders = [];
   for (const f of _jsFiles(komplettDir)) {
     const rel = relative(ROOT, f);
-    if (rel.endsWith('book-text.js') || rel.endsWith('utils.js')) continue;
+    if (rel.endsWith('book-text.js')) continue;
     const src = readFileSync(f, 'utf8');
     if (/buildBookSystemBlockText\s*\(/.test(src)) offenders.push(`${rel}: baut den Buchblock selbst (bookSystemBlock aus book-text.js nehmen)`);
     if (/cleanPageTextForAi\s*\(/.test(src)) offenders.push(`${rel}: bereinigt den Buchtext selbst (prepareBookText aus book-text.js nehmen)`);
   }
   assert.deepEqual(offenders, []);
-  for (const job of ['job-komplett.js', 'job-kontinuitaet.js', 'job-erzaehlprofil.js']) {
+  for (const job of ['job-komplett.js', 'pruefung/job-kontinuitaet.js', 'pruefung/job-erzaehlprofil.js']) {
     const src = readFileSync(join(komplettDir, job), 'utf8');
     assert.match(src, /prepareBookText\(pageContents/, `${job} muss den Buchtext über prepareBookText aufbereiten`);
   }

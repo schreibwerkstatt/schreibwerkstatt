@@ -141,7 +141,7 @@ test('saveFigurenToDb fasst figure_appearances nicht an – auch nicht mit idMap
 
   // Reconcile-Lauf wie in Phase 2, Figur ohne `kapitel`-Feld (der kritische Fall).
   saveFigurenToDb(BOOK, [{ id: 'fig_1', name: 'Pamela', beziehungen: [] }], USER, idMaps,
-    { reconcile: true, onMissing: 'stale' });
+    { onMissing: 'stale' });
   assert.deepEqual(_apps(figId), before,
     'Kapitel-Auftritte überleben den Reconcile – der Rebuild am Laufende ist der einzige Schreiber');
 });

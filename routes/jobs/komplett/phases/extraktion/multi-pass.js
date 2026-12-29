@@ -5,11 +5,14 @@
 const { loadChapterExtractCache, saveChapterExtractCache, getBookSettings } = require('../../../../../db/schema');
 const { i18nError, i18nErrText, settledAll, retryOnTransientAi, updateJob, toSystemBlocks, halveChunkPages } = require('../../../shared');
 const { formatAbschnitte } = require('../../../shared/book-text-format');
-const { buildChapterSystemBlockText, bookSettingsSigPart, extractField, failedChunkChapterIds } = require('../../utils');
+const { buildChapterSystemBlockText } = require('../../book-text');
+const { bookSettingsSigPart } = require('../../buch-signatur');
+const { failedChunkChapterIds } = require('../../ausfall');
 const { chunkPagesSig } = require('../../extract-plan');
 const { szenenAnkerBlock } = require('../../katalog-anker');
 const { assertMinContent } = require('./min-content');
 const { _normalizeName } = require('../../figuren-merge');
+const { hoechsteNummer } = require('../../namens-karte');
 const appSettings = require('../../../../../lib/app-settings');
 const { getContextConfigFor, providerClass } = require('../../../../../lib/ai');
 const { PHASE_END } = require('../../../../../lib/komplett-scope');
@@ -54,17 +57,12 @@ function _annotateOwnNames(figuren) {
     }
   }
 }
-function _maxFigIdx(figuren) {
-  let max = 0;
-  for (const f of (figuren || [])) { const m = /^fig_(\d+)$/.exec(f?.id || ''); if (m) max = Math.max(max, +m[1]); }
-  return max;
-}
 /** Hängt `added` an `base` an: beide Seiten mit eigenen Zielnamen annotieren, `added`
  *  kollisionsfrei neu nummerieren (auch die Beziehungs-Ziele innerhalb von `added`). */
 function appendFigurenKollisionsfrei(base, added) {
   _annotateOwnNames(base);
   _annotateOwnNames(added);
-  let next = _maxFigIdx(base);
+  let next = hoechsteNummer(base, 'fig');
   const remap = new Map();
   for (const f of (added || [])) {
     const nid = 'fig_' + (++next);
@@ -98,6 +96,14 @@ const CHUNK_REQUIRED = ['figuren', 'orte', 'szenen'];
 // Nicht-fatale Chunk-Ausfälle: abgeschnitten, unlesbares JSON, Pflichtfeld fehlt, vom Modell
 // abgelehnt, leer, nichts extrahiert trotz nennenswertem Text (./min-content.js).
 // Sie bekommen den Halbierungs-Retry und fallen danach als Teilfehler, nicht als Job-Abbruch.
+/** Extrahiert ein Feld aus settledAll-Ergebnissen in das Kapitel-Array-Format. */
+function extractField(settled, chunkTexts, field) {
+  return settled.map((r, i) => ({
+    kapitel: chunkTexts[i].chunk.name,
+    [field]: r.status === 'fulfilled' ? (r.value?.[field] || []) : [],
+  }));
+}
+
 const SOFT_CHUNK_ERRORS = new Set(['job.error.aiTruncated', 'job.error.parseFailed', 'job.error.extractFieldMissing', 'job.error.aiRefusal', 'job.error.aiEmpty', 'job.error.extractNearlyEmpty']);
 function assertChunkFields(res, label) {
   const missing = CHUNK_REQUIRED.filter(k => !Array.isArray(res?.[k]));
@@ -279,13 +285,14 @@ async function _extractCloudChunk(ctx, { chunk, chText, chunkLabel, claudeExtrac
 
 /**
  * Multi-Pass mit Delta-Cache (grosse Bücher / lokale Provider): Kapitel → Chunks, einzeln
- * extrahiert + pro Chunk gecacht. Gibt `{ chapters, partialFailure }` zurück — partialFailure
+ * extrahiert + pro Chunk gecacht. Gibt `{ chapters, ausfall }` zurück (../../ausfall.js#KEIN_AUSFALL) — ausfall.teilweise
  * bei nicht-fataler Chunk-Truncation (Cache-Skip pro Chunk + Checkpoint-Skip).
  */
 async function extractMultiPass(ctx, { chunks, chunkOrder, claudeExtractCap, callExtract }) {
   const { jobId, bookIdInt, bookName, email, call, tok, log, effectiveProvider, prompts, sys } = ctx;
   const chunkCacheVersion = ctx.chunkCacheVersion ?? ctx.cacheVersion;
   let partialFailure = false;
+  let kapitelIds = [];
 
   // Lokale Modelle: Kapitel über PER_CHUNK_LIMIT in Seiten-Untergruppen splitten, jeder Chunk
   // mit eigenem KI-Call + Delta-Cache-Eintrag. Claude: singlePassLimit als Grenze → kein Split.
@@ -456,10 +463,9 @@ async function extractMultiPass(ctx, { chunks, chunkOrder, claudeExtractCap, cal
       partialFailure = true;
       const skippedChapters = [...new Set(failedInfo.map(f => f.name))];
       // Diese Kapitel behalten beim Speichern ihren Bestand — Welt-Fakten, Figuren, Orte und
-      // Szenen, die nur dort vorkommen (utils.js#skippedChapterIds) — ein ausgefallener Chunk
+      // Szenen, die nur dort vorkommen (ausfall.js#skippedChapterIds) — ein ausgefallener Chunk
       // ist keine Aussage „hier gibt es keine".
-      // chapterIds trägt die Identität (utils.js#skippedChapterIds), kapitel nur Log/Warnung.
-      ctx.faktenFailure = { all: false, kapitel: skippedChapters, chapterIds: failedChunkChapterIds(failedInfo.map(f => f.chunk)) };
+      kapitelIds = failedChunkChapterIds(failedInfo.map(f => f.chunk));
       log.warn(`Phase 1 – ${failedChunks.length} Chunk(s) ausgefallen (nicht-fatal, Bestand dieser Kapitel bleibt): ${details}`);
       ctx.warnings?.push({
         key: 'job.warn.chunksTruncated',
@@ -474,7 +480,7 @@ async function extractMultiPass(ctx, { chunks, chunkOrder, claudeExtractCap, cal
   // eine Basis-Durchlauf ausgelassen hat. Additiv, non-fatal, eigener :gap-Cache.
   await runMultiPassCompletenessGaps(ctx, { chunkTexts, chapters, concurrency: claudeConcurrency });
 
-  return { chapters, partialFailure };
+  return { chapters, ausfall: { teilweise: partialFailure, faktenGanz: false, kapitelIds } };
 }
 
 module.exports = { extractMultiPass, appendFigurenKollisionsfrei };

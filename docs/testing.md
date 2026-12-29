@@ -4,9 +4,9 @@ Vier Suiten, sequenziell via `npm test`. Erstmaliges Setup: `npx playwright inst
 
 **Schneller lokal: `npm run test:ci`** ([scripts/test-ci.js](../scripts/test-ci.js)) fährt den CI-Job nach: Import-Gate, Prompt-Config, Boot-Smoke, Unit, Integration, dann E2E + App-Specs (nur Chromium, `TEST_CI_SHARDS` Shards, Default 8 wie auf der CI-VM; Aufteilung: [Bündel- und Einzeldatei-Satz](#bündel--und-einzeldatei-satz)) **gleichzeitig**. Eigener `SMOKE_SHARD`-Bereich ab `TEST_CI_SHARD_BASE` (Default 10 → Ports ab 8786), kollidiert also nicht mit `npm run test:smoke`. Kein Firefox — dafür bleibt `npm run test:smoke`.
 
-**Vor dem Release: `npm run test:release`** = `test:ci --stable` mit 10 Unit-/Integration-Workern statt 4 (`TEST_CONCURRENCY`). Fährt gleichzeitig mit den App-Shards die Firefox-Specs der stabilisierten Module mit und deckt damit alles ab, was die vier Sonderprüfungen einzeln fahren; nach Grün stempelt es jedes Modul, dessen Dateien sich während des Laufs nicht geändert haben. Unterschied zur einzelnen Sonderprüfung: die meisten Chromium-App-Specs laufen gegen das Bündel statt gegen die Einzeldateien.
+**Vor dem Release: `npm run test:release`** = `test-ci.js --release` mit 10 Unit-/Integration-Workern statt 4 (`TEST_CONCURRENCY`). Gates, Unit und Integration ganz; im Browser nur die Firefox-Specs der stabilisierten Module, der Karten-Rundgang, die seit dem letzten Tag betroffenen Specs und jede Spec eines seit seinem Stempel geänderten stabilisierten Moduls ([scripts/release-plan.js](../scripts/release-plan.js)). Nach Grün stempelt es genau diese Module, sofern sich ihre Dateien während des Laufs nicht geändert haben. **Die volle Chromium-Suite fährt CI**, und `/release` taggt erst, wenn deren Test-Job grün ist (`npm run ci:wait -- <commit>`, [scripts/ci-wait.js](../scripts/ci-wait.js)). **Why:** dieselben gut 1200 App-Specs lokal und in CI zu fahren, verdoppelt die Wartezeit und findet nichts Zusätzliches; der Deploy hängt ohnehin an CI. Unterschied zur einzelnen Sonderprüfung: die meisten Chromium-App-Specs laufen gegen das Bündel statt gegen die Einzeldateien.
 
-**Release-Schnappschuss: `npm run release:verify -- <commit>`** ([scripts/release-verify.js](../scripts/release-verify.js)) fährt `test:ci` (8 App-Shards wie die CI-VM) auf einem per `git archive` entpackten Commit unter `$TMPDIR` statt auf dem Arbeitsbaum — für einen Testlauf auf einem festen Commit, während weitergearbeitet wird. `/release` nutzt es nicht: dort läuft `npm run test:release` vor dem Commit auf dem Arbeitsbaum. Eigene Ports über `TEST_CI_SHARD_BASE`, `E2E_PORT` (Harness, Default 8765) und `BOOT_SMOKE_PORT` (Default 33737). Darum adressieren E2E-Harness-Specs den Testserver **relativ** (`page.goto('/tests/fixtures/…')`, `page.request.get('/__mock/…')`) über `baseURL`, nie mit festem `http://localhost:8765` — sonst träfe ein zweiter Lauf den Server des ersten.
+**Release-Schnappschuss: `npm run release:verify -- <commit>`** ([scripts/release-verify.js](../scripts/release-verify.js)) fährt `test:ci` (8 App-Shards wie die CI-VM) auf einem per `git archive` entpackten Commit unter `$TMPDIR` statt auf dem Arbeitsbaum — für einen Testlauf auf einem festen Commit, während weitergearbeitet wird. `/release` nutzt es nicht: dort läuft `npm run test:release` vor dem Commit auf dem Arbeitsbaum, danach CI auf dem Commit. Eigene Ports über `TEST_CI_SHARD_BASE`, `E2E_PORT` (Harness, Default 8765) und `BOOT_SMOKE_PORT` (Default 33737). Darum adressieren E2E-Harness-Specs den Testserver **relativ** (`page.goto('/tests/fixtures/…')`, `page.request.get('/__mock/…')`) über `baseURL`, nie mit festem `http://localhost:8765` — sonst träfe ein zweiter Lauf den Server des ersten.
 
 | Suite | Runner | Pfad | Befehl | Charakter |
 |-------|--------|------|--------|-----------|
@@ -132,6 +132,19 @@ Specs importieren `test`/`expect` aus [tests/e2e/_helpers/fixtures.js](../tests/
 
 `smoke.spec.js` läuft in beiden. Einzelne Specs und `npm run test:smoke` laufen gegen die Einzeldateien; eine Spec gegen das Bündel: `node scripts/build-bundle.js --out tests/.tmp/bundle`, dann `BUNDLE_DIR=tests/.tmp/bundle SMOKE_ENGINES=chromium npx playwright test --config=playwright.app.config.js <spec>`.
 
+Testdaten legt eine Spec darum über `const contentRepo = await window.__testContentRepo()` an ([_helpers/app.js](../tests/e2e-app/_helpers/app.js)), nicht über einen eigenen `import('/js/repo/content.js')`: der Start kostet gegen das Bündel weniger als die Hälfte.
+
+### Eine App je Spec-Datei
+
+Ein App-Start kostet 1 s (Bündel) bis 2,4 s (Einzeldateien), knapp die Hälfte der App-Spec-Zeit. Eine Datei mit mehreren Tests importiert `test`/`expect` darum aus [_helpers/warm-app.js](../tests/e2e-app/_helpers/warm-app.js) statt aus `e2e/_helpers/fixtures`: der erste Test startet die App, vor jedem weiteren wird sie zurückgesetzt (Routen, Viewport, `localStorage`, überschriebene Root-Methoden, `shell`-/`config`-Store, Karten, Edit-Modus, Baum), und `bootApp` navigiert dann nicht. Der Console-Guard ist enthalten.
+
+- **Nicht zurückgesetzt:** Zustand einer Karten-Komponente (z.B. ein offenes Panel), eigene `window`-Listener und Globals, Serverdaten. Ein Test stellt seinen Ausgangsstand selbst her, statt einen Umschalter blind zu klicken.
+- **Echter Start nötig** (`addInitScript`, eigenes `goto`, Kaltstart): `test.use({ freshApp: true })` im `describe`.
+- **Nicht** für Specs der stabilisierten Module und nicht, wenn der Start der Testgegenstand ist.
+- **Gate:** [app-spec-cost.test.mjs](../tests/unit/app-spec-cost.test.mjs) verlangt die geteilte App ab 3 Tests je Datei. Geht es nicht, steht der Grund als Kommentar in der Spec: `// @eigener-start: <Grund>`. Der Altbestand im Gate darf nur schrumpfen.
+- **Testzeit:** `npm run test:ci` und CI schreiben am Ende die Summe der App-Specs und die zehn teuersten Dateien und warnen über der Obergrenze (`APP_TIME_BUDGET_MIN` in [test-ci.js](../scripts/test-ci.js)), ohne rot zu werden ([pw-times.js](../scripts/pw-times.js)).
+- Rot nur im Verbund? `WARM_APP=0` startet die App vor jedem Test. Nach einem roten Test beginnt Playwright ohnehin mit einer frischen App.
+
 Alle Specs eines Shards teilen eine DB, auch über Retries: eigene Testdaten darum **auch nach einem Fehlschlag** abräumen (`afterEach`/`finally`, im Organizer `cleanupSeedsAfterEach`). Sonst macht ein einzelner Aussetzer spätere Specs in jedem Retry rot.
 
 ## Häufige Fallen
@@ -182,6 +195,7 @@ Gegated: [post-edit-checks.test.mjs](../tests/unit/post-edit-checks.test.mjs), [
 
 **Integration** (`tests/integration/*.test.js`, `node --test --test-concurrency=${TEST_CONCURRENCY:-4}`, Mock-AI, eigene Wegwerf-DB pro File):
 - [tests/integration/komplett.test.js](../tests/integration/komplett.test.js) – Komplettanalyse-Pipeline (Vollextraktion, Konsolidierung, Block 2).
+- [tests/integration/komplett-vergleich.test.js](../tests/integration/komplett-vergleich.test.js) – vier Volllauf-Abläufe gegen den festgehaltenen Katalog ([komplett.md](komplett.md#aufbau-im-code)).
 - [tests/integration/kontinuitaet.test.js](../tests/integration/kontinuitaet.test.js) – Standalone-Kontinuitätscheck.
 - [tests/integration/review.test.js](../tests/integration/review.test.js) – Buch-Review-Job.
 - [tests/integration/regression.test.js](../tests/integration/regression.test.js) – Cross-Job-Regressionen.

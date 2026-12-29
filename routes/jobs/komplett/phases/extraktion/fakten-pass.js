@@ -9,7 +9,7 @@ const { i18nError, i18nErrText, settledAll, retryOnTransientAi, toSystemBlocks }
  *  gegen DENSELBEN gecachten Buchtext-Block stellen (cache_read, nur der User-Prompt
  *  unterscheidet sich). Alles oder nichts: scheitert eine Gruppe, wirft die Rettung, und
  *  der Aufrufer behandelt C als ausgefallen (die bestehenden Fakten bleiben stehen). */
-async function _rescueFaktenPassSplit(ctx, { bookSystemBlock, claudeExtractCap }) {
+async function _rescueFaktenPassSplit(ctx, { bookSystemBlock, claudeExtractCap, erzaehler }) {
   const { jobId, bookName, call, tok, log, prompts, sys, pageContents, groups, groupOrder, extractTier } = ctx;
   const named = (groupOrder || []).map(k => groups.get(k)).filter(g => g?.name && g.pages?.length);
   if (named.length < 2) throw i18nError('job.error.aiTruncated');
@@ -26,7 +26,7 @@ async function _rescueFaktenPassSplit(ctx, { bookSystemBlock, claudeExtractCap }
   }
   log.warn(`Single-Pass Fakten-Pass (C) abgeschnitten – Rettung in ${buckets.length} Kapitelgruppen.`);
   const results = await settledAll(buckets.map((names, i) => () => retryOnTransientAi(() => call(jobId, tok,
-    prompts.buildExtraktionFaktenPassPrompt('Gesamtbuch', bookName, pageContents.length, null, { nurKapitel: names, erzaehler: ctx.erzaehler }),
+    prompts.buildExtraktionFaktenPassPrompt('Gesamtbuch', bookName, pageContents.length, null, { nurKapitel: names, erzaehler }),
     [bookSystemBlock, ...toSystemBlocks(sys.SYSTEM_KOMPLETT_FAKTEN_PASS_BLOCKS, '1h')],
     null, null, claudeExtractCap, 0.2, null, prompts.SCHEMA_KOMPLETT_FAKTEN_PASS, extractTier,
   ), { log, label: `Single-Pass Fakten (C) Teil ${i + 1}/${buckets.length}` })));
@@ -41,10 +41,10 @@ async function _rescueFaktenPassSplit(ctx, { bookSystemBlock, claudeExtractCap }
  *  `failed` verhindert das Einfrieren des '__singlepass__'-Caches (sonst Phantom-leere
  *  Fakten bis zur nächsten Seitenedition) und das Ersetzen des Fakten-Index mit [].
  *  AbortError bleibt fatal. */
-async function resolveSinglePassFakten(ctx, faktenRes, { bookSystemBlock, claudeExtractCap }) {
+async function resolveSinglePassFakten(ctx, faktenRes, { bookSystemBlock, claudeExtractCap, erzaehler }) {
   let res = faktenRes;
   if (res.status === 'rejected' && res.reason?.name !== 'AbortError' && res.reason?.message === 'job.error.aiTruncated') {
-    res = await _rescueFaktenPassSplit(ctx, { bookSystemBlock, claudeExtractCap })
+    res = await _rescueFaktenPassSplit(ctx, { bookSystemBlock, claudeExtractCap, erzaehler })
       .then(value => ({ status: 'fulfilled', value }), reason => ({ status: 'rejected', reason }));
   }
   // Ohne fakten-Feld ist die Antwort nicht die verlangte: als Ausfall werten, sonst

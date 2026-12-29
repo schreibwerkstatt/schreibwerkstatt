@@ -1,7 +1,7 @@
 'use strict';
 // Delta-Lauf der Komplettanalyse: bekannte Songs nachführen. Neue Songs legt
 // ./komplett-delta-katalog.js an. Ergänzen läuft in der Transaktion eines Blocks,
-// Entfernen einmal am Ende des Laufs (routes/jobs/komplett/delta-songs.js).
+// Entfernen einmal am Ende des Laufs (routes/jobs/komplett/delta/songs.js).
 const { db } = require('./connection');
 require('./migrations');
 const { NOW_ISO_SQL } = require('./now');

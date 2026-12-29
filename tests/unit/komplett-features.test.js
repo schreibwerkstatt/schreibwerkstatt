@@ -6,9 +6,9 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
 
-const {
-  sampleChapters, computeCoverageScore, buildConsolidationSig, buildFigNameLookup,
-} = require('../../routes/jobs/komplett/utils.js');
+const { sampleChapters, computeCoverageScore } = require('../../routes/jobs/komplett/coverage-stichprobe.js');
+const { buildConsolidationSig } = require('../../routes/jobs/komplett/buch-signatur.js');
+const { buildFigNameLookup } = require('../../routes/jobs/komplett/namen.js');
 const { applyAliasClusters } = require('../../routes/jobs/komplett/figuren-merge.js');
 
 const noopLog = { info() {}, warn() {} };
@@ -111,9 +111,9 @@ test('buildFigNameLookup: Alias-Name einer Szene löst auf die kanonische Figur 
   const figuren = [{ id: 'F9', name: 'Gregor Wassermann' }];
   const aliasMap = { 'der alte': 'Gregor Wassermann' };
   const szenen = [{ kapitel: 'K2', szenen: [{ titel: 'S', figuren_namen: ['der Alte'] }] }];
-  const { figNameToId, figNameToIdLower } = buildFigNameLookup(figuren, [], [], szenen, noopLog, 1, aliasMap);
-  assert.equal(figNameToId['Gregor Wassermann'], 'F9');
-  assert.equal(figNameToIdLower['der alte'], 'F9', 'Alias resolves to canonical id');
+  const figNamen = buildFigNameLookup(figuren, { chapterSzenen: szenen, aliasMap }, noopLog);
+  assert.equal(figNamen.finde('Gregor Wassermann'), 'F9');
+  assert.equal(figNamen.finde('der Alte'), 'F9', 'Alias resolves to canonical id');
 });
 
 // ── F5: buildConsolidationSig ─────────────────────────────────────────────────
@@ -144,7 +144,7 @@ test('buildConsolidationSig: cacheVersion- oder Flag-Änderung → andere Sig', 
 });
 
 test('coverageSampleSize: Setting ist Untergrenze, ein Drittel der Kapitel, Deckel 20, 0 = aus', () => {
-  const { coverageSampleSize } = require('../../routes/jobs/komplett/utils');
+  const { coverageSampleSize } = require('../../routes/jobs/komplett/coverage-stichprobe');
   assert.equal(coverageSampleSize(0, 100), 0, '0 = aus, auch bei vielen Kapiteln');
   assert.equal(coverageSampleSize(3, 5), 3, 'kleines Buch: Mindestzahl');
   assert.equal(coverageSampleSize(3, 30), 10, 'ein Drittel der Kapitel');

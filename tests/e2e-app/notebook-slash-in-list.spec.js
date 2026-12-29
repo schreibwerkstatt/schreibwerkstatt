@@ -33,7 +33,7 @@
 //      No-Op (Unit: tests/unit/notebook-toolbar-review.test.mjs).
 //   6. Kein Tastendruck/Transform erzeugt ein `style`-Attribut.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { EDIT_SEL, enterNotebookEdit } = require('./_helpers/notebook');
 
 // Inhalt setzen und den Caret ans Ende von `caretSel` legen. Kein input-Event →

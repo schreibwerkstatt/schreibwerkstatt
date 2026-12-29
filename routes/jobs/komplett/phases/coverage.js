@@ -1,11 +1,11 @@
 'use strict';
 // Coverage-Self-Audit (F2, nur Cloud-Klasse): misst den Extraktions-Recall an einer
-// Kapitel-Stichprobe (Grösse: utils.js#coverageSampleSize). Pro Sample bekommt das Modell den Kapiteltext + die bekannten
+// Kapitel-Stichprobe (Grösse: coverage-stichprobe.js#coverageSampleSize). Pro Sample bekommt das Modell den Kapiteltext + die bekannten
 // Figuren-/Ort-Namen und meldet Wiedererkannte + Fehlende. Rein diagnostisch (kein
 // DB-Schreibzugriff), non-critical. Läuft auf dem Extraktions-Tier.
 const appSettings = require('../../../../lib/app-settings');
 const { updateJob, toSystemBlocks, retryOnTransientAi, settledAll } = require('../../shared');
-const { sampleChapters, coverageSampleSize, computeCoverageScore } = require('../utils');
+const { sampleChapters, coverageSampleSize, computeCoverageScore } = require('../coverage-stichprobe');
 const { bookSystemBlock } = require('../book-text');
 const { komplettMaxTokens } = require('./tokens');
 

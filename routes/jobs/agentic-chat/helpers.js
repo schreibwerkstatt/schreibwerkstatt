@@ -275,5 +275,5 @@ function makePhaseStatus(update) {
 
 module.exports = {
   _defaultModelFor, _estimateTokens, _fitMessagesToBudget, _synthesisError, _skipped, applyChatEffort, isServerTool,
-  _synthesisRequestMessages, _roundAssistantTurn, synthesisToolPlan, appendBeforeRemoval, makePhaseStatus,
+  _synthesisRequestMessages, _roundAssistantTurn, _openServerToolIds, synthesisToolPlan, appendBeforeRemoval, makePhaseStatus,
 };

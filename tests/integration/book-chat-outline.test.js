@@ -138,6 +138,32 @@ test('list_chapters: Hierarchie (depth/parent), Wortsummen', async () => {
   assert.equal(r.chapters[3].words_total, undefined); // Blatt-Kapitel: keine Doppelangabe
 });
 
+test('list_chapters/get_pages: offene Ideen des Autors sichtbar, auch an leeren Abschnitten', async () => {
+  const ins = db.prepare(`INSERT INTO ideen (book_id, page_id, chapter_id, user_email, content, status, created_at, updated_at)
+    VALUES (?, ?, ?, ?, 'x', ?, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`);
+  const plain = await call('list_chapters');
+  assert.equal(plain.ideen_hint, undefined);
+  db.prepare("INSERT OR IGNORE INTO app_users (email) VALUES ('bob@example.com')").run();
+  ins.run(BOOK, 920111, null, U, 'offen');
+  ins.run(BOOK, 920114, null, U, 'in_arbeit');
+  ins.run(BOOK, null, 92011, U, 'offen');
+  ins.run(BOOK, 920112, null, U, 'erledigt');
+  ins.run(BOOK, 920121, null, 'bob@example.com', 'offen');
+  ins.run(BOOK, null, null, U, 'offen');
+  try {
+    const r = await call('list_chapters');
+    assert.deepEqual(r.chapters.filter(c => c.offene_ideen).map(c => [c.chapter_name, c.offene_ideen]), [['Teil Eins', 3]]);
+    assert.match(r.ideen_hint, /list_ideen/);
+    const p = await call('get_pages', { ids: [920111, 920112] });
+    assert.deepEqual(p.pages.map(x => x.offene_ideen), [1, undefined]);
+    assert.match(p.ideen_hint, /list_ideen/);
+    // Werkzeug nicht angeboten: weder Zahl noch Verweis.
+    const off = await TOOLS.list_chapters({}, { bookId: BOOK, userEmail: U, inputBudgetChars: 100000, offeredTools: new Set(['list_chapters']) });
+    assert.equal(off.ideen_hint, undefined);
+    assert.ok(off.chapters.every(c => c.offene_ideen === undefined));
+  } finally { db.prepare('DELETE FROM ideen WHERE book_id = ?').run(BOOK); }
+});
+
 test('get_chapter_text: Unterkapitel standardmässig in Lesereihenfolge dabei', async () => {
   const r = await call('get_chapter_text', { chapter_id: 92011 });
   assert.deepEqual(r.pages.map(p => p.page_name), ['Intro', 'Zwischenspiel', 'B1', 'C1', 'B2']);

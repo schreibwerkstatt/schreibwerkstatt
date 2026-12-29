@@ -4,7 +4,7 @@
 // obwohl das Flag false sagt — so stand der Notebook-Editor leer offen neben
 // der eben geöffneten Motiv-Werkstatt. Jede Alpine-Flush-Runde wird hier mit
 // zwei Microtasks abgewartet; ein Frame vergeht dazwischen nicht.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 async function flipWithinFrame(page, flag, seq) {

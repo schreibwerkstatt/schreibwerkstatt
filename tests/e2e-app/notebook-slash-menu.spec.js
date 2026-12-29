@@ -11,7 +11,7 @@
 //   4. Datum aus dem Menü in einer Listenzeile bleibt in der Liste.
 //   5. Kürzel stehen neben Trennlinie und Datum.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { EDIT_SEL, enterNotebookEdit } = require('./_helpers/notebook');
 
 async function seed(page, html, caretSel) {

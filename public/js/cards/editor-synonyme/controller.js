@@ -44,7 +44,10 @@
 // visibleSynonymGroups) mit Knopf «Weitere Bedeutungen anzeigen» darunter,
 // damit die KI-Sektion ohne Scrollen sichtbar bleibt. Der Knopf braucht den
 // i18n-Key `synonym.moreGroups`; liefert der Host ihn nicht (i18n gibt den Key
-// zurück, ältere Mac-Clients), bleibt die Liste ungekürzt.
+// zurück, ältere Mac-Clients), bleibt die Liste ungekürzt. Treffer über die
+// Grundform (`lemma`) sind ungebeugt und stehen darum ganz hinter dem Knopf, mit
+// dem Text `synonym.showBaseForms` (fehlt er: `synonym.moreGroups`); die KI-Liste
+// wird dann nicht gegen sie gefiltert.
 //
 // lookupAi bekommt neben word/satz auch `wortOffset` (Position des Worts in
 // satz, oder null). Ein Host, der sie als `wort_offset` an POST /jobs/synonym
@@ -172,6 +175,7 @@ export function createSynonymController({
   let aiContentEl = null;
   // Zuletzt angezeigte Listen: die KI-Liste wird gegen den Thesaurus gefiltert.
   let thesList = [];
+  let thesLemma = false;        // Treffer über die Grundform, also ungebeugt
   let aiList = null;            // null = KI laedt noch
   let activeEntry = null;       // per ↑/↓ gewaehlter Eintrag (Button) oder null
   let thesExpanded = false;     // «Weitere Bedeutungen anzeigen» geklickt (nur fuer diesen Picker)
@@ -278,6 +282,7 @@ export function createSynonymController({
     thesContentEl = null;
     aiContentEl = null;
     thesList = [];
+    thesLemma = false;
     aiList = null;
     activeEntry = null;
     thesExpanded = false;
@@ -335,13 +340,19 @@ export function createSynonymController({
     }
   }
 
+  // Text des Hosts oder '' — ein Host ohne den Key gibt den Key selbst zurück.
+  function _label(key) {
+    const s = i18n(key);
+    return s && s !== key ? s : '';
+  }
+
   // Gekürzte Thesaurus-Ansicht, solange nicht aufgeklappt und der Host den
   // Knopf-Text kennt; sonst alle Gruppen (ältere Mac-Clients: wie bisher).
   function _thesView() {
     const groups = groupSynonyms(thesList);
-    const moreLabel = i18n('synonym.moreGroups');
-    if (thesExpanded || !moreLabel || moreLabel === 'synonym.moreGroups') return { groups, hasMore: false, moreLabel };
-    return { ...visibleSynonymGroups(groups), moreLabel };
+    const moreLabel = (thesLemma && _label('synonym.showBaseForms')) || _label('synonym.moreGroups');
+    if (thesExpanded || !moreLabel) return { groups, hasMore: false, moreLabel };
+    return { ...visibleSynonymGroups(groups, thesLemma ? 0 : undefined), moreLabel };
   }
 
   // Die per ↑/↓ gewaehlte Zeile ueberlebt das Neuzeichnen
@@ -483,8 +494,9 @@ export function createSynonymController({
           return;
         }
         thesList = r.synonyme || [];
+        thesLemma = !!r.lemma;
         // Nur, wenn der Host die Grundform mitliefert (`lemma` der Server-Antwort).
-        orderSynonymSections(pickerEl, !!r.lemma);
+        orderSynonymSections(pickerEl, thesLemma);
         _keepActive(() => {
           _fillThes();
           // KI war schneller (selten): ihre Liste gegen den Thesaurus filtern.
@@ -519,7 +531,7 @@ export function createSynonymController({
   // verborgen ist; die KI-Liste selbst wird nie gekürzt.
   function _fillAi() {
     _fillSection(aiContentEl, {
-      list: withoutDuplicates(aiList, _thesView().groups.flat()),
+      list: thesLemma ? aiList : withoutDuplicates(aiList, _thesView().groups.flat()),
       emptyLabel: i18n('synonym.noneFound'),
     });
   }

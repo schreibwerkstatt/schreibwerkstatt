@@ -26,6 +26,7 @@ const test = base.test.extend({
       if (testInfo.status === testInfo.expectedStatus) {
         guard.assertClean();
       }
+      guard.detach();
     },
     { auto: true },
   ],

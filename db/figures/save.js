@@ -211,12 +211,12 @@ function _collectRelations(f, idMaps, out) {
   }
 }
 
-/** Persistiert Figuren eines Buchs/Users. Gemeinsames Ziel aller Reconcile-Modi:
+/** Persistiert Figuren eines Buchs/Users. Gemeinsames Ziel beider Modi:
  *  `figures.id` über Schreibvorgänge stabil halten, damit FK-Referenzen
  *  (`plot_beat_figures`, `research_item_links`, manually_edited `figure_events` …)
  *  erhalten bleiben — ein DELETE+INSERT kaskadiert sie weg.
  *  Modi:
- *   - **Reconcile identity** (`{ reconcile: true }`; Komplettanalyse): matcht per
+ *   - **identity** (Default; Komplettanalyse, in ein leeres Buch auch Importe): matcht per
  *     Name/Indizien, weil die `fig_id` pro Analyse-Lauf frisch vergeben und NICHT
  *     identitätsstabil ist. Matched → `stale=0` (re-detektiert). Verschwundene →
  *     `stale=1` statt Löschen (`onMissing: 'stale'`) — ausser die Analyse hat die Figur
@@ -224,66 +224,14 @@ function _collectRelations(f, idMaps, out) {
  *     übernommen); die bleibt aktiv. Vom Autor gepflegte Figuren
  *     (`manually_edited=1`) behalten ihre kuratierten Felder (CURATED_FIELDS) und
  *     Eigenschaften; Beziehungen mit `origin='manual'` bleiben stehen.
- *   - **Reconcile figId** (`{ reconcile: true, matchBy: 'figId', onMissing: 'delete' }`;
+ *   - **figId** (`{ matchBy: 'figId', onMissing: 'delete' }`;
  *     Manual-Edit-CRUD `PUT /figures/:book_id`): matcht per exakter `fig_id` (round-trippt
  *     stabil durch GET→PUT), behaltene Figuren behalten `id` + ihren stale-Stand;
  *     im Katalog entfernte werden gelöscht (User autoritativ). Setzt die Schutz-
  *     Markierungen (`manually_edited`, Beziehungs-`origin`) aus dem Diff zum Bestand.
- *   - **Legacy Full-Replace** (Default, kein `reconcile`; Buch-Import): löscht alle
- *     Figuren + Beziehungen und legt sie neu an. Korrekt für frische Bücher, wo es
- *     nichts zu reconcilen gibt. */
+ *  → { rowIdByFigId, abgelehnteBeziehungen } */
 function saveFigurenToDb(bookId, figuren, userEmail, idMaps, opts = {}) {
-  const em = userEmail || null;
-  if (opts.reconcile === true) {
-    return _reconcileFiguren(bookId, figuren, em, idMaps, opts);
-  }
-  db.transaction(() => {
-    if (userEmail) {
-      db.prepare('DELETE FROM figures WHERE book_id = ? AND user_email = ?').run(bookId, userEmail);
-      db.prepare('DELETE FROM figure_relations WHERE book_id = ? AND user_email = ?').run(bookId, userEmail);
-    } else {
-      db.prepare('DELETE FROM figures WHERE book_id = ? AND user_email IS NULL').run(bookId);
-      db.prepare('DELETE FROM figure_relations WHERE book_id = ? AND user_email IS NULL').run(bookId);
-    }
-
-    const insFig = db.prepare(`
-      INSERT INTO figures
-        (book_id, fig_id, name, kurzname, typ, geburtstag, geschlecht, beruf, wohnadresse, aeusseres, stimme, hintergrund,
-         beschreibung, sozialschicht, praesenz, rolle, motivation, konflikt, entwicklung, arc,
-         erste_erwaehnung, erste_erwaehnung_page_id, schluesselzitate, sort_order, user_email, ki_name,
-         ki_geschlecht, ki_geburtstag, ist_erzaehler, weitere_namen, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${NOW_ISO_SQL})`);
-    const insTag = db.prepare('INSERT OR IGNORE INTO figure_tags (figure_id, tag) VALUES (?, ?)');
-    const insRel = db.prepare('INSERT INTO figure_relations (book_id, from_fig_id, to_fig_id, typ, beschreibung, machtverhaltnis, naehe, belege, user_email) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
-
-    const validIds = new Set(figuren.map(f => f.id));
-    const allRelations = [];
-    const figIdToRowId = {}; // TEXT-fig_id → INTEGER figures.id (für FK auf figure_relations)
-
-    for (let i = 0; i < figuren.length; i++) {
-      const f = figuren[i];
-      const v = _figFields(f, idMaps);
-      const { lastInsertRowid: fid } = insFig.run(
-        bookId, f.id, f.name, f.kurzname || null, f.typ || null,
-        f.geburtstag || null, f.geschlecht || null, f.beruf || null,
-        f.wohnadresse || null, f.aeusseres || null, f.stimme || null, f.hintergrund || null,
-        f.beschreibung || null, f.sozialschicht || null,
-        f.praesenz || null, f.rolle || null, f.motivation || null, f.konflikt || null,
-        v.entwicklungFlat, v.arcJson, v.ersteErwaehnung, v.erstPageId, v.zitate,
-        i, em, f.name, f.geschlecht || null, f.geburtstag || null,
-        f.ist_erzaehler ? 1 : 0, normWeitereNamen(f),
-      );
-      figIdToRowId[f.id] = fid;
-      _writeFigTags(insTag, fid, f);
-      _collectRelations(f, idMaps, allRelations);
-    }
-    for (const r of dedupRelations(allRelations, validIds)) {
-      const fromId = figIdToRowId[r.from];
-      const toId   = figIdToRowId[r.to];
-      if (fromId == null || toId == null) continue;
-      insRel.run(bookId, fromId, toId, r.typ, r.beschreibung, r.machtverhaltnis, r.naehe, r.belege, em);
-    }
-  })();
+  return _reconcileFiguren(bookId, figuren, userEmail || null, idMaps, opts);
 }
 
 // fig_id-basiertes Matching (Manual-Edit-CRUD): die `fig_id` round-trippt stabil
