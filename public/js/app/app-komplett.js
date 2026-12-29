@@ -2,6 +2,7 @@ import { fetchJson, clearStatusAfter, formatLastRun, localeTag } from '../utils.
 import { EVT } from '../events.js';
 import { tFetchError } from '../i18n.js';
 import { isCancelledJob } from '../cards/job-helpers.js';
+import { isSelectedBook } from '../cards/book-guard.js';
 import { KOMPLETT_STEPS, KOMPLETT_CORE_STEPS, KOMPLETT_STEP_KEYS, KOMPLETT_PHASES,
          KOMPLETT_DELTA_PHASES, KATALOG_JOB_TYPES, DELTA_STEPS, DELTA_FULL_RUN_RATIO,
          normalizeKomplettScope, normalizeDeltaScope, isFullKomplettScope } from '../komplett-scope.js';
@@ -254,9 +255,11 @@ export const appKomplettMethods = {
       // Sofort-Refresh des Footer-Polls, sonst sieht die Job-Queue-Bar den Job
       // erst nach bis zu 5 s und driftet so lange gegen die 2-s-Karten-Bar.
       window.dispatchEvent(new CustomEvent(EVT.JOB_ENQUEUED, { detail: { type, jobId } }));
-      this._startKomplettPoll(jobId, bookId);
+      // Inzwischen anderes Buch: dessen Panel ist leer, den Lauf nimmt checkPendingJobs beim Zurückwechseln auf.
+      if (isSelectedBook(bookId)) this._startKomplettPoll(jobId, bookId);
     } catch (e) {
       console.error('[startKomplettRun]', e);
+      if (!isSelectedBook(bookId)) return;
       // Server-Fehler (z. B. 409 KOMPLETT_STEP_JOB_RUNNING) über ihren error_code übersetzen.
       this.$store.jobs.alleAktualisierenStatus = `${this.t('common.errorColon')}${tFetchError(e)}`;
       this.$store.jobs.alleAktualisierenLoading = false;
@@ -313,13 +316,16 @@ export const appKomplettMethods = {
           await this._reloadKatalog(bookId);
         } finally {
           // Loading-Flag MUSS auch dann zurück, wenn ein Sibling-Reload wirft —
-          // sonst bleibt Button-Ring + Status-Panel auf "running" hängen.
-          this.$store.jobs.alleAktualisierenLoading = false;
-          const doneMsg = Object.keys(pruefJobs).length
-            ? this.t('komplett.pruefungEingereiht')
-            : this.t(job?.result?.empty && this.$store.jobs.alleAktualisierenIsDelta ? 'komplett.deltaNothing' : 'common.finished');
-          this.$store.jobs.alleAktualisierenStatus = doneMsg;
-          clearStatusAfter(this.$store.jobs, 'alleAktualisierenStatus', doneMsg, 4000);
+          // sonst bleibt Button-Ring + Status-Panel auf "running" hängen. Nach einem
+          // Buchwechsel gehört beides schon dem Lauf des neuen Buchs.
+          if (isSelectedBook(bookId)) {
+            this.$store.jobs.alleAktualisierenLoading = false;
+            const doneMsg = Object.keys(pruefJobs).length
+              ? this.t('komplett.pruefungEingereiht')
+              : this.t(job?.result?.empty && this.$store.jobs.alleAktualisierenIsDelta ? 'komplett.deltaNothing' : 'common.finished');
+            this.$store.jobs.alleAktualisierenStatus = doneMsg;
+            clearStatusAfter(this.$store.jobs, 'alleAktualisierenStatus', doneMsg, 4000);
+          }
         }
       },
     });
@@ -348,11 +354,13 @@ export const appKomplettMethods = {
     if (!bookId) return;
     try {
       const { lastRun } = await fetchJson(`/jobs/last-run?type=${KATALOG_JOB_TYPES.join(',')}&book_id=${bookId}`, { signal });
+      if (!isSelectedBook(bookId)) return;
       this.$store.jobs.alleAktualisierenLastRun = lastRun ? formatLastRun(lastRun, (k, p) => this.t(k, p), this.$store.shell.uiLocale) : null;
       this.$store.jobs.alleAktualisierenLastRunAt = lastRun || null;
     } catch (e) {
       if (e?.name === 'AbortError') return;
       console.error('[loadLastKomplettRun]', e);
+      if (!isSelectedBook(bookId)) return;
       this.$store.jobs.alleAktualisierenLastRun = null;
       this.$store.jobs.alleAktualisierenLastRunAt = null;
     }

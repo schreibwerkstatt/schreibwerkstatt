@@ -146,6 +146,40 @@ test('Multi-Pass: Antwort ohne Pflichtfeld wird halbiert neu extrahiert', async 
     'kein Teilfehler: das Kapitel trägt bei');
 });
 
+const UNLESBAR = { __raw: { text: '{"figuren":[{"name":"Anna","beschreibung":"Die "Lotte", "Anna" und "Tom" gehen"}],"orte":[],"szenen":[]}' } };
+
+test('Multi-Pass: unlesbare Antwort wird halbiert neu extrahiert statt den Lauf zu beenden', async () => {
+  const BOOK_ID = 75;
+  seedBook(BOOK_ID);
+  ctx.mockAi.on(
+    (e) => isP1(e) && chapterOf(e) === 'Kapitel 2' && e.prompt.includes('Seite 2a') && e.prompt.includes('Seite 2b'), UNLESBAR);
+  ctx.mockAi.on(isP1, (e) => extraktion(chapterOf(e) || 'Kapitel 1'));
+  registerConsolidation();
+  const job = await runJob(BOOK_ID);
+  assert.equal(job.status, 'done', `expected done, got ${job.status}: ${job.error || ''}`);
+  assert.equal(ctx.mockAi.log.filter(e => isP1(e) && chapterOf(e) === 'Kapitel 2').length, 3);
+  assert.ok(!(job.result.warnings || []).some(w => w.key === 'job.warn.chunksTruncated'), 'das Kapitel trägt bei');
+});
+
+test('Multi-Pass: bleibt ein Kapitel unlesbar, fällt es mit Warnung aus; sind es alle, ist der Lauf ein Fehler', async () => {
+  const BOOK_ID = 76;
+  seedBook(BOOK_ID);
+  ctx.mockAi.on((e) => isP1(e) && chapterOf(e) === 'Kapitel 2', UNLESBAR);
+  ctx.mockAi.on(isP1, (e) => extraktion(chapterOf(e) || 'Kapitel 1'));
+  registerConsolidation();
+  const job = await runJob(BOOK_ID);
+  assert.equal(job.status, 'done', `expected done, got ${job.status}: ${job.error || ''}`);
+  assert.deepEqual((job.result.warnings || []).filter(w => w.key === 'job.warn.chunksTruncated').map(w => w.params), [{ count: 1, chapters: 'Kapitel 2' }]);
+
+  ctx.mockAi.reset();
+  ctx.dbSchema.db.prepare('DELETE FROM chapter_extract_cache WHERE book_id = ?').run(BOOK_ID);
+  ctx.mockAi.on(isP1, UNLESBAR);
+  registerConsolidation();
+  const alle = await runJob(BOOK_ID);
+  assert.equal(alle.status, 'error');
+  assert.equal(alle.error, 'job.error.phase1Incomplete');
+});
+
 test('Multi-Pass: truncierter Chunk wird halbiert extrahiert statt verworfen', async () => {
   const BOOK_ID = 73;
   seedBook(BOOK_ID);

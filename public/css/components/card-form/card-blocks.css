@@ -48,8 +48,10 @@
 }
 .card-section-head--baseline { align-items: baseline; }
 /* Reiterkopf: ein erklaerender Satz links, Stand und Lauf-Knoepfe rechts. Der Satz
-   nimmt den Rest der Breite; brechen die Knoepfe um, bleiben sie als Gruppe rechts. */
-.card-section-head--intro { align-items: baseline; }
+   nimmt den Rest der Breite; brechen die Knoepfe um, bleiben sie als Gruppe rechts.
+   Oberkante statt Grundlinie, und die Stand-Angabe ohne ihren Innenabstand: der
+   Satz beginnt so in jedem Reiter gleich weit unter der Leiste, mit und ohne Knopf. */
+.card-section-head--intro { align-items: flex-start; }
 .card-section-head--intro > .card-hint { flex: 1 1 22rem; }
 .card-section-head__actions {
   display: flex;
@@ -156,6 +158,7 @@
   font-size: var(--font-size-sm);
   padding: var(--card-gap-tight) 0;
 }
+.card-section-head__actions > .muted-msg { padding-block: 0; }
 .muted-msg--block {
   display: block;
   padding: var(--space-20);

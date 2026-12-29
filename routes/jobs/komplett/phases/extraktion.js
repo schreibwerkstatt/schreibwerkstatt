@@ -25,7 +25,7 @@ const { szenenAnkerBlock } = require('../katalog-anker');
 const { PHASE_END } = require('../../../../lib/komplett-scope');
 const {
   answerOrtRefMap, knownOrtRefs, resolveSzenenOrtRefs, anchorGapSzenen, placeGapSzenen, pageOrderFromGroups,
-  gapSzeneKey, gapPlacementText, resolveOrtTeilVon,
+  gapSzeneKey, gapSzeneAnzeige, gapPlacementText, resolveOrtTeilVon,
 } = require('../szenen-ort-refs');
 
 /** Namen der Ich-Erzählstimme(n) aus der Figurenliste (`ist_erzaehler`, A1). Die Pässe
@@ -51,16 +51,16 @@ function erzaehlerNamen(figuren) {
  * der Caller vereinigt additiv.
  */
 async function runCompletenessGap(ctx, {
-  label, statusText, knownNames, buildPrompt, systemBlocks, schema, extractItems, claudeExtractCap, maxPasses,
+  label, statusText, knownNames, knownDisplay = knownNames, buildPrompt, systemBlocks, schema, extractItems, claudeExtractCap, maxPasses,
   // keyOf/isValid/displayOf generalisieren den Helper über die name-tragenden Entitäten
   // (Figuren/Orte) hinaus auf Fakten (subjekt+fakt) und Szenen (titel+kapitel). Für die
-  // Dedup-Konsistenz MUSS keyOf dieselbe Zeichenkette liefern, die als knownNames-Seed und
-  // via displayOf in die Prompt-Liste fliesst (beide werden mit _normalizeName normalisiert).
+  // Dedup-Konsistenz MUSS keyOf dieselbe Zeichenkette liefern wie der knownNames-Seed;
+  // knownDisplay/displayOf sind nur die Zeilen der Prompt-Liste (gleiche Reihenfolge).
   keyOf = (it) => it.name, isValid = (it) => it && it.name, displayOf = (it) => it.name,
 }) {
   const { call, jobId, tok, log, gapTier } = ctx;
   const seen = new Set((knownNames || []).map(n => _normalizeName(n)).filter(Boolean));
-  const display = (knownNames || []).filter(Boolean);
+  const display = (knownDisplay || []).filter(Boolean);
   const fresh = [];
   // Eine gescheiterte Runde ist ein Teilfehler: die bis dahin gefundenen Items gehen in
   // den Lauf ein, aber der Single-Pass-Cache darf den Stand ohne Long-Tail nicht
@@ -152,13 +152,13 @@ async function runSinglePassCompletenessGaps(ctx, { bookSystemBlock, claudeExtra
     }) : noGap,
     () => runCompletenessGap(ctx, {
       label: 'Single-Pass Szenen', statusText: 'job.phase.completenessSzenen',
-      knownNames: knownSzenen.map(szeneKey),
+      knownNames: knownSzenen.map(szeneKey), knownDisplay: knownSzenen.map(gapSzeneAnzeige),
       buildPrompt: (known, neu) => prompts.buildSzenenGapPrompt(bookName, known, orteRefs.lines, { ...eOpts,
         szenenBlock: szenenAnkerBlock(ctx.szenenAnker, ctx.pageContents, { vergeben: [...knownSzenen, ...neu] }) }),
       systemBlocks: [bookSystemBlock, ...toSystemBlocks(sys.SYSTEM_KOMPLETT_ORTE_PASS_BLOCKS, '1h')],
       schema: prompts.SCHEMA_KOMPLETT_ORTE_PASS,
       extractItems: (r) => r?.szenen,
-      keyOf: szeneKey, displayOf: szeneKey, isValid: (s) => s && s.titel,
+      keyOf: szeneKey, displayOf: gapSzeneAnzeige, isValid: (s) => s && s.titel,
       claudeExtractCap, maxPasses: completenessPasses,
     }),
   ], { concurrency: gapConcurrency });

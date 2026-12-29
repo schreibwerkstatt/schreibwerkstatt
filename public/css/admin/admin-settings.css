@@ -9,6 +9,9 @@
   padding-top: var(--space-lg);
 }
 
+/* Einleitung als erstes Element: Abstand zur Reiterleiste traegt das Panel. */
+:is(.admin-settings-section, .admin-settings-subsection) > .muted-msg--sm:first-child { padding-top: 0; }
+
 /* Feld-Hülle: <label> eines Textfelds bzw. die Radio-Gruppe eines kleinen
    settingField-select. Radio-Optionen sind selbst <label> und bleiben aussen vor. */
 .admin-settings-section label:not(.form-radio-option),

@@ -62,16 +62,19 @@ test('Canvas-Palette kennt jeden Typ (sonst faellt ein Knoten auf "andere")', as
 test('Prompt-Enum und Sanitizer erlauben dieselben Typen', () => {
   // Das Modell darf nur liefern, was _sanitizeFigur auch durchlaesst — sonst
   // wird jede Antwort still auf "andere" normalisiert.
-  const quellen = [
-    'public/js/prompts/komplett/schema-strings.js',
-    'public/js/prompts/komplett/konsolidierung.js',
-  ];
+  // Geprueft wird jeder Analyse-Prompt, der ein Enum traegt; einer muss es tragen.
+  const dir = 'public/js/prompts/komplett';
+  const quellen = readdirSync(new URL(`../../${dir}/`, import.meta.url), { recursive: true })
+    .filter(f => String(f).endsWith('.js')).map(f => `${dir}/${f}`);
+  let gefunden = 0;
   for (const q of quellen) {
-    const m = read(q).match(/"typ":\s*"(hauptfigur[^"]*)"/);
-    assert.ok(m, `${q}: kein Figuren-typ-Enum gefunden`);
-    assert.deepEqual(m[1].split('|').sort(), [...FIGUR_TYPEN].sort(),
-      `${q}: Prompt-Enum weicht von FIGUR_TYPEN ab`);
+    for (const [, werte] of read(q).matchAll(/"typ":\s*"(hauptfigur[^"]*)"/g)) {
+      gefunden++;
+      assert.deepEqual(werte.split('|').sort(), [...FIGUR_TYPEN].sort(),
+        `${q}: Prompt-Enum weicht von FIGUR_TYPEN ab`);
+    }
   }
+  assert.ok(gefunden, `${dir}: kein Figuren-typ-Enum gefunden`);
 });
 
 test('jeder Typ hat ein Label in beiden Locales', () => {

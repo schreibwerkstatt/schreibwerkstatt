@@ -13,8 +13,7 @@ const appSettings = require('../../../../lib/app-settings');
 const { COST_LABEL, costTier } = require('../cost-labels');
 const { PHASE_END } = require('../../../../lib/komplett-scope');
 const { eventModel, relationTypes } = require('../../../../lib/esm-bridge');
-const { structuredDatum } = require('../../../../db/event-datum');
-const { groupFigureEvents, withRefIds, attachRefIds } = require('../zeitstrahl-refs');
+const { groupFigureEvents, withRefIds, mergeGroups } = require('../zeitstrahl-refs');
 const { callSig } = require('../signatures');
 const { logAbgelehnteBeziehungen } = require('../figuren-merge');
 
@@ -152,8 +151,7 @@ async function runZeitstrahl(ctx) {
 
   // Vorgruppierung nach demselben Vergleichsschlüssel wie der Figuren-Fallback der
   // Karte und der Abgleich gegen gepflegte Zeilen (eventGroupKey). Die Kapitel-/
-  // Abschnitts-IDs der Gruppen liegen in `groups.refs`, nicht in den Events — die
-  // gehen unverändert in den Konsolidierungs-Prompt.
+  // Abschnitts-IDs der Gruppen liegen in `groups.refs`, nicht in den Events.
   const { eventGroupKey: groupKey, compareEvents } = await eventModel();
   const groups = groupFigureEvents(rawEvtRows, groupKey);
   // Der Stand folgt erst auf das Speichern: scheitert es, bleibt der Zeitstrahl offen.
@@ -170,12 +168,10 @@ async function runZeitstrahl(ctx) {
   // (Dedup-Chance klein, kanonische Formulierung marginal) – direkt speichern spart
   // einen KI-Call (~2K Input + 3K Output).
   // Obergrenze für die lokale Klasse: die Konsolidierung ist rein kosmetisch (Dedup +
-  // kanonische Formulierung), ihr Output wächst aber linear mit der Ereigniszahl. Bei
-  // 20-30 tok/s kostet sie ab ein paar hundert Ereignissen zweistellige Minuten für
-  // einen Gewinn, den der Fallback-Pfad (pre-gruppierte Events direkt persistieren) fast
-  // vollständig mitliefert — und je grösser die Liste, desto wahrscheinlicher reisst sie
-  // ohnehin am Output-Cap. Die Cloud-Klasse läuft weiter ohne Deckel (dort ist der Call
-  // schnell, parallel zu P8 und günstig). 0 = kein Deckel.
+  // kanonische Formulierung), und je länger die Liste, desto länger denkt ein lokales
+  // Modell darüber nach — für einen Gewinn, den der Fallback-Pfad (pre-gruppierte Events
+  // direkt persistieren) fast vollständig mitliefert. Die Cloud-Klasse läuft ohne Deckel.
+  // 0 = kein Deckel.
   const localEventCap = providerClass(effectiveProvider) !== 'cloud'
     ? Math.max(0, parseInt(appSettings.get('ai.komplett.timeline_consolidate_max'), 10) || 0)
     : 0;
@@ -194,13 +190,14 @@ async function runZeitstrahl(ctx) {
     return;
   }
 
-  // Preflight wie Phase 2 (alle Provider): die Antwort schreibt jedes Ereignis neu aus,
-  // wächst also linear mit dem Input. Sprengt sie das Cap sicher, ist die Truncation
-  // bezahlt und der Fallback unten trotzdem fällig — dann gleich direkt speichern.
+  // Preflight wie Phase 2 (alle Provider): die Antwort nennt je Gruppe Text und Bedeutung,
+  // höchstens so viel, wie die Ereignisse selbst tragen. Sprengt schon das sicher das Cap,
+  // ist die Truncation bezahlt und der Fallback unten trotzdem fällig — dann gleich direkt
+  // speichern.
   const ztPrompt = prompts.buildZeitstrahlConsolidationPrompt(zeitstrahlEvents);
   const ztCap = komplettMaxTokens(effectiveProvider);
   const ztFit = consolidationFitsCap({
-    promptText: ztPrompt, dataText: JSON.stringify(zeitstrahlEvents),
+    promptText: ztPrompt, dataText: JSON.stringify(zeitstrahlEvents.map(e => [e.ereignis, e.bedeutung])),
     charsPerToken: getContextConfigFor(effectiveProvider).charsPerToken, cap: ztCap,
   });
   if (!ztFit.fits) {
@@ -214,7 +211,7 @@ async function runZeitstrahl(ctx) {
 
   const ztSig = callSig({ provider: effectiveProvider, tier: costTier(COST_LABEL.zeitstrahl), parts: [ztPrompt, sys.SYSTEM_ZEITSTRAHL_BLOCKS, prompts.SCHEMA_ZEITSTRAHL] });
   const bekannt = timelineAnswer(bookIdInt, email, ztSig);
-  let ztResult = bekannt && { ereignisse: bekannt };
+  let ztResult = bekannt && { gruppen: bekannt };
   if (bekannt) log.info(`Zeitstrahl: gleiche Ereignisse wie beim letzten Aufbau (${zeitstrahlEvents.length}) – gespeicherte Antwort, kein KI-Call.`);
   try {
     ztResult ??= await call(jobId, tok,
@@ -223,9 +220,9 @@ async function runZeitstrahl(ctx) {
       78, 82,
       undefined, 0.2, ztCap, prompts.SCHEMA_ZEITSTRAHL, costTier(COST_LABEL.zeitstrahl),
     );
-    // Pflichtfeld: fehlt `ereignisse`, hat das Modell nicht wie verlangt geantwortet —
+    // Pflichtfeld: fehlt `gruppen`, hat das Modell nicht wie verlangt geantwortet —
     // in den Fallback unten (pre-gruppierte Events), statt still nichts zu speichern.
-    if (!Array.isArray(ztResult?.ereignisse)) throw i18nError('job.error.zeitstrahlMissing');
+    if (!Array.isArray(ztResult?.gruppen)) throw i18nError('job.error.zeitstrahlMissing');
   } catch (e) {
     if (e.name === 'AbortError') throw e;
     // Die Konsolidierung ist rein kosmetisch (Dedup + kanonische Formulierung) – die
@@ -242,10 +239,9 @@ async function runZeitstrahl(ctx) {
     updateJob(jobId, { progress: 82 });
     return;
   }
-  // Die Antwort nennt Kapitel/Abschnitte nur beim Namen — IDs aus den Vorgruppen
-  // zurückführen, wo der Name eindeutig ist (zeitstrahl-refs.js#attachRefIds).
-  save(attachRefIds(ztResult.ereignisse, groups, groupKey, structuredDatum), { call: ztSig, antwort: ztResult.ereignisse });
-  log.info(`${ztResult.ereignisse.length} Zeitstrahl-Ereignisse gespeichert (aus ${zeitstrahlEvents.length} vorgruppierten).`);
+  const zusammen = mergeGroups(zeitstrahlEvents, groups.refs, ztResult.gruppen).sort(compareEvents);
+  save(zusammen, { call: ztSig, antwort: ztResult.gruppen });
+  log.info(`${zusammen.length} Zeitstrahl-Ereignisse gespeichert (aus ${zeitstrahlEvents.length} vorgruppierten, ${ztResult.gruppen.length} Gruppen).`);
   updateJob(jobId, { progress: 82 });
 }
 

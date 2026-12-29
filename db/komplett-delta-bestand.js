@@ -56,7 +56,8 @@ function loadDeltaBestand(bookId, userEmail, pageIds) {
   for (const s of szenen) { s.figuren = figsOf.get(s.id) || []; s.orte = orteOf.get(s.id) || []; }
 
   const ereignisse = _groupEvents(db.prepare(`
-    SELECT e.id, e.page_id, e.figure_id, e.datum, e.datum_label, e.datum_unsicher, e.typ, e.subtyp, e.ereignis,
+    SELECT e.id, e.page_id, e.figure_id, e.datum, e.datum_label, e.datum_year, e.datum_month, e.datum_day,
+           e.datum_ende_year, e.datum_ende_month, e.datum_ende_day, e.story_tag, e.datum_unsicher, e.typ, e.subtyp, e.ereignis,
            e.manually_edited AS gepflegt
       FROM figure_events e JOIN figures f ON f.id = e.figure_id
      WHERE f.book_id = ? AND f.user_email IS ? AND ${activeFigureSql('f')} AND e.page_id IN ${p.sql}

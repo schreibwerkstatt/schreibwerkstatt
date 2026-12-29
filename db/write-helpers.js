@@ -145,19 +145,35 @@ function chapterIdByName(chNameToId, name) {
   return _normIndex(chNameToId).get(normPageRef(s)) ?? null;
 }
 
-// «Erste Erwähnung» (Songs, Schauplätze, Figuren) → page_id: erst in den Kapiteln des
-// Eintrags (`kapitelRefs`: Namen oder { name }, gegen gleichnamige Abschnitte in
-// anderen Kapiteln), sonst ein buchweit eindeutiger Abschnitt dieses Namens.
-function resolveFirstMentionPageId(name, kapitelRefs, chNameToId, pageNameToIdByChapter) {
+// «Erste Erwähnung» (Songs, Schauplätze, Figuren): der Name ist laut Schema ein Abschnitt
+// ODER ein Kapitel. Ein Abschnitt zählt zuerst in den Kapiteln des Eintrags, sonst buchweit
+// eindeutig. Heisst auch ein Kapitel so, ist das Kapitel gemeint — ausser der gleichnamige
+// Abschnitt liegt darin oder der Eintrag kommt nur in dessen Kapitel vor.
+// → { pageId, chapterId }: `chapterId` ist das gemeinte Kapitel, wenn kein Abschnitt passt.
+function firstMentionTarget(name, chapterIds, chNameToId, pageNameToIdByChapter) {
+  const none = { pageId: null, chapterId: null };
   const n = toRefString(name)?.replace(/^#{1,6}\s+/, '').trim();
-  if (!n || !pageNameToIdByChapter) return null;
-  for (const k of (kapitelRefs || [])) {
-    const chapId = chapterIdByName(chNameToId, typeof k === 'object' && k ? (k.name ?? k) : k);
-    if (chapId == null) continue;
-    const pid = pageIdInChapter(pageNameToIdByChapter, chapId, n);
-    if (pid) return pid;
+  if (!n || !pageNameToIdByChapter) return none;
+  const chapterId = chapterIdByName(chNameToId, n);
+  if (chapterId != null) {
+    const own = pageIdInChapter(pageNameToIdByChapter, chapterId, n);
+    if (own) return { pageId: own, chapterId: null };
+    if (chapterIds.includes(chapterId)) return { pageId: null, chapterId };
   }
-  return pageIdAnywhere(pageNameToIdByChapter, n);
+  for (const c of chapterIds) {
+    const pageId = pageIdInChapter(pageNameToIdByChapter, c, n);
+    if (pageId) return { pageId, chapterId: null };
+  }
+  if (chapterId != null) return { pageId: null, chapterId };
+  return { pageId: pageIdAnywhere(pageNameToIdByChapter, n), chapterId: null };
+}
+
+/** page_id der «ersten Erwähnung» oder null. `kapitelRefs`: Namen oder { name }. */
+function resolveFirstMentionPageId(name, kapitelRefs, chNameToId, pageNameToIdByChapter) {
+  const chapterIds = (kapitelRefs || [])
+    .map(k => chapterIdByName(chNameToId, typeof k === 'object' && k ? (k.name ?? k) : k))
+    .filter(c => c != null);
+  return firstMentionTarget(name, chapterIds, chNameToId, pageNameToIdByChapter).pageId;
 }
 
 /** Vergleichsform eines Namens oder Titels: Unicode-Normalform, einfache Leerzeichen, klein. */
@@ -170,6 +186,7 @@ module.exports = {
   normPageRef,
   pageIdInChapter,
   pageIdAnywhere,
+  firstMentionTarget,
   resolveFirstMentionPageId,
   chapterIdByName,
   onlyInChapters,

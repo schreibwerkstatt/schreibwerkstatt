@@ -178,6 +178,58 @@ test('geaendert mit unbekannten Figuren kostet keine Zuordnung', async () => {
   assert.ok(r.verworfen.some(v => v.grund === 'unbekannte Kennung'));
 });
 
+// Die Antwort kürzt eine Änderung mitunter auf das, was sich geändert hat. Eine ausdrücklich
+// leere Angabe leert dagegen weiterhin (Test «dieselben Zeilen, id bleibt»).
+test('geaendert ohne alle Felder: nicht Genanntes bleibt stehen', async () => {
+  db().prepare(`UPDATE figure_events SET typ = 'extern', subtyp = 'umzug', datum = '3. Mai 1990', datum_label = '3. Mai 1990',
+    datum_year = 1990, datum_month = 5, datum_day = 3, story_tag = 4, datum_unsicher = 1 WHERE id IN (1020, 1021)`).run();
+  const spalten = 'datum, datum_label, datum_year, datum_month, datum_day, story_tag, datum_unsicher, typ, subtyp';
+  const vorher = get(`SELECT ${spalten} FROM figure_events WHERE id = 1020`);
+  db().prepare("INSERT INTO figures (id, book_id, fig_id, name, user_email, updated_at, manually_edited, sort_order) VALUES (1008, ?, 'fig_8', 'Clara', ?, ?, 0, 9)").run(B, U, T);
+  await save(answer({ geaendert: {
+    szenen: [{ id: 'S1002', abschnitt: 'A9102', titel: 'Anders' }],
+    ereignisse: [{ id: 'E1020', abschnitt: 'A9102', ereignis: 'Anders', figuren: ['K1001', 'K1002', 'K1008'].map(id => ({ id, bedeutung: '' })) }],
+    fakten: [{ id: 'F1002', abschnitt: 'A9102', fakt: 'Anders' }],
+  } }));
+  assert.deepEqual(get('SELECT titel, wertung, kommentar FROM figure_scenes WHERE id = 1002'), { titel: 'Anders', wertung: 'mittel', kommentar: 'Ok.' });
+  assert.deepEqual(all('SELECT figure_id FROM scene_figures WHERE scene_id = 1002'), [{ figure_id: 1001 }]);
+  assert.deepEqual(all('SELECT location_id FROM scene_locations WHERE scene_id = 1002'), [{ location_id: 1001 }]);
+  assert.deepEqual(all(`SELECT figure_id, ${spalten} FROM figure_events WHERE ereignis = 'Anders' ORDER BY figure_id`),
+    [1001, 1002, 1008].map(figure_id => ({ figure_id, ...vorher })), 'auch die neu beteiligte Figur bekommt Datum und Typ');
+  assert.deepEqual(get('SELECT kategorie, subjekt, fakt FROM world_facts WHERE id = 1002'), { kategorie: 'ort', subjekt: 'Land', fakt: 'Anders' });
+});
+
+test('geaendert ohne Pflichtfeld: Beteiligte, Text, Titel und Paar kommen aus dem Bestand, die Änderung zählt', async () => {
+  rel(2001, 1001, 1002, 'freund');
+  const beteiligte = all("SELECT figure_id FROM figure_events WHERE id IN (1020, 1021) ORDER BY figure_id");
+  const titel = get('SELECT titel FROM figure_scenes WHERE id = 1002').titel;
+  const r = await save(answer({ geaendert: {
+    szenen: [{ id: 'S1002', abschnitt: 'A9102', kommentar: 'Neu.' }],
+    ereignisse: [{ id: 'E1020', abschnitt: 'A9102', ereignis: 'Anders' }],
+    fakten: [{ id: 'F1002', abschnitt: 'A9102', subjekt: 'Kanton' }],
+    beziehungen: [{ id: 'B2001', abschnitt: 'A9102', beschreibung: 'Neu.' }],
+  } }));
+  assert.deepEqual(r.verworfen, []);
+  assert.deepEqual(get('SELECT titel, kommentar FROM figure_scenes WHERE id = 1002'), { titel, kommentar: 'Neu.' });
+  assert.deepEqual(all("SELECT figure_id FROM figure_events WHERE ereignis = 'Anders' ORDER BY figure_id"), beteiligte);
+  assert.equal(get('SELECT subjekt FROM world_facts WHERE id = 1002').subjekt, 'Kanton');
+  assert.deepEqual([relRow(2001).typ, relRow(2001).beschreibung], ['freund', 'Neu.']);
+});
+
+test('geaendert: ausdrücklich Leeres leert, ein genanntes Datum gilt als ganzes', async () => {
+  const setze = () => db().prepare(`UPDATE figure_events SET datum = 'Mai 1990', datum_label = 'Mai 1990', datum_year = 1990, datum_month = 5,
+    datum_ende_year = 1992 WHERE id IN (1020, 1021)`).run();
+  const datum = () => get('SELECT datum, datum_year, datum_month, datum_ende_year FROM figure_events WHERE id = 1020');
+  const mit = (o) => ({ id: 'E1020', abschnitt: 'A9102', ereignis: 'Anders', figuren: [{ id: 'K1001', bedeutung: '' }, { id: 'K1002', bedeutung: '' }], ...o });
+  setze();
+  await save(answer({ geaendert: { ereignisse: [mit({ datum: '2001' })], fakten: [{ id: 'F1002', abschnitt: 'A9102', subjekt: '', fakt: 'Anders' }] } }));
+  assert.deepEqual(datum(), { datum: '2001', datum_year: 2001, datum_month: null, datum_ende_year: null });
+  assert.equal(get('SELECT subjekt FROM world_facts WHERE id = 1002').subjekt, null);
+  setze();
+  await save(answer({ geaendert: { ereignisse: [mit({ datum: '', datum_label: null })] } }));
+  assert.deepEqual(datum(), { datum: '', datum_year: null, datum_month: null, datum_ende_year: null });
+});
+
 test('Figuren und Schauplätze: Feld ersetzen, Gepflegtes nie', async () => {
   await save(answer({ geaendert: {
     figuren: [
@@ -413,6 +465,16 @@ test('geaendert.beziehungen: dieselbe Zeile bekommt Typ, Werte und Beleg des Blo
   assert.deepEqual(JSON.parse(get('SELECT belege FROM figure_relations WHERE id = 2001').belege).map(b => b.page_id), [9102], 'der alte Beleg trug den alten Typ');
   assert.equal(r.stats.beziehungen.geaendert, 1);
   assert.deepEqual(r.verworfen, []);
+});
+
+test('geaendert.beziehungen ohne Macht und Nähe: die bekannten Werte bleiben, Macht dreht mit dem Paar', async () => {
+  rel(2001, 1001, 1002, 'freund');
+  db().prepare('UPDATE figure_relations SET machtverhaltnis = 2, naehe = -1 WHERE id = 2001').run();
+  const ohne = (o) => { const { machtverhaltnis, naehe, ...b } = bz(o); return b; };
+  await save(answer({ geaendert: { beziehungen: [ohne()] } }));
+  assert.deepEqual(relRow(2001), { von: 1001, zu: 1002, typ: 'geschwister', beschreibung: 'Neu.', naehe: -1, macht: 2 });
+  await save(answer({ geaendert: { beziehungen: [ohne({ von: 'K1002', zu: 'K1001', typ: 'elternteil' })] } }));
+  assert.deepEqual(relRow(2001), { von: 1002, zu: 1001, typ: 'elternteil', beschreibung: 'Neu.', naehe: -1, macht: -2 });
 });
 
 test('geaendert.beziehungen: Kanten des Autors, verworfene, fremde und solche ausserhalb des Blocks bleiben', async () => {

@@ -89,9 +89,8 @@ export function registerPaletteCard() {
       window.addEventListener(EVT.PALETTE_OPEN, () => this.openPalette(), { signal });
       window.addEventListener(EVT.PALETTE_CLOSE, () => this.closePalette(), { signal });
       // Async-Provider (Fulltext) signalisiert via 'palette:rerender', dass
-      // sich sein Cache geaendert hat — Memo leeren, damit paletteSections()
-      // neu rechnet.
-      window.addEventListener(EVT.PALETTE_RERENDER, () => { this._memos = {}; }, { signal });
+      // sich sein Cache geaendert hat.
+      window.addEventListener(EVT.PALETTE_RERENDER, () => this._onProviderResult(), { signal });
       // Bildschirmtastatur fährt aus/ein: das Panel endet über ihr.
       for (const type of ['resize', 'scroll']) {
         window.visualViewport?.addEventListener(type, () => { if (this.paletteOpen) this._fitToVisibleBand(); }, { signal });
@@ -266,6 +265,19 @@ export function registerPaletteCard() {
         const item = flat[idx];
         if (item) this.activateItem(item);
       }
+    },
+
+    // Memo leeren, damit paletteSections() neu rechnet. Ein mit Pfeiltasten oder
+    // Maus gewählter Eintrag bleibt markiert, auch wenn er den Platz wechselt —
+    // Enter öffnete sonst, was gerade an seine Stelle gerückt ist. Ist er weg,
+    // geht die Markierung nach oben. Die vorige Liste steht nur noch im Memo.
+    _onProviderResult() {
+      const before = this._memos.flat?.value || [];
+      const chosen = this.paletteIdx > 0 ? before[this._activeIdx(before)] : null;
+      this._memos = {};
+      if (!chosen) return;
+      const idx = this._flatItems().findIndex(it => it.sectionKey === chosen.sectionKey && it.key === chosen.key);
+      this.paletteIdx = Math.max(0, idx);
     },
 
     // paletteIdx auf die aktuelle Liste geklemmt: trifft die Volltextsuche nach

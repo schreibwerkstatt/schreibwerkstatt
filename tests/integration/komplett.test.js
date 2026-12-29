@@ -804,7 +804,7 @@ const isSoziogramm = (e) => e.schemaKeys.includes('figuren') && e.schemaKeys.inc
 const isOrteKonsol = (e) => e.schemaKeys.length === 1 && e.schemaKeys.includes('orte');
 const isSongsKonsol = (e) => e.schemaKeys.length === 1 && e.schemaKeys.includes('songs');
 const isBeziehung  = (e) => e.schemaKeys.length === 1 && e.schemaKeys.includes('beziehungen');
-const isZeitstrahl = (e) => e.schemaKeys.includes('ereignisse');
+const isZeitstrahl = (e) => e.schemaKeys.includes('gruppen');
 const isKontinuitaet = (e) => e.schemaKeys.includes('zusammenfassung') && e.schemaKeys.includes('probleme');
 
 function figKonsolResponse(figuren) {
@@ -1176,18 +1176,14 @@ function zeitstrahlSeedHandlers(eventCount) {
   ctx.mockAi.on(isKontinuitaet, kontinuitaetResponse());
 }
 
-test('Komplettanalyse Phase 6 Zeitstrahl >=5 Events: Konsol-Call läuft, persistiert dessen Output', async () => {
+test('Komplettanalyse Phase 6 Zeitstrahl >=5 Events: Konsol-Call läuft, seine Gruppen werden zusammengeführt', async () => {
   const BOOK_ID = 72;
   seedMultiChapterBook(BOOK_ID, 3);
   zeitstrahlSeedHandlers(6); // 6 distinct Events → >=5 → KI-Konsolidierung
 
-  // Konsolidierung fasst die 6 Events auf 3 kanonische zusammen.
+  // Konsolidierung nennt je zwei Events als denselben Vorfall.
   ctx.mockAi.on(isZeitstrahl, {
-    ereignisse: [
-      { datum: '2020', datum_label: '2020', datum_year: 2020, subtyp: 'wendepunkt', ereignis: 'A', typ: 'persoenlich', bedeutung: '', kapitel: ['Kapitel 1'], seiten: [], figuren: [{ id: 'fig_anna', name: 'Anna', typ: 'protagonist' }] },
-      { datum: '2022', datum_label: '2022', datum_year: 2022, subtyp: 'wendepunkt', ereignis: 'B', typ: 'persoenlich', bedeutung: '', kapitel: ['Kapitel 1'], seiten: [], figuren: [{ id: 'fig_anna', name: 'Anna', typ: 'protagonist' }] },
-      { datum: '2024', datum_label: '2024', datum_year: 2024, subtyp: 'wendepunkt', ereignis: 'C', typ: 'persoenlich', bedeutung: '', kapitel: ['Kapitel 1'], seiten: [], figuren: [{ id: 'fig_anna', name: 'Anna', typ: 'protagonist' }] },
-    ],
+    gruppen: [[1, 2], [3, 4], [5, 6]].map((nummern, i) => ({ nummern, ereignis: 'ABC'[i], bedeutung: '' })),
   });
 
   const jobId = ctx.shared.createJob('komplett-analyse', BOOK_ID, 'tester@test.dev', 'job.label.komplett');
@@ -1200,7 +1196,7 @@ test('Komplettanalyse Phase 6 Zeitstrahl >=5 Events: Konsol-Call läuft, persist
   // Zeitstrahl-Konsolidierung lief (>=5 Events).
   assert.equal(komplettLog().filter(isZeitstrahl).length, 1, 'expected exactly 1 Zeitstrahl-Konsol call');
 
-  // DB hält die 3 konsolidierten Events (Konsol-Output), nicht die 6 rohen.
+  // DB hält die 3 zusammengeführten Events, nicht die 6 rohen.
   const rows = ctx.dbSchema.db.prepare(
     'SELECT COUNT(*) AS n FROM zeitstrahl_events WHERE book_id = ? AND user_email = ?'
   ).get(BOOK_ID, 'tester@test.dev');

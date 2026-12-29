@@ -218,7 +218,7 @@
 .figur-bz-list { margin-bottom: var(--space-sm); }
 /* Beziehungsprüfung über der Figurenliste (figuren-relcheck.html): klappbarer
    Hinweis, Abstand ans Kind des Panels (collapsible-Regel). */
-.figuren-relcheck { margin-bottom: var(--card-gap-section); }
+.figuren-relcheck { margin: calc(-1 * var(--space-xs)) 0 var(--card-gap-section); }
 .figuren-relcheck-body { padding-top: var(--space-sm); }
 .figuren-relcheck-dismissed { margin-top: var(--card-gap-section); }
 

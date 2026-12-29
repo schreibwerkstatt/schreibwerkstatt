@@ -40,3 +40,24 @@ test('Konsolidierung bekommt den umgebenden Ort der Kapitel-Orte mit', () => {
   assert.match(p, /- Bahnhof Zoo \(gebaeude\): [^\n]*\| Teil von: Berlin/);
   assert.doesNotMatch(p, /- Berlin \(stadt\): [^\n]*Teil von/);
 });
+
+test('Ortsname steht für sich: Gattungsname nur mit Ortsbezug, auch bei gesetztem teil_von', () => {
+  // Prod 29.12.2026: mit teil_von kürzte das Modell «Hotel in Berlin» auf «Hotel».
+  const regel = ORTE_RULES.split('\n').find(l => l.startsWith('- name: '));
+  assert.ok(regel, 'eigene Regel für «name»');
+  assert.match(regel, /ohne «teil_von»/);
+  assert.match(regel, /«Hotel in Berlin», nicht «Hotel»/);
+  assert.match(regel, /Eigennamen/);
+});
+
+test('Konsolidierung (grosse Bücher): Katalog-ID kommt mit, der Katalogname bleibt', () => {
+  const p = buildLocationsConsolidationPrompt('B', [{ kapitel: 'K1', orte: [
+    { name: 'Hotel in Berlin', typ: 'gebaeude', katalog_id: 'O7', teil_von_name: 'Berlin' }, { name: 'Berlin', typ: 'stadt' },
+  ] }], []);
+  assert.match(p, /- Hotel in Berlin \(gebaeude\): [^\n]*\| Katalog-ID: O7/);
+  assert.doesNotMatch(p, /- Berlin \(stadt\): [^\n]*Katalog-ID/);
+  const regeln = p.slice(p.indexOf('Konsolidierungs-Regeln:'));
+  assert.match(regeln, /- katalog_id: die «Katalog-ID» der Eingabe unverändert übernehmen/);
+  assert.match(regeln, /- name: [^\n]*mit Katalog-ID[^\n]*wortgleich/);
+  assert.match(regeln, /- name: [^\n]*nicht kürzen/);
+});

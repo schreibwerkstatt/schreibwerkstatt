@@ -51,6 +51,20 @@ test('resolveFirstMentionPageId: Kapitel-Bezug vor buchweit eindeutigem Treffer,
   assert.equal(resolveFirstMentionPageId('', [], CH, MAP), null);
 });
 
+// Prod (Buch 1): ein Kapitel «Der Vater» und in einem anderen Kapitel ein Abschnitt
+// «Der Vater». Die KI nannte das Kapitel, 159 Einträge verwiesen auf jenen Abschnitt.
+test('resolveFirstMentionPageId: ein Kapitelname meint das Kapitel, nicht den gleichnamigen Abschnitt anderswo', () => {
+  const map = { 20: { 'Ankunft': 201 }, 21: { 'Der Vater': 540 }, 22: { 'Epilog': 220 } };
+  const ch = { 'Der Vater': 20, 'Der Unauffällige': 21, 'Epilog': 22 };
+  assert.equal(resolveFirstMentionPageId('Der Vater', ['Der Vater'], ch, map), null);
+  assert.equal(resolveFirstMentionPageId('Der Vater', ['Der Vater', 'Der Unauffällige'], ch, map), null);
+  assert.equal(resolveFirstMentionPageId('Der Vater', [], ch, map), null);
+  // Der Eintrag kommt nur im Kapitel des Abschnitts vor: dann ist der Abschnitt gemeint.
+  assert.equal(resolveFirstMentionPageId('Der Vater', ['Der Unauffällige'], ch, map), 540);
+  // Kapitel mit einem gleichnamigen Abschnitt darin
+  assert.equal(resolveFirstMentionPageId('Epilog', [], ch, map), 220);
+});
+
 function bookWithCurlyPage() {
   const bookId = seedBook(db, { owner: USER });
   const chapterId = 77000 + bookId;

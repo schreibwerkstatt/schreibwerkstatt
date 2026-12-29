@@ -31,6 +31,9 @@ function deployProxy(target) {
         const h = { ...r.headers, etag: state.alt ? '"alt"' : '"neu"' };
         delete h['content-length'];
         delete h['last-modified'];
+        // Wie der echte Server: unverändert = 304. Ein 200 auf jede Rückfrage lässt
+        // Chromium den Sprite im Speicher behalten und über den Reload mitnehmen.
+        if (req.headers['if-none-match'] === h.etag) { res.writeHead(304, h); res.end(); return; }
         // Spürbare Laufzeit: das Partial darf nicht vor dem frischen Sprite stehen.
         setTimeout(() => { res.writeHead(r.statusCode, h); res.end(body); }, 400);
       });
@@ -58,7 +61,9 @@ test('neues Icon steht beim ersten Reload nach dem Deploy (Tab ohne SW)', async 
     await booted(page);
     expect(await page.evaluate(() => !!navigator.serviceWorker?.controller), 'Test braucht einen ungesteuerten Tab').toBe(false);
     // Vorbedingung: beide Icons sind da, aber leer.
-    await expect.poll(() => iconWidths(page)).toEqual([0, 0]);
+    await expect.poll(() => iconWidths(page), { timeout: 20000 }).toEqual([0, 0]);
+    // Der Tab steht vor dem Reload eine Weile offen: die Rückfragen sind beantwortet.
+    await page.waitForTimeout(1500);
 
     proxy.state.alt = false;
     await page.reload();

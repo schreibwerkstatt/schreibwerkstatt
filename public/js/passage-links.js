@@ -1,5 +1,5 @@
 // Verweise vom Analyse-Ergebnis in den Text:
-//   Alpine.data('mentionPages') — Abschnitte, in denen ein Name fällt
+//   Alpine.data('mentionPages') — Abschnitte, in denen ein Eintrag vorkommt
 //     (Fragment partials/mention-pages.html; Figuren, Schauplätze, Songs).
 //   Alpine.data('quotePages')   — Abschnitt, in dem ein Zitat steht (POST /quote-pages).
 import { fetchJson } from './utils.js';
@@ -22,7 +22,8 @@ export function registerPassageLinks() {
     mentionList() { return sortMentions(vorkommen(), this.$store.nav.pages); },
     mentionShown() { return this.mentionAll ? this.mentionList() : this.mentionList().slice(0, VISIBLE); },
     mentionRest() { return this.mentionList().length - this.mentionShown().length; },
-    mentionRef(m) { return { type: 'seite', id: m.page_id, count: m.count, snippet: name() || undefined }; },
+    // Ohne wörtliche Nennung (count 0: Szene oder Ereignis) gibt es keine Stelle zum Hinscrollen.
+    mentionRef(m) { return { type: 'seite', id: m.page_id, count: m.count, snippet: (m.count && name()) || undefined }; },
   }));
 
   window.Alpine.data('quotePages', () => {

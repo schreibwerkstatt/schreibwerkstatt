@@ -354,18 +354,9 @@ export const SCHEMA_SOZIOGRAMM_KONSOL = _obj({
 });
 
 export const SCHEMA_ZEITSTRAHL = _obj({
-  ereignisse: {
+  gruppen: {
     type: 'array',
-    items: _obj({
-      ..._EVENT_DATUM_FIELDS,
-      subtyp: { type: 'string', enum: EVENT_SUBTYP_ENUM },
-      ereignis: _str,
-      typ: { type: 'string', enum: ['persoenlich', 'extern'] },
-      bedeutung: _str,
-      kapitel: { type: 'array', items: _str },
-      seiten: { type: 'array', items: _str },
-      figuren: { type: 'array', items: _obj({ id: _str, name: _str, typ: _str }) },
-    }),
+    items: _obj({ nummern: { type: 'array', items: { type: 'integer' } }, ereignis: _str, bedeutung: _str }),
   },
 });
 

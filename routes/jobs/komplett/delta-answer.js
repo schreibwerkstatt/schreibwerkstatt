@@ -21,6 +21,21 @@ const WERTUNGEN = new Set(['stark', 'mittel', 'schwach']);
 
 const _s = (v) => (typeof v === 'string' ? v.trim() : '');
 
+const DATUM_FELDER = ['datum', 'datum_label', 'datum_year', 'datum_month', 'datum_day',
+  'datum_ende_year', 'datum_ende_month', 'datum_ende_day', 'story_tag', 'datum_unsicher'];
+
+/** Eine Änderung nennt mitunter nur, was sich geändert hat: Fehlendes gilt wie im Bestand
+ *  (Pflichtfelder sind schon vor der Prüfung ergänzt), ausdrücklich Leeres leert. Das Datum
+ *  ist eine Angabe aus mehreren Feldern — nennt die Antwort eines davon, ersetzt sie das ganze. */
+function _ereignisMitBestand(ev, alt) {
+  const nenntDatum = ev.datum !== undefined || ev.datum_label !== undefined
+    || DATUM_FELDER.some(k => k !== 'datum_unsicher' && ev[k] != null);
+  return { ...ev, typ: ev.typ || alt.typ, subtyp: ev.subtyp || alt.subtyp,
+    ...(nenntDatum ? null : Object.fromEntries(DATUM_FELDER.map(k => [k, alt[k]]))) };
+}
+const _faktMitBestand = (e, alt) => ({ fakt: alt.fakt, ...e, kategorie: e.kategorie || alt.kategorie,
+  subjekt: e.subjekt === undefined ? alt.subjekt : e.subjekt });
+
 function _kennung(raw, prefix) {
   const m = new RegExp(`^${prefix}(\\d+)$`).exec(_s(raw));
   return m ? Number(m[1]) : null;
@@ -89,11 +104,11 @@ function resolveDeltaAnswer(raw, { pageIds, bestand, figIds, ortIds, text = '' }
   };
   const figRef = (v) => ref(v, 'K', figIds, neuFig);
   const ortRef = (v) => ref(v, 'O', ortIds, neuOrt);
-  /** Liste auflösen; `offen` = mindestens eine Kennung unbekannt. */
+  /** Liste auflösen; `offen` = mindestens eine Kennung unbekannt oder keine Liste genannt. */
   const refs = (list, one, bereich) => {
     const out = [];
-    let offen = false;
-    for (const v of Array.isArray(list) ? list : []) {
+    let offen = !Array.isArray(list);
+    for (const v of offen ? [] : list) {
       if (pseudo.has(_s(v))) continue;
       const r = one(v);
       if (r == null) { offen = true; drop(bereich, v, 'unbekannte Kennung'); } else if (!out.includes(r)) out.push(r);
@@ -110,11 +125,12 @@ function resolveDeltaAnswer(raw, { pageIds, bestand, figIds, ortIds, text = '' }
       figuren: refs(e.figuren, figRef, bereich), orte: refs(e.orte, ortRef, bereich),
     };
   };
-  const ereignis = (e, bereich) => {
+  const ereignis = (e, bereich, alt = null) => {
     const pageId = pageOf(e, bereich);
     if (pageId == null) return null;
     const bedeutung = new Map();
-    const list = clean(Array.isArray(e.figuren) ? e.figuren : []);
+    // Eine Änderung ohne Figurenliste meint die bisherigen Beteiligten.
+    const list = clean(Array.isArray(e.figuren) ? e.figuren : (alt?.figuren || []).map(id => ({ id: `K${id}` })));
     const { refs: figuren, offen } = refs(list.map(f => f.id), figRef, bereich);
     for (const f of list) { const r = figRef(f.id); if (r != null && _s(f.bedeutung)) bedeutung.set(r, _s(f.bedeutung)); }
     if (!_s(e.ereignis) || !figuren.length) { drop(bereich, e.id, 'ohne Text oder bekannte Figur'); return null; }
@@ -154,7 +170,7 @@ function resolveDeltaAnswer(raw, { pageIds, bestand, figIds, ortIds, text = '' }
       const id = bekannt(e, prefix, bereich);
       if (id == null) continue;
       if (seen.has(id)) { drop(bereich, e.id, 'doppelt'); continue; }
-      const b = build(e, bereich);
+      const b = build(e, bereich, da[prefix].get(id));
       if (!b) continue;
       seen.add(id);
       out.push({ ...b, id });
@@ -184,12 +200,12 @@ function resolveDeltaAnswer(raw, { pageIds, bestand, figIds, ortIds, text = '' }
   const geaendert = {
     figuren: geaendertFelder(raw.geaendert.figuren, 'K', FIGUR_FELDER, 'geaendert.figuren'),
     orte: geaendertFelder(raw.geaendert.orte, 'O', ORT_FELDER, 'geaendert.orte'),
-    szenen: geaendertEintraege(raw.geaendert.szenen, 'S', 'geaendert.szenen', szene),
-    ereignisse: geaendertEintraege(raw.geaendert.ereignisse, 'E', 'geaendert.ereignisse', ereignis)
-      .map(e => ({ ...e, ids: da.E.get(e.id).ids })),
-    fakten: geaendertEintraege(raw.geaendert.fakten, 'F', 'geaendert.fakten', fakt),
-    beziehungen: geaendertEintraege(raw.geaendert.beziehungen, 'B', 'geaendert.beziehungen', (e, bereich) => {
-      const b = beziehung(e, bereich), alt = da.B.get(_kennung(e.id, 'B'));
+    szenen: geaendertEintraege(raw.geaendert.szenen, 'S', 'geaendert.szenen', (e, bereich, alt) => szene({ titel: alt.titel, ...e }, bereich)),
+    ereignisse: geaendertEintraege(raw.geaendert.ereignisse, 'E', 'geaendert.ereignisse', (e, bereich, alt) => ereignis({ ereignis: alt.ereignis, ...e }, bereich, alt))
+      .map(e => ({ ...e, ev: _ereignisMitBestand(e.ev, da.E.get(e.id)), ids: da.E.get(e.id).ids })),
+    fakten: geaendertEintraege(raw.geaendert.fakten, 'F', 'geaendert.fakten', (e, bereich, alt) => fakt(_faktMitBestand(e, alt), bereich)),
+    beziehungen: geaendertEintraege(raw.geaendert.beziehungen, 'B', 'geaendert.beziehungen', (e, bereich, alt) => {
+      const b = beziehung({ von: `K${alt.von}`, zu: `K${alt.zu}`, typ: alt.typ, ...e }, bereich);
       if (b && !((b.von === alt.von && b.zu === alt.zu) || (b.von === alt.zu && b.zu === alt.von))) { drop(bereich, e.id, 'anderes Paar'); return null; }
       return b;
     }),

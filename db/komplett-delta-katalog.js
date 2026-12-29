@@ -180,7 +180,9 @@ function changeDeltaRelations(bookId, email, list, { pages, idMaps }) {
     const alt = relationKey(row.from_fig_id, row.to_fig_id, row.typ) === key && row.belege ? JSON.parse(row.belege) : [];
     const neu = _beleg(pages.get(b.pageId)).map(x => enrichBelegWithIds(x, idMaps));
     const belege = [...neu, ...alt.filter(x => !neu.some(y => y.page_id === x.page_id))].slice(0, 5);
-    upd.run(b.von, b.zu, b.typ, String(b.beschreibung || '').trim() || null, b.machtverhaltnis ?? null, normNaehe(b.naehe),
+    // Nicht genannte Werte bleiben; das Vorzeichen der Macht hängt an der Richtung des Paars.
+    const macht = b.machtverhaltnis ?? (row.machtverhaltnis != null && b.von !== row.from_fig_id ? 0 - row.machtverhaltnis : row.machtverhaltnis);
+    upd.run(b.von, b.zu, b.typ, String(b.beschreibung || '').trim() || null, macht, normNaehe(b.naehe) ?? row.naehe,
       belege.length ? JSON.stringify(belege) : null, b.id);
   }
   return { geaendert: n, abgelehnt };

@@ -24,7 +24,7 @@ const END = Object.fromEntries(KOMPLETT_DELTA_PHASES.map(p => [p.key, p.end]));
 
 // Fehler EINER Antwort: der Block fällt aus, die übrigen laufen weiter. Alles andere
 // (Netz, Kontingent, DB) träfe auch den nächsten Block und beendet den Lauf.
-const SOFT_BLOCK_ERRORS = new Set(['job.error.aiTruncated', 'job.error.aiRefusal', 'job.error.aiEmpty', 'job.error.komplettDeltaMissing']);
+const SOFT_BLOCK_ERRORS = new Set(['job.error.aiTruncated', 'job.error.aiRefusal', 'job.error.aiEmpty', 'job.error.parseFailed', 'job.error.komplettDeltaMissing']);
 
 const _sum = (stats, key) => Object.values(stats).reduce((n, s) => n + (s?.[key] || 0), 0);
 

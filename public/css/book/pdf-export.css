@@ -122,9 +122,8 @@
 /* === Schrift-Tab: Gruppe + Rolle-Akkordeon ===
    Jede Rolle ist via .collapsible-toggle aufklappbar (Pattern aus DESIGN.md).
    Body default offen; alle anderen Rollen zu, damit die Liste kurz bleibt. */
-.pdfx-font-group {
-  padding-top: var(--space-6);
-}
+.export-tab-panel > .card-form-warn + .pdfx-font-group,
+.export-tab-panel > .card-form-warn + template + .pdfx-font-group { padding-top: var(--card-gap-section); }
 .pdfx-font-group + .pdfx-font-group {
   margin-top: var(--space-lg);
   border-top: var(--border-thin) solid var(--color-border);

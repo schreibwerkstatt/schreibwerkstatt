@@ -38,6 +38,30 @@ test('Figur: Abschnitte in Leseordnung, Zitat mit Abschnitt, Klick öffnet ihn',
   await expect.poll(() => page.evaluate(() => window.__app.currentPage?.id)).toBe(ids[1]);
 });
 
+test('Figur: erste Erwähnung als Abschnitt, ohne belegten Abschnitt als Kapitel', async ({ page }) => {
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  const ids = await seitenIds(page);
+  const chapterId = await page.evaluate(() => window.Alpine.store('nav').tree.find(n => n.type === 'chapter' && !n.solo).id);
+  const figur = (id, extra) => ({ id, name: id, kurzname: id, typ: 'hauptfigur', beziehungen: [], kapitel: [], eigenschaften: [],
+    lebensereignisse: [], seiten: [], schluesselzitate: [], vorkommen: [], erste_erwaehnung: 'Wortlaut der Analyse', ...extra });
+  await page.route(`**/figures/${bookId}`, r => r.request().method() !== 'GET' ? r.fallback() : r.fulfill(json({ updated_at: null, figuren: [
+    figur('fig_a', { erste_erwaehnung_page_id: ids[1], erste_erwaehnung_chapter_id: null }),
+    figur('fig_b', { erste_erwaehnung_page_id: null, erste_erwaehnung_chapter_id: chapterId }),
+  ] })));
+  await page.evaluate(() => window.__app.toggleFiguresCard());
+  await page.evaluate((id) => window.__app.loadFiguren(id), bookId);
+  const label = await page.evaluate(() => window.__app.t('figuren.field.ersteErwaehnung'));
+  const fact = page.locator('.card--figuren .figur-fact').filter({ hasText: label }).filter({ visible: true });
+  for (const [id, typ] of [['fig_a', 'seite'], ['fig_b', 'kapitel']]) {
+    // Eine Figur ist offen, die nächste schliesst sie.
+    await page.locator(`.card--figuren [data-figid="${id}"] .row-expand`).click();
+    await expect(fact).toHaveCount(1);
+    await expect(fact.locator(`.entity-ref--${typ}`)).toBeVisible();
+    await expect(fact).not.toContainText('Wortlaut der Analyse');
+  }
+});
+
 test('Song und Schauplatz zeigen ihre Abschnitte; ohne Vorkommen keine Zeile', async ({ page }) => {
   await bootApp(page);
   const bookId = await selectSeededBook(page);

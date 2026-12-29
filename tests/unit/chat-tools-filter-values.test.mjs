@@ -27,7 +27,7 @@ const { FAKT_KATEGORIE_WL } = require('../../db/world-facts');
 
 const P = await import('../../public/js/prompts.js');
 const { TIMELINE_TYPEN, CONTINUITY_SCHWEREN } = await import('../../public/js/prompts/chat-tools/catalog-world.js');
-const { SCHEMA_ZEITSTRAHL, SCHEMA_KONTINUITAET_PROBLEME } = await import('../../public/js/prompts/komplett/schemas.js');
+const { SCHEMA_KOMPLETT_EVENTS, SCHEMA_KONTINUITAET_PROBLEME } = await import('../../public/js/prompts/komplett/schemas.js');
 const { KONTINUITAET_TYPEN } = await import('../../public/js/prompts/komplett/schema-strings.js');
 const { ALLE_LEKTORAT_TYPEN } = await import('../../public/js/prompts/lektorat-typen.js');
 
@@ -158,7 +158,7 @@ test('Katalog-Ergebnis: ohne Komplettlauf kein Stand, danach Stand + seither bea
 const toolParam = (tool, param) => P.CHAT_TOOLS.find(t => t.name === tool).input_schema.properties[param];
 
 test('Katalog-Enums stimmen mit den Komplett-Schemas überein', () => {
-  const evItems = Object.values(SCHEMA_ZEITSTRAHL.properties).find(p => p.type === 'array').items;
+  const evItems = SCHEMA_KOMPLETT_EVENTS.properties.assignments.items.properties.lebensereignisse.items;
   assert.deepEqual(TIMELINE_TYPEN, evItems.properties.typ.enum);
   assert.deepEqual(CONTINUITY_SCHWEREN, SCHEMA_KONTINUITAET_PROBLEME.properties.probleme.items.properties.schwere.enum);
   assert.deepEqual(toolParam('get_timeline', 'typ').enum, TIMELINE_TYPEN);

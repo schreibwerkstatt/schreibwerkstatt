@@ -94,3 +94,75 @@ test('Palette: Label verschiebt sich beim Tippen nicht (Treffer so breit wie der
     expect(shifted, `Verschoben bei «${q}»`).toEqual([]);
   }
 });
+
+for (const width of [1280, 390]) {
+  test(`Palette: Eintrag mit Plakette so hoch wie ohne (${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await bootSeededBook(page);
+    await open(page);
+    await page.locator('.palette-input').fill('figuren');
+    await expect(page.locator('.palette-item .badge-info:visible').first()).toBeVisible();
+    // Derselbe Eintrag mit und ohne Plaketten, damit Umbrüche in der Beschreibung
+    // nicht mitzählen; alle Plaketten-Arten der Zeile, am Handy auch neben einem
+    // überlangen Label (dort kürzt es mit «…»).
+    const befunde = await page.evaluate((mobil) => {
+      const item = [...document.querySelectorAll('.palette-item')].find((e) => e.querySelector('.badge-info')?.checkVisibility());
+      const probe = item.cloneNode(true);
+      item.after(probe);
+      const row = probe.querySelector('.palette-item-headrow');
+      const label = row.querySelector('.palette-item-label');
+      const out = [];
+      for (const text of [label.textContent, ...(mobil ? ['Sehr langer Eintrag '.repeat(6)] : [])]) {
+        label.textContent = text;
+        row.replaceChildren(label);
+        const ohne = probe.getBoundingClientRect().height;
+        for (const cls of ['badge badge--sm badge-info', 'badge badge--sm badge-neutral', 'stage-badge stage--offen', 'gz-subtyp-badge gz-subtyp-badge--tod']) {
+          const b = document.createElement('span');
+          b.className = cls;
+          b.textContent = 'Komplettanalyse';
+          row.replaceChildren(label, b);
+          const mit = probe.getBoundingClientRect().height;
+          const ragt = b.getBoundingClientRect().right > probe.getBoundingClientRect().right;
+          if (Math.abs(mit - ohne) > 0.1 || ragt) out.push({ cls, text: text.slice(0, 20), ohne, mit, ragt });
+        }
+      }
+      probe.remove();
+      return out;
+    }, width < 600);
+    expect(befunde).toEqual([]);
+  });
+}
+
+for (const width of [1280, 390]) {
+  test(`Palette: Panel steht beim Tippen still, Volltexttreffer flackern nicht (${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await bootSeededBook(page);
+    await open(page);
+    await page.evaluate(() => {
+      const seen = window.__seen = { heights: new Set(), fulltext: [] };
+      const tick = () => {
+        const panel = document.querySelector('.palette-panel');
+        if (!panel?.checkVisibility()) return;
+        seen.heights.add(Math.round(panel.getBoundingClientRect().height));
+        const n = document.querySelectorAll('.palette-section[aria-labelledby="palette-sec-fulltext"] .palette-item').length;
+        if (seen.fulltext.at(-1) !== n) seen.fulltext.push(n);
+        requestAnimationFrame(tick);
+      };
+      tick();
+    });
+    const input = page.locator('.palette-input');
+    const hits = page.locator('.palette-section[aria-labelledby="palette-sec-fulltext"] .palette-item');
+    await input.pressSequentially('das', { delay: 30 });
+    await expect(hits.first()).toBeVisible();
+    const antwort = page.waitForResponse((r) => r.url().includes('/search?') && r.url().includes('q=dass'));
+    await input.pressSequentially('s');
+    await antwort;
+    await expect(hits.first()).toBeVisible();
+    await input.fill('qqxxqq');
+    await expect(hits).toHaveCount(0);
+    const seen = await page.evaluate(() => ({ heights: [...window.__seen.heights], fulltext: window.__seen.fulltext }));
+    expect(seen.heights).toHaveLength(1);
+    // 0 nur ganz am Anfang und nach der fremden Eingabe, nie zwischen zwei Buchstaben.
+    expect(seen.fulltext.slice(1, -1)).not.toContain(0);
+  });
+}

@@ -77,7 +77,7 @@ function _saveScenes(bookId, email, ops, { pages, maps, pagePos, erzaehlerId, to
       AND (page_id = ? OR (page_id IS NULL AND chapter_id = ?)) ORDER BY stale, sort_order, id`);
   const setPage = db.prepare('UPDATE figure_scenes SET page_id = ? WHERE id = ? AND page_id IS NULL');
   const writeBridges = (id, s) => {
-    // Eine unbekannte Kennung (`offen`) heisst: das Modell meinte noch jemanden. Dann nur ergänzen.
+    // `offen`: eine Kennung war unbekannt oder die Antwort nennt gar keine Liste. Dann nur ergänzen.
     if (!s.figuren.offen) clearSceneFigures(id);
     if (!s.orte.offen) clearSceneLocations(id);
     for (const f of [...s.figuren.refs.map(maps.fig), erzaehlerId]) if (f != null) linkSceneFigure(id, f);

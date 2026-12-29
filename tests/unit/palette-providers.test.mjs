@@ -180,6 +180,37 @@ test('Volltext: Mix-Modus erst ab mixMinLength, cancel leert den Cache', () => {
   }
 });
 
+test('Volltext: beim Weitertippen bleiben die bisherigen Treffer stehen, bis die Antwort da ist', () => {
+  const ft = provider('fulltext');
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = () => new Promise(() => {});
+  const cached = (key, extra = {}) => ({ key, items: [{ kind: 'page', entity_id: 5, title: 'X' }], more: true, error: false, ...extra });
+  try {
+    for (const q of ['dass s', 'das']) {           // weitergetippt, zurückgelöscht
+      ft._cache = cached('dass|1');
+      const items = ft.search({}, q, t);
+      assert.deepEqual(items.map(i => i.key), ['fts:page:5', 'fts:all'], q);
+      assert.equal(ft.isPending(q, 1), true);
+      // Rang und Anfrage im Log gehören zusammen: die Anfrage, die ihn ergab.
+      assert.equal(items[0].searchLog.q, 'dass');
+      // «Alle Treffer» sucht, was im Feld steht.
+      const calls = [];
+      items.at(-1).run({ openSearchWithQuery: (x) => calls.push(x) });
+      assert.deepEqual(calls, [q]);
+    }
+    // Andere Eingabe, anderes Buch, fehlgeschlagene Suche: nichts Altes zeigen.
+    ft._cache = cached('dass|1');
+    assert.deepEqual(ft.search({}, 'haus', t), []);
+    ft._cache = cached('dass|2');
+    assert.deepEqual(ft.search({}, 'dass s', t), []);
+    ft._cache = cached('dass|1', { items: [], error: true });
+    assert.deepEqual(ft.search({}, 'dass s', t), []);
+  } finally {
+    ft.cancel();
+    globalThis.fetch = realFetch;
+  }
+});
+
 test('Volltext: Textstellen behalten ihre Plätze, freie Plätze füllt die andere Gruppe', () => {
   const mk = (kind, n) => Array.from({ length: n }, (_, i) => ({ kind, entity_id: i + 1 }));
   const kinds = (r) => r.hits.map(h => h.kind).join(',');

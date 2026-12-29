@@ -89,13 +89,17 @@
 
 /* Gruppen-Titel (.card-form-section-divider) gliedern die dichten Tabs in
    benannte Bereiche. Der erste Titel eines Tabs sitzt direkt unter der
-   Tableiste — dort die trennende Oberlinie unterdrücken (redundant). */
+   Tableiste — dort die trennende Oberlinie unterdrücken (redundant). `.export-tab-first`:
+   Titel, vor dem nur ausgeblendete Elemente stehen (`:first-child` zählt sie mit). */
 .export-tab-panel > .card-form-section-divider:first-child,
+.export-tab-panel > .card-form-section-divider.export-tab-first,
 .export-tab-panel .card-form-grid > .card-form-section-divider:first-child {
   margin-top: 0;
   padding-top: 0;
   border-top: 0;
 }
+/* Abstand zur Tableiste trägt allein das Panel. */
+.export-tab-panel > .card-form-grid:first-child { padding-top: 0; }
 
 /* === Chip-Reihe (Multi-Select-Auswahl als entfernbare Tags) === */
 .export-chip-row { margin-top: var(--space-2xs); }

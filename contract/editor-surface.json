@@ -167,6 +167,9 @@
       ]
     },
     "members": {
+      "destroy": [
+        "android"
+      ],
       "editDirty": [
         "mac"
       ],
@@ -177,11 +180,21 @@
       "insertHr": [
         "android"
       ],
+      "onSaved": [
+        "mac"
+      ],
+      "onSaveFailed": [
+        "android",
+        "mac"
+      ],
       "quickSave": [
         "mac"
       ],
       "replaceContent": [
         "android",
+        "mac"
+      ],
+      "revealCaret": [
         "mac"
       ],
       "save": [

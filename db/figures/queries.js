@@ -8,6 +8,7 @@ const { chapterIdByName } = require('../write-helpers');
 const { subjectParts } = require('../../lib/world-fact-subject');
 const { parseJsonCol, parseJsonArray } = require('../../lib/json-col');
 const { listMentionPages } = require('../catalog-mentions');
+const { firstMentionChapterResolver } = require('../content-names');
 require('../migrations');
 
 /** Figuren eines Kapitels laden — gleiche Quelle wie die Figurenliste
@@ -386,6 +387,7 @@ function listFigurenWithDetails(bookId, userEmail) {
   };
 
   const vorkommen = listMentionPages('figure', bookId, em);
+  const firstMentionChapter = firstMentionChapterResolver(bookId);
   const figuren = figs.map(f => {
     const fy = yearMap?.get(f.id) || null;
     return {
@@ -423,11 +425,12 @@ function listFigurenWithDetails(bookId, userEmail) {
       arc: _parseArc(f.arc),
       erste_erwaehnung: f.erste_erwaehnung || null,
       erste_erwaehnung_page_id: f.erste_erwaehnung_page_id || null,
+      erste_erwaehnung_chapter_id: f.erste_erwaehnung_page_id ? null : firstMentionChapter(f.erste_erwaehnung),
       schluesselzitate: parseJsonArray(f.schluesselzitate),
       eigenschaften: tagMap[f.id] || [],
       kapitel: kapitelFor(f.id),
       seiten: seitenMap[f.fig_id] || [],
-      // Abschnitte, in denen der Name fällt — anders als `kapitel` reine Namensnennungen.
+      // Abschnitte mit einer Nennung, einer Szene oder einem Ereignis der Figur.
       vorkommen: vorkommen.get(f.fig_id) || [],
       lebensereignisse: evtMap[f.id] || [],
       beziehungen: relMap[f.fig_id] || [],

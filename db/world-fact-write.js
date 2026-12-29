@@ -45,6 +45,14 @@ function linkFact(factId, { pageIds = [], chapterIds = [] }) {
   for (const id of chapterIds) _insChapter.run(factId, id);
 }
 
+const factChapterIds = (factId) => _chapters.all(factId);
+
+/** Kapitel nach einem Verschieben (page-chapter-follow.js); vom Autor gesetzte bleiben. */
+function setFactChapters(factId, { dazu, weg }) {
+  for (const id of weg) _delChapter.run(factId, id);
+  for (const id of dazu) _insChapter.run(factId, id);
+}
+
 /** Belege in `pageIds` lösen. Ein Kapitel ohne weiteren Beleg fällt aus der Brücke, die
  *  Anzeige nennt den ersten verbliebenen. → bleibt die Aussage belegt? */
 function unlinkFact(factId, pageIds) {
@@ -93,4 +101,4 @@ function authorDecisions(bookId, userEmail, matches) {
   };
 }
 
-module.exports = { insertAnalysedFact, linkFact, unlinkFact, factPageIds, authorDecisions };
+module.exports = { insertAnalysedFact, linkFact, unlinkFact, factChapterIds, setFactChapters, factPageIds, authorDecisions };

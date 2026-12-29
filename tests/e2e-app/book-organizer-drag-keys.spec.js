@@ -23,7 +23,8 @@ function listState(page, chapterId) {
     const nav = (window.Alpine.store('nav').tree.find((it) => it.id === a)?.pages || []).map((p) => p.id);
     const all = [...document.querySelectorAll('.card--organizer .organizer-page')].map((li) => li.dataset.pageId);
     return { dom, model, nav, dupes: all.length - new Set(all).size,
-      saving: ctx.organizerSaving, pending: ctx._rerenderPending, dragging: ctx._dragActive };`, chapterId);
+      saving: ctx.organizerSaving, pending: ctx._rerenderPending, dragging: ctx._dragActive,
+      ready: ctx._sortables.length > 0 };`, chapterId);
 }
 
 test('Neuaufbau mitten im Ziehen wartet bis zum Loslassen', async ({ page }) => {
@@ -92,7 +93,12 @@ test('Neuaufbau zwischen Druecken und Zugbeginn bricht das Ziehen nicht ab', asy
   await rename();
   expect((await listState(page, chapterId)).pending, 'waehrend des Griffs vorgemerkt').toBe(true);
   await page.mouse.up();
-  await expect.poll(async () => (await listState(page, chapterId)).pending).toBe(false);
+  // `pending` fällt vor dem Neuaufbau, die Griffe hängen erst einen Tick später
+  // wieder an SortableJS — vorher griffe der nächste Zug ins Leere.
+  await expect.poll(async () => {
+    const s = await listState(page, chapterId);
+    return !s.pending && s.ready;
+  }).toBe(true);
 
   await page.mouse.move(x, y);
   await page.mouse.down();

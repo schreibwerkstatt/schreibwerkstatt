@@ -6,7 +6,7 @@
 //
 // Checkpoint-Daten: `eingabe` Hash der Ereignisse (null = geleert, Aufbau steht aus),
 // `roh` = ohne KI-Konsolidierung gespeichert, weil der Call scheiterte, `call` + `antwort`
-// = Signatur und Ereignisse der letzten KI-Antwort.
+// = Signatur und Gruppen der letzten KI-Antwort.
 const crypto = require('crypto');
 const { db } = require('./connection');
 require('./migrations');
@@ -62,6 +62,14 @@ function closeTimeline(bookId, email, { eingabe, roh = false, call, antwort }) {
   _patch(bookId, email, { eingabe, roh, ...(call ? { call, antwort } : {}) });
 }
 
+/** `run` ändert nur Kapitelbezüge (page-chapter-follow.js): der Zeitstrahl zieht mit, ein
+ *  passender Stand bleibt darum passend und der nächste Lauf baut nicht neu. */
+function keepTimelineState(bookId, emails, run) {
+  const passend = emails.filter(e => e && _load(bookId, e) && !timelineOpen(bookId, e));
+  run();
+  for (const e of passend) _patch(bookId, e, { eingabe: _current(bookId, e) });
+}
+
 /** Antwort des letzten Aufbaus, wenn derselbe Call sie erzeugt hätte; sonst null. */
 function timelineAnswer(bookId, email, call) {
   const s = _load(bookId, email);
@@ -74,5 +82,6 @@ function forgetTimelineAnswer(bookId, email) {
 }
 
 module.exports = {
-  timelineInput, timelineOpen, timelineDue, seedTimelineState, openTimeline, closeTimeline, timelineAnswer, forgetTimelineAnswer,
+  timelineInput, timelineOpen, timelineDue, seedTimelineState, openTimeline, closeTimeline, keepTimelineState,
+  timelineAnswer, forgetTimelineAnswer,
 };

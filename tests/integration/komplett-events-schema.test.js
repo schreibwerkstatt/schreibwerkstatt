@@ -129,17 +129,9 @@ function kontinuitaetResponse() {
   return { zusammenfassung: 'Stimmig.', probleme: [] };
 }
 
-// Zeitstrahl-Konsolidierung (Phase 6) fasst >=5 Events via AI zusammen.
-// Für diese Tests interessiert nur `figure_events` (direkt aus Phase 1). Wir
-// reichen die Events unverändert zurück — Konsolidierung wird Noop.
-function zeitstrahlPassthroughHandler() {
-  return ({ prompt }) => {
-    // Im Prompt steht meist eine JSON-artige Liste — wir geben einfach eine
-    // leere Konsolidierung zurück. saveZeitstrahlEvents schreibt damit nur
-    // nach zeitstrahl_events; figure_events bleibt unberührt.
-    return { ereignisse: [] };
-  };
-}
+// Zeitstrahl-Konsolidierung (Phase 6) ab 5 Events: für diese Tests interessiert nur
+// `figure_events` (direkt aus Phase 1), das Modell nennt keine Gruppe.
+const zeitstrahlOhneGruppen = { gruppen: [] };
 
 test('Komplettanalyse: AI-Events landen mit strukturierten Feldern + Subtyp in figure_events', async () => {
   const BOOK_ID = 70;
@@ -161,8 +153,8 @@ test('Komplettanalyse: AI-Events landen mit strukturierten Feldern + Subtyp in f
     ortePassResponse(),
   );
   ctx.mockAi.on(
-    (e) => e.schemaKeys.length === 1 && e.schemaKeys.includes('ereignisse'),
-    zeitstrahlPassthroughHandler(),
+    (e) => e.schemaKeys.length === 1 && e.schemaKeys.includes('gruppen'),
+    zeitstrahlOhneGruppen,
   );
   ctx.mockAi.on(
     (e) => e.schemaKeys.includes('zusammenfassung') && e.schemaKeys.includes('probleme'),
@@ -256,8 +248,8 @@ test('Komplettanalyse: figure_events ORDER BY platziert Unknown-Bucket ans Ende'
     ortePassResponse(),
   );
   ctx.mockAi.on(
-    (e) => e.schemaKeys.length === 1 && e.schemaKeys.includes('ereignisse'),
-    zeitstrahlPassthroughHandler(),
+    (e) => e.schemaKeys.length === 1 && e.schemaKeys.includes('gruppen'),
+    zeitstrahlOhneGruppen,
   );
   ctx.mockAi.on(
     (e) => e.schemaKeys.includes('zusammenfassung') && e.schemaKeys.includes('probleme'),

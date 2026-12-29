@@ -1,5 +1,5 @@
-// Ereignisse: Anker-Paare Name ↔ ID, gemeinsamer Vergleichsschlüssel, Rückabgleich
-// der Kapitel-IDs nach der KI-Konsolidierung (P6), Suche und Bearbeiten-Diff.
+// Ereignisse: Anker-Paare Name ↔ ID, gemeinsamer Vergleichsschlüssel, Kapitel-IDs der
+// Vorgruppen (P6), Suche und Bearbeiten-Diff.
 //
 // Paare: `kapitel[i]` gehört zu `chapter_ids[i]`, `seiten[i]` zu `page_ids[i]` —
 // Template und Entity-Refs lesen beide über denselben Index. Wurden die zwei
@@ -13,7 +13,7 @@ import { applyEreignisseFilters } from '../../public/js/cards/ereignisse-card.js
 import { eventEditDiff } from '../../public/js/cards/ereignisse/edit.js';
 
 const require = createRequire(import.meta.url);
-const { groupFigureEvents, withRefIds, attachRefIds } = require('../../routes/jobs/komplett/zeitstrahl-refs.js');
+const { groupFigureEvents, withRefIds } = require('../../routes/jobs/komplett/zeitstrahl-refs.js');
 
 test('addRefPair: gleichnamige Abschnitte mit verschiedener ID bleiben zwei Paare', () => {
   const names = [], ids = [];
@@ -70,23 +70,6 @@ test('groupFigureEvents: Prompt-Form ohne IDs, IDs daneben', () => {
   const direct = withRefIds(g.events, g.refs).find(e => e.datum_year === 1985);
   assert.deepEqual(direct.chapter_ids, [101]);
   assert.deepEqual(direct.page_ids, [1001]);
-});
-
-test('attachRefIds: mehrdeutiger Kapitelname löst über Schlüssel bzw. Figur auf', () => {
-  const g = groupFigureEvents(ROWS, eventGroupKey);
-  const ki = [
-    // gleicher Schlüssel wie die 1985er-Gruppe → deren Kapitel
-    { datum_year: 1985, ereignis: 'Umzug', kapitel: ['Einleitung'], seiten: ['Szene 1'], figuren: [{ id: 'f1' }] },
-    // umformuliert: nur Figur f2 trägt «Einleitung» in zwei Kapiteln → mehrdeutig
-    { datum_year: 1999, ereignis: 'Ben geht', kapitel: ['Einleitung'], seiten: [], figuren: [{ id: 'f2' }] },
-    // umformuliert, Figur f1 kennt «Einleitung» nur als 101
-    { datum_year: 1985, ereignis: 'Anna verlässt das Dorf', kapitel: ['Einleitung'], figuren: [{ id: 'f1' }] },
-  ];
-  const out = attachRefIds(ki, g, eventGroupKey);
-  assert.deepEqual(out[0].chapter_ids, [101]);
-  assert.deepEqual(out[0].page_ids, [1001]);
-  assert.deepEqual(out[1].chapter_ids, [], 'mehrdeutig → keine geratene ID');
-  assert.deepEqual(out[2].chapter_ids, [101]);
 });
 
 test('Suche findet Figurennamen, Bedeutung und Datums-Label', () => {

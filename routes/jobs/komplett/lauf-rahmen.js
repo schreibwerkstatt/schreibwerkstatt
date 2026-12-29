@@ -8,6 +8,7 @@ const {
 const appSettings = require('../../../lib/app-settings');
 const { resolveProvider } = require('../../../lib/ai');
 const { getBookSettings } = require('../../../db/schema');
+const { linkFirstMentions } = require('../../../db/first-mentions');
 const { setContext } = require('../../../lib/log-context');
 const { useSwissSpelling } = require('../../../lib/swiss-spelling');
 const { makeKomplettCall } = require('./call');
@@ -60,10 +61,20 @@ async function pushRelationWarnings(bookIdInt, email, warnings, log) {
   } catch (e) { log.warn(`Beziehungsprüfung nach dem Katalog-Lauf fehlgeschlagen: ${e.message}`); }
 }
 
-/** Prüf-Jobs, Zeiten und Kosten, Beziehungsprüfung, Job-Ergebnis, Suchindex.
+// Szenen, Ereignisse und Erwähnungen stehen: die «erste Erwähnung» bekommt ihren Abschnitt.
+// Ableitung – ein Fehler hält den Lauf nicht auf, der nächtliche Sync holt sie nach.
+async function _linkErsteErwaehnungen(bookId, log) {
+  try {
+    const n = await linkFirstMentions(bookId);
+    log.info(`Erste Erwähnung neu verknüpft: ${n.figure} Figuren, ${n.location} Schauplätze, ${n.song} Songs.`);
+  } catch (e) { log.warn(`Erste Erwähnungen nicht verknüpft: ${e.message}`); }
+}
+
+/** Erste Erwähnungen, Prüf-Jobs, Zeiten und Kosten, Beziehungsprüfung, Job-Ergebnis, Suchindex.
  *  @param {object} o.result   Felder des Laufs im Job-Ergebnis
  *  @param {string} o.summary  Kurzform für die «Fertig»-Logzeile */
 async function finishLauf({ log, pt, tok, provider }, { jobId, bookId, bookName, email, scope, warnings, result, summary }) {
+  await _linkErsteErwaehnungen(bookId, log);
   // Prüfung nach dem Katalog: als eigene Jobs eingereiht, die den fertigen Katalog lesen.
   const pruefJobs = enqueuePruefJobs({ bookId, bookName, userEmail: email, scope, provider });
   log.info(`Phasen-Timing: ${pt.summary()}`);

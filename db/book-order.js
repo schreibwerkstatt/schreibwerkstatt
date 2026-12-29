@@ -33,6 +33,7 @@ const { db } = require('./connection');
 require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
 const { qMarks } = require('../lib/validate');
+const { followMovedPages } = require('./page-chapter-follow');
 
 // Maximale Kapitel-Verschachtelung. Top-Level = 1, Sub = 2, Sub-Sub = 3.
 // PDF-Renderer mapped 1→h1, 2→h2, 3→h3. Organizer-DnD blockt tiefer.
@@ -170,10 +171,17 @@ function chapterDepth(chapterId) {
 // pages.position/pages.chapter_id. chapters.position ist 0-basiert + lueckenlos
 // in Depth-First-Tree-Reihenfolge (globaler Sort-Hint fuer listChapters).
 // pages.position bleibt 0-basiert + lueckenlos pro Bucket (Eltern-Kapitel oder
-// Top-Level). Caller wrapped in Tx.
+// Top-Level). Wechselt ein Abschnitt das Kapitel, folgen seine Kapitelbezuege aus
+// der Analyse (page-chapter-follow.js). Caller wrapped in Tx.
 function materializeTree(bookId, tree) {
   const updateChapter = db.prepare('UPDATE chapters SET position = ?, parent_chapter_id = ? WHERE chapter_id = ? AND book_id = ?');
   const updatePage = db.prepare('UPDATE pages SET position = ?, chapter_id = ? WHERE page_id = ? AND book_id = ?');
+  const chapterBefore = new Map(db.prepare('SELECT page_id, chapter_id FROM pages WHERE book_id = ?').raw().all(bookId));
+  const moved = new Map();
+  const placePage = (pageIdx, chapterId, pageId) => {
+    updatePage.run(pageIdx, chapterId, pageId, bookId);
+    if (chapterBefore.has(pageId) && chapterBefore.get(pageId) !== chapterId) moved.set(pageId, chapterBefore.get(pageId));
+  };
 
   const chapterIdxRef = { value: 0 };
 
@@ -185,7 +193,7 @@ function materializeTree(bookId, tree) {
       if (child.type === 'chapter') {
         walkChapter(child, entry.id);
       } else {
-        updatePage.run(pageIdx, entry.id, child.id, bookId);
+        placePage(pageIdx, entry.id, child.id);
         pageIdx++;
       }
     }
@@ -196,10 +204,11 @@ function materializeTree(bookId, tree) {
     if (entry.type === 'chapter') {
       walkChapter(entry, null);
     } else {
-      updatePage.run(topPageIdx, null, entry.id, bookId);
+      placePage(topPageIdx, null, entry.id);
       topPageIdx++;
     }
   }
+  followMovedPages(bookId, moved);
 }
 
 function _getRowStmt() {

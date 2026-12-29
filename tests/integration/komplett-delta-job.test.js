@@ -141,6 +141,19 @@ test('ein ausgefallener Block: der andere ist gespeichert, seine Abschnitte blei
   assert.equal(db().prepare('SELECT stale FROM figure_scenes WHERE id = 9303').get().stale, 1);
 });
 
+test('eine unlesbare Antwort kostet nur ihren Block, nicht die übrigen', async () => {
+  await analysedThen({ 9301: 'Neu.', 9303: 'Neu.' }, GROSS);
+  ctx.mockAi.on((e) => isDelta(e) && e.prompt.includes('id="A9301"'),
+    { __raw: { text: '{"neu":{"szenen":[{"titel":"X","kommentar":"Die "Lotte", "Anna" und "Tom" gehen"}]},"weg":[]}' } });
+  ctx.mockAi.on(isDelta, answer({ weg: [{ id: 'S9303', grund: 'x' }] }));
+  const job = await run();
+  assert.equal(job.status, 'done', job.error);
+  assert.equal(deltaCalls().length, 2);
+  assert.deepEqual(job.result.warnings.map(w => [w.key, w.params.n]), [['job.warn.deltaBlocksFailed', 1]]);
+  assert.deepEqual(await changed(), [9301], 'der ausgefallene Abschnitt kommt im nächsten Lauf wieder');
+  assert.equal(db().prepare('SELECT stale FROM figure_scenes WHERE id = 9303').get().stale, 1);
+});
+
 test('fallen alle Blöcke aus, ist der Lauf ein Fehler und nichts gilt als analysiert', async () => {
   await analysedThen({ 9302: 'Neu.' });
   ctx.mockAi.on(isDelta, { neu: {} });

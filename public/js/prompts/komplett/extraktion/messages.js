@@ -19,7 +19,7 @@ export function buildKatalogAnkerBlock(katalogBlock) {
 <katalog>
 ${katalogBlock}
 </katalog>
-Katalog-Abgleich: Meint eine Figur bzw. ein Schauplatz im Text einen Eintrag aus <katalog> – auch unter Spitznamen, Titel, Teilnamen oder nach einer Umbenennung –, trage dessen ID (z.B. «K12», «O7») in «katalog_id» ein und verwende als «name» den Namen, wie er im Text steht. Neue Figuren/Orte, die im Katalog fehlen: «katalog_id» leer. Vergib eine Katalog-ID nur, wenn du dir sicher bist, dass es derselbe ist – zwei verschiedene Personen mit gleichem Nachnamen sind zwei Einträge. Jede Katalog-ID höchstens einmal pro Antwort.`;
+Katalog-Abgleich: Meint eine Figur bzw. ein Schauplatz im Text einen Eintrag aus <katalog> – auch unter Spitznamen, Titel, Teilnamen oder nach einer Umbenennung –, trage dessen ID (z.B. «K12», «O7») in «katalog_id» ein. «name» bei Figuren: der Name, wie er im Text steht. «name» bei bekannten Schauplätzen: den Namen aus <katalog> unverändert übernehmen (steht dort «auch: …», den Namen hinter «auch:»), auch wenn der Text den Ort kürzer nennt und auch wenn «teil_von» den umgebenden Ort schon nennt – «Hotel in Berlin» bleibt «Hotel in Berlin», nicht «Hotel». Nur wenn der Text den Ort heute anders benennt, den neuen Namen verwenden. Neue Figuren/Orte, die im Katalog fehlen: «katalog_id» leer. Vergib eine Katalog-ID nur, wenn du dir sicher bist, dass es derselbe ist – zwei verschiedene Personen mit gleichem Nachnamen sind zwei Einträge. Jede Katalog-ID höchstens einmal pro Antwort.`;
 }
 
 const _szenenBestandListe = (opts) => `
@@ -220,6 +220,10 @@ function _numberedList(items) {
 // nicht) — darum hier ausdrücklich als Pflicht mit Beispiel; ohne das liess das Modell es weg.
 const _SZENE_NACH_RULE = 'szenen[].nach (Pflichtfeld, Zahl, zusätzlich zu den Feldern des Schemas oben): Nummer der erfassten Szene aus der Liste, HINTER der die neue Szene im Text spielt (0 = vor allen Szenen ihres Kapitels). Die Liste nennt zu jeder Szene «Kapitel › Abschnitt» – wähle die letzte Szene vor der neuen in Leserichtung, im selben oder einem früheren Abschnitt. Mehrere neue Szenen hinter derselben Nummer in Leserichtung ausgeben. Beispiel: { "seite": "…", "kapitel": "…", "titel": "…", "nach": 4, … }';
 
+// Nur am Titel ist nicht zu sehen, welche Episoden eine erfasste Szene schon enthält; die
+// Nachsuche meldete sie sonst als eigene Szene (szenen-ort-refs.js#gapSzeneAnzeige).
+const _SZENE_ABDECKUNG_RULE = 'Hinter «–» steht, soweit bekannt, was die erfasste Szene schon umfasst. Eine dort genannte Begebenheit ist erfasst und keine fehlende Szene, auch nicht unter eigenem Titel.';
+
 function _ortRefsBlock(orteLines, neueOrte = false) {
   return `<bekannte_schauplaetze>
 ${_knownList(orteLines)}
@@ -293,6 +297,8 @@ Du hast das Buch «${bookName}» bereits einmal in Szenen zerlegt. Unten die ber
 ${_numberedList(knownScenes)}
 </bereits_erfasste_szenen>
 
+${_SZENE_ABDECKUNG_RULE}
+
 ${_SZENE_NACH_RULE}${buildSzenenGapBestandBlock(opts)}
 
 ${_ortRefsBlock(knownOrteLines)}${buildErzaehlerBlock(opts)}
@@ -322,6 +328,8 @@ ${sect('fakten', known.fakten)}
 <bereits_erfasste_szenen>
 ${_numberedList(known.szenen)}
 </bereits_erfasste_szenen>
+
+${_SZENE_ABDECKUNG_RULE}
 
 ${_SZENE_NACH_RULE}${buildSzenenGapBestandBlock(opts)}
 

@@ -1,5 +1,6 @@
 import { fmtTok, fetchJson } from '../utils.js';
 import { startPoll as _startPollFn, runningJobStatus as _runningJobStatusFn } from '../cards/job-helpers.js';
+import { isSelectedBook } from '../cards/book-guard.js';
 import { EXCLUSIVE_CARDS } from '../cards/feature-registry.js';
 import { EVT } from '../events.js';
 import { noteServerOk, onReconnect } from './boot/reachability.js';
@@ -480,8 +481,13 @@ export const appJobsCoreMethods = {
   // läuft (z.B. Tab versehentlich geschlossen während Analyse lief). Karten
   // lauschen auf `job:reconnect { type, jobId, job, extra? }` und stellen
   // ihren Loading/Progress/Status-State selbst her.
+  // Jede Probe ist ein await: wechselt der User dazwischen das Buch, gehört die
+  // Antwort dem alten und darf im neuen weder Karte noch Fortschritt setzen.
   async checkPendingJobs(bookId) {
-    await this._reconnectJob('lektorat_review_job_' + bookId, (job, jobId) => {
+    const reconnect = (lsKey, onRunning) => this._reconnectJob(lsKey, (job, jobId) => {
+      if (isSelectedBook(bookId)) onRunning(job, jobId);
+    });
+    await reconnect('lektorat_review_job_' + bookId, (job, jobId) => {
       if (canAutoOpenCard(this)) this.showBookReviewCard = true;
       window.dispatchEvent(new CustomEvent(EVT.JOB_RECONNECT, {
         detail: { type: 'review', jobId, job },
@@ -506,7 +512,7 @@ export const appJobsCoreMethods = {
     const winners = chapterProbes
       .filter(Boolean)
       .sort((a, b) => a.index - b.index);
-    if (winners.length > 0) {
+    if (winners.length > 0 && isSelectedBook(bookId)) {
       if (canAutoOpenCard(this)) this.showKapitelReviewCard = true;
       for (const w of winners) {
         window.dispatchEvent(new CustomEvent(EVT.JOB_RECONNECT, {
@@ -515,7 +521,7 @@ export const appJobsCoreMethods = {
       }
     }
 
-    await this._reconnectJob('lektorat_batchcheck_job_' + bookId, (job, jobId) => {
+    await reconnect('lektorat_batchcheck_job_' + bookId, (job, jobId) => {
       this.batchLoading = true;
       this.batchProgress = job.progress || 0;
       this.batchStatus = this._runningJobStatus(job.statusText, job.tokensIn, job.tokensOut, job.maxTokensOut, job.progress, job.tokensPerSec, job.statusParams);
@@ -525,7 +531,7 @@ export const appJobsCoreMethods = {
     // Quellen-Erkennung: ein Buch-Lauf dauert Minuten und kostet Token — ein
     // versehentliches F5 darf ihn nicht ins Leere laufen lassen. Die Karte
     // hängt sich wieder ans Polling und bekommt am Ende das Ergebnis.
-    await this._reconnectJob('lektorat_source_detect_job_' + bookId, (job, jobId) => {
+    await reconnect('lektorat_source_detect_job_' + bookId, (job, jobId) => {
       if (canAutoOpenCard(this)) this.showSourcesCard = true;
       window.dispatchEvent(new CustomEvent(EVT.JOB_RECONNECT, {
         detail: { type: 'source-detect', jobId, job },
@@ -537,6 +543,7 @@ export const appJobsCoreMethods = {
       if (this.$store.jobs.alleAktualisierenLoading) break;
       try {
         const active = await fetchJson(`/jobs/active?type=${type}&book_id=${bookId}`);
+        if (!isSelectedBook(bookId)) return;
         const { jobId, status, progress, statusText, statusParams } = active;
         if (jobId && (status === 'running' || status === 'queued')) {
           this.$store.jobs.alleAktualisierenLoading = true;

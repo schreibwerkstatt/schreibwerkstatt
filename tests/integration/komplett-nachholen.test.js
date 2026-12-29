@@ -45,7 +45,7 @@ function seedBook(texts = {}) {
 const isP1 = (e) => ['figuren', 'orte', 'assignments'].every(k => e.schemaKeys.includes(k));
 const nur = (key) => (e) => e.schemaKeys.length === 1 && e.schemaKeys.includes(key);
 const isOrte = nur('orte'), isSongs = nur('songs'), isFiguren = nur('figuren'), isP3b = nur('beziehungen');
-const isZeitstrahl = (e) => e.schemaKeys.includes('ereignisse');
+const isZeitstrahl = (e) => e.schemaKeys.includes('gruppen');
 const isKontinuitaet = (e) => e.schemaKeys.includes('zusammenfassung') && e.schemaKeys.includes('probleme');
 const chapterOf = (e) => (e.prompt.match(/Kapitel «?(Kapitel \d)/) || [])[1] || 'Kapitel 1';
 const kaputt = { __raw: { text: '{"', truncated: true } };
@@ -78,10 +78,7 @@ function mocks({ ausfall = null, orteJeKapitel = (k) => [ort(LAND[k], k)], event
   ctx.mockAi.on(isOrte, { orte: [{ ...ort('Das Land', 'Kapitel 1'), quellnamen: Object.values(LAND) }] });
   ctx.mockAi.on(isSongs, { songs });
   ctx.mockAi.on(isP3b, { beziehungen: [] });
-  ctx.mockAi.on(isZeitstrahl, { ereignisse: [{
-    datum: '2020', datum_label: '2020', datum_year: 2020, subtyp: 'wendepunkt', ereignis: 'Zusammengefasst', typ: 'persoenlich',
-    bedeutung: '', kapitel: ['Kapitel 1'], seiten: [], figuren: [{ id: 'fig_1', name: 'Anna', typ: 'nebenfigur' }],
-  }] });
+  ctx.mockAi.on(isZeitstrahl, { gruppen: [{ nummern: [1, 2, 3, 4, 5, 6], ereignis: 'Zusammengefasst', bedeutung: '' }] });
   ctx.mockAi.on(isKontinuitaet, { zusammenfassung: 'Stimmig.', probleme: [], begruendung: '' });
 }
 

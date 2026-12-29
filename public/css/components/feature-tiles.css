@@ -78,7 +78,9 @@
   box-shadow: var(--shadow-lg);
   display: flex;
   flex-direction: column;
-  max-height: min(70vh, calc(var(--palette-band-height, 100vh) - var(--palette-gap-top) - var(--palette-gap-bottom)));
+  /* Feste Höhe, nicht max-height: das Panel steht still, während sich die Zahl der
+     Treffer mit jedem Buchstaben ändert. */
+  height: min(70vh, calc(var(--palette-band-height, 100vh) - var(--palette-gap-top) - var(--palette-gap-bottom)));
 }
 /* Kopfzeile: Suchfeld + Schliessen-Knopf (nur am Handy sichtbar). Fokus-Signal ist
    ihre Unterkante in --color-border-focus (Eingabefeld-Regel). */
@@ -139,9 +141,17 @@ input.palette-input {
   display: flex;
   align-items: center;
   gap: var(--space-xs);
-  flex-wrap: wrap;
+  max-width: 100%;
+}
+/* Plaketten zählen nur mit ihrer Textzeile zur Höhe, ihr Rand (2 px oben/unten)
+   nicht: Einträge mit und ohne Plakette sind gleich hoch, die Liste springt beim
+   Tippen nicht. Aus demselben Grund bricht die Zeile nicht um. */
+.palette-item-headrow > :not(.palette-item-label) {
+  flex: 0 0 auto;
+  margin-block: calc(-1 * var(--space-2xs));
 }
 .palette-item-label {
+  min-width: 0;
   font-size: var(--font-size-sm);
   font-weight: var(--fw-medium);
 }
@@ -261,7 +271,7 @@ input.palette-input {
     padding-inline: var(--space-sm);
   }
   .palette-panel {
-    max-height: calc(var(--palette-band-height, 100vh) - var(--palette-gap-top) - var(--palette-gap-bottom));
+    height: calc(var(--palette-band-height, 100vh) - var(--palette-gap-top) - var(--palette-gap-bottom));
   }
   .palette-head .palette-close {
     display: inline-flex;
@@ -277,7 +287,7 @@ input.palette-input {
   .palette-item-label,
   .palette-item-desc {
     display: block;
-    width: 100%;
+    max-width: 100%;
     min-width: 0;
     white-space: nowrap;
     overflow: hidden;

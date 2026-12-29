@@ -21,6 +21,9 @@
   }
 }
 
+/* Die Gefahrenzone ist der einzige Block ihres Reiters: kein Abstand zu Vorangehendem. */
+.card--settings-tabs .danger-zone { margin-top: 0; }
+
 /* ── Thematische Abschnitte eines Reiters ─────────────────────────────────
    Jede logische Gruppe sitzt in einer eigenen Section mit subtilem
    Top-Trennstrich und kleinem Caps-Title (.card-section-title). */

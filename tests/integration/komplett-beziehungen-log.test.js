@@ -33,7 +33,7 @@ function mocks({ figuren, p3b, p1 = () => figuren.map(f => ({ ...f, beziehungen:
   }));
   ctx.mockAi.on(nur('figuren'), { figuren });
   ctx.mockAi.on(nur('beziehungen'), { beziehungen: p3b });
-  ctx.mockAi.on((e) => e.schemaKeys.includes('ereignisse'), { ereignisse: [] });
+  ctx.mockAi.on((e) => e.schemaKeys.includes('gruppen'), { gruppen: [] });
 }
 
 /** Drei Kapitel; `satz` wie oft wiederholt entscheidet über Single- oder Multi-Pass. */
@@ -108,7 +108,7 @@ test('Volllauf am Stück: der Beziehungs-Durchgang (A2) nennt, was er nicht übe
   ctx.mockAi.on((e) => hat(e, 'orte'), { orte: [], songs: [], szenen: [] });
   ctx.mockAi.on(nur('fakten'), { fakten: [] });
   ctx.mockAi.on(nur('assignments'), { assignments: [] });
-  ctx.mockAi.on((e) => hat(e, 'ereignisse'), { ereignisse: [] });
+  ctx.mockAi.on((e) => hat(e, 'gruppen'), { gruppen: [] });
   ctx.mockAi.on(nur('beziehungen'), { beziehungen: [
     { von: 'fig_1', zu: 'fig_2', typ: 'elternteil' },
     { von: 'fig_2', zu: 'fig_1', typ: 'kind' },   // dieselbe Aussage von der anderen Seite

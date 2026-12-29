@@ -178,3 +178,24 @@ test('Klick auf deaktivierten Eintrag zählt als blockiert, Palette bleibt offen
   assert.equal(c._blockedClicks, 2);
   assert.equal(closed, 0);
 });
+
+test('Neue Volltexttreffer: die Markierung bleibt auf dem gewählten Eintrag, sonst oben', () => {
+  const c = factory();
+  c.paletteOpen = true;
+  const sec = (...keys) => [{ key: 'fulltext', items: keys.map(key => ({ key })) }];
+  let sections = sec('a', 'b', 'c');
+  c.paletteSections = () => sections;
+  c.paletteIdx = 1;
+  assert.equal(c.paletteIsActive('fulltext', 'b'), true);
+  sections = sec('x', 'y', 'b');
+  c._onProviderResult();
+  assert.equal(c.paletteIsActive('fulltext', 'b'), true);
+  // Eintrag weg → zurück an den Anfang, nicht auf einen zufälligen Nachbarn.
+  sections = sec('x', 'y', 'z');
+  c._onProviderResult();
+  assert.equal(c.paletteIdx, 0);
+  // Nichts gewählt: der erste Eintrag bleibt markiert, auch wenn er wechselt.
+  sections = sec('z', 'x');
+  c._onProviderResult();
+  assert.equal(c.paletteIdx, 0);
+});

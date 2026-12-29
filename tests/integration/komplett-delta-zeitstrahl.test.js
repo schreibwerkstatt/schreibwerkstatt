@@ -37,7 +37,7 @@ test.beforeEach(async () => {
 });
 
 const isDelta = (e) => ['neu', 'geaendert', 'weg'].every(k => e.schemaKeys.includes(k));
-const isTimeline = (e) => !isDelta(e) && e.schemaKeys.includes('ereignisse');
+const isTimeline = (e) => !isDelta(e) && e.schemaKeys.includes('gruppen');
 const answer = (o = {}) => ({
   neu: { figuren: [], orte: [], songs: [], szenen: [], ereignisse: [], fakten: [], beziehungen: [], ...o.neu },
   geaendert: { figuren: [], orte: [], szenen: [], ereignisse: [], fakten: [], beziehungen: [], ...o.geaendert },
@@ -47,7 +47,8 @@ const event = (ereignis, jahr) => ({
   abschnitt: 'A9402', ereignis, typ: 'persoenlich', subtyp: 'sonstiges', datum: String(jahr), datum_label: String(jahr), datum_year: jahr,
   figuren: [{ id: 'K9401', bedeutung: '' }],
 });
-const KONSOLIDIERT = { ereignisse: [{ datum: '1990', datum_year: 1990, ereignis: 'Konsolidiert', typ: 'persoenlich', kapitel: ['Teil 1'], seiten: ['S1'], figuren: ['fig_1'] }] };
+// Alle Ereignisse eine Gruppe; Nummern über das Ende hinaus zählen nicht.
+const KONSOLIDIERT = { gruppen: [{ nummern: [1, 2, 3, 4, 5, 6, 7, 8, 9], ereignis: 'Konsolidiert', bedeutung: '' }] };
 const timelineCalls = () => ctx.mockAi.log.filter(isTimeline).length;
 const zeitstrahl = () => db().prepare('SELECT ereignis FROM zeitstrahl_events WHERE book_id = ? ORDER BY sort_order').all(B).map(r => r.ereignis);
 

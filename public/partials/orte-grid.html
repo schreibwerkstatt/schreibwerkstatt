@@ -59,7 +59,10 @@
             <template x-if="o.erste_erwaehnung && o.erste_erwaehnung_page_id">
               <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: o.erste_erwaehnung_page_id }"></button>
             </template>
-            <template x-if="o.erste_erwaehnung && !o.erste_erwaehnung_page_id">
+            <template x-if="o.erste_erwaehnung && !o.erste_erwaehnung_page_id && o.erste_erwaehnung_chapter_id">
+              <button type="button" class="entity-ref" x-entity-ref="{ type: 'kapitel', id: o.erste_erwaehnung_chapter_id, name: o.erste_erwaehnung }"></button>
+            </template>
+            <template x-if="o.erste_erwaehnung && !o.erste_erwaehnung_page_id && !o.erste_erwaehnung_chapter_id">
               <span x-text="o.erste_erwaehnung"></span>
             </template>
           </td>

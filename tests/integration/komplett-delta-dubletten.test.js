@@ -77,6 +77,18 @@ test('zwei gleiche Aussagen in einer Antwort: eine bleibt', async () => {
   assert.equal(all("SELECT 1 FROM world_facts WHERE book_id = ? AND fakt LIKE '%Stockwerke%'", B).length, 1);
 });
 
+test('Kette: ein neuer Fakt gleicht einem anderen neuen, der einem bestehenden gleicht — es bleibt einer', async () => {
+  const URS3 = 'Urs ist Renates Vorgesetzter, verheiratet, Vater von zwei Kindern und wohnt in Olten.';
+  const urs = () => all('SELECT id, fakt FROM world_facts WHERE book_id = ? ORDER BY id', B).map(r => ({ ...r }));
+  // Der dritte wird nur mit dem zweiten gleichgesetzt, der zweite nur mit dem bestehenden.
+  const { stats } = await save(answer({ fakten: [fakt(URS2), fakt(URS3)] }), (p) => (p.a.beschreibung === URS3 ? p.b.beschreibung === URS2 : true));
+  assert.deepEqual(urs(), [{ id: 9401, fakt: URS }]);
+  assert.equal(stats.fakten.neu, 0);
+  // Auch wortgleich in zwei Einträgen derselben Antwort.
+  await save(answer({ fakten: [fakt(URS2), fakt(URS2)] }), () => true);
+  assert.deepEqual(urs(), [{ id: 9401, fakt: URS }]);
+});
+
 test('Urteil «verschieden», Ausfall oder kein Judge: beide bleiben', async () => {
   for (const urteil of [() => false, () => { throw new Error('kaputt'); }, null]) {
     db().prepare('DELETE FROM world_facts WHERE book_id = ? AND id != 9401').run(B);

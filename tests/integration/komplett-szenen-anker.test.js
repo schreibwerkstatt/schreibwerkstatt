@@ -200,6 +200,9 @@ test('Szenen-Nachsuche (Single-Pass): kennt die noch nicht vergebenen Szenen, ei
   assert.equal(gaps.length, 2);
   assert.equal(bestandIn(gaps[0]), `S${nacht.id}: Kapitel Eins › Seite Zwei: Nachtmarsch`, 'nur die noch nicht vergebene');
   assert.equal(bestandIn(gaps[1]), undefined, 'zweite Runde: alle vergeben');
+  // Der Kommentar nennt, was eine Szene schon umfasst — sonst kommt eine Episode daraus als eigene Szene zurück.
+  assert.match(gaps[0].prompt, /1\. Anna im Wald \(Kapitel Eins › Seite Eins\) – Trägt\. Hält\.\n/);
+  assert.match(gaps[1].prompt, /2\. Aufbruch im Dunkeln \(Kapitel Eins › Seite Zwei\) – Trägt\. Hält\.\n/, 'auch die eben nachgefundene');
   assert.deepEqual(szenenRows(BOOK).map(r => [r.id, r.titel, r.stale]),
     [[wald.id, 'Anna im Wald', 0], [nacht.id, 'Aufbruch im Dunkeln', 0]], 'dieselben Zeilen, keine neue');
 });
@@ -235,6 +238,10 @@ test('Szenen-Nachsuche (Multi-Pass): je Kapitel die eigenen noch nicht vergebene
   assert.equal(gaps.length, 3);
   for (const g of gaps) {
     assert.equal(bestandIn(g), nr(g) === 2 ? `S${id('Nachtmarsch')}: Kapitel 2 › Seite 2: Nachtmarsch` : undefined, `Kapitel ${nr(g)}`);
+    for (const n of nrs) {
+      const zeile = new RegExp(`\\d\\. ${titel[n - 1]} \\(Kapitel ${n} › Seite ${n}\\)( – Trägt\\. Hält\\.)?\\n`).exec(g.prompt);
+      assert.equal(!!zeile[1], n === nr(g), `Kommentar nur bei Szenen des eigenen Kapitels (${n} in ${nr(g)})`);
+    }
   }
   const rows = szenenRows(BOOK);
   assert.deepEqual(rows.map(r => [r.id, r.stale]), vorher.map(r => [r.id, 0]), 'dieselben Zeilen, keine neue');

@@ -32,7 +32,7 @@ const narrativeProfiles = require('./narrative-profiles');
 
 // Domaenen mit eigenem Modul, die hier nur durchgereicht werden
 const figures = require('./figures');
-const pages = require('./pages');
+require('./pages'); // Einmal-Import der alten History-Datei beim Laden
 const pdfExport = require('./pdf-export');
 const fonts = require('./fonts');
 const books = require('./books');
@@ -158,8 +158,6 @@ module.exports = {
   rebuildFigureAppearances: figures.rebuildFigureAppearances,
   // motifs (Soll-Kontext fürs Lektorat)
   getPageMotifs:            motifs.getPageMotifs,
-  // pages
-  reconcilePageIds:   pages.reconcilePageIds,
   // books
   upsertBook:         books.upsertBook,
   upsertBookByName:   books.upsertBookByName,

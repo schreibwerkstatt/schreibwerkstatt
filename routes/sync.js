@@ -1,11 +1,12 @@
 const express = require('express');
-const { db, reconcilePageIds, upsertBook } = require('../db/schema');
+const { db, upsertBook } = require('../db/schema');
 const logger = require('../logger');
 const { runWithContext, getContext } = require('../lib/log-context');
 const { aclParamGuard } = require('../lib/acl');
 const { toIntId, qMarks } = require('../lib/validate');
 const contentStore = require('../lib/content-store');
 const { loadMentionIndex, writeCatalogMentionsForPage } = require('../lib/catalog-mentions');
+const { linkFirstMentions } = require('../db/first-mentions');
 const { writePageIndex, writeFigureMentionsForPageAllUsers, loadBookFiguresForMentions } = require('../lib/page-index');
 const { PAGE_BATCH, computeStats, upsertPageStats, styleIndexContext, pageTextForms, computePageStyle, reindexStaleStyle } = require('../lib/page-style-index');
 const { invalidateBookPageCache } = require('./jobs/chat');
@@ -101,8 +102,6 @@ function _upsertPagesCache(bookId, pages, chapters) {
       _delChapterCacheByChapterId.run(bookId, c.id);
     }
   }
-
-  reconcilePageIds(bookId);
 
   // Buch-Chat-Page-Cache verwerfen, sonst antwortet Buch-Chat bis zu 10 Min
   // lang aus stale Seiten-Inhalten (z.B. nach manuellem /sync/pages oder
@@ -299,6 +298,10 @@ async function syncBook(bookId, ctx, { day = null } = {}) {
     try { await writeCatalogMentionsForPage(item.page_id, bookId, item.fullText, mentionIndex, pace); }
     catch (e) { logger.warn(`Orts-/Song-Erwähnungen für Seite ${item.page_id} fehlgeschlagen: ${e.message}`); }
   }
+  try {
+    const n = await linkFirstMentions(bookId);
+    if (n.figure + n.location + n.song) logger.info(`Sync Buch ${bookId}: erste Erwähnung neu verknüpft – ${n.figure} Figuren, ${n.location} Schauplätze, ${n.song} Songs.`);
+  } catch (e) { logger.warn(`Sync Buch ${bookId}: erste Erwähnungen nicht verknüpft: ${e.message}`); }
 
   // Volltext-Index nachziehen (Buch-Meta, Kapitel, seit dem letzten Sync
   // geänderte Seiten). Den laufenden Stand hält der Schreib-Chokepoint der

@@ -55,7 +55,8 @@ async function _faktPaare(ops, bestand, pace) {
   const paare = [];
   for (const [index, f] of ops.neu.fakten.entries()) {
     await pace();
-    const neu = prep(f);
+    // `index` am Ziel: das Gegenstück ist selbst neu, sein Wortlaut steht erst nach den Urteilen fest.
+    const neu = prep({ ...f, index });
     const score = (c) => {
       const n = _shared(neu.w, c.w), s = _anteil(neu.w, c.w);
       const nah = c.seiten.includes(f.pageId) || (neu.subj && c.subj === neu.subj);
@@ -259,7 +260,12 @@ function wendeUrteileAn(ops, treffer, { figIds, ortIds }) {
   };
   verweis(ops.neu.figuren, von('figur'), figIds);
   verweis(ops.neu.orte, von('ort'), ortIds);
-  for (const [i, z] of von('fakt')) if (ops.neu.fakten[i]) Object.assign(ops.neu.fakten[i], { subjekt: z.subjekt, fakt: z.fakt });
+  const fakten = ops.neu.fakten, faktZiele = von('fakt');
+  for (const [i, f] of fakten.entries()) {
+    // Ziele zeigen nur auf frühere Einträge: deren Wortlaut ist hier schon der endgültige.
+    const z = faktZiele.get(i), q = z && (fakten[z.index] || z);
+    if (q) Object.assign(f, { subjekt: q.subjekt, fakt: q.fakt });
+  }
   ops.neu.szenen = _legeZusammen(ops.neu.szenen, von('szene'), (ziel, s) => {
     _dazu(ziel.figuren.refs, s.figuren.refs);
     _dazu(ziel.orte.refs, s.orte.refs);

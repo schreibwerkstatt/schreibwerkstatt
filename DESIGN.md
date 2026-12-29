@@ -3440,7 +3440,7 @@ Nicht eigene Toolbar-Layouts pro Karte erfinden.
 **Klassen** ([public/css/components/feature-tiles.css](public/css/components/feature-tiles.css)):
 - `.palette-hero` / `-icon` / `-text` / `-kbd` — Hero-Trigger im Home
 - `.palette-overlay` — Fullscreen-Overlay mit Backdrop-Blur
-- `.palette-panel` — zentriertes Modal, Höhe am sichtbaren Band (`--palette-band-*`, Bildschirmtastatur)
+- `.palette-panel` — zentriertes Modal, feste Höhe (unabhängig von der Trefferzahl) am sichtbaren Band (`--palette-band-*`, Bildschirmtastatur)
 - `.palette-head` — Kopfzeile: Such-Input + `.palette-close` (×, nur ≤ 600 px)
 - `.palette-input` — Such-Input (mit `role="combobox"`, `aria-controls`)
 - `.palette-list` (`role="listbox"`) + `.palette-section` + `.palette-section-label`

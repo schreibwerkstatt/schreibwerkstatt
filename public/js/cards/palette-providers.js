@@ -430,13 +430,19 @@ export const PROVIDERS = [
       if (query.length < 2) return [];
       const bookId = Alpine.store('nav').selectedBookId || '';
       this.request(query, bookId);
-      if (this._cache.key !== query + '|' + bookId) return [];
+      // Beim Weitertippen bleiben die bisherigen Treffer stehen, bis die Antwort
+      // zur neuen Eingabe da ist — sonst verschwindet die Sektion mit jedem
+      // Buchstaben und klappt nach der Entprellung wieder auf.
+      const cut = this._cache.key.lastIndexOf('|');
+      const hitQuery = this._cache.key.slice(0, cut);
+      if (!hitQuery || this._cache.key.slice(cut + 1) !== String(bookId)) return [];
+      if (!query.startsWith(hitQuery) && !hitQuery.startsWith(query)) return [];
       const shown = Math.min(this._cache.items.length, PER_PROVIDER_LIMIT);
-      // searchLog: die Palette meldet den gewählten Treffer samt endgültigem
-      // Suchtext ans Server-Log (palette-card.js#activateItem → POST /search/chosen).
+      // searchLog: die Palette meldet den gewählten Treffer samt der Anfrage, die
+      // ihn an diesen Rang gestellt hat, ans Server-Log (palette-card.js#activateItem → POST /search/chosen).
       const items = this._cache.items.slice(0, PER_PROVIDER_LIMIT).map((h, i) => ({
         key: 'fts:' + h.kind + ':' + h.entity_id,
-        searchLog: { q: query, kind: h.kind, id: h.entity_id, rank: i + 1, shown, book_id: bookId || null },
+        searchLog: { q: hitQuery, kind: h.kind, id: h.entity_id, rank: i + 1, shown, book_id: bookId || null },
         providerKey: 'fulltext',
         label: h.title || (t('search.untitled') || ''),
         sub: t('search.kind.' + h.kind) || h.kind,

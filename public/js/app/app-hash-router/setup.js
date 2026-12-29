@@ -106,6 +106,8 @@ export const hashSetupMethods = {
     const target = location.hash;
     let applied;
     if (this._hashJumps > 0) this._hashOverlap = true;
+    else { this._hashTargets = []; this._hashStartCard = this._openMainCardKey(); }
+    this._hashTargets.push(target);
     this._hashJumps = (this._hashJumps || 0) + 1;
     try { applied = await this._applyHash(); } finally { this._hashJumps -= 1; }
     if (applied === false && location.hash === target) {
@@ -121,8 +123,23 @@ export const hashSetupMethods = {
       // die eben getroffene Vorauswahl. Er steht schon da, nur die URL fehlt.
       const cat = this._hashCategory(location.hash);
       if (/^[^:]+:rueckblick$/.test(cat || '') && this._hashCategory(shown)?.startsWith(cat + ':')) this._updateHash();
+      // Karte, die der User während der Sprünge geöffnet hat: sie gilt, ein
+      // nochmaliges Anwenden schlösse sie ihm wieder.
+      else if (this._openedByUserDuringJumps(shown)) this._updateHash();
       else await this._onHashChange(e);
     }
+  },
+
+  // Steht eine Karte da, die weder vor den überlappenden Sprüngen offen war noch
+  // das Ziel eines von ihnen ist? Übersicht und Abschnitt zählen nie dazu: dort
+  // landen auch Sprünge auf `#book/:id` und auf tote Einträge.
+  _openedByUserDuringJumps(shown) {
+    const card = this._openMainCardKey();
+    if (!card || card === this._hashStartCard) return false;
+    // Ohne Buch-ID: der überholte Sprung schaltet seine Karte im neuen Buch um.
+    const kind = (hash) => (this._hashCategory(hash) || '').replace(/^\d+:([^:]+).*$/, '$1');
+    const own = kind(shown);
+    return own !== 'book' && own !== 'page' && !this._hashTargets.some(t => kind(t) === own);
   },
 
   _teardownHashRouting() {

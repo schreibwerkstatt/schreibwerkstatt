@@ -56,6 +56,10 @@ const szenen = (app) => app?.$store?.catalog?.szenen || [];
 const figuren = (app) => app?.$store?.catalog?.figuren || [];
 const sameId = (a, b) => a != null && b != null && String(a) === String(b);
 
+// Name des verknüpften Abschnitts; die Analyse nennt oft nur das Kapitel.
+const ersteErwaehnung = (app, e) => (e.erste_erwaehnung_page_id
+  && app?.$store?.nav?.pages?.find(p => sameId(p.id, e.erste_erwaehnung_page_id))?.name) || e.erste_erwaehnung;
+
 function szenenZeile(app, list) {
   if (!list.length) return '';
   const titles = joinList(app, list.map(s => s.titel), 3);
@@ -66,7 +70,7 @@ function figur(f, app) {
   const rows = [];
   row(rows, tr(app, 'entityRef.preview.role'), f.rolle);
   row(rows, tr(app, 'entityRef.preview.chapters'), joinList(app, (f.kapitel || []).map(k => k.name), 3));
-  row(rows, tr(app, 'entityRef.preview.firstMention'), f.erste_erwaehnung);
+  row(rows, tr(app, 'entityRef.preview.firstMention'), ersteErwaehnung(app, f));
   row(rows, tr(app, 'entityRef.preview.traits'), joinList(app, f.eigenschaften || []));
   const meta = [
     f.typ ? tr(app, `figuren.type.${f.typ}`) : '',
@@ -87,7 +91,7 @@ function ort(o, app) {
   row(rows, tr(app, 'entityRef.preview.mood'), o.stimmung);
   row(rows, tr(app, 'entityRef.preview.chapters'), joinList(app, (o.kapitel || []).map(k => k.name), 3));
   row(rows, tr(app, 'entityRef.preview.figures'), joinList(app, (o.figuren || []).map(id => figurName(app, id))));
-  row(rows, tr(app, 'entityRef.preview.firstMention'), o.erste_erwaehnung);
+  row(rows, tr(app, 'entityRef.preview.firstMention'), ersteErwaehnung(app, o));
   return {
     title: o.name,
     meta: [clean(o.typ), clean(o.land)].filter(Boolean),

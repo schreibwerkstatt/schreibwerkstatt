@@ -1,51 +1,43 @@
 // Konsolidierungs-Prompts: Zeitstrahl, Songs, Schauplätze (kapitelweise → Gesamtliste).
 import { ORTE_SCHEMA, ORTE_RULES, SONGS_SCHEMA, SONGS_RULES } from './schema-strings.js';
 
-export function buildZeitstrahlConsolidationPrompt(events) {
-  return `Du erhältst eine Liste von Lebensereignissen verschiedener Figuren aus einem Buch. Erkenne semantisch identische oder sehr ähnliche Ereignisse (gleicher realer Vorfall, nur unterschiedlich formuliert) und fasse sie zu einem einzigen Eintrag zusammen. Führe die Figurenlisten zusammen und wähle die präziseste Formulierung.
+// Eine Zeile je Ereignis; die Nummer (ab 1) ist die Position in `events`.
+const _ereignisZeile = (e, i) => [
+  i + 1,
+  `${e.datum_label || e.datum || 'ohne Datum'}${e.datum_unsicher ? ' (?)' : ''}`,
+  (e.figuren || []).map(f => f.name).join(', '),
+  e.ereignis || '',
+  e.bedeutung || '',
+  [...(e.kapitel || []), ...(e.seiten || [])].join(', '),
+].map(v => String(v).replace(/\s*[|\n]\s*/g, ' / ')).join(' | ');
 
-Ereignisse die sich inhaltlich unterscheiden, bleiben getrennt – auch wenn sie im selben Jahr stattfanden.
+// Gefragt sind nur die Gruppen: Datum, Figuren, Kapitel und Abschnitte führt der Code
+// zusammen (routes/jobs/komplett/zeitstrahl-refs.js#mergeGroups). Ein Modell, das die
+// ganze Liste zurückschreibt, braucht Minuten und kann dabei Ereignisse verlieren.
+export function buildZeitstrahlConsolidationPrompt(events) {
+  return `Du erhältst die Lebensereignisse der Figuren eines Buchs, nummeriert und nach Datum geordnet. Finde Ereignisse, die denselben realen Vorfall beschreiben, nur unterschiedlich formuliert oder aus Sicht einer anderen Figur, und nenne ihre Nummern als Gruppe. Ein Ereignis ohne Entsprechung nennst du nicht, es bleibt unverändert stehen.
 
 Antworte mit diesem JSON-Schema:
 {
-  "ereignisse": [
+  "gruppen": [
     {
-      "datum": "Original-Datum (JJJJ oder Freitext)",
-      "datum_label": "User-lesbarer Original-String, z.B. «Mai 1850», «12. März 1850», «1850», «vor der Reise»",
-      "datum_year":  1850,          // Jahr als INT (negativ für v.Chr.); null wenn unbekannt
-      "datum_month": 5,             // 1–12; null wenn unbekannt
-      "datum_day":   12,            // 1–31; null wenn unbekannt
-      "datum_ende_year":  null,     // Falls Spanne (Krieg, Reise, Schwangerschaft): Ende-Jahr
-      "datum_ende_month": null,
-      "datum_ende_day":   null,
-      "story_tag": null,            // Relative Story-Zeit (Tag 3, Day 12) wenn kein Kalender
-      "datum_unsicher": false,      // true wenn datum_year nur aus dem Kontext abgeleitet (nicht explizit belegt) ist
-      "subtyp": "wendepunkt",       // geburt|tod|hochzeit|liebe|trennung|krankheit|reise|umzug|konflikt|wendepunkt|entdeckung|verlust|sieg|ausbildung|abschluss|stellenantritt|berufswechsel|jobverlust|pensionierung|extern_politisch|extern_wirtschaftlich|extern_natur|extern_kulturell|extern_krieg|sonstiges
+      "nummern": [3, 17],
       "ereignis": "kanonische Formulierung",
-      "typ": "persoenlich|extern",
-      "bedeutung": "zusammengeführte Bedeutung oder leer",
-      "kapitel": ["Kapitelname1", "Kapitelname2"],
-      "seiten": ["Abschnitt1", "Abschnitt2"],
-      "figuren": [{ "id": "fig_1", "name": "Name", "typ": "hauptfigur|nebenfigur|antagonist|mentor|randfigur|andere" }]
+      "bedeutung": "zusammengeführte Bedeutung oder leer"
     }
   ]
 }
 
 Regeln:
-- Strukturierte Datums-Felder PFLICHT: datum_year/month/day aus jedem datum_label extrahieren. Nur ein Teil bekannt? Restliche Felder null.
-- UNBEKANNT HEISST null, NIEMALS 0: Jedes unbekannte Zahlenfeld (datum_year, datum_month, datum_day, datum_ende_*, story_tag) MUSS exakt null sein. Eine 0 wird als echtes Datum gelesen und ergibt Unsinn wie «00.00.0». Gültige Bereiche: Monat 1–12, Tag 1–31, story_tag ab 1; Jahr 0 gibt es nicht (v.Chr. negativ). Punkt-Ereignisse lassen datum_ende_* komplett null – nur echte Spannen füllen es.
-- datum_unsicher unverändert aus den Eingabe-Ereignissen übernehmen. Beim Zusammenführen: ist mindestens ein zusammengeführtes Ereignis sicher datiert (datum_unsicher=false mit datum_year), gilt das Ergebnis als sicher (datum_unsicher=false); sonst datum_unsicher=true. Niemals ein abgeleitetes Jahr als sicher ausgeben.
-- Spannen (z.B. «Krieg 1914–1918», «Reise Mai–August 1850»): datum_*_year/month/day = Start, datum_ende_*_year/month/day = Ende.
-- Behalte die chronologische Reihenfolge (aufsteigend nach datum_year, dann _month, _day)
-- subtyp: Eines aus der Whitelist. Default 'sonstiges'. ausbildung=Beginn von Lehre/Studium/Weiterbildung; abschluss=Lehr-/Studien-/Berufsabschluss (nicht Schulabschluss bis Matur); stellenantritt=neue Stelle oder Selbständigkeit; berufswechsel=Wechsel in einen anderen Beruf; jobverlust=Kündigung/Entlassung/Konkurs; pensionierung=Ruhestand. Bei externen Welt-Events: extern_politisch|extern_wirtschaftlich|extern_natur|extern_kulturell|extern_krieg.
-- Dedupliziere figuren (gleiche id nur einmal pro Ereignis)
-- kapitel: Alle Kapitel der zusammengeführten Ereignisse beibehalten (Union der Arrays, Duplikate entfernen)
-- seiten: Alle Abschnitte der zusammengeführten Ereignisse beibehalten (Union der Arrays, Duplikate entfernen)
-- Ereignisse verschiedener Figuren zum gleichen Datum die denselben realen Vorfall beschreiben (z.B. Geburt, Heirat, Tod, Unfall, Krieg) MÜSSEN zusammengeführt werden – auch wenn die Formulierungen leicht abweichen. Führe alle beteiligten Figuren im figuren-Array zusammen.
-- Nur bei inhaltlich klar verschiedenen Vorfällen trennen
+- Ereignisse verschiedener Figuren, die denselben realen Vorfall beschreiben (z.B. Geburt, Heirat, Tod, Unfall, Krieg), MÜSSEN in eine Gruppe – auch wenn die Formulierungen abweichen oder ein Datum genauer ist als das andere.
+- Ereignisse, die sich inhaltlich unterscheiden, bleiben getrennt – auch wenn sie im selben Jahr oder am selben Tag stattfanden: ein Vorfall und seine Folge, zwei Stationen derselben Reise, Wiederholungen zu verschiedenen Zeiten.
+- Vergleiche auch über grössere Abstände in der Liste: ein ungenau datiertes Ereignis steht oft weit weg von seiner genau datierten Entsprechung.
+- Jede Nummer steht in höchstens einer Gruppe, jede Gruppe hat mindestens zwei Nummern.
+- ereignis: die präziseste Formulierung, gültig für alle Figuren der Gruppe. Nur was in ihren Ereignissen steht, nichts ergänzen.
+- Gibt es keine Doppelungen, ist «gruppen» ein leeres Array.
 
-Ereignisse:
-${JSON.stringify(events)}`;
+Ereignisse (Nummer | Datum, «(?)» = nur aus dem Kontext abgeleitet | Figuren | Ereignis | Bedeutung | Kapitel und Abschnitte):
+${events.map(_ereignisZeile).join('\n')}`;
 }
 
 // Figuren-Ref eines Songs im Konsolidierungs-Input: «Anna (spielt)»; ältere Extrakte
@@ -86,6 +78,7 @@ export function buildLocationsConsolidationPrompt(bookName, chapterOrte, figuren
   const synthInput = chapterOrte.map(co =>
     `## Kapitel: ${co.kapitel}\n` + co.orte.map(o =>
       `- ${o.name} (${o.typ || 'andere'}): ${o.beschreibung || ''}` +
+      (o.katalog_id ? ` | Katalog-ID: ${o.katalog_id}` : '') +
       (o.land ? ` | Land: ${o.land}` : '') +
       (o.stimmung ? ` | Stimmung: ${o.stimmung}` : '') +
       (o.teil_von_name ? ` | Teil von: ${o.teil_von_name}` : '') +
@@ -108,6 +101,8 @@ ${ORTE_SCHEMA}
 ${ORTE_RULES}
 
 Konsolidierungs-Regeln:
+- katalog_id: die «Katalog-ID» der Eingabe unverändert übernehmen; hat keiner der zusammengeführten Einträge eine, leer lassen.
+- name: den Namen des Eintrags mit Katalog-ID wortgleich übernehmen, auch wenn ein anderer kürzer oder gebräuchlicher ist; ohne Katalog-ID den Eingabenamen, der den Ort am eindeutigsten benennt. Nie kürzen, was «Teil von» schon sagt – einen Eingabenamen mit Ortsbezug («Hotel in Berlin») nicht kürzen.
 - kapitel: Alle Kapitel der zusammengeführten Orte beibehalten (Union der Arrays, Duplikate entfernen) – ein in mehreren Kapiteln vorkommender Ort behält ALLE seine Kapitel.
 - figuren_namen: Figuren-Namenslisten der zusammengeführten Orte vereinen (gleicher Name nur einmal); Klarnamen exakt wie in der bekannten Figurenliste.
 - beschreibung/stimmung: bei Merge die Informationen zusammenführen und die präziseste/reichste Formulierung wählen.

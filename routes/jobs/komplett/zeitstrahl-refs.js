@@ -1,21 +1,20 @@
 'use strict';
-// P6 (Zeitstrahl): Vorgruppierung der Figuren-Lebensereignisse und Rückführung
-// ihrer Kapitel-/Abschnitts-IDs. Reine Funktionen — Test:
-// tests/unit/komplett-zeitstrahl-refs.test.mjs.
+// P6 (Zeitstrahl): Vorgruppierung der Figuren-Lebensereignisse und Zusammenführung
+// der Gruppen, die das Modell nennt. Reine Funktionen — Test:
+// tests/unit/komplett-zeitstrahl-gruppen.test.mjs.
 //
 // Warum IDs neben den Namen: `figure_events` trägt `chapter_id`/`page_id`. Liefe
 // der Anker nur über den Namen (Name → chNameToId), verlöre jedes Ereignis in
 // einem gleichnamigen Kapitel («Einleitung» in Teil I und II) seinen Bezug —
 // chapterNameMap lässt einen Namen, den zwei Kapitel tragen, bewusst weg.
-// Die IDs reisen NICHT in den Konsolidierungs-Prompt (der bleibt unverändert),
-// sondern in einer WeakMap neben den Gruppen.
+// Die IDs reisen NICHT in den Konsolidierungs-Prompt, sondern in einer WeakMap
+// neben den Gruppen.
 
 /**
  * Gruppiert Zeilen aus listFigureEventsForTimeline nach `groupKey`
  * (cards/ereignisse/model.js#eventGroupKey). Liefert `{ events, refs }`:
  * `events` ist genau die Form, die der Prompt bekommt, `refs.get(ev)` die
- * Anker-IDs der Gruppe `{ chapter_ids, page_ids, chapters: Map name→Set(id),
- * pages: Map name→Set(id), figIds: Set }`.
+ * Anker-IDs der Gruppe `{ chapter_ids, page_ids }`.
  */
 function groupFigureEvents(rows, groupKey) {
   const byKey = new Map();
@@ -43,7 +42,7 @@ function groupFigureEvents(rows, groupKey) {
         figuren: [],
       };
       byKey.set(key, ev);
-      refs.set(ev, { chapter_ids: [], page_ids: [], chapters: new Map(), pages: new Map(), figIds: new Set() });
+      refs.set(ev, { chapter_ids: [], page_ids: [] });
     }
     const r = refs.get(ev);
     // Sicheres Datum gewinnt: ist eine der zusammengeführten Figuren-Zeilen
@@ -51,21 +50,12 @@ function groupFigureEvents(rows, groupKey) {
     if (!row.datum_unsicher) ev.datum_unsicher = false;
     if (!ev.figuren.some(f => f.id === row.fig_id))
       ev.figuren.push({ id: row.fig_id, name: row.fig_name, typ: row.fig_typ || 'andere' });
-    r.figIds.add(row.fig_id);
     if (row.kapitel && !ev.kapitel.includes(row.kapitel)) ev.kapitel.push(row.kapitel);
     if (row.seite   && !ev.seiten.includes(row.seite))   ev.seiten.push(row.seite);
-    _addId(r.chapter_ids, r.chapters, row.kapitel, row.chapter_id);
-    _addId(r.page_ids, r.pages, row.seite, row.page_id);
+    if (row.chapter_id != null && !r.chapter_ids.includes(row.chapter_id)) r.chapter_ids.push(row.chapter_id);
+    if (row.page_id != null && !r.page_ids.includes(row.page_id)) r.page_ids.push(row.page_id);
   }
   return { events: [...byKey.values()], refs };
-}
-
-function _addId(list, byName, name, id) {
-  if (id == null) return;
-  if (!list.includes(id)) list.push(id);
-  if (!name) return;
-  if (!byName.has(name)) byName.set(name, new Set());
-  byName.get(name).add(id);
 }
 
 /** Vorgruppierte Events direkt speicherfertig: jedes trägt seine Anker-IDs. */
@@ -76,44 +66,49 @@ function withRefIds(events, refs) {
   });
 }
 
+const DATUM_FELDER = ['datum', 'datum_label', 'datum_year', 'datum_month', 'datum_day',
+  'datum_ende_year', 'datum_ende_month', 'datum_ende_day', 'story_tag', 'datum_unsicher'];
+
+// Welches Datum einer Gruppe gilt: belegtes Jahr vor abgeleitetem, dann das genauere.
+const _datumRang = (ev) => {
+  if (ev.datum_year != null) return 8 + (ev.datum_unsicher ? 0 : 4) + (ev.datum_month != null ? 2 : 0) + (ev.datum_day != null ? 1 : 0);
+  return ev.story_tag != null ? 2 : (ev.datum_label || ev.datum ? 1 : 0);
+};
+
 /**
- * Rückabgleich nach der KI-Konsolidierung: die Antwort nennt Kapitel/Abschnitte
- * nur beim Namen. Je Name wird die ID aus den Vorgruppen genommen, wenn sie
- * eindeutig ist — zuerst aus der Gruppe mit demselben Vergleichsschlüssel, dann
- * aus den Gruppen derselben Figuren, zuletzt buchweit. Bleibt ein Name mehrdeutig,
- * bekommt das Ereignis für ihn keine ID (die Namensauflösung im Save versucht es
- * dann noch; ein geratenes Kapitel wäre still falsch).
+ * Führt die vom Modell genannten Gruppen zusammen. Das Modell nennt nur Nummern und die
+ * gemeinsame Formulierung; Datum, Art, Figuren, Kapitel und Abschnitte kommen aus den
+ * Ereignissen. Unbekannte und doppelt vergebene Nummern zählen nicht, eine Gruppe mit
+ * weniger als zwei gültigen entfällt: kein Ereignis geht verloren.
+ * @param {Array} events   Vorgruppen in der Reihenfolge des Prompts (Nummer = Index + 1)
+ * @param {Array<{ nummern, ereignis, bedeutung }>} gruppen
+ * @returns {Array} speicherfertige Ereignisse, Reihenfolge wie `events`
  */
-function attachRefIds(kiEvents, groups, groupKey, structured) {
-  const { events, refs } = groups;
-  const byKey = new Map(events.map(ev => [groupKey(ev), refs.get(ev)]));
-  const all = events.map(ev => refs.get(ev));
-  const figIdOf = (f) => (f && typeof f === 'object' ? f.id : null);
-  const pick = (name, candidates, field) => {
-    for (const set of candidates) {
-      const ids = new Set();
-      for (const r of set) for (const id of (r[field].get(name) || [])) ids.add(id);
-      if (ids.size === 1) return [...ids][0];
-      if (ids.size > 1) return null;
-    }
-    return null;
-  };
-  return (kiEvents || []).map(ev => {
-    const same = byKey.get(groupKey({ ...ev, ...(structured ? structured(ev) : {}) }));
-    const figIds = new Set((Array.isArray(ev.figuren) ? ev.figuren : []).map(figIdOf).filter(Boolean));
-    const byFig = figIds.size ? all.filter(r => [...figIds].some(id => r.figIds.has(id))) : [];
-    const tiers = [same ? [same] : [], byFig, all].filter(t => t.length);
-    const resolve = (names, field) => {
-      const out = [];
-      for (const n of (Array.isArray(names) ? names : [])) {
-        if (typeof n !== 'string' || !n) continue;
-        const id = pick(n, tiers, field);
-        if (id != null && !out.includes(id)) out.push(id);
-      }
-      return out;
-    };
-    return { ...ev, chapter_ids: resolve(ev.kapitel, 'chapters'), page_ids: resolve(ev.seiten, 'pages') };
-  });
+function mergeGroups(events, refs, gruppen) {
+  const vergeben = new Set(), merged = new Map();
+  for (const g of gruppen || []) {
+    const idx = [...new Set((Array.isArray(g?.nummern) ? g.nummern : []).map(n => Number(n) - 1))]
+      .filter(i => events[i] && !vergeben.has(i)).sort((a, b) => a - b);
+    if (idx.length < 2) continue;
+    for (const i of idx) vergeben.add(i);
+    merged.set(idx[0], _mergeEvents(withRefIds(idx.map(i => events[i]), refs), g));
+  }
+  return withRefIds(events, refs).flatMap((ev, i) => (merged.has(i) ? [merged.get(i)] : vergeben.has(i) ? [] : [ev]));
 }
 
-module.exports = { groupFigureEvents, withRefIds, attachRefIds };
+function _mergeEvents(members, { ereignis, bedeutung }) {
+  const best = members.reduce((a, b) => (_datumRang(b) > _datumRang(a) ? b : a));
+  const art = members.find(m => m.subtyp !== 'sonstiges') || best;
+  const alle = (field) => [...new Set(members.flatMap(m => m[field] || []))];
+  const text = (v) => (typeof v === 'string' ? v.trim() : '');
+  return {
+    ...Object.fromEntries(DATUM_FELDER.map(f => [f, best[f]])),
+    typ: art.typ, subtyp: art.subtyp,
+    ereignis: text(ereignis) || best.ereignis,
+    bedeutung: text(bedeutung) || members.find(m => m.bedeutung)?.bedeutung || '',
+    kapitel: alle('kapitel'), seiten: alle('seiten'), chapter_ids: alle('chapter_ids'), page_ids: alle('page_ids'),
+    figuren: [...new Map(members.flatMap(m => m.figuren).map(f => [f.id, f])).values()],
+  };
+}
+
+module.exports = { groupFigureEvents, withRefIds, mergeGroups };

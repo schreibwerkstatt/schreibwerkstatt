@@ -140,7 +140,10 @@
 /* === Figuren: kollabierbare Legende ===
    Den Abstand nach oben traegt die Reiterreihe; nach unten faellt er kleiner
    aus, weil die Legende zum Graphen gehoert, den sie erklaert. */
-.figur-legend-wrap { margin-bottom: var(--space-md); }
+/* Die Klickflaeche des Klapp-Kopfs ragt oben ueber den Text: als erstes Element
+   unter den Reitern zieht der Block sie ab, der Text beginnt sonst tiefer als in
+   den anderen Reitern (gleich: .figuren-relcheck). */
+.figur-legend-wrap { margin: calc(-1 * var(--space-xs)) 0 var(--space-md); }
 .figur-legend-body {
   margin-top: var(--space-md);
 }

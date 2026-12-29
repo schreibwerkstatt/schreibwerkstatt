@@ -53,6 +53,13 @@ function fakeApp() {
 
 const rowsOf = (m) => Object.fromEntries(m.rows.map(r => [r.label, r.value]));
 
+test('erste Erwähnung: Name des verknüpften Abschnitts vor dem Wortlaut der Analyse', () => {
+  const app = fakeApp();
+  const erste = (extra) => rowsOf(buildEntityPreview('figur', { ...app.figurenById.get('fig_1'), erste_erwaehnung: 'Ankunft', ...extra }, app))['entityRef.preview.firstMention'];
+  assert.equal(erste({ erste_erwaehnung_page_id: 2 }), 'Hotel');
+  assert.equal(erste({}), 'Ankunft');
+});
+
 test('Figur: voller Name, Typ/Beruf als Meta, Beschreibung, Eigenschaften gekürzt', () => {
   const app = fakeApp();
   const m = buildEntityPreview('figur', app.figurenById.get('fig_1'), app);

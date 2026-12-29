@@ -1,29 +1,52 @@
 'use strict';
-// In welchen Abschnitten ein Katalog-Eintrag beim Namen genannt wird: Figuren
-// (page_figure_mentions, geschrieben von lib/figure-mentions.js), Schauplätze und
-// Songs (lib/catalog-mentions.js). Reine Ableitung aus dem Text, je Katalog eines Users.
+// In welchen Abschnitten ein Katalog-Eintrag vorkommt, je Katalog eines Users:
+// - beim Namen genannt: Figuren (page_figure_mentions, geschrieben von
+//   lib/figure-mentions.js), Schauplätze und Songs (lib/catalog-mentions.js), reine
+//   Ableitung aus dem Text;
+// - belegt durch eine Szene oder ein Ereignis, auch wenn der Text ihn nur umschreibt
+//   («die Frau hinter dem Tresen»).
 
 const { db } = require('./connection');
 require('./migrations');
 const { parseJsonArray } = require('../lib/json-col');
 
+// `belege`: [Herkunft, Abschnitts-Spalte], verbunden mit dem Eintrag `e`.
 const KINDS = {
-  figure: { table: 'page_figure_mentions', col: 'figure_id', entities: 'figures', key: 'fig_id' },
-  location: { table: 'page_location_mentions', col: 'location_id', entities: 'locations', key: 'loc_id' },
-  song: { table: 'page_song_mentions', col: 'song_id', entities: 'songs', key: 'song_uid' },
+  figure: { table: 'page_figure_mentions', col: 'figure_id', entities: 'figures', key: 'fig_id', belege: [
+    ['JOIN scene_figures sf ON sf.figure_id = e.id JOIN figure_scenes s ON s.id = sf.scene_id AND s.stale = 0', 's.page_id'],
+    ['JOIN figure_events ev ON ev.figure_id = e.id', 'ev.page_id'],
+  ] },
+  location: { table: 'page_location_mentions', col: 'location_id', entities: 'locations', key: 'loc_id', belege: [
+    ['JOIN scene_locations sl ON sl.location_id = e.id JOIN figure_scenes s ON s.id = sl.scene_id AND s.stale = 0', 's.page_id'],
+  ] },
+  song: { table: 'page_song_mentions', col: 'song_id', entities: 'songs', key: 'song_uid', belege: [] },
 };
 
-const _read = Object.fromEntries(Object.entries(KINDS).map(([kind, k]) => [kind, db.prepare(`
-  SELECT e.${k.key} AS id, m.page_id, m.count FROM ${k.table} m
-    JOIN ${k.entities} e ON e.id = m.${k.col}
-    JOIN pages p ON p.page_id = m.page_id AND p.book_id = e.book_id
-   WHERE e.book_id = ? AND e.user_email IS ?
-   ORDER BY m.page_id`)]));
+/** SELECT eid, page_id, n: die Abschnitte der Einträge eines Buchs (Parameter @book). `n`
+ *  zählt die wörtlichen Nennungen, ein Beleg trägt 0. `where` grenzt die Einträge `e` ein. */
+function occurrencesSql(kind, { where = '1', belege = [] } = {}) {
+  const k = KINDS[kind];
+  const arm = ([join, page], n) => `SELECT e.id AS eid, ${page} AS page_id, ${n} AS n
+      FROM ${k.entities} e ${join} WHERE e.book_id = @book AND ${where} AND ${page} IS NOT NULL`;
+  return [
+    arm([`JOIN ${k.table} m ON m.${k.col} = e.id`, 'm.page_id'], 'm.count'),
+    ...[...k.belege, ...belege].map(b => arm(b, 0)),
+  ].join('\n    UNION ALL ');
+}
 
-/** Map(öffentliche Kennung fig_id/loc_id/song_uid → [{ page_id, count }]). Die Leseordnung stellt die Karte her. */
+const _read = Object.fromEntries(Object.entries(KINDS).map(([kind, k]) => [kind, db.prepare(`
+  SELECT x.${k.key} AS id, o.page_id, SUM(o.n) AS count
+    FROM (${occurrencesSql(kind, { where: 'e.user_email IS @user', belege: [['', 'e.erste_erwaehnung_page_id']] })}) o
+    JOIN ${k.entities} x ON x.id = o.eid
+    JOIN pages p ON p.page_id = o.page_id AND p.book_id = @book
+   GROUP BY o.eid, o.page_id
+   ORDER BY o.page_id`)]));
+
+/** Map(öffentliche Kennung fig_id/loc_id/song_uid → [{ page_id, count }]); `count` 0: der
+ *  Name fällt dort nicht. Die Leseordnung stellt die Karte her. */
 function listMentionPages(kind, bookId, userEmail) {
   const out = new Map();
-  for (const r of _read[kind].all(bookId, userEmail || null)) {
+  for (const r of _read[kind].all({ book: bookId, user: userEmail || null })) {
     if (!out.has(r.id)) out.set(r.id, []);
     out.get(r.id).push({ page_id: r.page_id, count: r.count });
   }
@@ -71,4 +94,4 @@ const replacePageMentions = db.transaction((pageId, mentions) => {
   }
 });
 
-module.exports = { listMentionPages, listSongsWithMentions, listMentionEntities, replacePageMentions };
+module.exports = { occurrencesSql, listMentionPages, listSongsWithMentions, listMentionEntities, replacePageMentions };

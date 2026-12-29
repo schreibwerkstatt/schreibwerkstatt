@@ -230,13 +230,20 @@ function gapSzeneKey(s) {
   return `${s.titel || ''} (${s.kapitel || ''}${s.seite ? ` › ${s.seite}` : ''})`;
 }
 
+/** Zeile einer erfassten Szene in der Gap-Liste: Schlüssel plus Kommentar — er nennt die
+ *  Episoden, die sie schon umfasst. Nur Anzeige; Dedup läuft über gapSzeneKey. */
+function gapSzeneAnzeige(s) {
+  const kommentar = String(s.kommentar || '').replace(/\s+/g, ' ').trim();
+  return kommentar ? `${gapSzeneKey(s)} – ${kommentar}` : gapSzeneKey(s);
+}
+
 /** Log-Text zu den placeGapSzenen-stats: welche Regel wie oft gegriffen hat. */
 function gapPlacementText(stats) {
   return `${stats.anker || 0} per Anker, ${stats.abschnitt || 0} per Abschnitt, ${stats.ende || 0} ans Kapitelende`;
 }
 
 module.exports = {
-  gapSzeneKey, gapPlacementText, resolveOrtTeilVon,
+  gapSzeneKey, gapSzeneAnzeige, gapPlacementText, resolveOrtTeilVon,
   answerOrtRefMap, knownOrtRefs, resolveSzenenOrtRefs, anchorGapSzenen, placeGapSzenen,
   buildPageOrder, pageOrderFromGroups, KNOWN_PREFIX,
 };

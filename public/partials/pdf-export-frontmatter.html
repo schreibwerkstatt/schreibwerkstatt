@@ -39,7 +39,7 @@
           </div>
         </div>
 
-        <p class="card-form-section-divider" x-text="$app.t('pdfExport.frontmatter.group.toc')"></p>
+        <p class="card-form-section-divider" :class="{ 'export-tab-first': uiMode !== 'expert' }" x-text="$app.t('pdfExport.frontmatter.group.toc')"></p>
         <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.toc.enabled') })"
              x-modelable="value" x-model="activeProfile.config.toc.enabled"></div>
         <template x-if="activeProfile.config.toc.enabled">

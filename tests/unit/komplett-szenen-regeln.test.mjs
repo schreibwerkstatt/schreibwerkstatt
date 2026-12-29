@@ -93,6 +93,7 @@ test('Szenen-Nachsuche: die Bestandsliste ist nur zum Zuordnen da, nicht zum ern
     assert.match(p, /1\. Zuerst die fehlenden Szenen, die in KEINER der beiden Listen stehen[\s\S]*2\. Danach die fehlenden Szenen aus <szenen_bestand>/, 'sonst sucht das Modell nur Bekanntes');
   }
   for (const p of alle({})) assert.ok(!/szenen_bestand/.test(p), 'ohne Bestand kein Block');
+  for (const p of alle({})) assert.match(p, /Hinter «–» steht[^.]*was die erfasste Szene schon umfasst[^.]*\. [^.]*keine fehlende Szene/, 'Episode einer erfassten Szene');
 });
 
 test('lokale Modelle: Szenen ohne Bestandsliste und ohne Feld katalog_id', () => {
@@ -104,4 +105,14 @@ test('lokale Modelle: Szenen ohne Bestandsliste und ohne Feld katalog_id', () =>
   }
   for (const key of Object.values(VOLLLAUF)) assert.ok(!/szenen_bestand/.test(text(key)));
   prompts.configurePrompts(cfg, 'claude');
+});
+
+test('Katalog-Anker: bekannte Schauplätze behalten ihren Katalognamen, Figuren den Namen aus dem Text', () => {
+  // Prod 29.12.2026: 38 von 68 Orten verloren im Folgelauf ihren Ortsbezug («Hotel in Berlin» → «Hotel»).
+  const p = prompts.buildExtraktionOrtePassPrompt('Gesamtbuch', 'B', 2, null, 'Schauplätze:\nO7: Hotel in Berlin, gebaeude');
+  const abgleich = p.slice(p.indexOf('Katalog-Abgleich:'));
+  assert.match(abgleich, /bekannten Schauplätzen: den Namen aus <katalog> unverändert/);
+  assert.match(abgleich, /auch wenn «teil_von» den umgebenden Ort schon nennt/);
+  assert.match(abgleich, /«auch: …»/);
+  assert.match(abgleich, /bei Figuren[^.]*wie er im Text steht/);
 });

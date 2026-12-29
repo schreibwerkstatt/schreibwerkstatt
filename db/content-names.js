@@ -12,7 +12,7 @@ const { db } = require('./connection');
 // «Aktive Figur» (stale = 0) — SSoT für jeden Lesepfad, der Figuren-Daten in einen
 // KI-Kontext reicht: Ereignisse einer ausgemusterten Figur fallen mit ihr.
 const { activeFigureSql } = require('./figures/active');
-const { chapterNameMap } = require('./write-helpers');
+const { chapterNameMap, chapterIdByName } = require('./write-helpers');
 const { inClause } = require('../lib/validate');
 
 
@@ -117,14 +117,14 @@ function listSongChaptersWithNames(songIds) {
 /** Löst eine «erste Erwähnung» (laut Extraktions-Schema Kapitel- ODER Abschnittsname)
  *  gegen die heutigen Kapitelnamen des Buchs auf: liefert eine Funktion name → chapter_id
  *  oder null. Nur eindeutige Namen (chapterNameMap); die Kapitel werden erst beim ersten
- *  Aufruf gelesen. Geteilt von Songs und Orten, deren Lesepfad ohne Abschnitts-Treffer
- *  einen Kapitel-Verweis statt Rohtext liefert. */
+ *  Aufruf gelesen. Geteilt von Figuren, Songs und Orten, deren Lesepfad ohne belegten
+ *  Abschnitt einen Kapitel-Verweis statt Rohtext liefert. */
 function firstMentionChapterResolver(bookId) {
   let map = null;
   return (name) => {
     if (!name) return null;
     map ??= chapterIdsByName(bookId);
-    return Object.hasOwn(map, name) ? map[name] : null;
+    return chapterIdByName(map, name);
   };
 }
 

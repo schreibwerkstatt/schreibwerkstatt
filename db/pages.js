@@ -53,26 +53,6 @@ function migrateFromJson() {
 }
 migrateFromJson();
 
-// Heilt nur noch locations.erste_erwaehnung_page_id (Freitext-Snapshot → page_id).
-// Snapshot-Spalten (chapter_name/kapitel/seite) wurden entfernt — Display-Werte
-// werden zur Lese-Zeit aus chapters/pages JOIN'd.
-//
-// `bookId` (optional, Number): scoped das UPDATE auf das angegebene Buch.
-function reconcilePageIds(bookId = null) {
-  db.prepare(`
-    UPDATE locations
-    SET erste_erwaehnung_page_id = (
-      SELECT p.page_id FROM pages p
-      WHERE p.book_id = locations.book_id
-        AND p.page_name = locations.erste_erwaehnung
-      LIMIT 1
-    )
-    WHERE erste_erwaehnung IS NOT NULL
-      ${bookId != null ? `AND locations.book_id = ${Number(bookId)}` : ''}
-  `).run();
-}
-
 module.exports = {
   migrateFromJson,
-  reconcilePageIds,
 };

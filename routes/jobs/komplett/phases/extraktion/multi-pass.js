@@ -15,7 +15,7 @@ const { getContextConfigFor, providerClass } = require('../../../../../lib/ai');
 const { PHASE_END } = require('../../../../../lib/komplett-scope');
 const {
   answerOrtRefMap, knownOrtRefs, resolveSzenenOrtRefs, anchorGapSzenen, placeGapSzenen, pageOrderFromGroups,
-  gapSzeneKey, gapPlacementText, resolveOrtTeilVon,
+  gapSzeneKey, gapSzeneAnzeige, gapPlacementText, resolveOrtTeilVon,
 } = require('../../szenen-ort-refs');
 
 /**
@@ -95,10 +95,10 @@ function _concatExtractResults(a, b) {
 // sie würde als «Kapitel ohne Figuren/Orte/Szenen» gecacht. Wie eine Truncation ein
 // nicht-fataler Chunk-Ausfall (kein Cache, Teilfehler-Warnung).
 const CHUNK_REQUIRED = ['figuren', 'orte', 'szenen'];
-// Nicht-fatale Chunk-Ausfälle: abgeschnitten, Pflichtfeld fehlt, vom Modell abgelehnt, leer,
-// nichts extrahiert trotz nennenswertem Text (./min-content.js).
+// Nicht-fatale Chunk-Ausfälle: abgeschnitten, unlesbares JSON, Pflichtfeld fehlt, vom Modell
+// abgelehnt, leer, nichts extrahiert trotz nennenswertem Text (./min-content.js).
 // Sie bekommen den Halbierungs-Retry und fallen danach als Teilfehler, nicht als Job-Abbruch.
-const SOFT_CHUNK_ERRORS = new Set(['job.error.aiTruncated', 'job.error.extractFieldMissing', 'job.error.aiRefusal', 'job.error.aiEmpty', 'job.error.extractNearlyEmpty']);
+const SOFT_CHUNK_ERRORS = new Set(['job.error.aiTruncated', 'job.error.parseFailed', 'job.error.extractFieldMissing', 'job.error.aiRefusal', 'job.error.aiEmpty', 'job.error.extractNearlyEmpty']);
 function assertChunkFields(res, label) {
   const missing = CHUNK_REQUIRED.filter(k => !Array.isArray(res?.[k]));
   if (missing.length) throw i18nError('job.error.extractFieldMissing', { label: `${label} (${missing.join(', ')})` });
@@ -129,7 +129,7 @@ async function runMultiPassCompletenessGaps(ctx, { chunkTexts, chapters, concurr
     { name: 'figuren', arr: chapters.chapterFiguren, field: 'figuren', keyOf: (f) => f.name,   isValid: (f) => f && f.name },
     { name: 'orte',    arr: chapters.chapterOrte,    field: 'orte',    keyOf: (o) => o.name,   isValid: (o) => o && o.name },
     { name: 'fakten',  arr: chapters.chapterFakten,  field: 'fakten',  keyOf: faktKey,          isValid: (f) => f && f.fakt },
-    { name: 'szenen',  arr: chapters.chapterSzenen,  field: 'szenen',  keyOf: szeneKey,         isValid: (s) => s && s.titel },
+    { name: 'szenen',  arr: chapters.chapterSzenen,  field: 'szenen',  keyOf: szeneKey, displayOf: gapSzeneAnzeige, isValid: (s) => s && s.titel },
   ];
   // Global-Known (über alle Chunks) als Anzeige-Liste + Normalisierungs-Set pro Strom.
   // knownObj hält zur Anzeige-Liste die Objekte (Szenen: Anker für `nach`).
@@ -161,6 +161,9 @@ async function runMultiPassCompletenessGaps(ctx, { chunkTexts, chapters, concurr
     // Chunk-lokale Akkumulatoren, gesät mit dem globalen Known-Katalog.
     const seen = {}, disp = {}, fresh = {};
     for (const s of STREAMS) { seen[s.name] = new Set(knownSet[s.name]); disp[s.name] = knownDisp[s.name].slice(); fresh[s.name] = []; }
+    // Kommentare nur zu den Szenen dieses Chunks: nur sie kann er doppelt melden.
+    const eigene = new Set(chapters.chapterSzenen?.[chunkIdx]?.szenen || []);
+    disp.szenen = knownObj.szenen.map(s => (eigene.has(s) ? gapSzeneAnzeige : szeneKey)(s));
     // Die Szenen-Liste im Prompt als Objekte, für `nach` → Anker (anchorGapSzenen).
     const shownSzenen = knownObj.szenen.slice();
     // Gleicher Präfix wie der Basis-Call dieses Chunks → Kapiteltext per cache_read.
@@ -190,7 +193,7 @@ async function runMultiPassCompletenessGaps(ctx, { chunkTexts, chapters, concurr
           if (!s.isValid(it)) continue;
           const k = _normalizeName(s.keyOf(it));
           if (!k || seen[s.name].has(k)) continue;
-          seen[s.name].add(k); disp[s.name].push(s.keyOf(it)); fresh[s.name].push(it); anyNew++;
+          seen[s.name].add(k); disp[s.name].push((s.displayOf || s.keyOf)(it)); fresh[s.name].push(it); anyNew++;
           if (s.name === 'szenen') roundSzenen.push(it);
         }
       }
@@ -442,8 +445,8 @@ async function extractMultiPass(ctx, { chunks, chunkOrder, claudeExtractCap, cal
     // Daten lieferte: das lokale Modell dreht bei dichten Kapiteln in Wiederholungs-
     // schleifen (kein Cap fixt das — repeat_penalty mildert es). Betroffene
     // (Teil-)Chunks tragen dann nichts bei; wiederkehrende Figuren/Orte werden über
-    // die übrigen Chunks meist trotzdem erfasst. Andere Fehlerarten (Provider down,
-    // Parse-Fehler) ODER ein Totalausfall (0 OK) bleiben hart — dann hat Phase 1
+    // die übrigen Chunks meist trotzdem erfasst. Andere Fehlerarten (Provider down)
+    // ODER ein Totalausfall (0 OK) bleiben hart — dann hat Phase 1
     // keine verlässliche Basis und der Job bricht ehrlich ab, statt ein leeres
     // Ergebnis als „fertig" auszugeben.
     if (onlyTruncation && someSucceeded) {

@@ -42,6 +42,8 @@ function makeCtx() {
   // Nav-State lebt in Alpine.store('nav') (kein Root-Proxy mehr): nav-Objekt
   // unter $store.nav + Aliasse fuer direkte c.selectedBookId/tree-Zugriffe.
   const nav = { selectedBookId: 42, books: [], pages: [], tree: [] };
+  // Buch-Guard (cards/book-guard.js) liest Alpine.store('nav').
+  globalThis.window.Alpine = { store: (name) => (name === 'nav' ? nav : undefined) };
   // figurenLoading/Progress/Status leben in Alpine.store('catalogUi'); Aliasse
   // halten die bestehenden c.figurenLoading-Zugriffe am Leben.
   const catalogUi = { figurenLoading: false, figurenProgress: 0, figurenStatus: '' };
@@ -272,3 +274,35 @@ test('checkPendingJobs: Kapitel-Review nicht running → lsKey geräumt, kein Ev
   assert.equal(ev, undefined);
   assert.equal(localStorage.getItem('lektorat_chapter_review_job_42_33'), null);
 });
+
+// ── Buchwechsel, während die Wiederaufnahme noch fragt ───────────────────────
+// Jede Antwort gehört dem Buch, für das gefragt wurde: das inzwischen gewählte bekäme
+// sonst Fortschritt, Karte und Poller eines fremden Laufs.
+for (const [name, url, vorbereiten, spur] of [
+  ['Komplettanalyse', '/jobs/active?type=komplett-analyse&book_id=42', () => {}, (c, p) => [c.$store.jobs.alleAktualisierenLoading, c.showKomplettStatus, p.komplett]],
+  ['Buchbewertung', '/jobs/j1', () => lsStore.set('lektorat_review_job_42', 'j1'), (c) => [c.showBookReviewCard, false, events.length]],
+  ['Kapitelbewertung', '/jobs/j1', (c) => { c.tree = [{ type: 'chapter', id: 11 }]; lsStore.set('lektorat_chapter_review_job_42_11', 'j1'); },
+    (c) => [c.showKapitelReviewCard, false, events.length]],
+  ['Buch-Lektorat', '/jobs/j1', () => lsStore.set('lektorat_batchcheck_job_42', 'j1'), (c, p) => [c.batchLoading, false, p.batch]],
+  ['Quellen-Erkennung', '/jobs/j1', () => lsStore.set('lektorat_source_detect_job_42', 'j1'), (c) => [!!c.showSourcesCard, false, events.length]],
+]) {
+  test(`checkPendingJobs: Buchwechsel während der Abfrage → nichts vom alten Buch (${name})`, async () => {
+    for (const wechsel of [false, true]) {
+      reset();
+      const c = makeCtx(), polls = { komplett: 0, batch: 0 };
+      c._startKomplettPoll = () => { polls.komplett++; };
+      c.startBatchPoll = () => { polls.batch++; };
+      vorbereiten(c);
+      const orig = globalThis.fetch;
+      globalThis.fetch = async (u) => {
+        if (String(u) !== url) return { ok: false, status: 404, json: async () => ({}) };
+        if (wechsel) c.selectedBookId = 7;
+        return { ok: true, status: 200, json: async () => ({ jobId: 'j1', id: 'j1', status: 'running', progress: 20 }) };
+      };
+      try { await c.checkPendingJobs(42); } finally { globalThis.fetch = orig; }
+      const [an, panel, spuren] = spur(c, polls);
+      assert.equal(an, !wechsel, wechsel ? 'fremder Lauf im neuen Buch' : 'Gegenprobe: ohne Wechsel wird aufgenommen');
+      if (wechsel) assert.deepEqual([panel, spuren], [false, 0]);
+    }
+  });
+}

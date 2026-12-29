@@ -1,0 +1,66 @@
+{
+  "version": "7.6.9",
+  "date": "2026-12-29",
+  "entries": [
+    {
+      "kind": "verbessert",
+      "de": "Figuren, Schauplätze und Songs: «Erste Erwähnung» führt jetzt meist direkt zum Abschnitt statt nur zum Kapitel. Kommt der Eintrag dort nicht vor, öffnet der Verweis das Kapitel.",
+      "en": "Characters, locations and songs: “First mention” now usually takes you straight to the section instead of only naming the chapter. If the entry does not appear there, the link opens the chapter."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Figuren und Schauplätze: «Kommt vor in» nennt auch Abschnitte, in denen der Text sie nur umschreibt, sofern eine Szene oder ein Ereignis dazu gehört.",
+      "en": "Characters and locations: “Appears in” also lists sections where the text only paraphrases them, as long as a scene or an event belongs to them."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buchorganizer: Verschiebst du einen Abschnitt in ein anderes Kapitel, ziehen seine Szenen, Ereignisse und Welt-Fakten sofort mit. Eine neue Analyse brauchst du dafür nicht.",
+      "en": "Book organizer: when you move a section to another chapter, its scenes, events and world facts move along right away. You do not need a new analysis for that."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Kontinuität: Das Nachprüfen mehrerer Befunde ist günstiger, weil Befunde zu denselben Abschnitten gemeinsam geprüft werden. Jeder bekommt weiterhin sein eigenes Urteil.",
+      "en": "Continuity: re-checking several findings costs less because findings about the same sections are checked together. Each one still gets its own verdict."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Komplettanalyse: Der Zeitstrahl ist deutlich schneller fertig und kostet weniger. Doppelte Ereignisse werden weiterhin zusammengefasst, alle anderen bleiben unverändert stehen.",
+      "en": "Full analysis: the timeline is ready much faster and costs less. Duplicate events are still merged, and all others stay exactly as they are."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Schauplätze: Namen bleiben nach einer neuen Komplettanalyse eindeutig, also «Hotel in Berlin» statt nur «Hotel».",
+      "en": "Locations: names stay unambiguous after a new full analysis, so “Hotel in Berlin” rather than just “Hotel”."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Komplettanalyse: Ist die Antwort der KI zu einem Textteil unlesbar, läuft die Analyse mit den übrigen weiter. Ausserdem meldet sie seltener Szenen, die schon erfasst sind.",
+      "en": "Full analysis: if the AI’s answer for one part of the text is unreadable, the analysis carries on with the rest. It also reports scenes that are already recorded less often."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Schnellsuche (Cmd/Strg+K): Das Fenster behält beim Tippen seine Grösse, und Treffer springen nicht mehr. Ein markierter Eintrag bleibt markiert, wenn weitere Treffer dazukommen.",
+      "en": "Quick search (Cmd/Ctrl+K): the window keeps its size while you type, and results no longer jump. A highlighted entry stays highlighted when more results arrive."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Karten mit Reitern: Der Inhalt beginnt in jedem Reiter auf gleicher Höhe. Beim Wechseln springt er nicht mehr.",
+      "en": "Cards with tabs: the content starts at the same height in every tab, so it no longer jumps when you switch."
+    },
+    {
+      "kind": "behoben",
+      "de": "Komplettanalyse, «Nur Änderungen»: Bei geänderten Szenen, Ereignissen und Beziehungen gingen manchmal Beteiligte, Datum oder Orte verloren. Sie bleiben jetzt erhalten.",
+      "en": "Full analysis, “Changes only”: changed scenes, events and relationships sometimes lost their characters, date or locations. These are now kept."
+    },
+    {
+      "kind": "behoben",
+      "de": "Buchwechsel während einer Analyse: Fortschritt und Meldungen des einen Buchs erschienen manchmal beim anderen.",
+      "en": "Switching books during an analysis: progress and messages from one book sometimes appeared in the other."
+    },
+    {
+      "kind": "behoben",
+      "de": "Wechselst du zweimal kurz hintereinander das Buch, etwa mit «Zurück» im Browser, und öffnest dabei schon eine Karte, bleibt sie offen. Bisher konnte sie wieder zugehen, und du landetest auf der Übersicht.",
+      "en": "If you switch books twice in quick succession, for example with your browser's Back button, and open a card meanwhile, it now stays open. Before, it could close again and leave you on the overview."
+    }
+  ]
+}
