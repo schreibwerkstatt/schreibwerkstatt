@@ -114,13 +114,13 @@
                      Text belegt ist — ein noch nicht freigegebenes Zitat, das
                      nirgends steht, ist kein Problem. -->
                 <span class="sources-container" x-show="s.csl_type === 'interview' && s.oton_role" x-text="s.oton_role"></span>
-                <span class="badge-warn sources-archived-badge"
+                <span class="badge badge-warn sources-archived-badge"
                       x-show="otonBlocking(s) && s.cite_count > 0" x-cloak
                       x-text="$app.t('sources.oton.blocked.' + (s.oton_auth || 'ausstehend'))"></span>
-                <span class="badge-ok sources-archived-badge"
+                <span class="badge badge-ok sources-archived-badge"
                       x-show="s.csl_type === 'interview' && s.oton_auth === 'freigegeben'" x-cloak
                       x-text="$app.t('sources.otonAuth.freigegeben')"></span>
-                <span class="badge-warn sources-archived-badge" x-show="s.archived" x-cloak x-text="$app.t('sources.archived')"></span>
+                <span class="badge badge-warn sources-archived-badge" x-show="s.archived" x-cloak x-text="$app.t('sources.archived')"></span>
                 <span class="sources-tag-row" x-show="s.tags?.length" x-cloak>
                   <template x-for="t in s.tags" :key="t"><span class="tag sources-tag" x-text="t"></span></template>
                 </span>

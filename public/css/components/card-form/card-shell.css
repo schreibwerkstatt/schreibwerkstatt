@@ -191,7 +191,7 @@
 .editor-sync-conflict .icon,
 .editor-sync-view .icon { width: 0.9em; height: 0.9em; }
 .editor-sync-push-pct {
-  font-size: 0.85em;
+  font-size: var(--font-size-xs);
   font-variant-numeric: tabular-nums;
   margin-left: var(--space-2xs);
 }

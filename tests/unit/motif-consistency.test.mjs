@@ -144,6 +144,28 @@ test('Soll-Ist-Divergenz schweigt bei Ueberschneidung', () => {
   assert.deepEqual(computeMotifFindings({ motifs, relations: [], chapterOrder: [1, 2, 8] }), []);
 });
 
+// Beat-Verknüpfung: `beatPages` = Abschnitte der Beat-Fundstellen, `motifPages` = die des Motivs.
+const beatLink = (motifId, beatPages, motifPages) =>
+  ({ motif_id: motifId, beat_id: 50, titel: 'Trennung', beatPages, motifPages });
+
+test('beatOhneMotiv: Motiv steht im Text, aber in keinem Abschnitt des Beats', () => {
+  const motifs = [motif(1, 'Kontrolle', [1])];
+  const found = computeMotifFindings({ motifs, chapterOrder: [1], beatLinks: [beatLink(1, [10, 11], [20])] });
+  assert.deepEqual(codes(found), ['beatOhneMotiv']);
+  assert.equal(found[0].schwere, 'schwach', 'Hinweis, kein Urteil');
+  assert.equal(found[0].beat_id, 50);
+  assert.deepEqual(found[0].params, { beat: 'Trennung' });
+});
+
+test('beatOhneMotiv schweigt bei gemeinsamem Abschnitt, unverortetem Beat, Motiv ohne Fundstelle und ungescannt', () => {
+  const motifs = [motif(1, 'Kontrolle', [1])];
+  const run = (l, extra = {}) => computeMotifFindings({ motifs, chapterOrder: [1], beatLinks: [l], ...extra });
+  assert.deepEqual(run(beatLink(1, [10, 20], [20])), []);
+  assert.deepEqual(run(beatLink(1, [], [20])), [], 'Beat nicht verortet = ungeprüft');
+  assert.deepEqual(run(beatLink(1, [10], [])), [], 'Motiv nirgends gefunden = ungeprüft');
+  assert.deepEqual(run(beatLink(1, [10], [20]), { scanned: false }), []);
+});
+
 test('Abbruch im Bogen: alles im vorderen Drittel', () => {
   const chapterOrder = [1, 2, 3, 4, 5, 6, 7, 8, 9];
   const motifs = [motif(1, 'Wasser', [1, 2], { count: 5 }), motif(2, 'Feuer', [1, 2, 3, 4, 5, 6, 7, 8, 9])];
@@ -168,7 +190,7 @@ test('Befunde sind nach Schwere sortiert', () => {
 test('jeder Befund-Code hat Text + Hinweis in beiden Locales', () => {
   const CODES = [
     'geistNachbar', 'kontrastOhneBeruehrung', 'gleichlaufOhneDeckung',
-    'nabeOhneSubstanz', 'sollIstDivergenz', 'abbruchImBogen',
+    'nabeOhneSubstanz', 'sollIstDivergenz', 'abbruchImBogen', 'beatOhneMotiv',
   ];
   for (const c of CODES) {
     for (const [name, loc] of [['de', de], ['en', en]]) {

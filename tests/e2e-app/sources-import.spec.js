@@ -38,7 +38,7 @@ test('quellen: BibTeX-Datei importieren, Ergebnis + Fehlerzeile, Liste neu gelad
   await page.evaluate(async () => { await window.__app.toggleSourcesCard?.(); });
   await page.waitForFunction(() => document.querySelector('#sources-card')?.checkVisibility?.());
 
-  await page.locator('#sources-card .card-toolbar button', { hasText: 'Importieren' }).click();
+  await page.locator('#sources-card .card-toolbar').getByRole('button', { name: 'Importieren' }).click();
   const panel = page.locator('.sources-import');
   await expect(panel).toBeVisible();
 

@@ -109,6 +109,7 @@ function collectAnalysis(bookId, scopeEmail = null) {
     songChapters:          q('SELECT sc.* FROM song_chapters sc JOIN songs s ON s.id = sc.song_id WHERE s.book_id = ? AND s.user_email IS ?'),
     worldFacts:            q('SELECT * FROM world_facts WHERE book_id = ? AND user_email IS ?'),
     worldFactChapters:     q('SELECT wfc.* FROM world_fact_chapters wfc JOIN world_facts wf ON wf.id = wfc.fact_id WHERE wf.book_id = ? AND wf.user_email IS ?'),
+    worldFactPages:        q('SELECT wfp.* FROM world_fact_pages wfp JOIN world_facts wf ON wf.id = wfp.fact_id WHERE wf.book_id = ? AND wf.user_email IS ?'),
     storylines:            _all('SELECT * FROM storylines WHERE book_id = ?', bookId),
     zeitstrahlEvents:      q('SELECT * FROM zeitstrahl_events WHERE book_id = ? AND user_email IS ?'),
     zeitstrahlEventChapters: q('SELECT zec.* FROM zeitstrahl_event_chapters zec JOIN zeitstrahl_events ze ON ze.id = zec.event_id WHERE ze.book_id = ? AND ze.user_email IS ?'),
@@ -246,8 +247,8 @@ function restoreAnalysis(bookId, data, ctx) {
   const insFig = db.prepare(`INSERT INTO figures
     (book_id,fig_id,name,kurzname,typ,geburtstag,geschlecht,beruf,beschreibung,sort_order,meta,updated_at,user_email,
      sozialschicht,praesenz,rolle,motivation,konflikt,entwicklung,erste_erwaehnung,erste_erwaehnung_page_id,
-     schluesselzitate,wohnadresse,aeusseres,stimme,hintergrund,arc,manually_edited,ki_name,ist_erzaehler,weitere_namen)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+     schluesselzitate,wohnadresse,aeusseres,stimme,hintergrund,arc,manually_edited,ki_name,ist_erzaehler,weitere_namen,verstorben,todestag)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
   for (const r of arr('figures')) {
     const res = insFig.run(
       bookId, _uniqueKey(usedFig, r.fig_id), r.name, r.kurzname ?? null, r.typ ?? null, r.geburtstag ?? null,
@@ -257,6 +258,7 @@ function restoreAnalysis(bookId, data, ctx) {
       pageOf(r.erste_erwaehnung_page_id), r.schluesselzitate ?? null, r.wohnadresse ?? null,
       r.aeusseres ?? null, r.stimme ?? null, r.hintergrund ?? null, r.arc ?? null,
       r.manually_edited ? 1 : 0, r.ki_name ?? null, r.ist_erzaehler ? 1 : 0, r.weitere_namen ?? null,
+      r.verstorben ? 1 : 0, r.todestag ?? null,
     );
     figMap.set(r.id, res.lastInsertRowid);
   }
@@ -399,6 +401,11 @@ function restoreAnalysis(bookId, data, ctx) {
   for (const r of arr('worldFactChapters')) {
     const fid = factMap.get(r.fact_id); const cid = chapterOf(r.chapter_id);
     if (fid && cid) insWfc.run(fid, cid, r.manual ? 1 : 0);
+  }
+  const insWfp = db.prepare('INSERT OR IGNORE INTO world_fact_pages (fact_id,page_id) VALUES (?,?)');
+  for (const r of arr('worldFactPages')) {
+    const fid = factMap.get(r.fact_id); const pid = pageOf(r.page_id);
+    if (fid && pid) insWfp.run(fid, pid);
   }
   if (arr('worldFacts').length) markWorldFactsScanned(bookId, email);
 

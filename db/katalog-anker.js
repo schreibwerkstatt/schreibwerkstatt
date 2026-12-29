@@ -22,6 +22,13 @@ function listKatalogAnker(bookId, userEmail) {
   return { figuren, orte };
 }
 
+/** Szenen eines Buchs/Users in Lesereihenfolge, ausgemusterte inbegriffen (`stale`). Namen
+ *  von Kapitel und Abschnitt kennt der Aufrufer aus dem geladenen Buch. */
+function listSzenenAnker(bookId, userEmail) {
+  return db.prepare(`SELECT id, titel, chapter_id, page_id, stale FROM figure_scenes
+     WHERE book_id = ? AND user_email IS ? ORDER BY sort_order, id`).all(bookId, userEmail || null);
+}
+
 // Aktive Orte, die die Analyse liefern kann: ein selbst angelegter Ort, den sie nie
 // gefunden hat (ki_name NULL), zählt nicht — sonst hielte der Kollaps-Riegel einen
 // gültigen Lauf für kollabiert, nur weil der Autor viele Orte selbst erfasst hat.
@@ -31,4 +38,4 @@ function countActiveLocations(bookId, userEmail) {
     .get(bookId, userEmail || null).c;
 }
 
-module.exports = { listKatalogAnker, countActiveLocations };
+module.exports = { listKatalogAnker, listSzenenAnker, countActiveLocations };

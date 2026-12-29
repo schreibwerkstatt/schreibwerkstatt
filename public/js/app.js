@@ -31,6 +31,7 @@ import { synonymMethods } from './editor/synonyme.js';
 import { figurLookupMethods } from './editor/figur-lookup.js';
 import { shortcutsMethods } from './editor/shortcuts.js';
 import { asideHotkeyMethods } from './editor/aside-hotkeys.js';
+import { bookChatHotkeyMethods } from './chat/chat-open-hotkey.js';
 import { sectionNavMethods } from './editor/section-nav.js';
 import { featuresUsageMethods } from './features-usage.js';
 import { initialLektoratState } from './app/app-state.js';
@@ -272,6 +273,7 @@ document.addEventListener('alpine:init', () => {
     ...figurLookupMethods,
     ...shortcutsMethods,
     ...asideHotkeyMethods,
+    ...bookChatHotkeyMethods,
     ...sectionNavMethods,
     ...appUiMethods,
     ...appChromeMethods,

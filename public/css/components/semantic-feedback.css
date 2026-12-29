@@ -30,6 +30,10 @@
 }
 .semantic-feedback .icon-btn--ghost:is(:hover, :focus-visible, [aria-pressed="true"]),
 .semantic-feedback--suggested .icon-btn--ghost { opacity: 1; }
+/* Mit `.hover-reveal` am Element (dichte Listen, z.B. Motiv-Fundstellen) bleiben
+   Bewertetes, der Bewertungs-Wunsch und ein Fehler ohne Zuwendung sichtbar. */
+.semantic-feedback.hover-reveal:has([aria-pressed="true"], .semantic-feedback-status:not(:empty)),
+.semantic-feedback--suggested.hover-reveal { opacity: 1; }
 /* Wunsch-Markierung: Akzentfarbe (Tooltip am Wrapper erklärt es). */
 .semantic-feedback--suggested .icon-btn--ghost:not([aria-pressed="true"]) { color: var(--color-accent-text); }
 .semantic-feedback-status {

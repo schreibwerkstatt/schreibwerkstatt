@@ -32,9 +32,11 @@
 .tree-chapter--depth-2 > .tree-chapter-header { font-size: var(--font-size-sm); font-weight: var(--fw-medium); }
 .tree-chapter--depth-3 > .tree-chapter-header { font-size: var(--font-size-sm); font-weight: var(--fw-regular); font-style: italic; }
 
+/* Umbrechende Zeile: der Name behält eine Mindestbreite, bei vielen Plaketten
+   rutscht die Gruppe geschlossen darunter, rechtsbündig. */
 .tree-chapter-header {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   column-gap: var(--space-6);
   row-gap: var(--space-2xs);
   align-items: start;
@@ -55,15 +57,18 @@
    Zeilenhoehe des Namens und traegt den Rest. */
 .tree-chapter-header > .history-chevron { margin-top: var(--space-1); }
 .tree-chapter-header > span:not(.history-chevron):not(.tree-chapter-meta) {
+  flex: 1 1 4em;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 .tree-chapter-meta {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: var(--space-6);
-  flex-shrink: 0;
+  margin-left: auto;
 }
 .tree-chapter-header:hover { background: var(--color-hover); }
 .tree-chapter-header--empty { opacity: var(--opacity-hint); font-weight: var(--fw-regular); font-style: italic; }
@@ -309,7 +314,8 @@
   color: var(--color-muted);
   cursor: pointer;
 }
-.page-revisions-group-toggle:hover { color: var(--color-text); }
+.page-revisions-group-toggle:hover { background: none; color: var(--color-text); }
+.page-revisions-group-toggle:active { transform: none; }
 .page-revisions-row--child {
   margin-left: var(--space-lg);
   padding-top: var(--space-xs);

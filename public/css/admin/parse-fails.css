@@ -12,8 +12,8 @@
   .parse-fails-list {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
-    margin-top: var(--space-3);
+    gap: var(--space-xs);
+    margin-top: var(--space-md);
   }
 
   .parse-fails-row {
@@ -25,8 +25,8 @@
   .parse-fails-row-head {
     display: flex;
     align-items: center;
-    gap: var(--space-2xs);
-    padding: var(--space-2xs);
+    gap: var(--space-sm);
+    padding: var(--space-xs) var(--space-sm);
     min-width: 0;
   }
 
@@ -53,7 +53,7 @@
   .parse-fails-view {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--space-xs);
     white-space: nowrap;
   }
 
@@ -65,7 +65,7 @@
 
   .parse-fails-content {
     margin: 0;
-    padding: var(--space-2xs);
+    padding: var(--space-sm);
     border-top: var(--border-thin) solid var(--color-border);
     background: var(--color-hover);
     font-family: var(--font-mono);

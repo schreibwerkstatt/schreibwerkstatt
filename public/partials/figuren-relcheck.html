@@ -1,22 +1,39 @@
 <!-- Figurenliste: Beziehungsprüfung (book/figuren-relcheck.js,
      GET /figures/:book_id/relation-check). Fragment, eingebunden via
      `<!-- @include figuren-relcheck -->` in figuren.html über der Figurenliste;
-     Scope `figurenCard`. Klappbarer Hinweis mit der geteilten Konfliktliste
-     (relation-conflicts-list.html). Nur Hinweis, korrigiert wird nichts. -->
-<template x-if="figurenRelCheck.conflicts.length">
+     Scope `figurenCard`. Klappbare Konfliktliste (relation-conflicts-list.html)
+     mit Knöpfen je Beziehung; als Fehlalarm markierte Befunde stehen
+     eingeklappt darunter. -->
+<template x-if="figurenRelCheck.conflicts.length || figurenRelCheck.dismissed.length">
   <div class="figuren-relcheck" x-data="collapsible(false)">
     <button type="button" class="collapsible-toggle" x-bind="trigger">
       <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
-      <span x-text="figurenRelCheck.mainCount
-        ? $app.tn('figuren.relcheck.summaryMain', figurenRelCheck.conflicts.length, { main: figurenRelCheck.mainCount })
-        : $app.tn('figuren.relcheck.summary', figurenRelCheck.conflicts.length)"></span>
+      <span x-text="!figurenRelCheck.conflicts.length
+        ? $app.t('figuren.relcheck.summaryNone')
+        : figurenRelCheck.mainCount
+          ? $app.tn('figuren.relcheck.summaryMain', figurenRelCheck.conflicts.length, { main: figurenRelCheck.mainCount })
+          : $app.tn('figuren.relcheck.summary', figurenRelCheck.conflicts.length)"></span>
     </button>
     <div x-bind="panel" x-cloak>
       <div class="figuren-relcheck-body">
-        <p class="card-hint" x-text="$app.t('figuren.relcheck.hint')"></p>
-        <div x-data="{ get relConflicts() { return figurenRelCheck.conflicts } }">
+        <p class="card-hint" x-show="figurenRelCheck.conflicts.length" x-text="$app.t('figuren.relcheck.hint')"></p>
+        <div x-data="{ relMode: 'open', get relConflicts() { return figurenRelCheck.conflicts } }">
           <!-- @include relation-conflicts-list -->
         </div>
+        <template x-if="figurenRelCheck.dismissed.length">
+          <div class="figuren-relcheck-dismissed" x-data="collapsible(false)">
+            <button type="button" class="collapsible-toggle" x-bind="trigger">
+              <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
+              <span x-text="$app.t('figuren.relcheck.falseAlarmTitle')"></span>
+              <span class="count-badge" x-text="figurenRelCheck.dismissed.length"></span>
+            </button>
+            <div x-bind="panel" x-cloak>
+              <div x-data="{ relMode: 'dismissed', get relConflicts() { return figurenRelCheck.dismissed } }">
+                <!-- @include relation-conflicts-list -->
+              </div>
+            </div>
+          </div>
+        </template>
       </div>
     </div>
   </div>

@@ -123,3 +123,19 @@ test('Besetzung und Schauplätze je Kapitel-ID, ohne Ausgemusterte', () => {
   assert.deepEqual(data.locNamesByChapterId.get(77011), ['Bahnhof']);
   assert.deepEqual(data.locNamesByChapterId.get(77012), ['Bahnhof'], 'Alte Mühle ist ausgemustert');
 });
+
+// Das erste Kapitel einer Figur gilt in den Beispielen als ihr Hauptkapitel.
+test('Kapitel einer Figur nach Szenenzahl, nicht nach KI-Häufigkeit', () => {
+  const carla = db.prepare(`INSERT INTO figures (book_id, fig_id, name, updated_at, user_email, sort_order, stale)
+                            VALUES (?, 'f9', 'Carla', ?, ?, 9, 0) RETURNING id`).get(B, NOW, U).id;
+  const fa = db.prepare('INSERT INTO figure_appearances (figure_id, chapter_id, haeufigkeit) VALUES (?, ?, ?)');
+  fa.run(carla, 77011, 2);
+  fa.run(carla, 77012, 1);
+  for (let i = 0; i < 3; i++) {
+    const sid = db.prepare(`INSERT INTO figure_scenes (book_id, user_email, titel, chapter_id, sort_order, stale, updated_at)
+                            VALUES (?, ?, ?, 77012, ?, 0, ?) RETURNING id`).get(B, U, `Carla ${i}`, 10 + i, NOW).id;
+    db.prepare('INSERT INTO scene_figures (scene_id, figure_id) VALUES (?, ?)').run(sid, carla);
+  }
+  const neu = loadFinetuneData({ bookIdInt: B, userEmail: U, pageContents, langIsEn: false });
+  assert.deepEqual(neu.appearancesByFigPk.get(carla), ['Zweites Kapitel', 'Erstes Kapitel']);
+});

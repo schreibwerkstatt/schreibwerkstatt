@@ -41,7 +41,7 @@
   white-space: nowrap;
 }
 
-.admin-users-actions button {
+.admin-users-actions button:not(.icon-btn) {
   font-size: var(--font-size-xs);
   padding: var(--space-xs) var(--space-sm);
 }

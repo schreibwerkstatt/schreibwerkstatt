@@ -39,6 +39,8 @@ for (const [name, viewport] of [['Desktop', { width: 1400, height: 900 }], ['Tel
           lane: box(el),
           menu: vis('[aria-haspopup="menu"].plot-icon-btn')[0],
           name: vis('.plot-swim-lane-name')[0],
+          fold: vis('.board-lane-fold')[0],
+          swatch: vis('.color-picker__swatch')[0],
           chips: vis('.entity-ref'),
         };
       });
@@ -46,6 +48,23 @@ for (const [name, viewport] of [['Desktop', { width: 1400, height: 900 }], ['Tel
         expect(b.l).toBeGreaterThanOrEqual(m.lane.l);
         expect(b.r).toBeLessThanOrEqual(m.lane.r);
       }
+      // Einklappen ganz links, Menü ganz rechts, beide auf einer Mittellinie; die
+      // Chips beginnen an derselben linken Kante wie der Klapp-Griff.
+      const mid = (b) => (b.t + b.b) / 2;
+      expect(m.fold.l - m.lane.l).toBeLessThan(12);
+      expect(m.lane.r - m.menu.r).toBeLessThan(12);
+      for (const b of [m.swatch, m.menu]) expect(Math.abs(mid(b) - mid(m.fold))).toBeLessThanOrEqual(1);
+      for (const c of m.chips) expect(Math.abs(c.l - m.fold.l)).toBeLessThanOrEqual(1);
+      // Der Akt-Kopf ist gleich gebaut: Griff links, ⋯ als einziger Knopf rechts.
+      const head = await page.locator('.card--plot .plot-swim-acthead', { hasText: 'Layout-Akt' }).evaluate((el) => {
+        const box = (n) => { const r = n.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; };
+        const q = (sel) => [...el.querySelectorAll(sel)].filter(n => n.offsetParent);
+        return { head: box(el), fold: box(q('.board-lane-fold')[0]), menus: q('.icon-btn').map(box), title: box(q('.plot-column-title')[0]) };
+      });
+      expect(head.menus).toHaveLength(1);
+      expect(Math.abs(head.fold.l - head.head.l)).toBeLessThanOrEqual(1);
+      expect(Math.abs(head.menus[0].r - head.head.r)).toBeLessThanOrEqual(1);
+      for (const b of [head.title, head.menus[0]]) expect(Math.abs(mid(b) - mid(head.fold))).toBeLessThanOrEqual(1);
       // Die Chips haben eine eigene Zeile unter Name und Menü, nicht den Rest daneben.
       for (const c of m.chips) {
         expect(c.t).toBeGreaterThanOrEqual(Math.max(m.menu.b, m.name.b) - 1);

@@ -7,6 +7,7 @@ import { sameData } from '../../utils/same-data.js';
 import { memoMethods } from '../../cards/card-memo.js';
 import { loadToken } from '../../cards/book-guard.js';
 import { dragIdle } from '../../sortable-dnd.js';
+import { checksState } from './checks.js';
 
 export const lifecycleMethods = {
   // ── Memo-Helper (cards/card-memo.js) ───────────────────────────────────────
@@ -173,7 +174,7 @@ export const lifecycleMethods = {
     this.selectedRunId = null;
     this.brainstormRuns = [];
     this.selectedBrainstormRunId = null;
-    this.abgleichOpen = false;
+    Object.assign(this, checksState());
     this.abgleichShowGewollt = false;
     this.beatAnchorStale = false;
     this.beatAnchorInfo = null;

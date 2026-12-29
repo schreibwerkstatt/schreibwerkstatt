@@ -29,7 +29,7 @@
 //   draft_figure_occurrences → CASCADE beim Loeschen einer Quell-SZENE (FK scene_id;
 //                            figur-anchor baut neu)
 // `page_figure_mentions` wird trotzdem summiert umgehaengt (statt nur geloescht),
-// damit der Stand auch ohne anschliessendes recomputeBookFigureMentions nie
+// damit der Stand auch ohne anschliessendes refreshFigureMentions nie
 // schlechter ist als vorher.
 //
 // Der FTS-Index bleibt Sache des Callers (searchIndex.remove/upsert) — genau wie
@@ -64,16 +64,16 @@ const { suppressRelation } = require('./figures/relation-edits');
 const FIG_FILL = ['kurzname', 'typ', 'geburtstag', 'geschlecht', 'beruf', 'beschreibung',
   'sozialschicht', 'praesenz', 'rolle', 'motivation', 'konflikt', 'entwicklung',
   'erste_erwaehnung', 'erste_erwaehnung_page_id', 'schluesselzitate', 'wohnadresse',
-  'aeusseres', 'stimme', 'hintergrund', 'arc', 'origin_figure_id'];
+  'aeusseres', 'stimme', 'hintergrund', 'arc', 'todestag', 'origin_figure_id'];
 // Merge-Regel je figures-Spalte — vollständig, gegated durch
 // tests/unit/entity-merge.test.js («jede figures-Spalte hat genau eine Merge-Regel»):
 //   fill    — aus der Quelle nachgefüllt, wenn beim Ziel leer (FIG_FILL)
-//   union   — beide Werte vereinigt (weitere_namen: Rufnamen; ist_erzaehler und
-//             manually_edited: gesetzt, wenn eine Seite es trägt)
+//   union   — beide Werte vereinigt (weitere_namen: Rufnamen; ist_erzaehler,
+//             verstorben und manually_edited: gesetzt, wenn eine Seite es trägt)
 //   target  — Identität/Laufstand des Ziels, bleibt (Name, fig_id, ki_*, stale …)
 const FIG_MERGE_RULES = {
   fill: FIG_FILL,
-  union: ['weitere_namen', 'ist_erzaehler', 'manually_edited'],
+  union: ['weitere_namen', 'ist_erzaehler', 'verstorben', 'manually_edited'],
   target: ['id', 'book_id', 'fig_id', 'name', 'user_email', 'sort_order', 'updated_at', 'stale',
     'ki_name', 'ki_geschlecht', 'ki_geburtstag', 'meta'],
 };
@@ -414,6 +414,10 @@ function mergeFigures(bookId, userEmail, sourceId, targetId) {
     if (source.ist_erzaehler && !target.ist_erzaehler) {
       db.prepare('UPDATE figures SET ist_erzaehler = 1 WHERE id = ?').run(targetId);
       filled.push('ist_erzaehler');
+    }
+    if (source.verstorben && !target.verstorben) {
+      db.prepare('UPDATE figures SET verstorben = 1 WHERE id = ?').run(targetId);
+      filled.push('verstorben');
     }
     // Rufnamen beider Seiten — sie speisen Erwähnungs-Scan und Altersanalyse.
     const rufnamen = _unionWeitereNamen(target, source, filled.includes('kurzname') ? aliasName || source.kurzname : null);

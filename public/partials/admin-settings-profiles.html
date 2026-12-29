@@ -42,8 +42,10 @@
                   </td>
                   <td x-text="p.user_count"></td>
                   <td class="admin-profiles-actions">
-                    <button type="button" @click="adminProfilesEdit(p)" x-text="$app.t('admin.profiles.edit')"></button>
-                    <button type="button" class="danger" @click="adminProfilesDelete(p)" x-text="$app.t('common.delete')"></button>
+                    <button type="button" class="icon-btn icon-btn--ghost" @click="adminProfilesEdit(p)"
+                            :data-tip="$app.t('admin.profiles.edit')" :aria-label="$app.t('admin.profiles.edit')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg></button>
+                    <button type="button" class="icon-btn icon-btn--ghost" @click="adminProfilesDelete(p)"
+                            :data-tip="$app.t('common.delete')" :aria-label="$app.t('common.delete')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg></button>
                   </td>
                 </tr>
               </template>

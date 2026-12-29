@@ -16,14 +16,14 @@
   .admin-logs-filter {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-    gap: var(--space-2xs);
-    margin-block: var(--space-3);
+    gap: var(--space-sm) var(--space-md);
+    margin-block: 0 var(--space-md);
     align-items: end;
   }
   .admin-logs-filter-label {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--space-xs);
     font-size: var(--font-size-sm);
     color: var(--color-muted);
     min-width: 0;
@@ -47,7 +47,7 @@
   }
   .admin-logs-filter-actions {
     display: flex;
-    gap: var(--space-2xs);
+    gap: var(--space-sm);
     align-items: stretch;
   }
   .admin-logs-filter-actions button {
@@ -63,7 +63,7 @@
   .admin-logs-livetail {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--space-xs);
     border-radius: var(--radius-none);
     flex-shrink: 0;
   }
@@ -85,20 +85,20 @@
     font-size: var(--font-size-sm);
     line-height: 1.4;
     border-top: 1px solid var(--color-border);
-    margin-top: var(--space-2xs);
+    margin-top: var(--space-sm);
     overflow-x: auto;
   }
 
   .log-row {
     display: grid;
     grid-template-columns: 180px 64px 80px 260px 110px minmax(400px, 1fr) auto;
-    column-gap: var(--space-3);
-    row-gap: var(--space-1);
-    padding: var(--space-2xs);
+    column-gap: var(--space-md);
+    row-gap: var(--space-xs);
+    padding: var(--space-xs) var(--space-sm);
     border-bottom: 1px solid var(--color-border);
     align-items: baseline;
     border-left: 3px solid transparent;
-    min-width: 1180px;
+    min-width: 1220px;
   }
   .log-row--error { border-left-color: var(--color-err-border); }
   .log-row--warn  { border-left-color: var(--color-warn-text); }
@@ -120,18 +120,20 @@
   .log-row-toggle {
     background: transparent;
     border: none;
-    padding: 0 var(--space-1);
+    padding: 0 var(--space-xs);
     cursor: pointer;
     color: var(--color-muted);
     border-radius: var(--radius-none);
   }
+  .log-row-toggle:hover { background: none; color: var(--color-text); }
+  .log-row-toggle:active { transform: none; }
   .log-row-toggle[aria-expanded="true"] .icon { transform: rotate(180deg); }
   .log-row-toggle .icon { transition: transform var(--duration-base) ease; }
 
   .log-stack {
     grid-column: 1 / -1;
-    margin: var(--space-1) 0 0;
-    padding: var(--space-2xs);
+    margin: var(--space-xs) 0 0;
+    padding: var(--space-sm);
     background: var(--color-hover);
     border-radius: var(--radius-none);
     font-size: var(--font-size-xs);
@@ -144,30 +146,30 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-3);
-    margin-top: var(--space-3);
-    padding-top: var(--space-2xs);
+    gap: var(--space-sm) var(--space-md);
+    margin-top: var(--space-md);
+    padding-top: var(--space-sm);
     border-top: 1px solid var(--color-border);
   }
   .admin-logs-pager {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-2xs);
+    gap: var(--space-sm);
   }
   .admin-logs-pending {
     align-self: flex-start;
-    margin-bottom: var(--space-2xs);
+    margin-bottom: var(--space-sm);
   }
   .admin-logs-downloads {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-2xs);
+    gap: var(--space-sm);
     align-items: center;
   }
   .admin-logs-download-btn {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--space-xs);
     border-radius: var(--radius-none);
   }
 
@@ -182,7 +184,7 @@
         "user user user user"
         "book book book book"
         "msg msg msg msg";
-      column-gap: var(--space-2xs);
+      column-gap: var(--space-sm);
       min-width: 0;
     }
     .log-row-ts    { grid-area: ts; }
@@ -198,7 +200,7 @@
   }
 
   @container (max-width: 480px) {
-    .log-row { padding: var(--space-1) var(--space-2xs); }
+    .log-row { padding-inline: var(--space-xs); }
     .log-row-ts { font-size: var(--font-size-xs); }
   }
 

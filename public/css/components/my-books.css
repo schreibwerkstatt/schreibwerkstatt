@@ -50,7 +50,8 @@
   text-align: left;
   cursor: pointer;
 }
-.mybooks-book-name:hover { color: var(--card-accent, var(--color-accent)); }
+.mybooks-book-name:hover { background: none; color: var(--card-accent, var(--color-accent)); }
+.mybooks-book-name:active { transform: none; }
 .mybooks-book-meta {
   display: flex;
   flex-wrap: wrap;

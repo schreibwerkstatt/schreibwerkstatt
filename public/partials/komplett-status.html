@@ -61,6 +61,9 @@
         </ul>
       </div>
     </template>
+    <p class="komplett-delta-result" x-cloak
+       x-show="!$store.jobs.alleAktualisierenLoading && $store.jobs.alleAktualisierenDeltaResult?.abschnitte"
+       x-text="t('komplett.deltaResult', $store.jobs.alleAktualisierenDeltaResult || {})"></p>
     <ul class="komplett-warnings" x-show="!$store.jobs.alleAktualisierenLoading && $store.jobs.alleAktualisierenWarnings.length" x-cloak>
       <template x-for="w in $store.jobs.alleAktualisierenWarnings" :key="w.key">
         <li class="komplett-warning-item" x-text="t(w.key, w.params)"></li>

@@ -12,25 +12,29 @@
      Bildschirm faellt der Vergleich, um den es geht, auseinander. -->
 <template x-if="figurenGraphModus === 'lebenslauf'">
 <div class="figur-cv">
-  <div class="card-section-head card-section-head--baseline">
-    <p class="figur-cv-intro" x-text="$app.t('figuren.lebenslauf.intro')"></p>
-    <div class="figur-cv-actions">
+  <div class="card-section-head card-section-head--intro">
+    <p class="card-hint" x-text="$app.t('figuren.lebenslauf.intro')"></p>
+    <div class="card-section-head__actions">
+      <!-- Übernommen wird im Steckbrief: Sprung in die Liste, gefiltert auf offene Vorschläge. -->
+      <button type="button" class="btn-compact" x-show="figurenMitVorschlag() > 0" x-cloak
+              @click="zeigeFigurenVorschlaege()"
+              x-text="$app.tn('figuren.vorschlaege.pruefen', figurenMitVorschlag())"></button>
       <!-- Schullaufbahn: KI schlaegt je Figur einen Schulweg mit Beleg vor; der Autor
            uebernimmt ihn im Steckbrief (book/figuren-schulweg.js). Nur mit Schulsystem. -->
       <button type="button" class="btn-compact" x-show="figurSchulSystem()" x-cloak
               :disabled="figurSchulJobLoading" @click="runFigurSchulVorschlag()"
               :data-tip="$app.t('figuren.schule.jobHint')"
-              x-text="figurSchulJobLoading ? $app.t('figuren.schule.jobRunning') : $app.t('figuren.schule.jobRun')"></button>
+              x-text="$app.t('figuren.schule.jobRun')"></button>
       <!-- Berufsweg + Hobbys: Vorschläge mit Beleg, übernommen im Steckbrief
            (book/figuren-stationen.js). Immer, unabhängig vom Schulsystem. -->
       <button type="button" class="btn-compact"
               :disabled="figurStationJobLoading" @click="runFigurStationenVorschlag()"
               :data-tip="$app.t('figuren.stationen.jobHint')"
-              x-text="figurStationJobLoading ? $app.t('figuren.stationen.jobRunning') : $app.t('figuren.stationen.jobRun')"></button>
+              x-text="$app.t('figuren.stationen.jobRun')"></button>
     </div>
   </div>
-  <p class="card-status" x-show="figurSchulJobStatus" x-cloak x-text="figurSchulJobStatus"></p>
-  <p class="card-status" x-show="figurStationJobStatus" x-cloak x-text="figurStationJobStatus"></p>
+  <div x-job-progress="{ active: figurSchulJobLoading, progress: figurSchulJobProgress, text: figurSchulJobStatus, timer: '_figurSchulPollTimer' }"></div>
+  <div x-job-progress="{ active: figurStationJobLoading, progress: figurStationJobProgress, text: figurStationJobStatus, timer: '_figurStationPollTimer' }"></div>
 
   <!-- Figurenwahl -->
   <div class="filter-bar">
@@ -42,7 +46,7 @@
               :data-tip="$app.t('search.clear')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
     </span>
     <div x-data="catalogFilter('figurTyp')"
-         x-modelable="value" x-model="figurenLebenslaufFilters.typ"
+         x-modelable="value" x-model="$store.catalogUi.figurenFilters.typ"
          x-effect="options = figurenAlterTypListe().map(k => ({ value: k, label: $app.t('figuren.type.' + k) }))"></div>
     <span class="filter-count"
           x-text="$app.t('figuren.lebenslauf.selected', { n: figurenLebenslaufAnzahl(), max: figurenLebenslaufMax() })"></span>
@@ -127,7 +131,10 @@
                 <span class="figur-cv-cell-empty" x-show="!zelle.length" aria-hidden="true">–</span>
                 <ul class="figur-cv-events list-reset" x-show="zelle.length">
                   <template x-for="(evt, ei) in zelle" :key="ei">
-                    <li class="figur-cv-event"
+                    <li>
+                      <!-- Klickziel ist das innere <div>: role=button am <li> naehme
+                           der Liste ihre Semantik. -->
+                      <div class="figur-cv-event"
                         :class="{ 'figur-cv-event--clickable': evt.page_id != null }"
                         :role="evt.page_id != null ? 'button' : null"
                         :tabindex="evt.page_id != null ? 0 : null"
@@ -153,6 +160,7 @@
                           <span x-text="figurenLebenslaufStationLabel(evt)"></span>
                         </span>
                       </template>
+                      </div>
                     </li>
                   </template>
                 </ul>

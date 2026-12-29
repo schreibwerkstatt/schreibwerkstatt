@@ -27,6 +27,12 @@ export const erzaehlprofilMethods = {
     return this.erzaehlprofilResult?.chapters || [];
   },
 
+  // Alle Beleg-Zitate mit ihrem Kapitel — die Karte verlinkt sie auf den Abschnitt.
+  erzaehlprofilQuotes() {
+    return this.erzaehlprofilChapters().flatMap(c => [c.pov_beleg, ...(c.themen || []).flatMap(t => t.belege || [])]
+      .filter(Boolean).map(zitat => ({ zitat, chapter_id: c.chapter_id })));
+  },
+
   erzaehlprofilHasData() {
     return this.erzaehlprofilChapters().length > 0;
   },

@@ -1,0 +1,16 @@
+<!-- Zoom und Einpassen an einem vis-network-Graphen (DESIGN.md «Graph-Steuerung»).
+     Steht in einem `.graph-controls`-Block über der Zeichenfläche; die Karte
+     liefert `zoomGraph(faktor)` und `fitGraph()`, eigene Knöpfe (Vollbild)
+     folgen im Block dahinter. -->
+<button type="button" class="icon-btn icon-btn--ghost" @click="zoomGraph(1.3)"
+        :data-tip="$app.t('graph.zoomIn')" :aria-label="$app.t('graph.zoomIn')">
+  <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>
+</button>
+<button type="button" class="icon-btn icon-btn--ghost" @click="zoomGraph(0.77)"
+        :data-tip="$app.t('graph.zoomOut')" :aria-label="$app.t('graph.zoomOut')">
+  <svg class="icon" aria-hidden="true"><use href="/icons.svg#minus"/></svg>
+</button>
+<button type="button" class="icon-btn icon-btn--ghost" @click="fitGraph()"
+        :data-tip="$app.t('graph.fit')" :aria-label="$app.t('graph.fit')">
+  <svg class="icon" aria-hidden="true"><use href="/icons.svg#scan"/></svg>
+</button>

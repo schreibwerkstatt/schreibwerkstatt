@@ -10,7 +10,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { assertLookOnlyIn, assertNoStale, cssRules, cssSources, lastCompounds } from './_helpers/scan.mjs';
+import { readFileSync } from 'node:fs';
+import { assertLookOnlyIn, assertNoStale, cssRules, cssSources, htmlFiles, lastCompounds, lineOf, rel, stripHtmlComments } from './_helpers/scan.mjs';
 
 const HOMES = new Set([
   'public/css/components/buttons-badges.css',
@@ -59,6 +60,22 @@ test('Feature-Badges ohne eigene Geometrie', () => {
     owners: [...HOMES], exclude: EXCLUDE,
     message: 'Plakette mit eigener Geometrie — `.badge` (+ --sm/--dashed) + Status-Variante, Feature-Klasse nur Layout:',
   });
+});
+
+// Die Variante (`badge-warn`, `badge-source` …) bringt nur Farben mit; ohne
+// `.badge` klebt die Flaeche am Text und die Schrift erbt die Umgebung.
+test('Farb-Variante nur zusammen mit .badge', () => {
+  const VARIANT = /(?<![\w-])badge-(?:ok|warn|err|info|neutral|source)(?![\w-])/;
+  const bad = [];
+  for (const file of htmlFiles()) {
+    const src = stripHtmlComments(readFileSync(file, 'utf8'));
+    for (const m of src.matchAll(/<[a-z][\w-]*(?:[^>"']|"[^"]*"|'[^']*')*>/g)) {
+      const cls = [...m[0].matchAll(/\s:?class="([^"]*)"/g)].map((c) => c[1]);
+      if (!cls.some((c) => VARIANT.test(c))) continue;
+      if (!cls.some((c) => /(?<![\w-])badge(?![\w-])/.test(c))) bad.push(`${rel(file)}:${lineOf(src, m.index)}`);
+    }
+  }
+  assert.deepEqual(bad, [], 'Plakette ohne Grundform — `class="badge badge-…"` setzen:\n' + bad.join('\n'));
 });
 
 test('Zaehler nur als .count-badge', () => {

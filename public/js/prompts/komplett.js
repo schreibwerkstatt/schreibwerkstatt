@@ -4,6 +4,7 @@
 //   schema-strings  – geteilte Schema-Text- und Regel-Bausteine
 //   figuren         – Figuren-Konsolidierung, Beziehungen, Soziogramm
 //   extraktion      – Vollextraktion-Schemas + System-/User-Prompts pro Pass
+//   delta           – Delta-Lauf: geänderte Abschnitte gegen den Bestand
 //   konsolidierung  – Zeitstrahl/Songs/Orte-Konsolidierung
 //   kontinuitaet    – Kontinuitätsprüfung (Disambig, Fakten, Check, Single-Pass)
 //   schemas         – dynamische + statische JSON-Schemas (_rebuildKomplettSchemas)
@@ -44,6 +45,15 @@ export {
 } from './komplett/extraktion.js';
 
 export {
+  buildSystemKomplettDelta,
+  buildKomplettDeltaPrompt,
+  buildDeltaDublettenPrompt,
+  buildDeltaBestandBlock,
+  DELTA_FIGUR_FELDER,
+  DELTA_ORT_FELDER,
+} from './komplett/delta.js';
+
+export {
   buildZeitstrahlConsolidationPrompt,
   buildSongsConsolidationPrompt,
   buildLocationsConsolidationPrompt,
@@ -75,6 +85,7 @@ export {
   SCHEMA_KOMPLETT_ORTE_PASS,
   SCHEMA_KOMPLETT_FAKTEN_PASS,
   SCHEMA_KOMPLETT_EVENTS,
+  SCHEMA_KOMPLETT_DELTA,
   SCHEMA_FIGUREN_KONSOL,
   SCHEMA_BEZIEHUNGEN,
   SCHEMA_ORTE_KONSOL,

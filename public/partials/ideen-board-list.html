@@ -15,9 +15,10 @@
                 :data-tip="$app.t('ideenBoard.moveTo', { status: statusLabel(st) })"
                 x-text="statusLabel(st)"></button>
       </template>
-      <button type="button" class="btn-compact" x-show="selectionCount() >= 2" @click="bulkMerge()" :disabled="busy"
-              :data-tip="$app.t('ideenBoard.bulk.mergeTip')" x-text="$app.t('ideenBoard.bulk.merge')"></button>
-      <button type="button" class="btn-compact danger" @click="bulkDelete()" :disabled="busy" x-text="$app.t('common.delete')"></button>
+      <button type="button" class="icon-btn icon-btn--ghost" x-show="selectionCount() >= 2" @click="bulkMerge()" :disabled="busy"
+              :data-tip="$app.t('ideenBoard.bulk.merge') + ': ' + $app.t('ideenBoard.bulk.mergeTip')" :aria-label="$app.t('ideenBoard.bulk.merge')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#git-merge"/></svg></button>
+      <button type="button" class="icon-btn icon-btn--ghost" @click="bulkDelete()" :disabled="busy"
+              :data-tip="$app.t('common.delete')" :aria-label="$app.t('common.delete')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg></button>
     </div>
     <button type="button" class="icon-btn icon-btn--ghost selection-bar__close" @click="clearSelection()" :disabled="busy"
             :data-tip="$app.t('selection.clear')" :aria-label="$app.t('selection.clear')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>

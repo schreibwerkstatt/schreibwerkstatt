@@ -128,7 +128,7 @@
 .research-status-places {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3);
+  gap: var(--space-xs);
 }
 
 /* „Eingearbeitet" ohne Stelle im Buch — Befund, kein Fehler: warnend getoent,
@@ -137,7 +137,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-xs);
   margin: 0;
   font-size: var(--font-size-xs);
   color: var(--color-warn-text);

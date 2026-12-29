@@ -222,3 +222,12 @@ test('schulZeiten: Zeitraeume je Stufe, deckungsgleich mit schoolStageAt; Repeti
   assert.equal(schulZeiten({ geburt: null, system: SO }), null);
   assert.equal(schulZeiten({ geburt, system: null }), null);
 });
+
+test('schulZeiten: ein Todesjahr beendet die Schulzeit', () => {
+  const args = { geburt: { y: 1986, m: 2, d: 1 }, system: SO, figur: { weg: 'bez' } };
+  const z = schulZeiten({ ...args, todesjahr: 1995 });
+  assert.deepEqual(z.stufen, [{ stufe: 'primar', von: 1992, bis: 1995 }]);
+  assert.equal(z.abschluss, null);
+  assert.equal(schulZeiten({ ...args, todesjahr: 1990 }), null);
+  assert.equal(schulZeiten({ ...args, todesjahr: 2050 }).abschluss, 2001);
+});

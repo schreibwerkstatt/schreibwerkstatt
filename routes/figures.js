@@ -12,7 +12,7 @@ const { aclParamGuard, sessionEmail } = require('../lib/acl');
 const { bookParamHandler } = require('../lib/log-context');
 const searchIndex = require('../lib/search');
 const { enqueueEmbedIndexJob } = require('./jobs/embed-index');
-const { runBookRelationCheck } = require('./jobs/finetune-export/lib/relation-check-book');
+const { runBookRelationCheck, setRelationFindingDismissed } = require('./jobs/finetune-export/lib/relation-check-book');
 const { expectedFigureRowId } = require('./figure-expect');
 const logger = require('../logger');
 
@@ -63,6 +63,16 @@ router.get('/:book_id', (req, res) => {
 // nur Daten; nach jeder Korrektur sofort aktuell.
 router.get('/:book_id/relation-check', async (req, res) => {
   res.json(await runBookRelationCheck(req.bookId, sessionEmail(req)));
+});
+
+// Befund als Fehlalarm markieren bzw. wieder öffnen: Body `{ key, dismissed }`, `key`
+// aus GET. Antwort = die neu gerechnete Prüfung.
+router.put('/:book_id/relation-check/dismissal', jsonBody, async (req, res) => {
+  const { key, dismissed } = req.body || {};
+  if (typeof key !== 'string' || !key || typeof dismissed !== 'boolean') return res.status(400).json({ error_code: 'INVALID_VALUE' });
+  const userEmail = sessionEmail(req);
+  if (!await setRelationFindingDismissed(req.bookId, userEmail, key, dismissed)) return res.status(404).json({ error_code: 'NOT_FOUND' });
+  res.json(await runBookRelationCheck(req.bookId, userEmail));
 });
 
 // Figuren eines Buchs speichern (Ganz-Ersatz, `onMissing: 'delete'`). Form- und

@@ -71,6 +71,7 @@ function _figurKurz(f) {
   const beruf = String(f.beruf || '').replace(/\s+/g, ' ').trim();
   return [
     f.id, `${f.name || ''}${kurz}`, f.typ, f.geburtsjahr ? `*${f.geburtsjahr}` : '',
+    f.verstorben ? (f.verstorben === true ? '†' : `†${f.verstorben}`) : '',
     beruf.length > SHORT_BERUF_CHARS ? `${beruf.slice(0, SHORT_BERUF_CHARS - 1).trimEnd()}…` : beruf,
   ].filter(Boolean).join(' | ');
 }

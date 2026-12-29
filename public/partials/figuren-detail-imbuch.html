@@ -7,7 +7,7 @@
      Schleifenvariable `f`; Root-Zugriffe laufen über `$app`.
 -->
 <!-- ===== Gruppe: Im Buch (Auftritte, Beziehungen, Zeitstrahl) ===== -->
-<section class="figur-group" x-show="f.kapitel?.length > 1 || $app.songsByFigurId.get(f.id)?.length || f.beziehungen?.length || f.lebensereignisse?.length || f.welt_fakten?.length">
+<section class="figur-group" x-show="f.kapitel?.length > 1 || $app.songsByFigurId.get(f.id)?.length || f.beziehungen?.length || f.lebensereignisse?.length || f.welt_fakten?.length || f.vorkommen?.length">
   <h4 class="figur-group-title" x-text="$app.t('figuren.group.imBuch')"></h4>
   <!-- Kapitelauftritte -->
   <div class="figur-kapitelauftritte" x-show="f.kapitel?.length > 1">
@@ -20,6 +20,7 @@
       </template>
     </div>
   </div>
+  <div x-data="mentionPages(() => f.vorkommen, () => f.kurzname || f.name)"><!-- @include mention-pages --></div>
   <!-- Präsenz-Streifen dieser Figur (Auftritte je Kapitel + Wendepunkt-Marker) -->
   <!-- @include figuren-presence-strip -->
   <!-- Musikgeschmack — abgeleitet aus song_figures-Rollup -->

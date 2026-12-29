@@ -25,6 +25,7 @@ const { activeBookSchulsystem } = require('../../../lib/buchtyp');
 const { getSchoolPath, listFiguresForSchoolPath } = require('../../../db/figure-school-paths');
 const { schoolPath, ageAtModule, figureStationen } = require('../../../lib/esm-bridge');
 const { listStationenForFigure } = require('../../../db/figure-stationen');
+const { figureDeath } = require('../../../lib/figure-death');
 const { schoolLabel } = require('../../../lib/school-labels');
 const { _truncateResult, _findFigure, offeredList, toolHint, clampInt, pagedList, groupBy, assertScope, filterValue, filterMiss, analysisStand } = require('./shared');
 
@@ -238,7 +239,7 @@ async function _stationenAm(stationen, jahr, monat) {
 /** Schulstufe-Rechner für eine Figur — null ohne Schulsystem des Buchs oder ohne
  *  Geburt (und ohne Einschulungs-Override). Gerechnet in der Rechenschicht
  *  public/js/book/school-path.js (dieselbe wie Figuren-Karte und Lebenslauf). */
-async function _schoolStager(ctx, fig, birth, lang) {
+async function _schoolStager(ctx, fig, birth, lang, death = null) {
   const stored = await activeBookSchulsystem(ctx.bookId);
   if (!stored) return null;
   const sp = await schoolPath();
@@ -275,7 +276,7 @@ async function _schoolStager(ctx, fig, birth, lang) {
     },
     // Schulzeit als Zeiträume je Stufe — «wann ging X in die Primarschule».
     zeiten() {
-      const z = sp.schulZeiten(args);
+      const z = sp.schulZeiten({ ...args, todesjahr: death?.y ?? null });
       if (!z) return null;
       return {
         stufen: z.stufen.map(st => ({ stufe: schoolLabel(sp.stufeLabelKey(st.stufe), lang), von: st.von, bis: st.bis })),
@@ -290,11 +291,26 @@ async function _schoolStager(ctx, fig, birth, lang) {
   };
 }
 
+// Tod laut Steckbrief, wie das Modell ihn liest; null = nicht als verstorben geführt.
+function _todInfo(death) {
+  if (!death) return null;
+  return death.y == null ? { jahr: null, hinweis: 'verstorben, Todesjahr unbekannt' }
+    : { jahr: death.y, ...(death.m ? { monat: death.m } : {}), ...(death.d ? { tag: death.d } : {}) };
+}
+
+// Alter zum Zeitpunkt; nach dem Tod kein Alter mehr, sondern das beim Tod erreichte.
+function _alterAm({ ageAt, totAm }, birth, death, at) {
+  if (totAm(death, at)) {
+    return { verstorben: true, todesjahr: death.y, ...(birth ? { beim_tod: ageAt(birth, death) } : {}) };
+  }
+  return birth ? ageAt(birth, at) : null;
+}
+
 // Ohne Figur, mit `jahr`: alle Figuren zum Stichtag in EINEM Aufruf. Die Frage
 // «wer ist im Juni 2001 wie alt» kostete sonst einen Aufruf je Figur.
 async function _ageTableAt(input, ctx) {
   const userEmail = ctx.userEmail || '';
-  const { ageAt } = await ageAtModule();
+  const ages = await ageAtModule();
   const monat = _monat(input.monat);
   const lang = getBookSettings(ctx.bookId, userEmail)?.language || 'de';
   const figs = listFiguresForSchoolPath(ctx.bookId, userEmail);
@@ -303,18 +319,20 @@ async function _ageTableAt(input, ctx) {
   for (const f of figs) {
     const birth = births.get(f.id);
     if (!birth) { ohne.push(f.name); continue; }
+    const death = figureDeath(f);
     const row = {
       fig_id: f.fig_id, name: f.name,
       geburt: { jahr: birth.y, ...(birth.m ? { monat: birth.m } : {}), quelle: birth.quelle },
-      ...ageAt(birth, { y: input.jahr, m: monat }),
+      ..._alterAm(ages, birth, death, { y: input.jahr, m: monat }),
     };
+    if (death) row.tod = _todInfo(death);
     if (birth.widerspruch) row.geburtsjahr_widerspruch = birth.widerspruch;
-    const schule = await _schoolStager(ctx, f, birth, lang);
-    const stufe = schule?.zuDatum(input.jahr, monat);
+    const schule = await _schoolStager(ctx, f, birth, lang, death);
+    const stufe = row.verstorben ? null : schule?.zuDatum(input.jahr, monat);
     if (stufe) row.schulstufe = stufe;
     const zeiten = schule?.zeiten();
     if (zeiten) row.schulzeit = zeiten;
-    const taetig = await _stationenAm(await _stationenFor(f.id), input.jahr, monat);
+    const taetig = row.verstorben ? null : await _stationenAm(await _stationenFor(f.id), input.jahr, monat);
     if (taetig) row.taetigkeiten = taetig;
     figuren.push(row);
   }
@@ -334,22 +352,24 @@ async function tool_get_figure_age(input, ctx) {
     if (Number.isInteger(input?.jahr)) return _ageTableAt(input, ctx);
     return { error: 'figur_id, figur_name oder jahr erforderlich.', errorKey: 'chat.toolError.missingParam', errorParams: { param: 'figur_id/figur_name/jahr' } };
   }
-  const { ageAt } = await ageAtModule();
+  const ages = await ageAtModule();
   const fig = _findFigure(input, ctx);
   if (!fig) return { error: 'Figur nicht gefunden', errorKey: 'chat.toolError.figureNotFound', hint: 'Prüfe die Figurenliste im System-Prompt.' };
 
   const ageRow = listFigureAges(ctx.bookId, userEmail).find(a => a.fig_id === fig.fig_id) || null;
   const row = getFigureRow(fig.id);
   const { birth, widerspruch } = resolveBirth(
-    birthCandidates(ctx.bookId, userEmail, { id: fig.id, geburtstag: row?.geburtstag }, ageRow?.geburtsjahr ?? null));
+    birthCandidates(ctx.bookId, userEmail, { id: fig.id, geburtstag: row?.geburtstag }, ageRow));
 
+  const death = figureDeath(row);
   const out = {
     figur: { fig_id: fig.fig_id, name: fig.name },
     geburt: birth ? { jahr: birth.y, ...(birth.m ? { monat: birth.m } : {}), ...(birth.d ? { tag: birth.d } : {}), quelle: birth.quelle } : null,
     ...(widerspruch ? { geburtsjahr_widerspruch: widerspruch } : {}),
+    ...(death ? { tod: _todInfo(death) } : {}),
     zeitlinie_real: !!getBookSettings(ctx.bookId, userEmail)?.zeitlinie_real,
   };
-  const schule = await _schoolStager(ctx, fig, birth, getBookSettings(ctx.bookId, userEmail)?.language || 'de');
+  const schule = await _schoolStager(ctx, fig, birth, getBookSettings(ctx.bookId, userEmail)?.language || 'de', death);
   if (schule) {
     out.schulweg = { weg: schule.weg, quelle: schule.weg_quelle };
     const zeiten = schule.zeiten();
@@ -372,10 +392,11 @@ async function tool_get_figure_age(input, ctx) {
 
   if (Number.isInteger(input?.jahr)) {
     const monat = _monat(input.monat);
-    out.zum_jahr = { jahr: input.jahr, ...(monat ? { monat } : {}), ...(birth ? ageAt(birth, { y: input.jahr, m: monat }) : { hinweis: 'Kein Geburtsjahr bekannt — Alter nicht berechenbar.' }) };
-    const stufe = monat ? schule?.zuDatum(input.jahr, monat) : schule?.zumJahr(input.jahr);
+    out.zum_jahr = { jahr: input.jahr, ...(monat ? { monat } : {}), ...(_alterAm(ages, birth, death, { y: input.jahr, m: monat }) || { hinweis: 'Kein Geburtsjahr bekannt — Alter nicht berechenbar.' }) };
+    const tot = out.zum_jahr.verstorben;
+    const stufe = tot ? null : monat ? schule?.zuDatum(input.jahr, monat) : schule?.zumJahr(input.jahr);
     if (stufe) out.zum_jahr.schulstufe = stufe;
-    const taetig = await _stationenAm(stationen, input.jahr, monat);
+    const taetig = tot ? null : await _stationenAm(stationen, input.jahr, monat);
     if (taetig) out.zum_jahr.taetigkeiten = taetig;
   }
 
@@ -384,8 +405,8 @@ async function tool_get_figure_age(input, ctx) {
     const events = findDatedEvents(ctx.bookId, userEmail, needle, AGE_EVENT_LIMIT);
     out.zu_ereignissen = events.map(e => {
       const at = { y: e.y, m: e.m, d: e.d };
-      const age = birth ? ageAt(birth, at) : null;
-      const stufe = schule && e.y != null ? schule.zuDatum(e.y, e.m) : null;
+      const age = _alterAm(ages, birth, death, at);
+      const stufe = !age?.verstorben && schule && e.y != null ? schule.zuDatum(e.y, e.m) : null;
       return {
         ereignis: e.ereignis, datum: e.datum, jahr: e.y,
         ...(e.ye != null && e.ye !== e.y ? { jahr_ende: e.ye } : {}),

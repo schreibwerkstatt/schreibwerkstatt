@@ -181,7 +181,7 @@ Titelapparat ist Zutat, kein Inhalt.
 
 | Weg | Überschrift | Dachzeile / Lead |
 |---|---|---|
-| Share-Reader (Buch/Kapitel) | Stream-Titel, Klasse `ms-page__title--headline` — die Seiten-Caption ist sonst eine kleine gesperrte Marginalie, als Schlagzeile wäre das falsch | eigene Blöcke um die Überschrift |
+| Share-Reader (Buch/Kapitel) | Stream-Titel, Klasse `ms-page__title--headline` — der Abschnittstitel hat sonst nur die Grösse des Texts, als Schlagzeile wäre das zu klein | eigene Blöcke um die Überschrift |
 | Share-Reader (Seite) | H1 der Leseansicht | im **Masthead an der H1**: Dachzeile darüber, Lead darunter, Verfasserzeile + Umfang darunter (`{{head_kicker}}`/`{{head_lead}}` in [public/share.html](../public/share.html), Satz in [css/share/layout.css](../public/css/share/layout.css)) — im Artikel-Body stünden die beiden losgelöst von ihrer Überschrift und läsen sich wie erste Absätze |
 | HTML · EPUB · Substack | eigene Überschrift, Kopf darum herum | eigenes Stylesheet |
 | Markdown · Plaintext | Überschrift bzw. Zeile | `**…**` / `*…*` bzw. blosse Stellung — im Plaintext bewusst **keine** Versalien: das wäre eine Änderung am Wortlaut, um eine Formatierung zu ersetzen |

@@ -50,7 +50,7 @@ const _stmtUpsertScan = db.prepare(`
     book_id, user_email, scanned_at, content_sig, age_version, model,
     figuren_total, mit_alter, belege_total, embed_used
   ) VALUES (
-    @book_id, @user_email, ${NOW_ISO_SQL}, @content_sig, @age_version, @model,
+    @book_id, @user_email, COALESCE(@scanned_at, ${NOW_ISO_SQL}), @content_sig, @age_version, @model,
     @figuren_total, @mit_alter, @belege_total, @embed_used
   )
   ON CONFLICT(book_id, user_email) DO UPDATE SET
@@ -82,7 +82,9 @@ const _stmtFigureExists = db.prepare('SELECT 1 FROM figures WHERE id = ? AND boo
  * Full-Replace des Alters-Index eines Buchs fuer die Figuren eines Users.
  * @param {number} bookId
  * @param {string} userEmail
- * @param {object} payload  { rows: [{ figure_id, …, belege: [] }], scan: {…} }
+ * @param {object} payload  { rows: [{ figure_id, …, belege: [] }], scan: {…} };
+ *   `scan.scanned_at` = Zeitpunkt, zu dem der Lauf das Buch GELESEN hat (ISO) — was
+ *   danach geaendert wurde, macht den Stand veraltet. Ohne Angabe gilt jetzt.
  */
 const replaceFigureAges = db.transaction((bookId, userEmail, { rows = [], scan = {} } = {}) => {
   const em = userEmail || null;
@@ -135,6 +137,7 @@ const replaceFigureAges = db.transaction((bookId, userEmail, { rows = [], scan =
   _stmtUpsertScan.run({
     book_id: bookId,
     user_email: userEmail || '',
+    scanned_at: scan.scanned_at || null,
     content_sig: scan.content_sig || null,
     age_version: intOrNull(scan.age_version) ?? 0,
     model: scan.model || null,
@@ -145,6 +148,14 @@ const replaceFigureAges = db.transaction((bookId, userEmail, { rows = [], scan =
   });
   return { rows: rows.length, mitAlter, belegeTotal };
 });
+
+const _stmtTouchScan = db.prepare('UPDATE figure_age_scans SET scanned_at = ? WHERE book_id = ? AND user_email = ?');
+/** Uebersprungener Lauf: Text und Figurenstamm sind geprueft unveraendert, der Stand
+ *  gilt also ab `scannedAt`. Ohne Nachziehen meldete die Karte weiter „veraltet",
+ *  sobald irgendetwas `figures.updated_at` hebt (jede Komplettanalyse). */
+function touchFigureAgeScan(bookId, userEmail, scannedAt) {
+  _stmtTouchScan.run(scannedAt, bookId, userEmail || '');
+}
 
 /** Der Lauf-Kopf („Stand vom", Delta-Skip-Signatur). null, wenn noch nie gescannt. */
 function getFigureAgeScan(bookId, userEmail) {
@@ -243,4 +254,4 @@ function listAnalysedBirthYears(bookId, userEmail) {
   return out;
 }
 
-module.exports = { replaceFigureAges, getFigureAgeScan, listFigureAges, listAnalysedBirthYears, latestFigureUpdate };
+module.exports = { replaceFigureAges, touchFigureAgeScan, getFigureAgeScan, listFigureAges, listAnalysedBirthYears, latestFigureUpdate };

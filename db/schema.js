@@ -51,6 +51,7 @@ module.exports = {
   cleanupStuckJobRuns: jobRuns.cleanupStuckJobRuns,
   saveCheckpoint:   jobCheckpoints.saveCheckpoint,
   loadCheckpoint:   jobCheckpoints.loadCheckpoint,
+  checkpointTime:   jobCheckpoints.checkpointTime,
   deleteCheckpoint: jobCheckpoints.deleteCheckpoint,
   // zeitstrahl
   saveZeitstrahlEvents: zeitstrahl.saveZeitstrahlEvents,

@@ -27,6 +27,7 @@
     <span x-text="o.erste_erwaehnung"></span>
   </template>
 </div>
+<div x-data="mentionPages(() => o.vorkommen, () => o.name)"><!-- @include mention-pages --></div>
 <div x-show="o.figuren?.length > 0" class="entity-meta-row">
   <span class="entity-meta-label" x-text="$app.t('orte.figuren')"></span>
   <span class="entity-refs">
@@ -89,12 +90,11 @@
 </div>
 
 <div class="ort-detail-actions">
-  <button type="button" class="btn-compact" @click.stop="openOrtEdit(o)" :disabled="ortEdit.mode !== null">
-    <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
-    <span x-text="$app.t('orte.edit.action')"></span>
-  </button>
-  <button type="button" class="btn-compact" x-show="o.manual_fields?.length > 0 && o.analysis_known"
-          @click.stop="restoreOrtAnalysis(o)" :data-tip="$app.t('orte.restore.tip')"
-          x-text="$app.t('orte.restore.action')"></button>
-  <button type="button" class="btn-compact" x-show="$store.config.semanticSearchEnabled" @click.stop="$app.findSimilar('location', o.id, o.name)" x-text="$app.t('search.semantic.similarEntity')"></button>
+  <button type="button" class="icon-btn icon-btn--ghost" @click.stop="openOrtEdit(o)" :disabled="ortEdit.mode !== null"
+          :data-tip="$app.t('orte.edit.action')" :aria-label="$app.t('orte.edit.action')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg></button>
+  <button type="button" class="icon-btn icon-btn--ghost" x-show="o.manual_fields?.length > 0 && o.analysis_known"
+          @click.stop="restoreOrtAnalysis(o)"
+          :data-tip="$app.t('orte.restore.action') + ': ' + $app.t('orte.restore.tip')" :aria-label="$app.t('orte.restore.action')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#rotate-ccw"/></svg></button>
+  <button type="button" class="icon-btn icon-btn--ghost" x-show="$store.config.semanticSearchEnabled" @click.stop="$app.findSimilar('location', o.id, o.name)"
+          :data-tip="$app.t('search.semantic.similarEntity')" :aria-label="$app.t('search.semantic.similarEntity')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#search"/></svg></button>
 </div>

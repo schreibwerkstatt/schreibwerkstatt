@@ -121,9 +121,6 @@
 .changelog-new {
   text-transform: uppercase;
   letter-spacing: var(--tracking-caps);
-  font-size: var(--font-size-mini);
-  padding: var(--pad-badge);
-  border-radius: var(--radius-none);
 }
 
 .changelog-entries {

@@ -1,14 +1,14 @@
 'use strict';
 const {
-  db, saveZeitstrahlEvents, updateFigurenEvents, saveContinuityCheck,
+  db, updateFigurenEvents, saveContinuityCheck,
   saveFaktencheckIssues, faktenfehlerIssues,
 } = require('../../../db/schema');
 const { effectiveCallSig } = require('./signatures');
 const { COST_LABEL, costTier } = require('./cost-labels');
 const { _refToString, _stelleQuote } = require('./utils');
-const { NOW_ISO_SQL } = require('../../../db/now');
+const { openTimeline } = require('../../../db/komplett-zeitstrahl-stand');
+const { insertScene, updateScene, linkSceneFigure, linkSceneLocation, clearSceneFigures, clearSceneLocations } = require('../../../db/scenes-write');
 const { matchScenes, dedupeScenesWithinRun } = require('../../../lib/entity-match');
-const searchIndex = require('../../../lib/search');
 const { buildPageIndex, buildFactIndex, locateStelle, quotesFabricated } = require('../../../lib/continuity-evidence');
 const { ATTR_SOURCE } = require('./attribute-check');
 const { usablePageRef } = require('../../../lib/ungrouped-chapter');
@@ -40,6 +40,7 @@ function remapSzenen(chSzenen, figNameToId, figNameToIdLower, ortNameToId, ortNa
         kapitel: effKapitel,
         seite: effSeite,
         titel: s.titel || '(unbekannt)',
+        katalog_id: s.katalog_id || null,
         wertung: s.wertung || null,
         kommentar: s.kommentar || null,
         fig_ids: (s.figuren_namen || []).map(n => {
@@ -131,7 +132,7 @@ function ichErzaehlerFigureId(bookIdInt, email) {
  *  Laufs. `hint` = Map(sceneHintKey → figure_scenes.id) der bestaetigten Paare. */
 function planSzenenMatch(bookIdInt, email, resolved, locIdToDbId, hint = null) {
   const existing = db.prepare(
-    'SELECT id, chapter_id, page_id, titel FROM figure_scenes WHERE book_id = ? AND user_email IS ?'
+    'SELECT id, chapter_id, page_id, titel, stale FROM figure_scenes WHERE book_id = ? AND user_email IS ?'
   ).all(bookIdInt, email);
   // Indizien fuers Matching (lib/entity-match.js#sceneEvidence): die Seite ist das
   // staerkste Signal, dazu die beteiligten Figuren/Orte. Bestand haelt INTEGER-ids,
@@ -165,7 +166,7 @@ function planSzenenMatch(bookIdInt, email, resolved, locIdToDbId, hint = null) {
   ).all(bookIdInt, email);
   const figIdToRowId = Object.fromEntries(figRows.map(r => [r.fig_id, r.id]));
   const incoming = resolved.map(s => ({
-    titel: s.titel, chapterId: s.chapterId, pageId: s.pageId,
+    titel: s.titel, chapterId: s.chapterId, pageId: s.pageId, katalog_id: s.katalog_id,
     figures: (s.fig_ids || []).map(f => figIdToRowId[f]).filter(v => v != null && v !== erzaehlerId),
     locations: (s.ort_ids || []).map(l => locIdToDbId[l]).filter(Boolean),
   }));
@@ -204,11 +205,12 @@ function saveSzenenAndEvents(bookIdInt, email, szenen, assignments, locIdToDbId,
   // Gespeichert wird die aufgeloeste, deduplizierte Liste — gezaehlt muss dieselbe werden,
   // sonst meldet Log und Job-Result die Szenen vor dem Within-Run-Dedup.
   let savedCount = 0;
+  let abgleich = '';
   if (writeSzenen) db.transaction(() => {
     // Reconcile statt DELETE+INSERT, damit figure_scenes.id (und FK-Refs darauf:
     // research_item_links.scene_id, scene_locations) ueber Re-Analysen stabil bleibt.
     // figure_scenes hat keinen lauf-stabilen Identifier → Match ueber matchScenes (pro
-    // Kapitel: exakter Titel → Token-Teilmenge des Titels), damit leichte Titel-Varianten
+    // Kapitel: Katalog-Anker → exakter Titel → Token-Teilmenge des Titels), damit leichte Titel-Varianten
     // zwischen Laeufen nicht als stale-Dublette akkumulieren; re-detektiert behaelt id +
     // stale=0, verschwundene → stale=1 statt Loeschen. Spiegelt das figures-/locations-
     // Reconcile-Netz.
@@ -234,54 +236,39 @@ function saveSzenenAndEvents(bookIdInt, email, szenen, assignments, locIdToDbId,
     // deren Extraktion ausgefallen ist (`opts.keepChapterIds`) — dort sagt das Fehlen nichts.
     const keep = opts.keepChapterIds;
     const markStale = db.prepare('UPDATE figure_scenes SET stale = 1 WHERE id = ?');
+    let ausgeschieden = 0;
     for (const ex of existing) {
-      if (!usedExisting.has(ex.id) && !(keep?.size && keep.has(ex.chapter_id))) markStale.run(ex.id);
+      if (usedExisting.has(ex.id) || (keep?.size && keep.has(ex.chapter_id))) continue;
+      markStale.run(ex.id);
+      if (!ex.stale) ausgeschieden++;
     }
+    abgleich = ` (${usedExisting.size} aus dem Bestand, ${resolved.length - usedExisting.size} neu, ${ausgeschieden} nicht mehr gefunden)`;
 
-    const ins = db.prepare(`INSERT INTO figure_scenes
-      (book_id, user_email, titel, wertung, kommentar, chapter_id, page_id, sort_order, stale, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ${NOW_ISO_SQL})`);
-    const upd = db.prepare(`UPDATE figure_scenes
-      SET titel=?, wertung=?, kommentar=?, chapter_id=?, page_id=?, sort_order=?, stale=0, updated_at=${NOW_ISO_SQL}
-      WHERE id=?`);
-    const delSf = db.prepare('DELETE FROM scene_figures WHERE scene_id = ?');
-    const delSl = db.prepare('DELETE FROM scene_locations WHERE scene_id = ?');
     // scene_figures.figure_id ist INTEGER (figures.id) seit Mig 73 — Lookup TEXT → INT.
     const figRows = db.prepare(
       'SELECT id, fig_id FROM figures WHERE book_id = ? AND user_email IS ?'
     ).all(bookIdInt, email);
     const figIdToRowId = Object.fromEntries(figRows.map(r => [r.fig_id, r.id]));
-    const insSf = db.prepare('INSERT OR IGNORE INTO scene_figures (scene_id, figure_id) VALUES (?, ?)');
-    const insSl = db.prepare('INSERT OR IGNORE INTO scene_locations (scene_id, location_id) VALUES (?, ?)');
     const erzaehlerId = ichErzaehlerFigureId(bookIdInt, email);
     let erzaehlerErgaenzt = 0;
     for (let i = 0; i < resolved.length; i++) {
       const s = resolved[i];
       const existingId = matchOf.get(i);
-      let sceneId;
+      const sceneId = existingId ?? insertScene(bookIdInt, email, s);
       if (existingId != null) {
-        upd.run(s.titel, s.wertung, s.kommentar, s.chapterId, s.pageId, s.sort_order, existingId);
-        sceneId = existingId;
+        updateScene(sceneId, s);
         // Analyse-Bridges neu schreiben (CASCADE-Kinder ohne externe Refs).
-        delSf.run(sceneId);
-        delSl.run(sceneId);
-      } else {
-        const r = ins.run(
-          bookIdInt, email,
-          s.titel, s.wertung, s.kommentar,
-          s.chapterId, s.pageId,
-          s.sort_order,
-        );
-        sceneId = r.lastInsertRowid;
+        clearSceneFigures(sceneId);
+        clearSceneLocations(sceneId);
       }
       for (const fid of s.fig_ids) {
         const rowId = figIdToRowId[fid];
-        if (rowId != null) insSf.run(sceneId, rowId);
+        if (rowId != null) linkSceneFigure(sceneId, rowId);
       }
-      if (erzaehlerId != null && insSf.run(sceneId, erzaehlerId).changes) erzaehlerErgaenzt++;
+      if (erzaehlerId != null && linkSceneFigure(sceneId, erzaehlerId)) erzaehlerErgaenzt++;
       for (const locIdStr of s.ort_ids) {
         const dbLocId = locIdToDbId[locIdStr];
-        if (dbLocId) insSl.run(sceneId, dbLocId);
+        if (dbLocId) linkSceneLocation(sceneId, dbLocId);
       }
     }
     if (erzaehlerErgaenzt) {
@@ -291,28 +278,14 @@ function saveSzenenAndEvents(bookIdInt, email, szenen, assignments, locIdToDbId,
 
   const eventsCount = writeEvents ? assignments.reduce((s, a) => s + (a.lebensereignisse?.length || 0), 0) : 0;
   if (eventsCount > 0) {
-    saveZeitstrahlEvents(bookIdInt, email, []);
+    openTimeline(bookIdInt, email);
     updateFigurenEvents(bookIdInt, assignments, email, idMaps);
   }
   // `figure_appearances` baut der Job selbst neu auf, gleich nach diesem Aufruf
   // (rebuildFigureAppearances) — dort liegt die konsolidierte Figuren-Liste, die als
   // dritte Quelle dazugehört. Hier wird der Index absichtlich nicht angefasst.
-  // figure_scenes neu indexieren — Full-Replace pro Buch (kind/book
-  // droppen, dann Re-Upsert aller aktuellen Rows).
-  if (writeSzenen) {
-    searchIndex.removeKindForBook('scene', bookIdInt);
-    const sceneRows = db.prepare('SELECT id FROM figure_scenes WHERE book_id = ?').all(bookIdInt);
-    for (const r of sceneRows) searchIndex.upsertScene(r.id);
-  }
-  // Figuren wurden im selben Job-Run via saveFigurenToDb persistiert — die
-  // figures-Daten haben sich potentiell geaendert (Beschreibungen, Namen).
-  searchIndex.removeKindForBook('figure', bookIdInt);
-  const figRows = db.prepare('SELECT id FROM figures WHERE book_id = ?').all(bookIdInt);
-  for (const f of figRows) searchIndex.upsertFigure(f.id);
-  searchIndex.removeKindForBook('location', bookIdInt);
-  const locRows = db.prepare('SELECT id FROM locations WHERE book_id = ?').all(bookIdInt);
-  for (const l of locRows) searchIndex.upsertLocation(l.id);
-  log.info(`${savedCount} Szenen, ${eventsCount} Ereignisse gespeichert.`);
+  // Den Suchindex führt ebenfalls der Job nach (refreshKindsForBook), in Häppchen.
+  log.info(`${savedCount} Szenen${abgleich}, ${eventsCount} Ereignisse gespeichert.`);
   return { szenenCount: savedCount, eventsCount };
 }
 
@@ -472,4 +445,4 @@ function saveKontinuitaetResult(bookIdInt, email, kontResult, figNameToId, chNam
 
 module.exports = {
   planSzenenMatch, resolveSzenenForSave, remapSzenen, remapAssignments, saveSzenenAndEvents, saveKontinuitaetResult, _isEntwarnung,
-  KONTINUITAET_TYPEN };
+  KONTINUITAET_TYPEN, ichErzaehlerFigureId };

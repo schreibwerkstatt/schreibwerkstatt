@@ -18,7 +18,8 @@
     <input type="text" class="filter-search-input" x-model="bulkTag"
            @keydown.enter="$enter($event, () => bulkAddTag())"
            :placeholder="$app.t('recherche.bulk.tagPlaceholder')" :aria-label="$app.t('recherche.bulk.tagPlaceholder')">
-    <button type="button" class="btn-compact" @click="bulkAddTag()" :disabled="busy || !selectionCount() || !bulkTag.trim()" x-text="$app.t('recherche.bulk.addTag')"></button>
+    <button type="button" class="icon-btn icon-btn--ghost" @click="bulkAddTag()" :disabled="busy || !selectionCount() || !bulkTag.trim()"
+            :data-tip="$app.t('recherche.bulk.addTag')" :aria-label="$app.t('recherche.bulk.addTag')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#tag"/></svg></button>
     <div x-data="combobox($app.t('recherche.bulk.linkKind'))"
          x-modelable="value" x-model="bulkLinkKind"
          x-effect="options = linkPickerKinds()"
@@ -26,10 +27,14 @@
     <div x-show="bulkLinkKind" x-cloak
          x-data="entityPicker({ entity: 'target', placeholder: $app.t('recherche.bulk.linkTarget'), items: () => linkTargets, kind: () => bulkLinkKind })"
          x-modelable="value" x-model="bulkLinkTargetId"></div>
-    <button type="button" class="btn-compact" x-show="bulkLinkKind" x-cloak @click="bulkLink()" :disabled="busy || !selectionCount() || !bulkLinkTargetId" x-text="$app.t('recherche.bulk.link')"></button>
-    <button type="button" class="btn-compact" @click="bulkApply('archive')" :disabled="busy || !selectionCount()" x-text="$app.t('recherche.bulk.archive')"></button>
-    <button type="button" class="btn-compact" x-show="showArchived" @click="bulkApply('unarchive')" :disabled="busy || !selectionCount()" x-text="$app.t('recherche.bulk.unarchive')"></button>
-    <button type="button" class="btn-compact danger" @click="bulkApply('delete')" :disabled="busy || !selectionCount()" x-text="$app.t('recherche.bulk.delete')"></button>
+    <button type="button" class="icon-btn icon-btn--ghost" x-show="bulkLinkKind" x-cloak @click="bulkLink()" :disabled="busy || !selectionCount() || !bulkLinkTargetId"
+            :data-tip="$app.t('recherche.bulk.link')" :aria-label="$app.t('recherche.bulk.link')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#link"/></svg></button>
+    <button type="button" class="icon-btn icon-btn--ghost" @click="bulkApply('archive')" :disabled="busy || !selectionCount()"
+            :data-tip="$app.t('recherche.bulk.archive')" :aria-label="$app.t('recherche.bulk.archive')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#archive"/></svg></button>
+    <button type="button" class="icon-btn icon-btn--ghost" x-show="showArchived" @click="bulkApply('unarchive')" :disabled="busy || !selectionCount()"
+            :data-tip="$app.t('recherche.bulk.unarchive')" :aria-label="$app.t('recherche.bulk.unarchive')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#rotate-ccw"/></svg></button>
+    <button type="button" class="icon-btn icon-btn--ghost" @click="bulkApply('delete')" :disabled="busy || !selectionCount()"
+            :data-tip="$app.t('recherche.bulk.delete')" :aria-label="$app.t('recherche.bulk.delete')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg></button>
   </div>
   <button type="button" class="icon-btn icon-btn--ghost selection-bar__close" @click="clearSelection()" :disabled="busy"
           :data-tip="$app.t('selection.clear')" :aria-label="$app.t('selection.clear')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>

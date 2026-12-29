@@ -181,3 +181,32 @@ test('Kartenkopf: Aktionen sind reine Icon-Buttons mit data-tip und aria-label',
   assert.ok(checked > 20, `Scan greift nicht (${checked} Knoepfe)`);
   assert.deepEqual(offenders, [], `Kartenkopf (DESIGN.md → Action-Icon-Library):\n${offenders.join('\n')}`);
 });
+
+// Knopf, der nur «Löschen», «Entfernen» oder «Bearbeiten» heisst: an einer Zeile
+// oder im Detail ist das ein Icon-Button, egal wie tief im Aufklapper, auch im
+// Admin. Menü-Einträge und Dialog-Füsse tragen immer Text.
+const DE = JSON.parse(readFileSync(fileURLToPath(new URL('../../public/js/i18n/de.json', import.meta.url)), 'utf8'));
+const ICON_WORDS = new Set(['Löschen', 'Entfernen', 'Bearbeiten']);
+const PLAIN_WORD_ALLOW = {
+  'partials/ideen-board-due.html|ideen.due.clear': 'Fuss des Popovers, neben Speichern/Abbrechen',
+  'partials/figuren-detail-imbuch.html|figuren.relcheck.delete': 'Entscheidung neben «Auf … umhängen»',
+  'partials/relation-conflicts-list.html|figuren.relcheck.delete': 'Entscheidung neben «Auf … umhängen»',
+};
+
+test('Zeilen-Aktionen: «Löschen/Entfernen/Bearbeiten» allein ist ein Icon-Button', () => {
+  const offenders = [];
+  const used = new Set();
+  for (const [file, html] of sources()) {
+    for (const m of html.matchAll(/<button\b((?:"[^"]*"|[^>"])*)>([\s\S]*?)<\/button>/g)) {
+      if (/\bclass="[^"]*(context-menu-item|confirm-dialog-btn)/.test(m[1])) continue;
+      for (const [, key] of (m[1] + m[2]).matchAll(/x-text="(?:\$app\.)?t\('([^']+)'\)"/g)) {
+        if (!ICON_WORDS.has(DE[key])) continue;
+        const id = `${file}|${key}`;
+        if (PLAIN_WORD_ALLOW[id]) used.add(id);
+        else offenders.push(`${id} («${DE[key]}»)`);
+      }
+    }
+  }
+  assert.deepEqual(offenders, [], `Icon-Button statt Text (DESIGN.md → Action-Icon-Library):\n${offenders.join('\n')}`);
+  assert.deepEqual(Object.keys(PLAIN_WORD_ALLOW).filter((k) => !used.has(k)), [], 'Eintrag in PLAIN_WORD_ALLOW ohne Fundstelle');
+});

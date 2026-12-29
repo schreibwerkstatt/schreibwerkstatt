@@ -26,58 +26,7 @@
                    :class="{ 'plot-swim-acthead--archiviert': !!act.archiviert, 'plot-swim-acthead--collapsed': isActCollapsed(act.id) }"
                    :style="{ '--col-accent': actAccent(act) }"
                    @contextmenu="openActMenu($event, act)" x-long-press>
-                <div class="color-picker" x-show="editingActId !== act.id"
-                     x-data="colorPicker({ value: () => act.farbe, keys: () => actPalette(), pick: (k) => setActColor(act, k), tipKey: 'plot.act.color', noneKey: 'plot.act.colorNone' })">
-                  <!-- @include color-picker -->
-                </div>
-                <template x-if="editingActId !== act.id">
-                  <button type="button" class="board-col-title plot-column-title text-link" @click="startEditAct(act)"
-                          :data-tip="$app.t('plot.act.rename')" x-text="act.name"></button>
-                </template>
-                <span class="badge badge-neutral" x-show="act.archiviert" x-cloak
-                      x-text="$app.t('plot.act.archivedBadge')"></span>
-                <!-- Akt einklappen: Kopf + alle Zellen dieser Spalte (board-ui.js) -->
-                <button type="button" class="icon-btn icon-btn--ghost plot-icon-btn plot-act-collapse"
-                        @click="toggleActCollapsed(act.id)" :aria-expanded="isActCollapsed(act.id) ? 'false' : 'true'"
-                        :data-tip="isActCollapsed(act.id) ? $app.t('plot.act.expand') : $app.t('plot.act.collapse')"
-                        :aria-label="isActCollapsed(act.id) ? $app.t('plot.act.expand') : $app.t('plot.act.collapse')">
-                  <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + (isActCollapsed(act.id) ? 'chevron-right' : 'chevron-down')"/></svg>
-                </button>
-                <template x-if="editingActId === act.id">
-                  <input type="text" class="plot-column-title-input" x-model="actDraft"
-                         data-spellcheck="spelling"
-                         @keydown.enter="$enter($event, () => saveEditAct(act))" x-unsaved="{ key: () => editingActId, draft: () => actDraft, save: () => saveEditAct(act), cancel: () => cancelEditAct(), busy: () => busy }"
-                              @keydown="$editKeys($event, { save: () => saveEditAct(act), cancel: () => cancelEditAct() })"
-                         @blur="onActBlur(act, $event)">
-                </template>
-                <div class="plot-column-actions">
-                  <button type="button" class="icon-btn icon-btn--ghost plot-icon-btn" @click="moveAct(act, -1)" :data-tip="$app.t('plot.act.moveLeft')" :aria-label="$app.t('plot.act.moveLeft')">
-                    <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-left"/></svg>
-                  </button>
-                  <button type="button" class="icon-btn icon-btn--ghost plot-icon-btn" @click="moveAct(act, 1)" :data-tip="$app.t('plot.act.moveRight')" :aria-label="$app.t('plot.act.moveRight')">
-                    <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-right"/></svg>
-                  </button>
-                  <button type="button" class="icon-btn icon-btn--ghost plot-icon-btn" @click="startEditAct(act)" :data-tip="$app.t('plot.act.rename')" :aria-label="$app.t('plot.act.rename')">
-                    <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
-                  </button>
-                  <!-- Archivieren (Pendant zum flachen Board): Akt abgeschlossen →
-                       Spalte verlässt das Raster, bis der Archiv-Schalter sie holt. -->
-                  <button type="button" class="icon-btn icon-btn--ghost plot-icon-btn"
-                          :class="{ 'is-active': act.archiviert }" :disabled="busy"
-                          @click="toggleActArchive(act)"
-                          :data-tip="act.archiviert ? $app.t('plot.act.unarchive') : $app.t('plot.act.archive')"
-                          :aria-label="act.archiviert ? $app.t('plot.act.unarchive') : $app.t('plot.act.archive')">
-                    <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + (act.archiviert ? 'rotate-ccw' : 'archive')"/></svg>
-                  </button>
-                  <button type="button" class="icon-btn icon-btn--ghost plot-icon-btn plot-icon-btn--danger" @click="deleteAct(act)" :disabled="busy" :data-tip="$app.t('plot.act.delete')" :aria-label="$app.t('plot.act.delete')">
-                    <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
-                  </button>
-                  <button type="button" class="icon-btn icon-btn--ghost plot-icon-btn" @click="openActMenu($event, act)"
-                          aria-haspopup="menu" :aria-expanded="isActionMenuOpen('act:' + act.id)"
-                          :data-tip="$app.t('plot.act.actions')" :aria-label="$app.t('plot.act.actions')">
-                    <svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg>
-                  </button>
-                </div>
+                <!-- @include plot-act-head -->
               </div>
             </template>
 
@@ -117,12 +66,12 @@
                  :style="{ '--col-accent': row.lane.thread ? threadAccent(row.lane.thread) : 'var(--card-accent)' }">
 
               <!-- Strang einklappen: alle Zellen dieser Zeile (board-ui.js) -->
-              <button type="button" class="icon-btn icon-btn--ghost plot-icon-btn plot-thread-collapse"
+              <button type="button" class="board-lane-fold plot-thread-collapse"
                       x-show="row.lane.isDefault || editingThreadId !== row.lane.id"
                       @click="toggleThreadCollapsed(row.lane.id)" :aria-expanded="isThreadCollapsed(row.lane.id) ? 'false' : 'true'"
                       :data-tip="isThreadCollapsed(row.lane.id) ? $app.t('plot.thread.expand') : $app.t('plot.thread.collapse')"
                       :aria-label="isThreadCollapsed(row.lane.id) ? $app.t('plot.thread.expand') : $app.t('plot.thread.collapse')">
-                <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + (isThreadCollapsed(row.lane.id) ? 'chevron-right' : 'chevron-down')"/></svg>
+                <span class="history-chevron" :class="{ open: !isThreadCollapsed(row.lane.id) }" aria-hidden="true"></span>
               </button>
 
               <!-- „ohne Strang"-Lane -->
@@ -133,7 +82,7 @@
               <!-- Strang-Lane: Ansicht -->
               <template x-if="row.lane.thread && editingThreadId !== row.lane.id">
                 <div class="plot-swim-lane-view" @contextmenu="openThreadMenu($event, row.lane.id)" x-long-press>
-                  <div class="color-picker"
+                  <div class="color-picker plot-head-color"
                        x-data="colorPicker({ value: () => row.lane.thread.farbe, keys: () => actPalette(), pick: (k) => setThreadColor(row.lane.thread, k), tipKey: 'plot.thread.color', noneKey: 'plot.act.colorNone' })">
                     <!-- @include color-picker -->
                   </div>
@@ -147,7 +96,7 @@
                     </span>
                     <span class="plot-swim-lane-ownacts" x-show="threadHasOwnActs(row.lane.id)" x-text="$app.t('plot.thread.ownActs')"></span><div x-data="{ ideaOwnerId: row.lane.thread.id, ideaSource: 'threadIdeaBacklinks' }"><!-- @include ideen-backlinks --></div>
                   </div>
-                  <button type="button" class="icon-btn icon-btn--ghost plot-icon-btn"
+                  <button type="button" class="icon-btn icon-btn--ghost plot-icon-btn plot-head-menu"
                           :class="{ 'is-active': isActionMenuOpen('thread:' + row.lane.id) }"
                           @click="openThreadMenu($event, row.lane.id)"
                           aria-haspopup="menu" :aria-expanded="isActionMenuOpen('thread:' + row.lane.id)"

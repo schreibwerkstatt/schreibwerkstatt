@@ -37,7 +37,7 @@ test('recherche: Auswählen markiert, Schlagwort hinzufügen und Archivieren wir
   await expect(page.locator('#recherche-card .selection-bar__all')).toContainText('2');
 
   await page.locator('#recherche-card .selection-bar .filter-search-input').fill('bulktag');
-  await page.locator('#recherche-card .selection-bar button', { hasText: 'Schlagwort hinzufügen' }).click();
+  await page.locator('#recherche-card .selection-bar').getByRole('button', { name: 'Schlagwort hinzufügen' }).click();
   await expect.poll(async () => page.evaluate(async (ids) => {
     const rows = await fetch(`/research?book_id=${ids.book}&tag=bulktag`).then(r => r.json());
     return rows.map(r => r.id).sort((x, y) => x - y);
@@ -47,7 +47,7 @@ test('recherche: Auswählen markiert, Schlagwort hinzufügen und Archivieren wir
   await expect(page.locator('#recherche-card .selection-bar')).toBeHidden();
   await row(made.a).locator('.research-item-select').check();
   await row(made.b).locator('.research-item-select').check();
-  await page.locator('#recherche-card .selection-bar button', { hasText: 'Archivieren' }).click();
+  await page.locator('#recherche-card .selection-bar').getByRole('button', { name: 'Archivieren' }).click();
   await expect(row(made.a)).toHaveCount(0);
   await expect(row(made.b)).toHaveCount(0);
   await expect(row(made.c)).toBeVisible();

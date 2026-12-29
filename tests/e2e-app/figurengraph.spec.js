@@ -50,12 +50,12 @@ test('figurengraph: Kopfzeile, Einpassen, Kapitel-Filter', async ({ page }) => {
     });
     await page.evaluate((id) => { location.hash = `#book/${id}/figuren/figur`; }, bookId);
     await expect(page.locator(`${CARD} #figuren-graph canvas`)).toBeVisible();
-    // Explizites Einpassen nach dem Neuaufbau zählen (vis passt beim ersten
-    // Zeichnen intern selbst ein, ohne die öffentliche fit()).
+    // Explizites Einpassen nach dem Neuaufbau zählen (graph-kit/viewport.js
+    // setzt Skala und Mittelpunkt über moveTo).
     await page.evaluate(() => {
       window.__fitCalls = 0;
-      const orig = window.vis.Network.prototype.fit;
-      window.vis.Network.prototype.fit = function (...a) { window.__fitCalls++; return orig.apply(this, a); };
+      const orig = window.vis.Network.prototype.moveTo;
+      window.vis.Network.prototype.moveTo = function (...a) { window.__fitCalls++; return orig.apply(this, a); };
     });
     // Kapitel-Vorkommen sind ein abgeleiteter Index (figure_appearances), der
     // Katalog-PUT schreibt sie nicht — für den Test direkt in den Katalog legen.
@@ -68,7 +68,7 @@ test('figurengraph: Kopfzeile, Einpassen, Kapitel-Filter', async ({ page }) => {
     await page.evaluate(() => { window.__graphTexts = []; });
     await page.evaluate((sel) => window.Alpine.$data(document.querySelector(sel))._figurenNetwork.redraw(), CARD);
 
-    // Einpassen beim ersten Zeichnen: der Neuaufbau ruft fit() auf, und die
+    // Einpassen beim ersten Zeichnen: der Neuaufbau passt ein, und die
     // drei Testfiguren liegen im Bild.
     await expect.poll(() => page.evaluate(() => window.__fitCalls)).toBeGreaterThan(0);
     await expect.poll(() => page.evaluate((sel) => {
@@ -91,12 +91,48 @@ test('figurengraph: Kopfzeile, Einpassen, Kapitel-Filter', async ({ page }) => {
     expect(texts).toContain(labels[0]);
     expect(texts.some(t => labels.some(l => t !== l && new RegExp(`^\\d+\\.\\s`).test(t.slice(0, t.length - l.length)) && t.endsWith(l)))).toBe(false);
 
+    // Steuerung liegt in der Ecke der Zeichenfläche; Kopfzeile und Figuren
+    // stehen nach dem Einpassen darunter, keine Trennlinie am Kapitel-Filter.
+    const lage = await page.evaluate((sel) => {
+      const r = (q) => document.querySelector(`${sel} ${q}`).getBoundingClientRect();
+      const g = r('#figuren-graph'), k = r('.graph-controls');
+      const net = window.Alpine.$data(document.querySelector(sel))._figurenNetwork;
+      return {
+        links: k.left - g.left, oben: k.top - g.top, unten: k.bottom - g.top,
+        knoten: Math.min(...['fgr_a', 'fgr_b', 'fgr_c'].map(id => {
+          const b = net.getBoundingBox(id);
+          return net.canvasToDOM({ x: b.left, y: b.top }).y;
+        })),
+        linie: getComputedStyle(document.querySelector(`${sel} .figuren-graph-toolbar .filter-bar`)).borderBottomWidth,
+      };
+    }, CARD);
+    expect(lage.links).toBeGreaterThan(0);
+    expect(lage.links).toBeLessThan(12);
+    expect(lage.oben).toBeGreaterThan(0);
+    expect(lage.oben).toBeLessThan(12);
+    expect(lage.unten).toBeLessThanOrEqual(46);
+    expect(lage.knoten).toBeGreaterThan(lage.unten + 15);
+    expect(lage.linie).toBe('0px');
+
+    // Knöpfe wirken: Vergrössern ändert die Skala, Einpassen stellt sie wieder her.
+    const scale = () => page.evaluate((sel) => window.Alpine.$data(document.querySelector(sel))._figurenNetwork.getScale(), CARD);
+    await page.waitForTimeout(300); // Einpass-Animation
+    const s0 = await scale();
+    const knoepfe = page.locator(`${CARD} .graph-controls button`);
+    await expect(knoepfe).toHaveCount(4);
+    await knoepfe.nth(0).click();
+    await expect.poll(scale).toBeCloseTo(s0 * 1.3, 2);
+    await knoepfe.nth(2).click();
+    await expect.poll(scale).toBeCloseTo(s0, 2);
+    await page.waitForTimeout(300);
+    if (process.env.FIGURENGRAPH_SHOT) await page.locator(CARD).screenshot({ path: process.env.FIGURENGRAPH_SHOT });
+
     // Klick in die Kopfzeile über der ersten Spalte → Filter auf dieses Kapitel.
     const hit = await page.evaluate((sel) => {
       const c = window.Alpine.$data(document.querySelector(sel));
       const box = document.querySelector(`${sel} #figuren-graph`).getBoundingClientRect();
       const d = c._figurenNetwork.canvasToDOM({ x: 0, y: 0 });
-      return { x: box.left + d.x, y: box.top + 12, first: c.figurenKapitelOptionen()[0].value };
+      return { x: box.left + d.x, y: box.top + 52, first: c.figurenKapitelOptionen()[0].value };
     }, CARD);
     const colorOf = (id) => page.evaluate(({ sel, id }) => {
       const n = window.Alpine.$data(document.querySelector(sel))._figurenNodes.get(id);
@@ -105,7 +141,7 @@ test('figurengraph: Kopfzeile, Einpassen, Kapitel-Filter', async ({ page }) => {
     const vorher = await colorOf('fgr_c');
     await page.mouse.click(hit.x, hit.y);
     await expect.poll(() => page.evaluate((sel) => String(window.Alpine.$data(document.querySelector(sel))
-      .figurenGraphKapitelId), CARD)).toBe(String(hit.first));
+      ._figurenKapitelFilter()), CARD)).toBe(String(hit.first));
 
     // fgr_c steht nur in Kapitel 2 → abgeblendet; die Kante a–c ebenfalls.
     if (String(hit.first) === String(k1)) {

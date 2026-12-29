@@ -37,7 +37,8 @@ test('plot: Liste zeigt Abweichungen mit Zitat, «So gewollt» räumt sie weg', 
     await page.locator('.card--plot .plot-view-tabs .tabs-btn').nth(2).click();
     const box = page.locator('.plot-abgleich');
     await expect(box).toBeVisible();
-    await expect(box.locator('.count-badge')).toHaveText('2');
+    const stand = box.locator('.plot-check-status');
+    await expect(stand).toContainText('2 anders als geplant');
     await box.locator('.collapsible-toggle').click();
     const rows = box.locator('.plot-abgleich-row');
     await expect(rows).toHaveCount(2);
@@ -52,7 +53,7 @@ test('plot: Liste zeigt Abweichungen mit Zitat, «So gewollt» räumt sie weg', 
     await box.locator('.plot-abgleich-more').click();
     await expect(rows).toHaveCount(2);
     await rows.nth(1).locator('.plot-abgleich-action:visible').click();
-    await expect(box.locator('.count-badge')).toHaveText('2');
+    await expect(stand).toContainText('2 anders als geplant');
 
     // Der Lauf kostet Geld: ohne Bestätigung geht kein Request raus.
     let gestartet = false;
@@ -92,8 +93,8 @@ test('plot: geplante Beats — Rückfrage, Lauf mit eigenem Umfang, Fund auf «i
     await page.evaluate(() => window.__app.togglePlotCard());
     await page.locator('.card--plot .plot-view-tabs .tabs-btn').nth(2).click();
     const ohne = page.locator('.plot-ohne-plan');
-    await expect(ohne.locator('.count-badge')).toHaveText('1');
-    await ohne.locator('.collapsible-toggle').click();
+    await page.locator('.plot-abgleich .collapsible-toggle').click();
+    await expect(ohne.locator('.card-section-title')).toContainText('1 Beat');
     await expect(ohne.locator('.entity-ref')).toContainText('Ohne-Plan');
 
     let body = null;

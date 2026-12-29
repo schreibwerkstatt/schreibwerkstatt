@@ -21,7 +21,7 @@
 
 .diary-range-title {
   font-weight: var(--fw-semibold);
-  font-size: var(--font-em-85);
+  font-size: var(--font-size-sm);
 }
 
 .diary-anniversary-empty { margin: 0; }
@@ -62,7 +62,7 @@
 }
 
 .diary-anniversary-weekday {
-  font-size: var(--font-em-85);
+  font-size: var(--font-size-sm);
   font-weight: var(--fw-semibold);
   text-transform: capitalize;
 }
@@ -77,8 +77,11 @@
   -webkit-box-orient: vertical;
 }
 
+/* Ein Datumsfeld wird nicht schmaler als sein Datum samt Kalender-Knopf: passen
+   beide nicht nebeneinander (Seitenleiste ist verstellbar), bricht «Bis» um. */
 .diary-range-fields {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-xs);
 }
 

@@ -31,7 +31,7 @@ const figurAnchorRouter = express.Router();
 const SCAN_KINDS = ['page', 'scene'];
 const TOP_K = 25;
 
-const { plainSnippet: _plainSnippet, makeLiveSnippets } = require('../../lib/anchor-snippet');
+const { plainSnippet: _plainSnippet, makeLiveSnippets, pickSnippets } = require('../../lib/anchor-snippet');
 const { throwIfAborted: throwIfSignalAborted } = require('../../lib/abort.js');
 
 function _occKey(kind, entityId) { return `${kind}:${entityId}`; }
@@ -90,7 +90,8 @@ function _ownHit(userEmail) {
   return h => h.kind !== 'scene' || getSceneTitleForUser(h.entity_id, userEmail) != null;
 }
 
-// Seiten-Auszüge aus dem Live-Text (lib/anchor-snippet.js): `snippetFor` liefert
+// Auszüge aus dem Live-Text, an der zum Kern passenden Stelle der Passage
+// (lib/anchor-snippet.js#pickSnippets): `snippetFor` liefert
 // null, wenn die Stelle so nicht mehr auf der Seite steht → Fund verworfen. Die
 // Suche ist user-skopiert (vor dem topK-Schnitt); `_ownHit` bleibt zweite Schicht.
 async function _anchorKern(bookId, query, signalFn, minScore, userEmail, snippetFor = null) {
@@ -112,7 +113,7 @@ async function _anchorKern(bookId, query, signalFn, minScore, userEmail, snippet
     if (snippet == null) continue;
     out.push({ ...o, snippet });
   }
-  return out;
+  return pickSnippets(out, query, { signal: signalFn(), background: true });
 }
 
 async function runFigurAnchorJob(jobId, bookId, userEmail) {

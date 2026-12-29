@@ -7,6 +7,7 @@ const { i18nError, i18nErrText, settledAll, retryOnTransientAi, updateJob, toSys
 const { formatAbschnitte } = require('../../../shared/book-text-format');
 const { buildChapterSystemBlockText, bookSettingsSigPart, extractField, failedChunkChapterIds } = require('../../utils');
 const { chunkPagesSig } = require('../../extract-plan');
+const { szenenAnkerBlock } = require('../../katalog-anker');
 const { assertMinContent } = require('./min-content');
 const { _normalizeName } = require('../../figuren-merge');
 const appSettings = require('../../../../../lib/app-settings');
@@ -145,6 +146,8 @@ async function runMultiPassCompletenessGaps(ctx, { chunkTexts, chapters, concurr
   }
   // Schon erfasste Orte mit Kennung (bek_N): Gap-Szenen verweisen darauf statt auf Namen.
   const orteRefs = knownOrtRefs(knownDisp.orte);
+  // Alle Szenen des Durchgangs, auch gleichnamige: was sie per Kennung beanspruchen, ist vergeben.
+  const basisSzenen = (chapters.chapterSzenen || []).flatMap(c => c.szenen || []);
 
   updateJob(jobId, { statusText: 'job.phase.completenessChunks', statusParams: { n: chunkTexts.length } });
   const perChunk = await settledAll(chunkTexts.map(({ chunk, key, pagesSig, chText }, chunkIdx) => async () => {
@@ -169,7 +172,7 @@ async function runMultiPassCompletenessGaps(ctx, { chunkTexts, chapters, concurr
         res = await retryOnTransientAi(() => call(jobId, tok,
           prompts.buildChunkGapPrompt(chunk.name, bookName, chunk.pages.length, parts.chText, {
             figuren: disp.figuren, orte: orteRefs.lines, fakten: disp.fakten, szenen: disp.szenen,
-          }),
+          }, { szenenBlock: szenenAnkerBlock(ctx.szenenAnker, chunk.pages, { vergeben: [...basisSzenen, ...fresh.szenen] }) }),
           parts.system, null, null, claudeExtractCap, 0.2, null, prompts.SCHEMA_KOMPLETT_EXTRAKTION, gapTier,
         ), { log, label: `${chunkLabel} (Gap ${round}/${completenessPasses})` });
       } catch (e) {
@@ -241,7 +244,8 @@ async function _extractCloudChunk(ctx, { chunk, chText, chunkLabel, claudeExtrac
   const { jobId, bookName, call, tok, log, prompts, sys, extractTier } = ctx;
   const parts = _chunkCallParts(ctx, chunk, chText, sys.SYSTEM_KOMPLETT_EXTRAKTION_BLOCKS);
   const extractOnce = (label, pages, sysBlocks, text) => retryOnTransientAi(() => call(jobId, tok,
-    prompts.buildExtraktionKomplettChapterPrompt(chunk.name, bookName, pages.length, text, ctx.katalogBlock),
+    prompts.buildExtraktionKomplettChapterPrompt(chunk.name, bookName, pages.length, text, ctx.katalogBlock,
+      { szenenBlock: szenenAnkerBlock(ctx.szenenAnker, pages) }),
     sysBlocks, null, null, claudeExtractCap, 0.2, null, prompts.SCHEMA_KOMPLETT_EXTRAKTION, extractTier,
   ), { log, label }).then(res => {
     assertChunkFields(res, label);

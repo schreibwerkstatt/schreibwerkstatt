@@ -23,8 +23,14 @@
 export function colorPickerData(cfg = {}) {
   return {
     open: false,
+    built: false,
     value() { return typeof cfg.value === 'function' ? (cfg.value() || null) : null; },
     keys() { return typeof cfg.keys === 'function' ? (cfg.keys() || []) : []; },
+    // Farbfelder erst ab dem ersten Öffnen: ein Baum/Board trägt einen Wähler je
+    // Zeile. Danach bleiben sie stehen — verschwände das geklickte Feld beim
+    // Schliessen aus dem DOM, hielte ein umgebendes @click.outside den Klick für
+    // «daneben» und speicherte den offenen Entwurf.
+    optKeys() { return this.built ? this.keys() : []; },
     tip() { return window.__app.t(cfg.tipKey || 'plot.act.color'); },
     noneLabel() { return window.__app.t(cfg.noneKey || 'plot.act.colorNone'); },
     optLabel(key) { return window.__app.t('plot.palette.' + key); },
@@ -33,7 +39,7 @@ export function colorPickerData(cfg = {}) {
       return k ? { '--col-accent': 'var(--palette-' + k + ')' } : {};
     },
     optStyle(key) { return { '--col-accent': 'var(--palette-' + key + ')' }; },
-    toggle() { this.open = !this.open; },
+    toggle() { this.built = true; this.open = !this.open; },
     close() { this.open = false; },
     onEsc(ev) {
       if (!this.open) return;

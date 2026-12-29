@@ -257,3 +257,32 @@ test('Shift+Enter im Text: nicht während IME-Komposition; sonst Umbruch + Undo-
   assert.equal(block.html, '<p>a<br>b</p>');
   assert.deepEqual(pushes, [3], 'Umbruch ist ein Undo-Schritt wie jede Eingabe');
 });
+
+// Der freigehaltene Streifen hängt am <html> und wirkt auf jede Ansicht.
+test('Freiraum für den Kapitelkopf: nur solange im aktiven Abschnitt getippt wird', () => {
+  const root = document.documentElement;
+  const room = () => root.style.scrollPaddingTop || '';
+  const block = { pageId: 5 };
+  const ctx = Object.assign(Object.create(bookEditorActivationMethods), {
+    activePageId: null, blocks: [], _canEdit: () => true, $nextTick: () => {},
+    _historyKeydown: () => false, _historyPushNow: () => {}, _historyOnDeactivate: () => {},
+    _blockById: () => null, _activeBlockKeydown: () => false,
+  });
+  const out = { relatedTarget: null, currentTarget: { contains: () => false } };
+  root.style.scrollPaddingTop = '';
+
+  ctx.onBlockKeydown(block, key('Tab'));
+  assert.equal(room(), '', 'Tab über einen nicht aktiven Abschnitt');
+
+  ctx.activePageId = 5;
+  ctx.onBlockKeydown(block, key('a'));
+  assert.notEqual(room(), '', 'beim Tippen freigehalten');
+  ctx._deactivateBlock();
+  assert.equal(room(), '', 'Abschnitt verlassen (Esc, Karte zu)');
+
+  ctx.activePageId = 5;
+  ctx.onBlockKeydown(block, key('a'));
+  ctx.activePageId = null;
+  ctx.onBlockFocusout(block, out);
+  assert.equal(room(), '', 'Fokus weg, obwohl der Abschnitt nicht mehr aktiv ist');
+});

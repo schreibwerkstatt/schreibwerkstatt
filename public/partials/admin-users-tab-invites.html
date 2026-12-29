@@ -72,9 +72,9 @@
               <button type="button" @click="adminUsersInviteRemind(inv)"
                       :disabled="inv.expired || adminUsersInvitesBusy === inv.id"
                       x-text="$app.t('admin.users.invites.remind')"></button>
-              <button type="button" class="danger" @click="adminUsersInviteRevoke(inv)"
+              <button type="button" class="icon-btn icon-btn--ghost" @click="adminUsersInviteRevoke(inv)"
                       :disabled="adminUsersInvitesBusy === inv.id"
-                      x-text="$app.t('admin.users.invites.revoke')"></button>
+                      :data-tip="$app.t('admin.users.invites.revoke')" :aria-label="$app.t('admin.users.invites.revoke')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
             </td>
           </tr>
         </template>

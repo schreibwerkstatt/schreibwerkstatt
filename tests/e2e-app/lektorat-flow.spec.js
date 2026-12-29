@@ -167,6 +167,20 @@ test('Leseansicht: eigener Vorschlag, abwählen, übernehmen, rückgängig — f
   // Rückgängig: alter Text zurück, nur die zwei neuen Buchungen ausgetragen.
   const undo = page.getByRole('button', { name: await t(page, 'lektorat.undoCorrections') });
   await expect(undo).toBeVisible();
+  // Bestätigung und Knopf teilen eine Zeile: beide Texte auf einer Grundlinie
+  // (Unterkante einer leeren inline-block-Sonde = Grundlinie).
+  const versatz = await undo.evaluate((btn) => {
+    const grundlinie = (el) => {
+      const sonde = document.createElement('span');
+      sonde.style.display = 'inline-block';
+      el.append(sonde);
+      const y = sonde.getBoundingClientRect().bottom;
+      sonde.remove();
+      return y;
+    };
+    return Math.abs(grundlinie(btn) - grundlinie(document.getElementById('status')));
+  });
+  expect(versatz).toBeLessThan(0.3);
   await undo.click();
   await expect.poll(() => serverHtml(page)).toContain('Ein Fhler');
   expect(await serverHtml(page)).toContain('eine Lüke');

@@ -243,3 +243,32 @@ test.describe('Seitenbaum', () => {
     }
   });
 });
+
+// Kapitelkopf mit allen Plaketten (Abschnitte, Umfang, Ideen, Recherche): die
+// Gruppe rutscht unter den Namen, statt ihn auf Buchstabenbreite zu druecken.
+test('Kapitelkopf: viele Plaketten druecken den Namen nicht zusammen', async ({ page }) => {
+  await bootApp(page);
+  await selectSeededBook(page);
+  const id = await page.evaluate(() => {
+    const it = window.Alpine.store('nav').tree.find((x) => x.type === 'chapter' && !x.solo && x.pages.length > 1);
+    it.name = 'Der Vater';
+    it.pageTotal = 18;
+    it.stats = { ...it.stats, badge: '~329k Z' };
+    const b = window.Alpine.store('badges');
+    b.chapterIdeenCounts = { ...b.chapterIdeenCounts, [it.id]: 1 };
+    b.chapterRechercheCounts = { ...b.chapterRechercheCounts, [it.id]: 1 };
+    return it.id;
+  });
+  const head = page.locator(`.tree-chapter-header[data-tree-key="c${id}"]`);
+  await expect(head.locator('.recherche-count-badge')).toBeVisible();
+  const g = await head.evaluate((el) => {
+    const box = (sel) => el.querySelector(sel).getBoundingClientRect();
+    const name = box('.tree-chapter-name');
+    const meta = box('.tree-chapter-meta');
+    return { lines: name.height / (1.5 * parseFloat(getComputedStyle(el).fontSize)), chevronTop: box('.history-chevron').top - name.top,
+      metaRight: meta.right, headRight: el.getBoundingClientRect().right };
+  });
+  expect(g.lines, 'Name bleibt lesbar').toBeLessThan(2.5);
+  expect(Math.abs(g.chevronTop), 'Pfeil bleibt neben dem Namen').toBeLessThan(6);
+  expect(g.metaRight).toBeLessThanOrEqual(g.headRight);
+});

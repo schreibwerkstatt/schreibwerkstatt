@@ -1,5 +1,5 @@
 /* Geteilter read-only Manuskript-Stream-Look: Kapitel + Seiten als durchgehender
-   Fluss. Spiegelt den Bucheditor-Stream (public/css/editor/book/book-editor.css —
+   Fluss. Spiegelt den Bucheditor-Stream (public/css/editor/book/book-editor-structure.css —
    dort die editierbare Master-Variante mit Save-/Active-States) für read-only
    Konsumenten; aktuell die Share-Reader-SSR. Markup erzeugt
    public/js/manuscript-render.js (.ms-chapter / .ms-page / .ms-page__title /
@@ -10,43 +10,47 @@
    Zitate, Listen) bleibt bewusst kontext-spezifisch (Share: .share-content) —
    hier nur die Stream-Rahmung. */
 @layer components {
-  /* Kapitel-Überschrift: typografisch, dünne Rule darunter (kein Farbbalken). */
-  .ms-chapter {
-    margin: var(--ms-space-lg, 28px) 0 var(--ms-space, 12px);
+  /* Satzregel wie im Bucheditor (editor/book/book-editor-structure.css): davor
+     mehr Raum als danach, je höher die Ebene desto mehr. Folgt ein Titel direkt
+     auf ein Kapitel, zählt nur der Abstand nach dem Kapitel. Grössen in em der
+     Lese-Schrift, damit sie mit der Schriftgrössen-Wahl mitwachsen. `.share-content` davor,
+     weil die Titel h2/h3 sind und sonst die Überschriften-Regeln der Block-
+     Typografie (manuscript-content.css) gewinnen. */
+  .share-content .ms-chapter {
+    margin: 72px 0 19px; /* mit Innenabstand und Linie 24px */
     padding-block-end: var(--ms-space-xs, 4px);
     border-bottom: 1px solid var(--ms-border, rgba(0, 0, 0, 0.12));
     font-family: var(--ms-serif, Georgia, serif);
-    font-size: var(--ms-chapter-size, 30px);
-    font-weight: var(--fw-bold);
+    font-size: 1.5em;
+    font-weight: var(--fw-semibold, 600);
     line-height: 1.2;
     letter-spacing: -0.005em;
+    text-wrap: balance;
     color: var(--ms-text, inherit);
   }
-  .ms-chapter:first-child { margin-top: 0; }
-  /* Unterkapitel abgestuft (Tiefen-Klasse aus manuscript-render.js). */
-  .ms-chapter--d1 { font-size: var(--ms-subchapter-size, 24px); }
-  .ms-chapter--d2 { font-size: var(--ms-subsubchapter-size, 20px); }
+  /* Unterkapitel abgestuft (Tiefen-Klasse aus manuscript-render.js); die Linie
+     trägt nur die oberste Ebene. */
+  .share-content .ms-chapter--d1 { margin-block: 52px 16px; font-size: 1.3em; }
+  .share-content .ms-chapter--d2 { margin-block: 40px 12px; font-size: 1.125em; }
+  .share-content :is(.ms-chapter--d1, .ms-chapter--d2) { padding-block-end: 0; border-bottom: 0; }
 
-  .ms-page { margin-block: var(--ms-space-md, 18px) 0; }
+  .share-content .ms-page { margin-block: 40px 0; }
+  .share-content :is(.ms-chapter, .ms-page):first-child,
+  .share-content .ms-chapter + :is(.ms-chapter, .ms-page) { margin-block-start: 0; }
 
-  /* Seiten-Caption: kleine, gesperrte Marginalie wie im Bucheditor. */
-  .ms-page__title {
+  .share-content .ms-page__title {
     display: block;
-    margin: 0;
-    padding-block-end: var(--ms-space-xs, 4px);
-    border-bottom: 1px dotted var(--ms-border, rgba(0, 0, 0, 0.12));
-    font-family: var(--ms-sans, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif);
-    font-size: var(--ms-caption-size, 13px);
-    font-weight: var(--fw-medium);
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-caps-wide);
-    color: var(--ms-muted, #6b6258);
+    margin: 0 0 10px;
+    font-family: var(--ms-serif, Georgia, serif);
+    font-size: 1em;
+    font-weight: var(--fw-semibold, 600);
+    line-height: 1.2;
+    letter-spacing: 0;
+    text-wrap: balance;
+    color: var(--ms-text, inherit);
   }
 
-  .ms-page__body {
-    padding-block: var(--ms-space-lg, 28px);
-    overflow-wrap: anywhere;
-  }
+  .ms-page__body { overflow-wrap: anywhere; }
 
   /* Sprungziele nicht hinter sticky Headern verstecken. */
   .ms-chapter[id],
@@ -56,23 +60,14 @@
      Markup: public/js/manuscript-render.js (Variantenklassen) + der Kopf selbst
      aus lib/headline-render.js (.ms-head__kicker / .ms-head__lead).
 
-     Die Seiten-Caption oben ist eine Marginalie — der Ordnungsname der Seite,
-     absichtlich klein. Trägt die Seite dagegen eine Schlagzeile, IST sie die
-     Überschrift des Beitrags und muss auch so gesetzt sein. Darum hier die
-     Umkehrung: Serifen statt Sans, gross statt klein, keine Versalien, keine
-     Punktlinie (die Dachzeile darüber trennt bereits). */
-  .ms-page--article { margin-block-start: var(--ms-space-lg, 28px); }
-
-  .ms-page__title--headline {
-    padding-block-end: 0;
-    border-bottom: 0;
-    font-family: var(--ms-serif, Georgia, serif);
-    font-size: var(--ms-article-title-size, 27px);
-    font-weight: var(--fw-bold);
+     Ein Abschnittstitel hat die Grösse des Texts. Trägt die Seite dagegen eine
+     Schlagzeile, IST sie die Überschrift des Beitrags und steht gross, eine
+     Stufe unter dem Kapitel. */
+  .share-content .ms-page__title--headline {
+    margin: 0;
+    font-size: 1.4em;
     line-height: 1.18;
     letter-spacing: -0.01em;
-    text-transform: none;
-    color: var(--ms-text, inherit);
   }
 
   .ms-head__kicker {

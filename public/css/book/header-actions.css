@@ -136,6 +136,16 @@
   background: var(--icon-ghost-fill-hover);
   border-color: var(--color-border);
 }
+/* Profilbild füllt den Knopf bis zum Rand, sonst wirkt es kleiner als Ring und
+   Hilfe-Knopf daneben. Den Hover-Rand zeichnet darum das Bild selbst. */
+.avatar-btn:has(.avatar-btn-img) {
+  border-width: 0;
+}
+.avatar-btn:hover .avatar-btn-img,
+.avatar-btn--active .avatar-btn-img {
+  outline: var(--border-thin) solid var(--color-border);
+  outline-offset: calc(-1 * var(--border-thin));
+}
 .avatar-btn-initials {
   text-transform: uppercase;
 }
@@ -149,6 +159,8 @@
 
 .avatar-menu-wrap {
   position: relative;
+  /* Kein Zeilenkasten um den Knopf: er stünde sonst höher als seine Nachbarn. */
+  display: flex;
 }
 /* Lage und Rahmen: Kopf-Popovers unten (ein Ort). Hier nur der Menü-Innenraum. */
 .avatar-menu-panel {

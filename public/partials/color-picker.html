@@ -11,7 +11,7 @@
   <button type="button" class="color-picker__opt color-picker__opt--none" :aria-pressed="!value()"
           :class="{ 'color-picker__opt--on': !value() }"
           @click="choose(null)" :data-tip="noneLabel()" :aria-label="noneLabel()"></button>
-  <template x-for="key in keys()" :key="key">
+  <template x-for="key in optKeys()" :key="key">
     <button type="button" class="color-picker__opt" :aria-pressed="value() === key"
             :style="optStyle(key)" :class="{ 'color-picker__opt--on': value() === key }"
             @click="choose(key)" :aria-label="optLabel(key)" :data-tip="optLabel(key)"></button>

@@ -213,7 +213,7 @@ test('neue Whitelist-Typen (book-import, epub-export, geocode-resolve) toasten',
 
 test('alle Whitelist-Typen erzeugen Toast', () => {
   const types = [
-    'komplett-analyse','kontinuitaet','review','chapter-review','check',
+    'komplett-analyse','komplett-delta','kontinuitaet','review','chapter-review','check',
     'book-chat','finetune-export','pdf-export','batch-check',
     'werkstatt-brainstorm','werkstatt-consistency',
     'book-import','epub-export','geocode-resolve',

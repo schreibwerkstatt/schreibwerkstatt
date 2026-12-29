@@ -31,10 +31,10 @@
             <td x-text="item.deleted_by || '–'"></td>
             <td>
               <div class="snapshots-actions">
-                <button type="button" class="btn-compact"
+                <button type="button" class="icon-btn icon-btn--ghost"
                         @click="restoreTrashItem(item)"
                         :disabled="!!trashRestoringId"
-                        x-text="trashRestoringId === item.id ? $app.t('snapshots.trash.restoring') : $app.t('snapshots.trash.restore')"></button>
+                        :data-tip="$app.t(trashRestoringId === item.id ? 'snapshots.trash.restoring' : 'snapshots.trash.restore')" :aria-label="$app.t(trashRestoringId === item.id ? 'snapshots.trash.restoring' : 'snapshots.trash.restore')"><span class="spinner" x-show="trashRestoringId === item.id" x-cloak aria-hidden="true"></span><svg x-show="!(trashRestoringId === item.id)" class="icon" aria-hidden="true"><use href="/icons.svg#rotate-ccw"/></svg></button>
               </div>
             </td>
           </tr>

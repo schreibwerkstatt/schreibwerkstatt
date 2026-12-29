@@ -3,10 +3,11 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert';
 
 import {
-  computeSwimlaneLayout, figureInfo, columnWidth, importanceBorderWidth, headerHitColumn,
-  headerStep, isHeaderLabeled,
+  computeSwimlaneLayout, figureInfo, columnWidth, importanceBorderWidth, presenceAlpha, headerHitColumn,
+  headerStep, isHeaderLabeled, HEADER_TOP,
   TIER_ORDER, ROW_H, MIN_DX,
 } from '../../public/js/graph/layout.js';
+import { fitLabel } from '../../public/js/graph/canvas-labels.js';
 
 const fig = (id, typ, kapitel = [], name = id) => ({ id, name, typ, kapitel });
 // Kapitel-ID = Name (die Achse vergleicht IDs als String, chapter-filter.js).
@@ -153,41 +154,69 @@ describe('computeSwimlaneLayout', () => {
 });
 
 describe('importanceBorderWidth', () => {
-  test('startet bei 1 und ist bei 4 gedeckelt', () => {
-    assert.strictEqual(importanceBorderWidth(0), 1);
-    assert.strictEqual(importanceBorderWidth(1), 1);
-    assert.strictEqual(importanceBorderWidth(10000), 4);
+  test('1 ohne Auftritt, 4 für die wichtigste Figur des Buchs', () => {
+    assert.strictEqual(importanceBorderWidth(0, 48), 1);
+    assert.strictEqual(importanceBorderWidth(48, 48), 4);
+    assert.strictEqual(importanceBorderWidth(0, 0), 1);
   });
-  test('wächst monoton', () => {
-    const vals = [1, 4, 16, 64, 256].map(importanceBorderWidth);
-    for (let i = 1; i < vals.length; i++) assert.ok(vals[i] >= vals[i - 1]);
+  test('Szenenzahlen einer Haupt- und einer Nebenfigur bleiben unterscheidbar', () => {
+    const w = [1, 9, 23, 48].map(n => importanceBorderWidth(n, 48));
+    for (let i = 1; i < w.length; i++) assert.ok(w[i] - w[i - 1] >= 0.5, w.join(', '));
+  });
+});
+
+describe('presenceAlpha', () => {
+  test('relativ zum stärksten Kapitel des Buchs, ein einzelner Auftritt bleibt sichtbar', () => {
+    assert.strictEqual(presenceAlpha(48, 48), 1);
+    assert.ok(presenceAlpha(1, 48) >= 0.3);
+    assert.ok(presenceAlpha(48, 48) - presenceAlpha(8, 48) > 0.2);
   });
 });
 
 describe('headerHitColumn', () => {
   test('trifft die Kopfzeile in Bildschirm-Koordinaten, unabhängig vom Zoom', () => {
-    // Spalte 2 bei COL_W 200, Klick 10 px unter dem oberen Rand.
-    assert.strictEqual(headerHitColumn(10, 410, 200, 5, 14), 2);
+    // Spalte 2 bei COL_W 200, Klick auf das Label.
+    assert.strictEqual(headerHitColumn(HEADER_TOP + 2, 410, 200, 5, 14), 2);
   });
   test('Klick unterhalb der Kopfzeile ist kein Kapitel-Klick', () => {
-    assert.strictEqual(headerHitColumn(60, 410, 200, 5, 14), -1);
+    assert.strictEqual(headerHitColumn(HEADER_TOP + 40, 410, 200, 5, 14), -1);
+  });
+  test('Klick im Streifen der Graph-Steuerung darüber ist kein Kapitel-Klick', () => {
+    assert.strictEqual(headerHitColumn(10, 410, 200, 5, 14), -1);
   });
   test('ausserhalb der Kapitelachse → -1', () => {
-    assert.strictEqual(headerHitColumn(10, -300, 200, 5, 14), -1);
-    assert.strictEqual(headerHitColumn(10, 1200, 200, 5, 14), -1);
+    assert.strictEqual(headerHitColumn(HEADER_TOP + 2, -300, 200, 5, 14), -1);
+    assert.strictEqual(headerHitColumn(HEADER_TOP + 2, 1200, 200, 5, 14), -1);
   });
 });
 
 describe('headerHitColumn mit Label-Schritt', () => {
   test('nur beschriftete Spalten sind klickbar', () => {
     // step 3: Labels über 0, 3, 6 und der letzten (9).
-    assert.strictEqual(headerHitColumn(10, 600, 200, 10, 14, 3), 3);
-    assert.strictEqual(headerHitColumn(10, 400, 200, 10, 14, 3), -1);
-    assert.strictEqual(headerHitColumn(10, 1800, 200, 10, 14, 3), 9);
+    assert.strictEqual(headerHitColumn(HEADER_TOP + 2, 600, 200, 10, 14, 3), 3);
+    assert.strictEqual(headerHitColumn(HEADER_TOP + 2, 400, 200, 10, 14, 3), -1);
+    assert.strictEqual(headerHitColumn(HEADER_TOP + 2, 1800, 200, 10, 14, 3), 9);
   });
   test('Schritt aus der Spaltenbreite: mindestens 70 px je Label', () => {
     assert.strictEqual(headerStep(200), 1);
     assert.strictEqual(headerStep(30), 3);
     assert.strictEqual(isHeaderLabeled(4, 5, 3), true);
+  });
+});
+
+describe('Kopfzeilen-Labels laufen nicht ineinander', () => {
+  test('beschriftete Spalten liegen mindestens einen Schritt auseinander, die letzte ist dabei', () => {
+    for (let n = 1; n <= 40; n++) for (let step = 1; step <= 6; step++) {
+      const cols = Array.from({ length: n }, (_, i) => i).filter(i => isHeaderLabeled(i, n, step));
+      assert.strictEqual(cols.at(-1), n - 1);
+      cols.slice(1).forEach((c, k) => assert.ok(c - cols[k] >= step, `n=${n} step=${step}: ${cols}`));
+    }
+  });
+  test('fitLabel kürzt auf die Breite und lässt Passendes ganz', () => {
+    const measure = (t) => t.length * 10;
+    assert.strictEqual(fitLabel('1. Der Vater', 120, measure), '1. Der Vater');
+    assert.strictEqual(fitLabel('4. Der Unauffällige', 120, measure), '4. Der Unau…');
+    assert.strictEqual(fitLabel('4. Der Unauffällige', 80, measure), '4. Der…');
+    assert.strictEqual(fitLabel('Lang', 5, measure), '');
   });
 });

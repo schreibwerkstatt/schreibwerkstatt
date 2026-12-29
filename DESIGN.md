@@ -87,6 +87,7 @@ Token-Referenz (Farben, Radien, Spacing, Schriftgrössen): [public/css/tokens.cs
 - [Overlay-Focus-Trap](#overlay-focus-trap-x-trap) — `x-trap` für Overlays ohne natives `<dialog>`
 - [Sofort-Tooltip (`data-tip`)](#sofort-tooltip-data-tip--default-variante) — inkl. [Tastenkürzel im Tooltip](#tastenkürzel-im-tooltip)
 - [Graph-Tooltip (vis-network)](#graph-tooltip-vis-network)
+- [Graph-Steuerung (`.graph-controls`)](#graph-steuerung-graph-controls) — Zoom, Einpassen, Vollbild am Graphen
 - [Keyboard-Shortcut (`<kbd>`)](#keyboard-shortcut-anzeige-kbd)
 - [Loading-Overlay](#loading-overlay) — Status: kein generisches Pattern
 - [Rückmeldungen: ein Ort je Kontext](#rückmeldungen-ein-ort-je-kontext) — Formular / Karten-Vorgang / `.status-banner`
@@ -412,7 +413,7 @@ Dieselbe Mechanik gilt fuer Bausteine, die kein `.card-section` sind, aber aufei
 | Klasse | Rolle | Modifier |
 |---|---|---|
 | `.card-section` | Block im Kartenkörper | — |
-| `.card-section-head` | Titel links, Aktionen/Zähler rechts | `--baseline` (Text gegen Text) |
+| `.card-section-head` | Titel links, Aktionen/Zähler rechts | `--baseline` (Text gegen Text), `--intro` (Reiterkopf: Satz als `.card-hint` links, Stand und Lauf-Knöpfe in `.card-section-head__actions` rechts) |
 | `.card-section-title` | gesperrte Caps-Zeile über dem Abschnitt — auch in Leseansichten (Review, Lektorat, Figuren-Detail) | `--inline` (Label vor dem Wert im Fliesstext) |
 | `.card-hint` | grauer Erklärsatz | `--sm` (12px), `--right`, `--warn`, `--lead` (Einleitung, 60ch) |
 | `.card-status` | Lade-/Leer-/Fehlerzeile | `--error` |
@@ -428,10 +429,11 @@ Dieselbe Mechanik gilt fuer Bausteine, die kein `.card-section` sind, aber aufei
 
 ### Regeln
 
-1. **Ein Hinweistext bringt keinen Abstand mit** (`margin: 0`). Der Abstand kommt aus dem Fluss. Wer einen `margin-bottom` an einen Hinweis schreibt, baut die Drift neu.
+1. **Ein Hinweistext bringt keinen Abstand mit** (`margin: 0`). Der Abstand kommt aus dem Fluss. Wer einen `margin-bottom` an einen Hinweis schreibt, baut die Drift neu. Den Fluss regelt `card-blocks.css`: Einleitung direkt in der Karte (`.card > .card-hint`) hat `--card-gap-section` zum nächsten Block, eine Notiz im Formular (`.card-form-field-note`/`.card-form-hint`) `--card-gap-tight` zur nächsten Zeile und zum Knopf darüber.
 2. **Kein feature-eigener Nachbau.** `.motiv-hint`, `.xyz-section-head`, `.abc-intro` sind der Anti-Pattern-Name. Braucht die Karte eine Abweichung, trägt die Feature-Klasse **nur die Abweichung** neben der generischen — Muster: `.settings-section > .card-section-title { margin-bottom: var(--card-gap-section); }`, `.card-empty-hint { max-width: 32em; }`.
 3. **Toolbars: eigene horizontale Geometrie ja, eigener vertikaler Abstand nein.** `.card-toolbar` ist der Regelfall; `.organizer-toolbar` (nowrap) und `.motiv-toolbar` (Gruppen) weichen horizontal ab, tragen aber dieselbe `--card-gap-section` nach unten und **keinen** Abstand nach oben — den liefert die Kopfzeile.
 4. **Abstände kommen aus der Token-Skala**, nie als roher `rem`-/`px`-Wert. Gegated durch [tests/unit/spacing-scale.test.mjs](tests/unit/spacing-scale.test.mjs) (Ratsche mit Allowlist, Muster von `loc-limits`). `em` ist ausgenommen — es ist schriftgrössen-relativ und damit eine andere, bewusste Aussage.
+   **Mindestabstand 4 px** zwischen umrandeten Bedienelementen, Beschriftung und Feld, Hinweis und nächstem Block (Regelfall zwischen Bedienelementen: `--space-sm`). Ausgenommen sind Segment-Gruppen. Gegated am gerenderten Bild: Karten-Rundgang in [smoke.spec.js](tests/e2e-app/smoke.spec.js) mit [_helpers/element-spacing.js](tests/e2e-app/_helpers/element-spacing.js), jede Karte samt Reitern.
 5. **Ein globaler Klassenname hat einen eindeutigen Besitzer.** `.card-status`, `.muted-msg`, `.progress-bar*`, `.filter-bar*` und `.stale-cleanup-row` leben in `card-blocks.css` — nicht in der Feature-Datei, die sie zufällig zuerst brauchte. Sonst hängt die Darstellung an der Ladereihenfolge zweier unbeteiligter Dateien (gleiche Begründung wie [status-msg.css](public/css/components/status-msg.css)).
 
 ---
@@ -765,7 +767,7 @@ Konsumenten: Notebook-Kopf (`editor-notebook.html`), Bucheditor-Abschnittskopf (
 
 ## Semantisches Treffer-Feedback
 
-**Jede explizite Relevanz-/Belegbewertung eines semantischen Kandidaten** ist `<span x-semantic-feedback="hit.feedback"></span>` ([public/js/semantic-feedback.js](public/js/semantic-feedback.js), CSS [components/semantic-feedback.css](public/css/components/semantic-feedback.css)). Element leer lassen; die Direktive erzeugt die beiden `.icon-btn icon-btn--ghost` mit `thumbs-up`/`thumbs-down`, `aria-pressed`, Fehlerzustand und markiert lernwertige unsichere Treffer. Erneuter Klick nimmt das Label zurück (`1` relevant / `-1` irrelevant / `0` gelöscht). Buch und Metadaten kommen aus dem Treffer, nicht aus separat gepflegtem Karten-State. Das Event `semantic-feedback-changed` steht für fachliche Folgeaktionen (z. B. Ignorieren eines Redundanzpaars) zur Verfügung. Konsumenten: semantische Suche, Beat-/Motiv-Fundstellen, Redundanz-Radar. Beat-Popover und Motiv-Detail rendern ihre Zeile als Fragment (`@include plot-occ-row` / `motiv-occ-row`), einmal für Belege und einmal in der eingeklappten Liste «vom Lernmodell ausgeblendet» (`collapsible`, unter den Belegen). Chat-Antworten behalten ihr eigenes `chat-feedback`, weil sie keine Kandidatenmetadaten haben. Gegated: [semantic-feedback-single-place.test.mjs](tests/unit/semantic-feedback-single-place.test.mjs).
+**Jede explizite Relevanz-/Belegbewertung eines semantischen Kandidaten** ist `<span x-semantic-feedback="hit.feedback"></span>` ([public/js/semantic-feedback.js](public/js/semantic-feedback.js), CSS [components/semantic-feedback.css](public/css/components/semantic-feedback.css)). Element leer lassen; die Direktive erzeugt die beiden `.icon-btn icon-btn--ghost` mit `thumbs-up`/`thumbs-down`, `aria-pressed`, Fehlerzustand und markiert lernwertige unsichere Treffer. In dichten Listen zusätzlich `.hover-reveal` am Element (Zeile = `.hover-reveal-host`): Bewertetes, Bewertungs-Wunsch und Fehler bleiben dann sichtbar. Erneuter Klick nimmt das Label zurück (`1` relevant / `-1` irrelevant / `0` gelöscht). Buch und Metadaten kommen aus dem Treffer, nicht aus separat gepflegtem Karten-State. Das Event `semantic-feedback-changed` steht für fachliche Folgeaktionen (z. B. Ignorieren eines Redundanzpaars) zur Verfügung. Konsumenten: semantische Suche, Beat-/Motiv-Fundstellen, Redundanz-Radar. Beat-Popover und Motiv-Detail rendern ihre Zeile als Fragment (`@include plot-occ-row` / `motiv-occ-row`), einmal für Belege und einmal in der eingeklappten Liste «vom Lernmodell ausgeblendet» (`collapsible`, unter den Belegen). Chat-Antworten behalten ihr eigenes `chat-feedback`, weil sie keine Kandidatenmetadaten haben. Gegated: [semantic-feedback-single-place.test.mjs](tests/unit/semantic-feedback-single-place.test.mjs).
 
 ---
 
@@ -803,9 +805,18 @@ Konsumenten: Notebook-Kopf (`editor-notebook.html`), Bucheditor-Abschnittskopf (
 - `.btn-compact--ghost` — Nebenaktion neben einem `.btn-compact` (Abbrechen, „Später"): randlos, gedämpft bis Hover — Text-Pendant zu `.icon-btn--ghost`
 - `:disabled` — Opacity 0.4, cursor not-allowed
 
+**KI-/Analyse-Lauf starten:** die Form folgt dem Ort, nicht der Wichtigkeit.
+- Lauf der **ganzen Karte** → `icon-btn icon-btn--ghost` im Karten-Kopf.
+- Lauf mit **Text** in einem Reiter oder Abschnitt → immer `.btn-compact`, im Reiter rechts im Kopf (`.card-section-head`), auch für «Neu …».
+- Gefüllt (`primary`) nur im Leerzustand (`.card-empty-cta`) und als Absenden/Speichern eines Formulars.
+
+Gegated: [ki-run-button-single-place.test.mjs](tests/unit/ki-run-button-single-place.test.mjs) (neuer Lauf mit Textknopf ⇒ Handler dort eintragen).
+
 **Counter in Button:** `<span class="count-badge">N</span>` rechts vom Label (siehe [Zähler-Plakette](#zähler-plakette-count-badge)).
 
 **Hinzufügen an Ort und Stelle:** `.btn-add` (gestrichelt, gedämpft, Akzent beim Hover; `--block` füllt die Breite eines Spalten-/Zellen-Fusses) — neuer Beat, neuer Strang. Kein feature-eigener gestrichelter Knopf daneben.
+
+**Kapitel/Abschnitt anlegen:** an jeder Stelle dasselbe Icon (`folder-plus` für Kapitel und Unterkapitel, `file-plus` für Abschnitte) und derselbe Wortlaut («Kapitel anlegen»). Die Form folgt dem Ort: Icon + Text im Karteninhalt und im Menü, Icon-only nur im Karten-Kopf (dort Wortlaut im `data-tip`). Gegated: [chapter-create-button.test.mjs](tests/unit/chapter-create-button.test.mjs).
 
 **Suchen/Ersetzen-Leiste:** Knöpfe sind `.find-btn` (+ `--toggle`, `--active`, `--text`) aus [components/find-btn.css](public/css/components/find-btn.css) — dieselbe Optik in Notebook-Editor und Bucheditor; das Leisten-Layout bleibt je Editor.
 
@@ -840,6 +851,7 @@ Betrifft jeden Knopf mit eigenem `transform`. Wer den Druck-Effekt gar nicht wil
 
 **Regeln (verbindlich):**
 - **Icon-only** für: Toolbars, Header-Action-Cluster (`.card-actions`), Editoren, Close, Inline-Item-Aktionen (Löschen/Entfernen), Toasts. Pflicht: `data-tip` **und** `aria-label` (Label lebt im Tooltip).
+- **Zeilen- und Detail-Aktionen sind icon-only**, auch tief in Aufklappern: Bearbeiten, Löschen, Entfernen, Zusammenführen, Ähnliche Stellen, Wiederherstellen, Kopieren, einzelnen Vorschlag übernehmen/verwerfen, Aktionen der [Auswahl-Leiste](#auswahl-leiste-selection-bar). Sagt der Tooltip-Text allein nicht, was der Knopf tut, steht die Aktion davor (`t('…action') + ': ' + t('…tip')`). **Text behält:** was erst der Wortlaut erklärt («So gewollt», «Doch ein Fehler», «Auf Anna umhängen»), zwei ähnliche Aktionen nebeneinander («Wiederherstellen» / «Stand davor»), folgenschwere seltene Schritte (Buch übergeben, alle löschen), der erste Schritt einer leeren Ansicht. Ein Knopf, der nur «Löschen», «Entfernen» oder «Bearbeiten» heisst, ist gegated, auch im Admin.
 - **Icon + Label** behalten: primäre Formular-Aktionen im Footer/Settings (z.B. „Speichern"), prominente nav-Buttons mit Text (Revisions Vor/Zurück). Label = Klarheit + A11y. Konsistenz kommt hier aus dem [Button-System](#buttons), nicht aus Icon-only.
 - **Schliessen = immer `x`** (Sprite), nie `×`/`&#x2715;`/Text-„Schliessen". Siehe Icon-Liste unten.
 - **Destruktiv** (Löschen) = `trash`; **Entfernen/Chip/Dismiss** = `x`. Andere Semantik als Schliessen.
@@ -921,53 +933,12 @@ Mehr Masken in `:root` ergänzen, sobald sie ein zweites Mal gebraucht werden (L
 ## Icon-Button (`.icon-btn`)
 
 **Use:** Generischer quadratischer Button für ein einzelnes Sprite-Icon — **SSoT für alle Icon-only Buttons der App**, nicht pro Feature neu erfinden. Zwei Varianten:
-- **Default (`.icon-btn`)** — *outlined*: sichtbarer Rahmen + Flächenfüllung. Erste Wahl für Canvas-/Viewport-Toolbars (Figuren-Graph via vis-network, Figur-Werkstatt-Mindmap via jsMind) und für die Action-Group-Variante (Buchorganizer/Sidebar, siehe unten).
-- **Ghost (`.icon-btn icon-btn--ghost`)** — transparent bis Hover. Für dichte Cluster ohne Rahmen-Rauschen: Header-Action-Cluster (Status-`⋯`-Trigger) und Plot-Board-Spaltenaktionen. Aktiver Zustand via `.is-active` oder `:aria-pressed`.
+- **Default (`.icon-btn`)** — *outlined*: sichtbarer Rahmen + Flächenfüllung. Erste Wahl für Werkzeugleisten neben einer Zeichenfläche (Figur-Werkstatt-Mindmap via jsMind) und für die Action-Group-Variante (Buchorganizer/Sidebar, siehe unten).
+- **Ghost (`.icon-btn icon-btn--ghost`)** — transparent bis Hover. Für dichte Cluster ohne Rahmen-Rauschen: [Graph-Steuerung](#graph-steuerung-graph-controls), Header-Action-Cluster (Status-`⋯`-Trigger) und Plot-Board-Spaltenaktionen. Aktiver Zustand via `.is-active` oder `:aria-pressed`.
 
 Kontext-Anpassungen (feste Grösse, Segment-Look, kompaktere Variante) laufen über eine Scoping-Klasse `.<feature>-icon-btn` bzw. `.<wrapper> .icon-btn` — nicht über eine parallele Basis-Klasse. Icons kommen aus dem [Lucide-Sprite](#icon-system-lucide-sprite).
 
-**Markup (Overlay-Variante, oben rechts in Canvas-Ecke):**
-```html
-<div class="<viewer>-canvas" style="position: relative">
-  <div class="…-mindmap-controls …-mindmap-controls--overlay">
-    <button type="button" class="icon-btn"
-            :data-tip="$app.t('graph.zoomIn')" :aria-label="$app.t('graph.zoomIn')"
-            @click="…zoomIn()">
-      <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>
-    </button>
-    <button type="button" class="icon-btn"
-            :data-tip="$app.t('graph.zoomOut')" :aria-label="$app.t('graph.zoomOut')"
-            @click="…zoomOut()">
-      <svg class="icon" aria-hidden="true"><use href="/icons.svg#minus"/></svg>
-    </button>
-    <button type="button" class="icon-btn"
-            :data-tip="$app.t('graph.reset')" :aria-label="$app.t('graph.reset')"
-            @click="…fit()">
-      <svg class="icon" aria-hidden="true"><use href="/icons.svg#scan"/></svg>
-    </button>
-    <button type="button" class="icon-btn"
-            :aria-pressed="fullscreen"
-            :data-tip="fullscreen ? $app.t('graph.fullscreenClose') : $app.t('graph.fullscreen')"
-            :aria-label="fullscreen ? $app.t('graph.fullscreenClose') : $app.t('graph.fullscreen')"
-            @click="toggleFullscreen()">
-      <svg class="icon" aria-hidden="true">
-        <use :href="fullscreen ? '/icons.svg#minimize-2' : '/icons.svg#maximize-2'"/>
-      </svg>
-    </button>
-  </div>
-</div>
-```
-
-**Markup (Inline-Variante, unter Canvas — Legende links, Zoom-Cluster rechts):**
-```html
-<div class="figuren-graph-toolbar">
-  <span class="card-status">…Legende…</span>
-  <div class="figuren-graph-toolbar-zoom">
-    <button class="icon-btn"><svg class="icon"><use href="/icons.svg#plus"/></svg></button>
-    …
-  </div>
-</div>
-```
+Zoom, Einpassen und Vollbild an einem Graphen: [Graph-Steuerung](#graph-steuerung-graph-controls).
 
 **Icon-Map (Pflicht-Vokabular pro Aktion):**
 
@@ -985,6 +956,11 @@ Kontext-Anpassungen (feste Grösse, Segment-Look, kompaktere Variante) laufen ü
 | Löschen | `trash` | Chip/Verweis entfernen bleibt `x` (`chip-remove`, `entity-ref-remove`) |
 | Umbenennen / Bearbeiten | `pencil` | `heading` nur für Titel-Kopf und Namen angleichen |
 | Zusammenführen | `git-merge` | Abschnitte, Katalog-Einträge |
+| Wiederherstellen (Papierkorb, Fassung, Analyse-Wert) | `rotate-ccw` | `undo` ist nur Rückgängig |
+| Kopieren in die Zwischenablage | `copy` | nach dem Klick kurz `check` |
+| Statistik auf-/zuklappen | `chart-column` | — |
+| Ähnliche Stellen / Suchen | `search` | — |
+| Auf der Karte platzieren | `map-pin` | `:aria-pressed` während des Platzierens |
 | Verschieben / Zuordnen | `arrow-right-left` | `move-horizontal` ist nur Lesebreite |
 | Verknüpfen / Link einfügen | `link` | Lösen: `unlink`; extern öffnen: `external-link` |
 | In die Ablage | `package` (verschieben, Leiste), `package-plus` (kopieren) | `archive` ist nur Archivieren |
@@ -997,25 +973,21 @@ Kontext-Anpassungen (feste Grösse, Segment-Look, kompaktere Variante) laufen ü
 
 Neue Aktionen erweitern diese Tabelle und das Sprite (siehe [Icon-System](#icon-system-lucide-sprite)).
 
-**Klassen** (Basis in [public/css/components/icon-btn.css](public/css/components/icon-btn.css), Overlay-Modifier in [public/css/entities/figur-werkstatt.css](public/css/entities/figur-werkstatt.css)):
+**Klassen** (Basis in [public/css/components/icon-btn.css](public/css/components/icon-btn.css)):
 - `.icon-btn` — quadratischer Icon-Button (28px min, `--radius-none`, `--border-thin` solid `--color-border`, `--color-muted` Text, Hover-Tint via `--color-surface`). Innenliegendes `<svg.icon>` zentriert sich automatisch (`line-height: 1`).
 - `.icon-btn--ghost` — Ghost-Variante: `display: inline-flex` zentriert, 28×28 fix, transparent (Rahmen + Fläche), `font-size-base`. Hover/`.is-active`/`[aria-pressed="true"]` blenden `--color-surface`-Fläche + `--color-border`-Rahmen ein; `:disabled` → `opacity: 0.3`. Feature-Marker (`.plot-icon-btn` o.ä.) setzen darauf nur ihre Deltas (Grösse, Hover-Tint, Icon-Grösse).
 - `.icon-btn[aria-pressed="true"]` — aktiver Toggle (Fullscreen ein): `--color-history-active-bg` Hintergrund, `--color-primary` Border + Text. Greift automatisch — Konsument setzt nur `:aria-pressed`.
 - `.stt-dock-btn.is-recording[aria-pressed="true"]` — Recording-State der STT-Diktat-Taste (Notebook-Editor): roter Akzent aus den Fehler-Tokens (`--color-err-border` für Rand/Füllung, `--color-err-text` für die Schrift) + pulsierender `box-shadow` via `@keyframes sttRecPulse` (1.4s; das Abschalten bei `prefers-reduced-motion` kommt aus [components/floating-dock.css](public/css/components/floating-dock.css)). `.is-pending` = `opacity: 0.6` während getUserMedia läuft. Übersteuert den generischen `aria-pressed`-Highlight. Grundform der Taste: `.dock-btn`; CSS des Zustands in [public/css/page/stt-dock.css](public/css/page/stt-dock.css). Verwendung nur Notebook-STT.
 - `.tts-dock` / `.tts-dock-btn` / `.tts-status` — Proof-Listening-Vorlese-Dock (Notebook-Editor), schwebend unten **links** im Edit-Feld (Schwester zum `.stt-dock` unten rechts; gleiche sticky/floating-Mechanik, gespiegelte Ecke → nie kollidierend). `.tts-dock-btn` ist der runde Haupttaster (Kopfhörer→Pause→Play), `.tts-dock-btn--sub` die kleineren Skip/Stop-Taster, `.tts-status` die Fortschritts-Pille. `.tts-dock-btn.is-reading[aria-pressed="true"]` = akzentfarbener Puls via `@keyframes ttsReadPulse` (1.8s, `prefers-reduced-motion` aus). CSS in [public/css/page/tts-dock.css](public/css/page/tts-dock.css). Der gerade vorgelesene Satz wird via `::highlight(tts-sentence)` (CSS Custom Highlight, keine DOM-Mutation) akzentfarben markiert.
-- `.figuren-graph-toolbar` — Inline-Wrapper: `display: flex; justify-content: space-between; gap: --space-sm`, oberhalb/unterhalb der Canvas.
-- `.figuren-graph-toolbar-zoom` — Button-Cluster mit `gap: --space-xs`, `flex-shrink: 0`.
-- `.<viewer>-mindmap-controls--overlay` — Overlay-Wrapper: `position: absolute; top: 8px; right: 8px`, `--color-surface` 88% mit `backdrop-filter: blur(4px)`, `--border-thin` + `--radius-none` + `--shadow-sm`, `z-index: --z-sticky`. Parent muss `position: relative`.
 
 **Regeln:**
 - **Kein eigenes Button-Vokabular pro Feature.** Neuer Icon-only Button (Viewer, Header, Board, Toolbar) → `.icon-btn` (+ ggf. `--ghost`) wiederverwenden, kontext-spezifisches via Scoping-Klasse `.<feature>-icon-btn`. Kein paralleles `.figuren-zoom-btn` / `.header-icon-btn` / `.btn-icon` o.ä. neu anlegen.
 - **Icons aus Sprite, nicht Unicode.** `<svg class="icon"><use href="/icons.svg#name"/></svg>` ist Pflicht. Unicode-Glyphen (`+`, `−`, `⤢`, `⛶`, `✕`) im Button-Markup sind seit Lucide-Migration verboten — Icon-Map oben ist der Index.
 - **Toggle-Icons via `<use :href="…">`** (reaktiv), nicht via `x-text` — `x-text` ersetzt den SVG-Inhalt.
 - **Tooltip Pflicht** über `data-tip` (sofort-Hover, siehe [Sofort-Tooltip](#sofort-tooltip-data-tip--default-variante)), `aria-label` zusätzlich für Screen-Reader.
-- **Overlay-Position** nicht ohne Grund verschieben — oben-rechts ist konsistent über Figuren-Graph (Inline) + Werkstatt (Overlay).
 - **Klassen-Präfix** `icon-btn` — das Pattern teilt sich Vokabular über alle Features (Graph, Header, Board, Toolbar). Nicht in `toolbar-btn`/`*-icon-btn`-Basis o.ä. umbenennen oder forken.
 
-**Beispiele:** [public/partials/figuren.html:86-100](public/partials/figuren.html#L86), [public/partials/figur-werkstatt.html:210-233](public/partials/figur-werkstatt.html#L210).
+**Beispiele:** [public/partials/graph-controls.html](public/partials/graph-controls.html), [public/partials/figur-werkstatt.html](public/partials/figur-werkstatt.html).
 
 ---
 
@@ -1388,7 +1360,7 @@ Pflicht-Pattern (Wrapper-Div leer lassen, nur Attribute setzen):
 - `.toggle-switch__btn` — Button (Track + Label), trägt den nativen Fokus-Ring
 - `.toggle-switch__track` / `.toggle-switch__track.is-on` — Schalter-Bahn (runde Pille, `border-radius: 999px` — die vertraute An/Aus-Schalter-Affordance; die eckige-Badges-Regel gilt für Badges/Tags, nicht für dieses Control)
 - `.toggle-switch__thumb` — gleitender runder Knopf (`border-radius: 50%`)
-- `.toggle-switch__label` — sichtbares Label rechts vom Switch
+- `.toggle-switch__label` — sichtbares Label rechts vom Switch, `--font-size-sm` wie Zeilen-Label, Radio-Option und `.form-check-title` (Beschriftung `sm`, Wert in Input/Combobox `base`; gegated: [font-size-scale.test.mjs](tests/unit/font-size-scale.test.mjs))
 
 **Regeln:**
 - `value` ist intern immer ein echtes Boolean. Beim Seed werden truthy-Strings (`'true'`/`'1'`) und `1` als an interpretiert; beim Toggle wird **immer** ein Boolean zurückgeschrieben.
@@ -1722,6 +1694,8 @@ CSS: [public/css/components/my-stats.css](public/css/components/my-stats.css). S
 - `.entity-meta-row` / `.entity-meta-label` / `.entity-meta-value` — Detail-Box
 
 CSS: [public/css/entities/entity-list.css](public/css/entities/entity-list.css). Wiederverwendbar für jede neue Listen-Karte; nicht selbst neu bauen.
+
+**Hover:** Tönung `--color-hover` + voller Akzentstreifen, nur mit Zeiger (`@media (hover: hover)`); die gewählte Zeile sieht gleich aus. Der Zeitstrahl der Ereignisse-Karte ist keine `.entity-row` (Zeitachse mit Markern statt Tabelle), zeigt Hover und Auswahl aber in derselben Optik: [analysis/zeitleiste.css](public/css/analysis/zeitleiste.css), `.global-zeitstrahl-body--card .gz-content::before`.
 
 **Zusammenführen an stale-Zeilen:** Figuren, Schauplätze und Szenen tragen in der Zeile den Knopf «zusammenführen mit…» (`openMergePick($event, kind, entry)`), der ein `.picker-popover` mit den aktiven Einträgen derselben Gattung öffnet. Methods [book/entity-merge-picker.js](public/js/book/entity-merge-picker.js), Markup [partials/entity-merge-picker.html](public/partials/entity-merge-picker.html) (einmal je Karte, ausserhalb der Zeilen-Schleife), Merge-Kern [book/entity-merge.js](public/js/book/entity-merge.js) — denselben ruft die Danger-Zone der Bucheinstellungen.
 
@@ -2626,7 +2600,7 @@ Muster. Gegated: [filter-search-single-place.test.mjs](tests/unit/filter-search-
 - `.heatmap-scroll` — horizontaler Scroll-Container
 - `.heatmap-table` — Tabelle mit sticky `thead`
 - `.heatmap-rowhead` — sticky linke Spalte
-- `.heatmap-cell--tinted` (grün→rot über `--heatmap-t`, Teilabdeckung blasst über `--heatmap-opacity` nur den Hintergrund ab, nie die Zahl) / `--primary` (richtungslose Metrik) / `--neutral` / `--lowdata` (zu wenig Text für einen Vergleich: graue Zahl, keine Farbe) / `--empty` (ungeprüft, schraffiert)
+- `.heatmap-cell--tinted` (grün→rot über `--heatmap-t`, Teilabdeckung blasst über `--heatmap-opacity` nur den Hintergrund ab, nie die Zahl) / `--primary` (richtungslose Metrik); beide gedeckelt über `--heatmap-fill-*` je Theme, damit die Zahl ≥ 4.5:1 bleibt — `--heatmap-t` läuft immer 0–100 %, kein eigener Deckel in Karte oder JS / `--neutral` / `--lowdata` (zu wenig Text für einen Vergleich: graue Zahl, keine Farbe) / `--empty` (ungeprüft, schraffiert)
 - `.heatmap-cell--clickable` / `--active` — interaktiv
 - `.heatmap-total-row` — Summenzeile im `<tfoot>` (Fehler-Heatmap: ganzes Buch)
 
@@ -2983,7 +2957,7 @@ cancelXyz()       { this.xyzId = null; this._releasePickerPopover(); }
     <span x-text="$app.tn('selection.count', selectionCount())"></span>
   </label>
   <div class="selection-bar__actions" :class="{ 'is-disabled': !selectionCount() }">
-    <!-- btn-compact, Compact-Combobox, input.filter-search-input -->
+    <!-- icon-btn icon-btn--ghost (data-tip + aria-label), Compact-Combobox, input.filter-search-input -->
   </div>
   <button type="button" class="icon-btn icon-btn--ghost selection-bar__close" @click="…"
           :data-tip="…" :aria-label="…"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
@@ -3370,6 +3344,28 @@ Gegated im selben Test: jeder `withHotkey`-Knopf und jeder Knopf, dessen Methode
 **Verhalten:** `createGraphTooltip(container, tipEl)` aus [public/js/graph-kit.js](public/js/graph-kit.js) liefert `{ show(html, clientX, clientY), hide() }`. Die Klemmung an den Container-Rändern (inkl. Umklappen auf die andere Cursor-Seite) steckt in der reinen `clampTipPos` — **nicht pro Graph nachbauen**.
 
 **Pflicht:** `html` ist bereits escapt (`escHtml()`-Atome). Der Tooltip ist eine `innerHTML`-Sink wie jedes `x-html`.
+
+---
+
+## Graph-Steuerung (`.graph-controls`)
+
+**Use:** Zoom, Einpassen und — wo nur der Graph ins Vollbild geht — Vollbild an einem vis-network-Graphen: Figurengraph, Familie, Soziogramm, Motiv-Konstellation. Die Knöpfe liegen **in** der Zeichenfläche, oben links, nie in einer Zeile darüber: sie verstellen den Ausschnitt, den man dabei ansieht, und bleiben im Vollbild am Bild.
+
+**Markup:** direkt nach der Zeichenfläche, im selben `position: relative`-Rahmen, dessen Ecke mit der Zeichenfläche zusammenfällt:
+```html
+<div class="graph-controls" role="group" :aria-label="$app.t('graph.controls')">
+  <!-- @include graph-controls -->
+  <!-- eigene Knöpfe (Vollbild) danach: icon-btn icon-btn--ghost -->
+</div>
+```
+
+**Mechanik:** die Karte liefert `zoomGraph(faktor)` und `fitGraph()`; Zoom-Schritt `zoomNetwork` und Einpassen `fitNetwork` stehen in [graph-kit/viewport.js](public/js/graph-kit/viewport.js). `fitNetwork` hält oben `CONTROLS_STRIP` frei, damit nach dem Einpassen kein Knoten unter den Knöpfen liegt; was der Graph selbst am oberen Rand zeichnet (Kapitel-Kopfzeile), beginnt darunter.
+
+**Vollbild:** geht die ganze Karte ins Vollbild (Motiv, Plot, Ideen), steht der Knopf im Kartenkopf, weil er für alle Ansichten der Karte gilt. Geht nur der Graph ins Vollbild (Figuren), steht er in der Graph-Steuerung.
+
+**Nicht hierher:** die Mindmap der Figur-Werkstatt (jsMind). Sie reicht eingepasst bis an den Rand, darum steht ihre längere Werkzeugleiste in der Kopfzeile des Abschnitts.
+
+**Optik:** nur [components/graph-controls.css](public/css/components/graph-controls.css). Gegated: [graph-controls-single-place.test.mjs](tests/unit/graph-controls-single-place.test.mjs).
 
 ---
 
@@ -3957,7 +3953,7 @@ Struktur: 8 thematische Subfolder unter [public/css/](public/css/) + Root-Solit�
 | [components/danger-zone.css](public/css/components/danger-zone.css) | `.danger-zone` + `-title`/`-row`/`-text`/`-actions`/`-section`/`-btn` — abgesetzter Block für unwiderrufliche Aktionen (Konto löschen, Buch löschen, Restore). Fehler-Tokens statt Karten-Akzent. Siehe „Danger-Zone". |
 | [components/settings-tabs.css](public/css/components/settings-tabs.css) | `.card--settings-tabs` (Reiter-Abstand + Panel-Einrückung) und `.settings-section`-Abschnitte — gemeinsame Optik von Bucheinstellungen und «Profil & Einstellungen». Siehe „Einstellungs-Reiter". |
 | [components/snapshot-reader.css](public/css/components/snapshot-reader.css) | `.snapshot-reader*` — Vollbild-Overlay (Modal-Charakter) zum nur-lesenden Öffnen einer Fassung (`book_snapshots`) im **Bucheditor-Look** (reuse `.book-editor-*` aus `editor/book/book-editor.css`, read-only): Backdrop/Panel/Header, Export-Leiste (Schnell-Formate + PDF-Profil), Status-Badges (`--changed`/`--removed`), Inline-Wort-Diff gegen den aktuellen Buchstand (`.snapshot-reader__diff .diff-line`; Markierung aus `components/diff-marks.css`). |
-| [components/manuscript-stream.css](public/css/components/manuscript-stream.css) | `.ms-chapter` / `.ms-page` / `.ms-page__title` / `.ms-page__body` sowie der **Titel-Kopf eines Beitrags** (`.ms-page--article`, `.ms-page__title--headline`, `.ms-head__kicker`, `.ms-head__lead`; Markup-SSoT [lib/headline-render.js](lib/headline-render.js) — die Seiten-Caption ist sonst eine kleine gesperrte Marginalie, als Schlagzeile wäre das falsch, darum Variantenklassen statt zweitem Renderer) — geteilter **read-only Manuskript-Stream-Look** (Kapitel + Seiten als Fluss), gespiegelt vom Bucheditor (`editor/book/book-editor.css` = editierbare Master-Variante). Markup aus [public/js/manuscript-render.js](public/js/manuscript-render.js). Neutrale `--ms-*`-Variablen, jeder Kontext bridged sie auf seine Tokens (Share: `--share-*` in `share.css`). Nur Stream-Rahmung; Body-Typografie bleibt kontext-spezifisch. Konsument: Share-Reader-SSR. |
+| [components/manuscript-stream.css](public/css/components/manuscript-stream.css) | `.ms-chapter` / `.ms-page` / `.ms-page__title` / `.ms-page__body` sowie der **Titel-Kopf eines Beitrags** (`.ms-page--article`, `.ms-page__title--headline`, `.ms-head__kicker`, `.ms-head__lead`; Markup-SSoT [lib/headline-render.js](lib/headline-render.js) — der Abschnittstitel hat sonst die Grösse des Texts, als Schlagzeile wäre das falsch, darum Variantenklassen statt zweitem Renderer) — geteilter **read-only Manuskript-Stream-Look** (Kapitel + Seiten als Fluss), gespiegelt vom Bucheditor (`editor/book/book-editor.css` = editierbare Master-Variante). Markup aus [public/js/manuscript-render.js](public/js/manuscript-render.js). Neutrale `--ms-*`-Variablen, jeder Kontext bridged sie auf seine Tokens (Share: `--share-*` in `share.css`). Nur Stream-Rahmung; Body-Typografie bleibt kontext-spezifisch. Konsument: Share-Reader-SSR. |
 | [components/manuscript-content.css](public/css/components/manuscript-content.css) | **SSoT der Block-Typografie des gespeicherten Seiten-HTML** — jeder Block, den der Notebook-Editor schreiben kann (Überschriften h1–h6, Inline-Auszeichnung `u`/`s`/`sup`/`sub`, Listen, Checkbox-Listen `ul.todo`, Tabellen, Bilder + `figure`/`figcaption`, Trenner inkl. `hr.pagebreak`/`hr.blankpage`, `pre`/`code`, Gedichte `div.poem`) plus die Import-Artefakte (`.callout` + `.pullquote`, orphan `<br>` nach `</blockquote>`). Pendant zu `manuscript-stream.css`: das stylt die *Rahmung*, hier steht der *Inhalt*. Drei Konsumenten rendern dasselbe HTML und teilen die Regeln: `.page-content-view` (Notebook), `.book-editor-page-body` (Bucheditor + Fassungs-Reader), `.share-content` (Share-Reader-SSR). Neutrale `--mc-*`-Variablen, je Kontext auf `--color-*` bzw. `--share-*` gemappt. Kontext-Abweichungen (Absatzmodell, Zitat-Einzug, Reader-Überschriftengrössen, Edit-Modus-Zustände) bleiben beim Konsumenten und überschreiben von dort — in `index.html` **vor** `page-view.css`/`book-editor.css` laden (gleicher `@layer`), Share-Regeln sind unlayered und gewinnen ohnehin. |
 | [components/img-placeholder.css](public/css/components/img-placeholder.css) | Bildplatzhalter `p.img-placeholder` (Slash `/bildplatzhalter`, nur journalismus/blog; Markup-SSoT `public/js/figure/img-placeholder-html.js`): gestrichelter Kasten mit Bild-Symbol (`--icon-image`) in Notebook und Bucheditor, Klick-Affordanz im Notebook-Edit-Modus. Eigene Datei wegen des LOC-Deckels von `manuscript-content.css`, gleiche `--mc-*`-Brücke; in `index.html` direkt danach geladen. |
 | [components/figure-layout.css](public/css/components/figure-layout.css) | Darstellung einer Abbildung (Bild-Dialog des Notebook-Editors; Markup-SSoT `public/js/figure/figure-html.js`): Grössen `figure--large|medium|small` (75/50/33 % der Textbreite), Ausrichtung `figure--left|right` mit Textumfluss, ohne Klasse volle Breite zentriert. Dieselben drei Leseflächen wie `manuscript-content.css`; unter 600 px Viewport kein Umfluss. Eigene Datei wegen des LOC-Deckels; in `index.html` und `share.html` nach `manuscript-content.css` geladen. |
@@ -3972,6 +3968,7 @@ Struktur: 8 thematische Subfolder unter [public/css/](public/css/) + Root-Solit�
 | [components/shortcut-hint.css](public/css/components/shortcut-hint.css) | `.shortcut-hint` (Kürzel-Hinweis nach dem Mausklick). |
 | [components/url-short.css](public/css/components/url-short.css) | `.url-short` — URL als Link-Text einzeilig mit Ellipse; Text-Kürzung aus `utils/url-display.js`. Siehe „URL als Link-Text". |
 | [components/entity-ref.css](public/css/components/entity-ref.css) | `.entity-ref` (+ `--<typ>`, `--static`, `--unresolved`, `--inherited`), `.entity-refs`, `.entity-ref-group`/`-remove`, `.entity-ref-more` — die eine Darstellung jedes Verweises auf ein Buch-Objekt; Inhalt + Klick setzt die Direktive `x-entity-ref`. Siehe „Entitäts-Referenz". |
+| [components/graph-controls.css](public/css/components/graph-controls.css) | `.graph-controls` — Zoom/Einpassen/Vollbild als Auflage oben links auf einem vis-network-Graphen; Knöpfe aus dem Fragment `graph-controls`. Siehe „Graph-Steuerung". |
 | [components/graph-tooltip.css](public/css/components/graph-tooltip.css) | `.graph-tooltip` (+ `.visible`, `strong`/`em`/`p`-Zeilen) — Hover-Detailkarte über einem vis-network-Canvas. Geteilt von Figuren-Graph (`#figur-tooltip`) und Motiv-Konstellation (`#motiv-tooltip`); positioniert wird in [public/js/graph-kit/tooltip.js](public/js/graph-kit/tooltip.js). Nicht `[data-tip]` — die Karte hängt an einem Canvas-Knoten, nicht an einem DOM-Element. Siehe „Graph-Tooltip (vis-network)". |
 | [components/sortable-table.css](public/css/components/sortable-table.css) | `.sortable-th` + `--asc`/`--desc`-Modifier für die `sortableTable`-Alpine-Komponente. |
 | [components/data-table.css](public/css/components/data-table.css) | `.data-table` — Grundform der Listen-/Verwaltungs-Tabelle (volle Breite, Zeilen-Trennlinie, Caps-Kopfzeile, `th.sortable-th`-Platz für den Chevron). Konsumenten: Admin-Karten (Nutzung, User, Bücher/Kategorien/Geräte, KI-Profile); die Feature-Klasse daneben trägt nur Abweichungen. Siehe „Sortierbare Tabelle“. |
@@ -3994,7 +3991,7 @@ Struktur: 8 thematische Subfolder unter [public/css/](public/css/) + Root-Solit�
 | [components/status-msg.css](public/css/components/status-msg.css) | `.success-msg` / `.error-msg` — Inline-Fragmente in JS-erzeugten Status-Strings, aus den Status-Tokens. **Eindeutiger Besitzer für zwei generische Klassennamen**, die vorher in `admin/admin-settings.css`, `chat.css` und `page/page-list.css` verteilt lagen; die Darstellung hing dadurch an der Ladereihenfolge unbeteiligter Dateien. Konsumenten: Chat-, Lektorat- und Job-Statusstrings. |
 | [components/floating-dock.css](public/css/components/floating-dock.css) | `.dock` / `.dock-btn` (+ `--sub`) / `.dock-status` — schwebender Werkzeug-Dock am Rand der Lesefläche (runde Icon-Taste + Status-Pille mit Punkt-Indikator). Geteilte SSoT für **drei** Konsumenten: `.stt-dock` (Diktat, sticky rechts), `.tts-dock` im Notebook (Vorlesen, sticky links) und `.tts-dock` im Share-Reader (fixed links). Neutrale `--dock-*`-Variablen mit Fallback auf die SPA-Tokens → die zwei SPA-Docks brauchen kein Mapping, der Reader mappt sie in `share/tts.css` auf `--share-*`. Verankerung, Zustandsfarben und Puls-Animationen bleiben beim Konsumenten. |
 | [components/color-picker.css](public/css/components/color-picker.css) | `.color-picker` / `__swatch` / `__popover` / `__opt` (+ `--on`, `--none`) — Farbwähler-Popover für Ordnungsfarben. Geteilt zwischen Motiv-Werkstatt (Themen) und Plot-Werkstatt (Akte, Handlungsstränge). Markup nur über das Fragment `<!-- @include color-picker -->` ([color-picker.html](public/partials/color-picker.html)), Mechanik nur `Alpine.data('colorPicker')` ([color-picker.js](public/js/color-picker.js)) — keine Swatch-Kopie je Karte. Die Farbe liefert der Konsument per `--col-accent`; das Modul kennt keine Palette, nur die Form. |
-| [components/relation-conflicts.css](public/css/components/relation-conflicts.css) | `.relcheck-list` / `.relcheck-item` / `.relcheck-head` / `.relcheck-snippet` — Konfliktliste der Beziehungsprüfung (Fragment [relation-conflicts-list.html](public/partials/relation-conflicts-list.html)). Konsumenten: Fine-Tuning-Export (Prüfung vor dem Export) und Figuren-Karte (Hinweis über der Liste). |
+| [components/relation-conflicts.css](public/css/components/relation-conflicts.css) | `.relcheck-group` / `.relcheck-item` / `.relcheck-edge` / `.relcheck-evidence` — gerahmte Konfliktliste, gruppiert nach Hauptfigur ja/nein, je Konflikt Beziehung → Regel → Beleg: die Liste der Beziehungsprüfung (Fragment [relation-conflicts-list.html](public/partials/relation-conflicts-list.html)). Konsumenten: Fine-Tuning-Export (Prüfung vor dem Export) und Figuren-Karte (Hinweis über der Liste). |
 | [components/picker-popover.css](public/css/components/picker-popover.css) | `.picker-popover` / `__head` / `__title` / `__subject` / `__actions` — am Trigger verankertes Auswahl-Popover an einem Element (Kopf nennt das Element, darunter Felder, unten Aktionen). Mechanik in [picker-popover.js](public/js/picker-popover.js), Breite über `--picker-popover-w`. Siehe „Picker-Popover". |
 | [components/word-popover.css](public/css/components/word-popover.css) | `.word-popover` / `__header` / `__badge` / `__title` / `__close` / `__message` / `__empty` / `__choices` / `__choice` / `__actions` / `__action` — Popover an einer markierten Textstelle im Editor (LanguageTool-Befund, Stilmarkierung). Kern in [js/word-popover/](public/js/word-popover/), Farbe über `--word-popover-accent`/`-text`. Siehe „Wort-Popover". |
 | [components/selection-bar.css](public/css/components/selection-bar.css) | `.selection-bar` / `__all` / `__count` / `__actions` / `__close` — Sammelaktionen für markierte Zeilen einer Liste/Tabelle, klebt oben. Mechanik in [selection-bar.js](public/js/selection-bar.js). Siehe „Auswahl-Leiste". |
@@ -4025,6 +4022,7 @@ Drei Editoren leben in eigenen Subfoldern (`book/`, `focus/`, `notebook/`); edit
 | [editor/shared/editor-chrome.css](public/css/editor/shared/editor-chrome.css) | `.save-indicator`, `.editor-conflict-banner`, `.editor-presence-banner`, `.editor-draft-banner` — von Notebook + Focus + Figur-Werkstatt konsumiert. |
 | [editor/shared/conflict-resolution.css](public/css/editor/shared/conflict-resolution.css) | Block-Level-Merge-Konflikt-Modal: `.conflict-overlay`, `.conflict-modal`, `.conflict-block`, Block-Previews. Notebook + Focus + Bucheditor (gemeinsamer Dialog-Inhalt `partials/conflict-blocks.html`). |
 | [editor/book/book-editor.css](public/css/editor/book/book-editor.css) | Bucheditor (`.book-editor-*`): Outline + Manuskript-Stream. |
+| [editor/book/book-editor-structure.css](public/css/editor/book/book-editor-structure.css) | Gliederung im Bucheditor-Stream und Fassungs-Reader: Kapitelköpfe (`.book-editor-row--chapter`, `--d0`/`--d1`, im Bucheditor stehend beim Scrollen), Abschnittstitel, Zwischentitel und alle Abstände dazwischen (davor mehr als danach, je höher die Ebene desto mehr). |
 | [editor/book/book-editor-head.css](public/css/editor/book/book-editor-head.css) | Bucheditor-Titel-Kopf (`.book-editor-head*`): Dachzeile/Titel/Lead je Beitrag in publizistischen Büchern als randlose Textareas in Ergebnis-Typografie, zwischen Caption und Body. Logik [book-editor/head.js](public/js/cards/book-editor/head.js). |
 | [editor/book/book-editor-replace.css](public/css/editor/book/book-editor-replace.css) | Vorschau vor «Alle ersetzen» in der Bucheditor-Find-Leiste (`.book-editor-replace*`): nur Breite, Liste und Zeilen; Auswahl-Leiste und alt → neu aus `components/selection-bar.css` bzw. `components/diff-marks.css`. Markup [book-editor-find.html](public/partials/book-editor-find.html), Logik [book-editor/replace-preview.js](public/js/cards/book-editor/replace-preview.js). |
 | [editor/book/book-editor-render.css](public/css/editor/book/book-editor-render.css) | Render-Budget des Bucheditor-Streams: `content-visibility: auto` je `.book-editor-row`, damit Layout/Malen ausserhalb des Sichtfelds entfällt (Inhalt bleibt im DOM für Suchen, Kommentar-Anker, Block-Merge). |
@@ -4120,13 +4118,14 @@ Drei Editoren leben in eigenen Subfoldern (`book/`, `focus/`, `notebook/`); edit
 | [book/sync-dialogs.css](public/css/book/sync-dialogs.css) | Rumpf-Inhalte der Blog-Sync-Dialoge (Push-Vorschau, Konflikt-Diff, Beitragsbild-Auswahl); Hülle aus `dialog-shell.css`. |
 | [book/titelwerkstatt.css](public/css/book/titelwerkstatt.css) | Titel-Werkstatt (Dachzeile/Titel/Lead/Teaser als Metadata des Beitrags, publizistische Buchtypen): Übersichtszeile `.tw-row` als Grid-Button in einer `colspan`-Zelle (Sortierung über `sortableTable` bleibt, der Detail-Block bekommt die volle Breite), Feld-Block `.tw-field` mit Zeichenzähler, Kanal-Lineal `.tw-ruler-track` + `.tw-channel--fits/--over` (Print/Web/Suche/Social) und Varianten-Liste `.tw-variant` mit Herkunfts-Marke `--user`/`--ki`. Akzent via `var(--card-accent)` (`.card--titelwerkstatt`). |
 | [book/plot/board.css](public/css/book/plot/board.css) | Plot-Werkstatt (Beat-Board / Kanban): Board-Layout, Spalten, Beat-Karten, Beat-Edit, Add-Beat/Akt, Vollbild + Mobile. |
-| [book/plot/widgets.css](public/css/book/plot/widgets.css) | Plot-Werkstatt-Widgets: KI-Brainstorm, Consistency-Panel, Coverage, Status-Verteilungsbalken, Akt-Farbpalette, Beat-Intensität. Ergänzt plot/board.css. |
+| [book/plot/widgets.css](public/css/book/plot/widgets.css) | Plot-Werkstatt-Widgets: KI-Brainstorm, Klappkasten `.plot-fold`, Status-Verteilungsbalken, Akt-Farbpalette, Beat-Intensität. Ergänzt plot/board.css. |
 | [book/plot/swimlane.css](public/css/book/plot/swimlane.css) | Plot-Werkstatt: Swimlane-Grid (Akte × Stränge) + Strang-Leiste. Ergänzt plot/board.css + plot/widgets.css. |
 | [book/plot/chat.css](public/css/book/plot/chat.css) | Plot-Werkstatt: Plot-Chat als eigene Karte neben der Plot-Karte — breite Leistenstufe (`--aside-w-wide` am `.plot-split`; Spalten-Layout: `.main-aside-split`, Hülle: `.card--chat`; Vollbild ohne Sticky-Versatz) plus Innenteile `.plot-chat*`; die Vorschlagskarten kommen aus components/chat-vorschlag.css. Ergänzt plot/board.css. |
 | [book/plot/relations.css](public/css/book/plot/relations.css) | Plot-Werkstatt: Beat-zu-Beat-Beziehungen (Kausalität + Setup/Payoff) — read-only Badges auf der Beat-Karte + Beziehungs-Editor (Typ-/Ziel-Combobox + Chips). Ergänzt plot/board.css. |
 | [book/plot/links.css](public/css/book/plot/links.css) | Plot-Werkstatt: Reiter «Verknüpfungen» — Beats als schmale Karten im Raster Akte × Stränge, Beziehungen als SVG-Pfeile (`.plot-link--<typ>`: Farbe = Familie, Strichart = Typ; `--warn` = zu prüfen), Griff zum Ziehen, Legende. |
-| [book/plot/tools.css](public/css/book/plot/tools.css) | Plot-Werkstatt: Board-Werkzeuge — Beat verschieben ohne Drag (Akt/Strang-Combobox + oben/unten im Beat-Edit), Dichte „nur Titel“ (`.plot--compact`), einklappbare Akte (`.plot-column--collapsed` / `.plot-swim-*--collapsed`), Befund-Typ-Filter/-Aktion/„erledigt“ der Konsistenz-Liste. Lädt nach relations.css. |
+| [book/plot/tools.css](public/css/book/plot/tools.css) | Plot-Werkstatt: Board-Werkzeuge — Beat verschieben ohne Drag (Akt/Strang-Combobox + oben/unten im Beat-Edit), Dichte „nur Titel“ (`.plot--compact`), einklappbare Akte (`.plot-column--collapsed` / `.plot-swim-*--collapsed`). Lädt nach relations.css. |
 | [book/plot/zeit.css](public/css/book/plot/zeit.css) | Plot-Werkstatt: erzählte Zeit am Beat — Befund-Plakette der Zeit-Messung `.plot-beat-timecheck--{kritisch,mittel,niedrig}` (Variante von `.plot-beat-anchor`), gestrichelter Zeit-Tag für unverstandene Angaben (`.tag--zeit-unklar`), „verstanden als“-Hinweis und Zeitvorschlag im Beat-Edit Alters-Chip `.tag--alter`, (`.plot-zeit-hint`, `.plot-zeit-vorschlag`, Herleitung `.plot-zeit-vorschlag-beleg`), Durchsicht der Zeitvorschläge (`.plot-zeit-review*`). Lädt nach tools.css. |
+| [book/plot/checks.css](public/css/book/plot/checks.css) | Plot-Werkstatt, Reiter «Prüfen»: eine Bauform für alle Prüfungen — Kopf `.plot-check-head` (Name, Stand `.plot-check-status`, Startknopf), `.plot-check-body`, `.plot-check-section`, Zeile `.plot-check-row`; dazu die Inhalte der Zeilen (`.plot-konflikt-*`, `.plot-abgleich-*`, `.plot-strang-*`). Kasten ist `.plot-fold` (widgets.css). Lädt nach zeit.css. |
 | [book/motiv.css](public/css/book/motiv.css) | Motiv-Werkstatt (Themen & Motive als Konstellation): Anlege-/Layer-Leiste, Zwei-Spalten-Layout (Graph + Seitenpanel), Motiv-Editor, Fundstellen-Liste, Beziehungs-Editor (Soll-Verknüpfungen als `entity-ref`). Akzent via `var(--card-accent)` (`.card--motiv`). Layer-Toggle-Buttons (`.motiv-layer-btn`) sind feature-skopiert. |
 | [book/motiv/outline.css](public/css/book/motiv/outline.css) | Motiv-Werkstatt, Ergänzung zu `motiv.css`: Baum Thema → Motiv im Seitenpanel (`.motiv-tree*`, Drag-Griffe, Mini-Verlauf `.motiv-spark`), Gliederungs-Ansicht (`.motiv-outline-table`, Themen-Kopfzeilen, aufklappbare Detailzeile) und der geteilte Detail-Editor (Reiter-Panels, Trigger-Chips, nach Kapitel gruppierte Fundstellen, Beziehungstyp-Knopf). |
 | [book/export.css](public/css/book/export.css) | Buch-Export (Standard-Format-Tiles + .swbook-Migration). |
@@ -4183,7 +4182,7 @@ Position: absolute innerhalb `.card`, `background: var(--color-surface) / 0.7` m
 
 ## Feature-Tipp
 
-**Use:** einmaliger, wegklickbarer Hinweis auf eine Funktion, die zur gerade sichtbaren Arbeit passt und sonst unentdeckt bliebe: Ideen-Board → Erledigt-Check des Ideen-Chats, Buchorganizer → Reihenfolge im Buch-Chat, Übersicht → «Nächste Schritte», Leseansicht → erstes Lektorat (`.page-aha`). **Nicht** für Status, Fehler oder Leerzustand ([Leerzustand](#leerzustand), [Card-Status](#card-status--loading--empty--error)).
+**Use:** einmaliger, wegklickbarer Hinweis auf eine Funktion, die zur gerade sichtbaren Arbeit passt und sonst unentdeckt bliebe: Ideen-Board → Erledigt-Check des Ideen-Chats, Buchorganizer → Bedienung und Reihenfolge im Buch-Chat, Übersicht → «Nächste Schritte», Leseansicht → erstes Lektorat (`.page-aha`). **Nicht** für Status, Fehler oder Leerzustand ([Leerzustand](#leerzustand), [Card-Status](#card-status--loading--empty--error)).
 
 ```html
 <template x-if="$store.hints.isOpen('ideenBoard.erledigtCheck') && ideenCheckTipDue()">
@@ -4301,7 +4300,7 @@ Eine Karten-Liste, die bei grossen Büchern ~1000 Zeilen erreicht (Figuren, Szen
 ```html
 <div class="plot-board">                         <!-- flex, horizontal scroll; Mobile: column-stack -->
   <div class="plot-column" :style="{ '--col-accent': actAccent(act) }">
-    <div class="plot-column-header">…Swatch + Titel (.board-col-title) + .board-col-count + .plot-column-actions (.plot-icon-btn)…</div>
+    <div class="plot-column-header">…@include plot-act-head: .board-lane-fold + Swatch + Titel (.board-col-title) + .board-col-count + ⋯ (.plot-head-menu)…</div>
     <div class="plot-dist-bar plot-dist-bar--mini">…Status-Verteilung dieses Akts…</div>
     <div class="plot-column-body">
       <!-- SortableJS-Container: NUR x-for-Anker + Beat-Karten (data-plot-cell). -->
@@ -4326,7 +4325,7 @@ Eine Karten-Liste, die bei grossen Büchern ~1000 Zeilen erreicht (Figuren, Szen
 <!-- Ab ≥1 Handlungsstrang schaltet die Render-Weiche aufs Akte×Stränge-Grid (.plot-swimlane). -->
 ```
 
-- **CSS:** [public/css/book/plot/board.css](public/css/book/plot/board.css) (Kern-Board) + [plot/widgets.css](public/css/book/plot/widgets.css) (Brainstorm/Consistency/Coverage/Verteilungsbalken/Farbpalette/Intensität) + [plot/swimlane.css](public/css/book/plot/swimlane.css) (Grid) + [plot/relations.css](public/css/book/plot/relations.css) (Beat-zu-Beat-Beziehungen) + [plot/tools.css](public/css/book/plot/tools.css) (Verschieben ohne Drag, Dichte, Akt-Einklappen, Befund-Aktionen) + [plot/zeit.css](public/css/book/plot/zeit.css) (erzählte Zeit am Beat: Befund-Plakette, verstanden als, Zeitvorschläge); Lade-/Cascade-Order board → widgets → swimlane → relations → tools → zeit. Konflikt-Schwere über `befundSeverityClass`/`befundSeverityTone` ([utils/befund-severity.js](public/js/utils/befund-severity.js)) — Befund-Skala, **nicht** roh `severity-tag--<schwere>` (dort ist `stark` grün = Szenen-Stärke). Akzent via `var(--card-accent)` (Mapping `.card--plot` in [card-accents.css](public/css/card-accents.css) → `--card-accent-plot`).
+- **CSS:** [public/css/book/plot/board.css](public/css/book/plot/board.css) (Kern-Board) + [plot/widgets.css](public/css/book/plot/widgets.css) (Brainstorm/Klappkasten/Verteilungsbalken/Farbpalette/Intensität) + [plot/swimlane.css](public/css/book/plot/swimlane.css) (Grid) + [plot/relations.css](public/css/book/plot/relations.css) (Beat-zu-Beat-Beziehungen) + [plot/tools.css](public/css/book/plot/tools.css) (Verschieben ohne Drag, Dichte, Akt-Einklappen) + [plot/zeit.css](public/css/book/plot/zeit.css) (erzählte Zeit am Beat: Befund-Plakette, verstanden als, Zeitvorschläge) + [plot/checks.css](public/css/book/plot/checks.css) (Reiter «Prüfen»); Lade-/Cascade-Order board → widgets → swimlane → relations → tools → zeit → checks. Konflikt-Schwere über `befundSeverityClass`/`befundSeverityTone` ([utils/befund-severity.js](public/js/utils/befund-severity.js)) — Befund-Skala, **nicht** roh `severity-tag--<schwere>` (dort ist `stark` grün = Szenen-Stärke). Akzent via `var(--card-accent)` (Mapping `.card--plot` in [card-accents.css](public/css/card-accents.css) → `--card-accent-plot`).
 - **DnD:** SortableJS (geteilt mit dem Buchorganizer, lazy via `loadSortable()`). Pro Beat-Zelle (Akt × Strang) ein Container `.plot-beats[data-plot-cell]` mit nur dem x-for-Anker + den Beat-Karten (Add-/Toggle-/Brainstorm-Elemente liegen ausserhalb, damit Drop-Index + Revert sauber rechnen); alle Container teilen die `plot-beats`-Gruppe → Beats wandern per Drag zwischen Zellen. Optionen, Drag-Zustand und Optik sind die der Karten-Boards ([Board-Drag](#board-drag-karten-zwischen-zellen-ziehen)): ein **Platzhalter** (`.board-dnd-ghost`, gestrichelter Akzentrahmen) zeigt vor dem Loslassen die Landeposition. `onEnd` nimmt SortableJS' physischen DOM-Move zurück (`_revertSortable`, gegen Alpine-x-for-Doppelbesitz) und mutiert dann das Modell über die geprüfte `_dropBeat`-Mechanik → `PUT /plot/beats/order`. Drag startet **ausschliesslich am Griff** (`handle: '.plot-beat-grip'`, das `grip-vertical`-Icon oben links, nur im Ansichtsmodus gerendert) — so bleibt die restliche Karte voll klickbar (Titel→Edit, Tags→Figur springen) ohne Drag/Klick-Konflikt; eine Karte im Edit-Modus hat keinen Griff und ist nie ziehbar (ein `filter` erübrigt sich). Akte werden per Pfeil-Buttons verschoben (a11y), nicht per Drag. Code: [public/js/book/plot/dnd.js](public/js/book/plot/dnd.js).
 - **Status:** binäre Realisierungsachse `geplant` (neutral) · `im_buch` (ok, gedämpft via `opacity`) als **linke Border-Farbe** auf `.plot-beat` — **kein** Status-Badge in der Ansicht; gesetzt über den Status-Umschalter (`segToggle`, `.plot-status-seg`) im Edit-Modus, gefiltert über die Status-Combobox der Filter-Leiste. `verworfen` ist eine **orthogonale Flag-Achse** (kein Status-Wert): durchgestrichen + gedimmt, pro Spalte einklappbar (`.plot-verworfen-toggle`). Eigene Klassen, NICHT `severity-tag--*`. Konflikt-Severity im Consistency-Panel nutzt dagegen die bestehenden `severity-tag--*`.
 - **Icon-Buttons:** generische [`.icon-btn icon-btn--ghost`](#icon-button-icon-btn)-Basis; `.plot-icon-btn` (+ `--danger`) ist nur der board-lokale Scoping-Marker für die Deltas (24px, randlos, Hover-Tint, 15px-Icon). Kein eigener Icon-Button-Stil.
@@ -4336,7 +4335,7 @@ Eine Karten-Liste, die bei grossen Büchern ~1000 Zeilen erreicht (Figuren, Szen
 - **Beat-Intensität:** Anzeige als 5-stufiges Signal-Meter (`.plot-beat-intensity-pip`, aufsteigende Höhe) in der Kopfzeile; Editor als 1–5-Stufenwahl (`.plot-intensity-step`, erneuter Klick auf aktiven Wert = zurücksetzen).
 - **Verworfen-Collapse:** verworfene Beats werden pro Spalte über `.plot-verworfen-toggle` (`.collapsible-toggle`) ein-/ausgeblendet (`visibleBeatsForAct` vs. `filteredBeatsForAct`); Drag/Reorder bleiben auf der vollen Liste.
 - **Scroll/Sticky:** Board `scroll-snap-type: x proximity` + Spalten `scroll-snap-align: start`; Spaltenköpfe `position: sticky; top: 0` (Desktop) für Trello-artiges Mitlaufen beim Seiten-Scroll (Mobile: `static`).
-- **Swimlane-Grid (Akte × Stränge), [book/plot/swimlane.css](public/css/book/plot/swimlane.css):** optionale zweite Ordnungsachse (Handlungsstränge / POV). **Render-Weiche:** ohne Strang das flache Board (`.plot-board`, unverändert), ab ≥1 Strang das Grid (`.plot-swimlane`). Beide Boards liegen als Geschwister im Card-Root (je `x-show`), `plot.html` ist nur der Rahmen + verschachtelte Partials (`plot-board-flat`, `plot-board-grid`, `plot-thread-bar` via `_loadPartials`-Cascade). Layout: Flex-Zeilen (`.plot-swim-row`), erste Spalte (`.plot-swim-lane` / `.plot-swim-corner`) `position: sticky; left: 0` → Strang-Label bleibt beim horizontalen Akt-Scroll stehen; Zellen (`.plot-swim-cell`) `flex: 0 0 var(--cell-w)`. Zeilenbreite via `min-width: max-content` erzwingt H-Scroll. Letzte Zeile ist die „ohne Strang"-Lane (`thread_id` NULL, `.plot-swim-row--default`). Beat-Karte + Add-/Farb-/Brainstorm-/Intensitäts-Styles werden 1:1 aus `plot/board.css` + `plot/widgets.css` wiederverwendet (Markup in beiden Boards synchron halten). Strang-Akzent `--col-accent` via `threadAccent()` (gleiche Palette-Whitelist wie `actAccent`). DnD: pro Zelle ein `.plot-beats[data-plot-cell]`-SortableJS-Container (`data-act-id` + `data-thread-id`), Drop setzt `act_id` **+** `thread_id` → `PUT /plot/beats/order` mit `{actId, threadId, beatIds}`-Gruppen. **Opt-in-Einstieg:** `.plot-thread-bar` (sichtbar sobald Akte existieren) mit „+ Strang". Strang-Brainstorm zell-granular (nur echte Stränge, `#zap`-Icon).
+- **Swimlane-Grid (Akte × Stränge), [book/plot/swimlane.css](public/css/book/plot/swimlane.css):** optionale zweite Ordnungsachse (Handlungsstränge / POV). **Render-Weiche:** ohne Strang das flache Board (`.plot-board`, unverändert), ab ≥1 Strang das Grid (`.plot-swimlane`). Beide Boards liegen als Geschwister im Card-Root (je `x-show`), `plot.html` ist nur der Rahmen + verschachtelte Partials (`plot-board-flat`, `plot-board-grid`, `plot-thread-bar` via `_loadPartials`-Cascade). Layout: Flex-Zeilen (`.plot-swim-row`), erste Spalte (`.plot-swim-lane` / `.plot-swim-corner`) `position: sticky; left: 0` → Strang-Label bleibt beim horizontalen Akt-Scroll stehen; Zellen (`.plot-swim-cell`) `flex: 0 0 var(--cell-w)`. Zeilenbreite via `min-width: max-content` erzwingt H-Scroll. Letzte Zeile ist die „ohne Strang"-Lane (`thread_id` NULL, `.plot-swim-row--default`). Beat-Karte + Add-/Farb-/Brainstorm-/Intensitäts-Styles werden 1:1 aus `plot/board.css` + `plot/widgets.css` wiederverwendet (Markup in beiden Boards synchron halten). **Bahn-Kopf wie im Ideen-Board:** erste Zeile Klapp-Griff ganz links (`.board-lane-fold`, nackter `.history-chevron`, [components/board-column.css](public/css/components/board-column.css)) · Farbe · Name · ⋯ ganz rechts, alle auf der Mitte der ersten Titelzeile; Referenzen darunter ab der linken Kante. Der Akt-Kopf beider Boards ist gleich gebaut ([plot-act-head.html](public/partials/plot-act-head.html)); alle Akt-Aktionen stehen im ⋯-Menü. Strang-Akzent `--col-accent` via `threadAccent()` (gleiche Palette-Whitelist wie `actAccent`). DnD: pro Zelle ein `.plot-beats[data-plot-cell]`-SortableJS-Container (`data-act-id` + `data-thread-id`), Drop setzt `act_id` **+** `thread_id` → `PUT /plot/beats/order` mit `{actId, threadId, beatIds}`-Gruppen. **Opt-in-Einstieg:** `.plot-thread-bar` (sichtbar sobald Akte existieren) mit „+ Strang". Strang-Brainstorm zell-granular (nur echte Stränge, `#zap`-Icon).
 
 ---
 

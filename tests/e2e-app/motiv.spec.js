@@ -341,6 +341,74 @@ test('Motiv-Werkstatt: Gliederung — Zeile aufklappen, Klick daneben speichert'
   guard.assertClean('Motiv-Werkstatt Gliederung');
 });
 
+// Themen auf-/zuklappen in der Gliederung darf den ausgeblendeten Baum des
+// Seitenpanels nicht mitbauen: er kostet je Thema einen Farbwähler und je Motiv
+// eine Zeile, das Zuklappen ruckelt sonst spürbar.
+test('Motiv-Werkstatt: Gliederung — Thema auf-/zuklappen baut den Panel-Baum nicht', async ({ page }) => {
+  const guard = attachConsoleGuard(page);
+  await openMotivCard(page);
+  await page.evaluate(async () => {
+    const card = window.Alpine.$data(document.querySelector('.card--motiv'));
+    card.newThemeName = 'Klapp-Thema';
+    await card.addTheme();
+    await card.deselectTheme();
+    card.setMotivView('outline');
+  });
+
+  const panelTree = page.locator('.motiv-panel .motiv-tree');
+  const nameBtn = page.locator('.motiv-outline-group .motiv-outline-name--theme', { hasText: 'Klapp-Thema' });
+  await nameBtn.click();
+  await expect(page.locator('.motiv-outline-detail .motiv-theme-name-input')).toHaveValue('Klapp-Thema');
+  await nameBtn.click();
+  await expect(nameBtn).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('.motiv-outline-detail .motiv-theme-name-input')).toHaveCount(0);
+  await expect(panelTree, 'kein Baum hinter der Gliederung').toHaveCount(0);
+
+  await page.evaluate(() => window.Alpine.$data(document.querySelector('.card--motiv')).setMotivView('graph'));
+  await expect(panelTree, 'Baum in der Konstellation wieder da').toBeVisible();
+  await expect(panelTree.locator('.motiv-tree-name--theme', { hasText: 'Klapp-Thema' })).toBeVisible();
+
+  guard.assertClean('Motiv-Werkstatt Gliederung Klappen');
+});
+
+// Gegenrichtung: in der Konstellation filtert die Baum-Suche nicht die verdeckte
+// Gliederungs-Tabelle mit, und die Farbfelder eines Themas entstehen erst beim
+// Öffnen seines Farbwählers. Eine Farbwahl im Themen-Editor ist kein «Klick
+// daneben» — ein offener Entwurf bleibt Entwurf.
+test('Motiv-Werkstatt: Konstellation baut weder Gliederung noch geschlossene Farbwähler', async ({ page }) => {
+  const guard = attachConsoleGuard(page);
+  await openMotivCard(page);
+  await page.evaluate(async () => {
+    const card = window.Alpine.$data(document.querySelector('.card--motiv'));
+    card.newThemeName = 'Farb-Thema';
+    await card.addTheme();
+    await card.deselectTheme();
+    card.setMotivView('graph');
+  });
+
+  const row = page.locator('.motiv-tree-theme', { hasText: 'Farb-Thema' });
+  const opts = row.locator('.color-picker__opt:not(.color-picker__opt--none)');
+  await expect(row).toBeVisible();
+  await expect(page.locator('.motiv-outline'), 'keine Gliederung hinter der Konstellation').toHaveCount(0);
+  await expect(opts, 'geschlossen: keine Farbfelder').toHaveCount(0);
+  await row.locator('.color-picker__swatch').click();
+  await expect(opts.first()).toBeVisible();
+  await opts.first().click();
+  await expect(row.locator('.color-picker__popover')).toBeHidden();
+
+  await page.evaluate(() => window.Alpine.$data(document.querySelector('.card--motiv')).setMotivView('outline'));
+  await page.locator('.motiv-outline-group .motiv-outline-name--theme', { hasText: 'Farb-Thema' }).click();
+  const detail = page.locator('.motiv-outline-detail');
+  await detail.locator('.motiv-theme-name-input').fill('Farb-Entwurf');
+  await detail.locator('.color-picker__swatch').click();
+  const picked = page.waitForResponse(r => r.request().method() === 'PATCH' && r.url().includes('/motifs/themes/'));
+  await detail.locator('.color-picker__opt:not(.color-picker__opt--none)').nth(2).click();
+  expect(Object.keys((await picked).request().postDataJSON()), 'nur die Farbe gespeichert').toEqual(['farbe']);
+  expect(await page.evaluate(() => window.Alpine.$data(document.querySelector('.card--motiv')).themeDirty()), 'Name bleibt Entwurf').toBe(true);
+
+  guard.assertClean('Motiv-Werkstatt Konstellation schlank');
+});
+
 // Detail-Editor: Trigger als Chips (Komma übernimmt, nicht bestätigter Draft
 // zählt beim Speichern mit); Beziehungstyp ändern; Duplikat wird gemeldet.
 test('Motiv-Werkstatt: Trigger-Chips, Beziehungstyp ändern, Duplikat-Meldung', async ({ page }) => {
@@ -551,4 +619,100 @@ test('Motiv-Werkstatt 390px: Graph + Panel ohne horizontalen Überlauf', async (
     expect(m.panel, `Panel rechts innerhalb der Karte (select=${select})`).toBeLessThanOrEqual(m.cardRight + 0.5);
     expect(m.scrollW, `kein Seiten-H-Scroll (select=${select})`).toBeLessThanOrEqual(m.vw);
   }
+});
+
+// Hover zeigt die Zeile: der Namens-Knopf darin bekommt keine eigene Fläche und
+// keinen eigenen Rahmen (globales `button:hover`), die Themen-Kopfzeile tönt sich
+// wie die Motiv-Zeilen.
+test('Gliederung: Überfahren tönt die ganze Zeile, nicht nur den Namen', async ({ page }) => {
+  await openMotivCard(page);
+  // Eindeutig je Lauf: ein Retry trifft die Namen des Vorlaufs in derselben DB.
+  const lauf = Date.now();
+  await page.evaluate(async (lauf) => {
+    const card = window.Alpine.$data(document.querySelector('.card--motiv'));
+    card.newThemeName = 'Hover-Thema ' + lauf;
+    await card.addTheme();
+    card.newMotifName = 'Hover-Motiv ' + lauf;
+    await card.addMotif();
+    await card.selectMotif(null);
+    card.setMotivView('outline');
+  }, lauf);
+
+  const paint = (loc) => loc.evaluate(async (el) => {
+    await Promise.all(el.getAnimations().map(a => a.finished));
+    const cs = getComputedStyle(el);
+    return { bg: cs.backgroundColor, border: cs.borderTopColor };
+  });
+  const table = page.locator('.motiv-outline-table');
+  for (const [name, row, cell] of [[`Hover-Thema ${lauf}`, '.motiv-outline-group', 'th'], [`Hover-Motiv ${lauf}`, '.motiv-outline-row', 'td']]) {
+    const btn = table.locator(`${row} .motiv-outline-name`, { hasText: name });
+    const cellLoc = table.locator(row, { hasText: name }).locator(cell).first();
+    await expect(btn).toBeVisible();
+    await page.locator('.motiv-outline-filter .filter-search-input').hover();
+    const ruhe = await paint(cellLoc);
+    await btn.hover();
+    await expect.poll(async () => (await paint(cellLoc)).bg, `${name}: Zeile getönt`).not.toBe(ruhe.bg);
+    expect(await paint(btn), `${name}: Knopf ohne eigene Fläche`)
+      .toEqual({ bg: 'rgba(0, 0, 0, 0)', border: 'rgba(0, 0, 0, 0)' });
+  }
+});
+
+// Aufgeklappte Gliederungs-Zeile: nutzt die Tabellenbreite, Fundstellen als Spalten
+// (Ort · Auszug · Wert), Daumen erst auf Zuwendung, Filter nur bei beiden Quellen.
+// Neu angelegte Motive landen im Namensfeld, auch wenn ein anderer Reiter offen war.
+test('Gliederung: Fundstellen nutzen die Breite, Filter nur bei Bedarf', async ({ page }) => {
+  const guard = attachConsoleGuard(page);
+  await openMotivCard(page);
+  const setOcc = (sources) => page.evaluate((srcs) => {
+    const card = window.Alpine.$data(document.querySelector('.card--motiv'));
+    card.occurrences = srcs.map((source, i) => ({
+      id: 9000 + i, source, page_id: 1, page_name: 'Abschnitt ' + i, chapter_id: null,
+      snippet: 'Er konnte sich nunmehr feierabends darin verstecken und seine Spiele verwirklichen. '.repeat(4),
+      score: source === 'semantic' ? 0.43 : null, rerank_score: source === 'semantic' ? 0.25 : null,
+      feedback: { task: 'motif', modelKey: 'm', label: i === 1 ? 1 : 0 },
+    }));
+  }, sources);
+
+  await page.evaluate(async () => {
+    const card = window.Alpine.$data(document.querySelector('.card--motiv'));
+    card.setMotivView('outline');
+    card.motivDetailTab = 'occ';
+    card.newMotifName = 'Breiten-Motiv';
+    await card.addMotif();
+  });
+  const detail = page.locator('.motiv-outline-detail');
+  await expect(detail.locator('.motiv-name-input'), 'Anlegen führt ins Namensfeld').toBeFocused();
+
+  await detail.locator('.motiv-detail-tabs .tabs-btn').nth(1).click();
+  await setOcc(['semantic', 'semantic']);
+  const rows = detail.locator('.motiv-occ-row-wrap');
+  await expect(rows).toHaveCount(2);
+  await expect(detail.locator('.motiv-occ-filter')).toBeHidden();
+  await expect(rows.first().locator('.motiv-occ-meta')).toContainText('43% ');
+
+  const geo = await page.evaluate(() => {
+    const r = (s) => document.querySelector('.motiv-outline-detail ' + s).getBoundingClientRect();
+    const table = document.querySelector('.motiv-outline-table').getBoundingClientRect();
+    return { table: table.width, row: r('.motiv-occ-row-wrap').width, loc: r('.motiv-occ-loc'), snip: r('.motiv-occ-snip'), meta: r('.motiv-occ-meta') };
+  });
+  expect(geo.row, 'Zeile füllt die Tabelle').toBeGreaterThan(geo.table - 40);
+  expect(geo.snip.left, 'Auszug neben dem Ort').toBeGreaterThanOrEqual(geo.loc.right);
+  expect(geo.meta.left, 'Wert neben dem Auszug').toBeGreaterThanOrEqual(geo.snip.right);
+
+  const thumbs = (i) => rows.nth(i).locator('.semantic-feedback');
+  await page.locator('.motiv-outline-filter .filter-search-input').hover();
+  await expect(thumbs(0), 'unbewertet: verborgen').toHaveCSS('opacity', '0');
+  await expect(thumbs(1), 'bewertet: sichtbar').toHaveCSS('opacity', '1');
+  await rows.first().hover();
+  await expect(thumbs(0), 'Zuwendung zeigt die Daumen').toHaveCSS('opacity', '1');
+
+  await setOcc(['semantic', 'trigger']);
+  await expect(detail.locator('.motiv-occ-filter')).toBeVisible();
+  await detail.locator('.motiv-occ-filter .tabs-btn').nth(2).click();
+  await expect(rows).toHaveCount(1);
+  // Fällt eine Quelle weg, gilt der verschwundene Filter nicht weiter.
+  await setOcc(['semantic', 'semantic']);
+  await expect(rows).toHaveCount(2);
+
+  guard.assertClean('Gliederung Fundstellen');
 });

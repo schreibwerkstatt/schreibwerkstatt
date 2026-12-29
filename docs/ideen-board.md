@@ -299,7 +299,7 @@ an dem das Kapitel zuklappt. Ohne sie wäre
 genau das Kapitel nicht klappbar, dessen Pendenzen alle auf Seiten hängen, also
 fast jedes.
 
-**Ausnahme zwei: das im Board angelegte Kapitel.** «+ Kapitel» heftet seine
+**Ausnahme zwei: das im Board angelegte Kapitel.** «Kapitel anlegen» heftet seine
 Bahn an (`pinnedLaneKeys` der Karte → `pinnedLanes` in `buildBoard`): sie steht
 leer im Raster, bis die Karte zurücksetzt (Buchwechsel, Ansicht verlassen).
 Ohne die Ausnahme hätte der Klick keine sichtbare Folge — das Kapitel stünde
@@ -308,7 +308,7 @@ erst mit seiner ersten Idee da.
 **Anlegen im Board** ([ideen-board/add.js](../public/js/book/ideen-board/add.js)).
 Das Board ist der Ort, an dem eine Gliederung entsteht:
 
-* **«+ Kapitel»** legt über den Weg der Sidebar an (`createChapter` in
+* **«Kapitel anlegen»** legt über den Weg der Sidebar an (`createChapter` in
   [tree/load.js](../public/js/book/tree/load.js): Buchende, bei Büchern aus
   Einabschnitts-Kapiteln samt erstem Abschnitt), aber mit
   `openFirstSection: false` — der Abschnitt öffnet sich **nicht** zum Schreiben,

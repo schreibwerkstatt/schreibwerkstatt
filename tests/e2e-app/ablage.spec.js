@@ -163,8 +163,10 @@ test.describe('Ablage — Kopieren und Ziehen (Notebook)', () => {
     await page.mouse.down();
     await page.mouse.move(from.x + 12, from.y + 4, { steps: 3 });
     await page.mouse.move(to.x, to.y, { steps: 8 });
-    // Playwright feuert nach dem Betreten erst mit der nächsten Bewegung dragover.
+    // Playwright feuert nach dem Betreten erst mit der nächsten Bewegung dragover. Zwei
+    // Schritte: liegt das Ziel an einer Elementkante, betritt der erste nochmals ein neues.
     await page.mouse.move(to.x + 2, to.y + 2);
+    await page.mouse.move(to.x + 3, to.y + 3);
     if (onHover) await onHover();
     await page.mouse.up();
   }

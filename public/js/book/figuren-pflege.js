@@ -51,6 +51,10 @@ export const FIGUR_EDIT_FIELDS = [
   { key: 'typ', options: 'typ' },
   { key: 'geschlecht', max: 60 },
   { key: 'geburtstag', max: 100 },
+  // Gehören zusammen (db/figures/patch.js): ein Datum setzt den Schalter, ausgeschaltet
+  // fällt das Datum.
+  { key: 'verstorben', flag: true },
+  { key: 'todestag', max: 100 },
   { key: 'beruf', max: 200, spell: true },
   { key: 'rolle', max: 400, spell: true },
   { key: 'praesenz', options: 'praesenz' },
@@ -314,7 +318,11 @@ export const figurPflegeMethods = {
       await window.__app.loadFiguren(bookId);
       // Die Geburt für die Schullaufbahn rechnet der Server — nach einem neuen
       // Geburtsdatum neu holen, sonst rechnet der Steckbrief mit dem alten.
-      if ('geburtstag' in fields) this.loadFigurenSchulwege?.();
+      // Dieselbe Geburt trägt Alterstabelle und Lebenslauf (`geburten`).
+      if ('geburtstag' in fields) {
+        this.loadFigurenSchulwege?.();
+        if (this.figurenAlterData) this.loadFigurenAlter?.();
+      }
     } catch (e) {
       if (this._figurChangedHandled(e, bookId)) return;
       console.error('[saveFigurEdit]', e);
@@ -382,9 +390,23 @@ export const figurPflegeMethods = {
     if (betroffen(this.figurenAlterOpenId)) this.figurenAlterOpenId = neu(this.figurenAlterOpenId);
     if (!moved) return;
     this._resetMergePick?.();
+    // Der Alters-Index ist nach fig_id geschlüsselt: bis zur Antwort lieber leer als
+    // die Alter und Belege einer anderen Figur.
+    if (this.figurenAlterData) {
+      this.figurenAlterData = null;
+      this.loadFigurenAlter?.();
+    }
     this.loadFigurenSchulwege?.();
     this.loadFigurenStationen?.();
     this.loadPlotBacklinks?.('figure');
+  },
+
+  // Ausgangsstand des Abgleichs: der Katalog steht oft schon, bevor die Karte ihn
+  // beobachtet (erster Mount, View-Reset) — ohne Merken bliebe der erste
+  // Kennungswechsel danach unbemerkt.
+  _merkeFigurRowIds() {
+    this._figurRowIds = figurRowIdMap(Alpine.store('catalog').figuren);
+    this._figurRowIdsBookId = String(Alpine.store('nav').selectedBookId ?? '');
   },
 
   // Buchwechsel/View-Reset: Formular, Merge-Auswahl und Meldung gehören zum alten Buch.

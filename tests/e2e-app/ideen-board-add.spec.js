@@ -1,4 +1,4 @@
-// Ideen-Board gegen die ECHTE App: Gliedern im Board — «+ Kapitel» und eine
+// Ideen-Board gegen die ECHTE App: Gliedern im Board — «Kapitel anlegen» und eine
 // eingefuegte Liste als eine Idee je Zeile (public/js/book/ideen-board/add.js).
 //
 // Warum hier: die Aussagen haengen am echten Baum (`createChapter` der Wurzel,
@@ -28,7 +28,7 @@ async function cleanup(page, bookId) {
   }, { id: bookId, name: CHAPTER_NAME });
 }
 
-test('ideen-board: «+ Kapitel» legt an, Bahn steht leer da, Liste wird eine Idee je Zeile', async ({ page }) => {
+test('ideen-board: «Kapitel anlegen» legt an, Bahn steht leer da, Liste wird eine Idee je Zeile', async ({ page }) => {
   await bootApp(page);
   const bookId = await selectSeededBook(page);
   await cleanup(page, bookId);
@@ -38,7 +38,7 @@ test('ideen-board: «+ Kapitel» legt an, Bahn steht leer da, Liste wird eine Id
     const card = page.locator('#ideen-board-card');
     await expect(card).toBeVisible();
 
-    // ── «+ Kapitel»: Name im Dialog, Board bleibt offen ─────────────────────
+    // ── «Kapitel anlegen»: Name im Dialog, Board bleibt offen ─────────────────────
     await card.locator('.ideen-board-add-chapter').click();
     await page.locator(`${DIALOG} .confirm-dialog-field`).fill(CHAPTER_NAME);
     await page.locator(`${DIALOG} .confirm-dialog-btn:not(.confirm-dialog-btn--cancel)`).click();
@@ -79,7 +79,7 @@ test('ideen-board: «+ Kapitel» legt an, Bahn steht leer da, Liste wird eine Id
   }
 });
 
-test('ideen-board: «+ Kapitel» unter dem Brett legt an und holt die neue Bahn ins Bild', async ({ page }) => {
+test('ideen-board: «Kapitel anlegen» unter dem Brett legt an und holt die neue Bahn ins Bild', async ({ page }) => {
   await bootApp(page);
   const bookId = await selectSeededBook(page);
   await cleanup(page, bookId);

@@ -59,8 +59,8 @@
                      :aria-label="$app.t('sources.person.given')" maxlength="200" :disabled="!!p.literal">
               <input type="text" x-model="p.literal" :placeholder="$app.t('sources.person.literal')"
                      :aria-label="$app.t('sources.person.literal')" maxlength="200">
-              <button type="button" class="btn-compact danger" @click="removeSourcePerson(kind, i)"
-                      :aria-label="$app.t('common.remove')" x-text="$app.t('common.remove')"></button>
+              <button type="button" class="icon-btn icon-btn--ghost" @click="removeSourcePerson(kind, i)"
+                      :data-tip="$app.t('common.remove')" :aria-label="$app.t('common.remove')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
             </div>
           </template>
           <button type="button" class="btn-compact" @click="addSourcePerson(kind)">

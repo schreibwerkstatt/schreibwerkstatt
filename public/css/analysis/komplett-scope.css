@@ -85,6 +85,14 @@
   color: var(--color-muted);
 }
 
+.komplett-scope-mode {
+  display: flex;
+  flex-direction: column;
+  gap: var(--card-gap-tight);
+  margin-top: var(--card-gap-section);
+}
+.komplett-scope-mode .card-hint { margin: 0; }
+
 .komplett-scope-body {
   display: flex;
   flex-direction: column;

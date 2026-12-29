@@ -2,9 +2,10 @@
 // Phase 3b: kapitelübergreifende Beziehungen (Multi-Pass) · Phase 6: Zeitstrahl.
 const { addFigurenBeziehungen, saveZeitstrahlEvents } = require('../../../../db/schema');
 const { listFigureEventsForTimeline } = require('../../../../db/zeitstrahl');
+const { timelineInput, closeTimeline, timelineAnswer } = require('../../../../db/komplett-zeitstrahl-stand');
 const { i18nError, i18nErrText, updateJob, toSystemBlocks, fitsSinglePass, systemChars } = require('../../shared');
 const { formatKapitel } = require('../../shared/book-text-format');
-const { consolidationFitsCap } = require('../utils');
+const { consolidationFitsCap, warnDegraded } = require('../utils');
 const { bookSystemBlock: buildBookBlock } = require('../book-text');
 const { komplettMaxTokens } = require('./tokens');
 const { providerClass, getContextConfigFor } = require('../../../../lib/ai');
@@ -14,6 +15,8 @@ const { PHASE_END } = require('../../../../lib/komplett-scope');
 const { eventModel, relationTypes } = require('../../../../lib/esm-bridge');
 const { structuredDatum } = require('../../../../db/event-datum');
 const { groupFigureEvents, withRefIds, attachRefIds } = require('../zeitstrahl-refs');
+const { callSig } = require('../signatures');
+const { logAbgelehnteBeziehungen } = require('../figuren-merge');
 
 // Obergrenze für den Co-Occurrence-Auszug, wenn das Buch NICHT als gecachter Block
 // mitgeht: der Auszug steht ungecacht im User-Turn. Mit der Single-Pass-Grenze als
@@ -129,20 +132,23 @@ async function _runPhase3bCall(ctx, figuren, textForPrompt, system) {
   if (!Array.isArray(bzResult?.beziehungen)) throw i18nError('job.error.beziehungenMissing');
   const newBz = bzResult.beziehungen;
   (await relationTypes()).normalizeRelationTypes(newBz);
-  if (newBz.length > 0) addFigurenBeziehungen(bookIdInt, newBz, email, ctx.idMaps);
-  log.info(`Phase 3b – ${newBz.length} kapitelübergreifende Beziehungen.`);
+  const abgelehnt = newBz.length ? addFigurenBeziehungen(bookIdInt, newBz, email, ctx.idMaps) : [];
+  log.info(`Phase 3b – ${newBz.length} kapitelübergreifende Beziehungen, ${newBz.length - abgelehnt.length} gespeichert.`);
+  logAbgelehnteBeziehungen(log, 'Phase 3b', abgelehnt, figuren);
 }
 
 /** P6: Zeitstrahl aus gespeicherten Events konsolidieren. */
-async function runZeitstrahl(ctx, opts = {}) {
+async function runZeitstrahl(ctx) {
   const { jobId, bookIdInt, email, call, tok, log, prompts, sys, idMaps, effectiveProvider } = ctx;
-  // silent: keine Progress-/Status-Updates; nötig wenn parallel zu P8 (Claude),
-  // damit P8 die Bar exklusiv kontrolliert.
-  const silent = !!opts.silent;
-
-  if (!silent) updateJob(jobId, { progress: PHASE_END.szenenEvents, statusText: 'job.phase.consolidatingTimeline' });
+  updateJob(jobId, { progress: PHASE_END.szenenEvents, statusText: 'job.phase.consolidatingTimeline' });
   const rawEvtRows = listFigureEventsForTimeline(bookIdInt, email);
-  if (!rawEvtRows.length) return;
+  const eingabe = timelineInput(rawEvtRows);
+  if (!rawEvtRows.length) {
+    saveZeitstrahlEvents(bookIdInt, email, []);
+    closeTimeline(bookIdInt, email, { eingabe });
+    log.info('Keine Lebensereignisse – Zeitstrahl ohne KI-Einträge.');
+    return;
+  }
 
   // Vorgruppierung nach demselben Vergleichsschlüssel wie der Figuren-Fallback der
   // Karte und der Abgleich gegen gepflegte Zeilen (eventGroupKey). Die Kapitel-/
@@ -150,8 +156,11 @@ async function runZeitstrahl(ctx, opts = {}) {
   // gehen unverändert in den Konsolidierungs-Prompt.
   const { eventGroupKey: groupKey, compareEvents } = await eventModel();
   const groups = groupFigureEvents(rawEvtRows, groupKey);
-  const save = (events) => saveZeitstrahlEvents(bookIdInt, email, events,
-    idMaps.chNameToId, idMaps.pageNameToIdByChapter, { groupKey });
+  // Der Stand folgt erst auf das Speichern: scheitert es, bleibt der Zeitstrahl offen.
+  const save = (events, stand = {}) => {
+    saveZeitstrahlEvents(bookIdInt, email, events, idMaps.chNameToId, idMaps.pageNameToIdByChapter, { groupKey });
+    closeTimeline(bookIdInt, email, { eingabe, ...stand });
+  };
 
   // Strukturierte Sortierung — Events ohne Jahr ans Ende; dieselbe Ordnung wie
   // die Karte (compareEvents spiegelt das ORDER BY der Zeitstrahl-Route).
@@ -181,7 +190,7 @@ async function runZeitstrahl(ctx, opts = {}) {
     } else {
       log.info(`${zeitstrahlEvents.length} Zeitstrahl-Ereignisse direkt gespeichert (unter Konsolidierungs-Schwelle) – spart einen KI-Call.`);
     }
-    if (!silent) updateJob(jobId, { progress: 82 });
+    updateJob(jobId, { progress: 82 });
     return;
   }
 
@@ -199,16 +208,19 @@ async function runZeitstrahl(ctx, opts = {}) {
     log.warn(`${zeitstrahlEvents.length} Zeitstrahl-Ereignisse direkt gespeichert – erwarteter Output `
       + `~${ztFit.estOut} Tokens über dem Cap ${ztFit.cap} (Truncation wäre sicher).`);
     ctx.warnings?.push({ key: 'job.warn.timelineConsolidationTooLarge', params: { count: zeitstrahlEvents.length } });
-    if (!silent) updateJob(jobId, { progress: 82 });
+    updateJob(jobId, { progress: 82 });
     return;
   }
 
-  let ztResult;
+  const ztSig = callSig({ provider: effectiveProvider, tier: costTier(COST_LABEL.zeitstrahl), parts: [ztPrompt, sys.SYSTEM_ZEITSTRAHL_BLOCKS, prompts.SCHEMA_ZEITSTRAHL] });
+  const bekannt = timelineAnswer(bookIdInt, email, ztSig);
+  let ztResult = bekannt && { ereignisse: bekannt };
+  if (bekannt) log.info(`Zeitstrahl: gleiche Ereignisse wie beim letzten Aufbau (${zeitstrahlEvents.length}) – gespeicherte Antwort, kein KI-Call.`);
   try {
-    ztResult = await call(jobId, tok,
+    ztResult ??= await call(jobId, tok,
       ztPrompt,
       sys.SYSTEM_ZEITSTRAHL_BLOCKS,
-      silent ? null : 78, silent ? null : 82,
+      78, 82,
       undefined, 0.2, ztCap, prompts.SCHEMA_ZEITSTRAHL, costTier(COST_LABEL.zeitstrahl),
     );
     // Pflichtfeld: fehlt `ereignisse`, hat das Modell nicht wie verlangt geantwortet —
@@ -226,15 +238,15 @@ async function runZeitstrahl(ctx, opts = {}) {
     // der User nur „done" und kann holistisch-konsolidiert nicht von roh-durchgereicht
     // unterscheiden. Kein Datenverlust (Events bleiben gruppiert + persistiert).
     ctx.warnings?.push({ key: 'job.warn.zeitstrahlDegraded' });
-    save(withRefIds(zeitstrahlEvents, groups.refs));
-    if (!silent) updateJob(jobId, { progress: 82 });
+    save(withRefIds(zeitstrahlEvents, groups.refs), { roh: true });
+    updateJob(jobId, { progress: 82 });
     return;
   }
   // Die Antwort nennt Kapitel/Abschnitte nur beim Namen — IDs aus den Vorgruppen
   // zurückführen, wo der Name eindeutig ist (zeitstrahl-refs.js#attachRefIds).
-  save(attachRefIds(ztResult.ereignisse, groups, groupKey, structuredDatum));
+  save(attachRefIds(ztResult.ereignisse, groups, groupKey, structuredDatum), { call: ztSig, antwort: ztResult.ereignisse });
   log.info(`${ztResult.ereignisse.length} Zeitstrahl-Ereignisse gespeichert (aus ${zeitstrahlEvents.length} vorgruppierten).`);
-  if (!silent) updateJob(jobId, { progress: 82 });
+  updateJob(jobId, { progress: 82 });
 }
 
 /** P6 als Endphase der Komplettanalyse: ein Fehler im Zeitstrahl (Konsolidierungs-Call
@@ -251,7 +263,7 @@ async function runZeitstrahlPhase(ctx, { skip = false } = {}) {
   catch (e) {
     if (e.name === 'AbortError') throw e;
     ctx.log.warn(`Zeitstrahl-Phase fehlgeschlagen (Katalog bleibt erhalten): ${i18nErrText(e)}`);
-    ctx.warnings.push({ key: 'job.warn.timelineFailed' });
+    warnDegraded(ctx, 'job.warn.timelineFailed');
   }
   updateJob(ctx.jobId, { progress: PHASE_END.timeline });
 }

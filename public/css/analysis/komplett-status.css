@@ -113,6 +113,12 @@
   color: var(--color-primary);
 }
 
+/* Bilanz des Delta-Laufs (job.result.delta). */
+.komplett-delta-result {
+  white-space: normal; /* die Kopfzeile vererbt nowrap */
+  margin: var(--space-sm) 0 0;
+  font-size: var(--font-size-mini);
+}
 .komplett-warnings {
   list-style: none;
   margin: var(--space-sm) 0 0;
@@ -120,6 +126,7 @@
   border-top: var(--border-thin) solid var(--color-border);
 }
 .komplett-warning-item {
+  white-space: normal;
   font-size: var(--font-size-mini);
   color: var(--color-warn-text);
   background: var(--color-warn-bg);

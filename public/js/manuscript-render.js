@@ -92,10 +92,9 @@ export function renderStreamHtml(entries, opts = {}) {
       // headBefore/headAfter (Dachzeile bzw. Lead) sind FERTIGES Markup aus
       // lib/headline-render.js und werden — wie e.html — verbatim eingefügt.
       // Nicht escapen: escHtml gilt hier nur für die Entry-Namen.
-      // `article`: die Seite ist ein Beitrag mit eigener Schlagzeile. Die
-      // Seiten-Caption ist sonst eine kleine gesperrte Marginalie — als
-      // Schlagzeile gesetzt wäre das falsch, darum die Variantenklasse statt
-      // eines zweiten Renderers.
+      // `article`: die Seite ist ein Beitrag mit eigener Schlagzeile. Der
+      // Abschnittstitel hat sonst nur die Grösse des Texts — für eine Schlagzeile
+      // zu klein, darum die Variantenklasse statt eines zweiten Renderers.
       const secCls = e.article ? `${o.pageSectionClass} ${o.pageSectionClass}--article` : o.pageSectionClass;
       const titleCls = e.article ? `${o.pageTitleClass} ${o.pageTitleClass}--headline` : o.pageTitleClass;
       sections.push(`<section class="${secCls}">

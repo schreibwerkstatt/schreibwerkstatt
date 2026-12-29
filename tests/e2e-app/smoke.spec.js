@@ -14,13 +14,15 @@
 //
 // Dieselbe Karten-Schleife prüft in Chromium auch, dass jede Combobox-Liste am
 // Trigger aufklappt (_helpers/combobox-anchoring.js) — ein Boot und ein
-// Karten-Rundgang statt zwei. Nicht im Bündel-Satz (BUNDLE_DIR): der prüft,
+// Karten-Rundgang statt zwei. Ebenso den Mindestabstand zwischen Nachbarn
+// (_helpers/element-spacing.js). Nicht im Bündel-Satz (BUNDLE_DIR): der prüft,
 // dass das Bündel läuft, die Geometrie deckt der Einzeldatei-Satz.
 
 const { test, expect } = require('@playwright/test');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 const { checkComboboxAnchoring } = require('./_helpers/combobox-anchoring');
+const { checkElementSpacing } = require('./_helpers/element-spacing');
 
 test.describe.configure({ mode: 'serial' });
 
@@ -66,6 +68,8 @@ test('jede Hauptkarte oeffnet ohne Konsolenfehler', async ({ page, browserName }
   const failures = [];
   const anchorFailures = [];
   let anchorChecked = 0;
+  const spacingFailures = new Set();
+  let spacingChecked = 0;
   for (const { toggle: name, buchtyp } of toggles) {
     // Vorherige Karte schliessen, damit Exklusivitaet sauber durchlaeuft.
     await page.evaluate(() => window.__app._closeOtherMainCards?.(null));
@@ -98,6 +102,10 @@ test('jede Hauptkarte oeffnet ohne Konsolenfehler', async ({ page, browserName }
       if (fromCombobox.length) {
         failures.push(`${name} (Combobox aufklappen):\n    ${fromCombobox.map((f) => `[${f.channel}] ${f.text}`).join('\n    ')}`);
       }
+      // Zuletzt, weil der Rundgang durch die Reiter den Kartenzustand aendert.
+      const gaps = await checkElementSpacing(page);
+      spacingChecked += gaps.checked;
+      for (const b of gaps.bad) spacingFailures.add(`${name}: ${b}`);
     }
     await page.evaluate(() => {
       const nav = window.Alpine.store('nav');
@@ -111,6 +119,8 @@ test('jede Hauptkarte oeffnet ohne Konsolenfehler', async ({ page, browserName }
     // Schutz gegen einen Lauf, der still nichts misst (Selektor-Drift).
     expect(anchorChecked, 'geprüfte Comboboxen').toBeGreaterThan(10);
     expect(anchorFailures, `Comboboxen, deren Liste nicht am Trigger hängt:\n${anchorFailures.join('\n')}`).toEqual([]);
+    expect(spacingChecked, 'geprüfte Nachbar-Paare').toBeGreaterThan(200);
+    expect([...spacingFailures], `Elemente ohne sichtbaren Abstand:\n${[...spacingFailures].join('\n')}`).toEqual([]);
   }
 });
 

@@ -48,7 +48,7 @@
   background: var(--color-card-bg);
   color: var(--color-text);
   font-family: inherit;
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-base);
 }
 .recherche-input:focus {
   border-color: var(--color-border-focus);
@@ -133,7 +133,7 @@ textarea.recherche-input { resize: vertical; min-height: 2.75rem; }
 .research-item-head {
   display: flex;
   align-items: center;
-  gap: var(--space-xs);
+  gap: var(--space-6);
 }
 .research-item-head > * { flex-shrink: 0; }
 .research-item-head > .research-item-title {
@@ -178,7 +178,7 @@ textarea.recherche-input { resize: vertical; min-height: 2.75rem; }
   position: relative;
   margin-left: auto;
   display: flex;
-  gap: var(--space-2xs);
+  gap: var(--space-xs);
 }
 
 /* Aktionsmenü: teleportiertes .context-menu (action-menu.js). Hier nur der
@@ -253,12 +253,12 @@ textarea.recherche-input { resize: vertical; min-height: 2.75rem; }
 .research-item-url-row {
   display: flex;
   align-items: center;
-  gap: var(--space-2xs);
+  gap: var(--space-xs);
 }
 .research-item-url {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2xs);
+  gap: var(--space-xs);
   color: var(--card-accent);
   font-size: var(--font-size-sm);
   /* Text-Kürzung: `.url-short` am Span (components/url-short.css). Die Aktionen stehen rechts am Zeilenende; ohne min-width:0 drückt eine
@@ -282,7 +282,7 @@ textarea.recherche-input { resize: vertical; min-height: 2.75rem; }
 .research-item-doc {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2xs);
+  gap: var(--space-xs);
   align-self: flex-start;
   padding: var(--space-2xs) var(--space-xs);
   border: 1px solid var(--color-border);
@@ -355,7 +355,6 @@ textarea.recherche-input { resize: vertical; min-height: 2.75rem; }
   .card--recherche .filter-bar .filter-search-wrap { flex: 1 1 100%; }
   .card--recherche .filter-bar .filter-search-input { width: 100%; min-width: 0; }
   .research-item-actions { margin-left: 0; }
-  .research-item-head { gap: var(--space-2xs); }
   /* iOS-Zoom-Schutz: Prosa-Inputs ≥16px (Klassen-font-size kann darunter liegen). */
   .recherche-input { font-size: var(--font-size-reading); }
 }

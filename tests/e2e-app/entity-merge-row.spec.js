@@ -54,7 +54,7 @@ test('figuren: stale-Zeile → Picker → Ziel → Merge, Quelle weg', async ({ 
   await markStale(page, 'figuren', ids.src);
 
   const row = card.locator(`[data-figid="${ids.src}"]`);
-  const mergeBtn = row.locator('.entity-row-action.btn-compact');
+  const mergeBtn = row.locator('.entity-row-action[aria-haspopup="dialog"]');
   await mergeBtn.click();
   await expect(mergeBtn).toHaveAttribute('aria-expanded', 'true');
   const popover = page.locator('.picker-popover:visible');
@@ -95,7 +95,7 @@ test('schauplätze: stale-Zeile → Picker → Merge', async ({ page }) => {
   await expect(row).toBeVisible();
   await markStale(page, 'orte', ids.src);
 
-  await row.locator('.entity-row-action.btn-compact').click();
+  await row.locator('.entity-row-action[aria-haspopup="dialog"]').click();
   await pickTarget(page, TGT);
   await page.locator('.picker-popover:visible .picker-popover__actions .danger').click();
   await page.locator('#app-confirm-dialog[open] .confirm-dialog-btn--danger').click();
@@ -130,7 +130,7 @@ test('szenen: stale-Zeile → Picker zeigt aktive Szenen mit Kapitel, POST träg
   });
 
   const row = card.locator('.entity-row[data-szeneid="9101"]');
-  await row.locator('.entity-row-action.btn-compact').click();
+  await row.locator('.entity-row-action[aria-haspopup="dialog"]').click();
   const popover = page.locator('.picker-popover:visible');
   await popover.locator('.combobox-trigger').click();
   // Nur die aktive Szene, mit Kapitel im Label; verwaiste nicht.

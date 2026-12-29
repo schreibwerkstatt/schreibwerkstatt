@@ -45,7 +45,7 @@
              editor-page-actions.html); `.action-group` ist `display: contents`
              und bricht den Flex-Fluss der Leiste nicht.
              Zoom und Einpassen stehen bewusst NICHT hier, sondern am Graphen
-             selbst (`.motiv-graph-controls`): sie verstellen den Ausschnitt, den
+             selbst (`.graph-controls`): sie verstellen den Ausschnitt, den
              man dabei ansieht. `resetLayout()` bleibt im Kartenkopf, weil es
              nicht die Ansicht aendert, sondern die gespeicherte Anordnung
              verwirft. -->
@@ -150,19 +150,8 @@
          Zeile — `.motiv-layout` ist ein Zwei-Spalten-Grid, ein drittes Kind
          waere eine dritte Rasterzelle; und im Vollbild bleiben sie so am Bild.
          Bezugsrahmen ist dieselbe Grid-Origin wie beim Hover-Tooltip. -->
-    <div class="motiv-graph-controls" role="group" :aria-label="$app.t('motiv.graph.controls')">
-      <button type="button" class="icon-btn icon-btn--ghost" @click="zoomGraph(1.3)"
-              :data-tip="$app.t('graph.zoomIn')" :aria-label="$app.t('graph.zoomIn')">
-        <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>
-      </button>
-      <button type="button" class="icon-btn icon-btn--ghost" @click="zoomGraph(0.77)"
-              :data-tip="$app.t('graph.zoomOut')" :aria-label="$app.t('graph.zoomOut')">
-        <svg class="icon" aria-hidden="true"><use href="/icons.svg#minus"/></svg>
-      </button>
-      <button type="button" class="icon-btn icon-btn--ghost" @click="fitGraph()"
-              :data-tip="$app.t('motiv.graph.fit')" :aria-label="$app.t('motiv.graph.fit')">
-        <svg class="icon" aria-hidden="true"><use href="/icons.svg#scan"/></svg>
-      </button>
+    <div class="graph-controls" role="group" :aria-label="$app.t('graph.controls')">
+      <!-- @include graph-controls -->
     </div>
     <!-- Hover-Detail-Tooltip (absolut über dem Graph, positioniert in graph.js) -->
     <div id="motiv-tooltip" class="graph-tooltip"></div>

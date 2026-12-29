@@ -95,10 +95,10 @@
                         x-text="t.revoked_at ? $app.t('admin.settings.api.status.revoked') : (t.expires_at && t.expires_at < new Date().toISOString() ? $app.t('admin.settings.api.status.expired') : $app.t('admin.settings.api.status.active'))"></span>
                 </td>
                 <td>
-                  <button type="button" x-show="!t.revoked_at" @click="adminApiTokensRevoke(t.id)"
-                          x-text="$app.t('admin.settings.api.revokeButton')"></button>
-                  <button type="button" x-show="t.revoked_at" @click="adminApiTokensDelete(t.id)"
-                          x-text="$app.t('admin.settings.api.deleteButton')"></button>
+                  <button type="button" class="icon-btn icon-btn--ghost" x-show="!t.revoked_at" @click="adminApiTokensRevoke(t.id)"
+                          :data-tip="$app.t('admin.settings.api.revokeButton')" :aria-label="$app.t('admin.settings.api.revokeButton')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#unlink"/></svg></button>
+                  <button type="button" class="icon-btn icon-btn--ghost" x-show="t.revoked_at" @click="adminApiTokensDelete(t.id)"
+                          :data-tip="$app.t('admin.settings.api.deleteButton')" :aria-label="$app.t('admin.settings.api.deleteButton')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg></button>
                 </td>
               </tr>
             </template>

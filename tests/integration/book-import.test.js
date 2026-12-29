@@ -592,6 +592,7 @@ test('Werk-Round-Trip: Publikation, Plot, Share, KI-Ergebnis, Chat-Bild, Quelle 
   // Welt-Fakt: gepflegter Ersatz mit manuellem Kapitel-Bezug + Unterdrückung, die auf ihn zeigt.
   const wf = ins("INSERT INTO world_facts (book_id,kategorie,subjekt,fakt,user_email,manually_edited,updated_at) VALUES (?,'ort','Turm','Der Turm hat sieben Stockwerke',?,1,?)", 962, OWNER, iso);
   ins('INSERT INTO world_fact_chapters (fact_id,chapter_id,manual) VALUES (?,?,1)', wf, 9621);
+  ins('INSERT INTO world_fact_pages (fact_id,page_id) SELECT ?, MIN(page_id) FROM pages WHERE book_id = 962', wf);
   ins("INSERT INTO world_fact_suppressions (book_id,user_email,fact_key,subjekt,fakt,replaced_by) VALUES (?,?,'turm: der turm hat neun stockwerke','Turm','Der Turm hat neun Stockwerke',?)", 962, OWNER, wf);
   // Inhaltsangabe des Abschnitts (Buchwissen, docs/inhaltsangaben.md).
   ins("INSERT INTO page_summaries (page_id,book_id,content_sig,inhalt,model,created_at,updated_at) VALUES (?,?,'sig1','Ida belegt eine These.','m',?,?)", 96201, 962, iso, iso);
@@ -666,6 +667,7 @@ test('Werk-Round-Trip: Publikation, Plot, Share, KI-Ergebnis, Chat-Bild, Quelle 
 
   const newWf = one("SELECT id FROM world_facts WHERE book_id = ? AND subjekt = 'Turm'", nb).id;
   assert.deepEqual(one('SELECT chapter_id, manual FROM world_fact_chapters WHERE fact_id = ?', newWf), { chapter_id: newChap, manual: 1 });
+  assert.equal(one('SELECT p.book_id FROM world_fact_pages wfp JOIN pages p ON p.page_id = wfp.page_id WHERE wfp.fact_id = ?', newWf)?.book_id, nb, 'Beleg am Abschnitt der Kopie');
   const sup = one('SELECT fact_key, replaced_by FROM world_fact_suppressions WHERE book_id = ?', nb);
   assert.equal(sup.replaced_by, newWf, 'Unterdrückung zeigt auf den neuen Ersatz-Fakt');
   assert.deepEqual(one('SELECT book_id, content_sig, inhalt FROM page_summaries WHERE page_id = ?', newPage),

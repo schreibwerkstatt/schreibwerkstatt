@@ -79,3 +79,31 @@ test('ereignisse: Band-Auswahl folgt dem Ereignis, nicht der Listenposition', as
   await card.locator('.filter-search-input').fill('');
   await expect(card.locator('.gz-band-marker--selected')).toHaveAttribute('data-ev-index', '0');
 });
+
+// Hover wie in den Katalog-Listen (.entity-row): dieselbe Tönung, derselbe
+// Akzentstreifen — und keine Verschiebung, weil beides auf einem ::before liegt.
+test('ereignisse: Überfahren tönt die Zeile wie die Katalog-Listen', async ({ page }) => {
+  await openCard(page, [_ev(1, 1985, 'Anna zieht nach Bern'), _ev(2, 1990, 'Hochzeit')]);
+  const rows = page.locator('.card--ereignisse .gz-item');
+  const paint = (row) => row.locator('.gz-content').evaluate(el => {
+    const cs = getComputedStyle(el, '::before');
+    return { content: cs.content, bg: cs.backgroundColor, shadow: cs.boxShadow };
+  });
+  const hoverColor = await page.evaluate(() => {
+    const probe = document.createElement('div');
+    probe.style.background = 'var(--color-hover)';
+    document.body.append(probe);
+    const c = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return c;
+  });
+  await page.locator('.card--ereignisse .card-title').hover();
+  expect((await paint(rows.nth(0))).content).toBe('none');
+  const before = await rows.nth(1).boundingBox();
+  await rows.nth(0).hover();
+  const hovered = await paint(rows.nth(0));
+  expect(hovered.bg).toBe(hoverColor);
+  expect(hovered.shadow).toContain('inset');
+  expect((await paint(rows.nth(1))).content).toBe('none');
+  expect(await rows.nth(1).boundingBox()).toEqual(before);
+});

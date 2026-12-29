@@ -1,7 +1,6 @@
 /* Plot-Werkstatt — Board-Werkzeuge: klappbare Beat-Edit-Sektionen, Beat
    verschieben ohne Drag (Beat-Edit),
-   Dichte-Modus „nur Titel", einklappbare Akte (flach + Grid) und Stränge (Grid) und die
-   Befund-Typen/-Aktionen der Konsistenz-Liste. Lädt NACH board.css,
+   Dichte-Modus „nur Titel", einklappbare Akte (flach + Grid) und Stränge (Grid). Lädt NACH board.css,
    widgets.css, swimlane.css und relations.css (überschreibt deren Breiten). */
 
 @layer components {
@@ -21,12 +20,12 @@
   /* Zahl gesetzter Eintraege am zugeklappten Toggle. */
 
   /* ── Beat verschieben (plot-beat-move.html) ─────────────────────────────── */
-  .plot-beat-move { display: flex; flex-direction: column; gap: var(--space-2xs); }
+  .plot-beat-move { display: flex; flex-direction: column; gap: var(--space-xs); }
   .plot-beat-move-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2xs);
+    gap: var(--space-xs);
   }
   .plot-beat-move-act,
   .plot-beat-move-thread { flex: 1 1 8rem; min-width: 0; }
@@ -40,7 +39,7 @@
   /* ── Eingeklappter Akt ──────────────────────────────────────────────────── */
   /* Flach: schmale Spalte, nur die Kopfzeile (Titel einzeilig gekürzt). */
   .plot-column.plot-column--collapsed { width: 9rem; }
-  .plot-column--collapsed .plot-column-actions,
+  .plot-column--collapsed .plot-head-menu,
   .plot-column--collapsed .plot-dist-bar,
   .plot-column--collapsed .plot-column-body { display: none; }
   .plot-column--collapsed .plot-column-title {
@@ -58,7 +57,7 @@
   .plot-split:fullscreen .plot-column.plot-column--collapsed { flex: 0 0 9rem; }
   .plot-split:fullscreen .plot-swim-acthead.plot-swim-acthead--collapsed,
   .plot-split:fullscreen .plot-swim-cell.plot-swim-cell--collapsed { flex: 0 0 6rem; min-width: 0; }
-  .plot-swim-acthead--collapsed .plot-column-actions { display: none; }
+  .plot-swim-acthead--collapsed .plot-head-menu { display: none; }
   .plot-swim-acthead--collapsed .plot-column-title {
     min-width: 0;
     overflow: hidden;
@@ -75,55 +74,7 @@
   /* ── Eingeklappter Strang ───────────────────────────────────────────────── */
   /* Die Zeile schrumpft auf Name + Beat-Zahl je Akt; die Spaltenbreiten bleiben,
      damit die Zahlen unter ihren Akt-Köpfen stehen. */
-  .plot-thread-collapse { flex: 0 0 auto; align-self: flex-start; }
   .plot-swim-row--collapsed .plot-swim-cell { min-height: 0; }
   .plot-swim-row--collapsed .plot-swim-cell > :not(.plot-swim-cell-count) { display: none; }
   .plot-swim-row--collapsed .plot-swim-lane-text > :not(.plot-swim-lane-name) { display: none; }
-
-  /* ── Konsistenz-Liste: Typ-Filter, Typ-Tag, Aktion, „erledigt" ──────────── */
-  .plot-konflikt-typ { flex: 0 0 auto; }
-  .plot-konflikt-action { flex: 0 0 auto; }
-  .plot-konflikt-erledigt { margin-top: var(--space-sm); }
-  .plot-konflikt-erledigt-list {
-    margin: var(--space-2xs) 0 0;
-    padding-left: var(--space-lg);
-    font-size: var(--font-size-xs);
-    color: var(--color-muted);
-  }
-
-  /* ── «Plan gegen Text» (plot-abgleich.html) ─────────────────────────────── */
-  .plot-abgleich-geplant {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-xs);
-    margin: var(--space-xs) 0;
-    font-size: var(--font-size-xs);
-  }
-  .plot-abgleich-body { padding: var(--space-xs) 0; }
-  .plot-abgleich-body > .card-hint { margin: 0 0 var(--space-xs); }
-  .plot-abgleich-list { margin: 0; padding: 0; list-style: none; }
-  .plot-abgleich-row {
-    padding: var(--space-xs) 0;
-    border-top: 1px solid var(--color-border);
-    font-size: var(--font-size-xs);
-  }
-  .plot-abgleich-row--gewollt > :not(.plot-abgleich-head) { color: var(--color-muted); }
-  .plot-abgleich-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-xs);
-  }
-  .plot-abgleich-action { margin-inline-start: auto; }
-  .plot-abgleich-satz { margin: var(--space-2xs) 0; overflow-wrap: anywhere; }
-  .plot-abgleich-beleg {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--space-xs);
-    color: var(--color-muted);
-  }
-  .plot-abgleich-beleg q { font-style: italic; overflow-wrap: anywhere; }
-  .plot-abgleich-more { margin-top: var(--space-2xs); font-size: var(--font-size-xs); }
 }

@@ -1,0 +1,157 @@
+/* Bucheditor — Gliederung im Manuskript-Stream: Kapitel, Unterkapitel und
+   Abschnittstitel mit ihren Abständen. Auch der Fassungs-Reader rendert dieses
+   Markup (partials/snapshots-reader.html).
+
+   Satzregel wie in Word: ein Titel gehört zum Text DARUNTER, also davor deutlich
+   mehr Raum als danach, und je höher die Ebene, desto mehr davor. Folgt ein
+   Titel direkt auf ein Kapitel, zählt nur der Abstand nach dem Kapitel.
+
+   Die Abstände sitzen an der Zeile (.book-editor-row), nicht am Kopf darin: der
+   Kapitelkopf klebt beim Scrollen, und `position: sticky` klebt nur innerhalb
+   des Elternelements — am Kopf selbst wäre das die eigene Zeile. */
+
+@layer components {
+  /* Höhe des stehenden Kapitelkopfs, für alle Ebenen gleich: sonst schaute der
+     höhere Kapitelkopf unter dem klebenden Unterkapitel hervor. An der Wurzel,
+     weil auch das Fenster seinen Scroll-Rand daraus nimmt. */
+  :root { --book-editor-bar-h: 45px; }
+
+  .book-editor-stream {
+    /* Freiraum links für den Zustands-Strich (.book-editor-page-card::before). */
+    --book-editor-rail-gutter: var(--space-md);
+  }
+
+  /* Die Zeile reicht um den Strich nach aussen: `content-visibility`
+     (book-editor-render.css) schneidet alles ausserhalb der Zeile ab. */
+  .book-editor-row {
+    margin-inline: calc(-1 * var(--book-editor-rail-gutter));
+    padding-inline: var(--book-editor-rail-gutter);
+    /* Mit dem Innenabstand des vorigen Bodys zusammen 40px vor dem Titel. */
+    margin-block-start: calc(var(--space-20) + var(--space-10));
+  }
+
+  /* ─ Kapitel ─ Tiefe aus manuscript-stream.js#fromPages, 0 = oberste Ebene;
+     alles ab der dritten Ebene sieht gleich aus. */
+  .book-editor-row--chapter {
+    --head-size: var(--font-size-lg);
+    --head-before: calc(var(--space-2xl) + var(--space-sm));
+    --head-after: var(--space-md);
+    position: sticky;
+    /* Ein umbrochener Titel schiebt seine oberen Zeilen aus dem Bild, damit die
+       Unterkante aller stehenden Köpfe gleich liegt (Höhe: outline.js). */
+    top: min(0px, var(--book-editor-bar-h) - var(--head-h, 0px));
+    z-index: var(--z-sticky);
+    background: var(--color-book-editor-bg);
+    /* Abzüge: Body-Innenabstand davor, Luft im Kopf über und unter dem Namen. */
+    margin-block:
+      calc(var(--head-before) - var(--space-10) - var(--book-editor-bar-h) + var(--head-size) * var(--lh-tight) + var(--space-xs))
+      calc(var(--head-after) - var(--space-xs));
+  }
+  .book-editor-row--d0 {
+    --head-size: var(--font-size-2xl);
+    --head-before: calc(3 * var(--space-xl));
+    --head-after: var(--space-xl);
+  }
+  .book-editor-row--d1 {
+    --head-size: var(--font-size-xl);
+    --head-before: calc(2 * var(--space-xl) + var(--space-xs));
+    --head-after: var(--space-lg);
+  }
+  .book-editor-row:first-of-type,
+  .book-editor-row--chapter + .book-editor-row { margin-block-start: 0; }
+
+  .book-editor-chapter-header {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--space-sm);
+    min-height: var(--book-editor-bar-h);
+    padding-block: var(--space-sm) var(--space-xs);
+  }
+  /* Die Linie trägt nur die oberste Ebene. */
+  .book-editor-row--d0 .book-editor-chapter-header { border-bottom: 1px solid var(--color-border); }
+  .book-editor-chapter-name {
+    min-width: 0;
+    font-family: var(--font-serif);
+    font-size: var(--head-size);
+    font-weight: var(--fw-semibold);
+    color: var(--color-text);
+    letter-spacing: -0.005em;
+    line-height: var(--lh-tight);
+    text-wrap: balance;
+  }
+
+  /* ─ Abschnittstitel ─ Name + Ideen-Zähler links beisammen; der Status schiebt
+     sich (samt «Leer speichern») nach rechts. Kein space-between: ein drittes
+     Kind landete sonst allein in der Zeilenmitte. Mindesthöhe = Titelzeile,
+     damit ein erscheinender Status den Text nicht verschiebt. */
+  .book-editor-page-header {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-sm);
+    min-height: calc(var(--font-size-md) * var(--lh-tight));
+    font-size: var(--font-size-xs);
+    color: var(--color-muted);
+  }
+  .book-editor-page-name {
+    font-family: var(--font-serif);
+    font-size: var(--font-size-md);
+    font-weight: var(--fw-semibold);
+    line-height: var(--lh-tight);
+    color: var(--color-text);
+  }
+  .book-editor-page-status {
+    margin-inline-start: auto;
+    font-family: var(--font-sans);
+    font-size: var(--font-size-xs);
+    font-style: italic;
+    color: var(--color-muted);
+  }
+  .book-editor-page-status--dirty, .book-editor-page-status--offline { color: var(--card-accent, currentColor); font-style: normal; }
+  .book-editor-page-status--saving  { color: var(--color-muted); }
+  .book-editor-page-status--saved   { color: var(--color-muted); }
+  .book-editor-page-status--error,
+  .book-editor-page-status--deleted,
+  .book-editor-page-status--conflict { color: var(--color-err-text); font-style: normal; }
+
+  /* Abschnitt ohne eigenen Titel (heisst wie das Kapitel): die leere Titelzeile
+     bleibt für den Status, rückt aber in den Abstand nach dem Kapitel — auf jeder
+     Ebene bleiben so rund 24px bis zum Text. */
+  .book-editor-row--untitled .book-editor-page-body { padding-block-start: 0; }
+  .book-editor-row--chapter + .book-editor-row--untitled { margin-block-start: calc(-1 * var(--space-sm)); }
+  .book-editor-row--d1 + .book-editor-row--untitled { margin-block-start: calc(-1 * var(--space-md)); }
+  .book-editor-row--d0 + .book-editor-row--untitled { margin-block-start: calc(-1 * var(--space-20)); }
+
+  /* Beitrag mit eigener Schlagzeile (book-editor-head.css): die IST der Titel,
+     der Abschnittsname bleibt daneben ein kleiner Ordnungsname. */
+  .book-editor-row--article .book-editor-page-name {
+    font-family: var(--font-sans);
+    font-size: var(--font-size-xs);
+    font-weight: var(--fw-medium);
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-caps-wide);
+    color: var(--color-muted);
+  }
+
+  /* ─ Zwischentitel im Text ─ Nie grösser als der Abschnittstitel darüber: hier
+     steht die ganze Gliederung im Bild, anders als in der Einzelseiten-Ansicht
+     (Grössen dort: components/manuscript-content.css). */
+  .book-editor-page-body :is(h1, h2, h3, h4, h5, h6) {
+    font-family: var(--font-serif);
+    font-weight: var(--fw-semibold);
+    margin-block: 1.5em 0.4em;
+  }
+  .book-editor-page-body :is(h1, h2, h3, h4) { font-size: 1em; letter-spacing: 0; }
+  .book-editor-page-body :is(h3, h4) { font-style: italic; }
+  .book-editor-page-body :is(h1, h2, h3, h4, h5, h6):where(:first-child) { margin-block-start: 0; }
+
+  /* Sprungziele und Cursor bleiben unter dem stehenden Kapitelkopf sichtbar. Der
+     Cursor kennt kein Sprungziel: beim Schreiben hält der Scroll-Container
+     selbst den Rand frei (hier die Karte im Vollbild, das Fenster per
+     book-editor/activation.js#setCaretScrollRoom). */
+  .book-editor-page-card { scroll-margin-block-start: calc(var(--book-editor-bar-h) + var(--space-md)); }
+  .card--bookeditor:fullscreen { scroll-padding-block-start: var(--book-editor-bar-h); }
+
+  @media (max-width: 800px) {
+    .book-editor-stream { --book-editor-rail-gutter: var(--space-sm); }
+  }
+}

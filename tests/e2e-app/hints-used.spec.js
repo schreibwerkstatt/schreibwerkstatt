@@ -19,7 +19,11 @@ test('Buchorganizer: Tipp zum Buch-Chat nur ohne eigenes Buch-Chat-Gespräch', a
     while (nav.pages.length < 8) nav.pages.push({ ...nav.pages[0], id: 9000000 + nav.pages.length });
   });
   await reset(page);
-  await expect(page.locator('.organizer-tip')).toBeVisible();
+  // Hoechstens ein Tipp: der zur Bedienung steht zuerst.
+  const tip = page.locator('.organizer-tip');
+  await expect(tip).toHaveCount(1);
+  await tip.locator('.feature-tip__close').click();
+  await expect(tip).toContainText('Buch-Chat');
   await page.evaluate(() => window.Alpine.store('hints').markChatUsed('book', 1));
   await expect(page.locator('.organizer-tip')).toHaveCount(0);
 });

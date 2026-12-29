@@ -26,13 +26,12 @@
                     x-text="$app.t('spellcheck.dict.add')"></button>
           </div>
           <div class="lt-dict-tools">
-            <button type="button" class="btn-compact" @click="$refs.dictImportInput.click()" :disabled="dictBusy"
-                    :data-tip="$app.t('spellcheck.dict.importTip')"
-                    x-text="$app.t('spellcheck.dict.import')"></button>
+            <button type="button" class="icon-btn icon-btn--ghost" @click="$refs.dictImportInput.click()" :disabled="dictBusy"
+                    :data-tip="$app.t('spellcheck.dict.import') + ' ' + $app.t('spellcheck.dict.importTip')" :aria-label="$app.t('spellcheck.dict.import')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#upload"/></svg></button>
             <input type="file" hidden x-ref="dictImportInput" accept=".txt,.dic,text/plain"
                    @change="importDictFile($event)">
-            <button type="button" class="btn-compact" @click="exportDict()" x-show="dictEntries.length"
-                    x-text="$app.t('spellcheck.dict.export')"></button>
+            <button type="button" class="icon-btn icon-btn--ghost" @click="exportDict()" x-show="dictEntries.length"
+                    :data-tip="$app.t('spellcheck.dict.export')" :aria-label="$app.t('spellcheck.dict.export')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#download"/></svg></button>
           </div>
           <p class="card-form-error" x-show="dictError" x-text="dictError"></p>
           <p class="card-form-saved" x-show="dictNotice && !dictError" x-text="dictNotice"></p>

@@ -52,7 +52,25 @@ test.describe('Tagebuch: Sidebar-Kalender', () => {
       .catch(() => {});
   });
 
+  test('Zeitraum-Felder bleiben in der Seitenleiste, schmal untereinander, breit nebeneinander', async ({ page }) => {
+    const felder = page.locator('.diary-range-field .date-input');
+    await expect(felder).toHaveCount(2);
+    const messen = (breite) => page.evaluate(async (b) => {
+      const box = document.querySelector('.diary-range-fields');
+      box.style.width = b;
+      const rand = box.getBoundingClientRect().right;
+      const f = [...box.querySelectorAll('.date-input')].map((e) => e.getBoundingClientRect());
+      box.style.width = '';
+      return { ueberstand: Math.round(Math.max(...f.map((r) => r.right)) - rand), nebeneinander: f[0].top === f[1].top };
+    }, breite);
+    expect(await messen('')).toEqual({ ueberstand: 0, nebeneinander: false });
+    expect(await messen('320px')).toEqual({ ueberstand: 0, nebeneinander: true });
+  });
+
   test('mehrere Einträge am Tag, Tastatur, Nachtragen, zurück zu heute', async ({ page }) => {
+    // Monatswahl in der Oberflächensprache: die Leiste steht schon, bevor das
+    // Profil die Browser-Sprache (hier en) ablöst.
+    await expect(page.locator(`${CAL}-jumpwrap .combobox-trigger`)).toHaveText(/Monat mit Einträgen/);
     // 1. Zwei Einträge am 15.
     const d15 = day(page, '2020-01-15');
     await expect(d15.locator('.sidebar-calendar-day-multi')).toBeVisible();

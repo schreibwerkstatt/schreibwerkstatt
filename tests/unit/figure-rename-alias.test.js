@@ -15,7 +15,7 @@ delete process.env.ADMIN_EMAIL;
 require('../../db/migrations');
 const { db } = require('../../db/connection');
 const { patchFigure, listFigureAliasesByFigure } = require('../../db/figures');
-const { computeFigureMentions, recomputeBookFigureMentions } = require('../../lib/page-index');
+const { computeFigureMentions, refreshFigureMentions } = require('../../lib/figure-mentions');
 const { NAME_BEFORE, NAME_AFTER } = require('../../lib/figure-name-patterns');
 
 const USER = 'autor@x.ch';
@@ -76,12 +76,12 @@ test('Umbenennen: andere Felder legen keinen Alias an', () => {
   assert.deepEqual(aliasesOf(b, id), []);
 });
 
-test('Erwähnungs-Scan zählt den alten Namen nach dem Umbenennen weiter', () => {
+test('Erwähnungs-Scan zählt den alten Namen nach dem Umbenennen weiter', async () => {
   const b = newBook();
   const id = addFigur(b, 'fig_1', 'Anna');
   addPage(b, 'Anna kam spät. Anna ging früh.');
   patchFigure(b, USER, 'fig_1', { name: 'Lena' });
-  recomputeBookFigureMentions(b, USER);
+  await refreshFigureMentions(b, USER);
   assert.equal(mentionsOf(id), 2);
 });
 

@@ -31,7 +31,7 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--space-2xs);
+  gap: var(--space-xs);
 }
 
 .ort-map-locate-count {
@@ -43,7 +43,7 @@
 .ort-map-locate-list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2xs);
+  gap: var(--space-xs);
 }
 
 .ort-map-footer {
@@ -159,7 +159,7 @@
 .ort-popup {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-xs);
 }
 
 .ort-popup__name {
@@ -204,7 +204,7 @@
 .ort-map-parents-list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2xs);
+  gap: var(--space-xs);
 }
 
 .ort-map-parent-row {
@@ -234,7 +234,7 @@
 .ort-map-search {
   display: flex;
   align-items: center;
-  gap: var(--space-2xs);
+  gap: var(--space-xs);
   margin-right: auto;
   min-width: 0;
 }
@@ -247,7 +247,7 @@
 .ort-map-search-results {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2xs);
+  gap: var(--space-xs);
 }
 
 .ort-map-search-results .btn-compact[aria-pressed="true"] {

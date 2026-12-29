@@ -111,6 +111,7 @@ import { registerSortableTable } from '../sortable-table.js';
 import { registerCatalogFilter } from '../catalog-filter.js';
 import { registerEntityPicker } from '../cards/entity-picker.js';
 import { registerCollapsible } from '../collapsible.js';
+import { registerPassageLinks } from '../passage-links.js';
 import { registerColorPicker } from '../color-picker.js';
 import { registerTabs } from '../tabs.js';
 import { registerToggleSwitch } from '../toggle-switch.js';
@@ -289,6 +290,7 @@ export function registerAllCards() {
   registerCatalogFilter();
   registerEntityPicker();
   registerCollapsible();
+  registerPassageLinks();
   registerColorPicker();
   registerTabs();
   registerToggleSwitch();

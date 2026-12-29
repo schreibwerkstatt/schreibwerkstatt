@@ -77,7 +77,7 @@
             <div class="buchlandkarte-section">
               <div class="buchlandkarte-section-head">
                 <h3 class="section-heading" x-text="$app.t('buchlandkarte.axes.title')"></h3>
-                <button type="button" class="secondary" x-show="bookMapResult.projection?.mode === 'pca'"
+                <button type="button" class="btn-compact" x-show="bookMapResult.projection?.mode === 'pca'"
                         :disabled="!bookMapCanLabel()" @click="runBookMapLabels()"
                         x-text="$app.t(bookMapLabels ? 'buchlandkarte.labels.rerun' : 'buchlandkarte.labels.run')"></button>
               </div>

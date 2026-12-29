@@ -93,7 +93,7 @@ test('Board-Liste: zwei markierte Ideen zusammenführen', async ({ page }) => {
   await openBoard(page, [first, second]);
   await boardData(page, 'd.setView("list"); d.query = a;', PREFIX);
 
-  const merge = page.locator(`${CARD} .selection-bar button`, { hasText: 'Zusammenführen' });
+  const merge = page.locator(`${CARD} .selection-bar`).getByRole('button', { name: 'Zusammenführen' });
   await page.locator(`${CARD} tr[data-idee-row-id="${first}"] input[type=checkbox]`).check();
   await expect(merge).toBeHidden();
   await page.locator(`${CARD} tr[data-idee-row-id="${second}"] input[type=checkbox]`).check();

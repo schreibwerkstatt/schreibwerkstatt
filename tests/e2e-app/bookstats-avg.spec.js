@@ -14,6 +14,7 @@
 const { test, expect } = require('@playwright/test');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { localIsoDaysAgo } = require('../../lib/local-date');
 
 test.describe.configure({ mode: 'serial' });
 
@@ -22,9 +23,9 @@ test.describe.configure({ mode: 'serial' });
 // feste Kalenderdaten fielen sonst irgendwann aus dem Fenster.
 function seedRows() {
   const rows = [];
-  const now = new Date();
+  // Ortstag wie die App, nicht UTC-Tag: sonst endet die Reihe zwischen 0 und 1 Uhr gestern.
   for (let i = 0; i < 11; i++) {
-    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 10 + i)).toISOString().slice(0, 10);
+    const d = localIsoDaysAgo(10 - i, new Date(), 'Europe/Zurich');
     rows.push({
       recorded_at: d,
       chars: 10000 + i * 1000,

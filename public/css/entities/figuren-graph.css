@@ -10,6 +10,10 @@
 /* === Figuren: Graph-Bereich === */
 .figur-graph-section { margin-top: var(--space-14); position: relative; }
 
+/* Reiterreihe → Inhalt: EIN Abstand fuer alle Reiter. Die Reiter selbst bringen
+   oben keinen eigenen mit, sonst springt der Inhalt beim Umschalten. */
+.figur-graph-section > .tabs { margin-bottom: var(--space-xl); }
+
 /* Der Hover-Tooltip über dem Graph ist die geteilte Komponente `.graph-tooltip`
    ([components/graph-tooltip.css](../components/graph-tooltip.css)). */
 
@@ -17,29 +21,21 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-sm);
-  margin-top: var(--space-sm);
-  margin-bottom: var(--space-xs);
+  flex-wrap: wrap;
+  gap: var(--space-sm) var(--space-md);
+  margin-bottom: var(--space-md);
 }
-/* Soziogramm-Schalter zwischen Kapitel-Filter und Zoom; bricht auf schmalen
-   Bildschirmen um, statt die Zoom-Knöpfe aus der Zeile zu schieben. */
+/* Soziogramm-Schalter rechts neben dem Kapitel-Filter; brechen auf schmalen
+   Bildschirmen um. */
 .figuren-graph-sozio {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-xs) var(--space-md);
+  gap: var(--space-sm) var(--space-lg);
   min-width: 0;
 }
-.figuren-graph-toolbar-zoom {
-  display: flex;
-  gap: var(--space-xs);
-  flex-shrink: 0;
-}
-
-/* Icon-Button-Basis (`.icon-btn` / `.icon-btn--ghost`) lebt in
-   components/icon-btn.css. Die Graph-Toolbar konsumiert sie nur. */
-
-.figuren-graph-wrap {
+/* Bezugsrahmen fuer `.graph-controls` und den Hover-Tooltip. */
+.figuren-graph-stage {
   position: relative;
 }
 
@@ -73,10 +69,12 @@
   padding: var(--space-md);
   gap: var(--space-sm);
 }
-.figuren-graph-wrap:fullscreen .figuren-graph-container {
+.figuren-graph-wrap:fullscreen .figuren-graph-stage {
   flex: 1;
-  height: auto;
   min-height: 0;
+}
+.figuren-graph-wrap:fullscreen .figuren-graph-container {
+  height: 100%;
   border-radius: var(--radius-none);
   touch-action: none;
 }
@@ -91,10 +89,12 @@
   padding: var(--space-sm);
   gap: var(--space-6);
 }
-.figuren-graph-wrap.is-fullscreen .figuren-graph-container {
+.figuren-graph-wrap.is-fullscreen .figuren-graph-stage {
   flex: 1;
-  height: auto;
   min-height: 0;
+}
+.figuren-graph-wrap.is-fullscreen .figuren-graph-container {
+  height: 100%;
   border-radius: var(--radius-none);
   touch-action: none;
 }
@@ -102,16 +102,15 @@
 .figur-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-sm) var(--space-14);
+  gap: var(--space-sm) var(--space-20);
   font-size: var(--font-size-xs);
   color: var(--color-muted);
   align-items: center;
-  margin-bottom: var(--space-xs);
 }
 
 /* Legendenpunkt: .dot.dot--lg.dot--outline (components/dot.css) — Kontur +
    getoente Flaeche wie die Knoten im Netz; Toene je Typ in entities/figuren.css. */
-.figur-legend-entry > .dot { margin-right: var(--space-3); }
+.figur-legend-entry > .dot { margin-right: var(--space-xs); }
 
 /* === Figurengraph: Kapitel-Filter === */
 
@@ -130,7 +129,7 @@
 .figur-legend-dot--unterwelt            { --dot-color: var(--palette-unterwelt); --dot-mix: 95%; --dot-border: var(--palette-unterwelt-border); }
 
 /* === Figuren: Kanten-Legende === */
-.figur-legend--soziogramm { flex-wrap: wrap; row-gap: var(--space-xs); }
+.figur-legend--soziogramm { flex-wrap: wrap; row-gap: var(--space-sm); }
 
 .figur-legend-entry {
   display: inline-flex;
@@ -139,23 +138,14 @@
 }
 
 /* === Figuren: kollabierbare Legende ===
-   Die Legende steht zwischen der Modus-Tab-Reihe und der Graph-Toolbar und
-   muss ihren Abstand nach BEIDEN Seiten selbst mitbringen: die Tab-Reihe hat
-   keine Bottom-Margin, sonst klebt die Caps-Zeile an deren Unterkante.
-   Nach unten faellt der Wert etwas kleiner aus als nach oben — die Legende
-   gehoert zum Graphen, den sie erklaert, nicht zur Tab-Reihe darueber.
-   Achtung beim Nachjustieren: `.figuren-graph-toolbar` bringt 8px Top-Margin
-   mit, die durch die randlose `.figuren-graph-wrap` nach aussen durchschlaegt
-   und mit der Bottom-Margin hier kollabiert (wirksam ist der groessere Wert). */
-.figur-legend-wrap {
-  margin-top: var(--space-md);
-  margin-bottom: var(--space-10);
-}
+   Den Abstand nach oben traegt die Reiterreihe; nach unten faellt er kleiner
+   aus, weil die Legende zum Graphen gehoert, den sie erklaert. */
+.figur-legend-wrap { margin-bottom: var(--space-md); }
 .figur-legend-body {
-  margin-top: var(--space-sm);
+  margin-top: var(--space-md);
 }
 .figur-legend-body .figur-soziogramm-hint {
-  margin: var(--space-xs) 0 0;
+  margin: var(--space-md) 0 0;
 }
 .figur-legend-sep {
   display: inline-block;

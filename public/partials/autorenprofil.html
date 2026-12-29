@@ -60,8 +60,9 @@
               x-text="$app.t('autorenprofil.profile.editedNote')"></span>
       </span>
       <span class="ap-profile-head-actions" x-show="!apEditing">
-        <button type="button" class="btn-compact btn-compact--ghost" x-show="apProfile" x-cloak
-                @click="startApEdit()" x-text="$app.t('autorenprofil.edit')"></button>
+        <button type="button" class="icon-btn icon-btn--ghost" x-show="apProfile" x-cloak
+                @click="startApEdit()"
+                :data-tip="$app.t('autorenprofil.edit')" :aria-label="$app.t('autorenprofil.edit')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg></button>
         <button type="button" class="btn-compact" :class="{ primary: !apProfile || apProfileStale }"
                 :disabled="apGenerating"
                 @click="generateAutorenprofil()"

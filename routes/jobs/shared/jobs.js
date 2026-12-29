@@ -13,6 +13,7 @@ const { jobTypeLabels } = require('../../../lib/esm-bridge');
 const embed = require('../../../lib/embed');
 const { recordUsageEvent } = require('../../../lib/usage-events');
 const { jobTrigger } = require('../../../lib/job-trigger');
+const { KATALOG_JOB_TYPES } = require('../../../lib/komplett-scope');
 const { abortError } = require('../../../lib/abort.js');
 
 // Job-Ctx (type/user/book) wird via ALS in `drainQueue` gesetzt – jeder
@@ -144,6 +145,15 @@ const _isActive = (job) => job?.status === 'queued' || job?.status === 'running'
 function findOccupyingJobId(type, entityId, userEmail) {
   const id = runningJobs.get(jobKey(type, entityId, userEmail));
   return id && _isActive(jobs.get(id)) ? id : null;
+}
+
+/** Dieselbe Sperr-Prüfung über alle Katalog-Läufe (voll und «Nur Änderungen») eines Buchs. */
+function findOccupyingKatalogJobId(bookId, userEmail) {
+  for (const type of KATALOG_JOB_TYPES) {
+    const id = findOccupyingJobId(type, bookId, userEmail);
+    if (id) return id;
+  }
+  return null;
 }
 
 /**
@@ -459,7 +469,7 @@ module.exports = {
   makeJobLogger,
   fmtTok, fmtDuration, _jobDurationFmt, _jobLogCtx, tps,
   i18nError, i18nErrText, contentHttpError, emptyScopeError,
-  findActiveJobId, findOccupyingJobId, findActiveBookJobId,
+  findActiveJobId, findOccupyingJobId, findOccupyingKatalogJobId, findActiveBookJobId,
   createJob, updateJob, setJobModel, completeJob, failJob, cancelJob, isJobActive, throwIfCancelled, jobAbortSignal,
   EMBED_PROVIDER, EMBED_JOB_TYPES, STT_PROVIDER, STT_JOB_TYPES, NO_AI_JOB_TYPES,
   JOB_TYPE_LABELS, STATS_EXCLUDED_TYPES,

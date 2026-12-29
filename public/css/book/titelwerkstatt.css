@@ -78,7 +78,7 @@
 .tw-row-name {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: var(--space-2xs);
+  gap: var(--space-6);
   align-items: baseline;
   font-weight: var(--fw-medium);
 }
@@ -114,10 +114,10 @@
 .tw-field-head {
   display: flex;
   align-items: baseline;
-  gap: var(--space-2xs);
-  margin-bottom: var(--space-2xs);
+  gap: var(--space-6);
+  margin-bottom: var(--space-xs);
 }
-.tw-field-label { font-weight: var(--fw-semibold); font-size: var(--size-compact-font-size); }
+.tw-field-label { font-weight: var(--fw-semibold); font-size: var(--font-size-sm); }
 .tw-field-count {
   margin-inline-start: auto;
   font-variant-numeric: tabular-nums;
@@ -133,11 +133,10 @@
   box-sizing: border-box;
 }
 .tw-input--long { resize: vertical; min-height: 4.5em; }
-.tw-input--sm { font-size: var(--size-compact-font-size); }
 
 /* ── Kanal-Lineal ────────────────────────────────────────────────────────── */
 
-.tw-ruler { margin-top: var(--space-2xs); }
+.tw-ruler { margin-top: var(--space-xs); }
 /* Der Balken misst gegen den ENGSTEN Kanal — der reisst zuerst. Die Zahlen pro
    Kanal stehen darunter; der Balken allein sagt nur „wie voll".
    Eigene Spur statt .progress-bar-wrap: die bringt vertikale Margins mit, die
@@ -154,8 +153,8 @@
 .tw-channels {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2xs);
-  margin-top: var(--space-2xs);
+  gap: var(--space-xs);
+  margin-top: var(--space-xs);
 }
 .tw-channel {
   display: inline-flex;
@@ -170,15 +169,15 @@
 
 .tw-variants {
   list-style: none;
-  margin: var(--space-2xs) 0 0;
+  margin: var(--space-xs) 0 0;
   padding: 0;
 }
 .tw-variant {
   display: grid;
   grid-template-columns: auto 1fr auto auto auto;
   align-items: center;
-  gap: var(--space-2xs);
-  padding: var(--space-2xs) 0;
+  gap: var(--space-sm);
+  padding: var(--space-xs) 0;
 }
 .tw-variant + .tw-variant { border-top: var(--border-thin) solid var(--color-border); }
 /* Herkunft der Variante bleibt sichtbar: ein Vorschlag der Maschine ist kein
@@ -195,18 +194,18 @@
   color: var(--color-muted);
 }
 /* Löschen + ⋯ (Aktionsmenü) als Hover-Reveal-Gruppe am Zeilenende. */
-.tw-variant-actions { display: flex; gap: var(--space-2xs); }
+.tw-variant-actions { display: flex; gap: var(--space-xs); }
 .tw-variant-add {
   display: flex;
-  gap: var(--space-2xs);
-  margin-top: var(--space-2xs);
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
 }
 .tw-variant-add .tw-input { flex: 1; }
 
 .tw-suggest {
   display: flex;
   align-items: center;
-  gap: var(--space-2xs);
+  gap: var(--space-sm);
   flex-wrap: wrap;
   margin-top: var(--space-sm);
   padding-top: var(--space-xs);

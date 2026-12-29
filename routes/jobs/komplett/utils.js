@@ -226,7 +226,7 @@ function _stelleQuote(stelle, { kapitel = null } = {}) {
  *  letzten Mark sofort (Live-Fortschritt + Lokalisierung, falls ein Job in einer
  *  Phase hängt) und sammelt sie für `summary()` (eine konsolidierte Zeile am
  *  Job-Ende). Date.now() konsistent mit _jobDurationFmt; Sekunden-Auflösung reicht
- *  für die mehrsekündigen Phasen. Parallel laufende Phasen (P2+P3, P6+P8) erscheinen
+ *  für die mehrsekündigen Phasen. Parallel laufende Phasen (P2+P3) erscheinen
  *  als ein Segment mit ihrer gemeinsamen Wall-Clock-Dauer. */
 function makePhaseTimer(log) {
   const segments = [];
@@ -243,10 +243,18 @@ function makePhaseTimer(log) {
   };
 }
 
+/** Ein Katalog-Schritt lief nur ersatzweise: Warnung fürs Job-Ergebnis. `nachholbar` merkt
+ *  ihn zusätzlich vor (`ctx.katalogOffen`): dann gilt der Konsolidierungs-Checkpoint nicht,
+ *  und der nächste Lauf holt den Schritt nach (docs/komplett.md F5). Nicht nachholbar ist,
+ *  was derselbe Text wieder gleich ergäbe, etwa eine Antwort über dem Ausgabe-Limit. */
+function warnDegraded(ctx, key, { params = null, nachholbar = true } = {}) {
+  ctx.warnings?.push(params ? { key, params } : { key });
+  if (nachholbar) ctx.katalogOffen?.add(key);
+}
+
 /** Führt eine nicht-kritische Phase aus – Fehler werden geloggt, nicht geworfen.
- *  Optionaler `warnings`-Sink + `warnKey`: bei Fehlschlag wird `{ key: warnKey }`
- *  gesammelt, damit die Degradierung im Job-Result user-sichtbar wird. */
-async function runNonCritical(label, fn, log, { warnings = null, warnKey = null } = {}) {
+ *  `onFail`: meldet den Ausfall im Job-Ergebnis (`warnDegraded`). */
+async function runNonCritical(label, fn, log, { onFail = null } = {}) {
   try {
     return await fn();
   } catch (e) {
@@ -255,7 +263,7 @@ async function runNonCritical(label, fn, log, { warnings = null, warnKey = null 
     // Import bände die Verbindung an das DB_PATH von davor statt an die Test-DB.
     const { i18nErrText } = require('../shared/jobs');
     log.warn(`${label} fehlgeschlagen (ignoriert): ${i18nErrText(e)}`);
-    if (warnings && warnKey) warnings.push({ key: warnKey });
+    onFail?.();
     return null;
   }
 }
@@ -428,7 +436,7 @@ function computeCoverageScore(samples) {
 }
 
 /** Konsolidierungs-Checkpoint (F5): deterministische Signatur des assemblierten Phase-1-
- *  Katalogs + der konsolidierungs-relevanten Parameter. Ist sie unverändert, kann P2–P8
+ *  Katalogs + der konsolidierungs-relevanten Parameter. Ist sie unverändert, kann P2–P6
  *  (die teuren Konsolidierungs-/Urteil-Calls) übersprungen werden — der DB-Katalog ist dann
  *  bereits korrekt. `flags` enthält alles, was das Konsolidierungs-/Kontinuitäts-ERGEBNIS
  *  beeinflusst, aber NICHT in der Extraktion (cacheVersion) steckt (Konsolidierungs-Modell,
@@ -465,6 +473,6 @@ module.exports = {
   buildBookSystemBlockText, buildChapterSystemBlockText, buildBookPagesSig, bookSettingsSigPart,
   _stelleQuote, STELLE_QUOTE_MIN_CHARS, STELLE_QUOTE_MIN_WORDS,
   makePhaseTimer,
-  runNonCritical, buildFigNameLookup,
+  runNonCritical, warnDegraded, buildFigNameLookup,
   sampleChapters, coverageSampleSize, computeCoverageScore, buildConsolidationSig,
 };

@@ -38,11 +38,16 @@ test('figuren: Deep-Link öffnet den Reiter, Reiterwechsel schreibt den Hash', a
     expect(new URL(page.url()).hash).toBe(`#book/${bookId}/figuren/praesenz`);
 
     // Reiterwechsel per Klick → Hash folgt; zurück auf die Liste → ohne Suffix.
-    // Reiter-Reihenfolge wie FIGUREN_TABS: liste, figur, familie, soziogramm, …
-    const tabs = page.locator(`${CARD} .tabs-btn`);
-    await tabs.nth(3).click();
+    // Die drei Graphen liegen unter «Beziehungen»; der Permalink nennt den Graphen.
+    const tab = (k) => page.locator(`${CARD} .tabs-btn[data-tab="${k}"]`);
+    await tab('beziehungen').click();
+    await expect.poll(() => new URL(page.url()).hash).toBe(`#book/${bookId}/figuren/figur`);
+    await tab('soziogramm').click();
     await expect.poll(() => new URL(page.url()).hash).toBe(`#book/${bookId}/figuren/soziogramm`);
-    await tabs.nth(0).click();
+    await tab('alter').click();
+    await tab('beziehungen').click();
+    await expect.poll(() => modus(page)).toBe('soziogramm');
+    await tab('liste').click();
     await expect.poll(() => new URL(page.url()).hash).toBe(`#book/${bookId}/figuren`);
   } finally {
     await page.evaluate(async ({ id, before }) => {

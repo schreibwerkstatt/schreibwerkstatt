@@ -125,6 +125,44 @@ test('lebenslauf: Phasen-Matrix richtet nach Alter aus, Spalten sind waehlbar', 
   await expect(schulkind.locator('td').nth(0)).toContainText('Einschulung');
   await expect(schulkind.locator('td').nth(1).locator('.figur-cv-event')).toHaveCount(0);
 
+  // Phasenname steht oben in der Zeile, der Spaltenkopf ohne Typ-Praefix.
+  await expect(jugend.locator('.figur-cv-phase')).toHaveCSS('vertical-align', 'top');
+  await expect(table.locator('thead .entity-ref__kind:visible')).toHaveCount(0);
+
+  // Die Laeufe zeigen Balken und «Abbrechen» wie jeder andere Job.
+  await page.evaluate(() => {
+    const d = window.Alpine.$data(document.querySelector('.card--figuren'));
+    d.figurSchulJobProgress = 40; d.figurSchulJobStatus = 'laeuft'; d.figurSchulJobLoading = true;
+  });
+  await expect(card.locator('.figur-cv [x-job-progress]').first()).toBeVisible();
+  await expect(card.locator('.figur-cv').getByRole('button', { name: 'Abbrechen' })).toBeVisible();
+  await page.evaluate(() => {
+    const d = window.Alpine.$data(document.querySelector('.card--figuren'));
+    d.figurSchulJobLoading = false; d.figurSchulJobStatus = '';
+  });
+
+  // Handy: die Phasenspalte bleibt beim Querscrollen stehen und deckt.
+  const vorher = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const phase = jugend.locator('.figur-cv-phase');
+  await phase.scrollIntoViewIfNeeded();
+  const mobil = await phase.evaluate((el) => {
+    const sc = el.closest('.table-scroll') || el.closest('table').parentElement;
+    sc.scrollLeft = 150;
+    const w = sc.getBoundingClientRect(), c = el.getBoundingClientRect();
+    const name = el.querySelector('.figur-cv-phase-name');
+    return {
+      scrollt: sc.scrollLeft, versatz: c.left - w.left, passt: name.scrollWidth <= name.clientWidth + 1 || getComputedStyle(name).display === 'inline',
+      // Oberstes Element INNERHALB der Tabelle (mobil liegt die Seitenleiste darueber).
+      oben: el.contains(document.elementsFromPoint(c.right - 3, c.top + c.height / 2).find(n => sc.contains(n)) || null),
+    };
+  });
+  expect(mobil.scrollt).toBeGreaterThan(20);
+  expect(Math.abs(mobil.versatz)).toBeLessThanOrEqual(1);
+  expect(mobil.passt).toBe(true);
+  expect(mobil.oben).toBe(true);
+  await page.setViewportSize(vorher);
+
   // Spalte abwaehlen → Matrix schrumpft.
   await chips.filter({ hasText: B_NAME }).click();
   await expect(table.locator('thead th')).toHaveCount(2);
@@ -228,7 +266,7 @@ test('lebenslauf: Klassenstufe in den Zellen, wenn das Buch ein Schulsystem hat'
   await expect(angabe).toBeVisible();
   await expect(angabe).toContainText('2. Bez');
   // Bearbeiten: Repetitionen als Chips + Auswahl der Klassen des Wegs.
-  await schule.locator('button', { hasText: 'Schulweg bearbeiten' }).click();
+  await schule.getByRole('button', { name: 'Schulweg bearbeiten' }).click();
   await expect(schule.locator('.chip')).toHaveCount(0);
   await expect(schule.locator('.combobox-wrap')).toHaveCount(2);
   await schule.locator('button', { hasText: 'Abbrechen' }).click();
@@ -259,7 +297,7 @@ test('lebenslauf: Vorschlags-Knöpfe bleiben rechts, wenn die Einleitung umbrich
   // passt nicht mehr neben die Knöpfe und bricht um.
   await head.evaluate((h) => { h.style.width = '360px'; });
   const [hb, ib, bb] = await Promise.all([
-    head.boundingBox(), head.locator('.figur-cv-intro').boundingBox(), btn.boundingBox(),
+    head.boundingBox(), head.locator('.card-hint').boundingBox(), btn.boundingBox(),
   ]);
   // Schmal: Einleitung füllt die erste Zeile, die Knöpfe stehen darunter …
   expect(bb.y).toBeGreaterThan(ib.y + ib.height - 1);

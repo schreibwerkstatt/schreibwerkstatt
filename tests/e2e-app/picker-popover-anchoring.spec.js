@@ -82,6 +82,9 @@ test('organizer: „In anderes Buch" haengt unter dem ⋯-Knopf und klappt am Ra
   await expect(popover).toBeHidden();
 
   // Am unteren Viewport-Rand: kein Platz darunter → darueber, ohne Luecke.
+  // Niedriges Fenster: das Seed-Buch ist kurz, die letzte Zeile stuende sonst
+  // zu weit ueber dem Rand.
+  await page.setViewportSize({ width: 1280, height: 700 });
   const last = triggers.last();
   await last.evaluate((el) => el.scrollIntoView({ block: 'end' }));
   const tr = await last.boundingBox();

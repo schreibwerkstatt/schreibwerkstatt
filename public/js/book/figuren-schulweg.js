@@ -13,12 +13,14 @@
 // Server (`geburten` in GET …/schulwege, lib/figure-birth.js), der Browser leitet
 // sie nicht selbst her. Kein `get x()` (Spread-Getter-Falle).
 
+import { sameData } from '../utils/same-data.js';
 import { afterUnsaved } from '../unsaved.js';
 import { fetchJson, sendJson } from '../utils.js';
 import { tFetchError, jobErrorText, tLive } from '../i18n.js';
 import { startPoll } from '../cards/job-helpers.js';
 import { isSelectedBook } from '../cards/book-guard.js';
 import { figurExpectQuery } from './figuren-pflege.js';
+import { totAm } from './age-at.js';
 import {
   resolveSchulsystem, aktivesSchulsystem, figurWeg, wegGueltig, schoolStageAt, schoolStagesForYear,
   einschulungsJahre, repetitionsKlassen, pruefeKlassenangabe, SCHUL_GRENZEN,
@@ -71,6 +73,7 @@ export const figurenSchulwegMethods = {
     try {
       const data = await fetchJson(`/figures/${encodeURIComponent(bookId)}/schulwege`);
       if (!isSelectedBook(bookId)) return;
+      if (sameData(this.figurSchulData, data)) return;
       this.figurSchulData = data;
       this._memos = {};
     } catch (e) {
@@ -79,17 +82,20 @@ export const figurenSchulwegMethods = {
     }
   },
 
-  _resetFigurSchulweg() {
-    if (this._figurSchulPollTimer) { clearInterval(this._figurSchulPollTimer); this._figurSchulPollTimer = null; }
+  _resetFigurSchulweg({ keepJob = false } = {}) {
+    if (!keepJob || !this.figurSchulJobLoading) {
+      if (this._figurSchulPollTimer) { clearInterval(this._figurSchulPollTimer); this._figurSchulPollTimer = null; }
+      this._figurSchulJobId = null;
+      this.figurSchulJobLoading = false;
+      this.figurSchulJobProgress = 0;
+      this.figurSchulJobStatus = '';
+    }
     this.figurSchulData = null;
     this.figurSchulEditId = null;
     this.figurSchulDraft = {};
     this.figurSchulBusy = false;
     this.figurSchulError = '';
     this.figurSchulMessage = '';
-    this.figurSchulJobLoading = false;
-    this.figurSchulJobProgress = 0;
-    this.figurSchulJobStatus = '';
     this.figurSchulAbfrageJahr = null;
   },
 
@@ -364,6 +370,7 @@ export const figurenSchulwegMethods = {
     const jahr = this.figurSchulAbfrageJahr;
     if (!Number.isInteger(jahr) || !this.figurSchulSystem()) return [];
     return this.figurenLebenslaufMatrix().spalten.map(sp => {
+      if (totAm(sp.tod, { y: jahr })) return { id: sp.id, name: sp.name, typ: sp.typ, stand: tLive('figuren.alter.tod.jahr', { jahr: sp.tod.y }) };
       const r = this._figurSchulRechnung({ id: sp.id });
       return { id: sp.id, name: sp.name, typ: sp.typ, stand: schulStandImJahr({ ...r, jahr }) || tLive('figuren.schule.keineRechnung') };
     });
@@ -410,6 +417,7 @@ export const figurenSchulwegMethods = {
         onNotFound: () => finish(tLive('figuren.schule.jobError')),
       });
     } catch (e) {
+      if (!isSelectedBook(bookId)) return;
       this.figurSchulJobLoading = false;
       this.figurSchulJobStatus = tFetchError(e);
     }

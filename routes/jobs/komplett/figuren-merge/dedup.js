@@ -68,13 +68,17 @@ function _mergeFigurFields(canon, other, { sum }) {
 
 /** Fasst zwei Figuren zu einer kanonischen Figur zusammen (`canon` wird mutiert, idRemap
  *  pflegt der Caller). Varianten-Merge NACH der Konsolidierung: beide Einträge beschreiben
- *  dieselben Nennungen unter zwei Namen, darum je Kapitel die höhere Häufigkeit. */
-function _mergeFigurInto(canon, other) {
+ *  dieselben Nennungen unter zwei Namen, darum je Kapitel die höhere Häufigkeit.
+ *  `onDrop(canon, bz, da)`: Beziehung zu einem Ziel, das `canon` mit anderem Typ schon hat. */
+function _mergeFigurInto(canon, other, onDrop) {
   if (!_anchor(canon) && _anchor(other)) canon.katalog_id = other.katalog_id;
   _mergeFigurFields(canon, other, { sum: false });
   const bzByFig = new Map();
   for (const b of (canon.beziehungen || [])) bzByFig.set(b.figur_id, b);
-  for (const b of (other.beziehungen || [])) if (!bzByFig.has(b.figur_id)) bzByFig.set(b.figur_id, b);
+  for (const b of (other.beziehungen || [])) {
+    const da = bzByFig.get(b.figur_id);
+    if (!da) bzByFig.set(b.figur_id, b); else if (da.typ !== b.typ) onDrop(canon, b, da);
+  }
   canon.beziehungen = [...bzByFig.values()];
 }
 
@@ -131,19 +135,25 @@ function _addAlias(canon, aliasName) {
  *  etwas anderes — mitgenommen wird darum nur, was einen Zielnamen trägt
  *  (`annotateBeziehungenNames`), und zwar mit `figur_id: null`: der Konsolidierungs-
  *  Prompt zeigt dann den Namen, der Fallback bindet über `rebindBeziehungenByName`.
- *  Dedup über den Zielnamen; Selbst-Bezüge fallen weg. */
-function _carryRelations(canon, other) {
-  const have = new Set();
+ *  Dedup über den Zielnamen; Selbst-Bezüge fallen weg. Verlorenes kommt in `abgelehnt`. */
+function _carryRelations(canon, other, abgelehnt) {
+  const have = new Map(); // Zielname → Typ
   for (const b of (canon.beziehungen || [])) {
     const k = _normalizeName(b?.name);
-    if (k) have.add(k);
+    if (k && !have.has(k)) have.set(k, b.typ);
   }
+  const ablehnen = (b, grund) => { abgelehnt.push({ von: canon.name, zu: b?.name, typ: b?.typ, grund }); };
   const self = new Set([_normalizeName(canon.name), _normalizeName(other.name)]);
   const add = [];
   for (const b of (other.beziehungen || [])) {
     const k = _normalizeName(b?.name);
-    if (!k || have.has(k) || self.has(k)) continue;
-    have.add(k);
+    if (!k) { ablehnen(b, 'Ziel ohne Namen'); continue; }
+    if (self.has(k)) { ablehnen(b, 'dieselbe Figur'); continue; }
+    if (have.has(k)) {
+      if (have.get(k) !== b.typ) ablehnen(b, `Paar schon verbunden: ${have.get(k)}`);
+      continue;
+    }
+    have.set(k, b.typ);
     add.push({ ...b, figur_id: null });
   }
   if (add.length) canon.beziehungen = [...(canon.beziehungen || []), ...add];
@@ -163,7 +173,7 @@ function _carryRelations(canon, other) {
  *  wachsenden Kanon) → das Ergebnis hängt nicht von der Array-Reihenfolge ab. Kanon
  *  ist der vollste Name (meiste Token), dann die längere Beschreibung, dann die erste
  *  Position; aufgegangene Namen bleiben als Alias/Kurzname erhalten. */
-function _mergeByPartialName(figuren, idRemap) {
+function _mergeByPartialName(figuren, idRemap, onDrop) {
   const n = figuren.length;
   const tokens = figuren.map(f => _nameTokens(f.name));
   const isSub = (a, b) => a.length > 0 && a.every(t => b.includes(t));
@@ -219,7 +229,7 @@ function _mergeByPartialName(figuren, idRemap) {
       if (i === canonIdx) continue;
       const other = figuren[i];
       idRemap[other.id] = canon.id;
-      _mergeFigurInto(canon, other);
+      _mergeFigurInto(canon, other, onDrop);
       _addAlias(canon, other.name);
       for (const a of (other.__aliasNamen || [])) _addAlias(canon, a);
     }
@@ -241,7 +251,7 @@ function _residueWords(f) {
   for (const k of (f.kapitel || [])) if (k?.name) words.add('kap:' + k.name);
   return words;
 }
-function _mergeQualifierResidue(figuren, idRemap) {
+function _mergeQualifierResidue(figuren, idRemap, onDrop) {
   const variantsByBase = new Map();
   for (const f of figuren) {
     if (!nameQualifier(f.name)) continue;
@@ -262,7 +272,7 @@ function _mergeQualifierResidue(figuren, idRemap) {
     if (!scored.length || scored[0].n === 0 || (scored[1] && scored[1].n === scored[0].n)) continue;
     const target = scored[0].v;
     idRemap[f.id] = target.id;
-    _mergeFigurInto(target, f);
+    _mergeFigurInto(target, f, onDrop);
     absorbed.add(f);
   }
   return absorbed.size ? figuren.filter(f => !absorbed.has(f)) : figuren;
@@ -301,6 +311,7 @@ function preMergeChapterFiguren(chapterFiguren) {
   const canonicalList = [];
   const merged = chapterFiguren.map(c => ({ kapitel: c.kapitel, figuren: [] }));
   let dupesRemoved = 0;
+  const abgelehnteBeziehungen = []; // fürs Log
 
   for (let ci = 0; ci < chapterFiguren.length; ci++) {
     for (const f of (chapterFiguren[ci].figuren || [])) {
@@ -345,7 +356,7 @@ function preMergeChapterFiguren(chapterFiguren) {
         // Über Chunks hinweg: ein grosses Kapitel liegt in mehreren Chunks gleichen Namens,
         // jeder zählt nur seine Abschnitte → Summe.
         _mergeFigurFields(canon, f, { sum: true });
-        _carryRelations(canon, f);
+        _carryRelations(canon, f, abgelehnteBeziehungen);
         if (partial) {
           // Der vollere Name wird Kanon; der kürzere bleibt als Alias/Kurzname.
           if (_nameTokens(f.name).length > _nameTokens(canon.name).length) {
@@ -370,11 +381,18 @@ function preMergeChapterFiguren(chapterFiguren) {
     }
   }
 
-  return { chapterFiguren: merged, dupesRemoved };
+  return { chapterFiguren: merged, dupesRemoved, abgelehnteBeziehungen };
 }
 
 function mergeDuplicateFiguren(figurenIn) {
   const idRemap = {};
+  // Verlorene Beziehungen mit Namen, fürs Log; gleicher Typ nochmals verliert nichts.
+  const abgelehnteBeziehungen = [];
+  const nameOf = new Map(figurenIn.map(f => [f.id, f.name]));
+  const ablehnen = (f, b, grund) => {
+    abgelehnteBeziehungen.push({ von: f.name, zu: nameOf.get(b.figur_id) || b.name || b.figur_id, typ: b.typ, grund });
+  };
+  const onDrop = (f, b, da) => ablehnen(f, b, `Paar schon verbunden: ${da.typ}`);
   // Stufe 0: gleicher Katalog-Anker ⇒ dieselbe Figur (auch bei verschiedenen Namen).
   const byAnchor = new Map();
   const figuren = [];
@@ -385,7 +403,7 @@ function mergeDuplicateFiguren(figurenIn) {
     if (!canon) { const c = { ...f }; byAnchor.set(a, c); figuren.push(c); continue; }
     if (_anchorRefused(canon, f)) { figuren.push({ ...f, katalog_id: null }); continue; }
     idRemap[f.id] = canon.id;
-    _mergeFigurInto(canon, f);
+    _mergeFigurInto(canon, f, onDrop);
     _addAlias(canon, f.name);
   }
   const stage0Saved = figurenIn.length - figuren.length;
@@ -419,14 +437,14 @@ function mergeDuplicateFiguren(figurenIn) {
       const canon = { ...members[0] };
       for (const other of members.slice(1)) {
         idRemap[other.id] = canon.id;
-        _mergeFigurInto(canon, other);
+        _mergeFigurInto(canon, other, onDrop);
       }
       stage1.push(canon);
     }
   }
   const stage1Saved = stage0Saved + figuren.length - stage1.length;
 
-  const stage2 = _mergeQualifierResidue(_mergeByPartialName(stage1, idRemap), idRemap);
+  const stage2 = _mergeQualifierResidue(_mergeByPartialName(stage1, idRemap, onDrop), idRemap, onDrop);
   const stage2Saved = stage1.length - stage2.length;
 
   // Ketten auflösen: Stufe 1 bildet fig_7 → fig_3 ab, Stufe 2 danach fig_3 → fig_1.
@@ -444,13 +462,16 @@ function mergeDuplicateFiguren(figurenIn) {
     const seen = new Map();
     for (const b of (f.beziehungen || [])) {
       const mappedId = resolve(b.figur_id);
-      if (mappedId === f.id || !validIds.has(mappedId)) continue;
-      if (!seen.has(mappedId)) seen.set(mappedId, { ...b, figur_id: mappedId });
+      if (mappedId === f.id) { ablehnen(f, b, 'dieselbe Figur'); continue; }
+      if (!validIds.has(mappedId)) { ablehnen(f, b, 'Figur unbekannt'); continue; }
+      const da = seen.get(mappedId);
+      if (!da) seen.set(mappedId, { ...b, figur_id: mappedId });
+      else if (da.typ !== b.typ) onDrop(f, b, da);
     }
     f.beziehungen = [...seen.values()];
   }
 
-  return { figuren: stage2, mergedCount: stage1Saved + stage2Saved, stage1Saved, stage2Saved, idRemap };
+  return { figuren: stage2, mergedCount: stage1Saved + stage2Saved, stage1Saved, stage2Saved, idRemap, abgelehnteBeziehungen };
 }
 
 module.exports = { preMergeChapterFiguren, mergeDuplicateFiguren };

@@ -84,6 +84,10 @@
   text-align: left;
   cursor: pointer;
 }
+/* Hover und Druck zeigt die Zeile; das globale `button:hover`/`:active`
+   (buttons-badges.css) träfe sonst zusätzlich nur das Datum. */
+.history-item-open:hover { background: none; }
+.history-item-open:active { transform: none; }
 .history-item-open:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-ring-offset);
@@ -191,8 +195,11 @@
   text-transform: uppercase;
   letter-spacing: var(--tracking-caps);
   color: var(--color-muted);
+  text-align: left;
   cursor: pointer;
 }
+/* Bricht der Text um, bleibt der Chevron gleich gross. */
+.collapsible-toggle > .history-chevron { flex-shrink: 0; }
 .collapsible-toggle:hover { color: var(--color-text); }
 /* Kein Press-Scale: `button:active { transform: scale(0.98) }` zieht bei einem
    breiten Toggle (`.plot-fold`, `width: 100%`) die linke Kante um

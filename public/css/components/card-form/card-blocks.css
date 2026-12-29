@@ -47,6 +47,17 @@
   margin-bottom: var(--card-gap-tight);
 }
 .card-section-head--baseline { align-items: baseline; }
+/* Reiterkopf: ein erklaerender Satz links, Stand und Lauf-Knoepfe rechts. Der Satz
+   nimmt den Rest der Breite; brechen die Knoepfe um, bleiben sie als Gruppe rechts. */
+.card-section-head--intro { align-items: baseline; }
+.card-section-head--intro > .card-hint { flex: 1 1 22rem; }
+.card-section-head__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-left: auto;
+}
 
 /* === 3. Abschnitts-Titel ====================================================
    Die gesperrte Caps-Zeile ueber einem Abschnitt — kleine Schwester des
@@ -92,6 +103,19 @@
   line-height: var(--lh-base);
   color: var(--color-muted);
 }
+/* Einleitung direkt im Kartenkoerper: den Abstand setzt die KARTE (Eltern-
+   Selektor), nicht der Hinweis. Kein Nachbar-Selektor wie in Abschnitt 1, weil
+   zwischen Einleitung und erstem Block fast immer ausgeblendete Lade-/Fehler-
+   zeilen und `<template>`-Knoten stehen, an denen `+` haengen bleibt. Mit der
+   Margin eines folgenden `.card-section` kollabiert er, addiert sich also nicht. */
+.card > .card-hint { margin-bottom: var(--card-gap-section); }
+.card > .card-hint:last-child { margin: var(--card-gap-section) 0 0; }
+/* Notiz im Formularfluss, gefolgt von der naechsten Zeile. */
+:is(.card-form-field-note, .card-form-hint) + :is(.card-form-row, .card-form-grid, .card-actions) { margin-top: var(--card-gap-tight); }
+/* Notiz unter einem Knopf, einer Zeichnung oder einer anderen Notiz. */
+:is(button, svg, .sources-export-actions, .card-form-field-note, .card-form-hint) + :is(.card-form-field-note, .card-form-hint),
+.form-section > * + .card-hint,
+.danger-zone-section > * + .card-form-hint { margin-top: var(--card-gap-tight); }
 .card-hint--sm,
 .card-form-hint,
 .card-form-field-note,
@@ -201,6 +225,13 @@
    der uebrige Rhythmus am FOLGENDEN Block notiert (Abschnitt 1) — ein per
    `x-show` ausgeblendeter Hinweis erzeugt so keinen Leerraum. */
 .card-hint + .filter-bar { margin-top: var(--card-gap-section); }
+/* Zwei Leisten direkt untereinander sind EIN Block: Linie und Abschnittsabstand
+   traegt nur die letzte. */
+.filter-bar:has(+ .filter-bar) {
+  margin-bottom: var(--card-gap-tight);
+  padding-bottom: 0;
+  border-bottom: 0;
+}
 .filter-count { font-size: var(--font-size-xs); color: var(--color-muted); margin-left: auto; }
 
 /* Eingebettete Variante: die Leiste steht nicht als eigener Abschnitt ueber der
@@ -231,6 +262,7 @@
    Compact-Combobox. Die Auswahl-Leiste (components/selection-bar.css) traegt
    dieselben Compact-Controls und teilt die Regel. */
 .filter-bar .filter-search-input,
+.filter-bar .form-num,
 .selection-bar .filter-search-input {
   font-size: var(--font-size-mini);
   line-height: var(--size-compact-line-height);
@@ -247,6 +279,9 @@
 }
 .filter-bar .filter-search-input:focus,
 .selection-bar .filter-search-input:focus { outline: none; border-color: var(--color-border-focus); }
+/* Zahlenfeld (Jahr): so breit wie sein Platzhalter «Jahr, z.B. 2001». */
+.filter-bar .form-num { width: 7.5rem; }
+.filter-bar .form-num:focus { border-color: var(--color-border-focus); }
 /* Wrapper fuer Suchfeld + Clear-X (reusable .search-clear--icon aus search.css). */
 .filter-search-wrap { position: relative; display: inline-flex; align-items: center; }
 .filter-search-wrap .filter-search-input { padding-right: 26px; /* Breite des Clear-X, keine Rasterstufe */ }

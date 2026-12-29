@@ -291,17 +291,8 @@
   white-space: nowrap;
 }
 
-.admin-profiles-actions button {
-  font-size: var(--font-size-xs);
-  padding: var(--space-xs) var(--space-sm);
-}
-
 .admin-profiles-actions button + button {
   margin-left: var(--space-sm);
-}
-
-.admin-profiles-actions .danger {
-  color: var(--color-err-text);
 }
 
 .admin-profiles-form {

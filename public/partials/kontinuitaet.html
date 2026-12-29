@@ -161,7 +161,7 @@
     <div x-bind="panel" class="collapsible-section" x-cloak>
       <p class="card-hint card-section" x-text="$app.t('kontinuitaet.faktencheck.hint')"></p>
       <div class="nameguard-actions card-section">
-        <button type="button" class="secondary"
+        <button type="button" class="btn-compact"
                 @click="faktencheckRun()"
                 :disabled="kontinuitaetLoading || !$store.nav.selectedBookId">
           <span x-text="$app.t(kontinuitaetRunKind === 'faktencheck' ? 'kontinuitaet.faktencheck.starting' : 'kontinuitaet.faktencheck.start')"></span>

@@ -1,25 +1,27 @@
 <!-- Plot-Werkstatt, Reiter «Prüfen»: was je Strang noch fehlt (gerechnet, book/plot/strang.js),
      mit Übergabe an den Plot-Chat. Nested-Partial von plot-checks.html im plotCard-Scope. -->
-<div class="plot-fold plot-strang" x-show="threads.length" x-cloak x-data="collapsible(true)">
-  <button type="button" class="collapsible-toggle" x-bind="trigger">
-    <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
-    <span x-text="$app.t('plot.strang.title')"></span>
-    <span class="count-badge" x-show="threadGapCount()" x-text="threadGapCount()"></span>
-  </button>
+<div class="plot-fold plot-strang" x-show="threads.length" x-cloak
+     x-data="collapsible(false)" x-modelable="open" x-model="checksOpen.strang">
+  <div x-data="{ checkId: 'strang' }">
+    <!-- @include plot-check-head -->
+  </div>
   <div x-bind="panel" x-cloak>
-    <ul class="plot-strang-list">
-      <template x-for="row in threadGapRows()" :key="row.thread.id">
-        <li class="plot-strang-row">
-          <div class="plot-strang-text">
-            <span class="tag plot-thread-chip" :style="{ '--col-accent': threadAccent(row.thread) }" x-text="row.thread.name"></span>
-            <span x-text="threadGapText(row)"></span>
-            <span class="plot-strang-akte" x-show="row.leereAkte.length"
-                  x-text="$app.t('plot.strang.leereAkte', { akte: row.leereAkte.map(a => a.name).join(', ') })"></span>
-          </div>
-          <button type="button" class="btn-compact" @click="developThread(row.thread)"
-                  :data-tip="$app.t('plot.strang.developTip')" x-text="$app.t('plot.strang.develop')"></button>
-        </li>
-      </template>
-    </ul>
+    <div class="plot-check-body">
+      <p class="card-hint" x-text="$app.t('plot.checks.strang.hint')"></p>
+      <ul class="plot-check-list">
+        <template x-for="row in threadGapRows()" :key="row.thread.id">
+          <li class="plot-check-row plot-strang-row">
+            <div class="plot-strang-text">
+              <span class="tag plot-thread-chip" :style="{ '--col-accent': threadAccent(row.thread) }" x-text="row.thread.name"></span>
+              <span x-text="threadGapText(row)"></span>
+              <span class="plot-strang-akte" x-show="row.leereAkte.length"
+                    x-text="$app.t('plot.strang.leereAkte', { akte: row.leereAkte.map(a => a.name).join(', ') })"></span>
+            </div>
+            <button type="button" class="btn-compact" @click="developThread(row.thread)"
+                    :data-tip="$app.t('plot.strang.developTip')" x-text="$app.t('plot.strang.develop')"></button>
+          </li>
+        </template>
+      </ul>
+    </div>
   </div>
 </div>

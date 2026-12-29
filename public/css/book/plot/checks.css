@@ -1,0 +1,108 @@
+/* Plot-Werkstatt — Reiter «Prüfen» (plot-checks.html): eine Bauform für alle Prüfungen.
+   Kopf (Name, Stand, Startknopf), darunter Hinweis, Abschnitte und Zeilen. Kasten ist
+   .plot-fold (widgets.css); Zeilen tragen nur eine Haarlinie, keinen eigenen Rahmen.
+   Lädt NACH tools.css und zeit.css. */
+
+@layer components {
+
+  /* ── Kopf ──────────────────────────────────────────────────────────────── */
+  .plot-check-head { display: flex; align-items: center; gap: var(--space-sm); }
+  .plot-check-toggle {
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-wrap: wrap;
+    column-gap: var(--space-sm);
+  }
+  .plot-check-title { color: var(--color-text); }
+  /* Der Stand ist ein Satz, kein Label: normale Schrift neben dem Caps-Titel. */
+  .plot-check-status {
+    font-size: var(--font-size-sm);
+    font-weight: var(--fw-regular);
+    text-transform: none;
+    letter-spacing: normal;
+  }
+  .plot-check-status--open { color: var(--color-text); }
+  .plot-check-run { flex: 0 0 auto; }
+
+  /* ── Inhalt ────────────────────────────────────────────────────────────── */
+  .plot-check-body { padding: var(--space-2xs) 0 var(--space-sm); }
+  .plot-check-section { margin-top: var(--space-md); }
+  .plot-check-section .card-section-title { margin: 0 0 var(--space-xs); }
+  .plot-check-section > .card-hint { margin-bottom: var(--space-xs); }
+  .plot-check-list { margin: var(--space-xs) 0 0; padding: 0; list-style: none; }
+  .plot-check-row {
+    padding: var(--space-sm) 0;
+    border-top: 1px solid var(--color-border);
+    font-size: var(--font-size-sm);
+  }
+
+  /* ── Befund-Zeile (Zeit, «Plot prüfen») ────────────────────────────────── */
+  .plot-konflikt { cursor: pointer; }
+  .plot-konflikt-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); }
+  .plot-konflikt-beat { font-weight: var(--fw-semibold); color: var(--color-text); }
+  .plot-konflikt-chevron { margin-inline-start: auto; }
+  .plot-konflikt-problem { margin: var(--space-2xs) 0 0; color: var(--color-text); overflow-wrap: anywhere; }
+  .plot-konflikt-vorschlag { margin: var(--space-xs) 0 0; color: var(--color-muted); overflow-wrap: anywhere; }
+  .plot-konflikt-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+    margin-top: var(--space-xs);
+  }
+  .plot-konflikt-erledigt { margin-top: var(--space-sm); }
+  .plot-konflikt-erledigt-list {
+    margin: var(--space-2xs) 0 0;
+    padding-left: var(--space-lg);
+    font-size: var(--font-size-xs);
+    color: var(--color-muted);
+  }
+  /* Die erste Zeile bringt ihre Haarlinie mit, die Leiste braucht keine eigene. */
+  .plot-konflikt-filter { margin: 0; padding: 0; border: 0; }
+  .plot-consistency-fazit { margin: 0 0 var(--space-sm); font-size: var(--font-size-sm); color: var(--color-text); }
+
+  /* ── «Plan gegen Text» ─────────────────────────────────────────────────── */
+  .plot-abgleich-row--gewollt > :not(.plot-abgleich-head) { color: var(--color-muted); }
+  .plot-abgleich-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+  }
+  .plot-abgleich-action { margin-inline-start: auto; }
+  .plot-abgleich-satz { margin: var(--space-2xs) 0; overflow-wrap: anywhere; }
+  .plot-abgleich-beleg {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-xs);
+    color: var(--color-muted);
+  }
+  .plot-abgleich-beleg q { font-style: italic; overflow-wrap: anywhere; }
+  .plot-abgleich-more { margin-top: var(--space-2xs); font-size: var(--font-size-xs); }
+  .plot-abgleich-geplant-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-xs) var(--space-sm);
+  }
+
+  /* ── Stränge ───────────────────────────────────────────────────────────── */
+  .plot-strang-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs) var(--space-sm);
+  }
+  .plot-strang-text {
+    flex: 1 1 16rem;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-2xs) var(--space-sm);
+    overflow-wrap: anywhere;
+  }
+  .plot-strang-akte { flex-basis: 100%; color: var(--color-muted); }
+}

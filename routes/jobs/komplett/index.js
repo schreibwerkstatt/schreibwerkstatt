@@ -16,13 +16,16 @@ const { toIntId } = require('../../../lib/validate');
 const { effectiveProviderClass } = require('../../../lib/ai');
 const { factcheckGate } = require('../../../lib/factcheck-gate');
 const { guardBook, aclParamGuard, sessionEmail, resolveBookRole } = require('../../../lib/acl');
-const { jsonBody, createJob, enqueueJob, findActiveJobId, findOccupyingJobId } = require('../shared');
-const { runKomplettAnalyseJob, runKontinuitaetJob, runErzaehlprofilJob, runFaktencheckJob, runKomplettAnalyseAll } = require('./job');
+const { jsonBody, createJob, enqueueJob, findActiveJobId, findOccupyingJobId, findOccupyingKatalogJobId } = require('../shared');
+const { runKomplettAnalyseJob, runKomplettDeltaJob, runKontinuitaetJob, runErzaehlprofilJob, runFaktencheckJob, runKomplettAnalyseAll } = require('./job');
 const { runKontinuitaetRecheckJob } = require('./job-recheck');
-const { normalizeKomplettScope } = require('../../../lib/komplett-scope');
+const { normalizeKomplettScope, normalizeDeltaScope } = require('../../../lib/komplett-scope');
 const { activeStepJob } = require('./scope');
+const { loadPageStates, stateBaselineRun } = require('../../../db/komplett-page-state');
 const { computeKomplettDelta } = require('./delta');
 const { SP_TRUNC_CP_TYPE } = require('./extract-plan');
+const { CONSOLIDATION_CP_TYPE } = require('../../../db/komplett-page-state');
+const { forgetTimelineAnswer } = require('../../../db/komplett-zeitstrahl-stand');
 const logger = require('../../../logger');
 
 const komplettRouter = express.Router();
@@ -36,10 +39,21 @@ komplettRouter.param('book_id', aclParamGuard('viewer'));
 // reiht diese die Prüfung nach dem Katalog selbst ein (./pruef-jobs.js); sonst nach ihrem
 // Ende erneut starten. Gegenrichtung (Analyse gegen laufende Prüfung): scope.js#activeStepJob.
 function _komplettDedup(res, bookId, userEmail) {
-  const komplettId = findOccupyingJobId('komplett-analyse', bookId, userEmail);
+  const komplettId = findOccupyingKatalogJobId(bookId, userEmail);
   if (!komplettId) return false;
   res.status(409).json({ error_code: 'KOMPLETT_ANALYSIS_RUNNING', jobId: komplettId, params: { jobId: komplettId } });
   return true;
+}
+
+/** Alles, was einen neuen Lauf abkürzen würde: Extraktions-Cache, Konsolidierungs-Marker
+ *  (er überspränge bei gleichem Inhalt P2–P6), Truncation-Merker, Antwort des Zeitstrahls.
+ *  → Anzahl gelöschter Extraktions-Einträge */
+function _clearAnalysisCaches(bookId, userEmail) {
+  const deleted = deleteChapterExtractCache(bookId, userEmail);
+  deleteCheckpoint(CONSOLIDATION_CP_TYPE, bookId, userEmail);
+  deleteCheckpoint(SP_TRUNC_CP_TYPE, bookId, userEmail);
+  forgetTimelineAnswer(bookId, userEmail);
+  return deleted;
 }
 
 // Triage-Vorspann der Issue-Routen: Issue laden; ohne Leserecht am Buch antwortet die
@@ -62,6 +76,21 @@ function _issueForTriage(req, res) {
   return issueId;
 }
 
+// Vor dem Start eines Laufs, der den Katalog schreibt (Voll- oder Delta-Lauf): läuft der
+// jeweils andere, oder ein Prüf-Job, der den Katalog liest, startet nichts parallel. Vor
+// saveKomplettScope, damit ein abgewiesener Start die Vorbelegung nicht verschiebt.
+function _startBlocked(res, bookId, userEmail, otherType) {
+  const katalogJob = findOccupyingJobId(otherType, bookId, userEmail);
+  if (katalogJob) {
+    res.status(409).json({ error_code: 'KOMPLETT_RUN_ACTIVE', jobId: katalogJob });
+    return true;
+  }
+  const stepJob = activeStepJob(bookId, userEmail);
+  if (!stepJob) return false;
+  res.status(409).json({ error_code: 'KOMPLETT_STEP_JOB_RUNNING', jobId: stepJob.jobId, step: stepJob.step });
+  return true;
+}
+
 // ── Routen ────────────────────────────────────────────────────────────────────
 komplettRouter.post('/komplett-analyse', jsonBody, (req, res) => {
   const { book_name } = req.body;
@@ -71,6 +100,7 @@ komplettRouter.post('/komplett-analyse', jsonBody, (req, res) => {
   const userEmail = sessionEmail(req);
   const existing = findActiveJobId('komplett-analyse', book_id, userEmail);
   if (existing) return res.json({ jobId: existing, existing: true });
+  if (_startBlocked(res, book_id, userEmail, 'komplett-delta')) return;
   // Lauf-Umfang (Teil-Lauf): welche Schritte dieser Lauf neu berechnet. Katalog +
   // Normalisierung in lib/komplett-scope.js; fehlt `scope`, läuft alles (unverändertes
   // Verhalten für bestehende Aufrufer und den Nacht-Cron).
@@ -79,21 +109,12 @@ komplettRouter.post('/komplett-analyse', jsonBody, (req, res) => {
   // ein Schreiber. Ein separat gespeicherter „Standard" neben dem zuletzt gestarteten
   // Umfang wären zwei Zustände, von denen der sichtbare nicht zwingend der wirksame ist.
   const scope = normalizeKomplettScope(req.body?.scope);
-  // Läuft ein Prüf-Job, nicht parallel starten: er läse den Katalog, während die Analyse
-  // ihn neu schreibt — vor saveKomplettScope, damit ein abgewiesener Start die
-  // Vorbelegung nicht verschiebt.
-  const stepJob = activeStepJob(book_id, userEmail);
-  if (stepJob) {
-    return res.status(409).json({ error_code: 'KOMPLETT_STEP_JOB_RUNNING', jobId: stepJob.jobId, step: stepJob.step });
-  }
   saveKomplettScope(book_id, userEmail, scope);
   // «Neu erstellen statt aktualisieren»: Delta-Cache UND Konsolidierungs-Checkpoint
   // leeren, damit die Extraktion wirklich neu läuft. Derselbe Schreibpfad wie der
   // Knopf «Cache leeren» — kein zweiter.
   if (req.body?.force === true) {
-    const deleted = deleteChapterExtractCache(book_id, userEmail || '');
-    deleteCheckpoint('komplett-consolidation', book_id, userEmail || '');
-    deleteCheckpoint(SP_TRUNC_CP_TYPE, book_id, userEmail || '');
+    const deleted = _clearAnalysisCaches(book_id, userEmail || '');
     logger.info(`Komplettanalyse: Neu-Erstellung angefordert – ${deleted} Cache-Eintraege geleert.`);
   }
   const label = book_name ? 'job.label.komplettBook' : 'job.label.komplett';
@@ -102,6 +123,31 @@ komplettRouter.post('/komplett-analyse', jsonBody, (req, res) => {
   // provider bleibt undefined (Slot 6) — den setzt nur der Nacht-Cron; opts folgt dahinter.
   enqueueJob(jobId, () => runKomplettAnalyseJob(jobId, book_id, book_name || '', userEmail,
     undefined, { scope }));
+  res.json({ jobId });
+});
+
+// Delta-Lauf «Nur Änderungen»: gleicht nur geänderte Abschnitte mit dem Katalog ab
+// (./job-delta.js). `scope` nennt die Prüfungen danach, Fehlendes ist aus; er wird nicht
+// gespeichert — die Vorbelegung gehört dem Volllauf.
+komplettRouter.post('/komplett-delta', jsonBody, (req, res) => {
+  const { book_name } = req.body;
+  const book_id = toIntId(req.body?.book_id);
+  if (!book_id) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
+  if (!guardBook(req, res, book_id, 'editor')) return;
+  const userEmail = sessionEmail(req);
+  // Abgleich mit Kennungen gegen den Bestand setzt ein fähiges Modell voraus.
+  if (effectiveProviderClass({ userEmail }) !== 'cloud') return res.status(400).json({ error_code: 'KOMPLETT_DELTA_PROVIDER_UNSUPPORTED' });
+  const existing = findActiveJobId('komplett-delta', book_id, userEmail);
+  if (existing) return res.json({ jobId: existing, existing: true });
+  if (_startBlocked(res, book_id, userEmail, 'komplett-analyse')) return;
+  // Ohne früheren Lauf gibt es keinen Katalog, gegen den sich abgleichen liesse.
+  if (!loadPageStates(book_id, userEmail).size && !stateBaselineRun(book_id, userEmail)) {
+    return res.status(400).json({ error_code: 'KOMPLETT_DELTA_NO_BASE' });
+  }
+  const scope = normalizeDeltaScope(req.body?.scope);
+  const jobId = createJob('komplett-delta', book_id, userEmail,
+    book_name ? 'job.label.komplettDeltaBook' : 'job.label.komplettDelta', book_name ? { name: book_name } : null);
+  enqueueJob(jobId, () => runKomplettDeltaJob(jobId, book_id, book_name || '', userEmail, { scope }));
   res.json({ jobId });
 });
 
@@ -199,7 +245,7 @@ komplettRouter.post('/faktencheck', jsonBody, (req, res) => {
   if (!getBookSettings(book_id, userEmail)?.weltfakten_real_pruefen) return res.status(400).json({ error_code: 'FACTCHECK_NOT_ENABLED_FOR_BOOK' });
   // Der Faktencheck ist kein Schritt der Komplettanalyse, liest aber deren Fakten-Index und
   // hängt an deren Kontinuitäts-Check: während eines Laufs nicht starten.
-  const komplettId = findOccupyingJobId('komplett-analyse', book_id, userEmail);
+  const komplettId = findOccupyingKatalogJobId(book_id, userEmail);
   if (komplettId) return res.status(409).json({ error_code: 'KOMPLETT_ANALYSIS_RUNNING', jobId: komplettId, params: { jobId: komplettId } });
   // fact_id: nur diesen Fakt (neu) prüfen — «neu prüfen» in der Welt-Karte.
   const factId = req.body?.fact_id != null ? toIntId(req.body.fact_id) : null;
@@ -265,12 +311,7 @@ komplettRouter.delete('/chapter-cache/:book_id', (req, res) => {
   const bookId = req.bookId;
   if (!guardBook(req, res, bookId, 'editor')) return;
   const userEmail = sessionEmail(req) || '';
-  const deleted = deleteChapterExtractCache(bookId, userEmail);
-  // F5: den Konsolidierungs-Checkpoint mitlöschen — sonst würde ein Re-Run nach dem Cache-Leeren
-  // zwar Phase 1 neu extrahieren, aber (bei gleichem Inhalt) P2–P8 weiterhin überspringen.
-  deleteCheckpoint('komplett-consolidation', bookId, userEmail);
-  deleteCheckpoint(SP_TRUNC_CP_TYPE, bookId, userEmail);
-  res.json({ ok: true, deleted });
+  res.json({ ok: true, deleted: _clearAnalysisCaches(bookId, userEmail) });
 });
 
-module.exports = { komplettRouter, runKomplettAnalyseAll, runKomplettAnalyseJob, runKontinuitaetJob, runErzaehlprofilJob, runFaktencheckJob };
+module.exports = { komplettRouter, runKomplettAnalyseAll, runKomplettAnalyseJob, runKomplettDeltaJob, runKontinuitaetJob, runErzaehlprofilJob, runFaktencheckJob };

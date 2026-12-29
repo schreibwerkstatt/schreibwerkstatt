@@ -21,6 +21,7 @@ const catalog = require('./motifs/catalog');
 const relations = require('./motifs/relations');
 const links = require('./motifs/links');
 const occurrences = require('./motifs/occurrences');
+const beatLinks = require('./motifs/beat-links');
 const runs = require('./motifs/runs');
 const graph = require('./motifs/graph');
 
@@ -33,6 +34,8 @@ module.exports = {
   ...links,
   // Ist-Index + Soll-Motive einer Seite
   ...occurrences,
+  // Rohdaten für den Abgleich Motiv ↔ geschriebener Beat
+  ...beatLinks,
   // KI-Lauf-Historien + Brainstorm-Delta-Cache
   ...runs,
   // Graph-Payload + Knoten-Layout

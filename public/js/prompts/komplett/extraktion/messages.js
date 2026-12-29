@@ -2,6 +2,7 @@
 // System-Prompt-Buildern (./system.js); diese Messages enthalten nur Aufgabenstellung,
 // Kapiteltext und die pass-spezifischen Ein-/Ausschlusslisten.
 import { _isLocal } from '../../state.js';
+import { SZENEN_SCHNITT_BESTAND } from '../schema-strings.js';
 
 /**
  * Bestehender Katalog als Identitäts-Anker (Komplettanalyse ab dem zweiten Lauf). Der
@@ -19,6 +20,39 @@ export function buildKatalogAnkerBlock(katalogBlock) {
 ${katalogBlock}
 </katalog>
 Katalog-Abgleich: Meint eine Figur bzw. ein Schauplatz im Text einen Eintrag aus <katalog> – auch unter Spitznamen, Titel, Teilnamen oder nach einer Umbenennung –, trage dessen ID (z.B. «K12», «O7») in «katalog_id» ein und verwende als «name» den Namen, wie er im Text steht. Neue Figuren/Orte, die im Katalog fehlen: «katalog_id» leer. Vergib eine Katalog-ID nur, wenn du dir sicher bist, dass es derselbe ist – zwei verschiedene Personen mit gleichem Nachnamen sind zwei Einträge. Jede Katalog-ID höchstens einmal pro Antwort.`;
+}
+
+const _szenenBestandListe = (opts) => `
+
+<szenen_bestand>
+${opts.szenenBlock}
+</szenen_bestand>`;
+
+/**
+ * Erfasste Szenen zu genau dem Text dieses Calls, mit stabiler ID (`S<id>`). Ohne sie
+ * schneidet jeder Lauf neu, und Szenen verlieren mit ihrer Zeile die Verknüpfungen.
+ * User-Turn wie der Katalog; nur Cloud (lokale Schemas führen kein `katalog_id` je Szene).
+ */
+export function buildSzenenBestandBlock(opts) {
+  if (_isLocal || !opts?.szenenBlock) return '';
+  return `${_szenenBestandListe(opts)}
+Szenen-Abgleich: <szenen_bestand> nennt die bisher erfassten Szenen zu diesem Text («ID: Kapitel › Abschnitt: Titel»), erhoben an einer FRÜHEREN Fassung. ${SZENEN_SCHNITT_BESTAND} Kommt eine Szene daraus im Text vor, trage ihre ID (z.B. «S5») in «katalog_id» ein und übernimm ihren Titel, solange er zutrifft; alle übrigen Felder neu aus dem Text erheben. Szenen, die der Text nicht mehr hergibt, weglassen. Die Liste kann lückenhaft sein: jeden Handlungsabschnitt erfassen, auch wenn er in der Liste fehlt («katalog_id» dann leer). Vergib eine ID nur, wenn du dir sicher bist, dass es dieselbe Szene ist, und jede höchstens einmal.`;
+}
+
+/**
+ * Dieselbe Liste für die Nachsuche (Gap-Pässe): nur Szenen, deren ID dieser Durchgang noch
+ * nicht vergeben hat. Eigener Wortlaut: gefragt sind nur FEHLENDE Szenen, die Liste ordnet
+ * sie zu. «Jeden Handlungsabschnitt erfassen» brächte schon Erfasstes als Dublette zurück.
+ * Die Ausgabereihenfolge ist gemessen: ohne «zuerst, was in keiner Liste steht» fand die
+ * Nachsuche nur noch Szenen aus der Liste (docs/komplett.md, Katalog-Anker).
+ */
+export function buildSzenenGapBestandBlock(opts) {
+  if (_isLocal || !opts?.szenenBlock) return '';
+  return `${_szenenBestandListe(opts)}
+Szenen-Abgleich: <szenen_bestand> nennt Szenen zu diesem Text («ID: Kapitel › Abschnitt: Titel»), die an einer FRÜHEREN Fassung erhoben und in diesem Durchgang noch nicht zugeordnet wurden. Die Liste ist lückenhaft und dient nur der Zuordnung. Reihenfolge der Ausgabe in «szenen»:
+1. Zuerst die fehlenden Szenen, die in KEINER der beiden Listen stehen – Zwischenfälle, Begegnungen und Nebenszenen mit eigenem Geschehen, die auch der frühere Durchgang übergangen hat («katalog_id» leer). Dafür jeden <abschnitt> einzeln gegen beide Listen halten.
+2. Danach die fehlenden Szenen aus <szenen_bestand>: ihre ID (z.B. «S5») in «katalog_id» eintragen und ihren Titel übernehmen, solange er zutrifft. Weglassen, was der Text nicht mehr hergibt oder <bereits_erfasste_szenen> schon abdeckt – auch unter anderem Titel oder als Teil einer erfassten Szene.
+Vergib eine ID nur, wenn du dir sicher bist, dass es dieselbe Szene ist, und jede höchstens einmal.`;
 }
 
 /**
@@ -45,7 +79,7 @@ Die Ich-Erzählstimme dieses Buchs ist ${namen.map(n => `«${n}»`).join(' bzw. 
  * Schema und Regeln leben im System-Prompt (SYSTEM_KOMPLETT_EXTRAKTION) – diese User-Message
  * enthält nur den Kapiteltext und den chapter-spezifischen Kapitelnamen-Hinweis.
  */
-export function buildExtraktionKomplettChapterPrompt(chapterName, bookName, pageCount, chText, katalogBlock = null) {
+export function buildExtraktionKomplettChapterPrompt(chapterName, bookName, pageCount, chText, katalogBlock = null, opts = {}) {
   const isSinglePass = chapterName === 'Gesamtbuch';
   const scope = isSinglePass ? `dem Buch «${bookName}»` : `dem Kapitel «${chapterName}» des Buchs «${bookName}»`;
   const kapitelNote = isSinglePass
@@ -60,7 +94,7 @@ Extrahiere aus ${scope} in einem Durchgang: alle Figuren, alle Schauplätze, all
 </aufgabe>
 
 ${kapitelNote}
-${seiteNote}${buildKatalogAnkerBlock(katalogBlock)}
+${seiteNote}${buildKatalogAnkerBlock(katalogBlock)}${buildSzenenBestandBlock(opts)}
 
 ${textBlock}`;
 }
@@ -154,7 +188,7 @@ export function buildExtraktionOrtePassPrompt(chapterName, bookName, pageCount, 
 Extrahiere aus ${scope} AUSSCHLIESSLICH: alle Schauplätze, alle Musikstücke/Songs${faktenPart} und alle Szenen. Figuren-Stammdaten nicht – die sind separat erfasst. In Szenen und Songs nur Figurennamen/IDs als Referenz nennen.
 </aufgabe>
 
-${kapitelNote}${buildKatalogAnkerBlock(katalogBlock)}${buildErzaehlerBlock(opts)}
+${kapitelNote}${buildKatalogAnkerBlock(katalogBlock)}${buildSzenenBestandBlock(opts)}${buildErzaehlerBlock(opts)}
 
 ${textBlock}`;
 }
@@ -259,7 +293,7 @@ Du hast das Buch «${bookName}» bereits einmal in Szenen zerlegt. Unten die ber
 ${_numberedList(knownScenes)}
 </bereits_erfasste_szenen>
 
-${_SZENE_NACH_RULE}
+${_SZENE_NACH_RULE}${buildSzenenGapBestandBlock(opts)}
 
 ${_ortRefsBlock(knownOrteLines)}${buildErzaehlerBlock(opts)}
 
@@ -275,7 +309,7 @@ Der Text ist in <kapitel pfad="…">-Blöcke gegliedert, darin <abschnitt titel=
  *  `known` = { figuren, orte, fakten, szenen } (Anzeige-Strings), gesät aus dem GLOBAL
  *  bereits gefundenen Katalog aller Chunks → das Modell zieht nur den Long-Tail nach, der
  *  in DIESEM Kapitel fehlt. songs/assignments/lebensereignisse als leere Arrays. */
-export function buildChunkGapPrompt(chapterName, bookName, pageCount, chText, known = {}) {
+export function buildChunkGapPrompt(chapterName, bookName, pageCount, chText, known = {}, opts = {}) {
   const sect = (title, arr) => `<bereits_erfasste_${title}>\n${_knownList(arr)}\n</bereits_erfasste_${title}>`;
   return `<aufgabe>
 Du hast das Kapitel «${chapterName}» des Buchs «${bookName}» bereits einmal analysiert. Unten stehen die im GESAMTEN Buch bereits erfassten Figuren, Schauplätze, Fakten und Szenen. Durchsuche den Kapiteltext GRÜNDLICH ERNEUT und gib AUSSCHLIESSLICH Einträge aus, die in diesen Listen FEHLEN – besonders Nebenfiguren, nur kurz auftretende Personen mit eigenem Namen, einmal erwähnte Schauplätze, beiläufige Welt-Fakten und übergangene Handlungsabschnitte. Bereits erfasste Einträge NICHT erneut ausgeben. songs, assignments und lebensereignisse als leere Arrays zurückgeben (in diesem Pass nicht gefragt). Wenn nichts fehlt: alle Arrays leer.
@@ -289,7 +323,7 @@ ${sect('fakten', known.fakten)}
 ${_numberedList(known.szenen)}
 </bereits_erfasste_szenen>
 
-${_SZENE_NACH_RULE}
+${_SZENE_NACH_RULE}${buildSzenenGapBestandBlock(opts)}
 
 Die schon erfassten Schauplätze stehen unten mit Kennung; neue Schauplätze nur ausgeben, wenn sie dort FEHLEN.
 
@@ -378,8 +412,9 @@ Der Text ist in <kapitel pfad="…">-Blöcke gegliedert. Für alle Kapitel-Felde
  *  Text haben. Extrahiere gezielt deren Szenen. Reuse von SYSTEM_KOMPLETT_ORTE_PASS_BLOCKS +
  *  SCHEMA_KOMPLETT_ORTE_PASS (nur das szenen-Array wird verwendet). */
 export function buildTargetedSzenenPrompt(bookName, chapterNames, knownOrteLines = [], opts = {}) {
+  const bestand = buildSzenenBestandBlock(opts);
   return `<aufgabe>
-Für die unten genannten Kapitel des Buchs «${bookName}» wurde bisher KEINE Szene erfasst, obwohl sie erzählenden Text enthalten. Zerlege JEDES dieser Kapitel in seine Handlungsabschnitte (Szenen). Nutze den Buchtext im System-Prompt. orte und songs als leere Arrays zurückgeben. Wenn ein Kapitel wirklich nur aus Exposition/Beschreibung ohne Handlungsabschnitt besteht, dafür keine Szene ausgeben.
+Für die unten genannten Kapitel des Buchs «${bookName}» wurde ${bestand ? 'in diesem Durchgang noch' : 'bisher'} KEINE Szene erfasst, obwohl sie erzählenden Text enthalten. Zerlege JEDES dieser Kapitel in seine Handlungsabschnitte (Szenen). Nutze den Buchtext im System-Prompt. orte und songs als leere Arrays zurückgeben. Wenn ein Kapitel wirklich nur aus Exposition/Beschreibung ohne Handlungsabschnitt besteht, dafür keine Szene ausgeben.
 </aufgabe>
 
 <kapitel_ohne_szenen>
@@ -388,7 +423,7 @@ ${_knownList(chapterNames)}
 
 Für szenen[].kapitel exakt den betreffenden Kapitelnamen (aus dem «pfad» des <kapitel>-Tags) verwenden, für szenen[].seite den «titel» des <abschnitt>-Tags (jeweils nur der Wert).
 
-${_ortRefsBlock(knownOrteLines)}${buildErzaehlerBlock(opts)}
+${_ortRefsBlock(knownOrteLines)}${bestand}${buildErzaehlerBlock(opts)}
 
 <text>Der Buchtext steht im System-Prompt oben.</text>`;
 }

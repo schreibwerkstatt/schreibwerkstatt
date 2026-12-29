@@ -50,6 +50,7 @@ const WERK_TABLES = [
   'share_links', 'review_imports', 'share_comments', 'share_feedback', 'share_link_reviewers',
   // Entscheide und Einstellungen des Autors
   'redundancy_dismissals', 'name_guard_ignores', 'world_fact_verdicts', 'world_fact_suppressions',
+  'relation_check_dismissals', 'relation_check_dismissal_figures',
   'semantic_feedback', 'user_dictionary', 'languagetool_disabled_rules',
   // KI-Ergebnisse
   'book_reviews', 'chapter_reviews', 'narrative_report', 'chapter_narrative_profile',

@@ -10,7 +10,7 @@
   <p class="card-hint card-hint--sm" x-text="$app.t('mystats.jobs.hint')"></p>
 
   <div class="mystats-jobs-controls">
-    <span class="card-form-label" :id="$id('jobs-book')" x-text="$app.t('mystats.jobs.book')"></span>
+    <span class="card-form-label card-form-label--inline" :id="$id('jobs-book')" x-text="$app.t('mystats.jobs.book')"></span>
     <div :aria-labelledby="$id('jobs-book')"
          x-data="combobox($app.t('mystats.jobs.allBooks'), $app.t('mystats.jobs.allBooks'))"
          x-modelable="value" x-model="myJobsBookId"

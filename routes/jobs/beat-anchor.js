@@ -34,7 +34,7 @@ const SCAN_KINDS = ['page', 'scene'];
 // Fundstellen je Beat (Abschnitte/Szenen, nicht Passagen).
 const TOP_K = 25;
 
-const { plainSnippet: _plainSnippet, makeLiveSnippets } = require('../../lib/anchor-snippet');
+const { plainSnippet: _plainSnippet, makeLiveSnippets, pickSnippets } = require('../../lib/anchor-snippet');
 const { throwIfAborted: throwIfSignalAborted } = require('../../lib/abort.js');
 
 function _occKey(kind, entityId) { return `${kind}:${entityId}`; }
@@ -65,9 +65,9 @@ function _toOcc(kind, entityId, score, snippet, source, rerankScore = null, lear
 // User-Scope greift schon in der Suche (vor dem topK-Schnitt, semantisch wie
 // FTS); `own` bleibt als zweite Schicht.
 //
-// `opts.snippetFor` (hit → Auszug | null): Live-Auszug (lib/anchor-snippet.js),
+// `opts.snippetFor` (hit → Passage | null): Live-Passage (lib/anchor-snippet.js),
 // null = Stelle steht so nicht mehr auf der Seite → Treffer verworfen. Default:
-// Chunk-Text.
+// Chunk-Text. Den Auszug schneidet pickSnippets an der passenden Stelle heraus.
 //
 // `opts.restrictTo` ({ page:[ids], scene:[ids] } | null): Figuren-Scope aus
 // db/plot#anchorFigureScope — gesucht wird nur, wo die Figur des Beats vorkommt,
@@ -112,7 +112,8 @@ async function _anchorBeat(bookId, beat, useSemantic, signalFn, minScore = 0, op
     const { text, summaries } = splitSummaries(hits);
     const usable = text.filter(h => h.semScore != null && own(h) && inScope(h)
       && !(minScore > 0 && h.semScore < minScore));
-    let candidates = await bestPerEntity(usable, snippetFor || (h => _plainSnippet(h.text)), TOP_K);
+    let candidates = await bestPerEntity(usable, snippetFor || (h => _plainSnippet(h.text, Infinity)), TOP_K);
+    candidates = await pickSnippets(candidates, query, { signal: signalFn(), background: true });
     const bestPassage = candidates[0]?.h;
     // Lernmetadaten beziehen sich auf denselben Live-Auszug, den der Autor später
     // bewertet. Ohne aktives, validiertes Konto-Modell ist learningAccepted null.

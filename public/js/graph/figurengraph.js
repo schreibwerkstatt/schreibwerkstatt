@@ -1,8 +1,8 @@
 import { DEFAULT_FONT, TIER_COLOR } from './constants.js';
 import {
-  computeSwimlaneLayout, importanceBorderWidth, headerHitColumn, headerStep, isHeaderLabeled, HEADER_TOP, ROW_H,
+  computeSwimlaneLayout, importanceBorderWidth, presenceAlpha, headerHitColumn, headerStep, isHeaderLabeled, HEADER_TOP, ROW_H,
 } from './layout.js';
-import { drawPill, pillFontPx, headerFontPx } from './canvas-labels.js';
+import { drawPill, fitLabel, pillFontPx, headerFontPx } from './canvas-labels.js';
 import { parseColor } from '../graph-kit.js';
 import { sameId } from '../chapter-filter.js';
 
@@ -25,6 +25,8 @@ export const figurengraphMethods = {
     const { COL_W, info, tiersUsed, layoutPerTier, tierY: TIER_Y, nodePositions, lastTierY } =
       computeSwimlaneLayout(figuren, chapterOrder, container.offsetWidth);
 
+    const maxImportance = Math.max(0, ...figuren.map(f => info[f.id].importance));
+
     // Startpositionen deterministisch; Physics bleibt aus, damit Nodes ohne
     // Rückzug dort bleiben, wohin der Nutzer sie zieht.
     // Lokale Rohobjekte erzeugen und erst danach an `this` hängen: über `this._…`
@@ -33,7 +35,7 @@ export const figurengraphMethods = {
     // Familiengraph.
     const nodes = new vis.DataSet(nodePositions.map(({ f, x, y }) => this._withRestore({
       ...this._baseNode(f),
-      borderWidth: importanceBorderWidth(info[f.id].importance),
+      borderWidth: importanceBorderWidth(info[f.id].importance, maxImportance),
       x, y,
     })));
 
@@ -89,14 +91,14 @@ export const figurengraphMethods = {
       const headerFs    = headerFontPx(cHeightCss);
       headerFsDrawn = headerFs;
       const tierFs      = pillFontPx(cHeightCss);
-      const lblMaxChars = cHeightCss > 700 ? 60 : 34;
 
       // 2) Kapitel-Header oben (Screen-Koordinaten → feste Lesegrösse, folgen dem Pan).
       // Header-Stride hängt vom aktuellen Zoom ab: bei dichten Spalten (viele Kapitel
       // oder rausgezoomt) wird nur jeder n-te Header gezeichnet, sonst überlappen die
       // Labels. Letzte Spalte immer gezeichnet (Orientierung).
       if (N > 0) {
-        const step = headerStep(COL_W * network.getScale());
+        const pxPerCol = COL_W * network.getScale();
+        const step = headerStep(pxPerCol);
         headerStepDrawn = step;
         ctx.save();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -104,15 +106,16 @@ export const figurengraphMethods = {
         ctx.textAlign    = 'center';
         ctx.textBaseline = 'top';
         ctx.fillStyle    = theme.headerText;
+        // Auf den Platz bis zum Nachbar-Label kürzen; der volle Name steht im Kapitel-Filter.
+        const maxW = (step * pxPerCol - 10) * dpr;
+        const measure = (t) => ctx.measureText(t).width;
         for (let i = 0; i < N; i++) {
           if (!isHeaderLabeled(i, N, step)) continue;
           const dom = network.canvasToDOM({ x: i * COL_W, y: Y_TOP });
           if (dom.x < -120 || dom.x > cWidthCss + 120) continue;
           // Das Label trägt schon die Kapitelnummer des Buchs («12 · Titel»);
           // die Achse zeigt nur Kapitel mit Figuren, ein eigener Index widerspräche ihr.
-          const raw = chapterOrder[i].label;
-          const lbl = raw.length > lblMaxChars ? raw.slice(0, lblMaxChars - 2) + '…' : raw;
-          ctx.fillText(lbl, dom.x * dpr, HEADER_TOP * dpr);
+          ctx.fillText(fitLabel(chapterOrder[i].label, maxW, measure), dom.x * dpr, HEADER_TOP * dpr);
         }
         ctx.restore();
       }
@@ -151,6 +154,7 @@ export const figurengraphMethods = {
         const rgb = parseColor(theme.ink(TIER_COLOR[info[f.id].tier])) || [45, 106, 159];
         return { id: f.id, kapsById, rgb };
       });
+      const maxKap = Math.max(1, ...presenceData.flatMap(p => Object.values(p.kapsById)));
       network.on('afterDrawing', ctx => {
         ctx.save();
         for (const { id, kapsById, rgb: [r, g, b] } of presenceData) {
@@ -168,7 +172,7 @@ export const figurengraphMethods = {
           for (let i = 0; i < N; i++) {
             const h = kapsById[chapterOrder[i].value];
             if (!h) continue;
-            const alpha = Math.min(1, 0.35 + h / 5);
+            const alpha = presenceAlpha(h, maxKap);
             ctx.fillStyle = `rgba(${r},${g},${b},${alpha.toFixed(2)})`;
             ctx.fillRect(barLeft + i * segW + 0.5, barY, Math.max(0.5, segW - 1), barH);
           }
@@ -184,13 +188,13 @@ export const figurengraphMethods = {
       const idx = headerHitColumn(pointer.DOM.y, pointer.canvas.x, COL_W, N, headerFsDrawn, headerStepDrawn);
       if (idx < 0) return;
       const ch = chapterOrder[idx].value;
-      this._figurenGraphSetKapitel(sameId(this.figurenGraphKapitelId, ch) ? null : ch);
+      this._figurenGraphSetKapitel(sameId(this._figurenKapitelFilter(), ch) ? null : ch);
       event?.preventDefault?.();
     });
 
     // Einpassen auf die Figuren (Kapitel-Filter wendet core.js#renderFigurGraph
     // zentral für alle Modi an).
-    this._fitOnFirstDraw(network, figuren.map(f => f.id), { duration: 250, easingFunction: 'easeInOutQuad' });
+    this._fitOnFirstDraw(network, 250);
 
     this._attachTooltip(container);
   },

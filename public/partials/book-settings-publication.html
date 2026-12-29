@@ -23,7 +23,8 @@
                    @file-drop="uploadPublicationCover($event.detail.file)">
                 <span x-text="pubCoverUploading ? $app.t('publication.uploading') : (bookPublication.has_cover ? $app.t('publication.replace') : $app.t('publication.upload'))"></span>
               </div>
-              <button type="button" class="btn-compact" x-show="bookPublication.has_cover" :disabled="pubCoverUploading" @click="removePublicationCover()" x-text="$app.t('publication.remove')"></button>
+              <button type="button" class="icon-btn icon-btn--ghost" x-show="bookPublication.has_cover" :disabled="pubCoverUploading" @click="removePublicationCover()"
+                      :data-tip="$app.t('publication.remove')" :aria-label="$app.t('publication.remove')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg></button>
             </div>
           </div>
           <p class="card-form-error" x-show="pubCoverError" x-text="pubCoverError"></p>
@@ -47,7 +48,8 @@
                    @file-drop="uploadPublicationAuthorImage($event.detail.file)">
                 <span x-text="pubAuthorUploading ? $app.t('publication.uploading') : (bookPublication.has_author_image ? $app.t('publication.replace') : $app.t('publication.upload'))"></span>
               </div>
-              <button type="button" class="btn-compact" x-show="bookPublication.has_author_image" :disabled="pubAuthorUploading" @click="removePublicationAuthorImage()" x-text="$app.t('publication.remove')"></button>
+              <button type="button" class="icon-btn icon-btn--ghost" x-show="bookPublication.has_author_image" :disabled="pubAuthorUploading" @click="removePublicationAuthorImage()"
+                      :data-tip="$app.t('publication.remove')" :aria-label="$app.t('publication.remove')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg></button>
             </div>
           </div>
           <p class="card-form-error" x-show="pubAuthorError" x-text="pubAuthorError"></p>
@@ -67,14 +69,15 @@
           <input type="text" id="pub-author-file-as" class="card-form-input" x-model="bookPublication.author_file_as" maxlength="200" :placeholder="$app.t('publication.authorFileAsPlaceholder')">
           <p class="card-form-hint" x-text="$app.t('publication.authorFileAsHint')"></p>
         </div>
-        <div class="card-form-row card-form-row--compact">
+        <div class="card-form-row">
           <span class="card-form-label" id="pub-coauthors-label" x-text="$app.t('publication.coAuthors')"></span>
           <div class="pub-repeater" role="group" aria-labelledby="pub-coauthors-label">
             <template x-for="(c, i) in (bookPublication.co_authors || [])" :key="i">
               <div class="pub-repeater-row">
                 <input type="text" class="card-form-input" x-model="c.name" maxlength="200" :placeholder="$app.t('publication.coAuthorName')" :aria-label="$app.t('publication.coAuthorName')" data-spellcheck="spelling">
                 <input type="text" class="card-form-input" x-model="c.file_as" maxlength="200" :placeholder="$app.t('publication.coAuthorFileAs')" :aria-label="$app.t('publication.coAuthorFileAs')">
-                <button type="button" class="btn-compact danger" @click="removeCoAuthor(i)" x-text="$app.t('common.remove')"></button>
+                <button type="button" class="icon-btn icon-btn--ghost" @click="removeCoAuthor(i)"
+                        :data-tip="$app.t('common.remove')" :aria-label="$app.t('common.remove')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
               </div>
             </template>
             <button type="button" class="btn-compact" @click="addCoAuthor()" x-text="$app.t('publication.coAuthorAdd')"></button>
@@ -125,7 +128,8 @@
                 <div x-data="segToggle({ label: () => $app.t('publication.matter.placement'), controlled: true })"
                      x-effect="value = s.placement || 'back'; options = [{ value: 'front', label: $app.t('publication.matter.front') }, { value: 'back', label: $app.t('publication.matter.back') }]"
                      @seg-change="s.placement = $event.detail"></div>
-                <button type="button" class="btn-compact danger" @click="removeExtraSection(i)" x-text="$app.t('common.remove')"></button>
+                <button type="button" class="icon-btn icon-btn--ghost" @click="removeExtraSection(i)"
+                        :data-tip="$app.t('common.remove')" :aria-label="$app.t('common.remove')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg></button>
               </div>
               <input type="text" class="card-form-input" x-model="s.title" maxlength="200" :placeholder="$app.t('publication.matter.titlePlaceholder')" :aria-label="$app.t('publication.matter.titlePlaceholder')" data-spellcheck="spelling">
               <textarea class="card-form-textarea" rows="3" x-model="s.body" maxlength="8000" :placeholder="$app.t('publication.matter.bodyPlaceholder')" :aria-label="$app.t('publication.matter.bodyPlaceholder')" data-spellcheck="spelling"></textarea>

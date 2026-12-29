@@ -1,74 +1,55 @@
 'use strict';
-// Komplettanalyse-Kern-Job (Phasen P1–P8) + Nacht-Cron. Verify-Stufe,
-// Anachronismus-Datenbasis und Per-Job-Claude-Overrides liegen in ./job-shared.
+// Komplettanalyse-Kern-Job (Katalog, Phasen P1–P6) + Nacht-Cron. Start und Abschluss, die er
+// mit dem Delta-Lauf teilt, liegen in ./lauf-rahmen.js, die Prüfung danach in ./pruef-jobs.js.
 const logger = require('../../../logger');
 const {
   db,
-  saveCheckpoint, loadCheckpoint, deleteCheckpoint,
+  saveCheckpoint, loadCheckpoint, checkpointTime, deleteCheckpoint,
   backfillLocationChaptersFromScenes,
   rebuildFigureAppearances,
   getBookSettings,
 } = require('../../../db/schema');
-
-// F5: eigenständiger Checkpoint-Typ für den Konsolidierungs-Short-Circuit — getrennt vom
-// Phase-1-Resume-Checkpoint ('komplett-analyse'), damit das Job-Ende-deleteCheckpoint ihn
-// nicht mitlöscht. Persistiert über Läufe; self-invalidierend über die Sig.
-const CONSOLIDATION_CP_TYPE = 'komplett-consolidation';
+const { CONSOLIDATION_CP_TYPE } = require('../../../db/komplett-page-state');
+const { timelineDue } = require('../../../db/komplett-zeitstrahl-stand');
 const appUsers = require('../../../db/app-users');
 const bookAccess = require('../../../db/book-access');
 const {
-  makeJobLogger, updateJob, completeJob, failJob, i18nError, i18nErrText, contentHttpError,
+  updateJob, completeJob, i18nErrText, contentHttpError,
   getPrompts, getBookPrompts,
   loadOrderedBookContents, idMapsFromContents, loadPageContents,
-  BATCH_SIZE, jobAbortControllers,
-  fmtTok, tps,
-  createJob, enqueueJob, findActiveJobId,
-  summarizeCostByPhase, formatCostByPhase,
+  BATCH_SIZE,
+  createJob, enqueueJob, findOccupyingKatalogJobId,
 } = require('../shared');
-const { makeKomplettCall } = require('./call');
-const { useSwissSpelling, swissSpellingDeep } = require('../../../lib/swiss-spelling');
+const { swissSpellingDeep } = require('../../../lib/swiss-spelling');
+const searchIndex = require('../../../lib/search');
 const { prepareBookText } = require('./book-text');
 const { providerClass, maxParallelCalls, resolveProvider } = require('../../../lib/ai');
 const { aiSetting } = require('../../../lib/ai/profile');
 const contentStore = require('../../../lib/content-store');
 const appSettings = require('../../../lib/app-settings');
-const { setContext } = require('../../../lib/log-context');
-const { runNonCritical, buildBookPagesSig, makePhaseTimer,
-  buildConsolidationSig, skippedChapterIds } = require('./utils');
+const { runNonCritical, warnDegraded, buildBookPagesSig, buildConsolidationSig, skippedChapterIds } = require('./utils');
 const { loadAndValidateCheckpoint, restorePhase1FromCheckpoint } = require('./checkpoint');
 const { remapSzenen, remapAssignments, saveSzenenAndEvents,
         planSzenenMatch, resolveSzenenForSave } = require('./remap');
-const { judgeEntityPairs, isJudgeEnabled } = require('./entity-reconcile');
-const { runBookRelationCheck } = require('../finetune-export/lib/relation-check-book');
+const { matchHintFor, isJudgeEnabled } = require('./entity-reconcile');
 const {
   runPhase1, runPhase2, runPhase3, runPhase3Songs, runPhase3b,
   buildPrelimFigurenKompakt, runPhase3OrteCall,
   runZeitstrahlPhase, runCoverageAudit,
 } = require('./phases');
-const { _komplettAiOverrides, resolveRemapNames, resolveRemapOrtNames, komplettTextOpts } = require('./job-shared');
+const { startLauf, setSpelling, finishLauf, failLauf } = require('./lauf-rahmen');
+const { offenePruefungen } = require('./pruef-jobs');
+const { resolveRemapNames, resolveRemapOrtNames, komplettTextOpts } = require('./job-shared');
 const { loadOrteFromDb, countSongsInDb, countSzenenInDb, activeStepJob } = require('./scope');
 const { normalizeKomplettScope, isFullKomplettScope, skippedKomplettSteps, KOMPLETT_STEPS, PHASE_END } = require('../../../lib/komplett-scope');
-const { enqueuePruefJobs } = require('./pruef-jobs');
 const { COST_LABEL, relabel } = require('./cost-labels');
 const { persistWorldFacts } = require('./world-facts-save');
+const { MIN_PAGE_CHARS, snapshotTextState, persistTextState } = require('./textstand');
 const { consolidationFlags } = require('./signatures');
 const {
   buildExtractTier, resolveExtractLimits, resolveExtractFlags, extractCacheVersions,
 } = require('./extract-plan');
-const { loadKatalogAnker, sanitizeAnker } = require('./katalog-anker');
-
-// Beziehungsprüfung über den fertigen Katalog (finetune-export/lib/relation-check.js):
-// nur Hinweis, korrigiert wird nichts. Die Liste zeigt die Figuren-Karte.
-async function _pushRelationWarnings(bookIdInt, email, warnings, log) {
-  try {
-    const rc = await runBookRelationCheck(bookIdInt, email);
-    if (rc.conflicts.length) {
-      log.info(`Beziehungsprüfung: ${rc.conflicts.length} Konflikte (${rc.mainCount} mit Hauptfiguren): `
-        + rc.conflicts.map(c => `${c.rule}[${c.figures.join('/')}]`).join(', '));
-      warnings.push({ key: 'job.warn.relationConflicts', params: { n: rc.conflicts.length, main: rc.mainCount } });
-    }
-  } catch (e) { log.warn(`Beziehungsprüfung nach Komplettanalyse fehlgeschlagen: ${e.message}`); }
-}
+const { loadKatalogAnker, loadSzenenAnker, sanitizeAnker } = require('./katalog-anker');
 
 // ── Job: Komplettanalyse ─────────────────────────────────────────────────────
 // Pipeline (token-optimiert):
@@ -78,8 +59,9 @@ async function _pushRelationWarnings(bookIdInt, email, warnings, log) {
 //      P2 (Figuren konsolidieren + Soziogramm) → figNameToId aufbauen
 //      P3 (Orte konsolidieren, prelim figurenKompakt im Prompt, figuren_namen→fig_id post-hoc) → ortNameToId
 //   P3b (Kapitelübergreifende Beziehungen, nur Multi-Pass, non-critical)
-//   P5 Szenen remappen
-//   P6 Zeitstrahl + P8 Kontinuität: parallel bei Claude (P8 ownt Progress-Bar), sonst sequentiell
+//   P5 Szenen und Ereignisse remappen und speichern
+//   P6 Zeitstrahl
+//   danach als eigene Jobs: Kontinuität, Erzählprofil und weitere Prüfungen (./pruef-jobs.js)
 // opts.scope: Lauf-Umfang (Teil-Lauf) — welche Schritte dieser Lauf neu berechnet.
 // Katalog + Normalisierung: lib/komplett-scope.js. Fehlt er, läuft alles (Nacht-Cron).
 // ACHTUNG Positions-Reihenfolge: `provider` (Slot 6) wird vom Nacht-Cron gesetzt —
@@ -93,25 +75,14 @@ async function runKomplettAnalyseJob(jobId, bookId, bookName, userEmail, provide
   const catalogScopeFull = KOMPLETT_STEPS.filter(st => st.group === 'katalog').every(st => scope[st.key] === true);
   const bookIdInt = parseInt(bookId);
   const email = userEmail || null;
-  const log = makeJobLogger(jobId);
-  const pt = makePhaseTimer(log);
-  // WICHTIG: effektiven (aufgelösten) Provider binden, nicht die rohe `provider`-Variable:
-  // ohne expliziten Provider fiele aiCall auf 'claude' zurück und kappte das Output-Ceiling
-  // auf ai.claude.max_tokens_out, während callAI den echten Provider anspricht (Truncation).
-  const effectiveProvider = provider || resolveProvider({ userEmail });
+  const lauf = startLauf({ jobId, userEmail, provider, name: 'Komplettanalyse' });
+  const { log, pt, provider: effectiveProvider, spelling, call, tok, signal } = lauf;
   // Strategie-Entscheidungen dieser Pipeline haengen an der KLASSE, nicht am Namen
   // (SSoT: lib/ai/config.js#providerClass) — ein gehostetes Frontier-Modell ueber
   // openai-compat kann dasselbe wie Claude. Am Namen bleibt nur, was eine
   // Anthropic-API-Faehigkeit braucht (Tiered Routing, Prompt-Cache-Warmup,
   // phase1_concurrency, web_search-Faktencheck). Details: docs/ai-providers.md.
   const isCloudModel = providerClass(effectiveProvider) === 'cloud';
-  const overrides = _komplettAiOverrides(effectiveProvider);
-  if (overrides) {
-    setContext(overrides);
-    log.info(`Komplettanalyse-Override (${effectiveProvider}): ${JSON.stringify(overrides.aiJob)} `
-      + `(global model=${appSettings.get(`ai.${effectiveProvider}.model`)}, ctx=${appSettings.get(`ai.${effectiveProvider}.context_window`)}, `
-      + `out=${appSettings.get(`ai.${effectiveProvider}.max_tokens_out`)}, timeout=${appSettings.get(`ai.${effectiveProvider}.timeout_ms`)}).`);
-  }
   // Tiered Routing (nur Claude): die mechanischen Extraktions-Calls laufen auf einem
   // EIGENEN Tier — anderes Modell UND andere Denk-Tiefe — als die Konsolidierung und das
   // Kontinuitäts-Urteil (die folgen dem job-weiten ALS-Modell/-Effort = Stufe von
@@ -130,16 +101,11 @@ async function runKomplettAnalyseJob(jobId, bookId, bookName, userEmail, provide
   // welcher der beiden Hebel das Geld kostet.
   const gapTier = relabel(extractTier, COST_LABEL.extractGap);
   const coverageTier = relabel(extractTier, COST_LABEL.coverage);
-  // Geteilter Buch-Präfix → kein Schema (Cache-Regel, siehe ./call.js).
-  // Schweizer Schreibung der KI-Antworten: gesetzt, sobald der Buchtext geladen ist.
-  const spelling = { swiss: false };
-  const call = makeKomplettCall(effectiveProvider, { spelling });
   // Grenzen (gegen das Output-Cap der Pipeline) und Extraktions-Schwelle: ./extract-plan.js.
   const { singlePassLimit, inputBudget, perChunkLimit, extractCapChars, extractSinglePassLimit } =
     resolveExtractLimits(effectiveProvider);
   const prompts = await getPrompts(userEmail);
   const sys = await getBookPrompts(bookId, email);
-  const tok = { in: 0, out: 0, ms: 0, inflight: new Map() };
 
   try {
     const skippedSteps = skippedKomplettSteps(scope);
@@ -154,13 +120,15 @@ async function runKomplettAnalyseJob(jobId, bookId, bookName, userEmail, provide
       .catch(e => { throw contentHttpError(e); });
     if (!pages.length) { completeJob(jobId, { empty: true }); return; }
 
-    const pageContents = await loadPageContents(pages, chMap, 30, (i, total) => {
+    const pageContents = await loadPageContents(pages, chMap, MIN_PAGE_CHARS, (i, total) => {
       updateJob(jobId, {
         progress: Math.round((i / total) * PHASE_END.loadPages),
         statusText: 'job.phase.readingPages',
         statusParams: { from: i + 1, to: Math.min(i + BATCH_SIZE, total), total },
       });
-    }, jobAbortControllers.get(jobId)?.signal, komplettTextOpts(bookId, email));
+    }, signal, komplettTextOpts(bookId, email));
+    // Vor prepareBookText (bereinigt den Text in place): ./textstand.js.
+    const textState = snapshotTextState(pageContents);
 
     // Kapitel-scoped Page-Lookup gegen Namenskollisionen (derselbe Seitenname kann
     // in mehreren Kapiteln existieren) — SSoT shared/loader.js#idMapsFromContents,
@@ -173,15 +141,11 @@ async function runKomplettAnalyseJob(jobId, bookId, bookName, userEmail, provide
     // Erzählprofil, damit alle denselben 1h-Buchblock senden). Mutiert pageContents, wirkt
     // also auch auf die Multi-Pass-Chunks. fullBookText: Phase 1 Single-Pass, P3b, Coverage.
     const { totalChars, groupOrder, groups, fullBookText } = prepareBookText(pageContents, { cloud: isCloudModel, log });
+    setSpelling(lauf, bookIdInt, email, fullBookText);
     // Single/Multi-Pass-Signal für die Frontend-Phasenanzeige: Im Single-Pass wird
     // Phase 3b übersprungen, die UI blendet den entsprechenden Eintrag aus. Kennzahl ist die
     // EXTRAKTIONS-Schwelle (sie bestimmt chapterFiguren.length > 1 → ob P2/P3/P3b laufen),
     // nicht die Kontinuitäts-Schwelle.
-    {
-      const { language, region } = getBookSettings(bookIdInt, email);
-      spelling.swiss = useSwissSpelling({ language, region, text: fullBookText });
-      if (spelling.swiss) log.info('Schweizer Buch ohne ß im Text – KI-Antworten werden auf ss umgeschrieben.');
-    }
     const passMode = totalChars <= extractSinglePassLimit ? 'single' : 'multi';
     updateJob(jobId, { passMode });
 
@@ -202,16 +166,21 @@ async function runKomplettAnalyseJob(jobId, bookId, bookName, userEmail, provide
     // sonst nur in schreibwerkstatt.log landen → ins Job-Result, damit der User
     // „erfolgreich, aber Teilphase übersprungen" von „alles ok" unterscheiden kann.
     const warnings = [];
+    // Ausgefallene Schritte, die ein weiterer Lauf nachholen kann (utils.js#warnDegraded).
+    const katalogOffen = new Set();
     // Katalog-Anker (./katalog-anker.js): ab dem zweiten Lauf sieht die Extraktion den
     // Bestand mit stabilen IDs und ordnet selbst zu. Erster Lauf: null.
     const katalogAnker = loadKatalogAnker(bookIdInt, email);
     if (katalogAnker) log.info(`Katalog-Anker: ${katalogAnker.figIds.size} Figuren, ${katalogAnker.ortIds.size} Orte im Prompt.`);
+    // Lokale Modelle bekommen keine Szenen-Liste (prompts/…/messages.js#buildSzenenBestandBlock).
+    const szenenAnker = isCloudModel ? loadSzenenAnker(bookIdInt, email) : null;
+    if (szenenAnker) log.info(`Katalog-Anker: ${szenenAnker.szenen.length} aktive Szenen, je Call jene seiner Abschnitte.`);
     const ctx = {
-      katalogAnker, katalogBlock: katalogAnker?.block || null, scope,
+      katalogAnker, katalogBlock: katalogAnker?.block || null, szenenAnker, scope, textState,
       jobId, bookIdInt, bookName, email, call, tok, log,
       effectiveProvider, singlePassLimit, inputBudget, extractSinglePassLimit, perChunkLimit,
       cacheVersion, chunkCacheVersion, bookPagesSig, prompts, sys,
-      idMaps, pageContents, groups, groupOrder, totalChars, fullBookText, warnings, completenessPasses,
+      idMaps, pageContents, groups, groupOrder, totalChars, fullBookText, warnings, katalogOffen, completenessPasses,
       extractTier, gapTier, coverageTier,
       sceneBackfillEnabled, sceneBackfillMinChars, figureBatchSize,
     };
@@ -235,18 +204,18 @@ async function runKomplettAnalyseJob(jobId, bookId, bookName, userEmail, provide
     if (spelling.swiss) swissSpellingDeep(p1);
     // Erfundene Katalog-Anker vor jedem Dedup entfernen (./katalog-anker.js#sanitizeAnker).
     {
-      let fig = 0, ort = 0;
+      let fig = 0, ort = 0, sz = 0;
       for (const c of chapterFiguren || []) fig += sanitizeAnker(c.figuren, { prefix: 'K', validIds: katalogAnker?.figIds });
       for (const c of chapterOrte || []) ort += sanitizeAnker(c.orte, { prefix: 'O', validIds: katalogAnker?.ortIds });
-      if (fig || ort) log.info(`Katalog-Anker verworfen (unbekannte ID): ${fig} Figuren, ${ort} Orte.`);
+      for (const c of chapterSzenen || []) sz += sanitizeAnker(c.szenen, { prefix: 'S', validIds: szenenAnker?.ids });
+      if (fig || ort || sz) log.info(`Katalog-Anker verworfen (unbekannte ID): ${fig} Figuren, ${ort} Orte, ${sz} Szenen.`);
     }
     pt.mark('P1 Extraktion');
 
-    // ── F5: Konsolidierungs-Checkpoint (Short-Circuit von P2–P8) ─────────────
-    // Der Delta-Cache macht Phase 1 bei unverändertem Seitenstand billig (Cache-HITs), aber
-    // P2/P3/P6/P8 (die teuren Konsolidierungs-/Urteil-Calls) liefen bisher IMMER neu. Ist der
-    // assemblierte Phase-1-Katalog + die konsolidierungs-relevanten Parameter unverändert, ist
-    // der DB-Katalog bereits korrekt → P2–P8 überspringen. Reines Short-Circuit, kein
+    // ── F5: Konsolidierungs-Checkpoint (Short-Circuit von P2–P6) ─────────────
+    // Der Delta-Cache macht Phase 1 bei unverändertem Seitenstand billig (Cache-HITs). Sind der
+    // assemblierte Phase-1-Katalog und die konsolidierungs-relevanten Parameter unverändert, ist
+    // der DB-Katalog bereits korrekt → P2–P6 überspringen. Reines Short-Circuit, kein
     // Merge-Eingriff (id-Stabilität unberührt). Die Sig ändert sich bei jeder Seiten-/Modell-/
     // Prompt-/Gap-/Alias-/Attr-Änderung automatisch (via cacheVersion bzw. Extraktions-Inhalt).
     // Modell + Effort der Konsolidierung nach Auflösung und ihre System-Blöcke
@@ -262,21 +231,26 @@ async function runKomplettAnalyseJob(jobId, bookId, bookName, userEmail, provide
       'SELECT COUNT(*) AS c FROM figures WHERE book_id = ? AND user_email IS ?'
     ).get(bookIdInt, email).c;
     if (consolMarker && consolMarker.sig === consolidationSig && figuresPresent > 0) {
-      log.info('Konsolidierungs-Checkpoint HIT – Katalog unverändert, P2–P8 übersprungen.');
+      log.info('Konsolidierungs-Checkpoint HIT – Katalog unverändert, P2–P6 übersprungen.');
       deleteCheckpoint('komplett-analyse', bookIdInt, email);
+      persistTextState(ctx);
+      // Der Zeitstrahl hat einen eigenen Stand: roh gespeichert oder seither geänderte Ereignisse.
+      if (scope.ereignisse && timelineDue(bookIdInt, email)) await runZeitstrahlPhase(ctx);
       updateJob(jobId, { progress: 100, statusText: 'job.phase.consolidationCached' });
-      // Auch ohne neue Konsolidierung: Beziehungen können seit dem letzten Lauf
-      // von Hand geändert worden sein (Figuren-Karte).
-      await _pushRelationWarnings(bookIdInt, email, warnings, log);
-      completeJob(jobId, {
-        figCount:    consolMarker.figCount ?? figuresPresent,
-        orteCount:   consolMarker.orteCount ?? 0,
-        songsCount:  consolMarker.songsCount ?? 0,
-        szenenCount: consolMarker.szenenCount ?? 0,
-        warnings,
-        consolidationSkipped: true,
-        tokensIn: tok.in, tokensOut: tok.out,
-      }, tps(tok), `SKIP(P2–P8) fig=${consolMarker.figCount ?? figuresPresent}`);
+      await finishLauf(lauf, {
+        jobId, bookId: bookIdInt, bookName, email, warnings,
+        scope: offenePruefungen(scope, {
+          bookId: bookIdInt, userEmail: email, katalogStand: checkpointTime(CONSOLIDATION_CP_TYPE, bookIdInt, email),
+        }),
+        result: {
+          figCount:    consolMarker.figCount ?? figuresPresent,
+          orteCount:   consolMarker.orteCount ?? 0,
+          songsCount:  consolMarker.songsCount ?? 0,
+          szenenCount: consolMarker.szenenCount ?? 0,
+          consolidationSkipped: true,
+        },
+        summary: `SKIP(P2–P6) fig=${consolMarker.figCount ?? figuresPresent}`,
+      });
       return;
     }
 
@@ -338,15 +312,11 @@ async function runKomplettAnalyseJob(jobId, bookId, bookName, userEmail, provide
     if (scope.beziehungen && chapterFiguren.length > 1 && figuren.length >= 2) {
       await runNonCritical('Phase 3b kapitelübergreifende Beziehungen',
         () => runPhase3b(ctx, figuren), log,
-        { warnings, warnKey: 'job.warn.crossChapterFailed' });
+        { onFail: () => warnDegraded(ctx, 'job.warn.crossChapterFailed') });
     }
     pt.mark('Songs+P3b');
 
-    // ── Block 2: Szenen remappen → Zeitstrahl + Kontinuitätsprüfung ──────────
-    // Claude: P6 (Zeitstrahl) und P8 (Kontinuität) sind unabhängig und laufen
-    // parallel. P8 dominiert zeitlich (voller Buchtext bei Single-Pass, sonst
-    // Fakten-Listen) und kontrolliert die Progress-Bar (82..97); P6 läuft
-    // silent. Lokale Provider sequentiell (Mutex serialisiert ohnehin).
+    // ── Phase 5: Szenen und Ereignisse remappen ──────────────────────────────
     updateJob(jobId, { progress: PHASE_END.chapterRelations, statusText: 'job.phase.processingScenes' });
     const locRows = db.prepare(
       'SELECT id, loc_id FROM locations WHERE book_id = ? AND user_email = ? ORDER BY sort_order'
@@ -378,24 +348,15 @@ async function runKomplettAnalyseJob(jobId, bookId, bookName, userEmail, provide
         : [];
       updateJob(jobId, { progress: 76, statusText: 'job.phase.savingScenes' });
       // Szenen: auflösen + Within-Run-Dedup EINMAL, damit Judge und Speichern auf
-      // derselben Liste arbeiten (die Plan-Indizes zeigen sonst ins Leere). Danach den
-      // Graubereich des Cross-Run-Matchings beurteilen lassen — Titel-Varianten derselben
-      // Szene sind der häufigste stale-Dubletten-Grund.
+      // derselben Liste arbeiten (die Plan-Indizes zeigen sonst ins Leere). Danach die
+      // Zuordnung zum Bestand: Anker der Extraktion, für den Rest das Urteil.
       const szenenResolved = resolveSzenenForSave(szenen, idMaps);
-      let szeneHint = null;
-      try {
-        const plan = planSzenenMatch(bookIdInt, email, szenenResolved.szenen, locIdToDbId);
-        if (plan.unsure.length) {
-          szeneHint = await judgeEntityPairs(ctx, 'szene', {
-            incoming: szenenResolved.szenen, existing: plan.existing, unsure: plan.unsure,
-          });
-        }
-      } catch (e) {
-        if (e.name === 'AbortError') throw e;
-        log.warn(`Szenen-Match-Judge übersprungen (${i18nErrText(e)}) – Matching bleibt regelbasiert.`);
-      }
+      const matchHint = writeSzenen ? await matchHintFor(ctx, 'szene', {
+        incoming: szenenResolved.szenen, validIds: szenenAnker?.ids,
+        plan: (hint) => planSzenenMatch(bookIdInt, email, szenenResolved.szenen, locIdToDbId, hint),
+      }) : null;
       szenenResult = saveSzenenAndEvents(bookIdInt, email, szenen, assignments, locIdToDbId, idMaps, log, jobId,
-        { resolved: szenenResolved, matchHint: szeneHint && szeneHint.size ? szeneHint : null,
+        { resolved: szenenResolved, matchHint,
           writeSzenen, writeEvents, keepChapterIds: skippedChapterIds(ctx) });
       if (!writeSzenen) szenenResult.szenenCount = countSzenenInDb(bookIdInt, email);
       backfillLocationChaptersFromScenes(bookIdInt, email);
@@ -406,6 +367,8 @@ async function runKomplettAnalyseJob(jobId, bookId, bookName, userEmail, provide
       backfillLocationChaptersFromScenes(bookIdInt, email);
       updateJob(jobId, { progress: 76 });
     }
+    // Suchindex: Figuren und Schauplätze hat dieser Lauf in jedem Umfang neu geschrieben.
+    await searchIndex.refreshKindsForBook(bookIdInt, ['figure', 'location', ...(writeSzenen ? ['scene'] : [])]);
     // Kapitel-Auftritte neu aufbauen — Full-Replace, JETZT liegen alle drei Quellen vor:
     // KI-`kapitel` aus Phase 2 (`figuren`) + die eben gespeicherten Szenen/Ereignisse.
     // Phase 2 schreibt den Index bewusst nicht (Begründung an rebuildFigureAppearances).
@@ -445,50 +408,35 @@ async function runKomplettAnalyseJob(jobId, bookId, bookName, userEmail, provide
     //
     // NICHT, wenn ein Katalog-Schritt abgewählt war: der Marker behauptet „P2–P6 sind für
     // diesen Stand erledigt". Sonst bliebe der nächste Voll-Lauf am Short-Circuit hängen und
-    // holte die abgewählten Schritte nie nach. Die Prüf-Schritte zählen hier nicht — sie
-    // laufen als eigene Jobs und hängen nicht an diesem Marker.
+    // holte die abgewählten Schritte nie nach. Ein älterer Marker fällt mit: er passte wieder,
+    // sobald der Text zurückgedreht ist, obwohl dieser Lauf den Katalog seither umgeschrieben
+    // hat. Die Prüf-Schritte zählen hier nicht — sie laufen als eigene Jobs.
+    // Ein ausgefallener Schritt speichert den Marker ohne Sig: er trifft nie, der nächste
+    // Lauf holt den Schritt nach, und die Indikation im Dialog kennt den Grund.
     if (!catalogScopeFull) {
-      log.info('Konsolidierungs-Checkpoint übersprungen – Teil-Lauf (abgewählte Katalog-Schritte sind nicht gelaufen).');
+      deleteCheckpoint(CONSOLIDATION_CP_TYPE, bookIdInt, email);
+      log.info('Konsolidierungs-Checkpoint verworfen – Teil-Lauf (abgewählte Katalog-Schritte sind nicht gelaufen).');
     } else {
+      const offen = [...katalogOffen];
+      if (offen.length) log.warn(`Konsolidierungs-Checkpoint bleibt offen – der nächste Lauf holt nach: ${offen.join(', ')}.`);
       saveCheckpoint(CONSOLIDATION_CP_TYPE, bookIdInt, email, {
-        sig: consolidationSig,
+        sig: offen.length ? null : consolidationSig, ...(offen.length ? { offen } : {}),
         figCount: figuren.length, orteCount: orte.length,
         songsCount, szenenCount: szenenResult.szenenCount,
       });
+      persistTextState(ctx);
     }
-    // Prüfung nach dem Katalog: als eigene Jobs eingereiht, die den fertigen Katalog lesen.
-    const pruefJobs = enqueuePruefJobs({ bookId: bookIdInt, bookName, userEmail: email, scope, provider: effectiveProvider });
-    log.info(`Phasen-Timing: ${pt.summary()}`);
-    // Kosten-Aufschlüsselung: das ai_cost_ledger hält nur eine Summe pro Job, hier
-    // steht, WO sie entstand (Extraktions-Tier vs. Rest). Erst damit ist nachweisbar,
-    // ob eine Tier-/Effort-Umstellung wirklich gespart hat — und der Coverage-Score
-    // daneben zeigt, ob es Recall gekostet hat.
-    const costByPhase = summarizeCostByPhase(tok);
-    if (costByPhase) log.info(`Kosten: ${formatCostByPhase(costByPhase)} → $${costByPhase.totalUsd.toFixed(2)}`);
-    await _pushRelationWarnings(bookIdInt, email, warnings, log);
-    completeJob(jobId, {
-      figCount:    figuren.length,
-      orteCount:   orte.length,
-      songsCount,
-      szenenCount: szenenResult.szenenCount,
-      warnings,
-      ...(fullScope ? {} : { skippedSteps }),
-      ...(coverage ? { coverage } : {}),
-      ...(costByPhase ? { costByPhase } : {}),
-      ...(Object.keys(pruefJobs).length ? { pruefJobs } : {}),
-      tokensIn: tok.in, tokensOut: tok.out,
-    }, tps(tok), `fig=${figuren.length} orte=${orte.length} songs=${songsCount} szenen=${szenenResult.szenenCount}${coverage?.score != null ? ` cov=${coverage.score}` : ''}${warnings.length ? ` warn=${warnings.length}` : ''}`);
-    // Neue Szenen/Figuren/Orte/Fakten in den Embedding-Index holen (läuft schon
-    // einer, hängt sich ein Folgelauf an). Non-fatal: die Analyse ist fertig.
-    try { require('../embed-index').enqueueEmbedIndexJob(bookIdInt, null); }
-    catch (e) { log.warn(`Embed-Index nach Komplettanalyse nicht eingereiht: ${e.message}`); }
-  } catch (e) {
-    if (e.name !== 'AbortError') {
-      const cause = e.cause?.message || e.cause?.code || '';
-      log.error(`Fehler: ${e.message}${cause ? ' (cause: ' + cause + ')' : ''}`);
-    }
-    failJob(jobId, e);
-  }
+    // Der Coverage-Score steht neben den Kosten: er zeigt, ob eine Einsparung Recall gekostet hat.
+    await finishLauf(lauf, {
+      jobId, bookId: bookIdInt, bookName, email, scope, warnings,
+      result: {
+        figCount: figuren.length, orteCount: orte.length, songsCount, szenenCount: szenenResult.szenenCount,
+        ...(fullScope ? {} : { skippedSteps }),
+        ...(coverage ? { coverage } : {}),
+      },
+      summary: `fig=${figuren.length} orte=${orte.length} songs=${songsCount} szenen=${szenenResult.szenenCount}${coverage?.score != null ? ` cov=${coverage.score}` : ''}`,
+    });
+  } catch (e) { failLauf(jobId, log, e); }
 }
 
 // ── Nacht-Cron: Komplettanalyse für alle Bücher × alle User ──────────────────
@@ -530,7 +478,7 @@ async function runKomplettAnalyseAll() {
     const emails = accessByBook.get(book.id) || [];
     for (const email of emails) {
       // Auch ein Standalone-Teil-Job blockiert: der Cron-Lauf ohne Umfang enthält alle Schritte.
-      if (findActiveJobId('komplett-analyse', book.id, email) || activeStepJob(book.id, email)) {
+      if (findOccupyingKatalogJobId(book.id, email) || activeStepJob(book.id, email)) {
         logger.info(`Nacht-Analyse: Buch ${book.id} / ${email} – Komplettanalyse oder Teil-Job läuft bereits – überspringe.`);
         continue;
       }

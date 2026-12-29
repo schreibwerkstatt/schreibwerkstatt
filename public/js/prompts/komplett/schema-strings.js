@@ -117,7 +117,45 @@ export const SZENE_KOMMENTAR_SPEC = 'Begründung der wertung + Verbesserungshinw
 export const SZENE_TITEL_RULE = '- titel: Stichwort-Phrase wie eine Kapitelüberschrift, kein ganzer Satz, kein Schlusspunkt, höchstens 60 Zeichen – nicht die Handlung nacherzählen.';
 export const SZENE_KOMMENTAR_RULE = '- kommentar: 2-3 Sätze, auch bei «stark» nie nur einer. MUSS die wertung begründen (woran festgemacht) und bei «mittel»/«schwach» einen konkreten Verbesserungshinweis geben (abgeschlossenes Werk: Schwäche benennen, siehe Feldbeschreibung) – keine reine Zusammenfassung des Inhalts.';
 
+// Szenen-Schnitt und Wertung: dieselben Zeilen für Volllauf und Delta-Lauf. Schneiden zwei
+// Läufe nach verschiedenen Regeln, wechseln Szenen ihre Zeile und verlieren Verknüpfungen
+// (Motive, Recherche). Gegated: tests/unit/komplett-szenen-regeln.test.mjs.
+export const SZENE_DEFINITION_RULE = '- Eine Szene ist ein abgegrenzter Handlungsabschnitt mit eigenem Anfang und Ende. Pro Abschnitt mit Handlung mindestens eine Szene.';
+export const SZENEN_SCHNITT_BESTAND = 'Den Schnitt des Bestands beibehalten: eine Szene nur teilen oder zusammenlegen, wenn der Text die Handlung heute anders gliedert.';
+export const SZENE_WERTUNG_RULE = '- wertung: «stark» = überzeugend, erreicht ihre Wirkung, «mittel» = verbesserungswürdig, «schwach» = klare Schwächen.';
+
 export const SZENEN_ORTE_REFS_RULE ='- orte_refs: ids (Feld «id») der Schauplätze aus «orte» DIESER Antwort, an denen die Szene spielt – der spezifischste passende Ort (der Raum, nicht das Gebäude, wenn der Raum erfasst ist). Spielt die Szene an einem Ort, der noch nicht in «orte» steht, ihn dort aufnehmen und referenzieren. Keine Namen, nur ids. Leeres Array wenn kein konkreter Ort.';
+
+const _SZENE_SEITE = 'NUR der Abschnittstitel aus dem titel-Attribut eines <abschnitt>-Tags, wortgleich. Nur der Wert: «Was macht Adrian?», nicht «titel=…». NIEMALS den Kapitelnamen als seite. Leer wenn kein passender Abschnitt identifizierbar.';
+const _SZENE_KAPITEL = 'NUR der Kapitelname aus dem pfad-Attribut des <kapitel>-Tags, wortgleich. Nur der Wert: «Der Vater», nicht «pfad=…». Nicht der Abschnittstitel. Leer wenn unklar.';
+/** Szenen-Liste im Schema-Text des Volllaufs. `katalogId`: Feld für die Kennung einer
+ *  erfassten Szene — nur Cloud, lokale Modelle bekommen keine Bestandsliste. */
+export function szenenSchema({ katalogId = false, seite = _SZENE_SEITE, kapitel = _SZENE_KAPITEL } = {}) {
+  return `"szenen": [
+    {${katalogId ? '\n      "katalog_id": "ID aus <szenen_bestand> (z.B. S5), wenn die Szene dort schon steht; sonst leer",' : ''}
+      "seite": "${seite}",
+      "kapitel": "${kapitel}",
+      "titel": "${SZENE_TITEL_SPEC}",
+      "wertung": "stark|mittel|schwach",
+      "kommentar": "${SZENE_KOMMENTAR_SPEC}",
+      "figuren_namen": ["Figurenname exakt wie im Text"],
+      "orte_refs": ["id aus orte dieser Antwort, z.B. ort_3"]
+    }
+  ]`;
+}
+// Szenen-Regeln des Volllaufs (Cloud): Single-Pass B und Multi-Pass tragen dieselbe Fassung.
+export const SZENEN_RULES = `Szenen-Regeln:
+${SZENE_DEFINITION_RULE}
+- katalog_id: nur aus <szenen_bestand> übernehmen, sonst leer lassen; nie erfinden.
+- seite: NUR der Abschnittstitel aus dem «titel» des <abschnitt>-Tags. Aus <abschnitt titel="Was macht Adrian?"> wird «Was macht Adrian?». Wortwörtlich (Gross-/Kleinschreibung, Satzzeichen). Leer lassen wenn kein passender Abschnitt identifizierbar. Der Kapitelname ist NIE ein gültiger Wert für seite.
+- kapitel: NUR der Kapitelname aus dem «pfad» des <kapitel>-Tags, wortgleich.
+- figuren_namen: aktiv beteiligte Figuren – Namen exakt wie im Text (vollständiger Name oder Spitzname); leeres Array wenn keine Figur beteiligt
+${SZENEN_ORTE_REFS_RULE}
+${SZENE_WERTUNG_RULE}
+${SZENE_TITEL_RULE}
+${SZENE_KOMMENTAR_RULE}
+- Kein Cap auf Anzahl Szenen – vollständige Erfassung aller Handlungsabschnitte wichtiger als Kürze.
+- Besteht ein Kapitel ausschliesslich aus Exposition/Beschreibung ohne Handlungsabschnitt: keine Szene dafür erfassen.`;
 
 export const ORTE_RULES = `Regeln:
 - Eindeutige IDs (ort_1, ort_2, …)
@@ -328,14 +366,23 @@ export const _ASSIGNMENTS_SCHEMA_BLOCK = `"assignments": [
     }
   ]`;
 
-export const _EREIGNIS_RULES = `Ereignis-Regeln:
+// Eine Regel für alle Läufe (Single-Pass, Multi-Pass, Delta): sonst erfasst einer, was der
+// nächste wieder entfernt. `ereignis` ist die eine Zeile, die an der Form der Antwort hängt —
+// eine Liste je Figur (Volllauf) oder ein Eintrag mit allen Figuren (Delta-Lauf).
+const _ereignisRules = (ereignis) => `Ereignis-Regeln:
 - VOLLSTÄNDIGKEIT vor Kürze: Gehe jede Figur einzeln durch und erfasse ALLE im Text belegten Ereignisse – kein Cap. Neben den grossen biografischen Wendepunkten (Geburt, Tod, Trauma, neue/beendete Beziehung, Jobwechsel, Umzug, wichtige Entscheidung) auch kleinere, aber belegte Vorfälle (erste Begegnung, Streit/Versöhnung, Reise-Etappe, Erkrankung/Genesung, Erfolg/Niederlage, prägende Beobachtung). Ziel ist die möglichst lückenlose Biografie jeder Figur. Im Zweifel aufnehmen statt weglassen – solange im Text belegt.
-- typ='persoenlich' = biografische Ereignisse der Figur; typ='extern' = gesellschaftliche/historische Ereignisse (Kriege, Politik, Wirtschaft, Kultur, Natur) – diese SEHR GROSSZÜGIG erfassen und ALLEN betroffenen Figuren zuweisen.
-- datum_label = Original-String; datum_year/month/day strukturiert zerlegen (null wenn unbekannt).
+- typ='persoenlich' = biografische Ereignisse der Figur
+- typ='extern' = gesellschaftliche/historische Ereignisse – SEHR GROSSZÜGIG erfassen, auch wenn nur kurz erwähnt: Kriege, politische Umbrüche, Wirtschaftskrisen, Seuchen, Naturkatastrophen, Sport- und Kulturereignisse. Sie bleiben extern, auch wenn eine Figur sie miterlebt (z.B. ein Länderspiel im Stadion). Jedes externe Ereignis ALLEN betroffenen Figuren zuweisen.
+- datum = Original-String wie im Text («Mai 1850», «Tag 3», «vor der Reise»), datum_label dasselbe in lesbarer Form; datum_year/month/day strukturiert zerlegen (null wenn unbekannt).
+- story_tag: Zählt der Text relativ («Tag 3», «am dritten Tag der Reise») statt nach Kalender, hier die Zahl eintragen.
 - UNBEKANNT HEISST null, NIEMALS 0: Jedes unbekannte Zahlenfeld (datum_year, datum_month, datum_day, datum_ende_*, story_tag) MUSS exakt \`null\` sein. Eine 0 wird als echtes Datum gelesen und ergibt Unsinn wie «00.00.0». Gültige Bereiche: Monat 1-12, Tag 1-31, story_tag ab 1; Jahr 0 gibt es nicht (v. Chr. negativ schreiben). Kein Ereignis ist eine Spanne, nur weil das Feld existiert – datum_ende_* bleibt bei Punkt-Ereignissen komplett null.
 - JAHRES-INFERENZ (wichtig): Steht am Ereignis kein explizites Datum, das Jahr ist aber aus dem Kontext erschliessbar – z.B. aus einer vorher im Kapitel/Buch verankerten Jahreszahl plus relativen Angaben («zwei Jahre später», «im Frühjahr darauf», «als sie 30 war»), aus der Lebensspanne der Figur oder aus der etablierten Epoche/dem Setting – dann das abgeleitete Jahr (notfalls nur das Jahrzehnt, dann z.B. 1850) trotzdem in datum_year eintragen und datum_unsicher=true setzen. Sei dabei GROSSZÜGIG: lieber ein plausibel abgeleitetes Jahr (als unsicher markiert) als gar keins. Monat/Tag nur füllen, wenn ebenfalls ableitbar.
 - datum_unsicher=false NUR für explizit im Text belegte Datumsangaben. Ist auch das Jahr nicht erschliessbar, bleibt alles null (Event landet im «unbekannt»-Bucket, darf aber NICHT entfallen).
 - Spannen (Krieg, Reise, Studium, Schwangerschaft): Start in datum_*, Ende in datum_ende_*.
-- ereignis: neutral und kanonisch formuliert (NICHT aus der Figurenperspektive). Ein Ereignis, das mehrere Figuren betrifft, bei ALLEN beteiligten Figuren WORTGLEICH formulieren (z.B. 'Geburt von Maria' für Vater, Mutter und Kind) – sonst scheitert die spätere Zusammenführung.
-- subtyp aus Whitelist; persoenlich → geburt|tod|hochzeit|liebe|trennung|krankheit|reise|umzug|konflikt|wendepunkt|entdeckung|verlust|sieg|ausbildung|abschluss|stellenantritt|berufswechsel|jobverlust|pensionierung|sonstiges; extern → extern_politisch|extern_wirtschaftlich|extern_natur|extern_kulturell|extern_krieg|sonstiges. liebe=Beginn einer Liebesbeziehung; trennung=Scheidung/Trennung; krankheit=Erkrankung/Verletzung; umzug=dauerhafter Wohnortwechsel (NICHT reise=temporär); extern_wirtschaftlich=Wirtschaftskrise/Crash/Inflation; extern_krieg=Krieg/Schlacht/militärischer Konflikt. ausbildung=Beginn von Lehre/Studium/Weiterbildung; abschluss=Lehr-/Studien-/Berufsabschluss (nicht Schulabschluss bis Matur); stellenantritt=neue Stelle oder Selbständigkeit; berufswechsel=Wechsel in einen anderen Beruf; jobverlust=Kündigung/Entlassung/Konkurs; pensionierung=Ruhestand.
-- Nur Figuren ausgeben die mindestens ein Ereignis haben.`;
+${ereignis}
+- subtyp aus Whitelist; persoenlich → geburt|tod|hochzeit|liebe|trennung|krankheit|reise|umzug|konflikt|wendepunkt|entdeckung|verlust|sieg|ausbildung|abschluss|stellenantritt|berufswechsel|jobverlust|pensionierung|sonstiges; extern → extern_politisch|extern_wirtschaftlich|extern_natur|extern_kulturell|extern_krieg|sonstiges. liebe=Beginn einer Liebesbeziehung; trennung=Scheidung/Trennung; krankheit=Erkrankung/Verletzung; umzug=dauerhafter Wohnortwechsel (NICHT reise=temporär); extern_wirtschaftlich=Wirtschaftskrise/Crash/Inflation; extern_krieg=Krieg/Schlacht/militärischer Konflikt. ausbildung=Beginn von Lehre/Studium/Weiterbildung; abschluss=Lehr-/Studien-/Berufsabschluss (nicht Schulabschluss bis Matur); stellenantritt=neue Stelle oder Selbständigkeit; berufswechsel=Wechsel in einen anderen Beruf; jobverlust=Kündigung/Entlassung/Konkurs; pensionierung=Ruhestand.`;
+
+export const _EREIGNIS_RULES = `${_ereignisRules("- ereignis: neutral und kanonisch formuliert (NICHT aus der Figurenperspektive). Ein Ereignis, das mehrere Figuren betrifft, bei ALLEN beteiligten Figuren WORTGLEICH formulieren (z.B. 'Geburt von Maria' für Vater, Mutter und Kind) – sonst scheitert die spätere Zusammenführung.")}
+- Nur Figuren ausgeben die mindestens ein Ereignis haben; leeres assignments-Array wenn keine Ereignisse gefunden.`;
+
+export const EREIGNIS_RULES_GEMEINSAM = _ereignisRules("- ereignis: neutral und kanonisch formuliert, NICHT aus der Perspektive einer Figur (z.B. 'Geburt von Maria', ob Vater, Mutter oder Kind beteiligt ist). Was es für die einzelne Figur heisst, steht in ihrer «bedeutung».");

@@ -68,6 +68,8 @@
     white-space: nowrap;
     cursor: pointer;
   }
+  /* Farbpunkt vor dem Text klebte am ersten Buchstaben. */
+  .filter-chip > .dot { margin-right: var(--space-2xs); }
   /* In der Filterleiste auf Höhe der Nachbarn (DESIGN.md «Höhen-Invariante»). */
   .filter-bar .filter-chip {
     padding: var(--space-xs) var(--space-md);

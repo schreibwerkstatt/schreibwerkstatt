@@ -60,12 +60,12 @@
                   <span x-text="$app.t('profile.devices.lastUsed') + ': '"></span>
                   <span x-text="deviceTokenLastUsed(t)"></span>
                 </span>
-                <button type="button" class="device-tokens-action"
+                <button type="button" class="icon-btn icon-btn--ghost"
                         x-show="deviceTokenStatus(t) === 'active'" @click="deviceTokensRevoke(t.id)"
-                        x-text="$app.t('profile.devices.revokeButton')"></button>
-                <button type="button" class="device-tokens-action"
+                        :data-tip="$app.t('profile.devices.revokeButton')" :aria-label="$app.t('profile.devices.revokeButton')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#unlink"/></svg></button>
+                <button type="button" class="icon-btn icon-btn--ghost"
                         x-show="deviceTokenStatus(t) !== 'active'" @click="deviceTokensDelete(t.id)"
-                        x-text="$app.t('profile.devices.deleteButton')"></button>
+                        :data-tip="$app.t('profile.devices.deleteButton')" :aria-label="$app.t('profile.devices.deleteButton')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg></button>
               </div>
             </template>
           </div>

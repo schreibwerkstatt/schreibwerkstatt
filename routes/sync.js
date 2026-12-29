@@ -5,6 +5,7 @@ const { runWithContext, getContext } = require('../lib/log-context');
 const { aclParamGuard } = require('../lib/acl');
 const { toIntId, qMarks } = require('../lib/validate');
 const contentStore = require('../lib/content-store');
+const { loadMentionIndex, writeCatalogMentionsForPage } = require('../lib/catalog-mentions');
 const { writePageIndex, writeFigureMentionsForPageAllUsers, loadBookFiguresForMentions } = require('../lib/page-index');
 const { PAGE_BATCH, computeStats, upsertPageStats, styleIndexContext, pageTextForms, computePageStyle, reindexStaleStyle } = require('../lib/page-style-index');
 const { invalidateBookPageCache } = require('./jobs/chat');
@@ -291,6 +292,12 @@ async function syncBook(bookId, ctx, { day = null } = {}) {
     await pace();
     try { writeFigureMentionsForPageAllUsers(item.page_id, bookId, item.fullText, bookFigures); }
     catch (e) { logger.warn(`Figuren-Mentions für Seite ${item.page_id} fehlgeschlagen: ${e.message}`); }
+  }
+  const mentionIndex = loadMentionIndex(bookId);
+  for (const item of liveIndexItems) {
+    await pace();
+    try { await writeCatalogMentionsForPage(item.page_id, bookId, item.fullText, mentionIndex, pace); }
+    catch (e) { logger.warn(`Orts-/Song-Erwähnungen für Seite ${item.page_id} fehlgeschlagen: ${e.message}`); }
   }
 
   // Volltext-Index nachziehen (Buch-Meta, Kapitel, seit dem letzten Sync

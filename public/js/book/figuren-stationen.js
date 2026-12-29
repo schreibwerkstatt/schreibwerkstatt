@@ -10,6 +10,7 @@
 // Gerechnet wird ausschliesslich in book/figure-stationen.js — dieselbe Rechnung
 // wie im Buch-Chat-Werkzeug `get_figure_age`. Kein `get x()` (Spread-Getter-Falle).
 
+import { sameData } from '../utils/same-data.js';
 import { afterUnsaved } from '../unsaved.js';
 import { fetchJson, sendJson } from '../utils.js';
 import { tFetchError, jobErrorText, tLive } from '../i18n.js';
@@ -33,6 +34,7 @@ export const figurenStationenMethods = {
     try {
       const data = await fetchJson(`/figures/${encodeURIComponent(bookId)}/stationen`);
       if (!isSelectedBook(bookId)) return;
+      if (sameData(this.figurStationenData, data)) return;
       this.figurStationenData = data;
       this._memos = {};
     } catch (e) {
@@ -41,16 +43,19 @@ export const figurenStationenMethods = {
     }
   },
 
-  _resetFigurStationen() {
-    if (this._figurStationPollTimer) { clearInterval(this._figurStationPollTimer); this._figurStationPollTimer = null; }
+  _resetFigurStationen({ keepJob = false } = {}) {
+    if (!keepJob || !this.figurStationJobLoading) {
+      if (this._figurStationPollTimer) { clearInterval(this._figurStationPollTimer); this._figurStationPollTimer = null; }
+      this._figurStationJobId = null;
+      this.figurStationJobLoading = false;
+      this.figurStationJobProgress = 0;
+      this.figurStationJobStatus = '';
+    }
     this.figurStationenData = null;
     this.figurStationEdit = null;
     this.figurStationDraft = {};
     this.figurStationBusy = false;
     this.figurStationError = '';
-    this.figurStationJobLoading = false;
-    this.figurStationJobProgress = 0;
-    this.figurStationJobStatus = '';
   },
 
   // ── Lesen ─────────────────────────────────────────────────────────────────
@@ -244,6 +249,7 @@ export const figurenStationenMethods = {
         onNotFound: () => finish(tLive('figuren.stationen.jobError')),
       });
     } catch (e) {
+      if (!isSelectedBook(bookId)) return;
       this.figurStationJobLoading = false;
       this.figurStationJobStatus = tFetchError(e);
     }

@@ -1,10 +1,18 @@
-<!-- Plot-Werkstatt, Reiter «Prüfen»: Fortschritt + Ergebnis der KI-Konsistenz-Prüfung und
-     ihr Lauf-Verlauf. Nested-Partial von plot-checks.html; der Startknopf sitzt im Kartenkopf. -->
+<!-- Plot-Werkstatt, Reiter «Prüfen», «Plot prüfen»: Fortschritt, Ergebnis und Lauf-Verlauf
+     der KI-Konsistenz-Prüfung. Nested-Partial von plot-checks.html. -->
+<div class="plot-fold plot-konsistenz" x-data="collapsible(false)" x-modelable="open" x-model="checksOpen.konsistenz">
+<div x-data="{ checkId: 'konsistenz' }">
+  <!-- @include plot-check-head -->
+</div>
 <div x-job-progress="{ active: consistencyLoading, progress: consistencyProgress, status: consistencyStatus, cancel: () => cancelConsistency() }"></div>
+<div x-bind="panel" x-cloak>
+<div class="plot-check-body">
+<p class="card-hint" x-text="$app.t('plot.consistency.runTip')"></p>
 
-<div x-show="consistencyResult" class="plot-consistency-panel" x-cloak>
+<section x-show="consistencyResult" class="plot-check-section plot-consistency-panel" x-cloak>
   <div class="plot-consistency-head">
-    <span class="card-section-title" x-text="$app.t('plot.consistency.title')"></span>
+    <h4 class="card-section-title"
+        x-text="consistencyResult?.createdAt ? $app.t('plot.checks.konsistenz.ergebnis', { date: fmtRunDate(consistencyResult.createdAt) }) : ''"></h4>
     <button type="button" class="icon-btn icon-btn--ghost plot-icon-btn" @click="dismissConsistency()" :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')">
       <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
     </button>
@@ -18,51 +26,54 @@
          x-modelable="value" x-model="konfliktTypFilter"
          x-effect="consistencyResult; options = konfliktTypOptions()"></div>
   </div>
-  <div class="plot-konflikt-list">
+  <div class="plot-check-list">
     <template x-for="(k, idx) in (consistencyResult ? consistencyResult.konflikte : [])" :key="idx">
-      <div class="plot-konflikt internal-link" x-show="konfliktVisible(k)"
-           :class="{ 'plot-konflikt--open': selectedKonfliktIdx === idx }"
+      <div class="plot-check-row plot-konflikt internal-link" x-show="konfliktVisible(k)"
            :aria-expanded="selectedKonfliktIdx === idx"
            @click="selectedKonfliktIdx = selectedKonfliktIdx === idx ? null : idx">
         <div class="plot-konflikt-head">
           <span class="severity-tag" :class="befundSeverityClass(k.schwere)" x-text="$app.t('plot.severity.' + k.schwere)"></span>
-          <span class="tag plot-konflikt-typ" x-show="konfliktHasTyp(k)" x-text="konfliktHasTyp(k) ? konfliktTypLabel(k.typ) : ''"></span>
-          <span class="badge badge-warn" x-show="k.seit_letztem_lauf === 'neu'"
-                :data-tip="$app.t('plot.konflikt.neuTip')" x-text="$app.t('plot.konflikt.neu')"></span>
           <!-- Betroffener Beat: Klick scrollt ihn im Board ins Bild (beat_id, sonst
                Titel-Match — gotoKonfliktBeat). Übergreifende Befunde („—") haben kein Ziel. -->
           <template x-if="k.beat && k.beat !== '—'">
             <button type="button" class="entity-ref"
                     x-entity-ref="{ type: 'beat', id: k.beat_id, label: k.beat, onOpen: () => gotoKonfliktBeat(k) }"></button>
           </template>
-          <span class="plot-konflikt-beat" x-show="!k.beat || k.beat === '—'" x-text="k.beat"></span>
-          <span class="plot-konflikt-problem" x-text="k.problem"></span>
-          <!-- Textbeleg-Fundstelle (aus dem Verankerungs-Index, server-seitig am
-               Befund gematcht) → springt an die belegende Manuskript-Seite. -->
-          <template x-if="k.fundstelle && k.fundstelle.page_id">
-            <button type="button" class="entity-ref"
-                    x-entity-ref="{ type: 'seite', id: k.fundstelle.page_id, name: k.fundstelle.page_name }"></button>
-          </template>
-          <!-- Schwacher Beleg (nur thematisch ähnlich): Fundstelle als unsicher kennzeichnen. -->
-          <span class="badge badge-neutral" x-show="k.fundstelle && k.fundstelle.weak"
-                :data-tip="$app.t('plot.konflikt.fundstelleWeakTip')" x-text="$app.t('plot.konflikt.fundstelleWeak')"></span>
-          <!-- Ein-Klick-Aktion des Befunds (Status / verwerfen / Beziehung) über die
-               bestehenden Mutationspfade inkl. Undo. Verschwindet, sobald sie
-               erfüllt ist, der Beat fehlt oder seit dem Lauf geändert wurde;
-               danach „angewendet". -->
-          <button type="button" class="btn-compact plot-konflikt-action"
-                  x-show="konfliktActionPending(k, idx)" :disabled="busy"
-                  @click.stop="applyKonfliktAction(k, idx)"
-                  x-text="konfliktActionLabel(k)"></button>
-          <!-- Beat seit dem Lauf geändert: Aktion ausgeblendet, Hinweis statt Knopf. -->
-          <span class="badge badge-neutral" x-show="konfliktActionStale(k, idx)"
-                :data-tip="$app.t('plot.konflikt.beatChangedTip')" x-text="$app.t('plot.konflikt.beatChanged')"></span>
+          <span class="tag plot-konflikt-typ" x-show="konfliktHasTyp(k)" x-text="konfliktHasTyp(k) ? konfliktTypLabel(k.typ) : ''"></span>
+          <span class="badge badge-warn" x-show="k.seit_letztem_lauf === 'neu'"
+                :data-tip="$app.t('plot.konflikt.neuTip')" x-text="$app.t('plot.konflikt.neu')"></span>
           <span class="badge badge-ok" x-show="konfliktApplied(idx)" x-text="$app.t('plot.konflikt.applied')"></span>
-          <span class="history-chevron" :class="{ open: selectedKonfliktIdx === idx }" aria-hidden="true"></span>
+          <span class="history-chevron plot-konflikt-chevron" :class="{ open: selectedKonfliktIdx === idx }" aria-hidden="true"></span>
         </div>
-        <div x-show="selectedKonfliktIdx === idx && k.vorschlag" class="plot-konflikt-vorschlag" x-cloak>
-          <span class="entity-meta-label" x-text="$app.t('plot.consistency.suggestion')"></span>
-          <span x-text="k.vorschlag"></span>
+        <p class="plot-konflikt-problem" x-text="k.problem"></p>
+        <!-- Aufgeklappt: was dagegen hilft und wo es im Text steht. -->
+        <div x-show="selectedKonfliktIdx === idx" class="plot-konflikt-detail" x-cloak>
+          <p class="plot-konflikt-vorschlag" x-show="k.vorschlag">
+            <span class="entity-meta-label" x-text="$app.t('plot.consistency.suggestion')"></span>
+            <span x-text="k.vorschlag"></span>
+          </p>
+          <div class="plot-konflikt-foot">
+            <!-- Ein-Klick-Aktion des Befunds (Status / verwerfen / Beziehung) über die
+                 bestehenden Mutationspfade inkl. Undo. Verschwindet, sobald sie
+                 erfüllt ist, der Beat fehlt oder seit dem Lauf geändert wurde;
+                 danach „übernommen" im Kopf. -->
+            <button type="button" class="btn-compact plot-konflikt-action"
+                    x-show="konfliktActionPending(k, idx)" :disabled="busy"
+                    @click.stop="applyKonfliktAction(k, idx)"
+                    x-text="konfliktActionLabel(k)"></button>
+            <!-- Beat seit dem Lauf geändert: Aktion ausgeblendet, Hinweis statt Knopf. -->
+            <span class="badge badge-neutral" x-show="konfliktActionStale(k, idx)"
+                  :data-tip="$app.t('plot.konflikt.beatChangedTip')" x-text="$app.t('plot.konflikt.beatChanged')"></span>
+            <!-- Textbeleg-Fundstelle (aus dem Verankerungs-Index, server-seitig am
+                 Befund gematcht) → springt an die belegende Manuskript-Seite. -->
+            <template x-if="k.fundstelle && k.fundstelle.page_id">
+              <button type="button" class="entity-ref"
+                      x-entity-ref="{ type: 'seite', id: k.fundstelle.page_id, name: k.fundstelle.page_name }"></button>
+            </template>
+            <!-- Schwacher Beleg (nur thematisch ähnlich): Fundstelle als unsicher kennzeichnen. -->
+            <span class="badge badge-neutral" x-show="k.fundstelle && k.fundstelle.weak"
+                  :data-tip="$app.t('plot.konflikt.fundstelleWeakTip')" x-text="$app.t('plot.konflikt.fundstelleWeak')"></span>
+          </div>
         </div>
       </div>
     </template>
@@ -81,13 +92,16 @@
       </ul>
     </div>
   </div>
-</div>
+</section>
 
 <!-- Konsistenz-Prüfungs-Historie: persistierte Läufe pro Buch. Klick lädt das
-     Result oberhalb ins Consistency-Panel (selectedRunId). Wie Werkstatt-Run-Verlauf. -->
+     Result oberhalb ins Ergebnis (selectedRunId). Wie Werkstatt-Run-Verlauf. -->
 <div class="history-bar" x-show="consistencyRuns.length > 0" x-cloak x-data="{ runRow: plotConsistencyRunRow() }">
   <div class="history-heading" x-text="$app.t('plot.consistency.runs', { count: consistencyRuns.length })"></div>
   <template x-for="r in consistencyRuns" :key="r.id">
     <!-- @include run-history-row -->
   </template>
+</div>
+</div>
+</div>
 </div>

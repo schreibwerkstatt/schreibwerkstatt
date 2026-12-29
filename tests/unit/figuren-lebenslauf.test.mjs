@@ -193,12 +193,12 @@ test('Spaltenwahl zählt nur Figuren, die noch Kandidat sind', async () => {
     lebensereignisse: [evt('1990', `E${i}`)], ...extra,
   });
   const figuren = [mk(1, { stale: true }), mk(2), mk(3), mk(4), mk(5), mk(6), mk(7)];
-  globalThis.Alpine = { store: () => ({ figuren }) };
+  globalThis.Alpine = { store: () => ({ figuren, figurenFilters: { typ: '' } }) };
   const ctx = {
     ...figurenLebenslaufMethods,
     figurenLebenslaufIds: ['fig_1', 'fig_2', 'fig_3', 'fig_4', 'fig_5', 'fig_6'],
     figurenAlterData: null,
-    figurenLebenslaufFilters: { suche: '', typ: '' },
+    figurenLebenslaufFilters: { suche: '' },
     figurenLebenslaufStationen: () => null,
     _memo: (_k, _deps, fn) => fn(),
   };
@@ -210,4 +210,65 @@ test('Spaltenwahl zählt nur Figuren, die noch Kandidat sind', async () => {
   assert.equal(ctx.figurenLebenslaufAnzahl(), 6);
   assert.equal(ctx.figurenLebenslaufVoll(), true);
   delete globalThis.Alpine;
+});
+
+// ── Massgebliche Geburt, Reihenfolge, Auswahl ────────────────────────────────
+
+test('geburtenIndex: die Server-Geburt schlägt das alte Jahr des Alters-Index', async () => {
+  const { geburtenIndex } = await import('../../public/js/book/figuren-lebenslauf.js');
+  const map = geburtenIndex({
+    figuren: [{ fig_id: 'a', geburtsjahr: 1950 }, { fig_id: 'b', geburtsjahr: 1970 }],
+    geburten: { a: { y: 1960, quelle: 'steckbrief' }, c: { y: 1980, quelle: 'geburts_ereignis' } },
+  });
+  assert.equal(map.get('a').geburtsjahr, 1960);
+  assert.equal(map.get('b').geburtsjahr, 1970);
+  assert.equal(map.get('c').geburtsjahr, 1980, 'auch ohne Indexzeile');
+  assert.equal(geburtenIndex(null).size, 0);
+});
+
+test('Zelle: innerhalb eines Jahres nach Monat und Tag, Stationen eingereiht', () => {
+  const f = { id: 'fig_1', name: 'Anna', typ: 'hauptfigur', geburtsjahr: 1950, lebensereignisse: [
+    { ...evt('', 'November'), datum_year: 1972, datum_month: 11 },
+    { ...evt('', 'März spät'), datum_year: 1972, datum_month: 3, datum_day: 20 },
+    { ...evt('', 'März früh'), datum_year: 1972, datum_month: 3, datum_day: 2 },
+    { ...evt('', 'nur Jahr'), datum_year: 1972 },
+  ] };
+  const stationen = new Map([['fig_1', { berufe: [
+    { status: 'aktiv', taetigkeit: 'Koch', von_jahr: 1972, von_monat: 6, bis_jahr: 1972, bis_monat: 9, zitat: 'er kochte', page_id: 3 },
+  ], hobbys: [] }]]);
+  const { zeilen } = computeLebenslauf([f], null, ['fig_1'], stationen);
+  const zelle = zeilen[0].zellen[0];
+  assert.deepEqual(zelle.map(e => e.ereignis + (e.phase ? ':' + e.phase : '')),
+    ['nur Jahr', 'März früh', 'März spät', 'Koch:beginn', 'Koch:ende', 'November']);
+  assert.equal(zelle[3].zitat, 'er kochte', 'Beleg der Station reist für den Textsprung mit');
+});
+
+test('Kandidaten: gewählte Figuren bleiben trotz Suche und Typfilter sichtbar', () => {
+  const { liste } = computeLebenslaufKandidaten([DENNIS, SAMUEL], null, { suche: 'dennis', behalten: ['fig_30'] });
+  assert.deepEqual(liste.map(k => k.id).sort(), ['fig_30', 'fig_42']);
+});
+
+test('Marke vor der Geburt nennt den Abstand, kein negatives Alter; Station springt ans Zitat', async () => {
+  const { figurenLebenslaufMethods: m } = await import('../../public/js/book/figuren-lebenslauf.js');
+  const ctx = { _t: (k, p) => `${k}:${JSON.stringify(p)}` };
+  assert.equal(m.figurenLebenslaufMarke.call(ctx, { jahr: 1938, alter: -12 }).zeit,
+    'figuren.lebenslauf.markeVorGeburt:{"jahr":1938,"n":12}');
+  const calls = [];
+  const alt = globalThis.window;
+  globalThis.window = { __app: { gotoPageById: (...a) => calls.push(a) } };
+  try {
+    m.figurenLebenslaufGoto({ page_id: 3, zitat: 'er kochte' });
+    m.figurenLebenslaufGoto({ page_id: 4 });
+  } finally { globalThis.window = alt; }
+  assert.deepEqual(calls, [[3, { snippet: 'er kochte' }], [4, {}]]);
+});
+
+test('Verstorben: ein Ereignis nach dem Tod trägt kein Alter mehr', async () => {
+  const { figurenLebenslaufMethods: m } = await import('../../public/js/book/figuren-lebenslauf.js');
+  const f = { id: 'fig_1', name: 'Anna', typ: 'hauptfigur', geburtsjahr: 1950, tod: { y: 1990, m: null, d: null }, lebensereignisse: [
+    { ...evt('', 'Unfall'), datum_year: 1990 }, { ...evt('', 'Erbstreit'), datum_year: 1993 },
+  ] };
+  const evts = computeLebenslauf([f], null, ['fig_1']).zeilen.flatMap(z => z.zellen[0]);
+  assert.deepEqual(evts.map(e => [e.ereignis, e.tot]), [['Unfall', false], ['Erbstreit', true]]);
+  assert.equal(m.figurenLebenslaufMarke.call({ _t: () => 'x' }, evts[1]).zeit, '1993');
 });

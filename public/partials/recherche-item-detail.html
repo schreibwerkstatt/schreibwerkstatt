@@ -16,16 +16,12 @@
        Scrollen sichtbar. -->
   <div class="research-detail__links">
     <div class="research-detail__link-actions">
-      <button type="button" class="btn-compact research-link-add" @click="openLinkPicker(item, $el)">
-        <svg class="icon" aria-hidden="true"><use href="/icons.svg#link"/></svg>
-        <span x-text="$app.t('recherche.link.add')"></span>
-      </button>
-      <button type="button" class="btn-compact" @click="suggestLinks(item)" :disabled="busy || suggestBusy(item.id)">
-        <svg class="icon" aria-hidden="true"><use href="/icons.svg#zap"/></svg>
-        <span x-text="$app.t('recherche.suggest.btn')"></span>
-      </button>
-      <button type="button" class="btn-compact" x-show="canCrosscheck(item)" @click="runCrosscheck(item)" :disabled="crosscheckRunning"
-              :data-tip="$app.t('recherche.crosscheck.itemTip')" x-text="$app.t('recherche.crosscheck.itemBtn')"></button>
+      <button type="button" class="icon-btn icon-btn--ghost research-link-add" @click="openLinkPicker(item, $el)"
+              :data-tip="$app.t('recherche.link.add')" :aria-label="$app.t('recherche.link.add')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#link"/></svg></button>
+      <button type="button" class="icon-btn icon-btn--ghost" @click="suggestLinks(item)" :disabled="busy || suggestBusy(item.id)"
+              :data-tip="$app.t('recherche.suggest.btn')" :aria-label="$app.t('recherche.suggest.btn')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#zap"/></svg></button>
+      <button type="button" class="icon-btn icon-btn--ghost" x-show="canCrosscheck(item)" @click="runCrosscheck(item)" :disabled="crosscheckRunning"
+              :data-tip="$app.t('recherche.crosscheck.itemBtn')" :aria-label="$app.t('recherche.crosscheck.itemBtn')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#git-compare"/></svg></button>
     </div>
     <!-- @include recherche-item-relations -->
   </div>

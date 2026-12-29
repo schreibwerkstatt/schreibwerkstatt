@@ -75,7 +75,7 @@ export const ideenBoardAdd = {
     }
   },
 
-  // «+ Kapitel»: legt das Kapitel ueber den Weg der Sidebar an (tree/load.js#
+  // «Kapitel anlegen»: legt das Kapitel ueber den Weg der Sidebar an (tree/load.js#
   // createChapter — Buchende, bei Einabschnitts-Buechern samt erstem Abschnitt),
   // oeffnet den Abschnitt aber NICHT zum Schreiben: wer hier gliedert, will
   // weiter gliedern. Danach steht das Kapitel als (noch leere) Bahn im Raster,

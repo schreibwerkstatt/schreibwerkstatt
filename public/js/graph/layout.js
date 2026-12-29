@@ -4,6 +4,7 @@
 
 import { FIGUR_TYPEN } from '../book/figur-typen.js';
 import { compareText } from '../i18n.js';
+import { CONTROLS_STRIP } from '../graph-kit/viewport.js';
 
 // Tier-Achse (Y). Reihenfolge ist die Anzeigereihenfolge von oben nach unten;
 // alles ausserhalb landet in 'andere'. Dieselbe Reihenfolge ordnet die
@@ -120,10 +121,15 @@ export function computeSwimlaneLayout(figuren, chapterOrder, containerW) {
   return { COL_W, info, tiersUsed, layoutPerTier, tierY, nodePositions, lastTierY };
 }
 
-// Border-Stärke als Wichtigkeits-Signal (Summe der Auftritts-Häufigkeiten).
-export function importanceBorderWidth(importance) {
-  return Math.min(4, 1 + Math.round(Math.log2(Math.max(1, importance))));
-}
+// Anteil am Stärksten des Buchs, mit Wurzel gedämpft: Szenenzahlen reichen von 1
+// bis weit über 40, eine feste Skala wäre für alle wichtigen Figuren gesättigt.
+const shareOfMax = (n, max) => (n > 0 && max > 0 ? Math.sqrt(Math.min(1, n / max)) : 0);
+
+// Border-Stärke (1–4) als Wichtigkeits-Signal. `max` = wichtigste Figur des Buchs.
+export const importanceBorderWidth = (importance, max) => 1 + 3 * shareOfMax(importance, max);
+
+// Deckkraft eines Segments der Presence-Bar. `max` = stärkstes Kapitel des Buchs.
+export const presenceAlpha = (n, max) => 0.3 + 0.7 * shareOfMax(n, max);
 
 // Kapitel-Kopfzeile: gezeichnet in Bildschirm-Koordinaten am oberen Rand
 // (HEADER_TOP + eine Zeile), darum auch dort getroffen — nicht in Netz-Koordinaten,
@@ -131,16 +137,22 @@ export function importanceBorderWidth(importance) {
 // `step`: bei dichten Spalten steht nur über jeder n-ten (und der letzten) ein
 // Label — getroffen wird auch nur dort, sonst wählte ein Klick ein Kapitel,
 // dessen Namen niemand sah.
-export const HEADER_TOP = 8;
+// HEADER_TOP liegt unter dem Streifen der Graph-Steuerung (`.graph-controls`):
+// darüber verdeckten die Knöpfe das Label der linken Spalte.
+export const HEADER_TOP = CONTROLS_STRIP;
+export const headerBottom = (headerFontPx) => HEADER_TOP + headerFontPx * 1.4;
 export function headerHitColumn(domY, canvasX, colW, chapterCount, headerFontPx, step = 1) {
-  if (!chapterCount || domY < 0 || domY > HEADER_TOP + headerFontPx * 1.4) return -1;
+  if (!chapterCount || domY < HEADER_TOP - 4 || domY > headerBottom(headerFontPx)) return -1;
   const idx = Math.round(canvasX / colW);
   if (idx < 0 || idx >= chapterCount) return -1;
   return isHeaderLabeled(idx, chapterCount, step) ? idx : -1;
 }
 
 // Trägt Spalte `i` ein Kopfzeilen-Label? Gleiche Regel fürs Zeichnen und den Klick.
-export const isHeaderLabeled = (i, chapterCount, step) => i % step === 0 || i === chapterCount - 1;
+// Die letzte Spalte immer; davor fällt ein Label weg, das ihr näher als `step`
+// käme — jedes Label hat so mindestens `step` Spaltenbreiten Platz.
+export const isHeaderLabeled = (i, chapterCount, step) =>
+  i === chapterCount - 1 || (i % step === 0 && chapterCount - 1 - i >= step);
 
 // Jede wievielte Spalte beschriftet wird: mindestens 70 px je Label.
 export const headerStep = (pxPerCol) => Math.max(1, Math.ceil(70 / Math.max(1, pxPerCol)));

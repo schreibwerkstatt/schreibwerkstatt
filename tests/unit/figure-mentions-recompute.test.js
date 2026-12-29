@@ -15,7 +15,6 @@ delete process.env.ADMIN_EMAIL;
 
 require('../../db/migrations');
 const { db } = require('../../db/connection');
-const { recomputeBookFigureMentions } = require('../../lib/page-index');
 const { refreshFigureMentions } = require('../../lib/figure-mentions');
 
 const A = 'autor-a@x.ch';
@@ -46,13 +45,13 @@ function seedMention(pageId, figureId, count) {
   db.prepare('INSERT INTO page_figure_mentions (page_id, figure_id, count, first_offset) VALUES (?, ?, ?, 0)').run(pageId, figureId, count);
 }
 
-test('Neuberechnung für User A lässt die Erwähnungen von User B stehen', () => {
+test('Neuberechnung für User A lässt die Erwähnungen von User B stehen', async () => {
   const b = newBook();
   const page = addPage(b, 'Anna kam. Anna ging.');
   const annaA = addFigur(b, 'fig_1', 'Anna', A);
   const annaB = addFigur(b, 'fig_1', 'Anna', B);
   seedMention(page, annaB, 2);
-  recomputeBookFigureMentions(b, A);
+  await refreshFigureMentions(b, A);
   assert.equal(mentionsOf(annaA), 2);
   assert.equal(mentionsOf(annaB), 2, 'Katalog des anderen Users unberührt');
 });

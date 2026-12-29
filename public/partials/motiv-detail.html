@@ -7,144 +7,109 @@
 <template x-if="selectedMotif() && motivView === detailHost">
   <div class="motiv-editor" x-unsaved="{ dirty: () => motifDirty(), save: () => saveMotifEdit(), cancel: () => cancelMotifEdit(), busy: () => busy }"
        @keydown="$editKeys($event, { save: () => saveMotifEdit(), cancel: () => escMotifEdit() })">
-    <div class="motiv-editor-head">
-      <div class="motiv-editor-titlerow">
-        <!-- Rückweg: im Panel zur Gliederung, in der Gliederung Zeile zuklappen —
-             beides selectMotif(null), das ausstehende Edits zuerst speichert. -->
-        <button type="button" class="icon-btn icon-btn--ghost" @click="selectMotif(null)" :disabled="busy"
-                :data-tip="$app.t(detailHost === 'outline' ? 'motiv.outline.collapse' : 'motiv.motif.backToList')"
-                :aria-label="$app.t(detailHost === 'outline' ? 'motiv.outline.collapse' : 'motiv.motif.backToList')">
-          <svg class="icon" aria-hidden="true"><use :href="detailHost === 'outline' ? '/icons.svg#chevron-up' : '/icons.svg#arrow-left'"/></svg>
-        </button>
-        <input type="text" class="motiv-name-input" x-model="editName" data-spellcheck="spelling"
-               :aria-label="$app.t('motiv.motif.name')"
-               @keydown.enter="$enter($event, () => saveMotifEdit())">
-        <button type="button" class="icon-btn icon-btn--ghost" @click="deleteMotif(selectedMotif())"
-                :data-tip="$app.t('motiv.motif.delete')" :aria-label="$app.t('motiv.motif.delete')">
-          <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
-        </button>
+    <!-- Kopf nur im Seitenpanel. In der Gliederung nennt die Tabellenzeile darüber das
+         Motiv und klappt es zu; Name = erstes Feld in «Details», Aktionen = Reiterzeile. -->
+    <template x-if="detailHost === 'graph'">
+      <div class="motiv-editor-head">
+        <div class="motiv-editor-titlerow">
+          <!-- Rückweg zum Baum: selectMotif(null) speichert ausstehende Edits zuerst. -->
+          <button type="button" class="icon-btn icon-btn--ghost" @click="selectMotif(null)" :disabled="busy"
+                  :data-tip="$app.t('motiv.motif.backToList')"
+                  :aria-label="$app.t('motiv.motif.backToList')">
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-left"/></svg>
+          </button>
+          <input type="text" class="motiv-name-input" x-model="editName" data-spellcheck="spelling"
+                 :aria-label="$app.t('motiv.motif.name')"
+                 @keydown.enter="$enter($event, () => saveMotifEdit())">
+          <button type="button" class="icon-btn icon-btn--ghost" @click="deleteMotif(selectedMotif())"
+                  :data-tip="$app.t('motiv.motif.delete')" :aria-label="$app.t('motiv.motif.delete')">
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
+          </button>
+        </div>
+        <div class="motiv-editor-actions" x-show="motifDirty()" x-cloak>
+          <!-- @include motiv-edit-actions -->
+        </div>
       </div>
-      <div class="motiv-editor-actions" x-show="motifDirty()" x-cloak>
-        <button type="button" data-hotkey="save" class="icon-btn icon-btn--ghost icon-btn--success"
-                @click="saveMotifEdit()" :disabled="busy || !editName.trim()"
-                :data-tip="$app.t('common.save')" :aria-label="$app.t('common.save')">
-          <svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
-        </button>
-        <button type="button" class="icon-btn icon-btn--ghost"
-                @click="cancelMotifEdit()" :disabled="busy"
-                :data-tip="$app.t('common.cancel')" :aria-label="$app.t('common.cancel')">
-          <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
-        </button>
-      </div>
-    </div>
+    </template>
 
     <div x-data="tabs(motivDetailTabs())" x-modelable="value" x-model="motivDetailTab">
-      <div class="tabs tabs--scrollable motiv-detail-tabs" x-bind="tablist" :aria-label="$app.t('motiv.detail.tabs')">
-        <template x-for="tab in tabs" :key="tab">
-          <button class="tabs-btn" x-bind="tabBtn(tab)">
-            <span x-text="$app.t('motiv.detail.tab.' + tab)"></span>
-            <span class="count-badge tabs-btn-count" x-show="motivDetailTabCount(tab) != null" x-text="motivDetailTabCount(tab)"></span>
-          </button>
+      <div class="motiv-detail-bar">
+        <div class="tabs tabs--scrollable motiv-detail-tabs" x-bind="tablist" :aria-label="$app.t('motiv.detail.tabs')">
+          <template x-for="tab in tabs" :key="tab">
+            <button class="tabs-btn" x-bind="tabBtn(tab)">
+              <span x-text="$app.t('motiv.detail.tab.' + tab)"></span>
+              <span class="count-badge tabs-btn-count" x-show="motivDetailTabCount(tab) != null" x-text="motivDetailTabCount(tab)"></span>
+            </button>
+          </template>
+        </div>
+        <template x-if="detailHost === 'outline'">
+          <div class="motiv-detail-tools">
+            <span class="motiv-detail-tool" x-show="motivDetailTab === 'occ'"><!-- @include motiv-occ-rescan --></span>
+            <span class="motiv-detail-tool" x-show="motifDirty()" x-cloak><!-- @include motiv-edit-actions --></span>
+            <button type="button" class="icon-btn icon-btn--ghost" @click="deleteMotif(selectedMotif())"
+                    :data-tip="$app.t('motiv.motif.delete')" :aria-label="$app.t('motiv.motif.delete')">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
+            </button>
+          </div>
         </template>
       </div>
 
-      <!-- Details: Thema, Beschreibung, Trigger-Begriffe, Ideen an diesem Motiv -->
-      <div class="motiv-detail-panel" x-bind="panel('details')" x-id="['fld', 'fld2', 'fld3']">
-        <label class="motiv-field-label" :id="$id('fld')" x-text="$app.t('motiv.motif.theme')"></label>
-        <div x-data="combobox($app.t('motiv.motif.themeOptional'), $app.t('motiv.noTheme'))"
-             :aria-labelledby="$id('fld')"
-             x-modelable="value" x-model="editThemeId" x-effect="options = themeOptions()"></div>
-
-        <label class="motiv-field-label" :for="$id('fld2')" x-text="$app.t('motiv.motif.beschreibung')"></label>
-        <textarea class="motiv-textarea" rows="3" data-spellcheck="spelling" :id="$id('fld2')"
-                  :placeholder="$app.t('motiv.motif.beschreibungHint')"
-                  x-model="editBeschreibung"></textarea>
-
-        <!-- Trigger als Chips: Enter oder Komma übernimmt, × entfernt. Ein getippter,
-             nicht übernommener Begriff zählt beim Speichern mit. -->
-        <label class="motiv-field-label" :for="$id('fld3')" x-text="$app.t('motiv.motif.triggers')"></label>
-        <div class="chip-row" x-show="editTriggerTerms.length">
-          <template x-for="(term, i) in editTriggerTerms" :key="term">
-            <span class="chip">
-              <span class="chip-text truncate" x-text="term"></span>
-              <button type="button" class="chip-remove" @click="removeTriggerTerm(i)"
-                      :data-tip="$app.t('common.remove')" :aria-label="$app.t('motiv.motif.triggerRemove', { term })">
-                <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
-              </button>
-            </span>
-          </template>
+      <!-- Details: Name (nur Gliederung), Thema, Beschreibung, Trigger-Begriffe, Ideen an diesem Motiv -->
+      <div class="motiv-detail-panel motiv-detail-fields" x-bind="panel('details')" x-id="['fld', 'fld2', 'fld3', 'fld4']">
+        <template x-if="detailHost === 'outline'">
+          <div class="motiv-field">
+            <label class="motiv-field-label" :for="$id('fld4')" x-text="$app.t('motiv.motif.name')"></label>
+            <input type="text" class="motiv-inline-input motiv-name-input" x-model="editName" data-spellcheck="spelling" :id="$id('fld4')"
+                   @keydown.enter="$enter($event, () => saveMotifEdit())">
+          </div>
+        </template>
+        <div class="motiv-field">
+          <label class="motiv-field-label" :id="$id('fld')" x-text="$app.t('motiv.motif.theme')"></label>
+          <div x-data="combobox($app.t('motiv.motif.themeOptional'), $app.t('motiv.noTheme'))"
+               :aria-labelledby="$id('fld')"
+               x-modelable="value" x-model="editThemeId" x-effect="options = themeOptions()"></div>
         </div>
-        <input type="text" class="motiv-inline-input motiv-trigger-input" x-model="newTriggerTerm"
-               :id="$id('fld3')"
-               :placeholder="$app.t('motiv.motif.triggersHint')"
-               @input="onTriggerInput()"
-               @keydown.enter="$enter($event, () => newTriggerTerm.trim() ? addTriggerTerm() : saveMotifEdit())">
+
+        <div class="motiv-field">
+          <label class="motiv-field-label" :for="$id('fld2')" x-text="$app.t('motiv.motif.beschreibung')"></label>
+          <textarea class="motiv-textarea" rows="3" data-spellcheck="spelling" :id="$id('fld2')"
+                    :placeholder="$app.t('motiv.motif.beschreibungHint')"
+                    x-model="editBeschreibung"></textarea>
+        </div>
+
+        <div class="motiv-field">
+          <!-- Trigger als Chips: Enter oder Komma übernimmt, × entfernt. Ein getippter,
+               nicht übernommener Begriff zählt beim Speichern mit. -->
+          <label class="motiv-field-label" :for="$id('fld3')" x-text="$app.t('motiv.motif.triggers')"></label>
+          <div class="chip-row" x-show="editTriggerTerms.length">
+            <template x-for="(term, i) in editTriggerTerms" :key="term">
+              <span class="chip">
+                <span class="chip-text truncate" x-text="term"></span>
+                <button type="button" class="chip-remove" @click="removeTriggerTerm(i)"
+                        :data-tip="$app.t('common.remove')" :aria-label="$app.t('motiv.motif.triggerRemove', { term })">
+                  <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
+                </button>
+              </span>
+            </template>
+          </div>
+          <input type="text" class="motiv-inline-input motiv-trigger-input" x-model="newTriggerTerm"
+                 :id="$id('fld3')"
+                 :placeholder="$app.t('motiv.motif.triggersHint')"
+                 @input="onTriggerInput()"
+                 @keydown.enter="$enter($event, () => newTriggerTerm.trim() ? addTriggerTerm() : saveMotifEdit())">
+        </div>
 
         <!-- Ideen-Plaketten: eigene Pendenzen, die an diesem Motiv hängen.
              Read-only — gesetzt wird die Kante auf der Ideen-Seite. -->
-        <div x-data="{ ideaOwnerId: null }" x-effect="ideaOwnerId = selectedMotifId"><!-- @include ideen-backlinks --></div>
+        <div class="motiv-field--full" x-data="{ ideaOwnerId: null }" x-effect="ideaOwnerId = selectedMotifId"><!-- @include ideen-backlinks --></div>
       </div>
 
-      <!-- Fundstellen (Ist): nach Kapitel gruppiert, filterbar nach Quelle,
-           Einzel-Scan dieses Motivs. -->
-      <div class="motiv-detail-panel" x-bind="panel('occ')">
-        <div class="motiv-occ-toolbar">
-          <div class="tabs motiv-occ-filter" :aria-label="$app.t('motiv.occ.filterLabel')"
-               x-tab-row.filter="{ value: occSourceFilter, set: v => occSourceFilter = v }">
-            <template x-for="o in [{ value: '', label: $app.t('motiv.occ.filterAll') }, ...occSourceOptions()]" :key="o.value">
-              <button type="button" class="tabs-btn" :data-tab="o.value" x-text="o.label"></button>
-            </template>
-          </div>
-          <button type="button" class="btn-compact" @click="scanMotif(selectedMotifId)"
-                  :disabled="scanning || motifDirty()"
-                  :data-tip="motifDirty() ? $app.t('motiv.occ.rescanSaveFirst') : $app.t('motiv.occ.rescanTip')">
-            <span x-show="scanning" class="spinner"></span>
-            <span x-text="$app.t('motiv.occ.rescan')"></span>
-          </button>
-        </div>
-        <div class="motiv-hint motiv-hint--action" x-show="triggerRescanMotifId === selectedMotifId && !scanning" x-cloak>
-          <span class="motiv-hint-text" x-text="$app.t('motiv.occ.triggersChanged')"></span>
-        </div>
-        <p class="muted-msg muted-msg--sm" x-show="!occLoading && !occVisibleCount()" x-text="$app.t('motiv.occ.empty')"></p>
-        <p class="muted-msg muted-msg--sm" x-show="occVisibleCount() && !occGroups().length" x-text="$app.t('motiv.occ.filterEmpty')"></p>
-        <template x-for="g in occGroups()" :key="g.key">
-          <div class="motiv-occ-group">
-            <p class="card-section-title card-section-title--inline motiv-occ-group-head">
-              <span x-text="occGroupLabel(g)"></span>
-              <span class="badge" x-text="g.items.length"></span>
-            </p>
-            <div class="motiv-occ-list">
-              <template x-for="o in g.items" :key="o.id">
-                <!-- @include motiv-occ-row -->
-              </template>
-            </div>
-          </div>
-        </template>
-        <!-- Vom Lernmodell ausgeblendet: zählen nirgends als Beleg, lassen sich hier
-             aber mit 👍 korrigieren (docs/semantic-learning.md). -->
-        <template x-if="occHiddenList().length">
-          <div x-data="collapsible()" class="motiv-occ-hidden"
-               @semantic-feedback-changed="onHiddenOccFeedback($event.detail)">
-            <button type="button" class="collapsible-toggle" x-bind="trigger"
-                    :data-tip="$app.t('semanticFeedback.hiddenTip')">
-              <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
-              <span x-text="$app.tn('semanticFeedback.hidden', occHiddenList().length)"></span>
-            </button>
-            <div x-bind="panel">
-              <div class="motiv-occ-list">
-                <template x-for="o in occHiddenList()" :key="o.id">
-                  <!-- @include motiv-occ-row -->
-                </template>
-              </div>
-            </div>
-          </div>
-        </template>
-      </div>
+      <!-- @include motiv-detail-occ -->
 
       <!-- Soll-Verknüpfungen. Puffer (editXxx), gespeichert mit dem einen Motiv-Save.
            Solange etwas ungespeichert ist, sind die Referenzen nicht klickbar: der
            Sprung in eine andere Karte verwürfe den Puffer. -->
-      <div class="motiv-detail-panel" x-bind="panel('links')">
+      <div class="motiv-detail-panel motiv-detail-fields" x-bind="panel('links')">
         <div class="motiv-link-group">
           <span class="motiv-field-label" x-text="$app.t('motiv.link.figures')"></span>
           <div class="entity-refs">

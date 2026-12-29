@@ -167,6 +167,16 @@ export const crudMethods = {
   },
 
   // ── Motive ─────────────────────────────────────────────────────────────
+  // Namensfeld nach dem Anlegen. In der Gliederung steht es im Reiter «Details»;
+  // hinter einem anderen Reiter nähme es keinen Fokus an.
+  _focusMotifName({ select = false } = {}) {
+    if (this.motivView === 'outline') this.motivDetailTab = 'details';
+    this.$nextTick(() => {
+      const el = this.$root?.querySelector('.motiv-name-input');
+      el?.focus();
+      if (select) el?.select();
+    });
+  },
   async addMotif() {
     const name = (this.newMotifName || '').trim();
     if (!name || this.busy) return;
@@ -179,7 +189,7 @@ export const crudMethods = {
       this.newMotifName = '';
       await this.loadBoard();
       await this.selectMotif(m.id);
-      this.$nextTick(() => this.$root?.querySelector('.motiv-name-input')?.focus());
+      this._focusMotifName();
     } catch (e) { this.errorMessage = window.__app.t('motiv.error.save'); }
     finally { this.busy = false; }
   },
@@ -216,7 +226,7 @@ export const crudMethods = {
       this._pushUndo({ kind: 'create-motif', id: m?.id });
       await this.loadBoard();
       await this.selectMotif(m.id);
-      this.$nextTick(() => { const el = this.$root?.querySelector('.motiv-name-input'); if (el) { el.focus(); el.select(); } });
+      this._focusMotifName({ select: true });
     } catch (e) { this.errorMessage = window.__app.t('motiv.error.save'); }
     finally { this.busy = false; }
   },

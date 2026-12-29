@@ -71,7 +71,7 @@ test('figuren-relcheck: zwei Väter → Hinweis, Liste, markierte Kante; nach Ko
   const item = relcheck.locator('.relcheck-item', { hasText: 'Mehr als ein Vater oder eine Mutter' })
     .filter({ has: page.locator('.entity-ref', { hasText: BRUDER }) });
   await expect(item).toBeVisible();
-  await expect(item.locator('.entity-ref', { hasText: KIND })).toBeVisible();
+  await expect(item.locator('.entity-ref', { hasText: KIND }).first()).toBeVisible();
 
   // Figuren-Detail: die Kante zum Bruder trägt die Regel als Badge.
   const list = card.locator('.figur-list-section');
@@ -126,4 +126,36 @@ test('figuren-relcheck: verrutschte Kante umhängen, gemeldete Kante entfernen (
   await page.locator('#app-confirm-dialog .confirm-dialog-btn--danger').click();
   await expect(edgeTo(BRUDER)).toHaveCount(0);
   await expect(edgeTo(VATER)).toHaveCount(1);
+});
+
+test('figuren-relcheck: Liste gruppiert, Knöpfe an der Beziehung, Fehlalarm und zurück', async ({ page }) => {
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  const before = await page.evaluate(async (id) => (await (await fetch(`/figures/${id}`)).json())?.figuren || [], bookId);
+  restore = { bookId, before };
+  await putFiguren(page, bookId, [...before, ...seeded(true)]);
+  await page.evaluate(() => window.__app.toggleFiguresCard());
+  const relcheck = page.locator(`${CARD} .figuren-relcheck`);
+  await relcheck.locator('.collapsible-toggle').first().click();
+  await expect(relcheck.locator('.relcheck-group-title').first()).toContainText('Hauptfiguren');
+
+  const open = relcheck.locator('.figuren-relcheck-body > div > .relcheck');
+  const item = open.locator('.relcheck-item', { hasText: 'Mehr als ein Vater oder eine Mutter' })
+    .filter({ has: page.locator('.entity-ref', { hasText: BRUDER }) });
+  // Beleg steht links unter seiner Regel, nicht am rechten Rand.
+  const [box, ev] = [await item.boundingBox(), await item.locator('.relcheck-evidence').boundingBox()];
+  expect(ev.x - box.x).toBeLessThan(40);
+
+  await item.locator('.relcheck-dismiss').click();
+  await expect(item).toHaveCount(0);
+  const dis = relcheck.locator('.figuren-relcheck-dismissed');
+  await dis.locator('.collapsible-toggle').click();
+  await dis.locator('.relcheck-item', { hasText: 'Mehr als ein Vater oder eine Mutter' }).locator('.relcheck-dismiss').click();
+  await expect(item).toBeVisible();
+
+  // Entfernen direkt in der Liste.
+  await item.locator('.relcheck-edge').filter({ has: page.locator('.entity-ref', { hasText: BRUDER }) })
+    .locator('.relcheck-actions button', { hasText: 'Entfernen' }).click();
+  await page.locator('#app-confirm-dialog .confirm-dialog-btn--danger').click();
+  await expect(item).toHaveCount(0);
 });

@@ -373,8 +373,10 @@ export function schoolStageAt({ geburt, system, figur = null, jahr, monat = null
  *   unsicher?, einschulung_alternative? } — null ohne System, Weg oder Geburt (und
  *   ohne Einschulungs-Override). `unsicher`: Geburtstag relativ zum Stichtag unbekannt,
  *   jede Grenze kann ein Jahr spaeter (bzw. frueher) liegen.
+ *   `todesjahr`: die Schulzeit endet dort (abschluss null); starb die Figur vor der
+ *   Einschulung, null.
  */
-export function schulZeiten({ geburt, system, figur = null }) {
+export function schulZeiten({ geburt, system, figur = null, todesjahr = null }) {
   const s = system?.stufen ? system : resolveSchulsystem(system);
   if (!s) return null;
   const weg = figurWeg(s, figur);
@@ -395,6 +397,11 @@ export function schulZeiten({ geburt, system, figur = null }) {
   if (kandidaten.length > 1 && kandidaten[1] !== e) {
     out.unsicher = true;
     out.einschulung_alternative = kandidaten[1];
+  }
+  if (Number.isInteger(todesjahr) && todesjahr < out.abschluss) {
+    out.stufen = stufen.filter(st => st.von < todesjahr).map(st => ({ ...st, bis: Math.min(st.bis, todesjahr) }));
+    if (!out.stufen.length) return null;
+    out.abschluss = null;
   }
   return out;
 }

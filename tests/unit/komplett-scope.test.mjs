@@ -119,3 +119,22 @@ test('Phasen: der Komplett-Job meldet Phasengrenzen nur über PHASE_END', () => 
     }
   }
 });
+
+test('Delta-Lauf: Prüfungen, Phasen und Schwelle auf beiden Seiten gleich, Fehlendes ist aus', () => {
+  assert.deepEqual(browser.KATALOG_JOB_TYPES, server.KATALOG_JOB_TYPES);
+  assert.deepEqual(browser.DELTA_STEPS, server.DELTA_STEPS);
+  assert.deepEqual(browser.KOMPLETT_DELTA_PHASES, server.KOMPLETT_DELTA_PHASES);
+  assert.equal(browser.DELTA_FULL_RUN_RATIO, server.DELTA_FULL_RUN_RATIO);
+  for (const raw of [null, {}, { kontinuitaet: true, coverage: true, orte: true }, { kontinuitaet: 1 }]) {
+    assert.deepEqual(browser.normalizeDeltaScope(raw), server.normalizeDeltaScope(raw));
+  }
+  assert.ok(Object.values(server.normalizeDeltaScope(null)).every(v => v === false));
+  assert.deepEqual(Object.entries(server.normalizeDeltaScope({ kontinuitaet: true, coverage: true })).filter(([, v]) => v), [['kontinuitaet', true]]);
+  // P6 ist in beiden Läufen dieselbe Funktion und meldet feste Werte.
+  assert.equal(server.KOMPLETT_DELTA_PHASES.at(-1).end, server.PHASE_END.timeline);
+  assert.equal(server.KOMPLETT_DELTA_PHASES.at(-2).end, server.PHASE_END.szenenEvents);
+  for (const loc of ['de', 'en']) {
+    const i18n = readJson(`public/js/i18n/${loc}.json`);
+    for (const ph of server.KOMPLETT_DELTA_PHASES) assert.ok(i18n[`phase.${ph.key}`], `${loc}: phase.${ph.key}`);
+  }
+});

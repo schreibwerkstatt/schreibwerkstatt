@@ -115,7 +115,8 @@ export const BZ_SOZIO_CAT = {
 export const DIRECTED_TYPES = ['elternteil', 'kind', 'mentor', 'schuetzling', 'patronage', 'vorgesetzter', 'untergebener'];
 
 // ── Reiter der Figuren-Karte: welche zeichnen ein Netz? ──────────────────────
-// `figurenGraphModus` steuert sechs Reiter, aber nur drei davon rendern ein
+// `figurenGraphModus` kennt sieben Ansichten, aber nur drei davon (sie teilen sich
+// den Haupt-Reiter «Beziehungen», core.js#figurenHauptReiter) rendern ein
 // vis-network; die uebrigen (praesenz/alter/lebenslauf) sind reine DOM-Ansichten
 // in eigenen Partials. SSoT, weil die Liste doppelt gefuehrt wurde (Render-
 // Dispatcher UND x-show im Partial) und ein spaeter dazugekommener Reiter nur in

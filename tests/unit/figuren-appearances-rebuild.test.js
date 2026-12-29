@@ -169,3 +169,34 @@ test('getChapterFigures liefert dieselbe Identitaet wie der Figuren-Katalog', ()
     assert.ok(katalogIds.has(f.id), `Fallback-Figur ${f.name} (${f.id}) auf derselben Achse`);
   }
 });
+
+// Die KI-Häufigkeit fällt ohne Angabe auf 1 und unterzählt Hauptfiguren (Prod: 1 bei
+// 35 Szenen). Gelesen wird darum die Szenenzahl, der Index selbst bleibt unverändert.
+test('Lesen: Szenen des Kapitels schlagen die KI-Häufigkeit, ohne Szene bleibt sie', () => {
+  const { listFigureAppearancesWithChapters } = require('../../db/book-chat/figures');
+  const figId = _figId('fig_1');
+  rebuildFigureAppearances(BOOK, USER, [
+    { id: 'fig_1', name: 'Pamela', kapitel: [{ name: 'K1', haeufigkeit: 5 }, { name: 'K2' }] },
+  ], idMaps);
+  for (const [titel, stale] of [['S2', 0], ['S3', 0], ['S alt', 1]]) {
+    const sid = db.prepare('INSERT INTO figure_scenes (book_id, user_email, titel, chapter_id, stale, updated_at) VALUES (?, ?, ?, 2, ?, ?)')
+      .run(BOOK, USER, titel, stale, now).lastInsertRowid;
+    db.prepare('INSERT INTO scene_figures (scene_id, figure_id) VALUES (?, ?)').run(Number(sid), figId);
+  }
+  assert.equal(_apps(figId)[2], 1, 'Vorbedingung: im Index steht die KI-Angabe');
+  const byChap = rows => Object.fromEntries(rows.map(k => [k.chapter_id, k.haeufigkeit]));
+  const pamela = listFigurenWithDetails(BOOK, USER).figuren.find(f => f.id === 'fig_1');
+  assert.deepEqual(byChap(pamela.kapitel), { 1: 5, 2: 3, 3: 1 });
+  assert.deepEqual(byChap(listFigureAppearancesWithChapters(figId)), { 1: 5, 2: 3, 3: 1 });
+});
+
+// Reihenfolge der Kapitel-Figuren (Lektorat-Prompt, Kapitelbewertung, Kontextleiste):
+// wer im Kapitel mehr Szenen hat, steht vorn, auch wenn die KI-Angabe kleiner ist.
+test('getChapterFigures sortiert nach Szenen des Kapitels, nicht nach KI-Häufigkeit', () => {
+  db.prepare('INSERT INTO figures (book_id, fig_id, name, user_email, updated_at) VALUES (?, ?, ?, ?, ?)')
+    .run(BOOK, 'fig_3', 'Randfigur', USER, now);
+  db.prepare('INSERT INTO figure_appearances (figure_id, chapter_id, haeufigkeit) VALUES (?, 2, 2)')
+    .run(_figId('fig_3'));
+  assert.equal(_apps(_figId('fig_1'))[2], 1, 'Vorbedingung: Pamela hat die kleinere KI-Angabe');
+  assert.deepEqual(getChapterFigures(BOOK, 2, USER).map(f => f.id), ['fig_1', 'fig_3']);
+});

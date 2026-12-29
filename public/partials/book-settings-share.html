@@ -43,9 +43,9 @@
                             @click="transferOwnership(entry.user_email)"
                             :data-tip="$app.t('book.share.transferTooltip')"
                             x-text="$app.t('book.share.transferBtn')"></button>
-                    <button type="button" class="btn-compact book-share-btn-revoke"
+                    <button type="button" class="icon-btn icon-btn--ghost"
                             @click="revokeBookAccess(entry.user_email)"
-                            x-text="$app.t('book.share.revokeBtn')"></button>
+                            :data-tip="$app.t('book.share.revokeBtn')" :aria-label="$app.t('book.share.revokeBtn')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
                   </div>
                 </template>
               </div>

@@ -16,6 +16,7 @@ import {
   buildSystemKomplettOrteSzenen,
   buildSystemKomplettFakten,
   buildSystemKomplettEvents,
+  buildSystemKomplettDelta,
 } from './komplett.js';
 
 // Versionsmarker für persistente Caches (z.B. chapter_extract_cache, Phase-1
@@ -99,6 +100,13 @@ function _toCacheBlocks(stableSysString, bookContextStr) {
     { text: stableSysString, ttl: '1h' },
     { text: bookContextStr },
   ];
+}
+
+// Schema zu gross für Structured Outputs (Claude: «compiled grammar is too large»): der
+// Marker hält es aus dem Request, die Form trägt der Systemtext (lib/ai/claude.js).
+function _schemaInPrompt(blocks) {
+  const [first, ...rest] = Array.isArray(blocks) ? blocks : [{ text: blocks }];
+  return [{ ...first, schemaInPrompt: true }, ...rest];
 }
 
 // Schlanker System-Prompt für die Synonym-Suche:
@@ -195,6 +203,7 @@ function _buildLocalePrompts(localeConfig, globalErklaerungRule, buchKontext = '
   const SYS_KOMPLETT_ORTE_PASS_CORE     = buildSystemKomplettOrteSzenen(sp.orte || sp.figuren || '', rules, buchKontext);
   const SYS_KOMPLETT_FAKTEN_PASS_CORE   = buildSystemKomplettFakten(sp.figuren || '', rules, buchKontext);
   const SYS_KOMPLETT_EVENTS_PASS_CORE   = buildSystemKomplettEvents(sp.figuren || '', rules, buchKontext);
+  const SYS_KOMPLETT_DELTA_CORE         = buildSystemKomplettDelta(sp.figuren || '', rules, buchKontext);
 
   // Augmented Strings (Backward-Compat): Core + Book-Context als Single-String.
   // Konsumenten ohne Multi-Block-Support (chat-builder, proxies.js) bleiben funktionsfähig.
@@ -288,6 +297,9 @@ function _buildLocalePrompts(localeConfig, globalErklaerungRule, buchKontext = '
     // Claude-Single-Pass E: eigener Lebensereignis-Pass über die finale Figurenliste.
     SYSTEM_KOMPLETT_EVENTS_PASS:         _aug(SYS_KOMPLETT_EVENTS_PASS_CORE),
     SYSTEM_KOMPLETT_EVENTS_PASS_BLOCKS:  _toCacheBlocks(SYS_KOMPLETT_EVENTS_PASS_CORE, bookContextStr),
+    // Delta-Lauf: geänderte Abschnitte gegen den Bestand. Kein Extraktions-Prompt — gehört
+    // weder in KOMPLETT_EXTRACT_VERSION noch in EXTRACT_SYS_KEYS (komplett/signatures.js).
+    SYSTEM_KOMPLETT_DELTA_BLOCKS:        _schemaInPrompt(_toCacheBlocks(SYS_KOMPLETT_DELTA_CORE, bookContextStr)),
   };
 }
 

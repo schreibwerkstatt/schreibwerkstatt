@@ -143,9 +143,8 @@
                               x-text="$app.t('headline.origin.' + v.herkunft)"></span>
                         <span class="tw-variant-text" x-text="v.text"></span>
                         <span class="tw-variant-len" x-text="v.text.length"></span>
-                        <button type="button" class="btn-compact" @click="twPromote(v.id)"
-                                :data-tip="$app.t('headline.promoteTip')"
-                                x-text="$app.t('headline.promote')"></button>
+                        <button type="button" class="icon-btn icon-btn--ghost" @click="twPromote(v.id)"
+                                :data-tip="$app.t('headline.promote') + ': ' + $app.t('headline.promoteTip')" :aria-label="$app.t('headline.promote')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg></button>
                         <span class="tw-variant-actions hover-reveal">
                           <button type="button" class="icon-btn icon-btn--ghost" @click="twDeleteVariant(v.id)"
                                   :data-tip="$app.t('common.delete')" :aria-label="$app.t('common.delete')">
@@ -162,22 +161,22 @@
                   </ul>
 
                   <div class="tw-variant-add">
-                    <input type="text" class="tw-input tw-input--sm"
+                    <input type="text" class="tw-input"
                            x-model="twNewVariant[feld]"
                            @keydown.enter="$enter($event, () => twAddVariant(row.id, feld))"
                            :placeholder="$app.t('headline.addVariant')"
                            :aria-label="$app.t('headline.addVariant')"
                            autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true"
                            data-form-type="other" data-spellcheck="spelling">
-                    <button type="button" class="btn-compact" @click="twAddVariant(row.id, feld)"
-                            x-text="$app.t('headline.addVariantBtn')"></button>
+                    <button type="button" class="icon-btn" @click="twAddVariant(row.id, feld)"
+                            :data-tip="$app.t('headline.addVariantBtn')" :aria-label="$app.t('headline.addVariantBtn')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg></button>
                   </div>
                 </div>
               </template>
 
               <!-- KI-Vorschläge: legen Varianten an, übernehmen nie selbst. -->
               <div class="tw-suggest">
-                <button type="button" @click="twSuggest(row.id)" :disabled="twRunning"
+                <button type="button" class="btn-compact" @click="twSuggest(row.id)" :disabled="twRunning"
                         x-text="twRunning ? $app.t('headline.suggesting') : $app.t('headline.suggest')"></button>
                 <!-- Laufender Job: Balken, Status, Abbrechen (x-job-progress, DESIGN.md «Job-Fortschritt»). -->
                 <div x-job-progress="{ active: twRunning, progress: twProgress, text: twStatus, cancel: () => twCancel() }"></div>

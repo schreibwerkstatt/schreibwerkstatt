@@ -47,7 +47,7 @@
   gap: var(--space-md);
   font-size: var(--font-size-xs);
   color: var(--color-muted);
-  margin-bottom: var(--space-2xs);
+  margin-bottom: var(--space-xs);
 }
 
 /* Ausgelagerte Insight-Tiles (my-stats-insights.html): Wrapper aus dem Box-Tree
@@ -93,6 +93,8 @@
   overflow: hidden;
   background: var(--color-tag-bg);
 }
+/* Kennzahlen unter dem Balken: Abstand traegt der folgende Block. */
+.mystats-effort-bar + .overview-consistency-grid { margin-top: var(--space-sm); }
 .mystats-effort-seg { height: 100%; transition: width var(--duration-medium) ease; }
 .mystats-effort-seg--write { background: var(--color-accent); }
 .mystats-effort-seg--edit  { background: color-mix(in srgb, var(--color-accent) 35%, var(--color-bg)); }
@@ -104,7 +106,7 @@
   font-size: var(--font-size-xs);
   color: var(--color-muted);
 }
-.mystats-effort-key { display: inline-flex; align-items: center; gap: var(--space-2xs); }
+.mystats-effort-key { display: inline-flex; align-items: center; gap: var(--space-6); }
 .mystats-effort-dot--write { --dot-color: var(--color-accent); }
 .mystats-effort-dot--edit  { --dot-color: color-mix(in srgb, var(--color-accent) 35%, var(--color-bg)); }
 
@@ -149,7 +151,7 @@
 .mystats-grid-scope {
   display: flex;
   justify-content: flex-end;
-  margin-bottom: var(--space-2xs);
+  margin-bottom: var(--space-xs);
 }
 
 /* Leerzustand des Entwicklungs-Charts: liegt über dem leeren Canvas, das im
@@ -192,18 +194,18 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--space-xs);
-  margin-bottom: var(--space-2xs);
+  margin-bottom: var(--space-xs);
 }
 .mystats-goal-done {
   font-size: var(--font-size-lg);
   font-weight: var(--fw-semibold);
   color: var(--color-text);
 }
-.mystats-goal-target { font-size: var(--font-size-sm); color: var(--color-muted); margin-left: var(--space-2xs); }
+.mystats-goal-target { font-size: var(--font-size-sm); color: var(--color-muted); margin-left: var(--space-xs); }
 .mystats-goal-reached {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2xs);
+  gap: var(--space-xs);
   font-size: var(--font-size-xs);
   font-weight: var(--fw-medium);
   color: var(--color-accent-text);
@@ -228,7 +230,7 @@
 /* „Fertig"-Markierung: eckiges Badge neben dem Buchnamen (success-getintet). */
 .mystats-goals-finished {
   display: inline-block;
-  margin-left: var(--space-2xs);
+  margin-left: var(--space-xs);
   padding: var(--pad-badge);
   border-radius: var(--radius-none);
   font-size: var(--font-size-xs);
@@ -265,8 +267,8 @@
 .mystats-cat-chip {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2xs);
-  margin-left: var(--space-2xs);
+  gap: var(--space-xs);
+  margin-left: var(--space-xs);
   padding: var(--pad-badge);
   border-radius: var(--radius-none);
   font-size: var(--font-size-xs);
@@ -318,7 +320,7 @@
 
 /* Gesamt-Prognose ueber alle Buecher mit offenem Ziel (unter der Ziel-Tabelle). */
 .mystats-overall-forecast {
-  margin: var(--space-2xs) 0 0;
+  margin: var(--space-xs) 0 0;
   font-size: var(--font-size-sm);
   color: var(--color-text);
 }
@@ -328,7 +330,7 @@
    Basis-Zellen (--lvl0..4) leben in book-overview/stats.css; hier nur die
    mystats-eigenen Ziel-Varianten. */
 .mystats-streak-modes {
-  margin: var(--space-2xs) 0 var(--space-xs);
+  margin: var(--space-xs) 0 var(--space-sm);
 }
 .card--mystats .overview-streak-cell--goal-hit { background: var(--color-success); }
 .card--mystats .overview-streak-cell--goal-miss {

@@ -1,6 +1,6 @@
 # ERD — schreibwerkstatt
 
-Stand: Schema-Version 425, 215 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
+Stand: Schema-Version 431, 221 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
 
 Quelle: Squashed-Schema-Snapshot in [db/squashed-schema.js](../db/squashed-schema.js) (regeneriert via `npm run squash:regen`) + [db/migrations.js](../db/migrations.js). Drift gegen die Legacy-Migration-Kette ist durch [tests/unit/squash-drift.test.mjs](../tests/unit/squash-drift.test.mjs) gegated. Mermaid-Diagramme — in VSCode mit „Markdown Preview Mermaid Support" (oder GitHub) direkt sichtbar.
 
@@ -29,6 +29,7 @@ erDiagram
   books ||--o{ world_fact_suppressions : has
   books ||--o{ figure_relations      : has
   books ||--o{ figure_relation_suppressions : has
+  books ||--o{ relation_check_dismissals : has
   books ||--o{ zeitstrahl_events     : has
   books ||--o{ continuity_checks     : has
   books ||--o{ continuity_issues     : has
@@ -79,6 +80,7 @@ erDiagram
   books ||--o{ book_access           : has
   books ||--o{ book_shelf            : "shelved by"
   books ||--o{ komplett_scope        : "run scope"
+  pages ||--o{ komplett_page_state   : "analysed text"
   books ||--o{ ai_proposals          : "open style suggestion"
   books ||--o{ book_share_invites    : has
   books ||--o{ page_locks            : locks
@@ -197,9 +199,12 @@ erDiagram
   pages ||--|| page_stats            : has
   pages ||--o{ chat_sessions         : has
   pages ||--o{ page_figure_mentions  : has
+  pages ||--o{ page_location_mentions : has
+  pages ||--o{ page_song_mentions    : has
   pages ||--o{ figure_events         : at
   pages ||--o{ figure_scenes         : at
   pages ||--o{ zeitstrahl_event_pages: at
+  pages ||--o{ world_fact_pages      : belegt
   pages ||--o{ ideen                 : at
   pages ||--o{ lektorat_time         : on
   pages ||--o{ lektorat_cache        : cached
@@ -246,6 +251,7 @@ erDiagram
   app_users ||--o{ finetune_exports  : exports
   app_users ||--o{ book_shelf        : "pins/archives"
   app_users ||--o{ komplett_scope    : "chooses run scope"
+  app_users ||--o{ komplett_page_state : "catalogue of"
   app_users ||--o{ page_style_hidden : "hides checks"
   app_users ||--|| author_profile    : "own style profile"
   app_users ||--o{ ai_proposals      : "open AI suggestion"
@@ -295,12 +301,16 @@ erDiagram
   figures ||--o{ location_figures        : at
   figures ||--o{ song_figures            : likes
   figures ||--o{ page_figure_mentions    : mentioned
+  locations ||--o{ page_location_mentions : mentioned
+  songs ||--o{ page_song_mentions        : mentioned
   figures ||--o{ continuity_issue_figures: ref
   figures ||--o{ zeitstrahl_event_figures: ref
   figures ||--o{ figure_relations        : from
   figures ||--o{ figure_relations        : to
   figures ||--o{ figure_relation_suppressions : from
   figures ||--o{ figure_relation_suppressions : to
+  relation_check_dismissals ||--o{ relation_check_dismissal_figures : has
+  figures ||--o{ relation_check_dismissal_figures : ref
   figures ||--o{ draft_figures           : "imported as"
   figures ||--o| figure_ages             : "age index"
   figures ||--o| figure_school_paths     : "school path"
@@ -988,6 +998,8 @@ erDiagram
     TEXT    ki_geburtstag "Geburtsdatum aus der letzten Komplettanalyse; Indizien-Vergleich bei manually_edited=1"
     INTEGER origin_figure_id FK "SET NULL — Figur im Vorband, aus der diese per «Aus Vorband übernehmen» kopiert wurde"
     INTEGER ist_erzaehler "0|1, Ich-Erzählstimme (Analyse, Autor kann korrigieren); Alters-Analyse ordnet Ich-Sätze zu"
+    INTEGER verstorben   "0|1, setzt nur der Autor; ein todestag heisst immer 1"
+    TEXT    todestag     "freies Datum wie geburtstag; lib/figure-death.js"
     TEXT    weitere_namen "JSON-Array weiterer Ruf-/Spitznamen aus der Analyse; nicht figure_aliases (Autor-bestätigt)"
   }
   figure_aliases {
@@ -1022,6 +1034,19 @@ erDiagram
     INTEGER to_fig_id   FK
     TEXT    typ         "beim Tauschen auf das Inverse gedreht (wie relationKey)"
     TEXT    created_at
+  }
+  relation_check_dismissals {
+    INTEGER id           PK
+    INTEGER book_id      FK
+    TEXT    user_email   FK
+    TEXT    rule         "Regel der Beziehungspruefung"
+    TEXT    signature    "Art der Quellen: Beziehungstypen, event, bio.<feld>"
+    INTEGER figure_count "weniger Bruecken-Zeilen = Marke wirkt nicht mehr"
+    TEXT    created_at
+  }
+  relation_check_dismissal_figures {
+    INTEGER dismissal_id PK,FK
+    INTEGER figure_id    PK,FK
   }
   figure_appearances {
     INTEGER figure_id   FK
@@ -1147,6 +1172,16 @@ erDiagram
     INTEGER count
     INTEGER first_offset
   }
+  page_location_mentions {
+    INTEGER page_id      PK,FK
+    INTEGER location_id  PK,FK
+    INTEGER count
+  }
+  page_song_mentions {
+    INTEGER page_id      PK,FK
+    INTEGER song_id      PK,FK
+    INTEGER count
+  }
   figure_scenes {
     INTEGER id          PK
     INTEGER book_id     FK
@@ -1253,12 +1288,16 @@ erDiagram
     INTEGER sort_order
     TEXT    user_email
     TEXT    updated_at
-    INTEGER manually_edited "0|1, vom Autor angelegt/bearbeitet → Full-Replace der Analyse lässt die Zeile stehen, baut nur ihre Kapitel-Brücke neu"
+    INTEGER manually_edited "0|1, vom Autor angelegt/bearbeitet → Full-Replace der Analyse lässt die Zeile stehen, baut nur ihre Belege neu"
   }
   world_fact_chapters {
     INTEGER fact_id    PK,FK "ON DELETE CASCADE"
     INTEGER chapter_id PK,FK "ON DELETE CASCADE"
     INTEGER manual     "0|1, vom Autor gesetzt — bleibt beim Neubau der Brücken durch die Analyse stehen"
+  }
+  world_fact_pages {
+    INTEGER fact_id    PK,FK "ON DELETE CASCADE"
+    INTEGER page_id    PK,FK "ON DELETE CASCADE — jeder Abschnitt, der die Aussage belegt"
   }
   world_facts_scan {
     INTEGER id         PK
@@ -1294,6 +1333,8 @@ erDiagram
   figures   ||--o{ figure_relations   : to
   figures   ||--o{ figure_relation_suppressions : from
   figures   ||--o{ figure_relation_suppressions : to
+  relation_check_dismissals ||--o{ relation_check_dismissal_figures : has
+  figures   ||--o{ relation_check_dismissal_figures : ref
   figures   ||--o{ figure_appearances : appears
   figures   ||--o{ figure_events      : has
   figures   ||--o{ page_figure_mentions: mentioned
@@ -1314,6 +1355,8 @@ erDiagram
   songs     ||--o{ song_chapters      : at
   chapters  ||--o{ song_chapters      : has
   books     ||--o{ world_facts        : has
+  world_facts ||--o{ world_fact_pages : "belegt in"
+  pages     ||--o{ world_fact_pages   : belegt
   world_facts ||--o{ world_fact_chapters : in
   chapters  ||--o{ world_fact_chapters : tagged
   books     ||--o{ world_facts_scan   : scanned
@@ -2283,6 +2326,12 @@ erDiagram
     TEXT    user_email PK,FK "app_users(email) CASCADE"
     TEXT    kind       PK "all | filler | weak | long | repeat | readability"
     TEXT    created_at
+  }
+  komplett_page_state {
+    INTEGER page_id     PK,FK "pages(page_id) CASCADE"
+    TEXT    user_email  PK,FK "app_users(email) CASCADE"
+    TEXT    text_hash   "Text, den die Analyse zuletzt ausgewertet hat; '' = nie vollständig"
+    TEXT    analysed_at
   }
   komplett_scope {
     INTEGER book_id    PK,FK "books(book_id) CASCADE"

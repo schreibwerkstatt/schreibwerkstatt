@@ -331,6 +331,11 @@
   border-color: var(--color-text);
   background: var(--color-surface);
 }
+/* Offene Sitzung: Löschknopf bleibt sichtbar, sonst klafft neben dem Datum
+   eine Lücke — Auswahl-Delta zu components/hover-reveal.css. */
+@media (hover: hover) {
+  .chat-session-item--active .hover-reveal { opacity: 1; }
+}
 .chat-session-preview {
   flex: 1;
   font-size: var(--font-size-xs);

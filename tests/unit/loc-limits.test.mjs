@@ -68,7 +68,6 @@ const CATEGORIES = [
       'public/partials/figur-werkstatt.html': 406,
       'public/partials/book-editor.html': 301,
       'public/partials/epub-export.html': 298,
-      'public/partials/plot-board-grid.html': 289,
     },
   },
   {
@@ -77,7 +76,6 @@ const CATEGORIES = [
     ext: '.css',
     cap: 600,
     allow: {
-      'public/css/editor/book/book-editor.css': 674,
     },
   },
   // Server-Code stand lange ausserhalb jeder LOC-Pruefung — der Cap aus

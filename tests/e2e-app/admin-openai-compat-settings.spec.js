@@ -78,8 +78,8 @@ test('OpenAI-kompatibel: Modellstufen mit Thinking je Stufe, Komplett vorbelegt 
   const tierFold = (t) => panel.locator(`.admin-tier[data-tier="${t}"]`);
   await expect(panel.locator('.admin-tier')).toHaveCount(4);
 
-  // Vorbelegung: die Komplett-Familie (5 Jobs) auf «max», keine Abweichung.
-  await expect(tierFold('max').locator('.admin-tier-count')).toContainText('5');
+  // Vorbelegung: die Komplett-Familie (6 Jobs) auf «max», keine Abweichung.
+  await expect(tierFold('max').locator('.admin-tier-count')).toContainText('6');
   const assign = panel.locator('.admin-settings-advanced:not(.admin-tier) > .collapsible-toggle').first();
   await expect(assign.locator('.admin-settings-active-badge')).toBeHidden();
 

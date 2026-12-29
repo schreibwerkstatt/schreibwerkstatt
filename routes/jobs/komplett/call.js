@@ -2,7 +2,7 @@
 // KI-Call-Wrapper der Komplettanalyse (Kern-Pipeline, Standalone-Kontinuität,
 // Standalone-Erzählprofil): bindet den effektiven Provider. Die Cache-Regel für den
 // geteilten 1h-Buch-Präfix (kein Structured-Output-Schema) setzt der Claude-Provider
-// selbst durch (lib/ai/claude.js#_isSharedPrefixSystem) — andere Provider brauchen das
+// selbst durch (lib/ai/claude.js#_schemaOnlyInPrompt) — andere Provider brauchen das
 // Schema als Grammar.
 //
 // Schweizer Buch (`spelling.swiss`, gesetzt vom Job nach dem Laden des Buchtexts über

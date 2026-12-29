@@ -13,14 +13,15 @@ const {
 } = require('../../shared');
 const { buildBookPagesSig } = require('../utils');
 const { bookSystemBlock: buildBookBlock } = require('../book-text');
-const { mergeBeziehungenIntoFiguren, _normalizeName } = require('../figuren-merge');
+const { _normalizeName } = require('../figuren-merge');
 const appSettings = require('../../../../lib/app-settings');
 const { getContextConfigFor, providerClass } = require('../../../../lib/ai');
 const { komplettMaxTokens } = require('./tokens');
 const { extractMultiPass } = require('./extraktion/multi-pass');
 const { resolveSinglePassFakten } = require('./extraktion/fakten-pass');
-const { runEventsPassBatched, runRelationsPassBatched } = require('./extraktion/figuren-passes');
+const { runEventsPassBatched, runRelationsPassBatched, foldRelations } = require('./extraktion/figuren-passes');
 const { assertMinContent } = require('./extraktion/min-content');
+const { szenenAnkerBlock } = require('../katalog-anker');
 const { PHASE_END } = require('../../../../lib/komplett-scope');
 const {
   answerOrtRefMap, knownOrtRefs, resolveSzenenOrtRefs, anchorGapSzenen, placeGapSzenen, pageOrderFromGroups,
@@ -70,7 +71,7 @@ async function runCompletenessGap(ctx, {
     let res;
     try {
       res = await retryOnTransientAi(() => call(jobId, tok,
-        buildPrompt(display), systemBlocks, null, null, claudeExtractCap, 0.2, null, schema, gapTier,
+        buildPrompt(display, fresh), systemBlocks, null, null, claudeExtractCap, 0.2, null, schema, gapTier,
       ), { log, label: `${label} (Gap ${round}/${maxPasses})` });
       const raw = extractItems(res);
       if (!Array.isArray(raw)) throw i18nError('job.error.extractFieldMissing', { label });
@@ -152,7 +153,8 @@ async function runSinglePassCompletenessGaps(ctx, { bookSystemBlock, claudeExtra
     () => runCompletenessGap(ctx, {
       label: 'Single-Pass Szenen', statusText: 'job.phase.completenessSzenen',
       knownNames: knownSzenen.map(szeneKey),
-      buildPrompt: (known) => prompts.buildSzenenGapPrompt(bookName, known, orteRefs.lines, eOpts),
+      buildPrompt: (known, neu) => prompts.buildSzenenGapPrompt(bookName, known, orteRefs.lines, { ...eOpts,
+        szenenBlock: szenenAnkerBlock(ctx.szenenAnker, ctx.pageContents, { vergeben: [...knownSzenen, ...neu] }) }),
       systemBlocks: [bookSystemBlock, ...toSystemBlocks(sys.SYSTEM_KOMPLETT_ORTE_PASS_BLOCKS, '1h')],
       schema: prompts.SCHEMA_KOMPLETT_ORTE_PASS,
       extractItems: (r) => r?.szenen,
@@ -224,13 +226,16 @@ async function runSceneBackfill(ctx, { bookSystemBlock, claudeExtractCap, passB 
     const k = (s.kapitel || '').trim();
     if (k) sceneCountByChapter.set(k, (sceneCountByChapter.get(k) || 0) + 1);
   }
-  const targets = [];
+  const targets = [], targetPages = [];
   for (const key of (groupOrder || [])) {
     if (key === '__ungrouped__') continue; // keine echte Kapitel-Zuordnung
     const g = groups.get(key);
     if (!g) continue;
     const chars = (g.pages || []).reduce((sum, p) => sum + (p.text || '').length, 0);
-    if (chars >= minChars && !(sceneCountByChapter.get((g.name || '').trim()) > 0)) targets.push(g.name);
+    if (chars >= minChars && !(sceneCountByChapter.get((g.name || '').trim()) > 0)) {
+      targets.push(g.name);
+      targetPages.push(...g.pages);
+    }
   }
   if (!targets.length) return passB;
   updateJob(jobId, { statusText: 'job.phase.sceneBackfill' });
@@ -239,7 +244,8 @@ async function runSceneBackfill(ctx, { bookSystemBlock, claudeExtractCap, passB 
   let res;
   try {
     res = await retryOnTransientAi(() => call(jobId, tok,
-      prompts.buildTargetedSzenenPrompt(bookName, targets, orteRefs.lines, { erzaehler: ctx.erzaehler }),
+      prompts.buildTargetedSzenenPrompt(bookName, targets, orteRefs.lines, { erzaehler: ctx.erzaehler,
+        szenenBlock: szenenAnkerBlock(ctx.szenenAnker, targetPages, { vergeben: passB.szenen }) }),
       [bookSystemBlock, ...toSystemBlocks(sys.SYSTEM_KOMPLETT_ORTE_PASS_BLOCKS, '1h')],
       null, null, claudeExtractCap, 0.2, null, prompts.SCHEMA_KOMPLETT_ORTE_PASS, gapTier,
     ), { log, label: 'Szenen-Backfill' });
@@ -305,7 +311,8 @@ async function extractSinglePassSplit(ctx, { claudeExtractCap }) {
   const eOpts = { erzaehler: ctx.erzaehler };
   const [orteRes, faktenRes] = await settledAll([
     () => retryOnTransientAi(() => call(jobId, tok,
-      prompts.buildExtraktionOrtePassPrompt('Gesamtbuch', bookName, pageContents.length, null, ctx.katalogBlock, eOpts),
+      prompts.buildExtraktionOrtePassPrompt('Gesamtbuch', bookName, pageContents.length, null, ctx.katalogBlock,
+        { ...eOpts, szenenBlock: szenenAnkerBlock(ctx.szenenAnker, pageContents) }),
       [bookSystemBlock, ...toSystemBlocks(sys.SYSTEM_KOMPLETT_ORTE_PASS_BLOCKS, '1h')],
       12, 20, claudeExtractCap, 0.2, null, prompts.SCHEMA_KOMPLETT_ORTE_PASS, extractTier,
     ), { log, label: 'Single-Pass Orte/Szenen (B)' }),
@@ -386,7 +393,7 @@ async function extractSinglePassSplit(ctx, { claudeExtractCap }) {
       }
     }
     if (runRelations) {
-      stammFiguren = mergeBeziehungenIntoFiguren(stammFiguren, bzOut.flatBz);
+      stammFiguren = foldRelations(log, stammFiguren, bzOut.flatBz);
       log.info(`Single-Pass Beziehungs-Pass (A2) – ${bzOut.flatBz.length} Beziehungen extrahiert${bzOut.batches > 1 ? ` (${bzOut.batches} Batches)` : ''}.`);
       if (bzOut.failed) {
         failed.relations = true;
@@ -495,6 +502,8 @@ async function extractSinglePass(ctx, { claudeExtractCap, callExtract }) {
 function writePhase1Checkpoint(ctx, chapters, partialFailure) {
   const { log, bookIdInt, email, tok } = ctx;
   if (partialFailure) {
+    // Der Textstand (../textstand.js) darf die betroffenen Abschnitte nicht als analysiert führen.
+    ctx.extractPartial = true;
     log.warn('Checkpoint übersprungen – Phase-1-Teilfehler; ein Resume re-extrahiert Phase 1 vollständig (gecachte Chunks per HIT).');
     return;
   }

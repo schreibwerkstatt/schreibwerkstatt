@@ -64,4 +64,4 @@ function activeStepJob(bookId, userEmail) {
   return null;
 }
 
-module.exports = { loadOrteFromDb, countSongsInDb, countSzenenInDb, activeStepJob };
+module.exports = { loadOrteFromDb, countSongsInDb, countSzenenInDb, activeStepJob, STEP_JOB_TYPES };

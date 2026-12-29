@@ -8,7 +8,7 @@
         <h3 class="card-section-title" x-text="$app.t('expose.title')"></h3>
         <p class="card-hint" x-text="exposeProfilActive() === 'sachlich' ? $app.t('expose.introSachbuch') : $app.t('expose.introRoman')"></p>
         <div class="expose-actions">
-          <button type="button" @click="generateExpose()" :disabled="exposeGenerating || !exposeProfilActive()"
+          <button type="button" class="btn-compact" @click="generateExpose()" :disabled="exposeGenerating || !exposeProfilActive()"
                   x-text="exposeGenerating ? $app.t('expose.generating') : (exposeRun ? $app.t('expose.regenerate') : $app.t('expose.generate'))"></button>
           <span class="muted-msg" x-show="exposeUnchanged && !exposeGenerating" x-text="$app.t('expose.unchanged')"></span>
         </div>

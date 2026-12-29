@@ -205,6 +205,7 @@ function tool_get_figure_profile(input, ctx) {
     kurzname: f.kurzname || null,
     typ: f.typ || null,
     geburtstag: f.geburtstag || null,
+    ...(f.verstorben ? { verstorben: f.todestag || true } : {}),
     geschlecht: f.geschlecht || null,
     beruf: f.beruf || null,
     wohnadresse: f.wohnadresse || null,

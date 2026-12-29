@@ -88,10 +88,12 @@
             <span class="ort-map-parent-arrow" x-text="$app.t('orte.map.parents.under')"></span>
             <button type="button" class="entity-ref" x-entity-ref="{ type: 'ort', id: s.parentId, static: true }"></button>
             <span class="ort-map-parent-via" x-text="$app.t(s.via === 'geo' ? 'orte.map.parents.viaGeo' : 'orte.map.parents.viaName')"></span>
-            <button type="button" class="btn-compact" :disabled="parentSuggestBusy"
-                    @click="acceptParentSuggestion(s)" x-text="$app.t('orte.map.parents.accept')"></button>
-            <button type="button" class="btn-compact" :disabled="parentSuggestBusy"
-                    @click="dismissParentSuggestion(s)" x-text="$app.t('orte.map.parents.dismiss')"></button>
+            <button type="button" class="icon-btn icon-btn--ghost" :disabled="parentSuggestBusy"
+                    @click="acceptParentSuggestion(s)"
+                    :data-tip="$app.t('orte.map.parents.accept')" :aria-label="$app.t('orte.map.parents.accept')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg></button>
+            <button type="button" class="icon-btn icon-btn--ghost" :disabled="parentSuggestBusy"
+                    @click="dismissParentSuggestion(s)"
+                    :data-tip="$app.t('orte.map.parents.dismiss')" :aria-label="$app.t('orte.map.parents.dismiss')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
           </div>
         </template>
         <button type="button" class="btn-compact list-window-more"
@@ -129,20 +131,19 @@
               x-text="$app.t(o.geo_fallback ? 'orte.map.locatedApprox' : 'orte.map.located')"></span>
         <span x-show="(o.lat == null || o.lng == null) && inheritedLatLng(o)" class="ort-map-located ort-map-located--inherited"
               :data-tip="$app.t('orte.map.inheritedTip')" x-text="$app.t('orte.map.inherited')"></span>
-        <button type="button" class="btn-compact"
+        <button type="button" class="icon-btn icon-btn--ghost"
                 :aria-pressed="placingOrtId === o.id"
                 @click="placingOrtId === o.id ? cancelPlaceOrt() : startPlaceOrt(o.id)"
-                :data-tip="$app.t('orte.map.placeTip')"
-                x-text="$app.t(placingOrtId === o.id ? 'common.cancel' : 'orte.map.place')"></button>
-        <button type="button" class="btn-compact"
+                :data-tip="placingOrtId === o.id ? $app.t('common.cancel') : $app.t('orte.map.place') + ': ' + $app.t('orte.map.placeTip')" :aria-label="$app.t('orte.map.place')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#map-pin"/></svg></button>
+        <button type="button" class="icon-btn icon-btn--ghost"
                 :disabled="geocodingId === o.id || geocodingAll || (o.lat != null && o.lng != null)"
                 @click="geocodeOrt(o)"
-                x-text="geocodingId === o.id ? $app.t('orte.map.geocoding') : $app.t('orte.map.geocode')"></button>
-        <button type="button" class="btn-compact danger"
+                :data-tip="$app.t(geocodingId === o.id ? 'orte.map.geocoding' : 'orte.map.geocode')" :aria-label="$app.t(geocodingId === o.id ? 'orte.map.geocoding' : 'orte.map.geocode')"><span class="spinner" x-show="geocodingId === o.id" x-cloak aria-hidden="true"></span><svg x-show="!(geocodingId === o.id)" class="icon" aria-hidden="true"><use href="/icons.svg#search"/></svg></button>
+        <button type="button" class="icon-btn icon-btn--ghost"
                 x-show="o.lat != null && o.lng != null"
                 :disabled="geocodingAll"
                 @click="clearGeoref(o)"
-                x-text="$app.t('orte.map.clearGeoref')"></button>
+                :data-tip="$app.t('orte.map.clearGeoref')" :aria-label="$app.t('orte.map.clearGeoref')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
       </div>
     </template>
     <button type="button" class="btn-compact list-window-more"

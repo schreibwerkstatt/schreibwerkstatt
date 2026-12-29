@@ -31,7 +31,7 @@ const { resolveProvider } = require('../../lib/ai');
 const { db } = require('../../db/connection');
 const { activeFigureSql } = require('../../db/figures/active');
 const { getBookSettings } = require('../../db/book-settings');
-const { replaceFigureAges, getFigureAgeScan } = require('../../db/figure-ages');
+const { replaceFigureAges, touchFigureAgeScan, getFigureAgeScan } = require('../../db/figure-ages');
 const { computeFigureYears, bookYearSpan } = require('../../lib/figure-years');
 const { findDialogRanges } = require('../../lib/page-index');
 const { figurePatternEntries } = require('../../lib/figure-name-patterns');
@@ -197,6 +197,9 @@ async function runFigurAlterJob(jobId, bookId, userEmail, { force = false } = {}
 
     updateJob(jobId, { statusText: 'job.phase.figurAlterCollect', progress: 4 });
 
+    // Stand des Laufs = Moment vor dem Lesen: wer waehrenddessen weiterschreibt, hat
+    // danach einen veralteten Index, keinen aktuellen.
+    const gelesenAm = new Date().toISOString();
     const figuren = loadAgeFigures(bookId, userEmail);
     if (!figuren.length) throw i18nError('job.error.figurAlterNoFiguren');
 
@@ -221,8 +224,9 @@ async function runFigurAlterJob(jobId, bookId, userEmail, { force = false } = {}
     const sig = computeContentSig(pageContents, figuren, model, { zeitlinieReal, yearMap, indexReady: indexReady(bookId), narratorId, sprache });
     const prev = getFigureAgeScan(bookId, userEmail);
     if (!force && prev && prev.content_sig === sig && prev.age_version === AGE_ANALYSIS_VERSION) {
+      touchFigureAgeScan(bookId, userEmail, gelesenAm);
       logger.info(`Alters-Analyse uebersprungen (unveraendert): book=${bookId} sig=${sig.slice(0, 8)}`);
-      completeJob(jobId, { skipped: true, scannedAt: prev.scanned_at, figuren: prev.figuren_total, mitAlter: prev.mit_alter }, null, 'unverändert');
+      completeJob(jobId, { skipped: true, scannedAt: gelesenAm, figuren: prev.figuren_total, mitAlter: prev.mit_alter }, null, 'unverändert');
       return;
     }
 
@@ -443,7 +447,7 @@ async function runFigurAlterJob(jobId, bookId, userEmail, { force = false } = {}
       // Ist eine Nachlese gescheitert (Backend weg), ist das Ergebnis unvollständig:
       // die Signatur bekommt einen Zusatz, der nie einer berechneten gleicht — der
       // nächste Lauf rechnet neu, statt den Teilstand als «unverändert» zu behalten.
-      scan: { content_sig: embedFailed ? `${sig}|partial` : sig, age_version: AGE_ANALYSIS_VERSION, model, figuren_total: figuren.length, embed_used: embedUsed },
+      scan: { scanned_at: gelesenAm, content_sig: embedFailed ? `${sig}|partial` : sig, age_version: AGE_ANALYSIS_VERSION, model, figuren_total: figuren.length, embed_used: embedUsed },
     });
 
     const widersprueche = rows.filter(r => r.widerspruch).length;

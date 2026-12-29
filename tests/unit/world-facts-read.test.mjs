@@ -173,3 +173,18 @@ test('worldFactsAnalysed: nur gepflegte Fakten → nicht analysiert; Marker oder
               VALUES (?, 'kultur', 'Importierte Analyse', 1, ?, '2026-01-01T00:00:00.000Z')`).run(BOOK, USER);
   assert.equal(schema.worldFactsAnalysed(BOOK, USER), true, 'importiertes Buch ohne Marker');
 });
+
+test('listWorldFacts: withPageIds nennt jeden belegenden Abschnitt, ohne Option fehlt das Feld', () => {
+  setup();
+  for (const id of [71001, 71002]) {
+    db.prepare("INSERT OR IGNORE INTO pages (page_id, book_id, page_name, updated_at) VALUES (?, ?, ?, '2026-01-01T00:00:00.000Z')").run(id, BOOK, `S${id}`);
+  }
+  schema.saveFaktenToDb(BOOK, [{ kapitel: 'Kapitel 1', fakten: [
+    { kategorie: 'ort', subjekt: 'Bern', fakt: 'Liegt an der Aare.' }, { kategorie: 'ort', subjekt: 'Olten', fakt: 'Hat einen Bahnhof.' },
+  ] }], USER, { 'Kapitel 1': 7101 });
+  const id = db.prepare("SELECT id FROM world_facts WHERE book_id = ? AND subjekt = 'Bern'").get(BOOK).id;
+  for (const p of [71001, 71002]) db.prepare('INSERT OR IGNORE INTO world_fact_pages (fact_id, page_id) VALUES (?, ?)').run(id, p);
+  const mit = schema.listWorldFacts(BOOK, USER, { withPageIds: true });
+  assert.deepEqual(mit.map(f => [f.subjekt, f.page_ids]), [['Bern', [71001, 71002]], ['Olten', []]]);
+  assert.ok(schema.listWorldFacts(BOOK, USER).every(f => !('page_ids' in f)));
+});

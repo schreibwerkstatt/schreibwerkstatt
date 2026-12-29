@@ -1,0 +1,106 @@
+{
+  "version": "7.6.8",
+  "date": "2026-12-29",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Komplettanalyse: Im Startdialog kannst du «Nur Änderungen» wählen. Dann werden nur die Abschnitte gelesen, die du seit der letzten Analyse geändert hast. Das geht schneller und kostet weniger als das ganze Buch.",
+      "en": "Full analysis: the start dialog now offers “Changes only”. It reads just the sections you have changed since the last analysis, which is faster and cheaper than the whole book."
+    },
+    {
+      "kind": "neu",
+      "de": "Figuren, Schauplätze und Songs: «Kommt vor in» listet alle Abschnitte auf, in denen der Name steht. Bei Schlüsselzitaten und im Erzählprofil springst du direkt zum Abschnitt, in dem der Satz heute steht.",
+      "en": "Characters, locations and songs: “Appears in” lists every section that contains the name. From key quotes and the narrative profile you jump straight to the section where the sentence stands today."
+    },
+    {
+      "kind": "neu",
+      "de": "Figuren, Steckbrief: Mit «Verstorben» und «Todesdatum» hältst du fest, dass eine Figur tot ist. Im Reiter «Alter» altert sie danach nicht weiter.",
+      "en": "Characters, profile: “Deceased” and “Date of death” record that a character is dead. In the “Age” tab they no longer grow older after that date."
+    },
+    {
+      "kind": "neu",
+      "de": "Figuren, Beziehungsprüfung: Eine widersprüchliche Beziehung hängst du direkt am Befund um oder entfernst sie. Stimmt sie doch, markierst du den Befund als Fehlalarm, und er bleibt auch nach der nächsten Analyse ausgeblendet.",
+      "en": "Characters, relationship check: move or remove a contradictory relationship right where it is reported. If it is correct after all, mark the finding as a false alarm and it stays hidden after the next analysis too."
+    },
+    {
+      "kind": "neu",
+      "de": "Figuren: Der Filter «Mit Vorschlägen» zeigt alle Figuren mit offenen KI-Vorschlägen zu Schulweg, Berufsweg oder Hobbys. So übersiehst du keinen mehr.",
+      "en": "Characters: the “With suggestions” filter shows every character with open AI suggestions on schooling, career or hobbies, so you no longer miss any."
+    },
+    {
+      "kind": "neu",
+      "de": "Motiv-Werkstatt, Reiter «Befunde»: Du siehst jetzt, wenn ein Motiv einen Beat tragen soll, in dessen Abschnitten aber nicht gefunden wurde.",
+      "en": "Motif workshop, “Findings”: you now see when a motif is meant to carry a beat but was not found in that beat’s sections."
+    },
+    {
+      "kind": "neu",
+      "de": "Chats: Cmd/Strg+Shift+1 öffnet den Chat zur offenen Karte, also Plot, Ideen-Board oder Recherche. Aus allen anderen Karten öffnet sich der Buch-Chat.",
+      "en": "Chats: Cmd/Ctrl+Shift+1 opens the chat for the open card, that is plot, ideas board or research. From any other card it opens the book chat."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Komplettanalyse: Sie erfasst in grossen Büchern mehr Ereignisse, auch kleinere Vorfälle. Dafür liest sie jedes Buch beim nächsten Mal einmal ganz neu, das dauert länger und kostet einmalig mehr.",
+      "en": "Full analysis: in large books it now captures more events, including smaller incidents. For that it reads every book afresh once the next time, which takes longer and costs more that one time."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Komplettanalyse: Bricht ein Schritt ab, holt ihn die nächste Analyse nach, und der Startdialog sagt es dir. Er nennt auch Abschnitte, die du seither gelöscht hast.",
+      "en": "Full analysis: if a step fails, the next analysis catches up on it and the start dialog tells you so. It also names sections you have deleted since."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Szenen: Verknüpfungen mit Motiven und Recherche bleiben nach einer neuen Komplettanalyse zuverlässiger erhalten.",
+      "en": "Scenes: links to motifs and research are kept more reliably after a new full analysis."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Welt-Fakten: Jeder Fakt verlinkt alle Abschnitte, die ihn belegen. Er verschwindet erst, wenn ihn kein Abschnitt mehr stützt.",
+      "en": "World facts: every fact links to all the sections that support it. It only disappears once no section supports it any more."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Figuren, Reiter «Alter»: Die Tabelle zeigt pro Figur ein Alter und woher es stammt. Ein Klick auf die Zeile öffnet Textstellen, Rechnung und Widersprüche.",
+      "en": "Characters, “Age” tab: the table shows one age per character and where it comes from. Click a row to see passages, calculation and contradictions."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Figuren: Beziehungen und Graphen stehen in einem Reiter «Beziehungen», und die Filter nach Typ und Kapitel gelten für alle Reiter. Die Reiter Lebenslauf und Präsenz sind übersichtlicher aufgebaut.",
+      "en": "Characters: relationships and graphs now share one “Relationships” tab, and the type and chapter filters apply to every tab. The life story and presence tabs are laid out more clearly."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Figuren-Graph: Vergrössern, Verkleinern und «Ansicht einpassen» liegen direkt auf dem Graphen. Lange Kapitelnamen überdecken sich nicht mehr.",
+      "en": "Character graph: zoom in, zoom out and “Fit view” now sit on the graph itself. Long chapter names no longer overlap."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Plot-Werkstatt, Reiter «Prüfen»: Jede Prüfung zeigt schon in der Kopfzeile, ob alles stimmt oder wie viel offen ist. Du siehst auch, welche immer aktuell sind und welche die KI brauchen.",
+      "en": "Plot workshop, “Check” tab: every check shows in its header whether all is well or how much is open. You also see which ones are always up to date and which need the AI."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buchorganizer: Jeder Eintrag hat ein Menü zum Öffnen und Umbenennen und zeigt seine Länge. Leiste und Kapitelköpfe bleiben beim Scrollen sichtbar.",
+      "en": "Book organizer: every entry has a menu to open and rename it and shows its length. The toolbar and chapter headings stay visible while you scroll."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Bucheditor, Lese-Link und Fassungen: Kapitel und Abschnitte sind an Grösse und Abstand klarer zu unterscheiden. Im Bucheditor bleibt das Kapitel oben stehen, und die Zeile mit dem Cursor wird davon nicht verdeckt.",
+      "en": "Book editor, reading link and versions: size and spacing make chapters and sections easier to tell apart. In the book editor the chapter stays at the top without covering the line you are writing on."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Suche: Mehrere Fundstellen desselben Eintrags stehen zusammen in einer Karte. So bleibt die Trefferliste kürzer.",
+      "en": "Search: several passages from the same entry are grouped in one card, which keeps the results list shorter."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Ganze App: Zu enge Abstände sind korrigiert, und viele Knöpfe sind jetzt Symbole mit Erklärung beim Überfahren. Die Karten wirken dadurch ruhiger.",
+      "en": "Throughout the app: cramped spacing is fixed, and many buttons are now icons with an explanation on hover. The cards look calmer as a result."
+    },
+    {
+      "kind": "behoben",
+      "de": "Figuren: Nach einer Komplettanalyse fehlten Erwähnungen, die weiter hinten in einem Abschnitt stehen. Jetzt zählt wieder der ganze Text.",
+      "en": "Characters: after a full analysis, mentions further down in a section were missing. The whole text counts again."
+    }
+  ]
+}

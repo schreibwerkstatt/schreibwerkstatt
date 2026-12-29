@@ -56,7 +56,8 @@ lückenlos und überschneidungsfrei — gegated.
   dagegen sichtbar — dass hier nichts passierte, während die andere Figur etwas
   erlebte, ist genau die Aussage.
 - **Das Geburtsjahr folgt derselben Vorrangordnung wie die Alters-Analyse**
-  (`figurGeburtsjahr`): Alters-Index → Katalog (`geburtsjahr` aus dem
+  (`figurGeburtsjahr`): `geburten` des Servers (`geburtenIndex`, Vorrang aus
+  [lib/figure-birth.js](../lib/figure-birth.js)) → Alters-Index → Katalog (`geburtsjahr` aus dem
   konsolidierten Zeitstrahl) → Stammfeld `geburtstag`. Der Reiter zieht den Index
   über `ensureFigurenAlter()` mit — beim Reiterwechsel, beim Öffnen der Karte auf
   diesem Reiter (Permalink) und beim Buchwechsel, danach die Spalten-Vorauswahl
@@ -71,7 +72,16 @@ lückenlos und überschneidungsfrei — gegated.
   Steckbrief-Geburtsjahr liest der Server mit
   [lib/datum-parse.js](../lib/datum-parse.js)#`steckbriefGeburtsjahr` («1950er» → 1950,
   «1.1.50» → 1950); `jahrAusDatum(f.geburtstag)` ist nur der letzte Rückfall, wenn
-  weder Alters-Index noch Katalog ein Geburtsjahr liefern.
+  weder Server-Geburt, Alters-Index noch Katalog ein Geburtsjahr liefern.
+- **In der Zelle steht die Zeitfolge:** Jahr, dann Monat, dann Tag (`datum_month`,
+  `datum_day`); Einträge ohne Monat stehen vor den datierten desselben Jahres.
+- **Vor der Geburt gibt es kein negatives Alter:** die Marke nennt die Jahre bis zur
+  Geburt («1960, 12 J. vor der Geburt»).
+- **Ein Klick auf einen Eintrag springt zur Textstelle:** Stationen tragen ihr Zitat mit
+  und markieren es im Abschnitt.
+- **Die Suche blendet gewählte Figuren nie aus** — sonst liesse sich eine Spalte nicht
+  mehr abwählen, während man nach der nächsten sucht.
+- **Schmale Ansicht:** die Phasenspalte klebt links mit deckender Fläche.
 - **Die Spaltenzahl ist gedeckelt** (`LEBENSLAUF_MAX_SPALTEN`), am Deckel wird
   **gesperrt statt ignoriert**, und der Deckel steht als Konstante im Modul — nie
   als zweite Zahl im Template.
@@ -335,6 +345,18 @@ Tests: [tests/unit/figure-stationen.test.mjs](../tests/unit/figure-stationen.tes
 (ACL, Validierung, Übernehmen/Verwerfen, Zeile nur an der eigenen Figur, CASCADE),
 [tests/integration/stationen-vorschlag.test.js](../tests/integration/stationen-vorschlag.test.js)
 (Belegprüfung mit Mock-AI, aktive Zeilen unberührt; mutationsgeprüft).
+
+**Fortschritt:** beide Vorschlags-Läufe zeigen Balken, Status und «Abbrechen» über
+`x-job-progress`. Schliesst der User die Karte, läuft das Polling weiter und lädt am Ende
+nach; ein Buchwechsel gibt den Lauf aus der Hand.
+
+## Offene Vorschläge finden
+
+Schulweg-, Berufs- und Hobby-Vorschläge werden im Steckbrief übernommen. Damit sie
+dort nicht untergehen ([figuren-vorschlaege.js](../public/js/book/figuren-vorschlaege.js)):
+Plakette mit Anzahl an der Figurenzeile, Filter-Chip «Mit Vorschlägen» in der Liste
+(`figurenFilters.vorschlaege`, wirksam nur, solange es welche gibt) und im Kopf des
+Lebenslaufs der Knopf «Vorschläge prüfen», der in die gefilterte Liste springt.
 
 ## Verhältnis zum Alters-Reiter
 

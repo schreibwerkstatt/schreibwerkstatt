@@ -1,9 +1,39 @@
 @layer components {
 /* Beziehungsprüfung (Partial relation-conflicts-list.html): Fine-Tuning-Export
-   und Figuren-Karte zeigen dieselbe Liste. Je Konflikt Regel-Badge und Figuren
-   in einer umbrechenden Zeile, darunter Ausschnitt und Quellen. */
-.relcheck-list { list-style: none; padding: 0; margin: var(--space-sm) 0 0; }
-.relcheck-item + .relcheck-item { margin-top: var(--space-md); }
-.relcheck-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-xs) var(--space-sm); }
-.relcheck-snippet { margin: var(--space-xs) 0 0; overflow-wrap: anywhere; }
+   und Figuren-Karte zeigen dieselbe Liste. Je Gruppe (mit/ohne Hauptfigur) ein
+   Rahmen, darin je Konflikt in fester Folge: Beziehung(en) mit ihren Knöpfen,
+   Regel, weitere Figuren, Beleg. */
+.relcheck-group { margin-top: var(--card-gap-section); }
+.relcheck-group-title { display: flex; align-items: center; gap: var(--space-6); margin: 0 0 var(--card-gap-tight); }
+.relcheck-list { list-style: none; margin: 0; padding: 0; border: var(--border-thin) solid var(--color-border); }
+.relcheck-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-md);
+}
+.relcheck-item + .relcheck-item { border-top: var(--border-thin) solid var(--color-border); }
+.relcheck-edge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
+}
+.relcheck-arrow { flex-shrink: 0; color: var(--color-muted); }
+.relcheck-actions { display: inline-flex; flex-wrap: wrap; gap: var(--space-xs); margin-left: auto; }
+/* Befundtext links, Fehlalarm-Knopf rechts unten; schmal bricht er darunter um. */
+.relcheck-body { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-6) var(--space-md); }
+.relcheck-text { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-6); flex: 1 1 16rem; min-width: 0; }
+.relcheck-rule { margin: 0; font-size: var(--font-size-sm); font-weight: var(--fw-semibold); color: var(--color-text); }
+.relcheck-others { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); }
+.relcheck-evidence {
+  max-width: 80ch;
+  padding-left: var(--space-sm);
+  border-left: 2px solid var(--color-border);
+  font-size: var(--font-size-sm);
+  line-height: var(--lh-base);
+  overflow-wrap: anywhere;
+}
+.relcheck-evidence > p { margin: 0; }
+.relcheck-dismiss { margin-left: auto; }
 }

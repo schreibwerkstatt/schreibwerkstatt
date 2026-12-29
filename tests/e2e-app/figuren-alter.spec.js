@@ -123,19 +123,35 @@ test('alterstabelle: Reiter rendert, Filter greifen, Belege klappen auf', async 
   // Bert hat nichts — die Tabelle behauptet dort kein Alter, und ohne Alter auch
   // kein Bezugsjahr (`jahr_im_roman` faellt sonst aufs Buchende zurueck).
   await expect(rowB.locator('.figur-alter-age')).toHaveText('unbekannt');
-  // Der gerechnete Wert stammt aus dem Index (Spalte `gerechnet`), nicht aus dem
-  // Katalog-Feld `alter_im_roman` — der Server kennt dort auch ein nur im Text
-  // gefundenes Geburtsjahr.
-  await expect(rowA.locator('td').nth(4)).toHaveText('25');
-
   // Belege aufklappen: zwei Fundstellen, die zweite als unsicher markiert.
   await expect(rowA.locator('.figur-alter-belege-row')).toBeHidden();
-  await rowA.locator('tr.figur-alter-row').click();
-  await expect(rowA.locator('.figur-alter-beleg')).toHaveCount(2);
-  await expect(rowA.locator('.figur-alter-zitat').first()).toContainText('zwölf Jahre alt');
+  // Mit der Tastatur: Enter auf dem Namen oeffnet nur den Steckbrief, Enter auf
+  // der Zeile klappt auf (sonst loeste ein Tastendruck beides aus).
+  await rowA.evaluate((tb) => {
+    window.__cvEnter = [];
+    const orig = window.__app.openFigurById;
+    window.__app.openFigurById = (id) => { window.__cvEnter.push(id); };
+    const el = tb.querySelector('.internal-link');
+    el.focus();
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    window.__app.openFigurById = orig;
+  });
+  expect(await page.evaluate(() => window.__cvEnter.length)).toBe(1);
+  await expect(rowA.locator('.figur-alter-belege-row')).toBeHidden();
+  await rowA.locator('tr.figur-alter-row').press('Enter');
+  await expect(rowA.locator('.figur-alter-belege-row')).toBeVisible();
+  // Widerspruch als Satz; der gerechnete Wert stammt aus dem Index (`gerechnet`),
+  // nicht aus dem Katalog-Feld `alter_im_roman`.
+  await expect(rowA.locator('.figur-alter-befund-text')).toHaveText('Angabe im Text (19) weicht vom gerechneten Alter (25) ab.');
+  await expect(rowA.locator('.figur-alter-fakten')).toContainText('Gerechnet');
+  await expect(rowA.locator('.figur-alter-fakten dd').first()).toHaveText('25');
+  const belege = rowA.locator('.figur-alter-belege .figur-alter-beleg');
+  await expect(belege).toHaveCount(2);
+  await expect(belege.first().locator('.figur-alter-zitat')).toContainText('zwölf Jahre alt');
+  await expect(belege.first().locator('.figur-alter-imjahr')).toHaveText('im Jahr 1912');
   // Beleg MIT Seite bekommt eine Seiten-Referenz, der ohne bleibt ohne — beide
   // Zweige (`x-if`: der Beleg ohne Seite rendert keinen Knoten).
-  const orte = rowA.locator('.figur-alter-beleg .entity-ref--seite');
+  const orte = rowA.locator('.figur-alter-belege .entity-ref--seite');
   await expect(orte).toHaveCount(1);
   await expect(orte.first()).toBeEnabled();
   await expect(orte.first().locator('.entity-ref__label')).toHaveText(realPage.name);
@@ -153,7 +169,28 @@ test('alterstabelle: Reiter rendert, Filter greifen, Belege klappen auf', async 
     await page.mouse.move(0, 0);
     await expect(pop).toBeHidden();
   }
-  await expect(rowA.locator('.figur-alter-beleg').nth(1).locator('.entity-ref')).toHaveCount(0);
+  await expect(belege.nth(1).locator('.entity-ref')).toHaveCount(0);
+
+  // Zaehler: gezeigte / alle Figuren wie in den anderen Katalogen, dazu die
+  // Zahl mit bekanntem Alter ausgeschrieben.
+  const zaehler = card.locator('.figur-alter .filter-count');
+  const alle = await page.evaluate(() => window.Alpine.store('catalog').figuren.filter(f => !f.stale).length);
+  await expect(zaehler).toHaveText(`${alle} / ${alle}, 1 mit Alter`);
+
+  // Filter und Stichtag lesen sich als EIN Block (keine Linie dazwischen);
+  // Einleitung, Leiste, Hinweis und Tabelle halten Abstand.
+  const luft = await card.locator('.figur-alter').evaluate((root) => {
+    const r = (sel) => root.querySelector(sel).getBoundingClientRect();
+    const hint = [...root.querySelectorAll(':scope > .card-hint')].filter(e => e.offsetParent).pop();
+    return {
+      linie: getComputedStyle(root.querySelector('.filter-bar')).borderBottomWidth,
+      intro: r('.filter-bar').top - r('.card-section-head').bottom,
+      hinweis: r('.table-scroll').top - hint.getBoundingClientRect().bottom,
+    };
+  });
+  expect(luft.linie).toBe('0px');
+  expect(luft.intro).toBeGreaterThanOrEqual(12);
+  expect(luft.hinweis).toBeGreaterThanOrEqual(6);
 
   // Filter „nur mit Alter" (dritte Combobox, nach Typ und Kapitel) blendet Bert aus.
   const boxes = card.locator('.figur-alter .filter-bar:not(.figur-alter-stichtag) .combobox-wrap');
@@ -190,6 +227,7 @@ test('alterstabelle: Reiter rendert, Filter greifen, Belege klappen auf', async 
   await boxes.nth(2).locator('.combobox-option').filter({ hasText: 'Nur mit Alter' }).click();
   await expect(rowB).toBeHidden();
   await expect(rowA).toBeVisible();
+  await expect(zaehler).toHaveText(`1 / ${alle}, 1 mit Alter`);
 
   // Suche schraenkt weiter ein.
   await card.locator('.figur-alter .filter-search-input').fill(B_NAME);
@@ -202,6 +240,34 @@ test('alterstabelle: Reiter rendert, Filter greifen, Belege klappen auf', async 
   await boxes.nth(2).locator('.combobox-option').first().click();
   await expect(rowB).toBeVisible();
   const stichtag = card.locator('.figur-alter-stichtag');
+  // Stichtag-Zeile: Label, Jahr und Monat auf einer Mittellinie, Felder so hoch
+  // wie das Suchfeld darueber, Platzhalter ungekuerzt.
+  const geo = await card.locator('.figur-alter').evaluate((root) => {
+    const bar = root.querySelector('.figur-alter-stichtag');
+    const mid = (r) => r.top + r.height / 2;
+    const range = document.createRange();
+    range.selectNodeContents(bar.querySelector('label'));
+    const num = bar.querySelector('input.form-num');
+    const combo = bar.querySelector('.combobox-trigger').getBoundingClientRect();
+    const cs = getComputedStyle(num);
+    const ctx = document.createElement('canvas').getContext('2d');
+    ctx.font = cs.font;
+    return {
+      labelMid: mid(range.getBoundingClientRect()),
+      numMid: mid(num.getBoundingClientRect()),
+      comboMid: mid(combo),
+      numH: num.getBoundingClientRect().height,
+      comboH: combo.height,
+      searchH: root.querySelector('.filter-search-input').getBoundingClientRect().height,
+      platz: num.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
+      platzhalter: ctx.measureText(num.placeholder).width,
+    };
+  });
+  expect(Math.abs(geo.labelMid - geo.comboMid)).toBeLessThanOrEqual(1);
+  expect(Math.abs(geo.numMid - geo.comboMid)).toBeLessThanOrEqual(1);
+  expect(Math.abs(geo.numH - geo.comboH)).toBeLessThanOrEqual(1);
+  expect(Math.abs(geo.numH - geo.searchH)).toBeLessThanOrEqual(1);
+  expect(geo.platz).toBeGreaterThanOrEqual(geo.platzhalter);
   const ageCells = (row) => row.locator('tr.figur-alter-row .figur-alter-age');
   await expect(ageCells(rowA)).toHaveCount(1);
   await stichtag.locator('input.form-num').fill('1915');
@@ -213,9 +279,44 @@ test('alterstabelle: Reiter rendert, Filter greifen, Belege klappen auf', async 
   await stichtag.locator('.combobox-option').nth(6).click(); // «Ganzes Jahr» + Jan…Jun
   await expect(ageCells(rowA).nth(1)).toHaveText('15');
   await expect(table.locator('thead th').nth(3)).toContainText('1915');
+  // Das × steht in der Zeile direkt hinter dem Monat, nicht absolut am Kartenrand.
+  const [xBox, monatBox] = await Promise.all([
+    stichtag.locator('.search-clear--icon').boundingBox(),
+    stichtag.locator('.combobox-trigger').boundingBox(),
+  ]);
+  expect(Math.abs((xBox.y + xBox.height / 2) - (monatBox.y + monatBox.height / 2))).toBeLessThanOrEqual(1);
+  expect(xBox.x - (monatBox.x + monatBox.width)).toBeGreaterThanOrEqual(0);
+  expect(xBox.x - (monatBox.x + monatBox.width)).toBeLessThanOrEqual(16);
   // Belegzeile spannt die zusaetzliche Spalte mit.
-  await expect(rowA.locator('.figur-alter-belege-row td')).toHaveAttribute('colspan', /^(9|10)$/);
+  await expect(rowA.locator('.figur-alter-belege-row td')).toHaveAttribute('colspan', /^(7|9)$/);
 
+  // Handy: die Tabelle scrollt quer, der Name bleibt stehen und wird von keiner
+  // Nachbarspalte ueberdeckt; der aufgeklappte Bereich passt ins Sichtfenster.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const wrap = card.locator('.figur-alter .table-scroll');
+  await wrap.evaluate((el) => { el.scrollLeft = 200; });
+  await rowA.locator('.figur-alter-name').scrollIntoViewIfNeeded();
+  const mobil = await wrap.evaluate((el, name) => {
+    const w = el.getBoundingClientRect();
+    const tb = [...el.querySelectorAll('tbody')].find(t => t.textContent.includes(name));
+    const cell = tb.querySelector('.figur-alter-name');
+    const c = cell.getBoundingClientRect();
+    const d = tb.querySelector('.figur-alter-detail').getBoundingClientRect();
+    return {
+      scrollt: el.scrollLeft, versatz: c.left - w.left, breite: c.width / w.width,
+      // Oberstes Element INNERHALB der Tabelle (mobil liegt die Seitenleiste darueber).
+      oben: cell.contains(document.elementsFromPoint(c.right - 4, c.top + 4).find(n => el.contains(n)) || null),
+      deckend: !/rgba\(.*, 0\)|transparent/.test(getComputedStyle(cell).backgroundColor),
+      detailLinks: d.left - w.left, detailRechts: w.right - d.right,
+    };
+  }, A_NAME);
+  expect(mobil.scrollt).toBeGreaterThan(50);
+  expect(Math.abs(mobil.versatz)).toBeLessThanOrEqual(1);
+  expect(mobil.breite).toBeLessThan(0.7);
+  expect(mobil.oben).toBe(true);
+  expect(mobil.deckend).toBe(true);
+  expect(mobil.detailLinks).toBeGreaterThanOrEqual(0);
+  expect(mobil.detailRechts).toBeGreaterThanOrEqual(-1);
 });
 
 // Schulsystem im Buch: Spalte «Schulzeit» (Zeitraeume je Stufe), Klasse am
@@ -270,10 +371,11 @@ test('alterstabelle: Schulzeit, Klasse am Stichtag, Geburtsjahr-Widerspruch', as
   await expect(zeitA).toHaveText(['Primarschule 1991–1997', 'Bezirksschule 1997–2000']);
   // Bert: nur Jahr → Einschulung offen, Zeitraeume als «≈».
   await expect(rowB.locator('.figur-alter-schulzeit-zeile').first()).toContainText('≈');
-  // Bert: Geburtsjahre widersprechen sich → «prüfen» mit beiden Quellen im Tooltip.
+  // Bert: Geburtsjahre widersprechen sich → «prüfen» mit beiden Quellen im aufgeklappten Bereich.
   const badge = rowB.locator('.tag--stale:visible');
   await expect(badge).toHaveText('prüfen');
-  await expect(badge).toHaveAttribute('data-tip', /Zeitstrahl 1986, Alters-Analyse 1987/);
+  await rowB.locator('tr.figur-alter-row').click();
+  await expect(rowB.locator('.figur-alter-befund-text')).toContainText('Zeitstrahl 1986, Alters-Analyse 1987');
   await expect(rowA.locator('.tag--stale:visible')).toHaveCount(0);
 
   // Stichtag Juni 1995 → 4. Primar; Juni 2001 → abgeschlossen (Wort, nicht «–»).
@@ -297,8 +399,9 @@ test('alterstabelle: Schulzeit, Klasse am Stichtag, Geburtsjahr-Widerspruch', as
   await stichtag.locator('input.form-num').blur();
   await expect(klasseA).toHaveText('Schule abgeschlossen (2000)');
   await expect(taetA).toHaveText('Lehre als Köchin');
-  // Belegzeile spannt alle Spalten: 8 + Schulzeit + Stichtag + Klasse + Tätigkeit.
-  expect(head.length).toBe(12);
+  // Belegzeile spannt alle Spalten: 5 + Schulzeit + Stichtag + Klasse + Tätigkeit.
+  expect(head.length).toBe(9);
+  await expect(rowA.locator('.figur-alter-belege-row td')).toHaveAttribute('colspan', '9');
 });
 
 // Einen `figur-alter`-Lauf reiht auch die Komplettanalyse ein — ohne Poller der
@@ -337,4 +440,44 @@ test('alterstabelle: fremd eingereihter Lauf lädt nach, eigener nicht doppelt',
   // Kurz warten: ein Nachladen kaeme synchron aus dem Handler.
   await page.waitForTimeout(300);
   expect(gets).toBe(2);
+});
+
+// Kennungswechsel (die Komplettanalyse vergibt fig_ids neu): schon der ERSTE
+// neue Katalog nach dem Oeffnen der Karte muss auffallen, auch wenn der Katalog
+// vor der Karte geladen war — und ebenso der erste nach einem Ansichts-Reset.
+// Sonst zeigt die Tabelle das Alter einer anderen Figur.
+test('alterstabelle: erster Kennungswechsel nach Öffnen und nach Reset lädt den Index neu', async ({ page }) => {
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  const seeded = await seedFiguren(page, bookId);
+  restore = { bookId, before: seeded.before };
+  let gets = 0;
+  await page.route('**/figures/*/alter', (route) => {
+    gets++;
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ figuren: [], scan: null }) });
+  });
+  await page.evaluate((id) => window.__app.loadFiguren(id), bookId);
+  const oeffnen = async () => {
+    await page.evaluate(() => { if (!window.__app.showFiguresCard) return window.__app.toggleFiguresCard(); });
+    await page.locator(CARD).locator('.tabs-btn', { hasText: 'Alter' }).click();
+    await expect(page.locator('.figur-alter-table')).toBeVisible();
+  };
+  const tauschen = () => page.evaluate(({ a, b }) => {
+    const s = window.Alpine.store('catalog');
+    const neu = { [a]: b, [b]: a };
+    s.figuren = s.figuren.map(f => (neu[f.id] ? { ...f, id: neu[f.id] } : f));
+  }, { a: seeded.aId, b: seeded.bId });
+
+  await oeffnen();
+  await expect.poll(() => gets).toBe(1);
+  await tauschen();
+  await expect.poll(() => gets).toBe(2);
+
+  await page.evaluate(() => window.__app.resetView({ force: true }));
+  await expect(page.locator(CARD)).toBeHidden();
+  await page.evaluate((id) => window.__app.loadFiguren(id), bookId);
+  await oeffnen();
+  await expect.poll(() => gets).toBe(3);
+  await tauschen();
+  await expect.poll(() => gets).toBe(4);
 });

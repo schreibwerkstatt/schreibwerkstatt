@@ -75,12 +75,13 @@
 
       <div class="book-editor-stream snapshot-reader__stream" x-show="!readerLoading && readerSections.length" x-cloak>
         <template x-for="s in readerSections" :key="s.key">
-          <div class="book-editor-row">
+          <div class="book-editor-row" :class="s.kind === 'chapter' && ('book-editor-row--chapter book-editor-row--d' + (s.depth || 0))">
             <template x-if="s.kind === 'chapter'">
-              <div class="book-editor-chapter-header" :class="'snapshot-reader__chapter--d' + s.depth">
+              <div class="book-editor-chapter-header">
                 <span class="book-editor-chapter-name" x-text="s.name || $app.t('snapshots.untitled')"></span>
-                <button type="button" class="btn-compact snapshot-reader__restore" x-show="canRestoreNode(s)"
-                        @click="restoreNode(s)" :disabled="!!restoringNodeKey" x-text="restoreNodeLabel(s)"></button>
+                <button type="button" class="icon-btn icon-btn--ghost snapshot-reader__restore" x-show="canRestoreNode(s)"
+                        @click="restoreNode(s)" :disabled="!!restoringNodeKey"
+                        :data-tip="restoreNodeLabel(s)" :aria-label="restoreNodeLabel(s)"><span class="spinner" x-show="restoringNodeKey === s.key" x-cloak aria-hidden="true"></span><svg x-show="!(restoringNodeKey === s.key)" class="icon" aria-hidden="true"><use href="/icons.svg#rotate-ccw"/></svg></button>
               </div>
             </template>
             <template x-if="s.kind === 'page'">
@@ -92,9 +93,10 @@
                   <span class="badge badge--sm" x-show="s.status === 'changed' || s.status === 'removed'"
                         :class="s.status === 'removed' ? 'badge-err' : 'badge-warn'"
                         x-text="$app.t('snapshots.reader.status.' + s.status)"></span>
-                  <button type="button" class="btn-compact snapshot-reader__restore"
+                  <button type="button" class="icon-btn icon-btn--ghost snapshot-reader__restore"
                           x-show="canRestoreNode(s) && s.status !== 'unchanged'"
-                          @click="restoreNode(s)" :disabled="!!restoringNodeKey" x-text="restoreNodeLabel(s)"></button>
+                          @click="restoreNode(s)" :disabled="!!restoringNodeKey"
+                          :data-tip="restoreNodeLabel(s)" :aria-label="restoreNodeLabel(s)"><span class="spinner" x-show="restoringNodeKey === s.key" x-cloak aria-hidden="true"></span><svg x-show="!(restoringNodeKey === s.key)" class="icon" aria-hidden="true"><use href="/icons.svg#rotate-ccw"/></svg></button>
                 </div>
                 <div class="book-editor-page-body snapshot-reader__diff" x-html="s.renderHtml"></div>
               </div>

@@ -172,9 +172,11 @@ button.primary .count-badge {
   padding: var(--size-compact-padding);
   border-width: var(--border-thin);
 }
-/* Download-/Store-Links in Knopf-Gestalt (Exposé-DOCX, Client-Downloads):
+/* Download-/Store-Links und Datei-Auswahl (<label> um das Datei-Input) in
+   Knopf-Gestalt (Exposé-DOCX, Client-Downloads, Recherche-Anhang):
    Rahmen und Farbe wie `button`, Grösse aus `.btn-compact` oben. */
-a.btn-compact {
+a.btn-compact,
+label.btn-compact {
   display: inline-block;
   border: var(--border-thin) solid var(--color-border-input);
   border-radius: var(--radius-md);
@@ -182,7 +184,8 @@ a.btn-compact {
   text-decoration: none;
   transition: background var(--transition-base);
 }
-a.btn-compact:hover { background: var(--color-hover); }
+a.btn-compact:hover,
+label.btn-compact:hover { background: var(--color-hover); }
 /* Ghost-Variante: Nebenaktion neben einem .btn-compact (Abbrechen, „Später").
    Randlos und gedämpft bis Hover — das Text-Pendant zu .icon-btn--ghost. */
 .btn-compact--ghost { border-color: transparent; color: var(--color-muted); }

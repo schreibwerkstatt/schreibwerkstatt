@@ -205,7 +205,7 @@ function nameFitsFigure(name, f) {
  *  Zusatz. Lässt sich das nicht entscheiden, bleiben beide (die Beziehungsprüfung des
  *  Finetune-Exports meldet sie als `duplicateDescription`). Mutiert in place, liefert
  *  die Zahl entfernter Kanten. Erwartet finale ids. */
-function dropCopiedRelations(figuren) {
+function dropCopiedRelations(figuren, onDrop = null) {
   const byId = new Map((figuren || []).map(f => [f.id, f]));
   let dropped = 0;
   const winnerOf = (list) => {
@@ -237,6 +237,7 @@ function dropCopiedRelations(figuren) {
       for (const bz of list) if (bz.figur_id !== winner.figur_id) drop.add(bz);
     }
     if (drop.size) {
+      for (const bz of drop) onDrop?.({ von: f.name, zu: byId.get(bz.figur_id).name, typ: bz.typ, grund: 'Kopie an einen Namensvetter' });
       f.beziehungen = f.beziehungen.filter(bz => !drop.has(bz));
       dropped += drop.size;
     }
@@ -249,24 +250,25 @@ function dropCopiedRelations(figuren) {
  *  «von»-Figur), sodass der Downstream (Soziogramm-Preliminary, saveFigurenToDb) dieselbe
  *  Datenform wie beim kombinierten Extraktions-Call sieht. Filtert ungültige/Selbst-IDs,
  *  dedupliziert pro ungeordnetem Paar, respektiert bereits vorhandene Beziehungen.
- *  Mutiert die Eingabe nicht – gibt eine neue Figurenliste in Originalreihenfolge zurück. */
-function mergeBeziehungenIntoFiguren(figuren, flatBz) {
+ *  Mutiert die Eingabe nicht – gibt eine neue Figurenliste in Originalreihenfolge zurück.
+ *  `onDrop(bz, grund, da)`: nicht übernommen; `da` = die Beziehung, die das Paar schon belegt. */
+function mergeBeziehungenIntoFiguren(figuren, flatBz, { onDrop = null } = {}) {
   const byId = new Map(figuren.map(f => [f.id, { ...f, beziehungen: [...(f.beziehungen || [])] }]));
-  const seenPair = new Set();
+  const seenPair = new Map();
   for (const f of byId.values()) {
     for (const b of f.beziehungen) {
       const [a, c] = f.id < b.figur_id ? [f.id, b.figur_id] : [b.figur_id, f.id];
-      seenPair.add(`${a}|${c}`);
+      seenPair.set(`${a}|${c}`, { von: f.id, zu: b.figur_id, typ: b.typ });
     }
   }
   for (const bz of (flatBz || [])) {
     const von = bz?.von, zu = bz?.zu;
-    if (!von || !zu || von === zu) continue;
-    if (!byId.has(von) || !byId.has(zu)) continue;
+    if (!von || !zu || von === zu) { onDrop?.(bz, von && zu ? 'dieselbe Figur' : 'Figur fehlt'); continue; }
+    if (!byId.has(von) || !byId.has(zu)) { onDrop?.(bz, 'Figur unbekannt'); continue; }
     const [a, c] = von < zu ? [von, zu] : [zu, von];
-    const key = `${a}|${c}`;
-    if (seenPair.has(key)) continue;
-    seenPair.add(key);
+    const key = `${a}|${c}`, da = seenPair.get(key);
+    if (da) { onDrop?.(bz, `Paar schon verbunden: ${da.typ}`, da); continue; }
+    seenPair.set(key, { von, zu, typ: bz.typ || 'andere' });
     byId.get(von).beziehungen.push({
       figur_id: zu,
       typ: bz.typ || 'andere',
@@ -279,7 +281,53 @@ function mergeBeziehungenIntoFiguren(figuren, flatBz) {
   return figuren.map(f => byId.get(f.id));
 }
 
+/** Beziehungen der Extraktion, deren Paar nach der KI-Konsolidierung in keiner Richtung
+ *  mehr verbunden ist. Einen anderen Typ hat die KI entschieden, das ist kein Verlust.
+ *  Verglichen wird über Namen: Figuren, die die KI umbenannt hat oder deren Name auf
+ *  mehrere passt, zählen als `unklar`.
+ *  @param {Array<{ figuren }>} eingabe  Kapitel-Figuren vor der Konsolidierung
+ *  @returns {{ weggelassen: Array<{ von, zu, typ, grund }>, unklar: number }} je Paar einmal */
+function weggelasseneBeziehungen(eingabe, figuren) {
+  const byName = new Map(); // null = mehrdeutig
+  for (const f of (figuren || [])) {
+    for (const k of new Set([f?.name, f?.kurzname, ...(f?.__aliasNamen || [])].map(_normalizeName).filter(Boolean))) {
+      byName.set(k, byName.has(k) ? null : f);
+    }
+  }
+  const paar = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+  const da = new Set((figuren || []).flatMap(f => (f?.beziehungen || []).map(bz => paar(f.id, bz?.figur_id))));
+  const weggelassen = [];
+  let unklar = 0;
+  for (const g of (eingabe || []).flatMap(c => c?.figuren || [])) {
+    for (const bz of (g?.beziehungen || [])) {
+      const von = byName.get(_normalizeName(g.name)), zu = byName.get(_normalizeName(bz?.name));
+      if (!von || !zu) { unklar++; continue; }
+      const key = paar(von.id, zu.id);
+      if (von === zu || da.has(key)) continue;
+      da.add(key);
+      weggelassen.push({ von: von.name, zu: zu.name, typ: bz.typ, grund: 'von der KI weggelassen' });
+    }
+  }
+  return { weggelassen, unklar };
+}
+
+const ABGELEHNT_MAX = 40;
+
+/** Eine Log-Zeile über Beziehungen, die der Schreibpfad nicht gespeichert hat; ohne
+ *  solche keine. Gemeinsam für Volllauf (A2, P2, P3b) und Delta-Lauf.
+ *  @param {Array<{ von, zu, typ, grund }>} abgelehnt
+ *  @param {Array<{ id, name }>} [figuren]  löst Kennungen des Laufs in Namen auf */
+function logAbgelehnteBeziehungen(log, kopf, abgelehnt, figuren = []) {
+  if (!abgelehnt?.length) return;
+  const namen = new Map(figuren.map(f => [f.id, f.name]));
+  const wer = (ref) => namen.get(ref) || ref || '?';
+  log.info(`${kopf}: ${abgelehnt.length} Beziehungen nicht gespeichert: ${abgelehnt.slice(0, ABGELEHNT_MAX)
+    .map(a => `${wer(a.von)} → ${wer(a.zu)} «${a.typ || '?'}» (${a.grund})`).join(', ')}${
+    abgelehnt.length > ABGELEHNT_MAX ? ` … (+${abgelehnt.length - ABGELEHNT_MAX})` : ''}.`);
+}
+
 module.exports = {
+  logAbgelehnteBeziehungen, weggelasseneBeziehungen,
   annotateBeziehungenNames, rebindBeziehungenByName, preferBeziehungNames,
   validateBeziehungenDescriptions, mergeBeziehungenIntoFiguren,
   relationDescKey, nameFitsFigure, dropCopiedRelations,

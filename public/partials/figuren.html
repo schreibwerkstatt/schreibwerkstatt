@@ -43,13 +43,11 @@
   <!-- Graph -->
   <div x-show="$store.catalog.figuren.length > 0" class="figur-graph-section">
 
-    <!-- Reiter: Liste (Einstieg) · drei Graphen · drei Tabellen -->
+    <!-- Reiter: Liste (Einstieg) · Beziehungen (drei Graphen, Umschalter darunter) · drei Tabellen -->
     <div class="tabs tabs--fullwidth" :aria-label="$app.t('figuren.viewLabel')"
-         x-tab-row="{ value: figurenGraphModus, set: v => setFigurenGraphModus(v) }">
+         x-tab-row="{ value: figurenHauptReiter(), set: v => setFigurenHauptReiter(v) }">
       <button type="button" class="tabs-btn" data-tab="liste" x-text="$app.t('figuren.modeListe')"></button>
-      <button type="button" class="tabs-btn" data-tab="figur" x-text="$app.t('figuren.modeGraph')"></button>
-      <button type="button" class="tabs-btn" data-tab="familie" :disabled="!figurenHasFamilyEdges()" x-text="$app.t('figuren.modeFamilie')"></button>
-      <button type="button" class="tabs-btn" data-tab="soziogramm" x-text="$app.t('figuren.modeSoziogramm')"></button>
+      <button type="button" class="tabs-btn" data-tab="beziehungen" x-text="$app.t('figuren.modeBeziehungen')"></button>
       <button type="button" class="tabs-btn" data-tab="praesenz" x-text="$app.t('figuren.modePraesenz')"></button>
       <button type="button" class="tabs-btn" data-tab="alter" x-text="$app.t('figuren.modeAlter')"></button>
       <button type="button" class="tabs-btn" data-tab="lebenslauf" x-text="$app.t('figuren.modeLebenslauf')"></button>
@@ -60,13 +58,18 @@
 
     <div class="figuren-graph-wrap" x-show="figurenIsGraphModus()" :class="{ 'is-fullscreen': figurenGraphFullscreen }" @keydown.escape.window="figurenGraphFullscreen && toggleFigurenGraphFullscreen()">
       <div class="figuren-graph-toolbar">
-        <!-- Kapitel-Filter (alle Graph-Modi) -->
-        <div x-show="figurenKapitelOptionen().length > 0" class="filter-bar figuren-graph-filter">
-          <div x-data="catalogFilter('chapter')"
-               x-modelable="value" x-model="figurenGraphKapitelId"
+        <!-- Graph-Wahl + Kapitel-Filter (alle Graph-Modi, gilt in allen Reitern) -->
+        <div class="filter-bar filter-bar--inline">
+          <div class="tabs figuren-graph-wahl" :aria-label="$app.t('figuren.graphViewLabel')"
+               x-tab-row="{ value: figurenGraphModus, set: v => setFigurenGraphModus(v) }">
+            <button type="button" class="tabs-btn" data-tab="figur" x-text="$app.t('figuren.modeGraph')"></button>
+            <button type="button" class="tabs-btn" data-tab="familie" :disabled="!figurenHasFamilyEdges()" x-text="$app.t('figuren.modeFamilie')"></button>
+            <button type="button" class="tabs-btn" data-tab="soziogramm" x-text="$app.t('figuren.modeSoziogramm')"></button>
+          </div>
+          <div x-show="figurenKapitelOptionen().length > 0" x-data="catalogFilter('chapter')"
+               x-modelable="value" x-model="$store.catalogUi.figurenFilters.kapitelId"
                x-effect="options = figurenKapitelOptionen()"
-               @combobox-change="_figurenGraphSetKapitel($event.detail || null)"
-></div>
+               @combobox-change="$store.catalogUi.figurenFilters.seiteId = ''"></div>
         </div>
         <!-- Soziogramm: Kapitel-Inseln, Begegnungen aus Szenen, Nähe-Einschätzung
              (graph/soziogramm-controls.js, docs/graph.md «Soziogramm»). -->
@@ -83,17 +86,18 @@
                   x-text="soziogrammNaeheStand().offen ? $app.tn('graph.sozio.naeheRun', soziogrammNaeheStand().offen)
                     : $app.t('graph.sozio.naeheRerun')"></button>
         </div>
-        <div class="figuren-graph-toolbar-zoom">
-          <button type="button" class="icon-btn" :data-tip="$app.t('graph.zoomIn')" :aria-label="$app.t('graph.zoomIn')" @click="_figurenNetwork && _figurenNetwork.moveTo({ scale: _figurenNetwork.getScale() * 1.3, animation: { duration: 200, easingFunction: 'easeInOutQuad' } })"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg></button>
-          <button type="button" class="icon-btn" :data-tip="$app.t('graph.zoomOut')" :aria-label="$app.t('graph.zoomOut')" @click="_figurenNetwork && _figurenNetwork.moveTo({ scale: _figurenNetwork.getScale() * 0.77, animation: { duration: 200, easingFunction: 'easeInOutQuad' } })"><svg class="icon" aria-hidden="true"><use href="/icons.svg#minus"/></svg></button>
-          <button type="button" class="icon-btn" :data-tip="$app.t('graph.reset')" :aria-label="$app.t('graph.reset')" @click="_figurenNetwork && _figurenNetwork.fit({ animation: { duration: 300, easingFunction: 'easeInOutQuad' } })"><svg class="icon" aria-hidden="true"><use href="/icons.svg#scan"/></svg></button>
-          <button type="button" class="icon-btn" :aria-pressed="figurenGraphFullscreen" :data-tip="figurenGraphFullscreen ? $app.t('graph.fullscreenClose') : $app.t('graph.fullscreen')" :aria-label="figurenGraphFullscreen ? $app.t('graph.fullscreenClose') : $app.t('graph.fullscreen')" @click="toggleFigurenGraphFullscreen()"><svg class="icon" aria-hidden="true"><use :href="figurenGraphFullscreen ? '/icons.svg#minimize-2' : '/icons.svg#maximize-2'"/></svg></button>
-        </div>
       </div>
       <div x-show="figurenGraphModus === 'soziogramm'"
            x-job-progress="{ active: soziogrammNaeheLoading, progress: soziogrammNaeheProgress, text: soziogrammNaeheStatus, error: soziogrammNaeheError, timer: '_soziogrammNaehePollTimer' }"></div>
-      <div id="figuren-graph" class="figuren-graph-container" role="img" :aria-label="$app.t('graph.ariaLabel')" x-long-press></div>
-      <div id="figur-tooltip" class="graph-tooltip"></div>
+      <!-- Bezugsrahmen für Steuerung und Tooltip: deckungsgleich mit der Zeichenfläche -->
+      <div class="figuren-graph-stage">
+        <div id="figuren-graph" class="figuren-graph-container" role="img" :aria-label="$app.t('graph.ariaLabel')" x-long-press></div>
+        <div class="graph-controls" role="group" :aria-label="$app.t('graph.controls')">
+          <!-- @include graph-controls -->
+          <button type="button" class="icon-btn icon-btn--ghost" :aria-pressed="figurenGraphFullscreen" :data-tip="figurenGraphFullscreen ? $app.t('graph.fullscreenClose') : $app.t('graph.fullscreen')" :aria-label="figurenGraphFullscreen ? $app.t('graph.fullscreenClose') : $app.t('graph.fullscreen')" @click="toggleFigurenGraphFullscreen()"><svg class="icon" aria-hidden="true"><use :href="figurenGraphFullscreen ? '/icons.svg#minimize-2' : '/icons.svg#maximize-2'"/></svg></button>
+        </div>
+        <div id="figur-tooltip" class="graph-tooltip"></div>
+      </div>
     </div>
 
     <!-- Die drei Tabellen-Reiter hängen per x-if (in ihrem Partial), nicht x-show: jeder
@@ -124,35 +128,7 @@
     <p class="card-form-saved" x-show="mergePickMessage" x-cloak x-text="mergePickMessage"></p>
     <!-- @include figuren-relcheck -->
 
-    <!-- Filter: Suche (Name, Kurzname, Beschreibung, Rolle, Beruf, Eigenschaften,
-         Typ) · Typ · Kapitel · Abschnitt · Sortierung -->
-    <div class="filter-bar">
-      <span class="filter-search-wrap">
-        <input type="text" x-model="$store.catalogUi.figurenFilters.suche" :placeholder="$app.t('figuren.searchPlaceholder')" :aria-label="$app.t('common.search')" class="filter-search-input filter-search-input--wide">
-        <button type="button" class="search-clear--icon" x-show="$store.catalogUi.figurenFilters.suche" @click="$store.catalogUi.figurenFilters.suche=''" :aria-label="$app.t('search.clear')" :data-tip="$app.t('search.clear')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
-      </span>
-      <div x-data="catalogFilter('figurTyp')"
-          x-modelable="value" x-model="$store.catalogUi.figurenFilters.typ"
-          x-effect="options = figurenAlterTypListe().map(k => ({ value: k, label: $app.t('figuren.type.' + k) }))"
-          @combobox-change="$store.catalogUi.selectedFigurId = null"></div>
-      <div x-show="figurenKapitelOptionen().length > 0" x-data="catalogFilter('chapter')"
-          x-modelable="value" x-model="$store.catalogUi.figurenFilters.kapitelId"
-          x-effect="options = figurenKapitelOptionen()"
-          @combobox-change="$store.catalogUi.figurenFilters.seiteId = ''; $store.catalogUi.selectedFigurId = null"
-          >
-      </div>
-      <div x-show="figurenKapitelOptionen().length > 0" x-data="catalogFilter('page')"
-          x-modelable="value" x-model="$store.catalogUi.figurenFilters.seiteId"
-          x-effect="_disabled = figurenSeitenOptionen().length === 0; options = figurenSeitenOptionen()"
-          @combobox-change="$store.catalogUi.selectedFigurId = null"
-          :class="{'combobox-wrap--disabled': _disabled}"
-          >
-      </div>
-      <div x-data="combobox($app.t('figuren.sort.label'), $app.t('figuren.sort.buch'))"
-          x-modelable="value" x-model="$store.catalogUi.figurenFilters.sort"
-          x-effect="options = ['name', 'typ', 'haeufigkeit'].map(k => ({ value: k, label: $app.t('figuren.sort.' + k) }))"></div>
-      <span class="filter-count" x-text="filteredFiguren().length + ' / ' + $store.catalog.figuren.length"></span>
-    </div>
+    <!-- @include figuren-list-filter -->
     <!-- Verwaiste Figuren: Hinweis + Sammel-Löschen (Einzel-Löschen an der Zeile) -->
     <div x-show="figurStaleCount() > 0" class="stale-cleanup-row">
       <span class="card-hint" :data-tip="$app.t('figuren.staleHint')" x-text="$app.tn('figuren.staleSummary', figurStaleCount())"></span>
@@ -177,10 +153,10 @@
           <span x-show="f.stale" class="tag tag--stale" :data-tip="$app.t('figuren.staleHint')" x-text="$app.t('figuren.staleBadge')"></span>
           <span x-show="f.manually_edited" class="tag tag--curated" :data-tip="$app.t('figuren.curatedHint')" x-text="$app.t('figuren.curatedBadge')"></span>
           <template x-if="f.stale">
-          <button type="button" class="btn-compact entity-row-action"
+          <button type="button" class="icon-btn entity-row-action"
                   aria-haspopup="dialog" :aria-expanded="mergePick.kind === 'figur' && mergePick.sourceId === String(f.id)"
                   @click.stop="openMergePick($event, 'figur', f)"
-                  :data-tip="$app.t('merge.rowTip')" x-text="$app.t('merge.rowAction')"></button>
+                  :data-tip="$app.t('merge.rowAction') + ': ' + $app.t('merge.rowTip')" :aria-label="$app.t('merge.rowAction')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#git-merge"/></svg></button>
           </template>
           <template x-if="f.stale">
           <button type="button" class="icon-btn danger entity-row-action"
@@ -189,6 +165,7 @@
             <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
           </button>
           </template>
+          <span x-show="figurVorschlagAnzahl(f) > 0" class="badge badge--sm badge-info" :data-tip="$app.t('figuren.vorschlaege.badgeTip')" x-text="$app.tn('figuren.vorschlaege.badge', figurVorschlagAnzahl(f))"></span>
           <span class="tag" x-text="$app.t('figuren.type.' + f.typ)"></span>
           <span x-show="$app.figurJahrLabel(f)" class="tag" :data-tip="$app.figurJahrTip(f)" x-text="$app.figurJahrLabel(f)"></span>
           <span x-show="f.geburtstag" class="tag" :data-tip="$app.t('figuren.birthYearTip')" x-text="$app.t('figuren.birthYear', { jahr: f.geburtstag })"></span>

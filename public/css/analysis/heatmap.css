@@ -129,6 +129,9 @@
   color: var(--color-subtle);
   cursor: pointer;
 }
+button.heatmap-tree-toggle:hover { background: none; color: var(--color-text); }
+button.heatmap-tree-toggle:active { transform: none; }
+.heatmap-tree-toggle > .history-chevron { color: inherit; }
 .heatmap-tree-toggle--leaf { cursor: default; }
 /* Erste Spalte bleibt beim horizontalen Scrollen sichtbar */
 .heatmap-table tbody th.heatmap-rowhead,
@@ -162,16 +165,18 @@
   font-variant-numeric: tabular-nums;
   transition: background var(--transition-slow);
 }
-/* Teilabdeckung (--heatmap-opacity < 1) blasst nur den Hintergrund ab, nicht
+/* `--heatmap-fill-*` (tokens/colors.css) deckelt die Toenung je Theme, damit die
+   Zahl auch in der kraeftigsten Zelle lesbar bleibt.
+   Teilabdeckung (--heatmap-opacity < 1) blasst nur den Hintergrund ab, nicht
    die Zahl — die muss in jeder Zelle gleich gut lesbar bleiben. */
 .heatmap-cell--tinted {
   background: color-mix(in srgb,
     color-mix(in srgb, var(--color-err-text) var(--heatmap-t, 0%), var(--color-success))
-      calc(var(--heatmap-opacity, 1) * 100%),
+      calc(var(--heatmap-opacity, 1) * var(--heatmap-fill-tinted) * 100%),
     transparent);
 }
 .heatmap-cell--primary {
-  background: color-mix(in srgb, var(--color-primary) var(--heatmap-t, 0%), transparent);
+  background: color-mix(in srgb, var(--color-primary) calc(var(--heatmap-t, 0%) * var(--heatmap-fill-primary)), transparent);
 }
 /* Zu wenig (geprüfter) Text für einen Vergleich: Zahl ja, Farbe nein. */
 .heatmap-cell--lowdata {
@@ -361,11 +366,11 @@
   display: block;
   font-size: var(--font-size-xs, 11px);
   color: var(--color-muted);
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-xs);
 }
 .heatmap-detail-korrektur {
   display: block;
-  margin-top: var(--space-3);
+  margin-top: var(--space-xs);
   background: color-mix(in srgb, var(--color-success) 15%, transparent);
   padding: var(--space-2xs) var(--space-6);
   border-radius: var(--radius-none);
@@ -375,7 +380,7 @@
 .heatmap-detail-erklaerung {
   font-size: var(--font-size-xs, 11px);
   color: var(--color-muted);
-  margin-top: var(--space-2xs);
+  margin-top: var(--space-xs);
 }
 
 .stil-repetitions-words {
@@ -389,16 +394,16 @@
 
 /* Fehlerdichte-Trend über die Fassungen (Chart.js-Linie) */
 .fehler-trend {
-  margin-bottom: var(--space-5);
-  padding-bottom: var(--space-3);
+  margin-bottom: var(--space-sm);
+  padding-bottom: var(--space-sm);
   border-bottom: 1px solid var(--color-border);
 }
 .fehler-trend-head {
   display: flex;
   align-items: baseline;
-  gap: var(--space-3);
+  gap: var(--space-xs) var(--space-sm);
   flex-wrap: wrap;
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-xs);
 }
 .fehler-trend-title {
   font-weight: var(--fw-semibold);
@@ -409,7 +414,7 @@
   color: var(--color-muted);
 }
 .fehler-trend-note {
-  margin-top: var(--space-2xs);
+  margin-top: var(--space-xs);
 }
 .fehler-trend-chart-wrap {
   position: relative;
@@ -464,7 +469,7 @@
   font-weight: var(--fw-semibold);
 }
 .stil-rhythm-sub {
-  margin: var(--space-2xs) 0 0;
+  margin: var(--space-xs) 0 0;
   font-size: var(--font-size-xs, 11px);
   color: var(--color-muted);
 }
@@ -510,7 +515,7 @@
 .stil-rhythm-stats {
   display: flex;
   align-items: baseline;
-  gap: var(--space-2xs);
+  gap: var(--space-xs);
   justify-content: flex-end;
   font-variant-numeric: tabular-nums;
   font-size: var(--font-size-xs, 11px);
@@ -529,7 +534,7 @@
 }
 .stil-rhythm-repeat {
   color: var(--color-muted);
-  margin-left: var(--space-2xs);
+  margin-left: var(--space-xs);
 }
 
 .stil-opener-list {

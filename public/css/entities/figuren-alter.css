@@ -10,37 +10,48 @@
    Entity-Karte mit acht Spalten, Plaketten und Zweitzeilen — nicht die dichte
    Zahlenliste einer Einstellungs-Karte. */
 
-.figur-alter { margin-top: var(--space-10); }
+/* Mehrzeilige Einleitung ueber der Filterleiste, Hinweise ueber der Tabelle:
+   ohne eigenen Abstand kleben sie am folgenden Block. */
+.figur-alter > .card-section-head { margin-bottom: var(--space-20); }
+.figur-alter > .card-hint { margin-bottom: var(--space-md); }
 
-.figur-alter-intro {
-  font-size: var(--font-size-sm);
-  color: var(--color-muted);
-  margin: 0;
-  flex: 1 1 22rem;
-}
-.figur-alter-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-}
+/* Stichtag-Jahr: schrumpft auf dem Handy sonst unter seinen Platzhalter. */
+.figur-alter-stichtag .form-num { flex: 0 0 7.5rem; }
 /* Die beiden Filter-Comboboxen bekommen die Mindestbreite, die das compact-
    Dropdown ohnehin hat (combobox.js: `Math.max(triggerWidth, 180)`). Ohne sie ist
    das Panel breiter als sein Trigger und x-anchor zentriert es darunter — es haengt
    dann sichtbar schief unter dem Pfeil. Gleiche Breite = buendige Kante. */
 .figur-alter .filter-bar .combobox-wrap { min-width: 180px; }
-/* Stichtag-Zeile unter dem Filter: Label, Jahr, Monat — das Jahr ist vierstellig,
-   die volle Feldbreite waere leere Flaeche. */
-.figur-alter-stichtag .card-form-label { margin: 0; }
-.figur-alter-stichtag .form-num { width: 6rem; }
 /* Schulzeit: eine Zeile je Stufe, damit «Primarschule 1991–1997» nicht mitten im
    Zeitraum umbricht. */
-.figur-alter-schulzeit-zeile { display: block; white-space: nowrap; font-size: var(--font-size-sm); }
+.figur-alter-schulzeit-zeile { display: block; white-space: nowrap; font-size: var(--font-size-sm); line-height: 1.6; }
 
 /* ── Tabelle ──────────────────────────────────────────────────────────────── */
 
 /* Grundform `.data-table.data-table--dense` (components/data-table.css).
    Spaltenköpfe brechen nicht um. */
 .figur-alter-table th { white-space: nowrap; }
+/* Zeilen mit Plaketten, Zweitangaben und Schulstufen brauchen mehr Luft als die
+   Zahlenzeilen, fuer die `--dense` steht. */
+.figur-alter-table :is(th, .figur-alter-row > td) { padding-block: var(--space-10); }
+.figur-alter-table .figur-alter-row > td:not(:first-child) { padding-right: var(--space-md); }
+/* Scrollt die Tabelle quer (Stichtag- und Schulspalten, Handy), bleibt der Name
+   stehen. Deckende Flaeche mit den Zeilentoenen darueber: die Hover-Token sind
+   durchscheinend, die Nachbarspalten liefen sonst sichtbar darunter durch. */
+.figur-alter-table th:first-child,
+.figur-alter-table .figur-alter-name {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--color-surface);
+}
+.figur-alter-row--clickable:hover .figur-alter-name {
+  background: linear-gradient(var(--color-hover), var(--color-hover)) var(--color-surface);
+}
+.figur-alter-row--open .figur-alter-name,
+.figur-alter-row--open:hover .figur-alter-name {
+  background: linear-gradient(var(--color-hover-strong), var(--color-hover-strong)) var(--color-surface);
+}
 /* Ausrichtung an der Textgrundlinie, nicht mittig: die Zeile mischt blossen
    Text (Name, Jahreszahlen) mit Plaketten und dem Figurenpunkt, die eigene
    Innenabstaende haben. `middle` zentrierte jedes davon in seiner eigenen Hoehe
@@ -62,24 +73,34 @@
    `display:flex` ist kein `table-cell` mehr, der Browser wickelt sie in eine
    anonyme Zelle — die Spalte verrutscht gegen ihren Kopf und der Zellrahmen
    bricht aus der Zeile. Gebraucht wird der Flex-Kontext nur, damit
-   `.figur-typ-dot` (inline <span> ohne eigenes `display`) seine 8x8 bekommt. */
-.figur-alter-name { white-space: nowrap; }
-.figur-alter-name-inner,
-.figur-alter-tags {
-  display: flex;
-  align-items: center;
-}
-/* Der Abstand steht am Flex-Gap, NICHT als `margin-right` an einem Chevron, das
+   `.figur-typ-dot` (inline <span> ohne eigenes `display`) seine 8x8 bekommt.
+   Der Abstand steht am Flex-Gap, NICHT als `margin-right` an einem Chevron, das
    nur klickbare Zeilen haben: die Reservierung des Chevron-Platzes waere sonst
    in Zeilen ohne Belege um genau diesen Abstand schmaler, und Punkt wie Name
    ruecken dort nach links — die Namensspalte franst zeilenweise aus. Der Gap
-   traegt zugleich Punkt/Name und Name/Kurzname auseinander; bei 2px lasen sich
-   „Daniel Tannenberg" und sein Kurzname als ein Wort. */
-.figur-alter-name-inner { gap: var(--space-6); }
-.figur-alter-tags { flex-wrap: wrap; gap: var(--space-2xs); }
+   traegt zugleich Punkt und Name auseinander. */
+/* Der Kurzname steht unter dem Namen. Lange Namen brechen um: sonst bestimmt der laengste Name des Buchs die Breite,
+   schiebt die Wertspalten aus dem Bild und deckt sie auf dem Handy (klebende
+   Spalte) ganz zu. */
+.figur-alter-name { min-width: 10rem; }
+.figur-alter-name-inner {
+  display: flex;
+  /* Grundlinie statt Mitte: der Name steht auf der Linie der Werte daneben, und
+     Punkt wie Chevron bleiben bei zweizeiligen Namen an der ersten Zeile. */
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-2xs) var(--space-6);
+}
+.figur-alter-name-inner > :is(.history-chevron, .dot) { flex-shrink: 0; }
+/* Der Chevron ist hoeher als die Schrift und staende auf der Grundlinie zu hoch. */
+.figur-alter-name-inner > .history-chevron { position: relative; top: var(--space-3); }
+.figur-alter-name-inner > .internal-link { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
 /* Zeile ohne Belege: Chevron unsichtbar, Platz bleibt (siehe Partial). */
 .figur-alter-chevron--empty { visibility: hidden; }
 .figur-alter-kurzname {
+  flex: 0 0 100%;
+  box-sizing: border-box;
+  padding-left: calc(var(--space-xl) + var(--space-md)); /* Chevron + Punkt + Abstaende */
   font-size: var(--font-size-mini);
   color: var(--color-muted);
 }
@@ -101,42 +122,56 @@
   color: var(--color-muted);
 }
 
-/* Ton der Herkunfts-Plakette = Sicherheit der Angabe. „hoch" bleibt die normale
-   Plakette (belegt ist der Normalfall, kein Auszeichnungsgrund), „niedrig" wird
-   getoent, weil eine unsichere Zahl in einer Tabelle sonst wie eine Messung
-   aussieht. */
-.figur-alter-konf--mittel { color: var(--color-muted); }
-.figur-alter-konf--niedrig {
-  color: var(--color-warn-text);
-  background: var(--color-warn-bg);
-}
-
 /* Belege einer Zeile (aufgeklappt).
    Hintergrund IDENTISCH zur offenen Zeile darueber: mit der Kartenfarbe zerfiel
    die aufgeklappte Zeile in zwei fremde Bloecke — die getoente Kopfzeile und ein
    danebenstehender Kasten. Der eigene `border-bottom` schliesst den Block nach
    unten ab, sonst laeuft er in die naechste Figur. */
 .figur-alter-belege-row td {
-  padding: var(--space-sm) var(--space-sm) var(--space-md) var(--space-xl);
+  padding: var(--space-md) var(--space-sm) var(--space-lg) var(--space-xl);
   background: var(--color-hover-strong);
   border-bottom: var(--border-thin) solid var(--color-border);
 }
+/* Der aufgeklappte Bereich ist so breit wie das Sichtfenster der Tabelle, nicht wie
+   die Tabelle: sonst liefen Zitate beim Querscrollen aus dem Bild. */
+.figur-alter .table-scroll { container-type: inline-size; }
+.figur-alter-detail {
+  position: sticky;
+  left: var(--space-xl);
+  width: calc(100cqi - var(--space-xl) - var(--space-sm));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+.figur-alter-befunde,
 .figur-alter-belege {
   display: flex;
   flex-direction: column;
-  gap: var(--space-xs);
+  gap: var(--space-sm);
 }
 .figur-alter-beleg {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-xs);
+  gap: var(--space-xs) var(--space-sm);
   font-size: var(--font-size-xs);
 }
+.figur-alter-befund-text { color: var(--color-warn-text); }
+.figur-alter-beleg .figur-alter-imjahr { margin-left: 0; }
+.figur-alter-fakten {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-lg);
+  margin: 0;
+  font-size: var(--font-size-xs);
+}
+.figur-alter-fakten > div { display: flex; gap: var(--space-xs); }
+.figur-alter-fakten dt { color: var(--color-muted); }
+.figur-alter-fakten dd { margin: 0; font-variant-numeric: tabular-nums; }
 .figur-alter-zitat {
   color: var(--color-text);
   font-style: italic;
-  flex: 1 1 20rem;
+  flex: 0 1 auto;
   min-width: 0;
 }
 
@@ -144,5 +179,7 @@
    (Utility-Regel `.table-scroll > table { min-width: 100% }` überschreiben). */
 @media (max-width: 720px) {
   .table-scroll > .figur-alter-table { min-width: max-content; }
+  .figur-alter-table .figur-alter-name { min-width: 0; }
+  .figur-alter-name-inner { width: 10rem; }
 }
 }

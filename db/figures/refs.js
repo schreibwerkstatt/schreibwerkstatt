@@ -23,17 +23,23 @@ function relationKey(from, to, typ) {
  *  gleichen Paar) sowie inverse Dubletten (A elternteil B + B kind A).
  *  `opts.byTyp`: nur Dubletten gleichen (bzw. inversen) Typs fallen — der Katalog-PUT
  *  darf mehrere Beziehungen verschiedenen Typs auf einem Paar führen (eine vom Autor
- *  angelegte neben der der Analyse). */
+ *  angelegte neben der der Analyse).
+ *  `opts.onDrop(r, grund)`: was dabei verloren geht. Dieselbe Aussage nochmals (jede
+ *  Seite nennt ihre Beziehung selbst) zählt nicht dazu. */
 function dedupRelations(relations, validIds, opts = {}) {
-  const seen = new Set();
+  const seen = new Map(); // Schlüssel → behaltene Beziehung
   const result = [];
   for (const r of relations) {
-    if (!r.from || !r.to || r.from === r.to) continue;
-    if (validIds && (!validIds.has(r.from) || !validIds.has(r.to))) continue;
+    if (!r.from || !r.to || r.from === r.to) { opts.onDrop?.(r, r.from && r.to ? 'dieselbe Figur' : 'Figur fehlt'); continue; }
+    if (validIds && (!validIds.has(r.from) || !validIds.has(r.to))) { opts.onDrop?.(r, 'Figur unbekannt'); continue; }
     const [a, b] = r.from < r.to ? [r.from, r.to] : [r.to, r.from];
     const key = opts.byTyp ? relationKey(r.from, r.to, r.typ) : `${a}|${b}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
+    const da = seen.get(key);
+    if (da) {
+      if (relationKey(da.from, da.to, da.typ) !== relationKey(r.from, r.to, r.typ)) opts.onDrop?.(r, `Paar schon verbunden: ${da.typ}`);
+      continue;
+    }
+    seen.set(key, r);
     result.push(r);
   }
   return result;

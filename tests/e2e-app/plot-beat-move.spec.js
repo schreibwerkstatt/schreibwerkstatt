@@ -78,6 +78,7 @@ test('plot: Befund-Aktion „verwerfen" läuft über den Beat-Pfad und blendet s
   await page.evaluate((ids) => {
     const card = window.Alpine.$data(document.querySelector('.card--plot'));
     card.setPlotView('checks');
+    card.checksOpen.konsistenz = true;
     card.consistencyResult = {
       fazit: 'Test',
       erledigt: ['Alter Befund'],
@@ -93,6 +94,8 @@ test('plot: Befund-Aktion „verwerfen" läuft über den Beat-Pfad und blendet s
   // stark = zweitschwerster Befund → rote Plakette (kritisch-Ton), nicht grün.
   await expect(row.locator('.severity-tag')).toHaveClass(/severity-tag--kritisch/);
   const action = row.locator('.plot-konflikt-action');
+  await expect(action).toBeHidden();
+  await row.locator('.plot-konflikt-problem').click();
   await expect(action).toBeVisible();
   await action.click();
   await expect.poll(() => page.evaluate(async (a) => {

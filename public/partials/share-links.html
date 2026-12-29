@@ -131,11 +131,11 @@
               <span x-show="link.mine !== false && link.unread_count > 0" class="share-row__unread"
                     x-text="$app.t('share.unread.badge', { count: link.unread_count })"></span>
             </button>
-            <button type="button" class="share-row__stats-btn"
+            <button type="button" class="icon-btn icon-btn--ghost"
                     x-show="link.mine !== false && (link.kind !== 'page' || link.feedback_count > 0)"
                     @click="toggleStats(link)"
                     :aria-expanded="expandedStatsToken === link.token ? 'true' : 'false'"
-                    x-text="expandedStatsToken === link.token ? $app.t('share.stats.hide') : $app.t('share.stats.show')"></button>
+                    :data-tip="$app.t(expandedStatsToken === link.token ? 'share.stats.hide' : 'share.stats.show')" :aria-label="$app.t(expandedStatsToken === link.token ? 'share.stats.hide' : 'share.stats.show')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#chart-column"/></svg></button>
             <button type="button" class="icon-btn icon-btn--ghost" aria-haspopup="menu"
                     :aria-expanded="isActionMenuOpen('share:' + link.token)" @click="shareOpenMenu($event, link)"
                     :data-tip="$app.t('common.moreActions')" :aria-label="$app.t('common.moreActions')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg></button>
@@ -181,8 +181,8 @@
 
         <div class="share-row__url">
           <input type="text" readonly :value="linkUrl(link.token)" class="share-row__url-input">
-          <button type="button" @click="copyLink(link.token)"
-                  x-text="copiedToken === link.token ? $app.t('share.copied') : $app.t('share.copy')"></button>
+          <button type="button" class="icon-btn icon-btn--ghost" @click="copyLink(link.token)"
+                  :data-tip="$app.t(copiedToken === link.token ? 'share.copied' : 'share.copy')" :aria-label="$app.t(copiedToken === link.token ? 'share.copied' : 'share.copy')"><svg class="icon" aria-hidden="true"><use :href="copiedToken === link.token ? '/icons.svg#check' : '/icons.svg#copy'"/></svg></button>
         </div>
 
         <div class="share-row__details">

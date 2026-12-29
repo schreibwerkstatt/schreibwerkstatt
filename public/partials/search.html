@@ -105,30 +105,43 @@
   <div class="search-status" x-show="mode === 'semantic' && lexicalFallback && !loading && !errorMessage" x-text="$app.t('search.semantic.lexicalFallback')"></div>
   <div class="search-status" x-show="!loading && !errorMessage && !(mode === 'semantic' && notIndexed) && (q.length >= 2 || likeEntity) && hits.length === 0" x-text="$app.t('search.empty')"></div>
   <div class="search-status search-status--meta" x-show="!loading && hits.length"
-       x-text="more ? $app.t('search.results.countMore', { n: hits.length }) : $app.tn('search.results.count', hits.length)"></div>
+       x-text="countLabel"></div>
 
   <div x-show="loading && !hits.length" x-skeleton="5" x-cloak></div>
   <ul class="search-results list-reset" x-show="hits.length"
       :class="{ 'search-results--stale': loading }" :aria-busy="loading ? 'true' : 'false'">
-    <template x-for="hit in hits" :key="hit.kind + ':' + hit.entity_id + ':' + (hit.chunk_ix ?? '')">
-      <li><div class="search-hit internal-link"
-          @click="activateHit(hit)">
-        <div class="search-hit-row">
-          <span class="search-hit-kind" :data-kind="hit.kind" x-text="hitKindLabel(hit.kind)"></span>
-          <span class="search-hit-title" x-text="hit.title || $app.t('search.untitled')"></span>
-          <span class="search-hit-chapter" x-show="hit.chapter" x-text="hit.chapter"></span>
-          <template x-if="hitStage(hit)">
-            <span class="stage-badge" :class="'stage--' + hitStage(hit).stage" x-text="$app.t(hitStage(hit).labelKey)"></span>
-          </template>
-          <span class="badge badge--sm badge-neutral" x-show="hit.archived" x-text="$app.t('search.archived')"></span>
-          <span class="badge badge--sm badge-neutral" x-show="hit.viaSummary" x-text="$app.t('search.viaSummary')" :data-tip="$app.t('search.viaSummaryTip')"></span>
-          <span class="search-hit-feedback" x-semantic-feedback="hit.feedback"></span>
-        </div>
-        <div class="search-hit-snippet" :class="{ 'search-hit-snippet--summary': hit.viaSummary }" x-show="hit.snippet" x-html="hit.snippet"></div>
-        <div class="search-hit-summary" x-show="hit.inhalt">
-          <span class="card-section-title card-section-title--inline" x-text="$app.t(hit.inhaltStale ? 'search.hitSummaryStale' : 'search.hitSummary')"></span>
-          <span x-text="hit.inhalt || ''"></span>
-        </div>
+    <template x-for="group in hitGroups" :key="group.key">
+      <li><div class="search-hit">
+        <template x-for="(hit, ix) in group.passages" :key="hit.chunk_ix ?? ''">
+          <div class="search-hit-passage internal-link" @click="activateHit(hit)">
+            <template x-if="ix === 0">
+              <div class="search-hit-row">
+                <span class="search-hit-kind" :data-kind="hit.kind" x-text="hitKindLabel(hit.kind)"></span>
+                <span class="search-hit-title" x-text="hit.title || $app.t('search.untitled')"></span>
+                <span class="search-hit-chapter" x-show="hit.chapter" x-text="hit.chapter"></span>
+                <template x-if="hitStage(hit)">
+                  <span class="stage-badge" :class="'stage--' + hitStage(hit).stage" x-text="$app.t(hitStage(hit).labelKey)"></span>
+                </template>
+                <span class="badge badge--sm badge-neutral" x-show="hit.archived" x-text="$app.t('search.archived')"></span>
+                <span class="badge badge--sm badge-neutral" x-show="hit.viaSummary" x-text="$app.t('search.viaSummary')" :data-tip="$app.t('search.viaSummaryTip')"></span>
+                <template x-if="group.passages.length === 1">
+                  <span class="search-hit-feedback" x-semantic-feedback="hit.feedback"></span>
+                </template>
+              </div>
+            </template>
+            <div class="search-hit-body">
+              <div class="search-hit-snippet" :class="{ 'search-hit-snippet--summary': hit.viaSummary }" x-show="hit.snippet" x-html="hit.snippet"></div>
+              <!-- Mehrere Stellen: bewertet wird die Stelle, nicht der Eintrag. -->
+              <template x-if="group.passages.length > 1">
+                <span class="search-hit-feedback" x-semantic-feedback="hit.feedback"></span>
+              </template>
+            </div>
+            <div class="search-hit-summary" x-show="group.inhalt && ix === group.passages.length - 1">
+              <span class="card-section-title card-section-title--inline" x-text="$app.t(group.inhaltStale ? 'search.hitSummaryStale' : 'search.hitSummary')"></span>
+              <span x-text="group.inhalt"></span>
+            </div>
+          </div>
+        </template>
       </div></li>
     </template>
   </ul>

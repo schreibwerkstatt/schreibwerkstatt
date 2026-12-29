@@ -3,13 +3,13 @@
 .book-share-list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2xs);
+  gap: var(--space-sm);
 }
 .book-share-row {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2xs) var(--space-3);
+  gap: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-none);
   background: var(--color-card-bg);
@@ -37,14 +37,14 @@
 .book-share-row-main {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-2xs);
   min-width: 0;
   flex: 1;
 }
 .book-share-displayname {
   display: flex;
   align-items: center;
-  gap: var(--space-2xs);
+  gap: var(--space-xs);
   font-weight: var(--fw-medium);
   min-width: 0;
 }
@@ -67,26 +67,25 @@
 .book-share-row-actions {
   display: flex;
   align-items: center;
-  gap: var(--space-2xs);
+  gap: var(--space-sm);
   margin-left: auto;
 }
 .book-share-row-controls {
   display: flex;
   align-items: center;
-  gap: var(--space-2xs);
+  gap: var(--space-sm);
 }
 .book-share-role { flex: 0 0 auto; }
-.book-share-btn-revoke { color: var(--color-err-text); }
 .book-share-invite-col {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2xs);
+  gap: var(--space-sm);
   flex: 1;
   min-width: 0;
 }
 .book-share-invite-row {
   display: flex;
-  gap: var(--space-2xs);
+  gap: var(--space-sm);
   align-items: stretch;
 }
 .book-share-invite-row > button { flex: 0 0 auto; }
@@ -112,9 +111,9 @@
 .sync-status-panel {
   display: grid;
   grid-template-columns: max-content 1fr;
-  column-gap: var(--space-3);
-  row-gap: var(--space-1);
-  padding: var(--space-3);
+  column-gap: var(--space-md);
+  row-gap: var(--space-xs);
+  padding: var(--space-md);
   border: var(--border-thin) solid var(--color-border);
   border-left: 3px solid var(--sync-accent, var(--card-accent-blog));
   border-radius: var(--radius-none);
@@ -128,7 +127,7 @@
 .sync-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2xs);
+  gap: var(--space-sm);
   align-items: center;
 }
 

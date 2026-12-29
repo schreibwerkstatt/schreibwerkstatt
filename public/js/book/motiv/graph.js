@@ -7,7 +7,7 @@
 import { sendJson, escHtml } from '../../utils.js';
 import { tnRaw } from '../../i18n.js';
 import { toggleWrapFullscreen } from '../../fullscreen.js';
-import { ensureVis, graphPlaceholder, createGraphTooltip, graphTheme, paletteColors } from '../../graph-kit.js';
+import { ensureVis, graphPlaceholder, createGraphTooltip, graphTheme, paletteColors, zoomNetwork } from '../../graph-kit.js';
 import { isSelectedBook } from '../../cards/book-guard.js';
 
 // Themen-Palette: primär die vom Autor gewählte Farbe (themes.farbe = Palette-
@@ -472,13 +472,7 @@ export const graphMethods = {
   },
 
   // Zoom-Schritt der Steuerelemente am Graphen (faktor > 1 = naeher heran).
-  // vis-network kennt keinen Zoom-Befehl, nur ein absolutes Ziel — der Schritt
-  // rechnet darum gegen die aktuelle Skala.
-  zoomGraph(faktor) {
-    const net = this._motivNetwork;
-    if (!net) return;
-    net.moveTo({ scale: net.getScale() * faktor, animation: { duration: 200, easingFunction: 'easeInOutQuad' } });
-  },
+  zoomGraph(faktor) { zoomNetwork(this._motivNetwork, faktor); },
 
   // Ganze Motiv-Karte ins Native-Vollbild — mehr Platz für die Konstellation.
   // Status-Sync via fullscreenchange-Listener in motiv-card.js (motivFullscreen),

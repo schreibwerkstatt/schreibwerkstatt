@@ -22,8 +22,8 @@ const { listFiguresForSchoolPath } = require('../db/figure-school-paths');
 const router = express.Router();
 
 // Warum der gespeicherte Lauf nicht mehr zum Buch passt — leer, wenn er passt.
-// Der Index wird nur auf Knopfdruck neu gebaut (nicht von der Komplettanalyse,
-// nicht im Nacht-Cron); ohne diesen Hinweis liest sich ein alter Lauf wie ein
+// Neu gebaut wird der Index auf Knopfdruck und nach einer Komplettanalyse, nicht
+// im Nacht-Cron; ohne diesen Hinweis liest sich ein alter Lauf wie ein
 // aktueller. Grob statt der exakten content_sig des Jobs: die braeuchte den
 // Volltext aller Seiten, und der Leseweg laedt bei jedem Reiter-Wechsel.
 //   version  → Muster/Verdichtung/Prompt haben sich seither geaendert

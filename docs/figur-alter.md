@@ -3,13 +3,15 @@
 Beantwortet **„wie alt ist diese Figur im Buch"** — als Tabelle über alle Figuren,
 filterbar nach Figurentyp und Kapitel (Figuren mit Auftritt im Kapitel; die Alterswerte bleiben die des ganzen Buchs), mit Belegstelle im Manuskript.
 
-**Stichtag:** Jahr (+ optional Monat) über der Tabelle blendet die Spalte «Alter ‹Stichtag›» ein — für jede Figur mit bekannter Geburt, gerechnet in [book/age-at.js](../public/js/book/age-at.js) (dieselbe Rechnung wie `get_figure_age` im Buch-Chat). Die Geburt liefert `GET /figures/:book_id/alter` als `geburten` (fig_id → `{ y, m, d, quelle }`, Vorrang aus [lib/figure-birth.js](../lib/figure-birth.js)). Ohne Monat auf einer Seite bleibt das Alter eine Spanne. Hat das Buch ein Schulsystem, steht daneben die Klasse am Stichtag ([figur-lebenslauf.md](figur-lebenslauf.md#schullaufbahn)), ausserhalb der Schulzeit «noch nicht eingeschult» bzw. «Schule abgeschlossen (Jahr)». Filter «Nur am Stichtag geboren» blendet Figuren ohne Geburt und noch Ungeborene aus. Er steht nur mit Stichtag in der Auswahl; wird der Stichtag entfernt (× oder leeres Jahresfeld), fällt der Filter mit zurück auf «alle».
+**Stichtag:** Jahr (+ optional Monat) über der Tabelle blendet die Spalte «Alter ‹Stichtag›» ein — für jede Figur mit bekannter Geburt, gerechnet in [book/age-at.js](../public/js/book/age-at.js) (dieselbe Rechnung wie `get_figure_age` im Buch-Chat). Die Geburt liefert `GET /figures/:book_id/alter` als `geburten` (fig_id → `{ y, m, d, quelle }`, Vorrang aus [lib/figure-birth.js](../lib/figure-birth.js)). Ohne Monat auf einer Seite bleibt das Alter eine Spanne. Hat das Buch ein Schulsystem, steht daneben die Klasse am Stichtag ([figur-lebenslauf.md](figur-lebenslauf.md#schullaufbahn)), ausserhalb der Schulzeit «noch nicht eingeschult» bzw. «Schule abgeschlossen (Jahr)». Filter «Nur am Stichtag lebend» blendet Figuren ohne Geburt, noch Ungeborene und Verstorbene aus. Er steht nur mit Stichtag in der Auswahl; wird der Stichtag entfernt (× oder leeres Jahresfeld), fällt der Filter mit zurück auf «alle».
 
 **Tätigkeit am Stichtag:** mit Stichtag zusätzlich die Spalte «Tätigkeit» — Berufsstationen und Hobbys, die an diesem Tag liefen, gerechnet in [book/figure-stationen.js](../public/js/book/figure-stationen.js)#`stationenAm` (dieselbe Rechnung wie `get_figure_age`); «(?)», wenn nur das Ende bekannt ist ([figur-lebenslauf.md](figur-lebenslauf.md#berufsweg-und-hobbys)).
 
 **Schulzeit** (nur mit Schulsystem, unabhängig vom Stichtag): Zeiträume je Stufe, «Primarschule 1991–1997 · Bezirksschule 1997–2000», aus `schulZeiten` in [book/school-path.js](../public/js/book/school-path.js) — dieselbe Rechnung wie die Klasse am Stichtag und `get_figure_age` (`schulweg.schulzeit`). Ist der Geburtstag relativ zum Einschulungs-Stichtag unbekannt, steht «≈» davor und der Tooltip nennt beide Einschulungsjahre.
 
-**Geburtsjahr-Widerspruch:** nennen Steckbrief, Geburts-Ereignis und Alters-Index verschiedene Jahre, trägt die Geburtsjahr-Zelle «prüfen» mit allen Quellen im Tooltip (`geburten[fig].widerspruch`); gerechnet wird mit der ersten. Der Filter «Nur Widersprüche» schliesst diesen Fall ein.
+**Geburtsjahr-Widerspruch:** nennen Steckbrief, Geburts-Ereignis und Alters-Index verschiedene Jahre, trägt die Geburtsjahr-Zelle «prüfen», der aufgeklappte Bereich nennt alle Quellen (`geburten[fig].widerspruch`); gerechnet wird mit der ersten. Ein Indexjahr mit Quelle `kuratiert`/`zeitstrahl` ist nur eine Kopie jener Quelle vom Zeitpunkt des Laufs und zählt neben einer heutigen Angabe nicht als Widerspruch ([lib/figure-birth.js](../lib/figure-birth.js)#`birthCandidates`, gilt auch für `get_figure_age` und den Figuren-Block der Chats). Der Filter «Nur Widersprüche» schliesst diesen Fall ein.
+
+**Verstorben:** `figures.verstorben` (Schalter) und `figures.todestag` (freies Datum wie das Geburtsdatum) pflegt der Autor im Steckbrief; ein Datum setzt den Schalter, ausgeschaltet fällt das Datum ([db/figures/patch.js](../db/figures/patch.js)). Gelesen von [lib/figure-death.js](../lib/figure-death.js). Nach dem Tod altert die Figur nicht weiter: am Stichtag steht «† 1972, mit 45», Klasse und Tätigkeit entfallen (`totAm` in [age-at.js](../public/js/book/age-at.js), dieselbe Regel in `get_figure_age`), das Ankerjahr des gerechneten Alters ist auf das Todesjahr gedeckelt (`computeFigureYears`), und «Nur am Stichtag lebend» blendet sie aus. Im Todesjahr selbst gilt sie ohne Monat als lebend. Die Schulzeit endet im Todesjahr (`schulZeiten`), im Lebenslauf trägt ein Ereignis nach dem Tod nur das Jahr statt eines Alters. Ohne Datum bleibt offen, wann sie starb: «45, falls noch am Leben». **Why nur der Autor:** Todes-Ereignisse des Zeitstrahls hängen auch an Angehörigen («Tod des Vaters» an der Tochter); daraus abgeleitet stürbe die falsche Figur. Die Komplettanalyse lässt beide Felder unberührt.
 
 ## Warum neben der Komplettanalyse
 
@@ -200,10 +202,17 @@ wurde, müsste sonst aktiv gelöscht werden — und genau das vergisst man.
 - **`figures` wird nie geschrieben.** `geburtstag` gehört dem Autor. Weicht der
   Textfund davon ab, ist das ein **Befund** (`widerspruch.typ = 'geburtsjahr'`) und
   keine Korrektur. Beim Anzeigen gewinnt der Steckbrief.
-- **Zwei Alters-Spalten bleiben zwei Spalten.** „Alter" = wörtliche Angabe (mit
-  Beleg), „gerechnet" = Rekonstruktion aus Geburtsjahr + erzählter Zeit. Eine einzige
-  Spalte müsste sich für eine Quelle entscheiden und würde den Widerspruch
-  verschweigen — der Widerspruch ist der Mehrwert.
+- **Text und Rechnung bleiben zwei Angaben.** Die Spalte „Alter" zeigt die wörtliche
+  Angabe; ohne eine solche den gerechneten Wert, mit seiner Herkunft gedämpft daneben.
+  Weichen beide ab, steht „prüfen" direkt am Alter. Der aufgeklappte Bereich nennt den
+  Widerspruch als Satz mit Zitat und Sprung (`figurenAlterBefunde`), dann Gerechnet,
+  Bezugsjahr und Quelle (`figurenAlterFakten`), dann die Textstellen. **Why:** der
+  Widerspruch ist der Mehrwert und darf nicht verschwiegen werden, die Rechnung dazu
+  braucht man nur für die eine Figur, die man prüft.
+- **Aufklappen lässt sich jede Zeile mit Textstelle, Rechnung oder Widerspruch**
+  (`hatDetails`), nicht nur eine mit Textstelle.
+- **Unbekanntes sortiert ans Ende**, in beide Richtungen (`sortableTable`-Typ
+  `number-last`). `alter_sort` ist der angezeigte Wert, ob gelesen oder gerechnet.
 - **Die Tabelle funktioniert ohne Lauf.** Ohne Alters-Index zeigt sie, was Steckbrief
   und Zeitstrahl hergeben (`alter_im_roman` aus [lib/figure-years.js](../lib/figure-years.js)),
   plus den Hinweis, dass noch nichts analysiert wurde. Der Knopf ergänzt, er schaltet
@@ -212,10 +221,8 @@ wurde, müsste sonst aktiv gelöscht werden — und genau das vergisst man.
   Buch nicht zwölf, sie wird zwischen zwölf und neunzehn. Darum verteilt
   `selectCandidates` die Stellen über den Buchbogen (erste und letzte immer) statt die
   ersten N zu nehmen — sonst steht dort das Alter aus Kapitel 1.
-- **Konfidenz in drei Stufen, nicht als Kommazahl** — und als **Ton der einen
-  Herkunfts-Plakette**, nicht als zweite Plakette daneben: „aus dem Text" +
-  „gerechnet" nebeneinander lesen sich wie zwei widersprüchliche Quellenangaben.
-  Das Wort steht im Tooltip. Eine Zahl wie `0.75` behauptet ohnehin eine Präzision,
+- **Konfidenz in drei Stufen, nicht als Kommazahl** — als Wort bei der Quelle im
+  aufgeklappten Bereich. Eine Zahl wie `0.75` behauptet ohnehin eine Präzision,
   die eine Heuristik nicht hat.
 - **Ohne Alter kein Bezugsjahr.** `jahr_im_roman` fällt für eine undatierte Figur
   auf das späteste Jahr des Buchs zurück; neben „unbekannt" wäre diese Jahreszahl
@@ -225,9 +232,9 @@ wurde, müsste sonst aktiv gelöscht werden — und genau das vergisst man.
   Ohne Steckbrief-Eintrag gilt dasselbe für Text gegen Geburtsereignis im Zeitstrahl
   (`'geburtsjahrZeitstrahl'`); der Text gewinnt.
 - **Ohne Lauf dieselbe Herkunft wie nach dem Lauf.** Ein Alter, das der Katalog aus dem
-  Steckbrief-Geburtsjahr rechnet, heisst schon vor der Analyse „aus Geburtsjahr" (Ton
-  mittel), nur eines aus dem Zeitstrahl-Geburtsereignis „aus Zeitstrahl" — sonst
-  wechselte dieselbe Zahl mit dem ersten Lauf Plakette und Ton. Welches von beiden,
+  Steckbrief-Geburtsjahr rechnet, heisst schon vor der Analyse „aus Geburtsjahr",
+  nur eines aus dem Zeitstrahl-Geburtsereignis „aus Zeitstrahl" — sonst
+  wechselte dieselbe Zahl mit dem ersten Lauf ihre Herkunft. Welches von beiden,
   sagt der Server: `geburtsjahr_quelle` (`'kuratiert'` | `'zeitstrahl'`) aus
   [lib/figure-years.js](../lib/figure-years.js)#`computeFigureYears` in der
   Figuren-Payload. Er liest den Steckbrief mit `steckbriefGeburtsjahr` wie die
@@ -247,12 +254,16 @@ wurde, müsste sonst aktiv gelöscht werden — und genau das vergisst man.
   legitim. Das Badge heisst darum `prüfen`, nicht „falsch", und die Konfidenz sinkt
   dadurch nicht — alle anderen Widersprüche ziehen sie eine Stufe herunter.
 - **Bezugsjahr beim Textalter nur aus den Stellen.** Nennt keine Stelle ein Jahr, bleibt
-  die Spalte leer; das Ankerjahr neben einer Spanne aus dem ganzen Buch läse sich, als
+  das Feld leer; das Ankerjahr neben einer Spanne aus dem ganzen Buch läse sich, als
   gelte sie in diesem einen Jahr. Beim gerechneten Alter ist das (ggf. vom Todesjahr
   gedeckelte) Ankerjahr der Bezugspunkt.
-- **Eine Indexzeile mischt nicht mit dem Katalog.** Hat die Figur eine Zeile, kommen
-  Geburtsjahr und gerechneter Wert nur aus ihr, auch wenn einer davon leer ist — sonst
-  stünden ein Textgeburtsjahr und ein Alter aus einem anderen Geburtsjahr nebeneinander.
+- **Geburtsjahr und gerechnetes Alter gehören zusammen.** Massgeblich ist die Geburt aus
+  `geburten` (heutiger Stand), nicht die Kopie in der Indexzeile. Weichen sie ab, rechnet
+  `_mitGeburt` ([figuren-alter.js](../public/js/book/figuren-alter.js)) den gerechneten Wert
+  auf das heutige Jahr um und lässt Befunde fallen, die sich auf das alte stützen. **Why:**
+  sonst zeigte die Zeile nach einer Korrektur im Steckbrief weiter das alte Alter. Nach dem
+  Speichern des Geburtstags lädt die Karte den Index neu, ebenso wenn die Komplettanalyse
+  die `fig_id`s neu vergeben hat.
 - **Nur die Zeitlinien-Achse ist gegated.** Der gerechnete Wert setzt
   `book_settings.zeitlinie_real` voraus (gleiche Regel wie `alter_im_roman`); eine
   wörtliche Angabe („war zwölf") gilt immer — auch in Büchern ohne Kalender-Zeitlinie.
@@ -285,8 +296,11 @@ wurde, müsste sonst aktiv gelöscht werden — und genau das vergisst man.
   `scan.veraltet` nennt, warum der Lauf nicht mehr zum Buch passt (`version` —
   ältere `AGE_ANALYSIS_VERSION`, `text` — Abschnitt nach dem Lauf gespeichert,
   `figuren` — Figurenstamm danach geändert, etwa durch die Komplettanalyse); die
-  Karte zeigt dazu einen Hinweis über der Tabelle. Der Index baut sich nur auf
-  Knopfdruck neu — ohne Hinweis läse sich ein alter Lauf wie ein aktueller. Bewusst
+  Karte zeigt dazu einen Hinweis über der Tabelle. Ohne Hinweis läse
+  sich ein alter Lauf wie ein aktueller. `scanned_at` ist der Zeitpunkt, an dem der Lauf
+  den Text **gelesen** hat, nicht das Ende des Laufs: was währenddessen gespeichert wird,
+  gilt als neuer. Stellt der Delta-Skip fest, dass sich nichts Relevantes geändert hat,
+  rückt er den Stand nach (`touchFigureAgeScan`), der Hinweis verschwindet. Bewusst
   grob gegen `scanned_at` statt der exakten `content_sig`: die bräuchte den Volltext
   aller Abschnitte im Leseweg.
 - Analysieren: `POST /jobs/figur-alter` (ab `editor`, nur ein ausdrückliches
@@ -299,7 +313,7 @@ wurde, müsste sonst aktiv gelöscht werden — und genau das vergisst man.
   [tests/e2e-app/figuren-alter.spec.js](../tests/e2e-app/figuren-alter.spec.js)
   (Reiter in der echten App).
 
-## Zwei Layout-Fallen, die hier schon zugeschnappt sind
+## Layout-Fallen
 
 - **`display:flex` gehört nie auf ein `<td>`.** Eine Zelle mit `display:flex` ist
   kein `table-cell` mehr, der Browser wickelt sie in eine anonyme Zelle — die Spalte
@@ -308,3 +322,7 @@ wurde, müsste sonst aktiv gelöscht werden — und genau das vergisst man.
 - **Der Chevron-Platz bleibt immer reserviert** (`visibility: hidden`, nicht
   `x-show`), sonst beginnen Punkt und Name in Zeilen ohne Belege weiter links und
   die Namensspalte franst aus.
+- **Die Namensspalte klebt links und braucht eine deckende Fläche.** Die Hover-Token sind
+  durchscheinend; sie liegen darum als Verlauf über `--color-surface`.
+- **Der aufgeklappte Bereich ist so breit wie das Sichtfenster**, nicht wie die Tabelle
+  (`100cqi` des Scroll-Containers), sonst laufen Zitate auf dem Handy aus dem Bild.

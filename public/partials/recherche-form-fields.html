@@ -52,8 +52,8 @@
             <input type="text" class="card-form-input recherche-url-label-input" x-model="u.label"
                    :placeholder="$app.t('recherche.form.urlLabel')" :aria-label="$app.t('recherche.form.urlLabel')"
                    maxlength="300" data-spellcheck="spelling">
-            <button type="button" class="btn-compact danger" @click="removeUrlRow(draft, ui)"
-                    :aria-label="$app.t('recherche.field.urlRemove')" x-text="$app.t('common.remove')"></button>
+            <button type="button" class="icon-btn icon-btn--ghost" @click="removeUrlRow(draft, ui)"
+                    :data-tip="$app.t('recherche.field.urlRemove')" :aria-label="$app.t('recherche.field.urlRemove')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
           </div>
         </template>
         <button type="button" class="btn-compact" @click="addUrlRow(draft)">

@@ -5,7 +5,10 @@
      (motiv-panel-theme.html). Sortieren wirkt innerhalb der Themengruppen; «#»
      stellt die Gliederungsreihenfolge wieder her. Jeder Eintrag ist ein eigenes
      <tbody>, weil Zeile und aufgeklappte Detailzeile eine Wurzel brauchen.
+     Nur gemountet, solange die Ansicht offen ist (x-if): sonst filterte die Baum-
+     Suche der Konstellation die verdeckte Tabelle bei jedem Tastendruck mit.
      Methoden: book/motiv/outline.js. -->
+<template x-if="motivView === 'outline'">
 <div class="motiv-outline">
   <div class="filter-bar motiv-outline-filter" x-show="motifs.length || themes.length">
     <span class="filter-search-wrap">
@@ -66,7 +69,7 @@
                   </template>
                   <span class="motiv-outline-name--loose" x-show="!it.g.theme" x-text="$app.t('motiv.noTheme')"></span>
                   <span class="badge" x-text="it.g.total"></span>
-                  <button type="button" class="icon-btn icon-btn--ghost" x-show="it.g.theme"
+                  <button type="button" class="icon-btn icon-btn--ghost hover-reveal" x-show="it.g.theme"
                           @click="createMotifAt(it.g.theme?.id)"
                           :data-tip="$app.t('motiv.graph.menu.addMotif')" :aria-label="$app.t('motiv.graph.menu.addMotif')">
                     <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>
@@ -85,7 +88,7 @@
           <template x-if="it.kind === 'group' && it.g.theme && selectedThemeId === it.g.theme.id">
             <tr class="motiv-outline-detailrow" @click.outside="onOutlineThemeOutside($event, it.g.theme.id)">
               <td colspan="10">
-                <div class="motiv-outline-detail" x-data="{ detailHost: 'outline' }">
+                <div class="motiv-outline-detail motiv-outline-detail--theme" x-data="{ detailHost: 'outline' }">
                   <!-- @include motiv-panel-theme -->
                 </div>
               </td>
@@ -103,7 +106,7 @@
                   <span class="history-chevron" :class="{ open: selectedMotifId === it.m.id }" aria-hidden="true"></span>
                   <span x-text="it.m.name"></span>
                 </button>
-                <span class="badge-source" x-show="isGhost(it.m)" x-text="$app.t('motiv.outline.ghost')"
+                <span class="badge badge-source" x-show="isGhost(it.m)" x-text="$app.t('motiv.outline.ghost')"
                       :data-tip="$app.t('motiv.tip.ghost')"></span>
               </div></td>
               <td class="motiv-outline-triggers truncate"
@@ -123,7 +126,7 @@
               <td class="num" x-text="it.r.links"></td>
               <td class="num" x-text="it.r.rels"></td>
               <td class="num">
-                <span x-show="it.r.checks > 0" class="badge-warn" x-text="it.r.checks"></span>
+                <span x-show="it.r.checks > 0" class="badge badge-warn" x-text="it.r.checks"></span>
                 <span x-show="!it.r.checks" class="motiv-outline-muted">—</span>
               </td>
               <td class="motiv-outline-actions">
@@ -150,3 +153,4 @@
     </table>
   </div>
 </div>
+</template>

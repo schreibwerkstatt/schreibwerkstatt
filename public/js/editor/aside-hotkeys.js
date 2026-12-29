@@ -13,11 +13,15 @@
 // oder gespeichert). Esc im Eingabefeld führt an die gemerkte Textstelle
 // zurück, die Leiste bleibt offen (`returnFromAside`).
 //
+// ⌘/Strg+Shift+1 öffnet ausserhalb des Notebook-Editors den Chat der jeweiligen
+// Karte: chat/chat-open-hotkey.js.
+//
 // Ausgewertet wird `event.code` (physische Ziffer), nicht `event.key`: Shift+1
 // ergibt je nach Layout «!» (US) oder «+» (DE/CH).
 
 import { openCardWith, CARD_REQUEST } from '../cards/card-request.js';
 import { NORMAL_SELECTOR } from './shared/active-editor.js';
+import { focusWhenVisible } from '../utils/focus-when-visible.js';
 
 const SLOT_BY_CODE = { Digit1: 'chat', Digit2: 'ideen', Digit3: 'ablage' };
 
@@ -87,15 +91,7 @@ export function applyQuoteToInput(component, field, inputEl, selected) {
   });
 }
 
-function _focusInput(slot) {
-  const until = performance.now() + 2000;
-  const tryFocus = () => {
-    const el = document.querySelector(INPUT_SEL[slot]);
-    if (el && el.offsetParent) { el.focus(); return; }
-    if (performance.now() < until) requestAnimationFrame(tryFocus);
-  };
-  requestAnimationFrame(tryFocus);
-}
+const _focusInput = (slot) => focusWhenVisible(INPUT_SEL[slot]);
 
 export const asideHotkeyMethods = {
   // Darf die Leiste `slot` gerade per Tastatur/Palette auf? Dieselben

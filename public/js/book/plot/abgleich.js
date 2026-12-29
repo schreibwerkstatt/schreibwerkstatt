@@ -15,7 +15,6 @@ export function abgleichState() {
     abgleichLoading: false,
     abgleichStatus: '',
     abgleichProgress: 0,
-    abgleichOpen: false,
     abgleichShowGewollt: false,
     _abgleichJobId: null,
     _abgleichPollTimer: null,
@@ -105,7 +104,7 @@ export const abgleichMethods = {
         },
         onDone: () => {
           ende();
-          this.abgleichOpen = true;
+          this.checksOpen.abgleich = true;
           return this.loadBoard({ silent: true }); // wartet selbst auf Drag und laufende Mutation
         },
         onError: (job) => {

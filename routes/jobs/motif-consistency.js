@@ -24,6 +24,7 @@ const {
 const motifsDb = require('../../db/motifs');
 const { getBookSettings } = require('../../db/schema');
 const { computeMotifFindings, chapterStructure, relFamily } = require('../../lib/motif-consistency');
+const { loadMotifBeatLinks } = require('../../lib/motif-beat-links');
 const contentStore = require('../../lib/content-store');
 const { tServerParams, tnServer } = require('../../lib/i18n-server');
 const { motifScoreFloor } = require('../../lib/motif-floor');
@@ -121,6 +122,7 @@ async function runMotifConsistencyJob(jobId, bookId, userEmail) {
     const messbefunde = computeMotifFindings({
       motifs: graph.motifs, relations: graph.relations,
       structure, scanned,
+      beatLinks: scanned ? loadMotifBeatLinks(bookId, userEmail, floor) : [],
     });
     // Freitext-Typen (geistNachbar gilt fuer jeden Typ) haben kein Label — dann
     // der Typ selbst statt eines rohen i18n-Keys im Prompt.

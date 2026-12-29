@@ -62,7 +62,7 @@ body.snapshot-reader-open { overflow: hidden; overscroll-behavior: contain; }
 
 .snapshot-reader__titles { display: flex; flex-direction: column; gap: var(--space-2xs); min-width: 0; }
 .snapshot-reader__title { font-weight: var(--fw-semibold); }
-.snapshot-reader__date { color: var(--color-muted); font-size: 0.85em; }
+.snapshot-reader__date { color: var(--color-muted); font-size: var(--font-size-sm); }
 
 .snapshot-reader__export {
   flex: none;
@@ -76,8 +76,8 @@ body.snapshot-reader-open { overflow: hidden; overscroll-behavior: contain; }
 .snapshot-reader__export-label { font-weight: var(--fw-semibold); margin-right: var(--space-xs); }
 .snapshot-reader__pdf { display: flex; align-items: center; gap: var(--space-sm); }
 
-.snapshot-reader__status { flex: none; padding: 0 var(--space-lg) var(--space-sm); font-size: 0.9em; }
-.snapshot-reader__hint { flex: none; padding: var(--space-sm) var(--space-lg); color: var(--color-muted); font-size: 0.85em; }
+.snapshot-reader__status { flex: none; padding: 0 var(--space-lg) var(--space-sm); font-size: var(--font-size-sm); }
+.snapshot-reader__hint { flex: none; padding: var(--space-sm) var(--space-lg); color: var(--color-muted); font-size: var(--font-size-sm); }
 
 /* Scrollender Bereich. min-height:0 ist Pflicht, damit das Flex-Item unter
    seine Inhaltshöhe schrumpfen und überhaupt scrollen darf. Sichtbarer
@@ -104,13 +104,9 @@ body.snapshot-reader-open { overflow: hidden; overscroll-behavior: contain; }
    das Panel bereits — die Stream-Eigen-Margin auf 0. */
 .snapshot-reader__stream { margin-inline: auto; }
 
-/* Sub-Kapitel leicht einrücken (read-only, kein Sticky-Konflikt). */
-.snapshot-reader__chapter--d1 { padding-inline-start: var(--space-md); }
-.snapshot-reader__chapter--d2 { padding-inline-start: var(--space-lg); }
-
 
 /* Geänderte/entfernte Seite: dezenter Akzent am Seitenkopf. */
-.snapshot-reader__page--changed .book-editor-page-header { border-bottom-color: var(--color-warn-text); }
+.snapshot-reader__page--changed .book-editor-page-header { border-bottom: 1px dotted var(--color-warn-text); }
 .snapshot-reader__page--removed .book-editor-page-body { opacity: var(--opacity-strong); }
 
 /* Inline-Diff (eine Spalte, Lesefluss): die Block-Wrapper tragen .diff-line,
@@ -122,7 +118,7 @@ body.snapshot-reader-open { overflow: hidden; overscroll-behavior: contain; }
   padding-top: var(--space-sm);
   border-top: 1px dotted var(--color-border);
   color: var(--color-muted);
-  font-size: 0.85em;
+  font-size: var(--font-size-sm);
 }
 
 /* Publikations-Nachweis: eingefrorener Weltaufbau-/Lektorat-Stand als Tag-Reihe. */
@@ -153,14 +149,10 @@ body.snapshot-reader-open { overflow: hidden; overscroll-behavior: contain; }
   .snapshot-reader__header { border-radius: 0; }
   .snapshot-reader__body { padding: var(--space-sm) var(--space-xs) var(--space-xl); }
 }
-/* Restore-Knopf je Seite/Kapitel: rechts im Kopf. Kapitel-Kopf dafür als
-   Zeile (Name nimmt den Platz, Knopf sitzt auf der Grundlinie daneben); im
-   Seiten-Kopf schiebt der Name Badge + Knopf gemeinsam nach rechts. */
-.snapshot-reader .book-editor-chapter-header {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-sm);
-}
+/* Restore-Knopf je Seite/Kapitel: rechts im Kopf. Im Kapitel-Kopf nimmt der
+   Name den Platz, im Seiten-Kopf schiebt der Name Badge + Knopf gemeinsam nach rechts. */
+/* Kapitelköpfe scrollen hier mit; stehen bleiben sie nur im Bucheditor. */
+.snapshot-reader .book-editor-row--chapter { position: static; }
 .snapshot-reader .book-editor-chapter-header .book-editor-chapter-name { flex: 1; min-width: 0; }
 .snapshot-reader__page .book-editor-page-header .book-editor-page-name { margin-inline-end: auto; }
 .snapshot-reader__restore { flex: none; }

@@ -1,5 +1,5 @@
 /* Plot-Werkstatt — Analyse-/Planungs-Widgets rund ums Board: KI-Brainstorm,
-   Consistency-Panel, Figuren-Coverage, Status-Verteilungsbalken, Akt-Farbpalette,
+   Klappkasten, Status-Verteilungsbalken, Akt-Farbpalette,
    Beat-Intensität + Editor und der Archiv-Schalter.
    Ergänzt plot/board.css
    (lädt NACH board.css; wiederverwendet dessen --col-accent/Tokens). */
@@ -41,43 +41,6 @@
     gap: var(--space-xs);
   }
 
-  /* ── Consistency-Panel ─────────────────────────────────────────────────── */
-  /* Resultat-Panel und darunterliegende Run-Historie klar trennen (Margin-Collapse
-     zwischen den Geschwistern würde sonst auf ~1rem zusammenfallen). */
-  .card--plot .plot-consistency-panel + .history-bar { margin-top: var(--space-lg); }
-  .plot-consistency-panel {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-sm);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    padding: var(--space-md);
-    margin-bottom: var(--space-md);
-    background: var(--color-surface);
-  }
-  .plot-consistency-fazit { margin: 0; font-size: var(--font-size-sm); color: var(--color-text); }
-  .plot-konflikt-list { display: flex; flex-direction: column; gap: var(--space-xs); }
-  .plot-konflikt {
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-none);
-    padding: var(--space-xs) var(--space-sm);
-    cursor: pointer;
-  }
-  .plot-konflikt--open { border-color: var(--card-accent); }
-  .plot-konflikt-head { display: flex; align-items: center; gap: var(--space-xs); }
-  .plot-konflikt-beat { font-weight: var(--fw-semibold); font-size: var(--font-size-xs); color: var(--color-text); flex: 0 0 auto; }
-  .plot-konflikt-problem { font-size: var(--font-size-xs); color: var(--color-muted); flex: 1 1 auto; overflow-wrap: anywhere; }
-  .plot-konflikt-vorschlag {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2xs);
-    margin-top: var(--space-xs);
-    padding-top: var(--space-xs);
-    border-top: 1px solid var(--color-border);
-    font-size: var(--font-size-xs);
-    color: var(--color-text);
-  }
-
   /* ── Klappbereich der Karte ────────────────────────────────────────────
      Ein Kasten für alle (Zeit, Figuren-Abdeckung, Plan gegen Text,
      «Zu prüfen» im Reiter Verknüpfungen): sie stehen untereinander und müssen
@@ -92,21 +55,12 @@
   }
   .plot-fold > .collapsible-toggle { width: 100%; }
 
-  /* ── Coverage-Panel (lokales Aggregat, kein KI-Job) ───────────────────── */
-  .plot-coverage-body {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-xs);
-    padding: var(--space-xs) 0 0;
-  }
-  .plot-coverage-group { display: flex; flex-direction: column; gap: var(--space-2xs); }
-
   /* ── Status-Verteilungsbalken (board-weit + Mini pro Akt) ──────────────── */
   .plot-progress {
     display: flex;
     flex-direction: column;
     gap: var(--space-xs);
-    margin: var(--space-2xs) 0 var(--space-md);
+    margin: 0 0 var(--card-gap-section);
   }
   .plot-dist-bar {
     display: flex;

@@ -16,6 +16,7 @@ import { plotChatMethods, plotChatState } from '../chat/plot-chat.js';
 import { plotBoardUiState } from '../book/plot/board-ui.js';
 import { konfliktActionState } from '../book/plot/konflikt-actions.js';
 import { abgleichState } from '../book/plot/abgleich.js';
+import { checksState } from '../book/plot/checks.js';
 import { candidatesState } from '../book/plot/candidates.js';
 import { plotLinksState } from '../book/plot/links.js';
 import { CARD_REQUEST } from './card-request.js';
@@ -247,7 +248,10 @@ export function registerPlotCard() {
     // Reiter «Verknüpfungen»: aktiver Reiter, Pfeile, laufendes Verknüpfen.
     ...plotLinksState(),
 
-    // «Plan gegen Text»: laufender Job, Liste offen/zu (book/plot/abgleich.js).
+    // Reiter «Prüfen»: aufgeklappte Prüfungen (book/plot/checks.js).
+    ...checksState(),
+
+    // «Plan gegen Text»: laufender Job (book/plot/abgleich.js).
     ...abgleichState(),
     ...candidatesState(),
 

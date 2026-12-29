@@ -75,6 +75,16 @@ test('Lauf-Verlauf (Aufklappen): Semantik, Tastatur, Fokusring, Maus', async ({ 
   await page.keyboard.press('Escape');
   await expect(row).not.toHaveClass(/history-item--open/);
 
+  // Hover tönt die ganze Zeile, nicht zusätzlich das Datum darin.
+  await open.hover();
+  await expect.poll(() => row.evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+  // Farbübergang des Knopfs abwarten, sonst misst der Test den Startwert.
+  const openBg = await open.evaluate(async (el) => {
+    await Promise.all(el.getAnimations().map(a => a.finished));
+    return getComputedStyle(el).backgroundColor;
+  });
+  expect(openBg).toBe('rgba(0, 0, 0, 0)');
+
   // Maus: Fläche (Modell-Tag) und Öffnen-Knopf schalten je genau einmal.
   await row.locator('.tag', { hasText: 'modell-b' }).click();
   await expect(open).toHaveAttribute('aria-expanded', 'true');
@@ -92,6 +102,7 @@ test('Lauf-Verlauf (Laden ins Panel): Öffnen-Knopf ist ein Umschalter (aria-pre
   await page.route('**/plot/consistency-runs/9501', json({ ...run, result: { konflikte: [], fazit: 'F', erledigt: [] } }));
   await page.evaluate(() => window.__app.togglePlotCard());
   await page.locator('.card--plot .plot-view-tabs .tabs-btn').nth(2).click();
+  await page.locator('.card--plot .plot-konsistenz .plot-check-toggle').click();
   const row = page.locator('.card--plot .history-bar .history-item');
   await expect(row).toHaveCount(1);
   const open = row.locator(':scope > .history-item-open');

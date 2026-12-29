@@ -57,7 +57,7 @@
 .export-create-clone {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2xs);
+  gap: var(--space-xs);
 }
 .export-create-clone-label {
   font-size: var(--font-size-xs);

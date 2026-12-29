@@ -156,7 +156,7 @@ export function registerBookEditorCard() {
     _switchRuns: 0,           // laufende _resetSession-Durchgänge (Sperre fällt beim letzten)
     _lastInputAt: 0,          // letzte Eingabe im aktiven Block (activation.js)
     _conflictDeferTimer: null, // Konflikt-Modal wartet die Tipp-Pause ab (conflict.js)
-    _outlineObserver: null,
+    _outlineObserver: null, _headObserver: null, // Sichtbarer Abschnitt · Höhe der Kapitelköpfe
     _outlineUnpinCtrl: null,  // Listener, die den Inhaltsverzeichnis-Pin lösen (outline.js#scrollToBlock)
     _diagramObserver: null,   // Diagramme erst nahe dem Sichtbereich rendern (activation.js)
     _commentLoadingBookId: null,

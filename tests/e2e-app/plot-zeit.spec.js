@@ -83,18 +83,21 @@ test('plot: Durchsicht der Zeitvorschläge — Belege sichtbar, nur eindeutige v
   try {
     await page.evaluate(() => window.__app.togglePlotCard());
     await page.locator('.card--plot .plot-view-tabs .tabs-btn').nth(2).click();
-    const review = page.locator('.card--plot .plot-zeit-review');
-    await expect(review).toBeVisible();
-    // Alle Klappbereiche im Reiter «Prüfen» teilen einen Kasten (.plot-fold).
-    const boxes = await page.evaluate(() => ['.plot-zeit', '.plot-coverage', '.plot-abgleich'].map(sel => {
+    await expect(page.locator('.card--plot .plot-zeit .plot-check-status')).toContainText('2 Zeitvorschläge');
+    // Alle Prüfungen teilen einen Kasten (.plot-fold) und einen Kopf (plot-check-head.html).
+    // Vor dem ersten Klick: der Zeiger auf einem Kopf färbt ihn (hover).
+    const boxes = await page.evaluate(() => ['.plot-zeit', '.plot-strang', '.plot-coverage', '.plot-abgleich', '.plot-konsistenz'].map(sel => {
       const el = document.querySelector(`.card--plot ${sel}`);
       const s = getComputedStyle(el);
-      const t = getComputedStyle(el.querySelector(':scope > .collapsible-toggle'));
+      const t = getComputedStyle(el.querySelector('.collapsible-toggle'));
       return [s.borderTopWidth, s.borderTopStyle, s.borderTopColor, s.borderTopLeftRadius, s.backgroundColor,
         s.padding, s.marginBottom, t.fontSize, t.color, t.padding].join(' | ');
     }));
     expect(boxes[0]).toContain('1px | solid');
     expect(new Set(boxes).size, boxes.join('\n')).toBe(1);
+    await page.locator('.card--plot .plot-zeit .collapsible-toggle').click();
+    const review = page.locator('.card--plot .plot-zeit-review');
+    await expect(review).toBeVisible();
     const rows = review.locator('.plot-zeit-review-row');
     await expect(rows).toHaveCount(2);
     await expect(rows.nth(0)).toContainText('Renate ist schwanger');
@@ -193,6 +196,7 @@ test('plot: Zeit-Messung-Befund springt zur sichtbaren Karte im Swimlane-Grid', 
     await expect(tab.locator('.count-badge')).not.toHaveText('0');
     await tab.click();
     await expect(visible).toBeHidden();
+    await page.locator('.card--plot .plot-zeit .collapsible-toggle').click();
     const finding = page.locator('.card--plot .plot-konflikt', { hasText: 'Sprung-B' }).first();
     await expect(finding).toBeVisible();
     await finding.click();

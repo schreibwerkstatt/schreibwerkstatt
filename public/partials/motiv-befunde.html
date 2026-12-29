@@ -1,7 +1,7 @@
 <!-- Motiv-Werkstatt — Konsistenz (dritte Ansicht). ZWEI Schichten, bewusst
      getrennt sichtbar:
        1. MESSUNG (oben) — der Server rechnet die vom Autor gezogenen Motiv-Kanten
-          gegen den Ist-Index (GET /motifs/consistency). Kein KI-Lauf, keine Kosten,
+          und Beat-Verknüpfungen gegen den Ist-Index (GET /motifs/consistency). Kein KI-Lauf, keine Kosten,
           kommt mit jedem Board-Load. Befund-Texte aus den Locales
           (motiv.check.<code>), nicht aus dem Payload.
        2. KI-URTEIL (unten) — Job `motif-consistency`, knopfgesteuert, historisiert.
@@ -11,7 +11,7 @@
      die zwei Plaketten. -->
 <div class="motiv-checks">
   <div class="motiv-checks-head">
-    <span class="badge-source" x-text="$app.t('motiv.checks.badge')"></span>
+    <span class="badge badge-source" x-text="$app.t('motiv.checks.badge')"></span>
     <span class="muted-msg" x-text="$app.t('motiv.checks.intro')"></span>
   </div>
 
@@ -37,6 +37,11 @@
             <button type="button" class="entity-ref"
                     x-entity-ref="{ type: 'motiv', id: f.motiv_id, name: f.motiv, onOpen: f.motiv_id != null ? () => gotoCheckMotif(f) : null }"></button>
           </template>
+          <!-- Befund an einem Beat: Sprung ins Board, dort stehen seine Fundstellen. -->
+          <template x-if="f.beat_id">
+            <button type="button" class="entity-ref"
+                    x-entity-ref="{ type: 'beat', id: f.beat_id, label: f.params.beat }"></button>
+          </template>
           <span class="row-end">
               <button type="button" class="row-expand" :aria-expanded="selectedCheckIdx === idx"
                       @click="selectedCheckIdx = selectedCheckIdx === idx ? null : idx" :aria-label="$app.t('common.details')">
@@ -56,7 +61,7 @@
 
   <!-- ── KI-Urteil (Job motif-consistency) ─────────────────────────────────── -->
   <div class="motiv-checks-head motiv-checks-head--ai">
-    <span class="badge-source" x-text="$app.t('motiv.consistency.badge')"></span>
+    <span class="badge badge-source" x-text="$app.t('motiv.consistency.badge')"></span>
     <span class="muted-msg" x-text="$app.t('motiv.consistency.intro')"></span>
     <button type="button" class="btn-compact" @click="runConsistency()"
             :disabled="consistencyRunning || !motifs.length">

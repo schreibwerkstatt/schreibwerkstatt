@@ -2,6 +2,7 @@ import { fetchJson } from '../../utils.js';
 import { EVT } from '../../events.js';
 import { buildKapitelLabels, buildKapitelNumbers } from '../../chapter-filter.js';
 import { isSelectedBook } from '../../cards/book-guard.js';
+import { sameData } from '../../utils/same-data.js';
 
 // nav.tree → { len, byId } fuer _chapterExcludedByAncestor.
 const chapterIndexCache = new WeakMap();
@@ -9,6 +10,10 @@ const chapterIndexCache = new WeakMap();
 // Ab so vielen Abschnitten starten Kapitel ohne gespeicherten Klappzustand
 // zugeklappt (tree/open-state.js): aufgeklappt rendert die Sidebar jede Zeile.
 export const TREE_COLLAPSE_MIN_PAGES = 200;
+
+// Baum-Items ohne die Felder, die _refreshChapterStats (tree/stats.js) nach dem
+// Aufbau in place dazuschreibt — sie gehoeren nicht zum Serverstand.
+const withoutStats = (items) => items.map(({ stats, pageTotal, ...item }) => item);
 
 // Tree-Aufbau aus der `contentRepo.bookTree`-Antwort + Nachladen der
 // Sidebar-Plaketten. Beides aus `loadPages` (tree/load.js) herausgeloest, das
@@ -65,11 +70,10 @@ export const treeBuildMethods = {
       ...tree.topPages.map(decoratePage),
       ...flatChapters.flatMap(c => c.pages),
     ];
-    this.$store.nav.pages = pages;
 
     const openState = this._loadTreeOpenState(bookId);
     const defaultOpen = pages.length < TREE_COLLAPSE_MIN_PAGES;
-    this.$store.nav.tree = [
+    const items = [
       ...pages.filter(p => !p.chapter_id).map(p => ({
         type: 'chapter',
         id: 'solo-' + p.id,
@@ -101,6 +105,17 @@ export const treeBuildMethods = {
     this._treeStructureAt = tree.order_updated_at;
     this._structureOwnWrite = false;
 
+    // Reload desselben Buchs ohne Aenderung (Tab-Rueckkehr, Nachzug): Baum,
+    // Abschnitte und Sortier-Indexe behalten ihre Identitaet. An ihnen haengen
+    // Kapitel-Labels, Filter und die Praesenz-Matrix der Figurenkarte; neu
+    // zugewiesen rechnete jede offene Karte alle Zeilen neu. Verglichen wird mit
+    // dem stehenden Baum, nicht mit der letzten Antwort — lokal Abweichendes
+    // (offline Vorgemerktes) wird also ersetzt.
+    const nav = this.$store.nav;
+    if (String(this._treeBookId ?? '') === String(bookId)
+        && sameData(nav.pages, pages) && sameData(withoutStats(nav.tree), items)) return;
+    nav.pages = pages;
+    nav.tree = items;
     this._rebuildTreeOrderMaps();
     this._refreshChapterStats();
   },

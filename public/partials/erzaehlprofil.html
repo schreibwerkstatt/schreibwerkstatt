@@ -76,8 +76,8 @@
         </div>
       </div>
 
-      <!-- Kapitel-Profil-Liste -->
-      <div class="erzaehlprofil-section">
+      <!-- Kapitel-Profil-Liste; jedes Beleg-Zitat verweist auf seinen Abschnitt -->
+      <div class="erzaehlprofil-section" x-data="quotePages()" x-effect="quoteLoad(erzaehlprofilQuotes())">
         <div class="card-section-title" x-text="$app.t('erzaehlprofil.chaptersTitle')"></div>
         <div class="entity-list entity-list--accented">
           <template x-for="(ch, i) in erzaehlprofilChapters()" :key="erzaehlprofilChapterKey(ch, i)">
@@ -103,7 +103,12 @@
                 <span class="erzaehlprofil-deviation-badge" x-show="ch.pov_abweichung || ch.tempus_abweichung"
                       x-text="$app.t('erzaehlprofil.deviationBadge')"></span>
               </div>
-              <p class="erzaehlprofil-beleg" x-show="ch.pov_beleg" x-text="'«' + (ch.pov_beleg || '') + '»'"></p>
+              <p class="erzaehlprofil-beleg" x-show="ch.pov_beleg">
+                <span x-text="'«' + (ch.pov_beleg || '') + '»'"></span>
+                <template x-if="quotePage(ch.pov_beleg, ch.chapter_id)">
+                  <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: quotePage(ch.pov_beleg, ch.chapter_id), snippet: ch.pov_beleg }"></button>
+                </template>
+              </p>
               <p class="erzaehlprofil-chapter-summary" x-show="ch.zusammenfassung" x-text="ch.zusammenfassung"></p>
               <div class="erzaehlprofil-themen" x-show="(ch.themen || []).length">
                 <template x-for="(t, ti) in ch.themen" :key="'t:' + ti">
@@ -112,7 +117,12 @@
                           x-text="t.thema"></span>
                     <ul class="erzaehlprofil-thema-belege" x-show="(t.belege || []).length">
                       <template x-for="(b, bi) in (t.belege || [])" :key="'b:' + bi">
-                        <li class="erzaehlprofil-beleg" x-text="'«' + b + '»'"></li>
+                        <li class="erzaehlprofil-beleg">
+                          <span x-text="'«' + b + '»'"></span>
+                          <template x-if="quotePage(b, ch.chapter_id)">
+                            <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: quotePage(b, ch.chapter_id), snippet: b }"></button>
+                          </template>
+                        </li>
                       </template>
                     </ul>
                   </div>

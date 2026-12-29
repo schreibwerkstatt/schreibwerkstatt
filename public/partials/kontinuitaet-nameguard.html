@@ -10,7 +10,7 @@
   <div x-bind="panel" class="collapsible-section" x-cloak>
     <p class="card-hint card-section" x-text="$app.t('nameGuard.intro')"></p>
     <div class="nameguard-actions card-section">
-      <button type="button" class="secondary"
+      <button type="button" class="btn-compact"
               @click="nameGuardRun()"
               :disabled="nameGuardLoading || !$store.nav.selectedBookId">
         <span x-show="!nameGuardLoading" x-text="$app.t('nameGuard.run')"></span>

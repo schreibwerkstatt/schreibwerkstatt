@@ -138,9 +138,10 @@ const _KIND_LABEL = {
   szene: { eintraege: 'Szenen-Einträgen',      akkusativ: 'dieselbe Szene',       plural: 'Szenen' },
 };
 
-function _pairSide(side) {
+export function pairSide(side) {
   const bits = [];
   if (side.typ) bits.push(`Typ: ${side.typ}`);
+  if (side.oberort) bits.push(`Teil von: ${side.oberort}`);
   if (side.kapitel) bits.push(`Kapitel: ${side.kapitel}`);
   if (side.seite) bits.push(`Abschnitt: ${side.seite}`);
   if (side.figuren) bits.push(`Figuren: ${side.figuren}`);
@@ -155,7 +156,7 @@ function _pairSide(side) {
 export function buildEntityMatchJudgePrompt(bookName, kind, pairs) {
   const label = _KIND_LABEL[kind] || _KIND_LABEL.ort;
   const list = pairs.map(p =>
-    `${p.nr}. A: ${_pairSide(p.a)}\n   B: ${_pairSide(p.b)}`
+    `${p.nr}. A: ${pairSide(p.a)}\n   B: ${pairSide(p.b)}`
   ).join('\n\n');
   return `Buch: «${bookName}»
 

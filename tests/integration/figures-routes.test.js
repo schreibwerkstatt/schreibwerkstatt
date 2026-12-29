@@ -99,6 +99,29 @@ test('PATCH pflegt eine Figur und markiert sie als vom Autor gepflegt', async ()
   assert.equal(paul.manually_edited, true);
 });
 
+test('Verstorben: Datum setzt den Schalter, Ausschalten nimmt es mit, die Analyse lässt beides stehen', async () => {
+  const lies = async () => (await call('GET', `/figures/${BOOK}`)).body.figuren.find(f => f.name === 'Paul Kern');
+  const id = (await lies()).id;
+  const patch = (fields) => call('PATCH', `/figures/${BOOK}/${id}`, { fields });
+  assert.equal((await lies()).tod, null);
+  assert.equal((await patch({ todestag: '3. Mai 1972' })).status, 200);
+  let paul = await lies();
+  assert.deepEqual([paul.verstorben, paul.todestag, paul.tod], [true, '3. Mai 1972', { y: 1972, m: 5, d: 3 }]);
+
+  const { saveFigurenToDb } = require('../../db/figures');
+  const idMaps = { chNameToId: { 'Kapitel 1': CH }, pageNameToIdByChapter: { [CH]: { Anfang: PAGE } } };
+  saveFigurenToDb(BOOK, [{ id: 'fig_1', name: 'Anna Berg' }, { id: 'fig_2', name: 'Paul Kern' }, { id: 'fig_3', name: 'Pauli' }],
+    ME, idMaps, { reconcile: true, onMissing: 'stale' });
+  assert.equal((await lies()).todestag, '3. Mai 1972');
+
+  assert.equal((await patch({ verstorben: false })).status, 200);
+  paul = await lies();
+  assert.deepEqual([paul.verstorben, paul.todestag, paul.tod], [false, null, null]);
+  await patch({ verstorben: true });
+  assert.deepEqual((await lies()).tod, { y: null, m: null, d: null });
+  await patch({ verstorben: false });
+});
+
 test('Ich-Erzählstimme + Rufnamen: Analyse setzt, Autor korrigiert, PUT löscht keine Rufnamen', async () => {
   const { saveFigurenToDb } = require('../../db/figures');
   const idMaps = { chNameToId: { 'Kapitel 1': CH }, pageNameToIdByChapter: { [CH]: { Anfang: PAGE } } };

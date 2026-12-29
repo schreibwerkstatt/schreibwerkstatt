@@ -13,19 +13,13 @@
          x-text="$app.t('weltfakten.pruefung.quelle')"></a>
     </p>
     <div class="entity-detail-actions weltfakten-detail-actions" x-show="!(wfEdit.mode === 'edit' && wfEdit.id === f.id)">
-      <button type="button" class="btn-compact" x-show="wfCanRecheck(f)" :disabled="wfFcRunning"
-              @click="wfFactcheckRun(f.id)">
-        <svg class="icon" aria-hidden="true"><use href="/icons.svg#rotate-cw"/></svg>
-        <span x-text="$app.t('weltfakten.factcheck.recheck')"></span>
-      </button>
-      <button type="button" class="btn-compact" :disabled="wfEdit.mode !== null" @click.stop="wfOpenEdit(f)">
-        <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
-        <span x-text="$app.t('weltfakten.edit.editTitle')"></span>
-      </button>
-      <button type="button" class="btn-compact danger" :disabled="wfEdit.mode !== null" @click="wfDelete(f)">
-        <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
-        <span x-text="$app.t('common.delete')"></span>
-      </button>
+      <button type="button" class="icon-btn icon-btn--ghost" x-show="wfCanRecheck(f)" :disabled="wfFcRunning"
+              @click="wfFactcheckRun(f.id)"
+              :data-tip="$app.t('weltfakten.factcheck.recheck')" :aria-label="$app.t('weltfakten.factcheck.recheck')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#spell-check"/></svg></button>
+      <button type="button" class="icon-btn icon-btn--ghost" :disabled="wfEdit.mode !== null" @click.stop="wfOpenEdit(f)"
+              :data-tip="$app.t('weltfakten.edit.editTitle')" :aria-label="$app.t('weltfakten.edit.editTitle')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg></button>
+      <button type="button" class="icon-btn icon-btn--ghost" :disabled="wfEdit.mode !== null" @click="wfDelete(f)"
+              :data-tip="$app.t('common.delete')" :aria-label="$app.t('common.delete')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg></button>
     </div>
     <template x-if="wfEdit.mode === 'edit' && wfEdit.id === f.id">
       <!-- @include world-facts-edit -->

@@ -6,10 +6,18 @@ const { db } = require('./connection');
 require('./migrations');
 const { lastDoneJobRun } = require('./job-runs');
 
-/** Letzter erfolgreicher Lauf für Buch + User, oder null (auch jenseits der
+/** Letzter erfolgreicher Volllauf für Buch + User, oder null (auch jenseits der
  *  job_runs-Aufbewahrung, siehe db/job-runs.js#lastDoneJobRun). */
 function lastKomplettRun(bookId, userEmail) {
   return lastDoneJobRun('komplett-analyse', bookId, userEmail);
+}
+
+/** Letzter Lauf, der den Katalog nachgeführt hat — voll oder nur Änderungen (`delta`). */
+function lastKatalogRun(bookId, userEmail) {
+  const full = lastKomplettRun(bookId, userEmail);
+  const delta = lastDoneJobRun('komplett-delta', bookId, userEmail);
+  if (delta && (!full || delta.ended_at > full.ended_at)) return { ...delta, delta: true };
+  return full ? { ...full, delta: false } : null;
 }
 
 // Pro Seite: jüngste Revision bis `since` (Basis) und die älteste überhaupt
@@ -39,6 +47,20 @@ function revisionBaselines(pageIds, sinceIso) {
   return out;
 }
 
+const _revsUpTo = db.prepare(`
+  SELECT id FROM page_revisions WHERE page_id = ? AND created_at <= ? ORDER BY created_at DESC, id DESC LIMIT ?
+`);
+const _revHtml = db.prepare('SELECT body_html FROM page_revisions WHERE id = ?').pluck();
+
+/** Fassungen eines Abschnitts bis `untilIso`, neueste zuerst. Einzeln nachgeladen: meist
+ *  genügt dem Aufrufer die erste. */
+function* revisionsUpTo(pageId, untilIso, limit) {
+  for (const { id } of _revsUpTo.all(pageId, untilIso, limit)) {
+    const html = _revHtml.get(id);
+    if (html != null) yield html;
+  }
+}
+
 const _deletions = db.prepare(`
   SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(body_html)), 0) AS html_len
     FROM page_deletions
@@ -50,4 +72,4 @@ function deletionsSince(bookId, sinceIso) {
   return _deletions.get(bookId, sinceIso);
 }
 
-module.exports = { lastKomplettRun, revisionBaselines, deletionsSince };
+module.exports = { lastKomplettRun, lastKatalogRun, revisionBaselines, revisionsUpTo, deletionsSince };

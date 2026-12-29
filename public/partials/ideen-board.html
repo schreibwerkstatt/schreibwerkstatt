@@ -35,7 +35,7 @@
             :disabled="!_redoStack.length || busy"
             :data-tip="$app.withHotkey($app.t('ideenBoard.history.redoTip'), 'redo')" :aria-label="$app.t('ideenBoard.history.redo')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#redo"/></svg></button>
     <!-- Ideen-Chat-Karte (chat/ideen-chat.js): Vorschläge an die Ideen, einzeln übernehmen -->
-    <button type="button" class="icon-btn icon-btn--ghost" :class="{ 'is-active': ideenChatOpen }" :aria-pressed="ideenChatOpen" @click="toggleIdeenChat()" :aria-label="$app.t('ideenBoard.chat.toggle')" :data-tip="$app.t('ideenBoard.chat.toggle')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg></button>
+    <button type="button" data-hotkey="chatOpen" class="icon-btn icon-btn--ghost" :class="{ 'is-active': ideenChatOpen }" :aria-pressed="ideenChatOpen" @click="toggleIdeenChat()" :aria-label="$app.t('ideenBoard.chat.toggle')" :data-tip="$app.withHotkey($app.t('ideenBoard.chat.toggle'), 'chatOpen')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg></button>
     <button type="button" class="icon-btn icon-btn--ghost" :class="{ 'is-active': ideenBoardFullscreen }" :aria-pressed="ideenBoardFullscreen" @click="toggleIdeenBoardFullscreen()" :aria-label="ideenBoardFullscreen ? $app.t('ideenBoard.fullscreenExit.tip') : $app.t('ideenBoard.fullscreen.tip')" :data-tip="ideenBoardFullscreen ? $app.t('ideenBoard.fullscreenExit.tip') : $app.t('ideenBoard.fullscreen.tip')"><svg class="icon" aria-hidden="true"><use :href="ideenBoardFullscreen ? '/icons.svg#minimize-2' : '/icons.svg#maximize-2'"/></svg></button>
   </div>
 
@@ -83,12 +83,14 @@
   <!-- @include ideen-board-list -->
 
   <!-- Neues Kapitel auch am Ende des Bretts (dort haengt es im Buch an): derselbe
-       Weg wie «+ Kapitel» in der Anlegen-Zeile, fuer Raster und Liste. -->
+       Weg wie «Kapitel anlegen» in der Anlegen-Zeile, fuer Raster und Liste. -->
   <div class="ideen-board-foot" x-cloak
        x-show="!loading && $app.canEdit() && (totalCount() > 0 || lanes().length > 0)">
     <button type="button" class="btn-compact" @click="addChapterLane()"
-            :disabled="busy" :data-tip="$app.t('ideenBoard.addChapterTip')"
-            x-text="$app.t('ideenBoard.addChapter')"></button>
+            :disabled="busy" :data-tip="$app.t('ideenBoard.addChapterTip')">
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#folder-plus"/></svg>
+      <span x-text="$app.t('ideenBoard.addChapter')"></span>
+    </button>
   </div>
 
   <!-- @include ideen-board-menu -->

@@ -461,10 +461,10 @@ function _reconcileFiguren(bookId, figuren, em, idMaps, opts) {
     // 7. Beziehungen. `keepKiRelations` (Teil-Lauf ohne «Beziehungen»): die bestehenden
     //    KI-Kanten bleiben stehen — darunter die kapitelübergreifenden aus P3b, die dieser
     //    Lauf nicht neu berechnet —, neue kommen hinzu, Doppeltes fällt am UNIQUE weg.
-    _writeRelations(bookId, em, manual, prevRels, figIdToRowId, allRelations, validIds, { keepKi: opts.keepKiRelations === true });
+    const abgelehnteBeziehungen = _writeRelations(bookId, em, manual, prevRels, figIdToRowId, allRelations, validIds, { keepKi: opts.keepKiRelations === true });
     // Lauf-fig_id → figures.id: der Job haengt damit die Aliasse der gematchten
     // Bestandsfiguren an die Namens-Aufloesung der Szenen/Ereignisse.
-    return { rowIdByFigId: figIdToRowId };
+    return { rowIdByFigId: figIdToRowId, abgelehnteBeziehungen };
   })();
 }
 
@@ -486,12 +486,15 @@ const _pairOf = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 //     Machtverhältnis geänderte werden 'manual', eine schon manuelle bleibt es. Eine
 //     KI-Beziehung, die der Body weglässt, obwohl beide Figuren bleiben, gilt als vom
 //     Autor gelöscht und bekommt ihre Löschmarke.
+// → [{ von, zu, typ, grund }]: Beziehungen der Analyse, die nicht gespeichert wurden, mit
+//   den Kennungen des Laufs. Was gleich schon im Katalog steht, gehört nicht dazu.
 function _writeRelations(bookId, em, manual, prevRels, figIdToRowId, allRelations, validIds, { keepKi = false } = {}) {
   const insRel = db.prepare(
     `INSERT ${keepKi ? 'OR IGNORE ' : ''}INTO figure_relations (book_id, from_fig_id, to_fig_id, typ, beschreibung, machtverhaltnis, naehe, belege, user_email, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   );
-  const rows = [];
-  for (const r of dedupRelations(allRelations, validIds, { byTyp: manual })) {
+  const rows = [], abgelehnt = [];
+  const ablehnen = (r, grund) => { abgelehnt.push({ von: r.from, zu: r.to, typ: r.typ, grund }); };
+  for (const r of dedupRelations(allRelations, validIds, { byTyp: manual, onDrop: ablehnen })) {
     const fromId = figIdToRowId[r.from];
     const toId   = figIdToRowId[r.to];
     if (fromId == null || toId == null) continue;
@@ -511,11 +514,12 @@ function _writeRelations(bookId, em, manual, prevRels, figIdToRowId, allRelation
       if (p.origin !== 'ki' || !liveIds.has(p.from_fig_id) || !liveIds.has(p.to_fig_id)) continue;
       if (!kept.has(relationKey(p.from_fig_id, p.to_fig_id, p.typ))) suppressRelation(bookId, em, p.from_fig_id, p.to_fig_id, p.typ);
     }
-    return;
+    return abgelehnt;
   }
   if (!keepKi) db.prepare("DELETE FROM figure_relations WHERE book_id = ? AND user_email IS ? AND origin = 'ki'").run(bookId, em);
-  const manualPairs = new Set(prevRels.filter(p => p.origin === 'manual')
-    .map(p => _pairOf(p.from_fig_id, p.to_fig_id)));
+  const prevManual = prevRels.filter(p => p.origin === 'manual');
+  const manualPairs = new Set(prevManual.map(p => _pairOf(p.from_fig_id, p.to_fig_id)));
+  const manualKeys = new Set(prevManual.map(p => relationKey(p.from_fig_id, p.to_fig_id, p.typ)));
   const suppressed = loadSuppressedRelationKeys(bookId, em);
   // Liefert der Lauf keine Nähe (lokaler Provider, Teil-Lauf), bleibt die bekannte
   // stehen — sie stammt aus einem früheren Lauf oder dem Job `figuren-naehe`.
@@ -523,12 +527,30 @@ function _writeRelations(bookId, em, manual, prevRels, figIdToRowId, allRelation
     .map(p => [relationKey(p.from_fig_id, p.to_fig_id, p.typ), p.naehe]));
   for (const r of rows) {
     const key = relationKey(r.fromId, r.toId, r.typ);
-    if (manualPairs.has(_pairOf(r.fromId, r.toId)) || suppressed.has(key)) continue;
+    if (manualPairs.has(_pairOf(r.fromId, r.toId))) {
+      if (!manualKeys.has(key)) ablehnen(r, 'Paar vom Autor gepflegt');
+      continue;
+    }
+    if (suppressed.has(key)) { ablehnen(r, 'vom Autor verworfen'); continue; }
     insRel.run(bookId, r.fromId, r.toId, r.typ, r.beschreibung, r.machtverhaltnis,
       r.naehe ?? prevNaehe.get(key) ?? null, r.belege, em, 'ki');
   }
+  return abgelehnt;
+}
+
+/** Eine einzelne neue Analyse-Figur anlegen, ohne den Katalog abzugleichen (Delta-Lauf der
+ *  Komplettanalyse). Beziehungen und Kapitel-Auftritte schreibt der Aufrufer. → figures.id */
+function insertAnalysedFigure(bookId, userEmail, f, idMaps, sortOrder) {
+  const cols = { ..._figColumns(f, _figFields(f, idMaps), sortOrder), fig_id: 'delta_tmp', ist_erzaehler: f.ist_erzaehler ? 1 : 0,
+    book_id: bookId, user_email: userEmail || null, ki_name: f.name, ki_geschlecht: f.geschlecht || null, ki_geburtstag: f.geburtstag || null };
+  const keys = Object.keys(cols);
+  const id = Number(db.prepare(`INSERT INTO figures (${keys.join(', ')}, updated_at)
+    VALUES (${keys.map(k => '@' + k).join(', ')}, ${NOW_ISO_SQL})`).run(cols).lastInsertRowid);
+  db.prepare("UPDATE figures SET fig_id = 'neu_' || id WHERE id = ?").run(id);
+  _writeFigTags(db.prepare('INSERT OR IGNORE INTO figure_tags (figure_id, tag) VALUES (?, ?)'), id, f);
+  return id;
 }
 
 module.exports = {
-  normWeitereNamen,
+  normWeitereNamen, insertAnalysedFigure,
   planFigurenMatch, saveFigurenToDb };

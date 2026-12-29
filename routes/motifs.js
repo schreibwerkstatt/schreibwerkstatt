@@ -9,6 +9,7 @@ const motifsDb = require('../db/motifs');
 const { getDraftFigure } = require('../db/draft-figures');
 const contentStore = require('../lib/content-store');
 const { computeMotifFindings, chapterStructure } = require('../lib/motif-consistency');
+const { loadMotifBeatLinks } = require('../lib/motif-beat-links');
 const embed = require('../lib/embed');
 const semanticChunks = require('../db/semantic-chunks');
 const { toIntId } = require('../lib/validate');
@@ -169,6 +170,7 @@ router.get('/consistency', async (req, res) => {
     const structure = chapterStructure(await contentStore.bookTree(bookId, req));
     const befunde = computeMotifFindings({
       motifs: graph.motifs, relations: graph.relations, structure, scanned,
+      beatLinks: scanned ? loadMotifBeatLinks(bookId, userEmail, _motifFloor()) : [],
     });
     res.json({ befunde, scanned, motifs: graph.motifs.length, relations: graph.relations.length });
   } catch (e) {

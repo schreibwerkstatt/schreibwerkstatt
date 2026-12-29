@@ -185,11 +185,12 @@
    die KARTEN dieser Bahn, der Seiten-Griff darunter faltet bei einer
    Kapitel-Bahn ihre SEITEN-BAHNEN in diese Zeile. Klapp-Marker ist beide Male
    das App-Pattern `.history-chevron` (Mask-Icon + Rotation, DESIGN.md) — hier
-   nur auf Bahn-Groesse gebracht. Kein `collapsible`: das ist Tree-Expansion mit
+   nur auf Bahn-Groesse gebracht (Karten-Griff: `.board-lane-fold`,
+   components/board-column.css). Kein `collapsible`: das ist Tree-Expansion mit
    einer Per-Bahn-Liste, kein eigenstaendiger Section-Toggle (public/CLAUDE.md). */
 .ideen-board-lane-head {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   gap: var(--space-3);
   width: 100%;
   min-width: 0;
@@ -203,7 +204,6 @@
 /* `min-width: 0` haelt den umbrechenden Titel im Flex-Kind (sonst diktiert das
    laengste Wort die Bahnbreite und schiebt die Stufen-Spalten aus dem Raster). */
 .ideen-board-lane-head .ideen-board-lane-title { flex: 1 1 auto; min-width: 0; }
-.ideen-board-fold,
 .ideen-board-pages {
   display: inline-flex;
   align-items: baseline;
@@ -215,10 +215,7 @@
   color: var(--color-muted);
   font-size: var(--font-size-micro);
 }
-.ideen-board-fold { flex: 0 0 auto; }
-.ideen-board-fold:hover,
 .ideen-board-pages:hover { color: var(--color-text); }
-.ideen-board-fold .history-chevron,
 .ideen-board-pages .history-chevron {
   flex-shrink: 0;
   font-size: var(--font-size-xs);

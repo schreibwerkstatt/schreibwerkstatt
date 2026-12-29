@@ -8,14 +8,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { parseAnker, ankerHints, mergeHints } = require('../../routes/jobs/komplett/katalog-anker');
+const { parseAnker, ankerHints, mergeHints, szenenAnkerBlock } = require('../../routes/jobs/komplett/katalog-anker');
 const { extractCacheBase, sysSig, EXTRACT_SYS_KEYS } = require('../../routes/jobs/komplett/signatures');
 const { appendFigurenKollisionsfrei } = require('../../routes/jobs/komplett/phases/extraktion/multi-pass');
 const { annotateBeziehungenNames } = require('../../routes/jobs/komplett/figuren-merge');
 const { buildFigNameLookup } = require('../../routes/jobs/komplett/utils');
 const {
   scoreFigurePair, matchLocations, figureHintKey, locationHintKey, sceneHintKey,
-  dedupeLocationsWithinRun, SAME, UNSURE,
+  dedupeLocationsWithinRun, dedupeScenesWithinRun, matchScenes, SAME, UNSURE,
 } = require('../../lib/entity-match');
 const { runWithContext } = require('../../lib/log-context');
 
@@ -190,4 +190,60 @@ test('sanitizeAnker: ohne Katalog (erster Lauf) fällt jeder Anker weg', () => {
   const items = [{ id: 'ort_1', katalog_id: 'O7' }];
   assert.equal(sanitizeAnker(items, { prefix: 'O', validIds: null }), 1);
   assert.equal(items[0].katalog_id, null);
+});
+
+// ── Szenen ───────────────────────────────────────────────────────────────────
+
+test('dedupeScenesWithinRun: verschiedene Anker bleiben zwei Szenen, ein fehlender wird übernommen', () => {
+  const s = (titel, katalog_id) => ({ titel, chapterId: 1, pageId: 5, katalog_id });
+  assert.equal(dedupeScenesWithinRun([s('Ankunft am Bahnhof', 'S1'), s('Ankunft am Bahnhof', 'S2')]).szenen.length, 2);
+  const { szenen } = dedupeScenesWithinRun([s('Ankunft am Bahnhof', null), s('Ankunft am Bahnhof', 'S2')]);
+  assert.deepEqual(szenen.map(x => x.katalog_id), ['S2']);
+});
+
+test('matchScenes: der Anker schlägt den Titel, auch bei zwei gleichnamigen Szenen im selben Abschnitt', () => {
+  const bestand = [
+    { id: 1, titel: 'Im Chat', chapter_id: 1, page_id: 5 },
+    { id: 2, titel: 'Im Chat', chapter_id: 1, page_id: 5 },
+    { id: 3, titel: 'Der Streit', chapter_id: 1, page_id: 5 },
+  ];
+  const neu = [
+    { titel: 'Im Chat', chapterId: 1, pageId: 5, katalog_id: 'S1' },
+    { titel: 'Im Chat', chapterId: 1, pageId: 5, katalog_id: 'S2' },
+    { titel: 'Zerwürfnis am Küchentisch', chapterId: 1, pageId: 5, katalog_id: 'S3' },
+  ];
+  const { hint } = ankerHints(neu, { prefix: 'S', validIds: new Set([1, 2, 3]), keyOf: sceneHintKey });
+  assert.deepEqual([...matchScenes(bestand, neu, { hint }).matchOf], [[0, 1], [1, 2], [2, 3]]);
+});
+
+test('szenenAnkerBlock: nur Szenen der gezeigten Abschnitte, in Lesereihenfolge', () => {
+  const anker = { szenen: [
+    { id: 1, titel: 'Zweites', page_id: 11, chapter_id: 1 },
+    { id: 2, titel: 'Erstes', page_id: 10, chapter_id: 1 },
+    { id: 3, titel: 'Fremdes Kapitel', page_id: 20, chapter_id: 2 },
+    { id: 4, titel: 'Ohne Abschnitt', page_id: null, chapter_id: 1 },
+    { id: 5, titel: 'Ohne Ort', page_id: null, chapter_id: null },
+  ] };
+  const pages = [
+    { id: 10, title: 'A', chapter: 'Teil 1', chapter_id: 1 },
+    { id: 11, title: 'B', chapter: 'Teil 1', chapter_id: 1 },
+  ];
+  assert.equal(szenenAnkerBlock(anker, pages), [
+    'S2: Teil 1 › A: Erstes',
+    'S1: Teil 1 › B: Zweites',
+    'S4: Teil 1: Ohne Abschnitt',
+  ].join('\n'));
+  assert.equal(szenenAnkerBlock(anker, [{ id: 99, title: 'X', chapter: 'Teil 9', chapter_id: 9 }]), null);
+  assert.equal(szenenAnkerBlock(null, pages), null);
+});
+
+test('szenenAnkerBlock: was der Lauf schon vergeben hat, steht im Nachzieh-Pass nicht mehr zur Wahl', () => {
+  const anker = { szenen: [
+    { id: 1, titel: 'Vergeben', page_id: 10, chapter_id: 1 },
+    { id: 2, titel: 'Offen', page_id: 10, chapter_id: 1 },
+  ] };
+  const pages = [{ id: 10, title: 'A', chapter: 'Teil 1', chapter_id: 1 }];
+  const vergeben = [{ titel: 'x', katalog_id: 'S1' }, { titel: 'neu', katalog_id: '' }, { titel: 'ohne Feld' }, null];
+  assert.equal(szenenAnkerBlock(anker, pages, { vergeben }), 'S2: Teil 1 › A: Offen');
+  assert.equal(szenenAnkerBlock(anker, pages, { vergeben: [{ katalog_id: 'S1' }, { katalog_id: 'S2' }] }), null);
 });

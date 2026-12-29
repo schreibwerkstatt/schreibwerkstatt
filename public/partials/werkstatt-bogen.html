@@ -13,14 +13,11 @@
         <!-- Der Knopf hebt sich hervor, wenn die Mindmap sich seit der letzten
              Verankerung bewegt hat (gleiche Heuristik wie „Verankerung
              aktualisieren" der Plot-Werkstatt). -->
-        <button type="button" class="btn btn-small"
-                :class="{ 'btn-primary': arc && arc.stale }"
+        <button type="button" class="icon-btn icon-btn--ghost"
+                :class="{ 'icon-btn--attention': arc && arc.stale }"
                 :disabled="busy || anchorLoading"
                 @click="runFigurAnchor()"
-                :data-tip="arcSemanticActive() ? $app.t('werkstatt.arc.run.tip') : $app.t('werkstatt.arc.run.noSemantic')">
-          <svg class="icon" aria-hidden="true"><use href="/icons.svg#search"/></svg>
-          <span x-text="$app.t('werkstatt.arc.run')"></span>
-        </button>
+                :data-tip="$app.t('werkstatt.arc.run') + ': ' + (arcSemanticActive() ? $app.t('werkstatt.arc.run.tip') : $app.t('werkstatt.arc.run.noSemantic'))" :aria-label="$app.t('werkstatt.arc.run')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#scan"/></svg></button>
       </div>
     </div>
 
@@ -119,7 +116,7 @@
                     <span class="motiv-occ-loc" x-text="o.page_name || o.scene_titel || ''"></span>
                     <span class="motiv-occ-snip" x-text="o.snippet" x-show="o.snippet"></span>
                     <span class="motiv-occ-meta">
-                      <span class="badge motiv-occ-conf" x-show="o.score != null"
+                      <span x-show="o.score != null"
                             x-text="Math.round((o.score || 0) * 100) + '%'"
                             :data-tip="$app.t('motiv.occ.confidence')"></span>
                     </span>
@@ -137,7 +134,7 @@
     <div class="werkstatt-arc-checks" x-show="arc && arc.scanned && arcFindings().length > 0" x-cloak>
       <div class="card-section-head card-section-head--baseline">
         <h4 class="section-heading" x-text="$app.t('werkstatt.arc.checks')"></h4>
-        <span class="badge-source" x-text="$app.t('werkstatt.arc.badge')"></span>
+        <span class="badge badge-source" x-text="$app.t('werkstatt.arc.badge')"></span>
       </div>
       <!-- Dieselben Klassen wie die Konflikt-Liste der Consistency weiter oben:
            ein Befund sieht in dieser Karte ueberall gleich aus; nur die Plakette

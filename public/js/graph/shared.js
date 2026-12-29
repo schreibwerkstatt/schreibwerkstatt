@@ -1,6 +1,6 @@
 import { escHtml } from '../utils.js';
 import { tnRaw } from '../i18n.js';
-import { sameId, activeFilterId } from '../chapter-filter.js';
+import { sameId } from '../chapter-filter.js';
 import { createGraphTooltip, adaptNodeColor, withHover, graphTheme } from '../graph-kit.js';
 import { normalizeRelationTyp, canonicalRelation, naeheOf } from '../book/beziehung-typen.js';
 import {
@@ -69,21 +69,27 @@ export const sharedMethods = {
   },
 
   // Nach dem ersten Zeichnen einpassen (vorher hat der Canvas seine endgültige
-  // Grösse noch nicht). `ids`: nur auf diese Knoten. Bis dahin kann das Netz
-  // schon wieder abgebaut sein (Neuaufbau, Wechsel in die Liste) — fit() auf
+  // Grösse noch nicht). Bis dahin kann das Netz schon wieder abgebaut sein
+  // (Neuaufbau, Wechsel in die Liste) — Einpassen auf
   // einem zerstörten Netz wirft. Vergleich über Alpine.raw: `this._figurenNetwork`
   // liest sich aus dem Karten-State als Proxy und wäre nie identisch.
-  _fitOnFirstDraw(network, ids, animation) {
+  _fitOnFirstDraw(network, duration = 0) {
     network.once('afterDrawing', () => {
       if (Alpine.raw(this._figurenNetwork) !== network) return;
-      network.fit({ ...(ids ? { nodes: ids } : {}), ...(animation ? { animation } : {}) });
+      this.fitGraph(duration);
     });
   },
 
+  // Klick in die Kapitel-Kopfzeile. Der Filter ist der der ganzen Karte
+  // (catalogUi.figurenFilters); das Umfärben löst der Watcher der Karte aus.
   _figurenGraphSetKapitel(ch) {
-    // Nur ein Kapitel, das die Achse anbietet — ein veralteter Wert dimmte sonst alle Knoten.
-    ch = activeFilterId(ch, this.figurenKapitelOptionen()) || null;
-    this.figurenGraphKapitelId = ch;
+    Object.assign(Alpine.store('catalogUi').figurenFilters, { kapitelId: ch || '', seiteId: '' });
+  },
+
+  // Netz nach dem wirksamen Kapitel-Filter einfärben. `_figurenKapitelFilter` lässt
+  // nur ein angebotenes Kapitel durch — ein veralteter Wert dimmte sonst alle Knoten.
+  _figurenGraphApplyKapitel() {
+    const ch = this._figurenKapitelFilter() || null;
     if (!this._figurenNodes || !this._figurenEdges) return;
 
     const activeIds = new Set(

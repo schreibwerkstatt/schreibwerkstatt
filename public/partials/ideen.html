@@ -91,12 +91,9 @@
              von Hand an (book/ideen-check.js); Treffer erscheinen als Hinweis an der Idee. -->
         <div class="card-section-head">
           <div class="card-section-title" x-text="$app.t('ideen.sectionOpen')"></div>
-          <button type="button" class="btn-compact btn-compact--ghost" x-show="$app.ideenScope === 'page'"
+          <button type="button" class="icon-btn icon-btn--ghost" x-show="$app.ideenScope === 'page'"
                   @click="runIdeenCheck()" :disabled="ideenCheckRunningHere()"
-                  :data-tip="$app.t('ideen.check.tip')">
-            <span x-show="ideenCheckRunningHere()" class="spinner"></span>
-            <span x-text="ideenCheckRunningHere() ? $app.t('ideen.check.running') : $app.t('ideen.check.run')"></span>
-          </button>
+                  :data-tip="ideenCheckRunningHere() ? $app.t('ideen.check.running') : $app.t('ideen.check.run') + ': ' + $app.t('ideen.check.tip')" :aria-label="$app.t(ideenCheckRunningHere() ? 'ideen.check.running' : 'ideen.check.run')"><span class="spinner" x-show="ideenCheckRunningHere()" x-cloak aria-hidden="true"></span><svg x-show="!(ideenCheckRunningHere())" class="icon" aria-hidden="true"><use href="/icons.svg#spell-check"/></svg></button>
         </div>
         <div x-show="ideenCheckResult" class="card-status" x-text="ideenCheckResult"></div>
         <template x-for="idee in offeneIdeen()" :key="idee.id">

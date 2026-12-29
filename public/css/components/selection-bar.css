@@ -8,7 +8,7 @@
      <div class="selection-bar" role="toolbar" :aria-label="…">
        <label class="selection-bar__all">   (optional: Haken „alle sichtbaren" + Zaehler)
        oder <span class="selection-bar__count">
-       <div class="selection-bar__actions">  (btn-compact, Compact-Combobox,
+       <div class="selection-bar__actions">  (icon-btn--ghost, Compact-Combobox,
                                               .filter-search-input)
        <button class="icon-btn icon-btn--ghost selection-bar__close">
      </div> */

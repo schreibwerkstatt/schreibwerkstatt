@@ -25,15 +25,11 @@ import { startPoll, isCancelledJob } from '../cards/job-helpers.js';
 import { isSelectedBook } from '../cards/book-guard.js';
 import { tFetchError, jobErrorText } from '../i18n.js';
 import { typRank, byTypDannName } from './figur-typen.js';
-import { activeFilterId, sameId } from '../chapter-filter.js';
-import { ageAt } from './age-at.js';
+import { sameId } from '../chapter-filter.js';
+import { ageAt, totAm } from './age-at.js';
 import { schulStufeFuerEreignis } from './figuren-schulweg.js';
 import { schulZeiten, stufeLabelKey, schoolStageAt, schoolStagesForYear } from './school-path.js';
 
-/** Pure Verbindung von Katalog und Alters-Index + Filter + Sortierung.
- *  Ausserhalb von Alpine testbar. `ages` = Map fig_id → Index-Zeile.
- *  `kapitelId` (bereits per activeFilterId bereinigt) waehlt die Figuren, die im
- *  Kapitel auftreten — die Alterswerte bleiben die des ganzen Buchs. */
 /** Stichtag aus den Eingaben: { y, m } oder null ohne gueltiges Jahr. */
 export function stichtagAus(jahr, monat) {
   if (!Number.isInteger(jahr)) return null;
@@ -48,6 +44,48 @@ function _stichtagSort(a) {
   return a.alter ?? a.alter_bis ?? null;
 }
 
+// Herkunft der Server-Geburt (lib/figure-birth.js) in den Worten der Tabelle.
+const GEBURT_QUELLE = { steckbrief: 'kuratiert', geburts_ereignis: 'zeitstrahl' };
+// Befunde des Laufs, die mit dem damaligen Geburtsjahr gerechnet sind.
+const GEBURTSJAHR_BEFUNDE = new Set(['rechnung', 'geburtsjahr', 'geburtsjahrZeitstrahl']);
+
+/** Pure: Indexzeile auf das heute massgebliche Geburtsjahr bringen. Der Lauf hat
+ *  mit dem Jahr von damals gerechnet; pflegt der Autor den Steckbrief danach,
+ *  verschieben sich die gerechneten Werte um genau die Differenz (Ankerjahr minus
+ *  Geburtsjahr). Die woertliche Angabe aus dem Text bleibt, Befunde gegen das alte
+ *  Jahr fallen weg — ob sie noch gelten, sagt erst der naechste Lauf. */
+function _mitGeburt(a, geburt) {
+  if (!a || !geburt || a.geburtsjahr == null || geburt.y === a.geburtsjahr) return a;
+  const neu = a.gerechnet == null ? null : a.gerechnet + a.geburtsjahr - geburt.y;
+  const gerechnet = neu != null && neu >= 0 ? neu : null;
+  const widerspruch = (a.widerspruch || []).filter(w => !GEBURTSJAHR_BEFUNDE.has(w.typ));
+  const out = { ...a, gerechnet, widerspruch: widerspruch.length ? widerspruch : null };
+  if (a.quelle && a.quelle !== 'text') {
+    out.alter_von = out.alter_bis = gerechnet;
+    out.quelle = gerechnet == null ? null : geburt.quelle === 'geburts_ereignis' ? 'zeitstrahl' : 'geburtsjahr';
+  }
+  return out;
+}
+
+/** Pure: gerechnetes Alter am Todesjahr deckeln — wirkt sofort, auch wenn die
+ *  Indexzeile aus einem Lauf vor dem Eintrag stammt. Die Angabe aus dem Text bleibt. */
+function _mitTod(a, geburtsjahr, tod) {
+  if (!a || tod?.y == null || geburtsjahr == null || tod.y < geburtsjahr) return a;
+  const max = tod.y - geburtsjahr;
+  if (a.gerechnet == null || a.gerechnet <= max) return a;
+  const out = { ...a, gerechnet: max };
+  if (a.quelle && a.quelle !== 'text') {
+    out.alter_von = out.alter_bis = max;
+    out.bezugsjahr_von = out.bezugsjahr_bis = tod.y;
+  }
+  return out;
+}
+
+/** Pure Verbindung von Katalog und Alters-Index + Filter + Sortierung.
+ *  Ausserhalb von Alpine testbar. `ages` = Map fig_id → Index-Zeile, `geburten` =
+ *  fig_id → massgebliche Geburt vom Server.
+ *  `kapitelId` (bereits per activeFilterId bereinigt) waehlt die Figuren, die im
+ *  Kapitel auftreten — die Alterswerte bleiben die des ganzen Buchs. */
 export function computeAlterRows(figuren, ages, { suche = '', typ = '', nur = '', kapitelId = '', stichtag = null, geburten = null } = {}) {
   const q = (suche || '').toLowerCase();
   const rows = [];
@@ -56,14 +94,18 @@ export function computeAlterRows(figuren, ages, { suche = '', typ = '', nur = ''
     if (typ && f.typ !== typ) continue;
     if (kapitelId && !(f.kapitel ?? []).some(k => sameId(k.chapter_id, kapitelId))) continue;
     if (q && !(f.name || '').toLowerCase().includes(q) && !(f.kurzname || '').toLowerCase().includes(q)) continue;
-    const a = ages?.get?.(f.id) || null;
+    const geburt = geburten?.[f.id] || null;
+    const tod = f.tod || null;
+    const idx = _mitGeburt(ages?.get?.(f.id) || null, geburt);
+    const a = _mitTod(idx, geburt?.y ?? idx?.geburtsjahr ?? null, tod);
     // Textfund gewinnt in der Anzeige; der gerechnete Wert bleibt als eigene
     // Spalte stehen, damit die Abweichung sichtbar ist statt geglaettet.
     const alterVon = a?.alter_von ?? null;
     const alterBis = a?.alter_bis ?? alterVon;
-    // Gerechneter Wert und Geburtsjahr kommen aus dem Index, wenn es eine Zeile
-    // gibt: der Server kennt dort auch ein NUR IM TEXT gefundenes Geburtsjahr, das
-    // `alter_im_roman` am Katalog per Definition nicht kennt. Auch ein leerer Wert
+    // Das Geburtsjahr ist die Geburt, die der Server aufloest (`geburten`:
+    // Steckbrief › Geburts-Ereignis › Alters-Index) — dieselbe wie fuer Stichtag,
+    // Klasse und Lebenslauf. Der gerechnete Wert kommt aus dem Index, wenn es eine
+    // Zeile gibt, umgerechnet auf dieses Jahr (_mitGeburt). Auch ein leerer Wert
     // der Zeile gilt — fiele er auf den Katalog zurueck, stuenden ein Geburtsjahr
     // aus dem Text und ein Alter aus einem anderen Geburtsjahr in derselben Zeile.
     // Ohne Lauf bleibt der Katalog — die Tabelle soll ohne Analyse arbeiten.
@@ -86,8 +128,10 @@ export function computeAlterRows(figuren, ages, { suche = '', typ = '', nur = ''
       // Sortierschluessel der Typ-Spalte: die Taxonomie-Reihenfolge, nicht das
       // Alphabet der Typ-Keys (sonst stuende „andere" vor „hauptfigur").
       typ_rank: typRank(f.typ || 'andere'),
-      geburtsjahr: a ? (a.geburtsjahr ?? null) : (f.geburtsjahr ?? null),
-      geburtsjahr_quelle: a ? (a.geburtsjahr_quelle ?? null) : katalogGebQuelle,
+      geburtsjahr: geburt ? geburt.y : a ? (a.geburtsjahr ?? null) : (f.geburtsjahr ?? null),
+      geburtsjahr_quelle: geburt
+        ? (GEBURT_QUELLE[geburt.quelle] || a?.geburtsjahr_quelle || 'text')
+        : a ? (a.geburtsjahr_quelle ?? null) : katalogGebQuelle,
       geburtstag: f.geburtstag || null,
       alter_von: alterVon,
       alter_bis: alterBis,
@@ -101,21 +145,32 @@ export function computeAlterRows(figuren, ages, { suche = '', typ = '', nur = ''
       belege: a?.belege ?? [],
       // Ein Wert steht hier nur, wenn irgendeine Quelle etwas hergibt.
       hatAlter: alterVon != null || abgeleitet != null,
-      geburt: geburten?.[f.id] || null,
+      // Sortierschluessel der Spalte «Alter»: der ANGEZEIGTE Wert (figurenAlterLabel).
+      alter_sort: alterVon ?? abgeleitet,
+      geburt,
+      tod,
+      // Alter beim Tod ({alter} oder Spanne), wenn Geburt und Todesjahr bekannt sind.
+      tod_alter: geburt && tod?.y != null ? ageAt(geburt, tod) : null,
+      stichtag_tot: !!stichtag && totAm(tod, stichtag),
       stichtag_alter: null,
       stichtag_sort: null,
     };
     if (stichtag && row.geburt) {
       row.stichtag_alter = ageAt(row.geburt, stichtag);
-      row.stichtag_sort = _stichtagSort(row.stichtag_alter);
+      // Nach dem Tod zählt das erreichte Alter, nicht das weitergerechnete.
+      row.stichtag_sort = _stichtagSort(row.stichtag_tot ? row.tod_alter : row.stichtag_alter);
     }
+    // Aufklappen zeigt Widersprueche, Rechnung und Belege — eine Zeile, die nichts
+    // davon hat, bleibt starr.
+    row.konflikt = !!(row.widerspruch || geburt?.widerspruch);
+    row.hatDetails = row.konflikt || row.hatAlter || !!tod || row.belege.length > 0;
     if (nur === 'mitAlter' && !row.hatAlter) continue;
     if (nur === 'ohneAlter' && row.hatAlter) continue;
     // Widerspruch heisst beides: Textfund gegen Rechnung (Index) und Geburtsjahre,
     // die sich zwischen Steckbrief, Zeitstrahl und Alters-Index widersprechen.
-    if (nur === 'widerspruch' && !row.widerspruch && !row.geburt?.widerspruch) continue;
+    if (nur === 'widerspruch' && !row.konflikt) continue;
     if (nur === 'beleg' && !row.belege.length) continue;
-    if (nur === 'amStichtag' && (!stichtag || row.stichtag_sort == null || row.stichtag_sort < 0)) continue;
+    if (nur === 'amStichtag' && (!stichtag || row.stichtag_tot || row.stichtag_sort == null || row.stichtag_sort < 0)) continue;
     rows.push(row);
   }
   return rows.sort(byTypDannName);
@@ -167,6 +222,7 @@ export const figurenAlterMethods = {
       this._figurenAlterJobId = j.jobId;
       this._pollFigurenAlter(j.jobId);
     } catch (e) {
+      if (!isSelectedBook(bookId)) return;
       this.figurenAlterLoading = false;
       // Abgelehnter Start (z.B. 409 KOMPLETT_ANALYSIS_RUNNING): die Server-Meldung.
       this.figurenAlterStatus = e?.code ? tFetchError(e) : this._t('figuren.alter.error');
@@ -206,10 +262,12 @@ export const figurenAlterMethods = {
     const figuren = Alpine.store('catalog').figuren;
     const data = this.figurenAlterData;
     const f = this.figurenAlterFilters;
-    const suche = f?.suche ?? '', typ = f?.typ ?? '', nur = f?.nur ?? '';
+    const suche = f?.suche ?? '', nur = f?.nur ?? '';
+    // Typ und Kapitel gelten in allen Reitern der Karte.
+    const typ = Alpine.store('catalogUi').figurenFilters.typ ?? '';
     // Optionen wie in der Figurenliste (figurenKapitelOptionen) — wirksam nur ein
     // angebotener Wert, sonst stuende eine leere Tabelle unter «Alle Kapitel».
-    const kapitelId = activeFilterId(f?.kapitelId, this.figurenKapitelOptionen());
+    const kapitelId = this._figurenKapitelFilter();
     const st = this.figurenAlterStichtag;
     const stJahr = st?.jahr ?? null, stMonat = st?.monat ?? '';
     return this._memo('alterRows', [figuren, data, suche, typ, nur, kapitelId, stJahr, stMonat], () => {
@@ -234,11 +292,13 @@ export const figurenAlterMethods = {
   // Lauf über alle Zeilen (CLAUDE.md „Memo-Pattern: ein Helper pro Modul").
   figurenAlterSummary() {
     const rows = this.figurenAlterRows();
-    return this._memo('alterSummary', [rows], () => ({
-      total: rows.length,
+    const figuren = Alpine.store('catalog').figuren;
+    return this._memo('alterSummary', [rows, figuren], () => ({
+      gezeigt: rows.length,
+      alle: (figuren || []).filter(f => !f.stale).length,
       mitAlter: rows.filter(r => r.hatAlter).length,
       mitBeleg: rows.filter(r => r.belege.length).length,
-      widerspruch: rows.filter(r => r.widerspruch || r.geburt?.widerspruch).length,
+      widerspruch: rows.filter(r => r.konflikt).length,
     }));
   },
 
@@ -282,17 +342,34 @@ export const figurenAlterMethods = {
   // Spanne bleibt Spanne: ohne Geburts- oder Stichtagsmonat ist offen, ob der
   // Geburtstag schon war.
   figurenAlterStichtagWert(row) {
+    if (row.stichtag_tot) return this.figurenAlterTodText(row);
     const a = row.stichtag_alter;
     if (!a) return row.geburt ? '' : '–';
     if (a.vor_geburt) return this._t('figuren.alter.stichtag.vorGeburt');
-    if (a.exakt) return String(a.alter);
-    if (a.alter_von < 0) return this._t('figuren.alter.stichtag.geburtsjahr');
-    return `${a.alter_von}–${a.alter_bis}`;
+    if (!a.exakt && a.alter_von < 0) return this._t('figuren.alter.stichtag.geburtsjahr');
+    const alter = this._alterText(a);
+    // Verstorben ohne Datum: ob sie am Stichtag noch lebte, weiss die App nicht.
+    return row.tod && row.tod.y == null ? this._t('figuren.alter.stichtag.fallsAmLeben', { alter }) : alter;
+  },
+
+  _alterText(a) {
+    if (!a || a.vor_geburt) return '';
+    return a.exakt ? String(a.alter) : `${Math.max(0, a.alter_von)}–${a.alter_bis}`;
+  },
+
+  // «verstorben 1972, mit 45» — so weit die Angaben reichen.
+  figurenAlterTodText(row) {
+    if (!row.tod) return '';
+    if (row.tod.y == null) return this._t('figuren.field.verstorbenOhneDatum');
+    const alter = this._alterText(row.tod_alter);
+    return alter
+      ? this._t('figuren.alter.tod.mitAlter', { jahr: row.tod.y, alter })
+      : this._t('figuren.alter.tod.jahr', { jahr: row.tod.y });
   },
 
   figurenAlterStichtagSchule(row) {
     const st = stichtagAus(this.figurenAlterStichtag?.jahr ?? null, this.figurenAlterStichtag?.monat);
-    if (!st || !row.geburt || row.stichtag_alter?.vor_geburt) return '';
+    if (!st || !row.geburt || row.stichtag_tot || row.stichtag_alter?.vor_geburt) return '';
     const r = this._figurSchulRechnung({ id: row.id });
     if (!r.system) return '';
     const args = { ...r, geburt: r.geburt || row.geburt, jahr: st.y };
@@ -313,14 +390,38 @@ export const figurenAlterMethods = {
     const r = this._figurSchulRechnung({ id: row.id });
     if (!r.system) return null;
     const geburt = r.geburt || row.geburt;
-    return this._memo('alterSchulzeit:' + row.id, [r.system, geburt, r.figur?.weg, r.figur?.einschulung_jahr, r.figur?.repetitionen, Alpine.store('shell').uiLocale], () => {
-      const z = schulZeiten({ ...r, geburt });
+    return this._memo('alterSchulzeit:' + row.id, [r.system, geburt, row.tod?.y, r.figur?.weg, r.figur?.einschulung_jahr, r.figur?.repetitionen, Alpine.store('shell').uiLocale], () => {
+      const z = schulZeiten({ ...r, geburt, todesjahr: row.tod?.y ?? null });
       if (!z) return null;
       return {
         stufen: z.stufen.map(st => ({ label: this._t(stufeLabelKey(st.stufe)), zeit: `${st.von}–${st.bis}` })),
         tip: z.unsicher ? this._t('figuren.alter.schulzeitUnsicher', { a: z.einschulung, b: z.einschulung_alternative }) : '',
       };
     });
+  },
+
+  // Die Zeile im aufgeklappten Bereich: worauf das Alter steht. Beschriftete Werte
+  // statt eigener Spalten — gebraucht werden sie beim Nachpruefen, nicht beim
+  // Ueberfliegen.
+  figurenAlterFakten(row) {
+    const out = [];
+    if (row.alter_abgeleitet != null) out.push({ key: 'derived', label: this._t('figuren.alter.col.derived'), wert: String(row.alter_abgeleitet), tip: this._t('figuren.alter.col.derivedTip') });
+    const bezug = this.figurenAlterBezugLabel(row);
+    if (bezug) out.push({ key: 'reference', label: this._t('figuren.alter.col.reference'), wert: bezug });
+    if (row.tod) out.push({ key: 'death', label: this._t('figuren.field.verstorben'), wert: this.figurenAlterTodText(row) });
+    if (row.quelle) {
+      const konf = this.figurenAlterKonfidenzLabel(row);
+      out.push({ key: 'source', label: this._t('figuren.alter.col.source'), wert: [this.figurenAlterQuelleLabel(row), konf].filter(Boolean).join(', ') });
+    }
+    return out;
+  },
+
+  // Widersprueche der Zeile als Saetze, mit Zitat und Sprungziel, wo der Lauf eines hat.
+  figurenAlterBefunde(row) {
+    const out = (row.widerspruch || []).map(w => ({ text: this.figurenAlterWiderspruchText(w), zitat: w.zitat || '', page_id: w.page_id ?? null }));
+    const geburt = this.figurenAlterGeburtWiderspruchTip(row);
+    if (geburt) out.push({ text: geburt, zitat: '', page_id: null });
+    return out;
   },
 
   // Geburtsjahre aus mehreren Quellen, die sich widersprechen — gerechnet wird mit
@@ -335,7 +436,7 @@ export const figurenAlterMethods = {
   figurenAlterSpalten() {
     const schule = this.figurSchulSystem() ? 1 : 0;
     // Stichtag: Alter + Tätigkeit (Berufsweg/Hobbys), mit Schulsystem dazu die Klasse.
-    return 8 + schule + (this.figurenAlterStichtagAktiv() ? 2 + schule : 0);
+    return 5 + schule + (this.figurenAlterStichtagAktiv() ? 2 + schule : 0);
   },
 
   // ── Anzeige-Helfer ────────────────────────────────────────────────────────
@@ -388,21 +489,9 @@ export const figurenAlterMethods = {
     return this._t('figuren.alter.konfidenz.' + stufe);
   },
 
-  // Die Sicherheit steht als Ton an der Herkunfts-Plakette, ihr Wort im Tooltip —
-  // eine eigene Plakette daneben las sich wie eine zweite Quellenangabe.
-  figurenAlterKonfidenzTip(row) {
-    const label = this.figurenAlterKonfidenzLabel(row);
-    if (!label) return '';
-    return this._t('figuren.alter.konfidenzTip', { level: label }) || label;
-  },
-
   figurenAlterWiderspruchText(w) {
     if (!w) return '';
     return this._t('figuren.alter.widerspruch.' + w.typ, { a: w.a, b: w.b });
-  },
-
-  figurenAlterWiderspruchTip(row) {
-    return (row.widerspruch || []).map(w => this.figurenAlterWiderspruchText(w)).filter(Boolean).join(', ');
   },
 
   figurenAlterScanLabel() {

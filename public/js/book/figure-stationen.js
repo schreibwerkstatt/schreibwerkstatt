@@ -118,17 +118,20 @@ export function normalizeStation(kind, raw) {
 }
 
 /** Lebenslauf-Einträge einer Figur: Beginn und Ende jeder datierten, aktiven
- *  Station als eigener Eintrag (Ende nur, wenn es eines gibt). */
+ *  Station als eigener Eintrag (Ende nur, wenn es eines gibt und es nicht auf
+ *  denselben Zeitpunkt wie der Beginn faellt). `zitat` = Beleg für den Textsprung. */
 export function stationenAlsEreignisse(kind, list) {
   const out = [];
   for (const s of list || []) {
     if (s?.status && s.status !== 'aktiv') continue;
     const titel = stationTitel(kind, s);
     if (_int(s.von_jahr) != null) {
-      out.push({ jahr: s.von_jahr, monat: _monat(s.von_monat), station: kind, phase: 'beginn', titel, page_id: s.page_id ?? null });
+      out.push({ jahr: s.von_jahr, monat: _monat(s.von_monat), station: kind, phase: 'beginn', titel, page_id: s.page_id ?? null, zitat: s.zitat || null });
     }
-    if (_int(s.bis_jahr) != null && s.bis_jahr !== s.von_jahr) {
-      out.push({ jahr: s.bis_jahr, monat: _monat(s.bis_monat), station: kind, phase: 'ende', titel, page_id: s.page_id ?? null });
+    const bisMonat = _monat(s.bis_monat);
+    const eigenesEnde = s.bis_jahr !== s.von_jahr || (bisMonat != null && bisMonat !== _monat(s.von_monat));
+    if (_int(s.bis_jahr) != null && eigenesEnde) {
+      out.push({ jahr: s.bis_jahr, monat: bisMonat, station: kind, phase: 'ende', titel, page_id: s.page_id ?? null, zitat: s.zitat || null });
     }
   }
   return out;

@@ -107,9 +107,17 @@ export const detailMethods = {
       { value: 'trigger', label: t('motiv.occ.source.trigger') },
     ];
   },
+  // Filter nur, wenn es etwas zu trennen gibt. Ohne ihn gilt auch ein noch
+  // gesetzter Wert nicht — sonst bliebe die Liste nach einem Scan leer, ohne
+  // dass ein Reiter zum Zurückstellen dastünde.
+  occHasBothSources() {
+    return this._memo('occBoth', [this.occurrences], () =>
+      new Set((this.occurrences || []).filter(o => !o.hidden).map(o => o.source)).size > 1);
+  },
   occGroups() {
-    return this._memo('occGroups', [this.occurrences, this.occSourceFilter, this.$store.nav.tree], () =>
-      groupOccurrences(this.occurrences, this.bandChapters().map(c => c.id), this.occSourceFilter));
+    const filter = this.occHasBothSources() ? this.occSourceFilter : '';
+    return this._memo('occGroups', [this.occurrences, filter, this.$store.nav.tree], () =>
+      groupOccurrences(this.occurrences, this.bandChapters().map(c => c.id), filter));
   },
   occVisibleCount() {
     return (this.occurrences || []).filter(o => !o.hidden).length;
@@ -134,6 +142,18 @@ export const detailMethods = {
   // bzw. der Szenentitel.
   occRowLabel(o) {
     return o.page_name || o.scene_titel || '';
+  },
+  // «43% sinngemäss»; wörtliche Treffer haben keinen Wert.
+  occMetaLabel(o) {
+    const source = window.__app.t('motiv.occ.source.' + o.source);
+    return o.score == null ? source : `${Math.round(o.score * 100)}% ${source}`;
+  },
+  occMetaTip(o) {
+    const app = window.__app;
+    return [
+      o.score != null && app.t('motiv.occ.confidence'),
+      o.rerank_score != null && app.t('motiv.occ.rerankTip', { value: o.rerank_score.toFixed(2) }),
+    ].filter(Boolean).join(' ') || null;
   },
 
   // ── Beziehungen: Typ einer bestehenden Kante ändern ────────────────────

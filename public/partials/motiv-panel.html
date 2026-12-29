@@ -3,9 +3,10 @@
      Motiv. Thema gewählt: Themen-Editor. Motiv gewählt: Detail-Editor mit Reitern.
      Themen- und Motiv-Editor sind Fragmente, die die Gliederung (motiv-outline.html)
      mitbenutzt; `detailHost` sagt ihnen, dass sie hier nur in der Konstellation
-     rendern. -->
+     rendern. Der Baum folgt derselben Bedingung: hinter der Gliederung würde ihn
+     sonst jedes Auf-/Zuklappen unsichtbar ab- und neu aufbauen. -->
 <aside class="motiv-panel" x-data="{ detailHost: 'graph' }">
-  <template x-if="!selectedMotif() && !selectedTheme()">
+  <template x-if="!selectedMotif() && !selectedTheme() && motivView === detailHost">
     <div class="motiv-panel-tree">
       <!-- @include motiv-tree -->
     </div>

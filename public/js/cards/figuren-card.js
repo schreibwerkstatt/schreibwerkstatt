@@ -2,7 +2,7 @@
 //
 // Eigener State:
 //   - Reiter (figurenGraphModus: Liste, drei Graphen, drei Tabellen) und
-//     Graph-State (figurenGraphKapitelId, figurenGraphFullscreen)
+//     Graph-State (figurenGraphLetzter, figurenGraphFullscreen)
 //   - Alterstabelle (figurenAlterData/-Filters/-Loading/-Progress/-Status,
 //     figurenAlterOpenId) — der Index wird erst beim Oeffnen des Reiters geholt
 //   - Lebenslauf (figurenLebenslaufIds/-Filters) — reine Anzeige-Wahl; die Daten
@@ -12,7 +12,7 @@
 //
 // Geteilt:
 //   - `figuren` (Alpine.store('catalog'))
-//   - `figurenFilters`/`selectedFigurId`/`figurenLoading/Progress/Status`
+//   - `figurenFilters` (Typ und Kapitel gelten in allen Reitern)/`selectedFigurId`/`figurenLoading/Progress/Status`
 //     (Alpine.store('catalogUi') — app-navigation/Hash-Router/checkPendingJobs
 //     schreiben darauf)
 // Root behält:
@@ -43,6 +43,7 @@ import { entityMergePickerState, entityMergePickerMethods } from '../book/entity
 import { figurenRelCheckState, figurenRelCheckMethods } from '../book/figuren-relcheck.js';
 import { figurenSchulwegMethods } from '../book/figuren-schulweg.js';
 import { figurenStationenMethods } from '../book/figuren-stationen.js';
+import { figurenVorschlaegeMethods } from '../book/figuren-vorschlaege.js';
 import { listWindowState, listWindowMethods } from '../list-window.js';
 import { actionMenuState, actionMenuMethods } from '../action-menu.js';
 import { tLive } from '../i18n.js';
@@ -143,12 +144,13 @@ export function registerFigurenCard() {
     // Aktiver Reiter. 'liste' (Figurenliste) ist der Einstieg; die übrigen sind
     // Graph- (GRAPH_MODES in graph/constants.js) oder Tabellen-Ansichten.
     figurenGraphModus: 'liste',
-    figurenGraphKapitelId: null,
+    // Zuletzt gezeigter Graph: dorthin führt der Reiter «Beziehungen».
+    figurenGraphLetzter: 'figur',
     figurenGraphFullscreen: false,
     // Alterstabelle (5. Reiter). `figurenAlterData` = { figuren, scan } aus
     // GET /figures/:id/alter; null heisst „noch nicht geladen", nicht „leer".
     figurenAlterData: null,
-    figurenAlterFilters: { suche: '', typ: '', nur: '', kapitelId: '' },
+    figurenAlterFilters: { suche: '', nur: '' },
     // Stichtag der Alterstabelle: Jahr (Zahl) + Monat ('1'..'12' oder '' = ganzes Jahr).
     figurenAlterStichtag: { jahr: null, monat: '' },
     figurenAlterLoading: false,
@@ -164,7 +166,7 @@ export function registerFigurenCard() {
     // Leeres `figurenLebenslaufIds` heisst „noch nichts gewaehlt"; die erste
     // Oeffnung fuellt es mit den praesentesten Figuren.
     figurenLebenslaufIds: [],
-    figurenLebenslaufFilters: { suche: '', typ: '' },
+    figurenLebenslaufFilters: { suche: '' },
     // Katalog-Pflege (book/figuren-pflege.js): Steckbrief-Formular einer Figur
     // (`figurEditId` = fig_id der Figur in Bearbeitung, `figurEditRowId` ihre
     // Zeilen-ID beim Öffnen = Vorbedingung `expect_id`, `figurEditOrig` der Stand
@@ -250,29 +252,34 @@ export function registerFigurenCard() {
         this._figurenHash = null;
       };
 
+      const laden = async (root) => {
+        this.loadPlotBacklinks('figure');
+        this.loadFigurenSchulwege();
+        this.loadFigurenStationen();
+        // Beziehungsprüfung: ändert der Reload den Katalog, lädt der Katalog-
+        // Watcher sie; bleibt er gleich (schon geladen), feuert der nicht.
+        const vorher = Alpine.store('catalog').figuren;
+        await root.loadFiguren(Alpine.store('nav').selectedBookId);
+        if (Alpine.store('catalog').figuren === vorher) this.loadFigurenRelCheck();
+        // Reiter-Daten nach dem Katalog: die Lebenslauf-Vorauswahl liest ihn.
+        this._ensureFigurenTabDaten();
+        await this.$nextTick();
+        this.renderFigurGraph();
+      };
+
       this._lifecycle = setupCardLifecycle(this, {
         name: 'figuren',
         showFlag: 'showFiguresCard',
         filterUsage: [
-          { scope: 'figurenAlter', key: 'figurenAlterFilters', defaults: { suche: '', typ: '', nur: '', kapitelId: '' } },
-          { scope: 'figurenLebenslauf', key: 'figurenLebenslaufFilters', defaults: { suche: '', typ: '' } },
+          { scope: 'figurenAlter', key: 'figurenAlterFilters', defaults: { suche: '', nur: '' } },
+          { scope: 'figurenLebenslauf', key: 'figurenLebenslaufFilters', defaults: { suche: '' } },
         ],
-        load: async (root) => {
-          this._memos = {};
-          this.loadPlotBacklinks('figure');
-          this.loadFigurenSchulwege();
-          this.loadFigurenStationen();
-          // Beziehungsprüfung: ändert der Reload den Katalog, lädt der Katalog-
-          // Watcher sie; bleibt er gleich (schon geladen), feuert der nicht.
-          const vorher = Alpine.store('catalog').figuren;
-          await root.loadFiguren(Alpine.store('nav').selectedBookId);
-          if (Alpine.store('catalog').figuren === vorher) this.loadFigurenRelCheck();
-          // Reiter-Daten nach dem Katalog: die Lebenslauf-Vorauswahl liest ihn.
-          this._ensureFigurenTabDaten();
-          await this.$nextTick();
-          this.renderFigurGraph();
-        },
-        // book:changed: Netzwerk wegwerfen + Kapitelfilter resetten, dann neu
+        load: (root) => { this._memos = {}; return laden(root); },
+        // Tab-Rückkehr: gleicher Abgleich, die Memos bleiben — ihre Deps und die
+        // Nachlader verwerfen sie bei geänderten Daten. Ein Reset hier rechnete
+        // Liste und Präsenz-Matrix für einen unveränderten Katalog neu.
+        wake: (e, ctx, root) => laden(root),
+        // book:changed: Netzwerk wegwerfen, dann neu
         // rendern. loadFiguren läuft zwar parallel aus
         // _resetBookScopedState (loadPages), ist aber ein Netz-Fetch — book:changed
         // feuert synchron davor. Ein blosses $nextTick würde rendern, solange
@@ -283,7 +290,6 @@ export function registerFigurenCard() {
           destroyNet();
           ctx._memos = {};
           Object.assign(ctx, listWindowState());
-          ctx.figurenGraphKapitelId = null;
           ctx._resetFigurenAlter();
           ctx._resetFigurPflege();
           ctx._resetFigurSchulweg();
@@ -310,14 +316,15 @@ export function registerFigurenCard() {
         onViewReset: (e, ctx) => {
           destroyNet();
           Object.assign(ctx, listWindowState());
-          ctx._resetFigurenAlter();
+          ctx._resetFigurenAlter({ keepJob: true });
           ctx._resetFigurPflege();
-          ctx._resetFigurSchulweg();
-          ctx._resetFigurStationen();
+          ctx._merkeFigurRowIds();
+          ctx._resetFigurSchulweg({ keepJob: true });
+          ctx._resetFigurStationen({ keepJob: true });
           ctx._resetFigurenRelCheck();
           ctx._resetSoziogramm();
           ctx.figurenGraphModus = 'liste';
-          ctx.figurenGraphKapitelId = null;
+          ctx.figurenGraphLetzter = 'figur';
           ctx.figurenGraphFullscreen = false;
         },
         // Sprung auf einen Reiter (Figur in der Liste, Job-Queue: figur-alter → «Alter»).
@@ -358,6 +365,10 @@ export function registerFigurenCard() {
         this._ensureFigurenTabDaten();
       });
 
+      // Kapitel-Filter gilt in allen Reitern: Wechsel (Combobox, Kopfzeilen-Klick,
+      // Sprung) färbt das stehende Netz um.
+      this.$watch(() => this._figurenKapitelFilter(), () => this._figurenGraphApplyKapitel());
+
       // Stichtag geleert (× oder leeres Jahresfeld): Filter «am Stichtag» fällt mit.
       this.$watch(() => this.figurenAlterStichtagAktiv(), () => this._figurenAlterNurOhneStichtag());
 
@@ -385,6 +396,7 @@ export function registerFigurenCard() {
       // Karte — sie bleibt warm, ein offenes Formular mit ihr.
       // Beobachtet wird die Identität der Liste (catalogListToken), nicht die Liste:
       // Alpines Watch läse sonst jede Figur tief und klonte den Katalog je Lauf.
+      this._merkeFigurRowIds();
       this.$watch(() => catalogListToken('figuren'), () => {
         const figuren = Alpine.store('catalog').figuren;
         this._figurIdentitaetAbgleich(figuren);
@@ -423,9 +435,7 @@ export function registerFigurenCard() {
           if (this._figurenNetwork) {
             // vis-network hört auf window.resize → Canvas an neuen Container anpassen.
             window.dispatchEvent(new Event('resize'));
-            requestAnimationFrame(() => {
-              this._figurenNetwork?.fit({ animation: { duration: 200, easingFunction: 'easeInOutQuad' } });
-            });
+            requestAnimationFrame(() => this.fitGraph(200));
           }
         },
       });
@@ -491,8 +501,12 @@ export function registerFigurenCard() {
       const locale = Alpine.store('shell').uiLocale;
       const kapitelId = this._figurenKapitelFilter();
       const seiteId = kapitelId ? activeFilterId(f.seiteId, this.figurenSeitenOptionen()) : '';
-      return this._memo('filtered', [figuren, orderMap, suche, typ, sort, locale, kapitelId, seiteId],
-        () => computeFilteredFiguren(figuren, id => orderMap?.get(id), {
+      // Die aufgeklappte Figur bleibt stehen, auch wenn ihr letzter Vorschlag
+      // gerade erledigt wurde — sonst verschwände sie unter dem Klick.
+      const mitVorschlag = this.figurenVorschlagFilterAktiv() ? this._figurenVorschlaege() : null;
+      const offen = mitVorschlag ? Alpine.store('catalogUi').selectedFigurId : null;
+      return this._memo('filtered', [figuren, orderMap, suche, typ, sort, locale, kapitelId, seiteId, mitVorschlag, offen],
+        () => computeFilteredFiguren(mitVorschlag ? figuren.filter(x => mitVorschlag.has(x.id) || x.id === offen) : figuren, id => orderMap?.get(id), {
           suche, typ, sort, kapitelId, seiteId,
           typLabel: (t) => (t ? root.t('figuren.type.' + t) : ''),
         }));
@@ -515,6 +529,11 @@ export function registerFigurenCard() {
     // Vorauswahl der Spalten.
     async _ensureFigurenTabDaten() {
       const mode = this.figurenGraphModus;
+      // Präsenz (Reiter und Streifen im Figur-Detail der Liste) zählt Szenen.
+      if (mode === 'praesenz' || mode === 'liste') {
+        if (!Alpine.store('catalog').szenen?.length) await window.__app.loadSzenen(Alpine.store('nav').selectedBookId);
+        return;
+      }
       if (mode === 'alter') return this.ensureFigurenAlter();
       if (mode === 'lebenslauf') {
         await this.ensureFigurenAlter();
@@ -524,20 +543,26 @@ export function registerFigurenCard() {
 
     // Buchwechsel/View-Reset: geladener Index gehoert zum alten Buch, ein
     // laufender Poll zu einem Job, dessen Ergebnis niemand mehr anzeigt.
-    _resetFigurenAlter() {
-      if (this._figurenAlterPollTimer) { clearInterval(this._figurenAlterPollTimer); this._figurenAlterPollTimer = null; }
+    // `keepJob` (View-Reset, das Buch bleibt): der eigene Lauf pollt weiter, damit
+    // Fortschritt und Ergebnis beim Zurückkommen da sind. Gilt gleich für Schulweg
+    // und Stationen.
+    _resetFigurenAlter({ keepJob = false } = {}) {
+      if (!keepJob || !this.figurenAlterLoading) {
+        if (this._figurenAlterPollTimer) { clearInterval(this._figurenAlterPollTimer); this._figurenAlterPollTimer = null; }
+        this._figurenAlterJobId = null;
+        this.figurenAlterLoading = false;
+        this.figurenAlterProgress = 0;
+        this.figurenAlterStatus = '';
+      }
       this.figurenAlterData = null;
       this._figurenAlterLoadedBookId = null;
-      this.figurenAlterLoading = false;
-      this.figurenAlterProgress = 0;
-      this.figurenAlterStatus = '';
       this.figurenAlterOpenId = null;
-      this.figurenAlterFilters = { suche: '', typ: '', nur: '', kapitelId: '' };
+      this.figurenAlterFilters = { suche: '', nur: '' };
       this.figurenAlterStichtag = { jahr: null, monat: '' };
       // Die Spaltenwahl zeigt auf Figuren des alten Buchs — sie muss mit, sonst
       // steht die Matrix beim naechsten Oeffnen leer da, ohne zu sagen warum.
       this.figurenLebenslaufIds = [];
-      this.figurenLebenslaufFilters = { suche: '', typ: '' };
+      this.figurenLebenslaufFilters = { suche: '' };
     },
 
     ...graphMethods,
@@ -550,6 +575,7 @@ export function registerFigurenCard() {
     ...figurenRelCheckMethods,
     ...figurenSchulwegMethods,
     ...figurenStationenMethods,
+    ...figurenVorschlaegeMethods,
     ...listWindowMethods,
     ...actionMenuMethods,
   }));

@@ -5,7 +5,7 @@
      Waehrend des Speicherns `readonly` statt `disabled`, damit der Cursor fuer
      die naechste Idee im Feld bleibt. Mehrzeilig: eine eingefuegte Liste wird nach Rueckfrage zu einer Idee je
      Zeile (ideen-board/add.js). Enter legt an, Umschalt+Enter bricht um.
-     «+ Kapitel» legt ein Kapitel am Buchende an und waehlt es hier vor — die
+     «Kapitel anlegen» legt ein Kapitel am Buchende an und waehlt es hier vor — die
      Gliederung entsteht im Board, ohne Umweg ueber den Buchorganizer. -->
 <div class="card-section ideen-board-add">
   <div class="ideen-board-add-lane"
@@ -21,8 +21,10 @@
           :disabled="busy || !newLaneKey || !(newContent || '').trim()"
           x-text="$app.t('ideen.add')"></button>
   <button type="button" class="btn-compact ideen-board-add-chapter" x-show="$app.canEdit()" @click="addChapterLane()"
-          :disabled="busy" :data-tip="$app.t('ideenBoard.addChapterTip')"
-          x-text="$app.t('ideenBoard.addChapter')"></button>
+          :disabled="busy" :data-tip="$app.t('ideenBoard.addChapterTip')">
+    <svg class="icon" aria-hidden="true"><use href="/icons.svg#folder-plus"/></svg>
+    <span x-text="$app.t('ideenBoard.addChapter')"></span>
+  </button>
 </div>
 
 <!-- Zuordnen einer Buch-Idee bzw. Verschieben einer verankerten: am Knopf der

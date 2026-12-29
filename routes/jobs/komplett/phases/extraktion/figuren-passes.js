@@ -4,6 +4,8 @@
 // Completeness-Gaps (../extraktion.js#extractSinglePassSplit).
 const { settledAll, retryOnTransientAi, toSystemBlocks } = require('../../../shared');
 const appSettings = require('../../../../../lib/app-settings');
+const { relationKey } = require('../../../../../db/figures/refs');
+const { mergeBeziehungenIntoFiguren, logAbgelehnteBeziehungen } = require('../../figuren-merge');
 
 /** Teilt ein Array in Gruppen der Grösse `size` (≥1). */
 function _chunkArray(arr, size) {
@@ -159,4 +161,16 @@ async function runRelationsPassBatched(ctx, { bookSystemBlock, claudeExtractCap,
   return { flatBz, failed, batches: batches.length };
 }
 
-module.exports = { runEventsPassBatched, runRelationsPassBatched, planEventBatches };
+/** Beziehungen aus A2 an die Figuren hängen; was nicht übernommen wird, kommt ins Log.
+ *  Dieselbe Aussage aus einem anderen Batch oder von der anderen Seite verliert nichts. */
+function foldRelations(log, figuren, flatBz) {
+  const abgelehnt = [];
+  const key = (b) => relationKey(b.von, b.zu, b.typ);
+  const out = mergeBeziehungenIntoFiguren(figuren, flatBz, {
+    onDrop: (bz, grund, da) => { if (!da || key(da) !== key(bz)) abgelehnt.push({ von: bz?.von, zu: bz?.zu, typ: bz?.typ, grund }); },
+  });
+  logAbgelehnteBeziehungen(log, 'Single-Pass Beziehungs-Pass (A2)', abgelehnt, figuren);
+  return out;
+}
+
+module.exports = { foldRelations, runEventsPassBatched, runRelationsPassBatched, planEventBatches };

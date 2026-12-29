@@ -10,6 +10,9 @@
      (spacing-scale.test.mjs): eine neue Stufe ist eine Entscheidung, und ein
      Alias (`--space-2` neben `--space-2xs`) waere ein zweiter Name fuer
      dieselbe Erscheinung. Ad-hoc Pixel-Werte nur, wenn wirklich kein Token passt. */
+  /* ACHTUNG: die Zahl im Namen ist die Pixelzahl, keine Stufe im 4-px-Raster:
+     `--space-3` ist 3px, nicht 12px. Zwischen Bedienelementen gilt `--space-sm`,
+     Beschriftung → Feld und Symbol → Text `--space-xs`/`--space-6`. */
   --space-1:   1px;   /* Mikro-Adjustment, Badge-Inline-Padding */
   --space-2xs: 2px;
   --space-3:   3px;   /* Compact-Row-Padding, Inline-Gap */

@@ -81,6 +81,8 @@ test('Plot-Prüfung: geteilte Zeile, Zähl-Text, Öffnen als Toggle, Löschen', 
 
   const row = card.locator('.history-bar .history-item');
   await expect(row).toHaveCount(1);
+  await expect(row).toBeHidden(); // Prüfungen starten zugeklappt
+  await card.locator('.plot-konsistenz .plot-check-toggle').click();
   const one = await page.evaluate(() => window.__app.tn('plot.consistency.konfliktCount', 1));
   await expect(row.locator('.tag', { hasText: one })).toBeVisible();
   await expect(row.locator('.tag', { hasText: 'pruef-modell' })).toBeVisible();

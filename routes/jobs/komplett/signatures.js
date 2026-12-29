@@ -51,6 +51,11 @@ function effectiveCallSig(provider, tier = null) {
   return { model, effort };
 }
 
+/** Signatur eines einzelnen Calls: alles, was gesendet wird, plus Modell und Effort. */
+function callSig({ provider, tier = null, parts }) {
+  return _hash([effectiveCallSig(provider, tier), parts]);
+}
+
 /** `${model}:${extractVersion}:ee<effort>:sp<sysSig>` — Basis aller Phase-1-Caches. */
 function extractCacheBase({ provider, tier, sys, extractVersion }) {
   const { model, effort } = effectiveCallSig(provider, tier);
@@ -64,5 +69,5 @@ function consolidationFlags({ provider, sys, matchJudge }) {
 }
 
 module.exports = {
-  EXTRACT_SYS_KEYS, CONSOL_SYS_KEYS, sysSig, effectiveCallSig, extractCacheBase, consolidationFlags,
+  EXTRACT_SYS_KEYS, CONSOL_SYS_KEYS, sysSig, effectiveCallSig, callSig, extractCacheBase, consolidationFlags,
 };

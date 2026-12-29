@@ -1,0 +1,8 @@
+<!-- Einzel-Scan des gewählten Motivs (motivCard-Scope): im Seitenpanel über den
+     Fundstellen, in der Gliederung rechts in der Reiterzeile. -->
+<button type="button" class="btn-compact" @click="scanMotif(selectedMotifId)"
+        :disabled="scanning || motifDirty()"
+        :data-tip="motifDirty() ? $app.t('motiv.occ.rescanSaveFirst') : $app.t('motiv.occ.rescanTip')">
+  <span x-show="scanning" class="spinner"></span>
+  <span x-text="$app.t('motiv.occ.rescan')"></span>
+</button>

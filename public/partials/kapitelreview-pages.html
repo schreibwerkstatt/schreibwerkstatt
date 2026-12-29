@@ -79,6 +79,7 @@
           <button type="submit"
                   :disabled="$app.newPageCreating || !$app.newPageTitle.trim()">
             <span x-show="$app.newPageCreating" class="spinner"></span>
+            <svg class="icon" aria-hidden="true" x-show="!$app.newPageCreating"><use href="/icons.svg#file-plus"/></svg>
             <span x-text="$app.t('kapitelReview.newPageAdd')"></span>
           </button>
         </form>
@@ -97,6 +98,7 @@
           <button type="submit"
                   :disabled="$app.newChapterCreating || !$app.newChapterTitle.trim()">
             <span x-show="$app.newChapterCreating" class="spinner"></span>
+            <svg class="icon" aria-hidden="true" x-show="!$app.newChapterCreating"><use href="/icons.svg#folder-plus"/></svg>
             <span x-text="$app.t('kapitelReview.newChapterAdd')"></span>
           </button>
         </form>

@@ -151,7 +151,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2xs);
+  gap: var(--space-xs);
 }
 
 /* Faktencheck-Urteil unter der Aussage: Urteil als Etikett, bei Abweichung Begründung

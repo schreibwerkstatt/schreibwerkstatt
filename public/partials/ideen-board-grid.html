@@ -42,7 +42,7 @@
                Zellen. Die Gliederung zeigt der Einzug (depth-N). -->
           <div class="ideen-board-lane">
             <div class="ideen-board-lane-head">
-              <button type="button" class="ideen-board-fold" @click="toggleLaneFold(lane.lane)"
+              <button type="button" class="board-lane-fold" @click="toggleLaneFold(lane.lane)"
                       :aria-expanded="!lane.collapsed"
                       :data-tip="foldLaneTip(lane)" :aria-label="foldLaneTip(lane)">
                 <span class="history-chevron" :class="{ open: !lane.collapsed }" aria-hidden="true"></span>

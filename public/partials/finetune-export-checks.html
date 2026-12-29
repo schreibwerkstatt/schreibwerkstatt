@@ -8,13 +8,13 @@
 <template x-if="finetuneRelCheck.conflicts.length">
   <div class="form-section">
     <div class="card-section-title" x-text="$app.t('finetune.relcheck.title')"></div>
-    <p :class="finetuneRelCheck.mainCount ? 'card-form-warn' : 'card-form-hint'" role="status"
+    <p :class="finetuneRelCheck.mainCount ? 'card-form-warn' : 'card-hint card-hint--sm'" role="status"
        x-text="finetuneRelCheck.mainCount
          ? $app.tn('finetune.relcheck.blocking', finetuneRelCheck.mainCount)
          : $app.tn('finetune.relcheck.warning', finetuneRelCheck.conflicts.length)"></p>
-    <div x-data="{ get relConflicts() { return finetuneRelCheck.conflicts } }">
+    <div x-data="{ relMode: '', get relConflicts() { return finetuneRelCheck.conflicts } }">
       <!-- @include relation-conflicts-list -->
     </div>
-    <p class="card-form-hint" x-text="$app.t('finetune.relcheck.dropped')"></p>
+    <p class="card-hint card-hint--sm" x-text="$app.t('finetune.relcheck.dropped')"></p>
   </div>
 </template>

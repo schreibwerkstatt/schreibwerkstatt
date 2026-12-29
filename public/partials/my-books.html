@@ -54,7 +54,7 @@
         <div class="overview-substat">
           <span class="overview-substat-value" x-text="_myBooksFmt(myBooksTotals().comments)"></span>
           <span class="overview-substat-unit" x-text="$app.t('mybooks.total.comments')"></span>
-          <span class="badge-warn mybooks-unread" x-show="myBooksTotals().comments_unread > 0"
+          <span class="badge badge--sm badge-warn mybooks-unread" x-show="myBooksTotals().comments_unread > 0"
                 :data-tip="$app.t('mybooks.unreadTip')"
                 x-text="'+' + myBooksTotals().comments_unread"></span>
         </div>
@@ -122,10 +122,10 @@
                   <button type="button" class="mybooks-book-name"
                           @click="myBooksOpen(row)" x-text="row.name"></button>
                   <span class="mybooks-book-meta">
-                    <span x-show="row.is_finished" class="badge-ok" x-text="$app.t('mybooks.status.finished')"></span>
-                    <span x-show="row.archived" class="badge-neutral" x-text="$app.t('mybooks.status.archived')"></span>
+                    <span x-show="row.is_finished" class="badge badge--sm badge-ok" x-text="$app.t('mybooks.status.finished')"></span>
+                    <span x-show="row.archived" class="badge badge--sm badge-neutral" x-text="$app.t('mybooks.status.archived')"></span>
                     <span x-show="row.category" class="mybooks-chip" x-text="row.category"></span>
-                    <span x-show="row.role && row.role !== 'owner'" class="badge-neutral"
+                    <span x-show="row.role && row.role !== 'owner'" class="badge badge--sm badge-neutral"
                           x-text="$app.t('book.share.role.' + (row.role || 'viewer'))"></span>
                   </span>
                 </td>
@@ -167,7 +167,7 @@
                 </td>
                 <td class="num">
                   <span x-text="_myBooksFmt(row.comments)"></span>
-                  <span class="badge-warn mybooks-unread" x-show="row.comments_unread > 0"
+                  <span class="badge badge--sm badge-warn mybooks-unread" x-show="row.comments_unread > 0"
                         :data-tip="$app.t('mybooks.unreadTip')"
                         x-text="'+' + row.comments_unread"></span>
                 </td>

@@ -15,6 +15,7 @@ export const JOB_TYPE_LABELS = Object.freeze({
   'check':                 'job.label.check',
   'batch-check':           'job.label.batchCheck',
   'komplett-analyse':      'job.label.komplett',
+  'komplett-delta':        'job.label.komplettDelta',
   'kontinuitaet':          'job.label.kontinuitaet',
   'kontinuitaet-recheck':  'job.label.kontinuitaetRecheckType',
   'review':                'job.label.review',

@@ -12,6 +12,7 @@
 const { db } = require('./connection');
 require('./migrations');
 const { activeFigureSql } = require('./figures/active');
+const { appearanceCountSql } = require('./figures/appearance-count');
 
 const F = activeFigureSql('f');
 // Orte tragen Zeilen ohne User (Alt-Bestand): `user_email IS NULL` gilt dann mit.
@@ -66,12 +67,12 @@ function loadFinetuneSourceRows(bookId, userEmail) {
   `).all(bookId, userEmail);
 
   const figAppRows = db.prepare(`
-    SELECT fa.figure_id, fa.chapter_id, c.chapter_name, fa.haeufigkeit
+    SELECT fa.figure_id, fa.chapter_id, c.chapter_name, ${appearanceCountSql('fa')} AS auftritte
     FROM figure_appearances fa
     JOIN figures f ON f.id = fa.figure_id
     LEFT JOIN chapters c ON c.chapter_id = fa.chapter_id
     WHERE f.book_id = ? AND f.user_email = ? AND ${F}
-    ORDER BY fa.haeufigkeit DESC, c.chapter_name
+    ORDER BY auftritte DESC, c.chapter_name
   `).all(bookId, userEmail);
 
   const figEvtRows = db.prepare(`

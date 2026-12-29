@@ -26,10 +26,8 @@
         </dl>
         <p class="card-hint card-hint--sm" x-show="figurSchulWegUngueltig(f)" x-text="$app.t('figuren.schule.wegUngueltigHint')"></p>
         <div class="figur-detail-actions">
-          <button type="button" class="btn-compact" @click.stop="startFigurSchulEdit(f)">
-            <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
-            <span x-text="$app.t('figuren.schule.edit')"></span>
-          </button>
+          <button type="button" class="icon-btn icon-btn--ghost" @click.stop="startFigurSchulEdit(f)"
+                  :data-tip="$app.t('figuren.schule.edit')" :aria-label="$app.t('figuren.schule.edit')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg></button>
         </div>
       </div>
     </template>

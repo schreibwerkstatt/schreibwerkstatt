@@ -1,0 +1,13 @@
+<!-- Abschnitte, in denen der Name wörtlich fällt (Figur, Schauplatz, Song).
+     String-seitiger Include; der Host setzt auf dem Element darüber
+     `x-data="mentionPages(() => f.vorkommen, () => f.name)"` (public/js/passage-links.js). -->
+<div class="entity-meta-row" x-show="mentionList().length">
+  <span class="entity-meta-label" x-text="$app.t('mentions.label')" :data-tip="$app.t('mentions.tip')"></span>
+  <span class="entity-refs">
+    <template x-for="m in mentionShown()" :key="m.page_id">
+      <button type="button" class="entity-ref" x-entity-ref="mentionRef(m)"></button>
+    </template>
+    <button type="button" class="btn-compact" x-show="mentionRest() > 0" @click="mentionAll = true"
+            x-text="$app.t('common.showMore', { n: mentionRest() })"></button>
+  </span>
+</div>

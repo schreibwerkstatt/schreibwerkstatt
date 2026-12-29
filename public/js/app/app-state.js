@@ -1,5 +1,5 @@
 import { actionMenuState } from '../action-menu.js';
-import { normalizeKomplettScope } from '../komplett-scope.js';
+import { normalizeKomplettScope, normalizeDeltaScope } from '../komplett-scope.js';
 import { treeSummariesState } from '../book/tree/summaries.js';
 
 // Feature-Flag für den Block-Level-Merge bei Stale-Write-Konflikten (Notebook +
@@ -392,8 +392,8 @@ const cardsState = () => ({
   // Checkpoint. Bewusst NICHT Teil des gespeicherten Umfangs — eine Neu-Erstellung ist
   // eine Entscheidung für DIESEN Lauf und darf sich nicht stillschweigend wiederholen.
   komplettScopeForce: false,
-  // Indikation «Lohnt sich ein Lauf?» im selben Modal (GET /jobs/komplett-delta).
-  komplettDelta: null,
+  komplettRun: { mode: 'full', deltaScope: normalizeDeltaScope(null) }, // mode: full | delta (app-komplett.js)
+  komplettDelta: null, // Indikation im selben Modal (GET /jobs/komplett-delta)
   komplettDeltaState: 'idle', // idle | loading | ready | error
   showAvatarMenu: false,
   // Tastenkürzel-Overlay (natives <dialog> via Alpine.data('modal'), an dieses

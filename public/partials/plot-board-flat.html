@@ -12,61 +12,7 @@
       <!-- Spalten-Kopf: Rechtsklick/Long-Press öffnet das Akt-Aktionsmenü
            (plot-actions-menu.html), im Umbenennen-Modus nicht (openActMenu). -->
       <div class="board-col-head board-col-head--sticky plot-column-header" @contextmenu="openActMenu($event, act)" x-long-press>
-        <!-- Akt-Farbe: Swatch öffnet ein Palette-Popover -->
-        <div class="color-picker" x-show="editingActId !== act.id"
-             x-data="colorPicker({ value: () => act.farbe, keys: () => actPalette(), pick: (k) => setActColor(act, k), tipKey: 'plot.act.color', noneKey: 'plot.act.colorNone' })">
-          <!-- @include color-picker -->
-        </div>
-        <template x-if="editingActId !== act.id">
-          <button type="button" class="board-col-title plot-column-title text-link" @click="startEditAct(act)"
-                  :data-tip="$app.t('plot.act.rename')" x-text="act.name"></button>
-        </template>
-        <span class="badge badge-neutral" x-show="act.archiviert" x-cloak
-              x-text="$app.t('plot.act.archivedBadge')"></span>
-        <template x-if="editingActId === act.id">
-          <input type="text" class="plot-column-title-input" x-model="actDraft"
-                 data-spellcheck="spelling"
-                 @keydown.enter="$enter($event, () => saveEditAct(act))"
-                 x-unsaved="{ key: () => editingActId, draft: () => actDraft, save: () => saveEditAct(act), cancel: () => cancelEditAct(), busy: () => busy }"
-                 @keydown="$editKeys($event, { save: () => saveEditAct(act), cancel: () => cancelEditAct() })"
-                 @blur="onActBlur(act, $event)">
-        </template>
-        <span class="count-badge board-col-count" x-text="filteredBeatsForAct(act.id).length"></span>
-        <!-- Akt einklappen (Ansicht, pro Buch + User gemerkt — book/plot/board-ui.js) -->
-        <button type="button" class="icon-btn icon-btn--ghost plot-icon-btn plot-act-collapse"
-                @click="toggleActCollapsed(act.id)" :aria-expanded="isActCollapsed(act.id) ? 'false' : 'true'"
-                :data-tip="isActCollapsed(act.id) ? $app.t('plot.act.expand') : $app.t('plot.act.collapse')"
-                :aria-label="isActCollapsed(act.id) ? $app.t('plot.act.expand') : $app.t('plot.act.collapse')">
-          <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + (isActCollapsed(act.id) ? 'chevron-right' : 'chevron-down')"/></svg>
-        </button>
-        <div class="plot-column-actions">
-          <button type="button" class="icon-btn icon-btn--ghost plot-icon-btn" @click="moveAct(act, -1)" :data-tip="$app.t('plot.act.moveLeft')" :aria-label="$app.t('plot.act.moveLeft')">
-            <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-left"/></svg>
-          </button>
-          <button type="button" class="icon-btn icon-btn--ghost plot-icon-btn" @click="moveAct(act, 1)" :data-tip="$app.t('plot.act.moveRight')" :aria-label="$app.t('plot.act.moveRight')">
-            <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-right"/></svg>
-          </button>
-          <button type="button" class="icon-btn icon-btn--ghost plot-icon-btn" @click="startEditAct(act)" :data-tip="$app.t('plot.act.rename')" :aria-label="$app.t('plot.act.rename')">
-            <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
-          </button>
-          <!-- Archivieren: Akt abgeschlossen (Beats eingearbeitet) → Spalte verlässt
-               das Board, bis der Archiv-Schalter sie einblendet. Kein Löschen. -->
-          <button type="button" class="icon-btn icon-btn--ghost plot-icon-btn"
-                  :class="{ 'is-active': act.archiviert }" :disabled="busy"
-                  @click="toggleActArchive(act)"
-                  :data-tip="act.archiviert ? $app.t('plot.act.unarchive') : $app.t('plot.act.archive')"
-                  :aria-label="act.archiviert ? $app.t('plot.act.unarchive') : $app.t('plot.act.archive')">
-            <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + (act.archiviert ? 'rotate-ccw' : 'archive')"/></svg>
-          </button>
-          <button type="button" class="icon-btn icon-btn--ghost plot-icon-btn plot-icon-btn--danger" @click="deleteAct(act)" :disabled="busy" :data-tip="$app.t('plot.act.delete')" :aria-label="$app.t('plot.act.delete')">
-            <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
-          </button>
-          <button type="button" class="icon-btn icon-btn--ghost plot-icon-btn" @click="openActMenu($event, act)"
-                  aria-haspopup="menu" :aria-expanded="isActionMenuOpen('act:' + act.id)"
-                  :data-tip="$app.t('plot.act.actions')" :aria-label="$app.t('plot.act.actions')">
-            <svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg>
-          </button>
-        </div>
+        <!-- @include plot-act-head -->
       </div>
 
       <!-- Mini-Fortschritt: Status-Verteilung dieses Akts -->

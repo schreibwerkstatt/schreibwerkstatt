@@ -173,6 +173,18 @@ test('DELETE /chapter-cache/:book_id: Viewer → 403, Editor → 200', async () 
   assert.equal(e.json.ok, true);
 });
 
+test('DELETE /chapter-cache/:book_id: alles, was einen neuen Lauf abkürzen würde, ist weg', async () => {
+  const { closeTimeline, timelineAnswer } = require('../../db/komplett-zeitstrahl-stand');
+  sessionUser = ME;
+  for (const typ of ['komplett-consolidation', 'komplett-singlepass-truncated']) ctx.dbSchema.saveCheckpoint(typ, BOOK, ME, { sig: 'x' });
+  closeTimeline(BOOK, ME, { eingabe: 'e', call: 'c', antwort: [{ ereignis: 'X' }] });
+  assert.ok(timelineAnswer(BOOK, ME, 'c'));
+  assert.equal((await api('DELETE', `/jobs/chapter-cache/${BOOK}`)).status, 200);
+  assert.equal(ctx.dbSchema.loadCheckpoint('komplett-consolidation', BOOK, ME), null);
+  assert.equal(ctx.dbSchema.loadCheckpoint('komplett-singlepass-truncated', BOOK, ME), null);
+  assert.equal(timelineAnswer(BOOK, ME, 'c'), null);
+});
+
 test('Kontinuität/Erzählprofil: laufende Komplettanalyse (auch MIT dem Schritt) → 409, keine Prüfung parallel', async () => {
   // Die Analyse schreibt den Katalog gerade neu; steht der Schritt in ihrem Umfang,
   // reiht sie die Prüfung danach selbst ein (pruef-jobs.js).
@@ -264,4 +276,39 @@ test('Nachprüf-Urteil: «behoben» erledigt, sonst bleibt offen; `changed` nach
   assert.equal(issue.resolved, true);
   assert.equal(issue.recheck.beleg, 'b');
   db.prepare('DELETE FROM pages WHERE page_id = ?').run(pageId);
+});
+
+test('Delta-Lauf: ohne früheren Lauf 400, daneben startet kein Volllauf und keine Prüfung', async () => {
+  const shared = require('../../routes/jobs/shared');
+  const { getKomplettScope, saveKomplettScope } = require('../../db/schema');
+  db.prepare('DELETE FROM job_runs WHERE book_id = ?').run(BOOK);
+  const none = await api('POST', '/jobs/komplett-delta', { book_id: BOOK });
+  assert.equal(none.status, 400);
+  assert.equal(none.json.error_code, 'KOMPLETT_DELTA_NO_BASE');
+
+  saveKomplettScope(BOOK, ME, { songs: false });
+  const deltaId = shared.createJob('komplett-delta', BOOK, ME, 'job.label.komplettDelta');
+  const again = await api('POST', '/jobs/komplett-delta', { book_id: BOOK });
+  assert.deepEqual(again.json, { jobId: deltaId, existing: true });
+  const full = await api('POST', '/jobs/komplett-analyse', { book_id: BOOK });
+  assert.equal(full.status, 409);
+  assert.equal(full.json.error_code, 'KOMPLETT_RUN_ACTIVE');
+  assert.equal(getKomplettScope(BOOK, ME).songs, false, 'abgewiesener Start verschiebt die Vorbelegung nicht');
+  for (const path of ['/jobs/kontinuitaet', '/jobs/erzaehlprofil', '/jobs/figur-alter']) {
+    const r = await api('POST', path, { book_id: BOOK });
+    assert.equal(r.status, 409, path);
+    assert.equal(r.json.error_code, 'KOMPLETT_ANALYSIS_RUNNING', path);
+  }
+});
+
+test('Delta-Lauf: startet nicht neben Volllauf oder Prüf-Job; Viewer → 403', async () => {
+  const shared = require('../../routes/jobs/shared');
+  shared.createJob('komplett-analyse', BOOK, ME, 'job.label.komplett');
+  assert.equal((await api('POST', '/jobs/komplett-delta', { book_id: BOOK })).json.error_code, 'KOMPLETT_RUN_ACTIVE');
+  clearJobs();
+  shared.createJob('kontinuitaet', BOOK, ME, 'job.label.kontinuitaet');
+  assert.equal((await api('POST', '/jobs/komplett-delta', { book_id: BOOK })).json.error_code, 'KOMPLETT_STEP_JOB_RUNNING');
+  clearJobs();
+  require('../../db/book-access').grantAccess(BOOK, ME, 'viewer', COLLEAGUE);
+  assert.equal((await api('POST', '/jobs/komplett-delta', { book_id: BOOK })).status, 403);
 });

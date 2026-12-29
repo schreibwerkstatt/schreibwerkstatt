@@ -26,9 +26,8 @@
   <template x-if="ivTranscript?.has_audio">
     <div class="research-transcript__audio">
       <audio controls preload="none" x-ref="ivAudio" :src="'/research/' + item.id + '/audio'"></audio>
-      <button type="button" class="btn-compact" @click="ivDropAudio(item.id)"
-              :data-tip="$app.t('interview.dropAudioTip')"
-              x-text="$app.t('interview.dropAudio')"></button>
+      <button type="button" class="icon-btn icon-btn--ghost" @click="ivDropAudio(item.id)"
+              :data-tip="$app.t('interview.dropAudio') + ': ' + $app.t('interview.dropAudioTip')" :aria-label="$app.t('interview.dropAudio')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg></button>
     </div>
   </template>
 
@@ -63,7 +62,7 @@
     <template x-for="key in ivSpeakerKeys" :key="'sp-' + key">
       <div class="research-transcript__speaker">
         <span class="tag" x-text="key"></span>
-        <input type="text" class="tw-input tw-input--sm"
+        <input type="text" class="tw-input"
                :value="ivSpeakerDraft[key]?.label ?? (ivSpeakers[key]?.label || '')"
                @focus="ivEditSpeaker(key)"
                @input="ivSpeakerDraft[key] = { ...(ivSpeakerDraft[key] || {}), label: $event.target.value }"
@@ -73,7 +72,7 @@
                :aria-label="$app.t('interview.speakerName')"
                autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true"
                data-form-type="other" data-spellcheck="spelling">
-        <input type="text" class="tw-input tw-input--sm"
+        <input type="text" class="tw-input"
                :value="ivSpeakerDraft[key]?.rolle ?? (ivSpeakers[key]?.rolle || '')"
                @focus="ivEditSpeaker(key)"
                @input="ivSpeakerDraft[key] = { ...(ivSpeakerDraft[key] || {}), rolle: $event.target.value }"

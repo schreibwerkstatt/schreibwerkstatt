@@ -46,14 +46,17 @@ const COST_LABEL = Object.freeze({
   // Erzählprofil + Autoren-Befund. Hebel: ai.komplett.narrative_profile,
   // Teil-Lauf `skip_narrative_profile`.
   erzaehlprofil: 'erzaehlprofil',
-  // Entitäten-Paar-Urteil beim Matching + Remap-Rescue — beide beurteilen nur
-  // den Graubereich einer deterministischen Schicht.
+  // Entitäten-Paar-Urteil beim Matching, Dubletten-Urteil des Delta-Laufs + Remap-Rescue —
+  // alle beurteilen nur den Graubereich einer deterministischen Schicht.
   // Hebel: ai.komplett.entity_match_judge, ai.komplett.remap_rescue.
   match: 'match',
   // Weltfakten-Realitätscheck (eigenständiger Job, Web-Suche je Fakt). Hebel:
   // ai.komplett.factcheck, Buch-Opt-in weltfakten_real_pruefen. Die Web-Such-
   // Gebühr selbst steckt NICHT in diesem Bucket (nur Tokens).
   factcheck: 'factcheck',
+  // Delta-Lauf: Abgleich der geänderten Abschnitte (./job-delta.js). Hebel: Stufe von
+  // `komplett-delta` + ai.claude.effort.komplett; sein Zeitstrahl-Call zählt als `zeitstrahl`.
+  delta: 'delta',
 });
 
 // Sammel-Bucket für Calls ohne Label (summarizeCostByPhase in

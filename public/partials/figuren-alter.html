@@ -2,23 +2,23 @@
      filterbar nach Figurentyp und Kapitel. Nested Partial (Placeholder `partial-figuren-alter`
      in figuren.html), laeuft im figurenCard-Scope. Logik: js/book/figuren-alter.js
 
-     ZWEI ALTERS-SPALTEN FUER EINE FRAGE, mit Absicht: „Alter" ist die woertliche
-     Angabe des Manuskripts (mit Beleg), „gerechnet" die Rekonstruktion aus
-     Geburtsjahr und erzaehlter Zeit. Weichen sie ab, ist genau das der Befund —
-     eine einzige Spalte muesste sich fuer eine Quelle entscheiden und den
-     Widerspruch verschweigen.
+     „Alter" ist die woertliche Angabe des Manuskripts; ohne eine solche steht dort
+     der gerechnete Wert mit seiner Herkunft daneben. Rechnung, Bezugsjahr, Quelle
+     und Widersprueche stehen im aufgeklappten Bereich — beim Ueberfliegen zaehlt
+     das Alter, nachgeprueft wird Figur fuer Figur. Weichen Text und Rechnung ab,
+     traegt die Zeile „prüfen" am Alter: der Widerspruch wird nie verschwiegen.
 
      Zeilen-Aufbau wie in my-stats-jobs.html: ein <tbody> pro Zeile aus dem
      x-for (mehrere tbody sind gueltiges HTML, ein tbody im tbody nicht), Zeile
      klappt ihre Belege auf. -->
 <template x-if="figurenGraphModus === 'alter'">
 <div class="figur-alter">
-  <div class="card-section-head card-section-head--baseline">
-    <p class="figur-alter-intro" x-text="$app.t('figuren.alter.intro')"></p>
-    <div class="figur-alter-actions">
+  <div class="card-section-head card-section-head--intro">
+    <p class="card-hint" x-text="$app.t('figuren.alter.intro')"></p>
+    <div class="card-section-head__actions">
       <span class="muted-msg muted-msg--sm" x-show="figurenAlterScanLabel() && !figurenAlterLoading"
             x-text="figurenAlterScanLabel()"></span>
-      <button type="button" class="primary" data-label-ok
+      <button type="button" class="btn-compact"
               :disabled="figurenAlterLoading || !$store.nav.selectedBookId"
               @click="runFigurenAlterScan()"
               x-text="$app.t(figurenAlterData && figurenAlterData.scan ? 'figuren.alter.rerun' : 'figuren.alter.run')"></button>
@@ -37,22 +37,23 @@
               :data-tip="$app.t('search.clear')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
     </span>
     <div x-data="catalogFilter('figurTyp')"
-         x-modelable="value" x-model="figurenAlterFilters.typ"
+         x-modelable="value" x-model="$store.catalogUi.figurenFilters.typ"
          x-effect="options = figurenAlterTypListe().map(k => ({ value: k, label: $app.t('figuren.type.' + k) }))"></div>
     <div x-show="figurenKapitelOptionen().length > 0" x-data="catalogFilter('chapter')"
-         x-modelable="value" x-model="figurenAlterFilters.kapitelId"
-         x-effect="options = figurenKapitelOptionen()"></div>
+         x-modelable="value" x-model="$store.catalogUi.figurenFilters.kapitelId"
+         x-effect="options = figurenKapitelOptionen()"
+         @combobox-change="$store.catalogUi.figurenFilters.seiteId = ''"></div>
     <div x-data="catalogFilter('alterStatus')"
          x-modelable="value" x-model="figurenAlterFilters.nur"
          x-effect="options = ['mitAlter', 'ohneAlter', 'beleg', 'widerspruch'].concat(figurenAlterStichtagAktiv() ? ['amStichtag'] : []).map(k => ({ value: k, label: $app.t('figuren.alter.only.' + k) }))"></div>
     <span class="filter-count"
-          x-text="figurenAlterSummary().mitAlter + ' / ' + figurenAlterSummary().total"></span>
+          x-text="$app.t('figuren.alter.count', figurenAlterSummary())"></span>
   </div>
 
   <!-- Stichtag: «wie alt ist wer im Juni 2001» — eine Spalte für alle Figuren,
        gerechnet wie das Buch-Chat-Werkzeug get_figure_age (book/age-at.js). -->
   <div class="filter-bar figur-alter-stichtag" x-id="['stichtag']">
-    <label class="card-form-label" :for="$id('stichtag')" x-text="$app.t('figuren.alter.stichtag.label')"></label>
+    <label class="card-form-label card-form-label--inline" :for="$id('stichtag')" x-text="$app.t('figuren.alter.stichtag.label')"></label>
     <input type="text" class="form-num" :id="$id('stichtag')"
            :placeholder="$app.t('figuren.alter.stichtag.jahrPlaceholder')"
            x-data="numInput({ integer: true, min: 1000, max: 2999, grouping: false })"
@@ -83,13 +84,13 @@
              defaultKey: 'name',
              defaultDir: 'asc',
              persistKey: 'figuren.alter',
-             types: { name: 'string', typ_rank: 'number', geburtsjahr: 'number', alter_von: 'number', alter_abgeleitet: 'number', stichtag_sort: 'number' },
+             types: { name: 'string', typ_rank: 'number', geburtsjahr: 'number-last', alter_sort: 'number-last', stichtag_sort: 'number-last' },
            })">
       <thead>
         <tr>
           <th x-bind="sortTh('name')" x-text="$app.t('figuren.alter.col.figur')"></th>
           <th x-bind="sortTh('typ_rank')" x-text="$app.t('figuren.alter.col.typ')"></th>
-          <th x-bind="sortTh('alter_von')" x-text="$app.t('figuren.alter.col.alter')"></th>
+          <th x-bind="sortTh('alter_sort')" x-text="$app.t('figuren.alter.col.alter')"></th>
           <template x-if="figurenAlterStichtagAktiv()">
             <th x-bind="sortTh('stichtag_sort')" x-text="$app.t('figuren.alter.col.atDate', { datum: figurenAlterStichtagLabel() })"></th>
           </template>
@@ -103,10 +104,6 @@
           <template x-if="figurSchulSystem()">
             <th x-text="$app.t('figuren.alter.col.schulzeit')"></th>
           </template>
-          <th x-bind="sortTh('alter_abgeleitet')"
-              :data-tip="$app.t('figuren.alter.col.derivedTip')" x-text="$app.t('figuren.alter.col.derived')"></th>
-          <th x-text="$app.t('figuren.alter.col.reference')"></th>
-          <th x-text="$app.t('figuren.alter.col.source')"></th>
           <th x-text="$app.t('figuren.alter.col.evidence')"></th>
         </tr>
       </thead>
@@ -114,14 +111,14 @@
         <tbody>
           <tr class="figur-alter-row"
               :class="{ 'figur-alter-row--open': figurenAlterOpenId === row.id,
-                        'figur-alter-row--conflict': row.widerspruch,
-                        'figur-alter-row--clickable': row.belege.length }"
-              :role="row.belege.length ? 'button' : null"
-              :tabindex="row.belege.length ? 0 : null"
-              :aria-expanded="row.belege.length ? (figurenAlterOpenId === row.id) : null"
-              @click="row.belege.length && figurenAlterToggleBelege(row)"
-              @keydown.enter.prevent="row.belege.length && figurenAlterToggleBelege(row)"
-              @keydown.space.prevent="row.belege.length && figurenAlterToggleBelege(row)">
+                        'figur-alter-row--conflict': row.konflikt,
+                        'figur-alter-row--clickable': row.hatDetails }"
+              :role="row.hatDetails ? 'button' : null"
+              :tabindex="row.hatDetails ? 0 : null"
+              :aria-expanded="row.hatDetails ? (figurenAlterOpenId === row.id) : null"
+              @click="row.hatDetails && figurenAlterToggleBelege(row)"
+              @keydown.enter.self.prevent="row.hatDetails && figurenAlterToggleBelege(row)"
+              @keydown.space.self.prevent="row.hatDetails && figurenAlterToggleBelege(row)">
             <td class="figur-alter-name">
               <!-- Flex gehoert auf den INNEREN Span, nie auf das <td>: ein
                    `display:flex` an der Zelle nimmt sie aus dem Tabellen-Boxmodell
@@ -135,7 +132,7 @@
                      weiter links als in Zeilen mit, und die Namensspalte franst
                      aus. -->
                 <span class="history-chevron"
-                      :class="{ open: figurenAlterOpenId === row.id, 'figur-alter-chevron--empty': !row.belege.length }"
+                      :class="{ open: figurenAlterOpenId === row.id, 'figur-alter-chevron--empty': !row.hatDetails }"
                       aria-hidden="true"></span>
                 <span class="dot figur-typ-dot" :class="'figur-typ-dot--' + row.typ"></span>
                 <span class="internal-link text-link" @click.stop="$app.openFigurById(row.id)"
@@ -145,7 +142,13 @@
               </span>
             </td>
             <td><span class="tag" x-text="$app.t('figuren.type.' + row.typ)"></span></td>
-            <td class="figur-alter-value figur-alter-age" x-text="figurenAlterLabel(row)"></td>
+            <td class="figur-alter-value">
+              <span class="figur-alter-age" x-text="figurenAlterLabel(row)"></span>
+              <span class="figur-alter-sub" x-show="row.quelle && row.quelle !== 'text'" x-text="figurenAlterQuelleLabel(row)"></span>
+              <template x-if="row.widerspruch">
+                <span class="tag tag--stale" x-text="$app.t('figuren.alter.conflictBadge')"></span>
+              </template>
+            </td>
             <template x-if="figurenAlterStichtagAktiv()">
               <td class="figur-alter-value figur-alter-age" x-text="figurenAlterStichtagWert(row)"></td>
             </template>
@@ -161,8 +164,7 @@
                     :data-tip="$app.t('figuren.alter.birthSourceTip')"
                     x-text="row.geburtsjahr_quelle ? $app.t('figuren.alter.birthSource.' + row.geburtsjahr_quelle) : ''"></span>
               <template x-if="row.geburt?.widerspruch">
-                <span class="tag tag--stale" :data-tip="figurenAlterGeburtWiderspruchTip(row)"
-                      x-text="$app.t('figuren.alter.conflictBadge')"></span>
+                <span class="tag tag--stale" x-text="$app.t('figuren.alter.conflictBadge')"></span>
               </template>
             </td>
             <template x-if="figurSchulSystem()">
@@ -177,23 +179,6 @@
                 <span x-show="!figurenAlterSchulzeit(row)" x-text="'–'"></span>
               </td>
             </template>
-            <td class="figur-alter-value" x-text="row.alter_abgeleitet != null ? row.alter_abgeleitet : '–'"></td>
-            <td class="figur-alter-value" x-text="figurenAlterBezugLabel(row) || '–'"></td>
-            <td>
-              <!-- EINE Herkunfts-Plakette, ihre Sicherheit steckt im Ton (plus
-                   Tooltip). Eine zweite Plakette daneben las sich wie eine zweite
-                   Quelle: „aus dem Text" + „gerechnet" widersprechen sich als
-                   Beschriftung, und drei Plaketten brechen die Spalte um. -->
-              <span class="figur-alter-tags">
-                <span class="tag" x-show="row.quelle"
-                      :class="'figur-alter-konf--' + figurenAlterKonfidenzStufe(row)"
-                      :data-tip="figurenAlterKonfidenzTip(row)"
-                      x-text="figurenAlterQuelleLabel(row)"></span>
-                <span class="tag tag--stale" x-show="row.widerspruch"
-                      :data-tip="figurenAlterWiderspruchTip(row)"
-                      x-text="$app.t('figuren.alter.conflictBadge')"></span>
-              </span>
-            </td>
             <td class="figur-alter-value">
               <span x-show="row.belege.length" x-text="row.belege.length"></span>
               <span class="muted-msg muted-msg--sm" x-show="!row.belege.length" x-text="'–'"></span>
@@ -201,20 +186,42 @@
           </tr>
           <tr x-show="figurenAlterOpenId === row.id" class="figur-alter-belege-row">
             <td :colspan="figurenAlterSpalten()">
-              <ul class="figur-alter-belege list-reset">
-                <template x-for="(b, bi) in row.belege" :key="bi">
-                  <li class="figur-alter-beleg">
-                    <span class="tag" x-text="$app.t('figuren.alter.art.' + b.art) + ' ' + b.wert"></span>
-                    <span class="tag" x-show="b.unsicher"
-                          :data-tip="$app.t('figuren.alter.uncertainTip')"
-                          x-text="$app.t('figuren.alter.uncertain')"></span>
-                    <span class="figur-alter-zitat" x-text="'«' + b.zitat + '»'"></span>
-                    <template x-if="b.page_id">
-                      <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: b.page_id, name: b.page_name, snippet: b.zitat || undefined }"></button>
-                    </template>
-                  </li>
-                </template>
-              </ul>
+              <div class="figur-alter-detail">
+                <ul class="figur-alter-befunde list-reset" x-show="row.konflikt">
+                  <template x-for="(w, wi) in figurenAlterBefunde(row)" :key="wi">
+                    <li class="figur-alter-beleg">
+                      <span class="figur-alter-befund-text" x-text="w.text"></span>
+                      <span class="figur-alter-zitat" x-show="w.zitat" x-text="'«' + w.zitat + '»'"></span>
+                      <template x-if="w.page_id">
+                        <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: w.page_id, snippet: w.zitat || undefined }"></button>
+                      </template>
+                    </li>
+                  </template>
+                </ul>
+                <dl class="figur-alter-fakten" x-show="figurenAlterFakten(row).length">
+                  <template x-for="fk in figurenAlterFakten(row)" :key="fk.key">
+                    <div>
+                      <dt :data-tip="fk.tip || null" x-text="fk.label"></dt>
+                      <dd x-text="fk.wert"></dd>
+                    </div>
+                  </template>
+                </dl>
+                <ul class="figur-alter-belege list-reset" x-show="row.belege.length">
+                  <template x-for="(b, bi) in row.belege" :key="bi">
+                    <li class="figur-alter-beleg">
+                      <span class="tag" x-text="$app.t('figuren.alter.art.' + b.art) + ' ' + b.wert"></span>
+                      <span class="figur-alter-sub figur-alter-imjahr" x-show="b.bezugsjahr" x-text="$app.t('figuren.alter.imJahr', { jahr: b.bezugsjahr })"></span>
+                      <span class="tag" x-show="b.unsicher"
+                            :data-tip="$app.t('figuren.alter.uncertainTip')"
+                            x-text="$app.t('figuren.alter.uncertain')"></span>
+                      <span class="figur-alter-zitat" x-text="'«' + b.zitat + '»'"></span>
+                      <template x-if="b.page_id">
+                        <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: b.page_id, name: b.page_name, snippet: b.zitat || undefined }"></button>
+                      </template>
+                    </li>
+                  </template>
+                </ul>
+              </div>
             </td>
           </tr>
         </tbody>

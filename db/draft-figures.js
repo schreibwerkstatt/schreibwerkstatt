@@ -11,6 +11,7 @@
 
 const { db } = require('./connection');
 const { parseJsonCol } = require('../lib/json-col');
+const { appearanceCountSql } = require('./figures/appearance-count');
 
 // Inkl. JOIN auf figures für source_figure_name — Frontend braucht den Namen
 // fürs „Aus: <name>"-Badge, ohne den figuren-Katalog separat laden zu müssen.
@@ -169,9 +170,9 @@ const _stmtImportable = db.prepare(`
             FROM figure_appearances fa
             JOIN chapters c ON c.chapter_id = fa.chapter_id
            WHERE fa.figure_id = f.id
-           ORDER BY fa.haeufigkeit DESC, c.position
+           ORDER BY ${appearanceCountSql('fa')} DESC, c.position
            LIMIT 1) AS hauptkapitel,
-         (SELECT COALESCE(SUM(fa.haeufigkeit), 0)
+         (SELECT COALESCE(SUM(${appearanceCountSql('fa')}), 0)
             FROM figure_appearances fa
            WHERE fa.figure_id = f.id) AS auftritte
     FROM figures f

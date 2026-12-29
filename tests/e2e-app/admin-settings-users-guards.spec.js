@@ -71,6 +71,8 @@ test('Benutzer: eigene Zeile — Rolle und Sperren gesperrt', async ({ page }) =
   const roles = row.locator('.seg-toggle [role="radio"]');
   await expect(roles).toHaveCount(2);
   for (const r of await roles.all()) await expect(r).toBeDisabled();
-  await expect(row.locator('.admin-users-actions button', { hasText: /Sperren|Suspend/ })).toBeDisabled();
-  await expect(row.locator('.admin-users-actions button.danger', { hasText: /Löschen|Delete/ })).toBeHidden();
+  await expect(row.locator('.admin-users-actions button').and(page.getByRole('button', { name: /^(Sperren|Suspend)$/ }))).toBeDisabled();
+  const del = row.locator('.admin-users-actions button:has(use[href$="#trash"])');
+  await expect(del).toHaveCount(1);
+  await expect(del).toBeHidden();
 });

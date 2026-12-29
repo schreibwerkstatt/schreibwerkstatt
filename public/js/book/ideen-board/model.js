@@ -315,7 +315,7 @@ export const IDEE_MERGE_MAX_SOURCES = 20;
  *
  * `pinnedLanes` — Bahn-Keys, die auch LEER erscheinen: das Kapitel, das gerade
  * im Board angelegt wurde. Ohne die Ausnahme bliebe es bis zur ersten Idee
- * unsichtbar, und der Klick auf «+ Kapitel» haette keine sichtbare Folge.
+ * unsichtbar, und der Klick auf «Kapitel anlegen» haette keine sichtbare Folge.
  */
 export function buildBoard({
   ideen, laneOrder, filterChapterId = '', showErledigt = true, showVerworfen = true, query = '', onlyHints = false,

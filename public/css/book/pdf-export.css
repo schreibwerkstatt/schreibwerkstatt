@@ -117,7 +117,7 @@
   color: var(--color-text);
   line-height: var(--lh-tight);
 }
-.pdfx-hf-rowhead small { color: var(--color-muted); font-size: 0.72em; }
+.pdfx-hf-rowhead small { color: var(--color-muted); font-size: var(--font-size-xs); }
 
 /* === Schrift-Tab: Gruppe + Rolle-Akkordeon ===
    Jede Rolle ist via .collapsible-toggle aufklappbar (Pattern aus DESIGN.md).
@@ -230,9 +230,9 @@
   list-style: none;
   margin: var(--space-6) 0 0;
   padding: 0;
-  font-size: 0.85rem;
+  font-size: var(--font-size-mini);
 }
-.pdfx-kdp-check li { margin-top: var(--space-3); }
+.pdfx-kdp-check li { margin-top: var(--space-xs); }
 .pdfx-kdp-check .is-warn { color: var(--color-warn-text); }
 .pdfx-kdp-check .is-ok   { color: var(--color-ok-text); }
 .pdfx-kdp-check .is-info { color: var(--color-muted); }
@@ -283,10 +283,11 @@
   margin: var(--space-xs) 0 0;
   padding-left: var(--space-lg);
 }
-.pdfx-warn-list li + li { margin-top: var(--space-3); }
+.pdfx-warn-list li + li { margin-top: var(--space-xs); }
 .pdfx-warn-list li.is-info { color: var(--color-muted); }
 /* Erste betroffene Einträge eines Befunds (Bilder, Verweisziele). */
 .pdfx-warn-detail {
+  font-size: var(--font-size-xs);
   display: block;
   color: var(--color-muted);
   overflow-wrap: anywhere;
@@ -322,6 +323,10 @@
 .pdfx-ss .card-form-warn { margin-top: var(--space-xs); }
 
 /* === Mobile-Breakpoints (PDF-spezifisch) === */
+/* iOS zoomt beim Fokus unter 16px (Umbruch wie form-elements.css). */
+@media (max-width: 768px) {
+  .pdfx-text-input { font-size: var(--font-size-reading); }
+}
 @media (max-width: 600px) {
   .pdfx-num-grid--3,
   .pdfx-num-grid--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }

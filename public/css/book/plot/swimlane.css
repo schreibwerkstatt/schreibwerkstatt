@@ -22,28 +22,6 @@
     background: var(--color-tag-bg);
     color: var(--color-text);
   }
-  /* «Stränge» im Reiter «Prüfen» (plot-strang.html): Lücken je Strang + Knopf. */
-  .plot-strang-list { margin: 0; padding: var(--space-xs) 0 0; list-style: none; }
-  .plot-strang-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-xs) var(--space-sm);
-    padding: var(--space-xs) 0;
-    border-top: 1px solid var(--color-border);
-    font-size: var(--font-size-xs);
-  }
-  .plot-strang-text {
-    flex: 1 1 16rem;
-    min-width: 0;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--space-2xs) var(--space-sm);
-    overflow-wrap: anywhere;
-  }
-  .plot-strang-akte { flex-basis: 100%; color: var(--color-muted); }
-
   .plot-thread-add-form { display: inline-flex; align-items: center; gap: var(--space-xs); }
   .plot-thread-add-input {
     font-size: var(--font-size-sm);
@@ -126,17 +104,13 @@
     border-bottom: 2px solid var(--color-border);
   }
 
-  /* ── Akt-Kopf (Kopfzeile) — nutzt .plot-column-title/-input/-actions ────── */
+  /* ── Akt-Kopf (Kopfzeile) — Inhalt aus plot-act-head.html ──────────── */
   .plot-swim-acthead {
     --col-accent: var(--card-accent);
     --board-col-accent: var(--col-accent);
     flex: 0 0 var(--cell-w);
     width: var(--cell-w);
   }
-  /* Swatch + Titel teilen die erste Zeile (Titel nimmt die volle Restbreite →
-     bleibt lesbar auf einer Zeile), die Icons rutschen auf eine eigene Zeile
-     darunter. */
-  .plot-swim-acthead .plot-column-actions { flex: 1 0 100%; }
   /* Archivierter Akt im Raster: gedämpft wie die Spalte im flachen Board. */
   .plot-swim-acthead--archiviert { opacity: var(--opacity-strong); }
   .plot-swim-acthead--archiviert:hover,
@@ -146,14 +120,16 @@
   .plot-swim-lane {
     --col-accent: var(--card-accent);
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-start;
+    align-content: flex-start;
     /* Volle Zeilenhöhe (die Zeile ist flex-start → ohne Stretch bliebe die Lane nur
        so hoch wie ihr Label/Icons). Höhere Zellen derselben Zeile scrollen beim
        H-Scroll sonst unter der zu kurzen Lane in die Sticky-Spalte → Inhalt leckt
        links durch. Stretch lässt den opaken Lane-Hintergrund die ganze Zeile decken;
        align-items:flex-start hält den Lane-Inhalt oben. Pendant zu .plot-swim-corner. */
     align-self: stretch;
-    gap: var(--space-2xs);
+    gap: var(--space-6);
     border-left: 3px solid var(--col-accent);
     border-right: 1px solid var(--color-border);
     border-radius: var(--radius-none) 0 0 var(--radius-none);
@@ -167,16 +143,17 @@
      editierende Lane über --z-popover heben hebt ihren Subtree (inkl. Dropdown)
      über alle anderen Zeilen. */
   .plot-swim-lane:has(.plot-swim-lane-edit) { z-index: var(--z-popover); }
-  /* Erste Zeile Farbe | Name | Aktionsmenü, darunter je eine volle Zeile für
-     Referenzen und Marker. `.plot-swim-lane-text` ist nur Gruppe (contents), damit
-     das Menü in der ersten Zeile bleibt. min-width: 0, sonst wäre die
-     Mindestbreite der längste nowrap-Chip und das Menü läge auf der Nachbarzelle. */
-  .plot-swim-lane-view { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2xs); flex: 1 1 0; min-width: 0; }
+  /* Erste Zeile Einklappen (ganz links) | Farbe | Name | Aktionsmenü (ganz
+     rechts), wie die Bahnen des Ideen-Boards; darunter je eine volle Zeile ab der
+     linken Kante für Referenzen und Marker. View und Text sind nur Gruppen
+     (contents), damit alles im Umbruch der Lane liegt. min-width: 0, sonst wäre
+     die Mindestbreite der längste nowrap-Chip.
+     Farbe und Menü sitzen auf der Mitte der ERSTEN Namenszeile (1lh), auch wenn
+     der Name umbricht (.plot-head-*, board.css). */
+  .plot-swim-lane-view,
   .plot-swim-lane-text { display: contents; overflow-wrap: break-word; }
   .plot-swim-lane-text > * { order: 1; flex: 0 0 100%; min-width: 0; }
   .plot-swim-lane-text > .plot-swim-lane-name { order: 0; flex: 1 1 0; }
-  .plot-swim-lane-view > .color-picker,
-  .plot-swim-lane-view > .plot-icon-btn { flex: 0 0 auto; align-self: flex-start; }
   .plot-swim-lane-name { font-weight: var(--fw-semibold); font-size: var(--font-size-sm); color: var(--color-text); }
   button.plot-swim-lane-name {
     padding: 0; border: 0; border-radius: 0; background: none;
@@ -287,9 +264,6 @@
     .plot-swim { --lane-w: 108px; --cell-w: 200px; }
     /* Neben Einklappen, Farbe und Menü bleibt kein Platz für den Namen: er bekommt
        wie die Referenzen eine eigene Zeile über die ganze Spalte. */
-    .plot-swim-lane { flex-wrap: wrap; align-content: flex-start; }
-    .plot-swim-lane-view { display: contents; }
-    .plot-swim-lane-view > .plot-icon-btn { margin-left: auto; }
     .plot-swim-lane-text > .plot-swim-lane-name { order: 1; flex: 0 0 100%; }
   }
 }

@@ -4,14 +4,14 @@ Drei Render-Modi auf einer vis-network-Instanz: Figurengraph (Kapitel-Swimlane),
 
 Code: [public/js/graph.js](../public/js/graph.js) (Facade) + [public/js/graph/](../public/js/graph/) (Slices). Eingehängt in [public/js/cards/figuren-card.js](../public/js/cards/figuren-card.js) via `...graphMethods` im `Alpine.data`-Pool.
 
-Den vis-network-Unterbau teilt er sich mit der **Motiv-Konstellation** ([docs/motiv-werkstatt.md](motiv-werkstatt.md)): [public/js/graph-kit.js](../public/js/graph-kit.js) hält Bundle-Nachladen, Hover-Tooltip und Canvas-Farbauflösung. Was dort liegt, wird **nicht** pro Graph nachgebaut; was fachlich ist (Figurentyp-Palette, Beziehungs-Styling, Layout), bleibt hier.
+Den vis-network-Unterbau teilt er sich mit der **Motiv-Konstellation** ([docs/motiv-werkstatt.md](motiv-werkstatt.md)): [public/js/graph-kit.js](../public/js/graph-kit.js) hält Bundle-Nachladen, Hover-Tooltip, Zoom/Einpassen und Canvas-Farbauflösung. Was dort liegt, wird **nicht** pro Graph nachgebaut; was fachlich ist (Figurentyp-Palette, Beziehungs-Styling, Layout), bleibt hier.
 
 ## Modul-Layout
 
 | Slice | Verantwortung |
 |-------|---------------|
 | `graph/constants.js` | **SSoT für alle Graph-Farben.** `DEFAULT_FONT`, `nodeLabel`, `SCHICHT_COLOR` (inkl. `band`-Streifen + `label`-Textfarbe pro Schicht), `SCHICHT_LEVEL`, `TYP_COLOR` (Node-Füllung), `TIER_COLOR` (Text-/Akzentfarbe), `BZ` (Edge-Styles Figurengraph), `BZ_SOZIO_COLOR`/`BZ_SOZIO_CAT` (Soziogramm), `DIRECTED_TYPES`. |
-| `graph/core.js` | Mode-Switch (`setFigurenGraphModus`), Fullscreen-Toggle, Render-Dispatcher (`renderFigurGraph`), Hash-Cache, vis-Bundle + Theme-Auflösung. |
+| `graph/core.js` | Mode-Switch (`setFigurenGraphModus`), Zoom/Einpassen (`zoomGraph`, `fitGraph`), Fullscreen-Toggle, Render-Dispatcher (`renderFigurGraph`), Hash-Cache, vis-Bundle + Theme-Auflösung. |
 | `graph/shared.js` | `_theme` (aufgelöste Canvas-Farben), `_figTypColor`/`_schichtNodeColor`/`_nodeFont` (Paletten, für den Grund nachgeführt), `_baseNode` (gemeinsame vis-Node-Basis), `_withRestore` (gezeichnete Farbe/Schrift am Knoten mitführen), `_fitOnFirstDraw` (Einpassen nach dem ersten Zeichnen, nur solange das Netz noch das aktuelle ist), `_figurenGraphSetKapitel` (Kapitel-Filter dim/highlight), `_buildEdges` (Edge-Liste mit Dedup, id→Figur-Map), `_attachTooltip` (Hover-Tooltip mit Escape, id→Figur-Map; Knoten-Klick öffnet die Figur im Reiter «Liste» über `_openFigurFromGraph`, Knoten-Rechtsklick das Aktionsmenü der Figur). |
 | `graph/layout.js` | **Reine** Swimlane-Berechnung: `computeSwimlaneLayout`, `figureInfo`, `columnWidth`, `importanceBorderWidth`, Kopfzeile (`headerStep`, `isHeaderLabeled`, `headerHitColumn`) + die Konstanten (`TIER_ORDER`, `ROW_H`, `MIN_DX`). Kein DOM, kein vis → in [tests/unit/graph-layout.test.mjs](../tests/unit/graph-layout.test.mjs) direkt testbar. |
 | `graph/canvas-labels.js` | Beschriftung in Bildschirm-Koordinaten: `drawPill` (Pill hinter Tier-, Schicht- und Insel-Labels), `pillFontPx`/`headerFontPx` (Schriftgrösse aus der Canvas-Höhe). |
@@ -30,7 +30,7 @@ Die drei reinen Module sind in [soziogramm-layout.test.mjs](../tests/unit/soziog
 
 ```js
 figurenGraphModus       // 'figur' | 'familie' | 'soziogramm'
-figurenGraphKapitelId   // chapter_id | null — gewähltes Kapitel-Filter (per ID, chapter-hierarchy.md)
+figurenGraphLetzter     // 'figur' | 'familie' | 'soziogramm' — Ziel des Haupt-Reiters «Beziehungen»
 figurenGraphFullscreen  // Boolean
 soziogrammInseln        // Boolean, Standard an — Kapitel-Inseln (greifen nur, wenn die Kapitel eigene Welten sind)
 soziogrammBegegnungen   // Boolean, Standard aus — Begegnungs-Kanten aus dem Szenen-Katalog
@@ -65,22 +65,22 @@ falls figurenGraphKapitel → rAF → _figurenGraphSetKapitel
 
 Deterministisches Layout, kein Physics:
 
-- **X = narrative Kapitel-Achse.** Jede Figur landet auf dem **gewichteten Mittel** ihrer Kapitel-Indizes (`weight = häufigkeit^1.5`). Damit ziehen häufige Auftritte stärker.
+- **X = narrative Kapitel-Achse.** Jede Figur landet auf dem **gewichteten Mittel** ihrer Kapitel-Indizes (`weight = häufigkeit^1.5`). Damit ziehen häufige Auftritte stärker. `häufigkeit` = Szenen der Figur im Kapitel, ersatzweise die KI-Angabe ([appearance-count.js](../db/figures/appearance-count.js)).
 - **Y = Tier (Figurentyp).** Reihenfolge: `hauptfigur, antagonist, mentor, nebenfigur, randfigur, andere`. Nur belegte Tiers werden gerendert.
 - **Greedy-Stapelung innerhalb Tier.** Figuren landen am tatsächlichen X-Schwerpunkt (kein Binning). Mindestabstand `MIN_DX = 130`. Wenn unterer Slot belegt, geht es eine Zeile (`ROW_H = 50`) nach unten. Jedes Tier reserviert genau so viel vertikalen Platz wie es Stapelzeilen hat — Nebenfiguren-Stapel ragen nie ins nächste Tier.
 - **Spaltenbreite adaptiv:** `COL_W = clamp(160, 440, containerW / max(N, 4))`. Floor verhindert, dass bei 30+ Kapiteln eine 16k-Canvas entsteht, in die `fit()` winzige Nodes hineinzoomt.
-- **Border-Width = Wichtigkeit:** `1 + round(log2(Σ häufigkeiten))`, clamped auf 4.
+- **Border-Width = Wichtigkeit:** 1 bis 4, Wurzel aus dem Anteil an der wichtigsten Figur des Buchs (`layout.js#importanceBorderWidth`).
 
 Custom-Canvas-Overlays via `beforeDrawing`/`afterDrawing`:
 
 1. **Kapitel-Spalten** in Netzwerk-Koordinaten (zoomen mit). Alternierende Fillstyle für Streifen, dünne Trennlinien.
-2. **Kapitel-Header oben** in Screen-Koordinaten (feste Lesegrösse, folgen Pan). **Adaptive Schriftgrösse** (11–18 px) skaliert mit Canvas-Höhe. **Adaptive Stride:** bei dicht gezoomten Spalten wird nur jeder n-te Header gezeichnet (`layout.js#headerStep`: `ceil(70 / pxPerCol)`), letzter Header immer (Orientierung). Das Label ist die Kapitel-Option der Achse («12 · Titel», Buchnummer aus `_kapitelLabel`) — ohne eigenen Achsen-Index davor: die Achse zeigt nur Kapitel mit Figuren und widerspräche der Buchnummer. **Adaptive Truncation:** Labels werden bei kleineren Canvas auf 34 Zeichen gekürzt, bei höheren auf 60.
+2. **Kapitel-Header oben** in Screen-Koordinaten (feste Lesegrösse, folgen Pan). **Adaptive Schriftgrösse** (11–18 px) skaliert mit Canvas-Höhe. **Adaptive Stride:** bei dicht gezoomten Spalten wird nur jeder n-te Header gezeichnet (`layout.js#headerStep`: `ceil(70 / pxPerCol)`), letzter Header immer (Orientierung). Das Label ist die Kapitel-Option der Achse («12 · Titel», Buchnummer aus `_kapitelLabel`) — ohne eigenen Achsen-Index davor: die Achse zeigt nur Kapitel mit Figuren und widerspräche der Buchnummer. **Kürzung nach Breite:** jedes Label wird mit «…» auf den Platz bis zum nächsten Label gekürzt (`canvas-labels.js#fitLabel`); ein Label, das dem der letzten Spalte näher als ein Schritt käme, entfällt (`isHeaderLabeled`).
 3. **Tier-Labels links** in Screen-Koordinaten, Pill über `canvas-labels.js#drawPill` (dieselbe wie im Soziogramm).
-4. **Presence-Bar unter jeder Node** in Netzwerk-Koordinaten. Segment pro Kapitel; Alpha skaliert mit Häufigkeit (`0.35 + h/5`, clamped 1). Min-Breite skaliert mit N (`min(220, max(70, N*3))`).
+4. **Presence-Bar unter jeder Node** in Netzwerk-Koordinaten. Segment pro Kapitel; Alpha skaliert mit dem Anteil am stärksten Kapitel des Buchs (`layout.js#presenceAlpha`, Sockel 0.3). Min-Breite skaliert mit N (`min(220, max(70, N*3))`).
 
 **Click auf Kapitel-Header** → Filter setzen/togglen via `_figurenGraphSetKapitel`. Getroffen wird in **Bildschirm-Koordinaten** (`layout.js#headerHitColumn`: `pointer.DOM.y` innerhalb der gezeichneten Kopfzeile), weil die Kopfzeile dort gezeichnet wird — in Netz-Koordinaten hinge die Trefferzone am Zoom. Getroffen werden nur Spalten, über denen im letzten Frame ein Label stand (`isHeaderLabeled`, gleicher Schritt wie beim Zeichnen). Liegt ein Knoten unter dem Klick, gewinnt der Knoten-Klick.
 
-**Einpassen** über `_fitOnFirstDraw` auf die Figuren-IDs, mit kurzer Animation. Der Helfer prüft vorher, ob das Netz noch das aktuelle ist — über `Alpine.raw(this._figurenNetwork)`, denn aus dem Karten-State gelesen ist die Instanz ein Proxy und nie identisch mit der lokalen.
+**Einpassen** über `_fitOnFirstDraw` (→ `fitGraph`) auf alle Knoten, mit kurzer Animation. Der Helfer prüft vorher, ob das Netz noch das aktuelle ist — über `Alpine.raw(this._figurenNetwork)`, denn aus dem Karten-State gelesen ist die Instanz ein Proxy und nie identisch mit der lokalen.
 
 ### Familiengraph
 
@@ -150,6 +150,10 @@ vis-network zeichnet auf ein `<canvas>` — dort werden **keine CSS-Custom-Prope
 
 Hängt am `#figur-tooltip`-Element (Klasse `.graph-tooltip`, CSS-Komponente — siehe DESIGN.md „Graph-Tooltip"). Listener: `hoverNode`/`blurNode`, `hoverEdge`/`blurEdge`, `dragStart` (ausblenden). Positionierung + Klemmung liefert `createGraphTooltip` aus dem Graph-Kit; die reine Geometrie steckt in `clampTipPos`.
 
+**Haupt-Reiter:** Liste · Beziehungen · Präsenz · Alter · Lebenslauf. «Beziehungen» umfasst die drei Graphen (`figurenHauptReiter`/`setFigurenHauptReiter` in [graph/core.js](../public/js/graph/core.js)) und öffnet den zuletzt gezeigten; der Umschalter steht in der Graph-Leiste und bleibt damit auch im Vollbild erreichbar. `figurenGraphModus` bleibt der eine Zustand.
+
+**Kapitel- und Typ-Filter** gelten für die ganze Karte (`catalogUi.figurenFilters`): Kapitel in Liste, Beziehungen und Alter, Typ in Liste, Alter und Lebenslauf. Das Netz färbt `_figurenGraphApplyKapitel` um, sobald sich der wirksame Filter ändert.
+
 **Permalink je Reiter:** `#book/<id>/figuren/<reiter>` (`figur`, `familie`, `soziogramm`, `praesenz`, `alter`, `lebenslauf`; die Liste ohne Suffix, eine aufgeklappte Figur als `#book/<id>/figur/<figId>`). Reiterliste: `FIGUREN_TABS` in [graph/constants.js](../public/js/graph/constants.js); die Karte spiegelt `figurenGraphModus` nach `catalogUi.figurenTab`, der Hash-Router öffnet den Reiter über den Karten-Wunsch `FIGUREN_TAB`. Ein Reiterwechsel ersetzt den History-Eintrag (gleiche Kategorie).
 
 **Knoten-Klick:** Ein Tap auf einen Knoten (nicht das Ziehen) öffnet die Figur über `openFigurById` im Reiter «Liste» der Figuren-Karte; aus dem Vollbild geht es vorher heraus, weil die Liste ausserhalb des Graph-Wraps liegt. Der Klick-Listener für die Kapitel-Kopfzeile im Figurengraph bleibt daneben bestehen (er reagiert nur im Header-Band).
@@ -160,7 +164,9 @@ Hängt am `#figur-tooltip`-Element (Klasse `.graph-tooltip`, CSS-Komponente — 
 
 ## Fullscreen
 
-`toggleFigurenGraphFullscreen` versucht zuerst `toggleWrapFullscreen` (Fullscreen-API auf dem `.figuren-graph-wrap`-Element). Bei Fehler fällt es auf einen Klassen-Toggle (`figurenGraphFullscreen`-Flag) zurück; danach `resize`-Event + `network.fit()` mit Easing.
+`toggleFigurenGraphFullscreen` versucht zuerst `toggleWrapFullscreen` (Fullscreen-API auf dem `.figuren-graph-wrap`-Element). Bei Fehler fällt es auf einen Klassen-Toggle (`figurenGraphFullscreen`-Flag) zurück; danach `resize`-Event + `fitGraph()`.
+
+Zoom, Einpassen und Vollbild stehen als Auflage oben links auf der Zeichenfläche (`.graph-controls`, [DESIGN.md](../DESIGN.md#graph-steuerung-graph-controls)), geteilt mit der Motiv-Konstellation. `fitGraph` passt alle Knoten unterhalb dieses Streifens ein, im Figurengraph zusätzlich unterhalb der Kapitel-Kopfzeile (`layout.js#headerBottom`), die selbst unter der Steuerung beginnt.
 
 ## Pflicht-Invarianten
 

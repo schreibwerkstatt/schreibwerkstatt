@@ -52,6 +52,7 @@ Browser → NGINX (HTTPS) → Express (Port 3737)
   /jobs/redundancy → Redundanz-Radar: All-Pairs-Cosinus ueber die Seiten-Chunks des Index + Figuren-Dubletten (kein KI-Call, kein Embedding-Call)
   /capture         → Erfassen aus der Browser-Erweiterung: Recherche-Fundstueck und/oder Quelle in EINER Transaktion (`routes/capture.js`), Scope `capture:write`, kein KI-Call
   /songs/*         → Songs-Feature (Buch-Soundtrack)
+  /quote-pages/*   → Abschnitt je Analyse-Zitat (lib/quote-pages.js)
   /redundancy/:book_id → Redundanz-Radar: letztes Ergebnis lesen + Paare ignorieren/wieder anzeigen (gerechnet wird in /jobs/redundancy, kein KI-Call)
   /semantic-learning → Explizites Treffer-Feedback (PUT/DELETE) + eigener Lernstand (GET /status), buchbezogene Identität und viewer-ACL
   /admin/semantic-learning/status → Lernstand aller Konten mit Bewertungen (requireAdmin, Admin-Tab Semantik)

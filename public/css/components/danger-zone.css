@@ -18,7 +18,7 @@
   .danger-zone-title {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-2xs);
+    gap: var(--space-6);
     font-size: var(--font-size-mini);
     font-weight: var(--fw-semibold);
     text-transform: uppercase;

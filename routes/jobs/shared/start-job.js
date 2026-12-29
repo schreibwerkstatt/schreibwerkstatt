@@ -16,7 +16,7 @@
 // das er wörtlich ersetzt.
 
 const { requireBook, sessionEmail } = require('../../../lib/acl');
-const { findActiveJobId, findOccupyingJobId, createJob } = require('./jobs');
+const { findActiveJobId, findOccupyingKatalogJobId, createJob } = require('./jobs');
 const { enqueueJob } = require('./queue');
 
 /**
@@ -60,12 +60,12 @@ function startBookJob(req, res, {
 }
 
 /** Vorbedingung der Jobs, die den Katalog der Komplettanalyse lesen (Alters-Analyse,
- *  Schulweg-, Berufsweg-Vorschlag): läuft für Buch + User eine Komplettanalyse, schreibt
+ *  Schulweg-, Berufsweg-Vorschlag): läuft für Buch + User eine Komplettanalyse (voll oder nur Änderungen), schreibt
  *  sie Figurenstamm und Zeitstrahl gerade neu → 409 mit ihrer Job-ID statt eines Laufs
  *  auf halbem Stand. Steht der Schritt in ihrem Umfang, reiht sie den Job danach selbst
  *  ein (komplett/pruef-jobs.js). Dieselbe Antwort wie komplett/index.js#_komplettDedup. */
 function komplettRunningPrecheck(bookId, userEmail) {
-  const komplettId = findOccupyingJobId('komplett-analyse', bookId, userEmail);
+  const komplettId = findOccupyingKatalogJobId(bookId, userEmail);
   return komplettId
     ? { status: 409, error_code: 'KOMPLETT_ANALYSIS_RUNNING', jobId: komplettId, params: { jobId: komplettId } }
     : null;

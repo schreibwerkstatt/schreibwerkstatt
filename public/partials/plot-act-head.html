@@ -1,0 +1,40 @@
+<!-- @expects act -->
+<!-- Plot-Werkstatt: Inhalt eines Akt-Kopfs, geteilt von flachem Board und Raster
+     (string-seitiger @include). Gleicher Aufbau wie der Strang-Kopf: Einklappen
+     ganz links, Farbe, Name, ⋯ ganz rechts. Verschieben, Archivieren und Löschen
+     stehen im Aktionsmenü (plot-actions-menu.html). -->
+<!-- Akt einklappen (Ansicht, pro Buch + User gemerkt — book/plot/board-ui.js) -->
+<button type="button" class="board-lane-fold plot-act-collapse" x-show="editingActId !== act.id"
+        @click="toggleActCollapsed(act.id)" :aria-expanded="isActCollapsed(act.id) ? 'false' : 'true'"
+        :data-tip="isActCollapsed(act.id) ? $app.t('plot.act.expand') : $app.t('plot.act.collapse')"
+        :aria-label="isActCollapsed(act.id) ? $app.t('plot.act.expand') : $app.t('plot.act.collapse')">
+  <span class="history-chevron" :class="{ open: !isActCollapsed(act.id) }" aria-hidden="true"></span>
+</button>
+<!-- Akt-Farbe: Swatch öffnet ein Palette-Popover -->
+<div class="color-picker plot-head-color" x-show="editingActId !== act.id"
+     x-data="colorPicker({ value: () => act.farbe, keys: () => actPalette(), pick: (k) => setActColor(act, k), tipKey: 'plot.act.color', noneKey: 'plot.act.colorNone' })">
+  <!-- @include color-picker -->
+</div>
+<template x-if="editingActId !== act.id">
+  <button type="button" class="board-col-title plot-column-title text-link" @click="startEditAct(act)"
+          :data-tip="$app.t('plot.act.rename')" x-text="act.name"></button>
+</template>
+<template x-if="editingActId === act.id">
+  <input type="text" class="plot-column-title-input" x-model="actDraft"
+         data-spellcheck="spelling"
+         @keydown.enter="$enter($event, () => saveEditAct(act))"
+         x-unsaved="{ key: () => editingActId, draft: () => actDraft, save: () => saveEditAct(act), cancel: () => cancelEditAct(), busy: () => busy }"
+         @keydown="$editKeys($event, { save: () => saveEditAct(act), cancel: () => cancelEditAct() })"
+         @blur="onActBlur(act, $event)">
+</template>
+<span class="badge badge-neutral" x-show="act.archiviert" x-cloak
+      x-text="$app.t('plot.act.archivedBadge')"></span>
+<!-- Beat-Zahl nur im flachen Board: im Raster zählt jede Zelle für sich. -->
+<span class="count-badge board-col-count" x-show="!threads.length" x-text="filteredBeatsForAct(act.id).length"></span>
+<button type="button" class="icon-btn icon-btn--ghost plot-icon-btn plot-head-menu" x-show="editingActId !== act.id"
+        :class="{ 'is-active': isActionMenuOpen('act:' + act.id) }"
+        @click="openActMenu($event, act)"
+        aria-haspopup="menu" :aria-expanded="isActionMenuOpen('act:' + act.id)"
+        :data-tip="$app.t('plot.act.actions')" :aria-label="$app.t('plot.act.actions')">
+  <svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg>
+</button>

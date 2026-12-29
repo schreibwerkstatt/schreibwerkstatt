@@ -47,7 +47,8 @@ export const HOTKEYS = {
   // Cmd/Ctrl+K «Link» (sonst Palette). Cmd/Ctrl+Shift+K steht im Overlay.
   link:          { mod: true, key: 'K' },
   synonym:       { mod: true, shift: true, key: 'S' },
-  pageChat:      { mod: true, shift: true, key: '1' },
+  // Chat der offenen Karte, alle fünf Chats (editor/aside-hotkeys.js, chat/chat-open-hotkey.js).
+  chatOpen:      { mod: true, shift: true, key: '1' },
   pageAblage:    { mod: true, shift: true, key: '3' },
   undo:          { mod: true, key: 'Z' },
   redo:          { mod: true, shift: true, key: 'Z' },

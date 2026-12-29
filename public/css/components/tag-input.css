@@ -21,7 +21,7 @@
 .tag-input-suggest {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2xs);
+  gap: var(--space-xs);
 }
 .tag-input-suggestion {
   padding: var(--space-2xs) var(--space-6);

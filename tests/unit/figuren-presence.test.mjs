@@ -170,3 +170,44 @@ test('Gleichnamige Kapitel bleiben getrennte Spalten (Achse nach ID)', () => {
   assert.deepEqual(data.rows[0].haeByCol, [0, 2]);
   assert.deepEqual(data.chapterIds, [7, 8]);
 });
+
+// ── Zählung aus den Szenen ───────────────────────────────────────────────────
+// `kapitel.haeufigkeit` ist eine KI-Angabe, die ohne Wert auf 1 fällt: eine
+// Hauptfigur mit 35 Szenen stand als «1» in der Matrix. Gezählt wird darum wie in
+// der Buch-Übersicht aus den Szenen.
+const szene = (chapterId, figIds, extra = {}) => ({ chapter_id: chapterId, fig_ids: figIds, ...extra });
+
+test('Szenen schlagen die gemeldete Häufigkeit', () => {
+  const data = computePresence(
+    [fig('Dennis', 'hauptfigur', [k('K3', 1)]), fig('Robert', 'hauptfigur', [k('K2', 12)])], AXIS,
+    [szene(3, ['Dennis']), szene(3, ['Dennis']), szene(3, ['Dennis', 'Robert']), szene(2, ['Robert'])]);
+  assert.equal(data.unit, 'szenen');
+  assert.deepEqual(data.rows.map(r => [r.id, r.total]), [['Dennis', 3], ['Robert', 2]]);
+  const robert = data.rows.find(r => r.id === 'Robert');
+  assert.deepEqual(robert.countByCol, [0, 1, 1, 0, 0, 0], 'Szene in nicht gemeldetem Kapitel zählt mit');
+});
+
+test('Kapitel ohne eigene Szene: anwesend, aber nicht gezählt', () => {
+  const data = computePresence([fig('A', 'nebenfigur', [k('K1', 4), k('K3')])], AXIS, [szene(1, ['A'])]);
+  const row = data.rows[0];
+  assert.deepEqual(row.cols, [0, 2]);
+  assert.deepEqual(row.countByCol, [1, 0, 0, 0, 0, 0]);
+  assert.equal(row.total, 1);
+});
+
+test('Verwaiste Szenen und Szenen ohne Kapitel zählen nicht; ohne Szenen gilt die Häufigkeit', () => {
+  const data = computePresence([fig('A', 'hauptfigur', [k('K1', 4)])], AXIS,
+    [szene(1, ['A'], { stale: true }), szene(null, ['A'])]);
+  assert.equal(data.unit, 'abschnitte');
+  assert.equal(data.rows[0].total, 4);
+});
+
+test('Legende: Lücke und Wendepunkt nur, wenn sie vorkommen', () => {
+  const ohne = computePresence([fig('A', 'hauptfigur', [k('K1'), k('K2')])], AXIS);
+  assert.equal(ohne.hasGaps, false);
+  assert.equal(ohne.hasWendepunkte, false);
+  const mit = computePresence([fig('A', 'hauptfigur', [k('K1'), k('K3')], {
+    lebensereignisse: [{ subtyp: 'wendepunkt', chapter_id: 1 }] })], AXIS);
+  assert.equal(mit.hasGaps, true);
+  assert.equal(mit.hasWendepunkte, true);
+});

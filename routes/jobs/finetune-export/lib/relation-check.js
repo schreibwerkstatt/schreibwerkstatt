@@ -230,7 +230,7 @@ function checkRelations(ctx) {
   const conflicts = [];
   const seen = new Set();
   // Quelle → lesbare Angabe für die Konfliktliste (Namen statt IDs):
-  // { kind: 'relation', from, to, typ } · { kind: 'event', fig, title } · { kind: 'bio', fig, field }.
+  // { kind: 'relation', relId, from, to, fromId, toId, typ } (…Id = fig_id) · { kind: 'event', fig, title } · { kind: 'bio', fig, field }.
   const relByKey = new Map(stmts.map(s => [s.relId != null ? String(s.relId) : `${s.from}>${s.to}`, s]));
   const eventById = new Map();
   for (const f of figRows) {
@@ -240,7 +240,7 @@ function checkRelations(ctx) {
     const [kind, rest = ''] = [src.slice(0, src.indexOf(':')), src.slice(src.indexOf(':') + 1)];
     if (kind === 'relation') {
       const s = relByKey.get(rest);
-      return s ? { kind, from: nameOf(s.from), to: nameOf(s.to), typ: s.typ } : null;
+      return s ? { kind, relId: s.relId ?? null, from: nameOf(s.from), to: nameOf(s.to), fromId: s.from, toId: s.to, typ: s.typ } : null;
     }
     if (kind === 'event') {
       const hit = eventById.get(rest);
@@ -255,7 +255,8 @@ function checkRelations(ctx) {
     return null;
   };
   // `extra`: regelspezifische Zusätze, etwa `retarget` ({ relId, to }: vorgeschlagenes
-  // neues Ziel einer verrutschten Kante, fig_id) für den Umhängen-Knopf der Karte.
+  // neues Ziel einer verrutschten Kante, fig_id) für den Umhängen-Knopf der Karte, oder
+  // `facts` (gerechnete Angabe wie die Geburtsjahre; `snippet` ist immer ein Zitat).
   const report = (rule, figIds, sources, snippet, pairs, extra = {}) => {
     const ids = [...new Set(figIds)];
     const key = rule + '|' + [...ids].sort().join(',') + '|' + [...sources].sort().join(',');
@@ -316,7 +317,7 @@ function checkRelations(ctx) {
       const py = birthYearOf(figById.get(p) || {}, eventsByFigPk);
       if (cy && py && cy - py < MIN_PARENT_GAP) {
         report('generationGap', [child, p], (G.parentSrc.get(child + '|' + p) || []).map(relSrc),
-          `${nameOf(p)} *${py}, ${nameOf(child)} *${cy}`, [[child, p]]);
+          '', [[child, p]], { facts: `${nameOf(p)} *${py}, ${nameOf(child)} *${cy}` });
       }
     }
   }
@@ -328,7 +329,7 @@ function checkRelations(ctx) {
     const by = birthYearOf(figById.get(s.to) || {}, eventsByFigPk);
     if (ay && by && Math.abs(ay - by) > MAX_PEER_GAP) {
       report('peerAgeGap', [s.from, s.to], [relSrc(s)],
-        `${nameOf(s.from)} *${ay}, ${nameOf(s.to)} *${by}: ${s.desc}`, [[s.from, s.to]]);
+        s.desc, [[s.from, s.to]], { facts: `${nameOf(s.from)} *${ay}, ${nameOf(s.to)} *${by}` });
     }
   }
 
@@ -531,7 +532,7 @@ function checkRelations(ctx) {
         if (kinAt(toks, i) && [toks[i - 1], toks[i - 2]].some(w => OTHER_MARK.has(w))) addKin(labs, t);
       });
       checkText(f.fig_id, mentioned(toks, [f.fig_id]), labs,
-        e.id != null ? `event:${e.id}` : `event:${f.fig_id}:${e.ereignis}`, text.trim());
+        e.id != null ? `event:${e.id}` : `event:${f.fig_id}:${e.ereignis}`, String(e.bedeutung || '').trim());
     }
     // Biografie: Satz für Satz, Verwandtschaftswort direkt bei einem Namen
     // («Stefans Bruder», «seinem Bruder Stefan»).

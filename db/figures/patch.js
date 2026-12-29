@@ -31,6 +31,7 @@ require('../migrations');
 const PATCHABLE_FIELDS = {
   name: 200, kurzname: 200, typ: 40, geschlecht: 60, geburtstag: 100, beruf: 200,
   rolle: 400, wohnadresse: 400, praesenz: 40, sozialschicht: 40,
+  todestag: 100,
   aeusseres: 4000, stimme: 4000, hintergrund: 4000, beschreibung: 4000,
   motivation: 4000, konflikt: 4000, entwicklung: 4000,
 };
@@ -39,8 +40,9 @@ const PATCHABLE_FIELDS = {
 // (figur-typen.js, i18n figuren.praesenz.* / figuren.schicht.*).
 const KEY_FIELDS = new Set(['typ', 'praesenz', 'sozialschicht']);
 // Ja/Nein-Felder (Wert true/false, gespeichert als 0/1): die Ich-Erzählstimme
-// (figures.ist_erzaehler, Migration 361) — die Analyse setzt sie, der Autor korrigiert.
-const FLAG_FIELDS = new Set(['ist_erzaehler']);
+// (figures.ist_erzaehler, Migration 361) — die Analyse setzt sie, der Autor korrigiert —
+// und `verstorben` (Migration 427), das nur der Autor setzt.
+const FLAG_FIELDS = new Set(['ist_erzaehler', 'verstorben']);
 const KEY_RE = /^[a-z_]*$/;
 
 // Fehlerantwort im Vertragsformat: Details unter `params` (tErrorRaw in
@@ -90,6 +92,10 @@ function validateFigurePatch(body) {
   }
   if (!Object.keys(fields).length) return { error: invalidValue('fields', '≥ 1', 'empty') };
   if ('name' in fields && !fields.name) return { error: { error_code: 'NAME_REQUIRED' } };
+  // Todesdatum und Schalter sagen dasselbe: ein Datum heisst verstorben, «nicht
+  // verstorben» nimmt das Datum mit. Kommen beide, gewinnt das Datum.
+  if (fields.todestag) fields.verstorben = 1;
+  else if (fields.verstorben === 0) fields.todestag = null;
   return { fields };
 }
 

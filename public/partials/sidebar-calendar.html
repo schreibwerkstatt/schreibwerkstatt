@@ -37,7 +37,7 @@
 
   <div class="sidebar-calendar-jumpwrap"
        x-show="diaryCalendarMonths().length > 1">
-    <div x-data="combobox(t('calendar.jumpPlaceholder'))"
+    <div x-data="combobox(() => t('calendar.jumpPlaceholder'))"
          x-modelable="value"
          x-model="_diaryCalendarJumpModel"
          x-effect="options = diaryCalendarMonths().map(m => ({ value: m.key, label: `${diaryCalendarLabelForMonth(m)} (${m.count})` }))"

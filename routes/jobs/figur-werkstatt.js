@@ -12,6 +12,7 @@ const {
 const { resolveProvider } = require('../../lib/ai');
 const { db } = require('../../db/connection');
 const { activeFigureSql } = require('../../db/figures');
+const { appearanceCountSql } = require('../../db/figures/appearance-count');
 const { listWorldFacts, worldFactsScanState } = require('../../db/world-facts');
 const { getDraftFigure, insertWerkstattRun } = require('../../db/draft-figures');
 const { scopedDraft } = require('../draft-figures-acl');
@@ -71,7 +72,7 @@ function _findKnoten(node, targetId, trail = []) {
 // (figure_appearances), dann Katalog-Reihenfolge.
 const _stmtBookFiguren = db.prepare(`
   SELECT f.name, f.kurzname, f.typ, f.beschreibung,
-         COALESCE((SELECT SUM(fa.haeufigkeit) FROM figure_appearances fa WHERE fa.figure_id = f.id), 0) AS auftritte
+         COALESCE((SELECT SUM(${appearanceCountSql('fa')}) FROM figure_appearances fa WHERE fa.figure_id = f.id), 0) AS auftritte
     FROM figures f
    WHERE f.book_id = ? AND f.user_email = ? AND ${activeFigureSql('f')} AND (? IS NULL OR f.id != ?)
    ORDER BY auftritte DESC, f.sort_order, f.name

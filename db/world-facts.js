@@ -30,6 +30,7 @@ function normFaktKategorie(raw) {
 // Aussage-Schlüssel (SSoT lib/world-fact-key.js): Identität einer Aussage über Full-Replaces hinweg.
 const { factKey, factKeyOf } = require('../lib/world-fact-key');
 const { qMarks } = require('../lib/validate');
+const { insertAnalysedFact, linkFact, factPageIds, authorDecisions } = require('./world-fact-write');
 
 function _emailCond(userEmail) {
   return userEmail
@@ -49,6 +50,9 @@ function _emailCond(userEmail) {
 //   Normalform von write-helpers.js#normPageRef) — nur bei EINDEUTIGER Auflösung
 //   innerhalb der analysierten Kapitel, sonst bleibt der Fakt
 //   book-level ohne Brücke (kein Sentinel).
+// - **Abschnitte (`world_fact_pages`):** jede Fundstelle über denselben Namen, bei bekanntem
+//   Kapitel nur darin; ein mehrdeutiger Name verknüpft nichts. Behaltene Fakten
+//   (keepChapterIds) tragen die Abschnitte der behaltenen Kapitel weiter.
 // - **Teil-Ersatz (`keepChapterIds`):** Kapitel, deren Extraktion in diesem Lauf
 //   ausfiel, behalten ihre bisherigen Fakten. Ein abgeschnittener Chunk hiesse sonst:
 //   die Fakten dieses Kapitels sind weg, bis ein späterer Lauf sie wieder findet.
@@ -74,11 +78,17 @@ function saveFaktenToDb(bookId, chapterFakten, userEmail, chNameToId = null, { k
   const analysed = new Set(Object.values(chNameToId || {}).filter(v => v != null));
   const pageNameToChapter = new Map();
   const ambigPageName = new Set();
-  for (const r of db.prepare('SELECT page_name, chapter_id FROM pages WHERE book_id = ?').all(bookId)) {
-    if (r.chapter_id == null || !r.page_name) continue;
-    if (analysed.size && !analysed.has(r.chapter_id)) continue;
+  // Normname → page_id, buchweit und je Kapitel («<chapter_id>|<name>»); null = mehrdeutig.
+  const pageIdByRef = new Map();
+  const addPageRef = (k, id) => pageIdByRef.set(k, pageIdByRef.has(k) ? null : id);
+  for (const r of db.prepare('SELECT page_id, page_name, chapter_id FROM pages WHERE book_id = ?').all(bookId)) {
+    if (!r.page_name) continue;
+    if (r.chapter_id != null && analysed.size && !analysed.has(r.chapter_id)) continue;
     const name = normPageRef(r.page_name);
     if (!name) continue;
+    addPageRef(name, r.page_id);
+    if (r.chapter_id == null) continue;
+    addPageRef(`${r.chapter_id}|${name}`, r.page_id);
     if (pageNameToChapter.has(name)) {
       if (pageNameToChapter.get(name) !== r.chapter_id) ambigPageName.add(name);
     } else {
@@ -89,7 +99,7 @@ function saveFaktenToDb(bookId, chapterFakten, userEmail, chNameToId = null, { k
   const keep = keepChapterIds && keepChapterIds.size ? keepChapterIds : null;
 
   // Aussagen sammeln und über factKey zusammenführen (erste Fundstelle bestimmt Text,
-  // Kategorie, Abschnitt und Reihenfolge; weitere Fundstellen liefern nur Kapitel).
+  // Kategorie, Anzeige und Reihenfolge; weitere liefern Kapitel und Abschnitt).
   const byKey = new Map();
   const add = (f, chapId) => {
     const fakt = _toRefString(f?.fakt);
@@ -102,9 +112,11 @@ function saveFaktenToDb(bookId, chapterFakten, userEmail, chNameToId = null, { k
     if (factChap == null && seiteKey && !ambigPageName.has(seiteKey)) factChap = pageNameToChapter.get(seiteKey) ?? null;
     let e = byKey.get(key);
     if (!e) {
-      e = { kategorie: normFaktKategorie(f?.kategorie), subjekt, fakt, seite, chapters: new Set() };
+      e = { kategorie: normFaktKategorie(f?.kategorie), subjekt, fakt, seite, pages: new Set(), chapters: new Set() };
       byKey.set(key, e);
     }
+    const pageId = seiteKey ? pageIdByRef.get(factChap != null ? `${factChap}|${seiteKey}` : seiteKey) : null;
+    for (const id of f?.pageIds || (pageId != null ? [pageId] : [])) e.pages.add(id);
     if (factChap != null) e.chapters.add(factChap);
   };
 
@@ -117,9 +129,12 @@ function saveFaktenToDb(bookId, chapterFakten, userEmail, chNameToId = null, { k
           FROM world_facts wf JOIN world_fact_chapters wfc ON wfc.fact_id = wf.id
          WHERE wf.book_id = ? AND wf.${emailCond}
          ORDER BY wf.sort_order, wf.id`).all(bookId, ...emailVal);
+      const pagesOf = factPageIds(bookId, userEmail);
+      const chapterOf = db.prepare('SELECT chapter_id FROM pages WHERE page_id = ?').pluck();
       for (const r of old) {
         if (!keep.has(r.chapter_id)) continue;
-        add({ kategorie: r.kategorie, subjekt: r.subjekt, fakt: r.fakt, seite: r.seite_label }, r.chapter_id);
+        add({ kategorie: r.kategorie, subjekt: r.subjekt, fakt: r.fakt, seite: r.seite_label,
+          pageIds: (pagesOf.get(r.id) || []).filter(id => chapterOf.get(id) === r.chapter_id) }, r.chapter_id);
       }
     }
     for (const cf of (chapterFakten || [])) {
@@ -128,48 +143,29 @@ function saveFaktenToDb(bookId, chapterFakten, userEmail, chNameToId = null, { k
       for (const f of (cf?.fakten || [])) add(f, chapId);
     }
 
-    // Vom Autor gepflegte Fakten bleiben stehen; ihre Kapitel-Brücke ist abgeleitet
-    // und wird aus den Fundstellen dieses Laufs (plus behaltenen Kapiteln) neu gebaut.
-    const manualRows = db.prepare(`
-      SELECT id, subjekt, fakt, sort_order FROM world_facts
+    // Vom Autor gepflegte Fakten bleiben stehen; ihre Belege sind abgeleitet und werden aus
+    // den Fundstellen dieses Laufs (plus behaltenen Kapiteln) neu gebaut.
+    const manualRows = db.prepare(`SELECT id, sort_order FROM world_facts
        WHERE book_id = ? AND ${emailCond} AND manually_edited = 1`).all(bookId, ...emailVal);
-    const manualByKey = new Map(manualRows.map(r => [factKey(r.subjekt, r.fakt), r.id]));
     const delWfc = db.prepare('DELETE FROM world_fact_chapters WHERE fact_id = ? AND manual = 0');
-    for (const r of manualRows) delWfc.run(r.id);
-    // Verworfene Aussagen: exakter Schlüssel → Ersatz (oder null), ergänzt um die
-    // Ähnlichkeits-Treffer des Aufrufers. Ein Ersatz, der nicht mehr gepflegt ist, gilt
-    // als «verwerfen» (ON DELETE SET NULL hat ihn schon genullt).
-    const manualIds = new Set(manualRows.map(r => r.id));
-    const suppressed = new Map();
-    for (const r of db.prepare(`SELECT fact_key, replaced_by FROM world_fact_suppressions
-                                 WHERE book_id = ? AND ${emailCond}`).all(bookId, ...emailVal)) {
-      suppressed.set(r.fact_key, r.replaced_by);
-    }
-    for (const [k, m] of (matches || new Map())) if (!suppressed.has(k) && !manualByKey.has(k)) suppressed.set(k, m?.target ?? null);
+    const delWfp = db.prepare('DELETE FROM world_fact_pages WHERE fact_id = ?');
+    for (const r of manualRows) { delWfc.run(r.id); delWfp.run(r.id); }
+    const entscheid = authorDecisions(bookId, userEmail, matches);
 
-    // Full-Replace der Analyse-Fakten (CASCADE räumt world_fact_chapters).
+    // Full-Replace der Analyse-Fakten (CASCADE räumt die Brücken).
     db.prepare(`DELETE FROM world_facts WHERE book_id = ? AND ${emailCond} AND manually_edited = 0`).run(bookId, ...emailVal);
-    const ins = db.prepare(`
-      INSERT INTO world_facts (book_id, kategorie, subjekt, fakt, seite_label, sort_order, user_email, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ${NOW_ISO_SQL})`);
-    const insWfc = db.prepare('INSERT OR IGNORE INTO world_fact_chapters (fact_id, chapter_id) VALUES (?, ?)');
     // Analyse-Fakten hinter den gepflegten einreihen.
     let order = manualRows.reduce((m, r) => Math.max(m, (r.sort_order ?? 0) + 1), 0);
     for (const [key, e] of byKey) {
-      // Dieselbe Aussage wie ein gepflegter Fakt: der Autor-Text gewinnt, die
-      // Fundstellen wandern an seine Zeile. Eine verworfene Aussage legt nichts an;
-      // ersetzt sie ein gepflegter Fakt, bekommt der ihre Fundstellen.
-      let factId = manualByKey.get(key);
-      if (factId == null && suppressed.has(key)) {
-        const target = suppressed.get(key);
-        if (target == null || !manualIds.has(target)) continue;
-        factId = target;
-      }
+      // Dieselbe Aussage wie ein gepflegter Fakt oder von ihm ersetzt: der Autor-Text
+      // gewinnt, die Fundstellen wandern an seine Zeile. Verworfenes legt nichts an.
+      let factId = entscheid(key);
+      if (factId === false) continue;
       if (factId == null) {
-        factId = ins.run(bookId, e.kategorie, e.subjekt, e.fakt, e.seite, order++, userEmail || null).lastInsertRowid;
+        factId = insertAnalysedFact(bookId, userEmail, e, order++);
         count++;
       }
-      for (const c of e.chapters) insWfc.run(factId, c);
+      linkFact(factId, { pageIds: e.pages, chapterIds: e.chapters });
     }
     markWorldFactsScanned(bookId, userEmail);
   })();
@@ -226,13 +222,14 @@ function markWorldFactsScanned(bookId, userEmail) {
  *  - `withVerdicts` setzt je geprüftem Fakt `pruefung` ({ urteil, beschreibung, quelle,
  *    checked_at } aus dem Faktencheck-Cache, roh — `widerlegt` berücksichtigt zusätzlich
  *    das «kein Fehler» des Autors). Welt-Karte.
+ *  - `withPageIds` setzt je Fakt `page_ids`: jeder Abschnitt, der ihn belegt. Welt-Karte.
  *
  *  Gemeinsamer Lesepfad fuer alle Konsumenten: der Namens-JOIN gehoert nach `db/`
  *  (Content-Store-Facade-Regel), nicht in einen Route- oder Job-Handler.
  *
  *  @returns {Array<{id,kategorie,subjekt,fakt,seite,kapitel:string[],chapter_ids?:number[],chapter_refs?:Array<{chapter_id:number,chapter_name:string}>,updated_at,widerlegt?}>}
  */
-function listWorldFacts(bookId, userEmail, { kategorien = null, subjekt = null, withRefuted = false, withChapterIds = false, withManual = false, withVerdicts = false } = {}) {
+function listWorldFacts(bookId, userEmail, { kategorien = null, subjekt = null, withRefuted = false, withChapterIds = false, withManual = false, withVerdicts = false, withPageIds = false } = {}) {
   const bookIdInt = parseInt(bookId);
   if (!bookIdInt) return [];
   const email = userEmail || null;
@@ -255,6 +252,7 @@ function listWorldFacts(bookId, userEmail, { kategorien = null, subjekt = null, 
   const subjQ = String(subjekt || '').trim().toLocaleLowerCase('de');
   const refuted = withRefuted ? refutedFactKeys(bookIdInt, email) : null;
   const verdicts = withVerdicts ? getFactVerdicts(bookIdInt, email) : null;
+  const belege = withPageIds ? factPageIds(bookIdInt, email) : null;
   // Bridge-Zeilen (eine je Kapitel) zu einem Fakt zusammenfassen.
   const byId = new Map();
   for (const r of rows) {
@@ -277,6 +275,7 @@ function listWorldFacts(bookId, userEmail, { kategorien = null, subjekt = null, 
       }
       if (withChapterIds) { e.chapter_ids = []; e.chapter_refs = []; }
       if (withManual) e.manuell = !!r.manually_edited;
+      if (belege) e.page_ids = belege.get(r.id) || [];
       byId.set(r.id, e);
     }
     if (r.chapter_name && !e.kapitel.includes(r.chapter_name)) e.kapitel.push(r.chapter_name);

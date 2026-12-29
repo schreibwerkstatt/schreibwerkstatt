@@ -14,7 +14,7 @@
 .motiv-tree-motif {
   display: flex;
   align-items: center;
-  --drag-grip-host-gap: var(--space-2xs);
+  --drag-grip-host-gap: var(--space-xs);
   gap: var(--drag-grip-host-gap);
   min-width: 0;
 }
@@ -90,11 +90,18 @@
 }
 
 /* ── Detail-Editor: Reiter + Panels ──────────────────────────────────── */
-.motiv-detail-tabs { margin-top: var(--space-2xs); }
+/* Reiterzeile ohne Kasten: im Editor steht sie direkt unter Kopf bzw. Tabellen-
+   zeile. In der Gliederung trägt sie rechts die Aktionen des Motivs. */
+.motiv-detail-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-xs) var(--space-sm); }
+.motiv-detail-tabs { border: 0; }
+.motiv-detail-tabs > .tabs-btn { border-right: 0; }
+.motiv-detail-tools { display: flex; align-items: center; gap: var(--space-xs); margin-left: auto; }
+.motiv-detail-tool { display: inline-flex; align-items: center; gap: var(--space-xs); }
+.motiv-field { display: flex; flex-direction: column; gap: var(--space-xs); min-width: 0; }
 .motiv-detail-panel {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2xs);
+  gap: var(--space-sm);
   padding: var(--space-sm) 0 var(--space-xs);
 }
 
@@ -102,19 +109,19 @@
    Werte, keine Verweise, darum kein entity-ref. */
 
 /* Fundstellen: Leiste (Quellen-Filter + Einzel-Scan), Gruppen je Kapitel. */
-.motiv-occ-toolbar { display: flex; align-items: center; gap: var(--space-2xs); flex-wrap: wrap; }
+.motiv-occ-toolbar { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
 .motiv-occ-filter { flex: 0 1 auto; min-width: 0; }
-.motiv-occ-group { display: flex; flex-direction: column; gap: var(--space-2xs); }
-.motiv-occ-group-head { display: flex; align-items: center; gap: var(--space-2xs); margin-top: var(--space-2xs); }
+.motiv-occ-group { display: flex; flex-direction: column; gap: var(--space-xs); }
+.motiv-occ-group-head { display: flex; align-items: center; gap: var(--space-6); margin-top: var(--space-xs); padding-left: var(--space-sm); }
 
 /* Beziehungen: eine Zeile je Kante — Typ-Knopf (öffnet das Typ-Menü) + Partner. */
-.motiv-rel-list { display: flex; flex-direction: column; gap: var(--space-2xs); }
+.motiv-rel-list { display: flex; flex-direction: column; gap: var(--space-xs); }
 .motiv-rel-list .motiv-rel { display: flex; }
 .motiv-rel-typ-btn {
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2xs);
   padding: var(--space-1) var(--space-2xs);
   border: 1px solid transparent;
   border-radius: var(--radius-none);
@@ -146,7 +153,8 @@
   text-align: left;
   font-weight: var(--fw-semibold);
 }
-.motiv-outline-group-head { display: inline-flex; align-items: center; gap: var(--space-2xs); }
+.motiv-outline-group:hover th { background: var(--color-hover); }
+.motiv-outline-group-head { display: inline-flex; align-items: center; gap: var(--space-6); }
 .motiv-outline-swatch {
   flex: none;
   width: 10px;
@@ -157,7 +165,7 @@
 .motiv-outline-name {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2xs);
+  gap: var(--space-6);
   max-width: 100%;
   padding: var(--space-1) var(--space-2xs);
   border: 1px solid transparent;
@@ -170,10 +178,13 @@
   text-align: left;
   cursor: pointer;
 }
-.motiv-outline-name:hover { border-color: var(--color-border); }
+/* Hover und Druck zeigt die Zeile; das globale `button:hover`/`:active`
+   (buttons-badges.css) träfe sonst zusätzlich nur den Namen. */
+.motiv-outline-name:hover { background: none; }
+.motiv-outline-name:active { transform: none; }
 .motiv-outline-name--loose { color: var(--color-muted); font-style: italic; font-weight: var(--fw-regular); }
 .motiv-outline-namecell { min-width: 10rem; }
-.motiv-outline-namewrap { display: flex; align-items: center; gap: var(--space-2xs); }
+.motiv-outline-namewrap { display: flex; align-items: center; gap: var(--space-xs); }
 .motiv-outline-row:hover td { background: var(--color-bg); }
 .motiv-outline-row.is-open td { background: var(--color-tag-bg); border-bottom-color: transparent; }
 .motiv-outline-triggers {
@@ -182,14 +193,25 @@
   font-size: var(--font-size-xs);
 }
 
-/* Aufgeklappte Zeile: Detail-Editor in voller Tabellenbreite, Text auf eine
-   lesbare Breite gedeckelt. */
+/* Aufgeklappte Zeile: Detail-Editor in voller Tabellenbreite; Formularfelder
+   zweispaltig, der Themen-Editor (ein schmales Formular) gedeckelt. */
 .motiv-outline-detailrow > td {
   padding: var(--space-xs) var(--space-sm) var(--space-sm);
   border-left: 3px solid var(--card-accent);
   background: var(--color-surface);
 }
-.motiv-outline-detail { max-width: 52rem; }
+.motiv-outline-detail--theme { max-width: 52rem; }
+@media (min-width: 960px) {
+  .motiv-outline-detail .motiv-detail-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-sm) var(--space-lg);
+    align-items: start;
+  }
+  .motiv-outline-detail .motiv-field--full { grid-column: 1 / -1; }
+  .motiv-outline-detail .motiv-rel-list,
+  .motiv-outline-detail .motiv-relation-add { max-width: 52rem; }
+}
 
 @media (max-width: 640px) {
   .motiv-spark--wide { width: 5rem; }

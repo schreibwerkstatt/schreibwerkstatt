@@ -433,3 +433,68 @@ test('Gescheiterte semantische Nachlese: Folgelauf rechnet neu statt «unveränd
     Object.assign(embed, orig);
   }
 });
+
+test('Uebersprungener Lauf zieht den Stand nach: Hinweis «veraltet» verschwindet', async () => {
+  const BOOK_ID = 9930;
+  ctx.dbSeed.setBook({
+    chapters: [{ id: 99310, book_id: BOOK_ID, name: 'Kap 1' }],
+    pages: [{ id: 99320, book_id: BOOK_ID, chapter_id: 99310, name: 'S 1', updated_at: '' }],
+    pageBodies: { 99320: '<p>Mara war vierzig Jahre alt, als sie ging.</p>' },
+  });
+  seedFiguren(BOOK_ID, [{ id: 'f_mara', name: 'Mara', typ: 'hauptfigur' }]);
+  ctx.mockAi.on(
+    (e) => e.schemaKeys.includes('funde'),
+    () => ({ funde: [{ figur: 'Mara', art: 'alter', wert: 40, bezugsjahr: null, unsicher: false, zitat: 'Mara war vierzig Jahre alt', begruendung: '' }] }),
+  );
+  assert.equal((await runJob(BOOK_ID, { force: true })).status, 'done');
+
+  const { staleReasons } = require('../../routes/figures-alter');
+  const { getFigureAgeScan } = require('../../db/figure-ages');
+  const { db } = ctx.dbSchema;
+  // Komplettanalyse: hebt `updated_at` jeder Figur, ohne etwas an ihr zu aendern.
+  await new Promise(r => setTimeout(r, 5));
+  db.prepare('UPDATE figures SET updated_at = ? WHERE book_id = ?').run(new Date().toISOString(), BOOK_ID);
+  await new Promise(r => setTimeout(r, 5));
+  assert.deepEqual(staleReasons(BOOK_ID, USER, getFigureAgeScan(BOOK_ID, USER)), ['figuren']);
+
+  const skip = await runJob(BOOK_ID);
+  assert.equal(skip.result.skipped, true);
+  const scan = getFigureAgeScan(BOOK_ID, USER);
+  assert.deepEqual(staleReasons(BOOK_ID, USER, scan), []);
+  assert.equal(skip.result.scannedAt, scan.scanned_at);
+});
+
+test('Text waehrend des Laufs geaendert: der Stand gilt als veraltet', async () => {
+  const BOOK_ID = 9940;
+  ctx.dbSeed.setBook({
+    chapters: [{ id: 99410, book_id: BOOK_ID, name: 'Kap 1' }],
+    pages: [{ id: 99420, book_id: BOOK_ID, chapter_id: 99410, name: 'S 1', updated_at: '' }],
+    pageBodies: { 99420: '<p>Mara war vierzig Jahre alt, als sie ging.</p>' },
+  });
+  seedFiguren(BOOK_ID, [{ id: 'f_mara', name: 'Mara', typ: 'hauptfigur' }]);
+  await new Promise(r => setTimeout(r, 5));
+  ctx.mockAi.on((e) => e.schemaKeys.includes('funde'), () => {
+    const t = new Date().toISOString();
+    ctx.dbSchema.db.prepare('UPDATE pages SET updated_at = ?, local_updated_at = ? WHERE page_id = 99420').run(t, t);
+    return { funde: [] };
+  });
+  assert.equal((await runJob(BOOK_ID, { force: true })).status, 'done');
+  const { staleReasons } = require('../../routes/figures-alter');
+  const scan = require('../../db/figure-ages').getFigureAgeScan(BOOK_ID, USER);
+  assert.deepEqual(staleReasons(BOOK_ID, USER, scan), ['text']);
+});
+
+test('Geburt: Indexjahr aus dem frueheren Steckbrief ist kein Widerspruch zum neuen, ein Textjahr schon', () => {
+  const BOOK_ID = 9950;
+  ctx.dbSeed.setBook({ chapters: [{ id: 99510, book_id: BOOK_ID, name: 'Kap 1' }], pages: [{ id: 99520, book_id: BOOK_ID, chapter_id: 99510, name: 'S 1', updated_at: '' }], pageBodies: { 99520: '<p>x</p>' } });
+  const [f] = seedFiguren(BOOK_ID, [{ id: 'f_mara', name: 'Mara', typ: 'hauptfigur', geburtstag: '1960' }]);
+  const { replaceFigureAges } = require('../../db/figure-ages');
+  const { resolveBirthsForFigures } = require('../../lib/figure-birth');
+  const lauf = (quelle) => replaceFigureAges(BOOK_ID, USER, { rows: [{ figure_id: f.id, geburtsjahr: 1950, geburtsjahr_quelle: quelle }], scan: {} });
+  const geburt = () => resolveBirthsForFigures(BOOK_ID, USER, [{ id: f.id, fig_id: 'f_mara', geburtstag: '1960' }]).get(f.id);
+  lauf('kuratiert');
+  assert.equal(geburt().y, 1960);
+  assert.equal(geburt().widerspruch, undefined);
+  lauf('text');
+  assert.deepEqual(geburt().widerspruch.map(w => w.jahr), [1960, 1950]);
+});

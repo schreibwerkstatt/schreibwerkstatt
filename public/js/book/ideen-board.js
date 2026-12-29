@@ -4,7 +4,7 @@
 // Aufteilung:
 //   ideen-board/model.js   — pure Rechnung (Bahnen-Reihenfolge, Gruppierung)
 //   ideen-board/actions.js — Laden, Schreiben, Drag&Drop, Filter-Ableitungen
-//   ideen-board/add.js     — Anlegen: Ideen (eine je Zeile) und Kapitel («+ Kapitel»)
+//   ideen-board/add.js     — Anlegen: Ideen (eine je Zeile) und Kapitel («Kapitel anlegen»)
 //   ideen-links.js         — Verknuepfungen (geteilt mit der Ideen-Karte)
 //   ../picker-popover.js   — am Trigger verankerte Picker (Verknuepfen, Zuordnen)
 //   ideen-board/edit-status.js — Bearbeitungsstand je Bahn, «final + offen»

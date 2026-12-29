@@ -182,3 +182,89 @@ test('ohne Lauf: Herkunft des Geburtsjahrs kommt vom Server, auch bei Steckbrief
   assert.equal(z.quelle, 'zeitstrahl');
   assert.equal(z.konfidenz, 0.5);
 });
+
+// ── Massgebliche Geburt vom Server (`geburten`) ──────────────────────────────
+
+test('neuer Steckbrief-Geburtstag schlägt das alte Jahr der Indexzeile, gerechnete Alter ziehen mit', () => {
+  // Lauf mit 1950 (Ankerjahr 2000 → 50); der Autor korrigiert auf 1960.
+  const ages = idx([{ fig_id: 'fig_1', geburtsjahr: 1950, geburtsjahr_quelle: 'kuratiert', gerechnet: 50,
+                      alter_von: 50, alter_bis: 50, quelle: 'geburtsjahr', konfidenz: 0.75 }]);
+  const geburten = { fig_1: { y: 1960, m: null, d: null, quelle: 'steckbrief' } };
+  const [row] = computeAlterRows([figur()], ages, { geburten });
+  assert.equal(row.geburtsjahr, 1960);
+  assert.equal(row.geburtsjahr_quelle, 'kuratiert');
+  assert.equal(row.alter_abgeleitet, 40);
+  assert.equal(row.alter_von, 40);
+  assert.equal(row.alter_bis, 40);
+});
+
+test('neues Geburtsjahr: die wörtliche Altersangabe bleibt, der überholte Rechnungs-Widerspruch fällt', () => {
+  const ages = idx([{ fig_id: 'fig_1', geburtsjahr: 1965, geburtsjahr_quelle: 'kuratiert', gerechnet: 35,
+                      alter_von: 28, alter_bis: 28, quelle: 'text', konfidenz: 0.7,
+                      widerspruch: [{ typ: 'rechnung', a: 28, b: 35 }, { typ: 'reihenfolge', a: 30, b: 28 }] }]);
+  const [row] = computeAlterRows([figur()], ages, { geburten: { fig_1: { y: 1972, quelle: 'steckbrief' } } });
+  assert.equal(row.alter_von, 28);
+  assert.equal(row.alter_abgeleitet, 28);
+  assert.deepEqual(row.widerspruch.map(w => w.typ), ['reihenfolge']);
+});
+
+test('ohne Lauf und ohne Zeitlinie steht das Geburtsjahr aus dem Steckbrief in der Zeile', () => {
+  const [row] = computeAlterRows([figur({ geburtstag: '1.1.50' })], null,
+    { geburten: { fig_1: { y: 1950, m: 1, d: 1, quelle: 'steckbrief' } } });
+  assert.equal(row.geburtsjahr, 1950);
+  assert.equal(row.geburtsjahr_quelle, 'kuratiert');
+  assert.equal(row.hatAlter, false);
+});
+
+// ── Sortierung ───────────────────────────────────────────────────────────────
+
+test('Spalte «Alter» sortiert nach dem angezeigten Wert, Unbekannte stehen immer am Ende', async () => {
+  const { sortRows } = await import('../../public/js/sortable-table.js');
+  const rows = computeAlterRows([
+    figur({ id: 'a', name: 'A', alter_im_roman: 50 }),
+    figur({ id: 'b', name: 'B', alter_im_roman: 20 }),
+    figur({ id: 'c', name: 'C' }),
+    figur({ id: 'd', name: 'D', alter_im_roman: 35 }),
+  ], null);
+  const ids = (dir) => sortRows(rows, 'alter_sort', dir, 'number-last').map(r => r.id).join('');
+  assert.equal(ids('asc'), 'bdac');
+  assert.equal(ids('desc'), 'adbc');
+});
+
+test('Stichtag-Spalte: Ungeborene vor Kindern, Unbekannte am Ende', async () => {
+  const { sortRows } = await import('../../public/js/sortable-table.js');
+  const rows = computeAlterRows([
+    figur({ id: 'a', name: 'A' }), figur({ id: 'b', name: 'B' }), figur({ id: 'c', name: 'C' }),
+  ], null, { stichtag: { y: 2000, m: null }, geburten: { a: { y: 1950, quelle: 'steckbrief' }, b: { y: 2010, quelle: 'steckbrief' } } });
+  assert.equal(sortRows(rows, 'stichtag_sort', 'asc', 'number-last').map(r => r.id).join(''), 'bac');
+});
+
+test('aufklappbar ist jede Zeile mit Beleg, Alter oder Widerspruch — auch nur beim Geburtsjahr', () => {
+  const rows = computeAlterRows([
+    figur({ id: 'a', name: 'A', alter_im_roman: 50 }),
+    figur({ id: 'b', name: 'B' }),
+    figur({ id: 'c', name: 'C' }),
+  ], null, { geburten: { b: { y: 1986, quelle: 'geburts_ereignis', widerspruch: [{ quelle: 'geburts_ereignis', jahr: 1986 }, { quelle: 'alters_index', jahr: 1990 }] } } });
+  assert.deepEqual(rows.map(r => r.hatDetails), [true, true, false]);
+});
+
+test('Verstorben: nach dem Todesjahr kein weiteres Altern, auch nicht im gerechneten Wert', async () => {
+  const { stichtagAus, figurenAlterMethods } = await import('../../public/js/book/figuren-alter.js');
+  const f = figur({ tod: { y: 1972, m: 5, d: null } });
+  const geburten = { fig_1: { y: 1927, m: 3, d: null, quelle: 'steckbrief' } };
+  const ages = idx([{ fig_id: 'fig_1', geburtsjahr: 1927, gerechnet: 73, alter_von: 73, alter_bis: 73, quelle: 'geburtsjahr' }]);
+  const at = (y, m, over = {}) => computeAlterRows([f], ages, { geburten, stichtag: stichtagAus(y, m), ...over })[0];
+  const ctx = { ...figurenAlterMethods, _t: (k, p) => `${k}:${JSON.stringify(p || {})}` };
+  const row = at(2001, '6');
+  assert.equal(row.alter_abgeleitet, 45);
+  assert.equal(row.alter_sort, 45);
+  assert.equal(row.stichtag_tot, true);
+  assert.equal(row.stichtag_sort, 45);
+  assert.equal(ctx.figurenAlterStichtagWert(row), 'figuren.alter.tod.mitAlter:{"jahr":1972,"alter":"45"}');
+  assert.equal(at(1972, '6').stichtag_tot, true);
+  assert.equal(at(1972, '').stichtag_tot, false, 'im Todesjahr ohne Monat lebte sie noch');
+  assert.equal(ctx.figurenAlterStichtagWert(at(1970, '6')), '43');
+  assert.equal(at(2001, '6', { nur: 'amStichtag' }), undefined);
+  const ohneDatum = computeAlterRows([figur({ tod: { y: null, m: null, d: null } })], null, { geburten, stichtag: stichtagAus(1970, '6') })[0];
+  assert.equal(ctx.figurenAlterStichtagWert(ohneDatum), 'figuren.alter.stichtag.fallsAmLeben:{"alter":"43"}');
+});

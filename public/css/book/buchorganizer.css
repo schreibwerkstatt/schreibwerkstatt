@@ -4,8 +4,17 @@
    Akzentfarbe = --card-accent-organize, Mapping in card-accents.css.
 */
 
-.card--organizer .organizer-hint {
-  margin: var(--space-xs) 0 var(--space-md);
+/* Klebende Werkzeugleiste, darunter gestapelt die Köpfe der Kapitel, in denen
+   man gerade steht. Höhen als Variablen, weil jeder Kopf unter den vorigen
+   klebt und Sprungziele darunter landen müssen. Auch am Drag-Klon, der am
+   <body> hängt. */
+.card--organizer,
+.organizer-drag-active {
+  --organizer-grip-w: 14px; /* Icon in components/drag-grip.css */
+  --organizer-control-h: 34px;
+  --organizer-name-h: 28px;
+  --organizer-bar-h: calc(var(--organizer-control-h) + 2 * var(--space-sm));
+  --organizer-head-h: calc(var(--organizer-name-h) + 2 * var(--space-sm) + 1px);
 }
 
 .organizer-list {
@@ -18,6 +27,7 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-none);
   background: var(--color-card-bg);
+  scroll-margin-top: calc(var(--organizer-bar-h) + var(--organizer-head-h) * (var(--depth, 1) - 1));
 }
 
 .organizer-chapter--solo {
@@ -40,7 +50,7 @@
 }
 .organizer-chapter--depth-2 > .organizer-chapter-header,
 .organizer-chapter--depth-3 > .organizer-chapter-header {
-  background: color-mix(in srgb, var(--card-accent) 8%, var(--color-hover-light));
+  --organizer-head-tint: color-mix(in srgb, var(--card-accent) 8%, var(--color-hover-light));
 }
 .organizer-chapter--depth-2 .organizer-name--chapter { font-weight: var(--fw-medium); }
 .organizer-chapter--depth-3 .organizer-name--chapter { font-weight: var(--fw-regular); font-style: italic; }
@@ -50,8 +60,15 @@
   align-items: center;
   --drag-grip-host-gap: var(--space-sm);
   gap: var(--drag-grip-host-gap);
-  padding: var(--space-sm) var(--space-10);
-  background: var(--color-hover-light);
+  /* Rand wie Liste + Zeile darunter: die ⋯-Knöpfe stehen in einer Spalte. */
+  padding: var(--space-sm) var(--space-md);
+  position: sticky;
+  top: calc(var(--organizer-bar-h) + var(--organizer-head-h) * (var(--depth, 1) - 1));
+  z-index: calc(4 - var(--depth, 1));
+  /* Tönung über deckendem Grund: darunter scrollen Zeilen durch. */
+  background:
+    linear-gradient(var(--organizer-head-tint, var(--color-hover-light)) 0 0),
+    var(--color-card-bg);
   border-bottom: 1px solid var(--color-border);
   border-top-left-radius: var(--radius-none);
   border-top-right-radius: var(--radius-none);
@@ -89,14 +106,16 @@
   flex: 1;
   min-width: 0;
   box-sizing: border-box;
-  height: 28px;
+  height: var(--organizer-name-h);
   line-height: var(--lh-tight);
-  border: 1px solid transparent;
-  background: transparent;
   border-radius: var(--radius-none);
-  padding: var(--space-xs) var(--space-6);
-  font: inherit;
-  color: var(--color-text);
+  scroll-margin-top: calc(var(--organizer-bar-h) + 3 * var(--organizer-head-h));
+}
+/* In Ruhe Text, erst bei Zuwendung ein Feld. Braucht das `:not()`: `.organizer-name`
+   allein verliert gegen die generische input[type=text]-Regel (form-elements.css). */
+.organizer-name:not(:hover, :focus) {
+  border-color: transparent;
+  background: transparent;
 }
 .organizer-name:hover {
   border-color: var(--color-border-input);
@@ -143,10 +162,11 @@
   flex: 1 1 160px;
 }
 /* Inhaltsangabe des Abschnitts (tree/summaries.js): eigene Reihe unter Name +
-   Aktionen, eingerückt bis zum Namen, höchstens zwei Zeilen. */
+   Aktionen, bündig mit dem Text im Namensfeld (Griff + Abstand +
+   Feldrand + Feld-Innenabstand), höchstens zwei Zeilen. */
 .organizer-page-summary {
   flex: 1 0 100%;
-  padding-left: calc(1em + var(--drag-grip-host-gap));
+  padding-left: calc(var(--organizer-grip-w) + var(--drag-grip-host-gap) + var(--space-1) + var(--space-10));
   font-size: var(--font-size-xs);
   line-height: var(--lh-tight);
   color: var(--color-muted);
@@ -165,21 +185,33 @@
 }
 
 
+/* Umfang-Plakette: gleich breite Ziffern, damit die Spalte ruhig steht. */
+.organizer-length {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
 .organizer-empty { padding: var(--space-6) var(--space-sm); }
 
 /* `nowrap` ist die Abweichung (Suchfeld + Aktionen bleiben eine Zeile), der
-   vertikale Abstand ist der Karten-Rhythmus — siehe `.card-toolbar`. */
+   vertikale Abstand ist der Karten-Rhythmus — siehe `.card-toolbar`; der
+   deckende Innenabstand der klebenden Leiste ist davon abgezogen. */
 .organizer-toolbar {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
   flex-wrap: nowrap;
-  margin: 0 0 var(--card-gap-section);
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  padding-block: var(--space-sm);
+  margin: calc(-1 * var(--space-sm)) 0 calc(var(--card-gap-section) - var(--space-sm));
+  background: var(--color-card-bg);
 }
 .organizer-toolbar .page-search {
   flex: 1 1 0;
   min-width: 120px;
-  height: 34px;
+  height: var(--organizer-control-h);
   padding: 0 var(--space-10);
   box-sizing: border-box;
 }
@@ -188,7 +220,7 @@
   min-width: 140px;
 }
 .organizer-jump .combobox-trigger {
-  min-height: 34px;
+  min-height: var(--organizer-control-h);
   padding-block: 0;
   box-sizing: border-box;
 }
@@ -198,7 +230,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-xs);
-  min-height: 34px;
+  min-height: var(--organizer-control-h);
   box-sizing: border-box;
 }
 .organizer-action-group {
@@ -237,11 +269,14 @@
   border: 0;
   padding: 0 var(--space-2xs);
   cursor: pointer;
-  color: inherit;
+  color: var(--color-subtle);
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
 }
+.organizer-chapter-toggle:hover { background: none; color: var(--color-text); }
+.organizer-chapter-toggle:active { transform: none; }
+.organizer-chapter-toggle > .history-chevron { color: inherit; }
 /* Zeilen-Comboboxen geben nach (Wert kürzt per .truncate), damit die
    Aktionsgruppe auch in der zweiten Reihe einzeilig bleibt. Basis 0, weil
    Flex mit der Basis rechnet; max-content deckelt auf die natürliche Breite. */
@@ -299,8 +334,18 @@
   cursor: grabbing;
 }
 
+/* Der Klon ist `position: fixed`, seine Köpfe kleben nirgends. */
+.organizer-drag-active .organizer-chapter-header { position: static; }
+
 @media (max-width: 600px) {
+  .card--organizer {
+    --organizer-bar-h: calc(2 * var(--organizer-control-h) + 3 * var(--space-sm));
+  }
+  .organizer-chapter { scroll-margin-top: var(--organizer-bar-h); }
+  /* Kein Stapel: der Kopf des innersten Kapitels legt sich über die äusseren. */
   .organizer-chapter-header {
+    top: var(--organizer-bar-h);
+    z-index: var(--depth, 1);
     flex-wrap: wrap;
     row-gap: var(--space-xs);
   }
@@ -328,20 +373,16 @@
   .organizer-name {
     font-size: var(--font-size-base);
   }
+  /* Zwei Reihen: Suche + Ansicht, darunter Knopfgruppe + Sprungfeld. */
   .organizer-toolbar {
-    flex-direction: column;
-    align-items: stretch;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
   }
-  .organizer-toolbar .page-search,
-  .organizer-jump {
-    width: 100%;
-  }
-  /* flex-basis kippt im Column-Mode auf die Höhe — `flex: 0 1 220px` würde
-     den Wrapper 220px hoch machen und einen leeren Block unter dem Trigger
-     reservieren. Auf Mobile shrink-to-content. */
-  .organizer-jump {
-    flex: 0 0 auto;
-  }
+  .organizer-toolbar > .search-affix { grid-area: 1 / 1 / 2 / 3; }
+  .organizer-view { grid-area: 1 / 3; }
+  .organizer-action-group { grid-area: 2 / 1; }
+  .organizer-jump { grid-area: 2 / 2 / 3 / 4; }
+  .organizer-tip-keys { display: none; }
 }
 
 /* Sync-Status-Pills (WordPress-Blog, HubSpot, künftige Provider) — Subklassen
@@ -374,7 +415,7 @@
   gap: var(--space-2xs);
   font-variant-numeric: tabular-nums;
 }
-.organizer-sync-push-pct { font-size: 0.85em; }
+.organizer-sync-push-pct { font-size: var(--font-size-xs); }
 
 /* Kapitellängen-Collapse am Organizer-Fuss: optisch vom Tree absetzen.
    Bar-/Listen-Styling kommt aus book-overview/kapitel.css (geteiltes

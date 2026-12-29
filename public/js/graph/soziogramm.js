@@ -172,7 +172,7 @@ export const soziogrammMethods = {
       });
     }
 
-    this._fitOnFirstDraw(network, figuren.map(f => f.id));
+    this._fitOnFirstDraw(network);
     this._attachTooltip(container);
   },
 };

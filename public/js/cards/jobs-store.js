@@ -50,6 +50,10 @@ export function registerJobsStore() {
     // daran abgewählte Phasen aus. Nicht der Dialog-Zustand: der ist nach einem
     // Neuladen auf den Vorgabe-Umfang zurückgesetzt.
     alleAktualisierenScope: null,
+    // Delta-Lauf («Nur Änderungen»): laufend/zuletzt gelaufen, und seine Bilanz
+    // (job.result.delta: { abschnitte, neu, geaendert, weg }).
+    alleAktualisierenIsDelta: false,
+    alleAktualisierenDeltaResult: null,
     alleAktualisierenWarnings: [],
     alleAktualisierenCoverage: null,
     // Kosten-Aufschluesselung des letzten Laufs (job.result.costByPhase): zeigt neben

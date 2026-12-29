@@ -17,11 +17,10 @@
 <div class="entity-detail figur-detail">
   <p x-show="f.beschreibung" x-text="f.beschreibung" class="figur-beschreibung"></p>
   <div class="figur-detail-actions">
-    <button type="button" class="btn-compact" x-show="$store.config.semanticSearchEnabled" @click.stop="$app.findSimilar('figure', f.id, f.name)" x-text="$app.t('search.semantic.similarEntity')"></button>
-    <button type="button" class="btn-compact" x-show="figurEditId !== f.id" @click.stop="openFigurEdit(f)">
-      <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
-      <span x-text="$app.t('figuren.edit.open')"></span>
-    </button>
+    <button type="button" class="icon-btn icon-btn--ghost" x-show="figurEditId !== f.id" @click.stop="openFigurEdit(f)"
+            :data-tip="$app.t('figuren.edit.open')" :aria-label="$app.t('figuren.edit.open')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg></button>
+    <button type="button" class="icon-btn icon-btn--ghost" x-show="$store.config.semanticSearchEnabled" @click.stop="$app.findSimilar('figure', f.id, f.name)"
+            :data-tip="$app.t('search.semantic.similarEntity')" :aria-label="$app.t('search.semantic.similarEntity')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#search"/></svg></button>
   </div>
 
   <!-- @include figuren-detail-edit -->

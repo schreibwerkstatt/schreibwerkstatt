@@ -7,6 +7,7 @@ import { startEventStream, jobStreamOpen, onJobQueueStream } from '../event-stre
 import { lsGet, lsRemove } from '../safe-storage.js';
 import { openCardWith, CARD_REQUEST } from '../cards/card-request.js';
 import { jobErrorText } from '../i18n.js';
+import { KATALOG_JOB_TYPES } from '../komplett-scope.js';
 
 // Bei offenem Job-Stream kommt die Queue-Liste per Push; der 5-s-Poll läuft
 // dann nur noch jeden n-ten Tick als Sicherheitsnetz (alle 30 s).
@@ -20,6 +21,7 @@ const QUEUE_STREAM_SAFETY_TICKS = 6;
 const JOB_NAV_CARD = {
   'review':            'bookReview',
   'komplett-analyse':  'figures',
+  'komplett-delta':    'figures',
   'faktencheck':       'kontinuitaet',
   'erzaehlprofil':     'erzaehlprofil',
   'kontinuitaet':      'kontinuitaet',
@@ -163,12 +165,13 @@ export const appJobsCoreMethods = {
     // die untere Queue über diese Disappearance-Detection korrekt aufräumt. Nur
     // greifen, wenn der Poller wirklich weg ist (`!_komplettPollTimer`) — sonst
     // erledigt onDone das reichere Reload und wir würden doppelt arbeiten.
-    if (detail.type === 'komplett-analyse' && isCurrentBook && !this._komplettPollTimer) {
+    if (KATALOG_JOB_TYPES.includes(detail.type) && isCurrentBook && !this._komplettPollTimer) {
       this.$store.jobs.alleAktualisierenLoading = false;
       if (detail.job?.status === 'done') {
         this.$store.jobs.alleAktualisierenWarnings = Array.isArray(detail.job?.result?.warnings) ? detail.job.result.warnings : [];
         this.$store.jobs.alleAktualisierenCoverage = detail.job?.result?.coverage || null;
         this.$store.jobs.alleAktualisierenCost = detail.job?.result?.costByPhase || null;
+        this.$store.jobs.alleAktualisierenDeltaResult = detail.job?.result?.delta || null;
       }
       this.loadLastKomplettRun?.(this.$store.nav.selectedBookId);
     }
@@ -200,6 +203,7 @@ export const appJobsCoreMethods = {
     if (job.status === 'cancelled') return;
     const labels = {
       'komplett-analyse':      'toast.job.komplettAnalyse',
+      'komplett-delta':        'toast.job.komplettDelta',
       'kontinuitaet':          'toast.job.kontinuitaet',
       'faktencheck':           'toast.job.faktencheck',
       'erzaehlprofil':         'toast.job.erzaehlprofil',
@@ -528,10 +532,11 @@ export const appJobsCoreMethods = {
       }));
     });
 
-    // Prüfen ob ein komplett-analyse Job vom Server noch läuft (z.B. Tab geschlossen)
-    if (!this.$store.jobs.alleAktualisierenLoading) {
+    // Prüfen ob ein Voll- oder Delta-Lauf auf dem Server noch läuft (z.B. Tab geschlossen)
+    for (const type of KATALOG_JOB_TYPES) {
+      if (this.$store.jobs.alleAktualisierenLoading) break;
       try {
-        const active = await fetchJson(`/jobs/active?type=komplett-analyse&book_id=${bookId}`);
+        const active = await fetchJson(`/jobs/active?type=${type}&book_id=${bookId}`);
         const { jobId, status, progress, statusText, statusParams } = active;
         if (jobId && (status === 'running' || status === 'queued')) {
           this.$store.jobs.alleAktualisierenLoading = true;
@@ -541,6 +546,7 @@ export const appJobsCoreMethods = {
           this.$store.jobs.alleAktualisierenTps = active.tokensPerSec ?? null;
           this.$store.jobs.alleAktualisierenPassMode = active.passMode ?? null;
           this.$store.jobs.alleAktualisierenScope = active.komplettScope ?? null;
+          this.$store.jobs.alleAktualisierenIsDelta = type === 'komplett-delta';
           this.$store.jobs.alleAktualisierenStatus = statusText ? this.t(statusText, statusParams) : this.t('komplett.running');
           this.showKomplettStatus = true;
           this._startKomplettPoll(jobId, bookId);

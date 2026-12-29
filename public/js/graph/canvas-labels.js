@@ -10,6 +10,21 @@ export const pillFontPx = (canvasHeightCss) => Math.max(10, Math.min(15, canvasH
 export const headerFontPx = (canvasHeightCss) => Math.max(11, Math.min(18, canvasHeightCss / 55));
 
 /**
+ * Text mit «…» auf `maxW` kürzen. `measure(text)` liefert die Breite in der
+ * Einheit von `maxW` (im Canvas: ctx.measureText). Leerer String, wenn nicht
+ * einmal ein Zeichen Platz hat.
+ */
+export function fitLabel(text, maxW, measure) {
+  if (measure(text) <= maxW) return text;
+  let lo = 0, hi = text.length - 1;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (measure(text.slice(0, mid).trimEnd() + '…') <= maxW) lo = mid; else hi = mid - 1;
+  }
+  return lo ? text.slice(0, lo).trimEnd() + '…' : '';
+}
+
+/**
  * Pill mit Text. `x` = linke Kante, `cY` = vertikale Mitte, beides in Canvas-
  * Pixeln; `fs` in CSS-Pixeln. Erwartet `ctx.font` und `textBaseline = 'middle'`
  * schon gesetzt und eine Identitäts-Transformation.

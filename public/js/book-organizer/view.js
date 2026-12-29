@@ -29,6 +29,13 @@ export function singleSectionOf(ch) {
   return ch.pages[0];
 }
 
+// Namensfeld einer Zeile (Umbenennen aus dem Menue, Fokus nach Tastatur-Umbau).
+export function nameFieldSel(kind, id) {
+  return kind === 'chapter'
+    ? `.organizer-chapter[data-chapter-id="${id}"] > .organizer-chapter-header .organizer-name--chapter`
+    : `.organizer-page[data-page-id="${id}"] .organizer-name`;
+}
+
 export const viewMethods = {
   _recomputeInitialOpenState() {
     const nodes = _walkAll(this.workTree);
@@ -342,8 +349,7 @@ export const viewMethods = {
                   right: () => this.canDemoteChapter(id) && this.demoteChapter(id),
                   up: () => this.moveChapterBy(id, -1),
                   down: () => this.moveChapterBy(id, 1) }[k];
-    return this._keyStructureMove(ev, run,
-      `.organizer-chapter[data-chapter-id="${id}"] > .organizer-chapter-header .organizer-name--chapter`);
+    return this._keyStructureMove(ev, run, nameFieldSel('chapter', id));
   },
 
   onPageKey(ev, id) {
@@ -352,8 +358,7 @@ export const viewMethods = {
     ev.preventDefault();
     ev.stopPropagation();
     if (this.organizerSaving) return;
-    return this._keyStructureMove(ev, () => this.movePageBy(id, k === 'up' ? -1 : 1),
-      `.organizer-page[data-page-id="${id}"] .organizer-name`);
+    return this._keyStructureMove(ev, () => this.movePageBy(id, k === 'up' ? -1 : 1), nameFieldSel('page', id));
   },
 
   async _keyStructureMove(ev, run, focusSel) {
@@ -377,6 +382,15 @@ export const viewMethods = {
     // sonst bliebe das Memo nach DnD/Stats-Refresh stale.
     const sig = roots.map(c => c.id + ':' + (c.stats?.chars || 0)).join('|');
     return this._memo('chapterLenDist', [sig], () => _computeChapterLengthDist(roots));
+  },
+
+  // Umfang-Plakette eines Kapitels samt Unterkapiteln: derselbe Text wie in der
+  // Sidebar (tree/stats.js#_refreshChapterStats schreibt `stats` in-place).
+  chapterLengthBadge(id) {
+    const tree = Alpine.store('nav').tree || [];
+    const byId = this._memo('navChapters', [tree, tree.length], () =>
+      new Map(tree.filter(it => it.type === 'chapter' && !it.solo).map(it => [it.id, it])));
+    return (byId.get(id) || tree.find(it => it.id === id))?.stats?.badge || '';
   },
 
   _fmtNum(n) {

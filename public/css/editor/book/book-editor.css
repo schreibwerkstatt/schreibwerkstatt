@@ -1,7 +1,8 @@
 /* Bucheditor — Manuskript-Stream.
    Visuelle Logik: ein durchgehender Text mit typografischen Kapitel-/Seiten-
-   Marken statt gestapelter Karten. Block-Grenzen sind Rules + Captions,
-   nicht Borders. Active-Block markiert sich über ein dünnes Left-Rail.
+   Marken statt gestapelter Karten. Block-Grenzen sind Überschriften + Weissraum
+   (book-editor-structure.css), nicht Borders. Active-Block markiert sich über
+   ein dünnes Left-Rail.
    Karten-Akzent ist Sepia (passend zur Paper/Ink-Palette der App). */
 
 /* Spaltenbreiten von Outline und Kommentar-Leiste: EINE Quelle für Grid und
@@ -343,36 +344,8 @@
     border-radius: var(--radius-md);
   }
 
-  /* ─ Kapitel-Header ─────────────────────────────────────────────────────
-     Typografisch, kein gefärbter Balken. Sticky beim Scrollen. Dünne Rule
-     darunter zieht die Trennung zum ersten Seitenblock. Bg matcht den Stream,
-     damit der Sticky-Handoff während Fast-Scroll nicht als Farbband flickert. */
-  .book-editor-chapter-header {
-    position: sticky;
-    top: 0;
-    z-index: var(--z-sticky);
-    padding: var(--space-md) 0 var(--space-sm);
-    background: var(--color-book-editor-bg);
-    margin-block: var(--space-lg) 0;
-  }
-  .book-editor-chapter-header:first-child { margin-block-start: 0; }
-  /* Unterkapitel abgestuft (depth aus manuscript-stream.js#fromPages, 0 = Top). */
-  .book-editor-chapter-header--d1 .book-editor-chapter-name { font-size: var(--font-size-lg); }
-  .book-editor-chapter-header--d2 .book-editor-chapter-name { font-size: var(--font-size-md); }
-  .book-editor-chapter-name {
-    display: block;
-    font-family: var(--font-serif);
-    font-size: var(--font-size-xl);
-    font-weight: var(--fw-semibold);
-    color: var(--color-text);
-    letter-spacing: -0.005em;
-    line-height: var(--lh-tight);
-    padding-block-end: var(--space-xs);
-    border-bottom: 1px solid var(--color-border);
-  }
-
   /* ─ Page-Block ─────────────────────────────────────────────────────────
-     Kein Karten-Wrapper. Caption oben, Body darunter. Active-Indikator als
+     Kein Karten-Wrapper. Titel oben, Body darunter. Active-Indikator als
      Left-Rail; sonst keine Borders. */
   .book-editor-page-card {
     display: flex;
@@ -380,14 +353,13 @@
     background: transparent;
     border: none;
     border-radius: 0;
-    margin-block: var(--space-md) 0;
     position: relative;
     transition: background var(--duration-slow) ease;
   }
   .book-editor-page-card::before {
     content: "";
     position: absolute;
-    inset: 0 auto 0 calc(-1 * var(--space-md));
+    inset: 0 auto 0 calc(-1 * var(--book-editor-rail-gutter));
     width: 2px;
     background: transparent;
     transition: background var(--duration-slow) ease;
@@ -407,39 +379,6 @@
     background: var(--color-err-text);
   }
 
-  /* Caption-Zeile statt Header-Bar — Marginalie-Look. */
-  /* Name + Ideen-Zähler links beisammen; der Status schiebt sich (samt
-     «Leer speichern») nach rechts. Kein space-between: ein drittes Kind
-     landete sonst allein in der Zeilenmitte. */
-  .book-editor-page-header {
-    display: flex;
-    align-items: baseline;
-    gap: var(--space-sm);
-    padding-block-end: var(--space-xs);
-    font-size: var(--font-size-xs);
-    color: var(--color-muted);
-    border-bottom: 1px dotted var(--color-border);
-  }
-  .book-editor-page-name {
-    font-family: var(--font-sans);
-    font-weight: var(--fw-medium);
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-caps-wide);
-    color: var(--color-muted);
-  }
-  .book-editor-page-status {
-    margin-inline-start: auto;
-    font-family: var(--font-sans);
-    font-size: var(--font-size-xs);
-    font-style: italic;
-    color: var(--color-muted);
-  }
-  .book-editor-page-status--dirty, .book-editor-page-status--offline { color: var(--card-accent, currentColor); font-style: normal; }
-  .book-editor-page-status--saving  { color: var(--color-muted); }
-  .book-editor-page-status--saved   { color: var(--color-muted); }
-  .book-editor-page-status--error,
-  .book-editor-page-status--deleted,
-  .book-editor-page-status--conflict { color: var(--color-err-text); font-style: normal; }
   .book-editor-blank-save { font-size: var(--font-size-xs); }
   .book-editor-structure-banner { margin-bottom: var(--space-sm); }
 
@@ -447,7 +386,7 @@
      Read- und Edit-Modus identische Typografie. Subtiler Hauch beim Fokus,
      kein Border/Background-Wechsel sonst. */
   .book-editor-page-body {
-    padding-block: 28px;
+    padding-block: var(--space-10);
     min-height: 2em;
     outline: none;
     line-height: var(--lh-relaxed);
@@ -471,16 +410,8 @@
   .book-editor-page-body p { margin-block: 0.7em; }
   /* `:where()` hält die Spezifität auf der von `p` — sonst schlüge die Regel
      die gleich spezifischen Block-Regeln der SSoT (Blasen im Verlauf). */
-  .book-editor-page-body p:where(:first-child) { margin-block-start: 0.3em; }
-  .book-editor-page-body p:where(:last-child) { margin-block-end: 0.3em; }
-  /* Alle sechs Ebenen, nicht nur h1–h3: Grössen kommen aus der geteilten SSoT
-     (components/manuscript-content.css), Gewicht/Abstand/Schnitt sind hier
-     Stream-spezifisch und müssen über die Ebenen hinweg gleich laufen. */
-  .book-editor-page-body :is(h1, h2, h3, h4, h5, h6) {
-    font-weight: var(--fw-semibold);
-    margin-block: 1em 0.4em;
-    font-family: var(--font-serif);
-  }
+  .book-editor-page-body p:where(:first-child) { margin-block-start: 0; }
+  .book-editor-page-body p:where(:last-child) { margin-block-end: 0; }
   .book-editor-page-body blockquote {
     margin-inline-start: var(--space-md);
     padding-inline-start: var(--space-md);
@@ -623,7 +554,6 @@
     margin-block-end: var(--space-md);
   }
   .book-editor-stream { max-width: none; padding-inline: var(--space-sm); }
-  .book-editor-page-card::before { inset-inline-start: calc(-1 * var(--space-sm)); }
 }
 
 /* Media-Query nur für fixed-positionierte Find-Bar — viewport-bezogen,

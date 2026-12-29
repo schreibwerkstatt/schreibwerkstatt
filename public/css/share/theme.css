@@ -70,13 +70,8 @@
   --share-fw-semibold: 600;
   --share-fw-bold: 700;
   --ms-sans: var(--share-font-ui);
-  --ms-chapter-size: 30px;
-  --ms-subchapter-size: 24px;
-  --ms-subsubchapter-size: 20px;
   --ms-caption-size: 13px;
-  /* Titel-Kopf eines Beitrags (publizistische Buecher): Schlagzeile eine Stufe
-     unter der Kapitel-Ueberschrift, Lead deutlich ueber dem Fliesstext. */
-  --ms-article-title-size: 27px;
+  /* Titel-Kopf eines Beitrags (publizistische Buecher): Lead ueber dem Fliesstext. */
   --ms-lead-size: 18px;
   --ms-accent: var(--share-accent, var(--share-muted));
   /* Diagramm-Variante: der Server liefert das SVG fertig gerendert und damit mit
@@ -89,7 +84,6 @@
   --diagram-theme-dark: none;
   --ms-space-xs: 4px;
   --ms-space: 12px;
-  --ms-space-md: 18px;
   --ms-space-lg: 28px;
 }
 

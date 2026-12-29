@@ -39,6 +39,49 @@ function songKey(s) {
   return titel ? `${titel}\u0000${normInterpret(s?.interpret)}` : null;
 }
 
+// Der bekannte Song zu einem gemeldeten (Delta-Lauf): gleicher songKey, sonst der einzige
+// gleichen Titels, bei dem nur eine Seite den Interpreten belegt. Mehrere Kandidaten: null.
+function findKnownSong(rows, s) {
+  const key = songKey(s), titel = songTitleKey(s);
+  if (!key) return null;
+  const exakt = rows.find(r => songKey(r) === key);
+  if (exakt) return exakt;
+  const nah = rows.filter(r => songTitleKey(r) === titel && !normInterpret(r.interpret) !== !normInterpret(s.interpret));
+  return nah.length === 1 ? nah[0] : null;
+}
+
+const _insSong = db.prepare(`
+  INSERT INTO songs (book_id, song_uid, titel, interpret, art, genre, beschreibung, stimmung,
+    kontext_typ, erste_erwaehnung, erste_erwaehnung_page_id, sort_order, user_email, updated_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${NOW_ISO_SQL})`);
+const _insSongFigure = db.prepare('INSERT OR IGNORE INTO song_figures (song_id, figure_id, kontext_typ) VALUES (?, ?, ?)');
+const _insSongChapter = db.prepare('INSERT OR IGNORE INTO song_chapters (song_id, chapter_id, haeufigkeit) VALUES (?, ?, ?)');
+
+/** Felder eines gemeldeten Songs in Spaltenreihenfolge ab `interpret`. */
+const _songFelder = (s, erstePageId, sortOrder) => [s.interpret || null, _art(s.art), s.genre || null, s.beschreibung || null,
+  s.stimmung || null, s.kontext_typ || null, s.erste_erwaehnung || null, erstePageId, sortOrder];
+
+/** Song anlegen → songs.id. Gemeinsam für Voll- und Delta-Lauf, Transaktion beim Aufrufer. */
+function insertSong(bookId, userEmail, s, { uid, titel, erstePageId, sortOrder }) {
+  return Number(_insSong.run(bookId, uid, titel, ..._songFelder(s, erstePageId, sortOrder), userEmail || null).lastInsertRowid);
+}
+
+/** Beteiligte und Kapitel verknüpfen; Bestehendes bleibt. → 1 wenn neu, sonst 0 */
+const linkSongFigure = (songId, figureId, rolle) => _insSongFigure.run(songId, figureId, SONG_FIG_ROLLEN.includes(rolle) ? rolle : null).changes;
+const linkSongChapter = (songId, chapterId, haeufigkeit = 1) => _insSongChapter.run(songId, chapterId, haeufigkeit).changes;
+
+/** Freie song_uid neben den vergebenen (`song_1`, `song_2`, …). */
+function songUidSource(vergeben) {
+  const used = new Set(vergeben);
+  let seq = 0;
+  return () => {
+    let uid;
+    do { uid = `song_${++seq}`; } while (used.has(uid));
+    used.add(uid);
+    return uid;
+  };
+}
+
 // Schreibt die Musikbibliothek eines Laufs. Die `id` der Eingabe-Songs ist nur
 // lauf-intern (die Komplettanalyse nummeriert jeden Lauf neu `song_1…N`) und
 // wird hier NICHT als Identitaet benutzt: ein wiedererkannter Song (gleicher
@@ -75,32 +118,19 @@ function saveSongsToDb(bookId, songs, userEmail, chNameToId = null, pageNameToId
       const k = songKey(r);
       if (k) (byKey.get(k) ?? byKey.set(k, []).get(k)).push(r);
     }
-    const usedUids = new Set(existing.map(r => r.song_uid));
-    let uidSeq = 0;
-    const freshUid = () => {
-      let uid;
-      do { uid = 'song_' + (++uidSeq); } while (usedUids.has(uid));
-      usedUids.add(uid);
-      return uid;
-    };
+    const freshUid = songUidSource(existing.map(r => r.song_uid));
 
     const upd = db.prepare(`
       UPDATE songs SET titel=?, interpret=COALESCE(?, interpret), art=COALESCE(?, art), genre=?, beschreibung=?, stimmung=?,
         kontext_typ=?, erste_erwaehnung=?, erste_erwaehnung_page_id=?,
         sort_order=?, updated_at=${NOW_ISO_SQL}
       WHERE id=?`);
-    const ins = db.prepare(`
-      INSERT INTO songs (book_id, song_uid, titel, interpret, art, genre, beschreibung, stimmung,
-        kontext_typ, erste_erwaehnung, erste_erwaehnung_page_id, sort_order, user_email, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${NOW_ISO_SQL})`);
     const delSf = db.prepare('DELETE FROM song_figures WHERE song_id = ?');
     const delSc = db.prepare('DELETE FROM song_chapters WHERE song_id = ?');
     const figRows = db.prepare(
       'SELECT id, fig_id FROM figures WHERE book_id = ? AND user_email IS ?'
     ).all(bookId, userEmail || null);
     const figIdToRowId = Object.fromEntries(figRows.map(r => [r.fig_id, r.id]));
-    const insSf = db.prepare('INSERT OR IGNORE INTO song_figures (song_id, figure_id, kontext_typ) VALUES (?, ?, ?)');
-    const insSc = db.prepare('INSERT OR IGNORE INTO song_chapters (song_id, chapter_id, haeufigkeit) VALUES (?, ?, ?)');
 
     // Erst alle Zuordnungen, dann loeschen: eine freigegebene song_uid darf
     // nicht an einen neuen Song gehen, solange die alte Zeile noch steht.
@@ -140,30 +170,26 @@ function saveSongsToDb(bookId, songs, userEmail, chNameToId = null, pageNameToId
 
     plan.forEach(({ s, titel, match }, i) => {
       const erstPageId = resolveErstePageIdForSong(s.erste_erwaehnung, s.kapitel);
-      const vals = [titel, s.interpret || null, _art(s.art), s.genre || null, s.beschreibung || null,
-        s.stimmung || null, s.kontext_typ || null, s.erste_erwaehnung || null, erstPageId, i];
       let songDbId;
       if (match) {
         songDbId = match.id;
-        upd.run(...vals, songDbId);
+        upd.run(titel, ..._songFelder(s, erstPageId, i), songDbId);
         delSf.run(songDbId);
         delSc.run(songDbId);
       } else {
-        const [t, ...rest] = vals;
-        songDbId = ins.run(bookId, freshUid(), t, ...rest, userEmail || null).lastInsertRowid;
+        songDbId = insertSong(bookId, userEmail, s, { uid: freshUid(), titel, erstePageId: erstPageId, sortOrder: i });
       }
       written.push(songDbId);
       for (const f of (s.figuren || [])) {
         // figuren: entweder String (fig_id) oder Objekt { fig_id, kontext_typ }
         const ref = _toRefString(typeof f === 'object' && f ? (f.fig_id ?? f.id) : f);
         const rowId = ref ? figIdToRowId[ref] : null;
-        const fKtx = (typeof f === 'object' && f && SONG_FIG_ROLLEN.includes(f.kontext_typ)) ? f.kontext_typ : null;
-        if (rowId != null) insSf.run(songDbId, rowId, fKtx);
+        if (rowId != null) linkSongFigure(songDbId, rowId, f?.kontext_typ);
       }
       for (const k of (s.kapitel || [])) {
         const chapId = chapterIdByName(chNameToId, typeof k === 'object' && k ? (k.name ?? k) : k);
         const haeufigkeit = (k && typeof k === 'object' && k.haeufigkeit) || 1;
-        if (chapId != null) insSc.run(songDbId, chapId, haeufigkeit);
+        if (chapId != null) linkSongChapter(songDbId, chapId, haeufigkeit);
       }
     });
   })();
@@ -221,17 +247,16 @@ function listSongsForBook(bookId, userEmail) {
   return { songs, updated_at: updatedAt };
 }
 
-// Alle Song-Zeilen eines Buchs (alle Konten) — fuer den Full-Replace des Suchindex.
-function listSongIdsForBook(bookId) {
-  return db.prepare('SELECT id FROM songs WHERE book_id = ?').all(bookId);
-}
-
 module.exports = {
   SONG_FIG_ROLLEN,
   normInterpret,
   saveSongsToDb,
-  listSongIdsForBook,
+  insertSong,
+  linkSongFigure,
+  linkSongChapter,
+  songUidSource,
   listSongsForBook,
   songKey,
   songTitleKey,
+  findKnownSong,
 };

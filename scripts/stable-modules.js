@@ -59,6 +59,8 @@ const MODULES = {
       'routes/jobs/shared/chunking.js',  // splitGroupsIntoChunks, splitPageIntoParts
       'routes/jobs/shared/loader.js',    // chunkLimitsFor, resolveExtractSinglePassLimit
       'lib/name-normalize.js',
+      'db/scenes-write.js',              // Schreibwege, die Voll- und Delta-Lauf teilen
+      'db/world-fact-write.js',
     ],
     testName: /komplett|kontinuitaet|erzaehlprofil|entity-match|figuren-/i,
     testExplicit: [],

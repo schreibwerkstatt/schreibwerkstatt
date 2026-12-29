@@ -25,6 +25,8 @@ test('Reiter «Prüfen»: Strang-Lücken und vorbereitete Frage im Plot-Chat', a
   try {
     await page.evaluate(() => window.__app.togglePlotCard());
     await page.locator('.plot-view-tabs [role="tab"]', { hasText: 'Prüfen' }).click();
+    await expect(page.locator('.plot-strang .plot-check-status')).toContainText('mit Lücken');
+    await page.locator('.plot-strang .collapsible-toggle').click();
     const row = page.locator('.plot-strang-row', { hasText: 'Strang Testlinie' });
     await expect(row).toContainText('1 geplanter Beat');
     await expect(row).toContainText('Strang-Akt Tat');

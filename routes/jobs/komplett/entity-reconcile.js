@@ -13,7 +13,8 @@
 // Calls, und die Regel bleibt für die klaren Fälle zuständig (kein Token für Fälle, die
 // ohnehin entschieden sind).
 //
-// Ablauf pro Gattung, immer in dieser Reihenfolge:
+// Ablauf pro Gattung (`matchHintFor`), immer in dieser Reihenfolge:
+//   0. Katalog-Anker (katalog-anker.js): was die Extraktion selbst zugeordnet hat, ist entschieden
 //   1. `plan*Match` (NUR LESEND, aus db/ bzw. remap.js) → { matchOf, unsure }
 //   2. `judgeEntityPairs` beurteilt `unsure` → Hint-Map der bestätigten Paare
 //   3. `save*` mit `opts.matchHint` — die Schreibfunktion plant erneut, diesmal mit Hint
@@ -25,12 +26,10 @@
 // → keine Hints, und das Matching bleibt exakt das der Regel. Ein ausgefallener Judge
 // darf nie einen Merge erzwingen und nie den Job kippen.
 
-const appSettings = require('../../../lib/app-settings');
-const { updateJob, i18nErrText, settledAll } = require('../shared');
+const { updateJob, i18nErrText } = require('../shared');
 const { locationHintKey, figureHintKey, sceneHintKey } = require('../../../lib/entity-match');
-const { komplettMaxTokens } = require('./phases/tokens');
-const { providerClass } = require('../../../lib/ai');
-const { COST_LABEL, costTier } = require('./cost-labels');
+const { isJudgeEnabled, askPairs, judgePairs } = require('./paar-urteil');
+const { ankerHints, mergeHints } = require('./katalog-anker');
 
 // Paare pro Call und Calls pro Gattung. Der Graubereich ist bei Figuren und Orten meist
 // klein; bei Szenen paart der Planer innerhalb eines Kapitels jede neue mit jeder
@@ -47,7 +46,6 @@ const { COST_LABEL, costTier } = require('./cost-labels');
 const JUDGE_PAIR_CAP = 24;
 const JUDGE_MAX_CALLS = 25;
 const JUDGE_RANKS = 2;
-const JUDGE_CONCURRENCY = 3;
 
 // Stärke eines Kandidaten je Gattung. Figuren und Orte: Namens-Ähnlichkeit zuerst — dort
 // ist der Name das Hauptsignal, die Indizien sind dünn. Szenen: Indizien zuerst (gleicher
@@ -81,13 +79,12 @@ function rankJudgePairs(unsure, kind = 'figur') {
   return { ranked: ranked.map(r => r.u), total: seen.size };
 }
 
-function isJudgeEnabled(effectiveProvider) {
-  if (providerClass(effectiveProvider) !== 'cloud') return false;
-  const v = appSettings.get('ai.komplett.entity_match_judge');
-  return v === undefined || v === null || v === '' ? true : v === true || v === 'true' || v === 1 || v === '1';
-}
-
-const HINT_KEY = { figur: figureHintKey, ort: locationHintKey, szene: sceneHintKey };
+// Je Gattung: Hint-Schlüssel, Präfix der Katalog-Kennung, Name im Log.
+const GATTUNG = {
+  figur: { keyOf: figureHintKey, prefix: 'K', name: 'Figuren' },
+  ort: { keyOf: locationHintKey, prefix: 'O', name: 'Orte' },
+  szene: { keyOf: sceneHintKey, prefix: 'S', name: 'Szenen' },
+};
 
 // Vergleichs-Steckbrief einer Seite für den Prompt. Bewusst knapp: Name, Typ, ein paar
 // Zeilen Beschreibung, Kapitel/Seite/Figuren — mehr braucht die Entscheidung nicht, und
@@ -149,46 +146,20 @@ async function judgeEntityPairs(ctx, kind, { incoming, existing, unsure }) {
     if (pairs.length >= JUDGE_PAIR_CAP * JUDGE_MAX_CALLS) break;
   }
   if (!pairs.length) return hints;
-  const dropped = total - pairs.length;
-  if (dropped > 0) log.info(`Entitäten-Judge (${kind}): ${dropped} von ${total} Verdachtsfällen nicht vorgelegt (je Eintrag höchstens ${JUDGE_RANKS} Kandidaten, Deckel ${JUDGE_PAIR_CAP}×${JUDGE_MAX_CALLS}) – sie bleiben getrennt.`);
 
   updateJob(jobId, { statusText: 'job.phase.entityMatchJudge' });
-  const batches = [];
-  for (let i = 0; i < pairs.length; i += JUDGE_PAIR_CAP) batches.push(pairs.slice(i, i + JUDGE_PAIR_CAP));
-  const settled = await settledAll(batches.map(batch => () => call(jobId, tok,
-    prompts.buildEntityMatchJudgePrompt(bookName, kind, batch.map(p => ({ nr: p.nr, a: p.a, b: p.b }))),
-    sys.SYSTEM_ORTE_BLOCKS, null, null, undefined, 0.2, komplettMaxTokens(effectiveProvider),
-    prompts.SCHEMA_ENTITY_MATCH, costTier(COST_LABEL.match),
-  )), batches.length > 1 ? { concurrency: JUDGE_CONCURRENCY } : {});
-  const aborted = settled.find(r => r.status === 'rejected' && r.reason?.name === 'AbortError');
-  if (aborted) throw aborted.reason;
-  const paare = [];
-  let failed = 0;
-  settled.forEach((r, bi) => {
-    const label = batches.length > 1 ? ` Teil ${bi + 1}/${batches.length}` : '';
-    if (r.status === 'rejected') {
-      failed++;
-      log.warn(`Entitäten-Judge (${kind})${label} übersprungen (${i18nErrText(r.reason)}) – diese Paare bleiben regelbasiert.`);
-    } else if (!Array.isArray(r.value?.paare)) {
-      failed++;
-      log.warn(`Entitäten-Judge (${kind})${label}: Antwort ohne paare-Array – diese Paare bleiben regelbasiert.`);
-    } else {
-      paare.push(...r.value.paare);
-    }
+  const { bestaetigt, ausgefallen } = await judgePairs(pairs, {
+    frage: (teil) => askPairs({ call, jobId, tok, sys, prompts, provider: effectiveProvider },
+      prompts.buildEntityMatchJudgePrompt(bookName, kind, teil.map(p => ({ nr: p.nr, a: p.a, b: p.b })))),
+    proCall: JUDGE_PAIR_CAP, maxCalls: JUDGE_MAX_CALLS, log, warnings: ctx.warnings, name: `Entitäten-Judge (${kind})`,
+    total, auswahl: `je Eintrag höchstens ${JUDGE_RANKS} Kandidaten, `,
   });
-  if (failed) ctx.warnings?.push({ key: 'job.warn.entityMatchDegraded' });
-  if (failed === batches.length) return hints;
-  // «Erstes Urteil gilt» (unten) braucht die Rangfolge, nicht die Ankunftsreihenfolge
-  // der Teil-Antworten.
-  paare.sort((x, y) => Number(x?.nr) - Number(y?.nr));
+  if (ausgefallen) return hints;
 
-  const keyOf = HINT_KEY[kind];
+  const { keyOf } = GATTUNG[kind];
   const usedExisting = new Set();
   let confirmed = 0;
-  for (const v of paare) {
-    if (v?.gleich !== true) continue;
-    const p = pairs.find(x => x.nr === Number(v.nr));
-    if (!p) continue;
+  for (const p of bestaetigt) {
     const k = keyOf(incoming[p.u.index]);
     // Ein Incoming darf nur EIN Ziel bekommen und eine Bestands-Zeile nur EIN Incoming —
     // sagt das Modell bei einem ambigen Fall zweimal «gleich», gilt das erste Urteil
@@ -202,4 +173,26 @@ async function judgeEntityPairs(ctx, kind, { incoming, existing, unsure }) {
   return hints;
 }
 
-module.exports = { judgeEntityPairs, isJudgeEnabled, rankJudgePairs, JUDGE_PAIR_CAP, JUDGE_MAX_CALLS };
+/** Zuordnung Lauf-Eintrag → Bestandszeile VOR dem Speichern: Katalog-Anker zuerst, dann das
+ *  Urteil für den Rest-Graubereich. `plan(hint)` ist der lesende Planer der Gattung,
+ *  `validIds` die Bestands-IDs (fehlt = kein Bestand gezeigt). → Hint-Map für `save*`
+ *  oder null; ein gescheitertes Urteil lässt das Matching regelbasiert. */
+async function matchHintFor(ctx, kind, { incoming, validIds, plan }) {
+  const { log } = ctx;
+  const { keyOf, prefix, name } = GATTUNG[kind];
+  const anker = validIds ? ankerHints(incoming, { prefix, validIds, keyOf }) : { hint: new Map(), conflicts: 0 };
+  if (anker.hint.size || anker.conflicts) {
+    log.info(`Katalog-Anker ${name}: ${anker.hint.size} verankert${anker.conflicts ? `, ${anker.conflicts} doppelt beanspruchte Katalog-IDs der Regel überlassen` : ''}.`);
+  }
+  let hint = anker.hint;
+  try {
+    const { unsure, existing } = plan(hint.size ? hint : null);
+    if (unsure.length) hint = mergeHints(anker.hint, await judgeEntityPairs(ctx, kind, { incoming, existing, unsure }));
+  } catch (e) {
+    if (e.name === 'AbortError') throw e;
+    log.warn(`${name}-Match-Judge übersprungen (${i18nErrText(e)}) – Matching bleibt regelbasiert.`);
+  }
+  return hint.size ? hint : null;
+}
+
+module.exports = { matchHintFor, judgeEntityPairs, isJudgeEnabled, rankJudgePairs, JUDGE_PAIR_CAP, JUDGE_MAX_CALLS };

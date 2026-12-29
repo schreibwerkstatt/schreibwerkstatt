@@ -4,17 +4,15 @@
 // ./orte/orte-merge.js und ./orte/songs-merge.js und werden hier mit exportiert.
 const { saveOrteToDb, saveSongsToDb, planOrteMatch, applyAnalysisParents } = require('../../../../db/schema');
 const { answerOrtRefMap, resolveOrtTeilVon } = require('../szenen-ort-refs');
-const { listSongIdsForBook } = require('../../../../db/songs');
 const searchIndex = require('../../../../lib/search');
+const { refreshCatalogMentions } = require('../../../../lib/catalog-mentions');
 const { updateJob, i18nErrText } = require('../../shared');
-const { _remapFigNames, consolidationFitsCap, skippedChapterIds } = require('../utils');
+const { _remapFigNames, consolidationFitsCap, skippedChapterIds, warnDegraded } = require('../utils');
 const { komplettMaxTokens } = require('./tokens');
 const { getContextConfigFor } = require('../../../../lib/ai');
 const { COST_LABEL, costTier } = require('../cost-labels');
 const { dedupeLocationsWithinRun } = require('../../../../lib/entity-match');
-const { judgeEntityPairs } = require('../entity-reconcile');
-const { ankerHints, mergeHints } = require('../katalog-anker');
-const { locationHintKey } = require('../../../../lib/entity-match');
+const { matchHintFor } = require('../entity-reconcile');
 const { countActiveLocations } = require('../../../../db/katalog-anker');
 const { loadOrteFromDb, countSongsInDb } = require('../scope');
 const { PHASE_END } = require('../../../../lib/komplett-scope');
@@ -23,6 +21,12 @@ const { buildFallbackOrte, restoreOmittedOrte, buildOrtNameLookup, ortAliasesFro
 const {
   dedupeSongsWithinRun, remapSongFiguren, withFiguren: _withFiguren, buildFallbackSongs, restoreOmittedSongs, dropPlaceholderSongs,
 } = require('./orte/songs-merge');
+
+// In welchen Abschnitten die Namen stehen — Ableitung, ein Fehler hält den Lauf nicht auf.
+async function _refreshMentions({ bookIdInt, log }) {
+  try { await refreshCatalogMentions(bookIdInt); }
+  catch (e) { log.warn(`Orts-/Song-Erwähnungen nicht aktualisiert: ${e.message}`); }
+}
 
 // Kollaps-Riegel wie bei den Figuren (phases/figuren.js): liefert die Konsolidierung bei
 // einem gewachsenen Bestand (fast) nichts, würde der Reconcile den ganzen Ortskatalog
@@ -104,7 +108,7 @@ async function runPhase3(ctx, chapterOrte, figurenKompakt, isSinglePass, figName
         log.warn(`Orte-Konsolidierung übersprungen – erwarteter Output ~${fit.estOut} Tokens über dem `
           + `Cap ${fit.cap} (Truncation wäre sicher). Fallback auf kapitel-extrahierte Orte. `
           + 'Abhilfe: ai.<provider>.komplett.extract_max_tokens erhöhen.');
-        ctx.warnings?.push({ key: 'job.warn.orteKonsolidierungDegraded' });
+        warnDegraded(ctx, 'job.warn.orteKonsolidierungDegraded', { nachholbar: false });
         orteResultRaw = null;
       } else {
         try {
@@ -123,7 +127,7 @@ async function runPhase3(ctx, chapterOrte, figurenKompakt, isSinglePass, figName
           // viele Orte in einen Output packen müsste, Parse-Fehler, erschöpfter Retry) darf den
           // gesamten Job – inkl. bereits gespeicherter Figuren/Soziogramm/Fakten – NICHT verwerfen.
           log.warn(`Orte-Konsolidierung fehlgeschlagen (${i18nErrText(e)}) – Fallback auf kapitel-extrahierte Orte.`);
-          ctx.warnings?.push({ key: 'job.warn.orteKonsolidierungDegraded' });
+          warnDegraded(ctx, 'job.warn.orteKonsolidierungDegraded');
           orteResultRaw = null;
         }
       }
@@ -133,7 +137,7 @@ async function runPhase3(ctx, chapterOrte, figurenKompakt, isSinglePass, figName
       // regelbasiert mergen (flatten + Dedup nach Name, figuren_namen → fig_id aufgelöst).
       if (orteResultRaw !== null) {
         log.warn('Orte-Konsolidierung lieferte kein orte-Array – Fallback auf kapitel-extrahierte Orte.');
-        ctx.warnings?.push({ key: 'job.warn.orteKonsolidierungDegraded' });
+        warnDegraded(ctx, 'job.warn.orteKonsolidierungDegraded');
       }
       orte = buildFallbackOrte(chapterOrte, figNameToId, figNameToIdLower);
       updateJob(jobId, { progress: PHASE_END.orteConsolidate });
@@ -189,32 +193,19 @@ async function runPhase3(ctx, chapterOrte, figurenKompakt, isSinglePass, figName
   const bestand = countActiveLocations(bookIdInt, email);
   if (_kollabiert(bestand, orte.length)) {
     log.error(`Orte-Konsolidierung kollabiert: ${orte.length} Orte gegen ${bestand} aktive im Katalog – Bestand bleibt.`);
-    ctx.warnings?.push({ key: 'job.warn.orteKollaps', params: { neu: orte.length, aktiv: bestand } });
+    warnDegraded(ctx, 'job.warn.orteKollaps', { params: { neu: orte.length, aktiv: bestand } });
     return loadOrteFromDb(bookIdInt, email);
   }
-  // Katalog-Anker zuerst, dann der Judge für den Rest-Graubereich (wie Phase 2).
-  const anker = ctx.katalogAnker
-    ? ankerHints(orte, { prefix: 'O', validIds: ctx.katalogAnker.ortIds, keyOf: locationHintKey })
-    : { hint: new Map(), conflicts: 0 };
-  if (anker.hint.size || anker.conflicts) {
-    log.info(`Katalog-Anker Orte: ${anker.hint.size} verankert${anker.conflicts ? `, ${anker.conflicts} doppelt beanspruchte Katalog-IDs der Regel überlassen` : ''}.`);
-  }
-  let ortHint = anker.hint.size ? anker.hint : null;
-  try {
-    const plan = planOrteMatch(bookIdInt, orte, email, idMaps.chNameToId, ortHint);
-    if (plan.unsure.length) {
-      const judged = await judgeEntityPairs(ctx, 'ort', { incoming: orte, existing: plan.existing, unsure: plan.unsure });
-      if (judged?.size) ortHint = mergeHints(anker.hint, judged);
-    }
-  } catch (e) {
-    if (e.name === 'AbortError') throw e;
-    log.warn(`Orte-Match-Judge übersprungen (${i18nErrText(e)}) – Matching bleibt regelbasiert.`);
-  }
+  const matchHint = await matchHintFor(ctx, 'ort', {
+    incoming: orte, validIds: ctx.katalogAnker?.ortIds,
+    plan: (hint) => planOrteMatch(bookIdInt, orte, email, idMaps.chNameToId, hint),
+  });
   saveOrteToDb(bookIdInt, orte, email, idMaps.chNameToId, idMaps.pageNameToIdByChapter,
     { preserveExistingCoords: true, matchBy: 'name', onMissing: 'stale',
       keepChapterIds: skippedChapterIds(ctx),
-      matchHint: ortHint && ortHint.size ? ortHint : null });
+      matchHint });
   log.info(`${orte.length} Schauplätze gespeichert.`);
+  await _refreshMentions(ctx);
 
   const { ortNameToId, ortNameToIdLower } = buildOrtNameLookup(orte, aliasesByIdx);
   _saveHierarchie(ctx, orte, ortNameToId, ortNameToIdLower);
@@ -284,7 +275,7 @@ async function runPhase3Songs(ctx, chapterSongs, figurenKompakt, isSinglePass, f
         log.warn(`Songs-Konsolidierung übersprungen – erwarteter Output ~${fit.estOut} Tokens über dem `
           + `Cap ${fit.cap} (Truncation wäre sicher). Fallback auf kapitel-extrahierte Songs. `
           + 'Abhilfe: ai.<provider>.komplett.extract_max_tokens erhöhen.');
-        ctx.warnings?.push({ key: 'job.warn.songsKonsolidierungDegraded' });
+        warnDegraded(ctx, 'job.warn.songsKonsolidierungDegraded', { nachholbar: false });
       } else {
         try {
           songsResultRaw = await call(jobId, tok,
@@ -298,7 +289,7 @@ async function runPhase3Songs(ctx, chapterSongs, figurenKompakt, isSinglePass, f
           // bereits extrahiert. Ein Konsolidierungs-Fehler (typisch: aiTruncated) darf den Job
           // inkl. bereits gespeicherter Figuren/Orte NICHT verwerfen.
           log.warn(`Songs-Konsolidierung fehlgeschlagen (${i18nErrText(e)}) – Fallback auf kapitel-extrahierte Songs.`);
-          ctx.warnings?.push({ key: 'job.warn.songsKonsolidierungDegraded' });
+          warnDegraded(ctx, 'job.warn.songsKonsolidierungDegraded');
         }
       }
       if (Array.isArray(songsResultRaw?.songs)) {
@@ -314,7 +305,7 @@ async function runPhase3Songs(ctx, chapterSongs, figurenKompakt, isSinglePass, f
       } else {
         if (songsResultRaw !== null) {
           log.warn('Songs-Konsolidierung lieferte kein songs-Array – Fallback auf kapitel-extrahierte Songs.');
-          ctx.warnings?.push({ key: 'job.warn.songsKonsolidierungDegraded' });
+          warnDegraded(ctx, 'job.warn.songsKonsolidierungDegraded');
         }
         songs = buildFallbackSongs(chapterSongs, figNameToId, figNameToIdLower);
       }
@@ -324,14 +315,13 @@ async function runPhase3Songs(ctx, chapterSongs, figurenKompakt, isSinglePass, f
   const songBestand = countSongsInDb(bookIdInt, email);
   if (_kollabiert(songBestand, songs.length)) {
     log.error(`Songs-Konsolidierung kollabiert: ${songs.length} Songs gegen ${songBestand} im Katalog – Bestand bleibt.`);
-    ctx.warnings?.push({ key: 'job.warn.songsKollaps', params: { neu: songs.length, aktiv: songBestand } });
+    warnDegraded(ctx, 'job.warn.songsKollaps', { params: { neu: songs.length, aktiv: songBestand } });
     return { songs: [], songsCount: songBestand };
   }
   saveSongsToDb(bookIdInt, songs, email, idMaps.chNameToId, idMaps.pageNameToIdByChapter);
-  // Suchindex wie Figuren/Orte/Szenen (remap.js): Full-Replace der Songs des Buchs.
-  searchIndex.removeKindForBook('song', bookIdInt);
-  for (const r of listSongIdsForBook(bookIdInt)) searchIndex.upsertSong(r.id);
+  await searchIndex.refreshKindsForBook(bookIdInt, ['song']);
   log.info(`${songs.length} Songs gespeichert.`);
+  await _refreshMentions(ctx);
   return { songs };
 }
 
@@ -375,7 +365,7 @@ async function runPhase3OrteCall(ctx, chapterOrte, figurenKompaktForPrompt) {
     log.warn(`Orte-Konsolidierung übersprungen – erwarteter Output ~${fit.estOut} Tokens über dem `
       + `Cap ${fit.cap} (Truncation wäre sicher). Fallback auf kapitel-extrahierte Orte. `
       + 'Abhilfe: ai.<provider>.komplett.extract_max_tokens erhöhen.');
-    ctx.warnings?.push({ key: 'job.warn.orteKonsolidierungDegraded' });
+    warnDegraded(ctx, 'job.warn.orteKonsolidierungDegraded', { nachholbar: false });
     return null;
   }
   try {
@@ -392,7 +382,7 @@ async function runPhase3OrteCall(ctx, chapterOrte, figurenKompaktForPrompt) {
     // P2-Ergebnis verwerfen. null zurückgeben; runPhase3 fällt dann auf den regelbasierten
     // Orte-Merge zurück (kapitel-extrahierte Orte), statt den Job zu killen.
     log.warn(`Orte-Konsolidierung (parallel) fehlgeschlagen (${i18nErrText(e)}) – Fallback auf kapitel-extrahierte Orte.`);
-    ctx.warnings?.push({ key: 'job.warn.orteKonsolidierungDegraded' });
+    warnDegraded(ctx, 'job.warn.orteKonsolidierungDegraded');
     return null;
   }
 }

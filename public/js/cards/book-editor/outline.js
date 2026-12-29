@@ -104,11 +104,27 @@ export const bookEditorOutlineMethods = {
       });
       for (const t of targets) io.observe(t);
       this._outlineObserver = io;
+      this._observeChapterHeads();
+    },
+
+    // Höhe jedes Kapitelkopfs als `--head-h` an seine Zeile: ein umbrochener
+    // Titel klebt dadurch mit seiner letzten Zeile (book-editor-structure.css).
+    _observeChapterHeads() {
+      if (typeof ResizeObserver === 'undefined') return;
+      const ro = new ResizeObserver((entries) => {
+        for (const { target } of entries) {
+          if (target.offsetHeight) target.style.setProperty('--head-h', target.offsetHeight + 'px');
+        }
+      });
+      for (const row of this.$root.querySelectorAll('.book-editor-row--chapter')) ro.observe(row);
+      this._headObserver = ro;
     },
 
     _teardownOutlineObserver() {
       this._outlineUnpinCtrl?.abort();
       this._outlineUnpinCtrl = null;
+      this._headObserver?.disconnect();
+      this._headObserver = null;
       if (this._outlineObserver) {
         this._outlineObserver.disconnect();
         this._outlineObserver = null;

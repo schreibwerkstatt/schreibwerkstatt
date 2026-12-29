@@ -127,3 +127,11 @@ test('alle drei Chat-Prompts kappen den Figuren-Block', () => {
     assert.match(prompt, /NUR \d+ von 60 Figuren/, `${name}: Kappung ist offengelegt`);
   }
 });
+
+test('Kurzform nennt den Tod: †Datum bzw. † ohne Datum', () => {
+  const list = Array.from({ length: 60 }, (_, i) => ({ ...figur(i, 3), ...(i === 58 ? { verstorben: '1972' } : i === 59 ? { verstorben: true } : {}) }));
+  const text = buildFigurenBlock(list, { maxChars: 12000, detailTools: true, toolNames: ['get_figure_profile'] }).text;
+  assert.match(text, /Figur 58[^\n]*†1972/);
+  assert.match(text, /Figur 59[^\n]*†(?!\d)/);
+  assert.ok(!/Figur 57 [^\n;]*†/.test(text.split('Figur 58')[0]));
+});

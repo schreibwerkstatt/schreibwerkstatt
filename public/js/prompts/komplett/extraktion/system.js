@@ -18,12 +18,15 @@ import {
   _schemaBody,
   _ASSIGNMENTS_SCHEMA_BLOCK,
   _EREIGNIS_RULES,
-  SZENEN_ORTE_REFS_RULE,
-  SZENE_TITEL_SPEC,
-  SZENE_KOMMENTAR_SPEC,
-  SZENE_TITEL_RULE,
-  SZENE_KOMMENTAR_RULE,
+  szenenSchema,
+  SZENEN_RULES,
 } from '../schema-strings.js';
+
+// Kürzere Feldtexte im lokalen Orte+Szenen-Pass.
+const _SZENEN_FELDER_LOCAL = {
+  seite: 'NUR der Abschnittstitel aus dem titel-Attribut eines <abschnitt>-Tags, wortgleich (nur der Wert: «Was macht Adrian?», nicht «titel=…»). NIE der Kapitelname. Leer wenn unklar.',
+  kapitel: 'NUR der Kapitelname aus dem pfad-Attribut des <kapitel>-Tags, wortgleich. Nicht der Abschnittstitel. Leer wenn unklar.',
+};
 
 // Kombiniertes Schema für Komplett-Extraktion (P1+P5 merged).
 // buildSystemKomplett() bettet es in den System-Prompt ein → Caching über alle Kapitel-Calls.
@@ -39,17 +42,7 @@ Antworte mit diesem JSON-Schema:
   ${_schemaBody(ORTE_SCHEMA)},
   ${_schemaBody(SONGS_SCHEMA)},
   ${FAKTEN_SCHEMA},
-  "szenen": [
-    {
-      "seite": "NUR der Abschnittstitel aus dem titel-Attribut eines <abschnitt>-Tags, wortgleich. Nur der Wert: «Was macht Adrian?», nicht «titel=…». NIEMALS den Kapitelnamen als seite. Leer wenn kein passender Abschnitt identifizierbar.",
-      "kapitel": "NUR der Kapitelname aus dem pfad-Attribut des <kapitel>-Tags, wortgleich. Nur der Wert: «Der Vater», nicht «pfad=…». Nicht der Abschnittstitel. Leer wenn unklar.",
-      "titel": "${SZENE_TITEL_SPEC}",
-      "wertung": "stark|mittel|schwach",
-      "kommentar": "${SZENE_KOMMENTAR_SPEC}",
-      "figuren_namen": ["Figurenname exakt wie im Text"],
-      "orte_refs": ["id aus orte dieser Antwort, z.B. ort_3"]
-    }
-  ],
+  ${szenenSchema({ katalogId: !_isLocal })},
   "assignments": [
     {
       "figur_name": "Figurenname exakt wie im Text",
@@ -108,30 +101,10 @@ ${SONGS_RULES}
 
 ${FAKTEN_RULES}
 
-Szenen-Regeln:
-- Eine Szene ist ein abgegrenzter Handlungsabschnitt mit eigenem Anfang und Ende
-- seite: NUR der Abschnittstitel aus dem «titel» des <abschnitt>-Tags. Aus <abschnitt titel="Was macht Adrian?"> wird «Was macht Adrian?». Wortwörtlich (Gross-/Kleinschreibung, Satzzeichen). Leer lassen wenn kein passender Abschnitt identifizierbar. Der Kapitelname ist NIE ein gültiger Wert für seite.
-- kapitel: NUR der Kapitelname aus dem «pfad» des <kapitel>-Tags, wortgleich.
-- figuren_namen: aktiv beteiligte Figuren – Namen exakt wie im Text (vollständiger Name oder Spitzname); leeres Array wenn keine Figur beteiligt
-${SZENEN_ORTE_REFS_RULE}
-- wertung: «stark» = überzeugend, erreicht ihre Wirkung, «mittel» = verbesserungswürdig, «schwach» = klare Schwächen
-${SZENE_TITEL_RULE}
-${SZENE_KOMMENTAR_RULE}
-- Kein Cap auf Anzahl Szenen – vollständige Erfassung aller Handlungsabschnitte wichtiger als Kürze. Pro Kapitel mit Handlung mindestens eine Szene.
-- Nur wenn ein Kapitel ausschliesslich aus Exposition/Beschreibung ohne Handlungsabschnitt besteht: «szenen» als leeres Array
+${SZENEN_RULES}
 
-Ereignis-Regeln:
-- typ='persoenlich': echte biografische Wendepunkte (Geburt, Tod, Trauma, neue/beendete Beziehung, Jobwechsel, Umzug, wichtige Entscheidung) – nur wenn tatsächlich im Text belegt
-- typ='extern': gesellschaftliche/historische Ereignisse – SEHR GROSSZÜGIG erfassen: Kriege, politische Umbrüche, Sport- und Kulturereignisse, Wirtschaftskrisen, Seuchen, Naturkatastrophen; auch wenn nur kurz erwähnt; jedes externe Ereignis ALLEN betroffenen Figuren zuweisen
-- subtyp: feiner Subtyp (Whitelist) – geburt, tod, hochzeit, liebe, trennung, krankheit, reise, umzug, konflikt, wendepunkt, entdeckung, verlust, sieg, ausbildung, abschluss, stellenantritt, berufswechsel, jobverlust, pensionierung (für typ=persoenlich) bzw. extern_politisch, extern_wirtschaftlich, extern_natur, extern_kulturell, extern_krieg (für typ=extern). liebe=Beginn einer Liebesbeziehung; trennung=Scheidung/Trennung; krankheit=Erkrankung/Verletzung; umzug=dauerhafter Wohnortwechsel (nicht reise); extern_wirtschaftlich=Wirtschaftskrise/Crash; extern_krieg=Krieg/Schlacht. ausbildung=Beginn von Lehre/Studium/Weiterbildung; abschluss=Lehr-/Studien-/Berufsabschluss (nicht Schulabschluss bis Matur); stellenantritt=neue Stelle oder Selbständigkeit; berufswechsel=Wechsel in einen anderen Beruf; jobverlust=Kündigung/Entlassung/Konkurs; pensionierung=Ruhestand. Wenn nichts klar passt: 'sonstiges'.
-- datum: Original-String wie im Text vorhanden (z.B. «Mai 1850», «12. März 1850», «1850», «Tag 3», «vor der Reise»). datum_label spiegelt das in einer user-lesbaren Form.
-- datum_year/datum_month/datum_day PFLICHT zerlegen falls aus Text/Kontext berechenbar; Felder ohne Information null lassen.
-- JAHRES-INFERENZ (wichtig): Steht am Ereignis kein explizites Datum, ist das Jahr aber aus dem Kontext erschliessbar – aus einer vorher verankerten Jahreszahl plus relativen Angaben («zwei Jahre später», «im Frühjahr darauf», «als sie 30 war»), aus der Lebensspanne der Figur oder der etablierten Epoche/dem Setting – dann das abgeleitete Jahr (notfalls nur das Jahrzehnt) GROSSZÜGIG in datum_year eintragen und datum_unsicher=true setzen. Lieber ein plausibel abgeleitetes (als unsicher markiertes) Jahr als gar keins.
-- datum_unsicher=false NUR für explizit im Text belegte Datumsangaben. Ist auch das Jahr nicht erschliessbar, bleibt alles null – Event landet im «unbekannt»-Bucket, wird aber trotzdem aufgenommen.
-- Spannen-Events (Krieg, Reise, Studium, Schwangerschaft): Start in datum_year/month/day, Ende in datum_ende_year/month/day. Ein-Punkt-Events lassen datum_ende_* null.
-- story_tag: Wenn der Text relative Zeit nutzt («Tag 3», «am dritten Tag der Reise») statt eines Kalenders, hier den INT-Wert eintragen.
-- figur_name: exakt wie in figuren[].name dieser Antwort (kanonischen Namen aus der Figurenliste verwenden, KEINE Textvariante, kein Titel, kein Spitzname der dort nicht steht)
-- Nur Figuren ausgeben die mindestens ein Ereignis haben; leeres assignments-Array wenn keine Ereignisse gefunden`;
+${_EREIGNIS_RULES}
+- figur_name: exakt wie in figuren[].name dieser Antwort (kanonischen Namen aus der Figurenliste verwenden, KEINE Textvariante, kein Titel, kein Spitzname der dort nicht steht)`;
 }
 
 // Split-Schemas für lokale Modelle (Welle 4 · #11). Kleine Modelle werden vom kombinierten
@@ -218,17 +191,7 @@ function buildKomplettSchemaOrteSzenen(_kontext = '') {
 {
   ${_schemaBody(ORTE_SCHEMA)},
   ${_schemaBody(SONGS_SCHEMA)},${faktenSchemaLine}
-  "szenen": [
-    {
-      "seite": "NUR der Abschnittstitel aus dem titel-Attribut eines <abschnitt>-Tags, wortgleich (nur der Wert: «Was macht Adrian?», nicht «titel=…»). NIE der Kapitelname. Leer wenn unklar.",
-      "kapitel": "NUR der Kapitelname aus dem pfad-Attribut des <kapitel>-Tags, wortgleich. Nicht der Abschnittstitel. Leer wenn unklar.",
-      "titel": "${SZENE_TITEL_SPEC}",
-      "wertung": "stark|mittel|schwach",
-      "kommentar": "${SZENE_KOMMENTAR_SPEC}",
-      "figuren_namen": ["Figurenname exakt wie im Text"],
-      "orte_refs": ["id aus orte dieser Antwort, z.B. ort_3"]
-    }
-  ]
+  ${szenenSchema(_isLocal ? _SZENEN_FELDER_LOCAL : { katalogId: true })}
 }`;
   if (_isLocal) {
     return `${schemaPart}
@@ -254,13 +217,7 @@ ${ORTE_RULES}
 Musik-Regeln:
 ${SONGS_RULES}
 
-Szenen-Regeln:
-- seite: NUR der «titel» des <abschnitt>-Tags im aktuellen Kapitel, wortgleich. NIEMALS den Kapitelnamen. Bei Unklarheit: leer.
-- figuren_namen: Klarnamen exakt wie im Text; leeres Array wenn keine Figur beteiligt.
-${SZENEN_ORTE_REFS_RULE}
-- wertung: «stark» = überzeugend, erreicht ihre Wirkung, «mittel» = verbesserungswürdig, «schwach» = klare Schwächen.
-${SZENE_TITEL_RULE}
-${SZENE_KOMMENTAR_RULE}`;
+${SZENEN_RULES}`;
 }
 
 /** Schema-Block nur für Fakten (Claude-Single-Pass C, parallel zu A1/B).

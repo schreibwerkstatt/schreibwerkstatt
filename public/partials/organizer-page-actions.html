@@ -1,8 +1,8 @@
 <!-- @expects page -->
 <!--
-  Geteilte Aktions-Spalte einer Organizer-Seitenzeile: Sync-Provider-Badges,
+  Geteilte Aktions-Spalte einer Organizer-Seitenzeile: Sync-Provider-Badges, Umfang,
   Bearbeitungsstand, „Verschieben nach Kapitel" und das Aktionsmenü (⋯, organizer-menu.html —
-  dort „In anderes Buch" und Löschen). Identisch in der
+  dort Öffnen, Umbenennen, „In anderes Buch" und Löschen). Identisch in der
   Solo-Liste und allen drei Kapitel-Tiefen → SSoT als string-seitiger Fragment-
   Include (Marker @include organizer-page-actions, app-ui.js#_resolveIncludes),
   pro x-for-Iteration geklont. `page` + `$syncProviders` stammen aus dem
@@ -57,15 +57,20 @@
   und baut sich beim Schliessen wieder ab (view.js#isRowCombo/openRowCombo/
   closeRowCombo). Grund: echte Instanzen pro Seitenzeile skalieren nicht.
 -->
+<template x-if="redaktionEnabled && redaktionOf(page.id)">
+  <span class="badge organizer-redaktion-badge"
+        :class="'badge--redaktion-' + redaktionOf(page.id).status
+                + (redaktionOf(page.id).stale ? ' organizer-redaktion-badge--stale' : '')"
+        :data-tip="redaktionTip(page.id)"
+        x-text="redaktionLabel(redaktionOf(page.id).status)"></span>
+</template>
+<!-- Umfang wie in der Sidebar; zwischen Plakette und Auswahlfeldern, damit er
+     in allen Zeilen in derselben Spalte steht. -->
+<template x-if="$app.tokEsts[page.id]">
+  <span class="badge badge--sm badge-neutral organizer-length" x-text="$app.charBadge($app.tokEsts[page.id].chars)"></span>
+</template>
 <template x-if="redaktionEnabled">
   <span class="organizer-redaktion display-contents">
-    <template x-if="redaktionOf(page.id)">
-      <span class="badge organizer-redaktion-badge"
-            :class="'badge--redaktion-' + redaktionOf(page.id).status
-                    + (redaktionOf(page.id).stale ? ' organizer-redaktion-badge--stale' : '')"
-            :data-tip="redaktionTip(page.id)"
-            x-text="redaktionLabel(redaktionOf(page.id).status)"></span>
-    </template>
     <template x-if="!isRowCombo(page.id, 'redaktion')">
       <div class="combobox-wrap combobox-wrap--compact organizer-redaktion-combo">
         <button type="button" class="combobox-trigger" aria-haspopup="listbox" aria-expanded="false"

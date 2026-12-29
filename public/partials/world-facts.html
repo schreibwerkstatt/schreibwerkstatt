@@ -119,12 +119,15 @@
                       </button>
                     </span>
                   </div>
-                  <div class="entity-refs weltfakten-row-meta" x-show="f.chapter_refs?.length || f.seite">
+                  <div class="entity-refs weltfakten-row-meta" x-show="f.chapter_refs?.length || f.page_ids?.length || f.seite">
                     <template x-for="k in (f.chapter_refs || [])" :key="k.chapter_id">
                       <button type="button" class="entity-ref" x-entity-ref="{ type: 'kapitel', id: k.chapter_id, name: k.chapter_name }"></button>
                     </template>
-                    <template x-if="f.seite">
-                      <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', name: f.seite, kapitel: (f.kapitel || [])[0] }"></button>
+                    <template x-for="id in (f.page_ids || [])" :key="'s' + id">
+                      <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id }"></button>
+                    </template>
+                    <template x-if="f.seite && !f.page_ids?.length">
+                      <span class="muted-msg muted-msg--sm" x-text="f.seite"></span>
                     </template>
                   </div>
                 </div>
@@ -191,7 +194,8 @@
               <span x-text="s.fakt"></span>
               <span x-show="s.replaced_by" class="tag" x-text="$app.t('weltfakten.ausgeblendet.ersetzt')"></span>
             </span>
-            <button type="button" class="btn-compact" @click="wfRestore(s)" x-text="$app.t('weltfakten.ausgeblendet.restore')"></button>
+            <button type="button" class="icon-btn icon-btn--ghost" @click="wfRestore(s)"
+                    :data-tip="$app.t('weltfakten.ausgeblendet.restore')" :aria-label="$app.t('weltfakten.ausgeblendet.restore')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#rotate-ccw"/></svg></button>
           </li>
         </template>
       </ul>
@@ -209,7 +213,7 @@
     <div x-bind="panel" class="collapsible-section" x-cloak>
       <p class="card-hint card-section" x-text="$app.t(wfFactcheck.bookOptIn ? 'weltfakten.factcheck.hint' : 'weltfakten.factcheck.notEnabled')"></p>
       <div class="card-section">
-        <button type="button" class="secondary"
+        <button type="button" class="btn-compact"
                 @click="wfFactcheckRun()"
                 :disabled="wfFcRunning || !wfFactcheck.bookOptIn || !$store.nav.selectedBookId">
           <span x-text="$app.t(wfFcRunning ? 'weltfakten.factcheck.starting' : 'weltfakten.factcheck.start')"></span>

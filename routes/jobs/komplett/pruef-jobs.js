@@ -14,6 +14,20 @@ const { bus } = require('../shared/events');
 const { providerClass } = require('../../../lib/ai');
 const appSettings = require('../../../lib/app-settings');
 const { getBookSchulsystem } = require('../../../db/book-settings');
+const { lastDoneJobRun } = require('../../../db/job-runs');
+const { STEP_JOB_TYPES } = require('./scope');
+
+/** Umfang ohne die Prüfungen, die den heutigen Katalog schon gelesen haben: ihr letzter
+ *  erfolgreicher Lauf begann nach `katalogStand` (ISO). Für einen Lauf, der den Katalog
+ *  unverändert vorfand — eine teure Prüfung desselben Stands brächte nichts Neues. */
+function offenePruefungen(scope, { bookId, userEmail, katalogStand }) {
+  const gelesen = (type) => {
+    const run = lastDoneJobRun(type, bookId, userEmail);
+    return !!run && (run.started_at || run.ended_at) >= katalogStand;
+  };
+  return Object.fromEntries(Object.entries(scope).map(([step, an]) =>
+    [step, an && !(STEP_JOB_TYPES[step] && gelesen(STEP_JOB_TYPES[step]))]));
+}
 
 /** Ruft `fn` einmal auf, sobald der Job `jobId` terminal ist (done/error/cancelled —
  *  auch abgebrochen, solange er noch wartete). */
@@ -103,4 +117,4 @@ function enqueuePruefJobs({ bookId, bookName, userEmail, scope, provider }) {
   return out;
 }
 
-module.exports = { enqueuePruefJobs };
+module.exports = { enqueuePruefJobs, offenePruefungen };

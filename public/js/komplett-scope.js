@@ -19,6 +19,9 @@ export const KOMPLETT_STEPS = [
   { key: 'stationen',     group: 'pruefung', cloudOnly: false },
 ];
 
+// Job-Typen, die den Katalog schreiben: Volllauf und Delta-Lauf («Nur Änderungen»).
+export const KATALOG_JOB_TYPES = ['komplett-analyse', 'komplett-delta'];
+
 export const KOMPLETT_CORE_STEPS = ['seiten', 'extraktion', 'figuren', 'weltfakten'];
 
 export const KOMPLETT_STEP_KEYS = KOMPLETT_STEPS.map(s => s.key);
@@ -34,6 +37,22 @@ export const KOMPLETT_PHASES = [
   { key: 'szenenEvents',       end: 78, scope: ['szenen', 'ereignisse'] },
   { key: 'timeline',           end: 97, scope: ['ereignisse'] },
 ];
+
+export const KOMPLETT_DELTA_PHASES = [
+  { key: 'loadPages',   end: 12 },
+  { key: 'deltaBlocks', end: 78 },
+  { key: 'timeline',    end: 97 },
+];
+
+// Zuschaltbare Prüfungen des Delta-Laufs; Fehlendes ist AUS (Gegenstück: Volllauf).
+export const DELTA_STEPS = KOMPLETT_STEPS.filter(s => s.group === 'pruefung' && s.key !== 'coverage');
+
+export const DELTA_FULL_RUN_RATIO = 0.4;
+
+export function normalizeDeltaScope(raw) {
+  const src = (raw && typeof raw === 'object') ? raw : {};
+  return Object.fromEntries(DELTA_STEPS.map(s => [s.key, src[s.key] === true]));
+}
 
 /** Rohen Umfang auf die bekannten Schluessel normalisieren. Fehlendes ist AN. */
 export function normalizeKomplettScope(raw) {

@@ -17,6 +17,7 @@
 //   Template: Fragment plot-backlinks mit `x-data="{ beatOwnerId: f.id }"` darueber
 
 import { fetchJson } from '../utils.js';
+import { sameData } from '../utils/same-data.js';
 import { isSelectedBook } from '../cards/book-guard.js';
 
 export const plotBacklinkMethods = {
@@ -32,7 +33,8 @@ export const plotBacklinkMethods = {
     try {
       const data = await fetchJson(`/plot/links?book_id=${bookId}&kind=${kind}`);
       if (!isSelectedBook(bookId)) return; // Buch inzwischen gewechselt
-      this.plotBacklinks = data?.links || {};
+      const links = data?.links || {};
+      if (!sameData(this.plotBacklinks, links)) this.plotBacklinks = links;
     } catch {
       this.plotBacklinks = {};
     }

@@ -4,6 +4,7 @@ import { EVT } from '../events.js';
 import { isTempId } from '../repo/structure-queue.js';
 import { tFetchError } from '../i18n.js';
 import { isSelectedBook } from '../cards/book-guard.js';
+import { nameFieldSel } from './view.js';
 
 // Fehlercode, mit dem `_runMutation` eine Mutation nach einem Buchwechsel
 // still abbricht (siehe dort).
@@ -57,8 +58,8 @@ export const persistMethods = {
     const pageId = el.closest('[data-page-id]')?.dataset.pageId;
     const chapterId = el.closest('.organizer-chapter[data-chapter-id]')?.dataset.chapterId;
     const sel = pageId != null
-      ? `.organizer-page[data-page-id="${pageId}"] .organizer-name`
-      : chapterId != null ? `.organizer-chapter[data-chapter-id="${chapterId}"] > .organizer-chapter-header .organizer-name--chapter` : null;
+      ? nameFieldSel('page', pageId)
+      : chapterId != null ? nameFieldSel('chapter', chapterId) : null;
     if (!sel) return null;
     return { sel, value: el.value, start: el.selectionStart, end: el.selectionEnd };
   },

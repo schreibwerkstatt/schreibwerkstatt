@@ -375,10 +375,11 @@ test('behaviorReport: Job-Herkunft trennt «von Hand» und «automatisch», Altl
 test('behaviorReport: Schreibzeit aller Clients aus writing_time, ohne Doppelzählung, Admins aussen vor, gleich Tab «Zeit»', () => {
   const tt = require('../../db/time-tracking');
   const { listTimeUsage } = require('../../db/admin-usage');
-  const { localIsoDate, isoAddDays } = require('../../lib/local-date');
-  const today = localIsoDate(new Date());
-  const range = { fromIso: `${today}T00:00:00.000Z`, toIso: `${isoAddDays(today, 1)}T00:00:00.000Z` };
+  const { isoAddDays } = require('../../lib/local-date');
   const now = new Date().toISOString();
+  // UTC-Tag, nicht Ortstag: der Bereich ist in UTC, die Events tragen UTC-Zeit.
+  const today = now.slice(0, 10);
+  const range = { fromIso: `${today}T00:00:00.000Z`, toIso: `${isoAddDays(today, 1)}T00:00:00.000Z` };
   appUsers.createUser({ email: 'native@ex.com' });
   appUsers.createUser({ email: 'web@ex.com' });
   appUsers.createUser({ email: 'chef@ex.com', globalRole: 'admin' });

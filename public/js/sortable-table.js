@@ -25,6 +25,8 @@
 //
 // `types` ist optional (Auto-Detection via Sample-Wert):
 //   - 'number'  → Number(v)-Vergleich, NaN behandelt als 0
+//   - 'number-last' → wie 'number', aber leer/null sinkt in beide Richtungen ans
+//     Ende (Spalten, in denen «unbekannt» keine Null ist, z.B. ein Alter)
 //   - 'date'    → ISO-String/Date-Objekt → ms-Timestamp; null sinkt ans Ende
 //   - 'string'  → compareText (i18n.js: Kollation der UI-Sprache, numerisch)
 //
@@ -67,6 +69,11 @@ function coerce(value, type) {
   if (type === 'number') {
     const n = Number(value);
     return Number.isFinite(n) ? n : 0;
+  }
+  if (type === 'number-last') {
+    if (value == null || value === '') return null;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
   }
   if (type === 'date') {
     if (value == null) return null;

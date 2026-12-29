@@ -1,4 +1,32 @@
 @layer components {
+/* Klapp-Griff einer Board-Bahn (Ideen-Board: Anker, Plot-Raster: Strang): nackter
+   `.history-chevron` ganz links in der ersten Zeile, das Aktionsmenü steht ganz
+   rechts. Ohne Ruhe-Füllung: Klapp-Marker, keine Aktion (wie `.row-expand`).
+   Höhe = eine Titelzeile, damit er auch bei umbrechendem Titel an dessen erster
+   Zeile sitzt. */
+.board-lane-fold {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: var(--icon-size-action);
+  height: 1lh;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--font-size-sm);
+  color: var(--color-muted);
+  cursor: pointer;
+}
+.board-lane-fold:hover { background: none; color: var(--color-text); }
+.board-lane-fold:active { transform: none; }
+.board-lane-fold > .history-chevron {
+  flex-shrink: 0;
+  font-size: var(--font-size-sm);
+  color: inherit;
+}
+
 /* Kopfzeile einer Board-Spalte (Plot-Beat-Board flach + Raster, Ideen-Board,
    Recherche-Status-Board): Container, Spaltentitel, Zähler-Plakette. Die
    Spalten selbst bleiben feature-eigen (Flex-Spalten vs. Grid-Bahnen). */

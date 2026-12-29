@@ -57,11 +57,17 @@
     </ul>
   </div>
   <!-- Schluesselzitate -->
-  <div x-show="f.schluesselzitate?.length">
+  <div x-show="f.schluesselzitate?.length" x-data="quotePages()"
+       x-effect="quoteLoad((f.schluesselzitate || []).map(zitat => ({ zitat })))">
     <div class="card-section-title" x-text="$app.t('figuren.field.schluesselzitate')"></div>
     <ul class="bullet-list figur-zitate-list">
       <template x-for="(z, i) in (f.schluesselzitate || [])" :key="i">
-        <li class="figur-zitat" x-text="'«' + z + '»'"></li>
+        <li class="figur-zitat">
+          <span x-text="'«' + z + '»'"></span>
+          <template x-if="quotePage(z)">
+            <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: quotePage(z), snippet: z }"></button>
+          </template>
+        </li>
       </template>
     </ul>
   </div>

@@ -171,6 +171,32 @@ test('/consistency: Soll auf Oberkapitel deckt Fundstelle im Unterkapitel', asyn
   assert.ok(r2.json.befunde.some(f => f.motiv_id === m.id && f.code === 'sollIstDivergenz'));
 });
 
+test('/consistency: verknüpfter Beat im Buch, dessen Abschnitte das Motiv nicht tragen', async () => {
+  const plotDb = require('../../db/plot');
+  const act = plotDb.createAct(BOOK, OWNER, { name: 'Akt' });
+  const m = motifsDb.createMotif(BOOK, OWNER, { name: 'Kontrolle' });
+  const pages = db.prepare('SELECT page_id FROM pages WHERE book_id = ? ORDER BY page_id LIMIT 2').all(BOOK).map(r => r.page_id);
+  assert.equal(pages.length, 2);
+  const mk = (titel, extra) => plotDb.createBeat(BOOK, act.id, OWNER, { titel, status: 'im_buch', motifIds: [m.id], ...extra });
+  const fremd = mk('Fremd'); const gleich = mk('Gleich');
+  const geplant = mk('Geplant', { status: 'geplant' }); const verworfen = mk('Verworfen', { verworfen: 1 });
+  mk('Unverortet');
+  const occ = (pageId) => [{ kind: 'page', pageId, score: 0.9, snippet: 'x', source: 'semantic' }];
+  motifsDb.replaceOccurrences(m.id, BOOK, occ(pages[0]));
+  plotDb.replaceBeatOccurrences(gleich.id, BOOK, occ(pages[0]));
+  for (const b of [fremd, geplant, verworfen]) plotDb.replaceBeatOccurrences(b.id, BOOK, occ(pages[1]));
+
+  const read = async () => (await srv.api('GET', `/motifs/consistency?book_id=${BOOK}`)).json.befunde
+    .filter(f => f.code === 'beatOhneMotiv');
+  assert.deepEqual((await read()).map(f => [f.motiv_id, f.beat_id, f.params.beat]), [[m.id, fremd.id, 'Fremd']]);
+
+  // Ein Treffer unter dem Score-Floor belegt das Motiv nicht.
+  motifsDb.replaceOccurrences(m.id, BOOK, [...occ(pages[0]), { ...occ(pages[1])[0], score: 0.1 }]);
+  assert.deepEqual((await read()).map(f => f.beat_id), [fremd.id]);
+  motifsDb.replaceOccurrences(m.id, BOOK, [...occ(pages[0]), ...occ(pages[1])]);
+  assert.deepEqual(await read(), []);
+});
+
 test('Lektorat-Kontext: Soll auf Oberkapitel gilt im Abschnitt des Unterkapitels', () => {
   const m = motifsDb.createMotif(BOOK, OWNER, { name: 'Glocke' });
   motifsDb.setMotifChapters(m.id, [74010]);

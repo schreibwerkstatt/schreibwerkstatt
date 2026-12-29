@@ -7,40 +7,34 @@
      Häkchen kostet, sagt je ein Hinweis: «breit», «andere Szene» (gleich starke, anders
      datierte Fundstelle), «ausserhalb Akt». Die Auswahl läuft als EIN Undo-Schritt
      (zeit.js#applyZeitReviewSelection). -->
-<div class="plot-fold plot-zeit" x-show="timeChecks.length || zeitReviewList().length" x-cloak x-data="collapsible(true)">
-  <button type="button" class="collapsible-toggle" x-bind="trigger">
-    <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
-    <span x-text="$app.t('plot.zeit.title')"></span>
-    <span class="count-badge" x-show="timeChecks.length" x-text="timeChecks.length"></span>
-  </button>
+<div class="plot-fold plot-zeit" x-data="collapsible(false)" x-modelable="open" x-model="checksOpen.zeit">
+  <div x-data="{ checkId: 'zeit' }">
+    <!-- @include plot-check-head -->
+  </div>
   <div x-bind="panel" x-cloak>
-    <section class="plot-zeit-section plot-time-check" x-show="timeChecks.length">
-      <div class="plot-zeit-section-head">
-        <span class="entity-meta-label" x-text="$app.t('plot.timeCheck.title')"></span>
-      </div>
-      <p class="card-hint" x-text="$app.t('plot.timeCheck.hint')"></p>
-      <div class="plot-konflikt-list">
+    <div class="plot-check-body">
+    <p class="card-hint" x-text="$app.t('plot.timeCheck.hint')"></p>
+    <section class="plot-check-section plot-time-check" x-show="timeChecks.length">
+      <h4 class="card-section-title" x-show="zeitReviewList().length" x-text="$app.t('plot.timeCheck.title')"></h4>
+      <div class="plot-check-list">
         <template x-for="(f, idx) in timeChecks" :key="f.code + ':' + f.beat_id + ':' + idx">
-          <div class="plot-konflikt internal-link" @click="gotoKonfliktBeat(f)"
+          <div class="plot-check-row plot-konflikt internal-link" @click="gotoKonfliktBeat(f)"
                :data-tip="$app.t('plot.consistency.gotoBeat')">
             <div class="plot-konflikt-head">
               <span class="severity-tag" :class="timeCheckSeverityClass(f)" x-text="$app.t('plot.severity.' + f.schwere)"></span>
               <span class="plot-konflikt-beat" x-text="f.beat"></span>
-              <span class="plot-konflikt-problem" x-text="timeCheckText(f)"></span>
             </div>
+            <p class="plot-konflikt-problem" x-text="timeCheckText(f)"></p>
           </div>
         </template>
       </div>
     </section>
-    <section class="plot-zeit-section plot-zeit-review" x-show="zeitReviewList().length">
-      <div class="plot-zeit-section-head">
-        <span class="entity-meta-label" x-text="$app.t('plot.zeitVorschlag.reviewTitle')"></span>
-        <span class="count-badge" x-text="zeitReviewList().length"></span>
-      </div>
+    <section class="plot-check-section plot-zeit-review" x-show="zeitReviewList().length">
+      <h4 class="card-section-title" x-text="$app.t('plot.zeitVorschlag.reviewTitle')"></h4>
       <p class="card-hint" x-text="$app.t('plot.zeitVorschlag.reviewHint')"></p>
-      <ul class="plot-zeit-review-list list-reset">
+      <ul class="plot-check-list">
         <template x-for="v in zeitReviewList()" :key="v.beat_id">
-          <li class="plot-zeit-review-row">
+          <li class="plot-check-row plot-zeit-review-row">
             <label class="plot-zeit-review-check">
               <input type="checkbox" x-model="zeitVorschlagSel[v.beat_id]">
               <span class="plot-zeit-review-zeit" x-text="v.zeit"></span>
@@ -70,5 +64,6 @@
         <button type="button" class="btn-compact btn-compact--ghost" @click="setZeitReviewAll(false)" x-text="$app.t('plot.zeitVorschlag.selectNone')"></button>
       </div>
     </section>
+    </div>
   </div>
 </div>

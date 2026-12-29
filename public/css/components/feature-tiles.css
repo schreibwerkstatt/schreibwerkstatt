@@ -177,10 +177,13 @@ input.palette-input {
 .palette-item--active:hover { background: var(--color-hover); }
 /* Tastatur-Fokus auf einem Eintrag (Tab statt Pfeiltasten): Ring innen. */
 .palette-item:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-ring-offset-inset); }
+/* Fett wirkt der Treffer durch die Kontur: ein höheres font-weight macht die
+   Buchstaben breiter, das Label spränge dann bei jedem Tastendruck. */
 .palette-mark {
   background: transparent;
   color: var(--color-accent-text);
-  font-weight: var(--fw-semibold);
+  font-weight: inherit;
+  -webkit-text-stroke: 0.3px currentColor;
   padding: 0;
 }
 .palette-toast {

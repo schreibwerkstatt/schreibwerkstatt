@@ -1,0 +1,53 @@
+<!-- Motiv-Editor, Reiter Fundstellen (Ist; Fragment von motiv-detail.html): nach
+     Kapitel gruppiert, Einzel-Scan. Der Quellen-Filter steht nur da, wenn es beide
+     Quellen gibt. -->
+<div class="motiv-detail-panel" x-bind="panel('occ')">
+  <div class="motiv-occ-toolbar" x-show="detailHost === 'graph' || occHasBothSources()">
+    <div class="tabs motiv-occ-filter" x-show="occHasBothSources()" :aria-label="$app.t('motiv.occ.filterLabel')"
+         x-tab-row.filter="{ value: occSourceFilter, set: v => occSourceFilter = v }">
+      <template x-for="o in [{ value: '', label: $app.t('motiv.occ.filterAll') }, ...occSourceOptions()]" :key="o.value">
+        <button type="button" class="tabs-btn" :data-tab="o.value" x-text="o.label"></button>
+      </template>
+    </div>
+    <template x-if="detailHost === 'graph'">
+      <span class="motiv-detail-tool"><!-- @include motiv-occ-rescan --></span>
+    </template>
+  </div>
+  <div class="motiv-hint motiv-hint--action" x-show="triggerRescanMotifId === selectedMotifId && !scanning" x-cloak>
+    <span class="motiv-hint-text" x-text="$app.t('motiv.occ.triggersChanged')"></span>
+  </div>
+  <p class="muted-msg muted-msg--sm" x-show="!occLoading && !occVisibleCount()" x-text="$app.t('motiv.occ.empty')"></p>
+  <p class="muted-msg muted-msg--sm" x-show="occVisibleCount() && !occGroups().length" x-text="$app.t('motiv.occ.filterEmpty')"></p>
+  <template x-for="g in occGroups()" :key="g.key">
+    <div class="motiv-occ-group">
+      <p class="card-section-title card-section-title--inline motiv-occ-group-head">
+        <span x-text="occGroupLabel(g)"></span>
+        <span class="badge" x-text="g.items.length"></span>
+      </p>
+      <div class="motiv-occ-list">
+        <template x-for="o in g.items" :key="o.id">
+          <!-- @include motiv-occ-row -->
+        </template>
+      </div>
+    </div>
+  </template>
+  <!-- Vom Lernmodell ausgeblendet: zählen nirgends als Beleg, lassen sich hier
+       aber mit 👍 korrigieren (docs/semantic-learning.md). -->
+  <template x-if="occHiddenList().length">
+    <div x-data="collapsible()" class="motiv-occ-hidden"
+         @semantic-feedback-changed="onHiddenOccFeedback($event.detail)">
+      <button type="button" class="collapsible-toggle" x-bind="trigger"
+              :data-tip="$app.t('semanticFeedback.hiddenTip')">
+        <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
+        <span x-text="$app.tn('semanticFeedback.hidden', occHiddenList().length)"></span>
+      </button>
+      <div x-bind="panel">
+        <div class="motiv-occ-list">
+          <template x-for="o in occHiddenList()" :key="o.id">
+            <!-- @include motiv-occ-row -->
+          </template>
+        </div>
+      </div>
+    </div>
+  </template>
+</div>

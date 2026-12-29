@@ -186,10 +186,12 @@
   min-height: 20px;
 }
 /* Notebook-Kopfleiste: «Korrekturen rückgängig» steht in der Zeile der
-   Save-Bestätigung und läuft mit ihr ab (editor/lektorat-undo.js). */
+   Save-Bestätigung und läuft mit ihr ab (editor/lektorat-undo.js). Grundlinie
+   statt Mitte: #status ist höher als sein Text und hat eine andere
+   Schriftgrösse als der Knopf, zentriert sässen die Texte versetzt. */
 .page-status-row {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   flex-wrap: wrap;
   gap: var(--space-xs);
 }

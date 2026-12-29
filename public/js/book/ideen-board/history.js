@@ -23,7 +23,7 @@
 //
 // Nicht aufgezeichnet, sondern Historie verwerfen: Zusammenfuehren (mehrere
 // Ideen gehen in einer auf — kein Gegenweg) und jedes Neuladen mit fremden
-// Daten (loadBoard). Stufen-Einstellung und «+ Kapitel» sind keine Ideen-
+// Daten (loadBoard). Stufen-Einstellung und «Kapitel anlegen» sind keine Ideen-
 // Aenderungen und stehen nicht auf dem Stack.
 //
 // Die Applier rufen die Schreibwege direkt (`_patchIdee`, repo/ideen-queue.js),

@@ -125,6 +125,22 @@ test('get_figure_age: exakt mit Monat/Tag aus dem Steckbrief, zu Jahr und Ereign
   assert.equal(r2.zu_ereignissen[0].alter, 27);  // 1.2.1989, Geburtstag noch nicht
 });
 
+test('get_figure_age: nach dem Tod kein Alter mehr, sondern das beim Tod erreichte', async (t) => {
+  db.prepare("UPDATE figures SET verstorben = 1, todestag = '1. Juli 1995' WHERE id = ?").run(ids.anna);
+  t.after(() => db.prepare('UPDATE figures SET verstorben = 0, todestag = NULL WHERE id = ?').run(ids.anna));
+  const r = await call('get_figure_age', { figur_name: 'Anna', ereignis: 'Mauerfall', jahr: 2000 });
+  assert.deepEqual(r.tod, { jahr: 1995, monat: 7, tag: 1 });
+  assert.equal(r.zum_jahr.verstorben, true);
+  assert.equal(r.zum_jahr.beim_tod.alter, 34);
+  assert.equal(r.zum_jahr.alter, undefined);
+  assert.equal(r.zu_ereignissen[0].alter, 28, 'vor dem Tod wie bisher');
+  const alle = await call('get_figure_age', { jahr: 2000 });
+  const anna = alle.figuren.find(f => f.fig_id === 'fig_anna');
+  assert.deepEqual([anna.verstorben, anna.tod.jahr], [true, 1995]);
+  const { getFiguren } = require('../../routes/jobs/shared/queries');
+  assert.equal(getFiguren(BOOK, U).find(f => f.id === 'fig_anna').verstorben, '1. Juli 1995');
+});
+
 test('get_figure_age: Geburtsjahr aus dem Geburts-Ereignis → Spanne, ohne Geburtsjahr → Hinweis', async () => {
   const r = await call('get_figure_age', { figur_id: 'fig_bert', jahr: 1989 });
   assert.equal(r.geburt.quelle, 'geburts_ereignis');

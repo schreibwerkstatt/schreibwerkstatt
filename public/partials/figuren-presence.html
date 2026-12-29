@@ -3,13 +3,25 @@
      figuren.html), läuft im figurenCard-Scope. Logik: js/book/figuren-presence.js -->
 <template x-if="figurenGraphModus === 'praesenz'">
 <div class="figur-presence">
-  <p class="card-hint card-section" x-text="$app.t('figuren.presence.intro')"></p>
+  <div class="card-section-head card-section-head--intro">
+    <p class="card-hint" x-text="$app.t('figuren.presence.intro.' + figurenPresenceData().unit)"></p>
+  </div>
 
-  <template x-if="figurenPresenceData().episodic">
-    <p class="figur-presence-note card-section" x-text="$app.t('figuren.presence.episodicNote')"></p>
+  <!-- Episodisches Buch: die verbindenden Figuren als Chips. Von wo bis wo sie
+       reichen, zeigt die Matrix darunter. -->
+  <template x-if="figurenPresenceData().episodic && figurenPresenceData().findings.length">
+    <div>
+      <div class="card-section-title" x-text="$app.t('figuren.presence.connecting')"></div>
+      <p class="card-hint" x-text="$app.t('figuren.presence.episodicNote')"></p>
+      <div class="entity-refs figur-presence-connecting">
+        <template x-for="fd in figurenPresenceData().findings" :key="fd.figId">
+          <button type="button" class="entity-ref" x-entity-ref="{ type: 'figur', id: fd.figId, name: fd.figName }"></button>
+        </template>
+      </div>
+    </div>
   </template>
 
-  <template x-if="figurenPresenceData().findings.length">
+  <template x-if="!figurenPresenceData().episodic && figurenPresenceData().findings.length">
     <ul class="figur-presence-findings">
       <template x-for="(fd, fi) in figurenPresenceData().findings" :key="fi">
         <li class="figur-presence-finding">
@@ -21,45 +33,48 @@
   </template>
 
   <template x-if="figurenPresenceData().rows.length">
-    <div class="heatmap-scroll figur-presence-scroll">
-      <table class="heatmap-table figur-presence-table">
-        <thead>
-          <tr>
-            <th class="heatmap-rowhead" x-text="$app.t('figuren.presence.figur')"></th>
-            <template x-for="(c, ci) in figurenPresenceData().chapters" :key="ci">
-              <th class="figur-presence-colhead" :data-tip="c"><span class="internal-link" @click="figurenPresenceJumpToChapter(ci)" x-text="figurenPresenceData().chapterNums[ci]"></span></th>
-            </template>
-            <th class="heatmap-numcol figur-presence-totalhead" x-text="$app.t('figuren.presence.total')"></th>
-          </tr>
-        </thead>
-        <tbody>
-          <template x-for="row in figurenPresenceData().rows" :key="row.id">
+    <div>
+      <div class="figur-presence-legend">
+        <span class="figur-presence-legend-entry"><span class="figur-presence-legend-swatch figur-presence-legend-swatch--present"></span><span x-text="$app.t('figuren.presence.legend.present')"></span></span>
+        <template x-if="figurenPresenceData().hasGaps">
+          <span class="figur-presence-legend-entry"><span class="figur-presence-legend-swatch heatmap-cell--empty"></span><span x-text="$app.t('figuren.presence.legend.gap')"></span></span>
+        </template>
+        <template x-if="figurenPresenceData().hasWendepunkte">
+          <span class="figur-presence-legend-entry"><span class="figur-presence-legend-swatch figur-presence-cell--wp"></span><span x-text="$app.t('figuren.presence.legend.wendepunkt')"></span></span>
+        </template>
+      </div>
+      <div class="heatmap-scroll figur-presence-scroll">
+        <table class="heatmap-table figur-presence-table" :class="{ 'figur-presence-table--roomy': figurenPresenceData().roomy }">
+          <thead>
             <tr>
-              <th class="heatmap-rowhead" scope="row">
-                <span class="heatmap-rowhead-main internal-link text-link" @click="$app.openFigurById(row.id)" x-text="row.name"></span>
-                <span class="heatmap-rowhead-sub" x-text="$app.t('figuren.type.' + row.typ)"></span>
-              </th>
+              <th class="heatmap-rowhead" x-text="$app.t('figuren.presence.figur')"></th>
               <template x-for="(c, ci) in figurenPresenceData().chapters" :key="ci">
-                <td class="heatmap-cell figur-presence-cell"
-                    :class="{ 'heatmap-cell--primary': row.haeByCol[ci] > 0, 'heatmap-cell--empty': row.haeByCol[ci] === 0 && ci >= row.firstIdx && ci <= row.lastIdx, 'figur-presence-cell--wp': row.wpCols.has(ci) }"
-                    :style="figurenPresenceCellVars(row.haeByCol[ci], figurenPresenceData().maxCell)"
-                    :data-tip="c + (row.haeByCol[ci] ? ', ×' + row.haeByCol[ci] : '')"></td>
+                <th class="figur-presence-colhead" :data-tip="c"><span class="internal-link text-link" :aria-label="c" @click="figurenPresenceJumpToChapter(ci)"><span class="figur-presence-colnum" x-text="figurenPresenceData().chapterNums[ci]"></span><template x-if="figurenPresenceData().roomy"><span class="figur-presence-colname" x-text="c"></span></template></span></th>
               </template>
-              <td class="heatmap-numcol figur-presence-total">
-                <span x-text="row.total"></span>
-                <span class="figur-presence-share" x-text="figurenPresenceSharePct(row.share) + '%'"></span>
-              </td>
+              <th class="heatmap-numcol" x-text="$app.t('figuren.presence.total.' + figurenPresenceData().unit)"></th>
             </tr>
-          </template>
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            <template x-for="row in figurenPresenceData().rows" :key="row.id">
+              <tr>
+                <th class="heatmap-rowhead" scope="row">
+                  <span class="heatmap-rowhead-main internal-link text-link" @click="$app.openFigurById(row.id)" x-text="row.name"></span>
+                  <span class="heatmap-rowhead-sub" x-text="$app.t('figuren.type.' + row.typ)"></span>
+                </th>
+                <template x-for="(c, ci) in figurenPresenceData().chapters" :key="ci">
+                  <td class="heatmap-cell figur-presence-cell"
+                      :class="figurenPresenceCellClass(row, ci)"
+                      :style="figurenPresenceCellVars(row.haeByCol[ci], figurenPresenceData().maxCell)"
+                      :data-tip="figurenPresenceCellTip(row, ci)"
+                      x-text="figurenPresenceCellText(row, ci)"></td>
+                </template>
+                <td class="heatmap-numcol" x-text="row.total || '–'"></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
     </div>
   </template>
-
-  <div class="figur-presence-legend">
-    <span class="figur-presence-legend-entry"><span class="figur-presence-legend-swatch figur-presence-legend-swatch--present"></span><span x-text="$app.t('figuren.presence.legend.present')"></span></span>
-    <span class="figur-presence-legend-entry"><span class="figur-presence-legend-swatch heatmap-cell--empty"></span><span x-text="$app.t('figuren.presence.legend.gap')"></span></span>
-    <span class="figur-presence-legend-entry"><span class="figur-presence-legend-swatch figur-presence-cell--wp"></span><span x-text="$app.t('figuren.presence.legend.wendepunkt')"></span></span>
-  </div>
 </div>
 </template>

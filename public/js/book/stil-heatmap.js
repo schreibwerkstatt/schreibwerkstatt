@@ -59,7 +59,7 @@ function _cellVars(value, def, range) {
   let t = (value - range.min) / (range.max - range.min);
   if (def.higherIsWorse === false) t = 1 - t;
   if (def.higherIsWorse === null) {
-    const alpha = 0.12 + (0.55 * t);
+    const alpha = 0.18 + (0.82 * t);
     return { '--heatmap-t': Math.round(alpha * 100) + '%' };
   }
   return heatmapCellVars(t);

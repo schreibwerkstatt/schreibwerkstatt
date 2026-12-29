@@ -40,6 +40,9 @@
         :aria-label="$app.tn('sidebar.pagesCount', chapterPageTotal(ch))"></span>
   <span class="organizer-chapter-meta tag" x-show="ch.subchapters?.length"
         x-text="$app.tn('bookOrganizer.subchaptersCount', ch.subchapters?.length || 0)"></span>
+  <template x-if="chapterLengthBadge(ch.id)">
+    <span class="badge badge--sm badge-neutral organizer-length" x-text="chapterLengthBadge(ch.id)"></span>
+  </template>
   <div class="organizer-chapter-actions">
     <button type="button" class="icon-btn icon-btn--ghost organizer-menu-btn" aria-haspopup="menu"
             :aria-expanded="isActionMenuOpen('org:chapter:' + ch.id)" @click="orgOpenMenu($event, 'chapter', ch.id)"

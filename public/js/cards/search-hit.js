@@ -120,17 +120,19 @@ export async function activateSearchHit(root, hit) {
   }
 }
 
-// Inhaltsangabe nur beim ersten Treffer eines Abschnitts: weitere Stellen
-// desselben Abschnitts trügen sonst dieselbe Angabe untereinander.
-export function firstSummaryPerPage(hits) {
-  const seen = new Set();
-  return hits.map(h => {
-    if (h.kind !== 'page' || !h.inhalt) return h;
-    if (seen.has(h.entity_id)) {
-      const { inhalt: _inhalt, inhaltStale: _stale, ...rest } = h;
-      return rest;
-    }
-    seen.add(h.entity_id);
-    return h;
-  });
+// Treffer desselben Eintrags zu einer Gruppe bündeln. Die sinngemässe Suche liefert
+// je Eintrag mehrere getrennte Passagen (PASSAGES_PER_ENTITY); als eigene Zeilen
+// sähen sie wie Dubletten aus. Die Gruppe steht am Platz ihrer besten Stelle, die
+// Passagen behalten ihre Reihenfolge. Die Inhaltsangabe gehört zum Eintrag, nicht
+// zur Stelle, und steht darum einmal an der Gruppe.
+export function groupHits(hits) {
+  const groups = new Map();
+  for (const h of hits || []) {
+    const key = h.kind + ':' + h.entity_id;
+    let g = groups.get(key);
+    if (!g) groups.set(key, g = { key, passages: [], inhalt: '', inhaltStale: false });
+    g.passages.push(h);
+    if (!g.inhalt && h.inhalt) { g.inhalt = h.inhalt; g.inhaltStale = !!h.inhaltStale; }
+  }
+  return [...groups.values()];
 }

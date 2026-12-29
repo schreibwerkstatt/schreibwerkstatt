@@ -19,7 +19,7 @@
                                 { value: 'poles', label: $app.t('buchlandkarte.opt.poles'), tip: $app.t('buchlandkarte.opt.polesHint') }]"></div>
     </div>
   </template>
-  <button type="button" class="primary" data-label-ok
+  <button type="button" class="btn-compact"
           :disabled="bookMapLoading"
           @click="runBookMap()"
           x-text="$app.t(bookMapResult ? 'buchlandkarte.rerun' : 'buchlandkarte.run')"></button>

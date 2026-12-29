@@ -16,6 +16,7 @@ const { aclParamGuard, sessionEmail } = require('../lib/acl');
 const { bookParamHandler } = require('../lib/log-context');
 const searchIndex = require('../lib/search');
 const { enqueueEmbedIndexJob } = require('./jobs/embed-index');
+const { refreshCatalogMentions } = require('../lib/catalog-mentions');
 
 const router = express.Router();
 router.param('book_id', aclParamGuard('editor'));
@@ -29,6 +30,13 @@ function sendEditError(res, e) {
   return res.status(e.status).json({ error_code: e.code });
 }
 
+// Nach einer Namensänderung den Erwähnungs-Index im Hintergrund neu aufbauen.
+function _refreshMentions(bookId) {
+  refreshCatalogMentions(bookId)
+    .then(({ pages }) => logger.info(`Schauplatz-Erwähnungen aktualisiert: Buch ${bookId}, ${pages} Abschnitte.`))
+    .catch(e => logger.warn(`Schauplatz-Erwähnungen (Buch ${bookId}) fehlgeschlagen: ${e.message}`));
+}
+
 // Schauplätze eines Buchs laden
 router.get('/:book_id', (req, res) => {
   res.json(listLocationsForBook(req.bookId, sessionEmail(req)));
@@ -39,6 +47,7 @@ router.post('/:book_id', jsonBody, (req, res) => {
   try {
     const { id, locId } = createLocation(req.bookId, sessionEmail(req), req.body || {});
     searchIndex.upsertLocation(id);
+    _refreshMentions(req.bookId);
     res.json({ ok: true, id: locId });
   } catch (e) { sendEditError(res, e); }
 });
@@ -60,6 +69,7 @@ router.patch('/:book_id/:id', jsonBody, (req, res) => {
   try {
     const r = updateLocation(req.bookId, sessionEmail(req), req.params.id, req.body || {});
     if (r.changed) searchIndex.upsertLocation(r.id);
+    if (r.changed && 'name' in (req.body || {})) _refreshMentions(req.bookId);
     res.json({ ok: true, changed: r.changed });
   } catch (e) { sendEditError(res, e); }
 });
@@ -71,6 +81,7 @@ router.post('/:book_id/:id/restore-analysis', jsonBody, (req, res) => {
     const fields = Array.isArray(req.body?.fields) ? req.body.fields.map(String) : null;
     const r = restoreLocationAnalysis(req.bookId, sessionEmail(req), req.params.id, fields);
     if (r.restored.includes('name') || r.restored.includes('beschreibung')) searchIndex.upsertLocation(r.id);
+    if (r.restored.includes('name')) _refreshMentions(req.bookId);
     res.json({ ok: true, changed: r.changed, restored: r.restored, unprotected: r.unprotected });
   } catch (e) { sendEditError(res, e); }
 });
@@ -96,6 +107,7 @@ router.post('/:book_id/merge', jsonBody, (req, res) => {
   const result = mergeLocations(bookId, userEmail, sId, tId);
   searchIndex.remove('location', sId);
   searchIndex.upsertLocation(tId);
+  _refreshMentions(bookId);
   // Embedding-Index: Ziel-Chunk ist nach dem Feld-Backfill veraltet, die Quelle
   // fällt per CASCADE heraus. Delta-Lauf; non-fatal.
   try { enqueueEmbedIndexJob(bookId); }

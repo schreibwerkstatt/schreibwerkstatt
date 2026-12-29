@@ -1,7 +1,9 @@
-import { ensureVis, graphPlaceholder, graphTheme } from '../graph-kit.js';
+import { ensureVis, graphPlaceholder, graphTheme, zoomNetwork, fitNetwork, CONTROLS_STRIP } from '../graph-kit.js';
 import { toggleWrapFullscreen } from '../fullscreen.js';
 import { isGraphMode } from './constants.js';
 import { BLOOD_TYPES } from './family-layout.js';
+import { headerBottom } from './layout.js';
+import { headerFontPx } from './canvas-labels.js';
 import { normalizeRelationTyp } from '../book/beziehung-typen.js';
 
 // Entry-Points: Mode-Switch, Fullscreen, Render-Dispatcher.
@@ -9,8 +11,22 @@ export const coreMethods = {
   setFigurenGraphModus(mode) {
     if (mode === this.figurenGraphModus) return;
     this.figurenGraphModus = mode;
+    if (isGraphMode(mode)) this.figurenGraphLetzter = mode;
     this._figurenHash = null;
     this.$nextTick(() => this.renderFigurGraph());
+  },
+
+  // Fünf Haupt-Reiter: die drei Graphen teilen sich «Beziehungen» und wechseln
+  // darin. `figurenGraphModus` bleibt der eine Zustand (Permalink, Sprünge).
+  figurenHauptReiter() {
+    return this.figurenIsGraphModus() ? 'beziehungen' : this.figurenGraphModus;
+  },
+
+  setFigurenHauptReiter(tab) {
+    if (tab !== 'beziehungen') return this.setFigurenGraphModus(tab);
+    if (this.figurenIsGraphModus()) return;
+    const letzter = this.figurenGraphLetzter;
+    this.setFigurenGraphModus(letzter === 'familie' && !this.figurenHasFamilyEdges() ? 'figur' : letzter);
   },
 
   // Zeichnet der aktuelle Reiter ueberhaupt ein Netz? Das Partial blendet den
@@ -41,6 +57,19 @@ export const coreMethods = {
     });
   },
 
+  // Vertrag der Graph-Steuerung (partials/graph-controls.html).
+  zoomGraph(faktor) { zoomNetwork(Alpine.raw(this._figurenNetwork), faktor); },
+
+  // Alle Knoten einpassen, unterhalb von Steuerung bzw. Kapitel-Kopfzeile.
+  fitGraph(duration = 300) {
+    const network = Alpine.raw(this._figurenNetwork);
+    const container = document.getElementById('figuren-graph');
+    if (!network || !container || !this._figurenNodes) return;
+    const top = this.figurenGraphModus === 'figur'
+      ? headerBottom(headerFontPx(container.clientHeight)) : CONTROLS_STRIP;
+    fitNetwork(network, container, Alpine.raw(this._figurenNodes).getIds(), { top, duration });
+  },
+
   async toggleFigurenGraphFullscreen() {
     const wrap = document.getElementById('figuren-graph')?.closest('.figuren-graph-wrap');
     if (!wrap) return;
@@ -50,9 +79,7 @@ export const coreMethods = {
       this.figurenGraphFullscreen = !this.figurenGraphFullscreen;
       this.$nextTick(() => {
         window.dispatchEvent(new Event('resize'));
-        if (this.figurenGraphFullscreen && this._figurenNetwork) {
-          this._figurenNetwork.fit({ animation: { duration: 200, easingFunction: 'easeInOutQuad' } });
-        }
+        if (this.figurenGraphFullscreen) this.fitGraph(200);
       });
     }
   },
@@ -125,8 +152,8 @@ export const coreMethods = {
     else if (this.figurenGraphModus === 'familie')    this._renderFamiliengraph(container);
     else                                              this._renderFigurengraph(container);
 
-    if (this.figurenGraphKapitelId && this._figurenNodes && this._figurenEdges) {
-      requestAnimationFrame(() => this._figurenGraphSetKapitel(this.figurenGraphKapitelId));
+    if (this._figurenKapitelFilter() && this._figurenNodes && this._figurenEdges) {
+      requestAnimationFrame(() => this._figurenGraphApplyKapitel());
     }
   },
 };

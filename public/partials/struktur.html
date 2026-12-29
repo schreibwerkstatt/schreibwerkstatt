@@ -76,7 +76,7 @@
           <template x-for="o in b.otone" :key="o.source_id">
             <div class="struktur-bedenken-oton">
               <button type="button" class="entity-ref" x-entity-ref="{ type: 'quelle', id: o.source_id, label: o.title }"></button>
-              <span class="badge-warn" x-text="$app.t('sources.oton.blocked.' + o.oton_auth)"></span>
+              <span class="badge badge-warn" x-text="$app.t('sources.oton.blocked.' + o.oton_auth)"></span>
             </div>
           </template>
         </li>
@@ -128,15 +128,20 @@
                   x-text="$app.t('struktur.urteil.' + row.urteil)"></span>
             <span class="muted-msg muted-msg--sm" x-show="!row.urteil" x-text="'—'"></span>
           </td>
-          <td class="struktur-cell-actions">
-            <button type="button" class="secondary" x-show="row.check"
-                    :aria-expanded="strukturOpenId === row.id"
-                    @click="strukturOpenRow(row)"
-                    x-text="$app.t(strukturOpenId === row.id ? 'struktur.hideDetail' : 'struktur.showDetail')"></button>
-            <button type="button" class="secondary" :disabled="strukturRunning || !row.textsorte"
-                    @click="runStrukturCheck(row.id)"
-                    x-text="$app.t('struktur.checkOne')"></button>
-          </td>
+          <td><div class="struktur-cell-actions">
+            <span class="row-end">
+              <button type="button" class="icon-btn icon-btn--ghost" :disabled="strukturRunning || !row.textsorte"
+                      @click="runStrukturCheck(row.id)"
+                      :data-tip="$app.t('struktur.checkOne')" :aria-label="$app.t('struktur.checkOne')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#spell-check"/></svg></button>
+              <button type="button" class="row-expand" x-show="row.check"
+                      :aria-expanded="strukturOpenId === row.id"
+                      @click="strukturOpenRow(row)"
+                      :data-tip="$app.t(strukturOpenId === row.id ? 'struktur.hideDetail' : 'struktur.showDetail')"
+                      :aria-label="$app.t('struktur.showDetail')">
+                <span class="history-chevron" :class="{ open: strukturOpenId === row.id }" aria-hidden="true"></span>
+              </button>
+            </span>
+          </div></td>
         </tr>
       </template>
     </tbody>

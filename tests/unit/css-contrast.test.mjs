@@ -117,6 +117,32 @@ test('Farb-Tokens: Schrift >= 4.5:1, Fokus-/Marker-Signale >= 3:1 (Light + Dark)
   assert.equal(fails.length, 0, `Kontrast unter WCAG-Schwelle:\n  ${fails.join('\n  ')}`);
 });
 
+// Heatmap-Zellen (analysis/heatmap.css) tragen ihre Zahl in --color-text auf der
+// Toenung; `--heatmap-fill-*` deckelt sie je Theme. Geprueft ueber die ganze Skala.
+test('Heatmap-Toenung: Zahl >= 4.5:1 an jeder Stelle der Skala (Light + Dark)', () => {
+  const mix = (a, b, t) => [0, 1, 2].map((k) => a[k] * t + b[k] * (1 - t)).concat(1);
+  const css = cssSources().find((s) => s.rel === 'public/css/analysis/heatmap.css').text;
+  const fails = [];
+  for (const [theme, map] of Object.entries(THEMES)) {
+    const col = (tok) => parseColor(resolve(map, tok));
+    // Ohne Deckel im Stylesheet gilt volle Toenung.
+    const fill = (kind) => (css.includes(`var(--heatmap-fill-${kind})`) ? Number(map[`--heatmap-fill-${kind}`]) : 1);
+    const scales = {
+      primary: (t) => mix(col('--color-primary'), col('--color-surface'), t * fill('primary')),
+      tinted: (t) => mix(mix(col('--color-err-text'), col('--color-success'), t), col('--color-surface'), fill('tinted')),
+    };
+    for (const [kind, at] of Object.entries(scales)) {
+      let min = Infinity;
+      for (let i = 0; i <= 20; i++) {
+        const a = lum(col('--color-text')), b = lum(at(i / 20));
+        min = Math.min(min, (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05));
+      }
+      if (!(min >= 4.5)) fails.push(`${theme}: ${kind} = ${min.toFixed(2)}:1`);
+    }
+  }
+  assert.deepEqual(fails, [], `Zahl auf Heatmap-Zelle unter 4.5:1:\n  ${fails.join('\n  ')}`);
+});
+
 // --- 2. Fuell-Tokens nie als Schriftfarbe ---------------------------------------
 // Vollton-Tokens, die als Text durchfallen. Fuer Schrift gibt es je ein -text-Pendant.
 const FILL_ONLY = {

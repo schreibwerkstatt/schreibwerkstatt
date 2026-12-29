@@ -111,3 +111,9 @@ test('sortedAll: In-place-Änderung der Quelle (splice/push) verwirft den Sortie
   list.push({ email: 'c', role: 'user' });
   assert.deepEqual(table.sorted.map(r => r.email), ['a', 'b', 'c']);
 });
+
+test('sortRows: number-last — null/leer sinkt in beide Richtungen ans Ende, 0 bleibt eine Zahl', () => {
+  const rows = [{ n: null }, { n: 5 }, { n: 0 }, { n: undefined }, { n: '' }, { n: -1 }];
+  assert.deepEqual(sortRows(rows, 'n', 'asc', 'number-last').map(r => r.n), [-1, 0, 5, null, undefined, '']);
+  assert.deepEqual(sortRows(rows, 'n', 'desc', 'number-last').map(r => r.n), [5, 0, -1, null, undefined, '']);
+});

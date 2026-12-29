@@ -14,10 +14,9 @@ const consumers = [
   'public/partials/search.html',
   'public/partials/reference-verwandt.html',
   // Beat-Popover und Motiv-Detail teilen ihre Zeile (Belege + ausgeblendete)
-  // als Fragment.
+  // als Fragment; die Motiv-Zeile steht auch im Zell-Detail des Verlaufsbands.
   'public/partials/plot-occ-row.html',
   'public/partials/motiv-occ-row.html',
-  'public/partials/motiv-band.html',
   'public/partials/buchlandkarte-redundanz.html',
 ];
 

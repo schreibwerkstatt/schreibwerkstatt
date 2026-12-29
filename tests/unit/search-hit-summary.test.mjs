@@ -1,37 +1,36 @@
-// Suchkarte «Sinngemäss»: die Inhaltsangabe steht nur beim ersten Treffer eines
-// Abschnitts, sonst trügen mehrere Stellen desselben Abschnitts dieselbe Angabe
-// untereinander (docs/inhaltsangaben.md).
+// Suchkarte: Stellen desselben Eintrags stehen in einer Karte am Platz der besten
+// Stelle, die Inhaltsangabe einmal je Eintrag (docs/semantic-search.md).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { firstSummaryPerPage } from '../../public/js/cards/search-hit.js';
+import { groupHits } from '../../public/js/cards/search-hit.js';
 
-test('zweiter Treffer desselben Abschnitts verliert inhalt + inhaltStale', () => {
+test('Stellen desselben Eintrags bilden eine Gruppe am Platz der besten', () => {
   const hits = [
-    { kind: 'page', entity_id: 7, chunk_ix: 0, inhalt: 'A', inhaltStale: true },
-    { kind: 'page', entity_id: 8, chunk_ix: 0, inhalt: 'B' },
-    { kind: 'page', entity_id: 7, chunk_ix: 3, inhalt: 'A', inhaltStale: true },
+    { kind: 'research', entity_id: 28, chunk_ix: 2 },
+    { kind: 'page', entity_id: 7, chunk_ix: 0 },
+    { kind: 'research', entity_id: 28, chunk_ix: 0 },
   ];
-  const out = firstSummaryPerPage(hits);
-  assert.equal(out[0].inhalt, 'A');
-  assert.equal(out[0].inhaltStale, true);
-  assert.equal(out[1].inhalt, 'B');
-  assert.equal('inhalt' in out[2], false);
-  assert.equal('inhaltStale' in out[2], false);
-  assert.equal(out[2].chunk_ix, 3);
+  const out = groupHits(hits);
+  assert.deepEqual(out.map(g => g.key), ['research:28', 'page:7']);
+  assert.deepEqual(out[0].passages.map(h => h.chunk_ix), [2, 0]);
+  assert.equal(out[0].passages[0], hits[0], 'dieselben Objekte, keine Kopien (Daumen schreiben daran)');
 });
 
-test('andere Arten und Treffer ohne Angabe bleiben unverändert', () => {
-  const scene = { kind: 'scene', entity_id: 7, inhalt: 'X' };
-  const bare = { kind: 'page', entity_id: 9 };
-  const out = firstSummaryPerPage([scene, { ...scene }, bare]);
-  assert.equal(out[1].inhalt, 'X');
-  assert.equal(out[2], bare);
+test('gleiche ID, andere Art bleibt getrennt', () => {
+  assert.equal(groupHits([{ kind: 'page', entity_id: 7 }, { kind: 'scene', entity_id: 7 }]).length, 2);
 });
 
-test('Treffer ohne Angabe verbraucht den Abschnitt nicht', () => {
-  const out = firstSummaryPerPage([
-    { kind: 'page', entity_id: 7 },
-    { kind: 'page', entity_id: 7, inhalt: 'A' },
+test('Inhaltsangabe steht einmal an der Gruppe, auch wenn erst die zweite Stelle sie trägt', () => {
+  const [g] = groupHits([
+    { kind: 'page', entity_id: 7, chunk_ix: 0 },
+    { kind: 'page', entity_id: 7, chunk_ix: 3, inhalt: 'A', inhaltStale: true },
+    { kind: 'page', entity_id: 7, chunk_ix: 6, inhalt: 'A', inhaltStale: true },
   ]);
-  assert.equal(out[1].inhalt, 'A');
+  assert.equal(g.inhalt, 'A');
+  assert.equal(g.inhaltStale, true);
+});
+
+test('ohne Treffer keine Gruppen', () => {
+  assert.deepEqual(groupHits([]), []);
+  assert.deepEqual(groupHits(null), []);
 });

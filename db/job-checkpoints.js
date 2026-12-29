@@ -23,6 +23,9 @@ const _saveCheckpoint = db.prepare(`
 const _loadCheckpoint = db.prepare(
   'SELECT data FROM job_checkpoints WHERE job_type = ? AND book_id = ? AND user_email = ?'
 );
+const _checkpointTime = db.prepare(
+  'SELECT updated_at FROM job_checkpoints WHERE job_type = ? AND book_id = ? AND user_email = ?'
+);
 const _deleteCheckpoint = db.prepare(
   'DELETE FROM job_checkpoints WHERE job_type = ? AND book_id = ? AND user_email = ?'
 );
@@ -35,6 +38,10 @@ function loadCheckpoint(jobType, bookId, userEmail) {
   const row = _loadCheckpoint.get(jobType, parseInt(bookId), userEmail || '');
   return row ? JSON.parse(row.data) : null;
 }
+/** Wann der Checkpoint zuletzt geschrieben wurde (ISO), sonst null. */
+function checkpointTime(jobType, bookId, userEmail) {
+  return _checkpointTime.get(jobType, parseInt(bookId), userEmail || '')?.updated_at || null;
+}
 function deleteCheckpoint(jobType, bookId, userEmail) {
   _deleteCheckpoint.run(jobType, parseInt(bookId), userEmail || '');
 }
@@ -42,5 +49,6 @@ function deleteCheckpoint(jobType, bookId, userEmail) {
 module.exports = {
   saveCheckpoint,
   loadCheckpoint,
+  checkpointTime,
   deleteCheckpoint,
 };

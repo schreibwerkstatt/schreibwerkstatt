@@ -78,3 +78,14 @@ test('stationenAlsEreignisse: Beginn und Ende, kein doppeltes Ende im selben Jah
   assert.equal(evts[0].page_id, 7);
   assert.equal(evts[0].station, 'berufe');
 });
+
+test('stationenAlsEreignisse: Ende im selben Jahr zählt, wenn es einen anderen Monat nennt; Zitat reist mit', () => {
+  const evts = stationenAlsEreignisse('berufe', [
+    { status: 'aktiv', taetigkeit: 'Saison', von_jahr: 1998, von_monat: 3, bis_jahr: 1998, bis_monat: 9, zitat: 'die Saison' },
+    { status: 'aktiv', taetigkeit: 'Monat', von_jahr: 1999, von_monat: 3, bis_jahr: 1999, bis_monat: 3 },
+  ]);
+  assert.deepEqual(evts.map(e => [e.titel, e.phase, e.monat]), [
+    ['Saison', 'beginn', 3], ['Saison', 'ende', 9], ['Monat', 'beginn', 3],
+  ]);
+  assert.equal(evts[0].zitat, 'die Saison');
+});

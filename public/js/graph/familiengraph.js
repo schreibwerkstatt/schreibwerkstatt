@@ -46,7 +46,7 @@ export const familiengraphMethods = {
       edges: { smooth: { type: 'cubicBezier', forceDirection: 'vertical', roundness: 0.4 } },
     });
     this._figurenNetwork = network;
-    this._fitOnFirstDraw(network, ids);
+    this._fitOnFirstDraw(network);
     this._attachTooltip(container);
   },
 };

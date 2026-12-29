@@ -21,7 +21,7 @@ const logger = require('../logger');
 const { matchLocations, normLocName, locationHintKey } = require('../lib/entity-match');
 const { manualFieldSet } = require('./location-fields');
 const { listLocationAliasesByLocation, foldIncomingAliases } = require('./location-aliases');
-const { numOrNull } = require('../lib/coerce');
+const { numOrNull, landCode } = require('../lib/coerce');
 
 // Geo-Koordinate als Number normalisieren. Fremd-Input (Nominatim / Marker-Drag)
 // → null bei NaN/leer. Breite wird geklemmt, Länge auf [-180, 180) umgerechnet:
@@ -36,6 +36,34 @@ function _lng(v) {
   if (n == null) return null;
   if (n >= -180 && n < 180) return n;
   return ((n + 180) % 360 + 360) % 360 - 180;
+}
+
+const _insLocation = db.prepare(`
+  INSERT INTO locations (book_id, loc_id, name, typ, beschreibung, erste_erwaehnung, erste_erwaehnung_page_id, stimmung,
+    land, lat, lng, sort_order, user_email, ki_name, stale, updated_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ${NOW_ISO_SQL})`);
+const _setKi = db.prepare('UPDATE locations SET ki_typ = ?, ki_beschreibung = ?, ki_stimmung = ?, ki_land = ? WHERE id = ?');
+// Upsert statt INSERT: dasselbe Kapitel kann im kapitel-Array doppelt stehen (KI-
+// Konsolidierung, Namensvariante desselben Kapitels mit ##-Präfix) — ein zweiter
+// INSERT liefe in PRIMARY KEY (location_id, chapter_id) und bräche die ganze
+// Orte-Transaktion samt Job ab. Die höhere Häufigkeit gewinnt.
+const _insLocationChapter = db.prepare(`INSERT INTO location_chapters (location_id, chapter_id, haeufigkeit) VALUES (?, ?, ?)
+  ON CONFLICT(location_id, chapter_id) DO UPDATE SET haeufigkeit = MAX(COALESCE(haeufigkeit, 0), excluded.haeufigkeit)`);
+
+/** Ort anlegen → locations.id. Gemeinsam für Katalog-Speichern und Delta-Lauf; die
+ *  Transaktion öffnet der Aufrufer. `kiName`: nur im Analyse-Modus (planOrteMatch). */
+function insertLocation(bookId, userEmail, o, { locId, land, lat = null, lng = null, erstePageId, sortOrder, kiName = null }) {
+  return Number(_insLocation.run(bookId, locId, o.name, o.typ || null, o.beschreibung || null, o.erste_erwaehnung || null,
+    erstePageId, o.stimmung || null, land, lat, lng, sortOrder, userEmail || null, kiName).lastInsertRowid);
+}
+
+/** Letzter Analysewert je Stammdatenfeld (Quelle für «Analyse-Werte übernehmen»). */
+function setLocationKi(id, o, land) {
+  _setKi.run(o.typ || null, o.beschreibung || null, o.stimmung || null, land, id);
+}
+
+function linkLocationChapter(id, chapterId, haeufigkeit = 1) {
+  _insLocationChapter.run(id, chapterId, haeufigkeit);
 }
 
 // Match-Planung Orte (NUR LESEND) — SSoT fuer beide Seiten: `saveOrteToDb` ruft sie
@@ -264,12 +292,6 @@ function saveOrteToDb(bookId, orte, userEmail, chNameToId = null, pageNameToIdBy
       UPDATE locations SET loc_id=?, name=?, typ=?, beschreibung=?, erste_erwaehnung=?, erste_erwaehnung_page_id=?, stimmung=?,
         land=?, lat=?, lng=?, sort_order=?, ki_name=COALESCE(?, ki_name), ${matchByName ? 'stale=0, manually_created=0, ' : ''}updated_at=${NOW_ISO_SQL}
       WHERE id=?`);
-    // Letzter Analysewert je Stammdatenfeld (Quelle für «Analyse-Werte übernehmen»).
-    const setKi = db.prepare('UPDATE locations SET ki_typ = ?, ki_beschreibung = ?, ki_stimmung = ?, ki_land = ? WHERE id = ?');
-    const ins = db.prepare(`
-      INSERT INTO locations (book_id, loc_id, name, typ, beschreibung, erste_erwaehnung, erste_erwaehnung_page_id, stimmung,
-        land, lat, lng, sort_order, user_email, ki_name, stale, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ${NOW_ISO_SQL})`);
     const delLf = db.prepare('DELETE FROM location_figures WHERE location_id = ?');
     const delLc = db.prepare('DELETE FROM location_chapters WHERE location_id = ?');
     // Geocode-Resolve-Cache: bei Umbenennung nullen (Toponym-Aufloesung ist dann
@@ -280,12 +302,6 @@ function saveOrteToDb(bookId, orte, userEmail, chNameToId = null, pageNameToIdBy
     // location_figures.figure_id ist INTEGER (figures.id) seit Mig 73 — Lookup TEXT → INT.
     const { byFigId: figIdToRowId } = figIdMaps(bookId, userEmail);
     const insLf = db.prepare('INSERT OR IGNORE INTO location_figures (location_id, figure_id) VALUES (?, ?)');
-    // Upsert statt INSERT: dasselbe Kapitel kann im kapitel-Array doppelt stehen (KI-
-    // Konsolidierung, Namensvariante desselben Kapitels mit ##-Präfix) — ein zweiter
-    // INSERT liefe in PRIMARY KEY (location_id, chapter_id) und bräche die ganze
-    // Orte-Transaktion samt Job ab. Die höhere Häufigkeit gewinnt.
-    const insLc = db.prepare(`INSERT INTO location_chapters (location_id, chapter_id, haeufigkeit) VALUES (?, ?, ?)
-      ON CONFLICT(location_id, chapter_id) DO UPDATE SET haeufigkeit = MAX(COALESCE(haeufigkeit, 0), excluded.haeufigkeit)`);
 
     for (let i = 0; i < orte.length; i++) {
       const o = orte[i];
@@ -306,8 +322,7 @@ function saveOrteToDb(bookId, orte, userEmail, chNameToId = null, pageNameToIdBy
       }
       const lat = _lat(o.lat);
       const lng = _lng(o.lng);
-      // land normalisiert auf ISO-3166-1-alpha-2 lowercase; alles andere → NULL.
-      let land = /^[A-Za-z]{2}$/.test(String(o.land || '').trim()) ? String(o.land).trim().toLowerCase() : null;
+      let land = landCode(o.land);
       // Der Name, den die Analyse liefert — nur im Analyse-Modus, damit ein spaeter
       // umbenannter Ort weiter ueber seinen Textnamen gefunden wird (planOrteMatch).
       const kiName = matchByName ? (o.name || null) : null;
@@ -341,12 +356,7 @@ function saveOrteToDb(bookId, orte, userEmail, chNameToId = null, pageNameToIdBy
           if (renamed || clearedCoords) resetGeo.run(locDbId);
         }
       } else {
-        const { lastInsertRowid } = ins.run(
-          bookId, o.id, o.name, o.typ || null, o.beschreibung || null,
-          o.erste_erwaehnung || null, erstPageId, o.stimmung || null,
-          land, lat, lng, i, userEmail || null, kiName
-        );
-        locDbId = lastInsertRowid;
+        locDbId = insertLocation(bookId, userEmail, o, { locId: o.id, land, lat, lng, erstePageId: erstPageId, sortOrder: i, kiName });
         // Komplett-Reextraktion: Cache der namensgleichen Vorgaenger-Row uebernehmen.
         if (geoByName) {
           const g = geoByName.get(String(o.name || '').trim().toLowerCase());
@@ -355,7 +365,7 @@ function saveOrteToDb(bookId, orte, userEmail, chNameToId = null, pageNameToIdBy
         // Genauigkeit gehört zu den übernommenen Koordinaten (coordByName).
         if (o._geoFallback && lat != null) setFallback.run(o._geoFallback, locDbId);
       }
-      if (matchByName) setKi.run(o.typ || null, o.beschreibung || null, o.stimmung || null, kiLand, locDbId);
+      if (matchByName) setLocationKi(locDbId, o, kiLand);
       for (const fid of (o.figuren || [])) {
         const ref = _toRefString(fid);
         const rowId = ref ? figIdToRowId[ref] : null;
@@ -365,7 +375,7 @@ function saveOrteToDb(bookId, orte, userEmail, chNameToId = null, pageNameToIdBy
       for (const k of (o.kapitel || [])) {
         const chapId = chapterIdByName(chNameToId, typeof k === 'object' && k ? (k.name ?? k) : k);
         const haeufigkeit = (k && typeof k === 'object' && k.haeufigkeit) || 1;
-        if (chapId != null) insLc.run(locDbId, chapId, haeufigkeit);
+        if (chapId != null) linkLocationChapter(locDbId, chapId, haeufigkeit);
       }
     }
   })();
@@ -394,7 +404,7 @@ function _geoText(v) {
 }
 function _geoRestore(geo) {
   if (!geo || typeof geo !== 'object') return null;
-  const land = /^[A-Za-z]{2}$/.test(String(geo.land || '').trim()) ? String(geo.land).trim().toLowerCase() : null;
+  const land = landCode(geo.land);
   // query '' ist gültig (fiktiv, kein Anker); fallback '' bedeutet nichts.
   return { query: _geoText(geo.query), land, fallback: _geoText(geo.fallback) || null };
 }
@@ -468,6 +478,9 @@ function getChapterLocations(bookId, chapterId, userEmail) {
 module.exports = {
   planOrteMatch,
   saveOrteToDb,
+  insertLocation,
+  setLocationKi,
+  linkLocationChapter,
   patchOrtCoords,
   _lng,
   backfillLocationChaptersFromScenes,

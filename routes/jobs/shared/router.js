@@ -72,8 +72,9 @@ sharedRouter.get('/last-run', (req, res) => {
   const { type } = req.query;
   const bookId = toIntId(req.query.book_id);
   if (!type || !bookId) return res.status(400).json({ error_code: 'TYPE_BOOKID_REQUIRED' });
-  const row = lastDoneJobRun(type, bookId, sessionEmail(req));
-  res.json({ lastRun: row?.ended_at || null });
+  // Mehrere Typen mit Komma (Voll- und Delta-Lauf der Komplettanalyse): der jüngste zählt.
+  const ends = String(type).split(',').map(t => lastDoneJobRun(t, bookId, sessionEmail(req))?.ended_at).filter(Boolean).sort();
+  res.json({ lastRun: ends.at(-1) || null });
 });
 
 // Einzelne Job-Läufe pro Typ — Drill-Down der Job-Statistik in «Meine

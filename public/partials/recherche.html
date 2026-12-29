@@ -27,11 +27,11 @@
         <button type="button" data-hotkey="redo" class="icon-btn icon-btn--ghost" @click="historyRedo()"
                 :disabled="!_redoStack.length || busy"
                 :data-tip="$app.withHotkey($app.t('recherche.history.redoTip'), 'redo')" :aria-label="$app.t('recherche.history.redo')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#redo"/></svg></button>
-        <button type="button" class="icon-btn icon-btn--ghost" x-show="$store.config.researchChatEnabled" :class="{ 'is-active': researchChatOpen }"
+        <button type="button" data-hotkey="chatOpen" class="icon-btn icon-btn--ghost" x-show="$store.config.researchChatEnabled" :class="{ 'is-active': researchChatOpen }"
                 :aria-pressed="researchChatOpen"
                 @click="toggleResearchChat()"
                 :aria-label="$app.t('recherche.chat.toggle')"
-                :data-tip="$app.t('recherche.chat.toggle')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg></button>
+                :data-tip="$app.withHotkey($app.t('recherche.chat.toggle'), 'chatOpen')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg></button>
         <button type="button" class="icon-btn icon-btn--ghost" :class="{ 'is-active': rechercheFullscreen }" :aria-pressed="rechercheFullscreen"
                 @click="toggleRechercheFullscreen()"
                 :aria-label="rechercheFullscreen ? $app.t('recherche.fullscreenExit.tip') : $app.t('recherche.fullscreen.tip')"
@@ -95,7 +95,7 @@
         </button>
         <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem"
                 @click="runCrosscheck()" :disabled="crosscheckRunning" :data-tip="$app.t('recherche.crosscheck.tip')">
-          <svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#git-compare"/></svg>
           <span x-text="$app.t('recherche.crosscheck.btn')"></span>
         </button>
       </div>

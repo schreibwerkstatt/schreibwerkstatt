@@ -67,7 +67,9 @@ const NICHT_IM_BUNDLE = {
   chat_semantic_chunks: 'cache', job_checkpoints: 'cache', lexicon_ngrams: 'cache', lexicon_terms: 'cache',
   book_lexicon: 'cache', chapter_lexicon: 'cache', page_stats: 'cache', xref_anchors: 'cache',
   xref_links: 'cache', source_citations: 'cache', figure_idiolect: 'cache',
+  komplett_page_state: 'cache', // gehört zum Katalog dieser Instanz; ohne Zeile liest der nächste Lauf neu
   idee_check_hints: 'cache', idee_check_baselines: 'cache',
+  page_location_mentions: 'cache', page_song_mentions: 'cache', // aus dem Text, nach dem Import per syncBook
   ai_proposals: 'cache', // offener KI-Vorschlag (Stilprofil), per Lauf neu erzeugbar
 
   ai_cost_ledger: 'protokoll', usage_events: 'protokoll', job_runs: 'protokoll', lektorat_time: 'protokoll',

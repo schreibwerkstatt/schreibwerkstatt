@@ -239,6 +239,7 @@ export const aiMethods = {
           // Aktionen bei Befunden ohne beat_updated_at (konflikt-actions.js).
           this.consistencyResult = { konflikte: job.result.konflikte || [], fazit: job.result.fazit || '', erledigt: Array.isArray(job.result.erledigt) ? job.result.erledigt : [], createdAt: job.result.contextAt || null };
           this.selectedKonfliktIdx = null;
+          this.checksOpen.konsistenz = true;
           // Frisch persistierten Lauf als ausgewählt markieren + Historie neu laden.
           this.selectedRunId = job.result.runId || null;
           this.loadConsistencyRuns();
@@ -280,6 +281,8 @@ export const aiMethods = {
     this.selectedKonfliktIdx = null;
     this.selectedRunId = null;
   },
+
+  fmtRunDate: formatRunDate,
 
   dismissConsistency() { this._clearConsistencyPanel(); },
 
@@ -366,9 +369,12 @@ export const aiMethods = {
     const list = this.beatKonflikte(beat);
     if (!list.length) return;
     this.setPlotView('checks');
+    this.checksOpen.konsistenz = true;
+    this.konfliktTypFilter = ''; // sonst bliebe der Befund womöglich weggefiltert
     this.selectedKonfliktIdx = list[0].idx;
     this.$nextTick(() => {
-      this.$root?.querySelector('.plot-consistency-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      // Nicht über $root: aus einem collapsible heraus zeigt es auf dessen Kasten.
+      document.querySelectorAll('.plot-consistency-panel .plot-konflikt')[list[0].idx]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
   },
 

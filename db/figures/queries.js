@@ -1,17 +1,20 @@
 const { db } = require('../connection');
 const { figIdMaps, _cleanRefName } = require('./refs');
 const { computeFigureYears } = require('../../lib/figure-years');
+const { figureDeath } = require('../../lib/figure-death');
 const { listFigureAliasesByFigure } = require('./aliases');
+const { appearanceCountSql } = require('./appearance-count');
 const { chapterIdByName } = require('../write-helpers');
 const { subjectParts } = require('../../lib/world-fact-subject');
 const { parseJsonCol, parseJsonArray } = require('../../lib/json-col');
+const { listMentionPages } = require('../catalog-mentions');
 require('../migrations');
 
 /** Figuren eines Kapitels laden — gleiche Quelle wie die Figurenliste
  *  ([routes/figures.js] `/:book_id`): `figure_appearances` (KI-Auftritte im Kapitel).
  *  Die KI unterscheidet die Figur von gleichnamigen, nur erwähnten realen Personen;
  *  reine Namensnennungen (page_figure_mentions) zählen bewusst nicht mit.
- *  Sortierung: Häufigkeit DESC. Fallback: alle Buchfiguren, wenn keine Kapitel-
+ *  Sortierung: Szenen im Kapitel DESC (./appearance-count.js). Fallback: alle Buchfiguren, wenn keine Kapitel-
  *  zuordnung existiert (z.B. vor der ersten Komplettanalyse).
  *  **Nur aktive Figuren (`stale = 0`):** `rebuildFigureAppearances` lässt einer
  *  ausgemusterten Figur ihre Kapitel, damit der Katalog sie nicht kapitellos zeigt —
@@ -38,10 +41,10 @@ function getChapterFigures(bookId, chapterId, userEmail, { withYears = false, bo
     rows = db.prepare(`
       SELECT ${cols} FROM figures f
       JOIN (
-        SELECT figure_id AS fid, SUM(haeufigkeit) AS h
-        FROM figure_appearances
-        WHERE chapter_id = ?
-        GROUP BY figure_id
+        SELECT fa.figure_id AS fid, SUM(${appearanceCountSql('fa')}) AS h
+        FROM figure_appearances fa
+        WHERE fa.chapter_id = ?
+        GROUP BY fa.figure_id
       ) a ON a.fid = f.id
       WHERE f.book_id = ? AND f.user_email IS ? AND f.stale = 0
       ORDER BY a.h DESC, f.sort_order, f.id
@@ -239,7 +242,7 @@ function listFigurenWithDetails(bookId, userEmail) {
     JOIN figures f ON f.id = ft.figure_id
     WHERE f.book_id = ? AND f.user_email IS ?`).all(bookId, em);
   const apps = db.prepare(`
-    SELECT fa.figure_id, fa.chapter_id, c.chapter_name, fa.haeufigkeit
+    SELECT fa.figure_id, fa.chapter_id, c.chapter_name, ${appearanceCountSql('fa')} AS haeufigkeit
     FROM figure_appearances fa
     JOIN figures f ON f.id = fa.figure_id
     LEFT JOIN chapters c ON c.chapter_id = fa.chapter_id
@@ -278,7 +281,8 @@ function listFigurenWithDetails(bookId, userEmail) {
   const tagMap = {};
   for (const t of tags) (tagMap[t.figure_id] ??= []).push(t.tag);
 
-  // Kapitel-Auftritte: alleinige Quelle figure_appearances (KI). Die KI erkennt die
+  // Kapitel-Auftritte: alleinige Quelle figure_appearances (KI), die Anzahl zählt
+  // appearance-count.js aus den Szenen. Die KI erkennt die
   // Figur im Kontext und unterscheidet sie von gleichnamigen, im Text nur erwähnten
   // realen Personen (z.B. Figur „Pamela" vs. „Pamela Anderson"). Reine Namensnennungen
   // (page_figure_mentions) zählen hier bewusst nicht mit. Sortierung: Häufigkeit DESC.
@@ -381,6 +385,7 @@ function listFigurenWithDetails(bookId, userEmail) {
     return [...hit].sort((a, b) => a.order - b.order).map(({ kategorie, fakt }) => ({ kategorie, fakt }));
   };
 
+  const vorkommen = listMentionPages('figure', bookId, em);
   const figuren = figs.map(f => {
     const fy = yearMap?.get(f.id) || null;
     return {
@@ -396,6 +401,10 @@ function listFigurenWithDetails(bookId, userEmail) {
       weitere_namen: parseJsonArray(f.weitere_namen),
       aliases: aliasMap.get(f.id) || [],
       ist_erzaehler: !!f.ist_erzaehler,
+      verstorben: !!f.verstorben,
+      todestag: f.todestag || null,
+      // Gelesenes Todesdatum { y, m, d } oder null — der Browser parst es nicht selbst.
+      tod: figureDeath(f),
       typ: f.typ,
       geburtstag: f.geburtstag,
       geschlecht: f.geschlecht,
@@ -418,6 +427,8 @@ function listFigurenWithDetails(bookId, userEmail) {
       eigenschaften: tagMap[f.id] || [],
       kapitel: kapitelFor(f.id),
       seiten: seitenMap[f.fig_id] || [],
+      // Abschnitte, in denen der Name fällt — anders als `kapitel` reine Namensnennungen.
+      vorkommen: vorkommen.get(f.fig_id) || [],
       lebensereignisse: evtMap[f.id] || [],
       beziehungen: relMap[f.fig_id] || [],
       welt_fakten: factsBySubj.size ? weltFaktenFor(f) : [],

@@ -2,21 +2,20 @@
 // Phase 2: Figuren konsolidieren + Soziogramm + Name→ID-Lookup.
 const { saveFigurenToDb, updateFigurenSoziogramm } = require('../../../../db/schema');
 const { planFigurenMatch, countActiveFigures, listFigureAliasesByFigure } = require('../../../../db/figures');
-const { judgeEntityPairs } = require('../entity-reconcile');
-const { recomputeBookFigureMentions } = require('../../../../lib/page-index');
+const { matchHintFor } = require('../entity-reconcile');
+const { refreshFigureMentions } = require('../../../../lib/figure-mentions');
 const { i18nError, i18nErrText, updateJob } = require('../../shared');
-const { buildFigNameLookup, consolidationFitsCap, skippedChapterIds } = require('../utils');
+const { buildFigNameLookup, consolidationFitsCap, skippedChapterIds, warnDegraded } = require('../utils');
 const {
   preMergeChapterFiguren, applySozialschichtModeVote, mergeDuplicateFiguren,
   validateBeziehungenDescriptions, backfillFiguren, dropPseudoFiguren, ensureUniqueFigIds, applyAliasClusters,
   annotateBeziehungenNames, rebindBeziehungenByName, dropCopiedRelations, preferBeziehungNames, verifySchluesselzitate,
+  logAbgelehnteBeziehungen, weggelasseneBeziehungen,
 } = require('../figuren-merge');
 const { komplettMaxTokens } = require('./tokens');
 const { runKonsolBatched, restoreOmittedFiguren, sampleNames, KONSOL_SINGLE_RESERVE } = require('./figuren-konsol');
 const { providerClass, getContextConfigFor } = require('../../../../lib/ai');
 const { COST_LABEL, costTier } = require('../cost-labels');
-const { ankerHints, mergeHints } = require('../katalog-anker');
-const { figureHintKey } = require('../../../../lib/entity-match');
 const { PHASE_END } = require('../../../../lib/komplett-scope');
 const { relationTypes } = require('../../../../lib/esm-bridge');
 
@@ -72,8 +71,9 @@ async function runPhase2(ctx, chapterFiguren, chapterAssignments, chapterSzenen)
     if (annotated > 0) log.info(`${annotated} Beziehungs-Ziele mit Namen angereichert (chunk-lokale fig_ids).`);
     // Welle 3 · Rollierender Dedup: Duplikate regelbasiert VOR dem KI-Call entfernen.
     // Spart Eingabetokens und verhindert, dass Phase 2 aus Bequemlichkeit doppelte Figuren durchlässt.
-    const { chapterFiguren: preMerged, dupesRemoved } = preMergeChapterFiguren(chapterFiguren);
+    const { chapterFiguren: preMerged, dupesRemoved, abgelehnteBeziehungen } = preMergeChapterFiguren(chapterFiguren);
     if (dupesRemoved > 0) log.info(`Rollierender Pre-Merge – ${dupesRemoved} Figuren-Duplikate regelbasiert zusammengeführt.`);
+    logAbgelehnteBeziehungen(log, 'Phase 2 (Vorab-Zusammenführen)', abgelehnteBeziehungen);
 
     // ── Alias-Cluster (F3, nur Cloud-Klasse): Namensvarianten derselben Figur (Epitheta/Spitznamen/
     // Umbenennungen) VOR der Konsolidierung auf einen kanonischen Namen vereinheitlichen, damit
@@ -102,7 +102,7 @@ async function runPhase2(ctx, chapterFiguren, chapterAssignments, chapterSzenen)
         } catch (e) {
           if (e.name === 'AbortError') throw e;
           log.warn(`Alias-Cluster übersprungen (${i18nErrText(e)}) – Konsolidierung unverändert.`);
-          ctx.warnings?.push({ key: 'job.warn.aliasClusterDegraded' });
+          warnDegraded(ctx, 'job.warn.aliasClusterDegraded');
         }
       }
     }
@@ -132,10 +132,10 @@ async function runPhase2(ctx, chapterFiguren, chapterAssignments, chapterSzenen)
       promptText: konsolPrompt, dataText: JSON.stringify(preMerged.flatMap(c => c.figuren || [])),
       charsPerToken: cpt, cap, reserve: isCloud ? KONSOL_SINGLE_RESERVE : 0.9,
     });
-    const degrade = (reason) => {
+    const degrade = (reason, { nachholbar = true } = {}) => {
       const fallback = fallbackFiguren();
       log.warn(`Phase-2-Figuren-Konsolidierung übersprungen (${reason}) – Fallback auf ${fallback.length} pre-gemergte Figuren.`);
-      ctx.warnings?.push({ key: 'job.warn.figurenKonsolidierungDegraded' });
+      warnDegraded(ctx, 'job.warn.figurenKonsolidierungDegraded', { nachholbar });
       updateJob(jobId, { progress: figProgressEnd });
       return { figuren: fallback };
     };
@@ -144,7 +144,7 @@ async function runPhase2(ctx, chapterFiguren, chapterAssignments, chapterSzenen)
       log.info(`Phase-2-Figuren-Konsolidierung geteilt – ${why}.`);
       try {
         const res = await runKonsolBatched(ctx, preMerged, { cap, charsPerToken: cpt, fromPct: 30, toPct: figProgressEnd });
-        if (res.degraded) ctx.warnings?.push({ key: 'job.warn.figurenKonsolidierungDegraded' });
+        if (res.degraded) warnDegraded(ctx, 'job.warn.figurenKonsolidierungDegraded');
         return { figuren: res.figuren, batched: true };
       } catch (e) {
         if (e.name === 'AbortError') throw e;
@@ -156,7 +156,7 @@ async function runPhase2(ctx, chapterFiguren, chapterAssignments, chapterSzenen)
       figResult = await batched(`erwarteter Output ~${fit.estOut} Tokens über ${Math.round(KONSOL_SINGLE_RESERVE * 100)} % des Caps ${fit.cap}`);
     } else if (!fit.fits) {
       figResult = degrade(`erwarteter Output ~${fit.estOut} Tokens über dem Cap ${fit.cap}, Truncation wäre sicher; `
-        + 'Abhilfe: ai.<provider>.komplett.extract_max_tokens erhöhen oder das Buch in mehr Kapitel gliedern');
+        + 'Abhilfe: ai.<provider>.komplett.extract_max_tokens erhöhen oder das Buch in mehr Kapitel gliedern', { nachholbar: false });
     } else {
       try {
         figResult = await call(jobId, tok,
@@ -195,10 +195,14 @@ async function runPhase2(ctx, chapterFiguren, chapterAssignments, chapterSzenen)
     // sich konsistente ID-Welt mit; dort bindet nur preferBeziehungNames Kanten nach, deren
     // figur_id dem mitgeschriebenen Zielnamen widerspricht.
     figuren = figResult.figuren.map((f, i) => ({ ...f, id: f.id || ('fig_' + (i + 1)) }));
+    const { weggelassen, unklar } = weggelasseneBeziehungen(preMerged, figuren);
+    logAbgelehnteBeziehungen(log, 'Phase 2 (KI-Konsolidierung)', weggelassen);
+    if (unklar) log.info(`Phase 2 (KI-Konsolidierung): ${unklar} Beziehungen der Extraktion nicht verglichen (Figur umbenannt, entfernt oder mehrdeutig).`);
   }
-  const { figuren: mergedFiguren, mergedCount, stage1Saved, stage2Saved, idRemap } = mergeDuplicateFiguren(figuren);
+  const { figuren: mergedFiguren, mergedCount, stage1Saved, stage2Saved, idRemap, abgelehnteBeziehungen: bzVorSpeichern } = mergeDuplicateFiguren(figuren);
   if (mergedCount > 0) log.info(`${mergedCount} Figuren-Duplikate zusammengeführt (exakt: ${stage1Saved}, Teilname+Indizien bzw. Namensvetter-Rest: ${stage2Saved}).`);
   figuren = mergedFiguren;
+  logAbgelehnteBeziehungen(log, 'Phase 2 (Zusammenführen)', bzVorSpeichern);
   // Beziehungs-Beschreibungs-Rescue ist pure + billig und hilft jedem Provider:
   // auch Claude attribuiert gelegentlich eine Beschreibung der falschen Figur zu.
   const { moved, suspicious } = validateBeziehungenDescriptions(figuren);
@@ -206,8 +210,9 @@ async function runPhase2(ctx, chapterFiguren, chapterAssignments, chapterSzenen)
   // Kopien an Namensvettern (gleiche Beschreibung, gleicher Typ, zwei Ziele): die
   // Konsolidierung trennt «Herr Koch» in zwei Figuren mit Zusatz, eine Kante trägt noch
   // den Rohnamen. Nach dem Merge, weil erst dann die ids final sind.
-  const copiedDropped = dropCopiedRelations(figuren);
-  if (copiedDropped > 0) log.info(`${copiedDropped} kopierte Beziehung(en) an Namensvettern entfernt.`);
+  const kopien = [];
+  dropCopiedRelations(figuren, (b) => kopien.push(b));
+  logAbgelehnteBeziehungen(log, 'Phase 2 (Namensvettern)', kopien);
   // Typ auf genau einen Listenwert: Modelle schreiben das «a|b»-Schema-Beispiel ab oder
   // erfinden Typen («tante»), die der Graph weder färbt noch übersetzt.
   const { normalizeRelationTypes } = await relationTypes();
@@ -226,6 +231,7 @@ async function runPhase2(ctx, chapterFiguren, chapterAssignments, chapterSzenen)
   if (backfilled > 0) log.info(`${backfilled} Figur(en) aus Szenen/Events nachgetragen (Phase-1-Recall-Lücke).`);
   // Nach dem Backfill: der trägt Namen aus Szenen/Events nach und brächte sonst eine
   // «(implizit)»-Figur zurück.
+  const mitPseudo = figuren.map(({ id, name }) => ({ id, name })); // Namen fürs Log beim Speichern
   const pseudo = dropPseudoFiguren(figuren);
   figuren = pseudo.figuren;
   if (pseudo.dropped > 0) log.info(`${pseudo.dropped} Pseudo-Figur(en) verworfen (allgemein/implizit/Metapher).`);
@@ -238,25 +244,10 @@ async function runPhase2(ctx, chapterFiguren, chapterAssignments, chapterSzenen)
   // Graubereich des Cross-Run-Matchings vom Judge beurteilen lassen, BEVOR gespeichert
   // wird: die Schreibfunktion darf keinen KI-Call machen, und ohne Urteil bliebe eine
   // Namensvariante als zweiter Eintrag stehen (und die alte Zeile als stale-Dublette).
-  // Katalog-Anker zuerst (katalog-anker.js): was die Extraktion einer Bestandsfigur
-  // zugeordnet hat, ist entschieden. Der Judge sieht nur noch den Rest-Graubereich.
-  const anker = ctx.katalogAnker
-    ? ankerHints(figuren, { prefix: 'K', validIds: ctx.katalogAnker.figIds, keyOf: figureHintKey })
-    : { hint: new Map(), conflicts: 0 };
-  if (anker.hint.size || anker.conflicts) {
-    log.info(`Katalog-Anker Figuren: ${anker.hint.size} verankert${anker.conflicts ? `, ${anker.conflicts} doppelt beanspruchte Katalog-IDs der Regel überlassen` : ''}.`);
-  }
-  let figHint = anker.hint.size ? anker.hint : null;
-  try {
-    const plan = planFigurenMatch(bookIdInt, figuren, email, figHint);
-    if (plan.unsure.length) {
-      const judged = await judgeEntityPairs(ctx, 'figur', { incoming: figuren, existing: plan.existing, unsure: plan.unsure });
-      if (judged?.size) figHint = mergeHints(anker.hint, judged);
-    }
-  } catch (e) {
-    if (e.name === 'AbortError') throw e;
-    log.warn(`Figuren-Match-Judge übersprungen (${i18nErrText(e)}) – Matching bleibt regelbasiert.`);
-  }
+  const matchHint = await matchHintFor(ctx, 'figur', {
+    incoming: figuren, validIds: ctx.katalogAnker?.figIds,
+    plan: (hint) => planFigurenMatch(bookIdInt, figuren, email, hint),
+  });
   const aktivVorher = countActiveFigures(bookIdInt, email);
   try {
     assertFigurenNichtKollabiert(aktivVorher, figuren.length);
@@ -264,15 +255,16 @@ async function runPhase2(ctx, chapterFiguren, chapterAssignments, chapterSzenen)
     log.error(`Figuren-Konsolidierung kollabiert: ${figuren.length} Figuren gegen ${aktivVorher} aktive im Katalog – Abbruch vor dem Speichern.`);
     throw e;
   }
-  const { rowIdByFigId } = saveFigurenToDb(bookIdInt, figuren, email, idMaps, {
+  const { rowIdByFigId, abgelehnteBeziehungen } = saveFigurenToDb(bookIdInt, figuren, email, idMaps, {
     reconcile: true, onMissing: 'stale',
     keepChapterIds: skippedChapterIds(ctx),
-    matchHint: figHint && figHint.size ? figHint : null,
+    matchHint,
     // Teil-Lauf ohne «Beziehungen»: bestehende KI-Kanten (auch die kapitelübergreifenden
     // aus P3b) bleiben stehen, statt mit den Figuren neu aufgebaut zu werden.
     keepKiRelations: ctx.scope ? ctx.scope.beziehungen === false : false,
   });
   log.info(`${figuren.length} Figuren gespeichert (reconciled, id-stabil).`);
+  logAbgelehnteBeziehungen(log, 'Phase 2 (Speichern)', abgelehnteBeziehungen, [...mitPseudo, ...figuren]);
   // Vom Autor beim Zusammenführen bestätigte Namen (figure_aliases) der gematchten
   // Bestandsfiguren an die Namens-Auflösung der Szenen/Ereignisse hängen
   // (buildFigNameLookup liest `__aliasNamen` nachrangig zu Vollnamen).
@@ -288,7 +280,7 @@ async function runPhase2(ctx, chapterFiguren, chapterAssignments, chapterSzenen)
     log.warn(`Figuren-Aliasse für den Remap nicht geladen: ${e.message}`);
   }
   try {
-    const { figures: figCount, pagesProcessed } = recomputeBookFigureMentions(bookIdInt, email);
+    const { figures: figCount, pagesProcessed } = await refreshFigureMentions(bookIdInt, email);
     log.info(`Figuren-Mentions aktualisiert (${figCount} Figuren × ${pagesProcessed} Seiten).`);
   } catch (e) {
     log.warn(`Figuren-Mentions-Neuberechnung fehlgeschlagen: ${e.message}`);
@@ -337,7 +329,7 @@ async function runPhase2(ctx, chapterFiguren, chapterAssignments, chapterSzenen)
       } catch (e) {
         if (e.name === 'AbortError') throw e;
         log.warn(`Soziogramm-Konsolidierung fehlgeschlagen, nutze preliminary-Werte: ${e.message}`);
-        ctx.warnings?.push({ key: 'job.warn.soziogrammDegraded' });
+        warnDegraded(ctx, 'job.warn.soziogrammDegraded');
         updateJob(jobId, { progress: PHASE_END.figurenConsolidate });
       }
     }

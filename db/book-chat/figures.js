@@ -9,6 +9,7 @@
 const { db } = require('../connection');
 require('../migrations');
 const { figureAliasesSql } = require('../figures/aliases');
+const { appearanceCountSql } = require('../figures/appearance-count');
 const { qMarks } = require('../../lib/validate');
 
 const _stmtPronounsPerChapter = db.prepare(`
@@ -39,7 +40,7 @@ function listFigureMentionsWithPages(figureId, bookId) {
 }
 
 const _stmtAppearances = db.prepare(`
-    SELECT fa.chapter_id, c.chapter_name, fa.haeufigkeit
+    SELECT fa.chapter_id, c.chapter_name, ${appearanceCountSql('fa')} AS haeufigkeit
     FROM figure_appearances fa
     LEFT JOIN chapters c ON c.chapter_id = fa.chapter_id
     WHERE fa.figure_id = ?

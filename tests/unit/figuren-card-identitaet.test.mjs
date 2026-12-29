@@ -215,3 +215,55 @@ test('Reiter «Lebenslauf» beim Öffnen: Alters-Index und Vorauswahl laden', as
   await c._ensureFigurenTabDaten();
   assert.deepEqual(seen, ['alter']);
 });
+
+test('Katalog-Reload mit neuen fig_ids: der geladene Alters-Index (nach fig_id) wird neu geholt', async () => {
+  const env = setup({ figuren: [ANNA, BEAT] });
+  env.routes['GET /figures/1/alter'] = { status: 200, body: { figuren: [{ fig_id: 'fig_2', alter_von: 50 }], geburten: {}, scan: null } };
+  const c = await card(env);
+  c.figurenAlterData = { figuren: [{ fig_id: 'fig_1', alter_von: 50 }], geburten: {}, scan: null };
+  c._figurenAlterLoadedBookId = '1';
+  c._figurIdentitaetAbgleich(env.stores.catalog.figuren);
+  const neu = [{ ...ANNA, id: 'fig_2' }, { ...BEAT, id: 'fig_1' }];
+  env.stores.catalog.figuren = neu;
+  c._figurIdentitaetAbgleich(neu);
+  assert.equal(c.figurenAlterData, null, 'die Zeilen der anderen Figur stehen nicht weiter da');
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(env.calls.filter(x => x.path === '/figures/1/alter').length, 1);
+  assert.equal(c.figurenAlterData.figuren[0].fig_id, 'fig_2');
+});
+
+test('Neuer Geburtstag im Steckbrief: Alters-Index samt Geburten neu geholt, ohne geladenen Index kein Request', async () => {
+  for (const geladen of [true, false]) {
+    const env = setup({ figuren: [ANNA] });
+    const c = await card(env);
+    c.figurenAlterData = geladen ? { figuren: [], geburten: {}, scan: null } : null;
+    c.startFigurEdit(ANNA);
+    c.figurEditDraft.geburtstag = '1960';
+    await c.saveFigurEdit(ANNA);
+    await new Promise(r => setTimeout(r, 20));
+    assert.equal(env.calls.filter(x => x.path === '/figures/1/alter').length, geladen ? 1 : 0);
+  }
+});
+
+test('View-Reset lässt eigene Läufe weiterlaufen, Buchwechsel räumt sie samt Job-ID ab', async () => {
+  const env = setup({ figuren: [ANNA] });
+  const c = await card(env);
+  const laeufe = [
+    { reset: '_resetFigurenAlter', timer: '_figurenAlterPollTimer', job: '_figurenAlterJobId', loading: 'figurenAlterLoading' },
+    { reset: '_resetFigurSchulweg', timer: '_figurSchulPollTimer', job: '_figurSchulJobId', loading: 'figurSchulJobLoading' },
+    { reset: '_resetFigurStationen', timer: '_figurStationPollTimer', job: '_figurStationJobId', loading: 'figurStationJobLoading' },
+  ];
+  for (const l of laeufe) {
+    const timer = setInterval(() => {}, 1e6);
+    Object.assign(c, { [l.timer]: timer, [l.job]: 'j1', [l.loading]: true });
+    c[l.reset]({ keepJob: true });
+    assert.equal(c[l.timer], timer, l.reset);
+    assert.equal(c[l.job], 'j1', l.reset);
+    assert.equal(c[l.loading], true, l.reset);
+    c[l.reset]();
+    assert.equal(c[l.timer], null, l.reset);
+    assert.equal(c[l.job], null, l.reset);
+    assert.equal(c[l.loading], false, l.reset);
+    clearInterval(timer);
+  }
+});

@@ -151,7 +151,7 @@ textarea:disabled,
   font-weight: var(--fw-bold);
   font-size: var(--font-size-sm);
   /* Feldrand + Feld-Innenabstand: setzt die Beschriftung (`align-items: start`)
-     auf die Textzeile von Input, Combobox, Radio und Textarea. */
+     auf die Textzeile von Input, Combobox und Textarea. */
   padding-top: var(--size-default-text-inset);
   color: var(--color-text);
 }
@@ -165,6 +165,18 @@ textarea:disabled,
 /* Wertspalte beginnt mit einem Kompakt-Knopf (`.btn-compact`, Innenabstand aus
    `--size-compact-padding`): Beschriftung auf dessen Textzeile. */
 .card-form-row--compact > .card-form-label { padding-top: var(--space-5); }
+/* Am Inhalt erkannt, nur zweispaltig (mobil steht die Beschriftung über dem
+   Feld, Umbruch bei 600px siehe unten). */
+@media (min-width: 601px) {
+  /* Farbfeld und leerer Repeater wie ein Kompakt-Knopf. Beim leeren Repeater
+     steht der Hinzufügen-Knopf direkt hinter dem <template>; mit der ersten Zeile
+     beginnt die Wertspalte mit einem Input und der Grundwert gilt wieder. */
+  .card-form-row:has(> .pdfx-color-field, > .pub-repeater > template + .btn-compact, > * > .pub-repeater:first-child > template + .btn-compact) > .card-form-label { padding-top: var(--space-5); }
+  /* Chip-Gruppe (`.filter-chip`). */
+  .card-form-row:has(> * > .filter-chip) > .card-form-label { padding-top: var(--space-xs); }
+  /* Radio-Kacheln: Rand + Innenabstand der Kachel. */
+  .card-form-row:has(> .form-radio-group--card, > * > .form-radio-group--card:first-child, > * > :first-child > .form-radio-group--card:first-child) > .card-form-label { padding-top: calc(var(--space-6) + var(--space-1)); }
+}
 /* Das padding-top setzt die Beschriftung im Raster (`align-items: start`) auf die
    erste Feldzeile. In einer einzeiligen, zentrierten Leiste neben Knöpfen oder
    Combobox kippte es den Text unter deren Mittellinie. */
@@ -319,9 +331,9 @@ textarea:disabled,
 }
 .card-form-textarea {
   width: 100%;
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-base);
   font-family: inherit;
-  padding: var(--space-6) var(--space-sm);
+  padding: var(--size-default-padding-y) var(--space-10);
   border: 1px solid var(--color-border-input);
   border-radius: var(--radius-md);
   background: var(--color-surface);

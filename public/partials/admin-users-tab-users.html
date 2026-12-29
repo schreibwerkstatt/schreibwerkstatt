@@ -107,16 +107,17 @@
               <!-- Eigene Zeile: Sperren gesperrt (Server: CANNOT_SUSPEND_SELF);
                    span traegt den Tooltip, weil ein deaktivierter Knopf keine Maus-Events bekommt. -->
               <span :data-tip="adminUsersIsSelf(u) ? $app.t('admin.users.self.suspendLocked') : null">
-                <button type="button"
+                <button type="button" class="icon-btn icon-btn--ghost"
                         :disabled="adminUsersIsSelf(u)"
                         @click="adminUsersUpdate(u, { status: u.status === 'suspended' ? 'active' : 'suspended' })"
-                        x-text="u.status === 'suspended' ? $app.t('admin.users.reactivate') : $app.t('admin.users.suspend')"></button>
+                        :data-tip="$app.t(u.status === 'suspended' ? 'admin.users.reactivate' : 'admin.users.suspend')" :aria-label="$app.t(u.status === 'suspended' ? 'admin.users.reactivate' : 'admin.users.suspend')"><svg class="icon" aria-hidden="true"><use :href="u.status === 'suspended' ? '/icons.svg#lock-open' : '/icons.svg#lock'"/></svg></button>
               </span>
-              <button type="button" @click="adminUsersToggleAudit(u)"
-                      x-text="adminUsersAuditEmail === u.email ? $app.t('admin.users.auditClose') : $app.t('admin.users.audit')"></button>
-              <button type="button" class="danger" @click="adminUsersDelete(u)"
+              <button type="button" class="icon-btn icon-btn--ghost" @click="adminUsersToggleAudit(u)"
+                      :aria-expanded="adminUsersAuditEmail === u.email"
+                      :data-tip="$app.t(adminUsersAuditEmail === u.email ? 'admin.users.auditClose' : 'admin.users.audit')" :aria-label="$app.t(adminUsersAuditEmail === u.email ? 'admin.users.auditClose' : 'admin.users.audit')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#list"/></svg></button>
+              <button type="button" class="icon-btn icon-btn--ghost" @click="adminUsersDelete(u)"
                       x-show="!adminUsersIsSelf(u)"
-                      x-text="$app.t('admin.users.delete')"></button>
+                      :data-tip="$app.t('admin.users.delete')" :aria-label="$app.t('admin.users.delete')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg></button>
             </td>
           </tr>
         </template>

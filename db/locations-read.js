@@ -12,6 +12,7 @@ const { inClause } = require('../lib/validate');
 const { pageChapters, firstMentionChapterResolver } = require('./content-names');
 const { manualFieldSet } = require('./location-fields');
 const { listLocationAliasesByLocation } = require('./location-aliases');
+const { listMentionPages } = require('./catalog-mentions');
 
 function listLocationsForBook(bookId, userEmail) {
   const rows = db.prepare(`
@@ -63,6 +64,7 @@ function listLocationsForBook(bookId, userEmail) {
   // Notebook-Editor (public/js/editor/notebook/name-complete-index.js).
   const aliasMap = listLocationAliasesByLocation(bookId, userEmail);
 
+  const vorkommen = listMentionPages('location', bookId, userEmail);
   const orte = rows.map(r => ({
     id:                       r.loc_id,
     stale:                    !!r.stale,
@@ -89,6 +91,7 @@ function listLocationsForBook(bookId, userEmail) {
     manual_fields:            [...manualFieldSet(r)],
     analysis_known:           r.ki_name != null,
     figuren:                  figMap[r.id] || [],
+    vorkommen:                vorkommen.get(r.loc_id) || [],
     kapitel:                  kapMap[r.id] || (pageChapterMap[r.erste_erwaehnung_page_id] ? [pageChapterMap[r.erste_erwaehnung_page_id]] : []),
   }));
   // Jüngster Stand über alle Orte (ein manueller Edit stempelt nur seine Zeile).

@@ -160,7 +160,13 @@ function resolveFirstMentionPageId(name, kapitelRefs, chNameToId, pageNameToIdBy
   return pageIdAnywhere(pageNameToIdByChapter, n);
 }
 
+/** Vergleichsform eines Namens oder Titels: Unicode-Normalform, einfache Leerzeichen, klein. */
+function normText(v) {
+  return String(v || '').normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
 module.exports = {
+  normText,
   normPageRef,
   pageIdInChapter,
   pageIdAnywhere,

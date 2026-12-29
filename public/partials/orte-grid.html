@@ -31,10 +31,10 @@
           <td><span class="tag entity-typ-tag truncate" x-text="o.typLabelText"></span></td>
           <td class="entity-grid-cell-title">
             <span x-text="o.name"></span>
-            <button type="button" x-show="o.stale" class="btn-compact entity-row-action"
+            <button type="button" class="icon-btn entity-row-action" x-show="o.stale"
                     aria-haspopup="dialog" :aria-expanded="mergePick.kind === 'ort' && mergePick.sourceId === String(o.id)"
                     @click.stop="openMergePick($event, 'ort', o)"
-                    :data-tip="$app.t('merge.rowTip')" x-text="$app.t('merge.rowAction')"></button>
+                    :data-tip="$app.t('merge.rowAction') + ': ' + $app.t('merge.rowTip')" :aria-label="$app.t('merge.rowAction')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#git-merge"/></svg></button>
             <button type="button" x-show="o.stale" class="icon-btn danger entity-row-action"
                     @click.stop="$app.deleteOrt(o)"
                     :aria-label="$app.t('common.delete')" :data-tip="$app.t('entity.deleteStale')">

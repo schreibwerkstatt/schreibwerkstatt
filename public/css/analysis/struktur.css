@@ -22,12 +22,8 @@
   }
 
   .struktur-cell-actions {
-    white-space: nowrap;
-    text-align: right;
-  }
-
-  .struktur-cell-actions button + button {
-    margin-left: var(--space-sm);
+    display: flex;
+    align-items: center;
   }
 
   /* Urteil-Badges: dieselbe Semantik wie überall (ok / warn / bad), aber als
@@ -169,15 +165,4 @@
     font-style: italic;
   }
 
-  @media (max-width: 640px) {
-    .struktur-cell-actions {
-      text-align: left;
-      white-space: normal;
-    }
-
-    .struktur-cell-actions button + button {
-      margin-left: 0;
-      margin-top: var(--space-xs);
-    }
-  }
 }

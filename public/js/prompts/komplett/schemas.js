@@ -5,6 +5,7 @@ import { _isLocal } from '../state.js';
 import { _obj, _str, _num } from '../schema-utils.js';
 import { KONTINUITAET_TYPEN } from './schema-strings.js';
 import { RELATION_TYPES } from '../../book/beziehung-typen.js';
+import { DELTA_FIGUR_FELDER, DELTA_ORT_FELDER } from './delta.js';
 
 // ═════════════════════════════════════════════════════════════════════════════
 // JSON-Schemas für Grammar-Constrained Decoding (lokale Provider)
@@ -145,11 +146,14 @@ export let SCHEMA_KOMPLETT_FIGUREN_STAMM = null;
 export let SCHEMA_KOMPLETT_ORTE_PASS = null;
 export let SCHEMA_KOMPLETT_FAKTEN_PASS = null;
 export let SCHEMA_KOMPLETT_EVENTS = null;
+export let SCHEMA_KOMPLETT_DELTA = null;
 export let SCHEMA_FIGUREN_KONSOL = null;
 export let SCHEMA_BEZIEHUNGEN = null;
 
 function _szenenField() {
   return _arr(_obj({
+    // Kennung einer erfassten Szene (S<figure_scenes.id>); lokale Modelle bekommen keine Liste.
+    ...(_isLocal ? {} : { katalog_id: _str }),
     seite: _str,
     kapitel: _str,
     titel: _str,
@@ -259,6 +263,43 @@ function _buildFaktenPassSchema() {
   return _obj({ fakten: _arr(_faktSchema, 'fakten') });
 }
 
+// Delta-Lauf (./delta.js): Bestand per Kennung, Verweise ebenso. Steht in keinem
+// Extraktions-Hash (prompts.js#_komplettExtractHash).
+function _buildDeltaSchema() {
+  const list = (items) => _plainArr(_obj(items));
+  const id = { id: _str }, abschnitt = { abschnitt: _str };
+  const szene = {
+    ...abschnitt, titel: _str, wertung: { type: 'string', enum: ['stark', 'mittel', 'schwach'] },
+    kommentar: _str, figuren: _plainArr(_str), orte: _plainArr(_str),
+  };
+  const ereignis = {
+    ...abschnitt, ereignis: _str, typ: { type: 'string', enum: ['persoenlich', 'extern'] },
+    subtyp: { type: 'string', enum: EVENT_SUBTYP_ENUM }, ..._EVENT_DATUM_FIELDS,
+    figuren: list({ ...id, bedeutung: _str }),
+  };
+  const fakt = { ...abschnitt, kategorie: _str, subjekt: _str, fakt: _str };
+  const beziehung = { ...abschnitt, von: _str, zu: _str, typ: _bzTyp, machtverhaltnis: _num, naehe: _num, beschreibung: _str };
+  const feld = (felder) => ({
+    ...id, feld: { type: 'string', enum: felder }, wert: _str, grund: _str, ...abschnitt,
+  });
+  return _obj({
+    neu: _obj({
+      figuren: _plainArr(_figurStammSchema), orte: _plainArr(_ortSchema), songs: _plainArr(_songSchema),
+      szenen: list({ ...szene, nach: _str }),
+      ereignisse: list(ereignis),
+      fakten: list(fakt),
+      beziehungen: list(beziehung),
+    }),
+    geaendert: _obj({
+      figuren: list(feld(DELTA_FIGUR_FELDER)), orte: list(feld(DELTA_ORT_FELDER)),
+      szenen: list({ ...id, ...szene }), ereignisse: list({ ...id, ...ereignis }), fakten: list({ ...id, ...fakt }),
+      beziehungen: list({ ...id, ...beziehung }),
+    }),
+    weg: list({ ...id, grund: _str }),
+    songs_im_text: list({ ...id, ...abschnitt, figuren: list({ ...id, rolle: _songFigRolle }) }),
+  });
+}
+
 function _buildBeziehungenSchema() {
   const belegeField = { belege: { type: 'array', items: _bzBeleg } };
   const props = _isLocal
@@ -278,6 +319,7 @@ export function _rebuildKomplettSchemas() {
   SCHEMA_KOMPLETT_ORTE_PASS = _buildOrtePassSchema();
   SCHEMA_KOMPLETT_FAKTEN_PASS = _buildFaktenPassSchema();
   SCHEMA_KOMPLETT_EVENTS = _buildEventsPassSchema();
+  SCHEMA_KOMPLETT_DELTA = _buildDeltaSchema();
   // `quellnamen`: Eingabenamen, die das Modell in diese Figur zusammengeführt hat. Ohne
   // das Feld ist eine Zusammenführung unter neuem Namen von einer weggelassenen Figur
   // nicht zu unterscheiden (phases/figuren-konsol.js#restoreOmittedFiguren).

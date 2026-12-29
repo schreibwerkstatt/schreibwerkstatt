@@ -11,14 +11,17 @@
    Ausnahme ist das Absatzmodell (`p`): es steht im Layer, damit die Absätze
    in SSoT-Blöcken (Nachrichtenverlauf, Gedicht) über die Spezifität gewinnen. */
 
-.share-content h1, .share-content h2, .share-content h3 {
+/* Nur Überschriften IM Text: die Gliederung des Streams (.ms-chapter,
+   .ms-page__title) setzt components/manuscript-stream.css. Ohne die Ausnahme
+   schlügen diese unlayered Regeln sie — Unterkapitel wären so gross wie Kapitel. */
+:is(.share-content h1, .share-content h2, .share-content h3):not(.ms-chapter, .ms-page__title) {
   font-family: inherit;
   font-weight: var(--share-fw-semibold);
   line-height: 1.3;
   margin: 1.5em 0 0.6em;
 }
-.share-content h1 { font-size: 1.444em; }
-.share-content h2 { font-size: 1.222em; }
+.share-content h1:not(.ms-chapter, .ms-page__title) { font-size: 1.444em; }
+.share-content h2:not(.ms-chapter, .ms-page__title) { font-size: 1.222em; }
 
 /* TOC-Sprungziele: Offset für den Sticky-Header + kurzes Aufleuchten beim
    Anspringen (JS setzt .share-flash, share-reader.js#flashTarget). */
@@ -34,7 +37,7 @@
 @media (prefers-reduced-motion: reduce) {
   .share-flash { animation-duration: 0.01ms; }
 }
-.share-content h3 { font-size: 1.056em; }
+.share-content h3:not(.ms-chapter, .ms-page__title) { font-size: 1.056em; }
 /* h4–h6 setzen die Lese-Skala des Readers fort (die SSoT rechnet in em und
    landete sonst mit h4 ≈ h3 auf einer Stufe). Gewicht wie h1–h3; die
    Unterscheidungsmerkmale von h5 (Versalien) und h6 (gedämpft) kommen aus der
@@ -142,6 +145,10 @@
    die Absätze dichter beieinander als im Body-Default (1.7), damit Seiten- und
    Kapitelübergänge den Lesefluss tragen statt der reine Zeilenabstand. */
 .share-content .ms-page__body p { line-height: 1.55; }
+/* Zwischentitel im Stream: nie grösser als der Abschnittstitel darüber. */
+.share-content .ms-page__body :is(h1, h2, h3, h4) { margin: 1.5em 0 0.4em; font-size: 1em; }
+.share-content .ms-page__body :is(h3, h4) { font-style: italic; }
+.share-content .ms-page__body > :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
 
 /* Inhaltsverzeichnis (optional, bei Buch-/Kapitel-Shares). Pendant zur
    Bucheditor-Outline: im Grid (≥1100px) linke sticky Leiste, gestapelt (mobil)

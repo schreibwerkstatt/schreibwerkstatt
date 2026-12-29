@@ -71,3 +71,26 @@ test('Palette am Handy: Schliessen-Knopf, Panel endet über der Bildschirmtastat
   await page.locator('.palette-close').click();
   await expect(page.locator('.palette-overlay')).toBeHidden();
 });
+
+test('Palette: Label verschiebt sich beim Tippen nicht (Treffer so breit wie der Rest)', async ({ page }) => {
+  await bootSeededBook(page);
+  await open(page);
+  const input = page.locator('.palette-input');
+  for (const q of ['we', 'wel', 'welt', 'fi', 'fig', 'figu']) {
+    await input.fill(q);
+    await expect(page.locator('.palette-item-label .palette-mark').filter({ hasText: new RegExp(`^${q}$`, 'i') }).first()).toBeVisible();
+    // Jedes markierte Label gegen dasselbe Element ohne Markierung.
+    const shifted = await page.evaluate(() => {
+      const width = (node) => { const r = document.createRange(); r.selectNodeContents(node); return r.getBoundingClientRect().width; };
+      return [...document.querySelectorAll('.palette-item-label')].filter((el) => el.querySelector('.palette-mark')).map((el) => {
+        const plain = el.cloneNode(false);
+        plain.textContent = el.textContent;
+        el.after(plain);
+        const diff = width(el) - width(plain);
+        plain.remove();
+        return { label: el.textContent, diff };
+      }).filter((r) => Math.abs(r.diff) >= 0.1);
+    });
+    expect(shifted, `Verschoben bei «${q}»`).toEqual([]);
+  }
+});

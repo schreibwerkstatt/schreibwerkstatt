@@ -1,0 +1,20 @@
+/* Steuerung an den vis-network-Graphen (Figuren-Graphen, Motiv-Konstellation):
+   Zoom, Einpassen, ggf. Vollbild als Auflage in der oberen linken Ecke der
+   Zeichenflaeche. Links, weil rechts ein Seitenpanel stehen kann. Bezugsrahmen
+   ist der naechste positionierte Vorfahr, dessen Ecke mit der des Graphen
+   zusammenfaellt. Knoepfe aus dem Fragment partials/graph-controls.html. */
+@layer components {
+.graph-controls {
+  position: absolute;
+  top: var(--space-xs);
+  left: var(--space-xs);
+  z-index: 1;
+  display: flex;
+  gap: var(--space-2xs);
+  padding: var(--space-2xs);
+  border: var(--border-thin) solid var(--color-border);
+  border-radius: var(--radius-none);
+  background: var(--color-card-bg);
+  box-shadow: var(--shadow-sm);
+}
+}

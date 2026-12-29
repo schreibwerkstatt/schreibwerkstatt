@@ -12,7 +12,8 @@ import { tRaw, tErrorRaw } from '../i18n.js';
 import { searchOfflineBook } from '../shared/offline-search.js';
 import { isOfflineRejection } from '../app/boot/net-required.js';
 import { isOffline } from '../app/boot/reachability.js';
-import { activateSearchHit, firstSummaryPerPage, hitStage } from './search-hit.js';
+import { activateSearchHit, groupHits, hitStage } from './search-hit.js';
+import { memoMethods } from './card-memo.js';
 import { logSearchChoice } from './search-choice-log.js';
 import { indexBuildMethods } from './search-card/index-build.js';
 import { EVT } from '../events.js';
@@ -66,6 +67,7 @@ export function registerSearchCard() {
     _abortCtrl: null,
     _searchSeq: 0,
     _lifecycle: null,
+    _memos: {},
 
     init() {
       this._lifecycle = setupCardLifecycle(this, {
@@ -436,7 +438,7 @@ export function registerSearchCard() {
           this.hits = []; this.notIndexed = false; return;
         }
         const data = await r.json();
-        this.hits = firstSummaryPerPage(Array.isArray(data.hits) ? data.hits : []);
+        this.hits = Array.isArray(data.hits) ? data.hits : [];
         this.notIndexed = !!data.notIndexed;
         this.lexicalFallback = !!data.lexicalFallback;
         this.fallback = false;
@@ -481,6 +483,22 @@ export function registerSearchCard() {
     },
 
     ...indexBuildMethods,
+    ...memoMethods,
+
+    // Anzeige-Liste: je Eintrag eine Karte mit ihren Stellen. `hits` bleibt die
+    // flache Rangliste des Servers (Nachladen, Rang im Such-Log).
+    get hitGroups() {
+      return this._memo('hitGroups', [this.hits], () => groupHits(this.hits));
+    },
+
+    get countLabel() {
+      const n = this.hits.length;
+      if (this.more) return tRaw('search.results.countMore', { n });
+      const groups = this.hitGroups.length;
+      return groups < n
+        ? window.__app.tn('search.results.grouped', groups, { passages: n })
+        : window.__app.tn('search.results.count', n);
+    },
 
     // Gewählter Treffer ins Server-Log. Offline bleibt es still.
     _logChoice(hit) {

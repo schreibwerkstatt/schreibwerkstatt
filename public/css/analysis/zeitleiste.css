@@ -45,13 +45,30 @@
 
 .gz-item--section-start .gz-marker { top: calc(var(--space-18) + 4px); }
 
-/* Angesprungenes Ereignis (Palette-Treffer / Deep-Link `#…/ereignis/<id>`).
-   Gleiche Lesart wie .entity-row--selected in den Katalog-Listen: getönter
-   Grund, damit nach dem Scroll erkennbar bleibt, welche Zeile gemeint war. */
-.gz-item--selected {
+/* Zeilen-Tönung der Ereignisse-Karte, gleiche Lesart wie `.entity-row` in den
+   Katalog-Listen: Tönung + Akzentstreifen beim Überfahren und am angesprungenen
+   Ereignis (Palette-Treffer, Band-Marker, Deep-Link `#…/ereignis/<id>`). Sie liegt
+   auf einem ::before hinter dem Inhalt statt auf der Zeile: so bleiben Zeitachse,
+   Marker und Zeilenabstand unberührt. Der Überstand oben/unten ist der halbe
+   Zeilenabstand (`.gz-item`), Nachbarzeilen überlappen darum nicht. Nicht im
+   Figuren-Detail: dort hat die Zeile keine Aktionen. */
+.global-zeitstrahl-body--card { padding-right: var(--space-sm); }
+.global-zeitstrahl-body--card .gz-content {
+  position: relative;
+  isolation: isolate;
+}
+.global-zeitstrahl-body--card .gz-content::before {
+  position: absolute;
+  inset: calc(-1 * var(--space-5)) calc(-1 * var(--space-sm));
+  z-index: -1;
   background: var(--color-hover);
-  border-radius: var(--radius-none);
-  box-shadow: 0 0 0 var(--space-6) var(--color-hover);
+  box-shadow: inset 3px 0 0 var(--card-accent, transparent);
+  pointer-events: none;
+}
+.global-zeitstrahl-body--card .gz-item--selected .gz-content::before { content: ""; }
+/* Nur mit Zeiger: auf Touch bliebe die Tönung nach dem Antippen stehen. */
+@media (hover: hover) {
+  .global-zeitstrahl-body--card .gz-item:hover .gz-content:not(.gz-edit)::before { content: ""; }
 }
 
 .gz-marker {

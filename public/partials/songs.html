@@ -95,6 +95,7 @@
               <span x-text="s.erste_erwaehnung"></span>
             </template>
           </div>
+          <div x-data="mentionPages(() => s.vorkommen, () => s.titel)"><!-- @include mention-pages --></div>
           <template x-for="g in $app.songFigurGruppen(s)" :key="g.rolle">
             <div class="entity-meta-row">
               <span class="entity-meta-label" x-text="g.label"></span>

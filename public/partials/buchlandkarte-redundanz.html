@@ -15,7 +15,7 @@
       <button type="button" class="tabs-btn" data-tab="medium" x-text="$app.t('redundanz.threshold.medium')"></button>
       <button type="button" class="tabs-btn" data-tab="loose" x-text="$app.t('redundanz.threshold.loose')"></button>
     </div>
-    <button type="button" class="primary" data-label-ok
+    <button type="button" class="btn-compact"
             :disabled="redundanzLoading || redundanzIndexing"
             @click="runRedundanz()"
             x-text="$app.t(redundanzResult ? 'redundanz.rerun' : 'redundanz.run')"></button>

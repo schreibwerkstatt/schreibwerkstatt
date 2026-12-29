@@ -1,0 +1,12 @@
+<!-- Speichern/Abbrechen des Motiv-Editors (motivCard-Scope): im Seitenpanel im
+     Editor-Kopf, in der Gliederung rechts in der Reiterzeile. -->
+<button type="button" data-hotkey="save" class="icon-btn icon-btn--ghost icon-btn--success"
+        @click="saveMotifEdit()" :disabled="busy || !editName.trim()"
+        :data-tip="$app.t('common.save')" :aria-label="$app.t('common.save')">
+  <svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
+</button>
+<button type="button" class="icon-btn icon-btn--ghost"
+        @click="cancelMotifEdit()" :disabled="busy"
+        :data-tip="$app.t('common.cancel')" :aria-label="$app.t('common.cancel')">
+  <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
+</button>

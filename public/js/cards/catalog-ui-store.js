@@ -25,7 +25,7 @@ export function registerCatalogUiStore() {
     // Spiegel des aktiven Reiters (figuren-card.js#figurenGraphModus) für den
     // Permalink #…/figuren/<reiter>. Geschrieben nur von der Karte.
     figurenTab: 'liste',
-    figurenFilters: { kapitelId: '', seiteId: '', suche: '', typ: '', sort: '' },
+    figurenFilters: { kapitelId: '', seiteId: '', suche: '', typ: '', sort: '', vorschlaege: '' },
 
     // Ereignisse: Filter + Selektion (app-navigation schreibt beides).
     selectedEreignisId: null,

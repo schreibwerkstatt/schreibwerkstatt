@@ -150,3 +150,15 @@ test('computeFigureYears: geburtsjahr_quelle sagt, ob das Geburtsjahr aus dem St
   const kap = getChapterFigures(BOOK, null, A, { withYears: true });
   assert.equal(kap.find(f => f.id === 'fig_dek').geburtsjahr_quelle, 'kuratiert');
 });
+
+test('computeFigureYears: das Todesjahr aus dem Steckbrief deckelt das Ankerjahr', () => {
+  const { computeFigureYears } = require('../../lib/figure-years');
+  const tot = addFig('fig_tot', 'Tote Tilda', A, { geburtstag: '1880' });
+  db.prepare("INSERT INTO figure_events (figure_id, datum, ereignis, datum_year, datum_unsicher, sort_order) VALUES (?, '1929', 'Erbstreit', 1929, 0, 0)").run(tot);
+  const lies = () => computeFigureYears(BOOK, A).get(tot);
+  assert.equal(lies().jahr_im_roman, 1929);
+  db.prepare("UPDATE figures SET verstorben = 1, todestag = 'Mai 1920' WHERE id = ?").run(tot);
+  assert.deepEqual([lies().jahr_im_roman, lies().alter_im_roman, lies().anchor_ereignis], [1920, 40, null]);
+  db.prepare('UPDATE figures SET todestag = NULL WHERE id = ?').run(tot);
+  assert.equal(lies().jahr_im_roman, 1929, 'ohne Datum keine Deckelung');
+});

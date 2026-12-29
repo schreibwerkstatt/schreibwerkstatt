@@ -413,7 +413,7 @@
   border-radius: var(--radius-md);
   color: var(--color-muted);
 }
-.page-load-error__text { font-size: var(--font-em-95); }
+.page-load-error__text { font-size: var(--font-size-base); }
 
 /* Empty-State im View-Modus: leere Seite + «Jetzt schreiben» + Löschen. Sitzt anstelle
    von `.page-content-view` (das per `x-show` verschwindet). Visuell ruhig,

@@ -1,6 +1,6 @@
 'use strict';
 // Standalone-Erzählprofil-Job: rechnet nur die Phase «Erzählprofil» neu, ohne die
-// volle Extraktions-Pipeline (P1–P8). Baut denselben Kontext wie job-komplett auf
+// volle Extraktions-Pipeline (P1–P6). Baut denselben Kontext wie job-komplett auf
 // und ruft die geteilte Phase runErzaehlprofil auf. Die Erzähler-Kandidaten kommen aus
 // dem bereits vorhandenen Figuren-Katalog (die Phase mappt nur Erzähler → figure_id,
 // sie erzeugt keine Figuren). Als eigenständiger Job ist ein Fehler hier terminal.

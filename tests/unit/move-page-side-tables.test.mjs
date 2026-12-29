@@ -61,6 +61,10 @@ test('movePage: seitengebundene Tabellen ziehen mit bzw. werden gekappt', async 
   // Erledigt-Hinweis einer Idee: die Idee bleibt im Quellbuch.
   const idee = db.prepare("INSERT INTO ideen (book_id, page_id, user_email, content, created_at, updated_at) VALUES (?, ?, 'alice@x.ch', 'I', ?, ?)").run(SRC, pid, now, now).lastInsertRowid;
   db.prepare("INSERT INTO idee_check_hints (idee_id, page_id, beleg) VALUES (?, ?, 'b')").run(idee, pid);
+  // Komplettanalyse: Textstand gehoert zum Katalog des Quellbuchs, der Fakt bleibt dort.
+  db.prepare("INSERT INTO komplett_page_state (page_id, user_email, text_hash) VALUES (?, 'alice@x.ch', 'h')").run(pid);
+  const fakt = db.prepare("INSERT INTO world_facts (book_id, kategorie, subjekt, fakt, seite_label, user_email, updated_at) VALUES (?, 'sonstiges', 'Haus', 'ist blau', 'S', 'alice@x.ch', ?)").run(SRC, now).lastInsertRowid;
+  db.prepare('INSERT INTO world_fact_pages (fact_id, page_id) VALUES (?, ?)').run(fakt, pid);
   const chk = db.prepare('INSERT INTO continuity_checks (book_id, checked_at) VALUES (?, ?)').run(SRC, now).lastInsertRowid;
   db.prepare('INSERT INTO continuity_issues (check_id, book_id, page_a_id, page_b_id) VALUES (?, ?, ?, ?)').run(chk, SRC, pid, other.id);
   const [a, b] = pid < other.id ? [pid, other.id] : [other.id, pid];
@@ -83,6 +87,9 @@ test('movePage: seitengebundene Tabellen ziehen mit bzw. werden gekappt', async 
   assert.equal(db.prepare('SELECT page_id FROM figure_hobbies WHERE id = ?').get(hobby).page_id, null, 'Hobby-Beleg: Seiten-Anker geloest');
   assert.equal(db.prepare('SELECT page_id FROM ideen WHERE id = ?').get(idee).page_id, null);
   assert.equal(n('SELECT COUNT(*) AS n FROM idee_check_hints WHERE idee_id = ?', idee), 0, 'Erledigt-Hinweis auf die verschobene Seite faellt');
+  assert.equal(n('SELECT COUNT(*) AS n FROM komplett_page_state WHERE page_id = ?', pid), 0, 'im Zielbuch gilt der Abschnitt als nie gelesen');
+  assert.equal(db.prepare('SELECT book_id FROM world_facts WHERE id = ?').get(fakt).book_id, SRC, 'Fakt bleibt im Quellbuch');
+  assert.equal(n('SELECT COUNT(*) AS n FROM world_fact_pages WHERE fact_id = ?', fakt), 0, 'sein Beleg im fremden Buch faellt');
   const issue = db.prepare('SELECT page_a_id, page_b_id FROM continuity_issues WHERE check_id = ?').get(chk);
   assert.equal(issue.page_a_id, null);
   assert.equal(issue.page_b_id, other.id);

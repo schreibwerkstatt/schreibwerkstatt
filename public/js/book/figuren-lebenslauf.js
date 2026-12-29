@@ -19,6 +19,7 @@
 // Gespreadet in cards/figuren-card.js; Root-Zugriffe via window.__app.
 
 import { typRank, compareNames } from './figur-typen.js';
+import { totAm } from './age-at.js';
 import { stationenAlsEreignisse } from './figure-stationen.js';
 
 // Wie viele Spalten die Tabelle von sich aus oeffnet. Mehr als eine Handvoll
@@ -75,10 +76,20 @@ export function ereignisJahr(e) {
   return jahrAusDatum(e?.datum);
 }
 
-/** Geburtsjahr einer Figur, in der Vorrangordnung der Alters-Analyse:
- *  Index-Wert (der kennt auch ein nur im Text gefundenes Jahr und hat den
- *  kuratierten Stammwert bereits bevorzugt) → Katalog-Wert aus dem konsolidierten
- *  Zeitstrahl → das Stammfeld selbst. */
+/** Map fig_id → { geburtsjahr } aus GET /figures/:id/alter. Massgeblich ist die
+ *  Geburt, die der Server aufloest (`geburten`, lib/figure-birth.js: Steckbrief ›
+ *  Geburts-Ereignis › Alters-Index) — mit ihr rechnen auch Klassenstufe, Stichtag
+ *  und Chat. Das Jahr der Indexzeile ist der Stand des letzten Laufs. */
+export function geburtenIndex(data) {
+  const map = new Map((data?.figuren || []).map(r => [r.fig_id, r]));
+  for (const [id, g] of Object.entries(data?.geburten || {})) {
+    if (g?.y != null) map.set(id, { ...map.get(id), geburtsjahr: g.y });
+  }
+  return map;
+}
+
+/** Geburtsjahr einer Figur: Server-Geburt (`a` aus geburtenIndex) → Katalog-Wert
+ *  aus dem konsolidierten Zeitstrahl → das Stammfeld selbst. */
 export function figurGeburtsjahr(f, a) {
   return a?.geburtsjahr ?? f?.geburtsjahr ?? jahrAusDatum(f?.geburtstag);
 }
@@ -105,8 +116,11 @@ function _stationEvts(stationen, figId) {
  *  OHNE GEBURTSJAHR KEINE SPALTE — ohne Bezugspunkt liesse sich kein einziges
  *  Ereignis einer Lebensphase zuordnen, die ganze Spalte fiele in die
  *  Sammelzeile und taeuschte eine Aussage vor, die sie nicht macht. Wie viele
- *  Figuren das betrifft, meldet `computeLebenslaufKandidaten` als `ohneJahr`. */
-export function computeLebenslaufKandidaten(figuren, ages, { suche = '', typ = '', stationen = null } = {}) {
+ *  Figuren das betrifft, meldet `computeLebenslaufKandidaten` als `ohneJahr`.
+ *  `behalten` = gewaehlte Kennungen: sie bleiben trotz Suche und Typfilter in der
+ *  Liste, sonst liesse sich eine Spalte beim Filtern nicht mehr abwaehlen. */
+export function computeLebenslaufKandidaten(figuren, ages, { suche = '', typ = '', stationen = null, behalten = null } = {}) {
+  const fest = new Set((behalten || []).map(String));
   const q = (suche || '').toLowerCase();
   const liste = [];
   let ohneJahr = 0;
@@ -117,15 +131,18 @@ export function computeLebenslaufKandidaten(figuren, ages, { suche = '', typ = '
     if (!evts.length && !nStationen) continue;
     const gj = figurGeburtsjahr(f, ages?.get?.(f.id));
     if (gj == null) { ohneJahr++; continue; }
-    if (typ && f.typ !== typ) continue;
-    if (q && !(f.name || '').toLowerCase().includes(q)
-          && !(f.kurzname || '').toLowerCase().includes(q)) continue;
+    if (!fest.has(String(f.id))) {
+      if (typ && f.typ !== typ) continue;
+      if (q && !(f.name || '').toLowerCase().includes(q)
+            && !(f.kurzname || '').toLowerCase().includes(q)) continue;
+    }
     liste.push({
       id: f.id,
       name: f.name,
       kurzname: f.kurzname || null,
       typ: f.typ || 'andere',
       geburtsjahr: gj,
+      tod: f.tod || null,
       anzahl: evts.length + nStationen,
     });
   }
@@ -172,7 +189,10 @@ export function computeLebenslauf(figuren, ages, ids, stationen = null) {
         // Monat nur aus dem strukturierten Datum: er entscheidet, in welchem
         // Schuljahr ein Ereignis liegt (Klassenstufe, book/figuren-schulweg.js).
         monat: Number.isInteger(e.datum_month) && e.datum_month >= 1 ? e.datum_month : null,
+        tag: Number.isInteger(e.datum_day) && e.datum_day >= 1 ? e.datum_day : null,
         alter,
+        // Nach dem Tod der Figur (Beerdigung, Erbe): die Marke zeigt nur das Jahr.
+        tot: totAm(f.tod, { y: jahr, m: e.datum_month || null, d: e.datum_day || null }),
         datum: e.datum || e.datum_label || '',
         ereignis: e.ereignis || '',
         bedeutung: e.bedeutung || '',
@@ -189,7 +209,7 @@ export function computeLebenslauf(figuren, ages, ids, stationen = null) {
       push(phaseFuerAlter(alter), si, {
         jahr: st.jahr, monat: st.monat, alter, datum: '', ereignis: st.titel, bedeutung: '',
         subtyp: 'sonstiges', station: st.station, phase: st.phase,
-        page_id: st.page_id, kapitel: null, seite: null,
+        page_id: st.page_id, zitat: st.zitat, kapitel: null, seite: null,
       });
     }
   });
@@ -199,7 +219,8 @@ export function computeLebenslauf(figuren, ages, ids, stationen = null) {
     const row = buckets.get(p.key);
     if (!row) continue;
     for (const zelle of row) {
-      zelle.sort((a, b) => (a.jahr ?? 0) - (b.jahr ?? 0) || (a.alter ?? 0) - (b.alter ?? 0));
+      // Ein Datum ohne Monat steht vor den genauer datierten seines Jahres.
+      zelle.sort((a, b) => (a.jahr ?? 0) - (b.jahr ?? 0) || (a.monat ?? 0) - (b.monat ?? 0) || (a.tag ?? 0) - (b.tag ?? 0));
     }
     zeilen.push({ key: p.key, von: p.von, bis: p.bis, zellen: row });
   }
@@ -214,17 +235,18 @@ export const figurenLebenslaufMethods = {
   figurenLebenslaufKandidaten() {
     const figuren = Alpine.store('catalog').figuren;
     const data = this.figurenAlterData;
-    const f = this.figurenLebenslaufFilters;
-    const suche = f?.suche ?? '', typ = f?.typ ?? '';
+    const suche = this.figurenLebenslaufFilters?.suche ?? '';
+    // Der Typ gilt in allen Reitern der Karte.
+    const typ = Alpine.store('catalogUi').figurenFilters.typ ?? '';
     const stationen = this.figurenLebenslaufStationen();
-    return this._memo('llKandidaten', [figuren, data, suche, typ, stationen], () =>
-      computeLebenslaufKandidaten(figuren, this._figurenLebenslaufAges(), { suche, typ, stationen }));
+    const ids = this.figurenLebenslaufIds;
+    return this._memo('llKandidaten', [figuren, data, suche, typ, stationen, ids.join(',')], () =>
+      computeLebenslaufKandidaten(figuren, this._figurenLebenslaufAges(), { suche, typ, stationen, behalten: ids }));
   },
 
   _figurenLebenslaufAges() {
     const data = this.figurenAlterData;
-    return this._memo('llAges', [data], () =>
-      new Map((data?.figuren || []).map(r => [r.fig_id, r])));
+    return this._memo('llAges', [data], () => geburtenIndex(data));
   },
 
   // Erste Oeffnung: die praesentesten Figuren stehen schon da. Eine leere Matrix
@@ -318,7 +340,9 @@ export const figurenLebenslaufMethods = {
   // «13 J.» — so passt die Marke auch in schmale Spalten.
   figurenLebenslaufMarke(evt, spalte = null) {
     if (evt.jahr == null) return { zeit: evt.datum || '', stufe: '' };
-    if (evt.alter == null) return { zeit: String(evt.jahr), stufe: '' };
+    if (evt.alter == null || evt.tot) return { zeit: String(evt.jahr), stufe: '' };
+    // Vorgeschichte: Abstand zur Geburt statt eines negativen Alters.
+    if (evt.alter < 0) return { zeit: this._t('figuren.lebenslauf.markeVorGeburt', { jahr: evt.jahr, n: -evt.alter }), stufe: '' };
     const stufe = spalte ? (this.figurSchulStufeFuerEreignis?.(spalte, evt) || '') : '';
     const zeit = this._t('figuren.lebenslauf.marke', { jahr: evt.jahr, alter: evt.alter }) || `${evt.jahr}`;
     return { zeit, stufe };
@@ -329,6 +353,6 @@ export const figurenLebenslaufMethods = {
   },
 
   figurenLebenslaufGoto(evt) {
-    if (evt?.page_id != null) window.__app?.gotoPageById?.(Number(evt.page_id));
+    if (evt?.page_id != null) window.__app?.gotoPageById?.(Number(evt.page_id), evt.zitat ? { snippet: evt.zitat } : {});
   },
 };

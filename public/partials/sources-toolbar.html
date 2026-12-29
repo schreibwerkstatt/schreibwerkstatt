@@ -25,15 +25,11 @@
       <span x-text="srcPdfBusy ? $app.t('sources.pdfDraft.running') : $app.t('sources.pdfDraft.open')"></span>
     </button>
     <!-- Literatur-Import (BibTeX/RIS): Panel-Fragment partials/sources-import.html -->
-    <button type="button" class="btn-compact" @click="toggleSourceImport()" :disabled="sourcesBusy"
-            :aria-expanded="srcImportOpen">
-      <svg class="icon" aria-hidden="true"><use href="/icons.svg#upload"/></svg>
-      <span x-text="$app.t('sources.import.open')"></span>
-    </button>
-    <button type="button" class="btn-compact" @click="toggleSourceExport()" :aria-expanded="srcExportOpen">
-      <svg class="icon" aria-hidden="true"><use href="/icons.svg#download"/></svg>
-      <span x-text="$app.t('sources.export.open')"></span>
-    </button>
+    <button type="button" class="icon-btn icon-btn--ghost" @click="toggleSourceImport()" :disabled="sourcesBusy"
+            :aria-expanded="srcImportOpen"
+            :data-tip="$app.t('sources.import.open')" :aria-label="$app.t('sources.import.open')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#upload"/></svg></button>
+    <button type="button" class="icon-btn icon-btn--ghost" @click="toggleSourceExport()" :aria-expanded="srcExportOpen"
+            :data-tip="$app.t('sources.export.open')" :aria-label="$app.t('sources.export.open')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#download"/></svg></button>
     <div class="filter-bar filter-bar--inline">
       <span class="filter-search-wrap">
         <input type="text" class="filter-search-input filter-search-input--wide" x-model="srcFilterText"

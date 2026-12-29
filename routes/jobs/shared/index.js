@@ -98,6 +98,7 @@ module.exports = {
   jobAbortSignal: jobsMod.jobAbortSignal,
   findActiveJobId: jobsMod.findActiveJobId,
   findOccupyingJobId: jobsMod.findOccupyingJobId,
+  findOccupyingKatalogJobId: jobsMod.findOccupyingKatalogJobId,
   findActiveBookJobId: jobsMod.findActiveBookJobId,
   fmtTok: jobsMod.fmtTok,
   i18nError: jobsMod.i18nError,

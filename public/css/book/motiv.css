@@ -27,7 +27,7 @@
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: var(--space-2xs);
+  gap: var(--space-sm);
 }
 
 /* ── Soll-Layer-Zeile ─────────────────────────────────────────────────── */
@@ -114,25 +114,6 @@
 .motiv-graph-container.is-linking { cursor: crosshair; }
 .motiv-link-mode { display: flex; align-items: center; gap: var(--space-sm); }
 
-/* Steuerelemente am Graphen (Zoom, Einpassen) — Auflage in der oberen linken
-   Ecke der Zeichenflaeche. Links, weil rechts das Seitenpanel steht: die
-   Grid-Origin von `.motiv-layout` ist die linke obere Ecke des Graphen, eine
-   Verankerung nach rechts laege ueber dem Panel. `.icon-btn` kommt aus
-   components/icon-btn.css; hier nur Platzierung und Untergrund, damit die
-   Knoepfe auch auf dunkler Canvas-Flaeche lesbar bleiben. */
-.motiv-graph-controls {
-  position: absolute;
-  top: var(--space-xs);
-  left: var(--space-xs);
-  z-index: 1;
-  display: flex;
-  gap: var(--space-2xs);
-  padding: var(--space-2xs);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-none);
-  background: var(--color-card-bg);
-  box-shadow: var(--shadow-sm);
-}
 .motiv-panel {
   min-width: 0;
   max-height: 70vh;
@@ -172,8 +153,8 @@
 .motiv-panel-heading {
   display: flex;
   align-items: center;
-  gap: var(--space-2xs);
-  margin: var(--space-sm) 0 var(--space-2xs);
+  gap: var(--space-6);
+  margin: var(--space-sm) 0 var(--space-xs);
   font-size: var(--font-size-sm);
   color: var(--color-text);
   border-left: 3px solid var(--card-accent);
@@ -186,7 +167,7 @@
 .motiv-sugg-theme { min-width: 9rem; }
 
 /* ── Motiv-Editor ─────────────────────────────────────────────────────── */
-.motiv-editor { display: flex; flex-direction: column; gap: var(--space-2xs); }
+.motiv-editor { display: flex; flex-direction: column; gap: var(--space-sm); }
 /* Name auf eigener, breiter Zeile; Save/Cancel darunter (erscheinen erst bei
    ungespeicherten Änderungen). So verschiebt sich das Namensfeld beim Tippen
    nicht mehr und lange Motivnamen bekommen die volle Panel-Breite. */
@@ -204,27 +185,26 @@
   z-index: var(--z-sticky);
   display: flex;
   flex-direction: column;
-  gap: var(--space-2xs);
+  gap: var(--space-xs);
   background: var(--color-surface);
   padding-bottom: var(--space-2xs);
   margin-bottom: calc(-1 * var(--space-2xs));
 }
-.motiv-editor-titlerow { display: flex; align-items: center; gap: var(--space-2xs); }
-.motiv-editor-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2xs); }
-.motiv-name-input {
+.motiv-editor-titlerow { display: flex; align-items: center; gap: var(--space-6); }
+.motiv-editor-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-sm); }
+/* Im Editor-Kopf liest sich der Name als Titel: Rahmen erst bei Hover/Fokus. In
+   den «Details» der Gliederung ist er ein normales Feld (.motiv-inline-input). */
+.motiv-editor-titlerow .motiv-name-input {
   flex: 1;
   min-width: 0;
   padding: var(--space-2xs) var(--space-xs);
-  border: 1px solid transparent;
+  border-color: transparent;
   border-radius: var(--radius-none);
   background: transparent;
-  color: var(--color-text);
-  font-family: inherit;
-  font-size: var(--font-size-sm);
   font-weight: var(--fw-semibold);
 }
-.motiv-name-input:hover { border-color: var(--color-border); }
-.motiv-name-input:focus { border-color: var(--color-border-focus); background: var(--color-bg); outline: none; }
+.motiv-editor-titlerow .motiv-name-input:hover { border-color: var(--color-border); }
+.motiv-editor-titlerow .motiv-name-input:focus { border-color: var(--color-border-focus); background: var(--color-bg); outline: none; }
 .motiv-field-label {
   margin-top: var(--space-2xs);
   font-size: var(--font-size-xs);
@@ -232,26 +212,28 @@
 }
 
 /* ── Fundstellen (Ist) ────────────────────────────────────────────────── */
-.motiv-occ-list { display: flex; flex-direction: column; gap: var(--space-2xs); }
+/* Container-Query: dieselbe Zeile steht im schmalen Seitenpanel gestapelt und in
+   Gliederung/Zell-Detail als Spalten Ort · Auszug · Wert. */
+.motiv-occ-list { display: flex; flex-direction: column; container-type: inline-size; }
 /* Vom Lernmodell ausgeblendete Fundstellen: eingeklappt unter den Kapitelgruppen. */
 .motiv-occ-hidden { margin-top: var(--space-xs); }
-/* Zeile mit Bewertung: der Rahmen sitzt am Wrap, die Meta-Zeile (Badges +
-   Daumen) liegt ausserhalb des Sprung-Buttons (kein Button im Button). Der
-   Button spannt per ::after über die ganze Zeile, damit sie überall klickbar
-   bleibt; nur Badges (Tooltip) und Daumen heben sich darüber. */
+/* Zeile = Trennlinie, kein Kasten. Die Meta-Zeile (Wert + Daumen) liegt
+   ausserhalb des Sprung-Buttons (kein Button im Button). Der Button spannt per
+   ::after über die ganze Zeile, damit sie überall klickbar bleibt; nur Wert
+   (Tooltip) und Daumen heben sich darüber. */
+.motiv-occ-row-wrap,
+.motiv-occ-list > .motiv-occ-row {
+  padding: var(--space-sm);
+  border-top: var(--border-thin) solid var(--color-border);
+}
 .motiv-occ-row-wrap {
   position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-2xs);
-  padding: var(--space-2xs) var(--space-xs);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-none);
-  background: var(--color-card-bg);
-  transition: border-color var(--transition-fast);
 }
-.motiv-occ-row-wrap:hover { border-color: var(--card-accent); }
-.motiv-occ-row-wrap > .motiv-occ-row { padding: 0; border: 0; background: none; }
+.motiv-occ-row-wrap:hover,
+.motiv-occ-list > .motiv-occ-row:hover { background: var(--color-hover-light); }
 .motiv-occ-row-wrap > .motiv-occ-row::after { content: ''; position: absolute; inset: 0; }
 .motiv-occ-row-wrap > .motiv-occ-meta { pointer-events: none; }
 .motiv-occ-row-wrap > .motiv-occ-meta > * { position: relative; z-index: 1; pointer-events: auto; }
@@ -259,42 +241,65 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2xs);
-  padding: var(--space-2xs) var(--space-xs);
-  border: 1px solid var(--color-border);
+  min-width: 0;
+  padding: 0;
+  border: 0;
   border-radius: var(--radius-none);
-  background: var(--color-card-bg);
+  background: none;
   text-align: left;
   cursor: pointer;
-  transition: border-color var(--transition-fast);
 }
-.motiv-occ-row:hover { border-color: var(--card-accent); }
-.motiv-occ-loc { font-size: var(--font-size-xs); font-weight: var(--fw-semibold); color: var(--color-text); }
+/* Hover und Druck zeigt die Zeile, nicht das globale `button:hover`/`:active`. */
+.motiv-occ-row-wrap > .motiv-occ-row:hover { background: none; }
+.motiv-occ-row:active { transform: none; }
+.motiv-occ-loc { font-size: var(--font-size-sm); font-weight: var(--fw-semibold); color: var(--color-text); }
 .motiv-occ-snip {
-  font-size: var(--font-size-xs);
+  max-width: 90ch;
+  font-size: var(--font-size-sm);
+  font-weight: var(--fw-regular);
   color: var(--color-muted);
-  line-height: 1.4;
+  line-height: var(--lh-base);
   overflow-wrap: anywhere;
 }
-
-.motiv-occ-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2xs); }
-/* Konfidenz-% eines semantischen Treffers (Cosinus); wörtliche Treffer haben keine. */
-.motiv-occ-conf { background: var(--color-tag-bg); color: var(--card-accent); font-weight: var(--fw-semibold); }
-/* Cross-Encoder-Wert (Rerank) neben dem Cosinus-%: trägt diese Stelle das Motiv?
-   Gedämpfte Farbe + Tabellenziffern — zweite Skala, nicht dieselbe wie die %. */
-.motiv-occ-rerank { background: var(--color-tag-bg); color: var(--color-tag-text); font-variant-numeric: tabular-nums; }
+.motiv-occ-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: var(--font-size-xs);
+  font-weight: var(--fw-regular);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-subtle);
+}
+@container (min-width: 44rem) {
+  .motiv-occ-row-wrap {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 11rem;
+    gap: var(--space-lg);
+    align-items: start;
+  }
+  .motiv-occ-row {
+    display: grid;
+    grid-template-columns: 11rem minmax(0, 1fr) auto;
+    gap: var(--space-lg);
+    align-items: baseline;
+  }
+  .motiv-occ-row-wrap > .motiv-occ-row { grid-template-columns: 11rem minmax(0, 1fr); }
+  .motiv-occ-meta { justify-content: flex-end; }
+}
 
 /* ── Soll-Verknüpfungen + Beziehungen ─────────────────────────────────── */
-.motiv-link-group { display: flex; flex-direction: column; gap: var(--space-2xs); margin-bottom: var(--space-2xs); }
+.motiv-link-group { display: flex; flex-direction: column; gap: var(--space-xs); margin-bottom: var(--space-xs); }
 /* Motiv-Beziehung: Richtung + Typ als Klartext vor der Partner-Referenz. */
-.motiv-rel { display: inline-flex; align-items: center; gap: var(--space-2xs); max-width: 100%; }
+.motiv-rel { display: inline-flex; align-items: center; gap: var(--space-xs); max-width: 100%; }
 .motiv-rel-typ { flex: none; font-size: var(--font-size-xs); color: var(--color-muted); }
 /* Schnellweg im Themen-Editor: Motiv-Name + Anlegen-Knopf auf einer Zeile. */
-.motiv-theme-addmotif { display: flex; align-items: center; gap: var(--space-2xs); }
+.motiv-theme-addmotif { display: flex; align-items: center; gap: var(--space-sm); }
 /* `width` explizit zurueck auf auto: die geteilte Feld-Deklaration oben setzt
    100%, was hier als flex-basis den Knopf auf min-content quetschte. */
 .motiv-theme-addmotif > .motiv-inline-input { flex: 1 1 auto; width: auto; min-width: 0; }
 
-.motiv-relation-add { display: flex; align-items: center; gap: var(--space-2xs); flex-wrap: wrap; }
+.motiv-relation-add { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
 /* Ziel-Combobox auf eigener, voller Zeile — ein langer Motivname bläht sie nicht
    in die benachbarte Spalte, sondern ellipsiert (min-width:0). Typ-Auswahl +
    „Verknüpfen" teilen die zweite Zeile. */
@@ -358,8 +363,8 @@
 .motiv-hint {
   display: flex;
   align-items: center;
-  gap: var(--space-2xs);
-  padding: var(--space-2xs) var(--space-xs);
+  gap: var(--space-6);
+  padding: var(--space-xs) var(--space-sm);
   margin-bottom: var(--space-xs);
   border-radius: var(--radius-none);
   background: var(--color-tag-bg);
@@ -386,7 +391,7 @@
 .motiv-band-wrap .heatmap-rowhead-main {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2xs);
+  gap: var(--space-6);
   cursor: pointer;
 }
 .motiv-band-swatch {
@@ -413,7 +418,7 @@
 .motiv-band-colhead {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2xs);
+  gap: var(--space-xs);
 }
 /* Unterkapitel-Spalten eines aufgeklappten Kapitels: gedämpft, damit die
    Hauptkapitel als Gliederung lesbar bleiben. */
@@ -440,7 +445,7 @@
    Chips bei mehrsätzigen KI-Befunden auf «Ei…» zusammen. */
 .motiv-check-head { display: flex; align-items: center; gap: var(--space-xs); flex-wrap: wrap; }
 .motiv-check-text {
-  margin: var(--space-2xs) 0 0;
+  margin: var(--space-xs) 0 0;
   font-size: var(--font-size-sm);
   line-height: var(--lh-base);
   color: var(--color-text);
@@ -461,5 +466,5 @@
   color: var(--color-text);
   overflow-wrap: anywhere;
 }
-.motiv-check-hint .entity-meta-label { margin-right: var(--space-2xs); }
+.motiv-check-hint .entity-meta-label { margin-right: var(--space-xs); }
 }

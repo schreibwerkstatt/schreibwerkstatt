@@ -25,6 +25,13 @@ function openingTags(html) {
 
 const files = readdirSync(PARTIALS).filter(f => f.endsWith('.html'));
 
+/** Partial mit eingesetzten Fragmenten (wie app-ui.js#_resolveIncludes): der Trigger darf
+ *  aus einem Fragment kommen (plot-check-head). */
+function resolved(name, seen = []) {
+  return readFileSync(join(PARTIALS, name), 'utf8').replace(/<!--\s*@include\s+([\w-]+)\s*-->/g,
+    (_, frag) => (seen.includes(frag) ? '' : resolved(`${frag}.html`, [...seen, frag])));
+}
+
 test('kein x-bind="panel" auf dem x-data="collapsible"-Element selbst', () => {
   const offenders = [];
   for (const f of files) {
@@ -44,9 +51,9 @@ test('kein x-bind="panel" auf dem x-data="collapsible"-Element selbst', () => {
 test('jede collapsible-Instanz hat einen Trigger und einen aufklappbaren Teil', () => {
   const missing = [];
   for (const f of files) {
-    const html = readFileSync(join(PARTIALS, f), 'utf8');
-    const instances = (html.match(/x-data\s*=\s*"collapsible\s*\(/g) || []).length;
+    const instances = (readFileSync(join(PARTIALS, f), 'utf8').match(/x-data\s*=\s*"collapsible\s*\(/g) || []).length;
     if (!instances) continue;
+    const html = resolved(f);
     const hasTrigger = /x-bind\s*=\s*"trigger"/.test(html);
     // Zwei zulaessige Panel-Formen: der `panel`-Spread (Regelfall) oder ein
     // `x-if`/`x-show` auf `open` mit Zusatzbedingung (z.B. figuren-graph-legend,

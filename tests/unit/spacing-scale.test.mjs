@@ -55,7 +55,7 @@ const ALLOW = {
   'css/components/card-form/card-blocks.css': 1,
   'css/components/card-form/form-elements.css': 1,
   'css/components/icon-btn.css': 1,
-  'css/editor/book/book-editor.css': 2,
+  'css/editor/book/book-editor.css': 1,
   'css/editor/notebook/page-head.css': 2,
   'css/entities/figuren.css': 1,
   'css/layout/base.css': 3,

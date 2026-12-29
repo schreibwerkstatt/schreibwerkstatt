@@ -1,0 +1,66 @@
+// ⌘/Strg+Shift+1 = Chat der offenen Karte (public/js/chat/chat-open-hotkey.js).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { isOpenChatHotkey, handleOpenChatHotkey, bookChatHotkeyMethods } from '../../public/js/chat/chat-open-hotkey.js';
+
+const ev = (over = {}) => ({
+  code: 'Digit1', key: '+', ctrlKey: true, metaKey: false, shiftKey: true, altKey: false,
+  repeat: false, defaultPrevented: false,
+  preventDefault() { this.defaultPrevented = true; }, ...over,
+});
+
+function panel({ open = false, active = null } = {}) {
+  const calls = [];
+  const field = { focus: () => calls.push('focus') };
+  const origin = { el: null };
+  globalThis.document = { body: {}, activeElement: active === 'field' ? field : active, querySelector: () => null };
+  return { calls, origin, deps: { isOpen: () => open, toggle: async () => { calls.push('toggle'); }, input: () => field, origin } };
+}
+
+test('Erkennung über die physische Ziffer, mit Strg oder ⌘', () => {
+  assert.ok(isOpenChatHotkey(ev()));
+  assert.ok(isOpenChatHotkey(ev({ ctrlKey: false, metaKey: true, key: '!' })));
+  for (const o of [{ shiftKey: false }, { altKey: true }, { ctrlKey: false }, { code: 'Digit2' }]) assert.ok(!isOpenChatHotkey(ev(o)));
+});
+
+test('Panel zu → öffnen; offen mit Fokus anderswo → nur hineinspringen', async () => {
+  const card = { isConnected: true, focus() {} };
+  const a = panel({ active: card });
+  await handleOpenChatHotkey(ev(), a.deps);
+  assert.deepEqual(a.calls, ['toggle']);
+  assert.equal(a.origin.el, card);
+  const b = panel({ open: true, active: card });
+  await handleOpenChatHotkey(ev(), b.deps);
+  assert.deepEqual(b.calls, ['focus']);
+});
+
+test('Fokus im Eingabefeld → schliessen, Fokus zurück an die alte Stelle', async () => {
+  const { calls, deps, origin } = panel({ open: true, active: 'field' });
+  origin.el = { isConnected: true, focus: () => calls.push('back') };
+  await handleOpenChatHotkey(ev(), deps);
+  assert.deepEqual(calls, ['toggle', 'back']);
+});
+
+test('gehaltene oder schon verbrauchte Taste löst nichts aus', async () => {
+  for (const o of [{ repeat: true }, { defaultPrevented: true }]) {
+    const { calls, deps } = panel();
+    await handleOpenChatHotkey(ev(o), deps);
+    assert.deepEqual(calls, []);
+  }
+});
+
+test('Buch-Chat: nicht aus Editoren und nicht aus Karten mit eigenem Chat', () => {
+  panel();
+  const run = (flags) => {
+    let opened = false;
+    const e = ev();
+    bookChatHotkeyMethods.handleBookChatHotkey.call({ openBookChatFromKeyboard() { opened = true; }, ...flags }, e);
+    assert.equal(e.defaultPrevented, opened);
+    return opened;
+  };
+  for (const f of ['showEditorCard', 'showBookEditorCard', 'focusActive', 'showPlotCard', 'showIdeenBoardCard', 'showRechercheCard']) {
+    assert.equal(run({ showBookChatCard: true, [f]: true }), false, f);
+  }
+  assert.equal(run({ showBookChatCard: true }), true);
+});

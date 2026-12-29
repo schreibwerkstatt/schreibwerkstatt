@@ -476,7 +476,7 @@ test('ideen-board: Kapitel und Bahnen klappen — und der Stand ueberlebt den Re
 
   // ── Zweite Achse: die Karten EINER Bahn einklappen ──────────────────────
   const pageRow = card.locator(`.ideen-board-row:has([data-idee-lane="page:${made.pageId}"])`);
-  await pageRow.locator('.ideen-board-fold').click();
+  await pageRow.locator('.board-lane-fold').click();
   await expect(card.locator(`[data-idee-card-id="${made.ideeId}"]`)).toHaveCount(0);
   // Die Bahn bleibt stehen und zaehlt, was sie verbirgt.
   await expect(pageRow.locator(`[data-idee-lane="page:${made.pageId}"]`).first()).toBeAttached();

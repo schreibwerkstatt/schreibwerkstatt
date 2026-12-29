@@ -45,12 +45,12 @@
    Sektionstitel haengen per negativem Rand nach links aus dem Textfluss und
    brauchen dieses Polster, sonst stehen die Titel links neben der Textspalte. */
 .entity-list--accented .entity-detail.figur-detail {
-  padding: var(--space-lg) var(--space-lg) var(--space-lg)
-    calc(var(--space-lg) - var(--space-3) + var(--figur-rail));
+  padding: var(--space-xl) var(--space-xl) var(--space-2xl)
+    calc(var(--space-xl) - var(--space-3) + var(--figur-rail));
 }
 .figur-group {
-  margin-top: var(--space-lg);
-  padding-top: var(--space-md);
+  margin-top: var(--space-xl);
+  padding-top: var(--space-xl);
   border-top: var(--border-thin) solid var(--color-border);
 }
 .figur-group:first-of-type {
@@ -65,7 +65,7 @@
   /* Akzent-Tick in den linken Rand hängen: der Titeltext startet bündig mit dem
      Fliesstext (Detail-Rows, Werte) auf einer gemeinsamen Kante, der Tick liegt
      als Marginalie auf der Schiene. */
-  margin: 0 0 var(--space-md) calc(-1 * var(--figur-rail));
+  margin: 0 0 var(--space-lg) calc(-1 * var(--figur-rail));
   font-size: var(--font-size-sm);
   font-weight: var(--fw-bold);
   text-transform: uppercase;
@@ -85,9 +85,9 @@
 .figur-steckbrief-grid {
   display: grid;
   grid-template-columns: max-content 1fr;
-  column-gap: var(--space-md);
-  row-gap: var(--space-xs);
-  margin: 0 0 var(--space-md);
+  column-gap: var(--space-lg);
+  row-gap: var(--space-10);
+  margin: 0 0 var(--space-lg);
   font-size: var(--font-size-sm);
   line-height: 1.5;
 }
@@ -98,18 +98,18 @@
 @media (min-width: 720px) {
   .figur-steckbrief-grid {
     grid-template-columns: max-content 1fr max-content 1fr;
-    column-gap: var(--space-lg);
+    column-gap: var(--space-xl);
   }
 }
 
-.figur-kerninfo-row { font-size: var(--font-size-sm); line-height: 1.55; margin-bottom: var(--space-xs); }
+.figur-kerninfo-row { font-size: var(--font-size-sm); line-height: 1.6; margin-bottom: var(--space-sm); }
 .figur-kerninfo-row:last-child { margin-bottom: 0; }
 
 /* === Figuren: Entwicklungsbogen === */
-.figur-arc { margin-bottom: var(--space-10); }
+.figur-arc { margin-bottom: var(--space-lg); }
 .figur-arc-body { margin-top: var(--space-sm); }
 .figur-arc-stations {
-  margin: var(--space-sm) 0;
+  margin: var(--space-md) 0;
   padding-left: var(--space-lg);
   font-size: var(--font-size-sm);
   line-height: 1.5;
@@ -122,8 +122,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-xs);
-  margin-top: var(--space-lg);
-  margin-bottom: var(--space-sm);
+  margin-top: var(--space-xl);
+  margin-bottom: var(--space-md);
   /* Tick hängt auf derselben Schiene wie der Gruppen-Tick (--figur-rail), damit
      der Titeltext bündig mit dem Fliesstext startet. */
   margin-left: calc(-1 * var(--figur-rail));
@@ -143,14 +143,16 @@
 }
 
 /* === Figuren: Schlüsselzitate === */
-.figur-zitate-list {
+/* Doppelklasse: .bullet-list (analysis.css) laedt spaeter und setzte den Einzug
+   sonst wieder. */
+.figur-zitate-list.bullet-list {
   /* .bullet-list-Einzug aufheben — die Zitat-Bar sitzt als Marginalie auf der
      Schiene, nicht im Textfluss (analog .figur-eigenschaften-list). */
   padding-left: 0;
   margin-bottom: var(--space-sm);
   display: flex;
   flex-direction: column;
-  gap: var(--space-sm);
+  gap: var(--space-md);
 }
 .figur-zitate-list .figur-zitat {
   font-style: italic;
@@ -178,25 +180,25 @@
   overflow-anchor: none;
 }
 .figur-list-section {
-  margin-top: var(--space-md);
+  margin-top: var(--space-xl);
 }
 
 
 .figur-beschreibung {
   font-size: var(--font-size-base);
-  line-height: 1.65;
+  line-height: 1.7;
   color: var(--color-text);
   margin-bottom: var(--space-lg);
 }
 
-.figur-detail-row { font-size: var(--font-size-sm); line-height: 1.55; margin-bottom: var(--space-md); }
+.figur-detail-row { font-size: var(--font-size-sm); line-height: 1.6; margin-bottom: var(--space-md); }
 
 
 .figur-detail-value { font-size: var(--font-size-sm); }
 /* Anker-Ereignis hinter "Jahr / Alter" — gedämpft (das "weil …"). */
 .figur-jahr-anchor { font-size: var(--font-size-sm); color: var(--color-muted); }
 
-.figur-eigenschaften-list { margin-bottom: var(--space-sm); padding-left: 0; }
+.figur-eigenschaften-list.bullet-list { margin-bottom: var(--space-sm); padding-left: 0; }
 /* Gleiche Schriftgrösse + Rhythmus wie der übrige Detail-Text (sonst wirkt die
    Liste zu gross und zu luftig gegenüber den Nachbar-Sektionen). Marker fluchtet
    mit der Titelkante, Text um --space-md eingerückt. */
@@ -218,25 +220,24 @@
    Hinweis, Abstand ans Kind des Panels (collapsible-Regel). */
 .figuren-relcheck { margin-bottom: var(--card-gap-section); }
 .figuren-relcheck-body { padding-top: var(--space-sm); }
+.figuren-relcheck-dismissed { margin-top: var(--card-gap-section); }
 
 /* === Figuren-Präsenz (Heatmap-Tab + Pro-Figur-Streifen) === */
-.figur-presence { margin-top: var(--space-10); }
-.figur-presence-note {
-  font-size: var(--font-size-sm);
-  color: var(--color-text);
-  background: var(--color-ok-bg);
-  border-left: 3px solid var(--color-ok-border);
-  border-radius: var(--radius-none);
-  padding: var(--space-xs) var(--space-sm);
-  margin-bottom: var(--space-sm);
+.figur-presence {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
 }
+.figur-presence > * { min-width: 0; }
+.figur-presence > .card-section-head { margin-bottom: 0; }
+.figur-presence-connecting { gap: var(--space-sm); margin-top: var(--space-md); }
 .figur-presence-findings {
   list-style: none;
-  margin: 0 0 var(--space-md);
+  margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-xs);
+  gap: var(--space-sm);
 }
 .figur-presence-finding {
   display: flex;
@@ -250,7 +251,6 @@
 .figur-presence-finding-dot--lateEntrance  { --dot-color: var(--color-warn-text); }
 .figur-presence-finding-dot--earlyExit     { --dot-color: var(--color-warn-text); }
 .figur-presence-finding-dot--flatArc       { --dot-color: var(--color-muted); }
-.figur-presence-finding-dot--recurring     { --dot-color: var(--color-ok-text); }
 
 /* Tabelle hugt ihren Inhalt statt `width: 100%` von .heatmap-table zu erben —
    bei wenigen Kapiteln verteilt 100% die Slack in die flexible Namensspalte, die
@@ -261,12 +261,16 @@
 .figur-presence-table { width: auto; }
 
 /* Heatmap-Zellen quadratisch + kompakt, damit viele Kapitel-Spalten passen.
-   Doppelklasse (0,2,1) schlägt die Basis-.heatmap-table-Regeln (0,1,1/0,1,2). */
+   Doppelklasse (0,2,1) schlägt die Basis-.heatmap-table-Regeln (0,1,1/0,1,2).
+   Die Tönung füllt nur die Inhaltsfläche, damit Nachbarzellen nicht zu einem
+   Block verschmelzen. */
 .figur-presence-table td.figur-presence-cell {
-  padding: 0;
+  padding: var(--space-1);
   width: 22px;
   min-width: 22px;
   height: 26px;
+  text-align: center;
+  background-clip: content-box;
 }
 .figur-presence-table th.figur-presence-colhead {
   padding: var(--space-6) 0;
@@ -274,13 +278,38 @@
   min-width: 22px;
   color: var(--color-muted);
   font-variant-numeric: tabular-nums;
-  cursor: pointer;
 }
 .figur-presence-table th.figur-presence-colhead:hover { color: var(--color-primary); }
-.figur-presence-share {
-  display: block;
-  font-size: var(--font-size-xs, 11px);
-  color: var(--color-muted);
+
+/* Wenige Kapitel (ROOMY_MAX_CHAPTERS): breite Spalten mit Kapitelnamen und Zahl.
+   Der Wendepunkt rückt in die Ecke, sonst verdeckt er sie. Auf dem Handy bleibt
+   die Kapitelnummer im Kopf. */
+.figur-presence-colname { display: none; }
+.figur-presence-table--roomy .figur-presence-cell--wp::after {
+  inset: var(--space-3) var(--space-3) auto auto;
+  margin: 0;
+}
+@media (min-width: 701px) {
+  .figur-presence-table--roomy td.figur-presence-cell {
+    padding: var(--space-3);
+    width: 7.5rem;
+    min-width: 4rem;
+    height: 3.25rem;
+    line-height: calc(3.25rem - 2 * var(--space-3));
+  }
+  .figur-presence-table--roomy th.figur-presence-colhead {
+    padding-inline: var(--space-xs);
+    white-space: normal;
+    vertical-align: bottom;
+  }
+  .figur-presence-table--roomy .figur-presence-colname {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  .figur-presence-table--roomy .figur-presence-colnum { display: none; }
+  .figur-presence-table--roomy .figur-presence-cell--wp::after { inset: var(--space-6) var(--space-6) auto auto; }
 }
 
 /* Wendepunkt-Marker: kleiner Punkt mittig in der Zelle, in der Subtyp-Farbe
@@ -301,15 +330,15 @@
 .figur-presence-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-md);
-  margin-top: var(--space-sm);
+  gap: var(--space-sm) var(--space-20);
+  margin-bottom: var(--space-md);
   font-size: var(--font-size-sm);
   color: var(--color-muted);
 }
 .figur-presence-legend-entry {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-xs);
+  gap: var(--space-6);
 }
 .figur-presence-legend-swatch {
   width: 16px;
@@ -327,8 +356,8 @@
 .figur-presence-strip-cells {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2xs);
-  margin-top: var(--space-2xs);
+  gap: var(--space-xs);
+  margin-top: var(--space-xs);
 }
 .figur-presence-strip-cell {
   width: 16px;
@@ -339,8 +368,13 @@
 }
 
 @media (max-width: 700px) {
+  .entity-list--accented .entity-detail.figur-detail {
+    padding: var(--space-lg) var(--space-md) var(--space-xl)
+      calc(var(--space-md) - var(--space-3) + var(--figur-rail));
+  }
   .figur-presence-table td.figur-presence-cell { width: 16px; min-width: 16px; height: 20px; }
   .figur-presence-table th.figur-presence-colhead { min-width: 16px; font-size: var(--font-size-xs, 11px); }
+  .figur-presence-table--roomy td.figur-presence-cell { width: 34px; min-width: 34px; }
   .figur-presence-strip-cell { width: 13px; height: 13px; }
 }
 
@@ -381,8 +415,8 @@
 .figur-beziehung-item {
   display: flex;
   align-items: baseline;
-  gap: var(--space-6);
-  padding: var(--space-sm) 0;
+  gap: var(--space-sm);
+  padding: var(--space-md) 0;
   border-bottom: var(--border-thin) solid var(--color-border);
   flex-wrap: wrap;
 }
@@ -440,11 +474,18 @@
 }
 
 /* Aktionen im Figur-Detail (Ähnliche Stellen, Steckbrief bearbeiten) nebeneinander. */
+/* Der Abstand nach unten bleibt auch vor der ersten Gruppe (Steckbrief), die
+   selbst keinen nach oben mitbringt. */
 .figur-detail .figur-detail-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-6);
+  gap: var(--space-sm);
 }
+.figur-detail > .figur-detail-actions { margin-bottom: var(--space-xl); }
+.figur-group > .figur-detail-actions:last-child { margin-bottom: 0; }
+/* Zeitstrahl im Steckbrief: Ereignisse als getrennte Einheiten. */
+.figur-detail .gz-item:not(:last-child) { padding-bottom: var(--space-20); }
+.figur-detail .gz-content { gap: var(--space-6); }
 
 /* Steckbrief-Formular: Knopfzeile unter dem Formular-Raster. */
 .figur-edit-actions {
@@ -459,7 +500,9 @@
   padding-left: 1.1em;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2xs);
+  gap: var(--space-sm);
+  font-size: var(--font-size-sm);
+  line-height: 1.55;
 }
 .figur-weltfakten-list .tag { margin-right: var(--space-2xs); }
 }

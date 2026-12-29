@@ -208,7 +208,10 @@
   <template x-if="!pageSearch && $store.nav.selectedBookId && $store.nav.tree.length === 0 && !treeLoading">
     <div class="card-empty card-empty--compact sidebar-empty-book">
       <p class="card-empty-text" x-text="t('sidebar.emptyBook')"></p>
-      <button type="button" class="primary card-empty-cta" x-show="canEdit()" @click="createChapterPrompt({ firstInBook: true })" x-text="t('sidebar.emptyBookCta')"></button>
+      <button type="button" class="primary card-empty-cta" x-show="canEdit()" @click="createChapterPrompt({ firstInBook: true })">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#folder-plus"/></svg>
+        <span x-text="t('sidebar.emptyBookCta')"></span>
+      </button>
       <p class="card-empty-hint" x-show="canEdit()" x-text="t('sidebar.emptyBookCtaHint')"></p>
     </div>
   </template>

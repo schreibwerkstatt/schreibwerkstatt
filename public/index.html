@@ -92,6 +92,7 @@
   <link rel="stylesheet" href="css/components/shortcut-hint.css">
   <link rel="stylesheet" href="css/components/url-short.css">
   <link rel="stylesheet" href="css/components/graph-tooltip.css">
+  <link rel="stylesheet" href="css/components/graph-controls.css">
   <link rel="stylesheet" href="css/components/entity-ref.css">
   <link rel="stylesheet" href="css/components/context-menu.css">
   <link rel="stylesheet" href="css/components/view-menu.css">
@@ -132,6 +133,7 @@
   <link rel="stylesheet" href="css/editor/focus/focus-content.css">
   <link rel="stylesheet" href="css/components/comment-rail.css">
   <link rel="stylesheet" href="css/editor/book/book-editor.css">
+  <link rel="stylesheet" href="css/editor/book/book-editor-structure.css">
   <link rel="stylesheet" href="css/editor/book/book-editor-head.css">
   <link rel="stylesheet" href="css/editor/book/book-editor-render.css">
   <link rel="stylesheet" href="css/editor/book/book-editor-replace.css">
@@ -219,6 +221,7 @@
   <link rel="stylesheet" href="css/book/plot/links.css">
   <link rel="stylesheet" href="css/book/plot/tools.css">
   <link rel="stylesheet" href="css/book/plot/zeit.css">
+  <link rel="stylesheet" href="css/book/plot/checks.css">
   <link rel="stylesheet" href="css/book/plot/chat.css">
   <link rel="stylesheet" href="css/book/motiv.css">
   <link rel="stylesheet" href="css/book/motiv/outline.css">
@@ -430,7 +433,7 @@
       @keydown.ctrl.s.prevent.window="if (editMode) quickSave()"
       @keydown.meta.s.prevent.window="if (editMode) quickSave()"
       @keydown.capture.window="handleBossKey($event)"
-      @keydown.window="handleShortcutsHotkey($event); handleFocusHotkey($event); handleNavHotkey($event); handleAsideHotkey($event); handleSectionNavHotkey($event); handleFindingsHotkey($event); handleTreeKeydown($event); handleSynonymHotkey($event)"
+      @keydown.window="handleShortcutsHotkey($event); handleFocusHotkey($event); handleNavHotkey($event); handleAsideHotkey($event); handleBookChatHotkey($event); handleSectionNavHotkey($event); handleFindingsHotkey($event); handleTreeKeydown($event); handleSynonymHotkey($event)"
       @app-update-available.window="$store.shell.updateAvailable = true">
 
 <!-- Blog-Sync-Card (WordPress): headless State-Anker, via $blog-Magic erreichbar. -->

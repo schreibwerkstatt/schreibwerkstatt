@@ -30,6 +30,15 @@ function edgeBeforeCaret(el, edge, node, dir) {
   return true;
 }
 
+// Beim Tippen und mit den Pfeiltasten holt der Browser die Cursorzeile nur bis an
+// die Fensterkante — dort steht der Kapitelkopf (book-editor-structure.css) und
+// verdeckte sie. Solange im Text getippt wird, hält das Fenster dessen Höhe frei;
+// im Vollbild scrollt die Karte, sie tut es per CSS.
+function setCaretScrollRoom(on) {
+  const root = globalThis.document?.documentElement;
+  if (root?.style) root.style.scrollPaddingTop = on ? 'var(--book-editor-bar-h)' : '';
+}
+
 // Steht der (eingeklappte) Caret in der ersten (dir < 0) bzw. letzten (dir > 0)
 // Zeile des Blocks? Dann führt Pfeil hoch/runter in den Nachbarabschnitt.
 // Geprüft über den Text vor/nach dem Caret: leer → Rand; sonst liegt alles
@@ -196,6 +205,7 @@ export const bookEditorActivationMethods = {
   _deactivateBlock() {
     const prevId = this.activePageId;
     if (prevId == null) return;
+    setCaretScrollRoom(false);
     this._historyOnDeactivate(prevId);
     const prev = this._blockById(prevId);
     if (prev?.dirty) this._enqueueSave(prevId);
@@ -221,9 +231,12 @@ export const bookEditorActivationMethods = {
   // Block bleibt aktiv — wer zurückklickt, schreibt an derselben Stelle weiter.
   // Ein Wechsel innerhalb des Blocks (Kind-Element) ist kein Verlassen.
   onBlockFocusout(block, event) {
-    if (this.activePageId !== block.pageId) return;
     const to = event.relatedTarget;
     if (to && event.currentTarget.contains(to)) return;
+    // Vor der Aktiv-Prüfung: der Freiraum hängt am <html> und bliebe sonst in
+    // jeder anderen Ansicht stehen.
+    setCaretScrollRoom(false);
+    if (this.activePageId !== block.pageId) return;
     this._historyPushNow(block.pageId);
     if (block.dirty) this._enqueueSave(block.pageId);
   },
@@ -392,6 +405,7 @@ export const bookEditorActivationMethods = {
   // abfangen.
   onBlockKeydown(block, event) {
     if (this.activePageId !== block.pageId) { this._inactiveBlockKeydown(block, event); return; }
+    setCaretScrollRoom(true);
     if (this._historyKeydown(event)) return;
     if (this._activeBlockKeydown(block, event)) return;
     if (event.key === 'Enter' && event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey && !isImeComposing(event)) {

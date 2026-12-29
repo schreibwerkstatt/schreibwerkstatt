@@ -15,7 +15,8 @@
    Leiste läge über dem Text. */
 
 @layer components {
-  .book-editor-row {
+  /* Kapitelköpfe nie: sie kleben beim Scrollen (book-editor-structure.css). */
+  .book-editor-row:not(.book-editor-row--chapter) {
     content-visibility: auto;
     contain-intrinsic-block-size: auto 600px;
   }

@@ -1,0 +1,12 @@
+<!-- Kopf einer Prüfung im Reiter «Prüfen» (book/plot/checks.js#plotCheck): Name, Stand in
+     Worten, bei KI-Läufen der Startknopf. Sitzt in einem collapsible-Scope; `checkId`
+     kommt aus dem x-data der Einbettungsstelle. -->
+<div class="plot-check-head">
+  <button type="button" class="collapsible-toggle plot-check-toggle" x-bind="trigger">
+    <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
+    <span class="plot-check-title" x-text="plotCheck(checkId).title"></span>
+    <span class="plot-check-status" :class="{ 'plot-check-status--open': plotCheck(checkId).open }" x-text="plotCheck(checkId).text"></span>
+  </button>
+  <button type="button" class="btn-compact plot-check-run" x-show="plotCheck(checkId).runLabel"
+          :disabled="plotCheck(checkId).disabled" @click="plotCheck(checkId).run()" x-text="plotCheck(checkId).runLabel"></button>
+</div>

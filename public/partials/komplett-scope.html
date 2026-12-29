@@ -55,13 +55,25 @@
                 x-text="'+' + (komplettDelta.affectedFigures?.count - (komplettDelta.affectedFigures?.list?.length || 0))"></span>
         </div>
         <p class="card-hint" x-show="komplettDelta.approx" x-text="t('komplett.delta.approx')"></p>
-        <p class="card-hint" x-show="komplettDeltaLevel() === 'optional' || komplettDeltaLevel() === 'low'"
+        <p class="card-hint" x-show="komplettDelta.katalogOffen" x-text="t('komplett.delta.offen')"></p>
+        <p class="card-hint" x-show="!komplettIsDeltaMode() && (komplettDeltaLevel() === 'optional' || komplettDeltaLevel() === 'low')"
            x-text="t('komplett.delta.tipKatalog')"></p>
       </div>
     </template>
   </section>
 
-  <div class="komplett-scope-body">
+  <!-- Ganzes Buch oder nur Änderungen (Delta-Lauf, routes/jobs/komplett/job-delta.js).
+       Der Lauf über das ganze Buch bleibt die Vorgabe. -->
+  <div class="komplett-scope-mode" x-show="komplettDeltaOffered()">
+    <div class="card-section-title" id="komplett-mode-label" x-text="t('komplett.mode.label')"></div>
+    <div aria-labelledby="komplett-mode-label" x-data="radioGroup()"
+         x-modelable="value" x-model="komplettRun.mode" x-effect="options = komplettModeOptions()"></div>
+    <template x-for="(note, i) in komplettModeNotes()" :key="i">
+      <p class="card-hint" x-text="note"></p>
+    </template>
+  </div>
+
+  <div class="komplett-scope-body" x-show="!komplettIsDeltaMode()">
     <!-- Kern: keine Schalter. Ein Schritt, den man nicht abwählen kann, braucht
          keinen Schalter, der so tut, als ginge es. -->
     <div class="komplett-scope-group">
@@ -109,8 +121,22 @@
     </div>
   </div>
 
+  <div class="komplett-scope-body" x-show="komplettIsDeltaMode()">
+    <div class="komplett-scope-group">
+      <div class="card-section-title" x-text="t('komplett.scope.groupPruefung')"></div>
+      <p class="card-hint" x-text="t('komplett.mode.checksHint')"></p>
+      <template x-for="step in komplettDeltaSteps()" :key="step.key">
+        <div class="komplett-scope-step">
+          <div x-data="toggleSwitch({ label: () => $app.t('komplett.step.' + step.key) })"
+               x-modelable="value" x-model="komplettRun.deltaScope[step.key]"></div>
+          <p class="card-hint" x-text="t('komplett.stepHint.' + step.key)"></p>
+        </div>
+      </template>
+    </div>
+  </div>
+
   <div class="komplett-scope-actions">
-    <div class="komplett-scope-presets">
+    <div class="komplett-scope-presets" x-show="!komplettIsDeltaMode()">
       <button type="button" class="confirm-dialog-btn" @click="setKomplettScopePreset('all')"
               x-text="t('komplett.scope.presetAll')"></button>
       <button type="button" class="confirm-dialog-btn" @click="setKomplettScopePreset('katalog')"
@@ -118,12 +144,11 @@
     </div>
     <div class="komplett-scope-confirm">
       <button type="button" data-hotkey="cancel" class="confirm-dialog-btn" @click="close()" x-text="t('common.cancel')"></button>
+      <!-- .stop: der Start öffnet das Status-Panel, dessen @click.outside derselbe Klick
+           sonst sofort wieder auslöst. -->
       <button type="button" class="confirm-dialog-btn confirm-dialog-btn--primary"
-              @click="startKomplettRun()"
-              :disabled="komplettScopeLoading || komplettScopeCount().on === 0"
-              x-text="komplettScopeIsFull()
-                ? t('komplett.scope.startAll')
-                : t('komplett.scope.startPartial', { on: komplettScopeCount().on, total: komplettScopeCount().total })"></button>
+              @click.stop="startKomplettRun()"
+              :disabled="komplettStartDisabled()" x-text="komplettStartLabel()"></button>
     </div>
   </div>
 </dialog>

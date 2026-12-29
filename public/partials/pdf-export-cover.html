@@ -73,7 +73,7 @@
               <div x-id="['fld']" class="card-form-row">
                 <label :for="$id('fld')" class="card-form-label" x-text="$app.t('pdfExport.cover.spineText')"></label>
                 <div class="card-form-field">
-                  <input :id="$id('fld')" x-model="coverPub.spine_text" maxlength="200" class="pdfx-text-input" data-spellcheck="spelling" :placeholder="$app.t('pdfExport.cover.spineTextPlaceholder')">
+                  <input :id="$id('fld')" x-model="coverPub.spine_text" maxlength="200" class="card-form-input" data-spellcheck="spelling" :placeholder="$app.t('pdfExport.cover.spineTextPlaceholder')">
                   <p class="card-form-field-note" x-text="$app.t('pdfExport.cover.spineFitHint')"></p>
                 </div>
               </div>
@@ -126,10 +126,10 @@
                    @file-drop="uploadSpineImage($event.detail.file)">
                 <span x-text="spineImageUploading ? $app.t('pdfExport.cover.spineUploading') : (activeProfile.has_spine ? $app.t('pdfExport.cover.spineReplace') : $app.t('pdfExport.cover.spineUpload'))"></span>
               </div>
-              <button type="button"
+              <button type="button" class="icon-btn icon-btn--ghost"
                       x-show="activeProfile.has_spine"
                       @click="removeSpineImage()"
-                      x-text="$app.t('pdfExport.cover.spineRemove')"></button>
+                      :data-tip="$app.t('pdfExport.cover.spineRemove')" :aria-label="$app.t('pdfExport.cover.spineRemove')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg></button>
             </div>
             <p class="card-form-error" x-show="spineImageError" x-text="spineImageError"></p>
 
@@ -148,10 +148,10 @@
                    @file-drop="uploadBackCover($event.detail.file)">
                 <span x-text="backCoverUploading ? $app.t('pdfExport.cover.backUploading') : (activeProfile.has_back_cover ? $app.t('pdfExport.cover.backReplace') : $app.t('pdfExport.cover.backUpload'))"></span>
               </div>
-              <button type="button"
+              <button type="button" class="icon-btn icon-btn--ghost"
                       x-show="activeProfile.has_back_cover"
                       @click="removeBackCover()"
-                      x-text="$app.t('pdfExport.cover.backRemove')"></button>
+                      :data-tip="$app.t('pdfExport.cover.backRemove')" :aria-label="$app.t('pdfExport.cover.backRemove')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg></button>
             </div>
             <p class="card-form-error" x-show="backCoverError" x-text="backCoverError"></p>
 

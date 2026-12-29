@@ -557,3 +557,11 @@ test('Figuren-Merge: Rufname der Quelle bleibt, auch wenn gleichzeitig ein eigen
   assert.equal(row.kurzname, 'A. Berger');
   assert.deepEqual(JSON.parse(row.weitere_namen), ['Tony']);
 });
+
+test('Figuren-Merge: verstorben und Todesdatum der Quelle gehen aufs Ziel über', () => {
+  const b = newBook();
+  const src = addFigur(b, 'fig_1', 'Anni', { verstorben: 1, todestag: '1972' });
+  const tgt = addFigur(b, 'fig_2', 'Anna Berg');
+  mergeFigures(b, USER, src, tgt);
+  assert.deepEqual({ ...db.prepare('SELECT verstorben, todestag FROM figures WHERE id = ?').get(tgt) }, { verstorben: 1, todestag: '1972' });
+});

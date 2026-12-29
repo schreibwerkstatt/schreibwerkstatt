@@ -11,6 +11,7 @@
 import { fetchJson } from '../utils.js';
 import { EVT } from '../events.js';
 import { handleNewChatHotkey } from './chat-new-hotkey.js';
+import { handleOpenChatHotkey } from './chat-open-hotkey.js';
 
 const idsOf = (msgs) => (msgs || []).map(m => m.id).join(',');
 
@@ -40,7 +41,8 @@ export function addChatLive(m, cfg, deps) {
     }
   };
 
-  const visible = (ctx) => !!window.__app?.[cfg.cardFlag] && (!cfg.openProp || !!ctx[cfg.openProp]) && cfg.canOpen(ctx);
+  const cardReady = (ctx) => !!window.__app?.[cfg.cardFlag] && cfg.canOpen(ctx);
+  const visible = (ctx) => cardReady(ctx) && (!cfg.openProp || !!ctx[cfg.openProp]);
 
   // Von der Karte in init() aufgerufen, `signal` aus setupCardLifecycle.
   m[`_bind${L}Live`] = function (signal) {
@@ -54,11 +56,26 @@ export function addChatLive(m, cfg, deps) {
       loadSessions.call(this);
       if (String(e.detail.dedupId) === String(shownSession(this))) syncShown.call(this);
     }, { signal });
+    const input = () => this.$root?.querySelector(cfg.inputSelector || '.chat-input');
+    // ⌘/Strg+Shift+1 für die Panels neben einer Werkstatt; Abschnitts- und
+    // Buch-Chat öffnet der Root (chat-open-hotkey.js).
+    if (cfg.openProp) {
+      const origin = { el: null };
+      window.addEventListener('keydown', (e) => {
+        if (!cardReady(this) || document.querySelector('dialog[open]')) return;
+        handleOpenChatHotkey(e, {
+          isOpen: () => !!this[cfg.openProp],
+          toggle: () => this[`toggle${L}`](),
+          input,
+          origin,
+        });
+      }, { signal });
+    }
     // ⌘/Strg+Shift+O; ein offener Dialog (Palette, Rückfrage) liegt darüber.
     window.addEventListener('keydown', (e) => {
       if (!visible(this) || document.querySelector('dialog[open]')) return;
       handleNewChatHotkey(e, {
-        input: () => this.$root?.querySelector(cfg.inputSelector || '.chat-input'),
+        input,
         busy: () => !!this[p.loading],
         start: () => this[`startNew${L}Session`](),
       });

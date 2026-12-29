@@ -48,3 +48,20 @@ test('Merge: gleiche Fundstelle an A und B steht danach einmal an A', () => {
   const draftRows = db.prepare('SELECT kern, page_id FROM draft_figure_occurrences ORDER BY kern').all();
   assert.deepEqual(draftRows.map(r => [r.kern, r.page_id]), [['want', a], ['wound', a]]);
 });
+
+test('Merge: die Welt-Fakten von B sind danach an A belegt', () => {
+  const a = page('A2');
+  const b = page('B2');
+  const fact = (f, ...pages) => {
+    const id = db.prepare(`INSERT INTO world_facts (book_id, kategorie, fakt, user_email, updated_at) VALUES (?, 'ort', ?, ?, ?)`)
+      .run(bookId, f, USER, now).lastInsertRowid;
+    for (const p of pages) db.prepare('INSERT INTO world_fact_pages (fact_id, page_id) VALUES (?, ?)').run(id, p);
+    return id;
+  };
+  const beide = fact('an beiden', a, b), nurB = fact('nur an B', b);
+  db.transaction(() => {
+    applyMergeSideEffects({ a: { page_id: a, book_id: bookId, updated_at: now }, b: { page_id: b, book_id: bookId, updated_at: now }, now });
+    db.prepare('DELETE FROM pages WHERE page_id = ?').run(b);
+  })();
+  assert.deepEqual(db.prepare('SELECT fact_id, page_id FROM world_fact_pages ORDER BY fact_id').all().map(r => [r.fact_id, r.page_id]), [[beide, a], [nurB, a]]);
+});

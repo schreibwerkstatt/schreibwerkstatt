@@ -68,3 +68,60 @@ test('Viewer: 403 (die Figuren-Karte ist editor+)', async () => {
   const r = await srv.api('GET', `/figures/${BOOK}/relation-check`, null, { as: VIEWER });
   assert.equal(r.status, 403);
 });
+
+test('Fehlalarm: Befund wandert nach dismissed, übersteht einen Analyselauf, lässt sich wieder öffnen', async () => {
+  const url = `/figures/${BOOK}/relation-check`;
+  const before = (await srv.api('GET', url)).json;
+  const c = before.conflicts.find(x => x.rule === 'maxParents');
+  assert.ok(c.refs.every(r => r.relId && r.fromId && r.toId), 'Quellen tragen die IDs für die Knöpfe');
+  const r = await srv.api('PUT', `${url}/dismissal`, { key: c.key, dismissed: true });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.json.conflicts.map(x => x.rule), ['duplicateDescription']);
+  assert.deepEqual(r.json.dismissed.map(x => x.rule), ['maxParents']);
+  assert.equal(r.json.mainCount, before.mainCount - 1);
+
+  // Analyselauf: Beziehungen entstehen mit neuen IDs und anderem Wortlaut neu.
+  const { saveFigurenToDb } = require('../../db/figures');
+  const lauf = (typAdrian) => saveFigurenToDb(BOOK, [
+    { id: 'fig_1', name: 'Stefan', typ: 'hauptfigur', geschlecht: 'männlich', beziehungen: [
+      { figur_id: 'fig_2', typ: 'elternteil', beschreibung: 'Lebt zurückgezogen in Brugg.' },
+      { figur_id: 'fig_3', typ: typAdrian, beschreibung: 'Holt ihn jeden Freitag ab.' },
+    ] },
+    { id: 'fig_2', name: 'Peter', typ: 'nebenfigur', geschlecht: 'männlich' },
+    { id: 'fig_3', name: 'Adrian', typ: 'nebenfigur', geschlecht: 'männlich' },
+    { id: 'fig_4', name: 'Gisela', typ: 'nebenfigur', geschlecht: 'weiblich' },
+  ], ME, {}, { reconcile: true, onMissing: 'stale' });
+  lauf('elternteil');
+  const after = (await srv.api('GET', url)).json;
+  assert.deepEqual(after.conflicts, []);
+  assert.deepEqual(after.dismissed.map(x => x.rule), ['maxParents']);
+
+  const back = await srv.api('PUT', `${url}/dismissal`, { key: c.key, dismissed: false });
+  assert.deepEqual(back.json.conflicts.map(x => x.rule), ['maxParents']);
+  assert.deepEqual(back.json.dismissed, []);
+});
+
+test('Fehlalarm: .swbook nimmt die Marke mit; fällt eine Figur weg, wirkt sie nicht mehr', async () => {
+  const { db } = require('../../db/schema');
+  const { loadRelationDismissals } = require('../../db/figures/relation-dismissals');
+  const { collectExtras, restoreExtras } = require('../../db/book-migration-data');
+  const url = `/figures/${BOOK}/relation-check`;
+  const c = (await srv.api('GET', url)).json.conflicts.find(x => x.rule === 'maxParents');
+  await srv.api('PUT', `${url}/dismissal`, { key: c.key, dismissed: true });
+  const COPY = 9512;
+  seedBook({ id: COPY, name: 'Kopie', user: ME, role: 'owner', owner: ME, now: NOW });
+  restoreExtras(COPY, collectExtras(BOOK, { analysis: true, werk: true }, ME), {}, ME);
+  const copy = (await srv.api('GET', `/figures/${COPY}/relation-check`)).json;
+  assert.deepEqual(copy.dismissed.map(x => x.rule), ['maxParents']);
+
+  assert.equal(loadRelationDismissals(COPY, ME).size, 1);
+  db.prepare("DELETE FROM figures WHERE book_id = ? AND name = 'Adrian'").run(COPY);
+  assert.equal(loadRelationDismissals(COPY, ME).size, 0);
+});
+
+test('Fehlalarm: unbekannter Befund 404, ungültiger Body 400, Viewer 403', async () => {
+  const url = `/figures/${BOOK}/relation-check/dismissal`;
+  assert.equal((await srv.api('PUT', url, { key: 'maxParents|x|fig_9', dismissed: true })).status, 404);
+  assert.equal((await srv.api('PUT', url, { key: 'x' })).status, 400);
+  assert.equal((await srv.api('PUT', url, { key: 'x', dismissed: true }, { as: VIEWER })).status, 403);
+});

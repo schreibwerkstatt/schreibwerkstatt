@@ -64,9 +64,9 @@
         </button>
         <span class="action-sep" aria-hidden="true"></span>
         <!-- Plot-Chat-Karte (chat/plot-chat.js): Vorschläge ans Board, einzeln übernehmen -->
-        <button type="button" class="icon-btn icon-btn--ghost" :class="{ 'is-active': plotChatOpen }"
+        <button type="button" data-hotkey="chatOpen" class="icon-btn icon-btn--ghost" :class="{ 'is-active': plotChatOpen }"
                 :aria-pressed="plotChatOpen" @click="togglePlotChat()"
-                :aria-label="$app.t('plot.chat.toggle')" :data-tip="$app.t('plot.chat.toggle')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg></button>
+                :aria-label="$app.t('plot.chat.toggle')" :data-tip="$app.withHotkey($app.t('plot.chat.toggle'), 'chatOpen')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg></button>
         <button type="button" class="icon-btn icon-btn--ghost"
                 :class="{ 'is-active': plotFullscreen }"
                 :aria-pressed="plotFullscreen"

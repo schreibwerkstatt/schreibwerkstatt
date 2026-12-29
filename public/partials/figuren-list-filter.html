@@ -1,0 +1,38 @@
+<!-- Filter: Suche (Name, Kurzname, Beschreibung, Rolle, Beruf, Eigenschaften,
+     Typ) · Typ · Kapitel · Abschnitt · Sortierung · «Mit Vorschlägen». Fragment der
+     Figurenliste (figuren.html), Scope figurenCard. Typ und Kapitel gelten auch in
+     den Reitern Beziehungen, Alter und Lebenslauf (catalogUi.figurenFilters). -->
+<div class="filter-bar">
+  <span class="filter-search-wrap">
+    <input type="text" x-model="$store.catalogUi.figurenFilters.suche" :placeholder="$app.t('figuren.searchPlaceholder')" :aria-label="$app.t('common.search')" class="filter-search-input filter-search-input--wide">
+    <button type="button" class="search-clear--icon" x-show="$store.catalogUi.figurenFilters.suche" @click="$store.catalogUi.figurenFilters.suche=''" :aria-label="$app.t('search.clear')" :data-tip="$app.t('search.clear')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+  </span>
+  <div x-data="catalogFilter('figurTyp')"
+      x-modelable="value" x-model="$store.catalogUi.figurenFilters.typ"
+      x-effect="options = figurenAlterTypListe().map(k => ({ value: k, label: $app.t('figuren.type.' + k) }))"
+      @combobox-change="$store.catalogUi.selectedFigurId = null"></div>
+  <div x-show="figurenKapitelOptionen().length > 0" x-data="catalogFilter('chapter')"
+      x-modelable="value" x-model="$store.catalogUi.figurenFilters.kapitelId"
+      x-effect="options = figurenKapitelOptionen()"
+      @combobox-change="$store.catalogUi.figurenFilters.seiteId = ''; $store.catalogUi.selectedFigurId = null"
+      >
+  </div>
+  <div x-show="figurenKapitelOptionen().length > 0" x-data="catalogFilter('page')"
+      x-modelable="value" x-model="$store.catalogUi.figurenFilters.seiteId"
+      x-effect="_disabled = figurenSeitenOptionen().length === 0; options = figurenSeitenOptionen()"
+      @combobox-change="$store.catalogUi.selectedFigurId = null"
+      :class="{'combobox-wrap--disabled': _disabled}"
+      >
+  </div>
+  <div x-data="combobox($app.t('figuren.sort.label'), $app.t('figuren.sort.buch'))"
+      x-modelable="value" x-model="$store.catalogUi.figurenFilters.sort"
+      x-effect="options = ['name', 'typ', 'haeufigkeit'].map(k => ({ value: k, label: $app.t('figuren.sort.' + k) }))"></div>
+  <!-- Offene KI-Vorschläge zu Schulweg, Berufsweg, Hobbys (book/figuren-vorschlaege.js) -->
+  <button type="button" class="filter-chip" x-show="figurenMitVorschlag() > 0"
+          :aria-pressed="figurenVorschlagFilterAktiv()" @click="toggleFigurenVorschlagFilter()"
+          :data-tip="$app.t('figuren.vorschlaege.badgeTip')">
+    <span x-text="$app.t('figuren.vorschlaege.filter')"></span>
+    <span class="count-badge" x-text="figurenMitVorschlag()"></span>
+  </button>
+  <span class="filter-count" x-text="filteredFiguren().length + ' / ' + $store.catalog.figuren.length"></span>
+</div>

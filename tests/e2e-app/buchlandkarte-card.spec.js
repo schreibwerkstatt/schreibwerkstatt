@@ -104,7 +104,7 @@ test('buchlandkarte: Ergebnis rendert, Ausreisser absteigend, Teilung, Hervorheb
   });
   const card = page.locator(CARD);
   await expect(card).toBeVisible();
-  await card.locator('.buchlandkarte-toolbar button.primary').click();
+  await card.locator('.buchlandkarte-toolbar > button.btn-compact').click();
 
   // Karte gezeichnet.
   await expect(card.locator('#bookMapCanvas')).toBeVisible();
@@ -193,7 +193,7 @@ test('buchlandkarte: Index-Status nicht abfragbar → kein „kein Index", Lauf 
   const card = page.locator(CARD);
   await expect(card).toBeVisible();
   await expect(card.locator('.card-hint--warn').first()).toBeVisible();
-  await expect(card.locator('.buchlandkarte-toolbar button.primary')).toBeVisible();
+  await expect(card.locator('.buchlandkarte-toolbar > button.btn-compact')).toBeVisible();
   await expect(card.getByText(/noch keinen Semantik-Index|no semantic index/)).toBeHidden();
 });
 
@@ -282,7 +282,7 @@ test('buchlandkarte: eigene Pole gehen in den Lauf, KI-Benennung beschriftet die
     window.__app.toggleBuchlandkarteCard();
   });
   const card = page.locator(CARD);
-  await card.locator('.buchlandkarte-toolbar button.primary').click();
+  await card.locator('.buchlandkarte-toolbar > button.btn-compact').click();
   await page.waitForFunction(() => !!window.Chart?.getChart(document.getElementById('bookMapCanvas')));
 
   // KI-Benennung: drei Achsen mit je vier Abschnitten pro Ende, Labels landen im Achsentitel.
@@ -301,7 +301,7 @@ test('buchlandkarte: eigene Pole gehen in den Lauf, KI-Benennung beschriftet die
   await poles.nth(1).locator('.combobox-trigger').click();
   await poles.nth(1).locator('.combobox-option').filter({ hasText: /Freier Begriff|Free term/ }).click();
   await poles.nth(1).locator('.buchlandkarte-pole-text').fill('Geschäft');
-  await card.locator('.buchlandkarte-toolbar button.primary').click();
+  await card.locator('.buchlandkarte-toolbar > button.btn-compact').click();
   await expect.poll(() => mapBodies.length).toBe(2);
   expect(mapBodies[1].poles).toEqual({ x: [{ kind: 'figure', id: 7 }, { kind: 'text', text: 'Geschäft' }], y: null });
   await expect.poll(() => page.evaluate(() => {
@@ -367,10 +367,10 @@ test('buchlandkarte: Pole vor dem ersten Lauf wählbar, gescheiterter Lauf läss
 
   // Erst eine PCA-Karte rechnen, dann scheitert der Pol-Lauf.
   await card.locator('.buchlandkarte-options .seg-toggle').nth(1).locator('button').nth(0).click();
-  await card.locator('.buchlandkarte-toolbar button.primary').click();
+  await card.locator('.buchlandkarte-toolbar > button.btn-compact').click();
   await page.waitForFunction(() => !!window.Chart?.getChart(document.getElementById('bookMapCanvas')));
   await card.locator('.buchlandkarte-options .seg-toggle').nth(1).locator('button').nth(1).click();
-  await card.locator('.buchlandkarte-toolbar button.primary').click();
+  await card.locator('.buchlandkarte-toolbar > button.btn-compact').click();
 
   await expect(card).toContainText('Kontor');
   await page.waitForFunction(() => !!window.Chart?.getChart(document.getElementById('bookMapCanvas')));

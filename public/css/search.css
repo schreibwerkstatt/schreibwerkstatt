@@ -106,6 +106,14 @@
    Vorfahren, `@click` am Knopf feuert nie und das Feld bleibt gefuellt.
    Betrifft jedes Clear-X der App (Organizer, Orte, Ereignisse, Quellen …). */
 .search-clear--icon:active { transform: translateY(-50%) scale(0.98); }
+/* Direkt in der Filterleiste (setzt mehrere Felder zurueck, z.B. den Stichtag):
+   Glied der Zeile. Ohne Feld-Wrapper gibt es keinen Bezugsrahmen — absolut
+   positioniert landete der Knopf am Rand des naechsten positionierten Vorfahren. */
+.filter-bar > .search-clear--icon {
+  position: static;
+  transform: none;
+  flex: 0 0 auto;
+}
 .btn-group.sidebar-action-group {
   display: inline-flex;
   align-items: stretch;
@@ -234,14 +242,25 @@
   opacity: var(--opacity-muted);
   transition: opacity var(--duration-base) ease-out var(--duration-slow);
 }
+/* Rahmen = ein Eintrag; darin je Stelle eine eigene Klickfläche (die erste trägt
+   den Titel). Ohne Lücke zwischen den Stellen: die ganze Karte ist anklickbar. */
 .search-hit {
-  padding: var(--space-sm) var(--space-10);
   border: var(--border-thin) solid var(--color-border);
   border-radius: var(--radius-none);
   background: var(--color-card-bg);
+}
+.search-hit:hover { border-color: var(--card-accent); }
+.search-hit-passage {
+  padding: var(--space-sm) var(--space-10);
   cursor: pointer;
 }
-.search-hit:hover { background: var(--color-hover); border-color: var(--card-accent); }
+.search-hit-passage:hover { background: var(--color-hover); }
+.search-hit-passage + .search-hit-passage { border-top: var(--border-thin) solid var(--color-border); }
+.search-hit-body {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+}
 .search-hit-row {
   display: flex;
   flex-wrap: wrap;
@@ -278,6 +297,8 @@
    Zusatz und muss sich davon abheben — gedämpft, mit Strich links und
    Caps-Label, höchstens zwei Zeilen. */
 .search-hit-snippet {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: var(--font-size-sm);
   color: var(--color-text);
   line-height: 1.4;

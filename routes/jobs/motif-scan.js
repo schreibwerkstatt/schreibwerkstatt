@@ -20,7 +20,7 @@ const retrieval = require('../../lib/semantic-retrieval');
 const { getSceneTitleForUser } = require('../../db/book-chat/figures');
 const searchIndex = require('../../lib/search');
 const contentStore = require('../../lib/content-store');
-const { plainSnippet: _plainSnippet, makeLiveSnippets } = require('../../lib/anchor-snippet');
+const { plainSnippet: _plainSnippet, makeLiveSnippets, pickSnippets } = require('../../lib/anchor-snippet');
 const { ALL_PASSAGES, bestPerEntity } = require('../../lib/anchor-passages');
 const logger = require('../../logger');
 const { toIntId } = require('../../lib/validate');
@@ -86,9 +86,10 @@ function _toOcc(kind, entityId, score, snippet, source, rerankScore = null, lear
 // eines Mitautors (figure_scenes.user_email) werden nie zu eigenen Fundstellen;
 // der User-Scope greift schon in der Suche (vor dem topK-Schnitt), der `own`-
 // Filter bleibt als zweite Schicht.
-// `snippetFor` (hit → Auszug | null): der Job reicht lib/anchor-snippet.js#
-// makeLiveSnippets durch — Seiten-Auszug aus dem Live-Text, null = Stelle steht
-// so nicht mehr auf der Seite → semantischer Treffer verworfen. Default: Chunk-Text.
+// `snippetFor` (hit → Passage | null): der Job reicht lib/anchor-snippet.js#
+// makeLiveSnippets durch — Passage aus dem Live-Text, null = Stelle steht so nicht
+// mehr auf der Seite → semantischer Treffer verworfen. Default: Chunk-Text. Den
+// gespeicherten Auszug schneidet pickSnippets an der passenden Stelle heraus.
 async function _scanMotif(bookId, motif, useSemantic, signalFn, topK, userEmail = null, snippetFor = null) {
   const found = new Map();
   const own = h => h.kind !== 'scene' || getSceneTitleForUser(h.entity_id, userEmail) != null;
@@ -106,7 +107,8 @@ async function _scanMotif(bookId, motif, useSemantic, signalFn, topK, userEmail 
       // sind semantisch nicht belegt → hier überspringen; die wörtliche Erkennung
       // deckt Trigger-Begriffe separat und bewusst ab.
       const usable = [...single, ...extra].filter(h => h.semScore != null && own(h));
-      let candidates = await bestPerEntity(usable, snippetFor || (h => _plainSnippet(h.text)), topK);
+      let candidates = await bestPerEntity(usable, snippetFor || (h => _plainSnippet(h.text, Infinity)), topK);
+      candidates = await pickSnippets(candidates, query, { signal: signalFn(), background: true });
       candidates = decorateSemanticHits(candidates.map(c => ({ ...c.h, text: c.snippet })), {
         task: 'motif', userEmail, bookId, queryText: query,
         extra: { description: motif.beschreibung ? 1 : 0 },

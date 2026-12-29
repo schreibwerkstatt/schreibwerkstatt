@@ -1,6 +1,7 @@
 // Figuren-Präsenz: deterministische Auftritts- und Bogen-Analyse (kein KI-Call).
 // Rechnet client-seitig aus dem bereits geladenen Figuren-Katalog:
-//   - f.kapitel            [{ chapter_id, name, haeufigkeit }]  → Präsenz je Kapitel
+//   - Szenen-Katalog       [{ chapter_id, fig_ids, stale }]     → Szenen je Kapitel
+//   - f.kapitel            [{ chapter_id, name, haeufigkeit }]  → Anwesenheit ohne Szene
 //   - f.lebensereignisse   [{ subtyp, chapter_id, … }]          → Wendepunkt-Marker
 //   - f.arc.wendepunkte                                         → deklarierter Bogen
 // Speist die Präsenz-Heatmap (Figuren × Kapitel) als 4. Graph-Tab, den Pro-Figur-
@@ -15,6 +16,9 @@ import { isChapterItem } from './tree/chapter-items.js';
 // Typen, für die dramaturgische Befunde (Lücke / später Auftritt / früher Abgang) zählen.
 const CORE_TYPES = new Set(['hauptfigur', 'antagonist', 'mentor']);
 const EDGE_FRACTION = 0.25; // erstes/letztes Viertel des Buchs = "spät/früh"
+// Bis zu so vielen Kapiteln trägt die Matrix Kapitelnamen und Zahlen in den Zellen;
+// darüber schmale Spalten mit Nummer, die Zahl steht im Tooltip.
+const ROOMY_MAX_CHAPTERS = 10;
 
 // Mindestlänge einer internen Abwesenheits-Kette, damit sie als Befund gilt.
 function gapThreshold(n) { return Math.max(3, Math.round(n * 0.15)); }
@@ -33,11 +37,31 @@ function detectEpisodic(rows, n) {
   return singleChapter / cohort.length >= 0.6;
 }
 
+// Szenen je Figur und Spalte. Dieselbe Zählung wie die Präsenz-Matrix der
+// Buch-Übersicht (book-overview/figuren.js).
+function countScenes(szenen, colOf, n) {
+  const byFig = new Map();
+  for (const s of (szenen || [])) {
+    const c = s.stale ? undefined : colOf(s.chapter_id);
+    if (c == null) continue;
+    for (const id of new Set(s.fig_ids || [])) {
+      if (!byFig.has(id)) byFig.set(id, new Array(n).fill(0));
+      byFig.get(id)[c]++;
+    }
+  }
+  return byFig;
+}
+
 // Kern-Aggregation. `figuren` = Katalog-Array, `chapterOrder` = Kapitel-Optionen
 // [{ value: chapter_id, label }] in Lese-Reihenfolge (Spaltenachse). Spalten nach
 // ID: gleichnamige Kapitel bleiben getrennt. Liefert Matrix + Zeilen-Kennzahlen +
 // Befunde; `chapters` = Spalten-Labels, `chapterIds` = Spalten-IDs (Sprünge).
-export function computePresence(figuren, chapterOrder) {
+//
+// Gezählt werden Szenen (`unit: 'szenen'`). `kapitel.haeufigkeit` ist eine KI-Angabe,
+// die ohne Wert auf 1 fällt und Hauptfiguren damit unterzählt; sie gilt nur, solange
+// das Buch keine Szenen mit Figuren hat (`unit: 'abschnitte'`). Ein gemeldetes Kapitel
+// ohne eigene Szene bleibt Anwesenheit: `haeByCol` 1 (Färbung, Lücken), `countByCol` 0.
+export function computePresence(figuren, chapterOrder, szenen = []) {
   const order = chapterOrder || [];
   const chapters = order.map(c => c.label);
   const chapterIds = order.map(c => c.value);
@@ -50,22 +74,26 @@ export function computePresence(figuren, chapterOrder) {
   const colOf = (id) => (id != null ? idToCol.get(String(id)) : undefined);
 
   const src = (figuren || []).filter(f => !f.stale);
+  const scenes = countScenes(szenen, colOf, n);
+  const byScenes = scenes.size > 0;
 
-  let grandTotal = 0, maxCell = 0;
+  let maxCell = 0;
   const rows = [];
   for (const f of src) {
-    const haeByCol = new Array(n).fill(0);
+    const countByCol = byScenes ? (scenes.get(f.id) || new Array(n).fill(0)) : new Array(n).fill(0);
+    const haeByCol = countByCol.slice();
     for (const k of (f.kapitel || [])) {
       const c = colOf(k.chapter_id);
-      if (c != null) haeByCol[c] += (k.haeufigkeit || 1);
+      if (c == null) continue;
+      if (byScenes) haeByCol[c] = Math.max(haeByCol[c], 1);
+      else { countByCol[c] += (k.haeufigkeit || 1); haeByCol[c] = countByCol[c]; }
     }
     let total = 0, firstIdx = -1, lastIdx = -1;
     for (let i = 0; i < n; i++) {
       const h = haeByCol[i];
-      if (h > 0) { total += h; if (firstIdx < 0) firstIdx = i; lastIdx = i; if (h > maxCell) maxCell = h; }
+      if (h > 0) { total += countByCol[i]; if (firstIdx < 0) firstIdx = i; lastIdx = i; if (h > maxCell) maxCell = h; }
     }
-    if (total === 0) continue; // Figuren ohne Auftritt gehören nicht in die Heatmap
-    grandTotal += total;
+    if (firstIdx < 0) continue; // Figuren ohne Auftritt gehören nicht in die Heatmap
 
     // Längste interne Abwesenheits-Kette (nur zwischen erstem und letztem Auftritt).
     let maxGap = null, run = 0, runStart = -1;
@@ -85,7 +113,7 @@ export function computePresence(figuren, chapterOrder) {
 
     rows.push({
       id: f.id, name: f.name, typ: f.typ || 'andere',
-      haeByCol, total, firstIdx, lastIdx, maxGap,
+      haeByCol, countByCol, total, firstIdx, lastIdx, maxGap,
       wpCols, declaredWendepunkte, wendepunktCount: wpCols.size,
       cols: haeByCol.reduce((acc, h, i) => { if (h > 0) acc.push(i); return acc; }, []),
     });
@@ -93,10 +121,13 @@ export function computePresence(figuren, chapterOrder) {
 
   // Zeilen-Reihenfolge: Typ-Tier, danach Gesamtpräsenz absteigend.
   rows.sort((a, b) => typRank(a.typ) - typRank(b.typ) || (b.total - a.total));
-  for (const r of rows) r.share = grandTotal > 0 ? r.total / grandTotal : 0;
 
   return {
-    chapters, chapterIds, chapterNums, rows, maxCell, grandTotal,
+    chapters, chapterIds, chapterNums, rows, maxCell,
+    unit: byScenes ? 'szenen' : 'abschnitte',
+    roomy: n <= ROOMY_MAX_CHAPTERS,
+    hasGaps: rows.some(r => r.maxGap),
+    hasWendepunkte: rows.some(r => r.wpCols.size > 0),
     episodic: detectEpisodic(rows, n),
     findings: computeFindings(rows, chapters),
   };
@@ -166,12 +197,13 @@ export const presenceMethods = {
   // eine, wenn das Kapitel ohne Figur als Spalte dasteht.
   figurenPresenceData() {
     const figuren = Alpine.store('catalog').figuren;
+    const szenen = Alpine.store('catalog').szenen;
     const root = window.__app;
     const tree = Alpine.store('nav').tree;
     const chapterOrder = this._memo('presenceAxis', [tree, root._chapterLabelMap], () =>
       (tree || []).filter(i => isChapterItem(i))
         .map(c => ({ value: c.id, label: root._kapitelLabel(c.id), num: root._kapitelNummer(c.id) })));
-    return this._memo('presence', [figuren, chapterOrder], () => computePresence(figuren, chapterOrder));
+    return this._memo('presence', [figuren, chapterOrder, szenen], () => computePresence(figuren, chapterOrder, szenen));
   },
 
   // Eine Figuren-Zeile (für den Pro-Figur-Streifen), aus der memoisierten Matrix.
@@ -181,14 +213,44 @@ export const presenceMethods = {
   },
 
   // Zellfarbe: Präsenz-Intensität als Primary-Fade. Sockel 12 %, damit auch ein
-  // einzelner Auftritt sichtbar bleibt; Skala relativ zum stärksten Kapitel.
+  // einzelner Auftritt sichtbar bleibt; Skala relativ zum stärksten Kapitel, mit
+  // Wurzel gedämpft wie in der Buch-Übersicht (book-overview/presence.js).
   figurenPresenceCellVars(hae, maxCell) {
     if (!hae || !maxCell) return {};
-    const t = Math.min(1, 0.12 + 0.6 * (hae / maxCell));
+    const t = Math.min(1, 0.12 + 0.88 * Math.sqrt(hae / maxCell));
     return { '--heatmap-t': Math.round(t * 100) + '%' };
   },
 
-  figurenPresenceSharePct(share) { return Math.round((share || 0) * 100); },
+  // Zahl in der Zelle (nur im breiten Raster). «–» = kommt vor, ohne eigene Szene.
+  figurenPresenceCellText(row, ci) {
+    if (!this.figurenPresenceData().roomy || !row.haeByCol[ci]) return '';
+    return row.countByCol[ci] || '–';
+  },
+
+  figurenPresenceCellTip(row, ci) {
+    const data = this.figurenPresenceData();
+    const parts = [data.chapters[ci]];
+    if (row.countByCol[ci]) {
+      const count = row.countByCol[ci];
+      parts.push(data.unit === 'szenen'
+        ? window.__app.tn('figuren.presence.count.szenen', count)
+        : window.__app.tn('figuren.presence.count.abschnitte', count));
+    } else if (row.haeByCol[ci]) {
+      parts.push(this._t('figuren.presence.withoutScene'));
+    }
+    if (row.wpCols.has(ci)) parts.push(this._t('figuren.presence.legend.wendepunkt'));
+    return parts.join(', ');
+  },
+
+  // Zell-Klassen, geteilt von Matrix und Pro-Figur-Streifen.
+  figurenPresenceCellClass(row, ci) {
+    const present = row.haeByCol[ci] > 0;
+    return {
+      'heatmap-cell--primary': present,
+      'heatmap-cell--empty': !present && ci >= row.firstIdx && ci <= row.lastIdx,
+      'figur-presence-cell--wp': row.wpCols.has(ci),
+    };
+  },
 
   // Spaltenindex → Kapitel-ID (gleichnamige Kapitel springen ins richtige).
   figurenPresenceJumpToChapter(ci) {
@@ -205,7 +267,6 @@ export const presenceMethods = {
       case 'earlyExit':    return t('figuren.presence.finding.earlyExit', { name: fd.figName, chapter: fd.chapter });
       case 'flatArc':      return t('figuren.presence.finding.flatArc', { name: fd.figName });
       case 'coPresenceGap':return t('figuren.presence.finding.coPresenceGap', { name: fd.figName, other: fd.otherName });
-      case 'recurring':    return t('figuren.presence.finding.recurring', { name: fd.figName, count: fd.count, from: fd.fromChapter, to: fd.toChapter });
       default:             return '';
     }
   },

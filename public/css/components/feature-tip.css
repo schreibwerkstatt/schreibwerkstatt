@@ -17,7 +17,7 @@
 }
 .feature-tip__text {
   flex: 1 1 16ch;
-  font-size: var(--font-em-95);
+  font-size: var(--font-size-base);
   color: var(--color-text);
   line-height: var(--lh-base);
 }

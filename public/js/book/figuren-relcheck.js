@@ -4,22 +4,24 @@
 // Liste über der Figurenliste und Markierung der betroffenen Beziehungen im
 // Figuren-Detail. GET /figures/:book_id/relation-check rechnet ohne KI, darum
 // lädt die Karte nach jedem Katalog-Reload neu. Die Prüfung korrigiert nichts;
-// an einer gemeldeten Kante entscheidet der Autor per Knopf: entfernen oder — wo
-// die Beschreibung eine andere Figur nennt — umhängen (DELETE/PATCH
-// /figures/:book_id/relations/:rel_id, db/figures/relation-edits.js).
+// der Autor entscheidet per Knopf, in der Liste oder im Detail: Kante entfernen oder —
+// wo die Beschreibung eine andere Figur nennt — umhängen (DELETE/PATCH
+// /figures/:book_id/relations/:rel_id, db/figures/relation-edits.js); in der Liste
+// auch «Fehlalarm» (PUT …/relation-check/dismissal, db/figures/relation-dismissals.js).
 //
 // Kein `get x()` in diesem gespreadeten Modul (Spread-Getter-Falle).
 
 import { fetchJson, sendJson } from '../utils.js';
 import { tFetchError } from '../i18n.js';
+import { sameData } from '../utils/same-data.js';
 import { loadToken, isSelectedBook } from '../cards/book-guard.js';
 
 export const figurenRelCheckState = () => ({
-  // { conflicts, mainCount, edges } — `edges` = die Kanten hinter den Quellen
+  // { conflicts, dismissed, mainCount, edges } — `dismissed` = als Fehlalarm markiert, `edges` = die Kanten hinter den Quellen
   // `relation:<id>` ({ id, from, to, typ }, fig_id).
-  figurenRelCheck: { conflicts: [], mainCount: 0, edges: [] },
+  figurenRelCheck: { conflicts: [], dismissed: [], mainCount: 0, edges: [] },
   _figurenRelCheckSeq: 0,
-  // Löschen/Umhängen einer gemeldeten Kante läuft (Knöpfe gesperrt).
+  // Löschen/Umhängen/Markieren läuft (Knöpfe gesperrt).
   figurBzBusy: false,
 });
 
@@ -53,9 +55,35 @@ export const figurenRelCheckMethods = {
       const r = await fetchJson(`/figures/${encodeURIComponent(bookId)}/relation-check`);
       // Buchwechsel oder neuer Katalog-Reload dazwischen: die spätere Antwort gilt.
       if (!isCurrent()) return;
-      this.figurenRelCheck = { conflicts: r.conflicts || [], mainCount: r.mainCount || 0, edges: r.edges || [] };
+      this._applyFigurenRelCheck(r);
     } catch (e) {
       console.error('[figuren] Beziehungsprüfung:', e);
+    }
+  },
+
+  _applyFigurenRelCheck(r) {
+    const next = {
+      conflicts: r.conflicts || [], dismissed: r.dismissed || [], mainCount: r.mainCount || 0, edges: r.edges || [],
+    };
+    // Gleicher Befund: nicht neu zuweisen — jede Beziehung jeder Zeile liest ihn.
+    if (!sameData(this.figurenRelCheck, next)) this.figurenRelCheck = next;
+  },
+
+  // Befund als Fehlalarm markieren bzw. wieder öffnen; die Antwort ist die neue Prüfung.
+  async setFigurenRelDismissed(conflict, dismissed) {
+    const bookId = Alpine.store('nav').selectedBookId;
+    if (!bookId || !conflict?.key || this.figurBzBusy) return;
+    this.figurBzBusy = true;
+    try {
+      const r = await sendJson(`/figures/${encodeURIComponent(bookId)}/relation-check/dismissal`, 'PUT', { key: conflict.key, dismissed });
+      if (!isSelectedBook(bookId)) return;
+      this._figurenRelCheckSeq++; // ein noch laufendes GET trüge den alten Stand
+      this._applyFigurenRelCheck(r);
+    } catch (e) {
+      console.error('[figuren] Befund markieren:', e);
+      window.__app.appAlert?.({ message: e?.body || e?.status === 0 ? tFetchError(e) : window.__app.t('figuren.relcheck.falseAlarmError') });
+    } finally {
+      this.figurBzBusy = false;
     }
   },
 

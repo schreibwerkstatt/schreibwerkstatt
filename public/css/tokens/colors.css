@@ -95,6 +95,9 @@
   --hatch-empty: repeating-linear-gradient(45deg,
     var(--color-border) 0, var(--color-border) 2px,
     transparent 2px, transparent 6px);
+  /* Deckel der Heatmap-Toenung: Zahl darauf >= 4.5:1 (Gate: css-contrast.test.mjs). */
+  --heatmap-fill-primary: 0.65;
+  --heatmap-fill-tinted: 0.65;
   --color-neutral-bg: #e8e8e8;
   /* Invertiertes Badge (dunkle Flaeche, helle Schrift; im Dark-Theme hell mit
      dunkler Schrift) — Sozialschicht «Unterwelt» in Liste und Graph-Legende. */
@@ -384,6 +387,8 @@
 /* === Dark-Theme Overrides === */
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --heatmap-fill-primary: 0.5;
+  --heatmap-fill-tinted: 0.4;
 
   --color-bg: #1a1816;
   --color-surface: #2a2722;

@@ -34,6 +34,10 @@
     color: var(--color-text);
     padding-top: var(--space-xs);
   }
+  /* Neben Radio-Kacheln: deren Rand + Innenabstand (card-form/form-elements.css). */
+  @media (min-width: 641px) {
+    .folder-import-row:has(> .form-radio-group--card, > * > .form-radio-group--card:first-child) > .folder-import-label { padding-top: calc(var(--space-6) + var(--space-1)); }
+  }
 
   .folder-import-input {
     padding: var(--space-sm) var(--space-md);
@@ -41,7 +45,6 @@
     border-radius: var(--radius-md);
     background: var(--color-bg);
     color: var(--color-text);
-    font-size: var(--font-size-md);
     max-width: 28rem;
   }
 

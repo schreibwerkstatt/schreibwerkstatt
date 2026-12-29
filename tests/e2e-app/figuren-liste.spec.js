@@ -70,13 +70,13 @@ test('figurenliste: Einstiegsreiter, nur dort sichtbar, breite Suche, Graph-Klic
   await list.locator('.filter-search-input').fill('');
 
   // Andere Reiter: keine Liste darunter.
-  for (const tab of ['Figurengraph', 'Präsenz', 'Alter']) {
+  for (const tab of ['Beziehungen', 'Präsenz', 'Alter']) {
     await card.locator('.tabs-btn', { hasText: tab }).click();
     await expect(list).toBeHidden();
   }
 
   // Graph-Knoten-Klick: zurück auf «Liste», Figur aufgeklappt und sichtbar.
-  await card.locator('.tabs-btn', { hasText: 'Figurengraph' }).click();
+  await card.locator('.tabs-btn', { hasText: 'Beziehungen' }).click();
   await page.waitForFunction(
     () => !!window.Alpine.$data(document.querySelector('.card--figuren'))._figurenNetwork,
     null, { timeout: 15000 },

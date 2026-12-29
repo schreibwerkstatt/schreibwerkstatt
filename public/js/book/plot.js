@@ -24,6 +24,7 @@
 //   - candidates.js — «Wahrscheinlichste Stellen» im Popover des roten Badges
 //   - strang.js    — «Strang entwickeln»: Lücken je Strang + vorbereitete Frage an den Plot-Chat
 //   - time-check.js — Zeit-Messung (deterministisch, GET /plot/time-check)
+//   - checks.js   — Reiter «Prüfen»: Kopf je Prüfung (Name, Stand, Startknopf), Zähler
 //   - zeit.js      — erzählte Zeit am Beat: verstanden als, Befund-Marker, Vorschläge aus dem Text
 //   - beat-move.js — Beat verschieben ohne Drag (Akt/Strang/oben-unten → _dropBeat)
 //   - board-ui.js  — Dichte-Modus, Akte einklappen, Menü-Tastatur, Leer-Zustand
@@ -47,6 +48,7 @@ import { strangMethods } from './plot/strang.js';
 import { abgleichMethods } from './plot/abgleich.js';
 import { candidatesMethods } from './plot/candidates.js';
 import { timeCheckMethods } from './plot/time-check.js';
+import { checksMethods } from './plot/checks.js';
 import { zeitMethods } from './plot/zeit.js';
 import { beatMoveMethods } from './plot/beat-move.js';
 import { boardUiMethods } from './plot/board-ui.js';
@@ -71,6 +73,7 @@ export const plotMethods = {
   ...abgleichMethods,
   ...candidatesMethods,
   ...timeCheckMethods,
+  ...checksMethods,
   ...zeitMethods,
   ...beatMoveMethods,
   ...boardUiMethods,

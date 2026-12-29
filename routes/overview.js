@@ -20,8 +20,9 @@
 // `?skip=figuren,orte,szenen`: Teile, deren Daten der Client schon im
 // catalog-Store hat, werden nicht gebaut.
 const express = require('express');
-const { listFigurenWithDetails, listSongsForBook, listBookReviewHistory, getBookSettings } = require('../db/schema');
+const { listFigurenWithDetails, listBookReviewHistory, getBookSettings } = require('../db/schema');
 const { listLocationsForBook } = require('../db/locations-read');
+const { listSongsWithMentions } = require('../db/catalog-mentions');
 const { listScenesForBook } = require('../db/scene-catalog');
 const { lektoratCoverage } = require('../db/page-checks');
 const { loadHeatmapRows } = require('../db/lektorat-heatmap');
@@ -63,7 +64,7 @@ const PARTS = [
   { key: 'figuren', minRole: 'editor', load: ({ bookId, email }) => listFigurenWithDetails(bookId, email) },
   { key: 'szenen', minRole: 'editor', load: ({ bookId, email }) => listScenesForBook(bookId, email) },
   { key: 'orte', minRole: 'editor', load: ({ bookId, email }) => listLocationsForBook(bookId, email) },
-  { key: 'songs', minRole: 'editor', load: ({ bookId, email }) => listSongsForBook(bookId, email) },
+  { key: 'songs', minRole: 'editor', load: ({ bookId, email }) => listSongsWithMentions(bookId, email) },
   { key: 'lektorat', minRole: 'viewer', load: ({ bookId, email }) => timeTracking.readSummary('lektorat', { userEmail: email, bookId }) },
   { key: 'plot', minRole: 'editor', load: ({ bookId, email }) => buildPlotBoard(bookId, email) },
   { key: 'motifs', minRole: 'viewer', load: ({ bookId, email }) => buildMotifGraph(bookId, email) },

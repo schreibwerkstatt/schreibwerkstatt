@@ -53,7 +53,7 @@
   font-size: var(--font-size-xs);
   color: var(--color-muted);
   text-align: center;
-  margin: var(--space-3) 0;
+  margin: var(--space-sm) 0;
 }
 /* Nur die schwache Lage wird eingefärbt: dort ist die Aussage der Karte
    eingeschränkt, und das muss auffallen. */
@@ -94,11 +94,11 @@
 
 /* Teilungsbefund unter dem Kapitelnamen. */
 .buchlandkarte-split {
-  margin-top: var(--space-3);
+  margin-top: var(--space-xs);
   font-size: var(--font-size-xs);
   color: var(--color-warn-text);
 }
-.buchlandkarte-split .entity-ref { margin-left: var(--space-3); }
+.buchlandkarte-split .entity-ref { margin-left: var(--space-xs); }
 
 
 /* Optionen des nächsten Laufs links, Lauf-Knopf rechts. */
@@ -145,7 +145,7 @@
   gap: var(--space-6);
   font-size: var(--font-size-xs);
   color: var(--color-muted);
-  margin: var(--space-3) 0;
+  margin: var(--space-sm) 0;
 }
 .buchlandkarte-scale-bar {
   display: inline-block;
@@ -175,14 +175,14 @@
 .buchlandkarte-axis-diff {
   font-size: var(--font-size-sm);
   color: var(--color-muted);
-  margin: var(--space-3) 0;
+  margin: var(--space-xs) 0;
 }
 .buchlandkarte-axis-end {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--space-6);
-  margin-top: var(--space-3);
+  margin-top: var(--space-xs);
 }
 .buchlandkarte-axis-end-label {
   font-size: var(--font-size-xs);

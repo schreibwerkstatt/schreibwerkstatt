@@ -5,14 +5,31 @@ const { normNaehe } = require('../../lib/relation-naehe');
 require('../migrations');
 const { usablePageRef } = require('../../lib/ungrouped-chapter');
 const { pageIdInChapter, chapterIdByName } = require('../write-helpers');
+const { structuredDatum } = require('../event-datum');
+
+// Spalten eines Ereignisses der Analyse, ohne Figur, Bedeutung und Reihenfolge.
+const EVENT_COLS = ['datum', 'datum_label', 'datum_year', 'datum_month', 'datum_day', 'datum_ende_year', 'datum_ende_month',
+  'datum_ende_day', 'story_tag', 'datum_unsicher', 'ereignis', 'typ', 'subtyp', 'chapter_id', 'page_id'];
+const _insEvent = db.prepare(`INSERT INTO figure_events (figure_id, bedeutung, sort_order, ${EVENT_COLS.join(', ')})
+  VALUES (@figure_id, @bedeutung, @sort_order, ${EVENT_COLS.map(c => `@${c}`).join(', ')})`);
+
+/** Gemeldetes Ereignis → Spalten. Strukturierte Datumsfelder liefert der KI-Pass mit;
+ *  structuredDatum normalisiert sie und zieht parseDatum als Fallback bei. */
+function eventCols(ev, chapterId, pageId) {
+  const sd = structuredDatum(ev);
+  return { ...sd, datum: ev.datum || sd.datum_label || '', ereignis: ev.ereignis || '', typ: ev.typ || 'persoenlich',
+    chapter_id: chapterId, page_id: pageId };
+}
+
+/** Ereignis an einer Figur anlegen. Gemeinsam für Voll- und Delta-Lauf, Transaktion beim Aufrufer. */
+function insertFigureEvent(figureId, cols, bedeutung, sortOrder) {
+  _insEvent.run({ ...cols, figure_id: figureId, bedeutung: bedeutung || null, sort_order: sortOrder });
+}
 
 // Ersetzt alle Lebensereignisse für ein Buch/User anhand von fig_id-basierten Assignments.
 // assignments: [{ fig_id: "fig_1", lebensereignisse: [...] }]
-// Strukturierte Datumsfelder (datum_year/month/day/ende/story_tag/datum_label/subtyp)
-// werden vom AI-Pass mitgeliefert; structuredDatum normalisiert sie und zieht
-// parseDatum als Fallback bei. manually_edited=1 schützt vor Re-Run-Overwrite.
+// manually_edited=1 schützt vor Re-Run-Overwrite.
 function updateFigurenEvents(bookId, assignments, userEmail, idMaps) {
-  const { structuredDatum } = require('../event-datum');
   db.transaction(() => {
     const { rows: figRows, byFigId: figIdToRowId } = figIdMaps(bookId, userEmail);
     if (!figRows.length) return;
@@ -26,12 +43,6 @@ function updateFigurenEvents(bookId, assignments, userEmail, idMaps) {
     );
     for (const row of figRows) delEvt.run(row.id);
 
-    const insEvt = db.prepare(`INSERT INTO figure_events
-      (figure_id, datum, datum_label,
-       datum_year, datum_month, datum_day,
-       datum_ende_year, datum_ende_month, datum_ende_day,
-       story_tag, datum_unsicher, ereignis, bedeutung, typ, subtyp, chapter_id, page_id, sort_order)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     for (const assignment of assignments) {
       const rowId = figIdToRowId[assignment.fig_id];
       if (!rowId) continue;
@@ -47,16 +58,7 @@ function updateFigurenEvents(bookId, assignments, userEmail, idMaps) {
         const pageId = effSeite
           ? pageIdInChapter(idMaps?.pageNameToIdByChapter, chId, effSeite)
           : null;
-        const sd = structuredDatum(ev);
-        insEvt.run(
-          rowId, ev.datum || sd.datum_label || '',
-          sd.datum_label,
-          sd.datum_year, sd.datum_month, sd.datum_day,
-          sd.datum_ende_year, sd.datum_ende_month, sd.datum_ende_day,
-          sd.story_tag, sd.datum_unsicher,
-          ev.ereignis || '', ev.bedeutung || null,
-          ev.typ || 'persoenlich', sd.subtyp, chId, pageId, j,
-        );
+        insertFigureEvent(rowId, eventCols(ev, chId, pageId), ev.bedeutung, j);
       }
     }
   })();
@@ -93,32 +95,36 @@ function updateFigurenSoziogramm(bookId, figurenSoziogramm, beziehungenMacht, us
  *  ohne bestehende zu löschen. Strenge Dedup: pro ungeordnetem Paar (A,B)
  *  höchstens EINE Beziehung – wenn zwischen bz.von und bz.zu schon irgendeine
  *  Relation existiert, wird die neue verworfen. Zusätzlich: beide fig_ids
- *  müssen in figures existieren. */
+ *  müssen in figures existieren.
+ *  @returns {Array<{ von, zu, typ, grund }>} nicht gespeicherte Einträge */
 function addFigurenBeziehungen(bookId, beziehungen, userEmail, idMaps) {
   const em = userEmail || null;
   // Lookup TEXT-fig_id → INTEGER figures.id (FK-Target seit Mig 72).
   const { byFigId: figIdToRowId } = figIdMaps(bookId, em);
-  const pairExists = db.prepare(
-    'SELECT COUNT(*) as cnt FROM figure_relations WHERE book_id = ? AND ((from_fig_id = ? AND to_fig_id = ?) OR (from_fig_id = ? AND to_fig_id = ?)) AND user_email IS ?'
+  const pairOf = db.prepare(
+    'SELECT typ FROM figure_relations WHERE book_id = ? AND ((from_fig_id = ? AND to_fig_id = ?) OR (from_fig_id = ? AND to_fig_id = ?)) AND user_email IS ?'
   );
   const ins = db.prepare(
     'INSERT INTO figure_relations (book_id, from_fig_id, to_fig_id, typ, beschreibung, machtverhaltnis, naehe, belege, user_email) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
   );
   // Vom Autor verworfene KI-Kanten (Löschmarke, ./relation-edits.js) kommen nicht wieder;
-  // ein besetztes Paar — auch durch eine Kante des Autors — sperrt pairExists unten.
+  // ein besetztes Paar — auch durch eine Kante des Autors — sperrt pairOf unten.
   const suppressed = loadSuppressedRelationKeys(bookId, em);
+  const abgelehnt = [];
+  const ablehnen = (bz, grund) => { abgelehnt.push({ von: bz.von, zu: bz.zu, typ: bz.typ, grund }); };
   db.transaction(() => {
     const seenInBatch = new Set();
     for (const bz of beziehungen) {
-      if (!bz.von || !bz.zu || !bz.typ || bz.von === bz.zu) continue;
+      if (!bz.von || !bz.zu || !bz.typ) { ablehnen(bz, 'Figur oder Typ fehlt'); continue; }
+      if (bz.von === bz.zu) { ablehnen(bz, 'dieselbe Figur'); continue; }
       const fromId = figIdToRowId[bz.von];
       const toId   = figIdToRowId[bz.zu];
-      if (fromId == null || toId == null) continue;
-      if (suppressed.has(relationKey(fromId, toId, bz.typ))) continue;
+      if (fromId == null || toId == null) { ablehnen(bz, 'Figur unbekannt'); continue; }
+      if (suppressed.has(relationKey(fromId, toId, bz.typ))) { ablehnen(bz, 'vom Autor verworfen'); continue; }
       const [a, b] = bz.von < bz.zu ? [bz.von, bz.zu] : [bz.zu, bz.von];
       const key = `${a}|${b}`;
-      if (seenInBatch.has(key)) continue;
-      if (pairExists.get(bookId, fromId, toId, toId, fromId, em)?.cnt > 0) continue;
+      const besetzt = pairOf.get(bookId, fromId, toId, toId, fromId, em);
+      if (seenInBatch.has(key) || besetzt) { ablehnen(bz, `Paar schon verbunden: ${besetzt?.typ || '?'}`); continue; }
       const belegeArr = Array.isArray(bz.belege)
         ? bz.belege.filter(x => x && (x.kapitel || x.seite))
             .slice(0, 5)
@@ -129,6 +135,7 @@ function addFigurenBeziehungen(bookId, beziehungen, userEmail, idMaps) {
       seenInBatch.add(key);
     }
   })();
+  return abgelehnt;
 }
 
-module.exports = { updateFigurenEvents, updateFigurenSoziogramm, addFigurenBeziehungen };
+module.exports = { EVENT_COLS, eventCols, insertFigureEvent, updateFigurenEvents, updateFigurenSoziogramm, addFigurenBeziehungen };
