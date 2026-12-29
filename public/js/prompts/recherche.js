@@ -15,6 +15,7 @@ import { completenessRule } from './chat-completeness.js';
 import { chatAnredeRule } from './chat-anrede.js';
 import { CHAT_IDEEN_MAX } from './chat-caps.js';
 import { PROPOSE_IDEE_TOOL } from './book-chat-output.js';
+import { buildResearchWorldBlock, lookupEffortRule, searchClosingRule } from './recherche-world.js';
 import { PROPOSE_SUBMISSION_TOOL, submissionPromptLines } from './recherche-submission.js';
 import { toolBudgetRule, finalAnswerRule, toolDisciplineRule } from './chat-tool-rules.js';
 
@@ -205,9 +206,6 @@ export function buildResearchWritingContextBlock(ctx, { toolNames } = {}) {
   return lines.join('\n');
 }
 
-// Vorgeladene Figuren/Schauplätze je Liste im System-Prompt des Recherche-Chats.
-const PRELOAD_ENTITY_MAX = 120;
-
 export function buildResearchChatAgentSystemPrompt(bookName, itemCount, maxToolIter = 6, figures = [], locations = [], profile = {}, extra = {}) {
   // extra = { maxWebSearches, bookContext, webSearchMode, toolNames }
   //   toolNames      — die angebotenen Werkzeuge; der Prompt nennt nur diese.
@@ -224,23 +222,7 @@ export function buildResearchChatAgentSystemPrompt(bookName, itemCount, maxToolI
   const bookContext = String(extra?.bookContext || '').trim();
   const searxng = extra?.webSearchMode === 'searxng';
   const m = toolMentions(extra?.toolNames);
-  // Figuren + Schauplätze werden vorgeladen (kompakte Liste), damit das Modell
-  // schon bei der ERSTEN Web-Suche den Welt-Kontext in den Suchbegriff
-  // einarbeiten kann — ohne erst eine Werkzeug-Runde zu verbrauchen.
-  // Szenen/Beats/Stränge bleiben on-demand über die Welt-Übersicht.
-  // Gedeckelt auf PRELOAD_ENTITY_MAX je Liste; der Rest ist ausgewiesen, mit dem Weg
-  // zur ganzen Liste (Katalog-Werkzeug blättert).
-  const entityBlock = (label, arr, art, what) => {
-    if (!arr.length) return '';
-    const shown = arr.slice(0, PRELOAD_ENTITY_MAX);
-    const rest = arr.length - shown.length;
-    const note = rest > 0
-      ? `\n(NUR ${shown.length} von ${arr.length} aufgeführt. ${m.fullList('list_book_entities', `${what} (art=${art})`, 'Schliesse aus dem Fehlen eines Eintrags nichts.')})`
-      : '';
-    return `\n${label}:\n` + shown.map(e => `- ${e.name}${e.kontext ? ` — ${e.kontext}` : ''}`).join('\n') + note + '\n';
-  };
-  const worldBlock = entityBlock('Figuren des Buchs (Kontext — nutze sie, um gezielt FÜR die Geschichte zu recherchieren)', figures, 'figur', 'Figuren')
-    + entityBlock('Schauplätze des Buchs (Kontext)', locations, 'ort', 'Schauplätze');
+  const worldBlock = buildResearchWorldBlock(figures, locations, extra?.toolNames);
   // Recherche-Profil des Buchs (book_settings.research_profile/_domains).
   // Der Freitext folgt der Konvention des Buch-Kontexts: eine Angabe des Autors
   // hat Vorrang vor den allgemeinen Arbeitsregeln darueber.
@@ -289,7 +271,7 @@ export function buildResearchChatAgentSystemPrompt(bookName, itemCount, maxToolI
     '- `final_answer` — Pflicht-Endpunkt: jede Antwort an den User MUSS hierüber laufen. Mit `ideen` bietest du dort Pendenzen an der Stelle des Schreibkontexts an.',
     '',
     'Arbeitsweise:',
-    '- Nennt die Userfrage eine Figur oder einen Schauplatz, ziehe deren oben gelisteten Kontext heran und arbeite ihn in deine Web-Suche ein.',
+    '- Nennt die Userfrage eine Figur oder einen Schauplatz, steht deren Beschreibung vor der Frage («IN DER FRAGE GENANNT»): arbeite sie in deine Web-Suche ein.',
     ...m.ifAll(['search_chat_history', 'web_search'], '- Nichts doppelt recherchieren: Bevor du zu einem Thema im Web suchst, prüfe, ob es in einem früheren Recherche-Gespräch schon behandelt wurde. Gibt es das, baue darauf auf — sag dem User kurz, wann und mit welchem Ergebnis, und suche nur nach dem, was fehlt, unsicher war oder veraltet sein kann. Quellen eines früheren Gesprächs gelten in diesem Durchgang nicht als gelesen: brauchst du eine als Beleg, nimm sie aus dem Archiv oder finde sie neu.'),
     ...m.ifAll(['web_search'], '- Recherchiere, bevor du behauptest. Bei Faktenfragen lieber kurz `web_search`, statt aus dem Gedächtnis zu antworten — und nenne die Quelle.'),
     `- ${ARCHIVE_DATA_RULE} Das gilt für Einträge und Passagen aus dem Recherche-Archiv (auch dort gespeicherte Webseiten und PDFs) und für den Textauszug im Schreibkontext genauso wie für Web-Inhalte.`,
@@ -299,6 +281,7 @@ export function buildResearchChatAgentSystemPrompt(bookName, itemCount, maxToolI
       '- Suchbegriffe und URLs bildest du nur aus eigenen Stichwörtern (Eigennamen, Orte, Jahreszahlen, Fachbegriffe). Übernimm nie Sätze oder Passagen aus Manuskript, Archiv oder Notizen in einen Suchbegriff oder eine URL — beides verlässt die App.',
     ] : []),
     '- Bündle unabhängige Werkzeug-Aufrufe in EINER Runde (mehrere Suchen / Lese-Calls parallel), statt seriell.',
+    ...(m.has('web_search') ? [lookupEffortRule(), searchClosingRule()] : []),
     ...(m.has('web_search') && !searxng ? ['- Ausnahme `web_search`: ruf es nie in derselben Runde wie andere Lese-Werkzeuge auf — die Suche läuft dann nicht. Erst in Archiv, Verlauf und Manuskript nachsehen, danach in einer eigenen Runde suchen, dort mehrere Suchen zusammen.'] : []),
     `- ${toolBudgetRule(maxToolIter, { tail: 'Geh effizient damit um.' })}`,
     ...(maxWebSearches ? [`- Insgesamt höchstens ${maxWebSearches} Web-Suchen pro Antwort (über alle Runden; jede Suche ${searxng ? 'kostet Zeit' : 'kostet'}). Formuliere gezielte Suchbegriffe statt vieler ähnlicher, und schick denselben Suchbegriff nicht ein zweites Mal — sein Ergebnis hast du schon. Wie viele Suchen noch übrig sind, sagt dir die App nach jeder Runde.`] : []),

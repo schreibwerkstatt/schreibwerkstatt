@@ -11614,6 +11614,8 @@
   "admin.settings.jobTier.job.komplettExtract": "Full analysis: extraction",
   "admin.settings.jobTier.job.kontinuitaet": "Continuity check",
   "admin.settings.jobTier.job.chatTitle": "Chat title",
+  "admin.settings.jobTier.job.researchTriage": "Research chat: question sorting",
+  "admin.settings.jobTier.job.researchLookup": "Research chat: quick factual question",
   "admin.settings.jobTier.job.pageChat": "Section chat",
   "admin.settings.jobTier.presetWas": "preset: {tier}",
   "rueckblick.cal.summary": "{done} of {total} months with a retrospective",

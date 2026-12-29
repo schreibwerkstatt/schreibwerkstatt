@@ -536,6 +536,8 @@ export {
   RESEARCH_CHAT_FORCE_FINAL_INSTRUCTION_SEARXNG,
   researchSearchStatusNote,
 } from './prompts/recherche.js';
+export { buildMentionedEntitiesBlock } from './prompts/recherche-world.js';
+export { buildResearchTriagePrompt, SCHEMA_RESEARCH_TRIAGE } from './prompts/recherche-triage.js';
 
 export {
   buildFinetuneAugmentSystem,

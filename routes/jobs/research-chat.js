@@ -31,6 +31,8 @@ const {
 } = require('./research-chat-helpers');
 const { executeResearchTool } = require('./research-chat-tools');
 const { entityList } = require('./chat-tools/tools-research');
+const { mentionedEntities } = require('./research-chat-world');
+const { routeResearchQuestion } = require('./research-chat-triage');
 const { prepareChatTools } = require('./chat-tools/select');
 const { maxToolIterFor, agentLimits } = require('./agentic-chat/limits');
 const { makeAgenticChatJob, recordFinalAnswer, finalAnswerText } = require('./agentic-chat');
@@ -81,24 +83,28 @@ const runResearchChatJob = makeAgenticChatJob({
 
   loadSession: (sessionId, userEmail) => getSessionWithBookName(parseInt(sessionId), userEmail, 'research'),
 
-  async prepare({ session, userEmail, provider, aiCfg, logger, jobSignal, userMsgId, message }) {
+  // Kleine Sachfrage → günstigere Stufe und wenige Suchen (./research-chat-triage.js).
+  route: routeResearchQuestion,
+
+  async prepare({ route, session, userEmail, provider, aiCfg, logger, jobSignal, userMsgId, message }) {
     const prompts = await getPrompts(userEmail);
     const {
       buildResearchChatAgentSystemPrompt, buildResearchChatTools, buildResearchProposalMemoryBlock,
       RESEARCH_CHAT_FORCE_FINAL_INSTRUCTION, RESEARCH_CHAT_FORCE_FINAL_INSTRUCTION_SEARXNG, buildResearchWritingContextBlock,
-      researchSearchStatusNote, EXPOSE_HIDDEN_BUCHTYPEN,
+      researchSearchStatusNote, buildMentionedEntitiesBlock, EXPOSE_HIDDEN_BUCHTYPEN,
     } = prompts;
     const itemCount = countActiveResearchItems(session.book_id);
     const maxToolIter = maxToolIterFor('jobs.research_chat.max_tool_iter', 6, provider, userEmail);
     const limits = agentLimits(maxToolIter, aiCfg);
-    const maxWebSearches = _maxWebSearches();
+    const maxWebSearches = Math.min(_maxWebSearches(), route?.maxWebSearches ?? Infinity);
     const mode = webSearchMode(userEmail);
     const searxng = mode === 'searxng';
-    // Figuren + Schauplätze vorladen, damit das Modell den Welt-Kontext schon in
-    // der ersten Web-Suche nutzen kann (ohne Werkzeug-Runde). Gleiche Quelle wie
-    // das Werkzeug list_book_entities → kein Drift.
+    // Figuren + Schauplätze: im System-Prompt die Namen, die Beschreibung der in der
+    // Frage genannten vor der Frage — der Welt-Kontext reicht so in die erste Web-Suche,
+    // ohne dass jede kleine Sachfrage die ganze Liste bezahlt. Gleiche Quelle wie das
+    // Werkzeug list_book_entities → kein Drift.
     const entityCtx = { bookId: session.book_id, userEmail };
-    const figures = entityList('figur', entityCtx);
+    const figures = entityList('figur', entityCtx, { withNames: true });
     const locations = entityList('ort', entityCtx);
     // Recherche-Profil des Buchs (Freitext + Domain-Eingrenzung). Geht doppelt in
     // den Call: als Klartext in den System-Prompt UND als `allowed_domains` ans
@@ -157,7 +163,8 @@ const runResearchChatJob = makeAgenticChatJob({
       ttl: '1h',
     }];
     // Pro Frage wechselnder Kontext vor die Frage, wie im Buch-Chat.
-    const turnBlocks = [proposalMemory, writingContext].map(b => String(b || '').trim()).filter(Boolean);
+    const mentioned = buildMentionedEntitiesBlock(mentionedEntities(message, figures, locations));
+    const turnBlocks = [proposalMemory, mentioned, writingContext].map(b => String(b || '').trim()).filter(Boolean);
     const userPreamble = turnBlocks.length ? `${turnBlocks.join('\n\n')}\n\n=== FRAGE ===` : null;
 
     // Deckel wie in allen agentischen Chats; gelesene Webseiten (SearXNG) bekommen
@@ -210,6 +217,7 @@ const runResearchChatJob = makeAgenticChatJob({
         answerSourcesRaw: null, // final_answer.quellen (ungeprüft) → buildContextInfo validiert
         literatureHits: [],     // lookup_literature-Treffer (url/title) — zulässige Belege neben den Web-Treffern
         maxWebSearches,
+        lookup: !!route?.lookup,
         // Links der User-Nachricht: lesbare URLs (SearXNG) und belegte
         // Vorschlags-URLs (markProposalUrls, beide Suchwege).
         userMessageUrls: extractUrls(message),
@@ -246,7 +254,7 @@ const runResearchChatJob = makeAgenticChatJob({
     return proposalsOnlyFallback(antwort || '__i18n:chat.errors.maxIterReached__', _proposalCount(ctx));
   },
 
-  buildContextInfo: ({ toolLog, rounds, webSearches, webResults, webQueries, ctx, stopReason, costUsd }) => ({
+  buildContextInfo: ({ toolLog, rounds, webSearches, webResults, webQueries, citedUrls = [], ctx, stopReason, costUsd }) => ({
     mode: 'research',
     // Stelle, für die DIESE Frage gestellt wurde (Kontext-Chip beim Senden) — damit
     // verknüpft das Speichern eines Vorschlags, nicht mit dem Chip von jetzt.
@@ -256,6 +264,7 @@ const runResearchChatJob = makeAgenticChatJob({
     iterations: rounds,
     web_searches: webSearches,
     web_search_cap: ctx.maxWebSearches,
+    ...(ctx.lookup ? { lookup: true } : {}), // als kleine Sachfrage eingestuft
     ...(stopReason ? { stop_reason: stopReason } : {}),
     // Kosten dieser Antwort (Tokens + Web-Suchen, lib/pricing) — UI zeigt sie am Fuss.
     ...(Number.isFinite(costUsd) ? { cost_usd: Math.round(costUsd * 10000) / 10000 } : {}),
@@ -270,7 +279,8 @@ const runResearchChatJob = makeAgenticChatJob({
     ...(() => {
       // Zulässige Belege neben den Treffern: Literatur-Register und gelesene Seiten
       // (read_web_page, inkl. Redirect-Ziel).
-      const answerSources = validateAnswerSources(ctx.answerSourcesRaw, webResults, {
+      // Prosa-Abschluss ohne final_answer: die Belege, die die API am Text mitliefert.
+      const answerSources = validateAnswerSources(ctx.answerSourcesRaw?.length ? ctx.answerSourcesRaw : citedUrls, webResults, {
         extra: [...ctx.literatureHits, ...(ctx.web?.pages || []), ...(ctx.priorSources || [])],
       });
       return answerSources.length ? { answer_sources: answerSources } : {};

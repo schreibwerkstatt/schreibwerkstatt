@@ -9,7 +9,7 @@ const {
   getPrompts, getBookPrompts,
   readSections,
   getFiguren, getFigurenNamen, getLatestReview, getLatestPageCheck, getOpenIdeen, buildChatMessageHistory,
-  bookTextOpts, bindJobTier, splitCurrentTurn, jobAbortSignal, settleAiUsage, aiTruncatedError } = require('../shared');
+  bookTextOpts, bindJobTier, splitCurrentTurn, jobAbortSignal, settleAiUsage, settleFailedUsage, aiTruncatedError } = require('../shared');
 const contentStore = require('../../../lib/content-store');
 const { listWorldFacts } = require('../../../db/schema');
 const { listFigureVoices } = require('../../../db/figures');
@@ -508,6 +508,7 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     // fertige Antwort um seine ganze Laufzeit zurück. Non-fatal, persistiert selbst.
     void generateSessionTitle({ session, userMessage: turnText, assistantAnswer: antwort, provider, logger });
   } catch (e) {
+    spent ||= settleFailedUsage(jobId, e);
     if (spent && session) {
       recordChatLedgerEntry({
         jobId, userEmail, kind: 'page', bookId: session.book_id, ...spent,

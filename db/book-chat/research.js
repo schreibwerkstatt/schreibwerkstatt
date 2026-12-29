@@ -111,7 +111,7 @@ function researchItemMeta(bookId, ids) {
 // Quelle wie der Link-Picker des Boards (db/research-items.js#worldEntityStmt);
 // Figuren nur aktive, weil die Liste einem Modell vorgelegt wird.
 const _entityStmts = {
-  figur:  worldEntityStmt('figure', { publicId: true, extraCols: ['typ', 'rolle', 'beschreibung'], activeOnly: true }),
+  figur:  worldEntityStmt('figure', { publicId: true, extraCols: ['typ', 'rolle', 'beschreibung', 'kurzname', 'weitere_namen'], activeOnly: true }),
   ort:    worldEntityStmt('location', { publicId: true, extraCols: ['typ', 'land', 'beschreibung'] }),
   szene:  worldEntityStmt('scene', { extraCols: ['kommentar'] }),
   beat:   worldEntityStmt('beat', { extraCols: ['beschreibung'] }),

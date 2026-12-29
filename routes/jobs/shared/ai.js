@@ -4,6 +4,7 @@ const {
   providerClass, effectiveProviderClass, normalizeTier, _resolveClaudeModel,
   estimatePromptTokens, assertPromptFitsContext,
 } = require('../../../lib/ai');
+const { takeAiUsage } = require('../../../lib/ai/partial-usage');
 const { costUsd } = require('../../../lib/pricing');
 const logger = require('../../../logger');
 const appSettings = require('../../../lib/app-settings');
@@ -349,6 +350,25 @@ function formatCostByPhase(summary) {
     .join(' | ');
 }
 
+// Verbrauch EINES Calls auf die Job-Summe `tok` und die Kosten-Aufschlüsselung buchen;
+// liefert die Felder für updateJob (endJobRun schreibt sie ins Ledger). Auch für
+// abgebrochene Calls (lib/ai/partial-usage.js): sie sind bezahlt, und ohne Buchung
+// stünde nur der Live-Zwischenstand da — ohne Cache-Aufteilung, nach einem Retry gar nichts.
+function _bookCall(tok, tier, provider, m) {
+  tok.in += m.tokensIn;
+  tok.out += m.tokensOut;
+  tok.cacheRead = (tok.cacheRead || 0) + (m.cacheReadIn || 0);
+  tok.cacheCreate = (tok.cacheCreate || 0) + (m.cacheCreationIn || 0);
+  tok.cacheCreate1h = (tok.cacheCreate1h || 0) + (m.cacheCreation1hIn || 0);
+  if (m.genDurationMs != null) tok.ms += m.genDurationMs;
+  _recordCallCost(tok, tier, provider, m);
+  return {
+    tokensIn: tok.in, tokensOut: tok.out,
+    cacheReadIn: tok.cacheRead, cacheCreationIn: tok.cacheCreate, cacheCreation1hIn: tok.cacheCreate1h,
+    tokensPerSec: tok.ms > 0 ? tok.out / (tok.ms / 1000) : null,
+  };
+}
+
 // Hilfsfunktion: callAI aufrufen, Token-Zähler akkumulieren, Job aktualisieren.
 // fromPct/toPct: optionaler Fortschrittsbereich – während des Streamings wird der Balken
 // von fromPct auf toPct gefüllt (basierend auf akkumulierten Output-Zeichen vs. dynExpectedChars).
@@ -476,7 +496,9 @@ async function aiCall(jobId, tok, prompt, system, fromPct, toPct, expectedChars 
   try {
     aiRes = await callAI(prompt, system, onProgress, maxTokensOverride, signal, effProvider, jsonSchema, tier);
   } catch (err) {
-    failCallLog(callLog, err, effProvider);
+    const paid = takeAiUsage(err);
+    if (paid) updateJob(jobId, _bookCall(tok, tier, effProvider, paid));
+    failCallLog(callLog, err, effProvider, paid);
     throw err;
   } finally {
     setThinking(false);
@@ -488,13 +510,7 @@ async function aiCall(jobId, tok, prompt, system, fromPct, toPct, expectedChars 
   }
   endCallLog(callLog, aiRes, effProvider);
   const { text, truncated, stopReason, tokensIn, tokensOut, cacheReadIn = 0, cacheCreationIn = 0, cacheCreation1hIn = 0, genDurationMs } = aiRes;
-  tok.in += tokensIn;
-  tok.out += tokensOut;
-  tok.cacheRead = (tok.cacheRead || 0) + cacheReadIn;
-  tok.cacheCreate = (tok.cacheCreate || 0) + cacheCreationIn;
-  tok.cacheCreate1h = (tok.cacheCreate1h || 0) + cacheCreation1hIn;
-  if (genDurationMs != null) tok.ms += genDurationMs;
-  _recordCallCost(tok, tier, effProvider, {
+  const finalUpdates = _bookCall(tok, tier, effProvider, {
     tokensIn, tokensOut, cacheReadIn, cacheCreationIn, cacheCreation1hIn, genDurationMs,
   });
   if (checkSharedPrefixCache(tok, system, { cacheReadIn, cacheCreationIn })) {
@@ -502,13 +518,6 @@ async function aiCall(jobId, tok, prompt, system, fromPct, toPct, expectedChars 
     if (tok.byPhase?.[label]) tok.byPhase[label].cacheBreaks = (tok.byPhase[label].cacheBreaks || 0) + 1;
     logger.warn(`Cache-Bruch im geteilten 1h-Präfix (${label}): ${fmtTok(cacheCreationIn)} neu geschrieben, ${fmtTok(cacheReadIn)} gelesen — derselbe Block lief in diesem Job schon.`);
   }
-  const liveTps = tok.ms > 0 ? tok.out / (tok.ms / 1000) : null;
-  const finalUpdates = {
-    tokensIn: tok.in, tokensOut: tok.out,
-    cacheReadIn: tok.cacheRead, cacheCreationIn: tok.cacheCreate,
-    cacheCreation1hIn: tok.cacheCreate1h,
-    tokensPerSec: liveTps,
-  };
   if (tok.progressRange) {
     // Dieser Teil-Call ist fertig → volle Fraktion, Balken um sein Segment vorrücken.
     tok.progressParts.set(callId, 1);
@@ -552,6 +561,12 @@ function settleAiUsage(jobId, aiRes) {
   return { provider, model, tokensIn, tokensOut, cacheReadIn, cacheCreationIn, cacheCreation1hIn };
 }
 
+// Chat-Call geworfen (Timeout, Abbruch): sein Verbrauch in derselben Form, sonst null.
+function settleFailedUsage(jobId, err) {
+  const paid = takeAiUsage(err);
+  return paid ? settleAiUsage(jobId, paid) : null;
+}
+
 // Fortschritt eines gestreamten Chat-Calls ab 50 % (davor lief die Kontext-Suche):
 // Balken über die Zeichen, dazu der Token-Zwischenstand. Der Abschnitts-Chat hat
 // eine eigene Kurve mit Denkphase (chat/page-chat.js).
@@ -566,7 +581,7 @@ function chatStreamProgress(jobId, aiCfg) {
 
 module.exports = {
   settledAll,
-  isAiTruncated, aiTruncatedError, settleAiUsage, chatStreamProgress,
+  isAiTruncated, aiTruncatedError, settleAiUsage, settleFailedUsage, chatStreamProgress,
   retryOnTransientAi, _isTransientAiError,
   HTML_NAMED_ENTITIES, _PROMPT_ENTITY_MAP,
   cleanPageTextForAi, htmlToText, htmlToTextForPrompt,

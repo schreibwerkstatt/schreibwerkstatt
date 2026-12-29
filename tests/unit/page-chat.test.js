@@ -719,3 +719,14 @@ test('runChatJob: kleines Fenster, grosser Abschnitt → Zusatzblöcke schrumpfe
     appSettings.set('ai.claude.context_window.tier.light', prevWin);
   }
 });
+
+test('Abgebrochener Call: der angefallene Verbrauch steht im Ledger', async () => {
+  const real = nextReply;
+  nextReply = () => { throw Object.assign(new Error('job.error.aiTimeout'), { code: 'AI_TIMEOUT', aiUsage: { provider: 'claude', model: 'claude-opus-5-5', tokensIn: 900, tokensOut: 40, cacheReadIn: 800 } }); };
+  try {
+    const job = await runJob(newSession(), 'Frage');
+    assert.equal(job.status, 'error');
+    const row = db.prepare('SELECT tokens_in, tokens_out, cache_read_in FROM ai_cost_ledger WHERE source_ref = ?').get(`chatjob:${job.id}`);
+    assert.deepEqual({ ...row }, { tokens_in: 900, tokens_out: 40, cache_read_in: 800 });
+  } finally { nextReply = real; }
+});

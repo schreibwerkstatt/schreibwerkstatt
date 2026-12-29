@@ -1,0 +1,26 @@
+{
+  "version": "7.6.11",
+  "date": "2026-12-29",
+  "entries": [
+    {
+      "kind": "verbessert",
+      "de": "Recherche-Chat: Kleine Sachfragen, etwa nach dem Baustil eines Hauses, beantwortet der Chat jetzt mit höchstens vier Websuchen. Das geht schneller und kostet weniger. Brauchst du mehr, bitte ihn, weiterzusuchen.",
+      "en": "Research chat: small factual questions, such as the style of a building, are now answered with four web searches at most. That is faster and costs less. If you need more, ask the chat to keep searching."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Recherche-Chat: Belegte Funde kommen gleich als Vorschlag für deine Recherche. Der Chat fragt nicht mehr zuerst nach, ob er einen Eintrag vorschlagen soll.",
+      "en": "Research chat: findings backed by sources now come straight away as a suggestion for your research. The chat no longer asks first whether it should suggest an entry."
+    },
+    {
+      "kind": "behoben",
+      "de": "Recherche-Chat: Sätze wie «Ich suche jetzt nach …» klebten manchmal vor der Antwort. Sie stehen jetzt im Verlauf der Websuchen, und Antworten ohne Quellen zeigen ihre Belege wieder an.",
+      "en": "Research chat: sentences such as “I am now searching for …” were sometimes stuck to the front of the answer. They now appear with the list of web searches, and answers that lacked sources show them again."
+    },
+    {
+      "kind": "behoben",
+      "de": "KI-Kosten: Websuchen und abgebrochene Anfragen wurden zu tief angezeigt. Beide zählen jetzt vollständig, die angezeigten Beträge können darum höher ausfallen.",
+      "en": "AI costs: web searches and cancelled requests were shown too low. Both now count in full, so the amounts shown may be higher."
+    }
+  ]
+}

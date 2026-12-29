@@ -143,6 +143,7 @@ module.exports = {
   isAiTruncated: ai.isAiTruncated,
   aiTruncatedError: ai.aiTruncatedError,
   settleAiUsage: ai.settleAiUsage,
+  settleFailedUsage: ai.settleFailedUsage,
   chatStreamProgress: ai.chatStreamProgress,
   SHORT_ANSWER_MAX_TOKENS: ai.SHORT_ANSWER_MAX_TOKENS,
   toSystemBlocks: ai.toSystemBlocks,

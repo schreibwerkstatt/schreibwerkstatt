@@ -18,7 +18,7 @@ const NOW = '2026-01-01T00:00:00.000Z';
 
 let ctx; let db; let appSettings; let ai; let searxng; let urlScrape;
 let runResearchChatJob; let createJob; let jobs;
-let realCall; let realSearch; let realScrape;
+let realCall; let realCallAI; let realSearch; let realScrape;
 
 test.before(() => {
   ctx = bootstrap();
@@ -29,12 +29,14 @@ test.before(() => {
   urlScrape = require('../../lib/url-scrape');
   ({ runResearchChatJob } = require('../../routes/jobs/research-chat'));
   ({ createJob, jobs } = require('../../routes/jobs/shared'));
+  // Einstufung der Frage (Suchweg Anthropic, research-chat-triage.test.js): hier immer breit.
+  realCallAI = ai.callAI; ai.callAI = async () => ({ text: '{"art":"breit"}', truncated: false, tokensIn: 0, tokensOut: 0 });
   realCall = ai.callAIWithTools; realSearch = searxng.search; realScrape = urlScrape.scrapeUrl;
 
   seedBook({ id: BOOK, name: 'Gotthard', user: USER, role: 'owner', now: NOW });
 });
 test.after(() => {
-  ai.callAIWithTools = realCall; searxng.search = realSearch; urlScrape.scrapeUrl = realScrape;
+  ai.callAIWithTools = realCall; ai.callAI = realCallAI; searxng.search = realSearch; urlScrape.scrapeUrl = realScrape;
   ctx.cleanup();
 });
 

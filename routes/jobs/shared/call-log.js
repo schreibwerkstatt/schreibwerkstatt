@@ -102,12 +102,13 @@ function endCallLog(ctx, res, provider) {
   } catch { /* Logging darf nie werfen */ }
 }
 
-/** Call geworfen (Abbruch, Timeout, Provider-Fehler). */
-function failCallLog(ctx, err, provider) {
+/** Call geworfen (Abbruch, Timeout, Provider-Fehler); `paid` = gebuchter Verbrauch. */
+function failCallLog(ctx, err, provider, paid = null) {
   try {
     const start = ctx.tStart != null ? `, Antwort ab ${_fmtSec(ctx.tStart - ctx.t0)}` : ', keine Antwort';
     const what = err?.name === 'AbortError' ? 'abgebrochen' : 'fehlgeschlagen';
-    logger.warn(`${_head(ctx)} ${what} nach ${_fmtSec(Date.now() - ctx.t0)}${start} (${provider}): ${String(err?.message || err).slice(0, 300)} · Prompt ${ctx.prompt}`);
+    const booked = paid ? `, gebucht ${fmtTok(paid.tokensIn)}↑ ${fmtTok(paid.tokensOut)}↓${paid.estimated ? ' (Output geschätzt)' : ''}` : '';
+    logger.warn(`${_head(ctx)} ${what} nach ${_fmtSec(Date.now() - ctx.t0)}${start}${booked} (${provider}): ${String(err?.message || err).slice(0, 300)} · Prompt ${ctx.prompt}`);
   } catch { /* Logging darf nie werfen */ }
 }
 

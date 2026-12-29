@@ -25,6 +25,7 @@ const {
   recordCallCost, summarizeCostByPhase, formatCostByPhase,
 } = require('../../shared');
 const { callAIWithTools, parseJSON, getContextConfigFor, resolveProvider, maxParallelCalls } = require('../../../../lib/ai');
+const { bookOnFailure } = require('../../../../lib/ai/partial-usage');
 // Spät gebunden für den Lauf (ai.callAIWithTools statt der destrukturierten Kopie):
 // der Integrationstest ersetzt den Provider-Call am Modul-Export.
 const ai = require('../../../../lib/ai');
@@ -189,10 +190,12 @@ function _bookRound(tok, tier, provider, r) {
 //     Tools über ./factcheck-web.js mit dem effektiven Provider.
 async function _judgeOneFact(tok, userPrompt, systemPrompt, signal, callTools = callAIWithTools,
   tier = costTier(COST_LABEL.factcheck), web = null) {
+  // Abgebrochener Call: bezahlt, also gebucht (lib/ai/partial-usage.js).
+  const callBooked = (...args) => bookOnFailure(() => callTools(...args), (u) => _bookRound(tok, tier, u.provider || 'claude', u));
   if (web?.mode === 'searxng') {
     return judgeWithSearxng({
       messages0: [{ role: 'user', content: userPrompt }],
-      system: systemPrompt, tools: web.tools, provider: web.provider, callTools,
+      system: systemPrompt, tools: web.tools, provider: web.provider, callTools: callBooked,
       onCall: (r) => _bookRound(tok, tier, web.provider, r),
       evidence: web.evidence, language: web.language, signal,
       maxTokensOut: getContextConfigFor(web.provider).maxTokensOut,
@@ -202,7 +205,7 @@ async function _judgeOneFact(tok, userPrompt, systemPrompt, signal, callTools = 
   let text = '';
   for (let turn = 0; turn < _MAX_JUDGE_TURNS; turn++) {
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-    const r = await callTools(messages, systemPrompt, [WEB_SEARCH_TOOL], null, null, signal, 'claude');
+    const r = await callBooked(messages, systemPrompt, [WEB_SEARCH_TOOL], null, null, signal, 'claude');
     _bookRound(tok, tier, 'claude', r);
     if (web?.evidence) for (const u of _serverSearchBlocks(r).urls) web.evidence.add(u);
     if (r.truncated || r.stopReason === 'max_tokens') {

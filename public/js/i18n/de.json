@@ -11614,6 +11614,8 @@
   "admin.settings.jobTier.job.komplettExtract": "Komplettanalyse: Extraktion",
   "admin.settings.jobTier.job.kontinuitaet": "Kontinuitätsprüfung",
   "admin.settings.jobTier.job.chatTitle": "Chat-Titel",
+  "admin.settings.jobTier.job.researchTriage": "Recherche-Chat: Einstufung der Frage",
+  "admin.settings.jobTier.job.researchLookup": "Recherche-Chat: kleine Sachfrage",
   "admin.settings.jobTier.job.pageChat": "Abschnitts-Chat",
   "admin.settings.jobTier.presetWas": "vorbelegt: {tier}",
   "rueckblick.cal.summary": "{done} von {total} Monaten mit Rückblick",

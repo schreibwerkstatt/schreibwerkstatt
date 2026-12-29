@@ -146,3 +146,33 @@ test('progressNote: letzte Zeile, Markdown-Präfixe weg, gedeckelt', () => {
   assert.equal(progressNote(''), '');
   assert.equal(progressNote('x'.repeat(300)).length, 160);
 });
+
+// Suchen und Antwort in EINER Provider-Antwort: Text vor jeder Suche ist Zwischenstand,
+// die Belege hängen als citations_delta am Text (Prod 2026-12-29, Recherche-Chat).
+const TEXT_AND_SEARCH = [
+  start(),
+  blockStart(0, { type: 'text', text: '' }), delta(0, { type: 'text_delta', text: 'Ich suche das Baujahr.' }), blockStop(0),
+  blockStart(1, { type: 'server_tool_use', id: 's1', name: 'web_search' }),
+  delta(1, { type: 'input_json_delta', partial_json: '{"query":"SEGA Olten"}' }), blockStop(1),
+  blockStart(2, { type: 'web_search_tool_result', tool_use_id: 's1', content: [{ type: 'web_search_result', url: 'https://a.ch/x', title: 'A' }] }), blockStop(2),
+  blockStart(3, { type: 'text', text: '' }), delta(3, { type: 'text_delta', text: 'Das Haus ist ' }), blockStop(3),
+  blockStart(4, { type: 'text', text: '' }),
+  delta(4, { type: 'citations_delta', citation: { type: 'web_search_result_location', url: 'https://a.ch/x', title: 'A', cited_text: 'z', encrypted_index: 'e' } }),
+  delta(4, { type: 'text_delta', text: '1993 fertig geworden.' }), blockStop(4),
+  stop('end_turn'),
+];
+
+test('Antwort mit Server-Suche: textParts trennt Zwischenstand und Antwort und trägt die Beleg-URLs', async () => {
+  const { result } = await run(TEXT_AND_SEARCH, { tools: [WEB, ...TOOLS] });
+  assert.deepEqual(result.textParts, [
+    [{ text: 'Ich suche das Baujahr.', urls: [] }],
+    [{ text: 'Das Haus ist ', urls: [] }, { text: '1993 fertig geworden.', urls: ['https://a.ch/x'] }],
+  ]);
+  // In die nächste Runde geht der Text ohne Zusatzfelder.
+  assert.deepEqual(result.rawContentBlocks.at(-1), { type: 'text', text: '1993 fertig geworden.' });
+});
+
+test('Antwort ohne Server-Werkzeug und ohne Belege: keine textParts', async () => {
+  const { result } = await run(END);
+  assert.equal('textParts' in result, false);
+});

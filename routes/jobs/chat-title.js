@@ -10,6 +10,7 @@ const { db } = require('../../db/schema');
 const ai = require('../../lib/ai');
 const { getPromptsForProvider } = require('../../lib/prompts-loader');
 const { recordChatLedgerEntry } = require('../../db/cost-ledger');
+const { takeAiUsage } = require('../../lib/ai/partial-usage');
 const { tierModel } = require('./shared/model-tier');
 const { runWithContext, getContext } = require('../../lib/log-context');
 
@@ -89,6 +90,7 @@ async function generateSessionTitle({ session, userMessage, assistantAnswer, pro
     logger?.info?.(`Session-Titel generiert: «${titel}» (session=${session.id}).`);
     return titel;
   } catch (e) {
+    _recordTitleCost(session, provider, takeAiUsage(e), `:abbruch:${Date.now()}`);
     logger?.warn?.(`Session-Titel-Generierung fehlgeschlagen: ${e.message}`);
     return null;
   }
@@ -125,10 +127,12 @@ function _firstTurn(sessionId) {
 // laufenden Job mehr. Gebucht wird er als Chat-Verbrauch ohne Nachricht
 // (db/cost-ledger.js#recordChatLedgerEntry); `source_ref` je Session ist
 // idempotent, der Titel entsteht ohnehin einmal pro Session. Wirft nie.
-function _recordTitleCost(session, provider, res) {
+// `refSuffix`: ein gescheiterter Versuch bucht unter eigenem Schlüssel, sonst
+// verdrängte er den späteren erfolgreichen.
+function _recordTitleCost(session, provider, res, refSuffix = '') {
   if (!res) return;
   recordChatLedgerEntry({
-    jobId: `title:${session.id}`,
+    jobId: `title:${session.id}${refSuffix}`,
     userEmail: session.user_email || null,
     kind: session.kind || null,
     bookId: session.book_id || null,

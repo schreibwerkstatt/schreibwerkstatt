@@ -52,7 +52,7 @@ const { makeAgenticChatJob, buildAgenticHistory, recordFinalAnswer, finalAnswerT
 const { classicRefusalAnswer } = require('./chat/shared');
 const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError, getPrompts, jobAbortSignal,
-  bindJobTier, splitCurrentTurn, settleAiUsage, aiTruncatedError, chatStreamProgress,
+  bindJobTier, splitCurrentTurn, settleAiUsage, settleFailedUsage, aiTruncatedError, chatStreamProgress,
 } = require('./shared');
 const { recordChatLedgerEntry } = require('../../db/cost-ledger');
 const { generateSessionTitle } = require('./chat-title');
@@ -278,6 +278,7 @@ function makeProposalChatJob(cfg) {
         ...(sessionTitle ? { sessionTitle } : {}),
       }, tps, `${label} klassisch session=${sessionId}, ${proposals.length} Vorschläge, ${rejected} verworfen`);
     } catch (e) {
+      spent ||= settleFailedUsage(jobId, e);
       if (spent && session) {
         recordChatLedgerEntry({
           jobId, userEmail, kind, bookId: session.book_id, ...spent,

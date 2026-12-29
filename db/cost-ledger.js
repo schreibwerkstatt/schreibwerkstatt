@@ -16,6 +16,8 @@
 //   - recordChatLedgerEntry(…)          ← Chat-Verbrauch OHNE Assistant-Nachricht:
 //                                         Chat-Läufe, die nach bezahlten Runden
 //                                         scheitern/abbrechen (`chatjob:<jobId>`),
+//                                         die Einstufung einer Recherche-Frage
+//                                         (`chatjob:triage:<jobId>`)
 //                                         und der Session-Titel-Call
 //                                         (routes/jobs/chat-title.js,
 //                                         `chatjob:title:<sessionId>`). Schliesst

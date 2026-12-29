@@ -54,12 +54,14 @@ function _authMethodLockoutCode(nextMethod, actor) {
 }
 
 // Zuordnung Job → Modellstufe fürs Admin-UI: Katalog je Provider (lib/ai/job-tiers.js)
-// mit dem Label-Key der Job-Statistik (JOB_TYPE_LABELS) bzw. einem eigenen für die zwei
-// Einzel-Calls und den Kontinuitäts-Job, die dort nicht als Typ erscheinen.
+// mit dem Label-Key der Job-Statistik (JOB_TYPE_LABELS) bzw. einem eigenen für die
+// PER_CALL_TYPES und den Kontinuitäts-Job, die dort nicht als Typ erscheinen.
 const JOB_TIER_EXTRA_LABELS = {
   'komplett-extract': 'admin.settings.jobTier.job.komplettExtract',
   'kontinuitaet':     'admin.settings.jobTier.job.kontinuitaet',
   'chat-title':       'admin.settings.jobTier.job.chatTitle',
+  'research-triage':  'admin.settings.jobTier.job.researchTriage',
+  'research-lookup':  'admin.settings.jobTier.job.researchLookup',
   'chat':             'admin.settings.jobTier.job.pageChat',
 };
 function _jobTierCatalog(catalog) {

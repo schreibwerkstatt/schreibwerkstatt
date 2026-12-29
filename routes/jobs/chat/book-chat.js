@@ -12,7 +12,7 @@ const {
   getPrompts, getBookPrompts,
   htmlToText, jobAbortSignal,
   getFiguren, getLatestReview,
-  bindJobTier, readSections, splitCurrentTurn, settleAiUsage, aiTruncatedError, chatStreamProgress,
+  bindJobTier, readSections, splitCurrentTurn, settleAiUsage, settleFailedUsage, aiTruncatedError, chatStreamProgress,
 } = require('../shared');
 const { swissSpellingForBook, swissChatOutput } = require('../../../lib/swiss-spelling-book');
 const contentStore = require('../../../lib/content-store');
@@ -485,6 +485,7 @@ async function runBookChatJob(jobId, sessionId, userMsgId, message, userEmail) {
       ...(sessionTitle ? { sessionTitle } : {}),
     }, bookChatTps, `«${session.book_name || '-'}» session=${sessionId}, ${selectedPages.length}/${totalPages} Seiten`);
   } catch (e) {
+    spent ||= settleFailedUsage(jobId, e);
     if (spent && session) {
       recordChatLedgerEntry({
         jobId, userEmail, kind: 'book', bookId: session.book_id, ...spent,

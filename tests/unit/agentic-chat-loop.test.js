@@ -347,6 +347,18 @@ test('Synthese-Turn: Provider-Fehler endet als Job-Fehler (i18n) und bucht die R
   assert.deepEqual({ ...row }, { source: 'chat', type: 'book', tokens_in: 700, tokens_out: 30 });
 });
 
+test('Abgebrochene Runde: ihr Verbrauch zählt zu den bezahlten Runden im Ledger', async () => {
+  let n = 0;
+  ai.callAIWithTools = async () => {
+    n++;
+    if (n === 1) return res({ stopReason: 'tool_use', tokensIn: 700, tokensOut: 30, toolUses: [tu('lookup')] });
+    throw Object.assign(new Error('job.error.aiTimeout'), { code: 'AI_TIMEOUT', aiUsage: { tokensIn: 900, tokensOut: 40, cacheReadIn: 800, model: 'claude-sonnet-4-6' } });
+  };
+  const { jobId } = await runFailing(makeJob({ prep: { maxToolIter: 1 } }), newSession());
+  const row = db.prepare(`SELECT tokens_in, tokens_out, cache_read_in FROM ai_cost_ledger WHERE source_ref = ?`).get(`chatjob:${jobId}`);
+  assert.deepEqual({ ...row }, { tokens_in: 1600, tokens_out: 70, cache_read_in: 800 });
+});
+
 test('Synthese-Turn: Überlast mit eigenem i18n-Key (overloadError) bleibt agentSynthesisOverloaded', async () => {
   const { overloadError } = require('../../lib/ai/shared');
   let n = 0;
@@ -1459,4 +1471,59 @@ test('final_answer: Markup mitten im Satz ist Inhalt und bleibt stehen', async (
   const text = 'Das Tag </invoke> schliesst den Aufruf.';
   mockCalls([finalWith(text)]);
   assert.equal((await runJob(makeJob({ prep: leakPrep }), newSession())).content, text);
+});
+
+// ── Prosa-Abschluss mit serverseitiger Suche (./server-prose.js) ──────────────
+const _searchBlocks = (...urls) => [
+  { type: 'server_tool_use', id: 's1', name: 'web_search', input: { query: 'q' } },
+  { type: 'web_search_tool_result', tool_use_id: 's1', content: urls.map(url => ({ type: 'web_search_result', url, title: url })) },
+];
+const _seg = (text, ...urls) => ({ text, urls });
+
+test('Prosa nach Server-Suchen: Zwischenstände stehen im Verlauf statt in der Antwort, Belege als Marker', async () => {
+  mockCalls([res({
+    text: 'Ich suche das Baujahr.Ich suche gezielter.Das Haus ist 1993 fertig.\n\nMehr.',
+    rawContentBlocks: _searchBlocks('https://a.ch', 'https://b.ch', 'https://a.ch'),
+    textParts: [[_seg('Ich suche das Baujahr.')], [_seg('Ich suche gezielter.')],
+      [_seg('Das Haus ist '), _seg('1993 fertig.\n\n', 'https://b.ch', 'https://a.ch', 'https://fremd.ch'), _seg('Mehr.')]],
+  })]);
+  const job = makeJob();
+  const { content, ci } = await runJob(job, newSession());
+  assert.equal(content, 'Das Haus ist <cite index="2,1">1993 fertig.</cite>\n\nMehr.');
+  // Das Frontend muss den Marker erkennen (sonst steht er als Text in der Antwort).
+  const { citedSources } = await import('../../public/js/chat/research-chat-render.js');
+  assert.deepEqual(citedSources(content, [{ url: 'https://a.ch' }, { url: 'https://b.ch' }]).map(q => q.url), ['https://a.ch', 'https://b.ch']);
+  assert.equal(ci.stop, 'prose');
+  assert.deepEqual(job.ctx().citedUrls, ['https://b.ch', 'https://a.ch']);
+  assert.equal(ci.tool_rounds[0].note, 'Ich suche das Baujahr. Ich suche gezielter.');
+});
+
+test('Prosa nach Server-Suchen: ein längerer Textteil vor der letzten Suche ist Antwort und bleibt', async () => {
+  const lang = 'Der Bau stammt aus dem Jahr 1993. '.repeat(12).trim();
+  mockCalls([res({
+    text: 'x', rawContentBlocks: _searchBlocks('https://a.ch'),
+    textParts: [[_seg('Ich suche.')], [_seg(lang)], [_seg('Nachtrag.')]],
+  })]);
+  const { content } = await runJob(makeJob(), newSession());
+  assert.equal(content, `${lang}\n\nNachtrag.`);
+});
+
+test('Server-Suche ohne Text danach: der Zwischenstand ist keine Antwort → Synthese', async () => {
+  const calls = mockCalls([
+    res({ text: 'Ich suche.', rawContentBlocks: _searchBlocks('https://a.ch'), textParts: [[_seg('Ich suche.')], []] }),
+    res({ stopReason: 'tool_use', toolUses: [tu('final_answer', { antwort: 'Fertig.' })] }),
+  ]);
+  const { content } = await runJob(makeJob(), newSession());
+  assert.equal(calls.length, 2);
+  assert.match(JSON.stringify(calls[1]), /web_search_tool_result.*https:\/\/a\.ch/, 'die Synthese sieht die bezahlten Treffer');
+  assert.equal(content, 'Fertig.');
+});
+
+test('Abgebrochene Runde mit Server-Suche: bezahlt, aber keine Verlaufszeile ohne Suchbegriff', () => {
+  const { makeRunLog } = require('../../routes/jobs/agentic-chat/run-log');
+  const log = makeRunLog({ jobId: 'x', updateJob: () => {} });
+  const state = { rounds: 0, webSearches: 0, webQueries: [], webResults: [], unrunSearches: [] };
+  log.serverWeb({ aborted: true, rawContentBlocks: [{ type: 'server_tool_use', id: 's1', name: 'web_search', input: {} }] }, state);
+  assert.equal(state.webSearches, 1);
+  assert.deepEqual([log.toolLog.length, state.webQueries.length], [0, 0]);
 });

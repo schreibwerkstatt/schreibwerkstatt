@@ -15,6 +15,7 @@
 //   effortSettingKey?,                     // App-Setting mit dem Claude-Effort dieses Chats (helpers.js#applyChatEffort)
 //   validate({ userEmail }),               // optional, läuft im try → wirft via i18nError (z.B. Claude-only-Guard)
 //   loadSession(sessionId, userEmail),     // Session-Row (inkl. book_name) oder null
+//   route(args) (opt-in),                  // vor prepare: darf eine andere Modellstufe binden; Ergebnis geht als `route` an prepare
 //   prepare(args) → { systemPrompt, tools, maxToolIter, tokenBudget, toolResultCap?, forceFinalInstruction, ctx,
 //                     stopBeforeRound?, inputTokenCap?, inputCapInstruction? }
 //     args enthält u.a. `provider` (der eben aufgelöste), `message` (die aktuelle Userfrage, davor
@@ -67,7 +68,7 @@
 //   executeTool(name, input, ctx),
 //   consumeFinalAnswer({ finalUse, ctx, toolLog, iterNum, logger }) → finalText (JSON-String),
 //   parseFinal(finalText, logger, ctx) → antwort-String,
-//   buildContextInfo({ toolLog, iter, rounds, webSearches, webResults, webQueries, ctx, stopReason, costUsd, antwort, logger }) → object (oder Promise),
+//   buildContextInfo({ toolLog, iter, rounds, webSearches, webResults, webQueries, citedUrls, ctx, stopReason, costUsd, antwort, logger }) → object (oder Promise),
 //     rounds: Provider-Calls dieser Antwort (Werkzeug-Runden + Synthese) — die Zahl für `iterations`.
 //     webSearches/webResults/webQueries: Server-Tool-Suchen + webStats zusammen.
 //     stopReason: 'final_answer' | 'prose' | 'max_iter' | 'input_cap' | 'context_budget'
@@ -79,6 +80,7 @@
 //       würde, wird nicht mehr ausgeführt; Antwort aus der erzwungenen Synthese.
 //       refusal: ein Sicherheits-Klassifikator lehnte ab — gespeichert wird der
 //       Hinweis REFUSAL_MARKER, Teil-Output und Werkzeuge der Runde verfallen.)
+//     citedUrls:  URLs der API-Belege eines Prosa-Abschlusses, in Zitierfolge (sonst [])
 //     costUsd:    Kosten dieser Antwort (lib/pricing, 0 für Nicht-Claude)
 //   buildCompletePayload?({ base, ctx }) → object (default: base),
 //   buildSummary({ session, sessionId, toolLog, iter, rounds, webSearches, ctx }) → string,
@@ -105,12 +107,14 @@ const {
   jobAbortSignal, bindJobTier, splitCurrentTurn, getPrompts, aiTruncatedError,
 } = require('../shared');
 const { recordChatLedgerEntry } = require('../../../db/cost-ledger');
+const { bookOnFailure } = require('../../../lib/ai/partial-usage');
 const { insertAssistantMessage } = require('../../../db/chat-sessions');
 const { generateSessionTitle } = require('../chat-title');
 const {
   buildAgenticHistory, REFUSAL_MARKER, EMPTY_ANSWER_MARKER, _ensureNonEmptyFinal,
 } = require('./history');
 const { makeFinalizer } = require('./leaked-calls');
+const { splitServerProse } = require('./server-prose');
 const { stripHistoryNote } = require('../../../lib/chat-history-note');
 const { swissSpellingForBook, swissChatOutput } = require('../../../lib/swiss-spelling-book');
 const {
@@ -129,7 +133,7 @@ function makeAgenticChatJob(config) {
     const provider = config.resolveProvider(userEmail, logger);
     bindJobTier(config.jobType, provider, logger);
     const effort = applyChatEffort(provider, config.effortSettingKey);
-    const aiCfg = getContextConfigFor(provider);
+    let aiCfg = getContextConfigFor(provider);
     const state = {
       totalTokIn: 0, totalTokOut: 0,
       totalCacheRead: 0, totalCacheCreation: 0, totalCacheCreation1h: 0,
@@ -156,7 +160,10 @@ function makeAgenticChatJob(config) {
       const { buildPendingTurn } = await getPrompts(userEmail);
       const { history: historyWithoutLast, turn, text: turnText } = splitCurrentTurn(buildAgenticHistory(session.id), message,
         { sessionId: session.id, formatTurn: buildPendingTurn });
-      const prep = await config.prepare({ session, userEmail, provider, aiCfg, logger, jobSignal, message: turnText, userMsgId, history: historyWithoutLast });
+      // Optional: Stufe und Deckel je Frage (Recherche-Chat, research-chat-triage.js); null = unverändert.
+      const route = config.route ? await config.route({ jobId, session, userEmail, provider, message: turnText, history: historyWithoutLast, logger, signal: jobSignal }) : null;
+      if (route) aiCfg = getContextConfigFor(provider);
+      const prep = await config.prepare({ route, session, userEmail, provider, aiCfg, logger, jobSignal, message: turnText, userMsgId, history: historyWithoutLast });
       const { systemPrompt, tools, maxToolIter, tokenBudget, forceFinalInstruction, ctx } = prep;
       const toolResultCap = prep.toolResultCap ?? Infinity;
       const toolResultCaps = prep.toolResultCaps || {};
@@ -233,7 +240,7 @@ function makeAgenticChatJob(config) {
         // tool_choice (gleiche Werkzeugliste → gleicher Präfix); Claude ignoriert es,
         // dort steuert allein die Anweisung (siehe Synthese-Turn unten).
         const forceTool = synthesis && callTools.some(t => t?.name === 'final_answer') ? 'final_answer' : null;
-        const result = await ai.callAIWithTools(msgs, systemPrompt, callTools, onProgress, undefined, jobSignal, config.callProvider, forceTool ? { forceTool } : undefined);
+        const result = await bookOnFailure(() => ai.callAIWithTools(msgs, systemPrompt, callTools, onProgress, undefined, jobSignal, config.callProvider, forceTool ? { forceTool } : undefined), accumulate);
         fallbackAllowed = false;
         state.rounds++;
         accumulate(result);
@@ -259,6 +266,13 @@ function makeAgenticChatJob(config) {
       let finalText = null;
       let stopReason = null;
       let iter = 0;
+      // Prosa-Abschluss: Text ohne Zwischenstände, Belege der API als Marker (./server-prose.js).
+      let citedUrls = [];
+      const prose = (result) => {
+        const p = splitServerProse(result, state.webResults);
+        citedUrls = p.citedUrls;
+        return p;
+      };
 
       // Ablehnung (stop_reason `refusal`): Hinweis speichern, Teil-Output verwerfen.
       const refusalFinal = (result) => {
@@ -363,11 +377,15 @@ function makeAgenticChatJob(config) {
         // Auch stop_reason `tool_use` ohne einen einzigen Block endet hier: ein leeres
         // tool_result-Array wäre in der Folgerunde eine leere User-Nachricht (400).
         if (!toolUses.length) {
-          const emptyTurn = result.stopReason === 'tool_use';
-          if (emptyTurn) {
+          const { text, unfinished } = prose(result);
+          const emptyTurn = result.stopReason === 'tool_use' || unfinished;
+          if (unfinished) {
+            logger.warn('Nach der letzten Server-Suche kam kein Text – nur Zwischenstände, erzwinge Synthese.');
+            messages.push({ role: 'assistant', content: result.rawContentBlocks }); // die Synthese braucht die Treffer
+          } else if (emptyTurn) {
             logger.warn(`stop_reason=tool_use ohne Werkzeug-Aufruf (Blöcke: ${(result.rawContentBlocks || []).map(b => b?.type).join(',') || '-'}) – kein Werkzeug-Turn.`);
           }
-          ({ finalText, stopReason } = await proseFinal(result.text, iter + 1));
+          ({ finalText, stopReason } = await proseFinal(text, iter + 1));
           if (finalText == null && emptyTurn) stopReason = 'empty_tool_turn';
           else if (finalText == null && stopReason === 'prose') finalText = '';
           break;
@@ -377,8 +395,9 @@ function makeAgenticChatJob(config) {
         // Ergebnisse kämen obendrauf), sondern aus dem bisher Gesammelten synthetisieren.
         // Der Text vor dem Werkzeug-Aufruf ist Erzählung («ich schaue nach …»), keine
         // Antwort — er wird nicht gespeichert.
-        if (result.tokensIn > tokenBudget) {
-          logger.warn(`Context-Budget überschritten (${result.tokensIn}/${tokenBudget} Input-Tokens) – erzwinge Synthese.`);
+        const promptTokens = result.promptTokensIn ?? result.tokensIn;
+        if (promptTokens > tokenBudget) {
+          logger.warn(`Context-Budget überschritten (${promptTokens}/${tokenBudget} Input-Tokens) – erzwinge Synthese.`);
           runLog.skipAll(toolUses, iter + 1, 'chat.toolError.contextBudget');
           stopReason = 'context_budget';
           break;
@@ -487,7 +506,7 @@ function makeAgenticChatJob(config) {
             await runTools(others.filter(tu => collectTools.has(tu.name)), state.rounds);
           } else if (!others.length && result.stopReason !== 'pause_turn') {
             // Modell antwortete in Prosa statt via final_answer — Prosa IST die Antwort.
-            ({ finalText } = await proseFinal(result.text, state.rounds, { last: true }));
+            ({ finalText } = await proseFinal(prose(result).text, state.rounds, { last: true }));
           }
           if (finalText == null) finalText = JSON.stringify({ antwort: '__i18n:chat.errors.maxIterReached__' });
         }
@@ -522,7 +541,7 @@ function makeAgenticChatJob(config) {
       // Darf async sein (Buch-Chat: Volltext-Prüfung nur nach einem Deckel-Abbruch).
       const contextInfo = await config.buildContextInfo({
         toolLog, iter, rounds: state.rounds, webSearches: web.searches, webResults: web.results,
-        webQueries: web.queries, ctx, stopReason, costUsd: answerUsd, antwort, logger,
+        webQueries: web.queries, citedUrls, ctx, stopReason, costUsd: answerUsd, antwort, logger,
       });
       // Runden-Protokoll für alle agentischen Chats gleich (Werkzeug-Verlauf im UI).
       if (rounds.length) contextInfo.tool_rounds = rounds;

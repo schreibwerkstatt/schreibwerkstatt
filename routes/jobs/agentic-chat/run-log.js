@@ -15,6 +15,7 @@
 const { db } = require('../../../db/schema');
 const { capLogInput } = require('./run-tools');
 const { _openServerToolIds } = require('./helpers');
+const { splitServerProse } = require('./server-prose');
 const { roundNote, liveTools, serverSearchEntry, applyServerSearchResult, LIVE_MAX_ROUNDS } = require('./tool-view');
 
 const FAILED_ERROR_MAX = 300;
@@ -38,11 +39,13 @@ function makeRunLog({ jobId, updateJob }) {
     /**
      * Eine Runde protokollieren: was das Modell vorhatte (Text neben den Werkzeug-
      * Aufrufen), Tokens samt Cache-Anteil (nur Claude meldet ihn), Dauer. Text einer
-     * Antwort-Runde ist die Antwort, keine Notiz. Liefert die Notiz (oder null).
+     * Antwort-Runde ist die Antwort, keine Notiz — ausser den Zwischenständen vor
+     * serverseitigen Suchen (./server-prose.js). Liefert die Notiz (oder null).
      */
     round(result, { iter, durationMs, synthesis = false }) {
       const narrates = !synthesis && (result.stopReason === 'tool_use' || result.stopReason === 'pause_turn');
-      const note = roundNote(narrates ? result.text : '');
+      const { narration, text } = splitServerProse(result);
+      const note = roundNote(narrates ? [narration, text].filter(Boolean).join(' ') : narration);
       rounds.push({
         iter, tokIn: result.tokensIn || 0, tokOut: result.tokensOut || 0,
         ...(result.cacheReadIn > 0 ? { cacheReadIn: result.cacheReadIn } : {}),
@@ -71,6 +74,8 @@ function makeRunLog({ jobId, updateJob }) {
       state.unrunSearches = [];
       for (const b of blocks) {
         if (b.type === 'server_tool_use' && b.name === 'web_search') {
+          // Abgebrochener Call (lib/ai/partial-usage.js): bezahlt, aber ohne Suchbegriff und Treffer.
+          if (result.aborted) { state.webSearches++; continue; }
           const query = String(b.input?.query || '');
           const entry = serverSearchEntry(query, state.rounds);
           toolLog.push(entry);

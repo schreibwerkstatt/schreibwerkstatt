@@ -348,5 +348,5 @@ function serverToolDigest(blocks) {
 }
 
 module.exports = {
-  makeToolViewer, roundNote, liveTools, serverSearchEntry, applyServerSearchResult, serverToolDigest, LIVE_MAX_ROUNDS,
+  makeToolViewer, roundNote, liveTools, serverSearchEntry, applyServerSearchResult, serverToolDigest, LIVE_MAX_ROUNDS, ROUND_NOTE_MAX,
 };

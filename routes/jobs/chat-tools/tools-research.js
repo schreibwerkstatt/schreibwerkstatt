@@ -213,12 +213,14 @@ async function tool_search_research_passages(input, ctx) {
 // ── list_book_entities ───────────────────────────────────────────────────────
 const ENTITY_ARTEN = ['figur', 'ort', 'szene', 'beat', 'strang'];
 
-/** Kompakte Einträge einer Welt-Kategorie (auch für den Prompt des Recherche-Chats). */
-function entityList(art, ctx) {
+/** Kompakte Einträge einer Welt-Kategorie (auch für den Prompt des Recherche-Chats).
+ *  `withNames`: dazu Kurzname und weitere Rufnamen einer Figur (research-chat-world.js). */
+function entityList(art, ctx, { withNames = false } = {}) {
   return listBookEntityRows(art, ctx.bookId, ctx.userEmail).map(r => {
     const meta = [_snip(r.typ, 40), _snip(r.rolle || r.land, 40), _snip(r.beschreibung || r.kommentar, 140)]
       .filter(Boolean).join('; ');
-    return { id: r.id, name: r.label, ...(meta ? { kontext: meta } : {}) };
+    const names = withNames ? { kurzname: r.kurzname, weitere_namen: r.weitere_namen } : {};
+    return { id: r.id, name: r.label, ...(meta ? { kontext: meta } : {}), ...names };
   });
 }
 
