@@ -26,7 +26,7 @@ test('Vorschläge finden, gemeinsamer Filter, Graph-Umschalter', async ({ page }
   const { before, figId } = await page.evaluate(async ({ bookId, mit, ohne }) => {
     const before = (await (await fetch(`/figures/${bookId}`)).json())?.figuren || [];
     const mk = (s, name, typ) => ({ id: `fig_vs_${s}_${Date.now()}`, name, typ, geburtstag: '1980', beziehungen: [], kapitel: [], eigenschaften: [] });
-    const a = mk('a', mit, 'hauptfigur'), b = mk('b', ohne, 'nebenfigur');
+    const a = mk('a', mit, 'hauptfigur'), b = { ...mk('b', ohne, 'nebenfigur'), praesenz: 'randfigur' };
     const r = await fetch(`/figures/${bookId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ figuren: [...before, a, b] }) });
     if (!r.ok) throw new Error(`PUT /figures ${r.status}`);
     return { before, figId: a.id };
@@ -51,6 +51,17 @@ test('Vorschläge finden, gemeinsamer Filter, Graph-Umschalter', async ({ page }
   if (process.env.FIGUREN_SHOT) await card.screenshot({ path: `${process.env.FIGUREN_SHOT}/liste.png` });
   await card.locator('.filter-chip', { hasText: 'Mit Vorschlägen' }).click();
   await expect(rows.filter({ hasText: OHNE })).toHaveCount(1);
+
+  // «Randfiguren ausblenden» nimmt die Zeile weg, die Suche findet sie trotzdem.
+  const rand = card.locator('.filter-chip', { hasText: 'Randfiguren ausblenden' });
+  await rand.click();
+  await expect(rand).toHaveAttribute('aria-pressed', 'true');
+  await expect(rows.filter({ hasText: OHNE })).toHaveCount(0);
+  if (process.env.FIGUREN_SHOT) await card.screenshot({ path: `${process.env.FIGUREN_SHOT}/rand.png` });
+  await page.evaluate(n => { window.Alpine.store('catalogUi').figurenFilters.suche = n; }, OHNE);
+  await expect(rows.filter({ hasText: OHNE })).toHaveCount(1);
+  await page.evaluate(() => { window.Alpine.store('catalogUi').figurenFilters.suche = ''; });
+  await rand.click();
 
   // Typ in der Liste gesetzt ⇒ gilt auch in der Alterstabelle.
   await page.evaluate(() => { window.Alpine.store('catalogUi').figurenFilters.typ = 'nebenfigur'; });

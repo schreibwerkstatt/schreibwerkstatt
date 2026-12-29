@@ -92,3 +92,29 @@ test('Revisionsliste: fremder Save (Mac-Client) zieht die Liste nach', async ({ 
     await page.evaluate(async (id) => { await fetch('/content/pages/' + id, { method: 'DELETE' }); }, pageId);
   }
 });
+
+test('Revisionsliste: nach dem Aufwachen steht der verpasste Save des Mac-Clients da', async ({ page }) => {
+  const pageId = await openFreshPage(page);
+  try {
+    // Laptop zu: weder Stream noch Poll noch Drift-Probe erreichen den Tab.
+    await page.evaluate(async () => {
+      const m = await import('/js/event-stream.js');
+      m.setEventStreamBook(null);
+      const c = window.Alpine.store('collab');
+      clearInterval(c._collabPollTimer);
+      clearInterval(c._bookDevicePingTimer);
+    });
+    const before = await revisionCount(page);
+    const save = await page.request.put(`/content/pages/${pageId}`, {
+      data: { html: '<p>Geschrieben, während der Laptop zu war.</p>', source: 'macapp', device_id: OTHER_DEVICE },
+    });
+    expect(save.ok()).toBeTruthy();
+    expect(await revisionCount(page)).toBe(before);
+
+    // Laptop auf.
+    await page.evaluate(() => window.__app._refreshAfterWake());
+    await expect.poll(() => revisionSources(page), { timeout: 15000 }).toContain('macapp');
+  } finally {
+    await page.evaluate(async (id) => { await fetch('/content/pages/' + id, { method: 'DELETE' }); }, pageId);
+  }
+});

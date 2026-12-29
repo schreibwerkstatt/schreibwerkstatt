@@ -356,7 +356,8 @@ Schulweg-, Berufs- und Hobby-Vorschläge werden im Steckbrief übernommen. Damit
 dort nicht untergehen ([figuren-vorschlaege.js](../public/js/book/figuren-vorschlaege.js)):
 Plakette mit Anzahl an der Figurenzeile, Filter-Chip «Mit Vorschlägen» in der Liste
 (`figurenFilters.vorschlaege`, wirksam nur, solange es welche gibt) und im Kopf des
-Lebenslaufs der Knopf «Vorschläge prüfen», der in die gefilterte Liste springt.
+Lebenslaufs der Knopf «Vorschläge prüfen», der in die gefilterte Liste springt (er löst
+dabei auch «Randfiguren ausblenden», [figuren-randfiguren.js](../public/js/book/figuren-randfiguren.js)).
 
 ## Verhältnis zum Alters-Reiter
 

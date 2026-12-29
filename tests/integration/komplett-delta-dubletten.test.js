@@ -176,6 +176,79 @@ test('kein neuer Name: ohne Urteil, nicht im Text, vom Autor gepflegt', async ()
   assert.deepEqual(names('figures'), ['Barkeeper der Bar', 'Wirt']);
 });
 
+// ── Eltern: derselbe Mensch einmal mit Namen, einmal nach Rolle ──
+// Prod 29.12.2026, Buch 1000015: «Adam» (Kapitel 6) und «Lillis Vater» (Kapitel 11) teilen kein Wort.
+function seedVater({ name = 'Adam', geschlecht = 'männlich' } = {}) {
+  const fig = db().prepare('INSERT INTO figures (id, book_id, fig_id, name, ki_name, geschlecht, user_email, updated_at) VALUES (?,?,?,?,?,?,?,?)');
+  fig.run(9403, B, 'fig_3', 'Anna', 'Anna', 'weiblich', U, T);
+  fig.run(9404, B, 'fig_4', name, name, geschlecht, U, T);
+  fig.run(9405, B, 'fig_5', 'Bruno', 'Bruno', 'männlich', U, T);
+  db().prepare("INSERT INTO figure_relations (book_id, from_fig_id, to_fig_id, typ, user_email) VALUES (?, 9403, 9404, 'elternteil', ?)").run(B, U);
+}
+const elternteil = (name, geschlecht, bez, id = 'fig_1') => ({
+  figuren: [{ id, name, typ: 'nebenfigur', geschlecht, beschreibung: 'Sitzt am Tisch.' }],
+  beziehungen: [{ abschnitt: 'A9402', machtverhaltnis: 0, naehe: 0, beschreibung: '', ...bez }],
+});
+const nachKind = { von: 'K9403', zu: 'fig_1', typ: 'elternteil' };
+
+test('Vater mit Namen und «Annas Vater»: ein Verdachtspaar, eine Figur, die Bezeichnung bleibt als Alias', async () => {
+  for (const bez of [nachKind, { von: 'fig_1', zu: 'K9403', typ: 'kind' }]) {
+    db().prepare('DELETE FROM figures WHERE book_id = ? AND id > 9402').run(B);
+    seedVater();
+    const { vorgelegt, stats } = await save(answer(elternteil('Annas Vater', 'männlich', bez)), (p) => p.b.name === 'Adam');
+    const paar = vorgelegt.find(p => p.art === 'figur' && p.b.name === 'Adam');
+    assert.ok(paar, 'das Paar wird vorgelegt');
+    for (const s of [paar.a, paar.b]) assert.match(s.beschreibung, /^Elternteil von Anna\./);
+    assert.equal(stats.figuren.neu, 0);
+    assert.ok(!names('figures').includes('Annas Vater'));
+    assert.deepEqual(all('SELECT alias FROM figure_aliases WHERE figure_id = 9404').map(r => r.alias), ['Annas Vater']);
+    assert.equal(all('SELECT 1 FROM figure_relations WHERE book_id = ?', B).length, 1, 'keine zweite Vater-Kante');
+  }
+});
+
+test('Eltern: Urteil «verschieden» lässt beide, Mutter neben Vater und Vater eines anderen sind kein Verdacht', async () => {
+  seedVater();
+  await save(answer(elternteil('Annas Vater', 'männlich', nachKind)), () => false);
+  assert.ok(names('figures').includes('Annas Vater'));
+  for (const raw of [elternteil('Berta', 'weiblich', nachKind), elternteil('Karl', 'männlich', { ...nachKind, von: 'K9405' })]) {
+    const { vorgelegt } = await save(answer(raw), () => true);
+    assert.deepEqual(vorgelegt.filter(p => p.art === 'figur').map(p => p.b.name), []);
+  }
+});
+
+const alias = (id) => all('SELECT alias FROM figure_aliases WHERE figure_id = ? ORDER BY alias', id).map(r => r.alias);
+
+test('Eltern: kennt der Katalog nur die Rolle, bekommt die Figur den Namen, die Rolle bleibt als Alias', async () => {
+  seedVater({ name: 'Annas Vater' });
+  const { stats } = await save(answer(elternteil('Adam', 'männlich', nachKind)), (p) => p.b.name === 'Annas Vater');
+  assert.equal(stats.figuren.neu, 0);
+  assert.equal(all('SELECT name FROM figures WHERE id = 9404')[0].name, 'Adam');
+  assert.deepEqual(alias(9404), ['Annas Vater']);
+});
+
+test('Eltern: eine vom Autor gepflegte Rollenfigur behält ihren Namen, der neue wird Alias', async () => {
+  seedVater({ name: 'Annas Vater' });
+  db().prepare('UPDATE figures SET manually_edited = 1 WHERE id = 9404').run();
+  await save(answer(elternteil('Adam', 'männlich', nachKind)), (p) => p.b.name === 'Annas Vater');
+  assert.equal(all('SELECT name FROM figures WHERE id = 9404')[0].name, 'Annas Vater');
+  assert.deepEqual(alias(9404), ['Adam']);
+});
+
+test('Eltern: ein Name, den schon eine andere Figur trägt, wird kein Alias', async () => {
+  seedVater();
+  db().prepare("UPDATE figures SET kurzname = 'Papa' WHERE id = 9405").run();
+  await save(answer(elternteil('Papa', 'männlich', nachKind)), (p) => p.b.name === 'Adam');
+  assert.ok(!names('figures').includes('Papa'));
+  assert.deepEqual(alias(9404), []);
+});
+
+test('Eltern: ein Ort, der die zusammengelegte Figur beim Namen nennt, bleibt mit ihr verknüpft', async () => {
+  seedVater();
+  await save(answer({ ...elternteil('Annas Vater', 'männlich', nachKind),
+    orte: [ort('ort_1', 'Werkstatt', { teil_von: '', figuren_namen: ['Annas Vater'] })] }), (p) => p.b.name === 'Adam');
+  assert.deepEqual(all('SELECT figure_id FROM location_figures lf JOIN locations l ON l.id = lf.location_id WHERE l.name = ?', 'Werkstatt').map(r => r.figure_id), [9404]);
+});
+
 // ── Szenen und Ereignisse ──
 const szene = (titel, o = {}) => ({ abschnitt: 'A9402', titel, wertung: 'mittel', kommentar: '', figuren: [], orte: [], nach: '', ...o });
 const ereignis = (text, figuren, o = {}) => ({ abschnitt: 'A9402', ereignis: text, typ: 'persoenlich', subtyp: 'sonstiges', datum: '', datum_label: '',

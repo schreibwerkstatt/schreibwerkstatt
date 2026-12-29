@@ -53,6 +53,7 @@
 
 const { ownBirthYear } = require('../samples/core-facts/words');
 const { escapeRegex } = require('../../../../lib/regex-escape.js');
+const { KIN_TOKENS, kinOf, tokenize, roleNames, roleNameSpans, roleNameOfPair } = require('./relation-check/kin-names');
 
 const HEDGE = /\b(wahrscheinlich|vermutlich|möglicherweise|vielleicht|unklar|eventuell|anscheinend|probably|possibly|perhaps|unclear|apparently)\b/i;
 
@@ -65,23 +66,6 @@ const MIN_PARENT_GAP = 14;
 // Wort in der Beschreibung — eine Freundschaft allein sagt nichts übers Alter.
 const MAX_PEER_GAP = 5;
 const PEER_MARK = /(schul|klasse|mitschüler|kindergarten|kindheit|jugendfreund|spielkamerad|clique|jahrgang|gleichaltrig|altersgenoss|classmate|school|childhood|same age)/i;
-
-// Verwandtschaftswort (ein Token, kleingeschrieben) → Rolle der genannten
-// Person gegenüber der anderen.
-const KIN_TOKENS = [
-  [/^(vater|vaters|väter|vätern|mutter|mütter|müttern|eltern|elternteil|papa|mama|father|fathers|mother|mothers|parent|parents)$/, 'elternteil'],
-  [/^(sohn|sohnes|sohns|söhne|söhnen|tochter|töchter|töchtern|son|sons|daughter|daughters)$/, 'kind'],
-  [/^(bruder|bruders|brüder|brüdern|schwester|schwestern|brother|brothers|sister|sisters)$/, 'geschwister'],
-  [/^(ehemann|ehemanns|ehefrau|gatte|gatten|gattin|husband|wife)$/, 'ehepartner'],
-  [/^(schwiegervater|schwiegervaters|schwiegermutter|schwiegereltern|father-in-law|mother-in-law|parents-in-law)$/, 'schwiegerelternteil'],
-  [/^(schwiegersohn|schwiegertochter|son-in-law|daughter-in-law)$/, 'schwiegerkind'],
-  [/^(schwager|schwagers|schwäger|schwägerin|brother-in-law|sister-in-law)$/, 'schwager'],
-  [/^(grossvater|großvater|grossmutter|großmutter|grosseltern|großeltern|opa|oma|grandfather|grandmother|grandparents?)$/, 'grosselternteil'],
-  [/^(enkel|enkels|enkelin|enkelkind|enkelkinder|grandson|granddaughter|grandchild|grandchildren)$/, 'enkel'],
-  [/^(onkel|tante|uncle|aunt)$/, 'onkel'],
-  [/^(neffe|neffen|nichte|nephew|niece)$/, 'neffe'],
-];
-const kinOf = (tok) => (KIN_TOKENS.find(([re]) => re.test(tok)) || [])[1] || null;
 
 // Geschlecht eines Verwandtschaftsworts (Token aus KIN_TOKENS), sonst null
 // («Eltern», «Enkel»). Weiblich zuerst: «schwägerin» beginnt wie «schwäger».
@@ -117,7 +101,6 @@ function thirdPersonKin(toks, i) {
   return false;
 }
 
-const tokenize = (s) => String(s || '').toLowerCase().split(/[^\p{L}\p{N}'-]+/u).filter(Boolean);
 const splitSentences = (s) => String(s || '').split(/(?<=[.!?;])\s+/).map(x => x.trim()).filter(Boolean);
 const pairKey = (a, b) => [a, b].sort().join('|');
 const wordRe = (name) => new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegex(name)}(?![\\p{L}\\p{N}])`, 'iu');
@@ -412,7 +395,10 @@ function checkRelations(ctx) {
     labs.get(lab).add(kinGender(tok));
   };
   const mentioned = (toks, exclude) => [...new Set(toks.map(t => forms.get(t)).filter(id => id && !exclude.includes(id)))];
-  const kinAt = (toks, i) => kinOf(toks[i]);
+  const roles = roleNames(figRows);
+  // Für Ereignis und Biografie: «der Vater» allein nennt nicht die Figur «Lillis
+  // Vater» — ein Verwandtschaftswort steht nur im ganzen Rollennamen für eine Figur.
+  const figAt = (toks, i, spans) => spans.get(i) || (kinOf(toks[i]) ? null : forms.get(toks[i]));
   // Strenger als `mentioned`: nur ganzer Name (ohne Klammerzusatz) oder Kurzname,
   // den keine zweite Figur trägt — ein Namensteil wie «Bifang» aus «Deutschlehrerin
   // am Bifang» ist meist ein Ort.
@@ -463,7 +449,10 @@ function checkRelations(ctx) {
     if (!s.desc || HEDGE.test(s.desc)) continue;
     const toks = tokenize(s.desc);
     if (mentioned(toks, [s.from, s.to]).length) continue;
-    const labs = new Set(toks.map((t, i) => (thirdPersonKin(toks, i) ? null : kinOf(t))).filter(Boolean));
+    const spans = roleNameSpans(toks, roles);
+    const [a, b] = [figById.get(s.from) || {}, figById.get(s.to) || {}];
+    const keineAussage = (i) => (spans.has(i) ? !roleNameOfPair(toks, i, spans, a, b) : thirdPersonKin(toks, i));
+    const labs = new Set(toks.map((t, i) => (keineAussage(i) ? null : kinOf(t))).filter(Boolean));
     if (!labs.size) continue;
     const L = new Set([...G.labels(s.from, s.to), ...G.labels(s.to, s.from)]);
     if (!L.size) continue;
@@ -527,11 +516,13 @@ function checkRelations(ctx) {
       const text = `${e.ereignis || ''} ${e.bedeutung || ''}`;
       if (HEDGE.test(text)) continue;
       const toks = tokenize(text);
+      const spans = roleNameSpans(toks, roles);
       const labs = new Map();
       toks.forEach((t, i) => {
-        if (kinAt(toks, i) && [toks[i - 1], toks[i - 2]].some(w => OTHER_MARK.has(w))) addKin(labs, t);
+        if (kinOf(t) && !spans.has(i) && [toks[i - 1], toks[i - 2]].some(w => OTHER_MARK.has(w))) addKin(labs, t);
       });
-      checkText(f.fig_id, mentioned(toks, [f.fig_id]), labs,
+      const named = [...new Set(toks.map((_, i) => figAt(toks, i, spans)).filter(id => id && id !== f.fig_id))];
+      checkText(f.fig_id, named, labs,
         e.id != null ? `event:${e.id}` : `event:${f.fig_id}:${e.ereignis}`, String(e.bedeutung || '').trim());
     }
     // Biografie: Satz für Satz, Verwandtschaftswort direkt bei einem Namen
@@ -540,12 +531,13 @@ function checkRelations(ctx) {
       for (const sent of splitSentences(f[field])) {
         if (HEDGE.test(sent)) continue;
         const toks = tokenize(sent);
+        const spans = roleNameSpans(toks, roles);
         const labs = new Map();
         const near = new Set();
         toks.forEach((t, i) => {
-          if (!kinOf(t)) return;
+          if (!kinOf(t) || spans.has(i)) return;
           for (let j = Math.max(0, i - 3); j <= Math.min(toks.length - 1, i + 2); j++) {
-            const id = forms.get(toks[j]);
+            const id = figAt(toks, j, spans);
             if (id && id !== f.fig_id) { near.add(id); addKin(labs, t); }
           }
         });

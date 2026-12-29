@@ -28,3 +28,45 @@ test('Beziehungsprüfung: Aussage über das Paar bleibt ein Widerspruch', () => 
   assert.ok(rules(checkRelations(ctx(rel('geschwister', 'Er ist sein Vater und verschweigt es.')))).includes('textContradiction'));
   assert.ok(rules(checkRelations(ctx(rel('ehepartner', 'Der Bruder, der sie beschützt.')))).includes('textContradiction'));
 });
+
+// Rollenfiguren tragen das Verwandtschaftswort im Namen («Lillis Mutter»). Dort sagt
+// es nichts über das Paar, und «der Vater» allein nennt nicht die Figur «Lillis Vater».
+const ROLLEN = [
+  { fig_id: 'l', pk: 1, name: 'Liliane', kurzname: 'Lilli', typ: 'hauptfigur', geschlecht: 'weiblich' },
+  { fig_id: 'm', pk: 2, name: 'Lillis Mutter', kurzname: 'Mama', typ: 'randfigur', geschlecht: 'weiblich' },
+  { fig_id: 'v', pk: 3, name: 'Lillis Vater', typ: 'nebenfigur', geschlecht: 'männlich' },
+];
+const EHE = { rel_id: 1, from_fig_id: 'm', to_fig_id: 'v', typ: 'ehepartner', beschreibung: '' };
+const KIND = { rel_id: 2, from_fig_id: 'l', to_fig_id: 'v', typ: 'elternteil', beschreibung: '' };
+const rollen = ({ ehe = '', bio = '', events = new Map() } = {}) => {
+  const figs = ROLLEN.map(f => (f.fig_id === 'm' ? { ...f, beschreibung: bio } : f));
+  return rules(checkRelations({ figRows: figs, figById: new Map(figs.map(f => [f.fig_id, f])),
+    figRelRows: [{ ...EHE, beschreibung: ehe }, KIND], eventsByFigPk: events, relTypes }));
+};
+
+test('Beziehungsprüfung: Verwandtschaftswort im Namen einer Rollenfigur ist keine Aussage', () => {
+  assert.deepEqual(rollen({ ehe: 'Lillis Mutter bedient ihren Mann am Tisch und entschärft seine Aussagen.' }), []);
+  assert.deepEqual(rollen({ ehe: 'Sie erträgt die Launen von Lillis Vater.' }), []);
+});
+
+test('Beziehungsprüfung: «der Vater» allein nennt nicht die Figur «Lillis Vater»', () => {
+  assert.deepEqual(rollen({ bio: 'Nach dem Ausbruch des Vaters versucht sie, dessen Haltung zu entschuldigen.' }), []);
+  const titel = 'Streit im Elternhaus und Lillis Wutausbruch gegen ihren Vater';
+  assert.deepEqual(rollen({ events: new Map([
+    [1, [{ id: 1, ereignis: titel, bedeutung: 'Erklärt Lotte zum Enkelkind ihrer Eltern.' }]],
+    [2, [{ id: 2, ereignis: titel, bedeutung: 'Versucht vergeblich zu vermitteln.' }]],
+  ]) }), []);
+});
+
+test('Beziehungsprüfung: echter Widerspruch zu einer Rollenfigur bleibt gemeldet', () => {
+  assert.ok(rollen({ ehe: 'Lillis Vater ist der Bruder von Lillis Mutter: der Bruder, der sie beschützt.' }).includes('textContradiction'));
+  assert.ok(rollen({ bio: 'Ihr Bruder, Lillis Vater, beschützt sie.' }).includes('textContradiction'));
+  assert.ok(rollen({ events: new Map([[2, [{ id: 3, ereignis: 'Versöhnung mit dem Bruder', bedeutung: 'Lillis Vater kehrt heim.' }]]]) }).includes('textContradiction'));
+});
+
+test('Beziehungsprüfung: der Rollenname zwischen Figur und Bezugsperson ist eine Aussage über das Paar', () => {
+  const pruefe = (typ, beschreibung) => rules(checkRelations({ figRows: ROLLEN, figById: new Map(ROLLEN.map(f => [f.fig_id, f])),
+    figRelRows: [{ rel_id: 1, from_fig_id: 'l', to_fig_id: 'v', typ, beschreibung }], eventsByFigPk: new Map(), relTypes }));
+  assert.ok(pruefe('geschwister', 'Er ist Lillis Vater und verschweigt es.').includes('textContradiction'));
+  assert.deepEqual(pruefe('elternteil', 'Er ist Lillis Vater und verschweigt es.'), []);
+});

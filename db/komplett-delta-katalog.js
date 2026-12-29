@@ -9,7 +9,7 @@ const { NOW_ISO_SQL } = require('./now');
 const { inClause } = require('../lib/validate');
 const { normLocName } = require('../lib/entity-match');
 const { insertAnalysedFigure } = require('./figures/save');
-const { listFigureAliasesByFigure, addFigureAliases } = require('./figures/aliases');
+const { listFigureAliasesByFigure, addFreeFigureAliases } = require('./figures/aliases');
 const { addFigurenBeziehungen } = require('./figures/events');
 const { relationKey, enrichBelegWithIds } = require('./figures/refs');
 const { loadSuppressedRelationKeys } = require('./figures/relation-edits');
@@ -50,7 +50,7 @@ function _benenne(bookId, email, id, wert, byName) {
   const name = besetzt ? `${wert} (${alt.name})` : wert;
   db.prepare(`UPDATE figures SET name = ?, ki_name = ?, kurzname = ?, updated_at = ${NOW_ISO_SQL} WHERE id = ?`)
     .run(name, name, besetzt ? alt.kurzname : wert, id);
-  addFigureAliases(id, bookId, [alt.name]);
+  addFreeFigureAliases(id, bookId, email, [alt.name]);
   if (!besetzt) byName.set(normText(wert), id);
   return true;
 }
@@ -64,18 +64,25 @@ function _figuren(bookId, email, ops, { idMaps, touched }) {
   const byName = _nameIndex(rows, r => [r.name, r.ki_name, ...(aliases.get(r.id) || [])], normText);
   const revive = db.prepare('UPDATE figures SET stale = 0 WHERE id = ? AND stale = 1');
   let sort = db.prepare('SELECT COALESCE(MAX(sort_order), -1) + 1 AS n FROM figures WHERE book_id = ? AND user_email = ?').get(bookId, email).n;
-  let neu = 0;
-  for (const { key, f, katalogId, gleich } of ops.neu.figuren) {
+  const nameVon = db.prepare('SELECT name FROM figures WHERE id = ?').pluck();
+  let neu = 0, geaendert = 0;
+  for (const { key, f, katalogId, gleich, alsAlias, stattRolle } of ops.neu.figuren) {
     let id = katalogId ?? map.get(gleich) ?? byName.get(normText(f.name)) ?? null;
     if (id == null) {
       id = insertAnalysedFigure(bookId, email, f, idMaps, sort++);
       byName.set(normText(f.name), id);
       touched.figuren.add(id);
       neu++;
-    } else revive.run(id);
+    } else {
+      revive.run(id);
+      // Der Katalog kennt bisher nur die Rolle, der Text nennt jetzt den Namen.
+      const benannt = stattRolle && normText(nameVon.get(id)) === normText(stattRolle) && _benenne(bookId, email, id, f.name, byName);
+      if (benannt) geaendert++;
+      if (benannt || (alsAlias && addFreeFigureAliases(id, bookId, email, [f.name]).length)) touched.figuren.add(id);
+      if (!byName.has(normText(f.name))) byName.set(normText(f.name), id);
+    }
     map.set(key, id);
   }
-  let geaendert = 0;
   for (const { id, feld, wert } of ops.geaendert.figuren) {
     if (feld === 'name') {
       if (_benenne(bookId, email, id, wert, byName)) { touched.figuren.add(id); geaendert++; }

@@ -9,6 +9,8 @@ const { normLocName } = require('../../../../lib/entity-match');
 const { normText } = require('../../../../db/write-helpers');
 const { createPacer } = require('../../../../lib/yield-loop');
 const { judgePairs } = require('../paar-urteil');
+const { genderKey } = require('../namen');
+const { kinOf, tokenize } = require('../../finetune-export/lib/relation-check/kin-names');
 
 const PAARE_PRO_CALL = 60;
 const MAX_CALLS = 5;
@@ -100,23 +102,48 @@ async function _ortPaare(ops, bestand, pace) {
   return paare;
 }
 
-async function _figurPaare(ops, bestand, pace) {
+/** Wessen Elternteil eine Figur ist: Verweis → Set der Kinder, aus Bestand und Antwort.
+ *  `typ` beschreibt die Rolle des Gegenübers (Prompt: neu.beziehungen). */
+function _kinderVon(ops, bestand, fig) {
+  const out = new Map();
+  for (const { von, zu, typ } of [...(bestand.elternKanten || []), ...(ops.neu.beziehungen || [])]) {
+    const t = normText(typ);
+    if (t !== 'elternteil' && t !== 'kind') continue;
+    const [kind, eltern] = (t === 'elternteil' ? [von, zu] : [zu, von]).map(fig.ref);
+    if (!out.has(eltern)) out.set(eltern, new Set());
+    out.get(eltern).add(kind);
+  }
+  return out;
+}
+
+/** Verdacht: ähnlicher Name, oder beide sind Vater (bzw. Mutter) derselben Person. Das
+ *  zweite, weil «Adam» und «Lillis Vater» kein Wort teilen. */
+async function _figurPaare(ops, bestand, fig, pace) {
+  const kinder = _kinderVon(ops, bestand, fig);
   const da = await _pacedMap(bestand.figuren, f => ({ ref: f.id, f, w: _words(f.name) }), pace);
   const bekannt = new Set(bestand.figuren.map(f => normText(f.name)));
-  const seite = (f) => ({ name: f.name, typ: f.typ, beruf: f.beruf, geburtstag: f.geburtstag, beschreibung: String(f.beschreibung || '').slice(0, 220) });
+  const seite = ({ ref, f }, eltern) => ({ name: f.name, typ: f.typ, beruf: f.beruf, geburtstag: f.geburtstag,
+    beschreibung: `${eltern ? `Elternteil von ${fig.namen([...kinder.get(ref)])}. ` : ''}${String(f.beschreibung || '').slice(0, 220)}` });
+  const gleicheElternrolle = (a, b) => {
+    const g = genderKey(a.f.geschlecht);
+    return g != null && g === genderKey(b.f.geschlecht) && [...(kinder.get(a.ref) || [])].some(k => kinder.get(b.ref)?.has(k));
+  };
   const paare = [];
   for (const { key, f, katalogId } of ops.neu.figuren) {
     await pace();
     if (katalogId != null || bekannt.has(normText(f.name))) continue;
     const neu = { ref: key, f, w: _words(f.name) };
-    const score = (c) => { const s = _anteil(neu.w, c.w); return s >= NAME_MIN ? s : 0; };
-    for (const { c, s } of _best(da, score, 2)) paare.push({ art: 'figur', key, ziel: c.ref, s, a: seite(f), b: seite(c.f) });
+    const score = (c) => { const s = gleicheElternrolle(neu, c) ? 1 : _anteil(neu.w, c.w); return s >= NAME_MIN ? s : 0; };
+    for (const { c, s } of _best(da, score, 2)) {
+      const eltern = gleicheElternrolle(neu, c);
+      paare.push({ art: 'figur', key, ziel: c.ref, s, ...(eltern ? { eltern } : {}), a: seite(neu, eltern), b: seite(c, eltern) });
+    }
     da.push(neu);
   }
   // Eine Rollenfigur («Barkeeper der Bar»), deren Namen der Text jetzt nennt.
   for (const g of ops.geaendert.figuren) {
     const f = g.feld === 'name' && bestand.figuren.find(x => x.id === g.id);
-    if (f) paare.push({ art: 'name', key: g.id, ziel: g.wert, s: Infinity, a: seite(f), b: { name: g.wert, beschreibung: g.grund } });
+    if (f) paare.push({ art: 'name', key: g.id, ziel: g.wert, s: Infinity, a: seite({ f }), b: { name: g.wert, beschreibung: g.grund } });
   }
   return paare;
 }
@@ -204,7 +231,7 @@ async function _ereignisPaare(ops, bestand, fig, pace) {
 async function dublettenPaare(ops, bestand) {
   const pace = createPacer();
   const fig = _figurenIndex(ops, bestand);
-  return [...await _figurPaare(ops, bestand, pace), ...await _ortPaare(ops, bestand, pace), ...await _faktPaare(ops, bestand, pace),
+  return [...await _figurPaare(ops, bestand, fig, pace), ...await _ortPaare(ops, bestand, pace), ...await _faktPaare(ops, bestand, pace),
     ...await _szenenPaare(ops, bestand, fig, pace), ...await _ereignisPaare(ops, bestand, fig, pace)]
     .sort((x, y) => y.s - x.s).map((p, i) => ({ ...p, nr: i + 1 }));
 }
@@ -259,6 +286,16 @@ function wendeUrteileAn(ops, treffer, { figIds, ortIds }) {
     }
   };
   verweis(ops.neu.figuren, von('figur'), figIds);
+  // Über die Elternrolle gefunden: die Namen haben nichts gemein, der zweite ginge sonst verloren.
+  // Ist das Gegenstück nur eine Rolle («Lillis Vater») und der neue ein Name, heisst die Figur neu so.
+  const ueberEltern = new Map(treffer.filter(t => t.art === 'figur' && t.eltern).map(t => [t.key, t]));
+  const istRolle = (name) => tokenize(name).some(kinOf);
+  for (const e of ops.neu.figuren) {
+    const t = ueberEltern.get(e.key);
+    if (!t) continue;
+    e.alsAlias = true;
+    if (istRolle(t.b.name) && !istRolle(e.f.name)) e.stattRolle = t.b.name;
+  }
   verweis(ops.neu.orte, von('ort'), ortIds);
   const fakten = ops.neu.fakten, faktZiele = von('fakt');
   for (const [i, f] of fakten.entries()) {

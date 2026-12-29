@@ -82,7 +82,7 @@ async function saveDeltaBlock({ bookId, userEmail, raw, block, changes, log, sig
     ...[...touched.orte].map(id => () => searchIndex.upsertLocation(id)),
     ...[...touched.songs].map(id => () => searchIndex.upsertSong(id)),
   ], (write) => write());
-  if (stats.figuren.neu || ops.geaendert.figuren.some(g => g.feld === 'name')) {
+  if (stats.figuren.neu || ops.geaendert.figuren.some(g => g.feld === 'name') || ops.neu.figuren.some(f => f.alsAlias)) {
     try { await refreshFigureMentions(bid, userEmail); }
     catch (e) { log.warn(`Figuren-Erwähnungen nach Delta-Block nicht aktualisiert: ${e.message}`); }
   }

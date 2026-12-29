@@ -44,6 +44,7 @@ import { figurenRelCheckState, figurenRelCheckMethods } from '../book/figuren-re
 import { figurenSchulwegMethods } from '../book/figuren-schulweg.js';
 import { figurenStationenMethods } from '../book/figuren-stationen.js';
 import { figurenVorschlaegeMethods } from '../book/figuren-vorschlaege.js';
+import { figurenRandMethods, ohneRandfiguren } from '../book/figuren-randfiguren.js';
 import { listWindowState, listWindowMethods } from '../list-window.js';
 import { actionMenuState, actionMenuMethods } from '../action-menu.js';
 import { tLive } from '../i18n.js';
@@ -504,12 +505,17 @@ export function registerFigurenCard() {
       // Die aufgeklappte Figur bleibt stehen, auch wenn ihr letzter Vorschlag
       // gerade erledigt wurde — sonst verschwände sie unter dem Klick.
       const mitVorschlag = this.figurenVorschlagFilterAktiv() ? this._figurenVorschlaege() : null;
-      const offen = mitVorschlag ? Alpine.store('catalogUi').selectedFigurId : null;
-      return this._memo('filtered', [figuren, orderMap, suche, typ, sort, locale, kapitelId, seiteId, mitVorschlag, offen],
-        () => computeFilteredFiguren(mitVorschlag ? figuren.filter(x => mitVorschlag.has(x.id) || x.id === offen) : figuren, id => orderMap?.get(id), {
+      const ohneRand = this._figurenOhneRand();
+      const offen = mitVorschlag || ohneRand ? Alpine.store('catalogUi').selectedFigurId : null;
+      return this._memo('filtered', [figuren, orderMap, suche, typ, sort, locale, kapitelId, seiteId, mitVorschlag, ohneRand, offen], () => {
+        let liste = figuren;
+        if (mitVorschlag) liste = liste.filter(x => mitVorschlag.has(x.id) || x.id === offen);
+        if (ohneRand) liste = ohneRandfiguren(liste, offen);
+        return computeFilteredFiguren(liste, id => orderMap?.get(id), {
           suche, typ, sort, kapitelId, seiteId,
           typLabel: (t) => (t ? root.t('figuren.type.' + t) : ''),
-        }));
+        });
+      });
     },
 
     // i18n aus einer Sub-Methode: `t` haengt am Root, die Karte greift ueber
@@ -576,6 +582,7 @@ export function registerFigurenCard() {
     ...figurenSchulwegMethods,
     ...figurenStationenMethods,
     ...figurenVorschlaegeMethods,
+    ...figurenRandMethods,
     ...listWindowMethods,
     ...actionMenuMethods,
   }));

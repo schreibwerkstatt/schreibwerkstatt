@@ -5,7 +5,7 @@
 const appSettings = require('../../../../lib/app-settings');
 const {
   listFigureDeathsWithChapterNames, listFigureScenesWithChapterNames,
-  listDatedLifeEventsWithChapterNames,
+  listDatedLifeEventsWithChapterNames, pageChapters,
 } = require('../../../../db/content-names');
 const { listWorldFacts } = require('../../../../db/world-facts');
 const { updateJob, settledAll, i18nErrText } = require('../../shared');
@@ -63,7 +63,7 @@ function _overlap(a, b) {
  *  A) Singuläre Lebensereignisse (geburt/tod) einer Figur mit ≥2 verschiedenen sicheren Jahren.
  *  B) Welt-Fakten gleicher Kategorie zum selben subjekt, die über dasselbe sprechen, aber
  *     verschieden lauten, in verschiedenen Kapiteln — je Subjekt das ähnlichste Paar.
- *  Gibt `[{ typ, entity, entityFigName, attribut, hinweis?, wertA:{wert,kapitel,beleg}, wertB }]`,
+ *  Gibt `[{ typ, entity, entityFigName, attribut, hinweis?, wertA:{wert,kapitel,beleg,pageId}, wertB }]`,
  *  gedeckelt auf _ATTR_CANDIDATE_CAP. */
 function buildAttributeContradictions(bookIdInt, email, { chapterOrder = null, pageOrder = null } = {}) {
   const candidates = [];
@@ -101,9 +101,9 @@ function buildAttributeContradictions(bookIdInt, email, { chapterOrder = null, p
         hinweis: sameChapter
           ? 'Wert A ist der Tod der Figur, Wert B eine Szene SPÄTER IM SELBEN Kapitel (in einem folgenden Abschnitt), in der sie mitwirkt. Kein Widerspruch ist es bei Rückblende, Erinnerung, Traum, Vision, blosser Erwähnung durch andere, Geist/Erscheinung als bewusstem Stilmittel, einem Scheintod, den der Text auflöst, oder wenn die Szene das Sterben selbst zeigt.'
           : 'Wert A ist der Tod der Figur, Wert B eine Szene in einem SPÄTEREN Kapitel, in der sie mitwirkt. Kein Widerspruch ist es bei Rückblende, Erinnerung, Traum, Vision, blosser Erwähnung durch andere, Geist/Erscheinung als bewusstem Stilmittel oder einem Scheintod, den der Text auflöst.',
-        wertA: { wert: 'stirbt', kapitel: d.chapter_name || '', beleg: d.ereignis || '' },
+        wertA: { wert: 'stirbt', kapitel: d.chapter_name || '', beleg: d.ereignis || '', pageId: d.page_id },
         // Ohne Anführungszeichen: der Titel ist Katalog-Text, kein Buchzitat (_stelleQuote).
-        wertB: { wert: `wirkt mit in der Szene: ${_plain(sc.titel)}`, kapitel: sc.chapter_name || '', beleg: sc.kommentar || '' },
+        wertB: { wert: `wirkt mit in der Szene: ${_plain(sc.titel)}`, kapitel: sc.chapter_name || '', beleg: sc.kommentar || '', pageId: sc.page_id },
         _priority: 0,
       });
     }
@@ -127,8 +127,8 @@ function buildAttributeContradictions(bookIdInt, email, { chapterOrder = null, p
       entity: lo.fig_name,
       entityFigName: lo.fig_name,
       attribut: _SINGULAR_EVENT_LABEL[lo.subtyp] || lo.subtyp,
-      wertA: { wert: String(lo.year), kapitel: lo.chapter_name || '', beleg: lo.ereignis || '' },
-      wertB: { wert: String(hi.year), kapitel: hi.chapter_name || '', beleg: hi.ereignis || '' },
+      wertA: { wert: String(lo.year), kapitel: lo.chapter_name || '', beleg: lo.ereignis || '', pageId: lo.page_id },
+      wertB: { wert: String(hi.year), kapitel: hi.chapter_name || '', beleg: hi.ereignis || '', pageId: hi.page_id },
       _priority: 1,
     });
   }
@@ -136,7 +136,7 @@ function buildAttributeContradictions(bookIdInt, email, { chapterOrder = null, p
   // B) Welt-Fakten: gleiche Kategorie + gleiches subjekt, ähnliche Aussage, anderer Wortlaut.
   // Eine Zeile je Fakt-Kapitel-Bezug: ein Fakt in mehreren Kapiteln kann so mit
   // jedem seiner Kapitel gepaart werden (gleicher Wortlaut fällt unten heraus).
-  const wfRows = listWorldFacts(bookIdInt, email)
+  const wfRows = listWorldFacts(bookIdInt, email, { withPageIds: true })
     .filter(f => f.subjekt && f.subjekt.trim())
     .flatMap(f => (f.kapitel.length ? f.kapitel : [null]).map(ch => ({ ...f, chapter_name: ch })));
   const bySubjekt = new Map();
@@ -166,15 +166,25 @@ function buildAttributeContradictions(bookIdInt, email, { chapterOrder = null, p
       entity: a.subjekt,
       entityFigName: null,
       attribut: a.subjekt,
-      wertA: { wert: a.fakt, kapitel: a.chapter_name || '', beleg: '' },
-      wertB: { wert: b.fakt, kapitel: b.chapter_name || '', beleg: '' },
+      wertA: { wert: a.fakt, kapitel: a.chapter_name || '', beleg: '', pageIds: a.page_ids },
+      wertB: { wert: b.fakt, kapitel: b.chapter_name || '', beleg: '', pageIds: b.page_ids },
       _priority: 2,
       _score: bestScore,
     });
   }
   // Innerhalb einer Priorität die ähnlichsten Welt-Fakt-Paare zuerst (stärkster Verdacht).
   candidates.sort((x, y) => x._priority - y._priority || (y._score || 0) - (x._score || 0));
-  return candidates.slice(0, _ATTR_CANDIDATE_CAP);
+  const top = candidates.slice(0, _ATTR_CANDIDATE_CAP);
+  // Welt-Fakten belegen oft mehrere Abschnitte: gemeint ist der erste im genannten Kapitel.
+  const faktWerte = top.flatMap(c => [c.wertA, c.wertB]).filter(w => w.pageIds);
+  const kapitelVon = pageChapters([...new Set(faktWerte.flatMap(w => w.pageIds))]);
+  const position = new Map((pageOrder || []).map((id, i) => [id, i]));
+  const rang = (id) => position.get(id) ?? Infinity;
+  for (const w of faktWerte) {
+    w.pageId = w.pageIds.filter(id => kapitelVon.get(id)?.chapter_name === w.kapitel)
+      .reduce((a, b) => (a == null || rang(b) < rang(a) ? b : a), null);
+  }
+  return top;
 }
 
 /** Beurteilt die Kandidaten aus buildAttributeContradictions per KI (Konsolidierungs-Tier,
@@ -200,13 +210,17 @@ async function runAttributeContradictionCheck(ctx, fromPct, toPct) {
       sys.SYSTEM_KONTINUITAET_BLOCKS, null, null, 600, 0.3, _JUDGE_MAX_TOKENS, prompts.SCHEMA_ATTR_CONTRADICTION,
       { ...costTier(COST_LABEL.kontinuitaet), effort: _JUDGE_EFFORT });
     if (v?.widerspruch !== true) return null;
-    const stelle = (w) => `${cand.attribut}: ${w.wert}${w.kapitel ? ` (Kapitel ${w.kapitel})` : ''}`;
+    // Viele Kapitel heissen selbst «Kapitel 5: …»: das Wort steht dann schon da.
+    const kapitel = (name) => (/^kapitel\b/i.test(name) ? name : `Kapitel ${name}`);
+    const stelle = (w) => `${cand.attribut}: ${w.wert}${w.kapitel ? ` (${kapitel(w.kapitel)})` : ''}`;
     return {
       schwere: v.schwere || 'mittel',
       typ: cand.typ,
       beschreibung: v.beschreibung || '',
       stelle_a: stelle(cand.wertA),
       stelle_b: stelle(cand.wertB),
+      page_a_id: cand.wertA.pageId ?? null,
+      page_b_id: cand.wertB.pageId ?? null,
       empfehlung: v.empfehlung || '',
       figuren: cand.entityFigName ? [cand.entityFigName] : [],
       kapitel: [cand.wertA.kapitel, cand.wertB.kapitel].filter(Boolean),

@@ -9980,6 +9980,8 @@
   "figuren.vorschlaege.badgeOne": "{n} suggestion",
   "figuren.vorschlaege.badgeTip": "Open AI suggestions on schooling, career or hobbies. Check and apply them in the character’s profile.",
   "figuren.vorschlaege.filter": "With suggestions",
+  "figuren.randFilter": "Hide minor characters",
+  "figuren.randFilterTip": "Leave out characters whose presence is “minor”. Search still finds them.",
   "figuren.vorschlaege.pruefen": "Check suggestions ({n} characters)",
   "figuren.vorschlaege.pruefenOne": "Check suggestions ({n} character)",
   "filter.figurTyp": "Character type…",

@@ -105,8 +105,9 @@ function _resolveRefs(it, figNameToId, figIdToRowId, chNameToId, anchorChapters 
   }
   const chs = [];
   const seenCh = new Set();
+  const ankerVon = (pid) => (pid != null ? anchorChapters?.get(pid) : null);
   for (const pid of [it.page_a_id, it.page_b_id]) {
-    const pc = pid != null ? anchorChapters?.get(pid) : null;
+    const pc = ankerVon(pid);
     if (!pc || seenCh.has(pc.chapter_id + '|')) continue;
     seenCh.add(pc.chapter_id + '|');
     chs.push({ name: pc.chapter_name, cid: pc.chapter_id });
@@ -126,14 +127,18 @@ function _resolveRefs(it, figNameToId, figIdToRowId, chNameToId, anchorChapters 
   const allAnchored = chs.length > 0 && [[it.stelle_a, it.page_a_id], [it.stelle_b, it.page_b_id]]
     .every(([st, pid]) => !_toRefString(st) || anchorChapters?.has(pid));
   const kiNames = allAnchored ? [] : (Array.isArray(it.kapitel) ? it.kapitel.map(_toRefString).filter(Boolean) : []);
+  const genannt = [];
   for (const name of kiNames) {
     const cid = chapterIdByName(chNameToId, name);
-    const key = (cid ?? '') + '|' + name;
+    const key = cid != null ? cid + '|' : '|' + name;
     if (seenCh.has(key)) continue;
     seenCh.add(key);
-    chs.push({ name, cid });
+    genannt.push({ name, cid });
   }
-  return _refsOut(figs, chs);
+  // Die Karte liest die Kapitel als Seite A, dann B: ist nur B verankert, stehen die
+  // genannten davor.
+  const nurB = !ankerVon(it.page_a_id) && ankerVon(it.page_b_id);
+  return _refsOut(figs, nurB ? [...genannt, ...chs] : [...chs, ...genannt]);
 }
 
 function _refsOut(figs, chs) {

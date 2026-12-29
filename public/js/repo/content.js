@@ -183,7 +183,10 @@ function _noteStructureWrite(bookId = null) {
 
 // Body-Write an die anderen Tabs dieses Browsers melden (tab-bus.js): der
 // Server-Anstoss filtert das eigene Gerät heraus.
+// Den Stempel merken: ein Neuladen danach erkennt den eigenen Write (isOwnSave).
+const _ownStamps = new Map();
 function _notePageSaved(pageId, page) {
+  if (page?.updated_at) _ownStamps.set(Number(pageId), page.updated_at);
   postTabEvent({ type: 'page-saved', bookId: page?.book_id ?? _currentBookId(), pageId: Number(pageId), pageName: page?.name || null });
 }
 
@@ -413,6 +416,12 @@ export const contentRepo = {
     }
     _notePageSaved(pageId, out?.page || out);
     return out;
+  },
+
+  // Stammt der Stand `updatedAt` des Abschnitts vom letzten Body-Write dieses Tabs?
+  // Dessen `page-revisions:changed` ist schon verschickt.
+  isOwnSave(pageId, updatedAt) {
+    return !!updatedAt && _ownStamps.get(Number(pageId)) === updatedAt;
   },
 
   // PATCH /content/pages/:id/revisions/:rev — Revision anheften/loesen + Name.

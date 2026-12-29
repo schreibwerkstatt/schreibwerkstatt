@@ -44,7 +44,7 @@ export const figurenVorschlaegeMethods = {
   /** Aus dem Lebenslauf: Liste mit genau den Figuren, die etwas zu prüfen haben. */
   zeigeFigurenVorschlaege() {
     Object.assign(Alpine.store('catalogUi').figurenFilters,
-      { suche: '', typ: '', kapitelId: '', seiteId: '', vorschlaege: '1' });
+      { suche: '', typ: '', kapitelId: '', seiteId: '', vorschlaege: '1', ohneRand: '' });
     this.setFigurenGraphModus('liste');
   },
 };

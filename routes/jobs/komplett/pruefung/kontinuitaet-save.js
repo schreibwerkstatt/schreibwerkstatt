@@ -126,6 +126,10 @@ function saveKontinuitaetResult(bookIdInt, email, kontResult, figNameToId, chNam
     const page = locateStelle(_refToString(stelle) || '', _stelleQuote(stelle, { kapitel }), pages, { kapitel, facts });
     return page ? page.id : null;
   };
+  // F4-Befunde bringen ihre Abschnitte mit: ihre Stellen sind keine Zitate, im Text ist
+  // nichts zu finden. Gilt nur für geladene Abschnitte.
+  const geladen = new Set(pages.map(p => p.id));
+  const eigenerAnker = (p, id) => (p._source === ATTR_SOURCE && geladen.has(id) ? id : null);
   const toIssue = (p) => {
     const kapitel = kapOf(p);
     const stelleA = _str(p.stelle_a);
@@ -134,8 +138,8 @@ function saveKontinuitaetResult(bookIdInt, email, kontResult, figNameToId, chNam
       schwere: p.schwere, typ: _normTyp(p.typ), beschreibung: _str(p.beschreibung),
       stelle_a: stelleA, stelle_b: stelleB, empfehlung: _str(p.empfehlung),
       quelle: _httpUrl(p.quelle),
-      page_a_id: anchor(stelleA, kapitel),
-      page_b_id: anchor(stelleB, kapitel),
+      page_a_id: eigenerAnker(p, p.page_a_id) ?? anchor(stelleA, kapitel),
+      page_b_id: eigenerAnker(p, p.page_b_id) ?? anchor(stelleB, kapitel),
       figuren: _asList(p.figuren).map(_refToString).filter(Boolean),
       kapitel,
     };

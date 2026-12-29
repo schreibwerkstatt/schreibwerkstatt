@@ -64,4 +64,16 @@ function addFigureAliases(figureId, bookId, names) {
   return added;
 }
 
-module.exports = { figureAliasesSql, listFigureAliasesByFigure, addFigureAliases };
+/** Wie `addFigureAliases`, aber ohne Namen, die eine andere Figur desselben Buchs/Users als
+ *  Name oder Kurzname traegt: der Name gehoert ihr, und der Erwaehnungs-Index teilte sonst
+ *  jede Nennung auf beide auf. */
+function addFreeFigureAliases(figureId, bookId, userEmail, names) {
+  const taken = new Set();
+  const others = db.prepare('SELECT name, kurzname FROM figures WHERE book_id = ? AND user_email IS ? AND id != ?')
+    .all(bookId, userEmail ?? null, figureId);
+  for (const o of others) for (const n of [o.name, o.kurzname]) if (n) taken.add(normName(n));
+  const free = (names || []).filter(n => n && !taken.has(normName(n)));
+  return free.length ? addFigureAliases(figureId, bookId, free) : [];
+}
+
+module.exports = { figureAliasesSql, listFigureAliasesByFigure, addFigureAliases, addFreeFigureAliases };

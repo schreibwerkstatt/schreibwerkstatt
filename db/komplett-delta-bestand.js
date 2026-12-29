@@ -104,8 +104,10 @@ function loadDublettenBestand(bookId, userEmail) {
   const belege = factPageIds(...args);
   return {
     kapitelVon: new Map(db.prepare('SELECT page_id, chapter_id FROM pages WHERE book_id = ?').raw().all(args[0])),
-    figuren: db.prepare(`SELECT id, name, typ, beruf, geburtstag, beschreibung FROM figures f
+    figuren: db.prepare(`SELECT id, name, typ, beruf, geburtstag, geschlecht, beschreibung FROM figures f
        WHERE book_id = ? AND user_email IS ? AND ${activeFigureSql('f')} ORDER BY sort_order, id`).all(...args),
+    elternKanten: db.prepare(`SELECT from_fig_id AS von, to_fig_id AS zu, typ FROM figure_relations
+       WHERE book_id = ? AND user_email IS ? AND typ IN ('elternteil', 'kind')`).all(...args),
     orte: db.prepare(`SELECT id, name, typ, beschreibung, parent_id FROM locations
        WHERE book_id = ? AND user_email IS ? AND stale = 0 ORDER BY sort_order, id`).all(...args),
     szenen: db.prepare(`SELECT id, page_id, chapter_id, titel, kommentar FROM figure_scenes

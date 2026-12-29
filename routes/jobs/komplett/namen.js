@@ -19,6 +19,14 @@ function _refToString(v) {
   return null;
 }
 
+/** Feld `geschlecht` als 'm' | 'f', sonst null (divers, unbekannt, leer). */
+function genderKey(g) {
+  const v = String(g || '').toLowerCase();
+  if (/^(m|männlich|maennlich|male|mann)$/.test(v)) return 'm';
+  if (/^(w|f|weiblich|female|frau)$/.test(v)) return 'f';
+  return null;
+}
+
 /** Löst Klarnamen einer Entität (Song/Ort) gegen die kanonische Figurenliste zu fig_ids auf –
  *  über die Namens-Karte wie remapSzenen. Nicht auflösbare Namen werden verworfen. Ergebnis dedupliziert. Songs UND Orte referenzieren Figuren über
  *  Namen (nicht fig_id), weil der Extraktions-Pass A1s ID-Namespace nicht teilt. */
@@ -67,13 +75,7 @@ function buildFigNameLookup(figuren, { chapterFiguren, chapterAssignments, chapt
   // «Frau Weber» nicht an «Herrn Weber» oder an die Tochter «Anna Weber» (weiblich, aber
   // ohne Anrede-Beleg) binden, nur weil sie das einzige «weber» im Katalog ist.
   const genderById = new Map();
-  const _gKey = (g) => {
-    const v = String(g || '').toLowerCase();
-    if (/^(m|männlich|maennlich|male|mann)$/.test(v)) return 'm';
-    if (/^(w|f|weiblich|female|frau)$/.test(v)) return 'f';
-    return null;
-  };
-  for (const fig of figuren) genderById.set(fig.id, _gKey(fig.geschlecht) || salutationGender(fig.name) || null);
+  for (const fig of figuren) genderById.set(fig.id, genderKey(fig.geschlecht) || salutationGender(fig.name) || null);
 
   function tryTokenFallback(name) {
     // KI liefert figur_name gelegentlich als Objekt statt String. Call-Sites
@@ -125,5 +127,5 @@ function buildFigNameLookup(figuren, { chapterFiguren, chapterAssignments, chapt
 }
 
 module.exports = {
-  _refToString, _remapFigNames, buildFigNameLookup,
+  _refToString, _remapFigNames, buildFigNameLookup, genderKey,
 };

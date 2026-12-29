@@ -152,3 +152,9 @@ test('Bestand: nur aktive Einträge dieser Abschnitte, Gepflegtes markiert', () 
   assert.match(txt, /K12 Bert \[vom Autor gepflegt\]\n/);
   assert.ok(!txt.includes('Koch') && !txt.includes('Woanders') && !txt.includes('Fremd') && !txt.includes('<umfeld>'));
 });
+
+test('Dubletten-Urteil: die Eltern-Regel steht nur da, wenn ein Paar über die Elternrolle entstand', () => {
+  const paar = { nr: 1, art: 'figur', a: { name: 'Annas Vater', beschreibung: 'Elternteil von Anna.' }, b: { name: 'Adam', beschreibung: 'Elternteil von Anna.' } };
+  assert.doesNotMatch(prompts.buildDeltaDublettenPrompt('B', [paar]), /Stief-/);
+  assert.match(prompts.buildDeltaDublettenPrompt('B', [{ ...paar, eltern: true }]), /Stief-, Schwieger-/);
+});

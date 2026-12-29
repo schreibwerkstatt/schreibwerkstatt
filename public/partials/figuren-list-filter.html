@@ -1,5 +1,6 @@
 <!-- Filter: Suche (Name, Kurzname, Beschreibung, Rolle, Beruf, Eigenschaften,
-     Typ) · Typ · Kapitel · Abschnitt · Sortierung · «Mit Vorschlägen». Fragment der
+     Typ) · Typ · Kapitel · Abschnitt · Sortierung · «Mit Vorschlägen» ·
+     «Randfiguren ausblenden» (book/figuren-randfiguren.js). Fragment der
      Figurenliste (figuren.html), Scope figurenCard. Typ und Kapitel gelten auch in
      den Reitern Beziehungen, Alter und Lebenslauf (catalogUi.figurenFilters). -->
 <div class="filter-bar">
@@ -33,6 +34,12 @@
           :data-tip="$app.t('figuren.vorschlaege.badgeTip')">
     <span x-text="$app.t('figuren.vorschlaege.filter')"></span>
     <span class="count-badge" x-text="figurenMitVorschlag()"></span>
+  </button>
+  <button type="button" class="filter-chip" x-show="figurenRandAnzahl() > 0"
+          :aria-pressed="figurenRandFilterAktiv()" @click="toggleFigurenRandFilter()"
+          :data-tip="$app.t('figuren.randFilterTip')">
+    <span x-text="$app.t('figuren.randFilter')"></span>
+    <span class="count-badge" x-text="figurenRandAnzahl()"></span>
   </button>
   <span class="filter-count" x-text="filteredFiguren().length + ' / ' + $store.catalog.figuren.length"></span>
 </div>

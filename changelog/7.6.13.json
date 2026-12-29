@@ -1,0 +1,41 @@
+{
+  "version": "7.6.13",
+  "date": "2026-12-29",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Figuren-Karte: Mit «Randfiguren ausblenden» zeigt die Liste nur noch die wichtigeren Figuren. Die Suche findet die Randfiguren weiterhin.",
+      "en": "Characters card: “Hide minor characters” reduces the list to the more important characters. Search still finds the minor ones."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Komplettanalyse, «Nur Änderungen»: Kommt ein Elternteil im Buch einmal mit Namen und einmal nur als «Lillis Vater» vor, entsteht daraus eine Figur statt zwei. Sie heisst nach dem Namen, die Bezeichnung bleibt als weiterer Name.",
+      "en": "Full analysis, “Changes only”: if a parent appears once by name and once only as “Lilli’s father”, this now becomes one character instead of two. The character keeps the name, and the description stays as an additional name."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Welt-Fakten: Fakten zur selben Person oder Sache stehen jetzt direkt beieinander, auch wenn sie erst später dazugekommen sind.",
+      "en": "World facts: facts about the same person or thing now sit next to each other, even if they were added later."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Kontinuität: Widersprüche bei Lebensdaten, Welt-Fakten und Auftritten nach dem Tod führen beim Klick direkt zum passenden Abschnitt statt nur zum Kapitelanfang.",
+      "en": "Continuity: contradictions in life dates, world facts and appearances after death now take you straight to the matching section instead of just the start of the chapter."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Fine-Tuning-Export: Die Prüfung der Beziehungen meldet weniger falsche Widersprüche, wenn eine Figur «Lillis Mutter» oder ähnlich heisst.",
+      "en": "Fine-tuning export: the relationship check reports fewer false contradictions when a character is called “Lilli’s mother” or similar."
+    },
+    {
+      "kind": "behoben",
+      "de": "Revisionen eines Abschnitts: Hast du auf einem anderen Gerät geschrieben, während der Laptop zugeklappt war, fehlte diese Revision nach dem Aufklappen in der Liste. Sie erscheint jetzt von selbst.",
+      "en": "Revisions of a section: if you wrote on another device while your laptop was closed, that revision was missing from the list when you opened it again. It now appears on its own."
+    },
+    {
+      "kind": "behoben",
+      "de": "Kontinuität: Bei manchen Befunden stand «Kapitel» doppelt vor dem Kapitelnamen.",
+      "en": "Continuity: some findings showed the word “Kapitel” twice before the chapter name."
+    }
+  ]
+}

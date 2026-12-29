@@ -236,3 +236,82 @@ test('_judgeOneFact: jede Tool-Runde landet im Kosten-Bucket factcheck', async (
   const sum = summarizeCostByPhase(tok);
   assert.deepEqual(sum.phases.map(p => p.phase), ['factcheck']);
 });
+
+test('Stelle nennt das Kapitel einmal, auch wenn sein Name schon mit «Kapitel» beginnt; Abschnitte gehen mit', async () => {
+  const bookId = newBook();
+  const k1 = addChapter(bookId, 'Kapitel 5: Lotte', 1);
+  const k2 = addChapter(bookId, 'Heimkehr', 2);
+  const [p1, p2] = [addPage(bookId, k1, 'S1', 1), addPage(bookId, k2, 'S2', 2)];
+  addFact(bookId, 'figur', 'Lotte', 'Lotte hat blonde, wilde Haare.', k1, 0);
+  addFact(bookId, 'figur', 'Lotte', 'Lotte hat blonde, glatte Haare.', k2, 1);
+  const [f1, f2] = db.prepare('SELECT id FROM world_facts WHERE book_id = ? ORDER BY sort_order').pluck().all(bookId);
+  const link = db.prepare('INSERT INTO world_fact_pages (fact_id, page_id) VALUES (?, ?)');
+  link.run(f1, p1); link.run(f2, p2);
+  const { ctx } = judgeCtx(bookId, [k1, k2]);
+  const [f] = await runAttributeContradictionCheck(ctx, 97, 98);
+  assert.match(f.stelle_a, / \(Kapitel 5: Lotte\)$/);
+  assert.match(f.stelle_b, / \(Kapitel «?Heimkehr»?\)$/);
+  assert.equal(_stelleQuote(f.stelle_b), '');
+  assert.deepEqual([f.page_a_id, f.page_b_id], [p1, p2]);
+});
+
+test('T: der Befund trägt die Abschnitte von Tod und Szene', async () => {
+  const { bookId, k1, p1, p2, p3, marek } = sameChapterBook();
+  addScene(bookId, marek, 'Marek steht wieder auf', k1, p3);
+  const { ctx } = judgeCtx(bookId, [k1]);
+  ctx.pageContents = [p1, p2, p3].map(id => ({ id }));
+  const [f] = await runAttributeContradictionCheck(ctx, 97, 98);
+  assert.deepEqual([f.page_a_id, f.page_b_id], [p2, p3]);
+});
+
+test('Speichern: der mitgegebene Abschnitt eines F4-Befunds wird Sprungziel, der eines anderen nicht', () => {
+  const { saveKontinuitaetResult } = require('../../routes/jobs/komplett/pruefung/kontinuitaet-save');
+  const bookId = newBook();
+  const k1 = addChapter(bookId, 'Eins', 1);
+  const p1 = addPage(bookId, k1, 'S1', 1);
+  const problem = (o) => ({ schwere: 'niedrig', typ: 'figur', beschreibung: 'b', stelle_a: 'Lotte: glatt', stelle_b: '', empfehlung: '', figuren: [], kapitel: ['Eins'], page_a_id: p1, ...o });
+  const log = { info() {}, warn() {} };
+  const pageContents = [{ id: p1, title: 'S1', chapter: 'Eins', chapter_id: k1, text: 'x' }];
+  const anker = () => db.prepare('SELECT page_a_id FROM continuity_issues WHERE book_id = ? AND missing_since IS NULL ORDER BY check_id DESC LIMIT 1').pluck().get(bookId);
+  const save = (p) => saveKontinuitaetResult(bookId, USER, { zusammenfassung: 'z', probleme: [p] }, {}, { Eins: k1 }, 'claude', log, { pageContents });
+  save(problem({ _source: ATTR_SOURCE }));
+  assert.equal(anker(), p1);
+  save(problem({ stelle_a: 'Völlig andere Angabe hier', page_a_id: 999999 }));
+  assert.equal(anker(), null);
+  save(problem({ stelle_a: 'Dritte Stelle ohne Bezug dazu', _source: ATTR_SOURCE, page_a_id: 999999 }));
+  assert.equal(anker(), null, 'ein nicht geladener Abschnitt ist kein Ziel');
+});
+
+test('Welt-Fakt mit mehreren Belegen: Sprungziel ist der erste Abschnitt in Lesereihenfolge, nicht die kleinste ID', async () => {
+  const bookId = newBook();
+  const k1 = addChapter(bookId, 'Eins', 1);
+  const k2 = addChapter(bookId, 'Zwei', 2);
+  const [spaet, frueh, p3] = [addPage(bookId, k1, 'S2', 2), addPage(bookId, k1, 'S1', 1), addPage(bookId, k2, 'S3', 3)];
+  addFact(bookId, 'figur', 'Lotte', 'Lotte hat blonde, wilde Haare.', k1, 0);
+  addFact(bookId, 'figur', 'Lotte', 'Lotte hat blonde, glatte Haare.', k2, 1);
+  const [f1, f2] = db.prepare('SELECT id FROM world_facts WHERE book_id = ? ORDER BY sort_order').pluck().all(bookId);
+  const link = db.prepare('INSERT INTO world_fact_pages (fact_id, page_id) VALUES (?, ?)');
+  link.run(f1, spaet); link.run(f1, frueh); link.run(f2, p3);
+  const { ctx } = judgeCtx(bookId, [k1, k2]);
+  ctx.pageContents = [frueh, spaet, p3].map(id => ({ id }));
+  const [f] = await runAttributeContradictionCheck(ctx, 97, 98);
+  assert.deepEqual([f.page_a_id, f.page_b_id], [frueh, p3]);
+});
+
+test('Speichern: ist nur eine Stelle verankert, bleibt jedes Kapitel einmal und in der Reihenfolge A, B', () => {
+  const { saveKontinuitaetResult } = require('../../routes/jobs/komplett/pruefung/kontinuitaet-save');
+  const log = { info() {}, warn() {} };
+  for (const seite of ['a', 'b']) {
+    const bookId = newBook();
+    const k = [addChapter(bookId, 'Eins', 1), addChapter(bookId, 'Zwei', 2)];
+    const p = [addPage(bookId, k[0], 'S1', 1), addPage(bookId, k[1], 'S2', 2)];
+    const pageContents = p.map((id, i) => ({ id, title: `S${i + 1}`, chapter: ['Eins', 'Zwei'][i], chapter_id: k[i], text: 'x' }));
+    const problem = { _source: ATTR_SOURCE, schwere: 'niedrig', typ: 'zeitlinie', beschreibung: 'b', empfehlung: '', figuren: [],
+      stelle_a: 'Geburtsjahr: 1950 (Kapitel Eins)', stelle_b: 'Geburtsjahr: 1960 (Kapitel Zwei)', kapitel: ['Eins', 'Zwei'],
+      page_a_id: seite === 'a' ? p[0] : null, page_b_id: seite === 'b' ? p[1] : null };
+    saveKontinuitaetResult(bookId, USER, { zusammenfassung: 'z', probleme: [problem] }, {}, { Eins: k[0], Zwei: k[1] }, 'claude', log, { pageContents });
+    const ids = db.prepare(`SELECT c.chapter_id FROM continuity_issue_chapters c JOIN continuity_issues i ON i.id = c.issue_id
+      WHERE i.book_id = ? ORDER BY c.sort_order`).pluck().all(bookId);
+    assert.deepEqual(ids, k, `nur Stelle ${seite.toUpperCase()} verankert`);
+  }
+});

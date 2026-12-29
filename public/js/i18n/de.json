@@ -9980,6 +9980,8 @@
   "figuren.vorschlaege.badgeOne": "{n} Vorschlag",
   "figuren.vorschlaege.badgeTip": "Offene KI-Vorschläge zu Schulweg, Berufsweg oder Hobbys. Prüfen und übernehmen im Steckbrief der Figur.",
   "figuren.vorschlaege.filter": "Mit Vorschlägen",
+  "figuren.randFilter": "Randfiguren ausblenden",
+  "figuren.randFilterTip": "Figuren mit Präsenz «Randfigur» nicht zeigen. Die Suche findet sie weiterhin.",
   "figuren.vorschlaege.pruefen": "Vorschläge prüfen ({n} Figuren)",
   "figuren.vorschlaege.pruefenOne": "Vorschläge prüfen ({n} Figur)",
   "filter.figurTyp": "Figurentyp …",

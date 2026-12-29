@@ -81,6 +81,7 @@ export const appNavigationMethods = {
       filters.suche = '';
       filters.typ = '';
       filters.vorschlaege = '';
+      filters.ohneRand = '';
       filters.kapitelId = kapitelId;
       filters.seiteId = '';
       markJumpFilter('figurenFilters', this.$store.catalogUi);

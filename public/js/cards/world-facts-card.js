@@ -61,6 +61,20 @@ const FC_START_ERROR_KEYS = {
 const _emptyEdit = () => ({ mode: null, id: null, draft: { kategorie: 'sonstiges', subjekt: '', fakt: '', chapter_ids: [] }, busy: false, error: '' });
 
 const _katRank = new Map(KAT_ORDER.map((k, i) => [k, i]));
+// Pure: Fakten zum selben Subjekt beisammen, Subjekte in der Reihenfolge ihres
+// ersten Fakts, Fakten ohne Subjekt am Schluss. Der Lauf «Nur Änderungen» hängt neue
+// Fakten hinten an — ohne diese Folge stünden sie weit weg von ihren Nachbarn.
+export function nachSubjekt(fakten) {
+  const gruppen = new Map(), ohne = [];
+  for (const f of fakten) {
+    const s = (f.subjekt || '').trim().toLowerCase();
+    if (!s) { ohne.push(f); continue; }
+    if (!gruppen.has(s)) gruppen.set(s, []);
+    gruppen.get(s).push(f);
+  }
+  return [...gruppen.values(), ohne].flat();
+}
+
 function _normKat(k) {
   return _katRank.has(k) ? k : 'sonstiges';
 }
@@ -471,7 +485,7 @@ export function registerWorldFactsCard() {
     },
 
     // Gefilterte Fakten nach Kategorie gruppiert, in kanonischer Reihenfolge:
-    // [{ kategorie (Key), fakten[] }].
+    // [{ kategorie (Key), fakten[] }], je Kategorie nach Subjekt gebündelt.
     get wfGrouped() {
       const filtered = this.wfFiltered;
       return this._memo('grouped', [filtered], () => {
@@ -483,7 +497,7 @@ export function registerWorldFactsCard() {
         }
         return KAT_ORDER
           .filter(k => groups.has(k))
-          .map(k => ({ kategorie: k, fakten: groups.get(k) }));
+          .map(k => ({ kategorie: k, fakten: nachSubjekt(groups.get(k)) }));
       });
     },
 

@@ -20,7 +20,7 @@ function makeCtx() {
     $store: {
       catalogUi: {
         selectedFigurId: null,
-        figurenFilters: { kapitelId: 1, seiteId: 3, suche: 'fabio', typ: 'randfigur', sort: 'name' },
+        figurenFilters: { kapitelId: 1, seiteId: 3, suche: 'fabio', typ: 'randfigur', sort: 'name', ohneRand: '1' },
       },
     },
     $nextTick: async () => {},
@@ -36,6 +36,7 @@ test('openFigurById raeumt alle ausblendenden Figuren-Filter weg, die Sortierung
   assert.equal(ctx.$store.catalogUi.figurenFilters.suche, '');
   assert.equal(ctx.$store.catalogUi.figurenFilters.typ, '');
   assert.equal(ctx.$store.catalogUi.figurenFilters.sort, 'name', 'Sortierung blendet nichts aus');
+  assert.equal(ctx.$store.catalogUi.figurenFilters.ohneRand, '', 'Zielfigur kann eine Randfigur sein');
   assert.equal(ctx.$store.catalogUi.figurenFilters.kapitelId, '');
   assert.equal(ctx.$store.catalogUi.figurenFilters.seiteId, '');
   assert.equal(ctx.$store.catalogUi.selectedFigurId, 7, 'ID auf Number normalisiert');

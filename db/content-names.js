@@ -161,7 +161,7 @@ function listFigureScenesWithChapterNames(figureId) {
  *  Kapitelname (Kapitel optional → chapter_name NULL). */
 function listDatedLifeEventsWithChapterNames(bookId, userEmail) {
   return db.prepare(`
-    SELECT fe.figure_id, f.name AS fig_name, fe.subtyp, fe.datum_year AS year, fe.ereignis, c.chapter_name
+    SELECT fe.figure_id, f.name AS fig_name, fe.subtyp, fe.datum_year AS year, fe.ereignis, fe.page_id, c.chapter_name
       FROM figure_events fe
       JOIN figures f ON f.id = fe.figure_id
       LEFT JOIN chapters c ON c.chapter_id = fe.chapter_id

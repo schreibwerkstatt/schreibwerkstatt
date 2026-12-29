@@ -288,7 +288,13 @@ export const pageMethods = {
     try {
       const pd = await contentRepo.loadPage(pageId, { fresh: true });
       if (this.currentPage?.id !== pageId) return;
+      const before = this.currentPage.updated_at;
       const html = this._applyPageData(this.currentPage, pd);
+      // Neuerer Stand → Revisionsliste nachziehen. Der Stempel steht jetzt auf
+      // dem Remote-Stand, Collab-Feed und Drift-Probe melden den Save nicht mehr.
+      // Den eigenen Write (Restore, Rückgängig) hat das Repo schon gemeldet.
+      const stamp = this.currentPage.updated_at;
+      if (stamp !== before && !contentRepo.isOwnSave(pageId, stamp)) this._noteRemoteRevision?.(pageId);
       // Findings/Marks erhalten: ohne Refilter würden Marks beim Refetch
       // (Re-Klick, Collab-Remote-Edit, Revision-Restore) verschwinden, obwohl
       // `checkDone` + `lektoratFindings` noch gesetzt sind.

@@ -372,15 +372,16 @@ export const appCollabMethods = {
       return;
     }
 
-    // Fremder Write auf dieser Seite → die Revisionsliste des Abschnitts
-    // nachziehen (der lokale Save dispatcht das selbst).
-    this._noteRemoteRevision(change.page_id);
-
     // Offene Edit-Session (Notebook wie Fokusmodus, clean wie dirty): Remote-Stand
     // in den Editor holen — nur Stempel + Base vorzuruecken liesse den naechsten
     // Save die Remote-Aenderung still ueberschreiben (edit/conflict.js).
-    if (this.editMode) return void this._pullRemoteIntoEditor?.(change);
-    // Lese-Ansicht: frischen Stand holen + Toast.
+    // Die Revisionsliste zieht hier eigens nach (der lokale Save dispatcht das selbst).
+    if (this.editMode) {
+      this._noteRemoteRevision(change.page_id);
+      return void this._pullRemoteIntoEditor?.(change);
+    }
+    // Lese-Ansicht: frischen Stand holen + Toast. Die Revisionsliste meldet
+    // `_refetchCurrentPage`, sobald der neue Stand da ist.
     this._refetchCurrentPage?.().catch(() => {});
     this._showCollabToast({
       user: name,
