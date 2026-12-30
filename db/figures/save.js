@@ -7,7 +7,9 @@ const { listFigureAliasesByFigure } = require('./aliases');
 const { refreshManualRelation, suppressRelation, loadSuppressedRelationKeys } = require('./relation-edits');
 const { RELATION } = require('../manual-fields');
 const { onlyInChapters } = require('../write-helpers');
-const { CURATED_FIELDS, FIG_MANUAL_FIELDS, KI_COL, manualFieldSet, serializeManualFields, parseKiWerte, protectFields, protectionColumns } = require('./fields');
+const { CURATED_FIELDS, FIG_MANUAL_FIELDS, KI_COL, manualFieldSet, serializeManualFields, parseKiWerte, protectFields, protectionColumns, geburtstagUnbestaetigt } = require('./fields');
+const { saveAnalysedAbschnitte } = require('./page-belege');
+const { isRealRufname } = require('../../public/js/shared/figure-described.js');
 require('../migrations');
 
 // Cross-Run-Matching (Bestand ↔ neue Analyse-Figuren) liegt in
@@ -55,7 +57,7 @@ function planFigurenMatch(bookId, figuren, userEmail, hint = null) {
   // Widerspruch zur naechsten Analyse und die Figur kaeme als Dublette zurueck.
   // Unbekannter Analysewert (Altbestand vor Migration 321) = kein Indiz.
   const existingRows = db.prepare(`
-    SELECT id, fig_id, COALESCE(ki_name, name) AS name, kurzname, beruf, typ,
+    SELECT id, fig_id, COALESCE(ki_name, name) AS name, ki_name, kurzname, beruf, typ,
            geburtstag, geschlecht, ki_geburtstag, ki_geschlecht, manually_edited, manual_fields
       FROM figures WHERE book_id = ? AND user_email IS ?`
   ).all(bookId, em);
@@ -74,6 +76,9 @@ function planFigurenMatch(bookId, figuren, userEmail, hint = null) {
   for (const ex of existingRows) {
     const manual = manualFieldSet(ex);
     for (const k of ['geburtstag', 'geschlecht']) if (manual.has(k)) ex[k] = ex[KI_COL[k]];
+    // Ein Jahr, das der letzte Lauf nicht mehr fand, ist kein Gegenbeweis: sonst käme die
+    // Figur mit dem richtigen Jahr als Dublette zurück.
+    if (geburtstagUnbestaetigt(ex)) ex.geburtstag = null;
     ex.chapters = chaptersByFig.get(ex.id) || new Set();
     ex.aliases = aliasesByFig.get(ex.id) || [];
   }
@@ -139,6 +144,8 @@ function _figColumns(f, v, sortOrder) {
     // null = nicht mitgeliefert (Aufrufer setzt den Bestand bzw. 0).
     ist_erzaehler: f.ist_erzaehler == null ? null : (f.ist_erzaehler ? 1 : 0),
     weitere_namen: normWeitereNamen(f),
+    // Sagt nur die Analyse (Migration 435); null = nicht gesagt.
+    namenlos: typeof f.namenlos === 'boolean' ? Number(f.namenlos) : null,
   };
 }
 
@@ -325,7 +332,7 @@ function _reconcileFiguren(bookId, figuren, em, idMaps, opts) {
     const _cols = `fig_id, name, kurzname, typ, geburtstag, geschlecht, beruf, wohnadresse, aeusseres,
         stimme, hintergrund, beschreibung, sozialschicht, praesenz, rolle, motivation, konflikt,
         entwicklung, arc, erste_erwaehnung, erste_erwaehnung_page_id, schluesselzitate, sort_order,
-        ist_erzaehler, weitere_namen`.split(',').map(c => c.trim());
+        ist_erzaehler, weitere_namen, namenlos`.split(',').map(c => c.trim());
     const insFig = db.prepare(`
       INSERT INTO figures (${_cols.join(', ')}, book_id, user_email, manually_edited, manual_fields, ki_name,
         ki_geschlecht, ki_geburtstag, stale, updated_at)
@@ -343,6 +350,7 @@ function _reconcileFiguren(bookId, figuren, em, idMaps, opts) {
     const delTag = db.prepare('DELETE FROM figure_tags WHERE figure_id = ?');
     const insTag = db.prepare('INSERT OR IGNORE INTO figure_tags (figure_id, tag) VALUES (?, ?)');
 
+    const aliasesByFig = listFigureAliasesByFigure(bookId, em);
     const validIds = new Set(figuren.map(f => f.id));
     const allRelations = [];
     const figIdToRowId = {};
@@ -360,6 +368,7 @@ function _reconcileFiguren(bookId, figuren, em, idMaps, opts) {
         const erzaehlerGenannt = cols.ist_erzaehler != null;
         if (!erzaehlerGenannt) cols.ist_erzaehler = prev.ist_erzaehler ? 1 : 0;
         if (manual || cols.weitere_namen == null) cols.weitere_namen = prev.weitere_namen ?? null;
+        if (manual || cols.namenlos == null) cols.namenlos = prev.namenlos ?? null;
         let schutz;
         if (manual) {
           const tags = prevTags.get(existingId) || [];
@@ -385,6 +394,14 @@ function _reconcileFiguren(bookId, figuren, em, idMaps, opts) {
           schutz = { ...protectionColumns(manualFields, kiWerte),
             ki_name: f.name, ki_geschlecht: f.geschlecht || null, ki_geburtstag: f.geburtstag || null };
         }
+        // Die Angabe gilt dem Namen der Analyse, nicht dem, den der Autor gesetzt hat.
+        // Trägt er als Rufnamen einen Eigennamen ein, ist sie ebenfalls nicht mehr namenlos.
+        const autorName = manual ? cols.name !== prev.name : manualFieldSet(prev).has('name');
+        const autorRufname = (manual ? cols.kurzname !== prev.kurzname : manualFieldSet(prev).has('kurzname')) && isRealRufname(cols.kurzname, null);
+        // Ebenso ein Name, den der Autor durch Zusammenführen mitgebracht hat (entity-merge.js
+        // leert den Vermerk dann); steht er noch, ist der Alias nur eine Umschreibung.
+        const aliasName = cols.namenlos && prev.namenlos !== 1 && (aliasesByFig.get(existingId) || []).some(a => isRealRufname(a, null));
+        if (autorName || autorRufname || aliasName) cols.namenlos = null;
         updFig.run({ ...cols, ...schutz, id: existingId });
         fid = existingId;
         // Analyse-Kinder neu schreiben (CASCADE-Kinder ohne externe Refs). Die Kapitel-
@@ -395,7 +412,7 @@ function _reconcileFiguren(bookId, figuren, em, idMaps, opts) {
         fid = insFig.run({
           ...cols, book_id: bookId, user_email: em,
           ist_erzaehler: cols.ist_erzaehler ? 1 : 0,
-          weitere_namen: manual ? null : cols.weitere_namen,
+          weitere_namen: manual ? null : cols.weitere_namen, namenlos: manual ? null : cols.namenlos,
           // Im Katalog angelegt = vom Autor kuratiert; kein Analyse-Name.
           manually_edited: manual ? 1 : 0, manual_fields: manual ? serializeManualFields(new Set(FIG_MANUAL_FIELDS)) : null,
           ki_name: manual ? null : f.name,
@@ -404,6 +421,7 @@ function _reconcileFiguren(bookId, figuren, em, idMaps, opts) {
         }).lastInsertRowid;
       }
       figIdToRowId[f.id] = fid;
+      if (!manual) saveAnalysedAbschnitte(fid, f, idMaps, opts);
       if (writeTags) _writeFigTags(insTag, fid, f);
       _collectRelations(f, idMaps, allRelations);
     }
@@ -502,6 +520,7 @@ function insertAnalysedFigure(bookId, userEmail, f, idMaps, sortOrder) {
     VALUES (${keys.map(k => '@' + k).join(', ')}, ${NOW_ISO_SQL})`).run(cols).lastInsertRowid);
   db.prepare("UPDATE figures SET fig_id = 'neu_' || id WHERE id = ?").run(id);
   _writeFigTags(db.prepare('INSERT OR IGNORE INTO figure_tags (figure_id, tag) VALUES (?, ?)'), id, f);
+  saveAnalysedAbschnitte(id, f, idMaps);
   return id;
 }
 

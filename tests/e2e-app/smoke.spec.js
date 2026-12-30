@@ -89,6 +89,15 @@ test('jede Hauptkarte oeffnet ohne Konsolenfehler', async ({ page, browserName }
     }
     // Render + Lazy-Partial-Inject + Sub-Mount abwarten.
     await page.waitForTimeout(450);
+    if (name === 'toggleDocxExportCard') {
+      // Die Comboboxen hängen an `_formMounted && activeProfile`: sie erst
+      // abklappern, wenn das x-if den Profilinhalt stabil gemountet hat.
+      await expect.poll(() => page.evaluate(() => {
+        const card = document.querySelector('.card--docxexport');
+        const data = card && window.Alpine.$data(card);
+        return !!(data?._formMounted && data.activeProfile);
+      })).toBe(true);
+    }
     const fresh = guard.unmatched().slice(before);
     if (fresh.length) {
       failures.push(`${name}:\n    ${fresh.map((f) => `[${f.channel}] ${f.text}`).join('\n    ')}`);

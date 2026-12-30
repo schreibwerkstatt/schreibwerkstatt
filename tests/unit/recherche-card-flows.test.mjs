@@ -5,6 +5,7 @@
 // Alpine-Store und Root (`window.__app`) sind Attrappen.
 import { test, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
 
 globalThis.window = globalThis;
 const nav = { selectedBookId: 1, rechercheItemId: null };
@@ -36,7 +37,7 @@ globalThis.__app = {
 
 const { rechercheScrapeMethods } = await import('../../public/js/book/recherche/scrape.js');
 const { rechercheLinkMethods } = await import('../../public/js/book/recherche/links.js');
-const { rechercheBoardMethods } = await import('../../public/js/book/recherche/board.js');
+const { rechercheBoardMethods, LOAD_FAILED } = await import('../../public/js/book/recherche/board.js');
 const { rechercheItemMethods } = await import('../../public/js/book/recherche/items.js');
 const { rechercheMediaMethods } = await import('../../public/js/book/recherche/media.js');
 const { rechercheInterviewMethods, rechercheInterviewState } = await import('../../public/js/book/recherche/interview.js');
@@ -142,22 +143,36 @@ test('KI-Vorschläge: parallel je Fundstück, Sperre je Fundstück, Reset stoppt
 test('resetRecherche setzt Lauf-, Dialog- und Auswahl-State zurück', () => {
   const c = card();
   Object.assign(c, {
-    busy: true, detailEditing: true, linkPickerItemId: 3, linkCheckRunning: true, linkCheckStatus: 'x',
-    crosscheckRunning: true, crosscheckItemId: 4, crosscheckStatus: 'y', selectedIds: [1, 2],
-    _linkCheckTimer: setInterval(() => {}, 1e6), _crosscheckTimer: setInterval(() => {}, 1e6),
+    busy: true, detailEditing: true, linkPickerItemId: 3, selectedIds: [1, 2],
   });
   c.resetRecherche();
   assert.equal(c.busy, false);
   assert.equal(c.detailEditing, false);
   assert.equal(c.linkPickerItemId, null);
-  assert.equal(c.linkCheckRunning, false);
-  assert.equal(c.linkCheckStatus, '');
-  assert.equal(c.crosscheckRunning, false);
-  assert.equal(c.crosscheckItemId, null);
-  assert.equal(c.crosscheckStatus, '');
   assert.deepEqual(c.selectedIds, []);
-  assert.equal(c._linkCheckTimer, null);
-  assert.equal(c._crosscheckTimer, null);
+});
+
+// Poller und Anzeige der beiden Läufe führt der Lifecycle (`jobRuns`): die
+// Startseite lässt sie laufen, der Karten-Reset darf sie nicht anfassen.
+test('Link-Prüfung und Abgleich: der Karten-Reset lässt laufende Läufe stehen', () => {
+  const c = card();
+  const timers = [setInterval(() => {}, 1e6), setInterval(() => {}, 1e6)];
+  Object.assign(c, { linkCheckRunning: true, linkCheckStatus: 'x', _linkCheckTimer: timers[0],
+    crosscheckRunning: true, crosscheckItemId: 4, crosscheckStatus: 'y', _crosscheckTimer: timers[1] });
+  c.resetRecherche();
+  timers.forEach(clearInterval);
+  assert.deepEqual([c.linkCheckRunning, c.linkCheckStatus, c._linkCheckTimer], [true, 'x', timers[0]]);
+  assert.deepEqual([c.crosscheckRunning, c.crosscheckItemId, c.crosscheckStatus, c._crosscheckTimer], [true, 4, 'y', timers[1]]);
+  const src = readFileSync(new URL('../../public/js/cards/recherche-card.js', import.meta.url), 'utf8');
+  const runs = src.slice(src.indexOf('jobRuns:'), src.indexOf('filterScopes:'));
+  for (const w of ['research-link-check', '_linkCheckTimer', 'research-crosscheck', '_crosscheckTimer']) assert.ok(runs.includes(w), w);
+  assert.doesNotMatch(src.match(/timerKeys: \[.*\]/)[0], /_linkCheckTimer|_crosscheckTimer/);
+});
+
+test('Ladefehler ist vom «geändert» der Tab-Rückkehr unterscheidbar', async () => {
+  const c = card();
+  responder = () => ({ status: 500, body: {} });
+  assert.equal(await c.loadRecherche(), LOAD_FAILED);
 });
 
 test('togglePin lädt neu (Server-Reihenfolge je sortBy) statt lokal zu sortieren', async () => {
@@ -472,4 +487,11 @@ test('saveEdit ohne Änderung: kein PATCH, kein Undo-Schritt, Formular zu', asyn
   assert.equal(calls.filter(x => x.opts.method === 'PATCH').length, 0);
   assert.equal(recorded.length, 0);
   assert.equal(c.detailEditing, false);
+});
+
+test('Gelingt ein Laden ausserhalb des Einblendens, ist der frühere Ladefehler erledigt', async () => {
+  const c = card({ cardLoadFailed: true });
+  responder = (url) => ({ status: 200, body: url.includes('/count') ? {} : [] });
+  await c.loadRecherche();
+  assert.equal(c.cardLoadFailed, false);
 });

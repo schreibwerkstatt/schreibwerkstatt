@@ -82,7 +82,7 @@ export const threadsMethods = {
       chapter_id: this.threadDraft.chapter_id ? parseInt(this.threadDraft.chapter_id) : null,
     };
     // Unverändert → kein PATCH, kein Record (der leerte sonst den Redo-Stack
-    // und das nächste Strg+Z täte sichtbar nichts) — wie saveEditAct/beatFieldsEqual.
+    // und das nächste Strg+Z täte sichtbar nichts) — wie saveEditAct/saveEditBeat.
     if (Object.keys(after).every(k => after[k] === before[k])) { this.cancelEditThread(); return; }
     // Wie saveEditAct: im Undo/Redo-Flight nicht dazwischen schreiben.
     const m = this._beginMutation();

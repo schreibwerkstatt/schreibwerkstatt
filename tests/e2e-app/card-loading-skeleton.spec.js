@@ -109,6 +109,70 @@ test('Listen-Karten: Skelett statt Leerzustand, solange die Liste lädt', async 
   }
 });
 
+// Schulwege (Spalte «Schulzeit») und Alters-Index (Werte) kommen nach dem Katalog:
+// stünde die Tabelle vorher da, verteilten sich ihre Spalten vor den Augen neu.
+test('Figuren «Alter» und Lebenslauf: Inhalt erst, wenn alle Antworten da sind', async ({ page }) => {
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  const done = await holdRoute(page, `**/figures/${bookId}`, {
+    figuren: [{ id: 'fig_skel_1', name: 'Skelett-Probe', typ: 'hauptfigur', geburtstag: '1980', beziehungen: [], kapitel: [], eigenschaften: [], lebensereignisse: [{ datum: '1999', jahr: 1999, ereignis: 'Lehre', typ: 'persoenlich' }] }],
+  });
+  done();
+  const releaseAlter = await holdRoute(page, `**/figures/${bookId}/alter`, { figuren: [], geburten: { fig_skel_1: { y: 1980, quelle: 'steckbrief' } }, scan: null });
+  const releaseSchule = await holdRoute(page, `**/figures/${bookId}/schulwege`, { schulsystem: null, wege: {}, geburten: {} });
+
+  await page.evaluate(() => { window.__app.toggleFiguresCard(); });
+  await page.locator('.card--figuren .tabs-btn[data-tab="alter"]').click();
+  const tab = page.locator('.card--figuren .figur-alter');
+  const skeleton = tab.locator('.entity-skeleton');
+  await expect(skeleton).toBeVisible();
+  releaseAlter();
+  await page.waitForFunction(() => window.Alpine.$data(document.querySelector('.card--figuren')).figurenAlterData);
+  await expect(skeleton).toBeVisible();
+  await expect(tab.locator('table')).toHaveCount(0);
+  await expect(tab.locator('.card-hint:visible')).toHaveCount(1); // nur die Einleitung
+  releaseSchule();
+  await expect(tab.locator('table')).toContainText('Skelett-Probe');
+  await expect(skeleton).toBeHidden();
+  await expect(tab.locator('.card-hint:visible')).toHaveCount(2); // dazu «noch keine Analyse»
+
+  await page.locator('.card--figuren .tabs-btn[data-tab="lebenslauf"]').click();
+  await expect(page.locator('.figur-cv-table thead')).toContainText('Skelett-Probe');
+});
+
+// x-if rendert den Inhalt sofort, x-show blendet ein Bild später aus: die Tabelle
+// stünde sonst ein Bild lang unter dem Skelett und spränge danach hoch.
+test('Meine Bücher: Tabelle springt nicht, wenn das Skelett weicht', async ({ page }) => {
+  await bootApp(page);
+  await page.evaluate(() => {
+    window.__shifts = [];
+    window.__shiftObs = new PerformanceObserver((l) => {
+      for (const e of l.getEntries()) for (const x of e.sources) {
+        if (x.node?.closest?.('.card--mybooks')) window.__shifts.push([x.previousRect.top, x.currentRect.top]);
+      }
+    });
+    window.__shiftObs.observe({ type: 'layout-shift' });
+    location.hash = '#meine-buecher';
+  });
+  await expect(page.locator('.mybooks-table')).toBeVisible();
+  await page.waitForTimeout(300);
+  const spruenge = await page.evaluate(() => { window.__shiftObs.disconnect(); return window.__shifts; });
+  expect(spruenge.filter(([von, nach]) => Math.abs(von - nach) > 20)).toEqual([]);
+});
+
+test('Wortschatz: Skelett statt «noch keine Analyse», solange der Index lädt', async ({ page }) => {
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  const release = await holdRoute(page, `**/lexicon/${bookId}`, { stats: null });
+  await page.evaluate(() => { window.__app.toggleWortschatzCard(); });
+  const card = page.locator('.card--wortschatz');
+  await expect(card.locator('.entity-skeleton')).toBeVisible();
+  await expect(card.locator('.muted-msg--spaced:visible')).toHaveCount(0);
+  release();
+  await expect(card.locator('.entity-skeleton')).toBeHidden();
+  await expect(card.locator('.muted-msg--spaced:visible')).toHaveCount(1);
+});
+
 // Schnelle Ladevorgänge (localhost, Cache) sollen kein Skelett aufblitzen
 // lassen: die Platzhalter blenden erst nach ~150 ms ein. Der Platz steht ab
 // dem ersten Frame (kein Layout-Sprung), nur unsichtbar.

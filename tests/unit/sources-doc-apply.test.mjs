@@ -34,3 +34,33 @@ test('noch dieselbe Quelle offen → Formular wird nachgezogen', () => {
   assert.equal(c.srcDraft.has_doc, true);
   assert.equal(c.srcDraft.doc_name, 'a.pdf');
 });
+
+test('Index-Anzeige und Nachladen gehören der Quelle des Uploads', async () => {
+  const c = Object.assign(card(1), { srcDocIndexing: false, _srcIndexTimer: null, _srcIndexIds: [] });
+  c.srcDraft = { has_doc: true, doc_indexed_at: null };
+  c._pollSourceIndexJob('j1', 1);
+  assert.equal(c.srcDocIndexLabel(), 'sources.doc.indexRunning');
+  c.srcEditingId = 2; // andere Quelle offen
+  assert.equal(c.srcDocIndexLabel(), 'sources.doc.indexPending');
+  const urls = [];
+  globalThis.fetch = async (url) => {
+    urls.push(String(url));
+    const body = { ...reply, doc_indexed_at: '2026-12-30' };
+    return { ok: true, status: 200, json: async () => body, clone() { return this; } };
+  };
+  await c._sourceIndexDone();
+  assert.deepEqual(urls, ['/sources/1']);
+  assert.equal(c.sources[0].doc_indexed_at, '2026-12-30');
+  assert.equal(c.srcDraft.doc_indexed_at, null);
+  assert.equal(c.srcDocIndexing, false);
+});
+
+test('Anhang entfernen beendet nur den eigenen Index-Lauf', () => {
+  const c = Object.assign(card(1), { srcDocIndexing: false, _srcIndexTimer: null, _srcIndexIds: [] });
+  c._pollSourceIndexJob('j1', 1);
+  c._dropSourceIndex(2);
+  assert.equal(c.srcDocIndexing, true);
+  c._dropSourceIndex(1);
+  assert.equal(c.srcDocIndexing, false);
+  assert.equal(c._srcIndexTimer, null);
+});

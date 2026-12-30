@@ -344,7 +344,6 @@ export const treeLoadMethods = {
         await this._loadSidebarBadges(bookId, signal);
       } catch { /* Cache-Fehler ignorieren, Fallback auf Live-Berechnung */ }
 
-      this.showTreeCard = true;
       // sidebarMode + diaryCalendarYearMonth werden bereits synchron vor dem
       // Fetch gesetzt (siehe oben), damit der Kalender nicht erst nach dem
       // Page-Load aus dem Tree aufpoppt.

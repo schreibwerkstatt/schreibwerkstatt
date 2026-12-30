@@ -1,6 +1,6 @@
 # ERD — schreibwerkstatt
 
-Stand: Schema-Version 434, 221 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
+Stand: Schema-Version 438, 223 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
 
 Quelle: Squashed-Schema-Snapshot in [db/squashed-schema.js](../db/squashed-schema.js) (regeneriert via `npm run squash:regen`) + [db/migrations.js](../db/migrations.js). Drift gegen die Legacy-Migration-Kette ist durch [tests/unit/squash-drift.test.mjs](../tests/unit/squash-drift.test.mjs) gegated. Mermaid-Diagramme — in VSCode mit „Markdown Preview Mermaid Support" (oder GitHub) direkt sichtbar.
 
@@ -81,6 +81,7 @@ erDiagram
   books ||--o{ book_shelf            : "shelved by"
   books ||--o{ komplett_scope        : "run scope"
   pages ||--o{ komplett_page_state   : "analysed text"
+  books ||--o{ analysis_stand        : "analysed at"
   books ||--o{ ai_proposals          : "open style suggestion"
   books ||--o{ book_share_invites    : has
   books ||--o{ page_locks            : locks
@@ -169,7 +170,8 @@ erDiagram
   hubspot_connections ||--o{ sync_media_cache : "media"
 
   books ||--o{ share_links           : has
-  pages ||--o{ share_links           : "shared as page"
+  pages |o--o{ share_links           : "shared as page"
+  page_deletions |o--o{ share_links  : "parked with trash"
   chapters ||--o{ share_links        : "shared as chapter"
   app_users ||--o{ share_links       : owns
   share_links ||--o{ share_comments  : has
@@ -199,6 +201,7 @@ erDiagram
   pages ||--|| page_stats            : has
   pages ||--o{ chat_sessions         : has
   pages ||--o{ page_figure_mentions  : has
+  pages ||--o{ figure_page_belege    : has
   pages ||--o{ page_location_mentions : has
   pages ||--o{ page_song_mentions    : has
   pages ||--o{ figure_events         : at
@@ -253,6 +256,7 @@ erDiagram
   app_users ||--o{ book_shelf        : "pins/archives"
   app_users ||--o{ komplett_scope    : "chooses run scope"
   app_users ||--o{ komplett_page_state : "catalogue of"
+  app_users ||--o{ analysis_stand    : "analysis of"
   app_users ||--o{ page_style_hidden : "hides checks"
   app_users ||--|| author_profile    : "own style profile"
   app_users ||--o{ ai_proposals      : "open AI suggestion"
@@ -302,6 +306,7 @@ erDiagram
   figures ||--o{ location_figures        : at
   figures ||--o{ song_figures            : likes
   figures ||--o{ page_figure_mentions    : mentioned
+  figures ||--o{ figure_page_belege      : "evidence (unnamed)"
   locations ||--o{ page_location_mentions : mentioned
   songs ||--o{ page_song_mentions        : mentioned
   figures ||--o{ continuity_issue_figures: ref
@@ -1005,6 +1010,7 @@ erDiagram
     INTEGER verstorben   "0|1, setzt nur der Autor; ein todestag heisst immer 1"
     TEXT    todestag     "freies Datum wie geburtstag; lib/figure-death.js"
     TEXT    weitere_namen "JSON-Array weiterer Ruf-/Spitznamen aus der Analyse; nicht figure_aliases (Autor-bestätigt)"
+    INTEGER namenlos     "1 = Name ist eine Umschreibung, 0 = Eigenname, NULL = von der Analyse nicht gesagt (dann aus dem Namen abgeleitet)"
   }
   figure_aliases {
     INTEGER id         PK
@@ -1177,6 +1183,11 @@ erDiagram
     INTEGER count
     INTEGER first_offset
   }
+  figure_page_belege {
+    INTEGER figure_id    PK,FK
+    INTEGER page_id      PK,FK
+    TEXT    quelle       "analyse = von der Komplettanalyse genannt, semantik = Vermutung der Bedeutungssuche"
+  }
   page_location_mentions {
     INTEGER page_id      PK,FK
     INTEGER location_id  PK,FK
@@ -1344,6 +1355,7 @@ erDiagram
   figures   ||--o{ figure_appearances : appears
   figures   ||--o{ figure_events      : has
   figures   ||--o{ page_figure_mentions: mentioned
+  figures   ||--o{ figure_page_belege : evidence
   figures   ||--o{ scene_figures      : in
   figures   ||--o{ location_figures   : at
   figures   ||--o{ song_figures       : likes
@@ -1495,7 +1507,7 @@ erDiagram
     REAL    pov_konfidenz
     TEXT    pov_beleg
     INTEGER pov_abweichung          "weicht von deklarierter Soll-Perspektive ab"
-    INTEGER intensitaet             "Spannungskurve 1-5"
+    INTEGER intensitaet             "ungenutzt: Bestandswerte"
     TEXT    intensitaet_begruendung
     TEXT    zusammenfassung
     INTEGER sort_order
@@ -1513,7 +1525,7 @@ erDiagram
     INTEGER id          PK
     INTEGER book_id     FK "CASCADE"
     TEXT    user_email  FK "SET NULL, UNIQUE(book_id, user_email)"
-    TEXT    report_json "KI-Dach-Befund/Autoren-Befund (JSON)"
+    TEXT    report_json "ungenutzt: Bestandszeilen, wird nicht mehr geschrieben"
     TEXT    updated_at
   }
 
@@ -2334,6 +2346,14 @@ erDiagram
     TEXT    kind       PK "all | filler | weak | long | repeat | readability"
     TEXT    created_at
   }
+  analysis_stand {
+    INTEGER book_id     PK,FK "books(book_id) CASCADE"
+    TEXT    user_email  PK,FK "app_users(email) CASCADE"
+    TEXT    bereich     PK "figuren | orte | szenen | ereignisse | songs | fakten | erzaehlprofil"
+    TEXT    analysed_at "letzte vollständige Auswertung, nie Handänderung"
+    TEXT    model
+    INTEGER delta       "1 = Lauf «Nur Änderungen»"
+  }
   komplett_page_state {
     INTEGER page_id     PK,FK "pages(page_id) CASCADE"
     TEXT    user_email  PK,FK "app_users(email) CASCADE"
@@ -2892,7 +2912,8 @@ erDiagram
   share_links {
     TEXT    token              PK "22-Zeichen base64url"
     TEXT    kind               "page|chapter|book (CHECK)"
-    INTEGER page_id            FK "FK pages(page_id) — nur bei kind='page'"
+    INTEGER page_id            FK "FK pages(page_id) — nur bei kind='page'; NULL, solange der Abschnitt im Papierkorb liegt"
+    INTEGER page_deletion_id   FK "FK page_deletions(id) ON DELETE CASCADE — kind='page' im Papierkorb; CHECK genau eines von page_id/page_deletion_id"
     INTEGER chapter_id         FK "FK chapters(chapter_id) — nur bei kind='chapter'; bei kind='book' beide NULL"
     INTEGER book_id            FK "FK books(book_id) ON DELETE CASCADE"
     TEXT    owner_email        FK "FK app_users(email) ON DELETE CASCADE"
@@ -2915,6 +2936,7 @@ erDiagram
     TEXT    reader_email "optionale Leser-Mail (kein Account), nullable — Reply-Benachrichtigung"
     TEXT    reader_token "opaker Per-Browser-Token (Self-Erkennung), nullable"
     TEXT    author_email FK "FK app_users(email) ON DELETE SET NULL — gesetzt bei Owner-Antwort"
+    INTEGER is_author    "0|1 — Autor hat geschrieben; bleibt nach Konto-Loeschung wahr"
     TEXT    body         "max 4000 Zeichen"
     TEXT    edited_at    "gesetzt, wenn Leser den eigenen Kommentar nachtraeglich bearbeitet hat"
     TEXT    anchor_bid   "data-bid des verankerten Blocks, NULL=allgemein"
@@ -2923,7 +2945,7 @@ erDiagram
     INTEGER anchor_end   "Offset-Hinweis im Block"
     TEXT    resolved_at  "Owner-Resolve-Marker (nur Root)"
     TEXT    ip_hash      "SHA-256(ip + Server-Salt) fuer Rate-Limit"
-    TEXT    suggestion_text       "Review: Ersatztext fuer die verankerte Stelle, NULL=Kommentar"
+    TEXT    suggestion_text       "Review: Ersatztext fuer die verankerte Stelle, leer=Streichung, NULL=Kommentar"
     TEXT    suggestion_state      "open|accepted|rejected (CHECK), NULL ohne Vorschlag"
     TEXT    suggestion_decided_at "Entscheid des Owners"
     TEXT    suggestion_kind       "replace|insert_after|insert_before|delete_block (CHECK), NULL=replace"
@@ -2948,6 +2970,7 @@ erDiagram
     TEXT    reader_token "Browser, der den Namen beansprucht hat, nullable"
     TEXT    done_at      "«Review abschliessen», nullable"
     TEXT    done_note    "Schlussnotiz, nullable"
+    TEXT    done_token   "Browser, der die Schlussnotiz geschrieben hat, nullable"
     TEXT    created_at
   }
   share_views {
@@ -3014,7 +3037,8 @@ erDiagram
   blog_connections ||--o{ sync_media_cache      : "media"
   hubspot_connections ||--o{ sync_media_cache   : "media"
   books            ||--o{ share_links       : has
-  pages            ||--o{ share_links       : "shared as page"
+  pages            |o--o{ share_links       : "shared as page"
+  page_deletions   |o--o{ share_links       : "parked with trash"
   chapters         ||--o{ share_links       : "shared as chapter"
   app_users        ||--o{ share_links       : owns
   share_links      ||--o{ share_comments    : has

@@ -5,7 +5,7 @@
 
 const { normName: _normalizeName, nameTokens: _nameTokens, nameQualifier, stripNameQualifier } = require('../../../../lib/name-normalize');
 const { figureEvidence, figureDistinctive, FIGURE_CONTRADICTION } = require('../../../../lib/entity-match');
-const { unionKapitel, fillEmpty, copyKap } = require('../../../../lib/entity-match/merge-fields');
+const { unionKapitel, unionAbschnitte, fillEmpty, copyKap } = require('../../../../lib/entity-match/merge-fields');
 
 // Katalog-Anker (`katalog_id`): die Extraktion meldet, welche Bestandsfigur sie meint.
 // Zwei Einträge mit VERSCHIEDENEM Anker sind zwei Figuren, egal wie ähnlich die Namen
@@ -62,6 +62,11 @@ function _mergeFigurFields(canon, other, { sum }) {
   const wn = [...(canon.weitere_namen || []), ...(other.weitere_namen || [])].filter(n => typeof n === 'string' && n.trim());
   if (wn.length) canon.weitere_namen = [...new Map(wn.map(n => [n.trim().toLowerCase(), n.trim()])).values()];
   if (other.ist_erzaehler === true) canon.ist_erzaehler = true;
+  // Namenlos bleibt nur, wer in beiden Varianten keinen Namen hat; die Abschnitte gelten weiter.
+  if (canon.namenlos !== other.namenlos) {
+    if ([canon.namenlos, other.namenlos].includes(false)) canon.namenlos = false; else delete canon.namenlos;
+  }
+  if (other.abschnitte?.length) canon.abschnitte = unionAbschnitte(canon.abschnitte, other.abschnitte);
   canon.kapitel = (canon.kapitel || []).map(copyKap);
   unionKapitel(canon, other.kapitel, { sum, fallback: 1 });
 }
@@ -263,7 +268,9 @@ function _mergeQualifierResidue(figuren, idRemap, onDrop) {
   for (const f of figuren) {
     if (nameQualifier(f.name)) continue;
     const variants = variantsByBase.get(_normalizeName(f.name)) || [];
-    if (variants.length < 2) continue;
+    // Vorab getrennte Namensvettern (../namensvettern.js): der Eintrag ohne Zusatz ist hier die
+    // Hauptfigur, kein übrig gebliebener Rest.
+    if (variants.length < 2 || variants.some(v => v.__namensvetter)) continue;
     const own = _residueWords(f);
     const scored = variants
       .filter(v => _indicatorScore(v, f) > FIGURE_CONTRADICTION)

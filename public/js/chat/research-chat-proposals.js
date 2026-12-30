@@ -235,6 +235,7 @@ export const researchProposalMethods = {
     const app = window.__app;
     const p = this.researchProposals(msg)[pi];
     if (!p) return;
+    const bookId = window.Alpine?.store('nav').selectedBookId ?? null;
     const itemId = p.saved_item_id || p.exists_item_id || await this.saveResearchProposal(msg, pi);
     if (!itemId) return;
     const k = `src:${_key(msg, pi)}`;
@@ -247,7 +248,7 @@ export const researchProposalMethods = {
         message: app.t('recherche.toSource.done', { title: src?.title || p.title || '' }),
         severity: 'ok',
         jobType: 'source',
-        bookId: window.Alpine?.store('nav').selectedBookId ?? null,
+        bookId,
       });
     } catch (e) {
       this.errorMessage = e?.status === 400

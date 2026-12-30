@@ -16,10 +16,12 @@ async function _responseError(r) {
 export const exportMethods = {
   async bookExport(fmt) {
     const ref = this._exportEntity();
-    if (!ref || this.bookExportLoading) return;
+    if (this.bookExportLoading) return;
+    if (!ref) { this.bookExportError = window.__app.t('export.error.scopeMissing'); return; }
     this.bookExportLoading = fmt;
     this.bookExportError = '';
     try {
+      await window.__app.settleDrafts?.();
       const url = `/export/${encodeURIComponent(ref.scope)}/${encodeURIComponent(ref.id)}/${encodeURIComponent(fmt)}`;
       const r = await fetch(url);
       if (!r.ok) throw await _responseError(r);
@@ -41,6 +43,7 @@ export const exportMethods = {
     this.bookExportLoading = 'swbook';
     this.bookExportError = '';
     try {
+      await window.__app.settleDrafts?.();
       const qs = new URLSearchParams();
       if (this.migrateAnalysis) qs.set('analysis', '1');
       if (this.migrateLektorat) qs.set('lektorat', '1');

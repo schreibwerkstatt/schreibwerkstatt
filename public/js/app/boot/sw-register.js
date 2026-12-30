@@ -224,7 +224,9 @@ export function registerServiceWorker() {
         }
         if (isOffline()) {
           if (app) app.$store.shell.updateAvailable = true;
-          onReconnect(() => location.reload(), { once: true });
+          // Wie ein schiefer Tab: neu laden, sobald Netz da ist und niemand schreibt.
+          skewed = true;
+          onReconnect(healSkew, { once: true });
           return;
         }
         // Wartet schon ein neuer SW, hilft ein blosser Reload nicht: der alte SW
@@ -270,6 +272,9 @@ export function registerServiceWorker() {
       // Update wartet still, sein Banner steht ohnehin. Den Wechsel holt die
       // Update-Politik nach, sobald der andere Tab frei ist.
       let applying = false;
+      // Sperre vor dem Reload lösen: bricht der User ihn in der Rückfrage des
+      // Browsers ab, muss der Knopf wieder gehen.
+      const reloadSoon = () => setTimeout(() => { applying = false; location.reload(); }, 2000);
       const applyUpdate = async ({ interactive = false } = {}) => {
         if (applying) return;
         applying = true;
@@ -282,7 +287,7 @@ export function registerServiceWorker() {
         const w = window.__pendingWorker || reg.waiting;
         if (w) {
           try { w.postMessage({ type: 'skip-waiting' }); } catch {}
-          setTimeout(() => location.reload(), 2000);
+          reloadSoon();
           return;
         }
         let attempts = 0;
@@ -293,7 +298,7 @@ export function registerServiceWorker() {
           try { await reg.update(); } catch {}
           const fresh = reg.waiting || window.__pendingWorker;
           if (fresh) { try { fresh.postMessage({ type: 'skip-waiting' }); } catch {} }
-          setTimeout(() => location.reload(), 2000);
+          reloadSoon();
           return;
         }
         try {
@@ -306,6 +311,7 @@ export function registerServiceWorker() {
         } catch {}
         try { await reg.unregister(); } catch {}
         try { sessionStorage.removeItem('sw-update-attempts'); } catch {}
+        applying = false;
         location.reload();
       };
       window.__applyUpdate = applyUpdate;

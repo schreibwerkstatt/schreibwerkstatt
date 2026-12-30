@@ -6,7 +6,7 @@ Was ein anderer Tab, ein anderes Gerät oder ein anderer User am offenen Buch ä
 |---|---|---|---|
 | **Buch-Kanal, `changed`** | Manuskript-Writes (Text, Anlegen, Löschen, Verschieben) | Content-Store-Facade → `emitBookChange` ([lib/book-events.js](../lib/book-events.js)) | eigenes **Gerät** (gleiche E-Mail + Device-ID), wie `/changes` |
 | **Buch-Kanal, `meta`** | alles am Buch ausserhalb des Manuskripts | Middleware [lib/live-writes.js](../lib/live-writes.js) + explizit `emitBookMeta(book, 'comments')` in `routes/share/*` | eigener **Tab** (Header `X-Tab-Id` ↔ `tab_id` des Streams) |
-| **Tab-Kanal** | Manuskript-Writes an die anderen Tabs **desselben** Browsers (`page-saved`, `page-deleted`) | [public/js/tab-bus.js](../public/js/tab-bus.js) (BroadcastChannel), gesendet aus [repo/content.js](../public/js/repo/content.js) | BroadcastChannel stellt nicht an den Sender zu |
+| **Tab-Kanal** | Manuskript-Writes an die anderen Tabs **desselben** Browsers (`page-saved`, `page-deleted`) und Baum-Änderungen (`structure`) | [public/js/tab-bus.js](../public/js/tab-bus.js) (BroadcastChannel), gesendet aus [repo/content.js](../public/js/repo/content.js) | BroadcastChannel stellt nicht an den Sender zu |
 
 Der Buch-Kanal ist der SSE-Stream `GET /events/stream?book_id=…&device_id=…&tab_id=…` ([routes/events/book-channel.js](../routes/events/book-channel.js), Client [public/js/event-stream.js](../public/js/event-stream.js)). Er schickt **Anstösse, keine Daten**: `book { changed, presence, meta: [...] }`, zusammengefasst über 250 ms. Die Daten holt der Browser danach über dieselben ACL-geprüften Routen wie beim normalen Laden.
 

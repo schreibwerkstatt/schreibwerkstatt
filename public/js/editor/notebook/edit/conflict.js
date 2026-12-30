@@ -176,7 +176,7 @@ export const conflictMethods = {
   // `localBaseAt`: Stempel, auf dem `localHtml` zusätzlich zur Editor-Basis
   // aufbaut (Auflösung: der Remote-Stand, gegen den sie getroffen wurde).
   // `silent` (quickSave): bei Block-Kollision nur Banner + Draft, kein Modal.
-  async _retryAfterConflict({ localHtml, source, pageId, pageName, tag, liveLocal = false, localBaseAt = null, silent = false, session = null }) {
+  async _retryAfterConflict({ localHtml, source, pageId, tag, liveLocal = false, localBaseAt = null, silent = false, session = null }) {
     // `editSaving` bleibt bis zum Schluss gesetzt: während Merge-Read und
     // Re-Save darf weder der Autosave-Tick noch ein zweiter Klick einen
     // parallelen PUT absetzen. Öffnet der Merge das Auflösungs-Modal, kehren
@@ -190,7 +190,7 @@ export const conflictMethods = {
     if (!this._stillEditing(pageId, session)) return { stale: true };
     try {
       const saved = await savePage(pageId, {
-        html: merge.saveHtml, pageName, source, expectedUpdatedAt: merge.expectedAt,
+        html: merge.saveHtml, source, expectedUpdatedAt: merge.expectedAt,
         reason: merge.own ? 'own-echo' : 'remerge',
       });
       return { saved, html: merge.saveHtml };

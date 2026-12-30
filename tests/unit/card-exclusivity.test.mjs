@@ -67,7 +67,6 @@ function makeCtx() {
     showEditorCard: false,
     asideSlot: null,
     ideenScope: 'page',
-    showTreeCard: false,
     // resetView-Pflichtdaten
     bookReviewHistory: [],
     showGlobalZeitstrahl: false,
@@ -81,11 +80,11 @@ function makeCtx() {
         figurenStatus: '', figurenProgress: 0, selectedFigurId: null,
         figurenFilters: { kapitel: '', seite: '', suche: '' },
         ereignisseFilters: { figurId: '', kapitel: '', seite: '', subtyp: '', suche: '' },
-        szenenUpdatedAt: null, selectedSzeneId: null,
+        selectedSzeneId: null,
         szenenFilters: { wertung: '', figurId: '', kapitel: '', ortId: '', suche: '' },
-        orteUpdatedAt: null, selectedOrtId: null,
+        selectedOrtId: null,
         orteFilters: { figurId: '', kapitel: '', szeneId: '', suche: '' },
-        songsUpdatedAt: null, selectedSongId: null,
+        selectedSongId: null,
         songsFilters: { figurId: '', kapitel: '', genre: '', kontextTyp: '', suche: '' },
         kontinuitaetFilters: { figurId: '', kapitel: '', schwere: '' },
       },
@@ -147,12 +146,10 @@ test('_closeOtherMainCards: schliesst Editor + Seiten-Chat (Seitenebene exklusiv
   const c = makeCtx();
   c.showEditorCard = true;
   c.showChatCard = true;
-  c.showTreeCard = true;
   c.showFiguresCard = true;
   c._closeOtherMainCards('figures');
   assert.equal(c.showEditorCard, false, 'Editor schliesst beim Wechsel auf Buch-Karte');
   assert.equal(c.showChatCard, false, 'Seiten-Chat schliesst mit dem Editor');
-  assert.equal(c.showTreeCard, true, 'Tree bleibt aktiv');
 });
 
 test('toggleChatCard: lebt parallel zum Editor (Seiten-Chat-Ausnahme)', async () => {
@@ -160,12 +157,10 @@ test('toggleChatCard: lebt parallel zum Editor (Seiten-Chat-Ausnahme)', async ()
   // Editor bleibt offen, Tree bleibt offen.
   const c = makeCtx();
   c.showEditorCard = true;
-  c.showTreeCard = true;
   await c.toggleChatCard();
   assert.equal(c.showChatCard, true);
   assert.equal(c.showEditorCard, true,
     'Seiten-Chat schliesst Editor NICHT – läuft daneben');
-  assert.equal(c.showTreeCard, true);
 });
 
 test('toggleStilCard: öffnet & schliesst andere Karten', async () => {

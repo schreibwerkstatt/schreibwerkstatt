@@ -188,3 +188,12 @@ test('Tagebuch: ein leeres Kapitel ist keine Schreibfront (Einträge legt der Ka
     assert.deepEqual(computeNextSteps({ ...base, tree, pageCount, buchtyp: 'tagebuch' }, open), []);
   }
 });
+
+test('Offene Leser-Kommentare: vor den eigenen Baustellen, weggeklickt bis sich die Zahl ändert', () => {
+  const out = computeNextSteps({ ...base, readerComments: 3, ideen: ideen(5) }, open);
+  assert.deepEqual(out[0], { kind: 'readerComments', key: 'overview.readerComments.7.3', params: { n: 3 } });
+  const closed = (key) => key !== 'overview.readerComments.7.3';
+  assert.notEqual(computeNextSteps({ ...base, readerComments: 3 }, closed)[0]?.kind, 'readerComments');
+  assert.equal(computeNextSteps({ ...base, readerComments: 4 }, closed)[0].kind, 'readerComments');
+  assert.deepEqual(computeNextSteps({ ...base, readerComments: 0 }, open), []);
+});

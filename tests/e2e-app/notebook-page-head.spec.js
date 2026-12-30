@@ -53,6 +53,10 @@ async function openPage(page, idx) {
   return pageId;
 }
 
+async function waitHeadLoaded(page) {
+  await expect.poll(() => page.evaluate(() => window.Alpine.$data(document.querySelector('#editor-card .page-head')).headLoaded)).toBe(true);
+}
+
 async function startEdit(page) {
   await page.evaluate(() => window.__app.startEdit());
   await page.waitForSelector('#editor-card .page-content-view--editing', { timeout: 15000 });
@@ -173,6 +177,7 @@ test.describe('Notebook: Titel-Kopf des Beitrags', () => {
     await reboot(page);
     await selectSeededBook(page);
     await openPage(page, 2);
+    await waitHeadLoaded(page);
 
     await expect(page.locator(`${HEAD} .page-head__kicker`)).toHaveText('Kultur');
     await expect(page.locator(`${HEAD} .page-head__title`)).toHaveText('Ein Abend im Depot');
@@ -190,6 +195,7 @@ test.describe('Notebook: Titel-Kopf des Beitrags', () => {
     }, pageId);
     await openPage(page, 0);
     await openPage(page, 4);
+    await waitHeadLoaded(page);
     await expect(page.locator(`${HEAD} .page-head__title`)).toBeVisible();
 
     // DER SCHALTER LEBT NUR IN DER EDIT-TOOLBAR. Im Lesemodus gibt es ihn
@@ -226,6 +232,7 @@ test.describe('Notebook: Titel-Kopf des Beitrags', () => {
     await startEdit(page);
     await (await viewItem(page, HEAD_LABEL, false)).click();
     await stopEdit(page);
+    await waitHeadLoaded(page);
     await expect(page.locator(`${HEAD} .page-head__title`)).toBeVisible();
   });
 

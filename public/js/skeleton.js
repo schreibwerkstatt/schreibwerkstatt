@@ -40,12 +40,19 @@ export function skeletonMarkup(kind, count) {
 
 export function registerSkeleton() {
   if (typeof window === 'undefined' || !window.Alpine) return;
-  window.Alpine.directive('skeleton', (el, { expression, modifiers }) => {
+  window.Alpine.directive('skeleton', (el, { expression, modifiers }, { evaluateLater, effect }) => {
     const kind = modifiers.includes('tiles') ? 'tiles' : 'rows';
     el.classList.add(kind === 'tiles' ? 'skeleton-tiles' : 'entity-skeleton');
     el.setAttribute('role', 'status');
     el.setAttribute('aria-label', tRaw('common.loading'));
     // Statisch: die Anzahl ist eine Literal-Zahl im Template, kein State.
     el.innerHTML = skeletonMarkup(kind, expression);
+    // x-if rendert den Inhalt sofort, x-show blendet erst im nächsten Bild aus: der
+    // Inhalt stünde kurz unter dem Skelett und spränge dann hoch. Darum nimmt sich
+    // das Skelett sofort weg; das Einblenden bleibt bei x-show.
+    const cond = el.getAttribute('x-show');
+    if (!cond) return;
+    const isVisible = evaluateLater(cond);
+    effect(() => isVisible((v) => { if (!v) el.style.display = 'none'; }));
   });
 }

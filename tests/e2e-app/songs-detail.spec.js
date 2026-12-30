@@ -54,6 +54,16 @@ test('Songs: Figuren nach Rolle gruppiert, erste Erwähnung als Kapitel, Suche �
   await expect(row(de[2]).locator('.entity-ref')).toHaveCount(1);
   await expect(row(de[3]).locator('.entity-ref')).toHaveCount(1);
 
+  // Gruppiert: Kapitelkopf, dann «Ohne Kapitel»; die Zeile nennt das Kapitel nicht mehr.
+  const chip = card.locator('[data-song-id="song_1"] .entity-ref--kapitel');
+  await expect(chip).toHaveCount(1);
+  await card.locator('.view-menu-toggle').click();
+  await card.locator('.view-menu-panel [role="menuitemcheckbox"]').click();
+  await expect(card.locator('.entity-group-head')).toHaveCount(2);
+  await expect(card.locator('.entity-group-head').nth(1)).toContainText(await page.evaluate(() => window.__app.t('chapterGroups.ohne')));
+  await expect(chip).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
   await card.locator('.filter-search-input').fill('ruhig');
   await expect(card.locator('[data-song-id]')).toHaveCount(1);
   await expect(card.locator('[data-song-id="song_2"]')).toBeVisible();

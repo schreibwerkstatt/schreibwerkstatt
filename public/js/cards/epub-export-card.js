@@ -98,6 +98,7 @@ export function registerEpubExportCard() {
         // book:changed: laufenden Export räumen + Publikations-Meta neu laden.
         onBookChanged: async () => {
           this._resetExportRun();
+          this._resetExportScope();
           this.pubLoaded = false;
           this._pubBookId = null;
           this.exportSnapshotId = '';
@@ -257,7 +258,7 @@ export function registerEpubExportCard() {
         if (this.exportError) return;
       }
       const ref = this._exportEntity();
-      if (!ref) { this.exportError = window.__app.t('epubExport.error.startFailed'); return; }
+      if (!ref) { this.exportError = window.__app.t('export.error.scopeMissing'); return; }
       const snapId = this._exportSnapshotIdForSubmit();
       await this._runExportJob({
         scope: ref.scope,

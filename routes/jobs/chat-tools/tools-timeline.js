@@ -180,7 +180,7 @@ function tool_get_timeline(input, ctx) {
 
   return pagedList(input, ctx, {
     head: {
-      ...analysisStand(ctx),
+      ...analysisStand(ctx, 'ereignisse'),
       ...(focusFig ? { focus: { fig_id: focusFig.fig_id, name: focusFig.name } } : {}),
       total: enriched.length,
     },

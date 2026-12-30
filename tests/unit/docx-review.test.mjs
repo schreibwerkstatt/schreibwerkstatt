@@ -425,3 +425,41 @@ test('Export: insert_before wird ein eingefügter Absatz vor dem Block', async (
   assert.doesNotMatch(xml.slice(mark, mark + 3000), /<w:del /, 'der Block selbst bleibt unmarkiert');
   assert.deepEqual(opts.reviewStats, { suggestions: 1, comments: 0, skipped: 0 });
 });
+
+test('Neuer Absatz hinter einer Liste am Abschnittsende: hinter die Liste, nicht in den letzten Punkt', () => {
+  const blocks = blocksFromPages([
+    { id: 1, html: '<p data-bid="p1">Davor steht das.</p><ul data-bid="l1"><li><p data-bid="i1">Erster Punkt</p></li><li><ol data-bid="l2"><li><p data-bid="i2">Letzter Punkt</p></li></ol></li></ul>' },
+    { id: 2, html: '<p data-bid="p2">Nächster Abschnitt.</p>' },
+  ]);
+  const doc = { paragraphs: [
+    para([['same', 'Letzter Punkt']], { bookmarks: ['i2'], list: true }),
+    para([['ins', 'Neue Prosa dahinter.']], { bookmarks: [], markIns: { author: 'L', date: null } }),
+    para([['same', 'Nächster Abschnitt.']], { bookmarks: ['p2'] }),
+  ] };
+  const r = deriveReview(doc, blocks);
+  assert.deepEqual(r.suggestions.map(s => [s.kind, s.bid, s.text]), [['insert_after', 'l1', 'Neue Prosa dahinter.']]);
+  const last = deriveReview({ paragraphs: doc.paragraphs.slice(0, 2) }, blocks);
+  assert.deepEqual(last.suggestions.map(s => [s.kind, s.bid]), [['insert_after', 'l1']]);
+});
+
+test('Absatz samt beider Absatzmarken gelöscht: das Zusammenwachsen der Nachbarn wird gemeldet', () => {
+  const blocks = [blk('Erster Absatz.', 'b1'), blk('Zweiter Absatz.', 'b2'), blk('Dritter Absatz.', 'b3')];
+  const M = { author: 'L', date: null };
+  const run = (secondMark) => deriveReview({ paragraphs: [
+    para([['same', 'Erster Absatz.']], { markDel: M }),
+    para([['del', 'Zweiter Absatz.']], { bookmarks: ['b2'], markDel: secondMark }),
+    para([['same', 'Dritter Absatz.']], { bookmarks: ['b3'] }),
+  ] }, blocks).report.filter(x => x.kind === 'structure').length;
+  assert.equal(run(M), 1);
+  assert.equal(run(null), 0, 'nur der Absatz dazwischen fällt weg');
+});
+
+test('Export: Antwort des Autors ohne Anzeigenamen heisst nicht «Leser»', async () => {
+  const b = demoBundle();
+  const [first] = blocksOf(b);
+  const threads = [{ id: 2, anchor_bid: first.bid, anchor_quote: 'Gregor Samsa', suggestion_text: null, reader_name: null, is_author: 0,
+    body: 'Name kursiv?', created_at: '2026-12-01T10:05:00.000Z',
+    replies: [{ id: 3, author_display_name: null, reader_name: null, is_author: 1, body: 'Nein.', created_at: '2026-12-02T08:00:00.000Z' }] }];
+  const comments = await partOf(await buildDocxProfile(b, { lang: 'de', reviewThreads: threads }), 'word/comments.xml');
+  assert.deepEqual([...comments.matchAll(/w:author="([^"]*)"/g)].map(m => m[1]), ['Leser', 'Autor']);
+});

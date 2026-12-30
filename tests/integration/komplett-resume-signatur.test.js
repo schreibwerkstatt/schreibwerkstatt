@@ -30,6 +30,9 @@ test.beforeEach(() => {
   s.set('ai.komplett.coverage_audit_chapters', 0);
   s.set('ai.komplett.attribute_check', false);
   s.set('ai.komplett.narrative_profile', false);
+  // Rückfrage bei gleichem Rufnamen AUS («Anna» steht hier in jedem Kapitel):
+  // ein Call mehr, eigener Test in komplett-namensvettern.test.js.
+  s.set('ai.komplett.entity_match_judge', false);
 });
 
 async function runKomplett(bookId, opts) {

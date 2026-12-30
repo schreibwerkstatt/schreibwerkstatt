@@ -172,8 +172,12 @@
   margin-top: calc((1lh - var(--edit-status-meter-h)) / 2);
 }
 
-/* Ideen-/Recherche-Marker je Abschnitt: `.count-badge--outline`, hier nur
-   die Farbe (Ideen: Akzent, Recherche: Karten-Akzent, klickbar). */
+/* Kommentar-/Ideen-/Recherche-Marker je Abschnitt: `.count-badge--outline`,
+   hier nur die Farbe (Ideen: Akzent, die anderen: Karten-Akzent, klickbar). */
+.comment-count-badge {
+  --count-accent: var(--card-accent-share);
+  --count-accent-text: var(--card-accent-share);
+}
 .recherche-count-badge {
   --count-accent: var(--card-accent-recherche);
   --count-accent-text: var(--card-accent-recherche);

@@ -50,7 +50,6 @@ export const settingsMethods = {
       this._applyResearchSettings(data);
       this._applySchoolSettings(data);
       this._applyIdeenStages(data);
-      this._stilprofilReattach(bookId);
       this._loadStilprofilProposal(bookId);
     } catch (e) {
       // Ohne geladenen Stand bleibt `bookSettingsLoaded` false — saveBookSettings
@@ -179,8 +178,10 @@ export const settingsMethods = {
     try {
       const data = await sendJson('/jobs/stilprofil', 'POST', { book_id: Number(bookId) });
       window.dispatchEvent(new CustomEvent(EVT.JOB_ENQUEUED, { detail: { type: 'stilprofil', jobId: data.jobId } }));
+      if (!this._isSelectedBook(bookId)) return;
       this._stilprofilPoll(data.jobId, bookId);
     } catch (e) {
+      if (!this._isSelectedBook(bookId)) return;
       this.stilprofilGenerating = false;
       this.stilprofilError = tFetchError(e);
     }
@@ -203,17 +204,12 @@ export const settingsMethods = {
     });
   },
 
-  // Laufender Lauf nach Reload/Kartenwechsel: Fortschritt wieder anhängen
-  // (aus der Job-Queue des Stores; ein schon beendeter Lauf kommt über
-  // job:finished → onStilprofilJobFinished).
-  _stilprofilReattach(bookId) {
-    if (this.stilprofilGenerating || this._stilprofilPollTimer) return;
-    const queued = window.Alpine?.store('jobs')?.jobQueueItems || [];
-    const job = queued.find(j => j.type === 'stilprofil' && String(j.bookId) === String(bookId));
-    if (!job) return;
+  // Laufender Lauf ohne Poller (cards/card-job-runs.js); ein schon beendeter
+  // kommt über job:finished → onStilprofilJobFinished.
+  _stilprofilAttach(job) {
     this.stilprofilGenerating = true;
     this.stilprofilProgress = job.progress || 0;
-    this._stilprofilPoll(job.id, bookId);
+    this._stilprofilPoll(job.id, job.bookId);
   },
 
   _stilprofilIdle() {
@@ -224,8 +220,9 @@ export const settingsMethods = {
   },
 
   _stilprofilFinish(job, bookId) {
+    // Anzeige zuerst: die Karte kann zu sein, der Lauf ist trotzdem vorbei.
+    if (this._isSelectedBook(bookId)) this._stilprofilIdle();
     if (!this._isFormBook(bookId)) return;
-    this._stilprofilIdle();
     if (!job || isCancelledJob(job)) return;
     if (job.status === 'error') {
       this.stilprofilError = window.__app.t('book.settings.stilprofil.genError');

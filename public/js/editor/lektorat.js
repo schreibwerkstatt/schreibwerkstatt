@@ -192,7 +192,7 @@ export const lektoratMethods = {
   // nicht gespeichert — Ergebnis `{ noop: true, skipped, pageId, stale }`.
   async _loadApplyAndSave(selectedErrors, onProgress, source = 'lektorat-apply', { checkAmbiguous = false, rich = false, skipNoop = false } = {}) {
     const pageId = this.currentPage.id;
-    const pageName = this.currentPage.name;
+    const bookId = this.$store.nav.selectedBookId; // Anführungszeichen-Stil ist je Buch
     onProgress(10, this.t('lektorat.loadingPage'));
     const page = await contentRepo.loadPage(pageId, { fresh: true });
     page.html = stripFocusArtefacts(page.html || '');
@@ -209,8 +209,8 @@ export const lektoratMethods = {
     // ziehen (de-CH «», de-DE „" …), bevor sie persistiert werden. Ganze Seite,
     // damit Quotes vollen Open/Close-Kontext haben. Idempotent, fehlertolerant.
     // Zieht auch « - » auf den Gedankenstrich; das Lektorat meldet ihn darum nicht.
-    if (selectedErrors.length > 0 && this.$store.nav.selectedBookId) {
-      const { html } = await runQuoteNormalizeHtml({ bookId: this.$store.nav.selectedBookId, html: finalHtml });
+    if (selectedErrors.length > 0 && bookId) {
+      const { html } = await runQuoteNormalizeHtml({ bookId, html: finalHtml });
       finalHtml = html;
     }
 
@@ -223,7 +223,6 @@ export const lektoratMethods = {
     // genau diesen Stamp. Wenn dazwischen jemand schreibt → 409 vom Server.
     const saved = await savePage(pageId, {
       html: finalHtml,
-      pageName,
       source,
       expectedUpdatedAt: page.updated_at || null,
     });
@@ -564,7 +563,7 @@ export const lektoratMethods = {
       }
       this.setStatus(msg, false, UNDO_WINDOW_MS);
       this._rememberLektoratUndo?.({
-        pageId, pageName: this.currentPage?.name, preHtml, updatedAt: savedUpdatedAt, checkId,
+        pageId, preHtml, updatedAt: savedUpdatedAt, checkId,
         bookedApplied, bookedSelected, appliedOriginals: appliedNow.map(f => f.original),
       });
       // Befundliste bleibt stehen (wie im Edit-Modus): Übernommenes trägt

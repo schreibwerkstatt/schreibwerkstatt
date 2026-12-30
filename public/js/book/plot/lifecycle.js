@@ -5,7 +5,7 @@
 import { fetchJson } from '../../utils.js';
 import { sameData } from '../../utils/same-data.js';
 import { memoMethods } from '../../cards/card-memo.js';
-import { loadToken } from '../../cards/book-guard.js';
+import { loadToken, clearLoadFailed } from '../../cards/book-guard.js';
 import { dragIdle } from '../../sortable-dnd.js';
 import { checksState } from './checks.js';
 
@@ -51,6 +51,7 @@ export const lifecycleMethods = {
         data = await fetchJson(`/plot?book_id=${bookId}`);
         if (stale()) return;
       } while (this._boardWrites !== writes);
+      clearLoadFailed(this);
       const idle = silent && dragIdle();
       if (idle) { await idle; return stale() ? undefined : this.loadBoard({ silent: true, keepError }); }
       if (silent && this._boardWriteActive()) { this._pendingWake = true; return; }
@@ -67,6 +68,7 @@ export const lifecycleMethods = {
       this.acts = Array.isArray(data.acts) ? data.acts : [];
       this.threads = Array.isArray(data.threads) ? data.threads : [];
       this.beats = Array.isArray(data.beats) ? data.beats : [];
+      this._rebaseBeatDraft();
       this.relations = Array.isArray(data.relations) ? data.relations : [];
       this.geburtsjahre = data.geburtsjahre && typeof data.geburtsjahre === 'object' ? data.geburtsjahre : {};
       this.geburtsjahrAusText = Array.isArray(data.geburtsjahrAusText) ? data.geburtsjahrAusText : [];
@@ -82,7 +84,8 @@ export const lifecycleMethods = {
       this.loadIdeaBacklinks('thread', { into: 'threadIdeaBacklinks' });
     } catch (e) {
       // `loading` bei stillem Laden: es hat ein lautes überholt und muss für es melden.
-      if (stale() || (silent && !this.loading)) return;
+      if (stale()) return;
+      if (silent && !this.loading) return false;
       failed = true;
       this.errorMessage = app.t('plot.error.load');
       this.acts = []; this.threads = []; this.beats = []; this.relations = []; this.geburtsjahre = {}; this.geburtsjahrAusText = [];
@@ -129,6 +132,7 @@ export const lifecycleMethods = {
     if (pendingBeat != null) this._focusBeatById(pendingBeat, { fromLoad: true });
     // Beat-Zellen für SortableJS (neu) binden, sobald das Board gerendert ist.
     this._scheduleReattach?.();
+    if (failed) return false;
   },
 
   resetPlot() {

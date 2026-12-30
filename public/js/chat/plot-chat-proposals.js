@@ -474,7 +474,7 @@ export const plotProposalMethods = {
       // persistiert: Board neu laden (leert auch die Historie).
       if (p.after_act_id || p.at_start) {
         try {
-          await this._placePlotAct(act, p);
+          await this._placePlotAct(act, p, bookId);
         } catch (e) {
           if (!g.ok()) return act.id;
           // Meldung über den Reload retten (loadBoard leert sie sonst) und über
@@ -570,7 +570,7 @@ export const plotProposalMethods = {
   // Neuen Akt hinter after_act_id bzw. an den Anfang seines Bereichs stellen.
   // Nicht als eigener Undo-Record: das Undo des Anlegens entfernt den Akt samt
   // seinem Platz in der Reihenfolge.
-  async _placePlotAct(act, p) {
+  async _placePlotAct(act, p, bookId) {
     const scope = act.thread_id ?? null;
     const ordered = this.acts
       .filter(a => (a.thread_id ?? null) === scope && a.id !== act.id)
@@ -586,6 +586,6 @@ export const plotProposalMethods = {
     const byId = new Map(ordered.map(a => [a.id, a]));
     this.acts = this.acts.map(a => byId.get(a.id) || a);
     this._memos = {};
-    await sendJson('/plot/acts/order', 'PUT', { book_id: Alpine.store('nav').selectedBookId, order: ordered.map(a => a.id) });
+    await sendJson('/plot/acts/order', 'PUT', { book_id: bookId, order: ordered.map(a => a.id) });
   },
 };

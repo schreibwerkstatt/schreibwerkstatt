@@ -65,7 +65,7 @@ test('Ein Weg: jede Befund-Oberfläche nutzt den Kern, Herkunft aus der SSoT', (
   const surfaces = {
     'public/partials/kontinuitaet-issue.html': /x-idee-capture="kontinuitaetIdeeSpec\(issue\)"/,
     'public/partials/buchlandkarte-redundanz.html': /x-idee-capture="redundanzIdeeSpec\(pair\)"/,
-    'public/partials/erzaehlprofil-befund.html': /x-idee-capture="erzaehlprofilIdeeSpec\('autor', b\)"/,
+    'public/partials/erzaehlprofil.html': /x-idee-capture="erzaehlprofilIdeeSpec\(l\)"/,
     'public/partials/plot-ki-runs.html': /x-idee-capture="konfliktIdeeSpec\(k\)"/,
     'public/partials/plot-abgleich.html': /x-idee-capture="abgleichIdeeSpec\(b\)"/,
     'public/partials/motiv-befunde.html': /x-idee-capture="konfliktIdeeSpec\(k\)"/,

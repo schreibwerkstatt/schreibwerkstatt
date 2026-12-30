@@ -84,6 +84,9 @@ test('Find-Leiste wandert auch mit der Ideen-Karte mit', async ({ page }) => {
 
 test('Ersetzen springt zum nächsten Treffer, nicht an den Anfang', async ({ page }) => {
   await openEditor(page);
+  // Andere Specs desselben Shards bearbeiten den Seed-Abschnitt. Für die
+  // Treffernavigation einen eigenen, bekannten Text setzen statt ihn zu erwarten.
+  await page.locator('#editor-card .page-content-view--editing').fill('e e e e e e e');
   await page.keyboard.press('Control+F');
   await expect(page.locator('.edit-find')).toBeVisible();
   const data = () => page.evaluate(() => {
@@ -137,4 +140,90 @@ test('Erster Treffer oben in langem Absatz wird sichtbar gescrollt', async ({ pa
     return t.top >= box.top && t.bottom <= box.bottom && t.top >= 0 && t.bottom <= window.innerHeight;
   });
   await expect.poll(visible, { timeout: 5000, message: 'Treffer liegt ausserhalb des sichtbaren Bereichs' }).toBe(true);
+});
+
+test('Ctrl+F in der Leseansicht: eigene Leiste, nur Suchen, kein Ersetzen', async ({ page }) => {
+  await bootApp(page);
+  await selectSeededBook(page);
+  await page.evaluate(async () => { await window.__app.selectPage(window.Alpine.store('nav').pages[0]); });
+  const view = page.locator('#editor-card .page-content-view:not(.page-content-view--editing)');
+  await expect(view).toBeVisible({ timeout: 15000 });
+  const word = await view.evaluate((el) => el.textContent.match(/\p{L}{4,}/u)[0]);
+
+  await page.evaluate(() => {
+    window.addEventListener('keydown', (e) => { if (e.key === 'f') window.__findPrevented = e.defaultPrevented; });
+  });
+  await page.keyboard.press('Control+f');
+  const input = page.locator('.edit-find .edit-find-input').first();
+  await expect(input).toBeFocused();
+  expect(await page.evaluate(() => window.__findPrevented)).toBe(true);
+  await expect(page.locator('.edit-find-input--replace')).toBeHidden();
+
+  const data = (key) => page.evaluate((k) => {
+    const v = window.Alpine.$data(document.querySelector('[x-data="editorFindCard"]'))[k];
+    return Array.isArray(v) ? v.length : v;
+  }, key);
+  await input.fill(word);
+  await expect.poll(() => data('findMatches')).toBeGreaterThan(0);
+  await page.keyboard.press('Enter');
+  await expect(input).toBeFocused();
+
+  // In den Edit-Modus: die Leiste bleibt, sucht im Schreibfeld und kann ersetzen.
+  await page.evaluate(() => window.__app.startEdit());
+  await expect(page.locator('.edit-find-input--replace')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => {
+    const d = window.Alpine.$data(document.querySelector('[x-data="editorFindCard"]'));
+    return !!d.findMatches[0]?.startNode?.parentElement?.closest('.page-content-view--editing');
+  })).toBe(true);
+
+  // Zurück in die Leseansicht, Esc schliesst.
+  await page.evaluate(() => window.__app.cancelEdit());
+  await expect(page.locator('.edit-find-input--replace')).toBeHidden();
+  await input.focus();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.edit-find')).toBeHidden();
+  expect(await data('findOpen')).toBe(false);
+});
+
+test('Suche der Leseansicht schliesst mit dem Abschnitt', async ({ page }) => {
+  await bootApp(page);
+  await selectSeededBook(page);
+  await page.evaluate(async () => { await window.__app.selectPage(window.Alpine.store('nav').pages[0]); });
+  await expect(page.locator('#editor-card .page-content-view:not(.page-content-view--editing)')).toBeVisible({ timeout: 15000 });
+  await page.keyboard.press('Control+f');
+  await expect(page.locator('.edit-find')).toBeVisible();
+  await page.evaluate(() => window.__app.toggleBookOverviewCard());
+  await expect(page.locator('.edit-find')).toBeHidden();
+  await expect.poll(() => page.evaluate(() =>
+    window.Alpine.$data(document.querySelector('[x-data="editorFindCard"]')).findOpen)).toBe(false);
+});
+
+// Das Bild des Diagramms kommt nach dem Text: danach ist der Quelltext ausgeblendet
+// und zählt nicht mehr als Treffer.
+test('Suche der Leseansicht sucht nach dem Zeichnen der Diagramme neu', async ({ page }) => {
+  await bootApp(page);
+  await selectSeededBook(page);
+  await page.evaluate(async () => { await window.__app.selectPage(window.Alpine.store('nav').pages[0]); });
+  const view = page.locator('#editor-card .page-content-view:not(.page-content-view--editing)');
+  await expect(view).toBeVisible({ timeout: 15000 });
+  await view.evaluate((el) => {
+    el.insertAdjacentHTML('beforeend', '<p>Zwergkoenig eins</p><pre class="mermaid">graph TD; A[Zwergkoenig]</pre><p>Zwergkoenig zwei</p>');
+  });
+  await page.keyboard.press('Control+f');
+  await expect(page.locator('.edit-find')).toHaveAttribute('aria-label', await page.evaluate(() => window.__app.t('find.titleRead')));
+  await page.locator('.edit-find .edit-find-input').first().fill('Zwergkoenig');
+  const state = () => page.evaluate(() => {
+    const d = window.Alpine.$data(document.querySelector('[x-data="editorFindCard"]'));
+    return [d.findMatches.length, d.findIndex];
+  });
+  await expect.poll(state).toEqual([3, 0]);
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect.poll(state).toEqual([3, 2]);
+  await view.evaluate((el) => {
+    const pre = el.querySelector('pre.mermaid');
+    pre.classList.add('mermaid--rendered');
+    document.dispatchEvent(new CustomEvent('diagrams-drawn'));
+  });
+  await expect.poll(state).toEqual([2, 1]);
 });

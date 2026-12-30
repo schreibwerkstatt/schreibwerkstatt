@@ -12,7 +12,7 @@ export function signalLinkGone() {
   document.dispatchEvent(new CustomEvent(EVT.SHARE_LINK_GONE));
 }
 
-// JSON-Schreib-Call; wirft Error(error_code) mit `status`. 410 meldet den
+// JSON-Schreib-Call; wirft Error(error_code) mit `status` (429: `retryAfter` in s). 410 meldet den
 // verschwundenen Link zusätzlich über signalLinkGone().
 export async function sendJson(url, method, payload) {
   const res = await fetch(url, {
@@ -24,6 +24,7 @@ export async function sendJson(url, method, payload) {
   if (!res.ok) {
     const err = new Error(j.error_code || 'ERR');
     err.status = res.status;
+    if (j.retry_after > 0) err.retryAfter = Number(j.retry_after);
     if (res.status === 410) signalLinkGone();
     throw err;
   }
@@ -36,9 +37,15 @@ const send = sendJson;
 // widerrufener Link überall gleich erklärt wird statt als „Fehler".
 export function errorText(err, t) {
   const code = err && err.message;
-  if (err && err.status === 429) return t('comment_rate_limited');
+  if (err && err.status === 429) {
+    const min = Math.ceil((err.retryAfter || 0) / 60);
+    // Ersetzt hier: die `t` der Reader-Module kennen keine Parameter.
+    if (min > 1) return t('comment_rate_limited_min').replace('{min}', () => String(min));
+    return t(min === 1 ? 'comment_rate_limited_minOne' : 'comment_rate_limited');
+  }
   if (code === 'INVALID_EMAIL') return t('email_invalid');
   if (code === 'HAS_REPLIES') return t('delete_has_replies');
+  if (code === 'INVALID_PARENT') return t('reply_parent_gone');
   if (code === 'BODY_REQUIRED') return t('form_empty');
   if (code === 'SUGGESTION_OPEN') return t('suggestion_open');
   if (code === 'SUGGESTION_DECIDED') return t('suggestion_decided');
@@ -48,6 +55,13 @@ export function errorText(err, t) {
   if (code === 'SUGGESTION_ANCHOR_TOO_LONG') return t('suggestion_quote_too_long');
   if (err && (err.status === 410 || code === 'GONE')) return t('link_gone');
   return t('form_error');
+}
+
+// Ersatztext eines Vorschlags → Felder des Requests. Leer heisst streichen und
+// geht nur ausdrücklich an den Server (suggestion_delete); null = kein Vorschlag.
+export function suggestionPayload(suggestion) {
+  if (suggestion == null) return {};
+  return suggestion ? { suggestion } : { suggestion_delete: true };
 }
 
 export function createApi({ token, rt, savedEmail }) {
@@ -72,9 +86,10 @@ export function createApi({ token, rt, savedEmail }) {
       document.dispatchEvent(new CustomEvent(EVT.SHARE_COMMENT_POSTED));
       return j.comment;
     },
-    // `suggestion` (optional): neuer Ersatztext eines eigenen offenen Vorschlags.
+    // `suggestion` (optional): neuer Ersatztext eines eigenen offenen Vorschlags,
+    // '' = Stelle streichen.
     editOwnComment: (id, body, suggestion) => send(`${base}/comment/${id}`, 'PATCH',
-      suggestion == null ? { reader_token: rt, body } : { reader_token: rt, body, suggestion }),
+      { reader_token: rt, body, ...suggestionPayload(suggestion) }),
     // 409 HAS_REPLIES = der Autor hat geantwortet → die UI zeigt für solche
     // Threads keinen Lösch-Button (Schutz vor Cascade), der Status fängt Races ab.
     deleteOwnComment: (id) => send(`${base}/comment/${id}`, 'DELETE', { reader_token: rt }),

@@ -4,11 +4,11 @@
    landet nicht im gespeicherten HTML. */
 ::highlight(edit-find-match) {
   background: var(--color-find-match-bg);
-  color: inherit;
+  color: var(--color-find-text);
 }
 ::highlight(edit-find-current) {
   background: var(--color-find-current-bg);
-  color: var(--color-find-current-text);
+  color: var(--color-find-text);
 }
 /* Angesprungene Fundstelle im Abschnittstext (Suche, Motive, Figurenbogen,
    Plot, Buchlandkarte — gesetzt von book/passage-highlight.js). */

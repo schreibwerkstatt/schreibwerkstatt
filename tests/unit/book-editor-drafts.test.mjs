@@ -176,7 +176,7 @@ test('Outbox: vom Bucheditor dieses Tabs gehaltener Abschnitt → skip, kein PUT
   const orig = contentRepo.savePage;
   contentRepo.savePage = async () => { puts++; return {}; };
   const box = Object.assign(Object.create(appOutboxMethods), {
-    editMode: false, currentPage: null, conflictResolution: null, _pageNameById: () => 'A',
+    editMode: false, currentPage: null, conflictResolution: null,
   });
   try { assert.equal(await box._flushOneDraft(8), 'skip'); }
   finally { contentRepo.savePage = orig; setLiveEditPages('book', []); clearDraft(8); }
@@ -303,4 +303,37 @@ test('Wiederherstellen ohne Netz: kommt das Netz zurück, wird der Entwurf gespe
     if (desc) Object.defineProperty(globalThis, 'navigator', desc); else delete globalThis.navigator;
     clearTimeout(c._offlineRetryTimer);
   }
+});
+
+// Der Notebook-Editor hat inzwischen am selben Abschnitt einen Entwurf hinterlassen,
+// der Bucheditor kommt mit seinem Stand von vorher zurück.
+test('Warm geöffnet: ungesendeter Notebook-Entwurf kommt in den Block', async () => {
+  store.clear();
+  writeDraft(1, '<p data-bid="a1">im Notebook getippt</p>', '<p data-bid="a1">x</p>', 'T0');
+  const { bookEditorStructureMethods } = await import('../../public/js/cards/book-editor/structure.js');
+  const b = page(1);
+  const c = ctx([b]);
+  c._open = bookEditorStructureMethods._open;
+  Object.assign(c, { _loadedBookId: 7, loadError: '', loading: false, _deactivateBlock() {}, _checkStructure() {}, async _pullStaleBlocks() {} });
+  await c._open(7);
+  assert.equal(b.html, '<p data-bid="a1">im Notebook getippt</p>');
+  assert.equal(b.dirty, true);
+});
+
+test('Block-Entwurf ersetzt keinen fremden Entwurf ungesichert, wohl aber den übernommenen', () => {
+  store.clear();
+  writeDraft(1, '<p data-bid="a1">Notebook</p>', '<p data-bid="a1">x</p>', 'T0');
+  const b = page(1, { dirty: true, html: '<p data-bid="a1">Buch</p>' });
+  ctx([b])._writeBlockDraft(b);
+  assert.equal(readDraft(1).html, '<p data-bid="a1">Buch</p>');
+  assert.deepEqual(listDraftBackups().map((x) => x.html), ['<p data-bid="a1">Notebook</p>']);
+
+  store.clear();
+  writeDraft(1, '<p data-bid="a1">Notebook</p>', '<p data-bid="a1">x</p>', 'T0');
+  const c = page(1);
+  const cx = ctx([c]);
+  cx._restoreBlockDrafts();
+  c.html = '<p data-bid="a1">Notebook weiter</p>';
+  cx._writeBlockDraft(c);
+  assert.deepEqual(listDraftBackups(), []);
 });

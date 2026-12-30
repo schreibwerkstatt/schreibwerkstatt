@@ -8,6 +8,7 @@
 // Leseansicht, dort zeigt die Margin-Rail auch die Leser-Kommentare), alles
 // ohne Abschnitt über `druckreifeAction` (Buchorganizer, Publikation, …).
 
+import { openOrClaim } from '../app/nav-intent.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { memoMethods } from './card-memo.js';
 import { loadDruckreife } from './druckreife-store.js';
@@ -33,7 +34,7 @@ function _runAction(item) {
   if (a.settingsTab) { openBookSettingsTab(a.settingsTab); return; }
   if (a.userSettingsTab) {
     const app = window.__app;
-    openCardWith(CARD_REQUEST.USER_SETTINGS_TAB, a.userSettingsTab, () => (app?.showUserSettingsCard ? null : app?.toggleUserSettingsCard?.()));
+    openCardWith(CARD_REQUEST.USER_SETTINGS_TAB, a.userSettingsTab, () => openOrClaim(app, 'showUserSettingsCard', () => app.toggleUserSettingsCard()));
     return;
   }
   window.__app?.[a.toggle]?.();

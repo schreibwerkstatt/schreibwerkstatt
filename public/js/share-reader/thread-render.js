@@ -14,6 +14,7 @@ import { el, timeEl, submitOnModEnter, singleFlight } from './dom.js';
 import { errorText } from './api.js';
 import { suggestionDiffParts } from '../diff/suggestion-diff.js';
 import { createDraftStore } from './drafts.js';
+import { createSuggestionField } from './suggestion-field.js';
 
 // deps:
 //   t, article, api, savedName
@@ -36,6 +37,21 @@ export function createThreadRenderer(deps) {
   // Offene Inline-Bearbeitungen (id → { body, sugg }): überleben das Re-Render
   // wie offene Antwort-Boxen — eine Aktion an einer anderen Karte lädt neu.
   const editing = new Map();
+  // Threads, deren Antwort gerade unterwegs ist: ein Re-Render oder das Sheet
+  // baut dieselbe Box samt Entwurf neu auf, von dort ginge sie ein zweites Mal raus.
+  const sendingReplies = new Set();
+
+  // Fehler der letzten Antwort je Thread: lädt eine andere Aktion während des
+  // Sendens neu, gehört das `status`-Element zu einer verworfenen Box.
+  const replyErrors = new Map();
+  const replyForms = new Map(); // root.id → offene Box { status, lock, close }
+
+  // Dasselbe für die Inline-Bearbeitung (Kommentar-ID).
+  const sendingEdits = new Set();
+  const editErrors = new Map();
+  const editForms = new Map();
+
+  const editors = new WeakMap(); // Body-Element → offener Inline-Editor
 
   function authorName(c) {
     if (c.is_author) return t('author_badge');
@@ -70,7 +86,7 @@ export function createThreadRenderer(deps) {
   function renderSuggestion(root) {
     const s = root.suggestion;
     const box = el('div', 'comment-suggestion');
-    box.appendChild(el('span', 'comment-suggestion__label', t('suggestion_label')));
+    box.appendChild(el('span', 'comment-suggestion__label', t(s.text ? 'suggestion_label' : 'suggestion_label_delete')));
     const diff = el('div', 'comment-suggestion__diff');
     const parts = suggestionDiffParts(root.anchor?.quote || '', s.text || '')
       || [{ t: 'add', v: s.text || '', c: 'diff-add' }];
@@ -137,6 +153,7 @@ export function createThreadRenderer(deps) {
     btn.type = 'submit';
     const cancel = ghostButton(t('cancel'));
     const status = statusEl();
+    status.textContent = replyErrors.get(root.id) || '';
     actions.appendChild(btn);
     actions.appendChild(cancel);
     actions.appendChild(status);
@@ -145,25 +162,41 @@ export function createThreadRenderer(deps) {
     cancel.addEventListener('click', () => {
       openReplies.delete(root.id);
       drafts.delete(root.id);
+      replyErrors.delete(root.id);
       fillFoot(foot, root);
       onResize();
     });
     submitOnModEnter(ta, () => form.requestSubmit());
+    const lock = (on) => { btn.disabled = on; cancel.disabled = on; ta.readOnly = on; };
+    replyForms.set(root.id, { status, lock, close: () => fillFoot(foot, root) });
+    if (sendingReplies.has(root.id)) lock(true);
     const send = singleFlight(async () => {
       const body = (ta.value || '').trim();
       if (!body) { status.textContent = t('form_empty'); return; }
-      btn.disabled = true;
-      if (!(await ensureIdentity())) { btn.disabled = false; ta.focus(); return; }
+      if (sendingReplies.has(root.id)) return;
+      sendingReplies.add(root.id);
+      replyErrors.delete(root.id);
+      lock(true);
       try {
+        if (!(await ensureIdentity())) { replyForms.get(root.id)?.lock(false); ta.focus(); return; }
         await api.postComment({ parent_id: root.id, body, reader_name: savedName() });
-        openReplies.delete(root.id);
-        drafts.delete(root.id);
-        ta.value = '';
-        await reload();
       } catch (e) {
-        status.textContent = errorText(e, t);
-        btn.disabled = false;
+        const text = errorText(e, t);
+        replyErrors.set(root.id, text);
+        const live = replyForms.get(root.id);
+        live.status.textContent = text;
+        live.lock(false);
+        return;
+      } finally {
+        sendingReplies.delete(root.id);
       }
+      // Gesendet: die jetzt sichtbare Box schliessen, auch wenn das Neuladen ausbleibt —
+      // sonst stünde der Text noch da und ginge ein zweites Mal hinaus.
+      openReplies.delete(root.id);
+      drafts.delete(root.id);
+      replyForms.get(root.id).close();
+      onResize();
+      await reload();
     });
     form.addEventListener('submit', (ev) => { ev.preventDefault(); send(); });
     return form;
@@ -172,18 +205,23 @@ export function createThreadRenderer(deps) {
   // Body-Element durch einen Inline-Editor ersetzen. Bei Speichern lädt reload()
   // die Liste neu (rebaut die Karte); bei Abbruch wird der Body wiederhergestellt.
   function startEditInline(c, bodyEl, status, { restore = null } = {}) {
+    // Schon offen (zweiter Klick auf «Bearbeiten»): nur hin, nicht den
+    // getippten Stand mit dem gespeicherten Text überschreiben.
+    const openEditor = editors.get(bodyEl);
+    if (openEditor?.isConnected) { openEditor.querySelector('textarea')?.focus(); return; }
     const editor = el('div', 'share-thread__edit');
     // Eigener offener Vorschlag: Ersatztext mit bearbeiten; die Begründung darf
     // dann leer sein. Entschiedene Vorschläge bleiben fest (Server: 409).
     const editSugg = c.suggestion?.state === 'open';
     let sta = null;
     if (editSugg) {
-      sta = el('textarea', 'comment-rail__textarea share-thread__suggestion-edit');
-      sta.rows = 2;
-      sta.maxLength = 4000;
-      sta.value = restore && restore.sugg != null ? restore.sugg : (c.suggestion.text || '');
-      sta.setAttribute('aria-label', t('suggestion_text_label'));
-      editor.appendChild(sta);
+      const field = createSuggestionField({
+        t, rows: 2, cls: 'comment-rail__textarea share-thread__suggestion-edit',
+        value: restore && restore.sugg != null ? restore.sugg : (c.suggestion.text || ''),
+        onErase: () => ta.focus(),
+      });
+      sta = field.field;
+      editor.appendChild(field.root);
     }
     const ta = el('textarea', 'comment-rail__textarea');
     ta.rows = 3;
@@ -200,6 +238,7 @@ export function createThreadRenderer(deps) {
     editor.appendChild(ta);
     editor.appendChild(acts);
     bodyEl.replaceWith(editor);
+    editors.set(bodyEl, editor);
     // Wiederhergestellt (Re-Render): den Fokus setzt die Facade zurück, nicht hier.
     if (!restore) setTimeout(() => (sta || ta).focus(), 20);
     onResize();
@@ -207,15 +246,32 @@ export function createThreadRenderer(deps) {
     remember();
     ta.addEventListener('input', remember);
     if (sta) sta.addEventListener('input', remember);
-    cancel.addEventListener('click', () => { editing.delete(c.id); editor.replaceWith(bodyEl); onResize(); });
+    cancel.addEventListener('click', () => { editing.delete(c.id); editErrors.delete(c.id); status.textContent = ''; editor.replaceWith(bodyEl); onResize(); });
+    const lock = (on) => { save.disabled = on; cancel.disabled = on; ta.readOnly = on; if (sta) sta.readOnly = on; };
+    editForms.set(c.id, { status, lock, close: () => { status.textContent = ''; editor.replaceWith(bodyEl); } });
+    if (editErrors.has(c.id)) status.textContent = editErrors.get(c.id);
+    if (sendingEdits.has(c.id)) lock(true);
     const doSave = singleFlight(async () => {
       const val = (ta.value || '').trim();
-      const sval = sta ? (sta.value || '').trim() : null;
-      if (sta && !sval) { status.textContent = t('form_empty'); return; }
+      const sval = sta ? (sta.value || '').trim() : null; // '' = streichen
       if (!val && !sta) { status.textContent = t('form_empty'); return; }
-      save.disabled = true;
-      try { await api.editOwnComment(c.id, val, sval); editing.delete(c.id); await reload(); }
-      catch (e) { status.textContent = errorText(e, t); save.disabled = false; }
+      if (sendingEdits.has(c.id)) return;
+      sendingEdits.add(c.id);
+      editErrors.delete(c.id);
+      lock(true);
+      try { await api.editOwnComment(c.id, val, sval); }
+      catch (e) {
+        const text = errorText(e, t);
+        editErrors.set(c.id, text);
+        const live = editForms.get(c.id);
+        live.status.textContent = text;
+        live.lock(false);
+        return;
+      } finally { sendingEdits.delete(c.id); }
+      editing.delete(c.id);
+      editForms.get(c.id).close();
+      onResize();
+      await reload();
     });
     save.addEventListener('click', doSave);
     submitOnModEnter(ta, doSave);

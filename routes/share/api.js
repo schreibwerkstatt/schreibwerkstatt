@@ -8,7 +8,7 @@ const contentStore = require('../../lib/content-store');
 const shareLinks = require('../../db/share-links');
 const shareReview = require('../../db/share-review');
 const reviewImports = require('../../db/review-imports');
-const { guardBook, resolveBookRole, sessionEmail } = require('../../lib/acl');
+const { guardBook, requireBook, resolveBookRole, sessionEmail } = require('../../lib/acl');
 const { setContext } = require('../../lib/log-context');
 const { emitBookMeta } = require('../../lib/book-events');
 const { recordUsageEvent } = require('../../lib/usage-events');
@@ -16,7 +16,7 @@ const notify = require('../../lib/notify');
 const logger = require('../../logger');
 const H = require('../../lib/share-helpers');
 
-const { jsonBody, INTRO_MAX, ANCHOR_BID_RE, resolveBidsToPages, backfillScopeBlockIds, serializeCommentForOwner } = H;
+const { jsonBody, INTRO_MAX, resolveBidsToPages, backfillScopeBlockIds, serializeCommentForOwner } = H;
 const { chapterScopeIds } = require('../../lib/load-contents');
 
 // ── Auth-Mw ──────────────────────────────────────────────────────────────────
@@ -105,16 +105,14 @@ const _modeOf = (v) => (v === 'review' ? 'review' : 'leser');
 function register(router) {
   router.get('/api/links', requireSession, (req, res) => {
     const me = sessionEmail(req);
-    const bookId = parseInt(req.query.book_id, 10);
-    if (bookId && !guardBook(req, res, bookId, 'viewer')) return;
+    const bookId = requireBook(req, res, req.query.book_id, 'viewer', 'BOOK_ID_REQUIRED');
+    if (!bookId) return;
     try {
       // Buch-Owner sieht alle Links seines Buchs (auch die anderer Mitarbeiter),
       // alle anderen nur die eigenen.
-      const rows = !bookId
-        ? shareLinks.listSharesByOwner(me)
-        : req.bookRole === 'owner'
-          ? shareLinks.listSharesForBook(bookId)
-          : shareLinks.listSharesByOwnerAndBook(me, bookId);
+      const rows = req.bookRole === 'owner'
+        ? shareLinks.listSharesForBook(bookId)
+        : shareLinks.listSharesByOwnerAndBook(me, bookId);
       res.json(rows.map(r => _listRow(r, me)));
     } catch (e) {
       logger.error('[share/api/links GET] ' + e.message);
@@ -124,10 +122,10 @@ function register(router) {
 
   // Pro-Seite-Zähler offener Reviewer-Kommentare über alle Links des Buchs
   // (Page-, Chapter- und Book-Shares). Befüllt den Badge am „Teilen"-Menü und
-  // im Tree. Page-Shares: direkt via link.page_id. Chapter/Book-Shares: verankerte
-  // Kommentare via anchor_bid → Seite (Block-Scan über den Content-Store, nur
+  // im Tree. Verankerte Kommentare via anchor_bid → Seite, auch bei Page-Shares: nach
+  // dem Teilen eines Abschnitts steht der Block im neuen (Block-Scan über den Content-Store, nur
   // einmal pro Buch und nur wenn überhaupt verankerte Kommentare vorliegen);
-  // nicht-verankerte Kommentare lassen sich keiner Seite zuordnen und zählen nicht.
+  // ohne Anker (oder mit verschwundenem) zählt die Seite eines Page-Shares, sonst keine.
   router.get('/api/page-comment-counts', requireSession, async (req, res) => {
     const ownerEmail = sessionEmail(req);
     const bookId = parseInt(req.query.book_id, 10);
@@ -141,17 +139,12 @@ function register(router) {
       // Block-IDs der noch aufzulösenden, verankerten Kommentare sammeln.
       const pendingBids = new Set();
       for (const r of rows) {
-        if (r.kind === 'page') bump(r.page_id);
-        else if (r.anchor_bid) pendingBids.add(String(r.anchor_bid).toLowerCase());
+        if (r.anchor_bid) pendingBids.add(String(r.anchor_bid).toLowerCase());
       }
 
       // Block→Seite-Map nur bauen, wenn nötig (gecachter Scan über die Buch-Seiten).
-      if (pendingBids.size) {
-        const bidToPage = await resolveBidsToPages(bookId, pendingBids);
-        for (const r of rows) {
-          if (r.kind !== 'page' && r.anchor_bid) bump(bidToPage[String(r.anchor_bid).toLowerCase()]);
-        }
-      }
+      const bidToPage = pendingBids.size ? await resolveBidsToPages(bookId, pendingBids) : {};
+      for (const r of rows) bump((r.anchor_bid && bidToPage[String(r.anchor_bid).toLowerCase()]) || (r.kind === 'page' ? r.page_id : null));
       res.json(counts);
     } catch (e) {
       logger.error('[share/api/page-comment-counts GET] ' + e.message);
@@ -189,8 +182,11 @@ function register(router) {
           for (const id of chapterScopeIds(Number(cid), chapters)) inChapterShares[id] = (inChapterShares[id] || 0) + n;
         }
       }
+      // Ein Buch-Share zeigt ausgeschlossene Kapitel nicht.
+      const bookLink = { kind: 'book', book_id: bookId };
+      const bookChapters = bookCount ? await H.scopeChapterIds(bookLink) : new Set();
       for (const p of pages) {
-        const n = bookCount
+        const n = (bookCount && H.pageInScope(bookLink, p, bookChapters) ? bookCount : 0)
           + (p.chapter_id != null ? (inChapterShares[p.chapter_id] || 0) : 0)
           + (pageCount[p.id] || 0);
         if (n > 0) counts[p.id] = n;
@@ -206,7 +202,7 @@ function register(router) {
   // Kommentar-Leiste der Leseansicht: der Client gruppiert zu Threads und filtert
   // per Anker (data-bid/quote) auf die aktuell gerenderte Seite. Jede Zeile trägt
   // share_token → Reply/Resolve/Delete nutzen die bestehenden Owner-Endpoints.
-  router.get('/api/book-comments/:book_id', requireSession, (req, res) => {
+  router.get('/api/book-comments/:book_id', requireSession, async (req, res) => {
     const ownerEmail = sessionEmail(req);
     const bookId = parseInt(req.params.book_id, 10);
     if (!Number.isInteger(bookId) || bookId <= 0) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
@@ -216,7 +212,14 @@ function register(router) {
       // «Gesehen» setzt nur die eigenen Links (Unread gehoert dem Ersteller).
       const rows = shareLinks.listCommentsByOwnerBook(ownerEmail, bookId, { allLinks: req.bookRole === 'owner' });
       if (req.query.mark_seen === '1') shareLinks.markOwnerSeenForBook(ownerEmail, bookId);
-      res.json(rows.map(serializeCommentForOwner));
+      // Heutiger Abschnitt des verankerten Blocks (null = gelöscht): beim Teilen
+      // zieht der Block um, der Link bleibt am alten Abschnitt.
+      const bids = new Set(rows.filter(r => r.anchor_bid && !r.parent_id).map(r => String(r.anchor_bid).toLowerCase()));
+      const bidToPage = bids.size ? await resolveBidsToPages(bookId, bids) : {};
+      res.json(rows.map(r => ({
+        ...serializeCommentForOwner(r),
+        anchor_page_id: r.anchor_bid ? bidToPage[String(r.anchor_bid).toLowerCase()] ?? null : null,
+      })));
     } catch (e) {
       logger.error('[share/api/book-comments GET] ' + e.message);
       res.status(500).json({ error_code: 'DB_ERROR' });
@@ -266,7 +269,7 @@ function register(router) {
     if (!guardBook(req, res, bookId, shareLinks.SHARE_CREATE_MIN_ROLE)) return;
 
     try {
-      const created = shareLinks.createShareLink({
+      const created = shareReview.withReviewers(null, reviewers, null, () => shareLinks.createShareLink({
         kind, pageId, chapterId, bookId,
         ownerEmail,
         intro: intro ? String(intro).slice(0, INTRO_MAX) : null,
@@ -275,8 +278,7 @@ function register(router) {
         // App-Hinweis im Reader: Standard an, nur explizites false schaltet ab.
         showPromo: show_promo !== false && show_promo !== 0,
         mode: _modeOf(mode),
-      });
-      if (created.mode === 'review' && Array.isArray(reviewers)) shareReview.replaceReviewers(created.token, reviewers);
+      }));
 
       // data-bid auf den Scope-Seiten nachziehen (Detail-Begruendung am Helper).
       await backfillScopeBlockIds(created);
@@ -293,7 +295,8 @@ function register(router) {
   router.patch('/api/links/:token', requireSession, jsonBody, (req, res) => {
     const ownerEmail = sessionEmail(req);
     const token = String(req.params.token || '');
-    if (!ownLink(req, res, shareLinks.SHARE_CREATE_MIN_ROLE)) return;
+    const current = ownLink(req, res, shareLinks.SHARE_CREATE_MIN_ROLE);
+    if (!current) return;
     const patch = {};
     if ('intro' in (req.body || {})) {
       const intro = req.body.intro;
@@ -307,6 +310,13 @@ function register(router) {
         const d = new Date(exp);
         if (isNaN(d.getTime())) return res.status(400).json({ error_code: 'INVALID_EXPIRES_AT' });
         iso = d.toISOString();
+        // Ein schon abgelaufenes Datum darf beim Bearbeiten der uebrigen Felder
+        // stehen bleiben; neu gesetzt wird keines in der Vergangenheit. Minuten-
+        // genau verglichen: das Formularfeld kennt keine Sekunden.
+        const same = current.expires_at
+          && Math.floor(new Date(current.expires_at) / 60000) === Math.floor(d / 60000);
+        if (!same && d <= new Date()) return res.status(400).json({ error_code: 'EXPIRES_AT_IN_PAST' });
+        if (same) iso = current.expires_at;
       }
       patch.expiresAt = iso;
     }
@@ -318,9 +328,8 @@ function register(router) {
     }
     if ('mode' in (req.body || {})) patch.mode = _modeOf(req.body.mode);
     try {
-      shareLinks.updateShareLink(token, ownerEmail, patch);
-      const row = shareLinks.getShareLinkByToken(token);
-      if (row?.mode === 'review' && Array.isArray(req.body?.reviewers)) shareReview.replaceReviewers(token, req.body.reviewers);
+      shareReview.withReviewers(token, req.body?.reviewers, req.body?.known_reviewer_ids,
+        () => shareLinks.updateShareLink(token, ownerEmail, patch));
       res.json(_listRow(shareLinks.getShareLinkByToken(token), ownerEmail));
     } catch (e) {
       logger.error('[share/api/links PATCH] ' + e.message);
@@ -396,25 +405,18 @@ function register(router) {
     }
   });
 
-  // Owner-Sprung: ordnet einen verankerten Kommentar (Block via data-bid) der
-  // konkreten Seite zu, damit der Editor sie öffnen kann. Page-Share = trivial;
-  // Chapter-Share = Block in den Kapitel-Seiten suchen (Anker speichert keine
-  // page_id).
-  router.get('/api/links/:token/locate', requireSession, async (req, res) => {
-    const link = commentLink(req, res, 'viewer');
-    if (!link) return;
-    const bid = String(req.query?.bid || '').toLowerCase();
-    if (!ANCHOR_BID_RE.test(bid)) return res.status(400).json({ error_code: 'INVALID_ANCHOR' });
-    if (link.kind === 'page') return res.json({ page_id: link.page_id });
-    try {
-      // data-bid ist buchweit eindeutig → gecachter Scan über alle Buch-Seiten
-      // (teilt den Cache mit page-comment-counts).
-      const map = await resolveBidsToPages(link.book_id, new Set([bid]));
-      res.json({ page_id: map[bid] || null });
-    } catch (e) {
-      logger.error('[share/api/links/locate GET] ' + e.message);
-      res.status(500).json({ error_code: 'DB_ERROR' });
-    }
+  // Was an einem Abschnitt/Kapitel haengt, das geloescht werden soll: Zahl der
+  // Links und Kommentare aller Ersteller. Nur Zahlen, darum genuegt die Rolle,
+  // die auch loeschen darf.
+  router.get('/api/usage', requireSession, async (req, res) => {
+    const kind = req.query.kind === 'chapter' ? 'chapter' : 'page';
+    const id = parseInt(req.query.id, 10);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error_code: 'INVALID_ID' });
+    let target;
+    try { target = kind === 'chapter' ? await contentStore.loadChapter(id) : await contentStore.loadPage(id); }
+    catch { return res.status(404).json({ error_code: 'NOT_FOUND' }); }
+    if (!guardBook(req, res, target.book_id, 'editor')) return;
+    res.set('Cache-Control', 'no-store').json(shareLinks.shareUsageOf(kind, id));
   });
 
   // Owner antwortet auf einen Root-Kommentar (Thread bidirektional).

@@ -13,6 +13,8 @@
 // bewusst am Root (app-state.js).
 
 import { KONTINUITAET_FILTER_DEFAULTS, KONTINUITAET_VIEW_DEFAULTS } from '../book/kontinuitaet-view.js';
+import { SZENEN_VIEW_DEFAULTS } from '../book/szenen-stats.js';
+import { CHAPTER_VIEW_DEFAULTS } from './chapter-group-view.js';
 
 export function registerCatalogUiStore() {
   if (typeof window === 'undefined' || !window.Alpine) return;
@@ -26,22 +28,23 @@ export function registerCatalogUiStore() {
     // Permalink #…/figuren/<reiter>. Geschrieben nur von der Karte.
     figurenTab: 'liste',
     figurenFilters: { kapitelId: '', seiteId: '', suche: '', typ: '', sort: '', vorschlaege: '', ohneRand: '' },
+    figurenView: { ...CHAPTER_VIEW_DEFAULTS },
 
     // Ereignisse: Filter + Selektion (app-navigation schreibt beides).
     selectedEreignisId: null,
     ereignisseFilters: { figurId: '', kapitelId: '', seiteId: '', typ: '', subtyp: '', suche: '', jahrVon: '', jahrBis: '' },
 
-    szenenUpdatedAt: null,
     selectedSzeneId: null,
-    szenenFilters: { wertung: '', figurId: '', kapitelId: '', seiteId: '', ortId: '', suche: '' },
+    szenenFilters: { wertung: '', figurId: '', kapitelId: '', seiteId: '', ortId: '', suche: '', sort: '' },
+    szenenView: { ...SZENEN_VIEW_DEFAULTS },
 
-    orteUpdatedAt: null,
     selectedOrtId: null,
     orteFilters: { figurId: '', kapitelId: '', szeneId: '', suche: '', ohneSzene: '', ohneEltern: '', vonMir: '' },
+    orteView: { ...CHAPTER_VIEW_DEFAULTS },
 
-    songsUpdatedAt: null,
     selectedSongId: null,
     songsFilters: { figurId: '', kapitelId: '', genre: '', kontextTyp: '', art: '', suche: '' },
+    songsView: { ...CHAPTER_VIEW_DEFAULTS },
 
     kontinuitaetFilters: { ...KONTINUITAET_FILTER_DEFAULTS },
     kontinuitaetView: { ...KONTINUITAET_VIEW_DEFAULTS },

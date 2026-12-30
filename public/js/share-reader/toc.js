@@ -4,6 +4,7 @@
 // bleibt das TOC offen.
 
 import { el } from './dom.js';
+import { headerOffset } from './header-offset.js';
 
 export function setupToc({ menuSection }) {
   setupTocToggle(menuSection);
@@ -42,10 +43,6 @@ function setupTocToggle(menuSection) {
 // scrollen mit Header-Offset und die Ziel-Überschrift kurz aufleuchten lassen
 // (reduced-motion respektiert → kein Smooth, nur Flash).
 function setupTocScroll() {
-  function tocHeaderOffset() {
-    const h = document.querySelector('.share-header');
-    return (h ? h.getBoundingClientRect().height : 0) + 16;
-  }
   function flashTarget(elm) {
     elm.classList.remove('share-flash');
     void elm.offsetWidth; // Reflow → Animation neu starten
@@ -60,7 +57,7 @@ function setupTocScroll() {
       if (!target) return;
       ev.preventDefault();
       const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const top = window.scrollY + target.getBoundingClientRect().top - tocHeaderOffset();
+      const top = window.scrollY + target.getBoundingClientRect().top - headerOffset();
       window.scrollTo({ top, behavior: reduce ? 'auto' : 'smooth' });
       flashTarget(target);
       try { history.replaceState(null, '', '#' + id); } catch {}
@@ -89,13 +86,8 @@ function setupTocSpy() {
   let activeLink = null;
   let raf = 0;
 
-  function readingLine() {
-    const h = document.querySelector('.share-header');
-    return (h ? h.getBoundingClientRect().height : 0) + 24;
-  }
-
   // Aktiven Eintrag im höhen-gedeckelten TOC-Viewport halten (nur den TOC-
-  // Container scrollen, nie das Fenster). Analog Bucheditor _scrollOutlineToActive.
+  // Container scrollen, nie das Fenster). Analog Bucheditor _scrollOutlineToPage.
   function scrollTocToActive() {
     if (!toc || !activeLink) return;
     const c = toc.getBoundingClientRect();
@@ -109,7 +101,7 @@ function setupTocSpy() {
 
   function update() {
     raf = 0;
-    const line = readingLine();
+    const line = headerOffset(24);
     let current = entries[0];
     for (const e of entries) {
       if (e.target.getBoundingClientRect().top <= line) current = e;

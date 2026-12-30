@@ -10,9 +10,7 @@
     <div class="card-header-titlebar">
       <span class="card-eyebrow" x-text="$app.selectedBookName"></span>
       <span class="card-title" x-text="$app.t('figuren.title')"></span>
-      <div class="card-subline" x-show="$store.jobs.alleAktualisierenLastRun && !$store.catalogUi.figurenLoading">
-        <span class="card-timestamp" x-text="$app.t('common.asOf', { date: $store.jobs.alleAktualisierenLastRun })"></span>
-      </div>
+      <div x-analysis-stand="!$store.catalogUi.figurenLoading && $store.jobs.analysisStand.figuren"></div>
     </div>
   </div>
 
@@ -138,8 +136,11 @@
     <p class="muted-msg muted-msg--sm" x-show="filteredFiguren().length === 0" x-text="$app.t('common.noMatch')"></p>
 
     <div class="entity-list entity-list--accented">
-    <template x-for="f in listWindowed(filteredFiguren())" :key="f.id">
+    <template x-for="f in listWindowed(kapitelListe())" :key="f.id">
       <div>
+        <template x-for="kopf in kapitelKoepfeVor(f.id)" :key="kopf.key">
+          <!-- @include chapter-group-head -->
+        </template>
         <!-- Zeile (DESIGN.md «Listen-Anriss»): Titel-Knopf öffnet das Bearbeiten,
              Chevron-Knopf und übriger Zeilenkörper klappen auf/zu (Maus-Komfort,
              kein .internal-link — die Zeile trägt eigene Knöpfe). ⋯, Rechtsklick
@@ -168,16 +169,10 @@
           <span x-show="figurVorschlagAnzahl(f) > 0" class="badge badge--sm badge-info" :data-tip="$app.t('figuren.vorschlaege.badgeTip')" x-text="$app.tn('figuren.vorschlaege.badge', figurVorschlagAnzahl(f))"></span>
           <span class="tag" x-text="$app.t('figuren.type.' + f.typ)"></span>
           <span x-show="$app.figurJahrLabel(f)" class="tag" :data-tip="$app.figurJahrTip(f)" x-text="$app.figurJahrLabel(f)"></span>
-          <span x-show="f.geburtstag" class="tag" :data-tip="$app.t('figuren.birthYearTip')" x-text="$app.t('figuren.birthYear', { jahr: f.geburtstag })"></span>
-          <!-- Häufigstes Kapitel + Anzahl weiterer -->
-          <template x-if="f.kapitel?.length">
-            <span class="entity-refs entity-refs--collapse-mobile">
-              <button type="button" class="entity-ref" x-entity-ref="{ type: 'kapitel', id: f.kapitel[0].chapter_id, name: f.kapitel[0].name }"></button>
-              <template x-if="f.kapitel.length > 1">
-                <span class="entity-ref-more" x-text="'+' + (f.kapitel.length - 1)"></span>
-              </template>
-            </span>
-          </template>
+          <span x-show="f.geburtstag" class="tag" :class="f.geburtstag_unbestaetigt && 'tag--stale'" :data-tip="$app.t(f.geburtstag_unbestaetigt ? 'figuren.birthYearUnconfirmedTip' : 'figuren.birthYearTip')" x-text="$app.t(f.geburtstag_unbestaetigt ? 'figuren.birthYearUnconfirmed' : 'figuren.birthYear', { jahr: f.geburtstag })"></span>
+          <span class="entity-refs entity-refs--collapse-mobile" x-data="entryPlaces(() => ({ pages: f.vorkommen, chapters: f.kapitel, name: f.kurzname || f.name, grouped: kapitelGruppiert() }))">
+            <!-- @include entry-places -->
+          </span>
           <span class="row-end">
             <button type="button" class="icon-btn icon-btn--ghost hover-reveal"
                     aria-haspopup="menu" :aria-expanded="isActionMenuOpen('figur:' + f.id)"
@@ -196,9 +191,9 @@
       </div>
     </template>
     <button type="button" class="btn-compact list-window-more"
-            x-show="listWindowRest(filteredFiguren()) > 0" x-cloak
+            x-show="listWindowRest(kapitelListe()) > 0" x-cloak
             x-list-more="listWindowMore()" @click="listWindowMore()"
-            x-text="$app.t('common.showMore', { n: listWindowRest(filteredFiguren()) })"></button>
+            x-text="$app.t('common.showMore', { n: listWindowRest(kapitelListe()) })"></button>
     </div>
     <!-- @include entity-merge-picker -->
     <!-- @include figuren-menu -->

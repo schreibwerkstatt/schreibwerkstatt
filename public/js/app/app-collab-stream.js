@@ -76,6 +76,8 @@ const KIND_BADGES = {
 // eine flatternde Verbindung meldet sonst bei jedem Wiederverbinden alles neu.
 const RESYNC_MIN_MS = 30_000;
 let lastResync = 0;
+let lastResyncBook = null;
+let resyncTimer = null;
 // Meldungen kurz sammeln: eine Board-Aktion schreibt oft mehrfach hintereinander.
 const META_DEBOUNCE_MS = 300;
 // Modul-Zustand statt Store: ein Root je Seite, und nichts davon ist Anzeige.
@@ -141,11 +143,23 @@ export const appCollabStreamMethods = {
     }, META_DEBOUNCE_MS);
   },
 
-  // Alle Bereiche nachholen (Reconnect, Tab-Rückkehr ohne Stream), gedrosselt.
+  // Alle Bereiche nachholen (Reconnect, Tab-Rückkehr ohne Stream), gedrosselt je
+  // Buch: im Fenster wird der Abgleich auf dessen Ende gelegt, nicht verworfen —
+  // was in der zweiten Lücke geschrieben wurde, meldet sonst niemand mehr.
   _resyncBookMeta() {
     const now = Date.now();
-    if (now - lastResync < RESYNC_MIN_MS) return;
+    const book = String(this.$store.nav.selectedBookId || '');
+    if (book !== lastResyncBook) { clearTimeout(resyncTimer); resyncTimer = null; lastResync = 0; }
+    const wait = lastResync + RESYNC_MIN_MS - now;
+    if (wait > 0) {
+      resyncTimer ||= setTimeout(() => {
+        resyncTimer = null;
+        if (String(this.$store.nav.selectedBookId || '') === book) this._resyncBookMeta();
+      }, wait);
+      return;
+    }
     lastResync = now;
+    lastResyncBook = book;
     this._onBookMetaChanged(ALL_KINDS);
   },
 

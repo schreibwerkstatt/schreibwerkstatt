@@ -1,3 +1,4 @@
+import { claimNav, openOrClaim, watchNav } from './nav-intent.js';
 import { fmtTok, fetchJson } from '../utils.js';
 import { startPoll as _startPollFn, runningJobStatus as _runningJobStatusFn } from '../cards/job-helpers.js';
 import { isSelectedBook } from '../cards/book-guard.js';
@@ -8,6 +9,7 @@ import { startEventStream, jobStreamOpen, onJobQueueStream } from '../event-stre
 import { lsGet, lsRemove } from '../safe-storage.js';
 import { openCardWith, CARD_REQUEST } from '../cards/card-request.js';
 import { jobErrorText } from '../i18n.js';
+import { JOB_TYPE_LABELS } from '../job-type-labels.js';
 import { KATALOG_JOB_TYPES } from '../komplett-scope.js';
 import { TEXT_JOB_TYPES } from '../cards/job-refresh-types.js';
 
@@ -67,6 +69,11 @@ const JOB_NAV_CARD = {
   'source-embed-index': 'sources',
   'struktur-check':    'struktur',
   'expose':            'bookSettings',
+  'kontinuitaet-recheck': 'kontinuitaet',
+  'figuren-naehe':     'figures',
+  'submission-package': 'submissions',
+  'cover-letter':      'submissions',
+  'ideen-auto-check':  'ideenBoard',
 };
 
 // Job-Typen, deren Zielkarte Tabs hat: Root-Feld → Tab, vor dem Sprung gesetzt.
@@ -248,7 +255,7 @@ export const appJobsCoreMethods = {
       if (this.$store.jobs._toastedJobIds.has(jobId)) return;
       this.$store.jobs._toastedJobIds.add(jobId);
     }
-    const labelKey = labels[detail.type];
+    const labelKey = labels[detail.type] || (job.status !== 'done' ? JOB_TYPE_LABELS[detail.type] : null);
     const isError = job.status !== 'done';
     // Errors immer toasten — auch für Job-Typen ohne explizites Label
     // (z.B. synonyme, lektorat-single). Sonst landet AI_UNREACHABLE nur im Log.
@@ -387,7 +394,20 @@ export const appJobsCoreMethods = {
 
   async navigateToJob(job) {
     // Cross-Book-Klick: erst Buch wechseln, dann Ziel öffnen (app-navigation.js).
+    const left = this.$store.nav.selectedBookId;
     if (job.bookId && !(await this._switchToBook(job.bookId))) return;
+    const untouched = watchNav(this);
+    await this._openJobTarget(job);
+    // Kein Ziel (Abschnitt gelöscht, Job ohne Karte): nach einem Buchwechsel stünde
+    // sonst nichts offen.
+    if (untouched()) await this._maybeOpenBookOverview({ restoreLastPage: false });
+    // Stand die Zielkarte schon offen, hat nichts die Adresse auf das neue Buch gesetzt.
+    if (left !== this.$store.nav.selectedBookId) this._updateHash();
+    // Buch-Lektorat: Fortschritt und Abbrechen stehen in der Seitenleiste.
+    if (job.type === 'batch-check' && this.sidebarIsDrawer?.()) this._setSidebarDrawer(true);
+  },
+
+  async _openJobTarget(job) {
     // Seiten-Lektorat: springt zur betroffenen Seite (dedupId = page_id).
     if (job.type === 'check') {
       const pageId = job.dedupId ?? job.bookId;
@@ -400,21 +420,17 @@ export const appJobsCoreMethods = {
     if (job.type === 'chapter-review') {
       if (job.dedupId != null) this.kapitelReviewChapterId = String(job.dedupId);
       if (!this.showKapitelReviewCard) await this.toggleKapitelReviewCard();
-      else this._scrollToCardByKey?.('kapitelReview');
+      else { claimNav(this); this._scrollToCardByKey?.('kapitelReview'); }
       return;
     }
-    // Batch-Lektorat: Sidebar/Tree-Ansicht (keine EXCLUSIVE_CARDS-Karte).
-    if (job.type === 'batch-check') {
-      if (this.toggleTreeCard) await this.toggleTreeCard();
-      return;
-    }
+    if (job.type === 'batch-check') return; // Seitenleiste, siehe navigateToJob
     // Figuren-Werkstatt: Draft (+ optional Knoten) selektieren.
     if (job.type === 'werkstatt-brainstorm' || job.type === 'werkstatt-consistency') {
       const dedup = String(job.dedupId ?? '');
       const [draftPart, knotenPart] = dedup.split('|');
       const draftId = parseInt(draftPart, 10);
       if (!draftId) return;
-      if (!this.showFigurWerkstattCard) await this.toggleFigurWerkstattCard();
+      await openOrClaim(this, 'showFigurWerkstattCard', () => this.toggleFigurWerkstattCard());
       window.dispatchEvent(new CustomEvent(EVT.FIGUR_WERKSTATT_SELECT, {
         detail: { draftId, knotenId: knotenPart || null },
       }));
@@ -448,8 +464,8 @@ export const appJobsCoreMethods = {
     const tab = JOB_NAV_TAB[job.type];
     if (tab) this[tab[0]] = tab[1];
     const open = async () => {
-      if (this[entry.flag]) this._scrollToCardByKey?.(cardKey);
-      else if (this[entry.toggle]) await this[entry.toggle]();
+      if (this[entry.flag]) { claimNav(this); this._scrollToCardByKey?.(cardKey); }
+      else if (this[entry.toggle]) return this[entry.toggle]();
     };
     const req = JOB_NAV_CARD_REQUEST[job.type];
     if (req) await openCardWith(req[0], req[1], open);
@@ -477,7 +493,20 @@ export const appJobsCoreMethods = {
     const jobId = lsGet(lsKey);
     if (!jobId) return;
     const job = await this._probeStoredJob(lsKey, jobId);
-    if (job) onRunning(job, jobId);
+    if (job) await onRunning(job, jobId);
+  },
+
+  // Karte eines wiedergefundenen Laufs öffnen, wenn sonst nichts offen ist. Ihr
+  // Markup lädt erst jetzt; ohne es bliebe die Fläche leer. Das Laden dauert:
+  // danach nochmals prüfen, ob der User nicht schon woanders ist. Liefert false,
+  // wenn inzwischen ein anderes Buch gewählt ist (Lauf nicht wiederaufnehmen).
+  async _autoOpenCard(flag, bookId) {
+    if (canAutoOpenCard(this)) {
+      const { partial } = EXCLUSIVE_CARDS.find(c => c.flag === flag);
+      const ready = !partial || await this._ensurePartial(partial);
+      if (ready && canAutoOpenCard(this) && isSelectedBook(bookId)) this[flag] = true;
+    }
+    return isSelectedBook(bookId);
   },
 
   // Prüft beim Laden eines Buchs ob noch ein Job aus einer früheren Session
@@ -488,10 +517,10 @@ export const appJobsCoreMethods = {
   // Antwort dem alten und darf im neuen weder Karte noch Fortschritt setzen.
   async checkPendingJobs(bookId) {
     const reconnect = (lsKey, onRunning) => this._reconnectJob(lsKey, (job, jobId) => {
-      if (isSelectedBook(bookId)) onRunning(job, jobId);
+      if (isSelectedBook(bookId)) return onRunning(job, jobId);
     });
-    await reconnect('lektorat_review_job_' + bookId, (job, jobId) => {
-      if (canAutoOpenCard(this)) this.showBookReviewCard = true;
+    await reconnect('lektorat_review_job_' + bookId, async (job, jobId) => {
+      if (!(await this._autoOpenCard('showBookReviewCard', bookId))) return;
       window.dispatchEvent(new CustomEvent(EVT.JOB_RECONNECT, {
         detail: { type: 'review', jobId, job },
       }));
@@ -516,7 +545,7 @@ export const appJobsCoreMethods = {
       .filter(Boolean)
       .sort((a, b) => a.index - b.index);
     if (winners.length > 0 && isSelectedBook(bookId)) {
-      if (canAutoOpenCard(this)) this.showKapitelReviewCard = true;
+      if (!(await this._autoOpenCard('showKapitelReviewCard', bookId))) return;
       for (const w of winners) {
         window.dispatchEvent(new CustomEvent(EVT.JOB_RECONNECT, {
           detail: { type: 'kapitel-review', jobId: w.jobId, job: w.job, extra: { chapterId: w.chapterId } },
@@ -534,8 +563,8 @@ export const appJobsCoreMethods = {
     // Quellen-Erkennung: ein Buch-Lauf dauert Minuten und kostet Token — ein
     // versehentliches F5 darf ihn nicht ins Leere laufen lassen. Die Karte
     // hängt sich wieder ans Polling und bekommt am Ende das Ergebnis.
-    await reconnect('lektorat_source_detect_job_' + bookId, (job, jobId) => {
-      if (canAutoOpenCard(this)) this.showSourcesCard = true;
+    await reconnect('lektorat_source_detect_job_' + bookId, async (job, jobId) => {
+      if (!(await this._autoOpenCard('showSourcesCard', bookId))) return;
       window.dispatchEvent(new CustomEvent(EVT.JOB_RECONNECT, {
         detail: { type: 'source-detect', jobId, job },
       }));

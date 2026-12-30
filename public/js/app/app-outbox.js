@@ -30,12 +30,12 @@ import { flushOfflineRevisions } from '../repo/offline-revisions.js';
 import { startLiveEdit } from '../editor/live-edit.js';
 import { isLiveEditedElsewhere, isLiveEditedHere, liveEditedHereIds } from '../editor/live-edit.js';
 import { requestDraftSync, withDraftLock, hasBackgroundSync } from '../editor/draft-idb.js';
-import { savePage, isPageConflict } from '../editor/shared/page-api.js';
+import { savePage, pageSavesSettled, isPageConflict } from '../editor/shared/page-api.js';
+import { isEmptyManuscript } from '../editor/shared/empty-content.js';
 import { mergeBlocks, mergedToHtml } from '../editor/shared/block-merge.js';
 import { contentRepo } from '../repo/content.js';
 import { EVT } from '../events.js';
 import { isOffline, onReconnect } from './boot/reachability.js';
-import { isNetworkError } from '../utils/net.js';
 import { trackUsageEvent } from '../usage-event.js';
 
 // Zählt die Flush-Ergebnisse ({pageId → 'ok'|'conflict'|'skip'}) für die
@@ -80,6 +80,9 @@ export const appOutboxMethods = {
   // Offline vorgemerkte Ideen-Writes (repo/ideen-queue.js, IndexedDB — darum
   // hier gespiegelt, der Zähler selbst ist synchron).
   _pendingIdeenCount: 0,
+  // Läuft gerade ein Durchgang, und worauf man dann wartet (_flushOutbox).
+  _outboxFlushing: false,
+  _outboxRun: null,
 
   // Einmalig im Root-init() aufgerufen (mit dem AbortController-Signal). Hängt
   // die Reconnect-Trigger an und stellt den Pending-Zähler initial.
@@ -127,7 +130,12 @@ export const appOutboxMethods = {
     }, { signal });
     // Seitenwechsel schiebt die vorher offene Seite von „live" zu „pending" —
     // Zähler neu rechnen, damit der Banner sofort stimmt.
-    this.$watch(() => this.currentPage?.id, () => this._refreshPendingSyncCount());
+    this.$watch(() => this.currentPage?.id, (_id, left) => {
+      this._refreshPendingSyncCount();
+      // Was der verlassene Abschnitt an Entwurf hinterlässt, geht gleich raus,
+      // nicht erst beim nächsten Fokuswechsel.
+      if (left != null && listDraftPageIds().includes(Number(left))) this.settleDrafts();
+    });
     // Beim Boot: Zähler stellen und (falls online) direkt einmal flushen —
     // deckt „Tab offline geschlossen, online wieder geöffnet" ab.
     this._refreshPendingSyncCount();
@@ -161,27 +169,28 @@ export const appOutboxMethods = {
     });
   },
 
-  _pageNameById(pageId) {
-    const p = this.$store.nav.pages.find((x) => String(x.id) === String(pageId));
-    return p?.name || null;
-  },
-
-  // Name eines Abschnitts aus einem anderen als dem geöffneten Buch: vom
-  // Server (bzw. aus dem Content-Cache). null + `gone` = es gibt ihn nicht mehr.
-  async _pageNameRemote(pageId) {
-    try {
-      const p = await contentRepo.loadPage(pageId);
-      return { name: p?.name || null, gone: false };
-    } catch (e) {
-      if (e?.status === 404) return { name: null, gone: true };
-      return { name: null, gone: false, offline: isNetworkError(e) };
-    }
+  // Alles bis jetzt Geschriebene ist gesendet (oder hängt an Netz/Konflikt):
+  // einen laufenden Durchgang abwarten, dann noch einer für das seither Neue.
+  // Exporte rufen es, bevor der Server das Buch liest; `maxMs` deckelt das Warten.
+  async settleDrafts({ maxMs = 8000 } = {}) {
+    const all = (async () => {
+      await this._outboxRun;
+      await this._flushOutbox();
+    })().catch((e) => console.warn('[outbox] Durchgang gescheitert', e));
+    let timer;
+    await Promise.race([all, new Promise((r) => { timer = setTimeout(r, maxMs); })]);
+    clearTimeout(timer);
   },
 
   // Flusht alle pending Drafts sequenziell. Bricht beim ersten Netzfehler ab
   // (dann sind wir wieder offline — der Rest wartet auf den nächsten Trigger).
-  async _flushOutbox() {
-    if (this._outboxFlushing) return;
+  // Läuft schon ein Durchgang, wird auf ihn gewartet.
+  _flushOutbox() {
+    if (!this._outboxFlushing) this._outboxRun = this._runOutbox();
+    return this._outboxRun;
+  },
+
+  async _runOutbox() {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     this._outboxFlushing = true;
     const results = new Map();
@@ -262,6 +271,10 @@ export const appOutboxMethods = {
       }
       if (status === 'retry') { onUnreachable(); continue; }
       results.set(pageId, status);
+      // In der Leseansicht offen: sie zeigt noch den Stand vor dem Entwurf.
+      if (status === 'ok' && !this.editMode && Number(this.currentPage?.id) === Number(pageId)) {
+        await this._refetchCurrentPage?.();
+      }
     }
   },
 
@@ -437,8 +450,9 @@ export const appOutboxMethods = {
   // 'offline' bricht die Schleife ab (Netz weg), 'skip'/'conflict' lassen den
   // Draft liegen, aber flushen die übrigen weiter.
   async _flushOneDraft(pageId) {
+    if (!(await pageSavesSettled(pageId))) return 'retry';
     const draft = readDraft(pageId);
-    if (!draft || !draft.html) { clearDraft(pageId); return 'empty'; }
+    if (!draft || (!draft.html && !(draft.html === '' && draft.allowEmpty))) { clearDraft(pageId); return 'empty'; }
     // Race-Schutz: hat der User diese Seite inzwischen (während des async-Flushs)
     // zum Editieren geöffnet, gehört sie dem Live-Editor (autosave.js) — headless
     // nicht dazwischenfunken, sonst clearen wir den Draft unter seinen Füssen weg.
@@ -455,19 +469,12 @@ export const appOutboxMethods = {
     // Ohne Basis-Stempel kein OCC-Guard: der PUT überschriebe jede
     // Remote-Änderung still. Bleibt liegen, bis der User die Seite öffnet.
     if (!draft.originalUpdatedAt) return 'skip';
-    // Abschnitt eines anderen Buchs (der Entwurf blieb nach einem Buchwechsel
-    // liegen): Name vom Server holen statt bis zum nächsten Öffnen zu warten.
-    let name = this._pageNameById(pageId);
-    if (!name) {
-      const r = await this._pageNameRemote(pageId);
-      if (r.gone) return this._orphanDraft(pageId);
-      if (r.offline) return 'offline';
-      name = r.name;
-      if (!name) return 'skip';
-    }
+    // Leer = ein Versehen (der Editor speichert nie leer, darum blieb er liegen):
+    // nicht ungefragt über den Text schreiben. Ausser im Bucheditor bestätigt.
+    if (!draft.allowEmpty && isEmptyManuscript(draft.html)) return 'skip';
     try {
       await savePage(pageId, {
-        html: draft.html, pageName: name, source: draft.writer === 'book' ? 'book' : 'main',
+        html: draft.html, source: draft.writer === 'book' ? 'book' : 'main',
         expectedUpdatedAt: draft.originalUpdatedAt, reason: 'outbox',
         writer: 'outbox', extraOwnSaveIds: draft.ownSaveIds || [],
       });
@@ -478,7 +485,7 @@ export const appOutboxMethods = {
       clearDraftIfSame(pageId, draft.savedAt);
       return 'ok';
     } catch (e) {
-      if (isPageConflict(e)) return this._flushMergeDraft(pageId, draft, name);
+      if (isPageConflict(e)) return this._flushMergeDraft(pageId, draft);
       // Abschnitt gibt es nicht mehr (anderswo gelöscht): Sicherung statt
       // ewig „wartend".
       if (e?.status === 404) return this._orphanDraft(pageId);
@@ -508,7 +515,7 @@ export const appOutboxMethods = {
   // Ancestor (originalHtml) gegen den frischen Remote-Stand. Nur kollisionsfreie
   // Merges werden automatisch gespeichert; echte Block-Kollisionen bleiben als
   // Draft liegen (der User löst sie beim Öffnen der Seite über conflict.js).
-  async _flushMergeDraft(pageId, draft, name) {
+  async _flushMergeDraft(pageId, draft) {
     const base = draft.originalHtml || '';
     if (!base) return 'conflict'; // kein Ancestor → nur manuell auflösbar
     let remote;
@@ -526,7 +533,7 @@ export const appOutboxMethods = {
     try {
       const mergedHtml = mergedToHtml(m.merged);
       await savePage(pageId, {
-        html: mergedHtml, pageName: name, source: draft.writer === 'book' ? 'book' : 'main',
+        html: mergedHtml, source: draft.writer === 'book' ? 'book' : 'main',
         expectedUpdatedAt: remote.updated_at, reason: 'outbox-merge', writer: 'outbox',
       });
       this._flushLektoratLiveApplied?.(mergedHtml, pageId);

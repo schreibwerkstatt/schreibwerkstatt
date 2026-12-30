@@ -63,7 +63,6 @@ function _promptsContentHash() {
     komplettNs.SCHEMA_ERZAEHLPROFIL,
     // Autoren-Befund läuft in derselben Phase; Prompt-/Schema-Wechsel soll die
     // Erzählprofil-Phase über den Konsolidierungs-Checkpoint (F5) re-triggern.
-    komplettNs.SCHEMA_AUTOREN_BEFUND,
     // Entitäten-Paar-Urteil: entscheidet den Graubereich des Matchings und damit den
     // Katalog-Inhalt — über den Konsolidierungs-Checkpoint (F5) effektiv gecacht,
     // Schema-Wechsel muss die Cache-Version bumpen.
@@ -326,15 +325,14 @@ export {
   buildNameResolutionPrompt,
   buildAttributeContradictionJudgePrompt,
   buildEntityMatchJudgePrompt,
+  buildNamesakeJudgePrompt,
   buildWeltfaktRealityJudgePrompt,
   SYSTEM_FAKTENCHECK,
   FACTCHECK_WEB_TOOLS,
   buildErzaehlprofilSinglePassPrompt,
   buildErzaehlprofilChapterPrompt,
-  buildAutorenBefundPrompt,
   SCHEMA_ERZAEHLPROFIL,
   SCHEMA_ERZAEHLPROFIL_CHAPTER,
-  SCHEMA_AUTOREN_BEFUND,
 } from './prompts/komplett.js';
 
 export {

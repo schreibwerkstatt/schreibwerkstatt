@@ -12,10 +12,11 @@
 // Pure — kein DOM, kein Alpine. Ein- und Ausgabe sind rohe Teile
 // `[{ t: 'eq'|'del'|'add', v }]` (word-diff.js); markiert wird danach (diff-parts.js).
 
-// Satzende im Gleichtext: Satzzeichen, optional schliessende Anführung/Klammer,
+// Satzende im Gleichtext: Satzzeichen, optional schliessende Anführung/Klammer
+// (jede Sprache: „…“, »…«, “…”),
 // dann Whitespace — oder ein Zeilenumbruch. Satzgrenzen in einer Änderung zählen
 // nicht: reicht eine Änderung über ein Satzende, bleiben beide Sätze zusammen.
-const SENTENCE_END = /[.!?…][»«"'”’)\]]*\s+|\n+/g;
+const SENTENCE_END = /[.!?…][»«"'“”‘’)\]]*\s+|\n+/g;
 
 const WORD_RE = /[\p{L}\p{N}]+/gu;
 const _words = s => (s.match(WORD_RE) || []).length;

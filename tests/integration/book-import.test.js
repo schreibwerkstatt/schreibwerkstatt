@@ -164,6 +164,9 @@ test('Extra-Round-Trip: Analyse/Lektorat/Chats werden mit remappten IDs uebernom
   // Figur mit Page-Referenz
   db.prepare(`INSERT INTO figures (book_id,fig_id,name,updated_at,user_email,erste_erwaehnung_page_id)
               VALUES (?,?,?,?,?,?)`).run(950, 'fig-held', 'Held', iso, OWNER, 95001);
+  // Figur ohne Eigennamen mit Abschnitts-Beleg
+  db.prepare("UPDATE figures SET namenlos = 1 WHERE book_id = 950 AND fig_id = 'fig-held'").run();
+  db.prepare("INSERT INTO figure_page_belege (figure_id,page_id,quelle) SELECT id, 95001, 'analyse' FROM figures WHERE book_id = 950").run();
   // Szene mit Chapter+Page-Referenz
   db.prepare(`INSERT INTO figure_scenes (book_id,user_email,titel,chapter_id,page_id,updated_at)
               VALUES (?,?,?,?,?,?)`).run(950, OWNER, 'Showdown', 9501, 95001, iso);
@@ -197,6 +200,8 @@ test('Extra-Round-Trip: Analyse/Lektorat/Chats werden mit remappten IDs uebernom
   assert.equal(fig.name, 'Held');
   assert.equal(fig.user_email, OWNER);
   assert.equal(fig.erste_erwaehnung_page_id, newPageId); // Page-Referenz remapped
+  assert.equal(fig.namenlos, 1);
+  assert.deepEqual(db.prepare('SELECT page_id, quelle FROM figure_page_belege WHERE figure_id = ?').all(fig.id), [{ page_id: newPageId, quelle: 'analyse' }]);
 
   const scene = db.prepare('SELECT * FROM figure_scenes WHERE book_id = ?').get(newBookId);
   assert.equal(scene.titel, 'Showdown');
@@ -790,4 +795,23 @@ test('Import: bekommt ein Bild zufällig seine alte ID wieder, bleibt es im Text
   const row = db.prepare("SELECT p.body_html, i.id FROM pages p JOIN page_images i ON i.page_id = p.page_id WHERE p.book_id = 967 AND p.page_name = 'Mit Bild'").get();
   assert.equal(Number(row.id), next, 'Voraussetzung: gleiche ID');
   assert.match(row.body_html, new RegExp(`/content/page-image/${next}"`));
+});
+
+test('Analyse-Block nimmt den «Stand» der Karten mit', async () => {
+  ctxBoot.dbSeed.setBook({
+    books: [{ id: 957, name: 'Stand' }],
+    pages: [{ id: 95701, book_id: 957, name: 'S', chapter_id: null, position: 0 }],
+    pageBodies: { 95701: '<p>x</p>' },
+  });
+  const db = _seedZweiAnalysen(957);
+  const ins = db.prepare('INSERT INTO analysis_stand (book_id, user_email, bereich, analysed_at, model, delta) VALUES (957, ?, ?, ?, ?, ?)');
+  ins.run(OWNER, 'figuren', '2026-05-01T00:00:00.000Z', 'modell-a', 1);
+  ins.run(MITARBEIT, 'orte', '2026-05-02T00:00:00.000Z', 'modell-b', 0);
+  const { collectExtras, restoreExtras } = require('../../db/book-migration-data');
+  const extras = JSON.parse(JSON.stringify(collectExtras(957, { analysis: true }, OWNER)));
+  ctxBoot.dbSeed.setBook({ books: [{ id: 958, name: 'Ziel' }], pages: [], pageBodies: {} });
+  extras.analysis.analysisStand.push({ bereich: 'unbekannt', analysed_at: 'x' });
+  restoreExtras(958, extras, {}, OWNER);
+  assert.deepEqual(require('../../db/analysis-stand').loadAnalysisStand(958, OWNER),
+    { figuren: { at: '2026-05-01T00:00:00.000Z', model: 'modell-a', delta: true } });
 });

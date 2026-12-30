@@ -97,8 +97,10 @@ export const sourcesDetectMethods = {
       if (this.srcDetectChapterId) body.chapter_id = Number(this.srcDetectChapterId);
       const { jobId } = await sendJson('/jobs/source-detect', 'POST', body);
       lsSet(DETECT_LS_KEY(bookId), jobId);
+      if (!isSelectedBook(bookId)) return;
       this._pollSourceDetect(jobId);
     } catch (e) {
+      if (!isSelectedBook(bookId)) return;
       this._srcDetectIdle();
       this.srcDetectError = window.__app.t('sources.detect.error');
     }

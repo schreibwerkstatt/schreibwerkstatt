@@ -4,8 +4,12 @@
 <template x-if="$store.catalog.orte.length > 0 && viewMode === 'list'">
 <div class="entity-list entity-list--accented ort-list">
   <p class="muted-msg muted-msg--sm" x-show="orteFiltered.length === 0" x-text="$app.t('common.noMatch')"></p>
-  <template x-for="o in listWindowed(orteFiltered)" :key="o.id">
+  <template x-for="o in listWindowed(kapitelListe())" :key="o.id">
     <div :class="{ 'ort-list-item--child': ortDepth(o.id) > 0 }" :style="{ '--ort-depth': ortDepth(o.id) }">
+      <!-- Der erste Ort einer Gruppe ist nie eingerückt: sein Elternort stünde vor ihm. -->
+      <template x-for="kopf in kapitelKoepfeVor(o.id)" :key="kopf.key">
+        <!-- @include chapter-group-head -->
+      </template>
       <!-- Zeile (DESIGN.md «Listen-Anriss»): Titel-Knopf öffnet das Bearbeiten,
            Chevron-Knopf und übriger Zeilenkörper klappen auf/zu; ⋯, Rechtsklick
            und Long-Press öffnen das Aktionsmenü (orte-menu.html). -->
@@ -34,14 +38,9 @@
         </template>
         <span x-show="o.land || o.stimmung" class="entity-row-meta ort-meta truncate"
               x-text="[o.stimmung, o.land && landLabel(o.land)].filter(Boolean).join(', ')"></span>
-        <template x-if="o.kapitel?.length">
-          <span class="entity-refs entity-refs--collapse-mobile">
-            <button type="button" class="entity-ref" x-entity-ref="{ type: 'kapitel', id: o.kapitel[0].chapter_id, name: o.kapitel[0].name }"></button>
-            <template x-if="o.kapitel.length > 1">
-              <span class="entity-ref-more" x-text="'+' + (o.kapitel.length - 1)"></span>
-            </template>
-          </span>
-        </template>
+        <span class="entity-refs entity-refs--collapse-mobile" x-data="entryPlaces(() => ({ pages: o.vorkommen, chapters: o.kapitel, name: o.name, grouped: kapitelGruppiert() }))">
+          <!-- @include entry-places -->
+        </span>
         <span class="row-end">
           <button type="button" class="icon-btn icon-btn--ghost hover-reveal"
                   aria-haspopup="menu" :aria-expanded="isActionMenuOpen('ort:' + o.id)"
@@ -71,8 +70,8 @@
     </div>
   </template>
   <button type="button" class="btn-compact list-window-more"
-          x-show="listWindowRest(orteFiltered) > 0" x-cloak
+          x-show="listWindowRest(kapitelListe()) > 0" x-cloak
           x-list-more="listWindowMore()" @click="listWindowMore()"
-          x-text="$app.t('common.showMore', { n: listWindowRest(orteFiltered) })"></button>
+          x-text="$app.t('common.showMore', { n: listWindowRest(kapitelListe()) })"></button>
 </div>
 </template>

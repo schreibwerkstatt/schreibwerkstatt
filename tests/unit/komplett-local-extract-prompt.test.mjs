@@ -65,3 +65,13 @@ test('Szenen-Kommentar: bei abgeschlossenem Werk Schwäche benennen statt Verbes
     }
   }
 });
+
+test('namenlos + abschnitte nur im Cloud-Schema: eine Grammar erzwänge ein geratenes «false»', async () => {
+  const schemas = await import(pathToFileURL(path.join(ROOT, 'public', 'js', 'prompts', 'komplett', 'schemas.js')).href);
+  const figur = () => schemas.SCHEMA_KOMPLETT_EXTRAKTION.properties.figuren.items.properties;
+  const extraktion = systems('claude').extraktion;
+  assert.ok(figur().namenlos && figur().abschnitte);
+  assert.match(extraktion, /- namenlos: true, wenn der Text der Figur KEINEN Eigennamen gibt/);
+  systems('ollama');
+  assert.ok(!('namenlos' in figur()) && !('abschnitte' in figur()));
+});

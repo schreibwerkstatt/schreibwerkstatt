@@ -76,6 +76,12 @@ test('nicht übernommen und neuer Text fehlt: bleibt quoteGone', () => {
   assert.equal(r.reason, 'quoteGone');
 });
 
+test('Streichung bei vollständig umgeschriebenem Block gilt nicht als schon übernommen', () => {
+  const html = '<p data-bid="aa11">Die Katze schnurrt.</p>';
+  const r = applySuggestionToHtml(html, { bid: 'aa11', quote: 'Hund', start: 4, end: 8, replacement: '' });
+  assert.deepEqual(r, { reason: 'quoteGone' });
+});
+
 test('Ersatz enthält die Stelle: zweites Übernehmen setzt nicht doppelt ein', () => {
   const s = { bid: 'aa11', quote: 'Hund', replacement: 'alte Hund' };
   const first = applySuggestionToHtml(PAGE, s);
@@ -161,4 +167,160 @@ test('delete_block: entfernt den Block, nur mit unverändertem Text', () => {
   assert.ok(r.html && !r.html.includes('aa11'));
   assert.deepEqual(applySuggestionToHtml(PAGE, { bid: 'aa11', quote: 'Anderer Text.', replacement: '', kind: 'delete_block' }), { reason: 'quoteGone' });
   assert.deepEqual(applySuggestionToHtml(PAGE, { bid: 'zz99', quote: 'x', replacement: '', kind: 'delete_block' }), { reason: 'alreadyApplied' });
+});
+
+// ── Anker-Offsets: dieselbe Stelle, die die Leiste markiert ─────────────────
+
+test('mehrdeutiges Zitat: die Offsets des Ankers entscheiden', () => {
+  const html = '<p data-bid="aa11">ja und ja und nein</p>';
+  const r = applySuggestionToHtml(html, { bid: 'aa11', quote: 'ja', start: 7, end: 9, replacement: 'doch' });
+  assert.match(r.html || '', />ja und doch und nein</);
+  // Offsets passen nicht mehr zum Text → keine Wahl.
+  assert.equal(applySuggestionToHtml(html, { bid: 'aa11', quote: 'ja', start: 3, end: 5, replacement: 'doch' }).reason, 'ambiguous');
+});
+
+test('Stelle über einen Zeilenumbruch: nur das geänderte Wort, der Umbruch bleibt', () => {
+  const html = '<p data-bid="aa11">Erste Zeile<br>zweite Zeile</p>';
+  const r = applySuggestionToHtml(html, { bid: 'aa11', quote: 'Erste Zeilezweite Zeile', start: 0, end: 23, replacement: 'Erste Zeilezweite Reihe' });
+  assert.match(r.html || '', /Erste Zeile<br\s*\/?>zweite Reihe</);
+});
+
+test('Formatgrenze mitten im Wort lässt sich übernehmen', () => {
+  const html = '<p data-bid="aa11">Der Haus<br><em>meister</em> kam.</p>';
+  const r = applySuggestionToHtml(html, { bid: 'aa11', quote: 'Hausmeister', start: 4, end: 15, replacement: 'Hausmeisters' });
+  assert.match(r.html || '', /<em>meisters<\/em> kam/);
+});
+
+test('Offsets: eine Änderung im Quellen-Chip blockt, eine daneben nicht', () => {
+  const html = '<p data-bid="dd44">Wie <span class="cite" data-src="7">(Müller, 2020)</span> zeigt.</p>';
+  const quote = 'Wie (Müller, 2020) zeigt';
+  const at = { bid: 'dd44', quote, start: 0, end: quote.length };
+  assert.equal(applySuggestionToHtml(html, { ...at, replacement: 'Laut Müller' }).reason, 'blocked');
+  assert.match(applySuggestionToHtml(html, { ...at, replacement: 'Wie (Müller, 2020) belegt' }).html || '', /2020\)<\/span> belegt\./);
+});
+
+// ── «Schon übernommen» nur als ganzes Wort in der Nähe ───────────────────────
+
+test('Ersatz steckt zufällig in einem Wort: nicht «schon übernommen»', () => {
+  const html = '<p data-bid="aa11">Der Mann schläft.</p>';
+  assert.equal(applySuggestionToHtml(html, { bid: 'aa11', quote: 'auf', start: 4, end: 7, replacement: 'an' }).reason, 'quoteGone');
+});
+
+test('kurzer Ersatz weit weg vom Anker: nicht «schon übernommen»', () => {
+  const html = `<p data-bid="aa11">Er ging fort. ${'Und es regnete weiter. '.repeat(6)}Sie rief ihn an.</p>`;
+  assert.equal(applySuggestionToHtml(html, { bid: 'aa11', quote: 'auf', start: 3, end: 6, replacement: 'an' }).reason, 'quoteGone');
+});
+
+// ── Streichung (leerer Ersatz) ───────────────────────────────────────────────
+
+test('Streichung: Stelle fällt weg, kein doppelter Leerraum; ohne Nachweis kein Blind-Retry', () => {
+  const html = '<p data-bid="aa11">Der alte Hund bellt.</p>';
+  const s = { bid: 'aa11', quote: 'alte', start: 4, end: 8, replacement: '' };
+  const r = applySuggestionToHtml(html, s);
+  assert.match(r.html || '', />Der Hund bellt\.</);
+  // Nur der unrecorded-Nachweis des Ablaufs schliesst einen unvermerkten Save ab.
+  assert.equal(applySuggestionToHtml(r.html, s).reason, 'quoteGone');
+});
+
+test('Streichung vor einem Satzzeichen nimmt den Leerraum davor mit', () => {
+  const r = applySuggestionToHtml('<p data-bid="aa11">Er kam sofort, sagte sie.</p>', { bid: 'aa11', quote: 'sofort', start: 7, end: 13, replacement: '' });
+  assert.match(r.html || '', />Er kam, sagte sie\.</);
+});
+
+test('Streichung eines ganzen Absatzes lässt keinen leeren stehen', () => {
+  const html = '<p data-bid="aa11">Weg damit.</p><p data-bid="bb22">Bleibt.</p>';
+  const r = applySuggestionToHtml(html, { bid: 'aa11', quote: 'Weg damit.', start: 0, end: 10, replacement: '' });
+  assert.equal(r.html, '<p data-bid="bb22">Bleibt.</p>');
+});
+
+test('Streichung: Stelle nur leicht geändert ist nicht «schon gestrichen»', () => {
+  const html = '<p data-bid="aa11">Der sehr alte Hunde bellt laut in der Nacht.</p>';
+  const quote = 'Der sehr alte Hund bellt laut';
+  assert.equal(applySuggestionToHtml(html, { bid: 'aa11', quote, start: 0, end: quote.length, replacement: '' }).reason, 'quoteGone');
+});
+
+test('insert_after: geschützte Leerzeichen bleiben im neuen Absatz stehen', () => {
+  const sugg = { bid: 'aa11', quote: '', replacement: 'Siehe S.\u00a012  dort.', kind: 'insert_after' };
+  const r = applySuggestionToHtml(PAGE, sugg);
+  assert.match(r.html, /<p>Siehe S\.(\u00a0|&nbsp;|&#160;)12 dort\.<\/p>/);
+  assert.deepEqual(applySuggestionToHtml(r.html, sugg), { reason: 'alreadyApplied' });
+});
+
+// ── Zweiter Lauf, Formatgrenzen, Ränder ──────────────────────────────────────
+const one = (inner, quote, start, replacement) => applySuggestionToHtml(`<p data-bid="aa11">${inner}</p>`,
+  { bid: 'aa11', quote, start, end: start + quote.length, replacement });
+const inner = (r) => (r.html || '').replace(/^<p data-bid="aa11">|<\/p>$/g, '');
+
+test('zweites Übernehmen lässt das andere Vorkommen derselben Stelle in Ruhe', () => {
+  const first = one('ja und ja', 'ja', 0, 'nein');
+  assert.equal(inner(first), 'nein und ja');
+  assert.deepEqual(one(inner(first), 'ja', 0, 'nein'), { reason: 'alreadyApplied' });
+});
+
+test('Kürzen auf den Anfang der Stelle gilt nicht als schon übernommen', () => {
+  assert.equal(inner(one('Haus, Hof und Garten.', 'Haus, Hof', 0, 'Haus')), 'Haus und Garten.');
+  assert.equal(inner(one('Der Mann geht.', 'Mann', 4, 'Man')), 'Der Man geht.');
+});
+
+test('kurze Streichung weicht nicht auf ein anderes Vorkommen aus', () => {
+  assert.deepEqual(one('Er kam spät. Sie blieb aber.', 'aber', 7, ''), { reason: 'quoteGone' });
+});
+
+test('Stelle über eine Formatgrenze: ersetzt wird sie, nicht das gleiche Wort weiter hinten', () => {
+  const r = one('<strong>D</strong>er Mann kam. Und dann ging Der Mann.', 'Der Mann', 0, 'Die Frau');
+  const text = inner(r).replace(/<[^>]+>/g, '');
+  assert.equal(text, 'Die Frau kam. Und dann ging Der Mann.');
+});
+
+test('Leerzeichen am Rand der Markierung verklebt keine Wörter', () => {
+  assert.equal(inner(one('Der Mann geht. Der Mann bleibt.', 'Mann ', 4, 'Frau')), 'Der Frau geht. Der Mann bleibt.');
+  assert.equal(inner(one('Der Mann geht heim.', ' Mann ', 3, '')), 'Der geht heim.');
+});
+
+test('Zellinhalt streichen: die Zelle bleibt', () => {
+  const r = applySuggestionToHtml('<table data-bid="aa11"><tbody><tr><td>Anna</td><td><em>12</em></td><td>Bern</td></tr></tbody></table>',
+    { bid: 'aa11', quote: '12', start: 4, end: 6, replacement: '' });
+  assert.match(r.html, /<td>Anna<\/td><td><\/td><td>Bern<\/td>/);
+});
+
+test('reine Leerraum-Korrektur wird eingesetzt, nicht als «schon übernommen» abgetan', () => {
+  const page = (t) => `<p data-bid="aa11">${t}</p>`;
+  const apply = (t, quote, start, replacement) => applySuggestionToHtml(page(t), { bid: 'aa11', quote, start, end: start + quote.length, replacement });
+  // So schneidet der Word-Rücklauf eine gelöschte zweite Leerstelle zu.
+  assert.equal(apply('Der  Hund bellt.', ' Hund', 4, 'Hund').html, page('Der Hund bellt.'));
+  assert.equal(apply('Der  Hund bellt.', 'Der ', 0, 'Der').html, page('Der Hund bellt.'));
+  assert.equal(apply('Der  Hund bellt.', 'Der  Hund', 0, 'Der Hund').html, page('Der Hund bellt.'));
+  assert.equal(apply('Haus , Hof', 'Haus ,', 0, 'Haus,').html, page('Haus, Hof'));
+  assert.equal(apply('DerHund bellt.', 'DerHund', 0, 'Der Hund').html, page('Der Hund bellt.'));
+  // Ein zweites Übernehmen ändert nichts mehr.
+  assert.equal(apply('Der Hund bellt.', ' Hund', 4, 'Hund').reason, 'alreadyApplied');
+  // Verklebt wird nie.
+  assert.equal(apply('Der Hund bellt.', 'Hund ', 4, 'Hund').reason, 'alreadyApplied');
+});
+
+test('kurze Stelle weit weg vom Anker ist ein anderes Wort: nicht ersetzen', () => {
+  const html = '<p data-bid="aa11">Eine Frau und ein Kind gingen am Abend durch den Wald, der Hund lief voraus.</p>';
+  assert.deepEqual(applySuggestionToHtml(html, { bid: 'aa11', quote: 'der', start: 0, end: 3, replacement: 'jener' }), { reason: 'quoteGone' });
+  // Um ein paar Zeichen verschoben bleibt es dieselbe Stelle.
+  assert.match(applySuggestionToHtml(html, { bid: 'aa11', quote: 'der', start: 50, end: 53, replacement: 'jener' }).html, /Wald, jener Hund/);
+});
+
+test('Leerraum-Korrektur: ein geänderter Kern verklebt den Rand nicht, ein verschobener Anker findet die Stelle', () => {
+  const page = (t) => `<p data-bid="aa11">${t}</p>`;
+  const apply = (t, quote, start, replacement) => applySuggestionToHtml(page(t), { bid: 'aa11', quote, start, end: start + quote.length, replacement });
+  assert.equal(apply('Er ging, so dass die Tür fiel.', 'so dass ', 9, 'sodass').html, page('Er ging, sodass die Tür fiel.'));
+  assert.equal(apply('Er ging, so dass die Tür fiel.', ' so dass ', 8, 'sodass').html, page('Er ging, sodass die Tür fiel.'));
+  // Davor ist seither ein Wort dazugekommen: die Offsets stimmen nicht mehr.
+  assert.equal(apply('Ja, Der  Hund bellt.', 'Der  Hund', 0, 'Der Hund').html, page('Ja, Der Hund bellt.'));
+  assert.equal(apply('Ja, Der  Hund bellt.', 'Der ', 0, 'Der').html, page('Ja, Der Hund bellt.'));
+  // Schon korrigiert und verschoben: nichts zu tun.
+  assert.equal(apply('Ja, Der Hund bellt.', 'Der  Hund', 0, 'Der Hund').reason, 'alreadyApplied');
+  // Zweimal da und verschoben: nicht raten.
+  assert.equal(apply('Ja, Der  Hund und Der  Hund.', 'Der  Hund', 0, 'Der Hund').reason, 'ambiguous');
+});
+
+test('Absatz löschen: ist sein Block weg, der Text aber noch da (verschmolzen), gilt er nicht als gelöscht', () => {
+  const s = { bid: 'aa11', quote: 'Der alte Satz.', replacement: '', kind: 'delete_block' };
+  assert.equal(applySuggestionToHtml('<p data-bid="bb22">Davor. Der alte  Satz.</p>', s).reason, 'blockGone');
+  assert.equal(applySuggestionToHtml('<p data-bid="bb22">Davor.</p>', s).reason, 'alreadyApplied');
 });

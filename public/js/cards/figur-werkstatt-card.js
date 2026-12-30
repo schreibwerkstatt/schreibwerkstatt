@@ -16,6 +16,7 @@ export function registerFigurWerkstattCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
   window.Alpine.data('figurWerkstattCard', () => ({
     drafts: [],
+    _draftStamps: null, // Stempel beim Start des letzten Ladens (crud.js#loadDrafts)
     selectedDraftId: null,
     selectedKnotenId: null,
     creating: false,
@@ -123,6 +124,8 @@ export function registerFigurWerkstattCard() {
     _pendingDraftId: null,
     _pendingKnotenId: null,
     _lifecycle: null,
+    _werkstattRootEl: null,
+    _ideaBacklinkBookId: null,
 
     init() {
       this._werkstattRootEl = this.$el;
@@ -186,7 +189,7 @@ export function registerFigurWerkstattCard() {
           this.resetDrafts();
           if (!window.__app?.showFigurWerkstattCard) return;
           if (!window.Alpine?.store('nav').selectedBookId) return;
-          await this.loadDrafts();
+          return this.loadDrafts();
         },
         onViewReset: () => this.resetDrafts(),
         load: () => this.loadDrafts(),

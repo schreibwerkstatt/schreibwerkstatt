@@ -141,16 +141,19 @@ export const axesMethods = {
     this.bookMapLabelLoading = true;
     this.bookMapLabelStatus = tRaw('buchlandkarte.labels.running');
     const stale = () => !isSelectedBook(bookId) || this.bookMapResult !== res;
+    // Neues Ergebnis während der Benennung: die Namen passen nicht mehr, die
+    // Anzeige endet trotzdem (nach einem Buchwechsel räumt sie der Lifecycle).
+    const release = () => { if (isSelectedBook(bookId)) { this.bookMapLabelLoading = false; this.bookMapLabelStatus = ''; } };
     const failed = (job) => {
+      release();
       if (stale()) return;
-      this.bookMapLabelLoading = false;
       this.bookMapLabelStatus = job?.error && job.error.startsWith('job.')
         ? jobErrorText(job)
         : tRaw('buchlandkarte.labels.error');
     };
     try {
       const j = await sendJson('/jobs/book-map-label', 'POST', { book_id: bookId, axes });
-      if (stale()) return;
+      if (stale()) { release(); return; }
       if (!j?.jobId) { failed(null); return; }
       startPoll(this, {
         timerProp: '_bookMapLabelPollTimer',
@@ -161,9 +164,8 @@ export const axesMethods = {
           // Am Ergebnis-Objekt festhalten, zu dem die Labels gehören — auch im
           // Sitzungs-Cache, wenn inzwischen ein anderes Buch offen ist.
           if (labels) res._labels = labels;
+          release();
           if (stale()) return;
-          this.bookMapLabelLoading = false;
-          this.bookMapLabelStatus = '';
           this.bookMapLabels = labels;
           if (resultCache.get(String(bookId)) === res) resultCache.set(String(bookId), res);
           this.$nextTick(() => this.renderBookMap());
@@ -172,9 +174,9 @@ export const axesMethods = {
         onNotFound: () => failed(null),
       });
     } catch (e) {
+      release();
       if (stale()) return;
       if (e.status) { failed(null); return; }
-      this.bookMapLabelLoading = false;
       this.bookMapLabelStatus = tRaw('common.errorColon') + tFetchError(e);
     }
   },

@@ -364,7 +364,9 @@ export function readDraft(pageId) {
 // deren Nachfahre — die Outbox nennt sie beim Nachsenden, auch aus einem
 // anderen Tab, und der Server erkennt einen davon als Vorgänger-Stand.
 // `writer`: Schreiber dieser Kennungen (`notebook` bzw. `book` im Bucheditor).
-export function writeDraft(pageId, html, originalHtml, originalUpdatedAt, { writer = 'notebook' } = {}) {
+// `allowEmpty`: «Leer speichern» ist bestätigt — ohne das senden Outbox und
+// Service Worker einen leeren Entwurf nicht.
+export function writeDraft(pageId, html, originalHtml, originalUpdatedAt, { writer = 'notebook', allowEmpty = false } = {}) {
   const key = DRAFT_KEY(pageId);
   // Ein anderer Tab schreibt gerade an diesem Abschnitt: seinen Stand nicht
   // still überschreiben, sondern als Sicherung behalten.
@@ -376,6 +378,7 @@ export function writeDraft(pageId, html, originalHtml, originalUpdatedAt, { writ
   const ok = _put(key, {
     html, originalHtml, originalUpdatedAt: originalUpdatedAt || null, savedAt: Date.now(),
     owner: _owner, writer, tab, ownSaveIds: ownSaveIds(writer, pageId),
+    ...(allowEmpty ? { allowEmpty: true } : {}),
   });
   if (!ok) return false;
   // Ein liegengebliebener eigener Alt-Entwurf ist jetzt überholt.

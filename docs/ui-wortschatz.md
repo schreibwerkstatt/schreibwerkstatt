@@ -16,6 +16,7 @@ Wie Aktionen und Dinge in der Oberfläche heissen. Gleiche Aktion, gleiches Wort
 | **eintragen** | Add, Join | Eine Zeile kommt in einen Verlauf, einen Kalender oder eine Liste. |  |
 | **festhalten** | Save as | Aus einem Befund oder einer Chat-Antwort wird eine Idee («Als Idee festhalten»). | erfassen |
 | **löschen** | Delete | Das Objekt ist danach weg. |  |
+| **streichen** | Delete, Suggestion | Text im Manuskript fällt weg, als Vorschlag eines Lesers: «Stelle streichen». |  |
 | **entfernen** | Remove | Etwas wird abgelöst: Verknüpfung, Bild, Zeile, Zugriff. Das Objekt, an dem es hing, bleibt. | lösen |
 | **leeren** | Clear | Ein Suchfeld oder ein Cache hat danach keinen Inhalt mehr. |  |
 
@@ -81,6 +82,7 @@ Wie Aktionen und Dinge in der Oberfläche heissen. Gleiche Aktion, gleiches Wort
 | **markieren** | Mark | Setzt einen Vermerk: «Als erledigt markieren» / «Mark as done». |  |
 | **setzen** | Set, Add | Gibt einem Feld einen Wert: Stand, Ziel, Fälligkeit, Beleg. |  |
 | **sortieren** | Sort | Ändert nur die Reihenfolge der Anzeige. |  |
+| **gruppieren** | Group | Ordnet eine Liste unter Zwischenköpfe: «Nach Kapitel gruppieren». |  |
 | **einschliessen** | Include | Nimmt etwas in Export oder Auswertung auf. | einbinden, einbeziehen |
 | **ausschliessen** | Exclude | Gegenstück zu «einschliessen». |  |
 | **verknüpfen** | Link | Zwei Objekte werden verbunden. |  |

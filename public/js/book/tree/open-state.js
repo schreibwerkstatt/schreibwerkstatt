@@ -1,5 +1,6 @@
 // Persistenter Collapse-State des Sidebar-Trees pro (User, Buch) + Chapter-Header-
 // Aktivierung. `this` = die Alpine-Komponente.
+import { claimNav } from '../../app/nav-intent.js';
 
 export const treeOpenStateMethods = {
   // `create: false`: ein leeres Kapitel nur zeigen, nie einen Abschnitt anlegen
@@ -24,7 +25,7 @@ export const treeOpenStateMethods = {
       }
       this.kapitelReviewChapterId = String(item.id);
       if (!this.showKapitelReviewCard) await this.toggleKapitelReviewCard();
-      else this._closeOtherMainCards('kapitelReview');
+      else { claimNav(this); this._closeOtherMainCards('kapitelReview'); }
       return;
     }
     // Parent-Kapitel ohne direkte Pages, aber mit Sub-Kapiteln, öffnen das

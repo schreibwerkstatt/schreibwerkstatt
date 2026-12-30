@@ -23,9 +23,9 @@
 .share-content h1:not(.ms-chapter, .ms-page__title) { font-size: 1.444em; }
 .share-content h2:not(.ms-chapter, .ms-page__title) { font-size: 1.222em; }
 
-/* TOC-Sprungziele: Offset für den Sticky-Header + kurzes Aufleuchten beim
-   Anspringen (JS setzt .share-flash, share-reader.js#flashTarget). */
-.share-content [id^="sec"] { scroll-margin-top: 88px; }
+/* TOC-Sprungziele: kurzes Aufleuchten beim Anspringen (JS setzt .share-flash,
+   share-reader/toc.js#flashTarget). Der Abstand zum klebenden Kopf steht als
+   scroll-padding an <html> (share/layout.css). */
 .share-flash {
   animation: shareFlash 1.3s ease-out;
   border-radius: var(--share-radius-sm);

@@ -157,3 +157,110 @@ test('_resetSession: zwei überlappende Wechsel → gesperrt, bis der letzte fer
   await second;
   assert.equal(card._switching, false);
 });
+
+test('_open während des Ansichtswechsels lädt neu, statt warm zu bleiben und danach leergeräumt zu werden', async () => {
+  const card = makeCard();
+  card._loadedBookId = 7;
+  card.blocks = [page(1, { dirty: true })];
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  card._saveBlock = async (blk) => { await gate; blk.dirty = false; };
+  const loads = [];
+  card._load = async (id) => { card._loadToken++; loads.push(id); };
+  card._restoreBlockDrafts = () => {};
+  const reset = card._resetSession({ reload: false });
+  await card._open(7);
+  release();
+  await reset;
+  assert.deepEqual(loads, [7]);
+  assert.equal(card.blocks.length, 1, 'der überholte Wechsel räumt nicht mehr ab');
+});
+
+test('_load desselben Buchs sperrt das Bearbeiten, solange noch gesichert wird', async () => {
+  const card = makeCard();
+  card._loadedBookId = 7;
+  card.blocks = [page(1, { dirty: true }), page(2)];
+  let editable = null;
+  card._saveBlock = async (blk) => { editable = card._canEdit(); blk.dirty = false; };
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => ({ bookId: 7, pages: [] }) });
+  card._loadBookComments = () => {};
+  card._loadHeads = () => {};
+  card.$nextTick = () => {};
+  try { await card._load(7); }
+  finally { globalThis.fetch = origFetch; card._autosave.clearAll(); }
+  assert.equal(editable, false);
+  assert.equal(card._canEdit(), true, 'danach wieder frei');
+});
+
+test('_settleBlocks wartet einen laufenden Save ausserhalb der Queue ab', async () => {
+  const card = makeCard();
+  const b = page(1, { dirty: true, saving: true });
+  let done;
+  b._saveDone = new Promise((r) => { done = r; });
+  card.blocks = [b];
+  const run = card._settleBlocks();
+  b.dirty = false; b.saving = false; done();
+  assert.deepEqual(await run, []);
+});
+
+test('Ungespeicherter Titel-Kopf übersteht den Wechsel und steht nach dem Laden wieder da', async () => {
+  const card = makeCard();
+  card._loadedBookId = 7;
+  card.headInputs = { '5|titel': 'Offline getippt' };
+  card._headSavePending = async () => {};
+  await card._resetSession({ reload: false });
+  assert.deepEqual(card.headInputs, {});
+  assert.equal(card._headPending(), true, 'warnt weiter beim Schliessen');
+  card.headAvailable = () => true;
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => ({ enabled: true, pages: {} }) });
+  try { await card._loadHeads(7, card._loadToken); } finally { globalThis.fetch = origFetch; }
+  assert.equal(card.headFieldValue(5, 'titel'), 'Offline getippt');
+});
+
+test('_settleBlocks: ein vorgemerkter Folge-Save zählt nicht als verloren', async () => {
+  const card = makeCard();
+  const b = page(1, { dirty: true, saving: true });
+  let first; let second;
+  b._saveDone = new Promise((r) => { first = r; });
+  card.blocks = [b];
+  const run = card._settleBlocks();
+  // `_saveAgain`: der nächste Save steht schon, wenn der erste fertig meldet.
+  b._saveDone = new Promise((r) => { second = r; });
+  first();
+  await new Promise((r) => setTimeout(r, 5));
+  b.dirty = false; b.saving = false; second();
+  assert.deepEqual(await run, []);
+});
+
+test('Neuladen mit offenem Block: der getippte Titel-Kopf geht vor der Sperre raus', async () => {
+  const card = makeCard();
+  card._loadedBookId = 7;
+  card.blocks = [page(1, { dirty: true })];
+  card._saveBlock = async (b) => { b.dirty = false; };
+  let locked = null;
+  card._headSavePending = async () => { locked = card._switching; };
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new TypeError('offline'); };
+  try { await card._load(7); } finally { globalThis.fetch = origFetch; card._autosave.clearAll(); }
+  assert.equal(locked, false);
+});
+
+test('Aufgehobener Titel-Kopf: gelingt sein Save doch noch, ist er nicht mehr offen', async () => {
+  const card = makeCard();
+  card._loadedBookId = 7;
+  card.headInputs = { '5|titel': 'Neu' };
+  card.headAutosize = () => {};
+  const origFetch = globalThis.fetch;
+  let answer;
+  globalThis.fetch = () => new Promise((r) => { answer = r; });
+  try {
+    const run = card.headSave({ pageId: 5 }, 'titel', { value: 'Neu' });
+    card._wipeSession();
+    assert.equal(card._headPending(), true);
+    answer({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ headline: { titel: 'Neu' } }) });
+    await run;
+  } finally { globalThis.fetch = origFetch; }
+  assert.equal(card._headPending(), false);
+});

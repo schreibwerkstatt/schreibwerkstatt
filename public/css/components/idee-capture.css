@@ -13,22 +13,16 @@
 /* Nie eine eigene Zeile: neben Fliesstext bzw. in umbrechenden Köpfen sitzt die
    Glühbirne oben rechts in einem freigehaltenen Rand, der Text bricht davor um.
    Wo schon Icons stehen, gehört sie in deren Gruppe (dann ohne diese Regel). */
-.bullet-list li:has(> .idee-capture-btn),
-.erzaehlprofil-befund-item-head:has(> .idee-capture-btn),
-.erzaehlprofil-befund-row:has(> .idee-capture-btn) {
+.bullet-list li:has(> .idee-capture-btn) {
   position: relative;
   min-height: 28px;
   padding-right: calc(var(--space-2xl) + var(--space-xs)); /* Knopf (28) + Abstand (8) */
 }
-.bullet-list li > .idee-capture-btn,
-.erzaehlprofil-befund-item-head > .idee-capture-btn,
-.erzaehlprofil-befund-row > .idee-capture-btn {
+.bullet-list li > .idee-capture-btn {
   position: absolute;
   top: 0;
   right: 0;
 }
-/* Einzeilige Listenzeile: ohne `top` zentriert `align-items` der Zeile den Knopf. */
-.erzaehlprofil-befund-row > .idee-capture-btn { top: auto; }
 
 /* Empfehlungen (book/review.js): dritte Spalte der Kopfzeile. */
 .rec-item:has(> .idee-capture-btn) { grid-template-columns: auto 1fr auto; }

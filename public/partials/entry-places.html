@@ -1,0 +1,11 @@
+<!-- Stelle eines Listeneintrags der Komplettanalyse (Figur, Schauplatz, Szene, Song,
+     Ereignis, Buchfakt): erster Abschnitt in Leseordnung + «+N», ohne bekannten
+     Abschnitt das Kapitel. Einziges Markup des Musters (DESIGN.md „Stelle eines
+     Eintrags"); Regel in public/js/passage-links.js#entryPlaces. String-seitiger
+     Include; der Host setzt auf der umschliessenden `.entity-refs`-Reihe
+     `x-data="entryPlaces(() => ({ pages, chapters, name, grouped, all }))"`.
+     Gegated: tests/unit/entry-places-single-place.test.mjs. -->
+<template x-for="p in placeShown()" :key="p.key">
+  <button type="button" class="entity-ref" x-entity-ref="p.ref"></button>
+</template>
+<span class="entity-ref-more" x-show="placeMore() > 0" :data-tip="placeMoreTip()" x-text="'+' + placeMore()"></span>

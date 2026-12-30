@@ -5,25 +5,34 @@
    SSR-Form und stehen darum in comments.css. */
 
 /* Schwebender „Kommentieren"-Button an der Selektion. */
-.share-sel-btn {
+.share-sel {
   position: absolute;
   transform: translateX(-50%);
   z-index: 50;
+  display: flex;
+  gap: 1px;
+  border-radius: var(--share-radius-sm);
+  box-shadow: var(--share-shadow);
+}
+.share-sel[hidden] { display: none; }
+.share-sel-btn,
+.share-sel-suggest {
   padding: var(--share-space-6) var(--share-space-14);
   background: var(--share-accent);
   color: var(--share-on-accent);
   border: 0;
   border-radius: var(--share-radius-sm);
-  box-shadow: var(--share-shadow);
   font-family: var(--share-font-ui);
   font-size: 13px;
   font-weight: var(--share-fw-medium);
+  white-space: nowrap;
   cursor: pointer;
 }
-.share-sel-btn:hover { filter: brightness(1.08); }
-.share-sel-btn[hidden] { display: none; }
+.share-sel-btn:hover,
+.share-sel-suggest:hover { filter: brightness(1.08); }
+.share-sel-suggest[hidden] { display: none; }
 
-/* Composer-Overlay (verankerte + allgemeine Anmerkung). */
+/* Composer-Overlay (verankerte Anmerkung). */
 .share-composer {
   position: fixed;
   inset: 0;
@@ -54,6 +63,8 @@
   max-height: 100%;
   overflow-y: auto;
 }
+/* Fokussierbar nur, damit ein Klick auf Text im Dialog nicht auf <body> fällt. */
+.share-composer__card:focus { outline: none; }
 .share-composer__title { margin: 0; font-size: 16px; font-weight: var(--share-fw-semibold); }
 .share-composer__quote {
   margin: 0;
@@ -134,6 +145,56 @@
 .share-review__join { display: flex; flex-wrap: wrap; gap: var(--share-space-8); align-items: stretch; }
 .share-review__join .share-review__name { flex: 1 1 180px; min-width: 0; }
 .share-review__done { margin: 0 0 var(--share-space-12); font-weight: var(--share-fw-semibold); color: var(--share-accent); }
+
+/* Ersatztext eines Vorschlags + «Stelle streichen» (suggestion-field.js). */
+.share-replace-field { display: flex; flex-direction: column; gap: var(--share-space-6); }
+.share-replace-field[hidden] { display: none; }
+.share-replace-field__row { display: flex; align-items: center; min-height: 20px; }
+.share-replace-field__erase {
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--share-muted);
+  font-family: var(--share-font-ui);
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.share-replace-field__erase:hover { color: var(--share-text); }
+.share-replace-field__erase[hidden] { display: none; }
+.share-replace-field__hint { color: var(--share-muted); font-family: var(--share-font-ui); font-size: 12px; }
+
+/* Streifen am Kopf des Review-Links: Name wählen, Ablauf erklären (review.js). */
+.share-review-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--share-space-12);
+  margin: 0 0 var(--share-space-18);
+  padding: var(--share-space-10) var(--share-space-14);
+  background: var(--share-surface);
+  border: 1px solid var(--share-border);
+  border-radius: var(--share-radius-sm);
+  font-family: var(--share-font-ui);
+  font-size: 14px;
+  color: var(--share-text);
+}
+.share-review-bar__text { flex: 1 1 auto; margin: 0; line-height: 1.4; }
+.share-review-bar__close {
+  flex: none;
+  padding: var(--share-space-6);
+  background: none;
+  border: 0;
+  color: var(--share-muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.share-review-bar__close:hover { color: var(--share-text); }
+@media (max-width: 600px) {
+  .share-review-bar { flex-wrap: wrap; }
+  .share-review-bar__text { flex-basis: calc(100% - 48px); }
+  .share-review-bar .share-composer__submit { order: 3; }
+}
 
 /* Hinweis im Composer (z. B. Markierung über mehrere Absätze gekürzt). */
 .share-composer__hint {

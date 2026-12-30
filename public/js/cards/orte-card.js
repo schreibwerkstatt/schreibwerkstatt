@@ -6,23 +6,22 @@
 //   - `orteFilters`/`selectedOrtId` (Alpine.store('catalogUi') —
 //     app-navigation/Hash-Router schreiben darauf)
 // Root behält:
-//   - `loadOrte` (Root-Spread; von komplett-Job, Szenen-Trigger
-//     und _reloadVisibleBookCards genutzt)
+//   - `loadOrte` (Root-Spread; von komplett-Job und Szenen-Trigger genutzt)
 //   - `patchOrtCoords` (Koordinaten-Patch für Geo-Edits) und die Pflege-Calls
 //     `createOrt`/`updateOrt`/`deleteOrt` (book/orte.js)
 import { CARD_REQUEST } from './card-request.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { memoMethods } from './card-memo.js';
+import { chapterGroupViewMethods } from './chapter-group-view.js';
 import { isSelectedBook } from './book-guard.js';
 import { activeFilterId, sameId } from '../chapter-filter.js';
 import { orteMapMethods } from '../book/orte-map.js';
 import { orteEditMethods, closedOrtEdit } from '../book/orte-edit.js';
 import { orteInsightMethods } from '../book/orte-insights.js';
 import { orteIdentityState, orteIdentityMethods } from '../book/orte-identity.js';
-import { ORTE_AUFRAEUM_KEYS, orteFilterMethods } from '../book/orte-filter.js';
+import { ORTE_AUFRAEUM_KEYS, orteFilterMethods, ortTiefenInGruppen } from '../book/orte-filter.js';
 import { catalogListToken } from './catalog-store.js';
 import { lsGet, lsSet } from '../safe-storage.js';
-import { formatLastRun } from '../utils/date.js';
 import { fetchJson } from '../utils/net.js';
 import { plotBacklinkMethods } from '../book/plot-backlinks.js';
 import { LIST_WINDOW_STEP_HEAVY, listWindowState, listWindowMethods } from '../list-window.js';
@@ -130,7 +129,7 @@ export function registerOrteCard() {
       // oft schon, bevor die Liste geladen ist.
       this.$watch(() => {
         const id = Alpine.store('catalogUi').selectedOrtId;
-        return id == null ? -1 : this.orteFiltered.findIndex(o => o.id === id);
+        return id == null ? -1 : this.kapitelListe().findIndex(o => o.id === id);
       }, (idx) => this.listWindowReveal(idx));
       // Neben der Orts-Menge zählt auch ein neu geladener Katalog (Live-Abgleich
       // aus anderem Tab/Gerät, Pflege, Komplettanalyse): gleiche IDs, aber neue
@@ -155,7 +154,7 @@ export function registerOrteCard() {
         onShow: async (root) => {
           const tasks = [root.loadOrte(Alpine.store('nav').selectedBookId), this.loadOrteReal(), this.loadPlotBacklinks('location')];
           if (!root.$store.catalog.szenen.length) tasks.push(root.loadSzenen(Alpine.store('nav').selectedBookId));
-          await Promise.all(tasks);
+          return (await Promise.all(tasks))[0];
         },
         extraListeners: [
           // Buchwechsel: Map verwerfen + auf Liste zuruecksetzen — neues Buch ist
@@ -186,16 +185,14 @@ export function registerOrteCard() {
       return val;
     },
 
-    // Stand des Katalogs (jüngster Edit oder Analyse-Lauf) für die Kopfzeile.
-    orteUpdatedLabel() {
-      const app = window.__app;
-      return formatLastRun(Alpine.store('catalogUi').orteUpdatedAt, (k, p) => app.t(k, p), app.$store.shell.uiLocale);
-    },
-
     // Einrücktiefe eines Orts in der gefilterten Liste (0 = Wurzel). Tiefe zählt nur
     // über Elternorte, die selbst in der Liste stehen — sonst hinge das Kind
-    // eingerückt unter einem fremden Nachbarn.
+    // eingerückt unter einem fremden Nachbarn. Nach Kapitel gruppiert gilt das je Gruppe.
     ortDepth(id) {
+      if (this.kapitelGruppiert()) {
+        const { groups } = this._kapitelAnsicht();
+        return this._memo('gruppenTiefe', [groups], () => ortTiefenInGruppen(groups)).get(id) || 0;
+      }
       this.orteFiltered;
       return this._orteFilteredCache?.depth.get(id) || 0;
     },
@@ -308,6 +305,8 @@ export function registerOrteCard() {
     ...orteIdentityMethods,
     ...orteFilterMethods,
     ...plotBacklinkMethods,
+    // Grid und Karte haben ihre eigene Ordnung, darum nur in der Liste.
+    ...chapterGroupViewMethods('orteView', card => card.orteFiltered, card => card.viewMode === 'list'),
     ...listWindowMethods,
     ...entityMergePickerMethods,
     ...actionMenuMethods,

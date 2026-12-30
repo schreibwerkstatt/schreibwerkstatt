@@ -28,7 +28,7 @@ const ALLOW = new Map([
 // steht immer, den Wechsel regelt der Lader (export-profile-slice.js#pickProfile).
 const LOADED = new Set(['activeProfile', 'pub', 'pageId', 'adminProfilesForm']);
 
-const KEY_RE = /x-unsaved="\{ key: \(\) => ([^"]*?), draft:/g;
+const KEY_RE = /x-unsaved="\{ key: \(\) => ([^"]*?), (?:draft|dirty):/g;
 // Teile des Schlüssels, die kein Formular öffnen.
 const NOT_A_FIELD = new Set(['msg', 'visible', 'loading', 'canEdit', 'canEditPublication', 'pubLoaded']);
 const SAVES_FIRST = /afterUnsaved\(|settleUnsaved\(|await this\.\w*([cC]ommit|[sS]ave)\w*\(/;

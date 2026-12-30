@@ -5,6 +5,7 @@ import { CARD_REQUEST } from './card-request.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { attachFullscreenSync } from '../fullscreen.js';
 import { rechercheMethods, rechercheBulkState, rechercheCrosscheckState } from '../book/recherche.js';
+import { LOAD_FAILED } from '../book/recherche/board.js';
 import { ideenBacklinkMethods } from '../book/ideen-backlinks.js';
 import { rechercheToSourceMethods } from '../sources/from-research.js';
 import { rechercheScrapeMethods } from '../book/recherche/scrape.js';
@@ -86,6 +87,7 @@ export function registerRechercheCard() {
     // Inline-Formular) und Bearbeiten teilen Felder-Fragment und diesen Draft.
     // `creating` blendet das Anlegen-Formular ein (items.js#startCreate/closeCreate).
     draft: _emptyDraft(),
+    _draftBase: null,       // Stand des Fundstücks beim Öffnen des Bearbeitens
     creating: false,
 
     // Aufgeklappte Zeile (recherche-item-detail.html): `detailItemId` ist die
@@ -218,15 +220,26 @@ export function registerRechercheCard() {
         tabRequest: { key: CARD_REQUEST.RECHERCHE_TAB, apply: (tab) => { this.viewMode = tab; }, current: () => this.viewMode },
         // Kein resetState: onBookChanged/onViewReset ersetzen den Default-Reset,
         // der Karten-Reset liegt vollstaendig in resetRecherche (board.js).
-        timerKeys: ['_researchChatPollTimer', '_ivPollTimer', '_linkCheckTimer', '_crosscheckTimer'],
+        timerKeys: ['_researchChatPollTimer', '_ivPollTimer'],
+        jobRuns: [
+          { type: 'research-link-check', timer: '_linkCheckTimer', idle: { linkCheckRunning: false, linkCheckStatus: '' } },
+          { type: 'research-crosscheck', timer: '_crosscheckTimer',
+            idle: { crosscheckRunning: false, crosscheckItemId: null, crosscheckStatus: '' } },
+        ],
         filterScopes: RECHERCHE_FILTER_SCOPES,
         // Ein Indikator-Sprung hat seinen Auslöser schon vorgemerkt (filterToLinked).
         load: async () => {
           if (!this._filterVia) this._filterVia = 'open';
-          await this.loadRecherche(); await this._ensureStatusBoard();
+          const res = await this.loadRecherche();
+          await this._ensureStatusBoard();
+          return res !== LOAD_FAILED;
         },
         // Tab-Rueckkehr: still; das Status-Board (Sortables) nur bei neuen Daten neu binden.
-        wake: async () => { if (await this.loadRecherche({ silent: true })) await this._ensureStatusBoard(); },
+        wake: async () => {
+          const res = await this.loadRecherche({ silent: true });
+          if (res) await this._ensureStatusBoard();
+          return res !== LOAD_FAILED;
+        },
         extraListeners: [
           { type: EVT.RECHERCHE_FILTER_PAGE, handler: (e) => this.filterToLinked('page', e.detail?.pageId) },
           { type: EVT.RECHERCHE_FILTER_CHAPTER, handler: (e) => this.filterToLinked('chapter', e.detail?.chapterId) },
@@ -243,7 +256,7 @@ export function registerRechercheCard() {
           this.researchChatOpen = false;
           if (root.showRechercheCard && Alpine.store('nav').selectedBookId) {
             this._filterVia = 'book';
-            this.loadRecherche();
+            return this.loadRecherche().then((res) => res !== LOAD_FAILED);
           }
         },
         onViewReset: () => {

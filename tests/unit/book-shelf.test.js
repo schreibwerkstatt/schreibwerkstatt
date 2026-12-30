@@ -84,8 +84,8 @@ test('metricsForBooks: buchweite Zahlen vs. eigene Zahlen', () => {
   // eigenen (zaehlt nie als ungelesen).
   db.prepare(`INSERT INTO share_links (token, kind, book_id, owner_email, view_count)
               VALUES ('tok-a', 'book', ?, ?, 7)`).run(BOOK, AUTOR);
-  db.prepare(`INSERT INTO share_comments (share_token, reader_name, body, author_email)
-              VALUES ('tok-a', 'Leserin', 'Schoen', NULL), ('tok-a', NULL, 'Danke', ?)`).run(AUTOR);
+  db.prepare(`INSERT INTO share_comments (share_token, reader_name, body, author_email, is_author)
+              VALUES ('tok-a', 'Leserin', 'Schoen', NULL, 0), ('tok-a', NULL, 'Danke', ?, 1)`).run(AUTOR);
   // Fassung + erfolgreicher Export-Lauf + ein fehlgeschlagener (zaehlt nicht).
   db.prepare(`INSERT INTO book_snapshots (book_id, seq, content_json, created_at)
               VALUES (?, 1, '{}', '2026-08-04T10:00:00.000Z')`).run(BOOK);

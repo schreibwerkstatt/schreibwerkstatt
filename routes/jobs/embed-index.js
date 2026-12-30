@@ -35,6 +35,7 @@ const {
   createJob, enqueueJob, findActiveJobId, jsonBody, loadOrderedBookContents, htmlToTextForPrompt, BATCH_SIZE, jobs,
   setJobModel, EMBED_PROVIDER, jobAbortSignal } = require('./shared');
 const embed = require('../../lib/embed');
+const { locateDescribedFigures } = require('./figure-locate');
 const { chunkText, planChunkDelta } = require('../../lib/embed-chunk');
 const semanticChunks = require('../../db/semantic-chunks');
 const pageSummaries = require('../../db/page-summaries');
@@ -244,6 +245,11 @@ async function runEmbedIndexJob(jobId, bookId, userEmail) {
     const dropped = semanticChunks.clearForeignModels(bookId, model);
     if (dropped) logger.info(`Fremdmodell-Chunks entfernt: ${dropped} (aktives Modell ${model}).`);
     if (vanished) logger.info(`${vanished} Einträge während des Laufs gelöscht, übersprungen.`);
+
+    try {
+      const { gesucht, gefunden } = await locateDescribedFigures(bookId, model);
+      if (gesucht) logger.info(`Figuren ohne Eigennamen: ${gefunden} von ${gesucht} ohne Beleg einem Abschnitt zugeordnet (Vermutung).`);
+    } catch (e) { logger.warn(`Figuren ohne Eigennamen nicht verortet: ${e.message}`); }
 
     updateJob(jobId, { progress: 98 });
     const stats = semanticChunks.bookStats(bookId, model);

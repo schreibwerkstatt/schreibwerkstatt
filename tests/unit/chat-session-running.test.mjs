@@ -590,3 +590,49 @@ test('Senden scheitert nach Wechsel in ein anderes Gespräch: Text und Fehler bl
   await c.loadChatSession(100);
   assert.equal(c.chatInput, 'Frage an 100', 'zurück im eigenen Gespräch ist der Text wieder da');
 });
+
+test('Reset während des Anlegens: das nächste Anlegen teilt das verworfene nicht', async () => {
+  reset();
+  let release;
+  const c = makeCard();
+  routes.set('POST /chat/session', { __wait: new Promise((r) => { release = r; }), __then: { id: 1 } });
+  routes.set(SESSIONS_URL, []);
+  const first = c.startNewChatSession();
+  c.resetChat();
+  routes.set('POST /chat/session', { id: 2 });
+  const second = c.startNewChatSession();
+  await second;
+  assert.equal(c.chatSessionId, 2, 'die Karte hat nach dem Wechsel ein Gespräch');
+  release();
+  await first;
+  assert.equal(c.chatSessionId, 2);
+});
+
+test('Senden ohne Gespräch: legt eines an; scheitert das, bleibt der Text und die Karte sagt es', async () => {
+  reset();
+  const c = makeCard();
+  c.chatInput = 'Frage';
+  routes.set('POST /chat/session', { __status: 500 });
+  await c.sendChatMessage();
+  assert.equal(c.chatInput, 'Frage');
+  assert.match(c.chatStatus, /draftNoSession/);
+  routes.set('POST /chat/session', { id: 9 });
+  routes.set(SESSIONS_URL, []);
+  routes.set('/jobs/chat', { jobId: 'j' });
+  await c.sendChatMessage();
+  assert.equal(JSON.parse(calls.find((x) => x.url === '/jobs/chat').body).session_id, 9);
+});
+
+test('«Erneut fragen» scheitert: die Frage steht einmal da, die Kennung des Versuchs bleibt', async () => {
+  reset();
+  const c = makeCard();
+  c.chatSessionId = 100;
+  c.chatMessages = [{ id: 5, role: 'user', content: 'Frage' }];
+  routes.set('/jobs/chat', { __status: 500 });
+  await c.retryOpenChatQuestion();
+  assert.deepEqual(c.chatMessages.map((m) => [m.id, m.content]), [[5, 'Frage']]);
+  const sent = () => calls.filter((x) => x.url === '/jobs/chat').map((x) => JSON.parse(x.body).client_msg_id);
+  await c.retryOpenChatQuestion();
+  assert.equal(sent().length, 2);
+  assert.equal(sent()[0], sent()[1]);
+});

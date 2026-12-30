@@ -86,7 +86,7 @@
       <template x-for="(ev, i) in (f.lebensereignisse || [])" :key="i">
         <!-- Dieselbe `figure_events`-Zeile wie in der Ereignisse-Karte, aber
              bewusst KEIN geteiltes Fragment: dort traegt die Zeile die
-             Bruecke zum Jahres-Band (Auswahl, Listen-Index, Abschnitts-
+             Bruecke zur Zeitgrafik (Auswahl, Listen-Index, Abschnitts-
              Trenner), die es in der Figuren-Karte nicht gibt. Geteilt
              sind Datums-Formatierung und Subtyp-Codierung — also das,
              was denselben Datensatz sonst je Karte anders aussehen liesse. -->
@@ -107,13 +107,10 @@
               </template>
             </div>
             <div class="gz-ereignis internal-link text-link" @click="$app.openEreignisseMitFigur(f.id)" x-text="ev.ereignis"></div>
-            <div x-show="ev.kapitel || ev.seite" class="entity-refs gz-meta">
-              <template x-if="ev.kapitel">
-                <button type="button" class="entity-ref" x-entity-ref="{ type: 'kapitel', id: ev.chapter_id, name: ev.kapitel }"></button>
-              </template>
-              <template x-if="ev.seite">
-                <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: ev.page_id, name: ev.seite, kapitel: ev.kapitel }"></button>
-              </template>
+            <!-- Stelle(n) des Ereignisses: alle, die Zeile hat kein Detail zum Aufklappen. -->
+            <div class="entity-refs gz-meta" x-show="ev.kapitel || ev.seite"
+                 x-data="entryPlaces(() => ({ pages: [ev.page_id ?? { name: ev.seite, kapitel: ev.kapitel }], chapters: [{ chapter_id: ev.chapter_id, name: ev.kapitel }], all: true }))">
+              <!-- @include entry-places -->
             </div>
             <div x-show="ev.bedeutung" class="gz-bedeutung" x-text="ev.bedeutung"></div>
           </div>

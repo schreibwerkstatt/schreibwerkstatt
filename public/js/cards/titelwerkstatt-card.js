@@ -9,7 +9,6 @@ import { registerUnsaved } from '../unsaved.js';
 import { titelwerkstattMethods } from '../book/titelwerkstatt.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { HEADLINE_FIELDS } from '../headline/channels.js';
-import { EVT } from '../events.js';
 import { actionMenuState, actionMenuMethods } from '../action-menu.js';
 
 // Filterleiste pro Buch im localStorage (siehe public/js/filter-persist.js).
@@ -58,8 +57,7 @@ export function registerTitelwerkstattCard() {
   window.Alpine.data('titelwerkstattCard', () => ({
     ...freshState(),
     _twPollTimer: null,
-    // Laufender Vorschlags-Job (Abbrechen).
-    _twJobId: null,
+    _twJobId: null, // Laufender Vorschlags-Job (Abbrechen)
     // Aktionsmenü der Varianten (action-menu.js), Ziel = Varianten-ID.
     ...actionMenuState(),
     _lifecycle: null,
@@ -69,20 +67,15 @@ export function registerTitelwerkstattCard() {
       this._lifecycle = setupCardLifecycle(this, {
         name: 'titelwerkstatt',
         showFlag: 'showTitelwerkstattCard',
-        timerKeys: ['_twPollTimer'],
+        jobRuns: [{
+          type: 'headline-variants', timer: '_twPollTimer',
+          idle: { twRunning: false, twProgress: 0, twStatus: '', _twJobId: null },
+          attach: (job) => this.twAttach(job),
+        }],
         resetState: freshState,
         filterScopes: TW_FILTER_SCOPES,
         onShow: async () => { await this.loadTitelwerkstatt(); },
         onCardRefresh: async (e, ctx) => { await ctx.loadTitelwerkstatt(); },
-        extraListeners: [
-          // Reconnect eines laufenden Varianten-Jobs nach Reload/Tab-Wechsel.
-          { type: EVT.JOB_RECONNECT, handler: (e) => {
-            if (e.detail?.type !== 'headline-variants') return;
-            const pageId = parseInt(String(e.detail.job?.entityId || '').replace(/^p/, ''));
-            if (!pageId) return;
-            this.twReconnect(e.detail.jobId, pageId);
-          } },
-        ],
       });
 
       // Filteränderung schliesst eine aufgeklappte Zeile, die dadurch aus der

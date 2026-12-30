@@ -47,7 +47,7 @@
 
 /* Zeilen-Tönung der Ereignisse-Karte, gleiche Lesart wie `.entity-row` in den
    Katalog-Listen: Tönung + Akzentstreifen beim Überfahren und am angesprungenen
-   Ereignis (Palette-Treffer, Band-Marker, Deep-Link `#…/ereignis/<id>`). Sie liegt
+   Ereignis (Palette-Treffer, Punkt der Grafik, Deep-Link `#…/ereignis/<id>`). Sie liegt
    auf einem ::before hinter dem Inhalt statt auf der Zeile: so bleiben Zeitachse,
    Marker und Zeilenabstand unberührt. Der Überstand oben/unten ist der halbe
    Zeilenabstand (`.gz-item`), Nachbarzeilen überlappen darum nicht. Nicht im
@@ -172,7 +172,7 @@
 
 .gz-figuren-row { margin-top: var(--space-2xs); }
 
-/* === Jahres-Band (selbstgebaut) — Layout-Wrapper === */
+/* === Grafik + Liste (Grafik: zeitgrafik.css) === */
 .gz-layout {
   display: flex;
   flex-direction: column;
@@ -182,16 +182,6 @@
 
 .gz-layout .global-zeitstrahl-body {
   margin-top: 0;
-}
-
-.gz-timeline-hint {
-  /* Box hugt den Text — sonst zielt der geteilte [data-tip]-Tooltip auf die
-     Box-Mitte (volle Karten-Breite) statt auf den linksbündigen Text. */
-  width: fit-content;
-  max-width: 100%;
-  font-size: var(--font-size-mini);
-  color: var(--color-muted);
-  font-style: italic;
 }
 
 /* Jahres-Stand pro Kapitel: Story-Jahr, in dem jedes Kapitel spielt (in Lese-
@@ -260,154 +250,6 @@
   font-variant-numeric: tabular-nums;
   color: var(--card-accent, var(--color-text));
 }
-
-/* === Jahres-Band ===
-   Farbcodierte Marker pro Subtyp auf einer Jahresachse über der Liste. Rein
-   DOM/CSS positioniert: x über `left` (Prozent, gesetzt in bandMarkerStyle),
-   Spur über `--gz-band-lane`. Kein Vendor-Lib, kein asynchrones Layout — das
-   Band erscheint sofort in finaler Höhe (kein Einklapp-/Expandier-Effekt).
-   Punkt-Events werden je Jahres-Säule von der Baseline (Spur 0, unten) nach
-   oben gestapelt: hohe Säule = ereignisreiches Jahr (Histogramm-Lesart). Höhe
-   über maxLanes (JS) gedeckelt; dichte Jahre ersetzen die oberste Zelle durch
-   einen „+N"-Chip (kollidiert nicht mehr mit Achse/Marker). Marker konsumieren
-   die Akzentfarbe via --gz-marker-color (SSoT: --card-accent-event-*). */
-.gz-band {
-  --gz-band-lane-h: 16px;   /* Stapelschritt je Spur */
-  --gz-band-marker: 11px;   /* Kantenlänge Punkt-Marker */
-  --gz-axis-h: 17px;        /* Fussraum für die Jahres-Labels */
-  border: var(--border-thin) solid var(--color-border);
-  border-radius: var(--radius-none);
-  background: linear-gradient(to bottom,
-    color-mix(in srgb, var(--color-border) 6%, var(--color-surface)),
-    var(--color-surface) 38%);
-  padding: var(--space-10) var(--space-10) var(--space-sm);
-  overflow-x: auto;
-}
-
-.gz-band-track {
-  position: relative;
-  /* Stapel + Platz für die Achsenbeschriftung am Fuss. */
-  height: calc(var(--gz-band-lanes, 1) * var(--gz-band-lane-h) + var(--gz-axis-h));
-  min-width: 320px;
-}
-
-/* Zoomstufen über dem Band: − Regler + Einheit, Einpassen. */
-.gz-zoom {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-6);
-}
-.gz-zoom-range {
-  width: 160px;
-  min-width: 0;
-  margin: 0;
-  accent-color: var(--card-accent, var(--color-primary));
-  cursor: pointer;
-}
-/* Feste Breite: sonst rückt der Regler beim Ziehen unter dem Zeiger weg. */
-.gz-zoom-unit {
-  min-width: 8ch;
-  font-size: var(--font-size-xs);
-  color: var(--color-muted);
-}
-
-/* Baseline: durchgehende Linie, auf der die Marker-Säulen aufsitzen. */
-.gz-band-track::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: var(--gz-axis-h);
-  border-top: 1px solid var(--color-border);
-}
-
-/* Jahres-Tick: vertikale Gridline über die Säulen + Label am Fuss. */
-.gz-band-tick {
-  position: absolute;
-  top: 0;
-  bottom: var(--gz-axis-h);
-  width: 0;
-  border-left: var(--border-thin) solid color-mix(in srgb, var(--color-border) 45%, transparent);
-}
-
-.gz-band-tick-label {
-  position: absolute;
-  bottom: calc(-1 * var(--gz-axis-h));
-  left: 0;
-  transform: translateX(-50%);
-  font-size: var(--font-size-xs);
-  font-weight: var(--fw-bold);
-  color: var(--color-muted);
-  white-space: nowrap;
-}
-
-/* Marker: quadratisch (eckig), zentriert auf x, von der Baseline aufwärts
-   gestapelt (bottom aus der Spur). Subtyp-Farbe via --gz-marker-color. */
-.gz-band-marker {
-  position: absolute;
-  bottom: calc(var(--gz-axis-h) + 2px + var(--gz-band-lane, 0) * var(--gz-band-lane-h));
-  width: var(--gz-band-marker);
-  height: var(--gz-band-marker);
-  margin: 0;
-  padding: 0;
-  border: 1px solid color-mix(in srgb, var(--gz-marker-color, var(--color-primary)) 75%, var(--color-text));
-  border-radius: var(--radius-none);
-  background: var(--gz-marker-color, var(--color-primary));
-  cursor: pointer;
-  transform: translateX(-50%);   /* left = Mittelpunkt */
-  transition: transform var(--transition-fast), box-shadow var(--transition-fast);
-}
-
-.gz-band-marker:hover {
-  transform: translateX(-50%) scale(1.35);
-  box-shadow: 0 1px 4px color-mix(in srgb, var(--color-text) 22%, transparent);
-  z-index: 3;
-}
-
-.gz-band-marker--selected {
-  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--gz-marker-color, var(--color-primary)) 40%, var(--color-surface));
-  z-index: 4;
-}
-
-/* Spanne: Balken vom Start-x über die Breite (Breite inline gesetzt). Beginnt
-   bei x (kein Zentrieren), schlanker als ein Punkt. */
-.gz-band-marker--range {
-  height: calc(var(--gz-band-marker) - 3px);
-  transform: none;
-}
-
-.gz-band-marker--range:hover {
-  transform: scaleY(1.4);
-  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--gz-marker-color, var(--color-primary)) 35%, transparent);
-}
-
-/* „+N"-Chip: gebündelte Überzählige einer dichten Säule (oberste Zelle).
-   Gemutet, mit Count — sitzt allein in seinem Slot, kollidiert nicht. */
-.gz-band-marker--more {
-  width: auto;
-  min-width: var(--gz-band-marker);
-  height: calc(var(--gz-band-marker) + 2px);
-  padding: 0 var(--space-3);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: var(--font-size-xs);
-  font-weight: var(--fw-bold);
-  line-height: 1;
-  white-space: nowrap;        /* "+N" nie umbrechen */
-  color: var(--color-tag-text);
-  background: var(--color-tag-bg);
-  border-color: var(--color-border);
-  z-index: 2;                 /* Zahl liegt über benachbarten Punkt-Markern */
-}
-
-.gz-band-marker--more:hover {
-  transform: translateX(-50%) scale(1.12);
-  color: var(--color-text);
-  box-shadow: none;
-}
-
 
 /* Stift + ⋯ am Zeilenende der Datumszeile (Hover-Reveal), Formular an Stelle des Inhalts. */
 .gz-item-actions {

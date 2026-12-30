@@ -1,5 +1,5 @@
-// Ereignisse-Karte in der echten App: Jahres-Zoom über einen „+N"-Marker des
-// Bands (Chip mit × in der Filterleiste), «Bearbeitung verwerfen»/«Löschen» im
+// Ereignisse-Karte in der echten App: Zeitgrafik (Figurenspuren, Erlebt gegen
+// erzählt, Jahres-Filter mit Chip in der Filterleiste), «Bearbeitung verwerfen»/«Löschen» im
 // Aktionsmenü nur bei gepflegten Ereignissen, Chronologie-Umschalter und das
 // aus einer Altersangabe gerechnete Jahr. Der Zeitstrahl kommt aus page.route.
 const { test, expect } = require('../e2e/_helpers/fixtures');
@@ -32,30 +32,91 @@ async function openCard(page, payload) {
   return state;
 }
 
-test('ereignisse: «+N» zoomt auf seine Jahre, × hebt den Zoom auf', async ({ page }) => {
-  const events = [_ev(1, 1950, 'Früh')];
+test('ereignisse: Figurenspuren zeigen jedes Ereignis, Jahreszahl schränkt ein', async ({ page }) => {
+  const f = (...n) => n.map(x => ({ id: x, name: x }));
+  const events = [_ev(1, 1950, 'Früh', { figuren: f('Anna') })];
   let id = 2;
-  for (let i = 0; i < 20; i++) events.push(_ev(id++, 1999, `Neunundneunzig ${i}`));
-  events.push(_ev(id++, 2005, 'Spät'));
-  events.push(_ev(id++, null, 'Ohne Datum', { datum_label: 'unbekannt' }));
+  for (let i = 0; i < 20; i++) events.push(_ev(id++, 1999, `Neunundneunzig ${i}`, { figuren: f('Anna', 'Ben') }));
+  events.push(_ev(id++, 2005, 'Spät', { datum_unsicher: true }));
+  events.push(_ev(id++, null, 'Ohne Datum', { datum_label: 'unbekannt', figuren: f('Ben') }));
   await openCard(page, { ereignisse: events, chronology: null });
   const card = page.locator('.card--ereignisse');
-  await expect(card.locator('.gz-timeline-hint')).toHaveText(/^1 Ereignis ohne Jahr wird/);
-  await expect(card.locator('.gz-item[data-event-id="' + (id - 1) + '"] .gz-datum')).toHaveText('ohne Datum');
+  await expect(card.locator('.gz-ev')).toHaveCount(23);
+  await expect(card.locator('.gz-plot-label')).toHaveText(['übrige', 'Anna', 'Ben']);
+  await expect(card.locator('.gz-ev-link')).toHaveCount(20);
+  await expect(card.locator('.gz-ev--unsicher')).toHaveCount(1);
+  // Zeile und Beschriftung stehen auf gleicher Höhe, kein Punkt liegt ausserhalb.
+  const geo = await card.evaluate(el => {
+    const mid = (n) => { const r = n.getBoundingClientRect(); return r.top + r.height / 2; };
+    const track = el.querySelector('.gz-plot-track').getBoundingClientRect();
+    const dots = [...el.querySelectorAll('.gz-ev-dot')].map(d => d.getBoundingClientRect());
+    return {
+      dy: Math.abs(mid(el.querySelectorAll('.gz-plot-label')[1]) - mid(el.querySelector('.gz-ev[data-ev-index="0"] .gz-ev-dot'))),
+      out: dots.filter(r => r.left < track.left || r.right > track.right || r.bottom > track.bottom).length,
+    };
+  });
+  expect(geo.dy).toBeLessThan(2);
+  expect(geo.out).toBe(0);
 
-  const more = card.locator('.gz-band-marker--more');
-  await expect(more).toHaveCount(1);
-  await more.click();
+  await card.locator('.gz-plot-head', { hasText: '1999' }).click();
   const chip = card.locator('.filter-bar .chip');
-  await expect(chip).toBeVisible();
   await expect(chip.locator('.chip-text')).toHaveText('1999');
   await expect(card.locator('.gz-item')).toHaveCount(20);
-  await expect(card.locator('.gz-item--selected')).toHaveCount(1);
-  await page.screenshot({ path: 'tests/.tmp/ereignisse-zoom.png' });
-
+  await expect(card.locator('.gz-ev')).toHaveCount(20);
   await chip.locator('.chip-remove').click();
-  await expect(chip).toBeHidden();
   await expect(card.locator('.gz-item')).toHaveCount(23);
+
+  // Undatiertes lässt sich von der Liste aus in der Grafik zeigen.
+  await card.locator(`.gz-item[data-event-id="${id - 1}"] .gz-datum`).click();
+  await expect(card.locator('.gz-ev--selected')).toHaveAttribute('data-ev-index', '22');
+});
+
+test('ereignisse: Ansicht «Ereigniszeit und Textstellen», Zoom und Pfeiltasten', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.__app && window.Alpine.store('nav').pages?.length);
+  const pages = await page.evaluate(() => window.Alpine.store('nav').pages.map(p => ({ id: p.id, name: p.name, c: p.chapter_id })));
+  const at = (...ps) => ({ page_ids: ps.map(p => p.id), seiten: ps.map(p => p.name) });
+  const first = pages[0], last = pages.at(-1);
+  await openCard(page, {
+    ereignisse: [_ev(1, 1990, 'Anfang', at(first)), _ev(2, 1995, 'Zweimal erzählt', at(first, last)), _ev(3, 2000, 'Schluss', at(last)), _ev(4, 2001, 'Ohne Stelle')],
+    chronology: null,
+  });
+  const card = page.locator('.card--ereignisse');
+  await card.getByRole('tab', { name: 'Ereigniszeit und Textstellen' }).click();
+  await expect(card.locator('.gz-ev')).toHaveCount(3);
+  await expect(card.locator('.gz-ev[data-ev-index="1"] .gz-ev-dot')).toHaveCount(2);
+  await expect(card.getByText('1 Ereignis ohne Textstelle fehlt in dieser Ansicht')).toBeVisible();
+  const top = (i) => card.locator(`.gz-ev[data-ev-index="${i}"] .gz-ev-dot`).first().evaluate(el => el.getBoundingClientRect().top);
+  expect(await top(2)).toBeLessThan(await top(0));
+
+  // Zoom: das gewählte Ereignis bleibt im Bild.
+  await card.locator('.gz-ev[data-ev-index="2"] .gz-ev-dot').click();
+  const scroll = card.locator('.gz-plot-scroll');
+  await card.getByRole('button', { name: 'Vergrössern' }).click();
+  await expect.poll(() => scroll.evaluate(el => el.scrollWidth - el.clientWidth)).toBeGreaterThan(200);
+  await expect.poll(() => scroll.evaluate(el => {
+    const a = el.getBoundingClientRect(), r = el.querySelector('.gz-ev--selected .gz-ev-dot').getBoundingClientRect();
+    return r.left >= a.left && r.right <= a.right;
+  })).toBe(true);
+  await card.getByRole('button', { name: 'Zoom zurücksetzen' }).click();
+
+  // Ein Klick zieht nur die Auswahl nach: dieselben Knoten, der Fokus bleibt.
+  await card.locator('.gz-ev[data-ev-index="0"]').evaluate(el => { el.__alt = true; });
+  await card.locator('.gz-ev[data-ev-index="2"] .gz-ev-dot').click();
+  expect(await card.locator('.gz-ev[data-ev-index="0"]').evaluate(el => el.__alt)).toBe(true);
+  await expect(card.locator('.gz-ev--selected')).toHaveAttribute('data-ev-index', '2');
+
+  // Ein Tab-Stopp für die ganze Grafik, Pfeile gehen weiter.
+  await expect(card.locator('.gz-ev[tabindex="0"]')).toHaveCount(1);
+  await card.locator('.gz-ev[data-ev-index="2"]').focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(card.locator('.gz-ev[data-ev-index="1"]')).toBeFocused();
+
+  // Die Ansicht bleibt über einen Neustart gemerkt.
+  await page.reload();
+  await page.waitForFunction(() => window.__app && window.Alpine.store('nav').selectedBookId);
+  if (!await card.isVisible()) await page.evaluate(() => window.__app.toggleEreignisseCard());
+  await expect(card.getByRole('tab', { name: 'Ereigniszeit und Textstellen' })).toHaveAttribute('aria-selected', 'true');
 });
 
 test('ereignisse: Verwerfen/Löschen nur bei gepflegten Ereignissen', async ({ page }) => {
@@ -96,66 +157,117 @@ test('ereignisse: Altersangabe und Chronologie-Umschalter', async ({ page }) => 
   await expect(total).toHaveText(/1990\s*–\s*1999/);
 });
 
-test('ereignisse: Zoomregler führt von Jahren über Monate zu Wochen und zurück', async ({ page }) => {
-  const events = [_ev(1, 1960, 'Früh')];
-  for (let i = 0; i < 12; i++) events.push(_ev(2 + i, 2005, `Sommer ${i}`, { datum_month: 7, datum_day: 1 + i * 2 }));
-  events.push(_ev(20, 2010, 'Spät'));
+test('ereignisse: Ansicht und gewähltes Ereignis stehen zusammen in der Adresse, Zurück geht schrittweise', async ({ page }) => {
+  await openCard(page, { ereignisse: [_ev(1, 1985, 'Anna zieht nach Bern'), _ev(2, 1990, 'Hochzeit Anna')], chronology: null });
+  const card = page.locator('.card--ereignisse');
+  const hash = () => page.evaluate(() => location.hash.split('/').slice(2).join('/'));
+  await card.locator('.gz-ev[data-ev-index="0"] .gz-ev-dot').click();
+  await expect.poll(hash).toBe('ereignis/1');
+  await card.getByRole('tab', { name: 'Ereigniszeit und Textstellen' }).click();
+  await expect.poll(hash).toBe('ereignis/1/erzaehlt');
+  await page.goBack();
+  await expect(card.getByRole('tab', { name: 'Figurenspuren' })).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(hash).toBe('ereignis/1');
+  await expect(card.locator('.gz-item--selected')).toHaveAttribute('data-event-id', '1');
+  await page.goForward();
+  await expect(card.getByRole('tab', { name: 'Ereigniszeit und Textstellen' })).toHaveAttribute('aria-selected', 'true');
+  await expect(card.locator('.gz-item--selected')).toHaveAttribute('data-event-id', '1');
+});
+
+test('ereignisse: Tastatur bleibt auf der Jahreszahl; «Im Zeitstrahl zeigen» ohne Textstelle wechselt zu den Spuren', async ({ page }) => {
+  const f = [{ id: 'Anna', name: 'Anna' }];
+  await openCard(page, { ereignisse: [_ev(1, 1998, 'Eins', { figuren: f }), _ev(2, 2004, 'Zwei', { figuren: f })], chronology: null });
+  const card = page.locator('.card--ereignisse');
+  const year = card.locator('.gz-plot-head[data-year="2004"]');
+  await year.focus();
+  await page.keyboard.press('Enter');
+  await expect(card.locator('.gz-ev')).toHaveCount(1);
+  await expect(year).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(card.locator('.gz-ev')).toHaveCount(2);
+  await card.locator('.tabs-btn[data-tab="erzaehlt"]').click();
+  await expect(card.locator('.gz-ev')).toHaveCount(0);
+  await card.locator('.gz-item .gz-datum').first().click();
+  await expect(card.locator('.gz-plot--spuren .gz-ev--selected')).toHaveCount(1);
+});
+
+test('ereignisse: dichte Punkte treffen in beiden Ansichten das eigene Ereignis und lassen die Grafik stehen', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.__app && window.Alpine.store('nav').pages?.length);
+  const pages = await page.evaluate(() => window.Alpine.store('nav').pages || []);
+  const f = [{ id: 1, name: 'Anna' }, { id: 2, name: 'Ben' }];
+  const events = Array.from({ length: 400 }, (_, i) => {
+    const p = pages[i % pages.length];
+    return _ev(i + 1, 1999, `Gespräch ${i + 1}`, {
+      datum_month: (i % 12) + 1, figuren: f,
+      page_ids: p ? [p.id] : [], seiten: p ? [p.name] : [], chapter_ids: p?.chapter_id != null ? [p.chapter_id] : [],
+    });
+  });
   await openCard(page, { ereignisse: events, chronology: null });
   const card = page.locator('.card--ereignisse');
-  const band = card.locator('.gz-band');
-  const range = card.locator('.gz-zoom-range');
-  const unit = card.locator('.gz-zoom-unit');
-  const inView = (id) => page.evaluate((evIndex) => {
-    const el = document.querySelector('.card--ereignisse .gz-band');
-    const m = el.querySelector(`.gz-band-marker[data-ev-index="${evIndex}"]`);
-    if (!m) return false;
-    const a = el.getBoundingClientRect(), r = m.getBoundingClientRect();
-    return r.left >= a.left - 1 && r.right <= a.right + 1;
-  }, id);
-  const overflow = () => band.evaluate(el => el.scrollWidth - el.clientWidth);
-
-  await expect(unit).toHaveText('Jahre');
-  expect(await overflow()).toBeLessThan(8);
-  const fit = card.getByRole('button', { name: 'Ansicht einpassen' });
-  await expect(fit).toBeDisabled();
-
-  // Ausgewähltes Ereignis bleibt auf jeder Stufe im Bild.
-  await card.locator('.gz-band-marker[data-ev-index="6"]').click();
-  const plus = card.getByRole('button', { name: 'Vergrössern' });
-  const seen = ['Jahre'];
-  while (await plus.isEnabled()) {
-    await plus.click();
-    const u = await unit.textContent();
-    if (seen.at(-1) !== u) seen.push(u);
-    await expect.poll(() => inView(6)).toBe(true);
+  for (const view of ['spuren', 'erzaehlt']) {
+    await card.locator(`.tabs-btn[data-tab="${view}"]`).click();
+    await expect(card.locator('.gz-ev')).toHaveCount(400);
+    const dot = card.locator('.gz-ev[data-ev-index="0"] .gz-ev-dot').first();
+    await dot.scrollIntoViewIfNeeded();
+    const beforeY = await page.evaluate(() => window.scrollY);
+    await dot.click();
+    await expect(card.locator('.gz-ev--selected')).toHaveAttribute('data-ev-index', '0');
+    await expect(card.locator('.gz-item--selected')).toHaveAttribute('data-event-id', '1');
+    expect(Math.abs((await page.evaluate(() => window.scrollY)) - beforeY)).toBeLessThan(100);
+    await card.getByRole('button', { name: 'In Liste zeigen' }).click();
+    await expect(card.locator('.gz-item--selected')).toBeInViewport();
   }
-  expect(seen).toEqual(['Jahre', 'Monate', 'Wochen']);
-  expect(await overflow()).toBeGreaterThan(10000);
-  // Gerendert wird nur der Ausschnitt; die Liste bleibt vollständig.
-  expect(await card.locator('.gz-band-tick').count()).toBeLessThan(150);
-  await expect(card.locator('.gz-item')).toHaveCount(14);
-  // Dichte Säule von 2005 ist jetzt auf mehrere Wochen verteilt.
-  expect(await card.locator('.gz-band-marker').evaluateAll(els => new Set(els.map(e => e.style.left)).size)).toBeGreaterThan(3);
-  await band.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: 'tests/.tmp/ereignisse-zoom-wochen.png' });
+});
 
-  // Datums-Klick in der Liste holt ein Ereignis ausserhalb des Ausschnitts ins Bild.
-  await card.locator('.gz-item[data-event-id="1"] .gz-datum').click();
-  await expect.poll(() => inView(0)).toBe(true);
+test('ereignisse: Zoom bei wenigen Ereignissen zeigt keine leere Fläche', async ({ page }) => {
+  await openCard(page, { ereignisse: [_ev(1, 1999, 'Eins'), _ev(2, 2000, 'Zwei')], chronology: null });
+  const card = page.locator('.card--ereignisse');
+  await card.locator('.tabs-btn[data-tab="spuren"]').click();
+  await card.getByRole('button', { name: 'Vergrössern' }).click();
+  await expect.poll(() => card.locator('.gz-ev-dot').evaluateAll(dots => {
+    const scroller = document.querySelector('.gz-plot-scroll').getBoundingClientRect();
+    return dots.every(d => {
+      const r = d.getBoundingClientRect();
+      const cx = r.left + r.width / 2;
+      return cx >= scroller.left && cx <= scroller.right;
+    });
+  })).toBe(true);
+});
 
-  // Filter ohne das Ereignis im Bild: das Band rückt zu einem, das es noch gibt.
-  await card.locator('.filter-search-input').fill('Spät');
-  await expect(card.locator('.gz-item')).toHaveCount(1);
-  await expect.poll(() => inView(0)).toBe(true);
-  await card.locator('.filter-search-input').fill('');
-  await expect(card.locator('.gz-item')).toHaveCount(14);
+test('ereignisse: Neuzeichnen der Grafik stellt den Fokus auf demselben Ereignis wieder her', async ({ page }) => {
+  await openCard(page, { ereignisse: [_ev(1, 1999, 'Eins'), _ev(2, 2000, 'Zwei')], chronology: null });
+  const card = page.locator('.card--ereignisse');
+  const target = card.locator('.gz-ev[data-ev-index="1"]');
+  await target.focus();
+  await expect(target).toBeFocused();
+  await page.evaluate(() => {
+    const card = document.querySelector('.card--ereignisse');
+    const data = window.Alpine.$data(card);
+    data._grafikPx = (data._grafikPx || 800) + 16;
+  });
+  await expect.poll(() => page.evaluate(() => document.activeElement?.dataset?.evIndex)).toBe('1');
+});
 
-  // Regler direkt auf «Monate», dann einpassen.
-  await range.focus();
-  while (await unit.textContent() !== 'Monate') await page.keyboard.press('ArrowLeft');
-  await page.screenshot({ path: 'tests/.tmp/ereignisse-zoom-monate.png' });
-  await fit.click();
-  await expect(unit).toHaveText('Jahre');
-  expect(await overflow()).toBeLessThan(8);
-  await page.screenshot({ path: 'tests/.tmp/ereignisse-zoom-jahre.png' });
+test('ereignisse: Ereigniszeit und Textstellen benennt Erwähnungen offen und schaltet auf volle Zeitachse', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.__app && window.Alpine.store('nav').pages?.length);
+  const pageList = await page.evaluate(() => window.Alpine.store('nav').pages.map(p => ({ id: p.id, name: p.name })));
+  const firstPage = pageList[0], lastPage = pageList.at(-1);
+  const early = [1970, 1971, 1972, 1973, 1974].map((y, i) => _ev(i + 1, y, `Früh ${y}`, {
+    datum_month: i + 1, page_ids: [firstPage.id], seiten: [firstPage.name],
+  }));
+  const main = Array.from({ length: 95 }, (_, i) => _ev(100 + i, 2020, `Haupt ${i}`, {
+    datum_month: 8, page_ids: [lastPage.id], seiten: [lastPage.name],
+  }));
+  await openCard(page, { ereignisse: [...early, ...main], chronology: null });
+  const card = page.locator('.card--ereignisse');
+  await card.getByRole('tab', { name: 'Ereigniszeit und Textstellen' }).click();
+  await expect(card.locator('.gz-grafik')).toContainText('Erwähnungen');
+  await expect(card.locator('.gz-plot-label', { hasText: 'vor 2020' })).toBeVisible();
+  await card.getByRole('button', { name: 'Volle Zeitachse anzeigen' }).click();
+  await expect(card.locator('.gz-plot-label', { hasText: 'vor 2020' })).toHaveCount(0);
+  await expect(card.locator('.gz-plot-label', { hasText: '1970' }).first()).toBeVisible();
+  await card.getByRole('button', { name: 'Haupthandlung einpassen' }).click();
+  await expect(card.locator('.gz-plot-label', { hasText: 'vor 2020' })).toBeVisible();
 });

@@ -43,7 +43,7 @@ function makeApp() {
     lastCheckId: 9,
     appliedOriginals: ['a'],
     lektoratUndo: {
-      pageId: 1, pageName: 'S 1', preHtml: '<p>a</p>', updatedAt: '2026-12-22T10:00:00.000Z',
+      pageId: 1, preHtml: '<p>a</p>', updatedAt: '2026-12-22T10:00:00.000Z',
       checkId: 9, bookedApplied: [{ original: 'a' }], bookedSelected: [{ original: 'a' }], appliedOriginals: ['a'],
     },
   };

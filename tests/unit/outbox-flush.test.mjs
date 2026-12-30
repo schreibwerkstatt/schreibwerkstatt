@@ -6,14 +6,20 @@
 //      weitergeschrieben, bleibt dessen neuerer Entwurf.
 //   2. Abschnitt gibt es nicht mehr (404) → Entwurf wird Sicherung, zählt nicht
 //      mehr als wartend.
-//   3. Entwurf eines anderen Buchs → Name vom Server, wird gesendet (nicht bis
-//      zum nächsten Öffnen liegen gelassen).
+//   3. Entwurf eines anderen Buchs wird gesendet (nicht bis zum nächsten Öffnen
+//      liegen gelassen). Ein Text-Save trägt nie den Abschnittsnamen: er wäre ein
+//      alter Stand und machte eine Umbenennung von anderswo rückgängig.
 //   4. Klemmt die Struktur- oder Ideen-Warteschlange (5xx), gehen die Entwürfe
 //      trotzdem; nur „Netz weg" hält alles an.
 //   5. Ein offline angelegter Abschnitt ohne Kapitel erscheint nach einem
 //      Neuladen ohne Netz im Baum.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { parseHTML } from 'linkedom';
+
+globalThis.DOMParser = class {
+  parseFromString(html) { return parseHTML(`<!doctype html><html><body>${html}</body></html>`).document; }
+};
 
 const ls = new Map();
 globalThis.localStorage = {
@@ -84,24 +90,35 @@ test('Abschnitt gelöscht (404): Entwurf wird Sicherung, nicht mehr wartend', as
   assert.equal(listDraftBackups()[0]?.kind, 'orphan');
 });
 
-test('Entwurf eines anderen Buchs: Name vom Server, wird gesendet', async () => {
+test('Entwurf eines anderen Buchs wird gesendet, ohne den Abschnittsnamen', async () => {
   writeDraft(55, '<p>a</p>', '<p>b</p>', 'T0');
   const saved = [];
   await withRepo({
-    loadPage: async (id) => ({ id, name: 'Fremd', html: '<p>b</p>', updated_at: 'T0' }),
-    savePage: async (id, body) => { saved.push([id, body.name]); return { id, updated_at: 'T1' }; },
+    savePage: async (id, body) => { saved.push([id, 'name' in body]); return { id, updated_at: 'T1' }; },
   }, async () => {
     assert.equal(await box()._flushOneDraft(55), 'ok');
   });
-  assert.deepEqual(saved, [[55, 'Fremd']]);
+  assert.deepEqual(saved, [[55, false]]);
 });
 
 test('Entwurf eines anderswo gelöschten Abschnitts (anderes Buch): Sicherung', async () => {
   writeDraft(56, '<p>a</p>', '<p>b</p>', 'T0');
-  await withRepo({ loadPage: async () => { throw Object.assign(new Error('x'), { status: 404 }); } }, async () => {
+  await withRepo({ savePage: async () => { throw Object.assign(new Error('x'), { status: 404 }); } }, async () => {
     assert.equal(await box()._flushOneDraft(56), 'orphan');
   });
   assert.deepEqual(listDraftPageIds(), []);
+});
+
+test('leerer Entwurf überschreibt den Abschnitt nicht, ein bestätigt leerer geht', async () => {
+  writeDraft(1, '<h2><br></h2><ul><li></li></ul>', '<p>viel Text</p>', 'T0');
+  writeDraft(2, '<h2><br></h2>', '<p>b</p>', 'T0', { writer: 'book', allowEmpty: true });
+  const saved = [];
+  await withRepo({ savePage: async (id) => { saved.push(id); return { id, updated_at: 'T1' }; } }, async () => {
+    assert.equal(await box()._flushOneDraft(1), 'skip');
+    assert.equal(await box()._flushOneDraft(2), 'ok');
+  });
+  assert.deepEqual(saved, [2]);
+  assert.ok(readDraft(1), 'bleibt liegen, bis der Abschnitt geöffnet wird');
 });
 
 test('5xx beim Entwurf: „retry" (Backoff), die übrigen laufen weiter', async () => {
@@ -141,4 +158,15 @@ test('Offline angelegter Abschnitt ohne Kapitel erscheint nach dem Neuladen im B
   assert.equal(nav.tree[0].solo, true);
   assert.equal(nav.tree[0].pages[0].name, 'Solo');
   S.dropPendingPage(p.id);
+});
+
+test('Bestätigt leerer Entwurf ohne jedes Markup wird gesendet, ein unbestätigter nicht', async () => {
+  const sent = [];
+  await withRepo({ savePage: async (id, p) => { sent.push([id, p.html]); return { updated_at: 'T1' }; } }, async () => {
+    writeDraft(1, '', '<p>Text</p>', 'T0', { writer: 'book', allowEmpty: true });
+    assert.equal(await box()._flushOneDraft(1), 'ok');
+    writeDraft(2, '', '<p>Text</p>', 'T0', { writer: 'book' });
+    assert.equal(await box()._flushOneDraft(2), 'empty');
+  });
+  assert.deepEqual(sent, [[1, '']]);
 });

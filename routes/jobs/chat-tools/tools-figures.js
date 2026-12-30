@@ -199,7 +199,7 @@ function tool_get_figure_profile(input, ctx) {
   if (f.arc) { try { arc = JSON.parse(f.arc); } catch { arc = null; } }
 
   return _truncateResult({
-    ...analysisStand(ctx),
+    ...analysisStand(ctx, 'figuren'),
     fig_id: f.fig_id,
     name: f.name,
     kurzname: f.kurzname || null,

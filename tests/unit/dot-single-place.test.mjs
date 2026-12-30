@@ -17,6 +17,7 @@ const OWNER_CSS = 'public/css/components/dot.css';
 const EXCLUDE = [/\/share\/|share\.css|tokens/];
 
 const ALLOW = {
+  'gz-ev-dot': 'Datenpunkt der Zeitgrafik (Ereignisse), sitzt auf Zeit- und Figurenachse',
 };
 
 const dotClasses = (sel) => [...sel.matchAll(/\.([\w-]+-dot)(?![\w-]*[a-z]-)\b/g)].map((x) => x[1]);

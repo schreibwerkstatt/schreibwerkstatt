@@ -494,3 +494,52 @@ test('Verschieben in ein zugeklapptes Kapitel klappt es samt Vorfahren auf', asy
   assert.equal(card.chapterOpen[1], true);
   assert.equal(reattached, 1);
 });
+
+// Während der Rückfrage kommt der Live-Abgleich eines anderen Tabs an.
+test('Kapitel löschen: neuer Inhalt während der Rückfrage bricht ab', async () => {
+  const run = async (id, during) => {
+    const c = makeCard();
+    seedWork(c);
+    const gone = [];
+    c._deletePageRaw = async (pid) => { gone.push('p' + pid); return true; };
+    c._deleteChapterRaw = async (cid) => { gone.push('c' + cid); return true; };
+    c._clearHistory = () => {};
+    const ask = async () => { during(c._findChapter(id).node); return true; };
+    Object.assign(rootStub, { confirmDeleteSingleChapter: ask, confirmDeleteChapter: ask, tn: (k) => k });
+    try { await c.deleteChapter(id); } finally {
+      delete rootStub.confirmDeleteSingleChapter; delete rootStub.confirmDeleteChapter; delete rootStub.tn;
+    }
+    return gone;
+  };
+  assert.deepEqual(await run(2, () => {}), ['p201', 'c2']);
+  assert.deepEqual(await run(2, (ch) => ch.pages.push({ id: 202, name: 'Neu', chapter_id: 2 })), []);
+  assert.deepEqual(await run(3, () => {}), ['c3']);
+  assert.deepEqual(await run(3, (ch) => ch.pages.push({ id: 301, name: 'Neu', chapter_id: 3 })), []);
+});
+
+test('Kapitel löschen in der Seitenleiste: neuer Inhalt während der Rückfrage bricht ab', async () => {
+  const { treeContextMenuMethods } = await import('../../public/js/book/tree-context-menu.js');
+  const run = async (single, pages, during) => {
+    const gone = [];
+    const item = { id: 5, name: 'K', hasChildren: false, pages: [...pages] };
+    const ask = async () => { during(item); return true; };
+    await treeContextMenuMethods.pagetreeCtxDeleteChapter.call({
+      actionMenuTarget: { single }, _pagetreeCtxChapterId: () => 5, canEdit: () => true, _findTreeChapter: () => item,
+      confirmDeleteSingleChapter: ask, confirmDeleteChapter: ask, currentPage: null,
+      deletePageById: async (id) => { gone.push('p' + id); return true; }, deleteChapterById: async (id) => { gone.push('c' + id); return true; },
+    });
+    return gone;
+  };
+  const add = (item) => item.pages.push({ id: 9 });
+  assert.deepEqual(await run(true, [{ id: 8 }], () => {}), ['p8', 'c5']);
+  assert.deepEqual(await run(true, [{ id: 8 }], add), []);
+  assert.deepEqual(await run(false, [], () => {}), ['c5']);
+  assert.deepEqual(await run(false, [], add), []);
+});
+
+test('Export öffnen bei schon offener Karte überholt einen noch ladenden Wechsel', async () => {
+  const { treeContextMenuMethods } = await import('../../public/js/book/tree-context-menu.js');
+  const app = { showExportCard: true, _navSeq: 3, _applyingHash: 0, _scrollToCardByKey() {} };
+  await treeContextMenuMethods.openExportFor.call(app);
+  assert.equal(app._navSeq, 4);
+});

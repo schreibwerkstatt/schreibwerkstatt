@@ -1,6 +1,7 @@
 // Teil von appViewMethods (siehe Facade app-view.js).
 import { EVT, EXCLUSIVE_CARDS, FILTER_SCOPES, getDeviceId, computeTodayRing, computeWeekBars, computeWritingStreak, fetchJson, fetchJsonRetry, resetFilterScopes, restoreFilterScopes, settleUnsaved, unsavedBlocks } from './_shared.js';
 import { setLastBookId } from '../../local-prefs.js';
+import { claimNav } from '../nav-intent.js';
 import { onReconnect } from '../boot/reachability.js';
 import { progressDay } from '../boot/day-watch.js';
 import { memoMethods } from '../../cards/card-memo.js';
@@ -32,7 +33,7 @@ export const bookscopeMethods = {
 
   // Setzt allen buchbezogenen State zurück. Wird bei Buchwechsel (Combobox,
   // Hash, programmatisch) aufgerufen, bevor `loadPages()` das neue Buch lädt.
-  // Karten bleiben sichtbar — `_reloadVisibleBookCards()` füllt sie danach neu.
+  // Karten bleiben sichtbar.
   // Sub-Komponenten hören auf das `book:changed`-Event und resetten/laden selbst.
   _resetBookScopedState() {
     // Buchwechsel: laufenden bookTree/Stats-/Sub-Load des vorigen Buches
@@ -81,7 +82,6 @@ export const bookscopeMethods = {
     badges.editStatus = {};
     this.currentPageRechercheCount = 0;
     this.currentPagePlotBeatCount = 0;
-    this.currentPageShareCommentCount = 0;
     this.currentPageShareLinkCount = 0;
     this.currentChapterIdeenOpenCount = 0;
     // Chapter-Ideen-Scope verwerfen beim Buchwechsel.
@@ -100,10 +100,6 @@ export const bookscopeMethods = {
     this.$store.catalogUi.selectedEreignisId = null;
     this.lastCheckId = null;
 
-    this.$store.catalogUi.szenenUpdatedAt = null;
-    this.$store.catalogUi.orteUpdatedAt = null;
-    this.$store.catalogUi.songsUpdatedAt = null;
-
     this.recentPageIds = [];
     if (typeof this.loadRecentPages === 'function' && this.$store.nav.selectedBookId) {
       this.loadRecentPages(this.$store.nav.selectedBookId);
@@ -114,11 +110,13 @@ export const bookscopeMethods = {
     const timers = [
       '_figuresPollTimer',
       '_komplettPollTimer',
+      '_batchPollTimer',
     ];
     for (const t of timers) {
       if (this[t]) { clearInterval(this[t]); this[t] = null; }
     }
 
+    Object.assign(this, { batchLoading: false, batchProgress: 0, batchStatus: '' });
     // Komplett-Analyse-UI zurücksetzen, damit ein neues Buch eine eigene
     // Komplett-Analyse queuen kann. Der Server-Job des alten Buchs läuft weiter;
     // checkPendingJobs(bookId) reconnectet beim Zurückwechseln automatisch.
@@ -140,6 +138,7 @@ export const bookscopeMethods = {
     this.$store.jobs.alleAktualisierenDeltaResult = null;
     this.$store.jobs.alleAktualisierenLastRun = null;
     this.$store.jobs.alleAktualisierenLastRunAt = null;
+    this.$store.jobs.analysisStand = {};
     this.showKomplettStatus = false;
     this.resetDailyProgress();
     if (this.$store.nav.selectedBookId) this.loadDailyProgress(this.$store.nav.selectedBookId);
@@ -211,12 +210,6 @@ export const bookscopeMethods = {
   },
 
 
-  async _reloadVisibleBookCards() {
-    // Sub-Komponenten laden selbst per book:changed-Event.
-    // `loadPages()` übernimmt den Rest (figuren + bookReviewHistory).
-  },
-
-
   // Nach Sleep/Wake: in-flight Fetches sind tot, Listen können leer hängen
   // (Tab überlebt im Memory, aber TCP-Sockets sind weg). `/config` triggert
   // 401-Check über globalen Wrapper; Editor-Sessions bleiben unberührt.
@@ -236,7 +229,9 @@ export const bookscopeMethods = {
       if (this.$store.session.sessionExpired) return;
       if (this.isAdminOnly) return;
       if (this.editMode || this.editDirty) {
-        await this._checkEditedPageAfterWake();
+        // Netz noch weg: später nochmals fragen, statt die fremde Änderung erst
+        // beim Speichern zu bemerken.
+        if (await this._checkEditedPageAfterWake() === false) needsRetry = true;
         return;
       }
       try {
@@ -271,8 +266,8 @@ export const bookscopeMethods = {
       }
     } finally {
       this._wakeRefreshInflight = false;
+      if (needsRetry && !this.$store.session.sessionExpired) this._scheduleWakeRetry();
     }
-    if (needsRetry) this._scheduleWakeRetry();
   },
 
 
@@ -296,7 +291,7 @@ export const bookscopeMethods = {
       const r = await fetch(`/content/books/${bookId}/changes?${params}`);
       if (!r.ok) return;
       data = await r.json();
-    } catch { return; }
+    } catch { return false; }
     if (!this.editMode || this.currentPage?.id !== page.id) return;
     const changes = Array.isArray(data?.changes) ? data.changes : [];
     const hit = changes.filter(c => c?.page_id === page.id).pop();
@@ -337,10 +332,10 @@ export const bookscopeMethods = {
   // alles stehen. `force`: das Buch ist schon weg (gelöscht, Zugriff verloren).
   async resetView({ force = false } = {}) {
     if (!force && unsavedBlocks({ reset: true }) && !(await settleUnsaved({ reset: true }))) return;
+    claimNav(this);
     window.dispatchEvent(new CustomEvent(EVT.VIEW_RESET));
     this.resetPage();
     // Kapitel in der Sidebar bleiben geöffnet (kein c.open = false)
-    this.showTreeCard = true;
     // Alle Hauptkarten schliessen (Single-Source aus feature-registry).
     for (const c of EXCLUSIVE_CARDS) this[c.flag] = false;
     this.bookReviewHistory = [];
@@ -359,7 +354,6 @@ export const bookscopeMethods = {
     this.$store.catalogUi.selectedEreignisId = null;
     this.showGlobalZeitstrahl = false;
     this.$store.catalog.szenen = [];
-    this.$store.catalogUi.szenenUpdatedAt = null;
     this.$store.catalogUi.selectedSzeneId = null;
     this.$store.catalog.orte = [];
     this.$store.catalog.songs = [];

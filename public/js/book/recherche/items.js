@@ -2,6 +2,7 @@
 // und der Uebersichts-Cap des Beschreibungstexts.
 
 import { fetchJson, escHtml } from '../../utils.js';
+import { rebaseDraft, changedFields } from '../../utils/draft-base.js';
 import { clipText } from '../../utils/text-clip.js';
 import { bookStill, isSelectedBook } from '../../cards/book-guard.js';
 import { emptyDraft as _emptyDraft } from './shared.js';
@@ -269,6 +270,18 @@ export const rechercheItemMethods = {
     setTimeout(() => { this._editOpening = false; }, 0);
     this.formError = '';
     this.draft = _draftFromItem(item);
+    this._draftBase = _draftFromItem(item);
+  },
+  editDirty() {
+    return !!this.detailEditing && !!this._draftBase && Object.keys(changedFields(this.draft, this._draftBase)).length > 0;
+  },
+  // Liste neu geladen, während ein Fundstück offen ist: Unberührtes zieht nach
+  // (utils/draft-base.js), eigene Eingaben bleiben.
+  _rebaseEdit() {
+    const item = this.detailEditing && this.items.find(i => i.id === this.detailItemId);
+    if (!item || !this._draftBase) return;
+    this.draft = rebaseDraft(this.draft, this._draftBase, _draftFromItem(item));
+    this._draftBase = _draftFromItem(item);
   },
   // Zurück in den Lesemodus — die Zeile bleibt offen (und damit der Permalink).
   cancelEdit() {
@@ -342,10 +355,10 @@ export const rechercheItemMethods = {
     this.busy = true;
     try {
       const before = (this.items || []).find(i => i.id === item.id) || item;
-      const body = this._draftBody(this.draft);
+      const body = changedFields(this._draftBody(this.draft), this._draftBody(this._draftBase || _draftFromItem(before)));
       // Unverändert (Titel-Klick öffnet im Formular, Klick daneben schliesst):
       // kein Request und kein Undo-Schritt — Öffnen ist keine Änderung.
-      if (JSON.stringify(body) === JSON.stringify(this._draftBody(_draftFromItem(before)))) {
+      if (!Object.keys(body).length) {
         this.cancelEdit();
         return true;
       }

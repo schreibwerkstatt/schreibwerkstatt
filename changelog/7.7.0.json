@@ -1,0 +1,101 @@
+{
+  "version": "7.7.0",
+  "date": "2026-12-30",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Ereignisse-Karte: Die Zeitgrafik zeigt jetzt eine Zeile je Figur, so siehst du, wer was gemeinsam erlebt. Die Ansicht «Ereigniszeit und Textstellen» zeigt, wo im Buch ein Ereignis vorkommt.",
+      "en": "Events card: the time chart now has one row per character, so you can see who goes through what together. A second view shows where in the book each event comes up."
+    },
+    {
+      "kind": "neu",
+      "de": "Erzählprofil: Jeder Abschnitt steht im Überblick mit Länge, Zeit der Handlung, meistgenannter Figur und wörtlicher Rede, ohne KI und sofort aktuell. Zu Perspektive und Erzählzeit siehst du nur noch die Ausnahmen.",
+      "en": "Narrative profile: every section is listed with length, story time, most-named character and dialogue share, without AI and always current. For perspective and tense you now see only the exceptions."
+    },
+    {
+      "kind": "neu",
+      "de": "Figuren, Schauplätze und Musik: Unter «Kommt vor in» führen Links zu den Abschnitten, in denen ein Eintrag vorkommt. Hat eine Figur im Text keinen Namen, nennt die Karte eine vermutete Stelle.",
+      "en": "Characters, settings and music: “Appears in” links to the sections where an entry occurs. If a character has no name in the text, the card suggests a likely place."
+    },
+    {
+      "kind": "neu",
+      "de": "Figuren, Szenen, Schauplätze, Musik, Buchfakten und Kontinuität: Die Listen lassen sich nach Kapitel gruppieren. Die Wahl wird pro Buch gemerkt.",
+      "en": "Characters, scenes, settings, music, book facts and continuity: lists can be grouped by chapter. Your choice is remembered per book."
+    },
+    {
+      "kind": "neu",
+      "de": "Suchen im Abschnitt: Ctrl+F oder Cmd+F öffnet im Notebook-Editor auch in der Leseansicht eine Suchleiste mit allen Treffern. Bisher ging das nur beim Bearbeiten.",
+      "en": "Find in section: Ctrl+F or Cmd+F now opens a search bar with all matches in the notebook editor's reading view too. Until now this only worked while editing."
+    },
+    {
+      "kind": "neu",
+      "de": "Lese-Link: Wer gegenliest, kann vorschlagen, eine Stelle ganz zu streichen. Ein Hinweis oben erklärt, wie das Gegenlesen geht.",
+      "en": "Reading link: reviewers can now suggest deleting a passage altogether. A note at the top explains how reviewing works."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Lese-Link: Namen wählen, Kommentieren und Antworten sind klarer, und bei Fehlern bleibt dein Text stehen. Ungültige oder gelöschte Links erklären, was zu tun ist.",
+      "en": "Reading link: choosing a name, commenting and replying are clearer, and your text stays put when something fails. Invalid or deleted links explain what to do."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Kommentare in Notebook und Bucheditor: Mit zwei Knöpfen springst du zum nächsten oder vorherigen offenen Kommentar. Lange Kommentare sind gekürzt, bearbeitete als solche erkennbar.",
+      "en": "Comments in the notebook and book editor: two buttons take you to the next or previous open comment. Long comments are shortened, and edited ones are marked."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Word-Rücklauf: Nach «Alle übernehmen» siehst du, wie viele Vorschläge offen blieben und warum. Änderungen in Fussnoten, Textfeldern und Listen werden im Bericht genannt statt übergangen.",
+      "en": "Word review import: after accepting all suggestions you see how many stayed open and why. Changes in footnotes, text boxes and lists are reported instead of skipped."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Figuren, Schauplätze, Szenen und weitere Karten: Der «Stand» sagt jetzt genau, wann die KI diesen Bereich zuletzt ausgewertet hat. Deine eigenen Änderungen verschieben ihn nicht mehr.",
+      "en": "Characters, settings, scenes and other cards: the date shown now says exactly when the AI last analysed that part. Your own edits no longer change it."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Komplettanalyse: Zwei Figuren mit demselben Vornamen werden seltener zu einer vermischt. Figuren ohne Eigennamen wie «Kellnerin im Rumpel» gelten nicht mehr bei jedem «Rumpel» im Text als erwähnt.",
+      "en": "Full analysis: two characters with the same first name are less often merged into one. Characters without a proper name, such as “waitress at the diner”, no longer count as mentioned wherever “diner” appears."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Lese-Links überleben das Löschen: Stellst du einen Abschnitt aus dem Papierkorb wieder her, kommen Link und Kommentare zurück. Vor dem Löschen steht, was betroffen ist.",
+      "en": "Reading links survive deletion: when you restore a section from the trash, its link and comments come back. Before deleting, you are told what is affected."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Karten mit Listen: Scheitert das Laden, steht dort eine Meldung mit «Erneut versuchen» statt «noch nichts da».",
+      "en": "Cards with lists: if loading fails, you now see a message with a “Try again” button instead of “nothing here yet”."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Bucheditor: Das Inhaltsverzeichnis folgt beim Scrollen ruhiger. Ein getippter Titel geht auch ohne Verbindung nicht mehr verloren.",
+      "en": "Book editor: the outline follows more calmly while you scroll. A title you typed is no longer lost when you are offline."
+    },
+    {
+      "kind": "behoben",
+      "de": "Schnelles Wechseln zwischen Karten, Abschnitten und Büchern: Es öffnet sich immer das, was du zuletzt gewählt hast. Vorher holte dich ein langsamer Klick manchmal wieder zurück.",
+      "en": "Switching quickly between cards, sections and books: what you chose last is what opens. Before, a slower click could sometimes pull you back."
+    },
+    {
+      "kind": "behoben",
+      "de": "Figuren-Werkstatt: Wechselst du die Figur, während die Liste noch lädt, überschreibt dein Text keine neuere Fassung mehr.",
+      "en": "Character workshop: if you switch characters while the list is still loading, your text no longer overwrites a newer version."
+    },
+    {
+      "kind": "behoben",
+      "de": "Recherche: Link-Prüfung und Abgleich laufen weiter, wenn du zwischendurch auf die Startseite gehst.",
+      "en": "Research: link checking and the manuscript comparison keep running when you visit the home page in between."
+    },
+    {
+      "kind": "behoben",
+      "de": "Quellen: Nach dem Hochladen eines PDFs steht «läuft gerade» nur noch bei der richtigen Quelle.",
+      "en": "Sources: after uploading a PDF, the progress note now appears only on the right source."
+    },
+    {
+      "kind": "behoben",
+      "de": "Lese-Link: Eine Schlussnotiz sieht nur noch, wer sie geschrieben hat, und du als Autor.",
+      "en": "Reading link: a closing note is now visible only to the person who wrote it and to you as the author."
+    }
+  ]
+}

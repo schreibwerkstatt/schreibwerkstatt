@@ -3,6 +3,7 @@
 // die Karte ist womöglich noch nicht gemountet. Abgeholt wird er von allen Chats
 // an einem Ort (chat-live.js#_take<L>Jump) — beim Öffnen oder per CARD_REQUEST.
 
+import { openOrClaim } from '../app/nav-intent.js';
 import { openCardWith, takeCardRequest } from '../cards/card-request.js';
 
 // Chat-Art (chat_sessions.kind) → Job-Typ (= cfg.activeJobType) + Karte.
@@ -30,7 +31,7 @@ export async function openChatMessage({ kind, sessionId, messageId, pageId = nul
     if (String(root.currentPage?.id) !== String(pageId)) return false;
   }
   const key = chatJumpKey(c.job);
-  await openCardWith(key, { sessionId, messageId }, () => (root[c.flag] ? null : root[c.toggle]()));
+  await openCardWith(key, { sessionId, messageId }, () => (kind === 'page' && root[c.flag] ? null : openOrClaim(root, c.flag, () => root[c.toggle]())));
   if (root[c.flag]) return true;
   takeCardRequest(key); // nicht geöffnet: der Wunsch darf nicht später zünden
   return false;

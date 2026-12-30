@@ -4,6 +4,7 @@ import { exitFullscreenOnNavigation } from '../../fullscreen.js';
 import { settleUnsaved, unsavedBlocks } from '../../unsaved.js';
 import { rememberPageView } from '../page-view-memory.js';
 import { VISITED, isVisited, markVisited } from './visited.js';
+import { lockHash, settleOvertaken, unlockHash } from '../nav-intent.js';
 import { EXCLUSIVE_CARDS } from '../../cards/feature-registry.js';
 export const hashSetupMethods = {
   _setupHashRouting() {
@@ -102,16 +103,12 @@ export const hashSetupMethods = {
     if (unsavedBlocks({ reset })) {
       // Das Speichern schliesst Formulare, und deren Watcher schrieben sonst den
       // Hash der alten Ansicht über das Ziel.
-      const prev = this._applyingHash;
-      const prevIn = this._inHashApply;
       this._hashSettling = true;
-      this._applyingHash = true;
-      this._inHashApply = true;
+      lockHash(this);
       let ok = false;
       try { ok = await settleUnsaved({ reset }); } finally {
         this._hashSettling = false;
-        this._applyingHash = prev;
-        this._inHashApply = prevIn;
+        unlockHash(this);
       }
       // Hier bleiben: die URL zeigt wieder die Ansicht, die noch dasteht.
       if (!ok) { if (e?.oldURL) history.pushState(VISITED, '', e.oldURL); return; }
@@ -132,6 +129,7 @@ export const hashSetupMethods = {
     if (applied === false && location.hash === target) {
       history.pushState(VISITED, '', this._computeHash());
     }
+    settleOvertaken(this);
     // Haben sich Sprünge überlappt, kann der überholte zuletzt umgeschaltet
     // haben: steht am Ende nicht das Ziel der URL da, nochmals anwenden.
     if (this._hashOverlap && this._hashJumps === 0) {

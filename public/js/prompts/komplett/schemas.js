@@ -60,6 +60,9 @@ const _figurSchemaProps = (arr = _arr, { bzName = false } = {}) => ({
   name: _str,
   kurzname: _str,
   weitere_namen: arr(_str, 'namen'),
+  // Nur Cloud: eine Grammar zwingt lokale Modelle zu einem Wert, und ein geratenes «false»
+  // schaltet die Ableitung aus dem Namen ab (shared/figure-described.js).
+  ...(_isLocal ? {} : { namenlos: { type: 'boolean' }, abschnitte: arr(_bzBeleg, 'belege') }),
   ist_erzaehler: { type: 'boolean' },
   typ: _str,
   geburtstag: _str,
@@ -467,8 +470,7 @@ export const SCHEMA_FAKT_REALITY = _obj({
 // ── Kapitel-Erzählprofil (Phase «Erzählprofil») ──────────────────────────────
 // Pro Kapitel: erkannte Erzählperspektive/-zeit (Enum-Keys deckungsgleich mit
 // routes/jobs/narrative-labels.js POV_LABELS/TEMPUS_LABELS — SSoT-Drift vermeiden),
-// Erzähler-/Fokusfigur (Klarname), POV-Konfidenz + Beleg, Spannungs-Intensität 1–5,
-// dominante Themen/Motive/Symbole. Static (nicht _isLocal-abhängig); die Enums helfen
+// Erzähler-/Fokusfigur (Klarname). Static (nicht _isLocal-abhängig); die Enums helfen
 // lokalen Providern (Grammar-Constrained), Claude ignoriert das Schema.
 export const ERZAEHLPROFIL_POV_ENUM = ['ich', 'du', 'er_sie_personal', 'er_sie_auktorial', 'wir', 'gemischt'];
 export const ERZAEHLPROFIL_TEMPUS_ENUM = ['praeteritum', 'praesens', 'gemischt'];
@@ -477,11 +479,6 @@ const _erzaehlprofilProps = (withKapitel) => ({
   perspektive: { type: 'string', enum: ERZAEHLPROFIL_POV_ENUM },
   erzaehlzeit: { type: 'string', enum: ERZAEHLPROFIL_TEMPUS_ENUM },
   erzaehler_figur: _str,
-  pov_konfidenz: _num,
-  pov_beleg: _str,
-  intensitaet: _num,
-  intensitaet_begruendung: _str,
-  zusammenfassung: _str,
 });
 // Single-Pass (ganzes Buch → Array pro Kapitel).
 export const SCHEMA_ERZAEHLPROFIL = _obj({
@@ -489,21 +486,3 @@ export const SCHEMA_ERZAEHLPROFIL = _obj({
 });
 // Multi-Pass (ein Kapitel pro Call; Kapitelname ist im Prompt bekannt).
 export const SCHEMA_ERZAEHLPROFIL_CHAPTER = _obj(_erzaehlprofilProps(false));
-
-// KI-Dach-Befund (Autoren-Befund): priorisierte Synthese der deterministischen
-// Struktur-Befunde. Das Modell benennt/priorisiert nur die gelieferten Kennzahlen,
-// es erfindet keine neuen Befunde (Verankerung erzwungen im Prompt).
-export const AUTOREN_BEFUND_KAT_ENUM = ['pacing', 'struktur', 'perspektive', 'kohaerenz', 'dramaturgie'];
-export const SCHEMA_AUTOREN_BEFUND = _obj({
-  zusammenfassung: _str,
-  befunde: {
-    type: 'array',
-    items: _obj({
-      kategorie: { type: 'string', enum: AUTOREN_BEFUND_KAT_ENUM },
-      prio: { type: 'string', enum: ['hoch', 'mittel', 'niedrig'] },
-      titel: _str,
-      text: _str,
-      beleg: _str,
-    }),
-  },
-});

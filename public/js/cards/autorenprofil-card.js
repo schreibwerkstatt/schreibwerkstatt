@@ -57,6 +57,7 @@ export function registerAutorenprofilCard() {
     _apFlashTimer: null,
     _memos: {},
     _lifecycle: null,
+    _onApJobFinished: null,
 
     init() {
       // Das Ergebnis des Laufs wird zum Vorschlag. Der eigene Poller liefert
@@ -73,8 +74,13 @@ export function registerAutorenprofilCard() {
         showFlag: 'showAutorenprofilCard',
         showNeedsBookId: false,
         refreshNeedsBookId: false,
-        timerKeys: ['_apPollTimer', '_apFlashTimer'],
-        onShow: () => { this._apReattach(); return this.loadAutorenprofil(); },
+        timerKeys: ['_apFlashTimer'],
+        jobRuns: [{
+          type: 'autorenprofil', timer: '_apPollTimer', scope: 'user',
+          idle: { apGenerating: false, apGenProgress: 0, apGenStatus: '' },
+          attach: (job) => { this.apGenerating = true; this.apGenProgress = job.progress || 0; this._apPoll(job.id); },
+        }],
+        onShow: () => this.loadAutorenprofil(),
         // Reklick, Aufwachen, Reconnect: still neu laden (Skeleton nur beim ersten Mal).
         onCardRefresh: () => this.loadAutorenprofil(),
         extraListeners: [{ type: EVT.JOB_FINISHED, handler: this._onApJobFinished }],
@@ -326,17 +332,6 @@ export function registerAutorenprofilCard() {
         onError: (job) => this._apFinish(job),
         onNotFound: () => this._apIdle(),
       });
-    },
-
-    // Laufender Lauf nach Reload/Kartenwechsel: Fortschritt wieder anhängen.
-    _apReattach() {
-      if (this.apGenerating || this._apPollTimer) return;
-      const queued = window.Alpine?.store('jobs')?.jobQueueItems || [];
-      const job = queued.find(j => j.type === 'autorenprofil');
-      if (!job) return;
-      this.apGenerating = true;
-      this.apGenProgress = job.progress || 0;
-      this._apPoll(job.id);
     },
 
     _apIdle() {

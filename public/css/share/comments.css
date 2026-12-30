@@ -118,8 +118,8 @@
     margin: 0;
     padding: 40px 0 40px var(--share-space-24);
     position: sticky;
-    top: 92px;
-    max-height: calc(100vh - 112px);
+    top: var(--share-header-h, 160px);
+    max-height: calc(100vh - var(--share-header-h, 160px) - 20px);
     overflow-y: auto;
     scrollbar-width: thin;
     scrollbar-color: transparent transparent;

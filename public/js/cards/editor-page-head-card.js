@@ -75,6 +75,9 @@ export function registerEditorPageHeadCard() {
       // Seitenwechsel im Editor lädt den Kopf neu. Der Watch hängt am Root
       // (window.__app), nicht am eigenen Scope — die Seite ist Root-State.
       this.$watch(() => window.__app?.currentPage?.id, (id) => this._headLoad(id));
+      // Beim Reload kommt der Buchtyp oft erst nach der Seite an: ohne diesen
+      // Watch bliebe der erste Load mit «nicht journalistisch» für immer stehen.
+      this.$watch(() => window.__app?.currentBuchtyp?.(), () => this._headLoad(window.__app?.currentPage?.id));
       this._headLoad(window.__app?.currentPage?.id);
     },
 

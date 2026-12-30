@@ -46,3 +46,9 @@ test('Schwelle: mehr als ein Drittel und mindestens drei geänderte Wörter', ()
 test('null (Text zu gross) bleibt null', () => {
   assert.equal(readableParts(null), null);
 });
+
+test('Satzende vor schliessenden deutschen Anführungen („…“, ‚…‘) trennt die Sätze', () => {
+  for (const t of ['„Komm.“ Er ging.', '‚Komm.‘ Er ging.', '»Komm.« Er ging.', '“Come.” He left.']) {
+    assert.equal(sentenceUnits([{ t: 'eq', v: t }]).length, 2, t);
+  }
+});

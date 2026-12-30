@@ -184,3 +184,15 @@ test('Beispielwerte in Filter-Beschreibungen sind gültige Werte', () => {
     for (const v of examples) assert.ok(vocab.includes(v), `${key}: Beispiel «${v}» ist kein gültiger Wert`);
   }
 });
+
+test('Katalog-Ergebnis: jeder Bereich trägt seinen eigenen Stand (Teil- und Delta-Lauf)', async () => {
+  const set = db.prepare("INSERT INTO analysis_stand (book_id, user_email, bereich, analysed_at, delta) VALUES (?, ?, ?, ?, 0)");
+  set.run(BOOK, USER, 'ereignisse', '2026-02-10T00:00:00.000Z');
+  set.run(BOOK, USER, 'szenen', '2026-04-01T00:00:00.000Z');
+  assert.equal((await run('get_timeline', {})).analyse_stand, '2026-02-10T00:00:00.000Z');
+  db.prepare('INSERT INTO figure_scenes (book_id, user_email, titel, updated_at) VALUES (?, ?, ?, ?)').run(BOOK, USER, 'Ankunft', NOW);
+  const scenes = await run('list_scenes', {});
+  assert.equal(scenes.analyse_stand, '2026-04-01T00:00:00.000Z');
+  assert.equal(scenes.analyse_hinweis, undefined, 'nach der letzten Bearbeitung ausgewertet');
+  assert.equal((await run('list_songs', {})).analyse_stand, undefined, 'nie ausgewertet');
+});

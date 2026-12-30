@@ -38,6 +38,7 @@ const searchIndex = require('../lib/search');
 const { collectResearch, restoreResearch } = require('./book-migration-data/research');
 const { FIGURE_EXTRA_QUERIES, restoreFigureExtras } = require('./book-migration-data/figure-extras');
 const { IDEEN_QUERIES, restoreIdeen } = require('./book-migration-data/ideen');
+const { STAND_QUERY, restoreStand } = require('./book-migration-data/stand');
 const { collectWerk, restoreWerk } = require('./book-migration-data/werk');
 
 function _now() { return new Date().toISOString(); }
@@ -100,6 +101,7 @@ function collectAnalysis(bookId, scopeEmail = null) {
     figureAppearances:     q('SELECT fa.* FROM figure_appearances fa JOIN figures f ON f.id = fa.figure_id WHERE f.book_id = ? AND f.user_email IS ?'),
     figureEvents:          q('SELECT fe.* FROM figure_events fe JOIN figures f ON f.id = fe.figure_id WHERE f.book_id = ? AND f.user_email IS ?'),
     pageFigureMentions:    q('SELECT pfm.* FROM page_figure_mentions pfm JOIN figures f ON f.id = pfm.figure_id WHERE f.book_id = ? AND f.user_email IS ?'),
+    figurePageBelege:      q('SELECT b.* FROM figure_page_belege b JOIN figures f ON f.id = b.figure_id WHERE f.book_id = ? AND f.user_email IS ?'),
     locations:             q('SELECT * FROM locations WHERE book_id = ? AND user_email IS ?'),
     locationFigures:       q('SELECT lf.* FROM location_figures lf JOIN locations l ON l.id = lf.location_id WHERE l.book_id = ? AND l.user_email IS ?'),
     locationChapters:      q('SELECT lc.* FROM location_chapters lc JOIN locations l ON l.id = lc.location_id WHERE l.book_id = ? AND l.user_email IS ?'),
@@ -121,6 +123,7 @@ function collectAnalysis(bookId, scopeEmail = null) {
     continuityIssues:      q('SELECT * FROM continuity_issues WHERE book_id = ? AND user_email IS ?'),
     continuityIssueFigures: q('SELECT cif.* FROM continuity_issue_figures cif JOIN continuity_issues ci ON ci.id = cif.issue_id WHERE ci.book_id = ? AND ci.user_email IS ?'),
     continuityIssueChapters: q('SELECT cic.* FROM continuity_issue_chapters cic JOIN continuity_issues ci ON ci.id = cic.issue_id WHERE ci.book_id = ? AND ci.user_email IS ?'),
+    analysisStand:         q(STAND_QUERY),
     ...Object.fromEntries(Object.entries(IDEEN_QUERIES).map(([k, sql]) => [k, q(sql)])),
   };
 }
@@ -250,8 +253,8 @@ function restoreAnalysis(bookId, data, ctx) {
     (book_id,fig_id,name,kurzname,typ,geburtstag,geschlecht,beruf,beschreibung,sort_order,meta,updated_at,user_email,
      sozialschicht,praesenz,rolle,motivation,konflikt,entwicklung,erste_erwaehnung,erste_erwaehnung_page_id,
      schluesselzitate,wohnadresse,aeusseres,stimme,hintergrund,arc,manually_edited,ki_name,ist_erzaehler,weitere_namen,verstorben,todestag,
-     manual_fields,ki_werte)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+     manual_fields,ki_werte,namenlos)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
   for (const r of arr('figures')) {
     const res = insFig.run(
       bookId, _uniqueKey(usedFig, r.fig_id), r.name, r.kurzname ?? null, r.typ ?? null, r.geburtstag ?? null,
@@ -261,7 +264,7 @@ function restoreAnalysis(bookId, data, ctx) {
       pageOf(r.erste_erwaehnung_page_id), r.schluesselzitate ?? null, r.wohnadresse ?? null,
       r.aeusseres ?? null, r.stimme ?? null, r.hintergrund ?? null, r.arc ?? null,
       r.manually_edited ? 1 : 0, r.ki_name ?? null, r.ist_erzaehler ? 1 : 0, r.weitere_namen ?? null,
-      r.verstorben ? 1 : 0, r.todestag ?? null, serializeFigureFields(figureFieldSet(r)), r.ki_werte ?? null,
+      r.verstorben ? 1 : 0, r.todestag ?? null, serializeFigureFields(figureFieldSet(r)), r.ki_werte ?? null, r.namenlos ?? null,
     );
     figMap.set(r.id, res.lastInsertRowid);
   }
@@ -316,6 +319,12 @@ function restoreAnalysis(bookId, data, ctx) {
   for (const r of arr('pageFigureMentions')) {
     const pid = pageOf(r.page_id); const fid = figMap.get(r.figure_id);
     if (pid && fid) insPfm.run(pid, fid, r.count ?? 0, r.first_offset ?? null);
+  }
+
+  const insBeleg = db.prepare('INSERT OR IGNORE INTO figure_page_belege (figure_id,page_id,quelle) VALUES (?,?,?)');
+  for (const r of arr('figurePageBelege')) {
+    const pid = pageOf(r.page_id); const fid = figMap.get(r.figure_id);
+    if (pid && fid && ['analyse', 'semantik'].includes(r.quelle)) insBeleg.run(fid, pid, r.quelle);
   }
 
   // 3) locations
@@ -441,6 +450,8 @@ function restoreAnalysis(bookId, data, ctx) {
     const eid = evMap.get(r.event_id);
     if (eid) insZef.run(eid, r.figure_id == null ? null : (figMap.get(r.figure_id) ?? null), r.figur_name ?? null, r.sort_order ?? 0);
   }
+
+  restoreStand(bookId, email, arr('analysisStand'));
 
   // 8) continuity — `quelle` landet in der Karte als Link: aus einem fremden Bundle
   // nur http(s)-URLs übernehmen (kein `javascript:` o. ä.), sonst null.

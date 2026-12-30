@@ -762,6 +762,14 @@ Konsumenten: Revisionszeile, Revisions-Viewer, Fassungen-Tabelle. Präsenz-Pips 
 
 ---
 
+## Stand der Analyse
+
+**Jeder «Stand» einer Karte aus der Komplettanalyse** ist `<div x-analysis-stand="!cardLoading && $store.jobs.analysisStand.orte"></div>` ([public/js/analysis-stand.js](public/js/analysis-stand.js)), Element leer, in der `.card-header-titlebar` unter dem Titel; in einem Abschnittskopf innerhalb der Karte `x-analysis-stand.inline`. Die Direktive setzt `.card-subline`, den Text («Stand: heute, 14:41», ab einer Woche mit vollem Datum) und den Tooltip (genaue Zeit, Modell, «nur Änderungen»). Ohne Stand bleibt das Element verborgen.
+
+Gezeigt wird, wann die KI den Bereich zuletzt vollständig ausgewertet hat, nie das `updated_at` der Einträge: das setzt jede Handänderung. Quelle: [docs/komplett.md](docs/komplett.md#stand-je-bereich). Kopfzeile und Status-Panel zeigen den letzten **Lauf** und gehören nicht dazu. Gegated: [analysis-stand-single-place.test.mjs](tests/unit/analysis-stand-single-place.test.mjs).
+
+---
+
 ## Mitschreibende im Abschnitt
 
 **Jede Anzeige «wer ausser mir bearbeitet gerade diesen Abschnitt»** ist `<span x-page-copresence="pageId"></span>` ([public/js/page-copresence.js](public/js/page-copresence.js), CSS [components/page-copresence.css](public/css/components/page-copresence.css)). Element leer lassen; die Direktive liest `$store.collab.livePresenceByPage`, zählt andere User je Konto einmal (eigene Zweitgeräte meldet der Multi-Device-Banner des Notebooks) und schreibt bis zu drei `.presence-pip` (Optik der Abschnittsliste) plus «Anna schreibt hier mit» / «Anna und Ben schreiben hier mit» / «3 Personen schreiben hier mit» (`presence.coedit.*`, Anzahl über `tn`). Ohne Mitschreibende bleibt das Element verborgen. Wer nur wissen muss, ob jemand mitschreibt, fragt `hasCoEditors(pageId)` (Co-Edit-Takt des Notebook-Autosaves) statt die Presence-Rows selbst zu filtern.
@@ -1700,12 +1708,23 @@ CSS: [public/css/components/my-stats.css](public/css/components/my-stats.css). S
 - `.entity-row--stale` / `.entity-row--resolved` — gedämpft (nicht mehr im Text / erledigt): nur der Inhalt, nie die Aktionen
 - `.entity-meta-row` / `.entity-meta-label` / `.entity-meta-value` — Detail-Box
 
-- `.entity-group-head` — Zwischenkopf (Verweis + `.count-badge`), wenn die Liste nach einem Merkmal geordnet ist. Die Zeilen nennen das Merkmal dann nicht mehr: Szenen stehen unter ihrem Kapitel
+- `.entity-group-head` — Zwischenkopf (Verweis + `.count-badge`), wenn die Liste nach einem Merkmal geordnet ist. Die Zeilen nennen das Merkmal dann nicht mehr. Markup nur über das Partial, siehe „Nach Kapitel gruppieren“
 - `.entity-detail-actions` — Knopfreihe am Ende des Details
 - `.tag--curated` — von Hand angelegt oder geändert (Figur, Schauplatz, Buchfakt)
 - `.severity-tag--alt` — Wertung älter als der Text: Kontur statt Fläche, Wortlaut im Detail
 
 **Nichts wiederholen, was für den ganzen Block gilt.** Gleiches Kapitel → Zwischenkopf; gleiches Subjekt (Buchfakten) → nur die erste Zeile nennt es, die Folgezeilen zeigen es bei Hover und Auswahl. Nebensächliches (Land, Stimmung) steht als `.entity-row-meta`, nicht als Plakette.
+
+**Nach Kapitel gruppieren.** Eine Regel für Figuren, Szenen, Schauplätze, Kontinuität, Musik und Buchfakten: [chapter-groups.js](public/js/chapter-groups.js) ordnet (`chapterRef` + `groupByChapter`), [chapter-group-head.html](public/partials/chapter-group-head.html) ist der Kopf, `groupByChapterItem` der Schalter im Ansichts-Menü (pro Buch gemerkt; Grundansicht: Szenen gruppiert, die übrigen nicht). Buchfakten behalten ihre klappbaren Gruppen und wechseln zwischen Kategorie und Kapitel. Jeder Eintrag steht genau einmal: unter seinem Kapitel, unter «Mehrere Kapitel» oder «Ohne Kapitel». Eine Karte mit `kapitel`-Liste je Eintrag (Figuren, Schauplätze, Musik) spreadet dafür `chapterGroupViewMethods` ([cards/chapter-group-view.js](public/js/cards/chapter-group-view.js)). Schauplätze rücken gruppiert nur unter Elternorten derselben Gruppe ein. **Nicht** für Ereignisse (Ordnung ist die Zeit) und nicht für `sortableTable`: der Spaltenkopf sortiert über die Gruppen hinweg. Gegated: [chapter-groups-single-place.test.mjs](tests/unit/chapter-groups-single-place.test.mjs).
+
+**Stelle eines Eintrags.** Wo ein Eintrag der Komplettanalyse im Buch steht, sagt jede Zeile gleich: der **erste Abschnitt** in Leseordnung, dahinter `+N` für weitere. Das Kapitel steht nur ersatzweise da, wenn kein Abschnitt bekannt ist; gruppiert nennt es der Zwischenkopf. Alle Stellen stehen im Detail; Ereignisse haben keines und zeigen alle in der Zeile (`all: true`). Regel: [passage-links.js](public/js/passage-links.js)#`entryPlaces`, Markup nur über [entry-places.html](public/partials/entry-places.html):
+```html
+<span class="entity-refs entity-refs--collapse-mobile"
+      x-data="entryPlaces(() => ({ pages: o.vorkommen, chapters: o.kapitel, name: o.name, grouped: kapitelGruppiert() }))">
+  <!-- @include entry-places -->
+</span>
+```
+Nicht für Tabellen mit eigenen Spalten «Kapitel» und «Abschnitt» und nicht für die Kontinuität (dort ist die Stelle der Beleg des Befunds). Gegated: [entry-places-single-place.test.mjs](tests/unit/entry-places-single-place.test.mjs).
 
 CSS: [public/css/entities/entity-list.css](public/css/entities/entity-list.css). Wiederverwendbar für jede neue Listen-Karte; nicht selbst neu bauen.
 
@@ -2510,7 +2529,8 @@ Gegated: [dialog-shell-single-place.test.mjs](tests/unit/dialog-shell-single-pla
 ```
 - **Wann:** solange der erste Datensatz unterwegs ist (`… && liste leer`), nicht bei jedem Nachladen über vorhandenem Inhalt.
 - **Flag:** immer `cardLoading` aus `setupCardLifecycle` (vom Helper gesetzt, solange Einblenden/Buchwechsel/Refresh laden — [docs/state-modell.md](docs/state-modell.md)); kein eigenes `xxxLoading` fürs Laden der Liste daneben. Job-Flags (`figurenLoading`, `kontinuitaetLoading`: ein KI-Lauf ist aktiv) sind etwas anderes und bleiben — das Skelett darf sie zusätzlich lesen, wenn ein Lauf ohne Ergebnis Platzhalter zeigen soll.
-- **Leerzustand wartet:** der `.card-empty` daneben trägt `&& !cardLoading` (bzw. das Fetch-Flag), sonst blitzt „noch nichts da" samt CTA auf, solange der Fetch läuft.
+- **Leerzustand wartet:** der `.card-empty` daneben trägt `&& !cardLoading && !cardLoadFailed` (bzw. das Fetch-Flag), sonst blitzt „noch nichts da" samt CTA auf, solange der Fetch läuft.
+- **Mehrere Antworten, ein Inhalt:** hängen Spalten oder Werte an mehreren Requests, wartet der Inhalt auf alle (Bereit-Methode der Karte, ein `<template x-if>` um Hinweise und Tabelle; Muster `figurenAlterBereit` in [figuren-tab-daten.js](public/js/book/figuren-tab-daten.js)). Ein gescheiterter Request zählt als beantwortet. **Why:** eine Spalte, die nach dem ersten Bild dazukommt, verteilt die ganze Tabelle neu.
 - **Jedes Daten-Laden, nicht nur Listen:** Formulare (Einstellungen, Admin-Reiter), Popover-Listen (Querverweis-/Zitat-Suche, Verknüpfen-Picker), Detail-Listen (Fundstellen), Bucheditor-Stream — das Skelett steht an der Stelle des Inhalts. **Kein Lade-Text** („Wird geladen …", „X wird geladen …"); die Anzahl Zeilen folgt grob dem erwarteten Inhalt (Popover 3, Liste 4–6, Stream 8). `role="status"` + `aria-label` (`common.loading`) setzt die Direktive.
 - **Verzögert sichtbar:** Zeilen und Kacheln blenden erst nach 150 ms ein (`skeleton-appear` in [entity-list.css](public/css/entities/entity-list.css)); der Platz steht ab dem ersten Frame. Ein schneller Ladevorgang (lokal, Cache) ist fertig, bevor das Skelett erscheint, statt es für ein, zwei Frames aufblitzen zu lassen. Keine eigene Verzögerung je Karte daneben.
 - **«Mehr laden»-Knopf:** festes Label + `<span class="spinner" x-show="loadingMore">` davor, `:disabled`/`:aria-busy` — das Label wechselt nicht auf „Lädt …".
@@ -2663,49 +2683,29 @@ Nur in Sidebar-Tree verwendet. Bei neuer hierarchischer Liste: erst prüfen, ob 
 
 ---
 
-## Jahres-Band (selbstgebaut)
+## Zeitgrafik (Ereignisse)
 
-**Use:** Kompaktes Jahres-Band über einer langen, datierten Liste — datierte Elemente werden je Kalenderjahr zu einer **Säule** gebündelt und von einer Baseline nach oben gestapelt (farbcodierte Marker pro Subtyp): hohe Säule = ereignisreiches Jahr, lesbar wie ein farbiges Histogramm. Klick auf einen Marker scrollt zum zugehörigen Listeneintrag und hebt ihn hervor. Übersicht + Navigation, **nicht** der Detail-Reader (das ist die Liste darunter). Erste Konsumentin: Ereignisse-Karte (Jahr-Achse über `globalZeitstrahl`). Umfasst der gezeigte Zeitraum wenige Jahre und tragen genug Ereignisse einen Monat, steht je **Monat** eine Säule, dazu je Jahr eine für die nur jahrgenau datierten ([band-monate.js](public/js/cards/ereignisse/band-monate.js)).
+**Use:** die datierten Ereignisse eines Buchs als Übersicht über der Ereignis-Liste, in zwei Ansichten desselben gefilterten Bestands (Umschalter `.tabs`, gemerkt je Gerät). Ein Punkt wählt aus und lässt die Grafik stehen; der separate Knopf «In Liste zeigen» führt zum Listeneintrag. Die Liste bleibt der Detail-Leser.
 
-**Warum kein vis-timeline (mehr):** Die Lib clusterte asynchron und stapelte ihre Achse erst ~1 s nach dem ersten Paint nach → sichtbares „Einklappen, dann Expandieren". Das Band ist rein DOM/CSS positioniert (`left` in Prozent, Spur via `--gz-band-lane`, von der Baseline aufwärts), rendert synchron aus dem Daten-Modell und erscheint sofort in finaler Höhe — kein Lazy-Lib-Load, kein Layout-Shift.
+| Ansicht | Waagrecht | Senkrecht | Beantwortet |
+|---|---|---|---|
+| **Figurenspuren** ([spuren.js](public/js/cards/ereignisse/spuren.js)) | Reihenfolge der Ereignisse, eine Spalte je Ereignis | Figuren | Wer erlebt was gemeinsam, wer verschwindet wann |
+| **Ereigniszeit und Textstellen** ([erzaehlt.js](public/js/cards/ereignisse/erzaehlt.js)) | Verknüpfte Textstelle, Breite nach Umfang | Zeit des Ereignisses, später = oben | Wo Ereignisse belegt sind; Hinweise auf mögliche Rückblenden und Wiederholungen |
 
-**Markup:**
-```html
-<div class="gz-layout">
-  <div class="gz-band" x-show="timelineItemCount > 0" :style="{ '--gz-band-lanes': bandModel().lanes }">
-    <div class="gz-band-track">
-      <template x-for="tick in bandModel().ticks"><div class="gz-band-tick" :style="{ left: tick.x + '%' }">…</div></template>
-      <template x-for="m in bandModel().markers">
-        <button class="gz-band-marker" :class="…" :style="bandMarkerStyle(m)" :data-ev-id="m.id"
-                :data-tip="…" @click="onBandMarkerClick(m.id)"></button>
-      </template>
-    </div>
-  </div>
-  <div class="gz-timeline-hint" x-show="…" x-text="…"></div>  <!-- Hinweis: N undatierte Events -->
-  <div class="…list-body">…<div :data-ev-index="i">…</div>…</div>
-</div>
-```
-
-**Klassen** [public/css/analysis/zeitleiste.css](public/css/analysis/zeitleiste.css) (`@layer components`, kein Vendor-Theme mehr):
-- `.gz-layout` — Flex-Wrapper, `flex-direction: column` (Band oben, Liste darunter)
-- `.gz-band` / `.gz-band-track` — Container + positioniertes Koordinatensystem; Höhe aus `--gz-band-lanes`. `.gz-band-track::after` = Baseline-Linie, auf der die Säulen aufsitzen (Marker via `bottom` von der Baseline aufwärts gestapelt).
-- `.gz-band-tick` / `.gz-band-tick-label` — Jahres-Gridline (top→Baseline) + Label am Fuss (`--gz-axis-h`)
-- `.gz-band-marker` (+ `--range` / `--more` / `--selected`) — eckiger Marker; Farbe via `--gz-marker-color` (solider Fill, dunklerer Rand)
-- `.gz-timeline-hint` — Fussnote zu undatierten Events
-- `.gz-meta` — fliessende Zeile in der Liste, bündelt Kapitel + Seite („wo") in **eine** Zeile statt zwei (dichteres Scannen); nur in der Ereignisse-Liste, **nicht** im Figuren-Detail-Zeitstrahl (dort Spalten-Layout mit Margins).
-
-**Pure Layout-Helfer** (in [ereignisse-card.js](public/js/cards/ereignisse-card.js), getestet in [ereignisse-card-filter.test.mjs](tests/unit/ereignisse-card-filter.test.mjs)):
-- `buildTimelineItems(events)` — nur Events mit `datum_year` werden Achsen-Items; `id` = Listen-Index.
-- `layoutBandItems(items)` — Punkte je Kalenderjahr zu Säulen bündeln und von Spur 0 (Baseline) aufwärts stapeln; x in Prozent (Repräsentant = frühestes Event des Jahres, behält Boundary 0 %/100 %). Spannen liegen vorab als Balken auf den untersten Spuren (`baseLane`, höchstens `maxRangeLanes` = ein Drittel; mehr gleichzeitige Spannen teilen die oberste Spannen-Spur), Punkte stapeln darüber; kein Marker liegt über `maxLanes` (Default 12). Läuft eine Säule über, **ersetzt** EIN `kind:'more'`-Marker („+N"-Chip) die oberste Zelle — kollidiert nicht mehr mit Achse/Marker. Kein stilles Wegschneiden — jedes Event zählt in den Count; der Chip trägt seine Jahre (`yearFrom`/`yearTo`, beim Verschmelzen vereinigt), und ein Klick zoomt Band und Liste auf diesen Zeitraum (Filter `jahrVon`/`jahrBis`, Chip mit × in der Filterleiste).
-- **Zoomstufen** ([band-zoom.js](public/js/cards/ereignisse/band-zoom.js)): der Regler `.gz-zoom` über dem Band führt von Jahren über Monate zu Wochen, je Einheit in mehreren Breiten. Die Grundstellung passt alles ein; jede weitere Stufe macht die Spur breiter als das Band, das dann seitlich scrollt. Angeboten wird nur, was die Daten hergeben: Monate erst mit einem Monat, Wochen erst mit einem Tag im Datum. Ungenauer datierte Ereignisse bekommen einen eigenen Platz vor dem Monat bzw. Jahr ([band-wochen.js](public/js/cards/ereignisse/band-wochen.js)). Beim Zoomen bleibt das ausgewählte oder mittigste Ereignis stehen. Gerendert werden nur Marker und Striche um den Ausschnitt (`bandView()`). Der Zoom ändert die Achse, nie die Liste.
-- `bandAxisTicks(bounds)` — „nette" Jahres-Ticks (Schrittweite 1/2/5/10/…).
-- `buildBandModel(events)` — fügt die drei zusammen; in der Karte über `memoizeByIdentity` an die gefilterte Liste gebunden.
+**Aufbau:** beide Module sind reine Geometrie in px und liefern **dieselbe Form** (`bands`, `labels`, `lines`, `grid`, `items` mit `dots`/`link`/`links`/`bars`); [pack.js](public/js/cards/ereignisse/pack.js) stapelt dichte Punkte ohne Überlappung, [zeichnen.js](public/js/cards/ereignisse/zeichnen.js) zeichnet in einem Zug direkt ins DOM, [grafik.js](public/js/cards/ereignisse/grafik.js) trägt Zustand und Bedienung, [zeit.js](public/js/cards/ereignisse/zeit.js) die zeitliche Ordnung. Rein DOM/CSS, kein Vendor-Lib.
 
 **Regeln:**
-- Marker-Farbe NICHT pro Subtyp als CSS-Selektor duplizieren, sondern `--gz-marker-color` inline via `:style` (`bandMarkerStyle`) auf `var(--card-accent-event-<subtyp>)` setzen (SSoT-Tokens, gleiche Codierung wie die Listen-Badges); `extern` → `--color-err-border`.
-- `x` ist der Mittelpunkt eines Punkt-Markers (`translateX(-50%)`); Spannen (`--range`) starten bei `x` mit inline gesetzter `width` (kein Zentrieren).
-- Datums-Bau via `setFullYear` (nicht `new Date(year,…)`) — sonst landen Jahre < 100 auf 1900+year.
-- Klick auf Marker → `onBandMarkerClick(id)` → `scrollToEventIndex` + Auswahl; Liste→Band über `selectTimelineEvent(i)` (hebt Marker hervor + scrollt ihn ins Bild). Die Auswahl ist ein stabiler Schlüssel (`_selKey`: DB-ID, im Figuren-Fallback der Vergleichsschlüssel), nie der Listen-Index — der Index (`selectedEventIndex()`) wird daraus je gefilterter Liste gerechnet, sonst leuchtet nach einem Filterwechsel der Marker eines anderen Ereignisses.
+- **Kein Ereignis fällt weg.** Jedes hat seine eigene Spalte, auch ohne Datum (Gruppe «ohne Datum») und ohne gezeigte Figur (Zeile «übrige»). Was eine Ansicht nicht zeigen kann (keine Textstelle), nennt sie als Zahl darunter.
+- **Jeder Punkt ist eindeutig treffbar:** x bleibt die fachliche Position, dichte Punkte werden vertikal innerhalb ihrer Spur bzw. Zeitgruppe auf Unterzeilen gelegt; Jahreslinien der zweiten Ansicht folgen monoton der gestapelten Abbildung. Jeder Punkt hat eine unsichtbare, sich nicht überlappende 24-px-Trefferfläche. Neuzeichnen erhält den Tastaturfokus.
+- **Unsicherheit ist sichtbar:** geschätztes Datum = hohler Punkt; nur das Jahr bekannt = gestrichelter Rand und Balken über das Jahr, sobald ein Jahr hoch genug ist. Fehlt der Monat, ist der Platz im Jahr geschätzt (Jahreszeit im Wortlaut, sonst letzter Monat davor im selben Kapitel).
+- **Ausreisser und volle Achse:** liegen 90 % der Ereignisse in höchstens einem Drittel der Zeitspanne, zeigt die Standardansicht diesen Teil, der Rest steht in «vor …» / «nach …». «Volle Zeitachse anzeigen» löst diese Sammelzeilen auf.
+- **Belegstelle ≠ Vorkommen:** `page_ids` sind Beleganker und trennen Geschehen nicht von Erwähnung oder Erinnerung. Darum lautet die Ansicht «Ereigniszeit und Textstellen», und die Hinweise nennen Rückblenden nur als Möglichkeit.
+- **Farbe = sechs Gruppen** (`eventGruppe` in [subtyp.js](public/js/cards/ereignisse/subtyp.js), Token `--event-group-*`, hell und dunkel getrennt geprüft auf Farbfehlsichtigkeit), nie die 25 Kategorien; die genaue Kategorie tragen Badge und Filter. Immer mit Legende.
+- **Ein Ereignis = ein Knopf** (`.gz-ev`) mit allen seinen Punkten. Zeiger nur an den Punkten, sonst verdeckte die Hülle die Nachbarn. Ein Tab-Stopp für die Grafik, Pfeiltasten gehen weiter.
+- Die Auswahl ist ein stabiler Schlüssel (`_selKey`: DB-ID, im Figuren-Fallback der Vergleichsschlüssel), nie der Listen-Index, sonst leuchtete nach einem Filterwechsel ein anderes Ereignis.
+- Klick auf eine Jahreszahl schränkt Grafik und Liste auf das Jahr ein (Filter `jahrVon`/`jahrBis`, Chip mit × in der Filterleiste). Erstes und letztes Kalenderjahr behalten ihre Beschriftung, wenn sie in den sichtbaren Bereich passt; breite Jahresbänder beschriften am Bandanfang, Zeitspannen bis zwei Jahre zusätzlich monatsweise.
+
+**Tests:** Geometrie [ereignisse-grafik.test.mjs](tests/unit/ereignisse-grafik.test.mjs), Bedienung [ereignisse-zoom.spec.js](tests/e2e-app/ereignisse-zoom.spec.js).
 
 **Beispiele:** [public/partials/ereignisse.html](public/partials/ereignisse.html), [public/js/cards/ereignisse-card.js](public/js/cards/ereignisse-card.js)
 
@@ -2789,7 +2789,7 @@ viewMenuSpec() {
 - **Labels über `window.__app.t`** (reaktiv auf die UI-Sprache), nicht `tRaw`.
 - Schalter halten das Menü offen (`.stop` im Partial).
 
-Konsumenten: Plot-Werkstatt ([board-ui.js](public/js/book/plot/board-ui.js)), Ideen-Board ([ideen-board/view-menu.js](public/js/book/ideen-board/view-menu.js)), Recherche ([recherche/board.js](public/js/book/recherche/board.js)), Quellen ([sources/manage.js](public/js/sources/manage.js)), Kontinuität ([kontinuitaet-view.js](public/js/book/kontinuitaet-view.js)), Fehler-Heatmap ([fehler-heatmap.js](public/js/book/fehler-heatmap.js)). **Nicht** hierher: Filter, die die Liste auf einen Wert einschränken (Status-Tabs, Combobox) — die bleiben sichtbar in der Leiste; ebenso ein Umschalter zwischen zwei Darstellungen (Raster/Liste, `.seg-toggle`). Gegated: [view-menu-single-place.test.mjs](tests/unit/view-menu-single-place.test.mjs), [view-menu-consistency.test.mjs](tests/unit/view-menu-consistency.test.mjs).
+Konsumenten: Plot-Werkstatt ([board-ui.js](public/js/book/plot/board-ui.js)), Ideen-Board ([ideen-board/view-menu.js](public/js/book/ideen-board/view-menu.js)), Recherche ([recherche/board.js](public/js/book/recherche/board.js)), Quellen ([sources/manage.js](public/js/sources/manage.js)), Kontinuität ([kontinuitaet-view.js](public/js/book/kontinuitaet-view.js)), Fehler-Heatmap ([fehler-heatmap.js](public/js/book/fehler-heatmap.js)), Szenen, Musik und Buchfakten («Nach Kapitel gruppieren»). **Nicht** hierher: Filter, die die Liste auf einen Wert einschränken (Status-Tabs, Combobox) — die bleiben sichtbar in der Leiste; ebenso ein Umschalter zwischen zwei Darstellungen (Raster/Liste, `.seg-toggle`). Gegated: [view-menu-single-place.test.mjs](tests/unit/view-menu-single-place.test.mjs), [view-menu-consistency.test.mjs](tests/unit/view-menu-consistency.test.mjs).
 
 ### Aktionsmenü teleportiert (⋯, Rechtsklick, Long-Press)
 
@@ -4104,10 +4104,11 @@ Drei Editoren leben in eigenen Subfoldern (`book/`, `focus/`, `notebook/`); edit
 | [analysis/analysis.css](public/css/analysis/analysis.css) | `.section-heading*`, JS-generated Output-Stile. |
 | [analysis/heatmap.css](public/css/analysis/heatmap.css) | `.heatmap-*` Tabelle + Detail-Drawer. |
 | [analysis/kontinuitaet.css](public/css/analysis/kontinuitaet.css) | Kontinuitätsprüfung + Buch-Einstellungen-Spezifika. |
-| [analysis/erzaehlprofil.css](public/css/analysis/erzaehlprofil.css) | Kapitel-Erzählprofil: Spannungskurve (CSS-Balken), POV-/Themen-Chips, Abweichungs-Hervorhebung. |
+| [analysis/erzaehlprofil.css](public/css/analysis/erzaehlprofil.css) | Erzählprofil: Zeile der Erzählform mit Ausnahmen, Raster je Abschnitt (auf `.heatmap-table`), gedämpfte Hauptfigur. |
 | [analysis/komplett-status.css](public/css/analysis/komplett-status.css) | Komplettanalyse-Status-Header. |
 | [analysis/komplett-scope.css](public/css/analysis/komplett-scope.css) | Lauf-Umfang-Dialog der Komplettanalyse (Schritt-Auswahl vor dem Start). |
-| [analysis/zeitleiste.css](public/css/analysis/zeitleiste.css) | Globaler Zeitstrahl: Ereignis-Liste + selbstgebautes `.gz-band`-Jahres-Band. |
+| [analysis/zeitleiste.css](public/css/analysis/zeitleiste.css) | Globaler Zeitstrahl: Ereignis-Liste + Chronologie. |
+| [analysis/zeitgrafik.css](public/css/analysis/zeitgrafik.css) | Zeitgrafik der Ereignisse-Karte (`.gz-plot`, `.gz-ev`): Figurenspuren + Ereigniszeit und Textstellen. |
 | [analysis/kapitel-review.css](public/css/analysis/kapitel-review.css) | Kapitel-Review: Seitenliste, Sub-Kapitel-Section, Quick-Add. Die Seitenzeile traegt zusaetzlich den Laengenbalken (`.kapitel-page-bar`/`-bar-fill`, Spur mit fester Breite, damit zwei Zeilen vergleichbar sind) und die Befund-Plakette (`.kapitel-page-findings--open`/`--clean`) — Letztere erscheint **nur** bei geprueften Seiten, ungeprueft traegt keine Null. |
 | [analysis/kapitel-dashboard.css](public/css/analysis/kapitel-dashboard.css) | Kapitel-Dashboard (Kennzahlen-Kopf der Kapitel-Bewertung). **Wiederverwendet** `.overview-grid`/`.overview-tile` samt Hero-, Substat-, Donut- und Error-Bar-Atomen aus `book-overview/` (siehe „Book-Overview-Tiles") — eigen sind nur der Tile-Fuss `.kapitel-dash-foot*` (laengste Seite, Ø je Seite), die Kennzahl-Zeilen `.kapitel-dash-kv*` neben dem Abdeckungs-Ring inkl. `.kapitel-dash-better`/`-worse` (weniger Befunde = gruen — die Aussage faerbt, nicht die Richtung der Zahl), die Figuren-Rangliste `.kapitel-dash-rank*`, die Szenen-Kurzliste `.kapitel-dash-scene*` und das Stil-Raster `.kapitel-dash-stil*` (Metrik / Kapitelwert / Buchwert; Abweichung im Kartenakzent mit ▲/▼ — eine Richtung, kein Urteil, darum nicht gruen/rot). Akzent ueber `var(--card-accent)`. Container-Query bei 380 px klappt die Rangliste auf zwei Spalten. |
 | [analysis/redundanz.css](public/css/analysis/redundanz.css) | Redundanz-Radar: Seiten-Paar-Liste mit Score-Badge + zwei Snippet-Spalten. |
@@ -4259,6 +4260,7 @@ Position: absolute innerhalb `.card`, `background: var(--color-surface) / 0.7` m
 
 **Regeln:**
 - **Keine Leer-Optik in Feature-CSS.** Eine Feature-Klasse daneben (`organizer-empty`, `page-empty-state`, `sidebar-empty-book`) trägt nur die Abweichung — Abstand, Ausrichtung, Rahmen, Position —, nie `color`/`font-size`/`font-style`/`font-weight`. Ohne Abweichung keine Feature-Klasse.
+- **Nach einem Ladefehler nie «noch nichts da».** Der Leerzustand trägt `&& !cardLoadFailed`, und neben ihm steht `<!-- @include card-load-failed -->` ([card-load-failed.html](public/partials/card-load-failed.html), Meldung + «Erneut versuchen»). Der Lader liefert bei Fehlschlag `false`, das Flag setzt `setupCardLifecycle`. Gegated: [card-load-failed-single-place.test.mjs](tests/unit/card-load-failed-single-place.test.mjs).
 - **Kein `.card-status` für leere Listen** — `.card-status` meldet einen Vorgang (siehe [Card-Status](#card-status--loading--empty--error)).
 - Ausnahmen, die ihre Leerzeile selbst stylen: das Innenleben der `combobox`, das Spellcheck-Popover (OTA-Editor-Bundle ohne `card-blocks.css`) und der Share-Reader (eigenes Theme).
 

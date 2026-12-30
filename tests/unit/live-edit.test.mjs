@@ -4,6 +4,11 @@
 // bearbeitet — sonst speichert sie mit dessen altem Stempel in seinen Save.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { parseHTML } from 'linkedom';
+
+globalThis.DOMParser = class {
+  parseFromString(html) { return parseHTML(`<!doctype html><html><body>${html}</body></html>`).document; }
+};
 
 const map = new Map();
 globalThis.localStorage = {
@@ -82,7 +87,6 @@ test('anderer Tab räumt den Marker → dieser Tab hält ihn sofort wieder', () 
 function outboxCtx() {
   return Object.assign(Object.create(appOutboxMethods), {
     editMode: false, currentPage: null, conflictResolution: null,
-    _pageNameById: () => 'Abschnitt',
   });
 }
 

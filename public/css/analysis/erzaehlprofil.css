@@ -1,31 +1,12 @@
 @layer components {
-/* Kapitel-Erzählprofil-Karte: POV/Erzählzeit pro Kapitel (+ Abweichung),
-   Spannungskurve (Intensität 1–5) und Buch-Befund.
-   Akzentfarbe über var(--card-accent) (Mapping in card-accents.css). */
+/* Erzählprofil-Karte: Erzählform des Buchs mit Ausnahmen, Raster je Abschnitt.
+   Tabelle und Klapp-Knopf kommen aus heatmap.css, die Akzentfarbe über
+   var(--card-accent) (Mapping in card-accents.css). */
 
 .erzaehlprofil-body {
   display: flex;
   flex-direction: column;
   gap: var(--space-lg);
-}
-
-.erzaehlprofil-baseline {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-}
-
-.erzaehlprofil-deviation-note {
-  color: var(--card-accent);
-  font-size: var(--font-size-sm);
-  font-weight: var(--fw-semibold);
-}
-
-/* Hinweis statt Abweichung: Kapitel, in denen die Erzählform wechselt. */
-.erzaehlprofil-mixed-note {
-  color: var(--color-muted);
-  font-size: var(--font-size-sm);
 }
 
 .erzaehlprofil-section {
@@ -34,291 +15,39 @@
   gap: var(--space-sm);
 }
 
-/* Titel ist .card-section-title; den Abstand traegt das gap der Sektion. */
+/* Titel ist .card-section-title; den Abstand trägt das gap der Sektion. */
 .erzaehlprofil-section > .card-section-title { margin-bottom: 0; }
 
-/* ── Spannungskurve ─────────────────────────────────────────────────────── */
-.erzaehlprofil-curve {
+.erzaehlprofil-line {
   display: flex;
-  align-items: flex-end;
-  gap: var(--space-3);
-  height: 120px;
-  padding: var(--space-sm);
-  background: var(--color-surface);
-  border-radius: var(--radius-lg);
-  box-shadow: inset 0 -1px 0 var(--color-border);
-  overflow-x: auto;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
 }
 
-/* Listen-Rolle sitzt am Wrapper (der Knopf bleibt Knopf); fürs Layout ist
-   der Knopf direktes Flex-Kind der Kurve. */
-.erzaehlprofil-curve-item { display: contents; }
+.erzaehlprofil-note {
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+}
 
-.erzaehlprofil-curve-col {
-  position: relative;
-  flex: 1 0 var(--space-10);
-  min-width: var(--space-10);
-  height: 100%;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
+.erzaehlprofil-deviation-note {
+  color: var(--card-accent);
+  font-size: var(--font-size-sm);
+  font-weight: var(--fw-semibold);
+}
+
+/* Textspalten des Rasters (Zeit, Figur): links statt rechtsbündig wie die Zahlen. */
+.heatmap-table .erzaehlprofil-grid-text { text-align: left; }
+
+/* Kapitelzeile = Summe ihrer Abschnitte. */
+.erzaehlprofil-grid-row--sum > * { font-weight: var(--fw-semibold); }
+
+/* Meistgenannte Figur wie im ganzen Kapitel: zurückgenommen, damit die Abschnitte
+   auffallen, in denen eine andere vorne steht. */
+.erzaehlprofil-grid-row--child > .erzaehlprofil-grid-text:not(.erzaehlprofil-grid-figur--anders) > .entity-ref {
+  border-color: transparent;
   background: none;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-}
-
-/* Leerer Track hinter jedem Balken: niedrige/leere Kapitel lesen als bewusst
-   niedrig statt als Render-Lücke. */
-.erzaehlprofil-curve-col::before {
-  content: "";
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 100%;
-  max-width: 22px;
-  height: 100%;
-  border-radius: var(--radius-md) var(--radius-md) 0 0;
-  background: color-mix(in srgb, var(--color-muted) 9%, transparent);
-  pointer-events: none;
-}
-
-.erzaehlprofil-curve-bar {
-  position: relative;
-  width: 100%;
-  max-width: 22px;
-  height: var(--bar-h, 0%);
-  min-height: var(--space-2xs);
-  border-radius: var(--radius-md) var(--radius-md) 0 0;
-  background: var(--card-accent);
-  opacity: var(--opacity-disabled);
-  transition: opacity var(--transition-base) ease;
-}
-
-.erzaehlprofil-curve-col:hover .erzaehlprofil-curve-bar,
-.erzaehlprofil-curve-col:focus-visible .erzaehlprofil-curve-bar { opacity: 1; }
-
-/* Höhere Intensität = kräftiger */
-.erzaehlprofil-curve-bar[data-level="4"] { opacity: var(--opacity-strong); }
-.erzaehlprofil-curve-bar[data-level="5"] { opacity: var(--opacity-soft); }
-
-/* Leeres Kapitel: nur der Track bleibt sichtbar, kein Stummel. */
-.erzaehlprofil-curve-col--empty .erzaehlprofil-curve-bar {
-  background: transparent;
-  opacity: 0;
-}
-
-/* Angelegtes, noch leeres Kapitel: gestrichelter Umriss statt Track. */
-.erzaehlprofil-curve-col--planned::before {
-  background: transparent;
-  border: 1px dashed var(--color-border);
-  border-bottom: 0;
-}
-
-.erzaehlprofil-curve-legend {
-  display: flex;
-  justify-content: space-between;
-  font-size: var(--font-size-xs);
   color: var(--color-muted);
-}
-
-/* ── Kapitel-Profil-Liste ───────────────────────────────────────────────── */
-.erzaehlprofil-chapter {
-  padding: var(--space-md);
-  border-left: 3px solid transparent;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
-}
-
-.erzaehlprofil-chapter--deviation {
-  border-left-color: var(--card-accent);
-  background: color-mix(in srgb, var(--card-accent) 6%, transparent);
-}
-
-.erzaehlprofil-chapter-head {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-}
-
-.erzaehlprofil-pov-tag--deviation {
-  background: color-mix(in srgb, var(--card-accent) 18%, transparent);
-  color: var(--card-accent);
-  font-weight: var(--fw-semibold);
-}
-
-/* POV-Konfidenz: dezent muted; niedrige Konfidenz = Akzent (Prüf-Signal). */
-.erzaehlprofil-konfidenz {
-  font-size: var(--font-size-mini);
-  font-variant-numeric: tabular-nums;
-  color: var(--color-muted);
-  cursor: help;
-}
-
-.erzaehlprofil-konfidenz--low {
-  color: var(--card-accent);
-  font-weight: var(--fw-semibold);
-}
-
-/* POV-Beleg: wörtliches Zitat, das die Perspektiv-Einordnung stützt. */
-.erzaehlprofil-beleg {
-  margin: 0;
-  font-size: var(--font-size-sm);
-  font-style: italic;
-  color: var(--color-muted);
-}
-
-/* Das eine Signal im Kapitelkopf: von den neutralen Meta-Tags nach rechts abgesetzt. */
-.erzaehlprofil-deviation-badge {
-  margin-left: auto;
-  font-size: var(--font-size-xs);
-  font-weight: var(--fw-bold);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-caps);
-  color: var(--card-accent);
-}
-
-.erzaehlprofil-chapter-summary {
-  margin: 0;
-  font-size: var(--font-size-base);
-  color: var(--color-text);
-}
-
-/* ── Erzähler-/Fokusfiguren-Verteilung ──────────────────────────────────── */
-.erzaehlprofil-dist {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-}
-
-.erzaehlprofil-dist-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-}
-
-.erzaehlprofil-dist-count {
-  margin-left: auto;
-  font-size: var(--font-size-mini);
-  font-variant-numeric: tabular-nums;
-  color: var(--color-muted);
-}
-
-/* ── Buch-Befund (KI-Dach-Befund + deterministische Struktur-Befunde) ──────── */
-.erzaehlprofil-befund {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-lg);
-}
-
-/* KI-Dach-Befund: leicht akzentuierte Box, hebt die Synthese vom Detail ab. */
-.erzaehlprofil-autoren-befund {
-  padding: var(--space-md);
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--card-accent) 5%, transparent);
-  border: 1px solid color-mix(in srgb, var(--card-accent) 20%, transparent);
-}
-
-.erzaehlprofil-autoren-summary {
-  margin: 0;
-  font-size: var(--font-size-base);
-  color: var(--color-text);
-}
-
-/* Eine Befund-Zeile der KI-Synthese; Prio steuert den linken Balken. */
-.erzaehlprofil-befund-item {
-  padding: var(--space-sm) var(--space-md);
-  border-left: 3px solid var(--color-border);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-}
-
-.erzaehlprofil-befund-item--hoch    { border-left-color: var(--card-accent); }
-.erzaehlprofil-befund-item--mittel  { border-left-color: color-mix(in srgb, var(--card-accent) 55%, transparent); }
-.erzaehlprofil-befund-item--niedrig { border-left-color: var(--color-border); }
-
-.erzaehlprofil-befund-item-head {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-}
-
-.erzaehlprofil-befund-prio {
-  font-size: var(--font-size-mini);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-caps);
-  color: var(--color-muted);
-}
-
-.erzaehlprofil-befund-titel { font-weight: var(--fw-semibold); }
-
-.erzaehlprofil-befund-text {
-  margin: 0;
-  font-size: var(--font-size-sm);
-  color: var(--color-text);
-}
-
-.erzaehlprofil-befund-beleg {
-  margin: 0;
-  font-size: var(--font-size-mini);
-  font-variant-numeric: tabular-nums;
-  color: var(--color-muted);
-}
-
-/* Struktur-Befund-Gruppen (Pacing, Ereignis-Wüsten, Erzählhaltung). */
-.erzaehlprofil-befund-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-  margin-top: var(--space-sm);
-}
-
-.erzaehlprofil-befund-group-head {
-  font-size: var(--font-size-mini);
-  font-weight: var(--fw-semibold);
-  color: var(--color-muted);
-}
-
-.erzaehlprofil-befund-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-  padding: var(--space-6) 0;
-}
-
-.erzaehlprofil-befund-detail {
-  font-size: var(--font-size-sm);
-  color: var(--color-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.internal-link.erzaehlprofil-befund-detail,
-.erzaehlprofil-befund-row.internal-link { cursor: pointer; }
-.erzaehlprofil-befund-row.internal-link:hover .erzaehlprofil-befund-detail {
-  color: var(--card-accent);
-}
-
-.erzaehlprofil-flag-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-}
-
-/* Auffälligkeits-Flag (kein Höhepunkt, flache Kurve …). */
-.erzaehlprofil-flag {
-  padding: var(--pad-badge);
-  border-radius: var(--radius-none);
-  font-size: var(--font-size-mini);
-  font-weight: var(--fw-semibold);
-  color: var(--card-accent);
-  background: color-mix(in srgb, var(--card-accent) 12%, transparent);
 }
 
 /* Verweis auf Figuren → Präsenz: Textlink im Hinweis, kein Knopf-Aussehen. */

@@ -48,15 +48,11 @@ export function registerStrukturCard() {
 
     init() {
       const doReset = (ctx) => {
-        if (ctx._strukturPollTimer) { clearInterval(ctx._strukturPollTimer); ctx._strukturPollTimer = null; }
         ctx.strukturBookTextsorte = '';
         ctx.strukturPageMap = {};
         ctx.strukturChecks = {};
         ctx.strukturBedenken = {};
         ctx.strukturOpenId = null;
-        ctx.strukturRunning = false;
-        ctx.strukturProgress = 0;
-        ctx.strukturStatus = '';
         ctx.strukturError = '';
         ctx.strukturLoadError = false;
         ctx.strukturLastRun = null;
@@ -67,7 +63,11 @@ export function registerStrukturCard() {
       this._lifecycle = setupCardLifecycle(this, {
         name: 'struktur',
         showFlag: 'showStrukturCard',
-        timerKeys: ['_strukturPollTimer'],
+        jobRuns: [{
+          type: 'struktur-check', timer: '_strukturPollTimer',
+          idle: { strukturRunning: false, strukturProgress: 0, strukturStatus: '' },
+          attach: (job) => this.strukturAttach(job),
+        }],
         onShow: async () => { await this.loadStruktur(); },
         onBookChanged: async (e, ctx, root) => {
           doReset(ctx);

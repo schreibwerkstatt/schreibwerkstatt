@@ -124,12 +124,19 @@ export function exportScopeSlice({ leseprobe = false } = {}) {
         if (!valid) this.exportPageId = cur?.id || opts[0]?.value || null;
       }
     },
+    // Buchwechsel: Kapitel und Abschnitt gehören dem alten Buch.
+    _resetExportScope() {
+      if (this.exportScope === 'chapter' || this.exportScope === 'page') this.exportScope = 'book';
+      this.exportChapterId = null;
+      this.exportPageId = null;
+    },
+    // null = das gewählte Kapitel/der Abschnitt fehlt (Meldung `export.error.scopeMissing`).
     _exportEntity() {
       const app = window.__app;
       if (!app) return null;
       const scope = this.exportScope || 'book';
-      if (scope === 'page' && this.exportPageId) return { scope: 'page', id: this.exportPageId };
-      if (scope === 'chapter' && this.exportChapterId) return { scope: 'chapter', id: this.exportChapterId };
+      if (scope === 'page') return this.exportPageId ? { scope: 'page', id: this.exportPageId } : null;
+      if (scope === 'chapter') return this.exportChapterId ? { scope: 'chapter', id: this.exportChapterId } : null;
       const bid = Alpine.store('nav').selectedBookId;
       if (!bid) return null;
       // Leseprobe ist der Anfang des ganzen Buchs: Buch-Scope + Schnitt-Angabe.
@@ -280,6 +287,10 @@ export function exportJobSlice(cfg) {
       this.exportStatus = window.__app.t(`${cfg.i18nPrefix}.starting`);
       this.exportError = '';
       try {
+        if (window.__app.settleDrafts) {
+          await window.__app.settleDrafts();
+          if (!isCurrent()) return;
+        }
         const r = await fetch(cfg.jobPath, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },

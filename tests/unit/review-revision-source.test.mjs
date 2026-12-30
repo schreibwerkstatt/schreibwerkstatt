@@ -7,7 +7,7 @@
 //   2. Server-Whitelist  db/page-revisions.js (VALID_SOURCES) und der CHECK der
 //      Tabelle page_revisions (Migration 373) — echter Schreibzugriff unten
 //   3. Beschriftung      editor.revisions.source.review in de + en
-//   4. Aufrufer          comment-rail-suggestion.js speichert mit source 'review'
+//   4. Aufrufer          comment-suggestion-bulk.js speichert mit source 'review'
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -22,7 +22,7 @@ const read = (p) => readFileSync(new URL(p, ROOT), 'utf8');
 const { buildSavePayload } = await import('../../public/js/editor/shared/save-pipeline.js');
 
 test('Client: buildSavePayload akzeptiert source=review', () => {
-  const p = buildSavePayload({ html: '<p>x</p>', pageName: 'P', source: 'review' });
+  const p = buildSavePayload({ html: '<p>x</p>', source: 'review' });
   assert.equal(p.source, 'review');
 });
 
@@ -53,11 +53,8 @@ test('Beschriftung: editor.revisions.source.review in beiden Locales', () => {
   assert.equal(en['editor.revisions.source.review'], 'Review');
 });
 
-test('Leiste: übernommener Vorschlag speichert mit source review', () => {
-  const src = read('public/js/editor/comment-rail-suggestion.js');
-  const start = src.indexOf('async _railDecideSuggestion');
-  assert.ok(start >= 0, '_railDecideSuggestion nicht gefunden');
-  const body = src.slice(start);
-  assert.match(body, /source:\s*'review'/);
-  assert.doesNotMatch(body, /source:\s*'lektorat-apply'/);
+test('Übernehmen speichert mit source review', () => {
+  const src = read('public/js/editor/comment-suggestion-bulk.js');
+  assert.match(src, /source:\s*'review'/);
+  assert.doesNotMatch(src, /source:\s*'lektorat-apply'/);
 });

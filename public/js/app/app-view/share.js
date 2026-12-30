@@ -1,5 +1,6 @@
 // Teil von appViewMethods (siehe Facade app-view.js).
 import { EVT, EXCLUSIVE_CARDS, settleUnsaved, unsavedBlocks } from './_shared.js';
+import { claimNav } from '../nav-intent.js';
 
 export const shareMethods = {
 
@@ -14,6 +15,7 @@ export const shareMethods = {
       this._captureShareReturn();
       await this.toggleShareLinksCard();
     } else {
+      claimNav(this);
       window.dispatchEvent(new CustomEvent(EVT.SHARE_PREFILL, { detail: { kind: 'page', id: pageId } }));
       this._scrollToCardByKey('shareLinks');
     }
@@ -26,6 +28,7 @@ export const shareMethods = {
       this._captureShareReturn();
       await this.toggleShareLinksCard();
     } else {
+      claimNav(this);
       window.dispatchEvent(new CustomEvent(EVT.SHARE_PREFILL, { detail: { kind: 'chapter', id: chapterId } }));
       this._scrollToCardByKey('shareLinks');
     }
@@ -39,6 +42,7 @@ export const shareMethods = {
       this._captureShareReturn();
       await this.toggleShareLinksCard();
     } else {
+      claimNav(this);
       window.dispatchEvent(new CustomEvent(EVT.SHARE_PREFILL, { detail: { kind: 'book' } }));
       this._scrollToCardByKey('shareLinks');
     }

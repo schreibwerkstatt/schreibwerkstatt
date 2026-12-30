@@ -6,10 +6,10 @@ const { db } = require('../connection');
 const { activeFigureSql } = require('./active');
 const { figureAliasesSql } = require('./aliases');
 
-/** Aktive Figuren eines Buchs/Users: [{ id, name, kurzname, weitere_namen, aliases, stimme }]. */
+/** Aktive Figuren eines Buchs/Users: [{ id, name, kurzname, weitere_namen, namenlos, aliases, stimme }]. */
 function listFigureVoices(bookId, userEmail) {
   return db.prepare(`
-    SELECT f.id, f.name, f.kurzname, f.weitere_namen, f.stimme, ${figureAliasesSql('f')} AS aliases
+    SELECT f.id, f.name, f.kurzname, f.weitere_namen, f.namenlos, f.stimme, ${figureAliasesSql('f')} AS aliases
       FROM figures f
      WHERE f.book_id = ? AND f.user_email IS ? AND ${activeFigureSql('f')}
      ORDER BY f.sort_order, f.id`).all(bookId, userEmail || null);

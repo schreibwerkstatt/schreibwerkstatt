@@ -97,13 +97,13 @@ function getFigureByFigId(bookId, figId, userEmail) {
 }
 
 const _stmtFigureNameForms = db.prepare(
-      `SELECT f.weitere_namen, ${figureAliasesSql('f')} AS aliases FROM figures f WHERE f.id = ?`
+      `SELECT f.weitere_namen, f.namenlos, ${figureAliasesSql('f')} AS aliases FROM figures f WHERE f.id = ?`
     );
 
 /** Weitere Namensspalten einer Figur (weitere_namen, aliases) — ergänzt die schlanke
  *  Lookup-Zeile um das, was lib/figure-name-patterns.js#figurePatterns braucht. */
 function getFigureNameForms(figureId) {
-  return _stmtFigureNameForms.get(figureId) || { weitere_namen: null, aliases: null };
+  return _stmtFigureNameForms.get(figureId) || { weitere_namen: null, namenlos: null, aliases: null };
 }
 
 const _stmtFiguresForLookup = db.prepare(

@@ -10,16 +10,16 @@ const {
   buildErzaehlprofilChapterPrompt,
   SCHEMA_ERZAEHLPROFIL,
   SCHEMA_ERZAEHLPROFIL_CHAPTER,
-  SCHEMA_AUTOREN_BEFUND,
 } = await import('../../public/js/prompts.js');
 
 test('Single-Pass-Prompt: kapitel-Array + alle Profil-Felder + POV-Legende', () => {
   const p = buildErzaehlprofilSinglePassPrompt('Mein Buch', null);
   assert.ok(p.includes('Mein Buch'));
-  for (const feld of ['perspektive', 'erzaehlzeit', 'erzaehler_figur', 'pov_konfidenz',
-                      'intensitaet', 'zusammenfassung']) {
+  for (const feld of ['perspektive', 'erzaehlzeit', 'erzaehler_figur']) {
     assert.ok(p.includes(`"${feld}"`), `Feld ${feld} fehlt`);
   }
+  // Bewertungen (Spannung, Konfidenz) schwanken von Lauf zu Lauf und werden nicht abgefragt.
+  assert.doesNotMatch(p, /intensit|spannung|konfidenz|zusammenfassung/i);
   // POV-Keys als Enum-Alternative im Prompt.
   assert.ok(p.includes('er_sie_auktorial'));
   // Buchtext-Format: routes/jobs/shared/book-text-format.js (<kapitel pfad>-Tags).
@@ -54,8 +54,7 @@ test('Schemas: Single-Pass hat kapitel-Array, Chapter-Schema die Item-Felder', (
   assert.ok(!('themen' in SCHEMA_ERZAEHLPROFIL_CHAPTER.properties));
   assert.ok(!('themen' in item.properties));
   assert.doesNotMatch(buildErzaehlprofilChapterPrompt('B', 'K', 'T'), /themen|motiv/i);
-  const kats = SCHEMA_AUTOREN_BEFUND.properties.befunde.items.properties.kategorie.enum;
-  for (const kat of ['thema', 'orte', 'figuren']) assert.ok(!kats.includes(kat), kat);
+  assert.deepEqual(Object.keys(SCHEMA_ERZAEHLPROFIL_CHAPTER.properties), ['perspektive', 'erzaehlzeit', 'erzaehler_figur']);
 });
 
 test('Single-Pass-Prompt: Kapitel-Liste mit ID + Pfad, Antwort verlangt kapitel_id', () => {

@@ -1,25 +1,20 @@
 'use strict';
-// Phase «Erzählprofil»: pro Kapitel Erzählperspektive/-zeit + Erzähler-/Fokusfigur,
-// POV-Konfidenz/Beleg und Spannungs-Intensität (Pacing).
+// Phase «Erzählprofil»: pro Kapitel Erzählperspektive, Erzählzeit und Erzähler-/Fokusfigur.
 // Single-Pass (Claude, ganzes Buch → ein Call gegen den gecachten Buchtext-Block wie P8) bzw.
 // Multi-Pass (lokal/grosses Buch → ein Call pro Kapitel, concurrency wie Coverage-Audit).
 // Non-critical, read-only Endphase: ein Fehler darf den bereits gespeicherten Katalog nicht
 // kippen (Kapselung im Aufrufer via runNonCritical).
 //
 // Teil-Degradierungen landen als `ctx.warnings` (job.warn.*) im Job-Result statt nur im Log:
-// gescheiterte oder vom Modell ausgelassene Kapitel (ihr bisheriges Profil bleibt stehen) und ein
-// gescheiterter Autoren-Befund (der alte wird dann gelöscht — er beschriebe ein Profil,
-// das es so nicht mehr gibt).
-const { saveChapterNarrativeProfiles, getBookSettings } = require('../../../../db/schema');
-const { getNarrativeReport, saveAutorenBefund, deleteAutorenBefund } = require('../../../../db/narrative-report');
-const { updateJob, toSystemBlocks, fitsSinglePass, systemChars, retryOnTransientAi, settledAll, i18nError, i18nErrText } = require('../../shared');
+// gescheiterte oder vom Modell ausgelassene Kapitel (ihr bisheriges Profil bleibt stehen).
+const { saveChapterNarrativeProfiles } = require('../../../../db/schema');
+const { updateJob, toSystemBlocks, fitsSinglePass, systemChars, retryOnTransientAi, settledAll, i18nError } = require('../../shared');
 const { formatAbschnitte } = require('../../shared/book-text-format');
 const { bookSystemBlock: buildBookBlock } = require('../book-text');
 const { komplettMaxTokens } = require('../phases/tokens');
 const { COST_LABEL, costTier } = require('../cost-labels');
 const { providerClass } = require('../../../../lib/ai');
-const { POV_LABELS, TEMPUS_LABELS, narrativeLabels } = require('../../narrative-labels');
-const { werkstandFor, trailingUnwrittenChapters } = require('../../review-context');
+const { POV_LABELS, TEMPUS_LABELS } = require('../../narrative-labels');
 const { buildFigNameLookup } = require('../namen');
 const { chapterIdByName } = require('../../../../db/write-helpers');
 
@@ -127,59 +122,11 @@ async function runErzaehlprofil(ctx, opts = {}) {
   if (!profiles.length) { log.warn('Erzählprofil: keine auswertbaren Kapitel.'); return 0; }
   profiles = profiles.map(_normalizeProfileKeys);
   const figNameToId = resolveNarratorNames(figuren, profiles, { log, jobId });
-  // Lesbare Bezeichnung wie in Kontinuität/Lektorat (narrative-labels.js), nicht der Schlüssel.
-  const { erzaehlperspektive, erzaehlzeit } = narrativeLabels(getBookSettings(bookIdInt, email));
-  const declared = { erzaehlperspektive, erzaehlzeit };
   const saved = saveChapterNarrativeProfiles(bookIdInt, email, profiles, idMaps.chNameToId, figNameToId,
     { chapterOrder, keepChapterIds });
   if (saved < profiles.length) log.info(`Erzählprofil: ${profiles.length - saved} Einträge ohne Kapitel-Zuordnung verworfen.`);
   log.info(`Erzählprofil gespeichert: ${saved} Kapitel${singlePass ? ' (Single-Pass)' : ' (Multi-Pass)'}.`);
-
-  // KI-Dach-Befund (Autoren-Befund) über die jetzt frisch berechenbaren, DETERMINISTISCHEN
-  // Struktur-Befunde. Nur Cloud-Klasse, non-critical (Fehler kippt das Kapitel-Profil nicht).
-  // Ohne neuen Befund darf der alte nicht neben dem frischen Profil als aktuell stehen:
-  // er verdichtet Struktur-Befunde eines Profils, das so nicht mehr existiert.
-  if (saved > 0 && providerClass(effectiveProvider) === 'cloud') {
-    try {
-      await runAutorenBefund(ctx, { declared, fromPct: toPct, toPct });
-    } catch (e) {
-      if (e.name === 'AbortError') throw e;
-      log.warn(`Autoren-Befund übersprungen, alter Befund entfernt: ${i18nErrText(e)}`);
-      deleteAutorenBefund(bookIdInt, email);
-      warn({ key: 'job.warn.autorenBefundFailed' });
-    }
-  } else if (saved > 0) {
-    deleteAutorenBefund(bookIdInt, email);
-  }
   return saved;
-}
-
-/** Verdichtet die deterministischen Struktur-Befunde zu einer priorisierten
- *  Autoren-Einschätzung (ein Claude-Call, non-critical). Persistiert in narrative_report. */
-async function runAutorenBefund(ctx, { declared, fromPct, toPct }) {
-  const { jobId, bookIdInt, bookName, email, call, tok, log, prompts, sys, groupOrder, totalChars, chaptersFlat = [] } = ctx;
-  const befund = getNarrativeReport(bookIdInt, email);
-  if (!befund || befund.tooFewChapters || !befund.chapterCount) {
-    // Unter der Kapitel-Schwelle gibt es keinen Befund — ein älterer Autoren-Befund
-    // würde sonst neben einem Profil stehen bleiben, zu dem er nicht mehr passt.
-    deleteAutorenBefund(bookIdInt, email);
-    return;
-  }
-  // Werkstand wie in der Buchbewertung: ohne ihn liest das Modell das letzte
-  // geschriebene Kapitel als Buchschluss.
-  const werkstand = werkstandFor(getBookSettings(bookIdInt, email), totalChars, {
-    ungeschrieben: trailingUnwrittenChapters(chaptersFlat, new Set(groupOrder)),
-  });
-  updateJob(jobId, { progress: fromPct, statusText: 'job.phase.narrativeProfile' });
-  const res = await retryOnTransientAi(() => call(jobId, tok,
-    prompts.buildAutorenBefundPrompt(bookName, _withoutInternals(_computedOnly(befund)), declared, werkstand),
-    toSystemBlocks(sys.SYSTEM_KOMPLETT_EXTRAKTION_BLOCKS),
-    fromPct, toPct, 4000, 0.5, null, prompts.SCHEMA_AUTOREN_BEFUND, costTier(COST_LABEL.erzaehlprofil),
-  ), { log, label: 'Autoren-Befund' });
-  if (!Array.isArray(res?.befunde)) throw i18nError('job.error.autorenBefundMissing');
-  const befunde = res.befunde;
-  saveAutorenBefund(bookIdInt, email, { zusammenfassung: res?.zusammenfassung || '', befunde });
-  log.info(`Autoren-Befund gespeichert: ${befunde.length} Einträge.`);
 }
 
 /** Perspektive/Erzählzeit auf die bekannten Schlüssel (narrative-labels.js) bringen.
@@ -212,23 +159,4 @@ function resolveNarratorNames(figuren, profiles, { log, jobId }) {
   return out;
 }
 
-/** Befund ohne die mangels Daten nicht berechneten Abschnitte: ein leeres Array liest
- *  das Modell sonst als «geprüft, nichts gefunden» und baut daraus einen Befund. */
-function _computedOnly(befund) {
-  const { computed = {}, ...rest } = befund;
-  const out = { ...rest };
-  if (!computed.eventDeserts) delete out.eventDeserts;
-  return out;
-}
-
-/** Kennungen heraus: das Modell zitiert sonst Feldnamen als Beleg
- *  («fromChapterId 15»), und der Beleg steht so in der Karte. */
-function _withoutInternals(v) {
-  if (Array.isArray(v)) return v.map(_withoutInternals);
-  if (!v || typeof v !== 'object') return v;
-  return Object.fromEntries(Object.entries(v)
-    .filter(([k]) => !/^(?:id|chapter_id)$|Id$/.test(k))
-    .map(([k, x]) => [k, _withoutInternals(x)]));
-}
-
-module.exports = { runErzaehlprofil, _computedOnly };
+module.exports = { runErzaehlprofil };

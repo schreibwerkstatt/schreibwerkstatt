@@ -13,7 +13,8 @@
 // Teile tragen je ihren eigenen ID-Raum; Beziehungen werden darum über den Zielnamen
 // gebunden (rebindBeziehungenByName), und Kanten zu Figuren eines ANDEREN Teils, die
 // das Modell nicht sehen konnte, werden aus der Eingabe übernommen.
-const { normName, nameTokens } = require('../../../../lib/name-normalize');
+const { normName, nameTokens, stripNameQualifier } = require('../../../../lib/name-normalize');
+const { unionAbschnitte } = require('../../../../lib/entity-match/merge-fields');
 const { updateJob, retryOnTransientAi, settledAll, i18nError, i18nErrText } = require('../../shared');
 const { rebindBeziehungenByName, relationDescKey, nameFitsFigure } = require('../figuren-merge');
 const { COST_LABEL, costTier } = require('../cost-labels');
@@ -120,6 +121,35 @@ function sampleNames(names) {
   return names.slice(0, 8).join(', ') + (names.length > 8 ? ' …' : '');
 }
 
+/** Vorab getrennte Namensvettern (`__namensvetter`, ../namensvettern.js) in der Ausgabe des
+ *  Modells wiederfinden: über den Namen, über `quellnamen`, sonst über das Kapitel, eindeutig
+ *  unter den Figuren gleichen Rufnamens. Die gefundene Figur trägt das Kennzeichen weiter. Hat
+ *  das Modell den Zusatz gestrichen, kommt er zurück (sonst verschmölze der Namens-Merge die
+ *  beiden doch); hat es ihn ersetzt, bleibt der Eingabename als Alias auffindbar für Szenen und
+ *  Ereignisse, die ihn tragen. Mutiert `figuren`. */
+function bindeNamensvettern(input, figuren) {
+  const eingabe = (input || []).flatMap(cf => cf.figuren || []);
+  for (const g of eingabe.filter(x => x?.__namensvetter)) {
+    const { basis, kapitel } = g.__namensvetter;
+    const key = normName(g.name);
+    const gleichnamig = figuren.find(f => normName(f?.name) === key);
+    if (gleichnamig) { gleichnamig.__namensvetter = g.__namensvetter; continue; }
+    const genannt = figuren.filter(f => Array.isArray(f?.quellnamen) && f.quellnamen.some(q => normName(q) === key));
+    const gleiche = figuren.filter(f => normName(stripNameQualifier(f?.name)) === basis);
+    const treffer = gleiche.filter(f => (f.kapitel || []).some(k => (k?.name ?? k) === kapitel));
+    if (genannt.length !== 1 && (gleiche.length < 2 || treffer.length !== 1)) continue;
+    const f = genannt.length === 1 ? genannt[0] : treffer[0];
+    // Unter dem blossen Rufnamen mit der Hauptfigur zusammengeführt: das Modell sah eine Person.
+    if (normName(f.name) === basis && Array.isArray(f.quellnamen) && f.quellnamen.some(q => normName(q) === basis)) {
+      f.__aliasNamen = [...(f.__aliasNamen || []), g.name];
+      continue;
+    }
+    f.__namensvetter = g.__namensvetter;
+    if (normName(f.name) === basis) f.name = g.name;
+    else f.__aliasNamen = [...(f.__aliasNamen || []), g.name];
+  }
+}
+
 /** Erhaltungsprüfung nach einem Konsolidierungs-Call: jede Eingabefigur, die in der
  *  Ausgabe keine Spur hat, wird aus der Eingabe übernommen.
  *
@@ -136,6 +166,7 @@ function sampleNames(names) {
  *  der übernommenen Figuren. Konsumenten: mergeKonsolParts (Teile), phases/figuren.js
  *  (Einzel-Call). */
 function restoreOmittedFiguren(input, figuren) {
+  bindeNamensvettern(input, figuren || []);
   const covered = new Set();
   const outTokens = [];
   const addName = (nm) => {
@@ -145,12 +176,12 @@ function restoreOmittedFiguren(input, figuren) {
     const t = nameTokens(nm);
     if (t.length) outTokens.push(t);
   };
-  // Erzählstimme und Rufnamen der Eingabe tragen: das Modell gibt beide oft nicht weiter,
+  // Erzählstimme, Rufnamen und Abschnitte namenloser Figuren der Eingabe tragen: das Modell gibt beide oft nicht weiter,
   // obwohl die Eingabezeile sie nennt. Zuordnung über dieselbe Spur (Name, Kurzname,
   // quellnamen) wie unten.
   const inputByKey = new Map();
   for (const cf of (input || [])) for (const g of (cf.figuren || [])) {
-    if (!g || !(g.ist_erzaehler === true || g.weitere_namen?.length)) continue;
+    if (!g || !(g.ist_erzaehler === true || g.weitere_namen?.length || g.abschnitte?.length)) continue;
     for (const k of [g.name, g.kurzname].map(normName).filter(Boolean)) {
       if (!inputByKey.has(k)) inputByKey.set(k, []);
       inputByKey.get(k).push(g);
@@ -163,6 +194,7 @@ function restoreOmittedFiguren(input, figuren) {
       const srcs = new Set(keys.flatMap(k => inputByKey.get(k) || []));
       for (const g of srcs) {
         if (g.ist_erzaehler === true) f.ist_erzaehler = true;
+        if (g.abschnitte?.length) f.abschnitte = unionAbschnitte(f.abschnitte, g.abschnitte);
         if (g.weitere_namen?.length) {
           const all = [...(f.weitere_namen || []), ...g.weitere_namen].filter(n => typeof n === 'string' && n.trim());
           f.weitere_namen = [...new Map(all.map(n => [n.trim().toLowerCase(), n.trim()])).values()];
@@ -171,7 +203,7 @@ function restoreOmittedFiguren(input, figuren) {
     }
     addName(f.name);
     addName(f.kurzname);
-    for (const q of (Array.isArray(f.quellnamen) ? f.quellnamen : [])) addName(q);
+    for (const q of [...(Array.isArray(f.quellnamen) ? f.quellnamen : []), ...(f.__aliasNamen || [])]) addName(q);
     delete f.quellnamen;
   }
   const isCovered = (g) => {

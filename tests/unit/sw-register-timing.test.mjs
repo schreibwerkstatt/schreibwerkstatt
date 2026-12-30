@@ -57,11 +57,12 @@ function installGlobals({ readyState, controlled = false }) {
   const controller = controlled ? { scriptURL: SW_URL } : null;
   const g = globalThis;
   const store = () => ({ getItem: () => null, setItem() {}, removeItem() {} });
+  const onWindow = new Map();
   const next = {
     document: dom.doc,
     window: {
-      addEventListener() {}, removeEventListener() {}, dispatchEvent() {},
-      location: { reload() {}, hostname: 'schreibwerkstatt.app', protocol: 'https:' },
+      addEventListener(type, fn) { onWindow.set(type, [...(onWindow.get(type) || []), fn]); }, removeEventListener() {}, dispatchEvent() {},
+      location: { reload() { calls.reloads = (calls.reloads || 0) + 1; }, hostname: 'schreibwerkstatt.app', protocol: 'https:' },
       __app: null,
     },
     navigator: {
@@ -92,6 +93,7 @@ function installGlobals({ readyState, controlled = false }) {
   return {
     ...dom,
     calls,
+    fireWindow: (type) => { for (const fn of onWindow.get(type) || []) fn({ type }); },
     restore: () => {
       for (const [key, desc] of saved) {
         if (desc) Object.defineProperty(g, key, desc);
@@ -146,4 +148,22 @@ test('`load` nach dem Registrieren ist kein zweiter Trigger', async (t) => {
   env.fire('load');
   await tick();
   assert.deepEqual(env.calls.register, [SW_URL], 'genau eine Registrierung.');
+});
+// Offline ist ein kohärenter Reload aufgeschoben. Kommt das Netz zurück, während
+// geschrieben wird, darf er die Eingabe nicht mitnehmen (wie healSkew).
+test('aufgeschobener Reload: beim Wiederverbinden nicht mitten ins Schreiben', async (t) => {
+  const env = installGlobals({ readyState: 'complete', controlled: true });
+  t.after(() => env.restore());
+  registerServiceWorker();
+  await tick();
+  navigator.onLine = false;
+  const app = { $store: { shell: {} }, editMode: false, editDirty: false };
+  window.__app = app;
+  await window.__requestCoherentReload();
+  assert.equal(env.calls.reloads || 0, 0);
+  app.editMode = true;
+  navigator.onLine = true;
+  env.fireWindow('online');
+  await tick();
+  assert.equal(env.calls.reloads || 0, 0, 'Reload trotz offenem Editor');
 });

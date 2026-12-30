@@ -125,26 +125,56 @@ export const persistMethods = {
     };
   },
 
+  // Speicher-Sperre: `organizerSaving` steht, solange irgendeine Speicherung
+  // laeuft (auch zwei ueberlappende), sonst baute `_flushRerender` nach der ersten
+  // mitten in der zweiten neu auf. Die Epoche trennt Speicherungen von vor einem
+  // Karten-Reset ab: sie duerfen die Sperre einer neueren nicht freigeben.
+  _beginSaving() {
+    this._savesRunning = (this._savesRunning || 0) + 1;
+    this.organizerSaving = true;
+    return this._saveEpoch || 0;
+  },
+
+  _endSaving(epoch) {
+    if (epoch !== (this._saveEpoch || 0)) return;
+    this._savesRunning = Math.max(0, (this._savesRunning || 0) - 1);
+    if (this._savesRunning) return;
+    this.organizerSaving = false;
+    this.organizerStatus = '';
+  },
+
+  // Karten-Reset (`book:changed`, `view:reset`): laufende Speicherungen gehoeren
+  // nicht mehr zum Workstate, der danach entsteht.
+  _leaveSaving() {
+    this._saveEpoch = (this._saveEpoch || 0) + 1;
+    this._savesRunning = 0;
+    this.organizerSaving = false;
+    this.organizerStatus = '';
+  },
+
   // `fn` bekommt `assertBook()`: nach jedem Server-Await vor dem Spiegeln
-  // aufrufen. Hat der User waehrenddessen das Buch gewechselt, bricht die
+  // aufrufen. Hat der User waehrenddessen das Buch oder zur Startseite gewechselt, bricht die
   // Mutation still ab — der Mirror liefe sonst mit dem geleerten Workstate
   // (`book:changed` → freshState) gegen den Store des neuen Buchs und
   // entfernte dort z. B. alle kapitellosen Abschnitte aus der Sidebar.
   async _runMutation(fn, errKey = 'bookOrganizer.saveFailed') {
     const root = window.__app;
     const bookId = Alpine.store('nav').selectedBookId;
+    const epoch = this._beginSaving();
+    const isCurrent = () => isSelectedBook(bookId) && epoch === (this._saveEpoch || 0);
     const assertBook = () => {
-      if (!isSelectedBook(bookId)) { const e = new Error('book switched'); e.code = BOOK_SWITCHED; throw e; }
+      if (!isCurrent()) { const e = new Error('book switched'); e.code = BOOK_SWITCHED; throw e; }
     };
-    this.organizerSaving = true;
     let ok = false;
     try {
       await fn(assertBook);
       ok = true;
     } catch (e) {
       if (e?.code === BOOK_SWITCHED) {
-        // Nichts melden, nichts nachladen: `book:changed` hat die Karte schon
-        // fuer das neue Buch zurueckgesetzt.
+        // Nichts melden: der Reset hat die Karte schon geleert. Steht noch
+        // dasselbe Buch, fehlt der Sidebar die gespeicherte Aenderung (der
+        // Mirror fiel aus) — frisch laden.
+        if (isSelectedBook(bookId)) await root.loadPages({ fresh: true });
       } else if (e?.code === 'ORDER_CONFLICT') {
         // Die Struktur wurde anderswo umgebaut (anderer Tab/Geraet), seit dieser
         // Workstate entstand. Nicht ueberschreiben: frisch laden, die Karte
@@ -161,14 +191,9 @@ export const persistMethods = {
         await root.loadPages();
       }
     } finally {
-      // Nach einem Buchwechsel gehoert der Flag schon der neuen Karte (eine
-      // dort gestartete Mutation darf ihn nicht verlieren).
-      if (isSelectedBook(bookId)) {
-        this.organizerSaving = false;
-        this.organizerStatus = '';
-      }
+      this._endSaving(epoch);
     }
-    if (!isSelectedBook(bookId)) return false;
+    if (!isCurrent()) return false;
     if (ok) this._signalXrefsChanged();
     // Waehrend der Mutation vorgemerkter Neuaufbau (auch der `pages:loaded`
     // aus dem Fehler- bzw. Konflikt-Resync) — erst jetzt, da Workstate und

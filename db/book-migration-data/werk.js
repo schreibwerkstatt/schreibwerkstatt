@@ -107,6 +107,8 @@ function _selectSql(table) {
   const has = (t, c) => _info(t).cols.some(x => x.name === c);
   const userFilter = (alias, t) => (has(t, 'user_email') && !SHARED_ATTRIBUTION_TABLES.has(t) ? ` AND (${alias}.user_email IS @email OR ${alias}.user_email IS NULL)` : '');
   const order = _info(table).autoId ? ` ORDER BY t.${_info(table).autoId}` : '';
+  // Links geloeschter Abschnitte haengen am Papierkorb, und der reist nicht mit.
+  if (table === 'share_links') return `SELECT t.* FROM share_links t WHERE t.book_id = @book AND t.page_deletion_id IS NULL${order}`;
   if (cols.some(c => c.name === 'book_id')) {
     return `SELECT t.* FROM ${table} t WHERE t.book_id = @book${userFilter('t', table)}${order}`;
   }
@@ -116,14 +118,18 @@ function _selectSql(table) {
     return `SELECT t.* FROM share_comments t
       LEFT JOIN share_links l ON l.token = t.share_token
       LEFT JOIN review_imports i ON i.id = t.import_id
-      WHERE l.book_id = @book OR i.book_id = @book${order}`;
+      LEFT JOIN share_comments pc ON pc.id = t.parent_id
+      LEFT JOIN share_links pl ON pl.token = pc.share_token
+      WHERE ((l.book_id = @book AND l.page_deletion_id IS NULL) OR i.book_id = @book)
+        AND pl.page_deletion_id IS NULL${order}`;
   }
   if (table === 'chat_images') {
     return `SELECT t.* FROM chat_images t JOIN chat_sessions p ON p.id = t.session_id WHERE p.book_id = @book${order}`;
   }
   for (const fk of fkByCol.values()) {
     if (WERK_TABLES.includes(fk.table) && has(fk.table, 'book_id')) {
-      return `SELECT t.* FROM ${table} t JOIN ${fk.table} p ON p.${fk.to} = t.${fk.from} WHERE p.book_id = @book${userFilter('p', fk.table)}${order}`;
+      const parked = fk.table === 'share_links' ? ' AND p.page_deletion_id IS NULL' : ''; // wie beim Link selbst
+      return `SELECT t.* FROM ${table} t JOIN ${fk.table} p ON p.${fk.to} = t.${fk.from} WHERE p.book_id = @book${parked}${userFilter('p', fk.table)}${order}`;
     }
   }
   throw new Error(`werk: kein Buch-Bezug für ${table}`);
@@ -270,6 +276,8 @@ function restoreWerk(bookId, data, ctx) {
       }
       if (drop) { dropped++; continue; }
       if (table === 'share_links') { row.view_count = 0; row.owner_last_seen_at = null; }
+      // Pakete vor `is_author`: dort stand der Autor nur in author_email.
+      if (table === 'share_comments' && !('is_author' in row)) row.is_author = r.author_email ? 1 : 0;
       const fields = Object.keys(row);
       const verb = oneToOne || table === 'semantic_feedback' ? 'INSERT OR REPLACE' : 'INSERT OR IGNORE';
       const info = db.prepare(`${verb} INTO ${table} (${fields.join(',')}) VALUES (${fields.map(f => '@' + f).join(',')})`).run(row);

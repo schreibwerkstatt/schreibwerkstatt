@@ -21,16 +21,32 @@ const EDIT_SEL = '#editor-card .page-content-view--editing';
 const VIEW_SEL = '#editor-card .page-view-wrap .page-content-view';
 const BOX_SEL = `${VIEW_SEL} ul.todo > li.todo-item > input[type="checkbox"]`;
 
-// Todo-Liste an die erste Seite anhaengen und ueber den normalen Save-Pfad
-// persistieren. Angehaengt (nicht ersetzt), weil saveEdit bei drastischer
-// Textkuerzung einen Bestaetigungsdialog oeffnet.
-// `pageIdx` trennt die Tests auf eigene Seiten: die Smoke-DB lebt ueber den
-// ganzen Lauf, zwei Tests auf derselben Seite wuerden ihre Todo-Listen
-// uebereinander stapeln.
-async function seedTodoList(page, labels, pageIdx = 0) {
+const createdPages = [];
+test.afterEach(async ({ page }) => {
+  if (!createdPages.length) return;
+  const ids = createdPages.splice(0);
+  await page.evaluate(async (ids) => {
+    const repo = await window.__testContentRepo();
+    for (const { id, bookId } of ids) await repo.deletePage(id, { bookId }).catch(() => {});
+  }, ids).catch(() => {});
+});
+
+// Jeder Test bekommt eine eigene frische Seite (wie enterNotebookEdit mit
+// freshPage): die Shard-DB teilt sich alle Specs, fremde Todo-Listen auf
+// pages[0..3] und Wiederholungslaeufe stapeln sich sonst in die Zaehlung.
+// Angehaengt (nicht ersetzt), weil saveEdit bei drastischer Textkuerzung
+// einen Bestaetigungsdialog oeffnet.
+async function seedTodoList(page, labels) {
   await bootApp(page);
-  await selectSeededBook(page);
-  await page.evaluate(async (i) => { await window.__app.selectPage(window.Alpine.store('nav').pages[i]); }, pageIdx);
+  const bookId = await selectSeededBook(page);
+  const pageId = await page.evaluate(async (bid) => {
+    const repo = await window.__testContentRepo();
+    const created = await repo.createPage({ book_id: parseInt(bid, 10), name: 'Todo-Leseansicht', html: '<p>Start.</p>' });
+    await window.__app.loadPages();
+    await window.__app.selectPage(window.Alpine.store('nav').pages.find((x) => x.id === created.id));
+    return created.id;
+  }, bookId);
+  createdPages.push({ id: pageId, bookId });
   await page.waitForFunction(() => window.__app.showEditorCard === true, null, { timeout: 15000 });
   await page.evaluate(() => window.__app.startEdit());
   await page.waitForSelector(EDIT_SEL, { timeout: 15000 });
@@ -62,7 +78,7 @@ async function domFlags(page) {
 }
 
 test('Leseansicht: Haken wird gespeichert und ueberlebt den Reload', async ({ page }) => {
-  await seedTodoList(page, ['Aufgabe eins'], 0);
+  await seedTodoList(page, ['Aufgabe eins']);
   expect(await savedFlags(page)).toEqual([false]);
 
   await page.locator(BOX_SEL).first().click();
@@ -76,7 +92,7 @@ test('Leseansicht: Haken wird gespeichert und ueberlebt den Reload', async ({ pa
 });
 
 test('Leseansicht: erneuter Klick nimmt den Haken persistent zurueck', async ({ page }) => {
-  await seedTodoList(page, ['Aufgabe eins'], 1);
+  await seedTodoList(page, ['Aufgabe eins']);
 
   await page.locator(BOX_SEL).first().click();
   await expect.poll(() => savedFlags(page)).toEqual([true]);
@@ -92,7 +108,7 @@ test('Leseansicht: erneuter Klick nimmt den Haken persistent zurueck', async ({ 
 });
 
 test('Leseansicht: Klick trifft nur den angeklickten Kasten', async ({ page }) => {
-  await seedTodoList(page, ['Aufgabe eins', 'Aufgabe zwei', 'Aufgabe drei'], 2);
+  await seedTodoList(page, ['Aufgabe eins', 'Aufgabe zwei', 'Aufgabe drei']);
   expect(await savedFlags(page)).toEqual([false, false, false]);
 
   await page.locator(BOX_SEL).nth(1).click();
@@ -105,7 +121,7 @@ test('Leseansicht: Klick trifft nur den angeklickten Kasten', async ({ page }) =
 });
 
 test('Leseansicht: schnelle Klicks waehrend eines Saves gehen nicht verloren', async ({ page }) => {
-  await seedTodoList(page, ['Aufgabe eins', 'Aufgabe zwei', 'Aufgabe drei'], 3);
+  await seedTodoList(page, ['Aufgabe eins', 'Aufgabe zwei', 'Aufgabe drei']);
 
   // PUT kuenstlich verzoegern, damit Klick zwei und drei sicher in den
   // laufenden Save fallen — genau dort wurden sie frueher zurueckgedreht.

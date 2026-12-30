@@ -87,7 +87,6 @@ const HASH_WATCHED_FLAGS = parseHashRouterFlags();
 const NON_EXCLUSIVE_WHITELIST = new Set([
   // Side-Slot-Karten, kein Exklusivitäts-Verhalten:
   'showBookCard',        // Sidebar-Buch-Auswahl (immer sichtbar)
-  'showTreeCard',        // Sidebar-Seitenbaum
   'showEditorCard',      // Editor — gegen-exklusiv via _closeOtherMainCards/selectPage, kein Eintrag
   // Seiten-Chat/-Ideen/Referenz sind kein cardsState-Feld: abgeleitet aus
   // `asideSlot` (app-root-getters.js), darum hier nicht gelistet.

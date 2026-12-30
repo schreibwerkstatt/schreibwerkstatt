@@ -5,6 +5,7 @@
 // der buch-unabhaengige Banner-State am Root (onboardingWelcome) + sein Loader
 // und die zwei Banner-Aktionen. Persistiert wird das Wegklicken serverseitig
 // (app_users.onboarding_state.welcomeDismissed) via PATCH /me/onboarding.
+import { openOrClaim } from './nav-intent.js';
 import { sendJson } from '../utils.js';
 import { openCardWith, CARD_REQUEST } from '../cards/card-request.js';
 
@@ -31,7 +32,7 @@ export const appOnboardingMethods = {
   // ihren Fortschritt selbst).
   async openOnboardingFromWelcome() {
     this.onboardingWelcome = false;
-    if (!this.showOnboardingCard) await this.toggleOnboardingCard();
+    await openOrClaim(this, 'showOnboardingCard', () => this.toggleOnboardingCard());
   },
 
   // Banner wegklicken: sofort ausblenden + serverseitig merken.
@@ -74,7 +75,7 @@ export const appOnboardingMethods = {
   // unabhängig vom Ungelesen-Stand der Neuigkeiten: Welcome-Link «Wie
   // funktioniert …», Versionszeile im Avatar-Menü, Palette.
   openHelpTab(tab) {
-    return openCardWith(CARD_REQUEST.HELP_TAB, tab, () => (this.showHelpCard ? null : this.toggleHelpCard()));
+    return openCardWith(CARD_REQUEST.HELP_TAB, tab, () => openOrClaim(this, 'showHelpCard', () => this.toggleHelpCard()));
   },
 
   // Welcome-Karte: Import-Karte auf «Manuskript» öffnen. Ohne Buch steht sie
@@ -82,7 +83,7 @@ export const appOnboardingMethods = {
   // nach dem Import selbst ins angelegte Buch.
   openManuscriptImport() {
     return openCardWith(CARD_REQUEST.IMPORT_KIND_TAB, 'manuscript',
-      () => (this.showFolderImportCard ? null : this.toggleFolderImportCard()));
+      () => openOrClaim(this, 'showFolderImportCard', () => this.toggleFolderImportCard()));
   },
 
   // «Erste Schritte», Etappe «Ersten Abschnitt lektorieren»: einen Abschnitt

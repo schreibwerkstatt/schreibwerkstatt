@@ -31,7 +31,6 @@ export const orteMethods = {
       const data = await fetchJson('/locations/' + bookId);
       if (!isCurrent()) return;
       assignCatalogList('orte', bookId, data?.orte || []);
-      this.$store.catalogUi.orteUpdatedAt = data?.updated_at || null;
     } catch (e) {
       console.error('[loadOrte]', e);
       return false; // Fehlschlag für palette-providers#ensureLoaded

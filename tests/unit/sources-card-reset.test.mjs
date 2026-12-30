@@ -14,7 +14,9 @@ const block = (name) => {
 
 test('resetState verwirft Index-, Anhang-, Formular- und Kennzahl-Zustand', () => {
   const b = block('resetState');
-  for (const key of ['srcDocIndexing', 'srcDocBusy', 'srcDocError', 'quoteStats', 'srcEditingReadonly']) {
+  // Laufanzeigen räumt der Lifecycle mit dem Poller (jobRuns).
+  assert.match(src, /timer: '_srcIndexTimer', idle: \{ srcDocIndexing: false \}/);
+  for (const key of ['srcDocBusy', 'srcDocError', 'quoteStats', 'srcEditingReadonly']) {
     assert.match(b, new RegExp(`\\b${key}:`), key);
   }
 });

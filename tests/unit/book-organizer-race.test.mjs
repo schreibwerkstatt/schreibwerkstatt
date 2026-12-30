@@ -252,3 +252,67 @@ test('Kapitel nicht leer: Zaehltext ueber tn()', async () => {
   await card.deleteChapter(1);
   assert.equal(statusCalls[0][0], 'bookOrganizer.chapterNotEmpty:1');
 });
+
+// Startseite mitten in einer Speicherung: `view:reset` leert den Workstate, das
+// Buch bleibt gewaehlt. Der Mirror darf den geleerten Stand nicht in die Sidebar
+// spiegeln; die gespeicherte Ordnung kommt per Neuladen.
+test('Karten-Reset waehrend Order-PUT (gleiches Buch): Sidebar bleibt, danach frisch laden', async () => {
+  const card = makeCard({ soloPages: [{ id: 900, name: 'Solo', chapter_id: 0 }] });
+  let mirrored = 0, loads = 0;
+  card._applyMirror = async () => { mirrored++; };
+  let release;
+  const gate = new Promise(r => { release = r; });
+  const orig = contentRepo.saveOrder;
+  contentRepo.saveOrder = async () => { await gate; return {}; };
+  rootStub.loadPages = async () => { loads++; };
+  try {
+    const run = card._persistOrder({ mirror: 'both' });
+    card._leaveSaving();
+    card.soloPages = [];
+    assert.equal(card.organizerSaving, false);
+    release();
+    assert.equal(await run, false);
+    assert.equal(mirrored, 0);
+    assert.equal(loads, 1);
+  } finally {
+    contentRepo.saveOrder = orig;
+    delete rootStub.loadPages;
+  }
+});
+
+test('Zwei ueberlappende Speicherungen: Sperre haelt und Neuaufbau wartet bis zur letzten', async () => {
+  const card = makeCard();
+  let renders = 0;
+  card._rerender = async function () { renders++; this._rerenderPending = false; };
+  const gates = [];
+  const hold = () => new Promise(r => gates.push(r));
+  const a = card._runMutation(hold);
+  const b = card._runMutation(hold);
+  await card._requestRerender();
+  gates[0]();
+  await a;
+  assert.equal(card.organizerSaving, true);
+  assert.equal(renders, 0);
+  gates[1]();
+  await b;
+  assert.equal(card.organizerSaving, false);
+  assert.equal(renders, 1);
+});
+
+test('Speicherung von vor dem Reset gibt die Sperre einer neueren nicht frei', async () => {
+  const card = makeCard();
+  rootStub.loadPages = async () => {};
+  const gates = [];
+  const hold = () => new Promise(r => gates.push(r));
+  try {
+    const a = card._runMutation(hold);
+    card._leaveSaving();
+    const b = card._runMutation(hold);
+    gates[0]();
+    await a;
+    assert.equal(card.organizerSaving, true);
+    gates[1]();
+    assert.equal(await b, true);
+    assert.equal(card.organizerSaving, false);
+  } finally { delete rootStub.loadPages; }
+});

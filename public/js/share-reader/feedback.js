@@ -10,7 +10,7 @@
 
 import { readerToken, savedName, ensureIdentity } from './identity.js';
 import { el } from './dom.js';
-import { errorText } from './api.js';
+import { errorText, sendJson } from './api.js';
 
 (function () {
   const host = document.getElementById('share-feedback');
@@ -87,17 +87,8 @@ import { errorText } from './api.js';
       status.textContent = '';
       if (!(await ensureIdentity())) { submit.disabled = false; return; }
       try {
-        const res = await fetch(`/share/${encodeURIComponent(TOKEN)}/feedback`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ reader_token: RT, reader_name: savedName(), rating: current, body: (ta.value || '').trim() }),
-        });
-        if (!res.ok) {
-          const j = await res.json().catch(() => ({}));
-          const err = new Error(j.error_code || 'ERR');
-          err.status = res.status;
-          throw err;
-        }
+        await sendJson(`/share/${encodeURIComponent(TOKEN)}/feedback`, 'POST',
+          { reader_token: RT, reader_name: savedName(), rating: current, body: (ta.value || '').trim() });
         renderThanks({ rating: current, body: (ta.value || '').trim() });
       } catch (e) {
         // Widerrufen/gedrosselt erklären wie die Kommentar-Formulare; sonst der Fazit-eigene Text.

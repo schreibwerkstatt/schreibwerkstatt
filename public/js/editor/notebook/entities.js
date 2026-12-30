@@ -10,6 +10,7 @@
 // CSS-Custom-Highlight-API analog zu editor/find.js — keine DOM-Mutation.
 
 import { isWholeName, isNamePart, figureNameParts, figureForenamePhrase } from '../../shared/figure-name-parts.js';
+import { isDescribedFigure, isRealRufname } from '../../shared/figure-described.js';
 import { figurAnzeigeName } from '../../book/figur-name.js';
 import { highlightRegistry, registerHighlight } from '../shared/highlights.js';
 import { createVisibleMarks } from '../shared/visible-marks.js';
@@ -374,6 +375,14 @@ export function buildFigureAliases(figure) {
   };
   if (!figure || !figure.name) return out;
   push(figure.name, true);
+  // Umschreibung statt Name («Kellnerin im Rumpel»): Rolle, Ort und Teile meinen anderes.
+  // Ein Rufname, der ein echter Name ist, nennt sie dagegen.
+  if (isDescribedFigure(figure)) {
+    if (!isRealRufname(figure.kurzname, figure.namenlos)) return out;
+    push(figure.kurzname, true);
+    for (const p of figureNameParts(figure.kurzname)) push(p);
+    return out;
+  }
   push(figure.kurzname, true);
   const parts = figureNameParts(figure.name);
   if (parts.length) push(parts[parts.length - 1]);

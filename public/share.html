@@ -23,15 +23,17 @@
 </head>
 <body class="share-page">
   <a class="share-skip" href="#share-content">{{t_skip}}</a>
+  <!-- `content_lang_attr` = Sprache des Buchs (share-helpers#contentLangAttr),
+       <html lang> = Sprache der Oberfläche. -->
   <header class="share-header">
     <div class="share-header__inner">
-      <div class="share-header__book">{{book_name}}</div>
+      <div class="share-header__book" {{content_lang_attr}}>{{book_name}}</div>
       <!-- Dachzeile (publizistische Beiträge, Seiten-Share): gehört unmittelbar
            über die Schlagzeile, die sie qualifiziert — Markup aus
            lib/headline-render.js, leer bei allen übrigen Shares. Der Lead steht
            als Vorspann am Anfang des Beitrags. -->
       {{head_kicker}}
-      <h1 class="share-header__title">{{target_name}}</h1>
+      <h1 class="share-header__title" {{content_lang_attr}}>{{target_name}}</h1>
       <div class="share-header__author">{{t_by}} {{author_name}}</div>
       {{reading_meta}}
     </div>
@@ -45,7 +47,7 @@
     {{toc_block}}
     <main id="share-content" class="share-main">
       {{intro_block}}
-      <article class="share-content {{article_class}}" id="share-article">{{content_html}}</article>
+      <article class="share-content {{article_class}}" id="share-article" {{content_lang_attr}}>{{content_html}}</article>
     </main>
 
     <!-- Verankerte Anmerkungen: schwebende Karten auf Höhe ihrer Textstelle

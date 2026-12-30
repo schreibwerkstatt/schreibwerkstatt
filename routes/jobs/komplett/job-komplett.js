@@ -11,7 +11,7 @@ const {
   getBookSettings,
 } = require('../../../db/schema');
 const { CONSOLIDATION_CP_TYPE } = require('../../../db/komplett-page-state');
-const { timelineDue } = require('../../../db/komplett-zeitstrahl-stand');
+const { timelineDue, openCatalogSteps } = require('../../../db/komplett-zeitstrahl-stand');
 const {
   updateJob, completeJob, i18nErrText, contentHttpError,
   getPrompts, getBookPrompts,
@@ -29,13 +29,14 @@ const { loadAndValidateCheckpoint, restorePhase1FromCheckpoint } = require('./ch
 const { remapSzenen, remapAssignments } = require('./remap');
 const { saveSzenenAndEvents, planSzenenMatch, resolveSzenenForSave } = require('./szenen-save');
 const { matchHintFor, isJudgeEnabled } = require('./entity-reconcile');
+const { trenneNamensvettern } = require('./namensvettern');
 const {
   runPhase1, runPhase2, runPhase3, runPhase3Songs, runPhase3b,
   buildPrelimFigurenKompakt, runPhase3OrteCall,
   runZeitstrahlPhase, runCoverageAudit,
 } = require('./phases');
 const { startLauf, setSpelling, failLauf } = require('./lauf-start');
-const { finishLauf } = require('./lauf-abschluss');
+const { finishLauf, katalogBereiche, offenAusserhalb } = require('./lauf-abschluss');
 const { offenePruefungen } = require('./pruef-jobs');
 const { resolveRemapNames, resolveRemapOrtNames } = require('./namen-rescue');
 const { loadOrteFromDb, countSongsInDb, countSzenenInDb } = require('./scope');
@@ -215,13 +216,17 @@ async function _schliesseUnveraendertAb(ctx, lauf, { marker: consolMarker, figur
       szenenCount: consolMarker.szenenCount ?? 0,
       consolidationSkipped: true,
     },
+    stand: { bereiche: katalogBereiche(scope, ctx.ausfall, warnings), ohneKi: true },
     summary: `SKIP(P2–P6) fig=${consolMarker.figCount ?? figuresPresent}`,
   });
 }
 
 /** Phase 2 + 3: Figuren und Schauplätze konsolidieren und speichern, samt Namens-Karten. */
-async function _figurenUndOrte(ctx, { chapterFiguren, chapterOrte, chapterSzenen, chapterAssignments }) {
+async function _figurenUndOrte(ctx, p1) {
   const { jobId, bookIdInt, email, log, scope, effectiveProvider } = ctx;
+  // Vor P2 und P3: beide lesen die Figurennamen aus p1.
+  await trenneNamensvettern(ctx, p1);
+  const { chapterFiguren, chapterOrte, chapterSzenen, chapterAssignments } = p1;
   // ── Phase 2 + 3: Figuren + Orte konsolidieren ────────────────────────────
   // Multi-Pass: P2 (Figuren-AI) und P3 (Orte-AI) sind unabhängig und werden parallel
   // gefahren. P3 nutzt prelim figurenKompakt (Pre-P2-Merge) im Prompt; nach P2-Merge
@@ -368,7 +373,7 @@ async function _coverage(ctx, { figuren, isSinglePass }, { isCloudModel, pt }) {
 
 /** Checkpoints am Ende: Phase 1 verwerfen, Konsolidierung und Textstand festhalten. */
 function _merkeStand(ctx, sig, { figuren, orte }, { catalogScopeFull, songsCount, szenenCount }) {
-  const { bookIdInt, email, log, katalogOffen } = ctx;
+  const { bookIdInt, email, log, scope, katalogOffen } = ctx;
   deleteCheckpoint('komplett-analyse', bookIdInt, email);
   // F5: Konsolidierungs-Checkpoint schreiben — ein unveränderter Folgelauf überspringt
   // P2–P6. Byte-identische Extraktion → identische Sig → HIT; jede Änderung verschiebt die Sig.
@@ -379,10 +384,14 @@ function _merkeStand(ctx, sig, { figuren, orte }, { catalogScopeFull, songsCount
   // sobald der Text zurückgedreht ist, obwohl dieser Lauf den Katalog seither umgeschrieben
   // hat. Die Prüf-Schritte zählen hier nicht — sie laufen als eigene Jobs.
   // Ein ausgefallener Schritt speichert den Marker ohne Sig: er trifft nie, der nächste
-  // Lauf holt den Schritt nach, und die Indikation im Dialog kennt den Grund.
+  // Lauf holt den Schritt nach, und die Indikation im Dialog kennt den Grund. Das gilt auch
+  // für einen Teil-Lauf, samt den offenen Schritten früherer Läufe, die er nicht nachgeholt
+  // hat; `teil` hält ihn aus der Vergleichsbasis (db/komplett-page-state.js).
   if (!catalogScopeFull) {
-    deleteCheckpoint(CONSOLIDATION_CP_TYPE, bookIdInt, email);
-    log.info('Konsolidierungs-Checkpoint verworfen – Teil-Lauf (abgewählte Katalog-Schritte sind nicht gelaufen).');
+    const offen = [...new Set([...offenAusserhalb(openCatalogSteps(bookIdInt, email), scope), ...katalogOffen])];
+    if (offen.length) saveCheckpoint(CONSOLIDATION_CP_TYPE, bookIdInt, email, { sig: null, offen, teil: true });
+    else deleteCheckpoint(CONSOLIDATION_CP_TYPE, bookIdInt, email);
+    log.info(`Konsolidierungs-Checkpoint verworfen – Teil-Lauf (abgewählte Katalog-Schritte sind nicht gelaufen)${offen.length ? `; offen bleibt: ${offen.join(', ')}` : ''}.`);
   } else {
     const offen = [...katalogOffen];
     if (offen.length) log.warn(`Konsolidierungs-Checkpoint bleibt offen – der nächste Lauf holt nach: ${offen.join(', ')}.`);
@@ -505,6 +514,7 @@ async function runKomplettAnalyseJob(jobId, bookId, bookName, userEmail, provide
         ...(fullScope ? {} : { skippedSteps }),
         ...(coverage ? { coverage } : {}),
       },
+      stand: { bereiche: katalogBereiche(scope, ctx.ausfall, warnings), delta: false },
       summary: `fig=${figuren.length} orte=${orte.length} songs=${songsCount} szenen=${szenenCount}${coverage?.score != null ? ` cov=${coverage.score}` : ''}`,
     });
   } catch (e) { failLauf(jobId, log, e); }

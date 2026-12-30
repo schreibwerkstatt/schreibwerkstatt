@@ -16,7 +16,7 @@
   Include im x-for), Methods in cards/ereignisse/edit.js.
 
   Zwei Index-Raeume, darum zwei Namen: `data-ev-index` = Position in der
-  gefilterten Liste (Bruecke Liste ↔ Band-Marker), `data-event-id` = die
+  gefilterten Liste (Bruecke Liste ↔ Grafik), `data-event-id` = die
   DB-ID des Ereignisses (Sprungziel von openEreignisById/Deep-Link).
 -->
 <div class="card card--ereignisse" x-data="ereignisseCard" x-show="$app.showEreignisseCard" x-cloak>
@@ -24,9 +24,7 @@
     <div class="card-header-titlebar">
       <span class="card-eyebrow" x-text="$app.selectedBookName"></span>
       <span class="card-title" x-text="$app.t('events.title')"></span>
-      <div class="card-subline" x-show="$store.jobs.alleAktualisierenLastRun">
-        <span class="card-timestamp" x-text="$app.t('common.asOf', { date: $store.jobs.alleAktualisierenLastRun })"></span>
-      </div>
+      <div x-analysis-stand="$store.jobs.analysisStand.ereignisse"></div>
     </div>
   </div>
 
@@ -63,14 +61,10 @@
 
   <!-- Leer-Hinweis mit CTA -->
   <div x-show="cardLoading && $store.catalog.globalZeitstrahl.length === 0" x-skeleton="6" class="entity-list--accented" x-cloak></div>
-  <div x-show="eventsLoadError && $store.catalog.globalZeitstrahl.length === 0 && !cardLoading" class="card-empty" x-cloak>
-    <p class="card-empty-text" x-text="$app.t('events.loadFailed')"></p>
-    <button type="button" class="secondary card-empty-cta" @click="loadEvents()">
-      <svg class="icon" aria-hidden="true"><use href="/icons.svg#rotate-cw"/></svg>
-      <span x-text="$app.t('events.loadRetry')"></span>
-    </button>
+  <div x-show="cardLoadFailed && !cardLoading && $store.catalog.globalZeitstrahl.length === 0" class="card-empty" x-cloak>
+    <!-- @include card-load-failed -->
   </div>
-  <div x-show="$store.catalog.globalZeitstrahl.length === 0 && !cardLoading && !eventsLoadError" class="card-empty">
+  <div x-show="$store.catalog.globalZeitstrahl.length === 0 && !cardLoading && !cardLoadFailed" class="card-empty">
     <p class="card-empty-text" x-text="$app.t('common.noAnalysisYet')"></p>
     <p class="card-empty-hint" x-text="$app.t('empty.ereignisse.hint')"></p>
     <!-- @include update-all-cta -->
@@ -79,7 +73,7 @@
   <!-- Filter -->
   <div x-show="$store.catalog.globalZeitstrahl.length > 0" class="filter-bar">
     <span class="filter-search-wrap">
-      <input type="text" x-model="$store.catalogUi.ereignisseFilters.suche" :placeholder="$app.t('common.search')" :aria-label="$app.t('common.search')" class="filter-search-input">
+      <input type="text" x-model.debounce.200ms="$store.catalogUi.ereignisseFilters.suche" :placeholder="$app.t('common.search')" :aria-label="$app.t('common.search')" class="filter-search-input">
       <button type="button" class="search-clear--icon" x-show="$store.catalogUi.ereignisseFilters.suche" @click="$store.catalogUi.ereignisseFilters.suche=''" :aria-label="$app.t('search.clear')" :data-tip="$app.t('search.clear')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
     </span>
     <div x-data="catalogFilter('figur')"
@@ -109,7 +103,7 @@
          :class="{'combobox-wrap--disabled': _disabled}"
          >
     </div>
-    <!-- Jahres-Zoom aus einem „+N"-Marker des Bands: zeigt den Zeitraum, × hebt ihn auf. -->
+    <!-- Jahres-Zoom aus einer Jahreszahl der Figurenspuren: zeigt den Zeitraum, × hebt ihn auf. -->
     <span class="chip" x-show="yearZoomLabel()" x-cloak>
       <span class="chip-text" x-text="yearZoomLabel()"></span>
       <button type="button" class="chip-remove" @click="clearYearZoom()"
@@ -118,37 +112,9 @@
     <span class="filter-count" x-text="filteredEreignisse().length + ' / ' + $store.catalog.globalZeitstrahl.length"></span>
   </div>
 
-  <!-- Zeitleiste: Jahres-Band (selbstgebaut, farbcodierte Marker pro Subtyp) + Liste darunter -->
+  <!-- Zeitgrafik (Figurenspuren / Ereigniszeit und Textstellen) + Liste darunter -->
   <div x-show="$store.catalog.globalZeitstrahl.length > 0" class="gz-layout">
-    <!-- @include ereignisse-zoom -->
-    <div class="gz-band" x-show="timelineItemCount > 0" role="group" x-ref="bandScroll"
-         @scroll.passive="onBandScroll()"
-         x-effect="bandModel(); $nextTick(() => settleBandView())"
-         :aria-label="$app.t('events.timelineNav')"
-         :style="{ '--gz-band-lanes': bandModel().lanes }">
-      <div class="gz-band-track" :style="{ width: bandTrackWidth() }">
-        <!-- Achse: Jahres-Ticks (Gridline + Label) -->
-        <template x-for="tick in bandView().ticks" :key="'t' + tick.year + '-' + (tick.month ?? 0) + '-' + (tick.day ?? 0)">
-          <div class="gz-band-tick" :style="{ left: tick.x.toFixed(6) + '%' }">
-            <span class="gz-band-tick-label" x-text="bandTickLabel(tick)"></span>
-          </div>
-        </template>
-        <!-- Marker: Einzel-Events (Punkt/Spanne) + gebündelte „+N"-Chips bei dichten Jahren -->
-        <template x-for="m in bandView().markers" :key="m.kind + m.id">
-          <button :aria-pressed="selectedEventIndex() === m.id && m.kind !== 'more'" type="button"
-                  class="gz-band-marker"
-                  :class="[ m.kind === 'more' ? 'gz-band-marker--more' : '', m.isRange ? 'gz-band-marker--range' : '', (selectedEventIndex() === m.id && m.kind !== 'more') ? 'gz-band-marker--selected' : '' ]"
-                  :style="bandMarkerStyle(m)"
-                  :data-ev-index="m.id"
-                  :data-tip="bandMarkerLabel(m)"
-                  :aria-label="bandMarkerLabel(m)"
-                  @click="onBandMarkerClick(m)"><span x-show="m.kind === 'more'" x-text="'+' + m.count"></span></button>
-        </template>
-      </div>
-    </div>
-    <div class="gz-timeline-hint internal-link text-link" x-show="timelineItemCount > 0 && timelineItemCount < filteredEreignisse().length"
-         @click="scrollToFirstUndated()" :data-tip="$app.t('events.timelineUndatedHint')"
-         x-text="$app.tn('events.timelineUndated', filteredEreignisse().length - timelineItemCount)"></div>
+    <!-- @include ereignisse-grafik -->
     <div class="global-zeitstrahl-body global-zeitstrahl-body--card">
     <p class="muted-msg muted-msg--sm" x-show="filteredEreignisse().length === 0" x-text="$app.t('common.noMatch')"></p>
     <template x-for="(ev, i) in listWindowed(filteredEreignisse())" :key="ev.id ?? i">
@@ -171,10 +137,10 @@
         <!-- @include ereignisse-edit -->
         <div class="gz-content" x-show="eventEditId == null || eventEditId !== ev.id">
           <div class="gz-datum-row">
-            <span class="gz-datum"
-                  :class="{ 'gz-datum--unsicher': ev.datum_unsicher && eventHasYear(ev), 'internal-link text-link': eventHasYear(ev) }"
-                  :data-tip="!eventHasYear(ev) ? null : (ev.datum_unsicher ? $app.t('events.estimatedHint') + ', ' : '') + $app.t('events.showOnTimeline')"
-                  @click="eventHasYear(ev) && selectTimelineEvent(i)"
+            <span class="gz-datum internal-link text-link"
+                  :class="{ 'gz-datum--unsicher': ev.datum_unsicher && eventHasYear(ev) }"
+                  :data-tip="(ev.datum_unsicher && eventHasYear(ev) ? $app.t('events.estimatedHint') + ', ' : '') + $app.t('events.showOnTimeline')"
+                  @click="selectTimelineEvent(i)"
                   x-text="formatEventDate(ev)"></span>
             <span class="gz-wortlaut" x-show="eventWordingShown(ev)" :data-tip="$app.t('events.edit.field.datum_label')" x-text="eventWordingShown(ev)"></span>
             <span class="gz-subtyp-badge"
@@ -212,17 +178,11 @@
           <template x-if="ev.id == null">
             <div class="gz-ereignis" x-text="ev.ereignis"></div>
           </template>
-          <!-- Meta-Zeile: Kapitel + Seiten („wo") in einer fliessenden Zeile.
-               kapitel[i] gehört zu chapter_ids[i], seiten[i] zu page_ids[i]
-               (gleiche Push-Reihenfolge in der /zeitstrahl-Route); im
-               Figuren-Fallback fehlen die IDs, dann löst der Name auf. -->
-          <div x-show="ev.kapitel.length || ev.seiten.length" class="entity-refs gz-meta">
-            <template x-for="(kap, ki) in ev.kapitel" :key="'k' + ki">
-              <button type="button" class="entity-ref" x-entity-ref="{ type: 'kapitel', id: (ev.chapter_ids || [])[ki], name: kap }"></button>
-            </template>
-            <template x-for="(s, si) in ev.seiten" :key="'s' + si">
-              <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: (ev.page_ids || [])[si], name: s, kapitel: ev.kapitel[0] }"></button>
-            </template>
+          <!-- Stelle(n) des Ereignisses: alle, die Zeile hat kein Detail zum Aufklappen. -->
+          <div class="entity-refs gz-meta" x-show="ev.kapitel.length || ev.seiten.length"
+               x-data="entryPlaces(() => ({ pages: ev.seiten.map((n, i) => ev.page_ids?.[i] ?? { name: n, kapitel: ev.kapitel[0] }),
+             chapters: ev.kapitel.map((n, i) => ({ chapter_id: ev.chapter_ids?.[i], name: n })), all: true }))">
+            <!-- @include entry-places -->
           </div>
           <div x-show="ev.bedeutung" class="gz-bedeutung" x-text="ev.bedeutung"></div>
           <div class="entity-refs gz-figuren-row">

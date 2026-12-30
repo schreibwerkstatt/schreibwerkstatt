@@ -142,6 +142,37 @@
 @media (hover: hover) {
   .comment-rail__thread--selected .hover-reveal { opacity: 1; }
 }
+.comment-rail__body--clamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 6;
+  line-clamp: 6;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.comment-rail__more { align-self: flex-start; font-size: var(--font-size-mini, inherit); }
+.comment-rail__step { display: flex; align-items: center; gap: var(--space-xs); }
+.comment-rail__step > :first-child { margin-inline-end: auto; }
+
+/* Schmale Ansicht der zwei Owner-Leisten: Text und Leiste stehen untereinander.
+   Der gewählte Thread mit Textstelle liegt darum als Karte am unteren Bildrand —
+   die Stelle bleibt darüber sichtbar, egal ob die Auswahl vom Text oder aus der
+   Liste kam. Notebook-Leseansicht unter 1100px, Bucheditor im Flach-Modus. */
+.comment-rail__sheet-close { display: none; }
+@media (max-width: 1099.98px) {
+  .comments-split .comment-rail__layer > .comment-rail__thread--selected:not(.comment-rail__thread--gone) {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: var(--z-dock, 500);
+    max-width: 640px;
+    max-height: 45dvh;
+    margin-inline: auto;
+    overflow-y: auto;
+    opacity: 1;
+    box-shadow: var(--shadow-lg, none);
+  }
+  .comments-split .comment-rail__layer > .comment-rail__thread--selected:not(.comment-rail__thread--gone) .comment-rail__sheet-close { display: inline-flex; }
+}
+
 .comment-rail__resolved {
   font-size: 11px;
   padding: var(--space-1) var(--space-6);

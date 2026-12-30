@@ -108,6 +108,7 @@ export function registerPlotCard() {
 
     // Beat-Edit / -Add
     editingBeatId: null,
+    _beatDraftBase: null,   // Stand des Beats beim Öffnen des Bearbeitens
     beatDraft: { titel: '', beschreibung: '', status: 'geplant', chapter_id: '', intensitaet: null, zeit: '', figure_ids: [], draft_figure_ids: [], motif_ids: [], location_ids: [] },
     // Klapp-Zustand der Beat-Edit-Sektionen; bleibt beim Beat-Wechsel stehen.
     beatEditDetailsOpen: false,
@@ -236,6 +237,8 @@ export function registerPlotCard() {
     _zeitVorschlagSeq: 0,
 
     _lifecycle: null,
+    _draftFigMapRef: null, _draftFigMap: null, _threadMapRef: null, _threadMap: null,
+    _occTriggerRect: null, _strangFrage: null, _beatMoveInFlight: false,
 
     // Plot-Chat: Panel neben dem Board (chat/plot-chat.js). Vorschläge des Chats
     // laufen beim Übernehmen über dieselben Mutations- und Undo-Pfade wie oben.
@@ -297,7 +300,7 @@ export function registerPlotCard() {
         // hier (sonst zwei Quellen für dieselben drei Poll-Timer).
         // Sortable vor dem ersten Board-Render laden — _reattachSortables (via
         // loadBoard / $watch) bindet die Beat-Zellen, sobald window.Sortable da ist.
-        onShow: async () => { await loadSortable(); await this.loadBoard(); },
+        onShow: async () => { await loadSortable(); return this.loadBoard(); },
         filterScopes: PLOT_FILTER_SCOPES,
         filterUsage: [{ scope: 'plotFilters', defaults: {
           plotHideImBuch: false, plotHideVerworfen: false, plotShowArchived: false, plotDensity: 'normal', konfliktTypFilter: '',
@@ -310,10 +313,10 @@ export function registerPlotCard() {
           this.plotChatOpen = false;
           const bookId = Alpine.store('nav').selectedBookId;
           if (window.__app.showPlotCard && bookId) {
-            this.loadBoard();
             // book:changed hat den Katalog-Store geleert; der Figuren-Picker
             // braucht ihn neu (analog loadDeps beim Toggle-Open).
             if (!Alpine.store('catalog').figuren?.length) window.__app.loadFiguren(bookId);
+            return this.loadBoard();
           }
         },
         onViewReset: () => {

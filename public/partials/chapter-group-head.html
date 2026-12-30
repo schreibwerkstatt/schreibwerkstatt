@@ -1,0 +1,15 @@
+<!-- @expects kopf -->
+<!-- Zwischenkopf einer nach Kapitel gruppierten Liste (string-seitiger @include).
+     Einziges Markup des Musters; Daten aus public/js/chapter-groups.js#groupByChapter.
+     Einbinden über dem ersten Eintrag der Gruppe:
+       <template x-for="kopf in kapitelKoepfeVor(s.id)" :key="kopf.key"> … </template>
+     Gegated: tests/unit/chapter-groups-single-place.test.mjs. -->
+<div class="entity-group-head">
+  <template x-if="kopf.kind === 'kapitel'">
+    <button type="button" class="entity-ref" x-entity-ref="{ type: 'kapitel', id: kopf.chapterId, name: kopf.name, label: kopf.label }"></button>
+  </template>
+  <template x-if="kopf.kind !== 'kapitel'">
+    <span x-text="$app.t('chapterGroups.' + kopf.kind)"></span>
+  </template>
+  <span class="count-badge" x-text="kopf.total"></span>
+</div>

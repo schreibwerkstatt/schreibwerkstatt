@@ -5,7 +5,7 @@
 // Kontext aus, damit sie sich nicht selbst referenziert.
 
 import { fetchJson, sendJson } from '../utils.js';
-import { isSelectedBook } from '../cards/book-guard.js';
+import { bookStill, isSelectedBook } from '../cards/book-guard.js';
 
 // Normalisierung fuer den Namensvergleich: getrimmt, kleingeschrieben. Bewusst
 // stumpf — er entscheidet nur die VORAUSWAHL im Verknuepfen-Dialog und den
@@ -127,6 +127,7 @@ export const importMethods = {
     if (!id) return;
     const fid = figureId === null ? null : parseInt(figureId ?? this.selectedLinkFigureId);
     if (figureId !== null && !fid) return;
+    const still = bookStill();
     this.busy = true;
     try {
       let body;
@@ -134,6 +135,7 @@ export const importMethods = {
         body = await sendJson(`/draft-figures/by-id/${id}/link-figure`, 'POST', { figureId: fid });
       } catch (e) {
         if (e.status !== 409 || !e.body?.existingDraftId) throw e;
+        if (!still()) return;
         // Die Katalog-Figur haengt schon an einem anderen Draft — dorthin
         // springen statt eine mehrdeutige Quelle zu erlauben.
         this.errorMessage = app.t('werkstatt.error.alreadyLinked');
@@ -141,6 +143,7 @@ export const importMethods = {
         this.selectDraft(e.body.existingDraftId);
         return;
       }
+      if (!still()) return;
       // Draft-Liste lokal nachziehen (der Server liefert die frische Zeile mit
       // aufgeloestem source_figure_name) und die Cross-Feature-Badges neu holen:
       // die Plot-/Motiv-Beteiligung haengt an der Quell-Figur.
@@ -153,8 +156,8 @@ export const importMethods = {
       this.loadPlotUsage?.();
       this.loadMotifUsage?.();
     } catch {
-      this.errorMessage = app.t('werkstatt.error.link');
-    } finally { this.busy = false; }
+      if (still()) this.errorMessage = app.t('werkstatt.error.link');
+    } finally { if (still()) this.busy = false; }
   },
 
   cancelImport() {
@@ -177,14 +180,17 @@ export const importMethods = {
         body = await sendJson(`/draft-figures/${bookId}/import`, 'POST', { figureId });
       } catch (e) {
         if (e.status !== 409 || e.code !== 'ALREADY_IMPORTED' || !e.body?.existingDraftId) throw e;
+        if (!isSelectedBook(bookId)) return;
         this.importing = false;
         this.importables = [];
         this.selectedImportFigureId = '';
         await this.loadDrafts();
+        if (!isSelectedBook(bookId)) return;
         this.selectDraft(e.body.existingDraftId);
         this.errorMessage = '';
         return;
       }
+      if (!isSelectedBook(bookId)) return;
       this.drafts = [body, ...this.drafts];
       this.importing = false;
       this.importables = [];
@@ -193,9 +199,9 @@ export const importMethods = {
       this.loadLinkHints();
       this.errorMessage = '';
     } catch (e) {
-      this.errorMessage = app.t('werkstatt.error.import');
+      if (isSelectedBook(bookId)) this.errorMessage = app.t('werkstatt.error.import');
     } finally {
-      this.busy = false;
+      if (isSelectedBook(bookId)) this.busy = false;
     }
   },
 

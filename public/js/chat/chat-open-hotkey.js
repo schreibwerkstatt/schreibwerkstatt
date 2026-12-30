@@ -9,6 +9,7 @@
 //
 // `event.code` statt `event.key`: Shift+1 ergibt je nach Layout «!» oder «+».
 
+import { openOrClaim } from '../app/nav-intent.js';
 import { featureByKey, featureCtx, unavailabilityReasonKey } from '../cards/feature-registry.js';
 import { focusWhenVisible } from '../utils/focus-when-visible.js';
 
@@ -62,7 +63,7 @@ export const bookChatHotkeyMethods = {
   },
 
   async openBookChatFromKeyboard() {
-    if (!this.showBookChatCard) await this.toggleBookChatCard();
+    await openOrClaim(this, 'showBookChatCard', () => this.toggleBookChatCard());
     // Offene Eingaben der vorigen Karte: der User kann das Verlassen ablehnen.
     if (this.showBookChatCard) focusWhenVisible(BOOK_CHAT_INPUT);
   },

@@ -32,13 +32,23 @@ export function addChatAdapters(m, cfg) {
     const q = m[`open${L}Question`].call(this);
     if (!q) return;
     const draft = this[p.input];
+    const sessionId = this[p.sessionId];
     this[p.messages].splice(this[p.messages].length - 1, 1);
     this[p.input] = q.content;
     try {
-      await this[`send${L}Message`]({ retryOf: q.id });
+      await this[`send${L}Message`]({ retryOf: q.id, clientMsgId: q._clientMsgId });
     } finally {
-      if (this[p.input] === q.content) this[p.messages].push(q);
-      this[p.input] = draft;
+      // Ein Nachladen während des Sendens kann die Frage schon wieder gebracht
+      // haben, und ein gescheitertes Senden hinterlässt seinen Platzhalter.
+      if (this[p.input] === q.content && this[p.sessionId] === sessionId) {
+        // Dessen Kennung bleibt an der Frage: der Server erkennt daran ein
+        // Senden, das doch angekommen war.
+        const stub = this[p.messages].find(x => x.sendError && x.content === q.content);
+        if (stub) q._clientMsgId = stub.clientMsgId;
+        const rest = this[p.messages].filter(x => x.id !== q.id && !(x.sendError && x.content === q.content));
+        this[p.messages] = [...rest, q];
+      }
+      if (this[p.sessionId] === sessionId) this[p.input] = draft;
     }
   };
   // Adapter für das Fragment chat-empty.html: `x-data="{ chatEmpty: <l>EmptyState() }"`

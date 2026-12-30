@@ -41,13 +41,17 @@ export function isNamePart(token) {
   return isWholeName(token) && !isNameParticle(token);
 }
 
+// Zusatz am Ende («Thomas (Vater von Tobias)»): unterscheidet Namensvettern, nennt sie nicht.
+const _QUALIFIER = /\s*\([^)]*\)\s*$/;
+
 /** Teile eines mehrteiligen Namens, die allein als Nennung gelten (Reihenfolge
  *  wie im Namen). Einteiliger Name → []: er ist schon als Ganzes ein Muster.
- *  «Dr. Hans von Arx» → ['Hans', 'Arx']; «Frau Meier» → ['Meier']. */
+ *  «Dr. Hans von Arx» → ['Hans', 'Arx']; «Frau Meier» → ['Meier'];
+ *  «Thomas (Vater von Tobias)» → ['Thomas']. */
 export function figureNameParts(raw) {
-  const tokens = String(raw || '').trim().split(/\s+/).filter(Boolean);
-  if (tokens.length < 2) return [];
-  return tokens.filter(isNamePart);
+  const name = String(raw || '').trim();
+  if (name.split(/\s+/).length < 2) return [];
+  return name.replace(_QUALIFIER, '').split(/\s+/).filter(isNamePart);
 }
 
 /** Mehrteiliger Vorname als zusammenhängende Wortfolge: alle Teile vor dem

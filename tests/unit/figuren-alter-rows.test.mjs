@@ -268,3 +268,12 @@ test('Verstorben: nach dem Todesjahr kein weiteres Altern, auch nicht im gerechn
   const ohneDatum = computeAlterRows([figur({ tod: { y: null, m: null, d: null } })], null, { geburten, stichtag: stichtagAus(1970, '6') })[0];
   assert.equal(ctx.figurenAlterStichtagWert(ohneDatum), 'figuren.alter.stichtag.fallsAmLeben:{"alter":"43"}');
 });
+
+test('unbestätigtes Steckbrief-Jahr: Zeile trägt «prüfen» und fällt unter «Nur Widersprüche»', () => {
+  const f = { geburtstag: '1964', geburtsjahr: 1964, geburtsjahr_quelle: 'kuratiert', alter_im_roman: 38 };
+  const [ja] = computeAlterRows([figur({ ...f, geburtstag_unbestaetigt: true })], null);
+  assert.equal(ja.geburt_unbestaetigt, true);
+  assert.equal(ja.konflikt, true);
+  const [nein] = computeAlterRows([figur(f)], null);
+  assert.equal(nein.konflikt, false);
+});

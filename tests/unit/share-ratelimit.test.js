@@ -48,3 +48,12 @@ test('checkView: eigener Bucket, Deckel VIEW_MAX_PER_WINDOW', () => {
   assert.equal(rl.check('tok', 'ip').allowed, true, 'Kommentar-Bucket unberührt');
   rl._resetAll();
 });
+
+test('checkComment: ist die IP gesperrt, legt ein erfundenes Leser-Token keinen Schlüssel mehr an', () => {
+  rl._resetAll();
+  let blocked = 0;
+  for (let i = 0; i < 1000; i++) if (!rl.checkComment('tok', 'ip', { readerToken: `r${i}` }).allowed) blocked++;
+  assert.ok(blocked > 0);
+  assert.ok(rl._commentKeys() <= 1000 - blocked + 1, `Schlüssel: ${rl._commentKeys()}`);
+  rl._resetAll();
+});

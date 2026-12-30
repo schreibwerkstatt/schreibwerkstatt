@@ -5,6 +5,7 @@
 import { escHtml, fetchJson } from '../../utils.js';
 import { lsSet } from '../../safe-storage.js';
 import { isCancelledJob } from '../../cards/job-helpers.js';
+import { isSelectedBook } from '../../cards/book-guard.js';
 
 export const lektoratBatchMethods = {
   // Serien-Lektorat: ganzes Buch oder — mit `chapterId` — ein Kapitel samt
@@ -27,7 +28,8 @@ export const lektoratBatchMethods = {
       ? this.t('lektorat.batchConfirmChapter', { n, name: chapter.name })
       : this.t('lektorat.batchConfirm', { n });
     if (skipped > 0) message += '\n\n' + this.t('lektorat.batchSkipFinal', { n: skipped });
-    if (!await this.appConfirm({ message })) return;
+    const bookId = this.$store.nav.selectedBookId;
+    if (!await this.appConfirm({ message }) || !isSelectedBook(bookId)) return;
     this.batchLoading = true;
     this.batchProgress = 0;
     this.batchStatus = this._runningJobStatus(this.t('common.starting'), 0, 0);
@@ -36,15 +38,17 @@ export const lektoratBatchMethods = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          book_id: parseInt(this.$store.nav.selectedBookId),
+          book_id: parseInt(bookId),
           book_name: this.selectedBookName || null,
           ...(chapter ? { chapter_id: parseInt(chapter.id, 10) } : {}),
           skip_final: true,
         }),
       });
-      lsSet('lektorat_batchcheck_job_' + this.$store.nav.selectedBookId, jobId);
+      lsSet('lektorat_batchcheck_job_' + bookId, jobId);
+      if (!isSelectedBook(bookId)) return; // läuft weiter, beim nächsten Öffnen des Buchs wieder angehängt
       this.startBatchPoll(jobId);
     } catch (e) {
+      if (!isSelectedBook(bookId)) return;
       console.error('[batchCheck]', e);
       this.batchStatus = `<span class="error-msg">${this.t('common.errorColon')}${escHtml(e.message)}</span>`;
       this.batchLoading = false;

@@ -4,7 +4,8 @@ import { highlightOccurrenceOnPage } from '../book/passage-highlight.js';
 import { openCardWith, CARD_REQUEST } from '../cards/card-request.js';
 import { firstPageInChapter } from '../book/tree/first-page.js';
 import { scrollToWhenReady } from '../utils/scroll-when-ready.js';
-import { markJumpFilter } from '../filter-persist.js';
+import { dropJumpFilterMark, markJumpFilter } from '../filter-persist.js';
+import { claimNav, lockHash, openOrClaim, unlockHash, watchNav } from './nav-intent.js';
 
 // Figuren/Orte/Szenen-IDs sind INTEGER-PKs; aus Volltext-Treffern (FTS5
 // liefert entity_id als String) und aus Deep-Link-Hashes kommen sie als
@@ -15,6 +16,14 @@ function _coerceId(id) {
   return (typeof id === 'string' && /^\d+$/.test(id)) ? Number(id) : id;
 }
 
+
+// Zielkarte ging nicht auf: der eigene Sprungfilter fällt wieder weg, aber nur
+// wenn kein jüngerer Sprung seine Filter inzwischen ersetzt hat.
+function jumpFailed(app, flag, opened, mark) {
+  if (opened !== false) return false;
+  if (!app[flag]) dropJumpFilterMark(mark);
+  return true;
+}
 
 // Interne Navigation zwischen Buch-Views. `_beginNavigation/_endNavigation`
 // klammern zusammengesetzte Karten-Öffnungen (z.B. openFigurById →
@@ -27,34 +36,52 @@ export const appNavigationMethods = {
   // jedem Weg mitwechseln. `awaitRole`: der Sprung öffnet danach eine Karte
   // mit Rollen-Schranke, die Rolle muss dann feststehen.
   async _enterSelectedBook(bookId, { awaitRole = false } = {}) {
+    this._enteredBookId = String(bookId);
+    claimNav(this);
+    // Der offene Abschnitt gehört zum alten Buch (Ungespeichertes bleibt Entwurf).
+    if (this.showEditorCard) this.resetPage();
     this._touchBookOpened(bookId, { force: true });
     this._resetBookScopedState();
     const role = this._loadBookRole(bookId);
     this._loadBookFlagsForCurrentBook(bookId);
     await this.loadPages({ source: 'bookSwitch' });
-    await this._reloadVisibleBookCards();
+    // Währenddessen weitergewechselt: die Kette des neuen Buchs läuft schon.
+    if (String(this.$store.nav.selectedBookId) !== String(bookId)) return;
     this._startCollabPoll(bookId);
     if (awaitRole) await role;
   },
 
+  // Watcher auf das gewählte Buch: lädt es und landet auf der Übersicht. Wer die
+  // Kette selbst angestossen hat (Hash-Sprung, `_switchToBook`), öffnet danach
+  // seine Zielansicht, hier passiert dann nichts. Gefragt wird nach dem Buch, nicht
+  // nach der URL-Sperre: eine Buchwahl während eines Sprungs bliebe sonst ungeladen.
+  async _onSelectedBookChanged(bookId) {
+    if (!bookId) { this._enteredBookId = null; return; }
+    if (String(bookId) === String(this._enteredBookId)) return;
+    const entered = this._enterSelectedBook(bookId);
+    const still = watchNav(this);
+    await entered;
+    if (still()) this._maybeOpenBookOverview();
+  },
+
   // Sprung in ein anderes Buch, bevor eine Zielkarte aufgeht (Job-Queue, Meine
-  // Statistik). Der Watcher bleibt still, sonst legte seine Übersichts-Landung
-  // sich über die Zielkarte. false = Buch nicht (mehr) in der Liste
-  // oder der User bleibt bei seinen offenen Eingaben.
+  // Statistik). false = Buch nicht (mehr) in der Liste, der User bleibt bei seinen
+  // offenen Eingaben oder hat inzwischen etwas anderes gewählt.
   async _switchToBook(bookId) {
     const id = String(bookId);
     if (id === String(this.$store.nav.selectedBookId)) return true;
     if (!this.$store.nav.books.some(b => String(b.id) === id)) return false;
     if (unsavedBlocks({ reset: true }) && !(await settleUnsaved({ reset: true }))) return false;
-    const prev = this._applyingHash;
-    this._applyingHash = true;
+    lockHash(this);
     try {
       this.$store.nav.selectedBookId = id;
-      await this._enterSelectedBook(id, { awaitRole: true });
+      const entered = this._enterSelectedBook(id, { awaitRole: true });
+      const still = watchNav(this);
+      await entered;
+      return still();
     } finally {
-      this._applyingHash = prev;
+      unlockHash(this);
     }
-    return true;
   },
 
   async openFigurById(figId) {
@@ -84,9 +111,10 @@ export const appNavigationMethods = {
       filters.ohneRand = '';
       filters.kapitelId = kapitelId;
       filters.seiteId = '';
-      markJumpFilter('figurenFilters', this.$store.catalogUi);
-      await openCardWith(CARD_REQUEST.FIGUREN_TAB, 'liste',
-        () => (this.showFiguresCard ? null : this.toggleFiguresCard({ skipCardScroll: true })));
+      const mark = markJumpFilter('figurenFilters', this.$store.catalogUi);
+      const opened = await openCardWith(CARD_REQUEST.FIGUREN_TAB, 'liste',
+        () => openOrClaim(this, 'showFiguresCard', () => this.toggleFiguresCard({ skipCardScroll: true })));
+      if (jumpFailed(this, 'showFiguresCard', opened, mark)) return;
       this.$store.catalogUi.selectedFigurId = fid;
       await this.$nextTick();
       // Nur eine sichtbare Zeile: bis der Reiterwechsel gerendert ist, steht die
@@ -103,7 +131,7 @@ export const appNavigationMethods = {
   // Figuren-Karte auf dem Reiter «Präsenz» (Verweis aus dem Erzählprofil).
   openFigurenPraesenz() {
     return openCardWith(CARD_REQUEST.FIGUREN_TAB, 'praesenz',
-      () => (this.showFiguresCard ? null : this.toggleFiguresCard()));
+      () => openOrClaim(this, 'showFiguresCard', () => this.toggleFiguresCard()));
   },
 
   async openOrtById(ortId) {
@@ -123,9 +151,10 @@ export const appNavigationMethods = {
       const f = this.$store.catalogUi.orteFilters;
       for (const k of Object.keys(f)) f[k] = '';
       f.kapitelId = kapitelId;
-      markJumpFilter('orteFilters', this.$store.catalogUi);
-      await openCardWith(CARD_REQUEST.ORTE_TAB, 'list',
-        () => (this.showOrteCard ? null : this.toggleOrteCard({ skipCardScroll: true })));
+      const mark = markJumpFilter('orteFilters', this.$store.catalogUi);
+      const opened = await openCardWith(CARD_REQUEST.ORTE_TAB, 'list',
+        () => openOrClaim(this, 'showOrteCard', () => this.toggleOrteCard({ skipCardScroll: true })));
+      if (jumpFailed(this, 'showOrteCard', opened, mark)) return;
       this.$store.catalogUi.selectedOrtId = oid;
       await this.$nextTick();
       scrollToWhenReady(`[data-ortid="${oid}"]`);
@@ -137,9 +166,7 @@ export const appNavigationMethods = {
   async openWerkstattDraftById(draftId) {
     this._beginNavigation();
     try {
-      if (!this.showFigurWerkstattCard) {
-        await this.toggleFigurWerkstattCard();
-      }
+      await openOrClaim(this, 'showFigurWerkstattCard', () => this.toggleFigurWerkstattCard());
       // Sub übernimmt Draft-Wechsel via figur-werkstatt:select. Drafts evtl.
       // noch nicht geladen → Sub parkt _pendingDraftId und löst nach loadDrafts.
       window.dispatchEvent(new CustomEvent(EVT.FIGUR_WERKSTATT_SELECT, {
@@ -161,9 +188,10 @@ export const appNavigationMethods = {
       // Spiegel zuerst aufs Ziel: die Adresse entsteht vor der Auswahl in der
       // Karte und zeigte sonst auf das zuletzt gewählte Motiv (eigener Schritt).
       this.$store.nav.motivId = mid;
-      if (!this.showMotivCard) {
-        await this.toggleMotivCard();
-      }
+      // Ein Motiv zeigen nur Konstellation und Gliederung.
+      const tab = this.$store.nav.cardTab?.[CARD_REQUEST.MOTIV_TAB];
+      await openCardWith(CARD_REQUEST.MOTIV_TAB, tab === 'outline' ? tab : 'graph',
+        () => openOrClaim(this, 'showMotivCard', () => this.toggleMotivCard()));
       window.dispatchEvent(new CustomEvent(EVT.MOTIV_SELECT, {
         detail: { motifId: mid },
       }));
@@ -178,9 +206,8 @@ export const appNavigationMethods = {
   async openPlotForDraftFigure(draftId) {
     this._beginNavigation();
     try {
-      if (!this.showPlotCard) {
-        await this.togglePlotCard();
-      }
+      await openCardWith(CARD_REQUEST.PLOT_TAB, 'board',
+        () => openOrClaim(this, 'showPlotCard', () => this.togglePlotCard()));
       window.dispatchEvent(new CustomEvent(EVT.PLOT_FILTER_DRAFT_FIGURE, {
         detail: { draftId },
       }));
@@ -199,9 +226,10 @@ export const appNavigationMethods = {
       this.$store.catalogUi.szenenFilters.kapitelId = '';
       this.$store.catalogUi.szenenFilters.seiteId = '';
       this.$store.catalogUi.szenenFilters.ortId = '';
-      markJumpFilter('szenenFilters', this.$store.catalogUi);
-      await openCardWith(CARD_REQUEST.SZENEN_TAB, 'list',
-        () => (this.showSzenenCard ? null : this.toggleSzenenCard({ skipCardScroll: true })));
+      const mark = markJumpFilter('szenenFilters', this.$store.catalogUi);
+      const opened = await openCardWith(CARD_REQUEST.SZENEN_TAB, 'list',
+        () => openOrClaim(this, 'showSzenenCard', () => this.toggleSzenenCard({ skipCardScroll: true })));
+      if (jumpFailed(this, 'showSzenenCard', opened, mark)) return;
       this.$store.catalogUi.selectedSzeneId = sid;
       await this.$nextTick();
       scrollToWhenReady(`[data-szeneid="${sid}"]`);
@@ -221,7 +249,7 @@ export const appNavigationMethods = {
     const f = this.$store.catalogUi.ereignisseFilters;
     f.figurId = ''; f.kapitelId = ''; f.seiteId = ''; f.typ = ''; f.subtyp = ''; f.suche = ''; f.jahrVon = ''; f.jahrBis = '';
     Object.assign(f, patch);
-    markJumpFilter('ereignisseFilters', this.$store.catalogUi);
+    return markJumpFilter('ereignisseFilters', this.$store.catalogUi);
   },
 
   // Einzelnes Ereignis oeffnen (Palette-Treffer, Deep-Link `#…/ereignis/<id>`).
@@ -229,10 +257,9 @@ export const appNavigationMethods = {
     this._beginNavigation();
     try {
       const eid = _coerceId(ereignisId);
-      this._setEreignisseFilter();
-      if (!this.showEreignisseCard) {
-        await this.toggleEreignisseCard({ skipCardScroll: true });
-      }
+      const mark = this._setEreignisseFilter();
+      const opened = await openOrClaim(this, 'showEreignisseCard', () => this.toggleEreignisseCard({ skipCardScroll: true }));
+      if (jumpFailed(this, 'showEreignisseCard', opened, mark)) return;
       this.$store.catalogUi.selectedEreignisId = eid;
       await this.$nextTick();
       scrollToWhenReady(`[data-event-id="${eid}"]`);
@@ -241,24 +268,12 @@ export const appNavigationMethods = {
     }
   },
 
-  async openEreignisseMitKapitel(chapterId) {
-    this._beginNavigation();
-    try {
-      if (!this.showEreignisseCard) {
-        await this.toggleEreignisseCard();
-      }
-      this._setEreignisseFilter({ kapitelId: chapterId ?? '' });
-    } finally {
-      this._endNavigation();
-    }
-  },
-
   async openEreignisseMitFigur(figurId) {
     this._beginNavigation();
     try {
-      if (!this.showEreignisseCard) {
-        await this.toggleEreignisseCard();
-      }
+      const opened = await openOrClaim(this, 'showEreignisseCard', () => this.toggleEreignisseCard());
+      if (jumpFailed(this, 'showEreignisseCard', opened, null)) return;
+      this.$store.catalogUi.selectedEreignisId = null; // die Adresse meint jetzt die Liste
       this._setEreignisseFilter({ figurId });
     } finally {
       this._endNavigation();
@@ -343,17 +358,14 @@ export const appNavigationMethods = {
   // Zusammengesetzte Navigationen (z.B. openFigurById → toggleFiguresCard
   // → loadFiguren) erzeugen sonst mehrere History-Einträge. Mit diesem
   // Wrapper werden Zwischen-States unterdrückt, am Ende genau einmal gepusht.
-  // Inside _applyHash: unterdrückt alles, URL wird nicht angefasst (Hash
-  // hat bereits den Zielzustand vorgegeben).
+  // Innerhalb von `_applyHash` (oder einer zweiten Klammer) hält deren Sperre
+  // weiter: erst die letzte schreibt die URL.
   _beginNavigation() {
-    this._navDepth += 1;
-    this._applyingHash = true;
+    lockHash(this);
   },
   _endNavigation() {
-    this._navDepth = Math.max(0, this._navDepth - 1);
-    if (this._navDepth > 0) return;
-    if (this._inHashApply) return;
-    this._applyingHash = false;
+    unlockHash(this);
+    if (this._applyingHash) return;
     this._writeHash(this._computeHash());
   },
 };

@@ -4,6 +4,7 @@ const {
   validateFigurePatch, patchFigure, validateRestoreFields, restoreFigureAnalysis, deleteStaleFigures, deleteFigureRelation, retargetFigureRelation,
   validateCatalogFiguren, checkCatalogIdentity,
 } = require('../db/figures');
+const { loadAnalysisStand } = require('../db/analysis-stand');
 const { mergeFigures } = require('../db/entity-merge');
 const { loadOrderedBookContents, idMapsFromContents } = require('./jobs/shared/loader');
 const { refreshFigureMentions } = require('../lib/figure-mentions');
@@ -47,6 +48,12 @@ router.get('/chapter/:book_id/:chapter_id', (req, res) => {
   const fallback = figuren.length === 0;
   if (fallback) figuren = getChapterFigures(req.bookId, chapterId, email, { withYears: true });
   res.json({ figuren, fallback });
+});
+
+// «Stand» der Karten aus der Komplettanalyse, je Bereich (docs/komplett.md «Stand je
+// Bereich»). Unter /figures statt /jobs, damit er mit den Katalogdaten offline lesbar ist.
+router.get('/analysis-stand/:book_id', (req, res) => {
+  res.json({ stand: loadAnalysisStand(req.bookId, sessionEmail(req)) });
 });
 
 // Gespeicherte Figuren eines Buchs laden. Die Aufloesung selbst (sechs

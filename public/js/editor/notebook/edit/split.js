@@ -15,6 +15,7 @@ import { restoreEditorRange } from '../toolbar/caret-panel.js';
 import { caretRangeIn } from '../../utils.js';
 import { loadBookWritingAids } from '../../../writing-aids.js';
 import { claimSaveOwner, ownsSave } from '../save-owner.js';
+import { EVT } from '../../../events.js';
 
 const BID_ATTR_RE = /\sdata-bid="[^"]*"/gi;
 const withoutBlockIds = (html) => (html || '').replace(BID_ATTR_RE, '');
@@ -119,6 +120,8 @@ export const splitMethods = {
       await app.loadPages?.({ fresh: true });
       // Der neue Abschnitt erbt die ausgeblendeten Stilprüfungen (Server).
       loadBookWritingAids(app.$store?.nav?.selectedBookId);
+      // Leser-Kommentare der zweiten Hälfte gehören jetzt zum neuen Abschnitt.
+      window.dispatchEvent(new CustomEvent(EVT.SHARE_COMMENTS_CHANGED));
       app.setStatus(t('editor.split.done', { name: res.tail.name || name }), false, 5000);
     } catch (e) {
       console.error('[splitSectionHere]', e);

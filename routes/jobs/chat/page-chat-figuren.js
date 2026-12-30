@@ -14,6 +14,7 @@
 //     gehört deshalb nicht in den Kapitel-Präfix.
 
 const { mentionsName } = require('../../../lib/figure-name-patterns');
+const { isDescribedFigure } = require('../../../public/js/shared/figure-described.js');
 const { figureNameParts } = require('../../../public/js/shared/figure-name-parts.js');
 
 function _weitere(raw) {
@@ -33,9 +34,11 @@ function _weitere(raw) {
 function chatNamePatterns(f) {
   const out = new Set();
   const add = (s) => { const t = (s || '').trim(); if (t.length >= 2) out.add(t); };
+  // Auch die Rolle einer Figur ohne Eigennamen («der Rektor»): eine Frage nach ihr soll sie finden.
   add(f.name); add(f.kurzname);
   for (const n of _weitere(f.weitere_namen)) add(n);
-  if (!f.kurzname) {
+  // Eine Umschreibung («Kellnerin im Rumpel») hat keinen Vornamen.
+  if (!f.kurzname && !isDescribedFigure(f)) {
     // Vorname = erster von mindestens zwei Namensteilen ohne Anrede/Titel
     // («Dr. Hans Arx» → «Hans»; «Frau Meier» hat keinen).
     const parts = figureNameParts(f.name);

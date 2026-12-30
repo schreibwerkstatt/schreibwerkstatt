@@ -89,9 +89,9 @@ async function loadBookBlocks(bookId) {
 // der App schon erledigt oder entschieden ist, kommt nicht als neu zurück.
 // Verglichen wird gegen ALLE Fäden des Buchs (auch fremde Links/Importe).
 //
-// Fäden: Kommentare und die Begründung (`body`) eines Vorschlags — der Export
-// gibt sie als Word-Kommentar an der Änderung mit, zurück kommt sie mit
-// demselben Text am selben Block. Neue Word-Antworten hängt derive.js an den
+// Fäden: Kommentare und die Begründung (`body`) eines Vorschlags samt Antworten
+// (auch ohne Begründung) — der Export gibt sie als Word-Kommentar an der Änderung
+// mit, zurück kommen sie mit demselben Text am selben Block. Neue Word-Antworten hängt derive.js an den
 // Faden, aber nur, wenn der Importeur ihn in seiner Leiste sieht (`visible`:
 // Buch-Owner alle, sonst eigene Links und Importe — wie
 // routes/share/api.js#_commentAccess); sonst meldet der Bericht sie.
@@ -108,8 +108,8 @@ function existingOf(userEmail, bookId) {
   return {
     suggestions: roots.filter(r => r.suggestion_text != null)
       .map(r => ({ bid: r.anchor_bid, quote: r.anchor_quote, text: r.suggestion_text, kind: r.suggestion_kind || 'replace' })),
-    comments: roots.filter(r => r.suggestion_text == null || String(r.body || '').trim())
-      .map(r => ({ id: r.id, bid: r.anchor_bid, body: r.body, replies: repliesOf.get(r.id) || [], visible: isOwner || !!r.link_mine })),
+    comments: roots.filter(r => r.suggestion_text == null || String(r.body || '').trim() || repliesOf.has(r.id))
+      .map(r => ({ id: r.id, bid: r.anchor_bid, quote: r.anchor_quote, body: r.body, replies: repliesOf.get(r.id) || [], visible: isOwner || !!r.link_mine })),
   };
 }
 
@@ -147,6 +147,13 @@ function summary({ doc, result, foreignBook }) {
   };
 }
 
+/** Bericht je Art, fürs Log. */
+function reportCounts(report) {
+  const n = {};
+  for (const r of report || []) n[r.kind] = (n[r.kind] || 0) + (r.count || 1);
+  return Object.entries(n).map(([k, v]) => `${k} ${v}`).join(', ') || '—';
+}
+
 async function runWordReviewJob(jobId, { userEmail, bookId, filename }) {
   const log = makeJobLogger(jobId);
   try {
@@ -162,8 +169,9 @@ async function runWordReviewJob(jobId, { userEmail, bookId, filename }) {
       suggestions: result.suggestions, comments: result.comments, replies: result.replies,
       unmatched: result.unmatched, report: result.report,
     });
-    const sum = summary(analysed);
-    log.info(`Word-Rücklauf «${filename}»: ${sum.suggestions} Vorschläge (${sum.replace} ersetzen, ${sum.insert} einfügen, ${sum.delete} löschen), ${sum.comments} Kommentare, ${sum.replies} Antworten an bestehende Fäden, ${sum.unmatched} nicht zuordenbar, ${sum.pages} Abschnitte, Autoren: ${sum.authors.join(', ') || '—'}`);
+    const sum = { ...summary(analysed), comments: created.comments, replies: created.replies, unmatched: created.unmatched, report: created.report };
+    if (created.orphaned) log.warn(`Word-Rücklauf «${filename}»: ${created.orphaned} Faden/Fäden seit dem Abgleich gelöscht, Antworten als eigene Kommentare angelegt`);
+    log.info(`Word-Rücklauf «${filename}»: ${sum.suggestions} Vorschläge (${sum.replace} ersetzen, ${sum.insert} einfügen, ${sum.delete} löschen), ${sum.comments} Kommentare, ${sum.replies} Antworten an bestehende Fäden, ${sum.unmatched} nicht zuordenbar, ${sum.pages} Abschnitte, Autoren: ${sum.authors.join(', ') || '—'}; Bericht: ${reportCounts(sum.report)}`);
     emitBookMeta(bookId, 'comments');
     completeJob(jobId, { importId: created.importId, ...sum });
   } catch (e) {

@@ -14,7 +14,7 @@ function _origin(scope) {
   return { sql: 'share_token = ?', val: scope };
 }
 
-// Leser-Kommentar: anonym (author_email bleibt NULL). Optional verankert
+// Leser-Kommentar: anonym (is_author 0). Optional verankert
 // (anchor_*) und/oder Antwort auf einen Root-Kommentar (parentId). Optionale
 // reader_email erlaubt die Reply-Benachrichtigung (Reader hat keinen Account).
 // `suggestion` (Review-Modus): Ersatztext fuer die verankerte Stelle → Status 'open'.
@@ -46,13 +46,14 @@ function resolveThreadRootId(commentId, scope) {
   return row.parent_id || row.id;
 }
 
-// Owner-Antwort auf einen Root-Kommentar: author_email gesetzt, kein Anker
+// Owner-Antwort auf einen Root-Kommentar: is_author 1 (bleibt stehen, wenn das
+// Konto und mit ihm author_email verschwindet), kein Anker
 // (erbt den Anker des Roots), kein reader_*-Pfad.
 function insertOwnerReply({ token = null, importId = null, parentId, authorEmail, body }) {
   const r = db.prepare(`
     INSERT INTO share_comments
-      (share_token, import_id, body, parent_id, author_email, created_at)
-    VALUES (?, ?, ?, ?, ?, ${NOW_ISO_SQL})
+      (share_token, import_id, body, parent_id, author_email, is_author, created_at)
+    VALUES (?, ?, ?, ?, ?, 1, ${NOW_ISO_SQL})
   `).run(importId != null ? null : token, importId, body, parentId, authorEmail);
   return getCommentById(r.lastInsertRowid);
 }
@@ -89,7 +90,7 @@ const setCommentResolved = (id, scope, resolved) => _setResolvedTx(id, scope, re
 
 function listCommentsByToken(token, { order = 'desc' } = {}) {
   const sql = `SELECT sc.id, sc.share_token, sc.parent_id, sc.reader_name, sc.reader_email, sc.reader_token,
-                      sc.author_email, u.display_name AS author_display_name,
+                      sc.author_email, sc.is_author, u.display_name AS author_display_name,
                       sc.body, sc.created_at, sc.edited_at, sc.resolved_at,
                       sc.anchor_bid, sc.anchor_quote, sc.anchor_start, sc.anchor_end,
                       sc.suggestion_text, sc.suggestion_state
@@ -102,19 +103,19 @@ function listCommentsByToken(token, { order = 'desc' } = {}) {
 
 // Identität (Anzeigename + optionale Mail) aller eigenen Reader-Kommentare dieses
 // Tokens nachziehen (Self-Identität via reader_token). Greift nur auf eigene
-// Reader-Beiträge (author_email IS NULL); Owner-Antworten bleiben unberührt.
+// Reader-Beiträge (is_author = 0); Owner-Antworten bleiben unberührt.
 // name/email = null → entsprechendes Feld leeren (anonymisieren / Mail entfernen).
 function updateReaderIdentity(token, readerToken, newName, newEmail) {
   const r = db.prepare(`
     UPDATE share_comments
     SET reader_name = ?, reader_email = ?
-    WHERE share_token = ? AND reader_token = ? AND author_email IS NULL
+    WHERE share_token = ? AND reader_token = ? AND is_author = 0
   `).run(newName, newEmail, token, readerToken);
   return r.changes;
 }
 
 // Leser bearbeitet einen eigenen Kommentar (Body). Self-Identität via
-// reader_token + author_email IS NULL (nie ein Owner-/Fremd-Beitrag). Setzt
+// reader_token + is_author = 0 (nie ein Owner-/Fremd-Beitrag). Setzt
 // edited_at als „bearbeitet"-Marker. `suggestion` (optional): neuer Ersatztext
 // eines eigenen, noch offenen Aenderungsvorschlags (Review-Modus).
 function editReaderComment(commentId, token, readerToken, body, suggestion = undefined) {
@@ -122,7 +123,7 @@ function editReaderComment(commentId, token, readerToken, body, suggestion = und
     const r = db.prepare(`
       UPDATE share_comments
       SET body = ?, suggestion_text = ?, edited_at = ${NOW_ISO_SQL}
-      WHERE id = ? AND share_token = ? AND reader_token = ? AND author_email IS NULL
+      WHERE id = ? AND share_token = ? AND reader_token = ? AND is_author = 0
         AND suggestion_state = 'open'
     `).run(body, suggestion, commentId, token, readerToken);
     return r.changes > 0;
@@ -130,7 +131,7 @@ function editReaderComment(commentId, token, readerToken, body, suggestion = und
   const r = db.prepare(`
     UPDATE share_comments
     SET body = ?, edited_at = ${NOW_ISO_SQL}
-    WHERE id = ? AND share_token = ? AND reader_token = ? AND author_email IS NULL
+    WHERE id = ? AND share_token = ? AND reader_token = ? AND is_author = 0
   `).run(body, commentId, token, readerToken);
   return r.changes > 0;
 }
@@ -144,13 +145,13 @@ function deleteComment(commentId, scope) {
   return r.changes > 0;
 }
 
-// Eigener Reader-Kommentar (Self-Identität via reader_token, author_email IS NULL)
+// Eigener Reader-Kommentar (Self-Identität via reader_token, is_author = 0)
 // unter genau diesem Link. Liefert {id, parent_id} oder undefined — Basis für die
 // Route, um „nicht gefunden / nicht meiner" von „hat Antworten" zu trennen.
 function getReaderComment(commentId, token, readerToken) {
   return db.prepare(`
     SELECT id, parent_id, suggestion_state FROM share_comments
-    WHERE id = ? AND share_token = ? AND reader_token = ? AND author_email IS NULL
+    WHERE id = ? AND share_token = ? AND reader_token = ? AND is_author = 0
   `).get(commentId, token, readerToken);
 }
 
@@ -159,7 +160,7 @@ function getReaderComment(commentId, token, readerToken) {
 function listThreadReaderEmails(rootId) {
   return db.prepare(`
     SELECT DISTINCT reader_email FROM share_comments
-    WHERE parent_id = ? AND author_email IS NULL AND reader_email IS NOT NULL AND reader_email <> ''
+    WHERE parent_id = ? AND is_author = 0 AND reader_email IS NOT NULL AND reader_email <> ''
   `).all(rootId).map(r => r.reader_email);
 }
 
@@ -168,7 +169,7 @@ function commentHasReplies(commentId) {
 }
 
 // Leser löscht einen eigenen Kommentar. Match über reader_token (kein Auth) +
-// author_email IS NULL, damit nie ein Owner-/Fremd-Beitrag getroffen wird. Die
+// is_author = 0, damit nie ein Owner-/Fremd-Beitrag getroffen wird. Die
 // „keine Antworten"-Vorbedingung steht im selben Statement (atomar) — Owner-
 // Antworten dürfen nicht still per CASCADE mitgelöscht werden, auch nicht, wenn
 // eine zwischen Prüfung und Löschen ankommt. `false` = nicht gefunden, nicht
@@ -176,7 +177,7 @@ function commentHasReplies(commentId) {
 function deleteReaderComment(commentId, token, readerToken) {
   const r = db.prepare(`
     DELETE FROM share_comments
-    WHERE id = ? AND share_token = ? AND reader_token = ? AND author_email IS NULL
+    WHERE id = ? AND share_token = ? AND reader_token = ? AND is_author = 0
       AND NOT EXISTS (SELECT 1 FROM share_comments r WHERE r.parent_id = share_comments.id)
   `).run(commentId, token, readerToken);
   return r.changes > 0;
@@ -190,7 +191,7 @@ function setReaderCommentResolved(commentId, token, readerToken, resolved) {
     UPDATE share_comments
     SET resolved_at = ${resolved ? NOW_ISO_SQL : 'NULL'}
     WHERE id = ? AND share_token = ? AND reader_token = ?
-      AND author_email IS NULL AND parent_id IS NULL
+      AND is_author = 0 AND parent_id IS NULL
   `).run(commentId, token, readerToken);
   return r.changes > 0;
 }
@@ -209,7 +210,7 @@ function listCommentsByOwnerBook(ownerEmail, bookId, { allLinks = false } = {}) 
   return db.prepare(`
     SELECT * FROM (
     SELECT sc.id, sc.share_token, sc.import_id, sc.parent_id, sc.reader_name, sc.reader_token,
-           sc.author_email, u.display_name AS author_display_name,
+           sc.author_email, sc.is_author, u.display_name AS author_display_name,
            sc.body, sc.created_at, sc.edited_at, sc.resolved_at,
            sc.anchor_bid, sc.anchor_quote, sc.anchor_start, sc.anchor_end,
            sc.suggestion_text, sc.suggestion_state, sc.suggestion_kind,
@@ -220,10 +221,10 @@ function listCommentsByOwnerBook(ownerEmail, bookId, { allLinks = false } = {}) 
     JOIN share_links sl ON sl.token = sc.share_token
     LEFT JOIN app_users u ON u.email = sc.author_email
     LEFT JOIN app_users lu ON lu.email = sl.owner_email
-    WHERE (@all OR sl.owner_email = @me) AND sl.book_id = @book
+    WHERE (@all OR sl.owner_email = @me) AND sl.book_id = @book AND sl.page_deletion_id IS NULL
     UNION ALL
     SELECT sc.id, sc.share_token, sc.import_id, sc.parent_id, sc.reader_name, sc.reader_token,
-           sc.author_email, u.display_name AS author_display_name,
+           sc.author_email, sc.is_author, u.display_name AS author_display_name,
            sc.body, sc.created_at, sc.edited_at, sc.resolved_at,
            sc.anchor_bid, sc.anchor_quote, sc.anchor_start, sc.anchor_end,
            sc.suggestion_text, sc.suggestion_state, sc.suggestion_kind,
@@ -250,9 +251,9 @@ function openReaderCommentsForBook(ownerEmail, bookId, { allLinks = false } = {}
     SELECT sc.id, sc.anchor_bid, sl.kind, sl.page_id
     FROM share_comments sc
     JOIN share_links sl ON sl.token = sc.share_token
-    WHERE sl.book_id = @book AND (@all OR sl.owner_email = @me)
+    WHERE sl.book_id = @book AND (@all OR sl.owner_email = @me) AND sl.page_deletion_id IS NULL
       AND sc.parent_id IS NULL
-      AND sc.author_email IS NULL
+      AND sc.is_author = 0
       AND sc.resolved_at IS NULL
     UNION ALL
     SELECT sc.id, sc.anchor_bid, 'import' AS kind, NULL AS page_id
@@ -260,7 +261,7 @@ function openReaderCommentsForBook(ownerEmail, bookId, { allLinks = false } = {}
     JOIN review_imports ri ON ri.id = sc.import_id
     WHERE ri.book_id = @book AND (@all OR ri.created_by = @me)
       AND sc.parent_id IS NULL
-      AND sc.author_email IS NULL
+      AND sc.is_author = 0
       AND sc.resolved_at IS NULL
   `).all({ book: bookId, all: allLinks ? 1 : 0, me: ownerEmail });
 }

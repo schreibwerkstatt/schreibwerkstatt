@@ -21,6 +21,9 @@ const WERTUNG_RANK = { stark: 0, mittel: 1, schwach: 2 };
 export function wertungOf(s) {
   return WERTUNGEN.includes(s?.wertung) ? s.wertung : 'mittel';
 }
+// Ansichts-Menü der Karte (Alpine.store('catalogUi').szenenView, pro Buch gemerkt).
+export const SZENEN_VIEW_DEFAULTS = Object.freeze({ groupByChapter: true });
+
 export function wertungRank(s) { return WERTUNG_RANK[wertungOf(s)]; }
 
 export function activeSzenen(szenen) {
@@ -76,23 +79,11 @@ export function szenenGridRows(list, order) {
   }));
 }
 
-// Zwischenköpfe der Liste: je Kapitel einer, an der ersten Szene des Kapitels
-// (Map Szenen-ID → Kopf). `list` ist die sortierte, gefilterte Liste; `total`
-// zählt, was unter dem Kopf steht. Ohne Kapitel ist `name` leer.
-export function szenenKapitelKoepfe(list, labelOf) {
-  const out = new Map();
-  const byKey = new Map();
-  for (const s of (list || [])) {
-    const key = kapitelKey(s) ?? '';
-    let kopf = byKey.get(key);
-    if (!kopf) {
-      kopf = { key, chapterId: s.chapter_id ?? null, name: labelOf(s.chapter_id, s.kapitel) || '', total: 0 };
-      byKey.set(key, kopf);
-      out.set(s.id, kopf);
-    }
-    kopf.total++;
-  }
-  return out;
+// «Schwächste zuerst»: nach Wertung, bei Gleichstand bleibt die Buchreihenfolge der
+// hereingereichten Liste. Stale-Szenen ans Ende — an ihnen gibt es nichts zu verbessern.
+export function sortSchwaechste(list) {
+  return [...(list || [])].sort((a, b) =>
+    (Number(!!a.stale) - Number(!!b.stale)) || (wertungRank(b) - wertungRank(a)));
 }
 
 // Pro Kapitel: Wertungs-Verteilung + Anteil am grössten Kapitel (Balkenlänge).

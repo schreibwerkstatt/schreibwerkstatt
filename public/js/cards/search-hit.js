@@ -3,6 +3,8 @@
 // palette-providers.js) — beide zeigen dieselben Treffer und müssen gleich
 // springen.
 
+import { claimNav } from '../app/nav-intent.js';
+
 // Treffer-Art → Hash-Segment des Buch-Deep-Links (app-hash-router.js, Schema
 // `#book/:bookId/<path>/:id`). `navId`: Figuren/Orte/Szenen adressiert der
 // Router über ihre TEXT-ID, nicht über den INTEGER-PK.
@@ -114,6 +116,7 @@ export async function activateSearchHit(root, hit) {
       }
       // Kein Toggle auf die offene Karte — der zweite Aufruf schloesse sie.
       if (!root.showIdeenBoardCard) return root.toggleIdeenBoardCard?.();
+      claimNav(root);
       root._scrollToCardByKey?.('ideenBoard');
       return;
     }

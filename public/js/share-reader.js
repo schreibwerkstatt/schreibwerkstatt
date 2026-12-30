@@ -12,15 +12,17 @@
 //
 // Facade + gekoppelter Kern (State, Highlights, Auswahl, Live-Poll).
 // Widgets unter share-reader/: dom/api/identity/menu/theme/toc/layout/composer/
-// thread-render/sheet (hier importiert) sowie dwell/read-depth/resume/reading-prefs/back-to-top/feedback/tts
+// thread-render/sheet/header-offset/general-form (hier importiert) sowie dwell/read-depth/resume/reading-prefs/back-to-top/feedback/tts
 // (direkt aus share.html geladen, lesen #share-config selbst).
 
 import { locateRange, locateApprox, scrollWindowToRange } from './share-anchor.js';
 import { caretPointAt } from './utils/caret-point.js';
 import { groupThreads } from './editor/comment-threads.js';
 import { bindScrollFade } from './scroll-fade.js';
-import { el, parseTs, submitOnModEnter, singleFlight } from './share-reader/dom.js';
-import { createApi, errorText } from './share-reader/api.js';
+import { el, parseTs } from './share-reader/dom.js';
+import { createApi } from './share-reader/api.js';
+import { headerOffset, setupHeaderOffset } from './share-reader/header-offset.js';
+import { setupGeneralForm } from './share-reader/general-form.js';
 import { createThreadRenderer } from './share-reader/thread-render.js';
 import { createThreadSheet } from './share-reader/sheet.js';
 import {
@@ -61,6 +63,7 @@ import { EVT } from './events.js';
 
   // ── Optionen-Menü (⋯) + sekundäre Cluster (Identität, Theme, TOC) ────────────
   // Reihenfolge bestimmt die Sektions-Folge im Panel: Identität → Theme → TOC.
+  setupHeaderOffset();
   const { menuSection } = createOptionsMenu({ t });
   setupIdentity({ t, menuSection, onIdentityChange: syncReaderIdentity });
   setupThemeSwitcher({ t, menuSection });
@@ -76,7 +79,7 @@ import { EVT } from './events.js';
 
   // ── State ──────────────────────────────────────────────────────────────────
   let comments = [];          // flache Liste (serverseitig serialisiert)
-  const anchorRanges = [];    // { id, range, resolved } für Klick-Mapping + Sprung
+  const anchorRanges = [];    // { id, range, resolved, len } für Klick-Mapping + Sprung
   let activeId = null;        // gerade fokussierter Thread
 
   // Ungelesen-Tracking (#2): welche Kommentar-IDs hat dieser Browser schon
@@ -175,7 +178,7 @@ import { EVT } from './events.js';
     if (linkGone) return;
     linkGone = true;
     clearInterval(pollTimer);
-    composer.closeComposer();
+    composer.closeComposer({ force: true });
     sheet.close();
     document.body.classList.add('share-link-gone');
     const banner = el('p', 'share-gone-banner', t('link_gone'));
@@ -210,7 +213,7 @@ import { EVT } from './events.js';
       const range = locateRange(article, c.anchor);
       if (range) {
         c._stale = false; c._approx = false; c._range = range;
-        anchorRanges.push({ id: c.id, range, resolved: !!c.resolved });
+        anchorRanges.push({ id: c.id, range, resolved: !!c.resolved, len: range.toString().length });
         continue;
       }
       // Quote nicht mehr wörtlich da (Text seither geändert), Block aber noch:
@@ -218,7 +221,7 @@ import { EVT } from './events.js';
       const approx = locateApprox(article, c.anchor);
       if (approx) {
         c._stale = false; c._approx = true; c._range = approx.range;
-        anchorRanges.push({ id: c.id, range: approx.range, resolved: !!c.resolved });
+        anchorRanges.push({ id: c.id, range: approx.range, resolved: !!c.resolved, len: approx.range.toString().length });
         continue;
       }
       c._stale = true; c._approx = false; c._range = null;
@@ -392,7 +395,7 @@ import { EVT } from './events.js';
     sheet.close();
     setActive(id, { reveal: false });
     const found = anchorRanges.find(a => a.id === id);
-    if (found) scrollWindowToRange(found.range, 120);
+    if (found) scrollWindowToRange(found.range, headerOffset());
   }
   function clearSelected() {
     document.querySelectorAll('.comment-rail__thread--selected').forEach(e => e.classList.remove('comment-rail__thread--selected'));
@@ -420,20 +423,24 @@ import { EVT } from './events.js';
   // ── Klick auf Highlight → Thread fokussieren ─────────────────────────────────
   // Nur gemalte Stellen sind klickbar: erledigte Threads tragen keine Markierung
   // (ausser dem gerade aktiven) und fangen den Klick darum nicht. Überlappen
-  // sich Stellen, gewinnt ein offener Thread vor dem aktiven erledigten.
+  // sich Stellen, gewinnt ein offener Thread vor dem aktiven erledigten, unter
+  // offenen die kürzeste Stelle — die längere ist daneben noch erreichbar.
   function hitAt(node, offset) {
-    let fallback = null;
+    let best = null;
     for (const a of anchorRanges) {
       if (a.resolved && a.id !== activeId) continue;
       try { if (!a.range.isPointInRange(node, offset)) continue; } catch { continue; }
-      if (!a.resolved) return a.id;
-      fallback = a.id;
+      if (!best || (best.resolved && !a.resolved)
+        || (best.resolved === a.resolved && a.len < best.len)) best = a;
     }
-    return fallback;
+    return best ? best.id : null;
   }
   if (article) {
     article.addEventListener('click', (ev) => {
       if (!anchorRanges.length) return;
+      // Text markiert (auch über eine Markierung hinweg): der Leser kommentiert.
+      const sel = window.getSelection && window.getSelection();
+      if (sel && !sel.isCollapsed) return;
       const pos = caretPointAt(ev.clientX, ev.clientY);
       if (!pos || !pos.node) return;
       const id = hitAt(pos.node, pos.offset);
@@ -459,37 +466,7 @@ import { EVT } from './events.js';
     sheet.close();
   });
 
-  // ── Allgemeine Kommentar-Form (SSR) an JSON-Pfad koppeln ─────────────────────
-  const form = document.getElementById('share-comment-form');
-  if (form) {
-    const status = document.getElementById('share-comment-status');
-    // Mit JS kommt der Name global aus dem Identitäts-Chip (oben rechts) — das
-    // beschriftete Server-Feld entfällt. Ohne JS bleibt es als Fallback stehen.
-    const nameField = form.elements['reader_name'];
-    const nameLabel = nameField ? nameField.closest('.share-comments__label') : null;
-    if (nameLabel) nameLabel.remove();
-    submitOnModEnter(form.elements['body'], () => form.requestSubmit());
-    const send = singleFlight(async () => {
-      status.textContent = '';
-      const submit = form.querySelector('button[type="submit"]');
-      submit.disabled = true;
-      const body = (form.elements['body'].value || '').trim();
-      const hp = (form.elements['_hp'].value || '').trim();
-      if (!body) { status.textContent = form.dataset.emptyMsg; submit.disabled = false; return; }
-      if (!(await ensureIdentity())) { submit.disabled = false; form.elements['body'].focus(); return; }
-      try {
-        await api.postComment({ body, reader_name: savedName(), _hp: hp });
-        form.elements['body'].value = '';
-        status.textContent = form.dataset.successMsg;
-        await fetchThreads();
-      } catch (err) {
-        status.textContent = errorText(err, t);
-      } finally {
-        submit.disabled = false;
-      }
-    });
-    form.addEventListener('submit', (e) => { e.preventDefault(); send(); });
-  }
+  setupGeneralForm({ t, api, ensureIdentity, onPosted: fetchThreads, token: TOKEN });
 
   // Resize: die Ranges sind live, die Highlight-API folgt der Geometrie selbst;
   // die Karten-Positionen rechnet das Layout (eigener resize-Listener).

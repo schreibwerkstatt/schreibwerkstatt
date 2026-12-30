@@ -1,3 +1,4 @@
+import { openOrClaim } from '../app/nav-intent.js';
 import { EVT } from '../events.js';
 import { hotkeyTip } from '../hotkeys.js';
 import { keyLabel } from '../kbd-format.js';
@@ -132,7 +133,7 @@ export const shortcutsMethods = {
   // ersten Öffnen steht sie nach Partial-Load + Karten-Transition erst einige
   // Frames später; ein unsichtbares Feld nimmt keinen Fokus an.
   async _openSearchFocused() {
-    if (!this.showSearchCard) await this.toggleSearchCard?.();
+    await openOrClaim(this, 'showSearchCard', () => this.toggleSearchCard?.());
     const until = performance.now() + 2000;
     const tryFocus = () => {
       const el = document.querySelector('.search-q');

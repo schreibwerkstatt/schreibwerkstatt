@@ -104,7 +104,7 @@
                 <template x-for="pg in node.pages" :key="pg.pageId">
                   <li>
                     <button :aria-current="visiblePageId === pg.pageId ? 'location' : null" type="button"
-                            class="book-editor-outline-page" :data-tip="$app.pageSummaryText(pg.pageId) || null"
+                            class="book-editor-outline-page" :data-outline-row="pg.pageId" :data-tip="$app.pageSummaryText(pg.pageId) || null"
                             :class="outlinePageClasses(pg)"
                             @click="scrollToBlock(pg.pageId)">
                       <span class="dot dot--sm book-editor-outline-dot" aria-hidden="true"></span>
@@ -246,24 +246,11 @@
              :data-root-id="thread.root.id"
              :style="{ '--comment-top': (thread._railTop || 0) + 'px' }"
              :class="{ 'comment-rail__thread--selected': commentSelectedRootId === thread.root.id,
+                       'comment-rail__thread--gone': thread.gone,
                        'comment-rail__thread--resolved': thread.root.resolved_at,
                        'is-positioned': thread._railTop != null }">
 
-          <div class="comment-rail__anchor internal-link" role="button" tabindex="0"
-               @click="selectCommentThread(thread.root.id)"
-               @keydown.enter.prevent="selectCommentThread(thread.root.id)">
-            <span class="comment-rail__quote" x-show="!thread.changed"
-                  x-text="thread.root.anchor_quote || ''"></span>
-            <template x-if="thread.changed">
-              <div class="comment-rail__changed">
-                <span class="comment-rail__changed-badge" x-text="$app.t('share.comments.textChanged')"></span>
-                <div class="comment-rail-diff" x-show="thread._diffHtml" x-html="thread._diffHtml"></div>
-                <span class="comment-rail__quote comment-rail__quote--stale" x-show="!thread._diffHtml"
-                      x-text="thread.root.anchor_quote || ''"></span>
-              </div>
-            </template>
-          </div>
-
+          <!-- @include comment-anchor -->
           <!-- @include comment-thread-body -->
         </div>
       </template>
@@ -284,6 +271,7 @@
       <div class="book-editor-general__grid">
         <template x-for="thread in commentGeneralThreads" :key="thread.root.id">
           <div class="comment-rail__thread comment-rail__thread--general hover-reveal-host"
+               :data-root-id="thread.root.id"
                :class="{ 'comment-rail__thread--selected': commentSelectedRootId === thread.root.id,
                          'comment-rail__thread--resolved': thread.root.resolved_at }">
             <!-- @include comment-thread-body -->

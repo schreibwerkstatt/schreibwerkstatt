@@ -16,6 +16,21 @@ export function orteAufraeumTreffer(orte, szenen) {
   };
 }
 
+/** Pure: Einrücktiefe je Ort in der nach Kapitel gruppierten Liste (chapter-groups.js) —
+ *  gezählt nur über Elternorte derselben Gruppe, höchstens 3. */
+export function ortTiefenInGruppen(groups) {
+  const out = new Map();
+  for (const g of groups) {
+    const byId = new Map(g.items.map(o => [o.id, o]));
+    for (const o of g.items) {
+      const seen = new Set([o.id]);
+      for (let p = byId.get(o.parent); p && !seen.has(p.id) && seen.size < 4; p = byId.get(p.parent)) seen.add(p.id);
+      out.set(o.id, seen.size - 1);
+    }
+  }
+  return out;
+}
+
 export const orteFilterMethods = {
   _orteAufraeum() {
     const { orte, szenen } = Alpine.store('catalog');

@@ -61,3 +61,13 @@ test('Paketgrösse passt zur Grenze der Route', () => {
   const src = readFileSync(new URL('../../routes/quote-pages.js', import.meta.url), 'utf8');
   assert.ok(QUOTE_BATCH <= Number(src.match(/MAX_QUOTES = (\d+)/)[1]));
 });
+
+test('entryPlaces mit all: ein Kapitel, aus dem kein Abschnitt gezeigt wird, steht mit da', async () => {
+  const { entryPlaces } = await import('../../public/js/passage-links.js');
+  const chapterOf = { 10: 1, 11: 1, 20: 2 };
+  const lookup = { pageIdx: id => id, chapterIdx: id => id * 10 - 1, pageChapter: id => chapterOf[id] };
+  const spec = { pages: [10], chapters: [{ chapter_id: 1, name: 'A' }, { chapter_id: 2, name: 'B' }] };
+  assert.deepEqual(entryPlaces({ ...spec, all: true }, lookup).map(p => p.key), ['s10', 'k2']);
+  assert.deepEqual(entryPlaces(spec, lookup).map(p => p.key), ['s10'], 'ohne all wie bisher');
+  assert.deepEqual(entryPlaces({ pages: [{ name: 'S', kapitel: 'A' }], chapters: [{ name: 'A' }], all: true }, lookup).map(p => p.key), ['s:A|S']);
+});

@@ -32,13 +32,14 @@ function _uebernehmeSinglePass(ctx, chapterFiguren) {
  *  Umbenennungen) VOR der Konsolidierung auf einen kanonischen Namen vereinheitlichen, damit
  *  die Konsolidierung sie zusammenführt statt als Dubletten zu behalten. Smart-Tier (das
  *  job-weite Komplett-Modell, kein extractTier-Override). Nicht kritisch: scheitert der Call,
- *  bleiben die Namen, wie sie sind. Nur sinnvoll ab genügend Kandidaten.
+ *  bleiben die Namen, wie sie sind. Nur sinnvoll ab genügend Kandidaten. Vorab getrennte
+ *  Namensvettern stehen nicht zur Wahl: der Pass hielte den Zusatz für eine Schreibvariante.
  *  @returns {Promise<object|null>} alias → kanonischer Name: hält Szenen und Ereignisse mit
  *  einem Alias-Namen im Remap auflösbar. null = kein Aliasing gelaufen. */
 async function _vereinheitlicheAliasse(ctx, preMerged) {
   const { jobId, bookName, call, tok, log, prompts, sys, effectiveProvider } = ctx;
   if (providerClass(effectiveProvider) !== 'cloud') return null;
-  const candidates = preMerged.flatMap(cf => (cf.figuren || []).map(f => ({
+  const candidates = preMerged.flatMap(cf => (cf.figuren || []).filter(f => !f.__namensvetter).map(f => ({
     name: f.name,
     beschreibung: (f.beschreibung || '').slice(0, 160),
     kapitel: cf.kapitel,

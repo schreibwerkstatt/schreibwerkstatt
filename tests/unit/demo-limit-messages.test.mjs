@@ -10,7 +10,7 @@ const de = JSON.parse(readFileSync(new URL('../../public/js/i18n/de.json', impor
 let reply;
 globalThis.fetch = async (url) => (String(url).includes('/i18n/')
   ? { ok: true, json: async () => de }
-  : { ok: false, status: reply.status, json: async () => reply.body, headers: { get: () => null } });
+  : { ok: false, status: reply.status, json: async () => reply.body, clone() { return this; }, headers: { get: () => null } });
 const i18n = await import('../../public/js/i18n.js');
 await i18n.configureI18n('de');
 globalThis.window = { __app: { t: i18n.tRaw } };

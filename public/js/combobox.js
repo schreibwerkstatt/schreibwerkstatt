@@ -51,6 +51,7 @@ export function comboboxData(cfg = {}) {
   const rawOf = (v) => (typeof window !== 'undefined' && window.Alpine?.raw) ? window.Alpine.raw(v) : v;
   const sameKey = (a, b) => !!a && a.length === b.length && a.every((x, i) => x === b[i]);
   return {
+    _pointerInside: false,
       open: false,
       query: '',
       // Single mode: scalar; Multi mode: Array. x-modelable seeded from parent.

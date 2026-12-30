@@ -1,6 +1,7 @@
 // Root-seitige Einstiegspunkte für die Kapitel-Bewertung (Sidebar + Hash-Router).
 // Job-Flow, Render, State + History leben in Alpine.data('kapitelReviewCard').
 import { _withCardTransition, endViewSwitch, settleUnsaved, startViewSwitch, unsavedBlocks } from '../app/app-view/_shared.js';
+import { claimNav, openOrClaim } from '../app/nav-intent.js';
 import { isChapterItem } from './tree/chapter-items.js';
 
 // Stabiler Leerwert fuer den Memo-Schluessel (ein frisches `{}` je Aufruf brach ihn).
@@ -8,7 +9,11 @@ const NO_STATS = Object.freeze({});
 
 export const kapitelReviewMethods = {
   async toggleKapitelReviewCard() {
+    const current = claimNav(this);
     if (unsavedBlocks() && !(await settleUnsaved())) return;
+    // Das Speichern wartet: eine inzwischen erfolgte Kapitel- oder Kartenwahl
+    // gewinnt auch dann, wenn dieser Klick die Karte schliessen wollte.
+    if (!current()) return;
     if (this.showKapitelReviewCard) {
       this.showKapitelReviewCard = false;
       // Kapitel-Ideen-Karte lebt neben der Kapitelreview-Karte und schliesst
@@ -23,15 +28,16 @@ export const kapitelReviewMethods = {
     // der alten Karte und dem Partial-Load leer.
     const sw = await startViewSwitch(['kapitelreview']);
     try {
-      if (!(await this._ensurePartial('kapitelreview'))) return;
+      if (!(await this._ensurePartial('kapitelreview')) || !current()) return;
       await _withCardTransition(this, () => {
+        if (!current()) return;
         this._closeOtherMainCards('kapitelReview');
         this.showKapitelReviewCard = true;
       }, { switchToken: sw });
     } finally {
       endViewSwitch(sw);
     }
-    this._scrollToCardByKey('kapitelReview');
+    if (current()) this._scrollToCardByKey('kapitelReview');
   },
 
   async openKapitelReviewForChapter(chapterId) {
@@ -41,9 +47,7 @@ export const kapitelReviewMethods = {
     // chapterId am Root-SSoT zuerst setzen, dann toggle awaiten — vor dem
     // Partial-Load gibt es keinen Listener für ein `kapitel-review:select`-Event.
     this.kapitelReviewChapterId = String(chapterId);
-    if (!this.showKapitelReviewCard) {
-      await this.toggleKapitelReviewCard();
-    }
+    await openOrClaim(this, 'showKapitelReviewCard', () => this.toggleKapitelReviewCard());
   },
 
   // Sprungziel jeder Kapitel-Referenz (x-entity-ref, Hash-Router-Fallback):

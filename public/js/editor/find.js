@@ -1,10 +1,12 @@
-// Find & Replace im Edit-Mode.
-// Öffnet eine kleine Leiste über dem contenteditable, navigiert per
-// Cmd/Ctrl+F. Wird in Alpine.data('editorFindCard') gespread; `this` zeigt
+// Find & Replace im Notebook: Suchen & Ersetzen im Edit-Modus, nur Suchen in
+// der Leseansicht. Öffnet per Cmd/Ctrl+F eine kleine Leiste über dem Text. Wird in Alpine.data('editorFindCard') gespread; `this` zeigt
 // auf die Sub-Komponente, Root-Zugriffe via window.__app.
 
 import { getEditEl, attachReflow } from './utils.js';
+import { notebookReadView } from './notebook/read-view.js';
+import { filterArtefactMatch } from './shared/find-artefacts.js';
 import { trackUsageEvent } from '../usage-event.js';
+import { focusPanelInput } from '../utils/focus-when-visible.js';
 import { layoutWidth } from '../viewport-band.js';
 import { collectMatches, createHighlightPair, rangeOf, matchStillValid, firstMatchFrom, revealRange, handleFindBarKeydown, handleReplaceKeydown } from './shared/text-find.js';
 
@@ -20,13 +22,33 @@ const highlights = createHighlightPair('edit-find-match', 'edit-find-current');
 const clearHighlights = highlights.clear;
 
 export const editorFindCardMethods = {
-  openFind() {
+  // Leseansicht mit durchsuchbarem Text. Ein offener Dialog (Fassungsansicht)
+  // liegt darüber und behält die Browser-Suche.
+  _findReading() {
     const app = window.__app;
-    if (!app?.editMode) return;
+    return !!(app?.showEditorCard && !app.editMode && app.renderedPageHtml && !app.currentPageEmpty);
+  },
+
+  _findAvailable() {
+    const app = window.__app;
+    if (app?.editMode) return !app.focusActive;
+    return this._findReading() && !document.querySelector('dialog[open]');
+  },
+
+  // Sichtbarkeit der Leiste (Template + Nutzungs-Event).
+  findVisible() {
+    return !!(this.findOpen && (window.__app?.editMode || this._findReading()));
+  },
+
+  _findRoot() {
+    return window.__app?.editMode ? getEditEl() : notebookReadView();
+  },
+
+  openFind() {
+    if (!window.__app?.editMode && !this._findReading()) return;
     const sel = window.getSelection();
     if (sel && sel.toString() && sel.rangeCount > 0) {
-      const editEl = getEditEl();
-      if (editEl && editEl.contains(sel.anchorNode)) {
+      if (this._findRoot()?.contains(sel.anchorNode)) {
         const picked = sel.toString();
         if (picked.length > 0 && picked.length <= 200 && !/\n/.test(picked)) {
           this.findTerm = picked;
@@ -37,8 +59,7 @@ export const editorFindCardMethods = {
     this._positionFindWidget();
     this._installFindReflow();
     this.$nextTick(() => {
-      const inp = document.querySelector('.edit-find-input');
-      if (inp) { inp.focus(); inp.select(); }
+      focusPanelInput(() => this.findOpen && document.querySelector('.edit-find-input'), { select: true });
       this.recomputeFindMatches();
     });
   },
@@ -50,7 +71,7 @@ export const editorFindCardMethods = {
     clearHighlights();
     if (this._findRecomputeTimer) { clearTimeout(this._findRecomputeTimer); this._findRecomputeTimer = null; }
     this._uninstallFindReflow();
-    getEditEl()?.focus();
+    if (window.__app?.editMode) getEditEl()?.focus();
   },
 
   // Position an die rechte obere Ecke der Editor-Karte koppeln.
@@ -109,16 +130,26 @@ export const editorFindCardMethods = {
   },
 
   recomputeFindMatches() {
-    const editEl = getEditEl();
-    if (!editEl || !this.findTerm) {
+    const root = this._findRoot();
+    if (!root || !this.findTerm) {
       this.findMatches = [];
       this.findIndex = -1;
       this._refreshFindHighlights();
       return;
     }
-    this.findMatches = findMatches(editEl, this.findTerm, this.findCaseSensitive, this.findWholeWord);
+    const found = findMatches(root, this.findTerm, this.findCaseSensitive, this.findWholeWord);
+    this.findMatches = window.__app?.editMode ? found : found.map(m => filterArtefactMatch(m, root)).filter(Boolean);
     this.findIndex = this.findMatches.length > 0 ? 0 : -1;
     this._refreshFindHighlights();
+  },
+
+  // Neu suchen und beim aktuellen Treffer bleiben (Text unverändert, nur ein
+  // Diagramm kam dazu).
+  _refindKeepingCurrent() {
+    const cur = this.findMatches[this.findIndex];
+    this.recomputeFindMatches();
+    const i = cur ? this.findMatches.findIndex(m => m.startNode === cur.startNode && m.startOffset === cur.startOffset) : -1;
+    if (i > 0) { this.findIndex = i; this._refreshFindHighlights(); }
   },
 
   // Alle Treffer hervorheben (reine Render-Ebene, kein DOM-Eingriff). Läuft
@@ -147,6 +178,12 @@ export const editorFindCardMethods = {
     this._refreshFindHighlights();
     const m = this.findMatches[i];
     if (!m || !m.startNode || !m.endNode) return;
+    // Leseansicht: nur einfärben und hinscrollen. Eine Markierung gälte dort als
+    // Auswahl des Users (Kopieren, Vorlesen ab Markierung).
+    if (!window.__app?.editMode) {
+      try { revealRange(rangeOf(m)); } catch { /* neu gerendert – nächste Suche fängt's */ }
+      return;
+    }
     // selection.addRange() im contenteditable entreisst ihm den Fokus –
     // aktiven Fokus merken und nach der Selektion zurückgeben, damit der
     // User im Finder weitertippen kann.
@@ -166,6 +203,7 @@ export const editorFindCardMethods = {
   },
 
   replaceCurrent() {
+    if (!window.__app?.editMode) return;
     if (this.findMatches.length === 0) return;
     const m = this.findMatches[this.findIndex];
     if (!m || !m.startNode || !m.endNode) return;
@@ -206,6 +244,7 @@ export const editorFindCardMethods = {
   },
 
   replaceAll() {
+    if (!window.__app?.editMode) return;
     const editEl = getEditEl();
     if (!editEl) return;
     const matches = findMatches(editEl, this.findTerm, this.findCaseSensitive, this.findWholeWord);

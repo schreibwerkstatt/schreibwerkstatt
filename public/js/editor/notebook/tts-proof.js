@@ -6,6 +6,7 @@ import {
   TTS_MIN_CHUNK_CHARS, TTS_MAX_CHUNK_CHARS,
 } from '../../tts-segment.js';
 import { createTtsPlayer, ttsKeyTargetIsInteractive, TTS_RATES } from '../../tts-player.js';
+import { notebookReadView } from './read-view.js';
 import { caretPointAt } from '../../utils/caret-point.js';
 import { lsGet, lsSet, lsGetJSON, lsSetJSON, lsRemove } from '../../safe-storage.js';
 
@@ -187,7 +188,7 @@ export const ttsProofMethods = {
   // Container der Leseansicht (Read-Modus). Bewusst nicht der Edit-Container
   // (`_getEditEl`): TTS liest den gerenderten Seitentext.
   _ttsGetReadEl() {
-    return document.querySelector('#editor-card .page-content-view:not(.page-content-view--editing)');
+    return notebookReadView();
   },
 
   _ttsCollectSegments() {

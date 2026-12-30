@@ -43,7 +43,7 @@ const COST_LABEL = Object.freeze({
   // Kontinuitätsprüfung (P8) inkl. Verify-Stufe und Attribut-Widerspruchs-Detektor.
   // Hebel: ai.komplett.attribute_check, Teil-Lauf `skip_continuity`.
   kontinuitaet: 'kontinuitaet',
-  // Erzählprofil + Autoren-Befund. Hebel: ai.komplett.narrative_profile,
+  // Erzählprofil. Hebel: ai.komplett.narrative_profile,
   // Teil-Lauf `skip_narrative_profile`.
   erzaehlprofil: 'erzaehlprofil',
   // Entitäten-Paar-Urteil beim Matching, Dubletten-Urteil des Delta-Laufs + Remap-Rescue —

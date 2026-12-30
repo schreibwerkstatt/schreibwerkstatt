@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 const {
   applySzenenFilters, sortSzenen, szenenGridRows, szenenNachKapitel, szenenNachSeite,
   szenenNachFigur, szenenWertungCounts, szenenKapitelOptionen, szenenSeitenOptionen,
-  buildKapitelLabels, wertungOf, szenenKapitelKoepfe,
+  buildKapitelLabels, wertungOf, sortSchwaechste,
 } = await import('../../public/js/book/szenen-stats.js');
 
 // Buchreihenfolge: Kapitel 10 vor 20 vor 30, Seiten nach ID-Rang.
@@ -105,16 +105,10 @@ test('szenenNachFigur: häufigste Figur zuerst, Gleichstand in Figuren-Reihenfol
   assert.deepEqual(rows.map(r => r.id), [2, 3, 1, 4]);
 });
 
-test('szenenKapitelKoepfe: ein Kopf je Kapitel an der ersten Szene, mit Anzahl der gezeigten Szenen', () => {
-  const list = sortSzenen(BOOK, ORDER);
-  const koepfe = szenenKapitelKoepfe(list, LABEL);
-  assert.deepEqual([...koepfe].map(([id, k]) => [id, k.chapterId, k.name, k.total]),
-    [[4, 10, 'Kapitel 1', 3], [3, 20, 'Kapitel 1', 1], [5, 30, 'Kapitel 3', 1]]);
-});
-
-test('szenenKapitelKoepfe: Szene ohne Kapitel bekommt einen eigenen, namenlosen Kopf', () => {
-  const koepfe = szenenKapitelKoepfe([BOOK[0], { id: 6, seite: 'Vorwort', page_id: 9 }], LABEL);
-  assert.deepEqual([...koepfe].map(([id, k]) => [id, k.name]), [[1, 'Kapitel 1'], [6, '']]);
+test('sortSchwaechste: schwach zuerst, Gleichstand in Buchreihenfolge, stale am Schluss', () => {
+  const z = (id, wertung, stale) => ({ id, wertung, stale });
+  const list = [z(1, 'stark'), z(2, 'schwach', true), z(3, 'mittel'), z(4, 'schwach'), z(5, undefined), z(6, 'schwach')];
+  assert.deepEqual(sortSchwaechste(list).map(s => s.id), [4, 6, 3, 5, 1, 2]);
 });
 
 test('szenenWertungCounts: ohne stale, fehlende Wertung = mittel', () => {

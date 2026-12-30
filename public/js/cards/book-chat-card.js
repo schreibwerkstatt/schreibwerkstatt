@@ -50,7 +50,12 @@ export function registerBookChatCard() {
             if (ta) ta.focus();
           });
         },
-        onBookChanged: () => this.resetBookChat(),
+        // Karte offen (Zurück/Vorwärts, Job-Sprung in ein anderes Buch): die
+        // Gespräche des neuen Buchs laden, ein Einblenden kommt nicht mehr.
+        onBookChanged: () => {
+          this.resetBookChat();
+          if (window.__app.showBookChatCard && Alpine.store('nav').selectedBookId) return this._onVisibleBookChat();
+        },
         onViewReset: () => this.resetBookChat(),
         onHide: () => { this._bookChatShown = false; },
         extraListeners: [

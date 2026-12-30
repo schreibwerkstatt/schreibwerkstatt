@@ -43,6 +43,17 @@ const rail = createCommentRail({
   // hat keine eindeutige Seite und lebt im Bucheditor.
   generalFilter: (root, app) =>
     root.link_kind === 'page' && String(root.link_page_id) === String(app?.currentPage?.id ?? ''),
+  // Absatz gelöscht: nur beim Page-Share dieser Seite ist die Herkunft bekannt.
+  // Steht der Block laut Server in einem anderen Abschnitt (Abschnitt geteilt,
+  // Absatz verschoben), zeigt dessen Leiste den Thread.
+  goneFilter: (root, app) => {
+    const id = String(app?.currentPage?.id ?? '');
+    return root.link_kind === 'page' && String(root.link_page_id) === id
+      && (root.anchor_page_id == null || String(root.anchor_page_id) === id);
+  },
+  // Ohne Textstelle die Karte selbst ins Bild holen: allgemeine Kommentare stehen
+  // als Bande unter dem Text, schmal auch die Karten gelöschter Stellen.
+  revealThread: (rootId, ctx, hasRange) => (hasRange ? scrollRailTo(rootId) : scrollCardIntoView(rootId)),
   // Rail nur im Read-Modus (kein Edit, kein Lektorat-Split). Kein App-Root → idle.
   idle: (app) => !app || app.editMode || app.checkDone,
   // Recompute verschieben, bis die Read-View gerendert ist (.page-content-view
@@ -60,7 +71,7 @@ const rail = createCommentRail({
   // steht die Stelle in genau diesem Abschnitt. Danach die Leseansicht neu laden.
   suggestionTarget: () => {
     const p = window.__app?.currentPage;
-    return p?.id ? { pageId: p.id, pageName: p.name } : null;
+    return p?.id ? { pageId: p.id } : null;
   },
   afterSuggestionApplied: async ({ pageId }) => {
     const app = window.__app;
@@ -68,17 +79,27 @@ const rail = createCommentRail({
   },
   // Klick im Text → Leiste: die Leiste ist ab 1100px ein eigener Scroll-Container
   // (max-height + overflow). Nur sie scrollen, nicht das Fenster — der User steht
-  // schon an der Textstelle. Gestapelt (schmal) scrollt sie nicht → nichts tun.
-  scrollRailToThread: (rootId) => {
-    requestAnimationFrame(() => {
-      const rail = document.querySelector('aside.comment-rail:not(.book-editor-comments)');
-      const el = rail?.querySelector(`.comment-rail__thread[data-root-id="${CSS.escape(String(rootId))}"]`);
-      if (!rail || !el || rail.scrollHeight <= rail.clientHeight + 1) return;
-      const top = el.getBoundingClientRect().top - rail.getBoundingClientRect().top + rail.scrollTop;
-      rail.scrollTo({ top: Math.max(0, top - 8), behavior: 'smooth' });
-    });
-  },
+  // schon an der Textstelle. Gestapelt (schmal) scrollt sie nicht: dort steht der
+  // gewählte Thread als Karte am unteren Bildrand (components/comment-rail.css).
+  scrollRailToThread: (rootId) => scrollRailTo(rootId),
 });
+
+function scrollRailTo(rootId) {
+  requestAnimationFrame(() => {
+    const rail = document.querySelector('aside.comment-rail:not(.book-editor-comments)');
+    const el = rail?.querySelector(`.comment-rail__thread[data-root-id="${CSS.escape(String(rootId))}"]`);
+    if (!rail || !el || rail.scrollHeight <= rail.clientHeight + 1) return;
+    const top = el.getBoundingClientRect().top - rail.getBoundingClientRect().top + rail.scrollTop;
+    rail.scrollTo({ top: Math.max(0, top - 8), behavior: 'smooth' });
+  });
+}
+
+function scrollCardIntoView(rootId) {
+  requestAnimationFrame(() => {
+    document.querySelector(`.comment-rail:not(.book-editor-comments) .comment-rail__thread[data-root-id="${CSS.escape(String(rootId))}"]`)
+      ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  });
+}
 
 export const editorCommentsRailMethods = {
   ...rail,
@@ -104,7 +125,7 @@ export const editorCommentsRailMethods = {
   // die, deren Stelle sich seither geändert hat — die entscheidet der Autor einzeln.
   acceptableSuggestionThreads() {
     return (this.commentThreads || []).filter(t => t.root.suggestion_text != null
-      && t.root.suggestion_state === 'open' && !t.changed);
+      && t.root.suggestion_state === 'open' && !t.changed && !t.gone);
   },
   async acceptAllSuggestions() {
     const app = window.__app;
@@ -114,16 +135,23 @@ export const editorCommentsRailMethods = {
     if (!(await app.appConfirm({ message: app.tn('share.comments.suggestion.acceptAllConfirm', threads.length) }))) return;
     this._acceptingAll = true;
     try {
-      const res = await acceptSuggestionsOnPage({ pageId: page.id, pageName: page.name, suggestions: threads.map(t => t.root) });
+      const res = await acceptSuggestionsOnPage({
+        pageId: page.id, suggestions: threads.map(t => t.root),
+        afterSave: () => (app.currentPage?.id === page.id ? app._refetchCurrentPage?.() : null),
+      });
+      if (res.busy) { app.setStatus(app.t('share.comments.suggestion.busy'), false, 6000); return; }
       if (res.conflict) { app.setStatus(app.t('share.comments.suggestion.conflict'), false, 6000); return; }
-      if (res.saved) await app._refetchCurrentPage?.();
       this._railAfterLocalChange();
       await this._railLoad();
       app.refreshShareCommentCounts?.();
-      const failed = res.skipped.length + (res.statusFailed?.length || 0);
-      app.setStatus(failed
+      const failed = res.skipped.length + res.statusFailed.length;
+      // Vom Leser während des Übernehmens geändert: im Text steht die frühere
+      // Fassung — das muss der Autor wissen, die Zahl allein sagt es nicht.
+      const summary = failed
         ? app.t('share.comments.suggestion.acceptAllPartial', { n: res.accepted.length, m: failed })
-        : app.tn('share.comments.suggestion.acceptAllDone', res.accepted.length), false, 6000);
+        : app.tn('share.comments.suggestion.acceptAllDone', res.accepted.length);
+      app.setStatus(res.changed.length ? `${summary} ${app.t('share.comments.suggestion.changed')}` : summary,
+        false, res.changed.length ? 12000 : 6000);
     } catch (e) {
       console.warn('[comment-rail] acceptAll', e);
       app.setStatus(app.t('share.comments.suggestion.failed'), false, 6000);
@@ -141,13 +169,15 @@ export const editorCommentsRailMethods = {
     // neu auflösen. Edit↔Read / frisch gerendertes Seiten-HTML nur neu auflösen.
     this.$watch(() => window.__app?.currentPage?.id, () => {
       this.commentRailVisible = false;
+      this._pendingGotoToken = null; // galt dem vorigen Abschnitt
       this._railResetFilter();
       this.scheduleRecompute();
     });
     this.$watch(() => window.__app?.editMode, () => this.scheduleRecompute());
     this.$watch(() => window.__app?.checkDone, () => this.scheduleRecompute());
     this.$watch(() => window.__app?.renderedPageHtml, () => this.scheduleRecompute());
-    window.addEventListener(EVT.VIEW_RESET, () => this._onBookChange(null), { signal: this._railAbort.signal });
+    // Reset behält das gewählte Buch (App-Titel): dann gleich neu laden.
+    window.addEventListener(EVT.VIEW_RESET, () => this._onBookChange(Alpine.store('nav').selectedBookId || null), { signal: this._railAbort.signal });
     // Kommentare live: die Collab-Schicht meldet geänderte Share-Link-Kommentare
     // des Buchs (app/app-collab-stream.js#_onShareCommentsChanged).
     window.addEventListener(EVT.SHARE_COMMENTS_CHANGED, (e) => {
@@ -232,7 +262,14 @@ export const editorCommentsRailMethods = {
     const pane = readView();
     if (pane && pane.scrollHeight > pane.clientHeight + 1) {
       const paneRect = pane.getBoundingClientRect();
-      pane.scrollTo({ top: pane.scrollTop + (r.top - paneRect.top) - 80, behavior: 'smooth' });
+      const top = Math.max(0, Math.min(pane.scrollHeight - pane.clientHeight, pane.scrollTop + (r.top - paneRect.top) - 80));
+      pane.scrollTo({ top, behavior: 'smooth' });
+      // Gestapelt steht die Leiste unter dem Blatt: das Fenster muss mit, sonst
+      // scrollt das Blatt ausserhalb des Bildes. Die untere Hälfte gehört dort
+      // der gewählten Karte.
+      const y = r.top - (top - pane.scrollTop);
+      const low = window.matchMedia?.('(max-width: 1099.98px)').matches ? window.innerHeight * 0.45 : window.innerHeight - 80;
+      if (y < 100 || y > low) window.scrollTo({ top: window.scrollY + y - 140, behavior: 'smooth' });
       return;
     }
     scrollWindowToRange(range, 140);

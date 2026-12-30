@@ -1,23 +1,13 @@
-// Erzählprofil-Karte: Kurve mit geplanten Kapiteln, Abweichungs-Gruppen, Zitatstand, Datum.
+// Erzählprofil-Karte: Erzählform mit Ausnahmen, Raster je Abschnitt, Datum.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { erzaehlprofilMethods } from '../../public/js/book/erzaehlprofil.js';
-import { quoteIsMissing } from '../../public/js/passage-links.js';
+import { erzaehlprofilMethods, gridZeitLabel, GRID_OPEN_MAX_PAGES } from '../../public/js/book/erzaehlprofil.js';
 
 let saved;
-beforeEach(() => { saved = globalThis.window; globalThis.window = { __app: { t: (k, p) => k + (p ? JSON.stringify(p) : ''), $store: { shell: { uiLocale: 'de' } } } }; });
+beforeEach(() => { saved = globalThis.window; globalThis.window = { __app: { t: (k, p) => k + (p ? JSON.stringify(p) : ''), tn: (k, n) => `${k}:${n}`, $store: { shell: { uiLocale: 'de' } } } }; });
 afterEach(() => { globalThis.window = saved; });
 const card = (result) => ({ ...erzaehlprofilMethods, erzaehlprofilResult: result });
-
-test('Kurve: geplante Kapitel stehen an ihrem Platz und sind als geplant markiert', () => {
-  const c = card({
-    chapters: [{ chapter_id: 1, kapitel: 'A', pos: 0, intensitaet: 3 }, { chapter_id: 3, kapitel: 'C', pos: 2, intensitaet: 5 }],
-    plannedChapters: [{ chapter_id: 2, kapitel: 'B', pos: 1 }, { chapter_id: 4, kapitel: 'D', pos: 3 }],
-  });
-  assert.deepEqual(c.erzaehlprofilCurve().map(p => [p.kapitel, p.intensitaet, p.geplant]),
-    [['A', 3, false], ['B', 0, true], ['C', 5, false], ['D', 0, true]]);
-});
 
 test('Abweichungen: getrennt nach Perspektive und Erzählzeit, mit Kapiteln', () => {
   const c = card({ chapters: [{ chapter_id: 1, tempus_abweichung: true }, { chapter_id: 2, tempus_abweichung: true, pov_abweichung: true }, { chapter_id: 3 }] });
@@ -30,21 +20,46 @@ test('Gemischt: eigene Hinweis-Gruppe nach den Abweichungen', () => {
     [['deviationTempus', false, [2]], ['mixedPov', true, [2, 3]], ['mixedTempus', true, [1, 3]]]);
 });
 
-test('Stand: lesbares Datum statt Zeitstempel', () => {
-  const label = card({ updated_at: '2020-01-02T10:00:00.000Z' }).erzaehlprofilUpdatedLabel();
-  assert.ok(label);
-  assert.doesNotMatch(label, /T10:00/);
+test('Erzählform: Form des Buchs, Ausnahmen nur erwähnt, wenn es welche gibt', () => {
+  const basis = { erzaehlperspektive: 'ich', erzaehlzeit: 'praesens' };
+  assert.equal(card({ basis, chapters: [{}, {}] }).erzaehlprofilFormNote(), 'erzaehlprofil.formAll:2');
+  assert.equal(card({ basis, chapters: [{}, { pov_abweichung: true }] }).erzaehlprofilFormNote(), 'erzaehlprofil.formChecked:2');
+  assert.equal(card({ basis: {}, chapters: [] }).erzaehlprofilFormNote(), 'erzaehlprofil.formUnchecked');
+  assert.equal(card({ basis: {}, chapters: [] }).erzaehlprofilFormLabel(), '');
 });
 
-test('Zitat: fehlt erst, wenn die Suche geantwortet und nichts gefunden hat', () => {
-  assert.equal(quoteIsMissing({}, '1|x'), false);
-  assert.equal(quoteIsMissing({ '1|x': null }, '1|x'), true);
-  assert.equal(quoteIsMissing({ '1|x': 7 }, '1|x'), false);
+test('Zeit: Schreibweise der Ereignisse, Spanne nur bei zwei Enden', () => {
+  const t = (k, p) => (k === 'events.span' ? `${p.start} – ${p.ende}` : k);
+  const z = (von, bis, vonMonat = null, bisMonat = null) => gridZeitLabel({ von, bis, vonMonat, bisMonat }, t);
+  assert.deepEqual([z(2002, 2002), z(2002, 2002, 4, 4), z(2002, 2002, 4, 5), z(1998, 2001), gridZeitLabel(null, t)],
+    ['2002', '04.2002', '04.2002 – 05.2002', '1998 – 2001', '–']);
 });
 
-test('Partial nutzt Datum, Zitatstand und Gruppen', () => {
+const grid = (pageCount = 3) => ({ raster: { pageCount, rows: [
+  { key: '1', kind: 'kapitel', chapter_id: 1, page_id: 11, name: 'A', depth: 1, parent_key: null, words: 1200, dialog: 0.314, zeit: null, figur: null },
+  { key: '2', kind: 'kapitel', chapter_id: 2, page_id: null, name: 'B', depth: 1, parent_key: null, has_children: true, words: 10, dialog: null, zeit: null, figur: null },
+  { key: 'p21', kind: 'seite', chapter_id: 2, page_id: 21, name: 'S', depth: 2, parent_key: '2', words: 10, dialog: 0, zeit: null, figur: null, ich: 0 },
+] } });
+
+test('Raster: Kapitel klappen seine Abschnitte ein, ein Einzelabschnitt führt in den Text', () => {
+  const c = card(grid());
+  c.erzaehlprofilExpanded = c._erzaehlprofilDefaultExpanded();
+  assert.deepEqual(c.erzaehlprofilRows().map(r => [r.key, r.ref.type, r.ref.id, r.dialogLabel]),
+    [['1', 'seite', 11, '31 %'], ['2', 'kapitel', 2, '–'], ['p21', 'seite', 21, '0 %']]);
+  c.heatmapToggleRow('2');
+  assert.deepEqual(c.erzaehlprofilRows().map(r => r.key), ['1', '2']);
+  assert.equal(c.erzaehlprofilHasColumn('zeit'), false, 'leere Spalte entfällt');
+  assert.deepEqual(card(grid(GRID_OPEN_MAX_PAGES + 1))._erzaehlprofilDefaultExpanded(), {}, 'grosses Buch startet zugeklappt');
+});
+
+test('Lücke als Idee: am ersten Abschnitt der Strecke', () => {
+  const spec = card({}).erzaehlprofilIdeeSpec({ chapter_id: 2, kapitel: 'B', n: 6, words: 9000, vonPageId: 21, von: 'S1', bis: 'S6' });
+  assert.equal(spec.kind, 'narrative_profile');
+  assert.equal(spec.pageId, 21);
+  assert.match(spec.text, /«S1».*S6/);
+});
+
+test('Partial nutzt die Gruppen', () => {
   const html = readFileSync(new URL('../../public/partials/erzaehlprofil.html', import.meta.url), 'utf8');
-  assert.match(html, /date: erzaehlprofilUpdatedLabel\(\)/);
-  assert.equal((html.match(/!quoteMissing\(/g) || []).length, 1);
   assert.match(html, /erzaehlprofilDeviationGroups\(\)/);
 });

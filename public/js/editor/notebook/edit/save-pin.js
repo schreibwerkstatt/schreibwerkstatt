@@ -30,14 +30,13 @@ export const savePinMethods = {
   },
 
 
-  // Speicherziel beim Save-Start festhalten: Seite, Session, Name, die Basis
+  // Speicherziel beim Save-Start festhalten: Seite, Session, die Basis
   // für einen Draft (originalHtml + updated_at der Seite, auf der editiert
   // wurde) und der Startzeitpunkt (ein danach geschriebener Draft ist neuer).
   _pinSaveTarget(html) {
     const app = editorHost();
     return {
       pageId: app.currentPage.id,
-      pageName: app.currentPage.name,
       session: app._editSession || 0,
       baseHtml: app.originalHtml,
       baseUpdatedAt: app.currentPage.updated_at,
@@ -116,7 +115,7 @@ export const savePinMethods = {
     const app = editorHost();
     try {
       const saved = await savePage(pin.pageId, {
-        html: pre.saveHtml, pageName: pin.pageName, source, expectedUpdatedAt: pre.expectedAt, reason,
+        html: pre.saveHtml, source, expectedUpdatedAt: pre.expectedAt, reason,
       });
       return { saved, html: pre.saveHtml, merged: !!pre.merged };
     } catch (e) {
@@ -129,7 +128,7 @@ export const savePinMethods = {
       if (!this._stillPinned(pin)) { this._keepPinnedDraft(pin); return null; }
       const retry = await this._retryAfterConflict({
         localHtml: pin.html, source, pageId: pin.pageId, session: pin.session,
-        pageName: pin.pageName, tag, liveLocal: true, silent,
+        tag, liveLocal: true, silent,
       });
       if (retry?.stale) { this._keepPinnedDraft(pin); return null; }
       if (retry?.conflict) {

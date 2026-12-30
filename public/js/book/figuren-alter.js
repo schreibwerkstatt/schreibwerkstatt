@@ -162,7 +162,9 @@ export function computeAlterRows(figuren, ages, { suche = '', typ = '', nur = ''
     }
     // Aufklappen zeigt Widersprueche, Rechnung und Belege — eine Zeile, die nichts
     // davon hat, bleibt starr.
-    row.konflikt = !!(row.widerspruch || geburt?.widerspruch);
+    // Ein Steckbrief-Jahr, das der letzte Lauf der Komplettanalyse nicht mehr fand.
+    row.geburt_unbestaetigt = !!f.geburtstag_unbestaetigt && row.geburtsjahr_quelle === 'kuratiert';
+    row.konflikt = !!(row.widerspruch || geburt?.widerspruch || row.geburt_unbestaetigt);
     row.hatDetails = row.konflikt || row.hatAlter || !!tod || row.belege.length > 0;
     if (nur === 'mitAlter' && !row.hatAlter) continue;
     if (nur === 'ohneAlter' && row.hatAlter) continue;
@@ -206,7 +208,13 @@ export const figurenAlterMethods = {
     const bookId = String(Alpine.store('nav').selectedBookId || '');
     if (!bookId) return;
     if (this.figurenAlterData && !this._figurenAlterRetry && this._figurenAlterLoadedBookId === bookId) return;
-    await this.loadFigurenAlter();
+    // Karten-Load und Reiter-Watcher fragen beim Öffnen gleichzeitig: ein Request.
+    if (this._figurenAlterPending?.bookId === bookId) return this._figurenAlterPending.promise;
+    const pending = { bookId, promise: this.loadFigurenAlter() };
+    this._figurenAlterPending = pending;
+    try { await pending.promise; } finally {
+      if (this._figurenAlterPending === pending) this._figurenAlterPending = null;
+    }
   },
 
   // ── Analyse anstossen ─────────────────────────────────────────────────────
@@ -426,6 +434,7 @@ export const figurenAlterMethods = {
     const out = (row.widerspruch || []).map(w => ({ text: this.figurenAlterWiderspruchText(w), zitat: w.zitat || '', page_id: w.page_id ?? null }));
     const geburt = this.figurenAlterGeburtWiderspruchTip(row);
     if (geburt) out.push({ text: geburt, zitat: '', page_id: null });
+    if (row.geburt_unbestaetigt) out.push({ text: this._t('figuren.birthYearUnconfirmedTip'), zitat: '', page_id: null });
     return out;
   },
 
@@ -499,15 +508,10 @@ export const figurenAlterMethods = {
     return this._t('figuren.alter.widerspruch.' + w.typ, { a: w.a, b: w.b });
   },
 
-  figurenAlterScanLabel() {
+  /** Wert für `x-analysis-stand` (analysis-stand.js). */
+  figurenAlterStand() {
     const scan = this.figurenAlterData?.scan;
-    if (!scan?.scanned_at) return '';
-    const d = new Date(scan.scanned_at);
-    if (Number.isNaN(d.getTime())) return '';
-    // Datums-Anzeige ausschliesslich ueber den geteilten Formatter (harte Regel
-    // „Frontend-Datums-Display: nur via tzOpts") — dateTimeFormat merged es.
-    const date = dateTimeFormat(Alpine.store('shell').uiLocale, { dateStyle: 'medium', timeStyle: 'short' }).format(d);
-    return this._t('common.asOf', { date });
+    return scan?.scanned_at ? { at: scan.scanned_at, model: scan.model } : null;
   },
 
   // Der Index wird nur auf Knopfdruck neu gebaut — nach einer Komplettanalyse, einem

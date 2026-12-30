@@ -360,7 +360,7 @@ test('localdb: findPagesByBlockIds findet die Seite per data-bid, unbekannt → 
   const chapterId = _seedChapter(bookId);
   const p1 = _seedPage(bookId, chapterId, { name: 'X', html: '<p data-bid="b-111">eins</p>', position: 0 });
   const p2 = _seedPage(bookId, chapterId, { name: 'Y', html: '<p data-bid="b-222">zwei</p>', position: 1 });
-  const map = ctx.contentStore.findPagesByBlockIds(bookId, ['b-222', 'b-111', 'b-nope']);
+  const map = await ctx.contentStore.findPagesByBlockIds(bookId, ['b-222', 'b-111', 'b-nope']);
   assert.deepEqual(map, { 'b-222': p2, 'b-111': p1, 'b-nope': null });
 });
 

@@ -97,16 +97,16 @@ test('computeFigureMentions: voller Name zählt einmal, nicht zusätzlich Kurzna
 });
 
 test('computeFigureMentions: Kurzname im vollen Namen einer anderen Figur zählt für diese nicht', () => {
-  // Buch 1 auf Prod: «Deutschlehrerin am Bifang» und «Deutschlehrerin der Kantonsschule»,
-  // beide mit Kurzname «Deutschlehrerin». Drei Nennungen ergaben je Figur 5.
-  const figs = [
+  // Gleicher Kurzname: jede Stelle zählt einmal, die mehrdeutige geht zu gleichen Teilen.
+  const figs = [{ id: 1, name: 'Anna Berg', kurzname: 'Anna' }, { id: 2, name: 'Anna Müller', kurzname: 'Anna' }];
+  assert.deepEqual(countOf('Anna Berg lachte.', figs), { 1: 1 });
+  assert.deepEqual(countOf('Anna Müller ging. Anna Berg lachte. Anna kam.', figs), { 1: 2, 2: 2 });
+  // Umschriebene Figuren: nur die ganze Umschreibung, die blosse Rolle nennt keine von beiden.
+  const lehr = [
     { id: 1, name: 'Deutschlehrerin am Bifang', kurzname: 'Deutschlehrerin' },
     { id: 2, name: 'Deutschlehrerin der Kantonsschule', kurzname: 'Deutschlehrerin' },
   ];
-  assert.deepEqual(countOf('Die Deutschlehrerin am Bifang lachte.', figs), { 1: 1 });
-  // Die blosse Nennung ist mehrdeutig: beide bekommen je einen Anteil, keine zählt doppelt.
-  const c = countOf('Die Deutschlehrerin der Kantonsschule ging. Die Deutschlehrerin am Bifang lachte. Die Deutschlehrerin kam.', figs);
-  assert.deepEqual(c, { 1: 2, 2: 2 });
+  assert.deepEqual(countOf('Die Deutschlehrerin der Kantonsschule ging. Die Deutschlehrerin am Bifang lachte. Die Deutschlehrerin kam.', lehr), { 1: 1, 2: 1 });
 });
 
 test('computeFigureMentions: blosser Vorname geht an die Figur mit diesem Kurznamen, nicht an ein Namens-Token', () => {

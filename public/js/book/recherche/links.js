@@ -198,6 +198,9 @@ export const rechercheLinkMethods = {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ book_id: bookId }),
       });
+      if (!isSelectedBook(bookId)) return;
+      this.linkCheckRunning = true; // Startseite während des Starts räumt die Anzeige
+      this.linkCheckStatus = app.t('recherche.linkCheck.running');
       startPoll(this, {
         timerProp: '_linkCheckTimer',
         jobId,
@@ -217,6 +220,7 @@ export const rechercheLinkMethods = {
         },
       });
     } catch {
+      if (!isSelectedBook(bookId)) return;
       this.linkCheckRunning = false;
       this.linkCheckStatus = '';
       this.errorMessage = app.t('recherche.linkCheck.error');

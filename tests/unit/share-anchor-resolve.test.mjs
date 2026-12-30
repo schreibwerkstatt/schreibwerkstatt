@@ -93,3 +93,19 @@ test('quoteWindow: überlebender Kern zweimal im Fenster → der an der alten Po
   assert.ok(w.includes('leise'), w);
   assert.ok(!w.includes('laut'), w);
 });
+
+// Der Fuzzy-Anker kostet bei einer 4000-Zeichen-Stelle Hunderte Millisekunden
+// und läuft bei jedem Render — das Ergebnis je Text + Anker wird gemerkt.
+test('quoteWindow: derselbe Text und Anker wird nicht zweimal durchsucht, geänderter Text schon', () => {
+  const line = (w) => Array.from({ length: 80 }, (_, i) => `Der ${w} strich ${i} mal über die Felder und niemand sprach.`).join(' ');
+  const quote = line('Wind').slice(0, 4000);
+  const txt = 'Vorspann. '.repeat(100) + line('Sturm') + ' Nachspann.'.repeat(300);
+  const anchor = { bid: 'memo', quote, start: 1000, end: 5000 };
+  const time = (fn) => { const t = performance.now(); const v = fn(); return { v, ms: performance.now() - t }; };
+  const first = time(() => quoteWindow(txt, anchor));
+  const second = time(() => quoteWindow(txt, { ...anchor }));
+  assert.equal(second.v, first.v);
+  assert.ok(second.ms < first.ms / 5, `zweiter Lauf ${second.ms.toFixed(1)} ms, erster ${first.ms.toFixed(1)} ms`);
+  const changed = quoteWindow(txt.replace('Sturm strich 0', 'Orkan strich 0'), anchor);
+  assert.match(changed, /Orkan strich 0/);
+});

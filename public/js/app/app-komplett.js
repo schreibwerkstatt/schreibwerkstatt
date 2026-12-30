@@ -350,8 +350,23 @@ export const appKomplettMethods = {
     catch (e) { console.error('[_reloadAfterDelta]', e); }
   },
 
+  async _loadAnalysisStand(bookId, signal) {
+    try {
+      const { stand } = await fetchJson(`/figures/analysis-stand/${bookId}`, { signal });
+      if (isSelectedBook(bookId)) this.$store.jobs.analysisStand = stand || {};
+    } catch (e) {
+      // 403: Lektor und Leser haben die Katalog-Karten nicht.
+      if (e?.name !== 'AbortError' && e?.status !== 403) console.error('[_loadAnalysisStand]', e);
+    }
+  },
+
+  /** Letzter Lauf (Kopfzeile, Indikation) und Stand je Bereich (Karten). */
   async loadLastKomplettRun(bookId, { signal } = {}) {
     if (!bookId) return;
+    await Promise.all([this._loadLastRun(bookId, signal), this._loadAnalysisStand(bookId, signal)]);
+  },
+
+  async _loadLastRun(bookId, signal) {
     try {
       const { lastRun } = await fetchJson(`/jobs/last-run?type=${KATALOG_JOB_TYPES.join(',')}&book_id=${bookId}`, { signal });
       if (!isSelectedBook(bookId)) return;
@@ -359,7 +374,7 @@ export const appKomplettMethods = {
       this.$store.jobs.alleAktualisierenLastRunAt = lastRun || null;
     } catch (e) {
       if (e?.name === 'AbortError') return;
-      console.error('[loadLastKomplettRun]', e);
+      console.error('[_loadLastRun]', e);
       if (!isSelectedBook(bookId)) return;
       this.$store.jobs.alleAktualisierenLastRun = null;
       this.$store.jobs.alleAktualisierenLastRunAt = null;

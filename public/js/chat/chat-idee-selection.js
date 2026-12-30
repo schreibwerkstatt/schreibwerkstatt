@@ -100,6 +100,8 @@ export function registerChatIdeeSelection() {
     laneKey: LANE_BOOK,
     busy: false,
     ...pickerPopoverState(),
+    _found: null, _last: { bookId: null, key: null }, _pressed: false, _timer: null,
+    _menuDismiss: null, _listeners: null,
 
     init() {
       this._found = null;

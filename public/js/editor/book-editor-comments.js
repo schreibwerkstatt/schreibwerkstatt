@@ -12,7 +12,7 @@
 
 import { createCommentRail } from './comment-rail-core.js';
 import { createCommentLayout } from './comment-rail-layout.js';
-import { scrollWindowToRange } from '../share-anchor.js';
+import { scrollRangeSettled } from './comment-scroll.js';
 
 // Alle Lookups auf die Bucheditor-Karte begrenzt: `.book-editor-stream` trägt
 // auch der Lese-Modus der Fassungen (snapshots-reader.html), und dessen
@@ -91,6 +91,8 @@ const rail = createCommentRail({
   // Bucheditor = ganzes Buch: alle allgemeinen (nicht-verankerten) Kommentare jedes
   // Link-Scopes (Buch/Kapitel/Seite) gehören in diese Leiste.
   generalFilter: () => true,
+  // Ganzes Buch im Stream: fehlt der Block, ist die Stelle gelöscht.
+  goneFilter: () => true,
   // Bucheditor ist immer „Stream-Modus" — kein Read/Edit-Guard.
   idle: () => false,
   // Recompute, sobald der Stream gerendert ist (Blocks via x-init/x-effect
@@ -99,7 +101,7 @@ const rail = createCommentRail({
   // Nach jedem Thread-Set die vertikale Verankerung neu berechnen (post-render,
   // weil Kartenhöhen gemessen werden müssen).
   afterRecompute: (ctx) => ctx._scheduleCommentLayout(),
-  scrollToRange: (range) => scrollWindowToRange(range, 140),
+  scrollToRange: (range) => scrollRangeSettled(range, 140),
   // Änderungsvorschlag: der Abschnitt, dessen Block die verankerte Stelle trägt.
   // Ungespeicherte Änderungen dort (oder ein offener Konflikt) → warten, statt
   // sie mit dem Server-Stand zu überschreiben.
@@ -108,7 +110,7 @@ const rail = createCommentRail({
     const block = (ctx.blocks || []).find(b => b.kind === 'page' && String(b.html || '').includes(needle));
     if (!block) return null;
     if (block.dirty || block.saving || block.conflict) return { busy: true };
-    return { pageId: block.pageId, pageName: block.name || block.pageName || '' };
+    return { pageId: block.pageId };
   },
   // Neuen Stand in den Block schreiben — dasselbe Muster wie „Fremde Fassung
   // übernehmen" (book-editor/save.js#resolveConflictTakeRemote): ein aktiver
@@ -133,14 +135,20 @@ const rail = createCommentRail({
   // Gegenrichtung (Klick im Text → Leiste): das passende Thread-Item in der
   // Leiste sichtbar scrollen. block:'nearest' scrollt den Leisten-Container, nicht
   // das Fenster. rAF, damit die Auswahl-DOM-Änderung (Foot aufgeklappt) gesetzt ist.
-  scrollRailToThread: (rootId) => {
-    requestAnimationFrame(() => {
-      const sel = `.book-editor-comments .comment-rail__thread[data-root-id="${CSS.escape(String(rootId))}"]`;
-      const el = document.querySelector(sel);
-      if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    });
-  },
+  // Flach (schmal) steht die gewählte Karte am unteren Bildrand
+  // (components/comment-rail.css) — ein Scroll würfe den Text ans Manuskriptende.
+  scrollRailToThread: (rootId, ctx) => { if (ctx.commentPaneMode !== 'flat') revealCard(rootId); },
+  // Sprung zum nächsten offenen: verankerte Stellen scrollt _railSelect ins
+  // Bild, die Karte schwebt daneben; ohne Stelle zählt die Karte selbst.
+  revealThread: (rootId, ctx, hasRange) => { if (!hasRange) revealCard(rootId); },
 });
+
+function revealCard(rootId) {
+  requestAnimationFrame(() => {
+    const el = document.querySelector(`${CARD} .comment-rail__thread[data-root-id="${CSS.escape(String(rootId))}"]`);
+    if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  });
+}
 
 export const bookEditorCommentsMethods = {
   ...rail,

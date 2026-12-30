@@ -5,6 +5,7 @@
 
 import { fetchJson, sendJson } from '../../utils.js';
 import { bookStill, isSelectedBook } from '../../cards/book-guard.js';
+import { rebaseDraft, changedFields, pickFields, sameField } from '../../utils/draft-base.js';
 import { syncFilterUsage } from '../../filter-usage.js';
 import { THEME_COLOR_KEYS, defaultThemeColorKey } from './graph.js';
 import { splitTriggerInput, mergeTriggerTerms } from './detail.js';
@@ -88,6 +89,12 @@ export const crudMethods = {
     return (this.editThemeName || '').trim() !== (t.name || '')
       || (this.editThemeBeschreibung || '') !== (t.beschreibung || '');
   },
+  _themeForm(t) { return { editThemeName: t.name || '', editThemeBeschreibung: t.beschreibung || '' }; },
+  _rebaseThemeEdit(base, fresh) {
+    if (!fresh) return;
+    const was = { ...this._themeForm(base), ...(this._editSent?.themeId === base.id ? this._editSent.form : null) };
+    Object.assign(this, rebaseDraft(pickFields(this, Object.keys(was)), was, this._themeForm(fresh)));
+  },
   cancelThemeEdit() { this._loadThemeBuffer(this.selectedTheme()); },
   // Wie saveMotifEdit: ein laufender Save wird geteilt (Klick daneben + Auswahl-
   // wechsel, Cmd+S doppelt) — kein zweiter PATCH, kein zweiter Undo-Record.
@@ -102,18 +109,21 @@ export const crudMethods = {
     const name = (this.editThemeName || '').trim();
     if (!name) { this.errorMessage = window.__app.t('motiv.error.nameRequired'); return; }
     this.busy = true;
+    const form = { editThemeName: this.editThemeName, editThemeBeschreibung: this.editThemeBeschreibung };
     try {
-      const after = { name, beschreibung: this.editThemeBeschreibung || '' };
+      const was = { name: t.name, beschreibung: t.beschreibung || '' };
+      const after = changedFields({ name, beschreibung: this.editThemeBeschreibung || '' }, was);
       await sendJson(`/motifs/themes/${t.id}`, 'PATCH', after);
       // Buchwechsel committet offene Puffer: dann gehören Historie und Nachladen
       // dem neuen Buch (onBookChanged lädt selbst), nicht diesem Save.
       if (!isSelectedBook(t.book_id)) return;
-      this._pushUndo({ kind: 'theme-fields', id: t.id, before: { name: t.name, beschreibung: t.beschreibung || '' }, after });
+      this._pushUndo({ kind: 'theme-fields', id: t.id, before: pickFields(was, Object.keys(after)), after });
+      // Zieht das Formular nach (_rebaseThemeEdit); seither Getipptes bleibt stehen.
+      this._editSent = { themeId: t.id, form };
       await this.loadBoard();
-      this._loadThemeBuffer(this.selectedTheme());
       this.errorMessage = '';
     } catch (e) { if (isSelectedBook(t.book_id)) this.errorMessage = window.__app.t('motiv.error.save'); }
-    finally { this.busy = false; }
+    finally { this.busy = false; this._editSent = null; }
   },
   // Ausstehende Puffer-Änderungen des gewählten Themas committen (Wechsel/Schliessen =
   // Save, kein stilles Verwerfen). Leerer Name verwirft nur die Umbenennung.
@@ -285,6 +295,28 @@ export const crudMethods = {
     this.editTriggerTerms = m ? (m.trigger_terms || []).slice() : [];
     this.newTriggerTerm = '';
   },
+  // Neuer Bestand unter dem offenen Editor (utils/draft-base.js). Der noch nicht
+  // übernommene Trigger-Text (`newTriggerTerm`) bleibt immer stehen.
+  _motifForm(m) {
+    return {
+      editName: m.name || '',
+      editThemeId: m.theme_id ? String(m.theme_id) : '',
+      editBeschreibung: m.beschreibung || '',
+      editTriggerTerms: (m.trigger_terms || []).slice(),
+      editFigures: (m.figures || []).map(x => ({ ...x })),
+      editDraftFigures: (m.draftFigures || []).map(x => ({ ...x })),
+      editBeats: (m.beats || []).map(x => ({ ...x })),
+      editChapters: (m.chapters || []).map(x => ({ ...x })),
+      editPages: (m.pages || []).map(x => ({ ...x })),
+    };
+  },
+  _rebaseMotifEdit(base, fresh) {
+    if (!fresh) return;
+    // Nach dem eigenen Save zählt der gesendete Stand: sonst gälte ein seither
+    // zurückgenommenes Feld als unberührt und zöge auf den gespeicherten nach.
+    const was = { ...this._motifForm(base), ...(this._editSent?.motifId === base.id ? this._editSent.form : null) };
+    Object.assign(this, rebaseDraft(pickFields(this, Object.keys(was)), was, this._motifForm(fresh)));
+  },
   // Trigger-Puffer (Chips + noch nicht übernommener Eingabe-Draft) als Term-Liste.
   _bufferTriggerTerms() {
     return mergeTriggerTerms(this.editTriggerTerms, splitTriggerInput(this.newTriggerTerm));
@@ -297,7 +329,7 @@ export const crudMethods = {
     return (this.editName || '').trim() !== (m.name || '')
       || tid !== (m.theme_id || null)
       || (this.editBeschreibung || '') !== (m.beschreibung || '')
-      || this._bufferTriggerTerms().join(', ') !== (m.trigger_terms || []).join(', ');
+      || !sameField(this._bufferTriggerTerms(), m.trigger_terms || []);
   },
   // Ungespeicherte Änderungen am Motiv gesamt (Kern-Felder ODER Soll-Verknüpfungen)?
   // Steuert Sichtbarkeit des einen Save/Cancel-Icons in der Titelzeile — es erscheint
@@ -329,39 +361,46 @@ export const crudMethods = {
     const name = (this.editName || '').trim();
     if (coreDirty && !name) { this.errorMessage = window.__app.t('motiv.error.nameRequired'); return; }
     const triggers = this._bufferTriggerTerms();
-    const triggersChanged = triggers.join('\u0000') !== (m.trigger_terms || []).join('\u0000');
+    const triggersChanged = !sameField(triggers, m.trigger_terms || []);
     // Was gesendet wird — nach dem Save werden nur Felder aus dem Server-Stand
     // nachgeladen, die seither unverändert sind. Wer während des Requests weiter-
     // tippt, behält seine Eingabe (sie ist danach wieder „ungespeichert").
     const sent = this._motifBufferSnapshot();
+    const CORE = ['editName', 'editThemeId', 'editBeschreibung', 'editTriggerTerms'];
+    const LINKS = ['editFigures', 'editDraftFigures', 'editBeats', 'editChapters', 'editPages'];
+    const form = JSON.parse(JSON.stringify(pickFields(this, [...CORE, ...LINKS])));
     // Undo-Record: vorher/nachher je geänderter Achse (motiv/history.js).
     const rec = { kind: 'motif-edit', id: m.id, before: {}, after: {} };
     this.busy = true;
     try {
       if (coreDirty) {
-        const core = {
+        const was = this._motifCoreSnap(m);
+        const core = changedFields({
           name,
           theme_id: this.editThemeId ? Number(this.editThemeId) : null,
           beschreibung: this.editBeschreibung || '',
           trigger_terms: triggers,
-        };
+        }, was);
         await sendJson(`/motifs/${m.id}`, 'PATCH', core);
-        rec.before.core = this._motifCoreSnap(m);
-        rec.after.core = { ...core, trigger_terms: [...triggers] };
+        rec.before.core = pickFields(was, Object.keys(core));
+        rec.after.core = structuredClone(core);
+        this._editSent = { motifId: m.id, form: pickFields(form, CORE) };
         // Neue Trigger wirken erst nach einem Scan — die Fundstellen bieten ihn an.
         if (triggersChanged) this.triggerRescanMotifId = m.id;
       }
       if (linksDirty) {
-        const links = {
+        const was = this._motifLinkSnap(m);
+        const links = changedFields({
           figures: this.editFigures.map(f => f.figId),
           draftFigures: this.editDraftFigures.map(f => f.id),
           beats: this.editBeats.map(b => b.id),
           chapters: this.editChapters.map(c => c.id),
           pages: this.editPages.map(p => p.id),
-        };
+        }, was);
         await sendJson(`/motifs/${m.id}/links`, 'PUT', links);
-        rec.before.links = this._motifLinkSnap(m);
+        rec.before.links = pickFields(was, Object.keys(links));
         rec.after.links = links;
+        this._editSent = { motifId: m.id, form: { ...this._editSent?.form, ...pickFields(form, LINKS) } };
       }
       if (!isSelectedBook(m.book_id)) return; // Buchwechsel-Commit: s. _saveThemeEditNow
       this._pushUndo(rec);
@@ -384,7 +423,7 @@ export const crudMethods = {
         } catch (_) { /* loadBoard meldet selbst */ }
       }
     }
-    finally { this.busy = false; }
+    finally { this.busy = false; this._editSent = null; }
   },
   // Momentaufnahme aller Puffer als Vergleichsschlüssel (Kern-Felder einzeln,
   // Verknüpfungen je Brücke als ID-Liste).

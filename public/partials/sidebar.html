@@ -158,7 +158,7 @@
             <template x-if="treeShowSummaries && pageSummaryText(page.id)">
               <span class="page-item-summary" x-text="pageSummaryText(page.id)"></span>
             </template>
-            <span x-show="tokEsts[page.id] || $store.badges.ideenCounts[page.id] > 0 || $store.badges.rechercheCounts[page.id] > 0 || _isSingleSectionChapter(item)" class="tok-stats">
+            <span x-show="tokEsts[page.id] || $store.badges.shareCommentCounts[page.id] > 0 || $store.badges.ideenCounts[page.id] > 0 || $store.badges.rechercheCounts[page.id] > 0 || _isSingleSectionChapter(item)" class="tok-stats">
               <span class="tag tree-chapter-excluded-tag" x-show="item.excluded && _isSingleSectionChapter(item)" x-text="t('sidebar.excludedBadge')"
                     :data-tip="t('sidebar.excludedTitle', { name: item.name })"></span>
               <template x-if="tokEsts[page.id]?.words > 0">
@@ -172,6 +172,12 @@
               <template x-if="tokEsts[page.id] && tokEsts[page.id].words === 0">
                 <span class="badge badge--sm badge-neutral tok-empty" x-text="t('sidebar.empty')"></span>
               </template>
+              <span x-show="$store.badges.shareCommentCounts[page.id] > 0"
+                    class="count-badge count-badge--outline comment-count-badge internal-link" tabindex="-1"
+                    @click.stop.prevent="openPageComments(page.id)"
+                    x-text="$store.badges.shareCommentCounts[page.id]"
+                    :data-tip="tn('share.openCommentsTitle', $store.badges.shareCommentCounts[page.id])"
+                    :aria-label="tn('share.openCommentsTitle', $store.badges.shareCommentCounts[page.id])"></span>
               <span x-show="$store.badges.ideenCounts[page.id] > 0"
                     class="count-badge count-badge--outline ideen-count-badge internal-link" tabindex="-1"
                     @click.stop.prevent="openIdeenForPage(page.id)"

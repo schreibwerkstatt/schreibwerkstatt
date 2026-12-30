@@ -2,6 +2,9 @@
 <!-- Eine Befund-Zeile + Detail der Kontinuitätskarte (Fragment, string-seitiger
      @include aus kontinuitaet.html, im x-for-Scope `issue`, `i` der kontinuitaetCard). -->
 <div>
+  <template x-for="kopf in kapitelKoepfeVor(issue)" :key="kopf.key">
+    <!-- @include chapter-group-head -->
+  </template>
   <!-- Enter/Space nur auf der Zeile selbst (.self): die Stellen-Knöpfe darin
        behalten ihre eigene Tastaturbedienung. -->
   <div class="entity-row"

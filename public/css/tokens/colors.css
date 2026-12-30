@@ -47,9 +47,9 @@
   --color-warn-text: #854F0B;
   --color-pending: #f59e0b;
   /* Suchtreffer (Find-Leiste Notebook- + Bucheditor): alle / aktueller. */
-  --color-find-match-bg: #F5D98A;
-  --color-find-current-bg: #D9822B;
-  --color-find-current-text: #1a1a1a;
+  --color-find-match-bg: #ffff00;
+  --color-find-current-bg: #ff9632;
+  --color-find-text: #000;
   --color-err-bg: #FCEBEB;
   --color-err-text: #A32D2D;
   --color-err-border: #E24B4A;
@@ -265,6 +265,14 @@
   --card-accent-event-extern_kulturell: oklab(from #a05a7a max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
   --card-accent-event-extern_krieg: oklab(from #8e4438 max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
   --card-accent-event-sonstiges: oklab(from #8a8278 max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  /* Farbgruppen der Zeitgrafik (cards/ereignisse/subtyp.js#eventGruppe): auch bei
+     Farbfehlsichtigkeit unterscheidbar, je Theme eigene Stufen. */
+  --event-group-familie: #e06a9a;
+  --event-group-arbeit: #3d8fd6;
+  --event-group-konflikt: #b8500f;
+  --event-group-wende: #4a3aa7;
+  --event-group-welt: #0f9a6c;
+  --event-group-uebrig: #8a8278;
 
   /* Figuren-Palette */
   --palette-blue:   #2d6a9f;
@@ -337,9 +345,9 @@
   --color-warn-bg: rgba(184, 134, 11, 0.18);
   --color-warn-text: #e5b960;
   --color-pending: #fbbf24;
-  --color-find-match-bg: rgba(240, 190, 70, 0.42);
-  --color-find-current-bg: #f2a541;
-  --color-find-current-text: #1a1a1a;
+  --color-find-match-bg: #ffff00;
+  --color-find-current-bg: #ff9632;
+  --color-find-text: #000;
   --color-err-bg: rgba(226, 75, 74, 0.18);
   --color-err-text: #ff9090;
   --color-err-border: #e85a58;
@@ -413,6 +421,12 @@
   --accent-lift: 0.19;
   --accent-chroma: 0.94;
   --accent-floor: 0.66;
+  --event-group-familie: #dd6c96;
+  --event-group-arbeit: #4f9ada;
+  --event-group-konflikt: #c4561a;
+  --event-group-wende: #7560de;
+  --event-group-welt: #1f9d74;
+  --event-group-uebrig: #a39b90;
 
   --color-border-contrast: #d8d8d8;
 

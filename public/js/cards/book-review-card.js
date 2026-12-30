@@ -129,7 +129,7 @@ export function registerBookReviewCard() {
         if (Alpine.store('nav').selectedBookId) await window.__app.loadBookReviewHistory(Alpine.store('nav').selectedBookId);
       },
       async onOpen() {
-        if (Alpine.store('nav').selectedBookId) await window.__app.loadBookReviewHistory(Alpine.store('nav').selectedBookId);
+        if (Alpine.store('nav').selectedBookId) return window.__app.loadBookReviewHistory(Alpine.store('nav').selectedBookId);
       },
     }),
   }));

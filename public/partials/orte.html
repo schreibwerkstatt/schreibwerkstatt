@@ -11,9 +11,7 @@
     <div class="card-header-titlebar">
       <span class="card-eyebrow" x-text="$app.selectedBookName"></span>
       <span class="card-title" x-text="$app.t('orte.title')"></span>
-      <div class="card-subline" x-show="$store.catalogUi.orteUpdatedAt && !cardLoading">
-        <span class="card-timestamp" x-text="$app.t('common.asOf', { date: orteUpdatedLabel() })"></span>
-      </div>
+      <div x-analysis-stand="!cardLoading && $store.jobs.analysisStand.orte"></div>
     </div>
     <div class="card-actions">
       <button type="button" class="icon-btn icon-btn--ghost" x-show="$store.nav.selectedBookId"
@@ -37,7 +35,10 @@
     </div>
   </template>
 
-  <div x-show="$store.catalog.orte.length === 0 && !cardLoading && !ortEdit.mode" class="card-empty">
+  <div x-show="cardLoadFailed && !cardLoading && $store.catalog.orte.length === 0" class="card-empty" x-cloak>
+    <!-- @include card-load-failed -->
+  </div>
+  <div x-show="!cardLoadFailed && $store.catalog.orte.length === 0 && !cardLoading && !ortEdit.mode" class="card-empty">
     <p class="card-empty-text" x-text="$app.t('common.noAnalysisYet')"></p>
     <p class="card-empty-hint" x-text="$app.t('empty.orte.hint')"></p>
     <!-- @include update-all-cta -->
@@ -84,6 +85,7 @@
         <span class="count-badge" x-text="c.n"></span>
       </button>
     </template>
+    <!-- @include view-menu -->
     <span class="filter-count" x-text="orteFiltered.length + ' / ' + $store.catalog.orte.length"></span>
   </div>
 

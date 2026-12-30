@@ -38,7 +38,7 @@ const RESULT = {
 };
 
 test('Grundansicht: Erledigte aus, «Kein Fehler» und Verworfene verborgen', () => {
-  assert.deepEqual({ ...KONTINUITAET_VIEW_DEFAULTS }, { hideResolved: true, showDismissed: false, showDiscarded: false });
+  assert.deepEqual({ ...KONTINUITAET_VIEW_DEFAULTS }, { hideResolved: true, showDismissed: false, showDiscarded: false, groupByChapter: false });
   setView({});
   const c = card(RESULT);
   assert.deepEqual(ids(c), [5, 1]);
@@ -67,10 +67,10 @@ test('Schalter holen ihren Stand zurück, Sortierung nach Triage-Rang dann Schwe
 test('Einblend-Schalter ohne Befunde dahinter fehlen im Menü und zählen nicht', () => {
   const c = card({ issues: [{ id: 1, schwere: 'mittel' }], discarded: [] });
   setView({ showDismissed: true, showDiscarded: true });
-  assert.deepEqual(c.viewMenuSpec().items.map(i => i.key), ['hideResolved']);
+  assert.deepEqual(c.viewMenuSpec().items.map(i => i.key), ['hideResolved', 'groupByChapter']);
   assert.equal(changes(c), 0);
   setView({});
-  assert.deepEqual(card(RESULT).viewMenuSpec().items.map(i => i.key), ['hideResolved', 'showDismissed', 'showDiscarded']);
+  assert.deepEqual(card(RESULT).viewMenuSpec().items.map(i => i.key), ['hideResolved', 'showDismissed', 'showDiscarded', 'groupByChapter']);
 });
 
 test('Menü-Schalter schreiben die Ansicht in place', () => {

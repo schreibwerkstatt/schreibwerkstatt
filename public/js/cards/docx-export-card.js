@@ -78,7 +78,7 @@ export function registerDocxExportCard() {
         },
         onBookChanged: () => {
           this._resetExportRun();
-          this._ensureExportPicked();
+          this._resetExportScope();
           this.exportSnapshotId = '';
           this._resetReview();
           if (window.__app?.showDocxExportCard) return Promise.all([this._loadExportSnapshots(), this.loadReviewImports()]);
@@ -121,7 +121,8 @@ export function registerDocxExportCard() {
       this.savedAt = null;
       this.exportError = '';
       try {
-        const r = await fetch(`/docx-export/profiles/${this.activeProfile.id}`, {
+        const id = this.activeProfile.id;
+        const r = await fetch(`/docx-export/profiles/${id}`, {
           method: 'PUT', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ name: this.activeProfile.name, config: this.activeProfile.config }),
         });
@@ -130,9 +131,11 @@ export function registerDocxExportCard() {
           this.exportError = window.__app.tError(d) || window.__app.t('docxExport.error.saveFailed');
           return;
         }
-        this.activeProfile = await r.json();
-        const idx = this.profiles.findIndex(p => p.id === this.activeProfile.id);
-        if (idx >= 0) this.profiles[idx].name = this.activeProfile.name;
+        const saved = await r.json();
+        const idx = this.profiles.findIndex(p => p.id === saved.id);
+        if (idx >= 0) this.profiles[idx].name = saved.name;
+        if (this.activeProfile?.id !== id) return; // inzwischen ein anderes Profil gewählt
+        this.activeProfile = saved;
         this._flashSaved();
       } catch {
         this.exportError = window.__app.t('docxExport.error.saveFailed');
@@ -184,7 +187,8 @@ export function registerDocxExportCard() {
         if (this.exportError) return;
       }
       const ref = this._exportEntity();
-      if (!ref || !this.activeProfile) { this.exportError = window.__app.t('docxExport.error.startFailed'); return; }
+      if (!ref) { this.exportError = window.__app.t('export.error.scopeMissing'); return; }
+      if (!this.activeProfile) { this.exportError = window.__app.t('docxExport.error.startFailed'); return; }
       const snapId = this._exportSnapshotIdForSubmit();
       this.exportReviewSkipped = 0;
       await this._runExportJob({

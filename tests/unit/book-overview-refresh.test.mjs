@@ -136,8 +136,8 @@ test('Refresh zieht Figuren, Schauplätze und Szenen im Katalog nach', async () 
     applyFigurenList: figurenMethods.applyFigurenList,
   };
   parts.figuren = { data: { figuren: [{ id: 'fig_1', name: 'Neu', typ: 'quatsch' }] } };
-  parts.orte = { data: { orte: [{ id: 'loc_1', name: 'Neu' }], updated_at: 'T1' } };
-  parts.szenen = { data: { szenen: [{ id: 's1', titel: 'Neu' }], updated_at: 'T2' } };
+  parts.orte = { data: { orte: [{ id: 'loc_1', name: 'Neu' }] } };
+  parts.szenen = { data: { szenen: [{ id: 's1', titel: 'Neu' }] } };
   const ctx = makeCtx();
   await ctx.loadBookOverview(7, { fresh: true });
   assert.equal(stores.catalog.figuren[0].name, 'Neu');
@@ -145,9 +145,7 @@ test('Refresh zieht Figuren, Schauplätze und Szenen im Katalog nach', async () 
   assert.equal(globalThis.window.__app._figurLookupIndex, null);
   assert.equal(fallback, 1);
   assert.equal(stores.catalog.orte[0].name, 'Neu');
-  assert.equal(stores.catalogUi.orteUpdatedAt, 'T1');
   assert.equal(stores.catalog.szenen[0].titel, 'Neu');
-  assert.equal(stores.catalogUi.szenenUpdatedAt, 'T2');
 });
 
 test('Katalog während des Requests geändert: die ältere Antwort überschreibt ihn nicht', async () => {

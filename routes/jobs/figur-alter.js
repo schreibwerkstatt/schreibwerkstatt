@@ -99,7 +99,7 @@ function computeContentSig(pages, figuren, model, { zeitlinieReal = false, yearM
   for (const p of pages) h.update(`|p${p.id}:${p.updated_at || ''}`);
   for (const f of figuren) {
     const y = yearMap?.get(f.id);
-    h.update(`|f${f.id}:${f.name}:${f.kurzname || ''}:${f.weitere_namen || ''}:${f.aliases || ''}:${f.ist_erzaehler ? 'E' : ''}:${f.geburtstag || ''}:${y?.jahr_im_roman ?? ''}:${y?.geburtsjahr ?? ''}`);
+    h.update(`|f${f.id}:${f.name}:${f.kurzname || ''}:${f.weitere_namen || ''}:${f.aliases || ''}${f.namenlos == null ? '' : `:n${f.namenlos}`}:${f.ist_erzaehler ? 'E' : ''}:${f.geburtstag || ''}:${y?.jahr_im_roman ?? ''}:${y?.geburtsjahr ?? ''}`);
   }
   return h.digest('hex');
 }
@@ -170,7 +170,7 @@ async function _semanticStellen(bookId, fig, pageMeta, nameIndex, signal, pageTe
  *  oder Zusammenfuehren ist eine Nennung wie im Erwaehnungs-Index. */
 function loadAgeFigures(bookId, userEmail) {
   return db.prepare(`
-    SELECT f.id, f.fig_id, f.name, f.kurzname, f.weitere_namen, f.ist_erzaehler, f.typ, f.geburtstag,
+    SELECT f.id, f.fig_id, f.name, f.kurzname, f.weitere_namen, f.namenlos, f.ist_erzaehler, f.typ, f.geburtstag,
            ${figureAliasesSql('f')} AS aliases
     FROM figures f
     WHERE f.book_id = ? AND f.user_email IS ? AND ${activeFigureSql('f')}

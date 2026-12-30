@@ -46,6 +46,7 @@ export function registerFolderImportCard() {
     jobTokOut: 0,
     jobTokPerSec: null,
     result: null,
+    _startedInBook: '',
     _pollTimer: null,
     _lifecycle: null,
 
@@ -58,8 +59,11 @@ export function registerFolderImportCard() {
           if (Alpine.store('nav').selectedBookId) {
             this.mode = 'merge';
           }
+          this._takeLaunchedFile();
         },
-        onViewReset: () => this.reset(),
+        // Ein laufender Import überlebt die Startseite samt Ergebnis: Hinweise und
+        // Protokoll stehen nur hier.
+        onViewReset: () => { if (!this.busy) this.reset(); },
         // Import-Art vorwählen (Welcome-Karte «Manuskript importieren»,
         // app-onboarding.js#openManuscriptImport). Ein laufender Import behält
         // seine Art; ein Wechsel verwirft die gewählte Datei (sie passt nicht).
@@ -84,7 +88,7 @@ export function registerFolderImportCard() {
 
     _takeLaunchedFile() {
       const pending = window.__pendingImportFile;
-      if (!pending?.file) return;
+      if (!pending?.file || this.busy) return; // laufender Import: beim nächsten Öffnen
       window.__pendingImportFile = null;
       this.reset();
       this.importKind = pending.kind;
@@ -267,6 +271,7 @@ export function registerFolderImportCard() {
       this.busy = true;
       this.errorMessage = '';
       this.result = null;
+      this._startedInBook = String(Alpine.store('nav').selectedBookId || '');
       let url;
       if (this.importKind === 'swbook') {
         url = '/jobs/book-import';
@@ -347,6 +352,9 @@ export function registerFolderImportCard() {
     async _enterImportedBook(bookId) {
       const app = window.__app;
       await app.loadBooks(); // lädt auch den Baum des offenen Buchs (Import dort hinein)
+      // Der User arbeitet inzwischen anderswo: nicht aus seinem Buch reissen, die
+      // Buchliste kennt das neue.
+      if (!app.showFolderImportCard || String(Alpine.store('nav').selectedBookId || '') !== this._startedInBook) return;
       await app._switchToBook(bookId);
     },
   }));

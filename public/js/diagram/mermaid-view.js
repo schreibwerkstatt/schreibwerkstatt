@@ -128,6 +128,10 @@ let _errorLabel = null;
 // Beobachter auf `data-theme` (einer pro Sitzung, `null` = noch keiner).
 let _themeWatch = null;
 
+/** Ein Bild ist neu dazugekommen, der Quelltext daneben ab jetzt ausgeblendet:
+ *  eine offene Suche muss neu suchen. */
+export const DIAGRAMS_DRAWN = 'diagrams-drawn';
+
 /** Ereignis nach einem Theme-Nachzug. Oberflaechen, deren Geometrie an der
  *  GEMESSENEN Diagrammhoehe haengt, muessen danach neu messen — die
  *  Notebook-Leseansicht deckelt ihren Kasten so
@@ -215,7 +219,9 @@ export async function renderDiagramsIn(root, opts = {}) {
 
   const pending = found.filter(({ el, code }) => !_isDrawn(el, code, theme));
   if (!pending.length) return { rendered: 0, failed: 0 };
-  return _draw(pending, theme, opts);
+  const res = await _draw(pending, theme, opts);
+  if (res.rendered) document.dispatchEvent(new CustomEvent(DIAGRAMS_DRAWN));
+  return res;
 }
 
 /** Traegt `el` schon das Bild zu diesem Quelltext UND diesem Theme? */

@@ -147,7 +147,7 @@ export const dndMethods = {
     const prev = this.motifs;
     const seq = this._motifSortSeq = (this._motifSortSeq || 0) + 1;
     const rec = { kind: 'motif-move', id: m.id, beforeTheme: m.theme_id || null, afterTheme: target, beforeOrder: this._motifOrder(), afterOrder: order };
-    this.motifs = this.motifs.map(x => (x.id === m.id ? { ...x, theme_id: target } : x));
+    this._setBoardRows({ motifs: this.motifs.map(x => (x.id === m.id ? { ...x, theme_id: target } : x)) });
     this._setOrder('motifs', order);
     const bookId = this.$store.nav.selectedBookId;
     let failed = false;

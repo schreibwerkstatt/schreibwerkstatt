@@ -27,6 +27,8 @@ const ELLIPSIS = '…';
  * @returns {Array<{t:string,v:string,c:string}>|null}
  */
 export function suggestionDiffParts(oldText, newText) {
+  // Streichung: die ganze Stelle fällt weg, auch wenn sie für den Wort-Diff zu lang ist.
+  if (!String(newText ?? '').trim()) return [{ t: 'del', v: String(oldText ?? ''), c: 'diff-del' }];
   const parts = wordDiff(String(oldText ?? ''), String(newText ?? ''));
   if (!parts) return null;
   const sentences = sentenceUnits(parts);

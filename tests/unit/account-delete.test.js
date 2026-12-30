@@ -311,7 +311,7 @@ test('USER_REF_PLAN deckt jede konto-bezogene Spalte des Schemas ab', () => {
 });
 
 test('USER_REF_PLAN: nur bekannte Modi, keep/sentinel/anonymize mit Begruendung', () => {
-  const MODES = new Set(['fk', 'sweep', 'anonymize', 'sentinel', 'keep', 'books', 'store', 'account', 'tokens']);
+  const MODES = new Set(['fk', 'sweep', 'anonymize', 'sentinel', 'handover', 'keep', 'books', 'store', 'account', 'tokens']);
   for (const e of USER_REF_PLAN) {
     assert.ok(MODES.has(e.mode), `${e.table}.${e.column}: unbekannter Modus "${e.mode}"`);
     // Eine Zeile, die den Personenbezug BEHAELT, braucht eine Begruendung —

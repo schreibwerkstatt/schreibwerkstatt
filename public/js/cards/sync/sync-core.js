@@ -160,6 +160,7 @@ export function createSyncCard(spec) {
       _statusCheckedAt: {},
       _linksLoaded: false,
       _pendingStatusPage: null,
+      _onPagesLoaded: null, _onPageOpened: null, _onBookChanged: null, _onJobFinished: null,
       // Konflikt-Diff (Modal im Buchorganizer): Seite + beide Stände.
       hasConflict: true,
       conflictOpen: null,

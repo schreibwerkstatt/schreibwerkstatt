@@ -26,9 +26,8 @@ const PARTIALS = join(REPO_ROOT, 'public', 'partials');
 // Ausdrücke, die eine Katalog-Liste einer Karte liefern (gefiltert + sortiert).
 const CATALOG_LISTS = [
   'orteFiltered',          // Schauplätze: Liste + Locate-Liste der Geo-Karte
-  'filteredFiguren()',     // Figuren
-  'szenenFiltered',        // Szenen
-  'songsFiltered',         // Musik
+  'kapitelListe()',        // Figuren, Schauplätze, Musik (cards/chapter-group-view.js)
+  'szenenListe',           // Szenen
   'filteredEreignisse()',  // Ereignisse
   'g.fakten',              // Weltfakten (Fenster je Kategorie)
   'referenceFiguren()',    // Referenz-Slot neben dem Notebook-Editor (Buch-Scope = ganzer Katalog)

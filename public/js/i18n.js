@@ -283,6 +283,7 @@ export const i18nMethods = {
     if (locale === this.$store.shell.uiLocale) return;
     await configureI18n(locale);
     this.$store.shell.uiLocale = locale;
+    this.contentLocale = locale; // Satzgrenzen im Fokusmodus
     // Ohne explizite Default-Region folgt die Region der Sprache (en → US,
     // de → CH); eine gesetzte bleibt.
     this.$store.shell.defaultRegion = effectiveRegion(locale);

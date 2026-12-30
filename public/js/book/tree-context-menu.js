@@ -6,7 +6,9 @@ import { tFetchError } from '../i18n.js';
 import { isChapterItem, findChapterItem } from './tree/chapter-items.js';
 import { isTempId } from '../repo/structure-queue.js';
 import { readDraft, moveDraftToBackup } from '../editor/draft-storage.js';
+import { claimNav } from '../app/nav-intent.js';
 import { isSelectedBook } from '../cards/book-guard.js';
+import { openPageComments } from '../cards/share-link-comments.js';
 // Pagetree-Rechtsklick-Menü. Aktionen pro Node-Typ:
 //   page    → Öffnen, Editieren (Notebook), Teilen, Exportieren, Neues Kapitel,
 //             Mit nächstem Abschnitt zusammenführen, Löschen (danger)
@@ -35,6 +37,13 @@ import { isSelectedBook } from '../cards/book-guard.js';
 // `this` ist die Alpine-Root-Komponente.
 
 const MENU_CLOSE_EVENTS = [EVT.BOOK_CHANGED, EVT.PAGES_LOADED, EVT.VIEW_RESET];
+
+// Plaketten einer Zeile als Menü-Einträge: Icon + Text je Art.
+const CTX_BADGES = {
+  kommentare: { icon: 'message-square', label: 'pagetreeCtx.openKommentare' },
+  ideen: { icon: 'lightbulb', label: 'pagetreeCtx.openIdeen' },
+  recherche: { icon: 'compass', label: 'pagetreeCtx.openRecherche' },
+};
 
 export const treeContextMenuMethods = {
   // Rechtsklick bzw. Long-Press auf eine Baum-Zeile. Mechanik (Position,
@@ -109,11 +118,11 @@ export const treeContextMenuMethods = {
     const add = (kind, scope, id, n) => {
       if (n > 0 && !out.some(o => o.kind === kind)) out.push({
         kind, scope, id, n,
-        icon: kind === 'ideen' ? 'lightbulb' : 'compass',
-        label: kind === 'ideen' ? 'pagetreeCtx.openIdeen' : 'pagetreeCtx.openRecherche',
+        ...CTX_BADGES[kind],
       });
     };
     if (target.kind === 'page') {
+      add('kommentare', 'page', target.id, b.shareCommentCounts[target.id] || 0);
       add('ideen', 'page', target.id, b.ideenCounts[target.id] || 0);
       add('recherche', 'page', target.id, b.rechercheCounts[target.id] || 0);
     }
@@ -126,7 +135,8 @@ export const treeContextMenuMethods = {
 
   pagetreeCtxOpenBadge(badge) {
     if (!badge) return;
-    if (badge.kind === 'ideen') {
+    if (badge.kind === 'kommentare') openPageComments(this, badge.id);
+    else if (badge.kind === 'ideen') {
       if (badge.scope === 'page') this.openIdeenForPage(badge.id);
       else this.openIdeenForChapter(badge.id);
     } else if (badge.scope === 'page') this.openRechercheForPage(badge.id);
@@ -423,6 +433,8 @@ export const treeContextMenuMethods = {
     await this.loadPages?.({ fresh: true });
     const merged = this._findTreePage(a.id);
     if (open && merged) await this.selectPage(merged);
+    // Leser-Kommentare des zweiten Abschnitts gehören jetzt hierher.
+    window.dispatchEvent(new CustomEvent(EVT.SHARE_COMMENTS_CHANGED));
     window.dispatchEvent(new CustomEvent(EVT.XREFS_CHANGED, { detail: { bookId: bookId ?? null } }));
     this.setStatus(this.t('pagetreeCtx.mergeDone', { name: a.name }), false, 5000);
   },
@@ -440,14 +452,11 @@ export const treeContextMenuMethods = {
     if (!item || item.solo || item.hasChildren) return;
     if (target.single) {
       if (item.pages.length !== 1) return;
-      const ok = await this.appConfirm({
-        message: this.t('pagetreeCtx.confirmDeleteSingleChapter', { name: item.name }),
-        confirmLabel: this.t('common.delete'),
-        cancelLabel: this.t('common.cancel'),
-        danger: true,
-      });
-      if (!ok) return;
       const page = item.pages[0];
+      if (!await this.confirmDeleteSingleChapter(item.name, { chapterId, pageId: page.id })) return;
+      // Während der Rückfrage kann ein anderer Tab Inhalt ergänzt haben.
+      const now = this._findTreeChapter(chapterId);
+      if (!now || now.hasChildren || now.pages.length !== 1 || now.pages[0].id !== page.id) return;
       const wasOpen = this.currentPage?.id === page.id;
       if (!await this.deletePageById(page.id, { name: page.name, confirm: false })) return;
       await this.deleteChapterById(chapterId);
@@ -456,13 +465,9 @@ export const treeContextMenuMethods = {
       return;
     } else {
       if (item.pages.length > 0) return;
-      const ok = await this.appConfirm({
-        message: this.t('bookOrganizer.confirmDeleteChapter', { name: item.name }),
-        confirmLabel: this.t('common.delete'),
-        cancelLabel: this.t('common.cancel'),
-        danger: true,
-      });
-      if (!ok) return;
+      if (!await this.confirmDeleteChapter(item.name, chapterId)) return;
+      const now = this._findTreeChapter(chapterId);
+      if (!now || now.hasChildren || now.pages.length) return;
     }
     await this.deleteChapterById(chapterId);
   },
@@ -571,6 +576,6 @@ export const treeContextMenuMethods = {
       window.dispatchEvent(new CustomEvent(EVT.EXPORT_PRESET, { detail: preset }));
     }
     if (!this.showExportCard) await this.toggleExportCard();
-    else this._scrollToCardByKey('export');
+    else { claimNav(this); this._scrollToCardByKey('export'); }
   },
 };

@@ -318,3 +318,52 @@ test('Vorschlagsart insert_before wird gespeichert', async () => {
   const row = db.prepare('SELECT suggestion_kind, suggestion_text, suggestion_state FROM share_comments WHERE import_id = ?').get(importId);
   assert.deepEqual({ ...row }, { suggestion_kind: 'insert_before', suggestion_text: 'Neu am Kapitelanfang.', suggestion_state: 'open' });
 });
+
+// Zwischen Abgleich (Worker) und Anlegen kann der Faden gelöscht werden: die
+// Antworten darauf dürfen den ganzen Rücklauf nicht abbrechen.
+test('Antwort auf einen inzwischen gelöschten Faden wird ein eigener Kommentar, der Rest kommt an', () => {
+  const { createImport } = require('../../db/review-imports');
+  const first = createImport({ bookId: BOOK, createdBy: OWNER, filename: 'a.docx', comments: [{ author: 'Lea', body: 'Bleibt.', bid: null }] });
+  const alive = db.prepare('SELECT id FROM share_comments WHERE import_id = ?').get(first.importId).id;
+  const res = createImport({
+    bookId: BOOK, createdBy: OWNER, filename: 'b.docx', report: [], unmatched: 0,
+    suggestions: [{ author: 'Lea', bid: 'aaaa0001', quote: 'x', start: 0, end: 1, text: 'y' }],
+    replies: [{ parentId: 999999, author: 'Lea', body: 'Eins.' }, { parentId: 999999, author: 'Mia', body: 'Zwei.' }, { parentId: alive, author: 'Lea', body: 'Drei.' }],
+  });
+  assert.deepEqual([res.suggestions, res.comments, res.replies, res.orphaned], [1, 1, 1, 1]);
+  const rows = db.prepare('SELECT id, parent_id, body FROM share_comments WHERE import_id = ? AND suggestion_text IS NULL ORDER BY id').all(res.importId);
+  assert.deepEqual(rows.map(r => [r.body, r.parent_id]), [['Eins.', null], ['Zwei.', rows[0].id], ['Drei.', alive]]);
+  const imp = db.prepare('SELECT comment_count, unmatched_count, report_json FROM review_imports WHERE id = ?').get(res.importId);
+  assert.deepEqual([imp.comment_count, imp.unmatched_count], [1, 1]);
+  assert.deepEqual(JSON.parse(imp.report_json), [{ kind: 'comment', text: 'Eins.', author: 'Lea' }]);
+});
+
+test('Rundweg: Antwort an einem Vorschlag ohne Begründung kommt nicht als neuer Kommentar zurück', async () => {
+  const { createImport, openThreadsForExport } = require('../../db/review-imports');
+  const { buildDocxProfile } = require('../../lib/export-builders/docx');
+  const { blocksFromPages } = require('../../lib/docx-review/blocks');
+  const bundle = demoBundle({ bookId: BOOK });
+  const [b] = blocksFromPages(bundle.groups.flatMap(g => g.pages.map(x => ({ id: x.p.id, html: x.pd.html }))));
+  const { importId } = createImport({ bookId: BOOK, createdBy: OWNER, filename: 'a.docx', suggestions: [
+    { author: 'Lea', bid: b.bid, quote: 'unruhigen', start: b.text.indexOf('unruhigen'), end: b.text.indexOf('unruhigen') + 9, text: 'wirren' }] });
+  const id = db.prepare('SELECT id FROM share_comments WHERE import_id = ?').get(importId).id;
+  assert.equal((await srv.api('POST', `/share/api/comments/${id}/replies`, { body: 'Lieber nicht.' })).status, 200);
+  const buf = await buildDocxProfile(bundle, { lang: 'de', reviewThreads: openThreadsForExport(OWNER, BOOK, { allLinks: true }) });
+  const again = await importAs(OWNER, 'rundweg.docx', buf);
+  assert.deepEqual([again.suggestions, again.comments, again.replies], [0, 0, 0]);
+});
+
+test('Offene Vorschläge: gelöschter Absatz ohne Block nennt den Abschnitt, in dem sein Text noch steht', async () => {
+  const page = db.prepare("SELECT page_id, body_html FROM pages WHERE book_id = ? AND body_html LIKE '%data-bid%' ORDER BY page_id LIMIT 1").get(BOOK);
+  const text = require('../../lib/docx-review/blocks').blocksFromPages([{ id: page.page_id, html: page.body_html }])[0].text;
+  // Ganz kurze und sehr lange Absätze zählen auch.
+  const kurz = text.split(' ')[0], lang = 'Ein sehr langer Absatz ohne Ende. '.repeat(100).trim();
+  const vorher = page.body_html;
+  db.prepare('UPDATE pages SET body_html = ? WHERE page_id = ?').run(`${vorher}<p>Davor. ${lang} Danach.</p><p>Er sagte «<em>Nein</em>» am Haus<strong>tor</strong>.<br>Zweite Zeile. Und mehr.</p>`, page.page_id);
+  const add = (quote) => ({ kind: 'delete_block', bid: 'ffffffffffffff99', quote, start: 0, end: quote.length, text: '', author: 'L', date: null });
+  const id = require('../../db/review-imports').createImport({ bookId: BOOK, createdBy: OWNER, filename: 'x.docx', suggestions: [add(text), add('Diesen Satz gibt es im Buch nirgends mehr.'), add('Er sagte «Nein» am Haustor.Zweite Zeile.'), add(kurz), add(lang)], comments: [], report: [] });
+  const open = await srv.api('GET', `/share/api/review-imports/${id.importId ?? id.id ?? id}/open`);
+  assert.equal(open.status, 200, open.text);
+  assert.deepEqual(open.json.map(r => [r.page_id, r.text_page_id]), [[null, page.page_id], [null, null], [null, page.page_id], [null, page.page_id], [null, page.page_id]]);
+  db.prepare('UPDATE pages SET body_html = ? WHERE page_id = ?').run(vorher, page.page_id);
+});

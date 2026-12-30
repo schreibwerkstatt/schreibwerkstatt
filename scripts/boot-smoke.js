@@ -22,6 +22,8 @@ const env = {
   DB_PATH: tmpDb,
   LOG_FILE: tmpLog,
   LOCAL_DEV_MODE: 'false',
+  // Stirbt boot-smoke.js hart (SIGKILL/OOM), beendet sich server.js selbst.
+  SW_PARENT_WATCHDOG: '1',
   APP_URL: 'http://localhost:' + PORT,
 };
 

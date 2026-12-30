@@ -209,6 +209,10 @@ test('Reiter «Lebenslauf» beim Öffnen: Alters-Index und Vorauswahl laden', as
   c.figurenLebenslaufEnsureAuswahl = () => { seen.push('auswahl'); };
   c.figurenGraphModus = 'lebenslauf';
   await c._ensureFigurenTabDaten();
+  assert.deepEqual(seen, ['alter'], 'Schulwege und Stationen fehlen: noch keine Vorauswahl');
+  seen.length = 0;
+  Object.assign(c, { figurenAlterData: {}, figurSchulBereit: true, figurStationenBereit: true });
+  await c._ensureFigurenTabDaten();
   assert.deepEqual(seen, ['alter', 'auswahl']);
   seen.length = 0;
   c.figurenGraphModus = 'alter';
@@ -243,6 +247,35 @@ test('Neuer Geburtstag im Steckbrief: Alters-Index samt Geburten neu geholt, ohn
     await new Promise(r => setTimeout(r, 20));
     assert.equal(env.calls.filter(x => x.path === '/figures/1/alter').length, geladen ? 1 : 0);
   }
+});
+
+test('Reiter «Alter» und «Lebenslauf» sind erst bereit, wenn alle Antworten da sind; ein Fehlschlag zählt als Antwort', async () => {
+  const env = setup({ figuren: [] });
+  const c = await card(env);
+  c.cardLoading = true;
+  const stand = () => [c.figurenAlterBereit(), c.figurenLebenslaufBereit()];
+  assert.deepEqual(stand(), [false, false]);
+  env.routes['GET /figures/1/schulwege'] = { status: 500, body: {} };
+  await c.loadFigurenSchulwege();
+  env.routes['GET /figures/1/alter'] = { status: 500, body: {} };
+  await c.loadFigurenAlter();
+  assert.deepEqual(stand(), [false, false], 'Katalog fehlt noch');
+  env.stores.catalog.figuren = [ANNA];
+  assert.deepEqual(stand(), [true, false], 'Stationen fehlen dem Lebenslauf');
+  await c.loadFigurenStationen();
+  assert.deepEqual(stand(), [true, true]);
+  c.cardLoading = false;
+  env.stores.catalog.figuren = [];
+  assert.deepEqual(stand(), [true, true], 'Buch ohne Figuren: Leerzustand statt Skelett');
+  c._resetFigurenAlter(); c._resetFigurSchulweg(); c._resetFigurStationen();
+  assert.deepEqual(stand(), [false, false], 'Buchwechsel: neu warten');
+});
+
+test('Gleichzeitiges Öffnen lädt den Alters-Index einmal', async () => {
+  const env = setup({ figuren: [ANNA] });
+  const c = await card(env);
+  await Promise.all([c.ensureFigurenAlter(), c.ensureFigurenAlter()]);
+  assert.equal(env.calls.filter(x => x.path === '/figures/1/alter').length, 1);
 });
 
 test('View-Reset lässt eigene Läufe weiterlaufen, Buchwechsel räumt sie samt Job-ID ab', async () => {

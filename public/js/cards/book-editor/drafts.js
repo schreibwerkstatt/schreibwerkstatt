@@ -133,9 +133,19 @@ export const bookEditorDraftMethods = {
     const html = stripLektoratMarks(block.html);
     if (isNoChange(html, block.originalHtml)) { this._clearOwnBlockDraft(block); return; }
     const stamp = block.conflict?.partial ? block.conflict.draftStamp : block.originalUpdatedAt;
-    const ok = writeDraft(block.pageId, html, block.originalHtml, stamp, { writer: HOLDER });
+    this._backupForeignDraft(block, html);
+    const ok = writeDraft(block.pageId, html, block.originalHtml, stamp, { writer: HOLDER, allowEmpty: block._allowEmpty });
     block._draftAdoptedAt = null;
     block.draftFailed = !ok;
+  },
+
+  // Liegt am Abschnitt ein Entwurf des Notebook-Editors, den dieser Block nicht
+  // übernommen hat, bleibt er als Sicherung: der Schlüssel fasst nur einen.
+  _backupForeignDraft(block, html) {
+    const cur = readDraft(block.pageId);
+    if (!cur?.html || !cur.writer || cur.writer === HOLDER || cur.savedAt === block._draftAdoptedAt) return;
+    if (isNoChange(cur.html, html) || isNoChange(cur.html, block.originalHtml)) return;
+    moveDraftToBackup(block.pageId, 'recovered');
   },
 
   _clearOwnBlockDraft(block) {
@@ -147,7 +157,9 @@ export const bookEditorDraftMethods = {
   // des Notebook-Editors; einer, den gerade ein anderer Tab oder der Notebook-
   // Editor dieses Tabs bearbeitet, gehört dorthin.
   //
-  // Läuft zweimal: direkt nach dem Laden und noch einmal, sobald das Start-
+  // Läuft auch, wenn die Karte warm wieder aufgeht (structure.js#_open): der
+  // Notebook-Editor kann inzwischen einen Entwurf hinterlassen haben. Nach dem
+  // Laden zweimal: sofort und noch einmal, sobald das Start-
   // Laden aus IndexedDB wirklich durch ist (`late`) — ein langsames IndexedDB
   // überholt sonst den Deckel von whenDraftsReady, und ein liegengebliebener
   // Entwurf käme nie in seinen Block. Ein schon bearbeiteter Block bleibt
@@ -159,7 +171,7 @@ export const bookEditorDraftMethods = {
     for (const b of this.blocks) {
       if (b.kind !== 'page' || b.dirty || b.saving || b.conflict) continue;
       const d = readDraft(b.pageId);
-      if (!d?.html || !d.originalUpdatedAt || typeof d.originalHtml !== 'string') continue;
+      if (!d || (!d.html && !(d.html === '' && d.allowEmpty)) || !d.originalUpdatedAt || typeof d.originalHtml !== 'string') continue;
       if (isLiveEditedElsewhere(b.pageId) || isLiveEditedHere(b.pageId)) continue;
       if (isNoChange(d.html, b.html)) {
         // Der Server hat diesen Stand schon (Antwort verloren, Outbox war schneller).
@@ -170,11 +182,15 @@ export const bookEditorDraftMethods = {
         moveDraftToBackup(b.pageId, 'recovered');
         continue;
       }
+      // Rückgängig hinter den Entwurf zurück nähme den alten Text gegen den neuen
+      // Stempel: der nächste Save überschriebe fremde Änderungen ohne Konflikt.
+      this._historyDrop?.(b.pageId);
       b.html = d.html;
       b.originalHtml = d.originalHtml;
       b.originalUpdatedAt = d.originalUpdatedAt;
       b._draftOwn = Array.isArray(d.ownSaveIds) && d.ownSaveIds.length ? d.ownSaveIds : null;
       b._draftAdoptedAt = d.savedAt ?? null;
+      b._allowEmpty = !!d.allowEmpty;
       b.dirty = true;
       // Ohne Netz bricht der Save-Versuch unten gar nicht erst los: als
       // `offline` markiert, holt ihn der Online-Retry nach. Sonst bliebe der

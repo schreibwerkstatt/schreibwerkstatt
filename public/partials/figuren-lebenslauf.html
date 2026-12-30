@@ -52,6 +52,9 @@
           x-text="$app.t('figuren.lebenslauf.selected', { n: figurenLebenslaufAnzahl(), max: figurenLebenslaufMax() })"></span>
   </div>
 
+  <div x-show="!figurenLebenslaufBereit()" x-skeleton="6" x-cloak></div>
+  <template x-if="figurenLebenslaufBereit()">
+  <div>
   <!-- Hinweis + Chips bilden EINEN Block: die Auswahl ist ein eigener Schritt
        zwischen Filterleiste und Vergleich, und ihr Abstand darf nicht davon
        abhaengen, ob der Hinweis gerade sichtbar ist (er ist bedingt). Darum
@@ -171,5 +174,7 @@
       </tbody>
     </table>
   </div>
+  </div>
+  </template>
 </div>
 </template>

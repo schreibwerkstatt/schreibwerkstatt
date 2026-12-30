@@ -41,3 +41,10 @@ test('Browser und Server kennen dieselben Namensteile', () => {
     assert.deepEqual([...browser].sort(), [...server].sort(), f.name);
   }
 });
+
+test('Figur ohne Eigennamen: Editor verlinkt nur die ganze Umschreibung', () => {
+  assert.deepEqual(buildFigureAliases({ name: 'Kellnerin im Rumpel', kurzname: 'Kellnerin' }), ['Kellnerin im Rumpel']);
+  // Die Angabe der Analyse geht der Ableitung vor.
+  assert.deepEqual(buildFigureAliases({ name: 'Bruno Kaiser', kurzname: 'Bruno', namenlos: true }), ['Bruno Kaiser']);
+  assert.ok(buildFigureAliases({ name: 'Rosa im Hof', namenlos: false }).includes('Rosa'));
+});

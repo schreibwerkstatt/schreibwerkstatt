@@ -5,6 +5,7 @@
 const { INPUT_BUDGET_CHARS } = require('../../../lib/ai');
 const { pageTitle, listChaptersForBook, listPageNamesForBook } = require('../../../db/content-names');
 const { lastKomplettRun } = require('../../../db/komplett-delta');
+const { loadAnalysisStand } = require('../../../db/analysis-stand');
 const { countOpenIdeenByAnchor } = require('../../../db/book-chat/catalog');
 const { truncateToolResult } = require('./truncate');
 const {
@@ -326,11 +327,13 @@ function invalidEnum(param, value, allowed) {
 // das Modell «kommt nicht vor» als Befund über den heutigen Text. Der Stand steht im
 // Ergebnis statt in der Beschreibung: dort kostet er nur, wenn das Werkzeug läuft.
 
-/** Felder für ein Katalog-Ergebnis (zum Spreaden vor die Listen): `analyse_stand`
- *  (Ende des letzten erfolgreichen Laufs) und, wenn seither Abschnitte bearbeitet
- *  wurden, `analyse_hinweis`. Ohne Lauf {}. */
-function analysisStand(ctx) {
-  const at = lastKomplettRun(ctx.bookId, ctx.userEmail || null)?.ended_at;
+/** Felder für ein Katalog-Ergebnis (zum Spreaden vor die Listen): `analyse_stand` (wann der
+ *  `bereich` zuletzt vollständig ausgewertet wurde, db/analysis-stand.js; auch durch einen Lauf
+ *  «Nur Änderungen») und, wenn seither Abschnitte bearbeitet wurden, `analyse_hinweis`.
+ *  Nie ausgewertet: {}. */
+function analysisStand(ctx, bereich) {
+  const stand = loadAnalysisStand(ctx.bookId, ctx.userEmail || null);
+  const at = Object.keys(stand).length ? stand[bereich]?.at : lastKomplettRun(ctx.bookId, ctx.userEmail || null)?.ended_at;
   const t = at ? Date.parse(at) : NaN;
   if (!Number.isFinite(t)) return {};
   const changed = listPageNamesForBook(ctx.bookId).filter(p => Date.parse(p.updated_at) > t).length;

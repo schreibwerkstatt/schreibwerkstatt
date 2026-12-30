@@ -18,11 +18,9 @@ import {
   STRUKTUR_URTEIL_RANG, STRUKTUR_STATUS_RANG,
 } from '../prompts/textsorten.js';
 import { memoMethods } from '../cards/card-memo.js';
-import { lsSet } from '../safe-storage.js';
 import { bedenkenRows } from '../redaktion/bedenken.js';
 import { jobErrorText } from '../i18n.js';
 
-const LS_KEY = (bookId) => `struktur_job_${bookId}`;
 
 export const strukturMethods = {
   get strukturTextsorten() { return TEXTSORTEN; },
@@ -179,6 +177,7 @@ export const strukturMethods = {
     const v = value || null;
     try {
       await sendJson(`/booksettings/${bookId}/textsorte`, 'PUT', { textsorte: v });
+      if (!isSelectedBook(bookId)) return;
       this.strukturBookTextsorte = v || '';
       this._strukturRev++;
       this.loadStrukturBedenken();
@@ -210,20 +209,19 @@ export const strukturMethods = {
     try {
       const body = pageId ? { page_id: pageId } : { book_id: bookId };
       const { jobId } = await sendJson('/jobs/struktur-check', 'POST', body);
-      lsSet(LS_KEY(bookId), jobId);
+      if (!isSelectedBook(bookId)) return;
       this._pollStruktur(jobId);
     } catch {
+      if (!isSelectedBook(bookId)) return;
       this._strukturIdle();
       this.strukturError = window.__app.t('struktur.runError');
     }
   },
 
   _pollStruktur(jobId) {
-    const bookId = window.Alpine?.store('nav')?.selectedBookId;
     startPoll(this, {
       timerProp: '_strukturPollTimer',
       jobId,
-      lsKey: LS_KEY(bookId),
       progressProp: 'strukturProgress',
       onProgress: (job) => {
         this.strukturStatus = window.__app.t(job.statusText, job.statusParams);
@@ -250,13 +248,13 @@ export const strukturMethods = {
     });
   },
 
-  /** Reconnect nach Reload (app-jobs-core.js#checkPendingJobs). */
-  reconnectStruktur(job, jobId) {
+  /** Laufenden Job übernehmen (cards/card-job-runs.js): Neuladen, zurück zum Buch, anderer Tab. */
+  strukturAttach(job) {
     this.strukturRunning = true;
     this.strukturProgress = job?.progress || 0;
     this.strukturError = '';
     this.strukturStatus = window.__app.t(job?.statusText || 'common.analysisRunning', job?.statusParams);
-    this._pollStruktur(jobId);
+    this._pollStruktur(job.id);
   },
 
   _strukturIdle() {

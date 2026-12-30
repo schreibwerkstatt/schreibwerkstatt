@@ -1,8 +1,7 @@
 // Alpine.data('erzaehlprofilCard') — Sub-Komponente der Erzählprofil-Karte.
-// Zeigt das in der Komplettanalyse-Phase «Erzählprofil» erzeugte Kapitel-Profil
-// (POV/Erzählzeit + Abweichung, Spannungskurve, Themen/Motive) und erlaubt es, nur
-// diese Phase eigenständig neu zu berechnen (Job /jobs/erzaehlprofil). Rein lesend
-// gegenüber dem Manuskript.
+// Zeigt die Erzählform des Buchs mit ihren Ausnahmen und das Raster je Abschnitt; der
+// Knopf prüft die Erzählform neu (Job /jobs/erzaehlprofil). Rein lesend gegenüber dem
+// Manuskript.
 
 import { erzaehlprofilMethods } from '../book/erzaehlprofil.js';
 import { createCardJobFeature } from './job-feature-card.js';
@@ -14,6 +13,7 @@ export function registerErzaehlprofilCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
   window.Alpine.data('erzaehlprofilCard', () => ({
     erzaehlprofilResult: null,
+    erzaehlprofilExpanded: null, // aufgeklappte Rasterzeilen; null = Vorgabe beim Laden
     erzaehlprofilLoading: false,
     erzaehlprofilProgress: 0,
     erzaehlprofilStatus: '',
@@ -40,8 +40,11 @@ export function registerErzaehlprofilCard() {
         showFlag: 'showErzaehlprofilCard',
         timerKeys: ['_erzaehlprofilPollTimer'],
         onShow: () => this._onVisibleErzaehlprofil(),
+        // Das Raster hängt am heutigen Text: Re-Klick und Tab-Rückkehr laden neu.
+        onCardRefresh: () => this._loadErzaehlprofil(),
         resetState: {
           erzaehlprofilResult: null,
+          erzaehlprofilExpanded: null,
           erzaehlprofilLoading: false,
           erzaehlprofilProgress: 0,
           erzaehlprofilStatus: '',

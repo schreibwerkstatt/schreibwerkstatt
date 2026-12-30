@@ -19,6 +19,13 @@ export function buildFiguresBasisConsolidationPrompt(bookName, chapterFiguren, b
   // (routes/jobs/komplett/phases/figuren-konsol.js#restoreOmittedFiguren).
   const erhaltRegel = '\n- Keine Figur der Eingabe weglassen, auch keine Randfigur mit nur einer Erwähnung: jede steht entweder als eigener Eintrag in der Ausgabe oder ist in eine andere Figur zusammengeführt. quellnamen: alle Eingabenamen, die du in diesen Eintrag zusammengeführt hast (genau so geschrieben wie oben), auch der eigene Eingabename, wenn du ihn geändert hast; sonst leer';
   const nameRegel = '\n- beziehungen.name: Name der Zielfigur — Pflicht bei jeder Beziehung. Hat die Zielfigur in deiner Ausgabe einen eigenen Eintrag, genau der Name dieses Eintrags (auch wenn du ihn geändert oder zur Unterscheidung von Namensvettern ergänzt hast), dazu ihre figur_id; sonst der Name genau so geschrieben wie oben und figur_id leer';
+  // Die Abschnitte trägt der Code aus der Eingabe nach (restoreOmittedFiguren).
+  const abschnitteRegel = '\n- abschnitte: hier IMMER leer lassen, sie werden aus den Kapitelanalysen übernommen. Führst du eine namenlose Figur mit einer benannten zusammen, gilt namenlos=false und der Eigenname';
+  // Namensvettern, die der Lauf vorab getrennt hat (routes/jobs/komplett/namensvettern.js).
+  const vettern = [...new Set(chapterFiguren.flatMap(cf => (cf.figuren || []).filter(f => f.__namensvetter).map(f => f.name)))];
+  const vetternRegel = vettern.length
+    ? `\n- Namensvettern: ${vettern.map(n => `«${n}»`).join(', ')} ist jeweils eine ANDERE Person als die gleichnamige Figur ohne Zusatz. Mit dieser nie zusammenführen und keine Angaben (Geburtsjahr, Beziehungen, Hintergrund) übertragen. Zwei Einträge MIT Zusatz und gleichem Rufnamen können dagegen dieselbe Person sein: dann wie üblich zusammenführen. Der Zusatz in der Klammer bleibt trotz der Namensregel oben stehen; steht dort nur ein Kapitelname, durch einen treffenden Zusatz ersetzen (z.B. «(Vater von Tobias)»)`
+    : '';
   const synthInput = chapterFiguren.map(cf => {
     const nameById = Object.fromEntries((cf.figuren || []).map(f => [f.id, f.name]));
     const arcStr = (a) => {
@@ -29,6 +36,7 @@ export function buildFiguresBasisConsolidationPrompt(bookName, chapterFiguren, b
     return `## Kapitel: ${cf.kapitel}\n` + (cf.figuren || []).map(f => {
       const meta = [f.typ, f.beruf, f.geburtstag ? `*${f.geburtstag}` : '', f.geschlecht].filter(Boolean).join(', ');
       return `- ${f.name}${f.kurzname && f.kurzname !== f.name ? ` («${f.kurzname}»)` : ''} (${meta}): ${f.beschreibung || ''}` +
+        (f.namenlos ? '\n  Namenlos: ja' : '') +
         (f.ist_erzaehler ? '\n  Ich-Erzählstimme: ja' : '') +
         (f.weitere_namen?.length ? '\n  Weitere Namen: ' + f.weitere_namen.join(', ') : '') +
         (f.rolle ? '\n  Rolle: ' + f.rolle : '') +
@@ -59,7 +67,7 @@ ${synthInput}
 Antworte mit diesem JSON-Schema:
 ${FIGUREN_BASIS_SCHEMA}
 
-${figurenBasisRules(buchKontext)}${nameRegel}${erhaltRegel}`;
+${figurenBasisRules(buchKontext)}${nameRegel}${erhaltRegel}${abschnitteRegel}${vetternRegel}`;
 }
 
 // ── Alias-Cluster (F3, Claude Multi-Pass, VOR der Konsolidierung) ─────────────

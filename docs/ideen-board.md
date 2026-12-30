@@ -31,15 +31,15 @@ User sie dort erfasst — über dieselbe Route wie die Ideen-Karte
 
 **Befunde als Pendenz festhalten.** Kapitel-Übersicht und Buchbewertung
 (Schwächen, Empfehlungen), Kontinuität (offene Befunde), Redundanz-Radar
-(Abschnittspaare), Erzählprofil (KI-Dach-Befund, Spannungsdellen,
-Ereignis-Wüsten, wacklige Erzählhaltung), Plot-Werkstatt («Plot prüfen», «Plan
+(Abschnittspaare), Erzählprofil (lange Strecken ohne
+Erzählerstimme), Plot-Werkstatt («Plot prüfen», «Plan
 gegen Text»), Motiv-Werkstatt (KI-Urteil) und Figur-Werkstatt
 (Konsistenz-Befunde) tragen am Befund die Glühbirne «Als Idee festhalten»,
 nur mit Schreibrecht. Ein Klick legt die Idee mit dem Befundtext an, ohne
 Dialog — bearbeitet wird sie im Board; Rückmeldung über den Toast. Anker: der
 Ort des Befunds (Abschnitt, sonst Kapitel; Kontinuität: Stelle A, bei nur
 ungefährer Auflösung deren Kapitel; Plot und Motiv: belegter Abschnitt, bei
-unsicherem oder fehlendem Beleg das Buch; Buchbewertung, KI-Dach-Befund und
+unsicherem oder fehlendem Beleg das Buch; Buchbewertung und
 Figur-Werkstatt: Buch).
 Ein Kern für alle: [book/idee-capture.js](../public/js/book/idee-capture.js)
 (Direktive `x-idee-capture` für Alpine-Templates, Delegation

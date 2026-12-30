@@ -75,7 +75,7 @@ test('Karte geöffnet, während der Buchwechsel noch lädt: sie bleibt offen', a
   await page.evaluate(() => window.__app.toggleMyStatsCard());
   await expect(page.locator('.card--mystats')).toBeVisible();
   release();
-  await page.waitForFunction(() => !window.__app._inHashApply);
+  await page.waitForFunction(() => !window.__app._applyingHash);
   await page.waitForTimeout(500);
   await expect(page.locator('.card--mystats')).toBeVisible();
   await expect(page.locator('.card--bookoverview')).toBeHidden();
@@ -88,7 +88,7 @@ test('Karte geöffnet, während der Buchwechsel noch lädt: sie bleibt offen', a
 test('Karte geöffnet, während sich zwei Buchwechsel überlappen: sie bleibt offen', async ({ page }) => {
   await bootApp(page);
   const seededId = await selectSeededBook(page);
-  await page.waitForFunction(() => !window.__app._inHashApply);
+  await page.waitForFunction(() => !window.__app._applyingHash);
   const { id: otherId } = await otherBook(page);
   let release;
   const held = new Promise((r) => { release = r; });
@@ -101,7 +101,7 @@ test('Karte geöffnet, während sich zwei Buchwechsel überlappen: sie bleibt of
   await page.evaluate(() => window.__app.toggleMyStatsCard());
   await expect(page.locator('.card--mystats')).toBeVisible();
   release();
-  await page.waitForFunction(() => !window.__app._inHashApply && !window.__app._hashJumps);
+  await page.waitForFunction(() => !window.__app._applyingHash && !window.__app._hashJumps);
   await page.waitForTimeout(500);
   await expect(page.locator('.card--mystats')).toBeVisible();
   await expect(page.locator('.card--bookoverview')).toBeHidden();

@@ -15,6 +15,9 @@ import { tLive } from '../i18n.js';
 const _cache = new WeakMap();
 
 export const toolLogMethods = {
+  // Live-Stand des laufenden Turns (chat-base.js), je Chat-Karte eigen.
+  _liveToolLog: null,
+
   // Verlauf eines Turns (bzw. des Live-Stands / eines gescheiterten Laufs als Pseudo-Nachricht).
   _toolLog(msg) {
     const ci = msg?.context_info;

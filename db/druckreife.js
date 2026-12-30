@@ -12,7 +12,7 @@ const { db } = require('./connection');
 // Importe des Buchs, alle anderen nur ihre eigenen. Ein offener Vorschlag zählt
 // auch in einem erledigten Thread (wie db/share-review.js#reviewState).
 const _OPEN_ROOT = `sc.parent_id IS NULL
-     AND ((sc.author_email IS NULL AND sc.resolved_at IS NULL)
+     AND ((sc.is_author = 0 AND sc.resolved_at IS NULL)
           OR sc.suggestion_state = 'open')`;
 const _stmtOpenReview = db.prepare(`
   SELECT * FROM (
@@ -20,7 +20,7 @@ const _stmtOpenReview = db.prepare(`
          sl.kind, sl.page_id, sc.created_at
     FROM share_comments sc
     JOIN share_links sl ON sl.token = sc.share_token
-   WHERE sl.book_id = @book AND (@all OR sl.owner_email = @me)
+   WHERE sl.book_id = @book AND (@all OR sl.owner_email = @me) AND sl.page_deletion_id IS NULL
      AND ${_OPEN_ROOT}
   UNION ALL
   SELECT sc.id, sc.anchor_bid, sc.anchor_quote, sc.body, sc.suggestion_state,

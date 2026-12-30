@@ -42,27 +42,24 @@ export function isNoChange(currentHtml, originalHtml) {
 //   'chat-apply'    — Chat-Vorschlag in Seite einsetzen
 //   'review'        — Änderungsvorschlag eines Reviewers übernehmen (Share-Link)
 //
-// Wirft, wenn html, pageName oder source fehlen/ungültig — Aufrufer dürfen
-// sich auf die Pflichtfelder verlassen.
+// Wirft, wenn html oder source fehlen/ungültig — Aufrufer dürfen sich auf die
+// Pflichtfelder verlassen.
 //
-// `keepName: true` (Bucheditor): reiner Text-Save, das Feld `name` fehlt im
-// Body und der Server lässt `page_name` stehen. Der Bucheditor benennt nicht
-// um; ein mitgeschickter Name wäre ein Stand vom Laden und schriebe eine
-// Umbenennung von anderswo still zurück (der Stempel-Schutz deckt den Namen
-// nicht ab). Ohne `keepName` bleibt `pageName` Pflicht.
+// Der Abschnittsname fehlt im Body mit Absicht, der Server lässt `page_name`
+// dann stehen: ein mitgeschickter Name wäre ein Stand vom Laden und schriebe
+// eine Umbenennung von anderswo still zurück (der Stempel-Schutz deckt den
+// Namen nicht ab). Umbenennen geht nur über `contentRepo.updatePage`.
 const VALID_SOURCES = new Set(['main', 'focus', 'book', 'lektorat-apply', 'chat-apply', 'review']);
 
 // `reason` (optional): welcher Weg den Save ausgelöst hat (autosave, retry,
 // outbox …) — nur Diagnose, der Server schreibt es in die PAGE_CONFLICT-Zeile.
-export function buildSavePayload({ html, pageName, keepName = false, source, expectedUpdatedAt, reason }) {
+export function buildSavePayload({ html, source, expectedUpdatedAt, reason }) {
   if (typeof html !== 'string') throw new Error('buildSavePayload: html required');
-  if (!keepName && !pageName) throw new Error('buildSavePayload: pageName required');
   if (!VALID_SOURCES.has(source)) {
     throw new Error(`buildSavePayload: invalid source ${JSON.stringify(source)}`);
   }
   const payload = {
     html,
-    ...(keepName ? {} : { name: pageName }),
     source,
     expected_updated_at: expectedUpdatedAt || null,
   };

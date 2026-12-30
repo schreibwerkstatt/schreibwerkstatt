@@ -350,6 +350,7 @@ export const redundanzMethods = {
     try {
       const j = await sendJson(`/redundancy/${encodeURIComponent(bookId)}/dismissals`, 'POST',
         { kind, a_id: pair.a_id, b_id: pair.b_id, feedback: pair.feedback || null });
+      if (!isSelectedBook(bookId) || !this.redundanzResult) return;
       this.redundanzDismissedCount = j.dismissedCount ?? this.redundanzDismissedCount + 1;
       const drop = (list) => (list || []).filter(p => pairKey(kind, p) !== key);
       // totalFound zählt nur die sichtbare Liste; ein ausgeblendetes Paar zählt dort nicht mit.
@@ -370,7 +371,7 @@ export const redundanzMethods = {
       }
     } catch (e) {
       console.error('[redundanz] ignorieren:', e);
-      this.redundanzStatus = tRaw('redundanz.dismissError');
+      if (isSelectedBook(bookId)) this.redundanzStatus = tRaw('redundanz.dismissError');
     } finally {
       this.redundanzBusyKey = null;
     }
@@ -382,11 +383,12 @@ export const redundanzMethods = {
     if (!bookId || !this.redundanzDismissedCount) return;
     try {
       await fetchJson(`/redundancy/${encodeURIComponent(bookId)}/dismissals`, { method: 'DELETE' });
+      if (!isSelectedBook(bookId)) return;
       this.redundanzDismissedCount = 0;
       this.redundanzStatus = tRaw('redundanz.dismissed.resetDone');
     } catch (e) {
       console.error('[redundanz] zurücksetzen:', e);
-      this.redundanzStatus = tRaw('redundanz.dismissError');
+      if (isSelectedBook(bookId)) this.redundanzStatus = tRaw('redundanz.dismissError');
     }
   },
 

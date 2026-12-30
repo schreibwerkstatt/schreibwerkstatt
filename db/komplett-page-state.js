@@ -63,13 +63,14 @@ function savePageStates(userEmail, { clean = [], unclean = [] }) {
 }
 
 // Der Konsolidierungs-Checkpoint entsteht nur in einem Lauf mit allen Katalog-Schritten
-// (job-komplett.js). Der Lauf, in dessen Zeit er fällt, ist also sicher ein Volllauf;
+// (job-komplett.js); ein Teil-Lauf, der offene Schritte vermerkt, setzt `teil`. Der Lauf, in dessen Zeit er fällt, ist also sicher ein Volllauf;
 // einem späteren Teil-Lauf in job_runs sieht man seinen Umfang nicht an.
 const _runOfMarker = db.prepare(`
   SELECT r.started_at FROM job_checkpoints c
     JOIN job_runs r ON r.type = 'komplett-analyse' AND r.book_id = c.book_id
      AND r.user_email = c.user_email AND r.status = 'done'
    WHERE c.job_type = '${CONSOLIDATION_CP_TYPE}' AND c.book_id = ? AND c.user_email = ?
+     AND json_extract(c.data, '$.teil') IS NULL
      AND julianday(r.started_at) <= julianday(c.updated_at)
      AND julianday(r.ended_at) >= julianday(c.updated_at)
    ORDER BY r.started_at DESC LIMIT 1`);

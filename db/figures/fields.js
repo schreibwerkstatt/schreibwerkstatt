@@ -35,6 +35,13 @@ function expandFields(fields) {
   return [...withGroups(new Set(fields))];
 }
 
+/** Steht ein Geburtsdatum aus einem früheren Lauf da, das der letzte im Text nicht fand? Ein
+ *  leeres Analysefeld löscht den Bestand nicht (db/figures/save.js); hier wird es sichtbar.
+ *  Nie bei einem Datum des Autors oder einer Figur, die die Analyse nicht kennt. */
+function geburtstagUnbestaetigt(row) {
+  return !!row?.geburtstag && !row.ki_geburtstag && row.ki_name != null && !manualFieldSet(row).has('geburtstag');
+}
+
 function parseKiWerte(row) {
   try {
     const o = JSON.parse(row?.ki_werte || '{}');
@@ -59,7 +66,11 @@ function protectFields(row, changed, tags = []) {
   const werte = parseKiWerte(row);
   const ki = Object.fromEntries(Object.values(KI_COL).map(c => [c, row[c] ?? null]));
   const neu = expandFields(changed);
-  if (neu.length) for (const [f, c] of Object.entries(KI_COL)) if (!manual.has(f)) ki[c] ??= row[f] ?? null;
+  if (neu.length) for (const [f, c] of Object.entries(KI_COL)) {
+    // Ein unbestätigtes Geburtsjahr bleibt es, solange der Autor ein anderes Feld ändert.
+    if (f === 'geburtstag' && !neu.includes(f)) continue;
+    if (!manual.has(f)) ki[c] ??= row[f] ?? null;
+  }
   for (const f of neu) {
     if (!manual.has(f)) werte[f] = f === 'eigenschaften' ? tags : row[f];
     manual.add(f);
@@ -75,5 +86,5 @@ function protectionColumns(manual, werte) {
 
 module.exports = {
   CURATED_FIELDS, FIG_MANUAL_FIELDS, KI_COL, manualFieldSet, serializeManualFields, manualFieldList,
-  expandFields, parseKiWerte, protectFields, protectionColumns,
+  expandFields, geburtstagUnbestaetigt, parseKiWerte, protectFields, protectionColumns,
 };

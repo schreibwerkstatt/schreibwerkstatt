@@ -84,6 +84,7 @@ export const treeCatchUpMethods = {
     // Re-Entry-Guard, `treeLoading` gehoert `loadPages`.
     if (this.treeLoading || this._treeCatchUpInflight) {
       if (attempt < CATCH_UP_MAX_RETRIES) this._scheduleTreeCatchUp(reason, attempt + 1);
+      else this._structureCatchUpFor = null; // aufgegeben: die naechste Probe darf wieder melden
       return;
     }
     this._treeCatchUpInflight = true;
@@ -121,6 +122,7 @@ export const treeCatchUpMethods = {
       // Ihn hier zu leeren waere die schlechtere Antwort — er ist nicht falsch,
       // nur moeglicherweise unvollstaendig.
       console.warn('[treeCatchUp]', reason, e?.message || e);
+      this._structureCatchUpFor = null;
     } finally {
       this._treeCatchUpInflight = false;
     }
@@ -167,9 +169,12 @@ export const treeCatchUpMethods = {
   // Dedup-Regel (gleiche Frage, gleicher Cursor) greift dann nicht.
   async _checkTreeDrift(bookId, { force = false } = {}) {
     if (!bookId || !isSelectedBook(bookId)) return;
-    const since = this._treeSince();
+    // Geladenes, aber leeres Buch: kein Cursor, der Strukturstand ist trotzdem
+    // vergleichbar — der erste Abschnitt von anderswo erschiene sonst nie.
+    const empty = this._treeStructureAt !== undefined && this.$store.nav.pages.length === 0;
+    const since = this._treeSince() || (empty ? new Date().toISOString() : null);
     if (!since) return;
-    const key = `${bookId}|${since}`;
+    const key = empty ? `${bookId}|leer` : `${bookId}|${since}`;
     const now = Date.now();
     const last = this._lastDriftProbe;
     if (!force && last?.key === key && now - last.ts < DRIFT_PROBE_DEDUP_MS) return;
@@ -183,7 +188,7 @@ export const treeCatchUpMethods = {
       // Strukturstand zuerst: ein Umbau (Kapitel angelegt/verschoben, Order-PUT
       // eines anderen Tabs) aendert keine Seite und stuende darum nie in `changes`.
       if (this._structureDrifted(data?.structure_at)) this._scheduleTreeCatchUp('structure');
-      if (!Array.isArray(data?.changes) || data.changes.length === 0) return;
+      if (empty || !Array.isArray(data?.changes) || data.changes.length === 0) return;
       this._scheduleTreeCatchUp('drift');
       // Der Nachzug enthält sie alle, auch eine Löschung, die an keinem Abschnitt
       // mehr steht: danach liegt der Cursor dahinter (`_catchUpTree`).

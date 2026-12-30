@@ -2,7 +2,7 @@
 
 import { fetchJson } from '../utils.js';
 import { stopWerkstattJob } from './job-poll.js';
-import { bookStill, isSelectedBook, loadToken } from '../cards/book-guard.js';
+import { bookStill, isSelectedBook, loadToken, clearLoadFailed } from '../cards/book-guard.js';
 
 // Server-error_codes, für die die Werkstatt eine eigene Meldung hat. Alles
 // andere fällt auf die Meldung der jeweiligen Aktion zurück.
@@ -75,7 +75,30 @@ export const crudMethods = {
     this._mindmapMountKey++;
   },
 
-  async loadDrafts() {
+  // Frische Liste übernehmen, ohne die offene Figur zu verfälschen. Formular und
+  // Canvas gehören zum Stand der gewählten Zeile: bekäme sie nur den neuen
+  // Stempel, gälte der alte Inhalt als Änderung und überschriebe den neueren
+  // Stand ohne 409. Unberührt → neu füllen; bearbeitet oder im Speichern → die
+  // Zeile bleibt, der Konfliktschutz greift beim Save. Massgeblich ist die JETZT
+  // gewählte Zeile, der User kann während des Ladens gewechselt haben. Zeilen, die
+  // seit dem Start gespeichert, angelegt oder gelöscht wurden (`stamps`), sind neuer
+  // als die Antwort. Ein Reset leert auch `stamps`, er ist keine Löschung.
+  _adoptDrafts(rows, { stamps, discard }) {
+    const mine = new Map(this.drafts.map(d => [d.id, d]));
+    const saved = (id) => stamps.has(id) && mine.has(id) && mine.get(id).updated_at !== stamps.get(id);
+    const known = new Set(rows.map(d => d.id));
+    const created = this.drafts.filter(d => !stamps.has(d.id) && !known.has(d.id));
+    const removed = (id) => stamps.has(id) && !mine.has(id);
+    const next = [...created, ...rows.filter(d => !removed(d.id)).map(d => (!discard && saved(d.id) ? mine.get(d.id) : d))];
+    const cur = this.selectedDraft();
+    const fresh = cur && next.find(d => d.id === cur.id);
+    const changed = !!fresh && fresh.updated_at !== cur.updated_at;
+    const keep = changed && !discard && (this.isDirty() || !!this._savePromise);
+    this.drafts = keep ? next.map(d => (d.id === cur.id ? cur : d)) : next;
+    if (changed && !keep && !discard) this._reloadSelectedDraft();
+  },
+
+  async loadDrafts({ discard = false } = {}) {
     const app = window.__app;
     const bookId = Alpine.store('nav').selectedBookId;
     if (!bookId) { this.drafts = []; return; }
@@ -83,10 +106,12 @@ export const crudMethods = {
     // Antwort des alten Buchs den frisch geladenen State des neuen sonst.
     const isCurrent = loadToken(this, '_draftsLoadSeq', bookId);
     this.loading = true;
+    const stamps = this._draftStamps = new Map(this.drafts.map(d => [d.id, d.updated_at]));
     try {
       const rows = await fetchJson(`/draft-figures/${bookId}`);
       if (!isCurrent()) return;
-      this.drafts = Array.isArray(rows) ? rows : [];
+      clearLoadFailed(this);
+      this._adoptDrafts(Array.isArray(rows) ? rows : [], { stamps, discard });
       this.errorMessage = '';
       // Ideen-Plaketten je Werkstatt-Figur — non-fatal, ohne await.
       this.loadIdeaBacklinks?.('draft');
@@ -110,8 +135,10 @@ export const crudMethods = {
       if (gone) app._hashEntryGone?.('werkstatt', gone);
     } catch (e) {
       if (!isCurrent()) return;
+      // Die Liste bleibt (den Buchwechsel leert resetDrafts): ohne ihre Zeile verlöre das
+      // offene Formular den Stempel, und sein Save überschriebe einen neueren Stand ohne 409.
       this.errorMessage = app.t('werkstatt.error.load');
-      this.drafts = [];
+      return false;
     } finally {
       if (isCurrent.latest()) this.loading = false;
     }
@@ -138,6 +165,7 @@ export const crudMethods = {
       try { document.exitFullscreen(); } catch {}
     }
     this.drafts = [];
+    this._draftStamps?.clear();
     this.selectedDraftId = null;
     this.selectedKnotenId = null;
     this.editName = '';
@@ -206,7 +234,7 @@ export const crudMethods = {
   },
 
   async selectDraft(id) {
-    const d = this.drafts.find(x => x.id === id);
+    let d = this.drafts.find(x => x.id === id);
     if (!d) { this.selectedDraftId = null; return; }
     // Auto-Save: beim Wechsel auf andere Figur ungespeicherte Änderungen am
     // bisherigen Draft (Form + Mindmap) persistieren. Bei Save-Fehler nicht
@@ -214,6 +242,10 @@ export const crudMethods = {
     if (this.selectedDraftId && this.selectedDraftId !== id && this.isDirty()) {
       const ok = await this.saveDraft();
       if (!ok) return;
+      // Ein Laden während des Speicherns kann die Zeile ersetzt haben: mit der alten im
+      // Formular ginge ihr Text beim nächsten Save über den neueren Stand.
+      d = this.drafts.find(x => x.id === id);
+      if (!d) return;
     }
     // Lokale Poll/Loading-State auf foreign Draft kappen, sonst zeigt der
     // Progress-Bar auf der falschen Figur. Server-Job läuft weiter; wenn der
@@ -415,8 +447,9 @@ export const crudMethods = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name,
-          archetype: this.editArchetype || null,
-          notes: this.editNotes || null,
+          // Leer heisst leeren; `null` liest der Server als «nicht ändern».
+          archetype: this.editArchetype || '',
+          notes: this.editNotes || '',
           mindmap,
           // Optimistic Concurrency: der Stand, auf dem editiert wurde. Weicht der
           // Server-Stand ab (zweiter Tab, Zweitgerät), kommt 409 DRAFT_CONFLICT
@@ -506,8 +539,9 @@ export const crudMethods = {
       });
       if (!ok) return;
     }
-    await this.loadDrafts();
+    const loaded = await this.loadDrafts({ discard: true });
     this._reloadSelectedDraft();
+    return loaded;
   },
 
   async _doDelete(id) {

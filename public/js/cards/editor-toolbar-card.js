@@ -207,6 +207,8 @@ export function registerEditorToolbarCard() {
     _lastEditRange: null,
     _toolbarAbort: null,
 
+    _slashPointer: null,
+
     init() {
       const abort = new AbortController();
       this._toolbarAbort = abort;

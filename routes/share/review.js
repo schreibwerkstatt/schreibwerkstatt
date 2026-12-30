@@ -6,7 +6,7 @@
 //   POST /share/:token/review/claim       { reader_token, reviewer_id } | { reader_token, name }
 //   POST /share/:token/review/done        { reader_token, done, note? }
 // Owner (Session):
-//   PUT   /share/api/links/:token/reviewers  { names: [] }
+//   PUT   /share/api/links/:token/reviewers  { names: [], known_reviewer_ids?: [] }
 //   GET   /share/api/links/:token/review     Stand (Reviewer, offene Threads/Vorschlaege)
 //   PATCH /share/api/comments/:id/suggestion { state: 'accepted'|'rejected'|'open', expected_text? }
 //
@@ -19,7 +19,6 @@
 
 const shareLinks = require('../../db/share-links');
 const shareReview = require('../../db/share-review');
-const rateLimit = require('../../lib/share-ratelimit');
 const { emitBookMeta } = require('../../lib/book-events');
 const { sessionEmail } = require('../../lib/acl');
 const { recordUsageEvent } = require('../../lib/usage-events');
@@ -27,10 +26,9 @@ const notify = require('../../lib/notify');
 const logger = require('../../logger');
 const H = require('../../lib/share-helpers');
 const { requireSession, ownLink, guardComment } = require('./api');
-const { publicLink } = require('../../lib/share-public');
-const { clientIp } = require('../../lib/client-ip.js');
+const { publicLink, actionAllowed, readerTokenOf } = require('../../lib/share-public');
 
-const { commentBody, jsonBody, READER_TOKEN_RE, serializeCommentForOwner } = H;
+const { commentBody, jsonBody, serializeCommentForOwner } = H;
 
 // Review-Link dieses Tokens oder Antwort (404/410/400) + null.
 function reviewLink(req, res) {
@@ -38,21 +36,6 @@ function reviewLink(req, res) {
   if (!link) return null;
   if (link.mode !== 'review') { res.status(400).json({ error_code: 'NOT_REVIEW_LINK' }); return null; }
   return link;
-}
-
-function readerTokenOf(v) {
-  const s = String(v || '').trim();
-  return READER_TOKEN_RE.test(s) ? s : null;
-}
-
-// Schreibende Public-Routen teilen das Ratenlimit der Kommentare (pro Token + IP).
-function rateLimited(req, res, token) {
-  const ipHash = rateLimit.hashIp(clientIp(req) || '');
-  const rl = rateLimit.check(token, ipHash);
-  if (rl.allowed) return false;
-  res.setHeader('Retry-After', String(rl.retryAfterSec));
-  res.status(429).json({ error_code: 'RATE_LIMITED', retry_after: rl.retryAfterSec });
-  return true;
 }
 
 function register(router) {
@@ -82,7 +65,7 @@ function register(router) {
     } else if (!Number.isInteger(reviewerId) || reviewerId <= 0) {
       return res.status(400).json({ error_code: 'INVALID_ID' });
     }
-    if (rateLimited(req, res, link.token)) return;
+    if (!actionAllowed(req, res, link.token)) return;
     try {
       const row = byName
         ? shareReview.claimReviewerByName(link.token, req.body.name, rt)
@@ -106,7 +89,7 @@ function register(router) {
     if (!rt) return res.status(400).json({ error_code: 'INVALID_TOKEN' });
     const note = req.body?.note == null ? null : String(req.body.note);
     if (note && note.length > shareReview.DONE_NOTE_MAX) return res.status(400).json({ error_code: 'BODY_TOO_LONG' });
-    if (rateLimited(req, res, link.token)) return;
+    if (!actionAllowed(req, res, link.token)) return;
     const done = req.body?.done !== false;
     try {
       const reviewer = shareReview.reviewerForReader(link.token, rt);
@@ -131,7 +114,7 @@ function register(router) {
     const names = Array.isArray(req.body?.names) ? req.body.names : null;
     if (!names) return res.status(400).json({ error_code: 'NAMES_REQUIRED' });
     try {
-      shareReview.replaceReviewers(link.token, names);
+      shareReview.replaceReviewers(link.token, names, { knownIds: req.body.known_reviewer_ids });
       res.json(shareReview.reviewState(link.token));
     } catch (e) {
       logger.error('[share/api/reviewers PUT] ' + e.message);

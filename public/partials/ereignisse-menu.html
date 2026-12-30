@@ -23,7 +23,6 @@
           <span x-text="$app.t('common.showInText')"></span>
         </button>
         <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
-                x-show="eventHasYear(eventMenuEvent())"
                 @click="selectTimelineEvent(_eventIndexOf(actionMenuTarget))">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#calendar"/></svg>
           <span x-text="$app.t('events.showOnTimeline')"></span>

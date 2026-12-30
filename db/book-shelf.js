@@ -317,11 +317,11 @@ function metricsForBooks(userEmail, bookIds) {
                           WHERE sc.share_token = sl.token)), 0) AS comments,
            COALESCE(SUM((SELECT COUNT(*) FROM share_comments sc
                           WHERE sc.share_token = sl.token
-                            AND sc.author_email IS NULL
+                            AND sc.is_author = 0
                             AND (sl.owner_last_seen_at IS NULL
                                  OR sc.created_at > sl.owner_last_seen_at))), 0) AS unread
       FROM share_links sl
-     WHERE sl.owner_email = ? COLLATE NOCASE AND sl.book_id IN (${ph})
+     WHERE sl.owner_email = ? COLLATE NOCASE AND sl.page_deletion_id IS NULL AND sl.book_id IN (${ph})
      GROUP BY sl.book_id
   `).all(email, ...ids)) {
     const t = row(r.book_id);

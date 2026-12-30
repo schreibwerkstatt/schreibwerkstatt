@@ -54,6 +54,8 @@ export const appCollabLockMethods = {
     try {
       const r = await fetch('/books/pages/' + pageId + '/lock/heartbeat', { method: 'POST' });
       if (r.status === 423) {
+        // Späte Antwort: Timer und Lock gehören schon dem nächsten Abschnitt.
+        if (!this.editMode || this.currentPage?.id !== pageId) return;
         // Anderer User hat in der Zwischenzeit (Hard-Pfad: 'lektorat') uebernommen.
         const body = await r.json().catch(() => ({}));
         this.$store.collab.foreignEditLock = this._foreignLockFrom(pageId, body);
@@ -67,12 +69,14 @@ export const appCollabLockMethods = {
       // (db/book-access.js#releaseLock). Noch im Edit auf dem Abschnitt → neu
       // holen; `_acquireEditLock` startet dabei einen frischen Heartbeat.
       if (r.status === 404) {
+        if (!this.editMode || this.currentPage?.id !== pageId) return;
         this.$store.collab._currentEditLock = null;
-        if (this.editMode && this.currentPage?.id === pageId) await this._acquireEditLock(pageId);
+        await this._acquireEditLock(pageId);
         return;
       }
       if (!r.ok) return;
       const data = await r.json();
+      if (!this.editMode || this.currentPage?.id !== pageId) return;
       this.$store.collab._currentEditLock = data?.lock || this.$store.collab._currentEditLock;
     } catch {}
   },

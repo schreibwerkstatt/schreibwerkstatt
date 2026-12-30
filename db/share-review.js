@@ -13,7 +13,6 @@
 const { db } = require('./connection');
 require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
-const { qMarks } = require('../lib/validate');
 
 const REVIEWER_NAME_MAX = 80;
 // Ein Deckel fuer vorgegebene und selbst eingetragene Reviewer zusammen: der
@@ -29,22 +28,30 @@ const _originSql = (scope) => (_isImport(scope) ? 'import_id = ?' : 'share_token
 const _originVal = (scope) => (_isImport(scope) ? scope.importId : scope);
 
 const _list = db.prepare(`
-  SELECT id, name, position, reader_token, done_at, done_note
+  SELECT id, name, position, reader_token, done_at, done_note, done_token
     FROM share_link_reviewers WHERE share_token = ? ORDER BY position, id
 `);
 
-/** Reviewer eines Links. Fuer Leser ohne reader_token/done_note (Owner-Sicht: `withPrivate`). */
+/** Reviewer eines Links. Fuer Leser ohne reader_token; die Schlussnotiz sehen nur
+ *  der Owner (`withPrivate`) und der Browser, der sie geschrieben hat. */
 function listReviewers(token, { withPrivate = false, readerToken = null } = {}) {
-  return _list.all(String(token)).map(r => ({
-    id: r.id,
-    name: r.name,
-    done: !!r.done_at,
-    done_at: r.done_at || null,
-    claimed: !!r.reader_token,
-    mine: !!readerToken && r.reader_token === readerToken,
-    ...(withPrivate ? { done_note: r.done_note || null } : {}),
-  }));
+  return _list.all(String(token)).map(r => {
+    const mine = !!readerToken && r.reader_token === readerToken;
+    return {
+      id: r.id,
+      name: r.name,
+      done: !!r.done_at,
+      done_at: r.done_at || null,
+      claimed: !!r.reader_token,
+      mine,
+      ...(withPrivate || (mine && r.done_token === readerToken) ? { done_note: r.done_note || null } : {}),
+    };
+  });
 }
+
+// Vergleichsform eines Namens. In JS statt per SQL `COLLATE NOCASE`: das faltet
+// nur ASCII, «Ömer» und «ömer» waeren zwei Reviewer.
+const _nameKey = (n) => String(n).normalize('NFC').toLowerCase();
 
 /** Namensliste normalisieren: getrimmt, gekappt, ohne Dubletten (ohne Gross-/Kleinschreibung). */
 function normalizeReviewerNames(names) {
@@ -52,7 +59,7 @@ function normalizeReviewerNames(names) {
   const seen = new Set();
   for (const raw of Array.isArray(names) ? names : []) {
     const n = String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, REVIEWER_NAME_MAX);
-    const k = n.toLocaleLowerCase();
+    const k = _nameKey(n);
     if (!n || seen.has(k)) continue;
     seen.add(k);
     out.push(n);
@@ -61,26 +68,51 @@ function normalizeReviewerNames(names) {
   return out;
 }
 
-const _byName = db.prepare('SELECT id FROM share_link_reviewers WHERE share_token = ? AND name = ? COLLATE NOCASE');
+const _byName = (token, name) => {
+  const k = _nameKey(name);
+  const all = _list.all(String(token));
+  return all.find(r => r.name === name) || all.find(r => _nameKey(r.name) === k) || null;
+};
 const _insert = db.prepare(`
   INSERT INTO share_link_reviewers (share_token, name, position, created_at) VALUES (?, ?, ?, ${NOW_ISO_SQL})
 `);
+const _delete = db.prepare('DELETE FROM share_link_reviewers WHERE id = ?');
 const _setPos = db.prepare('UPDATE share_link_reviewers SET position = ?, name = ? WHERE id = ?');
 
 /** Reviewer-Liste ersetzen. Bestehende Namen behalten Anspruch und Abschluss —
- *  ein Umsortieren oder Ergaenzen setzt niemanden zurueck. */
-const replaceReviewers = db.transaction((token, names) => {
-  const list = normalizeReviewerNames(names);
-  const keep = [];
+ *  ein Umsortieren oder Ergaenzen setzt niemanden zurueck. `knownIds`: die
+ *  Reviewer, die das Formular beim Oeffnen kannte; nur sie koennen wegfallen.
+ *  Wer sich inzwischen ueber den Link selbst eingetragen hat, bleibt. */
+const replaceReviewers = db.transaction((token, names, { knownIds = null } = {}) => {
+  const known = Array.isArray(knownIds) ? new Set(knownIds.map(Number)) : null;
+  const rows = _list.all(String(token));
+  const wanted = normalizeReviewerNames(names);
+  // Selbst eingetragen, seit das Formular offen ist: bleibt, und zaehlt mit zum Deckel.
+  const inForm = new Set(wanted.map(_nameKey));
+  const own = known ? rows.filter(r => !known.has(r.id) && !inForm.has(_nameKey(r.name))) : [];
+  const list = wanted.slice(0, Math.max(0, REVIEWERS_MAX - own.length));
+  const match = list.map(name => _byName(token, name));
+  // Erst loeschen, dann umbenennen: im Bestand koennen zwei Schreibweisen
+  // desselben Namens stehen (der UNIQUE-Index faltet nur ASCII).
+  const keep = new Set([...own, ...match.filter(Boolean)].map(r => r.id));
+  for (const r of rows) if (!keep.has(r.id)) _delete.run(r.id);
   list.forEach((name, i) => {
-    const row = _byName.get(String(token), name);
-    if (row) { _setPos.run(i, name, row.id); keep.push(row.id); }
-    else keep.push(Number(_insert.run(String(token), name, i).lastInsertRowid));
+    if (match[i]) _setPos.run(i, name, match[i].id);
+    else _insert.run(String(token), name, i);
   });
-  const placeholders = qMarks(keep);
-  db.prepare(`DELETE FROM share_link_reviewers WHERE share_token = ?${keep.length ? ` AND id NOT IN (${placeholders})` : ''}`)
-    .run(String(token), ...keep);
+  own.forEach((r, i) => _setPos.run(list.length + i, r.name, r.id));
   return list;
+});
+
+const _mode = db.prepare('SELECT mode FROM share_links WHERE token = ?');
+/** Link-Write und Reviewer-Liste in einer Transaktion: scheitert die Liste,
+ *  bleibt auch der Link beim alten Stand. `token` null = aus dem Ergebnis von
+ *  `write` (Anlegen). Nur Review-Links tragen Reviewer. Liefert `write()`. */
+const withReviewers = db.transaction((token, names, knownIds, write) => {
+  const out = write();
+  const tk = token || out?.token;
+  if (Array.isArray(names) && _mode.get(String(tk))?.mode === 'review') replaceReviewers(tk, names, { knownIds });
+  return out;
 });
 
 const _clearClaim = db.prepare('UPDATE share_link_reviewers SET reader_token = NULL WHERE share_token = ? AND reader_token = ? AND id <> ?');
@@ -106,7 +138,7 @@ const _count = db.prepare('SELECT COUNT(*) AS n, COALESCE(MAX(position), -1) AS 
 const claimReviewerByName = db.transaction((token, rawName, readerToken) => {
   const [name] = normalizeReviewerNames([rawName]);
   if (!name) return null;
-  const hit = _byName.get(String(token), name);
+  const hit = _byName(token, name);
   let id = hit?.id;
   if (!id) {
     const { n, maxPos } = _count.get(String(token));
@@ -123,18 +155,22 @@ function reviewerForReader(token, readerToken) {
 }
 
 const _done = db.prepare(`
-  UPDATE share_link_reviewers SET done_at = ${NOW_ISO_SQL}, done_note = ? WHERE share_token = ? AND reader_token = ?
+  UPDATE share_link_reviewers SET done_at = ${NOW_ISO_SQL},
+         done_note  = CASE WHEN @note IS NULL AND done_token IS NOT reader_token THEN done_note ELSE @note END,
+         done_token = CASE WHEN @note IS NULL AND done_token IS NOT reader_token THEN done_token ELSE reader_token END
+   WHERE share_token = @token AND reader_token = @reader
 `);
 const _undone = db.prepare('UPDATE share_link_reviewers SET done_at = NULL WHERE share_token = ? AND reader_token = ?');
-/** Review des beanspruchten Reviewers abschliessen bzw. wieder oeffnen. */
+/** Review des beanspruchten Reviewers abschliessen bzw. wieder oeffnen. Schliesst ein anderer
+ *  Browser ohne Notiz ab, bleibt die bisherige: er kennt sie nicht und kann sie nicht leeren wollen. */
 function setReviewerDone(token, readerToken, done, note = null) {
   const n = note == null ? null : String(note).trim().slice(0, DONE_NOTE_MAX) || null;
-  const r = done ? _done.run(n, String(token), readerToken) : _undone.run(String(token), readerToken);
+  const r = done ? _done.run({ note: n, token: String(token), reader: readerToken }) : _undone.run(String(token), readerToken);
   return r.changes > 0;
 }
 
 const _rename = db.prepare(`
-  UPDATE share_comments SET reader_name = ? WHERE share_token = ? AND reader_token = ? AND author_email IS NULL
+  UPDATE share_comments SET reader_name = ? WHERE share_token = ? AND reader_token = ? AND is_author = 0
 `);
 /** Nach dem Beanspruchen: bisherige Kommentare dieses Browsers tragen den Reviewer-Namen. */
 function renameReaderComments(token, readerToken, name) {
@@ -145,9 +181,10 @@ function renameReaderComments(token, readerToken, name) {
 
 /** Entscheidung des Owners: 'accepted' erledigt den Thread mit, 'rejected' laesst
  *  ihn offen (der Owner antwortet meist, warum), 'open' nimmt sie zurueck.
- *  Wer einen uebernommenen Vorschlag zuruecknimmt oder doch ablehnt, oeffnet den
- *  Thread wieder, den das Uebernehmen erledigt hatte — sonst stuende ein offener
- *  Vorschlag in einem erledigten Thread, und `complete` waere nie mehr erreichbar.
+ *  Zuruecknehmen oeffnet den Thread immer wieder (auch einen, den das Erledigen
+ *  samt Vorschlag geschlossen hat), Ablehnen den, den das Uebernehmen erledigt
+ *  hatte — sonst stuende ein offener Vorschlag in einem erledigten Thread, und
+ *  `complete` waere nie mehr erreichbar.
  *  `expectedText` (beim Uebernehmen): der Ersatztext, den der Owner eingesetzt
  *  hat. Hat der Leser den Vorschlag inzwischen bearbeitet, faellt der Entscheid
  *  (`{ ok: false, changed: true }`) — sonst stuende «uebernommen» an einem Text,
@@ -159,7 +196,8 @@ function setSuggestionState(commentId, scope, state, { expectedText = null } = {
   const decided = state === 'open' ? 'NULL' : NOW_ISO_SQL;
   const resolved = state === 'accepted'
     ? `COALESCE(resolved_at, ${NOW_ISO_SQL})`
-    : "CASE WHEN suggestion_state = 'accepted' THEN NULL ELSE resolved_at END";
+    : state === 'open' ? 'NULL'
+      : "CASE WHEN suggestion_state = 'accepted' THEN NULL ELSE resolved_at END";
   const r = db.prepare(`
     UPDATE share_comments
        SET suggestion_state = ?, suggestion_decided_at = ${decided}, resolved_at = ${resolved}
@@ -176,9 +214,11 @@ function setSuggestionState(commentId, scope, state, { expectedText = null } = {
 
 // ── Stand eines Review-Links (Owner-Karte, Status-Kopplung) ──────────────────
 
+// Offene Threads ohne die offenen Vorschlaege: die zaehlt `openSuggestions`.
 const _openThreads = db.prepare(`
   SELECT COUNT(*) AS n FROM share_comments
-   WHERE share_token = ? AND parent_id IS NULL AND author_email IS NULL AND resolved_at IS NULL
+   WHERE share_token = ? AND parent_id IS NULL AND is_author = 0 AND resolved_at IS NULL
+     AND COALESCE(suggestion_state, '') <> 'open'
 `);
 const _openSuggestions = db.prepare(`
   SELECT COUNT(*) AS n FROM share_comments
@@ -209,7 +249,7 @@ function reviewState(token) {
 }
 
 module.exports = {
-  listReviewers, normalizeReviewerNames, replaceReviewers, claimReviewer, claimReviewerByName, reviewerForReader, renameReaderComments,
+  listReviewers, normalizeReviewerNames, replaceReviewers, withReviewers, claimReviewer, claimReviewerByName, reviewerForReader, renameReaderComments,
   setReviewerDone, setSuggestionState, reviewState,
   REVIEWER_NAME_MAX, REVIEWERS_MAX, DONE_NOTE_MAX, SUGGESTION_STATES,
 };

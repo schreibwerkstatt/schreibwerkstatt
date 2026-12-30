@@ -24,6 +24,7 @@ import { collectTtsSegments, hasTtsText, ttsSegmentAt } from '../tts-segment.js'
 import { createTtsPlayer, ttsKeyTargetIsInteractive, TTS_RATES } from '../tts-player.js';
 import { caretPointAt } from '../utils/caret-point.js';
 import { el } from './dom.js';
+import { headerOffset } from './header-offset.js';
 
 const ERROR_SHOW_MS = 4000;        // wie lange der Fehler-Status stehen bleibt
 const POS_MAX_AGE_MS = 14 * 24 * 3600 * 1000;
@@ -40,7 +41,7 @@ export function setupTts({ token, article, t, locale, pause }) {
   if (!token || !article || !hasTtsText(article)) return;
   const posKey = `sw.tts.pos.${token}`;
   let errorTimer = null;
-  // Synthese ausgefallen (Kern gab nach mehreren Saetzen auf): Hinweis bleibt
+  // Synthese ausgefallen (Kern gab nach mehreren Saetzen auf) oder abgeschaltet: Hinweis bleibt
   // bis zum naechsten Start stehen statt nach ERROR_SHOW_MS zu verschwinden.
   let unavailable = false;
   let userScrollAt = -Infinity;
@@ -104,7 +105,7 @@ export function setupTts({ token, article, t, locale, pause }) {
       let rect = null;
       try { rect = range.getBoundingClientRect(); } catch { return; }
       if (!rect || !rect.height) return;
-      const marginTop = 120;
+      const marginTop = headerOffset();
       const vh = window.innerHeight || document.documentElement.clientHeight;
       if (rect.top < marginTop || rect.bottom > vh - 64) {
         // Wer gerade selbst scrollt, liest woanders nach — nicht zurueckreissen.
@@ -114,17 +115,25 @@ export function setupTts({ token, article, t, locale, pause }) {
       }
     },
     onFailed: () => showError(),
-    onGiveUp: () => {
-      unavailable = true;
-      clearTimeout(errorTimer);
-      errorTimer = null;
-      render();
-    },
+    onGiveUp: () => showUnavailable(),
+    // Vorlesen abgeschaltet oder Link weg (404): die Session ist schon beendet.
+    onFatal: () => showUnavailable(),
     onStop: ({ index, seg, ended }) => {
-      if (ended || !seg || index <= 0) lsDel(posKey);
-      else lsSet(posKey, JSON.stringify({ i: index, text: seg.text, at: Date.now() }));
+      if (ended) lsDel(posKey); else savePos(index, seg);
     },
   });
+  function savePos(index, seg) {
+    if (!seg || index <= 0) lsDel(posKey);
+    else lsSet(posKey, JSON.stringify({ i: index, text: seg.text, at: Date.now() }));
+  }
+  // Tab geschlossen oder weggelegt, ohne zu stoppen: die Stelle trotzdem merken.
+  function savePlayingPos() {
+    if (!player.isActive()) return;
+    const i = player.state().index - 1; // state zählt ab 1
+    savePos(i, player.segments()[i]);
+  }
+  window.addEventListener('pagehide', savePlayingPos);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') savePlayingPos(); });
   const savedRate = Number(lsGet('sw.tts.rate'));
   if (TTS_RATES.includes(savedRate)) player.setRate(savedRate);
 
@@ -166,6 +175,12 @@ export function setupTts({ token, article, t, locale, pause }) {
         ? t('tts_paused')
         : (st.loading ? t('tts_loading') : fmt(t('tts_reading'), { i: st.index, n: st.total }));
     }
+  }
+  function showUnavailable() {
+    unavailable = true;
+    clearTimeout(errorTimer);
+    errorTimer = null;
+    render();
   }
   function showError() {
     status.hidden = false;

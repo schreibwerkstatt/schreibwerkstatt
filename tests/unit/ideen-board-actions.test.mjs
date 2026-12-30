@@ -183,3 +183,18 @@ test('Umsortieren scheitert nach dem Buchwechsel: keine Meldung im neuen Buch', 
   assert.equal(c.errorMessage, '');
   assert.equal(c.ideen[0].sort_order, 9, 'die Idee des neuen Buchs bleibt unberührt');
 });
+
+test('Undo einer Sammel-Löschung während eines Buchwechsels: alles zurück ins alte Buch, neues Brett unberührt', async () => {
+  const c = card([]);
+  const posted = [];
+  fetchImpl = async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    posted.push(body.book_id);
+    nav.selectedBookId = 6; // Wechsel, während die erste Idee zurückkommt
+    c.ideen = [idee(99, { book_id: 6 })];
+    return okJson({ ...body, id: 100 + posted.length });
+  };
+  await c._applyInverse({ kind: 'delete-ideen', snaps: [{ id: 1, row: idee(1) }, { id: 2, row: idee(2) }] });
+  assert.deepEqual(posted, [5, 5]);
+  assert.deepEqual(c.ideen.map((i) => i.id), [99]);
+});

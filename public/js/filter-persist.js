@@ -39,7 +39,7 @@ import { getFilters, setFilters } from './local-prefs.js';
 import { meterFilterUsage, syncFilterUsage } from './filter-usage.js';
 
 // Scope → { spec, host, email, bookId, flag } (von watchFilterScopes registriert;
-// `flag` = Show-Flag der Karte, der die Leiste gehört) und Scope → Signatur des
+// `flag` = Show-Flag der Karte, der die Leiste gehört) und Scope → Marker des
 // Sprung-Filters. Scope-Namen sind app-weit eindeutig (Speicherschlüssel).
 const _scopes = new Map();
 const _jumpMarks = new Map();
@@ -102,19 +102,39 @@ const _sig = (host, spec) => JSON.stringify(readFilterScope(host, spec));
 export function persistFilterScope(host, spec, email, bookId) {
   if (!bookId) return;
   if (_jumpMarks.has(spec.scope)) {
-    if (_jumpMarks.get(spec.scope) === _sig(host, spec)) return;
+    if (_jumpMarks.get(spec.scope).sig === _sig(host, spec)) return;
     _jumpMarks.delete(spec.scope);
   }
   setFilters(email, bookId, spec.scope, readFilterScope(host, spec));
 }
 
 // Den eben von einem Sprung gesetzten Filterstand als vorübergehend markieren
-// (nach der Mutation aufrufen). `host` wie beim Watch: Store bzw. Karte.
+// (nach der Mutation aufrufen). `host` wie beim Watch: Store bzw. Karte. Das
+// zurückgegebene Token gehört genau diesem Sprung.
 export function markJumpFilter(scope, host) {
   const reg = _scopes.get(scope);
-  if (!reg || !host) return;
-  _jumpMarks.set(scope, _sig(host, reg.spec));
+  if (!reg || !host) return null;
+  const mark = { scope, sig: _sig(host, reg.spec) };
+  _jumpMarks.set(scope, mark);
   syncFilterUsage(scope);
+  return mark;
+}
+
+function _dropScope(scope, reg) {
+  _jumpMarks.delete(scope);
+  const bookId = reg.bookId();
+  applyFilterScope(_hostOf(reg.host), reg.spec, bookId ? getFilters(reg.email(), bookId, scope) : null);
+  syncFilterUsage(scope);
+}
+
+// Nur den Marker dieses Sprungs zurücknehmen. Hat inzwischen ein neuerer Sprung
+// oder der User den Filter geändert, ist das Token nicht mehr aktuell.
+export function dropJumpFilterMark(mark) {
+  if (!mark || _jumpMarks.get(mark.scope) !== mark) return false;
+  const reg = _scopes.get(mark.scope);
+  if (!reg) return false;
+  _dropScope(mark.scope, reg);
+  return true;
 }
 
 // Karte geschlossen oder erneut angeklickt: steht in einer ihrer Leisten noch
@@ -124,10 +144,7 @@ export function dropJumpFiltersOf(flag) {
   let dropped = false;
   for (const [scope, reg] of _scopes) {
     if (reg.flag !== flag || !_jumpMarks.has(scope)) continue;
-    _jumpMarks.delete(scope);
-    const bookId = reg.bookId();
-    applyFilterScope(_hostOf(reg.host), reg.spec, bookId ? getFilters(reg.email(), bookId, scope) : null);
-    syncFilterUsage(scope);
+    _dropScope(scope, reg);
     dropped = true;
   }
   return dropped;

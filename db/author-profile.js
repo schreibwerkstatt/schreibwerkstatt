@@ -3,7 +3,7 @@
 // persistierten Kennzahlen der Buecher EINES Besitzers und uebergibt sie an die
 // pure Engine lib/author-profile.js. Kein KI-Call, kein Cache — jeder Aufruf
 // rechnet frisch und zeigt damit sofort, was der letzte Nacht-Scan geaendert hat
-// (gleiches Muster wie db/narrative-report.js).
+// (gleiches Muster wie db/narrative-grid.js).
 //
 // „Autor" ist hier `books.owner_email` — dieselbe Definition, die der
 // Keyness-Referenzkorpus und die Peer-Mediane in db/lexicon.js schon benutzen.

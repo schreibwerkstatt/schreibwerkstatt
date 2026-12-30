@@ -14,6 +14,7 @@ import { fetchJson, sendJson } from '../../utils/net.js';
 import { startPoll, isCancelledJob } from '../../cards/job-helpers.js';
 import { formatTimecode, durationLabel, speakerLabel } from '../../interview/timecode.js';
 import { lsGet, lsSet } from '../../safe-storage.js';
+import { bookStill } from '../../cards/book-guard.js';
 import { jobErrorText, tFetchError } from '../../i18n.js';
 
 const LS_KEY = (itemId) => `interview_job_${itemId}`;
@@ -157,11 +158,14 @@ export const rechercheInterviewMethods = {
     this.ivRunningItemId = itemId;
     this.ivProgress = 0;
     this.ivStatus = window.__app.t('interview.starting');
+    const still = bookStill();
     try {
       const { jobId } = await sendJson('/jobs/interview-transcribe', 'POST', { item_id: itemId });
       lsSet(LS_KEY(itemId), jobId);
+      if (!still()) return;
       this._ivPoll(jobId, itemId);
     } catch (e) {
+      if (!still()) return;
       this._ivIdle();
       this.ivError = this._ivErrorText(e);
     }

@@ -24,14 +24,14 @@ export const ereignisseMethods = {
     // überschreiben. loadFiguren ruft diese Methode bei jedem Figuren-Reload —
     // ohne diese Sperre clobbert ein paralleles/späteres loadFiguren den vom
     // Server geladenen Zeitstrahl (Race im alleAktualisieren-Promise.all), die
-    // datierten Events fallen weg und das Jahres-Band verschwindet.
+    // datierten Events fallen weg und verlieren in der Zeitgrafik ihren Platz.
     if (this.$store.catalog.zeitstrahlServerLoaded) return;
     // Fallback-Pfad: konstruiert den globalen Zeitstrahl aus
     // figuren[].lebensereignisse, wenn der konsolidierte Server-Endpunkt nichts
     // liefert. Die strukturierten Datums-Felder kommen aus `figure_events` und
     // werden von GET /figures/:book_id mitgeliefert — ohne sie waere hier jedes
-    // Ereignis datumslos und das Jahres-Band bliebe bei einem unkonsolidierten
-    // Buch leer.
+    // Ereignis datumslos und die Zeitgrafik zeigte bei einem unkonsolidierten
+    // Buch alles unter «ohne Datum».
     // Nur aktive Figuren: eine ausgemusterte (`stale`) behält ihre Lebensereignisse,
     // steht aber nicht mehr im Text. Die Konsolidierung (db/zeitstrahl.js
     // #listFigureEventsForTimeline) lässt sie ebenso weg — dasselbe Buch zeigt so

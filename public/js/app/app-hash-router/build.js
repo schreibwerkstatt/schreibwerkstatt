@@ -69,7 +69,7 @@ export const hashBuildMethods = {
     } else if (this.showSzenenCard && this.$store.catalogUi.selectedSzeneId && !this._urlTabPart('szenen').length) {
       parts.push('szene', String(this.$store.catalogUi.selectedSzeneId));
     } else if (this.showEreignisseCard && this.$store.catalogUi.selectedEreignisId) {
-      parts.push('ereignis', String(this.$store.catalogUi.selectedEreignisId));
+      parts.push('ereignis', String(this.$store.catalogUi.selectedEreignisId), ...this._urlTabPart('ereignisse'));
     } else if (this.showKapitelReviewCard && this.kapitelReviewChapterId) {
       parts.push('kapitel', String(this.kapitelReviewChapterId));
     } else if (this.showFigurWerkstattCard && this.$store.nav.werkstattDraftId) {
@@ -91,7 +91,7 @@ export const hashBuildMethods = {
     else if (this.showOrteCard) parts.push('orte', ...this._urlTabPart('orte'));
     else if (this.showSongsCard) parts.push('songs');
     else if (this.showSzenenCard) parts.push('szenen', ...this._urlTabPart('szenen'));
-    else if (this.showEreignisseCard) parts.push('ereignisse');
+    else if (this.showEreignisseCard) parts.push('ereignisse', ...this._urlTabPart('ereignisse'));
     else if (this.showPlotCard) parts.push('plot', ...this._urlTabPart('plot'));
     else if (this.showMotivCard) parts.push('motiv', ...this._motivHashParts());
     else if (this.showWorldFactsCard) parts.push('fakten');
@@ -173,7 +173,8 @@ export const hashBuildMethods = {
     if (parts[0] !== 'book' || !parts[1]) return null;
     const bookId = parts[1];
     const view = parts[2] || 'book';
-    const kind = ENTRY_VIEWS[view] || view;
+    // Ein Buch ohne Ansicht landet auf der Übersicht: ein Schritt, nicht zwei.
+    const kind = view === 'uebersicht' ? 'book' : (ENTRY_VIEWS[view] || view);
     const entry = ENTRY_VIEWS[view] && parts.slice(3).find(p => !TAB_SEGMENTS[view]?.includes(p));
     return bookId + ':' + kind + (entry ? ':' + entry : '');
   },
@@ -276,6 +277,7 @@ export const hashBuildMethods = {
       if (location.hash) history.replaceState(VISITED, '', cleanUrl);
     } else if (location.hash !== newHash) {
       history.replaceState(VISITED, '', newHash);
+      this._ownHash = newHash;
     }
     markVisited();
     this._hashInitialized = true;

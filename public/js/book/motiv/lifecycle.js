@@ -5,7 +5,7 @@
 import { fetchJson } from '../../utils.js';
 import { sameData } from '../../utils/same-data.js';
 import { memoMethods } from '../../cards/card-memo.js';
-import { loadToken } from '../../cards/book-guard.js';
+import { loadToken, clearLoadFailed } from '../../cards/book-guard.js';
 import { dragIdle } from '../../sortable-dnd.js';
 
 export const lifecycleMethods = {
@@ -30,6 +30,7 @@ export const lifecycleMethods = {
     try {
       const data = await fetchJson(`/motifs?book_id=${bookId}`);
       if (!isCurrent()) return;
+      clearLoadFailed(this);
       // Reihenfolge unterwegs geändert (dnd.js ersetzt die Listen): frisch holen,
       // statt sie mit der älteren Antwort zurückzudrehen.
       if (silent && (this.themes !== themes || this.motifs !== motifs)) return this.loadBoard({ silent: true });
@@ -39,8 +40,7 @@ export const lifecycleMethods = {
           && sameData(data.relations || [], this.relations) && sameData(data.layout || {}, this._savedPositions)
           && !!data.embedIndex?.stale === this.embedIndexStale) return;
       this.errorMessage = '';
-      this.themes = data.themes || [];
-      this.motifs = data.motifs || [];
+      this._setBoardRows({ themes: data.themes || [], motifs: data.motifs || [] });
       this.relations = data.relations || [];
       this.embedIndexStale = !!data.embedIndex?.stale;
       this._savedPositions = data.layout || {};
@@ -78,7 +78,9 @@ export const lifecycleMethods = {
       }
     } catch (e) {
       // `loading` bei stillem Laden: es hat ein lautes überholt und muss für es melden.
-      if (isCurrent() && (!silent || this.loading)) this.errorMessage = window.__app.t('motiv.error.load');
+      if (!isCurrent()) return;
+      if (!silent || this.loading) this.errorMessage = window.__app.t('motiv.error.load');
+      return false;
     } finally {
       if (isCurrent.latest()) this.loading = false;
     }
@@ -92,6 +94,16 @@ export const lifecycleMethods = {
     nav.motivId = this.selectedMotifId ?? null;
     window.__app.setStatus(window.__app.t('app.entryGone'), false, 6000);
     window.__app._syncUrlNow();
+  },
+
+  // Themen/Motive ersetzen und die offenen Editoren auf den neuen Stand nachziehen.
+  _setBoardRows({ themes = this.themes, motifs = this.motifs }) {
+    const motif = this.selectedMotif();
+    const theme = this.selectedTheme();
+    this.themes = themes;
+    this.motifs = motifs;
+    if (motif) this._rebaseMotifEdit(motif, this.selectedMotif());
+    if (theme) this._rebaseThemeEdit(theme, this.selectedTheme());
   },
 
   resetMotiv() {

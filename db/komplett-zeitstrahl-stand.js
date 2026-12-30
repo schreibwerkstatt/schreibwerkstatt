@@ -11,6 +11,7 @@ const crypto = require('crypto');
 const { db } = require('./connection');
 require('./migrations');
 const { saveCheckpoint, loadCheckpoint } = require('./job-checkpoints');
+const { CONSOLIDATION_CP_TYPE } = require('./komplett-page-state');
 const { listFigureEventsForTimeline, saveZeitstrahlEvents } = require('./zeitstrahl');
 
 const TIMELINE_CP_TYPE = 'komplett-zeitstrahl';
@@ -40,6 +41,14 @@ function timelineOpen(bookId, email) {
  *  Aufbau nur der Ersatz für einen gescheiterten KI-Call war. */
 function timelineDue(bookId, email) {
   return !!_load(bookId, email)?.roh || timelineOpen(bookId, email);
+}
+
+/** Warnungs-Keys der Katalog-Schritte, die seit einem Volllauf offen sind (`offen` im
+ *  Konsolidierungs-Checkpoint). Den Zeitstrahl kann ein Delta-Lauf nachgeholt haben:
+ *  massgeblich ist sein eigener Stand. */
+function openCatalogSteps(bookId, email) {
+  const offen = loadCheckpoint(CONSOLIDATION_CP_TYPE, bookId, email)?.offen || [];
+  return offen.filter(k => k !== 'job.warn.timelineFailed' || timelineDue(bookId, email));
 }
 
 /** Vor dem ersten Block eines Delta-Laufs: ohne Stand gilt der heutige Zeitstrahl als
@@ -82,6 +91,6 @@ function forgetTimelineAnswer(bookId, email) {
 }
 
 module.exports = {
-  timelineInput, timelineOpen, timelineDue, seedTimelineState, openTimeline, closeTimeline, keepTimelineState,
+  timelineInput, timelineOpen, timelineDue, openCatalogSteps, seedTimelineState, openTimeline, closeTimeline, keepTimelineState,
   timelineAnswer, forgetTimelineAnswer,
 };

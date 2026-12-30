@@ -66,6 +66,9 @@ export function registerBookOrganizerCard() {
     ...organizerViewState(),
     maxChapterDepth: MAX_CHAPTER_DEPTH, // Template-Guard fuer Sub-Kapitel-Button
     _sortables: [],
+    // Laufende Speicherungen + Reset-Zaehler (persist.js#_beginSaving), ueberleben den Reset.
+    _savesRunning: 0,
+    _saveEpoch: 0,
     _lifecycle: null,
     _onHistoryKeydown: null,
     _cardEl: null,     // Karten-Wurzel fuer DOM-Abfragen (dnd.js#_cardRoot)
@@ -97,6 +100,7 @@ export function registerBookOrganizerCard() {
         onBookChanged: (e, ctx) => {
           ctx.cancelBookMove();
           ctx._destroySortables();
+          ctx._leaveSaving();
           Object.assign(ctx, freshState());
         },
         // Re-Klick auf offene Karte: lokaler Snapshot reicht — Drag/Rename/CRUD
@@ -112,6 +116,7 @@ export function registerBookOrganizerCard() {
         onViewReset: (e, ctx) => {
           ctx.cancelBookMove();
           ctx._destroySortables();
+          ctx._leaveSaving();
           Object.assign(ctx, freshState());
         },
         extraListeners: [

@@ -7,8 +7,8 @@
 // Anzeige-seitiges Gegenstück zu lib/datum-parse#normalizeDatumFields. Der
 // Server normalisiert am Schreibpfad, aber die Karte darf sich nicht darauf
 // verlassen: ein einzelner 0-Platzhalter aus einem Alt-Bestand oder einem noch
-// nicht migrierten Backup rendert sonst wieder «00.00.0» und zieht das
-// Jahres-Band bis Jahr 0 auf. `== null` allein reicht dafür nicht.
+// nicht migrierten Backup rendert sonst wieder «00.00.0» und zieht die
+// Zeitgrafik bis Jahr 0 auf. `== null` allein reicht dafür nicht.
 // Jahr 0 gibt es in der Jahreszählung nicht; v. Chr. steht negativ im Feld.
 export function validYear(v)  { return Number.isFinite(v) && v !== 0 ? Math.trunc(v) : null; }
 export function validMonth(v) { return Number.isFinite(v) && v >= 1 && v <= 12 ? Math.trunc(v) : null; }
@@ -30,16 +30,6 @@ const PLACEHOLDER_LABELS = new Set([
 ]);
 export function isPlaceholderLabel(label) {
   return PLACEHOLDER_LABELS.has(String(label ?? '').trim().toLowerCase().replace(/\s+/g, ' '));
-}
-
-// Baut ein Date aus den strukturierten Jahr/Monat/Tag-Feldern. setFullYear
-// (statt new Date(year,…)) vermeidet das 0–99-Jahr-Mapping auf 1900+year und
-// trägt damit auch historische/frühe Jahre korrekt.
-export function eventDate(year, month, day) {
-  const d = new Date(0);
-  d.setFullYear(year, month ? month - 1 : 0, day || 1);
-  d.setHours(0, 0, 0, 0);
-  return d;
 }
 
 const p2 = (n) => String(n).padStart(2, '0');

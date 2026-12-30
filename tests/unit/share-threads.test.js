@@ -239,3 +239,14 @@ test('Mail-Template share-comment-owner rendert Quote + Subject (de/en)', () => 
   assert.match(en.subject, /Page A/);
   assert.ok(/replied/i.test(en.html), 'anonyme Reply-Variante');
 });
+
+test('Mail zu einem Vorschlag: Ersatztext statt leerem Kommentarblock, Streichung benannt', () => {
+  const base = { targetName: 'A', bookName: 'B', anchorQuote: 'der Hund', appUrl: '' };
+  const only = renderTemplate('share-comment-owner', { ...base, snippet: '', suggestion: 'die Katze' }, 'de');
+  assert.ok(only.text.includes('Vorschlag:\ndie Katze'), only.text);
+  assert.ok(!/Kommentar:|Begründung:/.test(only.text));
+  const why = renderTemplate('share-comment-owner', { ...base, snippet: 'passt besser', suggestion: 'die Katze' }, 'de');
+  assert.ok(why.text.includes('Begründung:\npasst besser'));
+  const del = renderTemplate('share-comment-owner', { ...base, snippet: '', suggestion: '' }, 'de');
+  assert.ok(del.html.includes('Stelle streichen'));
+});

@@ -59,6 +59,7 @@ export const sourcesMethods = {
       if (!isCurrent()) return;
       if (!silent) this.sourcesError = window.__app.t('sources.loadError');
       console.error('[sources] Laden fehlgeschlagen:', e);
+      return false;
     } finally {
       if (isCurrent.latest()) {
         this.sourcesLoading = false;

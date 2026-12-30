@@ -110,6 +110,15 @@ test('Welt-Fakten: Kapitel-Bezug im Formular wird manueller Bezug am Fakt', asyn
   expect(f.chapter_refs[0].manual).toBe(true);
   expect(kapitelName).toContain(f.chapter_refs[0].chapter_name);
 
+  // Nach Kapitel gruppiert: der offene Gruppen-Kopf nennt das Kapitel, die Zeile nicht mehr.
+  await card.locator('.view-menu-toggle').click();
+  await card.locator('.view-menu-panel [role="menuitemcheckbox"]').click();
+  await page.keyboard.press('Escape');
+  await expect(card.locator('.weltfakten-group', { has: page.locator('.weltfakten-row', { hasText: fakt }) }).locator('.weltfakten-group-head'))
+    .toContainText(f.chapter_refs[0].chapter_name);
+  await expect(row).toBeVisible();
+  await expect(row.locator('.weltfakten-row-meta .entity-ref')).toHaveCount(0);
+
   await row.locator('.row-expand').click();
   await card.locator('.weltfakten-detail').getByRole('button', { name: 'Löschen' }).click();
   await page.locator('#app-confirm-dialog').getByRole('button', { name: 'Löschen' }).click();

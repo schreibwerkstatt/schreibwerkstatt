@@ -110,7 +110,7 @@ test('upsertFeedback: ein Fazit pro Leser (UPSERT) + Owner-Aggregate', () => {
   assert.equal(shareLinks.getFeedbackByReader(link.token, 'unknownreadertoken1'), undefined);
 
   // Aggregate in der Owner-List-Query: avg_rating (5+2)/2 = 3.5, feedback_count 2.
-  const rows = shareLinks.listSharesByOwner(owner).filter(r => r.token === link.token);
+  const rows = shareLinks.listSharesByOwnerAndBook(owner, 803).filter(r => r.token === link.token);
   assert.equal(rows.length, 1);
   assert.equal(rows[0].feedback_count, 2);
   assert.equal(rows[0].avg_rating, 3.5);
@@ -126,6 +126,6 @@ test('Owner-List-Query: avg_max_scroll_pct über mehrere Aufrufe', () => {
   shareLinks.setViewMaxScroll(a, link.token, 80);
   shareLinks.setViewMaxScroll(b, link.token, 40);
 
-  const row = shareLinks.listSharesByOwner(owner).find(r => r.token === link.token);
+  const row = shareLinks.listSharesByOwnerAndBook(owner, 804).find(r => r.token === link.token);
   assert.equal(row.avg_max_scroll_pct, 60); // (80 + 40) / 2
 });

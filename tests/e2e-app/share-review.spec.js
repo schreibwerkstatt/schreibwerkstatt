@@ -327,7 +327,7 @@ test('Review-Link ohne Namensliste: Leser trägt sich selbst ein und schlägt vo
     await expect(card.locator('.share-thread__action', { hasText: /Mark as done|erledigt/i })).toHaveCount(0);
     await card.locator('.share-thread__action', { hasText: /Edit|Bearbeiten/ }).click();
     await card.locator('.share-thread__suggestion-edit').fill('jault');
-    await card.locator('.share-thread__edit button').first().click();
+    await card.locator('.share-thread__edit button', { hasText: /^(Save|Speichern)$/ }).click();
     await expect(card.locator('.comment-suggestion__diff ins')).toHaveText(['jault']);
     await expect(card.locator('.comment-suggestion__diff del')).toHaveText(['bellt laut']);
 

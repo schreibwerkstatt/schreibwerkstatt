@@ -38,6 +38,22 @@ test('Figur: Abschnitte in Leseordnung, Zitat mit Abschnitt, Klick öffnet ihn',
   await expect.poll(() => page.evaluate(() => window.__app.currentPage?.id)).toBe(ids[1]);
 });
 
+test('Figur ohne Eigennamen: vermuteter Abschnitt ist als Vermutung beschriftet', async ({ page }) => {
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  const ids = await seitenIds(page);
+  await page.route(`**/figures/${bookId}`, r => r.request().method() !== 'GET' ? r.fallback() : r.fulfill(json({ updated_at: null, figuren: [{
+    id: 'fig_v', name: 'Kellnerin im Rumpel', kurzname: '', typ: 'randfigur', beziehungen: [], kapitel: [], eigenschaften: [],
+    lebensereignisse: [], seiten: [], schluesselzitate: [], vorkommen: [{ page_id: ids[1], count: 0, vermutet: true }],
+  }] })));
+  await page.evaluate(() => window.__app.toggleFiguresCard());
+  await page.evaluate((id) => window.__app.loadFiguren(id), bookId);
+  await page.locator('.card--figuren [data-figid="fig_v"] .row-expand').click();
+  const label = await page.evaluate(() => window.__app.t('mentions.guessLabel'));
+  const row = page.locator('.card--figuren .entity-meta-row').filter({ hasText: label });
+  await expect(row.locator('.entity-ref--seite')).toHaveCount(1);
+});
+
 test('Figur: erste Erwähnung als Abschnitt, ohne belegten Abschnitt als Kapitel', async ({ page }) => {
   await bootApp(page);
   const bookId = await selectSeededBook(page);
@@ -99,7 +115,41 @@ test('Zitat-Verweise: scheitert die Anfrage, wird sie nicht endlos wiederholt', 
   expect(anfragen).toBeLessThanOrEqual(2);
 });
 
-test('Welt-Fakt: jeder belegende Abschnitt per ID, ein nur benannter ist kein Sprungziel', async ({ page }) => {
+test('Listenzeile: erster Abschnitt +N, Kapitel nur ersatzweise und im Gruppen-Kopf', async ({ page }) => {
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  const ids = await seitenIds(page);
+  const ch = await page.evaluate(() => window.Alpine.store('nav').tree.find(x => x.type === 'chapter' && !x.solo).id);
+  const kapitel = [{ chapter_id: ch, name: 'Kap', haeufigkeit: 1 }];
+  const zwei = [{ page_id: ids[1], count: 3 }, { page_id: ids[0], count: 1 }];
+  const figur = (id, name, vorkommen) => ({ id, name, kurzname: name, typ: 'hauptfigur', beziehungen: [], kapitel, eigenschaften: [], lebensereignisse: [], seiten: [], schluesselzitate: [], vorkommen });
+  await page.route(`**/figures/${bookId}`, r => r.request().method() !== 'GET' ? r.fallback() : r.fulfill(json({ updated_at: null, figuren: [
+    figur('fig_1', 'Vera', zwei), figur('fig_2', 'Willi', [])] })));
+  const ort = (id, name, parent, vorkommen) => ({ id, name, parent, typ: 'stadt', figuren: [], kapitel, aliases: [], manual_fields: [], vorkommen });
+  await page.route(`**/locations/${bookId}`, r => r.fulfill(json({ updated_at: null, orte: [
+    ort('ort_1', 'Hafen', null, zwei), ort('ort_2', 'Kai', 'ort_1', [])] })));
+  const ersterName = await page.evaluate(() => window.Alpine.store('nav').pages[0].name);
+  for (const [open, sel, attr, a, b] of [['toggleFiguresCard', '.card--figuren', 'data-figid', 'fig_1', 'fig_2'], ['toggleOrteCard', '.card--orte', 'data-ortid', 'ort_1', 'ort_2']]) {
+    await page.evaluate((fn) => window.__app[fn](), open);
+    const card = page.locator(sel);
+    const mit = card.locator(`.entity-row[${attr}="${a}"]`), ohne = card.locator(`.entity-row[${attr}="${b}"]`);
+    await expect(mit.locator('.entity-ref')).toHaveCount(1);
+    await expect(mit.locator('.entity-ref--seite')).toContainText(ersterName);
+    await expect(mit.locator('.entity-ref-more')).toHaveText('+1');
+    await expect(ohne.locator('.entity-ref--kapitel')).toHaveCount(1);
+
+    await card.locator('.view-menu-toggle').click();
+    await card.locator('.view-menu-panel [role="menuitemcheckbox"]').click();
+    await page.keyboard.press('Escape');
+    await expect(card.locator('.entity-group-head')).toHaveCount(1);
+    await expect(card.locator('.entity-group-head .count-badge')).toHaveText('2');
+    await expect(ohne.locator('.entity-ref')).toHaveCount(0);
+    await expect(mit.locator('.entity-ref--seite')).toHaveCount(1);
+  }
+  await expect(page.locator('.card--orte .ort-list-item--child')).toHaveCount(1);
+});
+
+test('Welt-Fakt: erster Abschnitt in der Zeile, alle im Detail, ein nur benannter ist kein Sprungziel', async ({ page }) => {
   await bootApp(page);
   const bookId = await selectSeededBook(page);
   const ids = await seitenIds(page);
@@ -110,9 +160,13 @@ test('Welt-Fakt: jeder belegende Abschnitt per ID, ein nur benannter ist kein Sp
   await page.evaluate(() => window.__app.toggleWorldFactsCard());
   const rows = page.locator('.weltfakten-row-meta');
   await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0).locator('.entity-ref--seite')).toHaveCount(2);
+  await expect(rows.nth(0).locator('.entity-ref--seite')).toHaveCount(1);
+  await expect(rows.nth(0).locator('.entity-ref-more')).toHaveText('+1');
   await expect(rows.nth(1)).toContainText('Gibt es nicht');
   await expect(rows.nth(1).locator('.entity-ref')).toHaveCount(0);
-  await rows.nth(0).locator('.entity-ref--seite').nth(1).click();
+  await page.locator('.card--weltfakten .row-expand').first().click();
+  const detail = page.locator('.weltfakten-detail .entity-ref--seite');
+  await expect(detail).toHaveCount(2);
+  await detail.nth(1).click();
   await expect.poll(() => page.evaluate(() => window.__app.currentPage?.id)).toBe(ids[1]);
 });

@@ -1,0 +1,24 @@
+<!-- @expects thread -->
+<!-- Verankerte Stelle einer Kommentar-Karte, geteilt von Notebook-Leseansicht
+     (editor-comments.html) und Bucheditor (book-editor.html). Klick selektiert
+     und hebt die Stelle im Text hervor; geändert = Zitat → heute als
+     Inline-Diff, gelöscht = Zitat mit Hinweis. -->
+<div class="comment-rail__anchor internal-link"
+     role="button" tabindex="0"
+     @click="selectCommentThread(thread.root.id)"
+     @keydown.enter.self.prevent="selectCommentThread(thread.root.id)">
+  <span class="comment-rail__quote" x-show="!thread.changed"
+        :class="{ 'comment-rail__quote--stale': thread.gone }"
+        x-text="thread.root.anchor_quote || ''"></span>
+  <span class="comment-rail__changed-badge" x-show="thread.gone"
+        x-text="$app.t('share.comments.anchorGone')"></span>
+  <!-- Stelle seit dem Kommentar geändert: Quote→aktuell als Inline-Diff. -->
+  <template x-if="thread.changed">
+    <div class="comment-rail__changed">
+      <span class="comment-rail__changed-badge" x-text="$app.t('share.comments.textChanged')"></span>
+      <div class="comment-rail-diff" x-show="thread._diffHtml" x-html="thread._diffHtml"></div>
+      <span class="comment-rail__quote comment-rail__quote--stale" x-show="!thread._diffHtml"
+            x-text="thread.root.anchor_quote || ''"></span>
+    </div>
+  </template>
+</div>

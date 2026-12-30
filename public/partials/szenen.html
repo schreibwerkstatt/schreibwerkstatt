@@ -10,9 +10,7 @@
     <div class="card-header-titlebar">
       <span class="card-eyebrow" x-text="$app.selectedBookName"></span>
       <span class="card-title" x-text="$app.t('szenen.title')"></span>
-      <div class="card-subline" x-show="updatedLabel && !cardLoading">
-        <span class="card-timestamp" x-text="$app.t('common.asOf', { date: updatedLabel })"></span>
-      </div>
+      <div x-analysis-stand="!cardLoading && $store.jobs.analysisStand.szenen"></div>
     </div>
   </div>
 
@@ -20,7 +18,10 @@
   <p class="card-form-saved" x-show="mergePickMessage" x-cloak x-text="mergePickMessage"></p>
 
   <!-- Leer-Hinweis mit CTA -->
-  <div x-show="!$store.catalog.szenen.length && !cardLoading" class="card-empty">
+  <div x-show="cardLoadFailed && !cardLoading && !$store.catalog.szenen.length" class="card-empty" x-cloak>
+    <!-- @include card-load-failed -->
+  </div>
+  <div x-show="!cardLoadFailed && !$store.catalog.szenen.length && !cardLoading" class="card-empty">
     <p class="card-empty-text" x-text="$app.t('common.noAnalysisYet')"></p>
     <p class="card-empty-hint" x-text="$app.t('empty.szenen.hint')"></p>
     <!-- @include update-all-cta -->
@@ -83,6 +84,12 @@
            x-effect="options = $store.catalog.orte.filter(o => $store.catalog.szenen.some(s => (s.ort_ids||[]).includes(o.id))).map(o => ({value: o.id, label: o.name}))"
            >
       </div>
+      <!-- Nur Liste: das Grid sortiert über seine Spaltenköpfe. -->
+      <div x-show="viewMode === 'list'"
+           x-data="combobox($app.t('szenen.sort.label'), $app.t('szenen.sort.buch'))"
+           x-modelable="value" x-model="$store.catalogUi.szenenFilters.sort"
+           x-effect="options = [{ value: 'schwach', label: $app.t('szenen.sort.schwach') }]"></div>
+      <!-- @include view-menu -->
       <span class="filter-count" x-text="szenenFiltered.length + ' / ' + $store.catalog.szenen.length"></span>
     </div>
     <!-- Stale-Szenen: Hinweis + Sammel-Löschen (Einzel-Löschen an der Zeile) -->
@@ -95,17 +102,11 @@
     <p class="muted-msg muted-msg--sm" x-show="szenenFiltered.length === 0" x-text="$app.t('common.noMatch')"></p>
     <template x-if="viewMode === 'list'">
     <div class="entity-list entity-list--accented">
-      <template x-for="s in listWindowed(szenenFiltered)" :key="s.id">
+      <template x-for="s in listWindowed(szenenListe)" :key="s.id">
         <div>
-          <!-- Kapitelkopf über der ersten Szene des Kapitels; die Zeilen nennen das Kapitel nicht mehr. -->
-          <template x-if="kapitelKopf(s.id)">
-            <div class="entity-group-head">
-              <template x-if="kapitelKopf(s.id)?.name">
-                <button type="button" class="entity-ref" x-entity-ref="{ type: 'kapitel', id: kapitelKopf(s.id)?.chapterId, name: s.kapitel, label: kapitelKopf(s.id)?.name }"></button>
-              </template>
-              <span x-show="!kapitelKopf(s.id)?.name" x-text="$app.t('szenen.ohneKapitel')"></span>
-              <span class="count-badge" x-text="kapitelKopf(s.id)?.total"></span>
-            </div>
+          <!-- Kapitelkopf über der ersten Szene des Kapitels; die Zeilen nennen das Kapitel dann nicht mehr. -->
+          <template x-for="kopf in kapitelKoepfeVor(s.id)" :key="kopf.key">
+            <!-- @include chapter-group-head -->
           </template>
           <!-- Zeile (DESIGN.md «Listen-Anriss»): Titel-Knopf klappt auf (read-only),
                übriger Zeilenkörper per Maus; ⋯, Rechtsklick, Long-Press → szenen-menu.html. -->
@@ -140,10 +141,8 @@
             </button>
             </template>
             <!-- Stelle ist primäre Info der Szene: bleibt auch mobil sichtbar. -->
-            <span class="entity-refs">
-              <template x-if="s.seite">
-                <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: s.page_id, name: s.seite, kapitel: s.kapitel }"></button>
-              </template>
+            <span class="entity-refs" x-data="entryPlaces(() => ({ pages: [s.page_id ?? { name: s.seite, kapitel: s.kapitel }], chapters: [{ chapter_id: s.chapter_id, name: s.kapitel }], grouped: szenenGruppiert }))">
+              <!-- @include entry-places -->
             </span>
             <span class="row-end">
               <button type="button" class="icon-btn icon-btn--ghost hover-reveal"
@@ -221,9 +220,9 @@
         </div>
       </template>
       <button type="button" class="btn-compact list-window-more"
-              x-show="listWindowRest(szenenFiltered) > 0" x-cloak
+              x-show="listWindowRest(szenenListe) > 0" x-cloak
               x-list-more="listWindowMore()" @click="listWindowMore()"
-              x-text="$app.t('common.showMore', { n: listWindowRest(szenenFiltered) })"></button>
+              x-text="$app.t('common.showMore', { n: listWindowRest(szenenListe) })"></button>
     </div>
     </template>
 

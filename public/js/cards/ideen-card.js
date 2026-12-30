@@ -72,7 +72,7 @@ export function registerIdeenCard() {
         // gebunden — onShow soll auch greifen, wenn kein Buch in der Combobox
         // aktiv ist (currentPage bzw. ideenChapterId reicht).
         showNeedsBookId: false,
-        timerKeys: ['_ideenCheckPollTimer'],
+        jobRuns: [{ type: 'ideen-auto-check', timer: '_ideenCheckPollTimer', idle: { ideenCheckRunning: false, ideenCheckPageId: null, ideenCheckResult: '' } }],
         onShow: async () => {
           // Ins Feld nur, wenn sich der Fokus während des Ladens nicht bewegt hat:
           // das Zitat-Kürzel fokussiert selbst, und wer schon mit Esc in den Text

@@ -63,6 +63,7 @@ function makeCtx() {
     get figurenStatus() { return catalogUi.figurenStatus; },
     set figurenStatus(v) { catalogUi.figurenStatus = v; },
     figuren: [],
+    async _ensurePartial() { return true; },
     showFiguresCard: false, showBookReviewCard: false, showKapitelReviewCard: false,
     batchLoading: false, batchProgress: 0, batchStatus: '',
     showKomplettStatus: false,
@@ -224,6 +225,18 @@ test('checkPendingJobs: laufender Review-Job → dispatcht job:reconnect mit typ
   assert.equal(ev.detail.job.progress, 50);
   assert.equal(c.showBookReviewCard, true,
     'Karte muss aufgemacht werden, damit Sub den Loading-State sehen kann');
+});
+
+test('checkPendingJobs: das Markup der Karte lädt, bevor sie aufgeht', async () => {
+  reset();
+  const c = makeCtx();
+  lsStore.set('lektorat_review_job_42', 'rev-1');
+  fetchResponses.set('/jobs/rev-1', { ok: true, status: 200, body: { id: 'rev-1', status: 'running' } });
+  const seen = [];
+  c._ensurePartial = async (name) => { seen.push([name, c.showBookReviewCard]); return true; };
+  await c.checkPendingJobs(42);
+  assert.deepEqual(seen, [['buchreview', false]]);
+  assert.equal(c.showBookReviewCard, true);
 });
 
 test('checkPendingJobs: kein gespeicherter Job → kein job:reconnect', async () => {

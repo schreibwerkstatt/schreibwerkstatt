@@ -177,6 +177,13 @@
     return self.crypto && self.crypto.randomUUID ? self.crypto.randomUUID() : null;
   }
 
+  // Leer wie im Editor (public/js/editor/shared/empty-content.js): weder Text
+  // noch Bild, Tabelle o. ä. Der SW hat keinen DOMParser.
+  const NON_TEXT_RE = /<(?:img|table|hr|pre|figure|svg|video|audio|iframe|object|embed)\b/i;
+  function isEmptyDraft(html) {
+    return !NON_TEXT_RE.test(html) && !html.replace(/<[^>]*>/g, '').replace(/&nbsp;|&#160;|&#xa0;/gi, '').trim();
+  }
+
   // Ein Entwurf. 'ok' | 'keep' (bleibt für die App) | 'offline' (Netz weg) |
   // 'retry' (Server vorübergehend weg: 5xx/429 — der Browser soll wiederholen) |
   // 'auth' (Sitzung abgelaufen/kein Recht mehr: Lauf beenden, die App fragt
@@ -184,7 +191,9 @@
   async function sendOne(db, key, pageId) {
     return withLock(pageId, async () => {
       const d = await getOne(db, key);
-      if (!d || !d.html || !d.originalUpdatedAt || typeof d.originalHtml !== 'string') return 'keep';
+      if (!d || (!d.html && !(d.html === '' && d.allowEmpty)) || !d.originalUpdatedAt || typeof d.originalHtml !== 'string') return 'keep';
+      // Der Editor speichert nie ungefragt leer — der SW auch nicht.
+      if (!d.allowEmpty && isEmptyDraft(d.html)) return 'keep';
       const body = {
         html: d.html,
         base_html: d.originalHtml,

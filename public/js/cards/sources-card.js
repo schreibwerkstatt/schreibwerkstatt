@@ -72,6 +72,7 @@ export function registerSourcesCard() {
     srcDocError: '',
     srcDocIndexing: false,
     _srcIndexTimer: null,
+    _srcIndexIds: [], // Quellen, auf deren Index gewartet wird
 
     // Quelle aus PDF (Job `source-pdf-draft`, sources/pdf-draft.js). Die Datei
     // selbst liegt ausserhalb des reaktiven State; hier nur Lauf + Anzeige.
@@ -168,19 +169,23 @@ export function registerSourcesCard() {
     _sourcesNoticeTimer: null,
     _srcDetectPollTimer: null,
     _lifecycle: null,
+    _srcRootEl: null,
 
     init() {
       this._srcRootEl = this.$el;
       this._lifecycle = setupCardLifecycle(this, {
         name: 'sources',
         showFlag: 'showSourcesCard',
-        // Buchwechsel/View-Reset stoppen die Poller mit — sonst tickt der
-        // Index-Poll gegen ein Formular weiter, das es nicht mehr gibt, und die
-        // Quellen-Erkennung schreibt die Funde von Buch A in die Karte von Buch B.
-        timerKeys: ['_srcIndexTimer', '_srcPdfPollTimer', '_srcDetectPollTimer'],
+        jobRuns: [
+          { type: 'source-embed-index', timer: '_srcIndexTimer', idle: { srcDocIndexing: false } },
+          { type: 'source-pdf-draft', timer: '_srcPdfPollTimer', idle: { srcPdfBusy: false, srcPdfProgress: 0, srcPdfStatus: '' } },
+          { type: 'source-detect', timer: '_srcDetectPollTimer',
+            idle: { srcDetectRunning: false, srcDetectProgress: 0, srcDetectStatus: '' },
+            attach: (job) => this.reconnectSourceDetect(job, job.id) },
+        ],
         filterScopes: SRC_FILTER_SCOPES,
-        load: () => { this.loadSources(); this.loadSourceTags(); },
-        wake: () => { this.loadSources({ silent: true }); this.loadSourceTags(); },
+        load: () => { this.loadSourceTags(); return this.loadSources(); },
+        wake: () => { this.loadSourceTags(); return this.loadSources({ silent: true }); },
         extraListeners: [
           // Permalink #book/X/quellen/<sourceId>: der Hash-Router dispatcht das
           // Event, _focusSourceById hebt die Zeile hervor (bzw. merkt sie bis
@@ -202,11 +207,8 @@ export function registerSourcesCard() {
           srcEditingReadonly: false,
           srcDraft: draftFromSource(null),
           srcFormError: '',
-          // Der Index-Poll faellt mit timerKeys weg, ohne _stopSourceIndexPoll —
-          // die Anzeige muss der Reset selbst zuruecksetzen.
           srcDocBusy: false,
           srcDocError: '',
-          srcDocIndexing: false,
           quoteStats: null,
           srcCitationsId: null,
           srcCitations: [],
@@ -227,9 +229,6 @@ export function registerSourcesCard() {
           // Buchwechsel verwirft die Funde: sie beziehen sich auf den Text des
           // alten Buchs und waeren im neuen sinnlos (und uebernehmbar!).
           srcDetectOpen: false,
-          srcDetectRunning: false,
-          srcDetectProgress: 0,
-          srcDetectStatus: '',
           srcDetectError: '',
           srcDetectChapterId: '',
           srcDetected: [],
@@ -237,9 +236,6 @@ export function registerSourcesCard() {
           srcDetectMeta: null,
           srcDetectRuns: [],
           srcDetectRunId: null,
-          srcPdfBusy: false,
-          srcPdfProgress: 0,
-          srcPdfStatus: '',
           srcPdfError: '',
           srcPdfInfo: null,
           srcPdfPendingName: '',
@@ -256,7 +252,6 @@ export function registerSourcesCard() {
           srcFormError: '',
           srcDocBusy: false,
           srcDocError: '',
-          srcDocIndexing: false,
           srcLibQuery: '',
           srcLibHits: [],
           srcLibSearching: false,
@@ -279,11 +274,6 @@ export function registerSourcesCard() {
     destroy() {
       if (this._sourcesSavedTimer) { clearTimeout(this._sourcesSavedTimer); this._sourcesSavedTimer = null; }
       if (this._sourcesNoticeTimer) { clearTimeout(this._sourcesNoticeTimer); this._sourcesNoticeTimer = null; }
-      // startPoll fährt setInterval — beim Kartenabbau stoppen, sonst pollt der
-      // Lauf weiter gegen eine Komponente, die es nicht mehr gibt.
-      if (this._srcDetectPollTimer) { clearInterval(this._srcDetectPollTimer); this._srcDetectPollTimer = null; }
-      if (this._srcPdfPollTimer) { clearInterval(this._srcPdfPollTimer); this._srcPdfPollTimer = null; }
-      this._stopSourceIndexPoll();
       this.closeActionMenu();
       this._lifecycle?.destroy();
     },

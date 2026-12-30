@@ -310,6 +310,23 @@ test('Neuladen scheitert: bisheriger Stand des Buchs bleibt', async () => {
   assert.equal(ctx.comments.length, 1, 'Fehler leert die Leiste nicht');
 });
 
+test('Löschen: der gelöschte Thread bleibt nicht stehen, wenn das Nachladen scheitert', async () => {
+  const ctx = makeCtx();
+  ctx.comments = [
+    { id: 31, parent_id: null },
+    { id: 32, parent_id: 31 },
+    { id: 33, parent_id: null },
+  ];
+  ctx._railLoadedBookId = 7; // der sichtbare Stand kam bereits aus einem erfolgreichen Load
+  fetchImpl = (_url, opts) => (opts?.method === 'DELETE'
+    ? Promise.resolve(okJson({ ok: true }))
+    : Promise.reject(new Error('offline')));
+  statusCalls.length = 0;
+  await ctx._railDelete(ctx.comments[0]);
+  assert.deepEqual(ctx.comments.map(c => c.id), [33], 'Root und kaskadierte Antwort sind lokal weg');
+  assert.equal(statusCalls.some(a => a[0] === 'share.comments.deleteFailed'), false);
+});
+
 test('Erledigt: Neuladen während des PATCH verliert den Zustand nicht', async () => {
   const ctx = makeCtx();
   ctx.comments = [{ id: 8, resolved_at: null }];
@@ -321,4 +338,44 @@ test('Erledigt: Neuladen während des PATCH verliert den Zustand nicht', async (
   patch.resolve(okJson({ ok: true }));
   await done;
   assert.ok(ctx.comments[0].resolved_at, 'aktuelle Zeile ist erledigt');
+});
+
+// Das Ziel war schon nach dem ersten Durchlauf verbraucht: kamen die Kommentare
+// erst danach an, ging die Leiste auf, ohne dass etwas gewählt war.
+test('Sprung wartet auf den Kommentar, der noch lädt', async () => {
+  const { ctx, selected } = railWithDom(DOM);
+  const slow = deferred();
+  fetchImpl = () => slow.p;
+  ctx.comments = [ROWS[2]];
+  ctx.gotoToken = 'L1';
+  const loading = ctx._railLoad(7);
+  ctx._railRecompute();
+  assert.deepEqual(selected, []);
+  slow.resolve(okJson(ROWS));
+  await loading;
+  flushFrames();
+  assert.deepEqual(selected, [1]);
+  assert.equal(ctx.gotoToken, null);
+});
+
+test('Sprung zu einem unbekannten Link: einmal nachladen, dann aufgeben', async () => {
+  const { ctx, selected } = railWithDom(DOM);
+  let calls = 0;
+  fetchImpl = async () => { calls++; return okJson(calls > 5 ? [] : ROWS); };
+  ctx.comments = ROWS;
+  ctx.loadingBookId = 7;
+  ctx.gotoToken = 'L-unbekannt';
+  ctx._railRecompute();
+  for (let i = 0; i < 6; i++) { await new Promise(r => setImmediate(r)); flushFrames(); }
+  assert.equal(calls, 1);
+  assert.equal(ctx.gotoToken, null, 'bleibt nicht scharf für einen späteren Kommentar');
+  assert.deepEqual(selected, []);
+});
+
+test('Sprung «egal welcher Link»: offener allgemeiner Kommentar vor einem erledigten verankerten', () => {
+  const { ctx, selected } = railWithDom(DOM);
+  ctx.comments = [ROWS[1], ROWS[3]];
+  ctx.gotoToken = '*';
+  ctx._railRecompute();
+  assert.deepEqual(selected, [4]);
 });

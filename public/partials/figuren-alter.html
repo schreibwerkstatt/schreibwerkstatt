@@ -16,8 +16,7 @@
   <div class="card-section-head card-section-head--intro">
     <p class="card-hint" x-text="$app.t('figuren.alter.intro')"></p>
     <div class="card-section-head__actions">
-      <span class="muted-msg muted-msg--sm" x-show="figurenAlterScanLabel() && !figurenAlterLoading"
-            x-text="figurenAlterScanLabel()"></span>
+      <span x-analysis-stand.inline="!figurenAlterLoading && figurenAlterStand()"></span>
       <button type="button" class="btn-compact"
               :disabled="figurenAlterLoading || !$store.nav.selectedBookId"
               @click="runFigurenAlterScan()"
@@ -67,9 +66,14 @@
             :data-tip="$app.t('figuren.alter.stichtag.clear')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
   </div>
 
+  <div x-show="!figurenAlterBereit()" x-skeleton="6" x-cloak></div>
+  <!-- Ein x-if um Hinweise und Tabelle: alles steht im selben Bild, und die Zeilen
+       werden einmal gerendert, mit allen Daten. -->
+  <template x-if="figurenAlterBereit()">
+  <div class="figur-alter-inhalt">
   <p class="card-hint card-hint--sm card-section" x-show="figurenAlterSummary().widerspruch > 0"
      x-text="$app.tn('figuren.alter.widerspruchCount', figurenAlterSummary().widerspruch)"></p>
-  <p class="card-hint card-hint--sm card-section" x-show="!figurenAlterData || !figurenAlterData.scan"
+  <p class="card-hint card-hint--sm card-section" x-show="figurenAlterData && !figurenAlterData.scan"
      x-text="$app.t('figuren.alter.noScanHint')"></p>
   <p class="card-hint card-hint--sm card-hint--warn card-section" x-show="figurenAlterVeraltetText()"
      x-text="figurenAlterVeraltetText()"></p>
@@ -144,7 +148,11 @@
             <td><span class="tag" x-text="$app.t('figuren.type.' + row.typ)"></span></td>
             <td class="figur-alter-value">
               <span class="figur-alter-age" x-text="figurenAlterLabel(row)"></span>
-              <span class="figur-alter-sub" x-show="row.quelle && row.quelle !== 'text'" x-text="figurenAlterQuelleLabel(row)"></span>
+              <!-- x-if statt x-show: x-show blendet erst im nächsten Bild aus, der
+                   schon gewechselte Text verbreiterte die Spalte so lange. -->
+              <template x-if="row.quelle && row.quelle !== 'text'">
+                <span class="figur-alter-sub" x-text="figurenAlterQuelleLabel(row)"></span>
+              </template>
               <template x-if="row.widerspruch">
                 <span class="tag tag--stale" x-text="$app.t('figuren.alter.conflictBadge')"></span>
               </template>
@@ -163,7 +171,7 @@
               <span class="figur-alter-sub" x-show="row.geburtsjahr_quelle"
                     :data-tip="$app.t('figuren.alter.birthSourceTip')"
                     x-text="row.geburtsjahr_quelle ? $app.t('figuren.alter.birthSource.' + row.geburtsjahr_quelle) : ''"></span>
-              <template x-if="row.geburt?.widerspruch">
+              <template x-if="row.geburt?.widerspruch || row.geburt_unbestaetigt">
                 <span class="tag tag--stale" x-text="$app.t('figuren.alter.conflictBadge')"></span>
               </template>
             </td>
@@ -228,5 +236,7 @@
       </template>
     </table>
   </div>
+  </div>
+  </template>
 </div>
 </template>

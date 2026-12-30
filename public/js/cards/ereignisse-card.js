@@ -9,17 +9,15 @@
 //   - `_reloadZeitstrahl` (wird aus app-komplett.js gerufen)
 //
 // Die Sachlogik liegt als reine Module im Subfolder `ereignisse/` (Datum,
-// Subtyp, Band-Geometrie, Event-Modell) und wird hier re-exportiert, damit
+// Subtyp, Zeitgrafik, Event-Modell) und wird hier re-exportiert, damit
 // Tests und Konsumenten einen Einstieg behalten.
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { hasEventYear, formatEventDateParts, eventDateInput, eventWording, validYear } from './ereignisse/date.js';
-import { subtypIcon, bandMarkerColor, eventSpanYears, POINT_SUBTYPES } from './ereignisse/subtyp.js';
-import {
-  buildTimelineItems, timelineBounds, layoutBandItems, bandAxisTicks, buildBandModel,
-} from './ereignisse/band.js';
-import { bandZoomState, bandZoomMethods } from './ereignisse/band-zoom.js';
+import { subtypIcon, eventSpanYears } from './ereignisse/subtyp.js';
+import { grafikState, grafikView, grafikMethods } from './ereignisse/grafik.js';
 import { normalizeEvent, normalizeEvents, compareEvents, sortEvents, eventGroupKey } from './ereignisse/model.js';
 import { ereignisEditMethods, EVENT_TYPEN } from './ereignisse/edit.js';
+import { CARD_REQUEST } from './card-request.js';
 import { memoMethods } from './card-memo.js';
 import { activeFilterId, hasId, sameId } from '../chapter-filter.js';
 import { LIST_WINDOW_STEP_HEAVY, listWindowState, listWindowMethods } from '../list-window.js';
@@ -27,11 +25,9 @@ import { actionMenuState, actionMenuMethods } from '../action-menu.js';
 import { figurAnzeigeName } from '../book/figur-name.js';
 import { isSelectedBook } from './book-guard.js';
 import { compareText } from '../i18n.js';
-import { dateTimeFormat } from '../utils.js';
 
 export { hasEventYear, formatEventDateParts };
-export { subtypIcon, bandMarkerColor, eventSpanYears, POINT_SUBTYPES };
-export { buildTimelineItems, timelineBounds, layoutBandItems, bandAxisTicks, buildBandModel };
+export { subtypIcon, eventSpanYears };
 export { normalizeEvent, normalizeEvents, compareEvents, sortEvents };
 
 // Pure Filter-Logik. Aus dem memoized Wrapper extrahiert, damit sie ohne
@@ -50,7 +46,7 @@ export function eventSearchText(ev) {
   ].filter(Boolean).join('\n').toLowerCase();
 }
 
-// Jahres-Zoom (Klick auf einen „+N"-Marker des Bands): Ereignisse, deren Jahr oder
+// Jahres-Zoom (Klick auf eine Jahreszahl der Figurenspuren): Ereignisse, deren Jahr oder
 // Spanne den Zeitraum [jahrVon..jahrBis] berührt. Undatierte fallen dabei weg —
 // der Zoom ist eine Frage an die Achse. '' = kein Zoom.
 function _inYearRange(ev, von, bis) {
@@ -85,22 +81,23 @@ export function registerEreignisseCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
   window.Alpine.data('ereignisseCard', () => ({
     _lifecycle: null,
-    // Ein Memo-Helper pro Modul (CLAUDE.md): filteredEreignisse()/bandModel()
+    // Ein Memo-Helper pro Modul (CLAUDE.md): filteredEreignisse()/grafikModel()
     // werden im Template mehrfach pro Render gelesen → Cache mit shallow-Array-
     // Deps. Reset bei jedem Daten-Reload via this._memos = {} im load-Pfad.
     _memos: {},
-    _bandRO: null,
-    // Gerenderte Track-Breite (px, auf 16er gerundet gegen Resize-Thrashing).
-    // Speist die Chip-Kollisionsauflösung in bandModel(); 0 = noch nicht gemessen.
-    _bandWidth: 0,
+    _grafikRO: null,
+    // Sichtbare Breite der Grafik (px, auf 16er abgerundet gegen Resize-Thrashing);
+    // 0 = noch nicht gemessen.
+    _grafikPx: 0,
     // Ausgewähltes Ereignis als stabiler Schlüssel (`_eventSelKey`), NICHT als
     // Listen-Index: nach einem Filterwechsel stünde an derselben Position ein
     // anderes Ereignis, und dessen Marker leuchtete. Die Achse rechnet den Index
     // daraus (selectedEventIndex()). Ereignisse mit ID spiegeln die Auswahl
     // zusätzlich in den Store (Deep-Link, Hervorhebung der Listenzeile).
     _selKey: null,
-    // Zoomstufe und Ausschnitt des Bands (ereignisse/band-zoom.js).
-    ...bandZoomState(),
+    // Ansicht (gemerkt) und Zoom der Zeitgrafik (ereignisse/grafik.js).
+    grafikAnsicht: grafikView(),
+    ...grafikState(),
     // Ereignis bearbeiten (ereignisse/edit.js).
     eventEditId: null,
     eventEditKnownIds: [],
@@ -113,7 +110,6 @@ export function registerEreignisseCard() {
     _msgTimer: null,
     // Laden gescheitert und nichts anzuzeigen: eigener Zustand mit «Erneut
     // versuchen», nicht «noch keine Analyse» mit dem Knopf für einen teuren Lauf.
-    eventsLoadError: false,
     // Chronologie-Banner: nur sicher datierte Ereignisse (Default) oder auch
     // geschätzte («ca.», aus dem Alter abgeleitet).
     chronoEstimated: false,
@@ -129,7 +125,7 @@ export function registerEreignisseCard() {
         showFlag: 'showEreignisseCard',
         resetState: {
           _selKey: null,
-          ...bandZoomState(),
+          ...grafikState(),
           eventEditId: null,
           eventEditOrig: null,
           eventEditDraft: {},
@@ -137,42 +133,35 @@ export function registerEreignisseCard() {
           eventEditError: '',
           eventEditMessage: '',
           eventEditMessageError: false,
-          eventsLoadError: false,
           ...listWindowState(LIST_WINDOW_STEP_HEAVY),
         },
         load: () => this.loadEvents(),
+        tabRequest: { key: CARD_REQUEST.EREIGNISSE_TAB, apply: (tab) => this.setGrafikView(tab), current: () => this.grafikAnsicht },
         refreshNeedsBookId: false,
       });
       // Auswahl (Store-SSoT, vom Hash-Router/Palette gesetzt) auf den
-      // Listen-Index spiegeln, an dem der Band-Marker haengt. Die Listenzeile
+      // Listen-Index spiegeln, an dem der Punkt der Grafik haengt. Die Listenzeile
       // selbst markiert sich im Template direkt ueber die ID — nur die Achse
       // rechnet in Indizes.
       this.$watch(() => Alpine.store('catalogUi').selectedEreignisId, () => this._syncSelectedEreignis());
-      // Ausgewähltes Ereignis (Band-Klick, Deep-Link, Palette) muss im gerenderten
+      // Ausgewähltes Ereignis (Klick in der Grafik, Deep-Link, Palette) muss im gerenderten
       // Fenster stehen — sonst findet der Sprung zur Zeile nichts.
       this.$watch(() => this.selectedEventIndex() ?? -1, (idx) => this.listWindowReveal(idx));
       // Ist das Ereignis eines offenen Menüs nach einem Nachladen weg, schliesst es.
       this.$watch(() => this.actionMenuTarget != null && !this.eventMenuEvent(), (gone) => { if (gone) this.closeActionMenu(); });
       this.$watch(() => this.eventEditId != null && !this.eventEditBusy
         && !(Alpine.store('catalog').globalZeitstrahl || []).some(e => e.id === this.eventEditId), (gone) => { if (gone) this.dropGoneEventEdit(); });
-      // Das Jahres-Band rendert deklarativ aus bandModel() (reaktiv über
-      // filteredEreignisse) — kein imperativer Render-Pfad, kein Lazy-Lib-Load,
-      // kein asynchrones Layout. Damit gibt es keinen Einklapp-/Expandier-Effekt.
-      //
-      // Track-Breite beobachten: die „+N"-Chip-Kollisionsauflösung
-      // (layoutBandItems) braucht die echte Pixelbreite, um Chip-Breiten in
-      // Prozent umzurechnen. ResizeObserver schreibt _bandWidth → bandModel()
-      // rechnet reaktiv neu. Auf 16px gerundet, damit Sub-Pixel-Resizes nicht
-      // jedes Frame ein Re-Layout auslösen. Gemessen wird der sichtbare Ausschnitt,
-      // nicht die Spur: die ist auf einer Zoomstufe breiter.
+      // Die Zeitgrafik rechnet in Pixeln und braucht die echte Breite des sichtbaren
+      // Ausschnitts (nicht der Spur, die ist gezoomt breiter). Auf 16px abgerundet (aufgerundet scrollte die Grafik um den Rest), damit
+      // Sub-Pixel-Resizes nicht jedes Frame ein Re-Layout auslösen.
       if (typeof ResizeObserver !== 'undefined') {
-        this._bandRO = new ResizeObserver((entries) => {
+        this._grafikRO = new ResizeObserver((entries) => {
           const raw = entries[0]?.contentRect?.width || 0;
-          const w = Math.round(raw / 16) * 16;
-          if (w) this._bandWidth = Math.max(320, w); // 320 = min-width der Spur
+          const w = Math.floor(raw / 16) * 16;
+          if (w) this._grafikPx = w;
         });
         this.$nextTick(() => {
-          if (this.$refs.bandScroll) this._bandRO.observe(this.$refs.bandScroll);
+          if (this.$refs.grafikScroll) this._grafikRO.observe(this.$refs.grafikScroll);
         });
       }
     },
@@ -180,15 +169,15 @@ export function registerEreignisseCard() {
     destroy() {
       clearTimeout(this._msgTimer);
       this.closeActionMenu();
-      this._bandRO?.disconnect();
-      this._bandRO = null;
+      this._grafikRO?.disconnect();
+      this._grafikRO = null;
       this._lifecycle?.destroy();
     },
 
     // Memo-Helper (cards/card-memo.js); Reset über this._memos = {} (load-Pfad).
     ...memoMethods,
     ...ereignisEditMethods,
-    ...bandZoomMethods,
+    ...grafikMethods,
     ...listWindowMethods,
     ...actionMenuMethods,
 
@@ -197,10 +186,10 @@ export function registerEreignisseCard() {
       this._memos = {};
       const ok = await window.__app._reloadZeitstrahl();
       if (!isSelectedBook(bookId)) return;
-      this.eventsLoadError = ok === false;
       // Nach dem Laden erneut spiegeln: bei einem Kaltstart (Palette-Klick,
       // Deep-Link) stand die Auswahl schon, bevor die Liste da war.
       this._syncSelectedEreignis();
+      return ok;
     },
 
     // Im Formular bleibt der native Rechtsklick des Textfelds. Das Ziel ist der
@@ -348,7 +337,7 @@ export function registerEreignisseCard() {
     },
 
     // Listen-Index des ausgewählten Ereignisses in der gefilterten Liste (Brücke
-    // zum Band-Marker), oder null, wenn es gerade herausgefiltert ist.
+    // zum Punkt der Grafik), oder null, wenn es gerade herausgefiltert ist.
     selectedEventIndex() {
       const list = this.filteredEreignisse();
       const key = this._selKey;
@@ -381,9 +370,9 @@ export function registerEreignisseCard() {
       else if (this._selKey?.startsWith('i')) this._selKey = null;
     },
 
-    // Scrollt das Event am Listen-Index ins Sichtfeld (Klick auf Timeline-Item).
+    // Scrollt das Event am Listen-Index ins Sichtfeld (Klick in der Grafik).
     // $root (Karten-Wurzel), nicht $el: aus einem @click-Handler heraus zeigt
-    // $el auf das geklickte Kind (Band-Marker bzw. Achse-Hinweis), dessen
+    // $el auf das geklickte Kind (Punkt der Grafik), dessen
     // Subtree die Liste nicht enthält — die Suche liefe sonst leer.
     scrollToEventIndex(index) {
       this.listWindowReveal(index);
@@ -394,12 +383,8 @@ export function registerEreignisseCard() {
     },
 
     // Index des ersten undatierten Events (kein Kalenderjahr) in der gefilterten
-    // Liste, oder -1. Diese Events landen nicht auf der Achse — Basis für die
-    // Listen-Trennlinie (gz-section-divider) und den klickbaren Achse-Hinweis.
-    // Memoisiert auf die (ihrerseits memoisierte) gefilterte Liste: ereignisse.html
-    // liest den Index ZWEIMAL pro Ereigniszeile (Trennlinie + Achse-Hinweis), und
-    // bei durchgaengig datierten Buechern laeuft jeder Aufruf die ganze Liste ab —
-    // ungecacht ist die Liste damit O(Ereignisse²).
+    // Liste, oder -1: Basis der Trennlinie «Ohne Jahr». Memoisiert, weil das Template
+    // ihn je Zeile liest (sonst O(Ereignisse²)).
     firstUndatedIndex() {
       const list = this.filteredEreignisse();
       return this._memo('firstUndated', [list], () => {
@@ -408,22 +393,18 @@ export function registerEreignisseCard() {
       });
     },
 
-    // Klick auf den Achse-Hinweis → zum ersten undatierten Listeneintrag scrollen.
-    scrollToFirstUndated() {
-      const idx = this.firstUndatedIndex();
-      if (idx >= 0) this.scrollToEventIndex(idx);
-    },
-
-    // Liste → Band: hebt den Marker zum Listen-Index hervor und scrollt ihn
-    // horizontal ins Bild. No-op für undatierte Events (kein Marker auf der Achse).
+    // Liste → Grafik: hebt das Ereignis hervor und scrollt es ins Bild.
     selectTimelineEvent(index) {
       this._selectEventAt(index);
+      // «Ereigniszeit und Textstellen» hat für ein Ereignis ohne Textstelle keinen Platz, die
+      // Figurenspuren zeigen jedes. Die gemerkte Ansicht bleibt.
+      if (this._grafikX(index) == null) this.grafikAnsicht = 'spuren';
       // Vor dem Tick holen: aus dem Menü gerufen, ist der Eintrag danach aus dem
       // DOM und `$refs` leer.
-      const band = this.$refs.bandScroll;
+      const el = this.$refs.grafikScroll;
       this.$nextTick(() => {
-        band?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        this.bandScrollToEvent(index, band);
+        el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        this.grafikScrollToEvent(index, el);
       });
     },
 
@@ -444,101 +425,6 @@ export function registerEreignisseCard() {
     // True, wenn openEventText ein Ziel hätte (steuert .internal-link-Affordance).
     eventHasTarget(ev) {
       return ev?.page_ids?.some(id => id != null) || !!ev?.kapitel?.length;
-    },
-
-    // --- Jahres-Band ---------------------------------------------------------
-    // Anzeige-Modell (Achsen-Ticks + Lane-gepackte Marker), gecacht über die
-    // Identität der gefilterten Liste — filteredEreignisse() liefert dieselbe
-    // Array-Referenz solange Daten/Filter unverändert, also rechnet das Layout
-    // nur bei echtem Wechsel neu. Das Template ruft bandModel() mehrfach pro
-    // Render (Höhe, Tick-Loop, Marker-Loop) — Memo hält das Layout stabil.
-    // Auf einer Zoomstufe ist die Spur so breit, wie deren Säulen es brauchen.
-    bandModel() {
-      const events = this.filteredEreignisse();
-      const stage = this.bandZoomStage();
-      return this._memo('band', [events, this._bandWidth, stage], () => (!stage || stage.auto
-        ? buildBandModel(events, this._bandWidth)
-        : buildBandModel(events, stage.width, { unit: stage.unit, viewPx: this._bandWidth })));
-    },
-
-    // Anzahl datierter Events (auf der Achse). Treibt die Sichtbarkeit des Bands
-    // und den Hinweis auf undatierte Events. Getter statt State — kein
-    // imperativer Render mehr, der ihn pflegen müsste.
-    get timelineItemCount() {
-      return this.bandModel().itemCount;
-    },
-
-    // Inline-CSS-Props eines Markers: x-Position (Prozent), Spur (Lane → top via
-    // calc in der CSS), Akzentfarbe, sowie Breite bei Spannen. `:style`-Binding
-    // mit Custom-Props ist das etablierte Muster (vgl. --span-years/--progress).
-    bandMarkerStyle(m) {
-      const style = {
-        left: m.x.toFixed(6) + '%', // sechs Stellen: eine gezoomte Spur kann Millionen Pixel breit sein
-        '--gz-band-lane': m.lane,
-        '--gz-marker-color': m.kind === 'more' ? 'var(--color-muted)' : bandMarkerColor(m.subtyp, m.extern),
-      };
-      if (m.isRange) style.width = m.widthPct.toFixed(6) + '%';
-      return style;
-    },
-
-    // Tipp/Label eines „+N"-Markers: Anzahl + Zeitraum + was der Klick tut.
-    bandMoreLabel(m) {
-      const app = window.__app;
-      const label = (at) => this.formatEventDate({ datum_year: at.year, datum_month: at.month, datum_day: at.day });
-      const start = label(m.from), ende = label(m.to);
-      const range = start === ende ? start : app.t('events.span', { start, ende });
-      return app.tn(this._bandMoreJumps(m) ? 'events.timelineClusterJump' : 'events.timelineCluster', m.count, { range });
-    },
-
-    // Ein „+N"-Klick springt zur Liste statt zu zoomen, wenn der Zoom nichts mehr
-    // auflöst: das Band zeigt schon Monate, oder genau diese Jahre sind gezoomt.
-    _bandMoreJumps(m) {
-      if (m.from.month !== undefined) return true;
-      const f = Alpine.store('catalogUi').ereignisseFilters;
-      return String(f.jahrVon) === String(m.yearFrom) && String(f.jahrBis) === String(m.yearTo);
-    },
-
-    // Tipp/Label eines Markers: Datum und Ereignis.
-    bandMarkerLabel(m) {
-      if (m.kind === 'more') return this.bandMoreLabel(m);
-      const ev = this.filteredEreignisse()[m.id];
-      return ev ? `${this.formatEventDate(ev)}: ${m.content}` : m.content;
-    },
-
-    // Achsen-Beschriftung: Jahr, im Monatsband der Monat («Jul», am Anfang «Jul 2005»),
-    // im Wochenband der Tag des Montags («11.»).
-    bandTickLabel(tick) {
-      if (tick.month == null) return String(tick.year);
-      const locale = Alpine.store('shell')?.uiLocale;
-      if (tick.day != null) {
-        return tick.label ? dateTimeFormat(locale, { day: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, 0, tick.day))) : '';
-      }
-      const name = dateTimeFormat(locale, { month: 'short', timeZone: 'UTC' })
-        .format(new Date(Date.UTC(2000, tick.month - 1, 1)));
-      return tick.withYear ? `${name} ${tick.year}` : name;
-    },
-
-    // Klick auf einen Band-Marker → zum Listeneintrag scrollen + hervorheben.
-    // „+N"-Marker zoomen stattdessen auf ihre Jahre: Band und Liste zeigen dann nur
-    // diesen Zeitraum, die gebündelten Ereignisse werden einzeln sichtbar. Ist
-    // genau dieser Zeitraum schon gezoomt (ein Jahr mit mehr Ereignissen als
-    // Spuren), springt der Klick zum ersten verborgenen Ereignis der Liste.
-    onBandMarkerClick(m) {
-      if (m?.kind === 'more' && m.yearFrom != null) {
-        const f = Alpine.store('catalogUi').ereignisseFilters;
-        if (!this._bandMoreJumps(m)) {
-          const ev = this.filteredEreignisse()[m.id];
-          f.jahrVon = m.yearFrom; f.jahrBis = m.yearTo;
-          this.$nextTick(() => {
-            const idx = ev ? this.filteredEreignisse().indexOf(ev) : -1;
-            if (idx >= 0) { this._selectEventAt(idx); this.scrollToEventIndex(idx); }
-          });
-          return;
-        }
-      }
-      const index = typeof m === 'object' ? m.id : m;
-      this._selectEventAt(index);
-      this.scrollToEventIndex(index);
     },
   }));
 }

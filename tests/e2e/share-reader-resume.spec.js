@@ -50,3 +50,14 @@ test('alter Scroll-Anteil im Speicher wird weiter angeboten', async ({ page }) =
   await page.locator('.share-resume__btn').click();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(1000);
 });
+
+test('Sprung hinter die gemerkte Stelle schliesst den Chip, neue Stelle wird gemerkt', async ({ page }) => {
+  await page.addInitScript((k) => { if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ bid: 'b20', off: 0 })); }, KEY);
+  await page.goto(URL, { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('.share-resume')).toBeVisible();
+  // Verzeichnis-Sprung in einem Satz weit über b20 hinaus.
+  await page.evaluate(() => document.querySelector('[data-bid="b45"]').scrollIntoView({ behavior: 'instant' }));
+  await expect(page.locator('.share-resume')).toHaveCount(0);
+  await hide(page);
+  expect(Number((await saved(page)).bid.slice(1))).toBeGreaterThan(40);
+});

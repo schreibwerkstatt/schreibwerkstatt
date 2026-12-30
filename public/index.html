@@ -184,6 +184,7 @@
   <link rel="stylesheet" href="css/analysis/komplett-status.css">
   <link rel="stylesheet" href="css/analysis/komplett-scope.css">
   <link rel="stylesheet" href="css/analysis/zeitleiste.css">
+  <link rel="stylesheet" href="css/analysis/zeitgrafik.css">
   <link rel="stylesheet" href="css/entities/ereignisse-subtyp.css">
   <link rel="stylesheet" href="css/entities/ereignisse-span.css">
   <link rel="stylesheet" href="css/analysis/kapitel-review.css">
@@ -434,7 +435,7 @@
       @keydown.meta.s.prevent.window="if (editMode) quickSave()"
       @keydown.capture.window="handleBossKey($event)"
       @keydown.window="handleShortcutsHotkey($event); handleFocusHotkey($event); handleNavHotkey($event); handleStashHotkey($event); handleAsideHotkey($event); handleBookChatHotkey($event); handleSectionNavHotkey($event); handleFindingsHotkey($event); handleTreeKeydown($event); handleSynonymHotkey($event)"
-      @app-update-available.window="$store.shell.updateAvailable = true">
+      @app:update-available.window="$store.shell.updateAvailable = true">
 
 <!-- Blog-Sync-Card (WordPress): headless State-Anker, via $blog-Magic erreichbar. -->
 <div x-data="blogSyncCard" class="display-contents"></div>

@@ -43,23 +43,7 @@ export function panelAnchorRect(range, editEl) {
 
 // ── Fokus ins Panel ───────────────────────────────────────────────────────
 
-/**
- * Eingabefeld eines eben geöffneten Panels fokussieren. `x-show` blendet per
- * requestAnimationFrame ein: im `$nextTick` ist das Panel oft noch
- * `display:none` und nimmt keinen Fokus — getippt würde weiter in den Text, über
- * die Markierung. Darum je Frame nachfassen, bis der Fokus sitzt.
- * @param {() => (HTMLInputElement|null|undefined|false)} getInput Feld, solange
- *   das Panel offen ist; sonst falsy.
- */
-export function focusPanelInput(getInput, { select = false, tries = 4 } = {}) {
-  const inp = getInput();
-  if (!inp) return;
-  inp.focus();
-  if (document.activeElement === inp) { if (select) inp.select(); return; }
-  if (tries > 1 && typeof requestAnimationFrame === 'function') {
-    requestAnimationFrame(() => focusPanelInput(getInput, { select, tries: tries - 1 }));
-  }
-}
+export { focusPanelInput } from '../../../utils/focus-when-visible.js';
 
 // ── Gesicherte Stelle noch gültig? ────────────────────────────────────────
 

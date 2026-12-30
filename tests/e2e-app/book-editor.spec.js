@@ -196,6 +196,21 @@ test('Karte wieder öffnen: gleiches Buch bleibt warm (kein Neuaufbau der Blockl
   guard.assertClean('Bucheditor: warm wieder öffnen');
 });
 
+test('Ctrl+F öffnet die eigene Suchleiste, auch ohne je einen Abschnitt geöffnet zu haben', async ({ page }) => {
+  const guard = attachConsoleGuard(page);
+  await openBookEditor(page);
+  // Der Notebook-Finder lädt erst mit dem ersten offenen Abschnitt: der Griff
+  // des Bucheditors darf nicht an ihm hängen.
+  expect(await page.evaluate(() => !!document.querySelector('[x-data="editorFindCard"]'))).toBe(false);
+  await page.evaluate(() => {
+    window.addEventListener('keydown', (e) => { if (e.key === 'f') window.__findPrevented = e.defaultPrevented; });
+  });
+  await page.keyboard.press('Control+f');
+  await expect(card(page).locator('.book-editor-find-input').first()).toBeFocused();
+  expect(await page.evaluate(() => window.__findPrevented), 'Browser-Suche unterdrückt').toBe(true);
+  guard.assertClean('Bucheditor: Ctrl+F');
+});
+
 test('Find/Replace läuft über den ganzen Stream', async ({ page }) => {
   const guard = attachConsoleGuard(page);
   await openBookEditor(page);
@@ -316,9 +331,20 @@ test('«Neu laden» lässt den Abschnitt oben im Bild an seinem Platz', async ({
   // Anker ist der oberste Abschnitt im Beobachtungsband (Inhaltsverzeichnis).
   await expect.poll(() => page.evaluate(() => window.Alpine.$data(document.querySelector('.card--bookeditor')).visiblePageId), { timeout: 5000 })
     .not.toBeNull();
-  // Erst danach messen: direkt nach scrollIntoView setzt sich das Layout noch
-  // um ein paar Pixel (längeres Testbuch nach den Ersetzen-Tests davor).
-  const topBefore = await target.evaluate((el) => el.getBoundingClientRect().top);
+  // Erst messen, wenn die Lage steht: nach dem Öffnen läuft noch das Einblenden
+  // der Karte, und die geschätzten Abschnittshöhen (`content-visibility`) weichen
+  // den echten — beides verschiebt den Abschnitt.
+  const topBefore = await target.evaluate(async (el) => {
+    await Promise.all(el.closest('.card').getAnimations().map((a) => a.finished));
+    let top = el.getBoundingClientRect().top;
+    for (let still = 0; still < 10;) {
+      await new Promise(requestAnimationFrame);
+      const now = el.getBoundingClientRect().top;
+      still = now === top ? still + 1 : 0;
+      top = now;
+    }
+    return top;
+  });
 
   // Antwort zurückhalten, bis feststeht, ob der leere Stream geklemmt hat —
   // sonst prüfte der Test nichts (kurzes Buch, hohe Seitenleiste).

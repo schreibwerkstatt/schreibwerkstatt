@@ -9,6 +9,7 @@
 const { db } = require('./connection');
 require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
+const { textClip } = require('../lib/esm-bridge');
 
 function getImport(id) {
   return db.prepare('SELECT * FROM review_imports WHERE id = ?').get(id) || null;
@@ -43,6 +44,14 @@ const _insertRow = db.prepare(`
           CASE WHEN @resolved THEN ${NOW_ISO_SQL} END)
 `);
 
+// Wurzel eines Fadens in diesem Buch (Link-Leser oder Rücklauf)?
+const _threadExists = db.prepare(`
+  SELECT 1 FROM share_comments sc
+    LEFT JOIN share_links sl ON sl.token = sc.share_token
+    LEFT JOIN review_imports ri ON ri.id = sc.import_id
+   WHERE sc.id = ? AND sc.parent_id IS NULL AND (sl.book_id = ? OR ri.book_id = ?)
+`);
+
 const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?Z$/;
 // Word-Datum (`w:date`, meist ohne Millisekunden) → ISO+Z wie alle *_at-Spalten;
 // alles andere fällt auf «jetzt».
@@ -59,10 +68,25 @@ function _iso(v) {
  *   comment:    { author, date, bid, quote, start, end, body, done?, replies: [{ author, date, body }] }
  *               done: in Word erledigt (w15:done) → angelegt mit resolved_at.
  *   replies:    neue Antworten an schon vorhandenen Fäden { parentId, author, date, body } —
- *               Herkunft ist dieser Import (Entfernen nimmt sie mit).
- * @returns {{ importId, suggestions, comments }}
+ *               Herkunft ist dieser Import (Entfernen nimmt sie mit). Der Abgleich lief
+ *               vor der Transaktion: ist der Faden inzwischen weg, wird seine erste
+ *               Antwort ein eigener Kommentar und steht im Bericht (`orphaned`).
+ * @returns {{ importId, suggestions, comments, replies, orphaned, unmatched, report }}
  */
 const createImport = db.transaction(({ bookId, createdBy, filename, report = null, suggestions = [], comments = [], replies = [], unmatched = 0 }) => {
+  const orphans = new Map(); // verschwundener Faden → [Antworten]
+  for (const r of replies) {
+    if (_threadExists.get(r.parentId, bookId, bookId)) continue;
+    if (!orphans.has(r.parentId)) orphans.set(r.parentId, []);
+    orphans.get(r.parentId).push(r);
+  }
+  const attached = replies.filter(r => !orphans.has(r.parentId));
+  if (orphans.size) {
+    const heads = [...orphans.values()].map(([head, ...rest]) => ({ ...head, bid: null, replies: rest }));
+    comments = [...comments, ...heads];
+    report = [...(report || []), ...heads.map(h => ({ kind: 'comment', text: textClip().clipText(h.body, 160), author: h.author }))];
+    unmatched += heads.length;
+  }
   const info = _insertImport.run(bookId, createdBy, filename, suggestions.length, comments.length, unmatched,
     report ? JSON.stringify(report) : null);
   const importId = Number(info.lastInsertRowid);
@@ -87,13 +111,13 @@ const createImport = db.transaction(({ bookId, createdBy, filename, report = nul
       });
     }
   }
-  for (const r of replies) {
+  for (const r of attached) {
     _insertRow.run({
       ...base, parentId: r.parentId, readerName: r.author || null, body: r.body || '',
       anchorBid: null, anchorQuote: null, suggestionText: null, suggestionState: null, suggestionKind: null, createdAt: _iso(r.date),
     });
   }
-  return { importId, suggestions: suggestions.length, comments: comments.length };
+  return { importId, suggestions: suggestions.length, comments: comments.length, replies: attached.length, orphaned: orphans.size, unmatched, report };
 });
 
 function deleteImport(id, bookId) {
@@ -117,14 +141,14 @@ function openSuggestionsOfImport(importId) {
  */
 function openThreadsForExport(ownerEmail, bookId, { allLinks = false } = {}) {
   const rows = db.prepare(`
-    SELECT sc.id, sc.parent_id, sc.reader_name, sc.author_email, u.display_name AS author_display_name,
+    SELECT sc.id, sc.parent_id, sc.reader_name, sc.author_email, sc.is_author, u.display_name AS author_display_name,
            sc.body, sc.created_at, sc.resolved_at, sc.anchor_bid, sc.anchor_quote, sc.anchor_start, sc.anchor_end,
            sc.suggestion_text, sc.suggestion_state, sc.suggestion_kind
       FROM share_comments sc
       LEFT JOIN share_links sl ON sl.token = sc.share_token
       LEFT JOIN review_imports ri ON ri.id = sc.import_id
       LEFT JOIN app_users u ON u.email = sc.author_email
-     WHERE (sl.book_id = @book AND (@all OR sl.owner_email = @me))
+     WHERE (sl.book_id = @book AND sl.page_deletion_id IS NULL AND (@all OR sl.owner_email = @me))
         OR (ri.book_id = @book AND (@all OR ri.created_by = @me))
      ORDER BY sc.created_at, sc.id
   `).all({ book: bookId, all: allLinks ? 1 : 0, me: ownerEmail });

@@ -61,6 +61,7 @@ const { suppressRelation } = require('./figures/relation-edits');
 const { manualFieldSet, parseKiWerte, protectionColumns } = require('./figures/fields');
 const locFields = require('./location-fields');
 const { RELATION } = require('./manual-fields');
+const { isDescribedFigure, isRoleName, isRealRufname } = require('../public/js/shared/figure-described.js');
 
 // Skalar-Felder, die aus der Quelle nachgefuellt werden — aber NUR, wenn sie beim
 // Ziel leer sind. Bestandswerte des Ziels werden nie ueberschrieben (Muster
@@ -75,10 +76,11 @@ const FIG_FILL = ['kurzname', 'typ', 'geburtstag', 'geschlecht', 'beruf', 'besch
 //   union   — beide Werte vereinigt (weitere_namen: Rufnamen; ist_erzaehler,
 //             verstorben: gesetzt, wenn eine Seite es trägt; manual_fields/manually_edited:
 //             Schutz des Ziels plus der nachgefüllten, in der Quelle geschützten Felder)
+//             namenlos: aufgehoben, wenn die Quelle einen Eigennamen trägt
 //   target  — Identität/Laufstand des Ziels, bleibt (Name, fig_id, ki_*, stale …)
 const FIG_MERGE_RULES = {
   fill: FIG_FILL,
-  union: ['weitere_namen', 'ist_erzaehler', 'verstorben', 'manually_edited', 'manual_fields'],
+  union: ['weitere_namen', 'ist_erzaehler', 'verstorben', 'manually_edited', 'manual_fields', 'namenlos'],
   target: ['id', 'book_id', 'fig_id', 'name', 'user_email', 'sort_order', 'updated_at', 'stale',
     'ki_name', 'ki_geschlecht', 'ki_geburtstag', 'ki_werte', 'meta'],
 };
@@ -202,6 +204,10 @@ function mergeFigures(bookId, userEmail, sourceId, targetId) {
                            COALESCE(excluded.first_offset, page_figure_mentions.first_offset))
     `).run(targetId, sourceId).changes;
     db.prepare('DELETE FROM page_figure_mentions WHERE figure_id = ?').run(sourceId);
+    // Abschnitte, in denen die Analyse die Quelle nennt; Vermutungen rechnet der Index-Lauf neu.
+    moved.pageBelege = db.prepare(`INSERT INTO figure_page_belege (figure_id, page_id, quelle)
+      SELECT ?, page_id, quelle FROM figure_page_belege WHERE figure_id = ? AND quelle = 'analyse'
+      ON CONFLICT(figure_id, page_id) DO UPDATE SET quelle = excluded.quelle`).run(targetId, sourceId).changes;
 
     // Lebensereignisse: alle umhaengen, danach Dubletten entfernen. Dedup-Schluessel
     // wie in routes/jobs/komplett/remap.js (Datum + Ereignis-Text); bei Gleichstand
@@ -415,6 +421,13 @@ function mergeFigures(bookId, userEmail, sourceId, targetId) {
     if (source.ist_erzaehler && !target.ist_erzaehler) {
       db.prepare('UPDATE figures SET ist_erzaehler = 1 WHERE id = ?').run(targetId);
       filled.push('ist_erzaehler');
+    }
+    // Eigenname der Quelle: ihr Name, oder ein Rufname/Alias an einer Umschreibung, die nicht
+    // die Analyse selbst «ohne Eigennamen» nennt.
+    const quelleBenannt = (!isDescribedFigure(source) && !isRoleName(source.name))
+      || (source.namenlos !== 1 && [source.kurzname, ...sourceAliases].some(a => isRealRufname(a, null)));
+    if (target.namenlos && quelleBenannt) {
+      db.prepare('UPDATE figures SET namenlos = NULL WHERE id = ?').run(targetId);
     }
     if (source.verstorben && !target.verstorben) {
       db.prepare('UPDATE figures SET verstorben = 1 WHERE id = ?').run(targetId);

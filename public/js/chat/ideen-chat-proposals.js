@@ -17,6 +17,7 @@ import { sendJson } from '../utils.js';
 import { tFetchError } from '../i18n.js';
 import { diffParts } from '../diff/diff-parts.js';
 import { makeProposalApplyMethods, proposalBaseState } from './proposal-status.js';
+import { bookStill } from '../cards/book-guard.js';
 import { IDEE_OPEN_STATUSES } from '../book/ideen-shared.js';
 
 function _find(ideen, id) {
@@ -250,6 +251,8 @@ export const ideenProposalMethods = {
   // (fetchJson) — die Server-Prüfung gilt unverändert.
   async _applyIdeenProposalByType(p, list) {
     const bookId = Alpine.store('nav').selectedBookId;
+    // Buch während des Schreibens gewechselt: übernommen gilt es, das neue Brett bleibt unberührt.
+    const still = bookStill();
     if (p.type === 'idee_create') {
       const f = p.fields || {};
       const row = await sendJson('/ideen', 'POST', {
@@ -260,7 +263,7 @@ export const ideenProposalMethods = {
           // applyProposalOnce (Status am Vorschlag), darum ohne Schlüssel.
           source: { kind: 'chat_ideen' },
         });
-      this.ideen = [row, ...(this.ideen || [])];
+      if (still()) this.ideen = [row, ...(this.ideen || [])];
       return row.id;
     }
     if (p.type === 'idee_update') {
@@ -268,12 +271,13 @@ export const ideenProposalMethods = {
       const body = {};
       for (const k of ['content', 'status', 'page_id', 'chapter_id']) if (k in f) body[k] = f[k];
       const row = await sendJson(`/ideen/${p.idee_id}`, 'PATCH', body);
-      this._replaceIdee(row);
+      if (still()) this._replaceIdee(row);
       return p.idee_id;
     }
     if (p.type === 'idee_merge') {
       const f = p.fields || {};
       const r = await sendJson(`/ideen/${p.idee_id}/merge`, 'POST', { source_ids: p.merge_ids, ...('content' in f ? { content: f.content } : {}) });
+      if (!still()) return p.idee_id;
       const removed = new Set(r.removed_ids || []);
       this.ideen = (this.ideen || []).filter(i => !removed.has(i.id));
       this._replaceIdee(r.idee);
@@ -282,7 +286,7 @@ export const ideenProposalMethods = {
     if (p.type === 'link_create') {
       const ideeId = p.idee_ref ? refAppliedIdeeId(list, p.idee_ref, this.ideen) : p.idee_id;
       const row = await sendJson(`/ideen/${ideeId}/links`, 'POST', { target_kind: p.target_kind, target_id: p.target_id });
-      this._replaceIdee(row);
+      if (still()) this._replaceIdee(row);
       return ideeId;
     }
     throw new Error(`unknown proposal type ${p.type}`);

@@ -11,6 +11,7 @@
 import { fetchJson } from '../utils.js';
 import { tFetchError, tRaw } from '../i18n.js';
 import { trackChatProposal } from '../features-usage.js';
+import { bookStill } from '../cards/book-guard.js';
 
 /** Persistierter Grundzustand: 'applied' | 'discarded' | 'open'. Die Chats
  *  verfeinern ihn gegen ihren Bestand (z.B. «übernommen, aber Angelegtes weg»). */
@@ -205,12 +206,14 @@ export function makeProposalApplyMethods(cfg) {
       if (!this[n.canApply](msg, pi)) return;
       p._applying = true;
       p._error = '';
+      const still = bookStill(); // Rückfrage und Entwurf-Speichern warten
       let writtenId = null;
       let written = false;
       let held = false;
       try {
         if (!p._written && cfg.openEdit && !(await commitOpenEdit(this, msg, pi, p))) return;
         if (!p._written && cfg.confirmFirst && !(await cfg.confirmFirst.call(this, msg, pi, p))) return;
+        if (!still()) return;
         setBusy(this, true);
         held = true;
         const r = await applyProposalOnce(cfg.url, msg, pi, async () => {

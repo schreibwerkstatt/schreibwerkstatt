@@ -51,7 +51,7 @@ export const sourcesDocMethods = {
         updated.doc_unchanged ? 'sources.doc.unchanged' : 'sources.doc.uploaded'
       );
       this._flashSourcesNotice();
-      if (updated.index_job_id && this.srcEditingId === sourceId) this._pollSourceIndexJob(updated.index_job_id);
+      if (updated.index_job_id) this._pollSourceIndexJob(updated.index_job_id, sourceId);
     } catch (e) {
       this.srcDocError = tFetchError(e);
     } finally {
@@ -80,7 +80,7 @@ export const sourcesDocMethods = {
     this.srcDocError = '';
     try {
       this._applySourceDoc(await sendJson(`/sources/${sourceId}/doc`, 'DELETE'), sourceId);
-      this._stopSourceIndexPoll();
+      this._dropSourceIndex(sourceId);
     } catch (e) {
       this.srcDocError = tFetchError(e);
     } finally {
@@ -109,8 +109,12 @@ export const sourcesDocMethods = {
   // ── Index-Fortschritt ─────────────────────────────────────────────────────
   // Der Upload stösst den Job an; ohne Polling bliebe „Index wird gebaut" bis
   // zum nächsten Öffnen des Formulars stehen, obwohl er längst durch ist.
-  _pollSourceIndexJob(jobId) {
+  // Der Lauf geht über die ganze Bibliothek: ein zweiter Upload hängt seine Quelle
+  // an (`_srcIndexIds`), Anzeige und Nachladen gelten nur diesen Quellen.
+  _pollSourceIndexJob(jobId, sourceId) {
+    const waiting = this.srcDocIndexing ? this._srcIndexIds : [];
     this._stopSourceIndexPoll();
+    this._srcIndexIds = [...new Set([...waiting, sourceId])];
     this.srcDocIndexing = true;
     const deadline = Date.now() + INDEX_POLL_MAX_MS;
     startPoll(this, {
@@ -118,10 +122,7 @@ export const sourcesDocMethods = {
       jobId,
       intervalMs: INDEX_POLL_MS,
       onProgress: () => { if (Date.now() > deadline) this._stopSourceIndexPoll(); },
-      onDone: async () => {
-        this._stopSourceIndexPoll();
-        await this._refreshSourceDocMeta();
-      },
+      onDone: () => this._sourceIndexDone(),
       onError: () => this._stopSourceIndexPoll(),
       // Job weg (Server-Neustart) — nicht endlos weiterfragen.
       onNotFound: () => this._stopSourceIndexPoll(),
@@ -132,21 +133,31 @@ export const sourcesDocMethods = {
     if (this._srcIndexTimer) clearInterval(this._srcIndexTimer);
     this._srcIndexTimer = null;
     this.srcDocIndexing = false;
+    this._srcIndexIds = [];
+  },
+
+  // Anhang entfernt: nur diese Quelle wartet nicht mehr.
+  _dropSourceIndex(sourceId) {
+    if (!this.srcDocIndexing) return;
+    this._srcIndexIds = this._srcIndexIds.filter(id => id !== sourceId);
+    if (!this._srcIndexIds.length) this._stopSourceIndexPoll();
   },
 
   /** `doc_indexed_at` nachladen, wenn der Job fertig ist (Form ggf. schon zu). */
-  async _refreshSourceDocMeta() {
-    const sourceId = this.srcEditingId;
-    if (sourceId == null || sourceId === 'new') return;
-    try { this._applySourceDoc(await fetchJson(`/sources/${sourceId}`), sourceId); }
-    catch { /* Anzeige-Detail — ein Fehlschlag darf das Formular nicht stören */ }
+  async _sourceIndexDone() {
+    const ids = this._srcIndexIds;
+    this._stopSourceIndexPoll();
+    for (const id of ids) {
+      try { this._applySourceDoc(await fetchJson(`/sources/${id}`), id); }
+      catch { /* Anzeige-Detail — ein Fehlschlag darf das Formular nicht stören */ }
+    }
   },
 
   /** Index-Stand für die Form-Anzeige: läuft gerade / steht / fehlt noch. */
   srcDocIndexLabel() {
     const app = window.__app;
     if (!this.srcDraft.has_doc) return '';
-    if (this.srcDocIndexing) return app.t('sources.doc.indexRunning');
+    if (this.srcDocIndexing && this._srcIndexIds.includes(this.srcEditingId)) return app.t('sources.doc.indexRunning');
     return this.srcDraft.doc_indexed_at
       ? app.t('sources.doc.indexReady')
       : app.t('sources.doc.indexPending');

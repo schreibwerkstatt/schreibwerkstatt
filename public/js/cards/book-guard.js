@@ -20,6 +20,12 @@ export function isSelectedBook(bookId) {
   return bookId != null && bookId !== '' && String(bookId) === String(current ?? '');
 }
 
+/** Ein Loader hat eine gültige Antwort: ein früherer Ladefehler der Karte ist erledigt, auch
+ *  wenn sie ihn ausserhalb der Lade-Hooks aufruft (card-lifecycle.js#cardLoadFailed). */
+export function clearLoadFailed(card) {
+  if (card.cardLoadFailed) card.cardLoadFailed = false;
+}
+
 /** Prädikat «noch dasselbe Buch wie jetzt» für Schreibwege: am Anfang der Methode
  *  merken, nach dem letzten `await` fragen, bevor Undo-Schritt, Meldung oder
  *  Nachladen kommen — `const still = bookStill(); … if (!still()) return;`.

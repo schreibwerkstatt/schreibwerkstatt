@@ -25,6 +25,9 @@
   <div x-html="bookReviewOut" @click="captureReviewIdee($event, 'book_review')"></div>
 
   <!-- Buchbewertungs-Verlauf -->
+  <div x-show="cardLoadFailed && !cardLoading && $app.bookReviewHistory.length === 0" class="card-empty" x-cloak>
+    <!-- @include card-load-failed -->
+  </div>
   <div x-show="$app.bookReviewHistory.length > 0"
        x-data="{ runRow: bookReviewRunRow() }"
        class="card-history-section"

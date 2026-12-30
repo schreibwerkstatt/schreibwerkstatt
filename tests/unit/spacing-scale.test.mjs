@@ -58,7 +58,7 @@ const ALLOW = {
   'css/editor/book/book-editor.css': 1,
   'css/editor/notebook/page-head.css': 2,
   'css/entities/figuren.css': 1,
-  'css/layout/base.css': 3,
+  'css/layout/base.css': 2,
   'css/page/page-content-skeleton.css': 1,
   'css/page/stt-dock.css': 1,
   'css/page/tts-dock.css': 1,

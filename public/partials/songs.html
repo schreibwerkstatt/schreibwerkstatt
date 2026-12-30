@@ -2,20 +2,21 @@
 <!--
   Alpine.data-Sub-Komponente — siehe public/js/cards/songs-card.js.
   Fachdaten (songs, figuren) leben in Alpine.store('catalog');
-  songsFilters, selectedSongId und songsUpdatedAt in Alpine.store('catalogUi').
+  songsFilters und selectedSongId in Alpine.store('catalogUi').
 -->
 <div class="card card--songs" x-data="songsCard" x-show="$app.showSongsCard" x-cloak>
   <div class="card-header card-header--subline">
     <div class="card-header-titlebar">
       <span class="card-eyebrow" x-text="$app.selectedBookName"></span>
       <span class="card-title" x-text="$app.t('songs.title')"></span>
-      <div class="card-subline" x-show="$store.catalogUi.songsUpdatedAt && !cardLoading">
-        <span class="card-timestamp" x-text="$app.t('common.asOf', { date: songsUpdatedLabel() })"></span>
-      </div>
+      <div x-analysis-stand="!cardLoading && $store.jobs.analysisStand.songs"></div>
     </div>
   </div>
 
-  <div x-show="$store.catalog.songs.length === 0 && !cardLoading" class="card-empty">
+  <div x-show="cardLoadFailed && !cardLoading && $store.catalog.songs.length === 0" class="card-empty" x-cloak>
+    <!-- @include card-load-failed -->
+  </div>
+  <div x-show="!cardLoadFailed && $store.catalog.songs.length === 0 && !cardLoading" class="card-empty">
     <p class="card-empty-text" x-text="$app.t('common.noAnalysisYet')"></p>
     <!-- @include update-all-cta -->
   </div>
@@ -50,14 +51,18 @@
          x-modelable="value" x-model="$store.catalogUi.songsFilters.kontextTyp"
          x-effect="options = $app.songsKontextTypListe().map(k => ({value: k, label: $app.t('songs.kontextTyp.' + k, { _default: k })}))">
     </div>
+    <!-- @include view-menu -->
     <span class="filter-count" x-text="songsFiltered.length + ' / ' + $store.catalog.songs.length"></span>
   </div>
 
   <!-- Songliste -->
   <div x-show="$store.catalog.songs.length > 0" class="entity-list entity-list--accented song-list">
     <p class="muted-msg muted-msg--sm" x-show="songsFiltered.length === 0" x-text="$app.t('common.noMatch')"></p>
-    <template x-for="s in listWindowed(songsFiltered)" :key="s.id">
+    <template x-for="s in listWindowed(kapitelListe())" :key="s.id">
       <div>
+        <template x-for="kopf in kapitelKoepfeVor(s.id)" :key="kopf.key">
+          <!-- @include chapter-group-head -->
+        </template>
         <div class="entity-row internal-link" :data-song-id="s.id" @click="$store.catalogUi.selectedSongId = $store.catalogUi.selectedSongId === s.id ? null : s.id">
           <span x-show="s.kontext_typ" class="tag entity-typ-tag truncate" x-text="$app.t('songs.kontextTyp.' + s.kontext_typ, { _default: s.kontext_typ })"></span>
           <span class="entity-row-title">
@@ -66,14 +71,9 @@
           </span>
           <span x-show="s.art === 'album' || s.art === 'interpret'" class="badge badge-neutral badge--sm" x-text="$app.t('songs.art.' + s.art)"></span>
           <span x-show="s.genre" class="song-genre truncate" x-text="s.genre"></span>
-          <template x-if="s.kapitel?.length">
-            <span class="entity-refs entity-refs--collapse-mobile">
-              <button type="button" class="entity-ref" x-entity-ref="{ type: 'kapitel', id: s.kapitel[0].chapter_id, name: s.kapitel[0].name }"></button>
-              <template x-if="s.kapitel.length > 1">
-                <span class="entity-ref-more" x-text="'+' + (s.kapitel.length - 1)"></span>
-              </template>
-            </span>
-          </template>
+          <span class="entity-refs entity-refs--collapse-mobile" x-data="entryPlaces(() => ({ pages: s.vorkommen, chapters: s.kapitel, name: s.titel, grouped: kapitelGruppiert() }))">
+            <!-- @include entry-places -->
+          </span>
           <span class="row-end"><span class="row-expand row-expand--marker" aria-hidden="true"><span class="history-chevron" :class="{ open: $store.catalogUi.selectedSongId === s.id }"></span></span></span>
         </div>
         <template x-if="$store.catalogUi.selectedSongId === s.id">
@@ -119,8 +119,8 @@
       </div>
     </template>
     <button type="button" class="btn-compact list-window-more"
-            x-show="listWindowRest(songsFiltered) > 0" x-cloak
+            x-show="listWindowRest(kapitelListe()) > 0" x-cloak
             x-list-more="listWindowMore()" @click="listWindowMore()"
-            x-text="$app.t('common.showMore', { n: listWindowRest(songsFiltered) })"></button>
+            x-text="$app.t('common.showMore', { n: listWindowRest(kapitelListe()) })"></button>
   </div>
 </div>

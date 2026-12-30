@@ -75,6 +75,7 @@ export function registerAdminUsageCard() {
     adminUsageTimeSeriesKey: '',
 
     _lifecycle: null,
+    _adminUsageCharts: null,
 
     init() {
       // Tab-Wechsel laedt hier, nicht im Klick-Handler: der Hash-Router setzt

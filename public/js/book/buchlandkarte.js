@@ -185,6 +185,14 @@ export const buchlandkarteMethods = {
     }
   },
 
+  // Laufende Projektion übernehmen (cards/card-job-runs.js).
+  attachBookMap(job) {
+    this.bookMapLoading = true;
+    this.bookMapProgress = job.progress || 0;
+    this.bookMapStatus = window.__app?.t?.('buchlandkarte.running') || '';
+    this._pollBookMap(job.id, job.bookId);
+  },
+
   // `bookId` = Buch, für das der Lauf gestartet wurde. Das Ergebnis gehört in
   // dessen Cache-Slot, auch wenn inzwischen ein anderes Buch gewählt ist —
   // angezeigt wird es dann nicht.

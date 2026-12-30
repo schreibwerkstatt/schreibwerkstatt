@@ -65,3 +65,16 @@ test('buildBlocksFromPages + Outline: Teil ohne eigenen Abschnitt bekommt Header
     ['Kapitel 2', 1, [1], 1, true],
   ]);
 });
+
+test('Nachführen: Zeile unter einem eingeklappten Kapitel (ohne Box) scrollt das Verzeichnis nicht', () => {
+  const outline = {
+    scrollTop: 200,
+    getBoundingClientRect: () => ({ top: 50, bottom: 400 }),
+    querySelector: () => ({
+      getClientRects: () => [],
+      getBoundingClientRect: () => ({ top: 0, bottom: 0 }),
+    }),
+  };
+  bookEditorOutlineMethods._scrollOutlineToPage.call({ $root: { querySelector: () => outline } }, 7);
+  assert.equal(outline.scrollTop, 200);
+});

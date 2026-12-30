@@ -28,6 +28,7 @@ const VERBEN = [
   { de: 'eintragen', en: ['Add', 'Join'], wann: 'Eine Zeile kommt in einen Verlauf, einen Kalender oder eine Liste.' },
   { de: 'festhalten', en: ['Save as'], wann: 'Aus einem Befund oder einer Chat-Antwort wird eine Idee («Als Idee festhalten»).', statt: ['erfassen'] },
   { de: 'löschen', en: ['Delete'], wann: 'Das Objekt ist danach weg.' },
+  { de: 'streichen', en: ['Delete', 'Suggestion'], wann: 'Text im Manuskript fällt weg, als Vorschlag eines Lesers: «Stelle streichen».' },
   { de: 'entfernen', en: ['Remove'], wann: 'Etwas wird abgelöst: Verknüpfung, Bild, Zeile, Zugriff. Das Objekt, an dem es hing, bleibt.', statt: ['lösen'] },
   { de: 'leeren', en: ['Clear'], wann: 'Ein Suchfeld oder ein Cache hat danach keinen Inhalt mehr.' },
 
@@ -78,6 +79,7 @@ const VERBEN = [
   { de: 'markieren', en: ['Mark'], wann: 'Setzt einen Vermerk: «Als erledigt markieren» / «Mark as done».' },
   { de: 'setzen', en: ['Set', 'Add'], wann: 'Gibt einem Feld einen Wert: Stand, Ziel, Fälligkeit, Beleg.' },
   { de: 'sortieren', en: ['Sort'], wann: 'Ändert nur die Reihenfolge der Anzeige.' },
+  { de: 'gruppieren', en: ['Group'], wann: 'Ordnet eine Liste unter Zwischenköpfe: «Nach Kapitel gruppieren».' },
   { de: 'einschliessen', en: ['Include'], wann: 'Nimmt etwas in Export oder Auswertung auf.', statt: ['einbinden', 'einbeziehen'] },
   { de: 'ausschliessen', en: ['Exclude'], wann: 'Gegenstück zu «einschliessen».' },
   { de: 'verknüpfen', en: ['Link'], wann: 'Zwei Objekte werden verbunden.' },

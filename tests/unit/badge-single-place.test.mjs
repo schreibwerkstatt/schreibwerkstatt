@@ -27,7 +27,6 @@ const ALLOW = {
   'sources-cite-badge': 'Beleg-Zaehler als .palette-badge-Knopf',
   'figur-sozialschicht-badge': 'Kategorie ueber die Hue-Familie (.palette-badge-Muster)',
   'figur-praesenz-badge': 'Kategorie ueber die Hue-Familie (.palette-badge-Muster)',
-  'erzaehlprofil-deviation-badge': 'reiner Caps-Hinweistext ohne Flaeche',
   'chat-context-badge': 'Mini-Kennzeichen im Kontext-Umschalter des Chats (Rahmen, keine Flaeche)',
   'comment-rail__changed-badge': 'Kommentarleiste laeuft auch im Share-Reader (eigene --cr-/--share-Tokenwelt)',
   'icon-btn-badge': 'Benachrichtigungs-Zaehler oben rechts auf einem Icon-Knopf',

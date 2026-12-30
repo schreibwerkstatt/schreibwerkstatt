@@ -231,3 +231,100 @@ test('Eigenen Vorschlag bearbeiten: Text aenderbar solange offen, Begruendung da
   assert.equal(r.status, 409);
   assert.equal(r.json.error_code, 'SUGGESTION_DECIDED');
 });
+
+// ── Reviewer-Liste neben laufender Selbsteintragung ──────────────────────────
+const claimAs = (token, name, rt) =>
+  srv.api('POST', `/share/${token}/review/claim`, { reader_token: rt, name }, { as: null });
+
+test('Bearbeiten: wer sich waehrend des offenen Formulars eintraegt, bleibt', async () => {
+  const link = await reviewLink(['Anna']);
+  const known = link.review.reviewers.map(r => r.id);
+  await claimAs(link.token, 'Marco', RT_MARCO);
+  const r = await srv.api('PATCH', `/share/api/links/${link.token}`, { mode: 'review', reviewers: ['Anna', 'Petra'], known_reviewer_ids: known });
+  assert.equal(r.status, 200, r.text);
+  assert.deepEqual(r.json.review.reviewers.map(x => x.name).sort(), ['Anna', 'Marco', 'Petra']);
+  assert.equal(r.json.review.reviewers.find(x => x.name === 'Marco').claimed, true);
+});
+
+test('Bearbeiten: ein beim Oeffnen bekannter, entfernter Name faellt', async () => {
+  const link = await reviewLink(['Anna', 'Marco']);
+  const known = link.review.reviewers.map(r => r.id);
+  const r = await srv.api('PUT', `/share/api/links/${link.token}/reviewers`, { names: ['Marco'], known_reviewer_ids: known });
+  assert.deepEqual(r.json.reviewers.map(x => x.name), ['Marco']);
+});
+
+test('Namen mit Umlaut: Gross-/Kleinschreibung trifft denselben Reviewer', async () => {
+  const link = await reviewLink(['Ömer']);
+  const r = await claimAs(link.token, 'ömer', RT_ANNA);
+  assert.equal(r.json.me.id, link.review.reviewers[0].id);
+});
+
+test('Schlussnotiz: der eigene Browser bekommt sie zurueck, ein anderer nicht', async () => {
+  const link = await reviewLink(['Anna']);
+  await claimAs(link.token, 'Anna', RT_ANNA);
+  await srv.api('POST', `/share/${link.token}/review/done`, { reader_token: RT_ANNA, done: true, note: 'Alles gut' }, { as: null });
+  const mine = await srv.api('GET', `/share/${link.token}/review?rt=${RT_ANNA}`, null, { as: null });
+  assert.equal(mine.json.me.done_note, 'Alles gut');
+  const other = await srv.api('GET', `/share/${link.token}/review?rt=${RT_MARCO}`, null, { as: null });
+  assert.equal('done_note' in other.json.reviewers[0], false);
+});
+
+test('Entscheid zuruecknehmen: ein mit dem Thread abgelehnter Vorschlag ist wieder offen', async () => {
+  const link = await reviewLink(['Anna']);
+  const c = await srv.api('POST', `/share/${link.token}/comment`, { body: '', suggestion: 'kläfft', reader_token: RT_ANNA, ...anchored() }, { as: null });
+  const id = c.json.id ?? c.json.comment?.id ?? db.prepare('SELECT MAX(id) AS id FROM share_comments').get().id;
+  await srv.api('PATCH', `/share/api/comments/${id}/resolve`, { resolved: true });
+  const r = await srv.api('PATCH', `/share/api/comments/${id}/suggestion`, { state: 'open' });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(db.prepare('SELECT resolved_at FROM share_comments WHERE id = ?').get(id).resolved_at, null);
+});
+
+test('Stand: ein offener Vorschlag zaehlt nur als Vorschlag, nicht auch als offener Kommentar', async () => {
+  const link = await reviewLink(['Anna']);
+  await srv.api('POST', `/share/${link.token}/comment`, { body: 'x', suggestion: 'kläfft', reader_token: RT_ANNA, ...anchored() }, { as: null });
+  const s = (await srv.api('GET', `/share/api/links/${link.token}/review`)).json;
+  assert.deepEqual([s.openThreads, s.openSuggestions, s.complete], [0, 1, false]);
+});
+
+test('Ablaufdatum: ein unveraendert mitgeschicktes vergangenes Datum bleibt, ein neues vergangenes wird abgewiesen', async () => {
+  const link = await reviewLink(['Anna']);
+  const past = '2026-01-02T00:00:00.000Z';
+  db.prepare('UPDATE share_links SET expires_at = ? WHERE token = ?').run(past, link.token);
+  assert.equal((await srv.api('PATCH', `/share/api/links/${link.token}`, { intro: 'x', expires_at: past })).status, 200);
+  const r = await srv.api('PATCH', `/share/api/links/${link.token}`, { expires_at: '2026-01-03T00:00:00.000Z' });
+  assert.equal(r.status, 400);
+  assert.equal(r.json.error_code, 'EXPIRES_AT_IN_PAST');
+});
+
+test('Schlussnotiz: wer den Namen in einem anderen Browser übernimmt, liest sie nicht', async () => {
+  const link = await reviewLink(['Anna']);
+  await claimAs(link.token, 'Anna', RT_ANNA);
+  await srv.api('POST', `/share/${link.token}/review/done`, { reader_token: RT_ANNA, done: true, note: 'Nur für die Autorin' }, { as: null });
+  const taken = await claimAs(link.token, 'Anna', RT_MARCO);
+  assert.equal(taken.status, 200, taken.text);
+  assert.ok(!taken.text.includes('Nur für die Autorin'));
+  const st = await srv.api('GET', `/share/${link.token}/review?rt=${RT_MARCO}`, null, { as: null });
+  assert.equal(st.json.me.name, 'Anna');
+  assert.ok(!st.text.includes('Nur für die Autorin'));
+  const owner = await srv.api('GET', `/share/api/links/${link.token}/review`);
+  assert.equal(owner.json.reviewers[0].done_note, 'Nur für die Autorin');
+});
+
+test('Schlussnotiz: «Wieder öffnen» und «Abschliessen» im zweiten Browser ohne neue Notiz löschen die erste nicht', async () => {
+  const link = await reviewLink(['Anna']);
+  const done = (rt, d, note) => srv.api('POST', `/share/${link.token}/review/done`, { reader_token: rt, done: d, ...(note === undefined ? {} : { note }) }, { as: null });
+  const note = async () => (await srv.api('GET', `/share/api/links/${link.token}/review`)).json.reviewers[0].done_note;
+  await claimAs(link.token, 'Anna', RT_ANNA);
+  await done(RT_ANNA, true, 'Vom Laptop');
+  await claimAs(link.token, 'Anna', RT_MARCO);
+  await done(RT_MARCO, false);
+  await done(RT_MARCO, true, '');
+  assert.equal(await note(), 'Vom Laptop');
+  const st = await srv.api('GET', `/share/${link.token}/review?rt=${RT_MARCO}`, null, { as: null });
+  assert.ok(!st.text.includes('Vom Laptop'));
+  await done(RT_MARCO, true, 'Vom Telefon');
+  assert.equal(await note(), 'Vom Telefon');
+  // Die eigene Notiz darf man leeren.
+  await done(RT_MARCO, true, '');
+  assert.equal(await note(), null);
+});

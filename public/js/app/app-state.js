@@ -87,11 +87,17 @@ const navigationState = () => ({
   // Gedeckelte Wiederholungen eines gescheiterten Baum-Reloads nach dem
   // Aufwachen (app-view/bookscope.js#_refreshAfterWake).
   _wakeTreeRetries: 0,
-  _applyingHash: false,
+  // Navigation: jüngster Wechsel (Ansicht, Leiste) und URL-Sperre, app/nav-intent.js.
+  _navSeq: 0,
+  _asideSeq: 0,
+  _applyingHash: 0,
+  _navOvertaken: 0, // unter der URL-Sperre überholt: Adresse danach abgleichen
+  _navPageId: null, // Abschnitt, den ein laufendes `selectPage` öffnet
+  // Zuletzt betretenes Buch (app-navigation.js#_enterSelectedBook).
+  _enteredBookId: null,
   _hashInitialized: false,
+  _ownHash: null, // zuletzt beim Abgleich selbst geschriebene Adresse (Start)
   _hashUpdatePending: false,
-  _navDepth: 0,
-  _inHashApply: false,
   _chapterOrderMap: null,
   _chapterIdOrderMap: null,
   _pageOrderMap: null,
@@ -153,9 +159,6 @@ const pageState = () => ({
   // Re-Entry-Guard für den manuellen Retry-Button (deaktiviert ihn während des
   // Ladens). Im Template gebunden → muss explizit deklariert sein.
   _retryingPageLoad: false,
-  // Laufnummer des jüngsten `selectPage`-Aufrufs (app-view/page.js): ein
-  // älterer Aufruf, dessen Awaits ein neuerer überholt hat, schaltet nicht mehr um.
-  _selectPageSeq: 0,
   currentPageIdeenOpenCount: 0,
   // Offene Abschnitts-Ideen mit Hinweis des Erledigt-Checks («scheint eingelöst»):
   // färbt die Plakette am ⋯-Knopf und steht im Menüeintrag «Ideen».
@@ -164,7 +167,6 @@ const pageState = () => ({
   // Anzahl nicht-verworfener Plot-Beats im Kapitel der offenen Seite. Speist den
   // Plot-Verknüpfungs-Eintrag im Page-Action-Menü (Beats hängen am Kapitel).
   currentPagePlotBeatCount: 0,
-  currentPageShareCommentCount: 0,
   // Anzahl aktiver Share-Links, die die offene Seite enthalten (Page-/Kapitel-/
   // Buch-Share). Speist den Badge am „Teilen"-Eintrag des Page-Action-Menüs.
   currentPageShareLinkCount: 0,
@@ -180,7 +182,6 @@ const pageState = () => ({
   renderedPageHtml: '',
   chapterFigures: [],
   chapterFiguresFallback: false, // Kapitel ohne Auftritts-Index → Liste = ganze Besetzung
-  showChapterFigures: false,
   originalHtml: null,
   newPageTitle: '',
   newPageCreating: false,
@@ -261,10 +262,6 @@ const notebookState = () => ({
   // Handles treffen muss.
   _onlineHandler: null,
   _onlineVisHandler: null,
-  // Re-Entry-Guard der Reconnect-Outbox (app-outbox.js): verhindert, dass
-  // sich überlappende online/focus/visibilitychange-Trigger den Draft-Flush
-  // parallel starten. Kurzlebig, nur innerhalb von _flushOutbox gesetzt.
-  _outboxFlushing: false,
 });
 
 // Fokus-State-Slice. Eigener Slice, damit alle vier Editor-Modi-Flags
@@ -304,7 +301,6 @@ const editorPopupState = () => ({
 // schliesst alle anderen und den Editor.
 const cardsState = () => ({
   showBookCard: false,
-  showTreeCard: true,
   showEditorCard: false,
   showBookOverviewCard: false,
   showBookReviewCard: false,

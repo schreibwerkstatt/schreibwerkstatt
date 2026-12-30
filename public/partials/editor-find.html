@@ -1,13 +1,13 @@
-<!-- Find & Replace im Edit-Mode (Cmd/Ctrl+F).
+<!-- Suche im Notebook (Cmd/Ctrl+F): Edit-Modus mit Ersetzen, Leseansicht ohne.
      Teleport nach <body>, damit position:fixed nicht vom card-Transform
-     eingefangen wird. Strukturell nur im Edit-Mode sichtbar.
+     eingefangen wird. Sichtbarkeit: findVisible().
      Alpine.data-Sub-Komponente — siehe public/js/cards/editor-find-card.js. -->
 <div x-data="editorFindCard" class="display-contents">
   <template x-teleport="body">
-    <div x-show="findOpen && $app.editMode" x-cloak
+    <div x-show="findVisible()" x-cloak
          class="edit-find"
          role="search"
-         :aria-label="$app.t('find.title')"
+         :aria-label="$app.editMode ? $app.t('find.title') : $app.t('find.titleRead')"
          :style="{ left: findX + 'px', top: findY + 'px' }"
          @keydown.escape.stop="closeFind()"
          @keydown="$app.trapFocus($event, $el)"
@@ -45,7 +45,7 @@
         <button type="button" class="btn-close edit-find-close" @click="closeFind()"
                 :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
       </div>
-      <div class="edit-find-row">
+      <div class="edit-find-row" x-show="$app.editMode">
         <input type="text"
                class="edit-find-input edit-find-input--replace"
                x-model="findReplace"

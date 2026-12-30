@@ -11,15 +11,18 @@ const {
 } = require('../../shared');
 const { KOMPLETT_DELTA_PHASES, normalizeDeltaScope } = require('../../../../lib/komplett-scope');
 const { startLauf, setSpelling, failLauf } = require('../lauf-start');
-const { finishLauf } = require('../lauf-abschluss');
+const { finishLauf, katalogBereiche } = require('../lauf-abschluss');
 const { buildDeltaPlan } = require('./plan');
 const { contentIdMaps, saveDeltaBlock, seedTextState, retireRemovedSections } = require('./save');
 const { retireVanishedSongs } = require('./songs');
 const { runZeitstrahlPhase } = require('../phases/beziehungen-zeitstrahl');
-const { timelineOpen, timelineDue, seedTimelineState } = require('../../../../db/komplett-zeitstrahl-stand');
+const { timelineOpen, timelineDue, openCatalogSteps, seedTimelineState } = require('../../../../db/komplett-zeitstrahl-stand');
 const { komplettMaxTokens } = require('../phases/tokens');
 const { COST_LABEL, costTier } = require('../cost-labels');
 const { isJudgeEnabled, askPairs } = require('../paar-urteil');
+
+// Ein Delta-Lauf gleicht immer alle Bereiche des Katalogs ab.
+const ALLE_BEREICHE = { orte: true, szenen: true, ereignisse: true, songs: true };
 
 const END = Object.fromEntries(KOMPLETT_DELTA_PHASES.map(p => [p.key, p.end]));
 
@@ -92,6 +95,9 @@ async function runKomplettDeltaJob(jobId, bookId, bookName, userEmail, opts = {}
     log.info(`Delta-Lauf: ${changes.changed.length} von ${changes.contents.length} Abschnitten geändert `
       + `(${Math.round(changes.changedRatio * 100)} % des Texts, Basis «${changes.basis}»${changes.sicher ? '' : ', geschätzt'}), `
       + `${changes.removedIds.length} ohne Text, ${blocks.length} Blöcke.`);
+    // Schritte, die der letzte Volllauf nicht schaffte: ihr Bereich hinkt nach, und ein Lauf
+    // über das Geänderte holt sie nicht nach. Den Zeitstrahl baut er selbst.
+    const offen = openCatalogSteps(bookIdInt, email).map(key => ({ key }));
     const nichtsGeaendert = !changes.changed.length && !changes.removedIds.length;
     if (nichtsGeaendert && timelineOpen(bookIdInt, email)) {
       log.info('Kein Abschnitt geändert, aber der Zeitstrahl passt nicht zu den Ereignissen – er wird nachgeholt.');
@@ -99,6 +105,7 @@ async function runKomplettDeltaJob(jobId, bookId, bookName, userEmail, opts = {}
       await finishLauf(lauf, {
         jobId, bookId: bookIdInt, bookName, email, scope, warnings: [],
         result: { empty: true, delta: { abschnitte: 0, neu: 0, geaendert: 0, weg: 0 } }, summary: 'nichts geändert',
+        stand: { bereiche: katalogBereiche(ALLE_BEREICHE, null, offen), ohneKi: true },
       });
       return;
     }
@@ -144,6 +151,7 @@ async function runKomplettDeltaJob(jobId, bookId, bookName, userEmail, opts = {}
     const delta = { abschnitte: changes.changed.length - failed.length + changes.removedIds.length, ...total };
     await finishLauf(lauf, {
       jobId, bookId: bookIdInt, bookName, email, scope, warnings, result: { delta },
+      stand: { bereiche: katalogBereiche(ALLE_BEREICHE, { teilweise: failed.length > 0 }, [...offen.filter(w => w.key !== 'job.warn.timelineFailed'), ...warnings]), delta: true },
       summary: `delta abschnitte=${delta.abschnitte} neu=${delta.neu} geaendert=${delta.geaendert} weg=${delta.weg}`,
     });
   } catch (e) { failLauf(jobId, log, e); }

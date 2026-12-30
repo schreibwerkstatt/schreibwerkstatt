@@ -87,7 +87,6 @@ export function registerPaletteCard() {
       const signal = abort.signal;
 
       window.addEventListener(EVT.PALETTE_OPEN, () => this.openPalette(), { signal });
-      window.addEventListener(EVT.PALETTE_CLOSE, () => this.closePalette(), { signal });
       // Async-Provider (Fulltext) signalisiert via 'palette:rerender', dass
       // sich sein Cache geaendert hat.
       window.addEventListener(EVT.PALETTE_RERENDER, () => this._onProviderResult(), { signal });

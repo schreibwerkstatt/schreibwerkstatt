@@ -85,3 +85,9 @@ test('Beschreibung statt Name trifft nur als Ganzes; Adelspartikel machen keine 
   assert.deepEqual(namen('Die beiden Jungs aus Olten lachten.'), ['Die beiden Jungs aus Olten']);
   assert.deepEqual(namen('Walther und Vries schwiegen.'), ['Walther von der Heide', 'Karl de Vries']);
 });
+
+test('Rufname einer Figur ohne Eigennamen trifft im Fliesstext nicht', () => {
+  const figuren = [fig('Kellnerin im Rumpel', 'Breiter Dialekt.', { kurzname: 'Kellnerin', namenlos: 1 })];
+  assert.deepEqual(waehle({ figuren, text: 'Eine Kellnerin im Chöbu nickte.' }), []);
+  assert.equal(waehle({ figuren, text: 'Die Kellnerin im Rumpel nickte.' }).length, 1);
+});

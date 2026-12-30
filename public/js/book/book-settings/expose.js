@@ -33,7 +33,6 @@ export const exposeMethods = {
       this.exposeNormseiten = data.normseiten || 0;
       if (!keepDraft) this._setExposeRun(data.latest || null);
       this.exposeLoaded = true;
-      this._exposeReattach(bookId);
     } catch (e) {
       // 403 für Rollen unter editor: der Reiter bleibt leer, kein Fehlerbanner.
       if (e?.status !== 403 && this._isFormBook(bookId)) this.exposeError = tFetchError(e);
@@ -71,8 +70,10 @@ export const exposeMethods = {
     try {
       const data = await sendJson('/jobs/expose', 'POST', { book_id: Number(bookId) });
       window.dispatchEvent(new CustomEvent(EVT.JOB_ENQUEUED, { detail: { type: 'expose', jobId: data.jobId } }));
+      if (!this._isSelectedBook(bookId)) return;
       this._exposePoll(data.jobId, bookId);
     } catch (e) {
+      if (!this._isSelectedBook(bookId)) return;
       this.exposeGenerating = false;
       this.exposeError = tFetchError(e);
     }
@@ -95,16 +96,12 @@ export const exposeMethods = {
     });
   },
 
-  // Laufender Lauf nach Reload/Kartenwechsel: Fortschritt wieder anhängen (aus
-  // der Job-Queue des Stores; ein schon beendeter Lauf kommt über job:finished).
-  _exposeReattach(bookId) {
-    if (this.exposeGenerating || this._exposePollTimer) return;
-    const queued = window.Alpine?.store('jobs')?.jobQueueItems || [];
-    const job = queued.find(j => j.type === 'expose' && String(j.bookId) === String(bookId));
-    if (!job) return;
+  // Laufender Lauf ohne Poller (cards/card-job-runs.js); ein schon beendeter
+  // kommt über job:finished.
+  _exposeAttach(job) {
     this.exposeGenerating = true;
     this.exposeProgress = job.progress || 0;
-    this._exposePoll(job.id, bookId);
+    this._exposePoll(job.id, job.bookId);
   },
 
   _exposeIdle() {
@@ -115,8 +112,9 @@ export const exposeMethods = {
   },
 
   async _exposeFinish(job, bookId) {
+    // Anzeige zuerst: die Karte kann zu sein, der Lauf ist trotzdem vorbei.
+    if (this._isSelectedBook(bookId)) this._exposeIdle();
     if (!this._isFormBook(bookId)) return;
-    this._exposeIdle();
     if (!job) return;
     // Abbruch ist kein Fehler: neutrale Statuszeile im Fortschritt (escaped wie runningJobStatus).
     if (isCancelledJob(job)) { this.exposeStatus = escHtml(window.__app.t('job.cancelled')); return; }

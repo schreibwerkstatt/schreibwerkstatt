@@ -31,9 +31,6 @@ export const conflictResolveMethods = {
     if (!cr || app.editSaving) return;
     const finalHtml = buildResolvedHtml(cr.merged, cr.decisions);
     const source = cr.source || (app.focusActive ? 'focus' : 'main');
-    // Name beim Start festhalten (siehe _pinSaveTarget): nach einem `await`
-    // kann `currentPage` schon die nächste Seite sein.
-    const pageName = app.currentPage?.name;
     app.editSaving = true;
     // Besitz des Flags (../save-owner.js): läuft der Save über einen
     // Seitenwechsel, gehört `editSaving` danach dem Save der neuen Seite.
@@ -42,7 +39,6 @@ export const conflictResolveMethods = {
     try {
       const saved = await savePage(cr.pageId, {
         html: finalHtml,
-        pageName,
         source,
         expectedUpdatedAt: cr.remoteUpdatedAt,
         reason: 'resolve',
@@ -67,7 +63,7 @@ export const conflictResolveMethods = {
         if (!this._stillEditing(cr.pageId, cr.session)) return;
         const retry = await this._retryAfterConflict({
           localHtml: finalHtml, source, pageId: cr.pageId, session: cr.session,
-          pageName, tag: 'submitConflictResolution', localBaseAt: cr.remoteUpdatedAt,
+          tag: 'submitConflictResolution', localBaseAt: cr.remoteUpdatedAt,
         });
         if (retry?.stale) return;
         // _openConflictResolution hat den conflictResolution-State auf den neuen

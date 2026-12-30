@@ -157,9 +157,25 @@ export function locateApprox(rootEl, anchor) {
   return range ? { range, approx: true } : null;
 }
 
-// Offset-Kern von locateApprox, pure (Text statt DOM): ungefähre Spanne
-// { start, end } des geänderten Quotes in `txt` oder null.
-function approxSpan(txt, anchor) {
+// Ungefähre Spanne { start, end } des geänderten Quotes in `txt` oder null, je
+// Anker + Blocktext gemerkt: das DP kostet bei einem 4000-Zeichen-Zitat Hunderte
+// Millisekunden, und jede Oberfläche fragt bei jedem Render dieselben Stellen neu
+// an. Ein Eintrag gilt nur für genau den Text, mit dem er entstand.
+const SPAN_CACHE_MAX = 400;
+const _spanCache = new Map(); // Anker → { txt, span }
+export function approxSpan(txt, anchor) {
+  const key = JSON.stringify([anchor?.bid || '', anchor?.start ?? null, anchor?.end ?? null, anchor?.quote || '']);
+  const hit = _spanCache.get(key);
+  if (hit && hit.txt === txt) return hit.span;
+  const span = computeApproxSpan(txt, anchor);
+  _spanCache.delete(key);
+  _spanCache.set(key, { txt, span });
+  if (_spanCache.size > SPAN_CACHE_MAX) _spanCache.delete(_spanCache.keys().next().value);
+  return span;
+}
+
+// Offset-Kern von locateApprox, pure (Text statt DOM).
+function computeApproxSpan(txt, anchor) {
   const q = anchor?.quote || '';
   if (!q || !txt) return null;
 

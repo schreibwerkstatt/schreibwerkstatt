@@ -45,7 +45,8 @@ async function openWithScenes(page) {
   expect(chapters.length, 'Seed-Buch braucht >= 2 Kapitel mit Seiten').toBeGreaterThanOrEqual(2);
   const [ch1, ch2] = chapters;
   await page.route(`**/figures/scenes/${bookId}`, json({ szenen: mockSzenen(ch1, ch2), updated_at: '2026-10-01T10:00:00Z' }));
-  await page.evaluate(() => window.__app.toggleSzenenCard());
+  await page.route(`**/figures/analysis-stand/${bookId}`, json({ stand: { szenen: { at: '2020-10-01T10:00:00Z', model: 'claude-x', delta: true } } }));
+  await page.evaluate((id) => { window.__app.toggleSzenenCard(); return window.__app.loadLastKomplettRun(id); }, bookId);
   const card = page.locator('.card--szenen');
   await expect(card.locator('.entity-row').first()).toBeVisible({ timeout: 20000 });
   return { card, bookId, ch1, ch2 };
@@ -56,6 +57,11 @@ const titles = (card) => card.locator('.entity-list .entity-row .entity-row-titl
 test('Szenen-Liste: Buchreihenfolge, Zaehler ohne stale, Verteilung filtert', async ({ page }) => {
   const guard = attachConsoleGuard(page);
   const { card } = await openWithScenes(page);
+
+  // Stand der Analyse, nicht der letzten Änderung an einer Szene (2026).
+  await expect(card.locator('.card-timestamp')).toContainText('01.10.2020');
+  await expect(card.locator('.card-timestamp')).toHaveAttribute('data-tip', /claude-x/);
+  if (process.env.STAND_SHOT) { await card.locator('.card-timestamp').hover(); await page.screenshot({ path: process.env.STAND_SHOT, clip: { x: 0, y: 0, width: 1280, height: 420 } }); }
 
   // Kapitel → Seite → Textreihenfolge; stale steht mit in der Liste.
   expect(await titles(card)).toEqual(['Zebra', 'Ankunft', 'Verschwunden', 'Heimkehr']);
@@ -73,6 +79,22 @@ test('Szenen-Liste: Buchreihenfolge, Zaehler ohne stale, Verteilung filtert', as
   await expect(koepfe).toHaveCount(2);
   await expect(koepfe.locator('.count-badge')).toHaveText(['3', '1']);
   await expect(card.locator('.entity-row .entity-ref--kapitel')).toHaveCount(0);
+
+  // «Schwächste zuerst» sortiert innerhalb der Kapitel, ohne Gruppen über das ganze Buch.
+  const setSort = (v) => page.evaluate((x) => { window.Alpine.store('catalogUi').szenenFilters.sort = x; }, v);
+  const schalter = card.locator('.view-menu-panel [role="menuitemcheckbox"]');
+  await setSort('schwach');
+  await expect.poll(() => titles(card)).toEqual(['Ankunft', 'Zebra', 'Verschwunden', 'Heimkehr']);
+  await card.locator('.view-menu-toggle').click();
+  await expect(schalter).toHaveAttribute('aria-checked', 'true');
+  await schalter.click();
+  await expect(koepfe).toHaveCount(0);
+  await expect.poll(() => titles(card)).toEqual(['Heimkehr', 'Ankunft', 'Zebra', 'Verschwunden']);
+  await expect(card.locator('.view-menu-toggle .count-badge')).toHaveText('1');
+  await schalter.click();
+  await page.keyboard.press('Escape');
+  await setSort('');
+  await expect(koepfe).toHaveCount(2);
 
   // Suche trifft auch den Kommentar.
   await card.locator('.filter-search-input').fill('dialog');

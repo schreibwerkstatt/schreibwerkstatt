@@ -84,9 +84,8 @@ export function applyCatalog(bookId, data, refs) {
   if (Array.isArray(data.figuren?.figuren) && untouched('figuren')) {
     window.__app?.applyFigurenList?.(bookId, data.figuren.figuren);
   }
-  for (const [key, stamp] of [['orte', 'orteUpdatedAt'], ['szenen', 'szenenUpdatedAt']]) {
+  for (const key of ['orte', 'szenen']) {
     if (!Array.isArray(data[key]?.[key]) || !untouched(key)) continue;
     assignCatalogList(key, bookId, data[key][key]);
-    Alpine.store('catalogUi')[stamp] = data[key].updated_at || null;
   }
 }

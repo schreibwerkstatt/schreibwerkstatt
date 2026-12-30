@@ -63,6 +63,10 @@ test('Kontinuität: Zusammenfassung, Zähler, Filter, Detail, Quelle', async ({ 
   const rows = card.locator('.entity-list .entity-row');
   await expect(rows.first()).toBeVisible({ timeout: 20000 });
 
+  // Stand wie auf jeder Karte: kein Modell im Text, es steht im Tooltip.
+  await expect(card.locator('.card-timestamp')).not.toContainText('mock');
+  await expect(card.locator('.card-timestamp')).toHaveAttribute('data-tip', /mock/);
+
   // Marker in der Locale aufgelöst, nie roh.
   await card.locator('.collapsible-toggle', { hasText: await tr(page, 'kontinuitaet.summary') }).click();
   await expect(card.locator('.kontinuitaet-summary')).toHaveText(await tr(page, 'kontinuitaet.faktencheck.summaryFound'));
@@ -105,7 +109,7 @@ test('Kontinuität: Zusammenfassung, Zähler, Filter, Detail, Quelle', async ({ 
     const key = Object.keys(localStorage).find(k => k.endsWith(`:${id}:kontinuitaetView`));
     return key ? JSON.parse(localStorage.getItem(key)) : null;
   }, bookId);
-  expect(saved).toEqual({ hideResolved: false, showDismissed: true, showDiscarded: false });
+  expect(saved).toEqual({ hideResolved: false, showDismissed: true, showDiscarded: false, groupByChapter: false });
 
   // Alles weggefiltert → «Filter zurücksetzen» setzt nur die Filter zurück, die Ansicht bleibt.
   await card.locator('.filter-bar .filter-search-input').fill('gibt es sicher nicht');
@@ -118,6 +122,18 @@ test('Kontinuität: Zusammenfassung, Zähler, Filter, Detail, Quelle', async ({ 
   await page.evaluate(() => Object.assign(window.Alpine.store('catalogUi').kontinuitaetView,
     { hideResolved: true, showDismissed: false, showDiscarded: false }));
   await expect(rows).toHaveCount(2);
+
+  // Nach Kapitel gruppiert: je Kapitel ein Kopf über seinem Befund, danach wieder flach.
+  const koepfe = card.locator('.entity-group-head');
+  await expect(koepfe).toHaveCount(0);
+  await viewBtn.click();
+  const nachKapitel = viewItems.filter({ hasText: await tr(page, 'chapterGroups.toggle') });
+  await nachKapitel.click();
+  await expect(koepfe.locator('.entity-ref--kapitel')).toHaveCount(2);
+  await expect(koepfe.locator('.count-badge')).toHaveText(['1', '1']);
+  await nachKapitel.click();
+  await expect(koepfe).toHaveCount(0);
+  await page.keyboard.press('Escape');
 
   // Tastatur: Enter auf der Zeile klappt auf. Nach dem Filter-Reset zieht der
   // Editor den Fokus gelegentlich noch an sich — darum nachfassen, bis er sitzt

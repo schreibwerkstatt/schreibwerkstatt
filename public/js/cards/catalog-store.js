@@ -61,7 +61,7 @@ export function registerCatalogStore() {
     // Kanonische Zeitstrahl-Daten (zeitstrahl_events) sind geladen. Verhindert,
     // dass der figuren-basierte Fallback (_buildGlobalZeitstrahl) die vom Server
     // geladene SSoT überschreibt — sonst clobbert ein paralleles loadFiguren die
-    // datierten Events und das Jahres-Band flackert/verschwindet. Reset bei
+    // datierten Events und die Zeitgrafik flackert/verschwindet. Reset bei
     // Buchwechsel via clear().
     zeitstrahlServerLoaded: false,
     // Der Server hat fuer dieses Buch geantwortet (auch «kein Zeitstrahl» oder

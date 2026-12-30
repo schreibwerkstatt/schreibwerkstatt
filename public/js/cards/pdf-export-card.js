@@ -140,6 +140,7 @@ export function registerPdfExportCard() {
     // Befunde gehören dem alten Buch. Umschlag-Rücken des neuen Buchs laden.
     _onBookChangedPdf() {
       this._resetExportRun();
+      this._resetExportScope();
       this.dismissWarnings();
       this.exportLowRes = 0;
       this.exportHyphenOff = [];
@@ -344,7 +345,7 @@ export function registerPdfExportCard() {
       const ref = target === 'cover'
         ? (Alpine.store('nav').selectedBookId ? { scope: 'book', id: parseInt(Alpine.store('nav').selectedBookId) } : null)
         : this._exportEntity();
-      if (!ref) { this.exportError = window.__app.t('pdfExport.error.startFailed'); return; }
+      if (!ref) { this.exportError = window.__app.t('export.error.scopeMissing'); return; }
       // Fassungs-Quelle nur für den Innenteil des ganzen Buchs (Umschlag + Live-Cover
       // kommen weiterhin aus book_publication).
       const snapId = target === 'interior' ? this._exportSnapshotIdForSubmit() : null;

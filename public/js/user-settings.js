@@ -8,6 +8,7 @@ import { normalizeStyleMarkPrefs } from './shared/style-analysis.js';
 import { normalizeContact, CONTACT_FIELDS } from './shared/author-contact.js';
 import { setGlobalWritingPrefs, recheckSpelling } from './writing-aids.js';
 import { hasWritingAids } from './shared/writing-aids.js';
+import { refreshConfigCopy } from './app/pending-prefs.js';
 import { shortcutHintsEnabled, setShortcutHintsEnabled } from './shortcut-hint.js';
 
 // Protokollwert von DELETE /me/account. Bewusst NICHT lokalisiert und bewusst
@@ -77,6 +78,7 @@ export const userSettingsMethods = {
         contact:           normalizeContact(this.userSettingsContact),
         daily_goal_minutes: Math.max(0, Math.min(1440, Math.round(Number(this.userSettingsDailyGoal) || 0))),
       });
+      refreshConfigCopy();
       window.__app.focusGranularity = this.userSettingsFocusGranularity || 'paragraph';
       setGlobalWritingPrefs({ nameAutocomplete: data?.name_autocomplete === true, styleMarks: data?.style_marks });
       recheckSpelling();

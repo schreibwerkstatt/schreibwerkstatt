@@ -55,34 +55,6 @@ function getShareLinkByToken(token) {
   `).get(token);
 }
 
-function listSharesByOwner(ownerEmail) {
-  return db.prepare(`
-    SELECT sl.*,
-           b.name AS book_name,
-           p.page_name AS page_name,
-           c.chapter_name AS chapter_name,
-           (SELECT COUNT(DISTINCT sv.ip_hash) FROM share_views sv
-              WHERE sv.share_token = sl.token AND sv.ip_hash IS NOT NULL) AS unique_views,
-           (SELECT CAST(AVG(sv.duration_ms) AS INTEGER) FROM share_views sv
-              WHERE sv.share_token = sl.token AND sv.duration_ms IS NOT NULL) AS avg_duration_ms,
-           (SELECT CAST(AVG(sv.max_scroll_pct) AS INTEGER) FROM share_views sv
-              WHERE sv.share_token = sl.token AND sv.max_scroll_pct IS NOT NULL) AS avg_max_scroll_pct,
-           (SELECT ROUND(AVG(sf.rating), 1) FROM share_feedback sf WHERE sf.share_token = sl.token) AS avg_rating,
-           (SELECT COUNT(*) FROM share_feedback sf WHERE sf.share_token = sl.token) AS feedback_count,
-           (SELECT COUNT(*) FROM share_comments sc WHERE sc.share_token = sl.token) AS comment_count,
-           (SELECT COUNT(*) FROM share_comments sc
-              WHERE sc.share_token = sl.token
-                AND sc.author_email IS NULL
-                AND (sl.owner_last_seen_at IS NULL OR sc.created_at > sl.owner_last_seen_at)) AS unread_count
-    FROM share_links sl
-    JOIN books b ON b.book_id = sl.book_id
-    LEFT JOIN pages p ON p.page_id = sl.page_id
-    LEFT JOIN chapters c ON c.chapter_id = sl.chapter_id
-    WHERE sl.owner_email = ?
-    ORDER BY sl.created_at DESC
-  `).all(ownerEmail);
-}
-
 // Spaltenliste der Buch-Listen (Statistik-Aggregate + Kapitel-/Seitenname per
 // JOIN). Geteilt zwischen der Ersteller-Sicht und der Buch-Owner-Sicht.
 const _BOOK_LIST_SELECT = `
@@ -101,7 +73,7 @@ const _BOOK_LIST_SELECT = `
            (SELECT COUNT(*) FROM share_comments sc WHERE sc.share_token = sl.token) AS comment_count,
            (SELECT COUNT(*) FROM share_comments sc
               WHERE sc.share_token = sl.token
-                AND sc.author_email IS NULL
+                AND sc.is_author = 0
                 AND (sl.owner_last_seen_at IS NULL OR sc.created_at > sl.owner_last_seen_at)) AS unread_count
     FROM share_links sl
     LEFT JOIN pages p ON p.page_id = sl.page_id
@@ -110,7 +82,7 @@ const _BOOK_LIST_SELECT = `
 
 function listSharesByOwnerAndBook(ownerEmail, bookId) {
   return db.prepare(`${_BOOK_LIST_SELECT}
-    WHERE sl.owner_email = ? AND sl.book_id = ?
+    WHERE sl.owner_email = ? AND sl.book_id = ? AND sl.page_deletion_id IS NULL
     ORDER BY sl.created_at DESC
   `).all(ownerEmail, bookId);
 }
@@ -119,7 +91,7 @@ function listSharesByOwnerAndBook(ownerEmail, bookId) {
 // der fremde Links auf seinem Buch sehen und widerrufen koennen muss.
 function listSharesForBook(bookId) {
   return db.prepare(`${_BOOK_LIST_SELECT}
-    WHERE sl.book_id = ?
+    WHERE sl.book_id = ? AND sl.page_deletion_id IS NULL
     ORDER BY sl.created_at DESC
   `).all(bookId);
 }
@@ -259,7 +231,7 @@ function readDepthByToken(token) {
     SELECT c.chapter_id AS chapter_id,
            c.chapter_name AS chapter_name,
            CAST(AVG(svs.depth_pct) AS INTEGER) AS avg_depth_pct,
-           COUNT(*) AS reached_views
+           COALESCE(SUM(svs.depth_pct > 0), 0) AS reached_views
     FROM share_view_sections svs
     JOIN share_views sv ON sv.id = svs.view_id
     JOIN share_links sl ON sl.token = sv.share_token
@@ -319,7 +291,7 @@ function activeLinksForOwnerBook(ownerEmail, bookId) {
   return db.prepare(`
     SELECT kind, page_id, chapter_id
     FROM share_links
-    WHERE owner_email = ? AND book_id = ?
+    WHERE owner_email = ? AND book_id = ? AND page_deletion_id IS NULL
       AND revoked_at IS NULL
       AND (expires_at IS NULL OR datetime(expires_at) > datetime(${NOW_ISO_SQL}))
   `).all(ownerEmail, bookId);
@@ -334,13 +306,43 @@ function countRecentCommentsByTokenIp(token, ipHash, windowMs) {
   return row?.n || 0;
 }
 
+// ── Abschnitt im Papierkorb ──────────────────────────────────────────────────
+// Ein Link auf einen geloeschten Abschnitt haengt am Papierkorb-Eintrag
+// (page_deletion_id) statt mitzufallen: fuer Leser widerrufen, in keiner Liste,
+// aber samt Kommentaren, Reviewern und Statistik da, bis der Abschnitt
+// zurueckkommt (docs/share-link.md «Löschen des Abschnitts»). Beide Funktionen
+// laufen in der Transaktion des Aufrufers (content-store/backends/localdb-delete.js).
+
+function parkLinksOfPage(pageId, deletionId) {
+  return db.prepare('UPDATE share_links SET page_id = NULL, page_deletion_id = ? WHERE page_id = ?')
+    .run(deletionId, pageId).changes;
+}
+
+function unparkLinks(deletionId, pageId) {
+  return db.prepare('UPDATE share_links SET page_id = ?, page_deletion_id = NULL WHERE page_deletion_id = ?')
+    .run(pageId, deletionId).changes;
+}
+
+/** Was an einem Abschnitt bzw. Kapitel haengt — Basis der Loesch-Rueckfrage.
+ *  Zaehlt die Links aller Ersteller: der Loeschende kennt fremde nicht. */
+function shareUsageOf(kind, id) {
+  const col = kind === 'chapter' ? 'chapter_id' : 'page_id';
+  return db.prepare(`
+    SELECT COUNT(*) AS links,
+           COALESCE(SUM((SELECT COUNT(*) FROM share_comments sc WHERE sc.share_token = sl.token)), 0) AS comments
+      FROM share_links sl WHERE sl.${col} = ?
+  `).get(id);
+}
+
 module.exports = {
+  parkLinksOfPage,
+  unparkLinks,
+  shareUsageOf,
   // Kommentare (Leser + Owner-Aktionen + Word-Rückläufer): ./share-comments.js
   ...shareComments,
   newToken,
   createShareLink,
   getShareLinkByToken,
-  listSharesByOwner,
   listSharesByOwnerAndBook,
   listSharesForBook,
   revokeShareLink,

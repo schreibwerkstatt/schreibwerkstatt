@@ -10,7 +10,7 @@
 <div class="comment-rail__filters" x-show="bookComments.length">
   <div class="tabs comment-rail__filter-status" :aria-label="$app.t('share.comments.filter.statusLabel')"
        x-tab-row.filter="{ value: commentFilterStatus, set: v => _railSetFilter({ status: v }) }">
-    <template x-for="v in ['all', 'open', 'resolved']" :key="v">
+    <template x-for="v in _railHasSuggestions() ? ['all', 'open', 'suggestions', 'resolved'] : ['all', 'open', 'resolved']" :key="v">
       <button type="button" class="tabs-btn" :data-tab="v" x-text="$app.t('share.comments.filter.' + v)"></button>
     </template>
   </div>
@@ -19,6 +19,18 @@
        x-modelable="value" x-model="commentFilterReviewer"
        x-effect="options = _railReviewerNames().map(n => ({ value: n, label: n }))"
        @combobox-change="_railSetFilter({ reviewer: $event.detail ?? '' })"></div>
+  <!-- Der Reihe nach abarbeiten: vorheriger/nächster offener, rundum. -->
+  <div class="comment-rail__step" x-show="_railOpenCount() > 0">
+    <span class="muted-msg muted-msg--sm" x-text="$app.tn('share.comments.openCount', _railOpenCount())"></span>
+    <button type="button" class="icon-btn icon-btn--ghost" @click="_railStep(-1)"
+            :data-tip="$app.t('share.comments.prevOpen')" :aria-label="$app.t('share.comments.prevOpen')">
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-up"/></svg>
+    </button>
+    <button type="button" class="icon-btn icon-btn--ghost" @click="_railStep(1)"
+            :data-tip="$app.t('share.comments.nextOpen')" :aria-label="$app.t('share.comments.nextOpen')">
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-down"/></svg>
+    </button>
+  </div>
 </div>
 
 <div class="comment-rail__filter-empty muted-msg muted-msg--sm" x-show="!commentThreads.length && !commentGeneralThreads.length"

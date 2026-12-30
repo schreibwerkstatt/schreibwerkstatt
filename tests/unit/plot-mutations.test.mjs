@@ -1,6 +1,6 @@
 // Plot-Werkstatt: Mutations-Invarianten der Board-Methoden ohne Alpine/DOM.
 //   - mergeBeatRow: PATCH-Antwort ohne occ_count/occ_top kippt das Anker-Badge nicht
-//   - beatFieldsEqual / saveEditBeat-Dirty-Check: unveränderter Draft → kein PATCH, kein Record
+//   - saveEditBeat-Dirty-Check: unveränderter Draft → kein PATCH, kein Record
 //   - startEditBeat committet einen offenen ANDEREN Beat, bevor der Draft wechselt
 //   - _pruneBeatsLocal: Beats + Kanten + Edit/Permalink raus
 //   - Undo/Redo setzt busy; Mutationen kehren währenddessen früh zurück
@@ -14,7 +14,8 @@
 //   - Fehlertext aus error_code (plot.error.<CODE> → error.<CODE> → Fallback)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeBeatRow, beatFieldsEqual } from '../../public/js/book/plot/constants.js';
+import { mergeBeatRow } from '../../public/js/book/plot/constants.js';
+import { changedFields } from '../../public/js/utils/draft-base.js';
 import { historyMethods } from '../../public/js/book/plot/history.js';
 import { lifecycleMethods } from '../../public/js/book/plot/lifecycle.js';
 import { boardMethods } from '../../public/js/book/plot/derived/board.js';
@@ -81,11 +82,11 @@ test('_replaceBeat (alle PATCH-Pfade) behält occ_count/occ_top', () => {
   assert.equal(ctx.beatAnchorState(ctx.beats[0]), 'confirmed');
 });
 
-test('beatFieldsEqual: Arrays als Mengen, leere Werte und ID-Typen tolerant', () => {
+test('changedFields: Arrays als Mengen, leere Werte und ID-Typen tolerant', () => {
   const a = { titel: 'T', beschreibung: '', chapter_id: 4, zeit: null, figure_ids: ['a', 'b'], motif_ids: [1] };
-  assert.equal(beatFieldsEqual(a, { ...a, figure_ids: ['b', 'a'], chapter_id: '4', zeit: undefined }), true);
-  assert.equal(beatFieldsEqual(a, { ...a, titel: 'U' }), false);
-  assert.equal(beatFieldsEqual(a, { ...a, motif_ids: [1, 2] }), false);
+  assert.deepEqual(changedFields({ ...a, figure_ids: ['b', 'a'], chapter_id: '4', zeit: undefined }, a), {});
+  assert.deepEqual(changedFields({ ...a, titel: 'U' }, a), { titel: 'U' });
+  assert.deepEqual(changedFields({ ...a, motif_ids: [1, 2] }, a), { motif_ids: [1, 2] });
 });
 
 const fullBeat = (id, titel) => ({

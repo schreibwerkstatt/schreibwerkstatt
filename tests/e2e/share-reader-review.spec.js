@@ -15,6 +15,36 @@ const ME_ANNA = {
 };
 const calls = (page, suffix) => page.evaluate((s) => window.__calls.filter(c => c.method === 'POST' && c.url.endsWith(s)), suffix);
 
+test('langsame erste Review-Antwort überschreibt den neueren Anspruch nicht', async ({ page }) => {
+  await page.addInitScript(() => {
+    let inner;
+    let firstReview = true;
+    window.__releaseInitial = new Promise((resolve) => { window.__release = resolve; });
+    Object.defineProperty(window, 'fetch', {
+      configurable: true,
+      get() {
+        return (url, opts) => {
+          const pending = inner(url, opts);
+          const isReview = (!(opts && opts.method) || opts.method === 'GET') && /\/review\?/.test(String(url));
+          if (isReview && firstReview) {
+            firstReview = false;
+            return pending.then(async (response) => { await window.__releaseInitial; return response; });
+          }
+          return pending;
+        };
+      },
+      set(fn) { inner = fn; },
+    });
+  });
+  await page.goto(URL, { waitUntil: 'domcontentloaded' });
+  await page.locator('.share-menu__trigger').click();
+  await page.locator('.share-identity-bar__btn').click();
+  await page.locator('#share-name-modal .share-review__pick', { hasText: 'Anna' }).click();
+  await expect(page.locator('#share-feedback .share-feedback__submit')).toBeVisible();
+  await page.evaluate(() => window.__release());
+  await expect(page.locator('#share-feedback .share-feedback__submit')).toBeVisible();
+});
+
 async function gotoReview(page, state) {
   if (state) await page.addInitScript((st) => { window.__reviewState = st; }, state);
   await page.goto(URL, { waitUntil: 'domcontentloaded' });
@@ -148,4 +178,173 @@ test('Reviewer-Name mit $-Mustern erscheint wörtlich', async ({ page }) => {
   });
   await gotoReview(page, { reviewers: [{ id: 1, name: "A$&B$'C", claimed: true, mine: true, done: false }], me: { id: 1, name: "A$&B$'C", done: false } });
   await expect(page.locator('#share-feedback .share-feedback__intro').first()).toContainText("Du liest als A$&B$'C.");
+});
+
+// ── Mail-Abgleich und Schlussnotiz ───────────────────────────────────────────
+const failReaderName = (page) => page.evaluate(() => {
+  const orig = window.fetch;
+  window.__readerNameFail = true;
+  window.fetch = (u, o) => (window.__readerNameFail && String(u).endsWith('/reader-name')
+    ? Promise.resolve(new Response('{}', { status: 500 })) : orig(u, o));
+});
+
+test('Wähler: gescheiterter Mail-Abgleich wird gemeldet und beim nächsten Mal nachgeholt', async ({ page }) => {
+  await gotoReview(page);
+  await failReaderName(page);
+  await page.locator('#share-feedback .share-review__email').fill('anna@example.ch');
+  await page.locator('#share-feedback .share-review__pick', { hasText: 'Anna' }).click();
+  await expect(page.locator('#share-feedback .share-comments__status')).toHaveText('identity_sync_failed');
+  await page.evaluate(() => { window.__readerNameFail = false; });
+  await page.locator('#share-feedback .share-identity-bar__btn').click();
+  await page.locator('#share-name-modal .share-review__pick', { hasText: 'Anna' }).click();
+  await expect.poll(async () => (await calls(page, '/reader-name')).length).toBe(1);
+  expect((await calls(page, '/reader-name'))[0].body.reader_email).toBe('anna@example.ch');
+});
+
+test('Wähler: scheitert der Anspruch zuerst, zieht der zweite Versuch die Mail trotzdem nach', async ({ page }) => {
+  await gotoReview(page);
+  await page.evaluate(() => {
+    const orig = window.fetch;
+    let first = true;
+    window.fetch = (u, o) => {
+      if (String(u).endsWith('/review/claim') && first) { first = false; return Promise.resolve(new Response('{}', { status: 500 })); }
+      return orig(u, o);
+    };
+  });
+  const picker = page.locator('#share-feedback .share-review__picker');
+  await picker.locator('.share-review__email').fill('anna@example.ch');
+  await picker.locator('.share-review__pick', { hasText: 'Anna' }).click();
+  await expect(picker.locator('.share-comments__status')).toHaveText('form_error');
+  await picker.locator('.share-review__pick', { hasText: 'Anna' }).click();
+  await expect.poll(async () => (await calls(page, '/reader-name')).length).toBe(1);
+});
+
+const note = (page) => page.locator('#share-feedback textarea');
+const DONE = (done_note) => ({
+  reviewers: [{ id: 1, name: 'Anna', claimed: true, mine: true, done: true, ...(done_note === undefined ? {} : { done_note }) }],
+  me: { id: 1, name: 'Anna', done: true },
+});
+
+test('Schlussnotiz überlebt Neuladen und Namenswechsel', async ({ page }) => {
+  await gotoReview(page, ME_ANNA);
+  await note(page).fill('Lange Notiz');
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(note(page)).toHaveValue('Lange Notiz');
+  await page.locator('#share-feedback .share-identity-bar__btn').click();
+  await page.locator('#share-name-modal .share-review__pick', { hasText: 'Anna' }).click();
+  await expect(page.locator('#share-name-modal')).toHaveCount(0);
+  await expect(note(page)).toHaveValue('Lange Notiz');
+});
+
+for (const [label, serverNote] of [['ohne done_note vom Server', undefined], ['mit done_note vom Server', 'Wichtige Notiz']]) {
+  test(`Schlussnotiz steht nach «Wieder öffnen» im Feld (${label})`, async ({ page }) => {
+    await gotoReview(page, ME_ANNA);
+    await note(page).fill('Wichtige Notiz');
+    await page.evaluate((st) => { window.__reviewState = st; }, DONE(serverNote));
+    await page.locator('#share-feedback .share-feedback__submit').click();
+    await expect(page.locator('#share-feedback .share-review__done')).toBeVisible();
+    // Der Server leert die Notiz beim Wiederöffnen.
+    await page.evaluate((st) => { window.__reviewState = st; }, ME_ANNA);
+    await page.locator('#share-feedback .share-composer__cancel').click();
+    await expect(note(page)).toHaveValue('Wichtige Notiz');
+    await page.locator('#share-feedback .share-feedback__submit').click();
+    await expect.poll(async () => (await calls(page, '/review/done')).length).toBe(3);
+    expect((await calls(page, '/review/done'))[2].body.note).toBe('Wichtige Notiz');
+  });
+}
+
+for (const [label, initial, selector] of [
+  ['Abschliessen', ME_ANNA, '#share-feedback .share-review__done'],
+  ['Wieder öffnen', DONE('Gespeicherte Notiz'), '#share-feedback textarea'],
+]) {
+  test(`${label}: erfolgreiches Schreiben gilt auch, wenn der Abgleich danach scheitert`, async ({ page }) => {
+    await gotoReview(page, initial);
+    await page.evaluate(() => {
+      const orig = window.fetch;
+      window.__doneResponse = { status: 200, body: { ok: true } };
+      window.fetch = (u, o) => {
+        const read = (!(o && o.method) || o.method === 'GET') && /\/review\?/.test(String(u));
+        return read ? Promise.resolve(new Response('{}', { status: 500 })) : orig(u, o);
+      };
+    });
+    const button = page.locator(label === 'Abschliessen'
+      ? '#share-feedback .share-feedback__submit'
+      : '#share-feedback .share-composer__cancel');
+    await button.click();
+    await expect(page.locator(selector)).toBeVisible();
+    if (label === 'Abschliessen') await expect(page.locator('#share-feedback .share-feedback__submit')).toHaveCount(0);
+    else await expect(page.locator(selector)).toHaveValue('Gespeicherte Notiz');
+  });
+}
+
+test('Schlussnotiz eines früheren Abschlusses (anderer Tab) kommt vom Server', async ({ page }) => {
+  await gotoReview(page, DONE('Notiz von gestern'));
+  await page.evaluate((st) => { window.__reviewState = st; }, ME_ANNA);
+  await page.locator('#share-feedback .share-composer__cancel').click();
+  await expect(note(page)).toHaveValue('Notiz von gestern');
+});
+
+test('Schlussnotiz überlebt einen verlorenen Anspruch', async ({ page }) => {
+  await gotoReview(page, ME_ANNA);
+  await note(page).fill('Lange Notiz');
+  await page.evaluate(() => {
+    window.__doneResponse = { status: 409, body: { error_code: 'REVIEWER_NOT_CLAIMED' } };
+    window.__reviewState = { reviewers: [{ id: 1, name: 'Anna', claimed: true, mine: false, done: false }], me: null };
+  });
+  await page.locator('#share-feedback .share-feedback__submit').click();
+  page.on('dialog', (d) => d.accept());
+  await page.locator('#share-feedback .share-review__pick').click();
+  await expect(note(page)).toHaveValue('Lange Notiz');
+});
+
+test('Auswahl: eigener Knopf für den Änderungsvorschlag, kommt im richtigen Modus', async ({ page }) => {
+  await gotoReview(page, ME_ANNA);
+  await selectInB1(page);
+  await expect(page.locator('.share-sel-btn')).toBeVisible();
+  await page.locator('.share-sel-suggest').click();
+  await expect(page.locator('.share-composer__suggestion')).toBeVisible();
+  await expect(page.locator('.share-sel')).toBeHidden();
+});
+
+test('Stelle streichen: leeres Feld sagt es vorher und sendet suggestion_delete', async ({ page }) => {
+  await gotoReview(page, ME_ANNA);
+  await selectInB1(page);
+  await page.locator('.share-sel-suggest').click();
+  const hint = page.locator('.share-replace-field__hint');
+  await expect(hint).toHaveText('');
+  await page.locator('.share-replace-field__erase').click();
+  await expect(hint).toHaveText('suggestion_erase_hint');
+  await expect(page.locator('.share-composer__suggestion')).toHaveValue('');
+  await page.locator('.share-composer .share-composer__submit').click();
+  await expect.poll(async () => (await calls(page, '/comment')).length).toBe(1);
+  const [{ body }] = await calls(page, '/comment');
+  expect(body.suggestion_delete).toBe(true);
+  expect('suggestion' in body).toBe(false);
+});
+
+test('Drossel: die Meldung nennt die Wartezeit', async ({ page }) => {
+  await page.addInitScript(() => { window.__postResponse = { status: 429, body: { error_code: 'RATE_LIMITED', retry_after: 200 } }; });
+  await gotoReview(page, ME_ANNA);
+  await selectInB1(page);
+  await page.locator('.share-sel-btn').click();
+  await page.locator('.share-composer__body').last().fill('Hm');
+  await page.locator('.share-composer .share-composer__submit').click();
+  await expect(page.locator('.share-composer .share-comments__status')).toHaveText('comment_rate_limited_min');
+});
+
+test('Streifen am Kopf: führt zur Namenswahl, verschwindet nach der Wahl', async ({ page }) => {
+  await gotoReview(page);
+  const bar = page.locator('#share-review-bar');
+  await expect(bar).toBeVisible();
+  await bar.locator('.share-composer__submit').click();
+  await page.locator('#share-name-modal .share-review__pick', { hasText: 'Anna' }).click();
+  await expect(bar).toHaveCount(0);
+});
+
+test('Streifen am Kopf: weggeklickt bleibt er auch nach dem Neuladen weg', async ({ page }) => {
+  await gotoReview(page);
+  await page.locator('.share-review-bar__close').click();
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(page.locator('#share-feedback .share-review__picker')).toBeVisible();
+  await expect(page.locator('#share-review-bar')).toHaveCount(0);
 });

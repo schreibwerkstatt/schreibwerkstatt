@@ -11,7 +11,10 @@ import { EVT } from '../../events.js';
 import { settleUnsaved, unsavedBlocks } from '../../unsaved.js';
 import { settleShowLoads } from '../../cards/card-lifecycle.js';
 import { startViewSwitch, endViewSwitch, isViewSwitchVisible } from '../view-switch.js';
+import { claimNav } from '../nav-intent.js';
 import { KONTINUITAET_FILTER_DEFAULTS, KONTINUITAET_VIEW_DEFAULTS } from '../../book/kontinuitaet-view.js';
+import { SZENEN_VIEW_DEFAULTS } from '../../book/szenen-stats.js';
+import { CHAPTER_VIEW_DEFAULTS } from '../../cards/chapter-group-view.js';
 
 // Filterleisten der Katalog-Karten. Sie leben in `Alpine.store('catalogUi')` und
 // werden pro Buch im localStorage gehalten — Mechanik, Spec-Form und die drei
@@ -26,12 +29,17 @@ import { KONTINUITAET_FILTER_DEFAULTS, KONTINUITAET_VIEW_DEFAULTS } from '../../
 export const FILTER_SCOPES = [
   { scope: 'figurenFilters',      key: 'figurenFilters',      flag: 'showFiguresCard',      defaults: { kapitelId: '', seiteId: '', suche: '', typ: '', sort: '', vorschlaege: '', ohneRand: '' } },
   { scope: 'ereignisseFilters',   key: 'ereignisseFilters',   flag: 'showEreignisseCard',   defaults: { figurId: '', kapitelId: '', seiteId: '', typ: '', subtyp: '', suche: '', jahrVon: '', jahrBis: '' } },
-  { scope: 'szenenFilters',       key: 'szenenFilters',       flag: 'showSzenenCard',       defaults: { wertung: '', figurId: '', kapitelId: '', seiteId: '', ortId: '', suche: '' } },
+  { scope: 'szenenFilters',       key: 'szenenFilters',       flag: 'showSzenenCard',       defaults: { wertung: '', figurId: '', kapitelId: '', seiteId: '', ortId: '', suche: '', sort: '' } },
   { scope: 'orteFilters',         key: 'orteFilters',         flag: 'showOrteCard',         defaults: { figurId: '', kapitelId: '', szeneId: '', suche: '', ohneSzene: '', ohneEltern: '', vonMir: '' } },
   { scope: 'songsFilters',        key: 'songsFilters',        flag: 'showSongsCard',        defaults: { figurId: '', kapitelId: '', genre: '', kontextTyp: '', art: '', suche: '' } },
   { scope: 'kontinuitaetFilters', key: 'kontinuitaetFilters', defaults: KONTINUITAET_FILTER_DEFAULTS },
-  // Ansicht-Menü der Kontinuität (welche Triage-Stände die Liste führt) — eigener
-  // Scope, damit «Filter zurücksetzen» die Ansicht nicht anfasst.
+  // Ansicht-Menüs (Gruppierung nach Kapitel; Kontinuität auch: welche Triage-Stände
+  // die Liste führt) — eigene Scopes, damit «Filter zurücksetzen» und Sprünge die
+  // Ansicht nicht anfassen.
+  { scope: 'szenenView',          key: 'szenenView',          defaults: SZENEN_VIEW_DEFAULTS },
+  { scope: 'figurenView',         key: 'figurenView',         defaults: CHAPTER_VIEW_DEFAULTS },
+  { scope: 'orteView',            key: 'orteView',            defaults: CHAPTER_VIEW_DEFAULTS },
+  { scope: 'songsView',           key: 'songsView',           defaults: CHAPTER_VIEW_DEFAULTS },
   { scope: 'kontinuitaetView',    key: 'kontinuitaetView',    defaults: KONTINUITAET_VIEW_DEFAULTS },
 ];
 
@@ -95,11 +103,13 @@ export async function _withCardTransition(ctx, apply, { switchToken = null } = {
 // konkurrierende Smooth-Animationen, und landen sie im selben Frame, schluckt
 // der Browser den zweiten — das Ziel bliebe ausserhalb des Bildes. Wer keine
 // Zeile im Sinn hat, bekommt den Karten-Scroll unverändert.
+// Rückgabe `false`: die Karte ging nicht auf (card-request.js#openCardWith).
 export async function _toggleCardGeneric(entry, opts = {}) {
   if (this[entry.flag]) {
     if (entry.onReclick === 'refresh') {
       // Erneuter Klick heisst «zeig mir die Karte»: ein Sprung-Filter fällt
       // vor dem Neuladen zurück auf den Stand der Filterleiste (filter-persist.js).
+      claimNav(this);
       dropJumpFiltersOf(entry.flag);
       window.dispatchEvent(new CustomEvent(EVT.CARD_REFRESH, { detail: { name: entry.refreshName || entry.key } }));
       if (!opts.skipCardScroll) this._scrollToCardByKey(entry.key);
@@ -109,39 +119,46 @@ export async function _toggleCardGeneric(entry, opts = {}) {
     }
     return;
   }
-  if (entry.requiresBook && !this.$store.nav.selectedBookId) return;
+  if (entry.requiresBook && !this.$store.nav.selectedBookId) return false;
   // Admin-Karten (`admin`-Feld der Registry) nur für globale Admins — deckt
   // Deep-Links (#admin/…) und Palette; der Server prüft ohnehin (requireAdmin).
-  if (entry.admin && !this.$store.session.currentUser?.isAdmin) return;
+  if (entry.admin && !this.$store.session.currentUser?.isAdmin) return false;
   // Claude-only-Karten (Kontinuität/Erzählprofil) für Nicht-Claude gar nicht öffnen —
   // deckt Deep-Links (#kontinuitaet) + Palette-Klicks ab, falls sie durchrutschen.
-  if (entry.requiresCloudModel && (this.$store.config?.effectiveProviderClass || 'cloud') !== 'cloud') return;
+  if (entry.requiresCloudModel && (this.$store.config?.effectiveProviderClass || 'cloud') !== 'cloud') return false;
   // Buchtyp-Ausschluss (z.B. Figuren/Plot/Buchsatz in einem journalistischen
   // Ressort) auch hier pruefen, nicht nur in der Palette — sonst oeffnet ein
   // Deep-Link (#plot) eine Karte, die es fuer dieses Buch nicht geben soll.
-  if (hiddenForBuchtyp(entry, this.currentBuchtyp?.())) return;
+  if (hiddenForBuchtyp(entry, this.currentBuchtyp?.())) return false;
   // Und der positive Fall: eine Karte mit `requiresBuchtyp` (Titel-Werkstatt,
   // Struktur, Tagebuch-Rueckschau) darf ein Deep-Link nicht in einem Buch
   // oeffnen, fuer dessen Typ es sie nicht gibt — die Palette blendet sie dort
   // aus, `#titel` im Roman kam bisher trotzdem durch.
-  if (!matchesRequiredBuchtyp(entry, this.currentBuchtyp?.())) return;
+  if (!matchesRequiredBuchtyp(entry, this.currentBuchtyp?.())) return false;
+  // Erst hier ein Wechsel: ein Klick, der nichts öffnen darf, überholt niemanden.
+  const current = claimNav(this);
   // Offene Eingaben der Karte, die jetzt zuginge, zuerst klären (unsaved.js).
-  if (unsavedBlocks() && !(await settleUnsaved())) return;
+  if (unsavedBlocks() && !(await settleUnsaved())) return false;
   // Partial VOR der Transition laden — Netzwerk gehört nicht in den
   // View-Transition-Callback (der friert das Rendering ein). Der Indikator
   // (app/view-switch.js) läuft ab hier, bis der Cross-Fade die neue Karte hat.
+  if (!current()) return false;
   const sw = await startViewSwitch([entry.partial]);
+  let shown = false;
   try {
     // Partial nicht ladbar (Netz weg): nicht umschalten — sonst schlösse der
     // Wechsel die alte Ansicht und zeigte eine leere Karten-Hülle.
-    if (entry.partial && !(await this._ensurePartial(entry.partial))) return;
+    if (entry.partial && !(await this._ensurePartial(entry.partial))) return false;
     await _withCardTransition(this, () => {
+      if (!current()) return;
       this._closeOtherMainCards(entry.key);
       this[entry.flag] = true;
+      shown = true;
     }, { switchToken: sw });
   } finally {
     endViewSwitch(sw);
   }
+  if (!shown) return false;
   if (!opts.skipCardScroll) this._scrollToCardByKey(entry.key);
   if (entry.auditEvent) this.logAuditEvent?.(entry.auditEvent, { book: this.$store.nav.selectedBookId });
   if (entry.loadDeps?.length) {

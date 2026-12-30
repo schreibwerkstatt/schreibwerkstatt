@@ -158,6 +158,8 @@ export const bookEditorConflictMethods = {
     const write = () => {
       block.html = html;
       const el = this.activePageId === block.pageId ? this._blockEl(block.pageId) : null;
+      // Die Kommentar-Markierungen zeigen sonst auf die ersetzten Knoten.
+      this._scheduleCommentRecompute?.();
       if (!el) { block._rev++; return null; }
       if (el.innerHTML !== html) {
         const caret = captureBlockCaret(el);

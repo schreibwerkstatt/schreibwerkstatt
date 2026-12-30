@@ -522,7 +522,10 @@ test('_applyHash: Abschnittsliste leer (nicht geladen) → keine Falschmeldung, 
   c._initialApplyDone = true;
   c.t = (k) => k;
   c.setStatus = () => assert.fail('darf nicht melden');
+  let landed = 0;
+  c._maybeOpenBookOverview = async () => { landed++; };
   await c._applyHash();
+  assert.equal(landed, 1);
   assert.equal(globalThis.history.calls.length, 0);
 });
 
@@ -547,11 +550,11 @@ test('_applyHash: Buchwechsel per Hash (Zurück) läuft über _enterSelectedBook
   c._resetBookScopedState = () => calls.push('reset');
   c.loadPages = async () => { calls.push('loadPages'); };
   c._enterSelectedBook = async function (id, opts) {
-    calls.push(['enter', String(id), !!opts?.awaitRole, this._applyingHash, String(this.selectedBookId)]);
+    calls.push(['enter', String(id), !!opts?.awaitRole, !!this._applyingHash, String(this.selectedBookId)]);
   };
   await c._applyHash();
   assert.deepEqual(calls, [['enter', '99', true, true, '99']]);
-  assert.equal(c._applyingHash, false);
+  assert.equal(c._applyingHash, 0);
   assert.equal(c.showFiguresCard, true);
 });
 
@@ -703,7 +706,7 @@ test('Motiv-Adresse: Auswahl während des Öffnens bleibt, sonst wird die Adress
 test('Sprung zu einem Motiv: ein einziger Verlaufsschritt, direkt auf das Ziel', async () => {
   const { appNavigationMethods } = await import('../../public/js/app/app-navigation.js');
   const c = makeCtx();
-  Object.assign(c, { _navDepth: 0, _beginNavigation: appNavigationMethods._beginNavigation, _endNavigation: appNavigationMethods._endNavigation });
+  Object.assign(c, { _beginNavigation: appNavigationMethods._beginNavigation, _endNavigation: appNavigationMethods._endNavigation });
   c.selectedBookId = '42';
   c.$store.nav.motivId = 5; // zuletzt in der Motiv-Werkstatt gewählt
   c.toggleMotivCard = async () => { c.showMotivCard = true; };

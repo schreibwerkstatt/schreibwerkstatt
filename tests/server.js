@@ -474,3 +474,6 @@ const server = http.createServer(async (req, res) => {
 server.keepAliveTimeout = 70_000;
 server.headersTimeout = 75_000;
 server.listen(PORT, () => console.log(`test server on :${PORT}`));
+
+// Beendet den Server selbst, wenn der Playwright-Läufer ohne Cleanup stirbt.
+require('../lib/parent-watchdog').startParentWatchdog({ server });

@@ -2,7 +2,8 @@
 // Intensität/Figuren-Draft und Drag-&-Drop-Reordering über beide Pfade.
 
 import { fetchJson } from '../../utils.js';
-import { mergeBeatRow, beatFieldsEqual } from './constants.js';
+import { mergeBeatRow } from './constants.js';
+import { rebaseDraft, changedFields, pickFields } from '../../utils/draft-base.js';
 
 export const beatsMethods = {
   // ── Beat anlegen (flach + Grid-Zelle teilen den Kern) ───────────────────────
@@ -149,19 +150,26 @@ export const beatsMethods = {
     // Permalink-Spiegel für den Beat (#book/X/plot/<beatId>): Hash-Router liest
     // Alpine.store('nav').plotBeatId. editingBeatId bleibt SSoT in der Karte.
     if (window.Alpine) window.Alpine.store('nav').plotBeatId = beat.id;
-    this.beatDraft = {
-      titel: beat.titel || '',
-      beschreibung: beat.beschreibung || '',
-      status: beat.status || 'geplant',
-      chapter_id: beat.chapter_id || '',
-      intensitaet: beat.intensitaet || null,
-      zeit: beat.zeit || '',
-      figure_ids: [...(beat.fig_ids || [])],
-      draft_figure_ids: [...(beat.draft_fig_ids || [])],
-      motif_ids: (beat.motifs || []).map(m => m.id),
-      location_ids: (beat.locations || []).map(l => l.id),
-    };
+    this.beatDraft = this._beatForm(beat);
+    this._beatDraftBase = this._beatForm(beat);
     return true;
+  },
+  _beatForm(beat) {
+    const s = this._beatFieldSnapshot(beat);
+    return { ...s, chapter_id: s.chapter_id || '', zeit: s.zeit || '' };
+  },
+  beatDirty() {
+    return this.editingBeatId != null && !!this._beatDraftBase
+      && Object.keys(changedFields(this.beatDraft, this._beatDraftBase)).length > 0;
+  },
+  // Board neu geladen, während ein Beat offen ist: Unberührtes zieht nach
+  // (utils/draft-base.js), eigene Eingaben bleiben.
+  _rebaseBeatDraft() {
+    const beat = this.editingBeatId != null && this.beats.find(b => b.id === this.editingBeatId);
+    if (!beat || !this._beatDraftBase) return;
+    const fresh = this._beatForm(beat);
+    this.beatDraft = rebaseDraft(this.beatDraft, this._beatDraftBase, fresh);
+    this._beatDraftBase = this._beatForm(beat);
   },
   cancelEditBeat() {
     this.editingBeatId = null;
@@ -294,11 +302,10 @@ export const beatsMethods = {
   async _saveEditBeatCore(beat) {
     const titel = (this.beatDraft.titel || '').trim();
     if (!titel) { this.errorMessage = window.__app.t('plot.error.titelRequired'); return false; }
-    // Ausgangsstand VOR dem PATCH festhalten (Undo-Ziel) — der Draft ist das
-    // After, der aktuelle Beat-Row-Snapshot das Before.
-    const cur = (this.beats || []).find(b => b.id === beat.id) || beat;
-    const before = this._beatFieldSnapshot(cur);
-    const after = {
+    // Gesendet werden nur Felder, die gegen den Stand beim Öffnen geändert sind:
+    // die Zeile kann seither von anderswo neuer sein.
+    const base = this._beatDraftBase || this._beatForm(beat);
+    const after = changedFields({
       titel,
       beschreibung: this.beatDraft.beschreibung || '',
       status: this.beatDraft.status,
@@ -312,14 +319,17 @@ export const beatsMethods = {
       draft_figure_ids: [...this.beatDraft.draft_figure_ids],
       motif_ids: [...this.beatDraft.motif_ids],
       location_ids: [...this.beatDraft.location_ids],
-    };
+    }, base);
+    // Ausgangsstand VOR dem PATCH festhalten (Undo-Ziel).
+    const cur = (this.beats || []).find(b => b.id === beat.id) || beat;
+    const before = pickFields(this._beatFieldSnapshot(cur), Object.keys(after));
     const close = () => {
       if (this.editingBeatId !== beat.id) return;
       this.editingBeatId = null;
       if (window.Alpine && !this._beatSwitching) window.Alpine.store('nav').plotBeatId = null;
     };
     // Dirty-Check: nichts geändert → kein PATCH, kein Undo-Record, nur schliessen.
-    if (beatFieldsEqual(before, after)) { close(); this.errorMessage = ''; return true; }
+    if (!Object.keys(after).length) { close(); this.errorMessage = ''; return true; }
     // Undo/Redo oder eine andere Mutation im Flug: Panel offen lassen (false),
     // der Entwurf geht nicht verloren.
     const m = this._beginMutation();

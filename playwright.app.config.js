@@ -53,8 +53,12 @@ if (process.env.DB_PATH !== TEST_DB) {
 }
 
 // `mkdir -p`: tests/.tmp/ ist gitignored und fehlt in jedem frischen Checkout (CI).
+// `exec`: ersetzt die /bin/sh-Hülle durch node — kein Shell-Prozess zwischen
+// Playwright und Server, der einen SIGKILL an Playwright überlebt. Zusammen mit
+// SW_PARENT_WATCHDOG / SW_PARENT_PID (lib/parent-watchdog.js) beendet sich ein
+// verwaister Server binnen Sekunden, statt Port und Wegwerf-DB offen zu halten.
 const serve = (db, port) =>
-  `mkdir -p ./tests/.tmp && rm -f ${db} ${db}-wal ${db}-shm && DB_PATH=${db} LOCAL_DEV_MODE=true LOCAL_DEV_SEED=true LOCAL_DEV_SEED_SHOWCASE=false PORT=${port} SESSION_SECRET=smoke-secret-do-not-use-in-prod node server.js`;
+  `mkdir -p ./tests/.tmp && rm -f ${db} ${db}-wal ${db}-shm && exec env SW_PARENT_WATCHDOG=1 SW_PARENT_PID=${process.pid} DB_PATH=${db} LOCAL_DEV_MODE=true LOCAL_DEV_SEED=true LOCAL_DEV_SEED_SHOWCASE=false PORT=${port} SESSION_SECRET=smoke-secret-do-not-use-in-prod node server.js`;
 
 module.exports = {
   testDir: './tests/e2e-app',

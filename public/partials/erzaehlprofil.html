@@ -2,16 +2,15 @@
 <!--
   Alpine.data-Sub-Komponente — siehe public/js/cards/erzaehlprofil-card.js.
   `showErzaehlprofilCard` + `toggleErzaehlprofilCard` bleiben im Root.
-  Inhalt stammt aus der Komplettanalyse-Phase «Erzählprofil» (rein lesend).
+  Erzählform je Kapitel aus dem Prüf-Job «Erzählprofil», Raster je Abschnitt aus
+  lib/narrative-grid.js (zur Lesezeit gerechnet, braucht keinen Lauf). Rein lesend.
 -->
 <div class="card card--erzaehlprofil" x-data="erzaehlprofilCard" x-show="$app.showErzaehlprofilCard" x-cloak>
   <div class="card-header card-header--subline">
     <div class="card-header-titlebar">
       <span class="card-eyebrow" x-text="$app.selectedBookName"></span>
       <span class="card-title" x-text="$app.t('erzaehlprofil.title')"></span>
-      <div class="card-subline" x-show="erzaehlprofilResult?.updated_at && !erzaehlprofilLoading">
-        <span class="card-timestamp" x-text="$app.t('common.asOf', { date: erzaehlprofilUpdatedLabel() })"></span>
-      </div>
+      <div x-analysis-stand="!erzaehlprofilLoading && erzaehlprofilResult?.stand"></div>
     </div>
     <div class="card-actions">
       <button type="button" class="icon-btn icon-btn--ghost" @click="runErzaehlprofil()"
@@ -26,119 +25,120 @@
 
   <div x-job-progress="{ active: erzaehlprofilLoading, progress: erzaehlprofilProgress, status: erzaehlprofilStatus, timer: '_erzaehlprofilPollTimer' }"></div>
 
-  <!-- Leerzustand: Profil wird von der Komplettanalyse befüllt -->
-  <div x-show="!erzaehlprofilHasData() && !erzaehlprofilLoading" class="card-empty">
+  <div x-show="erzaehlprofilResult && !erzaehlprofilHasGrid() && !erzaehlprofilLoading" class="card-empty">
     <p class="card-empty-text" x-text="$app.t('erzaehlprofil.empty')"></p>
-    <!-- @include update-all-cta -->
   </div>
 
-  <template x-if="erzaehlprofilHasData()">
+  <template x-if="erzaehlprofilHasGrid()">
     <div class="erzaehlprofil-body">
 
-      <!-- Kapitel mit Text, aber ohne Profil (nach dem letzten Lauf geschrieben) -->
-      <p class="card-hint" x-show="erzaehlprofilMissingChapters().length > 0"
-         :data-tip="erzaehlprofilMissingChapters().map(c => c.kapitel).join(', ')"
-         x-text="$app.tn('erzaehlprofil.missingChapters', erzaehlprofilMissingChapters().length)"></p>
-
-      <!-- Deklarierte Soll-Perspektive + Abweichungs-Hinweis -->
-      <div class="erzaehlprofil-baseline" x-show="erzaehlprofilDeclaredLabel()">
-        <span class="entity-meta-label" x-text="$app.t('erzaehlprofil.declared')"></span>
-        <span class="tag" x-text="erzaehlprofilDeclaredLabel()"></span>
+      <!-- Erzählform des Buchs in einer Zeile, darunter nur die Ausnahmen -->
+      <div class="erzaehlprofil-section">
+        <div class="erzaehlprofil-line">
+          <span class="entity-meta-label" x-text="$app.t('erzaehlprofil.form')"></span>
+          <span class="tag" x-show="erzaehlprofilFormLabel()" x-text="erzaehlprofilFormLabel()"></span>
+          <span class="erzaehlprofil-note" x-text="erzaehlprofilFormNote()"></span>
+        </div>
+        <template x-for="g in erzaehlprofilDeviationGroups()" :key="g.key">
+          <div class="erzaehlprofil-line entity-refs">
+            <span :class="g.hinweis ? 'erzaehlprofil-note' : 'erzaehlprofil-deviation-note'" x-text="$app.tn(g.key, g.chapters.length)"></span>
+            <template x-for="ch in g.chapters" :key="g.key + ch.chapter_id">
+              <button type="button" class="entity-ref" x-entity-ref="{ type: 'kapitel', id: ch.chapter_id, name: ch.kapitel || '—' }"></button>
+            </template>
+          </div>
+        </template>
+        <!-- Kapitel mit Text, aber ohne Profil (nach dem letzten Lauf geschrieben) -->
+        <p class="card-hint" x-show="erzaehlprofilHasData() && erzaehlprofilMissingChapters().length > 0"
+           :data-tip="erzaehlprofilMissingChapters().map(c => c.kapitel).join(', ')"
+           x-text="$app.tn('erzaehlprofil.missingChapters', erzaehlprofilMissingChapters().length)"></p>
+        <!-- Aus wessen Sicht wie oft erzählt wird: erst ab zwei Figuren eine Aussage -->
+        <template x-if="erzaehlprofilFigurenVerteilung().length > 1">
+          <div class="erzaehlprofil-line entity-refs">
+            <span class="entity-meta-label" x-text="$app.t('erzaehlprofil.narratorsTitle')"></span>
+            <template x-for="(f, i) in erzaehlprofilFigurenVerteilung()" :key="'f:' + i">
+              <button type="button" class="entity-ref" x-entity-ref="{ type: 'figur', id: f.fig_id, name: f.name, count: f.count }"></button>
+            </template>
+          </div>
+        </template>
       </div>
-      <template x-for="g in erzaehlprofilDeviationGroups()" :key="g.key">
-        <div class="erzaehlprofil-baseline entity-refs">
-          <span :class="g.hinweis ? 'erzaehlprofil-mixed-note' : 'erzaehlprofil-deviation-note'" x-text="$app.tn(g.key, g.chapters.length)"></span>
-          <template x-for="ch in g.chapters" :key="g.key + ch.chapter_id">
-            <button type="button" class="entity-ref" x-entity-ref="{ type: 'kapitel', id: ch.chapter_id, name: ch.kapitel || '—' }"></button>
-          </template>
+
+      <!-- Strecken ohne die Stimme des Erzählers (nur bei auktorialer Perspektive) -->
+      <template x-if="erzaehlprofilLuecken().length">
+        <div class="erzaehlprofil-section">
+          <div class="card-section-title" x-text="$app.t('erzaehlprofil.gapsTitle')"></div>
+          <ul class="bullet-list">
+            <template x-for="l in erzaehlprofilLuecken()" :key="l.vonPageId">
+              <li>
+                <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: l.vonPageId, name: l.von }"></button>
+                <span x-text="erzaehlprofilLueckeText(l)"></span>
+                <button x-idee-capture="erzaehlprofilIdeeSpec(l)"></button>
+              </li>
+            </template>
+          </ul>
         </div>
       </template>
 
-      <!-- Buch-Befund: KI-Dach-Befund + deterministische Struktur-Befunde.
-           String-seitiger Fragment-Include (nicht DOM-Placeholder): dieser Block liegt
-           in einem <template x-if>, in das der DOM-Cascade nicht absteigt. -->
-      <!-- @include erzaehlprofil-befund -->
-
-      <!-- Spannungskurve (Intensität 1–5 pro Kapitel) -->
+      <!-- Raster: eine Zeile je Abschnitt, Kapitel als Summe -->
       <div class="erzaehlprofil-section">
-        <div class="card-section-title" x-text="$app.t('erzaehlprofil.curveTitle')"></div>
-        <div class="erzaehlprofil-curve" role="list">
-          <template x-for="(pt, i) in erzaehlprofilCurve()" :key="'c:' + (pt.chapter_id ?? i)">
-            <div class="erzaehlprofil-curve-item" role="listitem">
-              <button type="button" class="erzaehlprofil-curve-col"
-                      :class="{ 'erzaehlprofil-curve-col--empty': !pt.intensitaet, 'erzaehlprofil-curve-col--planned': pt.geplant }"
-                      :data-tip="pt.geplant ? erzaehlprofilCurveLabel(pt) : pt.kapitel + (pt.begruendung ? ' — ' + pt.begruendung : '')"
-                      :aria-label="erzaehlprofilCurveLabel(pt)"
-                      @click="pt.chapter_id != null && $app.openChapterById(pt.chapter_id)">
-                <span class="erzaehlprofil-curve-bar" :style="{ '--bar-h': (pt.intensitaet / 5 * 100) + '%' }"
-                      :data-level="pt.intensitaet"></span>
-              </button>
-            </div>
-          </template>
-        </div>
-        <div class="erzaehlprofil-curve-legend">
-          <span x-text="$app.t('erzaehlprofil.curveLow')"></span>
-          <span x-text="$app.t('erzaehlprofil.curveHigh')"></span>
-        </div>
-      </div>
-
-      <!-- Kapitel-Profil-Liste; jedes Beleg-Zitat verweist auf seinen Abschnitt -->
-      <div class="erzaehlprofil-section" x-data="quotePages()" x-effect="quoteLoad(erzaehlprofilQuotes())">
-        <div class="card-section-title" x-text="$app.t('erzaehlprofil.chaptersTitle')"></div>
-        <div class="entity-list entity-list--accented">
-          <template x-for="(ch, i) in erzaehlprofilChapters()" :key="erzaehlprofilChapterKey(ch, i)">
-            <div class="erzaehlprofil-chapter"
-                 :class="{ 'erzaehlprofil-chapter--deviation': ch.pov_abweichung || ch.tempus_abweichung }">
-              <div class="erzaehlprofil-chapter-head">
-                <button type="button" class="entity-ref"
-                        x-entity-ref="{ type: 'kapitel', id: ch.chapter_id, name: ch.kapitel || '—' }"></button>
-                <span class="tag erzaehlprofil-pov-tag"
-                      :class="{ 'erzaehlprofil-pov-tag--deviation': ch.pov_abweichung }"
-                      x-text="erzaehlprofilPovLabel(ch.perspektive)"></span>
-                <span class="tag" x-show="ch.erzaehlzeit"
-                      :class="{ 'erzaehlprofil-pov-tag--deviation': ch.tempus_abweichung }"
-                      x-text="erzaehlprofilTempusLabel(ch.erzaehlzeit)"></span>
-                <template x-if="ch.erzaehler_figur">
-                  <button type="button" class="entity-ref"
-                          x-entity-ref="{ type: 'figur', id: ch.erzaehler_fig_id, name: ch.erzaehler_figur }"></button>
+        <div class="card-section-title" x-text="$app.t('erzaehlprofil.gridTitle')"></div>
+        <p class="card-hint">
+          <span x-text="$app.t(erzaehlprofilHasCatalog() ? 'erzaehlprofil.gridHint' : 'erzaehlprofil.gridHintNoCatalog')"></span>
+          <button type="button" class="erzaehlprofil-figuren-link text-link" x-show="erzaehlprofilHasCatalog()"
+                  @click="$app.openFigurenPraesenz()" x-text="$app.t('erzaehlprofil.figurenPraesenzLink')"></button>
+        </p>
+        <div class="heatmap-scroll">
+          <table class="heatmap-table erzaehlprofil-grid">
+            <thead>
+              <tr>
+                <th class="heatmap-rowhead" x-text="$app.t('erzaehlprofil.colSection')"></th>
+                <th x-text="$app.t('erzaehlprofil.colWords')"></th>
+                <template x-if="erzaehlprofilHasColumn('zeit')">
+                  <th class="erzaehlprofil-grid-text" :data-tip="$app.t('erzaehlprofil.colTimeTip')" x-text="$app.t('erzaehlprofil.colTime')"></th>
                 </template>
-                <span class="erzaehlprofil-konfidenz" x-show="erzaehlprofilKonfidenzPct(ch) !== null"
-                      :class="{ 'erzaehlprofil-konfidenz--low': erzaehlprofilKonfidenzLow(ch) }"
-                      :data-tip="erzaehlprofilKonfidenzLow(ch) ? $app.t('erzaehlprofil.confidenceLow') : $app.t('erzaehlprofil.confidence')"
-                      x-text="$app.t('erzaehlprofil.confidenceValue', { pct: erzaehlprofilKonfidenzPct(ch) })"></span>
-                <span class="erzaehlprofil-deviation-badge" x-show="ch.pov_abweichung || ch.tempus_abweichung"
-                      x-text="$app.t('erzaehlprofil.deviationBadge')"></span>
-              </div>
-              <p class="erzaehlprofil-beleg" x-show="ch.pov_beleg && !quoteMissing(ch.pov_beleg, ch.chapter_id)">
-                <span x-text="'«' + (ch.pov_beleg || '') + '»'"></span>
-                <template x-if="quotePage(ch.pov_beleg, ch.chapter_id)">
-                  <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: quotePage(ch.pov_beleg, ch.chapter_id), snippet: ch.pov_beleg }"></button>
+                <template x-if="erzaehlprofilHasColumn('figur')">
+                  <th class="erzaehlprofil-grid-text" :data-tip="$app.t('erzaehlprofil.colFigureTip')" x-text="$app.t('erzaehlprofil.colFigure')"></th>
                 </template>
-              </p>
-              <p class="erzaehlprofil-chapter-summary" x-show="ch.zusammenfassung" x-text="ch.zusammenfassung"></p>
-            </div>
-          </template>
-        </div>
-      </div>
-
-      <!-- Erzähler-/Fokusfiguren übers Buch (klappbar) -->
-      <div class="erzaehlprofil-section" x-show="erzaehlprofilFigurenVerteilung().length"
-           x-data="collapsible()">
-        <button type="button" class="collapsible-toggle" x-bind="trigger">
-          <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
-          <span x-text="$app.t('erzaehlprofil.narratorsTitle')"></span>
-        </button>
-        <div x-bind="panel" class="collapsible-section" x-cloak>
-          <div class="erzaehlprofil-dist">
-            <template x-for="(f, i) in erzaehlprofilFigurenVerteilung()" :key="'f:' + i">
-              <div class="erzaehlprofil-dist-row">
-                <button type="button" class="entity-ref"
-                        x-entity-ref="{ type: 'figur', id: f.fig_id, name: f.name }"></button>
-                <span class="erzaehlprofil-dist-count"
-                      x-text="$app.t('erzaehlprofil.narratorChapters', { n: f.count })"></span>
-              </div>
-            </template>
-          </div>
+                <th :data-tip="$app.t('erzaehlprofil.colDialogTip')" x-text="$app.t('erzaehlprofil.colDialog')"></th>
+                <template x-if="erzaehlprofilResult.raster.showIch">
+                  <th :data-tip="$app.t('erzaehlprofil.colNarratorTip')" x-text="$app.t('erzaehlprofil.colNarrator')"></th>
+                </template>
+              </tr>
+            </thead>
+            <tbody>
+              <template x-for="row in erzaehlprofilRows()" :key="row.key">
+                <tr :class="{ 'erzaehlprofil-grid-row--sum': row.hasChildren, 'erzaehlprofil-grid-row--child': row.imKapitel }">
+                  <th class="heatmap-rowhead heatmap-tree-rowhead" scope="row" :style="row.indentVars">
+                    <div class="heatmap-tree-head">
+                      <!-- @include heatmap-tree-toggle -->
+                      <div class="heatmap-tree-label entity-refs--labeled entity-refs--wrap">
+                        <template x-if="row.ref">
+                          <button type="button" class="entity-ref" x-entity-ref="row.ref"></button>
+                        </template>
+                        <template x-if="!row.ref"><span class="heatmap-rowhead-main" x-text="row.label"></span></template>
+                      </div>
+                    </div>
+                  </th>
+                  <td class="heatmap-numcol" x-text="row.wordsLabel"></td>
+                  <template x-if="erzaehlprofilHasColumn('zeit')">
+                    <td class="erzaehlprofil-grid-text" :data-tip="row.zeitTip" x-text="row.zeitLabel"></td>
+                  </template>
+                  <template x-if="erzaehlprofilHasColumn('figur')">
+                    <td class="erzaehlprofil-grid-text entity-refs--labeled" :class="{ 'erzaehlprofil-grid-figur--anders': row.figurAnders }"
+                        :data-tip="row.figurAnders ? $app.t('erzaehlprofil.figureDiffers') : null">
+                      <template x-if="row.figur">
+                        <button type="button" class="entity-ref" x-entity-ref="{ type: 'figur', id: row.figur.id, name: row.figur.name }"></button>
+                      </template>
+                      <template x-if="!row.figur"><span>–</span></template>
+                    </td>
+                  </template>
+                  <td class="heatmap-cell heatmap-cell--primary" :style="row.dialogVars" x-text="row.dialogLabel"></td>
+                  <template x-if="erzaehlprofilResult.raster.showIch">
+                    <td class="heatmap-numcol" x-text="row.ich || '–'"></td>
+                  </template>
+                </tr>
+              </template>
+            </tbody>
+          </table>
         </div>
       </div>
 

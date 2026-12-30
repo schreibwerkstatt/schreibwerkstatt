@@ -21,6 +21,7 @@
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { attachFullscreenSync, toggleWrapFullscreen } from '../fullscreen.js';
 import { bookEditorCommentsMethods } from '../editor/book-editor-comments.js';
+import { isFindShortcut } from '../utils/keys.js';
 import { bookEditorFindMethods, clearHighlights } from './book-editor/find.js';
 import { bookEditorReplacePreviewMethods, replacePreviewState } from './book-editor/replace-preview.js';
 import { bookEditorOutlineMethods, buildOutlineNodes } from './book-editor/outline.js';
@@ -95,9 +96,10 @@ const sessionState = () => ({
   commentSavingReply: {},
   commentSavingResolve: {},
   commentRailVisible: false,
-  // Triage-Filter: 'all' | 'open' | 'resolved' + Reviewer-Name ('' = alle).
+  // Triage-Filter: 'all' | 'open' | 'suggestions' | 'resolved' + Reviewer-Name ('' = alle).
   commentFilterStatus: 'all',
   commentFilterReviewer: '',
+  commentExpanded: {},   // lange Beiträge aufgeklappt: { [id]: true }
   // Threads des Buchs ohne Filter: alle bzw. nicht erledigte (Knopf + Badge).
   commentTotalCount: 0,
   commentOpenCount: 0,
@@ -149,6 +151,7 @@ export function registerBookEditorCard() {
     _findResume: null,        // Find-Position über ein Neuladen (find.js#_captureFindResume)
     _loadToken: 0,            // Re-Entry-Guard gegen überholende _load-Responses
     _pendingMousedown: null,
+    _headKept: null, _headSavedIds: null, // offene Kopf-Eingaben je Buch · seit Ladebeginn gespeicherte Köpfe (head.js)
     _findRecomputeTimer: null,
     _findRefreshTimer: null,  // Treffer nach Änderungen von aussen nachziehen (find.js#_scheduleFindRefresh)
     _findAnchor: null,       // Caret beim Öffnen der Suche (book-editor/find.js)
@@ -218,10 +221,12 @@ export function registerBookEditorCard() {
         if (window.__app) window.__app.bookEditorWriting = writing;
       });
 
-      // Cmd/Ctrl+F-Routing via editor-find-card: dispatcht hierher, wenn die
-      // Karte sichtbar ist.
-      window.addEventListener(EVT.BOOK_EDITOR_OPEN_FIND, () => {
-        if (window.__app?.showBookEditorCard) this.openFind();
+      // Cmd/Ctrl+F: eigener Griff statt über den Notebook-Finder — dessen
+      // Partial lädt erst mit dem ersten offenen Abschnitt.
+      window.addEventListener('keydown', (e) => {
+        if (!isFindShortcut(e) || !window.__app?.showBookEditorCard) return;
+        e.preventDefault();
+        this.openFind();
       }, { signal: this._lifecycle.signal });
 
       // Vorbelegtes Suchen/Ersetzen von aussen (Figurenkarte nach dem
@@ -358,6 +363,7 @@ export function registerBookEditorCard() {
     // Verläufe und alle Felder aus `sessionState()`. Für Buch-/Ansichtswechsel
     // und für ein `_load`, das ein anderes Buch lädt als das geladene.
     _wipeSession() {
+      this._headKeep();
       this._autosave.clearAll();
       this._savedFlash.clearAll();
       this._clearFindTimers();
@@ -372,37 +378,7 @@ export function registerBookEditorCard() {
       Object.assign(this, sessionState());
     },
 
-    // Bilanz nach `_settleBlocks`: ungespeichert, aber als Entwurf gesichert →
-    // Hinweis (die Outbox sendet nach); nicht einmal lokal gesichert → Warnung.
-    _reportLost(lost) {
-      if (!lost.length) return;
-      const unsafe = lost.filter(b => b.draftFailed).length;
-      const app = window.__app;
-      app?.setStatus?.(unsafe ? app.t('bookEditor.unsavedOnSwitch', { n: unsafe }) : app.t('bookEditor.keptAsDraft', { n: lost.length }), !!unsafe, 8000);
-    },
-
-    // Ungespeicherte/laufende Blöcke zu Ende bringen, bevor `blocks` ersetzt
-    // wird: ausstehende Entwürfe schreiben, laufenden Save abwarten, Dirty
-    // speichern. Liefert die Blöcke, die dirty geblieben sind (als Entwurf
-    // gesichert, die Outbox sendet nach). Gemeinsam für Buch-/Ansichtswechsel
-    // und Neuladen (Re-Klick auf die offene Karte).
-    //
-    // Offline-Blöcke laufen hier NICHT noch einmal: ihr letzter Save scheiterte
-    // am Netz, ihr Stand liegt als Entwurf, und Online-Retry bzw. Outbox senden
-    // nach. Ein erneuter Versuch hielte den Wechsel bei hängendem Server je
-    // Block bis zu den Timeouts von Pre-Check und PUT fest (30 s + 90 s), und
-    // `_switching` sperrte so lange das Bearbeiten.
-    async _settleBlocks() {
-      this._autosave.clearAll();
-      this._flushBlockDrafts();
-      const pending = this.blocks.filter(b => b.kind === 'page' && (b.dirty || b.saving));
-      if (!pending.length) return [];
-      if (this._queueRun) { try { await this._queueRun; } catch { /* Fehler steht am Block */ } }
-      for (const b of pending) {
-        if (b.dirty && !b.saving && !b.conflict && !b.offline && !b.deleted) await this._saveBlock(b);
-      }
-      return pending.filter(b => b.dirty);
-    },
+    // Sichern vor dem Abräumen (_settleBlocks, _reportLost): book-editor/save.js.
 
     // ── Laden ──────────────────────────────────────────────────────────────
     // `data`: schon geholte Antwort (Server-Probe nach einem Offline-Laden,
@@ -417,7 +393,16 @@ export function registerBookEditorCard() {
       // erst sichern. Sonst liefe ein Save auf verwaisten Block-Objekten weiter,
       // und ein ausstehender Entwurf landete nach dem Neuaufbau.
       if (this.blocks.some(b => b.kind === 'page' && (b.dirty || b.saving))) {
-        const lost = await this._settleBlocks();
+        // Gesperrt wie beim Buchwechsel: was währenddessen getippt würde, ginge
+        // mit dem Neuaufbau verloren.
+        const heads = this._headSavePending(); // vor der Sperre, wie _resetSession
+        this._switchRuns++;
+        this._switching = true;
+        this._deactivateBlock();
+        let lost;
+        try { lost = await this._settleBlocks(); await heads; } finally {
+          if (--this._switchRuns === 0) this._switching = false;
+        }
         if (token !== this._loadToken) return;
         // Weder gespeichert noch lokal gesichert: ein Neuaufbau desselben Buchs
         // verwürfe den Text endgültig — dann lieber nicht neu laden.
@@ -569,7 +554,7 @@ export function registerBookEditorCard() {
       return this.dirtyCount > 0 || this.savingCount > 0 || this._headPending();
     },
 
-    // Cmd/Ctrl+F läuft global über editor-find-card → book-editor:open-find.
+    // Cmd/Ctrl+F: Window-Listener in init().
     // Hier nur Cmd/Ctrl+S für Save-All — samt offenem Titel-Kopf-Feld.
     onCardKeydown(event) {
       if (isSaveShortcut(event)) {

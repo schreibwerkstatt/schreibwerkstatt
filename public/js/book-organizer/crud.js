@@ -301,13 +301,9 @@ export const crudMethods = {
     // Der Abschnitt landet im Papierkorb, das Kapitel nicht; darum keine History.
     const single = singleSectionOf(ch);
     if (single) {
-      const ok = await root.appConfirm({
-        message: root.t('pagetreeCtx.confirmDeleteSingleChapter', { name: ch.name }),
-        confirmLabel: root.t('common.delete'),
-        cancelLabel: root.t('common.cancel'),
-        danger: true,
-      });
-      if (!ok) return;
+      if (!await root.confirmDeleteSingleChapter(ch.name, { chapterId: ch.id, pageId: single.id })) return;
+      // Während der Rückfrage kann ein anderer Tab Inhalt ergänzt haben.
+      if (singleSectionOf(this._findChapter(id)?.node)?.id !== single.id) return;
       if (!await this._deletePageRaw(single.id, { name: single.name, confirm: false })) return;
       await this._deleteChapterRaw(id);
       this._clearHistory();
@@ -321,13 +317,9 @@ export const crudMethods = {
       root.setStatus(root.t('bookOrganizer.chapterHasSubchapters', { name: ch.name }));
       return;
     }
-    const ok = await root.appConfirm({
-      message: root.t('bookOrganizer.confirmDeleteChapter', { name: ch.name }),
-      confirmLabel: root.t('common.delete'),
-      cancelLabel: root.t('common.cancel'),
-      danger: true,
-    });
-    if (!ok) return;
+    if (!await root.confirmDeleteChapter(ch.name, ch.id)) return;
+    const now = this._findChapter(id)?.node;
+    if (!now || now.pages.length || now.subchapters?.length) return;
     await this._deleteChapterRaw(id);
     this._clearHistory();
   },
@@ -343,13 +335,12 @@ export const crudMethods = {
   // den `chapter:removed`-Listener nach.
   async _deleteChapterRaw(id) {
     if (!this._findChapter(id)) return false;
-    this.organizerSaving = true;
+    const epoch = this._beginSaving();
     let ok = false;
     try {
       ok = await window.__app.deleteChapterById(id);
     } finally {
-      this.organizerSaving = false;
-      this.organizerStatus = '';
+      this._endSaving(epoch);
       // Der `chapter:removed`-Neuaufbau kam waehrend `organizerSaving` und wurde
       // nur vorgemerkt (persist.js#_requestRerender) — jetzt nachholen.
       await this._flushRerender();
@@ -423,7 +414,7 @@ export const crudMethods = {
     if (!page) return;
     const name = page.name;
     const bookId = Alpine.store('nav').selectedBookId;
-    if (!await root.confirmDeletePage(name)) return;
+    if (!await root.confirmDeletePage(name, id)) return;
     // Waehrend des Dialogs kann die Seite verschwunden oder das Buch gewechselt sein.
     if (!isSelectedBook(bookId) || !this._findPage(id)) return;
     const pos = this._pagePosition(id);
@@ -450,12 +441,11 @@ export const crudMethods = {
   // nur der Saving-Flag der Karte; ihr Workstate zieht ueber den
   // `page:removed`-Listener nach — derselbe Weg wie beim Remote-Delete.
   async _deletePageRaw(id, opts = {}) {
-    this.organizerSaving = true;
+    const epoch = this._beginSaving();
     try {
       return await window.__app.deletePageById(id, { confirm: false, ...opts });
     } finally {
-      this.organizerSaving = false;
-      this.organizerStatus = '';
+      this._endSaving(epoch);
       // Der `page:removed`-Neuaufbau kam waehrend `organizerSaving` und wurde
       // nur vorgemerkt (persist.js#_requestRerender) — jetzt nachholen, bevor
       // Aufrufer (Ein-Abschnitt-Kapitel loeschen, Create-Undo) weiterarbeiten.

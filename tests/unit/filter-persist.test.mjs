@@ -126,6 +126,18 @@ test('Sprung-Filter wird nicht gespeichert und beim Schliessen zurückgenommen',
   assert.deepEqual(readFilterScope(host, JUMP_SPEC), { filterLinked: '', filterTag: 'burg' });
 });
 
+test('Zwei Sprung-Marker mit gleichen Werten gehören trotzdem verschiedenen Sprüngen', async () => {
+  const { dropJumpFilterMark } = await import('../../public/js/filter-persist.js');
+  assert.equal(typeof dropJumpFilterMark, 'function');
+  const host = { filterLinked: '', filterTag: '' };
+  watchFilterScopes(noWatch, host, [JUMP_SPEC], { email: () => EMAIL, bookId: () => 8, flag: 'showJumpCard' });
+  const first = markJumpFilter('jumpTest', host);
+  const second = markJumpFilter('jumpTest', host);
+  assert.notEqual(first, second);
+  assert.equal(dropJumpFilterMark(first), false);
+  assert.equal(dropJumpFilterMark(second), true);
+});
+
 test('Sprung-Filter, danach in der Leiste geändert: wird normal gespeichert', () => {
   const host = { filterLinked: '', filterTag: '' };
   watchFilterScopes(noWatch, host, [JUMP_SPEC], { email: () => EMAIL, bookId: () => 4, flag: 'showJumpCard' });

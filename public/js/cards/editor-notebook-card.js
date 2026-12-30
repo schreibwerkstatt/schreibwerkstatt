@@ -35,6 +35,10 @@ export function registerEditorNotebookCard() {
     // Globale Listener der Karte (DIAGRAMS_REDRAWN, Bild-load): in destroy() abgeräumt.
     _notebookAbort: null,
 
+    _editDragInside: false,
+    _splitBusy: false,
+    _readabilityBlocks: [], _readabilityScrollTop: 0,
+
     init() {
       // Globaler Selbst-Ref für die Root-Trampoline. Pendant zu __focusCard /
       // __app. Alpine bindet `this` automatisch beim Method-Aufruf, das

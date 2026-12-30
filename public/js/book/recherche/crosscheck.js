@@ -6,6 +6,7 @@
 import { fetchJson } from '../../utils.js';
 import { startPoll } from '../../cards/job-helpers.js';
 import { dragIdle } from '../../sortable-dnd.js';
+import { isSelectedBook } from '../../cards/book-guard.js';
 
 export function rechercheCrosscheckState() {
   return {
@@ -22,15 +23,20 @@ export const rechercheCrosscheckMethods = {
     const app = window.__app;
     const bookId = Alpine.store('nav').selectedBookId;
     if (!bookId || this.crosscheckRunning) return;
-    this.crosscheckRunning = true;
-    this.crosscheckItemId = item?.id ?? null;
-    this.crosscheckStatus = app.t('recherche.crosscheck.running');
+    const show = () => {
+      this.crosscheckRunning = true;
+      this.crosscheckItemId = item?.id ?? null;
+      this.crosscheckStatus = app.t('recherche.crosscheck.running');
+    };
+    show();
     const stop = () => { this.crosscheckRunning = false; this.crosscheckItemId = null; };
     try {
       const { jobId } = await fetchJson('/jobs/research-crosscheck', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ book_id: bookId, ...(item ? { item_id: item.id } : {}) }),
       });
+      if (!isSelectedBook(bookId)) return;
+      show(); // Startseite während des Starts räumt die Anzeige
       startPoll(this, {
         timerProp: '_crosscheckTimer',
         jobId,
@@ -56,6 +62,7 @@ export const rechercheCrosscheckMethods = {
         },
       });
     } catch {
+      if (!isSelectedBook(bookId)) return;
       stop();
       this.crosscheckStatus = '';
       this.errorMessage = app.t('recherche.crosscheck.error');

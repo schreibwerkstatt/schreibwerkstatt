@@ -16,8 +16,7 @@ const guard = require('../../lib/share-tts-guard');
 const logger = require('../../logger');
 const tts = require('../../lib/tts-synth');
 const { getBookLocale } = require('../../db/schema');
-const { publicLink } = require('../../lib/share-public');
-const { clientIp } = require('../../lib/client-ip.js');
+const { publicLink, ipHashOf, withinLimit } = require('../../lib/share-public');
 
 function register(router) {
   router.post('/:token/tts', express.json({ limit: tts.TEXT_MAX + 2048 }), async (req, res) => {
@@ -28,13 +27,7 @@ function register(router) {
     // Feature aus -> 404 (Frontend behandelt als „Vorlesen nicht verfuegbar").
     if (!tts.isEnabled()) return res.status(404).json({ error_code: 'TTS_DISABLED', error: 'tts_disabled' });
 
-    const ipHash = rateLimit.hashIp(clientIp(req) || '');
-    const rl = rateLimit.checkTts(token, ipHash);
-    if (!rl.allowed) {
-      logger.warn(`[share/tts] rate-limit token=${token.slice(0, 8)} ipHash=${ipHash}`);
-      res.setHeader('Retry-After', String(rl.retryAfterSec));
-      return res.status(429).json({ error_code: 'TTS_RATE_LIMITED', error: 'tts_rate_limited' });
-    }
+    if (!withinLimit(req, res, rateLimit.checkTts(token, ipHashOf(req)), { mode: 'tts', label: 'tts' })) return;
 
     const text = typeof req.body?.text === 'string' ? req.body.text : '';
     if (text.length <= tts.TEXT_MAX && text.trim()) {

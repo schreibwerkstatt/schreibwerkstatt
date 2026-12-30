@@ -44,7 +44,7 @@ const _groupByEntity = (rows) => {
 };
 
 // chapter_id → Set(sich selbst und alle Unterkapitel)
-function _subtrees(chapters) {
+function chapterSubtrees(chapters) {
   const parent = new Map(chapters.map(c => [c.chapter_id, c.parent_chapter_id]));
   const out = new Map(chapters.map(c => [c.chapter_id, new Set()]));
   for (const { chapter_id: id } of chapters) {
@@ -61,7 +61,7 @@ const _linkKind = db.transaction((spec, bookId) => {
   const chNameToId = chapterNameMap(chapters);
   const pagesByChapter = {};
   for (const p of listPageNamesForBook(bookId)) (pagesByChapter[p.chapter_id ?? 0] ??= {})[p.page_name] = p.page_id;
-  const subtrees = _subtrees(chapters);
+  const subtrees = chapterSubtrees(chapters);
   const chaptersOf = _groupByEntity(spec.chapters.all(bookId));
   const occurrencesOf = _groupByEntity(spec.occurrences.all({ book: bookId }));
   const earliest = (eid, within) => (occurrencesOf.get(eid) || [])
@@ -92,4 +92,4 @@ async function linkFirstMentions(bookId) {
   return out;
 }
 
-module.exports = { linkFirstMentions };
+module.exports = { linkFirstMentions, chapterSubtrees };

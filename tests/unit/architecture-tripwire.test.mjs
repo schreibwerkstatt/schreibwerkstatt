@@ -128,9 +128,9 @@ test('Nav-State NICHT in app-state.js (lebt im Store)', () => {
 const CATALOG_UI_FIELDS = [
   'figurenLoading', 'figurenProgress', 'figurenStatus', 'selectedFigurId', 'figurenFilters',
   'ereignisseFilters',
-  'szenenUpdatedAt', 'selectedSzeneId', 'szenenFilters',
-  'orteUpdatedAt', 'selectedOrtId', 'orteFilters',
-  'songsUpdatedAt', 'selectedSongId', 'songsFilters',
+  'selectedSzeneId', 'szenenFilters',
+  'selectedOrtId', 'orteFilters',
+  'selectedSongId', 'songsFilters',
   'kontinuitaetFilters',
 ];
 

@@ -38,6 +38,7 @@ export const figurenStationenMethods = {
       this.figurStationenData = data;
       this._memos = {};
     } catch { /* bisheriger Stand bleibt; den Buchwechsel leert der Karten-Reset */ }
+    finally { if (isSelectedBook(bookId)) this.figurStationenBereit = true; }
   },
 
   _resetFigurStationen({ keepJob = false } = {}) {
@@ -49,6 +50,7 @@ export const figurenStationenMethods = {
       this.figurStationJobStatus = '';
     }
     this.figurStationenData = null;
+    this.figurStationenBereit = false;
     this.figurStationEdit = null;
     this.figurStationDraft = {};
     this.figurStationBusy = false;

@@ -9,7 +9,7 @@
 //      erkennt .swbook und reicht Shortcut-Ziele als Hash durch.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { kindOfFile, launchHash } from '../../public/js/app/boot/file-launch.js';
+import { installFileLaunch, kindOfFile, launchHash } from '../../public/js/app/boot/file-launch.js';
 
 function stubFetch(handler) {
   const calls = [];
@@ -64,4 +64,34 @@ test('launchHash: Shortcut-Ziel als Hash, nur wenn es sich ändert', () => {
   assert.equal(launchHash('https://x.test/', '#book/1'), null);
   assert.equal(launchHash(undefined, ''), null);
   assert.equal(launchHash('kaputt', ''), null);
+});
+
+test('.swbook-Dateistart öffnet die Import-Karte über ihren Hash, nicht per ungeschütztem Direkt-Toggle', async (t) => {
+  const previousWindow = globalThis.window;
+  const previousLocation = globalThis.location;
+  t.after(() => {
+    if (previousWindow) globalThis.window = previousWindow; else delete globalThis.window;
+    if (previousLocation) globalThis.location = previousLocation; else delete globalThis.location;
+  });
+  let consumer;
+  let toggles = 0;
+  const events = [];
+  globalThis.window = {
+    launchQueue: { setConsumer: (fn) => { consumer = fn; } },
+    __app: { showFolderImportCard: false, toggleFolderImportCard: async () => { toggles += 1; } },
+    dispatchEvent: (e) => { events.push(e); return true; },
+  };
+  globalThis.location = { hash: '#book/1' };
+  installFileLaunch();
+  const file = { name: 'Buch.swbook' };
+  await consumer({ files: [{ name: file.name, getFile: async () => file }] });
+  assert.equal(location.hash, '#import');
+  assert.equal(toggles, 0);
+  assert.deepEqual(window.__pendingImportFile, { file, kind: 'swbook' });
+  assert.equal(events.length, 0, 'noch kein Formular-Reset vor dem bestätigten Öffnen');
+
+  window.__app.showFolderImportCard = true;
+  const second = { name: 'Zweites.swbook' };
+  await consumer({ files: [{ name: second.name, getFile: async () => second }] });
+  assert.equal(events.at(-1)?.detail?.file, second, 'offene Karte bekommt die Datei direkt');
 });

@@ -147,6 +147,7 @@ export function registerSubmissionsCard() {
       } catch (e) {
         if (!isCurrent()) return;
         this.subError = tFetchError(e);
+        return false;
       }
     },
 

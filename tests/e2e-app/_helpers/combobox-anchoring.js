@@ -79,9 +79,17 @@ async function checkComboboxAnchoring(page) {
       if (!dd) { out.bad.push(`${describe(wrap)}: Liste öffnet nicht`); continue; }
       const box = dd.closest('.combobox-wrap');
       const trigger = box.querySelector(':scope > .combobox-trigger');
-      await frames(3); // Floating UI rechnet asynchron
-      const t = trigger.getBoundingClientRect();
-      const d = dd.getBoundingClientRect();
+      // Floating UI und das Nachladen des Profils rechnen asynchron. Nicht nach
+      // einer festen Framezahl messen, sondern bis Trigger und Liste stillstehen.
+      let t, d, previous = '', stable = 0;
+      for (let i = 0; i < 20 && stable < 2; i++) {
+        t = trigger.getBoundingClientRect();
+        d = dd.getBoundingClientRect();
+        const sig = [t.x, t.y, d.x, d.y].join('/');
+        stable = sig === previous ? stable + 1 : 0;
+        previous = sig;
+        if (stable < 2) await frames(1);
+      }
       // Linksbündig (bottom-start) oder — ragte sie rechts hinaus — von
       // Floating UIs flip rechtsbündig gekippt (bottom-end). Am Viewport-Rand
       // darf shift (padding 5) einrücken. Eine zentrierte oder um einen

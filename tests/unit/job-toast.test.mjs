@@ -87,6 +87,12 @@ test('type=check done → ok-Toast', () => {
   assert.match(ctx.$store.jobs.jobToast.message, /toast\.job\.check/);
 });
 
+test('Fehler eines Typs ohne eigenen Toast-Text nennt seinen Anzeigenamen, nicht den Typ', () => {
+  const ctx = makeCtx();
+  ctx._onJobFinished({ type: 'manuscript-import', jobId: 6, bookId: 1, job: { status: 'error', error: 'x' } });
+  assert.match(ctx.$store.jobs.jobToast.message, /^job\.label\.manuscriptImport /);
+});
+
 test('unbekannter Job-Typ → kein Toast', () => {
   const ctx = makeCtx();
   ctx._onJobFinished({

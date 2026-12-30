@@ -12,10 +12,8 @@ const { komplettTextOpts } = require('./book-text');
 const { lastKomplettRun, lastKatalogRun, deletionsSince } = require('../../../db/komplett-delta');
 const { listKatalogAnker } = require('../../../db/katalog-anker');
 const { textDelta, catalogWordSet, novelNames, affectedFigures, komplettVerdict } = require('../../../lib/komplett-delta');
-const { loadCheckpoint } = require('../../../db/schema');
-const { CONSOLIDATION_CP_TYPE } = require('../../../db/komplett-page-state');
 const { MIN_PAGE_CHARS, detectTextChanges, geleseneFassungen } = require('./textstand');
-const { timelineOpen } = require('../../../db/komplett-zeitstrahl-stand');
+const { timelineOpen, openCatalogSteps } = require('../../../db/komplett-zeitstrahl-stand');
 const { forecastExtractCache } = require('./extract-plan');
 const { createPacer } = require('../../../lib/yield-loop');
 const logger = require('../../../logger');
@@ -117,7 +115,7 @@ async function computeKomplettDelta(bookId, userEmail) {
   // Ein Delta-Lauf kann Abschnitte ausgelassen haben (Block ausgefallen): seit seinem Start
   // hat sich dann nichts geändert, offen ist trotzdem etwas. Ebenso ein fehlender Zeitstrahl
   // und ein Schritt, der im letzten Volllauf ausfiel (job-komplett.js, Marker `offen`).
-  const katalogOffen = !!loadCheckpoint(CONSOLIDATION_CP_TYPE, bookId, userEmail)?.offen?.length;
+  const katalogOffen = openCatalogSteps(bookId, userEmail).length > 0;
   if (verdict.level === 'skip' && (katalogOffen || textstand?.changed || textstand?.removed || textstand?.zeitstrahlOffen)) verdict.level = 'optional';
   const topChapters = [...chapters.entries()]
     .sort((a, b) => b[1] - a[1])

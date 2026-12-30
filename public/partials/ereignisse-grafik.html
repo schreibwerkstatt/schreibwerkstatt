@@ -1,0 +1,67 @@
+<!-- Zeitgrafik der Ereignisse-Karte (cards/ereignisse/grafik.js): zwei Ansichten
+     desselben gefilterten Bestands, umgeschaltet über die Reiter. Beide Modelle haben
+     dieselbe Form, darum gibt es nur EINE Zeichnung. String-Include in ereignisse.html.
+     Ein Ereignis ist EIN Knopf (.gz-ev) mit seinen Punkten, Verbindungslinie und
+     Spannen darin; klickbar sind nur die Punkte, damit die Linien nichts verdecken. -->
+<div class="gz-grafik" x-show="filteredEreignisse().length > 0">
+  <div class="gz-grafik-head">
+    <div class="tabs" :aria-label="$app.t('events.grafik.ansicht')"
+         x-tab-row="{ value: grafikAnsicht, set: v => setGrafikView(v) }">
+      <template x-for="v in ['spuren','erzaehlt']" :key="v">
+        <button type="button" class="tabs-btn" :data-tab="v" x-text="$app.t('events.grafik.' + v)"></button>
+      </template>
+    </div>
+    <div class="gz-zoom" role="group" :aria-label="$app.t('events.zoom')">
+      <button type="button" class="icon-btn icon-btn--ghost" @click="setGrafikZoom(grafikZoom - 1)" :disabled="grafikZoom <= 0"
+              :data-tip="$app.t('graph.zoomOut')" :aria-label="$app.t('graph.zoomOut')">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#minus"/></svg>
+      </button>
+      <button type="button" class="icon-btn icon-btn--ghost" @click="setGrafikZoom(grafikZoom + 1)" :disabled="grafikZoom >= grafikZoomMax()"
+              :data-tip="$app.t('graph.zoomIn')" :aria-label="$app.t('graph.zoomIn')">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>
+      </button>
+      <button type="button" class="icon-btn icon-btn--ghost" @click="setGrafikZoom(0)" :disabled="grafikZoom === 0"
+              :data-tip="$app.t('events.grafik.zoomReset')" :aria-label="$app.t('events.grafik.zoomReset')">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#scan"/></svg>
+      </button>
+    </div>
+  </div>
+  <p class="card-hint" x-text="$app.t('events.grafik.hint.' + grafikAnsicht)"></p>
+  <div class="gz-legend">
+    <template x-for="g in grafikGruppen().gruppen" :key="g">
+      <span class="gz-legend-entry"><span class="dot dot--lg" :class="'gz-ev--' + g"></span><span x-text="$app.t('events.gruppe.' + g)"></span></span>
+    </template>
+    <span class="gz-legend-entry" x-show="grafikGruppen().unsicher"><span class="dot dot--lg dot--empty"></span><span x-text="$app.t('events.grafik.geschaetzt')"></span></span>
+    <span class="gz-legend-entry" x-show="grafikGruppen().platzschaetzung"><span class="dot dot--lg gz-legend-jahresplatz"></span><span x-text="$app.t('events.grafik.platzSchaetzung')"></span></span>
+  </div>
+
+  <div class="gz-plot" :class="'gz-plot--' + grafikAnsicht">
+    <div class="gz-plot-labels" :style="{ height: grafikModel().height + 'px' }">
+      <template x-for="l in grafikModel().labels" :key="l.key">
+        <span class="gz-plot-label truncate" :class="'gz-plot-label--' + l.kind" :style="{ top: l.y + 'px' }">
+          <template x-if="l.figId != null">
+            <button type="button" class="gz-plot-figur text-link truncate" :data-tip="l.text" @click="$app.openFigurById(l.figId)" x-text="l.text"></button>
+          </template>
+          <template x-if="l.figId == null"><span x-text="grafikRowLabel(l)"></span></template>
+        </span>
+      </template>
+    </div>
+    <div class="gz-plot-scroll" x-ref="grafikScroll" x-effect="zeichneGrafik($el.firstElementChild)" role="group" :aria-label="$app.t('events.grafik.' + grafikAnsicht)" @keydown="onGrafikKey($event)" @click="onGrafikClick($event)">
+      <!-- Inhalt zeichnet cards/ereignisse/zeichnen.js. Zwei Effekte, damit ein Klick
+           nur die Auswahl nachzieht; der äussere läuft zuerst. -->
+      <div class="gz-plot-track" x-effect="markiereGrafikAuswahl($el)"></div>
+    </div>
+  </div>
+
+  <div class="gz-grafik-foot">
+    <button type="button" class="btn-compact" x-show="grafikAnsicht === 'spuren' && (grafikAlleFiguren || grafikModel().shownFigures < grafikModel().totalFigures)"
+            @click="grafikAlleFiguren = !grafikAlleFiguren"
+            x-text="grafikAlleFiguren ? $app.t('events.grafik.wenigerFiguren') : $app.t('events.grafik.alleFiguren', { n: grafikModel().totalFigures })"></button>
+    <button type="button" class="btn-compact" x-show="grafikAnsicht === 'erzaehlt' && grafikModel().ausreisser > 0"
+            :aria-pressed="grafikVolleAchse" @click="grafikVolleAchse = !grafikVolleAchse"
+            x-text="grafikVolleAchse ? $app.t('events.grafik.haupthandlung') : $app.t('events.grafik.volleAchse')"></button>
+    <button type="button" class="btn-compact" x-show="selectedEventIndex() != null"
+            @click="grafikZeigeInListe()" x-text="$app.t('events.grafik.inListe')"></button>
+    <span class="muted-msg muted-msg--sm" x-show="grafikModel().missing > 0" x-text="$app.tn('events.grafik.ohneStelle', grafikModel().missing)"></span>
+  </div>
+</div>

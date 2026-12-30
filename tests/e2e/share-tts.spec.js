@@ -114,3 +114,21 @@ test('Scrollt der Leser selbst, zieht der Reader nicht sofort zurueck', async ({
   await page.waitForTimeout(400);
   expect(await page.evaluate(() => window.__scrolls.length)).toBe(0);
 });
+
+test('Hoerposition wird beim Verlassen der Seite gesichert, nicht erst beim Stopp', async ({ page }) => {
+  await startReading(page);
+  await btn(page, 'tts_skip').click();
+  await expect.poll(() => page.evaluate(() => [...CSS.highlights.get('tts-sentence')][0].toString())).toContain('Rosen');
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  const pos = await page.evaluate(() => JSON.parse(localStorage.getItem('sw.tts.pos.TESTTOKEN') || 'null'));
+  expect(pos).toMatchObject({ i: 1 });
+  expect(pos.text).toContain('Rosen');
+});
+
+test('Vorlesen abgeschaltet (404): die Session endet mit Hinweis statt stumm', async ({ page }) => {
+  await page.goto(URL, { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => { window.__fail = true; window.__failStatus = 404; });
+  await btn(page, 'tts_listen').click();
+  await expect(dock(page).locator('.tts-status')).toHaveText('tts_unavailable');
+  await expect(dock(page).locator('.tts-status')).toBeVisible();
+});

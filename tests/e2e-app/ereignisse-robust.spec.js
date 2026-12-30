@@ -45,10 +45,10 @@ test('ereignisse: Filter, Meldung und Menü bleiben beim richtigen Ereignis', as
   const row = (id) => card.locator(`.gz-item[data-event-id="${id}"]`);
   await expect(row(1)).toBeVisible();
 
-  // Wortlaut neben dem abgeleiteten Datum, Datum im Tooltip des Markers.
+  // Wortlaut neben dem abgeleiteten Datum, Datum im Tooltip des Punkts.
   await expect(row(1).locator('.gz-wortlaut')).toHaveText('Cuxhaven');
   await expect(row(2).locator('.gz-wortlaut')).toBeHidden();
-  await expect(card.locator('.gz-band-marker[data-ev-index="1"]')).toHaveAttribute('data-tip', '1951: Ereignis 2');
+  await expect(card.locator('.gz-ev[data-ev-index="1"] .gz-ev-dot')).toHaveAttribute('data-tip', '1951: Ereignis 2');
 
   // Gemerkte Werte, die es nicht mehr gibt, filtern nicht: die Comboboxen zeigen «Alle …».
   for (const [key, value] of [['figurId', 'weg'], ['subtyp', 'liebe'], ['typ', 'extern']]) {
@@ -78,9 +78,10 @@ test('ereignisse: Filter, Meldung und Menü bleiben beim richtigen Ereignis', as
   await expect(msg).toBeInViewport();
   await expect(msg).toHaveClass(/card-status--error/);
 
-  // Ohne ein einziges datiertes Ereignis gibt es kein Band — und keinen Hinweis darauf.
+  // Ohne ein einziges datiertes Ereignis zeigt die Grafik alles unter «ohne Datum».
   state.events = [_ev(1, null, 'x', { datum_label: '' }), _ev(2, null, 'y', { datum_label: '' })];
   await page.evaluate(() => window.__app._reloadZeitstrahl());
   await expect(card.locator('.gz-item')).toHaveCount(2);
-  await expect(card.locator('.gz-timeline-hint')).toBeHidden();
+  await expect(card.locator('.gz-ev')).toHaveCount(2);
+  await expect(card.locator('.gz-plot-head')).toHaveText('ohne Datum');
 });

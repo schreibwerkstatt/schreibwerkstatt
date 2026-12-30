@@ -58,7 +58,9 @@ module.exports = {
     { name: 'webkit', use: { browserName: 'webkit' }, testMatch: '**/*.webkit.spec.js' },
   ],
   webServer: {
-    command: 'node tests/server.js',
+    // `exec` + Orphan-Watchdog (lib/parent-watchdog.js): verwaist der Server nach
+    // einem harten Runner-Tod (z.B. OOM-Kill), beendet er sich selbst.
+    command: 'exec env SW_PARENT_WATCHDOG=1 node tests/server.js',
     url: `http://localhost:${E2E_PORT}/tests/fixtures/focus-harness.html`,
     timeout: process.env.CI ? 30000 : 10000,
     reuseExistingServer: !process.env.CI,

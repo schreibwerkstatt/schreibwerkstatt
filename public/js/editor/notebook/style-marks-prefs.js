@@ -14,6 +14,7 @@
 // Buch wieder ein (saveGlobalStyleMarkPrefs / saveBookStyleMarkPrefs).
 
 import { sendJson } from '../../utils.js';
+import { refreshConfigCopy } from '../../app/pending-prefs.js';
 import { normalizeStyleMarkPrefs } from '../../shared/style-analysis.js';
 import { setGlobalWritingPrefs, recheckSpelling, patchBookWritingAids, bookOverrides } from '../../writing-aids.js';
 
@@ -47,6 +48,7 @@ export async function saveGlobalStyleMarkPrefs(patch) {
   setGlobalWritingPrefs({ styleMarks: next });
   try {
     const data = await sendJson('/me/settings', 'PATCH', { style_marks: next });
+    refreshConfigCopy();
     if (data?.style_marks) setGlobalWritingPrefs({ styleMarks: data.style_marks });
     if (patch?.cats) recheckSpelling();
   } catch (e) {

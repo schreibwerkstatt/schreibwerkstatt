@@ -263,7 +263,6 @@ export const treeBuildMethods = {
     // kann vor dem Counts-Fetch via restoreLastPage geöffnet worden sein).
     if (this.currentPage?.id) {
       this.currentPageRechercheCount = badges.rechercheCounts[this.currentPage.id] || 0;
-      this.currentPageShareCommentCount = badges.shareCommentCounts[this.currentPage.id] || 0;
       this.currentPageShareLinkCount = badges.shareLinkCounts[this.currentPage.id] || 0;
       this.currentPagePlotBeatCount = badges.plotBeatCounts[this.currentPage.id] || 0;
     }

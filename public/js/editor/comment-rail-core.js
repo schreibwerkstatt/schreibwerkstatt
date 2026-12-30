@@ -15,16 +15,17 @@
 
 import { fetchJson, sendJson, escHtml } from '../utils.js';
 import { EVT } from '../events.js';
-import { trackFilterUse } from '../filter-usage.js';
 import { loadDiff } from '../lazy-libs.js';
 import { renderInline } from '../page-revision-diff.js';
 import { locateRange, resolveCurrentQuote, anchorFromRow, quoteWindow } from '../share-anchor.js';
+import { hasCommandModifier, isImeComposing } from '../utils/keys.js';
 import { caretPointAt } from '../utils/caret-point.js';
 import { groupThreads } from './comment-threads.js';
 import { avatarInitials } from '../avatar.js';
-import { compareText } from '../i18n.js';
 import { highlightRegistry } from './shared/highlights.js';
+import { ANY_LINK } from '../cards/share-link-comments.js';
 import { createSuggestionMethods } from './comment-rail-suggestion.js';
+import { createTriageMethods, triageFilter } from './comment-rail-triage.js';
 
 const anchorOf = anchorFromRow;
 
@@ -52,11 +53,19 @@ function wrapP(text) {
 //     keys.generalThreads gesetzt ist; ohne Filter werden allgemeine Kommentare
 //     verworfen (altes Verhalten). Notebook: nur Page-Share der offenen Seite;
 //     Bucheditor: alle (ganzes Buch).
+//   goneFilter(root, app)  → optional. Liefert true ⇒ ein Kommentar, dessen Block
+//     es hier nicht mehr gibt, gehört trotzdem in diese Leiste («Stelle gelöscht»,
+//     `thread.gone`). Notebook: nur Page-Share der offenen Seite (sonst ist es
+//     einfach ein anderer Abschnitt); Bucheditor: alle.
+//   revealThread(rootId, ctx, hasRange) → Karte in der Leiste sichtbar scrollen
+//     (Sprung zu einem Thread, comment-rail-triage.js). hasRange=false: keine
+//     Textstelle, zu der _railSelect scrollt (geändert, gelöscht, allgemein) —
+//     dann muss die Karte selbst ins Bild.
 //   idle(app)              → true ⇒ keine Threads zeigen (z.B. Notebook-Edit-Modus). Default: false
 //   shouldWait(ctx, app)   → true ⇒ Recompute verschieben (Render noch nicht da)
 //   afterRecompute(ctx)    → optionaler Hook nach Thread-Set (z.B. Root-Flags spiegeln)
 //   scrollToRange(range, ctx) → Range in den Sichtbereich scrollen
-//   suggestionTarget(thread, ctx) → { pageId, pageName } | { busy: true } | null
+//   suggestionTarget(thread, ctx) → { pageId } | { busy: true } | null
 //     Abschnitt, in dem die verankerte Stelle eines Änderungsvorschlags steht.
 //     `busy`: die Oberfläche hat dort ungespeicherte Änderungen (Bucheditor) —
 //     Übernehmen wartet, statt sie zu überschreiben.
@@ -108,6 +117,13 @@ export function createCommentRail(cfg) {
     try { window.dispatchEvent(new CustomEvent(EVT.SHARE_COMMENTS_CHANGED, { detail: { from: cfg.id } })); } catch {}
   };
 
+  // Aktive Markierung setzen; ohne Range (geändert, gelöscht) fällt sie weg.
+  const setActiveHL = (range) => {
+    const api = highlightsApi();
+    if (!api) return;
+    try { if (range) api.set(cfg.hlActive, new Highlight(range)); else api.delete(cfg.hlActive); } catch {}
+  };
+
   const clearHL = () => {
     const api = highlightsApi();
     if (!api) return;
@@ -117,6 +133,9 @@ export function createCommentRail(cfg) {
 
   return {
     _railClearHL: clearHL,
+    // Lade-Zähler je Leiste: ohne Deklaration lägen sie am Root, und die Leisten
+    // von Notebook und Bucheditor entwerteten einander das Laden.
+    _railLoadSeq: 0, _railLoadInFlight: 0, _railLoadedBookId: null, _railGotoRetried: null,
 
     // Aus destroy()/Reset der Karte: Scheduling stoppen + laufenden Load
     // entwerten (seine Antwort gehört zu einem Buch, das nicht mehr offen ist).
@@ -225,6 +244,18 @@ export function createCommentRail(cfg) {
       const blockIndex = new Map();
       view.querySelectorAll('[data-bid]').forEach((b, i) => blockIndex.set(b.getAttribute('data-bid'), i));
 
+      // Lage und Diff der bisherigen Karten übernehmen: ohne sie spränge jede
+      // Karte bis zum nächsten Layout-Pass weg und verlöre ein Antwortfeld den
+      // Fokus, sobald ein Leser schreibt.
+      const before = new Map((this[K.threads] || []).map(t => [t.root.id, t]));
+      const entry = (g, extra) => {
+        const old = before.get(g.root.id);
+        const e = { root: g.root, replies: g.replies, changed: false, gone: false, currentText: '', _diffHtml: '', ...extra };
+        if (old?._railTop != null) e._railTop = old._railTop;
+        if (old?._anchorY != null) e._anchorY = old._anchorY;
+        if (e.changed && old?.changed && old.currentText === e.currentText && old.root.anchor_quote === g.root.anchor_quote) e._diffHtml = old._diffHtml;
+        return e;
+      };
       const onView = [];
       const general = [];
       const rangeById = new Map(); // root.id → Range (lokal, NIE in reaktiven State)
@@ -240,35 +271,31 @@ export function createCommentRail(cfg) {
         const bi = blockIndex.has(String(root.anchor_bid)) ? blockIndex.get(String(root.anchor_bid)) : 1e6;
         const range = locateRange(view, anchorOf(root));
         if (range) {
-          onView.push({ root, replies: g.replies, changed: false, currentText: '', _diffHtml: '', _sort: sortKey(bi) });
+          onView.push(entry(g, { _sort: sortKey(bi) }));
           rangeById.set(root.id, range);
           continue;
         }
         // Kein Range: Block da, Quote weg → „Stelle geändert"; Block ganz weg →
-        // nicht auf dieser Seite / nicht im Stream. resolveCurrentQuote trennt beides.
+        // gelöscht oder in einem anderen Abschnitt (goneFilter trennt beides).
         const res = resolveCurrentQuote(view, anchorOf(root));
-        if (res.status !== 'changed') continue;
+        if (res.status !== 'changed') {
+          if (cfg.goneFilter?.(root, app)) onView.push(entry(g, { gone: true, _sort: sortKey(bi) }));
+          continue;
+        }
+        // Übernommener Vorschlag: die Stelle ist wie gewünscht geändert.
+        if (root.suggestion_state === 'accepted') { onView.push(entry(g, { _sort: sortKey(bi) })); continue; }
         // Diff gegen den Ausschnitt, der dem Zitat heute entspricht (auf
         // Wortgrenzen, mit „…") — gesucht im ganzen Block, weil die Offsets des
         // Ankers sich auf den Block beziehen, nicht auf res.currentText.
         let blockText = res.currentText;
         try { blockText = view.querySelector(`[data-bid="${CSS.escape(String(root.anchor_bid))}"]`)?.textContent ?? blockText; } catch {}
-        onView.push({ root, replies: g.replies, changed: true, currentText: quoteWindow(blockText, anchorOf(root)), _diffHtml: undefined, _sort: sortKey(bi) });
+        onView.push(entry(g, { changed: true, currentText: quoteWindow(blockText, anchorOf(root)), _diffHtml: undefined, _sort: sortKey(bi) }));
         // kein Highlight (Stelle nicht mehr lokalisierbar)
       }
       onView.sort((a, b) => a._sort - b._sort);
-      // Triage-Filter (#5): Status (offen/erledigt) + Reviewer-Name. Nur wenn die
-      // Karte die Filter-State-Keys deklariert; ohne Keys bleibt alles sichtbar.
-      const fStatus = K.filterStatus ? (this[K.filterStatus] || 'all') : 'all';
-      const fReviewer = K.filterReviewer ? (this[K.filterReviewer] || '') : '';
-      const unfiltered = fStatus === 'all' && !fReviewer;
-      const passes = (root) => {
-        if (fStatus === 'open' && root.resolved_at) return false;
-        if (fStatus === 'resolved' && !root.resolved_at) return false;
-        if (fReviewer && (root.reader_name || '') !== fReviewer) return false;
-        return true;
-      };
-      const onViewF = unfiltered ? onView : onView.filter(t => passes(t.root));
+      // Triage-Filter (comment-rail-triage.js); ohne Filter bleibt alles sichtbar.
+      const passes = triageFilter(this, K);
+      const onViewF = passes ? onView.filter(passes) : onView;
       // Ungefilterte Zähler (Knopf + Badge): verankerte + allgemeine dieser Ansicht.
       const generalAll = K.generalThreads ? general : [];
       if (K.totalCount) this[K.totalCount] = onView.length + generalAll.length;
@@ -281,7 +308,7 @@ export function createCommentRail(cfg) {
       let generalF = general;
       if (K.generalThreads) {
         general.sort((a, b) => new Date(b.root.created_at) - new Date(a.root.created_at));
-        generalF = unfiltered ? general : general.filter(t => passes(t.root));
+        generalF = passes ? general.filter(passes) : general;
         this[K.generalThreads] = generalF;
       }
       const inView = (id) => onViewF.some(t => t.root.id === id) || generalF.some(t => t.root.id === id);
@@ -289,15 +316,15 @@ export function createCommentRail(cfg) {
         // Ausgeblendet (Filter, erledigt, gelöscht): auch die aktive Markierung
         // weg — sie hielte sonst die Stelle und alte DOM-Knoten fest.
         this[K.selectedRootId] = null;
-        const hl = highlightsApi();
-        if (hl) { try { hl.delete(cfg.hlActive); } catch {} }
       }
+      // Nach einem Neu-Render zeigte die alte Markierung auf abgehängte Knoten.
+      setActiveHL(this[K.railVisible] && this[K.selectedRootId] ? rangeById.get(this[K.selectedRootId]) : null);
 
       // Anker-Highlights nur bei sichtbarer Leiste — eingeklappt = Kommentare aus,
       // also auch keine markierten Stellen im Text. Nur die sichtbaren (gefilterten)
       // verankerten Threads markieren. Erledigte Threads bleiben in der Leiste, ihre
       // Stelle wird aber nicht mehr im Manuskript hervorgehoben.
-      const ranges = onViewF.filter(t => !t.changed && !t.root.resolved_at && rangeById.has(t.root.id)).map(t => rangeById.get(t.root.id));
+      const ranges = onViewF.filter(t => !t.root.resolved_at && rangeById.has(t.root.id)).map(t => rangeById.get(t.root.id));
       const api = highlightsApi();
       if (api) {
         try { if (this[K.railVisible] && ranges.length) api.set(cfg.hlAll, new Highlight(...ranges)); else api.delete(cfg.hlAll); } catch {}
@@ -305,14 +332,21 @@ export function createCommentRail(cfg) {
       cfg.afterRecompute?.(this);
       this._railComputeDiffs();
 
-      // Sprung aus der „Geteilte Links"-Karte: ersten offenen verankerten Thread
-      // dieses Links (Dokument-Reihenfolge) öffnen, sonst den ersten überhaupt.
+      // Sprung von aussen (Geteilte Links, Baum-Plakette, Übersicht): ersten
+      // offenen Thread dieses Links öffnen, sonst den ersten überhaupt.
       if (K.pendingGotoToken && this[K.pendingGotoToken]) {
         const token = this[K.pendingGotoToken];
-        this[K.pendingGotoToken] = null;
-        const ofLink = onViewF.filter(x => x.root.share_token === token);
+        // Reihenfolge: offen vor erledigt, darin verankert vor allgemein.
+        const ofLink = [...onViewF, ...(K.generalThreads ? generalF : [])]
+          .filter(x => token === ANY_LINK || x.root.share_token === token);
         const t = ofLink.find(x => !x.root.resolved_at) || ofLink[0];
-        if (t && this[K.selectedRootId] !== t.root.id) this._railSelect(t.root.id);
+        // Noch nicht da: der Kommentar kann neuer sein als unser Stand. Läuft ein
+        // Laden, darauf warten; sonst genau einmal nachladen, dann aufgeben.
+        if (!t && this._railLoadInFlight) return;
+        if (!t && this._railGotoRetried !== token) { this._railGotoRetried = token; this._railLoad(); return; }
+        this[K.pendingGotoToken] = null;
+        this._railGotoRetried = null;
+        if (t && this[K.selectedRootId] !== t.root.id) this._railGoTo(t);
       }
     },
 
@@ -333,8 +367,7 @@ export function createCommentRail(cfg) {
     // Thread selektieren: Stelle hervorheben + hinscrollen (Toggle).
     _railSelect(rootId) {
       this[K.selectedRootId] = this[K.selectedRootId] === rootId ? null : rootId;
-      const api = highlightsApi();
-      if (api) { try { api.delete(cfg.hlActive); } catch {} }
+      setActiveHL(null);
       if (!this[K.selectedRootId]) return;
       // Verankerte Threads hervorheben; allgemeine (General-Bucket, kein Anker)
       // klappen nur ihre Aktionen auf — kein Range zum Markieren/Scrollen.
@@ -343,7 +376,7 @@ export function createCommentRail(cfg) {
       if (!thread || !view) return;
       const range = locateRange(view, anchorOf(thread.root));
       if (!range) return;
-      if (api) { try { api.set(cfg.hlActive, new Highlight(range)); } catch {} }
+      setActiveHL(range);
       cfg.scrollToRange(range, this);
     },
 
@@ -357,14 +390,18 @@ export function createCommentRail(cfg) {
       const pos = caretPointAt(clientX, clientY);
       if (!pos || !pos.node) return null;
       const sel = this[K.selectedRootId];
+      let hit = null;
       for (const t of (this[K.threads] || [])) {
-        if (t.changed) continue;
+        if (t.changed || t.gone) continue;
         if (t.root.resolved_at && t.root.id !== sel) continue;
         const range = locateRange(view, anchorOf(t.root));
         if (!range) continue;
-        try { if (range.isPointInRange(pos.node, pos.offset)) return t.root.id; } catch {}
+        // Überlappen sich Stellen, gewinnt die kürzeste: die lange ist daneben
+        // noch anklickbar, die kurze sonst nirgends.
+        const len = (t.root.anchor_quote || '').length;
+        try { if (range.isPointInRange(pos.node, pos.offset) && (!hit || len < hit.len)) hit = { id: t.root.id, len }; } catch {}
       }
-      return null;
+      return hit?.id ?? null;
     },
 
     // Auswahl ausgehend vom Text-Klick: immer selektieren (kein Toggle), Stelle
@@ -372,14 +409,9 @@ export function createCommentRail(cfg) {
     // das den Text scrollt — der User ist hier schon an der Textstelle).
     _railSelectFromText(rootId) {
       this[K.selectedRootId] = rootId;
-      const api = highlightsApi();
-      if (api) { try { api.delete(cfg.hlActive); } catch {} }
       const thread = this[K.threads].find(t => t.root.id === rootId);
       const view = cfg.scopeEl();
-      if (thread && view) {
-        const range = locateRange(view, anchorOf(thread.root));
-        if (range && api) { try { api.set(cfg.hlActive, new Highlight(range)); } catch {} }
-      }
+      setActiveHL(thread && view ? locateRange(view, anchorOf(thread.root)) : null);
       cfg.scrollRailToThread?.(rootId, this);
     },
 
@@ -393,39 +425,7 @@ export function createCommentRail(cfg) {
       const target = ev.target;
       if (target?.closest?.('.comment-rail')) return;
       if (this._railHitTest(ev.clientX, ev.clientY) != null) return;
-      this[K.selectedRootId] = null;
-      const api = highlightsApi();
-      if (api) { try { api.delete(cfg.hlActive); } catch {} }
-      cfg.afterRecompute?.(this);
-    },
-
-    // Distinct Reviewer-Namen (Root-Kommentare von Lesern) der geladenen
-    // Kommentare — speist die Reviewer-Combobox des Triage-Filters (#5).
-    // Owner-Antworten (author_email) und Replies zählen nicht.
-    _railReviewerNames() {
-      const set = new Set();
-      for (const c of (this[K.comments] || [])) {
-        if (!c.author_email && !c.parent_id && c.reader_name) set.add(c.reader_name);
-      }
-      return [...set].sort(compareText);
-    },
-
-    // Triage-Filter setzen + neu auflösen (#5). status: 'all'|'open'|'resolved',
-    // reviewer: Name oder '' (alle). Schliesst eine ggf. offene Auswahl, die der
-    // Filter ausblendet (Recompute nullt selectedRootId, wenn nicht mehr sichtbar).
-    _railSetFilter({ status, reviewer } = {}) {
-      if (K.filterStatus && status !== undefined && status !== this[K.filterStatus]) trackFilterUse('comments', 'status', status === 'all');
-      if (K.filterReviewer && reviewer !== undefined && reviewer !== this[K.filterReviewer]) trackFilterUse('comments', 'reviewer', !reviewer);
-      if (K.filterStatus && status !== undefined) this[K.filterStatus] = status;
-      if (K.filterReviewer && reviewer !== undefined) this[K.filterReviewer] = reviewer;
-      this._railRecompute();
-    },
-
-    // Triage-Filter auf „alle" zurück (ohne Recompute — der Aufrufer löst ohnehin
-    // neu auf, z. B. beim Seitenwechsel).
-    _railResetFilter() {
-      if (K.filterStatus) this[K.filterStatus] = 'all';
-      if (K.filterReviewer) this[K.filterReviewer] = '';
+      this._railClose();
     },
 
     // Avatar-Daten für die Meta-Zeile (Google-Docs-Optik): Label + Initialen-Pip
@@ -434,7 +434,7 @@ export function createCommentRail(cfg) {
     // Anzeigenamen ab; Owner-Antworten nutzen author_display_name (Fallback Badge).
     commentAvatar(c) {
       const app = window.__app;
-      const isAuthor = !!c.author_email;
+      const isAuthor = !!(c.is_author || c.author_email);
       const label = isAuthor
         ? (c.author_display_name || app.t('share.reader.author_badge'))
         : (c.reader_name || app.t('share.reader.anon'));
@@ -442,11 +442,24 @@ export function createCommentRail(cfg) {
       return { label, initials: avatarInitials(label), hue: app.userAvatarHue(seed) };
     },
 
+    // Antwortfeld: Strg/Cmd+Enter sendet, Esc klappt den Thread zu (der Entwurf bleibt).
+    onCommentReplyKeydown(ev, thread) {
+      if (isImeComposing(ev)) return;
+      if (ev.key === 'Enter' && hasCommandModifier(ev)) { ev.preventDefault(); ev.stopPropagation(); this._railReply(thread); return; }
+      if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); this._railClose(); }
+    },
+    _railClose() {
+      this[K.selectedRootId] = null;
+      setActiveHL(null);
+      cfg.afterRecompute?.(this);
+    },
+
     async _railReply(thread) {
       const rootId = thread.root.id;
       const token = thread.root.share_token;
       const importId = thread.root.import_id;
-      const body = (this[K.replyDrafts][rootId] || '').trim();
+      const rawDraft = this[K.replyDrafts][rootId] || '';
+      const body = rawDraft.trim();
       if (!body || (!token && !importId) || locked(this, K.savingReply, rootId)) return;
       lock(this, K.savingReply, rootId);
       try {
@@ -458,7 +471,11 @@ export function createCommentRail(cfg) {
         // überschriebe sie — darum entwerten (und ggf. neu laden).
         this._railAfterLocalChange();
         if (!this[K.comments].some(c => c.id === reply.id)) this[K.comments] = [...this[K.comments], reply];
-        this[K.replyDrafts][rootId] = '';
+        // Gesendeten Ausgangstext entfernen, aber nur wenn der Entwurf weiterhin
+        // mit ihm beginnt. So enthält der nächste Versuch ihn nicht erneut.
+        const current = this[K.replyDrafts][rootId] || '';
+        if (current.trim() === body) this[K.replyDrafts][rootId] = '';
+        else if (current.startsWith(rawDraft)) this[K.replyDrafts][rootId] = current.slice(rawDraft.length).trimStart();
         this._railRecompute();
       } catch (e) {
         // Entwurf bleibt stehen — der User kann erneut senden.
@@ -493,6 +510,7 @@ export function createCommentRail(cfg) {
       }
     },
 
+    ...createTriageMethods(cfg),
     ...createSuggestionMethods(cfg, { reportError, lock, unlock, locked }),
 
     async _railDelete(comment) {
@@ -504,6 +522,13 @@ export function createCommentRail(cfg) {
       if (!ok) return;
       try {
         await fetchJson(`/share/api/comments/${comment.id}`, { method: 'DELETE' });
+        // Der Server hat gelöscht; ein danach scheiternder Abgleich darf den
+        // Thread nicht stehen lassen. Vor dem Delete gestartete Loads tragen den
+        // alten Stand und werden entwertet; danach einmal frisch abgleichen.
+        this._railBumpLoadSeq();
+        this[K.comments] = (this[K.comments] || []).filter(c =>
+          c.id !== comment.id && c.parent_id !== comment.id);
+        this._railRecompute();
         notifyOthers();
         // Root-Delete kaskadiert serverseitig — Buch-Kommentare neu laden + Badge syncen.
         await this._railLoad();

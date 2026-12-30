@@ -15,7 +15,7 @@ const { _logToken, _saveSuffix } = require('../../routes/content/shared.js');
 const { buildSavePayload } = await import('../../public/js/editor/shared/save-pipeline.js');
 
 test('buildSavePayload: reason → save_reason, ohne reason kein Feld', () => {
-  const base = { html: '<p>x</p>', pageName: 'A', source: 'main', expectedUpdatedAt: 't' };
+  const base = { html: '<p>x</p>', source: 'main', expectedUpdatedAt: 't' };
   assert.equal(buildSavePayload({ ...base, reason: 'autosave' }).save_reason, 'autosave');
   assert.equal('save_reason' in buildSavePayload(base), false);
 });

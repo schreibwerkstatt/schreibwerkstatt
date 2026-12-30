@@ -423,6 +423,7 @@ export const appOfflineBooksMethods = {
 
   async toggleBookOffline(bookId) {
     if (bookId == null) return;
+    this._refreshOfflineIntent();
     if (this.isBookOffline(bookId)) {
       this._unpinOfflineBook(bookId);
       trackUsageEvent('offline.pin', { action: 'unpin' }, Number(bookId));
@@ -443,6 +444,7 @@ export const appOfflineBooksMethods = {
   },
 
   _unpinOfflineBook(bookId, reason = 'unpin') {
+    this._refreshOfflineIntent();
     const id = String(bookId);
     const email = this.$store.session.currentUser?.email;
     const next = this.$store.session.offlinePinned.filter((x) => x !== id);

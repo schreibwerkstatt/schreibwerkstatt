@@ -13,7 +13,7 @@
 /* Mehrzeilige Einleitung ueber der Filterleiste, Hinweise ueber der Tabelle:
    ohne eigenen Abstand kleben sie am folgenden Block. */
 .figur-alter > .card-section-head { margin-bottom: var(--space-20); }
-.figur-alter > .card-hint { margin-bottom: var(--space-md); }
+.figur-alter-inhalt > .card-hint { margin-bottom: var(--space-md); }
 
 /* Stichtag-Jahr: schrumpft auf dem Handy sonst unter seinen Platzhalter. */
 .figur-alter-stichtag .form-num { flex: 0 0 7.5rem; }

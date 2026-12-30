@@ -7,6 +7,8 @@ import { escHtml, fetchJson, sendJson } from '../utils.js';
 import { startPoll } from '../cards/job-helpers.js';
 import { tFetchError, jobErrorText } from '../i18n.js';
 import { toolLogMethods } from './tool-log-methods.js';
+import { makeOpenSession, makeStartNewSession } from './chat-new-session.js';
+import { makeRunGuard } from './chat-run-guard.js';
 import { makeDraftMethod, makeToggleMethod } from './chat-draft.js';
 import { uuid } from '../utils/uuid.js';
 import { addChatAdapters } from './chat-adapters.js';
@@ -47,6 +49,8 @@ export function makeChatMethods(cfg) {
   // fremden Gespräch ginge er beim nächsten Senden an die falsche Stelle.
   const FAILED_DRAFT = `_${L[0].toLowerCase()}${L.slice(1)}FailedDraft`;
   const FAILED_EXTRA = `${FAILED_DRAFT}Extra`; // Zusatzfelder dazu: { sessionId, text, extra }
+  // Sperre + Hinweis, wenn ein Lauf in einem ANDEREN Gespräch die Karte belegt.
+  const guard = makeRunGuard({ p, statusHtml });
 
   // Laeuft für Session `id` ein Job dieses Chats? Aus dem globalen Job-Snapshot
   // (Alpine.store('jobs').jobQueueItems, Dedup-ID = Session-ID) — kennt auch Läufe
@@ -114,6 +118,7 @@ export function makeChatMethods(cfg) {
       this[LOAD_TARGET] = null;
       this[p.sessionId] = data.id;
       this[p.messages] = data.messages || [];
+      guard.clear();
       this[p.status] = '';
       this._hitMsgId = jumpToMsgId;
       const failed = this[FAILED_DRAFT];
@@ -131,7 +136,7 @@ export function makeChatMethods(cfg) {
         // Es läuft ein Job — aber für ein anderes Gespräch. Ohne diesen
         // Hinweis steht die gesperrte Eingabe hier unerklärt da: die
         // Ladeanzeigen hängen an der laufenden Session, nicht an der Karte.
-        setElsewhereStatus.call(this);
+        guard.elsewhereStatus.call(this);
       }
     } catch (e) {
       if (!superseded()) this[LOAD_TARGET] = null;
@@ -139,47 +144,7 @@ export function makeChatMethods(cfg) {
     }
   }
 
-  // Statuszeile, wenn der laufende Job NICHT zum sichtbaren Gespräch gehört.
-  function setElsewhereStatus() {
-    const root = window.__app;
-    this[p.status] = statusHtml('muted', root.t('chat.runningElsewhere'));
-  }
-
-  // Ein offenes, noch leeres Gespräch IST schon ein neues: es wird weiterbenutzt
-  // statt ein zweites leeres anzulegen. Ein Anlegen, das noch läuft, wird geteilt
-  // (Karte öffnen + Klick auf „Neu" kurz nacheinander) — sonst bleiben leere
-  // Sessions im Verlauf liegen.
-  async function startNewSession() {
-    if (!cfg.canOpen(this)) return;
-    const inFlight = `_new${L}SessionInFlight`;
-    if (this[inFlight]) return this[inFlight];
-    this[inFlight] = createSession.call(this).finally(() => { this[inFlight] = null; });
-    return this[inFlight];
-  }
-
-  // Weiterbenutzen wird VOR `onBeforeNewSession` geprüft: der Vorlauf (Buch-Chat:
-  // Cache-Wurf) gehört nur zu einem wirklich neuen Gespräch.
-  async function createSession() {
-    const g = gen(this);
-    try {
-      if (this[p.sessionId] && !(this[p.messages] || []).length && !this[p.loading]) {
-        this[p.status] = '';
-        return;
-      }
-      if (cfg.onBeforeNewSession) await cfg.onBeforeNewSession.call(this);
-      if (gen(this) !== g) return;
-      const { id } = await sendJson(cfg.newSessionUrl, 'POST', cfg.newSessionBody(this));
-      if (gen(this) !== g) return;
-      supersedeLoads(this);
-      this[p.sessionId] = id;
-      this[p.messages] = [];
-      this[p.status] = '';
-      this._hitMsgId = null;
-      await loadSessions.call(this);
-    } catch (e) {
-      console.error(`[startNew${L}Session]`, e);
-    }
-  }
+  const startNewSession = makeStartNewSession({ cfg, gen, loadSessions, supersedeLoads, runGuard: guard });
 
   // Ein Lauf gehört der Session, für die er gestartet wurde — nicht der Karte.
   // `viewing()` entscheidet deshalb bei jeder Anzeige und jedem Reload, ob das
@@ -193,6 +158,7 @@ export function makeChatMethods(cfg) {
     if (sessionId == null) { finishRun.call(this); return; }
     const root = window.__app;
     const g = gen(this);
+    guard.clear();
     this[p.runningSessionId] = sessionId;
     const viewing = () => shownSession(this) === sessionId;
     // Erst jetzt (nach dem POST bzw. Active-Check) erscheinen Fortschrittsbalken
@@ -210,7 +176,7 @@ export function makeChatMethods(cfg) {
       onProgress: (job) => {
         if (stale()) return;
         // Den Fortschritt traegt in diesem Fall die Zeile in der Historie.
-        if (!viewing()) { setElsewhereStatus.call(this); return; }
+        if (!viewing()) { guard.elsewhereStatus.call(this); return; }
         this[p.status] = this._runningJobStatus(job.statusText, job.tokensIn, job.tokensOut, job.maxTokensOut, job.progress, job.tokensPerSec, job.statusParams, job.cacheReadIn);
         // Werkzeug-Verlauf des laufenden Turns (agentische Chats, GET /jobs/:id → liveTools).
         this._liveToolLog = Array.isArray(job.liveTools) && job.liveTools.length
@@ -306,6 +272,7 @@ export function makeChatMethods(cfg) {
 
   // Lauf-State der Karte räumen: Job-Ende, Fehler, Löschen der laufenden Session.
   function finishRun() {
+    guard.clear();
     this[p.loading] = false;
     this._liveToolLog = null;
     if (p.progress) this[p.progress] = 0;
@@ -319,7 +286,11 @@ export function makeChatMethods(cfg) {
     scrollChatToBottom(cfg.scrollElId, () => this._hitMsgId);
   }
 
-  async function onVisible() { // Karte/Panel geöffnet
+  let waitingGen = null; // Senden, das auf ein Gespräch wartet: ein zweites Enter zählt nicht
+
+  const { onVisible, ensureSession } = makeOpenSession({ cfg, gen, showCard, startNewSession, loadSession, loadTarget: (ctx) => ctx[LOAD_TARGET] });
+
+  async function showCard() { // Karte/Panel geöffnet
     if (!cfg.canOpen(this) || await m[`_take${L}Jump`].call(this)) return;
     await loadSessions.call(this);
     if (this[p.sessions].length === 0) {
@@ -392,15 +363,41 @@ export function makeChatMethods(cfg) {
 
   // `opts.retryOf`: ID der unbeantworteten Frage, die diese Nachricht ersetzt
   // («Erneut fragen», retryOpen<L>Question) — der Server löscht sie vor dem Insert.
+  // `opts.text`/`opts.extra`: Frage und Zusatzfelder eines Sendens, das auf sein
+  // Gespräch gewartet hat (nur der Selbstaufruf unten).
   m[`send${L}Message`] = async function (opts) {
-    const retryOf = (opts && typeof opts === 'object' && !(opts instanceof Event)) ? opts.retryOf : null;
+    const { retryOf = null, text = null, extra: heldExtra = null } = (opts && typeof opts === 'object' && !(opts instanceof Event)) ? opts : {};
     const root = window.__app;
+    // Ein anderes Gespräch lädt oder entsteht gerade: die Frage gehört dorthin, nicht ins alte.
+    const target = this[LOAD_TARGET], open = this[p.sessionId];
+    const neu = this[`_new${L}SessionInFlight`];
+    const making = neu?.gen === gen(this) && neu.id == null ? neu : null;
+    const away = !!open && (!!making || (target != null && Number(target) !== Number(open)));
+    if (away && retryOf) return;
     // Nachtrag: ersetzt den Lauf, den die Karte für DIESES Gespräch pollt
     // (chat/shared.js#_handleChatPost). Lauf anderswo → Sperre unten.
-    const nachtrag = !retryOf && m[`is${L}SessionRunning`].call(this, this[p.sessionId]);
-    if ((this[p.loading] && !nachtrag) || !this[p.sessionId]) return;
-    const msg = (this[p.input] || '').trim();
-    if (!msg) return;
+    const nachtrag = !retryOf && !away && m[`is${L}SessionRunning`].call(this, this[p.sessionId]);
+    const msg = (text ?? this[p.input] ?? '').trim();
+    // Belegt ein Lauf eines anderen Gesprächs (noch das alte nach «Neu») die Karte: Hinweis statt Stille.
+    if (!msg || guard.busyRefusal.call(this, { away, nachtrag, retryOf })) return;
+    // Kein Gespräch offen (noch am Laden, oder das Öffnen ist gescheitert): erst
+    // eines holen, und wenn das scheitert, es sagen — der Text bleibt im Eingabefeld.
+    // Frage und Zusatzfelder VOR dem Warten festhalten: danach steht wieder der
+    // Entwurf im Feld, und der Modus des Schnellauftrags ist geräumt.
+    if (!this[p.sessionId] || away) {
+      const g = gen(this);
+      if (waitingGen === g) return;
+      waitingGen = g;
+      const held = { retryOf, clientMsgId: opts?.clientMsgId, text: msg, extra: cfg.sendExtra?.(this) || {} };
+      try { await ensureSession.call(this); } finally { if (waitingGen === g) waitingGen = null; }
+      if (gen(this) !== g) return;
+      // Im geladenen Gespräch läuft schon ein Lauf: nicht ungesehen ersetzen.
+      const want = making ? making.id : target;
+      const here = !!this[p.sessionId] && (!away || Number(this[p.sessionId]) === Number(want));
+      if (here && !this[p.loading]) return m[`send${L}Message`].call(this, held);
+      guard.waitRefusal.call(this, here, msg, m[`is${L}SessionRunning`].call(this, this[p.sessionId]) || runningInQueue(this[p.sessionId]));
+      return;
+    }
     // In diesem Gespräch läuft schon ein Lauf (anderer Tab/Gerät, früherer Besuch):
     // kein zweiter parallel — der Server lehnte ihn ohnehin mit 409 ab. Hinweis
     // zeigen und den laufenden Job über den Active-Check sichtbar machen.
@@ -415,9 +412,10 @@ export function makeChatMethods(cfg) {
     // Server (chat.js _handleChatPost) Doppel-Inserts dedupen kann.
     const lastMsg = this[p.messages][this[p.messages].length - 1];
     const isRetry = !!(lastMsg && lastMsg.role === 'user' && lastMsg.sendError && lastMsg.content === msg && lastMsg.clientMsgId);
-    const clientMsgId = isRetry ? lastMsg.clientMsgId : uuid();
+    const clientMsgId = isRetry ? lastMsg.clientMsgId : (retryOf && opts.clientMsgId) || uuid();
 
-    this[p.input] = '';
+    // Nach dem Warten kann im Feld ein anderer Text stehen: der bleibt.
+    if (text == null || String(this[p.input] || '').trim() === msg) this[p.input] = '';
     if (nachtrag) {
       // Alten Poller still abhängen (ohne Timer-Besitz steigt er aus,
       // job-helpers.js#startPoll) — sein «abgebrochen» kommt nie an.
@@ -442,7 +440,7 @@ export function makeChatMethods(cfg) {
     // trägt derselbe Text sie nach einem Fehlschlag wieder («Logik prüfen» → mode).
     const failed = this[FAILED_EXTRA];
     this[FAILED_EXTRA] = null;
-    const extra = { ...(failed?.sessionId === sessionId && failed.text === msg ? failed.extra : {}), ...cfg.sendExtra?.(this) };
+    const extra = { ...(failed?.sessionId === sessionId && failed.text === msg ? failed.extra : {}), ...(heldExtra || cfg.sendExtra?.(this)) };
     try {
       // Im try: wirft der Vorlauf, räumt der catch auf (sonst hinge `loading`, Text weg).
       if (cfg.onBeforeSend) await cfg.onBeforeSend.call(this);
@@ -589,6 +587,7 @@ export function makeChatMethods(cfg) {
     this[p.runningSessionId] = null;
     this[p.input] = '';
     this[FAILED_DRAFT] = null;
+    guard.clear();
     this[p.loading] = false;
     if (p.progress) this[p.progress] = 0;
     this[p.status] = '';

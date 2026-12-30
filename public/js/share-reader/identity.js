@@ -20,31 +20,46 @@ export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const EMAIL_MAX = 200;
 export function isValidEmail(e) { return !e || (e.length <= EMAIL_MAX && EMAIL_RE.test(e)); }
 
+// Gesperrter Speicher (Privatmodus, Cookies blockiert, Quota): der Wert lebt dann
+// nur im Speicher dieses Tabs. Ohne das bekäme jeder Aufruf von readerToken() ein
+// neues Token — ein Reviewer-Kommentar käme nicht unter dem gewählten Namen an.
+const mem = new Map();
+const local = () => localStorage;
+const session = () => sessionStorage;
+function read(store, key) {
+  if (mem.has(key)) return mem.get(key);
+  try { return store().getItem(key) || ''; } catch { return ''; }
+}
+function write(store, key, value) {
+  try { store().setItem(key, value); mem.delete(key); } catch { mem.set(key, value); }
+}
+function drop(store, key) {
+  try { store().removeItem(key); mem.delete(key); } catch { mem.set(key, ''); }
+}
+
 export function readerToken() {
-  let v = '';
-  try { v = localStorage.getItem(RT_KEY) || ''; } catch {}
+  let v = read(local, RT_KEY);
   if (!/^[A-Za-z0-9_-]{8,64}$/.test(v)) {
     const a = new Uint8Array(16);
     (crypto.getRandomValues ? crypto.getRandomValues(a) : a.fill(0));
     v = 'r' + Array.from(a, b => (b % 36).toString(36)).join('');
-    try { localStorage.setItem(RT_KEY, v); } catch {}
+    write(local, RT_KEY, v);
   }
   return v;
 }
-export function savedName() { try { return localStorage.getItem(NAME_KEY) || ''; } catch { return ''; } }
-export function rememberName(n) { try { if (n) localStorage.setItem(NAME_KEY, n); } catch {} }
-export function forgetName() { try { localStorage.removeItem(NAME_KEY); } catch {} }
+export function savedName() { return read(local, NAME_KEY); }
+export function rememberName(n) { if (n) write(local, NAME_KEY, n); }
+export function forgetName() { drop(local, NAME_KEY); }
 // Eine früher gespeicherte, ungültige Adresse gilt als nicht gesetzt — sonst
 // blockierte sie jeden Beitrag bis zur Korrektur.
 export function savedEmail() {
-  let v = '';
-  try { v = localStorage.getItem(EMAIL_KEY) || ''; } catch { return ''; }
+  const v = read(local, EMAIL_KEY);
   return isValidEmail(v) ? v : '';
 }
-export function rememberEmail(e) { try { if (e) localStorage.setItem(EMAIL_KEY, e); } catch {} }
-export function forgetEmail() { try { localStorage.removeItem(EMAIL_KEY); } catch {} }
-export function nameDismissed() { try { return sessionStorage.getItem(DISMISS_KEY) === '1'; } catch { return false; } }
-export function markNameDismissed() { try { sessionStorage.setItem(DISMISS_KEY, '1'); } catch {} }
+export function rememberEmail(e) { if (e) write(local, EMAIL_KEY, e); }
+export function forgetEmail() { drop(local, EMAIL_KEY); }
+export function nameDismissed() { return read(session, DISMISS_KEY) === '1'; }
+export function markNameDismissed() { write(session, DISMISS_KEY, '1'); }
 let releaseModal = null;
 let pendingResolve = null; // offenes ensureIdentity(): true = absenden, false = abbrechen
 let openModal = null;      // von setupIdentity gesetzt
@@ -122,7 +137,7 @@ export function setupIdentity({ t, menuSection, onIdentityChange }) {
     emailInput.maxLength = 200;
     emailInput.placeholder = t('name_modal_email');
     emailInput.setAttribute('aria-label', t('name_modal_email'));
-    try { emailInput.value = localStorage.getItem(EMAIL_KEY) || ''; } catch { emailInput.value = ''; }
+    emailInput.value = read(local, EMAIL_KEY);
     const emailHint = el('p', 'share-name-modal__hint', t('email_optional_hint'));
     const emailError = el('p', 'share-name-modal__error');
     emailError.setAttribute('role', 'alert');
@@ -154,6 +169,9 @@ export function setupIdentity({ t, menuSection, onIdentityChange }) {
         emailInput.focus();
         return;
       }
+      apply(n, e);
+    }
+    function apply(n, e) {
       const prevN = savedName();
       const prevE = savedEmail();
       if (n) rememberName(n); else forgetName();
@@ -176,16 +194,18 @@ export function setupIdentity({ t, menuSection, onIdentityChange }) {
     input.addEventListener('keydown', (e) => { if (isEnter(e)) { e.preventDefault(); emailInput.focus(); } });
     emailInput.addEventListener('keydown', (e) => { if (isEnter(e)) { e.preventDefault(); commit(); } });
     emailInput.addEventListener('input', () => { emailError.hidden = true; emailInput.removeAttribute('aria-invalid'); });
-    // „Anonym bleiben": Verzicht für die Session merken, ein wartender Beitrag
-    // geht anonym raus. Klick daneben schliesst nur (ein wartender Beitrag bleibt
+    // „Anonym bleiben": Verzicht für die Session merken, ein früher gesetzter
+    // Name samt Mail fällt weg (wie mit leeren Feldern gespeichert), ein
+    // wartender Beitrag geht anonym raus. Klick daneben schliesst nur (ein wartender Beitrag bleibt
     // ungesendet im Formular).
-    skip.addEventListener('click', () => { markNameDismissed(); closeNameModal(true); });
+    skip.addEventListener('click', () => apply('', ''));
     overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) closeNameModal(false); });
   }
 
   openModal = openNameModal;
   renderChip();
   rerenderChip = renderChip;
+  markSyncFailed = (on) => { syncFailed = on; renderChip(); };
 }
 
 // Review-Link (share-reader/review.js): statt „Dein Name" waehlt der Leser
@@ -193,6 +213,9 @@ export function setupIdentity({ t, menuSection, onIdentityChange }) {
 // derselben ID (`share-name-modal`) und beendet ihn ueber closeNameModal — so
 // bleiben Esc-Reihenfolge, Poll-Pause und ein wartender Beitrag unveraendert.
 let rerenderChip = null;
+let markSyncFailed = null;
+// Name/Mail auf den bisherigen Kommentaren (nicht) nachgezogen → Zeile am Chip.
+export function setIdentitySyncFailed(on) { markSyncFailed?.(!!on); }
 let identityKnown = null; // Review: „hat dieser Browser einen Reviewer-Namen?"
 export function setNameModalOpener(fn, known = null) {
   if (typeof fn === 'function') openModal = fn;

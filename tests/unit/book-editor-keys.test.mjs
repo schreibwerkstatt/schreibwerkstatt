@@ -286,3 +286,24 @@ test('Freiraum für den Kapitelkopf: nur solange im aktiven Abschnitt getippt wi
   ctx.onBlockFocusout(block, out);
   assert.equal(room(), '', 'Fokus weg, obwohl der Abschnitt nicht mehr aktiv ist');
 });
+
+test('Titel-Kopf: späte Ladeantwort überschreibt einen inzwischen gespeicherten Kopf nicht', async () => {
+  const ctx = headCtx({});
+  ctx._loadToken = 1;
+  let answer;
+  const load = withFetch(() => new Promise((r) => { answer = r; }), () => ctx._loadHeads(9, 1));
+  await withFetch(jsonFetch({ headline: { titel: 'Neu' } }), () => ctx.headSave({ pageId: 5 }, 'titel', { value: 'Neu' }));
+  answer(await jsonFetch({ enabled: true, pages: { 5: { titel: 'Alt' }, 6: { titel: 'Sechs' } } })());
+  await load;
+  assert.equal(ctx.headValue(5, 'titel'), 'Neu');
+  assert.equal(ctx.headValue(6, 'titel'), 'Sechs');
+});
+
+test('Titel-Kopf: Blur während des Wechsels verwirft die offene Eingabe nicht', async () => {
+  const ctx = headCtx({ 5: { titel: '' } });
+  ctx.headInput({ pageId: 5 }, 'titel', { value: 'Bleibt' });
+  ctx._switching = true;
+  ctx._canEdit = () => false;
+  await ctx.headSave({ pageId: 5 }, 'titel', { value: 'Bleibt' });
+  assert.equal(ctx.headFieldValue(5, 'titel'), 'Bleibt');
+});

@@ -7,6 +7,7 @@ import { scrollMethods } from './app-view/scroll.js';
 import { cardsMethods } from './app-view/cards.js';
 import { badgesMethods } from './app-view/badges.js';
 import { bookscopeMethods } from './app-view/bookscope.js';
+import { deleteConfirmMethods } from './app-view/delete-confirm.js';
 import { shareMethods } from './app-view/share.js';
 import { generatedToggles } from './app-view/_shared.js';
 
@@ -19,5 +20,6 @@ export const appViewMethods = {
   ...cardsMethods,
   ...badgesMethods,
   ...bookscopeMethods,
+  ...deleteConfirmMethods,
   ...shareMethods,
 };

@@ -25,7 +25,12 @@
       <tbody>
         <template x-for="item in sorted" :key="item.id">
           <tr>
-            <td x-text="item.name || $app.t('snapshots.untitled')"></td>
+            <td>
+              <span x-text="item.name || $app.t('snapshots.untitled')"></span>
+              <!-- Kommt samt Kommentaren mit dem Abschnitt zurück (docs/share-link.md). -->
+              <span class="badge badge--sm badge-neutral" x-show="item.share_links > 0"
+                    x-text="$app.tn('share.deleteNote.links', item.share_links || 0)"></span>
+            </td>
             <td x-text="item.chapter_name || $app.t('snapshots.trash.noChapter')"></td>
             <td x-text="$app.formatDate(item.deleted_at)"></td>
             <td x-text="item.deleted_by || '–'"></td>

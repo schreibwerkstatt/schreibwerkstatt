@@ -65,13 +65,17 @@ const FOCUSABLE = 'a[href], button:not([disabled]), textarea:not([disabled]), in
 // Overlay als modalen Dialog auszeichnen: role/aria-modal/aria-labelledby, Tab
 // zirkuliert innerhalb von `card`. Landet der Fokus trotzdem ausserhalb (Klick
 // in den Hintergrund, fokussierter Knopf beim Neuaufbau entfernt → <body>),
-// holt der Dialog ihn zurück — ausser er liegt in einem darüber geöffneten
-// Dialog (Namens-Abfrage über dem Composer). Liefert `release()`, das den
+// holt der Dialog ihn zurück, ans zuletzt fokussierte Element — ausser er liegt
+// in einem darüber geöffneten Dialog (Namens-Abfrage über dem Composer). Die
+// Karte selbst ist fokussierbar: ein Klick auf Text darin (Zitat markieren,
+// Hinweis antippen) landet auf ihr statt auf <body>. Liefert `release()`, das den
 // Fokus an das vorher fokussierte Element zurückgibt.
 export function makeModal(overlay, card, titleEl) {
   const prev = document.activeElement;
   card.setAttribute('role', 'dialog');
   card.setAttribute('aria-modal', 'true');
+  if (!card.hasAttribute('tabindex')) card.setAttribute('tabindex', '-1');
+  let lastFocus = null;
   if (titleEl) {
     if (!titleEl.id) titleEl.id = 'share-dlg-' + Math.random().toString(36).slice(2, 9);
     card.setAttribute('aria-labelledby', titleEl.id);
@@ -82,14 +86,13 @@ export function makeModal(overlay, card, titleEl) {
     if (!items.length) return;
     const first = items[0];
     const last = items[items.length - 1];
-    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === card)) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   });
   const reclaim = () => {
     if (!overlay.isConnected) return;
     const items = [...card.querySelectorAll(FOCUSABLE)].filter(n => n.offsetParent !== null);
-    const target = items[0] || card;
-    if (target === card && !card.hasAttribute('tabindex')) card.setAttribute('tabindex', '-1');
+    const target = lastFocus && items.includes(lastFocus) ? lastFocus : (items[0] || card);
     try { target.focus({ preventScroll: true }); } catch {}
   };
   const inOtherDialog = (n) => {
@@ -97,7 +100,8 @@ export function makeModal(overlay, card, titleEl) {
     return !!dlg && dlg !== card;
   };
   const onFocusIn = (e) => {
-    if (card.contains(e.target) || inOtherDialog(e.target)) return;
+    if (card.contains(e.target)) { if (e.target !== card) lastFocus = e.target; return; }
+    if (inOtherDialog(e.target)) return;
     reclaim();
   };
   // Entfernter Fokus-Träger meldet kein focusin — nach focusout prüfen, ob der

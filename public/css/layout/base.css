@@ -96,8 +96,12 @@ body {
   body { padding: var(--space-xl) var(--space-xl) 56px; }
 }
 
+/* Desktop: unterer Rand = unterer Klebe-Abstand der Seitenleiste
+   (layout/twocolumn.css). Ein grösserer Rand liesse `.layout` höher enden als
+   die klebende Leiste, und am Seitenende rutschte der Seitenbaum nach oben —
+   bei nachladenden Listen bei jedem Nachladen hin und zurück. */
 @media (min-width: 960px) {
-  body { padding: var(--space-xl) var(--space-xl) 56px; max-width: 2000px; }
+  body { padding: var(--space-xl) var(--space-xl) var(--sticky-bottom); max-width: 2000px; }
 }
 
 h1 {

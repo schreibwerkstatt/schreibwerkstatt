@@ -161,6 +161,62 @@ test('Word-Rücklauf: nur neue Antworten — Vorschau zählt sie, Einlesen ist m
   }
 });
 
+// «Alle übernehmen» in der Karte: der Abschnitt trägt danach den neuen Stand,
+// die Rückfrage nennt Aktion und Rückweg,
+// und ein Vorschlag zu einem verschwundenen Absatz steht als Hinweis in der Karte.
+test('Word-Rücklauf: «Alle übernehmen» in der Karte, Rest bleibt als Hinweis stehen', async ({ page }) => {
+  await bootApp(page);
+  await selectSeededBook(page);
+  const { pageId, html, bookId } = await page.evaluate(async (body) => {
+    const nav = window.Alpine.store('nav');
+    const first = nav.pages[0];
+    const created = await (await fetch('/content/pages', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ book_id: nav.selectedBookId, chapter_id: first.chapter_id || undefined, name: 'E2E Word Karte', html: body }),
+    })).json();
+    nav.pages = [...nav.pages, { ...created, chapterName: first.chapterName }];
+    const pd = await (await fetch('/content/pages/' + created.id, { cache: 'no-store' })).json();
+    return { pageId: created.id, html: pd.html, bookId: nav.selectedBookId };
+  }, PAGE_HTML);
+  const name = 'e2e-karte.docx';
+  try {
+    const docx = await makeReviewedDocx({
+      bundle: { scope: 'page', book: { id: bookId, name: 'E2E' }, groups: [{ chapterId: null, chapter: null, pages: [{ p: { id: pageId, name: 'E2E Word Karte' }, pd: { html } }] }] },
+      edits: { replace: [{ find: 'bellt laut', replace: 'kläfft leise' }, { find: 'warmen Ofen', replace: 'kalten Herd' }] },
+    });
+    await page.evaluate(() => window.__app.toggleDocxExportCard());
+    const card = page.locator('.docx-export-card');
+    await card.locator('.docx-review .collapsible-toggle').click();
+    await card.locator('.docx-review input[type=file]').setInputFiles({ name, mimeType: 'application/octet-stream', buffer: docx });
+    await card.locator('.docx-review-preview .primary').click();
+    const row = card.locator('.docx-review-row', { hasText: name });
+    await expect(row).toBeVisible({ timeout: 15000 });
+    // Zweiter Absatz inzwischen gelöscht.
+    await page.evaluate(async (pid) => {
+      const pd = await (await fetch('/content/pages/' + pid, { cache: 'no-store' })).json();
+      await fetch('/content/pages/' + pid, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: pd.name, html: pd.html.replace(/<p[^>]*>Die Katze[\s\S]*?<\/p>/, ''), expected_updated_at: pd.updated_at }),
+      });
+    }, pageId);
+    await row.locator('button:not(.icon-btn)').click();
+    const dialog = page.locator('#app-confirm-dialog');
+    await expect(dialog).toContainText(/Versionen|revisions/);
+    await expect(dialog.locator('.confirm-dialog-btn--primary')).toHaveText(/Übernehmen|Apply/);
+    await dialog.locator('.confirm-dialog-btn--primary').click();
+    await expect.poll(() => serverHtml(page, pageId)).toContain('kläfft leise');
+    const notes = card.locator('.docx-review-notes');
+    await expect(notes).toContainText(/1 (Vorschlag gehört zu einem Absatz|suggestion belongs to a paragraph)/);
+    expect(await card.locator('.docx-review-body > .card-hint').first().evaluate(el => getComputedStyle(el).textAlign)).not.toBe('right');
+  } finally {
+    await page.evaluate(async ({ pid, name }) => {
+      const imps = await (await fetch(`/share/api/review-imports?book_id=${window.Alpine.store('nav').selectedBookId}`)).json();
+      for (const i of imps) if (i.filename === name) await fetch(`/share/api/review-imports/${i.id}`, { method: 'DELETE' });
+      await fetch('/content/pages/' + pid, { method: 'DELETE' });
+    }, { pid: pageId, name });
+  }
+});
+
 // Was Word nicht markieren kann (Listen, Tabellen, Gedichte, Codeblöcke,
 // nicht mehr auffindbare Stellen), zählt der Export als `review.skipped`; die
 // Karte nennt die Zahl nach dem Export, bis zum nächsten Export. Job-Antworten

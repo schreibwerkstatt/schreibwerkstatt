@@ -8,9 +8,7 @@
     <div class="card-header-titlebar">
       <span class="card-eyebrow" x-text="$app.selectedBookName"></span>
       <span class="card-title" x-text="$app.t('weltfakten.title')"></span>
-      <div class="card-subline" x-show="wfUpdatedAt && !cardLoading">
-        <span class="card-timestamp" x-text="$app.t('common.asOf', { date: $app.formatLastRun(wfUpdatedAt) })"></span>
-      </div>
+      <div x-analysis-stand="!cardLoading && $store.jobs.analysisStand.fakten"></div>
     </div>
     <div class="card-actions">
       <button type="button" class="icon-btn icon-btn--ghost" x-show="$store.nav.selectedBookId"
@@ -56,27 +54,28 @@
       <span x-text="$app.t('weltfakten.widerlegt')"></span>
       <span class="count-badge" x-text="wfRefutedCount"></span>
     </button>
+    <!-- @include view-menu -->
     <span class="filter-count" x-text="wfFiltered.length + ' / ' + fakten.length"></span>
   </div>
 
-  <!-- Fakten nach Kategorie gruppiert -->
+  <!-- Fakten in Gruppen: Kategorie oder Kapitel (Ansichts-Menü) -->
   <div x-show="fakten.length > 0" class="weltfakten-groups">
-    <!-- Gruppe = klappbare Sektion (collapsible); der Klappzustand liegt je Kategorie
+    <!-- Gruppe = klappbare Sektion (collapsible); der Klappzustand liegt je Gruppe
          in wfOpenGroups (x-modelable). Bei aktivem Filter öffnet wfGroupForced die
          Gruppe, damit Treffer sichtbar sind; bei gewählter Kategorie fehlt der Kopf. -->
-    <template x-for="g in wfGroupsShown" :key="g.kategorie">
-      <div class="weltfakten-group" x-data="collapsible(true)" x-modelable="open" x-model="wfOpenGroups[g.kategorie]"
+    <template x-for="g in wfGroupsShown" :key="g.key">
+      <div class="weltfakten-group" x-data="collapsible(true)" x-modelable="open" x-model="wfOpenGroups[g.key]"
            x-effect="if (wfGroupForced()) open = true">
         <button type="button" class="collapsible-toggle weltfakten-group-head" x-bind="trigger"
-                x-show="!wfFilters.kategorie">
+                x-show="g.kapitel || !wfFilters.kategorie">
           <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
-          <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + wfKatIcon(g.kategorie)"/></svg>
-          <span x-text="wfKatLabel(g.kategorie)"></span>
+          <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + (g.kapitel ? 'book-open' : wfKatIcon(g.kategorie))"/></svg>
+          <span x-text="wfGroupLabel(g)"></span>
           <span class="count-badge" x-text="g.fakten.length"></span>
         </button>
         <div x-bind="panel" x-cloak>
         <div class="entity-list entity-list--accented">
-          <template x-for="f in listWindowed(g.fakten, g.kategorie)" :key="f.id">
+          <template x-for="f in listWindowed(g.fakten, g.key)" :key="f.id">
             <div class="weltfakten-item" :class="{ 'weltfakten-item--folge': g.folgen.has(f.id) }">
               <!-- Zeile (DESIGN.md «Listen-Anriss»): die Aussage ist der Titel-Knopf und
                    öffnet das Bearbeiten; Chevron-Knopf und übriger Zeilenkörper klappen
@@ -94,13 +93,10 @@
                         :data-tip="$app.t('weltfakten.manualHint', { felder: wfManualLabel(f) })" x-text="$app.t('weltfakten.manual')"></span>
                   <span x-show="f.widerlegt" class="badge badge-warn weltfakten-widerlegt"
                         :data-tip="$app.t('weltfakten.widerlegtTip')" x-text="$app.t('weltfakten.widerlegt')"></span>
-                  <div class="entity-refs weltfakten-row-meta" x-show="f.chapter_refs?.length || f.page_ids?.length || f.seite">
-                    <template x-for="k in wfKapitelRefs(f)" :key="k.chapter_id">
-                      <button type="button" class="entity-ref" x-entity-ref="{ type: 'kapitel', id: k.chapter_id, name: k.chapter_name }"></button>
-                    </template>
-                    <template x-for="id in (f.page_ids || [])" :key="'s' + id">
-                      <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id }"></button>
-                    </template>
+                  <span x-show="g.kapitel" class="entity-row-meta" x-text="wfKatLabel(f.kategorie)"></span>
+                  <div class="entity-refs weltfakten-row-meta" x-show="f.chapter_refs?.length || f.page_ids?.length || f.seite"
+                       x-data="entryPlaces(() => ({ pages: f.page_ids, chapters: wfKapitel(f), grouped: !!g.kapitel }))">
+                    <!-- @include entry-places -->
                     <template x-if="f.seite && !f.page_ids?.length">
                       <span class="muted-msg muted-msg--sm" x-text="f.seite"></span>
                     </template>
@@ -124,9 +120,9 @@
             </div>
           </template>
           <button type="button" class="btn-compact list-window-more"
-                  x-show="listWindowRest(g.fakten, g.kategorie) > 0" x-cloak
-                  x-list-more="listWindowMore(g.kategorie)" @click="listWindowMore(g.kategorie)"
-                  x-text="$app.t('common.showMore', { n: listWindowRest(g.fakten, g.kategorie) })"></button>
+                  x-show="listWindowRest(g.fakten, g.key) > 0" x-cloak
+                  x-list-more="listWindowMore(g.key)" @click="listWindowMore(g.key)"
+                  x-text="$app.t('common.showMore', { n: listWindowRest(g.fakten, g.key) })"></button>
         </div>
         </div>
       </div>

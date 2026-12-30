@@ -46,7 +46,7 @@ export async function appendPassage(pageId, passageHtml) {
     const page = await contentRepo.loadPage(pageId, { fresh: true });
     const html = isEmptyManuscript(page.html) ? blocks : page.html + blocks;
     try {
-      const saved = await savePage(pageId, { html, keepName: true, source: 'main', expectedUpdatedAt: page.updated_at });
+      const saved = await savePage(pageId, { html, source: 'main', expectedUpdatedAt: page.updated_at });
       return { ...page, html, updated_at: saved?.updated_at || page.updated_at };
     } catch (e) {
       if (attempt || !isPageConflict(e)) throw e;

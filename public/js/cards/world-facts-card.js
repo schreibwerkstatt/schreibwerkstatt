@@ -7,7 +7,8 @@
 // oder umformulierte Analyse-Aussagen bleiben verworfen (Liste «ausgeblendet»,
 // wiederherstellbar). Je prüfbarem Fakt zeigt die Karte das Faktencheck-Urteil samt
 // Beleg und startet auf Wunsch eine Einzelprüfung (POST /jobs/faktencheck mit fact_id).
-// Gruppierung nach Kategorie; Filter über Suche, Kapitel und Kategorie.
+// Gruppierung nach Kategorie oder Kapitel (world-facts-groups.js); Filter über Suche,
+// Kapitel und Kategorie.
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { fetchJson, sendJson } from '../utils.js';
 import { tFetchError } from '../i18n.js';
@@ -19,6 +20,10 @@ import { isSelectedBook, loadToken } from './book-guard.js';
 import { listWindowState, listWindowMethods } from '../list-window.js';
 import { actionMenuState, actionMenuMethods } from '../action-menu.js';
 import { isRowBodyClick } from '../row-click.js';
+import { chapterRef, chapterGroupLabel, groupByChapterItem } from '../chapter-groups.js';
+import { nachSubjekt, subjektFolgen, faktKapitelRefs, faktenNachKategorie, faktenNachKapitel, faktenGruppenKeys } from './world-facts-groups.js';
+
+export { nachSubjekt, subjektFolgen, faktKapitelRefs };
 
 // Harte Kategorie-Gruppierung — SSoT für Reihenfolge + Icon je Key. Spiegelt die
 // Whitelist FAKT_KATEGORIE_WL (db/schema.js) und das Prompt-Enum
@@ -47,6 +52,8 @@ const KAT_ICON = {
 // Persistenz-Layer und wird in `resetState` nicht mehr mitgesetzt.
 const WF_FILTER_SCOPES = [
   { scope: 'wfFilters', key: 'wfFilters', defaults: { suche: '', kategorie: '', kapitelId: '', widerlegt: false } },
+  // Ansichts-Menü: eigener Scope, die Ansicht ist kein Filter.
+  { scope: 'wfView', key: 'wfView', defaults: { groupByChapter: false } },
 ];
 
 // Ablehnungs-Codes der Start-Route → vorhandene Hinweistexte der Faktencheck-Sektion.
@@ -66,39 +73,6 @@ const faktDraft = (f) => ({
 });
 
 const _katRank = new Map(KAT_ORDER.map((k, i) => [k, i]));
-// Pure: Fakten zum selben Subjekt beisammen, Subjekte in der Reihenfolge ihres
-// ersten Fakts, Fakten ohne Subjekt am Schluss. Der Lauf «Nur Änderungen» hängt neue
-// Fakten hinten an — ohne diese Folge stünden sie weit weg von ihren Nachbarn.
-export function nachSubjekt(fakten) {
-  const gruppen = new Map(), ohne = [];
-  for (const f of fakten) {
-    const s = (f.subjekt || '').trim().toLowerCase();
-    if (!s) { ohne.push(f); continue; }
-    if (!gruppen.has(s)) gruppen.set(s, []);
-    gruppen.get(s).push(f);
-  }
-  return [...gruppen.values(), ohne].flat();
-}
-
-// Pure: IDs der Fakten, deren Vorgänger dasselbe Subjekt hat (Liste aus nachSubjekt).
-// Diese Zeilen nennen das Subjekt nicht noch einmal.
-export function subjektFolgen(fakten) {
-  const out = new Set();
-  let vor = '';
-  for (const f of fakten) {
-    const s = (f.subjekt || '').trim().toLowerCase();
-    if (s && s === vor) out.add(f.id);
-    vor = s;
-  }
-  return out;
-}
-
-// Pure: Kapitel-Verweise der Zeile. Ein belegter Abschnitt trägt sein Kapitel schon im
-// Tooltip; daneben steht nur, was der Autor selbst als Kapitel gesetzt hat.
-export function faktKapitelRefs(f) {
-  const refs = f.chapter_refs || [];
-  return f.page_ids?.length ? refs.filter(r => r.manual) : refs;
-}
 
 function _normKat(k) {
   return _katRank.has(k) ? k : 'sonstiges';
@@ -111,11 +85,10 @@ const WF_GROUP_STEP = 40;
 const WF_GROUPS_KEY = '*';
 
 /** Stilles Neuladen (Tab-Rückkehr): bringt die Antwort nichts, was die Karte anders
- *  zeigen würde? Vergleicht jedes angezeigte Feld — Fakten, Stand, Scan, Faktencheck-
+ *  zeigen würde? Vergleicht jedes angezeigte Feld — Fakten, Scan, Faktencheck-
  *  Opt-in und die Liste «ausgeblendet». Pure, getestet. */
 export function wfSameResponse(data, st) {
   return sameData(data?.fakten || [], st.fakten)
-    && (data?.updated_at || null) === st.wfUpdatedAt
     && !!data?.scanned === st.wfScanned
     && !!data?.factcheck?.bookOptIn === st.wfFactcheck.bookOptIn
     && sameData(Array.isArray(data?.ausgeblendet) ? data.ausgeblendet : [], st.wfAusgeblendet || []);
@@ -125,11 +98,11 @@ export function registerWorldFactsCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
   window.Alpine.data('worldFactsCard', () => ({
     fakten: [],
-    wfUpdatedAt: null,
     // Lief die Komplettanalyse schon? Trennt „nie analysiert" von „analysiert,
     // nichts gefunden" — sonst fordert der Leer-Zustand einen Lauf, der lief.
     wfScanned: false,
     wfFilters: { suche: '', kategorie: '', kapitelId: '', widerlegt: false },
+    wfView: { groupByChapter: false },
     wfOpenGroups: {},
     // Faktencheck-Sektion: Buch-Opt-in (vom Server) + Laufzustand + Ergebnis des letzten Laufs.
     wfFactcheck: { bookOptIn: false, kategorien: [] },
@@ -154,6 +127,7 @@ export function registerWorldFactsCard() {
     // Aktionsmenü je Fakt (action-menu.js); Ziel = world_facts.id.
     ...actionMenuState(),
     _lifecycle: null,
+    _memos: {},
     // Lade-Token (book-guard.js#loadToken) für loadWorldFacts.
     _wfLoadSeq: 0,
     // _memos: nicht-reaktiver Memo-Cache (lazy via _memo, Reset in loadWorldFacts) —
@@ -165,7 +139,7 @@ export function registerWorldFactsCard() {
         showFlag: 'showWorldFactsCard',
         timerKeys: ['_wfFcPollTimer'],
         resetState: {
-          fakten: [], wfUpdatedAt: null, wfScanned: false, wfOpenGroups: {},
+          fakten: [], wfScanned: false, wfOpenGroups: {},
           wfFactcheck: { bookOptIn: false, kategorien: [] }, wfAusgeblendet: [], wfLoadError: '', wfFcFactId: null,
           wfFcRunning: false, wfFcProgress: 0,
           wfFcStatusKey: '', wfFcStatusParams: null, wfFcResult: null, wfFcError: '',
@@ -238,7 +212,6 @@ export function registerWorldFactsCard() {
         if (silent && wfSameResponse(data, this)) return;
         const prevOpen = silent ? this.wfOpenGroups : {};
         this.fakten = data?.fakten || [];
-        this.wfUpdatedAt = data?.updated_at || null;
         this.wfScanned = !!data?.scanned;
         this.wfFactcheck = {
           bookOptIn: !!data?.factcheck?.bookOptIn,
@@ -249,7 +222,7 @@ export function registerWorldFactsCard() {
         this._wfSettleGoneEdit();
         // Glossar startet aufgeklappt — reine Nachschlage-Ansicht, alle Gruppen offen.
         const open = {};
-        for (const k of this.wfKategorieListe) open[k] = prevOpen[k] ?? true;
+        for (const k of faktenGruppenKeys(this.fakten, this.wfKategorieListe)) open[k] = prevOpen[k] ?? true;
         this.wfOpenGroups = open;
       } catch (e) {
         console.error('[loadWorldFacts]', e);
@@ -296,8 +269,6 @@ export function registerWorldFactsCard() {
         () => this.wfKategorieListe.map(k => ({ value: k, label: `${this.wfKatLabel(k)} (${this.wfKatCount(k)})` })));
     },
 
-    wfKapitelRefs: faktKapitelRefs,
-
     // i18n-Label + Lucide-Icon je Kategorie-Key (für Gruppen-Köpfe).
     // Geschützte Felder als lesbare Liste fürs Abzeichen («Aussage, Subjekt»).
     wfManualLabel(f) {
@@ -316,7 +287,7 @@ export function registerWorldFactsCard() {
 
     // Gruppen klappen über collapsible() (Zustand in wfOpenGroups, x-modelable).
     // Zwangsoffen bei aktiver Suche/Kapitel-/Widerlegt-Filter (Treffer müssen
-    // sichtbar sein) und bei gewählter Kategorie (Gruppen-Kopf ist dort aus).
+    // sichtbar sein) und bei gewählter Kategorie (ihr Gruppen-Kopf ist dort aus).
     wfGroupForced() {
       return !!(this.wfFilters.kategorie || this._wfKapitelFilter() || this.wfFilters.widerlegt || this.wfFilters.suche.trim());
     },
@@ -539,24 +510,27 @@ export function registerWorldFactsCard() {
       return /^https?:\/\//i.test(q) ? q : '';
     },
 
-    // Gefilterte Fakten nach Kategorie gruppiert, in kanonischer Reihenfolge:
-    // [{ kategorie (Key), fakten[] }], je Kategorie nach Subjekt gebündelt.
+    // Gefilterte Fakten in Gruppen (world-facts-groups.js), je Gruppe nach Subjekt gebündelt.
     get wfGrouped() {
-      const filtered = this.wfFiltered;
-      return this._memo('grouped', [filtered], () => {
-        const groups = new Map();
-        for (const f of filtered) {
-          const k = _normKat(f.kategorie);
-          if (!groups.has(k)) groups.set(k, []);
-          groups.get(k).push(f);
-        }
-        return KAT_ORDER
-          .filter(k => groups.has(k))
-          .map(k => {
-            const fakten = nachSubjekt(groups.get(k));
-            return { kategorie: k, fakten, folgen: subjektFolgen(fakten) };
-          });
-      });
+      const root = window.__app;
+      const filtered = this.wfFiltered, byChapter = this.wfView.groupByChapter;
+      return this._memo('grouped', [filtered, byChapter, root._chapterLabelMap, root._chapterIdOrderMap], () => (byChapter
+        ? faktenNachKapitel(filtered, f => chapterRef(f.chapter_ids, { labelOf: id => root._kapitelLabel(id), idxOf: id => root._chapterIdIdx(id) }))
+        : faktenNachKategorie(filtered, KAT_ORDER, f => _normKat(f.kategorie))));
+    },
+    wfGroupLabel(g) {
+      return g.kapitel ? chapterGroupLabel(g.kapitel, (k, p) => window.__app.t(k, p)) : this.wfKatLabel(g.kategorie);
+    },
+    // Kapitel eines Fakts in der Form von entryPlaces (passage-links.js).
+    wfKapitel(f) { return faktKapitelRefs(f).map(r => ({ chapter_id: r.chapter_id, name: r.chapter_name })); },
+
+    // Ansichts-Menü der Filterleiste (view-menu.html).
+    viewMenuSpec() {
+      const t = (k, p) => window.__app.t(k, p);
+      return { tip: t('chapterGroups.tip'), items: [groupByChapterItem({
+        on: this.wfView.groupByChapter, tip: t('weltfakten.view.groupTip'),
+        toggle: () => { this.wfView.groupByChapter = !this.wfView.groupByChapter; },
+      }, t)] };
     },
 
     // Gerenderte Gruppen: eine Gruppe steht, sobald die Startzeilen der Gruppen

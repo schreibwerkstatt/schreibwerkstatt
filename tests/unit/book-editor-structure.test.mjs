@@ -40,6 +40,7 @@ function ctx(blocks) {
     _blockById(id) { return this.blocks.find((b) => b.pageId === id) || null; },
     loads: [], pulls: [],
     _load(id) { this.loads.push(id); },
+    _restoreBlockDrafts() {}, _deactivateBlock() { this.activePageId = null; },
     async _pullRemoteBlock(id) { this.pulls.push(id); },
   };
   return c;

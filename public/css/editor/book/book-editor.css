@@ -131,6 +131,20 @@
     inset-inline: auto;
   }
   .book-editor-layout--comments-flat .book-editor-comment-marker { display: none; }
+  /* Gewählter Thread als Karte am unteren Bildrand, wie in der Notebook-
+     Leseansicht (components/comment-rail.css). */
+  .book-editor-layout--comments-flat .book-editor-comments__layer > .comment-rail__thread--selected:not(.comment-rail__thread--gone) {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: var(--z-dock);
+    max-width: 640px;
+    max-height: 45dvh;
+    margin-inline: auto;
+    overflow-y: auto;
+    opacity: 1;
+    box-shadow: var(--shadow-lg);
+  }
+  .book-editor-layout--comments-flat .comment-rail__thread--selected:not(.comment-rail__thread--gone) .comment-rail__sheet-close { display: inline-flex; }
 
   /* Allgemeine (nicht-verankerte) Kommentare: zentrierter Block UNTER dem
      gesamten Layout (Sibling von .book-editor-layout, KEIN Grid-Item — sonst
@@ -427,11 +441,11 @@
   /* Find-Highlights — dieselben Tokens wie der Notebook-Finder. */
   ::highlight(book-editor-find-match) {
     background: var(--color-find-match-bg);
-    color: inherit;
+    color: var(--color-find-text);
   }
   ::highlight(book-editor-find-current) {
     background: var(--color-find-current-bg);
-    color: var(--color-find-current-text);
+    color: var(--color-find-text);
   }
 
   /* Verankerte Leser-Kommentar-Stellen (Kommentar-Leiste). Dezenter Hintergrund +

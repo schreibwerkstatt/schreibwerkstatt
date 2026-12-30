@@ -162,35 +162,35 @@ test('normalizeForCompare: orphan Text wird normalisiert (verpackt in <p>)', () 
 test('buildSavePayload: liefert Pflichtfelder + erwartete Form', () => {
   const p = buildSavePayload({
     html: '<p>x</p>',
-    pageName: 'Page 1',
     source: 'main',
     expectedUpdatedAt: '2026-05-20T10:00:00.000Z',
   });
   assert.deepEqual(p, {
     html: '<p>x</p>',
-    name: 'Page 1',
     source: 'main',
     expected_updated_at: '2026-05-20T10:00:00.000Z',
   });
 });
 
 test('buildSavePayload: source=focus akzeptiert', () => {
-  const p = buildSavePayload({ html: '', pageName: 'P', source: 'focus' });
+  const p = buildSavePayload({ html: '', source: 'focus' });
   assert.equal(p.source, 'focus');
   assert.equal(p.expected_updated_at, null);
 });
 
 test('buildSavePayload: wirft bei fehlendem html', () => {
-  assert.throws(() => buildSavePayload({ pageName: 'P', source: 'main' }), /html required/);
+  assert.throws(() => buildSavePayload({ source: 'main' }), /html required/);
 });
 
-test('buildSavePayload: wirft bei fehlendem pageName', () => {
-  assert.throws(() => buildSavePayload({ html: '', source: 'main' }), /pageName required/);
+// Ein Text-Save benennt nicht um: ein mitgeschickter Name wäre ein alter Stand
+// und machte eine Umbenennung von anderswo rückgängig.
+test('buildSavePayload: nie ein Namensfeld', () => {
+  assert.equal('name' in buildSavePayload({ html: '', pageName: 'P', source: 'main' }), false);
 });
 
 test('buildSavePayload: wirft bei ungültigem source', () => {
-  assert.throws(() => buildSavePayload({ html: '', pageName: 'P', source: 'both' }), /invalid source/);
-  assert.throws(() => buildSavePayload({ html: '', pageName: 'P' }), /invalid source/);
+  assert.throws(() => buildSavePayload({ html: '', source: 'both' }), /invalid source/);
+  assert.throws(() => buildSavePayload({ html: '' }), /invalid source/);
 });
 
 // ────────── isNoChange ──────────

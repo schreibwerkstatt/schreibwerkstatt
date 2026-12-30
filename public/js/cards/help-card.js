@@ -20,6 +20,7 @@
 // mit — ohne das bliebe der Punkt bis zum naechsten Reload stehen.
 
 import { fetchJson, formatIsoDay } from '../utils.js';
+import { refreshConfigCopy } from '../app/pending-prefs.js';
 import { featureByKey, REQUIRED_CONFIG_FLAGS, configFlags } from './feature-registry.js';
 import { buildHelpSections } from './help-catalog.js';
 import { memoMethods } from './card-memo.js';
@@ -183,6 +184,7 @@ export function registerHelpCard() {
           credentials: 'same-origin',
           body: JSON.stringify({ version: latest }),
         });
+        refreshConfigCopy();
       } catch (_) { /* non-fatal: naechster Boot holt den Stand vom Server */ }
     },
 

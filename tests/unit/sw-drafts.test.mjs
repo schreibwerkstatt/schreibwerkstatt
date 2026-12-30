@@ -123,6 +123,22 @@ test('eigene Save-Kennungen gehen als Strings mit, nur die auf der Basis des Ent
   assert.equal(rec.puts[0].body.base_html, '<p>alt</p>');
 });
 
+test('leerer Entwurf bleibt für die App; Bild zählt als Inhalt, bestätigt leer geht', async () => {
+  const rec = fetchRecorder(200);
+  const sw = load({
+    drafts: [
+      [KEY(5), draft({ html: '<h2><br></h2><p>&nbsp;</p>' })],
+      [KEY(6), draft({ html: '<p><img src="/x.png"></p>' })],
+      [KEY(7), draft({ html: '<h2></h2>', allowEmpty: true })],
+      [KEY(8), draft({ html: '', allowEmpty: true })],
+      [KEY(9), draft({ html: '' })],
+    ],
+    fetchImpl: rec.impl,
+  });
+  await sw.flush();
+  assert.deepEqual(rec.puts.map((p) => p.url).sort(), ['/content/pages/6', '/content/pages/7', '/content/pages/8']);
+});
+
 test('gesendet: Entwurf fällt, Vermerk sent:, Broadcast mit Stand, Tabs erfahren es', async () => {
   const rec = fetchRecorder(200);
   const sw = load({ drafts: [[KEY(5), draft()]], fetchImpl: rec.impl });

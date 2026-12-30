@@ -15,6 +15,7 @@ const { SHARE_CREATE_MIN_ROLE } = require('../../db/share-links');
 const { guardBook, sessionEmail } = require('../../lib/acl');
 const { emitBookMeta } = require('../../lib/book-events');
 const { resolveBidsToPages } = require('../../lib/share-helpers');
+const { locateQuotes } = require('../../lib/quote-pages');
 const logger = require('../../logger');
 const { requireSession, guardImport } = require('./api');
 
@@ -42,7 +43,13 @@ function register(router) {
     const rows = reviewImports.openSuggestionsOfImport(imp.origin.importId);
     const bids = new Set(rows.map(r => String(r.anchor_bid).toLowerCase()));
     const bidToPage = await resolveBidsToPages(imp.book_id, bids);
-    res.json(rows.map(r => ({ ...r, page_id: bidToPage[String(r.anchor_bid).toLowerCase()] ?? null })));
+    const pageOf = (r) => bidToPage[String(r.anchor_bid).toLowerCase()] ?? null;
+    // Absatz löschen, dessen Block weg ist: steht sein Text noch irgendwo (mit einem Nachbarn
+    // verschmolzen), ist er nicht gelöscht.
+    const lost = rows.filter(r => r.suggestion_kind === 'delete_block' && pageOf(r) == null && r.anchor_quote);
+    const stands = new Map();
+    if (lost.length) (await locateQuotes(imp.book_id, lost.map(r => ({ zitat: r.anchor_quote })), { exact: true })).forEach((id, i) => stands.set(lost[i].id, id));
+    res.json(rows.map(r => ({ ...r, page_id: pageOf(r), text_page_id: stands.get(r.id) ?? null })));
   });
 
   router.delete('/api/review-imports/:id', requireSession, (req, res) => {

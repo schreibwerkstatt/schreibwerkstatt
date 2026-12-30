@@ -25,6 +25,7 @@ import { setStructureOwner, whenStructureQueueReady } from '../repo/structure-qu
 import { installFileLaunch } from './boot/file-launch.js';
 import { sweepStaleJobKeys } from '../storage-sweep.js';
 import { SHELL_PROTOCOL } from '../shell-protocol.js';
+import { lockHash, unlockHash } from './nav-intent.js';
 import { isUpdateRequired, isBuildStale } from './boot/update-policy.js';
 import { detectMac } from '../kbd-format.js';
 import { initErrorTracking } from '../error-tracking.js';
@@ -104,7 +105,9 @@ export const appInitMethods = {
     this._initTtsProof?.(signal);
     // Sleep/Wake-Recovery: bei längerer Hide-Phase (>30 s) Daten neu laden,
     // sonst bleiben Listen leer (in-flight Fetches sterben mit TCP-Socket).
-    let _hiddenAt = 0;
+    // Im Hintergrund gestartet (Deploy-Reload, «In neuem Tab öffnen»): kein
+    // `hidden`-Ereignis, das erste Anzeigen muss trotzdem abgleichen.
+    let _hiddenAt = document.visibilityState === 'hidden' ? Date.now() : 0;
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') { _hiddenAt = Date.now(); return; }
       if (!_hiddenAt) return;
@@ -128,6 +131,10 @@ export const appInitMethods = {
     }, { signal });
     window.addEventListener('beforeunload', (e) => {
       if (this.editMode && this.editDirty) { e.preventDefault(); e.returnValue = ''; }
+    }, { signal });
+    // Freigaben erst, wenn die Seite wirklich geht: nach «Bleiben» in der
+    // Rückfrage schreibt der User weiter und braucht Sperre und Anwesenheit.
+    window.addEventListener('pagehide', () => {
       // Best-Effort: eigenen Soft-Lock + Presence-Eintrag freigeben, damit
       // andere User nicht 30 Min auf einen verwaisten „X editiert"-Hinweis
       // schauen. fetch + keepalive:true ueberlebt den Unload.
@@ -389,10 +396,10 @@ export const appInitMethods = {
       }
 
       // Hash vorab auswerten, damit loadBooks das gewünschte Buch wählt.
-      // _applyingHash unterdrückt Watcher/URL-Writes während der Initialisierung.
-      this._applyingHash = true;
+      // Während der Initialisierung schreibt niemand die URL.
+      lockHash(this);
       const hashParts = (location.hash || '').replace(/^#/, '').split('/').filter(Boolean);
-      if (hashParts[0] === 'book' && hashParts[1]) {
+      if (!this.isAdminOnly && hashParts[0] === 'book' && hashParts[1]) {
         this.$store.nav.selectedBookId = hashParts[1];
       }
       // Admin-only-View überspringt Buch-Bootstrap: keine Sidebar, keine
@@ -410,19 +417,30 @@ export const appInitMethods = {
         // koexistieren so deterministisch).
         if (this.$store.nav.selectedBookId) this._restoreBookPrefs(this.$store.nav.selectedBookId);
       }
-      let appliedHash = location.hash;
-      await this._applyHash();
+      // Filter-Persistenz: deep-watch jeden Filter-Scope, schreibt bei jeder
+      // Mutation in localStorage. Restore beim Buchwechsel passiert in
+      // `_restoreBookPrefs`. Vor dem ersten `_applyHash`: ein Link auf einen
+      // Eintrag setzt dort einen Sprungfilter, und `markJumpFilter` kennt nur
+      // registrierte Leisten — sonst gälte er als eigener Filter des Users.
+      // Getter-Watch (Store statt Root); Alpine.watch JSON.stringifyt den Wert,
+      // feuert also auch bei verschachtelten Mutationen.
+      watchFilterScopes(this, () => this.$store.catalogUi, FILTER_SCOPES, {
+        email: () => this.$store.session.currentUser?.email,
+        bookId: () => this.$store.nav.selectedBookId,
+      });
+      // Eine unlesbare Adresse (abgeschnittener Link) darf den Rest des Starts
+      // nicht mitreissen — Routing, Buchwechsel und Job-Poll hängen dahinter.
+      const applyHash = () => this._applyHash().catch(e => console.error('[init:hash]', e));
+      const appliedHash = location.hash;
+      await applyHash();
       if (!this.isAdminOnly && this.$store.nav.selectedBookId) this._loadBookRole(this.$store.nav.selectedBookId);
       if (!this.isAdminOnly && this.$store.nav.selectedBookId) this._loadBookFlagsForCurrentBook(this.$store.nav.selectedBookId);
       if (!this.isAdminOnly) await this._maybeOpenBookOverview();
-      // Adresse während des Starts gewechselt (Link, Lesezeichen): der Listener
-      // hängt noch nicht, und `_syncUrlNow` überschriebe das Ziel.
-      while (location.hash !== appliedHash) {
-        appliedHash = location.hash;
-        await this._applyHash();
-      }
+      // Vor `_syncUrlNow`: das überschriebe ein Ziel, das seither dazukam.
+      await this._applyHashChangesSince(appliedHash, applyHash);
       this._syncUrlNow();
-      this._applyingHash = false;
+      this._enteredBookId = this.$store.nav.selectedBookId || null;
+      unlockHash(this);
       // Startbuch als „zuletzt offen" melden. Ohne `force`: hat `_applyHash`
       // schon eine Seite geoeffnet, hat `selectPage` dieses Buch eben gestempelt,
       // und die Drossel verhindert den zweiten PUT. Den Schutz vor versteckten
@@ -431,22 +449,13 @@ export const appInitMethods = {
         this._touchBookOpened(this.$store.nav.selectedBookId);
       }
       this._setupHashRouting();
+      // Der Durchgang aus `_installOutbox` lief ohne Konto und sah keine Entwürfe.
+      // Erst jetzt: nachgesendete Strukturänderungen laden den Baum neu, und das
+      // überholte vorher das erste Laden samt dem Ziel aus der Adresse.
+      this.settleDrafts();
       // Buchwechsel (Combobox, Hash-Nav oder programmatisch) → Seiten/Tree neu laden.
-      // _applyingHash unterdrückt Doppelladen während Hash-Anwendung.
       // _resetBookScopedState() räumt buchspezifische Daten/Caches ab, damit
       // keine Figuren/Orte/Chats/Stats des alten Buchs im UI stehenbleiben.
-      // Filter-Persistenz: deep-watch jeden Filter-Scope, schreibt bei
-      // jeder Mutation in localStorage. Restore beim Buchwechsel passiert
-      // in `_resetBookScopedState`/`_restoreBookPrefs`; initialer Restore
-      // im Hash-Router (isInitialApply-Branch), bevor View-Argumente Filter
-      // setzen.
-      // Filter leben in Alpine.store('catalogUi') → Getter-Watch statt
-      // String-Pfad. Alpine.watch JSON.stringifyt den Getter-Wert → deep,
-      // also feuert es auch bei verschachtelten Filter-Mutationen.
-      watchFilterScopes(this, () => this.$store.catalogUi, FILTER_SCOPES, {
-        email: () => this.$store.session.currentUser?.email,
-        bookId: () => this.$store.nav.selectedBookId,
-      });
       watchFilterUsage(this, this, [{ scope: 'tree', defaults: { treeEditFilter: false } }]);
       // Katalog-Karte zu: Sprung-Filter zurücknehmen (filter-persist.js#markJumpFilter).
       for (const spec of FILTER_SCOPES.filter(s => s.flag)) {
@@ -458,17 +467,7 @@ export const appInitMethods = {
       this.$watch('entityPanelOpen', (val) => {
         try { localStorage.setItem('sw:entityPanelOpen', val ? '1' : '0'); } catch (_) {}
       });
-      this.$watch(() => this.$store.nav.selectedBookId, async (newVal, oldVal) => {
-        if (this._applyingHash) return;
-        if (!newVal) return;
-        // Alpine kann den Watcher mit identischem Wert feuern (z.B. bei
-        // Combobox-Re-Selection oder String/Number-Coercion). Doppelter
-        // _resetBookScopedState löscht User-Eingaben (Filter, offene Karten),
-        // also überspringen.
-        if (String(newVal) === String(oldVal)) return;
-        await this._enterSelectedBook(newVal);
-        this._maybeOpenBookOverview();
-      });
+      this.$watch(() => this.$store.nav.selectedBookId, (id) => this._onSelectedBookChanged(id));
       this._startJobQueuePoll();
       if (this.$store.nav.selectedBookId) this._startCollabPoll(this.$store.nav.selectedBookId);
       this._setupWritingTime();

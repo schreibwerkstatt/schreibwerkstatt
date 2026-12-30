@@ -32,6 +32,7 @@
 // Stempel im Baum ziehen über `_pullRemoteBlock` nach.
 
 import { clearDraftIfWriter } from '../../editor/draft-storage.js';
+import { sectionTitleRedundant } from '../../structure-title.js';
 import { EVT } from '../../events.js';
 
 // Gliederung als vergleichbarer Schlüssel: Abschnitte (Reihenfolge, Name,
@@ -42,6 +43,15 @@ export function structureSignature(pages, chapters) {
     (pages || []).map((p) => [n(p.id), p.name || '', n(p.chapterId)]),
     (chapters || []).map((c) => [n(c.id), c.name || '', n(c.parentId)]),
   ]);
+}
+
+// Heisst der erste Abschnitt eines Kapitels wie das Kapitel (blocks.js#
+// buildBlocksFromPages, nach einem Umbenennen neu gerechnet)? Pure.
+function isDupTitle(blocks, block) {
+  const head = blocks[blocks.findIndex((b) => b.pageId === block.pageId) - 1];
+  if (head?.kind !== 'chapter' || head.chapterId !== block.chapterId) return false;
+  const count = blocks.filter((b) => b.kind === 'page' && b.chapterId === block.chapterId).length;
+  return sectionTitleRedundant({ index: 0, count, pageName: block.name, chapterName: head.name });
 }
 
 // Gliederung des Seitenbaums (tree/build.js#_buildTreeFromResponse). Pure.
@@ -81,6 +91,7 @@ export const bookEditorStructureMethods = {
   _syncBlockName(block, name) {
     if (!name || block.name === name) return;
     block.name = name;
+    block.dupTitle = isDupTitle(this.blocks, block);
     this._namesRev++;
     this._checkStructure?.();
   },
@@ -190,10 +201,16 @@ export const bookEditorStructureMethods = {
   // Karte wieder eingeblendet. Gleiches Buch, sauber geladen → warm bleiben
   // und nur nachziehen; sonst regulär laden.
   async _open(bookId) {
-    const warm = bookId != null
+    // Wechsel läuft noch (`_switching`): der räumte einen warmen Stream danach
+    // ab — neu laden überholt ihn.
+    const warm = bookId != null && !this._switching
       && String(bookId) === String(this._loadedBookId)
       && this.blocks.length > 0 && !this.loadError && !this.loading && !this.offlineSource;
     if (!warm) return this._load(bookId);
+    // Vor dem Verlassen aktiver Abschnitt: sein Fokus ist weg, und ein Entwurf aus
+    // dem Notebook-Editor käme sonst nicht in den Block, sondern nur in die Sicherung.
+    this._deactivateBlock();
+    this._restoreBlockDrafts({ late: true });
     this._checkStructure();
     await this._pullStaleBlocks();
   },

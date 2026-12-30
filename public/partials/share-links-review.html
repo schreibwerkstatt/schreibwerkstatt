@@ -17,7 +17,7 @@
     </div>
     <span class="share-review-state__summary" x-show="link.review.reviewers.length" x-text="reviewSummary(link)"></span>
     <!-- Schlussnotizen sichtbar, nicht nur als Tooltip (Touch-Geräte). -->
-    <template x-for="r in link.review.reviewers.filter(x => x.done_note)" :key="'note-' + r.id">
+    <template x-for="r in link.review.reviewers.filter(x => x.done && x.done_note)" :key="'note-' + r.id">
       <p class="share-review-state__note">
         <span class="share-review-state__note-name" x-text="r.name"></span>
         <span class="share-review-state__note-text" x-text="r.done_note"></span>

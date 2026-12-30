@@ -69,4 +69,8 @@ test('stateBaselineRun: ein späterer Teil-Lauf ist nicht die Basis', () => {
     VALUES ('komplett-consolidation', ?, ?, '{}', '2026-02-01T10:59:00.000Z')`).run(BOOK, USER);
   assert.deepEqual(stateBaselineRun(BOOK, USER), { since: '2026-02-01T10:00:00.000Z', sicher: true });
   assert.equal(stateBaselineRun(BOOK, 'andere@x.ch'), null);
+  // Ein Teil-Lauf, der offene Schritte vermerkt, ist auch dann keine sichere Basis.
+  db.prepare(`UPDATE job_checkpoints SET data = ?, updated_at = '2026-02-05T10:59:00.000Z'
+    WHERE job_type = 'komplett-consolidation' AND book_id = ?`).run(JSON.stringify({ sig: null, offen: ['job.warn.songsKollaps'], teil: true }), BOOK);
+  assert.deepEqual(stateBaselineRun(BOOK, USER), { since: '2026-02-05T10:00:00.000Z', sicher: false });
 });

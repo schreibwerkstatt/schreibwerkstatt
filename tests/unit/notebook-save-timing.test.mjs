@@ -192,7 +192,7 @@ test('Notebook-PUT bricht nach PAGE_SAVE_TIMEOUT_MS ab und meldet einen Netzfehl
     opts.signal.addEventListener('abort', () => rej(opts.signal.reason), { once: true });
   });
   try {
-    const p = savePage(5, { html: '<p>x</p>', pageName: 'S', source: 'focus', expectedUpdatedAt: '2026-01-01T00:00:00Z' });
+    const p = savePage(5, { html: '<p>x</p>', source: 'focus', expectedUpdatedAt: '2026-01-01T00:00:00Z' });
     let err = null;
     p.catch((e) => { err = e; });
     for (let i = 0; i < 20 && !sent && !err; i++) await new Promise((r) => setImmediate(r));

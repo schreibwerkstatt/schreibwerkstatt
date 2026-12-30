@@ -181,7 +181,7 @@ test('alterstabelle: Reiter rendert, Filter greifen, Belege klappen auf', async 
   // Einleitung, Leiste, Hinweis und Tabelle halten Abstand.
   const luft = await card.locator('.figur-alter').evaluate((root) => {
     const r = (sel) => root.querySelector(sel).getBoundingClientRect();
-    const hint = [...root.querySelectorAll(':scope > .card-hint')].filter(e => e.offsetParent).pop();
+    const hint = [...root.querySelectorAll('.figur-alter-inhalt > .card-hint')].filter(e => e.offsetParent).pop();
     return {
       linie: getComputedStyle(root.querySelector('.filter-bar')).borderBottomWidth,
       intro: r('.filter-bar').top - r('.card-section-head').bottom,
@@ -460,6 +460,7 @@ test('alterstabelle: erster Kennungswechsel nach Öffnen und nach Reset lädt de
   const oeffnen = async () => {
     await page.evaluate(() => { if (!window.__app.showFiguresCard) return window.__app.toggleFiguresCard(); });
     await page.locator(CARD).locator('.tabs-btn', { hasText: 'Alter' }).click();
+    await expect.poll(() => page.evaluate(() => window.Alpine.$data(document.querySelector('.card--figuren')).figurenAlterBereit())).toBe(true);
     await expect(page.locator('.figur-alter-table')).toBeVisible();
   };
   const tauschen = () => page.evaluate(({ a, b }) => {

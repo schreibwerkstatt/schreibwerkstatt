@@ -19,7 +19,7 @@
       </div>
 
       <p class="card-form-section-divider" x-text="$app.t('docxReview.importTitle')"></p>
-      <p class="card-form-hint" x-text="$app.t('docxReview.importHint')"></p>
+      <p class="card-hint card-hint--sm" x-text="$app.t('docxReview.importHint')"></p>
       <div class="docx-review-pick" x-show="!reviewFile">
         <button type="button" :disabled="reviewBusy || !$store.nav.selectedBookId" @click="$refs.reviewInput.click()">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#upload"/></svg>
@@ -44,7 +44,7 @@
                 <li x-show="reviewPreview.replies" x-text="$app.tn('docxReview.count.replies', reviewPreview.replies || 0)"></li>
                 <li x-show="reviewPreview.pages" x-text="$app.tn('docxReview.count.pages', reviewPreview.pages)"></li>
               </ul>
-              <p class="card-form-hint" x-show="reviewPreview.authors.length"
+              <p class="card-hint card-hint--sm" x-show="reviewPreview.authors.length"
                  x-text="$app.t('docxReview.authors', { names: reviewPreview.authors.join(', ') })"></p>
               <template x-if="reviewReportText(reviewPreview).length">
                 <div class="status-banner status-banner--warn">
@@ -79,6 +79,8 @@
                     x-text="$app.t('docxReview.rowMeta', { date: reviewDate(imp.created_at), name: imp.created_by_name || '—' })"></span>
               <span class="docx-review-row-meta"
                     x-text="$app.tn('docxReview.rowOpen', imp.open_suggestions, { total: imp.suggestion_count })"></span>
+              <span class="docx-review-row-meta" x-show="imp.comment_count"
+                    x-text="$app.tn('docxReview.count.comments', imp.comment_count)"></span>
             </div>
             <button type="button" x-show="imp.open_suggestions"
                     :disabled="!!reviewAcceptingId" @click="acceptAllOfImport(imp)">
@@ -93,6 +95,11 @@
           </li>
         </template>
       </ul>
+      <template x-if="reviewAcceptNotes.length">
+        <div class="status-banner status-banner--warn docx-review-notes" role="status">
+          <template x-for="(line, i) in reviewAcceptNotes" :key="i"><p x-text="line"></p></template>
+        </div>
+      </template>
     </div>
   </div>
 </div>

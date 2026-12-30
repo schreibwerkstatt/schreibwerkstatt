@@ -1,8 +1,11 @@
 // Teil von appViewMethods (siehe Facade app-view.js).
 import { fetchJson } from './_shared.js';
+import { openPageComments } from '../../cards/share-link-comments.js';
 import { isOpenIdee, ideenPlace } from '../../book/ideen-shared.js';
 
 export const badgesMethods = {
+  /** Klick auf die Kommentar-Plakette im Baum. */
+  openPageComments(pageId) { return openPageComments(this, pageId); },
 
   // Lädt Badge-Counts (offene Ideen, Chat-Sessions) für die geöffnete Seite.
   // Race-safe: prüft pageId gegen aktuelle Seite vor Set, falls User schnell wechselt.
@@ -26,7 +29,6 @@ export const badgesMethods = {
       this.currentPageRechercheCount = (badges.rechercheCounts || {})[pageId] || 0;
       // Plot-Beat-Count ebenfalls aus der buchweit geladenen Map (kein Extra-Request).
       this.currentPagePlotBeatCount = (badges.plotBeatCounts || {})[pageId] || 0;
-      this.currentPageShareCommentCount = (badges.shareCommentCounts || {})[pageId] || 0;
       this.currentPageShareLinkCount = (badges.shareLinkCounts || {})[pageId] || 0;
       if (Array.isArray(sessions)) this.currentPageChatSessionCount = sessions.length;
       if (Array.isArray(ideen)) {
@@ -49,8 +51,8 @@ export const badgesMethods = {
   },
 
 
-  // Pro-Seite-Map offener Reviewer-Kommentare neu laden (nach Resolve/Delete in
-  // der Share-Karte) und den Badge der offenen Seite syncen.
+  // Pro-Seite-Map offener Reviewer-Kommentare neu laden (neuer Kommentar, Resolve,
+  // Delete): speist die Plakette im Baum und die Zeile in «Nächste Schritte».
   async refreshShareCommentCounts() {
     const bookId = this.$store.nav.selectedBookId;
     if (!bookId) return;
@@ -58,7 +60,6 @@ export const badgesMethods = {
       const map = await fetchJson(`/share/api/page-comment-counts?book_id=${bookId}`).catch(() => null);
       if (!map || this.$store.nav.selectedBookId !== bookId) return;
       this.$store.badges.shareCommentCounts = map;
-      if (this.currentPage?.id) this.currentPageShareCommentCount = map[this.currentPage.id] || 0;
     } catch (e) {
       console.error('[refreshShareCommentCounts]', e);
     }

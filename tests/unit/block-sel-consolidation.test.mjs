@@ -105,7 +105,9 @@ test('Share-Reader-TTS und die TTS-Kerne importieren nichts aus dem App-Bundle (
   for (const [file, allowed] of [
     // utils/caret-point.js: Klickpunkt → DOM-Punkt, importfreies Blatt (geteilt
     // mit Bucheditor, Kommentar-Leisten und Notebook-Vorlesen).
-    ['public/js/share-reader/tts.js', ['../tts-segment.js', '../tts-player.js', './dom.js', '../utils/caret-point.js']],
+    // ./header-offset.js: Höhe des klebenden Kopfs, ebenfalls importfrei.
+    ['public/js/share-reader/tts.js', ['../tts-segment.js', '../tts-player.js', './dom.js', './header-offset.js', '../utils/caret-point.js']],
+    ['public/js/share-reader/header-offset.js', []],
     ['public/js/tts-player.js', ['./tts-segment.js']],
     ['public/js/tts-segment.js', []],
     ['public/js/utils/caret-point.js', []],

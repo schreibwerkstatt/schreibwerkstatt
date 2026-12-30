@@ -16,6 +16,7 @@ import { setupCardLifecycle } from './card-lifecycle.js';
 import { EVT } from '../events.js';
 import { attachFullscreenSync, toggleWrapFullscreen } from '../fullscreen.js';
 import { dragIdle } from '../sortable-dnd.js';
+import { ideenCheckState } from '../book/ideen-check.js';
 import { ideenBoardMethods } from '../book/ideen-board.js';
 import { pickerPopoverState } from '../picker-popover.js';
 import { selectionState } from '../selection-bar.js';
@@ -145,6 +146,8 @@ export function registerIdeenBoardCard() {
     chatProposalsOlder: false,
     _chatProposalSeq: 0,
     _lifecycle: null,
+    _treeDropEl: null, _treeDropLane: '', _treeDropOff: null,
+    ...ideenCheckState(),
 
     // Ideen-Chat: eigene Karte neben dem Board, Scope-Wurzel = Split (chat/ideen-chat.js). Vorschläge des Chats
     // laufen beim Übernehmen über dieselben /ideen-Routen wie die Board-Bearbeitung.
@@ -158,13 +161,13 @@ export function registerIdeenBoardCard() {
         filterScopes: IDEEN_BOARD_FILTER_SCOPES,
         filterUsage: [{ scope: 'ideenBoard', defaults: { onlyHints: false, onlyStale: false, onlyOverdue: false } }],
         resetState: { editingId: null, linkPickerIdeeId: null, assigningId: null, dueId: null, busy: false, selectedIds: [] },
-        load: async () => { this.loadChatProposals(); await this.loadBoard(); },
+        load: async () => { this.loadChatProposals(); return this.loadBoard(); },
         wake: () => { this.loadChatProposals(); return this.loadBoard({ silent: true }); },
         // Reset + bei offener Karte gleich das neue Buch laden — sonst bliebe
         // das Board leer stehen, bis jemand es neu öffnet.
         onBookChanged: () => {
           this.resetBoard(); this.resetIdeenChat(); this.ideenChatOpen = false;
-          if (window.__app?.showIdeenBoardCard && Alpine.store('nav').selectedBookId) { this.loadChatProposals(); this.loadBoard(); }
+          if (window.__app?.showIdeenBoardCard && Alpine.store('nav').selectedBookId) { this.loadChatProposals(); return this.loadBoard(); }
         },
         onViewReset: () => { this.resetBoard(); this.resetIdeenChat(); this.ideenChatOpen = false; },
         // Offline vorgemerkte Ideen sind auf dem Server: neu laden, damit die

@@ -1,0 +1,8 @@
+<!-- Ladefehler statt Leerzustand (Fragment, string-seitiger @include in einen
+     `.card-empty`-Block mit x-show auf `cardLoadFailed` und leere Liste).
+     Flag und `retryCardLoad` legt setupCardLifecycle an. -->
+<p class="card-empty-text" x-text="$app.t('common.cardLoadFailed')"></p>
+<button type="button" class="secondary card-empty-cta" @click="retryCardLoad()">
+  <svg class="icon" aria-hidden="true"><use href="/icons.svg#rotate-cw"/></svg>
+  <span x-text="$app.t('common.retry')"></span>
+</button>

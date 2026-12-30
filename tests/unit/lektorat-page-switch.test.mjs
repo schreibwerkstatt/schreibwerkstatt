@@ -153,6 +153,21 @@ test('Übernehmen, Wechsel während der Buchung am Lauf: neue Seite unberührt',
   assert.equal(app.saveApplying, null);
 });
 
+test('Übernehmen, Buchwechsel während des Ladens: Anführungszeichen nach dem Stil des alten Buchs', async () => {
+  const nav = { selectedBookId: 11 };
+  const app = makeApp({ $store: { nav, shell: { uiLocale: 'de' } } });
+  const styles = [];
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes('/booksettings/')) styles.push(/\/booksettings\/(\d+)/.exec(u)[1]);
+    if (u.includes('/content/pages/')) nav.selectedBookId = 22;
+    return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => (
+      u.includes('/content/pages/') ? { id: 1, name: 'S 1', html: HTML, updated_at: 't0' } : {}) };
+  };
+  await app._loadApplyAndSave([F('grammatik', 'und ging', 'und lief')], () => {}).catch(() => {});
+  assert.deepEqual(styles, ['11']);
+});
+
 test('loadPageHistory: späte Antwort der verlassenen Seite landet nicht im Verlauf der neuen', async () => {
   const app = makeApp();
   globalThis.fetch = async () => {

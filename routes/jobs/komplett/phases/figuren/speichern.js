@@ -6,6 +6,7 @@ const { planFigurenMatch, countActiveFigures, listFigureAliasesByFigure } = requ
 const { matchHintFor } = require('../../entity-reconcile');
 const { refreshFigureMentions } = require('../../../../../lib/figure-mentions');
 const { i18nError } = require('../../../shared');
+const { rufnamenZurueck } = require('../../namensvettern');
 const { skippedChapterIds } = require('../../ausfall');
 const { logAbgelehnteBeziehungen } = require('../../figuren-merge');
 
@@ -34,6 +35,7 @@ function assertFigurenNichtKollabiert(aktiv, neu) {
  *  (./bereinigen.js), damit das Log auch deren Beziehungen benennt. */
 async function speichereFiguren(ctx, figuren, { namenFuersLog = [] } = {}) {
   const { bookIdInt, email, log, idMaps } = ctx;
+  rufnamenZurueck(figuren);
   // Reconcile statt Full-Replace: bestehende figures.id per Name/Indizien-Match
   // beibehalten, damit FK-Referenzen (Plot-Beats, Recherche, manuell editierte
   // Events …) die Re-Analyse überleben. Verschwundene Figuren werden stale-markiert,

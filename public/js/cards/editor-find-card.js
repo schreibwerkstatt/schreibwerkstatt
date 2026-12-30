@@ -1,12 +1,15 @@
-// Alpine.data('editorFindCard') — Sub-Komponente für Find & Replace im Edit-Mode.
+// Alpine.data('editorFindCard') — Sub-Komponente für Find & Replace im
+// Notebook: Edit-Modus (Suchen & Ersetzen) und Leseansicht (nur Suchen).
 //
 // Eigener State: findOpen, findTerm, findReplace, findCaseSensitive,
 //   findWholeWord, findMatches, findIndex, findX, findY, _findRecomputeTimer,
 //   _findReflowDetach.
-// Root behält: editMode, focusActive, selectedBookId, setStatus(), t(),
+// Root behält: editMode, focusActive, renderedPageHtml, showEditorCard, setStatus(), t(),
 //   _markEditDirty(). Zugriff via window.__app / $app.
 
 import { editorFindCardMethods } from '../editor/find.js';
+import { isFindShortcut } from '../utils/keys.js';
+import { DIAGRAMS_DRAWN } from '../diagram/mermaid-view.js';
 import { EVT } from '../events.js';
 import { setPanelOpen } from '../usage-sessions.js';
 
@@ -32,22 +35,14 @@ export function registerEditorFindCard() {
       this._findAbort = abort;
       const { signal } = abort;
 
-      // Ctrl/Cmd+F: im Edit-Mode Finder öffnen, im Bucheditor dessen buchweite
-      // Suche triggern (Event an die Sub), sonst Browser-Suche.
-      // Bewusst im Sub statt auf dem Body-Keydown: hält die Logik beim Feature.
+      // Ctrl/Cmd+F: im Edit-Modus Suchen & Ersetzen, in der Leseansicht nur
+      // Suchen, sonst die Browser-Suche. Der Bucheditor hat seinen eigenen Griff
+      // (book-editor-card.js). Bewusst im Sub statt auf dem Body-Keydown: hält
+      // die Logik beim Feature.
       window.addEventListener('keydown', (event) => {
-        // Ohne Shift: Ctrl/Cmd+Shift+F ist die Volltextsuche (editor/shortcuts.js).
-        const isFind = (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && (event.key === 'f' || event.key === 'F');
-        if (!isFind) return;
-        const app = window.__app;
-        if (!app) return;
-        if (app.editMode && !app.focusActive) {
-          event.preventDefault();
-          this.openFind();
-        } else if (app.showBookEditorCard) {
-          event.preventDefault();
-          window.dispatchEvent(new CustomEvent(EVT.BOOK_EDITOR_OPEN_FIND));
-        }
+        if (!isFindShortcut(event) || !this._findAvailable()) return;
+        event.preventDefault();
+        this.openFind();
       }, { signal });
 
       // Find-Widget muss bei Buchwechsel/View-Reset geschlossen werden, sonst
@@ -56,9 +51,23 @@ export function registerEditorFindCard() {
       window.addEventListener(EVT.BOOK_CHANGED, () => this.closeFind?.(), { signal });
       window.addEventListener(EVT.VIEW_RESET,   () => this.closeFind?.(), { signal });
 
-      // Nutzungs-Event `panel.*` (usage-sessions.js): sichtbar ist der Finder
-      // nur im Edit-Modus — `findOpen` allein bleibt nach dem Verlassen stehen.
-      this.$watch(() => !!(this.findOpen && window.__app?.editMode), (on) => setPanelOpen('find', on, 'notebook'));
+      // Editor-Karte zu (Buchkarte geöffnet, Abschnittswechsel aus dem Edit-
+      // Modus): die Treffer zeigen auf einen Text, der nicht mehr da ist.
+      this.$watch(() => !!window.__app?.showEditorCard, (on) => { if (!on && this.findOpen) this.closeFind(); });
+
+      // Offene Leiste über Lese-/Edit-Wechsel und neu gerenderten Lesetext
+      // hinweg: Treffer im jetzt sichtbaren Container neu suchen.
+      this.$watch(() => {
+        const app = window.__app;
+        return this.findOpen && !app?.editMode ? app?.renderedPageHtml : null;
+      }, () => this.$nextTick(() => { if (this.findOpen) this.recomputeFindMatches(); }));
+
+      document.addEventListener(DIAGRAMS_DRAWN, () => {
+        if (this.findOpen && !window.__app?.editMode) this._refindKeepingCurrent();
+      }, { signal });
+
+      // Nutzungs-Event `panel.*` (usage-sessions.js): gezählt, solange sichtbar.
+      this.$watch(() => this.findVisible(), (on) => setPanelOpen('find', on, 'notebook'));
     },
 
     destroy() {

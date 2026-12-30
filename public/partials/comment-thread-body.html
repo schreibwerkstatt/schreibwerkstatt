@@ -16,7 +16,7 @@
      Ausdrucks mit Punkt einen Leerstring, und der setzt `disabled`. -->
 <div class="comment-rail__comment internal-link" role="button" tabindex="0"
      @click="selectCommentThread(thread.root.id)"
-     @keydown.enter.prevent="selectCommentThread(thread.root.id)">
+     @keydown.enter.self.prevent="selectCommentThread(thread.root.id)">
   <div class="comment-rail__meta">
     <span class="comment-rail__avatar" aria-hidden="true"
           :style="`--avatar-hue: ${commentAvatar(thread.root).hue}`"
@@ -29,6 +29,8 @@
     <!-- Word-Rücklauf (docs/word-review.md): Herkunft = importierte Datei. -->
     <span x-show="thread.root.import_id" class="comment-rail__origin"
           x-text="$app.t('share.comments.fromWord', { name: thread.root.import_filename || '' })"></span>
+    <span x-show="thread.root.edited_at" class="comment-rail__time" x-text="$app.t('share.comments.edited')"
+          :data-tip="$app.formatDate(thread.root.edited_at)"></span>
     <span x-show="thread.root.resolved_at" class="comment-rail__resolved"
           x-text="$app.t('share.comments.resolved')"></span>
     <span class="comment-rail__thread-actions hover-reveal">
@@ -46,6 +48,12 @@
               :data-tip="$app.t('common.delete')" :aria-label="$app.t('common.delete')">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
       </button>
+      <!-- Nur in der Karte am unteren Bildrand (schmale Ansicht). -->
+      <button type="button" class="icon-btn icon-btn--ghost comment-rail__sheet-close"
+              @click.stop="_railClose()"
+              :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
+      </button>
     </span>
   </div>
   <!-- Änderungsvorschlag (Review-Modus): Wort-Diff Stelle → Vorschlag, gekürzt auf
@@ -57,7 +65,7 @@
       <span class="comment-suggestion__label" x-text="$app.t(suggestionLabelKey(thread.root))"></span>
       <span class="comment-suggestion__diff"><template x-for="(part, pi) in commentSuggestionParts(thread.root)" :key="pi"><span :class="part.c" x-text="part.v"></span></template></span>
       <div class="comment-suggestion__actions" x-show="!thread.root.suggestion_state || thread.root.suggestion_state === 'open'">
-        <button type="button" class="btn-compact"
+        <button type="button" class="btn-compact" x-show="!thread.gone"
                 :disabled="!!commentSavingResolve[thread.root.id]"
                 @click.stop="decideCommentSuggestion(thread, 'accept')"
                 x-text="$app.t('share.comments.suggestion.accept')"></button>
@@ -78,7 +86,12 @@
       </div>
     </div>
   </template>
-  <div class="comment-rail__body" x-show="thread.root.body" x-text="thread.root.body"></div>
+  <div class="comment-rail__body" x-show="thread.root.body" x-text="thread.root.body"
+       :class="{ 'comment-rail__body--clamped': commentBodyLong(thread.root) && !commentExpanded[thread.root.id] }"></div>
+  <button type="button" class="text-link comment-rail__more" x-show="commentBodyLong(thread.root)"
+          :aria-expanded="!!commentExpanded[thread.root.id]"
+          @click.stop="toggleCommentBody(thread.root.id)"
+          x-text="$app.t(commentExpanded[thread.root.id] ? 'share.comments.less' : 'share.comments.more')"></button>
 </div>
 
 <!-- Antworten (meine sind abgesetzt). -->
@@ -86,7 +99,7 @@
      Auswahl bleibt offen), damit die ganze Karte das Klickziel ist. -->
 <template x-for="r in thread.replies" :key="r.id">
   <div class="comment-rail__comment comment-rail__comment--reply internal-link"
-       :class="{ 'comment-rail__comment--author': r.author_email }"
+       :class="{ 'comment-rail__comment--author': r.is_author || r.author_email }"
        @click="commentSelectedRootId !== thread.root.id && selectCommentThread(thread.root.id)">
     <div class="comment-rail__meta">
       <span class="comment-rail__avatar" aria-hidden="true"
@@ -100,7 +113,12 @@
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
       </button>
     </div>
-    <div class="comment-rail__body" x-text="r.body"></div>
+    <div class="comment-rail__body" x-text="r.body"
+         :class="{ 'comment-rail__body--clamped': commentBodyLong(r) && !commentExpanded[r.id] }"></div>
+    <button type="button" class="text-link comment-rail__more" x-show="commentBodyLong(r)"
+            :aria-expanded="!!commentExpanded[r.id]"
+            @click.stop="toggleCommentBody(r.id)"
+            x-text="$app.t(commentExpanded[r.id] ? 'share.comments.less' : 'share.comments.more')"></button>
   </div>
 </template>
 
@@ -111,6 +129,7 @@
       <textarea x-unsaved="{ own: true, dirty: () => !!(commentReplyDrafts[thread.root.id] || '').trim() }" x-model="commentReplyDrafts[thread.root.id]" rows="2"
                 :placeholder="$app.t('share.comments.replyPlaceholder')"
                 maxlength="4000" data-spellcheck="spelling"
+                @keydown="onCommentReplyKeydown($event, thread)"
                 class="comment-rail__textarea"></textarea>
       <button type="submit" class="btn-compact"
               :disabled="commentSavingReply[thread.root.id] || !(commentReplyDrafts[thread.root.id] || '').trim()"

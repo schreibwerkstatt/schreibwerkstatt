@@ -9,7 +9,8 @@ const {
   getChapterNarrativeProfile,
   getKomplettScope, saveKomplettScope,
   } = require('../../../db/schema');
-const { getNarrativeReport, getAutorenBefund } = require('../../../db/narrative-report');
+const { loadAnalysisStand } = require('../../../db/analysis-stand');
+const { getNarrativeGrid } = require('../../../db/narrative-grid');
 const { getContinuityIssueScope } = require('../../../db/continuity');
 const { getBookSettings } = require('../../../db/schema');
 const { toIntId } = require('../../../lib/validate');
@@ -280,18 +281,13 @@ komplettRouter.post('/erzaehlprofil', jsonBody, (req, res) => {
   res.json({ jobId });
 });
 
-// Kapitel-Erzählprofil (aus der Komplettanalyse-Phase «Erzählprofil») – viewer+.
+// Erzählprofil-Karte – viewer+: die Erzählform je Kapitel (aus dem Prüf-Job) und das
+// Erzählraster je Abschnitt. Das Raster rechnet zur Lesezeit und braucht keinen KI-Lauf.
 komplettRouter.get('/erzaehlprofil/:book_id', (req, res) => {
-  const bookId = req.bookId;
   const userEmail = sessionEmail(req);
-  const profile = getChapterNarrativeProfile(bookId, userEmail);
-  // Deterministischer Buch-Befund (read-time, pure Engine über die Katalog-Zeilen) +
-  // gespeicherter KI-Dach-Befund (Autoren-Befund). Beides an dieselbe Antwort gehängt,
-  // damit die Karte alles in einem Fetch bekommt. Unter der Kapitel-Schwelle trägt der
-  // Befund nur `tooFewChapters` — dann auch keinen (älteren) Autoren-Befund zeigen.
-  const befund = profile.chapters.length ? getNarrativeReport(bookId, userEmail) : null;
-  const autorenBefund = (befund && !befund.tooFewChapters) ? getAutorenBefund(bookId, userEmail) : null;
-  res.json({ ...profile, befund, autorenBefund });
+  const profile = getChapterNarrativeProfile(req.bookId, userEmail);
+  const raster = getNarrativeGrid(req.bookId, userEmail, { perspektive: profile.basis.erzaehlperspektive });
+  res.json({ ...profile, raster, stand: loadAnalysisStand(req.bookId, userEmail).erzaehlprofil || null });
 });
 
 // Zuletzt gewaehlter Lauf-Umfang — Vorbelegung des Modals vor dem Start. viewer+,

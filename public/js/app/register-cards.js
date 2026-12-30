@@ -123,6 +123,7 @@ import { registerLongPress } from '../action-menu.js';
 import { registerModal } from '../modal.js';
 import { registerEntityRef } from '../entity-ref.js';
 import { registerUserChip } from '../user-chip.js';
+import { registerAnalysisStand } from '../analysis-stand.js';
 import { registerPageCopresence } from '../page-copresence.js';
 import { registerJobProgress } from '../job-progress.js';
 import { registerIdeeCapture } from '../book/idee-capture.js';
@@ -308,6 +309,7 @@ export function registerAllCards() {
   registerUnsavedDirective();
   registerEntityRef();
   registerUserChip();
+  registerAnalysisStand();
   registerPageCopresence();
   registerJobProgress();
   registerIdeeCapture();

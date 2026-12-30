@@ -3,15 +3,15 @@
 // Lade-Skelett über `cardLoading` (setupCardLifecycle).
 // Geteilt:
 //   - `songs` (Alpine.store('catalog'))
-//   - `songsFilters`/`selectedSongId`/`songsUpdatedAt` (Alpine.store('catalogUi') —
+//   - `songsFilters`/`selectedSongId` (Alpine.store('catalogUi') —
 //     app-navigation/Hash-Router schreiben darauf)
 // Root behält:
 //   - `loadSongs` (Root-Spread)
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { applySongsFilters } from '../app/app-ui.js';
 import { activeFilterId } from '../chapter-filter.js';
-import { formatLastRun } from '../utils/date.js';
 import { compareText } from '../i18n.js';
+import { chapterGroupViewMethods } from './chapter-group-view.js';
 import { memoMethods } from './card-memo.js';
 import { listWindowState, listWindowMethods } from '../list-window.js';
 
@@ -49,18 +49,12 @@ export function registerSongsCard() {
       });
     },
 
-    // Stand der Musikbibliothek (letzter Schreibvorgang der Komplettanalyse).
-    songsUpdatedLabel() {
-      const app = window.__app;
-      return formatLastRun(Alpine.store('catalogUi').songsUpdatedAt, (k, p) => app.t(k, p), app.$store.shell.uiLocale);
-    },
-
     init() {
       // Ausgewählter Song (Deep-Link, Palette, Entitäts-Referenz) muss im
       // gerenderten Fenster stehen, sonst findet der Sprung seine Zeile nicht.
       this.$watch(() => {
         const id = Alpine.store('catalogUi').selectedSongId;
-        return id == null ? -1 : this.songsFiltered.findIndex(s => s.id === id);
+        return id == null ? -1 : this.kapitelListe().findIndex(s => s.id === id);
       }, (idx) => this.listWindowReveal(idx));
       this._lifecycle = setupCardLifecycle(this, {
         name: 'songs',
@@ -70,7 +64,7 @@ export function registerSongsCard() {
         onShow: (root) => {
           const tasks = [root.loadSongs(Alpine.store('nav').selectedBookId)];
           if (!root.$store.catalog.figuren.length) tasks.push(root.loadFiguren(Alpine.store('nav').selectedBookId));
-          return Promise.all(tasks);
+          return Promise.all(tasks).then(([songs]) => songs);
         },
       });
     },
@@ -80,6 +74,7 @@ export function registerSongsCard() {
     },
 
     ...memoMethods,
+    ...chapterGroupViewMethods('songsView', card => card.songsFiltered),
     ...listWindowMethods,
   }));
 }

@@ -65,6 +65,7 @@ export const historyMethods = {
     } catch (e) {
       if (e?.name === 'AbortError') return;
       console.error('[loadBookReviewHistory]', e);
+      return false;
     }
   },
 

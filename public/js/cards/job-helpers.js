@@ -23,6 +23,11 @@ function sweepJobIds() {
   }
 }
 
+// Beendete Jobs dieses Tabs. Die Warteschlange führt sie bis zu ihrem nächsten
+// Abgleich noch als laufend: wer sich dort wieder anhängt, bekäme `onDone` zweimal.
+const finished = new Set();
+export const isJobFinished = (jobId) => finished.has(jobId);
+
 // Vom User abgebrochen (DELETE /jobs/:id) — kein Fehler, neutral melden.
 export function isCancelledJob(job) {
   return job?.status === 'cancelled' || job?.error === 'job.cancelled';
@@ -78,6 +83,7 @@ export function startPoll(ctx, config) {
   // feuern mehrfach (klärt State, der danach erneut befüllt wird). `busy`
   // überspringt überlappende Ticks, `done` macht den Terminal-Handler einmalig.
   let busy = false;
+  let again = false; // Anstoss während eines laufenden Abrufs: danach nochmals fragen
   let done = false;
   let unsubscribe = null;
   let timer = null;
@@ -107,8 +113,11 @@ export function startPoll(ctx, config) {
     detach();
     return true;
   };
-  const tick = async () => {
-    if (busy || stale()) return;
+  const tick = async ({ push = false } = {}) => {
+    if (stale()) return;
+    // Der laufende Abruf kann den Job noch als laufend gelesen haben. Nur Anstösse
+    // des Streams merken — überlappende Timer-Ticks bleiben übersprungen.
+    if (busy) { again ||= push; return; }
     busy = true;
     try {
       const resp = await fetch('/jobs/' + config.jobId);
@@ -129,6 +138,7 @@ export function startPoll(ctx, config) {
         config.onProgress?.(job);
         return;
       }
+      finished.add(config.jobId);
       stop();
       // Race-freier Toast: sobald dieser per-Card-Poller den Terminal-Status
       // sieht, toasten — unabhängig vom 5-s-Queue-Diff (der schnelle Jobs
@@ -141,7 +151,10 @@ export function startPoll(ctx, config) {
       if (job.status === 'error') await config.onError?.(job);
       else await config.onDone?.(job);
     } catch (e) { console.error('[poll ' + config.timerProp + ']', e); }
-    finally { busy = false; }
+    finally {
+      busy = false;
+      if (again) { again = false; tick(); }
+    }
   };
   let skipped = 0;
   timer = setInterval(() => {
@@ -159,7 +172,7 @@ export function startPoll(ctx, config) {
     // Neuer startPoll auf demselben timerProp hat diesen Poller abgelöst
     // oder der Timer wurde von aussen abgeräumt.
     if (stale()) return;
-    if (!snap || (snap.status !== 'running' && snap.status !== 'queued')) { tick(); return; }
+    if (!snap || (snap.status !== 'running' && snap.status !== 'queued')) { tick({ push: true }); return; }
     if (config.progressProp) (config.progressTarget || ctx)[config.progressProp] = snap.progress || 0;
     syncJobQueueItem(snap);
     config.onProgress?.(snap);

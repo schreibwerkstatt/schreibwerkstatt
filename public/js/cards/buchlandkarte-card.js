@@ -64,14 +64,8 @@ export function registerBuchlandkarteCard() {
 
     init() {
       const doReset = (ctx) => {
-        for (const k of ['_bookMapPollTimer', '_bookMapLabelPollTimer']) {
-          if (ctx[k]) { clearInterval(ctx[k]); ctx[k] = null; }
-        }
         _destroyBookMapChart();
         ctx.bookMapResult = null;
-        ctx.bookMapLoading = false;
-        ctx.bookMapProgress = 0;
-        ctx.bookMapStatus = '';
         ctx.bookMapIndexInfo = null;
         ctx.bookMapIndexError = false;
         ctx.bookMapFocusChapter = null;
@@ -79,8 +73,6 @@ export function registerBuchlandkarteCard() {
         ctx.bookMapPoleCandidates = [];
         ctx.bookMapAxisMode = 'pca';
         ctx.bookMapLabels = null;
-        ctx.bookMapLabelLoading = false;
-        ctx.bookMapLabelStatus = '';
         ctx.bookMapMatrixHover = null;
         ctx.bookMapMatrixPick = null;
       };
@@ -88,11 +80,18 @@ export function registerBuchlandkarteCard() {
       this._lifecycle = setupCardLifecycle(this, {
         name: 'buchlandkarte',
         showFlag: 'showBuchlandkarteCard',
-        timerKeys: ['_bookMapPollTimer', '_bookMapLabelPollTimer'],
+        jobRuns: [
+          { type: 'book-map', timer: '_bookMapPollTimer',
+            idle: { bookMapLoading: false, bookMapProgress: 0, bookMapStatus: '' },
+            attach: (job) => this.attachBookMap(job) },
+          { type: 'book-map-label', timer: '_bookMapLabelPollTimer', idle: { bookMapLabelLoading: false, bookMapLabelStatus: '' } },
+        ],
         onShow: async () => {
           if (this.bookMapAvailable) await this.loadBookMapIndexStatus();
           this.restoreBookMapResult();
         },
+        // Re-Klick und Tab-Rückkehr: Index-Stand neu (die Karte selbst bleibt stehen).
+        onCardRefresh: () => { if (this.bookMapAvailable) return this.loadBookMapIndexStatus(); },
         onBookChanged: async (e, ctx, root) => {
           doReset(ctx);
           if (!root.showBuchlandkarteCard) return;

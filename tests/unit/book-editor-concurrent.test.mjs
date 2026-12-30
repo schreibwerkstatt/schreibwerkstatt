@@ -165,11 +165,9 @@ function type(card, pageId, html) {
 
 // ── 1 Umbenennen ────────────────────────────────────────────────────────────
 
-test('1: buildSavePayload mit keepName schickt kein Namensfeld, ohne bleibt der Name Pflicht', () => {
-  const p = buildSavePayload({ html: '<p>x</p>', keepName: true, source: 'book' });
+test('1: buildSavePayload schickt kein Namensfeld', () => {
+  const p = buildSavePayload({ html: '<p>x</p>', source: 'book' });
   assert.equal('name' in p, false);
-  assert.throws(() => buildSavePayload({ html: '<p>x</p>', source: 'book' }), /pageName required/);
-  assert.equal(buildSavePayload({ html: '<p>x</p>', pageName: 'N', source: 'main' }).name, 'N');
 });
 
 test('1: Text-Save nach Umbenennen anderswo schreibt den alten Namen nicht zurück', async () => {
@@ -496,4 +494,134 @@ test('9b: Abschnitt anderswo geteilt, Absatz im abgetrennten Teil geändert → 
   assert.match(server.get(41).html, /Schwanz eins lokal/, 'Änderung im neuen Abschnitt');
   assert.doesNotMatch(server.get(40).html, /Schwanz/, 'nicht doppelt in X');
   assert.doesNotMatch(b.html, /Schwanz/);
+});
+
+test('9c: im gewanderten Absatz weitergetippt, während die Nachbarn geladen werden → nichts geht verloren', async () => {
+  store.clear();
+  const head = P('h1', 'Kopf.');
+  const tail = P('t1', 'Schwanz eins.');
+  serve([{ id: 42, html: head + tail, updated_at: 'T0', name: 'X' }]);
+  const card = makeCard([{ id: 42, html: head + tail, updated_at: 'T0', name: 'X' }], { active: 42 });
+  type(card, 42, head + P('t1', 'Schwanz lokal.'));
+  remoteSave(42, head);
+  server.set(43, { html: tail, updated_at: nextStamp(), name: 'X (2)' });
+  window.Alpine = { store: () => ({ pages: [{ id: 42, name: 'X' }, { id: 43, name: 'X (2)' }], selectedBookId: 1 }) };
+  const find = card._findBidOwners;
+  card._findBidOwners = async function (...a) {
+    const r = await find.apply(this, a);
+    type(card, 42, head + P('t1', 'Schwanz lokal, spaeter.'));
+    return r;
+  };
+  try { await card._saveBlock(card._blockById(42)); } finally { delete window.Alpine; }
+  const all = server.get(43).html + card._blockById(42).html;
+  assert.match(all, /spaeter/);
+});
+
+test('9d: während des Schreibens in den neuen Abschnitt weitergetippt → die neuere Fassung bleibt im Block', async () => {
+  store.clear();
+  const head = P('h1', 'Kopf.');
+  const tail = P('t1', 'Schwanz eins.');
+  serve([{ id: 44, html: head + tail, updated_at: 'T0', name: 'X' }]);
+  const card = makeCard([{ id: 44, html: head + tail, updated_at: 'T0', name: 'X' }], { active: 44 });
+  type(card, 44, head + P('t1', 'Schwanz lokal.'));
+  remoteSave(44, head);
+  server.set(45, { html: tail, updated_at: nextStamp(), name: 'X (2)' });
+  window.Alpine = { store: () => ({ pages: [{ id: 44, name: 'X' }, { id: 45, name: 'X (2)' }], selectedBookId: 1 }) };
+  const write = card._writeIntoPage;
+  card._writeIntoPage = async function (...a) {
+    const r = await write.apply(this, a);
+    type(card, 44, head + P('t1', 'Schwanz lokal, spaeter.'));
+    return r;
+  };
+  try { await card._saveBlock(card._blockById(44)); } finally { delete window.Alpine; }
+  assert.match(card._blockById(44).html, /spaeter/);
+});
+
+test('Ablage aus einem gewanderten Absatz geht ins geladene Buch, nicht ins inzwischen gewählte', async () => {
+  const card = makeCard([{ id: 46, html: BASE, updated_at: 'T0', name: 'X' }]);
+  card._loadedBookId = 1;
+  const books = [];
+  card._postStash = async (bookId) => { books.push(bookId); };
+  window.Alpine = { store: () => ({ pages: [], selectedBookId: 2 }) };
+  try { await card._stashHtml('<p>x</p>'); } finally { delete window.Alpine; }
+  assert.deepEqual(books, [1]);
+});
+
+test('Konflikt, eigene Änderung zurückgenommen → Banner fällt, fremder Stand zieht nach', async () => {
+  store.clear();
+  serve([{ id: 47, html: BASE, updated_at: 'T0', name: 'X' }]);
+  const card = makeCard([{ id: 47, html: BASE, updated_at: 'T0', name: 'X' }], { active: 47 });
+  type(card, 47, P('a1', 'Meins.') + P('a2', 'Zwei.') + P('a3', 'Drei.'));
+  remoteSave(47, P('a1', 'Fremd.') + P('a2', 'Zwei.') + P('a3', 'Drei.'));
+  await card._pullRemoteBlock(47);
+  const b = card._blockById(47);
+  assert.ok(b.conflict);
+  type(card, 47, BASE);
+  await card._saveBlock(b);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(b.conflict, null);
+  assert.match(b.html, /Fremd/);
+});
+
+test('Umbenennen rechnet die doppelte Überschrift neu (dupTitle)', () => {
+  const card = makeCard([{ id: 48, html: BASE, updated_at: 'T0', name: 'K' }, { id: 49, html: BASE, updated_at: 'T0', name: 'Z' }]);
+  const b = card._blockById(48);
+  assert.equal(b.dupTitle, true);
+  card._syncBlockName(b, 'Anders');
+  assert.equal(b.dupTitle, false);
+  card._syncBlockName(b, 'K');
+  assert.equal(b.dupTitle, true);
+});
+
+test('Zurück aus dem Notebook: dessen Entwurf kommt in den zuvor aktiven Block und wird gespeichert', async () => {
+  store.clear();
+  serve([{ id: 70, html: BASE, updated_at: 'T0', name: 'X' }]);
+  const card = makeCard([{ id: 70, html: BASE, updated_at: 'T0', name: 'X' }], { active: 70 });
+  card._loadedBookId = 1;
+  card._pullStaleBlocks = async () => {};
+  const queued = [];
+  card._enqueueSave = (id) => queued.push(id);
+  writeDraft(70, BASE.replace('Zwei.', 'Zwei aus dem Notebook.'), BASE, 'T0', { writer: 'notebook' });
+  await card._open(1);
+  const b = card._blockById(70);
+  assert.match(b.html, /aus dem Notebook/);
+  assert.equal(b.dirty, true);
+  assert.deepEqual(queued, [70]);
+});
+
+test('Übernommener Entwurf: Rückgängig führt nicht hinter ihn zurück', async () => {
+  store.clear();
+  const card = makeCard([{ id: 71, html: BASE, updated_at: 'T0', name: 'X' }], { active: 71 });
+  type(card, 71, BASE.replace('Eins.', 'Eins lokal.'));
+  Object.assign(card._blockById(71), { dirty: false, originalHtml: card._blockById(71).html });
+  card._historyOnDeactivate(71);
+  card.activePageId = null;
+  const remote = BASE.replace('Drei.', 'Drei fremd.');
+  writeDraft(71, remote.replace('Zwei.', 'Zwei neu.'), remote, 'T1', { writer: 'notebook' });
+  card._enqueueSave = () => {};
+  card._restoreBlockDrafts({ late: true });
+  assert.match(card._blockById(71).html, /Zwei neu/);
+  assert.equal(!!card._historyFor(71)?.canUndo(), false);
+});
+
+test('9e: Enter im gewanderten Absatz, während die Nachbarn geladen werden → beide Hälften bleiben', async () => {
+  store.clear();
+  const head = P('h1', 'Kopf.');
+  const tail = P('t1', 'Schwanz eins.');
+  serve([{ id: 46, html: head + tail, updated_at: 'T0', name: 'X' }]);
+  const card = makeCard([{ id: 46, html: head + tail, updated_at: 'T0', name: 'X' }], { active: 46 });
+  type(card, 46, head + P('t1', 'Haelfte eins. Haelfte zwei.'));
+  remoteSave(46, head);
+  server.set(47, { html: tail, updated_at: nextStamp(), name: 'X (2)' });
+  window.Alpine = { store: () => ({ pages: [{ id: 46, name: 'X' }, { id: 47, name: 'X (2)' }], selectedBookId: 1 }) };
+  const find = card._findBidOwners;
+  card._findBidOwners = async function (...a) {
+    const r = await find.apply(this, a);
+    type(card, 46, head + P('t1', 'Haelfte eins.') + P('t1', 'Haelfte zwei.'));
+    return r;
+  };
+  try { await card._saveBlock(card._blockById(46)); } finally { delete window.Alpine; }
+  const all = server.get(47).html + card._blockById(46).html;
+  assert.match(all, /Haelfte eins/);
+  assert.match(all, /Haelfte zwei/);
 });

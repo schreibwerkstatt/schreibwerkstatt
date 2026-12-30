@@ -1,0 +1,202 @@
+/* Zeitgrafik der Ereignisse-Karte (partials/ereignisse-grafik.html): Figurenspuren und
+   «Erlebt gegen erzählt». Alle Positionen kommen in px aus dem Modell
+   (js/cards/ereignisse/), hier steht nur die Optik. */
+
+@layer components {
+.gz-grafik {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.gz-grafik-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-6);
+}
+.gz-zoom {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+.gz-grafik-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-10);
+}
+
+.gz-ev--familie  { --gz-ev-color: var(--event-group-familie); --dot-color: var(--event-group-familie); }
+.gz-ev--arbeit   { --gz-ev-color: var(--event-group-arbeit); --dot-color: var(--event-group-arbeit); }
+.gz-ev--konflikt { --gz-ev-color: var(--event-group-konflikt); --dot-color: var(--event-group-konflikt); }
+.gz-ev--wende    { --gz-ev-color: var(--event-group-wende); --dot-color: var(--event-group-wende); }
+.gz-ev--welt     { --gz-ev-color: var(--event-group-welt); --dot-color: var(--event-group-welt); }
+.gz-ev--uebrig   { --gz-ev-color: var(--event-group-uebrig); --dot-color: var(--event-group-uebrig); }
+
+.gz-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-14);
+  font-size: var(--font-size-xs);
+  color: var(--color-muted);
+}
+.gz-legend-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+/* Zeilenbeschriftung steht fest, die Spur daneben scrollt. */
+.gz-plot {
+  --gz-label-w: 120px;
+  display: flex;
+  border: var(--border-thin) solid var(--color-border);
+  background: var(--color-surface);
+}
+.gz-plot--erzaehlt { --gz-label-w: 84px; }
+.gz-plot-labels {
+  position: relative;
+  flex: none;
+  width: var(--gz-label-w);
+  border-right: var(--border-thin) solid var(--color-border);
+}
+.gz-plot-label {
+  position: absolute;
+  right: var(--space-sm);
+  max-width: calc(var(--gz-label-w) - 2 * var(--space-6));
+  transform: translateY(-50%);
+  font-size: var(--font-size-xs);
+  line-height: var(--lh-base);
+  color: var(--color-muted);
+}
+.gz-plot-label--year { font-variant-numeric: tabular-nums; }
+.gz-plot-figur,
+.gz-plot-head {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: var(--font-size-xs);
+  line-height: var(--lh-base);
+}
+.gz-plot-figur {
+  display: block;
+  max-width: 100%;
+  color: var(--color-text);
+}
+
+.gz-plot-scroll {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.gz-plot-track { position: relative; }
+.gz-plot-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.gz-plot-band--alt { background: color-mix(in srgb, var(--color-border) 30%, transparent); }
+.gz-plot-band--none { background: color-mix(in srgb, var(--color-border) 60%, transparent); }
+.gz-plot-head {
+  position: absolute;
+  top: var(--space-5);
+  transform: translateX(-50%);
+  font-weight: var(--fw-bold);
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+.gz-plot-head--chapter {
+  max-width: 100%;
+  padding: 0 var(--space-3);
+  font-weight: var(--fw-regular);
+}
+.gz-plot-grid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: var(--border-thin) solid color-mix(in srgb, var(--color-border) 60%, transparent);
+}
+.gz-plot-line {
+  position: absolute;
+  height: 2px;
+  transform: translateY(-50%);
+  background: var(--color-border);
+}
+
+/* Ein Ereignis: Hülle über alle seine Punkte. Zeigerereignisse nur an den Punkten,
+   sonst verdeckte die Hülle die Nachbarn. */
+.gz-ev {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  pointer-events: none;
+}
+.gz-ev-link,
+.gz-ev-bar,
+.gz-ev-dot { position: absolute; }
+.gz-ev-link {
+  min-width: 2px;
+  min-height: 2px;
+  transform: translate(-1px, -1px);
+  background: var(--gz-ev-color);
+  opacity: var(--opacity-muted);
+}
+/* Spanne oder «nur das Jahr bekannt». */
+.gz-ev-bar {
+  min-width: 4px;
+  min-height: 4px;
+  transform: translate(-2px, -2px);
+  background: var(--gz-ev-color);
+  opacity: var(--opacity-faint);
+}
+.gz-ev-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--color-surface);
+  background: var(--gz-ev-color);
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  cursor: pointer;
+}
+.gz-ev-dot::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  transform: translate(-50%, -50%);
+}
+.gz-ev--unsicher .gz-ev-dot {
+  border: 2px solid var(--gz-ev-color);
+  background: var(--color-surface);
+}
+.gz-ev--jahresplatz .gz-ev-dot {
+  outline: 1px dashed var(--gz-ev-color);
+  outline-offset: 2px;
+}
+.gz-legend-jahresplatz {
+  border: 1px dashed var(--color-muted);
+  border-radius: 50%;
+  background: transparent;
+}
+/* Überfahren und Auswahl: alle Punkte und die Linie treten zusammen hervor. */
+.gz-ev:hover,
+.gz-ev:focus-visible { z-index: 2; }
+.gz-ev:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-ring-offset); }
+.gz-ev--selected { z-index: 3; }
+.gz-ev:hover .gz-ev-link,
+.gz-ev--selected .gz-ev-link { opacity: 1; }
+.gz-ev:hover .gz-ev-dot,
+.gz-ev--selected .gz-ev-dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--gz-ev-color) 45%, var(--color-surface)); }
+
+@media (max-width: 600px) {
+  .gz-plot { --gz-label-w: 84px; }
+}
+}

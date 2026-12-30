@@ -43,15 +43,19 @@ export function subtypIcon(subtyp) {
   return SUBTYP_ICON[subtyp] || SUBTYP_ICON.sonstiges;
 }
 
-// Subtyp → Akzentfarbe des Band-Markers. Token-SSoT: `--card-accent-event-*`
-// (public/css/tokens/colors.css), gleiche Codierung wie die Listen-Badges.
-// Unbekannte Subtypen fallen auf 'sonstiges'; extern (Weltgeschehen) uebersteuert
-// mit der Error-Randfarbe — analog zur Listen-Darstellung.
-const _SUBTYP_KEYS = new Set(Object.keys(SUBTYP_ICON));
-export function bandMarkerColor(subtyp, extern) {
-  if (extern) return 'var(--color-err-border)';
-  const key = _SUBTYP_KEYS.has(subtyp) ? subtyp : 'sonstiges';
-  return `var(--card-accent-event-${key})`;
+// Farbgruppen der Zeitgrafik: 25 Kategorien sind als Punktfarbe nicht unterscheidbar,
+// sechs schon. Die genaue Kategorie tragen Badge, Filter und Tooltip. Farben:
+// `--event-group-*` (public/css/tokens/colors.css), auf Farbfehlsichtigkeit geprüft.
+export const EVENT_GRUPPEN = ['familie', 'arbeit', 'konflikt', 'wende', 'welt', 'uebrig'];
+const SUBTYP_GRUPPE = {
+  geburt: 'familie', hochzeit: 'familie', liebe: 'familie', trennung: 'familie',
+  ausbildung: 'arbeit', abschluss: 'arbeit', stellenantritt: 'arbeit', berufswechsel: 'arbeit', jobverlust: 'arbeit', pensionierung: 'arbeit',
+  konflikt: 'konflikt', verlust: 'konflikt', krankheit: 'konflikt', tod: 'konflikt',
+  wendepunkt: 'wende', entdeckung: 'wende', sieg: 'wende',
+};
+export function eventGruppe(ev) {
+  if (ev?.typ === 'extern' || String(ev?.subtyp || '').startsWith('extern_')) return 'welt';
+  return SUBTYP_GRUPPE[ev?.subtyp] || 'uebrig';
 }
 
 // Instantane Subtypen (Momente, kein Zeitraum): bekommen nie einen Span-Balken,

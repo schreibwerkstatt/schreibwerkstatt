@@ -64,7 +64,7 @@ function findFigureForSchoolPath(bookId, figId, userEmail) {
 }
 
 const _listFigs = db.prepare(`
-  SELECT f.id, f.fig_id, f.name, f.kurzname, f.weitere_namen, f.geburtstag, f.verstorben, f.todestag,
+  SELECT f.id, f.fig_id, f.name, f.kurzname, f.weitere_namen, f.namenlos, f.geburtstag, f.verstorben, f.todestag,
          ${figureAliasesSql('f')} AS aliases,
          sp.source, sp.weg, sp.einschulung_jahr, sp.repetitionen_json
   FROM figures f

@@ -68,6 +68,41 @@ export function applySaveOutcome(block, { snapshot, savedHtml, savedUpdatedAt = 
 }
 
 export const bookEditorSaveMethods = {
+  // Bilanz nach `_settleBlocks`: ungespeichert, aber als Entwurf gesichert →
+  // Hinweis (die Outbox sendet nach); nicht einmal lokal gesichert → Warnung.
+  _reportLost(lost) {
+    if (!lost.length) return;
+    const unsafe = lost.filter(b => b.draftFailed).length;
+    const app = window.__app;
+    app?.setStatus?.(unsafe ? app.t('bookEditor.unsavedOnSwitch', { n: unsafe }) : app.t('bookEditor.keptAsDraft', { n: lost.length }), !!unsafe, 8000);
+  },
+
+  // Ungespeicherte/laufende Blöcke zu Ende bringen, bevor `blocks` ersetzt
+  // wird: ausstehende Entwürfe schreiben, laufenden Save abwarten, Dirty
+  // speichern. Liefert die Blöcke, die dirty geblieben sind (als Entwurf
+  // gesichert, die Outbox sendet nach). Gemeinsam für Buch-/Ansichtswechsel
+  // und Neuladen (Re-Klick auf die offene Karte).
+  //
+  // Offline-Blöcke laufen hier NICHT noch einmal: ihr letzter Save scheiterte
+  // am Netz, ihr Stand liegt als Entwurf, und Online-Retry bzw. Outbox senden
+  // nach. Ein erneuter Versuch hielte den Wechsel bei hängendem Server je
+  // Block bis zu den Timeouts von Pre-Check und PUT fest (30 s + 90 s), und
+  // `_switching` sperrte so lange das Bearbeiten.
+  async _settleBlocks() {
+    this._autosave.clearAll();
+    this._flushBlockDrafts();
+    const pending = this.blocks.filter(b => b.kind === 'page' && (b.dirty || b.saving));
+    if (!pending.length) return [];
+    if (this._queueRun) { try { await this._queueRun; } catch { /* Fehler steht am Block */ } }
+    for (const b of pending) {
+      // Save ausserhalb der Queue (überlappender Wechsel); ein vorgemerkter
+      // (`_saveAgain`) startet gleich nach ihm.
+      while (b.saving && b._saveDone) await b._saveDone;
+      if (b.dirty && !b.saving && !b.conflict && !b.offline && !b.deleted) await this._saveBlock(b);
+    }
+    return pending.filter(b => b.dirty);
+  },
+
   _markBlockDirty(block) {
     if (!block.dirty) this._warnIfEditedElsewhere?.(block);
     // Eine Bestätigung «leer speichern» gilt nur für den bestätigten Stand.
@@ -137,6 +172,7 @@ export const bookEditorSaveMethods = {
       block.saveError = '';
       block.offline = false;
       block.emptyBlocked = false;
+      if (block.conflict) this._dropObsoleteConflict(block);
       this._writeBlockDraft(block);
       return true;
     }
@@ -152,6 +188,8 @@ export const bookEditorSaveMethods = {
     // Stand vor diesem Versuch: das Nutzungs-Event zählt nur den ersten Fehler.
     const failedBefore = block.offline || !!block.saveError;
     block.saving = true;
+    let saveDone;
+    block._saveDone = new Promise((r) => { saveDone = r; });
     block.saveError = '';
     try {
       // Pre-Check, dann PUT. Veralteter Stand (Pre-Check oder 409-Race) →
@@ -193,7 +231,6 @@ export const bookEditorSaveMethods = {
             html: newHtml,
             // Reiner Text-Save: der Bucheditor benennt nicht um. Ein Name vom
             // Laden schriebe eine Umbenennung von anderswo zurück.
-            keepName: true,
             source: 'book',
             writer: 'book',
             extraOwnSaveIds: block._draftOwn || [],
@@ -249,6 +286,7 @@ export const bookEditorSaveMethods = {
       block.saveError = e?.body ? tErrorRaw(e.body) : app.t('bookEditor.saveFailed');
     } finally {
       block.saving = false;
+      saveDone();
       if (block._saveAgain) {
         block._saveAgain = false;
         if (block.dirty && !this._conflictHoldsSave(block) && !block.offline && !block.saveError) this._enqueueSave(block.pageId);
@@ -256,6 +294,18 @@ export const bookEditorSaveMethods = {
       // Fremde Saves, die während dieses Saves gemeldet wurden (remote.js).
       this._flushRemotePending?.(block.pageId);
     }
+  },
+
+  // Eigene Änderung zurückgenommen: die Kollision ist gegenstandslos. Nach einem
+  // Teil-Save steht der Server-Stand schon im Konflikt, sonst frisch holen.
+  _dropObsoleteConflict(block) {
+    const partial = block.conflict.partial;
+    block.conflict = null;
+    if (partial) {
+      this._applyBlockHtml(block, partial.serverHtml, { base: block.originalHtml, remote: partial.serverHtml });
+      block.originalHtml = partial.serverHtml;
+    }
+    this._pullRemoteBlock?.(block.pageId);
   },
 
   _mergeOk(result) {
@@ -349,6 +399,7 @@ export const bookEditorSaveMethods = {
     if (!ok || !block.emptyBlocked) return;
     block._allowEmpty = true;
     block.saveError = '';
+    this._writeBlockDraft?.(block);
     this._enqueueSave(block.pageId);
   },
 
@@ -414,6 +465,7 @@ export const bookEditorSaveMethods = {
     // schriebe sie über die gerade übernommene. Darum erst deaktivieren.
     if (this.activePageId === block.pageId) this.activePageId = null;
     block._rev++;   // externe Mutation → _maybeRehydrate schreibt den Block neu
+    this._scheduleCommentRecompute?.();
     this._flushRemotePending?.(block.pageId);
   },
 

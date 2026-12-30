@@ -48,3 +48,15 @@ test('SSR: ohne allgemeine Kommentare der Leer-Hinweis', async () => {
   const html = await renderGeneralCommentsHtml([ROWS[3]], 'de');
   assert.match(html, /^<li class="share-comments__empty">/);
 });
+
+test('SSR: ein Formatter je Sprache und Länge, nicht je Kommentar', async () => {
+  const many = Array.from({ length: 200 }, (_, i) => ({ ...ROWS[0], id: 100 + i }));
+  const Orig = Intl.DateTimeFormat;
+  const origLocale = Date.prototype.toLocaleString;
+  let built = 0;
+  Intl.DateTimeFormat = new Proxy(Orig, { construct(T, a) { built++; return new T(...a); } });
+  Date.prototype.toLocaleString = function (...a) { built++; return origLocale.apply(this, a); };
+  try { await renderGeneralCommentsHtml(many, 'de'); }
+  finally { Intl.DateTimeFormat = Orig; Date.prototype.toLocaleString = origLocale; }
+  assert.ok(built <= 2, `${built} Formatter für 200 Kommentare`);
+});

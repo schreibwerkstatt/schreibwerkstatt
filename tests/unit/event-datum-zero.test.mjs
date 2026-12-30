@@ -4,7 +4,7 @@
 // `null`, bei lokalen Providern erzwingt das Constrained Decoding es sogar
 // strukturell. Die Auswertungskette prueft auf `== null` / `IS NOT NULL`, also
 // rutschte die 0 als echtes Datum durch — Anzeige "00.00.1988 – 00.00.0",
-// Jahres-Band ab Jahr 0, nie gefuellter "ohne Datum"-Bucket.
+// Zeitgrafik ab Jahr 0, nie gefuellter "ohne Datum"-Bucket.
 //
 // Drei Schichten, alle hier gegated:
 //   1. lib/datum-parse#normalizeDatumFields — SSoT der Normalisierung
@@ -13,7 +13,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { formatEventDateParts, hasEventYear, buildTimelineItems } from '../../public/js/cards/ereignisse-card.js';
+import { formatEventDateParts, hasEventYear } from '../../public/js/cards/ereignisse-card.js';
+import { eventZeit, eventEnde } from '../../public/js/cards/ereignisse/zeit.js';
 
 const require = createRequire(import.meta.url);
 const { normalizeDatumFields } = require('../../lib/datum-parse.js');
@@ -158,22 +159,14 @@ test('hasEventYear: 0 zaehlt nicht als Jahr', () => {
   assert.equal(hasEventYear({}), false);
 });
 
-test('Jahres-Band: Jahr-0-Events landen nicht auf der Achse', () => {
+test('Zeitgrafik: Jahr 0 ist kein Zeitpunkt', () => {
   // Sonst spannt die Achse von Jahr 0 bis heute und staucht alles Echte weg.
-  const items = buildTimelineItems([
-    { datum_year: 0, ereignis: 'ohne Jahr' },
-    { datum_year: 1987, ereignis: 'echt' },
-  ]);
-  assert.equal(items.length, 1);
-  assert.equal(items[0].content, 'echt');
+  assert.equal(eventZeit({ datum_year: 0 }), null);
+  assert.equal(eventZeit({ datum_year: 1987 }).year, 1987);
 });
 
-test('Jahres-Band: 0-Ende macht aus einem Punkt keine Spanne', () => {
-  const [item] = buildTimelineItems([
-    { datum_year: 1987, datum_ende_year: 0, subtyp: 'reise', ereignis: 'x' },
-  ]);
-  assert.equal(item.type, 'point');
-  assert.equal(item.end, undefined);
+test('Zeitgrafik: 0-Ende macht aus einem Punkt keine Spanne', () => {
+  assert.equal(eventEnde({ datum_year: 1987, datum_ende_year: 0, subtyp: 'reise' }), null);
 });
 
 test('structuredDatum: Spannen-Ende aus dem Label nur ohne KI-Ende und bei passendem Start', () => {

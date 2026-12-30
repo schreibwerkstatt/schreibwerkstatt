@@ -30,14 +30,13 @@ import { closestCiteEl, CITE_ATTR_SRC, CITE_ATTR_LOC, citeModeOf } from '../sour
 import { loadBookSources, invalidateSourceCache } from '../sources/source-cache.js';
 import { buildCitePopoverModel } from '../sources/cite-popover.js';
 import { NORMAL_SELECTOR } from '../editor/shared/active-editor.js';
+import { notebookReadView } from '../editor/notebook/read-view.js';
 
 const RECOMPUTE_DEBOUNCE_MS = 400;
 const EDIT_SELECTOR = NORMAL_SELECTOR;
 // Leseansicht derselben Karte. Der Edit-Container traegt zusaetzlich
 // `--editing`, darum wird der Klick-Pfad ueber `app.editMode` abgegrenzt.
 const VIEW_SELECTOR = '#editor-card .page-content-view';
-// Nur die Leseansicht (ohne den — im Lesemodus bloss versteckten — Edit-Container).
-const READ_SELECTOR = '#editor-card .page-content-view:not(.page-content-view--editing)';
 
 export function registerEditorEntitiesCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
@@ -248,7 +247,7 @@ export function registerEditorEntitiesCard() {
       // fragen, legte die Highlights auf unsichtbaren Text.
       const root = app.editMode
         ? document.querySelector(EDIT_SELECTOR)
-        : document.querySelector(READ_SELECTOR);
+        : notebookReadView();
       if (!root) { clearHighlights(); this._highlights = []; return; }
       const entities = toEntitiesList(app.$store.catalog.figuren, app.$store.catalog.orte);
       this._highlights = applyHighlights(root, entities, { visibleOnly: !!app.editMode });

@@ -12,6 +12,19 @@
       <a x-show="wfQuelleUrl(f)" class="text-link" :href="wfQuelleUrl(f)" target="_blank" rel="noopener noreferrer"
          x-text="$app.t('weltfakten.pruefung.quelle')"></a>
     </p>
+    <!-- Alle Stellen; die Zeile nennt nur die erste. Kapitel, wo kein Abschnitt sie sagt
+         oder der Autor sie gesetzt hat. -->
+    <div class="entity-meta-row" x-show="f.page_ids?.length || wfKapitel(f).length">
+      <span class="entity-meta-label" x-text="$app.t('mentions.label')"></span>
+      <span class="entity-refs">
+        <template x-for="k in wfKapitel(f)" :key="'k' + k.chapter_id">
+          <button type="button" class="entity-ref" x-entity-ref="{ type: 'kapitel', id: k.chapter_id, name: k.name }"></button>
+        </template>
+        <span class="entity-refs" x-data="entryPlaces(() => ({ pages: f.page_ids, all: true }))">
+          <!-- @include entry-places -->
+        </span>
+      </span>
+    </div>
     <div class="entity-detail-actions" x-show="!(wfEdit.mode === 'edit' && wfEdit.id === f.id)">
       <button type="button" class="icon-btn icon-btn--ghost" x-show="wfCanRecheck(f)" :disabled="wfFcRunning"
               @click="wfFactcheckRun(f.id)"

@@ -170,7 +170,6 @@ export const lektoratEvidenceMethods = {
     // der neuen Seite nicht an (sonst landete das HTML dieser Seite in deren
     // Leseansicht und ihre Textstatistik auf der fremden Seite).
     const pageId = app.currentPage?.id;
-    const pageName = app.currentPage?.name;
     if (pageId == null) return;
     const samePage = () => app.currentPage?.id === pageId;
 
@@ -217,7 +216,6 @@ export const lektoratEvidenceMethods = {
 
       const saved = await savePage(pageId, {
         html: nextHtml,
-        pageName,
         // Der Beleg ist eine direkte Folge des Lektorats — dieselbe Revisions-
         // Quelle wie der Korrektur-Apply, kein neuer Wert im Whitelist-Spiegel.
         source: 'lektorat-apply',

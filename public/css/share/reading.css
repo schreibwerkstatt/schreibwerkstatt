@@ -259,7 +259,7 @@ html[data-reader-font="sans"] body.share-page {
   .share-header__tools, .share-progress, .share-skip, .share-toc,
   .share-comments, .share-general, .share-feedback, .share-footer,
   .share-back-to-top, .share-resume, .share-promo, .tts-dock,
-  .share-sel-btn, .share-composer, .share-sheet, .share-thread-marker { display: none !important; }
+  .share-sel, .share-review-bar, .share-composer, .share-sheet, .share-thread-marker { display: none !important; }
   html, body.share-page { background: #fff; color: #000; }
   .share-header { position: static; box-shadow: none; }
   .share-layout { display: block; max-width: none; padding: 0; }

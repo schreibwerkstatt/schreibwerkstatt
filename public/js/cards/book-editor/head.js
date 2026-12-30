@@ -40,14 +40,42 @@ export const bookEditorHeadMethods = {
    *  Anzeige, der Stream bleibt bearbeitbar. `token` = Lade-Token der Karte. */
   async _loadHeads(bookId, token) {
     this.heads = {};
+    const saved = this._headSavedIds = new Set();
+    this._headRestore(bookId);
     if (!bookId || !this.headAvailable()) return;
     try {
       const data = await fetchJson('/headline/' + bookId);
       if (token !== this._loadToken || !data.enabled) return;
       const next = {};
       for (const [pid, h] of Object.entries(data.pages || {})) next[pid] = _pick(h);
+      // Während des Ladens gespeichert: die Antwort trägt noch den Stand davor.
+      for (const pid of saved) if (this.heads[pid]) next[pid] = this.heads[pid];
       this.heads = next;
     } catch { /* Kopf ist Zutat, kein Inhalt */ }
+  },
+
+  /** Offene Eingaben über das Abräumen der Karte retten (Buch-/Ansichtswechsel
+   *  nach einem gescheiterten Save) — einen Entwurf hat der Kopf nicht. Beim
+   *  nächsten Laden des Buchs stehen sie wieder im Feld (`_headRestore`). */
+  _headKeep() {
+    const keys = this._headPendingKeys();
+    if (!keys.length || this._loadedBookId == null) return;
+    (this._headKept ||= {})[this._loadedBookId] = Object.fromEntries(keys.map(k => [k, this.headInputs[k]]));
+  },
+
+  /** Aufgehobene Eingabe ist inzwischen gespeichert. */
+  _headUnkeep(key, val) {
+    for (const [book, kept] of Object.entries(this._headKept || {})) {
+      if (kept[key] === val) delete kept[key];
+      if (!Object.keys(kept).length) delete this._headKept[book];
+    }
+  },
+
+  _headRestore(bookId) {
+    const kept = this._headKept?.[bookId];
+    if (!kept) return;
+    delete this._headKept[bookId];
+    this.headInputs = { ...kept, ...this.headInputs };
   },
 
   headFieldList() { return HEADLINE_HEAD_FIELDS; },
@@ -114,7 +142,9 @@ export const bookEditorHeadMethods = {
 
   /** Ungespeicherter Kopf (für `beforeunload` und die Update-Politik): das
    *  fokussierte Feld oder eine unbestätigte Eingabe irgendwo im Stream. */
-  _headPending() { return !!this._headPendingEl() || this._headPendingKeys().length > 0; },
+  _headPending() {
+    return !!this._headPendingEl() || this._headPendingKeys().length > 0 || Object.keys(this._headKept || {}).length > 0;
+  },
 
   /** Cmd/Ctrl+S: ein offenes Kopf-Feld verlassen — sein `@blur` speichert über
    *  den regulären Weg (headSave) —, dazu alle übrigen offenen Eingaben
@@ -143,6 +173,9 @@ export const bookEditorHeadMethods = {
     const pid = String(block.pageId);
     const key = this._headKey(pid, feld);
     const val = String(el?.value ?? '');
+    // Wechsel läuft: `_headSavePending` hat die Eingabe schon verschickt; ein
+    // Blur beim Abräumen darf sie nicht verwerfen.
+    if (this._switching) return;
     if (!this._canEdit()) {
       // Ohne Schreibrecht (z.B. Rolle inzwischen Leser) geht nichts an den
       // Server — die Eingabe verwerfen und das Feld auf den Server-Stand, sonst
@@ -166,6 +199,8 @@ export const bookEditorHeadMethods = {
       // Der Server normalisiert (trimmt, faltet Umbrüche) — der bestätigte
       // Stand ist seine Antwort, nicht die Eingabe.
       this.heads = { ...this.heads, [pid]: _pick(r.headline) };
+      this._headSavedIds?.add(pid);
+      this._headUnkeep(key, val);
       // Während des PUT weitergetippt: die neuere Eingabe bleibt offen und
       // stehen, das nächste Verlassen speichert sie.
       if (this.headInputs[key] === val) {
@@ -173,8 +208,14 @@ export const bookEditorHeadMethods = {
         if (el?.isConnected && el.value === val) { el.value = this.headValue(pid, feld); this.headAutosize(el); }
       }
       window.dispatchEvent(new CustomEvent(EVT.CARD_REFRESH, { detail: { name: 'titelwerkstatt' } }));
-    } catch {
-      // Eingabe bleibt offen (`headInputs`) und im Feld: zurückgesetzt wäre der
+    } catch (e) {
+      // Abschnitt gelöscht: kein weiterer Versuch kann gelingen, und die offene
+      // Eingabe liesse `beforeunload` für immer warnen.
+      if (e?.status === 404) {
+        if (this.headInputs[key] === val) delete this.headInputs[key];
+        this._headUnkeep(key, val);
+      }
+      // Sonst: Eingabe bleibt offen (`headInputs`) und im Feld: zurückgesetzt wäre der
       // getippte Text weg. Das nächste Verlassen, Cmd+S und der Buchwechsel
       // versuchen den Save erneut; bis dahin warnt `beforeunload`.
       const app = window.__app;

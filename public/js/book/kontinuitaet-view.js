@@ -4,7 +4,7 @@
 // app-view/_shared.js, Host `Alpine.store('catalogUi')`):
 //  - Ansicht (`kontinuitaetView`, Menü «Ansicht»): WELCHE Triage-Stände die Liste
 //    überhaupt führt — Erledigte ausblenden, «Kein Fehler» und von der Prüfung
-//    Verworfene einblenden. Eine Arbeitsgewohnheit, die ein «Filter zurücksetzen»
+//    Verworfene einblenden, nach Kapitel gruppieren. Eine Arbeitsgewohnheit, die ein «Filter zurücksetzen»
 //    nicht anfasst.
 //  - Filter (`kontinuitaetFilters`): Suche, Schwere, Figur, Kapitel und der Fokus
 //    «Nicht mehr gemeldet» (`fokus: 'missing'`) — eingrenzen innerhalb der Ansicht.
@@ -15,9 +15,10 @@
 // sichtbare Zeilen.
 
 import { activeFilterId } from '../chapter-filter.js';
+import { chapterRef, groupByChapter, ungrouped, groupByChapterItem } from '../chapter-groups.js';
 
 export const KONTINUITAET_FILTER_DEFAULTS = Object.freeze({ figurId: '', kapitelId: '', schwere: '', fokus: '', suche: '' });
-export const KONTINUITAET_VIEW_DEFAULTS = Object.freeze({ hideResolved: true, showDismissed: false, showDiscarded: false });
+export const KONTINUITAET_VIEW_DEFAULTS = Object.freeze({ hideResolved: true, showDismissed: false, showDiscarded: false, groupByChapter: false });
 
 // Schwere eines Befunds, normalisiert: fehlend/unbekannt = niedrig. SSoT für
 // Filter, Sortierung, Tab-Zähler und Tag — sonst zählt ein Tab andere Zeilen,
@@ -109,6 +110,8 @@ export const kontinuitaetViewMethods = {
         label: t('kontinuitaet.view.showDiscarded', { n: discarded }), tip: t('kontinuitaet.discard.hint'),
         toggle: () => this.kontinuitaetToggleView('showDiscarded') });
     }
+    items.push(groupByChapterItem({ base: KONTINUITAET_VIEW_DEFAULTS.groupByChapter, on: view.groupByChapter,
+      toggle: () => this.kontinuitaetToggleView('groupByChapter') }, t));
     return { tip: t('kontinuitaet.view.tip'), items };
   },
 
@@ -176,6 +179,29 @@ export const kontinuitaetViewMethods = {
   kontinuitaetIssuesSorted() {
     const filtered = this.kontinuitaetIssuesFiltered();
     return this._memo('sorted', [filtered], () => this._sortKontinuitaetIssues(filtered));
+  },
+
+  // Dieselben Befunde, auf Wunsch nach Kapitel gruppiert (chapter-groups.js); je Gruppe
+  // bleibt die Sortierung. Kapitel eines Befunds wie im Kapitelfilter.
+  _kontinuitaetListe() {
+    const root = window.__app;
+    const sorted = this.kontinuitaetIssuesSorted();
+    if (!_view().groupByChapter) return this._memo('listeFlach', [sorted], () => ungrouped(sorted));
+    const chapters = this._kontinuitaetChapters();
+    return this._memo('liste', [sorted, chapters, Alpine.store('nav').pages, root._chapterLabelMap, root._chapterIdOrderMap], () => {
+      const chapterOf = this._kontinuitaetChapterResolver(chapters);
+      return groupByChapter(sorted, issue => chapterRef([...chapterOf(issue)].map(Number), {
+        labelOf: id => root._kapitelLabel(id), idxOf: id => root._chapterIdIdx(id),
+      }), issue => issue);
+    });
+  },
+  kontinuitaetListe() { return this._kontinuitaetListe().list; },
+  // Kapitelkopf über dem ersten Befund der Gruppe, als Liste für das x-for (0 oder 1).
+  // Schlüssel ist der Befund selbst: Alt-Antworten tragen keine ID.
+  kapitelKoepfeVor(issue) {
+    const { heads } = this._kontinuitaetListe();
+    const kopf = heads.get(issue) || heads.get(Alpine.raw(issue));
+    return kopf ? [kopf] : [];
   },
 
   // Offene zuerst, dann erledigt, «kein Fehler», verworfen; je Stand nach Schwere.

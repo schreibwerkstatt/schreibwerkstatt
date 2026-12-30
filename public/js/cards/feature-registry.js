@@ -92,7 +92,7 @@ export const FEATURES = [
   { key: 'wortschatz',     kind: 'toggle', group: 'analysis', labelKey: 'tile.wortschatz',     descKey: 'tile.wortschatz.desc',     flag: 'showWortschatzCard',     toggle: 'toggleWortschatzCard',     requiresBook: true, minRole: 'editor',
     aliases: ['wortschatz','vocabulary','lexik','lexical','diversitaet','diversity','mattr','mtld','ttr','hapax','heaps','yule','lieblingswort','lieblingswoerter','phrasen','wendung','wendungen','tic','tics','ngram','kollokation','keyness','stilometrie','stylometry'] },
   { key: 'erzaehlprofil',  kind: 'toggle', group: 'review', labelKey: 'tile.erzaehlprofil',  descKey: 'tile.erzaehlprofil.desc',  flag: 'showErzaehlprofilCard',  toggle: 'toggleErzaehlprofilCard',  requiresBook: true, minRole: 'editor', dependsOnKomplett: true, requiresCloudModel: true, hiddenForBuchtyp: ['journalismus'],
-    aliases: ['pov','perspektive','erzählperspektive','erzaehlperspektive','narration','pacing','spannungskurve','themen','motive','narrative','point of view','erzählprofil'] },
+    aliases: ['pov','perspektive','erzählperspektive','erzaehlperspektive','narration','erzählzeit','erzählform','abschnitte','überblick','dialog','narrative','point of view','erzählprofil'] },
   // Tagebuch-Rückblick: nur bei Buchtyp 'tagebuch'. Rückwärtsgewandte KI-Verdichtung.
   { key: 'tagebuchRueckblick', kind: 'toggle', group: 'review', labelKey: 'tile.tagebuchRueckblick', descKey: 'tile.tagebuchRueckblick.desc', flag: 'showTagebuchRueckblickCard', toggle: 'toggleTagebuchRueckblickCard', requiresBook: true, minRole: 'editor', requiresBuchtyp: 'tagebuch',
     aliases: ['rückblick','rueckblick','retrospective','diary','tagebuch','jahresrückblick','monatsrückblick','review'] },
@@ -194,8 +194,8 @@ export const FEATURES = [
 async function _openCardWith(requestKey, value, flag, toggle, toggleOpts) {
   const app = window.__app;
   if (!app) return;
-  const { openCardWith, CARD_REQUEST } = await import('./card-request.js');
-  await openCardWith(CARD_REQUEST[requestKey], value, () => (app[flag] ? null : app[toggle]?.(toggleOpts)));
+  const [{ openCardWith, CARD_REQUEST }, { openOrClaim }] = await Promise.all([import('./card-request.js'), import('../app/nav-intent.js')]);
+  await openCardWith(CARD_REQUEST[requestKey], value, () => openOrClaim(app, flag, () => app[toggle]?.(toggleOpts)));
 }
 
 // Globale Aktionen (kind:'action'). Eigene Sektion in der Palette.

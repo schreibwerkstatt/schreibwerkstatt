@@ -1,5 +1,5 @@
 const { db } = require('../connection');
-const { manualFieldList } = require('./fields');
+const { manualFieldList, geburtstagUnbestaetigt } = require('./fields');
 const { figIdMaps, _cleanRefName } = require('./refs');
 const { computeFigureYears } = require('../../lib/figure-years');
 const { figureDeath } = require('../../lib/figure-death');
@@ -377,6 +377,8 @@ function listFigurenWithDetails(bookId, userEmail) {
       name: f.name,
       kurzname: f.kurzname,
       weitere_namen: parseJsonArray(f.weitere_namen),
+      // Sagt die Analyse; null = unbekannt (public/js/shared/figure-described.js leitet ab).
+      namenlos: f.namenlos == null ? null : !!f.namenlos,
       aliases: aliasMap.get(f.id) || [],
       ist_erzaehler: !!f.ist_erzaehler,
       verstorben: !!f.verstorben,
@@ -385,6 +387,7 @@ function listFigurenWithDetails(bookId, userEmail) {
       tod: figureDeath(f),
       typ: f.typ,
       geburtstag: f.geburtstag,
+      geburtstag_unbestaetigt: geburtstagUnbestaetigt(f),
       geschlecht: f.geschlecht,
       beruf: f.beruf,
       wohnadresse: f.wohnadresse || null,

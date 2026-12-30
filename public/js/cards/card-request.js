@@ -45,6 +45,7 @@ export const CARD_REQUEST = Object.freeze({
   IMPORT_KIND_TAB:   'importKindTab',    // cards/folder-import-card.js (importKind)
   ORTE_TAB:          'orteTab',          // cards/orte-card.js (viewMode)
   SZENEN_TAB:        'szenenTab',        // cards/szenen-card.js (viewMode)
+  EREIGNISSE_TAB:    'ereignisseTab',    // cards/ereignisse-card.js (grafikAnsicht)
   RECHERCHE_TAB:     'rechercheTab',     // cards/recherche-card.js (viewMode)
   IDEEN_BOARD_TAB:   'ideenBoardTab',    // cards/ideen-board-card.js (view)
   RUECKBLICK_TAB:    'rueckblickTab',    // cards/tagebuch-rueckblick-card.js (rbMainView)
@@ -91,6 +92,8 @@ export const URL_TABS = Object.freeze({
     tabs: ['list', 'grid', 'map'] },
   szenen:        { request: CARD_REQUEST.SZENEN_TAB, default: 'list',
     tabs: ['list', 'grid'] },
+  ereignisse:    { request: CARD_REQUEST.EREIGNISSE_TAB, default: 'spuren',
+    tabs: ['spuren', 'erzaehlt'] },
   recherche:     { request: CARD_REQUEST.RECHERCHE_TAB, default: 'list',
     tabs: ['list', 'status'] },
   ideenBoard:    { request: CARD_REQUEST.IDEEN_BOARD_TAB, default: 'board',
@@ -125,7 +128,7 @@ const _pending = new Map();
 
 export function takeCardRequest(key) {
   if (!_pending.has(key)) return null;
-  const value = _pending.get(key);
+  const { value } = _pending.get(key);
   _pending.delete(key);
   return value;
 }
@@ -133,8 +136,16 @@ export function takeCardRequest(key) {
 // `open` öffnet die Karte (oder tut nichts, wenn sie schon offen ist). Der
 // Wunsch steht VOR dem Öffnen bereit, damit init()/onShow ihn sehen; das Event
 // danach erreicht eine Karte, die schon offen war.
+// Liefert `open` `false` (Karte ging nicht auf: abgelehnt, überholt, nicht ladbar),
+// verfällt der Wunsch — sonst träfe er das nächste Öffnen der Karte.
 export async function openCardWith(key, value, open) {
-  _pending.set(key, value);
-  await open?.();
+  // Eigene Marke je Aufruf: ein Doppelklick legt zweimal denselben Wert ab, und der
+  // überholte erste darf den Wunsch des zweiten nicht mitnehmen.
+  const entry = { value };
+  _pending.set(key, entry);
+  if ((await open?.()) === false) {
+    if (_pending.get(key) === entry) _pending.delete(key);
+    return false;
+  }
   window.dispatchEvent(new CustomEvent(EVT.CARD_REQUEST, { detail: { key } }));
 }

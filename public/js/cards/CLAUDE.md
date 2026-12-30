@@ -54,6 +54,8 @@ Pure Funktionen in [public/js/cards/job-helpers.js](../../../public/js/cards/job
 - `startPoll(ctx, config)` — generischer Job-Poller mit explizitem ctx.
 - `runningJobStatus(translate, …)` — Status-HTML mit Token-Info.
 
+Hält eine Karte eigene Lauf-Felder (`xRunning`, `xProgress`, Poll-Timer), meldet sie den Lauf als `jobRuns` in `setupCardLifecycle` an ([card-job-runs.js](card-job-runs.js)); Räumen und Wiederanhängen macht der Helper, nicht die Karte. Nach dem Start-POST gilt der Buch-Guard ([book-guard.js](book-guard.js)): Job-Schlüssel unter dem Buch des Klicks ablegen, Poller nur starten, wenn es noch gewählt ist.
+
 Für createJobFeature-ähnliche Karten: [public/js/cards/job-feature-card.js](../../../public/js/cards/job-feature-card.js) exportiert `createCardJobFeature(cfg)` — Sub-Variante der Root-Factory mit Flag am `$app` statt lokal.
 
 ### Feature-Toggle (Exklusivität)

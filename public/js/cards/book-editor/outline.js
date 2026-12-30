@@ -68,11 +68,10 @@ export const bookEditorOutlineMethods = {
           const next = parseInt(bestId, 10);
           if (next !== this.visiblePageId) {
             this.visiblePageId = next;
-            // Outline-Scroll der aktiven Markierung nachführen, sobald Alpine die
-            // `--active`-Klasse gesetzt hat — sonst wandert der aktive Eintrag bei
-            // langem Buch aus dem (höhen-gedeckelten) sticky Outline-Viewport und
-            // wird unten abgeschnitten.
-            this.$nextTick(() => this._scrollOutlineToActive());
+            // Im selben Bild nachführen, nicht per $nextTick: der käme erst nach
+            // dem Malen, die Markierung rutschte bei jedem Abschnitt eine Zeile
+            // weiter und im Bild darauf zurück — beim Fast-Scroll ein Flackern.
+            this._scrollOutlineToPage(next);
           }
         }
       };
@@ -123,6 +122,8 @@ export const bookEditorOutlineMethods = {
     _teardownOutlineObserver() {
       this._outlineUnpinCtrl?.abort();
       this._outlineUnpinCtrl = null;
+      // Ohne die Lösch-Listener bliebe der angesprungene Abschnitt für immer markiert.
+      this.outlinePinnedPageId = null;
       this._headObserver?.disconnect();
       this._headObserver = null;
       if (this._outlineObserver) {
@@ -155,17 +156,19 @@ export const bookEditorOutlineMethods = {
       }
     },
 
-    // Hält den aktiven Outline-Eintrag im sichtbaren Bereich des sticky, höhen-
+    // Hält den Outline-Eintrag eines Abschnitts im sichtbaren Bereich des sticky, höhen-
     // gedeckelten Inhaltsverzeichnisses — scrollt ausschliesslich den Outline-
     // Container (nie das Fenster), sonst springt das Manuskript. `block: 'nearest'`-
     // Äquivalent: nur scrollen, wenn der Eintrag oben/unten aus dem Viewport ragt.
-    _scrollOutlineToActive() {
+    // Sucht die Zeile per ID: die `--active`-Klasse setzt Alpine erst danach.
+    _scrollOutlineToPage(pageId) {
       const outline = this.$root?.querySelector?.('.book-editor-outline');
       if (!outline) return;
-      const active = outline.querySelector('.book-editor-outline-page--active');
-      if (!active) return;
+      const row = outline.querySelector(`[data-outline-row="${pageId}"]`);
+      // Ohne Box (eingeklappter Vorfahr) läge die Zeile rechnerisch bei 0/0.
+      if (!row?.getClientRects().length) return;
       const cRect = outline.getBoundingClientRect();
-      const aRect = active.getBoundingClientRect();
+      const aRect = row.getBoundingClientRect();
       const pad = 24; // etwas Kontext über/unter dem aktiven Eintrag halten
       if (aRect.top < cRect.top + pad) {
         outline.scrollTop -= (cRect.top + pad) - aRect.top;

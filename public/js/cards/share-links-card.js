@@ -16,10 +16,11 @@ import { isoToZonedWall, zonedWallToIso } from '../utils/date.js';
 import { copyText } from '../copy-button.js';
 import { EVT } from '../events.js';
 import { bookStreamOpen } from '../event-stream.js';
-import { isSelectedBook, loadToken } from './book-guard.js';
+import { loadToken } from './book-guard.js';
 import { shareChapterOptions, sharePageOptions } from './share-target-options.js';
 import { statusRank } from '../redaktion/status.js';
 import { openShareLinkComments } from './share-link-comments.js';
+import { shareStatsMethods } from './share-links-stats.js';
 import { actionMenuState, actionMenuMethods } from '../action-menu.js';
 
 // Stufe, die ein abgeschlossenes Review anbietet (redaktionelle Kette,
@@ -52,6 +53,9 @@ export function registerShareLinksCard() {
     createReviewers: [],
     creating: false,
     createError: '',
+    // Anlegen ist ein Buch-gebundener Schreibvorgang; die Nummer schützt Fehler
+    // und Busy-Ende gegen einen Buchwechsel oder ein zweites Anlegen.
+    _createSeq: 0,
     // Edit-State
     editingToken: null,
     editIntro: '',
@@ -60,6 +64,7 @@ export function registerShareLinksCard() {
     editShowPromo: true,
     editReview: false,
     editReviewers: [],
+    editKnownReviewerIds: [], // Reviewer beim Öffnen; nur sie kann das Speichern entfernen
     savingEdit: false,
     // Token des Links, dessen Abschnitte gerade auf «gegengelesen» gehen.
     markingReviewed: null,
@@ -76,6 +81,7 @@ export function registerShareLinksCard() {
     // Aufgeklappte Statistik (Kapitel-Drop-off + Fazits) pro Link (Token oder null)
     expandedStatsToken: null,
     statsLoading: false,
+    _statsLoadSeq: 0,
     statsReadDepth: [],   // [{ chapter_id, chapter_name, avg_depth_pct, reached_views }]
     statsFeedback: [],    // [{ id, reader_name, rating, body, created_at, updated_at }]
 
@@ -100,34 +106,30 @@ export function registerShareLinksCard() {
           return this._loadAndPoll();
         },
         // Poll stoppen, sobald die Karte ausgeblendet wird.
-        onHide: () => this._stopPolling(),
+        // Der Rueckweg von «Schliessen» gilt nur fuer diesen Besuch der Karte.
+        onHide: () => {
+          this._stopPolling();
+          if (window.__app) window.__app._shareReturn = null;
+        },
         resetState: {
           links: [],
           loadError: '',
           createError: '',
+          creating: false,
           createPageId: '',
           createChapterId: '',
         },
         timerKeys: ['_pollTimer'],
         extraListeners: [
-          { type: EVT.SHARE_PREFILL, handler: (e) => {
-              const d = e?.detail || {};
-              if (d.kind === 'page') {
-                this.createKind = 'page';
-                this.createPageId = String(d.id || '');
-              } else if (d.kind === 'chapter') {
-                this.createKind = 'chapter';
-                this.createChapterId = String(d.id || '');
-              } else if (d.kind === 'book') {
-                this.createKind = 'book';
-              }
-          } },
+          { type: EVT.SHARE_PREFILL, handler: (e) => this._applyPrefill(e?.detail) },
         ],
       });
     },
 
-    _applyPrefill() {
-      const pf = window.__app?._shareLinksPrefill;
+    // Ziel aus «Teilen» an Abschnitt, Kapitel oder Buch. Gilt einmal: geraeumt
+    // wird auch, wenn die Karte schon offen war und das Ziel per Event kam.
+    _applyPrefill(detail = null) {
+      const pf = detail || window.__app?._shareLinksPrefill;
       if (!pf) return;
       if (pf.kind === 'page') {
         this.createKind = 'page';
@@ -199,13 +201,16 @@ export function registerShareLinksCard() {
     // so als Unread-Badge beim Owner auf: über den Stream sofort, ohne ihn binnen ~5 s.
     async _quietRefresh() {
       if (typeof document !== 'undefined' && document.hidden) return;
+      // Ein laufendes loadLinks bringt den neueren Stand; sein Lade-Token nicht überholen.
+      if (this.loadingLinks) return;
       const bookId = Alpine.store('nav').selectedBookId;
       if (!bookId) return;
+      const isCurrent = loadToken(this, '_linksLoadSeq', bookId);
       let rows;
       try {
         rows = await fetchJson(`/share/api/links?book_id=${encodeURIComponent(bookId)}`);
       } catch { return; }
-      if (!isSelectedBook(bookId)) return;
+      if (!isCurrent()) return;
       if (!Array.isArray(rows)) return;
       this._lastLoadedAt = Date.now();
       const byToken = new Map(this.links.map(l => [l.token, l]));
@@ -214,19 +219,7 @@ export function registerShareLinksCard() {
         // In-place Merge → keine vollständige x-for-Neuzeichnung
         for (const r of rows) {
           const cur = byToken.get(r.token);
-          if (!cur) continue;
-          cur.view_count = r.view_count;
-          cur.unique_views = r.unique_views;
-          cur.avg_duration_ms = r.avg_duration_ms;
-          cur.avg_max_scroll_pct = r.avg_max_scroll_pct;
-          cur.avg_rating = r.avg_rating;
-          cur.feedback_count = r.feedback_count;
-          cur.comment_count = r.comment_count;
-          cur.unread_count = r.unread_count;
-          cur.creator_access = r.creator_access;
-          cur.revoked_at = r.revoked_at;
-          cur.mode = r.mode;
-          cur.review = r.review;
+          Object.assign(cur, r);
         }
       } else {
         this.links = rows;
@@ -290,9 +283,16 @@ export function registerShareLinksCard() {
         if (!body.book_id) { this.createError = window.__app.t('share.error.bookRequired'); return; }
       }
       this.creating = true;
+      const isCurrent = loadToken(this, '_createSeq');
       try {
         const j = await sendJson('/share/api/links', 'POST', body);
-        this.links = [j, ...this.links];
+        if (!isCurrent()) return;
+        // Jeder vor dem bestätigten POST gestartete Lesevorgang kann den neuen
+        // Link noch nicht kennen und darf ihn nicht wieder aus der Liste nehmen.
+        const reconcile = this.loadingLinks;
+        this._linksLoadSeq += 1;
+        this.loadingLinks = false;
+        this.links = [j, ...this.links.filter(l => l.token !== j.token)];
         this.createIntro = '';
         this.createExpiresAt = '';
         this.createShowToc = false;
@@ -300,15 +300,18 @@ export function registerShareLinksCard() {
         this.createReview = false;
         this.createReviewers = [];
         window.__app.refreshShareLinkCounts();
+        // Ein entwerteter Gesamt-Load wird still ersetzt; ein stiller Abgleich
+        // braucht keinen zweiten Request, der reguläre Poll holt den Rest nach.
+        if (reconcile) this._quietRefresh();
         this._copyLinkUrl(j.token);
       } catch (e) {
-        this.createError = this._createErrorText(e);
+        if (isCurrent()) this.createError = this._createErrorText(e);
       } finally {
-        this.creating = false;
+        if (isCurrent.latest()) this.creating = false;
       }
     },
 
-    // Fehlertext beim Anlegen: die Share-Codes haben eigene, präzisere Texte
+    // Fehlertext beim Anlegen und Speichern: die Share-Codes haben eigene, präzisere Texte
     // (`share.error.<CODE>`); sonst der allgemeine Request-Fehlertext.
     _createErrorText(e) {
       if (e?.code) {
@@ -343,6 +346,7 @@ export function registerShareLinksCard() {
     },
 
     ...actionMenuMethods,
+    ...shareStatsMethods,
 
     async revokeLink(token) {
       const ok = await window.__app.appConfirm({
@@ -369,6 +373,7 @@ export function registerShareLinksCard() {
         this.editShowPromo = link.show_promo !== 0;
         this.editReview = link.mode === 'review';
         this.editReviewers = (link.review?.reviewers || []).map(r => r.name);
+        this.editKnownReviewerIds = (link.review?.reviewers || []).map(r => r.id);
       });
     },
 
@@ -392,12 +397,12 @@ export function registerShareLinksCard() {
           show_toc: this.editShowToc,
           show_promo: this.editShowPromo,
           mode: this.editReview ? 'review' : 'leser',
-          ...(this.editReview ? { reviewers: this.editReviewers } : {}),
+          ...(this.editReview ? { reviewers: this.editReviewers, known_reviewer_ids: this.editKnownReviewerIds } : {}),
         });
         await this.loadLinks();
         this.cancelEdit();
       } catch (e) {
-        this.loadError = tFetchError(e);
+        this.loadError = this._createErrorText(e);
       } finally {
         this.savingEdit = false;
       }
@@ -410,15 +415,16 @@ export function registerShareLinksCard() {
     async showCommentsForLink(link) {
       const app = window.__app;
       if (!app) return;
-      // Unread für diesen Link serverseitig als gesehen markieren (fire-and-forget)
-      // + lokal nullen, damit das Badge sofort verschwindet.
+      const res = await openShareLinkComments(app, link);
+      if (res.error) { this.loadError = app.t('share.comments.pageGone'); return; }
+      if (!res.ok) return;
+      // Erst nach bestätigtem Öffnen als gesehen markieren: bei abgebrochenem
+      // Wechsel oder im Edit-Modus bleibt der Ungelesen-Zähler bestehen.
       if (link.mine !== false) {
         fetch(`/share/api/links/${encodeURIComponent(link.token)}/comments?mark_seen=1`).catch(() => {});
         link.unread_count = 0;
       }
       app.refreshShareCommentCounts?.();
-      const res = await openShareLinkComments(app, link);
-      if (res.error) this.loadError = app.t('share.comments.pageGone');
     },
 
     // ── Review-Link: Stand + Status-Kopplung ──────────────────────────────────
@@ -490,61 +496,6 @@ export function registerShareLinksCard() {
     // Erstellungs-Datum (gleiches Format wie formatExpires).
     formatCreated(iso) {
       return this.formatExpires(iso);
-    },
-
-    // Durchschnittliche Lesedauer als kompakter Text: „2m 18s" / „45s" / „1h 3m".
-    // Leerer String, wenn (noch) keine Dauer erfasst wurde (z. B. nur Bot-Aufrufe
-    // ohne JS) — die Zeile wird dann ausgeblendet.
-    formatDwell(ms) {
-      if (!ms || ms <= 0) return '';
-      const totalSec = Math.round(ms / 1000);
-      const h = Math.floor(totalSec / 3600);
-      const m = Math.floor((totalSec % 3600) / 60);
-      const s = totalSec % 60;
-      if (h > 0) return `${h}h ${m}m`;
-      if (m > 0) return `${m}m ${s}s`;
-      return `${s}s`;
-    },
-
-    // Gesamt-Lesetiefe als „Ø 62 % gelesen" (leer wenn nichts erfasst).
-    formatScroll(pct) {
-      if (pct == null || pct < 0) return '';
-      return window.__app.t('share.readdepth.avg', { pct: Math.round(pct) });
-    },
-
-    // Durchschnitts-Sterne als voll/leer-Reihe (Anzeige) — z. B. für avg_rating 3.6
-    // → 4 volle (gerundet) für die kompakte Zeile; die genaue Zahl steht daneben.
-    ratingStars(avg) {
-      const n = Math.round(avg || 0);
-      return '★★★★★'.slice(0, n) + '☆☆☆☆☆'.slice(0, 5 - n);
-    },
-
-    // Statistik-Panel eines Links auf-/zuklappen. Beim Öffnen Kapitel-Drop-off +
-    // Fazits nachladen (on-demand, nicht im Poll — teurer JOIN/Scan).
-    async toggleStats(link) {
-      if (this.expandedStatsToken === link.token) { this.expandedStatsToken = null; return; }
-      this.expandedStatsToken = link.token;
-      this.statsReadDepth = [];
-      this.statsFeedback = [];
-      this.statsLoading = true;
-      try {
-        const [depth, fb] = await Promise.all([
-          fetchJson(`/share/api/links/${encodeURIComponent(link.token)}/read-depth`).catch(() => ({ chapters: [] })),
-          fetchJson(`/share/api/links/${encodeURIComponent(link.token)}/feedback`).catch(() => ({ feedback: [] })),
-        ]);
-        // Inzwischen ein anderer Link aufgeklappt: dessen Zahlen stehen lassen.
-        if (this.expandedStatsToken !== link.token) return;
-        this.statsReadDepth = Array.isArray(depth?.chapters) ? depth.chapters : [];
-        this.statsFeedback = Array.isArray(fb?.feedback) ? fb.feedback : [];
-      } finally {
-        if (this.expandedStatsToken === link.token) this.statsLoading = false;
-      }
-    },
-
-    // Ein-Fazit-Sterne (voll/leer) für die Detail-Liste.
-    feedbackStars(rating) {
-      const n = Math.max(0, Math.min(5, rating || 0));
-      return '★★★★★'.slice(0, n) + '☆☆☆☆☆'.slice(0, 5 - n);
     },
 
     // Restgültigkeit als ein lesbarer Satz pro Link-Zustand:

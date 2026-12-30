@@ -77,6 +77,7 @@ export const figurenSchulwegMethods = {
       this.figurSchulData = data;
       this._memos = {};
     } catch { /* bisheriger Stand bleibt; den Buchwechsel leert der Karten-Reset */ }
+    finally { if (isSelectedBook(bookId)) this.figurSchulBereit = true; }
   },
 
   _resetFigurSchulweg({ keepJob = false } = {}) {
@@ -88,6 +89,7 @@ export const figurenSchulwegMethods = {
       this.figurSchulJobStatus = '';
     }
     this.figurSchulData = null;
+    this.figurSchulBereit = false;
     this.figurSchulEditId = null;
     this.figurSchulDraft = {};
     this.figurSchulBusy = false;

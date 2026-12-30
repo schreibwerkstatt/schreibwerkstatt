@@ -23,7 +23,7 @@ const { FIG_MANUAL_FIELDS, serializeManualFields: serializeFigureFields } = requ
 const FIG_COPY_COLS = [
   'name', 'kurzname', 'typ', 'geburtstag', 'geschlecht', 'beruf', 'beschreibung',
   'sozialschicht', 'rolle', 'motivation', 'konflikt', 'entwicklung', 'wohnadresse',
-  'aeusseres', 'stimme', 'hintergrund', 'sort_order', 'weitere_namen', 'verstorben', 'todestag',
+  'aeusseres', 'stimme', 'hintergrund', 'sort_order', 'weitere_namen', 'verstorben', 'todestag', 'namenlos',
 ];
 const LOC_COPY_COLS = [
   'name', 'typ', 'beschreibung', 'stimmung', 'sort_order', 'lat', 'lng', 'land', 'geo_query', 'geo_land', 'geo_fallback',

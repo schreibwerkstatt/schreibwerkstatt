@@ -377,3 +377,11 @@ test('grosser Bestand: die Paarsuche hält den Server nicht an', async () => {
   assert.ok(paare.length > 0);
   assert.ok(andere >= 5, `nur ${andere} andere Vorgänge kamen dran`);
 });
+
+test('Rollenfigur bekommt ihren Namen: die Belege der Analyse fallen wie im Volllauf', () => {
+  const { nameDeltaFigure } = require('../../db/komplett-delta-katalog');
+  const id = db().prepare("INSERT INTO figures (book_id, fig_id, name, namenlos, updated_at, user_email) VALUES (?, 'fig_bel', 'Frau am Kiosk', 1, 'x', ?)").run(B, U).lastInsertRowid;
+  db().prepare("INSERT INTO figure_page_belege (figure_id, page_id, quelle) VALUES (?, 9402, 'analyse')").run(id);
+  assert.equal(nameDeltaFigure(B, U, id, 'Rosa', new Map()), true);
+  assert.equal(all('SELECT 1 FROM figure_page_belege WHERE figure_id = ?', id).length, 0);
+});

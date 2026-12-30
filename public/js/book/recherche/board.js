@@ -3,20 +3,23 @@
 
 import { fetchJson } from '../../utils.js';
 import { sameData } from '../../utils/same-data.js';
-import { isSelectedBook, loadToken } from '../../cards/book-guard.js';
+import { isSelectedBook, loadToken, clearLoadFailed } from '../../cards/book-guard.js';
 import { toggleWrapFullscreen } from '../../fullscreen.js';
 import { dragIdle } from '../../sortable-dnd.js';
 import { KINDS, LINK_KINDS, emptyDraft as _emptyDraft } from './shared.js';
 import { rechercheBulkState } from './bulk.js';
-import { rechercheCrosscheckState } from './crosscheck.js';
 import { isChapterItem } from '../tree/chapter-items.js';
 import { trackUsageEvent } from '../../usage-event.js';
 import { markJumpFilter } from '../../filter-persist.js';
+
+/** Rückgabe von loadRecherche nach einem Ladefehler (wahr: die Liste ist jetzt leer). */
+export const LOAD_FAILED = 'failed';
 
 export const rechercheBoardMethods = {
   // ── Lifecycle ──────────────────────────────────────────────────────────────
   /** `silent`: Tab-Rueckkehr — nicht dimmen, gleiche Daten verwerfen, Fehler
    *  lassen den alten Stand stehen. Liefert true, wenn `items` neu gesetzt wurde. */
+  // Rückgabe: ob sich die Liste geändert hat, oder LOAD_FAILED.
   async loadRecherche({ silent = false } = {}) {
     const app = window.__app;
     const bookId = Alpine.store('nav').selectedBookId;
@@ -41,6 +44,7 @@ export const rechercheBoardMethods = {
     // still ueber einen Buchwechsel hinweg gilt.
     if (!silent) this._memos = {};
     let changed = false;
+    let failed = false;
     const before = this.items;
     try {
       const qs = new URLSearchParams({ book_id: String(bookId) });
@@ -57,6 +61,7 @@ export const rechercheBoardMethods = {
         fetchJson(`/research/count?book_id=${bookId}`).catch(() => null),
       ]);
       if (!isCurrent()) return false;
+      clearLoadFailed(this);
       // Bestand unterwegs geändert (jeder Schreibweg ersetzt `items`): frisch holen,
       // statt die Änderung mit der älteren Antwort zurückzudrehen.
       if (silent && this.items !== before) return this.loadRecherche({ silent: true });
@@ -69,6 +74,7 @@ export const rechercheBoardMethods = {
       changed = true;
       this._memos = {};
       this.items = next;
+      this._rebaseEdit?.();
       this._rechercheLoadedBookId = bookId;
       // Markierungen, die die Liste nicht mehr zeigt (Filter, geloescht), fallen
       // aus der Auswahl — sonst tauchten sie beim Zuruecknehmen des Filters wieder auf.
@@ -89,6 +95,7 @@ export const rechercheBoardMethods = {
     } catch (e) {
       if (!isCurrent() || (silent && !overtook)) return false;
       changed = true;
+      failed = true;
       // 503 SEARCH_FAILED (Volltextsuche gescheitert) sagt mehr als „Laden fehlgeschlagen".
       this.errorMessage = this._rechercheErrorText(e, 'recherche.error.load');
       this.items = [];
@@ -99,6 +106,7 @@ export const rechercheBoardMethods = {
       if (isCurrent.latest()) { this.loading = false; this.refreshing = false; }
     }
     if (!isCurrent()) return changed;
+    if (failed) return LOAD_FAILED;
     // Deep-Link-Ziel (#…/recherche/<itemId>), das vor dem Load ankam, jetzt
     // fokussieren — das Item existiert erst nach diesem Load in `items`.
     if (this._pendingFocusItemId != null) this._focusRechercheItemById(this._pendingFocusItemId);
@@ -177,11 +185,9 @@ export const rechercheBoardMethods = {
 
   resetRecherche() {
     // Laufende Poller zuerst: ein Tick des alten Buchs schriebe sonst in die
-    // frisch geleerte Karte. startPoll erkennt den genullten Handle als „abgeräumt".
+    // frisch geleerte Karte. Link-Prüfung und Abgleich führt der Lifecycle
+    // (`jobRuns` in recherche-card.js), sie überleben die Startseite.
     this._stopSuggestPolls();
-    for (const k of ['_linkCheckTimer', '_crosscheckTimer']) {
-      if (this[k]) { clearInterval(this[k]); this[k] = null; }
-    }
     this.items = [];
     this.researchTotals = null;
     this.noticeMessage = '';
@@ -211,9 +217,8 @@ export const rechercheBoardMethods = {
     this.busy = false;
     this.refreshing = false;
     this.detailEditing = false;
-    this.linkCheckRunning = false;
-    this.linkCheckStatus = '';
-    Object.assign(this, rechercheCrosscheckState(), rechercheBulkState());
+    this._ivIdle?.();
+    Object.assign(this, rechercheBulkState());
     // Neues Buch / Ansicht zurückgesetzt: die Records zeigten auf den alten Bestand.
     this._clearHistory?.();
   },

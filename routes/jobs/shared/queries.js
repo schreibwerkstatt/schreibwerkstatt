@@ -319,7 +319,7 @@ function getFiguren(bookId, userEmail, chapterId = null) {
  */
 function getFigurenNamen(bookId, userEmail) {
   const rows = db.prepare(`
-    SELECT f.id, f.fig_id, f.name, f.kurzname, f.weitere_namen, f.typ, f.erste_erwaehnung,
+    SELECT f.id, f.fig_id, f.name, f.kurzname, f.weitere_namen, f.namenlos, f.typ, f.erste_erwaehnung,
            GROUP_CONCAT(DISTINCT fa.chapter_id) AS chapter_ids
     FROM figures f
     LEFT JOIN figure_appearances fa ON fa.figure_id = f.id

@@ -197,8 +197,10 @@ export function registerMotivCard() {
     _motifSortSeq: 0,
     // Laufender Motiv-Save (saveMotifEdit) — weitere Aufrufe warten darauf
     _motifSaving: null,
+    _editSent: null, // gesendeter Formularstand, bis das Board nachgeladen ist (motiv/crud.js)
     _themeSaving: null,
     _lifecycle: null,
+    _motivRootEl: null,
 
     init() {
       // `$root` zeigt aus einem Menü oder einer Combobox nicht auf die Karte.
@@ -251,7 +253,7 @@ export function registerMotivCard() {
           this.resetMotiv();
           // Scheiterte der Commit, ist die Änderung weg — das sagen statt schweigen.
           if (!saved) this.errorMessage = window.__app.t('motiv.error.unsavedLost');
-          if (window.__app.showMotivCard && this.$store.nav.selectedBookId) this.loadBoard();
+          if (window.__app.showMotivCard && this.$store.nav.selectedBookId) return this.loadBoard();
         },
         onViewReset: async () => {
           this._flushLayoutSave();

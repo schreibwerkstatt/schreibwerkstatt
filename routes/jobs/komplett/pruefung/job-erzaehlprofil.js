@@ -13,6 +13,8 @@ const {
   chunkLimitsFor, BATCH_SIZE, tps, summarizeCostByPhase,
 } = require('../../shared');
 const { startLauf, setSpelling, failLauf } = require('../lauf-start');
+const { effectiveCallSig } = require('../signatures');
+const { markAnalysed } = require('../../../../db/analysis-stand');
 const { runErzaehlprofil } = require('./erzaehlprofil');
 const { komplettTextOpts, prepareBookText } = require('../book-text');
 const { providerClass } = require('../../../../lib/ai');
@@ -41,7 +43,7 @@ async function runErzaehlprofilJob(jobId, bookId, bookName, userEmail, provider 
 
   try {
     updateJob(jobId, { statusText: 'job.phase.loadingPages', progress: 0 });
-    const { chMap, chNameToId, chaptersFlat, pages } = await loadOrderedBookContents(bookId)
+    const { chMap, chNameToId, pages } = await loadOrderedBookContents(bookId)
       .catch(e => { throw contentHttpError(e); });
     if (!pages.length) { completeJob(jobId, { empty: true }); return; }
 
@@ -60,17 +62,19 @@ async function runErzaehlprofilJob(jobId, bookId, bookName, userEmail, provider 
     setSpelling(lauf, bookIdInt, email, fullBookText);
     pt.mark('Laden');
 
-    // Teil-Degradierungen der Phase (übersprungene Kapitel, Autoren-Befund) → Job-Result.
+    // Teil-Degradierungen der Phase (übersprungene Kapitel) → Job-Result.
     const warnings = [];
     const ctx = {
       jobId, bookIdInt, bookName, email, call, tok, log, effectiveProvider,
       singlePassLimit, inputBudget, totalChars, fullBookText, pageContents, groups, groupOrder,
-      idMaps: { chNameToId }, chaptersFlat, prompts, sys, warnings,
+      idMaps: { chNameToId }, prompts, sys, warnings,
     };
     const saved = await runErzaehlprofil(ctx, { figuren, fromPct: 55, toPct: 98 });
     pt.mark('Erzählprofil');
     log.info(`Phasen-Timing: ${pt.summary()}`);
     if (!saved) { completeJob(jobId, { empty: true, warnings }, tps(tok), 'keine Kapitel'); return; }
+    // Eine Warnung heisst: Kapitel ausgefallen. Dann bleibt der bisherige Stand.
+    if (!warnings.length) markAnalysed(bookIdInt, email, ['erzaehlprofil'], { model: effectiveCallSig(effectiveProvider).model, delta: false });
     const costByPhase = summarizeCostByPhase(tok);
     completeJob(jobId, {
       count: saved, warnings, tokensIn: tok.in, tokensOut: tok.out,

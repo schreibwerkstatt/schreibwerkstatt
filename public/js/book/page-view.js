@@ -195,7 +195,6 @@ export const pageViewMethods = {
   // State-Defaults (in app.js eingebunden)
   // renderedPageHtml: '',
   // chapterFigures: [],
-  // showChapterFigures: false,
 
   /** Ist-Höhe der Leseansicht, wenn ihr DOM zur aktuellen Seite gehört und
    *  fertig aufgebaut ist.
@@ -408,7 +407,6 @@ export const pageViewMethods = {
         try {
           const saved = await savePage(page.id, {
             html,
-            pageName: page.name,
             source: 'main',
             expectedUpdatedAt: page.updated_at || null,
           });

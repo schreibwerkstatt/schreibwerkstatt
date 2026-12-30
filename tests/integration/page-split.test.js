@@ -159,8 +159,8 @@ test('Split: Kopf bleibt, Schwanz wird neue Seite direkt dahinter im selben Kapi
 
   // Verankerter Kapitel-Share-Kommentar loest auf die neue Seite auf.
   const contentStore = require('../../lib/content-store');
-  assert.equal(contentStore.findPagesByBlockIds(BOOK, ['aaaa0004']).aaaa0004, t.id);
-  assert.equal(contentStore.findPagesByBlockIds(BOOK, ['aaaa0003']).aaaa0003, PAGE);
+  assert.equal((await contentStore.findPagesByBlockIds(BOOK, ['aaaa0004'])).aaaa0004, t.id);
+  assert.equal((await contentStore.findPagesByBlockIds(BOOK, ['aaaa0003'])).aaaa0003, PAGE);
 
   // Baum (Facade) zeigt dieselbe Reihenfolge.
   const tree = await contentStore.bookTree(BOOK);

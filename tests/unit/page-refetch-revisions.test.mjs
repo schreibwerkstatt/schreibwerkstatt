@@ -73,6 +73,19 @@ test('Gescheiterter Refetch meldet nichts', async () => {
   assert.deepEqual(revisionEvents(), []);
 });
 
+// Beginnt das Schreiben, während das Nachladen läuft, darf die Antwort die Basis
+// des Editors nicht vorrücken: der nächste Save überschriebe den fremden Stand.
+test('Refetch: Edit-Modus begann während des Ladens → Basis bleibt, Stand geht über den Editor-Pull', async () => {
+  const ctx = mkCtx(T2);
+  let pulls = 0;
+  ctx._pullRemoteIntoEditor = async () => { pulls++; };
+  const p = ctx._refetchCurrentPage();
+  ctx.editMode = true;
+  await p;
+  assert.equal(ctx.currentPage.updated_at, T1);
+  assert.equal(pulls, 1);
+});
+
 test('Collab-Treffer in der Leseansicht meldet die Revisionsliste genau einmal', async () => {
   const ctx = mkCtx(T2);
   ctx._onCurrentPageRemoteEdit({ page_id: 7, kind: 'update', is_self: true });

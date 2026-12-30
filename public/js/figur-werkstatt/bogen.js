@@ -226,15 +226,17 @@ export const bogenMethods = {
     if (!bookId || this.anchorLoading) return;
     if (this.isDirty()) {
       const ok = await this.saveDraft();
-      if (!ok) return;   // sonst verankert der Lauf eine veraltete Mindmap
+      if (!ok || !isSelectedBook(bookId)) return;   // sonst verankert der Lauf eine veraltete Mindmap
     }
     this.anchorLoading = true;
     this.anchorStatus = '';
     try {
       const resp = await sendJson('/jobs/figur-anchor', 'POST', { book_id: bookId });
+      if (!isSelectedBook(bookId)) return;
       this._anchorJobId = resp.jobId;
       startWerkstattJobPoll(this, 'anchor', resp.jobId);
     } catch (e) {
+      if (!isSelectedBook(bookId)) return;
       this.anchorLoading = false;
       this.errorMessage = werkstattErrorText(e, 'werkstatt.error.anchor');
     }

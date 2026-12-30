@@ -248,7 +248,14 @@ export function registerBookSettingsCard() {
     init() {
       this._lifecycle = setupCardLifecycle(this, {
         showFlag: 'showBookSettingsCard',
-        timerKeys: ['_stilprofilPollTimer', '_exposePollTimer'],
+        jobRuns: [
+          { type: 'stilprofil', timer: '_stilprofilPollTimer',
+            idle: { stilprofilGenerating: false, stilprofilProgress: 0, stilprofilStatus: '' },
+            attach: (job) => this._stilprofilAttach(job) },
+          { type: 'expose', timer: '_exposePollTimer',
+            idle: { exposeGenerating: false, exposeProgress: 0, exposeStatus: '' },
+            attach: (job) => this._exposeAttach(job) },
+        ],
         load: () => this._loadAll(),
         // Ungespeichertes nach dem Schliessen bzw. vor dem Reset des alten
         // Buchs: speichern oder verwerfen (save-paths.js#_settleUnsaved).
@@ -266,9 +273,6 @@ export function registerBookSettingsCard() {
           bookSettingsLoaded: false,
           bookSettingsError: '',
           bookSettingsStilprofil: '',
-          stilprofilGenerating: false,
-          stilprofilProgress: 0,
-          stilprofilStatus: '',
           stilprofilSuggestion: null,
           bookHistoryResetMessage: '',
           bookHistoryResetError: '',
@@ -342,9 +346,6 @@ export function registerBookSettingsCard() {
           exposeHistory: [],
           exposeNormseiten: 0,
           exposeDirty: false,
-          exposeGenerating: false,
-          exposeProgress: 0,
-          exposeStatus: '',
           exposeError: '',
           exposeUnchanged: false,
           exposeAdopted: false,

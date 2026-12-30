@@ -4,6 +4,7 @@ import { lsSet, lsRemove } from '../../safe-storage.js';
 import { markLeadingEmptyParas } from '../../editor/notebook/read-view.js';
 import { flushAsideRestore, offerAsideRestore, recallPageView, rememberPageView, restoreTextAnchor } from '../page-view-memory.js';
 import { tFetchError } from '../../i18n.js';
+import { claimNav } from '../nav-intent.js';
 import { isEmptyManuscript } from '../../editor/shared/empty-content.js';
 
 // Wie lange `selectPage` aus einer anderen Karte auf den Seiteninhalt wartet,
@@ -18,12 +19,14 @@ export const pageMethods = {
   // toggleXxxCard({ skipCardScroll }).
   // `restoreView`: Zurück/Vorwärts oder Neuladen — Leiste und Textstelle kommen
   // so wieder, wie der Abschnitt verlassen wurde (app/page-view-memory.js).
-  // Rückgabe false: der User hat den Wechsel in der Rückfrage abgelehnt.
+  // Rückgabe false: in der Rückfrage abgelehnt.
   async selectPage(p, { skipCardScroll = false, restoreView = false } = {}) {
     // Auch der Re-Klick auf den offenen Abschnitt schliesst die mobile
     // Schublade (der Hash ändert sich dann nicht, `_writeHash` greift nicht).
     this.closeSidebarDrawer?.();
     if (this.currentPage && this.currentPage.id === p.id) {
+      // Bricht einen laufenden Wechsel woandershin ab, aber nicht den eigenen (Doppelklick).
+      if (this._navPageId !== p.id) claimNav(this);
       // Re-Klick auf bereits offene Seite: SW-Cache umgehen und frischen
       // Server-Stand laden. Aktive Edits nicht überschreiben.
       if (this.editMode || this.editDirty) return;
@@ -31,6 +34,7 @@ export const pageMethods = {
       await this._refetchCurrentPage();
       return;
     }
+    const current = claimNav(this);
     // Formulare der offenen Karte bzw. der Leiste daneben (unsaved.js); der
     // Editor selbst fragt gleich danach.
     if (unsavedBlocks() && !(await settleUnsaved())) return false;
@@ -44,6 +48,8 @@ export const pageMethods = {
       });
       if (!ok) return false;
     }
+    if (!current()) return;
+    this._navPageId = p.id;
     // Drei Wege in den Editor, alle ohne leeren Zwischen-Frame:
     // - `swap` (Abschnitt → Abschnitt aus der Leseansicht): Karte und gerenderter
     //   Text der alten Seite bleiben stehen, bis der neue Inhalt sie ersetzt
@@ -70,7 +76,6 @@ export const pageMethods = {
     if (memo?.slot === 'chat' && !this.canReview()) memo.slot = null;
     const aside = memo ? memo.slot : (keepIdeen ? 'ideen' : null);
     const keepOpen = keepIdeen && aside === 'ideen';
-    const seq = this._selectPageSeq = (this._selectPageSeq || 0) + 1;
     if (!deferClose) {
       // Alle Buchkarten schliessen + Editor-State resetten – nur eine Ebene
       // (Buch oder Seite) aktiv. Helper deckt alle showXxxCard-Flags ab und
@@ -97,37 +102,56 @@ export const pageMethods = {
     const sw = deferClose ? await startViewSwitch(partials) : null;
     let loaded;
     try {
-      await Promise.all([
+      const [editorReady] = await Promise.all([
         ...partials.map(n => this._ensurePartial(n)),
         aside && this._ensurePartial(aside),
         prefetch && Promise.race([prefetch.promise, new Promise(r => setTimeout(r, PREFETCH_WAIT_MS))]),
       ]);
-      // Während der Awaits wurde ein anderer Abschnitt gewählt: dessen Aufruf
-      // besitzt die Ansicht.
-      if (seq !== this._selectPageSeq) return;
-      // Exklusivität (bei `deferClose` die erste Runde, sonst die zweite): die
-      // Awaits oben sind Netz-Fetches und können bei schlechter Verbindung hängen.
-      // In dieser Zeit kann ein parallel laufender Landing-Pfad
-      // (`_maybeOpenBookOverview`) eine Buchkarte geöffnet haben — ohne diesen
-      // Re-Assert stünden Übersicht und Editor gleichzeitig offen. `resetPage`
-      // nur, wenn er oben nicht schon lief: ein zweiter Lauf würde die gerade
-      // aufgebaute Editor-Session wieder abräumen.
-      // `_loadCurrentPageContent` wendet einen schon eingetroffenen Prefetch
-      // synchron an — Umschalten und Inhalt landen im selben Render.
-      const flip = () => {
-        this._closeOtherMainCards(null, { resetPage: deferClose });
-        this.currentPage = p;
+      // Während der Awaits wurde etwas anderes gewählt. Dieser Aufruf ist dann
+      // überholt — ausser der andere ist abgebrochen und der Abschnitt steht
+      // weiterhin offen: Dann bekommt er Text UND dieselbe Öffnungs-Nachbehandlung
+      // wie unten, statt halb initialisiert zu bleiben. Kein claimNav hier.
+      if (!current()) {
+        if (!swap || this.currentPage !== p) return;
+        this._clearRemoteEditMark?.(p.id);
         offerAsideRestore(p.id, keepOpen ? null : memo);
         if (aside) this.asideSlot = aside;
-        this.showEditorCard = true;
         this.analysisOut = '';
         loaded = this._loadCurrentPageContent(p, { prefetch });
-      };
-      if (deferClose) await _withCardTransition(this, flip, { switchToken: sw });
-      else flip();
+      } else {
+        // Editor nicht ladbar (Netz weg): nicht umschalten, wie bei den Karten.
+        if (editorReady === false && deferClose) {
+          this.setStatus(this.t('common.networkError'), false, 6000);
+          return;
+        }
+        // Exklusivität (bei `deferClose` die erste Runde, sonst die zweite): die
+        // Awaits oben sind Netz-Fetches und können bei schlechter Verbindung hängen.
+        // In dieser Zeit kann ein parallel laufender Landing-Pfad
+        // (`_maybeOpenBookOverview`) eine Buchkarte geöffnet haben — ohne diesen
+        // Re-Assert stünden Übersicht und Editor gleichzeitig offen. `resetPage`
+        // nur, wenn er oben nicht schon lief: ein zweiter Lauf würde die gerade
+        // aufgebaute Editor-Session wieder abräumen.
+        // `_loadCurrentPageContent` wendet einen schon eingetroffenen Prefetch
+        // synchron an — Umschalten und Inhalt landen im selben Render.
+        const flip = () => {
+          if (!current()) return;
+          this._closeOtherMainCards(null, { resetPage: deferClose });
+          this.currentPage = p;
+          this._clearRemoteEditMark?.(p.id);
+          offerAsideRestore(p.id, keepOpen ? null : memo);
+          if (aside) this.asideSlot = aside;
+          this.showEditorCard = true;
+          this.analysisOut = '';
+          loaded = this._loadCurrentPageContent(p, { prefetch });
+        };
+        if (deferClose) await _withCardTransition(this, flip, { switchToken: sw });
+        else flip();
+      }
     } finally {
       endViewSwitch(sw);
+      if (current()) this._navPageId = null;
     }
+    if (!loaded) return;
     if (!skipCardScroll) this.$nextTick(() => this._scrollToEditorCard());
     if (memo?.slot) this.$nextTick(() => flushAsideRestore());
 
@@ -301,6 +325,9 @@ export const pageMethods = {
     try {
       const pd = await contentRepo.loadPage(pageId, { fresh: true });
       if (this.currentPage?.id !== pageId) return;
+      // Inzwischen wird geschrieben: Basis und Stempel gehören dem Editor. Rückten
+      // sie hier vor, überschriebe der nächste Save den neuen Stand still.
+      if (this.editMode) return void await this._pullRemoteIntoEditor?.();
       const before = this.currentPage.updated_at;
       const html = this._applyPageData(this.currentPage, pd);
       // Neuerer Stand → Revisionsliste nachziehen. Der Stempel steht jetzt auf
@@ -397,21 +424,9 @@ export const pageMethods = {
   // `verify` laeuft NACH der Rueckfrage: der Dialog ist asynchron, waehrenddessen
   // kann eine andere Seite geoeffnet worden sein. Aufrufer, deren Ziel „die
   // aktuelle Seite" ist, pruefen darin, dass es noch dieselbe ist.
-  // Die Loesch-Rueckfrage fuer einen Abschnitt — EIN Wortlaut fuer alle
-  // Loeschorte. Eigene Methode, damit der Buchorganizer erst fragen und danach
-  // seine Speicher-Sperre setzen kann (book-organizer/crud.js#deletePage).
-  confirmDeletePage(name = '') {
-    return this.appConfirm({
-      message: this.t('bookOrganizer.confirmDeletePage', { name }),
-      confirmLabel: this.t('common.delete'),
-      cancelLabel: this.t('common.cancel'),
-      danger: true,
-    });
-  },
-
   async deletePageById(pageId, { name = '', confirm = true, verify = null } = {}) {
     if (!pageId || !this.canEdit()) return false;
-    if (confirm && !await this.confirmDeletePage(name)) return false;
+    if (confirm && !await this.confirmDeletePage(name, pageId)) return false;
     if (verify && !verify()) return false;
     try {
       await contentRepo.deletePage(pageId, { bookId: this.$store.nav.selectedBookId });
@@ -542,15 +557,14 @@ export const pageMethods = {
     this.currentPageEmpty = false;
     this.pageLoadError = false;
     this.currentPageIdeenOpenCount = 0;
+    this.currentPagePlotBeatCount = 0;
     this.currentPageIdeenHintCount = 0;
     this.currentPageRechercheCount = 0;
-    this.currentPageShareCommentCount = 0;
     this.currentPageShareLinkCount = 0;
     this.currentPageChatSessionCount = 0;
     if (!keepView) this.renderedPageHtml = '';
     this.chapterFigures = [];
     this.chapterFiguresFallback = false;
-    this.showChapterFigures = false;
     this.originalHtml = null;
     this.hasErrors = false;
     this.editMode = false;

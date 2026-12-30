@@ -2,14 +2,21 @@
 // Lese-Richtung: URL → State. Parst den Hash und stellt den beschriebenen
 // Zustand her.
 //
-// `_applyHash` setzt `_inHashApply` + `_applyingHash`, damit waehrend der
+// `_applyHash` hält die URL-Sperre (nav-intent.js#lockHash), damit waehrend der
 // Anwendung getriggerte Watcher keinen Rueck-Schreibzyklus starten.
 import { EVT } from '../../events.js';
 import { isVisited } from './visited.js';
+import { claimNav, lockHash, unlockHash, watchNav } from '../nav-intent.js';
+import { isViewSwitchActive } from '../view-switch.js';
 import { ADMIN_CARDS, EXCLUSIVE_CARDS } from '../../cards/feature-registry.js';
 import { openCardWith, CARD_REQUEST, URL_TABS, URL_SUB_TABS } from '../../cards/card-request.js';
 import { FIGUREN_TABS } from '../../graph/constants.js';
 import { openShareLinkCommentsByToken } from '../../cards/share-link-comments.js';
+
+// Ein abgeschnittener Link («…%E4») ist nicht dekodierbar: dann gilt der Rohwert.
+function safeDecode(s) {
+  try { return decodeURIComponent(s); } catch { return s; }
+}
 
 // Hash-Views, deren Anwendung mechanisch identisch ist: „Karte oeffnen, falls sie
 // nicht offen ist". Nur die Zuordnung Hash-Name → Registry-Key steht hier; Flag und
@@ -94,15 +101,16 @@ export const hashApplyMethods = {
     const spec = URL_TABS[cardKey];
     const target = location.hash;
     const open = async () => {
-      if (!this[entry.flag]) await this[entry.toggle]();
-      else { this._closeOtherMainCards(cardKey); this._scrollToCardByKey(cardKey); }
+      if (!this[entry.flag]) return this[entry.toggle]();
+      this._closeOtherMainCards(cardKey); this._scrollToCardByKey(cardKey);
     };
     if (!spec) return open();
     const known = !tab || spec.tabs.includes(tab);
-    await openCardWith(spec.request, known && tab ? tab : spec.default, open);
+    const opened = await openCardWith(spec.request, known && tab ? tab : spec.default, open);
     // Unbekannter Reiter, oder einer, den die Karte beim Laden verwirft (Landkarte
     // ohne reale Orte): die URL auf den echten Stand ziehen.
     if (tab) this._resyncAfterApply(target);
+    return opened;
   },
 
   // Dasselbe für eine Karte mit Unter-Reiter (URL_SUB_TABS): sein Wunsch liegt
@@ -145,14 +153,15 @@ export const hashApplyMethods = {
   async _applyFigurenTab(tab) {
     this.$store.catalogUi.selectedFigurId = null;
     await openCardWith(CARD_REQUEST.FIGUREN_TAB, tab, async () => {
-      if (!this.showFiguresCard) await this.toggleFiguresCard();
+      if (!this.showFiguresCard) return this.toggleFiguresCard();
       else { this._closeOtherMainCards('figures'); this._scrollToCardByKey('figures'); }
     });
   },
 
   // Abschnitt aus der URL öffnen. false = der User ist in der Rückfrage zum
-  // ungespeicherten Abschnitt geblieben (`_onHashChange` zieht die URL nach).
-  async _applyPageHash(pageId) {
+  // ungespeicherten Abschnitt geblieben (`_onHashChange` zieht die URL nach),
+  // true = ohne Abschnitt abgeschlossen, keine weitere Landung.
+  async _applyPageHash(pageId, start = 0) {
     const { pages } = this.$store.nav;
     const page = pages.find(p => String(p.id) === pageId);
     if (page) {
@@ -163,15 +172,22 @@ export const hashApplyMethods = {
       this._resyncAfterApply(target);
       return;
     }
-    // Leere Liste = Baum nicht geladen: kein Beleg, dass der Abschnitt fehlt.
-    if (!pages.length) return;
-    this.setStatus(this.t('app.sectionGone'), false, 6000);
+    // Leere Liste = Baum nicht geladen: kein Beleg, dass der Abschnitt fehlt. Der
+    // Eintrag bleibt im Verlauf, gezeigt wird die Übersicht.
+    if (!pages.length) {
+      if (!(this._navOvertaken > start) && !isViewSwitchActive()) await this._maybeOpenBookOverview({ restoreLastPage: false });
+      return true;
+    }
     const dead = location.hash;
-    await this._maybeOpenBookOverview();
+    // Nicht den zuletzt offenen Abschnitt: er sähe wie das gesuchte Ziel aus.
+    await this._maybeOpenBookOverview({ restoreLastPage: false });
     this._replaceDeadHash(dead);
+    this.setStatus(this.t('app.sectionGone'), false, 6000);
+    return true;
   },
 
   // Katalog-Eintrag (Figur, Ort, Song, Szene, Ereignis) aus der URL öffnen.
+  // false = die Karte ging nicht auf.
   async _applyEntryHash(view, id) {
     const spec = ENTRY_HASH[view];
     const ui = this.$store.catalogUi;
@@ -179,7 +195,8 @@ export const hashApplyMethods = {
     const find = () => this.$store.catalog?.[spec.list]?.find(e => String(e.id) === id);
     // Steht die Zeile schon da, nur auswählen: `open` setzt die Listenfilter
     // zurück, und Zurück innerhalb einer gefilterten Liste verlöre sie.
-    const inList = !URL_TABS[LIST_OF_ENTRY[view]] || !this._urlTabPart(LIST_OF_ENTRY[view]).length;
+    // Die Ereignisliste steht unter beiden Ansichten der Grafik.
+    const inList = view === 'ereignis' || !URL_TABS[LIST_OF_ENTRY[view]] || !this._urlTabPart(LIST_OF_ENTRY[view]).length;
     const row = this[spec.flag] && inList && typeof document !== 'undefined'
       ? [...document.querySelectorAll(`[${spec.row}]`)].find(el => el.getAttribute(spec.row) === id && el.offsetParent)
       : null;
@@ -205,6 +222,7 @@ export const hashApplyMethods = {
       }
     }
     this._resyncAfterApply(target);
+    if (!this[spec.flag]) return false;
   },
 
   _openMainCardKey() { return EXCLUSIVE_CARDS.find(c => this[c.flag])?.key || null; },
@@ -221,147 +239,116 @@ export const hashApplyMethods = {
     if (location.hash === dead) this._syncUrlNow();
   },
 
+  // Adresse während des Starts gewechselt (Link, Lesezeichen): der Listener hängt
+  // noch nicht. Was die eigene Landung geschrieben hat, steht schon da; nochmals
+  // angewendet überholte es einen Klick, den der User inzwischen gemacht hat.
+  async _applyHashChangesSince(applied, apply) {
+    while (location.hash !== applied && location.hash !== this._ownHash) {
+      applied = location.hash;
+      this._ownHash = null;
+      await apply();
+    }
+  },
+
   async _applyHash() {
+    lockHash(this);
+    const target = location.hash;
+    const booting = !this._hashInitialized;
+    // Auch wenn die Zielkarte schon offen ist: ein Wechsel, der noch lädt, ist überholt.
+    if (!booting) claimNav(this);
+    const start = this._navSeq || 0;
+    try {
+      const applied = await this._applyHashTarget(start);
+      // Der Start landet selbst (app-init.js).
+      if (!booting && applied === undefined) await this._landIfEmpty(target, start);
+      return applied;
+    } finally { unlockHash(this); }
+  },
+
+  // Ziel nicht verfügbar (Karte für diesen Buchtyp gesperrt, Partial nicht ladbar)
+  // und die alte Ansicht mit dem Buchwechsel schon zu: Übersicht statt leerer Fläche.
+  async _landIfEmpty(target, start) {
+    if (!target.startsWith('#book/') || this._navOvertaken > start || this.showEditorCard || this._openMainCardKey() || isViewSwitchActive()) return;
+    await this._maybeOpenBookOverview({ restoreLastPage: false });
+    if (this.showBookOverviewCard) this._replaceDeadHash(target);
+  },
+
+  async _applyHashTarget(start = 0) {
+    const booting = !this._hashInitialized;
     const hash = (location.hash || '').replace(/^#/, '');
     if (!hash) {
       // Leerer Hash = Admin-Landing (Tile-Grid hat keinen eigenen Hash). Beim
       // Zurück-Navigieren aus einer Admin-Karte schliessen, sonst bleibt die
       // Karte trotz URL-Wechsel offen und der Browser-Zurück-Button wirkt tot.
       if (this.isAdminOnly) {
-        this._applyingHash = true;
-        this._inHashApply = true;
-        try { this._closeOtherMainCards('none'); }
-        finally { this._applyingHash = false; this._inHashApply = false; }
+        this._closeOtherMainCards('none');
       }
       return;
     }
     const parts = hash.split('/').filter(Boolean);
 
     if (parts[0] === 'profil') {
-      this._applyingHash = true;
-      this._inHashApply = true;
-      try {
-        await this._openCardOnUrlTab('userSettings', parts[1]);
-      } finally {
-        this._applyingHash = false;
-        this._inHashApply = false;
-      }
+      await this._openCardOnUrlTab('userSettings', parts[1]);
       return;
     }
 
     if (parts[0] === 'meine-buecher') {
-      this._applyingHash = true;
-      this._inHashApply = true;
-      try {
-        await this._openCardOnUrlTab('myBooks', parts[1]);
-      } finally {
-        this._applyingHash = false;
-        this._inHashApply = false;
-      }
+      await this._openCardOnUrlTab('myBooks', parts[1]);
       return;
     }
 
     if (parts[0] === 'meine-statistik') {
-      this._applyingHash = true;
-      this._inHashApply = true;
-      try {
-        if (!this.showMyStatsCard) await this.toggleMyStatsCard();
-      } finally {
-        this._applyingHash = false;
-        this._inHashApply = false;
-      }
+      if (!this.showMyStatsCard) await this.toggleMyStatsCard();
       return;
     }
 
     if (parts[0] === 'autorenprofil') {
-      this._applyingHash = true;
-      this._inHashApply = true;
-      try {
-        if (!this.showAutorenprofilCard) await this.toggleAutorenprofilCard();
-        else this._scrollToCardByKey('autorenprofil');
-      } finally {
-        this._applyingHash = false;
-        this._inHashApply = false;
-      }
+      if (!this.showAutorenprofilCard) await this.toggleAutorenprofilCard();
+      else this._scrollToCardByKey('autorenprofil');
       return;
     }
 
     if (parts[0] === 'hilfe') {
-      this._applyingHash = true;
-      this._inHashApply = true;
-      try {
-        await this._openCardOnUrlTab('help', parts[1]);
-      } finally {
-        this._applyingHash = false;
-        this._inHashApply = false;
-      }
+      await this._openCardOnUrlTab('help', parts[1]);
       return;
     }
 
     if (parts[0] === 'search') {
-      this._applyingHash = true;
-      this._inHashApply = true;
-      try {
-        // #search = buchübergreifend: Scope-Spiegel auf 'all' setzen, bevor die
-        // Karte öffnet (onShow liest ihn), sonst kippt der Default 'book' die URL
-        // sofort auf #book/:id/suche zurück.
-        this.$store.nav.searchScope = 'all';
-        if (!this.showSearchCard) await this.toggleSearchCard();
-      } finally {
-        this._applyingHash = false;
-        this._inHashApply = false;
-      }
+      // #search = buchübergreifend: Scope-Spiegel auf 'all' setzen, bevor die
+      // Karte öffnet (onShow liest ihn), sonst kippt der Default 'book' die URL
+      // sofort auf #book/:id/suche zurück.
+      this.$store.nav.searchScope = 'all';
+      if (!this.showSearchCard) await this.toggleSearchCard();
       return;
     }
 
     if (parts[0] === 'erste-schritte') {
-      this._applyingHash = true;
-      this._inHashApply = true;
-      try {
-        if (!this.showOnboardingCard) await this.toggleOnboardingCard();
-      } finally {
-        this._applyingHash = false;
-        this._inHashApply = false;
-      }
+      if (!this.showOnboardingCard) await this.toggleOnboardingCard();
       return;
     }
 
     if (parts[0] === 'import') {
-      this._applyingHash = true;
-      this._inHashApply = true;
-      try {
-        if (!this.showFolderImportCard) await this.toggleFolderImportCard();
-      } finally {
-        this._applyingHash = false;
-        this._inHashApply = false;
-      }
+      if (!this.showFolderImportCard) await this.toggleFolderImportCard();
       return;
     }
 
     if (parts[0] === 'admin') {
-      this._applyingHash = true;
-      this._inHashApply = true;
-      try {
-        // `#admin/<slug>[/<reiter>]` — Slug aus der Registry (`admin.slug`).
-        const card = ADMIN_CARDS.find(c => c.admin.slug === (parts[1] || 'users'));
-        if (card?.key === 'adminUsage') {
-          // Tab VOR dem Oeffnen setzen: `adminUsageEnter` laedt beim Oeffnen den
-          // aktuellen Tab — sonst holte es zuerst den alten Tab umsonst.
-          const tab = parts[2];
-          const valid = ['users', 'jobs', 'chat', 'summary', 'features', 'time', 'behavior', 'billing'];
-          if (tab && valid.includes(tab)) this.adminUsageTab = tab;
-          else if (!tab) this.adminUsageTab = 'users';
-          if (!this.showAdminUsageCard) await this.toggleAdminUsageCard();
-        } else if (card && URL_SUB_TABS[card.key] && parts[3]) {
-          await this._openCardOnUrlSubTab(card.key, parts[2], parts[3]);
-        } else if (card && URL_TABS[card.key]) {
-          await this._openCardOnUrlTab(card.key, parts[2]);
-        } else if (card && !this[card.flag]) {
-          await this[card.toggle]();
-        }
-      } finally {
-        this._applyingHash = false;
-        this._inHashApply = false;
+      // `#admin/<slug>[/<reiter>]` — Slug aus der Registry (`admin.slug`).
+      const card = ADMIN_CARDS.find(c => c.admin.slug === (parts[1] || 'users'));
+      if (card?.key === 'adminUsage') {
+        // Tab VOR dem Oeffnen setzen: `adminUsageEnter` laedt beim Oeffnen den
+        // aktuellen Tab — sonst holte es zuerst den alten Tab umsonst.
+        const tab = parts[2];
+        const valid = ['users', 'jobs', 'chat', 'summary', 'features', 'time', 'behavior', 'billing'];
+        if (tab && valid.includes(tab)) this.adminUsageTab = tab;
+        else if (!tab) this.adminUsageTab = 'users';
+        if (!this.showAdminUsageCard) await this.toggleAdminUsageCard();
+      } else if (card && URL_SUB_TABS[card.key] && parts[3]) {
+        await this._openCardOnUrlSubTab(card.key, parts[2], parts[3]);
+      } else if (card && URL_TABS[card.key]) {
+        await this._openCardOnUrlTab(card.key, parts[2]);
+      } else if (card && !this[card.flag]) {
+        await this[card.toggle]();
       }
       return;
     }
@@ -370,191 +357,203 @@ export const hashApplyMethods = {
     const targetBookId = parts[1];
     if (!this.$store.nav.books.some(b => String(b.id) === targetBookId)) return;
 
-    this._applyingHash = true;
-    this._inHashApply = true;
-    try {
-      // Beim ersten _applyHash (Deep-Link / Reload) ist selectedBookId in init()
-      // bereits aus dem Hash gesetzt und `loadBooks()` hat `loadPages()` schon
-      // ausgeführt – nur `book:changed` dispatchen, damit Sub-Karten sich
-      // synchronisieren. Kein _resetBookScopedState (würde tokEsts/_tokenEstGen
-      // killen → Page-Stats blieben leer) und kein zweites loadPages (Flicker).
-      const isInitialApply = !this._initialApplyDone;
-      this._initialApplyDone = true;
-      if (String(this.$store.nav.selectedBookId) !== targetBookId) {
-        // Volle Buchwechsel-Kette (Rolle, Flags, Collab-Poll, touchBookOpened,
-        // sichtbare Karten neu laden) wie beim Combobox-Wechsel. `_applyingHash`
-        // hält den selectedBookId-Watcher still, sonst liefe die Kette doppelt
-        // und landete auf der Übersicht statt auf der Hash-Ansicht. `awaitRole`:
-        // die Ansicht danach kann eine Karte mit Rollen-Schranke öffnen.
-        const target = location.hash;
-        const before = this._openMainCardKey();
-        this.$store.nav.selectedBookId = targetBookId;
-        await this._enterSelectedBook(targetBookId, { awaitRole: true });
-        // Der User hat während des Ladens schon eine Karte geöffnet: die gilt,
-        // die Landung schlösse sie ihm wieder.
-        const opened = this._openMainCardKey();
-        if (opened && opened !== before) { this._resyncAfterApply(target); return; }
-      } else if (isInitialApply) {
-        window.dispatchEvent(new CustomEvent(EVT.BOOK_CHANGED, {
-          detail: { bookId: this.$store.nav.selectedBookId },
-        }));
-        // Initialer Bootstrap: _resetBookScopedState wird hier nicht gerufen,
-        // also Filter-Restore explizit. View-Argumente (Figur-Kapitel etc.)
-        // überschreiben Filter danach gezielt — Reihenfolge wichtig.
-        this._restoreBookPrefs?.(this.$store.nav.selectedBookId);
-      }
-
-      const view = parts[2];
-      const arg = parts[3];
-      const listTarget = location.hash;
-      if (!view) {
-        this._closeOtherMainCards('none');
-        this._maybeOpenBookOverview();
-        return;
-      }
-
-      const simpleKey = SIMPLE_HASH_VIEWS[view];
-      if (simpleKey) {
-        const tab = HASH_VIEW_TABS[view];
-        if (tab) this[tab[0]] = tab[1];
-        if (URL_TABS[simpleKey]) { await this._openCardOnUrlTab(simpleKey, arg); return; }
-        const entry = EXCLUSIVE_CARDS.find(c => c.key === simpleKey);
-        if (entry && !this[entry.flag]) await this[entry.toggle]();
-        return;
-      }
-      switch (view) {
-        case 'page':
-          if (arg) return await this._applyPageHash(arg);
-          break;
-        case 'figur':
-          if (arg) await this._applyEntryHash('figur', arg);
-          else await this._applyFigurenTab('liste');
-          break;
-        case 'ort':
-        case 'song':
-        case 'szene':
-        case 'ereignis':
-          if (arg) await this._applyEntryHash(view, arg);
-          else await this._applyListHash(LIST_OF_ENTRY[view]);
-          break;
-        case 'orte':
-        case 'songs':
-        case 'szenen':
-        case 'ereignisse':
-          await this._applyListHash(view, arg);
-          break;
-        case 'figuren':
-          // Optionaler Reiter (#…/figuren/<reiter>); ohne Argument die Liste.
-          await this._applyFigurenTab(FIGUREN_TABS.includes(arg) ? arg : 'liste');
-          break;
-        case 'werkstatt':
-          // Spiegel vor dem Öffnen auf das Ziel: bis die Karte geladen hat, darf
-          // kein URL-Write die alte Figur über die Adresse schreiben. Ohne ID
-          // bleibt die Auswahl einer offenen Karte stehen.
-          if (arg) this.$store.nav.werkstattDraftId = parseInt(arg) || null;
-          else if (!this.showFigurWerkstattCard) this.$store.nav.werkstattDraftId = null;
-          if (!this.showFigurWerkstattCard) await this.toggleFigurWerkstattCard();
-          if (arg) {
-            // Sub übernimmt Draft-Wechsel via `figur-werkstatt:select`-Event.
-            // Bei Deep-Link `#book/X/werkstatt/Y` ist die Sub evtl. noch nicht
-            // gemountet — Event wird dann nach loadDrafts via _pendingDraftId
-            // verarbeitet.
-            window.dispatchEvent(new CustomEvent(EVT.FIGUR_WERKSTATT_SELECT, { detail: { draftId: parseInt(arg) } }));
-          } else {
-            this._resyncAfterApply(location.hash);
-          }
-          break;
-        case 'plot': {
-          // Reiter-Permalink (#…/plot/links) oder Beat-Permalink (#…/plot/<beatId>). Root-SSoT vor dem Toggle
-          // setzen; die plotCard fokussiert den Beat nach dem Board-Load (bzw.
-          // sofort, falls schon geladen) via `plot:focus-beat` + _pendingFocusBeatId.
-          const beatId = /^\d+$/.test(arg || '') ? String(arg) : null;
-          this.$store.nav.plotBeatId = beatId;
-          await this._openCardOnUrlTab('plot', beatId ? null : arg);
-          // Ohne ID: die Karte schliesst den offenen Beat.
-          window.dispatchEvent(new CustomEvent(EVT.PLOT_FOCUS_BEAT, { detail: { beatId } }));
-          break;
-        }
-        case 'motiv':
-          await this._applyMotivHash(parts.slice(3));
-          break;
-        case 'ideen':
-          await this._openCardOnUrlTab('ideenBoard', arg);
-          break;
-        case 'fakten':
-          if (!this.showWorldFactsCard) await this.toggleWorldFactsCard();
-          else { this._closeOtherMainCards('weltfakten'); this._scrollToCardByKey('weltfakten'); }
-          break;
-        case 'recherche': {
-          // Reiter-Permalink (#…/recherche/status) oder Fundstück (#…/recherche/<itemId>).
-          // Root-SSoT vor dem Toggle setzen; die rechercheCard fokussiert das Item
-          // nach dem Board-Load (bzw. sofort, falls schon geladen) via
-          // `recherche:focus-item` + _pendingFocusItemId.
-          const itemId = arg && !URL_TABS.recherche.tabs.includes(arg) ? String(arg) : null;
-          this.$store.nav.rechercheItemId = itemId;
-          await this._openCardOnUrlTab('recherche', itemId ? null : arg);
-          // Ohne ID: die Karte klappt das offene Fundstück zu.
-          window.dispatchEvent(new CustomEvent(EVT.RECHERCHE_FOCUS_ITEM, { detail: { itemId } }));
-          break;
-        }
-        case 'quellen':
-          // Optionaler Quellen-Permalink (#…/quellen/<sourceId>, Sprung aus dem
-          // Referenz-Slot). Kein Store-Spiegel: der Fokus ist ein einmaliger Zeiger
-          // auf eine Zeile, kein Kartenzustand — `_updateHash` normalisiert zurück.
-          if (!this.showSourcesCard) await this.toggleSourcesCard();
-          else { this._closeOtherMainCards('sources'); this._scrollToCardByKey('sources'); }
-          if (arg) window.dispatchEvent(new CustomEvent(EVT.SOURCES_FOCUS_SOURCE, { detail: { sourceId: arg } }));
-          break;
-        case 'rueckblick': {
-          // #…/rueckblick[/<entryId>|/verlauf][/list]. Root-SSoT vor Toggle setzen;
-          // die Sub-Card öffnet den Eintrag im onOpen-Hook bzw. via $watch auf
-          // Alpine.store('nav').rueckblickEntryId. Der Verlauf lässt den gewählten
-          // Rückblick stehen, er gehört nicht zu seiner Adresse.
-          const args = parts.slice(3);
-          const entryId = args.find(a => /^\d+$/.test(a)) || null;
-          const verlauf = args[0] === 'verlauf';
-          if (!verlauf) this.$store.nav.rueckblickEntryId = entryId;
-          await this._openCardOnUrlSubTab('tagebuchRueckblick', verlauf ? 'verlauf' : null, args[verlauf || entryId ? 1 : 0]);
-          if (!entryId) this._resyncAfterApply(location.hash);
-          break;
-        }
-        case 'kapitel':
-          // Root-SSoT vor Toggle setzen — `_openKapitelReview` validiert nach
-          // dem Partial-Load via `stillValid`. Ein Event wäre race-anfällig:
-          // bei Deep-Link ist die Sub-Komponente erst nach `_ensurePartial`
-          // gemountet, ein vorher dispatchtes Event ginge verloren.
-          // Offene Karte: sie prüft nur beim Öffnen — ein gelöschtes Kapitel meldet
-          // sich hier, das gezeigte bleibt stehen.
-          if (arg && this.showKapitelReviewCard && this.$store.nav.tree?.length
-            && !this.$store.nav.tree.some(i => i.type === 'chapter' && String(i.id) === arg)) {
-            this.setStatus(this.t('app.entryGone'), false, 6000);
-            this._replaceDeadHash(listTarget);
-            break;
-          }
-          if (arg) this.kapitelReviewChapterId = String(arg);
-          if (!this.showKapitelReviewCard) await this.toggleKapitelReviewCard();
-          break;
-        case 'kommentare':
-          // Direktlink aus der Benachrichtigungs-Mail: Kommentare eines
-          // Share-Links in der passenden Leiste öffnen (lib/notify.js#shareCommentsUrl).
-          // Nur Lese-Richtung — danach schreibt der Router den Hash der Zielansicht.
-          if (arg) await openShareLinkCommentsByToken(this, targetBookId, decodeURIComponent(arg));
-          break;
-        case 'suche':
-          // Buch-skopierte Volltextsuche. Scope-Spiegel auf 'book' setzen, bevor
-          // die Karte öffnet (onShow liest ihn), sonst bliebe der zuletzt genutzte
-          // Scope stehen und die URL kippte auf #search.
-          this.$store.nav.searchScope = 'book';
-          if (!this.showSearchCard) await this.toggleSearchCard();
-          else { this._closeOtherMainCards('search'); this._scrollToCardByKey('search'); }
-          break;
-      }
-      // Die Karte steht, bevor ihre Nebenlisten geladen sind (`loadDeps`): eine
-      // Zeile, die der User in dieser Zeit wählt, bekommt ihre Adresse hier.
-      if (!arg && this[ENTRY_LIST_FLAGS[view]]) this._resyncAfterApply(listTarget);
-    } finally {
-      this._applyingHash = false;
-      this._inHashApply = false;
+    // Beim ersten _applyHash (Deep-Link / Reload) ist selectedBookId in init()
+    // bereits aus dem Hash gesetzt und `loadBooks()` hat `loadPages()` schon
+    // ausgeführt – nur `book:changed` dispatchen, damit Sub-Karten sich
+    // synchronisieren. Kein _resetBookScopedState (würde tokEsts/_tokenEstGen
+    // killen → Page-Stats blieben leer) und kein zweites loadPages (Flicker).
+    const isInitialApply = !this._initialApplyDone;
+    this._initialApplyDone = true;
+    if (String(this.$store.nav.selectedBookId) !== targetBookId) {
+      // Volle Buchwechsel-Kette (Rolle, Flags, Collab-Poll, touchBookOpened,
+      // sichtbare Karten neu laden) wie beim Combobox-Wechsel. Der
+      // selectedBookId-Watcher sieht danach ein schon betretenes Buch
+      // (`_enteredBookId`) und lässt sie nicht doppelt laufen. `awaitRole`:
+      // die Ansicht danach kann eine Karte mit Rollen-Schranke öffnen.
+      const target = location.hash;
+      const before = this._openMainCardKey();
+      this.$store.nav.selectedBookId = targetBookId;
+      const entered = this._enterSelectedBook(targetBookId, { awaitRole: true });
+      const still = watchNav(this);
+      await entered;
+      // Inzwischen ein anderes Buch gewählt oder etwas angeklickt, das noch
+      // lädt: der Sprung ist überholt.
+      if (!still() || String(this.$store.nav.selectedBookId) !== targetBookId) { this._resyncAfterApply(target); return; }
+      // Der User hat während des Ladens schon eine Karte geöffnet: die gilt,
+      // die Landung schlösse sie ihm wieder.
+      const opened = this._openMainCardKey();
+      if (opened && opened !== before) { this._resyncAfterApply(target); return; }
+    } else if (isInitialApply) {
+      window.dispatchEvent(new CustomEvent(EVT.BOOK_CHANGED, {
+        detail: { bookId: this.$store.nav.selectedBookId },
+      }));
+      // Initialer Bootstrap: _resetBookScopedState wird hier nicht gerufen,
+      // also Filter-Restore explizit. View-Argumente (Figur-Kapitel etc.)
+      // überschreiben Filter danach gezielt — Reihenfolge wichtig.
+      this._restoreBookPrefs?.(this.$store.nav.selectedBookId);
     }
+
+    const view = parts[2];
+    const arg = parts[3];
+    const listTarget = location.hash;
+    if (!view) {
+      // Eine beim Start durch eine geöffnete Datei bereits angestossene Karte
+      // gehört zur jüngeren Absicht als die Buch-Landung und bleibt stehen.
+      // Nur während des Starts: der erste Weg in ein Buch kann auch später kommen
+      // (Start auf «Meine Statistik»), dann ist die offene Karte die alte Ansicht.
+      if (!(booting && isInitialApply)) this._closeOtherMainCards('none');
+      // Erst nach der Landung ist der Sprung fertig: `#book/:id` und die Ansicht,
+      // auf der er endet, sind ein Schritt im Verlauf.
+      await this._maybeOpenBookOverview({ restoreLastPage: isInitialApply });
+      this._replaceDeadHash(listTarget);
+      return;
+    }
+
+    const simpleKey = SIMPLE_HASH_VIEWS[view];
+    if (simpleKey) {
+      const tab = HASH_VIEW_TABS[view];
+      if (tab) this[tab[0]] = tab[1];
+      if (URL_TABS[simpleKey]) { await this._openCardOnUrlTab(simpleKey, arg); return; }
+      const entry = EXCLUSIVE_CARDS.find(c => c.key === simpleKey);
+      if (entry && !this[entry.flag]) await this[entry.toggle]();
+      return;
+    }
+    switch (view) {
+      case 'page':
+        if (arg) return await this._applyPageHash(arg, start);
+        break;
+      case 'figur':
+        if (arg) await this._applyEntryHash('figur', arg);
+        else await this._applyFigurenTab('liste');
+        break;
+      case 'ort':
+      case 'song':
+      case 'szene':
+        if (arg) await this._applyEntryHash(view, arg);
+        else await this._applyListHash(LIST_OF_ENTRY[view]);
+        break;
+      // `ereignis/<id>[/<ansicht>]`: Auswahl und Ansicht der Grafik gelten zusammen.
+      case 'ereignis': {
+        if (!arg) { await this._applyListHash('ereignisse'); break; }
+        const spec = URL_TABS.ereignisse;
+        await openCardWith(spec.request, spec.tabs.includes(parts[4]) ? parts[4] : spec.default,
+          () => this._applyEntryHash('ereignis', arg));
+        break;
+      }
+      case 'orte':
+      case 'songs':
+      case 'szenen':
+      case 'ereignisse':
+        await this._applyListHash(view, arg);
+        break;
+      case 'figuren':
+        // Optionaler Reiter (#…/figuren/<reiter>); ohne Argument die Liste.
+        await this._applyFigurenTab(FIGUREN_TABS.includes(arg) ? arg : 'liste');
+        break;
+      case 'werkstatt':
+        // Spiegel vor dem Öffnen auf das Ziel: bis die Karte geladen hat, darf
+        // kein URL-Write die alte Figur über die Adresse schreiben. Ohne ID
+        // bleibt die Auswahl einer offenen Karte stehen.
+        if (arg) this.$store.nav.werkstattDraftId = parseInt(arg) || null;
+        else if (!this.showFigurWerkstattCard) this.$store.nav.werkstattDraftId = null;
+        if (!this.showFigurWerkstattCard) await this.toggleFigurWerkstattCard();
+        if (arg) {
+          // Sub übernimmt Draft-Wechsel via `figur-werkstatt:select`-Event.
+          // Bei Deep-Link `#book/X/werkstatt/Y` ist die Sub evtl. noch nicht
+          // gemountet — Event wird dann nach loadDrafts via _pendingDraftId
+          // verarbeitet.
+          window.dispatchEvent(new CustomEvent(EVT.FIGUR_WERKSTATT_SELECT, { detail: { draftId: parseInt(arg) } }));
+        } else {
+          this._resyncAfterApply(location.hash);
+        }
+        break;
+      case 'plot': {
+        // Reiter-Permalink (#…/plot/links) oder Beat-Permalink (#…/plot/<beatId>). Root-SSoT vor dem Toggle
+        // setzen; die plotCard fokussiert den Beat nach dem Board-Load (bzw.
+        // sofort, falls schon geladen) via `plot:focus-beat` + _pendingFocusBeatId.
+        const beatId = /^\d+$/.test(arg || '') ? String(arg) : null;
+        this.$store.nav.plotBeatId = beatId;
+        await this._openCardOnUrlTab('plot', beatId ? null : arg);
+        // Ohne ID: die Karte schliesst den offenen Beat.
+        window.dispatchEvent(new CustomEvent(EVT.PLOT_FOCUS_BEAT, { detail: { beatId } }));
+        break;
+      }
+      case 'motiv':
+        await this._applyMotivHash(parts.slice(3));
+        break;
+      case 'ideen':
+        await this._openCardOnUrlTab('ideenBoard', arg);
+        break;
+      case 'fakten':
+        if (!this.showWorldFactsCard) await this.toggleWorldFactsCard();
+        else { this._closeOtherMainCards('weltfakten'); this._scrollToCardByKey('weltfakten'); }
+        break;
+      case 'recherche': {
+        // Reiter-Permalink (#…/recherche/status) oder Fundstück (#…/recherche/<itemId>).
+        // Root-SSoT vor dem Toggle setzen; die rechercheCard fokussiert das Item
+        // nach dem Board-Load (bzw. sofort, falls schon geladen) via
+        // `recherche:focus-item` + _pendingFocusItemId.
+        const itemId = arg && !URL_TABS.recherche.tabs.includes(arg) ? String(arg) : null;
+        this.$store.nav.rechercheItemId = itemId;
+        await this._openCardOnUrlTab('recherche', itemId ? null : arg);
+        // Ohne ID: die Karte klappt das offene Fundstück zu.
+        window.dispatchEvent(new CustomEvent(EVT.RECHERCHE_FOCUS_ITEM, { detail: { itemId } }));
+        break;
+      }
+      case 'quellen':
+        // Optionaler Quellen-Permalink (#…/quellen/<sourceId>, Sprung aus dem
+        // Referenz-Slot). Kein Store-Spiegel: der Fokus ist ein einmaliger Zeiger
+        // auf eine Zeile, kein Kartenzustand — `_updateHash` normalisiert zurück.
+        if (!this.showSourcesCard) await this.toggleSourcesCard();
+        else { this._closeOtherMainCards('sources'); this._scrollToCardByKey('sources'); }
+        if (arg) window.dispatchEvent(new CustomEvent(EVT.SOURCES_FOCUS_SOURCE, { detail: { sourceId: arg } }));
+        break;
+      case 'rueckblick': {
+        // #…/rueckblick[/<entryId>|/verlauf][/list]. Root-SSoT vor Toggle setzen;
+        // die Sub-Card öffnet den Eintrag im onOpen-Hook bzw. via $watch auf
+        // Alpine.store('nav').rueckblickEntryId. Der Verlauf lässt den gewählten
+        // Rückblick stehen, er gehört nicht zu seiner Adresse.
+        const args = parts.slice(3);
+        const entryId = args.find(a => /^\d+$/.test(a)) || null;
+        const verlauf = args[0] === 'verlauf';
+        if (!verlauf) this.$store.nav.rueckblickEntryId = entryId;
+        await this._openCardOnUrlSubTab('tagebuchRueckblick', verlauf ? 'verlauf' : null, args[verlauf || entryId ? 1 : 0]);
+        if (!entryId) this._resyncAfterApply(location.hash);
+        break;
+      }
+      case 'kapitel':
+        // Root-SSoT vor Toggle setzen — `_openKapitelReview` validiert nach
+        // dem Partial-Load via `stillValid`. Ein Event wäre race-anfällig:
+        // bei Deep-Link ist die Sub-Komponente erst nach `_ensurePartial`
+        // gemountet, ein vorher dispatchtes Event ginge verloren.
+        // Offene Karte: sie prüft nur beim Öffnen — ein gelöschtes Kapitel meldet
+        // sich hier, das gezeigte bleibt stehen.
+        if (arg && this.showKapitelReviewCard && this.$store.nav.tree?.length
+          && !this.$store.nav.tree.some(i => i.type === 'chapter' && String(i.id) === arg)) {
+          this.setStatus(this.t('app.entryGone'), false, 6000);
+          this._replaceDeadHash(listTarget);
+          break;
+        }
+        if (arg) this.kapitelReviewChapterId = String(arg);
+        if (!this.showKapitelReviewCard) await this.toggleKapitelReviewCard();
+        break;
+      case 'kommentare':
+        // Direktlink aus der Benachrichtigungs-Mail: Kommentare eines
+        // Share-Links in der passenden Leiste öffnen (lib/notify.js#shareCommentsUrl).
+        // Nur Lese-Richtung — danach schreibt der Router den Hash der Zielansicht.
+        if (arg) await openShareLinkCommentsByToken(this, targetBookId, safeDecode(arg));
+        break;
+      case 'suche':
+        // Buch-skopierte Volltextsuche. Scope-Spiegel auf 'book' setzen, bevor
+        // die Karte öffnet (onShow liest ihn), sonst bliebe der zuletzt genutzte
+        // Scope stehen und die URL kippte auf #search.
+        this.$store.nav.searchScope = 'book';
+        if (!this.showSearchCard) await this.toggleSearchCard();
+        else { this._closeOtherMainCards('search'); this._scrollToCardByKey('search'); }
+        break;
+    }
+    // Die Karte steht, bevor ihre Nebenlisten geladen sind (`loadDeps`): eine
+    // Zeile, die der User in dieser Zeit wählt, bekommt ihre Adresse hier.
+    if (!arg && this[ENTRY_LIST_FLAGS[view]]) this._resyncAfterApply(listTarget);
   },
 };

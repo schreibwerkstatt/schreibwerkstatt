@@ -105,7 +105,7 @@ export const bookEditorRelocateMethods = {
       return true;
     }
     try {
-      await savePage(page.id, { html, keepName: true, source: 'book', writer: 'book', expectedUpdatedAt: page.updated_at });
+      await savePage(page.id, { html, source: 'book', writer: 'book', expectedUpdatedAt: page.updated_at });
       return true;
     } catch {
       return false;
@@ -124,12 +124,22 @@ export const bookEditorRelocateMethods = {
   // Fall «geteilt» (siehe Kopf). Ändert Block und Basis nur für Absätze, die
   // anderswo gelandet sind; alles andere bleibt dem Merge.
   async _relocateMovedBlocks(block, remote) {
-    const plan = planBlockMerge(block.originalHtml, block.html, remote.remoteHtml);
-    if (plan.kind !== 'collision') return;
-    const moved = plan.conflicts.filter((c) => realBid(c.bid) && c.remote_html == null && c.local_html && c.base_html);
-    if (!moved.length) return;
-    const owners = await this._findBidOwners(block.pageId, moved.map((c) => c.bid));
+    const bookId = this._stashBookId();
+    // Kandidaten jetzt: die Suche liest Nachbarn nacheinander, und währenddessen
+    // tippt der User weiter — übertragen wird darum, was DANACH im Block steht.
+    // Enter in der Zwischenzeit klont die Block-ID: ohne eigene IDs hiesse «Absatz
+    // hier weg» beide Hälften, übertragen wäre nur eine.
+    const candidates = () => {
+      this._syncBlockIds(block);
+      const plan = planBlockMerge(block.originalHtml, block.html, remote.remoteHtml);
+      if (plan.kind !== 'collision') return [];
+      return plan.conflicts.filter((c) => realBid(c.bid) && c.remote_html == null && c.local_html && c.base_html);
+    };
+    const wanted = candidates();
+    if (!wanted.length) return;
+    const owners = await this._findBidOwners(block.pageId, wanted.map((c) => c.bid));
     if (!owners.size) return;
+    const moved = candidates();
     const drop = {};
     const byPage = new Map();
     for (const c of moved) {
@@ -148,11 +158,15 @@ export const bookEditorRelocateMethods = {
       } else if (bids.length) {
         stash.push(...bids.map((bid) => apply[bid]));
       }
-      if (stash.length && await this._stashHtml(stash.join(''))) {
+      if (stash.length && await this._stashHtml(stash.join(''), bookId)) {
         for (const c of moved) if (owners.get(c.bid)?.id === page.id && !(c.bid in drop)) drop[c.bid] = '';
         this._relocateToast('bookEditor.moved.stashed', { name: page.name });
       }
     }
+    // Während des Schreibens am Absatz weitergetippt: die neuere Fassung steht
+    // nur hier — im Block lassen, der Merge meldet sie als Kollision.
+    const now = new Map(candidates().map((c) => [c.bid, c.local_html]));
+    for (const c of moved) if (c.bid in drop && now.get(c.bid) !== c.local_html) delete drop[c.bid];
     if (!Object.keys(drop).length) return;
     const oldBase = block.originalHtml;
     const newBase = replaceBlocksByBid(oldBase, drop);
@@ -161,8 +175,13 @@ export const bookEditorRelocateMethods = {
     this._writeBlockDraft(block);
   },
 
-  async _stashHtml(html) {
-    const bookId = window.Alpine?.store('nav')?.selectedBookId;
+  // Ablage des GELADENEN Buchs: beim Buchwechsel sichert `_resetSession` erst,
+  // wenn schon das neue Buch gewählt ist.
+  _stashBookId() {
+    return this._loadedBookId ?? window.Alpine?.store('nav')?.selectedBookId;
+  },
+
+  async _stashHtml(html, bookId = this._stashBookId()) {
     if (!bookId || !html) return false;
     try { await this._postStash(bookId, { html, pageId: null }); return true; } catch { return false; }
   },
@@ -171,6 +190,7 @@ export const bookEditorRelocateMethods = {
   async carryDeletedBlock(block) {
     if (!block?.deleted || block._relocating) return;
     block._relocating = true;
+    const bookId = this._stashBookId();
     try {
       const bids = [...blockMap(block.originalHtml).keys()];
       const owners = await this._findBidOwners(block.pageId, bids);
@@ -187,16 +207,16 @@ export const bookEditorRelocateMethods = {
       }
       const app = window.__app;
       const ok = await app?.appConfirm?.({ message: app.t('bookEditor.deleted.stashConfirm', { name: block.name || '' }) });
-      if (ok) await this.stashDeletedBlock(block);
+      if (ok) await this.stashDeletedBlock(block, bookId);
     } finally {
       block._relocating = false;
     }
   },
 
   // «In Ablage» am Banner: Text des gelöschten Blocks ablegen, dann räumen.
-  async stashDeletedBlock(block) {
+  async stashDeletedBlock(block, bookId = this._stashBookId()) {
     if (!block?.deleted) return;
-    if (!await this._stashHtml(block.html)) {
+    if (!await this._stashHtml(block.html, bookId)) {
       const app = window.__app;
       app?.setStatus?.(app.t('ablage.error.save'), true, 8000);
       return;

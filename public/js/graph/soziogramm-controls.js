@@ -16,10 +16,13 @@ export const soziogrammState = () => ({
   soziogrammNaeheStatus: '',
   soziogrammNaeheError: false,
   _soziogrammNaehePollTimer: null,
+  _soziogrammNaeheJobId: null,
 });
 
 export const soziogrammControlMethods = {
-  _resetSoziogramm() {
+  // `keepJob` (Home): der Lauf geht weiter, nur die Schalter fallen zurück.
+  _resetSoziogramm({ keepJob = false } = {}) {
+    if (keepJob) { this.soziogrammInseln = true; this.soziogrammBegegnungen = false; return; }
     clearInterval(this._soziogrammNaehePollTimer);
     Object.assign(this, soziogrammState());
   },
@@ -74,7 +77,8 @@ export const soziogrammControlMethods = {
       // Alles offen eingeschätzt → ein erneuter Klick schätzt alle neu ein.
       const j = await sendJson('/jobs/figuren-naehe', 'POST', { book_id: bookId, alle: offen === 0 });
       if (!j?.jobId) throw new Error(tLive('graph.sozio.naeheError'));
-      if (!isSelectedBook(bookId)) { finish(''); return; }
+      if (!isSelectedBook(bookId)) return;
+      this._soziogrammNaeheJobId = j.jobId;
       startPoll(this, {
         timerProp: '_soziogrammNaehePollTimer',
         jobId: j.jobId,
@@ -91,6 +95,7 @@ export const soziogrammControlMethods = {
         onNotFound: () => finish(tLive('graph.sozio.naeheError'), true),
       });
     } catch (e) {
+      if (!isSelectedBook(bookId)) return;
       finish(tFetchError(e), true);
     }
   },

@@ -53,6 +53,8 @@ const ALLOW = [
     'Delegation auf die «Als Pendenz festhalten»-<button> in der gerenderten Buchbewertung (book/review.js)'],
   ['public/partials/kapitelreview.html', '@click="captureReviewIdee(',
     'Delegation auf die «Als Pendenz festhalten»-<button> in der gerenderten Kapitel-Übersicht (book/review.js)'],
+  ['public/partials/ereignisse-grafik.html', '@click="onGrafikClick($event)"',
+    'Delegation auf die Ereignis- und Jahres-<button> der gezeichneten Grafik (cards/ereignisse/zeichnen.js); Pfeiltasten ueber @keydown'],
   ['public/partials/palette.html', 'class="palette-overlay"',
     'Backdrop der Command-Palette (Klick daneben schliesst); Tastatur schliesst per Esc'],
   ['public/partials/sidebar.html', 'class="history-chevron"',

@@ -267,3 +267,20 @@ test('Übernehmen: Abbruch vor dem eigenen Sperren gibt keine fremde Sperre frei
   await card.apply(msg, 0);
   assert.equal(card.busy, true);
 });
+
+test('Übernehmen: Buchwechsel während der Rückfrage schreibt nichts', async () => {
+  const calls = mockFetch(() => ({ body: { id: 1 } }));
+  let wrote = 0;
+  const m = ps.makeProposalApplyMethods({
+    url: '/x', chat: 'ideen', names: { list: 'l', status: 's', canApply: 'can', apply: 'apply', discard: 'd', view: 'v' },
+    applyKey: 'a', statusKey: 'b', view: {},
+    confirmFirst: async () => { navStore.selectedBookId = 8; return true; },
+    write: async () => { wrote++; return 1; },
+  });
+  const p = { type: 'idee_create' };
+  const card = { ...m, l: () => [p], s: () => ({ state: 'open', blocked: null }), busy: false };
+  try { await card.apply({ id: 1 }, 0); } finally { navStore.selectedBookId = 7; }
+  assert.equal(wrote, 0);
+  assert.equal(calls.length, 0);
+  assert.equal(p._applying, false);
+});

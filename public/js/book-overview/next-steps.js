@@ -3,6 +3,8 @@
 // Buch — was in einem Buch erledigt ist, gilt nicht für das nächste). Rein
 // abgeleitet, kein KI-Job: die Aktion öffnet nur die passende Karte bzw. legt
 // eine Frage ins Eingabefeld des Buch-Chats (gesendet wird von Hand).
+import { openOrClaim } from '../app/nav-intent.js';
+import { openFirstReaderComment } from '../cards/share-link-comments.js';
 import { IDEEN_CHECK_MIN, openAnchoredIdeenCount } from '../book/ideen-shared.js';
 
 export const NEXT_STEPS_MAX = 3;
@@ -19,7 +21,7 @@ const OHNE_FIGUREN = new Set(['tagebuch', 'journalismus', 'sachbuch', 'wissensch
 /**
  * Pure Auswahl (testbar ohne Alpine). Reihenfolge = Priorität.
  * @param {{ bookId, tree, ideen, figurenCount, figurenForbidden, figurenFailed, chars, buchtyp,
- *           pageCount, bookChatSessions, ideenChatUsed?, isFinished, isExcluded?, submissions? }} d
+ *           pageCount, bookChatSessions, ideenChatUsed?, isFinished, isExcluded?, submissions?, readerComments? }} d
  *   `isExcluded(chapterId)` kaskadiert den Export-Ausschluss über die Vorfahren
  *   (_chapterRollup); ohne ihn zählt nur das Flag am Kapitel selbst.
  *   `figurenFailed`: der Figuren-Teil ist ausgefallen — eine leere Liste ist dann
@@ -40,6 +42,10 @@ export function computeNextSteps(d, isOpen) {
   // Termine zuerst: Nachfassen fällig oder Einsendeschluss nah. Weggeklickt gilt
   // bis zum nächsten fälligen Termin (`latest`).
   if (d.submissions?.due > 0) push('submissionsDue', { n: d.submissions.due }, d.submissions.latest || '');
+
+  // Offene Leser-Kommentare: jemand wartet auf eine Antwort. Weggeklickt gilt,
+  // solange die Zahl gleich bleibt.
+  if (d.readerComments > 0) push('readerComments', { n: d.readerComments }, String(d.readerComments));
 
   // Komplettanalyse veraltet: Abschnitte, die nach ihrem Ende geändert wurden.
   // Nur solche, die sie auch liest — ausgeschlossene Kapitel lässt sie weg.
@@ -98,7 +104,7 @@ export const nextStepsMethods = {
       this.overviewBookId, tree, pages, rollup, latest, analysisAt, hints.dismissed,
       this.overviewIdeen, this.overviewFiguren, this.overviewForbidden, this.overviewLoadErrors,
       this.overviewBuchtyp, this.overviewBookChatSessions, this.overviewIsFinished,
-      this.overviewSubmissions, hints.usedChats,
+      this.overviewSubmissions, hints.usedChats, Alpine.store('badges')?.shareCommentCounts,
     ];
     return this._memo('nextSteps', deps, () => computeNextSteps({
       bookId: this.overviewBookId,
@@ -115,6 +121,7 @@ export const nextStepsMethods = {
       isFinished: this.overviewIsFinished,
       isExcluded: rollup.isExcluded,
       submissions: this.overviewSubmissions,
+      readerComments: Object.values(Alpine.store('badges')?.shareCommentCounts || {}).reduce((sum, n) => sum + (Number(n) || 0), 0),
       analysisAt,
       pages,
     }, key => hints.isOpen(key)));
@@ -122,6 +129,7 @@ export const nextStepsMethods = {
 
   overviewNextStepText(s) {
     if (s.kind === 'analysisStale') return window.__app.tn('overview.next.analysisStale.text', s.params.n, s.params);
+    if (s.kind === 'readerComments') return window.__app.tn('overview.next.readerComments.text', s.params.n, s.params);
     if (s.kind === 'submissionsDue') return window.__app.tn('overview.next.submissionsDue.text', s.params.n, s.params);
     return window.__app.t(`overview.next.${s.kind}.text`, s.params);
   },
@@ -137,7 +145,7 @@ export const nextStepsMethods = {
   async runOverviewNextStep(s) {
     const app = window.__app;
     const chat = (key, params) => app.openBookChatDraft(app.t(`overview.next.${key}.question`, params));
-    const openCard = (flag, toggle) => (app[flag] ? null : app[toggle]());
+    const openCard = (flag, toggle) => openOrClaim(app, flag, () => app[toggle]());
     const ACTIONS = {
       emptyChapter: ['showBookChatCard', () => chat('emptyChapter', { name: s.params.name })],
       bookChat: ['showBookChatCard', () => chat('bookChat')],
@@ -145,6 +153,8 @@ export const nextStepsMethods = {
       ideenCheck: ['showIdeenBoardCard', () => openCard('showIdeenBoardCard', 'toggleIdeenBoardCard')],
       figuren: ['showFiguresCard', () => openCard('showFiguresCard', 'toggleFiguresCard')],
       submissionsDue: ['showSubmissionsCard', () => openCard('showSubmissionsCard', 'toggleSubmissionsCard')],
+      // Verschwindet, sobald alle erledigt sind.
+      readerComments: [null, () => openFirstReaderComment(app)],
       // Verschwindet von selbst: das Kapitel ist danach nicht mehr leer.
       firstSection: [null, () => app._createFirstSection(s.params)],
       analysisStale: [null, () => app.alleAktualisieren()],

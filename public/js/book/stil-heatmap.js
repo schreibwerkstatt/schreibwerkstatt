@@ -181,6 +181,7 @@ export const stilMethods = {
   async loadStilCard(bookId) {
     const ok = await this.loadStilStats(bookId);
     if (ok && isSelectedBook(bookId) && this._stilNeedsSync()) await this.runStilSync({ full: false });
+    return ok || !isSelectedBook(bookId);
   },
 
   // `true`, wenn die Daten des Buchs jetzt in der Karte stehen.

@@ -6,6 +6,13 @@ export function isSaveShortcut(event) {
     && (event.key === 's' || event.key === 'S');
 }
 
+// Cmd/Ctrl+F ohne Shift/Alt — die Suchleiste der Editoren. Mit Shift ist es die
+// Volltextsuche (editor/shortcuts.js#handleNavHotkey).
+export function isFindShortcut(event) {
+  return (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey
+    && (event.key === 'f' || event.key === 'F');
+}
+
 // Pfeil-/Home-/End-Navigation einer Knopfreihe (tab-row.js, seg-toggle.js) gehört
 // mit Alt/Ctrl/Cmd dem Browser bzw. System (Alt+Pfeil links = Zurück).
 export function hasCommandModifier(event) {

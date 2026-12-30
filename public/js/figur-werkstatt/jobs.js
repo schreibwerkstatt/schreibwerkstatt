@@ -6,6 +6,7 @@ import { fetchJson } from '../utils.js';
 import { startWerkstattJobPoll, stopWerkstattJob } from './job-poll.js';
 import { _newNodeId } from './mindmap.js';
 import { werkstattErrorText } from './crud.js';
+import { bookStill } from '../cards/book-guard.js';
 
 export const jobsMethods = {
   async runBrainstorm() {
@@ -18,8 +19,10 @@ export const jobsMethods = {
     // wandern, der Lauf gehört aber zum Knoten, auf dem er gestartet wurde.
     const knotenId = this.selectedKnotenId;
     this.brainstormLoading = true;
+    const still = bookStill();
     if (this.isDirty()) {
       const ok = await this.saveDraft();
+      if (!still()) return;
       if (!ok) { this.brainstormLoading = false; return; } // Save-Fail: errorMessage steht.
     }
     this.brainstormStatus = '';
@@ -31,9 +34,11 @@ export const jobsMethods = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ draftId: sel.id, knotenId }),
       });
+      if (!still()) return;
       this._brainstormJobId = resp.jobId;
       startWerkstattJobPoll(this, 'brainstorm', resp.jobId);
     } catch (e) {
+      if (!still()) return;
       this.brainstormLoading = false;
       this._brainstormJobDraftId = null;
       this.errorMessage = werkstattErrorText(e, 'werkstatt.error.brainstorm');
@@ -68,8 +73,10 @@ export const jobsMethods = {
     const sel = this.selectedDraft();
     if (!sel || this.consistencyLoading) return;
     this.consistencyLoading = true;
+    const still = bookStill();
     if (this.isDirty()) {
       const ok = await this.saveDraft();
+      if (!still()) return;
       if (!ok) { this.consistencyLoading = false; return; }
     }
     this.consistencyStatus = '';
@@ -81,9 +88,11 @@ export const jobsMethods = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ draftId: sel.id }),
       });
+      if (!still()) return;
       this._consistencyJobId = resp.jobId;
       startWerkstattJobPoll(this, 'consistency', resp.jobId);
     } catch (e) {
+      if (!still()) return;
       this.consistencyLoading = false;
       this._consistencyJobDraftId = null;
       this.errorMessage = werkstattErrorText(e, 'werkstatt.error.consistency');

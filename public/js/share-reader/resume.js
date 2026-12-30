@@ -15,6 +15,8 @@
 // Stelle stehen — sonst überschriebe schon das Öffnen der Seite sie mit „oben".
 // Progressive Enhancement — ohne JS kein Merken.
 
+import { headerHeight } from './header-offset.js';
+
 (function () {
   const cfgEl = document.getElementById('share-config');
   if (!cfgEl) return;
@@ -32,17 +34,13 @@
     return Math.max(0, doc.scrollHeight - doc.clientHeight);
   }
   function startZone() { return window.innerHeight * 0.5; }
-  // Unterkante des klebenden Kopfs: was darunter beginnt, ist „oben sichtbar".
-  function topInset() {
-    const h = document.querySelector('.share-header');
-    return h ? Math.max(0, h.getBoundingClientRect().bottom) : 0;
-  }
   function blocks() { return article ? article.querySelectorAll('[data-bid]') : []; }
 
   function currentPos() {
     const max = maxScroll();
     const frac = max > 0 ? Math.min(1, Math.max(0, (window.scrollY || 0) / max)) : 0;
-    const inset = topInset();
+    // Was unter dem klebenden Kopf beginnt, ist „oben sichtbar“.
+    const inset = headerHeight();
     for (const b of blocks()) {
       const r = b.getBoundingClientRect();
       if (r.bottom <= inset + 1) continue;
@@ -69,7 +67,7 @@
       const b = [...blocks()].find(x => x.getAttribute('data-bid') === pos.bid);
       if (b) {
         const r = b.getBoundingClientRect();
-        return window.scrollY + r.top + (Number(pos.off) || 0) * r.height - topInset();
+        return window.scrollY + r.top + (Number(pos.off) || 0) * r.height - headerHeight();
       }
     }
     const f = Number(pos.frac);
@@ -109,10 +107,12 @@
     chip.appendChild(dismiss);
     document.body.appendChild(chip);
 
-    // Sobald der Leser selbst nahe an die Zielstelle scrollt, ist der Chip obsolet.
+    // Sobald der Leser selbst nahe an die Zielstelle scrollt oder (Sprung im
+    // Verzeichnis) hinter ihr ist, ist der Chip obsolet — offen hielte er das
+    // Merken der neuen Stelle an.
     const onScroll = () => {
       const top = targetTop(pos);
-      if (top != null && Math.abs(window.scrollY - top) < window.innerHeight * 0.5) close();
+      if (top != null && window.scrollY > top - window.innerHeight * 0.5) close();
     };
     function close() {
       chip.remove();

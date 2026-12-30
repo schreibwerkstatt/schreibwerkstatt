@@ -102,7 +102,7 @@ function register(router) {
       // vor dem Teilen/Zusammenfuehren), fallen weg — sonst stuenden zwei
       // Abschnitte unter einem Anker. Die Bloecke bekommen beim Speichern
       // frische IDs.
-      const html = contentStore.dropForeignBlockIds(bookId, pageId, rev.body_html);
+      const html = await contentStore.dropForeignBlockIds(bookId, pageId, rev.body_html);
       const saved = await contentStore.savePage(
         pageId,
         { html, source: 'restore', summary: `restored from #${revId}`, ...(expected ? { expected_updated_at: expected } : {}) },

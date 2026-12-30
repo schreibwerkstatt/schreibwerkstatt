@@ -21,6 +21,7 @@
 const { db } = require('../connection');
 const { NOW_ISO_SQL } = require('../now');
 const { addFreeFigureAliases } = require('./aliases');
+const { isRealRufname } = require('../../public/js/shared/figure-described.js');
 const { FIG_MANUAL_FIELDS, KI_COL, manualFieldSet, expandFields, parseKiWerte, protectFields, protectionColumns } = require('./fields');
 require('../migrations');
 
@@ -122,6 +123,8 @@ function patchFigure(bookId, userEmail, figId, fields, { expectId = null } = {})
     if (!changed.length) return { id: prev.id, changed, nameChanged: false };
     const cols = { ...Object.fromEntries(changed.map(k => [k, fields[k]])),
       ...protectFields(prev, changed.filter(k => FIG_MANUAL_FIELDS.includes(k))) };
+    // «ohne Eigennamen» galt dem alten Namen und gilt nicht neben einem echten Rufnamen.
+    if (changed.includes('name') || (changed.includes('kurzname') && isRealRufname(fields.kurzname, null))) cols.namenlos = null;
     _update(prev.id, cols);
     const oldNames = ['name', 'kurzname'].filter(k => changed.includes(k)).map(k => prev[k]);
     // Nach dem Update: addFigureAliases uebergeht Namen, die der neuen Name/Kurzname schon sind.
@@ -172,6 +175,7 @@ function restoreFigureAnalysis(bookId, userEmail, figId, fields, { expectId = nu
       else cols[f] = ki;
       if (f !== 'arc') restored.push(f);
     }
+    if ('name' in cols) cols.namenlos = null;
     if (wanted.length) _update(prev.id, { ...cols, ...protectionColumns(manual, werte) });
     const names = ['name', 'kurzname'].filter(k => k in cols);
     addFreeFigureAliases(prev.id, prev.book_id, prev.user_email, names.map(k => prev[k]));

@@ -122,7 +122,7 @@ function tool_list_locations(input, ctx) {
   const fgByLoc = groupBy(fgRows, r => r.location_id, r => ({ fig_id: r.fig_id, name: r.name || null }));
 
   return pagedList(input, ctx, {
-    head: { ...analysisStand(ctx), total: rows.length },
+    head: { ...analysisStand(ctx, 'orte'), total: rows.length },
     key: 'locations',
     items: rows.map(r => {
       const kap = chByLoc.get(r.id) || [];
@@ -192,7 +192,7 @@ function tool_list_songs(input, ctx) {
     figuren:                    fgBy.get(r.id) || [],
   }));
 
-  return pagedList(input, ctx, { head: { ...analysisStand(ctx), total }, key: 'songs', items });
+  return pagedList(input, ctx, { head: { ...analysisStand(ctx, 'songs'), total }, key: 'songs', items });
 }
 
 // ── get_location_profile ──────────────────────────────────────────────────────
@@ -231,7 +231,7 @@ async function tool_get_location_profile(input, ctx) {
   const abschnitte = await sortByReadingOrder(ctx.bookId, locationMentions(ctx.bookId, locRow, aliases));
 
   return _truncateResult({
-    ...analysisStand(ctx),
+    ...analysisStand(ctx, 'orte'),
     total_kapitel: kapitel.length,
     total_figuren: figuren.length,
     total_szenen: szenen.length,
@@ -300,7 +300,7 @@ function tool_list_scenes(input, ctx) {
     orte:    slBy.get(r.id) || [],
   }));
 
-  return pagedList(input, ctx, { head: { ...analysisStand(ctx), total }, key: 'scenes', items });
+  return pagedList(input, ctx, { head: { ...analysisStand(ctx, 'szenen'), total }, key: 'scenes', items });
 }
 
 // ── get_book_settings ─────────────────────────────────────────────────────────
@@ -374,10 +374,10 @@ function tool_list_figures(input, ctx) {
   ]);
   const head = nameQ
     ? {
-      ...analysisStand(ctx), total: all.length, matched: rows.length, figure_format: FIGURE_FORMAT,
+      ...analysisStand(ctx, 'figuren'), total: all.length, matched: rows.length, figure_format: FIGURE_FORMAT,
       ...(rows.length ? {} : { hint: `Keine Figur im Katalog, deren Name oder Kurzname «${input.name.trim()}» enthält. Randfiguren ohne Analyse-Eintrag findet nur die Textsuche.` }),
     }
-    : { ...analysisStand(ctx), total: rows.length, figure_format: FIGURE_FORMAT };
+    : { ...analysisStand(ctx, 'figuren'), total: rows.length, figure_format: FIGURE_FORMAT };
   return pagedList(input, ctx, { head, key: 'results', items });
 }
 
@@ -426,7 +426,7 @@ function tool_list_world_facts(input, ctx) {
   // Abschnittsnamen lösen auf eine page_id auf — damit lässt sich die Stelle lesen.
   const pageIdOf = _pageIdResolver(ctx.bookId);
   return pagedList(input, ctx, {
-    head: { ...analysisStand(ctx), total: rows.length, scanned: true },
+    head: { ...analysisStand(ctx, 'fakten'), total: rows.length, scanned: true },
     key: 'fakten',
     items: rows.map(r => {
       const pageId = pageIdOf(r.seite);

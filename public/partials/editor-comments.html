@@ -3,8 +3,8 @@
      damit das <aside> direkter Grid-Nachbar von .editor-preview-wrap wird,
      sobald .editor-body-wrap die Klasse `comments-split` trägt (gesteuert über
      das Root-Flag pageCommentRailOpen, das die Karte spiegelt).
-     Zeigt nur verankerte Share-Link-Leser-Kommentare der offenen Seite;
-     allgemeine Kommentare bleiben der „Geteilte Links"-Karte vorbehalten.
+     Zeigt die verankerten Kommentare des offenen Abschnitts, die allgemeinen
+     stehen als Bande darunter.
      Der Thread-Body (Root-Kommentar + Antworten + Reply-Foot) lebt geteilt in
      comment-thread-body.html (SSoT mit dem Bucheditor); hier bleibt nur die
      Notebook-Schale + der verankerte Quote-Block. -->
@@ -45,26 +45,10 @@
         <div class="comment-rail__thread hover-reveal-host"
              :data-root-id="thread.root.id"
              :class="{ 'comment-rail__thread--selected': commentSelectedRootId === thread.root.id,
+                       'comment-rail__thread--gone': thread.gone,
                        'comment-rail__thread--resolved': thread.root.resolved_at }">
 
-          <!-- Verankerte Stelle (Klick selektiert + hebt im Text hervor). -->
-          <div class="comment-rail__anchor internal-link"
-               role="button" tabindex="0"
-               @click="selectCommentThread(thread.root.id)"
-               @keydown.enter.prevent="selectCommentThread(thread.root.id)">
-            <span class="comment-rail__quote" x-show="!thread.changed"
-                  x-text="thread.root.anchor_quote || ''"></span>
-            <!-- Stelle seit dem Kommentar geändert: Quote→aktuell als Inline-Diff. -->
-            <template x-if="thread.changed">
-              <div class="comment-rail__changed">
-                <span class="comment-rail__changed-badge" x-text="$app.t('share.comments.textChanged')"></span>
-                <div class="comment-rail-diff" x-show="thread._diffHtml" x-html="thread._diffHtml"></div>
-                <span class="comment-rail__quote comment-rail__quote--stale" x-show="!thread._diffHtml"
-                      x-text="thread.root.anchor_quote || ''"></span>
-              </div>
-            </template>
-          </div>
-
+          <!-- @include comment-anchor -->
           <!-- @include comment-thread-body -->
         </div>
       </template>
@@ -81,6 +65,7 @@
     <div class="comment-rail__general-grid">
       <template x-for="thread in commentGeneralThreads" :key="thread.root.id">
         <div class="comment-rail__thread comment-rail__thread--general hover-reveal-host"
+             :data-root-id="thread.root.id"
              :class="{ 'comment-rail__thread--selected': commentSelectedRootId === thread.root.id,
                        'comment-rail__thread--resolved': thread.root.resolved_at }">
           <!-- @include comment-thread-body -->

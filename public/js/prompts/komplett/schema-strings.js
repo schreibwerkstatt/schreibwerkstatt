@@ -16,6 +16,8 @@ export const FIGUREN_BASIS_SCHEMA = `{
       "name": "Vollständiger Name",
       "kurzname": "Vorname oder Rufname, mit dem die Figur im Text angesprochen wird",
       "weitere_namen": ["Weitere Ruf-, Spitz- oder Kosenamen aus dem Text (z.B. «Lotti»); leer wenn keine"],
+      "namenlos": false,
+      "abschnitte": [{ "kapitel": "nur bei namenlos=true: Kapitelname (Wert von pfad)", "seite": "Abschnittstitel (Wert von titel), in dem die Figur auftritt" }],
       "ist_erzaehler": false,
       "typ": "hauptfigur|nebenfigur|antagonist|mentor|randfigur|andere",
       "geburtstag": "JJJJ oder leer wenn unbekannt",
@@ -80,6 +82,8 @@ export const figurenBasisRules = (kontext = '') => `Regeln:
 - name: ohne Klammerzusatz und ohne Erklärung – Ruf- oder Kosename gehört in kurzname, ein Geburtsname als «geb. X» ans Ende. Dieselbe Person heisst überall gleich, auch wenn sie im Lauf der Handlung heiratet oder den Namen wechselt
 - kurzname: nur ein Name, mit dem andere Figuren oder die Erzählstimme die Person tatsächlich ansprechen oder nennen (Vorname, Ruf-, Kosename). KEIN Künstlerkürzel, keine Signatur, kein Pseudonym für ein Werk, kein Initial-Kürzel, kein Titel eines Albums/Buchs – solche Angaben gehören in beschreibung oder hintergrund. Leer lassen, wenn es keinen solchen Namen gibt
 - weitere_namen: nur Namen, unter denen die Figur im Text tatsächlich genannt oder angesprochen wird und die weder name noch kurzname sind (Spitz-, Kose-, Koseformen wie «Lotti» neben «Lotte»). Keine Rollenbezeichnungen («Mama», «der Arzt»), keine Pronomen. Höchstens ein paar; leer wenn keine
+- namenlos: true, wenn der Text der Figur KEINEN Eigennamen gibt und «name» deine Umschreibung ist («Kellnerin im Rumpel», «Retos Vater», «Mann mit Hut»). false, sobald ein Vor-, Nach-, Ruf- oder Spitzname fällt. Bei namenlos=true bleiben kurzname und weitere_namen leer: «Kellnerin» oder «Vater» meint an anderer Stelle jemand anderen
+- abschnitte: NUR bei namenlos=true, sonst leer. Jeder Abschnitt, in dem genau DIESE Person auftritt oder von ihr die Rede ist, mit Kapitelname («pfad») und Abschnittstitel («titel») wörtlich aus den Tags. Nicht aufnehmen, wenn dort nur eine andere Person derselben Rolle oder nur der Ort vorkommt
 - ist_erzaehler: true NUR für die Figur, die in der Ich-Form erzählt (die Stimme der Erzählung, nicht wer in direkter Rede «ich» sagt). In einem Buch ohne Ich-Erzählstimme bei allen false; bei wechselnden Ich-Erzählstimmen jede davon true
 - KEINE historischen oder realen Personen die nur erwähnt, zitiert oder als Referenz genannt werden (z.B. Napoleon, Einstein, ein Politiker, eine Künstlerin)
 - Sortiert nach Wichtigkeit (zentral zuerst)

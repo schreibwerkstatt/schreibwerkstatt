@@ -4,17 +4,22 @@
 //   lib/figure-mentions.js), Schauplätze und Songs (lib/catalog-mentions.js), reine
 //   Ableitung aus dem Text;
 // - belegt durch eine Szene oder ein Ereignis, auch wenn der Text ihn nur umschreibt
-//   («die Frau hinter dem Tresen»).
+//   («die Frau hinter dem Tresen»);
+// - von der Analyse genannt: Figuren ohne Eigennamen (./figures/page-belege.js).
+// Vermutungen der Bedeutungssuche sind keine Belege: listMentionPages reicht sie markiert
+// durch, occurrencesSql (erste Erwähnung) kennt sie nicht.
 
 const { db } = require('./connection');
 require('./migrations');
 const { parseJsonArray } = require('../lib/json-col');
+const { listSemanticBelege } = require('./figures/page-belege');
 
 // `belege`: [Herkunft, Abschnitts-Spalte], verbunden mit dem Eintrag `e`.
 const KINDS = {
   figure: { table: 'page_figure_mentions', col: 'figure_id', entities: 'figures', key: 'fig_id', belege: [
     ['JOIN scene_figures sf ON sf.figure_id = e.id JOIN figure_scenes s ON s.id = sf.scene_id AND s.stale = 0', 's.page_id'],
     ['JOIN figure_events ev ON ev.figure_id = e.id', 'ev.page_id'],
+    ["JOIN figure_page_belege b ON b.figure_id = e.id AND b.quelle = 'analyse'", 'b.page_id'],
   ] },
   location: { table: 'page_location_mentions', col: 'location_id', entities: 'locations', key: 'loc_id', belege: [
     ['JOIN scene_locations sl ON sl.location_id = e.id JOIN figure_scenes s ON s.id = sl.scene_id AND s.stale = 0', 's.page_id'],
@@ -42,13 +47,18 @@ const _read = Object.fromEntries(Object.entries(KINDS).map(([kind, k]) => [kind,
    GROUP BY o.eid, o.page_id
    ORDER BY o.page_id`)]));
 
-/** Map(öffentliche Kennung fig_id/loc_id/song_uid → [{ page_id, count }]); `count` 0: der
- *  Name fällt dort nicht. Die Leseordnung stellt die Karte her. */
+/** Map(öffentliche Kennung fig_id/loc_id/song_uid → [{ page_id, count, vermutet? }]); `count` 0:
+ *  der Name fällt dort nicht. `vermutet`: Vorschlag der Bedeutungssuche, nur wo nichts belegt ist. Die Leseordnung stellt die Karte her. */
 function listMentionPages(kind, bookId, userEmail) {
   const out = new Map();
   for (const r of _read[kind].all({ book: bookId, user: userEmail || null })) {
     if (!out.has(r.id)) out.set(r.id, []);
     out.get(r.id).push({ page_id: r.page_id, count: r.count });
+  }
+  if (kind === 'figure') {
+    for (const v of listSemanticBelege(bookId, userEmail)) {
+      if (!out.has(v.id)) out.set(v.id, [{ page_id: v.page_id, count: 0, vermutet: true }]);
+    }
   }
   return out;
 }

@@ -133,28 +133,6 @@ export function mergeBeatRow(cur, updated) {
   return merged;
 }
 
-// Pure: Beat-Feld-Snapshots (PATCH-Form, _beatFieldSnapshot) inhaltlich gleich?
-// Arrays als Mengen (die Server-Links sind ungeordnet), IDs typ-tolerant.
-export function beatFieldsEqual(a, b) {
-  if (!a || !b) return false;
-  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
-  const norm = (v) => (v === undefined || v === '' ? null : v);
-  for (const k of keys) {
-    const va = a[k], vb = b[k];
-    if (Array.isArray(va) || Array.isArray(vb)) {
-      const sa = (va || []).map(String).sort();
-      const sb = (vb || []).map(String).sort();
-      if (sa.length !== sb.length || sa.some((x, i) => x !== sb[i])) return false;
-      continue;
-    }
-    const na = norm(va), nb = norm(vb);
-    if (na === nb) continue;
-    if (na != null && nb != null && String(na) === String(nb)) continue;
-    return false;
-  }
-  return true;
-}
-
 // Lane und Akt-Rang eines Beats nach der Lesereihenfolge-Regel (unten): Lane =
 // Index des Strangs nach `position`, „ohne Strang" (auch unbekannter Strang)
 // zuletzt; Rang = Index des Akts in der Akt-Liste seiner Lane (strang-eigene

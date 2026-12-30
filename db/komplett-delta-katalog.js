@@ -10,6 +10,7 @@ const { inClause } = require('../lib/validate');
 const { normLocName } = require('../lib/entity-match');
 const { insertAnalysedFigure } = require('./figures/save');
 const { listFigureAliasesByFigure, addFreeFigureAliases } = require('./figures/aliases');
+const { dropAnalysedBelege } = require('./figures/page-belege');
 const { addFigurenBeziehungen } = require('./figures/events');
 const { relationKey, enrichBelegWithIds } = require('./figures/refs');
 const { loadSuppressedRelationKeys, refreshManualRelation } = require('./figures/relation-edits');
@@ -44,7 +45,7 @@ function _nameIndex(rows, namesOf, norm) {
 
 /** Rollenbezeichnung durch den Namen aus dem Text ersetzen; sie bleibt als Alias. Heisst schon
  *  jemand so, steht sie in Klammern dahinter, sonst wären zwei Figuren nicht zu unterscheiden. */
-function _benenne(bookId, email, id, wert, byName) {
+function nameDeltaFigure(bookId, email, id, wert, byName) {
   const alt = db.prepare('SELECT name, kurzname, manually_edited, manual_fields FROM figures WHERE id = ? AND book_id = ? AND user_email = ?')
     .get(id, bookId, email);
   if (!alt || normText(alt.name) === normText(wert)) return false;
@@ -52,9 +53,10 @@ function _benenne(bookId, email, id, wert, byName) {
   if (manual.has('name')) return false;
   const besetzt = byName.has(normText(wert)) && byName.get(normText(wert)) !== id;
   const name = besetzt ? `${wert} (${alt.name})` : wert;
-  db.prepare(`UPDATE figures SET name = ?, ki_name = ?, kurzname = ?, updated_at = ${NOW_ISO_SQL} WHERE id = ?`)
+  db.prepare(`UPDATE figures SET name = ?, ki_name = ?, kurzname = ?, namenlos = 0, updated_at = ${NOW_ISO_SQL} WHERE id = ?`)
     .run(name, name, besetzt || manual.has('kurzname') ? alt.kurzname : wert, id);
   addFreeFigureAliases(id, bookId, email, [alt.name]);
+  dropAnalysedBelege(id);
   if (!besetzt) byName.set(normText(wert), id);
   return true;
 }
@@ -81,7 +83,7 @@ function _figuren(bookId, email, ops, { idMaps, touched }) {
     } else {
       revive.run(id);
       // Der Katalog kennt bisher nur die Rolle, der Text nennt jetzt den Namen.
-      const benannt = stattRolle && normText(nameVon.get(id)) === normText(stattRolle) && _benenne(bookId, email, id, f.name, byName);
+      const benannt = stattRolle && normText(nameVon.get(id)) === normText(stattRolle) && nameDeltaFigure(bookId, email, id, f.name, byName);
       if (benannt) geaendert++;
       if (benannt || (alsAlias && addFreeFigureAliases(id, bookId, email, [f.name]).length)) touched.figuren.add(id);
       if (!byName.has(normText(f.name))) byName.set(normText(f.name), id);
@@ -90,7 +92,7 @@ function _figuren(bookId, email, ops, { idMaps, touched }) {
   }
   for (const { id, feld, wert } of ops.geaendert.figuren) {
     if (feld === 'name') {
-      if (_benenne(bookId, email, id, wert, byName)) { touched.figuren.add(id); geaendert++; }
+      if (nameDeltaFigure(bookId, email, id, wert, byName)) { touched.figuren.add(id); geaendert++; }
       continue;
     }
     // Zwischen Prompt und Speichern kann der Autor das Feld selbst geändert haben.
@@ -348,4 +350,4 @@ function touchAppearances(bookId, email, { szenen, figuren }) {
   }
 }
 
-module.exports = { saveDeltaKatalog, addDeltaRelations, changeDeltaRelations, addDeltaSongs, saveDeltaFacts, detachFacts, touchAppearances };
+module.exports = { saveDeltaKatalog, nameDeltaFigure, addDeltaRelations, changeDeltaRelations, addDeltaSongs, saveDeltaFacts, detachFacts, touchAppearances };

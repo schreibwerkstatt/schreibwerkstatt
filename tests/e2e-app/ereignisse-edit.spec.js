@@ -63,21 +63,30 @@ test('ereignisse: Esc verwirft, leerer Text beim Klick daneben speichert nichts'
   await expect(row.locator('.gz-ereignis')).toHaveText('Anna zieht nach Bern');
 });
 
-test('ereignisse: Band-Auswahl folgt dem Ereignis, nicht der Listenposition', async ({ page }) => {
+test('ereignisse: Auswahl in der Grafik folgt dem Ereignis, nicht der Listenposition', async ({ page }) => {
   await openCard(page, [_ev(1, 1985, 'Anna zieht nach Bern'), _ev(2, 1990, 'Hochzeit Anna'), _ev(3, 1995, 'Hochzeit Ben')]);
   const card = page.locator('.card--ereignisse');
-  // Anna (Listenposition 0) auf dem Band wählen …
-  await card.locator('.gz-band-marker[data-ev-index="0"]').click();
-  await expect(card.locator('.gz-band-marker--selected')).toHaveAttribute('data-ev-index', '0');
+  // Ein Klick zieht nur die Auswahl nach, die Grafik wird dabei nicht neu gezeichnet
+  // (auch nicht im Kreis: Zeichnen und Markieren teilen sich den Memo-Speicher).
+  await page.waitForTimeout(300);
+  await card.locator('.gz-plot-track').evaluate((el) => {
+    window.__neu = 0;
+    new MutationObserver((m) => { window.__neu += m.length; }).observe(el, { childList: true });
+  });
+  // Anna (Listenposition 0) in der Grafik wählen …
+  await card.locator('.gz-ev[data-ev-index="0"] .gz-ev-dot').click();
+  await expect(card.locator('.gz-ev--selected')).toHaveAttribute('data-ev-index', '0');
   await expect(card.locator('.gz-item--selected')).toHaveAttribute('data-event-id', '1');
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.__neu)).toBe(0);
   // … dann so filtern, dass Anna herausfällt: Position 0 ist jetzt «Hochzeit
   // Anna», und deren Marker darf NICHT als gewählt leuchten.
   await card.locator('.filter-search-input').fill('Hochzeit');
   await expect(card.locator('.gz-item')).toHaveCount(2);
-  await expect(card.locator('.gz-band-marker--selected')).toHaveCount(0);
+  await expect(card.locator('.gz-ev--selected')).toHaveCount(0);
   // Filter weg → Anna ist wieder gewählt.
   await card.locator('.filter-search-input').fill('');
-  await expect(card.locator('.gz-band-marker--selected')).toHaveAttribute('data-ev-index', '0');
+  await expect(card.locator('.gz-ev--selected')).toHaveAttribute('data-ev-index', '0');
 });
 
 // Hover wie in den Katalog-Listen (.entity-row): dieselbe Tönung, derselbe

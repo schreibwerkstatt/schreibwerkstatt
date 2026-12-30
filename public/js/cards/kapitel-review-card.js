@@ -87,10 +87,12 @@ export function registerKapitelReviewCard() {
         this.startKapitelReviewPoll(d.jobId, chapterId);
       };
 
-      const reset = (ctx) => {
-        ctx._clearAllPollTimers();
+      const reset = (ctx, { keepRuns = false } = {}) => {
+        if (!keepRuns) ctx._clearAllPollTimers();
         ctx.resetKapitelDashboard();
-        ctx._kapitelReviewByChapter = {};
+        ctx._kapitelReviewByChapter = keepRuns
+          ? Object.fromEntries(Object.entries(ctx._kapitelReviewByChapter).filter(([, slot]) => slot.loading))
+          : {};
         window.__app.kapitelReviewChapterId = '';
         ctx.selectedKapitelReviewId = null;
         ctx.kapitelReviewHistory = {};
@@ -114,7 +116,8 @@ export function registerKapitelReviewCard() {
             await ctx._openKapitelReview();
           }
         },
-        onViewReset:   (e, ctx) => reset(ctx),
+        // Home: laufende Bewertungen behalten Anzeige und Poller.
+        onViewReset:   (e, ctx) => reset(ctx, { keepRuns: true }),
         extraListeners: [
           { type: EVT.JOB_RECONNECT,         handler: onJobReconnect },
           { type: EVT.JOB_FINISHED,          handler: onJobFinished },
@@ -161,8 +164,8 @@ export function registerKapitelReviewCard() {
     get kapitelReviewStatus()   { return this._currentSlot().status; },
     get kapitelReviewOut()      { return this._currentSlot().out; },
 
-    _lsKeyKapitelReview(chapterId) {
-      return `lektorat_chapter_review_job_${Alpine.store('nav').selectedBookId}_${chapterId}`;
+    _lsKeyKapitelReview(chapterId, bookId = Alpine.store('nav').selectedBookId) {
+      return `lektorat_chapter_review_job_${bookId}_${chapterId}`;
     },
 
     renderStars(note) { return renderStars(note); },
@@ -300,9 +303,11 @@ export function registerKapitelReviewCard() {
             include_subchapters: includeSubchapters,
           }),
         });
-        lsSet(this._lsKeyKapitelReview(chapterId), jobId);
+        lsSet(this._lsKeyKapitelReview(chapterId, bookId), jobId);
+        if (!isSelectedBook(bookId)) return;
         this.startKapitelReviewPoll(jobId, chapterId);
       } catch (e) {
+        if (!isSelectedBook(bookId)) return;
         console.error('[runKapitelReview]', e);
         slot.status = this._errorStatus(e.body ? root.tError(e.body) : e.message);
         slot.loading = false;

@@ -13,6 +13,7 @@
 import { fetchJson } from '../utils.js';
 import { tFetchError, jobErrorText } from '../i18n.js';
 import { startPoll } from '../cards/job-helpers.js';
+import { bookStill } from '../cards/book-guard.js';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
@@ -56,6 +57,7 @@ export const ideenCheckMethods = {
     const app = window.__app;
     const pageId = app.currentPage?.id;
     if (!pageId || this.ideenCheckRunningHere()) return;
+    const still = bookStill();
     this.ideenCheckRunning = true;
     this.ideenCheckPageId = pageId;
     this.ideenCheckResult = '';
@@ -63,6 +65,7 @@ export const ideenCheckMethods = {
       const { jobId } = await fetchJson('/jobs/ideen-auto-check', {
         method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ page_id: pageId }),
       });
+      if (!still()) return;
       startPoll(this, {
         timerProp: '_ideenCheckPollTimer',
         jobId,
@@ -81,6 +84,7 @@ export const ideenCheckMethods = {
         },
       });
     } catch (e) {
+      if (!still()) return;
       this.ideenCheckRunning = false;
       this.errorMessage = tFetchError(e);
     }

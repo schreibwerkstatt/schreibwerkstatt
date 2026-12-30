@@ -98,7 +98,7 @@ export async function rueckblickOnOpen() {
   nav.pendingRueckblickZeitraum = null;
   const [loaded] = await Promise.all([this.loadRueckblickHistory(), this.loadRueckblickCoverage()]);
   if (this.rueckblickLoading) return;
-  if (pending) { this._applyRueckblickZeitraum(pending); return; }
+  if (pending) { this._applyRueckblickZeitraum(pending); return loaded; }
   if (!this.rueckblickZeitraum) this.rueckblickZeitraum = this.defaultZeitraum();
   // Verlauf per Adresse geöffnet: Vorauswahl treffen, aber im Verlauf bleiben (sie
   // schaltet auf den Zeitraum). Ohne zwei Monatsrückblicke gibt es ihn nicht.
@@ -109,11 +109,11 @@ export async function rueckblickOnOpen() {
     this.rbMainView = 'verlauf';
     if (!this.rbVerlauf) this.loadRueckblickVerlauf();
     this._mirrorRueckblickId();
-    return;
+    return loaded;
   }
   // Erst jetzt lesen: während des Ladens kann die Adresse gewechselt haben.
   const entryId = nav.rueckblickEntryId;
-  if (entryId && this._openRueckblickEntryById(entryId)) return;
+  if (entryId && this._openRueckblickEntryById(entryId)) return loaded;
   // Schon ein Lauf dieses Zeitraums offen (Karte nur aus- und eingeblendet): bleibt.
   const sel = this.rbViewedEntry();
   if (!sel || sel.zeitraum !== this.rueckblickZeitraum) {
@@ -122,6 +122,7 @@ export async function rueckblickOnOpen() {
   }
   if (!entryId) this._mirrorRueckblickId();
   else if (loaded !== false) this._dropRueckblickId(entryId, { notify: true });
+  return loaded;
 }
 
 // Erneuter Klick (sichtbar) bzw. Tab-Rückkehr (`silent`): Liste, Coverage und
@@ -132,19 +133,20 @@ export async function rueckblickOnRefresh({ silent = false } = {}) {
   const nav = window.Alpine.store('nav');
   const pending = silent ? null : nav.pendingRueckblickZeitraum;
   if (pending) nav.pendingRueckblickZeitraum = null;
-  await Promise.all([
+  const [loaded] = await Promise.all([
     this.loadRueckblickHistory({ silent }),
     this.loadRueckblickCoverage({ silent }),
     this.rbVerlauf ? this.loadRueckblickVerlauf({ silent }) : null,
   ]);
-  if (this.rueckblickLoading) return;
-  if (pending) { this._applyRueckblickZeitraum(pending); return; }
+  if (this.rueckblickLoading) return loaded;
+  if (pending) { this._applyRueckblickZeitraum(pending); return loaded; }
   // Angezeigter Lauf anderswo gelöscht: zurück auf den Zustand des Zeitraums.
   const gone = this.selectedRueckblickId;
   if (!silent && gone != null && !this.rbViewedEntry()) {
     this.closeRueckblick();
     this._dropRueckblickId(gone);
   }
+  return loaded;
 }
 
 export function registerTagebuchRueckblickCard() {

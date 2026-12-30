@@ -76,12 +76,13 @@ export const hubspotMethods = {
     this._setHubspotBusy('test');
     try {
       await postSyncJson(`/hubspot/${bookId}/test`, this._hubspotTokenBody(), 'HUBSPOT_TEST_FAILED');
+      if (!this._isFormBook(bookId)) return;
       this.hubspotMessage = window.__app.t('hubspot.connect.testOk');
       await this.loadHubspotLists();
     } catch (e) {
-      this.hubspotError = syncErrorText('hubspot', e.message);
+      if (this._isFormBook(bookId)) this.hubspotError = syncErrorText('hubspot', e.message);
     } finally {
-      this._setHubspotBusy(null);
+      if (this._isFormBook(bookId)) this._setHubspotBusy(null);
     }
   },
 
@@ -114,7 +115,7 @@ export const hubspotMethods = {
       const ok = await window.__app.appConfirm({
         message: window.__app.t('hubspot.connect.targetChangeConfirm'), danger: true,
       });
-      if (!ok) return;
+      if (!ok || !this._isFormBook(bookId)) return;
     }
     this._setHubspotBusy('save');
     try {
@@ -123,15 +124,16 @@ export const hubspotMethods = {
         authorId: this.hubspotForm.authorId,
         ...this._hubspotTokenBody(),
       }, 'HUBSPOT_SAVE_FAILED');
+      if (!this._isFormBook(bookId)) return;
       this.hubspotConnection = data.connection;
       this.hubspotForm.token = '';
       this.hubspotMessage = window.__app.t(data.targetChanged ? 'hubspot.connect.targetChanged' : 'hubspot.connect.saved');
       // Links/Import-Stand verworfen → Badges im Buchorganizer neu laden.
       if (data.targetChanged) window.__hubspotCard?.loadLinks?.();
     } catch (e) {
-      this.hubspotError = syncErrorText('hubspot', e.message);
+      if (this._isFormBook(bookId)) this.hubspotError = syncErrorText('hubspot', e.message);
     } finally {
-      this._setHubspotBusy(null);
+      if (this._isFormBook(bookId)) this._setHubspotBusy(null);
     }
   },
 
@@ -140,29 +142,31 @@ export const hubspotMethods = {
     const bookId = this._selectedBookId();
     if (!bookId) return;
     if (!await window.__app.appConfirm({ message: window.__app.t('hubspot.connect.disconnectConfirm'), danger: true })) return;
+    if (!this._isFormBook(bookId)) return;
     this._setHubspotBusy('disconnect');
     try {
       await deleteSyncConnection('/hubspot', bookId, 'HUBSPOT_DISCONNECT_FAILED');
+      if (!this._isFormBook(bookId)) return;
       this.hubspotConnection = null;
       this.hubspotForm = { token: '', blogId: '', authorId: '' };
       this.hubspotBlogs = [];
       this.hubspotAuthors = [];
       this.hubspotMessage = window.__app.t('hubspot.connect.disconnected');
     } catch (e) {
-      this.hubspotError = syncErrorText('hubspot', e.message);
+      if (this._isFormBook(bookId)) this.hubspotError = syncErrorText('hubspot', e.message);
     } finally {
-      this._setHubspotBusy(null);
+      if (this._isFormBook(bookId)) this._setHubspotBusy(null);
     }
   },
 
 
-  async _startHubspotJob(type, failCode, jobProp) {
-    const bookId = this._selectedBookId();
-    if (!bookId || this[jobProp]) return;
+  async _startHubspotJob(type, failCode, jobProp, bookId = this._selectedBookId()) {
+    if (!this._isFormBook(bookId) || this[jobProp]) return;
     try {
-      this[jobProp] = await startSyncJob(type, bookId, failCode);
+      const jobId = await startSyncJob(type, bookId, failCode);
+      if (this._isFormBook(bookId)) this[jobProp] = jobId;
     } catch (e) {
-      this.hubspotError = syncErrorText('hubspot', e.message);
+      if (this._isFormBook(bookId)) this.hubspotError = syncErrorText('hubspot', e.message);
     }
   },
 
@@ -177,8 +181,9 @@ export const hubspotMethods = {
   // Bilder-Nachzug: Posts, die vor dem Bild-Spiegel importiert wurden, bekommen
   // ihre Bilder (nur unveraenderte Abschnitte, routes/jobs/hubspot-sync.js).
   async startHubspotImages() {
+    const bookId = this._selectedBookId();
     if (!await window.__app.appConfirm({ message: window.__app.t('hubspot.action.imagesConfirm') })) return;
-    return this._startHubspotJob('hubspot-images', 'HUBSPOT_IMAGES_FAILED', 'hubspotImagesJobId');
+    return this._startHubspotJob('hubspot-images', 'HUBSPOT_IMAGES_FAILED', 'hubspotImagesJobId', bookId);
   },
 
 
@@ -213,15 +218,16 @@ export const hubspotMethods = {
       this.hubspotCtaDraft = data.defaultCta || '';
       this.hubspotMessage = window.__app.t('hubspot.cta.saved');
     } catch (e) {
-      this.hubspotError = syncErrorText('hubspot', e.message);
+      if (this._isFormBook(bookId)) this.hubspotError = syncErrorText('hubspot', e.message);
     } finally {
-      this._setHubspotBusy(null);
+      if (this._isFormBook(bookId)) this._setHubspotBusy(null);
     }
   },
 
 
   async startHubspotReconcile() {
+    const bookId = this._selectedBookId();
     if (!await window.__app.appConfirm({ message: window.__app.t('hubspot.action.reconcileConfirm') })) return;
-    return this._startHubspotJob('hubspot-reconcile', 'HUBSPOT_RECONCILE_FAILED', 'hubspotReconcileJobId');
+    return this._startHubspotJob('hubspot-reconcile', 'HUBSPOT_RECONCILE_FAILED', 'hubspotReconcileJobId', bookId);
   },
 };

@@ -34,6 +34,9 @@ test.beforeEach(() => {
   // Erzählprofil-Phase defaultmässig AUS (fügt pro Lauf/Kapitel KI-Calls hinzu und würde
   // die Kernpfad-Call-Counts verfälschen). Der dedizierte Erzählprofil-Test schaltet sie ein.
   require('../../lib/app-settings').set('ai.komplett.narrative_profile', false);
+  // Rückfrage bei gleichem Rufnamen AUS («Anna» steht hier in jedem Kapitel):
+  // ein Call mehr, eigener Test in komplett-namensvettern.test.js.
+  require('../../lib/app-settings').set('ai.komplett.entity_match_judge', false);
 });
 
 function seedTinyBook(bookId) {
@@ -208,7 +211,7 @@ test('Komplettanalyse Single-Pass: 1 Kapitel, P1 + P8 → done', async () => {
   assert.equal(cont.summary, 'Stimmig.');
 });
 
-test('Komplettanalyse Single-Pass: Erzählprofil-Phase persistiert POV/Intensität/Themen pro Kapitel', async () => {
+test('Komplettanalyse Single-Pass: Erzählprofil-Phase persistiert die Erzählform pro Kapitel', async () => {
   const BOOK_ID = 51;
   seedTinyBook(BOOK_ID);
   require('../../lib/app-settings').set('ai.komplett.narrative_profile', true);
@@ -229,8 +232,7 @@ test('Komplettanalyse Single-Pass: Erzählprofil-Phase persistiert POV/Intensit�
     {
       kapitel: [{
         kapitel: 'Kapitel Eins', perspektive: 'ich', erzaehlzeit: 'praeteritum',
-        erzaehler_figur: 'Anna', pov_konfidenz: 0.9, pov_beleg: 'Ich ging in den Wald',
-        intensitaet: 4, intensitaet_begruendung: 'Zuspitzung', zusammenfassung: 'Anna entdeckt etwas.',
+        erzaehler_figur: 'Anna',
       }],
     });
 
@@ -245,7 +247,6 @@ test('Komplettanalyse Single-Pass: Erzählprofil-Phase persistiert POV/Intensit�
   const ch = profile.chapters[0];
   assert.equal(ch.perspektive, 'ich');
   assert.equal(ch.erzaehlzeit, 'praeteritum');
-  assert.equal(ch.intensitaet, 4);
   assert.equal(ch.chapter_id, 1100, 'Kapitelname → chapter_id aufgelöst');
   assert.ok(ch.erzaehler_figur_id != null, 'Erzähler «Anna» → figure_id aufgelöst (kein Snapshot)');
   assert.equal(ch.erzaehler_figur, 'Anna', 'Erzähler-Name via JOIN auf figures');

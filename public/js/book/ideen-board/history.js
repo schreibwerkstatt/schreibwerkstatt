@@ -32,6 +32,7 @@
 import { fetchJson } from '../../utils.js';
 import { createIdee, deleteIdee as removeIdee } from '../../repo/ideen-queue.js';
 import { ideeStatus } from '../ideen-shared.js';
+import { bookStill, isSelectedBook, selectedBookId } from '../../cards/book-guard.js';
 
 const FIELD_KEYS = ['content', 'status', 'due_date', 'page_id', 'chapter_id'];
 
@@ -110,25 +111,32 @@ export const ideenBoardHistory = {
   async _applyForward(rec) { return this._applyIdeeRecord(rec, 'redo', rec); },
 
   async _applyIdeeRecord(rec, dir, top) {
+    const still = bookStill();
     try {
       // Eine Gruppe sind mehrere Schreibschritte: `busy` dazwischen nicht freigeben.
       const ok = await this._holdBusy(() => this._applyIdeeRecordInner(rec, dir, top));
+      if (!still()) return false;
       this._memos = {};
       this._publishCounts();
       await this._ensureBoardSortables();
       return ok;
     } catch {
+      if (!still()) return false;
       this.errorMessage = window.__app.t('ideenBoard.error.save');
       return false;
     }
   },
 
+  // Buch beim Klick festgehalten: Wechselt der User während des Undos das Buch,
+  // gehen die übrigen Schritte an das alte, und das neue Brett bleibt unberührt.
   async _applyIdeeRecordInner(rec, dir, top) {
+    const bookId = selectedBookId();
+    const still = bookStill();
     const undo = dir === 'undo';
     switch (rec.kind) {
       case 'group': {
         const list = undo ? [...rec.recs].reverse() : rec.recs;
-        for (const r of list) if (!await this._applyIdeeRecordInner(r, dir, top)) return false;
+        for (const r of list) if (!still() || !await this._applyIdeeRecordInner(r, dir, top)) return false;
         return true;
       }
       case 'idee-fields': {
@@ -150,12 +158,13 @@ export const ideenBoardHistory = {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ target_kind: rec.target_kind, target_id: rec.target_id }),
           });
-          this._replaceIdee(row);
+          if (still()) this._replaceIdee(row);
           return true;
         }
         const link = (idee.links || []).find(l => l.target_kind === rec.target_kind && Number(l.target_id) === rec.target_id);
         if (!link) return true;
-        this._replaceIdee(await fetchJson(`/ideen/${idee.id}/links/${link.link_id}`, { method: 'DELETE' }));
+        const row = await fetchJson(`/ideen/${idee.id}/links/${link.link_id}`, { method: 'DELETE' });
+        if (still()) this._replaceIdee(row);
         return true;
       }
       case 'create-ideen':
@@ -164,8 +173,9 @@ export const ideenBoardHistory = {
       case 'delete-ideen':
         if (!undo) return this._removeIdeenByIds(rec.snaps.map(s => s.id));
         for (const s of rec.snaps) {
-          const id = await this._restoreIdee(s.row);
+          const id = await this._restoreIdee(s.row, bookId);
           if (id == null) return false;
+          if (!still()) continue;
           const from = s.id;
           this._remapHistory((r) => remapIdeeRecord(r, from, id), top);
         }
@@ -176,11 +186,12 @@ export const ideenBoardHistory = {
   },
 
   async _removeIdeenByIds(ids) {
-    for (const id of ids) {
-      const idee = this._findIdee(id);
-      if (!idee) continue;
+    const still = bookStill();
+    const todo = ids.map(id => this._findIdee(id)).filter(Boolean);
+    for (const idee of todo) {
       await removeIdee(idee);
-      this.ideen = this.ideen.filter(i => i.id !== id);
+      if (!still()) continue;
+      this.ideen = this.ideen.filter(i => i.id !== idee.id);
     }
     return true;
   },
@@ -189,10 +200,12 @@ export const ideenBoardHistory = {
     const have = new Set((this.ideen || []).map(i => i.id));
     const list = (ids || []).filter(id => have.has(id) && id > 0);
     if (list.length < 2) return true;
+    const still = bookStill();
     await fetchJson('/ideen/order', {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ book_id: Alpine.store('nav').selectedBookId, ids: list }),
     });
+    if (!still()) return true;
     const rank = new Map(list.map((id, i) => [id, i + 1]));
     this.ideen = this.ideen.map(i => (rank.has(i.id) ? { ...i, sort_order: rank.get(i.id) } : i));
     return true;
@@ -201,8 +214,8 @@ export const ideenBoardHistory = {
   // Geloeschte Idee aus dem Snapshot neu anlegen: Text, Ort und Stand (Anlege-
   // datum, Stufe samt Zeitpunkt, Rang) in einem POST (`restore`, routes/ideen.js),
   // dann die Verknuepfungen. Liefert die neue ID oder null.
-  async _restoreIdee(row) {
-    const bookId = Alpine.store('nav').selectedBookId;
+  async _restoreIdee(row, bookId) {
+    const still = () => isSelectedBook(bookId);
     if (!bookId || !row) return null;
     const body = { book_id: bookId, content: row.content };
     if (row.due_date) body.due_date = row.due_date;
@@ -223,7 +236,7 @@ export const ideenBoardHistory = {
       body.source = { kind: sources[0].kind, ref: sources[0].ref };
     }
     let created = await createIdee(body);
-    this.ideen = [created, ...this.ideen];
+    if (still()) this.ideen = [created, ...this.ideen];
     for (const l of (row.links || [])) {
       if (created.id < 0) break; // offline vorgemerkt: Verknuepfungen gehen nur online
       try {
@@ -233,7 +246,7 @@ export const ideenBoardHistory = {
         });
       } catch { /* Ziel inzwischen weg: die Idee steht trotzdem wieder */ }
     }
-    this._replaceIdee(created);
+    if (still()) this._replaceIdee(created);
     return created.id;
   },
 };

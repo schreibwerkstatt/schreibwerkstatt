@@ -3,6 +3,11 @@
 
 html, body { margin: 0; padding: 0; }
 
+/* Sprungziele (Verzeichnis, Hash, Skip-Link, Tab-Fokus, scrollIntoView) landen
+   unter dem klebenden Kopf. `--share-header-h` misst share-reader/header-offset.js;
+   der Rückfall gilt ohne JS. */
+html { scroll-padding-top: calc(var(--share-header-h, 160px) + 16px); }
+
 body.share-page {
   background: var(--share-bg);
   color: var(--share-text);
@@ -260,6 +265,48 @@ body.share-page {
   }
 }
 
+/* Telefon: der Kopf klebt dauerhaft über dem Text, darum klein — Werkzeuge in
+   die Ecke, Titel höchstens zwei Zeilen, Autor und Umfang in einer. */
+@media (max-width: 600px) {
+  .share-header__inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--share-space-8);
+    padding: var(--share-space-8) var(--share-space-16);
+  }
+  .share-header__inner > * { flex: 0 0 auto; max-width: 100%; }
+  .share-header__inner > :is(.share-header__book, .share-header__title, .ms-head__kicker) {
+    flex-basis: 100%;
+    padding-right: 44px;
+  }
+  .share-header__book {
+    font-size: 11px;
+    line-height: 1.4;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .share-header__book:empty { display: none; }
+  .share-header__title {
+    margin: 0 0 var(--share-space-2);
+    font-size: 19px;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+  .share-header__author { font-size: 12px; line-height: 1.4; }
+  .share-header__meta { margin-top: 0; font-size: 12px; line-height: 1.4; }
+  .share-header__tools {
+    position: absolute;
+    top: 8px;
+    right: 12px;
+    padding: 0;
+  }
+}
+
 .share-main {
   max-width: 70ch;
   margin: 0 auto;
@@ -302,8 +349,9 @@ body.share-page {
   font-size: 14px;
   line-height: 1.45;
 }
-.share-link-gone .share-sel-btn,
+.share-link-gone .share-sel,
 .share-link-gone .share-comments__form,
 .share-link-gone .comment-rail__foot,
 .share-link-gone .share-thread__actions,
+.share-link-gone .share-review-bar,
 .share-link-gone .share-feedback { display: none; }

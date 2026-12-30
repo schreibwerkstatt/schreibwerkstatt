@@ -15,18 +15,16 @@
 
 import { fetchJson, sendJson } from '../utils/net.js';
 import { startPoll, isCancelledJob } from '../cards/job-helpers.js';
-import { isSelectedBook } from '../cards/book-guard.js';
+import { isSelectedBook, selectedBookId } from '../cards/book-guard.js';
 import {
   HEADLINE_FIELDS, HEADLINE_LONG_FIELDS, HEADLINE_CHANNELS,
   channelFit, fieldLen, fillPct, fitState, fieldLabelKey, channelLabelKey,
 } from '../headline/channels.js';
 import { memoMethods } from '../cards/card-memo.js';
-import { lsSet } from '../safe-storage.js';
 import { afterUnsaved } from '../unsaved.js';
 import { isChapterItem } from './tree/chapter-items.js';
 import { jobErrorText } from '../i18n.js';
 
-const LS_KEY = (pageId) => `headline_job_${pageId}`;
 
 export const titelwerkstattMethods = {
   get twFields() { return HEADLINE_FIELDS; },
@@ -410,6 +408,7 @@ export const titelwerkstattMethods = {
    */
   async twSuggest(pageId) {
     if (this.twRunning) return;
+    const bookId = selectedBookId();
     this.twRunning = true;
     this.twError = '';
     this.twProgress = 0;
@@ -418,10 +417,11 @@ export const titelwerkstattMethods = {
       const { jobId } = await sendJson('/jobs/headline-variants', 'POST', {
         page_id: pageId, felder: this.twSuggestFields.slice(),
       });
-      lsSet(LS_KEY(pageId), jobId);
+      if (!isSelectedBook(bookId)) return;
       this._twJobId = jobId;
       this._twPoll(jobId, pageId);
     } catch {
+      if (!isSelectedBook(bookId)) return;
       this._twIdle();
       this.twError = window.__app.t('headline.runError');
     }
@@ -431,7 +431,6 @@ export const titelwerkstattMethods = {
     startPoll(this, {
       timerProp: '_twPollTimer',
       jobId,
-      lsKey: LS_KEY(pageId),
       progressProp: 'twProgress',
       onProgress: (job) => {
         this.twStatus = window.__app.t(job.statusText, job.statusParams);
@@ -461,8 +460,10 @@ export const titelwerkstattMethods = {
     });
   },
 
-  /** Reconnect nach Reload (app-jobs-core.js#checkPendingJobs). */
-  twReconnect(jobId, pageId) {
+  /** Laufenden Job übernehmen (cards/card-job-runs.js): Neuladen, zurück zum Buch, anderer Tab. */
+  twAttach(job) {
+    const jobId = job.id;
+    const pageId = parseInt(String(job.dedupId || '').replace(/^p/, ''), 10) || null;
     this.twRunning = true;
     this._twJobId = jobId;
     this.twStatus = window.__app.t('common.analysisRunning');

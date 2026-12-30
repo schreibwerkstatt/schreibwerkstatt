@@ -11,7 +11,8 @@ globalThis.document = document;
 globalThis.window = globalThis.window || window;
 globalThis.NodeFilter = { SHOW_ELEMENT: 1, SHOW_TEXT: 4 };
 
-const { filterArtefactMatch, cleanBlockHtml, bookEditorFindMethods } = await import('../../public/js/cards/book-editor/find.js');
+const { filterArtefactMatch } = await import('../../public/js/editor/shared/find-artefacts.js');
+const { cleanBlockHtml, bookEditorFindMethods } = await import('../../public/js/cards/book-editor/find.js');
 const { collectMatches } = await import('../../public/js/editor/shared/text-find.js');
 
 function block(html) {

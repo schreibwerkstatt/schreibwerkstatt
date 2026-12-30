@@ -64,7 +64,7 @@ export function markParts(parts, side = 'both') {
 // Satzgrenze: hinter Satzzeichen (samt schliessender Anfuehrung/Klammer) und
 // dem Whitespace danach. Split per Lookbehind — die Stuecke ergeben
 // aneinandergehaengt wieder genau den Text.
-const SENTENCE_SPLIT = /(?<=[.!?…]["'»«”“’)\]]*\s+)/u;
+const SENTENCE_SPLIT = /(?<=[.!?…]["'»«›‹”“’‘)\]]*\s+)/u;
 // Deckel der Satz-Tabelle (wie MAX_CELLS in word-diff.js).
 const MAX_SENTENCE_CELLS = 250000;
 

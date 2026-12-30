@@ -99,15 +99,16 @@ export const blogMethods = {
         password: this.blogForm.password || (this.blogConnection ? '__keep__' : ''),
         defaultStatus: this.blogForm.defaultStatus || 'draft',
       }, 'BLOG_TEST_FAILED');
+      if (!this._isFormBook(bookId)) return;
       this.blogMessage = window.__app.t('blog.connect.testOk', { name: data.name || this.blogForm.username });
       // Fehlende Rechte für Bild-Upload bzw. Veröffentlichen: kein Fehler, aber
       // der Push wird daran scheitern (routes/blog.js, `warnings`).
       const warnings = Array.isArray(data.warnings) ? data.warnings : [];
       this.blogTestWarning = warnings.map(w => window.__app.t(`blog.connect.warning.${w}`)).join(' ');
     } catch (e) {
-      this.blogError = blogErrorText(e);
+      if (this._isFormBook(bookId)) this.blogError = blogErrorText(e);
     } finally {
-      this._setBlogBusy(null);
+      if (this._isFormBook(bookId)) this._setBlogBusy(null);
     }
   },
 
@@ -123,7 +124,7 @@ export const blogMethods = {
         message: window.__app.t('blog.connect.targetChangeConfirm', { from: prevUrl, to: normalizeBlogUrl(this.blogForm.baseUrl) }),
         danger: true,
       });
-      if (!ok) return;
+      if (!ok || !this._isFormBook(bookId)) return;
     }
     this._setBlogBusy('save');
     try {
@@ -135,15 +136,16 @@ export const blogMethods = {
       if (this.blogForm.password) body.password = this.blogForm.password;
       else if (this.blogConnection) body.password = '__keep__';
       const data = await postSyncJson(`/blog/${bookId}/connect`, body, 'BLOG_SAVE_FAILED');
+      if (!this._isFormBook(bookId)) return;
       this.blogConnection = data.connection;
       this.blogForm.password = '';
       this.blogMessage = window.__app.t(data.connection?.targetChanged ? 'blog.connect.targetChanged' : 'blog.connect.saved');
       // Links/Import-Stand verworfen → Badges im Buchorganizer neu laden.
       if (data.connection?.targetChanged) window.__blogCard?.loadLinks?.();
     } catch (e) {
-      this.blogError = blogErrorText(e);
+      if (this._isFormBook(bookId)) this.blogError = blogErrorText(e);
     } finally {
-      this._setBlogBusy(null);
+      if (this._isFormBook(bookId)) this._setBlogBusy(null);
     }
   },
 
@@ -152,27 +154,29 @@ export const blogMethods = {
     const bookId = this._selectedBookId();
     if (!bookId) return;
     if (!await window.__app.appConfirm({ message: window.__app.t('blog.connect.disconnectConfirm'), danger: true })) return;
+    if (!this._isFormBook(bookId)) return;
     this._setBlogBusy('disconnect');
     try {
       await deleteSyncConnection('/blog', bookId, 'BLOG_DISCONNECT_FAILED');
+      if (!this._isFormBook(bookId)) return;
       this.blogConnection = null;
       this.blogForm.password = '';
       this.blogMessage = window.__app.t('blog.connect.disconnected');
     } catch (e) {
-      this.blogError = syncErrorText('blog', e.message);
+      if (this._isFormBook(bookId)) this.blogError = syncErrorText('blog', e.message);
     } finally {
-      this._setBlogBusy(null);
+      if (this._isFormBook(bookId)) this._setBlogBusy(null);
     }
   },
 
 
-  async _startBlogJob(type, failCode, jobProp) {
-    const bookId = this._selectedBookId();
-    if (!bookId || this[jobProp]) return;
+  async _startBlogJob(type, failCode, jobProp, bookId = this._selectedBookId()) {
+    if (!this._isFormBook(bookId) || this[jobProp]) return;
     try {
-      this[jobProp] = await startSyncJob(type, bookId, failCode);
+      const jobId = await startSyncJob(type, bookId, failCode);
+      if (this._isFormBook(bookId)) this[jobProp] = jobId;
     } catch (e) {
-      this.blogError = syncErrorText('blog', e.message);
+      if (this._isFormBook(bookId)) this.blogError = syncErrorText('blog', e.message);
     }
   },
 
@@ -188,8 +192,9 @@ export const blogMethods = {
 
 
   async startBlogReconcile() {
+    const bookId = this._selectedBookId();
     if (!await window.__app.appConfirm({ message: window.__app.t('blog.action.reconcileConfirm') })) return;
-    return this._startBlogJob('blog-reconcile', 'BLOG_RECONCILE_FAILED', 'blogReconcileJobId');
+    return this._startBlogJob('blog-reconcile', 'BLOG_RECONCILE_FAILED', 'blogReconcileJobId', bookId);
   },
 
 
@@ -197,7 +202,8 @@ export const blogMethods = {
   // unverändert sind, noch einmal aus WordPress einlesen (Absätze alter
   // Classic-Posts, Titel). Bearbeitete Abschnitte bleiben, wie sie sind.
   async startBlogRepull() {
+    const bookId = this._selectedBookId();
     if (!await window.__app.appConfirm({ message: window.__app.t('blog.action.repullConfirm') })) return;
-    return this._startBlogJob('blog-repull', 'BLOG_REPULL_FAILED', 'blogRepullJobId');
+    return this._startBlogJob('blog-repull', 'BLOG_REPULL_FAILED', 'blogRepullJobId', bookId);
   },
 };

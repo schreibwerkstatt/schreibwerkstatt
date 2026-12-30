@@ -10,10 +10,7 @@
     <div class="card-header-titlebar">
       <span class="card-eyebrow" x-text="$app.selectedBookName"></span>
       <span class="card-title" x-text="$app.t('kontinuitaet.title')"></span>
-      <div class="card-subline" x-show="kontinuitaetResult?.checked_at && !kontinuitaetLoading">
-        <span class="card-timestamp"
-              x-text="$app.t('common.asOf', { date: $app.formatDate(kontinuitaetResult?.checked_at) }) + (kontinuitaetResult?.model ? ', ' + kontinuitaetResult.model : '')"></span>
-      </div>
+      <div x-analysis-stand="!kontinuitaetLoading && kontinuitaetResult && { at: kontinuitaetResult.checked_at, model: kontinuitaetResult.model }"></div>
     </div>
   </div>
 
@@ -109,7 +106,7 @@
       <span x-text="$app.t('kontinuitaet.status.missing')"></span>
       <span class="count-badge" x-text="kontinuitaetMissingIssues().length"></span>
     </button>
-    <!-- Ansichts-Menue (Erledigte / «Kein Fehler» / Verworfene), Eintraege aus
+    <!-- Ansichts-Menue (Erledigte / «Kein Fehler» / Verworfene / Kapitelgruppen), Eintraege aus
          book/kontinuitaet-view.js#viewMenuSpec -->
     <!-- @include view-menu -->
     <span class="filter-count" x-text="kontinuitaetResult ? kontinuitaetIssuesSorted().length + ' / ' + kontinuitaetSeverityCounts().all : ''"></span>
@@ -140,9 +137,9 @@
         <button type="button" class="btn-compact" @click="kontinuitaetResetFilters()" x-text="$app.t('kontinuitaet.resetFilters')"></button>
       </div>
 
-      <!-- Flache Liste, sortiert nach Schwere -->
+      <!-- Liste, sortiert nach Schwere; Kapitelköpfe nur bei «Nach Kapitel gruppieren» -->
       <div x-show="kontinuitaetIssuesSorted().length > 0" class="entity-list entity-list--accented">
-        <template x-for="(issue, i) in kontinuitaetIssuesSorted()" :key="kontinuitaetIssueKey(issue, i)">
+        <template x-for="(issue, i) in kontinuitaetListe()" :key="kontinuitaetIssueKey(issue, i)">
           <!-- @include kontinuitaet-issue -->
         </template>
       </div>

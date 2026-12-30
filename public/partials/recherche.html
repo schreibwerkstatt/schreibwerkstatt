@@ -148,13 +148,17 @@
   <div x-show="loading" x-skeleton="4" x-cloak></div>
 
   <!-- Empty-State mit CTA: kein Eintrag → direkt anlegen. -->
-  <div x-show="!loading && !errorMessage && !creating && items.length === 0 && !hasBestand()" class="card-empty" x-cloak>
+  <div x-show="!loading && !errorMessage && !cardLoadFailed && !creating && items.length === 0 && !hasBestand()" class="card-empty" x-cloak>
     <p class="card-empty-text" x-text="$app.t('recherche.empty')"></p>
     <p class="card-empty-hint" x-text="$app.t('recherche.emptyHint')"></p>
     <button type="button" class="primary card-empty-cta" @click="startCreate()" :disabled="busy">
       <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>
       <span x-text="$app.t('recherche.new')"></span>
     </button>
+  </div>
+
+  <div x-show="cardLoadFailed && !cardLoading && items.length === 0" class="card-empty" x-cloak>
+    <!-- @include card-load-failed -->
   </div>
 
   <!-- Kein Treffer, obwohl das Buch Fundstuecke hat: Filter/Suche oder das

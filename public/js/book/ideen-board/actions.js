@@ -18,7 +18,7 @@ import {
 } from './model.js';
 import { memoMethods } from '../../cards/card-memo.js';
 import { columnSortMethods, cellOrderAfterDrop } from '../../cards/board-column-sort.js';
-import { bookStill, isSelectedBook, loadToken } from '../../cards/book-guard.js';
+import { bookStill, isSelectedBook, loadToken, clearLoadFailed } from '../../cards/book-guard.js';
 import { ideenBoardTreeDrop } from './tree-drop.js';
 import { ideenBoardMove } from './move.js';
 import { ideenBoardFilters } from './filters.js';
@@ -169,6 +169,7 @@ export const ideenBoardActions = {
       // Offline vorgemerkte Writes darüberlegen (repo/ideen-queue.js).
       const ideen = await overlayPendingIdeen(Array.isArray(data?.ideen) ? data.ideen : [], (r) => String(r.book_id) === String(bookId));
       if (!isCurrent()) return;
+      clearLoadFailed(this);
       // Bestand unterwegs geändert (jeder Schreibweg ersetzt `ideen`): die Antwort
       // kennt das evtl. nicht — frisch holen statt es zurückzudrehen.
       if (silent && this.ideen !== before) return this.loadBoard({ silent: true });
@@ -198,10 +199,12 @@ export const ideenBoardActions = {
       this._pruneSelection();
     } catch {
       // `loading` bei stillem Laden: es hat ein lautes überholt und muss für es melden.
-      if (!isCurrent() || (silent && !this.loading)) return;
+      if (!isCurrent()) return;
+      if (silent && !this.loading) return false;
       this.errorMessage = app.t('ideenBoard.error.load');
       this.ideen = [];
       this._boardBookId = null;
+      return false;
     } finally {
       if (isCurrent.latest() && (!silent || changed || this.loading)) {
         this.loading = false;

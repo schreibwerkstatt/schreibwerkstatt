@@ -23,6 +23,7 @@ const CASES = [
   { name: 'Admin-Einstellungen', view: '#admin/settings',          tab: 'smtp',      def: 'auth',       sel: '.card--admin-settings', field: 'adminSettingsTab' },
   { name: 'Schauplätze',         view: '#book/{id}/orte',          tab: 'grid',      def: 'list',       sel: '.card--orte',           field: 'viewMode' },
   { name: 'Szenen',              view: '#book/{id}/szenen',        tab: 'grid',      def: 'list',       sel: '.card--szenen',         field: 'viewMode' },
+  { name: 'Ereignisse',          view: '#book/{id}/ereignisse',    tab: 'erzaehlt',  def: 'spuren',     sel: '.card--ereignisse',     field: 'grafikAnsicht' },
   { name: 'Recherche',           view: '#book/{id}/recherche',     tab: 'status',    def: 'list',       sel: '.card--recherche',      field: 'viewMode', noUnknown: true },
   { name: 'Ideen-Board',         view: '#book/{id}/ideen',         tab: 'list',      def: 'board',      sel: '#ideen-board-split',     field: 'view' },
   { name: 'Hilfe',               view: '#hilfe',                   tab: 'changelog', def: 'features',   sel: '.card--help',           field: 'helpTab' },

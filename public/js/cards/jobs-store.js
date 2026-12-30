@@ -41,6 +41,8 @@ export function registerJobsStore() {
     // Rohes ISO-Ende des letzten Komplett-Laufs (Vergleich mit Abschnitts-Änderungen,
     // book-overview/next-steps.js); alleAktualisierenLastRun ist der Anzeige-Text.
     alleAktualisierenLastRunAt: null,
+    // «Stand» der Karten je Bereich: { orte: { at, model, delta }, … } (analysis-stand.js).
+    analysisStand: {},
     alleAktualisierenProgress: 0,
     alleAktualisierenTokIn: 0,
     alleAktualisierenTokOut: 0,

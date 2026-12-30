@@ -110,6 +110,8 @@ export function registerSnapshotsCard() {
           if (bookId && window.__app?.showSnapshotsCard) return this.loadSnapshots(bookId);
         },
         onViewReset: () => this.reset(),
+        // Der Reader sperrt das Scrollen der Seite; er geht mit der Karte.
+        onHide: () => this.closeReader(),
         onCardRefresh: () => this.loadSnapshots(Alpine.store('nav').selectedBookId, { fresh: true }),
         // Tab-Rueckkehr: nicht nachladen — `_autoSelectCompare` setzte sonst den
         // gewaehlten Vergleich zurueck, waehrend darunter der alte Diff steht.
@@ -171,6 +173,7 @@ export function registerSnapshotsCard() {
         console.error('[snapshots:load]', e);
         if (!isCurrent()) return;
         this.snapshots = [];
+        return false;
       } finally {
         if (isCurrent.latest()) this.loading = false;
       }

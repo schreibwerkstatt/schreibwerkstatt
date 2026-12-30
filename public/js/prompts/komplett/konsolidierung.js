@@ -143,6 +143,7 @@ export function pairSide(side) {
   if (side.land) bits.push(`Land: ${side.land}`);
   if (side.geburtstag) bits.push(`Geburtsjahr: ${side.geburtstag}`);
   if (side.beruf) bits.push(`Beruf: ${side.beruf}`);
+  if (side.beziehungen) bits.push(`Beziehungen: ${side.beziehungen}`);
   const meta = bits.length ? ` [${bits.join('; ')}]` : '';
   const desc = side.beschreibung ? `\n    ${side.beschreibung}` : '';
   return `«${side.name}»${meta}${desc}`;
@@ -175,4 +176,32 @@ Regeln:
 - Ober- und Unterbegriff sind NICHT dasselbe: Stadt vs. Quartier, Gebäude vs. Raum darin, Figur vs. Familie.
 - Ein unspezifischer Name («Bahnhof», «die Wohnung», «Gespräch») ist nur dann dieselbe Entität wie ein spezifischer, wenn Kapitel/Abschnitt/Figuren das klar stützen.
 - Nichts erfinden: nur die oben angegebenen Informationen verwenden, keine Annahmen über den Buchinhalt darüber hinaus.`;
+}
+
+// ── Namensvettern (gleicher blosser Rufname in verschiedenen Kapiteln) ───────
+// Grundhaltung umgekehrt zum Paar-Urteil oben: derselbe Rufname meint meist dieselbe Figur,
+// und eine zerrissene Hauptfigur wiegt schwerer als ein übersehener Namensvetter.
+// Antwortform: SCHEMA_ENTITY_MATCH.
+export function buildNamesakeJudgePrompt(bookName, pairs) {
+  const list = pairs.map(p => `${p.nr}. A: ${pairSide(p.a)}\n   B: ${pairSide(p.b)}`).join('\n\n');
+  return `Buch: «${bookName}»
+
+Unten stehen Paare von Figuren-Einträgen mit demselben Rufnamen aus verschiedenen Kapiteln. Entscheide pro Paar, ob A und B dieselbe Person sind oder zwei Personen, die nur gleich heissen.
+
+Paare:
+
+${list}
+
+Antworte mit diesem JSON-Schema:
+{
+  "paare": [
+    { "nr": 1, "begruendung": "kurze Begründung aus den gegebenen Angaben", "gleich": true }
+  ]
+}
+
+Regeln:
+- Für JEDES oben genannte Paar genau einen Eintrag mit derselben Nummer ausgeben.
+- «gleich»: false nur, wenn die Angaben nicht zu EINER Person passen: anderes Alter oder andere Generation (ein Vater mit Jahrgang 1964 und ein Schulkind in den 1990ern), andere Familie, andere Herkunft, unvereinbare Lebensumstände.
+- Verschiedene Kapitel, andere Bezugspersonen, ein anderer Lebensabschnitt oder ein anderer Beruf im Lauf der Zeit sind für sich KEIN Grund: eine Figur tritt in mehreren Kapiteln in verschiedenen Rollen auf. Im Zweifel «gleich»: true.
+- Nichts erfinden: nur die oben angegebenen Informationen verwenden.`;
 }

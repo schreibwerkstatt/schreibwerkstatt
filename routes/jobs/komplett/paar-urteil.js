@@ -34,14 +34,15 @@ function askPairs({ call, jobId, tok, sys, prompts, provider }, prompt) {
  * @param {Array}    [o.warnings]  Warnungen des Laufs; je Lauf steht der Ausfall einmal darin
  * @param {number}   [o.total]   Verdachtsfälle vor der Auswahl des Aufrufers
  * @param {string}   [o.auswahl] dessen Auswahlregel, für die Log-Zeile
- * @returns {{ bestaetigt: Array, vorgelegt: number, ausgefallen: boolean }} `bestaetigt` in der
- *   Reihenfolge von `paare`; `ausgefallen`: kein einziger Call lieferte ein Urteil
+ * @param {string}   [o.ohneUrteil] was mit einem Paar ohne Urteil geschieht, für die Log-Zeile
+ * @returns {{ bestaetigt: Array, verneint: Array, vorgelegt: number, ausgefallen: boolean }}
+ *   `bestaetigt` («gleich») und `verneint` (ausdrücklich «nicht gleich») in der Reihenfolge von `paare`; `ausgefallen`: kein einziger Call lieferte ein Urteil
  */
-async function judgePairs(paare, { frage, proCall, maxCalls, log, name, warnings = null, total = paare.length, auswahl = '' }) {
+async function judgePairs(paare, { frage, proCall, maxCalls, log, name, warnings = null, total = paare.length, auswahl = '', ohneUrteil = 'bleiben getrennt' }) {
   const dran = paare.slice(0, proCall * maxCalls);
-  if (!dran.length) return { bestaetigt: [], vorgelegt: 0, ausgefallen: false };
+  if (!dran.length) return { bestaetigt: [], verneint: [], vorgelegt: 0, ausgefallen: false };
   if (total > dran.length) {
-    log.info(`${name}: ${total - dran.length} von ${total} Verdachtsfällen nicht vorgelegt (${auswahl}Deckel ${proCall}×${maxCalls}) – sie bleiben getrennt.`);
+    log.info(`${name}: ${total - dran.length} von ${total} Verdachtsfällen nicht vorgelegt (${auswahl}Deckel ${proCall}×${maxCalls}) – sie ${ohneUrteil}.`);
   }
   // Mehrere kleine Calls: ein gescheiterter verliert nur seinen Teil.
   const teile = [];
@@ -49,21 +50,28 @@ async function judgePairs(paare, { frage, proCall, maxCalls, log, name, warnings
   const settled = await settledAll(teile.map(teil => async () => frage(teil)), teile.length > 1 ? { concurrency: CONCURRENCY } : {});
   const abbruch = settled.find(r => r.status === 'rejected' && r.reason?.name === 'AbortError');
   if (abbruch) throw abbruch.reason;
-  const gleich = new Set();
+  const gleich = new Set(), verschieden = new Set();
   let failed = 0;
   settled.forEach((r, i) => {
     const teil = teile.length > 1 ? ` Teil ${i + 1}/${teile.length}` : '';
     if (r.status === 'fulfilled' && Array.isArray(r.value?.paare)) {
-      for (const v of r.value.paare) if (v?.gleich === true) gleich.add(Number(v.nr));
+      for (const v of r.value.paare) {
+        if (v?.gleich === true) gleich.add(Number(v.nr));
+        else if (v?.gleich === false) verschieden.add(Number(v.nr));
+      }
       return;
     }
     failed++;
     const grund = r.status === 'rejected' ? `übersprungen (${i18nErrText(r.reason)})` : 'Antwort ohne paare-Array';
-    log.warn(`${name}${teil}: ${grund} – diese Paare bleiben getrennt.`);
+    log.warn(`${name}${teil}: ${grund} – diese Paare ${ohneUrteil}.`);
   });
   const key = 'job.warn.entityMatchDegraded';
   if (failed && warnings && !warnings.some(w => w.key === key)) warnings.push({ key });
-  return { bestaetigt: dran.filter(p => gleich.has(p.nr)), vorgelegt: dran.length, ausgefallen: failed === teile.length };
+  return {
+    bestaetigt: dran.filter(p => gleich.has(p.nr)),
+    verneint: dran.filter(p => verschieden.has(p.nr) && !gleich.has(p.nr)),
+    vorgelegt: dran.length, ausgefallen: failed === teile.length,
+  };
 }
 
 module.exports = { isJudgeEnabled, askPairs, judgePairs };

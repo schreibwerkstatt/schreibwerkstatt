@@ -1,11 +1,12 @@
 // Musik-Methoden am Root-Spread (von app-view, toggleSongsCard gerufen).
 
+import { openOrClaim } from '../app/nav-intent.js';
 import { fetchJson } from '../utils.js';
 import { loadToken } from '../cards/book-guard.js';
 import { assignCatalogList } from '../cards/catalog-store.js';
 import { compareText } from '../i18n.js';
 import { scrollToWhenReady } from '../utils/scroll-when-ready.js';
-import { markJumpFilter } from '../filter-persist.js';
+import { dropJumpFilterMark, markJumpFilter } from '../filter-persist.js';
 
 // Reihenfolge der Figuren-Rollen in der Detailansicht (aktiv vor passiv);
 // Werte = lib/song-fig-rollen.js (gegated in tests/unit/songs-prompt.test.mjs).
@@ -21,7 +22,6 @@ export const songsMethods = {
       if (!isCurrent()) return;
       // Gleiche Antwort → keine neue Array-Identitaet (catalog-store.js).
       assignCatalogList('songs', bookId, data?.songs || []);
-      this.$store.catalogUi.songsUpdatedAt = data?.updated_at || null;
     } catch (e) {
       console.error('[loadSongs]', e);
       return false; // Fehlschlag, nicht «leer» (Hash-Router: kein Beleg für einen toten Link)
@@ -85,8 +85,12 @@ export const songsMethods = {
       // In-Place wie applyFilterScope: Bindings auf das Objekt bleiben gültig.
       const f = this.$store.catalogUi.songsFilters;
       for (const k of Object.keys(f)) f[k] = '';
-      markJumpFilter('songsFilters', this.$store.catalogUi);
-      if (!this.showSongsCard) await this.toggleSongsCard({ skipCardScroll: true });
+      const mark = markJumpFilter('songsFilters', this.$store.catalogUi);
+      const opened = await openOrClaim(this, 'showSongsCard', () => this.toggleSongsCard({ skipCardScroll: true }));
+      if (opened === false) {
+        if (!this.showSongsCard) dropJumpFilterMark(mark);
+        return;
+      }
       this.$store.catalogUi.selectedSongId = id;
       await this.$nextTick();
       scrollToWhenReady(() => document.querySelector(`[data-song-id="${CSS.escape(String(id))}"]`));

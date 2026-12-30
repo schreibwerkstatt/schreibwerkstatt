@@ -41,7 +41,8 @@
   <div x-show="wortschatzLoadError" class="muted-msg muted-msg--spaced" x-text="$app.t('wortschatz.loadError')"></div>
 
   <!-- Noch keine Analyse: CTA statt leerer Tabellen -->
-  <div x-show="!wortschatzHasResult && !wortschatzLoading && !wortschatzLoadError"
+  <div x-show="cardLoading && !wortschatzHasResult" x-skeleton="6" x-cloak></div>
+  <div x-show="!cardLoading && !wortschatzHasResult && !wortschatzLoading && !wortschatzLoadError"
        class="muted-msg muted-msg--spaced" x-text="$app.t('wortschatz.empty')"></div>
 
   <template x-if="wortschatzHasResult">

@@ -87,7 +87,7 @@ export function formatLastRun(isoStr, t, uiLocale) {
   const time = dateTimeFormat(uiLocale, { hour: '2-digit', minute: '2-digit' }).format(d);
   const diffDays = localDayDiff(d);
   if (diffDays < 7) return t('job.lastRun.rel', { rel: relativeDay(diffDays, uiLocale), time });
-  const date = dateTimeFormat(uiLocale, { day: '2-digit', month: '2-digit' }).format(d);
+  const date = dateTimeFormat(uiLocale, { day: '2-digit', month: '2-digit', year: 'numeric' }).format(d);
   return t('job.lastRun.dateAt', { date, time });
 }
 

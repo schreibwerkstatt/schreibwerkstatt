@@ -1,6 +1,8 @@
 // Teil von appViewMethods (siehe Facade app-view.js).
 import { EVT, EXCLUSIVE_CARDS, _toggleCardGeneric, _withCardTransition, endViewSwitch, fetchJson, generatedToggles, getLastPageId, settleUnsaved, startViewSwitch, unsavedBlocks } from './_shared.js';
 import { openCardWith, CARD_REQUEST } from '../../cards/card-request.js';
+import { claimNav, openOrClaim, watchNav } from '../nav-intent.js';
+import { isViewSwitchActive } from '../view-switch.js';
 
 export const cardsMethods = {
 
@@ -33,6 +35,7 @@ export const cardsMethods = {
   async closeCard(key) {
     const entry = EXCLUSIVE_CARDS.find(c => c.key === key);
     if (!entry || !this[entry.flag]) return;
+    claimNav(this);
     if (unsavedBlocks() && !(await settleUnsaved())) return;
     // Indikator bis die Übersicht steht (deren Partial ist evtl. noch kalt).
     const sw = await startViewSwitch(['bookoverview']);
@@ -46,6 +49,7 @@ export const cardsMethods = {
 
   // Palette «Alles schliessen»: zurück auf die Buchübersicht.
   async closeAllCards() {
+    claimNav(this);
     if (unsavedBlocks() && !(await settleUnsaved())) return;
     this._closeOtherMainCards(null);
     await this._maybeOpenBookOverview({ restoreLastPage: false });
@@ -57,10 +61,11 @@ export const cardsMethods = {
   async _jumpToMainCard(key, partial, beforeShow = null) {
     const entry = EXCLUSIVE_CARDS.find(c => c.key === key);
     if (!entry) return;
+    const current = claimNav(this);
     if (!this[entry.flag] && unsavedBlocks() && !(await settleUnsaved())) return;
     const sw = await startViewSwitch([partial]);
     try {
-      if (!(await this._ensurePartial(partial))) return;
+      if (!(await this._ensurePartial(partial)) || !current()) return;
       beforeShow?.();
       if (!this[entry.flag]) {
         this._closeOtherMainCards(key);
@@ -101,7 +106,6 @@ export const cardsMethods = {
   // Bespoke-Toggles, die nicht ins Schema passen:
   // - `_maybeOpenBookOverview` (Default-Landing)
   // - `toggleIdeenCard`/`toggleChatCard` (Mutex im Slot neben Editor)
-  // - `toggleTreeCard` (active-job-check + resetPage on close)
   // `toggleKapitelReviewCard` lebt in book/kapitel-review.js (eigene Logik).
 
   // Default-Landing: öffnet Übersicht, wenn Buch gewählt ist und keine andere
@@ -140,7 +144,8 @@ export const cardsMethods = {
           const page = this.$store.nav.pages.find(p => p.id === lastId);
           if (page) {
             await this.selectPage(page);
-            return;
+            // Editor nicht ladbar: weiter zur Übersicht statt leerer Fläche.
+            if (this.showEditorCard || isViewSwitchActive()) return;
           }
         }
       }
@@ -175,7 +180,20 @@ export const cardsMethods = {
       this.checkDone = true;
       this._checkDoneBeforeChat = false;
     }
+    this._asideSeq = (this._asideSeq || 0) + 1;
     this.asideSlot = slot;
+  },
+
+  // Leiste öffnen, sobald ihr Partial da ist. false = nicht ladbar, oder der User
+  // hat inzwischen eine andere Leiste oder Ansicht gewählt.
+  async _openAside(slot, prepare = null) {
+    const nr = this._asideSeq = (this._asideSeq || 0) + 1;
+    const still = watchNav(this);
+    if (!(await this._ensurePartial(slot))) return false;
+    if (nr !== this._asideSeq || !still()) return false;
+    prepare?.();
+    this._setAside(slot);
+    return true;
   },
 
   // Schliessen-× der Leisten neben dem Editor (Abschnitts-Chat, Ideen, Referenz):
@@ -191,10 +209,7 @@ export const cardsMethods = {
       return;
     }
     if (!this.currentPage) return;
-    await this._ensurePartial('ideen');
-    this.ideenScope = 'page';
-    this.ideenChapterId = null;
-    this._setAside('ideen');
+    await this._openAside('ideen', () => { this.ideenScope = 'page'; this.ideenChapterId = null; });
   },
 
   // „Ähnliche Stellen zu dieser Figur/Szene/Seite" (semantische Suche): öffnet
@@ -203,8 +218,7 @@ export const cardsMethods = {
   // wenn das Embedding-Backend nicht konfiguriert ist.
   async findSimilar(kind, id, label) {
     if (!this.$store.config?.semanticSearchEnabled) return;
-    if (!this.showSearchCard) await this.toggleSearchCard();
-    else await this._ensurePartial('search');
+    await openOrClaim(this, 'showSearchCard', () => this.toggleSearchCard());
     await this.$nextTick();
     window.dispatchEvent(new CustomEvent(EVT.SEARCH_SIMILAR, { detail: { kind, id, label: label || '' } }));
   },
@@ -213,8 +227,7 @@ export const cardsMethods = {
   // Volltext, «… sinngemäss suchen» = mode 'semantic'). Die Karte übernimmt Anfrage +
   // Arten und sucht im aktuellen Buch.
   async openSearchWithQuery(q, kinds, mode = 'fts') {
-    if (!this.showSearchCard) await this.toggleSearchCard();
-    else await this._ensurePartial('search');
+    await openOrClaim(this, 'showSearchCard', () => this.toggleSearchCard());
     await this.$nextTick();
     window.dispatchEvent(new CustomEvent(EVT.SEARCH_QUERY, { detail: { q, kinds, mode } }));
   },
@@ -228,10 +241,7 @@ export const cardsMethods = {
       this._setAside(null);
       return;
     }
-    await this._ensurePartial('ideen');
-    this.ideenScope = 'chapter';
-    this.ideenChapterId = cid;
-    this._setAside('ideen');
+    await this._openAside('ideen', () => { this.ideenScope = 'chapter'; this.ideenChapterId = cid; });
   },
 
   // Sprung von einem Seiten-Indikator (Sidebar/Editor) in die Recherche-Karte,
@@ -288,7 +298,7 @@ export const cardsMethods = {
     if (!cid) return;
     this.kapitelReviewChapterId = String(cid);
     if (!this.showKapitelReviewCard) await this.toggleKapitelReviewCard();
-    else this._closeOtherMainCards('kapitelReview');
+    else { claimNav(this); this._closeOtherMainCards('kapitelReview'); }
     if (!this.showKapitelReviewCard) return; // Wechsel abgelehnt (offene Eingaben)
     if (!(this.showIdeenCard && this.ideenScope === 'chapter' && this.ideenChapterId === cid)) {
       await this.toggleChapterIdeenCard(cid);
@@ -304,9 +314,8 @@ export const cardsMethods = {
       this._setAside(null);
       return;
     }
-    if (!this.currentPage) return;
-    await this._ensurePartial('chat');
-    this._setAside('chat');
+    if (!this.currentPage) return false;
+    if (!(await this._openAside('chat'))) return false;
     this.logAuditEvent?.('chatOpened', { book: this.$store.nav.selectedBookId, page: this.currentPage.id });
   },
 
@@ -322,7 +331,7 @@ export const cardsMethods = {
   openBookChatDraft(text) {
     if (!text || !this.$store.nav.selectedBookId) return;
     return openCardWith(CARD_REQUEST.BOOK_CHAT_DRAFT, text,
-      () => (this.showBookChatCard ? null : this.toggleBookChatCard()));
+      () => openOrClaim(this, 'showBookChatCard', () => this.toggleBookChatCard()));
   },
 
   // «Im Chat besprechen» an Szene, Stilanalyse oder Fazit des Lektorats
@@ -345,8 +354,7 @@ export const cardsMethods = {
       this._setAside(null);
       return;
     }
-    await this._ensurePartial('reference');
-    this._setAside('reference');
+    return this._openAside('reference');
   },
 
   // Ablage-Slot (docs/ablage.md): abgelegte Passagen des Buchs, «Einfügen» setzt
@@ -357,8 +365,7 @@ export const cardsMethods = {
       this._setAside(null);
       return;
     }
-    await this._ensurePartial('ablage');
-    this._setAside('ablage');
+    return this._openAside('ablage');
   },
 
   // Seitenwechsel: Seiten-Chat resetten (Chat ist pro Seite).
@@ -368,28 +375,5 @@ export const cardsMethods = {
 
   resetBookChat() {
     window.dispatchEvent(new CustomEvent(EVT.BOOK_CHAT_RESET));
-  },
-
-
-  async toggleTreeCard() {
-    if (unsavedBlocks() && !(await settleUnsaved())) return;
-    if (this.showTreeCard) { this.showTreeCard = false; this.resetPage(); return; }
-    this._closeOtherMainCards('tree');
-    this.showTreeCard = true;
-    if (!this.$store.nav.pages.length) await this.loadPages();
-    // Prüfen ob bereits ein Batch-Check-Job für dieses Buch läuft
-    if (!this._batchPollTimer && !this.batchLoading && this.$store.nav.selectedBookId) {
-      try {
-        const { jobId } = await fetchJson(`/jobs/active?type=batch-check&book_id=${this.$store.nav.selectedBookId}`);
-        if (jobId) {
-          this.batchLoading = true;
-          this.batchProgress = 0;
-          this.batchStatus = this._runningJobStatus(this.t('common.analysisAlreadyRunning'), 0, 0);
-          this.startBatchPoll(jobId);
-        }
-      } catch (e) {
-        console.error('[toggleTreeCard] active-job check:', e);
-      }
-    }
   },
 };

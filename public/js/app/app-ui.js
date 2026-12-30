@@ -1,5 +1,6 @@
 import { fetchJson, fetchText, tzOpts, formatRelativeShort, charBadgeLabel, localeTag, charsToNormseiten, formatNumber, localIsoDate } from '../utils.js';
-import { avatarHue } from '../avatar.js';
+import { avatarHue, avatarInitials } from '../avatar.js';
+import { onReconnect } from './boot/reachability.js';
 import { isRetryableSaveError } from '../editor/notebook/save-errors.js';
 import { idOptions, sameId, numberedKapitelLabel } from '../chapter-filter.js';
 import { figurAnzeigeName } from '../book/figur-name.js';
@@ -136,11 +137,7 @@ export const appUiMethods = {
     const name = this.userDisplayName(email);
     const isEmail = String(name).indexOf('@') > -1;
     const source = isEmail ? String(email).split('@')[0] : String(name);
-    const tokens = source.split(/[\s._-]+/).filter(Boolean);
-    if (tokens.length === 0) return '?';
-    const first = tokens[0][0] || '';
-    const second = tokens.length > 1 ? (tokens[1][0] || '') : '';
-    return (first + second).toUpperCase().slice(0, 2);
+    return avatarInitials(source);
   },
 
   // Deterministische Akzentfarbe pro Email, damit zwei verschiedene User in
@@ -171,9 +168,13 @@ export const appUiMethods = {
       this._usersByEmail = map;
     } catch (e) {
       console.warn('[users-light]', e);
-      // Leere Map setzen, damit Folge-Aufrufe nicht in Endlos-Retry laufen;
-      // Re-Try beim naechsten Session-Boot.
-      this._usersByEmail = new Map();
+      // Eine geladene Liste bleibt stehen. Sonst eine leere Map, damit
+      // Folge-Aufrufe nicht in Endlos-Retry laufen; neu versucht wird es beim
+      // naechsten Wiederverbinden.
+      if (!this._usersByEmail) {
+        this._usersByEmail = new Map();
+        onReconnect(() => this._loadUsersLight(), { once: true });
+      }
     } finally {
       this._usersByEmailLoading = false;
     }
@@ -330,14 +331,22 @@ export const appUiMethods = {
     if (!name) return false;
     const el = document.getElementById(`partial-${name}`);
     if (!el) return false;
-    if (el.childElementCount > 0) return true;
+    // Zuerst die laufende Promise: der Container ist gefüllt, bevor seine
+    // verschachtelten Partials da sind.
     this._partialPromises ||= {};
+    this._partialIncomplete ||= new Set();
     if (this._partialPromises[name]) return this._partialPromises[name];
+    const filled = el.childElementCount > 0;
+    if (filled && !this._partialIncomplete.has(name)) return true;
     this._partialPromises[name] = (async () => {
       try {
-        await this._injectPartial(el, name);
-        await this._cascadePartialsInside(el);
-        return true;
+        if (!filled) await this._injectPartial(el, name);
+        // Ein Kind ohne Netz: nicht als geladen gelten lassen, der nächste
+        // Aufruf holt nur die Lücken nach.
+        if (await this._cascadePartialsInside(el)) { this._partialIncomplete.delete(name); return true; }
+        this._partialIncomplete.add(name);
+        delete this._partialPromises[name];
+        return false;
       } catch (e) {
         console.error(`[ensurePartial:${name}]`, e);
         delete this._partialPromises[name];
@@ -349,21 +358,25 @@ export const appUiMethods = {
 
   // Rekursiv alle leeren `partial-*`-Container im Subtree füllen.
   // Wird intern nach jeder Partial-Injektion gerufen — Cascade endet, wenn
-  // ein Pass nichts mehr findet (Schutzlimit 5 gegen Zirkularität).
+  // ein Pass nichts mehr findet (Schutzlimit 5 gegen Zirkularität). false, wenn
+  // ein Kind nicht geladen werden konnte (in diesem Lauf kein zweiter Versuch).
   async _cascadePartialsInside(root) {
     let safety = 5;
+    const failed = new Set();
     while (safety-- > 0) {
       const empty = [...root.querySelectorAll('[id^="partial-"]')]
-        .filter(el => el.childElementCount === 0);
-      if (empty.length === 0) return;
+        .filter(el => el.childElementCount === 0 && !failed.has(el));
+      if (empty.length === 0) break;
       await Promise.all(empty.map(async el => {
         try {
           await this._injectPartial(el, el.id.replace(/^partial-/, ''));
         } catch (e) {
           console.error(`[cascadePartial:${el.id}]`, e);
+          failed.add(el);
         }
       }));
     }
+    return failed.size === 0;
   },
 
   // Helper: fetcht Partial, injiziert in Element, initialisiert Alpine.

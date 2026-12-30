@@ -26,10 +26,10 @@ export const lektoratUndoMethods = {
   // Save neu gebucht hat — Multimenge, je Eintrag eine Annahme.
   // `appliedOriginals`: was dieser Save in den Text gebracht hat — die stehen
   // gebliebene Befundliste öffnet sie beim Rückgängig wieder.
-  _rememberLektoratUndo({ pageId, pageName, preHtml, updatedAt, checkId, bookedApplied = [], bookedSelected = [], appliedOriginals = [] }) {
+  _rememberLektoratUndo({ pageId, preHtml, updatedAt, checkId, bookedApplied = [], bookedSelected = [], appliedOriginals = [] }) {
     clearTimeout(this._lektoratUndoTimer);
     this.lektoratUndo = preHtml && updatedAt
-      ? { pageId, pageName, preHtml, updatedAt, checkId, bookedApplied, bookedSelected, appliedOriginals }
+      ? { pageId, preHtml, updatedAt, checkId, bookedApplied, bookedSelected, appliedOriginals }
       : null;
     if (!this.lektoratUndo) return;
     const u = this.lektoratUndo;
@@ -51,7 +51,6 @@ export const lektoratUndoMethods = {
     try {
       const saved = await savePage(u.pageId, {
         html: u.preHtml,
-        pageName: u.pageName,
         source: 'lektorat-apply',
         expectedUpdatedAt: u.updatedAt,
       });

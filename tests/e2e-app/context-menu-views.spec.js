@@ -36,6 +36,8 @@ test('übersicht: Rechtsklick auf «Zuletzt bearbeitet» öffnet das Seitenbaum-
 
 test('bucheditor: Rechtsklick auf Kapitel- und Abschnittskopf öffnet das Seitenbaum-Menü, im Text nicht', async ({ page }) => {
   await openBookEditor(page);
+  // Die Manuskript-Köpfe stehen schon da, bevor der Baum für das Menüziel geladen ist.
+  await expect.poll(() => page.evaluate(() => (window.Alpine.store('nav').tree || []).some(i => i.type === 'chapter'))).toBe(true);
   const menu = page.locator('.pagetree-context-menu:visible');
 
   const chapterHead = bookEditorCard(page).locator('.book-editor-chapter-header').first();

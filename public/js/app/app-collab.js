@@ -20,6 +20,7 @@
 import { getDeviceId } from '../device-id.js';
 import { moveDraftToBackup } from '../editor/draft-storage.js';
 import { EVT } from '../events.js';
+import { isSelectedBook } from '../cards/book-guard.js';
 
 const COLLAB_POLL_MS = 5000;
 
@@ -31,7 +32,9 @@ const BOOK_DEVICE_PING_MS = 40000;
 
 export const appCollabMethods = {
   _startCollabPoll(bookId) {
-    this._stopCollabPoll();
+    // Nicht `_stopCollabPoll`: ein schon offener Edit (Wiederaufnahme beim Laden,
+    // Tippen während `loadPages`) meldete sich sonst still als abwesend ab.
+    this._stopCollabTransport();
     if (!bookId) return;
     const id = String(bookId);
     // Leichter Buch-Geraete-Ping laeuft IMMER — er bootstrappt die
@@ -43,10 +46,16 @@ export const appCollabMethods = {
     if (this.bookSharedFlags[id] === true) this._ensureFullCollabPoll(id);
   },
 
-  _stopCollabPoll() {
+  _stopCollabTransport() {
     this._detachCollabStream();
     this._stopBookDevicePing();
     this._stopFullCollabPoll();
+    this.$store.collab.recentRemoteEdits = new Map();
+    this._dismissCollabToast();
+  },
+
+  _stopCollabPoll() {
+    this._stopCollabTransport();
     // Echtes Teardown (Buchwechsel/Access-Lost): auch den Editor-Heartbeat
     // abraeumen, falls ein Edit offen war.
     this._stopPresenceHeartbeat();
@@ -63,23 +72,26 @@ export const appCollabMethods = {
     const tick = () => { if (!this._collabStreamCovers(bookId, 'poll')) this._collabPollOnce(bookId); };
     this._collabPollOnce(bookId);
     this.$store.collab._collabPollTimer = setInterval(tick, COLLAB_POLL_MS);
+    // Was zwischen dem Laden des Baums und dieser Baseline geschrieben wurde,
+    // meldet der Poll nie — die Drift-Probe holt es ohne Toast nach.
+    this._checkTreeDrift?.(bookId, { force: true });
   },
 
   // Stoppt NUR den Poll + poll-abgeleiteten State. Der Presence-Heartbeat gehoert
   // dem Editor-Lifecycle (enter/exit), nicht dem Poll — sonst verstummt ein solo
   // editierender User, sobald sein Zweit-Geraet das Buch wieder schliesst und
   // koennte ein drittes Geraet nicht mehr erreichen. Echtes Teardown
-  // (`_stopCollabPoll`) raeumt den Heartbeat separat ab.
+  // (`_stopCollabPoll`) raeumt den Heartbeat separat ab. Baum-Marker und Toast
+  // bleiben stehen (weg erst mit dem Buch): sie kommen auch aus dem Tab-Kanal und
+  // der Drift-Probe, und jeder Geraete-Ping im Einzelbuch laeuft hier durch.
   _stopFullCollabPoll() {
     if (this.$store.collab._collabPollTimer) {
       clearInterval(this.$store.collab._collabPollTimer);
       this.$store.collab._collabPollTimer = null;
     }
     this.$store.collab._collabSince = null;
-    this.$store.collab.recentRemoteEdits = new Map();
     this.$store.collab.livePresenceByPage = {};
     this.$store.collab.foreignEditLock = null;
-    this._dismissCollabToast();
   },
 
   // ── Buch-Level-Geraete-Ping (Multi-Device-Erkennung) ────────────────────
@@ -118,6 +130,7 @@ export const appCollabMethods = {
       if (!r.ok) return;
       data = await r.json();
     } catch { return; }
+    if (!isSelectedBook(bookId)) return;
     this.$store.collab._selfPageDeviceCount = Number(data?.self_page_device_count) || 0;
     this.$store.collab._selfBookDeviceCount = Number(data?.self_book_device_count) || 0;
     this._reconcileFullCollabPoll(bookId);
@@ -178,8 +191,12 @@ export const appCollabMethods = {
     if (this.$store.collab._lockHeartbeatTimer) { clearInterval(this.$store.collab._lockHeartbeatTimer); this.$store.collab._lockHeartbeatTimer = null; }
     this.$store.collab._currentEditLock = null;
     this.$store.nav.selectedBookId = '';
+    // War es das einzige Buch, laedt danach nichts mehr: der Baum des entzogenen
+    // Buchs muss hier weg. `fresh`: die Kopie im Service Worker nennt es noch.
+    this.$store.nav.tree = [];
+    this.$store.nav.pages = [];
     this.resetView({ force: true });
-    this.loadBooks?.();
+    this.loadBooks?.({ fresh: true });
     this.setStatus(this.t('collab.bookAccessLost'), false, 6000);
     this.$store.collab._bookAccessLostFor = null;
   },
@@ -215,11 +232,12 @@ export const appCollabMethods = {
       if (!r.ok) return;
       data = await r.json();
     } catch { return; }
-    if (!data) return;
+    if (!data || !isSelectedBook(bookId)) return;
 
     // Server-„now"-Stempel als Baseline fuer den naechsten Tick. Server-Uhr,
-    // nicht Client-Uhr — Clock-Skew vermeiden.
-    if (data.now) this.$store.collab._collabSince = data.now;
+    // nicht Client-Uhr — Clock-Skew vermeiden. Nur vorwaerts: eine langsame
+    // aeltere Antwort meldete sonst Bekanntes nochmals.
+    if (data.now > (this.$store.collab._collabSince || '')) this.$store.collab._collabSince = data.now;
     // Umbau der Struktur in einem anderen Tab/Geraet (book/tree/catchup.js).
     if (this._structureDrifted?.(data.structure_at)) this._scheduleTreeCatchUp('structure');
 
@@ -237,6 +255,7 @@ export const appCollabMethods = {
       if (!r.ok) return;
       data = await r.json();
     } catch { return; }
+    if (!isSelectedBook(bookId)) return;
     const rows = Array.isArray(data?.presence) ? data.presence : [];
     const map = {};
     for (const p of rows) {

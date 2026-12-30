@@ -25,7 +25,7 @@ export const EVT = {
   // ── Karten-Lifecycle / Navigation-Signale ───────────────────────────────
   // State-Sync-Broadcasts: Buchwechsel / Voll-Reset / Re-Klick-Refresh.
   // Zentral konsumiert von cards/card-lifecycle.js (Single Chokepoint).
-  BOOK_CHANGED: 'book:changed',                 // kein detail
+  BOOK_CHANGED: 'book:changed',                 // detail: { bookId }
   VIEW_RESET: 'view:reset',                     // kein detail
   CARD_REFRESH: 'card:refresh',                 // detail: { name, source? } — source 'wake' = Tab-Rückkehr
   BOOK_SETTINGS_UPDATED: 'book:settings:updated', // detail: { bookId }
@@ -69,7 +69,6 @@ export const EVT = {
 
   // ── Command-Palette ──────────────────────────────────────────────────────
   PALETTE_OPEN: 'palette:open',                 // detail: { mode? }
-  PALETTE_CLOSE: 'palette:close',               // kein detail
   PALETTE_RERENDER: 'palette:rerender',         // kein detail
 
   // ── Quellenverzeichnis ───────────────────────────────────────────────────
@@ -150,7 +149,7 @@ export const EVT = {
   EDITOR_SYNONYM_CLOSE_PICKER: 'editor:synonym:close-picker', // kein detail
 
   // ── Editor: Figur-Lookup ─────────────────────────────────────────────────
-  EDITOR_FIGUR_LOOKUP_OPEN: 'editor:figur-lookup:open',   // detail: { name, rect }
+  EDITOR_FIGUR_LOOKUP_OPEN: 'editor:figur-lookup:open',   // detail: { fig, x, y }
   EDITOR_FIGUR_LOOKUP_CLOSE: 'editor:figur-lookup:close', // kein detail
 
   // ── Editor: LanguageTool / Revisionen ────────────────────────────────────
@@ -172,7 +171,6 @@ export const EVT = {
   RESEARCH_CHAT_ASK_PENDING: 'research-chat:ask-pending', // kein detail
 
   // ── Bucheditor / Kommentar-Rail ──────────────────────────────────────────
-  BOOK_EDITOR_OPEN_FIND: 'book-editor:open-find',     // kein detail
   BOOK_EDITOR_FIND_REPLACE: 'book-editor:find-replace', // detail: { term, replace, caseSensitive?, wholeWord?, nameForms?, preview? }
   // Synchrone Abfrage: hält ein Editor ungespeicherte Stände an diesen
   // Abschnitten? Empfänger setzen `detail.held = true` (Bucheditor auch
@@ -184,7 +182,7 @@ export const EVT = {
   // und Bucheditor (Autosave 60–120 s); der Focus-Editor speichert nach 1,5 s.
   SPRINT_FLUSH: 'sprint:flush',                 // detail: { waits: Promise[] }
   BOOK_EDITOR_GOTO_COMMENT: 'book-editor:goto-comment', // detail: { token } — Share-Link, dessen ersten offenen Thread öffnen
-  COMMENTS_RAIL_GOTO: 'comments-rail:goto',     // detail: { token } — Share-Link, dessen ersten offenen Thread öffnen
+  COMMENTS_RAIL_GOTO: 'comments-rail:goto',     // detail: { token } — Share-Link, dessen ersten offenen Thread öffnen ('*' = egal welcher)
   COMMENTS_RAIL_TOGGLE: 'comments-rail:toggle', // kein detail
   BOOK_META_CHANGED: 'book-meta:changed',       // detail: { bookId, kinds } — Bereiche ausserhalb des Manuskripts in einem anderen Tab/Gerät geändert (app-collab-stream.js)
   PAGE_REMOTE_CHANGED: 'page:remote-changed',   // detail: { pageId, kind } — Abschnitt anderswo geschrieben/gelöscht (anderer User, Gerät oder Tab)
@@ -192,14 +190,14 @@ export const EVT = {
   SHARE_COMMENTS_CHANGED: 'share-comments:changed', // detail: { from? } — Leser-/Owner-Kommentare des offenen Buchs haben sich geändert (Buch-Kanal ohne detail; eine Kommentar-Leiste meldet eigene Änderungen mit from: 'notebook'|'bookeditor' und ignoriert ihr Echo); Kommentar-Leisten laden neu
 
   // ── Cross-Card Selektion / Filter ────────────────────────────────────────
-  FIGUR_WERKSTATT_SELECT: 'figur-werkstatt:select',       // detail: { figureId }
-  MOTIV_SELECT: 'motiv:select',                           // detail: { motifId }
+  FIGUR_WERKSTATT_SELECT: 'figur-werkstatt:select',       // detail: { draftId, knotenId? }
+  MOTIV_SELECT: 'motiv:select',                           // detail: { motifId, fromHash? }
   PLOT_FOCUS_BEAT: 'plot:focus-beat',                     // detail: { beatId }
-  PLOT_FILTER_DRAFT_FIGURE: 'plot:filter-draft-figure',   // detail: { figureId }
+  PLOT_FILTER_DRAFT_FIGURE: 'plot:filter-draft-figure',   // detail: { draftId }
   RECHERCHE_FILTER_PAGE: 'recherche:filter-page',         // detail: { pageId }
   RECHERCHE_FILTER_CHAPTER: 'recherche:filter-chapter',   // detail: { chapterId }
   RECHERCHE_FOCUS_ITEM: 'recherche:focus-item',           // detail: { itemId }
-  SHARE_PREFILL: 'share:prefill',                         // detail: { scope, id }
+  SHARE_PREFILL: 'share:prefill',                         // detail: { kind: 'page'|'chapter'|'book', id? }
   // Share-Reader (öffentliche Leseansicht, document): Leser-Kommentar erfolgreich
   // gepostet (share-reader/api.js) → share-reader/promo.js.
   SHARE_COMMENT_POSTED: 'share:comment-posted',           // kein detail
@@ -208,9 +206,9 @@ export const EVT = {
   SHARE_LINK_GONE: 'share:link-gone',                     // kein detail
 
   // ── Export-Presets ───────────────────────────────────────────────────────
-  EXPORT_PRESET: 'export:preset',               // detail: { preset } (PDF)
-  EXPORT_EPUB_PRESET: 'export:epub:preset',     // detail: { preset }
-  EXPORT_DOCX_PRESET: 'export:docx:preset',     // detail: { preset }
+  EXPORT_PRESET: 'export:preset',               // detail: das Preset (PDF)
+  EXPORT_EPUB_PRESET: 'export:epub:preset',     // detail: das Preset
+  EXPORT_DOCX_PRESET: 'export:docx:preset',     // detail: das Preset
 
   // ── Tooltip-Layer ────────────────────────────────────────────────────────
   TOOLTIP_HIDE: 'tooltip:hide',                 // kein detail (programmatisches Ausblenden)

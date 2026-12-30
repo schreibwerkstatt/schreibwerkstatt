@@ -35,6 +35,7 @@ const PAINT_FALLBACK_MS = 100;
 let seq = 0;
 let showTimer = null;
 let maxTimer = null;
+let onIdle = null;
 
 function shell() {
   try { return globalThis.Alpine?.store?.('shell') || null; } catch { return null; }
@@ -55,6 +56,12 @@ function clearTimers() {
 export function isViewSwitchVisible() {
   return !!shell()?.viewSwitching;
 }
+
+// Läuft gerade ein Wechsel (auch ohne sichtbaren Indikator)?
+export function isViewSwitchActive() { return maxTimer != null; }
+
+// Einmal rufen, sobald der laufende Wechsel fertig ist, auch nach einem gescheiterten.
+export function afterViewSwitch(fn) { onIdle = fn; }
 
 // Ist das Partial schon im DOM (warm)? Ohne DOM gilt alles als warm: dann gibt
 // es nichts zu malen und auch keinen Grund, einen Frame abzuwarten.
@@ -79,6 +86,9 @@ export function endViewSwitch(token) {
   if (token == null || token !== seq) return;
   clearTimers();
   setSwitching(false);
+  const fn = onIdle;
+  onIdle = null;
+  if (fn) setTimeout(fn, 0);
 }
 
 // Einen Frame malen lassen: rAF feuert vor dem Paint, der Task danach läuft
@@ -106,6 +116,7 @@ export async function startViewSwitch(partials = []) {
 // Nur für Tests: Modulzustand zurücksetzen.
 export function _resetViewSwitchForTests() {
   clearTimers();
+  onIdle = null;
   seq = 0;
   setSwitching(false);
 }

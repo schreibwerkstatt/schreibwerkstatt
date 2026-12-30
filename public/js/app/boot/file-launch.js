@@ -43,8 +43,19 @@ export function installFileLaunch() {
       try { file = await handle.getFile(); } catch { continue; }
       window.__pendingImportFile = { file, kind };
       const app = window.__app;
-      if (app && !app.showFolderImportCard) await app.toggleFolderImportCard?.();
-      window.dispatchEvent(new CustomEvent(EVT.IMPORT_FILE_LAUNCHED, { detail: { file, kind } }));
+      // Über die normale Route öffnen: Der Hash-Apply besitzt Buchwechsel,
+      // Exklusivität und URL-Sperre; ein Direkt-Toggle könnte von der
+      // Bootstrap-Landung überholt werden. Die Datei liegt bis zum Mount der
+      // Karte in __pendingImportFile und wird dort abgeholt.
+      if (app && !app.showFolderImportCard) {
+        if (location.hash === '#import') await app._applyHash?.();
+        else location.hash = '#import';
+      }
+      // Erst die offene Karte per Event beliefert; solange sie (auch nur
+      // versteckt) montiert ist, übernimmt onShow/init die geparkte Datei.
+      if (!app || app.showFolderImportCard) {
+        window.dispatchEvent(new CustomEvent(EVT.IMPORT_FILE_LAUNCHED, { detail: { file, kind } }));
+      }
       return; // eine Datei pro Start — die Karte importiert genau eine
     }
   });

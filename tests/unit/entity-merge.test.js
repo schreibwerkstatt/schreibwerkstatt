@@ -593,3 +593,17 @@ test('Merge im Vorband: die übernommenen Einträge des Folgebands zeigen danach
   assert.equal(db.prepare('SELECT origin_location_id o FROM locations WHERE id = ?').get(ofolge).o, ot);
   assert.ok(fkClean());
 });
+
+test('Figur ohne Eigennamen: führt der Autor einen echten Namen hinein, gilt sie nicht mehr als namenlos', () => {
+  const bookId = newBook();
+  const neu = (name, kurzname, namenlos) => db.prepare(`INSERT INTO figures (book_id, fig_id, name, kurzname, namenlos, user_email, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)`).run(bookId, `f${++seq}`, name, kurzname, namenlos, USER, NOW).lastInsertRowid;
+  const ziel = neu('Kellnerin im Rumpel', null, 1);
+  const quelle = neu('Rosa Keller', 'Rosa', 0);
+  mergeFigures(bookId, USER, quelle, ziel);
+  assert.equal(db.prepare('SELECT namenlos FROM figures WHERE id = ?').pluck().get(ziel), null);
+  // Der Eigenname kann auch nur als Rufname an einer umschriebenen Figur stehen.
+  const ziel2 = neu('Frau am Tresen', null, 1);
+  mergeFigures(bookId, USER, neu('Kellnerin im Rumpel', 'Rosa', null), ziel2);
+  assert.equal(db.prepare('SELECT namenlos FROM figures WHERE id = ?').pluck().get(ziel2), null);
+});

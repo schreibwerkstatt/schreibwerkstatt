@@ -122,6 +122,9 @@ export function createCardJobFeature(cfg) {
       // er schriebe A's Ergebnis in B's Karte, und sein stop() löschte B's Key.
       lsSet(lsKeyFn(bookId, this), jobId);
       if (!isSelectedBook(bookId)) return;
+      // Startseite während des Requests setzt die Anzeige zurück: der Lauf
+      // bekommt seinen Balken und «Abbrechen» wieder.
+      this[loading] = true;
       this[names.start](jobId);
     } catch (e) {
       console.error(`[${names.run}]`, e);
@@ -141,7 +144,8 @@ export function createCardJobFeature(cfg) {
   // Prüft, ob bereits ein Job serverseitig läuft — dann reconnecten. Sonst
   // cfg.onOpen für Erst-Initialisierung (z.B. History laden).
   const onVisibleMethod = async function () {
-    if (cfg.onOpen) await cfg.onOpen.call(this);
+    // `false` = das Laden der Karte ist gescheitert (card-lifecycle.js#cardLoadFailed).
+    const opened = cfg.onOpen ? await cfg.onOpen.call(this) : undefined;
     const bookId = Alpine.store('nav').selectedBookId;
     if (!this[timerProp] && !this[loading] && bookId) {
       try {
@@ -150,7 +154,7 @@ export function createCardJobFeature(cfg) {
         );
         // Buchwechsel während der Abfrage: der Job gehört dem alten Buch.
         // Ebenso, wenn inzwischen ein anderer Pfad schon pollt/startet.
-        if (!isSelectedBook(bookId) || this[timerProp] || this[loading]) return;
+        if (!isSelectedBook(bookId) || this[timerProp] || this[loading]) return opened;
         if (jobId) {
           this[loading] = true;
           if (progress) this[progress] = 0;
@@ -163,6 +167,7 @@ export function createCardJobFeature(cfg) {
         console.error(`[onVisible-${cfg.name}] active-job check:`, e);
       }
     }
+    return opened;
   };
 
   const methods = {};

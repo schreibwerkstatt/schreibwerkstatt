@@ -3,7 +3,7 @@
 // Eigener State: Lade-Flag, Fehlerzeile, Ansicht (Liste/Grid).
 // Geteilt:
 //   - `szenen` (Alpine.store('catalog'))
-//   - `szenenFilters`/`selectedSzeneId`/`szenenUpdatedAt` (Alpine.store('catalogUi'))
+//   - `szenenFilters`/`selectedSzeneId` (Alpine.store('catalogUi'))
 // Root behält nur `loadSzenen` (von komplett-Job, Orte, Palette, Kapitel-Dashboard
 // u.a. gerufen). Sortierung, Verteilungen und Filter-Optionen sind reine
 // Funktionen in ../book/szenen-stats.js; hier werden sie nur an die
@@ -15,9 +15,10 @@ import { isSelectedBook } from './book-guard.js';
 import {
   applySzenenFilters, sortSzenen, szenenGridRows, szenenNachKapitel, szenenNachSeite,
   szenenNachFigur, szenenWertungCounts, szenenKapitelOptionen, szenenSeitenOptionen,
-  szenenKapitelKoepfe, buildKapitelLabels, wertungOf,
+  sortSchwaechste, buildKapitelLabels, wertungOf, SZENEN_VIEW_DEFAULTS,
 } from '../book/szenen-stats.js';
 import { numberedKapitelLabel } from '../chapter-filter.js';
+import { chapterRef, groupByChapter, ungrouped, groupByChapterItem } from '../chapter-groups.js';
 import { lsGet, lsSet } from '../safe-storage.js';
 import { fetchJson } from '../utils/net.js';
 import { plotBacklinkMethods } from '../book/plot-backlinks.js';
@@ -115,10 +116,36 @@ export function registerSzenenCard() {
       return this._memo('filtered', [...this._baseDeps(), ...this._filterDeps()],
         () => sortSzenen(applySzenenFilters(this._szenen, this._filters), this._order(), this._szenen));
     },
-    // Kapitelkopf über der ersten Szene jedes Kapitels (sonst undefined).
-    kapitelKopf(id) {
+    // Listenansicht: sortiert und nach Kapitel gruppiert (chapter-groups.js). Das Grid
+    // sortiert selbst über seine Spaltenköpfe und liest darum `szenenFiltered`.
+    get szenenGruppiert() { return Alpine.store('catalogUi').szenenView.groupByChapter; },
+    get _szenenListe() {
       const list = this.szenenFiltered;
-      return this._memo('koepfe', [list, this._kapitelLabels()], () => szenenKapitelKoepfe(list, this._labelOf())).get(id);
+      const { sort } = this._filters;
+      const grouped = this.szenenGruppiert;
+      return this._memo('liste', [list, sort, grouped, this._kapitelLabels()], () => {
+        const sorted = sort === 'schwach' ? sortSchwaechste(list) : list;
+        if (!grouped) return ungrouped(sorted);
+        const { chapterIdx } = this._order();
+        return groupByChapter(sorted, s => chapterRef([s.chapter_id], {
+          labelOf: id => this.kapitelLabel(id, ''), idxOf: () => chapterIdx(s), name: s.kapitel || '', nameIdx: chapterIdx(s),
+        }));
+      });
+    },
+    get szenenListe() { return this._szenenListe.list; },
+    // Kapitelkopf über der ersten Szene jedes Kapitels, als Liste für das x-for (0 oder 1).
+    kapitelKoepfeVor(id) {
+      const kopf = this._szenenListe.heads.get(id);
+      return kopf ? [kopf] : [];
+    },
+    // Ansichts-Menü der Filterleiste (view-menu.html); das Grid kennt keine Gruppen.
+    viewMenuSpec() {
+      const t = (k, p) => window.__app.t(k, p);
+      const view = Alpine.store('catalogUi').szenenView;
+      return { tip: t('chapterGroups.tip'), items: this.viewMode !== 'list' ? [] : [groupByChapterItem({
+        base: SZENEN_VIEW_DEFAULTS.groupByChapter, on: view.groupByChapter,
+        toggle: () => { view.groupByChapter = !view.groupByChapter; },
+      }, t)] };
     },
     get gridRows() {
       const list = this.szenenFiltered;
@@ -148,11 +175,6 @@ export function registerSzenenCard() {
     get seitenOptionen() {
       const kapitelId = this._filters.kapitelId;
       return this._memo('seiteOpt', [...this._baseDeps(), kapitelId], () => szenenSeitenOptionen(this._szenen, kapitelId, this._order()));
-    },
-
-    get updatedLabel() {
-      const at = Alpine.store('catalogUi').szenenUpdatedAt;
-      return at ? window.__app.formatLastRun(at) : Alpine.store('jobs').alleAktualisierenLastRun;
     },
 
     // Klicks in der Verteilung setzen den passenden Filter (erneuter Klick hebt ihn auf).
@@ -240,7 +262,7 @@ export function registerSzenenCard() {
       // beobachtet wird der Index, weil die Auswahl oft vor der Liste steht.
       this.$watch(() => {
         const id = Alpine.store('catalogUi').selectedSzeneId;
-        return id == null ? -1 : this.szenenFiltered.findIndex(s => s.id === id);
+        return id == null ? -1 : this.szenenListe.findIndex(s => s.id === id);
       }, (idx) => this.listWindowReveal(idx));
       this._lifecycle = setupCardLifecycle(this, {
         name: 'szenen',
