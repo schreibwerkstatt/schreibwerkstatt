@@ -5,6 +5,7 @@ import { bindScrollFade } from '../scroll-fade.js';
 import { lsGet, lsSet, lsRemove } from '../safe-storage.js';
 import { bindColumnResize } from '../column-resize.js';
 import { persistPref } from './pending-prefs.js';
+import { focusPanelInput } from '../utils/focus-when-visible.js';
 
 // Einspaltiges Layout (Sidebar wird Schublade) — gleiche Schwelle wie die
 // `max-width: 959.98px`-Regeln in layout/twocolumn.css.
@@ -227,15 +228,13 @@ export const appChromeMethods = {
     const dlg = this.$refs.confirmDialog;
     if (!dlg) return Promise.resolve(isInput ? null : false);
     if (!dlg.open) dlg.showModal();
-    this.$nextTick(() => {
-      if (isInput) {
-        const inp = this.$refs.confirmDialogInput;
-        if (inp) { inp.focus(); inp.select(); }
-      } else {
-        const btn = this.$refs.confirmDialogConfirmBtn;
-        if (btn) btn.focus();
-      }
-    });
+    // Wie bei den Panels: erst fokussieren, wenn das Feld sichtbar ist und der Fokus
+    // auch sitzt — showModal/x-show und ein nachfolgender Fokus-Ruecksprung des
+    // aufrufenden Menues koennen den ersten Versuch im selben Frame ueberholen.
+    this.$nextTick(() => focusPanelInput(() => {
+      if (!dlg.open) return null;
+      return isInput ? this.$refs.confirmDialogInput : this.$refs.confirmDialogConfirmBtn;
+    }, { select: isInput }));
     return new Promise(resolve => { this._confirmDialogResolve = resolve; });
   },
 

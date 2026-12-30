@@ -110,6 +110,9 @@ test('Bubble: Esc, Filter ohne Treffer und Klick daneben lassen den markierten T
   const src = '<p id="a">eins</p><p id="b">zwei</p><p>N</p>';
   await select(page, src, '#a', '#b');
   await page.locator(CONVERT_BTN).click();
+  // openSlashForSelection oeffnet per setTimeout(0) — erst tippen, wenn das Menue steht,
+  // sonst laufen die Zeichen im noch offenen Editor in die Markierung statt in slashQuery.
+  await expect(page.locator(MENU)).toBeVisible();
   await page.keyboard.type('qq');
   await expect(page.locator('.edit-slash-empty')).toBeVisible();
   await page.keyboard.press('Escape');
