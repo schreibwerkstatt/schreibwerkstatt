@@ -3,7 +3,8 @@
   Alpine.data-Sub-Komponente — siehe public/js/cards/orte-card.js.
   Fachdaten (orte, szenen, figuren) leben in Alpine.store('catalog');
   orteFilters + selectedOrtId bleiben im Root. Die Ansichten sind Fragmente
-  (orte-list / orte-grid / orte-map-view, Pflegeformular orte-edit).
+  (orte-list / orte-grid / orte-map-view, Elternort-Vorschläge orte-parents,
+  Pflegeformular orte-edit).
 -->
 <div class="card card--orte" x-data="orteCard" x-show="$app.showOrteCard" x-cloak>
   <div class="card-header card-header--subline">
@@ -25,6 +26,9 @@
 
   <div x-show="orteError" class="card-status card-status--error" role="alert" x-text="orteError"></div>
   <p class="card-form-saved" x-show="mergePickMessage" x-cloak x-text="mergePickMessage"></p>
+
+  <!-- Ort des offenen Formulars gibt es nicht mehr (orte-identity.js) -->
+  <p class="status-banner status-banner--warn" role="status" x-show="ortIdentityNotice" x-cloak x-text="ortIdentityNotice"></p>
 
   <!-- Neuanlage: Formular über der Liste (Bearbeiten erscheint im Detail der Zeile) -->
   <template x-if="ortEdit.mode === 'new'">
@@ -72,15 +76,30 @@
          x-effect="options = $store.catalog.szenen.map(s => ({value: String(s.id), label: s.titel}))"
          >
     </div>
+    <!-- Aufräum-Filter (book/orte-filter.js): was im Katalog noch offen ist. -->
+    <template x-for="c in orteAufraeumChips()" :key="c.key">
+      <button type="button" class="filter-chip" :aria-pressed="orteAufraeumAktiv(c.key)" @click="toggleOrteAufraeum(c.key)"
+              :data-tip="$app.t('orte.filter.' + c.key + '.tip')">
+        <span x-text="$app.t('orte.filter.' + c.key)"></span>
+        <span class="count-badge" x-text="c.n"></span>
+      </button>
+    </template>
     <span class="filter-count" x-text="orteFiltered.length + ' / ' + $store.catalog.orte.length"></span>
   </div>
 
   <!-- Verwaiste Schauplätze: Hinweis + Sammel-Löschen (Einzel-Löschen an der Zeile) -->
   <div x-show="staleCount > 0" class="stale-cleanup-row">
-    <span class="card-hint" :data-tip="$app.t('orte.staleHint')" x-text="$app.t('orte.staleSummary', { n: staleCount })"></span>
+    <span class="card-hint" :data-tip="$app.t('orte.staleHint')" x-text="$app.tn('orte.staleSummary', staleCount)"></span>
     <button type="button" class="btn-compact danger" :disabled="staleDeleting" @click="deleteAllStale()"
             x-text="$app.t('orte.deleteAllStale')"></button>
   </div>
+
+  <template x-if="viewMode === 'list'">
+    <div class="ort-list-parents">
+      <!-- @include orte-parents -->
+      <div x-show="orteMapStatus" class="card-status" x-text="orteMapStatus"></div>
+    </div>
+  </template>
 
   <!-- @include orte-list -->
   <!-- @include orte-grid -->

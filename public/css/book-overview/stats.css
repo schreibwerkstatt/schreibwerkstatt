@@ -155,7 +155,7 @@
 .overview-bar7-fill--pos { background: var(--color-success); }
 .overview-bar7-fill--neg { background: var(--color-err-text); border-radius: 0 0 var(--radius-none) var(--radius-none); }
 .overview-bar7-label {
-  font-size: var(--font-size-micro);
+  font-size: var(--font-size-xs);
   color: var(--color-muted);
   text-transform: uppercase;
   letter-spacing: var(--tracking-caps);

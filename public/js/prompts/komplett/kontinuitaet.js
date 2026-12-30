@@ -1,4 +1,5 @@
 // Kontinuitätsprüfung: Namens-Disambiguierung, Kapitel-Fakten-Extraktion, Check + Single-Pass.
+import { _buildLueckenBlock } from '../luecken-block.js';
 import { _buildErzaehlformBlock } from '../blocks.js';
 import { FAKTEN_SCHEMA, FAKTEN_RULES, PROBLEME_SCHEMA, buildProblemeRules } from './schema-strings.js';
 
@@ -142,7 +143,7 @@ ${chText}`;
 // `erzaehlform` (optional, wie buildKontinuitaetSinglePassPrompt): Soll-Erzählform aus
 // den Buch-Einstellungen. Fehlt sie, prüft der Multi-Pass die Erzählform nur über die
 // Erzählform-Fakten der Kapitel (Wechsel gegeneinander), nicht gegen eine Vorgabe.
-export function buildKontinuitaetCheckPrompt(bookName, chapterFacts, figurenKompakt, orteKompakt, anachronismus = null, { erzaehlperspektive = null, erzaehlzeit = null, buchtyp = null } = {}) {
+export function buildKontinuitaetCheckPrompt(bookName, chapterFacts, figurenKompakt, orteKompakt, anachronismus = null, { erzaehlperspektive = null, erzaehlzeit = null, buchtyp = null } = {}, luecken = null) {
   const factsText = chapterFacts.map(cf =>
     `## ${cf.kapitel}\n` + cf.fakten.map(f => `[${f.kategorie}] ${f.subjekt}: ${f.fakt}${f.seite ? ` (${f.seite})` : ''}`).join('\n')
   ).join('\n\n');
@@ -161,7 +162,7 @@ export function buildKontinuitaetCheckPrompt(bookName, chapterFacts, figurenKomp
 Prüfe zusätzlich die Erzählform: Weichen die Erzählform-Fakten eines Kapitels unbegründet ${povBlock ? 'von der oben angegebenen Erzählperspektive/-zeit bzw. ' : ''}von der in den übrigen Kapiteln etablierten Erzählform ab (Wechsel nur an Szenen-/Kapitelgrenzen oder bei expliziten Rückblenden zulässig)? Typ «erzaehlform». Nur bei klarem Bruch melden.`;
 
   return `Prüfe das Buch «${bookName}» auf Kontinuitätsfehler und Widersprüche. Dir liegen die extrahierten Fakten aller Kapitel vor.${figurenStr}${disambigStr}${orteStr}${anachronismusStr}
-${povBlock}
+${povBlock}${_buildLueckenBlock(luecken, 'kontinuitaet')}
 ## Extrahierte Fakten nach Kapitel:
 
 ${factsText}
@@ -364,7 +365,7 @@ Antworte mit diesem JSON-Schema:
 }`;
 }
 
-export function buildKontinuitaetSinglePassPrompt(bookName, bookText, figurenKompakt, orteKompakt, { erzaehlperspektive = null, erzaehlzeit = null, buchtyp = null } = {}, anachronismus = null) {
+export function buildKontinuitaetSinglePassPrompt(bookName, bookText, figurenKompakt, orteKompakt, { erzaehlperspektive = null, erzaehlzeit = null, buchtyp = null } = {}, anachronismus = null, luecken = null) {
   const figurenStr = figurenKompakt && figurenKompakt.length
     ? '\n\n## Bekannte Figuren\n' + figurenKompakt.map(f => `${f.name} (${f.typ || ''}): ${f.beschreibung || ''}`).join('\n')
     : '';
@@ -382,7 +383,7 @@ export function buildKontinuitaetSinglePassPrompt(bookName, bookText, figurenKom
     ? 'Der Buchtext steht im System-Prompt oben.'
     : `Buchtext:\n\n${bookText}`;
   return `Prüfe das Buch «${bookName}» auf Kontinuitätsfehler und Widersprüche.${figurenStr}${disambigStr}${orteStr}${anachronismusStr}
-${povBlock}
+${povBlock}${_buildLueckenBlock(luecken, 'kontinuitaet')}
 Suche aktiv nach: Figuren die nach ihrem Tod wieder auftauchen; Orte die sich widersprüchlich beschrieben werden; Zeitangaben die nicht vereinbar sind; Objekte die falsch verwendet werden; Figuren die Wissen haben das sie noch nicht haben könnten; Charakterverhalten das ihrer etablierten Persönlichkeit widerspricht; Soziolekt-Brüche: Figuren die plötzlich anders sprechen als durch ihre Herkunft, Bildung und soziale Schicht etabliert (Registerwechsel ohne dramaturgische Begründung).${erzaehlformHint}
 
 ${_FEHLERKLASSEN}

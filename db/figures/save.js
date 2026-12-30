@@ -4,8 +4,10 @@ const { normNaehe } = require('../../lib/relation-naehe');
 const { matchFiguren } = require('../../lib/entity-match');
 const { dedupRelations, relationKey, _cleanRefName, resolveErstePageId, enrichBelegWithIds, _arcToFlat } = require('./refs');
 const { listFigureAliasesByFigure } = require('./aliases');
-const { suppressRelation, loadSuppressedRelationKeys } = require('./relation-edits');
+const { refreshManualRelation, suppressRelation, loadSuppressedRelationKeys } = require('./relation-edits');
+const { RELATION } = require('../manual-fields');
 const { onlyInChapters } = require('../write-helpers');
+const { CURATED_FIELDS, FIG_MANUAL_FIELDS, KI_COL, manualFieldSet, serializeManualFields, parseKiWerte, protectFields, protectionColumns } = require('./fields');
 require('../migrations');
 
 // Cross-Run-Matching (Bestand ↔ neue Analyse-Figuren) liegt in
@@ -47,15 +49,14 @@ function planFigurenMatch(bookId, figuren, userEmail, hint = null) {
   // Gematcht wird gegen den Namen, den die Analyse zuletzt geliefert hat (`ki_name`):
   // eine vom Autor umbenannte Figur heisst im Text weiter so. Ohne ki_name (im Katalog
   // angelegt) matcht sie ueber ihren eigenen Namen. Muster: locations-write.js.
-  // Dieselbe Regel fuer die Widerspruchs-Indizien Geschlecht/Geburtsdatum: bei einer
-  // gepflegten Figur (manually_edited) zaehlt der letzte Analysewert (`ki_*`), nicht
+  // Dieselbe Regel fuer die Widerspruchs-Indizien Geschlecht/Geburtsdatum: hat der Autor
+  // das Feld geaendert (manual_fields), zaehlt der letzte Analysewert (`ki_*`), nicht
   // die Korrektur des Autors — sonst laese figureEvidence die Korrektur als
   // Widerspruch zur naechsten Analyse und die Figur kaeme als Dublette zurueck.
   // Unbekannter Analysewert (Altbestand vor Migration 321) = kein Indiz.
   const existingRows = db.prepare(`
     SELECT id, fig_id, COALESCE(ki_name, name) AS name, kurzname, beruf, typ,
-           CASE WHEN manually_edited = 1 THEN ki_geburtstag ELSE geburtstag END AS geburtstag,
-           CASE WHEN manually_edited = 1 THEN ki_geschlecht ELSE geschlecht END AS geschlecht
+           geburtstag, geschlecht, ki_geburtstag, ki_geschlecht, manually_edited, manual_fields
       FROM figures WHERE book_id = ? AND user_email IS ?`
   ).all(bookId, em);
   const aliasesByFig = listFigureAliasesByFigure(bookId, em);
@@ -71,6 +72,8 @@ function planFigurenMatch(bookId, figuren, userEmail, hint = null) {
     chaptersByFig.get(r.fid).add(r.cname);
   }
   for (const ex of existingRows) {
+    const manual = manualFieldSet(ex);
+    for (const k of ['geburtstag', 'geschlecht']) if (manual.has(k)) ex[k] = ex[KI_COL[k]];
     ex.chapters = chaptersByFig.get(ex.id) || new Set();
     ex.aliases = aliasesByFig.get(ex.id) || [];
   }
@@ -104,17 +107,6 @@ function _figFields(f, idMaps) {
   const entwicklungFlat = f.entwicklung || _arcToFlat(f.arc) || null;
   return { zitate, ersteErwaehnung, erstPageId, arcJson, entwicklungFlat };
 }
-
-// Vom Autor kuratierte Stammdaten. Bei `manually_edited = 1` gewinnt der Bestand gegen
-// die Analyse (dazu die Eigenschaften/figure_tags); die Analyse liefert dann nur noch
-// die abgeleiteten Felder: fig_id, erste_erwaehnung(+_page_id), schluesselzitate,
-// sort_order, stale — und ausserhalb dieser Tabelle Kapitel-Auftritte, Szenen,
-// Lebensereignisse (eigene manually_edited-Achse) und Statistik.
-const CURATED_FIELDS = [
-  'name', 'kurzname', 'typ', 'geburtstag', 'geschlecht', 'beruf', 'wohnadresse',
-  'aeusseres', 'stimme', 'hintergrund', 'beschreibung', 'sozialschicht', 'praesenz',
-  'rolle', 'motivation', 'konflikt', 'entwicklung', 'arc', 'ist_erzaehler',
-];
 
 // Weitere Ruf-/Spitznamen aus der Analyse (figures.weitere_namen, Migration 361): eine
 // kurze, bereinigte Liste ohne Name/Kurzname. Kein kuratiertes Feld — der Katalog-PUT
@@ -169,19 +161,21 @@ function _normArc(raw) {
   return (c.typ || c.anfang || c.ende || c.wendepunkte.length) ? JSON.stringify(c) : null;
 }
 
-// Hat der Katalog-PUT kuratierte Felder oder Eigenschaften einer Bestands-Figur
+// Welche Stammdaten (samt Eigenschaften) einer Bestands-Figur hat der Katalog-PUT
 // geaendert? `f` ist die eingehende Figur (Round-Trip der GET-Form), `prev` die Zeile.
-function _curatedChanged(prev, prevTags, f, cols) {
+function _changedFields(prev, prevTags, f, cols) {
+  const out = [];
   for (const k of CURATED_FIELDS) {
-    if (k === 'arc') { if (_normArc(prev.arc) !== _normArc(cols.arc)) return true; continue; }
+    if (k === 'arc') { if (_normArc(prev.arc) !== _normArc(cols.arc)) out.push(k); continue; }
     // entwicklung: roh vergleichen — cols.entwicklung leitet ein leeres Feld aus dem
     // Bogen ab, das waere ein Scheinunterschied.
     const next = k === 'entwicklung' ? f.entwicklung : cols[k];
-    if (_txt(prev[k]) !== _txt(next)) return true;
+    if (_txt(prev[k]) !== _txt(next)) out.push(k);
   }
   const a = [...new Set(prevTags || [])].sort();
   const b = [...new Set((f.eigenschaften || []).filter(Boolean))].sort();
-  return a.length !== b.length || a.some((t, i) => t !== b[i]);
+  if (a.length !== b.length || a.some((t, i) => t !== b[i])) out.push('eigenschaften');
+  return out;
 }
 
 // Schreibt die Tags einer Figur (Caller löscht vorab bei Re-Write).
@@ -221,14 +215,14 @@ function _collectRelations(f, idMaps, out) {
  *     identitätsstabil ist. Matched → `stale=0` (re-detektiert). Verschwundene →
  *     `stale=1` statt Löschen (`onMissing: 'stale'`) — ausser die Analyse hat die Figur
  *     in diesem Buch nie gefunden (`ki_name` leer: im Katalog angelegt, aus dem Vorband
- *     übernommen); die bleibt aktiv. Vom Autor gepflegte Figuren
- *     (`manually_edited=1`) behalten ihre kuratierten Felder (CURATED_FIELDS) und
- *     Eigenschaften; Beziehungen mit `origin='manual'` bleiben stehen.
+ *     übernommen); die bleibt aktiv. Vom Autor geänderte Felder (`manual_fields`,
+ *     ./fields.js) behalten ihren Wert, der des Laufs geht nach `ki_werte`; alle
+ *     übrigen folgen der Analyse. Beziehungen mit `origin='manual'` bleiben stehen.
  *   - **figId** (`{ matchBy: 'figId', onMissing: 'delete' }`;
  *     Manual-Edit-CRUD `PUT /figures/:book_id`): matcht per exakter `fig_id` (round-trippt
  *     stabil durch GET→PUT), behaltene Figuren behalten `id` + ihren stale-Stand;
  *     im Katalog entfernte werden gelöscht (User autoritativ). Setzt die Schutz-
- *     Markierungen (`manually_edited`, Beziehungs-`origin`) aus dem Diff zum Bestand.
+ *     Markierungen (`manual_fields`/`manually_edited`, Beziehungs-`origin`) aus dem Diff zum Bestand.
  *  → { rowIdByFigId, abgelehnteBeziehungen } */
 function saveFigurenToDb(bookId, figuren, userEmail, idMaps, opts = {}) {
   return _reconcileFiguren(bookId, figuren, userEmail || null, idMaps, opts);
@@ -251,11 +245,11 @@ function _matchFigurenByFigId(existingRows, incoming) {
 // Reconcile-Pfad: siehe saveFigurenToDb-Doku.
 //   matchBy 'identity' (Default, Komplettanalyse): Name/Indizien-Match; matched →
 //     stale=0 (re-detektiert = aktiv); fig_id wird auf den frischen Lauf-Wert gesetzt.
-//     Bei manually_edited=1 bleiben die kuratierten Felder + Eigenschaften stehen.
+//     Vom Autor geänderte Felder (manual_fields) bleiben stehen.
 //     Beziehungen: nur origin='ki' wird neu aufgebaut, 'manual' bleibt.
 //   matchBy 'figId' (Manual-Edit): exakter fig_id-Match; matched behält seinen
-//     stale-Stand (User kuratiert, kein Re-Detektions-Signal). Geänderte oder neu
-//     angelegte Figuren → manually_edited=1; neue/geänderte Beziehungen → 'manual'.
+//     stale-Stand (User kuratiert, kein Re-Detektions-Signal). Geänderte Felder →
+//     manual_fields, eine neu angelegte Figur schützt alle; neue/geänderte Beziehungen → 'manual'.
 function _reconcileFiguren(bookId, figuren, em, idMaps, opts) {
   const onMissing = opts.onMissing === 'stale' ? 'stale' : 'delete';
   const matchBy = opts.matchBy === 'figId' ? 'figId' : 'identity';
@@ -325,7 +319,7 @@ function _reconcileFiguren(bookId, figuren, em, idMaps, opts) {
     // 5. Bestand der Beziehungen NACH dem Löschen verschwundener Figuren (CASCADE)
     //    festhalten; geschrieben wird in Schritt 7.
     const prevRels = db.prepare(
-      'SELECT from_fig_id, to_fig_id, typ, beschreibung, machtverhaltnis, naehe, origin FROM figure_relations WHERE book_id = ? AND user_email IS ?'
+      'SELECT id, from_fig_id, to_fig_id, typ, beschreibung, machtverhaltnis, naehe, belege, origin, manual_fields FROM figure_relations WHERE book_id = ? AND user_email IS ?'
     ).all(bookId, em);
 
     const _cols = `fig_id, name, kurzname, typ, geburtstag, geschlecht, beruf, wohnadresse, aeusseres,
@@ -333,18 +327,18 @@ function _reconcileFiguren(bookId, figuren, em, idMaps, opts) {
         entwicklung, arc, erste_erwaehnung, erste_erwaehnung_page_id, schluesselzitate, sort_order,
         ist_erzaehler, weitere_namen`.split(',').map(c => c.trim());
     const insFig = db.prepare(`
-      INSERT INTO figures (${_cols.join(', ')}, book_id, user_email, manually_edited, ki_name,
+      INSERT INTO figures (${_cols.join(', ')}, book_id, user_email, manually_edited, manual_fields, ki_name,
         ki_geschlecht, ki_geburtstag, stale, updated_at)
-      VALUES (${_cols.map(c => '@' + c).join(', ')}, @book_id, @user_email, @manually_edited, @ki_name,
+      VALUES (${_cols.map(c => '@' + c).join(', ')}, @book_id, @user_email, @manually_edited, @manual_fields, @ki_name,
         @ki_geschlecht, @ki_geburtstag, 0, ${NOW_ISO_SQL})`);
-    // identity-Match setzt stale=0 (re-detektiert) und den ki_name/ki_geschlecht/
-    // ki_geburtstag des Laufs; figId-Match lässt stale und die ki_*-Werte unangetastet
-    // (User kuratiert; eine orphan-Figur bleibt orphan, der letzte Analysewert bleibt
-    // der Vergleichsmassstab für den nächsten Lauf).
+    // identity-Match setzt stale=0 (re-detektiert) und die ki_*-Werte des Laufs;
+    // figId-Match lässt stale stehen (User kuratiert; eine orphan-Figur bleibt orphan)
+    // und hält den letzten Analysewert (protectFields).
     const updFig = db.prepare(`
       UPDATE figures SET ${_cols.map(c => `${c} = @${c}`).join(', ')},
-        manually_edited = @manually_edited, ki_name = COALESCE(@ki_name, ki_name),
-        ${manual ? '' : 'ki_geschlecht = @ki_geschlecht, ki_geburtstag = @ki_geburtstag, stale = 0, '}updated_at = ${NOW_ISO_SQL}
+        manually_edited = @manually_edited, manual_fields = @manual_fields, ki_werte = @ki_werte,
+        ki_name = COALESCE(@ki_name, ki_name), ki_geschlecht = @ki_geschlecht, ki_geburtstag = @ki_geburtstag,
+        ${manual ? '' : 'stale = 0, '}updated_at = ${NOW_ISO_SQL}
       WHERE id = @id`);
     const delTag = db.prepare('DELETE FROM figure_tags WHERE figure_id = ?');
     const insTag = db.prepare('INSERT OR IGNORE INTO figure_tags (figure_id, tag) VALUES (?, ?)');
@@ -363,28 +357,35 @@ function _reconcileFiguren(bookId, figuren, em, idMaps, opts) {
       if (existingId != null) {
         const prev = prevById.get(existingId);
         // Nicht mitgeliefert ist keine Änderung; die Rufnamen gehören der Analyse.
-        if (cols.ist_erzaehler == null) cols.ist_erzaehler = prev.ist_erzaehler ? 1 : 0;
+        const erzaehlerGenannt = cols.ist_erzaehler != null;
+        if (!erzaehlerGenannt) cols.ist_erzaehler = prev.ist_erzaehler ? 1 : 0;
         if (manual || cols.weitere_namen == null) cols.weitere_namen = prev.weitere_namen ?? null;
-        let edited = prev.manually_edited ? 1 : 0;
+        let schutz;
         if (manual) {
-          if (!edited && _curatedChanged(prev, prevTags.get(existingId), f, cols)) edited = 1;
-        } else if (edited) {
-          // Autor-Stammdaten gewinnen gegen die Analyse.
-          for (const k of CURATED_FIELDS) cols[k] = prev[k];
-          writeTags = false;
+          const tags = prevTags.get(existingId) || [];
+          schutz = protectFields(prev, _changedFields(prev, tags, f, cols), tags);
         } else {
-          // Leer heisst «diesmal nicht gefunden» (übersprungenes Kapitel, degradierte
-          // Konsolidierung, Recall-Schwankung), kein Beleg gegen den bekannten Wert.
-          // Ein anderer Wert der Analyse ersetzt ihn weiter.
+          const manualFields = manualFieldSet(prev);
+          const kiWerte = parseKiWerte(prev);
+          writeTags = !manualFields.has('eigenschaften');
+          if (!writeTags && f.eigenschaften?.length) kiWerte.eigenschaften = f.eigenschaften;
           for (const k of CURATED_FIELDS) {
             const empty = k === 'arc' ? _normArc(cols.arc) == null : _txt(cols[k]) == null;
-            if (empty && prev[k] != null && prev[k] !== '') cols[k] = prev[k];
+            if (manualFields.has(k)) {
+              // Der Autor gewinnt; den Wert des Laufs für «Analyse-Werte übernehmen» merken.
+              if (!empty && (k !== 'ist_erzaehler' || erzaehlerGenannt)) kiWerte[k] = cols[k];
+              cols[k] = prev[k];
+            } else if (empty && prev[k] != null && prev[k] !== '') {
+              // Leer heisst «diesmal nicht gefunden» (übersprungenes Kapitel, degradierte
+              // Konsolidierung, Recall-Schwankung), kein Beleg gegen den bekannten Wert.
+              // Ein anderer Wert der Analyse ersetzt ihn weiter.
+              cols[k] = prev[k];
+            }
           }
+          schutz = { ...protectionColumns(manualFields, kiWerte),
+            ki_name: f.name, ki_geschlecht: f.geschlecht || null, ki_geburtstag: f.geburtstag || null };
         }
-        updFig.run({
-          ...cols, manually_edited: edited, ki_name: manual ? null : f.name, id: existingId,
-          ...(manual ? {} : { ki_geschlecht: f.geschlecht || null, ki_geburtstag: f.geburtstag || null }),
-        });
+        updFig.run({ ...cols, ...schutz, id: existingId });
         fid = existingId;
         // Analyse-Kinder neu schreiben (CASCADE-Kinder ohne externe Refs). Die Kapitel-
         // Vorkommen bleiben hier unangetastet — sie sind ein abgeleiteter Index, den
@@ -396,7 +397,8 @@ function _reconcileFiguren(bookId, figuren, em, idMaps, opts) {
           ist_erzaehler: cols.ist_erzaehler ? 1 : 0,
           weitere_namen: manual ? null : cols.weitere_namen,
           // Im Katalog angelegt = vom Autor kuratiert; kein Analyse-Name.
-          manually_edited: manual ? 1 : 0, ki_name: manual ? null : f.name,
+          manually_edited: manual ? 1 : 0, manual_fields: manual ? serializeManualFields(new Set(FIG_MANUAL_FIELDS)) : null,
+          ki_name: manual ? null : f.name,
           ki_geschlecht: manual ? null : (f.geschlecht || null),
           ki_geburtstag: manual ? null : (f.geburtstag || null),
         }).lastInsertRowid;
@@ -416,9 +418,8 @@ function _reconcileFiguren(bookId, figuren, em, idMaps, opts) {
   })();
 }
 
-const _relSame = (a, b) => _txt(a.beschreibung) === _txt(b.beschreibung)
-  && (a.machtverhaltnis ?? null) == (b.machtverhaltnis ?? null)
-  && (a.naehe ?? null) == (b.naehe ?? null);
+const _relChanged = (a, b) => ['beschreibung', 'machtverhaltnis', 'naehe'].filter(k =>
+  (k === 'beschreibung' ? _txt(a[k]) !== _txt(b[k]) : (a[k] ?? null) != (b[k] ?? null)));
 
 const _pairOf = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
@@ -426,19 +427,21 @@ const _pairOf = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 //   Analyse (manual=false): nur origin='ki' wird neu aufgebaut. Vom Autor angelegte
 //     oder korrigierte Beziehungen ('manual') bleiben stehen und SPERREN ihr Paar:
 //     keine KI-Beziehung kommt daneben, gleich welchen Typs — sonst stünde nach einer
-//     Korrektur «elternteil → geschwister» beim nächsten Lauf beides da. Vom Autor
+//     Korrektur «elternteil → geschwister» beim nächsten Lauf beides da. Nennt der
+//     Lauf dieselbe Kante, führt er ihre ungeschützten Werte nach. Vom Autor
 //     verworfene KI-Kanten (Löschmarke, db/figures/relation-edits.js) kommen nicht
 //     wieder.
 //   Katalog-PUT (manual=true): der Body ist autoritativ (Full-Replace). Eine
 //     unveränderte KI-Beziehung behält origin='ki'; neue oder in Beschreibung/
-//     Machtverhältnis geänderte werden 'manual', eine schon manuelle bleibt es. Eine
+//     Machtverhältnis/Nähe geänderte werden 'manual' (geschützt: das Geänderte, bei
+//     neuen alles), eine schon manuelle bleibt es. Eine
 //     KI-Beziehung, die der Body weglässt, obwohl beide Figuren bleiben, gilt als vom
 //     Autor gelöscht und bekommt ihre Löschmarke.
 // → [{ von, zu, typ, grund }]: Beziehungen der Analyse, die nicht gespeichert wurden, mit
 //   den Kennungen des Laufs. Was gleich schon im Katalog steht, gehört nicht dazu.
 function _writeRelations(bookId, em, manual, prevRels, figIdToRowId, allRelations, validIds, { keepKi = false } = {}) {
   const insRel = db.prepare(
-    `INSERT ${keepKi ? 'OR IGNORE ' : ''}INTO figure_relations (book_id, from_fig_id, to_fig_id, typ, beschreibung, machtverhaltnis, naehe, belege, user_email, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT ${keepKi ? 'OR IGNORE ' : ''}INTO figure_relations (book_id, from_fig_id, to_fig_id, typ, beschreibung, machtverhaltnis, naehe, belege, user_email, origin, manual_fields) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   );
   const rows = [], abgelehnt = [];
   const ablehnen = (r, grund) => { abgelehnt.push({ von: r.from, zu: r.to, typ: r.typ, grund }); };
@@ -453,8 +456,10 @@ function _writeRelations(bookId, em, manual, prevRels, figIdToRowId, allRelation
     const prevByKey = new Map(prevRels.map(p => [`${p.from_fig_id}|${p.to_fig_id}|${p.typ}`, p]));
     for (const r of rows) {
       const prev = prevByKey.get(`${r.fromId}|${r.toId}|${r.typ}`);
-      const origin = prev && prev.origin === 'ki' && _relSame(prev, r) ? 'ki' : 'manual';
-      insRel.run(bookId, r.fromId, r.toId, r.typ, r.beschreibung, r.machtverhaltnis, r.naehe, r.belege, em, origin);
+      const changed = prev ? _relChanged(prev, r) : RELATION.fields;
+      const origin = prev && prev.origin === 'ki' && !changed.length ? 'ki' : 'manual';
+      const schutz = origin === 'ki' ? null : RELATION.serialize([...RELATION.fieldSet(prev), 'paar', ...changed]);
+      insRel.run(bookId, r.fromId, r.toId, r.typ, r.beschreibung, r.machtverhaltnis, r.naehe, r.belege, em, origin, schutz);
     }
     const kept = new Set(rows.map(r => relationKey(r.fromId, r.toId, r.typ)));
     const liveIds = new Set(Object.values(figIdToRowId));
@@ -467,7 +472,7 @@ function _writeRelations(bookId, em, manual, prevRels, figIdToRowId, allRelation
   if (!keepKi) db.prepare("DELETE FROM figure_relations WHERE book_id = ? AND user_email IS ? AND origin = 'ki'").run(bookId, em);
   const prevManual = prevRels.filter(p => p.origin === 'manual');
   const manualPairs = new Set(prevManual.map(p => _pairOf(p.from_fig_id, p.to_fig_id)));
-  const manualKeys = new Set(prevManual.map(p => relationKey(p.from_fig_id, p.to_fig_id, p.typ)));
+  const manualByKey = new Map(prevManual.map(p => [relationKey(p.from_fig_id, p.to_fig_id, p.typ), p]));
   const suppressed = loadSuppressedRelationKeys(bookId, em);
   // Liefert der Lauf keine Nähe (lokaler Provider, Teil-Lauf), bleibt die bekannte
   // stehen — sie stammt aus einem früheren Lauf oder dem Job `figuren-naehe`.
@@ -476,12 +481,13 @@ function _writeRelations(bookId, em, manual, prevRels, figIdToRowId, allRelation
   for (const r of rows) {
     const key = relationKey(r.fromId, r.toId, r.typ);
     if (manualPairs.has(_pairOf(r.fromId, r.toId))) {
-      if (!manualKeys.has(key)) ablehnen(r, 'Paar vom Autor gepflegt');
+      if (manualByKey.has(key)) refreshManualRelation(manualByKey.get(key), r);
+      else ablehnen(r, 'Paar vom Autor gepflegt');
       continue;
     }
     if (suppressed.has(key)) { ablehnen(r, 'vom Autor verworfen'); continue; }
     insRel.run(bookId, r.fromId, r.toId, r.typ, r.beschreibung, r.machtverhaltnis,
-      r.naehe ?? prevNaehe.get(key) ?? null, r.belege, em, 'ki');
+      r.naehe ?? prevNaehe.get(key) ?? null, r.belege, em, 'ki', null);
   }
   return abgelehnt;
 }

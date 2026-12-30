@@ -12,7 +12,7 @@
       <a x-show="wfQuelleUrl(f)" class="text-link" :href="wfQuelleUrl(f)" target="_blank" rel="noopener noreferrer"
          x-text="$app.t('weltfakten.pruefung.quelle')"></a>
     </p>
-    <div class="entity-detail-actions weltfakten-detail-actions" x-show="!(wfEdit.mode === 'edit' && wfEdit.id === f.id)">
+    <div class="entity-detail-actions" x-show="!(wfEdit.mode === 'edit' && wfEdit.id === f.id)">
       <button type="button" class="icon-btn icon-btn--ghost" x-show="wfCanRecheck(f)" :disabled="wfFcRunning"
               @click="wfFactcheckRun(f.id)"
               :data-tip="$app.t('weltfakten.factcheck.recheck')" :aria-label="$app.t('weltfakten.factcheck.recheck')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#spell-check"/></svg></button>

@@ -12,10 +12,12 @@ const { insertAnalysedFigure } = require('./figures/save');
 const { listFigureAliasesByFigure, addFreeFigureAliases } = require('./figures/aliases');
 const { addFigurenBeziehungen } = require('./figures/events');
 const { relationKey, enrichBelegWithIds } = require('./figures/refs');
-const { loadSuppressedRelationKeys } = require('./figures/relation-edits');
+const { loadSuppressedRelationKeys, refreshManualRelation } = require('./figures/relation-edits');
+const { FACT } = require('./manual-fields');
 const { normNaehe } = require('../lib/relation-naehe');
 const { listLocationAliasesByLocation } = require('./location-aliases');
 const { manualFieldSet } = require('./location-fields');
+const { manualFieldSet: figurFieldSet } = require('./figures/fields');
 const { applyAnalysisParents } = require('./location-parents');
 const { backfillLocationChaptersFromScenes, insertLocation, setLocationKi, linkLocationChapter } = require('./locations-write');
 const { songTitleKey, findKnownSong, insertSong, linkSongFigure, linkSongChapter, songUidSource } = require('./songs');
@@ -43,13 +45,15 @@ function _nameIndex(rows, namesOf, norm) {
 /** Rollenbezeichnung durch den Namen aus dem Text ersetzen; sie bleibt als Alias. Heisst schon
  *  jemand so, steht sie in Klammern dahinter, sonst wären zwei Figuren nicht zu unterscheiden. */
 function _benenne(bookId, email, id, wert, byName) {
-  const alt = db.prepare('SELECT name, kurzname FROM figures WHERE id = ? AND book_id = ? AND user_email = ? AND manually_edited = 0')
+  const alt = db.prepare('SELECT name, kurzname, manually_edited, manual_fields FROM figures WHERE id = ? AND book_id = ? AND user_email = ?')
     .get(id, bookId, email);
   if (!alt || normText(alt.name) === normText(wert)) return false;
+  const manual = figurFieldSet(alt);
+  if (manual.has('name')) return false;
   const besetzt = byName.has(normText(wert)) && byName.get(normText(wert)) !== id;
   const name = besetzt ? `${wert} (${alt.name})` : wert;
   db.prepare(`UPDATE figures SET name = ?, ki_name = ?, kurzname = ?, updated_at = ${NOW_ISO_SQL} WHERE id = ?`)
-    .run(name, name, besetzt ? alt.kurzname : wert, id);
+    .run(name, name, besetzt || manual.has('kurzname') ? alt.kurzname : wert, id);
   addFreeFigureAliases(id, bookId, email, [alt.name]);
   if (!besetzt) byName.set(normText(wert), id);
   return true;
@@ -65,6 +69,7 @@ function _figuren(bookId, email, ops, { idMaps, touched }) {
   const revive = db.prepare('UPDATE figures SET stale = 0 WHERE id = ? AND stale = 1');
   let sort = db.prepare('SELECT COALESCE(MAX(sort_order), -1) + 1 AS n FROM figures WHERE book_id = ? AND user_email = ?').get(bookId, email).n;
   const nameVon = db.prepare('SELECT name FROM figures WHERE id = ?').pluck();
+  const schutzVon = db.prepare('SELECT manually_edited, manual_fields FROM figures WHERE id = ?');
   let neu = 0, geaendert = 0;
   for (const { key, f, katalogId, gleich, alsAlias, stattRolle } of ops.neu.figuren) {
     let id = katalogId ?? map.get(gleich) ?? byName.get(normText(f.name)) ?? null;
@@ -88,9 +93,11 @@ function _figuren(bookId, email, ops, { idMaps, touched }) {
       if (_benenne(bookId, email, id, wert, byName)) { touched.figuren.add(id); geaendert++; }
       continue;
     }
+    // Zwischen Prompt und Speichern kann der Autor das Feld selbst geändert haben.
+    if (figurFieldSet(schutzVon.get(id)).has(feld)) continue;
     // `feld` stammt aus der Whitelist von delta/answer.js.
     const n = db.prepare(`UPDATE figures SET ${feld} = @wert${feld === 'geburtstag' ? ', ki_geburtstag = @wert' : ''}, updated_at = ${NOW_ISO_SQL}
-        WHERE id = @id AND book_id = @bookId AND user_email = @email AND manually_edited = 0 AND ${feld} IS NOT @wert`)
+        WHERE id = @id AND book_id = @bookId AND user_email = @email AND ${feld} IS NOT @wert`)
       .run({ id, wert, bookId, email }).changes;
     if (n) { touched.figuren.add(id); geaendert++; }
   }
@@ -158,8 +165,8 @@ function saveDeltaKatalog(bookId, email, ops, ctx) {
 /** Beleg einer Kante: der Abschnitt des Blocks, an dem die Antwort sie festmacht. */
 const _beleg = (p) => (p ? [{ kapitel: p.chapter_name, seite: p.page_name, chapter_id: p.chapter_id, page_id: p.page_id }] : []);
 
-/** Kanten der Analyse, denen ein Abschnitt widerspricht: dieselbe Zeile, neue Fassung. Kanten
- *  des Autors und Aussagen, die er gelöscht hat, bleiben. Gibt es die neue Fassung am selben
+/** Kanten, denen ein Abschnitt widerspricht: dieselbe Zeile, neue Fassung. An einer Kante des
+ *  Autors bleiben Paar, Typ und seine Werte, Aussagen, die er gelöscht hat, bleiben weg. Gibt es die neue Fassung am selben
  *  Paar schon, fällt die alte weg.
  *  @returns {{ geaendert, abgelehnt: Array<{ von, zu, typ, grund }> }} `abgelehnt` mit Figurennamen */
 function changeDeltaRelations(bookId, email, list, { pages, idMaps }) {
@@ -168,7 +175,7 @@ function changeDeltaRelations(bookId, email, list, { pages, idMaps }) {
   const abgelehnt = [];
   const ablehnen = (b, grund) => { abgelehnt.push({ von: name.get(b.von, bookId, email), zu: name.get(b.zu, bookId, email), typ: b.typ, grund }); };
   const suppressed = loadSuppressedRelationKeys(bookId, email);
-  const cur = db.prepare("SELECT * FROM figure_relations WHERE id = ? AND book_id = ? AND user_email = ? AND origin = 'ki'");
+  const cur = db.prepare("SELECT * FROM figure_relations WHERE id = ? AND book_id = ? AND user_email = ?");
   const paar = db.prepare(`SELECT id, from_fig_id, to_fig_id, typ FROM figure_relations
      WHERE book_id = ? AND user_email = ? AND id <> ? AND from_fig_id IN (?, ?) AND to_fig_id IN (?, ?)`);
   const upd = db.prepare(`UPDATE figure_relations SET from_fig_id = ?, to_fig_id = ?, typ = ?, beschreibung = COALESCE(?, beschreibung),
@@ -176,21 +183,25 @@ function changeDeltaRelations(bookId, email, list, { pages, idMaps }) {
   let n = 0;
   for (const b of list) {
     const row = cur.get(b.id, bookId, email), key = relationKey(b.von, b.zu, b.typ);
-    if (!row) { ablehnen(b, 'Änderung, inzwischen vom Autor gepflegt oder gelöscht'); continue; }
+    if (!row) { ablehnen(b, 'Änderung, inzwischen vom Autor gelöscht'); continue; }
+    const eigene = relationKey(row.from_fig_id, row.to_fig_id, row.typ) === key;
+    if (row.origin === 'manual' && !eigene) { ablehnen(b, 'Änderung, Typ vom Autor gepflegt'); continue; }
     if (suppressed.has(key)) { ablehnen(b, 'Änderung, vom Autor verworfen'); continue; }
     n++;
+    // Belege des alten Typs tragen den neuen nicht.
+    const alt = eigene && row.belege ? JSON.parse(row.belege) : [];
+    const neu = _beleg(pages.get(b.pageId)).map(x => enrichBelegWithIds(x, idMaps));
+    const belege = [...neu, ...alt.filter(x => !neu.some(y => y.page_id === x.page_id))].slice(0, 5);
+    const belegeJson = belege.length ? JSON.stringify(belege) : null;
+    if (row.origin === 'manual') { refreshManualRelation(row, { ...b, fromId: b.von, belege: belegeJson }); continue; }
     if (paar.all(bookId, email, b.id, b.von, b.zu, b.von, b.zu).some(r => relationKey(r.from_fig_id, r.to_fig_id, r.typ) === key)) {
       db.prepare('DELETE FROM figure_relations WHERE id = ?').run(b.id);
       continue;
     }
-    // Belege des alten Typs tragen den neuen nicht.
-    const alt = relationKey(row.from_fig_id, row.to_fig_id, row.typ) === key && row.belege ? JSON.parse(row.belege) : [];
-    const neu = _beleg(pages.get(b.pageId)).map(x => enrichBelegWithIds(x, idMaps));
-    const belege = [...neu, ...alt.filter(x => !neu.some(y => y.page_id === x.page_id))].slice(0, 5);
     // Nicht genannte Werte bleiben; das Vorzeichen der Macht hängt an der Richtung des Paars.
     const macht = b.machtverhaltnis ?? (row.machtverhaltnis != null && b.von !== row.from_fig_id ? 0 - row.machtverhaltnis : row.machtverhaltnis);
     upd.run(b.von, b.zu, b.typ, String(b.beschreibung || '').trim() || null, macht, normNaehe(b.naehe) ?? row.naehe,
-      belege.length ? JSON.stringify(belege) : null, b.id);
+      belegeJson, b.id);
   }
   return { geaendert: n, abgelehnt };
 }
@@ -242,17 +253,26 @@ function addDeltaSongs(bookId, email, songs, { maps, idMaps, touched }) {
   return { neu };
 }
 
-const _factRow = db.prepare(`SELECT id, subjekt, fakt FROM world_facts
-    WHERE id = ? AND book_id = ? AND user_email = ? AND manually_edited = 0`);
+const _factRow = db.prepare(`SELECT id, subjekt, fakt, kategorie, manually_edited, manual_fields FROM world_facts
+    WHERE id = ? AND book_id = ? AND user_email = ?`);
+
+/** Zeile eines Fakts, dessen Wortlaut der Analyse gehört; `schutz`: was der Autor daran
+ *  geändert hat. null = fremd, gelöscht oder vom Autor formuliert. */
+function _freierFakt(id, bookId, email) {
+  const row = _factRow.get(id, bookId, email);
+  const schutz = FACT.fieldSet(row);
+  return row && !schutz.has('fakt') ? { ...row, schutz } : null;
+}
 const _delFact = db.prepare('DELETE FROM world_facts WHERE id = ?');
 
-/** Fakten von diesen Abschnitten lösen; ohne weiteren Beleg fällt die Aussage weg.
- *  Gepflegtes bleibt. → Zahl der gelösten */
+/** Fakten von diesen Abschnitten lösen; ohne weiteren Beleg fällt die Aussage weg,
+ *  ausser der Autor hat etwas an ihr geändert. Sein Wortlaut bleibt samt Belegen. → Zahl der gelösten */
 function detachFacts(bookId, email, ids, pageIds) {
   let n = 0;
   for (const id of ids) {
-    if (!_factRow.get(id, bookId, email)) continue;
-    if (!unlinkFact(id, pageIds)) _delFact.run(id);
+    const row = _freierFakt(id, bookId, email);
+    if (!row) continue;
+    if (!unlinkFact(id, pageIds) && !row.schutz.size) _delFact.run(id);
     n++;
   }
   return n;
@@ -283,13 +303,15 @@ function saveDeltaFacts(bookId, email, ops, { pages, factMatches }) {
   const linked = db.prepare('SELECT page_id FROM world_fact_pages WHERE fact_id = ?').pluck();
   let geaendert = 0, neu = 0;
   for (const f of ops.geaendert.fakten) {
-    const row = _factRow.get(f.id, bookId, email), page = pages.get(f.pageId);
+    const row = _freierFakt(f.id, bookId, email), page = pages.get(f.pageId);
     if (!row || !page) continue;
     // Nennt die Antwort einen seiner Abschnitte, gilt der Wortlaut an allen des Blocks;
     // nennt sie einen anderen, ist die Aussage dorthin gewandert.
     const imBlock = linked.all(f.id).filter(p => pages.has(p));
     const pageIds = imBlock.includes(f.pageId) ? imBlock : [f.pageId];
     const key = factKey(f.subjekt, f.fakt), da = existing(key);
+    // Die Aussage gibt es schon oder der Autor hat sie verworfen: seine Zeile weicht ihr nicht.
+    if (row.schutz.size && da != null && da !== f.id) continue;
     const bleibt = unlinkFact(f.id, blockPages);
     geaendert++;
     if (!bleibt) byKey.delete(factKey(row.subjekt, row.fakt));
@@ -300,7 +322,7 @@ function saveDeltaFacts(bookId, email, ops, { pages, factMatches }) {
       continue;
     }
     db.prepare(`UPDATE world_facts SET kategorie = ?, subjekt = ?, fakt = ?, seite_label = ?, updated_at = ${NOW_ISO_SQL} WHERE id = ?`)
-      .run(normFaktKategorie(f.kategorie), f.subjekt, f.fakt, page.page_name, f.id);
+      .run(row.schutz.has('kategorie') ? row.kategorie : normFaktKategorie(f.kategorie), f.subjekt, f.fakt, page.page_name, f.id);
     byKey.set(key, f.id);
     link(f.id, pageIds);
   }

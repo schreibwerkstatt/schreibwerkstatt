@@ -24,7 +24,7 @@ const FILTER_KINDS = {
   page:    { placeholder: 'filter.page',    empty: 'filter.allPages' },
   ort:     { placeholder: 'filter.ort',     empty: 'filter.allOrte' },
   szene:   { placeholder: 'filter.szene',   empty: 'filter.allSzenen' },
-  subtyp:  { placeholder: 'events.filter.subtyp', empty: 'events.filter.allSubtypes' },
+  ereignisTyp: { placeholder: 'events.filter.typ', empty: 'events.filter.allTypen' },
   kategorie: { placeholder: 'filter.kategorie', empty: 'filter.allKategorien' },
   status:  { placeholder: 'filter.status',  empty: 'filter.allStatus' },
   figurTyp: { placeholder: 'filter.figurTyp', empty: 'filter.allFigurTypen' },

@@ -32,7 +32,7 @@
   justify-content: center;
   width: 18px;
   height: 18px;
-  font-size: var(--font-size-micro);
+  font-size: var(--font-size-xs);
   font-weight: var(--fw-bold);
   background: hsl(var(--avatar-hue, 220) var(--avatar-bg-sl));
   color: hsl(var(--avatar-hue, 220) var(--avatar-fg-sl));

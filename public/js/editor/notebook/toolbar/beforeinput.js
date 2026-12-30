@@ -72,6 +72,16 @@ function crossingTargetRange(e, root) {
   return crossesBlocks(r, root) ? r : null;
 }
 
+// Text der Zeile vor bzw. hinter einem Textknoten darin.
+function sideText(line, node, before) {
+  const r = document.createRange();
+  r.selectNodeContents(line);
+  if (before) r.setEndBefore(node); else r.setStartAfter(node);
+  return r.toString();
+}
+const textBefore = (line, node) => sideText(line, node, true);
+const textAfter = (line, node) => sideText(line, node, false);
+
 function selectRange(range) {
   const sel = document.getSelection();
   sel.removeAllRanges();
@@ -83,7 +93,22 @@ export const beforeInputMethods = {
     const app = window.__app;
     if (!app?.editMode || app.focusActive || e.defaultPrevented) return;
     // Offenes Slash-Menü: die Tastatur gehört ihm (`_kbSlashNav`).
-    if (this.slashShow) return;
+    // Ein Zeichen ohne Taste (Emoji-Auswahl, Diktat des Systems) schliesst es wie
+    // ein Kürzel: «/» + Getipptes wird Text, das Zeichen kommt dahinter — selbst
+    // gesetzt, weil sich das DOM davor geändert hat. Eine Komposition übernimmt
+    // `_onEditCompositionEnd` in den Filter.
+    if (this.slashShow) {
+      if (e.isComposing || !e.cancelable || !INSERT[e.inputType]) return;
+      const text = e.data ?? e.dataTransfer?.getData('text/plain') ?? '';
+      const multi = !!this._slashLines;
+      this._closeSlash({ literal: true });
+      if (!multi) {
+        e.preventDefault();
+        INSERT[e.inputType](text);
+        app._markEditDirty?.();
+        return;
+      }
+    }
     const editEl = getEditEl();
     const range = caretRangeIn(editEl);
     if (!range) return;
@@ -153,7 +178,48 @@ export const beforeInputMethods = {
     const app = window.__app;
     if (!app?.editMode || app.focusActive) return;
     const editEl = getEditEl();
+    // Offenes Slash-Menü: die Komposition (Tottaste ¨ + U) gilt dem Filter. Sie
+    // läuft nativ in den Text; `_onEditCompositionEnd` nimmt sie dort wieder
+    // heraus. Eine Markierung vorher aufheben, sonst ersetzte sie sie — die
+    // Zeilen kennt das Menü (`_slashLines`).
+    if (this.slashShow) {
+      const sel = document.getSelection();
+      if (sel?.rangeCount && !sel.isCollapsed) sel.collapseToEnd();
+      const line = findBlock(sel?.anchorNode, editEl);
+      this._slashIme = line ? { line, text: line.textContent } : null;
+      return;
+    }
     if (!crossesBlocks(caretRangeIn(editEl), editEl)) return;
     this._collapseForInsert(app);
+  },
+
+  // Komposition bei offenem Slash-Menü beendet: das Zusammengesetzte aus dem
+  // Text nehmen und in den Filter geben. Nur wenn die Zeile danach wieder genau
+  // so lautet wie vorher — Android-Tastaturen nehmen auch das Wort davor in die
+  // Komposition. Sonst bleibt der Text stehen, und das Menü geht zu.
+  _onEditCompositionEnd(e) {
+    const ime = this._slashIme;
+    this._slashIme = null;
+    if (!this.slashShow || !e.data) return;
+    const sel = document.getSelection();
+    const node = sel?.anchorNode;
+    const from = (sel?.anchorOffset ?? 0) - e.data.length;
+    const rest = node?.nodeType === 3 && from >= 0 && node.data.slice(from, from + e.data.length) === e.data
+      ? node.data.slice(0, from) + node.data.slice(from + e.data.length) : null;
+    const lineRest = ime?.line.contains(node) && rest !== null
+      ? textBefore(ime.line, node) + rest + textAfter(ime.line, node) : null;
+    if (lineRest === null || lineRest !== ime.text) { this._closeSlash(); return; }
+    if (rest) {
+      node.data = rest;
+      sel.collapse(node, from);
+    } else {
+      const parent = node.parentNode;
+      node.remove();
+      if (!parent.childNodes.length) parent.appendChild(document.createElement('br'));
+      sel.collapse(parent, 0);
+    }
+    this.slashQuery += e.data;
+    this.slashIdx = 0;
+    if (!this._slashLines && !this.slashItems().length) this._closeSlash({ literal: true });
   },
 };

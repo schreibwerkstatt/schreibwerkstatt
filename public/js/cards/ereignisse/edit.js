@@ -2,14 +2,15 @@
 // book/figuren-pflege.js (Steckbrief).
 //
 // Ereignis-granular über PATCH /figures/zeitstrahl/:book_id/:event_id
-// (db/zeitstrahl-patch.js). Der Server setzt dabei `manually_edited` — die
-// Komplettanalyse ersetzt die Zeile danach nicht mehr und legt auch kein
+// (db/zeitstrahl-patch.js). Der Server setzt dabei die geänderten Felder in
+// `manual_fields` — die Komplettanalyse lässt genau diese stehen und legt kein
 // KI-Doppel daneben (Abzeichen «Manuell bearbeitet» in der Liste). Bearbeitbar
 // sind nur Ereignisse mit `id`, also Zeilen des konsolidierten Zeitstrahls; der
 // Figuren-Fallback eines unkonsolidierten Buchs steht in keiner Zeile.
 //
 // Kein `get x()` in diesem gespreadeten Modul (Spread-Getter-Falle).
 import { SUBTYP_ICON } from './subtyp.js';
+import { eventDateInput, eventWording } from './date.js';
 import { sendJson, fetchJson } from '../../utils.js';
 import { tFetchError, tLive } from '../../i18n.js';
 import { isFloatingLayerClick } from '../../row-click.js';
@@ -17,37 +18,57 @@ import { isFloatingLayerClick } from '../../row-click.js';
 
 // Bearbeitbare Felder in Formular-Reihenfolge. Längen deckungsgleich mit
 // db/zeitstrahl-patch.js#TEXT_FIELDS. `spell`: LanguageTool auf Prosa
-// (public/CLAUDE.md); das Datum ist keine Prosa. `area`: mehrzeilig.
+// (public/CLAUDE.md); das Datum ist keine Prosa. `area`: mehrzeilig. `datum` ist
+// das Datum selbst, `datum_label` der Wortlaut im Text: bei einem abgeleiteten
+// Jahr («Cuxhaven» → ca. 07.2005) sagen beide Verschiedenes.
 export const EVENT_EDIT_FIELDS = [
   { key: 'ereignis', max: 1000, spell: true },
-  { key: 'datum_label', max: 100, hint: true },
+  { key: 'datum', max: 100, hint: 'events.edit.datumHint' },
+  { key: 'datum_label', max: 100, hint: 'events.edit.wortlautHint' },
   { key: 'typ', options: 'typ' },
   { key: 'subtyp', options: 'subtyp' },
   { key: 'bedeutung', max: 2000, spell: true, area: true },
 ];
 
-const EVENT_TYPEN = ['persoenlich', 'extern'];
+export const EVENT_TYPEN = ['persoenlich', 'extern'];
 
 const _norm = (v) => (v == null ? '' : String(v).trim());
 
-// Anzeigewert eines Felds am Ereignis (das Datum steht als Label im Formular).
-function _current(ev, key) {
-  if (key === 'datum_label') return ev?.datum_label || ev?.datum || '';
-  return ev?.[key];
+// Formularwert eines Felds am Ereignis.
+function _current(ev, key, t) {
+  if (key === 'datum') return eventDateInput(ev, t);
+  if (key === 'datum_label') return eventWording(ev);
+  return ev?.[key] ?? '';
 }
 
-/** Pure: geänderte Felder zwischen Ereignis und Entwurf ({ key: wert|null }). */
-export function eventEditDiff(ev, draft) {
+/** Pure: Entwurf eines Ereignisses beim Öffnen des Formulars. */
+export function eventEditDraft(ev, t = tLive) {
+  return Object.fromEntries(EVENT_EDIT_FIELDS.map(d => [d.key, _current(ev, d.key, t)]));
+}
+
+/** Pure: geänderte Felder zwischen Ereignis und Entwurf ({ key: wert|null }).
+ *  Ohne eigenen Wortlaut führt das Label das Datum mit — sonst stünde nach einer
+ *  Korrektur auf 1986 weiter «1985» darin. */
+export function eventEditDiff(ev, draft, t = tLive) {
   const out = {};
   for (const d of EVENT_EDIT_FIELDS) {
     const next = _norm(draft?.[d.key]);
-    if (next !== _norm(_current(ev, d.key))) out[d.key] = next || null;
+    if (next !== _norm(_current(ev, d.key, t))) out[d.key] = next || null;
+  }
+  if (('datum' in out || 'datum_label' in out) && !_norm(draft?.datum_label)) {
+    out.datum_label = _norm(draft?.datum) || null;
   }
   return out;
 }
 
 export const ereignisEditMethods = {
   eventEditFields() { return EVENT_EDIT_FIELDS; },
+
+  // Geschützte Felder als lesbare Liste fürs Abzeichen («Ereignis, Datum»). `datum_label`
+  // steht für Datum und Wortlaut, sie sind gemeinsam geschützt.
+  eventManualLabel(ev) {
+    return (ev?.manual_fields || []).flatMap(k => (k === 'datum_label' ? ['datum', k] : k)).map(k => tLive('events.edit.field.' + k)).join(', ');
+  },
 
   // Optionen der Schlüssel-Felder (Combobox). Wert = Persistenz-Key.
   eventEditOptions(kind) {
@@ -58,7 +79,7 @@ export const ereignisEditMethods = {
   startEventEdit(ev) {
     if (ev?.id == null) return;
     this.eventEditId = ev.id;
-    this.eventEditDraft = Object.fromEntries(EVENT_EDIT_FIELDS.map(d => [d.key, _current(ev, d.key) ?? '']));
+    this.eventEditDraft = eventEditDraft(ev);
     this.eventEditError = '';
     this.eventEditMessage = '';
   },
@@ -151,7 +172,7 @@ export const ereignisEditMethods = {
       await window.__app._reloadZeitstrahl();
     } catch (e) {
       console.error('[eventMutation]', e);
-      this._flashMessage(tFetchError(e));
+      this._flashMessage(tFetchError(e), true);
     } finally {
       this.eventEditBusy = false;
     }

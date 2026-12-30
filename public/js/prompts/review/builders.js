@@ -6,6 +6,7 @@
 // (prompts/review-typen.js).
 
 import { _buildErzaehlformBlock } from '../blocks.js';
+import { _buildLueckenBlock } from '../luecken-block.js';
 import {
   bookReviewAxes, chapterReviewAxes, chapterAnalysisFelder,
   reviewGewichtung, empfehlungKategorien, notenTiers, werkPhrase,
@@ -22,7 +23,7 @@ import {
   _buildPlanContextBlock, _planAchse, _buildIdeenContextBlock,
 } from './context.js';
 
-export function buildBookReviewSinglePassPrompt(bookName, pageCount, bookText, { erzaehlperspektive = null, erzaehlzeit = null, buchtyp = null, reviewSchwerpunkt = '', komplettContext = null, motivContext = null, strukturContext = null, weltContext = null, werkstand = null } = {}) {
+export function buildBookReviewSinglePassPrompt(bookName, pageCount, bookText, { erzaehlperspektive = null, erzaehlzeit = null, buchtyp = null, reviewSchwerpunkt = '', komplettContext = null, motivContext = null, strukturContext = null, weltContext = null, werkstand = null, luecken = null } = {}) {
   const axes = bookReviewAxes(buchtyp);
   const kategorien = empfehlungKategorien(buchtyp, 'book');
   const werk = werkPhrase(buchtyp);
@@ -34,13 +35,14 @@ export function buildBookReviewSinglePassPrompt(bookName, pageCount, bookText, {
   const strukturBlock = _buildStrukturContextBlock(strukturContext, { achse: _strukturAchse(axes) });
   const weltBlock = _buildWeltContextBlock(weltContext, { achse: _weltAchse(axes) });
   const werkstandBlock = _buildWerkstandBlock(werkstand);
+  const lueckenBlock = _buildLueckenBlock(luecken, 'review');
   return `<aufgabe>
 Bewerte ${werkAkk} «${bookName}» kritisch und umfassend.
 </aufgabe>
 ${_buildAchsenBlock(axes, reviewGewichtung(buchtyp, 'book'))}
 ${_buildNotenskala(axes, notenTiers(buchtyp, 'book'), { scope: 'book', werk })}
 ${_buildEmpfehlungenBlock({ kategorien, scope: 'book', werk, quelle: 'Text' })}
-${werkstandBlock}${schwerpunktBlock}${povBlock}${kontextBlock}${motivBlock}${strukturBlock}${weltBlock}
+${werkstandBlock}${lueckenBlock}${schwerpunktBlock}${povBlock}${kontextBlock}${motivBlock}${strukturBlock}${weltBlock}
 ${_buildOutputFormat(axes, { scope: 'book', kategorien, zitatQuelle: 'dem Text' })}
 <buchinhalt seiten="${pageCount}">
 ${bookText}
@@ -117,7 +119,7 @@ ${chText}
 </kapitelinhalt>`;
 }
 
-export function buildBookReviewMultiPassPrompt(bookName, chapterAnalyses, totalPageCount, { erzaehlperspektive = null, erzaehlzeit = null, buchtyp = null, reviewSchwerpunkt = '', komplettContext = null, motivContext = null, strukturContext = null, weltContext = null, werkstand = null } = {}) {
+export function buildBookReviewMultiPassPrompt(bookName, chapterAnalyses, totalPageCount, { erzaehlperspektive = null, erzaehlzeit = null, buchtyp = null, reviewSchwerpunkt = '', komplettContext = null, motivContext = null, strukturContext = null, weltContext = null, werkstand = null, luecken = null } = {}) {
   const axes = bookReviewAxes(buchtyp);
   const kategorien = empfehlungKategorien(buchtyp, 'book');
   const werk = werkPhrase(buchtyp);
@@ -130,6 +132,7 @@ export function buildBookReviewMultiPassPrompt(bookName, chapterAnalyses, totalP
   const strukturBlock = _buildStrukturContextBlock(strukturContext, { achse: _strukturAchse(axes) });
   const weltBlock = _buildWeltContextBlock(weltContext, { achse: _weltAchse(axes) });
   const werkstandBlock = _buildWerkstandBlock(werkstand);
+  const lueckenBlock = _buildLueckenBlock(luecken, 'review');
   // Ein zu langes Kapitel kommt als mehrere Teil-Analysen an (`kapitelNr` gleich,
   // `teil` gesetzt). Gezählt und nummeriert wird nach Kapiteln, nicht nach Analysen —
   // sonst hielte das Modell die Teile für eigenständige Kapitel gleichen Namens.
@@ -159,7 +162,7 @@ ${_buildEmpfehlungenBlock({ kategorien, scope: 'book', werk, quelle: 'Text' })}
 HINWEIS: Für "beispielzitate" stehen im Multi-Pass keine Volltexte zur Verfügung.
 Nutze ausschliesslich die je Kapitel gelieferten "Belegzitate" und übernimm sie
 wörtlich. Liefern die Analysen keine, setze "beispielzitate" auf [] statt zu raten.
-${werkstandBlock}${schwerpunktBlock}${povBlock}${kontextBlock}${motivBlock}${strukturBlock}${weltBlock}
+${werkstandBlock}${lueckenBlock}${schwerpunktBlock}${povBlock}${kontextBlock}${motivBlock}${strukturBlock}${weltBlock}
 <kapitelanalysen kapitel="${kapitelCount}" analysen="${chapterAnalyses.length}" seiten="${totalPageCount}">
 ${synthIn}
 </kapitelanalysen>

@@ -121,6 +121,10 @@ Alle fünf Chats, eine Instanz: [chat-idee-selection.js](../public/js/chat/chat-
 - Herkunft `chat_<kind>` mit `ref` `msg:<id>:sel:<bahn>:<hash>`. `sel:` trennt markierte Stellen von übernommenen Vorschlägen (`msg:<id>:<idx>`), dieselbe Stelle am selben Ort wird nur einmal angelegt.
 - Gegated: [chat-idee-selection.test.mjs](../tests/unit/chat-idee-selection.test.mjs), [chat-idee-selection.spec.js](../tests/e2e-app/chat-idee-selection.spec.js).
 
+### In die Ablage
+
+Alle fünf Chats: Knopf «Antwort in Ablage kopieren» unter der Antwort ([chat-render-methods.js](../public/js/chat/chat-render-methods.js)#`_chatToStash`) und derselbe Weg für eine Markierung im Menü von oben (`toStash`). Nur mit Schreibrecht am Buch. Regeln: [ablage.md](ablage.md#aus-chats-und-alten-ständen).
+
 ### Übergabe an den Recherche-Chat
 
 Gilt für **Buch-, Plot- und Ideen-Chat**: Werkzeug `propose_recherche` ([prompts/chat-recherche.js](../public/js/prompts/chat-recherche.js)), Handler und Ablage [recherche-handoff.js](../routes/jobs/recherche-handoff.js), Knopf [chat-research-hint.html](../public/partials/chat-research-hint.html), Methode [research-chat-ask.js](../public/js/chat/research-chat-ask.js)#`makeResearchAskMethods`. Plot- und Ideen-Chat bekommen das Werkzeug nur, wenn `researchChatGate` für den User frei ist, und nur im agentischen Pfad. Nicht im Abschnitts-Chat: er hat keine Werkzeuge.

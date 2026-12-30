@@ -12,7 +12,7 @@
   padding: var(--space-20);
   border: var(--border-thin) solid var(--color-border);
   border-radius: var(--radius-xl);
-  background: var(--color-card-bg);
+  background: var(--color-surface);
   color: var(--color-text);
   box-shadow: var(--shadow-lg);
 }

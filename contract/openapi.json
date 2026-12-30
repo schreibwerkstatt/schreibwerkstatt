@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Schreibwerkstatt — Client-Vertrag (macOS, Android)",
-    "version": "api 25 · editorApi 1",
+    "version": "api 26 · editorApi 1",
     "description": "Die REST-Fläche, die die nativen Clients nutzen. Regeln, Versionen und Ablauf: contract/README.md. Antworten dürfen Felder tragen, die hier nicht stehen — ein Client ignoriert sie.",
-    "x-api": 25,
+    "x-api": 26,
     "x-editor-api": 1
   },
   "components": {
@@ -1329,7 +1329,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "description": "Herkunft (lib/ideen-status.js#IDEE_SOURCE_KINDS): vorschlagender Chat (`chat_page`, `chat_book`, `chat_research`, `chat_plot`, `chat_ideen`) oder Analyse-Befund (`chapter_review`, `book_review`, `continuity`, `redundancy`, `narrative_profile`). Unbekannter Wert → Eintrag ignorieren."
+            "description": "Herkunft (lib/ideen-status.js#IDEE_SOURCE_KINDS): vorschlagender Chat (`chat_page`, `chat_book`, `chat_research`, `chat_plot`, `chat_ideen`) oder Analyse-Befund (`chapter_review`, `book_review`, `continuity`, `redundancy`, `narrative_profile`, `plot_consistency`, `plot_abgleich`, `motif_consistency`, `draft_consistency`). Unbekannter Wert → Eintrag ignorieren."
           },
           "ref": {
             "type": [

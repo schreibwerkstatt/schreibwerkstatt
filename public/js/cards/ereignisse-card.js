@@ -12,18 +12,22 @@
 // Subtyp, Band-Geometrie, Event-Modell) und wird hier re-exportiert, damit
 // Tests und Konsumenten einen Einstieg behalten.
 import { setupCardLifecycle } from './card-lifecycle.js';
-import { hasEventYear, formatEventDateParts, validYear } from './ereignisse/date.js';
+import { hasEventYear, formatEventDateParts, eventDateInput, eventWording, validYear } from './ereignisse/date.js';
 import { subtypIcon, bandMarkerColor, eventSpanYears, POINT_SUBTYPES } from './ereignisse/subtyp.js';
 import {
   buildTimelineItems, timelineBounds, layoutBandItems, bandAxisTicks, buildBandModel,
 } from './ereignisse/band.js';
+import { bandZoomState, bandZoomMethods } from './ereignisse/band-zoom.js';
 import { normalizeEvent, normalizeEvents, compareEvents, sortEvents, eventGroupKey } from './ereignisse/model.js';
-import { ereignisEditMethods } from './ereignisse/edit.js';
+import { ereignisEditMethods, EVENT_TYPEN } from './ereignisse/edit.js';
 import { memoMethods } from './card-memo.js';
 import { activeFilterId, hasId, sameId } from '../chapter-filter.js';
 import { LIST_WINDOW_STEP_HEAVY, listWindowState, listWindowMethods } from '../list-window.js';
 import { actionMenuState, actionMenuMethods } from '../action-menu.js';
 import { figurAnzeigeName } from '../book/figur-name.js';
+import { isSelectedBook } from './book-guard.js';
+import { compareText } from '../i18n.js';
+import { dateTimeFormat } from '../utils.js';
 
 export { hasEventYear, formatEventDateParts };
 export { subtypIcon, bandMarkerColor, eventSpanYears, POINT_SUBTYPES };
@@ -57,7 +61,7 @@ function _inYearRange(ev, von, bis) {
   return y <= bis && end >= von;
 }
 
-export function applyEreignisseFilters(events, { suche = '', figurId = '', subtyp = '', kapitelId = '', seiteId = '', jahrVon = '', jahrBis = '' } = {}) {
+export function applyEreignisseFilters(events, { suche = '', figurId = '', typ = '', subtyp = '', kapitelId = '', seiteId = '', jahrVon = '', jahrBis = '' } = {}) {
   let result = events || [];
   const von = validYear(Number(jahrVon)), bis = validYear(Number(jahrBis));
   if (jahrVon !== '' && jahrBis !== '' && von !== null && bis !== null) {
@@ -68,6 +72,7 @@ export function applyEreignisseFilters(events, { suche = '', figurId = '', subty
     result = result.filter(ev => eventSearchText(ev).includes(q));
   }
   if (figurId) result = result.filter(ev => (ev.figuren || []).some(f => f.id === figurId));
+  if (typ) result = result.filter(ev => (ev.typ || 'persoenlich') === typ);
   if (subtyp) result = result.filter(ev => (ev.subtyp || 'sonstiges') === subtyp);
   if (kapitelId) result = result.filter(ev => hasId(ev.chapter_ids, kapitelId));
   // Die Abschnitts-Achse ist an ein gewaehltes Kapitel gebunden; die Combobox ist
@@ -94,13 +99,19 @@ export function registerEreignisseCard() {
     // daraus (selectedEventIndex()). Ereignisse mit ID spiegeln die Auswahl
     // zusätzlich in den Store (Deep-Link, Hervorhebung der Listenzeile).
     _selKey: null,
+    // Zoomstufe und Ausschnitt des Bands (ereignisse/band-zoom.js).
+    ...bandZoomState(),
     // Ereignis bearbeiten (ereignisse/edit.js).
     eventEditId: null,
     eventEditDraft: {},
     eventEditBusy: false,
     eventEditError: '',
     eventEditMessage: '',
+    eventEditMessageError: false,
     _msgTimer: null,
+    // Laden gescheitert und nichts anzuzeigen: eigener Zustand mit «Erneut
+    // versuchen», nicht «noch keine Analyse» mit dem Knopf für einen teuren Lauf.
+    eventsLoadError: false,
     // Chronologie-Banner: nur sicher datierte Ereignisse (Default) oder auch
     // geschätzte («ca.», aus dem Alter abgeleitet).
     chronoEstimated: false,
@@ -116,20 +127,17 @@ export function registerEreignisseCard() {
         showFlag: 'showEreignisseCard',
         resetState: {
           _selKey: null,
+          ...bandZoomState(),
           eventEditId: null,
           eventEditDraft: {},
           eventEditBusy: false,
           eventEditError: '',
           eventEditMessage: '',
+          eventEditMessageError: false,
+          eventsLoadError: false,
           ...listWindowState(LIST_WINDOW_STEP_HEAVY),
         },
-        load: async (root) => {
-          this._memos = {};
-          await root._reloadZeitstrahl();
-          // Nach dem Laden erneut spiegeln: bei einem Kaltstart (Palette-Klick,
-          // Deep-Link) stand die Auswahl schon, bevor die Liste da war.
-          this._syncSelectedEreignis();
-        },
+        load: () => this.loadEvents(),
         refreshNeedsBookId: false,
       });
       // Auswahl (Store-SSoT, vom Hash-Router/Palette gesetzt) auf den
@@ -140,6 +148,8 @@ export function registerEreignisseCard() {
       // Ausgewähltes Ereignis (Band-Klick, Deep-Link, Palette) muss im gerenderten
       // Fenster stehen — sonst findet der Sprung zur Zeile nichts.
       this.$watch(() => this.selectedEventIndex() ?? -1, (idx) => this.listWindowReveal(idx));
+      // Ist das Ereignis eines offenen Menüs nach einem Nachladen weg, schliesst es.
+      this.$watch(() => this.actionMenuTarget != null && !this.eventMenuEvent(), (gone) => { if (gone) this.closeActionMenu(); });
       // Das Jahres-Band rendert deklarativ aus bandModel() (reaktiv über
       // filteredEreignisse) — kein imperativer Render-Pfad, kein Lazy-Lib-Load,
       // kein asynchrones Layout. Damit gibt es keinen Einklapp-/Expandier-Effekt.
@@ -148,15 +158,16 @@ export function registerEreignisseCard() {
       // (layoutBandItems) braucht die echte Pixelbreite, um Chip-Breiten in
       // Prozent umzurechnen. ResizeObserver schreibt _bandWidth → bandModel()
       // rechnet reaktiv neu. Auf 16px gerundet, damit Sub-Pixel-Resizes nicht
-      // jedes Frame ein Re-Layout auslösen.
+      // jedes Frame ein Re-Layout auslösen. Gemessen wird der sichtbare Ausschnitt,
+      // nicht die Spur: die ist auf einer Zoomstufe breiter.
       if (typeof ResizeObserver !== 'undefined') {
         this._bandRO = new ResizeObserver((entries) => {
           const raw = entries[0]?.contentRect?.width || 0;
           const w = Math.round(raw / 16) * 16;
-          if (w && w !== this._bandWidth) this._bandWidth = w;
+          if (w) this._bandWidth = Math.max(320, w); // 320 = min-width der Spur
         });
         this.$nextTick(() => {
-          if (this.$refs.bandTrack) this._bandRO.observe(this.$refs.bandTrack);
+          if (this.$refs.bandScroll) this._bandRO.observe(this.$refs.bandScroll);
         });
       }
     },
@@ -172,17 +183,31 @@ export function registerEreignisseCard() {
     // Memo-Helper (cards/card-memo.js); Reset über this._memos = {} (load-Pfad).
     ...memoMethods,
     ...ereignisEditMethods,
+    ...bandZoomMethods,
     ...listWindowMethods,
     ...actionMenuMethods,
 
-    // Im Formular bleibt der native Rechtsklick des Textfelds.
+    async loadEvents() {
+      const bookId = Alpine.store('nav').selectedBookId;
+      this._memos = {};
+      const ok = await window.__app._reloadZeitstrahl();
+      if (!isSelectedBook(bookId)) return;
+      this.eventsLoadError = ok === false;
+      // Nach dem Laden erneut spiegeln: bei einem Kaltstart (Palette-Klick,
+      // Deep-Link) stand die Auswahl schon, bevor die Liste da war.
+      this._syncSelectedEreignis();
+    },
+
+    // Im Formular bleibt der native Rechtsklick des Textfelds. Das Ziel ist der
+    // Auswahl-Schlüssel, nicht die Listenposition: lädt die Liste bei offenem Menü
+    // nach, stünde dort ein anderes Ereignis.
     eventOpenMenu(domEvent, ev, i) {
       if (ev.id != null && this.eventEditId === ev.id) return;
-      this.openActionMenu(domEvent, 'ev:' + (ev.id ?? 'i' + i), i);
+      this.openActionMenu(domEvent, 'ev:' + (ev.id ?? 'i' + i), this._eventSelKey(ev));
     },
     eventMenuEvent() {
-      const i = this.actionMenuTarget;
-      return i == null ? null : (this.filteredEreignisse()[i] || null);
+      const i = this._eventIndexOf(this.actionMenuTarget);
+      return i == null ? null : this.filteredEreignisse()[i];
     },
 
     // Figuren, die in mindestens einem Ereignis vorkommen (Filter-Optionen).
@@ -219,17 +244,32 @@ export function registerEreignisseCard() {
       });
     },
 
-    // Liste sichtbarer Subtypen im aktuellen Buch — Filter zeigt nur was vorkommt.
+    // Arten (persönlich / Weltgeschehen), die im Buch vorkommen.
+    ereignisseTypListe() {
+      const events = Alpine.store('catalog').globalZeitstrahl;
+      return this._memo('typOpt', [events],
+        () => EVENT_TYPEN.filter(typ => (events || []).some(ev => (ev.typ || 'persoenlich') === typ)));
+    },
+
+    // Liste sichtbarer Subtypen im aktuellen Buch — Filter zeigt nur was vorkommt,
+    // sortiert nach dem angezeigten Namen.
     ereignisseSubtypListe() {
-      const seen = new Set();
-      for (const ev of (Alpine.store('catalog').globalZeitstrahl || [])) {
-        seen.add(ev.subtyp || 'sonstiges');
-      }
-      return [...seen].sort();
+      const events = Alpine.store('catalog').globalZeitstrahl;
+      return this._memo('subtypOpt', [events, Alpine.store('shell')?.uiLocale], () => {
+        const label = (s) => window.__app.t('events.subtyp.' + s);
+        return [...new Set((events || []).map(ev => ev.subtyp || 'sonstiges'))]
+          .sort((a, b) => compareText(label(a), label(b)));
+      });
     },
 
     formatEventDate(ev) {
       return formatEventDateParts(ev, (k, p) => window.__app.t(k, p));
+    },
+
+    // Wortlaut neben dem Datum («ca. 07.2005 · Cuxhaven»): nur, wo er mehr sagt und
+    // nicht schon Teil des Datums ist (Altersangabe, Ereignis ohne Datum).
+    eventWordingShown(ev) {
+      return ev.datum_aus_alter || !eventDateInput(ev, () => '-') ? '' : eventWording(ev);
     },
 
     // Die reinen Module direkt in den Alpine-Scope haengen, statt sie durch
@@ -245,12 +285,17 @@ export function registerEreignisseCard() {
     filteredEreignisse() {
       const events = Alpine.store('catalog').globalZeitstrahl;
       const f = Alpine.store('catalogUi').ereignisseFilters;
-      const suche = f.suche ?? '', figurId = f.figurId ?? '', subtyp = f.subtyp ?? '';
+      const suche = f.suche ?? '';
+      // Ein gemerkter Wert, den die Combobox nicht mehr anbietet, wirkt nicht
+      // (chapter-filter.js#activeFilterId) — sie zeigt dann «Alle …».
+      const figurId = f.figurId ? activeFilterId(f.figurId, this.ereignisseFigurOptionen()) : '';
+      const typ = f.typ && this.ereignisseTypListe().includes(f.typ) ? f.typ : '';
+      const subtyp = f.subtyp && this.ereignisseSubtypListe().includes(f.subtyp) ? f.subtyp : '';
       const jahrVon = f.jahrVon ?? '', jahrBis = f.jahrBis ?? '';
       const kapitelId = activeFilterId(f.kapitelId, this.ereignisseKapitelOptionen());
       const seiteId = kapitelId ? activeFilterId(f.seiteId, this.ereignisseSeitenOptionen()) : '';
-      return this._memo('filtered', [events, suche, figurId, kapitelId, seiteId, subtyp, jahrVon, jahrBis],
-        () => applyEreignisseFilters(events, { suche, figurId, kapitelId, seiteId, subtyp, jahrVon, jahrBis }));
+      return this._memo('filtered', [events, suche, figurId, kapitelId, seiteId, typ, subtyp, jahrVon, jahrBis],
+        () => applyEreignisseFilters(events, { suche, figurId, kapitelId, seiteId, typ, subtyp, jahrVon, jahrBis }));
     },
 
     // Jahres-Zoom: Anzeige-Label des aktiven Zeitraums ('' = kein Zoom).
@@ -278,10 +323,12 @@ export function registerEreignisseCard() {
         && JSON.stringify(c.zeitstrahlChronologyEstimated) !== JSON.stringify(c.zeitstrahlChronology);
     },
 
-    // Kurze Bestätigung oben in der Karte; verschwindet nach ein paar Sekunden.
-    _flashMessage(msg) {
+    // Kurze Meldung am oberen Bildrand der Karte (klebt beim Scrollen);
+    // verschwindet nach ein paar Sekunden.
+    _flashMessage(msg, isError = false) {
       clearTimeout(this._msgTimer);
       this.eventEditMessage = msg;
+      this.eventEditMessageError = isError;
       this._msgTimer = setTimeout(() => { this.eventEditMessage = ''; }, 8000);
     },
 
@@ -300,11 +347,15 @@ export function registerEreignisseCard() {
     selectedEventIndex() {
       const list = this.filteredEreignisse();
       const key = this._selKey;
-      return this._memo('selIdx', [list, key], () => {
-        if (key == null) return null;
-        const idx = list.findIndex(ev => this._eventSelKey(ev) === key);
-        return idx >= 0 ? idx : null;
-      });
+      return this._memo('selIdx', [list, key], () => this._eventIndexOf(key));
+    },
+
+    // Position des Ereignisses mit diesem Auswahl-Schlüssel in der gefilterten
+    // Liste, sonst null.
+    _eventIndexOf(key) {
+      if (key == null) return null;
+      const idx = this.filteredEreignisse().findIndex(ev => this._eventSelKey(ev) === key);
+      return idx >= 0 ? idx : null;
     },
 
     // Ein Ereignis auswählen (Marker- oder Datums-Klick). Mit ID auch im Store,
@@ -363,8 +414,8 @@ export function registerEreignisseCard() {
     selectTimelineEvent(index) {
       this._selectEventAt(index);
       this.$nextTick(() => {
-        const marker = this.$root?.querySelector(`.gz-band-marker[data-ev-index="${index}"]`);
-        marker?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        this.$refs.bandScroll?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        this.bandScrollToEvent(index);
       });
     },
 
@@ -393,10 +444,13 @@ export function registerEreignisseCard() {
     // Array-Referenz solange Daten/Filter unverändert, also rechnet das Layout
     // nur bei echtem Wechsel neu. Das Template ruft bandModel() mehrfach pro
     // Render (Höhe, Tick-Loop, Marker-Loop) — Memo hält das Layout stabil.
+    // Auf einer Zoomstufe ist die Spur so breit, wie deren Säulen es brauchen.
     bandModel() {
       const events = this.filteredEreignisse();
-      return this._memo('band', [events, this._bandWidth],
-        () => buildBandModel(events, this._bandWidth));
+      const stage = this.bandZoomStage();
+      return this._memo('band', [events, this._bandWidth, stage], () => (!stage || stage.auto
+        ? buildBandModel(events, this._bandWidth)
+        : buildBandModel(events, stage.width, { unit: stage.unit, viewPx: this._bandWidth })));
     },
 
     // Anzahl datierter Events (auf der Achse). Treibt die Sichtbarkeit des Bands
@@ -411,22 +465,49 @@ export function registerEreignisseCard() {
     // mit Custom-Props ist das etablierte Muster (vgl. --span-years/--progress).
     bandMarkerStyle(m) {
       const style = {
-        left: m.x.toFixed(3) + '%',
+        left: m.x.toFixed(6) + '%', // sechs Stellen: eine gezoomte Spur kann Millionen Pixel breit sein
         '--gz-band-lane': m.lane,
         '--gz-marker-color': m.kind === 'more' ? 'var(--color-muted)' : bandMarkerColor(m.subtyp, m.extern),
       };
-      if (m.isRange) style.width = m.widthPct.toFixed(3) + '%';
+      if (m.isRange) style.width = m.widthPct.toFixed(6) + '%';
       return style;
     },
 
     // Tipp/Label eines „+N"-Markers: Anzahl + Zeitraum + was der Klick tut.
     bandMoreLabel(m) {
       const app = window.__app;
-      const range = m.yearFrom === m.yearTo ? String(m.yearFrom) : app.t('events.span', { start: m.yearFrom, ende: m.yearTo });
-      // Schon auf genau diese Jahre gezoomt: der Klick springt zur Liste (onBandMarkerClick).
+      const label = (at) => this.formatEventDate({ datum_year: at.year, datum_month: at.month, datum_day: at.day });
+      const start = label(m.from), ende = label(m.to);
+      const range = start === ende ? start : app.t('events.span', { start, ende });
+      return app.tn(this._bandMoreJumps(m) ? 'events.timelineClusterJump' : 'events.timelineCluster', m.count, { range });
+    },
+
+    // Ein „+N"-Klick springt zur Liste statt zu zoomen, wenn der Zoom nichts mehr
+    // auflöst: das Band zeigt schon Monate, oder genau diese Jahre sind gezoomt.
+    _bandMoreJumps(m) {
+      if (m.from.month !== undefined) return true;
       const f = Alpine.store('catalogUi').ereignisseFilters;
-      const zoomed = String(f.jahrVon) === String(m.yearFrom) && String(f.jahrBis) === String(m.yearTo);
-      return app.tn(zoomed ? 'events.timelineClusterJump' : 'events.timelineCluster', m.count, { range });
+      return String(f.jahrVon) === String(m.yearFrom) && String(f.jahrBis) === String(m.yearTo);
+    },
+
+    // Tipp/Label eines Markers: Datum und Ereignis.
+    bandMarkerLabel(m) {
+      if (m.kind === 'more') return this.bandMoreLabel(m);
+      const ev = this.filteredEreignisse()[m.id];
+      return ev ? `${this.formatEventDate(ev)}: ${m.content}` : m.content;
+    },
+
+    // Achsen-Beschriftung: Jahr, im Monatsband der Monat («Jul», am Anfang «Jul 2005»),
+    // im Wochenband der Tag des Montags («11.»).
+    bandTickLabel(tick) {
+      if (tick.month == null) return String(tick.year);
+      const locale = Alpine.store('shell')?.uiLocale;
+      if (tick.day != null) {
+        return tick.label ? dateTimeFormat(locale, { day: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, 0, tick.day))) : '';
+      }
+      const name = dateTimeFormat(locale, { month: 'short', timeZone: 'UTC' })
+        .format(new Date(Date.UTC(2000, tick.month - 1, 1)));
+      return tick.withYear ? `${name} ${tick.year}` : name;
     },
 
     // Klick auf einen Band-Marker → zum Listeneintrag scrollen + hervorheben.
@@ -437,7 +518,7 @@ export function registerEreignisseCard() {
     onBandMarkerClick(m) {
       if (m?.kind === 'more' && m.yearFrom != null) {
         const f = Alpine.store('catalogUi').ereignisseFilters;
-        if (String(f.jahrVon) !== String(m.yearFrom) || String(f.jahrBis) !== String(m.yearTo)) {
+        if (!this._bandMoreJumps(m)) {
           const ev = this.filteredEreignisse()[m.id];
           f.jahrVon = m.yearFrom; f.jahrBis = m.yearTo;
           this.$nextTick(() => {

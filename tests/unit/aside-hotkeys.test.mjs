@@ -25,7 +25,7 @@ test('leere Markierung lässt den Entwurf unverändert', () => {
   assert.equal(quoteIntoDraft(undefined, '', q), '');
 });
 
-test('Kürzel greift nur mit ⌘/Strg+Shift auf der physischen Ziffer 1/2/3', () => {
+test('Kürzel greift nur mit ⌘/Strg+Shift auf der physischen Ziffer 1/2/8', () => {
   const calls = [];
   const root = {
     ...asideHotkeyMethods,
@@ -40,10 +40,19 @@ test('Kürzel greift nur mit ⌘/Strg+Shift auf der physischen Ziffer 1/2/3', ()
   root.handleAsideHotkey(e2);
   root.handleAsideHotkey(ev({ ctrlKey: true, code: 'Digit1', key: '1' }));                 // ohne Shift: Browser-Tab
   root.handleAsideHotkey(ev({ ctrlKey: true, shiftKey: true, altKey: true, code: 'Digit1' })); // AltGr
-  root.handleAsideHotkey(ev({ ctrlKey: true, shiftKey: true, code: 'Digit3' }));             // Ablage
+  root.handleAsideHotkey(ev({ ctrlKey: true, shiftKey: true, code: 'Digit8' }));             // Ablage
   root.handleAsideHotkey(ev({ ctrlKey: true, shiftKey: true, code: 'Digit4' }));
   assert.deepEqual(calls, ['chat', 'ideen', 'ablage']);
   assert.ok(e1.prevented && e2.prevented);
+});
+
+test('⌘+Shift+3 bis 6 bleiben frei: macOS macht damit Bildschirmfotos', () => {
+  for (const n of [3, 4, 5, 6]) {
+    let slot = null;
+    const root = { ...asideHotkeyMethods, canOpenPageAside: () => true, openPageAsideFromKeyboard(s) { slot = s; } };
+    root.handleAsideHotkey({ metaKey: true, shiftKey: true, code: `Digit${n}`, preventDefault() {} });
+    assert.equal(slot, null, `Digit${n}`);
+  }
 });
 
 test('Kürzel ohne offene Leiste-Berechtigung fällt durch', () => {

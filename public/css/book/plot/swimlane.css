@@ -15,7 +15,7 @@
     margin-bottom: var(--space-sm);
   }
   .plot-thread-bar-label { font-size: var(--font-size-xs); font-weight: var(--fw-semibold); color: var(--color-muted); }
-  .plot-thread-bar-hint { font-size: var(--font-size-micro); color: var(--color-muted); }
+  .plot-thread-bar-hint { font-size: var(--font-size-xs); color: var(--color-muted); }
   .plot-thread-chip {
     --col-accent: var(--card-accent);
     border-left: 3px solid var(--col-accent);
@@ -28,7 +28,7 @@
     padding: var(--space-2xs) var(--space-xs);
     border: 1px solid var(--card-accent);
     border-radius: var(--radius-none);
-    background: var(--color-card-bg);
+    background: var(--color-surface);
     color: var(--color-text);
   }
 
@@ -98,7 +98,7 @@
        lugt über dem freien Raum darüber hervor. Stretch füllt die volle
        Zeilenhöhe, sodass die opake Ecke die Spalte komplett verdeckt. */
     align-self: stretch;
-    font-size: var(--font-size-micro);
+    font-size: var(--font-size-xs);
     color: var(--color-muted);
     padding-bottom: var(--space-xs);
     border-bottom: 2px solid var(--color-border);
@@ -169,7 +169,7 @@
     padding: var(--space-2xs) var(--space-xs);
     border: 1px solid var(--card-accent);
     border-radius: var(--radius-none);
-    background: var(--color-card-bg);
+    background: var(--color-surface);
     color: var(--color-text);
   }
 
@@ -214,7 +214,7 @@
 
   /* „Eigene Akte"-Marker im Lane-Label + aktiver Fork-Toggle. */
   .plot-swim-lane-ownacts {
-    font-size: var(--font-size-micro);
+    font-size: var(--font-size-xs);
     font-weight: var(--fw-semibold);
     color: var(--col-accent);
   }

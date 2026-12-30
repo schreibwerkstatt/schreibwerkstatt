@@ -59,7 +59,7 @@ export const adminSettingsMethods = {
       // ebenso eine Wahl, die der User während des Ladens getroffen hat.
       if (!this.adminSettingsLoadedOnce) {
         const cur = this.adminSettingsForm['ai.provider'];
-        if (this.adminSettingsProviderSubtab === subtabBefore
+        if (!this._adminProviderChosen && this.adminSettingsProviderSubtab === subtabBefore
             && (cur === 'claude' || cur === 'ollama' || cur === 'openai-compat')) {
           this.adminSettingsProviderSubtab = cur;
         }

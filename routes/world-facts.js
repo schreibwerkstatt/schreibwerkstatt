@@ -21,7 +21,7 @@ function sendEditError(res, e) {
 // Embedding-Index (Kind `fact`) nachziehen; Delta-Lauf, non-fatal.
 function _reindex(bookId) {
   try { require('./jobs/embed-index').enqueueEmbedIndexJob(bookId); }
-  catch (e) { logger.warn(`Welt-Fakt-Pflege: Embedding-Index nicht angestossen (Buch ${bookId}): ${e.message}`); }
+  catch (e) { logger.warn(`Buchfakt-Pflege: Embedding-Index nicht angestossen (Buch ${bookId}): ${e.message}`); }
 }
 
 // Welt-Fakten eines Buchs laden. Schreibpfade: die Komplettanalyse (Full-Replace) und

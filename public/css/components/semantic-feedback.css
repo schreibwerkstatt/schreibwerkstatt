@@ -40,7 +40,7 @@
   margin-left: var(--space-2xs);
   max-width: 18em;
   color: var(--color-err-text);
-  font-size: var(--font-size-micro);
+  font-size: var(--font-size-xs);
 }
 
 /* Lernstand (x-semantic-learning-status): Profil-Reiter «Lernstand» (eigenes

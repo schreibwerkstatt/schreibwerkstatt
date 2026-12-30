@@ -6,7 +6,7 @@
 // x-for-Zeile und nutzt Comboboxen, die Karten-Methoden über den gemergten Scope
 // aufrufen. Ein Fixture-Harness sähe weder die Include-Kette noch verschluckte
 // Alpine-Expression-Fehler (der Console-Guard der Fixtures schon).
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const CARD = '.card--orte';
@@ -29,7 +29,7 @@ test('schauplätze: anlegen, Unterort eingerückt, bearbeiten, Typ übersetzt, l
   await expect(form).toHaveCount(0);
   const stadtRow = card.locator('.ort-list .entity-row', { hasText: stadtName });
   await expect(stadtRow).toBeVisible();
-  await expect(stadtRow.locator('.ort-manual-tag')).toBeVisible();
+  await expect(stadtRow.locator('.tag--curated')).toBeVisible();
 
   // 2) Unterort mit Typ per API (Combobox-Bedienung ist nicht Testgegenstand),
   //    dann neu laden: er steht eingerückt direkt unter dem Elternort.
@@ -42,6 +42,11 @@ test('schauplätze: anlegen, Unterort eingerückt, bearbeiten, Typ übersetzt, l
       body: JSON.stringify({ name: hotelName, typ: 'gebaeude', parent: stadt }),
     });
     const hotel = (await r.json()).id;
+    // Buchfakt über den Ort: erscheint im Detail unter «Im Buch festgehalten».
+    await fetch(`/world-facts/${bookId}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kategorie: 'ort', subjekt: hotelName, fakt: 'Das Hotel hat zwölf Zimmer.' }),
+    });
     await window.__app.loadOrte(bookId);
     return { stadt, hotel };
   }, { bookId, stadtName, hotelName });
@@ -57,6 +62,7 @@ test('schauplätze: anlegen, Unterort eingerückt, bearbeiten, Typ übersetzt, l
   await hotelItem.locator('.row-expand').click();
   const detail = hotelItem.locator('.entity-detail');
   await expect(detail.locator('.entity-ref').first()).toBeVisible();
+  await expect(detail.locator('.katalog-buchfakten')).toContainText('Das Hotel hat zwölf Zimmer.');
   await detail.getByRole('button', { name: /Bearbeiten|Edit/ }).click();
   const editForm = detail.locator('.ort-edit');
   await expect(editForm).toBeVisible();
@@ -139,4 +145,29 @@ test('schauplätze: verwaiste Orte gesammelt löschen', async ({ page }) => {
   await expect.poll(() => gets).toBeGreaterThan(getsBefore);
   await expect(card.locator('.ort-list .entity-row')).toHaveCount(2);
   await expect(kapelleItem).not.toHaveClass(/ort-list-item--child/);
+});
+
+test('schauplätze: ein einzelnes geschütztes Feld wieder der Analyse geben', async ({ page }) => {
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  const ort = { id: 'ort_1', name: 'Zollhaus', typ: 'gebaeude', stimmung: 'eng', manual_fields: ['name', 'stimmung'],
+    manually_edited: true, analysis_known: true, kapitel: [], figuren: [] };
+  await page.route(`**/locations/${bookId}`, (route) => (route.request().method() === 'GET'
+    ? route.fulfill({ json: { orte: [ort], updated_at: '2026-10-01T10:00:00Z' } }) : route.fallback()));
+  let body = null;
+  await page.route(`**/locations/${bookId}/ort_1/restore-analysis`, (route) => {
+    body = route.request().postDataJSON();
+    ort.manual_fields = ort.manual_fields.filter(f => !body.fields.includes(f));
+    return route.fulfill({ json: { ok: true, changed: true, restored: body.fields, unprotected: body.fields } });
+  });
+  await page.evaluate(() => window.__app.toggleOrteCard());
+  const card = page.locator(CARD);
+  await card.locator('.ort-list .row-expand').first().click();
+  const schutz = card.locator('.entity-schutz');
+  await expect(schutz.locator('.chip')).toHaveCount(2);
+  await schutz.getByRole('button', { name: /(Stimmung|Mood)$/ }).click();
+  await expect(page.locator('#app-confirm-dialog[open]')).toContainText(/Stimmung|Mood/);
+  await page.locator('#app-confirm-dialog[open] .confirm-dialog-btn--primary, #app-confirm-dialog[open] button.primary').first().click();
+  await expect(schutz.locator('.chip')).toHaveCount(1);
+  expect(body).toEqual({ fields: ['stimmung'] });
 });

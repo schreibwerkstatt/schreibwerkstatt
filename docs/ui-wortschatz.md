@@ -146,7 +146,7 @@ Status während eines Laufs steht im Passiv: «Wird gespeichert …», «Abschni
 | **Figur** | character | Person im Buch, auch in der Figuren-Werkstatt. |
 | **Katalogfigur** | catalogue character | Figur aus der Komplettanalyse, im Gegensatz zur Werkstatt-Figur. |
 | **Schauplatz** | location | Ort der Handlung im Katalog. «Ort» bleibt für reale Orte auf der Landkarte, den Verlagsort und die Stelle einer Idee. |
-| **Welt-Fakt** | world fact | Aussage über die Welt des Buchs. |
+| **Buchfakt** | book fact | Aussage, die der Text festhält: zu Figur, Schauplatz, Objekt, Regel, Technik oder Kultur. «Welt-Fakt» passt nicht, die meisten betreffen Figuren. |
 | **Zeitstrahl** | timeline | Die Ereignisse in ihrer Reihenfolge. |
 | **Strang** | thread | Handlungsstrang im Plot-Board. |
 | **Idee** | idea | Eintrag im Ideen-Board, auch wenn er eine Aufgabe ist. |
@@ -166,6 +166,6 @@ Status während eines Laufs steht im Passiv: «Wird gespeichert …», «Abschni
 | **Benutzer** | user | Person mit Konto. |
 | **Besitzer** | owner | Wem ein Buch oder eine Quelle gehört. |
 | **E-Mail** | email | Nachricht oder Adresse. In Zusammensetzungen kurz: «Test-Mail». |
-| **Katalog** | catalogue | Figuren, Schauplätze, Szenen und Welt-Fakten aus der Komplettanalyse. |
+| **Katalog** | catalogue | Figuren, Schauplätze, Szenen und Buchfakten aus der Komplettanalyse. |
 
 Englische Texte sind britisch geschrieben (analyse, colour, catalogue).

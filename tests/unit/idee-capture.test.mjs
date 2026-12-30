@@ -66,19 +66,38 @@ test('Ein Weg: jede Befund-Oberfläche nutzt den Kern, Herkunft aus der SSoT', (
     'public/partials/kontinuitaet-issue.html': /x-idee-capture="kontinuitaetIdeeSpec\(issue\)"/,
     'public/partials/buchlandkarte-redundanz.html': /x-idee-capture="redundanzIdeeSpec\(pair\)"/,
     'public/partials/erzaehlprofil-befund.html': /x-idee-capture="erzaehlprofilIdeeSpec\('autor', b\)"/,
+    'public/partials/plot-ki-runs.html': /x-idee-capture="konfliktIdeeSpec\(k\)"/,
+    'public/partials/plot-abgleich.html': /x-idee-capture="abgleichIdeeSpec\(b\)"/,
+    'public/partials/motiv-befunde.html': /x-idee-capture="konfliktIdeeSpec\(k\)"/,
+    'public/partials/werkstatt-consistency-detail.html': /x-idee-capture="konfliktIdeeSpec\(k\)"/,
     'public/partials/buchreview.html': /@click="captureReviewIdee\(\$event, 'book_review'\)"/,
     'public/partials/kapitelreview.html': /@click="captureReviewIdee\(\$event, 'chapter_review', \$app\.kapitelReviewChapterId\)"/,
   };
   for (const [file, re] of Object.entries(surfaces)) assert.match(read(file), re, file);
   const kinds = new Set();
   for (const f of ['public/js/book/kontinuitaet.js', 'public/js/book/redundanz.js', 'public/js/book/erzaehlprofil.js',
+    'public/js/book/plot/konflikt-actions.js', 'public/js/book/plot/abgleich.js', 'public/js/book/motiv/consistency.js', 'public/js/figur-werkstatt/vorschlaege.js',
     'public/js/book/review.js', 'public/partials/buchreview.html', 'public/partials/kapitelreview.html']) {
     const src = read(f);
     assert.equal(/['"`]\/ideen['"`]/.test(src), false, `${f} schreibt selbst nach /ideen`);
     for (const m of src.matchAll(/kind: '([a-z_]+)'|captureReviewIdee\(\$event, '([a-z_]+)'/g)) kinds.add(m[1] || m[2]);
   }
   for (const k of kinds) assert.ok(IDEE_SOURCE_KINDS.includes(k), `unbekannte Herkunft ${k}`);
-  assert.deepEqual([...kinds].sort(), ['book_review', 'chapter_review', 'continuity', 'narrative_profile', 'redundancy']);
+  assert.deepEqual([...kinds].sort(), ['book_review', 'chapter_review', 'continuity', 'draft_consistency', 'motif_consistency',
+    'narrative_profile', 'plot_abgleich', 'plot_consistency', 'redundancy']);
+});
+
+test('Plot-, Motiv- und Figur-Befund: Text nennt den Gegenstand, unsicherer Beleg → Buch', async () => {
+  const { konfliktActionMethods } = await import('../../public/js/book/plot/konflikt-actions.js');
+  const { consistencyMethods } = await import('../../public/js/book/motiv/consistency.js');
+  const { vorschlaegeMethods: werkstatt } = await import('../../public/js/figur-werkstatt/vorschlaege.js');
+  const k = { beat: 'Der Schuss', problem: 'Kommt zu früh.', vorschlag: 'Später.', fundstelle: { page_id: 7 } };
+  assert.deepEqual(konfliktActionMethods.konfliktIdeeSpec(k), { kind: 'plot_consistency', text: 'Der Schuss: Kommt zu früh.\nSpäter.', pageId: 7 });
+  assert.equal(konfliktActionMethods.konfliktIdeeSpec({ ...k, beat: '—', fundstelle: { page_id: 7, weak: true } }).pageId, null);
+  assert.equal(konfliktActionMethods.konfliktIdeeSpec({ ...k, beat: '—' }).text, 'Kommt zu früh.\nSpäter.');
+  assert.deepEqual(consistencyMethods.konfliktIdeeSpec.call(consistencyMethods, { motiv: '—', problem: 'P' }), { kind: 'motif_consistency', text: 'P', pageId: null });
+  const self = { selectedDraft: () => ({ name: 'Anna' }) };
+  assert.deepEqual(werkstatt.konfliktIdeeSpec.call(self, { problem: 'Zu jung' }), { kind: 'draft_consistency', text: 'Anna: Zu jung' });
 });
 
 test('Chats: jeder Ideen-Schreibweg trägt die Herkunft des Chats', async () => {

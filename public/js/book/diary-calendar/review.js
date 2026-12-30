@@ -2,20 +2,27 @@
 // lesend) samt Datums-Labels. Teil von book/diary-calendar.js (Facade).
 
 import { formatIsoDay } from '../../utils.js';
+import { listWindowState, listWindowMethods } from '../../list-window.js';
 import { _computeAnniversary, _computeRange, _ensureCache } from './pure.js';
 
 export const diaryReviewMethods = {
+  // Fenster der Zeitraum-Liste, Schlüssel `diaryRangeKey()`: jeder neue Zeitraum
+  // beginnt wieder oben.
+  ...listWindowState(),
+  ...listWindowMethods,
+
   // Bezugstag = heute als `MM-DD`, TZ-aware (app.timezone), nicht Browser-TZ.
   diaryAnniversaryToday() {
     return this._diaryToday().slice(5);
   },
 
   // [{ key, year, yearsAgo, weekday, preview, page }] absteigend nach Jahr.
-  // Cache an pagesRef + Bezugstag gekoppelt (Invalidierung in diaryCalendarPagesMap).
+  // Cache an pagesRef + Bezugstag + Sprache gekoppelt (Invalidierung in diaryCalendarPagesMap).
   diaryAnniversaryEntries() {
     const cache = _ensureCache(this);
     const mmdd = this.diaryAnniversaryToday();
-    if (cache.pagesRef === this.$store.nav.pages && cache.anniversary && cache.anniversaryKey === mmdd) {
+    const ck = `${this._diaryToday()}|${this.$store.shell.uiLocale}`;
+    if (cache.pagesRef === this._diaryPages() && cache.anniversary && cache.anniversaryKey === ck) {
       return cache.anniversary;
     }
     const lists = this.diaryCalendarDayLists();
@@ -26,16 +33,20 @@ export const diaryReviewMethods = {
       preview: e.page?.preview_text || '',
     }));
     cache.anniversary = list;
-    cache.anniversaryKey = mmdd;
+    cache.anniversaryKey = ck;
     return list;
   },
 
+  diaryRangeKey() {
+    return `${this.diaryRangeFrom}|${this.diaryRangeTo}`;
+  },
+
   // [{ key, dateLabel, weekday, preview, page }] absteigend nach Datum.
-  // Cache an pagesRef + Von/Bis-Bereich gekoppelt.
+  // Cache an pagesRef + Von/Bis-Bereich + Sprache gekoppelt.
   diaryRangeEntries() {
     const cache = _ensureCache(this);
-    const ck = `${this.diaryRangeFrom}|${this.diaryRangeTo}`;
-    if (cache.pagesRef === this.$store.nav.pages && cache.range && cache.rangeKey === ck) {
+    const ck = `${this.diaryRangeKey()}|${this.$store.shell.uiLocale}`;
+    if (cache.pagesRef === this._diaryPages() && cache.range && cache.rangeKey === ck) {
       return cache.range;
     }
     const lists = this.diaryCalendarDayLists();

@@ -18,17 +18,22 @@
           <span class="chat-vorschlag-label"
             x-text="chatIdeeState(e.p) === 'applied' ? $app.t(e.p.type === 'idee_update' ? 'chat.ideeUpdated' : 'chat.ideeCaptured') : chatIdeeState(e.p) === 'discarded' ? $app.t('chat.discarded') : $app.t(e.p.type === 'idee_update' ? 'chat.ideeUpdateSuggestion' : 'chat.ideeSuggestion')"></span>
           <span class="chat-vorschlag-actions" x-show="$app.canEdit() && chatIdeeState(e.p) !== 'applied'">
-            <button type="button" class="chat-vorschlag-btn" x-show="chatIdeeState(e.p) === 'open'"
-              @click="e.p.type === 'idee_update' ? applyChatIdeeUpdate(msg, e.idx) : captureChatIdee(msg, e.idx)" :disabled="!!e.p._busy">
+            <button type="button" class="icon-btn icon-btn--ghost" :class="{ 'icon-btn--success': e.p.type === 'idee_update' }" x-show="chatIdeeState(e.p) === 'open'"
+              @click="e.p.type === 'idee_update' ? applyChatIdeeUpdate(msg, e.idx) : captureChatIdee(msg, e.idx)" :disabled="!!e.p._busy"
+              :data-tip="$app.t(e.p.type === 'idee_update' ? 'chat.apply' : 'chat.ideeCapture')" :aria-label="$app.t(e.p.type === 'idee_update' ? 'chat.apply' : 'chat.ideeCapture')">
               <span x-show="e.p._busy" class="spinner"></span>
-              <span x-text="$app.t(e.p.type === 'idee_update' ? 'chat.apply' : 'chat.ideeCapture')"></span>
+              <svg x-show="!e.p._busy" class="icon" aria-hidden="true"><use :href="'/icons.svg#' + (e.p.type === 'idee_update' ? 'check' : 'lightbulb')"/></svg>
             </button>
-            <button type="button" class="chat-vorschlag-btn chat-vorschlag-btn--ghost" x-show="chatIdeeState(e.p) === 'open' && e.p.type !== 'idee_update'"
+            <button type="button" class="icon-btn icon-btn--ghost" :class="{ 'is-active': e.p._editing }" :aria-expanded="!!e.p._editing" x-show="chatIdeeState(e.p) === 'open' && e.p.type !== 'idee_update'"
               @click="editChatIdee(e.p)" :disabled="!!e.p._busy"
-              x-text="e.p._editing ? $app.t('chat.proposalEditDone') : $app.t('chat.proposalEdit')"></button>
-            <button type="button" class="chat-vorschlag-btn chat-vorschlag-btn--ghost"
+              :data-tip="$app.t(e.p._editing ? 'chat.proposalEditDone' : 'chat.proposalEdit')" :aria-label="$app.t(e.p._editing ? 'chat.proposalEditDone' : 'chat.proposalEdit')">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
+            </button>
+            <button type="button" class="icon-btn icon-btn--ghost"
               @click="toggleDiscardChatIdee(msg, e.idx)" :disabled="!!e.p._busy"
-              x-text="chatIdeeState(e.p) === 'discarded' ? $app.t('chat.restore') : $app.t('chat.discard')"></button>
+              :data-tip="chatIdeeState(e.p) === 'discarded' ? $app.t('chat.restore') : $app.t('chat.discard')" :aria-label="chatIdeeState(e.p) === 'discarded' ? $app.t('chat.restore') : $app.t('chat.discard')">
+              <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + (chatIdeeState(e.p) === 'discarded' ? 'rotate-ccw' : 'x')"/></svg>
+            </button>
           </span>
         </div>
         <!-- Änderung an einer bestehenden Idee: Feld für Feld vorher → nachher, dazu der geprüfte Beleg -->

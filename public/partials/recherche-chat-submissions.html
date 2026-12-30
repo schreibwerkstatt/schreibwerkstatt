@@ -15,17 +15,22 @@
         <div class="chat-vorschlag-header">
           <span class="chat-vorschlag-label" x-text="researchSubmissionLabel(e.p)"></span>
           <span class="chat-vorschlag-actions" x-show="$app.canEdit()">
-            <button type="button" class="chat-vorschlag-btn" x-show="researchSubmissionState(e.p) === 'open'"
-                    @click="applyResearchSubmission(msg, e.idx)" :disabled="isResearchSubmissionBusy(msg, e.idx)">
+            <button type="button" class="icon-btn icon-btn--ghost icon-btn--success" x-show="researchSubmissionState(e.p) === 'open'"
+              @click="applyResearchSubmission(msg, e.idx)" :disabled="isResearchSubmissionBusy(msg, e.idx)"
+              :data-tip="researchSubmissionApplyLabel(e.p)" :aria-label="researchSubmissionApplyLabel(e.p)">
               <span x-show="isResearchSubmissionBusy(msg, e.idx)" class="spinner"></span>
-              <span x-text="researchSubmissionApplyLabel(e.p)"></span>
+              <svg x-show="!isResearchSubmissionBusy(msg, e.idx)" class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
             </button>
-            <button type="button" class="chat-vorschlag-btn chat-vorschlag-btn--ghost" x-show="researchSubmissionState(e.p) === 'applied'"
-                    @click="openResearchSubmissionTarget(e.p)"
-                    x-text="$app.t(e.p.type === 'vergleichstitel_add' ? 'recherche.chat.submission.openPublication' : 'recherche.chat.submission.openSubmissions')"></button>
-            <button type="button" class="chat-vorschlag-btn chat-vorschlag-btn--ghost" x-show="researchSubmissionCanDiscard(e.p)"
-                    @click="toggleDiscardResearchSubmission(msg, e.idx)" :disabled="isResearchSubmissionBusy(msg, e.idx)"
-                    x-text="researchSubmissionState(e.p) === 'discarded' ? $app.t('chat.restore') : $app.t('chat.discard')"></button>
+            <button type="button" class="icon-btn icon-btn--ghost" x-show="researchSubmissionState(e.p) === 'applied'"
+              @click="openResearchSubmissionTarget(e.p)"
+              :data-tip="$app.t(e.p.type === 'vergleichstitel_add' ? 'recherche.chat.submission.openPublication' : 'recherche.chat.submission.openSubmissions')" :aria-label="$app.t(e.p.type === 'vergleichstitel_add' ? 'recherche.chat.submission.openPublication' : 'recherche.chat.submission.openSubmissions')">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#book-open"/></svg>
+            </button>
+            <button type="button" class="icon-btn icon-btn--ghost" x-show="researchSubmissionCanDiscard(e.p)"
+              @click="toggleDiscardResearchSubmission(msg, e.idx)" :disabled="isResearchSubmissionBusy(msg, e.idx)"
+              :data-tip="researchSubmissionState(e.p) === 'discarded' ? $app.t('chat.restore') : $app.t('chat.discard')" :aria-label="researchSubmissionState(e.p) === 'discarded' ? $app.t('chat.restore') : $app.t('chat.discard')">
+              <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + (researchSubmissionState(e.p) === 'discarded' ? 'rotate-ccw' : 'x')"/></svg>
+            </button>
           </span>
         </div>
         <div class="chat-vorschlag-title" x-text="researchSubmissionName(e.p)"></div>

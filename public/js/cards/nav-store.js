@@ -14,8 +14,8 @@
 // Bewusst NICHT hier: booksLoaded/bookRoles/treeLoading u.ä. — das ist
 // Lade-Mechanik, eng an Root-Methoden gekoppelt und nicht cross-card gelesen.
 //
-// Permalink-Spiegel (werkstattDraftId/plotBeatId/rueckblickEntryId): die jeweilige
-// Karte hält ihren eigenen SSoT (selectedDraftId/editingBeatId/selectedRueckblickId)
+// Permalink-Spiegel (werkstattDraftId/plotBeatId/rueckblickEntryId/motivId): die jeweilige
+// Karte hält ihren eigenen SSoT (selectedDraftId/editingBeatId/selectedRueckblickId/selectedMotifId)
 // und spiegelt ihn per $watch hierher. Sie liegen im Store statt in der Karte, weil
 // der Hash-Router (Root-Singleton) sie beim Cold-Open eines Permalinks lesen/schreiben
 // muss, BEVOR die Karte gemountet ist — eine Karten-lokale Heimat wäre dann unsichtbar.
@@ -43,6 +43,7 @@ export function registerNavStore() {
     plotBeatId: null,
     rechercheItemId: null,
     rueckblickEntryId: null,
+    motivId: null,
     pendingRueckblickZeitraum: null,
     // Permalink-Spiegel des effektiven Such-Scopes ('book' | 'all'). Die
     // searchCard spiegelt (mode==='semantic' || scopeMode==='book') hierher;

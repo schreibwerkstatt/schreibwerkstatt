@@ -136,6 +136,7 @@ export const panelMethods = {
     this.slashQuery = '';
     this._slashBlock = null;
     this._slashConvert = false;
+    this._slashLines = null;
     if (this.linkShow || this._linkRange) this._closeLink({ restore: false });
     if (this.citeShow || this._citeRange) this._closeCite({ restore: false });
     if (this.xrefShow || this._xrefRange) this._closeXref({ restore: false });
@@ -219,6 +220,14 @@ export const panelMethods = {
     const app = window.__app;
     app?._showJobToast?.({
       message: app?.t?.('editor.dialog.staleTarget'), severity: 'warn', jobType, bookId: null,
+    });
+  },
+
+  /** Hinweis, wenn die markierte Stelle eines Caret-Panels nicht mehr dasteht. */
+  _stalePlaceToast(jobType) {
+    const app = window.__app;
+    app?._showJobToast?.({
+      message: app?.t?.('editor.toolbar.stalePlace'), severity: 'warn', jobType, bookId: null,
     });
   },
 

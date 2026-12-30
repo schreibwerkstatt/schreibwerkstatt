@@ -22,6 +22,10 @@
 .entity-refs--wrap > .entity-ref { min-width: 0; white-space: normal; }
 .entity-refs--wrap .entity-ref__label { overflow-wrap: anywhere; }
 
+/* Der Typ steht schon daneben (Zeilen-Label «Figuren:», Tabellenspalte «Kapitel»):
+   das Präfix entfällt, der Farbrand bleibt. */
+.entity-refs--labeled .entity-ref__kind { display: none; }
+
 .entity-ref {
   display: inline-flex;
   align-items: baseline;

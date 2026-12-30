@@ -86,7 +86,7 @@ test('Plot-Chat: Vorschläge einzeln übernehmen, Undo, Akt-Bezug blockiert bis 
   await expect(log.locator('.collapsible-toggle')).toHaveText('Werkzeug-Verlauf (1)');
   await log.locator('.collapsible-toggle').click();
   await expect(log.locator('.chat-tool-log-row')).toHaveText(/Plot-Board gelesen\s*Akt Akt Test/);
-  const applyBtn = (i) => cards.nth(i).locator('.chat-vorschlag-btn').first();
+  const applyBtn = (i) => cards.nth(i).locator('.chat-vorschlag-actions button').first();
 
   // ── Neuer Beat: übernehmen → im Board, Karte „Übernommen" ────────────────
   await applyBtn(0).click();
@@ -96,7 +96,7 @@ test('Plot-Chat: Vorschläge einzeln übernehmen, Undo, Akt-Bezug blockiert bis 
   // ── Undo der Board-Historie nimmt die Übernahme zurück → wieder übernehmbar ─
   await page.locator('.card--plot .card-actions button').first().click();
   await expect(page.locator(`${BOARD} .plot-beat`, { hasText: 'Chat-Beat Eins' })).toHaveCount(0);
-  await expect(applyBtn(0)).toHaveText('Erneut übernehmen');
+  await expect(applyBtn(0)).toHaveAttribute('aria-label', 'Erneut übernehmen');
 
   // ── Beat mit act_ref: blockiert, bis der neue Akt übernommen ist ──────────
   await expect(applyBtn(1)).toBeDisabled();
@@ -194,7 +194,7 @@ test('Plot-Chat: Beat-Beziehung — blockiert bis der neue Beat übernommen ist,
   const cards = page.locator('#plot-chat-card .chat-vorschlag');
   await expect(cards).toHaveCount(2);
   await expect(cards.nth(1).locator('.chat-vorschlag-title')).toHaveText('«Das Gewehr an der Wand» bereitet vor «Der Schuss»');
-  const applyBtn = (i) => cards.nth(i).locator('.chat-vorschlag-btn').first();
+  const applyBtn = (i) => cards.nth(i).locator('.chat-vorschlag-actions button').first();
   await expect(applyBtn(1)).toBeDisabled();
 
   await applyBtn(0).click();
@@ -208,7 +208,7 @@ test('Plot-Chat: Beat-Beziehung — blockiert bis der neue Beat übernommen ist,
   // Undo nimmt die Kante zurück (create-relation), der Vorschlag ist wieder übernehmbar.
   await page.locator('.card--plot .card-actions button').first().click();
   await expect(setupCard.locator('.plot-beat-rel')).toHaveCount(0);
-  await expect(applyBtn(1)).toHaveText('Erneut übernehmen');
+  await expect(applyBtn(1)).toHaveAttribute('aria-label', 'Erneut übernehmen');
   expect(await plotData(page, 'return fetch(`/plot?book_id=${Alpine.store("nav").selectedBookId}`).then(r => r.json()).then(b => b.relations.length);')).toBe(0);
 
   expect(guard.unmatched().map((f) => `[${f.channel}] ${f.text}`)).toEqual([]);
@@ -249,8 +249,8 @@ test('Plot-Chat: Prüfpunkt als Idee — eigene Karte neben den Board-Vorschläg
   await expect(idee.locator('.chat-idee-text')).toHaveText('Scheidungsfrist 2004 prüfen');
   await expect(idee.locator('.chat-idee-anchor')).toHaveText('Idee am Buch (ohne Ort)');
 
-  await idee.locator('.chat-vorschlag-btn').first().click();
-  await expect(idee.locator('.chat-vorschlag-label')).toHaveText('✓ Als Idee erfasst');
+  await idee.locator('.chat-vorschlag-actions button').first().click();
+  await expect(idee.locator('.chat-vorschlag-label')).toHaveText('✓ Als Idee festgehalten');
   expect(posted).toHaveLength(1);
   expect(posted[0].content).toBe('Scheidungsfrist 2004 prüfen');
   expect(posted[0].page_id ?? null).toBeNull();
@@ -294,7 +294,7 @@ test('Plot-Chat: Idee mit neuem Beat verknüpfen und Frage an den Recherche-Chat
   await expect(cards).toHaveCount(2);
   await expect(cards.nth(1).locator('.chat-vorschlag-title')).toHaveText('Brief taucht wieder auf');
   await expect(cards.nth(1).locator('.chat-vorschlag-meta')).toContainText('Der Brief kommt an');
-  const applyBtn = (i) => cards.nth(i).locator('.chat-vorschlag-btn').first();
+  const applyBtn = (i) => cards.nth(i).locator('.chat-vorschlag-actions button').first();
   await expect(applyBtn(1)).toBeDisabled();
   await applyBtn(0).click();
   await expect(applyBtn(1)).toBeEnabled();

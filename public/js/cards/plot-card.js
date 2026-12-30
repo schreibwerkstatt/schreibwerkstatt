@@ -229,6 +229,7 @@ export function registerPlotCard() {
     // (nur sie gibt `busy` frei), Zähler und ein aufgeschobener stiller Reload.
     _activeMutation: null,
     _mutationSeq: 0,
+    _boardWrites: 0,
     _pendingWake: false,
     // Sequenzen der Zeit-Messung und der Zeitvorschläge (überholte Antwort verwerfen).
     _timeCheckSeq: 0,

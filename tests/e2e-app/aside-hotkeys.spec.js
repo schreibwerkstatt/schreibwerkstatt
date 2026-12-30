@@ -69,6 +69,17 @@ test('⌘/Strg+Shift+2: Markierung als Zitat in die Ideen, Esc zurück an diesel
   await expect(page.locator(EDIT_SEL)).toBeFocused();
 });
 
+test('Glühbirne in der Bubble: Markierung als Zitat in die Ideen', async ({ page }) => {
+  await openFirstPageInEdit(page);
+  const picked = await selectStart(page, 12);
+  await page.locator('.edit-bubble-btn--idee').click();
+  const input = page.locator(IDEEN_INPUT);
+  await expect(input).toBeFocused({ timeout: 15000 });
+  await expect(input).toHaveValue(`„${picked.replace(/\s+/g, ' ').trim()}“\n`);
+  await page.keyboard.press('Control+Shift+Digit2');
+  await expect.poll(() => page.evaluate(() => window.__app.showIdeenCard)).toBe(false);
+});
+
 test('⌘/Strg+Shift+1: Abschnitts-Chat auf und zu, ohne Markierung kein Zitat', async ({ page }) => {
   await openFirstPageInEdit(page);
   const canChat = await page.evaluate(() => window.__app.canOpenPageAside('chat'));

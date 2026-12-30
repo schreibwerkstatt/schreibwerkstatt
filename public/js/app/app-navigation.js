@@ -100,38 +100,32 @@ export const appNavigationMethods = {
     }
   },
 
+  // Figuren-Karte auf dem Reiter «Präsenz» (Verweis aus dem Erzählprofil).
+  openFigurenPraesenz() {
+    return openCardWith(CARD_REQUEST.FIGUREN_TAB, 'praesenz',
+      () => (this.showFiguresCard ? null : this.toggleFiguresCard()));
+  },
+
   async openOrtById(ortId) {
-    this._beginNavigation();
-    try {
-      const oid = _coerceId(ortId);
-      this.$store.catalogUi.orteFilters.suche = '';
-      this.$store.catalogUi.orteFilters.figurId = '';
-      this.$store.catalogUi.orteFilters.kapitelId = '';
-      this.$store.catalogUi.orteFilters.szeneId = '';
-      markJumpFilter('orteFilters', this.$store.catalogUi);
-      if (!this.showOrteCard) {
-        await this.toggleOrteCard({ skipCardScroll: true });
-      }
-      this.$store.catalogUi.selectedOrtId = oid;
-      await this.$nextTick();
-      scrollToWhenReady(`[data-ortid="${oid}"]`);
-    } finally {
-      this._endNavigation();
-    }
+    return this._openOrtInListe(ortId, '');
   },
 
   async openOrtMitKapitel(ortId, chapterId) {
+    return this._openOrtInListe(ortId, chapterId ?? '');
+  },
+
+  // Schauplatz in der Liste aufklappen und hinscrollen (nur sie zeigt die gewählte
+  // Zeile). Erst alle Filter nullen: ein stehender schnitte das Ziel aus der Liste.
+  async _openOrtInListe(ortId, kapitelId) {
     this._beginNavigation();
     try {
       const oid = _coerceId(ortId);
-      this.$store.catalogUi.orteFilters.suche = '';
-      this.$store.catalogUi.orteFilters.figurId = '';
-      this.$store.catalogUi.orteFilters.kapitelId = chapterId ?? '';
-      this.$store.catalogUi.orteFilters.szeneId = '';
+      const f = this.$store.catalogUi.orteFilters;
+      for (const k of Object.keys(f)) f[k] = '';
+      f.kapitelId = kapitelId;
       markJumpFilter('orteFilters', this.$store.catalogUi);
-      if (!this.showOrteCard) {
-        await this.toggleOrteCard({ skipCardScroll: true });
-      }
+      await openCardWith(CARD_REQUEST.ORTE_TAB, 'list',
+        () => (this.showOrteCard ? null : this.toggleOrteCard({ skipCardScroll: true })));
       this.$store.catalogUi.selectedOrtId = oid;
       await this.$nextTick();
       scrollToWhenReady(`[data-ortid="${oid}"]`);
@@ -164,6 +158,9 @@ export const appNavigationMethods = {
     this._beginNavigation();
     try {
       const mid = _coerceId(motifId);
+      // Spiegel zuerst aufs Ziel: die Adresse entsteht vor der Auswahl in der
+      // Karte und zeigte sonst auf das zuletzt gewählte Motiv (eigener Schritt).
+      this.$store.nav.motivId = mid;
       if (!this.showMotivCard) {
         await this.toggleMotivCard();
       }
@@ -203,9 +200,8 @@ export const appNavigationMethods = {
       this.$store.catalogUi.szenenFilters.seiteId = '';
       this.$store.catalogUi.szenenFilters.ortId = '';
       markJumpFilter('szenenFilters', this.$store.catalogUi);
-      if (!this.showSzenenCard) {
-        await this.toggleSzenenCard({ skipCardScroll: true });
-      }
+      await openCardWith(CARD_REQUEST.SZENEN_TAB, 'list',
+        () => (this.showSzenenCard ? null : this.toggleSzenenCard({ skipCardScroll: true })));
       this.$store.catalogUi.selectedSzeneId = sid;
       await this.$nextTick();
       scrollToWhenReady(`[data-szeneid="${sid}"]`);
@@ -214,7 +210,7 @@ export const appNavigationMethods = {
     }
   },
 
-  // Ereignis-Filter setzen: erst ALLE fuenf nullen, dann `patch` anwenden.
+  // Ereignis-Filter setzen: erst ALLE nullen, dann `patch` anwenden.
   // Ein Einstieg in die Ereignisse-Karte kommt immer mit einer Absicht („dieses
   // Ereignis", „dieses Kapitel", „diese Figur") — ein stehender Filter aus einem
   // frueheren Besuch schneidet das Ziel aus `filteredEreignisse()`, die Zeile
@@ -223,7 +219,7 @@ export const appNavigationMethods = {
   // Einstiege hatten drei verschiedene Teilmengen genullt.
   _setEreignisseFilter(patch = {}) {
     const f = this.$store.catalogUi.ereignisseFilters;
-    f.figurId = ''; f.kapitelId = ''; f.seiteId = ''; f.subtyp = ''; f.suche = ''; f.jahrVon = ''; f.jahrBis = '';
+    f.figurId = ''; f.kapitelId = ''; f.seiteId = ''; f.typ = ''; f.subtyp = ''; f.suche = ''; f.jahrVon = ''; f.jahrBis = '';
     Object.assign(f, patch);
     markJumpFilter('ereignisseFilters', this.$store.catalogUi);
   },

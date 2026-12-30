@@ -4,17 +4,23 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 const nav = { selectedBookId: '7', tree: [], pages: [] };
-globalThis.window = globalThis.window || {};
+globalThis.window = { ...(globalThis.window || {}), dispatchEvent: () => true };
 globalThis.window.Alpine = { store: (n) => (n === 'nav' ? nav : {}) };
 
 const { diaryDayKey } = await import('../../public/js/book/diary-date.js');
 const { diaryCalendarMethods, _computeAnniversary, _computeRange } = await import('../../public/js/book/diary-calendar.js');
+const { treeStructureMethods } = await import('../../public/js/book/tree/structure.js');
+const { findChapterItem } = await import('../../public/js/book/tree/chapter-items.js');
 const { contentRepo } = await import('../../public/js/repo/content.js');
 
 function ctx(extra = {}) {
   const c = {
     ...diaryCalendarMethods,
+    _treeBookId: '7',
     $store: { nav, shell: { uiLocale: 'de' } },
+    ...treeStructureMethods,
+    _findTreeChapter: (id) => findChapterItem(nav.tree, id),
+    _bumpTreeRev() {}, _rebuildTreeOrderMaps() {}, _persistTreeOpenState() {},
     canEdit: () => true,
     tokEsts: {},
     selectPage(p) { c.selected = p; },

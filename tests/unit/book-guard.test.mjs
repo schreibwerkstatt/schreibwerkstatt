@@ -40,6 +40,7 @@ test('_createDiaryEntry: Buchwechsel nach Jahr-Kapitel bricht die Kette ab', asy
   const statuses = [];
   const ctx = {
     ...diaryCalendarMethods,
+    _treeBookId: '7',
     $store: { nav },
     canEdit: () => true,
     diaryCalendarPagesMap: () => new Map(),

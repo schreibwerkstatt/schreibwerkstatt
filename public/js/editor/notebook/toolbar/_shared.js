@@ -44,6 +44,7 @@ export function clearHrSelected(editEl, keep = null) {
 // `split: true` teilt den Abschnitt am (leeren) Trigger-Block in zwei
 // Abschnitte (edit/split.js#splitSectionHere).
 // `xref: true` oeffnet den Querverweis-Picker am Caret (toolbar/xref.js).
+// `cite: true` oeffnet den Beleg-Picker am Caret (toolbar/cite.js).
 // `imgPlaceholder: true` fragt nach der Bildbeschreibung und setzt einen
 // Bildplatzhalter (toolbar/img-placeholder.js). `journalistic: true`: nur in
 // Buechern vom Typ journalismus/blog im Menue (feature-registry.js).
@@ -71,6 +72,7 @@ export const SLASH_ITEMS = [
   { key: 'diagramm',   diagram: true,          group: 'insert' },
   { key: 'tabelle',    table: true,            group: 'insert' },
   { key: 'querverweis', xref: true,            group: 'insert' },
+  { key: 'beleg',      cite: true,             group: 'insert' },
   { key: 'heute',      insertText: 'date',     hotkey: 'dateStamp',     group: 'insert' },
   { key: 'jetzt',      insertText: 'datetime', hotkey: 'dateTimeStamp', group: 'insert' },
   { key: 'zeit',       insertText: 'time',     group: 'insert' },
@@ -96,13 +98,21 @@ export function _formatStamp(kind) {
 
 // Link-URL normalisieren: leerer/whitespace-only String → ''. Bekannte Schemes
 // (http/https/mailto/tel) durchreichen. Plain `foo@bar.tld` → mailto:. Sonst
-// `https://` voranstellen.
+// `https://` voranstellen. Ohne brauchbares Ziel → '' (Pfad, Anker, Leerzeichen
+// im Host, einzelnes Wort ohne Punkt; mit getipptem `http(s)://` genügt ein
+// Hostname, z.B. im Heimnetz).
 export function _normalizeLinkUrl(raw) {
   const s = (raw || '').trim();
   if (!s) return '';
-  if (/^(https?:|mailto:|tel:)/i.test(s)) return s;
-  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)) return 'mailto:' + s;
-  return 'https://' + s;
+  if (/^(mailto|tel):/i.test(s)) return /^(mailto|tel):\S/i.test(s) ? s : '';
+  if (/^[^\s@/:]+@[^\s@]+\.[^\s@]+$/.test(s)) return 'mailto:' + s;
+  const typed = /^https?:/i.test(s);
+  if (typed ? !/^https?:\/\/[^/?#\s]/i.test(s) : /^[/?#.]/.test(s)) return '';
+  const url = typed ? s : 'https://' + s;
+  let host;
+  try { host = new URL(url).hostname; } catch { return ''; }
+  if (!host || (!typed && host !== 'localhost' && !/[^.]\.[^.]/.test(host))) return '';
+  return url.replace(/\s/g, '%20');
 }
 
 // Range zu <a href> machen. Bei nicht-collapsed Range: execCommand('createLink')

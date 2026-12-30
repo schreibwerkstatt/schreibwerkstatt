@@ -113,6 +113,11 @@
   color: var(--color-muted);
   max-width: 40%;
 }
+/* Verwaiste Zeile trägt zusätzlich Plakette und zwei Aktionen: hier gibt die
+   Nebenangabe Platz ab, sonst rutscht das Zeilen-Ende allein in eine zweite Zeile. */
+@media (min-width: 601px) {
+  .entity-row--stale > .entity-row-meta { flex: 1 1 4rem; text-align: right; }
+}
 .entity-typ-tag {
   font-size: var(--font-size-xs);
   width: 96px;
@@ -120,6 +125,24 @@
   flex-shrink: 0;
   /* Feste Breite: ein längeres Label (Übersetzung, neuer Typ) kürzt, statt in
      den Titel daneben zu laufen. */
+}
+
+/* Zwischenkopf einer Katalog-Liste (Kapitel über seinen Szenen): Verweis + Anzahl. */
+.entity-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-lg) 0 var(--space-sm);
+  border-bottom: 1px solid var(--color-border);
+  font-size: var(--font-size-sm);
+}
+.entity-list > :first-of-type > .entity-group-head { padding-top: 0; }
+
+/* Von Hand angelegter oder geänderter Eintrag (Figur, Schauplatz, Buchfakt): die
+   Komplettanalyse überschreibt ihn nicht. Ruhig getönt, kein Warnsignal. */
+.tag--curated {
+  background: color-mix(in srgb, var(--palette-green) 16%, var(--color-surface));
+  color: var(--color-text);
 }
 
 .entity-detail {
@@ -133,8 +156,15 @@
   color: var(--color-text);
   line-height: 1.5;
 }
-/* „Ähnliche Stellen"-Aktion in Entity-Detail (Szenen) + Figuren-Detail */
-.entity-detail-actions,
+/* Aktionen eines Katalog-Details: Knopfreihe, bei Szenen, Schauplätzen und
+   Buchfakten am Ende des Details. */
+.entity-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-top: var(--space-md);
+}
 .figur-detail-actions {
   margin: 0 0 var(--space-sm);
 }
@@ -145,6 +175,8 @@
   gap: var(--space-5);
   margin-top: var(--space-5);
 }
+/* Vor der Analyse geschützte Felder (Figur, Schauplatz): Chips plus Freigabe-Knopf. */
+.entity-schutz { align-items: center; }
 .entity-meta-label {
   font-size: var(--font-size-xs);
   font-weight: var(--fw-bold);
@@ -163,7 +195,7 @@
    Geteilt zwischen Szenen (stark/mittel/schwach) und Kontinuität
    (kritisch/mittel/niedrig). Text statt nur Farbe → barrierearm. */
 .severity-tag {
-  font-size: var(--font-size-micro);
+  font-size: var(--font-size-xs);
   font-weight: var(--fw-bold);
   letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
@@ -173,17 +205,23 @@
   flex-shrink: 0;
   border-radius: var(--radius-none);
 }
-/* Farbsemantik (Severity-Achse, tokens/colors.css):
+/* Farbsemantik (Severity-Achse, tokens/colors.css). Fläche = -text-Stufe: nur
+   sie trägt die helle Schrift mit 4.5:1.
    - stark (Szene gut)     → grün
    - schwach (Szene schwach) → rot
    - kritisch (Konflikt)   → rot
    - mittel                → amber
    - niedrig               → grau */
-.severity-tag--stark    { color: var(--color-surface); background: var(--color-stark); }
-.severity-tag--mittel   { color: var(--color-surface); background: var(--color-mittel); }
+.severity-tag--stark    { color: var(--color-surface); background: var(--color-stark-text); }
+.severity-tag--mittel   { color: var(--color-surface); background: var(--color-mittel-text); }
 .severity-tag--schwach,
-.severity-tag--kritisch { color: var(--color-surface); background: var(--color-schwach); }
+.severity-tag--kritisch { color: var(--color-surface); background: var(--color-schwach-text); }
 .severity-tag--niedrig  { color: var(--color-tag-text); background: var(--color-tag-bg); }
+/* Überholt (Text seit der Wertung geändert): Kontur statt Fläche, gleiche Farbe. */
+.severity-tag--alt { background: none; box-shadow: inset 0 0 0 1px currentColor; }
+.severity-tag--alt.severity-tag--stark   { color: var(--color-stark-text); }
+.severity-tag--alt.severity-tag--mittel  { color: var(--color-mittel-text); }
+.severity-tag--alt.severity-tag--schwach { color: var(--color-schwach-text); }
 
 /* Weiche Tönung derselben Skala für Plaketten, die INLINE in einer Karte sitzen
    (Zeit-Befund am Plot-Beat): getönte Fläche + Rand, Schrift im -text-Ton. Die
@@ -288,7 +326,7 @@
   .severity-tag {
     min-width: 0;
     padding: var(--space-2xs) var(--space-5);
-    font-size: var(--font-size-micro);
+    font-size: var(--font-size-xs);
   }
   /* Skeleton soll sich nicht aufblähen, behält single-line */
   .entity-skeleton-row { flex-wrap: nowrap; }
@@ -298,31 +336,13 @@
 /* === Schauplätze (Orte) — Liste + Detail-Komponenten ===
    Layout via .entity-list. Akzent --card-accent-orte in card-accents.css. */
 .ort-list { padding: 0 0 var(--space-lg); }
-.ort-stimmung {
-  font-style: italic;
-  color: var(--color-muted);
-  font-size: var(--font-size-mini);
-  max-width: 30%;
-}
-
-/* Land-Badge (Schauplatz-Verortung): dezenter eckiger Chip mit Karten-Akzent. */
-.ort-land-tag {
-  background: color-mix(in srgb, var(--card-accent) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--card-accent) 30%, transparent);
-  border-radius: var(--radius-none);
-  color: var(--card-accent);
-  font-size: var(--font-size-micro);
-  font-weight: var(--fw-semibold);
-  white-space: nowrap;
-}
-
 /* Typ-Tag als Anker — kein Hintergrund, nur Akzent-Text mono-uppercase.
    "Innen/Aussen/Reise/…" wird so zur ersten Information beim Scannen. */
 .card--orte .entity-typ-tag {
   background: transparent;
   border: 0;
   color: var(--card-accent);
-  font-size: var(--font-size-micro);
+  font-size: var(--font-size-xs);
   font-weight: var(--fw-bold);
   letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
@@ -333,7 +353,6 @@
 
 @media (max-width: 600px) {
   .ort-list { padding: 0 0 var(--space-md); }
-  .ort-stimmung { max-width: 100%; }
 }
 
 /* === Songs / Musikbibliothek — Liste + Detail-Komponenten ===
@@ -362,7 +381,7 @@
   background: transparent;
   border: 0;
   color: var(--card-accent);
-  font-size: var(--font-size-micro);
+  font-size: var(--font-size-xs);
   font-weight: var(--fw-bold);
   letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
@@ -375,13 +394,6 @@
   .song-list { padding: 0 0 var(--space-md); }
   .song-genre { max-width: 100%; }
   .song-interpret { display: block; margin-left: 0; font-size: var(--font-size-mini); }
-}
-
-
-/* Stand vorher in der generischen Kapitel-Badge-Regel (tokens-est.css) — die
-   Stimmung eines Orts ist aber kein Badge-Verhalten. */
-@media (max-width: 480px) {
-  .ort-stimmung { display: none; }
 }
 
 }

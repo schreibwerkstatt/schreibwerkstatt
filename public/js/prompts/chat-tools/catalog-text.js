@@ -44,7 +44,7 @@ export const TEXT_TOOLS = [
   },
   {
     name: 'search_similar',
-    description: 'Semantische Suche (Embeddings): Passagen, Inhaltsangaben (kind summary, mit page_id), Szenen, Figuren, Orte und Welt-Fakten, die einem Suchtext BEDEUTUNGSMÄSSIG nahestehen — auch mit anderen Wörtern. Erste Wahl für Stellen nach Eigenschaft oder Sinn («dieselbe resignierte Stimmung», «Abschied am Bahnhof»). Treffer {kind, entity_id, title, snippet, rank, similarity}, Abschnitte zusätzlich chapter_name und offset/length. Der Ausschnitt ist oft schon die Antwort. index_incomplete=true: fehlende Treffer beweisen nichts.',
+    description: 'Semantische Suche (Embeddings): Passagen, Inhaltsangaben (kind summary, mit page_id), Szenen, Figuren, Orte und Buchfakten, die einem Suchtext BEDEUTUNGSMÄSSIG nahestehen — auch mit anderen Wörtern. Erste Wahl für Stellen nach Eigenschaft oder Sinn («dieselbe resignierte Stimmung», «Abschied am Bahnhof»). Treffer {kind, entity_id, title, snippet, rank, similarity}, Abschnitte zusätzlich chapter_name und offset/length. Der Ausschnitt ist oft schon die Antwort. index_incomplete=true: fehlende Treffer beweisen nichts.',
     see: {
       search_passages: 'Konkrete Wörter oder Namen → `search_passages`.',
       get_chapter_text: 'Superlative oder Vollständigkeit über den ganzen Text → Kapitel lesen mit `get_chapter_text`.',

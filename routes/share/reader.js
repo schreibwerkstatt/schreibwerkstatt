@@ -61,7 +61,8 @@ function register(router) {
 
     const { getPageImage } = require('../../db/page-images');
     const row = getPageImage(id);
-    if (!row || !row.image) return res.status(404).type('html').send('Not found');
+    // Ohne page_id gehoert das Bild einer Ablage-Passage — nie Teil der Leseansicht.
+    if (!row || !row.image || row.page_id == null) return res.status(404).type('html').send('Not found');
     const chapterIds = link.kind === 'page' ? new Set() : await scopeChapterIds(link);
     // row.id ist die Bild-ID — die Seite explizit uebergeben.
     const page = { id: row.page_id, book_id: row.book_id, chapter_id: row.chapter_id };

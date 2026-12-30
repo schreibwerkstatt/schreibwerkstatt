@@ -1,6 +1,8 @@
 // Slash-Menü des Notebook-Editors: Trefferliste ohne DOM und ohne Alpine —
 // Ranking nach Suchtext und die Gruppe «Zuletzt». Konsument: toolbar/slash.js.
 
+import { normalizeName } from '../../utils.js';
+
 // Rang eines Eintrags zur Query; kleiner = besser, `null` = kein Treffer.
 //   0  Key exakt («zeit», «h2») oder Label beginnt mit der Query
 //   1  ein Wort des Labels oder der Key beginnt mit der Query
@@ -9,12 +11,30 @@
 // Suchbegriffe zählen nur am Wortanfang: als Teilstring träfe «x» schon «text»,
 // und ein Filter ohne Treffer (der den Schrägstrich als Text stehen lässt)
 // käme kaum noch zustande.
+//
+// Umlaute zählen auch als Grundbuchstabe und als ae/oe/ue («/uberschrift»,
+// «/ueber» → Überschrift). Gefaltet wird nur der Eintrag, nie die Query: ein
+// getipptes «ü» meint «ü», nicht «Uhrzeit».
+const UMLAUT = { ä: 'ae', ö: 'oe', ü: 'ue' };
+const FOLDS = [
+  (s) => s.toLowerCase(),
+  (s) => normalizeName(s),
+  (s) => s.toLowerCase().replace(/[äöü]/g, (c) => UMLAUT[c]),
+];
+
 function rankOf(it, q) {
-  const label = it.label.toLowerCase();
-  const key = it.key.toLowerCase();
+  let best = null;
+  for (const fold of FOLDS) {
+    const r = rankIn({ label: fold(it.label), key: it.key.toLowerCase(), aliases: it.aliases.map(fold) }, q);
+    if (r !== null && (best === null || r < best)) best = r;
+  }
+  return best;
+}
+
+function rankIn({ label, key, aliases }, q) {
   if (key === q || label.startsWith(q)) return 0;
   if (key.startsWith(q) || label.split(/[\s/()+-]+/).some((w) => w.startsWith(q))) return 1;
-  if (it.aliases.some((a) => a.startsWith(q))) return 2;
+  if (aliases.some((a) => a.startsWith(q))) return 2;
   if (label.includes(q) || key.includes(q)) return 3;
   return null;
 }

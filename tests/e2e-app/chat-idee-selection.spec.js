@@ -34,7 +34,7 @@ test('markieren → Stelle wählen → Idee angelegt, Chat bleibt offen, Stelle 
   await answer.locator('p').last().click({ clickCount: 3 });
   await expect(menu).toBeVisible();
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-menu.png` });
-  await menu.getByRole('menuitem').click();
+  await menu.getByRole('menuitem').first().click();
   await expect(menu).toBeHidden();
   await expect(picker).toBeVisible();
   await expect(picker.locator('.picker-popover__subject')).toHaveText('Die Tür bleibt offen, der Hund läuft hinaus.');
@@ -59,7 +59,7 @@ test('markieren → Stelle wählen → Idee angelegt, Chat bleibt offen, Stelle 
 
   // Zweite Stelle: die letzte Wahl ist vorausgewählt.
   await answer.locator('p').first().click({ clickCount: 3 });
-  await menu.getByRole('menuitem').click();
+  await menu.getByRole('menuitem').first().click();
   const lane = await page.evaluate(() => window.Alpine.$data(document.querySelector('.chat-idee-picker')).laneKey);
   expect(lane).toBe(body.page_id ? `page:${body.page_id}` : `chapter:${body.chapter_id}`);
   await page.keyboard.press('Escape');

@@ -106,7 +106,7 @@
     border: 1px solid var(--color-border);
     border-left: 3px solid var(--stage-accent, var(--color-border));
     border-radius: var(--radius-none);
-    background: var(--color-card-bg);
+    background: var(--color-surface);
     user-select: none; /* mit der Maus zieht die ganze Karte */
   }
   .plot-link-node:hover { border-color: var(--card-accent); }

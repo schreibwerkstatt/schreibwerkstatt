@@ -1,5 +1,5 @@
 // Facade: toolbarCardMethods aus thematischen Submodulen in toolbar/.
-// Bubble-Toolbar + Link-Bar (bubble.js), Slash-Menü (slash.js), Quellen-Picker
+// Bubble-Toolbar (bubble.js), Link-Bar (link-bar.js), Slash-Menü (slash.js), Quellen-Picker
 // (cite.js), Querverweis-Picker (xref.js), Diagramm-Dialog (diagram.js),
 // Tabellen-Dialog (table.js, Gitter in table-grid.js samt Aktionsmenü an
 // Zeilen-/Spaltenkopf aus action-menu.js), Bild-Dialog (image.js), Bildplatzhalter (img-placeholder.js), Nachrichtenverlauf
@@ -18,6 +18,7 @@
 // Modi.
 
 import { bubbleMethods } from './toolbar/bubble.js';
+import { linkBarMethods } from './toolbar/link-bar.js';
 import { slashMethods } from './toolbar/slash.js';
 import { keydownMethods } from './toolbar/keydown.js';
 import { keydownEnterMethods } from './toolbar/keydown-enter.js';
@@ -35,10 +36,12 @@ import { imageMethods } from './toolbar/image.js';
 import { imgPlaceholderMethods } from './toolbar/img-placeholder.js';
 import { msgThreadMethods } from './toolbar/msg-thread.js';
 import { msgConvertMethods } from './toolbar/msg-convert.js';
+import { toSectionMethods } from './toolbar/to-section.js';
 import { panelMethods } from './toolbar/panel-methods.js';
 
 export const toolbarCardMethods = {
   ...bubbleMethods,
+  ...linkBarMethods,
   ...slashMethods,
   ...keydownMethods,
   ...keydownEnterMethods,
@@ -56,5 +59,6 @@ export const toolbarCardMethods = {
   ...imgPlaceholderMethods,
   ...msgThreadMethods,
   ...msgConvertMethods,
+  ...toSectionMethods,
   ...panelMethods,
 };

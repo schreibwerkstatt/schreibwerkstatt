@@ -102,6 +102,39 @@ test('Subtyp-Filter ohne Match → leer', () => {
   assert.equal(out.length, 0);
 });
 
+// ── Art-Filter (persönlich / Weltgeschehen) ─────────────────────────────────
+
+const TYP_EVENTS = normalizeEvents([
+  { id: 1, ereignis: 'Hochzeit', subtyp: 'hochzeit', typ: 'persoenlich' },
+  { id: 2, ereignis: 'Mauerfall', subtyp: 'extern_politisch', typ: 'extern' },
+  { id: 3, ereignis: 'Kriegsbeginn', subtyp: 'extern_krieg', typ: 'extern' },
+  { id: 4, ereignis: 'Ohne Art' },
+]);
+
+test('Art-Filter: Weltgeschehen fasst alle externen Kategorien zusammen', () => {
+  assert.deepEqual(applyEreignisseFilters(TYP_EVENTS, { typ: 'extern' }).map(e => e.id), [2, 3]);
+});
+
+test('Art-Filter: Ereignisse ohne Art zählen als persönlich', () => {
+  assert.deepEqual(applyEreignisseFilters(TYP_EVENTS, { typ: 'persoenlich' }).map(e => e.id), [1, 4]);
+});
+
+test('Art- und Kategorie-Filter kombinieren sich', () => {
+  assert.deepEqual(applyEreignisseFilters(TYP_EVENTS, { typ: 'extern', subtyp: 'extern_krieg' }).map(e => e.id), [3]);
+});
+
+test('Art-Filter wird gespeichert und zurückgesetzt (Filter-Scope)', async () => {
+  const { FILTER_SCOPES } = await import('../../public/js/app/app-view/_shared.js');
+  assert.equal(FILTER_SCOPES.find(s => s.scope === 'ereignisseFilters').defaults.typ, '');
+});
+
+test('Sprung zu einem Ereignis hebt einen stehenden Art-Filter auf', async () => {
+  const { appNavigationMethods } = await import('../../public/js/app/app-navigation.js');
+  const catalogUi = { ereignisseFilters: { typ: 'extern', subtyp: 'extern_krieg' } };
+  appNavigationMethods._setEreignisseFilter.call({ $store: { catalogUi } });
+  assert.equal(catalogUi.ereignisseFilters.typ, '');
+});
+
 // ── Kapitel-Filter (Multi-Kapitel Array + Legacy-String) ───────────────────
 
 test('Kapitel-Filter matcht Array-Form', () => {

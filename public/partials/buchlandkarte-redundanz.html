@@ -78,11 +78,15 @@
               <span class="badge redundanz-score" :class="redundanzScoreClass(pair.score)"
                     x-text="Math.round(pair.score * 100) + '%'"></span>
               <span x-show="redundanzIsHidden(pair)" class="badge badge-neutral" x-text="$app.t('redundanz.learningHidden.badge')"></span>
-              <button type="button" class="redundanz-link" :disabled="!!redundanzBusyKey"
-                      :data-tip="$app.t('redundanz.dismissTip')"
-                      @click="dismissRedundanzPair('page', pair)" x-text="$app.t('redundanz.dismiss')"></button>
-              <button type="button" x-idee-capture="redundanzIdeeSpec(pair)"></button>
-              <span x-semantic-feedback="pair.feedback"></span>
+              <span class="redundanz-pair-icons">
+                <button type="button" x-idee-capture="redundanzIdeeSpec(pair)"></button>
+                <button type="button" class="icon-btn icon-btn--ghost redundanz-dismiss" :disabled="!!redundanzBusyKey"
+                        :data-tip="$app.t('redundanz.dismissTip')" :aria-label="$app.t('redundanz.dismiss')"
+                        @click="dismissRedundanzPair('page', pair)">
+                  <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
+                </button>
+                <span x-semantic-feedback="pair.feedback"></span>
+              </span>
             </div>
             <div class="redundanz-pair-sides">
               <template x-for="side in ['a', 'b']" :key="side">
@@ -119,10 +123,14 @@
                           :aria-expanded="redundanzMergeOpen(pair)"
                           :data-tip="$app.t('redundanz.mergeTip')"
                           @click="toggleRedundanzMerge(pair)" x-text="$app.t('redundanz.merge')"></button>
-                  <button type="button" class="redundanz-link" :disabled="!!redundanzBusyKey"
-                          :data-tip="$app.t('redundanz.dismissTip')"
-                          @click="dismissRedundanzPair('figure', pair)" x-text="$app.t('redundanz.dismiss')"></button>
-                  <span x-semantic-feedback="pair.feedback"></span>
+                  <span class="redundanz-pair-icons">
+                    <button type="button" class="icon-btn icon-btn--ghost redundanz-dismiss" :disabled="!!redundanzBusyKey"
+                            :data-tip="$app.t('redundanz.dismissTip')" :aria-label="$app.t('redundanz.dismiss')"
+                            @click="dismissRedundanzPair('figure', pair)">
+                      <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
+                    </button>
+                    <span x-semantic-feedback="pair.feedback"></span>
+                  </span>
                 </div>
                 <div class="redundanz-fig-pair">
                   <button type="button" class="entity-ref" x-entity-ref="{ type: 'figur', id: pair.a_fig_id, label: redundanzFigurName(pair.a_fig_id, pair.a_name) }"></button>

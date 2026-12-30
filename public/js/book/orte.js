@@ -4,13 +4,23 @@
 import { fetchJson, sendJson } from '../utils.js';
 import { loadToken } from '../cards/book-guard.js';
 import { assignCatalogList } from '../cards/catalog-store.js';
-
-// Server-`error_code` der Pflege-Routen → i18n-Key; Unbekanntes fällt auf den
-// generischen Speicherfehler.
-const EDIT_ERRORS = new Set(['NAME_REQUIRED', 'FIELD_TOO_LONG', 'INVALID_LAND', 'PARENT_NOT_FOUND', 'PARENT_CYCLE', 'NOT_FOUND', 'NOT_DELETABLE', 'NO_ANALYSIS']);
+import { tFetchError } from '../i18n.js';
 
 // Pflege-Requests: `sendJson` wirft mit `code` (error_code) → ortEditErrorText.
-const _send = (method, url, body) => sendJson(url, method, body);
+//
+// Jede trägt die Zeilen-ID (`row_id` aus dem Katalog) als Vorbedingung mit: ein Volllauf
+// der Komplettanalyse vergibt die loc_ids neu. Bezeichnet eine inzwischen einen anderen
+// Ort, schreibt der Server nichts (409 LOCATION_CHANGED); der Katalog lädt dann neu, und
+// die Karte zieht Formular und Auswahl nach (book/orte-identity.js).
+async function _send(root, method, url, body) {
+  const bookId = root.$store.nav.selectedBookId;
+  try {
+    return await sendJson(url, method, body);
+  } catch (e) {
+    if (e?.code === 'LOCATION_CHANGED') await root.loadOrte(bookId);
+    throw e;
+  }
+}
 
 export const orteMethods = {
   // Buchwechsel-/Doppel-Load-Guard: verspätete Antwort des vorigen Buchs (oder
@@ -30,26 +40,34 @@ export const orteMethods = {
 
   // Fehlertext für die Pflege-Formulare der Schauplatz-Karte.
   ortEditErrorText(e) {
-    return EDIT_ERRORS.has(e?.code) ? this.t('orte.edit.error.' + e.code) : this.t('orte.edit.error.save');
+    return tFetchError(e, { namespaces: ['orte.edit.error'], fallback: 'orte.edit.error.save' });
   },
 
-  // Neu anlegen. fields: { name, typ, beschreibung, stimmung, land, parent }.
+  // Vorbedingung zum gewählten Elternort eines Schreib-Bodys.
+  _expectParent(fields) {
+    const row = fields?.parent ? this.orteById.get(fields.parent)?.row_id : null;
+    return row != null ? { expect_parent: row } : {};
+  },
+
+  // Neu anlegen. fields: { name, aliases, typ, beschreibung, stimmung, land, parent }.
   // Liefert die neue loc_id; wirft bei Fehler (Caller zeigt ortEditErrorText).
   async createOrt(fields) {
     const bookId = this.$store.nav.selectedBookId;
-    const res = await _send('POST', '/locations/' + bookId, fields);
+    const res = await _send(this, 'POST', '/locations/' + bookId, { ...fields, ...this._expectParent(fields) });
     await this.loadOrte(bookId);
     return res.id;
   },
 
-  // Stammdaten korrigieren (Teilmenge der Felder). Wirft bei Fehler.
-  async updateOrt(locId, fields) {
+  // Stammdaten korrigieren (Teilmenge der Felder). `expectId` = row_id beim Öffnen des
+  // Formulars. Wirft bei Fehler.
+  async updateOrt(locId, fields, expectId) {
     const bookId = this.$store.nav.selectedBookId;
-    await _send('PATCH', `/locations/${bookId}/${encodeURIComponent(locId)}`, fields);
+    await _send(this, 'PATCH', `/locations/${bookId}/${encodeURIComponent(locId)}`,
+      { ...fields, expect_id: expectId, ...this._expectParent(fields) });
     await this.loadOrte(bookId);
   },
 
-  // Elternorte setzen (Vorschläge der Geo-Karte): pairs [{ id, parentId }],
+  // Elternorte setzen (Vorschläge): pairs [{ id, parentId, rowId, parentRowId }],
   // nacheinander, danach EIN Neuladen statt einem je Ort. Liefert die Zahl der
   // gesetzten; der erste Fehler wird nach dem Neuladen geworfen.
   async setOrtParents(pairs) {
@@ -58,7 +76,8 @@ export const orteMethods = {
     let firstErr = null;
     for (const p of pairs || []) {
       try {
-        await _send('PATCH', `/locations/${bookId}/${encodeURIComponent(p.id)}`, { parent: p.parentId });
+        await sendJson(`/locations/${bookId}/${encodeURIComponent(p.id)}`, 'PATCH',
+          { parent: p.parentId, expect_id: p.rowId, expect_parent: p.parentRowId });
         ok++;
       } catch (e) { firstErr ||= e; }
     }
@@ -67,16 +86,18 @@ export const orteMethods = {
     return ok;
   },
 
-  // «Analyse-Werte übernehmen»: Schutz aller Felder aufheben, bekannte Analysewerte
-  // sofort zurückschreiben. Wirft bei Fehler.
-  async restoreOrtAnalysis(o) {
+  // «Analyse-Werte übernehmen»: ein geschütztes Feld (`key`) oder alle freigeben, bekannte
+  // Analysewerte sofort zurückschreiben. Wirft bei Fehler.
+  async restoreOrtAnalysis(o, key = null) {
     if (!o || !o.manual_fields?.length) return;
     if (!await this.appConfirm({
-      message: this.t('orte.restore.confirm', { name: o.name }),
+      message: key ? this.t('orte.restore.confirmField', { name: o.name, feld: this.t('orte.col.' + key) })
+        : this.t('orte.restore.confirm', { name: o.name }),
       confirmLabel: this.t('orte.restore.action'),
     })) return;
     const bookId = this.$store.nav.selectedBookId;
-    await _send('POST', `/locations/${bookId}/${encodeURIComponent(o.id)}/restore-analysis`, {});
+    await _send(this, 'POST', `/locations/${bookId}/${encodeURIComponent(o.id)}/restore-analysis`,
+      { expect_id: o.row_id, ...(key ? { fields: [key] } : {}) });
     await this.loadOrte(bookId);
   },
 
@@ -89,7 +110,7 @@ export const orteMethods = {
       confirmLabel: this.t('common.delete'), danger: true,
     })) return;
     try {
-      await _send('DELETE', `/locations/${this.$store.nav.selectedBookId}/${encodeURIComponent(o.id)}`);
+      await _send(this, 'DELETE', `/locations/${this.$store.nav.selectedBookId}/${encodeURIComponent(o.id)}?expect_id=${o.row_id ?? ''}`);
       // Kinder hängen danach an der Wurzel (SET NULL) — neu laden statt lokal filtern.
       await this.loadOrte(this.$store.nav.selectedBookId);
     } catch (e) {
@@ -99,12 +120,12 @@ export const orteMethods = {
   },
 
   // Nur Koordinaten patchen (Marker-Drag, Undo/Redo, Georef löschen) — race-frei
-  // gegenüber anderen Edits. patches: [{id,lat,lng}].
+  // gegenüber anderen Edits. patches: [{id,lat,lng,expect_id}].
   // Liefert true/false; Caller spiegeln optimistisch und rollen bei false zurück.
   async patchOrtCoords(patches) {
     if (!Array.isArray(patches) || !patches.length) return true;
     try {
-      await sendJson('/locations/' + this.$store.nav.selectedBookId + '/coords', 'PATCH', { patches });
+      await _send(this, 'PATCH', '/locations/' + this.$store.nav.selectedBookId + '/coords', { patches });
       return true;
     } catch (e) {
       console.error('[patchOrtCoords]', e);

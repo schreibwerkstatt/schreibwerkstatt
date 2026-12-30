@@ -26,9 +26,13 @@ export const lifecycleMethods = {
       this.loading = true;
       this.errorMessage = '';
     }
+    const { themes, motifs } = this;
     try {
       const data = await fetchJson(`/motifs?book_id=${bookId}`);
       if (!isCurrent()) return;
+      // Reihenfolge unterwegs geändert (dnd.js ersetzt die Listen): frisch holen,
+      // statt sie mit der älteren Antwort zurückzudrehen.
+      if (silent && (this.themes !== themes || this.motifs !== motifs)) return this.loadBoard({ silent: true });
       const idle = silent && dragIdle();
       if (idle) { await idle; return isCurrent() ? this.loadBoard({ silent: true }) : undefined; }
       if (silent && sameData(data.themes || [], this.themes) && sameData(data.motifs || [], this.motifs)
@@ -70,12 +74,24 @@ export const lifecycleMethods = {
         const pid = this._pendingMotifId;
         this._pendingMotifId = null;
         if (this.motifById(pid)) this.selectMotif(pid);
+        else this._motifHashGone(pid);
       }
     } catch (e) {
-      if (isCurrent() && !silent) this.errorMessage = window.__app.t('motiv.error.load');
+      // `loading` bei stillem Laden: es hat ein lautes überholt und muss für es melden.
+      if (isCurrent() && (!silent || this.loading)) this.errorMessage = window.__app.t('motiv.error.load');
     } finally {
-      if (isCurrent.latest() && !silent) this.loading = false;
+      if (isCurrent.latest()) this.loading = false;
     }
+  },
+
+  // Motiv aus der Adresse gibt es nicht mehr: Meldung, Adresse auf die Ansicht
+  // ersetzen — sonst führte Zurück immer wieder dorthin.
+  _motifHashGone(id) {
+    const nav = this.$store.nav;
+    if (String(nav.motivId) !== String(id)) return;
+    nav.motivId = this.selectedMotifId ?? null;
+    window.__app.setStatus(window.__app.t('app.entryGone'), false, 6000);
+    window.__app._syncUrlNow();
   },
 
   resetMotiv() {

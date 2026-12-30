@@ -24,7 +24,8 @@ async function seed(page, html, from, to = null) {
       r.setEnd(b.firstChild, b.firstChild.length);
     } else {
       r.selectNodeContents(a);
-      r.collapse(false);
+      // Leerer Absatz: der Caret steht vor dem Platzhalter-`<br>`, wie nach einem Klick.
+      r.collapse(!a.textContent);
     }
     const sel = document.getSelection();
     sel.removeAllRanges();
@@ -105,5 +106,45 @@ test.describe('Notebook — Nachrichtenverlauf über mehrere Zeilen', () => {
     });
     await page.waitForTimeout(200);
     expect(await kinds(page)).toEqual(['msg-out:xeins', 'msg-out:zwei']);
+  });
+
+  // ── Zwei Verläufe direkt untereinander ───────────────────────────────────
+  const A = '<div class="msg-thread"><p class="msg-out">kommst du?</p></div>';
+  const B = '<div class="msg-thread"><p class="msg-name">Tom</p><p class="msg-in">ja</p></div>';
+  const JOINED = ['msg-out:kommst du?', 'msg-name:Tom', 'msg-in:ja'];
+  const threads = (page) => page.evaluate(() => document.querySelectorAll('#editor-card .page-content-view--editing .msg-thread').length);
+
+  test('Leerabsatz zwischen zwei Verläufen gelöscht: ein Verlauf, Undo trennt ihn wieder', async ({ page }) => {
+    await enterNotebookEdit(page);
+    for (const key of ['Backspace', 'Delete']) {
+      await seed(page, `${A}<p class="leer"><br></p>${B}`, 'p.leer');
+      await page.keyboard.press(key);
+      expect(await kinds(page), key).toEqual(JOINED);
+      expect(await threads(page), key).toBe(1);
+      await undo(page);
+      expect(await threads(page), `${key}: Undo`).toBe(2);
+    }
+  });
+
+  test('Aneinandergrenzende Verläufe: Entf bzw. Rücktaste an der Naht verbindet, ohne Zeilen zu verkleben', async ({ page }) => {
+    await enterNotebookEdit(page);
+    await seed(page, A + B, '.msg-out');
+    await page.keyboard.press('Delete');
+    expect(await kinds(page)).toEqual(JOINED);
+    expect(await threads(page)).toBe(1);
+
+    await seed(page, A + B, '.msg-name');
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Backspace');
+    expect(await kinds(page)).toEqual(JOINED);
+    expect(await threads(page)).toBe(1);
+  });
+
+  test('Erzählung zwischen zwei Verläufen samt Rand markiert und überschrieben: ein Verlauf', async ({ page }) => {
+    await enterNotebookEdit(page);
+    await seed(page, `${A}<p>Pause.</p>${B}`, '.msg-out', '.msg-name');
+    await page.keyboard.type('x');
+    expect(await kinds(page)).toEqual(['msg-out:x', 'msg-in:ja']);
+    expect(await threads(page)).toBe(1);
   });
 });

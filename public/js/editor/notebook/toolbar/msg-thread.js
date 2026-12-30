@@ -19,10 +19,11 @@
 import { getEditEl, placeCaretIn, caretAtBlockStart, caretAtBlockEnd, historyStep } from './_shared.js';
 import {
   closestMsgLine, msgKind, setMsgKind, toggleMsgSide, nextLineKind, createMsgLine,
-  msgNameFromTyped, isEmptyMsgLine, MSG_THREAD_CLASS,
+  msgNameFromTyped, isEmptyMsgLine, isMsgThreadEl, MSG_THREAD_CLASS,
 } from '../../../messages/msg-html.js';
 import { dropEmptyInline } from '../split-html.js';
 import { mergeBlocksManually } from '../../shared/block-edge.js';
+import { joinThreadsAtCaret } from '../line-merge.js';
 import { msgUnwrapTargets } from './msg-convert.js';
 
 const BAR_GAP = 4;
@@ -173,12 +174,27 @@ export const msgThreadMethods = {
 
   // Backspace am Zeilenanfang / Delete am Zeilenende INNERHALB des Verlaufs:
   // selbst verschmelzen, die empfangende Zeile behält ihre Art. Die Grenzen des
-  // Verlaufs (erste Zeile, letzte Zeile) bedient `_kbBlockBoundary`.
+  // Verlaufs (erste Zeile, letzte Zeile) bedient `_kbBlockBoundary` — ausser dort
+  // grenzt direkt ein weiterer Verlauf an (Notebook): dann verbindet der Griff
+  // die beiden, ohne Zeilen zu verschmelzen (sonst rutschte dessen Absender in
+  // die Nachricht davor).
   _kbMsgMerge(e, app) {
     const hit = caretLine();
     if (!hit || !hit.range.collapsed) return false;
     const { line, range } = hit;
-    if (e.key === 'Backspace') {
+    const back = e.key === 'Backspace';
+    const outer = back ? line.previousElementSibling : line.nextElementSibling;
+    const beside = back ? line.parentNode.previousElementSibling : line.parentNode.nextElementSibling;
+    if (!app.focusActive && !outer && isMsgThreadEl(beside)
+        && (back ? caretAtBlockStart(range, line) : caretAtBlockEnd(range, line))) {
+      e.preventDefault();
+      historyStep(app);
+      joinThreadsAtCaret(hit.editEl);
+      app._markEditDirty?.();
+      this._updateMsgBar();
+      return true;
+    }
+    if (back) {
       const prev = line.previousElementSibling;
       if (!prev || !caretAtBlockStart(range, line)) return false;
       e.preventDefault();
@@ -194,6 +210,21 @@ export const msgThreadMethods = {
     app._markEditDirty?.();
     this._updateMsgBar();
     return true;
+  },
+
+  // Focus-Editor: Auswahl über mehrere Zeilen (ein Ende im Verlauf) wie im
+  // Notebook selbst löschen. Der Browser-Default bäckt Schriftart und Farbe als
+  // Inline-`style` ein, und Enter über der Auswahl liesse eine leere Nachricht
+  // zurück. true = Taste konsumiert; bei Enter läuft die Kette mit leerer
+  // Auswahl weiter.
+  _kbFocusMsgRange(e, app) {
+    const editEl = getEditEl();
+    const sel = editEl ? document.getSelection() : null;
+    if (!sel?.rangeCount || sel.isCollapsed) return false;
+    const { startContainer, endContainer } = sel.getRangeAt(0);
+    if (!closestMsgLine(startContainer, editEl) && !closestMsgLine(endContainer, editEl)) return false;
+    if (e.key === 'Enter') { this._kbCollapseForInsert(e, app); return false; }
+    return this._kbRangeDelete(e, app);
   },
 
   // ── Zeilenleiste ─────────────────────────────────────────────────────────

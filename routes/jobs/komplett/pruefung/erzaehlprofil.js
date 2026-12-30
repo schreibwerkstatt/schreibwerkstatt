@@ -1,6 +1,6 @@
 'use strict';
 // Phase «Erzählprofil»: pro Kapitel Erzählperspektive/-zeit + Erzähler-/Fokusfigur,
-// POV-Konfidenz/Beleg, Spannungs-Intensität (Pacing) und dominante Themen/Motive/Symbole.
+// POV-Konfidenz/Beleg und Spannungs-Intensität (Pacing).
 // Single-Pass (Claude, ganzes Buch → ein Call gegen den gecachten Buchtext-Block wie P8) bzw.
 // Multi-Pass (lokal/grosses Buch → ein Call pro Kapitel, concurrency wie Coverage-Audit).
 // Non-critical, read-only Endphase: ein Fehler darf den bereits gespeicherten Katalog nicht
@@ -19,6 +19,7 @@ const { komplettMaxTokens } = require('../phases/tokens');
 const { COST_LABEL, costTier } = require('../cost-labels');
 const { providerClass } = require('../../../../lib/ai');
 const { POV_LABELS, TEMPUS_LABELS, narrativeLabels } = require('../../narrative-labels');
+const { werkstandFor, trailingUnwrittenChapters } = require('../../review-context');
 const { buildFigNameLookup } = require('../namen');
 const { chapterIdByName } = require('../../../../db/write-helpers');
 
@@ -156,7 +157,7 @@ async function runErzaehlprofil(ctx, opts = {}) {
 /** Verdichtet die deterministischen Struktur-Befunde zu einer priorisierten
  *  Autoren-Einschätzung (ein Claude-Call, non-critical). Persistiert in narrative_report. */
 async function runAutorenBefund(ctx, { declared, fromPct, toPct }) {
-  const { jobId, bookIdInt, bookName, email, call, tok, log, prompts, sys } = ctx;
+  const { jobId, bookIdInt, bookName, email, call, tok, log, prompts, sys, groupOrder, totalChars, chaptersFlat = [] } = ctx;
   const befund = getNarrativeReport(bookIdInt, email);
   if (!befund || befund.tooFewChapters || !befund.chapterCount) {
     // Unter der Kapitel-Schwelle gibt es keinen Befund — ein älterer Autoren-Befund
@@ -164,9 +165,14 @@ async function runAutorenBefund(ctx, { declared, fromPct, toPct }) {
     deleteAutorenBefund(bookIdInt, email);
     return;
   }
+  // Werkstand wie in der Buchbewertung: ohne ihn liest das Modell das letzte
+  // geschriebene Kapitel als Buchschluss.
+  const werkstand = werkstandFor(getBookSettings(bookIdInt, email), totalChars, {
+    ungeschrieben: trailingUnwrittenChapters(chaptersFlat, new Set(groupOrder)),
+  });
   updateJob(jobId, { progress: fromPct, statusText: 'job.phase.narrativeProfile' });
   const res = await retryOnTransientAi(() => call(jobId, tok,
-    prompts.buildAutorenBefundPrompt(bookName, _computedOnly(befund), declared),
+    prompts.buildAutorenBefundPrompt(bookName, _withoutInternals(_computedOnly(befund)), declared, werkstand),
     toSystemBlocks(sys.SYSTEM_KOMPLETT_EXTRAKTION_BLOCKS),
     fromPct, toPct, 4000, 0.5, null, prompts.SCHEMA_AUTOREN_BEFUND, costTier(COST_LABEL.erzaehlprofil),
   ), { log, label: 'Autoren-Befund' });
@@ -211,16 +217,18 @@ function resolveNarratorNames(figuren, profiles, { log, jobId }) {
 function _computedOnly(befund) {
   const { computed = {}, ...rest } = befund;
   const out = { ...rest };
-  if (!computed.encounters) delete out.encounters;
-  if (!computed.spans) delete out.droppedMotifs;
-  if (rest.locations) {
-    const locations = {};
-    if (computed.oneOffLocations) locations.oneOff = rest.locations.oneOff || [];
-    if (computed.spans) locations.abandoned = rest.locations.abandoned || [];
-    out.locations = locations;
-  }
   if (!computed.eventDeserts) delete out.eventDeserts;
   return out;
+}
+
+/** Kennungen heraus: das Modell zitiert sonst Feldnamen als Beleg
+ *  («fromChapterId 15»), und der Beleg steht so in der Karte. */
+function _withoutInternals(v) {
+  if (Array.isArray(v)) return v.map(_withoutInternals);
+  if (!v || typeof v !== 'object') return v;
+  return Object.fromEntries(Object.entries(v)
+    .filter(([k]) => !/^(?:id|chapter_id)$|Id$/.test(k))
+    .map(([k, x]) => [k, _withoutInternals(x)]));
 }
 
 module.exports = { runErzaehlprofil, _computedOnly };

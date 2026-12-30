@@ -32,19 +32,7 @@
       </template>
     </div>
   </div>
-  <!-- Welt-Fakten zur Figur (Kategorien figur/soziolekt, Subjekt = ein Name der Figur):
-       was die Komplettanalyse über sie festhält — Pflege in der Welt-Karte. -->
-  <div x-show="f.welt_fakten?.length" class="figur-weltfakten">
-    <div class="card-section-title" x-text="$app.t('figuren.field.weltFakten')"></div>
-    <ul class="figur-weltfakten-list">
-      <template x-for="(wf, wi) in (f.welt_fakten || [])" :key="wi">
-        <li>
-          <span x-show="wf.kategorie === 'soziolekt'" class="tag" x-text="$app.t('weltfakten.kategorie.soziolekt')"></span>
-          <span x-text="wf.fakt"></span>
-        </li>
-      </template>
-    </ul>
-  </div>
+  <div x-data="{ buchFakten: () => f.welt_fakten || [] }"><!-- @include katalog-buchfakten --></div>
   <!-- Beziehungen -->
   <div x-show="f.beziehungen?.length">
     <div class="card-section-title" x-text="$app.t('figuren.field.beziehungen')"></div>

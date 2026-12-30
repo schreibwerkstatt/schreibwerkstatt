@@ -27,7 +27,9 @@
 //
 // Stiller Reload bei Tab-Rückkehr (`loadBoard({ silent: true })`) wartet, bis
 // keine Mutation, kein Undo/Redo und kein Drag mehr läuft (`_pendingWake`), und
-// läuft danach genau einmal.
+// läuft danach genau einmal. War er schon unterwegs, als das Schreiben begann,
+// erkennt er das an `_boardWrites` (zählt Beginn und Ende jedes Schreibens) und
+// holt frisch, statt den neuen Stand mit der älteren Antwort zu überschreiben.
 
 import { isSelectedBook } from '../../cards/book-guard.js';
 
@@ -53,12 +55,14 @@ export const mutationMethods = {
     const seq = (this._mutationSeq || 0) + 1;
     this._mutationSeq = seq;
     this._activeMutation = seq;
+    this._boardWrites = (this._boardWrites || 0) + 1;
     this.busy = true;
     return {
       ...scope,
       end: () => {
         if (this._activeMutation !== seq) return;
         this._activeMutation = null;
+        this._boardWrites = (this._boardWrites || 0) + 1;
         this.busy = false;
         this._flushPendingWake();
       },

@@ -15,6 +15,8 @@
 //   Server ablegt (getrimmt, ohne Dubletten unabhaengig von Gross-/Klein-
 //   schreibung, gedeckelt auf `max` Stueck zu `maxLen` Zeichen).
 // - `pool`: Vorschlagsliste (Strings). Die Karte liefert sie per `x-effect`.
+// - `comma: false`: Komma gehoert zum Eintrag (Ortsnamen «Wohnung Brunner, Olten»),
+//   nur Enter uebernimmt.
 // - Enter oder Komma uebernimmt, Backspace im leeren Feld nimmt das letzte
 //   Schlagwort weg. Noch nicht uebernommener Text geht beim Verlassen des Felds
 //   und bei Cmd/Ctrl+S mit — sonst verwuerfe Speichern ein getipptes, aber nicht
@@ -87,14 +89,17 @@ export function tagInputData(cfg = {}) {
     input: '',
     _max: cfg.max ?? 20,
     _maxLen: cfg.maxLen ?? 40,
+    _comma: cfg.comma !== false,
     _placeholder: cfg.placeholder ?? '',
     _label: cfg.label ?? cfg.placeholder ?? '',
 
     /** Eingabe (oder einen Vorschlag) uebernehmen. Komma trennt, damit
      *  „zhaw, cas" in einem Zug zwei Schlagworte ergibt. */
     add(raw = this.input) {
-      const parts = String(raw || '').split(',');
-      const next = normalizeTags([...(this.tags || []), ...parts], { max: this._max, maxLen: this._maxLen });
+      const parts = this._comma ? String(raw || '').split(',') : [String(raw || '')];
+      // Ein Bestand über dem Deckel bleibt ganz, es kommt nur nichts mehr dazu.
+      const max = Math.max(this._max, (this.tags || []).length);
+      const next = normalizeTags([...(this.tags || []), ...parts], { max, maxLen: this._maxLen });
       if (next.length !== (this.tags || []).length) this.tags = next;
       // Auch ein gewaehlter Vorschlag verbraucht die Eingabe: sie war sein Filter.
       this.input = '';
@@ -108,7 +113,7 @@ export function tagInputData(cfg = {}) {
     onKeydown(e) {
       if (isSaveShortcut(e)) { this.add(); return; } // Formular speichert danach selbst
       if (isImeComposing(e)) return;
-      if (e.key === 'Enter' || e.key === ',') {
+      if (e.key === 'Enter' || (this._comma && e.key === ',')) {
         e.preventDefault();
         // Enter mit leerem Feld gehoert dem Formular nicht: nichts uebernehmen,
         // aber auch nicht absenden (das Feld ist kein Titel).

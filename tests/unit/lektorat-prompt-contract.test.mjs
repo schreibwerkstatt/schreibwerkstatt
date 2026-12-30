@@ -407,26 +407,26 @@ test('Stil-Obergrenze im Prompt folgt stylisticCap (narrativ + Fach, Kombi + Sti
 test('Welt-Fakten: Kontext + Regeln nur mit Fakten, nie lokal', () => {
   prompts.configurePrompts(cfg, 'claude');
   const ohne = prompts.buildLektoratPrompt(SAMPLE, { langCode: 'de' });
-  assert.ok(!ohne.includes('Welt-Fakt-Regeln') && !ohne.includes('Etablierte Welt-Fakten'));
+  assert.ok(!ohne.includes('Buchfakt-Regeln') && !ohne.includes('Etablierte Buchfakten'));
   const mit = prompts.buildLektoratPrompt(SAMPLE, {
     langCode: 'de',
     weltfakten: [{ kategorie: 'ort', subjekt: 'Fluss', fakt: 'Der Fluss ist im Sommer ausgetrocknet' }],
     soziolekte: [{ subjekt: 'Sie', fakt: 'Sie spricht breites Berndeutsch' }],
   });
-  assert.ok(mit.includes('Welt-Fakt-Regeln (typ: «weltfakt»)'));
+  assert.ok(mit.includes('Buchfakt-Regeln (typ: «weltfakt»)'));
   assert.ok(mit.includes('- Fluss: Der Fluss ist im Sommer ausgetrocknet'));
   assert.ok(mit.includes('Soziolekt-Regeln (typ: «soziolekt»)'));
   assert.ok(mit.includes('- Sie: Sie spricht breites Berndeutsch'));
   // Stil-Pass führt beide Typen (sie sind nicht objektiv).
   const stil = prompts.buildStilLektoratPrompt(SAMPLE, { langCode: 'de', weltfakten: [{ subjekt: 'Fluss', fakt: 'x' }] });
-  assert.ok(stil.includes('Welt-Fakt-Regeln'));
+  assert.ok(stil.includes('Buchfakt-Regeln'));
   prompts.configurePrompts(cfg, 'ollama');
   const lokal = prompts.buildLektoratPrompt(SAMPLE, { langCode: 'de', weltfakten: [{ subjekt: 'Fluss', fakt: 'x' }] });
-  assert.ok(!lokal.includes('Welt-Fakt'));
+  assert.ok(!lokal.includes('Buchfakt'));
   // Sach-Profil: Typ existiert nicht → kein Block.
   prompts.configurePrompts(cfg, 'claude');
   const sach = prompts.buildLektoratPrompt(SAMPLE, { langCode: 'de', buchtyp: 'sachbuch', weltfakten: [{ subjekt: 'Fluss', fakt: 'x' }] });
-  assert.ok(!sach.includes('Welt-Fakt'));
+  assert.ok(!sach.includes('Buchfakt'));
 });
 
 // Ein Fakt mit älterem Stand trägt Fundstelle + Marke, und nur dann steht die Regel da,

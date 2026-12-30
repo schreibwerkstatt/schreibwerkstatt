@@ -80,8 +80,12 @@ test('Enter/Backspace auf grossem Abschnitt stilberechnet nicht den ganzen Edito
     for (let i = 0; i < 3; i++) { await page.keyboard.press(key); await page.waitForTimeout(120); }
     const trace = JSON.parse((await browser.stopTracing()).toString());
     const events = trace.traceEvents || trace;
+    // Der Trace umfasst den ganzen Browser, auch die noch offene geteilte App-Seite
+    // einer vorherigen Spec (warm-app). Es zählt nur der Prozess, der tippte.
+    const pids = new Set(events.filter((e) => e.name === 'EventDispatch' && e.args?.data?.type === 'keydown').map((e) => e.pid));
+    expect(pids.size, 'Tastendrücke im Trace').toBe(1);
     counts[key] = Math.max(0, ...events
-      .filter((e) => e.name === 'UpdateLayoutTree' && e.ph === 'X')
+      .filter((e) => e.name === 'UpdateLayoutTree' && e.ph === 'X' && pids.has(e.pid))
       .map((e) => e.args?.elementCount || 0));
   }
   expect(counts.Enter, `Enter: ${counts.Enter} Elemente je Stil-Lauf`).toBeLessThan(MAX_RESTYLED);

@@ -44,3 +44,13 @@ test('Begegnungen: Paare aus gemeinsamen Szenen am Ort, verwaiste Szenen zählen
   assert.equal(e.pairs.length, 3);
   assert.deepEqual(e.figures.map(f => [f.id, f.scenes]), [['a', 2], ['b', 2], ['c', 1]]);
 });
+
+test('Präsenz: leere Kapitel sind Spalten, zählen aber nicht für «nur am Anfang»', () => {
+  // Ort nur in Kapitel 1 und 2; geschrieben sind 4 von 10 → zu kurz für den Hinweis.
+  const achse = (geschrieben) => Array.from({ length: 10 }, (_, i) => ({ value: i + 1, label: `K${i + 1}`, empty: i >= geschrieben }));
+  const ort = { kapitel: [{ chapter_id: 1, haeufigkeit: 2 }, { chapter_id: 2, haeufigkeit: 1 }] };
+  const kurz = computeOrtPresence(ort, achse(4));
+  assert.equal(kurz.chapters.length, 10);
+  assert.equal(kurz.abandoned, false);
+  assert.equal(computeOrtPresence(ort, achse(9)).abandoned, true);
+});

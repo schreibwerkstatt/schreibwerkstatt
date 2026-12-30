@@ -38,6 +38,8 @@ export const notebookTrampoline = {
   // Ablage (edit/stash.js): Markierung verschieben/kopieren (Bubble), Passage einfügen (Leiste).
   moveSelectionToStash() { return card()?.moveSelectionToStash(); },
   copySelectionToStash() { return card()?.copySelectionToStash(); },
+  passageStillThere(picked) { return card()?.passageStillThere(picked) ?? false; },
+  takePassageOut(picked) { return card()?.takePassageOut(picked) ?? false; },
   insertStashPassage(entry) { return card()?.insertStashPassage(entry) ?? false; },
   // «Abschnitt hier teilen» (edit/split.js). `opts.block` = Schnitt vor diesem
   // Block (Slash-Menü), sonst am Caret (Toolbar).

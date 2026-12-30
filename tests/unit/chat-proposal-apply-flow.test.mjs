@@ -205,3 +205,65 @@ test('Erledigt-Check während eines Laufs: Frage landet im Eingabefeld, nichts v
   assert.deepEqual(drafts, ['ideenBoard.chat.starter.erledigt']);
   assert.equal(sent, 0);
 });
+
+test('Plot-Chat «Übernehmen» meldet dem Board Beginn und Ende des Schreibens und holt Aufgeschobenes nach', async () => {
+  const { historyMethods } = await import('../../public/js/book/plot/history.js');
+  const { mutationMethods } = await import('../../public/js/book/plot/mutation.js');
+  mockFetch((url) => ({ body: url.startsWith('/plot/beats') ? { id: 101, act_id: 1, titel: 'Neu' } : { ok: true } }));
+  const msg = { id: 1, context_info: { proposals: [{ type: 'beat_create', act_id: 1, titel: 'Neu', ref: 1 }] } };
+  let reloads = 0;
+  const card = {
+    ...historyMethods, ...mutationMethods, ...plotChatMethods,
+    beats: [], acts: [{ id: 1, name: 'A' }], threads: [], relations: [], busy: false, _memos: {},
+    _undoStack: [], _redoStack: [], _boardWrites: 0, _pendingWake: true,
+    loadBoard: async () => { reloads++; }, loadTimeChecks() {}, _pushUndo() {}, $nextTick() {},
+  };
+  await card.applyPlotProposal(msg, 0);
+  assert.ok(card._boardWrites >= 2, 'ein Laden, das schon unterwegs ist, erkennt sich als überholt');
+  assert.equal(card.busy, false);
+  assert.equal(reloads, 1, 'aufgeschobener Abgleich läuft danach');
+});
+
+test('Übernehmen: eine Board-Aktion, die während des Status-Speicherns beginnt, behält ihre Sperre', async () => {
+  const msg = { id: 1, context_info: { proposals: [{ type: 'x' }] } };
+  const card = {
+    busy: false,
+    ...ps.makeProposalApplyMethods({
+      url: '/x/chat-proposal', chat: 'plot', applyKey: 'a', statusKey: 's', view: {},
+      names: { list: 'list', status: 'status', canApply: 'can', apply: 'apply', discard: 'discard', view: 'view' },
+      write: async () => 5,
+    }),
+    list: (m) => m.context_info.proposals,
+    status: () => ({ state: 'open', blocked: null }),
+  };
+  // 1. Request reserviert, 2. meldet «übernommen»: während dem hat der User
+  // schon eine andere Aktion gestartet.
+  const seen = [];
+  mockFetch((url) => {
+    // Das Nutzungs-Event danach zählt nicht.
+    if (url === '/x/chat-proposal') { seen.push(card.busy); if (seen.length === 2) card.busy = true; }
+    return { body: { ok: true } };
+  });
+  await card.apply(msg, 0);
+  assert.deepEqual(seen, [true, false], 'gesperrt bis geschrieben, danach frei');
+  assert.equal(card.busy, true);
+});
+
+test('Übernehmen: Abbruch vor dem eigenen Sperren gibt keine fremde Sperre frei', async () => {
+  const msg = { id: 1, context_info: { proposals: [{ type: 'x' }] } };
+  const card = {
+    busy: false,
+    ...ps.makeProposalApplyMethods({
+      url: '/x/chat-proposal', chat: 'plot', applyKey: 'a', statusKey: 's', view: {},
+      names: { list: 'list', status: 'status', canApply: 'can', apply: 'apply', discard: 'discard', view: 'view' },
+      // Während der Rückfrage startet eine andere Aktion auf dem Board.
+      confirmFirst: async function () { this.busy = true; return false; },
+      write: async () => { throw new Error('darf nicht schreiben'); },
+    }),
+    list: (m) => m.context_info.proposals,
+    status: () => ({ state: 'open', blocked: null }),
+  };
+  mockFetch(() => ({ body: { ok: true } }));
+  await card.apply(msg, 0);
+  assert.equal(card.busy, true);
+});

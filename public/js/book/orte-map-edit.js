@@ -31,6 +31,10 @@ function abortError() {
   return e;
 }
 
+// Zeile eines Orts bzw. Job-Treffers: die loc_id vergibt eine Komplettanalyse neu, auch
+// während einer Verortung; die row_id bleibt.
+const rowKey = (o) => (o.row_id != null ? `r${o.row_id}` : `i${o.id}`);
+
 export const orteMapEditMethods = {
   // Koordinaten eines Orts in place setzen. `manual` = Hand-Entscheidung (Patch):
   // die KI-Herkunft gilt nicht mehr, wie serverseitig in patchOrtCoords.
@@ -89,9 +93,9 @@ export const orteMapEditMethods = {
         this._setOrtCoords(t, p.lat, p.lng);
       }
     }
-    const ok = await app.patchOrtCoords(live.map(p => (p.geo
-      ? { id: p.id, lat: p.lat, lng: p.lng, geo: p.geo }
-      : { id: p.id, lat: p.lat, lng: p.lng })));
+    const ok = await app.patchOrtCoords(live.map(p => ({
+      id: p.id, lat: p.lat, lng: p.lng, expect_id: byId.get(p.id).row_id, ...(p.geo ? { geo: p.geo } : {}),
+    })));
     if (!ok) {
       for (const [t, s] of before) this._restoreCoordState(t, s);
       this.setOrteMapStatus(app.t('orte.map.saveFailed'));
@@ -165,20 +169,20 @@ export const orteMapEditMethods = {
   // KI-first-Verortung für bis zu GEOCODE_BATCH Orte. Der Server normalisiert
   // jedes Label auf eine präzise reale Anfrage («Badi Olten» → «Olten») und
   // geocodet sie; Koordinaten und KI-Herkunft persistiert der Job selbst, hier
-  // werden sie nur gespiegelt. Liefert das Set der ids mit Treffer. Wirft bei
+  // werden sie nur gespiegelt. Liefert das Set der Zeilen (rowKey) mit Treffer. Wirft bei
   // Fehler (Netz, Job gescheitert) — «kein Treffer» und «Fehler» sind verschieden —
   // und mit AbortError, wenn Buch gewechselt oder Karte abgeräumt wurde.
   async _geocodeViaAI(items) {
     const app = window.__app;
-    const hitIds = new Set();
+    const hits = new Set();
     const bookId = Alpine.store('nav').selectedBookId;
-    if (!items.length || !bookId) return hitIds;
+    if (!items.length || !bookId) return hits;
     const resp = await fetchJson('/jobs/geocode-resolve', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         book_id: bookId,
-        items: items.map(o => ({ id: o.id, name: (o.name || '').trim() })),
+        items: items.map(o => ({ id: o.id, row_id: o.row_id, name: (o.name || '').trim() })),
       }),
     });
     if (!resp?.jobId) throw new Error('geocode-resolve: no jobId');
@@ -202,26 +206,35 @@ export const orteMapEditMethods = {
       // `skipped`: der Ort bekam während des Laufs eine Hand-Position — der Job
       // hat ihn nicht überschrieben, der Browser auch nicht.
       if (!r || r.lat == null || r.lng == null || r.skipped) continue;
-      const t = app.$store.catalog.orte.find(x => x.id === r.id);
-      if (!t || (t.lat != null && t.lng != null)) continue;
+      const t = this._ortOfRow(rowKey(r));
+      if (!t) continue;
+      if (t.lat != null && t.lng != null) {
+        // Der Katalog kam inzwischen neu und brachte den Treffer schon mit.
+        if (t.lat === r.lat && t.lng === r.lng) hits.add(rowKey(r));
+        continue;
+      }
       this._setOrtCoords(t, r.lat, r.lng, { manual: false });
       t.geo_query = r.ort || null;
       t.geo_land = r.land || null;
       t.geo_fallback = r.fallback || null;
-      hitIds.add(r.id);
+      hits.add(rowKey(r));
     }
-    return hitIds;
+    return hits;
   },
 
   // Verortete Treffer als einen Verlaufsschritt sichern (Rückgängig = wieder
-  // unverortet, mit der KI-Herkunft von vor dem Lauf). `before`: Map id →
-  // _geoSnapshot, aufgenommen vor dem Job.
-  _pushGeocodeHistory(hitIds, before) {
-    this._pushGeoHistory([...hitIds].map(id => before.get(id)).filter(Boolean));
+  // unverortet, mit der KI-Herkunft von vor dem Lauf). `before`: Map rowKey →
+  // _geoSnapshot, aufgenommen vor dem Job; die Kennung ist die von jetzt.
+  _pushGeocodeHistory(hits, before) {
+    this._pushGeoHistory([...hits].map(k => ({ ...before.get(k), id: this._ortOfRow(k)?.id })).filter(s => s.id != null));
+  },
+
+  _ortOfRow(key) {
+    return window.__app.$store.catalog.orte.find(o => rowKey(o) === key) || null;
   },
 
   _snapshotsOf(items) {
-    return new Map(items.map(o => [o.id, this._geoSnapshot(o)]));
+    return new Map(items.map(o => [rowKey(o), this._geoSnapshot(o)]));
   },
 
   _reportGeocodeError(e) {
@@ -241,13 +254,13 @@ export const orteMapEditMethods = {
     const before = this._snapshotsOf([o]);
     try {
       const hits = await this._geocodeViaAI([o]);
-      const hit = hits.has(o.id);
+      const hit = hits.has(rowKey(o));
       this._pushGeocodeHistory(hits, before);
-      const t0 = app.$store.catalog.orte.find(x => x.id === o.id);
+      const t0 = this._ortOfRow(rowKey(o));
       const key = !hit ? 'orte.map.unresolved' : (t0?.geo_fallback ? 'orte.map.geocodedApprox' : 'orte.map.geocoded');
       this.setOrteMapStatus(app.t(key, { name: o.name, town: t0?.geo_fallback || '' }));
       await this._rerenderMarkers(false);
-      const t = app.$store.catalog.orte.find(x => x.id === o.id);
+      const t = this._ortOfRow(rowKey(o));
       if (hit && t && this._map) this._map.setView([t.lat, t.lng], Math.max(this._map.getZoom(), 6));
     } catch (e) {
       this._reportGeocodeError(e);
@@ -274,7 +287,7 @@ export const orteMapEditMethods = {
       for (let i = 0; i < todo.length; i += GEOCODE_BATCH) {
         if (i > 0) this.setOrteMapStatus(app.t('orte.map.batchAiProgress', { done: i, total: todo.length }), true);
         try {
-          for (const id of await this._geocodeViaAI(todo.slice(i, i + GEOCODE_BATCH))) hits.add(id);
+          for (const key of await this._geocodeViaAI(todo.slice(i, i + GEOCODE_BATCH))) hits.add(key);
         } catch (e) { failure = e; break; }
       }
       if (failure?.name === 'AbortError') { this.setOrteMapStatus(''); return; }

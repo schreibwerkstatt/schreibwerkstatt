@@ -93,7 +93,8 @@ const ev = (o) => ({ ereignis: 'E', typ: 'persoenlich', subtyp: 'sonstiges', dat
 const sz = (o) => ({ titel: 'T', wertung: 'stark', kommentar: 'K.', figuren: [], orte: [], ...o });
 
 /** S2 hat sich geändert; speichert `raw` als Antwort des Blocks. */
-async function save(raw, { pageIds = [9102], texts = { 9102: 'Neu.' } } = {}) {
+async function save(raw, { pageIds = [9102], texts = { 9102: 'Neu.' }, vorher = null } = {}) {
+  vorher?.();
   seedContent();
   require('../../db/komplett-page-state').savePageStates(U, { clean: M.snapshotTextState((await M.detectTextChanges(B, U)).contents) });
   seedContent(texts);
@@ -251,6 +252,63 @@ test('Figuren und Schauplätze: Feld ersetzen, Gepflegtes nie', async () => {
   assert.deepEqual(all('SELECT land, stimmung, ki_stimmung FROM locations WHERE id IN (1001, 1002) ORDER BY id'), [
     { land: 'ch', stimmung: 'düster', ki_stimmung: 'düster' }, { land: null, stimmung: 'eng', ki_stimmung: null },
   ]);
+});
+
+test('Feld-Schutz: der Autor hat nur den Beruf geändert, die übrigen Felder ändert der Lauf', async () => {
+  const setze = () => db().prepare(`UPDATE figures SET manually_edited = 1, manual_fields = '["beruf"]', beruf = 'Pilotin' WHERE id = 1001`).run();
+  const raw = answer({ geaendert: { figuren: [
+    { id: 'K1001', feld: 'beruf', wert: 'Chirurgin', grund: 'g', abschnitt: 'A9102' },
+    { id: 'K1001', feld: 'beschreibung', wert: 'Laut geworden.', grund: 'g', abschnitt: 'A9102' },
+  ] } });
+  setze();
+  await save(raw);
+  assert.deepEqual(get('SELECT beruf, beschreibung, manual_fields FROM figures WHERE id = 1001'),
+    { beruf: 'Pilotin', beschreibung: 'Laut geworden.', manual_fields: '["beruf"]' });
+  // Dasselbe, wenn der Autor erst nach dem Lesen des Bestands geändert hat.
+  db().prepare("UPDATE figures SET manually_edited = 0, manual_fields = NULL, beruf = 'Ärztin', beschreibung = 'Ruhig.' WHERE id = 1001").run();
+  const changes = await M.detectTextChanges(B, U);
+  const bestand = M.loadDeltaBestand(B, U, [9102]);
+  setze();
+  await M.saveDeltaBlock({ bookId: B, userEmail: U, raw, changes, log, block: { pageIds: [9102], bestand } });
+  assert.deepEqual(get('SELECT beruf, beschreibung FROM figures WHERE id = 1001'), { beruf: 'Pilotin', beschreibung: 'Laut geworden.' });
+});
+
+test('Feld-Schutz am Schauplatz: nur die Stimmung ist gesperrt, Beschreibung und Land ändert der Lauf', async () => {
+  const r = await save(answer({ geaendert: { orte: [
+    { id: 'O1002', feld: 'stimmung', wert: 'weit', grund: 'g', abschnitt: 'A9102' },
+    { id: 'O1002', feld: 'beschreibung', wert: 'Mit Herd.', grund: 'g', abschnitt: 'A9102' },
+  ] } }), { vorher: () => db().prepare('INSERT INTO scene_locations (scene_id, location_id) VALUES (1002, 1002)').run() });
+  assert.deepEqual(get('SELECT stimmung, beschreibung, manual_fields FROM locations WHERE id = 1002'),
+    { stimmung: 'eng', beschreibung: 'Mit Herd.', manual_fields: '["stimmung"]' });
+  assert.deepEqual(r.verworfen.map(v => v.grund), ['stimmung vom Autor gepflegt']);
+});
+
+test('Feld-Schutz am Fakt: nur die Kategorie ist gesperrt, der Wortlaut folgt; «weg» löst Belege, die Zeile bleibt', async () => {
+  const schuetze = () => db().prepare(`UPDATE world_facts SET manually_edited = 1, manual_fields = '["kategorie"]', kategorie = 'regel' WHERE id = 1002`).run();
+  await save(answer({ geaendert: { fakten: [{ id: 'F1002', abschnitt: 'A9102', kategorie: 'objekt', subjekt: 'Land', fakt: 'Anders' }] } }), { vorher: schuetze });
+  assert.deepEqual(get('SELECT kategorie, fakt, manual_fields FROM world_facts WHERE id = 1002'), { kategorie: 'regel', fakt: 'Anders', manual_fields: '["kategorie"]' });
+  await save(answer({ weg: [{ id: 'F1002', grund: 'x' }] }));
+  assert.ok(get('SELECT id FROM world_facts WHERE id = 1002'));
+  assert.deepEqual(belege(1002), []);
+});
+
+test('Feld-Schutz am Fakt: den neuen Wortlaut gibt es schon, die gepflegte Zeile bleibt unberührt', async () => {
+  const vorher = () => db().prepare(`UPDATE world_facts SET manually_edited = 1, manual_fields = '["kategorie"]' WHERE id = 1002`).run();
+  await save(answer({ geaendert: { fakten: [{ id: 'F1002', abschnitt: 'A9102', kategorie: 'ort', subjekt: 'Land', fakt: 'Fakt 3' }] } }), { vorher });
+  assert.equal(get('SELECT fakt FROM world_facts WHERE id = 1002').fakt, 'Fakt 2');
+  assert.deepEqual(belege(1002), [9102]);
+});
+
+test('Feld-Schutz an der Beziehung: Paar und Typ des Autors bleiben, freie Felder ändert der Lauf', async () => {
+  rel(2001, 1001, 1002, 'freund', { origin: 'manual' });
+  db().prepare(`UPDATE figure_relations SET manual_fields = '["paar","naehe"]', naehe = 1 WHERE id = 2001`).run();
+  await save(answer({ geaendert: { beziehungen: [bz({ typ: 'freund', naehe: -2 })] } }));
+  assert.deepEqual([relRow(2001).typ, relRow(2001).beschreibung, relRow(2001).naehe], ['freund', 'Neu.', 1]);
+  const vorher = relRow(2001);
+  log.infos = [];
+  await save(answer({ geaendert: { beziehungen: [bz({ typ: 'geschwister', beschreibung: 'Anders.' })] } }));
+  assert.deepEqual(relRow(2001), vorher);
+  assert.ok(log.infos.some(m => m.includes('Typ vom Autor gepflegt')));
 });
 
 test('während des Laufs gepflegt: der Autor gewinnt', async () => {

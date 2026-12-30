@@ -24,6 +24,7 @@
 // ebenso aus) sowie Beleg- und Querverweis-Chips (atomar, kein Fliesstext).
 
 import { analyzeStyleText, STYLE_KINDS } from '../../shared/style-analysis.js';
+import { STYLE_WORD_RE } from '../../shared/sentence-split.js';
 import { highlightRegistry, registerHighlight } from '../shared/highlights.js';
 import { locateOffsets } from './entities.js';
 import { HL_KEYS as LT_HL_KEYS } from '../../cards/editor-spellcheck/categories.js';
@@ -159,23 +160,42 @@ export function bandBlockRange(editEl) {
 
 // ── Text einsammeln ─────────────────────────────────────────────────────────
 
+// Ausgelassene Blöcke, die der Leser trotzdem liest: ihre Wörter zählen beim
+// Abstand einer Wiederholung mit (`gaps`), sonst wären zwei Stellen vor und nach
+// einem langen Verlauf «nah».
+const GAP_SEL = [TABLE_SEL, MSG_THREAD_SEL].join(',');
+
+function _wordCount(el) {
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let words = 0;
+  let n;
+  while ((n = walker.nextNode())) words += (n.nodeValue.match(STYLE_WORD_RE) || []).length;
+  return words;
+}
+
 /**
  * Text-Läufe der Elemente `els` (Top-Level-Blöcke in Leserichtung).
- * @returns {{ nodes: Text[], starts: number[], text: string, blocks: Array<{el: Element, start: number, end: number}> }}
- *   `text` mit `\n` zwischen Blöcken und an <br>; `blocks` = Text-Bereich je Block.
+ * @returns {{ nodes: Text[], starts: number[], text: string, blocks: Array<{el: Element, start: number, end: number}>, gaps: Array<{at: number, words: number}> }}
+ *   `text` mit `\n` zwischen Blöcken und an <br>; `blocks` = Text-Bereich je Block;
+ *   `gaps` = ausgelassene Verläufe und Tabellen auf oberster Ebene.
  */
 export function collectStyleRuns(els) {
   const nodes = [];
   const starts = [];
   const parts = [];
   const blocks = [];
+  const gaps = [];
   let acc = 0;
   let prevBlock = null;
   let sawBreak = false;
   let cur = null;
   const accept = (n) => (n.nodeType === 1 && n.matches(SKIP_SEL)) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
   for (const top of els) {
-    if (top.nodeType !== 1 || top.matches(SKIP_SEL)) continue;
+    if (top.nodeType !== 1) continue;
+    if (top.matches(SKIP_SEL)) {
+      if (top.matches(GAP_SEL)) gaps.push({ at: acc, words: _wordCount(top) });
+      continue;
+    }
     const walker = document.createTreeWalker(top, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, { acceptNode: accept });
     let n;
     while ((n = walker.nextNode())) {
@@ -206,7 +226,7 @@ export function collectStyleRuns(els) {
     }
   }
   if (cur) cur.end = acc;
-  return { nodes, starts, text: parts.join(''), blocks };
+  return { nodes, starts, text: parts.join(''), blocks, gaps };
 }
 
 // ── Fremde Ebenen ───────────────────────────────────────────────────────────
@@ -262,10 +282,10 @@ function _otherRanges(runs, hits) {
 
 // ── Markieren ───────────────────────────────────────────────────────────────
 
-function _analyze(text, { prefs, language, extraStopwords, ignoreKeys = null, repetitionKey = null }) {
+function _analyze({ text, gaps }, { prefs, language, extraStopwords, ignoreKeys = null, repetitionKey = null }) {
   return analyzeStyleText(text, {
     language, cats: prefs.cats, sentenceMax: prefs.sentenceMax, repWindow: prefs.repWindow,
-    skipDialog: prefs.skipDialog, extraStopwords, ignoreKeys, repetitionKey,
+    skipDialog: prefs.skipDialog, extraStopwords, ignoreKeys, repetitionKey, gaps,
   });
 }
 
@@ -319,7 +339,7 @@ function _buildMarks(runs, hits) {
  *  im Sichtband, die Zahl hinge sonst vom Scrollstand ab. */
 export function collectStyleMarks(editEl, opts) {
   const runs = collectStyleRuns(editEl.children);
-  return runs.text ? _buildMarks(runs, _analyze(runs.text, opts)) : [];
+  return runs.text ? _buildMarks(runs, _analyze(runs, opts)) : [];
 }
 
 /**
@@ -352,7 +372,7 @@ export function renderStyleMarks(editEl, { prefs, language, extraStopwords, igno
 
   const bandStart = bandBlocks.length ? bandBlocks[0].start : 0;
   const bandEnd = bandBlocks.length ? bandBlocks[bandBlocks.length - 1].end : 0;
-  const hits = _analyze(runs.text, { prefs, language, extraStopwords, ignoreKeys, repetitionKey })
+  const hits = _analyze(runs, { prefs, language, extraStopwords, ignoreKeys, repetitionKey })
     .filter(h => h.end > bandStart && h.start < bandEnd);
 
   let bandRange = null;

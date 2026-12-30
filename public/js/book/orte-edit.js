@@ -11,13 +11,29 @@ import { countryOptions } from '../country-codes.js';
 import { compareText } from '../i18n.js';
 import { isRowBodyClick, isFloatingLayerClick } from '../row-click.js';
 
-const EMPTY_DRAFT = { name: '', typ: '', beschreibung: '', stimmung: '', land: '', parent: '' };
+const EMPTY_DRAFT = { name: '', aliases: [], typ: '', beschreibung: '', stimmung: '', land: '', parent: '' };
 
 // Geschlossenes Formular. `ortEdit` ist nie null: Alpine wertet die Ausdrücke eines
 // `x-if`-Blocks beim Schliessen noch einmal aus, bevor es ihn entfernt —
 // `ortEdit.draft.name` auf null würfe dann in jedem Feld.
+// `rowId` ist die Zeile beim Öffnen: Vorbedingung des Speicherns und Anker, wenn ein
+// Analyse-Lauf die loc_id neu vergibt (orte-identity.js).
+const emptyDraft = () => ({ ...EMPTY_DRAFT, aliases: [] });
 export function closedOrtEdit() {
-  return { mode: null, id: null, draft: { ...EMPTY_DRAFT }, orig: { ...EMPTY_DRAFT }, busy: false, error: '' };
+  return { mode: null, id: null, rowId: null, draft: emptyDraft(), orig: emptyDraft(), busy: false, error: '' };
+}
+
+// Feldwert zum Vergleich mit dem Formularstart (Listen: weitere Namen).
+const cmp = (v) => (Array.isArray(v) ? v.join('\n') : String(v ?? '').trim());
+
+const normName = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+/** Pure: anderer Schauplatz, der `name` schon trägt (als Name oder weiterer Name). */
+export function findOrtNameTwin(orte, name, selfId) {
+  const n = normName(name);
+  if (!n) return null;
+  return (orte || []).find(o => o.id !== selfId
+    && [o.name, ...(o.aliases || [])].some(x => normName(x) === n)) || null;
 }
 
 export const orteEditMethods = {
@@ -56,7 +72,8 @@ export const orteEditMethods = {
   },
 
   startOrtCreate() {
-    this.ortEdit = { mode: 'new', id: null, draft: { ...EMPTY_DRAFT }, orig: { ...EMPTY_DRAFT }, busy: false, error: '' };
+    this.ortIdentityNotice = '';
+    this.ortEdit = { ...closedOrtEdit(), mode: 'new' };
     if (this.viewMode === 'map') this.viewMode = 'list';
     this.$nextTick(() => this.$refs.ortEditName?.focus());
   },
@@ -119,44 +136,61 @@ export const orteEditMethods = {
     this.openActionMenu(ev, 'ortmap:' + id, id, { mark: false });
   },
 
-  // Bearbeiten aus der Karte: das Formular steht in der Liste — erst dorthin
-  // (Filter weg, Zeile in den Blick), dann oeffnen. Schluessel vor dem ersten
-  // await lesen: das Menue schliesst nach dem Eintrag und leert ihn.
+  // Bearbeiten aus Menue, Tabelle oder Karte: das Formular steht nur in der Liste —
+  // erst dorthin (Filter weg, Zeile in den Blick), dann oeffnen.
   async ortMenuEdit(o) {
     if (!o) return;
-    if (this.actionMenuKey?.startsWith('ortmap:')) {
-      this.viewMode = 'list';
-      await window.__app.openOrtById(o.id);
-    }
+    if (this.viewMode !== 'list') await window.__app.openOrtById(o.id);
     return this.openOrtEdit(o);
   },
 
   startOrtEdit(o) {
     const draft = {
       name: o.name || '', typ: o.typ || '', beschreibung: o.beschreibung || '',
-      stimmung: o.stimmung || '', land: o.land || '', parent: o.parent || '',
+      stimmung: o.stimmung || '', land: o.land || '', parent: o.parent || '', aliases: [...(o.aliases || [])],
     };
-    this.ortEdit = { mode: 'edit', id: o.id, busy: false, error: '', draft, orig: { ...draft } };
+    this.ortIdentityNotice = '';
+    this.ortEdit = {
+      mode: 'edit', id: o.id, rowId: o.row_id ?? null, busy: false, error: '',
+      draft, orig: { ...draft, aliases: [...draft.aliases] },
+    };
   },
 
   cancelOrtEdit() { this.ortEdit = closedOrtEdit(); },
 
   isEditingOrt(id) { return this.ortEdit?.mode === 'edit' && this.ortEdit.id === id; },
 
-  async saveOrtEdit() {
+  // Geänderte Eingaben im Bearbeiten-Formular — auch dann erkennbar, wenn die Zeile nach
+  // einem Analyse-Lauf neu gebaut wurde und `x-unsaved` von vorn zu vergleichen beginnt.
+  ortEditDirty() {
+    const { mode, draft, orig } = this.ortEdit;
+    return mode === 'edit' && Object.keys(draft).some(k => cmp(draft[k]) !== cmp(orig[k]));
+  },
+
+  // Trägt den eingetippten Namen schon ein anderer Schauplatz? Hinweis im Formular, keine
+  // Sperre: zwei Orte dürfen gleich heissen.
+  ortNameTwin() {
+    const { mode, id, draft, orig } = this.ortEdit;
+    if (!mode || (mode === 'edit' && normName(draft.name) === normName(orig.name))) return null;
+    return findOrtNameTwin(Alpine.store('catalog').orte, draft.name, id);
+  },
+
+  // `jump`: nach dem Anlegen zur neuen Zeile. Ein stehender Filter blendete sie sonst aus.
+  // Nicht beim Speichern vor einem Wechsel (x-unsaved): der User will gerade weg.
+  async saveOrtEdit({ jump = true } = {}) {
     const ed = this.ortEdit;
     if (!ed.mode || ed.busy) return;
     const d = ed.draft;
     if (!d.name.trim()) { ed.error = window.__app.t('orte.edit.error.NAME_REQUIRED'); return; }
     const all = {
       name: d.name, typ: d.typ || null, beschreibung: d.beschreibung, stimmung: d.stimmung,
-      land: d.land || null, parent: d.parent || null,
+      land: d.land || null, parent: d.parent || null, aliases: [...d.aliases],
     };
     // Bearbeiten: nur Felder, die sich gegenüber dem Formularstart geändert haben —
     // ein mitgeschicktes, unverändertes Feld würde sonst als «vom Autor korrigiert»
     // gegen die Analyse geschützt. Anlegen schickt alles.
     const fields = ed.mode === 'new' ? all : Object.fromEntries(
-      Object.entries(all).filter(([k]) => String(d[k] ?? '').trim() !== String(ed.orig[k] ?? '').trim()));
+      Object.entries(all).filter(([k]) => cmp(d[k]) !== cmp(ed.orig[k])));
     if (ed.mode === 'edit' && !Object.keys(fields).length) { this.ortEdit = closedOrtEdit(); return; }
     ed.busy = true;
     ed.error = '';
@@ -164,10 +198,11 @@ export const orteEditMethods = {
       const app = window.__app;
       if (ed.mode === 'new') {
         const id = await app.createOrt(fields);
-        Alpine.store('catalogUi').selectedOrtId = id;
-      } else {
-        await app.updateOrt(ed.id, fields);
+        this.ortEdit = closedOrtEdit();
+        if (jump) await app.openOrtById(id);
+        return;
       }
+      await app.updateOrt(ed.id, fields, ed.rowId);
       this.ortEdit = closedOrtEdit();
     } catch (e) {
       ed.error = window.__app.ortEditErrorText(e);
@@ -175,14 +210,9 @@ export const orteEditMethods = {
     }
   },
 
-  // Geschützte Felder als lesbare Liste fürs Detail («Name, Beschreibung»).
-  ortManualFieldsLabel(o) {
-    return (o.manual_fields || []).map(f => window.__app.t('orte.col.' + f)).join(', ');
-  },
-
-  async restoreOrtAnalysis(o) {
+  async restoreOrtAnalysis(o, key = null) {
     try {
-      await window.__app.restoreOrtAnalysis(o);
+      await window.__app.restoreOrtAnalysis(o, key);
     } catch (e) {
       console.error('[restoreOrtAnalysis]', e);
       await window.__app.appAlert({ message: window.__app.ortEditErrorText(e) });

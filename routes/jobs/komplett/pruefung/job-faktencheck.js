@@ -302,7 +302,7 @@ async function runFaktencheckJob(jobId, bookId, bookName, userEmail, provider = 
     const warnings = [];
     if (pending > candidates.length) {
       warnings.push({ key: 'job.warn.factcheckCapped', params: { checked: candidates.length, total: pending } });
-      log.info(`Faktencheck: ${candidates.length}/${pending} offene Welt-Fakten geprüft (Cap ${_FACTCHECK_CANDIDATE_CAP}, ${total} prüfbar).`);
+      log.info(`Faktencheck: ${candidates.length}/${pending} offene Buchfakten geprüft (Cap ${_FACTCHECK_CANDIDATE_CAP}, ${total} prüfbar).`);
     }
     if (!facts.size) {
       completeJob(jobId, { count: 0, checked: 0, issues: [], warnings, tokensIn: 0, tokensOut: 0 }, null, '0 Kandidaten');

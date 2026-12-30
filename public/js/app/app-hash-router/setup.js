@@ -33,7 +33,7 @@ export const hashSetupMethods = {
     const storeWatched = [
       () => this.$store.nav.selectedBookId,
       () => this.$store.catalogUi.selectedFigurId,
-      // Figuren-Reiter-Permalink: #…/figuren/<reiter> (replace, gleiche Kategorie).
+      // Figuren-Reiter-Permalink: #…/figuren/<reiter> (gleiche Kategorie).
       () => this.$store.catalogUi.figurenTab,
       () => this.$store.catalogUi.selectedOrtId,
       () => this.$store.catalogUi.selectedSongId,
@@ -49,6 +49,8 @@ export const hashSetupMethods = {
       () => this.$store.nav.werkstattDraftId,
       // Rückblick: Auswahl → #…/rueckblick/<entryId> (push, je Rückblick ein Schritt).
       () => this.$store.nav.rueckblickEntryId,
+      // Motiv: Auswahl → #…/motiv/<motivId> (push, je Motiv ein Schritt).
+      () => this.$store.nav.motivId,
       () => this.$store.nav.searchScope,
       // Reiter-Permalinks (URL_TABS): ein Eintrag je Karte, Wert = aktiver Reiter.
       () => Object.entries(this.$store.nav.cardTab).join('|'),
@@ -56,6 +58,12 @@ export const hashSetupMethods = {
     for (const getter of storeWatched) {
       const off = this.$watch(getter, () => this._updateHash());
       if (typeof off === 'function') this._hashWatcherTeardowns.push(off);
+    }
+    // Für `_writeHash`: kam der Reiterwechsel vom User oder von der Karte selbst?
+    // Capture, damit auch Klicks mit `.stop` zählen.
+    this._hashUserActed = false;
+    for (const type of ['click', 'keydown']) {
+      window.addEventListener(type, () => { this._hashUserActed = true; }, { capture: true, signal: this._abortCtrl?.signal });
     }
     window.addEventListener('popstate', () => this._onPopState(), { signal: this._abortCtrl?.signal });
     window.addEventListener('hashchange', (e) => this._onHashChange(e), { signal: this._abortCtrl?.signal });
@@ -104,6 +112,9 @@ export const hashSetupMethods = {
     // Der Editor fragt selbst (selectPage). Abgelehnt: URL zurück auf die Ansicht,
     // die noch dasteht — ausser ein weiterer Sprung hat sie inzwischen gewechselt.
     const target = location.hash;
+    // Was die Karte ab hier selbst einstellt (Rückfall auf einen anderen Reiter),
+    // ist kein Schritt des Users: ein push kappte «Vorwärts».
+    this._hashUserActed = false;
     let applied;
     if (this._hashJumps > 0) this._hashOverlap = true;
     else { this._hashTargets = []; this._hashStartCard = this._openMainCardKey(); }

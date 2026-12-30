@@ -66,12 +66,11 @@
   --color-accent: #c4a55a;
   /* success: Vollton-Fuellung (Dots, Balken). Als Text --color-ok-text. */
   --color-success: #34d399;
-  --color-success-hover: #1D9E75;
 
   /* === Status-Achse 2: content-severity (Findings, Continuity) ===
      Eigene Shades — semantisch reicher als ok/warn/err und visuell
      getrennt, damit Findings nicht wie System-Banner aussehen.
-     Die Vollton-Werte tragen Dots/Tags/Raender (entity-list.css); als
+     Die Vollton-Werte tragen Dots und Raender; als
      Schrift gilt je Stufe das -text-Pendant (unten). Ein weiches -bg-Feld
      gibt es nur fuer `schwach` — die einzige Stufe, die als getoentes Feld
      statt als Vollton-Chip auftritt (szenen.css, search.css). Neue Stufe als
@@ -85,8 +84,6 @@
      Schrift zeigt, nimmt -text, der Vollton bleibt Dot/Balken/Rand. */
   --color-mittel-text: #806000;
   --color-stark-text: #2f6e33;
-
-  --color-card-bg: var(--color-surface);
 
   /* „Nichts da" — Schraffur fuer leere Raster-Zellen (Heatmap-Zelle). Eine
      Deklaration fuer alle Konsumenten: eine leere Zelle soll ueberall gleich aussehen, und zwei Feature-Dateien mit je eigener
@@ -122,8 +119,6 @@
   /* Hover-Abstufungen */
   --color-hover-light: rgba(0, 0, 0, 0.03);
   --color-hover-strong: rgba(0, 0, 0, 0.07);
-
-  /* Inverse-Text (auf dauerhaft dunklen Flächen) */
 
   /* Inline-Markierungen (Lektorat + Chat) */
   --color-mark-bg: rgba(255, 200, 50, 0.35);
@@ -185,165 +180,91 @@
      → helle Schrift. Dark-Mode (s.u.): Flächen sind pastellig → dunkle Schrift. */
   --color-on-accent-fill: #fff;
 
-  /* Card-Akzente — siehe tokens/scale.css (Karten-spezifische Mapping-Regeln)
-     liegen pro Karte in der jeweiligen CSS-Datei. Hier Basis-Hues: */
-  --card-accent-orte-base: #4f7a3a;
-  --card-accent-orte: var(--card-accent-orte-base);
-  --card-accent-szenen-base: #6e4f9a;
-  --card-accent-szenen: var(--card-accent-szenen-base);
-  --card-accent-weltfakten-base: #5a6e8e;
-  --card-accent-weltfakten: var(--card-accent-weltfakten-base);
-  --card-accent-kontinuitaet-base: #b86537;
-  --card-accent-kontinuitaet: var(--card-accent-kontinuitaet-base);
-  --card-accent-erzaehlprofil-base: #2a7a8a;
-  --card-accent-erzaehlprofil: var(--card-accent-erzaehlprofil-base);
-  --card-accent-tagebuchRueckblick-base: #8a5a2a;
-  --card-accent-tagebuchRueckblick: var(--card-accent-tagebuchRueckblick-base);
-  --card-accent-werkstatt-base: #2f6e7a;
-  --card-accent-werkstatt: var(--card-accent-werkstatt-base);
-  --card-accent-organize-base: #3a5a8a;
-  --card-accent-organize: var(--card-accent-organize-base);
-  --card-accent-figuren-base: #8e4a7a;
-  --card-accent-figuren: var(--card-accent-figuren-base);
-  --card-accent-ereignisse-base: #8a6a2a;
-  --card-accent-ereignisse: var(--card-accent-ereignisse-base);
-  --card-accent-stil-base: #4a6a8a;
-  --card-accent-stil: var(--card-accent-stil-base);
-  --card-accent-heatmap-base: #a04848;
-  --card-accent-heatmap: var(--card-accent-heatmap-base);
-  --card-accent-bookstats-base: #386a6e;
-  --card-accent-bookstats: var(--card-accent-bookstats-base);
-  --card-accent-mystats-base: #4a58a8;
-  --card-accent-mystats: var(--card-accent-mystats-base);
+  /* === Karten- und Event-Akzente ===
+     Eine Zeile je Akzent, der Hex-Wert ist der Light-Hue. Beide Themes rechnen
+     mit derselben Formel; das Theme setzt nur die drei Regler (Light: neutral,
+     Dark: siehe Dark-Block). OKLab statt OKLCH: fast graue Akzente haben in
+     OKLCH keinen Farbton und kippten ins Rötliche.
+     Mapping auf --card-accent: card-accents.css. */
+  --accent-lift: 0;
+  --accent-chroma: 1;
+  --accent-floor: 0;
+  --card-accent-orte: oklab(from #4f7a3a max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-szenen: oklab(from #6e4f9a max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-weltfakten: oklab(from #5a6e8e max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-kontinuitaet: oklab(from #b86537 max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-erzaehlprofil: oklab(from #2a7a8a max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-tagebuchRueckblick: oklab(from #8a5a2a max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-werkstatt: oklab(from #2f6e7a max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-organize: oklab(from #3a5a8a max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-figuren: oklab(from #8e4a7a max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-ereignisse: oklab(from #8a6a2a max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-stil: oklab(from #4a6a8a max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-heatmap: oklab(from #a04848 max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-bookstats: oklab(from #386a6e max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-mystats: oklab(from #4a58a8 max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
   /* Buecherregal („Meine Buecher"): gedaempftes Braun-Ocker — Regal/Buchruecken,
      bewusst neben, nicht in der Familie der Analyse-Karten. */
-  --card-accent-mybooks-base: #8a6a3c;
-  --card-accent-mybooks: var(--card-accent-mybooks-base);
+  --card-accent-mybooks: oklab(from #8a6a3c max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
   /* Autorenprofil: user-skopiert wie mystats/mybooks, eigener Ton (Aubergine). */
-  --card-accent-autorenprofil-base: #7a4a80;
-  --card-accent-autorenprofil: var(--card-accent-autorenprofil-base);
-  --card-accent-review-base: #5a4a8e;
-  --card-accent-review: var(--card-accent-review-base);
-  --card-accent-kapitel-base: #5e7a3a;
-  --card-accent-kapitel: var(--card-accent-kapitel-base);
-  --card-accent-chat-base: #4e6e9a;
-  --card-accent-chat: var(--card-accent-chat-base);
-  --card-accent-ideen-base: #b8862a;
-  --card-accent-ideen: var(--card-accent-ideen-base);
-  --card-accent-recherche-base: #1f7a73;
-  --card-accent-recherche: var(--card-accent-recherche-base);
-  --card-accent-sources-base: #7a6a2f;
-  --card-accent-sources: var(--card-accent-sources-base);
-  --card-accent-finetune-base: #5a5a5a;
-  --card-accent-finetune: var(--card-accent-finetune-base);
-  --card-accent-snapshots-base: #3f6f7a;
-  --card-accent-snapshots: var(--card-accent-snapshots-base);
-  --card-accent-pdfexport-base: #6a4a3a;
-  --card-accent-pdfexport: var(--card-accent-pdfexport-base);
-  --card-accent-epubexport-base: #3a5a52;
-  --card-accent-epubexport: var(--card-accent-epubexport-base);
-  --card-accent-docxexport-base: #2b4a6f;
-  --card-accent-docxexport: var(--card-accent-docxexport-base);
-  --card-accent-settings-base: #5a5a5a;
-  --card-accent-settings: var(--card-accent-settings-base);
-  --card-accent-bookeditor-base: #7a5a3a;
-  --card-accent-bookeditor: var(--card-accent-bookeditor-base);
-  --card-accent-search-base: #3a6a7a;
-  --card-accent-search: var(--card-accent-search-base);
-  --card-accent-redundanz-base: #9a5a4a;
-  --card-accent-redundanz: var(--card-accent-redundanz-base);
-  --card-accent-buchlandkarte-base: #4a6d9a;
-  --card-accent-buchlandkarte: var(--card-accent-buchlandkarte-base);
-  --card-accent-wortschatz-base: #6a5a9a;
-  --card-accent-wortschatz: var(--card-accent-wortschatz-base);
-  --card-accent-struktur-base: #1f6f6b;
-  --card-accent-struktur: var(--card-accent-struktur-base);
-  --card-accent-titelwerkstatt-base: #9a5a2a;
-  --card-accent-titelwerkstatt: var(--card-accent-titelwerkstatt-base);
-  --card-accent-songs-base: #a04a8e;
-  --card-accent-songs: var(--card-accent-songs-base);
-  --card-accent-folderimport-base: #5a7a4a;
-  --card-accent-folderimport: var(--card-accent-folderimport-base);
-  --card-accent-onboarding-base: #327d5f;
-  --card-accent-onboarding: var(--card-accent-onboarding-base);
-  --card-accent-blog-base: #4a7aa0;
-  --card-accent-blog: var(--card-accent-blog-base);
-  --card-accent-hubspot-base: #c45a3a;
-  --card-accent-hubspot: var(--card-accent-hubspot-base);
-  --card-accent-share-base: #5a4a8e;
-  --card-accent-share: var(--card-accent-share-base);
-  --card-accent-plot-base: #4a52a0;
-  --card-accent-plot: var(--card-accent-plot-base);
-  --card-accent-motiv-base: #7c3aed;
-  --card-accent-motiv: var(--card-accent-motiv-base);
-  --card-accent-page-base: #6e7276;
-  --card-accent-page: var(--card-accent-page-base);
+  --card-accent-autorenprofil: oklab(from #7a4a80 max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-review: oklab(from #5a4a8e max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-kapitel: oklab(from #5e7a3a max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-chat: oklab(from #4e6e9a max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-ideen: oklab(from #b8862a max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-recherche: oklab(from #1f7a73 max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-sources: oklab(from #7a6a2f max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-finetune: oklab(from #5a5a5a max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-snapshots: oklab(from #3f6f7a max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-pdfexport: oklab(from #6a4a3a max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-epubexport: oklab(from #3a5a52 max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-docxexport: oklab(from #2b4a6f max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-settings: oklab(from #5a5a5a max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-bookeditor: oklab(from #7a5a3a max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-search: oklab(from #3a6a7a max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-redundanz: oklab(from #9a5a4a max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-buchlandkarte: oklab(from #4a6d9a max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-wortschatz: oklab(from #6a5a9a max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-struktur: oklab(from #1f6f6b max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-titelwerkstatt: oklab(from #9a5a2a max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-songs: oklab(from #a04a8e max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-folderimport: oklab(from #5a7a4a max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-onboarding: oklab(from #327d5f max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-blog: oklab(from #4a7aa0 max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-hubspot: oklab(from #c45a3a max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-share: oklab(from #5a4a8e max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-plot: oklab(from #4a52a0 max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-motiv: oklab(from #7c3aed max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-page: oklab(from #6e7276 max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
 
   /* Event-Subtyp-Akzente: Mapping in card-accents.css.
      Light-Theme: kräftige Hues für Badge-Background und Zeitleisten-Marker —
      jeder Hue >= 3:1 gegen surface (Nicht-Text-Kontrast der Marker). */
-  --card-accent-event-geburt-base: #4c8a4c;
-  --card-accent-event-geburt: var(--card-accent-event-geburt-base);
-  --card-accent-event-tod-base: #555c66;
-  --card-accent-event-tod: var(--card-accent-event-tod-base);
-  --card-accent-event-hochzeit-base: #b86fa0;
-  --card-accent-event-hochzeit: var(--card-accent-event-hochzeit-base);
-  --card-accent-event-liebe-base: #d4707a;
-  --card-accent-event-liebe: var(--card-accent-event-liebe-base);
-  --card-accent-event-trennung-base: #6f7a96;
-  --card-accent-event-trennung: var(--card-accent-event-trennung-base);
-  --card-accent-event-krankheit-base: #4a9aa0;
-  --card-accent-event-krankheit: var(--card-accent-event-krankheit-base);
-  --card-accent-event-reise-base: #4a86b8;
-  --card-accent-event-reise: var(--card-accent-event-reise-base);
-  --card-accent-event-umzug-base: #8f8a46;
-  --card-accent-event-umzug: var(--card-accent-event-umzug-base);
-  --card-accent-event-konflikt-base: #b85a48;
-  --card-accent-event-konflikt: var(--card-accent-event-konflikt-base);
-  --card-accent-event-wendepunkt-base: #8e5fbd;
-  --card-accent-event-wendepunkt: var(--card-accent-event-wendepunkt-base);
-  --card-accent-event-entdeckung-base: #b97a33;
-  --card-accent-event-entdeckung: var(--card-accent-event-entdeckung-base);
-  --card-accent-event-verlust-base: #7a6478;
-  --card-accent-event-verlust: var(--card-accent-event-verlust-base);
-  --card-accent-event-sieg-base: #ad8a2f;
-  --card-accent-event-sieg: var(--card-accent-event-sieg-base);
-  --card-accent-event-ausbildung-base: #4f7fa8;
-  --card-accent-event-ausbildung: var(--card-accent-event-ausbildung-base);
-  --card-accent-event-abschluss-base: #3f8f8a;
-  --card-accent-event-abschluss: var(--card-accent-event-abschluss-base);
-  --card-accent-event-stellenantritt-base: #5b7a3a;
-  --card-accent-event-stellenantritt: var(--card-accent-event-stellenantritt-base);
-  --card-accent-event-berufswechsel-base: #7d6aa8;
-  --card-accent-event-berufswechsel: var(--card-accent-event-berufswechsel-base);
-  --card-accent-event-jobverlust-base: #9a5a5a;
-  --card-accent-event-jobverlust: var(--card-accent-event-jobverlust-base);
-  --card-accent-event-pensionierung-base: #8a7a5c;
-  --card-accent-event-pensionierung: var(--card-accent-event-pensionierung-base);
-  --card-accent-event-extern_politisch-base: #4a6a8e;
-  --card-accent-event-extern_politisch: var(--card-accent-event-extern_politisch-base);
-  --card-accent-event-extern_wirtschaftlich-base: #9c7e3c;
-  --card-accent-event-extern_wirtschaftlich: var(--card-accent-event-extern_wirtschaftlich-base);
-  --card-accent-event-extern_natur-base: #4e8a72;
-  --card-accent-event-extern_natur: var(--card-accent-event-extern_natur-base);
-  --card-accent-event-extern_kulturell-base: #a05a7a;
-  --card-accent-event-extern_kulturell: var(--card-accent-event-extern_kulturell-base);
-  --card-accent-event-extern_krieg-base: #8e4438;
-  --card-accent-event-extern_krieg: var(--card-accent-event-extern_krieg-base);
-  --card-accent-event-sonstiges-base: #8a8278;
-  --card-accent-event-sonstiges: var(--card-accent-event-sonstiges-base);
-
-  /* Job-Queue-Footer */
-  --color-queue-bar-bg: var(--color-surface);
-  --color-queue-border-subtle: var(--color-border);
-  --color-queue-pill-bg: var(--color-bg);
-  --color-queue-pill-border: var(--color-border);
-  --color-queue-pill-bg-hover: var(--color-hover);
-  --color-queue-pill-border-queued: var(--color-border);
-  --color-queue-pill-running-border: var(--color-primary-light);
-  --color-queue-pill-running-bg: var(--color-history-active-bg);
-  --color-queue-pill-text: var(--color-text);
-  --color-separator-on-dark: var(--color-border);
+  --card-accent-event-geburt: oklab(from #4c8a4c max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-event-tod: oklab(from #555c66 max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-event-hochzeit: oklab(from #b86fa0 max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-event-liebe: oklab(from #d4707a max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-event-trennung: oklab(from #6f7a96 max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-event-krankheit: oklab(from #4a9aa0 max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-event-reise: oklab(from #4a86b8 max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-event-umzug: oklab(from #8f8a46 max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-event-konflikt: oklab(from #b85a48 max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-event-wendepunkt: oklab(from #8e5fbd max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-event-entdeckung: oklab(from #b97a33 max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-event-verlust: oklab(from #7a6478 max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-event-sieg: oklab(from #ad8a2f max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-event-ausbildung: oklab(from #4f7fa8 max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-event-abschluss: oklab(from #3f8f8a max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-event-stellenantritt: oklab(from #5b7a3a max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-event-berufswechsel: oklab(from #7d6aa8 max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-event-jobverlust: oklab(from #9a5a5a max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-event-pensionierung: oklab(from #8a7a5c max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-event-extern_politisch: oklab(from #4a6a8e max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-event-extern_wirtschaftlich: oklab(from #9c7e3c max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-event-extern_natur: oklab(from #4e8a72 max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-event-extern_kulturell: oklab(from #a05a7a max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-event-extern_krieg: oklab(from #8e4438 max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
+  --card-accent-event-sonstiges: oklab(from #8a8278 max(var(--accent-floor), calc(l + var(--accent-lift))) calc(a * var(--accent-chroma)) calc(b * var(--accent-chroma)));
 
   /* Figuren-Palette */
   --palette-blue:   #2d6a9f;
@@ -369,9 +290,11 @@
   --color-accent-location: #c08a4a;
   --color-accent-location-fg: #6e4a1f;
 
-  /* Mix-Rezepte (figpal) */
+  /* Mix-Rezept «Schrift auf der Tönung derselben Farbe» (Badges, Akzent-Marken):
+     Farbanteil der Fläche bzw. der Schrift (Rest --color-text). Erst bei 50 %
+     tragen alle Palette- und Akzent-Töne 4.5:1 (css-rule-contrast.test.mjs). */
   --figpal-bg-mix:     18%;
-  --figpal-text-mix:   75%;
+  --figpal-text-mix:   50%;
 
   /* Initialen-Pips (Presence, User-Chip, Kommentar-Leiste, Buch-Freigaben):
      Sättigung + Helligkeit je Theme, der Farbton kommt pro Element als
@@ -427,7 +350,6 @@
   --color-on-primary: #1a1816;
   --color-accent: #c9a961;
   --color-success: #4fd9aa;
-  --color-success-hover: #6eead0;
 
   --color-stark: #6ac96e;
   --color-mittel: #d8b040;
@@ -486,87 +408,11 @@
   --color-on-accent: #1a1a1a;
   --color-on-accent-fill: #1a1a1a;
 
-  /* Dark-Ableitung der Karten-/Event-Akzente: statt 52 Hand-Werten leitet
-     Relative Color Syntax jeden Dark-Akzent aus seinem Light-Basis-Hue
-     (--card-accent-*-base, SSoT im Light-Block) ab — aufhellen (+lift, mit
-     Lesbarkeits-Floor) und leicht entsättigen. Konstanten aus dem Fit der
-     früheren Hand-Werte (Median: lift 0.19, chroma 0.94, floor = p10 der
-     Hand-Lightness). Neue Akzente brauchen nur noch den Light-Hue. */
-  --accent-dark-lift: 0.19;
-  --accent-dark-chroma: 0.94;
-  --accent-dark-floor: 0.66;
-
-  --card-accent-orte: oklch(from var(--card-accent-orte-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-szenen: oklch(from var(--card-accent-szenen-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-weltfakten: oklch(from var(--card-accent-weltfakten-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-kontinuitaet: oklch(from var(--card-accent-kontinuitaet-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-erzaehlprofil: oklch(from var(--card-accent-erzaehlprofil-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-tagebuchRueckblick: oklch(from var(--card-accent-tagebuchRueckblick-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-werkstatt: oklch(from var(--card-accent-werkstatt-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-organize: oklch(from var(--card-accent-organize-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-figuren: oklch(from var(--card-accent-figuren-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-ereignisse: oklch(from var(--card-accent-ereignisse-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-stil: oklch(from var(--card-accent-stil-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-heatmap: oklch(from var(--card-accent-heatmap-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-bookstats: oklch(from var(--card-accent-bookstats-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-mystats: oklch(from var(--card-accent-mystats-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-mybooks: oklch(from var(--card-accent-mybooks-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-autorenprofil: oklch(from var(--card-accent-autorenprofil-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-review: oklch(from var(--card-accent-review-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-kapitel: oklch(from var(--card-accent-kapitel-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-chat: oklch(from var(--card-accent-chat-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-ideen: oklch(from var(--card-accent-ideen-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-recherche: oklch(from var(--card-accent-recherche-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-sources: oklch(from var(--card-accent-sources-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-finetune: oklch(from var(--card-accent-finetune-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-snapshots: oklch(from var(--card-accent-snapshots-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-pdfexport: oklch(from var(--card-accent-pdfexport-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-epubexport: oklch(from var(--card-accent-epubexport-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-docxexport: oklch(from var(--card-accent-docxexport-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-settings: oklch(from var(--card-accent-settings-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-bookeditor: oklch(from var(--card-accent-bookeditor-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-search: oklch(from var(--card-accent-search-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-redundanz: oklch(from var(--card-accent-redundanz-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-buchlandkarte: oklch(from var(--card-accent-buchlandkarte-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-wortschatz: oklch(from var(--card-accent-wortschatz-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-struktur: oklch(from var(--card-accent-struktur-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-titelwerkstatt: oklch(from var(--card-accent-titelwerkstatt-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-songs: oklch(from var(--card-accent-songs-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-folderimport: oklch(from var(--card-accent-folderimport-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-onboarding: oklch(from var(--card-accent-onboarding-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-blog: oklch(from var(--card-accent-blog-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-hubspot: oklch(from var(--card-accent-hubspot-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-share: oklch(from var(--card-accent-share-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-plot: oklch(from var(--card-accent-plot-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-motiv: oklch(from var(--card-accent-motiv-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-page: oklch(from var(--card-accent-page-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-
-  /* Event-Subtyp-Akzente (Dark) — abgeleitet wie die Karten-Akzente oben. */
-  --card-accent-event-geburt: oklch(from var(--card-accent-event-geburt-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-event-tod: oklch(from var(--card-accent-event-tod-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-event-hochzeit: oklch(from var(--card-accent-event-hochzeit-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-event-liebe: oklch(from var(--card-accent-event-liebe-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-event-trennung: oklch(from var(--card-accent-event-trennung-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-event-krankheit: oklch(from var(--card-accent-event-krankheit-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-event-reise: oklch(from var(--card-accent-event-reise-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-event-umzug: oklch(from var(--card-accent-event-umzug-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-event-konflikt: oklch(from var(--card-accent-event-konflikt-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-event-wendepunkt: oklch(from var(--card-accent-event-wendepunkt-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-event-entdeckung: oklch(from var(--card-accent-event-entdeckung-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-event-verlust: oklch(from var(--card-accent-event-verlust-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-event-sieg: oklch(from var(--card-accent-event-sieg-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-event-ausbildung: oklch(from var(--card-accent-event-ausbildung-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-event-abschluss: oklch(from var(--card-accent-event-abschluss-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-event-stellenantritt: oklch(from var(--card-accent-event-stellenantritt-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-event-berufswechsel: oklch(from var(--card-accent-event-berufswechsel-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-event-jobverlust: oklch(from var(--card-accent-event-jobverlust-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-event-pensionierung: oklch(from var(--card-accent-event-pensionierung-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-event-extern_politisch: oklch(from var(--card-accent-event-extern_politisch-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-event-extern_wirtschaftlich: oklch(from var(--card-accent-event-extern_wirtschaftlich-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-event-extern_natur: oklch(from var(--card-accent-event-extern_natur-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-event-extern_kulturell: oklch(from var(--card-accent-event-extern_kulturell-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-event-extern_krieg: oklch(from var(--card-accent-event-extern_krieg-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
-  --card-accent-event-sonstiges: oklch(from var(--card-accent-event-sonstiges-base) max(var(--accent-dark-floor), calc(l + var(--accent-dark-lift))) calc(c * var(--accent-dark-chroma)) h);
+  /* Akzente im Dark-Theme: aufhellen (mit Lesbarkeits-Floor), leicht
+     entsättigen — gerechnet in den --card-accent-*-Zeilen des Light-Blocks. */
+  --accent-lift: 0.19;
+  --accent-chroma: 0.94;
+  --accent-floor: 0.66;
 
   --color-border-contrast: #d8d8d8;
 
@@ -593,7 +439,6 @@
   --color-dev-banner-bg: #d68a0a;
 
   --figpal-bg-mix:     30%;
-  --figpal-text-mix:   72%;
 
   --avatar-bg-sl:     40% 22%;
   --avatar-fg-sl:     70% 78%;

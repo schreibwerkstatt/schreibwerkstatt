@@ -76,9 +76,10 @@ const _REGELN = `Abgleich-Regeln (gehen allen folgenden Regeln vor):
 - «weg»: nur S-, E- und F-Kennungen aus <bestand>, und nur wenn keiner der gezeigten Abschnitte den Eintrag noch belegt. Steht er jetzt in einem anderen gezeigten Abschnitt, ist er «geaendert». Figuren, Schauplätze und Beziehungen nie als «weg» melden: sie können in Abschnitten vorkommen, die du nicht siehst.
 - «neu»: was der heutige Text hergibt und weder in <bestand> noch in <katalog> steht. Vollständig erfassen wie bei einer Erstanalyse.
 - songs_im_text: jeder Song aus <bekannte_songs>, der in einem gezeigten Abschnitt vorkommt, auch in anderer Schreibweise oder nur umschrieben – einmal je Abschnitt, mit den Figuren, die ihn DORT spielen, singen, hören oder erwähnen. Diese Liste ist die Ausnahme von «was noch stimmt, nicht ausgeben». Ein bekannter Song gehört nie unter neu.songs.
-- Einträge mit dem Zusatz «vom Autor gepflegt» weder ändern noch als «weg» melden noch ein zweites Mal als «neu» anlegen.
+- Einträge mit dem Zusatz «vom Autor gepflegt» weder ändern noch als «weg» melden noch ein zweites Mal als «neu» anlegen. Steht der Zusatz hinter einem einzelnen Feld, gilt er nur für dieses Feld: seinen Wert nicht ändern, die übrigen Felder normal prüfen. Hinter dem Typ einer Beziehung gilt er für Figuren, Richtung und Typ.
 - Figuren und Schauplätze aus <katalog> sind bekannt, auch unter anderem Namen: mit ihrer Kennung verweisen, nicht neu anlegen. Unter neu.figuren und neu.orte nur, wer oder was dort fehlt; «katalog_id» bleibt dabei leer.
-- geaendert.figuren und geaendert.orte: NUR wenn ein gezeigter Abschnitt dem heutigen Feldwert in <bestand> widerspricht oder ein leeres Feld belegt. «wert» ersetzt das ganze Feld: das weiterhin Gültige übernehmen, das Überholte ersetzen. Dass die gezeigten Abschnitte etwas nicht erwähnen, ist kein Widerspruch – der Rest des Buchs belegt es.
+- geaendert.orte: NUR wenn ein gezeigter Abschnitt dem heutigen Feldwert in <bestand> widerspricht oder ein leeres Feld belegt. geaendert.figuren: in denselben zwei Fällen, dazu die Ergänzung der nächsten Regel. «wert» ersetzt das ganze Feld: das weiterhin Gültige übernehmen, das Überholte ersetzen. Dass die gezeigten Abschnitte etwas nicht erwähnen, ist kein Widerspruch – der Rest des Buchs belegt es.
+- geaendert.figuren ergänzen (nur beschreibung, rolle, motivation, konflikt, hintergrund, aeusseres, stimme): wenn die gezeigten Abschnitte etwas Wesentliches über die Figur zeigen, das in KEINEM ihrer Felder steht – eine neue Seite ihres Charakters, eine veränderte Stellung in der Handlung, ein neues Ziel, ein neuer oder gelöster Konflikt, neue Vorgeschichte. Prüfe das für jede Figur in <bestand>, die in den Abschnitten handelt. Die gültigen Sätze des Felds bleiben im Wortlaut stehen, dazu kommen ein bis zwei Sätze; ist das Feld dafür schon zu lang (Satzzahl der Feldregel plus zwei), Nebensächliches kürzen statt weiter anhängen. Kein Anlass sind ein einzelner Moment, ein weiteres Beispiel für schon Beschriebenes oder eine schönere Formulierung; was geschieht, gehört zu den Ereignissen.
 - geaendert.figuren mit feld «name»: NUR wenn eine Figur in <katalog> bloss nach ihrer Rolle heisst («Barkeeper der Vario Bar») und ein gezeigter Abschnitt ihren Namen nennt. «wert» ist der Name, wie er im Text steht. Eine Figur, die schon einen Namen hat, behält ihn.
 - <umfeld> fasst Abschnitte davor und danach zusammen. Es hilft beim Verstehen (wer ist «er», wann spielt das) und ist KEINE Quelle: daraus nichts erfassen.
 - Verweise nur mit Kennungen, die im Prompt stehen (A…, K…, O…, S…, E…, F…, M…, B…) oder die du in dieser Antwort unter «neu» vergeben hast (fig_…, ort_…). Nie erfinden, nie einen Namen statt der Kennung.
@@ -123,9 +124,12 @@ const _GEPFLEGT = ' [vom Autor gepflegt]';
 const _refs = (list, prefix) => (list || []).map(id => `${prefix}${id}`).join(', ');
 const _line = (...parts) => parts.filter(Boolean).join(' | ');
 
+// Zusatz am einzelnen Feld; ist der ganze Eintrag gepflegt, steht er nur einmal am Ende.
+const _schutz = (e, feld) => (!e.gepflegt && e.geschuetzt?.includes(feld) ? _GEPFLEGT : '');
+
 function _felder(e, felder) {
   if (e.gepflegt) return '';
-  return felder.map(f => `\n  ${f}: ${e[f] ? String(e[f]).replace(/\s+/g, ' ').trim() : '(leer)'}`).join('');
+  return felder.map(f => `\n  ${f}: ${e[f] ? String(e[f]).replace(/\s+/g, ' ').trim() : '(leer)'}${_schutz(e, f)}`).join('');
 }
 
 function _datum(e) {
@@ -140,10 +144,11 @@ export function buildDeltaBestandBlock(b) {
       _refs(s.figuren, 'K'), _refs(s.orte, 'O'), s.kommentar))),
     sect('Ereignisse', (b.ereignisse || []).map(e => _line(`E${e.id} [A${e.page_id}] ${_refs(e.figuren, 'K')}`, _datum(e),
       `${e.typ || 'persoenlich'}/${e.subtyp || 'sonstiges'}`, e.ereignis) + (e.gepflegt ? _GEPFLEGT : ''))),
-    sect('Fakten', (b.fakten || []).map(f => _line(`F${f.id} [${_refs(f.page_ids, 'A')}] ${f.kategorie}`, f.subjekt, f.fakt)
+    sect('Fakten', (b.fakten || []).map(f => _line(`F${f.id} [${_refs(f.page_ids, 'A')}] ${f.kategorie}${_schutz(f, 'kategorie')}`, f.subjekt, f.fakt)
       + (f.gepflegt ? _GEPFLEGT : ''))),
-    sect('Beziehungen zwischen Figuren dieser Abschnitte', (b.beziehungen || []).filter(r => r.imBlock).map(r => _line(`B${r.id} K${r.von} → K${r.zu}`, r.typ,
-      r.naehe == null ? '' : `naehe ${r.naehe}`, r.machtverhaltnis == null ? '' : `machtverhaltnis ${r.machtverhaltnis}`, r.beschreibung)
+    sect('Beziehungen zwischen Figuren dieser Abschnitte', (b.beziehungen || []).filter(r => r.imBlock).map(r => _line(`B${r.id} K${r.von} → K${r.zu}`, `${r.typ}${_schutz(r, 'paar')}`,
+      r.naehe == null ? '' : `naehe ${r.naehe}${_schutz(r, 'naehe')}`, r.machtverhaltnis == null ? '' : `machtverhaltnis ${r.machtverhaltnis}${_schutz(r, 'machtverhaltnis')}`,
+      r.beschreibung && `${r.beschreibung}${_schutz(r, 'beschreibung')}`)
       + (r.gepflegt ? _GEPFLEGT : ''))),
     sect('Figuren dieser Abschnitte, heutige Felder', (b.figuren || []).map(f =>
       `K${f.id} ${f.name}${f.gepflegt ? _GEPFLEGT : ''}${_felder(f, DELTA_FIGUR_FELDER.filter(x => x !== 'name'))}`)),

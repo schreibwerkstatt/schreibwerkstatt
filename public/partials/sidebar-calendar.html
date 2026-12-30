@@ -3,7 +3,7 @@
      leerer Tag bis heute = klickbar zum Nachtragen (canCreate), sonst grau. Header zeigt Monats-Label + Prev/Next-Stepper +
      Sprung zum heutigen Monat + Combobox zum Sprung auf Monat mit Einträgen. Raster per Pfeiltasten/Bild↑↓ bedienbar. -->
 <div class="sidebar-calendar" x-show="isTagebuch() && sidebarMode === 'calendar'" x-cloak
-     x-init="_diaryStartTodayClock()">
+     x-init="_diaryStartTodayClock()" x-effect="_diaryFollowPage(currentPage)">
   <div class="sidebar-calendar-header">
     <button type="button" class="icon-btn"
             @click="diaryCalendarStep(-1)"
@@ -28,7 +28,7 @@
   </div>
 
   <button type="button" class="sidebar-calendar-today"
-          x-show="canEdit() && !diaryHasTodayEntry()"
+          x-show="diaryCanCreateToday()"
           @click="createDiaryEntryToday()"
           :data-tip="t('calendar.todayTip')">
     <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>
@@ -103,11 +103,12 @@
     </div>
   </div>
 
-  <!-- Zeitraum-Suche: Von/Bis-Datumsfilter über die Diary-Seiten (clientseitig); eine leere Grenze ist offen. -->
+  <!-- Zeitraum-Suche: Von/Bis-Datumsfilter über die Diary-Seiten (clientseitig); eine leere Grenze ist offen.
+       `max`: ohne ihn hält Chromium Platz für sechsstellige Jahre frei, und die Felder passen nicht auf eine Zeile. -->
   <div class="diary-range">
     <div class="diary-range-header">
       <span class="diary-range-title" x-text="t('diary.range.title')"></span>
-      <button type="button" class="search-clear--icon diary-range-clear"
+      <button type="button" class="search-clear--icon"
               x-show="diaryRangeFrom || diaryRangeTo"
               @click="diaryRangeFrom = ''; diaryRangeTo = ''"
               :aria-label="t('search.clear')" :data-tip="t('search.clear')">
@@ -117,18 +118,18 @@
     <div class="diary-range-fields">
       <label class="diary-range-field">
         <span x-text="t('diary.range.from')"></span>
-        <input type="date" class="date-input date-input--compact" x-model="diaryRangeFrom">
+        <input type="date" class="date-input date-input--compact" max="9999-12-31" x-model="diaryRangeFrom">
       </label>
       <label class="diary-range-field">
         <span x-text="t('diary.range.to')"></span>
-        <input type="date" class="date-input date-input--compact" x-model="diaryRangeTo">
+        <input type="date" class="date-input date-input--compact" max="9999-12-31" x-model="diaryRangeTo">
       </label>
     </div>
     <template x-if="(diaryRangeFrom || diaryRangeTo) && diaryRangeEntries().length === 0">
       <p class="muted-msg muted-msg--sm diary-anniversary-empty" x-text="t('diary.range.empty')"></p>
     </template>
     <ul class="diary-anniversary-list list-reset" x-show="diaryRangeEntries().length > 0">
-      <template x-for="entry in diaryRangeEntries()" :key="entry.page.id">
+      <template x-for="entry in listWindowed(diaryRangeEntries(), diaryRangeKey())" :key="entry.page.id">
         <li>
           <button type="button" class="diary-anniversary-item" @click="selectPage(entry.page)">
             <span class="diary-anniversary-meta">
@@ -139,5 +140,9 @@
         </li>
       </template>
     </ul>
+    <button type="button" class="btn-compact list-window-more"
+            x-show="listWindowRest(diaryRangeEntries(), diaryRangeKey()) > 0" x-cloak
+            x-list-more="listWindowMore(diaryRangeKey())" @click="listWindowMore(diaryRangeKey())"
+            x-text="t('common.showMore', { n: listWindowRest(diaryRangeEntries(), diaryRangeKey()) })"></button>
   </div>
 </div>

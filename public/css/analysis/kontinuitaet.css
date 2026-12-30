@@ -8,7 +8,6 @@
 
 @media (max-width: 600px) {
   .kontinuitaet-result { padding: var(--space-xs) 0 var(--space-md); }
-  .kontinuitaet-row-stellen { flex-basis: 100%; }
 }
 
 .kontinuitaet-result {
@@ -41,6 +40,11 @@
   flex: 1 1 10rem;
   min-width: 0;
 }
+@media (max-width: 600px) {
+  /* Ans Zeilenende sortiert: Schwere, Typ, Badges und `.row-end` teilen sich die
+     erste Zeile, Glühbirne und Chevron stehen nie allein. */
+  .kontinuitaet-row-stellen { flex-basis: 100%; order: 1; }
+}
 .kontinuitaet-row-stellen .entity-ref { white-space: normal; }
 .kontinuitaet-arrow {
   color: var(--color-subtle);
@@ -57,7 +61,7 @@
   border-radius: 0 var(--radius-none) var(--radius-none) 0;
 }
 .kontinuitaet-empfehlung-label {
-  color: var(--card-accent-kontinuitaet);
+  color: color-mix(in srgb, var(--card-accent-kontinuitaet) var(--figpal-text-mix), var(--color-text));
 }
 .kontinuitaet-empfehlung-value {
   font-weight: var(--fw-medium);
@@ -90,6 +94,7 @@
 .kontinuitaet-detail-actions {
   margin-top: var(--space-10);
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-sm);
 }
 .kontinuitaet-resolve-btn { white-space: nowrap; }

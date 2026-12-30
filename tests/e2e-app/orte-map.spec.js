@@ -11,7 +11,7 @@
 //   * Manuelles Platzieren: «Platzieren» + Karten-Klick setzt den Ort, Esc bricht
 //     ab, Mausrad-Zoom danach hält den Pin an seiner Bildschirmstelle, Cmd/Ctrl+Z
 //     macht rückgängig, die Ortssuche verschiebt den Ausschnitt.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const CARD = '.card--orte';
@@ -206,4 +206,28 @@ test('geo-karte: platzieren per Klick, Zoom-Anker, Ctrl+Z, Ortssuche', async ({ 
       body: JSON.stringify({ orte_real: false, schauplatz_land: null }),
     });
   }, { bookId, id });
+});
+
+// Beim Direktlink steht der Reiter, bevor bekannt ist, ob das Buch reale Orte hat.
+test('geo-karte: Direktlink #…/orte/map baut die Karte auf, ohne reale Orte fällt er auf die Liste', async ({ page }) => {
+  await page.route(/tile\.openstreetmap\.org|\/tiles?\//, r => r.fulfill({ status: 200, contentType: 'image/png', body: PNG }));
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  const setReal = (on) => page.evaluate(async ([b, orte_real]) => {
+    await fetch(`/booksettings/${b}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orte_real }) });
+  }, [bookId, on]);
+  await page.route(new RegExp(`/locations/${bookId}(\\?.*)?$`), r => r.fulfill({ json: { orte: [
+    { id: 'ort_link', name: 'Link Ort', typ: 'stadt', figuren: [], kapitel: [] }] } }));
+  const go = (h) => page.evaluate((x) => { location.hash = x; }, `#book/${bookId}/${h}`);
+  await setReal(true);
+  await go('orte/map');
+  await expect(page.locator(`${CARD} .ort-map .leaflet-pane`).first()).toBeAttached();
+  await expect(page).toHaveURL(/\/orte\/map$/);
+
+  await go('szenen');
+  await expect(page.locator(CARD)).toBeHidden();
+  await setReal(false);
+  await go('orte/map');
+  await expect(page).toHaveURL(/\/orte$/);
+  await expect(page.locator(`${CARD} .tabs [data-tab="list"]`)).toHaveAttribute('aria-selected', 'true');
 });

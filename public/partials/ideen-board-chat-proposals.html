@@ -15,14 +15,22 @@
           <div class="chat-vorschlag-header">
             <span class="chat-vorschlag-label" x-text="chatProposalMeta(e)"></span>
             <span class="chat-vorschlag-actions">
-              <button type="button" class="chat-vorschlag-btn" @click="captureChatProposal(e)" :disabled="!!chatProposalOf(e)._busy">
+              <button type="button" class="icon-btn icon-btn--ghost"
+                @click="captureChatProposal(e)" :disabled="!!chatProposalOf(e)._busy"
+                :data-tip="$app.t('chat.ideeCapture')" :aria-label="$app.t('chat.ideeCapture')">
                 <span x-show="chatProposalOf(e)._busy" class="spinner"></span>
-                <span x-text="$app.t('chat.ideeCapture')"></span>
+                <svg x-show="!(chatProposalOf(e)._busy)" class="icon" aria-hidden="true"><use href="/icons.svg#lightbulb"/></svg>
               </button>
-              <button type="button" class="chat-vorschlag-btn chat-vorschlag-btn--ghost" x-show="canOpenChatProposal(e)"
-                @click="openChatProposal(e)" x-text="$app.t('ideenBoard.fromChats.openChat')"></button>
-              <button type="button" class="chat-vorschlag-btn chat-vorschlag-btn--ghost" @click="discardChatProposal(e)"
-                :disabled="!!chatProposalOf(e)._busy" x-text="$app.t('chat.discard')"></button>
+              <button type="button" class="icon-btn icon-btn--ghost" x-show="canOpenChatProposal(e)"
+                @click="openChatProposal(e)"
+                :data-tip="$app.t('ideenBoard.fromChats.openChat')" :aria-label="$app.t('ideenBoard.fromChats.openChat')">
+                <svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg>
+              </button>
+              <button type="button" class="icon-btn icon-btn--ghost"
+                @click="discardChatProposal(e)" :disabled="!!chatProposalOf(e)._busy"
+                :data-tip="$app.t('chat.discard')" :aria-label="$app.t('chat.discard')">
+                <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
+              </button>
             </span>
           </div>
           <div class="chat-vorschlag-text chat-idee-text" x-text="e.row.content"></div>

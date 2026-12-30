@@ -195,7 +195,7 @@
   max-height: 45vh;
   overflow-y: auto;
   /* Deckend: sonst kein Compositor-Scroll bei Pixeldichte 1 (siehe page/page-revision-viewer.css). */
-  background: var(--color-card-bg);
+  background: var(--color-surface);
 }
 .research-transcript__segment {
   display: grid;

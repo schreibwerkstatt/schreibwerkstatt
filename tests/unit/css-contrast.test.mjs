@@ -52,6 +52,9 @@ function parseColor(c) {
   }
   m = c.match(/^rgba?\(([^)]+)\)$/);
   if (m) { const p = m[1].split(/[\s,/]+/).filter(Boolean).map(Number); return [p[0], p[1], p[2], p[3] ?? 1]; }
+  // Akzent `oklab(from #hex …)`: im Light-Theme neutral gerechnet = der Hex-Wert.
+  m = c.match(/^oklab\(from (#[0-9a-f]{6}) /i);
+  if (m) return parseColor(m[1]);
   throw new Error(`Farbe nicht auswertbar: ${c}`);
 }
 const over = (fg, bg) => [0, 1, 2].map((k) => fg[k] * fg[3] + bg[k] * (1 - fg[3])).concat(1);
@@ -95,11 +98,11 @@ const TEXT_ON = [
 ];
 // Nicht-Text-Signale (WCAG 1.4.11): 3:1 gegen die Flaechen.
 const UI_TOKENS = ['--color-border-focus', '--focus-ring-color'];
-// Nur Light: die Dark-Werte der Event-Akzente leitet oklch(from …) ab (nicht
+// Nur Light: die Dark-Werte der Event-Akzente leitet oklab(from …) ab (nicht
 // statisch auswertbar), der Lift hellt sie auf dunklem Grund ohnehin auf.
-const LIGHT_UI_ONLY = Object.keys(LIGHT).filter((k) => /^--card-accent-event-.*-base$/.test(k));
+const LIGHT_UI_ONLY = Object.keys(LIGHT).filter((k) => /^--card-accent-event-/.test(k));
 // Weisse Schrift auf gefuellter Karten-Akzent-Flaeche (Onboarding-Schritt erledigt).
-const LIGHT_TEXT_ON = [['--color-on-accent-fill', ['--card-accent-onboarding-base']]];
+const LIGHT_TEXT_ON = [['--color-on-accent-fill', ['--card-accent-onboarding']]];
 
 test('Farb-Tokens: Schrift >= 4.5:1, Fokus-/Marker-Signale >= 3:1 (Light + Dark)', () => {
   const fails = [];

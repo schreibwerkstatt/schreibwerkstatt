@@ -10,12 +10,10 @@
   /* === Font-Size-Scale ===
      Editorial-Skala, 4-Stufen modular: xs/sm/base/md (UI),
      lg/xl/2xl (Sub-Headings, Section-Heading, Card-Title).
-     micro/mini/reading: semantische Sub-Stufen für dichte UI bzw. Long-Form.
-     Untergrenze 11px: was gelesen werden soll, steht nie kleiner — micro ist
-     darum gleich xs und bleibt als eigener Name nur für die Absicht
-     «Beschriftung am Rand» (Caption, Token-Stat). Grundschrift 15px: ein
+     mini/reading: semantische Sub-Stufen für dichte UI bzw. Long-Form.
+     Untergrenze 11px (xs): was gelesen werden soll, steht nie kleiner.
+     Grundschrift 15px: ein
      Schreibwerkzeug wird stundenlang gelesen, 14px ist Dashboard-Dichte. */
-  --font-size-micro:   11px;  /* Micro-Labels, Token-Stats, Caption */
   --font-size-mini:    12px;  /* Compact-UI zwischen xs und sm */
   --font-size-xs:      11px;
   --font-size-sm:      13px;
@@ -33,8 +31,6 @@
      Em statt px: skaliert mit Parent-Font, bleibt korrekt bei Reader-Zoom. */
   --font-em-70:  0.7em;
   --font-em-75:  0.75em;
-  --font-em-80:  0.8em;
-  --font-em-85:  0.85em;
   --font-em-90:  0.9em;   /* h6, inline code */
   --font-em-95:  0.95em;  /* h5 */
   --font-em-100: 1em;

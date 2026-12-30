@@ -13,7 +13,7 @@ const {
 } = require('./shared');
 const { validateManifest, validateBookJson, planFromNodes, normalizeIncludes } = require('../../lib/book-bundle');
 const { restoreExtras } = require('../../db/book-migration-data');
-const { restoreSources } = require('../../db/book-migration-data/werk');
+const { restoreSources, markStashImageRefs } = require('../../db/book-migration-data/werk');
 const { materializeOps, applyBundleSettings, remapPassageHtml } = require('../../lib/bundle-apply');
 const { setContext } = require('../../lib/log-context');
 const { cleanPageHtml } = require('../../lib/html-clean');
@@ -58,7 +58,8 @@ async function _remapStashHtml(werk, maps) {
   const rows = werk?.tables?.book_stash;
   if (!Array.isArray(rows)) return werk;
   for (const r of rows) {
-    if (typeof r?.html === 'string') r.html = await remapPassageHtml(String(cleanPageHtml(r.html) || ''), maps);
+    if (typeof r?.html !== 'string') continue;
+    r.html = await remapPassageHtml(markStashImageRefs(String(cleanPageHtml(r.html) || ''), werk.stashImages), maps);
   }
   return werk;
 }
@@ -154,6 +155,7 @@ async function importSwbookBuffer(buffer, userEmail, {
     }
     const applied = await materializeOps(bookId, ops, ctx, {
       replace: true,
+      dropMissingImages: true,
       sourceIdMap,
       onProgress: (done, total) => {
         checkCancelled();

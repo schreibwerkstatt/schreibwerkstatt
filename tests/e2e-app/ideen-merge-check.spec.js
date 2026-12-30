@@ -73,7 +73,7 @@ test('Ideen-Chat: Zusammenführen übernehmen — Quellen weg, Zieltext neu', as
   await expect(card.locator('.chat-vorschlag-label')).toHaveText('Zusammenführen');
   await expect(card.locator('.ideen-chat-merge-list li')).toHaveText(/Keller-Szene länger/);
   await expect(card.locator('.chat-word-diff')).toBeVisible();
-  await card.locator('.chat-vorschlag-btn').first().click();
+  await card.locator('.chat-vorschlag-actions button').first().click();
   // Zusammenführen löscht die Dublette — Rückfrage vor dem Schreiben.
   await page.locator('#app-confirm-dialog .confirm-dialog-btn--danger').click();
   await expect(card.locator('.chat-vorschlag-label')).toHaveText('Übernommen');

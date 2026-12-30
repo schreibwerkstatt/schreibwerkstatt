@@ -58,6 +58,8 @@ export function settleShowLoads(maxMs) {
 //                              Router den Reiter-Permalink baut (URL_TABS in
 //                              card-request.js). Reiter, die URL_TABS nicht
 //                              kennt, verwirft der Helper vor `apply`.
+//   subTabRequest            — wie tabRequest, für die zweite Reiterreihe der
+//                              Karte (URL_SUB_TABS in card-request.js).
 //   beforeBookChanged(e, ctx, r) — awaited BEFORE the default reset+load on
 //                              `book:changed`; the card still holds the old
 //                              book's state (e.g. ask whether to save it)
@@ -165,15 +167,17 @@ export function setupCardLifecycle(ctx, cfg) {
     Object.assign(ctx, state);
   };
 
+  // Haupt- und Unter-Reiter der Karte, gleiche Behandlung.
+  const tabRequests = [cfg.tabRequest, cfg.subTabRequest].filter(Boolean);
   const applyTabRequest = () => {
-    if (!cfg.tabRequest) return;
-    const value = takeCardRequest(cfg.tabRequest.key);
-    if (value == null || value === '') return;
-    if (!isKnownTab(cfg.tabRequest.key, value)) return;
-    cfg.tabRequest.apply(value);
+    for (const req of tabRequests) {
+      const value = takeCardRequest(req.key);
+      if (value == null || value === '' || !isKnownTab(req.key, value)) continue;
+      req.apply(value);
+    }
   };
 
-  if (cfg.showFlag && (cfg.load || cfg.onShow || cfg.onHide || cfg.tabRequest)) {
+  if (cfg.showFlag && (cfg.load || cfg.onShow || cfg.onHide || tabRequests.length)) {
     ctx.$watch(() => root()[cfg.showFlag], async (visible) => {
       if (!visible) { if (cfg.onHide) await cfg.onHide(root()); return; }
       applyTabRequest();
@@ -257,19 +261,19 @@ export function setupCardLifecycle(ctx, cfg) {
     window.addEventListener(type, handler, { signal });
   }
 
-  if (cfg.tabRequest?.current) {
-    const key = cfg.tabRequest.key;
+  for (const { key, current } of tabRequests) {
+    if (!current) continue;
     const mirror = (tab) => {
       const nav = Alpine.store('nav');
       if (nav && nav.cardTab[key] !== tab) nav.cardTab[key] = tab;
     };
-    mirror(cfg.tabRequest.current());
-    ctx.$watch(() => cfg.tabRequest.current(), mirror);
+    mirror(current());
+    ctx.$watch(() => current(), mirror);
   }
 
-  if (cfg.tabRequest) {
+  if (tabRequests.length) {
     window.addEventListener(EVT.CARD_REQUEST, (e) => {
-      if (e.detail?.key === cfg.tabRequest.key) applyTabRequest();
+      if (tabRequests.some(r => r.key === e.detail?.key)) applyTabRequest();
     }, { signal });
     applyTabRequest();
   }

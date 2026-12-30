@@ -16,10 +16,12 @@
 // je Panel genuin verschieden und bleibt in cite.js/xref.js/bubble.js.
 
 import { findBlock, topLevelBlock } from '../../shared/dom-block.js';
-import { getEditEl, placeCaretAfter, placeCaretIn } from '../../utils.js';
+import { captureBlockSelection, restoreBlockSelection } from '../../shared/block-caret.js';
+import { caretRangeIn, getEditEl, placeCaretAfter, placeCaretIn } from '../../utils.js';
 import { ensureSlotAfter, replaceBlockOutsideList, historyStep } from './_shared.js';
 import { MSG_THREAD_SEL } from '../../../messages/msg-html.js';
 import { isImeComposing } from '../../../utils/keys.js';
+import { trimBlockEnd } from './range-end.js';
 
 export { placeCaretAfter };
 
@@ -59,33 +61,90 @@ export function focusPanelInput(getInput, { select = false, tries = 4 } = {}) {
   }
 }
 
-// ── Gesicherte Range noch gültig? ─────────────────────────────────────────
+// ── Gesicherte Stelle noch gültig? ────────────────────────────────────────
 
-// Startknoten jeder beim Öffnen gesicherten Panel-Range. Eine Live-Range, deren
-// Knoten entfernt wurde (Remote-Update, Undo), rutscht auf den Elternknoten —
-// bei ersetztem Inhalt auf den Editor-Container selbst, also an den Anfang des
-// Abschnitts. Der Vergleich mit dem Startknoten vom Öffnen erkennt das.
-const PANEL_RANGE_START = new WeakMap();
+// Je Panel-Range der Stand beim Öffnen: Startknoten, Lage als Block + Text-
+// Offset und der markierte Text. Eine Live-Range, deren Knoten entfernt wurde
+// (Remote-Update, Undo), rutscht auf den Elternknoten — bei ersetztem Inhalt auf
+// den Editor-Container selbst, also an den Anfang des Abschnitts. Der Vergleich
+// mit dem Startknoten vom Öffnen erkennt das.
+const PANEL_RANGE_MARK = new WeakMap();
+// Je bearbeitetem Inline-Element (Link, Beleg, Verweis): Block-ID, Markup und
+// das wievielte gleiche es im Block war.
+const PANEL_EL_MARK = new WeakMap();
 
-/** Range beim Öffnen eines Panels merken (für `rangeInEditor`). */
-export function trackPanelRange(range) {
-  if (range) PANEL_RANGE_START.set(range, range.startContainer);
+/**
+ * Range beim Öffnen eines Panels merken (für `refindPanelRange`). Die Selektion
+ * des Dokuments muss noch auf ihr stehen.
+ */
+export function trackPanelRange(range, editEl = getEditEl()) {
+  if (range) {
+    PANEL_RANGE_MARK.set(range, {
+      start: range.startContainer, sel: captureBlockSelection(editEl), text: range.toString(),
+    });
+  }
   return range;
 }
 
-/**
- * Steht die gesicherte Range noch dort, wo sie beim Öffnen stand, und im
- * Editor? Aufrufer bestimmen sonst die Stelle neu (`_editRangeForInsert`)
- * statt in einen abgehängten Knoten oder an den Abschnittsanfang zu schreiben.
- */
+/** Steht die gesicherte Range noch dort, wo sie beim Öffnen stand, und im Editor? */
 export function rangeInEditor(range, editEl) {
   const start = range?.startContainer;
   const end = range?.endContainer || start;
   if (!start || !editEl) return false;
   if (!start.isConnected || !end.isConnected) return false;
   if (!editEl.contains(start) || !editEl.contains(end)) return false;
-  const origin = PANEL_RANGE_START.get(range);
-  return !origin || origin === start;
+  const mark = PANEL_RANGE_MARK.get(range);
+  return !mark || mark.start === start;
+}
+
+/**
+ * Die gesicherte Range im AKTUELLEN Editor-Inhalt. Wurde der Absatz
+ * ausgetauscht, während das Panel offen war (stiller Merge), über Block +
+ * Text-Offset wiedergefunden; null, wenn dort nicht mehr derselbe Text steht —
+ * der Aufrufer schreibt dann nichts. Setzt beim Wiederfinden die Selektion.
+ * @returns {Range|null}
+ */
+export function refindPanelRange(range, editEl) {
+  if (rangeInEditor(range, editEl)) return range;
+  const mark = PANEL_RANGE_MARK.get(range);
+  if (!mark?.sel) return null;
+  editEl.ownerDocument.getSelection()?.removeAllRanges();
+  restoreBlockSelection(editEl, mark.sel);
+  const live = caretRangeIn(editEl);
+  const found = live && trimBlockEnd(live, editEl).cloneRange();
+  return found && found.toString() === mark.text ? found : null;
+}
+
+// Markup ohne das Laufzeit-Attribut, das der Mount setzt.
+function inlineKey(el) {
+  const c = el.cloneNode(true);
+  c.removeAttribute('contenteditable');
+  return c.outerHTML;
+}
+
+function sameInline(block, tag, key) {
+  return Array.from(block.querySelectorAll(tag)).filter((x) => inlineKey(x) === key);
+}
+
+/** Bearbeitetes Inline-Element beim Öffnen merken (für `refindPanelEl`). */
+export function trackPanelEl(el, editEl) {
+  const block = el && topLevelBlock(el, editEl);
+  const bid = block?.getAttribute?.('data-bid');
+  if (bid) {
+    const key = inlineKey(el);
+    PANEL_EL_MARK.set(el, { bid, key, nth: sameInline(block, el.tagName, key).indexOf(el) });
+  }
+  return el;
+}
+
+/** Das gemerkte Element im AKTUELLEN Editor-Inhalt, sonst null. */
+export function refindPanelEl(el, editEl) {
+  if (!el || !editEl) return null;
+  if (el.isConnected && editEl.contains(el)) return el;
+  const mark = PANEL_EL_MARK.get(el);
+  if (!mark) return null;
+  const block = Array.from(editEl.children).find((b) => b.getAttribute('data-bid') === mark.bid);
+  return (block && sameInline(block, el.tagName, mark.key)[mark.nth]) || null;
 }
 
 // ── Bearbeitetes Element noch da? ─────────────────────────────────────────

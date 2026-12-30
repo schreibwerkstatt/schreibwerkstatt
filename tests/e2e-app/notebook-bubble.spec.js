@@ -101,6 +101,7 @@ test('Querverweis- und Ablage-Knopf gestaltet wie Link und Beleg', async ({ page
   }, cls);
   const ref = await look('edit-bubble-btn--link');
   expect(await look('edit-bubble-btn--xref')).toBe(ref);
+  expect(await look('edit-bubble-btn--idee')).toBe(ref);
   expect(await look('edit-bubble-btn--stash')).toBe(ref);
   expect(await look('edit-bubble-btn--stash-copy')).toBe(ref);
 });

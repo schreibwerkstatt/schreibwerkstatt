@@ -155,5 +155,6 @@ body.snapshot-reader-open { overflow: hidden; overscroll-behavior: contain; }
 .snapshot-reader .book-editor-row--chapter { position: static; }
 .snapshot-reader .book-editor-chapter-header .book-editor-chapter-name { flex: 1; min-width: 0; }
 .snapshot-reader__page .book-editor-page-header .book-editor-page-name { margin-inline-end: auto; }
+.snapshot-reader__stash,
 .snapshot-reader__restore { flex: none; }
 }

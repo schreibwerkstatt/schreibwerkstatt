@@ -189,7 +189,7 @@
   border-radius: var(--radius-none);
   margin: var(--space-6) 0;
   font-style: italic;
-  color: var(--color-muted);
+  color: var(--color-tag-text);
   white-space: pre-wrap;
 }
 .share-row__dates {

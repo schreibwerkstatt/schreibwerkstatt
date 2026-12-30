@@ -8,22 +8,35 @@
   margin-bottom: var(--space-md);
 }
 
-/* Grundform `.data-table.data-table--dense` (components/data-table.css); hier nur
-   die Abweichung: mehrzeilige Zellen (Beschreibungen) oben ausrichten. */
-.entity-grid-table th,
-.entity-grid-table td {
-  vertical-align: top;
-}
+/* Grundform inkl. vertikaler Mitte: `.data-table.data-table--dense`
+   (components/data-table.css). */
 
 .entity-grid-cell-title {
   font-weight: var(--fw-medium);
   min-width: 12rem;
 }
 
-.entity-grid-cell-text {
-  max-width: 24rem;
-  color: var(--color-muted);
+/* Plaketten und Aktionen hinter dem Namen: die Plakette wandert als Ganzes in die
+   nächste Zeile, der Icon-Knopf (ohne Grundlinie) sitzt mittig zum Text. */
+.entity-grid-cell-title > .tag { white-space: nowrap; }
+.entity-grid-cell-title > .entity-row-action { vertical-align: middle; }
+
+/* Freitext: feste Breite und höchstens drei Zeilen, sonst bestimmt der längste
+   Kommentar die Höhe jeder Zeile. Voll steht er in der Liste. */
+.entity-grid-cell-text { color: var(--color-muted); }
+.entity-grid-clamp {
+  width: 22rem;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
 }
+.entity-grid-table .entity-refs { min-width: 11rem; }
+
+/* Veraltete Zeile gedämpft wie in der Liste (.entity-row--stale), Aktionen nicht. */
+.entity-grid-row--stale > td:not(.entity-grid-actions, .entity-grid-cell-title),
+.entity-grid-row--stale > .entity-grid-cell-title > span { opacity: var(--opacity-disabled); }
 
 /* Aktions-Spalte (DESIGN.md «Aktions-Spalte in Tabellen»): ⋯ öffnet dasselbe
    Aktionsmenü wie die Listenzeile. */

@@ -1,7 +1,7 @@
 const express = require('express');
 const { db, saveFigurenToDb, getChapterFigures, listFigurenWithDetails } = require('../db/schema');
 const {
-  validateFigurePatch, patchFigure, deleteStaleFigures, deleteFigureRelation, retargetFigureRelation,
+  validateFigurePatch, patchFigure, validateRestoreFields, restoreFigureAnalysis, deleteStaleFigures, deleteFigureRelation, retargetFigureRelation,
   validateCatalogFiguren, checkCatalogIdentity,
 } = require('../db/figures');
 const { mergeFigures } = require('../db/entity-merge');
@@ -181,8 +181,8 @@ router.post('/:book_id/merge', jsonBody, (req, res) => {
 });
 
 // Einzelne Figur im Katalog pflegen (Steckbrief der Figurenkarte). Nur die
-// übergebenen Felder dieser Figur; setzt manually_edited (Autorenpflege schlägt
-// Analyse). Schreibkern + Validierung: db/figures/patch.js. `:fig_id` ist die
+// übergebenen Felder dieser Figur; geänderte landen in manual_fields (die Analyse
+// überschreibt genau diese nicht). Schreibkern + Validierung: db/figures/patch.js. `:fig_id` ist die
 // öffentliche Kennung (figures.fig_id), wie GET sie als `id` liefert. Body
 // `expect_id` (optional) = `row_id` aus GET: Vorbedingung «noch dieselbe Figur»,
 // sonst 409 FIGURE_CHANGED (routes/figure-expect.js) — die Komplettanalyse
@@ -203,6 +203,25 @@ router.patch('/:book_id/:fig_id', jsonBody, (req, res) => {
   res.json({ ok: true, changed: r.changed });
   // Name/Kurzname speisen den Erwähnungs-Scan.
   if (r.nameChanged) _refreshMentionsInBackground(bookId, userEmail, 'Steckbrief-Änderung');
+});
+
+// «Analyse-Werte übernehmen»: Schutz der Felder aufheben und den letzten Analysewert
+// zurückschreiben, wo einer bekannt ist. Body: { fields?: [...], expect_id? } — ohne
+// `fields` alle geschützten Felder. 409 NO_ANALYSIS: die Analyse hat die Figur nie gefunden.
+router.post('/:book_id/:fig_id/restore-analysis', jsonBody, (req, res) => {
+  const { fields, error } = validateRestoreFields(req.body?.fields);
+  if (error) return res.status(400).json(error);
+  const expectId = expectedFigureRowId(req);
+  if (Number.isNaN(expectId)) return res.status(400).json({ error_code: 'INVALID_VALUE', params: { field: 'expect_id' } });
+  const bookId = req.bookId;
+  const userEmail = sessionEmail(req);
+  const r = restoreFigureAnalysis(bookId, userEmail, String(req.params.fig_id), fields, { expectId });
+  if (!r) return res.status(404).json({ error_code: 'NOT_FOUND' });
+  if (r.conflict) return res.status(409).json({ error_code: 'FIGURE_CHANGED' });
+  if (r.noAnalysis) return res.status(409).json({ error_code: 'NO_ANALYSIS' });
+  if (r.restored.length) searchIndex.upsertFigure(r.id);
+  res.json({ ok: true, restored: r.restored, unprotected: r.unprotected });
+  if (r.nameChanged) _refreshMentionsInBackground(bookId, userEmail, 'Übernahme der Analyse-Werte');
 });
 
 // Einzelne Beziehung löschen bzw. umhängen (Knöpfe an gemeldeten Kanten der

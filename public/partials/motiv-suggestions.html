@@ -21,11 +21,17 @@
           <span class="chat-vorschlag-label"
                 x-text="s._state === 'applied' ? $app.t('motiv.brainstorm.applied') : s._state === 'discarded' ? $app.t('motiv.brainstorm.discarded') : $app.t('motiv.brainstorm.typ.' + s.typ)"></span>
           <span class="chat-vorschlag-actions">
-            <button type="button" class="chat-vorschlag-btn" x-show="!s._state" :disabled="!!s.adopting"
-                    @click="adoptSuggestion(s)" x-text="$app.t('motiv.brainstorm.adopt')"></button>
-            <button type="button" class="chat-vorschlag-btn chat-vorschlag-btn--ghost" x-show="s._state !== 'applied'"
-                    @click="dismissSuggestion(s, s._state !== 'discarded')"
-                    x-text="s._state === 'discarded' ? $app.t('motiv.brainstorm.restore') : $app.t('motiv.brainstorm.discard')"></button>
+            <button type="button" class="icon-btn icon-btn--ghost icon-btn--success" x-show="!s._state"
+              @click="adoptSuggestion(s)" :disabled="!!s.adopting"
+              :data-tip="$app.t('motiv.brainstorm.adopt')" :aria-label="$app.t('motiv.brainstorm.adopt')">
+              <span x-show="s.adopting" class="spinner"></span>
+              <svg x-show="!s.adopting" class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
+            </button>
+            <button type="button" class="icon-btn icon-btn--ghost" x-show="s._state !== 'applied'"
+              @click="dismissSuggestion(s, s._state !== 'discarded')"
+              :data-tip="s._state === 'discarded' ? $app.t('motiv.brainstorm.restore') : $app.t('motiv.brainstorm.discard')" :aria-label="s._state === 'discarded' ? $app.t('motiv.brainstorm.restore') : $app.t('motiv.brainstorm.discard')">
+              <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + (s._state === 'discarded' ? 'rotate-ccw' : 'x')"/></svg>
+            </button>
           </span>
         </div>
         <div class="chat-vorschlag-diff">

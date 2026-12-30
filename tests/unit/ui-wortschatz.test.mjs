@@ -54,3 +54,8 @@ test('lässt durch: korrekte Beschriftungen', () => {
   assert.deepEqual(hinweise('Im Text zeigen', 'Show in text'), []);
   assert.deepEqual(hinweise('{n} Fundstücke', '{findings} items'), []);
 });
+
+test('Lektorats-Befund «weltfakt» heisst wie die Karte: Buchfakt', () => {
+  assert.equal(de['finding.weltfakt'], 'Buchfakt');
+  assert.equal(en['finding.weltfakt'], 'Book fact');
+});

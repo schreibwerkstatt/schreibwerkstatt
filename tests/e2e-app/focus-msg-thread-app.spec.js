@@ -150,4 +150,43 @@ test.describe('Focus — Nachrichtenverlauf', () => {
     await page.keyboard.press('Enter');
     expect(await readHtml(page)).toContain('<p class="msg-out">Tom:</p><p class="msg-out"><br></p>');
   });
+
+  // Auswahl von Zeichen `a` der Zeile `from` bis Zeichen `b` der Zeile `to`.
+  async function seedRange(page, from, a, to, b) {
+    await seed(page, from, 'end');
+    await page.evaluate(({ sel, from, a, to, b }) => {
+      const c = document.querySelector(sel);
+      const r = document.createRange();
+      r.setStart(c.querySelector(from).firstChild, a);
+      r.setEnd(c.querySelector(to).firstChild, b);
+      const s = document.getSelection();
+      s.removeAllRanges();
+      s.addRange(r);
+    }, { sel: FOCUS, from, a, to, b });
+    await page.waitForTimeout(100);
+  }
+
+  test('Enter über mehrere markierte Zeilen: eine Trennstelle, keine leere Zusatzzeile', async ({ page }) => {
+    await enterFocus(page);
+    await seedRange(page, '.msg-in', 2, '.msg-out', 1);
+    await page.keyboard.press('Enter');
+    expect(await readHtml(page)).toBe('<p>Vorher</p><div class="msg-thread"><p class="msg-name">Lena</p>'
+      + '<p class="msg-in">Ha</p><p class="msg-in">i</p></div><p>Nachher</p>');
+    await expectIntact(page, 'Enter über Auswahl');
+  });
+
+  test('Rücktaste und Überschreiben über mehrere Zeilen, ohne Inline-style', async ({ page }) => {
+    await enterFocus(page);
+    await seedRange(page, '.msg-in', 2, '.msg-out', 1);
+    await page.keyboard.press('Backspace');
+    expect(await readHtml(page)).toBe('<p>Vorher</p><div class="msg-thread"><p class="msg-name">Lena</p>'
+      + '<p class="msg-in">Hai</p></div><p>Nachher</p>');
+    await expectIntact(page, 'Rücktaste über Auswahl');
+
+    await seedRange(page, '.msg-in', 2, 'div.msg-thread + p', 4);
+    await page.keyboard.type('x');
+    expect(await readHtml(page)).toBe('<p>Vorher</p><div class="msg-thread"><p class="msg-name">Lena</p>'
+      + '<p class="msg-in">Haxher</p></div>');
+    await expectIntact(page, 'Überschreiben bis in die Erzählung');
+  });
 });

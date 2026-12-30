@@ -197,7 +197,7 @@ test('Lektorat: «weltfakt» nur mit passendem Welt-Fakt, Fakt in Prompt und Sig
     pageBodies: { [PAGE_ID]: '<p>Der Turm hatte neun Stockwerke.</p>', 2072: '<p>Ein Turm.</p>' },
   });
   ctx.mockAi.on((e) => e.schemaKeys.includes('fehler') && e.schemaKeys.includes('szenen'), {
-    fehler: [{ typ: 'weltfakt', original: 'neun Stockwerke', korrektur: 'sieben Stockwerke', erklaerung: 'laut Welt-Fakten: sieben' }],
+    fehler: [{ typ: 'weltfakt', original: 'neun Stockwerke', korrektur: 'sieben Stockwerke', erklaerung: 'laut Buchfakten: sieben' }],
     szenen: [], stilanalyse: 'ok', fazit: 'ok',
   });
   const ohne = await runCheck(BOOK_ID, PAGE_ID);

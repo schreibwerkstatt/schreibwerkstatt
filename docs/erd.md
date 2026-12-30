@@ -1,6 +1,6 @@
 # ERD — schreibwerkstatt
 
-Stand: Schema-Version 431, 221 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
+Stand: Schema-Version 434, 221 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
 
 Quelle: Squashed-Schema-Snapshot in [db/squashed-schema.js](../db/squashed-schema.js) (regeneriert via `npm run squash:regen`) + [db/migrations.js](../db/migrations.js). Drift gegen die Legacy-Migration-Kette ist durch [tests/unit/squash-drift.test.mjs](../tests/unit/squash-drift.test.mjs) gegated. Mermaid-Diagramme — in VSCode mit „Markdown Preview Mermaid Support" (oder GitHub) direkt sichtbar.
 
@@ -212,7 +212,8 @@ erDiagram
   pages ||--o{ songs                 : firstMention
   pages ||--o{ figures               : firstMention
   pages ||--|| page_locks            : locked
-  pages ||--o{ page_images           : "embedded images"
+  pages |o--o{ page_images           : "embedded images"
+  book_stash |o--o{ page_images      : "own copies"
   pages ||--o{ page_revisions        : has
   pages ||--o{ page_style_hidden     : "checks hidden"
   books ||--o{ page_revisions        : has
@@ -476,7 +477,8 @@ erDiagram
   }
   page_images {
     INTEGER id          PK
-    INTEGER page_id     FK "ON DELETE CASCADE"
+    INTEGER page_id     FK "ON DELETE CASCADE; NULL = Bild einer Ablage-Passage"
+    INTEGER stash_id    FK "book_stash, ON DELETE CASCADE; CHECK genau eins von page_id/stash_id"
     TEXT    mime
     INTEGER width
     INTEGER height
@@ -992,10 +994,12 @@ erDiagram
     TEXT    user_email
     TEXT    updated_at
     INTEGER stale        "1 = in letzter Komplettanalyse nicht mehr erkannt; Reconcile behält id + markiert statt zu löschen"
-    INTEGER manually_edited "0|1, Autor hat Stammdaten im Katalog-PUT geaendert/angelegt → Analyse ueberschreibt kuratierte Felder + Eigenschaften nicht"
+    INTEGER manually_edited "1 = mindestens ein Stammdatenfeld vom Autor geändert (Details: manual_fields)"
+    TEXT    manual_fields "JSON-Array der vom Autor geänderten Felder (db/figures/fields.js) → Analyse überschreibt nur diese nicht"
+    TEXT    ki_werte     "JSON Feld → letzter Analysewert der geschützten Felder («Analyse-Werte übernehmen»)"
     TEXT    ki_name      "Name aus der letzten Komplettanalyse; Cross-Run-Match laeuft ueber COALESCE(ki_name, name)"
-    TEXT    ki_geschlecht "Geschlecht aus der letzten Komplettanalyse; Indizien-Vergleich bei manually_edited=1"
-    TEXT    ki_geburtstag "Geburtsdatum aus der letzten Komplettanalyse; Indizien-Vergleich bei manually_edited=1"
+    TEXT    ki_geschlecht "Geschlecht aus der letzten Komplettanalyse; Indizien-Vergleich, wenn der Autor das Feld geändert hat"
+    TEXT    ki_geburtstag "Geburtsdatum aus der letzten Komplettanalyse; Indizien-Vergleich, wenn der Autor das Feld geändert hat"
     INTEGER origin_figure_id FK "SET NULL — Figur im Vorband, aus der diese per «Aus Vorband übernehmen» kopiert wurde"
     INTEGER ist_erzaehler "0|1, Ich-Erzählstimme (Analyse, Autor kann korrigieren); Alters-Analyse ordnet Ich-Sätze zu"
     INTEGER verstorben   "0|1, setzt nur der Autor; ein todestag heisst immer 1"
@@ -1025,6 +1029,7 @@ erDiagram
     TEXT    belege
     TEXT    user_email      "UNIQUE(book_id, from_fig_id, to_fig_id, typ, user_email)"
     TEXT    origin          "ki|manual — Komplettanalyse baut nur 'ki' neu auf; 'manual' ueberlebt und sperrt sein Paar fuer KI-Kanten"
+    TEXT    manual_fields "JSON-Array der geschützten Felder (paar/beschreibung/machtverhaltnis/naehe), NULL bei origin=manual = alle"
   }
   figure_relation_suppressions {
     INTEGER id          PK
@@ -1288,7 +1293,8 @@ erDiagram
     INTEGER sort_order
     TEXT    user_email
     TEXT    updated_at
-    INTEGER manually_edited "0|1, vom Autor angelegt/bearbeitet → Full-Replace der Analyse lässt die Zeile stehen, baut nur ihre Belege neu"
+    INTEGER manually_edited "0|1, vom Autor angelegt/bearbeitet → Full-Replace der Analyse lässt die Zeile stehen, baut ihre Belege neu"
+    TEXT    manual_fields   "JSON-Array der geschützten Felder (fakt/subjekt/kategorie/kapitel), NULL bei gepflegter Zeile = alle"
   }
   world_fact_chapters {
     INTEGER fact_id    PK,FK "ON DELETE CASCADE"
@@ -1498,7 +1504,7 @@ erDiagram
   chapter_narrative_themes {
     INTEGER id         PK
     INTEGER profile_id FK "CASCADE"
-    TEXT    thema
+    TEXT    thema      "ungenutzt: Bestandszeilen, wird nicht mehr geschrieben"
     TEXT    typ        "thema|motiv|symbol"
     TEXT    belege     "JSON-Array wörtlicher Zitate"
     INTEGER sort_order
@@ -1541,6 +1547,7 @@ erDiagram
     TEXT    bedeutung
     INTEGER manually_edited "Schutz vor Re-Run-Overwrite"
     TEXT    ki_key          "Vergleichsschluessel des KI-Stands"
+    TEXT    manual_fields   "JSON-Array der geschützten Felder, NULL bei gepflegter Zeile = alle"
     INTEGER sort_order
     TEXT    updated_at
   }

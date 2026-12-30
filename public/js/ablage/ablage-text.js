@@ -11,6 +11,8 @@
 import { htmlToPlainText, stripDiagramBlocks } from '../html-text.js';
 import { TODO_LIST_CLASS } from '../editor/shared/todo-html.js';
 import { DIAGRAM_CLASS } from '../diagram/mermaid-html.js';
+import { MSG_THREAD_CLASS } from '../messages/msg-html.js';
+import { IMG_PLACEHOLDER_CLASS } from '../figure/img-placeholder-html.js';
 
 // Obergrenze je Passage (Zeichen bereinigtes HTML): ein grosser Abschnitt passt
 // hinein, eine ganze Buchkopie nicht.
@@ -60,13 +62,16 @@ export function stashCharCount(text) {
 const _classRe = (tag, cls) => new RegExp(`<${tag}\\b[^>]*\\bclass="(?:[^"]*\\s)?${cls}(?:\\s[^"]*)?"`, 'i');
 const NOTEBOOK_ONLY_RES = [
   /<(figure|img|table)\b/i,
+  _classRe('p', IMG_PLACEHOLDER_CLASS),
   _classRe('pre', DIAGRAM_CLASS),
   _classRe('ul', TODO_LIST_CLASS),
+  _classRe('div', MSG_THREAD_CLASS),
 ];
 
 /** Trägt die Passage Struktur, die nur der Notebook-Editor einfügen kann?
  *  Der Bucheditor nimmt beim Einfügen nur Fliesstext, Auszeichnung, Belege und
- *  Querverweise an — Abbildung, Tabelle, Diagramm und Checkbox-Liste gingen
+ *  Querverweise an — Abbildung, Bildplatzhalter, Tabelle, Diagramm, Checkbox-Liste
+ *  und Nachrichtenverlauf gingen
  *  dort still verloren. */
 export function stashNeedsNotebook(html) {
   const s = String(html || '');

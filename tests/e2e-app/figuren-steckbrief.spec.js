@@ -67,3 +67,38 @@ test('steckbrief: gepflegtes Geschlecht und gepflegte Entwicklung sind sichtbar'
   await expect(arc).toContainText(ENTWICKLUNG);
   await expect(arc).not.toContainText('Alter Anfang');
 });
+
+test('feld-schutz: das Kreuz am Feld übernimmt den Analyse-Wert nur für dieses Feld', async ({ page }) => {
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  // Der Server-Pfad ist in tests/integration/figures-routes.test.js geprüft; hier zählt,
+  // dass die Karte die Felder nennt, nachfragt und genau dieses Feld schickt.
+  let manual = ['beruf', 'beschreibung'];
+  const gesendet = [];
+  await page.route(`**/figures/${bookId}`, route => route.fulfill({ json: { figuren: [{
+    id: 'fig_fs', row_id: 77, name: 'Schutz-Vera', typ: 'hauptfigur', beruf: 'Chirurgin', beschreibung: 'Von mir.',
+    manually_edited: manual.length > 0, manual_fields: manual, analysis_known: true, stale: false,
+    beziehungen: [], kapitel: [], eigenschaften: [], lebensereignisse: [], weitere_namen: [], aliases: [], schluesselzitate: [], vorkommen: [],
+  }] } }));
+  await page.route(`**/figures/${bookId}/fig_fs/restore-analysis`, route => {
+    const body = route.request().postDataJSON();
+    gesendet.push(body);
+    manual = body.fields ? manual.filter(f => !body.fields.includes(f)) : [];
+    return route.fulfill({ json: { ok: true, restored: [], unprotected: [] } });
+  });
+  await page.evaluate(() => window.__app.toggleFiguresCard());
+  const card = page.locator(CARD);
+  await expect(card).toBeVisible();
+  await page.evaluate((id) => window.__app.loadFiguren(id), bookId);
+  await card.locator('[data-figid="fig_fs"] .row-expand').click();
+  const schutz = card.locator('.figur-schutz');
+  await expect(schutz.locator('.chip-text')).toHaveText(['Beruf', 'Beschreibung']);
+  if (process.env.SHOT) await card.screenshot({ path: process.env.SHOT });
+
+  const dialog = page.getByRole('button', { name: 'Analyse-Werte übernehmen', exact: true });
+  await schutz.locator('.chip-remove').first().click();
+  await expect(page.getByText('deine Angabe im Feld «Beruf» verwerfen')).toBeVisible();
+  await dialog.last().click();
+  await expect(schutz.locator('.chip-text')).toHaveText(['Beschreibung']);
+  expect(gesendet).toEqual([{ fields: ['beruf'], expect_id: 77 }]);
+});

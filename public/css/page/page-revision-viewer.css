@@ -88,7 +88,7 @@ html.revision-viewer-open {
      Scroller scrollt Chromium auf Bildschirmen mit Pixeldichte 1 nicht auf dem
      Compositor (LCD-Text), sondern rastert den Inhalt bei jedem Frame neu — ein
      langer Text ruckelt dann beim Scrollen. Gilt für jeden Scroll-Container. */
-  background: var(--color-card-bg);
+  background: var(--color-surface);
 }
 .revision-viewer__hint {
   color: var(--color-muted);

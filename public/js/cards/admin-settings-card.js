@@ -21,6 +21,7 @@ export function registerAdminSettingsCard() {
     adminSettingsTab: 'general',
     adminSettingsTabs: ADMIN_SETTINGS_TABS,
     adminSettingsProviderSubtab: 'claude',
+    _adminProviderChosen: false,
     adminJobTiers: { tiers: [], groups: [], jobs: [] },  // Stufen + Zuordnung Job → Modellstufe (lib/ai/job-tiers.js)
     adminSettingsLoadedOnce: false,          // Provider-Unterreiter nur beim ersten Laden setzen
     adminSettingsPendingReset: {},           // key → true: beim Speichern auf Standard zurück
@@ -71,6 +72,12 @@ export function registerAdminSettingsCard() {
           await this.adminSettingsLoad();
         },
         tabRequest: { key: CARD_REQUEST.ADMIN_SETTINGS_TAB, apply: (tab) => this.adminSettingsSwitchTab(tab), current: () => this.adminSettingsTab },
+        subTabRequest: {
+          key: CARD_REQUEST.ADMIN_PROVIDER_TAB,
+          // Aus der Adresse gewählt: das erste Laden stellt ihn nicht mehr um.
+          apply: (tab) => { this.adminSettingsProviderSubtab = tab; this._adminProviderChosen = true; },
+          current: () => this.adminSettingsProviderSubtab,
+        },
         onViewReset: () => {
           this.adminSettingsError = '';
           this.adminSettingsTestResult = null;

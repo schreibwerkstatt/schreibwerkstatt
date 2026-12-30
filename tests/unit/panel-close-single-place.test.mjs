@@ -22,7 +22,6 @@ import { htmlFiles, lineOf, rel } from './_helpers/scan.mjs';
 const ALLOWED = new Map([
   ['public/partials/admin-settings-api.html|common.hide', 'Einmal-Anzeige eines API-Tokens: ausgeschriebenes «Ausblenden», damit das Geheimnis nicht versehentlich weggeklickt wird'],
   ['public/partials/user-settings-devices.html|common.hide', 'Einmal-Anzeige eines Geräte-Tokens (wie Admin-API-Token)'],
-  ['public/partials/buchlandkarte-redundanz.html|redundanz.dismiss', 'Entscheidung je Paar («Ignorieren»), schliesst kein Panel'],
   ['public/partials/ideen-check-hint.html|ideen.check.dismiss', 'Antwort «Noch offen» neben «Erledigt», schliesst kein Panel'],
   ['public/partials/kontinuitaet-issue.html|kontinuitaet.dismiss', 'Entscheidung je Befund (Umschalter mit undismiss)'],
   ['public/partials/editor-findings.html|evidence.close', 'Umschalter Suchen/Schliessen am Befund, kein eigenes Panel'],

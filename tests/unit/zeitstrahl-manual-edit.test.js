@@ -44,9 +44,9 @@ const KI = [
 test('Bearbeiten setzt manually_edited, sichert ki_key und parst das Datum', () => {
   _lauf(KI);
   const anna = _rows().find(r => r.ereignis === 'Anna zieht nach Bern');
-  const { fields } = validateEventPatch({ fields: { ereignis: 'Anna zieht nach Basel', datum_label: 'ca. 1986' } });
+  const { fields } = validateEventPatch({ fields: { ereignis: 'Anna zieht nach Basel', datum: 'ca. 1986', datum_label: 'ca. 1986' } });
   const r = patchZeitstrahlEvent(BOOK, USER, anna.id, fields, groupKey);
-  assert.deepEqual(r.changed.sort(), ['datum_label', 'ereignis']);
+  assert.deepEqual(r.changed.sort(), ['datum', 'datum_label', 'ereignis']);
   const after = _rows().find(x => x.id === anna.id);
   assert.equal(after.manually_edited, 1);
   assert.equal(after.ki_key, groupKey(anna), 'ki_key = Schlüssel des KI-Stands');

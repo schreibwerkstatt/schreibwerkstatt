@@ -9,13 +9,21 @@
 <div class="chat-vorschlag-header">
   <span class="chat-vorschlag-label" x-text="pv.label"></span>
   <span class="chat-vorschlag-actions">
-    <button type="button" class="chat-vorschlag-btn" x-show="pv.state === 'open'"
-            @click="pv.apply()" :disabled="!pv.canApply" :data-tip="pv.blockedText || null">
+    <button type="button" class="icon-btn icon-btn--ghost icon-btn--success" x-show="pv.state === 'open'"
+      @click="pv.apply()" :disabled="!pv.canApply"
+      :data-tip="pv.applyLabel + (pv.blockedText ? '\n' + pv.blockedText : '')" :aria-label="pv.applyLabel">
       <span x-show="pv.applying" class="spinner"></span>
-      <span x-text="pv.applyLabel"></span>
+      <svg x-show="!pv.applying" class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
     </button>
-    <button type="button" class="chat-vorschlag-btn" x-show="pv.canShow" @click="pv.show()" x-text="pv.showLabel"></button>
-    <button type="button" class="chat-vorschlag-btn chat-vorschlag-btn--ghost" x-show="pv.state !== 'applied'"
-            @click="pv.discard()" :disabled="!!pv.applying" x-text="pv.discardLabel"></button>
+    <button type="button" class="icon-btn icon-btn--ghost" x-show="pv.canShow"
+      @click="pv.show()"
+      :data-tip="pv.showLabel" :aria-label="pv.showLabel">
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#book-open"/></svg>
+    </button>
+    <button type="button" class="icon-btn icon-btn--ghost" x-show="pv.state !== 'applied'"
+      @click="pv.discard()" :disabled="!!pv.applying"
+      :data-tip="pv.discardLabel" :aria-label="pv.discardLabel">
+      <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + (pv.state === 'discarded' ? 'rotate-ccw' : 'x')"/></svg>
+    </button>
   </span>
 </div>

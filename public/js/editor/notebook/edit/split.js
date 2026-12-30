@@ -11,6 +11,8 @@
 // neue Abschnitt steht direkt darunter im Baum.
 import { contentRepo, editorHost, isNoChange, isPageConflict, stripLektoratMarks } from './_shared.js';
 import { splitEditorAt } from '../split-html.js';
+import { restoreEditorRange } from '../toolbar/caret-panel.js';
+import { caretRangeIn } from '../../utils.js';
 import { loadBookWritingAids } from '../../../writing-aids.js';
 import { claimSaveOwner, ownsSave } from '../save-owner.js';
 
@@ -61,12 +63,16 @@ export const splitMethods = {
     const pageId = app.currentPage.id;
     const snapshot = stripLektoratMarks(el.innerHTML);
 
+    const range = caretRangeIn(el)?.cloneRange() || null;
     const raw = await app.appPrompt({
       message: t('editor.split.prompt'),
       placeholder: t('editor.split.placeholder'),
       defaultValue: t('editor.split.defaultName', { name: app.currentPage.name || '' }),
       confirmLabel: t('editor.split.confirm'),
     });
+    // Der Dialog hat Fokus und Selection übernommen; ohne Zurücksetzen stünde der
+    // Caret nach Abbrechen am Abschnittsanfang.
+    if (this._stillEditing(pageId)) restoreEditorRange(range, { force: true });
     const name = (raw || '').trim();
     if (!name || !this._stillEditing(pageId)) return;
 

@@ -14,6 +14,7 @@
 // Markup ausschliesslich über die SSoT messages/msg-html.js.
 
 import { getEditEl } from './_shared.js';
+import { trimBlockEnd } from './range-end.js';
 import {
   isMsgThreadEl, setMsgKind, toggleMsgSide, closestMsgLine, isEmptyMsgLine, MSG_THREAD_CLASS, MSG_KIND_CLASS,
 } from '../../../messages/msg-html.js';
@@ -27,14 +28,12 @@ const ALL_QUOTES = new Set([...OPEN_QUOTES, ...CLOSE_QUOTES]);
 
 // Absätze auf oberster Ebene, die die Selektion berührt — nur wenn ALLE davon
 // schlichte <p> sind (keine Liste, Überschrift, Zitat, kein Verlauf). Sonst [].
-export function msgConvertTargets(range, editEl) {
-  if (!range || !editEl) return [];
+export function msgConvertTargets(liveRange, editEl) {
+  if (!liveRange || !editEl) return [];
+  const range = trimBlockEnd(liveRange, editEl);
   const blocks = [];
   for (const child of editEl.children) {
     if (!range.intersectsNode(child)) continue;
-    // Selektion, die genau am Anfang des nächsten Absatzes endet (Dreifachklick),
-    // erfasst ihn nicht wirklich.
-    if (blocks.length && range.endContainer === child && range.endOffset === 0) continue;
     blocks.push(child);
   }
   if (!blocks.length) return [];

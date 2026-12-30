@@ -46,7 +46,7 @@ test('CARD_REQUEST hat Reiter-Schluessel (Parser greift)', () => {
 });
 
 test('jeder *_TAB-Wunsch hat genau eine tabRequest-Anmeldung', () => {
-  const regs = hits(/tabRequest:\s*\{\s*key:\s*CARD_REQUEST\.([A-Z0-9_]+)/g);
+  const regs = hits(/[tT]abRequest:\s*\{\s*key:\s*CARD_REQUEST\.([A-Z0-9_]+)/g);
   const bad = [];
   for (const k of tabKeys) {
     const n = regs.filter(r => r.key === k);
@@ -56,7 +56,7 @@ test('jeder *_TAB-Wunsch hat genau eine tabRequest-Anmeldung', () => {
 });
 
 test('tabRequest nimmt nur *_TAB-Schluessel', () => {
-  const regs = hits(/tabRequest:\s*\{\s*key:\s*CARD_REQUEST\.([A-Z0-9_]+)/g);
+  const regs = hits(/[tT]abRequest:\s*\{\s*key:\s*CARD_REQUEST\.([A-Z0-9_]+)/g);
   const bad = regs.filter(r => !r.key.endsWith('_TAB')).map(r => `${r.path}: ${r.key}`);
   assert.deepEqual(bad, [], 'tabRequest ist fuer Reiter-Wuensche (*_TAB); Session/Entwurf/Abschnitt greifen erst nach dem Laden:\n  ' + bad.join('\n  '));
 });

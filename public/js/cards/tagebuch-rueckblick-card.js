@@ -8,6 +8,7 @@
 // Job-Polling/run/onVisible: createCardJobFeature. Struktur-Ergebnis wird in
 // onDone gespeichert und im Partial via x-for/x-text gerendert (auto-escaped).
 
+import { CARD_REQUEST } from './card-request.js';
 import { tagebuchRueckblickMethods } from '../book/tagebuch-rueckblick.js';
 import { rueckblickVerlaufMethods } from '../book/rueckblick-verlauf.js';
 import { rueckblickCalendarMethods } from '../book/rueckblick-calendar.js';
@@ -99,6 +100,17 @@ export async function rueckblickOnOpen() {
   if (this.rueckblickLoading) return;
   if (pending) { this._applyRueckblickZeitraum(pending); return; }
   if (!this.rueckblickZeitraum) this.rueckblickZeitraum = this.defaultZeitraum();
+  // Verlauf per Adresse geöffnet: Vorauswahl treffen, aber im Verlauf bleiben (sie
+  // schaltet auf den Zeitraum). Ohne zwei Monatsrückblicke gibt es ihn nicht.
+  if (this.rbMainView === 'verlauf' && !this.rbHasVerlauf()) this.rbMainView = 'period';
+  if (this.rbMainView === 'verlauf') {
+    const latest = this.selectedRueckblickId == null && this._latestEntryFor(this.rueckblickZeitraum);
+    if (latest) this.openRueckblickHistory(latest);
+    this.rbMainView = 'verlauf';
+    if (!this.rbVerlauf) this.loadRueckblickVerlauf();
+    this._mirrorRueckblickId();
+    return;
+  }
   // Erst jetzt lesen: während des Ladens kann die Adresse gewechselt haben.
   const entryId = nav.rueckblickEntryId;
   if (entryId && this._openRueckblickEntryById(entryId)) return;
@@ -181,6 +193,8 @@ export function registerTagebuchRueckblickCard() {
       this._lifecycle = setupCardLifecycle(this, {
         name: 'tagebuchRueckblick',
         showFlag: 'showTagebuchRueckblickCard',
+        tabRequest: { key: CARD_REQUEST.RUECKBLICK_TAB, apply: (tab) => { this.rbMainView = tab; }, current: () => this.rbMainView },
+        subTabRequest: { key: CARD_REQUEST.RUECKBLICK_LIST_TAB, apply: (tab) => { this.rbHistoryView = tab; }, current: () => this.rbHistoryView },
         filterUsage: [{ scope: 'tagebuchRueckblick', defaults: {
           rbHistorySearch: '', rbHistoryView: 'cal', rbVerlaufFacet: 'personen', rbVerlaufSearch: '',
         } }],

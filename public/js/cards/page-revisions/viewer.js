@@ -26,6 +26,8 @@ import { tnRaw, tFetchError } from '../../i18n.js';
 import { trackUsageEvent } from '../../features-usage.js';
 import { setPanelOpen } from '../../usage-sessions.js';
 import { contentRepo } from '../../repo/content.js';
+import { passageFromSelectionIn, passageFromView } from '../../ablage/ablage-html.js';
+import { stashPassage } from '../../ablage/ablage-list.js';
 import { loadDiff } from '../../lazy-libs.js';
 import { renderSideBySide } from '../../page-revision-diff.js';
 import { toggleDiffSkip } from '../../diff/diff-skip.js';
@@ -34,6 +36,7 @@ export function viewerState() {
   return {
     viewerOpen: false,
     viewerRev: null,
+    viewerStashBusy: false,
     viewerBody: '',
     // Meta der Vorgaengerin laut Server (`prev` der Detail-Antwort) — greift,
     // wenn die Vorgaengerin nicht in der geladenen Liste steht.
@@ -389,6 +392,21 @@ export const viewerMethods = {
     event.preventDefault();
     event.stopPropagation();
     if (this.canRestore()) this.restoreFromViewer();
+  },
+
+  // Markierten Text oder den ganzen Stand in die Ablage (docs/ablage.md) — holt eine
+  // alte Passage zurueck, ohne den Abschnitt wiederherzustellen.
+  async stashFromViewer() {
+    if (this.viewerStashBusy || !this.viewerBody) return;
+    this.viewerStashBusy = true;
+    try {
+      // Über den Dialog gesucht: der Inhalt liegt im Scope der Reiter, $refs sieht ihn hier nicht.
+      const content = this.$refs.viewerDialog?.querySelector('.revision-viewer__content');
+      const marked = this.viewerMode === 'content' ? passageFromSelectionIn(content) : null;
+      await stashPassage(marked ?? passageFromView(this.viewerBody), { pageId: Number.isInteger(this._pageId) ? this._pageId : null });
+    } finally {
+      this.viewerStashBusy = false;
+    }
   },
 
   // Laeuft gerade ein Anheften-Request, wird der Name danach nachgeschickt

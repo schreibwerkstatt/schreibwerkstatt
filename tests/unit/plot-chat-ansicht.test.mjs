@@ -13,6 +13,8 @@ window.dispatchEvent = () => {};
 globalThis.Alpine = window.Alpine;
 
 const { plotChatMethods } = await import('../../public/js/chat/plot-chat.js');
+const { historyMethods } = await import('../../public/js/book/plot/history.js');
+const { mutationMethods } = await import('../../public/js/book/plot/mutation.js');
 const { boardUiMethods } = await import('../../public/js/book/plot/board-ui.js');
 const { aiMethods } = await import('../../public/js/book/plot/ai.js');
 const { boardMethods } = await import('../../public/js/book/plot/derived/board.js');
@@ -40,7 +42,7 @@ function makeCard(proposal, extra = {}) {
   };
   const msg = { id: 1, context_info: { proposals: [proposal] } };
   const card = {
-    ...boardMethods, ...coverageMethods, ...aiMethods, ...boardUiMethods, ...plotChatMethods,
+    ...historyMethods, ...mutationMethods, ...boardMethods, ...coverageMethods, ...aiMethods, ...boardUiMethods, ...plotChatMethods,
     _memo: (_k, _d, fn) => fn(),
     acts: [{ id: 1, name: 'A', position: 0, thread_id: null, archiviert: 0 }], threads: [], relations: [],
     beats: [{ ...BEAT }],

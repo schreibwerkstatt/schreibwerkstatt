@@ -43,20 +43,9 @@
          x-data="catalogFilter('chapter')"
          x-modelable="value" x-model="wfFilters.kapitelId"
          x-effect="options = wfKapitelOptionen"></div>
-    <div class="tabs tabs--scrollable" :aria-label="$app.t('weltfakten.title')"
-         x-tab-row.filter="{ value: wfFilters.kategorie, set: v => wfFilters.kategorie = v, toggle: true }">
-      <button type="button" class="tabs-btn" data-tab="">
-        <span x-text="$app.t('common.all')"></span>
-        <span class="count-badge tabs-btn-count" x-text="fakten.length"></span>
-      </button>
-      <template x-for="k in wfKategorieListe" :key="k">
-        <button type="button" class="tabs-btn" :data-tab="k">
-          <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + wfKatIcon(k)"/></svg>
-          <span x-text="wfKatLabel(k)"></span>
-          <span class="count-badge tabs-btn-count" x-text="wfKatCount(k)"></span>
-        </button>
-      </template>
-    </div>
+    <div x-data="catalogFilter('kategorie')"
+         x-modelable="value" x-model="wfFilters.kategorie"
+         x-effect="options = wfKategorieOptionen"></div>
     <button type="button" class="filter-chip" x-show="wfRefutedCount > 0" x-cloak
             :aria-pressed="wfFilters.widerlegt"
             :data-tip="$app.t('weltfakten.widerlegtTip')"
@@ -79,48 +68,32 @@
         <button type="button" class="collapsible-toggle weltfakten-group-head" x-bind="trigger"
                 x-show="!wfFilters.kategorie">
           <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
-          <span class="tag entity-typ-tag weltfakten-kat-tag truncate">
-            <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + wfKatIcon(g.kategorie)"/></svg>
-            <span x-text="wfKatLabel(g.kategorie)"></span>
-          </span>
+          <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + wfKatIcon(g.kategorie)"/></svg>
+          <span x-text="wfKatLabel(g.kategorie)"></span>
           <span class="count-badge" x-text="g.fakten.length"></span>
         </button>
         <div x-bind="panel" x-cloak>
         <div class="entity-list entity-list--accented">
           <template x-for="f in listWindowed(g.fakten, g.kategorie)" :key="f.id">
-            <div class="weltfakten-item">
+            <div class="weltfakten-item" :class="{ 'weltfakten-item--folge': g.folgen.has(f.id) }">
               <!-- Zeile (DESIGN.md «Listen-Anriss»): die Aussage ist der Titel-Knopf und
                    öffnet das Bearbeiten; Chevron-Knopf und übriger Zeilenkörper klappen
-                   das Detail auf/zu. ⋯, Rechtsklick und Long-Press öffnen das Menü. -->
-              <div class="weltfakten-row hover-reveal-host"
-                   :class="{ 'weltfakten-row--nosubj': !f.subjekt, 'weltfakten-row--selected': wfOpenId === f.id }"
+                   das Detail auf/zu. ⋯, Rechtsklick und Long-Press öffnen das Menü.
+                   Mehrere Fakten zum selben Subjekt nennen es nur einmal (`--folge`). -->
+              <div class="entity-row weltfakten-row hover-reveal-host"
+                   :class="{ 'weltfakten-row--nosubj': !f.subjekt, 'entity-row--selected': wfOpenId === f.id }"
                    @click="wfRowBodyClick(f, $event)"
                    @contextmenu="wfOpenMenu($event, f)" x-long-press>
                 <span x-show="f.subjekt" class="weltfakten-subjekt" x-text="f.subjekt"></span>
-                <div class="weltfakten-row-body">
-                  <div class="weltfakten-row-line">
-                    <button type="button" class="weltfakten-fakt text-link" @click.stop="wfOpenEdit(f)"
-                            :data-tip="$app.t('weltfakten.edit.editTitle')" x-text="f.fakt"></button>
-                    <span x-show="f.manuell" class="tag weltfakten-manual-tag"
-                          :data-tip="$app.t('weltfakten.manualHint')" x-text="$app.t('weltfakten.manual')"></span>
-                    <span x-show="f.widerlegt" class="badge badge-warn weltfakten-widerlegt"
-                          :data-tip="$app.t('weltfakten.widerlegtTip')" x-text="$app.t('weltfakten.widerlegt')"></span>
-                    <template x-if="wfFcFactId === f.id"><span class="spinner" aria-hidden="true"></span></template>
-                    <span class="row-end">
-                      <button type="button" class="icon-btn icon-btn--ghost hover-reveal"
-                              aria-haspopup="menu" :aria-expanded="isActionMenuOpen('fakt:' + f.id)"
-                              @click="wfOpenMenu($event, f)"
-                              :data-tip="$app.t('common.moreActions')" :aria-label="$app.t('common.moreActions')">
-                        <svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg>
-                      </button>
-                      <button type="button" class="row-expand" :aria-expanded="wfOpenId === f.id"
-                              @click="wfToggleOpen(f)" :aria-label="$app.t('common.details')">
-                        <span class="history-chevron" :class="{ open: wfOpenId === f.id }" aria-hidden="true"></span>
-                      </button>
-                    </span>
-                  </div>
+                <div class="weltfakten-row-line">
+                  <button type="button" class="weltfakten-fakt text-link" @click.stop="wfOpenEdit(f)"
+                          :data-tip="$app.t('weltfakten.edit.editTitle')" x-text="f.fakt"></button>
+                  <span x-show="f.manuell" class="tag tag--curated"
+                        :data-tip="$app.t('weltfakten.manualHint', { felder: wfManualLabel(f) })" x-text="$app.t('weltfakten.manual')"></span>
+                  <span x-show="f.widerlegt" class="badge badge-warn weltfakten-widerlegt"
+                        :data-tip="$app.t('weltfakten.widerlegtTip')" x-text="$app.t('weltfakten.widerlegt')"></span>
                   <div class="entity-refs weltfakten-row-meta" x-show="f.chapter_refs?.length || f.page_ids?.length || f.seite">
-                    <template x-for="k in (f.chapter_refs || [])" :key="k.chapter_id">
+                    <template x-for="k in wfKapitelRefs(f)" :key="k.chapter_id">
                       <button type="button" class="entity-ref" x-entity-ref="{ type: 'kapitel', id: k.chapter_id, name: k.chapter_name }"></button>
                     </template>
                     <template x-for="id in (f.page_ids || [])" :key="'s' + id">
@@ -130,6 +103,19 @@
                       <span class="muted-msg muted-msg--sm" x-text="f.seite"></span>
                     </template>
                   </div>
+                  <template x-if="wfFcFactId === f.id"><span class="spinner" aria-hidden="true"></span></template>
+                  <span class="row-end">
+                    <button type="button" class="icon-btn icon-btn--ghost hover-reveal"
+                            aria-haspopup="menu" :aria-expanded="isActionMenuOpen('fakt:' + f.id)"
+                            @click="wfOpenMenu($event, f)"
+                            :data-tip="$app.t('common.moreActions')" :aria-label="$app.t('common.moreActions')">
+                      <svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg>
+                    </button>
+                    <button type="button" class="row-expand" :aria-expanded="wfOpenId === f.id"
+                            @click="wfToggleOpen(f)" :aria-label="$app.t('common.details')">
+                      <span class="history-chevron" :class="{ open: wfOpenId === f.id }" aria-hidden="true"></span>
+                    </button>
+                  </span>
                 </div>
               </div>
               <!-- @include world-facts-detail -->

@@ -44,6 +44,7 @@ export function registerSnapshotsCard() {
     capturing: false,
     deletingId: null,
     restoringId: null,
+    stashingNodeKey: null,  // Reader: Sektions-Key, der gerade in die Ablage geht
     restoringNodeKey: null, // Reader: Sektions-Key der gerade wiederhergestellten Seite/des Kapitels
     publishingId: null,
     newLabel: '',

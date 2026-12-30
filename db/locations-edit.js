@@ -18,10 +18,15 @@ require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
 const { LOC_MANUAL_FIELDS, FIELD_COL, KI_COL, manualFieldSet, serializeManualFields } = require('./location-fields');
 
+const { replaceLocationAliases } = require('./location-aliases');
+
 const LIMITS = { name: 200, typ: 40, stimmung: 200, beschreibung: 4000 };
+const MAX_ALIASES = 20;
 
 class LocationEditError extends Error {
-  constructor(code, status = 400) { super(code); this.code = code; this.status = status; }
+  constructor(code, status = 400, params = null) {
+    super(code); this.code = code; this.status = status; this.params = params;
+  }
 }
 
 function _row(bookId, userEmail, locId) {
@@ -31,6 +36,33 @@ function _row(bookId, userEmail, locId) {
             manually_edited, manual_fields, ki_name, ki_typ, ki_beschreibung, ki_stimmung, ki_land, ki_parent_id
        FROM locations WHERE book_id = ? AND user_email IS ? AND loc_id = ?`
   ).get(bookId, userEmail || null, String(locId)) || null;
+}
+
+// Vorbedingung «noch derselbe Ort»: die Komplettanalyse vergibt loc_ids neu, `expectId`
+// ist die Zeilen-ID, die der Client beim Öffnen sah (null = nicht geprüft).
+function _sameRow(row, expectId) {
+  if (row && expectId != null && row.id !== expectId) throw new LocationEditError('LOCATION_CHANGED', 409);
+  return row;
+}
+
+function _mustRow(bookId, userEmail, locId, expectId) {
+  const row = _sameRow(_row(bookId, userEmail, locId), expectId);
+  if (!row) throw new LocationEditError('NOT_FOUND', 404);
+  return row;
+}
+
+// Weitere Namen (location_aliases) ersetzen. Kein Feld-Schutz nötig: die Analyse
+// schreibt diese Tabelle nie. true = etwas geändert.
+function _writeAliases(id, bookId, userEmail, input) {
+  if (!input || !('aliases' in input)) return false;
+  const list = input.aliases ?? [];
+  if (!Array.isArray(list)) throw new LocationEditError('INVALID_VALUE', 400, { field: 'aliases' });
+  // Zusammenführen hängt Namen ohne Grenze an: ein längerer Bestand darf bleiben und schrumpfen.
+  const have = db.prepare('SELECT COUNT(*) AS n FROM location_aliases WHERE location_id = ?').get(id).n;
+  if (list.length > Math.max(MAX_ALIASES, have)) throw new LocationEditError('FIELD_TOO_LONG');
+  const r = replaceLocationAliases(id, bookId, userEmail, list);
+  if (r.taken) throw new LocationEditError('ALIAS_TAKEN', 409, r.taken);
+  return r.changed;
 }
 
 function _text(v, max) {
@@ -63,9 +95,9 @@ function _fields(input) {
 // Elternort auflösen und Zyklen verhindern: der neue Elternort darf weder der Ort
 // selbst noch einer seiner Nachfahren sein (sonst hinge der Teilbaum frei in der Luft
 // und jede Baum-Darstellung liefe endlos).
-function _resolveParent(bookId, userEmail, parentLocId, selfId) {
+function _resolveParent(bookId, userEmail, parentLocId, selfId, expectId = null) {
   if (parentLocId == null || parentLocId === '') return null;
-  const p = _row(bookId, userEmail, parentLocId);
+  const p = _sameRow(_row(bookId, userEmail, parentLocId), expectId);
   if (!p) throw new LocationEditError('PARENT_NOT_FOUND', 404);
   if (selfId != null) {
     const seen = new Set();
@@ -89,9 +121,9 @@ function _closesCycle(selfId, parentId) {
   return false;
 }
 
-function createLocation(bookId, userEmail, input) {
+function createLocation(bookId, userEmail, input, { expectParent = null } = {}) {
   const f = _fields({ name: input?.name, ...input });
-  const parentId = _resolveParent(bookId, userEmail, input?.parent, null);
+  const parentId = _resolveParent(bookId, userEmail, input?.parent, null, expectParent);
   const sort = db.prepare('SELECT COALESCE(MAX(sort_order), -1) + 1 AS n FROM locations WHERE book_id = ? AND user_email IS ?')
     .get(bookId, userEmail || null).n;
   return db.transaction(() => {
@@ -106,6 +138,7 @@ function createLocation(bookId, userEmail, input) {
       serializeManualFields(new Set(LOC_MANUAL_FIELDS)));
     const locId = 'man_' + id;
     db.prepare('UPDATE locations SET loc_id = ? WHERE id = ?').run(locId, id);
+    _writeAliases(Number(id), bookId, userEmail, input);
     return { id: Number(id), locId };
   })();
 }
@@ -115,9 +148,11 @@ function createLocation(bookId, userEmail, input) {
 // mitschickt, schützt nichts vor der Analyse. Wird ein Feld zum ersten Mal geschützt
 // und fehlt sein Analysewert noch (Altbestand), sichert der aktuelle Wert ihn — das
 // ist bis dahin der Analysewert (Muster db/figures/patch.js).
-function updateLocation(bookId, userEmail, locId, input) {
-  const row = _row(bookId, userEmail, locId);
-  if (!row) throw new LocationEditError('NOT_FOUND', 404);
+function updateLocation(bookId, userEmail, locId, input, opts) {
+  return db.transaction(() => _updateLocation(bookId, userEmail, locId, input, opts))();
+}
+function _updateLocation(bookId, userEmail, locId, input, { expectId = null, expectParent = null } = {}) {
+  const row = _mustRow(bookId, userEmail, locId, expectId);
   const f = _fields(input || {});
   const manual = manualFieldSet(row);
   const cols = {};
@@ -130,13 +165,22 @@ function updateLocation(bookId, userEmail, locId, input) {
     }
   }
   if (input && 'parent' in input) {
-    const parentId = _resolveParent(bookId, userEmail, input.parent, row.id);
+    const parentId = _resolveParent(bookId, userEmail, input.parent, row.id, expectParent);
     if (parentId !== row.parent_id) {
       cols.parent_id = parentId;
       manual.add('parent');
     }
   }
-  if (!Object.keys(cols).length) return { id: row.id, locId: row.loc_id, changed: false };
+  if (Object.keys(cols).length) _writeCols(row.id, cols, manual);
+  // Nach dem Namen: beim Umbenennen darf der bisherige Name ein weiterer Name werden.
+  const aliasesChanged = _writeAliases(row.id, bookId, userEmail, input);
+  return {
+    id: row.id, locId: row.loc_id, namesChanged: aliasesChanged || 'name' in cols,
+    changed: aliasesChanged || Object.keys(cols).length > 0,
+  };
+}
+
+function _writeCols(id, cols, manual) {
   const sets = Object.keys(cols).map(k => `${k} = ?`);
   const vals = Object.values(cols);
   // Neuer Name = neues Toponym: der Geocode-Resolve-Cache gilt nicht mehr (die
@@ -145,17 +189,15 @@ function updateLocation(bookId, userEmail, locId, input) {
   const mf = serializeManualFields(manual);
   sets.push('manual_fields = ?', 'manually_edited = ?');
   vals.push(mf, mf ? 1 : 0);
-  db.prepare(`UPDATE locations SET ${sets.join(', ')}, updated_at = ${NOW_ISO_SQL} WHERE id = ?`).run(...vals, row.id);
-  return { id: row.id, locId: row.loc_id, changed: true };
+  db.prepare(`UPDATE locations SET ${sets.join(', ')}, updated_at = ${NOW_ISO_SQL} WHERE id = ?`).run(...vals, id);
 }
 
 // «Analyse-Werte übernehmen»: hebt den Schutz der Felder auf (alle oder `fields`) und
 // setzt sie sofort auf den letzten Analysewert, wo einer bekannt ist. Ohne bekannten
 // Wert bleibt der aktuelle stehen, bis der nächste Lauf ihn liefert. Ein nie von der
 // Analyse gefundener Ort (selbst angelegt, ohne ki_name) hat nichts zum Übernehmen.
-function restoreLocationAnalysis(bookId, userEmail, locId, fields = null) {
-  const row = _row(bookId, userEmail, locId);
-  if (!row) throw new LocationEditError('NOT_FOUND', 404);
+function restoreLocationAnalysis(bookId, userEmail, locId, fields = null, { expectId = null } = {}) {
+  const row = _mustRow(bookId, userEmail, locId, expectId);
   if (row.manually_created && row.ki_name == null) throw new LocationEditError('NO_ANALYSIS', 409);
   const manual = manualFieldSet(row);
   const wanted = Array.isArray(fields) ? fields.filter(x => manual.has(x)) : [...manual];
@@ -187,9 +229,8 @@ function restoreLocationAnalysis(bookId, userEmail, locId, fields = null) {
 // erlaubt. Ein aktiver Analyse-Ort käme mit dem nächsten Lauf ohnehin zurück — für
 // Dubletten ist das Zusammenführen der richtige Weg. CASCADE räumt die Brücken,
 // Kinder fallen per SET NULL auf die Wurzel zurück.
-function deleteLocation(bookId, userEmail, locId) {
-  const row = _row(bookId, userEmail, locId);
-  if (!row) throw new LocationEditError('NOT_FOUND', 404);
+function deleteLocation(bookId, userEmail, locId, { expectId = null } = {}) {
+  const row = _mustRow(bookId, userEmail, locId, expectId);
   if (!row.stale && !row.manually_created) throw new LocationEditError('NOT_DELETABLE', 409);
   db.prepare('DELETE FROM locations WHERE id = ?').run(row.id);
   return row.id;
@@ -205,9 +246,10 @@ function deleteStaleLocations(bookId, userEmail) {
   return ids;
 }
 
-// loc_id → { id, stale } im Buch-/Konto-Scope (Merge-Route); null = nicht gefunden.
-function locationRef(bookId, userEmail, locId) {
-  const r = _row(bookId, userEmail, locId);
+// loc_id → { id, stale } im Buch-/Konto-Scope (Merge-, Koordinaten-Route); null =
+// nicht gefunden. `expectId` wie oben (wirft LOCATION_CHANGED).
+function locationRef(bookId, userEmail, locId, expectId = null) {
+  const r = _sameRow(_row(bookId, userEmail, locId), expectId);
   return r ? { id: r.id, stale: !!r.stale } : null;
 }
 

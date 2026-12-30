@@ -39,8 +39,9 @@ import { getEditEl, findBlock, historyStep } from './_shared.js';
 import {
   appendHtmlInto, blockInsertTarget, capHits, cycleIdx, focusPanelInput, htmlToElement, insertHtmlAtRange,
   NBSP, onPickerKeydown, placeBlockNode, placeCaretAfter, placeCaretInSlotAfter,
-  restoreEditorRange, rangeInEditor, trackPanelRange,
+  refindPanelEl, refindPanelRange, restoreEditorRange, trackPanelEl, trackPanelRange,
 } from './caret-panel.js';
+import { trimBlockEnd } from './range-end.js';
 import { MSG_THREAD_SEL } from '../../../messages/msg-html.js';
 import {
   buildCiteHtml, markCitesAtomic, closestQuoteBlock, setQuoteBlockSource,
@@ -142,7 +143,9 @@ export const citeMethods = {
     // (panel-methods.js) fokussiert, liest den Caret, fällt auf die zuletzt im
     // Editor gesehene Stelle zurück und ohne beides aufs Ende des Inhalts
     // (Edit-Modus gerade betreten, noch nirgends hingeklickt).
-    this._citeRange = trackPanelRange(this._editRangeForInsert(editEl));
+    // Endet die Markierung am Anfang des Folgeabsatzes (Dreifachklick), gehört
+    // der Beleg trotzdem ans Ende des markierten.
+    this._citeRange = trackPanelRange(trimBlockEnd(this._editRangeForInsert(editEl), editEl), editEl);
     this._citeEditEl = null;
     this.citeEditing = false;
     this._resetCiteFields();
@@ -169,7 +172,7 @@ export const citeMethods = {
     const range = doc.createRange();
     range.selectNode(chip);
     this._citeRange = range;
-    this._citeEditEl = chip;
+    this._citeEditEl = trackPanelEl(chip, editEl);
     this.citeEditing = true;
     this._resetCiteFields();
     this.citeLoc = chip.getAttribute(CITE_ATTR_LOC) || '';
@@ -280,20 +283,21 @@ export const citeMethods = {
     const editEl = getEditEl();
     let range = this._citeRange;
     if (!editEl || !range || !source?.id) { this._closeCite(); return; }
-    const chip = this._citeEditEl;
-    // Der angeklickte Chip ist inzwischen weg (Remote-Update, Undo): nichts
-    // irgendwo anders hinschreiben, sondern abbrechen und es sagen.
-    if (chip && !(chip.isConnected && editEl.contains(chip))) {
+    // Absatz ausgetauscht, während der Picker offen war (stiller Merge): Chip
+    // bzw. Stelle wiederfinden. Der Chip steht nicht mehr da: nichts irgendwo
+    // anders hinschreiben, sondern abbrechen und es sagen.
+    const chip = refindPanelEl(this._citeEditEl, editEl);
+    if (this._citeEditEl && !chip) {
       window.__app?._showJobToast?.({
         message: window.__app?.t?.('editor.toolbar.citeStaleChip'), severity: 'warn', jobType: 'cite', bookId: null,
       });
       this._closeCite({ restore: false });
       return;
     }
-    // Die gesicherte Stelle hängt nicht mehr im Editor (Inhalt ersetzt, während
-    // der Picker offen war): neu bestimmen wie beim Öffnen, statt in einen
-    // abgehängten Knoten zu schreiben.
-    if (!chip && !rangeInEditor(range, editEl)) range = this._editRangeForInsert(editEl);
+    if (!chip) {
+      range = refindPanelRange(range, editEl);
+      if (!range) { this._stalePlaceToast('cite'); this._closeCite({ restore: false }); return; }
+    }
     // Gesperrte Blockzitat-Option (Caret in Liste/Überschrift/Gedicht/Verlauf)
     // fällt auf das Kurzzitat zurück — der Beleg soll nie ganz ausfallen.
     // Nachgeprüft, nicht nur `citeBlockOk` vom Öffnen gelesen.
@@ -431,8 +435,8 @@ export const citeMethods = {
   // Beleg entfernen (nur im Bearbeiten-Fall sichtbar).
   _removeCite() {
     const editEl = getEditEl();
-    const chip = this._citeEditEl;
-    if (!editEl || !chip || !editEl.contains(chip)) { this._closeCite(); return; }
+    const chip = refindPanelEl(this._citeEditEl, editEl);
+    if (!editEl || !chip) { this._closeCite(); return; }
     const doc = editEl.ownerDocument || document;
     const srcId = chip.getAttribute(CITE_ATTR_SRC);
     const bq = closestQuoteBlock(chip, editEl);

@@ -47,6 +47,18 @@ test('plot: Liste zeigt Abweichungen mit Zitat, «So gewollt» räumt sie weg', 
     await expect(rows.nth(1).locator('.plot-abgleich-beleg')).toBeHidden();
     if (process.env.SHOT) await box.screenshot({ path: process.env.SHOT });
 
+    // Glühbirne: Idee am Abschnitt des Belegs, mit Beat-Titel und Herkunft.
+    let idee = null;
+    await page.route('**/ideen', (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      idee = route.request().postDataJSON();
+      return route.fulfill({ json: { id: 990001, status: 'offen', ...idee } });
+    });
+    await rows.nth(0).locator('.idee-capture-btn').click();
+    await expect(rows.nth(0).locator('.idee-capture-btn')).toHaveClass(/idee-capture-btn--done/);
+    expect(idee).toMatchObject({ page_id: pageId, source: { kind: 'plot_abgleich' },
+      content: 'Abgleich-anders: Geplant war Streit, erzählt wird Schweigen.\n«Niemand sagte etwas.»' });
+
     await rows.nth(0).locator('.plot-abgleich-action:visible').click();
     await expect(rows).toHaveCount(1);
     await expect(rows.nth(0)).toContainText('Abgleich-weg');

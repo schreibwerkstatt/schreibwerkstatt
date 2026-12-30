@@ -42,7 +42,7 @@
         <!-- Dasselbe Icon wie die Quellen-Karte und der Toolbar-Einstieg; `#quote`
              steht in der Seiten-Toolbar für die Anführungszeichen-Normalisierung
              und wäre hier eine falsche Fährte. -->
-        <svg class="icon" aria-hidden="true"><use href="/icons.svg#quote"/></svg>
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#book-open"/></svg>
       </button>
       <button type="button" tabindex="-1"
               class="edit-bubble-btn edit-bubble-btn--xref"
@@ -51,12 +51,22 @@
               :aria-label="$app.t('editor.toolbar.xrefTitle')">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#list-tree"/></svg>
       </button>
+      <!-- Idee zur Markierung: derselbe Weg wie das Kürzel (editor/aside-hotkeys.js) —
+           die Ideen-Leiste geht auf, die Markierung steht als Zitat im Eingabefeld. -->
+      <button type="button" data-hotkey="pageIdeen" tabindex="-1"
+              x-show="$app.canEdit()"
+              class="edit-bubble-btn edit-bubble-btn--idee"
+              @click="$app.openPageAsideFromKeyboard('ideen')"
+              :data-tip="$app.withHotkey($app.t('editor.toolbar.ideeTitle'), 'pageIdeen')"
+              :aria-label="$app.t('editor.toolbar.ideeTitle')">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#lightbulb"/></svg>
+      </button>
       <!-- Ablage (docs/ablage.md, editor/notebook/edit/stash.js): kopieren lässt
            den Text stehen; verschieben legt erst ab und entfernt dann. -->
       <button type="button" tabindex="-1"
-              class="edit-bubble-btn edit-bubble-btn--stash-copy"
+              class="edit-bubble-btn edit-bubble-btn--stash-copy" data-hotkey="pageAblage"
               @click="$app.copySelectionToStash()"
-              :data-tip="$app.t('ablage.copyToTitle')"
+              :data-tip="$app.withHotkey($app.t('ablage.copyToTitle'), 'pageAblage')"
               :aria-label="$app.t('ablage.copyToTitle')">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#package-plus"/></svg>
       </button>
@@ -65,8 +75,17 @@
               @click="$app.moveSelectionToStash()"
               :data-tip="$app.t('ablage.moveTitle')"
               :aria-label="$app.t('ablage.moveTitle')">
-        <svg class="icon" aria-hidden="true"><use href="/icons.svg#package"/></svg>
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#package-minus"/></svg>
       </button>
+      <!-- Ohne Umweg über die Ablage ans Ende eines anderen Abschnitts (toolbar/to-section.js). -->
+      <button type="button" tabindex="-1"
+              class="edit-bubble-btn edit-bubble-btn--to-section"
+              @click="openToSection($event)"
+              :data-tip="$app.t('ablage.toSection')"
+              :aria-label="$app.t('ablage.toSection')">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-right-left"/></svg>
+      </button>
+      <button type="button" tabindex="-1" x-show="bubbleConvertOk" class="edit-bubble-btn edit-bubble-btn--convert" @click="openSlashForSelection()" :data-tip="$app.t('editor.toolbar.convertTitle')" :aria-label="$app.t('editor.toolbar.convertTitle')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#pilcrow"/></svg></button>
       <button type="button" tabindex="-1" x-show="bubbleMsgOk" class="edit-bubble-btn edit-bubble-btn--msg" @click="toolbarToMsgThread('in')" :data-tip="$app.t('editor.toolbar.msgConvertInTitle')" :aria-label="$app.t('editor.toolbar.msgConvertInTitle')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg><svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-left"/></svg></button>
       <button type="button" tabindex="-1" x-show="bubbleMsgOk" class="edit-bubble-btn edit-bubble-btn--msg" @click="toolbarToMsgThread('out')" :data-tip="$app.t('editor.toolbar.msgConvertOutTitle')" :aria-label="$app.t('editor.toolbar.msgConvertOutTitle')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg><svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-right"/></svg></button>
       <button type="button" tabindex="-1" x-show="bubbleMsgUnwrapOk" class="edit-bubble-btn edit-bubble-btn--msg edit-bubble-btn--msg-unwrap" @click="toolbarFromMsgThread()" :data-tip="$app.t('editor.toolbar.msgUnwrapTitle')" :aria-label="$app.t('editor.toolbar.msgUnwrapTitle')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
@@ -85,24 +104,37 @@
          role="dialog"
          :aria-label="$app.t('editor.toolbar.linkTitle')"
          :style="{ left: linkX + 'px', top: linkY + 'px', maxHeight: linkMaxH + 'px' }"
+         @mousedown.outside="_onLinkOutside($event)"
          @click.outside="_closeLink()"
+         @keydown="_onLinkKeydown($event)"
          @mousedown.stop>
-      <input type="text" x-ref="linkInput"
-             x-model="linkUrl"
-             @keydown="_onLinkKeydown($event)"
-             :placeholder="$app.t('editor.toolbar.linkPlaceholder')"
-             :aria-label="$app.t('editor.toolbar.linkTitle')"
-             class="edit-link-input">
-      <button type="button" class="edit-link-btn" @click="_commitLink()"
-              :data-tip="$app.t('editor.toolbar.linkApply')"
-              :aria-label="$app.t('editor.toolbar.linkApply')">
-        <svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
-      </button>
-      <button type="button" class="edit-link-btn" x-show="linkCanRemove" @click="_removeLink()"
-              :data-tip="$app.t('editor.toolbar.linkRemove')"
-              :aria-label="$app.t('editor.toolbar.linkRemove')">
-        <svg class="icon" aria-hidden="true"><use href="/icons.svg#unlink"/></svg>
-      </button>
+      <div class="edit-link-row">
+        <input type="text" x-ref="linkInput"
+               x-model="linkUrl"
+               @input="linkInvalid = false"
+               :placeholder="$app.t('editor.toolbar.linkPlaceholder')"
+               :aria-label="$app.t('editor.toolbar.linkTitle')"
+               :aria-invalid="linkInvalid ? 'true' : null"
+               class="edit-link-input">
+        <button type="button" class="edit-link-btn" data-act="apply" @click="_commitLink()"
+                :data-tip="$app.t('editor.toolbar.linkApply')"
+                :aria-label="$app.t('editor.toolbar.linkApply')">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
+        </button>
+        <button type="button" class="edit-link-btn" data-act="open" x-show="linkCanRemove && linkOpenUrl()" @click="openLinkTarget()"
+                :data-tip="$app.t('editor.toolbar.linkOpen')"
+                :aria-label="$app.t('editor.toolbar.linkOpen')">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#external-link"/></svg>
+        </button>
+        <button type="button" class="edit-link-btn" data-act="remove" x-show="linkCanRemove" @click="_removeLink()"
+                :data-tip="$app.t('editor.toolbar.linkRemove')"
+                :aria-label="$app.t('editor.toolbar.linkRemove')">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#unlink"/></svg>
+        </button>
+      </div>
+      <!-- Leer = ausgeblendet (CSS), kein x-show: das blendet erst nach der
+           Messung der Panelhöhe ein, die Bar verdeckte dann die Stelle. -->
+      <p class="card-form-error edit-link-error" role="alert" x-text="linkInvalid ? $app.t('editor.toolbar.linkInvalid') : ''"></p>
     </div>
   </template>
 

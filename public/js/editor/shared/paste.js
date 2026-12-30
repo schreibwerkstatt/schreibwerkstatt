@@ -10,6 +10,7 @@ import { sanitizePasteHtml } from '../../utils/html.js';
 import { stripLektoratMarks } from './html-clean.js';
 import { isCiteEl } from '../../sources/cite-html.js';
 import { isXrefEl } from '../../xrefs/xref-html.js';
+import { MSG_THREAD_SEL } from '../../messages/msg-html.js';
 import { TODO_TEXT_SEL } from './todo-html.js';
 
 // Klartext der Zwischenablage mit einheitlichem Zeilenende. Text aus Windows-Apps
@@ -110,14 +111,34 @@ export function clipboardHtml(html, { structure = false } = {}) {
 // Einfügen im Notebook bevorzugt ihn vor `text/html`.
 export const EDITOR_CLIP_TYPE = 'text/x-schreibwerkstatt-html';
 
+// Behälter, deren Zeilen ohne ihn nichts bedeuten: Listen (auch Checkbox-Listen)
+// und Nachrichtenverläufe.
+const LINE_HOST_SEL = `ul, ol, ${MSG_THREAD_SEL}`;
+
+/** Inhalt einer Auswahl als Element. Liegt sie ganz in einer Liste oder einem
+ *  Nachrichtenverlauf und reicht über mehrere Zeilen, liefert `cloneContents`
+ *  die Zeilen ohne ihren Behälter — er kommt hier wieder darum. Eine Auswahl
+ *  innerhalb einer Zeile bleibt reiner Text. */
+export function selectionBox(range) {
+  const box = document.createElement('div');
+  const host = range.commonAncestorContainer;
+  if (host?.nodeType === 1 && host.matches(LINE_HOST_SEL)) {
+    const shell = host.cloneNode(false);
+    shell.appendChild(range.cloneContents());
+    box.appendChild(shell);
+  } else {
+    box.appendChild(range.cloneContents());
+  }
+  return box;
+}
+
 // Text- und HTML-Fassung der aktuellen Auswahl ins Clipboard. Rückgabe: true,
 // wenn geschrieben wurde (preventDefault gesetzt).
 // Eine Auswahl ohne Text (nur ein Bild, eine Trennlinie) zählt mit — sonst
 // kopierte der Browser-Default sie mit Inline-Styles und Laufzeit-Attributen.
 function writeSelection(e, sel) {
   const text = sel.toString();
-  const box = document.createElement('div');
-  box.appendChild(sel.getRangeAt(0).cloneContents());
+  const box = selectionBox(sel.getRangeAt(0));
   if (!text && !box.querySelector('img, hr, table, pre')) return false;
   e.preventDefault();
   e.clipboardData.setData('text/plain', text);

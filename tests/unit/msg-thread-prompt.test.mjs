@@ -150,3 +150,18 @@ test('Kontinuität nachprüfen liest Verläufe wie der Prüflauf (komplettTextOp
   assert.match(src, /komplettTextOpts\(bookId, userEmail\)/);
   assert.match(src, /htmlToTextForPrompt\(pd\.html \|\| '', textOpts\)/);
 });
+
+// Prod-Beleg (Kapitel 2 eines Romans): 46 Rechtschreib-/Grammatikbefunde in der
+// Erzählung, keiner in den Nachrichten, obwohl dort «meine Eigenen» stand. Die Regel
+// schützt Chat-Schreibweise, nicht jede Nachricht.
+test('Lektorat-Regel: normal geschriebene Nachrichten werden geprüft, Chat-Schreibweise nicht', () => {
+  const de = _buildNachrichtenBlock('de');
+  assert.match(de, /Massstab ist die einzelne Nachricht/);
+  assert.match(de, /normaler Rechtschreibung[^\n]*dieselben Regeln/);
+  assert.match(de, /Chat-Schreibweise ist Figurenrede, KEIN Fehler/);
+  assert.ok(!de.includes('im Zweifel weglassen'), 'pauschale Zurückhaltung');
+  const en = _buildNachrichtenBlock('en');
+  assert.match(en, /Judge each message by itself/);
+  assert.match(en, /standard spelling[^\n]*same rules/);
+  assert.ok(!en.includes('when in doubt, leave it out'));
+});

@@ -31,6 +31,8 @@ const { normNaehe } = require('../lib/relation-naehe');
 const { SONG_ARTEN } = require('../lib/song-arten');
 const { suppressRelation } = require('./figures/relation-edits');
 const { manualFieldSet, serializeManualFields } = require('./location-fields');
+const { EVENT, FACT, RELATION } = require('./manual-fields');
+const { manualFieldSet: figureFieldSet, serializeManualFields: serializeFigureFields } = require('./figures/fields');
 const { normFaktKategorie, markWorldFactsScanned } = require('./world-facts');
 const searchIndex = require('../lib/search');
 const { collectResearch, restoreResearch } = require('./book-migration-data/research');
@@ -247,8 +249,9 @@ function restoreAnalysis(bookId, data, ctx) {
   const insFig = db.prepare(`INSERT INTO figures
     (book_id,fig_id,name,kurzname,typ,geburtstag,geschlecht,beruf,beschreibung,sort_order,meta,updated_at,user_email,
      sozialschicht,praesenz,rolle,motivation,konflikt,entwicklung,erste_erwaehnung,erste_erwaehnung_page_id,
-     schluesselzitate,wohnadresse,aeusseres,stimme,hintergrund,arc,manually_edited,ki_name,ist_erzaehler,weitere_namen,verstorben,todestag)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+     schluesselzitate,wohnadresse,aeusseres,stimme,hintergrund,arc,manually_edited,ki_name,ist_erzaehler,weitere_namen,verstorben,todestag,
+     manual_fields,ki_werte)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
   for (const r of arr('figures')) {
     const res = insFig.run(
       bookId, _uniqueKey(usedFig, r.fig_id), r.name, r.kurzname ?? null, r.typ ?? null, r.geburtstag ?? null,
@@ -258,7 +261,7 @@ function restoreAnalysis(bookId, data, ctx) {
       pageOf(r.erste_erwaehnung_page_id), r.schluesselzitate ?? null, r.wohnadresse ?? null,
       r.aeusseres ?? null, r.stimme ?? null, r.hintergrund ?? null, r.arc ?? null,
       r.manually_edited ? 1 : 0, r.ki_name ?? null, r.ist_erzaehler ? 1 : 0, r.weitere_namen ?? null,
-      r.verstorben ? 1 : 0, r.todestag ?? null,
+      r.verstorben ? 1 : 0, r.todestag ?? null, serializeFigureFields(figureFieldSet(r)), r.ki_werte ?? null,
     );
     figMap.set(r.id, res.lastInsertRowid);
   }
@@ -273,12 +276,12 @@ function restoreAnalysis(bookId, data, ctx) {
   restoreFigureExtras(arr, { figMap, pageOf });
 
   const insRel = db.prepare(`INSERT OR IGNORE INTO figure_relations
-    (book_id,from_fig_id,to_fig_id,typ,beschreibung,user_email,machtverhaltnis,naehe,belege,origin)
-    VALUES (?,?,?,?,?,?,?,?,?,?)`);
+    (book_id,from_fig_id,to_fig_id,typ,beschreibung,user_email,machtverhaltnis,naehe,belege,origin,manual_fields)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?)`);
   for (const r of arr('figureRelations')) {
     const from = figMap.get(r.from_fig_id); const to = figMap.get(r.to_fig_id);
     if (from && to) insRel.run(bookId, from, to, r.typ, r.beschreibung ?? null, email, r.machtverhaltnis ?? null, normNaehe(r.naehe), r.belege ?? null,
-      r.origin === 'manual' ? 'manual' : 'ki');
+      r.origin === 'manual' ? 'manual' : 'ki', RELATION.serialize(RELATION.fieldSet(r)));
   }
 
   // Löschmarken verworfener KI-Kanten (db/figures/relation-edits.js): reisen mit, sonst
@@ -390,11 +393,11 @@ function restoreAnalysis(bookId, data, ctx) {
 
   // 6) world_facts
   const insWf = db.prepare(`INSERT INTO world_facts
-    (book_id,kategorie,subjekt,fakt,seite_label,sort_order,user_email,updated_at,manually_edited) VALUES (?,?,?,?,?,?,?,?,?)`);
+    (book_id,kategorie,subjekt,fakt,seite_label,sort_order,user_email,updated_at,manually_edited,manual_fields) VALUES (?,?,?,?,?,?,?,?,?,?)`);
   for (const r of arr('worldFacts')) {
     // Kategorie über die Whitelist — ein roher Fremd-Wert fiele aus jedem Kategorien-Filter.
     const res = insWf.run(bookId, normFaktKategorie(r.kategorie), r.subjekt ?? null, r.fakt, r.seite_label ?? null,
-      r.sort_order ?? 0, email, r.updated_at || _now(), r.manually_edited ? 1 : 0);
+      r.sort_order ?? 0, email, r.updated_at || _now(), r.manually_edited ? 1 : 0, FACT.serialize(FACT.fieldSet(r)));
     factMap.set(r.id, res.lastInsertRowid);
   }
   const insWfc = db.prepare('INSERT OR IGNORE INTO world_fact_chapters (fact_id,chapter_id,manual) VALUES (?,?,?)');
@@ -412,15 +415,15 @@ function restoreAnalysis(bookId, data, ctx) {
   // 7) zeitstrahl_events
   const insZe = db.prepare(`INSERT INTO zeitstrahl_events
     (book_id,user_email,datum,datum_label,datum_year,datum_month,datum_day,datum_ende_year,datum_ende_month,datum_ende_day,
-     story_tag,ereignis,typ,subtyp,bedeutung,storyline_id,manually_edited,sort_order,updated_at,datum_unsicher,ki_key)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+     story_tag,ereignis,typ,subtyp,bedeutung,storyline_id,manually_edited,sort_order,updated_at,datum_unsicher,ki_key,manual_fields)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
   for (const r of arr('zeitstrahlEvents')) {
     const d = normalizeDatumFields(r);
     const res = insZe.run(bookId, email, r.datum, r.datum_label ?? null, d.datum_year, d.datum_month,
       d.datum_day, d.datum_ende_year, d.datum_ende_month, d.datum_ende_day,
       d.story_tag, r.ereignis, r.typ ?? 'persoenlich', r.subtyp ?? 'sonstiges', r.bedeutung ?? null,
       r.storyline_id == null ? null : (slMap.get(r.storyline_id) ?? null), r.manually_edited ?? 0, r.sort_order ?? 0,
-      r.updated_at ?? null, r.datum_unsicher ?? 0, r.ki_key ?? null);
+      r.updated_at ?? null, r.datum_unsicher ?? 0, r.ki_key ?? null, EVENT.serialize(EVENT.fieldSet(r)));
     evMap.set(r.id, res.lastInsertRowid);
   }
   const insZec = db.prepare('INSERT INTO zeitstrahl_event_chapters (event_id,chapter_id,sort_order) VALUES (?,?,?)');

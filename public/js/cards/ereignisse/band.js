@@ -5,6 +5,8 @@
 // (../ereignisse-card.js) importiert und re-exportiert sie.
 import { validYear, validMonth, validDay, hasEventYear, eventDate } from './date.js';
 import { POINT_SUBTYPES } from './subtyp.js';
+import { monthScale, buildMonthScale } from './band-monate.js';
+import { buildWeekScale } from './band-wochen.js';
 
 // Pure: übersetzt die (gefilterte) Event-Liste in normalisierte Achsen-Items für
 // das Jahres-Band. Nur datierte Events (datum_year gesetzt) landen auf der Achse
@@ -20,13 +22,18 @@ export function buildTimelineItems(events) {
     const item = {
       id: i,
       start,
+      year: validYear(ev.datum_year), month: validMonth(ev.datum_month), day: validDay(ev.datum_day),
       extern: ev.typ === 'extern',
       subtyp: ev.subtyp || 'sonstiges',
       content: ev.ereignis || '',
     };
     if (validYear(ev.datum_ende_year) !== null && !POINT_SUBTYPES.has(item.subtyp)) {
       const end = eventDate(validYear(ev.datum_ende_year), validMonth(ev.datum_ende_month), validDay(ev.datum_ende_day));
-      if (end > start) { item.end = end; item.type = 'range'; }
+      if (end > start) {
+        item.end = end; item.type = 'range';
+        item.endYear = validYear(ev.datum_ende_year); item.endMonth = validMonth(ev.datum_ende_month);
+        item.endDay = validDay(ev.datum_ende_day);
+      }
       else item.type = 'point';
     } else {
       item.type = 'point';
@@ -51,6 +58,8 @@ export function timelineBounds(items) {
   return Number.isFinite(min) ? { min, max } : null;
 }
 
+const YEAR_TICK_PX = 60; // Abstand der Jahreszahlen auf einer gezoomten Spur
+
 // Jahr → ms (Jan 1, lokale Mitternacht). Gleiche Basis wie _eventDate, damit
 // Achsen-Ticks und Marker auf derselben Skala sitzen.
 function _yearToMs(year) {
@@ -58,6 +67,19 @@ function _yearToMs(year) {
   d.setFullYear(year, 0, 1);
   d.setHours(0, 0, 0, 0);
   return +d;
+}
+
+function _unitScale(unit, items, trackPx) {
+  if (unit === 'week') return buildWeekScale(items, trackPx);
+  return unit === 'month' ? buildMonthScale(items, trackPx, { zoomed: true }) : null;
+}
+
+// Zeitangabe eines „+N"-Markers, so genau wie seine Säule: Jahr, Monat oder — eine
+// Woche hat keinen eigenen Namen — das Datum des Ereignisses.
+function _columnDate(it, scale) {
+  const year = new Date(it.start).getFullYear();
+  if (!scale) return { year };
+  return scale.byDay ? { year, month: it.month, day: it.day } : { year, month: it.month };
 }
 
 // Pure: ordnet datierte Timeline-Items (aus buildTimelineItems) in eine
@@ -94,9 +116,17 @@ function _yearToMs(year) {
 // Breite in Prozent umrechnen und kollidierende Chips werden links→rechts zu
 // einem Sammel-Chip verschmolzen (Counts addiert, Jahre zur Spanne vereinigt).
 // `bandWidthPx = 0` (Tests, erster Paint vor der Messung) ⇒ kein Merge.
-export function layoutBandItems(items, { minSlotPct = 1.4, maxLanes = 12, maxRangeLanes = Math.max(1, Math.floor(maxLanes / 3)), bandWidthPx = 0 } = {}) {
+//
+// Spielt das Buch in wenigen Jahren, bekommt jeder Monat seine Säule statt jedes
+// Jahr (band-monate.js#monthScale); `from`/`to` eines „+N"-Markers nennen dann
+// neben dem Jahr den Monat, und `ticks` trägt die Monats-Beschriftung (sonst null).
+//
+// `unit` ('year'|'month'|'week') erzwingt die Einheit einer Säule (Zoomstufe,
+// band-zoom.js); ohne Angabe entscheidet die Breite. `xById`: x-Position jedes
+// Ereignisses, auch der in einem „+N" gebündelten (Sprung und Zoom-Anker).
+export function layoutBandItems(items, { unit = null, minSlotPct = 1.4, maxLanes = 12, maxRangeLanes = Math.max(1, Math.floor(maxLanes / 3)), bandWidthPx = 0 } = {}) {
   const bounds = timelineBounds(items);
-  if (!bounds) return { lanes: 0, markers: [], bounds: null };
+  if (!bounds) return { lanes: 0, markers: [], bounds: null, ticks: null, xById: new Map() };
   const spanMs = Math.max(1, bounds.max - bounds.min);
   // Liegt alles in einem Kalenderjahr (typisch nach dem Jahres-Zoom), stünde die
   // eine Säule sonst am linken Rand — sie kommt in die Mitte, wie der Tick.
@@ -106,6 +136,8 @@ export function layoutBandItems(items, { minSlotPct = 1.4, maxLanes = 12, maxRan
   const sorted = [...(items || [])].sort((a, b) => (+new Date(a.start)) - (+new Date(b.start)));
   const ranges = sorted.filter(it => it.type === 'range' && it.end != null);
   const points = sorted.filter(it => !(it.type === 'range' && it.end != null));
+  const scale = unit ? _unitScale(unit, items, bandWidthPx) : monthScale(items, bandWidthPx);
+  const xById = new Map();
   let markers = [];
   let usedLanes = 0;
 
@@ -113,8 +145,9 @@ export function layoutBandItems(items, { minSlotPct = 1.4, maxLanes = 12, maxRan
   //    untersten Spuren. Punkte stapeln darüber.
   const rangeLaneEnd = [];
   for (const it of ranges) {
-    const x = toPct(+new Date(it.start));
-    const xEnd = toPct(+new Date(it.end));
+    const x = scale ? scale.x(it.year, it.month, it.day) : toPct(+new Date(it.start));
+    xById.set(it.id, x);
+    const xEnd = scale ? scale.x(it.endYear, it.endMonth, it.endDay) : toPct(+new Date(it.end));
     const slotEnd = Math.max(xEnd, x + minSlotPct);
     let lane = 0;
     while (lane < rangeLaneEnd.length && rangeLaneEnd[lane] > x + 0.0001) lane++;
@@ -137,10 +170,16 @@ export function layoutBandItems(items, { minSlotPct = 1.4, maxLanes = 12, maxRan
   const cols = new Map();
   for (const it of points) {
     const start = new Date(it.start);
-    const colKey = start.getFullYear();
+    const year = start.getFullYear();
+    const colKey = scale ? scale.x(it.year, it.month, it.day) : year;
     let col = cols.get(colKey);
-    if (!col) { col = { x: oneYear ? 50 : toPct(+start), year: colKey, items: [] }; cols.set(colKey, col); }
+    if (!col) {
+      const x = scale ? colKey : (oneYear ? 50 : toPct(+start));
+      col = { x, items: [] };
+      cols.set(colKey, col);
+    }
     col.items.push(it);
+    xById.set(it.id, col.x);
   }
 
   for (const col of cols.values()) {
@@ -159,7 +198,8 @@ export function layoutBandItems(items, { minSlotPct = 1.4, maxLanes = 12, maxRan
     if (overflow) {
       const lane = baseLane + capacity - 1;      // oberste Zelle der Säule
       if (lane + 1 > usedLanes) usedLanes = lane + 1;
-      markers.push({ kind: 'more', id: list[showN].id, x: col.x, lane, count: list.length - showN, yearFrom: col.year, yearTo: col.year });
+      const from = _columnDate(list[0], scale), to = _columnDate(list[list.length - 1], scale);
+      markers.push({ kind: 'more', id: list[showN].id, x: col.x, lane, count: list.length - showN, from, to, yearFrom: from.year, yearTo: to.year });
     }
   }
 
@@ -192,22 +232,23 @@ export function layoutBandItems(items, { minSlotPct = 1.4, maxLanes = 12, maxRan
           cur.lastX = m.x;
           cur.lastCount = m.count;
           cur.lane = Math.max(cur.lane, m.lane);
+          cur.to = m.to; // nach x sortiert, also immer der spätere
           cur.yearFrom = Math.min(cur.yearFrom, m.yearFrom);
           cur.yearTo = Math.max(cur.yearTo, m.yearTo);
           continue;
         }
-        cur = { kind: 'more', id: m.id, xLeft: m.x, xRight: m.x, lastX: m.x, lastCount: m.count, lane: m.lane, count: m.count, yearFrom: m.yearFrom, yearTo: m.yearTo };
+        cur = { kind: 'more', id: m.id, xLeft: m.x, xRight: m.x, lastX: m.x, lastCount: m.count, lane: m.lane, count: m.count, from: m.from, to: m.to, yearFrom: m.yearFrom, yearTo: m.yearTo };
         groups.push(cur);
       }
       const mergedMore = groups.map(g => ({
         kind: 'more', id: g.id, x: (g.xLeft + g.xRight) / 2, lane: g.lane, count: g.count,
-        yearFrom: g.yearFrom, yearTo: g.yearTo,
+        from: g.from, to: g.to, yearFrom: g.yearFrom, yearTo: g.yearTo,
       }));
       markers = markers.filter(m => m.kind !== 'more').concat(mergedMore);
     }
   }
 
-  return { lanes: Math.min(usedLanes, maxLanes), markers, bounds };
+  return { lanes: Math.min(usedLanes, maxLanes), markers, bounds, ticks: scale?.ticks || null, xById };
 }
 
 // Pure: "nette" Jahres-Ticks für die Achsenbeschriftung. Schrittweite aus einer
@@ -233,10 +274,15 @@ export function bandAxisTicks(bounds, { targetTicks = 6 } = {}) {
 
 // Pure: komplettes Anzeige-Modell des Jahres-Bands aus der (gefilterten) Event-
 // Liste. itemCount = Anzahl datierter Items (achsen-fähig; undatierte bleiben nur
-// in der Liste), lanes/markers fürs Layout, ticks für die Achse. Extrahiert für
+// in der Liste), lanes/markers fürs Layout, ticks für die Achse (Liste oder, bei
+// Wochen, Funktion eines Ausschnitts: band-zoom.js#bandWindow). Extrahiert für
 // Tests; in der Karte via _memo('band') über die gefilterte Liste gecacht.
-export function buildBandModel(events, bandWidthPx = 0) {
+// `unit` + `viewPx` (sichtbare Breite) setzt eine Zoomstufe; `bandWidthPx` ist dann
+// die Breite der ganzen Spur.
+export function buildBandModel(events, bandWidthPx = 0, { unit = null, viewPx = bandWidthPx } = {}) {
   const items = buildTimelineItems(events);
-  const { lanes, markers, bounds } = layoutBandItems(items, { bandWidthPx });
-  return { itemCount: items.length, lanes, markers, ticks: bandAxisTicks(bounds), bounds };
+  const wide = unit && viewPx > 0 ? bandWidthPx / viewPx : 1;
+  const { lanes, markers, bounds, ticks, xById } = layoutBandItems(items, { bandWidthPx, unit, minSlotPct: 1.4 / wide });
+  const axis = ticks || bandAxisTicks(bounds, unit ? { targetTicks: Math.max(1, Math.floor(bandWidthPx / YEAR_TICK_PX)) } : {});
+  return { itemCount: items.length, lanes, markers, ticks: axis, bounds, xById };
 }

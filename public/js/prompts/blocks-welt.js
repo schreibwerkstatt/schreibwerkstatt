@@ -26,7 +26,7 @@ const VERAENDERLICH = 'Fahrzeug, Wohnort, Arbeitsstelle, Besitz, Beziehung, Gewo
 /** Kontextblock «etablierte Welt-Fakten» ('' ohne Fakten). */
 export function _buildWeltfaktenContextBlock(weltfakten) {
   if (!weltfakten?.length) return '';
-  return `\nEtablierte Welt-Fakten aus anderen Stellen des Buchs (automatisch aus dem Text erhoben, kein geprüfter Kanon – Prüfgrundlage für «weltfakt»):\n${weltfakten.map(_zeileMitHerkunft).join('\n')}\n`;
+  return `\nEtablierte Buchfakten aus anderen Stellen des Buchs (automatisch aus dem Text erhoben, kein geprüfter Kanon – Prüfgrundlage für «weltfakt»):\n${weltfakten.map(_zeileMitHerkunft).join('\n')}\n`;
 }
 
 /** Kontextblock «Sprechweise der Figuren» ('' ohne Einträge). */
@@ -41,14 +41,14 @@ export function _buildWeltfaktBlock(weltfakten = []) {
   const standRegel = weltfakten.some(f => f.veraltet) ? `
 - Fakten mit «älterer Stand»: Seit ihrer Erhebung wurde das Buch an anderer Stelle geändert; ein Wechsel kann dort erzählt sein, ohne dass du es siehst. Betrifft der Widerspruch etwas, das sich im Lauf einer Geschichte ändern kann (${VERAENDERLICH}) → KEIN Eintrag, auch nicht als Hinweis, der Wechsel sei zu erwähnen. Widersprüche zu Festem (Masse und Bauart eines Gebäudes, Lage, Vergangenes, Regeln der Welt) weiterhin melden.` : '';
   return `
-Welt-Fakt-Regeln (typ: «weltfakt»):
-- Wird AUSSCHLIESSLICH gegen den oben gelieferten Block «Etablierte Welt-Fakten» geprüft. KEINE externe Welt-Annahme, kein Allgemeinwissen. Schweigt der Block zur Stelle → kein Eintrag.
+Buchfakt-Regeln (typ: «weltfakt»):
+- Wird AUSSCHLIESSLICH gegen den oben gelieferten Block «Etablierte Buchfakten» geprüft. KEINE externe Welt-Annahme, kein Allgemeinwissen. Schweigt der Block zur Stelle → kein Eintrag.
 - Melden, wenn eine Aussage im Text einem dort gelisteten Fakt klar widerspricht: Zahl, Ort, Lage, Zeitpunkt, Zugehörigkeit, Regel der Welt, Zustand eines Gegenstands («sieben Stockwerke» gegen «neun Stockwerke», «liegt am Stadtrand» gegen «mitten in der Altstadt»).
 - Figuren-Eigenschaften, die der Figuren-Block trägt, gehören zu «figurenmerkmal»; Orts-Eigenschaften aus dem Schauplätze-Block zu «schauplatzmerkmal». «weltfakt» ist für alles Übrige.
 - NICHT melden: Figurenrede, die irrt, lügt oder bewusst übertreibt; Erinnerung oder Gerücht als solche gekennzeichnet; nachvollziehbare Entwicklung im Plot (etwas wurde umgebaut, verlegt, geändert); blosse Ergänzung ohne Widerspruch.${standRegel}
 - «original»: die widersprechende Phrase zeichengenau aus dem Text.
 - «korrektur»: dieselbe Phrase, angeglichen an den Fakt.
-- «erklaerung»: MUSS den Fakt nennen («laut Welt-Fakten: Der Turm hat sieben Stockwerke») und offenlassen, welche Seite gilt – der Fakt kann veraltet sein.
+- «erklaerung»: MUSS den Fakt nennen («laut Buchfakten: Der Turm hat sieben Stockwerke») und offenlassen, welche Seite gilt – der Fakt kann veraltet sein.
 - Severity-Schwelle: nur eindeutige Widersprüche. Unklare Bezüge (ist «der Turm» derselbe?) → weglassen.`;
 }
 

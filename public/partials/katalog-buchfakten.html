@@ -1,0 +1,14 @@
+<!-- «Im Buch festgehalten» an Figur und Schauplatz: was die Komplettanalyse über den
+     Eintrag festhält (db/world-facts-by-name.js). Gepflegt wird in der Karte «Buchfakten».
+     Der Host setzt `buchFakten` als Funktion per `x-data` auf dem Wrapper über dem Include. -->
+<div x-show="buchFakten().length" class="katalog-buchfakten">
+  <div class="card-section-title" x-text="$app.t('weltfakten.imBuch')"></div>
+  <ul class="katalog-buchfakten-list">
+    <template x-for="(wf, wi) in buchFakten()" :key="wi">
+      <li>
+        <span x-show="wf.kategorie === 'soziolekt'" class="tag" x-text="$app.t('weltfakten.kategorie.soziolekt')"></span>
+        <span x-text="wf.fakt"></span>
+      </li>
+    </template>
+  </ul>
+</div>

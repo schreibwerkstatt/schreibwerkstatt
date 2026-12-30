@@ -61,7 +61,7 @@
 }
 .ymheat-corner { min-width: 0; }
 .ymheat-month-label {
-  font-size: var(--font-size-micro);
+  font-size: var(--font-size-xs);
   color: var(--color-muted);
   text-transform: uppercase;
   letter-spacing: var(--tracking-caps);

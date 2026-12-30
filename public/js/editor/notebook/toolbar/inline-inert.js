@@ -5,6 +5,7 @@
 // jenes Modul gehört zum stabilisierten Focus-Editor und bleibt unberührt.
 
 import { CARET_BLOCK_SEL, findBlock } from '../../shared/dom-block.js';
+import { trimBlockEnd } from './range-end.js';
 
 const RULES = {
   bold: { tags: 'b, strong', on: (cs) => (parseInt(cs.fontWeight, 10) || 400) >= 600 },
@@ -16,7 +17,8 @@ const RULES = {
  * eigenes `<strong>`/`<em>` darin liegt — das liesse sich entfernen.
  * @param {'bold'|'italic'} command
  */
-export function inlineInert(command, range, editEl) {
+export function inlineInert(command, liveRange, editEl) {
+  const range = trimBlockEnd(liveRange, editEl);
   const { tags, on } = RULES[command];
   const inert = (block) => !!block && on(getComputedStyle(block));
   const first = findBlock(range.startContainer, editEl);

@@ -87,7 +87,7 @@
     </div>
     <!-- Stale-Szenen: Hinweis + Sammel-Löschen (Einzel-Löschen an der Zeile) -->
     <div x-show="staleCount > 0" class="stale-cleanup-row">
-      <span class="card-hint" :data-tip="$app.t('szenen.staleHint')" x-text="$app.t('szenen.staleSummary', { n: staleCount })"></span>
+      <span class="card-hint" :data-tip="$app.t('szenen.staleHint')" x-text="$app.tn('szenen.staleSummary', staleCount)"></span>
       <button type="button" class="btn-compact danger" :disabled="staleDeleting" @click="deleteAllStale()"
               x-text="$app.t('szenen.deleteAllStale')"></button>
     </div>
@@ -97,6 +97,16 @@
     <div class="entity-list entity-list--accented">
       <template x-for="s in listWindowed(szenenFiltered)" :key="s.id">
         <div>
+          <!-- Kapitelkopf über der ersten Szene des Kapitels; die Zeilen nennen das Kapitel nicht mehr. -->
+          <template x-if="kapitelKopf(s.id)">
+            <div class="entity-group-head">
+              <template x-if="kapitelKopf(s.id)?.name">
+                <button type="button" class="entity-ref" x-entity-ref="{ type: 'kapitel', id: kapitelKopf(s.id)?.chapterId, name: s.kapitel, label: kapitelKopf(s.id)?.name }"></button>
+              </template>
+              <span x-show="!kapitelKopf(s.id)?.name" x-text="$app.t('szenen.ohneKapitel')"></span>
+              <span class="count-badge" x-text="kapitelKopf(s.id)?.total"></span>
+            </div>
+          </template>
           <!-- Zeile (DESIGN.md «Listen-Anriss»): Titel-Knopf klappt auf (read-only),
                übriger Zeilenkörper per Maus; ⋯, Rechtsklick, Long-Press → szenen-menu.html. -->
           <div class="entity-row hover-reveal-host"
@@ -104,8 +114,10 @@
                :class="{ 'entity-row--selected': $store.catalogUi.selectedSzeneId === s.id, 'entity-row--stale': s.stale }"
                @click="szeneRowBodyClick(s, $event)"
                @contextmenu="szeneOpenMenu($event, s)" x-long-press>
+            <!-- Kontur statt Fläche: der Text ist seit der Wertung geändert (Wortlaut im Detail). -->
             <span class="severity-tag"
-                  :class="'severity-tag--' + wertungOf(s)"
+                  :class="['severity-tag--' + wertungOf(s), !s.stale && s.text_geaendert ? 'severity-tag--alt' : '']"
+                  :data-tip="!s.stale && s.text_geaendert ? $app.t('szenen.textChangedBadge') + ': ' + $app.t('szenen.textChangedHint') : null"
                   x-text="$app.t('szenen.rating.' + wertungOf(s))"></span>
             <!-- Titel + Anriss des Kommentars (Begründung/Verbesserungshinweis); voll im Detail. -->
             <span class="entity-row-main">
@@ -114,7 +126,6 @@
               <span class="szenen-row-snippet truncate" x-show="s.kommentar && $store.catalogUi.selectedSzeneId !== s.id" x-text="s.kommentar"></span>
             </span>
             <span x-show="s.stale" class="tag tag--stale" :data-tip="$app.t('szenen.staleHint')" x-text="$app.t('szenen.staleBadge')"></span>
-            <span x-show="!s.stale && s.text_geaendert" class="tag" :data-tip="$app.t('szenen.textChangedHint')" x-text="$app.t('szenen.textChangedBadge')"></span>
             <template x-if="s.stale">
             <button type="button" class="icon-btn entity-row-action"
                     aria-haspopup="dialog" :aria-expanded="mergePick.kind === 'szene' && mergePick.sourceId === String(s.id)"
@@ -130,9 +141,6 @@
             </template>
             <!-- Stelle ist primäre Info der Szene: bleibt auch mobil sichtbar. -->
             <span class="entity-refs">
-              <template x-if="s.kapitel">
-                <button type="button" class="entity-ref" x-entity-ref="{ type: 'kapitel', id: s.chapter_id, name: s.kapitel, label: kapitelLabel(s.chapter_id, s.kapitel) }"></button>
-              </template>
               <template x-if="s.seite">
                 <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: s.page_id, name: s.seite, kapitel: s.kapitel }"></button>
               </template>
@@ -157,6 +165,10 @@
           <template x-if="$store.catalogUi.selectedSzeneId === s.id">
           <div class="entity-detail">
             <p x-show="s.kommentar" x-text="s.kommentar" class="entity-detail-text"></p>
+            <p x-show="!s.stale && s.text_geaendert" class="card-hint">
+              <span class="tag" x-text="$app.t('szenen.textChangedBadge')"></span>
+              <span x-text="$app.t('szenen.textChangedHint')"></span>
+            </p>
             <!-- Jüngstes Lektorat des Abschnitts: frischere Wertung auf dem Text von heute,
                  aber für den ganzen Abschnitt — nicht dieser Szene zugeordnet. -->
             <template x-if="s.lektorat">
@@ -183,11 +195,9 @@
                 </div>
               </div>
             </template>
-            <button type="button" class="icon-btn icon-btn--ghost entity-detail-actions" x-show="$store.config.semanticSearchEnabled" @click.stop="$app.findSimilar('scene', s.id, s.titel)"
-                    :data-tip="$app.t('search.semantic.similarEntity')" :aria-label="$app.t('search.semantic.similarEntity')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#search"/></svg></button>
             <div x-show="(s.fig_ids || []).length > 0" class="entity-meta-row">
               <span class="entity-meta-label" x-text="$app.t('szenen.figuren')"></span>
-              <span class="entity-refs">
+              <span class="entity-refs entity-refs--labeled">
                 <template x-for="figId in (s.fig_ids || [])" :key="figId">
                   <button type="button" class="entity-ref" x-entity-ref="{ type: 'figur', id: figId }"></button>
                 </template>
@@ -195,13 +205,17 @@
             </div>
             <div x-show="(s.ort_ids || []).length > 0" class="entity-meta-row">
               <span class="entity-meta-label" x-text="$app.t('szenen.orte')"></span>
-              <span class="entity-refs">
+              <span class="entity-refs entity-refs--labeled">
                 <template x-for="ortId in (s.ort_ids || [])" :key="'o'+ortId">
                   <button type="button" class="entity-ref" x-entity-ref="{ type: 'ort', id: ortId }"></button>
                 </template>
               </span>
             </div>
             <div x-data="{ beatOwnerId: s.id }"><!-- @include plot-backlinks --></div>
+            <div class="entity-detail-actions" x-show="$store.config.semanticSearchEnabled">
+              <button type="button" class="icon-btn icon-btn--ghost" @click.stop="$app.findSimilar('scene', s.id, s.titel)"
+                      :data-tip="$app.t('search.semantic.similarEntity')" :aria-label="$app.t('search.semantic.similarEntity')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#search"/></svg></button>
+            </div>
           </div>
           </template>
         </div>

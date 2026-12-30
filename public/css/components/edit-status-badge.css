@@ -12,8 +12,7 @@
    (grau) über amber und blau zu „fertig" (grün), damit die Kette als eine
    Skala liest. Bauform wie `.palette-badge` (layout/utilities.css): Fläche und
    Schrift per color-mix aus `--badge-hue`, Theme-aware über die Palette-Tokens.
-   Die Schrift mischt stärker zum Text als `--figpal-text-mix`: erst bei 55 %
-   Hue erreichen alle vier Stufen 4.5:1 in Light und Dark (dark gray 4.6:1). */
+   Mischanteile = --figpal-*, dieselben wie bei `.palette-badge`. */
 @layer components {
 .badge--redaktion-roh,
 .badge--redaktion-rohfassung           { --badge-hue: var(--palette-gray); }
@@ -29,7 +28,7 @@
     .badge--redaktion-schlussredigiert, .badge--redaktion-redigiert,
     .badge--redaktion-freigegeben, .badge--redaktion-final) {
   background: color-mix(in srgb, var(--badge-hue) var(--figpal-bg-mix), var(--color-surface));
-  color:      color-mix(in srgb, var(--badge-hue) 55%, var(--color-text));
+  color:      color-mix(in srgb, var(--badge-hue) var(--figpal-text-mix), var(--color-text));
 }
 .badge--redaktion-schlussredigiert,
 .badge--redaktion-redigiert,

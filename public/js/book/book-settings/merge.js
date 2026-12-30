@@ -47,7 +47,7 @@ export const mergeMethods = {
         const cfg = MERGE_KIND_CFG[kind];
         const rows = results[i]?.[cfg.list] || [];
         this.mergeLists[kind] = rows
-          .map(r => ({ id: String(r.id), name: r[cfg.nameKey] || '', stale: !!r.stale }))
+          .map(r => ({ id: String(r.id), row_id: r.row_id, name: r[cfg.nameKey] || '', stale: !!r.stale }))
           .sort((a, b) => (b.stale - a.stale) || compareText(a.name, b.name));
       });
       this.mergeCandidatesBookId = String(bookId);
@@ -99,7 +99,7 @@ export const mergeMethods = {
     this.mergeError = '';
     this.mergeMessage = '';
     try {
-      const data = await postEntityMerge(kind, bookId, sel.source, sel.target);
+      const data = await postEntityMerge(kind, bookId, sel.source, sel.target, { source: src, target: tgt });
       // Buch gewechselt, während der Merge lief: er ist geschehen, aber Meldung,
       // Auswahl und Kandidaten gehören dem alten Buch — der Reset hat sie geleert.
       if (!this._isSelectedBook(bookId)) return;

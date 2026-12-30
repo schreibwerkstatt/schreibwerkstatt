@@ -133,7 +133,7 @@ function _agentWeltContext(bookId, userEmail, logger) {
     const { scanned } = worldFactsScanState(bookId, userEmail);
     return { scanned, fakten };
   } catch (e) {
-    logger.warn(`Welt-Fakten-Block uebersprungen (${e.message}).`);
+    logger.warn(`Buchfakten-Block uebersprungen (${e.message}).`);
     return null;
   }
 }
@@ -272,7 +272,7 @@ const runBookChatJobAgent = makeAgenticChatJob({
     logger.info(`Werkzeugsatz: ${toolSet} (${tools.length} Werkzeuge${unavailable.length ? `, ohne Daten/Endpunkt: ${unavailable.join(', ')}` : ''}), max ${maxToolIter} Iterationen, Provider=${provider}/${providerClass(provider, { userEmail })}.`);
     logger.info(`System-Prompt: ${systemPrompt.reduce((n, b) => n + (b.text?.length || 0), 0)} Zeichen `
       + `(Figuren: ${figuren.length}, Block-Deckel ${figurenMaxChars} Zeichen; `
-      + `Welt-Fakten: ${welt ? `${welt.fakten.length}${welt.scanned ? '' : ' (Index nicht erhoben)'}` : 'aus'}, `
+      + `Buchfakten: ${welt ? `${welt.fakten.length}${welt.scanned ? '' : ' (Index nicht erhoben)'}` : 'aus'}, `
       + `Deckel ${weltfaktenMaxChars} Zeichen), Input-Budget ${aiCfg.inputBudgetChars} Zeichen.`);
     return {
       systemPrompt,

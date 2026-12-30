@@ -5,9 +5,14 @@
   Buch-Chat), recherche-chat.html (Recherche-Chat) und plot-chat.html
   (Plot-Chat); Scope: `msg`.
   Methode `_chatFeedback` aus public/js/chat/chat-base.js — erneuter Klick
-  auf denselben Daumen nimmt das Feedback zurueck.
+  auf denselben Daumen nimmt das Feedback zurueck. Davor: die Antwort in die
+  Ablage kopieren (_chatToStash, chat-render-methods.js).
 -->
 <div x-show="msg.role === 'assistant' && msg.id" class="chat-feedback">
+  <button type="button" class="icon-btn icon-btn--ghost" x-show="_chatCanStash(msg)"
+          :disabled="!!msg._stashBusy"
+          @click="_chatToStash(msg)"
+          :data-tip="$app.t('ablage.fromAnswer')" :aria-label="$app.t('ablage.fromAnswer')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#package-plus"/></svg></button>
   <button type="button" class="icon-btn icon-btn--ghost"
           :aria-pressed="msg.feedback === 1 ? 'true' : 'false'"
           :disabled="!!msg._feedbackSaving"

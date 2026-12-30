@@ -4,7 +4,7 @@
    die der Server abgewiesen hat, und lokaler Entwurfs-Sicherungen.
    Buttons aus confirm-dialog.css (.confirm-dialog-btn*). */
 .offline-rescue-dialog {
-  background: var(--color-card-bg);
+  background: var(--color-surface);
   color: var(--color-text);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-xl);
@@ -44,7 +44,7 @@
   flex-direction: column;
   gap: var(--space-sm);
   /* Deckend: sonst kein Compositor-Scroll bei Pixeldichte 1 (siehe page/page-revision-viewer.css). */
-  background: var(--color-card-bg);
+  background: var(--color-surface);
 }
 .offline-rescue-item {
   border: 1px solid var(--color-border);

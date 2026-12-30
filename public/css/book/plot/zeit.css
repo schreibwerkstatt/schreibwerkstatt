@@ -24,7 +24,7 @@
   .plot-zeit-hint,
   .plot-zeit-akt {
     margin: var(--space-2xs) 0 0;
-    font-size: var(--font-size-micro);
+    font-size: var(--font-size-xs);
     color: var(--color-muted);
     font-variant-numeric: tabular-nums;
   }
@@ -62,7 +62,7 @@
   .plot-swim-cell-zeit {
     display: block;
     margin-bottom: var(--space-2xs);
-    font-size: var(--font-size-micro);
+    font-size: var(--font-size-xs);
     color: var(--color-muted);
     font-variant-numeric: tabular-nums;
   }

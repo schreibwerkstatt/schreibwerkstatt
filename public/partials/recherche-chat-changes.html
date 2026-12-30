@@ -14,17 +14,22 @@
         <div class="chat-vorschlag-header">
           <span class="chat-vorschlag-label" x-text="researchChangeLabel(e.p)"></span>
           <span class="chat-vorschlag-actions" x-show="$app.canEdit() && researchChangeState(e.p) !== 'applied'">
-            <button type="button" class="chat-vorschlag-btn" x-show="researchChangeState(e.p) === 'open'"
-                    @click="applyResearchChange(msg, e.idx)" :disabled="isResearchChangeBusy(msg, e.idx)">
+            <button type="button" class="icon-btn icon-btn--ghost icon-btn--success" x-show="researchChangeState(e.p) === 'open'"
+              @click="applyResearchChange(msg, e.idx)" :disabled="isResearchChangeBusy(msg, e.idx)"
+              :data-tip="$app.t('recherche.chat.change.apply')" :aria-label="$app.t('recherche.chat.change.apply')">
               <span x-show="isResearchChangeBusy(msg, e.idx)" class="spinner"></span>
-              <span x-text="$app.t('recherche.chat.change.apply')"></span>
+              <svg x-show="!isResearchChangeBusy(msg, e.idx)" class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
             </button>
-            <button type="button" class="chat-vorschlag-btn chat-vorschlag-btn--ghost" x-show="researchChangeEditable(e.p)"
-                    @click="toggleResearchChangeEdit(msg, e.idx)" :disabled="isResearchChangeBusy(msg, e.idx)"
-                    x-text="$app.t(researchChangeEdit(msg, e.idx) ? 'recherche.chat.proposalEditDone' : 'recherche.chat.proposalEdit')"></button>
-            <button type="button" class="chat-vorschlag-btn chat-vorschlag-btn--ghost"
-                    @click="toggleDiscardResearchChange(msg, e.idx)" :disabled="isResearchChangeBusy(msg, e.idx)"
-                    x-text="researchChangeState(e.p) === 'discarded' ? $app.t('chat.restore') : $app.t('chat.discard')"></button>
+            <button type="button" class="icon-btn icon-btn--ghost" :class="{ 'is-active': researchChangeEdit(msg, e.idx) }" :aria-expanded="!!researchChangeEdit(msg, e.idx)" x-show="researchChangeEditable(e.p)"
+              @click="toggleResearchChangeEdit(msg, e.idx)" :disabled="isResearchChangeBusy(msg, e.idx)"
+              :data-tip="$app.t(researchChangeEdit(msg, e.idx) ? 'recherche.chat.proposalEditDone' : 'recherche.chat.proposalEdit')" :aria-label="$app.t(researchChangeEdit(msg, e.idx) ? 'recherche.chat.proposalEditDone' : 'recherche.chat.proposalEdit')">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
+            </button>
+            <button type="button" class="icon-btn icon-btn--ghost"
+              @click="toggleDiscardResearchChange(msg, e.idx)" :disabled="isResearchChangeBusy(msg, e.idx)"
+              :data-tip="researchChangeState(e.p) === 'discarded' ? $app.t('chat.restore') : $app.t('chat.discard')" :aria-label="researchChangeState(e.p) === 'discarded' ? $app.t('chat.restore') : $app.t('chat.discard')">
+              <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + (researchChangeState(e.p) === 'discarded' ? 'rotate-ccw' : 'x')"/></svg>
+            </button>
           </span>
         </div>
 

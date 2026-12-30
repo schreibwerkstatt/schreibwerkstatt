@@ -351,6 +351,43 @@ test('stiller Reload während einer Mutation wartet und läuft danach genau einm
   assert.equal(ctx._pendingWake, false);
 });
 
+for (const weg of ['Mutation', 'Undo']) {
+  test(`stiller Reload: ${weg} während des Ladens abgeschlossen → die ältere Antwort überschreibt sie nicht`, async () => {
+    const ctx = makeCtx({ beats: [{ ...fullBeat(1, 'A'), zeit: null }], geburtsjahre: {}, geburtsjahrAusText: [], beatAnchorInfo: null });
+    ctx.loadBoard = lifecycleMethods.loadBoard;
+    ctx.loadIdeaBacklinks = () => {}; ctx.loadConsistencyRuns = () => {}; ctx.loadBrainstormRuns = () => {};
+    const alt = structuredClone(ctx.beats);
+    const neu = [{ ...alt[0], zeit: '1999' }];
+    const realFetch = globalThis.fetch;
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    let boardGets = 0;
+    globalThis.fetch = async (url) => {
+      let body = {};
+      if (String(url).startsWith('/plot?')) {
+        const first = ++boardGets === 1;
+        if (first) await gate;
+        body = { acts: [], threads: [], beats: structuredClone(first ? alt : neu), relations: [] };
+      }
+      return { ok: true, status: 200, json: async () => body, clone() { return this; } };
+    };
+    try {
+      const load = ctx.loadBoard({ silent: true });
+      // Schreiben beginnt und endet, während GET /plot noch unterwegs ist.
+      const m = weg === 'Mutation' ? ctx._beginMutation() : null;
+      if (!m) ctx._historySetBusy(true);
+      ctx.beats = structuredClone(neu);
+      ctx._undoStack = [{ kind: 'x' }];
+      if (m) m.end(); else ctx._historySetBusy(false);
+      release();
+      await load;
+      assert.equal(ctx.beats[0].zeit, '1999', 'gespeicherte Zeit bleibt stehen');
+      assert.equal(ctx._undoStack.length, 1, 'Rückgängig bleibt möglich');
+      assert.equal(boardGets, 2, 'überholte Antwort verworfen, einmal frisch geholt');
+    } finally { globalThis.fetch = realFetch; }
+  });
+}
+
 test('stiller Reload während eines Drags wartet bis zum Drag-Ende', async () => {
   const ctx = makeCtx({ beats: [fullBeat(1, 'A')] });
   ctx.loadBoard = lifecycleMethods.loadBoard;

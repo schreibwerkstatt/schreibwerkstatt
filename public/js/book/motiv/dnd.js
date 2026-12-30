@@ -79,6 +79,7 @@ export const dndMethods = {
     // Optimistisch (sortable-dnd.js#revertSortable): sofort umsortiert, bei
     // Fehler zurueck auf Reihenfolge und Positionen von vorher.
     const prev = this.themes;
+    const seq = this._themeSortSeq = (this._themeSortSeq || 0) + 1;
     const prevOrder = this._themeOrder();
     const prevPos = new Map(prev.map(t => [t.id, t.position]));
     reordered.forEach((t, i) => { t.position = i; });
@@ -87,11 +88,14 @@ export const dndMethods = {
     try {
       await sendJson('/motifs/themes/order', 'PUT', { book_id: this.$store.nav.selectedBookId, order: ids });
       this._pushUndo({ kind: 'theme-order', before: prevOrder, after: ids });
+      if (seq === this._themeSortSeq) this._setOrder('themes', ids);
     } catch (e) {
-      prev.forEach(t => { t.position = prevPos.get(t.id); });
-      this.themes = prev;
-      this._memos = {};
-      this.errorMessage = window.__app.t('motiv.error.save');
+      if (seq === this._themeSortSeq) {
+        prev.forEach(t => { t.position = prevPos.get(t.id); });
+        this.themes = prev;
+        this._memos = {};
+      }
+      await this._reloadAfterFail();
     }
   },
 
@@ -136,24 +140,45 @@ export const dndMethods = {
     // Optimistisch: Modell sofort angleichen, damit der Baum nicht zurückspringt;
     // bei Fehler zurück auf den Stand von vorher.
     const prev = this.motifs;
+    const seq = this._motifSortSeq = (this._motifSortSeq || 0) + 1;
     const rec = { kind: 'motif-move', id: m.id, beforeTheme: m.theme_id || null, afterTheme: target, beforeOrder: this._motifOrder(), afterOrder: order };
-    const pos = new Map(order.map((id, i) => [id, i]));
-    this.motifs = this.motifs.map(x => ({
-      ...x, position: pos.get(x.id) ?? x.position, ...(x.id === m.id ? { theme_id: target } : {}),
-    }));
-    this._memos = {};
+    this.motifs = this.motifs.map(x => (x.id === m.id ? { ...x, theme_id: target } : x));
+    this._setOrder('motifs', order);
     const bookId = this.$store.nav.selectedBookId;
+    let failed = false;
     try {
       if (themeChanged) await sendJson(`/motifs/${m.id}`, 'PATCH', { theme_id: target });
       await sendJson('/motifs/order', 'PUT', { book_id: bookId, order });
       this._pushUndo(rec);
+      if (!themeChanged && seq === this._motifSortSeq) this._setOrder('motifs', order);
     } catch (e) {
-      this.errorMessage = window.__app.t('motiv.error.save');
+      failed = true;
       // Schlug erst die Reihenfolge fehl, steht das Thema schon auf dem
       // Server — dann laedt der Thema-Wechsel unten den echten Stand.
-      if (!themeChanged) { this.motifs = prev; this._memos = {}; }
+      if (!themeChanged && seq === this._motifSortSeq) { this.motifs = prev; this._memos = {}; }
     }
     // Thema-Wechsel ändert die Graph-Farbe und die Befunde → frisch laden.
     if (themeChanged) await this.loadBoard();
+    if (failed) await this._reloadAfterFail();
+  },
+
+  // Speichern gescheitert: den echten Stand holen — zurückgedreht wird nur der
+  // jüngste Zug, ein früherer überschriebe sonst den nachfolgenden. Die Meldung
+  // steht davor und danach, weil ein geändertes Board sie abräumt.
+  async _reloadAfterFail() {
+    this.errorMessage = window.__app.t('motiv.error.save');
+    await this.loadBoard({ silent: true });
+    this.errorMessage = window.__app.t('motiv.error.save');
+  },
+
+  // Reihenfolge auf den aktuellen Bestand legen (Liste und `position`, wie die
+  // Antwort des Servers). Läuft vor UND nach dem Speichern: ein stiller Abgleich,
+  // der dazwischen ankam, hatte noch die alte; einer, der noch unterwegs ist, holt
+  // durch die ersetzte Liste neu (lifecycle.js#loadBoard).
+  _setOrder(key, order) {
+    const pos = new Map(order.map((id, i) => [id, i]));
+    this[key] = this[key].map(x => ({ ...x, position: pos.get(x.id) ?? x.position }))
+      .sort((a, b) => a.position - b.position);
+    this._memos = {};
   },
 };

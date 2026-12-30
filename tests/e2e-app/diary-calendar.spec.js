@@ -15,7 +15,7 @@
 //
 // Läuft in einem eigenen Buch, damit das Seed-Buch der übrigen Specs unberührt bleibt.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook, ensureSecondBook, setBuchtyp } = require('./_helpers/app');
 
 const RUN = String(Date.now()).slice(-6);
@@ -52,19 +52,49 @@ test.describe('Tagebuch: Sidebar-Kalender', () => {
       .catch(() => {});
   });
 
-  test('Zeitraum-Felder bleiben in der Seitenleiste, schmal untereinander, breit nebeneinander', async ({ page }) => {
+  test('Zeitraum-Felder: auf einer Zeile ohne abgeschnittenes Datum, in der schmalsten Leiste untereinander', async ({ page }) => {
     const felder = page.locator('.diary-range-field .date-input');
     await expect(felder).toHaveCount(2);
     const messen = (breite) => page.evaluate(async (b) => {
       const box = document.querySelector('.diary-range-fields');
       box.style.width = b;
-      const rand = box.getBoundingClientRect().right;
-      const f = [...box.querySelectorAll('.date-input')].map((e) => e.getBoundingClientRect());
+      const zeile = box.getBoundingClientRect();
+      const els = [...box.querySelectorAll('.date-input')];
+      const f = els.map((e) => e.getBoundingClientRect());
+      // So viel braucht das Datum samt Kalender-Knopf; schmaler wäre abgeschnitten.
+      const noetig = els.map((e) => {
+        e.style.width = 'max-content';
+        const w = e.getBoundingClientRect().width;
+        e.style.width = '';
+        return w;
+      });
       box.style.width = '';
-      return { ueberstand: Math.round(Math.max(...f.map((r) => r.right)) - rand), nebeneinander: f[0].top === f[1].top };
+      return {
+        ueberstand: f.some((r) => r.right > zeile.right + 1),
+        abgeschnitten: f.some((r, i) => r.width < noetig[i] - 1),
+        eineZeile: f[0].top === f[1].top,
+      };
     }, breite);
-    expect(await messen('')).toEqual({ ueberstand: 0, nebeneinander: false });
-    expect(await messen('320px')).toEqual({ ueberstand: 0, nebeneinander: true });
+    const gut = { ueberstand: false, abgeschnitten: false, eineZeile: true };
+    expect(await messen('')).toEqual(gut);      // Standardbreite (Tablet quer, Desktop)
+    expect(await messen('352px')).toEqual(gut); // Schublade (Tablet hoch)
+    // Leiste auf Mindestbreite gezogen: umbrechen statt abschneiden.
+    expect(await messen('180px')).toEqual({ ...gut, eineZeile: false });
+  });
+
+  test('Zeitraum: das Leeren-X steht in der Titelzeile und leert beide Felder', async ({ page }) => {
+    await page.evaluate(() => { window.__app.diaryRangeFrom = '2020-01-01'; });
+    const x = page.locator('.diary-range-header button');
+    await expect(x).toBeVisible();
+    const lage = await page.evaluate(() => {
+      const kopf = document.querySelector('.diary-range-header').getBoundingClientRect();
+      const k = document.querySelector('.diary-range-header button').getBoundingClientRect();
+      return { inZeile: k.top >= kopf.top - 1 && k.bottom <= kopf.bottom + 1, rechts: Math.round(kopf.right - k.right) };
+    });
+    expect(lage).toEqual({ inZeile: true, rechts: 0 });
+    await x.click();
+    expect(await page.evaluate(() => window.__app.diaryRangeFrom)).toBe('');
+    await expect(x).toBeHidden();
   });
 
   test('mehrere Einträge am Tag, Tastatur, Nachtragen, zurück zu heute', async ({ page }) => {
@@ -111,5 +141,57 @@ test.describe('Tagebuch: Sidebar-Kalender', () => {
     await expect(goToday).toBeHidden();
     const todayIso = await page.evaluate(() => window.__app._diaryToday());
     await expect(day(page, todayIso)).toHaveAttribute('aria-current', 'date');
+  });
+
+  test('solange der Baum lädt, lässt sich nichts anlegen', async ({ page }) => {
+    const heute = await page.evaluate(async (bid) => {
+      const contentRepo = await window.__testContentRepo();
+      const iso = window.__app._diaryToday();
+      const year = await contentRepo.createChapter({ book_id: parseInt(bid, 10), name: iso.slice(0, 4) });
+      await contentRepo.createPage({ book_id: parseInt(bid, 10), chapter_id: year.id, name: iso, html: '<p>Heute früh.</p>' });
+      return iso;
+    }, bookId);
+    await selectSeededBook(page);
+    let weiter;
+    const angehalten = new Promise((resolve) => { weiter = resolve; });
+    await page.route(`**/content/books/${bookId}/tree*`, async (route) => { await angehalten; await route.continue(); });
+    await page.evaluate((id) => { location.hash = '#book/' + id; }, bookId);
+    await expect(page.locator(CAL)).toBeVisible();
+    await expect(page.locator(`${CAL}-today`)).toBeHidden();
+    await expect(day(page, heute)).toBeDisabled();
+    weiter();
+    await expect(day(page, heute)).toHaveClass(/sidebar-calendar-day--has-page/);
+    await expect(page.locator(`${CAL}-today`)).toBeHidden();
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  });
+
+  test('Tastatur verliert den Fokus nie, Kalender folgt dem geöffneten Eintrag', async ({ page }) => {
+    const heute = await page.evaluate(() => window.__app._diaryToday());
+    await page.evaluate(() => window.__app.diaryCalendarGoToday());
+    await day(page, heute).focus();
+    for (const taste of ['ArrowRight', 'ArrowDown', 'PageDown']) {
+      await page.keyboard.press(taste);
+      await expect(day(page, heute), taste).toBeFocused();
+    }
+    await page.keyboard.press('PageUp');
+    await expect.poll(() => page.evaluate(() => document.activeElement?.dataset?.date?.slice(0, 7))).not.toBe(heute.slice(0, 7));
+    await page.evaluate(() => {
+      const p = window.Alpine.store('nav').pages.find(x => x.name === '2020-01-15 Abend');
+      return window.__app.selectPage(p);
+    });
+    await expect(day(page, '2020-01-15')).toHaveClass(/sidebar-calendar-day--active/);
+  });
+
+  test('Zeitraum über viele Einträge zeigt sie schrittweise', async ({ page }) => {
+    await page.evaluate(() => {
+      const start = Date.UTC(2010, 0, 1);
+      window.Alpine.store('nav').pages = Array.from({ length: 1000 }, (_, i) => ({
+        id: 9e6 + i, name: new Date(start + i * 864e5).toISOString().slice(0, 10), preview_text: 'Text',
+      }));
+      window.__app.diaryRangeFrom = '2010-01-01';
+    });
+    await expect(page.locator('.diary-range li').first()).toBeVisible();
+    expect(await page.locator('.diary-range li').count()).toBeLessThan(500);
+    await expect(page.locator('.diary-range .list-window-more')).toBeVisible();
   });
 });

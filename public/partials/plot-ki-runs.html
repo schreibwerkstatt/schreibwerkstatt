@@ -43,7 +43,10 @@
           <span class="badge badge-warn" x-show="k.seit_letztem_lauf === 'neu'"
                 :data-tip="$app.t('plot.konflikt.neuTip')" x-text="$app.t('plot.konflikt.neu')"></span>
           <span class="badge badge-ok" x-show="konfliktApplied(idx)" x-text="$app.t('plot.konflikt.applied')"></span>
-          <span class="history-chevron plot-konflikt-chevron" :class="{ open: selectedKonfliktIdx === idx }" aria-hidden="true"></span>
+          <span class="row-end">
+            <button type="button" x-idee-capture="konfliktIdeeSpec(k)"></button>
+            <span class="row-expand row-expand--marker" aria-hidden="true"><span class="history-chevron" :class="{ open: selectedKonfliktIdx === idx }"></span></span>
+          </span>
         </div>
         <p class="plot-konflikt-problem" x-text="k.problem"></p>
         <!-- Aufgeklappt: was dagegen hilft und wo es im Text steht. -->

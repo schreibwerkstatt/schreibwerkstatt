@@ -97,7 +97,7 @@ test('redundanz: gespeichertes Ergebnis rendert, Band filtert ohne Lauf, Ignorie
   await expect(snippet).toHaveClass(/redundanz-snippet--open/);
 
   // Ignorieren: POST mit dem Paar, Eintrag verschwindet, Zähler erscheint.
-  await first.locator('.redundanz-pair-head .redundanz-link').click();
+  await first.locator('.redundanz-pair-head .redundanz-dismiss').click();
   await expect(items).toHaveCount(1);
   expect(dismissed).toEqual({ kind: 'page', a_id: p1, b_id: p3, feedback: null });
   await expect(card.locator('.redundanz-dismissed').filter({ hasText: /ignoriert|ignored/ })).toBeVisible();

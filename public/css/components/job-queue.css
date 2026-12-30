@@ -11,8 +11,8 @@
   right: 0;
   width: 100%;
   z-index: var(--z-sticky);
-  background: var(--color-queue-bar-bg);
-  border-top: 1px solid var(--color-queue-border-subtle);
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-border);
   border-radius: 0;
   padding: var(--space-3) var(--space-lg);
   padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
@@ -36,8 +36,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-6);
-  background: var(--color-queue-pill-bg);
-  border: 1px solid var(--color-queue-pill-border);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
   border-radius: 0;
   padding: var(--space-1) var(--space-sm);
   white-space: nowrap;
@@ -46,18 +46,17 @@
   min-width: 0;
 }
 .job-queue-pill:hover {
-  background: var(--color-queue-pill-bg-hover);
+  background: var(--color-hover);
 }
 .job-queue-pill--running {
-  border-color: var(--color-queue-pill-running-border);
-  background: var(--color-queue-pill-running-bg);
+  border-color: var(--color-primary-light);
+  background: var(--color-history-active-bg);
 }
 .job-queue-pill--queued {
-  border-color: var(--color-queue-pill-border-queued);
   opacity: var(--opacity-strong);
 }
 .job-queue-pill-label {
-  color: var(--color-queue-pill-text);
+  color: var(--color-text);
   font-weight: var(--fw-regular);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -97,20 +96,20 @@
   opacity: 1;
 }
 .job-queue-toggle-btn {
-  background: var(--color-queue-pill-bg);
-  border: 1px solid var(--color-queue-pill-border);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
   border-radius: 0;
   color: var(--color-muted);
   cursor: pointer;
-  font-size: var(--font-size-micro);
+  font-size: var(--font-size-xs);
   font-weight: var(--fw-bold);
   line-height: 1;
   padding: var(--space-2xs) var(--space-6);
   white-space: nowrap;
 }
 .job-queue-toggle-btn:hover {
-  background: var(--color-queue-pill-bg-hover);
-  color: var(--color-queue-pill-text);
+  background: var(--color-hover);
+  color: var(--color-text);
 }
 
 @media (max-width: 600px) {

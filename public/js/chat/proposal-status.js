@@ -189,6 +189,9 @@ export function makeProposalApplyMethods(cfg) {
     return !st.blocked && (wasStale || !st.stale);
   }
 
+  // `cfg.setBusy`: die Karte zählt ihr Schreiben selbst mit (Plot: _boardWrites).
+  const setBusy = (card, flag) => { if (cfg.setBusy) cfg.setBusy.call(card, flag); else card.busy = flag; };
+
   return {
     [n.canApply](msg, pi) {
       const p = this[n.list](msg)[pi];
@@ -204,15 +207,18 @@ export function makeProposalApplyMethods(cfg) {
       p._error = '';
       let writtenId = null;
       let written = false;
+      let held = false;
       try {
         if (!p._written && cfg.openEdit && !(await commitOpenEdit(this, msg, pi, p))) return;
         if (!p._written && cfg.confirmFirst && !(await cfg.confirmFirst.call(this, msg, pi, p))) return;
-        this.busy = true;
+        setBusy(this, true);
+        held = true;
         const r = await applyProposalOnce(cfg.url, msg, pi, async () => {
           const id = await cfg.write.call(this, p, list);
           writtenId = id;
           written = true;
-          this.busy = false;
+          setBusy(this, false);
+          held = false;
           this.errorMessage = '';
           if (cfg.afterWrite) await cfg.afterWrite.call(this, p, id);
           return id;
@@ -225,8 +231,11 @@ export function makeProposalApplyMethods(cfg) {
           trackChatProposal(cfg.chat, 'failed', p.type, 1, { reason: r.phase === 'write' ? 'error' : 'status' });
         }
       } finally {
-        this.busy = false;
+        // Nur die eigene Sperre lösen: vor dem Sperren und nach dem Schreiben gehört
+        // `busy` evtl. einer anderen Aktion.
+        if (held) setBusy(this, false);
         p._applying = false;
+        cfg.afterBusy?.call(this);
       }
     },
 

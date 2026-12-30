@@ -1,9 +1,10 @@
 // figurPflegeMethods — Katalog-Pflege in der Figurenkarte, gespreadet in
 // cards/figuren-card.js:
 //   * Steckbrief bearbeiten: figur-granular über PATCH /figures/:book_id/:fig_id
-//     (db/figures/patch.js). Der Server setzt dabei `manually_edited` — die
-//     Komplettanalyse überschreibt die gepflegten Felder danach nicht mehr
-//     (Abzeichen «vom Autor gepflegt» in der Liste).
+//     (db/figures/patch.js). Der Server merkt sich die geänderten Felder
+//     (`manual_fields`) — die Komplettanalyse überschreibt genau diese nicht mehr
+//     (Abzeichen «vom Autor gepflegt» in der Liste). «Analyse-Werte übernehmen»
+//     gibt ein Feld oder alle wieder frei.
 //   * Zeilen-Mechanik (Titel öffnet das Bearbeiten, Chevron/Zeilenkörper klappen
 //     auf), Inline-Edit-Commit bei Klick daneben, Aktionsmenü und Sammel-Löschen
 //     der verwaisten Figuren.
@@ -29,6 +30,7 @@
 //
 // Kein `get x()` in diesem gespreadeten Modul (Spread-Getter-Falle).
 
+import { rowIdMap, idRemap } from '../row-identity.js';
 import { sendJson } from '../utils/net.js';
 import { tFetchError, tLive } from '../i18n.js';
 import { FIGUR_TYPEN } from './figur-typen.js';
@@ -121,32 +123,6 @@ export function figurEditKonflikte(orig, fields, live) {
 /** Pure: Query-Teil der Vorbedingung «noch dieselbe Figur» ('' ohne row_id). */
 export function figurExpectQuery(f) {
   return f?.row_id != null ? `?expect_id=${encodeURIComponent(f.row_id)}` : '';
-}
-
-/** Pure: Zuordnung fig_id → row_id eines Katalogs. */
-export function figurRowIdMap(figuren) {
-  const out = {};
-  for (const f of figuren || []) if (f?.id != null && f.row_id != null) out[f.id] = f.row_id;
-  return out;
-}
-
-/** Pure: Wohin ist jede bisherige fig_id gewandert? `prev`/`next` = figurRowIdMap.
- *  Liefert null, wenn jede bisherige fig_id dieselbe Zeile bezeichnet, sonst
- *  `{ remap: Map(alteFigId → neueFigId|null), moved }` — `moved` = mindestens eine
- *  Zeile trägt jetzt eine andere fig_id bzw. eine fig_id eine andere Zeile (Analyse-
- *  Lauf); bloss gelöschte Figuren zählen nicht dazu. */
-export function figurIdRemap(prev, next) {
-  const figByRow = new Map(Object.entries(next || {}).map(([fid, row]) => [row, fid]));
-  const remap = new Map();
-  let changed = false, moved = false;
-  for (const [fid, row] of Object.entries(prev || {})) {
-    const neu = figByRow.get(row) ?? null;
-    remap.set(fid, neu);
-    if (neu === fid) continue;
-    changed = true;
-    if (neu !== null || fid in (next || {})) moved = true;
-  }
-  return changed ? { remap, moved } : null;
 }
 
 export const figurPflegeMethods = {
@@ -332,6 +308,43 @@ export const figurPflegeMethods = {
     }
   },
 
+  // Feldname ohne den Doppelpunkt, den die Steckbrief-Zeilen tragen.
+  figurFeldLabel(key) {
+    return tLive('figuren.field.' + key).replace(/\s*:$/, '');
+  },
+
+  // «Analyse-Werte übernehmen»: ein geschütztes Feld (`key`) oder alle freigeben. Verwirft
+  // die eigene Angabe, darum mit Rückfrage.
+  async restoreFigurAnalysis(f, key = null) {
+    const bookId = Alpine.store('nav').selectedBookId;
+    if (!bookId || !f?.manual_fields?.length || this.figurRestoreBusy) return;
+    const app = window.__app;
+    if (!await app.appConfirm({
+      message: key ? tLive('figuren.restore.confirmField', { name: f.name, feld: this.figurFeldLabel(key) })
+        : tLive('figuren.restore.confirm', { name: f.name }),
+      confirmLabel: tLive('figuren.restore.action'),
+    })) return;
+    this.figurRestoreBusy = true;
+    try {
+      await sendJson(`/figures/${encodeURIComponent(bookId)}/${encodeURIComponent(f.id)}/restore-analysis`, 'POST', {
+        fields: key ? [key] : undefined, expect_id: f.row_id ?? undefined,
+      });
+      if (!isSelectedBook(bookId)) return;
+      await app.loadFiguren(bookId);
+      // Geburt für Schullaufbahn, Alterstabelle und Lebenslauf rechnet der Server.
+      if (!key || key === 'geburtstag') {
+        this.loadFigurenSchulwege?.();
+        if (this.figurenAlterData) this.loadFigurenAlter?.();
+      }
+    } catch (e) {
+      if (this._figurChangedHandled(e, bookId)) return;
+      console.error('[restoreFigurAnalysis]', e);
+      if (isSelectedBook(bookId)) Alpine.store('catalogUi').figurenStatus = tFetchError(e) || tLive('figuren.edit.saveError');
+    } finally {
+      this.figurRestoreBusy = false;
+    }
+  },
+
   // 409 FIGURE_CHANGED einer Figuren-Schreibanfrage: die fig_id bezeichnet seit
   // dem Öffnen eine andere Figur (Komplettanalyse). Offene Formulare schliessen,
   // Hinweis zeigen, Katalog neu laden (der Watcher zieht dann Auswahl und Listen
@@ -359,12 +372,12 @@ export const figurPflegeMethods = {
   _figurIdentitaetAbgleich(figuren) {
     const book = String(Alpine.store('nav').selectedBookId ?? '');
     const prev = this._figurRowIds;
-    const next = figurRowIdMap(figuren);
+    const next = rowIdMap(figuren);
     const sameBook = this._figurRowIdsBookId === book;
     this._figurRowIds = next;
     this._figurRowIdsBookId = book;
     if (!prev || !sameBook || !figuren?.length) return;
-    const diff = figurIdRemap(prev, next);
+    const diff = idRemap(prev, next);
     if (!diff) return;
     const { remap, moved } = diff;
     const betroffen = (id) => id != null && remap.has(id) && remap.get(id) !== id;
@@ -405,7 +418,7 @@ export const figurPflegeMethods = {
   // beobachtet (erster Mount, View-Reset) — ohne Merken bliebe der erste
   // Kennungswechsel danach unbemerkt.
   _merkeFigurRowIds() {
-    this._figurRowIds = figurRowIdMap(Alpine.store('catalog').figuren);
+    this._figurRowIds = rowIdMap(Alpine.store('catalog').figuren);
     this._figurRowIdsBookId = String(Alpine.store('nav').selectedBookId ?? '');
   },
 

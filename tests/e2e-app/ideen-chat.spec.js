@@ -83,7 +83,7 @@ test('Ideen-Chat: Ort, Stufe mit Beleg und neue Idee einzeln übernehmen', async
   const log = page.locator(`#ideen-chat-card .chat-tool-log`);
   await log.locator('.collapsible-toggle').click();
   await expect(log.locator('.chat-tool-log-row')).toHaveText(/Ideen gelesen\s*nur offene\s*4 Einträge/);
-  const applyBtn = (i) => cards.nth(i).locator('.chat-vorschlag-btn').first();
+  const applyBtn = (i) => cards.nth(i).locator('.chat-vorschlag-actions button').first();
   const idee = (id) => boardData(page, 'const i = d.ideen.find(x => x.id === a); return i && { status: i.status, page_id: i.page_id };', id);
 
   // Beleg der Stufen-Änderung steht als Zitat mit Sprung in den Abschnitt.

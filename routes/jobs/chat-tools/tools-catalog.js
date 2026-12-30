@@ -415,10 +415,10 @@ function tool_list_world_facts(input, ctx) {
   if (!rows.length) {
     const { scanned } = worldFactsScanState(ctx.bookId, userEmail);
     const hint = !scanned
-      ? 'Der Welt-Fakten-Index ist NICHT erhoben (Komplettanalyse nie gelaufen). Das ist keine Aussage über das Buch — sage nicht, es gebe keine Weltregeln, sondern nutze andere Werkzeuge oder benenne die Lücke.'
+      ? 'Der Buchfakten-Index ist NICHT erhoben (Komplettanalyse nie gelaufen). Das ist keine Aussage über das Buch — sage nicht, es gebe keine Weltregeln, sondern nutze andere Werkzeuge oder benenne die Lücke.'
       : (kategorie !== null || subjekt !== null)
         ? 'Index erhoben, aber zu diesem Filter kein Fakt. Ohne kategorie/subjekt erneut fragen, bevor du „nicht etabliert" schliesst.'
-        : 'Index erhoben, enthält aber keinen einzigen Welt-Fakt.';
+        : 'Index erhoben, enthält aber keinen einzigen Buchfakt.';
     return { fakten: [], scanned, hint };
   }
 

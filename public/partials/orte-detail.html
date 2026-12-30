@@ -3,13 +3,17 @@
      orte-list.html, Scope `orteCard`, Laufvariable `o`. Auswertung aus
      book/orte-insights.js, Pflege aus book/orte-edit.js. -->
 <p x-show="o.beschreibung" x-text="o.beschreibung" class="entity-detail-text"></p>
+<div x-show="o.aliases?.length > 0" class="entity-meta-row">
+  <span class="entity-meta-label" x-text="$app.t('orte.aliases')"></span>
+  <span x-text="(o.aliases || []).join(', ')"></span>
+</div>
 <div x-show="o.parent" class="entity-meta-row">
   <span class="entity-meta-label" x-text="$app.t('orte.edit.parentLabel')"></span>
   <button type="button" class="entity-ref" x-entity-ref="{ type: 'ort', id: o.parent }"></button>
 </div>
 <div x-show="ortChildren(o).length > 0" class="entity-meta-row">
   <span class="entity-meta-label" x-text="$app.t('orte.children')"></span>
-  <span class="entity-refs">
+  <span class="entity-refs entity-refs--labeled">
     <template x-for="c in ortChildren(o)" :key="c.id">
       <button type="button" class="entity-ref" x-entity-ref="{ type: 'ort', id: c.id }"></button>
     </template>
@@ -28,9 +32,10 @@
   </template>
 </div>
 <div x-data="mentionPages(() => o.vorkommen, () => o.name)"><!-- @include mention-pages --></div>
+<div x-data="{ buchFakten: () => o.welt_fakten || [] }"><!-- @include katalog-buchfakten --></div>
 <div x-show="o.figuren?.length > 0" class="entity-meta-row">
   <span class="entity-meta-label" x-text="$app.t('orte.figuren')"></span>
-  <span class="entity-refs">
+  <span class="entity-refs entity-refs--labeled">
     <template x-for="figId in o.figuren" :key="figId">
       <button type="button" class="entity-ref" x-entity-ref="{ type: 'figur', id: figId }"></button>
     </template>
@@ -38,7 +43,7 @@
 </div>
 <div x-show="$store.catalog.szenen.some(s => (s.ort_ids||[]).includes(o.id))" class="entity-meta-row">
   <span class="entity-meta-label" x-text="$app.t('orte.szenen')"></span>
-  <span class="entity-refs">
+  <span class="entity-refs entity-refs--labeled">
     <template x-for="s in $store.catalog.szenen.filter(s => (s.ort_ids||[]).includes(o.id))" :key="s.id">
       <button type="button" class="entity-ref" x-entity-ref="{ type: 'szene', id: s.id }"></button>
     </template>
@@ -73,7 +78,7 @@
     <span class="entity-meta-label" x-text="$app.t('orte.encounters')"></span>
     <span class="ort-encounters">
       <template x-for="p in ortEncounters(o).pairs" :key="p.a + '|' + p.b">
-        <span class="ort-encounter">
+        <span class="ort-encounter entity-refs--labeled">
           <button type="button" class="entity-ref" x-entity-ref="{ type: 'figur', id: p.a }"></button>
           <span aria-hidden="true">&amp;</span>
           <button type="button" class="entity-ref" x-entity-ref="{ type: 'figur', id: p.b }"></button>
@@ -84,17 +89,25 @@
   </div>
 </template>
 
-<div x-show="o.manual_fields?.length > 0" class="entity-meta-row">
+<!-- Vor der Analyse geschützte Felder; das Kreuz gibt eines wieder frei. -->
+<div x-show="o.manual_fields?.length > 0" class="entity-meta-row entity-schutz">
   <span class="entity-meta-label" x-text="$app.t('orte.manualFields')"></span>
-  <span x-text="ortManualFieldsLabel(o)"></span>
+  <span class="chip-row">
+    <template x-for="k in (o.manual_fields || [])" :key="k">
+      <span class="chip">
+        <span class="chip-text" x-text="$app.t('orte.col.' + k)"></span>
+        <button type="button" class="chip-remove" x-show="o.analysis_known" @click.stop="restoreOrtAnalysis(o, k)"
+                :data-tip="$app.t('orte.restore.fieldTip')" :aria-label="$app.t('orte.restore.fieldAria', { feld: $app.t('orte.col.' + k) })"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+      </span>
+    </template>
+  </span>
+  <button type="button" class="icon-btn icon-btn--ghost" x-show="o.analysis_known" @click.stop="restoreOrtAnalysis(o)"
+          :data-tip="$app.t('orte.restore.action') + ': ' + $app.t('orte.restore.tip')" :aria-label="$app.t('orte.restore.action')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#rotate-ccw"/></svg></button>
 </div>
 
-<div class="ort-detail-actions">
+<div class="entity-detail-actions">
   <button type="button" class="icon-btn icon-btn--ghost" @click.stop="openOrtEdit(o)" :disabled="ortEdit.mode !== null"
           :data-tip="$app.t('orte.edit.action')" :aria-label="$app.t('orte.edit.action')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg></button>
-  <button type="button" class="icon-btn icon-btn--ghost" x-show="o.manual_fields?.length > 0 && o.analysis_known"
-          @click.stop="restoreOrtAnalysis(o)"
-          :data-tip="$app.t('orte.restore.action') + ': ' + $app.t('orte.restore.tip')" :aria-label="$app.t('orte.restore.action')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#rotate-ccw"/></svg></button>
   <button type="button" class="icon-btn icon-btn--ghost" x-show="$store.config.semanticSearchEnabled" @click.stop="$app.findSimilar('location', o.id, o.name)"
           :data-tip="$app.t('search.semantic.similarEntity')" :aria-label="$app.t('search.semantic.similarEntity')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#search"/></svg></button>
 </div>

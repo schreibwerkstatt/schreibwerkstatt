@@ -70,3 +70,37 @@ test('dropNeighbourFindings ohne Auszuege ist ein No-op', () => {
   const fehler = [{ original: 'x' }];
   assert.equal(dropNeighbourFindings(fehler, 'y', [null, null]), fehler);
 });
+
+// Ein Abschnitt, der mit einem Nachrichtenverlauf beginnt oder endet, lieferte als
+// Lesekontext nur die Marke («[Nachrichtenverlauf …]»), keine Zeile Text.
+test('Nachbarauszug am Nachrichtenverlauf: Marke plus Nachrichten, nicht nur die Marke', () => {
+  const { MSG_THREAD_MARKS } = require('../../lib/html-text');
+  for (const { label, end } of Object.values(MSG_THREAD_MARKS)) {
+    const thread = `[${label}]\n\nTom\n\nSind da.\n\nLilli\n\nKomme gleich!\n\n[${end}]`;
+    assert.equal(firstParagraph(`${thread}\n\nIch renne los.`), thread);
+    assert.equal(lastParagraph(`Ich warte.\n\n${thread}`), thread);
+  }
+});
+
+test('Nachbarauszug am Nachrichtenverlauf: gekürzt an Zeilengrenzen, die Startmarke bleibt', () => {
+  const { label, end } = require('../../lib/html-text').MSG_THREAD_MARKS.de;
+  const lines = Array.from({ length: 40 }, (_, i) => `Nachricht Nummer ${i} an dich.`);
+  const text = `[${label}]\n\n${lines.join('\n\n')}\n\n[${end}]`;
+  const first = firstParagraph(text);
+  const last = lastParagraph(text);
+  assert.ok(first.startsWith(`[${label}]\n\n${lines[0]}\n\n`) && first.length <= 600, first);
+  assert.ok(!first.includes(`[${end}]`));
+  assert.ok(last.startsWith(`[${label}]\n\nNachricht`) && last.endsWith(`${lines[39]}\n\n[${end}]`) && last.length <= 600, last);
+  assert.ok(!last.includes(`${lines[0]}\n`));
+  // Eine einzige überlange Nachricht wird gekürzt statt weggelassen.
+  const long = `[${label}]\n\n${'Das ist ein Satz. '.repeat(60).trim()}\n\n[${end}]`;
+  assert.match(firstParagraph(long), /\]\n\nDas ist ein Satz\./);
+  assert.match(lastParagraph(long), /Das ist ein Satz\.\n\n\[Ende/);
+});
+
+test('Nachbarauszug: ein leerer Verlauf zählt nicht als Text', () => {
+  const { label, end } = require('../../lib/html-text').MSG_THREAD_MARKS.de;
+  assert.equal(firstParagraph(`[${label}]\n\n[${end}]\n\nIch renne los.`), 'Ich renne los.');
+  assert.equal(lastParagraph(`Ich warte.\n\n[${label}]\n\n[${end}]`), 'Ich warte.');
+  assert.equal(firstParagraph(`[${label}]\n\n[${end}]`), null);
+});

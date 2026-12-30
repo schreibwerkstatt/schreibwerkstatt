@@ -42,6 +42,16 @@ test('Kontinuität → Pendenz am Abschnitt, Dublette gesperrt, Herkunft im Boar
     const btn = card.locator('.idee-capture-btn').first();
     await expect(btn).toBeVisible();
     await expect(btn).toHaveAttribute('aria-label', await tr(page, 'ideen.capture.action'));
+    // Platz: in der Icon-Gruppe der Zeile, keine eigene Zeile, auch schmal im Bild.
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 900 });
+    await expect.poll(() => btn.evaluate((el) => {
+      const b = el.getBoundingClientRect(), c = el.closest('.row-end').querySelector('.row-expand').getBoundingClientRect();
+      const btns = [...el.closest('.entity-list').querySelectorAll('button')].filter(x => x.offsetParent);
+      const tag = el.closest('.entity-row').querySelector('.severity-tag').getBoundingClientRect();
+      return Math.abs(b.top - c.top) < 2 && tag.top < b.bottom && tag.bottom > b.top && b.right <= c.left && btns.every(x => x.getBoundingClientRect().right <= document.documentElement.clientWidth);
+    })).toBe(true);
+    await page.setViewportSize(size);
 
     await btn.click();
     await expect(page.locator('.job-toast-msg')).toHaveText(await tr(page, 'ideen.capture.done'));

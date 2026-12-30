@@ -41,7 +41,7 @@ async function runErzaehlprofilJob(jobId, bookId, bookName, userEmail, provider 
 
   try {
     updateJob(jobId, { statusText: 'job.phase.loadingPages', progress: 0 });
-    const { chMap, chNameToId, pages } = await loadOrderedBookContents(bookId)
+    const { chMap, chNameToId, chaptersFlat, pages } = await loadOrderedBookContents(bookId)
       .catch(e => { throw contentHttpError(e); });
     if (!pages.length) { completeJob(jobId, { empty: true }); return; }
 
@@ -65,7 +65,7 @@ async function runErzaehlprofilJob(jobId, bookId, bookName, userEmail, provider 
     const ctx = {
       jobId, bookIdInt, bookName, email, call, tok, log, effectiveProvider,
       singlePassLimit, inputBudget, totalChars, fullBookText, pageContents, groups, groupOrder,
-      idMaps: { chNameToId }, prompts, sys, warnings,
+      idMaps: { chNameToId }, chaptersFlat, prompts, sys, warnings,
     };
     const saved = await runErzaehlprofil(ctx, { figuren, fromPct: 55, toPct: 98 });
     pt.mark('Erzählprofil');

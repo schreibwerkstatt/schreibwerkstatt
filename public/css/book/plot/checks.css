@@ -40,7 +40,6 @@
   .plot-konflikt { cursor: pointer; }
   .plot-konflikt-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); }
   .plot-konflikt-beat { font-weight: var(--fw-semibold); color: var(--color-text); }
-  .plot-konflikt-chevron { margin-inline-start: auto; }
   .plot-konflikt-problem { margin: var(--space-2xs) 0 0; color: var(--color-text); overflow-wrap: anywhere; }
   .plot-konflikt-vorschlag { margin: var(--space-xs) 0 0; color: var(--color-muted); overflow-wrap: anywhere; }
   .plot-konflikt-foot {
@@ -69,7 +68,8 @@
     align-items: center;
     gap: var(--space-xs);
   }
-  .plot-abgleich-action { margin-inline-start: auto; }
+  /* Knopf und Glühbirne als EINE Gruppe am Zeilenende: bricht es um, dann zusammen. */
+  .plot-abgleich-actions { display: inline-flex; align-items: center; gap: var(--space-xs); margin-inline-start: auto; }
   .plot-abgleich-satz { margin: var(--space-2xs) 0; overflow-wrap: anywhere; }
   .plot-abgleich-beleg {
     display: flex;

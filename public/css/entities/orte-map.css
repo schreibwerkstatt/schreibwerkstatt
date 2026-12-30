@@ -104,7 +104,7 @@
   justify-content: center;
   border-radius: 50%;
   background: var(--card-accent);
-  color: var(--color-on-accent);
+  color: var(--color-on-accent-fill);
   border: 2px solid var(--color-surface);
   box-shadow: var(--shadow-md);
   font-size: var(--font-size-xs);

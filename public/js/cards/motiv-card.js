@@ -192,6 +192,9 @@ export function registerMotivCard() {
     _motifSortables: null,
     // Lade-Token der Fundstellen (selectMotif) gegen späte Antworten
     _occSeq: 0,
+    // Zählen Umsortier-Züge: nur der jüngste setzt die Reihenfolge nach dem Speichern
+    _themeSortSeq: 0,
+    _motifSortSeq: 0,
     // Laufender Motiv-Save (saveMotifEdit) — weitere Aufrufe warten darauf
     _motifSaving: null,
     _themeSaving: null,
@@ -203,9 +206,18 @@ export function registerMotivCard() {
       // loadBoard() wendet sie nach dem Fetch an.
       const onSelectMotif = (e) => {
         const id = parseInt(e.detail?.motifId);
-        if (!id) return;
+        // Adresse ohne Motiv (Zurück): Auswahl aufheben.
+        if (!id) {
+          this._pendingMotifId = null;
+          if (e.detail?.fromHash && this.selectedMotifId) this.selectMotif(null);
+          return;
+        }
         if (this.selectedMotifId === id) return;
-        if (this.motifById(id)) { this.selectMotif(id); return; }
+        if (this.motifById(id)) {
+          // Blieb die alte Auswahl (Speichern gescheitert), zeigt auch die Adresse auf sie.
+          this.selectMotif(id).finally(() => { if (!this._pendingMotifId) Alpine.store('nav').motivId = this.selectedMotifId ?? null; });
+          return;
+        }
         // Noch nicht geladen ODER seit dem letzten Load angelegt (Board veraltet):
         // parken und — bei offener Karte mit Board — frisch laden; loadBoard wendet
         // die geparkte ID an. Sonst ginge der Sprung still verloren.
@@ -213,6 +225,8 @@ export function registerMotivCard() {
         if (this.motifs.length && window.__app.showMotivCard) this.loadBoard();
       };
 
+      // Vor dem Lifecycle: ein Reiter aus der Adresse geht dem gemerkten vor.
+      this.motivDetailTab = this._readDetailTab();
       this._lifecycle = setupCardLifecycle(this, {
         name: 'motiv',
         showFlag: 'showMotivCard',
@@ -220,6 +234,7 @@ export function registerMotivCard() {
           motivQuery: '', occSourceFilter: '', layerFigures: false, layerBeats: false, layerChapters: false,
         } }],
         tabRequest: { key: CARD_REQUEST.MOTIV_TAB, apply: (view) => { this.motivView = view; }, current: () => this.motivView },
+        subTabRequest: { key: CARD_REQUEST.MOTIV_DETAIL_TAB, apply: (tab) => { this.motivDetailTab = tab; }, current: () => this.motivDetailTab },
         // _layoutSaveTimer bewusst NICHT hier: ein ausstehender Drag-Save wird beim
         // Buchwechsel noch unter dem ALTEN Buch geschrieben (_flushLayoutSave),
         // statt verworfen zu werden.
@@ -256,8 +271,10 @@ export function registerMotivCard() {
         signal: this._lifecycle.signal,
       });
 
-      this.motivDetailTab = this._readDetailTab();
       this.$watch('motivDetailTab', (v) => this._persistDetailTab(v));
+      // Permalink-Spiegel (#…/motiv/<id>). Ein geparktes Sprungziel hat Vorrang,
+      // bis das Board geladen ist.
+      this.$watch('selectedMotifId', (id) => { if (!this._pendingMotifId) Alpine.store('nav').motivId = id ?? null; });
       this.motivPanelWidth = this._readPanelWidth();
 
       // Theme-Wechsel (Hell/Dunkel) → Konstellation neu zeichnen. Die Farben

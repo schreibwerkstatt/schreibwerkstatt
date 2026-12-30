@@ -5,7 +5,7 @@
 // tests/e2e-app/notebook-keyboard.spec.js gegen die gebootete App.
 //
 // Hier: listenfeste Zeilen-Merges und Teilung (notebook/line-merge.js), Slash-
-// Umwandeln eines Blocks mit Text (toolbar/slash.js#_convertSlashBlock), die
+// Umwandeln eines Blocks mit Text (toolbar/slash-convert.js#convertSlashBlock), die
 // Diagramm-Ausnahme in BOUNDARY_WRAPPER_SEL, die Kopier-Fassung
 // (shared/paste.js#clipboardHtml) und die Tastengriffe des Dispatchers
 // (IME-Guard, Datums-Taste nach Position, Cmd+K nur mit Markierung).

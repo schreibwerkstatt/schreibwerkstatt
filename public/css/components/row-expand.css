@@ -1,6 +1,7 @@
 /* Zeilen-Ende einer aufklappbaren Listenzeile (DESIGN.md «Zeilen-Ende»):
    `.row-end` hält ⋯-Menü und Aufklapp-Chevron als EINE Gruppe am rechten Rand,
-   vertikal mittig zur Zeile. Reihenfolge fest: zuerst ⋯ (`.icon-btn--ghost`,
+   vertikal mittig zur Zeile. Reihenfolge fest: zuerst Glühbirne
+   (`x-idee-capture`) bzw. ⋯ (`.icon-btn--ghost`,
    meist `.hover-reveal`), zuletzt `.row-expand`. Beide sind 28×28 mit 16px-Icon;
    die Zeile selbst richtet ihre Kopf-Elemente mittig aus (`align-items: center`).
 
@@ -13,11 +14,11 @@
    Aktion. Hover wie `.icon-btn--ghost` (Füllung + Rahmen).
 
    `.row-expand--marker` (ein `<span>`, kein Knopf): Zeilen, die selbst der
-   Klapp-Knopf sind (`role="button"`, Songs, Kontinuität) — gleiche Grösse und
+   Klapp-Knopf sind (`role="button"`, Songs, Kontinuität, Plot-Befunde) — gleiche Grösse und
    Lage, ohne eigenen Hover.
 
    Konsumenten: Figuren, Schauplätze, Szenen, Welt-Fakten, Recherche (Knopf);
-   Songs, Kontinuitäts-Befunde, Namens-Varianten (Marker). Optik ausschliesslich
+   Songs, Kontinuitäts- und Plot-Befunde, Namens-Varianten (Marker). Optik ausschliesslich
    hier; gegatet durch tests/unit/row-end-single-place.test.mjs. */
 @layer components {
   .row-end {

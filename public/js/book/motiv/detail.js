@@ -7,12 +7,13 @@
 // Reiter: Details · Fundstellen · Verknüpfungen · Beziehungen. Der gewählte Reiter
 // gilt kartenweit (nicht pro Motiv) und ist per localStorage gemerkt.
 
+import { URL_SUB_TABS } from '../../cards/card-request.js';
 import { sendJson } from '../../utils.js';
 import { lsGet, lsSet } from '../../safe-storage.js';
 import { sameFeedbackTarget } from '../../utils/semantic-feedback-target.js';
 
 const TAB_KEY = 'sw:motiv:detail-tab';
-export const MOTIV_DETAIL_TABS = ['details', 'occ', 'links', 'relations'];
+export const MOTIV_DETAIL_TABS = URL_SUB_TABS.motiv.tabs;
 
 // Trigger-Eingabe (ein Feld, Komma oder Enter trennt) auf Begriffe normalisieren.
 export function splitTriggerInput(text) {

@@ -39,7 +39,7 @@ Was mitkommt: Stammdaten (keine `stale`-Einträge), Figuren-Aliasse und -Eigensc
 
 | Gattung | Markierung der Kopie | Wirkung in der Komplettanalyse |
 |---|---|---|
-| Figur | `manually_edited = 1`, `ki_name` leer | nie gefunden → bleibt aktiv statt «nicht mehr im Text» ([komplett.md](komplett.md)); einmal gefunden, gilt der normale Abgleich |
+| Figur | alle Felder in `manual_fields` geschützt, `ki_name` leer | nie gefunden → bleibt aktiv statt «nicht mehr im Text» ([komplett.md](komplett.md)); einmal gefunden, gilt der normale Abgleich |
 | Schauplatz | `manually_edited = 1`, `manually_created = 1` | wird nie `stale` ([schauplaetze.md](schauplaetze.md)) |
 | Welt-Fakt | `manually_edited = 1` | überlebt den Full-Replace, bekommt seine Kapitel aus den Funden ([komplett.md](komplett.md#welt-fakten-wer-den-index-liest)) |
 

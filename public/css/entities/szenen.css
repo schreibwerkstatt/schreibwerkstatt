@@ -74,7 +74,7 @@
 .szenen-kapitel-seg--mittel  { background: var(--color-mittel); }
 .szenen-kapitel-seg--schwach { background: var(--color-schwach); }
 .szenen-kapitel-total {
-  font-size: var(--font-size-micro);
+  font-size: var(--font-size-xs);
   color: var(--color-muted);
   text-align: right;
 }
@@ -103,9 +103,10 @@
 }
 .szenen-count-badge:hover:not(:disabled) { color: var(--color-text); }
 .szenen-count-badge:disabled { cursor: default; }
+/* Wenige Szenen: zurückgenommen, kein Alarm — bei Nebenfiguren ist das der Normalfall. */
 .szenen-count-badge--wenig {
-  background: var(--color-schwach-bg);
-  color: var(--color-schwach-text);
+  background: none;
+  border-color: var(--color-border);
 }
 .szenen-count-badge.is-active {
   background: var(--color-history-active-bg);
@@ -124,9 +125,10 @@
 @media (max-width: 480px) {
   .szenen-row-snippet { display: none; }
 }
-
-/* Grid: stale-Zeilen gedämpft wie in der Liste (.entity-row--stale). */
-.card--szenen .entity-grid-row--stale { opacity: var(--opacity-disabled); }
+/* Schmal: Wertung, Abschnitt und Zeilen-Ende bleiben in einer Zeile, der Abschnitt kürzt. */
+@media (max-width: 600px) {
+  .card--szenen .entity-row > .entity-refs { flex: 1 1 0; }
+}
 
 /* Lektorat-Wertung des Abschnitts im Szenen-Detail. */
 .szenen-lektorat {

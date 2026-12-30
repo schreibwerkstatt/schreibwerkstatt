@@ -283,8 +283,8 @@ test('Undo: Link setzen (Selektion) und entfernen', () => {
   const before2 = editEl.innerHTML;
   const r2 = fakeRange();
   r2.selectNode(editEl.querySelector('a'));
-  document.execCommand = (cmd) => { if (cmd === 'unlink') editEl.querySelector('p').innerHTML = 'Hallo'; return true; };
-  ctx({ _linkRange: r2 })._removeLink();
+  ctx({ _linkRange: r2, _linkEl: editEl.querySelector('a') })._removeLink();
+  assert.equal(editEl.innerHTML, '<p>Hallo</p>');
   assertStepBefore(before2, 'Link entfernen');
   document.execCommand = () => true;
 });
@@ -398,20 +398,15 @@ test('_commitCiteEdit: Chip inzwischen weg → nichts eingefügt, Hinweis', () =
   assert.equal(window.__app.toasts.length, 1, 'Hinweis gezeigt');
 });
 
-test('_commitCite / _commitXref: abgehängte Range wird neu bestimmt statt ins Leere zu schreiben', () => {
-  const editEl = mount('<p>Alt</p>');
-  const old = editEl.querySelector('p');
-  const r = fakeRange(); r.setStart(old.firstChild, 1);
-  editEl.innerHTML = '<p>Neu</p>';
-  ctx({ _citeRange: r, _citeEditEl: null, citeKind: 'quote', citeLoc: '' })._commitCite(SRC);
-  assert.ok(editEl.querySelector('p span.cite'), 'Beleg im aktuellen Inhalt (Ende)');
-  assert.ok(!(old.querySelector('span.cite')), 'nicht in den abgehängten Knoten');
-
-  const editEl2 = mount('<p>Alt</p>');
-  const old2 = editEl2.querySelector('p');
-  const r2 = fakeRange(); r2.setStart(old2.firstChild, 1);
-  editEl2.innerHTML = '<p>Neu</p>';
-  ctx({ _xrefRange: r2, xrefFmt: 'label' })._commitXref({ kind: 'chapter', target: 3, title: 'Kap', number: '1' });
-  assert.ok(editEl2.querySelector('p [data-xref]'), 'Verweis im aktuellen Inhalt');
-  assert.ok(!(old2.querySelector('[data-xref]')));
+test('_commitCite / _commitXref: Stelle nicht wiederzufinden → nichts eingefügt, Hinweis', () => {
+  for (const kind of ['cite', 'xref']) {
+    const editEl = mount('<p>Alt</p>');
+    const r = fakeRange(); r.setStart(editEl.querySelector('p').firstChild, 1);
+    editEl.innerHTML = '<p>Neu</p>';
+    window.__app.toasts = [];
+    if (kind === 'cite') ctx({ _citeRange: r, _citeEditEl: null, citeKind: 'quote', citeLoc: '' })._commitCite(SRC);
+    else ctx({ _xrefRange: r, xrefFmt: 'label' })._commitXref({ kind: 'chapter', target: 3, title: 'Kap', number: '1' });
+    assert.equal(editEl.innerHTML, '<p>Neu</p>', kind);
+    assert.equal(window.__app.toasts.length, 1, kind);
+  }
 });

@@ -135,7 +135,7 @@ test('Seiten-Chat (Leseansicht): Übernehmen speichert, Marke verschwindet, Rüc
     // Titelvariante übernehmen → Seitentitel über die Rename-Route.
     const titel = page.locator('#chat-card .chat-titel-item').first();
     await expect(titel.locator('.chat-titel-text')).toHaveText('Hofgeflüster');
-    await titel.locator('.chat-vorschlag-btn').first().click();
+    await titel.locator('.chat-vorschlag-actions button').first().click();
     await page.waitForFunction(() => window.__app.currentPage?.name === 'Hofgeflüster');
   } finally {
     await deletePage(page, pageId);

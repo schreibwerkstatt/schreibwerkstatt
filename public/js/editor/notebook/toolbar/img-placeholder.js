@@ -9,9 +9,9 @@
 // Nach dem `await` wird wie beim Bild-Upload geprueft, dass noch derselbe
 // Abschnitt im Notebook-Edit-Modus offen ist.
 
-import { getEditEl } from '../../utils.js';
+import { getEditEl, caretRangeIn } from '../../utils.js';
 import { replaceBlockOutsideList, ensureSlotAfter, historyStep, placeCaretIn } from './_shared.js';
-import { htmlToElement, liveEditTarget, placeBlockNode } from './caret-panel.js';
+import { htmlToElement, liveEditTarget, placeBlockNode, restoreEditorRange } from './caret-panel.js';
 import {
   buildImgPlaceholderHtml, imgPlaceholderText, normalizeImgPlaceholderText, IMG_PLACEHOLDER_MAX_CHARS,
 } from '../../../figure/img-placeholder-html.js';
@@ -38,7 +38,9 @@ export const imgPlaceholderMethods = {
     const app = window.__app;
     const pageId = app?.currentPage?.id;
     if (!app || !pageId) return;
+    const range = caretRangeIn(getEditEl())?.cloneRange() || null;
     const text = await _askText(app);
+    if (!text && _stillEditing(app, pageId)) restoreEditorRange(range, { force: true });
     if (!text || !_stillEditing(app, pageId)) return;
     const editEl = getEditEl();
     if (!editEl) return;
@@ -57,7 +59,9 @@ export const imgPlaceholderMethods = {
     const app = window.__app;
     const pageId = app?.currentPage?.id;
     if (!app || !pageId || !el) return;
+    const range = caretRangeIn(getEditEl())?.cloneRange() || this._lastEditRange;
     const text = await _askText(app, { defaultValue: imgPlaceholderText(el), edit: true });
+    if (text == null && _stillEditing(app, pageId)) restoreEditorRange(range, { force: true });
     if (text == null || !_stillEditing(app, pageId)) return;
     const editEl = getEditEl();
     if (!editEl) return;

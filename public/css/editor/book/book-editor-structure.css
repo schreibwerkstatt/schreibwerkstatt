@@ -62,7 +62,7 @@
 
   .book-editor-chapter-header {
     display: flex;
-    align-items: flex-end;
+    align-items: last baseline; /* unten bündig, Ideen-Zähler auf der Titelzeile */
     gap: var(--space-sm);
     min-height: var(--book-editor-bar-h);
     padding-block: var(--space-sm) var(--space-xs);

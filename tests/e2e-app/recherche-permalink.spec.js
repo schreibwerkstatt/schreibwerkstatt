@@ -39,7 +39,7 @@ test('recherche: Auf- und Zuklappen schreibt den Permalink und nimmt ihn zurück
   await expect(page).toHaveURL(new RegExp(`#book/${bookId}/recherche$`));
 });
 
-test('recherche: Wechsel ins Status-Board klappt die Zeile zu und kürzt die URL', async ({ page }) => {
+test('recherche: Wechsel ins Status-Board klappt die Zeile zu, die URL zeigt das Board und Zurück das Fundstück', async ({ page }) => {
   await bootApp(page);
   const bookId = await selectSeededBook(page);
   const [id] = await seed(page, bookId, ['Board-Notiz']);
@@ -51,7 +51,12 @@ test('recherche: Wechsel ins Status-Board klappt die Zeile zu und kürzt die URL
   await expect(page).toHaveURL(new RegExp(`/recherche/${id}$`));
 
   await card.locator('.entity-view-toggle .tabs-btn').nth(1).click();
-  await expect(page).toHaveURL(new RegExp(`#book/${bookId}/recherche$`));
+  await expect(page).toHaveURL(new RegExp(`#book/${bookId}/recherche/status$`));
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`/recherche/${id}$`));
+  await expect(row.locator('.research-detail')).toBeVisible();
+  await page.goForward();
+  await expect(page).toHaveURL(new RegExp(`#book/${bookId}/recherche/status$`));
 
   // Zurück in die Liste: keine Zeile mehr offen.
   await card.locator('.entity-view-toggle .tabs-btn').nth(0).click();

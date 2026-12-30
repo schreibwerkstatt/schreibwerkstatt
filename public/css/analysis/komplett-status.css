@@ -7,7 +7,7 @@
   gap: var(--space-xs);
 }
 .komplett-last-run {
-  font-size: var(--font-size-micro);
+  font-size: var(--font-size-xs);
   color: var(--color-muted);
   white-space: nowrap;
 }
@@ -17,7 +17,7 @@
   .komplett-last-run { display: none; }
 }
 .komplett-status-laststamp {
-  font-size: var(--font-size-micro);
+  font-size: var(--font-size-xs);
   color: var(--color-muted);
   margin-bottom: var(--space-sm);
 }

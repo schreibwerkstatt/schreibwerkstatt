@@ -106,10 +106,11 @@
    Vorfahren, `@click` am Knopf feuert nie und das Feld bleibt gefuellt.
    Betrifft jedes Clear-X der App (Organizer, Orte, Ereignisse, Quellen …). */
 .search-clear--icon:active { transform: translateY(-50%) scale(0.98); }
-/* Direkt in der Filterleiste (setzt mehrere Felder zurueck, z.B. den Stichtag):
-   Glied der Zeile. Ohne Feld-Wrapper gibt es keinen Bezugsrahmen — absolut
+/* Direkt in der Filterleiste oder Titelzeile (setzt mehrere Felder zurueck, z.B.
+   Stichtag, Tagebuch-Zeitraum): Glied der Zeile. Ohne Feld-Wrapper gibt es keinen Bezugsrahmen — absolut
    positioniert landete der Knopf am Rand des naechsten positionierten Vorfahren. */
-.filter-bar > .search-clear--icon {
+.filter-bar > .search-clear--icon,
+.diary-range-header > .search-clear--icon {
   position: static;
   transform: none;
   flex: 0 0 auto;
@@ -247,7 +248,7 @@
 .search-hit {
   border: var(--border-thin) solid var(--color-border);
   border-radius: var(--radius-none);
-  background: var(--color-card-bg);
+  background: var(--color-surface);
 }
 .search-hit:hover { border-color: var(--card-accent); }
 .search-hit-passage {

@@ -48,7 +48,7 @@ body.board-dnd-active .board-dnd-zone {
    der Klon traegt dessen Klasse mit. */
 .board-dnd-dragging {
   box-shadow: var(--shadow-drag);
-  background: var(--color-card-bg);
+  background: var(--color-surface);
   border: 1px solid var(--board-dnd-clone-accent, var(--card-accent));
   border-radius: var(--radius-none);
   opacity: var(--opacity-soft);

@@ -77,20 +77,13 @@
   -webkit-box-orient: vertical;
 }
 
-/* Ein Datumsfeld wird nicht schmaler als sein Datum samt Kalender-Knopf: passen
-   beide nicht nebeneinander (Seitenleiste ist verstellbar), bricht «Bis» um. */
+/* Von/Bis auf einer Zeile, knapp auf die Standardbreite der Seitenleiste
+   gerechnet. Ein Feld wird nie schmaler als sein Datum samt Kalender-Knopf: ist
+   die Leiste schmaler gezogen, bricht «Bis» um. */
 .diary-range-fields {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-xs);
-}
-
-/* Clear-X: reusable .search-clear--icon aus search.css, hier inline (in der
-   Header-Zeile rechts) statt absolut im Suchfeld positioniert. */
-.diary-range-clear {
-  position: static;
-  transform: none;
-  flex: 0 0 auto;
+  gap: var(--space-xs) var(--space-sm);
 }
 
 .diary-range-field {
@@ -101,11 +94,8 @@
   font-size: var(--font-size-mini);
   color: var(--color-muted);
 }
-.diary-range-field .date-input { width: 100%; }
-
-@media (max-width: 600px) {
-  .diary-range-fields {
-    flex-direction: column;
-  }
+.diary-range-field input.date-input {
+  width: 100%;
+  padding-inline: var(--space-6) var(--space-2xs);
 }
 }

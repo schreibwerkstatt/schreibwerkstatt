@@ -108,3 +108,21 @@ test('Status-Auswahl der Leiste: nach gescheitertem Request wieder leer (erneut 
   assert.equal(c.bulkStatus, '');
   assert.deepEqual(c.selectedIds, [1], 'Auswahl bleibt zum Wiederholen');
 });
+
+test('Stilles Laden: Bestand unterwegs geändert → die ältere Antwort dreht es nicht zurück', async () => {
+  const c = card({ items: [{ id: 1, status: 'offen' }] });
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  let lists = 0;
+  responder = async (url) => {
+    if (!url.startsWith('/research?')) return { body: {} };
+    if (++lists === 1) { await gate; return { body: [{ id: 1, status: 'offen' }] }; }
+    return { body: [{ id: 1, status: 'eingearbeitet' }] };
+  };
+  const load = c.loadRecherche({ silent: true });
+  c.items = [{ id: 1, status: 'eingearbeitet' }];
+  release();
+  await load;
+  assert.equal(c.items[0].status, 'eingearbeitet');
+  assert.equal(lists, 2, 'einmal frisch geholt');
+});

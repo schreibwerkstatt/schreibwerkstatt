@@ -12,6 +12,7 @@
 import { findBlock } from '../shared/dom-block.js';
 import { mergeBlocksManually, deepestLastLine } from '../shared/block-edge.js';
 import { TODO_ITEM_SEL, TODO_TEXT_SEL, TODO_BOX_SEL } from '../shared/todo-html.js';
+import { closestMsgLine, isMsgThreadEl } from '../../messages/msg-html.js';
 
 export const isListEl = (n) => n?.nodeType === 1 && (n.tagName === 'UL' || n.tagName === 'OL');
 
@@ -183,6 +184,25 @@ export function preLinesToBr(pre) {
 // Blocks bleibt es beim Browser (dort entsteht kein Inline-`style`).
 // Rückgabe: true = gelöscht, Caret steht an der Naht.
 export function deleteRangeClean(root) {
+  return _deleteRange(root) && joinThreadsAtCaret(root);
+}
+
+// Zwei Nachrichtenverläufe direkt untereinander sind ein Gespräch: steht der
+// Caret nach einem Löschgriff in einem Verlauf und grenzt davor oder dahinter
+// ein weiterer an, werden sie einer. Bewegt werden immer die Zeilen des
+// Nachbarn, nie die mit dem Caret. Rückgabe: immer true (Ende einer Lösch-Kette).
+export function joinThreadsAtCaret(root) {
+  const sel = root ? document.getSelection() : null;
+  const line = sel?.rangeCount ? closestMsgLine(sel.getRangeAt(0).startContainer, root) : null;
+  const thread = line?.parentNode;
+  const prev = thread?.previousElementSibling;
+  if (isMsgThreadEl(prev)) { thread.prepend(...prev.childNodes); prev.remove(); }
+  const next = thread?.nextElementSibling;
+  if (isMsgThreadEl(next)) { thread.append(...next.childNodes); next.remove(); }
+  return true;
+}
+
+function _deleteRange(root) {
   const sel = root ? document.getSelection() : null;
   if (!sel || sel.rangeCount === 0) return false;
   const range = sel.getRangeAt(0);

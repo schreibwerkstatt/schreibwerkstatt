@@ -614,3 +614,14 @@ test.describe('Ablage — Notiz, Suche, Vermerk', () => {
     expect((await stashList(page)).find((e) => e.preview.includes('Birne')).inserted_at).toBeTruthy();
   });
 });
+
+test('⌘/Strg+Shift+8 öffnet die Ablage-Leiste, erneut gedrückt schliesst sie', async ({ page }) => {
+  await bootApp(page);
+  await selectSeededBook(page);
+  await page.evaluate(() => window.__app.selectPage(window.Alpine.store('nav').pages[0]));
+  await page.waitForFunction(() => window.__app.canOpenPageAside('ablage'));
+  await page.keyboard.press('Control+Shift+Digit8');
+  await page.waitForFunction(() => window.__app.showAblageCard && document.activeElement?.closest('#partial-ablage'));
+  await page.keyboard.press('Control+Shift+Digit8');
+  await page.waitForFunction(() => !window.__app.showAblageCard);
+});

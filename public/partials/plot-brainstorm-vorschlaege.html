@@ -13,11 +13,16 @@
         <span class="chat-vorschlag-label"
               x-text="v._state === 'applied' ? $app.t('plot.brainstorm.applied') : v._state === 'discarded' ? $app.t('plot.brainstorm.discarded') : $app.t('plot.brainstorm.newBeat')"></span>
         <span class="chat-vorschlag-actions">
-          <button type="button" class="chat-vorschlag-btn" x-show="!v._state"
-                  @click="applyBrainstorm(idx)" :disabled="busy" x-text="$app.t('plot.brainstorm.apply')"></button>
-          <button type="button" class="chat-vorschlag-btn chat-vorschlag-btn--ghost" x-show="v._state !== 'applied'"
-                  @click="discardBrainstorm(idx, v._state !== 'discarded')"
-                  x-text="v._state === 'discarded' ? $app.t('plot.brainstorm.restore') : $app.t('plot.brainstorm.discard')"></button>
+          <button type="button" class="icon-btn icon-btn--ghost icon-btn--success" x-show="!v._state"
+            @click="applyBrainstorm(idx)" :disabled="busy"
+            :data-tip="$app.t('plot.brainstorm.apply')" :aria-label="$app.t('plot.brainstorm.apply')">
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
+          </button>
+          <button type="button" class="icon-btn icon-btn--ghost" x-show="v._state !== 'applied'"
+            @click="discardBrainstorm(idx, v._state !== 'discarded')"
+            :data-tip="v._state === 'discarded' ? $app.t('plot.brainstorm.restore') : $app.t('plot.brainstorm.discard')" :aria-label="v._state === 'discarded' ? $app.t('plot.brainstorm.restore') : $app.t('plot.brainstorm.discard')">
+            <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + (v._state === 'discarded' ? 'rotate-ccw' : 'x')"/></svg>
+          </button>
         </span>
       </div>
       <div class="chat-vorschlag-diff">

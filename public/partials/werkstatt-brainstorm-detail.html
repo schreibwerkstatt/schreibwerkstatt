@@ -9,15 +9,16 @@
         <div class="chat-vorschlag-header">
           <span class="chat-vorschlag-label" x-text="vorschlagLabel('brainstorm', idx, $app.t('werkstatt.brainstorm.newNode'))"></span>
           <span class="chat-vorschlag-actions">
-            <button type="button" class="chat-vorschlag-btn"
-                    x-show="!vorschlagState('brainstorm', idx)"
-                    @click.stop="applyBrainstormVorschlag(idx)"
-                    :disabled="busy"
-                    x-text="$app.t('werkstatt.brainstorm.apply')"></button>
-            <button type="button" class="chat-vorschlag-btn chat-vorschlag-btn--ghost"
-                    x-show="vorschlagState('brainstorm', idx) !== 'applied'"
-                    @click.stop="discardVorschlag('brainstorm', idx)"
-                    x-text="vorschlagState('brainstorm', idx) === 'discarded' ? $app.t('chat.restore') : $app.t('chat.discard')"></button>
+            <button type="button" class="icon-btn icon-btn--ghost icon-btn--success" x-show="!vorschlagState('brainstorm', idx)"
+              @click.stop="applyBrainstormVorschlag(idx)" :disabled="busy"
+              :data-tip="$app.t('werkstatt.brainstorm.apply')" :aria-label="$app.t('werkstatt.brainstorm.apply')">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
+            </button>
+            <button type="button" class="icon-btn icon-btn--ghost" x-show="vorschlagState('brainstorm', idx) !== 'applied'"
+              @click.stop="discardVorschlag('brainstorm', idx)"
+              :data-tip="vorschlagState('brainstorm', idx) === 'discarded' ? $app.t('chat.restore') : $app.t('chat.discard')" :aria-label="vorschlagState('brainstorm', idx) === 'discarded' ? $app.t('chat.restore') : $app.t('chat.discard')">
+              <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + (vorschlagState('brainstorm', idx) === 'discarded' ? 'rotate-ccw' : 'x')"/></svg>
+            </button>
           </span>
         </div>
         <div class="chat-vorschlag-diff">

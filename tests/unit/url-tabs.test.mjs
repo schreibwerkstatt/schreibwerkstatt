@@ -10,12 +10,14 @@
 //   2. Grund-Reiter steht in der Liste.
 //   3. Jeder gelistete Reiter kommt im Template der Karte als Literal vor.
 //   4. Jede Reiter-Liste des Templates (`tabs([...])`) ist vollständig gelistet.
+//   5. Jede Ansichts-Reihe der Oberfläche steht in der Adresse oder begründet in
+//      ROWS_WITHOUT_URL — sonst überspringt Zurück/Vorwärts ihren Wechsel.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { URL_TABS, CARD_REQUEST } from '../../public/js/cards/card-request.js';
+import { URL_TABS, URL_SUB_TABS, CARD_REQUEST } from '../../public/js/cards/card-request.js';
 import { EXCLUSIVE_CARDS } from '../../public/js/cards/feature-registry.js';
 import { SHELF_TABS } from '../../public/js/cards/my-books-compute.js';
 import { ADMIN_SETTINGS_TABS } from '../../public/js/admin/admin-settings-tabs.js';
@@ -79,3 +81,49 @@ for (const [cardKey, spec] of Object.entries(URL_TABS)) {
     }
   });
 }
+
+for (const [cardKey, spec] of Object.entries(URL_SUB_TABS)) {
+  test(`URL_SUB_TABS.${cardKey}`, () => {
+    assert.ok(URL_TABS[cardKey], `${cardKey}: Unter-Reiter ohne Haupt-Reiter in URL_TABS`);
+    const name = requestName(spec.request);
+    const regs = jsSources.flatMap(src =>
+      [...src.matchAll(new RegExp(`subTabRequest:\\s*\\{\\s*key:\\s*CARD_REQUEST\\.${name}\\b[\\s\\S]*?current:\\s*\\(\\)\\s*=>`, 'g'))]);
+    assert.equal(regs.length, 1, `${name}: genau eine subTabRequest-Anmeldung mit current() erwartet`);
+    assert.ok(spec.default === null || spec.tabs.includes(spec.default));
+    // Haupt- und Unter-Reiter teilen sich die Segmente: ein Name in beiden Listen
+    // wäre beim Lesen der Adresse mehrdeutig.
+    assert.deepEqual(spec.tabs.filter(t => URL_TABS[cardKey].tabs.includes(t)), []);
+  });
+}
+
+// Ansichts-Reihen (`x-tab-row` ohne `.filter`, `tabs()`): das Karten-Feld, an dem
+// sie hängen, muss ein `current` eines Reiter-Wunschs sein. Ausnahmen begründet.
+const ROWS_WITHOUT_URL = {
+  'reference.html|referenceTab': 'Leiste neben der Ansicht, kein eigener Ort',
+  'page-revisions-viewer.html|viewerMode': 'Dialog',
+};
+// Eigener Weg in die Adresse, nicht über URL_TABS (app-hash-router/build.js).
+const ROWS_OWN_URL = ['figurenHauptReiter()', 'figurenGraphModus', 'buchlandkarteTab', 'adminUsageTab'];
+
+function viewRows() {
+  const rows = [];
+  for (const f of readdirSync(PARTIALS).filter(x => x.endsWith('.html'))) {
+    const html = readFileSync(join(PARTIALS, f), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+    for (const m of html.matchAll(/\sx-tab-row="\{\s*value:\s*([^,]+),/g)) rows.push([f, m[1].trim()]);
+    for (const m of html.matchAll(/x-data="tabs\((?:[^"]*)\)"\s+x-modelable="value"\s+x-model="([^"]+)"/g)) rows.push([f, m[1].trim()]);
+  }
+  return rows.map(([f, field]) => [f, field.replace(/^\$app\./, '')]);
+}
+
+test('jede Ansichts-Reihe steht in der Adresse (Zurück/Vorwärts) oder ist begründet ausgenommen', () => {
+  const rows = viewRows();
+  assert.ok(rows.length > 20, `nur ${rows.length} Reihen gefunden — Muster prüfen`);
+  const mirrored = new Set(jsSources.flatMap(src =>
+    [...src.matchAll(/current:\s*\(\)\s*=>\s*this\.(\w+)/g)].map(m => m[1])));
+  const bad = rows.filter(([f, field]) =>
+    !mirrored.has(field) && !ROWS_OWN_URL.includes(field) && !ROWS_WITHOUT_URL[`${f}|${field}`]);
+  assert.deepEqual(bad.map(r => r.join(': ')), [],
+    'Reiter ohne Adresse — in URL_TABS/URL_SUB_TABS eintragen (public/js/cards/CLAUDE.md «Reiter mit URL»)');
+  const seen = new Set(rows.map(r => r.join('|')));
+  assert.deepEqual(Object.keys(ROWS_WITHOUT_URL).filter(k => !seen.has(k)), [], 'veraltete Ausnahme');
+});

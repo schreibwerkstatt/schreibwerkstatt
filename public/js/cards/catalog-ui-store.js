@@ -29,7 +29,7 @@ export function registerCatalogUiStore() {
 
     // Ereignisse: Filter + Selektion (app-navigation schreibt beides).
     selectedEreignisId: null,
-    ereignisseFilters: { figurId: '', kapitelId: '', seiteId: '', subtyp: '', suche: '', jahrVon: '', jahrBis: '' },
+    ereignisseFilters: { figurId: '', kapitelId: '', seiteId: '', typ: '', subtyp: '', suche: '', jahrVon: '', jahrBis: '' },
 
     szenenUpdatedAt: null,
     selectedSzeneId: null,
@@ -37,7 +37,7 @@ export function registerCatalogUiStore() {
 
     orteUpdatedAt: null,
     selectedOrtId: null,
-    orteFilters: { figurId: '', kapitelId: '', szeneId: '', suche: '' },
+    orteFilters: { figurId: '', kapitelId: '', szeneId: '', suche: '', ohneSzene: '', ohneEltern: '', vonMir: '' },
 
     songsUpdatedAt: null,
     selectedSongId: null,

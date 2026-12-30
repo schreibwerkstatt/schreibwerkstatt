@@ -518,3 +518,16 @@ test('normalizeStyleMarkPrefs: skipDialog ist aus, nur true schaltet ein', () =>
   assert.equal(normalizeStyleMarkPrefs({ skipDialog: 'ja' }).skipDialog, false);
   assert.equal(normalizeStyleMarkPrefs({ skipDialog: true }).skipDialog, true);
 });
+
+// Übersprungener Text (Nachrichtenverlauf, Tabelle) steht zwischen zwei Wörtern und
+// zählt für ihren Abstand mit, auch wenn er selbst nicht markiert wird.
+test('Wiederholung: Wörter eines übersprungenen Blocks zählen beim Abstand mit', () => {
+  const text = 'Das Handy vibriert.\nIch werfe das Handy weg.';
+  const at = text.indexOf('\n');
+  const rep = (gaps) => analyzeStyleText(text, { cats: { filler: false, weak: false, long: false }, repWindow: 30, gaps })
+    .filter(h => h.kind === 'repeat');
+  assert.deepEqual(rep(undefined).map(h => h.distance), [5, 5]);
+  assert.deepEqual(rep([{ at, words: 10 }]).map(h => [h.distance, h.near]), [[15, false], [15, false]]);
+  assert.deepEqual(rep([{ at, words: 36 }]), [], 'ausserhalb des Fensters');
+  assert.deepEqual(rep([{ at: 0, words: 36 }]).map(h => h.distance), [5, 5], 'Lücke vor beiden Wörtern');
+});

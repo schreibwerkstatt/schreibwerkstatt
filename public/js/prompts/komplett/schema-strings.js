@@ -221,9 +221,9 @@ export const FAKTEN_SCHEMA = `"fakten": [
   ]`;
 
 export const FAKTEN_RULES = `Fakten-Regeln:
-- Ein Welt-Fakt ist eine STABILE, prüfbare Aussage über die Welt des Buchs: etwas, das über die einzelne Szene hinaus gilt und an dem sich spätere Stellen messen lassen. Erfasse diese möglichst VOLLSTÄNDIG – lieber zu viele als zu wenige.
+- Ein Buchfakt ist eine STABILE, prüfbare Aussage über die Welt des Buchs: etwas, das über die einzelne Szene hinaus gilt und an dem sich spätere Stellen messen lassen. Erfasse diese möglichst VOLLSTÄNDIG – lieber zu viele als zu wenige.
 - Welt/Setting dicht erfassen: Geographie, Epoche, Institutionen, Technik, Regeln und Gesetze der erzählten Welt, Kultur, Historie, gesellschaftliche Verhältnisse.
-- KEINE Handlungsschritte und Episoden: was eine Figur an einem Tag tut, sagt, kauft, denkt oder erlebt, ist kein Welt-Fakt («Robert betritt die Fabrik», «Anna kauft Blumen für Paul», «Tom liest im Zug die Zeitung»). Biografische Ereignisse einzelner Figuren (Geburt, Krankheit, Trennung, Unfall, Jobantritt) erfasst die Lebensereignis-Extraktion – nicht hier.
+- KEINE Handlungsschritte und Episoden: was eine Figur an einem Tag tut, sagt, kauft, denkt oder erlebt, ist kein Buchfakt («Robert betritt die Fabrik», «Anna kauft Blumen für Paul», «Tom liest im Zug die Zeitung»). Biografische Ereignisse einzelner Figuren (Geburt, Krankheit, Trennung, Unfall, Jobantritt) erfasst die Lebensereignis-Extraktion – nicht hier.
 - Offenbart ein Geschehen einen stabilen Weltzustand, erfasse den Zustand, nicht das Geschehen (statt «Robert betritt die Fabrik» → «ort»: «Die Fabrik liegt am Stadtrand»).
 - Soziolekt: Wenn eine Figur erstmals oder markant spricht, ein Faktum erfassen das ihr Sprachregister beschreibt. Kategorie «soziolekt» verwenden.
 - PFLICHT: «kategorie» ist genau EINER der vorgegebenen Werte – NIE ein eigener Freitext. «sonstiges» nur als letzte Wahl; ordne so spezifisch wie möglich ein:

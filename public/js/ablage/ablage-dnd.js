@@ -7,7 +7,7 @@
 import { tRaw } from '../i18n.js';
 import { fetchJson } from '../utils/net.js';
 import { selectedBookId as _bookId } from '../cards/book-guard.js';
-import { postStash, stashErrorMessage, stashToast } from './ablage-list.js';
+import { stashPassage, stashToast } from './ablage-list.js';
 import {
   carriesPassage, copyPassage, passageFromTransfer, setStashDrag, stashDrag, transferOrigin, writePassage,
 } from './ablage-transfer.js';
@@ -47,16 +47,7 @@ export const ablageDndMethods = {
   async ablageAdd(dt, kind) {
     const html = passageFromTransfer(dt);
     const pageId = transferOrigin(dt, kind);
-    if (!html) {
-      stashToast(tRaw('ablage.addNothing'), 'warn');
-      return;
-    }
-    try {
-      await postStash(_bookId(), { html, pageId });
-      stashToast(tRaw('ablage.added'), 'ok');
-    } catch (e) {
-      stashToast(stashErrorMessage(e), 'err');
-    }
+    await stashPassage(html, { pageId });
   },
 
   // ⌘/Strg+V bei Fokus in der Leiste. Am Fenster (capture), weil das Event je nach

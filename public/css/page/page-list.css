@@ -81,7 +81,7 @@
   justify-content: center;
   width: var(--presence-pip-size, 16px);
   height: var(--presence-pip-size, 16px);
-  font-size: var(--font-size-micro);
+  font-size: var(--font-size-xs);
   font-weight: var(--fw-semibold);
   background: hsl(var(--avatar-hue, 220) var(--avatar-bg-sl));
   color: hsl(var(--avatar-hue, 220) var(--avatar-fg-sl));

@@ -23,6 +23,7 @@ function register(router) {
   // POST /content/chapters — Neues Kapitel. Body: { book_id, name, position?, parent_chapter_id?, after_chapter_id? }.
   // `after_chapter_id` fuegt als Geschwister hinter dem Anker ein und laesst die
   // Nachfolger aufruecken; `position`/`parent_chapter_id` werden dann ignoriert.
+  // `by_date` stellt ein Jahres-/Monatskapitel chronologisch ein (Tagebuch-Kalender).
   router.post('/chapters', jsonBody, async (req, res) => {
     const bookId = toIntId(req.body?.book_id);
     const name = (req.body?.name || '').toString().trim();
@@ -50,6 +51,7 @@ function register(router) {
         position: req.body?.position,
         parent_chapter_id: parentChapterId,
         after_chapter_id: afterChapterId,
+        by_date: req.body?.by_date === true,
       }, req);
       const where = afterChapterId != null ? `hinter Kapitel ${afterChapterId}` : (parentChapterId != null ? `unter Kapitel ${parentChapterId}` : 'oberste Ebene');
       logger.info(`Kapitel angelegt: Kapitel ${created.id} «${created.name}» (${where}).`);

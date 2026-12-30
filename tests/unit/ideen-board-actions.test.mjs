@@ -69,6 +69,36 @@ test('Umzug ohne Stufenwechsel: auch dann kennt das Undo die Quellzelle', async 
   assert.deepEqual(c.recs[0].cellBefore, [1, 2]);
 });
 
+test('Stilles Laden: während des Ladens umsortiert → die ältere Antwort dreht es nicht zurück', async () => {
+  for (const putZuerst of [true, false]) {
+    const alt = [idee(1), idee(2)];
+    const c = card(structuredClone(alt));
+    c._cellIdsOf = () => [1, 2];
+    let server = structuredClone(alt);
+    let freeGet, freePut;
+    const getGate = new Promise((r) => { freeGet = r; });
+    const putGate = new Promise((r) => { freePut = r; });
+    let gets = 0;
+    fetchImpl = async (url, opts) => {
+      if (opts.method === 'PUT') {
+        await putGate;
+        const { ids } = JSON.parse(opts.body);
+        server = server.map(i => ({ ...i, sort_order: ids.indexOf(i.id) + 1 }));
+        return okJson({});
+      }
+      const snap = structuredClone(server);
+      if (++gets === 1) await getGate;
+      return okJson({ ideen: snap, stages: c.stages, rewritten_ids: [] });
+    };
+    const load = c.loadBoard({ silent: true });
+    const save = c._saveCellOrder(2, [2, 1]);
+    if (putZuerst) { freePut(); await save; freeGet(); await load; }
+    else { freeGet(); await load; freePut(); await save; }
+    const order = Object.fromEntries(c.ideen.map(i => [i.id, i.sort_order]));
+    assert.deepEqual(order, { 1: 2, 2: 1 }, `neue Reihenfolge steht (PUT zuerst: ${putZuerst})`);
+  }
+});
+
 test('Stilles Laden überholt lautes mit gleichen Daten: Ladeanzeige wird abgeräumt', async () => {
   const rows = [idee(1)];
   const board = { ideen: rows, stages: ['offen', 'in_arbeit', 'erledigt', 'verworfen'], auto_check: true, rewritten_ids: [] };
@@ -129,4 +159,18 @@ test('Verschieben-Auswahl: geschlossen baut sie keine Zielliste, offen bleibt si
   c.ideen = [idee(1), idee(2, { page_id: 9 })];
   c.assigningId = 2;
   assert.deepEqual(c.assignTargetOptions().map(o => o.value), ['book:0', 'page:7']);
+});
+
+test('Stilles Laden überholt lautes und scheitert: Ladeanzeige weg, Fehler gemeldet', async () => {
+  const c = card([]);
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  let n = 0;
+  fetchImpl = async () => { if (++n === 1) { await gate; return okJson({ ideen: [] }); } throw new Error('Netz weg'); };
+  const loud = c.loadBoard();
+  await c.loadBoard({ silent: true });
+  release();
+  await loud;
+  assert.equal(c.loading, false);
+  assert.ok(c.errorMessage);
 });

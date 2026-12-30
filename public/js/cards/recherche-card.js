@@ -1,6 +1,7 @@
 // Alpine.data('rechercheCard') — Sub-Komponente der Recherche-/Wissensboard-Karte.
 // Buchweit geteiltes Archiv (alle Editoren sehen dieselben Schnipsel). Eigener
 // fachlicher State + Lifecycle; Root-Zugriffe via window.__app / $app.
+import { CARD_REQUEST } from './card-request.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { attachFullscreenSync } from '../fullscreen.js';
 import { rechercheMethods, rechercheBulkState, rechercheCrosscheckState } from '../book/recherche.js';
@@ -210,6 +211,7 @@ export function registerRechercheCard() {
       this._lifecycle = setupCardLifecycle(this, {
         name: 'recherche',
         showFlag: 'showRechercheCard',
+        tabRequest: { key: CARD_REQUEST.RECHERCHE_TAB, apply: (tab) => { this.viewMode = tab; }, current: () => this.viewMode },
         // Kein resetState: onBookChanged/onViewReset ersetzen den Default-Reset,
         // der Karten-Reset liegt vollstaendig in resetRecherche (board.js).
         timerKeys: ['_researchChatPollTimer', '_ivPollTimer', '_linkCheckTimer', '_crosscheckTimer'],

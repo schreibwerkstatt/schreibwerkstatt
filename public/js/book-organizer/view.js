@@ -10,6 +10,7 @@
 // einem Abschnitt starten immer zu: ihre Kopfzeile traegt den Abschnitt
 // (isSingleSectionChapter).
 
+import { writableBookOptions } from '../book-options.js';
 import { MAX_CHAPTER_DEPTH, COLLAPSE_THRESHOLD } from './constants.js';
 import { memoMethods } from '../cards/card-memo.js';
 import { numberFormat } from '../utils.js';
@@ -273,10 +274,7 @@ export const viewMethods = {
     const nav = Alpine.store('nav');
     return this._memo('bookMoveOpts', [nav.books, nav.selectedBookId], () => {
       const cur = String(nav.selectedBookId);
-      return (nav.books || [])
-        .filter(b => String(b.id) !== cur && !b.archived
-          && (b.role == null || b.role === 'owner' || b.role === 'editor'))
-        .map(b => ({ value: b.id, label: b.name || ('#' + b.id) }));
+      return writableBookOptions(nav.books, cur);
     });
   },
 

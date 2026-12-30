@@ -1,6 +1,6 @@
 // Kapitel-Erzählprofil-Prompts (Komplettanalyse-Phase «Erzählprofil»):
 // pro Kapitel erkannte Erzählperspektive/-zeit + Erzähler-/Fokusfigur, POV-Konfidenz +
-// Beleg, Spannungs-Intensität (Pacing) und dominante Themen/Motive/Symbole.
+// Beleg und Spannungs-Intensität (Pacing).
 // Single-Pass (ganzes Buch → Array) + Multi-Pass (ein Kapitel pro Call).
 //
 // Die perspektive-/erzaehlzeit-Keys sind deckungsgleich mit routes/jobs/narrative-labels.js
@@ -30,8 +30,7 @@ ${_TEMPUS_LEGENDE}
 - pov_beleg: kurzes wörtliches Zitat (5–15 Wörter), das die Perspektive belegt (z.B. eine Ich-Formulierung, eine Innensicht). Leer wenn kein prägnanter Beleg.
 - intensitaet: dramaturgische Spannungs-/Intensitätsstufe des Kapitels, ganzzahlig 1–5 (1 = ruhig/reflexiv/expositorisch, 2 = ansteigend, 3 = mittlere Spannung, 4 = hohe Spannung/Konflikt, 5 = Höhepunkt/Eskalation/Wendepunkt). Beurteile die erzählerische Wirkung, nicht die Wortzahl.
 - intensitaet_begruendung: 1 Satz, warum diese Stufe (was das Kapitel dramaturgisch trägt).
-- zusammenfassung: 1 Satz zum erzählerischen Fokus des Kapitels (worum es erzähltechnisch geht).
-- themen: die dominanten Themen, Motive und Symbole des Kapitels (je 2–5, absteigend nach Relevanz). Pro Eintrag: thema (kurze Bezeichnung, z.B. «Schuld», «das Meer», «zerbrochene Uhr»), typ («thema» = abstrakter Bedeutungskomplex, «motiv» = wiederkehrendes konkretes Element, «symbol» = bedeutungstragender Gegenstand/Bild), belege (2–4 kurze WÖRTLICHE Zitate aus dem Kapitel, je 3–12 Wörter, die das Thema/Motiv im Text belegen; verschiedene Textstellen, nicht dasselbe Zitat variiert; leeres Array nur, wenn sich wirklich keine Stelle wörtlich zitieren lässt). Nur textbelegte Themen – KEINE Spekulation, KEINE erfundenen oder paraphrasierten Zitate.`;
+- zusammenfassung: 1 Satz zum erzählerischen Fokus des Kapitels (worum es erzähltechnisch geht).`;
 
 const _PROFIL_ITEM = `{
       "perspektive": "ich|du|er_sie_personal|er_sie_auktorial|wir|gemischt",
@@ -41,8 +40,7 @@ const _PROFIL_ITEM = `{
       "pov_beleg": "kurzes wörtliches Zitat oder leer",
       "intensitaet": 3,
       "intensitaet_begruendung": "1 Satz",
-      "zusammenfassung": "1 Satz erzählerischer Fokus",
-      "themen": [{ "thema": "Bezeichnung", "typ": "thema|motiv|symbol", "belege": ["kurzes wörtliches Zitat", "weiteres Zitat aus anderer Textstelle"] }]
+      "zusammenfassung": "1 Satz erzählerischer Fokus"
     }`;
 
 /** Single-Pass: das ganze Buch → ein Profil-Eintrag pro Kapitel. `bookText === null`
@@ -76,33 +74,52 @@ Antworte mit diesem JSON-Schema:
 ${textBlock}`;
 }
 
+/** Werkstand des Buchs (routes/jobs/review-context.js#werkstandFor); '' = abgeschlossen. */
+function _werkstandTeil(w) {
+  if (!w?.inArbeit) return '';
+  const u = w.ungeschrieben;
+  const teile = [
+    'Der Autor hat das Buch NICHT als abgeschlossen markiert.',
+    w.zielProzent != null ? `Geschrieben sind etwa ${w.zielProzent} % des Zielumfangs.` : '',
+    u?.namen?.length ? `Angelegt, aber noch leer (${u.gesamt} Kapitel nach dem bisherigen Text): ${u.namen.map(n => `«${n}»`).join(', ')}${u.gesamt > u.namen.length ? ' …' : ''}.` : '',
+  ].filter(Boolean).join(' ');
+  return `
+WERKSTAND: ${teile}
+Alle Kennzahlen gelten nur für den geschriebenen Teil. Das letzte geschriebene Kapitel ist dann nicht der Buchschluss: KEINE Aussage über Schluss, Schlussdrittel, fehlenden Höhepunkt am Ende oder Figuren, die «bis zum Ende» fehlen. Zulässig ist, was der weitere Text noch aufnehmen kann («seit Kap. 12 nicht mehr aufgetreten»).${u?.namen?.length || (w.zielProzent != null && w.zielProzent < 90) ? '' : ' Spricht alles dafür, dass der Text trotzdem vollständig ist, bewerte ihn als Ganzes.'}
+`;
+}
+
 /** KI-Dach-Befund («Autoren-Befund»): verdichtet die bereits DETERMINISTISCH berechneten
  *  Struktur-Befunde (befund) zu einer priorisierten Autoren-Einschätzung. Das Modell darf
  *  NUR die gelieferten Kennzahlen benennen/priorisieren/formulieren — es erfindet keine
  *  neuen Befunde und schreibt keinen Buchtext (rein diagnostisch, rückwärtsgewandt). */
-export function buildAutorenBefundPrompt(bookName, befund, declared) {
+export function buildAutorenBefundPrompt(bookName, befund, declared, werkstand = null) {
   const decl = [
     declared?.erzaehlperspektive ? `Soll-Perspektive: ${declared.erzaehlperspektive}` : null,
     declared?.erzaehlzeit ? `Soll-Erzählzeit: ${declared.erzaehlzeit}` : null,
   ].filter(Boolean).join(', ');
-  return `Du bist Lektor:in und erstellst den «Autoren-Befund» für das Buch «${bookName}» — eine kurze, priorisierte Struktureinschätzung.
+  return `Du bist Lektor:in und erstellst den «Autoren-Befund» für das Buch «${bookName}» — eine kurze, priorisierte Einschätzung von Erzählweise und Spannung.
 
-Dir liegen DETERMINISTISCH aus dem Manuskript-Katalog berechnete Struktur-Befunde als JSON vor (Figuren-Präsenz/Absenz, Begegnungslücken, Pacing-Kurve, fallengelassene Motive, Ereignis-Dichte, Perspektiv-Konfidenz, Schauplatz-Nutzung). Kapitelangaben sind echte Kapitelnamen.
+Dir liegen DETERMINISTISCH aus dem Manuskript-Katalog berechnete Struktur-Befunde als JSON vor (Pacing-Kurve, Ereignis-Dichte, Abweichungen von der Erzählform, Perspektiv-Konfidenz). Kapitelangaben sind echte Kapitelnamen.
 
 STRIKTE REGELN:
 - Stütze JEDEN Befund AUSSCHLIESSLICH auf die gelieferten Zahlen/Fakten. Erfinde NICHTS, spekuliere nicht über den Inhalt, den du nicht siehst.
-- Jeder Befund nennt im Feld «beleg» die konkrete Kennzahl/Stelle, auf der er beruht (z.B. «Anna fehlt Kap. 4–21 (18 Kapitel)», «Spannungstief Kap. 12–16»).
+- Jeder Befund nennt im Feld «beleg» die konkrete Kennzahl/Stelle, auf der er beruht (z.B. «Spannungstief Kap. 12–16 (5 Kapitel)»).
 - Sei diagnostisch und rückwärtsgewandt: beschreibe, was strukturell auffällt, ggf. mit einem knappen handwerklichen Hinweis worauf zu achten ist. Schreibe KEINEN Buchtext, keine Szenen, keine Formulierungsvorschläge für das Manuskript.
-- Priorisiere: «hoch» nur für strukturell gravierende Muster (z.B. Hauptfigur verschwindet über weite Strecken, behauptete Beziehung ohne gemeinsame Szene, durchgehend flaches Pacing). Redundanzen weglassen.
-- Fehlt ein Abschnitt im JSON (z.B. «encounters», «droppedMotifs», «eventDeserts»), wurde er mangels Daten NICHT berechnet: leite daraus KEINEN Befund ab und erwähne ihn nicht. Ein vorhandenes, leeres Array heisst dagegen «geprüft, unauffällig».
+- Priorisiere: «hoch» nur für strukturell gravierende Muster (z.B. durchgehend flaches Pacing, wechselnde Erzählzeit ohne erkennbares Muster). Redundanzen weglassen.
+- Fehlt ein Abschnitt im JSON (z.B. «eventDeserts»), wurde er mangels Daten NICHT berechnet: leite daraus KEINEN Befund ab und erwähne ihn nicht. Ein vorhandenes, leeres Array heisst dagegen «geprüft, unauffällig».
+- Nur Befunde mit Handlungsbedarf: «text» endet mit dem, was der Autor prüfen oder entscheiden soll. Was du selbst als passend, folgerichtig, genretypisch oder unproblematisch einstufst, und was nur beschreibt, wie das Buch gebaut ist, lässt du weg.
 - Wenn die Befunde insgesamt unauffällig sind, gib wenige oder keine Einträge zurück und sage das in der Zusammenfassung.
+- «beleg» liest der Autor: in Worten mit Kapitelnamen und Zahlen («Präteritum statt Präsens in Kap. 4 und Kap. 9»). KEINE Feldnamen oder Rohwerte aus dem JSON (nicht «deviationCount 3», «sags leer»).
+- KEINE Aussagen über einzelne Figuren (Auftritte, Begegnungen, Entwicklung): dafür gibt es eine eigene Auswertung.
+- «pov.deviations» nennt je Kapitel, was abweicht: Perspektive und Erzählzeit getrennt halten und die Kapitel nennen. Haben die Kapitel laut Namen eine gemeinsame Form (z.B. Protokoll, Brief), benenne das Muster statt eines Fehlers.
 - Höchstens 8 Befunde.
-${decl ? `\nDeklarierte Erzählform: ${decl}\n` : ''}
+${decl ? `\nDeklarierte Erzählform: ${decl}\n` : ''}${_werkstandTeil(werkstand)}
 Antworte mit diesem JSON-Schema:
 {
   "zusammenfassung": "1–3 Sätze Gesamteinschätzung der Struktur",
   "befunde": [
-    { "kategorie": "figuren|pacing|struktur|perspektive|kohaerenz|thema|orte|dramaturgie", "prio": "hoch|mittel|niedrig", "titel": "kurze Überschrift", "text": "die Beobachtung", "beleg": "die konkrete Kennzahl/Stelle" }
+    { "kategorie": "pacing|struktur|perspektive|kohaerenz|dramaturgie", "prio": "hoch|mittel|niedrig", "titel": "kurze Überschrift", "text": "die Beobachtung", "beleg": "die konkrete Kennzahl/Stelle" }
   ]
 }
 

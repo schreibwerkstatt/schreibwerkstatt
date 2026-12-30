@@ -76,13 +76,12 @@
 /* Device-Variante: push-getriebener „Zuletzt bearbeitet auf <Gerät>"-Hint.
    Maximal diskret — kein Box-Chrome (Hintergrund/Border), nur abgedimmter
    Kleintext + schliessbares × — passiver Hinweis (kein Live-Signal, kein Alarm),
-   tritt gegenüber der aktiven Fremd-Presence komplett zurück. Farbe = muted Richtung
-   Hintergrund gefadet: dimmt symmetrisch in Light & Dark und bleibt lesbar (faint
-   wäre in Dark zu kontrastarm). */
+   tritt gegenüber der aktiven Fremd-Presence komplett zurück. Farbe =
+   tertiärer Text (subtle), die schwächste noch lesbare Stufe in Light & Dark. */
 .editor-presence-banner--device {
   display: flex;
   align-items: center;
-  color: color-mix(in srgb, var(--color-muted) 68%, var(--color-bg));
+  color: var(--color-subtle);
   padding: 0 var(--space-md);
   font-size: var(--font-size-xs);
   font-style: italic;
@@ -116,7 +115,7 @@
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--color-warn-text) 35%, transparent);
+  background: var(--color-warn-text);
   color: var(--color-bg);
   font-size: var(--font-em-70);
   line-height: 1;

@@ -168,6 +168,8 @@ function _capLabel(rk, raw, atSentenceStart) {
  * @param {Function} [opts.repetitionKey]  Grundform-Schlüssel (./repetition-key.js#makeRepetitionKey);
  *   ohne ihn vergleicht die Wiederholung Wortformen. `token` eines Wiederholungs-
  *   Treffers ist dann die Grundform.
+ * @param {Array<{at:number,words:number}>} [opts.gaps]  im Text ausgelassene Blöcke (Verlauf, Tabelle), nach `at` sortiert:
+ *   ihre Wörter zählen beim Abstand einer Wiederholung mit.
  * @returns {Array<{kind:string,rule?:string,start:number,end:number,token?:string,words?:number,distance?:number,after?:boolean,near?:boolean,other?:string,otherStart?:number,otherEnd?:number,label?:string}>}
  *   nach `start` sortiert; `after` = Wiederholungs-Gegenstück steht danach statt davor;
  *   `other` (nur Wiederholung) = das Gegenstück, wie es im Text steht (Anzeige; `token` ist der Vergleichsschlüssel), `otherStart`/`otherEnd` sein Ort; in einer Kette das nähere;
@@ -194,6 +196,8 @@ export function analyzeStyleText(text, opts = {}) {
   const re = new RegExp(STYLE_WORD_RE.source, 'gu');
   const speech = opts.skipDialog === true ? findDialogRanges(text) : [];
   let speechIdx = 0;
+  const gaps = opts.gaps || [];
+  let gapIdx = 0;
   let wordIdx = 0;
   let m;
   while ((m = re.exec(text)) !== null) {
@@ -201,6 +205,7 @@ export function analyzeStyleText(text, opts = {}) {
     const w = styleWordKey(raw);
     const start = m.index;
     const end = start + raw.length;
+    while (gapIdx < gaps.length && gaps[gapIdx].at <= start) wordIdx += gaps[gapIdx++].words;
     while (speechIdx < speech.length && speech[speechIdx][1] <= start) speechIdx++;
     const spoken = speechIdx < speech.length && speech[speechIdx][0] <= start;
     if (on('filler') && !spoken && lang.isFiller(w, text, start, end)) hits.push({ kind: 'filler', start, end, token: w });

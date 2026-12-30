@@ -248,6 +248,16 @@ test('_writeHash: Rückblick ohne ID wird vom nächsten Eintrag ersetzt, sonst i
   }
 });
 
+test('_writeHash: Rückblick ohne ID → Klick auf «Verlauf» ist ein Schritt, der gemerkte Reiter beim Öffnen nicht', () => {
+  for (const [acted, kind] of [[true, 'push'], [false, 'replace']]) {
+    const c = makeCtx({ hash: '#book/42/rueckblick' });
+    c._hashInitialized = true;
+    c._hashUserActed = acted;
+    c._writeHash('#book/42/rueckblick/verlauf');
+    assert.equal(globalThis.history.calls.at(-1).kind, kind);
+  }
+});
+
 test('_hashCategory: anderes Buch → andere Kategorie (push)', () => {
   const c = makeCtx();
   assert.notEqual(c._hashCategory('#book/42/figuren'), c._hashCategory('#book/99/figuren'));
@@ -269,6 +279,56 @@ test('_hashCategory: jeder Abschnitt ist eine eigene Kategorie (push)', () => {
 });
 
 // ── _writeHash ───────────────────────────────────────────────────────────────
+test('_computeHash: Ansicht und Unter-Reiter stehen in der Adresse', () => {
+  for (const [flag, nav, tabs, want] of [
+    ['showOrteCard', {}, { orteTab: 'grid' }, 'orte/grid'],
+    ['showOrteCard', {}, { orteTab: 'list' }, 'orte'],
+    ['showSzenenCard', {}, { szenenTab: 'grid' }, 'szenen/grid'],
+    ['showRechercheCard', {}, { rechercheTab: 'status' }, 'recherche/status'],
+    ['showIdeenBoardCard', {}, { ideenBoardTab: 'list' }, 'ideen/list'],
+    ['showTagebuchRueckblickCard', { rueckblickEntryId: 7 }, {}, 'rueckblick/7'],
+    ['showTagebuchRueckblickCard', { rueckblickEntryId: 7 }, { rueckblickListTab: 'list' }, 'rueckblick/7/list'],
+    ['showTagebuchRueckblickCard', { rueckblickEntryId: 7 }, { rueckblickTab: 'verlauf', rueckblickListTab: 'list' }, 'rueckblick/verlauf/list'],
+    ['showMotivCard', { motivId: 5 }, { motivTab: 'graph', motivDetailTab: 'details' }, 'motiv/5'],
+    ['showMotivCard', { motivId: 5 }, { motivTab: 'outline', motivDetailTab: 'occ' }, 'motiv/outline/5/occ'],
+    ['showMotivCard', { motivId: 5 }, { motivTab: 'band', motivDetailTab: 'occ' }, 'motiv/band'],
+    ['showMotivCard', {}, { motivDetailTab: 'occ' }, 'motiv'],
+  ]) {
+    const c = makeCtx();
+    c.selectedBookId = 42;
+    c[flag] = true;
+    Object.assign(c.$store.nav, nav, { cardTab: tabs });
+    assert.equal(c._computeHash(), '#book/42/' + want);
+  }
+  const c = makeCtx();
+  c.showAdminSettingsCard = true;
+  c.$store.nav.cardTab = { adminSettingsTab: 'provider', adminProviderTab: 'ollama' };
+  assert.equal(c._computeHash(), '#admin/settings/provider/ollama');
+  c.$store.nav.cardTab.adminSettingsTab = 'smtp';
+  assert.equal(c._computeHash(), '#admin/settings/smtp');
+});
+
+test('_computeHash: gewählter Ort steht nur in der Liste in der Adresse, die Tabelle zeigt keinen', () => {
+  const c = makeCtx();
+  c.selectedBookId = 42; c.showOrteCard = true; c.selectedOrtId = 'ort_1';
+  assert.equal(c._computeHash(), '#book/42/ort/ort_1');
+  c.$store.nav.cardTab = { orteTab: 'grid' };
+  assert.equal(c._computeHash(), '#book/42/orte/grid');
+});
+
+test('_hashCategory: Reiter-Segmente sind keine Einträge, Einträge mit Reiter bleiben derselbe', () => {
+  const c = makeCtx();
+  const cat = (h) => c._hashCategory('#book/42/' + h);
+  assert.equal(cat('recherche/status'), cat('recherche'));
+  assert.equal(cat('motiv/band'), cat('motiv'));
+  assert.equal(cat('motiv/5/occ'), cat('motiv/5'));
+  assert.equal(cat('motiv/outline/5'), cat('motiv/5'));
+  assert.notEqual(cat('motiv/5'), cat('motiv/6'));
+  assert.equal(cat('rueckblick/7/list'), cat('rueckblick/7'));
+  assert.equal(cat('rueckblick/list'), cat('rueckblick'));
+  assert.notEqual(cat('rueckblick/verlauf'), cat('rueckblick'));
+});
+
 test('_writeHash: erster Write → replaceState (kein neuer History-Eintrag)', () => {
   const c = makeCtx();
   c._writeHash('#book/42/figuren');
@@ -283,10 +343,46 @@ test('_writeHash: Kategorie-Wechsel → pushState', () => {
   assert.equal(globalThis.history.calls.at(-1).kind, 'push');
 });
 
-test('_writeHash: gleiche Kategorie (Figuren-Reiter) → replaceState', () => {
+test('_writeHash: Reiter stellt sich selbst ein (Karte öffnet, Rückfall) → replaceState', () => {
   const c = makeCtx({ hash: '#book/42/figuren/alter' });
   c._hashInitialized = true;
   c._writeHash('#book/42/figuren/familie');
+  assert.equal(globalThis.history.calls.at(-1).kind, 'replace');
+});
+
+test('_writeHash: Reiterwechsel des Users → pushState, je Aktion höchstens ein Schritt', () => {
+  for (const [from, to] of [['#book/42/figuren/praesenz', '#book/42/figuren/alter'], ['#book/42/figuren/praesenz', '#book/42/figuren'],
+    ['#book/42/plot', '#book/42/plot/links'], ['#profil', '#profil/ai'], ['#admin/usage', '#admin/usage/jobs'], ['#book/42/kapitel/1', '#book/42/kapitel/2']]) {
+    const c = makeCtx({ hash: from });
+    c._hashInitialized = true;
+    c._hashUserActed = true;
+    c._writeHash(to);
+    assert.equal(globalThis.history.calls.at(-1).kind, 'push', `${from} → ${to}`);
+    // Was die Karte danach von sich aus nachzieht, gehört zum selben Schritt.
+    globalThis.location.hash = to;
+    c._writeHash(from);
+    assert.equal(globalThis.history.calls.at(-1).kind, 'replace', `${to} → ${from}`);
+  }
+});
+
+test('_writeHash: Karte öffnet und stellt ihren gemerkten Reiter ein → ein Schritt', () => {
+  const c = makeCtx({ hash: '#book/42/orte' });
+  c._hashInitialized = true;
+  c._hashUserActed = true;
+  c._writeHash('#book/42/plot');
+  globalThis.location.hash = '#book/42/plot';
+  c._writeHash('#book/42/plot/links');
+  assert.deepEqual(globalThis.history.calls.map(x => x.kind), ['push', 'replace']);
+});
+
+test('_onHashChange: nach Zurück gilt der alte Klick nicht mehr — ein Rückfall-Reiter kappt «Vorwärts» nicht', async () => {
+  const c = makeCtx({ hash: '#book/42/figuren/familie' });
+  c.selectedBookId = '42';
+  c._hashInitialized = true;
+  c._hashUserActed = true;
+  c._applyHash = async () => {};
+  await c._onHashChange({});
+  c._writeHash('#book/42/figuren/figur');
   assert.equal(globalThis.history.calls.at(-1).kind, 'replace');
 });
 
@@ -569,4 +665,43 @@ test('_applyHash: Liste ohne ID zieht die URL nach, aber nur, wenn ihre Karte of
     await new Promise(r => setTimeout(r, 5));
     assert.equal(synced, opens ? 1 : 0);
   }
+});
+
+// Öffnen dauert (Partial, Übergang): wählt der User in der Zeit ein Motiv, darf
+// die Adresse von vorher die Auswahl nicht mehr aufheben bzw. überschreiben.
+test('Motiv-Adresse: Auswahl während des Öffnens bleibt, sonst wird die Adresse angewandt', async () => {
+  const selects = () => events.filter(e => e.type === 'motiv:select').map(e => e.detail.motifId);
+  for (const args of [[], ['5']]) {
+    const c = makeCtx();
+    c._openCardOnUrlTab = async () => {};
+    c._openCardOnUrlSubTab = async () => {};
+    events.length = 0;
+    await c._applyMotivHash(args);
+    assert.deepEqual(selects(), [args[0] ?? null], 'ohne Eingriff: Adresse gilt');
+
+    let resynced = 0;
+    c._resyncAfterApply = () => { resynced++; };
+    const pickDuringOpen = async () => { c.$store.nav.motivId = 7; };
+    c._openCardOnUrlTab = pickDuringOpen;
+    c._openCardOnUrlSubTab = pickDuringOpen;
+    events.length = 0;
+    await c._applyMotivHash(args);
+    assert.deepEqual(selects(), [], 'Auswahl des Users bleibt');
+    assert.equal(resynced, 1, 'die Adresse zieht auf die Auswahl nach');
+    assert.equal(c.$store.nav.motivId, 7);
+  }
+});
+
+test('Sprung zu einem Motiv: ein einziger Verlaufsschritt, direkt auf das Ziel', async () => {
+  const { appNavigationMethods } = await import('../../public/js/app/app-navigation.js');
+  const c = makeCtx();
+  Object.assign(c, { _navDepth: 0, _beginNavigation: appNavigationMethods._beginNavigation, _endNavigation: appNavigationMethods._endNavigation });
+  c.selectedBookId = '42';
+  c.$store.nav.motivId = 5; // zuletzt in der Motiv-Werkstatt gewählt
+  c.toggleMotivCard = async () => { c.showMotivCard = true; };
+  const written = [];
+  c._writeHash = (h) => { written.push(h); };
+  await appNavigationMethods.openMotifById.call(c, 7);
+  assert.equal(written.length, 1);
+  assert.match(written[0], /motiv\/7$/);
 });

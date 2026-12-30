@@ -32,20 +32,27 @@
               x-text="v.typ ? $app.t('chat.typ.' + v.typ) : ''"></span>
           </span>
           <span class="chat-vorschlag-actions">
-            <button type="button" class="chat-vorschlag-btn" x-show="$app.canEdit() && !v._applied && !v._discarded"
-              @click="applyChatVorschlag(v, msgIdx, vIdx)" :disabled="!!v._applying || chatLoading">
+            <button type="button" class="icon-btn icon-btn--ghost icon-btn--success" x-show="$app.canEdit() && !v._applied && !v._discarded"
+              @click="applyChatVorschlag(v, msgIdx, vIdx)" :disabled="!!v._applying || chatLoading"
+              :data-tip="$app.t('chat.apply')" :aria-label="$app.t('chat.apply')">
               <span x-show="v._applying" class="spinner"></span>
-              <span x-text="v._applying ? $app.t('common.saving') : $app.t('chat.apply')"></span>
+              <svg x-show="!v._applying" class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
             </button>
-            <button type="button" class="chat-vorschlag-btn chat-vorschlag-btn--ghost" x-show="$app.canEdit() && !v._applied && !v._discarded"
+            <button type="button" class="icon-btn icon-btn--ghost" :class="{ 'is-active': v._editing }" :aria-expanded="!!v._editing" x-show="$app.canEdit() && !v._applied && !v._discarded"
               @click="editChatVorschlag(v)" :disabled="!!v._applying"
-              x-text="v._editing ? $app.t('chat.proposalEditDone') : $app.t('chat.proposalEdit')"></button>
-            <button type="button" class="chat-vorschlag-btn" x-show="$app.canEdit() && v._applied"
+              :data-tip="$app.t(v._editing ? 'chat.proposalEditDone' : 'chat.proposalEdit')" :aria-label="$app.t(v._editing ? 'chat.proposalEditDone' : 'chat.proposalEdit')">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
+            </button>
+            <button type="button" class="icon-btn icon-btn--ghost" x-show="$app.canEdit() && v._applied"
               @click="undoChatVorschlag(msgIdx, vIdx)" :disabled="!v._undoable || !!v._applying || chatLoading"
-              :data-tip="v._undoable ? null : $app.t(v._rich ? 'chat.undoRich' : 'chat.undoChanged')" x-text="$app.t('chat.undo')"></button>
-            <button type="button" class="chat-vorschlag-btn chat-vorschlag-btn--ghost" x-show="!v._applied"
+              :data-tip="$app.t(v._undoable ? 'chat.undo' : v._rich ? 'chat.undoRich' : 'chat.undoChanged')" :aria-label="$app.t('chat.undo')">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#undo"/></svg>
+            </button>
+            <button type="button" class="icon-btn icon-btn--ghost" x-show="!v._applied"
               @click="toggleDiscardChatVorschlag(msgIdx, vIdx)" :disabled="!!v._applying"
-              x-text="v._discarded ? $app.t('chat.restore') : $app.t('chat.discard')"></button>
+              :data-tip="v._discarded ? $app.t('chat.restore') : $app.t('chat.discard')" :aria-label="v._discarded ? $app.t('chat.restore') : $app.t('chat.discard')">
+              <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + (v._discarded ? 'rotate-ccw' : 'x')"/></svg>
+            </button>
           </span>
         </div>
         <template x-if="v._editing && !v._applied">

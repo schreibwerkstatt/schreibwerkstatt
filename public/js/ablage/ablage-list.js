@@ -66,6 +66,22 @@ export function stashErrorMessage(e, fallbackKey = 'ablage.error.save') {
   return tRaw(fallbackKey);
 }
 
+/** Passage ablegen und das Ergebnis melden. Rückgabe: true = liegt in der Ablage. */
+export async function stashPassage(html, { pageId = null } = {}) {
+  if (!html) {
+    stashToast(tRaw('ablage.addNothing'), 'warn');
+    return false;
+  }
+  try {
+    await postStash(_bookId(), { html, pageId });
+    stashToast(tRaw('ablage.added'), 'ok');
+    return true;
+  } catch (e) {
+    stashToast(stashErrorMessage(e), 'err');
+    return false;
+  }
+}
+
 /** Rückmeldung als Toast (`severity`: 'ok' | 'warn' | 'err'). */
 export function stashToast(message, severity = 'ok') {
   window.__app?._showJobToast?.({ message, severity, jobType: 'ablage', bookId: _bookId() });
@@ -104,7 +120,8 @@ export const ablageListMethods = {
   },
 
   // `quiet`: stiller Abgleich — keine Ladeanzeige, Liste bleibt bei Fehler stehen.
-  async ablageLoad({ quiet = false } = {}) {
+  // `showError`: Fehler trotzdem melden (Suche: die alte Liste passt nicht zur Eingabe).
+  async ablageLoad({ quiet = false, showError = !quiet } = {}) {
     const bookId = _bookId();
     if (!bookId) return;
     const isCurrent = loadToken(this, '_ablageSeq', bookId);
@@ -122,7 +139,7 @@ export const ablageListMethods = {
       this.ablageError = '';
     } catch (e) {
       if (e?.name === 'AbortError' || !isCurrent.latest()) return;
-      if (!quiet || !this.ablageEntries.length) this.ablageError = tRaw('ablage.error.load');
+      if (showError || !this.ablageEntries.length) this.ablageError = tRaw('ablage.error.load');
     } finally {
       if (isCurrent.latest()) this.ablageLoading = false;
     }
@@ -131,13 +148,17 @@ export const ablageListMethods = {
   // Suchfeld (@input): neu laden, sobald der User eine Pause macht.
   ablageQueryChanged() {
     clearTimeout(this._ablageQueryTimer);
-    this._ablageQueryTimer = setTimeout(() => this.ablageLoad({ quiet: true }), SEARCH_DEBOUNCE_MS);
+    this._ablageQueryTimer = setTimeout(() => this.ablageSearch(), SEARCH_DEBOUNCE_MS);
   },
 
   ablageClearQuery() {
     this.ablageQuery = '';
     clearTimeout(this._ablageQueryTimer);
-    this.ablageLoad({ quiet: true });
+    this.ablageSearch();
+  },
+
+  ablageSearch() {
+    return this.ablageLoad({ quiet: true, showError: true });
   },
 
   ablageDate(entry) {
@@ -180,17 +201,27 @@ export const ablageListMethods = {
     if (!entry || this.ablageBusyId) return;
     const app = window.__app;
     const ok = await app.appConfirm({ message: tRaw('ablage.deleteConfirm'), danger: true });
-    if (!ok) return;
+    if (ok) await this._ablageRemove(entry);
+  },
+
+  // Eintrag löschen, Fehler als Toast. `toPageId`: Abschnitt, in den die Passage
+  // eben eingefügt wurde — der Server übergibt ihm ihre Bilder.
+  async _ablageRemove(entry, { toPageId = null } = {}) {
     const bookId = _bookId();
     this.ablageBusyId = entry.id;
     try {
-      await sendJson(`/stash/${bookId}/${entry.id}`, 'DELETE');
+      await sendJson(`/stash/${bookId}/${entry.id}` + (toPageId ? `?to_page=${toPageId}` : ''), 'DELETE');
       this.ablageEntries = this.ablageEntries.filter((x) => x.id !== entry.id);
       _changed(bookId);
+      return true;
     } catch (e) {
       // Schon anderswo gelöscht: Liste nachziehen statt Fehler.
-      if (e?.status === 404) this.ablageEntries = this.ablageEntries.filter((x) => x.id !== entry.id);
-      else stashToast(stashErrorMessage(e, 'ablage.error.delete'), 'err');
+      if (e?.status === 404) {
+        this.ablageEntries = this.ablageEntries.filter((x) => x.id !== entry.id);
+        return true;
+      }
+      stashToast(stashErrorMessage(e, 'ablage.error.delete'), 'err');
+      return false;
     } finally {
       this.ablageBusyId = null;
     }

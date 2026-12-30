@@ -2,12 +2,14 @@
 // (editorToolbarCard). Im Fokus-Modus deaktiviert (Trigger im keydown-Dispatch
 // hinter dem Focus-Hard-Stop).
 
-import { getEditEl, placeCaretIn, replaceBlockOutsideList, SLASH_ITEMS, _formatStamp, historyStep, emptyParagraph } from './_shared.js';
+import { getEditEl, caretRangeIn, placeCaretIn, replaceBlockOutsideList, SLASH_ITEMS, _formatStamp, historyStep, emptyParagraph } from './_shared.js';
 import { isJournalisticBuchtyp } from '../../../cards/feature-registry.js';
-import { createTodoList, TODO_ITEM_SEL, TODO_TEXT_SEL } from '../../shared/todo-html.js';
-import { promoteSubLists, isListEl, splitWrapperAtLine } from '../line-merge.js';
+import { createTodoList } from '../../shared/todo-html.js';
 import { mergeAdjacentLists } from '../list-ops.js';
-import { placeBlockNode } from './caret-panel.js';
+import { isEmptySlot, placeBlockNode } from './caret-panel.js';
+import {
+  convertSlashBlock, convertSlashLines, placeOutsideWrapper, sameKind, slashConvertTargets, textTarget,
+} from './slash-convert.js';
 import { MSG_THREAD_SEL } from '../../../messages/msg-html.js';
 import { hotkeyText } from '../../../hotkeys.js';
 import { visibleBand } from '../../../viewport-band.js';
@@ -20,45 +22,11 @@ const SLASH_MAX_H = 360;
 // Trigger-Block überlappen und das ganze sichtbare Band nutzen (bleibt scrollbar).
 const SLASH_MIN_H = 140;
 
-// Setzt `replacement` an die Stelle von `block`. In einer Liste über
-// `replaceBlockOutsideList` (Invariante 19); eine Zeile in Zitat/Gedicht/
-// Verlauf teilt den Wrapper, `replacement` steht zwischen den Hälften
-// (line-merge.js#splitWrapperAtLine — die hintere Hülle behält `data-src`).
-function placeOutsideWrapper(editEl, block, replacement) {
-  const parent = block.parentNode;
-  if (parent === editEl || isListEl(parent) || block.tagName === 'LI') {
-    replaceBlockOutsideList(editEl, block, replacement);
-  } else {
-    splitWrapperAtLine(block, parent, { insert: replacement });
-  }
-}
-
 // Wrapper, die nur Zeilen tragen: ein Verlauf nur Nachrichtenzeilen, ein
 // Gedicht nur Verse (vgl. caret-panel.js#INSERT_ESCAPE_SEL). Eine Liste,
 // Checkliste, ein Zitat oder ein anderer Wrapper darin wäre ungültige Struktur —
 // der PDF-Walker liest dort nur `<p>`-Kinder, der Inhalt fiele weg.
 const LINE_ONLY_SEL = `div.poem, ${MSG_THREAD_SEL}`;
-
-// Schreibfläche eines Blocks: in der Checkbox-Zeile das `.todo-text` (die
-// Checkbox ist Struktur, nie Ort für Text), sonst der Block selbst.
-function textTarget(block) {
-  return block.matches?.(TODO_ITEM_SEL) ? (block.querySelector(TODO_TEXT_SEL) || block) : block;
-}
-
-// Ist `block` schon von der Art, die `item` erzeugt? Dann baut die Wahl nichts
-// um — sonst entstünden eine dreigeteilte Liste, ein Zitat im Zitat oder zwei
-// gleiche Blöcke nacheinander. Gilt im leeren Block wie im Umwandeln-Modus.
-function sameKind(editEl, block, item) {
-  const parent = block.parentNode;
-  const isTodo = !!block.matches?.(TODO_ITEM_SEL);
-  if (item.todoList) return isTodo;
-  if (item.list) return !isTodo && parent?.tagName === item.tag.toUpperCase();
-  if (item.wrapP) {
-    return parent?.tagName === item.tag.toUpperCase()
-      && (!item.className || parent.classList.contains(item.className));
-  }
-  return parent === editEl && block.tagName === item.tag.toUpperCase();
-}
 
 // Caret hinter einen Textknoten (linkedom/ohne Selection-API: nichts tun).
 function caretAfterText(node) {
@@ -67,6 +35,19 @@ function caretAfterText(node) {
   const r = document.createRange();
   r.setStart(node, node.length);
   r.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(r);
+}
+
+// Markierung über die umgewandelten Zeilen — sie lassen sich gleich weiter
+// bearbeiten, wie nach Fett oder Kursiv.
+function selectLines(lines) {
+  const sel = document.getSelection?.();
+  const last = lines[lines.length - 1];
+  if (!sel || !last) return;
+  const r = document.createRange();
+  r.setStart(lines[0], 0);
+  r.setEnd(last, last.childNodes.length);
   sel.removeAllRanges();
   sel.addRange(r);
 }
@@ -168,13 +149,14 @@ export const slashMethods = {
   // Öffnen aufgelöst (Label, Gruppen-Label, Suchbegriffe, Modifier-Klasse,
   // Stempel, Kürzel) — das Template liest dann nur Properties. Am Anfang eines
   // Blocks mit Text (`_slashConvert`) nur die Blocktypen: Einfügen, Umbruch und
-  // Teilen setzen einen leeren Trigger-Block voraus.
+  // Teilen setzen einen leeren Trigger-Block voraus. Für mehrere Zeilen ohne
+  // Nachrichtenverlauf — dafür hat die Bubble Knöpfe mit Seitenwahl.
   _buildSlashLabels() {
     const app = window.__app;
     const journalistic = isJournalisticBuchtyp(app?.currentBuchtyp?.());
     const isMac = !!globalThis.Alpine?.store?.('shell')?.isMac;
     const items = (this._slashConvert ? SLASH_ITEMS.filter(it => it.group === 'block') : SLASH_ITEMS)
-      .filter(it => !it.journalistic || journalistic);
+      .filter(it => (!it.journalistic || journalistic) && !(this._slashLines && it.key === 'msgthread'));
     return items.map(it => ({
       key: it.key,
       group: it.group,
@@ -249,10 +231,13 @@ export const slashMethods = {
   },
 
   // `convert`: Trigger am Anfang eines Blocks mit Text — die Wahl wandelt diesen
-  // Block samt Inhalt um (`_convertSlashBlock`), statt einen leeren zu ersetzen.
-  _openSlashAt(block, { convert = false } = {}) {
+  // Block samt Inhalt um (`convertSlashBlock`), statt einen leeren zu ersetzen.
+  // `lines`: mehrere markierte Zeilen gemeinsam (`openSlashForSelection`);
+  // `block` ist dann nur der Anker des Menüs.
+  _openSlashAt(block, { convert = false, lines = null } = {}) {
     this._slashBlock = block;
     this._slashConvert = convert;
+    this._slashLines = lines;
     this.slashIdx = 0;
     this.slashQuery = '';
     // Labels, Suchbegriffe und «Zuletzt» beim nächsten Lesen neu auflösen.
@@ -271,6 +256,25 @@ export const slashMethods = {
     this._schedSlashPosition();
   },
 
+  // Bubble-Knopf «Absätze umwandeln»: das Menü für die markierten Zeilen. Fokus
+  // und Markierung bleiben im Editor, getippt wird in den Filter. Erst nach dem
+  // Klick öffnen — dessen `click.outside` schlösse das Menü sofort wieder.
+  openSlashForSelection() {
+    const app = window.__app;
+    if (!app?.editMode || app.focusActive) return;
+    const editEl = getEditEl();
+    const lines = slashConvertTargets(caretRangeIn(editEl), editEl);
+    if (lines.length < 2) return;
+    // Anker ist die Zeile am bewegten Ende der Markierung: dort steht auch die
+    // Bubble, der Anfang kann aus dem Bild gescrollt sein.
+    const focus = document.getSelection()?.focusNode;
+    const anchor = lines.find((l) => l.contains(focus)) || lines[lines.length - 1];
+    this._hideBubble();
+    setTimeout(() => {
+      if (window.__app?.editMode && anchor.isConnected) this._openSlashAt(anchor, { convert: true, lines });
+    }, 0);
+  },
+
   // `literal`: der Schrägstrich war vielleicht Text («/usr», «1/2», «/» am
   // Zeilenanfang): Esc, Tab, Caret-Bewegung, Klick daneben, ein Kürzel oder ein
   // Filter ohne Treffer setzen «/» + Getipptes als Text — im leeren Block wie am
@@ -280,13 +284,19 @@ export const slashMethods = {
   // Browser scrollte sonst zum Caret zurück, und ein Klick in ein anderes Feld
   // verlöre seinen Fokus an den Editor. Der gesetzte Text ist ein eigener
   // Undo-Schritt (`historyStep`), getrennt vom danach Getippten.
+  // Für mehrere markierte Zeilen gab es keinen Schrägstrich: nie Text setzen,
+  // er ersetzte die Markierung.
   _closeSlash({ literal = false, quiet = false } = {}) {
-    const text = literal ? '/' + (this.slashQuery || '') : '';
+    const multi = !!this._slashLines;
+    const text = literal && !multi ? '/' + (this.slashQuery || '') : '';
     const block = this._slashBlock;
     this.slashShow = false;
     this.slashQuery = '';
     this._slashBlock = null;
     this._slashConvert = false;
+    this._slashLines = null;
+    // Die Markierung steht noch: ohne selectionchange käme die Bubble nicht wieder.
+    if (multi) this._scheduleBubble();
     if (quiet) {
       if (text && block?.isConnected) {
         historyStep();
@@ -319,8 +329,19 @@ export const slashMethods = {
     historyStep();
     rememberSlashRecent(item.key);
 
-    if (this._slashConvert) {
-      this._convertSlashBlock(editEl, block, item);
+    const lines = this._slashLines;
+    if (lines) {
+      const done = convertSlashLines(editEl, lines.filter((l) => editEl.contains(l)), item);
+      selectLines(done);
+      window.__app?._markEditDirty?.();
+      this._closeSlash();
+      return;
+    }
+
+    // Auch wenn Text in den leeren Trigger-Block kam, während das Menü offen war
+    // (Eingabe ohne Taste): umwandeln statt ihn mit dem Block zu verwerfen.
+    if (this._slashConvert || (item.group === 'block' && !isEmptySlot(block))) {
+      convertSlashBlock(editEl, block, item);
       window.__app?._markEditDirty?.();
       this._closeSlash();
       return;
@@ -332,6 +353,13 @@ export const slashMethods = {
     if (item.xref) {
       this._closeSlash();
       this.openXrefInput?.();
+      return;
+    }
+
+    // Quellenbeleg: derselbe Weg, Beleg-Picker am Caret (toolbar/cite.js).
+    if (item.cite) {
+      this._closeSlash();
+      this.openCiteInput?.();
       return;
     }
 
@@ -462,51 +490,5 @@ export const slashMethods = {
     placeCaretIn(caretTarget);
     window.__app?._markEditDirty?.();
     this._closeSlash();
-  },
-  // Umwandeln-Modus: `block` (mit Text) wird zum gewählten Blocktyp, sein
-  // Inline-Inhalt wandert mit, der Caret steht danach am Anfang. Quelle des
-  // Inhalts ist in der Checkbox-Zeile das `.todo-text` (die Checkbox ist
-  // Struktur), in einer Listenzeile der Text ohne Unterlisten (die rücken an
-  // ihre Stelle). Eingesetzt wird wie beim leeren Block — in einer Liste über
-  // `replaceBlockOutsideList` (Invariante 19), in Zitat/Gedicht/Verlauf als
-  // eigener Block, der den Wrapper an dieser Zeile teilt. Markup der
-  // Checkbox-Liste und des Verlaufs nur aus ihren SSoT-Modulen.
-  _convertSlashBlock(editEl, block, item) {
-    // Schon von dieser Art (Zeile im Zitat → Zitat, Listenzeile → Liste): nichts
-    // umbauen, sonst entstünden zwei gleiche Blöcke direkt nacheinander.
-    if (sameKind(editEl, block, item)) {
-      placeCaretIn(textTarget(block));
-      return;
-    }
-    if (block.tagName === 'LI') promoteSubLists(block);
-    const source = textTarget(block);
-    const frag = document.createDocumentFragment();
-    while (source.firstChild) frag.appendChild(source.firstChild);
-    let replacement;
-    let target;
-    if (item.todoList) {
-      const todo = createTodoList();
-      replacement = todo.list;
-      target = todo.text;
-    } else if (item.list) {
-      replacement = document.createElement(item.tag);
-      target = document.createElement('li');
-      replacement.appendChild(target);
-    } else if (item.wrapP) {
-      replacement = document.createElement(item.tag);
-      if (item.className) replacement.className = item.className;
-      target = document.createElement('p');
-      if (item.innerClass) target.className = item.innerClass;
-      replacement.appendChild(target);
-    } else {
-      replacement = document.createElement(item.tag);
-      target = replacement;
-    }
-    target.replaceChildren(frag);
-    if (!target.childNodes.length) target.appendChild(document.createElement('br'));
-    placeOutsideWrapper(editEl, block, replacement);
-    // Neben einer gleichartigen Liste: anhängen statt zweite Liste daneben.
-    if (item.list || item.todoList) mergeAdjacentLists(replacement);
-    placeCaretIn(target);
   },
 };

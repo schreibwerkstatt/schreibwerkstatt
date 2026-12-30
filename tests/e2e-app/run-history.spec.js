@@ -156,7 +156,7 @@ test('Motiv-Brainstorm: Übernehmen legt das Motiv an', async ({ page }) => {
   await page.evaluate(() => window.__app.toggleMotivCard());
   const card = page.locator('.card--motiv');
   await card.locator('.history-bar .history-item').click();
-  const adopt = card.locator('.motiv-suggestions .chat-vorschlag-btn').first();
+  const adopt = card.locator('.motiv-suggestions .chat-vorschlag-actions button').first();
   await expect(adopt).toBeEnabled();
   await adopt.click();
   await expect.poll(() => posted?.name).toBe('Spiegel');

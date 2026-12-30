@@ -1,6 +1,6 @@
 @layer components {
 /* Kapitel-Erzählprofil-Karte: POV/Erzählzeit pro Kapitel (+ Abweichung),
-   Spannungskurve (Intensität 1–5) und Themen-/Motiv-Verteilung.
+   Spannungskurve (Intensität 1–5) und Buch-Befund.
    Akzentfarbe über var(--card-accent) (Mapping in card-accents.css). */
 
 .erzaehlprofil-body {
@@ -20,6 +20,12 @@
   color: var(--card-accent);
   font-size: var(--font-size-sm);
   font-weight: var(--fw-semibold);
+}
+
+/* Hinweis statt Abweichung: Kapitel, in denen die Erzählform wechselt. */
+.erzaehlprofil-mixed-note {
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
 }
 
 .erzaehlprofil-section {
@@ -103,6 +109,13 @@
   opacity: 0;
 }
 
+/* Angelegtes, noch leeres Kapitel: gestrichelter Umriss statt Track. */
+.erzaehlprofil-curve-col--planned::before {
+  background: transparent;
+  border: 1px dashed var(--color-border);
+  border-bottom: 0;
+}
+
 .erzaehlprofil-curve-legend {
   display: flex;
   justify-content: space-between;
@@ -174,92 +187,24 @@
   color: var(--color-text);
 }
 
-/* ── Themen-Chips + Belege ──────────────────────────────────────────────── */
-.erzaehlprofil-themen {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
-}
-
-/* Ein Thema/Motiv: Chip in einer Zeile, darunter die belegenden Zitate. */
-.erzaehlprofil-thema {
+/* ── Erzähler-/Fokusfiguren-Verteilung ──────────────────────────────────── */
+.erzaehlprofil-dist {
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
 }
 
-.erzaehlprofil-thema-chip {
-  align-self: flex-start;
-  padding: var(--pad-badge);
-  border-radius: var(--radius-none);
-  font-size: var(--font-size-mini);
-  border: 1px solid color-mix(in srgb, var(--card-accent) 40%, transparent);
-  color: var(--card-accent);
-  background: color-mix(in srgb, var(--card-accent) 8%, transparent);
-}
-
-/* Zitatliste unter dem Chip: eingerückt, dezent, ohne Marker. */
-.erzaehlprofil-thema-belege {
-  list-style: none;
-  margin: 0;
-  padding: 0 0 0 var(--space-sm);
-  border-left: 2px solid color-mix(in srgb, var(--card-accent) 25%, transparent);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-}
-
-.erzaehlprofil-thema-chip[data-typ="motiv"] {
-  border-style: dashed;
-}
-
-.erzaehlprofil-thema-chip[data-typ="symbol"] {
-  background: color-mix(in srgb, var(--card-accent) 16%, transparent);
-  font-weight: var(--fw-semibold);
-}
-
-/* ── Themen-Verteilung ──────────────────────────────────────────────────── */
-.erzaehlprofil-themen-dist {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-}
-
-.erzaehlprofil-themen-dist-row {
+.erzaehlprofil-dist-row {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
 }
 
-.erzaehlprofil-thema-typ {
-  font-size: var(--font-size-mini);
-  color: var(--color-muted);
-}
-
-.erzaehlprofil-thema-count {
+.erzaehlprofil-dist-count {
   margin-left: auto;
   font-size: var(--font-size-mini);
   font-variant-numeric: tabular-nums;
   color: var(--color-muted);
-}
-
-/* Themen-Verteilung als wrappende Wolke: nutzt die volle Breite statt einer
-   langen Einzelspalte. Jede Zeile ist ein gruppierter Cluster (Chip · Typ · Count). */
-.erzaehlprofil-themen-dist--cloud {
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-}
-
-.erzaehlprofil-themen-dist--cloud .erzaehlprofil-themen-dist-row {
-  gap: var(--space-6);
-  padding: var(--space-2xs) var(--space-sm);
-  background: var(--color-surface);
-  border-radius: var(--radius-none);
-}
-
-.erzaehlprofil-themen-dist--cloud .erzaehlprofil-thema-count {
-  margin-left: 0;
 }
 
 /* ── Buch-Befund (KI-Dach-Befund + deterministische Struktur-Befunde) ──────── */
@@ -325,7 +270,7 @@
   color: var(--color-muted);
 }
 
-/* Struktur-Befund-Gruppen (Begegnungslücken, Bögen, Pacing, …). */
+/* Struktur-Befund-Gruppen (Pacing, Ereignis-Wüsten, Erzählhaltung). */
 .erzaehlprofil-befund-group {
   display: flex;
   flex-direction: column;
@@ -339,9 +284,6 @@
   color: var(--color-muted);
 }
 
-/* «Als Pendenz festhalten» ans Zeilenende (components/idee-capture.css). */
-.erzaehlprofil-befund-capture { margin-left: auto; }
-
 .erzaehlprofil-befund-row {
   display: flex;
   align-items: center;
@@ -349,8 +291,6 @@
   gap: var(--space-sm);
   padding: var(--space-6) 0;
 }
-
-.erzaehlprofil-befund-row--strong { font-weight: var(--fw-semibold); }
 
 .erzaehlprofil-befund-detail {
   font-size: var(--font-size-sm);
@@ -364,8 +304,6 @@
   color: var(--card-accent);
 }
 
-.erzaehlprofil-pair { color: var(--color-muted); }
-
 .erzaehlprofil-flag-row {
   display: flex;
   align-items: center;
@@ -373,14 +311,7 @@
   gap: var(--space-sm);
 }
 
-/* Einmal-Schauplätze können in die Hunderte gehen: auf ein paar Zeilen gekappt,
-   Rest scrollt — die Liste dominiert die Karte nicht mehr. */
-.erzaehlprofil-oneoff-scroll {
-  max-height: min(200px, 40vh);
-  overflow-y: auto;
-}
-
-/* Auffälligkeits-Flag (verschwindet, statisch, kein Höhepunkt …). */
+/* Auffälligkeits-Flag (kein Höhepunkt, flache Kurve …). */
 .erzaehlprofil-flag {
   padding: var(--pad-badge);
   border-radius: var(--radius-none);
@@ -390,53 +321,13 @@
   background: color-mix(in srgb, var(--card-accent) 12%, transparent);
 }
 
-/* ── Präsenz-Band: wer ist wann auf der Bühne ──────────────────────────────── */
-.erzaehlprofil-band {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-  overflow-x: auto;
-}
-
-.erzaehlprofil-band-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-}
-
-.erzaehlprofil-band-name {
-  flex: 0 0 11rem;
-  min-width: 0;
-}
-
-.erzaehlprofil-band-cells {
-  display: flex;
-  gap: var(--space-2xs);
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-/* Eine Kapitel-Zelle: leer = abwesend, --on = präsent (Akzent). */
-.erzaehlprofil-band-cell {
-  flex: 1 1 0;
-  min-width: 4px;
-  height: var(--space-5);
-  border-radius: var(--radius-none);
-  background: color-mix(in srgb, var(--color-muted) 18%, transparent);
-  cursor: pointer;
-  transition: background var(--transition-base) ease;
-}
-
-.erzaehlprofil-band-cell--on { background: var(--card-accent); }
-.erzaehlprofil-band-cell:hover { outline: 1px solid var(--card-accent); }
-
-.erzaehlprofil-band-flags {
-  flex: 0 0 auto;
-  display: flex;
-  gap: var(--space-6);
-}
-
-@media (max-width: 640px) {
-  .erzaehlprofil-band-name { flex-basis: 7rem; }
+/* Verweis auf Figuren → Präsenz: Textlink im Hinweis, kein Knopf-Aussehen. */
+.erzaehlprofil-figuren-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
 }
 }

@@ -21,6 +21,10 @@ const CASES = [
   { name: 'Meine Bücher',        view: '#meine-buecher',           tab: 'fertig',    def: 'aktiv',      sel: '.card--mybooks',        field: 'myBooksTab' },
   { name: 'Admin-Nutzer',        view: '#admin/users',             tab: 'invites',   def: 'users',      sel: '.card--admin-users',    field: 'adminUsersTab' },
   { name: 'Admin-Einstellungen', view: '#admin/settings',          tab: 'smtp',      def: 'auth',       sel: '.card--admin-settings', field: 'adminSettingsTab' },
+  { name: 'Schauplätze',         view: '#book/{id}/orte',          tab: 'grid',      def: 'list',       sel: '.card--orte',           field: 'viewMode' },
+  { name: 'Szenen',              view: '#book/{id}/szenen',        tab: 'grid',      def: 'list',       sel: '.card--szenen',         field: 'viewMode' },
+  { name: 'Recherche',           view: '#book/{id}/recherche',     tab: 'status',    def: 'list',       sel: '.card--recherche',      field: 'viewMode', noUnknown: true },
+  { name: 'Ideen-Board',         view: '#book/{id}/ideen',         tab: 'list',      def: 'board',      sel: '#ideen-board-split',     field: 'view' },
   { name: 'Hilfe',               view: '#hilfe',                   tab: 'changelog', def: 'features',   sel: '.card--help',           field: 'helpTab' },
 ];
 
@@ -62,6 +66,9 @@ for (const c of CASES) {
     await expect.poll(() => hashNow(page)).toBe(link);
     await setTab(page, c.sel, c.field, c.def);
     await expect.poll(() => hashNow(page)).toBe(base);
+
+    // Ein unbekanntes Segment ist dort ein (totes) Fundstück: workshop-history.spec.js.
+    if (c.noUnknown) return;
 
     // Unbekannter Reiter (alter Link, Tippfehler): Karte offen, Reiter verworfen.
     await go(page, `${base}/gibtsnicht`);

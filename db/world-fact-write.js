@@ -11,6 +11,7 @@ require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
 const { inClause } = require('../lib/validate');
 const { factKey } = require('../lib/world-fact-key');
+const { FACT } = require('./manual-fields');
 
 const _ins = db.prepare(`INSERT INTO world_facts (book_id, user_email, kategorie, subjekt, fakt, seite_label, sort_order, updated_at)
   VALUES (?, ?, ?, ?, ?, ?, ?, ${NOW_ISO_SQL})`);
@@ -26,6 +27,26 @@ const _pages = db.prepare(`SELECT p.page_id, p.page_name, p.chapter_id FROM worl
 /** Analyse-Fakt anlegen → id. Belege setzt linkFact. */
 function insertAnalysedFact(bookId, userEmail, { kategorie, subjekt, fakt, seite }, sortOrder) {
   return Number(_ins.run(bookId, userEmail || null, kategorie, subjekt, fakt, seite || null, sortOrder).lastInsertRowid);
+}
+
+/** Gepflegte Fakten eines Laufs nachführen: ungeschützte Felder folgen der Analyse. Steht die
+ *  bisherige Aussage weiter im Buch (`keys`), bestimmt sie, sonst die erste ähnliche.
+ *  @returns {(factId, key, e) => void} */
+function curatedRefresher(bookId, userEmail, keys) {
+  const rows = new Map(db.prepare(`SELECT id, subjekt, fakt, manually_edited, manual_fields FROM world_facts
+    WHERE book_id = ? AND user_email IS ? AND manually_edited = 1`).all(bookId, userEmail || null).map(r => [r.id, r]));
+  const upd = db.prepare(`UPDATE world_facts SET kategorie = COALESCE(@kategorie, kategorie), subjekt = IIF(@wortlaut, @subjekt, subjekt),
+    fakt = IIF(@wortlaut, @fakt, fakt), updated_at = ${NOW_ISO_SQL} WHERE id = @id`);
+  return (factId, key, e) => {
+    const row = rows.get(factId);
+    if (!row) return;
+    const eigen = factKey(row.subjekt, row.fakt);
+    if (key !== eigen && keys.has(eigen)) return;
+    rows.delete(factId);
+    const manual = FACT.fieldSet(row), wortlaut = key !== eigen && !manual.has('fakt');
+    if (!wortlaut && manual.has('kategorie')) return;
+    upd.run({ id: factId, wortlaut: wortlaut ? 1 : 0, subjekt: e.subjekt, fakt: e.fakt, kategorie: manual.has('kategorie') ? null : e.kategorie });
+  };
 }
 
 /** Verschobener Abschnitt: liegt ein Beleg in einem Kapitel, das die Brücke nicht nennt,
@@ -101,4 +122,4 @@ function authorDecisions(bookId, userEmail, matches) {
   };
 }
 
-module.exports = { insertAnalysedFact, linkFact, unlinkFact, factChapterIds, setFactChapters, factPageIds, authorDecisions };
+module.exports = { insertAnalysedFact, curatedRefresher, linkFact, unlinkFact, factChapterIds, setFactChapters, factPageIds, authorDecisions };

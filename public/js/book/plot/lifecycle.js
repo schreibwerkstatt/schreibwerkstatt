@@ -43,8 +43,14 @@ export const lifecycleMethods = {
       this._clearHistory();
     }
     try {
-      const data = await fetchJson(`/plot?book_id=${bookId}`);
-      if (stale()) return;
+      // Hat unterwegs ein Schreiben begonnen oder geendet, kennt die Antwort es
+      // evtl. nicht: verwerfen und frisch holen, sonst spränge das Board zurück.
+      let data, writes;
+      do {
+        writes = this._boardWrites;
+        data = await fetchJson(`/plot?book_id=${bookId}`);
+        if (stale()) return;
+      } while (this._boardWrites !== writes);
       const idle = silent && dragIdle();
       if (idle) { await idle; return stale() ? undefined : this.loadBoard({ silent: true, keepError }); }
       if (silent && this._boardWriteActive()) { this._pendingWake = true; return; }
@@ -75,7 +81,8 @@ export const lifecycleMethods = {
       this.loadIdeaBacklinks('beat');
       this.loadIdeaBacklinks('thread', { into: 'threadIdeaBacklinks' });
     } catch (e) {
-      if (stale() || silent) return;
+      // `loading` bei stillem Laden: es hat ein lautes überholt und muss für es melden.
+      if (stale() || (silent && !this.loading)) return;
       failed = true;
       this.errorMessage = app.t('plot.error.load');
       this.acts = []; this.threads = []; this.beats = []; this.relations = []; this.geburtsjahre = {}; this.geburtsjahrAusText = [];

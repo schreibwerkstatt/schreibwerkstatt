@@ -71,6 +71,17 @@ export const konfliktActionMethods = {
     return Array.isArray(list) ? list.filter(s => typeof s === 'string' && s.trim()) : [];
   },
 
+  // «Als Idee festhalten» (book/idee-capture.js): am belegten Abschnitt, bei
+  // unsicherem Beleg am Buch. Der Beat-Titel steht im Text, sonst fehlte der Bezug.
+  konfliktIdeeSpec(k) {
+    const beat = k?.beat && k.beat !== '—' ? `${k.beat}: ` : '';
+    return {
+      kind: 'plot_consistency',
+      text: [beat + (k?.problem || ''), k?.vorschlag].filter(Boolean).join('\n'),
+      pageId: k?.fundstelle?.weak ? null : (k?.fundstelle?.page_id ?? null),
+    };
+  },
+
   _konfliktKey(idx) { return `${this.selectedRunId ?? 'live'}:${idx}`; },
 
   konfliktApplied(idx) { return !!this.appliedKonflikte[this._konfliktKey(idx)]; },

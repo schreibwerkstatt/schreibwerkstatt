@@ -243,7 +243,8 @@ function register(router) {
     res.json({ ok: true });
   });
 
-  // POST /content/pages — Neue Seite. Body: { book_id?, chapter_id?, name, html? }.
+  // POST /content/pages — Neue Seite. Body: { book_id?, chapter_id?, name, html?, by_date? }.
+  // `by_date`: Tagebuch-Eintrag nach dem Datum im Namen einsortieren statt anhaengen.
   // Mindestens einer von book_id/chapter_id ist Pflicht. minRole editor.
   router.post('/pages', jsonBody, async (req, res) => {
     const bookIdRaw = req.body?.book_id !== undefined ? toIntId(req.body.book_id) : null;
@@ -269,6 +270,7 @@ function register(router) {
         chapter_id: chapterIdRaw || undefined,
         name,
         html: req.body?.html,
+        by_date: req.body?.by_date === true,
       }, req);
       rememberIdempotent(req, 'POST /content/pages', email, created);
       logger.info(`Abschnitt angelegt: Seite ${created.id} «${created.name}» in ${chapterIdRaw ? `Kapitel ${chapterIdRaw}` : 'ohne Kapitel'}${typeof req.body?.html === 'string' && req.body.html ? ` (${req.body.html.length} Zeichen HTML)` : ''}.`);

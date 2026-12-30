@@ -174,3 +174,28 @@ test('Neu erstellen: ein Schritt zum neuen Lauf; ein gescheiterter Lauf hinterlÃ
     await page.goBack(); await at(8);
   } finally { await restore(); }
 });
+
+test('Verlauf und Kalender/Liste sind Schritte, ein Link auf den Verlauf bleibt dort', async ({ page }) => {
+  const { bookId, at, restore } = await start(page);
+  await open(page); await at(8);
+  const base = `#book/${bookId}/rueckblick`;
+  const is = async (h, view, list) => {
+    await expect.poll(() => hash(page)).toBe(base + h);
+    await expect.poll(() => data(page, 'rbMainView')).toBe(view);
+    await expect.poll(() => data(page, 'rbHistoryView')).toBe(list);
+  };
+  const tab = (id) => page.locator(`#tagebuch-rueckblick-split .tabs [data-tab="${id}"]:visible`).first();
+  await tab('list').click(); await is('/8/list', 'period', 'list');
+  await tab('verlauf').click(); await is('/verlauf/list', 'verlauf', 'list');
+  await pick(page, 9); await is('/9/list', 'period', 'list');
+  await page.goBack(); await is('/verlauf/list', 'verlauf', 'list');
+  await page.goBack(); await is('/8/list', 'period', 'list');
+  await expect.poll(() => data(page, 'selectedRueckblickId')).toBe(8);
+  await page.goBack(); await is('/8', 'period', 'cal');
+  await page.goForward(); await page.goForward(); await is('/verlauf/list', 'verlauf', 'list');
+
+  await page.evaluate(() => window.__app.toggleOrteCard());
+  await expect.poll(() => hash(page)).toMatch(/\/orte/);
+  await go(page, base + '/verlauf'); await is('/verlauf', 'verlauf', 'cal');
+  await restore();
+});

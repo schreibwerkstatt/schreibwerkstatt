@@ -60,7 +60,7 @@
   position: sticky;
   left: 0;
   z-index: 1;
-  background: var(--color-card-bg);
+  background: var(--color-surface);
 }
 
 /* Erklaerung der Kennzahl: Tooltip am Rechner, per Klick aufklappbar ueberall. */
@@ -131,7 +131,7 @@
 .ap-trend-td { font-variant-numeric: tabular-nums; }
 .ap-trend-cell {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline; /* Prozentwert auf der Grundlinie der Zeile, nicht die Linie */
   gap: var(--space-xs);
   white-space: nowrap;
 }
@@ -155,7 +155,7 @@
 
 /* Verknuepfung Befund → Zeile: beim Ueberfahren des Befunds oder nach dem Sprung. */
 .ap-metric-row.is-linked > :is(th, td) {
-  background: color-mix(in srgb, var(--card-accent) 10%, var(--color-card-bg));
+  background: color-mix(in srgb, var(--card-accent) 10%, var(--color-surface));
 }
 
 @media (max-width: 700px) {

@@ -154,7 +154,7 @@ function _pageWorldFacts(run, pd, text, pageId, pages) {
     facts: run._worldFacts, figuren: run._figureVoices, chapterId: pd.chapter_id, text, pageName: pd.name, pageId, pages,
   });
   if (out.welt.length) {
-    run.logger?.info(`Welt-Fakten: ${out.welt.length} geprüft, ${out.welt.filter(f => f.veraltet).length} mit älterem Stand (Seite #${pageId}).`);
+    run.logger?.info(`Buchfakten: ${out.welt.length} geprüft, ${out.welt.filter(f => f.veraltet).length} mit älterem Stand (Seite #${pageId}).`);
   }
   if (out.soziolekte.length) {
     run.logger?.info(`Sprechweise: ${out.soziolekte.length} Figuren als Prüfgrundlage (Seite #${pageId}).`);
@@ -401,7 +401,8 @@ async function checkOnePage(run, {
     ...(schreibfront ? { sf: 1 } : {}),
     bl: hatBelege,
     // Nur gesetzt, wenn zutreffend: Seiten ohne Verlauf behalten ihren Cache.
-    ...(hatNachrichten ? { nv: 1 } : {}),
+    // Zahl erhöhen, wenn sich der Regelblock ändert (_buildNachrichtenBlock).
+    ...(hatNachrichten ? { nv: 2 } : {}),
     // Nur gesetzt, wenn die Seite Wörterbuch-Wörter trägt: ein leeres `wb` würde
     // jede bestehende Cache-Zeile ohne Grund invalidieren.
     ...(woerterbuch.length ? { wb: woerterbuch } : {}),

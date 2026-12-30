@@ -1,7 +1,8 @@
 'use strict';
 // Konsolidierter Zeitstrahl (`zeitstrahl_events`): Full-Replace der
 // AI-generierten Ereignisse pro (Buch, User). User-kuratierte Zeilen
-// (manually_edited=1) bleiben ueber Re-Runs hinweg erhalten.
+// (manually_edited=1) bleiben ueber Re-Runs hinweg erhalten; findet die Analyse
+// ihr Ereignis wieder, pflegt sie Anker und ungeschuetzte Felder weiter.
 
 const { db } = require('./connection');
 // Prepared Statements dieses Moduls sitzen auf migrierten Spalten — die
@@ -18,6 +19,8 @@ const { toRefString: _toRefString } = require('./write-helpers');
 // Strukturierte Datums-Felder aus AI-Output extrahieren — SSoT in
 // db/event-datum.js, geteilt mit dem figure_events-Schreibpfad.
 const _structuredDatum = require('./event-datum').structuredDatum;
+const { EVENT } = require('./manual-fields');
+const { matchCuratedEvents, refreshCuratedEvent } = require('./zeitstrahl-curated');
 
 // Ersetzt den gesamten KI-Bestand für book/user.
 // ereignisse: Array aus KI-Antwort [{datum, ereignis, typ, bedeutung, kapitel[], seiten[], figuren[]}];
@@ -28,29 +31,21 @@ const _structuredDatum = require('./event-datum').structuredDatum;
 // pageNameToIdByChapter: optionaler Map chapter_id → (page_name → page_id) für
 // kapitel-scoped Auflösung der seiten-Einträge. Fehlt er, bleiben page_ids leer.
 // opts.groupKey: cards/ereignisse/model.js#eventGroupKey (über die ESM-Brücke). Mit
-//   ihm überspringt der Save KI-Ereignisse, die der Autor schon bearbeitet hat —
-//   erkannt am gesicherten KI-Stand (`ki_key`) oder am heutigen Stand der
-//   gepflegten Zeile. Ohne ihn entfällt der Abgleich.
+//   ihm erkennt der Save KI-Ereignisse, die der Autor schon bearbeitet hat
+//   (./zeitstrahl-curated.js), und legt sie nicht ein zweites Mal an. Ohne ihn
+//   entfällt der Abgleich.
 function saveZeitstrahlEvents(bookId, userEmail, ereignisse, chNameToId = {}, pageNameToIdByChapter = null, opts = {}) {
   const email = _requireUserEmail(userEmail, 'saveZeitstrahlEvents');
   const groupKey = typeof opts.groupKey === 'function' ? opts.groupKey : null;
   db.transaction(() => {
+    const daten = ereignisse.map(_structuredDatum);
+    const gepflegt = groupKey ? matchCuratedEvents(bookId, email, ereignisse, daten, groupKey) : new Map();
     // Nur AI-generierte Rows (manually_edited=0) ersetzen — user-kuratierte
     // Events bleiben über Re-Runs hinweg erhalten. CASCADE löscht ihre Child-
     // Rows (chapters/pages/figures) mit; AI-Re-Run baut sie neu auf.
     db.prepare(
       'DELETE FROM zeitstrahl_events WHERE book_id = ? AND user_email = ? AND manually_edited = 0'
     ).run(bookId, email);
-    const curatedKeys = new Set();
-    if (groupKey) {
-      const curated = db.prepare(
-        'SELECT * FROM zeitstrahl_events WHERE book_id = ? AND user_email = ? AND manually_edited = 1'
-      ).all(bookId, email);
-      for (const r of curated) {
-        if (r.ki_key) curatedKeys.add(r.ki_key);
-        curatedKeys.add(groupKey(r));
-      }
-    }
     const ins = db.prepare(`INSERT INTO zeitstrahl_events
       (book_id, user_email, datum, datum_label,
        datum_year, datum_month, datum_day,
@@ -60,6 +55,12 @@ function saveZeitstrahlEvents(bookId, userEmail, ereignisse, chNameToId = {}, pa
     const insZec = db.prepare('INSERT INTO zeitstrahl_event_chapters (event_id, chapter_id, sort_order) VALUES (?, ?, ?)');
     const insZep = db.prepare('INSERT INTO zeitstrahl_event_pages    (event_id, page_id, sort_order)    VALUES (?, ?, ?)');
     const insZef = db.prepare('INSERT INTO zeitstrahl_event_figures  (event_id, figure_id, figur_name, sort_order) VALUES (?, ?, ?, ?)');
+    // Treffen zwei KI-Ereignisse dieselbe gepflegte Zeile, sammelt sie die Anker beider.
+    const ankerVon = {
+      chapters: db.prepare('SELECT chapter_id FROM zeitstrahl_event_chapters WHERE event_id = ?').pluck(),
+      pages: db.prepare('SELECT page_id FROM zeitstrahl_event_pages WHERE event_id = ?').pluck(),
+      figures: db.prepare("SELECT COALESCE(figure_id, '') || '|' || lower(COALESCE(figur_name, '')) FROM zeitstrahl_event_figures WHERE event_id = ?").pluck(),
+    };
     // figures-Lookup TEXT-fig_id → INTEGER figures.id (FK-Target seit Mig 73).
     const { rows: figRows, byFigId: figIdToRowId } = figIdMaps(bookId, userEmail);
     const figNameToRowId = {};
@@ -71,9 +72,10 @@ function saveZeitstrahlEvents(bookId, userEmail, ereignisse, chNameToId = {}, pa
     const _ids = (v) => (Array.isArray(v) ? v : []).map(x => Number(x)).filter(x => Number.isInteger(x) && x > 0);
     for (let i = 0; i < ereignisse.length; i++) {
       const ev = ereignisse[i];
-      const sd = _structuredDatum(ev);
-      if (groupKey && curatedKeys.has(groupKey({ ...ev, ...sd }))) continue;
-      const { lastInsertRowid: eventId } = ins.run(
+      const sd = daten[i];
+      const treffer = gepflegt.get(i);
+      if (treffer) refreshCuratedEvent(treffer, ev, sd, i);
+      const eventId = treffer ? treffer.row.id : ins.run(
         bookId, email,
         ev.datum || sd.datum_label || '', sd.datum_label,
         sd.datum_year, sd.datum_month, sd.datum_day,
@@ -81,12 +83,12 @@ function saveZeitstrahlEvents(bookId, userEmail, ereignisse, chNameToId = {}, pa
         sd.story_tag, sd.datum_unsicher,
         ev.ereignis || '', ev.typ || 'persoenlich', sd.subtyp, ev.bedeutung || null,
         i
-      );
+      ).lastInsertRowid;
 
       const rawKapitel = Array.isArray(ev.kapitel) ? ev.kapitel : (ev.kapitel ? [ev.kapitel] : []);
       const kapitelArr = rawKapitel.map(_toRefString).filter(Boolean);
       const chapIds = [..._ids(ev.chapter_ids), ...kapitelArr.map(n => chapterIdByName(chNameToId, n)).filter(id => id != null)];
-      const seenChap = new Set();
+      const seenChap = new Set(treffer ? ankerVon.chapters.all(eventId) : []);
       let j = 0;
       for (const cid of chapIds) {
         if (seenChap.has(cid)) continue;
@@ -99,7 +101,7 @@ function saveZeitstrahlEvents(bookId, userEmail, ereignisse, chNameToId = {}, pa
       // Seiten auflösen: erst kapitel-scoped, dann Unambiguous-Match.
       // Halluzinations-Check: seite === kapitel → skip, ausser eines der Kapitel hat
       // einen gleichnamigen Abschnitt (lib/ungrouped-chapter.js#usablePageRef).
-      const seenPage = new Set();
+      const seenPage = new Set(treffer ? ankerVon.pages.all(eventId) : []);
       j = 0;
       for (const pid of _ids(ev.page_ids)) {
         if (seenPage.has(pid)) continue;
@@ -126,7 +128,7 @@ function saveZeitstrahlEvents(bookId, userEmail, ereignisse, chNameToId = {}, pa
       // INTEGER figures.id auflösen; Strings via Name-Lookup; figur_name als
       // Snapshot wenn kein figures-Match.
       const rawFiguren = Array.isArray(ev.figuren) ? ev.figuren : [];
-      const seenFig = new Set();
+      const seenFig = new Set(treffer ? ankerVon.figures.all(eventId) : []);
       j = 0;
       for (const f of rawFiguren) {
         if (f == null) continue;
@@ -191,7 +193,7 @@ function listZeitstrahlEvents(bookId, userEmail) {
     SELECT id, datum, datum_label, datum_year, datum_month, datum_day,
            datum_ende_year, datum_ende_month, datum_ende_day,
            story_tag, datum_unsicher, ereignis, typ, subtyp, bedeutung,
-           storyline_id, manually_edited, sort_order
+           storyline_id, manually_edited, manual_fields, sort_order
     FROM zeitstrahl_events
     WHERE book_id = ? AND user_email = ?
     ORDER BY
@@ -200,7 +202,7 @@ function listZeitstrahlEvents(bookId, userEmail) {
       COALESCE(datum_day,   99),
       COALESCE(story_tag,   99999),
       sort_order, id
-  `).all(bookId, userEmail || '');
+  `).all(bookId, userEmail || '').map(r => ({ ...r, manual_fields: [...EVENT.fieldSet(r)] }));
 }
 
 /** Brücken der gegebenen Events mit Kapitel-/Seiten-/Figurennamen. Die

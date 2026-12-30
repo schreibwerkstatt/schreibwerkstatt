@@ -1,17 +1,21 @@
-<!-- Markierter Text einer Chat-Nachricht → Idee: Menü an der Markierung, danach die
-     Stelle im Buch. Eine Instanz für alle fünf Chats, eigenständige Komponente
+<!-- Markierter Text einer Chat-Nachricht → Idee oder Ablage: Menü an der Markierung,
+     für die Idee danach die Stelle im Buch. Eine Instanz für alle fünf Chats, eigenständige Komponente
      (public/js/chat/chat-idee-selection.js). -->
 <div x-data="chatIdeeSelection()">
   <template x-teleport="body">
     <div class="context-menu chat-idee-menu" x-ref="chatIdeeMenu" role="menu"
          x-show="menuOpen" x-cloak
-         :aria-label="$app.t('ideen.capture.action')"
+         :aria-label="$app.t('chat.selectionActions')"
          :style="{ top: menuPos.top + 'px', left: menuPos.left + 'px' }"
          @mousedown.prevent
          @keydown.escape.window="dismissMenu()">
       <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" @click="openPicker($event)">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#lightbulb"/></svg>
         <span x-text="$app.t('ideen.capture.action')"></span>
+      </button>
+      <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" @click="toStash()">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#package-plus"/></svg>
+        <span x-text="$app.t('ablage.copyToTitle')"></span>
       </button>
     </div>
   </template>

@@ -21,7 +21,7 @@ const serverText = require('../../lib/ablage-text.js');
 const {
   STASH_MAX_HTML, STASH_NOTE_MAX, stashText, stashPreview, stashCharCount, stashNeedsNotebook, passageHasContent,
 } = await import('../../public/js/ablage/ablage-text.js');
-const { pasteEventFor } = await import('../../public/js/ablage/ablage-html.js');
+const { pasteEventFor, passageFromRange } = await import('../../public/js/ablage/ablage-html.js');
 const { EDITOR_CLIP_TYPE } = await import('../../public/js/editor/shared/paste.js');
 
 test('Server und Browser teilen eine Fassung der Regeln (keine Kopie)', () => {
@@ -90,11 +90,14 @@ test('stashNeedsNotebook stimmt mit den Baustein-Selektoren überein', async () 
   const { TODO_LIST_SEL } = await import('../../public/js/editor/shared/todo-html.js');
   const { TABLE_SEL } = await import('../../public/js/table/table-html.js');
   const { DIAGRAM_SEL } = await import('../../public/js/diagram/mermaid-html.js');
-  const sel = `figure, img, ${TABLE_SEL}, ${DIAGRAM_SEL}, ${TODO_LIST_SEL}`;
+  const { MSG_THREAD_SEL } = await import('../../public/js/messages/msg-html.js');
+  const { IMG_PLACEHOLDER_SEL } = await import('../../public/js/figure/img-placeholder-html.js');
+  const sel = `figure, img, ${TABLE_SEL}, ${DIAGRAM_SEL}, ${TODO_LIST_SEL}, ${MSG_THREAD_SEL}, ${IMG_PLACEHOLDER_SEL}`;
   for (const html of [
     '<p>x</p>', '<figure><img src="/a.png"></figure>', '<p><img src="/a.png"></p>', '<table><tr><td>1</td></tr></table>',
     '<pre class="mermaid">g</pre>', '<pre class="code mermaid">g</pre>', '<pre>g</pre>',
     '<ul class="todo"><li>x</li></ul>', '<ul class="x todo"><li>x</li></ul>', '<ul><li>x</li></ul>', '<blockquote>z</blockquote>',
+    '<div class="msg-thread"><p class="msg-out">x</p></div>', '<div class="poem"><p>x</p></div>', '<p class="img-placeholder">Hafen</p>',
   ]) {
     const doc = new LinkedomParser().parseFromString(`<!doctype html><html><body>${html}</body></html>`, 'text/html');
     assert.equal(stashNeedsNotebook(html), !!doc.body.querySelector(sel), html);
@@ -109,6 +112,41 @@ test('pasteEventFor: Editor-Typ, HTML und voller Klartext', () => {
   assert.ok(e.clipboardData.getData('text/plain').endsWith('\nEnde'), 'Klartext ungekürzt');
   assert.deepEqual([...e.clipboardData.files], []);
   assert.equal(typeof e.preventDefault, 'function');
+});
+
+// Range über ganze oder halbe Zeilen: `cloneContents` liefert die Zeilen ohne
+// ihre Hülle. Ohne sie landeten nackte <li> bzw. gewöhnliche Absätze im Text.
+function rangeOver(html, sel, pick) {
+  const doc = new LinkedomParser().parseFromString(`<!doctype html><html><body><div id="ed">${html}</div></body></html>`, 'text/html');
+  const root = doc.querySelector(sel);
+  return {
+    collapsed: false,
+    commonAncestorContainer: root,
+    cloneContents: () => {
+      const f = doc.createDocumentFragment();
+      pick(root).forEach((n) => f.appendChild(n.cloneNode(true)));
+      return f;
+    },
+    toString: () => pick(root).map((n) => n.textContent).join(''),
+  };
+}
+
+test('passageFromRange: Zeilen einer Liste oder eines Verlaufs behalten ihre Hülle', () => {
+  globalThis.document ??= new LinkedomParser().parseFromString('<!doctype html><html><body></body></html>', 'text/html');
+  const two = (el) => [...el.children].slice(0, 2);
+  const html = (src, sel, pick = two) => passageFromRange(rangeOver(src, sel, pick)).html;
+  const li = '<li>a</li><li>b</li><li>c</li>';
+  assert.equal(html(`<ul data-bid="x1">${li}</ul>`, 'ul'), '<ul><li>a</li><li>b</li></ul>');
+  assert.equal(html(`<ol>${li}</ol>`, 'ol'), '<ol><li>a</li><li>b</li></ol>');
+  const box = (t) => `<li class="todo-item"><input type="checkbox"><span class="todo-text">${t}</span></li>`;
+  assert.match(html(`<ul class="todo">${box('a')}${box('b')}${box('c')}</ul>`, 'ul'), /^<ul class="todo"><li class="todo-item"><input/);
+  assert.equal(
+    html('<div class="msg-thread"><p class="msg-in">a</p><p class="msg-out">b</p><p class="msg-in">c</p></div>', '.msg-thread'),
+    '<div class="msg-thread"><p class="msg-in">a</p><p class="msg-out">b</p></div>',
+  );
+  // Text innerhalb einer Zeile bleibt Text, Absätze bekommen keine Hülle.
+  assert.equal(html('<ul><li>nur Text</li></ul>', 'li', (el) => [...el.childNodes]), 'nur Text');
+  assert.equal(html('<p>a</p><p>b</p>', '#ed'), '<p>a</p><p>b</p>');
 });
 
 // ── Client-Pfade der Leiste und des Bucheditors (ohne Browser) ────────────────
@@ -196,7 +234,7 @@ function bookEditorFixture() {
     _historyPushNow() {},
     _markBlockDirty() {},
   };
-  return { ed, el, setText: (t) => { text = t; }, deletes: () => deletes };
+  return { ed, el, range, setText: (t) => { text = t; }, deletes: () => deletes };
 }
 
 test('Bucheditor: unveränderte Markierung wird nach dem Ablegen entfernt', async () => {
@@ -218,6 +256,39 @@ test('Bucheditor: während des Requests getippt → Text bleibt stehen (ablage.m
   assert.deepEqual(toasts.map((t) => [t.message, t.severity]), [['ablage.movedKept', 'warn']]);
   assert.equal(f.ed._stashBusy, false);
   f.el.remove();
+});
+
+// Markierung ohne Text (Trennlinie, Bild), die während des Requests verschwindet:
+// `toString()` ist vorher wie nachher leer. Ein Löschen träfe den Nachbarabsatz.
+test('Bucheditor: markierte Struktur während des Requests entfernt → nichts gelöscht', async () => {
+  toasts.length = 0;
+  const f = bookEditorFixture();
+  f.setText('');
+  let gone = false;
+  f.range.cloneContents = () => {
+    const frag = fakeDoc.createDocumentFragment();
+    if (!gone) frag.appendChild(fakeDoc.createElement('hr'));
+    return frag;
+  };
+  onFetch = async () => { gone = true; f.range.collapsed = true; return { ok: true, json: async () => ({ id: 1 }) }; };
+  await f.ed.moveSelectionToStash();
+  assert.equal(f.deletes(), 0, 'nichts gelöscht');
+  assert.deepEqual(toasts.map((t) => t.message), ['ablage.movedKept']);
+  f.el.remove();
+});
+
+test('Suche: ein gescheiterter Abruf zeigt die Fehlermeldung, ein stiller Abgleich nicht', async () => {
+  globalThis.Alpine = fakeWin.Alpine = { store: () => ({ selectedBookId: 1 }) };
+  const list = { ...ablageListState(), ...ablageListMethods, ablageEntries: [{ id: 1 }], ablageLoadedFor: 1 };
+  onFetch = async () => { throw new TypeError('Failed to fetch'); };
+  await list.ablageLoad({ quiet: true });
+  assert.equal(list.ablageError, '', 'Abgleich im Hintergrund bleibt still');
+  list.ablageQuery = 'wolf';
+  await list.ablageSearch();
+  assert.equal(list.ablageError, 'ablage.error.load');
+  onFetch = async () => ({ ok: true, json: async () => ({ entries: [] }) });
+  await list.ablageSearch();
+  assert.equal(list.ablageError, '');
 });
 
 test('Bucheditor: während des Requests Abschnitt gewechselt → Text bleibt stehen', async () => {
@@ -251,4 +322,30 @@ test('plainToPassage: eine Zeile Fliesstext, mehrere Absätze', () => {
 test('carriesPassage: Text ja, reine Datei nein', () => {
   assert.equal(carriesPassage({ types: ['text/plain'] }), true);
   assert.equal(carriesPassage({ types: ['Files'] }), false);
+});
+
+test('passageAsBlocks: loser Text wird ein Absatz, Blöcke bleiben', async () => {
+  const { passageAsBlocks } = await import('../../public/js/ablage/passage-append.js');
+  assert.equal(passageAsBlocks('halber <em>Satz</em> hier'), '<p>halber <em>Satz</em> hier</p>');
+  assert.equal(passageAsBlocks('<p>a</p>\n<ul><li>b</li></ul>'), '<p>a</p><ul><li>b</li></ul>');
+  assert.equal(passageAsBlocks('Anfang<p>Mitte</p>Ende'), '<p>Anfang</p><p>Mitte</p><p>Ende</p>');
+});
+
+test('passageFromView: Vergleich ergibt den alten Stand, Quellenziffern fallen weg', async () => {
+  const { passageFromView } = await import('../../public/js/ablage/ablage-html.js');
+  const html = passageFromView('<p>Das <del class="diff-del">alte</del><ins class="diff-add">neue</ins> Haus<sup class="chat-cite">1</sup>.</p>');
+  assert.match(html, /<p>Das alte Haus\.<\/p>/);
+  assert.equal(passageFromView('<p><ins class="diff-add">nur neu</ins></p>'), null);
+  assert.equal(passageFromView(''), null);
+});
+
+test('fieldSelection: nur markierter Text aus Textfeldern, nie Passwort oder Suche', async () => {
+  const { fieldSelection } = await import('../../public/js/ablage/stash-hotkey.js');
+  const el = (o) => ({ tagName: 'INPUT', type: 'text', value: 'Alpha Beta', selectionStart: 6, selectionEnd: 10, classList: { contains: () => false }, ...o });
+  assert.equal(fieldSelection(el({})), 'Beta');
+  assert.equal(fieldSelection(el({ tagName: 'TEXTAREA', type: 'textarea' })), 'Beta');
+  assert.equal(fieldSelection(el({ selectionStart: 10 })), '');
+  assert.equal(fieldSelection(el({ type: 'password' })), '');
+  assert.equal(fieldSelection(el({ classList: { contains: (c) => c === 'filter-search-input' } })), '');
+  assert.equal(fieldSelection({ tagName: 'DIV' }), '');
 });

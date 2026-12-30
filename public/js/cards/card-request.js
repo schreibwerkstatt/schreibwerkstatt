@@ -42,6 +42,15 @@ export const CARD_REQUEST = Object.freeze({
   USER_SETTINGS_TAB: 'userSettingsTab',  // cards/user-settings-card.js (userSettingsTab)
   HELP_TAB:          'helpTab',          // cards/help-card.js (helpTab)
   IMPORT_KIND_TAB:   'importKindTab',    // cards/folder-import-card.js (importKind)
+  ORTE_TAB:          'orteTab',          // cards/orte-card.js (viewMode)
+  SZENEN_TAB:        'szenenTab',        // cards/szenen-card.js (viewMode)
+  RECHERCHE_TAB:     'rechercheTab',     // cards/recherche-card.js (viewMode)
+  IDEEN_BOARD_TAB:   'ideenBoardTab',    // cards/ideen-board-card.js (view)
+  RUECKBLICK_TAB:    'rueckblickTab',    // cards/tagebuch-rueckblick-card.js (rbMainView)
+  // Unter-Reiter (URL_SUB_TABS)
+  RUECKBLICK_LIST_TAB: 'rueckblickListTab', // cards/tagebuch-rueckblick-card.js (rbHistoryView)
+  MOTIV_DETAIL_TAB:  'motivDetailTab',   // cards/motiv-card.js (motivDetailTab)
+  ADMIN_PROVIDER_TAB: 'adminProviderTab', // cards/admin-settings-card.js (adminSettingsProviderSubtab)
 });
 
 // Reiter mit Permalink: Karten-Key (EXCLUSIVE_CARDS) → Reiter-Wunsch, Grund-
@@ -77,9 +86,33 @@ export const URL_TABS = Object.freeze({
     tabs: ['general', 'devices', 'ai', 'dict', 'rules', 'learning', 'danger'] },
   help:          { request: CARD_REQUEST.HELP_TAB, default: 'features',
     tabs: ['features', 'changelog'] },
+  orte:          { request: CARD_REQUEST.ORTE_TAB, default: 'list',
+    tabs: ['list', 'grid', 'map'] },
+  szenen:        { request: CARD_REQUEST.SZENEN_TAB, default: 'list',
+    tabs: ['list', 'grid'] },
+  recherche:     { request: CARD_REQUEST.RECHERCHE_TAB, default: 'list',
+    tabs: ['list', 'status'] },
+  ideenBoard:    { request: CARD_REQUEST.IDEEN_BOARD_TAB, default: 'board',
+    tabs: ['board', 'list'] },
+  tagebuchRueckblick: { request: CARD_REQUEST.RUECKBLICK_TAB, default: 'period',
+    tabs: ['period', 'verlauf'] },
 });
 
-const _urlTabByRequest = new Map(Object.values(URL_TABS).map(t => [t.request, t]));
+// Unter-Reiter: zweite Reiterreihe einer Karte, letztes Segment der Adresse
+// (`#book/42/motiv/7/occ`, `#admin/settings/provider/ollama`). Die Karte meldet
+// sie als `subTabRequest` an, sonst gilt alles wie bei URL_TABS. `default: null`:
+// der Grund-Reiter hängt an Daten (aktiver KI-Provider), darum steht er immer da.
+export const URL_SUB_TABS = Object.freeze({
+  tagebuchRueckblick: { request: CARD_REQUEST.RUECKBLICK_LIST_TAB, default: 'cal',
+    tabs: ['cal', 'list'] },
+  motiv:         { request: CARD_REQUEST.MOTIV_DETAIL_TAB, default: 'details',
+    tabs: ['details', 'occ', 'links', 'relations'] },
+  adminSettings: { request: CARD_REQUEST.ADMIN_PROVIDER_TAB, default: null,
+    tabs: ['claude', 'ollama', 'openai-compat', 'profiles'] },
+});
+
+const _urlTabByRequest = new Map(
+  [...Object.values(URL_TABS), ...Object.values(URL_SUB_TABS)].map(t => [t.request, t]));
 
 /** Reiter gültig für diesen Wunsch? Wünsche ohne Permalink-Eintrag: immer. */
 export function isKnownTab(requestKey, tab) {

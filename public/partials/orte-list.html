@@ -15,7 +15,7 @@
         <span class="tag entity-typ-tag truncate" x-text="ortTypLabel(o.typ)"></span>
         <span class="entity-row-title"><button type="button" class="entity-row-title-btn text-link" @click.stop="openOrtEdit(o)"
                 :data-tip="$app.t('orte.edit.editTitle')" x-text="o.name"></button></span>
-        <span x-show="o.manually_created" class="tag ort-manual-tag" :data-tip="$app.t('orte.manualCreatedHint')" x-text="$app.t('orte.manualCreated')"></span>
+        <span x-show="o.manually_created" class="tag tag--curated" :data-tip="$app.t('orte.manualCreatedHint')" x-text="$app.t('orte.manualCreated')"></span>
         <span x-show="o.stale" class="tag tag--stale" :data-tip="$app.t('orte.staleHint')" x-text="$app.t('orte.staleBadge')"></span>
         <template x-if="o.stale">
         <button type="button" class="icon-btn entity-row-action"
@@ -32,8 +32,8 @@
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
         </button>
         </template>
-        <span x-show="o.land" class="tag ort-land-tag" x-text="landLabel(o.land)"></span>
-        <span x-show="o.stimmung" class="ort-stimmung truncate" x-text="o.stimmung"></span>
+        <span x-show="o.land || o.stimmung" class="entity-row-meta ort-meta truncate"
+              x-text="[o.stimmung, o.land && landLabel(o.land)].filter(Boolean).join(', ')"></span>
         <template x-if="o.kapitel?.length">
           <span class="entity-refs entity-refs--collapse-mobile">
             <button type="button" class="entity-ref" x-entity-ref="{ type: 'kapitel', id: o.kapitel[0].chapter_id, name: o.kapitel[0].name }"></button>

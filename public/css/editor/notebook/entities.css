@@ -94,17 +94,17 @@
 
   .entity-popover--scene .entity-popover-avatar {
     background: color-mix(in srgb, var(--card-accent-szenen) 22%, var(--color-neutral-bg));
-    color: var(--card-accent-szenen);
+    color: color-mix(in srgb, var(--card-accent-szenen) var(--figpal-text-mix), var(--color-text));
   }
 
   .entity-popover--event .entity-popover-avatar {
     background: color-mix(in srgb, var(--card-accent-ereignisse) 22%, var(--color-neutral-bg));
-    color: var(--card-accent-ereignisse);
+    color: color-mix(in srgb, var(--card-accent-ereignisse) var(--figpal-text-mix), var(--color-text));
   }
 
   .entity-popover--source .entity-popover-avatar {
     background: color-mix(in srgb, var(--card-accent-sources) 22%, var(--color-neutral-bg));
-    color: var(--card-accent-sources);
+    color: color-mix(in srgb, var(--card-accent-sources) var(--figpal-text-mix), var(--color-text));
   }
 
   .entity-popover-headtext {
@@ -147,17 +147,17 @@
 
   .entity-popover--scene .entity-popover-kind {
     background: color-mix(in srgb, var(--card-accent-szenen) 18%, transparent);
-    color: var(--card-accent-szenen);
+    color: color-mix(in srgb, var(--card-accent-szenen) var(--figpal-text-mix), var(--color-text));
   }
 
   .entity-popover--event .entity-popover-kind {
     background: color-mix(in srgb, var(--card-accent-ereignisse) 18%, transparent);
-    color: var(--card-accent-ereignisse);
+    color: color-mix(in srgb, var(--card-accent-ereignisse) var(--figpal-text-mix), var(--color-text));
   }
 
   .entity-popover--source .entity-popover-kind {
     background: color-mix(in srgb, var(--card-accent-sources) 18%, transparent);
-    color: var(--card-accent-sources);
+    color: color-mix(in srgb, var(--card-accent-sources) var(--figpal-text-mix), var(--color-text));
   }
 
   .entity-popover-tag {
@@ -165,7 +165,7 @@
     padding: var(--space-1) var(--space-6);
     border-radius: var(--radius-none);
     background: var(--color-neutral-bg);
-    color: var(--color-subtle);
+    color: var(--color-tag-text);
     text-transform: lowercase;
   }
 

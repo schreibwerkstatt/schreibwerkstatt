@@ -11,6 +11,7 @@
 // User-privat wie die Ideen selbst: `ideen.user_email` ist Sichtbarkeits-Scope,
 // nicht Attribution — auf einem geteilten Buch sieht jeder sein eigenes Brett.
 
+import { CARD_REQUEST } from './card-request.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { EVT } from '../events.js';
 import { attachFullscreenSync, toggleWrapFullscreen } from '../fullscreen.js';
@@ -152,6 +153,7 @@ export function registerIdeenBoardCard() {
       this._lifecycle = setupCardLifecycle(this, {
         name: 'ideenBoard',
         showFlag: 'showIdeenBoardCard',
+        tabRequest: { key: CARD_REQUEST.IDEEN_BOARD_TAB, apply: (tab) => this.setView(tab), current: () => this.view },
         filterScopes: IDEEN_BOARD_FILTER_SCOPES,
         filterUsage: [{ scope: 'ideenBoard', defaults: { onlyHints: false, onlyStale: false, onlyOverdue: false } }],
         resetState: { editingId: null, linkPickerIdeeId: null, assigningId: null, dueId: null, busy: false, selectedIds: [] },

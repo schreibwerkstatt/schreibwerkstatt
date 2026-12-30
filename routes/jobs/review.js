@@ -19,6 +19,7 @@ const {
 const { formatAbschnitte } = require('./shared/book-text-format');
 const { narrativeLabels } = require('./narrative-labels');
 const { loadReviewKomplettContext, loadReviewMotivContext, loadStrukturContext, loadWeltContext, werkstandFor, trailingUnwrittenChapters, loadOpenPlanBeats } = require('./review-context');
+const { loadTextGaps } = require('./text-luecken');
 const { applyQuoteVerification, belegHaystack } = require('../../lib/quote-verify');
 const { useSwissSpelling, swissSpellingDeep } = require('../../lib/swiss-spelling');
 const contentStore = require('../../lib/content-store');
@@ -144,7 +145,7 @@ async function runReviewJob(jobId, bookId, bookName, userEmail) {
     const weltContext = loadWeltContext(bookIdInt, userEmail, groupOrder.map(k => groups.get(k).name));
     if (weltContext) {
       optionsSig = _sigHash({ optionsSig, weltContext });
-      logger.info(`Weltaufbau-Befunde: ${weltContext.gesamt} Welt-Fakten, `
+      logger.info(`Weltaufbau-Befunde: ${weltContext.gesamt} Buchfakten, `
         + `${weltContext.kapitelAbdeckung.mitFakten}/${weltContext.kapitelAbdeckung.gesamt} Kapitel mit Fakt – fliessen in die Bewertung ein.`);
     }
     const totalChars = pageContents.reduce((s, p) => s + p.text.length, 0);
@@ -161,7 +162,13 @@ async function runReviewJob(jobId, bookId, bookName, userEmail) {
       geplant: loadOpenPlanBeats(bookIdInt, email, new Map(chaptersFlat.map(c => [String(c.id), c.name]))),
     });
     if (werkstand) optionsSig = _sigHash({ optionsSig, werkstand });
-    const reviewOptions = { ...reviewBaseOptions, strukturContext, weltContext, werkstand };
+    // Leere Kapitel/Abschnitte mitten im Text: der Loader lässt sie weg, der Sprung
+    // sähe sonst wie ein Mangel aus (abgeschlossenes Buch: wird benannt).
+    const luecken = await loadTextGaps({
+      chaptersFlat, pages, pageContents, fertig: !!bookSettings?.is_finished, signal: jobAbortSignal(jobId), log: logger,
+    });
+    if (luecken) optionsSig = _sigHash({ optionsSig, luecken });
+    const reviewOptions = { ...reviewBaseOptions, strukturContext, weltContext, werkstand, luecken };
     let r;
     // Auf welcher Grundlage die Note steht: Volltext oder verdichtete
     // Kapitelanalysen. Die beiden sind nicht vergleichbar (Zusammenfassungen

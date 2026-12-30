@@ -36,7 +36,7 @@
   left: 0;
   padding: 0 var(--space-6);
   background: var(--color-surface);
-  font-size: var(--font-size-micro);
+  font-size: var(--font-size-xs);
   font-weight: var(--fw-bold);
   letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
@@ -118,6 +118,24 @@
   font-style: italic;
   text-decoration: underline dotted;
   text-underline-offset: 2px;
+}
+
+.gz-wortlaut {
+  min-width: 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+
+/* Meldung nach Speichern/Löschen: bleibt beim Scrollen am oberen Rand stehen —
+   die bearbeitete Zeile liegt oft weit unter dem Kartenkopf. */
+.gz-status {
+  position: sticky;
+  top: var(--sticky-top);
+  z-index: var(--z-sticky);
+  padding: var(--space-6);
+  background: var(--color-surface);
+  border: var(--border-thin) solid var(--color-border);
 }
 
 .gz-ereignis {
@@ -273,6 +291,27 @@
   min-width: 320px;
 }
 
+/* Zoomstufen über dem Band: − Regler + Einheit, Einpassen. */
+.gz-zoom {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-6);
+}
+.gz-zoom-range {
+  width: 160px;
+  min-width: 0;
+  margin: 0;
+  accent-color: var(--card-accent, var(--color-primary));
+  cursor: pointer;
+}
+/* Feste Breite: sonst rückt der Regler beim Ziehen unter dem Zeiger weg. */
+.gz-zoom-unit {
+  min-width: 8ch;
+  font-size: var(--font-size-xs);
+  color: var(--color-muted);
+}
+
 /* Baseline: durchgehende Linie, auf der die Marker-Säulen aufsitzen. */
 .gz-band-track::after {
   content: "";
@@ -297,7 +336,7 @@
   bottom: calc(-1 * var(--gz-axis-h));
   left: 0;
   transform: translateX(-50%);
-  font-size: var(--font-size-micro);
+  font-size: var(--font-size-xs);
   font-weight: var(--fw-bold);
   color: var(--color-muted);
   white-space: nowrap;
@@ -353,7 +392,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: var(--font-size-micro);
+  font-size: var(--font-size-xs);
   font-weight: var(--fw-bold);
   line-height: 1;
   white-space: nowrap;        /* "+N" nie umbrechen */

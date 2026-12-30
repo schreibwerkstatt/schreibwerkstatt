@@ -27,10 +27,13 @@
     <tbody>
       <template x-for="o in sorted" :key="o.id">
         <!-- Aktionsmenü wie in der Liste (orte-menu.html): ⋯, Rechtsklick, Long-Press. -->
-        <tr class="hover-reveal-host" @contextmenu="ortOpenMenu($event, o)" x-long-press>
+        <tr class="hover-reveal-host" :class="{ 'entity-grid-row--stale': o.stale }" @contextmenu="ortOpenMenu($event, o)" x-long-press>
           <td><span class="tag entity-typ-tag truncate" x-text="o.typLabelText"></span></td>
           <td class="entity-grid-cell-title">
-            <span x-text="o.name"></span>
+            <button type="button" class="entity-row-title-btn text-link" @click.stop="ortMenuEdit(o)" :disabled="ortEdit.mode === 'new'"
+                    :data-tip="$app.t('orte.edit.editTitle')" x-text="o.name"></button>
+            <span x-show="o.manually_created" class="tag tag--curated" :data-tip="$app.t('orte.manualCreatedHint')" x-text="$app.t('orte.manualCreated')"></span>
+            <span x-show="o.stale" class="tag tag--stale" :data-tip="$app.t('orte.staleHint')" x-text="$app.t('orte.staleBadge')"></span>
             <button type="button" class="icon-btn entity-row-action" x-show="o.stale"
                     aria-haspopup="dialog" :aria-expanded="mergePick.kind === 'ort' && mergePick.sourceId === String(o.id)"
                     @click.stop="openMergePick($event, 'ort', o)"
@@ -41,15 +44,15 @@
               <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
             </button>
           </td>
-          <td>
+          <td class="entity-refs--labeled">
             <template x-if="o.parent">
               <button type="button" class="entity-ref" x-entity-ref="{ type: 'ort', id: o.parent }"></button>
             </template>
           </td>
-          <td><span x-show="o.land" class="tag ort-land-tag" x-text="landLabel(o.land)"></span></td>
+          <td x-text="o.land ? landLabel(o.land) : ''"></td>
           <td x-text="o.stimmung"></td>
           <td>
-            <span class="entity-refs">
+            <span class="entity-refs entity-refs--labeled">
               <template x-for="k in (o.kapitel || [])" :key="k.chapter_id ?? k.name">
                 <button type="button" class="entity-ref" x-entity-ref="{ type: 'kapitel', id: k.chapter_id, name: k.name }"></button>
               </template>
@@ -67,13 +70,13 @@
             </template>
           </td>
           <td>
-            <span class="entity-refs">
+            <span class="entity-refs entity-refs--labeled">
               <template x-for="figId in (o.figuren || [])" :key="figId">
                 <button type="button" class="entity-ref" x-entity-ref="{ type: 'figur', id: figId }"></button>
               </template>
             </span>
           </td>
-          <td class="entity-grid-cell-text" x-text="o.beschreibung"></td>
+          <td class="entity-grid-cell-text"><div class="entity-grid-clamp" x-text="o.beschreibung"></div></td>
           <td class="entity-grid-actions">
             <button type="button" class="icon-btn icon-btn--ghost hover-reveal"
                     aria-haspopup="menu" :aria-expanded="isActionMenuOpen('ort:' + o.id)"

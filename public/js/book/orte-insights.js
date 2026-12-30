@@ -6,15 +6,19 @@
 // Szenen (s.ort_ids, s.fig_ids). Methoden werden in Alpine.data('orteCard')
 // gespreadet; die reinen Compute-Funktionen sind exportiert → ohne Alpine testbar.
 
-// Spannen-Schwellen bewusst gleich wie die Schauplatz-Nutzung im Erzählprofil
-// (lib/narrative-report.js#NARRATIVE_REPORT_THRESHOLDS), damit Karte und Befund
-// denselben Ort als «aufgegeben» melden.
+import { kapitelAchse } from './kapitel-achse.js';
+
+// Ein Ort gilt als «aufgegeben», wenn er im ersten Drittel eingeführt wird und in der
+// zweiten Hälfte nicht mehr vorkommt — erst ab genug Kapiteln aussagekräftig.
 const MIN_CHAPTERS_FOR_SPAN = 6;
 const FIRST_FRACTION = 1 / 3;
 const LAST_FRACTION = 1 / 2;
 
 // Präsenz eines Orts auf der Kapitelachse `chapterOrder` ([{ value: chapter_id, label }]
 // in Lesereihenfolge). Spalten nach ID: gleichnamige Kapitel bleiben getrennte Zellen.
+//
+// Ein leeres Kapitel (`empty`) bleibt Spalte, zählt aber nicht für «nur am Anfang»: wo
+// nichts geschrieben ist, kann ein Ort nicht fehlen.
 export function computeOrtPresence(ort, chapterOrder) {
   const chapters = chapterOrder || [];
   const n = chapters.length;
@@ -25,17 +29,20 @@ export function computeOrtPresence(ort, chapterOrder) {
     if (c != null) haeByCol[c] += (k.haeufigkeit || 1);
   }
   let firstIdx = -1, lastIdx = -1, maxCell = 0, count = 0;
+  let written = 0, firstPos = -1, lastPos = -1; // Stellung unter den geschriebenen Kapiteln
   for (let i = 0; i < n; i++) {
     if (haeByCol[i] > 0) {
-      if (firstIdx < 0) firstIdx = i;
+      if (firstIdx < 0) { firstIdx = i; firstPos = written; }
       lastIdx = i;
+      lastPos = written;
       count++;
       if (haeByCol[i] > maxCell) maxCell = haeByCol[i];
     }
+    if (haeByCol[i] > 0 || !chapters[i].empty) written++;
   }
   if (count === 0) return null;
-  const abandoned = n >= MIN_CHAPTERS_FOR_SPAN && count >= 2
-    && firstIdx < Math.ceil(n * FIRST_FRACTION) && lastIdx < Math.ceil(n * LAST_FRACTION);
+  const abandoned = written >= MIN_CHAPTERS_FOR_SPAN && count >= 2
+    && firstPos < Math.ceil(written * FIRST_FRACTION) && lastPos < Math.ceil(written * LAST_FRACTION);
   return {
     chapters, haeByCol, firstIdx, lastIdx, maxCell, count,
     abandoned, lastChapter: chapters[lastIdx]?.label || '',
@@ -71,7 +78,7 @@ export function computeOrtEncounters(ortId, szenen) {
 
 export const orteInsightMethods = {
   ortPresence(o) {
-    const order = window.__app.orteKapitelOptionen();
+    const order = kapitelAchse(this);
     return this._memo('ortPresence:' + o.id, [o, order], () => computeOrtPresence(o, order));
   },
 

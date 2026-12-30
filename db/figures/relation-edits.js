@@ -5,12 +5,15 @@
 // Gelöschte Kanten (KI oder manuell) und umgehängte KI-Kanten bekommen eine Löschmarke (`figure_relation_suppressions`,
 // Migration 0358), damit der nächste Analyselauf sie nicht wieder anlegt; eine
 // umgehängte Kante wird `origin = 'manual'` und sperrt damit ihr neues Paar für
-// KI-Kanten (db/figures/save.js#_writeRelations).
+// KI-Kanten (db/figures/save.js#_writeRelations). Geschützt ist dabei nur das Paar samt Typ;
+// Beschreibung, Machtverhältnis und Nähe führt die Analyse nach (refreshManualRelation).
 
 const { db } = require('../connection');
 require('../migrations');
 const { NOW_ISO_SQL } = require('../now');
 const { relationKey, RELATION_INVERSES } = require('./refs');
+const { RELATION } = require('../manual-fields');
+const { normNaehe } = require('../../lib/relation-naehe');
 
 /** Kanonische Form wie relationKey: kleinere id vorn, gerichteter Typ beim
  *  Tauschen auf sein Inverses. */
@@ -34,7 +37,7 @@ function loadSuppressedRelationKeys(bookId, em) {
 
 function _relRow(bookId, em, relId) {
   return db.prepare(
-    'SELECT id, from_fig_id, to_fig_id, typ, origin FROM figure_relations WHERE id = ? AND book_id = ? AND user_email IS ?'
+    'SELECT id, from_fig_id, to_fig_id, typ, origin, manual_fields FROM figure_relations WHERE id = ? AND book_id = ? AND user_email IS ?'
   ).get(relId, bookId, em ?? null) || null;
 }
 
@@ -68,13 +71,27 @@ function retargetFigureRelation(bookId, em, relId, toFigId) {
     if (target.id === r.to_fig_id) return { ok: true };
     if (r.origin === 'ki') suppressRelation(bookId, em, r.from_fig_id, r.to_fig_id, r.typ);
     const moved = db.prepare(
-      "UPDATE OR IGNORE figure_relations SET to_fig_id = ?, origin = 'manual' WHERE id = ?"
-    ).run(target.id, r.id).changes;
+      "UPDATE OR IGNORE figure_relations SET to_fig_id = ?, origin = 'manual', manual_fields = ? WHERE id = ?"
+    ).run(target.id, RELATION.serialize([...RELATION.fieldSet(r), 'paar']), r.id).changes;
     if (!moved) db.prepare('DELETE FROM figure_relations WHERE id = ?').run(r.id);
     return { ok: true };
   })();
 }
 
+const _refresh = db.prepare(`UPDATE figure_relations SET beschreibung = ?, machtverhaltnis = ?, naehe = ?, belege = ? WHERE id = ?`);
+
+/** Die Analyse nennt eine Kante des Autors (gleiches Paar, gleiche Aussage): ungeschützte
+ *  Werte und Belege folgen ihr, Leeres ersetzt nichts. `row`: die Zeile der Tabelle; `neu`:
+ *  { fromId, beschreibung, machtverhaltnis, naehe, belege (JSON) }. Paar und Typ bleiben; das
+ *  Vorzeichen der Macht hängt an der Richtung des Paars. */
+function refreshManualRelation(row, neu) {
+  const manual = RELATION.fieldSet(row);
+  const wert = (feld, w) => (manual.has(feld) || w == null || w === '' ? row[feld] : w);
+  const macht = neu.machtverhaltnis != null && neu.fromId !== row.from_fig_id ? 0 - neu.machtverhaltnis : neu.machtverhaltnis;
+  _refresh.run(wert('beschreibung', String(neu.beschreibung || '').trim()), wert('machtverhaltnis', macht),
+    wert('naehe', normNaehe(neu.naehe)), neu.belege || row.belege, row.id);
+}
+
 module.exports = {
-  suppressRelation, loadSuppressedRelationKeys, deleteFigureRelation, retargetFigureRelation,
+  refreshManualRelation, suppressRelation, loadSuppressedRelationKeys, deleteFigureRelation, retargetFigureRelation,
 };

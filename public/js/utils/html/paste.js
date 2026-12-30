@@ -6,7 +6,8 @@ import { isCiteEl, CITE_ATTR_SRC, CITE_ATTR_LOC, CITE_ATTR_MODE } from '../../so
 import { isXrefEl, XREF_ATTR_KIND, XREF_ATTR_ID, XREF_ATTR_FMT } from '../../xrefs/xref-html.js';
 import { MSG_THREAD_CLASS, MSG_THREAD_SEL, MSG_KIND_CLASS } from '../../messages/msg-html.js';
 import { TABLE_SEL, TABLE_ATTR_ALIGN, tableModel, buildTableHtml } from '../../table/table-html.js';
-import { FIGURE_CREDIT_CLASS } from '../../figure/figure-html.js';
+import { FIGURE_CREDIT_CLASS, figureLayout, figureLayoutClasses } from '../../figure/figure-html.js';
+import { IMG_PLACEHOLDER_CLASS } from '../../figure/img-placeholder-html.js';
 import { DIAGRAM_CLASS } from '../../diagram/mermaid-html.js';
 import { TODO_LIST_CLASS, TODO_ITEM_CLASS, TODO_TEXT_CLASS } from '../../editor/shared/todo-html.js';
 import { cleanContentArtefacts } from '../html.js';
@@ -103,6 +104,7 @@ export function sanitizePasteHtml(html, { tables = false, structure = false } = 
       }
       if (tag === 'DIV') el.setAttribute('class', _pasteDivClass(el));
       if (tag === 'P') _keepLineClass(el, structure);
+      if (inStructure && tag === 'FIGURE') _keepFigureLayout(el);
       if (structure && _keepStructureClass(el)) continue;
       if (tag === 'IMG' && !_pasteImgSrcOk(el.getAttribute('src'))) {
         el.remove();
@@ -173,11 +175,13 @@ function _pasteTables(root, doc, keep) {
 
 // Struktur aus einer editor-internen Kopie (`structure`, nur Notebook): was der
 // Editor selbst erzeugt, aber fremdes HTML nicht mitbringen soll — Abbildung
-// mit Bild, Legende und Bildnachweis, Diagramm-Quelltext, Checkbox-Liste. Ein
+// mit Bild, Legende und Bildnachweis, Bildplatzhalter, Diagramm-Quelltext,
+// Checkbox-Liste. Ein
 // Bild aus fremdem HTML bleibt draussen (Hotlinking auf fremde Server).
 const PASTE_STRUCTURE_TAGS = new Set(['FIGURE', 'IMG', 'FIGCAPTION', 'INPUT']);
 const PASTE_STRUCTURE_ATTRS = {
-  IMG: new Set(['src', 'alt']),
+  FIGURE: new Set(['class']),  // nur Grösse/Ausrichtung (siehe _keepFigureLayout)
+  IMG: new Set(['src', 'alt', 'width', 'height']),
   INPUT: new Set(['type', 'checked']),
   UL: new Set(['class']),
   LI: new Set(['class']),
@@ -196,6 +200,13 @@ function _keepStructureClass(el) {
   if (has) el.setAttribute('class', want);
   else if (el.tagName !== 'SPAN') el.removeAttribute('class');
   return has && el.tagName === 'SPAN';
+}
+
+// Am `<figure>` nur die Darstellungsklassen der SSoT stehen lassen.
+function _keepFigureLayout(el) {
+  const cls = figureLayoutClasses(figureLayout(el));
+  if (cls.length) el.setAttribute('class', cls.join(' '));
+  else el.removeAttribute('class');
 }
 
 // Bildquelle aus einer internen Kopie: eigene Uploads (relativ/http(s)) und
@@ -320,11 +331,15 @@ function _pasteDivClass(el) {
 // `MsoNormal` & Co. mit). Ausserhalb eines Verlaufs ist sie bedeutungslos und
 // fällt ebenfalls.
 // In einer internen Kopie (`structure`) bleibt zusätzlich der Bildnachweis in
-// seiner Abbildung.
+// seiner Abbildung, ebenso der Bildplatzhalter.
 function _keepLineClass(el, structure = false) {
   const cls = (el.getAttribute('class') || '').split(/\s+/);
   if (structure && cls.includes(FIGURE_CREDIT_CLASS) && el.parentElement?.tagName === 'FIGURE') {
     el.setAttribute('class', FIGURE_CREDIT_CLASS);
+    return;
+  }
+  if (structure && cls.includes(IMG_PLACEHOLDER_CLASS)) {
+    el.setAttribute('class', IMG_PLACEHOLDER_CLASS);
     return;
   }
   const inThread = el.parentElement?.matches?.(MSG_THREAD_SEL);

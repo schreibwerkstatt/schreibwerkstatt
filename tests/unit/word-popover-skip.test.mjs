@@ -44,3 +44,11 @@ test('Stilmarkierungen lesen keinen Popover-Text (LanguageTool- wie Stil-Popover
     assert.equal(blocks.length, 1, cls);
   }
 });
+
+test('Stilmarkierungen melden die Wörter übersprungener Verläufe und Tabellen als Lücke', () => {
+  const root = makeRoot('<p>Davor.</p><div class="msg-thread"><p class="msg-name">Tom</p><p class="msg-in">bist du da?</p></div>'
+    + '<table><tbody><tr><td>eins</td><td>zwei</td></tr></tbody></table><p>Danach.</p>' + POPOVER('style-popover'));
+  const { text, gaps } = collectStyleRuns(Array.from(root.children));
+  assert.equal(text, 'Davor.\nDanach.');
+  assert.deepEqual(gaps, [{ at: 6, words: 4 }, { at: 6, words: 2 }]);
+});

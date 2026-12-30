@@ -146,7 +146,7 @@
 
 .conflict-block__both.is-active {
   background: var(--color-accent);
-  color: var(--color-surface);
+  color: var(--color-on-accent);
   border-color: var(--color-accent);
 }
 

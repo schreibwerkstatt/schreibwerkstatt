@@ -57,7 +57,7 @@ test('Single-Pass: B, C, E und A2 bekommen den Erzähler aus A1 — auch E-Batch
     prompts.push(prompt);
     if (isA1(prompt)) return { figuren };
     if (prompt.includes('Schauplätze')) return { orte: [], szenen: [], songs: [] };
-    if (prompt.includes('Welt-Fakten')) return { fakten: [] };
+    if (prompt.includes('Buchfakten')) return { fakten: [] };
     if (prompt.includes('Lebensereignisse')) return { assignments: [] };
     if (prompt.includes('Beziehungen')) return { beziehungen: [] };
     throw new Error('unerwarteter Prompt');

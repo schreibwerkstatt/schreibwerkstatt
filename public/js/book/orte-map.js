@@ -47,6 +47,18 @@ export function stackPinOffset(i) {
   return [Math.round(r * Math.cos(a)), Math.round(r * Math.sin(a))];
 }
 
+// Wartet, bis der Karten-Container sichtbar ist. Er steht in einem `x-show`, das erst
+// nach dem Zustandswechsel einblendet und versteckt bleibt, solange der Katalog lädt
+// (Direktlink auf die Karte). Leaflet mässe sonst Grösse 0: Ausschnitt, Kacheln und
+// Zoom-Anker wären falsch.
+function untilVisible(el) {
+  if (el.clientWidth) return Promise.resolve();
+  return new Promise((resolve) => {
+    const ro = new ResizeObserver(() => { if (el.clientWidth) { ro.disconnect(); resolve(); } });
+    ro.observe(el);
+  });
+}
+
 export const orteMapMethods = {
   // Liest orte_real + Sprache aus den Buch-Einstellungen. Schaltet bei
   // deaktiviertem Feature einen evtl. offenen Karten-Tab zurueck auf Liste.
@@ -64,6 +76,8 @@ export const orteMapMethods = {
       this.orteRealEnabled = false;
     }
     if (!this.orteRealEnabled && this.viewMode === 'map') this.viewMode = 'list';
+    // Karte per Adresse geöffnet: der Reiter stand schon, bevor das hier klar war.
+    else if (this.viewMode === 'map') this.ensureOrteMap();
   },
 
   // Lokalisiertes Land-Label für einen ISO-2-Code (Badge in Liste/Grid).
@@ -145,9 +159,12 @@ export const orteMapMethods = {
     const bookId = Alpine.store('nav').selectedBookId;
     const L = await loadLeaflet();
     await this.$nextTick();
-    if (!isSelectedBook(bookId) || !this.orteRealEnabled || this.viewMode !== 'map') return;
     const el = this.$refs.orteMapEl;
     if (!el) return;
+    const turn = ++this._mapOpenTurn;
+    await untilVisible(el);
+    if (this._mapOpenTurn !== turn) return; // ein späterer Aufruf übernimmt
+    if (!isSelectedBook(bookId) || !this.orteRealEnabled || this.viewMode !== 'map') return;
     trackUsageEvent('orte.map', { action: 'open', located: this.orteMapped().length, total: this.orteFiltered.length });
     if (!this._map) {
       // zoomAnimation aus: der Karten-Tab lebt in einem x-show-Container, der

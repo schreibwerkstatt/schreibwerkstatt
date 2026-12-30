@@ -3,7 +3,7 @@
    Natives <dialog> + showModal(); ::backdrop fuer Hintergrund.
    Visuell angelehnt an .confirm-dialog. */
 .book-create-dialog {
-  background: var(--color-card-bg);
+  background: var(--color-surface);
   color: var(--color-text);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);

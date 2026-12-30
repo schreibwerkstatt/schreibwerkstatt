@@ -30,7 +30,8 @@ function normFaktKategorie(raw) {
 // Aussage-Schlüssel (SSoT lib/world-fact-key.js): Identität einer Aussage über Full-Replaces hinweg.
 const { factKey, factKeyOf } = require('../lib/world-fact-key');
 const { qMarks } = require('../lib/validate');
-const { insertAnalysedFact, linkFact, factPageIds, authorDecisions } = require('./world-fact-write');
+const { FACT } = require('./manual-fields');
+const { insertAnalysedFact, curatedRefresher, linkFact, factPageIds, authorDecisions } = require('./world-fact-write');
 
 function _emailCond(userEmail) {
   return userEmail
@@ -56,7 +57,8 @@ function _emailCond(userEmail) {
 // - **Teil-Ersatz (`keepChapterIds`):** Kapitel, deren Extraktion in diesem Lauf
 //   ausfiel, behalten ihre bisherigen Fakten. Ein abgeschnittener Chunk hiesse sonst:
 //   die Fakten dieses Kapitels sind weg, bis ein späterer Lauf sie wieder findet.
-// - **Gepflegte Fakten (`manually_edited = 1`)** überleben den Full-Replace; eine
+// - **Gepflegte Fakten (`manually_edited = 1`)** überleben den Full-Replace;
+//   geschützt sind genau ihre `manual_fields`, den Rest führt der Lauf nach. Eine
 //   gleichlautende Analyse-Aussage (gleicher factKey) legt keine zweite Zeile an,
 //   sondern liefert nur die Kapitel-Brücke der gepflegten. Ihre vom Autor gesetzten
 //   Kapitel-Bezüge (`world_fact_chapters.manual = 1`) bleiben stehen.
@@ -151,20 +153,21 @@ function saveFaktenToDb(bookId, chapterFakten, userEmail, chNameToId = null, { k
     const delWfp = db.prepare('DELETE FROM world_fact_pages WHERE fact_id = ?');
     for (const r of manualRows) { delWfc.run(r.id); delWfp.run(r.id); }
     const entscheid = authorDecisions(bookId, userEmail, matches);
+    const nachfuehren = curatedRefresher(bookId, userEmail, byKey);
 
     // Full-Replace der Analyse-Fakten (CASCADE räumt die Brücken).
     db.prepare(`DELETE FROM world_facts WHERE book_id = ? AND ${emailCond} AND manually_edited = 0`).run(bookId, ...emailVal);
     // Analyse-Fakten hinter den gepflegten einreihen.
     let order = manualRows.reduce((m, r) => Math.max(m, (r.sort_order ?? 0) + 1), 0);
     for (const [key, e] of byKey) {
-      // Dieselbe Aussage wie ein gepflegter Fakt oder von ihm ersetzt: der Autor-Text
-      // gewinnt, die Fundstellen wandern an seine Zeile. Verworfenes legt nichts an.
+      // Dieselbe Aussage wie ein gepflegter Fakt oder von ihm ersetzt: der Autor
+      // gewinnt, wo er etwas geändert hat; Fundstellen und Übriges folgen der Analyse. Verworfenes legt nichts an.
       let factId = entscheid(key);
       if (factId === false) continue;
       if (factId == null) {
         factId = insertAnalysedFact(bookId, userEmail, e, order++);
         count++;
-      }
+      } else nachfuehren(factId, key, e);
       linkFact(factId, { pageIds: e.pages, chapterIds: e.chapters });
     }
     markWorldFactsScanned(bookId, userEmail);
@@ -240,7 +243,7 @@ function listWorldFacts(bookId, userEmail, { kategorien = null, subjekt = null, 
   if (kats && !kats.length) return [];
   const katCond = kats ? ` AND wf.kategorie IN (${qMarks(kats)})` : '';
   const rows = db.prepare(`
-    SELECT wf.id, wf.kategorie, wf.subjekt, wf.fakt, wf.seite_label, wf.updated_at, wf.manually_edited,
+    SELECT wf.id, wf.kategorie, wf.subjekt, wf.fakt, wf.seite_label, wf.updated_at, wf.manually_edited, wf.manual_fields,
            c.chapter_id, c.chapter_name, wfc.manual AS chapter_manual
       FROM world_facts wf
       LEFT JOIN world_fact_chapters wfc ON wfc.fact_id = wf.id
@@ -274,7 +277,7 @@ function listWorldFacts(bookId, userEmail, { kategorien = null, subjekt = null, 
         if (v) e.pruefung = { urteil: v.urteil, beschreibung: v.beschreibung || '', quelle: v.quelle || null, checked_at: v.checked_at };
       }
       if (withChapterIds) { e.chapter_ids = []; e.chapter_refs = []; }
-      if (withManual) e.manuell = !!r.manually_edited;
+      if (withManual) { e.manuell = !!r.manually_edited; e.manual_fields = [...FACT.fieldSet(r)]; }
       if (belege) e.page_ids = belege.get(r.id) || [];
       byId.set(r.id, e);
     }

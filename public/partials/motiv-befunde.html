@@ -107,6 +107,7 @@
                       x-entity-ref="{ type: 'seite', id: k.fundstelle.page_id, name: k.fundstelle.page_name, snippet: k.fundstelle.snippet || undefined }"></button>
             </template>
             <span class="row-end">
+              <button type="button" x-idee-capture="konfliktIdeeSpec(k)"></button>
               <button type="button" class="row-expand" :aria-expanded="selectedKonfliktIdx === idx"
                       @click="selectedKonfliktIdx = selectedKonfliktIdx === idx ? null : idx" :aria-label="$app.t('common.details')">
                 <span class="history-chevron" :class="{ open: selectedKonfliktIdx === idx }" aria-hidden="true"></span>

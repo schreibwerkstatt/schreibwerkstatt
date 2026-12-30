@@ -139,7 +139,7 @@
 .idee-due {
   display: block;
   margin-top: var(--space-2xs);
-  font-size: var(--font-size-micro);
+  font-size: var(--font-size-xs);
   color: var(--color-muted);
   text-align: left;
 }

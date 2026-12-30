@@ -145,6 +145,16 @@ export const consistencyMethods = {
     return this._selectMotifInGraph(k.motiv_id);
   },
 
+  // «Als Idee festhalten» (book/idee-capture.js), am belegten Abschnitt, sonst am Buch.
+  konfliktIdeeSpec(k) {
+    const motiv = this.hasCheckMotif(k) && k.motiv ? `${k.motiv}: ` : '';
+    return {
+      kind: 'motif_consistency',
+      text: [motiv + (k?.problem || ''), k?.vorschlag].filter(Boolean).join('\n'),
+      pageId: k?.fundstelle?.page_id ?? null,
+    };
+  },
+
   konfliktSeverityLabel(k) {
     return window.__app.t('motiv.severity.' + k.schwere);
   },

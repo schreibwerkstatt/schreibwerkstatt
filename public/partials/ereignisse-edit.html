@@ -45,7 +45,7 @@
                      x-model="eventEditDraft[d.key]" :maxlength="d.max">
             </template>
             <template x-if="d.hint">
-              <p class="card-hint" x-text="$app.t('events.edit.datumHint')"></p>
+              <p class="card-hint" x-text="$app.t(d.hint)"></p>
             </template>
           </div>
         </div>

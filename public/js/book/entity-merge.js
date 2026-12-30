@@ -22,7 +22,7 @@ import { tFetchError, tLive } from '../i18n.js';
 export const MERGE_KIND_CFG = {
   figur: { list: 'figuren', catalog: 'figuren', nameKey: 'name',  url: (b) => `/figures/${b}`,        body: (s, t) => ({ source: s, target: t }) },
   szene: { list: 'szenen',  catalog: 'szenen',  nameKey: 'titel', url: (b) => `/figures/scenes/${b}`, body: (s, t) => ({ source_id: Number(s), target_id: Number(t) }) },
-  ort:   { list: 'orte',    catalog: 'orte',    nameKey: 'name',  url: (b) => `/locations/${b}`,      body: (s, t) => ({ source: s, target: t }) },
+  ort:   { list: 'orte',    catalog: 'orte',    nameKey: 'name',  url: (b) => `/locations/${b}`,      body: (s, t, rows) => ({ source: s, target: t, expect_source: rows.source?.row_id, expect_target: rows.target?.row_id }) },
 };
 
 export const MERGE_KINDS = Object.keys(MERGE_KIND_CFG);
@@ -42,11 +42,13 @@ export function confirmEntityMerge(sourceName, targetName) {
 }
 
 /** POST des Merges. Rückgabe = Server-Antwort. Wirft den `sendJson`-Fehler
- *  (status/code/body), dessen `message` schon übersetzt ist (tFetchError). */
-export async function postEntityMerge(kind, bookId, sourceId, targetId) {
+ *  (status/code/body), dessen `message` schon übersetzt ist (tFetchError). `rows` =
+ *  { source, target }: die Katalog-Einträge, wie der User sie sah — Schauplätze schicken
+ *  ihre `row_id` als Vorbedingung mit (409 LOCATION_CHANGED). */
+export async function postEntityMerge(kind, bookId, sourceId, targetId, rows = {}) {
   const cfg = MERGE_KIND_CFG[kind];
   try {
-    return await sendJson(`${cfg.url(bookId)}/merge`, 'POST', cfg.body(sourceId, targetId));
+    return await sendJson(`${cfg.url(bookId)}/merge`, 'POST', cfg.body(sourceId, targetId, rows));
   } catch (e) {
     e.message = tFetchError(e);
     throw e;

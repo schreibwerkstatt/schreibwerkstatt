@@ -1,15 +1,36 @@
 @layer components {
-/* «Als Pendenz festhalten» (book/idee-capture.js): ein Ghost-Icon-Knopf an
+/* «Als Idee festhalten» (book/idee-capture.js): ein Ghost-Icon-Knopf an
    jedem festhaltbaren Analyse-Befund — Kapitel-/Buchbewertung, Kontinuität,
-   Redundanz, Erzählprofil. Optik nur hier; die Karten liefern höchstens die
+   Redundanz, Erzählprofil, Plot-, Motiv- und Figur-Prüfung. Optik nur hier; die Karten liefern höchstens die
    Position im eigenen Zeilenlayout. */
+
+/* Ohne Schreibrecht (Direktive): `.icon-btn--ghost` überstimmt sonst das UA-[hidden]. */
+.idee-capture-btn[hidden] { display: none; }
 
 /* Festgehalten (diese Sitzung): Haken-Farbe statt Glühbirnen-Grau. */
 .idee-capture-btn--done { color: var(--color-ok-text); }
 
-/* Bewertungs-Listen (book/review.js, per x-html): bei Schwächen am Zeilenende
-   im Fluss, bei Empfehlungen als dritte Spalte der Kopfzeile. */
-.bullet-list li > .idee-capture-btn { margin-left: var(--space-xs); vertical-align: middle; }
+/* Nie eine eigene Zeile: neben Fliesstext bzw. in umbrechenden Köpfen sitzt die
+   Glühbirne oben rechts in einem freigehaltenen Rand, der Text bricht davor um.
+   Wo schon Icons stehen, gehört sie in deren Gruppe (dann ohne diese Regel). */
+.bullet-list li:has(> .idee-capture-btn),
+.erzaehlprofil-befund-item-head:has(> .idee-capture-btn),
+.erzaehlprofil-befund-row:has(> .idee-capture-btn) {
+  position: relative;
+  min-height: 28px;
+  padding-right: calc(var(--space-2xl) + var(--space-xs)); /* Knopf (28) + Abstand (8) */
+}
+.bullet-list li > .idee-capture-btn,
+.erzaehlprofil-befund-item-head > .idee-capture-btn,
+.erzaehlprofil-befund-row > .idee-capture-btn {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+/* Einzeilige Listenzeile: ohne `top` zentriert `align-items` der Zeile den Knopf. */
+.erzaehlprofil-befund-row > .idee-capture-btn { top: auto; }
+
+/* Empfehlungen (book/review.js): dritte Spalte der Kopfzeile. */
 .rec-item:has(> .idee-capture-btn) { grid-template-columns: auto 1fr auto; }
 .rec-item > .idee-capture-btn { grid-column: 3; grid-row: 1; align-self: center; }
 }

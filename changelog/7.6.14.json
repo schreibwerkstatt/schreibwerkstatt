@@ -1,0 +1,141 @@
+{
+  "version": "7.6.14",
+  "date": "2026-12-30",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Ablage: ⌘/Strg+Shift+8 kopiert markierten Text aus fast jeder Karte in die Ablage, ohne sie zu öffnen. Ohne Markierung öffnet oder schliesst die Taste die Ablage.",
+      "en": "Stash: ⌘/Ctrl+Shift+8 copies selected text from almost any card into the stash without opening it. With nothing selected, the shortcut opens or closes the stash."
+    },
+    {
+      "kind": "neu",
+      "de": "Notebook-Editor: Markierten Text bringst du mit «In anderen Abschnitt» direkt ans Ende eines anderen Abschnitts, kopiert oder verschoben. Den Abschnitt musst du dafür nicht öffnen.",
+      "en": "Notebook editor: “To another section” puts selected text straight at the end of another section, copied or moved. You don't need to open that section."
+    },
+    {
+      "kind": "neu",
+      "de": "Ablage: Antworten aus allen Chats, frühere Revisionen und Fassungen lassen sich in die Ablage kopieren, ganz oder nur der markierte Teil.",
+      "en": "Stash: answers from all chats, earlier revisions and versions can be copied into the stash, as a whole or just the selected part."
+    },
+    {
+      "kind": "neu",
+      "de": "Ablage: Eine Passage kopierst du über ihr Menü in die Ablage eines anderen Buchs, samt Bildern und Notiz. «Einfügen und aus Ablage löschen» erledigt beides in einem Schritt.",
+      "en": "Stash: a passage's menu lets you copy it into another book's stash, including images and note. “Insert and delete from stash” does both in one step."
+    },
+    {
+      "kind": "neu",
+      "de": "Notebook-Editor: Mehrere markierte Absätze wandelst du auf einmal in ein Zitat, eine Liste oder Überschriften um. Der Knopf steht im Menü an der Markierung.",
+      "en": "Notebook editor: turn several selected paragraphs into a quote, a list or headings in one go. The button is in the menu next to your selection."
+    },
+    {
+      "kind": "neu",
+      "de": "Ereignisse-Karte: Der Zeitstrahl hat einen Zoom von Jahren über Monate bis zu Wochen. Spielt dein Buch in einem einzigen Sommer, siehst du die Ereignisse jetzt einzeln verteilt.",
+      "en": "Events card: the timeline now zooms from years through months to weeks. If your book takes place in a single summer, you now see the events spread out."
+    },
+    {
+      "kind": "neu",
+      "de": "Schauplätze: Unter «Weitere Namen» trägst du ein, wie ein Ort im Text noch heisst; diese Nennungen zählen dann mit. Neue Filter zeigen Orte ohne Szene, ohne übergeordneten Ort und die von dir geänderten.",
+      "en": "Locations: under “Other names” you enter what else a place is called in the text, and those mentions then count too. New filters show places without a scene, without a parent and those you changed."
+    },
+    {
+      "kind": "neu",
+      "de": "Plot-, Motiv- und Figur-Werkstatt sowie Erzählprofil: Befunde hältst du mit der Glühbirne als Idee fest, um sie später zu bearbeiten.",
+      "en": "Plot, motif and character workshops and the narrative profile: use the light bulb to keep a finding as an idea and work on it later."
+    },
+    {
+      "kind": "neu",
+      "de": "Figuren-Karte, Reiter «Präsenz»: Ein Hinweis nennt Figuren, die eine Beziehung haben, aber nie gemeinsam in einer Szene stehen.",
+      "en": "Characters card, “Presence” tab: a note names characters who have a relationship but never share a scene."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Figuren, Ereignisse und Buchfakten: Änderst du eine Angabe, schützt die Komplettanalyse nur noch genau diese und hält alles andere aktuell. Bei Figuren und Schauplätzen gibst du einzelne Felder wieder frei.",
+      "en": "Characters, events and book facts: when you change a detail, the full analysis now protects only that one and keeps everything else up to date. For characters and locations you can release single fields again."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Die Karte «Welt-Fakten» heisst jetzt «Buchfakten», weil die meisten Einträge Figuren und Orte betreffen. Was der Text über einen Schauplatz festhält, steht neu auch direkt bei ihm.",
+      "en": "The “World facts” card is now called “Book facts”, because most entries are about characters and places. What the text says about a location now also appears right next to it."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buchbewertung und Kontinuität: Leere Kapitel mitten in einem unfertigen Buch gelten als noch nicht geschrieben. Der Sprung an dieser Stelle wird nicht mehr als Schwäche gewertet.",
+      "en": "Book review and continuity: empty chapters in the middle of an unfinished book count as not yet written. The gap there is no longer treated as a weakness."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Erzählprofil: Die Karte nennt die Kapitel mit anderer Perspektive und Erzählzeit getrennt und zeigt geplante Kapitel in der Kurve. Die Themenliste entfällt; wann welche Figur auftritt, steht unter Figuren, «Präsenz».",
+      "en": "Narrative profile: the card lists chapters with a different perspective and tense separately and shows planned chapters in the curve. The list of themes is gone; when characters appear is under Characters, “Presence”."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Ereignisse-Karte: Datum und «Wortlaut im Text» sind beim Bearbeiten zwei getrennte Felder. Ein Datum, das sich nicht lesen lässt, wird gemeldet statt still verworfen.",
+      "en": "Events card: when editing, the date and the “wording in the text” are now two separate fields. A date that can't be read is reported instead of silently dropped."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Tagebuch-Kalender: Nachgetragene Tage stehen im Buch gleich zwischen ihren Nachbarn. Ein neues Jahr übernimmt die Monatskapitel des Vorjahrs, und der Kalender zeigt den Monat des geöffneten Eintrags.",
+      "en": "Diary calendar: days you add later go straight between their neighbours in the book. A new year takes over last year's month chapters, and the calendar shows the month of the open entry."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Zurück und Vorwärts im Browser führen jetzt auch durch die Reiter einer Karte, etwa bei Figuren, Motiven, Hilfe und Profil.",
+      "en": "Browser back and forward now also step through the tabs of a card, for example in Characters, Motifs, Help and Profile."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Notebook-Editor, Links: «Link öffnen» zeigt das Ziel in einem neuen Tab, und eine ungültige Adresse wird gemeldet. Mit «/» fügst du neu auch eine Quelle ein.",
+      "en": "Notebook editor, links: “Open link” shows the target in a new tab, and an invalid address is reported. Typing “/” now also lets you insert a source."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Nachrichtenverlauf im Notebook-Editor: Löschst du, was zwischen zwei Verläufen steht, werden sie zu einem. Rückgängig trennt sie wieder.",
+      "en": "Message threads in the notebook editor: delete what stands between two threads and they become one. Undo separates them again."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Lektorat: Beginnt oder endet der Nachbarabschnitt mit einem Nachrichtenverlauf, kennt das Lektorat jetzt dessen Nachrichten und versteht den Übergang besser.",
+      "en": "Copyediting: if the neighbouring section begins or ends with a message thread, copyediting now knows its messages and understands the transition better."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Schriften und Farben sind in vielen Karten besser lesbar, auch in der dunklen Ansicht.",
+      "en": "Text and colours are easier to read in many cards, including in dark mode."
+    },
+    {
+      "kind": "behoben",
+      "de": "Ablage: Bilder einer abgelegten Passage gingen verloren, sobald der ursprüngliche Abschnitt gelöscht wurde. Sie bleiben jetzt erhalten.",
+      "en": "Stash: images in a stashed passage were lost once the original section was deleted. They are now kept."
+    },
+    {
+      "kind": "behoben",
+      "de": "Schauplätze: Lief während der Bearbeitung oder der Suche auf der Karte eine Komplettanalyse, konnten Änderungen und Positionen beim falschen Ort landen.",
+      "en": "Locations: if a full analysis ran while you were editing or searching on the map, changes and positions could end up on the wrong place."
+    },
+    {
+      "kind": "behoben",
+      "de": "Notebook-Editor: Wurde der Absatz auf einem anderen Gerät geändert, während du einen Link, eine Quelle oder einen Querverweis einfügtest, landete der Eintrag nicht immer am gemeinten Wort.",
+      "en": "Notebook editor: if the paragraph changed on another device while you were inserting a link, source or cross-reference, it did not always end up at the intended word."
+    },
+    {
+      "kind": "behoben",
+      "de": "Tagebuch-Kalender: Kurz nach dem Öffnen eines Buchs sahen alle Tage leer aus, und ein Klick konnte einen Eintrag doppelt anlegen.",
+      "en": "Diary calendar: right after opening a book, all days looked empty, and a click could create an entry twice."
+    },
+    {
+      "kind": "behoben",
+      "de": "Fokus-Editor: Löschen oder Überschreiben mehrerer markierter Nachrichten hinterliess fremde Schrift und Farben oder eine leere Nachricht.",
+      "en": "Focus editor: deleting or overwriting several selected messages left behind odd fonts and colours or an empty message."
+    },
+    {
+      "kind": "behoben",
+      "de": "Buch importieren: Fehlte im Paket ein Bild, konnte an seiner Stelle ein Bild aus einem anderen deiner Bücher erscheinen.",
+      "en": "Importing a book: if an image was missing from the package, an image from another of your books could appear in its place."
+    },
+    {
+      "kind": "behoben",
+      "de": "Plot-Werkstatt, Recherche, Ideen und Motive: Eine gerade gespeicherte Änderung konnte auf dem Board kurz darauf wieder verschwinden, bis du neu geladen hast. Sie bleibt jetzt stehen.",
+      "en": "Plot workshop, research, ideas and motifs: a change you had just saved could disappear from the board again until you reloaded. It now stays in place."
+    }
+  ]
+}

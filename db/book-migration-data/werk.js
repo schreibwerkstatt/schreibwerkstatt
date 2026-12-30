@@ -27,6 +27,7 @@
 
 const crypto = require('crypto');
 const { db } = require('../connection');
+const { insertPageImage } = require('../page-images');
 
 // Reihenfolge = Abhängigkeitsfolge (Eltern vor Kindern).
 const WERK_TABLES = [
@@ -137,12 +138,45 @@ function _collectSources(bookId) {
     ORDER BY s.id`).all(bookId, bookId).map(_b64Row);
 }
 
+/** Bilder der Ablage-Passagen (page_images.stash_id). Die Bilder der Abschnitte
+ *  reisen am Seiten-Knoten von book.json (db/page-images.js). */
+function _collectStashImages(bookId) {
+  return db.prepare(`
+    SELECT i.id, i.stash_id, i.mime, i.width, i.height, i.image FROM page_images i
+    JOIN book_stash s ON s.id = i.stash_id WHERE s.book_id = ? ORDER BY i.id`).all(bookId).map(_b64Row);
+}
+
+// Der Import markiert Verweise auf diese Bilder (`stash-<alte ID>`), bevor er die
+// Bilder der Abschnitte umschlüsselt: deren neue IDs könnten den alten hier gleichen.
+const STASH_IMG_REF = /\/content\/page-image\/stash-(\d+)/g;
+function markStashImageRefs(html, images) {
+  const own = new Set((Array.isArray(images) ? images : []).map(i => Number(i?.id)));
+  return html.replace(/\/content\/page-image\/(\d+)/g, (m, id) => (own.has(Number(id)) ? `/content/page-image/stash-${id}` : m));
+}
+
+function _restoreStashImages(images, stashMap) {
+  const map = new Map();
+  for (const im of Array.isArray(images) ? images : []) {
+    const stashId = stashMap?.get(im?.stash_id);
+    const image = _unb64(im?.image);
+    if (!stashId || !Buffer.isBuffer(image)) continue;
+    map.set(String(im.id), insertPageImage({ stashId, mime: im.mime, width: im.width, height: im.height, image }));
+  }
+  const upd = db.prepare('UPDATE book_stash SET html = ? WHERE id = ?');
+  for (const id of stashMap?.values() || []) {
+    const html = db.prepare('SELECT html FROM book_stash WHERE id = ?').get(id)?.html || '';
+    // Nicht lesbares Bild: ID 0 gibt es nie — die alte ID gehörte hier womöglich einem fremden Bild.
+    const out = html.replace(STASH_IMG_REF, (_, old) => `/content/page-image/${map.get(old) ?? 0}`);
+    if (out !== html) upd.run(out, id);
+  }
+}
+
 function collectWerk(bookId, scopeEmail = null) {
   const tables = {};
   for (const t of WERK_TABLES) {
     tables[t] = db.prepare(_selectSql(t)).all({ book: bookId, email: scopeEmail ?? null }).map(_b64Row);
   }
-  return { tables, sources: _collectSources(bookId) };
+  return { tables, sources: _collectSources(bookId), stashImages: _collectStashImages(bookId) };
 }
 
 // ── Einspielen ───────────────────────────────────────────────────────────────
@@ -247,6 +281,8 @@ function restoreWerk(bookId, data, ctx) {
     if (n || dropped) counts[table] = dropped ? { n, dropped } : n;
   }
 
+  _restoreStashImages(data.stashImages, maps.get('book_stash'));
+
   // Chat-Bilder hängen über context_info.images[].image_id an Assistant-Nachrichten.
   const imgMap = maps.get('chat_images');
   if (imgMap?.size && ctx.sessionMap?.size) {
@@ -266,4 +302,4 @@ function restoreWerk(bookId, data, ctx) {
   return counts;
 }
 
-module.exports = { WERK_TABLES, collectWerk, restoreWerk, restoreSources };
+module.exports = { WERK_TABLES, markStashImageRefs, collectWerk, restoreWerk, restoreSources };

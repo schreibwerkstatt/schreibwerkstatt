@@ -67,7 +67,7 @@ Bezug zur Produkt-Linie: dasselbe Muster wie `journalismus` — ein Buchtyp wäh
 | **Combobox / numInput / LanguageTool** | ja | Formwahl als `combobox`, keine nativen `<select>`. Prosafelder der Karte mit `data-spellcheck="spelling"`. |
 | **`sortableTable`** | ja | Die Rollen-Tabelle (>3 Zeilen) nutzt `Alpine.data('sortableTable')`. |
 | **SHELL_CACHE** | ja | Alle neuen JS/CSS/Partials landen über den PostToolUse-Hook in `sw-manifest.js`; Ergebnis mitcommitten. |
-| **DESIGN.md** | ja | Neue Karte nutzt bestehende Patterns; Akzentfarbe als `--card-accent-<key>-base` + Mapping. |
+| **DESIGN.md** | ja | Neue Karte nutzt bestehende Patterns; Akzentfarbe als `--card-accent-<key>` + Mapping. |
 | **Prompts nur unter `public/js/prompts/`** | ja | `dramenformen.js` liegt dort, Re-Export über die Facade. |
 | **Doku-Pflicht** | ja | `docs/dramatik.md` + Eintrag in CLAUDE.md; `docs/erd.md` im selben Commit wie die Migration. |
 
@@ -139,7 +139,7 @@ Buch-Default läuft über das bestehende `PUT /booksettings/:id` (neues Feld `dr
 - `public/css/components/manuscript-content.css` — `.slug`, `.regie`, `.replik`, `.sprecher`, `.klammer` (analog zum bestehenden `.poem`-Block, Z. 254–266)
 - `public/css/editor/focus/focus-content.css` — Wrapper-Behandlung wie bei `.poem` (Z. 110–113)
 - `public/css/analysis/rollen.css` — neue Karte, `<link>` in `index.html`
-- Akzentfarbe: `--card-accent-rollen-base` in `tokens/colors.css` (Dark-Wert per OKLCH abgeleitet) + Mapping in `card-accents.css`
+- Akzentfarbe: `--card-accent-rollen` in `tokens/colors.css` (Dark-Wert per Formel) + Mapping in `card-accents.css`
 
 ## i18n
 

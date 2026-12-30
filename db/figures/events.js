@@ -1,6 +1,8 @@
 const { db } = require('../connection');
 const { figIdMaps, _cleanRefName, enrichBelegWithIds, relationKey } = require('./refs');
+const { RELATION } = require('../manual-fields');
 const { loadSuppressedRelationKeys } = require('./relation-edits');
+const { manualFieldSet, parseKiWerte, protectionColumns } = require('./fields');
 const { normNaehe } = require('../../lib/relation-naehe');
 require('../migrations');
 const { usablePageRef } = require('../../lib/ungrouped-chapter');
@@ -67,26 +69,38 @@ function updateFigurenEvents(bookId, assignments, userEmail, idMaps) {
 // Sozialschicht + Machtverhältnis für bestehende Figuren/Beziehungen nachträglich setzen.
 // figurenSoziogramm: [{ fig_id, sozialschicht }]
 // beziehungenMacht:  [{ from_fig_id, to_fig_id, machtverhaltnis }]
-// Vom Autor gepflegte Figuren (manually_edited) und Beziehungen (origin='manual')
-// fasst die Analyse nicht an — gleiche Regel wie saveFigurenToDb.
+// Eine vom Autor geänderte Sozialschicht und ein von ihm gesetztes Machtverhältnis
+// (jeweils manual_fields) fasst die Analyse nicht an — gleiche Regel wie saveFigurenToDb.
 function updateFigurenSoziogramm(bookId, figurenSoziogramm, beziehungenMacht, userEmail) {
   db.transaction(() => {
-    const updFig = db.prepare(
-      'UPDATE figures SET sozialschicht = ? WHERE book_id = ? AND fig_id = ? AND user_email IS ? AND manually_edited = 0'
-    );
+    const selFig = db.prepare(
+      'SELECT id, manually_edited, manual_fields, ki_werte FROM figures WHERE book_id = ? AND fig_id = ? AND user_email IS ?');
+    const updFig = db.prepare('UPDATE figures SET sozialschicht = ? WHERE id = ?');
+    const updKi = db.prepare('UPDATE figures SET ki_werte = ? WHERE id = ?');
     for (const f of (figurenSoziogramm || [])) {
-      updFig.run(f.sozialschicht || null, bookId, f.fig_id, userEmail || null);
+      const row = selFig.get(bookId, f.fig_id, userEmail || null);
+      if (!row) continue;
+      const manual = manualFieldSet(row);
+      if (!manual.has('sozialschicht')) updFig.run(f.sozialschicht || null, row.id);
+      else if (f.sozialschicht) {
+        updKi.run(protectionColumns(manual, { ...parseKiWerte(row), sozialschicht: f.sozialschicht }).ki_werte, row.id);
+      }
     }
     // figure_relations.from_fig_id/to_fig_id sind INTEGER (figures.id) — Lookup TEXT → INTEGER.
     const { byFigId: figIdToRowId } = figIdMaps(bookId, userEmail);
-    const updRel = db.prepare(
-      "UPDATE figure_relations SET machtverhaltnis = ? WHERE book_id = ? AND from_fig_id = ? AND to_fig_id = ? AND user_email IS ? AND origin = 'ki'"
+    const selRel = db.prepare(
+      'SELECT id, origin, manual_fields FROM figure_relations WHERE book_id = ? AND from_fig_id = ? AND to_fig_id = ? AND user_email IS ?'
     );
+    const updRel = db.prepare('UPDATE figure_relations SET machtverhaltnis = ? WHERE id = ?');
     for (const bz of (beziehungenMacht || [])) {
       const fromId = figIdToRowId[bz.from_fig_id];
       const toId   = figIdToRowId[bz.to_fig_id];
       if (fromId == null || toId == null) continue;
-      updRel.run(bz.machtverhaltnis ?? null, bookId, fromId, toId, userEmail || null);
+      for (const r of selRel.all(bookId, fromId, toId, userEmail || null)) {
+        if (r.origin === 'ki' || (bz.machtverhaltnis != null && !RELATION.fieldSet(r).has('machtverhaltnis'))) {
+          updRel.run(bz.machtverhaltnis ?? null, r.id);
+        }
+      }
     }
   })();
 }

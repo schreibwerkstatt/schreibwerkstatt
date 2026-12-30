@@ -17,6 +17,7 @@ const { db } = require('../../db/connection');
 const {
   saveFigurenToDb, rebuildFigureAppearances, listFigurenWithDetails, updateFigurenSoziogramm,
 } = require('../../db/figures');
+const { patchFigure } = require('../../db/figures/patch');
 const { mergeFigures } = require('../../db/entity-merge');
 
 const BOOK = 5101;
@@ -125,7 +126,8 @@ test('Autorenaenderung + manuelle Beziehung ueberleben den naechsten Analyse-Lau
 test('Soziogramm-Nachlauf laesst Autorenfiguren und manuelle Beziehungen stehen', () => {
   const ids = Object.fromEntries(db.prepare('SELECT fig_id, name FROM figures WHERE book_id = ?').all(BOOK)
     .map(r => [r.name, r.fig_id]));
-  db.prepare("UPDATE figures SET sozialschicht = 'autor' WHERE name = 'Dr. Paul Schmidt'").run();
+  // Geschützt ist nur, was der Autor selbst geändert hat (Feld-Schutz, manual_fields).
+  patchFigure(BOOK, USER, ids['Dr. Paul Schmidt'], { sozialschicht: 'autor' });
   updateFigurenSoziogramm(BOOK,
     [{ fig_id: ids['Dr. Paul Schmidt'], sozialschicht: 'ki' }, { fig_id: ids['Marta Klein'], sozialschicht: 'ki' }],
     [{ from_fig_id: ids['Dr. Paul Schmidt'], to_fig_id: ids['Lena Neu'], machtverhaltnis: 2 },

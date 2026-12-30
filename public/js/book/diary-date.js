@@ -20,3 +20,22 @@ export function diaryDayKey(name) {
   if (d.getUTCFullYear() !== y || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) return null;
   return `${m[1]}-${m[2]}-${m[3]}`;
 }
+
+/**
+ * Stelle in einer Geschwisterliste, an die `key` chronologisch gehört: hinter den
+ * letzten Eintrag, der nicht später liegt, sonst vor den ersten späteren, sonst
+ * ans Ende. `keys` in Listenreihenfolge, `null` = Eintrag ohne Datum. Ein Ort für
+ * den Seitenbaum im Browser und die Reihenfolge am Server (`by_date`,
+ * lib/content-store/append-tree.js liest dieses Modul per require).
+ */
+export function dateInsertIndex(keys, key) {
+  let firstLater = -1;
+  let lastNotLater = -1;
+  keys.forEach((k, i) => {
+    if (k == null) return;
+    if (k <= key) lastNotLater = i;
+    else if (firstLater < 0) firstLater = i;
+  });
+  if (lastNotLater >= 0) return lastNotLater + 1;
+  return firstLater >= 0 ? firstLater : keys.length;
+}

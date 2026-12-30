@@ -15,14 +15,17 @@
             <span x-text="vorschlagLabel('consistency', idx, k.feld)"></span>
           </span>
           <span class="chat-vorschlag-actions">
-            <button type="button" class="chat-vorschlag-btn"
-                    x-show="!vorschlagState('consistency', idx) && konfliktApplicable(k)"
-                    @click.stop="applyKonflikt(idx)" :disabled="busy"
-                    x-text="$app.t('chat.apply')"></button>
-            <button type="button" class="chat-vorschlag-btn chat-vorschlag-btn--ghost"
-                    x-show="vorschlagState('consistency', idx) !== 'applied'"
-                    @click.stop="discardVorschlag('consistency', idx)"
-                    x-text="vorschlagState('consistency', idx) === 'discarded' ? $app.t('chat.restore') : $app.t('chat.discard')"></button>
+            <button type="button" class="icon-btn icon-btn--ghost icon-btn--success" x-show="!vorschlagState('consistency', idx) && konfliktApplicable(k)"
+              @click.stop="applyKonflikt(idx)" :disabled="busy"
+              :data-tip="$app.t('chat.apply')" :aria-label="$app.t('chat.apply')">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
+            </button>
+            <button type="button" x-show="!vorschlagState('consistency', idx)" x-idee-capture="konfliktIdeeSpec(k)"></button>
+            <button type="button" class="icon-btn icon-btn--ghost" x-show="vorschlagState('consistency', idx) !== 'applied'"
+              @click.stop="discardVorschlag('consistency', idx)"
+              :data-tip="vorschlagState('consistency', idx) === 'discarded' ? $app.t('chat.restore') : $app.t('chat.discard')" :aria-label="vorschlagState('consistency', idx) === 'discarded' ? $app.t('chat.restore') : $app.t('chat.discard')">
+              <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + (vorschlagState('consistency', idx) === 'discarded' ? 'rotate-ccw' : 'x')"/></svg>
+            </button>
           </span>
         </div>
         <div class="chat-vorschlag-text" x-text="k.problem"></div>

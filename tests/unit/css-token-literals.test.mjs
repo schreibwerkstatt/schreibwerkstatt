@@ -76,7 +76,8 @@ test('Dauern nur ueber Tokens', () => {
     if (isShare(r)) return false;
     const m = line.match(/(?:^|[^-\w])(?:transition|animation)(?:-duration|-delay)?\s*:\s*([^;}]+)/);
     if (!m) return false;
-    const lit = m[1].match(/(?<![\w.(-])(\d*\.?\d+)(ms|s)\b/g) || [];
+    // Rueckfall `var(--duration-x, 0.2s)`: gilt nur, wo motion.css nicht laedt (Share-Reader).
+    const lit = m[1].replace(/var\((--duration-[\w-]+)\s*,[^()]*\)/g, 'var($1)').match(/(?<![\w.(-])(\d*\.?\d+)(ms|s)\b/g) || [];
     return lit.some((x) => parseFloat(x) !== 0) && '--duration-* / --transition-*';
   });
   assert.deepEqual(hits, [], 'Rohe Dauer — Stufe aus tokens/motion.css:\n' + hits.join('\n'));

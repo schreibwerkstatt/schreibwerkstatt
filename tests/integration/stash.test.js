@@ -155,3 +155,133 @@ test('Ablage: Notiz und Vermerk «eingefügt» per PATCH, Suche über Text, Noti
   const other = await seedFixture();
   assert.equal((await srv.api('PATCH', `/stash/${other.bookId}/${a.id}`, { note: 'x' })).status, 404);
 });
+
+// ── Bilder: die Passage besitzt ihre eigene Kopie ────────────────────────────
+const pageImages = require('../../db/page-images');
+const PNG = Buffer.from([1, 2, 3, 4]);
+const seedImage = (page) => Number(pageImages.insertPageImage({ pageId: pageIdOf(page), mime: 'image/png', width: 8, height: 6, image: PNG }));
+const imgIdIn = (html) => Number(/\/content\/page-image\/(\d+)/.exec(html)?.[1]);
+const figure = (id) => `<figure><img src="/content/page-image/${id}" alt="A"><figcaption>Legende</figcaption></figure>`;
+
+test('Ablage: Bild überlebt das Löschen des Herkunfts-Abschnitts und verschwindet mit der Passage', async () => {
+  const { bookId, page } = await seedFixture();
+  const src = seedImage(page);
+  const row = (await srv.api('POST', `/stash/${bookId}`, { html: figure(src), page_id: pageIdOf(page) })).json;
+  const own = imgIdIn(row.html);
+  assert.ok(own && own !== src, 'Passage zeigt auf ihre eigene Kopie');
+
+  await cs.deletePage(pageIdOf(page), reqCtx());
+  assert.equal(pageImages.getPageImage(src), undefined);
+  const img = pageImages.getPageImage(own);
+  assert.deepEqual([img.book_id, img.page_id, img.width, [...img.image]], [bookId, null, 8, [...PNG]]);
+  assert.ok((await srv.api('GET', `/stash/${bookId}/${row.id}`)).json.html.includes(`/content/page-image/${own}`));
+
+  assert.equal((await srv.api('DELETE', `/stash/${bookId}/${row.id}`)).status, 200);
+  assert.equal(pageImages.getPageImage(own), undefined, 'keine Leiche in page_images');
+});
+
+test('Ablage: jedes Bild der Passage bekommt eine eigene Kopie, auch jenseits von 50', async () => {
+  const { bookId, page } = await seedFixture();
+  const src = Array.from({ length: 60 }, () => seedImage(page));
+  const row = (await srv.api('POST', `/stash/${bookId}`, { html: src.map(figure).join(''), page_id: pageIdOf(page) })).json;
+  const own = [...row.html.matchAll(/page-image\/(\d+)/g)].map((m) => Number(m[1]));
+  assert.equal(new Set(own).size, 60);
+  assert.deepEqual(own.filter((id) => src.includes(id)), []);
+});
+
+test('Ablage: Löschen mit to_page übergibt die Bilder dem Abschnitt, fremder Abschnitt abgelehnt', async () => {
+  const { bookId, page } = await seedFixture();
+  const other = await seedFixture();
+  const src = seedImage(page);
+  const row = (await srv.api('POST', `/stash/${bookId}`, { html: figure(src) })).json;
+  const own = imgIdIn(row.html);
+
+  const bad = await srv.api('DELETE', `/stash/${bookId}/${row.id}?to_page=${pageIdOf(other.page)}`);
+  assert.deepEqual([bad.status, bad.json.error_code], [400, 'INVALID_PAGE_ID']);
+  assert.equal((await srv.api('GET', `/stash/${bookId}/${row.id}`)).status, 200, 'Passage bleibt');
+
+  assert.equal((await srv.api('DELETE', `/stash/${bookId}/${row.id}?to_page=${pageIdOf(page)}`)).status, 200);
+  assert.equal(pageImages.getPageImage(own).page_id, pageIdOf(page), 'gleiche Bild-ID, jetzt am Abschnitt');
+});
+
+test('Ablage: ein Bild aus einem nicht lesbaren Buch wird nicht kopiert', async () => {
+  const { bookId } = await seedFixture();
+  const { bookId: foreignBook } = seedBook({ id: ++BOOK, name: 'Fremd', user: STRANGER, role: 'owner', now: NOW });
+  const page = await cs.createPage({ book_id: foreignBook, name: 'X', html: '<p>x</p>' }, { session: { user: { email: STRANGER } } });
+  const src = seedImage(page);
+  const row = (await srv.api('POST', `/stash/${bookId}`, { html: figure(src) })).json;
+  assert.equal(imgIdIn(row.html), src);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM page_images WHERE stash_id = ?').get(row.id).n, 0);
+});
+
+// ── In die Ablage eines anderen Buchs ────────────────────────────────────────
+test('Ablage: Passage in ein anderes Buch — Bilder, Notiz, eigene Quellen kommen mit, Querverweise werden Text', async () => {
+  const { bookId, page } = await seedFixture();
+  const target = await seedFixture();
+  const addSource = (owner, title) => Number(db.prepare(
+    "INSERT INTO sources (owner_email, title) VALUES (?, ?)").run(owner, title).lastInsertRowid);
+  const mine = addSource(OWNER, 'Meine');
+  const theirs = addSource(COAUTHOR, 'Fremde');
+  const html = `<p>Satz <span class="cite" data-src="${mine}" data-loc="4">(A, 2020)</span> und <span class="cite" data-src="${theirs}">(B, 2021)</span>, `
+    + `siehe <span class="xref" data-xref="chapter" data-xref-id="7">Kapitel 3</span>.</p>`
+    + `<blockquote data-src="${theirs}"><p>Zitat</p></blockquote>` + figure(seedImage(page));
+  const row = (await srv.api('POST', `/stash/${bookId}`, { html, page_id: pageIdOf(page) })).json;
+  await srv.api('PATCH', `/stash/${bookId}/${row.id}`, { note: 'für später' });
+
+  const copy = (body, opts) => srv.api('POST', `/stash/${bookId}/${row.id}/copy`, body, opts);
+  assert.equal((await copy({ target_book_id: target.bookId }, { as: VIEWER })).status, 403, 'Ziel braucht Schreibrecht');
+  assert.equal((await copy({ target_book_id: target.bookId }, { as: STRANGER })).status, 403);
+  assert.equal((await copy({ target_book_id: bookId })).status, 400, 'nicht ins selbe Buch');
+  assert.equal((await srv.api('POST', `/stash/${bookId}/999999/copy`, { target_book_id: target.bookId })).status, 404);
+
+  const res = await copy({ target_book_id: target.bookId });
+  assert.equal(res.status, 201, JSON.stringify(res.json));
+  const out = res.json;
+  assert.deepEqual([out.book_id, out.page_id, out.note, out.user_email], [target.bookId, null, 'für später', OWNER]);
+  assert.match(out.html, new RegExp(`class="cite" data-src="${mine}" data-loc="4"`));
+  assert.doesNotMatch(out.html, /xref/);
+  assert.match(out.html, /siehe Kapitel 3\./);
+  assert.doesNotMatch(out.html, new RegExp(`data-src="${theirs}"`));
+  assert.match(out.html, /\(B, 2021\)/);
+  assert.equal(pageImages.getPageImage(imgIdIn(out.html)).book_id, target.bookId);
+  const { isSourceLinked } = require('../../db/sources');
+  assert.equal(isSourceLinked(target.bookId, mine), true);
+  assert.equal(isSourceLinked(target.bookId, theirs), false);
+  assert.equal(stashDb.listStash(bookId).length, 1, 'das Original bleibt');
+});
+
+test('Ablegen mit vielen Bildern: der Server bleibt dazwischen ansprechbar', async () => {
+  const { insertPageImage } = require('../../db/page-images');
+  const { db } = require('../../db/connection');
+  const stashDb = require('../../db/book-stash');
+  const page = db.prepare('SELECT page_id, book_id FROM pages LIMIT 1').get();
+  const src = Array.from({ length: 6 }, (_, i) => insertPageImage({ pageId: page.page_id, mime: 'image/png', image: Buffer.from([i]) }));
+  let ticks = 0;
+  let laeuft = true;
+  const tick = () => { if (laeuft) { ticks++; setImmediate(tick); } };
+  setImmediate(tick);
+  const row = await stashDb.createStashEntry(page.book_id, { html: src.map(i => `<img src="/content/page-image/${i}">`).join(''), canReadBook: () => true });
+  laeuft = false;
+  assert.ok(ticks >= src.length, `nur ${ticks} Pausen`);
+  const ids = [...row.html.matchAll(/page-image\/(\d+)/g)].map(m => Number(m[1]));
+  assert.equal(new Set(ids).size, 6);
+  assert.ok(ids.every(i => !src.map(Number).includes(i)), 'eigene Kopien');
+});
+
+test('Einfügen und löschen mit vielen Bildern: Übergabe gibt dazwischen ab, alle Bilder am Abschnitt', async () => {
+  const { insertPageImage } = require('../../db/page-images');
+  const { db } = require('../../db/connection');
+  const stashDb = require('../../db/book-stash');
+  const page = db.prepare('SELECT page_id, book_id FROM pages LIMIT 1').get();
+  const src = Array.from({ length: 6 }, (_, i) => insertPageImage({ pageId: page.page_id, mime: 'image/png', image: Buffer.from([i]) }));
+  const row = await stashDb.createStashEntry(page.book_id, { html: src.map(i => `<img src="/content/page-image/${i}">`).join(''), canReadBook: () => true });
+  const own = [...row.html.matchAll(/page-image\/(\d+)/g)].map(m => Number(m[1]));
+  let ticks = 0;
+  let laeuft = true;
+  const tick = () => { if (laeuft) { ticks++; setImmediate(tick); } };
+  setImmediate(tick);
+  assert.equal(await stashDb.deleteStashEntry(page.book_id, row.id, { toPageId: page.page_id }), true);
+  laeuft = false;
+  assert.ok(ticks >= own.length, `nur ${ticks} Pausen`);
+  for (const id of own) assert.equal(db.prepare('SELECT page_id FROM page_images WHERE id = ?').get(id)?.page_id, page.page_id);
+});

@@ -2,6 +2,14 @@
 
 Neueste oben. Je Abschnitt: was sich geändert hat, und was ein Client tun **muss** (Bruch, Frist) bzw. tun **darf** (neues Feld, neuer Weg). Regeln: [README.md](README.md).
 
+## api 26 · editorApi 1
+
+Ideen, additiv:
+
+- **Vier neue Werte in `sources[].kind`**: `plot_consistency`, `plot_abgleich`, `motif_consistency`, `draft_consistency` (festgehaltene Befunde aus Plot-, Motiv- und Figur-Werkstatt).
+
+**Clients müssen:** nichts, ein unbekannter Wert wird wie bisher ignoriert. **Clients dürfen:** ein Label für die vier Werte anzeigen.
+
 ## api 25 · editorApi 1
 
 Synonyme, Bundle, additiv:

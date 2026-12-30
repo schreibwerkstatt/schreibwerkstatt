@@ -1,10 +1,10 @@
 // Kapitel-Erzählprofil-Methoden (in Alpine.data('erzaehlprofilCard') gespreadet).
 // Ergebnisse stammen aus der Komplettanalyse-Phase «Erzählprofil» und werden via
 // _loadErzaehlprofil (GET) angezeigt: POV/Erzählzeit pro Kapitel (+ Abweichung von
-// der deklarierten Soll-Perspektive), Spannungskurve (Intensität 1–5) und
-// Themen-/Motiv-Verteilung übers Buch. Rein lesend, nie generativ im Buchtext.
+// der deklarierten Soll-Perspektive) und Spannungskurve (Intensität 1–5).
+// Rein lesend, nie generativ im Buchtext.
 
-import { fetchJson } from '../utils.js';
+import { fetchJson, formatLastRun } from '../utils.js';
 import { isSelectedBook } from '../cards/book-guard.js';
 import { compareText } from '../i18n.js';
 
@@ -29,8 +29,13 @@ export const erzaehlprofilMethods = {
 
   // Alle Beleg-Zitate mit ihrem Kapitel — die Karte verlinkt sie auf den Abschnitt.
   erzaehlprofilQuotes() {
-    return this.erzaehlprofilChapters().flatMap(c => [c.pov_beleg, ...(c.themen || []).flatMap(t => t.belege || [])]
-      .filter(Boolean).map(zitat => ({ zitat, chapter_id: c.chapter_id })));
+    return this.erzaehlprofilChapters().filter(c => c.pov_beleg)
+      .map(c => ({ zitat: c.pov_beleg, chapter_id: c.chapter_id }));
+  },
+
+  erzaehlprofilUpdatedLabel() {
+    const app = window.__app;
+    return formatLastRun(this.erzaehlprofilResult?.updated_at, (k, p) => app.t(k, p), app.$store.shell.uiLocale);
   },
 
   erzaehlprofilHasData() {
@@ -40,6 +45,11 @@ export const erzaehlprofilMethods = {
   // Kapitel mit Text, die (noch) kein Profil haben — Anstoss zum Neuberechnen.
   erzaehlprofilMissingChapters() {
     return this.erzaehlprofilResult?.missingChapters || [];
+  },
+
+  erzaehlprofilCurveLabel(pt) {
+    const key = pt.geplant ? 'curveItemPlanned' : (pt.intensitaet ? 'curveItem' : 'curveItemEmpty');
+    return window.__app.t('erzaehlprofil.' + key, { kapitel: pt.kapitel, n: pt.intensitaet });
   },
 
   // Label-Helfer (i18n mit Fallback auf den Rohwert für unbekannte Keys).
@@ -53,11 +63,6 @@ export const erzaehlprofilMethods = {
     const t = window.__app.t('erzaehlprofil.tempus.' + key);
     return t === 'erzaehlprofil.tempus.' + key ? key : t;
   },
-  erzaehlprofilThemaTypLabel(typ) {
-    if (!typ) return '';
-    const t = window.__app.t('erzaehlprofil.themaTyp.' + typ);
-    return t === 'erzaehlprofil.themaTyp.' + typ ? typ : t;
-  },
 
   // Deklarierte Soll-Perspektive/-zeit (aus book_settings) als lesbare Labels –
   // Baseline für die Abweichungs-Anzeige. Null wenn nichts deklariert.
@@ -69,10 +74,17 @@ export const erzaehlprofilMethods = {
     return parts.join(', ');
   },
 
-  // Kapitel mit erkannter Abweichung (Perspektive ODER Erzählzeit) von der
-  // deklarierten Soll-Erzählform.
-  erzaehlprofilDeviations() {
-    return this.erzaehlprofilChapters().filter(c => c.pov_abweichung || c.tempus_abweichung);
+  // Kapitel, die von der deklarierten Soll-Erzählform abweichen, getrennt nach
+  // Perspektive und Erzählzeit (`key` = Zähl-Text). Danach als Hinweis die Kapitel,
+  // in denen sie wechselt.
+  erzaehlprofilDeviationGroups() {
+    const chapters = this.erzaehlprofilChapters();
+    return [
+      { key: 'erzaehlprofil.deviationPov', chapters: chapters.filter(c => c.pov_abweichung) },
+      { key: 'erzaehlprofil.deviationTempus', chapters: chapters.filter(c => c.tempus_abweichung) },
+      { key: 'erzaehlprofil.mixedPov', hinweis: true, chapters: chapters.filter(c => c.pov_gemischt) },
+      { key: 'erzaehlprofil.mixedTempus', hinweis: true, chapters: chapters.filter(c => c.tempus_gemischt) },
+    ].filter(g => g.chapters.length);
   },
 
   // POV-Konfidenz als Prozent (0–100) bzw. null, wenn nicht bestimmt.
@@ -104,32 +116,17 @@ export const erzaehlprofilMethods = {
   },
 
   // Spannungskurven-Punkte: pro Kapitel { kapitel, chapter_id, intensitaet(1–5),
-  // begruendung }. Kapitel ohne Intensität → 0 (keine Balkenhöhe).
+  // begruendung, geplant }. Kapitel ohne Intensität → 0 (keine Balkenhöhe). Angelegte,
+  // noch leere Kapitel stehen an ihrem Platz im Buch (`geplant`).
   erzaehlprofilCurve() {
-    return this.erzaehlprofilChapters().map(c => ({
+    const geplant = (this.erzaehlprofilResult?.plannedChapters || []).map(c => ({ ...c, geplant: true }));
+    return [...this.erzaehlprofilChapters(), ...geplant].sort((a, b) => a.pos - b.pos).map(c => ({
+      geplant: !!c.geplant,
       kapitel: c.kapitel,
       chapter_id: c.chapter_id,
       intensitaet: Number.isFinite(c.intensitaet) ? c.intensitaet : 0,
       begruendung: c.intensitaet_begruendung || '',
     }));
-  },
-
-  // Themen/Motive/Symbole über alle Kapitel aggregiert: gleicher (normalisierter)
-  // Name → ein Eintrag mit Häufigkeit + Kapitelliste. Sortiert nach Häufigkeit.
-  erzaehlprofilThemenAggregiert() {
-    const byKey = new Map();
-    for (const ch of this.erzaehlprofilChapters()) {
-      for (const t of (ch.themen || [])) {
-        const name = (t.thema || '').trim();
-        if (!name) continue;
-        const key = name.toLowerCase();
-        if (!byKey.has(key)) byKey.set(key, { thema: name, typ: t.typ || null, count: 0, kapitel: [] });
-        const e = byKey.get(key);
-        e.count++;
-        if (ch.kapitel && !e.kapitel.includes(ch.kapitel)) e.kapitel.push(ch.kapitel);
-      }
-    }
-    return [...byKey.values()].sort((a, b) => b.count - a.count || compareText(a.thema, b.thema));
   },
 
   erzaehlprofilChapterKey(ch, i) {
@@ -152,31 +149,17 @@ export const erzaehlprofilMethods = {
     const a = this.erzaehlprofilResult?.autorenBefund || null;
     return (a && Array.isArray(a.befunde) && a.befunde.length) ? a : null;
   },
-  // Nur Präsenzbögen mit auffälligem Flag (verschwindet / statisch).
-  erzaehlprofilArcsFlagged() {
-    return (this.erzaehlprofilBefund()?.arcs || []).filter(a => (a.flags || []).length);
-  },
-  // Präsenz-Band: { chapters:[{chapter_id,kap}], figures:[{id,name,present:[0/1],flags}] }.
-  erzaehlprofilPresenceBand() {
-    const b = this.erzaehlprofilBefund()?.presenceBand;
-    return (b && b.figures?.length) ? b : null;
-  },
-  // Ganze Report-Sektion sichtbar? (Band ODER Befunde ODER KI-Dach-Befund vorhanden.)
+  // Ganze Report-Sektion sichtbar? (Befunde ODER KI-Dach-Befund vorhanden.)
   erzaehlprofilHasReport() {
-    return !!this.erzaehlprofilAutorenBefund() || this.erzaehlprofilHasBefund() || !!this.erzaehlprofilPresenceBand();
+    return !!this.erzaehlprofilAutorenBefund() || this.erzaehlprofilHasBefund();
   },
   // Gibt es überhaupt etwas Auffälliges zu zeigen? Steuert die Sichtbarkeit der Sektion.
   erzaehlprofilHasBefund() {
     const b = this.erzaehlprofilBefund();
     if (!b) return false;
-    return this.erzaehlprofilArcsFlagged().length > 0
-      || (b.encounters || []).length > 0
-      || (b.pacing?.sags || []).length > 0
+    return (b.pacing?.sags || []).length > 0
       || (b.pacing?.flags || []).length > 0
-      || (b.droppedMotifs || []).length > 0
       || (b.eventDeserts || []).length > 0
-      || (b.locations?.oneOff || []).length > 0
-      || (b.locations?.abandoned || []).length > 0
       || (b.pov?.lowConfidenceRuns || []).length > 0;
   },
 
@@ -203,10 +186,6 @@ export const erzaehlprofilMethods = {
   },
 
   // Label-Helfer für die Flags (i18n mit Fallback auf den Rohschlüssel).
-  erzaehlprofilFlagLabel(flag) {
-    const t = window.__app.t('erzaehlprofil.flag.' + flag);
-    return t === 'erzaehlprofil.flag.' + flag ? flag : t;
-  },
   erzaehlprofilPacingFlagLabel(flag) {
     const t = window.__app.t('erzaehlprofil.pacingFlag.' + flag);
     return t === 'erzaehlprofil.pacingFlag.' + flag ? flag : t;

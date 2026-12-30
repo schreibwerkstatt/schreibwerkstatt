@@ -17,6 +17,19 @@
             <span class="badge" :class="b.gewissheit === 'sicher' ? 'badge-err' : 'badge-warn'"
               x-text="$app.t(b.gewissheit === 'sicher' ? 'chat.logik.sicher' : 'chat.logik.moeglich')"></span>
           </span>
+          <span class="chat-vorschlag-actions" x-show="$app.canEdit()">
+            <template x-for="e in chatBefundIdeen(msg, b.n)" :key="e.idx">
+              <span class="display-contents">
+                <button type="button" class="icon-btn icon-btn--ghost" x-show="chatIdeeState(e.p) !== 'applied'"
+                  @click="captureChatIdee(msg, e.idx)" :disabled="!!e.p._busy"
+                  :data-tip="$app.t('chat.ideeCapture')" :aria-label="$app.t('chat.ideeCapture')">
+                  <span x-show="e.p._busy" class="spinner"></span>
+                  <svg x-show="!e.p._busy" class="icon" aria-hidden="true"><use href="/icons.svg#lightbulb"/></svg>
+                </button>
+                <span class="chat-vorschlag-meta" x-show="chatIdeeState(e.p) === 'applied'" x-text="$app.t('chat.ideeCaptured')"></span>
+              </span>
+            </template>
+          </span>
         </div>
         <div class="chat-vorschlag-text" x-text="b.erklaerung"></div>
         <div class="chat-vorschlag-row">
@@ -32,15 +45,7 @@
           <q class="chat-vorschlag-quote" x-text="b.zitat_dort"></q>
         </div>
         <template x-for="e in chatBefundIdeen(msg, b.n)" :key="e.idx">
-          <div x-show="$app.canEdit()">
-            <button type="button" class="chat-vorschlag-btn chat-vorschlag-btn--ghost" x-show="chatIdeeState(e.p) !== 'applied'"
-              @click="captureChatIdee(msg, e.idx)" :disabled="!!e.p._busy">
-              <span x-show="e.p._busy" class="spinner"></span>
-              <span x-text="$app.t('chat.ideeCapture')"></span>
-            </button>
-            <span class="chat-vorschlag-meta" x-show="chatIdeeState(e.p) === 'applied'" x-text="$app.t('chat.ideeCaptured')"></span>
-            <div x-show="e.p._error" class="chat-vorschlag-error" x-text="e.p._error"></div>
-          </div>
+          <div x-show="e.p._error" class="chat-vorschlag-error" x-text="e.p._error"></div>
         </template>
       </div>
     </template>

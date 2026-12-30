@@ -23,7 +23,7 @@ import { TODO_TEXT_SEL, TODO_LIST_SEL } from '../../shared/todo-html.js';
 import { mergeBlocksManually, caretEdge } from '../../shared/block-edge.js';
 import {
   isListEl, promoteSubLists, prevListLine, nextListLine, caretAtLineEnd,
-  mergeLines, deleteRangeClean, removeEmptyAncestors, clipRangeToEditable, preLinesToBr,
+  mergeLines, deleteRangeClean, removeEmptyAncestors, clipRangeToEditable, preLinesToBr, joinThreadsAtCaret,
 } from '../line-merge.js';
 
 // Druckbares Zeichen, das eine Auswahl ersetzt. AltGr (Windows: Ctrl+Alt) und
@@ -128,9 +128,10 @@ export const keydownDeleteMethods = {
   // Nachbarn, Verlauf, Checkbox-Liste, Legende, Wrapper-Grenzen — spezifisch
   // vor generisch. Keydown und beforeinput rufen dieselbe Kette.
   _kbNotebookDelete(e, app) {
-    return this._kbRangeDelete(e, app) || this._kbDeleteBlock(e, app) || this._kbMsgThread(e, app)
+    const done = this._kbRangeDelete(e, app) || this._kbDeleteBlock(e, app) || this._kbMsgThread(e, app)
       || this._kbTodoDelete(e, app) || this._kbFigureCaption(e, app) || this._kbListBackspace(e, app)
       || this._kbBlockBoundary(e, app);
+    return done && joinThreadsAtCaret(getEditEl());
   },
 
   // Auswahl über eine Blockgrenze hinweg (Absatz ↔ Zitat, Absatz ↔ Verlaufs-

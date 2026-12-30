@@ -6,6 +6,9 @@ const { db } = require('./connection');
 require('./migrations');
 const { inClause } = require('../lib/validate');
 const { activeFigureSql } = require('./figures/active');
+const { manualFieldSet: figurFelder } = require('./figures/fields');
+const { manualFieldSet: ortFelder } = require('./location-fields');
+const { FACT, RELATION } = require('./manual-fields');
 const { listDeltaSongs } = require('./komplett-delta-songs');
 const { factPageIds } = require('./world-fact-write');
 
@@ -31,6 +34,27 @@ function _groupEvents(rows) {
     if (g) { g.ids.push(e.id); g.figuren.push(figure_id); } else groups.set(key, { ...e, ids: [e.id], figuren: [figure_id] });
   }
   return [...groups.values()];
+}
+
+/** `geschuetzt`: Felder dieser Zeile, die der Autor geändert hat; `gepflegt`: alle davon —
+ *  dann hat der Lauf an dem Eintrag nichts abzugleichen. */
+const _schutz = (fieldSet) => ({ manually_edited, manual_fields, ...e }) => {
+  const manual = fieldSet({ manually_edited, manual_fields });
+  const felder = Object.keys(e).filter(k => k !== 'id' && k !== 'name');
+  const geschuetzt = felder.filter(k => manual.has(k));
+  return { ...e, geschuetzt, gepflegt: geschuetzt.length === felder.length };
+};
+
+/** Ein Fakt mit dem Wortlaut des Autors ist im Ganzen gesperrt: die Kategorie ordnet nur ein,
+ *  was da steht. Sonst sperrt höchstens die Kategorie. */
+function _faktSchutz({ manually_edited, manual_fields, ...f }) {
+  const manual = FACT.fieldSet({ manually_edited, manual_fields });
+  return { ...f, geschuetzt: manual.has('kategorie') ? ['kategorie'] : [], gepflegt: manual.has('fakt') };
+}
+
+function _kantenSchutz({ origin, manual_fields, ...r }) {
+  const manual = RELATION.fieldSet({ origin, manual_fields });
+  return { ...r, geschuetzt: [...manual], gepflegt: manual.size === RELATION.fields.length };
 }
 
 /**
@@ -63,9 +87,9 @@ function loadDeltaBestand(bookId, userEmail, pageIds) {
      WHERE f.book_id = ? AND f.user_email IS ? AND ${activeFigureSql('f')} AND e.page_id IN ${p.sql}
      ORDER BY e.page_id, e.id`).all(bid, email, ...p.values));
   const fakten = db.prepare(`
-    SELECT id, kategorie, subjekt, fakt, manually_edited AS gepflegt FROM world_facts
+    SELECT id, kategorie, subjekt, fakt, manually_edited, manual_fields FROM world_facts
      WHERE book_id = ? AND user_email IS ? AND id IN (SELECT fact_id FROM world_fact_pages WHERE page_id IN ${p.sql})
-     ORDER BY sort_order, id`).all(bid, email, ...p.values);
+     ORDER BY sort_order, id`).all(bid, email, ...p.values).map(_faktSchutz);
   // `page_ids`: nur die Beleg-Abschnitte dieses Blocks, die anderen sieht das Modell nicht.
   const belege = factPageIds(bid, email);
   for (const f of fakten) f.page_ids = pageIds.filter(id => belege.get(f.id)?.includes(id));
@@ -78,20 +102,21 @@ function loadDeltaBestand(bookId, userEmail, pageIds) {
   const ortIds = new Set([...genannteOrte, ...szenen.flatMap(s => s.orte)]);
   const figuren = db.prepare(`
     SELECT f.id, f.name, f.beruf, f.wohnadresse, f.geburtstag, f.aeusseres, f.stimme, f.hintergrund, f.rolle,
-           f.motivation, f.konflikt, f.beschreibung, f.sozialschicht, f.manually_edited AS gepflegt
+           f.motivation, f.konflikt, f.beschreibung, f.sozialschicht, f.manually_edited, f.manual_fields
       FROM figures f WHERE f.book_id = ? AND f.user_email IS ? AND ${activeFigureSql('f')}
-     ORDER BY f.sort_order, f.id`).all(bid, email).filter(f => figIds.has(f.id));
+     ORDER BY f.sort_order, f.id`).all(bid, email).filter(f => figIds.has(f.id)).map(_schutz(figurFelder));
   const orte = db.prepare(`
-    SELECT id, name, beschreibung, stimmung, land, manually_edited AS gepflegt
+    SELECT id, name, beschreibung, stimmung, land, manually_edited, manual_fields
       FROM locations WHERE book_id = ? AND user_email IS ? AND stale = 0
-     ORDER BY sort_order, id`).all(bid, email).filter(o => ortIds.has(o.id));
+     ORDER BY sort_order, id`).all(bid, email).filter(o => ortIds.has(o.id)).map(_schutz(ortFelder));
 
   const beziehungen = db.prepare(`
     SELECT r.id, r.from_fig_id AS von, r.to_fig_id AS zu, r.typ, r.beschreibung, r.naehe, r.machtverhaltnis,
-           r.origin = 'manual' AS gepflegt FROM figure_relations r
+           r.origin, r.manual_fields FROM figure_relations r
       JOIN figures a ON a.id = r.from_fig_id JOIN figures b ON b.id = r.to_fig_id
      WHERE r.book_id = ? AND r.user_email IS ? AND ${activeFigureSql('a')} AND ${activeFigureSql('b')}
-     ORDER BY r.id`).all(bid, email).map(r => ({ ...r, imBlock: figIds.has(r.von) && figIds.has(r.zu) }));
+     ORDER BY r.id`).all(bid, email).map(_kantenSchutz)
+    .map(r => ({ ...r, imBlock: figIds.has(r.von) && figIds.has(r.zu) }));
   const songs = listDeltaSongs(bid, email);
   return { szenen, ereignisse, fakten, figuren, orte, beziehungen, songs };
 }

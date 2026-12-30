@@ -23,6 +23,22 @@
             :data-tip="$app.t('search.semantic.similarEntity')" :aria-label="$app.t('search.semantic.similarEntity')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#search"/></svg></button>
   </div>
 
+  <!-- Vor der Analyse geschützte Felder; das Kreuz gibt eines wieder frei. -->
+  <div class="entity-meta-row entity-schutz figur-schutz" x-show="figurEditId !== f.id && f.manual_fields?.length > 0">
+    <span class="entity-meta-label" x-text="$app.t('figuren.manualFields')"></span>
+    <span class="chip-row">
+      <template x-for="k in (f.manual_fields || [])" :key="k">
+        <span class="chip">
+          <span class="chip-text" x-text="figurFeldLabel(k)"></span>
+          <button type="button" class="chip-remove" x-show="f.analysis_known" :disabled="figurRestoreBusy" @click.stop="restoreFigurAnalysis(f, k)"
+                  :data-tip="$app.t('figuren.restore.fieldTip')" :aria-label="$app.t('figuren.restore.fieldAria', { feld: figurFeldLabel(k) })"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+        </span>
+      </template>
+    </span>
+    <button type="button" class="icon-btn icon-btn--ghost" x-show="f.analysis_known" :disabled="figurRestoreBusy" @click.stop="restoreFigurAnalysis(f)"
+            :data-tip="$app.t('figuren.restore.action') + ': ' + $app.t('figuren.restore.tip')" :aria-label="$app.t('figuren.restore.action')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#rotate-ccw"/></svg></button>
+  </div>
+
   <!-- @include figuren-detail-edit -->
 
   <!-- @include figuren-detail-steckbrief -->

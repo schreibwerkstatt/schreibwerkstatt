@@ -234,3 +234,16 @@ test('sanitizePasteHtml: interne Kopie — Bild nur mit Raster-data: oder eigene
   assert.ok(sanitizePasteHtml('<img src="data:image/png;base64,AAA">', { structure: true }).includes('<img'));
   assert.ok(!sanitizePasteHtml('<img src="javascript:alert(1)">', { structure: true }).includes('<img'));
 });
+
+test('sanitizePasteHtml: interne Kopie behält Bildplatzhalter, Abbildungsgrösse und Bildmasse', () => {
+  const opts = { tables: true, structure: true };
+  const ph = '<p class="img-placeholder">Grafik</p>';
+  assert.equal(sanitizePasteHtml(ph, opts), ph);
+  const fig = sanitizePasteHtml('<figure class="fremd figure--small figure--right"><img src="/content/page-image/3" alt="A" width="800" height="600"><figcaption>L</figcaption></figure>', opts);
+  assert.match(fig, /<figure class="figure--small figure--right">/);
+  assert.match(fig, /width="800"/);
+  assert.match(fig, /height="600"/);
+  assert.match(sanitizePasteHtml('<figure class="fremd"><img src="/a.png"></figure>', opts), /<figure><img/);
+  // Fremdes HTML bringt keine Bausteine mit.
+  assert.equal(sanitizePasteHtml(ph, { tables: true }), '<p>Grafik</p>');
+});

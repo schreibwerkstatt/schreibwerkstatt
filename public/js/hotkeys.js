@@ -49,7 +49,7 @@ export const HOTKEYS = {
   synonym:       { mod: true, shift: true, key: 'S' },
   // Chat der offenen Karte, alle fünf Chats (editor/aside-hotkeys.js, chat/chat-open-hotkey.js).
   chatOpen:      { mod: true, shift: true, key: '1' },
-  pageAblage:    { mod: true, shift: true, key: '3' },
+  pageAblage:    { mod: true, shift: true, key: '8' },
   undo:          { mod: true, key: 'Z' },
   redo:          { mod: true, shift: true, key: 'Z' },
   find:          { mod: true, key: 'F' },

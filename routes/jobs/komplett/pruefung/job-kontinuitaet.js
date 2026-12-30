@@ -20,6 +20,7 @@ const {
   tps, retryOnTransientAi, summarizeCostByPhase,
 } = require('../../shared');
 const { formatAbschnitte } = require('../../shared/book-text-format');
+const { loadTextGaps } = require('../../text-luecken');
 const { startLauf, setSpelling, failLauf } = require('../lauf-start');
 const { komplettTextOpts, prepareBookText, bookSystemBlock } = require('../book-text');
 const appSettings = require('../../../../lib/app-settings');
@@ -45,7 +46,7 @@ async function runKontinuitaetJob(jobId, bookId, bookName, userEmail, provider =
     let cp = loadCheckpoint('kontinuitaet', bookIdInt, email);
 
     updateJob(jobId, { statusText: 'job.phase.loadingPages', progress: 0 });
-    const { chMap, chNameToId, pages } = await loadOrderedBookContents(bookId)
+    const { chMap, chNameToId, chaptersFlat, pages } = await loadOrderedBookContents(bookId)
       .catch(e => { throw contentHttpError(e); });
     if (!pages.length) { completeJob(jobId, { empty: true }); return; }
 
@@ -94,13 +95,17 @@ async function runKontinuitaetJob(jobId, bookId, bookName, userEmail, provider =
     let chapterFactsForSave = null;
     const isCloud = providerClass(effectiveProvider) === 'cloud';
     const verifyCtx = { call, prompts, sys, jobId, tok, bookName, groups, groupOrder, log, bookIdInt, email, pageContents, warnings };
+    // Angelegte, leere Kapitel/Abschnitte mitten im Text: ihr Sprung ist keine Zeitlücke.
+    const luecken = await loadTextGaps({
+      chaptersFlat, pages, pageContents, fertig: !!getBookSettings(bookIdInt, email)?.is_finished, signal, log,
+    });
     pt.mark('Laden');
 
     // Buchtext als gecachter System-Block, Auftrag im User-Prompt. Byte-identisch zu
     // P1/P3b der Komplettanalyse und zum Erzählprofil (geteilter 1h-Präfix, kein Schema):
     // nach einer Komplettanalyse liest dieser Call das Buch aus dem Cache, statt es neu
     // zu schreiben (pruef-jobs.js reiht ihn darum hinter das Erzählprofil).
-    const singlePrompt = prompts.buildKontinuitaetSinglePassPrompt(bookName, null, figurenKompakt, orteKompakt, narrativeLabels(getBookSettings(bookIdInt, email)), anachronismus);
+    const singlePrompt = prompts.buildKontinuitaetSinglePassPrompt(bookName, null, figurenKompakt, orteKompakt, narrativeLabels(getBookSettings(bookIdInt, email)), anachronismus, luecken);
     const singleSystem = [bookSystemBlock(bookName, pageContents.length, fullBookText), ...toSystemBlocks(sys.SYSTEM_KONTINUITAET_BLOCKS)];
     // Widersprüche über Kapitel hinweg brauchen den Text, nicht Fakten daraus.
     const promptChars = singlePrompt.length + systemChars(singleSystem);
@@ -190,7 +195,7 @@ async function runKontinuitaetJob(jobId, bookId, bookName, userEmail, provider =
       updateJob(jobId, { progress: 88, statusText: 'job.phase.checkContradictions' });
       result = await retryOnTransientAi(() => call(jobId, tok,
         prompts.buildKontinuitaetCheckPrompt(bookName, chapterFacts, figurenKompakt, orteKompakt, anachronismus,
-          narrativeLabels(getBookSettings(bookIdInt, email))),
+          narrativeLabels(getBookSettings(bookIdInt, email)), luecken),
         sys.SYSTEM_KONTINUITAET_BLOCKS, 88, 95, undefined, 0.2, komplettMaxTokens(effectiveProvider), prompts.SCHEMA_KONTINUITAET_PROBLEME,
         costTier(COST_LABEL.kontinuitaet),
       ), { log, label: 'Kontinuität Check (Multi-Pass)' });

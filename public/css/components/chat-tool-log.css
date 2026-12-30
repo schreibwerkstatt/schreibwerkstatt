@@ -39,14 +39,14 @@
     margin-top: var(--space-xs);
   }
   .chat-tool-log-round-title {
-    font-size: var(--font-size-micro);
+    font-size: var(--font-size-xs);
     letter-spacing: var(--tracking-caps);
     text-transform: uppercase;
     color: var(--color-muted);
   }
   .chat-tool-log-round-tokens,
   .chat-tool-log-round-duration {
-    font-size: var(--font-size-micro);
+    font-size: var(--font-size-xs);
     color: var(--color-muted);
   }
   .chat-tool-log-note {

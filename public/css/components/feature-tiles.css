@@ -117,7 +117,7 @@ input.palette-input {
 .palette-section { padding: var(--space-xs) 0; }
 .palette-section-label {
   padding: var(--space-6) var(--space-lg) var(--space-xs);
-  font-size: var(--font-size-micro);
+  font-size: var(--font-size-xs);
   font-weight: var(--fw-semibold);
   text-transform: uppercase;
   letter-spacing: var(--tracking-caps-wide);
@@ -217,7 +217,7 @@ input.palette-input {
 }
 .palette-mode-pill kbd {
   font-family: var(--font-mono);
-  font-size: var(--font-size-micro);
+  font-size: var(--font-size-xs);
   padding: var(--space-1) var(--space-5);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-none);
@@ -242,7 +242,7 @@ input.palette-input {
 }
 .palette-legend-row kbd {
   font-family: var(--font-mono);
-  font-size: var(--font-size-micro);
+  font-size: var(--font-size-xs);
   padding: 0 var(--space-xs);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-none);

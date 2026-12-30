@@ -231,7 +231,6 @@ test('Komplettanalyse Single-Pass: Erzählprofil-Phase persistiert POV/Intensit�
         kapitel: 'Kapitel Eins', perspektive: 'ich', erzaehlzeit: 'praeteritum',
         erzaehler_figur: 'Anna', pov_konfidenz: 0.9, pov_beleg: 'Ich ging in den Wald',
         intensitaet: 4, intensitaet_begruendung: 'Zuspitzung', zusammenfassung: 'Anna entdeckt etwas.',
-        themen: [{ thema: 'Kälte', typ: 'motiv', beleg: 'Es war kalt' }],
       }],
     });
 
@@ -250,9 +249,6 @@ test('Komplettanalyse Single-Pass: Erzählprofil-Phase persistiert POV/Intensit�
   assert.equal(ch.chapter_id, 1100, 'Kapitelname → chapter_id aufgelöst');
   assert.ok(ch.erzaehler_figur_id != null, 'Erzähler «Anna» → figure_id aufgelöst (kein Snapshot)');
   assert.equal(ch.erzaehler_figur, 'Anna', 'Erzähler-Name via JOIN auf figures');
-  assert.equal(ch.themen.length, 1);
-  assert.equal(ch.themen[0].thema, 'Kälte');
-  assert.equal(ch.themen[0].typ, 'motiv');
 });
 
 test('Komplettanalyse Single-Pass: Completeness-Pass ergänzt übersehene Figuren/Orte additiv', async () => {

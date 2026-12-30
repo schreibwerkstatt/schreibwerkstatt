@@ -88,7 +88,7 @@ Browser → NGINX (HTTPS) → Express (Port 3737)
   /blog-meta/*     → Blog-Daten je Abschnitt (Beitragsbild, Schlagworte, SEO, Slug), beide Blog-Syncs
   /jobs/blog-*     → Blog-Sync-Jobs (import, pull, push, reconcile; Push/Abgleich/Routen aus routes/jobs/sync/)
   /jobs/hubspot-*  → HubSpot-Sync-Jobs (import, pull, push in den Draft-Buffer, reconcile, images, state = zurückziehen/archivieren, stats = Aufrufzahlen; Push/Abgleich/Routen aus routes/jobs/sync/)
-  /stash/:book_id  → Ablage ausgeschnittener Passagen (GET/POST, DELETE /:id), kein KI-Call ([docs/ablage.md](ablage.md))
+  /stash/:book_id  → Ablage ausgeschnittener Passagen (GET/POST, PATCH/DELETE /:id, POST /:id/copy), kein KI-Call ([docs/ablage.md](ablage.md))
   /share/:token    → Share-Reader-View + Leser-Kommentare/-Statistik (öffentlich); /share/api/* Owner-API (Links, Kommentare, Reviewer, auth-pflichtig) ([docs/share-link.md](share-link.md))
   /share/api/review-imports → Word-Rückläufer je Buch auflisten, offene Vorschläge (…/:id/open), Import entfernen (DELETE /:id) ([docs/word-review.md](word-review.md))
   /usage/*         → Feature-Usage-Tracking (Recency für Palette/Quick-Pills)

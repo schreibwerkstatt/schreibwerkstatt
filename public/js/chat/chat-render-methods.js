@@ -2,6 +2,8 @@
 // `__i18n:`-Auflösung, Token-Plakette samt Aufschlüsselung und Fortschrittszeile.
 // Unabhängig von der Chat-Konfiguration — chat-base.js#makeChatMethods mischt sie ein.
 import { fmtTok, renderChatMarkdown, loadChatMarkdown, chatMarkdownReady } from '../utils.js';
+import { passageFromView } from '../ablage/ablage-html.js';
+import { stashPassage } from '../ablage/ablage-list.js';
 import { runningJobStatus } from '../cards/job-helpers.js';
 
 export const chatRenderMethods = {
@@ -21,6 +23,23 @@ export const chatRenderMethods = {
     if (this._chatMdReady) return;
     if (chatMarkdownReady()) { queueMicrotask(() => { this._chatMdReady = true; }); return; }
     loadChatMarkdown().then(() => { this._chatMdReady = true; }).catch(() => {});
+  },
+
+  // «Antwort in Ablage kopieren» (docs/ablage.md): die ganze Antwort, wie sie dasteht.
+  // Eine markierte Stelle geht über das Menü an der Markierung (chat-idee-selection.js).
+  _chatCanStash: function (msg) {
+    return !!window.__app?.canEdit?.() && !!msg?.content && !/^__i18n:/.test(msg.content);
+  },
+  _chatToStash: async function (msg) {
+    if (msg._stashBusy) return;
+    msg._stashBusy = true;
+    try {
+      await loadChatMarkdown().catch(() => {});
+      const html = this._renderResearchAnswer ? this._renderResearchAnswer(msg) : this._renderChatMarkdown(msg.content);
+      await stashPassage(passageFromView(html));
+    } finally {
+      msg._stashBusy = false;
+    }
   },
 
   // `tokens_in` ist cache-INKLUSIV (input + cache_read + cache_creation, siehe

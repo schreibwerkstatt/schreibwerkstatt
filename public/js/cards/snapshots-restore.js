@@ -7,6 +7,8 @@
 // an Ort und Stelle — bestehende Seiten behalten ihre ID (docs/fassungen.md).
 
 import { tFetchError } from '../i18n.js';
+import { passageFromSelectionIn, passageFromView } from '../ablage/ablage-html.js';
+import { stashPassage } from '../ablage/ablage-list.js';
 
 // Fehlerantworten → anzeigbarer Text. RESTORE_RUNNING kommt, wenn fuer dieses
 // Buch gerade ein anderer Restore laeuft (zweiter Tab, Mitautor).
@@ -79,6 +81,19 @@ export const snapshotsRestoreMethods = {
 
   // ── Einzelne Seite / einzelnes Kapitel (aus dem Reader) ───────────────────────
   // Reader-Sektion: kind 'page' (id = srcId) oder 'chapter' (chapterId = srcId).
+  // Markierten Text oder den ganzen Abschnitt der Fassung in die Ablage
+  // (docs/ablage.md). Der Reader zeigt den Vergleich; abgelegt wird der alte Stand.
+  async stashSection(s, btn) {
+    if (!s?.html || this.stashingNodeKey) return;
+    this.stashingNodeKey = s.key;
+    try {
+      const body = btn?.closest('.snapshot-reader__page')?.querySelector('.snapshot-reader__diff');
+      await stashPassage(passageFromSelectionIn(body) ?? passageFromView(s.html), { pageId: s.id ?? null });
+    } finally {
+      this.stashingNodeKey = null;
+    }
+  },
+
   canRestoreNode(s) {
     return !!s && (s.kind === 'page' ? s.id != null : s.chapterId != null);
   },

@@ -67,6 +67,26 @@ test('Schema und Prompt nennen dieselben Bereiche und Felder', () => {
   assert.ok(s.includes(prompts.DELTA_FIGUR_FELDER.join('|')));
 });
 
+test('Figurenprofil wächst mit: Wesentliches aus neuen Abschnitten ergänzt ein belegtes Feld', () => {
+  const s = sysText();
+  const regel = s.split('\n').find(l => l.startsWith('- geaendert.figuren ergänzen')) || '';
+  for (const f of ['beschreibung', 'rolle', 'motivation', 'konflikt', 'hintergrund', 'aeusseres', 'stimme']) {
+    assert.ok(regel.includes(f), f);
+  }
+  // Gegen das Umformulieren bei jedem Lauf: Wortlaut bleibt, Einzelmomente zählen nicht.
+  assert.match(regel, /im Wortlaut/);
+  assert.match(regel, /einzelner Moment/);
+  // Die allgemeine Regel darf dem nicht mehr widersprechen; Schauplätze bleiben bei ihr.
+  assert.doesNotMatch(s, /geaendert\.figuren und geaendert\.orte: NUR wenn/);
+  assert.match(s, /geaendert\.orte: NUR wenn/);
+});
+
+test('Start-Dialog sagt, was «Nur Änderungen» an Figuren nicht erneuert', () => {
+  const locale = (l) => JSON.parse(fs.readFileSync(new URL(`../../public/js/i18n/${l}.json`, import.meta.url), 'utf8'))['komplett.mode.deltaHint'];
+  assert.match(locale('de'), /Entwicklung.*Schlüsselzitate.*ganze Buch/);
+  assert.match(locale('en'), /development.*key quotes.*whole book/);
+});
+
 test('Server lässt genau die Felder zu, die der Prompt anbietet', () => {
   assert.deepEqual(FIGUR_FELDER, prompts.DELTA_FIGUR_FELDER);
   assert.deepEqual(ORT_FELDER, prompts.DELTA_ORT_FELDER);
@@ -151,6 +171,27 @@ test('Bestand: nur aktive Einträge dieser Abschnitte, Gepflegtes markiert', () 
   // Gepflegte Figur: keine Felder zeigen — das Modell soll nichts daran abgleichen.
   assert.match(txt, /K12 Bert \[vom Autor gepflegt\]\n/);
   assert.ok(!txt.includes('Koch') && !txt.includes('Woanders') && !txt.includes('Fremd') && !txt.includes('<umfeld>'));
+});
+
+test('Bestand: ein einzelnes geschütztes Feld trägt den Zusatz, die übrigen bleiben prüfbar', () => {
+  const bestand = { szenen: [], ereignisse: [], fakten: [], beziehungen: [], orte: [], songs: [],
+    figuren: [{ id: 12, name: 'Bert', beruf: 'Koch', motivation: 'Ruhe', geschuetzt: ['beruf'], gepflegt: false }] };
+  const txt = prompts.buildKomplettDeltaPrompt({ bookName: 'B', katalogBlock: '', bestand, text: '' });
+  assert.match(txt, /K12 Bert\n {2}beruf: Koch \[vom Autor gepflegt\]\n/);
+  assert.match(txt, /motivation: Ruhe\n/);
+  assert.match(sysText(), /hinter einem einzelnen Feld, gilt er nur für dieses Feld/);
+});
+
+test('Bestand: der Zusatz steht auch bei Schauplatz, Fakt und Beziehung am einzelnen Feld', () => {
+  const bestand = { szenen: [], ereignisse: [], figuren: [], songs: [],
+    orte: [{ id: 61, name: 'Olten', stimmung: 'eng', land: 'ch', geschuetzt: ['stimmung'], gepflegt: false }],
+    fakten: [{ id: 41, page_ids: [1], kategorie: 'regel', subjekt: 'Turm', fakt: 'ist hoch', geschuetzt: ['kategorie'], gepflegt: false }],
+    beziehungen: [{ id: 53, von: 12, zu: 11, typ: 'freund', naehe: 1, beschreibung: 'Alt.', geschuetzt: ['paar', 'naehe'], gepflegt: false, imBlock: true }] };
+  const txt = prompts.buildKomplettDeltaPrompt({ bookName: 'B', katalogBlock: '', bestand, text: '' });
+  assert.match(txt, /stimmung: eng \[vom Autor gepflegt\]\n {2}land: ch(\n|$)/);
+  assert.match(txt, /F41 \[A1\] regel \[vom Autor gepflegt\] \| Turm \| ist hoch(\n|$)/);
+  assert.match(txt, /B53 K12 → K11 \| freund \[vom Autor gepflegt\] \| naehe 1 \[vom Autor gepflegt\] \| Alt\.(\n|$)/);
+  assert.match(sysText(), /Typ einer Beziehung/);
 });
 
 test('Dubletten-Urteil: die Eltern-Regel steht nur da, wenn ein Paar über die Elternrolle entstand', () => {

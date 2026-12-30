@@ -43,7 +43,8 @@ function ctx(pages, currentId, { canEdit = true } = {}) {
   const created = [];
   const c = {
     ...diaryCalendarMethods,
-    $store: { nav: { pages }, shell: { uiLocale: 'de' } },
+    _treeBookId: '7',
+    $store: { nav: { pages, selectedBookId: '7' }, shell: { uiLocale: 'de' } },
     currentPage: pages.find(p => p.id === currentId) || null,
     canEdit: () => canEdit,
     selectPage(p) { c.selected = p; },

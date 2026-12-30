@@ -18,7 +18,7 @@
     align-items: center;
     gap: var(--space-2xs);
     max-width: 100%;
-    font-size: var(--font-size-micro);
+    font-size: var(--font-size-xs);
   }
   .plot-beat-rel-typ { flex: none; font-weight: var(--fw-semibold); color: var(--card-accent); }
   /* Ziel-Titel sind Beat-Titel beliebiger Länge: der Chip darf unter seine

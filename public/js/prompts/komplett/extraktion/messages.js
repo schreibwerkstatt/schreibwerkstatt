@@ -318,7 +318,7 @@ Der Text ist in <kapitel pfad="…">-Blöcke gegliedert, darin <abschnitt titel=
 export function buildChunkGapPrompt(chapterName, bookName, pageCount, chText, known = {}, opts = {}) {
   const sect = (title, arr) => `<bereits_erfasste_${title}>\n${_knownList(arr)}\n</bereits_erfasste_${title}>`;
   return `<aufgabe>
-Du hast das Kapitel «${chapterName}» des Buchs «${bookName}» bereits einmal analysiert. Unten stehen die im GESAMTEN Buch bereits erfassten Figuren, Schauplätze, Fakten und Szenen. Durchsuche den Kapiteltext GRÜNDLICH ERNEUT und gib AUSSCHLIESSLICH Einträge aus, die in diesen Listen FEHLEN – besonders Nebenfiguren, nur kurz auftretende Personen mit eigenem Namen, einmal erwähnte Schauplätze, beiläufige Welt-Fakten und übergangene Handlungsabschnitte. Bereits erfasste Einträge NICHT erneut ausgeben. songs, assignments und lebensereignisse als leere Arrays zurückgeben (in diesem Pass nicht gefragt). Wenn nichts fehlt: alle Arrays leer.
+Du hast das Kapitel «${chapterName}» des Buchs «${bookName}» bereits einmal analysiert. Unten stehen die im GESAMTEN Buch bereits erfassten Figuren, Schauplätze, Fakten und Szenen. Durchsuche den Kapiteltext GRÜNDLICH ERNEUT und gib AUSSCHLIESSLICH Einträge aus, die in diesen Listen FEHLEN – besonders Nebenfiguren, nur kurz auftretende Personen mit eigenem Namen, einmal erwähnte Schauplätze, beiläufige Buchfakten und übergangene Handlungsabschnitte. Bereits erfasste Einträge NICHT erneut ausgeben. songs, assignments und lebensereignisse als leere Arrays zurückgeben (in diesem Pass nicht gefragt). Wenn nichts fehlt: alle Arrays leer.
 </aufgabe>
 
 ${sect('figuren', known.figuren)}
@@ -499,7 +499,7 @@ export function buildExtraktionFaktenPassPrompt(chapterName, bookName, pageCount
     ? '<text>Der Buchtext steht im System-Prompt oben.</text>'
     : `<${isSinglePass ? 'buchtext' : 'kapiteltext'} seiten="${pageCount}">\n${chText}\n</${isSinglePass ? 'buchtext' : 'kapiteltext'}>`;
   return `<aufgabe>
-Extrahiere aus ${scope} AUSSCHLIESSLICH alle Welt-Fakten – so vollständig wie möglich. Keine Figuren-, Orte-, Song- oder Szenen-Einträge – die werden separat erfasst; dauerhafte Eigenschaften von Figuren und Orten gehören als Fakt (Kategorie «figur»/«ort») aber hierher.
+Extrahiere aus ${scope} AUSSCHLIESSLICH alle Buchfakten – so vollständig wie möglich. Keine Figuren-, Orte-, Song- oder Szenen-Einträge – die werden separat erfasst; dauerhafte Eigenschaften von Figuren und Orten gehören als Fakt (Kategorie «figur»/«ort») aber hierher.
 </aufgabe>
 
 ${seiteNote}${buildErzaehlerBlock(opts)}

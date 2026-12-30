@@ -57,28 +57,28 @@ test('ideen-from-chats: zeigen, festhalten, verwerfen, ins Gespräch springen', 
 
   // Ideen-Chat daneben: das Board bleibt stehen.
   const at = (k) => box.locator(`[data-chat-proposal="${k}:1"]`);
-  await at(991003).locator('.chat-vorschlag-btn').nth(1).click();
+  await at(991003).locator('.chat-vorschlag-actions button').nth(1).click();
   await expect(page.locator('#ideen-board-split .chat-msg[data-msg-id="991003"]')).toHaveClass(/chat-msg--hit/);
   await expect(box).toBeVisible();
 
   // Verwerfen
-  await at(991003).locator('.chat-vorschlag-btn').nth(2).click();
+  await at(991003).locator('.chat-vorschlag-actions button').nth(2).click();
   await expect(rows).toHaveCount(2);
   expect(patches[0]).toMatchObject({ message_id: 991003, index: 1, action: 'discarded' });
 
   // Buch-Chat
-  await at(991001).locator('.chat-vorschlag-btn').nth(1).click();
+  await at(991001).locator('.chat-vorschlag-actions button').nth(1).click();
   await expect(page.locator('#book-chat-card .chat-msg[data-msg-id="991001"]')).toHaveClass(/chat-msg--hit/);
 
   // Abschnitts-Chat: Abschnitt öffnen, dann das Gespräch
   await openBoard();
-  await at(991002).locator('.chat-vorschlag-btn').nth(1).click();
+  await at(991002).locator('.chat-vorschlag-actions button').nth(1).click();
   await expect(page.locator('#chat-card .chat-msg[data-msg-id="991002"]')).toHaveClass(/chat-msg--hit/);
 
   // Festhalten: die Idee steht wirklich im Board
   await openBoard();
   const made = page.waitForResponse(r => new URL(r.url()).pathname === '/ideen' && r.request().method() === 'POST');
-  await at(991001).locator('.chat-vorschlag-btn').first().click();
+  await at(991001).locator('.chat-vorschlag-actions button').first().click();
   const idee = await (await made).json();
   try {
     await expect(page.locator(`#ideen-board-card [data-idee-card-id="${idee.id}"]`)).toContainText('Aus dem Buch-Chat festhalten');

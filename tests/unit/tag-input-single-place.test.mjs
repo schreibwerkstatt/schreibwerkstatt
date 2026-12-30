@@ -15,7 +15,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { normalizeTags, tagSuggestions } from '../../public/js/tag-input.js';
+import { normalizeTags, tagInputData, tagSuggestions } from '../../public/js/tag-input.js';
 import { assertStyledOnlyIn, htmlFiles as partials, rel } from './_helpers/scan.mjs';
 
 test('.tag-input wird nur in tag-input.css gestylt', () => {
@@ -65,4 +65,26 @@ test('tagSuggestions: ohne Vorhandene, nach Eingabe gefiltert, leer am Deckel', 
   assert.deepEqual(tagSuggestions(pool, ['brief'], ''), ['Archiv', 'Briefwechsel']);
   assert.deepEqual(tagSuggestions(pool, [], 'brie'), ['Brief', 'Briefwechsel']);
   assert.deepEqual(tagSuggestions(pool, ['x', 'y'], '', { max: 2 }), []);
+});
+
+test('add: ein Bestand über dem Deckel wird nicht gekürzt', () => {
+  const c = tagInputData({ max: 2 });
+  c.tags = ['a', 'b', 'c'];
+  c.add('d');
+  assert.deepEqual(c.tags, ['a', 'b', 'c']);
+  c.tags = ['a'];
+  c.add('b, c');
+  assert.deepEqual(c.tags, ['a', 'b']);
+});
+
+test('comma: false — ein Komma gehört zum Namen (Schauplatz «Wohnung Brunner, Olten»)', () => {
+  const t = tagInputData({ max: 20, maxLen: 200, comma: false });
+  t.input = 'Wohnung Brunner, Olten';
+  let prevented = false;
+  t.onKeydown({ key: ',', preventDefault() { prevented = true; } });
+  assert.equal(prevented, false);
+  assert.deepEqual(t.tags, []);
+  t.add();
+  assert.deepEqual(t.tags, ['Wohnung Brunner, Olten']);
+  assert.match(readFileSync(new URL('../../public/partials/orte-edit.html', import.meta.url), 'utf8'), /tagInput\(\{[^}]*comma: false/);
 });

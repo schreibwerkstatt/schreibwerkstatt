@@ -14,10 +14,24 @@
         <span x-text="$app.t('ablage.insert')"></span>
       </button>
       <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+              x-show="ablageCanEdit()"
+              @mousedown.prevent
+              @click="ablageInsertAndDelete(actionMenuTarget)"
+              :disabled="ablageBusyId != null || !ablageCanInsert(actionMenuTarget).ok">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#package-minus"/></svg>
+        <span x-text="$app.t('ablage.insertAndDelete')"></span>
+      </button>
+      <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
               @mousedown.prevent
               @click="ablageCopy(actionMenuTarget)">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#copy"/></svg>
         <span x-text="$app.t('common.copy')"></span>
+      </button>
+      <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+              x-show="ablageBookOptions().length"
+              @click="openBookCopy(actionMenuTarget)">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#book-open"/></svg>
+        <span x-text="$app.t('ablage.copyToBook')"></span>
       </button>
       <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
               x-show="ablageCanEdit()"

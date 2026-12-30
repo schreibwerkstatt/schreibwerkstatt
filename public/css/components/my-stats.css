@@ -390,7 +390,7 @@
 }
 .job-stats-table td {
   padding: var(--space-xs) var(--space-md) var(--space-xs) 0;
-  border-bottom: var(--border-thin) solid var(--color-separator-on-dark);
+  border-bottom: var(--border-thin) solid var(--color-border);
   white-space: nowrap;
 }
 .job-stats-table tr:last-child td {
@@ -406,7 +406,7 @@
 .job-stats-row--clickable .history-chevron { margin-right: var(--space-6); }
 .job-stats-runs-row td {
   padding: var(--space-6) 0 var(--space-10) var(--space-18);
-  border-bottom: var(--border-thin) solid var(--color-separator-on-dark);
+  border-bottom: var(--border-thin) solid var(--color-border);
 }
 .job-runs-table {
   width: 100%;
@@ -454,7 +454,7 @@
 
 /* Tagesziel-Trefferquote je Wochentag unter dem Balken-Label (my-stats-rhythm.html). */
 .mystats-weekday-goal {
-  font-size: var(--font-size-micro);
+  font-size: var(--font-size-xs);
   color: var(--color-muted);
   font-variant-numeric: tabular-nums;
 }

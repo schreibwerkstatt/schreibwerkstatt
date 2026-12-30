@@ -90,6 +90,16 @@ export const vorschlaegeMethods = {
     return window.__app.t('werkstatt.consistency.nodeGone', { feld: k.feld });
   },
 
+  // «Als Idee festhalten» (book/idee-capture.js). Ein Entwurf hat keine Stelle im
+  // Text, die Idee hängt darum am Buch und nennt die Figur.
+  konfliktIdeeSpec(k) {
+    const name = String(this.selectedDraft()?.name || '').trim();
+    return {
+      kind: 'draft_consistency',
+      text: [(name ? `${name}: ` : '') + (k?.problem || ''), k?.vorschlag].filter(Boolean).join('\n'),
+    };
+  },
+
   applyKonflikt(idx) {
     const app = window.__app;
     const k = this.consistencyResult?.konflikte?.[idx];

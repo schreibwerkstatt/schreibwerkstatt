@@ -45,7 +45,7 @@ export const orteMapPlaceMethods = {
       if (!btn) return;
       btn.onclick = () => {
         map.closePopup();
-        this.startPlaceOrt(Number(btn.dataset.placeOrt));
+        this.startPlaceOrt(btn.dataset.placeOrt); // loc_id ist Text («ort_7»)
       };
     });
   },

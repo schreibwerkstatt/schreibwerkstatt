@@ -8,14 +8,13 @@
 // Page), wir wollen aber nicht pro Render rebuilden.
 //
 // Facade: Anlage in diary-calendar/create.js, Rückblick + Zeitraum in
-// diary-calendar/review.js, reine Helfer in diary-calendar/pure.js.
+// diary-calendar/review.js, Tastatur in diary-calendar/keyboard.js, reine Helfer in diary-calendar/pure.js.
 
 import { dateTimeFormat, localIsoDate } from '../utils.js';
 import { diaryDayKey } from './diary-date.js';
-import {
-  _computeSortedEntries, _computeStartMonth, _ensureCache, _shiftIso,
-} from './diary-calendar/pure.js';
+import { _computeSortedEntries, _computeStartMonth, _ensureCache } from './diary-calendar/pure.js';
 import { diaryCreateMethods } from './diary-calendar/create.js';
+import { diaryKeyboardMethods } from './diary-calendar/keyboard.js';
 import { diaryReviewMethods } from './diary-calendar/review.js';
 
 export {
@@ -25,23 +24,42 @@ export {
 // Minuten-Uhr für `diaryTodayIso`: einmal je App-Instanz.
 const _todayClocks = new WeakSet();
 
+// Feste Identität: der Cache hängt an der Listen-Identität.
+const _NO_PAGES = [];
+
 export const diaryCalendarMethods = {
   ...diaryCreateMethods,
   ...diaryReviewMethods,
+  ...diaryKeyboardMethods,
+
+  // Gehört der geladene Baum zum gewählten Buch? Der Kalender steht schon vor dem
+  // Baum-Fetch da; bis dahin (und nach einem gescheiterten Laden) trägt `nav` das
+  // vorige Buch oder nichts. Ohne diese Sperre sähe jeder Tag leer aus, und ein
+  // Klick legte Jahr-Kapitel und Eintrag ein zweites Mal an.
+  _diaryReady() {
+    return this._treeBookId != null && !this.treeSwitching
+      && String(this._treeBookId) === String(this.$store.nav.selectedBookId ?? '');
+  },
+
+  // Abschnitte des gewählten Buchs; einzige Quelle aller Kalender-Ansichten.
+  _diaryPages() {
+    return this._diaryReady() ? (this.$store.nav.pages || _NO_PAGES) : _NO_PAGES;
+  },
 
   // Map<'YYYY-MM-DD', page>. Cache invalidiert bei pages-Replacement.
   diaryCalendarPagesMap() {
     const cache = _ensureCache(this);
-    if (cache.pagesRef === this.$store.nav.pages && cache.map) return cache.map;
+    const source = this._diaryPages();
+    if (cache.pagesRef === source && cache.map) return cache.map;
     const m = new Map();
     const lists = new Map();
-    for (const p of (this.$store.nav.pages || [])) {
+    for (const p of source) {
       const key = diaryDayKey(p.name);
       if (!key) continue;
       if (!m.has(key)) { m.set(key, p); lists.set(key, [p]); }
       else lists.get(key).push(p);
     }
-    cache.pagesRef = this.$store.nav.pages;
+    cache.pagesRef = source;
     cache.map = m;
     cache.lists = lists;
     cache.months = null;
@@ -66,7 +84,7 @@ export const diaryCalendarMethods = {
     // ohne pagesRef-Check würde nach Buchwechsel die alte `cache.months`-Liste
     // zurückkommen (Label + Sprung-Combobox zeigen sonst altes Buch bis ein
     // weiterer Reactive-Trigger feuert).
-    if (cache.pagesRef === this.$store.nav.pages && cache.months) return cache.months;
+    if (cache.pagesRef === this._diaryPages() && cache.months) return cache.months;
     const lists = this.diaryCalendarDayLists();
     const counts = new Map();
     for (const [key, pages] of lists.entries()) {
@@ -128,7 +146,7 @@ export const diaryCalendarMethods = {
     const dayOfWeek = (first.getUTCDay() + 6) % 7;
     const lists = this.diaryCalendarDayLists();
     const todayIso = this._diaryToday();
-    const editable = !!this.canEdit?.();
+    const editable = this._diaryReady() && !!this.canEdit?.();
     const cells = [];
     for (let i = 0; i < 42; i++) {
       const off = i - dayOfWeek;
@@ -199,8 +217,7 @@ export const diaryCalendarMethods = {
   // Springt zum Monat mit Schlüssel `YYYY-MM`. Aus Combobox-Auswahl.
   diaryCalendarJumpTo(monthKey) {
     if (!monthKey || !/^\d{4}-\d{2}$/.test(monthKey)) return;
-    const [y, m] = monthKey.split('-');
-    this.diaryCalendarYearMonth = { year: parseInt(y, 10), month: parseInt(m, 10) };
+    this._diaryShowMonthOf(monthKey);
   },
 
   // Zeigt das Raster einen anderen Monat als den heutigen? (Sprung-Knopf «Heute»)
@@ -210,8 +227,7 @@ export const diaryCalendarMethods = {
   },
 
   diaryCalendarGoToday() {
-    const iso = this._diaryToday();
-    this.diaryCalendarYearMonth = { year: parseInt(iso.slice(0, 4), 10), month: parseInt(iso.slice(5, 7), 10) };
+    this._diaryShowMonthOf(this._diaryToday());
   },
 
   // Klick auf einen Tag: erster Eintrag; ist schon einer des Tages offen, der
@@ -243,46 +259,22 @@ export const diaryCalendarMethods = {
     return date;
   },
 
-  // Pfeiltasten im Raster: ±1 Tag / ±1 Woche, Bild↑/↓ ±1 Monat. Übersprungen
-  // werden Tage ohne Aktion (disabled, nicht fokussierbar); am Rasterrand
-  // blättert der Monat mit.
-  diaryCalendarKeydown(ev) {
-    const steps = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
-    const date = ev.target?.closest?.('[data-date]')?.dataset?.date;
-    if (!date) return;
-    if (ev.key === 'PageUp' || ev.key === 'PageDown') {
-      ev.preventDefault();
-      this.diaryCalendarStep(ev.key === 'PageUp' ? -1 : 1);
-      return;
-    }
-    const step = steps[ev.key];
-    if (!step) return;
-    ev.preventDefault();
-    const grid = ev.currentTarget;
-    const dir = Math.sign(step);
-    const enabled = (iso) => {
-      const btn = grid.querySelector(`[data-date="${iso}"]`);
-      return btn && !btn.disabled ? btn : null;
-    };
-    // Erst das direkte Ziel (auch eine Woche weiter), dann tagweise in
-    // Pfeilrichtung bis zum nächsten bedienbaren Tag; höchstens ein Jahr weit.
-    let target = _shiftIso(date, step);
-    for (let i = 0; i < 366; i++, target = _shiftIso(target, dir)) {
-      const btn = enabled(target);
-      if (btn) { btn.focus(); return; }
-      if (!grid.querySelector(`[data-date="${target}"]`)) break;
-    }
-    if (!grid.querySelector(`[data-date="${target}"]`)) {
-      // Ausserhalb des Rasters: Monat des Ziels zeigen, danach dort fokussieren.
-      this.diaryCalendarYearMonth = { year: parseInt(target.slice(0, 4), 10), month: parseInt(target.slice(5, 7), 10) };
-      this.$nextTick?.(() => {
-        let t = target;
-        for (let i = 0; i < 42; i++, t = _shiftIso(t, dir)) {
-          const btn = enabled(t);
-          if (btn) { btn.focus(); return; }
-        }
-      });
-    }
+  // Zeigt den Monat des geöffneten Eintrags (x-effect der Kalender-Sidebar), auch
+  // nach Vor/Zurück, Suche oder Link. Nur beim Wechsel des Eintrags: danach
+  // geblätterte Monate bleiben stehen. Im Effekt nichts vom Monat lesen, sonst
+  // löste jedes Blättern ihn erneut aus.
+  _diaryFollowPage(page) {
+    const cache = _ensureCache(this);
+    const id = page?.id ?? null;
+    const key = diaryDayKey(page?.name);
+    if (id != null && !this._diaryReady()) return;
+    if (cache.followedId === id) return;
+    cache.followedId = id;
+    if (key) this._diaryShowMonthOf(key);
+  },
+
+  _diaryShowMonthOf(iso) {
+    this.diaryCalendarYearMonth = { year: parseInt(iso.slice(0, 4), 10), month: parseInt(iso.slice(5, 7), 10) };
   },
 
   // Sortiert ALLE datierten Diary-Pages chronologisch (älteste zuerst). Zwei
@@ -292,7 +284,7 @@ export const diaryCalendarMethods = {
     const cache = _ensureCache(this);
     this.diaryCalendarPagesMap();
     if (cache.sorted) return cache.sorted;
-    cache.sorted = _computeSortedEntries(this.$store.nav.pages || []);
+    cache.sorted = _computeSortedEntries(this._diaryPages());
     return cache.sorted;
   },
 

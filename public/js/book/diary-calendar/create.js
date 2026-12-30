@@ -5,6 +5,7 @@
 import { contentRepo } from '../../repo/content.js';
 import { fetchJson } from '../../utils.js';
 import { insertChapterItem } from '../tree/load.js';
+import { dateInsertIndex } from '../diary-date.js';
 import { isSelectedBook } from '../../cards/book-guard.js';
 import { isChapterItem, findChapterItem } from '../tree/chapter-items.js';
 import { monthFromChapterName, monthNames } from '../../shared/month-name.js';
@@ -27,6 +28,11 @@ export const diaryCreateMethods = {
     return this.diaryCalendarPagesMap().has(this._diaryToday());
   },
 
+  // «Heute eintragen» zeigen? Erst, wenn der Baum des Buchs da ist.
+  diaryCanCreateToday() {
+    return this._diaryReady() && !!this.canEdit?.() && !this.diaryHasTodayEntry();
+  },
+
   // Lädt Buchsprache (de/en) aus /booksettings. Bewusst ohne Cache: gebraucht
   // nur beim Anlegen eines Monatskapitels (selten), und eine in den
   // Bucheinstellungen geänderte Sprache gilt so sofort. Default 'de'.
@@ -45,7 +51,9 @@ export const diaryCreateMethods = {
   // `year` gehört. Heuristik: Hat das Jahr-Kapitel Sub-Kapitel, die nach ihrem
   // Namen Monate sind (shared/month-name.js#monthFromChapterName, dieselbe
   // Erkennung wie der Ordner-Import; die Position zählt nicht)?
-  // - keine Sub-Kapitel überhaupt → Jahr-Kapitel selbst
+  // - keine Sub-Kapitel, aber eigene Einträge → Jahr-Kapitel selbst
+  // - ganz leeres Jahr → Gliederung des nächstgelegenen Jahres übernehmen
+  //   (_diaryEmptyYearWantsMonths)
   // - Sub-Kapitel existieren, aber keine month-style → Jahr-Kapitel (User
   //   organisiert nach anderem Schema; nicht überschreiben)
   // - month-style Sub-Kapitel vorhanden, gesuchter Monat dabei → matching Sub
@@ -56,12 +64,12 @@ export const diaryCreateMethods = {
       isChapterItem(it)
         && String(it.parent_id) === String(yearChapterId)
     );
-    if (!subs.length) return yearChapterId;
+    if (!subs.length && !this._diaryEmptyYearWantsMonths(yearChapterId, year)) return yearChapterId;
 
     const monthSubs = subs
       .map(s => ({ sub: s, month: monthFromChapterName(s.name, year) }))
       .filter(x => x.month);
-    if (!monthSubs.length) return yearChapterId;
+    if (subs.length && !monthSubs.length) return yearChapterId;
 
     const match = monthSubs.find(x => x.month === monthNum);
     if (match) return match.sub.id;
@@ -74,6 +82,7 @@ export const diaryCreateMethods = {
       name: subName,
       parent_chapter_id: yearChapterId,
       position: monthNum,
+      by_date: true,
     });
     if (!created?.id) throw new Error('createChapter (month) returned no id');
     _assertDiaryBook(bookId);
@@ -82,6 +91,27 @@ export const diaryCreateMethods = {
     await this.loadPages({ source: 'wake' });
     _assertDiaryBook(bookId);
     return created.id;
+  },
+
+  // Ein frisches Jahr-Kapitel hat noch keine Unterkapitel; ohne diesen Blick
+  // landete am 1. Januar das ganze Jahr flach im Jahr-Kapitel, obwohl der User
+  // nach Monaten gliedert. Massgeblich ist das jüngste frühere Jahr mit Inhalt,
+  // sonst das früheste spätere.
+  _diaryEmptyYearWantsMonths(yearChapterId, year) {
+    const tree = this.$store.nav.tree || [];
+    if (findChapterItem(tree, yearChapterId)?.pages?.length) return false;
+    const childrenOf = (id) => tree.filter(it => isChapterItem(it) && String(it.parent_id) === String(id));
+    const years = new Map(); // Jahr → nach Monaten gegliedert?
+    for (const it of tree) {
+      if (!isChapterItem(it) || it.parent_id || !/^\d{4}$/.test(it.name) || Number(it.name) === year) continue;
+      const kids = childrenOf(it.id);
+      if (!kids.length && !it.pages?.length) continue;
+      const y = Number(it.name);
+      years.set(y, !!years.get(y) || kids.some(k => monthFromChapterName(k.name, y)));
+    }
+    const sorted = [...years.keys()].sort((a, b) => a - b);
+    const ref = sorted.filter(y => y < year).pop() ?? sorted[0];
+    return ref != null && years.get(ref);
   },
 
   // Sichert Jahr-Kapitel `YYYY` (Name = Jahrzahl, position = Jahrzahl).
@@ -97,6 +127,7 @@ export const diaryCreateMethods = {
       book_id: parseInt(bookId, 10),
       name: yearStr,
       position: parseInt(yearStr, 10),
+      by_date: true,
     });
     if (!created?.id) throw new Error('createChapter returned no id');
     _assertDiaryBook(bookId);
@@ -113,15 +144,15 @@ export const diaryCreateMethods = {
       pages: [],
     };
     // Jahr-Kapitel sind chronologisch sortiert: hinter das letzte frühere Jahr
-    // einfuegen, sonst vor das erste spaetere. Kein globaler priority-Sort —
-    // der wuerde Sub-Kapitel aus ihrem Parent reissen (siehe tree/load.js).
+    // einfuegen, sonst vor das erste spaetere — nach dem Namen, wie der Server
+    // (`by_date`). `priority` taugt nicht: sie ist die Position im Buch, keine
+    // Jahrzahl. Kein globaler Sort, er risse Sub-Kapitel aus ihrem Parent.
     const topLevel = this.$store.nav.tree.filter(
       i => isChapterItem(i) && (i.depth || 1) === 1);
-    const prev = topLevel.filter(i => (i.priority ?? 0) < chapterItem.priority).pop();
-    const next = topLevel.find(i => (i.priority ?? 0) > chapterItem.priority);
+    const at = dateInsertIndex(topLevel.map(i => (/^\d{4}$/.test(i.name) ? i.name : null)), yearStr);
     this.$store.nav.tree = insertChapterItem(this.$store.nav.tree, chapterItem, {
-      afterChapterId: prev?.id ?? null,
-      beforeChapterId: next?.id ?? null,
+      afterChapterId: topLevel[at - 1]?.id ?? null,
+      beforeChapterId: topLevel[at]?.id ?? null,
     });
     return created.id;
   },
@@ -129,7 +160,8 @@ export const diaryCreateMethods = {
   // Erstellt Diary-Page mit Name = dateIso (`YYYY-MM-DD`) im passenden
   // Jahr-Kapitel und öffnet sie. Existiert bereits eine Page für dieses
   // Datum, wird sie geöffnet statt dupliziert.
-  // Diary-Cache (pagesRef) wird durch Array-Reassignment invalidiert.
+  // Einhängen über tree/structure.js; dessen neue Array-Identität verwirft den
+  // Diary-Cache (pagesRef).
   //
   // Anlagen laufen nacheinander (Kette im Cache): zwei schnelle Klicks auf
   // verschiedene leere Tage fänden sonst beide kein Jahr-/Monatskapitel und
@@ -137,7 +169,7 @@ export const diaryCreateMethods = {
   // verpufft.
   async _createDiaryEntry(dateIso) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dateIso || '')) return;
-    if (!this.canEdit?.()) return;
+    if (!this.canEdit?.() || !this._diaryReady()) return;
     const pending = this._diaryPendingDates || (this._diaryPendingDates = new Set());
     if (this._diaryCreatingDate === dateIso || pending.has(dateIso)) return;
     // Buch-ID EINMAL beim Klick lesen: die Kette legt bis zu drei Objekte an
@@ -150,7 +182,7 @@ export const diaryCreateMethods = {
     const run = (async () => {
       if (prev) await prev.catch(() => {});
       pending.delete(dateIso);
-      if (!isSelectedBook(bookId)) return;
+      if (!isSelectedBook(bookId) || !this._diaryReady()) return;
       await this._createDiaryEntryNow(dateIso, bookId);
     })();
     cache.createChain = run;
@@ -173,20 +205,17 @@ export const diaryCreateMethods = {
         chapter_id: chapterId,
         name: dateIso,
         html: '<p></p>',
+        by_date: true, // nachgetragene Tage zwischen ihre Nachbarn
       });
       if (!created?.id) throw new Error('createPage returned no id');
       _assertDiaryBook(bookId);
-      this.$store.nav.pages = [...this.$store.nav.pages, created];
       const treeCh = findChapterItem(this.$store.nav.tree, chapterId);
-      if (treeCh) {
-        treeCh.pages = [...treeCh.pages, created];
-        treeCh.open = true;
-      }
-      // Reassignment statt Index-Assign: der `tokTotals`-Memo haengt an der
-      // Identitaet von `tokEsts` (app/app-root-getters.js).
-      this.tokEsts = { ...this.tokEsts, [created.id]: { tok: 0, words: 0, chars: 0 } };
+      // Ohne Kapitel im Baum (Nachladen nach der Monatsanlage gescheitert) wenigstens
+      // in die Flat-Liste: der Kalender zeigt den Tag, der Baum folgt beim Reload.
+      const page = treeCh ? this._insertCreatedPageIntoTree(treeCh, created, { byDate: true }) : created;
+      if (!treeCh) this.$store.nav.pages = [...this.$store.nav.pages, created];
       this.diaryCalendarYearMonth = { year, month: monthNum };
-      this.openNewSectionForWriting(created);
+      this.openNewSectionForWriting(page);
     } catch (e) {
       if (e instanceof DiaryBookSwitched) return;
       console.error('[_createDiaryEntry]', e);

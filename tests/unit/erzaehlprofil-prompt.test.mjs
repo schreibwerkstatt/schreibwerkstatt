@@ -10,13 +10,14 @@ const {
   buildErzaehlprofilChapterPrompt,
   SCHEMA_ERZAEHLPROFIL,
   SCHEMA_ERZAEHLPROFIL_CHAPTER,
+  SCHEMA_AUTOREN_BEFUND,
 } = await import('../../public/js/prompts.js');
 
 test('Single-Pass-Prompt: kapitel-Array + alle Profil-Felder + POV-Legende', () => {
   const p = buildErzaehlprofilSinglePassPrompt('Mein Buch', null);
   assert.ok(p.includes('Mein Buch'));
   for (const feld of ['perspektive', 'erzaehlzeit', 'erzaehler_figur', 'pov_konfidenz',
-                      'intensitaet', 'zusammenfassung', 'themen']) {
+                      'intensitaet', 'zusammenfassung']) {
     assert.ok(p.includes(`"${feld}"`), `Feld ${feld} fehlt`);
   }
   // POV-Keys als Enum-Alternative im Prompt.
@@ -49,10 +50,12 @@ test('Schemas: Single-Pass hat kapitel-Array, Chapter-Schema die Item-Felder', (
     SCHEMA_ERZAEHLPROFIL_CHAPTER.properties.erzaehlzeit.enum,
     ['praeteritum', 'praesens', 'gemischt'],
   );
-  // Themen tragen mehrere Belege (Array wörtlicher Zitate), nicht mehr einen Einzelstring.
-  const thema = SCHEMA_ERZAEHLPROFIL_CHAPTER.properties.themen.items;
-  assert.equal(thema.properties.belege.type, 'array');
-  assert.ok(!thema.properties.beleg, 'kein Einzel-beleg-Feld mehr');
+  // Motive sind Sache der Motiv-Werkstatt: weder Schema noch Prompt fragen danach.
+  assert.ok(!('themen' in SCHEMA_ERZAEHLPROFIL_CHAPTER.properties));
+  assert.ok(!('themen' in item.properties));
+  assert.doesNotMatch(buildErzaehlprofilChapterPrompt('B', 'K', 'T'), /themen|motiv/i);
+  const kats = SCHEMA_AUTOREN_BEFUND.properties.befunde.items.properties.kategorie.enum;
+  for (const kat of ['thema', 'orte', 'figuren']) assert.ok(!kats.includes(kat), kat);
 });
 
 test('Single-Pass-Prompt: Kapitel-Liste mit ID + Pfad, Antwort verlangt kapitel_id', () => {

@@ -87,6 +87,7 @@ function register(router) {
       bedeutung:        r.bedeutung || '',
       storyline_id:     r.storyline_id,
       manually_edited:  !!r.manually_edited,
+      manual_fields:    r.manual_fields,
       sort_order:       r.sort_order ?? 0,
       kapitel:          chByEvt.get(r.id)?.kapitel     || [],
       chapter_ids:      chByEvt.get(r.id)?.chapter_ids || [],
@@ -113,8 +114,8 @@ function register(router) {
   });
 
   // Einzelnes Ereignis pflegen (Ereignisse-Karte, «Bearbeiten»). Nur die
-  // übergebenen Felder; setzt manually_edited — die Komplettanalyse ersetzt die
-  // Zeile danach nicht mehr. Schreibkern + Validierung: db/zeitstrahl-patch.js.
+  // übergebenen Felder; geänderte landen in manual_fields — die Komplettanalyse
+  // lässt genau diese stehen. Schreibkern + Validierung: db/zeitstrahl-patch.js.
   router.patch('/zeitstrahl/:book_id/:event_id', express.json(), async (req, res) => {
     const eventId = toIntId(req.params.event_id);
     if (!eventId) return res.status(400).json({ error_code: 'INVALID_ID' });

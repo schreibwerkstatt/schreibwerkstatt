@@ -139,7 +139,7 @@
     font-size: var(--font-size-xs);
     white-space: pre-wrap;
     word-break: break-word;
-    color: var(--color-muted);
+    color: var(--color-tag-text);
   }
 
   .admin-logs-footer {

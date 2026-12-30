@@ -12,12 +12,14 @@
 // über den Host einfügen, danach den Vermerk «eingefügt» setzen. Der Focus-Editor hat keine Ablage (stabilisiert; im
 // Fokusmodus ist die Leiste ausgeblendet).
 
-import { ablageListState, ablageListMethods } from '../ablage/ablage-list.js';
+import { ablageListState, ablageListMethods, stashToast } from '../ablage/ablage-list.js';
+import { ablageBookCopyState, ablageBookCopyMethods } from '../ablage/ablage-book-copy.js';
 import { ablageDndState, ablageDndMethods } from '../ablage/ablage-dnd.js';
 import { installPassageTransfer } from '../ablage/ablage-transfer.js';
 import { selectedBookId } from './book-guard.js';
 import { stashNeedsNotebook } from '../ablage/ablage-text.js';
 import { actionMenuState, actionMenuMethods } from '../action-menu.js';
+import { tRaw } from '../i18n.js';
 import { EVT } from '../events.js';
 import { watchFilterUsage } from '../filter-usage.js';
 
@@ -56,6 +58,7 @@ export function registerAblageCard() {
     host,
     ...ablageListState(),
     ...ablageDndState(),
+    ...ablageBookCopyState(),
     ...actionMenuState(),
     _abortCtrl: null,
 
@@ -63,15 +66,18 @@ export function registerAblageCard() {
       this._abortCtrl = new AbortController();
       watchFilterUsage(this, this, [{ scope: 'ablage', defaults: { ablageQuery: '' } }]);
       this._ablageListen(this._abortCtrl.signal);
+      window.addEventListener(EVT.BOOK_CHANGED, () => this.cancelBookCopy(), { signal: this._abortCtrl.signal });
       if (this.host === 'notebook') this._ablageListenPaste(this.$el, this._abortCtrl.signal);
     },
     destroy() {
       this._abortCtrl?.abort();
       this._ablageAbort?.abort();
+      this._releasePickerPopover();
     },
 
     ...ablageListMethods,
     ...ablageDndMethods,
+    ...ablageBookCopyMethods,
     ...actionMenuMethods,
 
     ablageCanEdit() {
@@ -81,7 +87,29 @@ export function registerAblageCard() {
       return (HOSTS[this.host] || HOSTS.notebook).canInsert(entry);
     },
     async ablageInsert(entry) {
-      if (!entry || this.ablageBusyId || !this.ablageCanInsert(entry).ok) return false;
+      return (await this._ablageInsertHtml(entry)) != null;
+    },
+
+    // Einfügen und danach löschen. Trägt die Passage Bilder, gehen sie an den
+    // Abschnitt über; den gibt es auf dem Server noch nicht (offline angelegt) →
+    // Eintrag behalten.
+    async ablageInsertAndDelete(entry) {
+      const pageId = this.host === 'notebook' ? window.__app?.currentPage?.id : null;
+      const html = await this._ablageInsertHtml(entry);
+      if (html == null) return;
+      const hasImages = html.includes('/content/page-image/');
+      if (hasImages && !Number.isInteger(pageId)) {
+        stashToast(tRaw('ablage.insertedKept'), 'warn');
+        return;
+      }
+      if (await this._ablageRemove(entry, { toPageId: hasImages ? pageId : null })) {
+        stashToast(tRaw('ablage.insertedDeleted'), 'ok');
+      }
+    },
+
+    // Rückgabe: das eingefügte HTML, null = nichts eingefügt.
+    async _ablageInsertHtml(entry) {
+      if (!entry || this.ablageBusyId || !this.ablageCanInsert(entry).ok) return null;
       this.ablageBusyId = entry.id;
       const hostImpl = HOSTS[this.host] || HOSTS.notebook;
       // Ziel vor dem Fetch merken: wechselt währenddessen das Buch (bzw. im
@@ -89,10 +117,11 @@ export function registerAblageCard() {
       const target = hostImpl.target();
       try {
         const html = await this.ablageHtml(entry);
-        if (html == null || hostImpl.target() !== target || !this.ablageCanInsert({ ...entry, html }).ok) return false;
+        if (html == null || hostImpl.target() !== target || !this.ablageCanInsert({ ...entry, html }).ok) return null;
         const done = hostImpl.insert({ ...entry, html });
-        if (done) this.ablageMarkInserted(entry);
-        return !!done;
+        if (!done) return null;
+        this.ablageMarkInserted(entry);
+        return html;
       } finally {
         this.ablageBusyId = null;
       }

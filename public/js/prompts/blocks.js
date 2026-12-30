@@ -235,15 +235,17 @@ export function _buildNachrichtenBlock(langCode = 'de') {
     ? `
 Message threads (texts/chat — the characters' own spelling):
 - Text between «[Message thread (text/chat, the characters' own spelling)]» and «[End of message thread]» are the characters' phone/chat messages; each line is one message, a sender name or a timestamp
-- Chat spelling is character speech, NOT an error: lowercase, abbreviations («5 min», «lol», «omw»), missing or doubled punctuation («??», «!!!»), emojis, slang and dialect are neither reported nor "corrected"
-- Report only what is clearly unintended and does not belong to the character's voice — when in doubt, leave it out
+- Chat spelling is character speech, NOT an error: all-lowercase writing, abbreviations («5 min», «lol», «omw»), stretched words («sooo», «okayyy»), missing or doubled punctuation («??», «!!!»), a missing full stop at the end, emojis, slang and dialect are neither reported nor "corrected"
+- Judge each message by itself: if it is written in standard spelling (capitals and punctuation as in the narrative), the same rules for spelling, grammar and commas apply as in the narrative — report typos, wrong capitalization, wrong or missing words, wrong agreement and comma errors there like anywhere else
+- If it is written in chat spelling, report only a typo that garbles or swaps a word («I'm hear in 5»)
 - Short single lines are not choppy style, not repetition and not a sentence-structure error
 - Never touch sender names or timestamps; «original» and «korrektur» never span two lines of the thread; never quote the bracketed markers themselves — they are not part of the text`
     : `
 Nachrichtenverläufe (SMS/Chat — Schreibweise der Figuren):
 - Text zwischen «[Nachrichtenverlauf (SMS/Chat, Schreibweise der Figuren)]» und «[Ende Nachrichtenverlauf]» sind Handy-/Chatnachrichten der Figuren; jede Zeile ist eine Nachricht, ein Absendername oder ein Zeitstempel
-- Chat-Schreibweise ist Figurenrede, KEIN Fehler: Kleinschreibung, Abkürzungen («5 min», «lg», «hdl»), fehlende oder doppelte Satzzeichen («??», «!!!»), Emojis, Umgangssprache und Dialekt weder melden noch «korrigieren»
-- Nur melden, was eindeutig ungewollt ist und nicht zur Stimme der Figur gehört — im Zweifel weglassen
+- Chat-Schreibweise ist Figurenrede, KEIN Fehler: durchgehende Kleinschreibung, Abkürzungen («5 min», «lg», «hdl»), gedehnte Wörter («sooo», «okayyy»), fehlende oder doppelte Satzzeichen («??», «!!!»), fehlender Punkt am Ende, Emojis, Umgangssprache und Dialekt weder melden noch «korrigieren»
+- Massstab ist die einzelne Nachricht: Ist sie in normaler Rechtschreibung geschrieben (Grossschreibung und Satzzeichen wie im Fliesstext), gelten für sie dieselben Regeln zu Rechtschreibung, Grammatik und Komma wie im Fliesstext – Tippfehler, falsche Gross-/Kleinschreibung, falsch getrennte, vertauschte oder fehlende Wörter, falscher Fall und Kommafehler dort genauso melden
+- Ist sie in Chat-Schreibweise geschrieben, nur einen Tippfehler melden, der ein Wort entstellt oder vertauscht («bin ich 5 min da»)
 - Kurze Einzelzeilen sind kein abgehackter Stil, keine Wiederholung und kein Satzbaufehler
 - Absendernamen und Zeitstempel nie anfassen; «original» und «korrektur» nie über zwei Zeilen des Verlaufs spannen; die Marken in eckigen Klammern selbst nie zitieren — sie stehen nicht im Text`;
 }

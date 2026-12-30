@@ -7,27 +7,32 @@
 .ort-list-item--child > .entity-row {
   padding-left: calc(var(--space-sm) - var(--space-3) + var(--ort-depth, 0) * var(--space-lg));
 }
+/* Flex, damit der Name neben dem Pfeil kürzt: als Inline-Knopf (max-width 100 %) wäre
+   er um die Pfeilbreite zu breit und fiele ganz weg («↳ …»). */
+.ort-list-item--child > .entity-row .entity-row-title {
+  display: flex;
+  gap: var(--space-2xs);
+}
+.ort-list-item--child > .entity-row .entity-row-title-btn { min-width: 0; }
 .ort-list-item--child > .entity-row .entity-row-title::before {
-  content: "↳ ";
+  content: "↳";
+  flex: none;
   color: var(--color-muted);
   font-weight: var(--fw-regular);
 }
 
-.ort-manual-tag {
-  background: color-mix(in srgb, var(--card-accent) 14%, var(--color-surface));
-  color: var(--color-text);
-}
-
 /* Pflegeformular: Neuanlage über der Liste, Bearbeiten im Detail einer Zeile.
    Rahmen: `.card-edit-panel` (card-blocks.css). */
-.ort-edit-actions,
-.ort-detail-actions {
+.ort-edit-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-sm);
   margin-top: var(--space-md);
 }
+/* Elternort-Vorschläge über der Liste */
+.ort-list-parents .ort-map-parents { margin-bottom: var(--space-md); }
+.ort-list .katalog-buchfakten { margin: var(--space-sm) 0; }
 /* Präsenz-Streifen: eine Zelle pro Kapitel, Intensität = Szenen dort */
 .ort-presence { margin-top: var(--space-sm); }
 .ort-presence-cells {

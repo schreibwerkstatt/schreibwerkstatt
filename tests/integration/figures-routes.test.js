@@ -99,6 +99,24 @@ test('PATCH pflegt eine Figur und markiert sie als vom Autor gepflegt', async ()
   assert.equal(paul.manually_edited, true);
 });
 
+test('Feld-Schutz: GET nennt die geänderten Felder, restore-analysis gibt sie einzeln frei', async () => {
+  const lies = async () => (await call('GET', `/figures/${BOOK}`)).body.figuren.find(f => f.id === 'fig_2');
+  let paul = await lies();
+  assert.deepEqual([paul.manual_fields, paul.analysis_known], [['kurzname', 'beruf'], true]);
+  const post = (body) => call('POST', `/figures/${BOOK}/fig_2/restore-analysis`, body);
+  assert.equal((await post({ fields: ['toString'] })).status, 400);
+  assert.equal((await post({ fields: [] })).status, 400);
+  assert.equal((await post({ expect_id: 999999 })).body.error_code, 'FIGURE_CHANGED');
+  const r = await post({ fields: ['beruf'], expect_id: paul.row_id });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.unprotected, ['beruf']);
+  assert.deepEqual((await lies()).manual_fields, ['kurzname']);
+  assert.equal((await post({})).status, 200);
+  paul = await lies();
+  assert.deepEqual([paul.manual_fields, paul.manually_edited], [[], false]);
+  await call('PATCH', `/figures/${BOOK}/fig_2`, { fields: { beruf: 'Schmied', kurzname: 'Paul' } });
+});
+
 test('Verstorben: Datum setzt den Schalter, Ausschalten nimmt es mit, die Analyse lässt beides stehen', async () => {
   const lies = async () => (await call('GET', `/figures/${BOOK}`)).body.figuren.find(f => f.name === 'Paul Kern');
   const id = (await lies()).id;

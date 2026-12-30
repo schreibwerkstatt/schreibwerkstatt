@@ -12,13 +12,7 @@
 // Zeile: 409 FIGURE_CHANGED, nichts geschrieben. Ohne `expect_id` gilt die
 // fig_id wie bisher (additiv, ältere Clients).
 
-/** `expect_id` aus Body oder Query. null = nicht gesendet, NaN = ungültig. */
-function expectedFigureRowId(req) {
-  const raw = req.body?.expect_id ?? req.query?.expect_id;
-  if (raw == null || raw === '') return null;
-  const n = Number(raw);
-  return Number.isInteger(n) && n > 0 ? n : NaN;
-}
+const { expectedRowId: expectedFigureRowId } = require('./expect-row');
 
 /** Prüft die Vorbedingung gegen die aufgelöste Figurenzeile `rowId` (figures.id).
  *  Antwortet selbst (400 bzw. 409) und liefert false; true = weiter. */

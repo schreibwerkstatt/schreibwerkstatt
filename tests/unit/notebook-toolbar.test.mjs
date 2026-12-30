@@ -178,6 +178,15 @@ test('_normalizeLinkUrl: Schemes durchreichen, mailto-Erkennung, https-Prefix', 
   assert.equal(_normalizeLinkUrl('mailto:a@b.io'), 'mailto:a@b.io');
   assert.equal(_normalizeLinkUrl('a@b.io'), 'mailto:a@b.io');
   assert.equal(_normalizeLinkUrl('example.com'), 'https://example.com');
+  assert.equal(_normalizeLinkUrl('zürich.ch/a b'), 'https://zürich.ch/a%20b');
+  assert.equal(_normalizeLinkUrl('localhost:3737/x'), 'https://localhost:3737/x');
+  assert.equal(_normalizeLinkUrl('http://nas/'), 'http://nas/', 'getipptes Schema: Hostname genügt');
+});
+
+test('_normalizeLinkUrl: ohne brauchbares Ziel leer', () => {
+  for (const bad of ['foo bar', 'wort', '/pfad', '#anker', '?q=1', './x', 'https://', 'https:///pfad', 'mailto:', 'tel: ', 'javascript:alert(1)']) {
+    assert.equal(_normalizeLinkUrl(bad), '', bad);
+  }
 });
 
 // ── _brLeftOfCaret: Shift+Enter-Doppel-<br>-Dedup ────────────────────────────

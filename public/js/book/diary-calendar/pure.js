@@ -63,6 +63,13 @@ export function _shiftIso(iso, days) {
   return d.toISOString().slice(0, 10);
 }
 
+// Pure: Datum um `delta` Monate verschoben, Tag aufs Monatsende gekappt (31.1. → 28.2.).
+export function _shiftIsoMonth(iso, delta) {
+  const y = +iso.slice(0, 4), m = +iso.slice(5, 7) - 1 + delta;
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(+iso.slice(8, 10), last))).toISOString().slice(0, 10);
+}
+
 export function _ensureCache(app) {
   if (!app[_CACHE_KEY]) app[_CACHE_KEY] = { pagesRef: null, map: null, lists: null, months: null, createChain: null };
   return app[_CACHE_KEY];

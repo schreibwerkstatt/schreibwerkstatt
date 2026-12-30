@@ -76,6 +76,25 @@ export function szenenGridRows(list, order) {
   }));
 }
 
+// Zwischenköpfe der Liste: je Kapitel einer, an der ersten Szene des Kapitels
+// (Map Szenen-ID → Kopf). `list` ist die sortierte, gefilterte Liste; `total`
+// zählt, was unter dem Kopf steht. Ohne Kapitel ist `name` leer.
+export function szenenKapitelKoepfe(list, labelOf) {
+  const out = new Map();
+  const byKey = new Map();
+  for (const s of (list || [])) {
+    const key = kapitelKey(s) ?? '';
+    let kopf = byKey.get(key);
+    if (!kopf) {
+      kopf = { key, chapterId: s.chapter_id ?? null, name: labelOf(s.chapter_id, s.kapitel) || '', total: 0 };
+      byKey.set(key, kopf);
+      out.set(s.id, kopf);
+    }
+    kopf.total++;
+  }
+  return out;
+}
+
 // Pro Kapitel: Wertungs-Verteilung + Anteil am grössten Kapitel (Balkenlänge).
 export function szenenNachKapitel(szenen, order, labelOf) {
   const map = new Map();
@@ -117,8 +136,8 @@ export function szenenNachSeite(szenen, order, labelOf) {
   return [...map.values()].sort((a, b) => (a.ci - b.ci) || (a.pi - b.pi));
 }
 
-// Pro Figur (nur Figuren mit ≥1 Szene), in Figuren-Reihenfolge. `wenig` markiert
-// unterrepräsentierte Figuren (< WENIG_SZENEN).
+// Pro Figur (nur Figuren mit ≥1 Szene), häufigste zuerst, bei Gleichstand in
+// Figuren-Reihenfolge. `wenig` markiert Figuren unter WENIG_SZENEN.
 export const WENIG_SZENEN = 3;
 export function szenenNachFigur(szenen, figuren) {
   const counts = new Map();
@@ -131,7 +150,7 @@ export function szenenNachFigur(szenen, figuren) {
     if (total === 0) continue;
     out.push({ id: f.id, name: figurAnzeigeName(f), total, wenig: total < WENIG_SZENEN });
   }
-  return out;
+  return out.sort((a, b) => b.total - a.total);
 }
 
 export function szenenWertungCounts(szenen) {

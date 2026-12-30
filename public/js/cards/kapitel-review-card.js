@@ -170,7 +170,7 @@ export function registerKapitelReviewCard() {
 
     ...reviewIdeeCaptureMethods,
     _renderKapitelReviewHtml(r) {
-      return renderReviewHtml(r, chapterReviewAxesFor(r), (k, p) => window.__app.t(k, p), { capture: true });
+      return renderReviewHtml(r, chapterReviewAxesFor(r), (k, p) => window.__app.t(k, p), { capture: window.__app.canEdit() });
     },
 
     startKapitelReviewPoll(jobId, chapterId) {

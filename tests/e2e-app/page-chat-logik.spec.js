@@ -82,7 +82,7 @@ test('Logik prüfen: Modus geht mit, Widerspruch mit beiden Stellen, Folgen erst
     await expect(card.locator('.chat-idee-vorschlaege .chat-vorschlag')).toContainText('Zu Widerspruch 1');
     // Widerspruch ohne Behebung: Knopf am Befund, keine zweite Karte in der Ideen-Liste.
     await expect(card.locator('.chat-idee-vorschlaege .chat-vorschlag')).toHaveCount(1);
-    await expect(befunde.nth(0).locator('.chat-vorschlag-btn')).toHaveCount(0);
+    await expect(befunde.nth(0).getByRole('button', { name: 'Als Idee festhalten' })).toHaveCount(0);
     if (process.env.LOGIK_SHOT) await card.screenshot({ path: process.env.LOGIK_SHOT });
 
     const ideen = [];
@@ -92,9 +92,9 @@ test('Logik prüfen: Modus geht mit, Widerspruch mit beiden Stellen, Folgen erst
       await route.fulfill({ json: { id: 77, page_id: id, content: 'Offener Widerspruch' } });
     });
     await page.route('**/ideen/chat-proposal', (route) => route.fulfill({ json: { proposal: { applied_at: '2026-01-01T00:00:00.000Z', applied_id: 77 } } }));
-    await befunde.nth(1).locator('.chat-vorschlag-btn', { hasText: 'Als Idee festhalten' }).click();
-    await expect(befunde.nth(1)).toContainText('✓ Als Idee erfasst');
-    await expect(befunde.nth(1).locator('.chat-vorschlag-btn')).toBeHidden();
+    await befunde.nth(1).getByRole('button', { name: 'Als Idee festhalten' }).click();
+    await expect(befunde.nth(1)).toContainText('✓ Als Idee festgehalten');
+    await expect(befunde.nth(1).locator('.icon-btn')).toBeHidden();
     expect(ideen).toHaveLength(1);
     expect(ideen[0]).toMatchObject({ page_id: id, content: 'Offener Widerspruch' });
 

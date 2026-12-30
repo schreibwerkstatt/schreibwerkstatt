@@ -26,7 +26,7 @@
 .organizer-chapter {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-none);
-  background: var(--color-card-bg);
+  background: var(--color-surface);
   scroll-margin-top: calc(var(--organizer-bar-h) + var(--organizer-head-h) * (var(--depth, 1) - 1));
 }
 
@@ -68,7 +68,7 @@
   /* Tönung über deckendem Grund: darunter scrollen Zeilen durch. */
   background:
     linear-gradient(var(--organizer-head-tint, var(--color-hover-light)) 0 0),
-    var(--color-card-bg);
+    var(--color-surface);
   border-bottom: 1px solid var(--color-border);
   border-top-left-radius: var(--radius-none);
   border-top-right-radius: var(--radius-none);
@@ -206,7 +206,7 @@
   z-index: var(--z-sticky);
   padding-block: var(--space-sm);
   margin: calc(-1 * var(--space-sm)) 0 calc(var(--card-gap-section) - var(--space-sm));
-  background: var(--color-card-bg);
+  background: var(--color-surface);
 }
 .organizer-toolbar .page-search {
   flex: 1 1 0;
@@ -326,8 +326,8 @@
    in <body>). Schatten + Tilt suggeriert "in der Hand". */
 .organizer-page.organizer-drag-active,
 .organizer-chapter.organizer-drag-active {
-  box-shadow: 0 12px 28px var(--color-shadow);
-  background: var(--color-card-bg);
+  box-shadow: var(--shadow-drag);
+  background: var(--color-surface);
   border: 1px solid var(--card-accent);
   border-radius: var(--radius-none);
   opacity: var(--opacity-soft);
@@ -396,7 +396,7 @@
 .badge--sync-push-needed { background: var(--color-warn-bg); color: var(--color-warn-text); }
 .badge--sync-conflict    { background: var(--color-err-bg);  color: var(--color-err-text); }
 .badge--sync-new         { background: var(--color-tag-bg);  color: var(--color-tag-text); }
-.badge--sync-locked      { background: var(--color-warn-bg); color: var(--color-muted); }
+.badge--sync-locked      { background: var(--color-warn-bg); color: var(--color-tag-text); }
 /* Remote-Status des Beitrags drüben (Push-Dialog, Zeilen-Badge). */
 .badge--remote-draft     { background: var(--color-tag-bg);  color: var(--color-tag-text); }
 .badge--remote-pending   { background: var(--color-tag-bg);  color: var(--color-tag-text); }

@@ -472,12 +472,6 @@ export const SCHEMA_FAKT_REALITY = _obj({
 // lokalen Providern (Grammar-Constrained), Claude ignoriert das Schema.
 export const ERZAEHLPROFIL_POV_ENUM = ['ich', 'du', 'er_sie_personal', 'er_sie_auktorial', 'wir', 'gemischt'];
 export const ERZAEHLPROFIL_TEMPUS_ENUM = ['praeteritum', 'praesens', 'gemischt'];
-const _themaItem = _obj({
-  thema: _str,
-  typ: { type: 'string', enum: ['thema', 'motiv', 'symbol'] },
-  // 2–4 kurze wörtliche Zitate, die das Thema/Motiv im Kapitel belegen.
-  belege: { type: 'array', items: _str },
-});
 const _erzaehlprofilProps = (withKapitel) => ({
   ...(withKapitel ? { kapitel_id: _num, kapitel: _str } : {}),
   perspektive: { type: 'string', enum: ERZAEHLPROFIL_POV_ENUM },
@@ -488,7 +482,6 @@ const _erzaehlprofilProps = (withKapitel) => ({
   intensitaet: _num,
   intensitaet_begruendung: _str,
   zusammenfassung: _str,
-  themen: { type: 'array', items: _themaItem },
 });
 // Single-Pass (ganzes Buch → Array pro Kapitel).
 export const SCHEMA_ERZAEHLPROFIL = _obj({
@@ -500,7 +493,7 @@ export const SCHEMA_ERZAEHLPROFIL_CHAPTER = _obj(_erzaehlprofilProps(false));
 // KI-Dach-Befund (Autoren-Befund): priorisierte Synthese der deterministischen
 // Struktur-Befunde. Das Modell benennt/priorisiert nur die gelieferten Kennzahlen,
 // es erfindet keine neuen Befunde (Verankerung erzwungen im Prompt).
-export const AUTOREN_BEFUND_KAT_ENUM = ['figuren', 'pacing', 'struktur', 'perspektive', 'kohaerenz', 'thema', 'orte', 'dramaturgie'];
+export const AUTOREN_BEFUND_KAT_ENUM = ['pacing', 'struktur', 'perspektive', 'kohaerenz', 'dramaturgie'];
 export const SCHEMA_AUTOREN_BEFUND = _obj({
   zusammenfassung: _str,
   befunde: {

@@ -2,7 +2,7 @@
      in orte.html (Neuanlage) und orte-list.html (Bearbeiten im Detail einer
      Zeile) — lebt im Scope von `orteCard`, State `ortEdit` (book/orte-edit.js).
      Korrigierte Felder überschreibt die nächste Komplettanalyse nicht. -->
-<div class="ort-edit" x-unsaved="{ key: () => ortEdit.mode && (ortEdit.id || 'new'), draft: () => ortEdit.draft, ask: () => ortEdit.mode === 'new', save: () => saveOrtEdit(), cancel: () => cancelOrtEdit(), busy: () => ortEdit.busy }"
+<div class="ort-edit" x-unsaved="{ key: () => ortEdit.mode && (ortEdit.rowId || ortEdit.id || 'new'), draft: () => ortEdit.draft, dirty: () => ortEditDirty(), ask: () => ortEdit.mode === 'new', save: () => saveOrtEdit({ jump: false }), cancel: () => cancelOrtEdit(), busy: () => ortEdit.busy }"
      @keydown="$editKeys($event, { save: () => saveOrtEdit(), cancel: () => cancelOrtEdit() })">
   <div class="card-section-head">
     <span class="card-section-title"
@@ -15,6 +15,24 @@
         <input :id="$id('fld')" type="text" x-ref="ortEditName" x-model="ortEdit.draft.name" maxlength="200"
                data-spellcheck="spelling" :aria-label="$app.t('orte.col.name')"
                @keydown.enter="$enter($event, () => saveOrtEdit())">
+        <!-- Gleicher Name wie ein anderer Ort: Hinweis mit Sprung, keine Sperre. -->
+        <template x-if="ortNameTwin()">
+          <p class="card-form-field-note">
+            <span x-text="$app.t('orte.edit.nameTwin')"></span>
+            <button type="button" class="entity-ref" x-entity-ref="{ type: 'ort', id: ortNameTwin()?.id }"></button>
+          </p>
+        </template>
+      </div>
+    </div>
+    <div x-id="['fld']" class="card-form-row card-form-row--top">
+      <span :id="$id('fld')" class="card-form-label" x-text="$app.t('orte.edit.aliases')"></span>
+      <div class="card-form-field">
+        <!-- Ohne Vorschläge: weitere Namen gehören nur zu diesem einen Ort. -->
+        <div :aria-labelledby="$id('fld')"
+             x-data="tagInput({ max: 20, maxLen: 200, comma: false, placeholder: $app.t('orte.edit.aliasesPh'), label: $app.t('orte.edit.aliases') })"
+             x-modelable="tags" x-model="ortEdit.draft.aliases"
+             x-effect="pool = []"></div>
+        <p class="card-form-field-note" x-text="$app.t('orte.edit.aliasesHint')"></p>
       </div>
     </div>
     <div x-id="['fld']" class="card-form-row">
@@ -57,7 +75,7 @@
       </div>
     </div>
   </div>
-  <p class="card-form-hint" x-show="ortEdit.mode === 'edit'" x-text="$app.t('orte.edit.protectHint')"></p>
+  <p class="card-hint" x-show="ortEdit.mode === 'edit'" x-text="$app.t('orte.edit.protectHint')"></p>
   <p class="card-form-error" x-show="ortEdit.error" x-cloak x-text="ortEdit.error"></p>
   <div class="ort-edit-actions">
     <button type="button" data-hotkey="save" class="primary" @click="saveOrtEdit()" :disabled="ortEdit.busy || !ortEdit.draft.name.trim()">

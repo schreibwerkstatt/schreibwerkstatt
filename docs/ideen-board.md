@@ -31,12 +31,16 @@ User sie dort erfasst — über dieselbe Route wie die Ideen-Karte
 
 **Befunde als Pendenz festhalten.** Kapitel-Übersicht und Buchbewertung
 (Schwächen, Empfehlungen), Kontinuität (offene Befunde), Redundanz-Radar
-(Abschnittspaare) und Erzählprofil (KI-Dach-Befund, Spannungsdellen,
-Ereignis-Wüsten, wacklige Erzählhaltung) tragen am Befund den Knopf «Als
-Pendenz festhalten». Ein Klick legt die Idee mit dem Befundtext an, ohne
+(Abschnittspaare), Erzählprofil (KI-Dach-Befund, Spannungsdellen,
+Ereignis-Wüsten, wacklige Erzählhaltung), Plot-Werkstatt («Plot prüfen», «Plan
+gegen Text»), Motiv-Werkstatt (KI-Urteil) und Figur-Werkstatt
+(Konsistenz-Befunde) tragen am Befund die Glühbirne «Als Idee festhalten»,
+nur mit Schreibrecht. Ein Klick legt die Idee mit dem Befundtext an, ohne
 Dialog — bearbeitet wird sie im Board; Rückmeldung über den Toast. Anker: der
 Ort des Befunds (Abschnitt, sonst Kapitel; Kontinuität: Stelle A, bei nur
-ungefährer Auflösung deren Kapitel; Buchbewertung und KI-Dach-Befund: Buch).
+ungefährer Auflösung deren Kapitel; Plot und Motiv: belegter Abschnitt, bei
+unsicherem oder fehlendem Beleg das Buch; Buchbewertung, KI-Dach-Befund und
+Figur-Werkstatt: Buch).
 Ein Kern für alle: [book/idee-capture.js](../public/js/book/idee-capture.js)
 (Direktive `x-idee-capture` für Alpine-Templates, Delegation
 `captureReviewIdee` für die per `x-html` gerenderten Bewertungen), Optik
@@ -57,7 +61,8 @@ Schreibweg `captureFindingAsIdee`; Details in
 **Herkunft.** Tabelle `idea_sources` hält fest, woher eine Idee kommt: aus
 einem der fünf Chats (`chat_page`, `chat_book`, `chat_research`, `chat_plot`,
 `chat_ideen`) oder aus einem festgehaltenen Befund (`chapter_review`,
-`book_review`, `continuity`, `redundancy`, `narrative_profile`); keine Zeile =
+`book_review`, `continuity`, `redundancy`, `narrative_profile`,
+`plot_consistency`, `plot_abgleich`, `motif_consistency`, `draft_consistency`); keine Zeile =
 von Hand. Die API liefert sie als `sources: [{ kind, ref, created_at }]`, älteste
 zuerst. **Mehrere Einträge** trägt eine Idee, in die andere zusammengeführt
 wurden — beim Zusammenführen zieht die Herkunft ins Ziel um (§ 3a). SSoT

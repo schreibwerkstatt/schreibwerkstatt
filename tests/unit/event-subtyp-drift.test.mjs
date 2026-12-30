@@ -47,13 +47,10 @@ test('Event-Subtyp: jeder Subtyp hat ein Icon', () => {
 test('Event-Subtyp: jeder Subtyp hat eine Farbe (Token hell + dunkel + Mapping)', () => {
   const tokens = readRepo('public/css/tokens/colors.css');
   const mapping = readRepo('public/css/entities/ereignisse-subtyp.css');
-  const ohneBase = EVENT_SUBTYP_ENUM.filter(v => !tokens.includes(`--card-accent-event-${v}-base:`));
-  assert.deepEqual(ohneBase, [], `Kein Light-Hue in tokens/colors.css: ${ohneBase.join(', ')}`);
-  // Der Dark-Wert wird per OKLCH aus dem Base abgeleitet — eine eigene Zeile
-  // pro Subtyp; ohne sie bleibt der Marker im Dunkelmodus auf der Hellfarbe.
-  const ohneDark = EVENT_SUBTYP_ENUM.filter(
-    v => !tokens.includes(`--card-accent-event-${v}: oklch(from var(--card-accent-event-${v}-base)`));
-  assert.deepEqual(ohneDark, [], `Keine Dark-Ableitung in tokens/colors.css: ${ohneDark.join(', ')}`);
+  // Eine Zeile je Subtyp traegt beide Themes: Light-Hue plus Regler --accent-*.
+  const ohneFarbe = EVENT_SUBTYP_ENUM.filter(
+    v => !new RegExp(`--card-accent-event-${v}: oklab\\(from #[0-9a-f]{6} max\\(var\\(--accent-floor\\)`).test(tokens));
+  assert.deepEqual(ohneFarbe, [], `Kein Akzent in tokens/colors.css: ${ohneFarbe.join(', ')}`);
   const ohneKlasse = EVENT_SUBTYP_ENUM.filter(v => !mapping.includes(`.gz-item--subtyp-${v}`));
   assert.deepEqual(ohneKlasse, [], `Keine Variant-Klasse in ereignisse-subtyp.css: ${ohneKlasse.join(', ')}`);
   // Das Badge setzt die Farbe selbst (Referenz-Slot, Lebenslauf, Palette stehen

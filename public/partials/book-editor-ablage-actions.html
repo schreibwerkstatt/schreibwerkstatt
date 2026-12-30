@@ -1,12 +1,19 @@
 <!-- Bucheditor: Ablage (docs/ablage.md, cards/book-editor/stash.js).
-     «In Ablage verschieben»: Markierung im aktiven Abschnitt erst ablegen, dann
-     entfernen; mousedown.prevent hält die Markierung im Block. -->
+     Kopieren lässt die Markierung im aktiven Abschnitt stehen, Verschieben legt
+     erst ab und entfernt dann; mousedown.prevent hält die Markierung im Block. -->
+<button type="button" class="icon-btn icon-btn--ghost" x-show="_canEdit()"
+        :disabled="!canMoveToStash()"
+        :data-tip="$app.withHotkey($app.t('ablage.copyTitleBookEditor'), 'pageAblage')" data-hotkey="pageAblage"
+        :aria-label="$app.t('ablage.copyToTitle')"
+        @mousedown.prevent @click="copySelectionToStash()">
+  <svg class="icon" aria-hidden="true"><use href="/icons.svg#package-plus"/></svg>
+</button>
 <button type="button" class="icon-btn icon-btn--ghost" x-show="_canEdit()"
         :disabled="!canMoveToStash()"
         :data-tip="$app.t('ablage.moveTitleBookEditor')"
         :aria-label="$app.t('ablage.moveTitle')"
         @mousedown.prevent @click="moveSelectionToStash()">
-  <svg class="icon" aria-hidden="true"><use href="/icons.svg#package"/></svg>
+  <svg class="icon" aria-hidden="true"><use href="/icons.svg#package-minus"/></svg>
 </button>
 <button type="button" class="icon-btn icon-btn--ghost" @click="toggleAblagePanel()"
         :class="{ 'is-active': ablageOpen }"

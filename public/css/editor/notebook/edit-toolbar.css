@@ -58,8 +58,10 @@
 .edit-bubble-btn--link,
 .edit-bubble-btn--cite,
 .edit-bubble-btn--xref,
+.edit-bubble-btn--idee,
 .edit-bubble-btn--stash,
 .edit-bubble-btn--stash-copy,
+.edit-bubble-btn--to-section,
 .edit-bubble-btn--msg {
   padding-inline: var(--space-sm);
   border-left: 1px solid var(--color-border);
@@ -75,14 +77,18 @@
   z-index: var(--z-toolbar);
   max-width: calc(100vw - 2 * var(--space-sm));
   box-sizing: border-box;
-  display: flex;
-  gap: var(--space-2xs);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   box-shadow: var(--shadow-md);
   padding: var(--space-3);
+}
+.edit-link-row {
+  display: flex;
+  gap: var(--space-2xs);
   align-items: center;
 }
+.edit-link-error { margin: var(--space-xs) var(--space-sm); }
+.edit-link-error:empty { display: none; }
 .edit-link-input {
   flex: 1 1 auto;
   width: 18em;
@@ -263,7 +269,7 @@
 /* Gruppen-Header (Format / Trenner / Einfügen) */
 .edit-slash-group {
   padding: var(--space-6) var(--space-10) var(--space-1);
-  font-size: var(--font-size-micro);
+  font-size: var(--font-size-xs);
   letter-spacing: var(--tracking-caps-wide);
   text-transform: uppercase;
   color: var(--color-muted);

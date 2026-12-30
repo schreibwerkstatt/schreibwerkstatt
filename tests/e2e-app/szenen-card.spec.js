@@ -68,6 +68,12 @@ test('Szenen-Liste: Buchreihenfolge, Zaehler ohne stale, Verteilung filtert', as
   await expect(tabs.first().locator('.tabs-btn-count')).toHaveText('3');
   await expect(card.locator('.stale-cleanup-row')).toBeVisible();
 
+  // Ein Kopf je Kapitel mit der Zahl der Zeilen darunter; die Zeile nennt das Kapitel nicht.
+  const koepfe = card.locator('.entity-group-head');
+  await expect(koepfe).toHaveCount(2);
+  await expect(koepfe.locator('.count-badge')).toHaveText(['3', '1']);
+  await expect(card.locator('.entity-row .entity-ref--kapitel')).toHaveCount(0);
+
   // Suche trifft auch den Kommentar.
   await card.locator('.filter-search-input').fill('dialog');
   expect(await titles(card)).toEqual(['Ankunft']);
@@ -129,11 +135,13 @@ test('Szenen-Detail: Lektorat-Wertung des Abschnitts + «Text geändert»', asyn
   const guard = attachConsoleGuard(page);
   const { card } = await openWithScenes(page);
   const row = card.locator('.entity-row', { hasText: 'Ankunft' });
-  await expect(row.locator('.tag:not(.tag--stale)')).toBeVisible();
-  // Ohne Flag kein Hinweis.
-  await expect(card.locator('.entity-row', { hasText: 'Zebra' }).locator('.tag:not(.tag--stale)')).toBeHidden();
+  // In der Zeile zeigt die Wertung als Kontur, dass sie älter ist als der Text …
+  await expect(row.locator('.severity-tag--alt')).toHaveCount(1);
+  await expect(card.locator('.entity-row', { hasText: 'Zebra' }).locator('.severity-tag--alt')).toHaveCount(0);
 
   await row.click();
+  // … im Detail steht es ausgeschrieben.
+  await expect(card.locator('.entity-detail .tag')).toHaveText('Text geändert');
   const block = card.locator('.szenen-lektorat:visible');
   // Default zu; Aufklappen wird je Browser gemerkt.
   await expect(block).toHaveCount(0);

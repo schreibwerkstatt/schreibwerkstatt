@@ -26,14 +26,17 @@ import { invalidateXrefTargetCache } from '../editor/notebook/toolbar/xref.js';
 import { clearHrSelected } from '../editor/notebook/toolbar/_shared.js';
 import { EVT } from '../events.js';
 import { actionMenuState } from '../action-menu.js';
+import { toSectionState } from '../editor/notebook/toolbar/to-section.js';
 
 export function registerEditorToolbarCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
   window.Alpine.data('editorToolbarCard', () => ({
+    ...toSectionState(),
     bubbleShow: false,
     bubbleSingleWord: false,
     bubbleMsgOk: false,
     bubbleMsgUnwrapOk: false,
+    bubbleConvertOk: false,
     bubbleX: 0,
     bubbleY: 0,
     // Zustand von Fett/Kursiv an der Markierung (aria-pressed der Knöpfe).
@@ -68,6 +71,9 @@ export function registerEditorToolbarCard() {
     slashQuery: '',
     _slashBlock: null,
     _slashConvert: false,
+    // Mehrere markierte Zeilen gemeinsam umwandeln (Bubble-Knopf), sonst null.
+    _slashLines: null,
+    _slashIme: null,
     // Beim Öffnen hochgezählt: reaktive Abhängigkeit der Trefferliste, deren
     // Caches ausserhalb des States liegen (toolbar/slash.js#slashCache).
     _slashRev: 0,
@@ -80,7 +86,13 @@ export function registerEditorToolbarCard() {
     linkMaxH: 360,
     linkUrl: '',
     linkCanRemove: false,
+    linkInvalid: false,
+    // Einfüge-Range, bearbeiteter Link (null = neuer), Selektion vor dem Öffnen
+    // (für Esc) und Ausgangsadresse (toolbar/link-bar.js).
     _linkRange: null,
+    _linkEl: null,
+    _linkRestore: null,
+    _linkInitial: '',
     // Quellen-Picker (Quellenverzeichnis) — Inline-Insert am Caret, Aufbau wie
     // die Link-Bar. citeSources ist die Quellenliste des Buchs (gecacht im
     // Modul), citeLoc die Stellenangabe („44", „Kap. 3").
@@ -362,6 +374,19 @@ export function registerEditorToolbarCard() {
         if (!e.target?.closest?.('.page-content-view--editing')) return;
         this._onEditCompositionStart(e);
       }, { signal });
+      document.addEventListener('compositionend', (e) => {
+        if (!e.target?.closest?.('.page-content-view--editing')) return;
+        this._onEditCompositionEnd(e);
+      }, { signal });
+      // Einfügen (Kontextmenü, Mittelklick) und Ablegen bei offenem Slash-Menü:
+      // schliessen wie bei Cmd/Ctrl+V, bevor der Einfüge-Handler am Container den
+      // Text in den Trigger-Block setzt. Darum in der Capture-Phase.
+      document.addEventListener('paste', () => {
+        if (this.slashShow) this._closeSlash({ literal: true });
+      }, { capture: true, signal });
+      document.addEventListener('drop', () => {
+        if (this.slashShow) this._closeSlash({ literal: true, quiet: true });
+      }, { capture: true, signal });
 
       // Checkbox-Toggle in todo-Listen (Notebook + Fokus): contenteditable
       // schluckt den nativen Toggle — Attribut, Undo-Schritt und Dirty-Mark

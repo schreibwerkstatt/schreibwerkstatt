@@ -185,6 +185,7 @@ function resolveDeltaAnswer(raw, { pageIds, bestand, figIds, ortIds, text = '' }
       const kid = e.feld === 'name' ? _kennung(e.id, prefix) : null;
       const id = kid != null && figIds.has(kid) ? kid : bekannt(e, prefix, bereich);
       if (id == null) continue;
+      if (da[prefix].get(id)?.geschuetzt?.includes(e.feld)) { drop(bereich, e.id, `${e.feld} vom Autor gepflegt`); continue; }
       let wert = _s(e.wert);
       if (e.feld === 'name' && !text.includes(wert)) wert = '';
       if (e.feld === 'land') wert = landCode(wert) || '';

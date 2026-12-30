@@ -140,7 +140,7 @@ export const WORLD_TOOLS = [
   },
   {
     name: 'list_world_facts',
-    description: 'Etablierte Welt-Fakten des Buchs (aus der Komplettanalyse): Regeln, Geografie, Daten, feste Aussagen. Pro Fakt kategorie, subjekt, fakt, Kapitel und, wo bekannt, der Abschnitt (seite, page_id); real_widerlegt=true = per Quelle als real falsch belegt, bleibt aber Buchaussage. Für «welche Regeln gelten?», «was ist über X etabliert?».',
+    description: 'Buchfakten (aus der Komplettanalyse): feste Aussagen zu Figuren, Orten, Regeln, Technik, Daten. Pro Fakt kategorie, subjekt, fakt, Kapitel und, wo bekannt, der Abschnitt (seite, page_id); real_widerlegt=true = per Quelle als real falsch belegt, bleibt aber Buchaussage. Für «welche Regeln gelten?», «was ist über X etabliert?».',
     input_schema: {
       type: 'object',
       properties: {

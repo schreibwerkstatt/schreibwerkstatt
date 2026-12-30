@@ -70,7 +70,7 @@
     padding: var(--space-2xs) var(--space-xs);
     border: 1px solid var(--card-accent);
     border-radius: var(--radius-none);
-    background: var(--color-card-bg);
+    background: var(--color-surface);
     color: var(--color-text);
   }
   /* ── Icon-Buttons (board-lokal) ─────────────────────────────────────────────
@@ -135,7 +135,7 @@
     /* Rahmen des Drag-Klons (components/board-dnd.css) — der hängt im <body>
        ohne Spalten-Kontext, darum das globale Plot-Token. */
     --board-dnd-clone-accent: var(--card-accent-plot);
-    background: var(--color-card-bg);
+    background: var(--color-surface);
     border: 1px solid var(--color-border);
     border-left: 3px solid var(--stage-accent, var(--color-muted));
     border-radius: var(--radius-none);
@@ -422,7 +422,7 @@
     padding: var(--space-2xs) var(--space-xs);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-none);
-    background: var(--color-card-bg);
+    background: var(--color-surface);
     color: var(--color-text);
   }
   .plot-beat-edit-desc { resize: vertical; }
@@ -446,7 +446,7 @@
     border-color: var(--stage-accent, var(--color-border));
   }
   .plot-edit-label {
-    font-size: var(--font-size-micro);
+    font-size: var(--font-size-xs);
     color: var(--color-muted);
     margin-top: var(--space-2xs);
   }
@@ -478,7 +478,7 @@
     padding: var(--space-xs);
     border: 1px solid var(--card-accent);
     border-radius: var(--radius-none);
-    background: var(--color-card-bg);
+    background: var(--color-surface);
     color: var(--color-text);
     resize: vertical;
   }
@@ -516,7 +516,7 @@
     padding: var(--space-xs);
     border: 1px solid var(--card-accent);
     border-radius: var(--radius-none);
-    background: var(--color-card-bg);
+    background: var(--color-surface);
     color: var(--color-text);
   }
   .plot-add-act-actions { display: flex; gap: var(--space-xs); padding-top: var(--space-xs); border-top: 1px solid var(--color-border); }

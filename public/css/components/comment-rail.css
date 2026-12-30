@@ -56,7 +56,7 @@
   border-radius: 0 var(--cr-radius-sm, var(--radius-none, 0)) var(--cr-radius-sm, var(--radius-none, 0)) 0;
   background: color-mix(in srgb, var(--cr-accent, var(--card-accent-share, var(--card-accent))) 10%, transparent);
   font-size: 13px;
-  color: var(--cr-muted, var(--color-muted));
+  color: var(--cr-muted, var(--color-tag-text));
 }
 .comment-rail__thread--selected .comment-rail__quote,
 .comment-rail__anchor:hover .comment-rail__quote {
@@ -125,7 +125,7 @@
   flex: 0 0 auto;
   width: 22px;
   height: 22px;
-  font-size: var(--font-size-micro, 11px);
+  font-size: var(--font-size-xs, 11px);
   font-weight: var(--fw-semibold, 600);
   line-height: 1;
   background: hsl(var(--avatar-hue, 220) var(--avatar-bg-sl));

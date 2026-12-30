@@ -7,7 +7,7 @@
 // oder umformulierte Analyse-Aussagen bleiben verworfen (Liste «ausgeblendet»,
 // wiederherstellbar). Je prüfbarem Fakt zeigt die Karte das Faktencheck-Urteil samt
 // Beleg und startet auf Wunsch eine Einzelprüfung (POST /jobs/faktencheck mit fact_id).
-// Gruppierung nach Kategorie; Filter über Suche + Kategorie-Combobox.
+// Gruppierung nach Kategorie; Filter über Suche, Kapitel und Kategorie.
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { fetchJson, sendJson } from '../utils.js';
 import { tFetchError } from '../i18n.js';
@@ -73,6 +73,26 @@ export function nachSubjekt(fakten) {
     gruppen.get(s).push(f);
   }
   return [...gruppen.values(), ohne].flat();
+}
+
+// Pure: IDs der Fakten, deren Vorgänger dasselbe Subjekt hat (Liste aus nachSubjekt).
+// Diese Zeilen nennen das Subjekt nicht noch einmal.
+export function subjektFolgen(fakten) {
+  const out = new Set();
+  let vor = '';
+  for (const f of fakten) {
+    const s = (f.subjekt || '').trim().toLowerCase();
+    if (s && s === vor) out.add(f.id);
+    vor = s;
+  }
+  return out;
+}
+
+// Pure: Kapitel-Verweise der Zeile. Ein belegter Abschnitt trägt sein Kapitel schon im
+// Tooltip; daneben steht nur, was der Autor selbst als Kapitel gesetzt hat.
+export function faktKapitelRefs(f) {
+  const refs = f.chapter_refs || [];
+  return f.page_ids?.length ? refs.filter(r => r.manual) : refs;
 }
 
 function _normKat(k) {
@@ -252,7 +272,20 @@ export function registerWorldFactsCard() {
       return this._wfIndex.present;
     },
 
-    // i18n-Label + Lucide-Icon je Kategorie-Key (für Gruppen-Köpfe + Filter-Tabs).
+    // Filter-Optionen: vorhandene Kategorien mit Anzahl.
+    get wfKategorieOptionen() {
+      return this._memo('katOpt', [this.fakten, Alpine.store('shell').uiLocale],
+        () => this.wfKategorieListe.map(k => ({ value: k, label: `${this.wfKatLabel(k)} (${this.wfKatCount(k)})` })));
+    },
+
+    wfKapitelRefs: faktKapitelRefs,
+
+    // i18n-Label + Lucide-Icon je Kategorie-Key (für Gruppen-Köpfe).
+    // Geschützte Felder als lesbare Liste fürs Abzeichen («Aussage, Subjekt»).
+    wfManualLabel(f) {
+      return (f.manual_fields || []).map(k => window.__app.t('weltfakten.edit.' + k)).join(', ');
+    },
+
     wfKatLabel(key) {
       return window.__app.t('weltfakten.kategorie.' + _normKat(key));
     },
@@ -265,7 +298,7 @@ export function registerWorldFactsCard() {
 
     // Gruppen klappen über collapsible() (Zustand in wfOpenGroups, x-modelable).
     // Zwangsoffen bei aktiver Suche/Kapitel-/Widerlegt-Filter (Treffer müssen
-    // sichtbar sein) und bei gewähltem Kategorie-Tab (Gruppen-Kopf ist dort aus).
+    // sichtbar sein) und bei gewählter Kategorie (Gruppen-Kopf ist dort aus).
     wfGroupForced() {
       return !!(this.wfFilters.kategorie || this._wfKapitelFilter() || this.wfFilters.widerlegt || this.wfFilters.suche.trim());
     },
@@ -497,7 +530,10 @@ export function registerWorldFactsCard() {
         }
         return KAT_ORDER
           .filter(k => groups.has(k))
-          .map(k => ({ kategorie: k, fakten: nachSubjekt(groups.get(k)) }));
+          .map(k => {
+            const fakten = nachSubjekt(groups.get(k));
+            return { kategorie: k, fakten, folgen: subjektFolgen(fakten) };
+          });
       });
     },
 

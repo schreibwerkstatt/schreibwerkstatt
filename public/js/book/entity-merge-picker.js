@@ -98,7 +98,7 @@ export const entityMergePickerMethods = {
     this.mergePick.busy = true;
     this.mergePick.error = '';
     try {
-      const data = await postEntityMerge(kind, bookId, sourceId, targetId);
+      const data = await postEntityMerge(kind, bookId, sourceId, targetId, { source: srcEntry, target: tgtEntry });
       if (!isSelectedBook(bookId)) return;
       this.mergePick.busy = false;
       this.cancelMergePick();
@@ -107,6 +107,7 @@ export const entityMergePickerMethods = {
     } catch (e) {
       console.error('[confirmMergePick]', e);
       this.mergePick.error = tFetchError(e);
+      if (e?.code === 'LOCATION_CHANGED' && isSelectedBook(bookId)) window.__app.loadOrte(bookId);
     } finally {
       this.mergePick.busy = false;
     }

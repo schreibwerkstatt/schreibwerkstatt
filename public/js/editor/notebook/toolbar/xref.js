@@ -28,8 +28,9 @@
 import { getEditEl, historyStep } from './_shared.js';
 import {
   capHits, cycleIdx, focusPanelInput, htmlToElement, insertHtmlAtRange, onPickerKeydown, placeCaretAfter,
-  rangeInEditor, restoreEditorRange, trackPanelRange,
+  refindPanelEl, refindPanelRange, restoreEditorRange, trackPanelEl, trackPanelRange,
 } from './caret-panel.js';
+import { trimBlockEnd } from './range-end.js';
 import {
   buildXrefHtml, markXrefsAtomic, collectXrefs, XREF_ATTR_KIND, XREF_ATTR_ID,
 } from '../../../xrefs/xref-html.js';
@@ -55,7 +56,7 @@ export const xrefMethods = {
     if (!editEl) return;
     // Caret, sonst die zuletzt im Editor gesehene Stelle, sonst das Ende des
     // Inhalts (panel-methods.js#_editRangeForInsert) — wie beim Beleg.
-    this._xrefRange = trackPanelRange(this._editRangeForInsert(editEl));
+    this._xrefRange = trackPanelRange(trimBlockEnd(this._editRangeForInsert(editEl), editEl), editEl);
     this._xrefEditEl = null;
     this.xrefEditing = false;
     this._resetXrefFields('label');
@@ -79,7 +80,7 @@ export const xrefMethods = {
     const range = (editEl.ownerDocument || document).createRange();
     range.selectNode(el);
     this._xrefRange = range;
-    this._xrefEditEl = el;
+    this._xrefEditEl = trackPanelEl(el, editEl);
     this.xrefEditing = true;
     this._resetXrefFields(cur.fmt);
     this.bubbleShow = false;
@@ -200,20 +201,20 @@ export const xrefMethods = {
     const editEl = getEditEl();
     let range = this._xrefRange;
     if (!editEl || !range || !hit?.target) { this._closeXref(); return; }
-    const edited = this._xrefEditEl;
-    // Der angeklickte Verweis ist inzwischen weg (Remote-Update, Undo): nichts
-    // irgendwo anders hinschreiben, sondern abbrechen und es sagen (wie beim
-    // Beleg-Chip).
-    if (edited && !(edited.isConnected && editEl.contains(edited))) {
+    // Absatz ausgetauscht, während der Picker offen war: Verweis bzw. Stelle
+    // wiederfinden, sonst nichts schreiben und es sagen (wie beim Beleg-Chip).
+    const edited = refindPanelEl(this._xrefEditEl, editEl);
+    if (this._xrefEditEl && !edited) {
       window.__app?._showJobToast?.({
         message: window.__app?.t?.('editor.toolbar.xrefStale'), severity: 'warn', jobType: 'xref', bookId: null,
       });
       this._closeXref({ restore: false });
       return;
     }
-    // Gesicherte Stelle hängt nicht mehr im Editor (Inhalt ersetzt, während der
-    // Picker offen war): neu bestimmen wie beim Öffnen (caret-panel.js#rangeInEditor).
-    if (!edited && !rangeInEditor(range, editEl)) range = this._editRangeForInsert(editEl);
+    if (!edited) {
+      range = refindPanelRange(range, editEl);
+      if (!range) { this._stalePlaceToast('xref'); this._closeXref({ restore: false }); return; }
+    }
 
     const text = this.xrefPreview(hit);
     const html = buildXrefHtml({
@@ -262,8 +263,8 @@ export const xrefMethods = {
   // Verweis entfernen (nur beim Bearbeiten sichtbar). Caret an seine Stelle.
   _removeXref() {
     const editEl = getEditEl();
-    const el = this._xrefEditEl;
-    if (!editEl || !el || !el.isConnected || !editEl.contains(el)) { this._closeXref(); return; }
+    const el = refindPanelEl(this._xrefEditEl, editEl);
+    if (!editEl || !el) { this._closeXref(); return; }
     editEl.focus();
     historyStep();
     const doc = editEl.ownerDocument || document;

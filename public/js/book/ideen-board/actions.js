@@ -163,11 +163,15 @@ export const ideenBoardActions = {
       this.loading = true;
       this._memos = {};
     }
+    const before = this.ideen;
     try {
       const data = await fetchJson(`/ideen/board?book_id=${bookId}`);
       // Offline vorgemerkte Writes darüberlegen (repo/ideen-queue.js).
       const ideen = await overlayPendingIdeen(Array.isArray(data?.ideen) ? data.ideen : [], (r) => String(r.book_id) === String(bookId));
       if (!isCurrent()) return;
+      // Bestand unterwegs geändert (jeder Schreibweg ersetzt `ideen`): die Antwort
+      // kennt das evtl. nicht — frisch holen statt es zurückzudrehen.
+      if (silent && this.ideen !== before) return this.loadBoard({ silent: true });
       const idle = silent && dragIdle();
       if (idle) { await idle; return isCurrent() ? this.loadBoard({ silent: true }) : undefined; }
       const rewrittenIds = Array.isArray(data?.rewritten_ids) ? data.rewritten_ids : [];
@@ -192,11 +196,12 @@ export const ideenBoardActions = {
       this._memos = {};
       this._pruneSelection();
     } catch {
-      if (!isCurrent() || silent) return;
+      // `loading` bei stillem Laden: es hat ein lautes überholt und muss für es melden.
+      if (!isCurrent() || (silent && !this.loading)) return;
       this.errorMessage = app.t('ideenBoard.error.load');
       this.ideen = [];
     } finally {
-      if (isCurrent.latest() && (!silent || changed)) {
+      if (isCurrent.latest() && (!silent || changed || this.loading)) {
         this.loading = false;
         this._memos = {};
         await this._ensureBoardSortables();
@@ -519,6 +524,9 @@ export const ideenBoardActions = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ book_id: Alpine.store('nav').selectedBookId, ids }),
       });
+      // Erneut setzen: ein Laden, das während des Speicherns ankam, hatte noch die
+      // alte Reihenfolge; eines, das noch unterwegs ist, holt dadurch neu.
+      apply(id => rank.get(id));
       this.errorMessage = '';
       this._recordIdee({ kind: 'idee-order', before: cellIds.filter(id => ids.includes(id)), after: ids });
     } catch {

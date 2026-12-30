@@ -403,7 +403,7 @@ function backfillLocationChaptersFromScenes(bookId, userEmail) {
 }
 
 
-/** Schauplätze eines Kapitels. Fallback: alle Buchorte, wenn keine Kapitelzuordnung existiert.
+/** Aktive Schauplätze eines Kapitels (nicht «nicht mehr im Text»). Fallback: alle Buchorte, wenn keine Kapitelzuordnung existiert.
  *  Liefert: [{ name, typ, beschreibung, stimmung }] */
 function getChapterLocations(bookId, chapterId, userEmail) {
   if (!bookId) return [];
@@ -413,14 +413,14 @@ function getChapterLocations(bookId, chapterId, userEmail) {
     const rows = db.prepare(`
       SELECT ${cols} FROM locations l
       JOIN location_chapters lc ON lc.location_id = l.id
-      WHERE l.book_id = ? AND lc.chapter_id = ? AND l.user_email IS ?
+      WHERE l.book_id = ? AND lc.chapter_id = ? AND l.user_email IS ? AND l.stale = 0
       ORDER BY lc.haeufigkeit DESC, l.sort_order, l.id
     `).all(bookId, chapterId, em);
     if (rows.length > 0) return rows;
   }
   return db.prepare(`
     SELECT ${cols} FROM locations l
-    WHERE l.book_id = ? AND l.user_email IS ?
+    WHERE l.book_id = ? AND l.user_email IS ? AND l.stale = 0
     ORDER BY l.sort_order, l.id
   `).all(bookId, em);
 }

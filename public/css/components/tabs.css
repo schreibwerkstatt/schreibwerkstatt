@@ -147,7 +147,7 @@
   .tabs-btn--active .tabs-btn-count,
   .tabs-btn[aria-selected="true"] .tabs-btn-count {
     background: color-mix(in oklab, var(--color-primary) 22%, transparent);
-    color: var(--color-primary);
+    color: color-mix(in srgb, var(--color-primary) var(--figpal-text-mix), var(--color-text));
   }
   .tabs-btn:disabled .tabs-btn-count,
   .tabs-btn[aria-disabled="true"] .tabs-btn-count {

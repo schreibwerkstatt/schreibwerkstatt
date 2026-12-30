@@ -74,21 +74,23 @@ test('Autoren-Befund: Speichern und Lesen', () => {
   const { bookId } = newBook(1);
   saveAutorenBefund(bookId, USER, { zusammenfassung: 'z', befunde: [] });
   assert.equal(getAutorenBefund(bookId, USER).zusammenfassung, 'z');
+  // Ältere Befunde tragen noch Einträge zu Figuren, Motiven und Schauplätzen — die Karte zeigt
+  // weder sie noch die Zusammenfassung, die sie mitverdichtet.
+  saveAutorenBefund(bookId, USER, { zusammenfassung: 'z', befunde: [{ kategorie: 'orte' }, { kategorie: 'thema' }, { kategorie: 'figuren' }, { kategorie: 'pacing' }] });
+  assert.deepEqual(getAutorenBefund(bookId, USER).befunde, [{ kategorie: 'pacing' }]);
+  assert.equal(getAutorenBefund(bookId, USER).zusammenfassung, '');
 });
 
 test('_computedOnly: nicht berechnete Abschnitte fehlen, berechnete leere bleiben', () => {
   const out = _computedOnly({
     chapterCount: 12,
-    computed: { encounters: false, spans: false, eventDeserts: true, oneOffLocations: true },
-    encounters: [], droppedMotifs: [], eventDeserts: [],
-    locations: { oneOff: [{ name: 'X' }], abandoned: [] },
+    computed: { eventDeserts: true },
+    eventDeserts: [],
     pacing: { sags: [] },
   });
-  assert.ok(!('encounters' in out));
-  assert.ok(!('droppedMotifs' in out));
+  assert.ok(!('eventDeserts' in _computedOnly({ computed: { eventDeserts: false }, eventDeserts: [] })));
   assert.ok(!('computed' in out));
   assert.deepEqual(out.eventDeserts, []);
-  assert.deepEqual(out.locations, { oneOff: [{ name: 'X' }] });
   assert.ok('pacing' in out);
 });
 
@@ -141,7 +143,7 @@ test('Phase: gescheiterte Kapitel → Warnung + alter Stand; Autoren-Befund-Fehl
     call: async (_j, _t, prompt) => {
       if (prompt === 'Kap 2') throw new Error('kaputt');
       if (prompt === 'befund') throw new Error('Befund kaputt');
-      return { perspektive: 'du', themen: [] };
+      return { perspektive: 'du' };
     },
   };
   const saved = await runErzaehlprofil(ctx, {});
@@ -189,7 +191,7 @@ test('Erzählerfigur: Kurzname und weitere Namen lösen auf die Katalogfigur auf
   addFigure(bookId, 'fig_max', 'Maximilian Weber', { weitere_namen: ['Maxi'] });
   addFigure(bookId, 'fig_old', 'Lilli', { stale: true });
   const narrator = { 'Kap 1': 'Lilli', 'Kap 2': 'Maxi', 'Kap 3': 'Weber' };
-  const ctx = phaseCtx({ bookId, chNameToId, call: async (_j, _t, prompt) => ({ perspektive: 'ich', erzaehler_figur: narrator[prompt], themen: [] }) });
+  const ctx = phaseCtx({ bookId, chNameToId, call: async (_j, _t, prompt) => ({ perspektive: 'ich', erzaehler_figur: narrator[prompt] }) });
   await runErzaehlprofil(ctx, { figuren: loadNarratorCandidates(bookId, USER) });
   const chapters = getChapterNarrativeProfile(bookId, USER).chapters;
   assert.deepEqual(chapters.map(c => [c.kapitel, c.erzaehler_fig_id, c.erzaehler_figur]), [
@@ -300,25 +302,6 @@ test('Lesen: Kapitel mit Text, aber ohne Profil werden als fehlend gemeldet (ohn
   page(k1, 100); page(k2, 100); page(k3, 0); page(k4, 100); page(k5, 100);
   saveChapterNarrativeProfiles(bookId, USER, [{ kapitel: 'Kap 1', perspektive: 'ich' }], chNameToId, {});
   assert.deepEqual(getChapterNarrativeProfile(bookId, USER).missingChapters, [{ chapter_id: k2, kapitel: 'Kap 2' }]);
-});
-
-test('Einmal-Orte erst ab ONE_OFF_LOCATIONS_MIN_CHAPTERS; _computedOnly lässt sie darunter weg', () => {
-  const { computeNarrativeReport } = require('../../lib/narrative-report');
-  const T = NARRATIVE_REPORT_THRESHOLDS;
-  assert.equal(T.MIN_CHAPTERS_FOR_REPORT, 6);
-  assert.equal(T.ONE_OFF_LOCATIONS_MIN_CHAPTERS, 12);
-  const input = (n) => ({
-    chapters: Array.from({ length: n }, (_, i) => ({ chapter_id: i + 1, kapitel: `Kap ${i + 1}`, sort_order: i })),
-    locations: [{ id: 1, name: 'Bahnhof' }],
-    locationChapters: [{ location_id: 1, chapter_id: 2 }],
-  });
-  const few = computeNarrativeReport(input(T.ONE_OFF_LOCATIONS_MIN_CHAPTERS - 1));
-  assert.equal(few.computed.oneOffLocations, false);
-  assert.deepEqual(few.locations.oneOff, []);
-  assert.ok(!('oneOff' in _computedOnly(few).locations));
-  const many = computeNarrativeReport(input(T.ONE_OFF_LOCATIONS_MIN_CHAPTERS));
-  assert.equal(many.computed.oneOffLocations, true);
-  assert.deepEqual(many.locations.oneOff.map(l => l.name), ['Bahnhof']);
 });
 
 // ── Single-Pass: Kapitel-Zuordnung per ID (gleichnamige Kapitel) ─────────────────

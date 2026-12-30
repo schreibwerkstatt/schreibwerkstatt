@@ -6,7 +6,7 @@
 // Anwendung getriggerte Watcher keinen Rueck-Schreibzyklus starten.
 import { EVT } from '../../events.js';
 import { ADMIN_CARDS, EXCLUSIVE_CARDS } from '../../cards/feature-registry.js';
-import { openCardWith, CARD_REQUEST, URL_TABS } from '../../cards/card-request.js';
+import { openCardWith, CARD_REQUEST, URL_TABS, URL_SUB_TABS } from '../../cards/card-request.js';
 import { FIGUREN_TABS } from '../../graph/constants.js';
 import { openShareLinkCommentsByToken } from '../../cards/share-link-comments.js';
 
@@ -73,6 +73,16 @@ const ENTRY_LIST_FLAGS = {
   plot: 'showPlotCard', recherche: 'showRechercheCard',
 };
 
+// Katalog-Listen mit Zeilen-Auswahl: Hash-Name → Karte + Auswahl im Store. Der
+// Name des Einzel-Permalinks ohne ID meint dieselbe Liste.
+const LIST_HASH = {
+  orte:       { card: 'orte', selected: 'selectedOrtId' },
+  songs:      { card: 'songs', selected: 'selectedSongId' },
+  szenen:     { card: 'szenen', selected: 'selectedSzeneId' },
+  ereignisse: { card: 'ereignisse', selected: 'selectedEreignisId' },
+};
+const LIST_OF_ENTRY = { ort: 'orte', song: 'songs', szene: 'szenen', ereignis: 'ereignisse' };
+
 export const hashApplyMethods = {
   // Karte mit Reiter-Permalink (URL_TABS) öffnen: der Reiter aus der URL geht
   // als Reiter-Wunsch hinein, ohne Reiter der Grund-Reiter — sonst bliebe die
@@ -81,6 +91,7 @@ export const hashApplyMethods = {
   async _openCardOnUrlTab(cardKey, tab) {
     const entry = EXCLUSIVE_CARDS.find(c => c.key === cardKey);
     const spec = URL_TABS[cardKey];
+    const target = location.hash;
     const open = async () => {
       if (!this[entry.flag]) await this[entry.toggle]();
       else { this._closeOtherMainCards(cardKey); this._scrollToCardByKey(cardKey); }
@@ -88,9 +99,44 @@ export const hashApplyMethods = {
     if (!spec) return open();
     const known = !tab || spec.tabs.includes(tab);
     await openCardWith(spec.request, known && tab ? tab : spec.default, open);
-    // Unbekannter Reiter: die URL nach dem Apply auf den echten Stand ziehen
-    // (während des Apply sind Hash-Writes gesperrt, darum nach dem Task).
-    if (!known) setTimeout(() => this._updateHash(), 0);
+    // Unbekannter Reiter, oder einer, den die Karte beim Laden verwirft (Landkarte
+    // ohne reale Orte): die URL auf den echten Stand ziehen.
+    if (tab) this._resyncAfterApply(target);
+  },
+
+  // Dasselbe für eine Karte mit Unter-Reiter (URL_SUB_TABS): sein Wunsch liegt
+  // bereit, bevor die Karte öffnet. Ohne Angabe der Grund-Reiter.
+  async _openCardOnUrlSubTab(cardKey, tab, subTab) {
+    const spec = URL_SUB_TABS[cardKey];
+    const target = location.hash;
+    const known = !subTab || spec.tabs.includes(subTab);
+    await openCardWith(spec.request, known && subTab ? subTab : spec.default,
+      () => this._openCardOnUrlTab(cardKey, tab));
+    if (!known) this._resyncAfterApply(target);
+  },
+
+  // Katalog-Liste ohne gewählte Zeile, optional auf einem Reiter (Tabelle, Karte).
+  async _applyListHash(list, tab) {
+    const { card, selected } = LIST_HASH[list];
+    this.$store.catalogUi[selected] = null;
+    await this._openCardOnUrlTab(card, tab);
+  },
+
+  // `#…/motiv[/<ansicht>][/<motivId>[/<reiter>]]`. Der Spiegel steht vor dem
+  // Öffnen auf dem Ziel; die Karte wählt das Motiv, sobald ihr Board geladen ist.
+  async _applyMotivHash(args) {
+    const id = args.find(a => /^\d+$/.test(a)) || null;
+    const view = args[0] !== id ? args[0] : null;
+    const detail = id ? args[args.indexOf(id) + 1] : null;
+    const withDetail = !view || view === 'outline';
+    const target = location.hash;
+    if (withDetail) this.$store.nav.motivId = id;
+    if (id) await this._openCardOnUrlSubTab('motiv', view, detail);
+    else await this._openCardOnUrlTab('motiv', view);
+    // Hat der User während des Öffnens selbst ein Motiv gewählt, gilt seine Auswahl.
+    const current = String(this.$store.nav.motivId ?? '') === String(id ?? '');
+    if (withDetail && !current) this._resyncAfterApply(target);
+    else if (withDetail) window.dispatchEvent(new CustomEvent(EVT.MOTIV_SELECT, { detail: { motifId: id, fromHash: true } }));
   },
 
   // Figuren-Karte auf einem Reiter öffnen. Der Reiter geht als Karten-Wunsch
@@ -130,7 +176,8 @@ export const hashApplyMethods = {
     const find = () => this.$store.catalog?.[spec.list]?.find(e => String(e.id) === id);
     // Steht die Zeile schon da, nur auswählen: `open` setzt die Listenfilter
     // zurück, und Zurück innerhalb einer gefilterten Liste verlöre sie.
-    const row = this[spec.flag] && typeof document !== 'undefined'
+    const inList = !URL_TABS[LIST_OF_ENTRY[view]] || !this._urlTabPart(LIST_OF_ENTRY[view]).length;
+    const row = this[spec.flag] && inList && typeof document !== 'undefined'
       ? [...document.querySelectorAll(`[${spec.row}]`)].find(el => el.getAttribute(spec.row) === id && el.offsetParent)
       : null;
     if (row && find()) {
@@ -302,6 +349,8 @@ export const hashApplyMethods = {
           if (tab && valid.includes(tab)) this.adminUsageTab = tab;
           else if (!tab) this.adminUsageTab = 'users';
           if (!this.showAdminUsageCard) await this.toggleAdminUsageCard();
+        } else if (card && URL_SUB_TABS[card.key] && parts[3]) {
+          await this._openCardOnUrlSubTab(card.key, parts[2], parts[3]);
         } else if (card && URL_TABS[card.key]) {
           await this._openCardOnUrlTab(card.key, parts[2]);
         } else if (card && !this[card.flag]) {
@@ -379,25 +428,17 @@ export const hashApplyMethods = {
           else await this._applyFigurenTab('liste');
           break;
         case 'ort':
-          if (arg) await this._applyEntryHash('ort', arg);
-          else {
-            this.$store.catalogUi.selectedOrtId = null;
-            if (!this.showOrteCard) await this.toggleOrteCard();
-            else { this._closeOtherMainCards('orte'); this._scrollToCardByKey('orte'); }
-          }
-          break;
         case 'song':
-          if (arg) await this._applyEntryHash('song', arg);
-          else {
-            this.$store.catalogUi.selectedSongId = null;
-            if (!this.showSongsCard) await this.toggleSongsCard();
-            else { this._closeOtherMainCards('songs'); this._scrollToCardByKey('songs'); }
-          }
+        case 'szene':
+        case 'ereignis':
+          if (arg) await this._applyEntryHash(view, arg);
+          else await this._applyListHash(LIST_OF_ENTRY[view]);
           break;
+        case 'orte':
         case 'songs':
-          this.$store.catalogUi.selectedSongId = null;
-          if (!this.showSongsCard) await this.toggleSongsCard();
-          else { this._closeOtherMainCards('songs'); this._scrollToCardByKey('songs'); }
+        case 'szenen':
+        case 'ereignisse':
+          await this._applyListHash(view, arg);
           break;
         case 'figuren':
           // Optionaler Reiter (#…/figuren/<reiter>); ohne Argument die Liste.
@@ -420,37 +461,6 @@ export const hashApplyMethods = {
             this._resyncAfterApply(location.hash);
           }
           break;
-        case 'orte':
-          this.$store.catalogUi.selectedOrtId = null;
-          if (!this.showOrteCard) await this.toggleOrteCard();
-          else { this._closeOtherMainCards('orte'); this._scrollToCardByKey('orte'); }
-          break;
-        case 'szene':
-          if (arg) await this._applyEntryHash('szene', arg);
-          else {
-            this.$store.catalogUi.selectedSzeneId = null;
-            if (!this.showSzenenCard) await this.toggleSzenenCard();
-            else { this._closeOtherMainCards('szenen'); this._scrollToCardByKey('szenen'); }
-          }
-          break;
-        case 'szenen':
-          this.$store.catalogUi.selectedSzeneId = null;
-          if (!this.showSzenenCard) await this.toggleSzenenCard();
-          else { this._closeOtherMainCards('szenen'); this._scrollToCardByKey('szenen'); }
-          break;
-        case 'ereignis':
-          if (arg) await this._applyEntryHash('ereignis', arg);
-          else {
-            this.$store.catalogUi.selectedEreignisId = null;
-            if (!this.showEreignisseCard) await this.toggleEreignisseCard();
-            else { this._closeOtherMainCards('ereignisse'); this._scrollToCardByKey('ereignisse'); }
-          }
-          break;
-        case 'ereignisse':
-          this.$store.catalogUi.selectedEreignisId = null;
-          if (!this.showEreignisseCard) await this.toggleEreignisseCard();
-          else { this._closeOtherMainCards('ereignisse'); this._scrollToCardByKey('ereignisse'); }
-          break;
         case 'plot': {
           // Reiter-Permalink (#…/plot/links) oder Beat-Permalink (#…/plot/<beatId>). Root-SSoT vor dem Toggle
           // setzen; die plotCard fokussiert den Beat nach dem Board-Load (bzw.
@@ -463,27 +473,27 @@ export const hashApplyMethods = {
           break;
         }
         case 'motiv':
-          await this._openCardOnUrlTab('motiv', arg);
+          await this._applyMotivHash(parts.slice(3));
           break;
         case 'ideen':
-          if (!this.showIdeenBoardCard) await this.toggleIdeenBoardCard();
-          else { this._closeOtherMainCards('ideenBoard'); this._scrollToCardByKey('ideenBoard'); }
+          await this._openCardOnUrlTab('ideenBoard', arg);
           break;
         case 'fakten':
           if (!this.showWorldFactsCard) await this.toggleWorldFactsCard();
           else { this._closeOtherMainCards('weltfakten'); this._scrollToCardByKey('weltfakten'); }
           break;
-        case 'recherche':
-          // Optionaler Item-Permalink (#…/recherche/<itemId>). Root-SSoT vor dem
-          // Toggle setzen; die rechercheCard fokussiert das Item nach dem Board-
-          // Load (bzw. sofort, falls schon geladen) via `recherche:focus-item` +
-          // _pendingFocusItemId.
-          this.$store.nav.rechercheItemId = arg ? String(arg) : null;
-          if (!this.showRechercheCard) await this.toggleRechercheCard();
-          else { this._closeOtherMainCards('recherche'); this._scrollToCardByKey('recherche'); }
+        case 'recherche': {
+          // Reiter-Permalink (#…/recherche/status) oder Fundstück (#…/recherche/<itemId>).
+          // Root-SSoT vor dem Toggle setzen; die rechercheCard fokussiert das Item
+          // nach dem Board-Load (bzw. sofort, falls schon geladen) via
+          // `recherche:focus-item` + _pendingFocusItemId.
+          const itemId = arg && !URL_TABS.recherche.tabs.includes(arg) ? String(arg) : null;
+          this.$store.nav.rechercheItemId = itemId;
+          await this._openCardOnUrlTab('recherche', itemId ? null : arg);
           // Ohne ID: die Karte klappt das offene Fundstück zu.
-          window.dispatchEvent(new CustomEvent(EVT.RECHERCHE_FOCUS_ITEM, { detail: { itemId: arg || null } }));
+          window.dispatchEvent(new CustomEvent(EVT.RECHERCHE_FOCUS_ITEM, { detail: { itemId } }));
           break;
+        }
         case 'quellen':
           // Optionaler Quellen-Permalink (#…/quellen/<sourceId>, Sprung aus dem
           // Referenz-Slot). Kein Store-Spiegel: der Fokus ist ein einmaliger Zeiger
@@ -492,20 +502,32 @@ export const hashApplyMethods = {
           else { this._closeOtherMainCards('sources'); this._scrollToCardByKey('sources'); }
           if (arg) window.dispatchEvent(new CustomEvent(EVT.SOURCES_FOCUS_SOURCE, { detail: { sourceId: arg } }));
           break;
-        case 'rueckblick':
-          // Optionaler History-Eintrag-Permalink (#…/rueckblick/<entryId>). Root-
-          // SSoT vor Toggle setzen; die Sub-Card öffnet den Eintrag im onOpen-Hook
-          // bzw. via $watch auf Alpine.store('nav').rueckblickEntryId.
-          this.$store.nav.rueckblickEntryId = arg ? String(arg) : null;
-          if (!this.showTagebuchRueckblickCard) await this.toggleTagebuchRueckblickCard();
-          else { this._closeOtherMainCards('tagebuchRueckblick'); this._scrollToCardByKey('tagebuchRueckblick'); }
-          if (!arg) this._resyncAfterApply(location.hash);
+        case 'rueckblick': {
+          // #…/rueckblick[/<entryId>|/verlauf][/list]. Root-SSoT vor Toggle setzen;
+          // die Sub-Card öffnet den Eintrag im onOpen-Hook bzw. via $watch auf
+          // Alpine.store('nav').rueckblickEntryId. Der Verlauf lässt den gewählten
+          // Rückblick stehen, er gehört nicht zu seiner Adresse.
+          const args = parts.slice(3);
+          const entryId = args.find(a => /^\d+$/.test(a)) || null;
+          const verlauf = args[0] === 'verlauf';
+          if (!verlauf) this.$store.nav.rueckblickEntryId = entryId;
+          await this._openCardOnUrlSubTab('tagebuchRueckblick', verlauf ? 'verlauf' : null, args[verlauf || entryId ? 1 : 0]);
+          if (!entryId) this._resyncAfterApply(location.hash);
           break;
+        }
         case 'kapitel':
           // Root-SSoT vor Toggle setzen — `_openKapitelReview` validiert nach
           // dem Partial-Load via `stillValid`. Ein Event wäre race-anfällig:
           // bei Deep-Link ist die Sub-Komponente erst nach `_ensurePartial`
           // gemountet, ein vorher dispatchtes Event ginge verloren.
+          // Offene Karte: sie prüft nur beim Öffnen — ein gelöschtes Kapitel meldet
+          // sich hier, das gezeigte bleibt stehen.
+          if (arg && this.showKapitelReviewCard && this.$store.nav.tree?.length
+            && !this.$store.nav.tree.some(i => i.type === 'chapter' && String(i.id) === arg)) {
+            this.setStatus(this.t('app.entryGone'), false, 6000);
+            this._replaceDeadHash(listTarget);
+            break;
+          }
           if (arg) this.kapitelReviewChapterId = String(arg);
           if (!this.showKapitelReviewCard) await this.toggleKapitelReviewCard();
           break;

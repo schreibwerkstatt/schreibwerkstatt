@@ -74,7 +74,7 @@ export function registerBookReviewCard() {
 
     ...reviewIdeeCaptureMethods,
     _renderReviewHtml(r) {
-      return renderReviewHtml(r, bookReviewAxesFor(r), (k, p) => window.__app.t(k, p), { capture: true });
+      return renderReviewHtml(r, bookReviewAxesFor(r), (k, p) => window.__app.t(k, p), { capture: window.__app.canEdit() });
     },
 
     // Adapter für run-history-row.html (Buchbewertungs-Verlauf).

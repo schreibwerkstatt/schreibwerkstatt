@@ -1,7 +1,7 @@
 <!-- Aktionsmenü eines Ereignisses (⋯, Rechtsklick, Long-Press): EINE teleportierte
      Instanz je Karte (action-menu.js, DESIGN.md «Context-Menu»). Eingebunden als
-     String-Include in ereignisse.html ausserhalb der Zeilen-Schleife; Ziel = Index in
-     filteredEreignisse(), aufgelöst über eventMenuEvent() (cards/ereignisse-card.js).
+     String-Include in ereignisse.html ausserhalb der Zeilen-Schleife; Ziel =
+     Auswahl-Schlüssel des Ereignisses, aufgelöst über eventMenuEvent() (cards/ereignisse-card.js).
      KI-Ereignisse lassen sich nicht löschen (die nächste Komplettanalyse legte sie
      wieder an); vom Autor bearbeitete (`manually_edited`) schon, und ihre Bearbeitung
      lässt sich verwerfen — dann gehört die Zeile wieder der Analyse. -->
@@ -24,7 +24,7 @@
         </button>
         <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
                 x-show="eventHasYear(eventMenuEvent())"
-                @click="selectTimelineEvent(actionMenuTarget)">
+                @click="selectTimelineEvent(_eventIndexOf(actionMenuTarget))">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#calendar"/></svg>
           <span x-text="$app.t('events.showOnTimeline')"></span>
         </button>

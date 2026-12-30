@@ -8,12 +8,13 @@
 // u.a. gerufen). Sortierung, Verteilungen und Filter-Optionen sind reine
 // Funktionen in ../book/szenen-stats.js; hier werden sie nur an die
 // Buchreihenfolge des Roots gebunden.
+import { CARD_REQUEST } from './card-request.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { memoMethods } from './card-memo.js';
 import {
   applySzenenFilters, sortSzenen, szenenGridRows, szenenNachKapitel, szenenNachSeite,
   szenenNachFigur, szenenWertungCounts, szenenKapitelOptionen, szenenSeitenOptionen,
-  buildKapitelLabels, wertungOf,
+  szenenKapitelKoepfe, buildKapitelLabels, wertungOf,
 } from '../book/szenen-stats.js';
 import { numberedKapitelLabel } from '../chapter-filter.js';
 import { lsGet, lsSet } from '../safe-storage.js';
@@ -23,6 +24,9 @@ import { listWindowState, listWindowMethods } from '../list-window.js';
 import { entityMergePickerState, entityMergePickerResetState, entityMergePickerMethods } from '../book/entity-merge-picker.js';
 import { actionMenuState, actionMenuMethods } from '../action-menu.js';
 import { isRowBodyClick } from '../row-click.js';
+
+// Plaketten je Reihe der Verteilung, bevor «Weitere anzeigen» den Rest bringt.
+const VERTEILUNG_MAX = 24;
 
 export function registerSzenenCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
@@ -110,6 +114,11 @@ export function registerSzenenCard() {
       return this._memo('filtered', [...this._baseDeps(), ...this._filterDeps()],
         () => sortSzenen(applySzenenFilters(this._szenen, this._filters), this._order(), this._szenen));
     },
+    // Kapitelkopf über der ersten Szene jedes Kapitels (sonst undefined).
+    kapitelKopf(id) {
+      const list = this.szenenFiltered;
+      return this._memo('koepfe', [list, this._kapitelLabels()], () => szenenKapitelKoepfe(list, this._labelOf())).get(id);
+    },
     get gridRows() {
       const list = this.szenenFiltered;
       return this._memo('grid', [list], () => szenenGridRows(list, this._order()));
@@ -121,6 +130,15 @@ export function registerSzenenCard() {
       const figuren = Alpine.store('catalog').figuren;
       return this._memo('nachFigur', [this._szenen, figuren], () => szenenNachFigur(this._szenen, figuren));
     },
+    // Verteilung pro Abschnitt: unter einem Kapitelfilter nur dessen Abschnitte.
+    get nachSeiteGezeigt() {
+      const k = this._filters.kapitelId;
+      return this._memo('seiteGezeigt', [this.nachSeite, k], () => (k ? this.nachSeite.filter(p => String(p.chapterId) === String(k)) : this.nachSeite));
+    },
+    // Lange Plaketten-Reihen starten gekürzt; der Rest kommt auf Knopfdruck.
+    verteilungAlle: { figur: false, seite: false },
+    verteilungKurz(list, art) { return this.verteilungAlle[art] ? list : list.slice(0, VERTEILUNG_MAX); },
+    verteilungRest(list, art) { return this.verteilungAlle[art] ? 0 : Math.max(0, list.length - VERTEILUNG_MAX); },
     get wertungCounts() { return this._memo('wertung', [this._szenen], () => szenenWertungCounts(this._szenen)); },
     get activeCount() { return this._memo('active', [this._szenen], () => this._szenen.filter(s => !s.stale).length); },
     get staleCount() { return this._szenen.length - this.activeCount; },
@@ -179,7 +197,7 @@ export function registerSzenenCard() {
       if (!n || this.staleDeleting) return;
       const app = window.__app;
       if (!await app.appConfirm({
-        message: app.t('szenen.confirmDeleteAllStale', { n }),
+        message: app.tn('szenen.confirmDeleteAllStale', n),
         confirmLabel: app.t('common.delete'), danger: true,
       })) return;
       this.staleDeleting = true;
@@ -220,7 +238,8 @@ export function registerSzenenCard() {
       this._lifecycle = setupCardLifecycle(this, {
         name: 'szenen',
         showFlag: 'showSzenenCard',
-        resetState: () => ({ plotBacklinks: {}, szenenError: '', staleDeleting: false, _memos: {}, ...entityMergePickerResetState(), ...listWindowState() }),
+        tabRequest: { key: CARD_REQUEST.SZENEN_TAB, apply: (tab) => { this.viewMode = tab; }, current: () => this.viewMode },
+        resetState: () => ({ plotBacklinks: {}, szenenError: '', staleDeleting: false, verteilungAlle: { figur: false, seite: false }, _memos: {}, ...entityMergePickerResetState(), ...listWindowState() }),
         load: (root) => {
           this.loadPlotBacklinks('scene');
           return root.loadSzenen(Alpine.store('nav').selectedBookId);

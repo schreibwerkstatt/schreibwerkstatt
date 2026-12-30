@@ -95,3 +95,67 @@ test('ereignisse: Altersangabe und Chronologie-Umschalter', async ({ page }) => 
   await card.locator('.gz-chronology-estimated [role="switch"]').click();
   await expect(total).toHaveText(/1990\s*–\s*1999/);
 });
+
+test('ereignisse: Zoomregler führt von Jahren über Monate zu Wochen und zurück', async ({ page }) => {
+  const events = [_ev(1, 1960, 'Früh')];
+  for (let i = 0; i < 12; i++) events.push(_ev(2 + i, 2005, `Sommer ${i}`, { datum_month: 7, datum_day: 1 + i * 2 }));
+  events.push(_ev(20, 2010, 'Spät'));
+  await openCard(page, { ereignisse: events, chronology: null });
+  const card = page.locator('.card--ereignisse');
+  const band = card.locator('.gz-band');
+  const range = card.locator('.gz-zoom-range');
+  const unit = card.locator('.gz-zoom-unit');
+  const inView = (id) => page.evaluate((evIndex) => {
+    const el = document.querySelector('.card--ereignisse .gz-band');
+    const m = el.querySelector(`.gz-band-marker[data-ev-index="${evIndex}"]`);
+    if (!m) return false;
+    const a = el.getBoundingClientRect(), r = m.getBoundingClientRect();
+    return r.left >= a.left - 1 && r.right <= a.right + 1;
+  }, id);
+  const overflow = () => band.evaluate(el => el.scrollWidth - el.clientWidth);
+
+  await expect(unit).toHaveText('Jahre');
+  expect(await overflow()).toBeLessThan(8);
+  const fit = card.getByRole('button', { name: 'Ansicht einpassen' });
+  await expect(fit).toBeDisabled();
+
+  // Ausgewähltes Ereignis bleibt auf jeder Stufe im Bild.
+  await card.locator('.gz-band-marker[data-ev-index="6"]').click();
+  const plus = card.getByRole('button', { name: 'Vergrössern' });
+  const seen = ['Jahre'];
+  while (await plus.isEnabled()) {
+    await plus.click();
+    const u = await unit.textContent();
+    if (seen.at(-1) !== u) seen.push(u);
+    await expect.poll(() => inView(6)).toBe(true);
+  }
+  expect(seen).toEqual(['Jahre', 'Monate', 'Wochen']);
+  expect(await overflow()).toBeGreaterThan(10000);
+  // Gerendert wird nur der Ausschnitt; die Liste bleibt vollständig.
+  expect(await card.locator('.gz-band-tick').count()).toBeLessThan(150);
+  await expect(card.locator('.gz-item')).toHaveCount(14);
+  // Dichte Säule von 2005 ist jetzt auf mehrere Wochen verteilt.
+  expect(await card.locator('.gz-band-marker').evaluateAll(els => new Set(els.map(e => e.style.left)).size)).toBeGreaterThan(3);
+  await band.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'tests/.tmp/ereignisse-zoom-wochen.png' });
+
+  // Datums-Klick in der Liste holt ein Ereignis ausserhalb des Ausschnitts ins Bild.
+  await card.locator('.gz-item[data-event-id="1"] .gz-datum').click();
+  await expect.poll(() => inView(0)).toBe(true);
+
+  // Filter ohne das Ereignis im Bild: das Band rückt zu einem, das es noch gibt.
+  await card.locator('.filter-search-input').fill('Spät');
+  await expect(card.locator('.gz-item')).toHaveCount(1);
+  await expect.poll(() => inView(0)).toBe(true);
+  await card.locator('.filter-search-input').fill('');
+  await expect(card.locator('.gz-item')).toHaveCount(14);
+
+  // Regler direkt auf «Monate», dann einpassen.
+  await range.focus();
+  while (await unit.textContent() !== 'Monate') await page.keyboard.press('ArrowLeft');
+  await page.screenshot({ path: 'tests/.tmp/ereignisse-zoom-monate.png' });
+  await fit.click();
+  await expect(unit).toHaveText('Jahre');
+  expect(await overflow()).toBeLessThan(8);
+  await page.screenshot({ path: 'tests/.tmp/ereignisse-zoom-jahre.png' });
+});

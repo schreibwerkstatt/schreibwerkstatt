@@ -89,7 +89,7 @@ export const keydownMethods = {
     // Unterschied beim Merge als Inline-`style` ein; im `.poem` (Focus-CSS:
     // `display: contents`) verwirft der Default sogar ganze Verse.
     if (app.focusActive) {
-      if (this._kbMsgThread(e, app) || this._kbTodoDelete(e, app) || this._kbFigureCaption(e, app)
+      if (this._kbFocusMsgRange(e, app) || this._kbMsgThread(e, app) || this._kbTodoDelete(e, app) || this._kbFigureCaption(e, app)
           || this._kbBlockBoundary(e, app) || this._kbFocusMerge(e, app)) {
         // Manuelle DOM-Mutation feuert kein `input`: Absatz-Markierung und
         // Fokus-Undo hängen daran (Invarianten 18 + 19 in docs/focus-editor.md).
@@ -266,7 +266,9 @@ export const keydownMethods = {
       // Der Schrägstrich war vielleicht Text («/usr», «/ »): passt kein Eintrag
       // mehr, wird das Getippte als Text gesetzt — im leeren Block wie am
       // Absatzanfang.
-      if (!this.slashItems().length) this._closeSlash({ literal: true });
+      // Über markierten Zeilen (Bubble-Knopf) war es sicher kein Text: das Menü
+      // bleibt offen und meldet «Keine Treffer».
+      if (!this._slashLines && !this.slashItems().length) this._closeSlash({ literal: true });
       return true;
     }
     // Kürzel (Einfügen, Ausschneiden, Fett …): Menü schliessen, das Kürzel
@@ -290,7 +292,9 @@ export const keydownMethods = {
   //     (toolbar/slash.js, `_slashConvert`).
   // Überall sonst bleibt `/` ein Zeichen.
   _kbSlashTrigger(e) {
-    if (e.key !== '/') return false;
+    // Mit Strg/Cmd ist es ein Kürzel, kein Zeichen (Strg+Alt = AltGr zählt als
+    // Zeichen).
+    if (e.key !== '/' || ((e.ctrlKey || e.metaKey) && !e.altKey)) return false;
     const editEl = getEditEl();
     if (!editEl) return false;
     const sel = document.getSelection();

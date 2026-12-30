@@ -102,7 +102,7 @@
   }
 }
 
-.figur-kerninfo-row { font-size: var(--font-size-sm); line-height: 1.6; margin-bottom: var(--space-sm); }
+.figur-kerninfo-row { font-size: var(--font-size-sm); line-height: var(--lh-relaxed); margin-bottom: var(--space-sm); }
 .figur-kerninfo-row:last-child { margin-bottom: 0; }
 
 /* === Figuren: Entwicklungsbogen === */
@@ -191,7 +191,7 @@
   margin-bottom: var(--space-lg);
 }
 
-.figur-detail-row { font-size: var(--font-size-sm); line-height: 1.6; margin-bottom: var(--space-md); }
+.figur-detail-row { font-size: var(--font-size-sm); line-height: var(--lh-relaxed); margin-bottom: var(--space-md); }
 
 
 .figur-detail-value { font-size: var(--font-size-sm); }
@@ -248,6 +248,7 @@
 .figur-presence-finding-dot { --dot-color: var(--color-muted); transform: translateY(1px); }
 .figur-presence-finding-dot--gap           { --dot-color: var(--color-err-text); }
 .figur-presence-finding-dot--coPresenceGap { --dot-color: var(--color-err-text); }
+.figur-presence-finding-dot--sceneGap      { --dot-color: var(--color-warn-text); }
 .figur-presence-finding-dot--lateEntrance  { --dot-color: var(--color-warn-text); }
 .figur-presence-finding-dot--earlyExit     { --dot-color: var(--color-warn-text); }
 .figur-presence-finding-dot--flatArc       { --dot-color: var(--color-muted); }
@@ -383,7 +384,7 @@
    Schauplätze, Szenen); die Zeile selbst ist `.entity-row--stale` (entity-list.css). */
 .tag--stale {
   background: color-mix(in srgb, var(--palette-gray) 18%, var(--color-surface));
-  color: var(--color-muted);
+  color: var(--color-tag-text);
 }
 
 /* === Figuren: Farbton je Figurentyp — EINE Zuordnung ===
@@ -450,7 +451,7 @@
   margin-left: var(--space-2xs);
 }
 .figur-bz-macht--positiv { color: var(--color-primary); }
-.figur-bz-macht--negativ { color: var(--color-err-border); }
+.figur-bz-macht--negativ { color: var(--color-err-text); }
 /* Emotionale Nähe (−2 … +2): warm = nah, kühl/rot = fern; neutral gedämpft. */
 .figur-bz-naehe {
   font-size: var(--font-size-xs);
@@ -458,7 +459,7 @@
   color: var(--color-muted);
 }
 .figur-bz-naehe--nah  { color: var(--color-primary); }
-.figur-bz-naehe--fern { color: var(--color-err-border); }
+.figur-bz-naehe--fern { color: var(--color-err-text); }
 
 /* Die Kapitel-Referenzen selbst sind die geteilte Komponente
    (components/entity-ref.css); hier steht nur, was am Detail-Block der
@@ -466,13 +467,6 @@
 @media (max-width: 480px) {
   .figur-kapitelauftritte { display: none; }
 }
-/* Vom Autor gepflegte Figur (figures.manually_edited): die Komplettanalyse
-   überschreibt ihre Stammdaten nicht mehr. Ruhig getönt, kein Warnsignal. */
-.tag--curated {
-  background: color-mix(in srgb, var(--palette-green) 16%, var(--color-surface));
-  color: var(--color-text);
-}
-
 /* Aktionen im Figur-Detail (Ähnliche Stellen, Steckbrief bearbeiten) nebeneinander. */
 /* Der Abstand nach unten bleibt auch vor der ersten Gruppe (Steckbrief), die
    selbst keinen nach oben mitbringt. */
@@ -482,6 +476,8 @@
   gap: var(--space-sm);
 }
 .figur-detail > .figur-detail-actions { margin-bottom: var(--space-xl); }
+/* Geschützte Felder: eigene Zeile zwischen Knöpfen und erster Gruppe. */
+.figur-detail > .figur-schutz { margin-bottom: var(--space-xl); }
 .figur-group > .figur-detail-actions:last-child { margin-bottom: 0; }
 /* Zeitstrahl im Steckbrief: Ereignisse als getrennte Einheiten. */
 .figur-detail .gz-item:not(:last-child) { padding-bottom: var(--space-20); }
@@ -493,16 +489,4 @@
   flex-wrap: wrap;
   gap: var(--space-6);
 }
-
-/* Welt-Fakten zur Figur (Detail «Im Buch»): schlichte Liste, Soziolekt mit Etikett. */
-.figur-weltfakten-list {
-  margin: 0;
-  padding-left: 1.1em;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
-  font-size: var(--font-size-sm);
-  line-height: 1.55;
-}
-.figur-weltfakten-list .tag { margin-right: var(--space-2xs); }
 }

@@ -7,11 +7,10 @@
 // unberuehrt; ein zweiter Tab mit einem aelteren Katalogstand kann so nichts
 // zuruecksetzen.
 //
-// Eine tatsaechliche Aenderung setzt `manually_edited = 1` (Autorenpflege schlaegt
-// Analyse, docs/komplett.md). Vor dem Umschalten werden die `ki_*`-Vergleichswerte
-// aus dem bisherigen Stand gesichert, falls sie fehlen: solange die Figur
-// ungepflegt war, IST ihr Katalogwert der Analysewert — nach dem Umschalten misst
-// der Cross-Run-Abgleich gegen genau diesen Wert, nicht gegen die Korrektur.
+// Tatsaechlich geaenderte Felder landen in `manual_fields` (./fields.js): die Analyse
+// laesst genau sie stehen (docs/komplett.md). `verstorben`/`todestag` liefert die
+// Analyse nie, sie brauchen keinen Schutz. «Analyse-Werte uebernehmen»
+// (restoreFigureAnalysis) gibt Felder wieder frei.
 //
 // Umbenennen (Name oder Kurzname) haengt den alten Wert als Alias an
 // (figure_aliases, db/figures/aliases.js): der Text sagt bis zum Nachziehen noch
@@ -22,10 +21,11 @@
 const { db } = require('../connection');
 const { NOW_ISO_SQL } = require('../now');
 const { addFreeFigureAliases } = require('./aliases');
+const { FIG_MANUAL_FIELDS, KI_COL, manualFieldSet, expandFields, parseKiWerte, protectFields, protectionColumns } = require('./fields');
 require('../migrations');
 
 // Feld → Maximallaenge. Bewusst nur Stammdaten des Steckbriefs (Teilmenge von
-// save.js#CURATED_FIELDS); der strukturierte Bogen (`arc`) und die Eigenschaften
+// fields.js#CURATED_FIELDS); der strukturierte Bogen (`arc`) und die Eigenschaften
 // laufen weiter ueber den Katalog-PUT.
 const PATCHABLE_FIELDS = {
   name: 200, kurzname: 200, typ: 40, geschlecht: 60, geburtstag: 100, beruf: 200,
@@ -98,6 +98,11 @@ function validateFigurePatch(body) {
   return { fields };
 }
 
+function _update(id, cols) {
+  db.prepare(`UPDATE figures SET ${Object.keys(cols).map(k => `${k} = @${k}`).join(', ')}, updated_at = ${NOW_ISO_SQL}
+     WHERE id = @id`).run({ ...cols, id });
+}
+
 const _txt = (x) => (x == null || x === '' ? null : String(x));
 
 /** Schreibt die validierten `fields` auf die Figur (fig_id, Buch, User).
@@ -115,17 +120,9 @@ function patchFigure(bookId, userEmail, figId, fields, { expectId = null } = {})
     if (expectId != null && prev.id !== expectId) return { conflict: true };
     const changed = Object.keys(fields).filter(k => _txt(prev[k]) !== _txt(fields[k]));
     if (!changed.length) return { id: prev.id, changed, nameChanged: false };
-    const sets = changed.map(k => `${k} = @${k}`);
-    // RHS-Spalten lesen den Stand VOR dem Update: die ki_*-Sicherung nimmt also den
-    // bisherigen (= Analyse-)Wert, nicht die Korrektur.
-    db.prepare(`
-      UPDATE figures SET ${sets.join(', ')},
-        ki_name       = CASE WHEN manually_edited = 0 THEN COALESCE(ki_name, name) ELSE ki_name END,
-        ki_geschlecht = CASE WHEN manually_edited = 0 THEN COALESCE(ki_geschlecht, geschlecht) ELSE ki_geschlecht END,
-        ki_geburtstag = CASE WHEN manually_edited = 0 THEN COALESCE(ki_geburtstag, geburtstag) ELSE ki_geburtstag END,
-        manually_edited = 1,
-        updated_at = ${NOW_ISO_SQL}
-      WHERE id = @id`).run({ ...Object.fromEntries(changed.map(k => [k, fields[k]])), id: prev.id });
+    const cols = { ...Object.fromEntries(changed.map(k => [k, fields[k]])),
+      ...protectFields(prev, changed.filter(k => FIG_MANUAL_FIELDS.includes(k))) };
+    _update(prev.id, cols);
     const oldNames = ['name', 'kurzname'].filter(k => changed.includes(k)).map(k => prev[k]);
     // Nach dem Update: addFigureAliases uebergeht Namen, die der neuen Name/Kurzname schon sind.
     const aliasesAdded = addFreeFigureAliases(prev.id, prev.book_id, prev.user_email, oldNames);
@@ -133,6 +130,52 @@ function patchFigure(bookId, userEmail, figId, fields, { expectId = null } = {})
       id: prev.id, changed, aliasesAdded,
       nameChanged: changed.includes('name') || changed.includes('kurzname'),
     };
+  })();
+}
+
+/** Prueft `fields` des Uebernehmens: null (alle) oder eine Liste geschuetzter Feldnamen. */
+function validateRestoreFields(raw) {
+  if (raw == null) return { fields: null };
+  if (!Array.isArray(raw) || !raw.length || raw.some(f => !FIG_MANUAL_FIELDS.includes(f))) {
+    return { error: invalidValue('fields', FIG_MANUAL_FIELDS.join(', ')) };
+  }
+  return { fields: raw };
+}
+
+/** «Analyse-Werte uebernehmen»: hebt den Schutz der Felder auf (`fields` oder alle) und setzt
+ *  sie auf den letzten Analysewert, wo einer bekannt ist. Ohne bekannten Wert bleibt der
+ *  aktuelle stehen, bis der naechste Lauf ihn liefert. Ein ersetzter Name wird Alias: der
+ *  Text kann ihn inzwischen tragen.
+ *  Rueckgabe: null (nicht gefunden), `{ conflict: true }` (andere Zeile), `{ noAnalysis: true }`
+ *  (die Analyse hat die Figur nie gefunden) oder `{ id, restored, unprotected, nameChanged }`. */
+function restoreFigureAnalysis(bookId, userEmail, figId, fields, { expectId = null } = {}) {
+  return db.transaction(() => {
+    const prev = db.prepare(
+      'SELECT * FROM figures WHERE fig_id = ? AND book_id = ? AND user_email IS ?'
+    ).get(figId, bookId, userEmail || null);
+    if (!prev) return null;
+    if (expectId != null && prev.id !== expectId) return { conflict: true };
+    if (prev.ki_name == null) return { noAnalysis: true };
+    const manual = manualFieldSet(prev);
+    const werte = parseKiWerte(prev);
+    const wanted = expandFields(fields || [...manual]).filter(f => manual.has(f));
+    const cols = {}, restored = [];
+    for (const f of wanted) {
+      manual.delete(f);
+      const ki = KI_COL[f] ? prev[KI_COL[f]] : werte[f];
+      if (ki == null) continue;
+      if (f === 'eigenschaften') {
+        db.prepare('DELETE FROM figure_tags WHERE figure_id = ?').run(prev.id);
+        const ins = db.prepare('INSERT OR IGNORE INTO figure_tags (figure_id, tag) VALUES (?, ?)');
+        for (const t of ki) ins.run(prev.id, t);
+      } else if (_txt(ki) === _txt(prev[f])) continue;
+      else cols[f] = ki;
+      if (f !== 'arc') restored.push(f);
+    }
+    if (wanted.length) _update(prev.id, { ...cols, ...protectionColumns(manual, werte) });
+    const names = ['name', 'kurzname'].filter(k => k in cols);
+    addFreeFigureAliases(prev.id, prev.book_id, prev.user_email, names.map(k => prev[k]));
+    return { id: prev.id, restored, unprotected: wanted.filter(f => f !== 'arc'), nameChanged: names.length > 0 };
   })();
 }
 
@@ -151,6 +194,6 @@ function deleteStaleFigures(bookId, userEmail) {
 }
 
 module.exports = {
-  PATCHABLE_FIELDS, validateFigurePatch, patchFigure, deleteStaleFigures,
+  PATCHABLE_FIELDS, validateFigurePatch, patchFigure, validateRestoreFields, restoreFigureAnalysis, deleteStaleFigures,
   invalidValue, checkTextField,
 };

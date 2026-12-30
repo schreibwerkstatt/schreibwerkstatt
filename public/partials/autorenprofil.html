@@ -84,10 +84,17 @@
           <div class="chat-vorschlag-header">
             <span class="chat-vorschlag-label" x-text="$app.t('autorenprofil.suggestion')"></span>
             <span class="chat-vorschlag-actions">
-              <button type="button" class="chat-vorschlag-btn" :disabled="apSaving" @click="applyApSuggestion()"
-                      x-text="apSaving ? $app.t('common.saving') : $app.t('chat.apply')"></button>
-              <button type="button" class="chat-vorschlag-btn chat-vorschlag-btn--ghost" :disabled="apSaving"
-                      @click="discardApSuggestion()" x-text="$app.t('chat.discard')"></button>
+              <button type="button" class="icon-btn icon-btn--ghost icon-btn--success"
+                @click="applyApSuggestion()" :disabled="apSaving"
+                :data-tip="$app.t('chat.apply')" :aria-label="$app.t('chat.apply')">
+                <span x-show="apSaving" class="spinner"></span>
+                <svg x-show="!apSaving" class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
+              </button>
+              <button type="button" class="icon-btn icon-btn--ghost"
+                @click="discardApSuggestion()" :disabled="apSaving"
+                :data-tip="$app.t('chat.discard')" :aria-label="$app.t('chat.discard')">
+                <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
+              </button>
             </span>
           </div>
           <div class="chat-vorschlag-diff">

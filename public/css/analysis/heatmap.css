@@ -258,7 +258,7 @@ button.heatmap-tree-toggle:active { transform: none; }
   .heatmap-rowhead-main { font-size: var(--font-size-sm); }
   .heatmap-coverage { max-width: 100px; }
   .heatmap-cluster-row th.heatmap-cluster-head {
-    font-size: var(--font-size-micro);
+    font-size: var(--font-size-xs);
     padding-bottom: var(--space-1);
   }
 }

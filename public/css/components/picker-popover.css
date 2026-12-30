@@ -62,7 +62,7 @@
     -webkit-line-clamp: 2;
     line-clamp: 2;
     overflow: hidden;
-    font-size: var(--font-size-micro);
+    font-size: var(--font-size-xs);
     color: var(--color-text);
   }
 

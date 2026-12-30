@@ -32,6 +32,7 @@ export const rechercheBoardMethods = {
     // Skeleton nur beim Erstladen (noch keine Daten). Bei Filter-/Sort-/Such-
     // Refetches bleibt die Liste stehen und wird nur gedimmt (refreshing) — sonst
     // flackert bei jedem Tastendruck das Skeleton auf und wieder weg.
+    const overtook = silent && this.loading; // hat ein lautes Laden überholt und meldet für es
     if (this.items.length === 0) this.loading = true;
     else if (!silent) this.refreshing = true;
     // Memo-Speicher der Karte leeren (Status-Buckets in recherche/status.js).
@@ -40,6 +41,7 @@ export const rechercheBoardMethods = {
     // still ueber einen Buchwechsel hinweg gilt.
     if (!silent) this._memos = {};
     let changed = false;
+    const before = this.items;
     try {
       const qs = new URLSearchParams({ book_id: String(bookId) });
       if (this.filterKind) qs.set('kind', this.filterKind);
@@ -55,6 +57,9 @@ export const rechercheBoardMethods = {
         fetchJson(`/research/count?book_id=${bookId}`).catch(() => null),
       ]);
       if (!isCurrent()) return false;
+      // Bestand unterwegs geändert (jeder Schreibweg ersetzt `items`): frisch holen,
+      // statt die Änderung mit der älteren Antwort zurückzudrehen.
+      if (silent && this.items !== before) return this.loadRecherche({ silent: true });
       // Gegriffene Karte: erst nach dem Ablegen, dann mit frischer Antwort.
       const idle = silent && dragIdle();
       if (idle) { await idle; return isCurrent() ? this.loadRecherche({ silent: true }) : false; }
@@ -82,7 +87,7 @@ export const rechercheBoardMethods = {
       this.loadIdeaBacklinks('research');
       if (!silent) this._trackRechercheFilter(via, next.length, 'ok');
     } catch (e) {
-      if (!isCurrent() || silent) return false;
+      if (!isCurrent() || (silent && !overtook)) return false;
       changed = true;
       // 503 SEARCH_FAILED (Volltextsuche gescheitert) sagt mehr als „Laden fehlgeschlagen".
       this.errorMessage = this._rechercheErrorText(e, 'recherche.error.load');

@@ -84,8 +84,8 @@ test('Figuren-Fallback: ausgemusterte Figuren liefern keine Ereignisse', async (
   assert.deepEqual(self.$store.catalog.globalZeitstrahl.map(e => e.ereignis), ['bleibt']);
 });
 
-test('Band: nur ein Kalenderjahr (Jahres-Zoom) → Säule und Tick mittig', () => {
-  const evs = [1, 2, 3].map(i => ({ datum_year: 1999, datum_month: i, subtyp: 'wendepunkt', ereignis: 'E' + i }));
+test('Band: nur ein Kalenderjahr ohne Monate (Jahres-Zoom) → Säule und Tick mittig', () => {
+  const evs = [1, 2, 3].map(i => ({ datum_year: 1999, subtyp: 'wendepunkt', ereignis: 'E' + i }));
   const m = buildBandModel(evs, 800);
   assert.ok(m.markers.every(x => x.x === 50));
   assert.deepEqual(m.ticks, [{ year: 1999, x: 50 }]);

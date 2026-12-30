@@ -222,7 +222,7 @@
   padding: var(--space-6) var(--space-sm) var(--space-xs);
 }
 .avatar-menu-label {
-  font-size: var(--font-size-micro);
+  font-size: var(--font-size-xs);
   font-weight: var(--fw-bold);
   color: var(--color-subtle);
   text-transform: uppercase;
@@ -284,7 +284,7 @@
   background: transparent;
   border: none;
   font: inherit;
-  font-size: var(--font-size-micro);
+  font-size: var(--font-size-xs);
   font-variant-numeric: tabular-nums;
   color: var(--color-subtle);
   cursor: pointer;
@@ -477,7 +477,7 @@
 .today-ring-week-bar--today { background: var(--color-accent); }
 .today-ring-week-bar--today.today-ring-week-bar--reached { background: var(--color-success); }
 .today-ring-week-day {
-  font-size: var(--font-size-micro);
+  font-size: var(--font-size-xs);
   text-transform: uppercase;
   color: var(--color-subtle);
 }

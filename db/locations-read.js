@@ -3,8 +3,8 @@
 // Modul, weil die Kapitelnamen per JOIN auf `chapters` kommen — ein solcher Join
 // gehoert nicht in den Route-Handler (CLAUDE.md „Content-Store-Facade").
 //
-// Ausgeliefert wird die oeffentliche Kennung `loc_id` als `id`; die INTEGER-PK
-// verlaesst das Modul nie. `parent` ist entsprechend die loc_id des Elternorts.
+// Ausgeliefert wird die oeffentliche Kennung `loc_id` als `id`, dazu die INTEGER-PK als
+// `row_id` (nur Vorbedingung der Schreibrouten, nie Adresse). `parent` ist entsprechend die loc_id des Elternorts.
 
 const { db } = require('./connection');
 require('./migrations');
@@ -13,6 +13,7 @@ const { pageChapters, firstMentionChapterResolver } = require('./content-names')
 const { manualFieldSet } = require('./location-fields');
 const { listLocationAliasesByLocation } = require('./location-aliases');
 const { listMentionPages } = require('./catalog-mentions');
+const { worldFactsByName } = require('./world-facts-by-name');
 
 function listLocationsForBook(bookId, userEmail) {
   const rows = db.prepare(`
@@ -60,13 +61,17 @@ function listLocationsForBook(bookId, userEmail) {
   // «Erste Erwähnung» darf laut Schema auch ein Kapitelname sein; ohne Abschnitts-
   // Treffer zeigt die Karte dann einen Kapitel-Verweis statt Rohtext.
   const firstMentionChapter = firstMentionChapterResolver(bookId);
-  // Vom Autor bestätigte Aliasse (location_aliases) — Namensvorschläge im
+  // Vom Autor bestätigte Aliasse (location_aliases) — Detail der Karte, Namensvorschläge im
   // Notebook-Editor (public/js/editor/notebook/name-complete-index.js).
   const aliasMap = listLocationAliasesByLocation(bookId, userEmail);
 
   const vorkommen = listMentionPages('location', bookId, userEmail);
+  // Buchfakten über den Ort. Ein Doppelname («Rhein / Rheinpromenade») zählt mit jedem Teil.
+  const factsFor = worldFactsByName(bookId, userEmail, ['ort']);
   const orte = rows.map(r => ({
     id:                       r.loc_id,
+    // Vorbedingung der Schreibrouten (`expect_id`): loc_ids vergibt jeder Lauf neu.
+    row_id:                   r.id,
     stale:                    !!r.stale,
     name:                     r.name,
     aliases:                  aliasMap.get(r.id) || [],
@@ -92,6 +97,7 @@ function listLocationsForBook(bookId, userEmail) {
     analysis_known:           r.ki_name != null,
     figuren:                  figMap[r.id] || [],
     vorkommen:                vorkommen.get(r.loc_id) || [],
+    welt_fakten:              factsFor([r.name, ...String(r.name || '').split(' / '), ...(aliasMap.get(r.id) || [])]),
     kapitel:                  kapMap[r.id] || (pageChapterMap[r.erste_erwaehnung_page_id] ? [pageChapterMap[r.erste_erwaehnung_page_id]] : []),
   }));
   // Jüngster Stand über alle Orte (ein manueller Edit stempelt nur seine Zeile).

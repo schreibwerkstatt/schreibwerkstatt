@@ -66,8 +66,16 @@
               <div class="chat-vorschlag-header">
                 <span class="chat-vorschlag-label" x-text="$app.t('figuren.stationen.add.' + kind)"></span>
                 <span class="chat-vorschlag-actions">
-                  <button type="button" class="chat-vorschlag-btn" :disabled="figurStationBusy" @click="acceptFigurStation(f, kind, s)" x-text="$app.t('figuren.schule.uebernehmen')"></button>
-                  <button type="button" class="chat-vorschlag-btn chat-vorschlag-btn--ghost" :disabled="figurStationBusy" @click="rejectFigurStation(f, kind, s)" x-text="$app.t('figuren.schule.verwerfen')"></button>
+                  <button type="button" class="icon-btn icon-btn--ghost icon-btn--success"
+                    @click="acceptFigurStation(f, kind, s)" :disabled="figurStationBusy"
+                    :data-tip="$app.t('figuren.schule.uebernehmen')" :aria-label="$app.t('figuren.schule.uebernehmen')">
+                    <svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
+                  </button>
+                  <button type="button" class="icon-btn icon-btn--ghost"
+                    @click="rejectFigurStation(f, kind, s)" :disabled="figurStationBusy"
+                    :data-tip="$app.t('figuren.schule.verwerfen')" :aria-label="$app.t('figuren.schule.verwerfen')">
+                    <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
+                  </button>
                 </span>
               </div>
               <div class="chat-vorschlag-diff">

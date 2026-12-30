@@ -15,7 +15,7 @@
 //
 // Mutex mit der Kommentar-Leiste: beide belegen die rechte Spalte.
 
-import { passageFromRange, pasteEventFor } from '../../ablage/ablage-html.js';
+import { passageFromRange, pasteEventFor, rangeStillHolds } from '../../ablage/ablage-html.js';
 import { stashNeedsNotebook } from '../../ablage/ablage-text.js';
 import { postStash, stashErrorMessage, stashToast } from '../../ablage/ablage-list.js';
 import { deleteRangeClean } from '../../editor/notebook/line-merge.js';
@@ -56,27 +56,41 @@ export const bookEditorStashMethods = {
     if (r) _lastCaret = { pageId, range: r.cloneRange() };
   },
 
-  async moveSelectionToStash() {
-    if (!this.canMoveToStash()) return;
+  // Markierung ablegen (gemeinsamer Teil von Kopieren und Verschieben). Liefert, was
+  // das Entfernen danach braucht, oder null (nichts markiert, Fehler gemeldet).
+  async _stashSelection() {
+    if (!this.canMoveToStash()) return null;
     const pageId = this.activePageId;
     const block = this._blockById(pageId);
     const el = this._blockEl(pageId);
     const live = rangeInside(el);
     const passage = passageFromRange(live);
-    if (!block || !passage) return;
+    if (!block || !passage) return null;
     const kept = live.cloneRange();
     this._stashBusy = true;
     try {
       await postStash(Alpine.store('nav').selectedBookId, { html: passage.html, pageId });
     } catch (e) {
       stashToast(stashErrorMessage(e), 'err');
-      return;
+      return null;
     } finally {
       this._stashBusy = false;
     }
+    return { pageId, block, el, kept, passage };
+  },
+
+  // Text und Markierung bleiben stehen.
+  async copySelectionToStash() {
+    if (await this._stashSelection()) stashToast(window.__app.t('ablage.added'), 'ok');
+  },
+
+  async moveSelectionToStash() {
+    const stashed = await this._stashSelection();
+    if (!stashed) return;
+    const { pageId, block, el, kept, passage } = stashed;
     // Während des Requests verändert (getippt, Block gewechselt): nicht raten,
     // die Passage liegt in der Ablage, der Text bleibt stehen.
-    if (this.activePageId !== pageId || !el.isConnected || kept.toString() !== passage.text) {
+    if (this.activePageId !== pageId || !el.isConnected || !rangeStillHolds(kept, passage)) {
       stashToast(window.__app.t('ablage.movedKept'), 'warn');
       return;
     }

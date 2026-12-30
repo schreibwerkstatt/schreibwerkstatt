@@ -1,7 +1,8 @@
 'use strict';
-// Pflege einzelner Welt-Fakten durch den Autor (Welt-Karte). Jeder Schreibweg hier
-// setzt `manually_edited = 1`: der Full-Replace der Komplettanalyse
-// (world-facts.js#saveFaktenToDb) lässt solche Zeilen stehen.
+// Pflege einzelner Welt-Fakten durch den Autor (Welt-Karte). Was er ändert, steht
+// in `manual_fields` (`manually_edited` = «mindestens eines»): der Full-Replace der
+// Komplettanalyse (world-facts.js#saveFaktenToDb) lässt solche Zeilen stehen und führt nur
+// ihre übrigen Felder nach.
 //
 // Löschen oder Umformulieren einer ANALYSE-Aussage legt eine Unterdrückung an
 // (world_fact_suppressions, bei Umformulierung mit `replaced_by` = diese Zeile): sonst
@@ -13,6 +14,7 @@ require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
 const { normFaktKategorie, factKey } = require('./world-facts');
 const { qMarks } = require('../lib/validate');
+const { FACT } = require('./manual-fields');
 
 const MAX_FAKT = 2000;
 const MAX_SUBJEKT = 200;
@@ -60,6 +62,11 @@ function _setManualChapters(factId, ids) {
   for (const c of ids) up.run(factId, c);
 }
 
+function _sameChapters(factId, ids) {
+  const da = db.prepare('SELECT chapter_id FROM world_fact_chapters WHERE fact_id = ? AND manual = 1').pluck().all(factId);
+  return da.length === ids.length && ids.every(id => da.includes(id));
+}
+
 function _suppress(bookId, userEmail, row, replacedBy) {
   db.prepare(`INSERT INTO world_fact_suppressions (book_id, user_email, fact_key, subjekt, fakt, replaced_by, created_at)
               VALUES (?, ?, ?, ?, ?, ?, ${NOW_ISO_SQL})
@@ -70,7 +77,7 @@ function _suppress(bookId, userEmail, row, replacedBy) {
 function _row(bookId, userEmail, id) {
   const factId = parseInt(id, 10);
   if (!factId) return null;
-  return db.prepare('SELECT id, subjekt, fakt, manually_edited FROM world_facts WHERE id = ? AND book_id = ? AND user_email IS ?')
+  return db.prepare('SELECT id, subjekt, fakt, kategorie, manually_edited, manual_fields FROM world_facts WHERE id = ? AND book_id = ? AND user_email IS ?')
     .get(factId, bookId, userEmail || null) || null;
 }
 
@@ -82,16 +89,16 @@ function createWorldFact(bookId, userEmail, body) {
     const { m } = db.prepare('SELECT MIN(sort_order) AS m FROM world_facts WHERE book_id = ? AND user_email IS ?')
       .get(bookId, userEmail || null);
     const id = db.prepare(`
-      INSERT INTO world_facts (book_id, kategorie, subjekt, fakt, sort_order, user_email, manually_edited, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, 1, ${NOW_ISO_SQL})`)
-      .run(bookId, f.kategorie, f.subjekt, f.fakt, (m ?? 1) - 1, userEmail || null).lastInsertRowid;
+      INSERT INTO world_facts (book_id, kategorie, subjekt, fakt, sort_order, user_email, manually_edited, manual_fields, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, 1, ?, ${NOW_ISO_SQL})`)
+      .run(bookId, f.kategorie, f.subjekt, f.fakt, (m ?? 1) - 1, userEmail || null, FACT.serialize(FACT.fields)).lastInsertRowid;
     _setManualChapters(id, chapterIds);
     return id;
   })();
 }
 
-/** Fakt ändern (Teilmenge von { fakt, subjekt, kategorie, chapter_ids }); macht ihn zum
- *  gepflegten. Ändert sich der Wortlaut einer Analyse-Aussage, wird das Original
+/** Fakt ändern (Teilmenge von { fakt, subjekt, kategorie, chapter_ids }). Tatsächlich
+ *  Geändertes ist danach geschützt; unverändert Mitgeschicktes schützt nichts. Ändert sich der Wortlaut einer Analyse-Aussage, wird das Original
  *  unterdrückt und zeigt auf diese Zeile — seine Fundstellen landen künftig hier. */
 function updateWorldFact(bookId, userEmail, id, body) {
   const row = _row(bookId, userEmail, id);
@@ -100,12 +107,20 @@ function updateWorldFact(bookId, userEmail, id, body) {
   const chapterIds = _chapterIds(bookId, body?.chapter_ids);
   const neu = { subjekt: 'subjekt' in f ? f.subjekt : row.subjekt, fakt: 'fakt' in f ? f.fakt : row.fakt };
   const reworded = factKey(neu.subjekt, neu.fakt) !== factKey(row.subjekt, row.fakt);
+  const manual = FACT.fieldSet(row);
+  const wortlautDerAnalyse = !manual.has('fakt');
+  const changed = Object.keys(f).filter(k => (k === 'kategorie' ? normFaktKategorie(row.kategorie) : row[k] || null) !== f[k]);
+  const kapitelNeu = chapterIds !== undefined && !_sameChapters(row.id, chapterIds);
+  if (!changed.length && !kapitelNeu) return row.id;
+  for (const k of changed) manual.add(k);
+  if (kapitelNeu) { if (chapterIds.length) manual.add('kapitel'); else manual.delete('kapitel'); }
+  const manualJson = FACT.serialize(manual);
   db.transaction(() => {
-    if (!row.manually_edited && reworded) _suppress(bookId, userEmail, row, row.id);
-    const sets = Object.keys(f).map(k => `${k} = @${k}`);
-    db.prepare(`UPDATE world_facts SET ${[...sets, 'manually_edited = 1', `updated_at = ${NOW_ISO_SQL}`].join(', ')} WHERE id = @id`)
-      .run({ ...f, id: row.id });
-    _setManualChapters(row.id, chapterIds);
+    if (wortlautDerAnalyse && reworded) _suppress(bookId, userEmail, row, row.id);
+    const sets = changed.map(k => `${k} = @${k}`);
+    db.prepare(`UPDATE world_facts SET ${[...sets, 'manual_fields = @manualJson', 'manually_edited = @edited', `updated_at = ${NOW_ISO_SQL}`].join(', ')} WHERE id = @id`)
+      .run({ ...Object.fromEntries(changed.map(k => [k, f[k]])), manualJson, edited: manualJson ? 1 : 0, id: row.id });
+    if (kapitelNeu) _setManualChapters(row.id, chapterIds);
   })();
   return row.id;
 }
@@ -117,7 +132,7 @@ function deleteWorldFact(bookId, userEmail, id) {
   const row = _row(bookId, userEmail, id);
   if (!row) throw new WorldFactEditError('NOT_FOUND', 404);
   db.transaction(() => {
-    if (!row.manually_edited) _suppress(bookId, userEmail, row, null);
+    if (!FACT.fieldSet(row).has('fakt')) _suppress(bookId, userEmail, row, null);
     db.prepare('DELETE FROM world_facts WHERE id = ?').run(row.id);
   })();
   return row.id;

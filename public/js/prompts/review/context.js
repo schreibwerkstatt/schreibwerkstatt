@@ -435,7 +435,7 @@ function _weltAchse(axes) {
 function _buildWeltContextBlock(ctx, { achse = 'thema' } = {}) {
   if (!ctx || !ctx.gesamt) return '';
   const parts = [];
-  parts.push(`Etablierte Welt-Fakten: ${ctx.gesamt}`);
+  parts.push(`Etablierte Buchfakten: ${ctx.gesamt}`);
 
   if (ctx.proKategorie?.length) {
     parts.push(`Nach Kategorie: ${ctx.proKategorie.map(k => `${k.kategorie} (${k.anzahl})`).join(', ')}`);
@@ -464,7 +464,7 @@ function _buildWeltContextBlock(ctx, { achse = 'thema' } = {}) {
 
   return `
 === WELTAUFBAU-BEFUNDE (gemessen am Fakten-Index, keine Schätzung) ===
-Die Buchanalyse hat ${ctx.gesamt} etablierte Welt-Fakten extrahiert (Weltregeln, Orte,
+Die Buchanalyse hat ${ctx.gesamt} etablierte Buchfakten extrahiert (Weltregeln, Orte,
 Technik, Kultur, Historie …). Nutze die Zahlen für die Achse "${achse}", statt die
 Dichte des Weltaufbaus zu schätzen — im Mehrfach-Pass ist das die einzige Angabe
 dazu, die nicht durch eine Zusammenfassung gegangen ist.

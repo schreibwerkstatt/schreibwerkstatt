@@ -76,7 +76,7 @@
 .mybooks-actions {
   position: sticky;
   right: 0;
-  background: var(--color-card-bg);
+  background: var(--color-surface);
   border-left: var(--border-thin) solid var(--color-border);
 }
 /* Der Knopf-Streifen liegt in einem eigenen Kasten IN der Zelle. Ein

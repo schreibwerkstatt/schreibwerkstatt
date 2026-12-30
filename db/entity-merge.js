@@ -46,8 +46,9 @@
 // der Quelle noch im Buchtext, landet er beim naechsten Lauf auf dem Ziel statt als
 // neuer Eintrag. Zusaetzlich wandert der Quell-Name als `kurzname` ans Ziel (falls
 // dort leer), damit der Erwaehnungs-Scan (lib/page-index.js) ihn mitzaehlt.
-// GRENZE: Schauplaetze und Szenen haben keinen Alias — dort kann ein Eintrag mit
-// dem Namen der Quelle beim naechsten Lauf neu entstehen.
+// Schauplaetze ebenso (`location_aliases`, db/location-aliases.js).
+// GRENZE: Szenen haben keinen Alias — dort kann ein Eintrag mit dem Namen der Quelle
+// beim naechsten Lauf neu entstehen.
 
 const { db } = require('./connection');
 const { NOW_ISO_SQL } = require('./now');
@@ -57,6 +58,9 @@ const { relationKey } = require('./figures/refs');
 const { addFigureAliases } = require('./figures/aliases');
 const { addLocationAliases } = require('./location-aliases');
 const { suppressRelation } = require('./figures/relation-edits');
+const { manualFieldSet, parseKiWerte, protectionColumns } = require('./figures/fields');
+const locFields = require('./location-fields');
+const { RELATION } = require('./manual-fields');
 
 // Skalar-Felder, die aus der Quelle nachgefuellt werden — aber NUR, wenn sie beim
 // Ziel leer sind. Bestandswerte des Ziels werden nie ueberschrieben (Muster
@@ -69,13 +73,14 @@ const FIG_FILL = ['kurzname', 'typ', 'geburtstag', 'geschlecht', 'beruf', 'besch
 // tests/unit/entity-merge.test.js («jede figures-Spalte hat genau eine Merge-Regel»):
 //   fill    — aus der Quelle nachgefüllt, wenn beim Ziel leer (FIG_FILL)
 //   union   — beide Werte vereinigt (weitere_namen: Rufnamen; ist_erzaehler,
-//             verstorben und manually_edited: gesetzt, wenn eine Seite es trägt)
+//             verstorben: gesetzt, wenn eine Seite es trägt; manual_fields/manually_edited:
+//             Schutz des Ziels plus der nachgefüllten, in der Quelle geschützten Felder)
 //   target  — Identität/Laufstand des Ziels, bleibt (Name, fig_id, ki_*, stale …)
 const FIG_MERGE_RULES = {
   fill: FIG_FILL,
-  union: ['weitere_namen', 'ist_erzaehler', 'verstorben', 'manually_edited'],
+  union: ['weitere_namen', 'ist_erzaehler', 'verstorben', 'manually_edited', 'manual_fields'],
   target: ['id', 'book_id', 'fig_id', 'name', 'user_email', 'sort_order', 'updated_at', 'stale',
-    'ki_name', 'ki_geschlecht', 'ki_geburtstag', 'meta'],
+    'ki_name', 'ki_geschlecht', 'ki_geburtstag', 'ki_werte', 'meta'],
 };
 // `figures.meta` fehlt hier bewusst: die Spalte wird nirgends gelesen oder
 // geschrieben (Altlast) — ein unbekannter Blob soll nicht mitwandern.
@@ -234,15 +239,16 @@ function mergeFigures(bookId, userEmail, sourceId, targetId) {
     // Eine vom Autor angelegte Beziehung der Quelle, die am Ziel auf eine gleiche
     // laeuft (Rest des OR IGNORE), vererbt ihre Herkunft: sonst baute die naechste
     // Komplettanalyse die ueberlebende 'ki'-Zeile neu auf und die Autorenarbeit fehlte.
+    // Geschuetzt ist dort nur das Paar: die uebrigen Werte der Zeile stammen von der Analyse.
     const promote = db.prepare(
-      "UPDATE figure_relations SET origin = 'manual' WHERE book_id = ? AND user_email IS ? AND from_fig_id = ? AND to_fig_id = ? AND typ = ?"
+      "UPDATE figure_relations SET origin = 'manual', manual_fields = ? WHERE origin = 'ki' AND book_id = ? AND user_email IS ? AND from_fig_id = ? AND to_fig_id = ? AND typ = ?"
     );
     for (const r of db.prepare(
       "SELECT from_fig_id, to_fig_id, typ FROM figure_relations WHERE origin = 'manual' AND (from_fig_id = ? OR to_fig_id = ?)"
     ).all(sourceId, sourceId)) {
       const from = r.from_fig_id === sourceId ? targetId : r.from_fig_id;
       const to   = r.to_fig_id   === sourceId ? targetId : r.to_fig_id;
-      if (from !== to) promote.run(bookId, em, from, to, r.typ);
+      if (from !== to) promote.run(RELATION.serialize(['paar']), bookId, em, from, to, r.typ);
     }
     let relationsDropped = db.prepare(
       'DELETE FROM figure_relations WHERE from_fig_id = ? OR to_fig_id = ?'
@@ -404,11 +410,6 @@ function mergeFigures(bookId, userEmail, sourceId, targetId) {
     const aliasName = normName(source.name) === normName(target.name) ? null : source.name;
     const filled = _fillEmpty('figures', FIG_FILL, source, target,
       aliasName ? { kurzname: aliasName } : {});
-    // Vom Autor gepflegte Stammdaten der Quelle (nachgefuellt oder nicht) bleiben
-    // geschuetzt: das Ziel erbt den Schutz vor der Komplettanalyse.
-    if (source.manually_edited && !target.manually_edited) {
-      db.prepare('UPDATE figures SET manually_edited = 1 WHERE id = ?').run(targetId);
-    }
     // Erzählstimme: trägt die Quelle sie, ist das Ziel nach dem Merge der Ich-Erzähler
     // (wie der Varianten-Merge der Komplettanalyse, figuren-merge/dedup.js).
     if (source.ist_erzaehler && !target.ist_erzaehler) {
@@ -418,6 +419,16 @@ function mergeFigures(bookId, userEmail, sourceId, targetId) {
     if (source.verstorben && !target.verstorben) {
       db.prepare('UPDATE figures SET verstorben = 1 WHERE id = ?').run(targetId);
       filled.push('verstorben');
+    }
+    // Nachgefüllte Werte, die der Autor an der Quelle gesetzt hatte, bleiben vor der
+    // Komplettanalyse geschützt. Der Quell-Name kann als Kurzname ankommen.
+    const quellSchutz = manualFieldSet(source);
+    const geerbt = filled.filter(f => quellSchutz.has(f === 'kurzname' && aliasName ? 'name' : f));
+    if (moved.tags && quellSchutz.has('eigenschaften')) geerbt.push('eigenschaften');
+    if (geerbt.length) {
+      const s = protectionColumns(new Set([...manualFieldSet(target), ...geerbt]), parseKiWerte(target));
+      db.prepare('UPDATE figures SET manual_fields = ?, manually_edited = ?, ki_werte = ? WHERE id = ?')
+        .run(s.manual_fields, s.manually_edited, s.ki_werte, targetId);
     }
     // Rufnamen beider Seiten — sie speisen Erwähnungs-Scan und Altersanalyse.
     const rufnamen = _unionWeitereNamen(target, source, filled.includes('kurzname') ? aliasName || source.kurzname : null);
@@ -485,11 +496,20 @@ function mergeLocations(bookId, userEmail, sourceId, targetId) {
     // weder das Ziel noch einer seiner Nachfahren sein).
     if (source.parent_id != null && _isAncestorOrSelf(targetId, source.parent_id)) parentExtra.parent_id = null;
 
-    const filled = _fillEmpty('locations', LOC_FILL, source, target, parentExtra);
-    // Genauigkeit gehört zur Position: nur mitnehmen, wenn das Ziel die Koordinaten
-    // der Quelle übernommen hat (eigene Koordinaten des Ziels behalten ihre).
-    if (filled.includes('lat') && source.geo_fallback) {
-      db.prepare('UPDATE locations SET geo_fallback = ? WHERE id = ?').run(source.geo_fallback, targetId);
+    // KI-Herkunft und Genauigkeit gehören zur Position: mit den Koordinaten der Quelle
+    // kommen ihre, ein Ziel mit eigenem Pin behält seinen Stand (auch «von Hand», NULL).
+    const geoExtra = target.lat != null ? { geo_query: null, geo_land: null } : {};
+    const filled = _fillEmpty('locations', LOC_FILL, source, target, { ...parentExtra, ...geoExtra });
+    if (filled.includes('lat')) {
+      db.prepare('UPDATE locations SET geo_query = ?, geo_land = ?, geo_fallback = ? WHERE id = ?')
+        .run(source.geo_query, source.geo_land, source.geo_fallback, targetId);
+    }
+    // Nachgefüllte Werte, die der Autor an der Quelle gesetzt hatte, bleiben geschützt.
+    const quellSchutz = locFields.manualFieldSet(source);
+    const geerbt = [...quellSchutz].filter(f => filled.includes(locFields.FIELD_COL[f]));
+    if (geerbt.length) {
+      db.prepare('UPDATE locations SET manual_fields = ?, manually_edited = 1 WHERE id = ?')
+        .run(locFields.serializeManualFields(new Set([...locFields.manualFieldSet(target), ...geerbt])), targetId);
     }
     // Dauerhafter Alias: Name, letzter Analysename und Aliasse der Quelle — sonst legt
     // die nächste Komplettanalyse die Quelle unter ihrem Textnamen wieder an.

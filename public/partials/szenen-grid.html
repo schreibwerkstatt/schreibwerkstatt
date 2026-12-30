@@ -30,38 +30,39 @@
             @contextmenu="szeneOpenMenu($event, row.s)" x-long-press>
           <td>
             <span class="severity-tag"
-                  :class="'severity-tag--' + wertungOf(row.s)"
+                  :class="['severity-tag--' + wertungOf(row.s), !row.s.stale && row.s.text_geaendert ? 'severity-tag--alt' : '']"
+                  :data-tip="!row.s.stale && row.s.text_geaendert ? $app.t('szenen.textChangedBadge') + ': ' + $app.t('szenen.textChangedHint') : null"
                   x-text="$app.t('szenen.rating.' + wertungOf(row.s))"></span>
           </td>
           <td class="entity-grid-cell-title">
             <span x-text="row.s.titel"></span>
             <span x-show="row.s.stale" class="tag tag--stale" :data-tip="$app.t('szenen.staleHint')" x-text="$app.t('szenen.staleBadge')"></span>
           </td>
-          <td>
+          <td class="entity-refs--labeled">
             <template x-if="row.s.kapitel">
               <button type="button" class="entity-ref" x-entity-ref="{ type: 'kapitel', id: row.s.chapter_id, name: row.s.kapitel, label: kapitelLabel(row.s.chapter_id, row.s.kapitel) }"></button>
             </template>
           </td>
-          <td>
+          <td class="entity-refs--labeled">
             <template x-if="row.s.seite">
               <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: row.s.page_id, name: row.s.seite, kapitel: row.s.kapitel }"></button>
             </template>
           </td>
           <td>
-            <span class="entity-refs">
+            <span class="entity-refs entity-refs--labeled">
               <template x-for="figId in (row.s.fig_ids || [])" :key="figId">
                 <button type="button" class="entity-ref" x-entity-ref="{ type: 'figur', id: figId }"></button>
               </template>
             </span>
           </td>
           <td>
-            <span class="entity-refs">
+            <span class="entity-refs entity-refs--labeled">
               <template x-for="ortId in (row.s.ort_ids || [])" :key="'o'+ortId">
                 <button type="button" class="entity-ref" x-entity-ref="{ type: 'ort', id: ortId }"></button>
               </template>
             </span>
           </td>
-          <td class="entity-grid-cell-text" x-text="row.s.kommentar"></td>
+          <td class="entity-grid-cell-text"><div class="entity-grid-clamp" x-text="row.s.kommentar"></div></td>
           <td class="entity-grid-actions">
             <button type="button" class="icon-btn icon-btn--ghost hover-reveal"
                     aria-haspopup="menu" :aria-expanded="isActionMenuOpen('szene:' + row.s.id)"

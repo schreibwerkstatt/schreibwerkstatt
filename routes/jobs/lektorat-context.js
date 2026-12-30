@@ -3,10 +3,45 @@
 // Folgeseite. Reiner Lesekontext für Übergänge (Tempus/Perspektive/Anschluss)
 // und die Stil-/Szenenbewertung — geprüft wird ausschliesslich die Seite selbst
 // (Prompt-Pflicht + dropNeighbourFindings als Code-Backstop).
+const { MSG_THREAD_MARKS } = require('../../lib/html-text');
+
 const NEIGHBOUR_EXCERPT_CHARS = 600;
+const THREAD_LABELS = new Set(Object.values(MSG_THREAD_MARKS).map(m => `[${m.label}]`));
+const THREAD_ENDS = new Set(Object.values(MSG_THREAD_MARKS).map(m => `[${m.end}]`));
 
 function _paragraphs(text) {
   return (text || '').trim().split(/\n{2,}|(?<=[.!?…])\s{2,}/).map(p => p.trim()).filter(Boolean);
+}
+
+// Steht am Rand ein Nachrichtenverlauf, wäre «der Absatz» nur dessen Marke: der
+// Auszug ist dann der Verlauf vom Rand her, so viele ganze Zeilen wie passen, immer
+// mit der Startmarke (sie sagt, was die Zeilen sind). `rest` = Absätze ohne den
+// Verlauf, `excerpt` null = Verlauf ohne Zeilen. Kein Verlauf am Rand → null.
+function _threadExcerpt(paragraphs, fromEnd, maxChars, cutLine) {
+  const edge = fromEnd ? paragraphs.length - 1 : 0;
+  if (!(fromEnd ? THREAD_ENDS : THREAD_LABELS).has(paragraphs[edge])) return null;
+  const stop = fromEnd
+    ? paragraphs.findLastIndex(p => THREAD_LABELS.has(p))
+    : paragraphs.findIndex(p => THREAD_ENDS.has(p));
+  if (stop < 0) return null;
+  const [from, to] = fromEnd ? [stop, edge] : [edge, stop];
+  const label = paragraphs[from];
+  const end = paragraphs[to];
+  const rest = fromEnd ? paragraphs.slice(0, from) : paragraphs.slice(to + 1);
+  const lines = paragraphs.slice(from + 1, to);
+  if (!lines.length) return { rest, excerpt: null };
+  const budget = maxChars - label.length - end.length - 4;
+  const taken = [];
+  let used = 0;
+  for (const line of fromEnd ? lines.slice().reverse() : lines) {
+    if (used + line.length + 2 > budget) break;
+    taken.push(line);
+    used += line.length + 2;
+  }
+  if (!taken.length) taken.push(cutLine(fromEnd ? lines[lines.length - 1] : lines[0], budget));
+  if (fromEnd) taken.reverse();
+  const whole = taken.length === lines.length;
+  return { rest, excerpt: [label, ...taken, ...(fromEnd || whole ? [end] : [])].join('\n\n') };
 }
 
 // Letzten Absatz eines Texts extrahieren (max. maxChars Zeichen), vorne an
@@ -15,6 +50,8 @@ function lastParagraph(text, maxChars = NEIGHBOUR_EXCERPT_CHARS) {
   const clean = (text || '').trim();
   if (!clean) return null;
   const paragraphs = _paragraphs(clean);
+  const thread = _threadExcerpt(paragraphs, true, maxChars, lastParagraph);
+  if (thread) return thread.excerpt || lastParagraph(thread.rest.join('\n\n'), maxChars);
   const last = paragraphs.length ? paragraphs[paragraphs.length - 1] : clean;
   if (last.length <= maxChars) return last;
   const tail = last.slice(-maxChars);
@@ -28,7 +65,10 @@ function lastParagraph(text, maxChars = NEIGHBOUR_EXCERPT_CHARS) {
 function firstParagraph(text, maxChars = NEIGHBOUR_EXCERPT_CHARS) {
   const clean = (text || '').trim();
   if (!clean) return null;
-  const first = _paragraphs(clean)[0] || clean;
+  const paragraphs = _paragraphs(clean);
+  const thread = _threadExcerpt(paragraphs, false, maxChars, firstParagraph);
+  if (thread) return thread.excerpt || firstParagraph(thread.rest.join('\n\n'), maxChars);
+  const first = paragraphs[0] || clean;
   if (first.length <= maxChars) return first;
   const head = first.slice(0, maxChars);
   let cut = -1;

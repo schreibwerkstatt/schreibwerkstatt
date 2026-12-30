@@ -36,8 +36,12 @@ export function townOfQuery(q) {
   return i < 0 ? s : s.slice(i + 1).trim();
 }
 
-// orte: Katalog ({ id, name, typ, parent, stale, geo_query }).
-// dismissed: Set von Schlüsseln `${id}>${parentId}`.
+/** Schlüssel eines verworfenen Paars: über die Zeile (`row_id`), weil jede Analyse die
+ *  loc_ids neu vergibt. */
+export const parentPairKey = (child, parent) => `${child.row_id ?? child.id}>${parent.row_id ?? parent.id}`;
+
+// orte: Katalog ({ id, row_id, name, typ, parent, stale, geo_query }).
+// dismissed: Set von `parentPairKey`-Schlüsseln.
 // Liefert [{ id, parentId, via: 'name'|'geo' }] in Katalog-Reihenfolge.
 export function suggestParents(orte, dismissed = new Set()) {
   const list = (orte || []).filter(o => o && o.id != null && !o.stale);
@@ -59,7 +63,7 @@ export function suggestParents(orte, dismissed = new Set()) {
     return false;
   };
   const fits = (c, p) => p && p.id !== c.id && rank(p.typ) <= rank(c.typ) && !closesCycle(c.id, p)
-    && !dismissed.has(`${c.id}>${p.id}`);
+    && !dismissed.has(parentPairKey(c, p));
 
   const out = [];
   for (const c of list) {

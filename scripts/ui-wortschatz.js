@@ -128,7 +128,7 @@ const EINZELVERBEN = `
   fragen füllen hervorheben ignorieren installieren klicken konfigurieren lesen melden mitlesen
   nachfassen nachholen normalisieren nummerieren ordnen planen platzieren rausrücken
   recherchieren rechnen rücken schreiben sperren spiegeln stellen transkribieren tönen
-  umbrechen umhängen umkehren unterdrücken verdichten versuchen vervollständigen verwenden
+  umbrechen umhängen umkehren umwandeln unterdrücken verdichten versuchen vervollständigen verwenden
   verändern veröffentlichen vormerken wechseln weglassen weiterlesen zeichnen ziehen
   zu-/aufklappen zulassen zusammenstellen öffnen/schliessen
 `.trim().split(/\s+/);
@@ -143,7 +143,7 @@ const OBJEKTE = [
   { de: 'Figur', en: 'character', was: 'Person im Buch, auch in der Figuren-Werkstatt.', muster: /[Ff]igur/, nichtEn: /\bfigures?\b/i },
   { de: 'Katalogfigur', en: 'catalogue character', was: 'Figur aus der Komplettanalyse, im Gegensatz zur Werkstatt-Figur.', nicht: /Katalog-Figur/ },
   { de: 'Schauplatz', en: 'location', was: 'Ort der Handlung im Katalog. «Ort» bleibt für reale Orte auf der Landkarte, den Verlagsort und die Stelle einer Idee.', nicht: /(?<![\wäöü-])(?:Ort|Orte|Orten)(?![\wäöü])/, muster: /Schauplatz|Schauplätz/, nichtEn: /\b(?:places?|settings?)\b/i },
-  { de: 'Welt-Fakt', en: 'world fact', was: 'Aussage über die Welt des Buchs.', nicht: /Weltfakt/ },
+  { de: 'Buchfakt', en: 'book fact', was: 'Aussage, die der Text festhält: zu Figur, Schauplatz, Objekt, Regel, Technik oder Kultur. «Welt-Fakt» passt nicht, die meisten betreffen Figuren.', nicht: /Welt-?[Ff]akt/, muster: /Buchfakt/, nichtEn: /(?<!real-)world[ -]facts?/i },
   { de: 'Zeitstrahl', en: 'timeline', was: 'Die Ereignisse in ihrer Reihenfolge.', nicht: /Zeitleiste/ },
   { de: 'Strang', en: 'thread', was: 'Handlungsstrang im Plot-Board.', muster: /Strang|Stränge/, nichtEn: /\bstorylines?\b/i },
   { de: 'Idee', en: 'idea', was: 'Eintrag im Ideen-Board, auch wenn er eine Aufgabe ist.', nicht: /Pendenz/ },
@@ -163,7 +163,7 @@ const OBJEKTE = [
   { de: 'Benutzer', en: 'user', was: 'Person mit Konto.', nicht: /\b(?:Nutzer[ns]?|Users?)\b(?!-Agent)|Userverwaltung/ },
   { de: 'Besitzer', en: 'owner', was: 'Wem ein Buch oder eine Quelle gehört.', nicht: /\bOwner|Eigentümer/ },
   { de: 'E-Mail', en: 'email', was: 'Nachricht oder Adresse. In Zusammensetzungen kurz: «Test-Mail».', nicht: /(?<![\w-])Mails?(?![\w-])/ },
-  { de: 'Katalog', en: 'catalogue', was: 'Figuren, Schauplätze, Szenen und Welt-Fakten aus der Komplettanalyse.', nichtEnImmer: /\bcatalogs?\b/i },
+  { de: 'Katalog', en: 'catalogue', was: 'Figuren, Schauplätze, Szenen und Buchfakten aus der Komplettanalyse.', nichtEnImmer: /\bcatalogs?\b/i },
 ];
 
 // Englisch ist britisch geschrieben.

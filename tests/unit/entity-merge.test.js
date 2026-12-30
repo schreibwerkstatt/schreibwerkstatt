@@ -436,6 +436,21 @@ test('Schauplatz-Merge: Kapitel summiert, Bruecken umgehaengt, Quelle weg', () =
   assert.ok(fkClean());
 });
 
+test('Schauplatz-Merge: KI-Herkunft gehört zur Position', () => {
+  const book = newBook();
+  const geo = (id) => db.prepare('SELECT lat, geo_query, geo_land, geo_fallback FROM locations WHERE id = ?').get(id);
+  // Von Hand gesetzter Pin (ohne Herkunft): der Treffer der Quelle beschreibt ihn nicht.
+  const s1 = addOrt(book, 'ort_1', 'A', { lat: 46.9, lng: 7.4, geo_query: 'Bern', geo_land: 'ch' });
+  const t1 = addOrt(book, 'ort_2', 'B', { lat: 47.3, lng: 7.9 });
+  mergeLocations(book, USER, s1, t1);
+  assert.deepEqual({ ...geo(t1) }, { lat: 47.3, geo_query: null, geo_land: null, geo_fallback: null });
+  // Übernommene Position bringt ihre eigene Herkunft mit, auch über eine alte des Ziels.
+  const s2 = addOrt(book, 'ort_3', 'C', { lat: 46.9, lng: 7.4, geo_query: 'Bern', geo_land: 'ch' });
+  const t2 = addOrt(book, 'ort_4', 'D', { geo_query: 'Olten', geo_land: 'de' });
+  mergeLocations(book, USER, s2, t2);
+  assert.deepEqual({ ...geo(t2) }, { lat: 46.9, geo_query: 'Bern', geo_land: 'ch', geo_fallback: null });
+});
+
 test('Schauplatz-Merge: geteilte Szene kollidiert nicht', () => {
   const book = newBook();
   const src = addOrt(book, 'ort_1', 'A');

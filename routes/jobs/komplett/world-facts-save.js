@@ -13,7 +13,7 @@ const { skippedChapterIds } = require('./ausfall');
 async function persistWorldFacts(ctx, chapterFakten, chNameToId) {
   const { bookIdInt, email, log } = ctx;
   if (ctx.ausfall?.faktenGanz) {
-    log.warn('Welt-Fakten nicht ersetzt: Fakten-Pass ausgefallen, bestehender Index bleibt.');
+    log.warn('Buchfakten nicht ersetzt: Fakten-Pass ausgefallen, bestehender Index bleibt.');
     return;
   }
   const keepChapterIds = skippedChapterIds(ctx);
@@ -21,7 +21,7 @@ async function persistWorldFacts(ctx, chapterFakten, chNameToId) {
     signal: jobAbortControllers.get(ctx.jobId)?.signal, log,
   });
   const { count } = saveFaktenToDb(bookIdInt, chapterFakten, email, chNameToId, { keepChapterIds, matches });
-  log.info(`${count} Welt-Fakten gespeichert${keepChapterIds.size ? ` (${keepChapterIds.size} Kapitel mit bisherigen Fakten)` : ''}.`);
+  log.info(`${count} Buchfakten gespeichert${keepChapterIds.size ? ` (${keepChapterIds.size} Kapitel mit bisherigen Fakten)` : ''}.`);
 }
 
 module.exports = { persistWorldFacts };

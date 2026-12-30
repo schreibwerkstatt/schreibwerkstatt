@@ -16,7 +16,7 @@
 
 import { editorHost } from './_shared.js';
 import { deleteRangeClean } from '../line-merge.js';
-import { passageFromRange, pasteEventFor } from '../../../ablage/ablage-html.js';
+import { passageFromRange, pasteEventFor, rangeStillHolds } from '../../../ablage/ablage-html.js';
 import { postStash, stashErrorMessage, stashToast } from '../../../ablage/ablage-list.js';
 import { tRaw } from '../../../i18n.js';
 
@@ -61,17 +61,25 @@ export const stashMethods = {
   },
 
   async moveSelectionToStash() {
-    const app = editorHost();
     const stashed = await this._stashSelection();
     if (!stashed) return;
-    const { editEl, pageId, kept, passage } = stashed;
-    const same = app.editMode && !app.focusActive && app.currentPage?.id === pageId
+    if (this.takePassageOut(stashed)) stashToast(tRaw('ablage.moved'), 'ok');
+    else stashToast(tRaw('ablage.movedKept'), 'warn');
+  },
+
+  // Steht die gemerkte Passage `{ editEl, pageId, kept, passage }` noch unverändert da?
+  passageStillThere({ editEl, pageId, kept, passage }) {
+    const app = editorHost();
+    return !!app?.editMode && !app.focusActive && app.currentPage?.id === pageId
       && this._getEditEl() === editEl && kept.startContainer.isConnected
-      && editEl.contains(kept.startContainer) && kept.toString() === passage.text;
-    if (!same) {
-      stashToast(tRaw('ablage.movedKept'), 'warn');
-      return;
-    }
+      && editEl.contains(kept.startContainer) && rangeStillHolds(kept, passage);
+  },
+
+  // Sie aus dem Text nehmen, ein eigener Undo-Schritt. Rückgabe false: inzwischen
+  // verändert, nichts angefasst. Auch für «In anderen Abschnitt» (toolbar/to-section.js).
+  takePassageOut(picked) {
+    if (!this.passageStillThere(picked)) return false;
+    const { editEl, kept } = picked;
     editEl.focus({ preventScroll: true });
     const sel = document.getSelection();
     sel.removeAllRanges();
@@ -80,7 +88,7 @@ export const stashMethods = {
     if (!deleteRangeClean(editEl)) document.execCommand('delete');
     this._markEditDirty();
     this._historyPushNow?.();
-    stashToast(tRaw('ablage.moved'), 'ok');
+    return true;
   },
 
   // Aus der Leiste gezogen (input.js#_onEditDrop): Caret an die Ablegestelle, dann

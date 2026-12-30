@@ -25,13 +25,6 @@ button.primary {
 }
 button.primary:hover { background: var(--color-primary-hover); }
 
-button.success {
-  background: var(--color-success);
-  color: var(--color-surface);
-  border-color: var(--color-success);
-}
-button.success:hover { background: var(--color-success-hover); }
-
 button.danger {
   color: var(--color-err-text);
   border-color: var(--color-err-border);
@@ -121,7 +114,7 @@ button.primary .count-badge {
 /* Dichte Variante: Baum, Tabellenzeile, Kennzahl-Reihe (Umfangs-Plakette,
    Log-Level, Lauf-Status). Gleiche Farben, kleinere Fläche. */
 .badge--sm {
-  font-size: var(--font-size-micro);
+  font-size: var(--font-size-xs);
   padding: var(--space-2xs) var(--space-6);
 }
 /* Fehlender/offener Zustand ohne Fläche (Befund früher gemeldet, jetzt nicht). */

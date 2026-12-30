@@ -93,6 +93,10 @@
                   <span class="badge badge--sm" x-show="s.status === 'changed' || s.status === 'removed'"
                         :class="s.status === 'removed' ? 'badge-err' : 'badge-warn'"
                         x-text="$app.t('snapshots.reader.status.' + s.status)"></span>
+                  <button type="button" class="icon-btn icon-btn--ghost snapshot-reader__stash"
+                          x-show="$app.canEdit() && s.html"
+                          @mousedown.prevent @click="stashSection(s, $el)" :disabled="stashingNodeKey === s.key"
+                          :data-tip="$app.t('ablage.fromSnapshotTip')" :aria-label="$app.t('ablage.copyToTitle')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#package-plus"/></svg></button>
                   <button type="button" class="icon-btn icon-btn--ghost snapshot-reader__restore"
                           x-show="canRestoreNode(s) && s.status !== 'unchanged'"
                           @click="restoreNode(s)" :disabled="!!restoringNodeKey"

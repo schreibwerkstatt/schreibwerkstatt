@@ -1,6 +1,6 @@
 // «Als Pendenz festhalten»: ein Analyse-Befund wird zur Idee an seiner Stelle.
 // Ein Kern für alle Befund-Oberflächen (Kapitel-/Buchbewertung, Kontinuität,
-// Redundanz, Erzählprofil) — keine Karte baut ihren eigenen Schreibweg.
+// Redundanz, Erzählprofil, Plot-, Motiv- und Figur-Prüfung) — keine Karte baut ihren eigenen Schreibweg.
 //
 // - Schreiben über denselben Weg wie die Ideen-Karte (repo/ideen-queue.js#createIdee:
 //   POST /ideen, offline vorgemerkt, Idempotenz-Schlüssel).
@@ -131,7 +131,7 @@ export function captureFromReviewClick(ev, { kind, chapterId = null } = {}) {
 /** Alpine-Direktive `x-idee-capture="{ kind, ref?, text, pageId?, chapterId? }"`, Element leer. */
 export function registerIdeeCapture() {
   if (typeof window === 'undefined' || !window.Alpine) return;
-  window.Alpine.directive('idee-capture', (el, { expression }, { evaluateLater, cleanup }) => {
+  window.Alpine.directive('idee-capture', (el, { expression }, { evaluateLater, effect, cleanup }) => {
     const get = evaluateLater(expression);
     const tip = tLive('ideen.capture.action');
     el.setAttribute('type', 'button');
@@ -139,6 +139,8 @@ export function registerIdeeCapture() {
     el.setAttribute('data-tip', tip);
     el.setAttribute('aria-label', tip);
     el.innerHTML = ICON;
+    // POST /ideen verlangt Schreibrecht — ohne gäbe es nur einen Fehler-Toast.
+    effect(() => { el.hidden = !window.__app?.canEdit(); });
     // Spec erst beim Klick lesen: der Befund kann sich seit dem Rendern geändert haben.
     const onClick = (ev) => {
       ev.preventDefault();

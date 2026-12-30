@@ -181,6 +181,7 @@ export function registerFigurenCard() {
     figurEditError: '',
     ...entityMergePickerState(),
     figurPflegeMessage: '',
+    figurRestoreBusy: false,
     // Hinweis, wenn ein Formular schliessen musste, weil die Komplettanalyse die
     // fig_id der Figur neu vergeben hat (book/figuren-pflege.js «Kennungswechsel»).
     figurIdentityNotice: '',

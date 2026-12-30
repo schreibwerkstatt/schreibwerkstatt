@@ -1,6 +1,8 @@
 // Markierter Text einer Chat-Nachricht als Idee festhalten — EINE Instanz für alle
 // fünf Chats (partials/chat-idee-selection.html, beim Boot geladen).
 //
+// Zweiter Eintrag «In Ablage kopieren»: dieselbe Stelle als Passage (docs/ablage.md).
+//
 // Ablauf: Text in einer Nachricht markieren → Menü «Als Idee festhalten» an der
 // Markierung → Stelle im Buch wählen → POST /ideen über den gemeinsamen Schreibweg
 // (book/idee-capture.js). Der Chat bleibt offen, die nächste Stelle kann folgen.
@@ -8,6 +10,9 @@
 // Welcher Chat es ist, sagt der Verlauf selbst: `.chat-messages[data-chat-kind]`,
 // die Nachricht `[data-msg-id]`. Eine neue Chat-Karte braucht nur das Attribut.
 
+import { passageFromSelectionIn } from '../ablage/ablage-html.js';
+import { stashPassage } from '../ablage/ablage-list.js';
+import { plainToPassage } from '../ablage/ablage-transfer.js';
 import { captureFindingAsIdee, textHash } from '../book/idee-capture.js';
 import { LANE_BOOK } from '../book/ideen-shared.js';
 import { buildLaneOrder, laneAnchorOptions } from '../book/ideen-board/model.js';
@@ -21,7 +26,7 @@ import { computePopoverPos } from '../popover-anchor.js';
 const SETTLE_MS = 250;
 // Schätzung für den ersten Positions-Pass, danach wird gemessen.
 const MENU_W = 220;
-const MENU_H = 40;
+const MENU_H = 72;
 
 const elementOf = (node) => (node?.nodeType === 1 ? node : node?.parentElement) || null;
 const squash = (s) => String(s || '').replace(/\s+/g, '');
@@ -175,6 +180,15 @@ export function registerChatIdeeSelection() {
       this.picked = { text: found.text, kind: found.kind, msgId: found.msgId };
       this._openPickerPopover(ev, 'chatIdeePicker', () => this.cancelPicker());
       this.closeMenu();
+    },
+
+    // Mit Auszeichnung aus dem Verlauf; die Markierung steht noch (mousedown.prevent).
+    toStash() {
+      const found = this._found;
+      if (!found) return;
+      const html = passageFromSelectionIn(found.host) ?? plainToPassage(found.text);
+      this.closeMenu();
+      return stashPassage(html);
     },
 
     cancelPicker() {

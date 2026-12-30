@@ -12,6 +12,8 @@
 //      (rot/gruen gestapelt liest sich «Offen → Erledigt» als Korrektur).
 //      Ausnahme: der Abschnitts-Chat — dort IST der Vorschlag eine
 //      Textkorrektur, die Pillen sind der Fallback ohne Wort-Diff.
+//   4. Aktionen je Karte (`.chat-vorschlag-actions`) sind Icon-Buttons mit
+//      `data-tip` und `aria-label`; eine Idee festhalten ist die Glühbirne.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -48,4 +50,29 @@ test('Feldwechsel in Vorschlagskarten nur ueber .chat-vorschlag-change', () => {
     .filter(f => /finding-(?:original|korrektur)/.test(readFileSync(f, 'utf8')))
     .map(rel);
   assert.deepEqual(bad, [], 'Lektorat-Pillen in einer Vorschlagskarte — alt → neu als .chat-vorschlag-change');
+});
+
+// Text bleibt, wo erst der Wortlaut erklärt, was passiert (DESIGN.md «Action-Icon-Library»).
+const LABEL_ALLOW = new Set(['recherche.chat.proposalSaveAnyway']);
+const BUTTON = /<button\b((?:"[^"]*"|[^>"])*)>([\s\S]*?)<\/button>/g;
+
+test('Aktionen einer Vorschlagskarte sind Icon-Buttons', () => {
+  const bad = [];
+  let checked = 0;
+  for (const f of walk(PARTIALS_DIR, '.html')) {
+    const src = readFileSync(f, 'utf8');
+    for (const [, inner] of src.matchAll(/^( *)<span class="chat-vorschlag-actions"[^\n]*\n([\s\S]*?)^\1<\/span>/gm)
+      .map(m => [m[0], m[2]])) {
+      for (const [raw, attrs] of inner.matchAll(BUTTON)) {
+        checked++;
+        if ([...LABEL_ALLOW].some(k => raw.includes(k)) || attrs.includes('x-idee-capture')) continue;
+        if (!/class="icon-btn /.test(attrs) || !/:data-tip=/.test(attrs) || !/:aria-label=/.test(attrs)) bad.push(`${rel(f)}: ${raw.slice(0, 90)}`);
+      }
+    }
+    for (const [raw, , inner] of src.matchAll(BUTTON)) {
+      if (/capture(ChatIdee|ChatProposal)\(/.test(raw) && !/lightbulb/.test(inner)) bad.push(`${rel(f)}: Idee festhalten ohne Glühbirne`);
+    }
+  }
+  assert.ok(checked >= 30, `Scan greift nicht (${checked} Knöpfe)`);
+  assert.deepEqual(bad, [], 'Icon-Button statt Text (DESIGN.md «Chat-Vorschlagskarte»)');
 });

@@ -42,7 +42,7 @@ test('Welt-Fakten: anlegen, als gepflegt markiert, ändern, löschen', async ({ 
 
   await page.evaluate(() => window.__app.toggleWorldFactsCard());
   await expect(card).toBeVisible();
-  await card.getByRole('button', { name: 'Neuer Welt-Fakt', exact: true }).click();
+  await card.getByRole('button', { name: 'Neuer Buchfakt', exact: true }).click();
 
   const panel = card.locator('.weltfakten-edit-panel');
   await expect(panel).toBeVisible();
@@ -53,7 +53,7 @@ test('Welt-Fakten: anlegen, als gepflegt markiert, ändern, löschen', async ({ 
 
   const row = card.locator('.weltfakten-row', { hasText: fakt });
   await expect(row).toBeVisible();
-  await expect(row.locator('.weltfakten-manual-tag')).toBeVisible();
+  await expect(row.locator('.tag--curated')).toBeVisible();
 
   // Der Chevron klappt das Detail mit den Aktionen auf; Klick auf die Aussage öffnet
   // direkt das Bearbeiten, ein Klick daneben speichert (Inline-Edit). Rechtsklick
@@ -87,7 +87,7 @@ test('Welt-Fakten: Kapitel-Bezug im Formular wird manueller Bezug am Fakt', asyn
   const card = page.locator('.card--weltfakten');
   await page.evaluate(() => window.__app.toggleWorldFactsCard());
   await expect(card).toBeVisible();
-  await card.getByRole('button', { name: 'Neuer Welt-Fakt', exact: true }).click();
+  await card.getByRole('button', { name: 'Neuer Buchfakt', exact: true }).click();
 
   const panel = card.locator('.weltfakten-edit-panel');
   const fakt = `Die Brücke ${RUN} ist aus Holz`;

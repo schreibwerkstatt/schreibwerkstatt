@@ -32,7 +32,7 @@
     border: var(--border-thin) solid var(--color-border);
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-lg);
-    background: var(--color-card-bg);
+    background: var(--color-surface);
     color: var(--color-text);
     padding: 0;
     width: var(--dlg-width, min(760px, calc(100% - var(--space-2xl))));
@@ -90,7 +90,7 @@
     overflow: auto;
     flex: 1 1 auto;
     min-height: 0;
-    background: var(--color-card-bg);
+    background: var(--color-surface);
   }
 
   /* Erster Gruppen-Titel direkt unter dem Kopf: die Kopflinie trennt schon

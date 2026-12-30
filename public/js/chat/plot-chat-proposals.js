@@ -373,6 +373,10 @@ export const plotProposalMethods = {
     applyKey: 'plot.chat.applyError',
     statusKey: 'plot.chat.statusError',
     locked() { return !!this._inHistoryFlight; },
+    // Schreiben wie jede Board-Mutation melden (plot/mutation.js): ein stiller
+    // Reload, der schon unterwegs ist, holt neu; ein aufgeschobener läuft danach.
+    setBusy(flag) { this._historySetBusy(flag); },
+    afterBusy() { this._flushPendingWake(); },
     openEdit: {
       errorKey: 'plot.chat.editOpen',
       commit() {

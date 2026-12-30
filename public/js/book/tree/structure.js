@@ -1,6 +1,7 @@
 import { EVT } from '../../events.js';
 import { contentRepo } from '../../repo/content.js';
 import { tFetchError } from '../../i18n.js';
+import { dateInsertIndex, diaryDayKey } from '../diary-date.js';
 
 // Struktur-Pflege des Seitenbaums ohne Reload: frisch angelegte Abschnitte
 // einhaengen, den ersten Abschnitt eines neuen Kapitels anlegen, ein geloeschtes
@@ -12,7 +13,9 @@ export const treeStructureMethods = {
   // Reload), Kapitel samt Vorfahren aufklappen, leere Stats setzen. Geteilt
   // zwischen „Neuer Abschnitt" und „Neues Kapitel" mit erstem Abschnitt
   // (tree/load.js#createChapter). Liefert den dekorierten Abschnitt.
-  _insertCreatedPageIntoTree(chapterItem, created) {
+  // `byDate`: zwischen die datierten Nachbarn statt ans Kapitelende (Tagebuch-
+  // Kalender, Gegenstück zu `by_date` am Server).
+  _insertCreatedPageIntoTree(chapterItem, created, { byDate = false } = {}) {
     // Das Kapitel im LEBENDEN Baum aufloesen: zwischen Nachschlagen und
     // Einhaengen liegen Namensdialog und Server-Roundtrip, und der leise Nachzug
     // (tree/catchup.js) kann nav.tree in der Zeit durch neue Objekte ersetzen.
@@ -26,6 +29,10 @@ export const treeStructureMethods = {
       priority: created.position, // Sort-Alias wie decoratePage
       chapterName: item.name,
     };
+    const siblings = item.pages || [];
+    const dayKey = byDate ? diaryDayKey(newPage.name) : null;
+    const slot = dayKey
+      ? dateInsertIndex(siblings.map(p => diaryDayKey(p.name)), dayKey) : siblings.length;
     if (!existing) {
       // nav.pages folgt der Lese-Reihenfolge (Sortier-Indexe in
       // tree/build.js#_rebuildTreeOrderMaps): die neue Seite gehoert hinter die
@@ -35,7 +42,7 @@ export const treeStructureMethods = {
       const tree = this.$store.nav.tree;
       let anchorId = null;
       for (let i = tree.indexOf(item); i >= 0 && anchorId == null; i--) {
-        const prev = tree[i].pages;
+        const prev = tree[i] === item ? siblings.slice(0, slot) : tree[i].pages;
         if (prev?.length) anchorId = prev[prev.length - 1].id;
       }
       const pages = [...this.$store.nav.pages];
@@ -45,8 +52,8 @@ export const treeStructureMethods = {
     }
     // Reassignment statt push: Property-Set auf `.pages` triggert die
     // Alpine-Watcher zuverlässig — nested-Array-push tut das nicht immer.
-    if (!(item.pages || []).some(p => p.id === newPage.id)) {
-      item.pages = [...(item.pages || []), newPage];
+    if (!siblings.some(p => p.id === newPage.id)) {
+      item.pages = [...siblings.slice(0, slot), newPage, ...siblings.slice(slot)];
     }
     this._bumpTreeRev();
     this._rebuildTreeOrderMaps();

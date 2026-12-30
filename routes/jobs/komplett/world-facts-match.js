@@ -107,7 +107,7 @@ async function matchFactAnchors(bookId, userEmail, chapterFakten, { signal, log 
   let candList = cands;
   if (anchorList.length + candList.length > MAX_EMBED_TEXTS) {
     candList = cands.slice(0, Math.max(0, MAX_EMBED_TEXTS - anchorList.length));
-    log?.warn?.(`Welt-Fakten-Abgleich: ${cands.length - candList.length} von ${cands.length} Aussagen nur über den exakten Schlüssel geprüft (Deckel ${MAX_EMBED_TEXTS}).`);
+    log?.warn?.(`Buchfakten-Abgleich: ${cands.length - candList.length} von ${cands.length} Aussagen nur über den exakten Schlüssel geprüft (Deckel ${MAX_EMBED_TEXTS}).`);
   }
   if (!candList.length) return out;
 
@@ -118,7 +118,7 @@ async function matchFactAnchors(bookId, userEmail, chapterFakten, { signal, log 
     vecs = await embed.embedBatch([...missing, ...candList.map(c => c.text)], { signal });
   } catch (e) {
     if (e?.name === 'AbortError') throw e;
-    log?.warn?.(`Welt-Fakten-Abgleich übersprungen (Embedding-Fehler): ${e.message}`);
+    log?.warn?.(`Buchfakten-Abgleich übersprungen (Embedding-Fehler): ${e.message}`);
     return out;
   }
   missing.forEach((t, i) => { if (vecs[i]) _cachePut(_cacheKey(model, t), vecs[i]); });
@@ -135,7 +135,7 @@ async function matchFactAnchors(bookId, userEmail, chapterFakten, { signal, log 
     }
     if (best) out.set(c.key, best);
   });
-  if (out.size) log?.info?.(`Welt-Fakten-Abgleich: ${out.size} Umformulierung(en) verworfener oder gepflegter Fakten erkannt.`);
+  if (out.size) log?.info?.(`Buchfakten-Abgleich: ${out.size} Umformulierung(en) verworfener oder gepflegter Fakten erkannt.`);
   return out;
 }
 

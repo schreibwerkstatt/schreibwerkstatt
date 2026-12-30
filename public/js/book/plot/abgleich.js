@@ -63,6 +63,16 @@ export const abgleichMethods = {
     return app.t((a.ergebnis === 'passt' || a.ergebnis === 'abweichung' ? 'plot.abgleich.state.' : 'plot.abgleich.satz.') + a.ergebnis);
   },
 
+  // «Als Idee festhalten» (book/idee-capture.js): am Abschnitt, in dem der Beat steht.
+  abgleichIdeeSpec(beat) {
+    const a = beat?.abgleich;
+    return {
+      kind: 'plot_abgleich',
+      text: [`${beat?.titel || ''}: ${this.abgleichHinweis(beat)}`, a?.zitat ? `«${a.zitat}»` : ''].filter(Boolean).join('\n'),
+      pageId: a?.page_id ?? null,
+    };
+  },
+
   // `geplant`: statt der Beats «im Buch» die geplanten im Text suchen (eigener Lauf).
   async confirmRunAbgleich({ geplant = false } = {}) {
     const app = window.__app;

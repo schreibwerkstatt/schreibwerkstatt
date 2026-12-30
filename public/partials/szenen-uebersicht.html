@@ -1,6 +1,7 @@
 <!-- Szenen-Karte: klappbare Verteilung (pro Figur / Kapitel / Seite).
      Fragment im Scope von szenenCard (public/js/cards/szenen-card.js).
-     Zählt nur Szenen, die im Text stehen (keine stale-Einträge). Jeder Eintrag
+     Zählt nur Szenen, die im Text stehen (keine stale-Einträge); lange Reihen starten
+     gekürzt, unter einem Kapitelfilter stehen nur dessen Abschnitte. Jeder Eintrag
      ist ein Filter-Umschalter: Klick setzt den Filter, erneuter Klick hebt ihn auf. -->
 <div x-show="activeCount > 0" class="szenen-uebersicht" x-data="collapsible()">
   <button type="button" class="collapsible-toggle" x-bind="trigger">
@@ -37,7 +38,7 @@
       <div class="szenen-uebersicht-block">
         <div class="card-section-title" x-text="$app.t('szenen.byFigur')"></div>
         <div class="szenen-count-badges" role="group" :aria-label="$app.t('szenen.byFigur')">
-          <template x-for="f in nachFigur" :key="f.id">
+          <template x-for="f in verteilungKurz(nachFigur, 'figur')" :key="f.id">
             <button type="button" class="szenen-count-badge"
                     :class="{ 'szenen-count-badge--wenig': f.wenig, 'is-active': isFigurFilter(f.id) }"
                     :aria-pressed="isFigurFilter(f.id)"
@@ -45,13 +46,16 @@
                     :data-tip="f.wenig ? $app.t('szenen.wenigHint') : null"
                     x-text="f.name + ', ' + f.total"></button>
           </template>
+          <button type="button" class="btn-compact" x-show="verteilungRest(nachFigur, 'figur') > 0"
+                  @click="verteilungAlle = { ...verteilungAlle, figur: true }"
+                  x-text="$app.t('common.showMore', { n: verteilungRest(nachFigur, 'figur') })"></button>
         </div>
       </div>
       <!-- Pro Seite -->
       <div class="szenen-uebersicht-block" x-show="nachSeite.length > 0">
         <div class="card-section-title" x-text="$app.t('szenen.bySeite')"></div>
         <div class="szenen-count-badges" role="group" :aria-label="$app.t('szenen.bySeite')">
-          <template x-for="p in nachSeite" :key="p.key">
+          <template x-for="p in verteilungKurz(nachSeiteGezeigt, 'seite')" :key="p.key">
             <button type="button" class="szenen-count-badge"
                     :class="{ 'is-active': isSeiteFilter(p) }"
                     :aria-pressed="isSeiteFilter(p)"
@@ -60,6 +64,9 @@
                     :data-tip="p.kapitel"
                     x-text="p.name + ', ' + p.total"></button>
           </template>
+          <button type="button" class="btn-compact" x-show="verteilungRest(nachSeiteGezeigt, 'seite') > 0"
+                  @click="verteilungAlle = { ...verteilungAlle, seite: true }"
+                  x-text="$app.t('common.showMore', { n: verteilungRest(nachSeiteGezeigt, 'seite') })"></button>
         </div>
       </div>
     </div>

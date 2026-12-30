@@ -1,11 +1,12 @@
 const { db } = require('../connection');
+const { manualFieldList } = require('./fields');
 const { figIdMaps, _cleanRefName } = require('./refs');
 const { computeFigureYears } = require('../../lib/figure-years');
 const { figureDeath } = require('../../lib/figure-death');
 const { listFigureAliasesByFigure } = require('./aliases');
 const { appearanceCountSql } = require('./appearance-count');
 const { chapterIdByName } = require('../write-helpers');
-const { subjectParts } = require('../../lib/world-fact-subject');
+const { worldFactsByName } = require('../world-facts-by-name');
 const { parseJsonCol, parseJsonArray } = require('../../lib/json-col');
 const { listMentionPages } = require('../catalog-mentions');
 const { firstMentionChapterResolver } = require('../content-names');
@@ -354,37 +355,8 @@ function listFigurenWithDetails(bookId, userEmail) {
   // Editor (public/js/editor/notebook/name-complete-index.js).
   const aliasMap = listFigureAliasesByFigure(bookId, em);
 
-  // Welt-Fakten der Kategorien figur/soziolekt, deren Subjekt — oder ein Teil eines
-  // Paar-Subjekts («Renate und Stefan», lib/world-fact-subject.js#subjectParts) — einer
-  // der Namen der Figur ist (Name, Kurzname, weitere Namen; normalisiert). Ein Welt-Fakt
-  // kennt keine Figuren-ID — die Zuordnung über den Namen ist die einzige, darum nur bei
-  // exakt gleichem Namen. Mehrdeutige Namen (zwei Figuren «Anna») tragen den Fakt an beiden.
-  const _nn = (s) => String(s || '').normalize('NFC').toLocaleLowerCase('de').replace(/\s+/g, ' ').trim();
-  const factsBySubj = new Map();
-  let _factOrder = 0;
-  for (const r of db.prepare(`
-    SELECT kategorie, subjekt, fakt FROM world_facts
-     WHERE book_id = ? AND user_email IS ? AND kategorie IN ('figur', 'soziolekt') AND subjekt IS NOT NULL
-     ORDER BY sort_order, id`).all(bookId, em)) {
-    const fact = { order: _factOrder++, kategorie: r.kategorie, fakt: r.fakt };
-    for (const part of subjectParts(r.subjekt)) {
-      const k = _nn(part);
-      if (!factsBySubj.has(k)) factsBySubj.set(k, []);
-      factsBySubj.get(k).push(fact);
-    }
-  }
-  const weltFaktenFor = (f) => {
-    const seenName = new Set();
-    const hit = new Set();
-    for (const n of [f.name, f.kurzname, ...parseJsonArray(f.weitere_namen)]) {
-      const k = _nn(n);
-      if (!k || seenName.has(k)) continue;
-      seenName.add(k);
-      for (const w of factsBySubj.get(k) || []) hit.add(w);
-    }
-    // Buchreihenfolge (sort_order), auch wenn ein Fakt über mehrere Namen kam.
-    return [...hit].sort((a, b) => a.order - b.order).map(({ kategorie, fakt }) => ({ kategorie, fakt }));
-  };
+  // Buchfakten über die Figur, gefunden über Name, Kurzname oder weitere Namen.
+  const factsFor = worldFactsByName(bookId, em, ['figur', 'soziolekt']);
 
   const vorkommen = listMentionPages('figure', bookId, em);
   const firstMentionChapter = firstMentionChapterResolver(bookId);
@@ -398,6 +370,10 @@ function listFigurenWithDetails(bookId, userEmail) {
       row_id: f.id,
       stale: !!f.stale,
       manually_edited: !!f.manually_edited,
+      // Vom Autor geschützte Felder; `analysis_known` = die Analyse hat die Figur je
+      // gefunden, es gibt also Werte zum Übernehmen.
+      manual_fields: manualFieldList(f),
+      analysis_known: f.ki_name != null,
       name: f.name,
       kurzname: f.kurzname,
       weitere_namen: parseJsonArray(f.weitere_namen),
@@ -434,7 +410,7 @@ function listFigurenWithDetails(bookId, userEmail) {
       vorkommen: vorkommen.get(f.fig_id) || [],
       lebensereignisse: evtMap[f.id] || [],
       beziehungen: relMap[f.fig_id] || [],
-      welt_fakten: factsBySubj.size ? weltFaktenFor(f) : [],
+      welt_fakten: factsFor([f.name, f.kurzname, ...parseJsonArray(f.weitere_namen)]),
       jahr_im_roman:   fy ? fy.jahr_im_roman   : null,
       geburtsjahr:     fy ? fy.geburtsjahr     : null,
       geburtsjahr_quelle: fy ? fy.geburtsjahr_quelle : null,

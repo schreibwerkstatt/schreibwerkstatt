@@ -1,0 +1,24 @@
+<!-- «In anderes Buch kopieren» einer Passage: Picker-Popover (DESIGN.md
+     «Picker-Popover», Methoden ablage/ablage-book-copy.js). Scope: ablageList. -->
+<template x-teleport="body">
+  <div class="picker-popover ablage-book-picker" x-ref="ablageBookCopy" role="dialog"
+       x-show="bookCopyEntry !== null" x-cloak
+       :aria-label="$app.t('ablage.copyToBook')"
+       :style="{ top: pickerPopoverPos.top + 'px', left: pickerPopoverPos.left + 'px' }"
+       @keydown.escape.window="bookCopyEntry !== null && cancelBookCopy()">
+    <div class="picker-popover__head">
+      <span class="picker-popover__title" x-text="$app.t('ablage.copyToBook')"></span>
+      <span class="picker-popover__subject" x-text="bookCopyEntry?.preview || $app.t('ablage.previewStructure')"></span>
+    </div>
+    <div x-data="combobox({ placeholder: $app.t('ablage.copyToBookPick') })"
+         x-modelable="value" x-model="bookCopyTarget"
+         x-effect="options = ablageBookOptions()"></div>
+    <p class="picker-popover__hint" x-text="$app.t('ablage.copyToBookHint')"></p>
+    <div class="picker-popover__actions">
+      <button type="button" class="btn-compact" @click="applyBookCopy()"
+              :disabled="!bookCopyTarget || bookCopyBusy" x-text="$app.t('common.copy')"></button>
+      <button type="button" data-hotkey="cancel" class="btn-compact" @click="cancelBookCopy()"
+              x-text="$app.t('common.cancel')"></button>
+    </div>
+  </div>
+</template>

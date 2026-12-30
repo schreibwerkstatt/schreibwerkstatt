@@ -53,7 +53,8 @@ export const historyMethods = {
   // Doppelklick-Doppel-Undo) und jede interaktive Mutation kehrt früh zurück —
   // sonst landete ihr Record zwischen Pop und Gegen-Push.
   _historyBusy() { return !!this.busy; },
-  _historySetBusy(flag) { this.busy = flag; },
+  // `_boardWrites` wie in _beginMutation (mutation.js): Beginn und Ende zählen.
+  _historySetBusy(flag) { this._boardWrites = (this._boardWrites || 0) + 1; this.busy = flag; },
 
   // Offenes Beat-Edit-Panel verwerfen, bevor zurückgedreht wird. Sonst gewinnt der
   // Draft: das Panel committet per `@click.outside`, und dieser Document-Listener

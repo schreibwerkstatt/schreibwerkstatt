@@ -1,0 +1,38 @@
+<!-- Elternort-Vorschläge (book/orte-map-parents.js): regelbasiert, je Eintrag
+     übernehmen oder verwerfen. Fragment-Include von orte.html (Liste) und
+     orte-map-view.html (unter der Karte: ein Unterort ohne eigene Position erbt
+     den Pin), Scope `orteCard`. -->
+<div x-show="orteParentSuggestions().length > 0" x-cloak x-data="collapsible()" class="ort-map-parents">
+  <div class="card-section-head">
+    <button type="button" class="collapsible-toggle" x-bind="trigger">
+      <span class="history-chevron" aria-hidden="true" x-bind="chevron"></span>
+      <span x-text="$app.tn('orte.map.parents.title', orteParentSuggestions().length)"></span>
+    </button>
+    <button type="button" class="btn-compact" :disabled="parentSuggestBusy"
+            @click="acceptAllParentSuggestions()" x-text="$app.t('orte.map.parents.acceptAll')"></button>
+  </div>
+  <!-- Zeilen erst aufgeklappt bauen: die Vorschläge sind bei grossen Katalogen so lang wie die Ortsliste. -->
+  <div x-bind="panel"><template x-if="open">
+    <div class="ort-map-parents-list">
+      <p class="card-hint card-hint--sm" x-text="$app.t(orteRealEnabled ? 'orte.map.parents.hint' : 'orte.map.parents.hintList')"></p>
+      <template x-for="s in listWindowed(orteParentSuggestions(), 'parents')" :key="s.id">
+        <div class="ort-map-parent-row">
+          <button type="button" class="entity-ref" x-entity-ref="{ type: 'ort', id: s.id, static: true }"></button>
+          <span class="ort-map-parent-arrow" x-text="$app.t('orte.map.parents.under')"></span>
+          <button type="button" class="entity-ref" x-entity-ref="{ type: 'ort', id: s.parentId, static: true }"></button>
+          <span class="ort-map-parent-via" x-text="$app.t(s.via === 'geo' ? 'orte.map.parents.viaGeo' : 'orte.map.parents.viaName')"></span>
+          <button type="button" class="icon-btn icon-btn--ghost" :disabled="parentSuggestBusy"
+                  @click="acceptParentSuggestion(s)"
+                  :data-tip="$app.t('orte.map.parents.accept')" :aria-label="$app.t('orte.map.parents.accept')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg></button>
+          <button type="button" class="icon-btn icon-btn--ghost" :disabled="parentSuggestBusy"
+                  @click="dismissParentSuggestion(s)"
+                  :data-tip="$app.t('orte.map.parents.dismiss')" :aria-label="$app.t('orte.map.parents.dismiss')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+        </div>
+      </template>
+      <button type="button" class="btn-compact list-window-more"
+              x-show="listWindowRest(orteParentSuggestions(), 'parents') > 0" x-cloak
+              x-list-more="listWindowMore('parents')" @click="listWindowMore('parents')"
+              x-text="$app.t('common.showMore', { n: listWindowRest(orteParentSuggestions(), 'parents') })"></button>
+    </div>
+  </template></div>
+</div>

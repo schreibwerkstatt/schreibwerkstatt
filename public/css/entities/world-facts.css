@@ -12,42 +12,18 @@
 /* Aufgeklappte Liste: Abstand zum Toggle-Kopf darüber. */
 .weltfakten-group .entity-list { margin-top: var(--space-6); }
 
-/* Kategorie-Tag mit Icon + Label: Breite an Inhalt statt feste entity-typ-tag-Spalte. */
-.weltfakten-kat-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2xs);
-  width: auto;
-}
-.weltfakten-kat-tag .icon {
-  width: 0.85em;
-  height: 0.85em;
-  flex-shrink: 0;
-}
-
-.card--weltfakten .tabs-btn .icon { width: 0.9em; height: 0.9em; }
-
-/* Glossar-Zeile: Subjekt als feste linke Schlüssel-Spalte, Aussage rechts
-   daneben (durch dezenten Divider getrennt), Kapitel/Seite darunter im
-   Body-Block. Mehr Padding + Zeilenabstand als die kompakte entity-row,
-   weil dies eine Lese-/Nachschlage-Ansicht ist. Klick klappt das Detail
-   (.entity-detail) mit Prüfung + Aktionen auf, wie bei Szenen/Figuren. */
-.weltfakten-row {
+/* Glossar-Zeile auf der Basis `.entity-row` (Kante, Hover, Auswahl, Schriftgrad):
+   Subjekt als feste linke Spalte, rechts Aussage, Marken, Verweise und Zeilen-Ende.
+   Mehrere Fakten zum selben Subjekt bilden einen Block: Linie nur zwischen Blöcken. */
+.entity-row.weltfakten-row {
   display: grid;
-  grid-template-columns: minmax(6rem, 12rem) 1fr;
+  grid-template-columns: minmax(6rem, 11rem) minmax(0, 1fr);
   align-items: baseline;
-  gap: var(--space-sm);
-  padding: var(--space-10) var(--space-sm);
-  border-left: 3px solid var(--card-accent);
+  gap: var(--space-2xs) var(--space-md);
+  border-bottom: 0;
 }
-
-.weltfakten-item + .weltfakten-item {
-  border-top: 1px solid var(--color-border);
-}
-@media (hover: hover) {
-  .weltfakten-row:hover { background: var(--color-hover); }
-}
-.weltfakten-row--selected { background: var(--color-hover); }
+.weltfakten-item + .weltfakten-item { border-top: 1px solid var(--color-border); }
+.weltfakten-item + .weltfakten-item--folge { border-top-color: transparent; }
 
 /* Aufgeklapptes Detail: Prüfung, dann Aktionen, ggf. Pflegeformular. */
 .weltfakten-detail {
@@ -55,16 +31,11 @@
   flex-direction: column;
   gap: var(--space-sm);
 }
-.weltfakten-detail-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-xs);
-  margin: 0;
-}
+.weltfakten-detail .entity-detail-actions { margin-top: 0; }
 .weltfakten-detail .weltfakten-edit-panel { margin-bottom: 0; }
 
-/* Fakt ohne Subjekt: Aussage füllt die volle Breite, kein Spalten-Divider. */
-.weltfakten-row--nosubj { grid-template-columns: 1fr; }
+/* Fakt ohne Subjekt: Aussage füllt die volle Breite. */
+.entity-row.weltfakten-row--nosubj { grid-template-columns: minmax(0, 1fr); }
 
 .weltfakten-subjekt {
   font-weight: var(--fw-semibold);
@@ -73,17 +44,12 @@
   overflow-wrap: anywhere;
 }
 
-.weltfakten-row-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-  min-width: 0;
-  padding-left: var(--space-sm);
-  border-left: 1px solid var(--color-border);
-}
-.weltfakten-row--nosubj .weltfakten-row-body {
-  padding-left: 0;
-  border-left: none;
+/* Folgezeile: das Subjekt bleibt für Screenreader im Text und erscheint, sobald die
+   Zeile dran ist — mitten in einem langen Block weiss man so, von wem die Rede ist. */
+.weltfakten-item--folge .weltfakten-subjekt { color: var(--color-muted); font-weight: var(--fw-regular); opacity: 0; }
+.weltfakten-item--folge .entity-row--selected .weltfakten-subjekt { opacity: 1; }
+@media (hover: hover) {
+  .weltfakten-item--folge .entity-row:hover .weltfakten-subjekt { opacity: 1; }
 }
 
 /* Die Aussage ist der Titel-Knopf der Zeile (öffnet das Bearbeiten) und liest
@@ -115,12 +81,6 @@
   overflow-wrap: anywhere;
 }
 
-/* «Gepflegt»: vom Autor angelegt/geändert, die Analyse lässt den Fakt stehen. */
-.weltfakten-manual-tag {
-  background: color-mix(in srgb, var(--card-accent) 14%, var(--color-surface));
-  color: var(--color-text);
-}
-
 /* Pflegeformular: Neuanlage über der Liste, Bearbeiten unter der Zeile.
    Rahmen: `.card-edit-panel` (card-blocks.css). */
 .weltfakten-edit-actions {
@@ -137,11 +97,10 @@
 /* Faktencheck-Sektion am Kartenende. */
 .weltfakten-factcheck { margin-top: var(--space-sm); }
 
-.weltfakten-row-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-xs);
+/* Verweise rechts neben der Aussage, wie in den anderen Katalog-Listen. */
+.weltfakten-row-line > .weltfakten-row-meta {
+  flex: 0 0 13rem;
+  justify-content: flex-end;
 }
 
 /* Faktencheck-Urteil unter der Aussage: Urteil als Etikett, bei Abweichung Begründung
@@ -176,9 +135,37 @@
   color: var(--color-muted);
 }
 
+/* «Im Buch festgehalten» im Detail von Figur und Schauplatz (katalog-buchfakten.html). */
+.katalog-buchfakten-list {
+  margin: 0;
+  padding-left: 1.1em;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  font-size: var(--font-size-sm);
+  line-height: 1.55;
+}
+.katalog-buchfakten-list .tag { margin-right: var(--space-2xs); }
+
+/* Schmal: Verweise in eine eigene Zeile unter der Aussage. */
+@media (max-width: 1100px) {
+  .weltfakten-row-line { flex-wrap: wrap; }
+  .weltfakten-row-line > .weltfakten-fakt { flex-basis: 0; }
+  .weltfakten-row-line > .weltfakten-row-meta {
+    order: 1;
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+}
 /* Mobil: Spalten stapeln, Subjekt wird zur Label-Zeile über der Aussage. */
 @media (max-width: 640px) {
-  .weltfakten-row { grid-template-columns: 1fr; gap: var(--space-2xs); }
-  .weltfakten-row-body { padding-left: 0; border-left: none; }
+  .entity-row.weltfakten-row { grid-template-columns: minmax(0, 1fr); }
+  .weltfakten-item--folge .entity-row:not(.entity-row--selected) .weltfakten-subjekt {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 }

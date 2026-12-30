@@ -56,8 +56,16 @@
                 <div class="chat-vorschlag-header">
                   <span class="chat-vorschlag-label" x-text="$app.t('book.settings.stilprofil.suggestion')"></span>
                   <span class="chat-vorschlag-actions">
-                    <button type="button" class="chat-vorschlag-btn" @click="applyStilprofilSuggestion()" x-text="$app.t('chat.apply')"></button>
-                    <button type="button" class="chat-vorschlag-btn chat-vorschlag-btn--ghost" @click="discardStilprofilSuggestion()" x-text="$app.t('chat.discard')"></button>
+                    <button type="button" class="icon-btn icon-btn--ghost icon-btn--success"
+                      @click="applyStilprofilSuggestion()"
+                      :data-tip="$app.t('chat.apply')" :aria-label="$app.t('chat.apply')">
+                      <svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
+                    </button>
+                    <button type="button" class="icon-btn icon-btn--ghost"
+                      @click="discardStilprofilSuggestion()"
+                      :data-tip="$app.t('chat.discard')" :aria-label="$app.t('chat.discard')">
+                      <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
+                    </button>
                   </span>
                 </div>
                 <div class="chat-vorschlag-diff">

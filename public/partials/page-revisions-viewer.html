@@ -149,6 +149,14 @@
                   x-text="$app.t('editor.revisions.viewer.close')"></button>
           <button type="button"
                   class="confirm-dialog-btn"
+                  x-show="canWrite()"
+                  @mousedown.prevent
+                  @click="stashFromViewer()"
+                  :disabled="viewerStashBusy || viewerLoading || !viewerBody"
+                  :data-tip="$app.t('ablage.fromRevisionTip')"
+                  x-text="$app.t('ablage.copyToTitle')"></button>
+          <button type="button"
+                  class="confirm-dialog-btn"
                   x-show="canWrite() && hasViewerPrev()"
                   @click="restorePreviousFromViewer()"
                   :disabled="!canRestore() || restoringId !== null || viewerLoading"

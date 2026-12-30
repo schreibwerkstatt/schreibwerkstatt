@@ -18,6 +18,7 @@ require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
 const { factKey } = require('./world-facts');
 const { LOC_MANUAL_FIELDS, serializeManualFields } = require('./location-fields');
+const { FIG_MANUAL_FIELDS, serializeManualFields: serializeFigureFields } = require('./figures/fields');
 
 const FIG_COPY_COLS = [
   'name', 'kurzname', 'typ', 'geburtstag', 'geschlecht', 'beruf', 'beschreibung',
@@ -85,9 +86,9 @@ function copyFromPrequel(sourceBookId, targetBookId, userEmail, sel = {}) {
     const srcFigs = db.prepare(`SELECT * FROM figures WHERE book_id = ? AND user_email IS ? AND stale = 0`)
       .all(sourceBookId, email).filter(r => want.fig.has(r.id));
     const insFig = db.prepare(`
-      INSERT INTO figures (${FIG_COPY_COLS.join(', ')}, book_id, user_email, fig_id, manually_edited, ki_name,
+      INSERT INTO figures (${FIG_COPY_COLS.join(', ')}, book_id, user_email, fig_id, manually_edited, manual_fields, ki_name,
         origin_figure_id, stale, updated_at)
-      VALUES (${FIG_COPY_COLS.map(c => '@' + c).join(', ')}, @book_id, @user_email, @fig_id, 1, NULL,
+      VALUES (${FIG_COPY_COLS.map(c => '@' + c).join(', ')}, @book_id, @user_email, @fig_id, 1, @manual_fields, NULL,
         @origin, 0, ${NOW_ISO_SQL})`);
     const parkFig = db.prepare("UPDATE figures SET fig_id = 'man_' || id WHERE id = ?");
     const insAlias = db.prepare('INSERT OR IGNORE INTO figure_aliases (figure_id, book_id, alias) VALUES (?, ?, ?)');
@@ -111,7 +112,8 @@ function copyFromPrequel(sourceBookId, targetBookId, userEmail, sel = {}) {
     for (const r of srcFigs) {
       if (t.figOrigin.has(r.id) || t.figName.has(_norm(r.name))) continue;
       const row = Object.fromEntries(FIG_COPY_COLS.map(c => [c, r[c] ?? null]));
-      const id = insFig.run({ ...row, book_id: targetBookId, user_email: email, fig_id: `carry_${r.id}`, origin: r.id })
+      const id = insFig.run({ ...row, book_id: targetBookId, user_email: email, fig_id: `carry_${r.id}`, origin: r.id,
+        manual_fields: serializeFigureFields(new Set(FIG_MANUAL_FIELDS)) })
         .lastInsertRowid;
       parkFig.run(id);
       for (const a of selAlias.all(r.id)) insAlias.run(id, targetBookId, a.alias);

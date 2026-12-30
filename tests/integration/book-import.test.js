@@ -589,6 +589,10 @@ test('Werk-Round-Trip: Publikation, Plot, Share, KI-Ergebnis, Chat-Bild, Quelle 
   // Aktiver Inhalt in einer Passage (fremdes .swbook): fällt beim Import im Sanitizer.
   ins(`INSERT INTO book_stash (book_id,page_id,user_email,html,created_at) VALUES (?,NULL,?,?,?)`, 962, OTHER,
     '<div onclick="alert(1)">Vom Koautor</div><script>alert(2)</script><a href="javascript:alert(3)">x</a>', iso);
+  // Passage mit eigener Bildkopie (page_images.stash_id): das Bild reist mit.
+  const imgStash = ins('INSERT INTO book_stash (book_id,page_id,user_email,html,created_at) VALUES (?,NULL,?,?,?)', 962, OWNER, '', iso);
+  const stashImg = ins("INSERT INTO page_images (stash_id,mime,width,height,size,image) VALUES (?,'image/png',4,3,2,?)", imgStash, Buffer.from([7, 8]));
+  db.prepare('UPDATE book_stash SET html = ? WHERE id = ?').run(`<figure><img src="/content/page-image/${stashImg}" alt=""><figcaption>Bild</figcaption></figure>`, imgStash);
   // Welt-Fakt: gepflegter Ersatz mit manuellem Kapitel-Bezug + Unterdrückung, die auf ihn zeigt.
   const wf = ins("INSERT INTO world_facts (book_id,kategorie,subjekt,fakt,user_email,manually_edited,updated_at) VALUES (?,'ort','Turm','Der Turm hat sieben Stockwerke',?,1,?)", 962, OWNER, iso);
   ins('INSERT INTO world_fact_chapters (fact_id,chapter_id,manual) VALUES (?,?,1)', wf, 9621);
@@ -660,8 +664,12 @@ test('Werk-Round-Trip: Publikation, Plot, Share, KI-Ergebnis, Chat-Bild, Quelle 
   const step = one('SELECT * FROM book_submission_events WHERE submission_id = ?', sub.id);
   assert.deepEqual([step.kind, step.on_date, step.note, step.snapshot_id], ['nachgefasst', '2026-06-01', 'Mail', null], 'Verlauf reist mit');
   const stashRows = db.prepare('SELECT page_id, user_email, html FROM book_stash WHERE book_id = ? ORDER BY id').all(nb);
-  assert.equal(stashRows.length, 2, 'Ablage reist für alle Mitautoren, nicht nur für den Exportierenden');
-  assert.deepEqual(stashRows.map(r => [r.page_id, r.user_email]), [[newPage, OWNER], [null, OWNER]]);
+  assert.equal(stashRows.length, 3, 'Ablage reist für alle Mitautoren, nicht nur für den Exportierenden');
+  assert.deepEqual(stashRows.map(r => [r.page_id, r.user_email]), [[newPage, OWNER], [null, OWNER], [null, OWNER]]);
+  const newStashImg = Number(/page-image\/(\d+)/.exec(stashRows[2].html)[1]);
+  assert.notEqual(newStashImg, stashImg);
+  const imgRow = one('SELECT i.image, i.width, i.page_id, s.book_id FROM page_images i JOIN book_stash s ON s.id = i.stash_id WHERE i.id = ?', newStashImg);
+  assert.deepEqual([[...imgRow.image], imgRow.width, imgRow.page_id, imgRow.book_id], [[7, 8], 4, null, nb], 'Bild der Passage reist mit');
   assert.match(stashRows[1].html, /Vom Koautor/);
   assert.doesNotMatch(stashRows[1].html, /<script|onclick|javascript:/i, 'Ablage-Passage läuft durch cleanPageHtml');
 
@@ -717,4 +725,69 @@ test('Blog-Daten-Round-Trip: Beitragsbild (nicht im Text) reist mit und zeigt au
   const row = db.prepare('SELECT page_id, image FROM page_images WHERE id = ?').get(meta.featuredImageId);
   assert.equal(row.page_id, newPage);
   assert.deepEqual([...row.image], [7, 7, 7]);
+});
+
+test('Ablage-Import: ein beschädigtes Bild zeigt danach auf keines, nie auf eine fremde ID', () => {
+  const { db } = require('../../db/schema');
+  const { markStashImageRefs, restoreWerk } = require('../../db/book-migration-data/werk');
+  const iso = new Date().toISOString();
+  db.prepare('INSERT INTO books (book_id,name,owner_email,created_at,updated_at) VALUES (964,?,?,?,?)').run('Ziel', OWNER, iso, iso);
+  const stashImages = [{ id: 41, stash_id: 5, mime: 'image/png', image: { __b64: 'Bwg=' } }, { id: 42, stash_id: 5, mime: 'image/png', image: null }];
+  const html = markStashImageRefs('<img src="/content/page-image/41"><img src="/content/page-image/42">', stashImages);
+  restoreWerk(964, { stashImages, tables: { book_stash: [{ id: 5, book_id: 1, html, created_at: iso }] } },
+    { email: OWNER, pageOf: () => null, chapterOf: () => null });
+  const row = db.prepare('SELECT id, html FROM book_stash WHERE book_id = 964').get();
+  const own = db.prepare('SELECT id FROM page_images WHERE stash_id = ?').get(row.id).id;
+  assert.equal(row.html, `<img src="/content/page-image/${own}"><img src="/content/page-image/0">`);
+});
+
+test('Import: ein nicht mitgereistes Bild zeigt danach auf keines, nie auf eine fremde ID', async () => {
+  const { insertPageImage, getPageImage } = require('../../db/page-images');
+  const { db } = require('../../db/schema');
+  const iso = new Date().toISOString();
+  for (const [id, name] of [[965, 'Quelle'], [966, 'Fremd']]) {
+    db.prepare('INSERT INTO books (book_id,name,owner_email,created_at,updated_at) VALUES (?,?,?,?,?)').run(id, name, OWNER, iso, iso);
+  }
+  const page = await contentStore.createPage({ book_id: 965, name: 'A', html: '<p>x</p>' }, reqCtx);
+  const nur = await contentStore.createPage({ book_id: 965, name: 'B', html: '<p>x</p>' }, reqCtx);
+  const other = await contentStore.createPage({ book_id: 966, name: 'C', html: '<p>x</p>' }, reqCtx);
+  const own = Number(insertPageImage({ pageId: page.id, mime: 'image/png', image: Buffer.from([1]) }));
+  const foreign = Number(insertPageImage({ pageId: other.id, mime: 'image/png', image: Buffer.from([2]) }));
+  const fig = (id) => `<figure><img src="/content/page-image/${id}" alt=""></figure>`;
+  await contentStore.savePage(page.id, { html: fig(own) + fig(foreign) }, reqCtx);
+  await contentStore.savePage(nur.id, { html: fig(foreign) }, reqCtx);
+  db.prepare('INSERT INTO book_stash (book_id,user_email,html,created_at) VALUES (965,?,?,?)').run(OWNER, fig(foreign), iso);
+
+  const job = await runImport(await buildBundleBuffer(965, { werk: true }, { scopeEmail: OWNER, withImages: true }));
+  assert.equal(job.status, 'done', job.error || '');
+  const nb = job.result.bookId;
+  const ids = (html) => [...html.matchAll(/page-image\/(\d+)/g)].map((m) => Number(m[1]));
+  const html = (name) => db.prepare('SELECT body_html FROM pages WHERE book_id = ? AND page_name = ?').get(nb, name).body_html;
+  const [neu, weg] = ids(html('A'));
+  assert.equal(getPageImage(neu).book_id, nb, 'eigenes Bild reist mit');
+  assert.equal(weg, 0);
+  assert.deepEqual(ids(html('B')), [0], 'auch im Abschnitt ohne ein einziges mitgereistes Bild');
+  const revs = db.prepare('SELECT body_html FROM page_revisions WHERE book_id = ?').all(nb);
+  assert.ok(revs.length, 'Revisionen vorhanden');
+  for (const r of revs) {
+    for (const id of ids(r.body_html)) assert.ok(id === 0 || id === neu, `Revision zeigt auf fremde ID ${id}`);
+  }
+  assert.deepEqual(ids(db.prepare('SELECT html FROM book_stash WHERE book_id = ?').get(nb).html), [0], 'Ablage');
+});
+
+test('Import: bekommt ein Bild zufällig seine alte ID wieder, bleibt es im Text', async () => {
+  const { insertPageImage } = require('../../db/page-images');
+  const { materializeOps } = require('../../lib/bundle-apply');
+  const { db } = require('../../db/schema');
+  const iso = new Date().toISOString();
+  db.prepare('INSERT INTO books (book_id,name,owner_email,created_at,updated_at) VALUES (967,?,?,?,?)').run('Umzug', OWNER, iso, iso);
+  // Die nächste vergebene ID: das ist beim Umzug auf eine frische Instanz der Normalfall.
+  const probe = await contentStore.createPage({ book_id: 967, name: 'P', html: '<p>x</p>' }, reqCtx);
+  const next = Number(insertPageImage({ pageId: probe.id, mime: 'image/png', image: Buffer.from([1]) })) + 1;
+  const op = { op: 'page', srcId: null, parentTempId: null, name: 'Mit Bild', html: `<figure><img src="/content/page-image/${next}" alt=""></figure>`, images: [{ oldId: next, mime: 'image/png', width: 1, height: 1, b64: 'Bwg=' }] };
+  const r = await materializeOps(967, [op], reqCtx, { dropMissingImages: true });
+  assert.equal(r.failed, 0);
+  const row = db.prepare("SELECT p.body_html, i.id FROM pages p JOIN page_images i ON i.page_id = p.page_id WHERE p.book_id = 967 AND p.page_name = 'Mit Bild'").get();
+  assert.equal(Number(row.id), next, 'Voraussetzung: gleiche ID');
+  assert.match(row.body_html, new RegExp(`/content/page-image/${next}"`));
 });

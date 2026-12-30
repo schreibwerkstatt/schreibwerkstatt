@@ -1,7 +1,8 @@
 // Tastaturweg in die Leiste neben dem Notebook-Editor: ⌘/Strg+Shift+1 =
-// Abschnitts-Chat, ⌘/Strg+Shift+2 = Ideen zum Abschnitt, ⌘/Strg+Shift+3 =
-// Ablage (docs/ablage.md; kein Eingabefeld — Fokus geht in die Liste, eine
-// Markierung wird nicht zitiert). Gilt in Lese- und
+// Abschnitts-Chat, ⌘/Strg+Shift+2 = Ideen zum Abschnitt, ⌘/Strg+Shift+8 =
+// Ablage (docs/ablage.md; 3 bis 6 sind auf dem Mac Bildschirmfotos). Die Ablage hat
+// kein Eingabefeld, der Fokus geht in die Liste; steht eine Markierung, legt das
+// Kürzel sie ab statt zu öffnen (ablage/stash-hotkey.js). Gilt in Lese- und
 // Bearbeiten-Ansicht des Notebook-Editors, nicht im Focus-Editor (dort ist die
 // Leiste ausgeblendet) und nicht im Bucheditor.
 //
@@ -23,7 +24,7 @@ import { openCardWith, CARD_REQUEST } from '../cards/card-request.js';
 import { NORMAL_SELECTOR } from './shared/active-editor.js';
 import { focusWhenVisible } from '../utils/focus-when-visible.js';
 
-const SLOT_BY_CODE = { Digit1: 'chat', Digit2: 'ideen', Digit3: 'ablage' };
+const SLOT_BY_CODE = { Digit1: 'chat', Digit2: 'ideen', Digit8: 'ablage' };
 
 // Eingabefeld der jeweiligen Leiste (partials/chat.html bzw. ideen.html).
 const INPUT_SEL = {
@@ -110,6 +111,7 @@ export const asideHotkeyMethods = {
 
   handleAsideHotkey(event) {
     if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.altKey) return;
+    if (event.defaultPrevented) return; // Markierung abgelegt (ablage/stash-hotkey.js)
     const slot = SLOT_BY_CODE[event.code];
     if (!slot) return;
     if (!this.canOpenPageAside(slot)) return;

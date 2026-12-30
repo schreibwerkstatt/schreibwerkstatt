@@ -1,0 +1,26 @@
+<!-- Markierung direkt in einen anderen Abschnitt (docs/ablage.md): Picker-Popover
+     am Bubble-Knopf, Scope editorToolbarCard (toolbar/to-section.js). -->
+<template x-teleport="body">
+  <div class="picker-popover to-section-picker" x-ref="toSectionPicker" role="dialog"
+       x-show="toSectionText !== null" x-cloak
+       x-effect="if (!$app.editMode || $app.focusActive) cancelToSection()"
+       :aria-label="$app.t('ablage.toSection')"
+       :style="{ top: pickerPopoverPos.top + 'px', left: pickerPopoverPos.left + 'px' }"
+       @keydown.escape.window="cancelToSection()">
+    <div class="picker-popover__head">
+      <span class="picker-popover__title" x-text="$app.t('ablage.toSection')"></span>
+      <span class="picker-popover__subject" x-text="toSectionText || $app.t('ablage.previewStructure')"></span>
+    </div>
+    <div x-data="entityPicker({ entity: 'custom', placeholder: $app.t('ablage.toSectionPick'), items: () => toSectionOptions() })"
+         x-modelable="value" x-model="toSectionKey"></div>
+    <p class="picker-popover__hint" x-text="$app.t('ablage.toSectionHint')"></p>
+    <div class="picker-popover__actions">
+      <button type="button" class="btn-compact" @click="applyToSection({ move: true })"
+              :disabled="!toSectionKey || toSectionBusy" x-text="$app.t('ablage.toSectionMove')"></button>
+      <button type="button" class="btn-compact" @click="applyToSection({ move: false })"
+              :disabled="!toSectionKey || toSectionBusy" x-text="$app.t('common.copy')"></button>
+      <button type="button" data-hotkey="cancel" class="btn-compact" @click="cancelToSection()"
+              x-text="$app.t('common.cancel')"></button>
+    </div>
+  </div>
+</template>

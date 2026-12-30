@@ -3,7 +3,8 @@
 //
 // Ein Alias ist ein vom Autor bestätigter Name, unter dem der Ort im Text ebenfalls
 // steht — er entsteht beim manuellen Zusammenführen (Name/ki_name der weggemergten
-// Quelle, db/entity-merge.js#mergeLocations). Gelesen wird er vom Cross-Run-Abgleich
+// Quelle, db/entity-merge.js#mergeLocations) oder im Pflegeformular der Karte
+// (db/locations-edit.js → replaceLocationAliases). Gelesen wird er vom Cross-Run-Abgleich
 // (locations-write.js#planOrteMatch → lib/entity-match.js#matchLocations), damit der
 // weggemergte Ort bei der nächsten Komplettanalyse nicht als eigener Eintrag
 // wiederkehrt. Muster db/figures/aliases.js: Anzeigeform speichern, über
@@ -44,13 +45,60 @@ function addLocationAliases(locationId, bookId, names) {
   const ins = db.prepare('INSERT OR IGNORE INTO location_aliases (location_id, book_id, alias) VALUES (?, ?, ?)');
   const added = [];
   for (const raw of names || []) {
-    const alias = String(raw || '').trim().replace(/\s+/g, ' ').slice(0, MAX_ALIAS_LEN);
+    const alias = _clean(raw);
     const key = normLocName(alias);
     if (!key || seen.has(key)) continue;
     seen.add(key);
     if (ins.run(locationId, bookId, alias).changes) added.push(alias);
   }
   return added;
+}
+
+const _clean = raw => String(raw ?? '').trim().replace(/\s+/g, ' ').slice(0, MAX_ALIAS_LEN);
+
+/** Ersetzt die Aliasse eines Orts durch `names` (Pflegeformular). Verglichen wird über
+ *  normLocName; ein schon vorhandener Alias behält seine Zeile
+ *  und übernimmt höchstens die neue Schreibweise. Trägt ein anderer Ort
+ *  desselben Buchs/Users einen NEUEN Alias als Name, Analysename oder Alias, wird nichts
+ *  geschrieben: der nächste Lauf faltete sonst beide Orte zusammen (foldIncomingAliases).
+ *  Rückgabe: { taken: { alias, other } } oder { changed }. */
+function replaceLocationAliases(locationId, bookId, userEmail, names) {
+  const have = new Map(db.prepare('SELECT id, alias FROM location_aliases WHERE location_id = ?').all(locationId)
+    .map(r => [normLocName(r.alias), r]));
+  const self = db.prepare('SELECT name FROM locations WHERE id = ? AND book_id = ?').get(locationId, bookId);
+  if (!self) return { changed: false };
+  // Nur der sichtbare Name: den Analysenamen eines umbenannten Orts darf der Autor
+  // ausdrücklich als weiteren Namen führen.
+  const own = normLocName(self.name);
+  const wanted = new Map();
+  for (const raw of names || []) {
+    const alias = _clean(raw);
+    const key = normLocName(alias);
+    if (key && !wanted.has(key) && (have.has(key) || own !== key)) wanted.set(key, alias);
+  }
+  const fresh = [...wanted].filter(([k]) => !have.has(k));
+  if (fresh.length) {
+    const others = db.prepare('SELECT id, name, ki_name FROM locations WHERE book_id = ? AND user_email IS ? AND id <> ?')
+      .all(bookId, userEmail || null, locationId);
+    const aliasMap = listLocationAliasesByLocation(bookId, userEmail);
+    const owner = new Map();
+    for (const o of others) {
+      for (const n of [o.name, o.ki_name, ...(aliasMap.get(o.id) || [])]) {
+        const k = normLocName(n);
+        if (k && !owner.has(k)) owner.set(k, o.name);
+      }
+    }
+    for (const [k, alias] of fresh) if (owner.has(k)) return { taken: { alias, other: owner.get(k) } };
+  }
+  const gone = [...have].filter(([k]) => !wanted.has(k)).map(([, r]) => r.id);
+  const respelled = [...wanted].filter(([k, alias]) => have.has(k) && have.get(k).alias !== alias);
+  const del = db.prepare('DELETE FROM location_aliases WHERE id = ?');
+  const ins = db.prepare('INSERT OR IGNORE INTO location_aliases (location_id, book_id, alias) VALUES (?, ?, ?)');
+  for (const id of gone) del.run(id);
+  const upd = db.prepare('UPDATE OR IGNORE location_aliases SET alias = ? WHERE id = ?');
+  for (const [k, alias] of respelled) upd.run(alias, have.get(k).id);
+  for (const [, alias] of fresh) ins.run(locationId, bookId, alias);
+  return { changed: gone.length > 0 || fresh.length > 0 || respelled.length > 0 };
 }
 
 /** Liefert ein Lauf neben dem Namen eines Bestandsorts auch einen seiner Aliasse, sind
@@ -99,4 +147,4 @@ function _foldInto(target, src) {
   }
 }
 
-module.exports = { listLocationAliasesByLocation, addLocationAliases, foldIncomingAliases };
+module.exports = { listLocationAliasesByLocation, addLocationAliases, replaceLocationAliases, foldIncomingAliases };

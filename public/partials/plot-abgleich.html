@@ -22,11 +22,14 @@
               <span class="badge badge-neutral" x-text="$app.t('plot.abgleich.ergebnis.' + (b.status === 'geplant' ? 'schonImText' : b.abgleich.ergebnis))"></span>
               <span class="badge badge-warn" x-show="b.abgleich.veraltet" :data-tip="$app.t('plot.abgleich.staleTip')"
                     x-text="$app.t('plot.abgleich.stale')"></span>
-              <button type="button" class="btn-compact plot-abgleich-action" :disabled="busy" x-show="b.status === 'geplant'"
-                      @click="promoteBeat(b)" x-text="$app.t('plot.anchor.promote.action')"></button>
-              <button type="button" class="btn-compact plot-abgleich-action" :disabled="busy" x-show="b.status !== 'geplant'"
-                      @click="setAbgleichGewollt(b, !b.abgleich.gewollt)"
-                      x-text="b.abgleich.gewollt ? $app.t('plot.abgleich.gewolltUndo') : $app.t('plot.abgleich.gewollt')"></button>
+              <span class="plot-abgleich-actions">
+                <button type="button" class="btn-compact plot-abgleich-action" :disabled="busy" x-show="b.status === 'geplant'"
+                        @click="promoteBeat(b)" x-text="$app.t('plot.anchor.promote.action')"></button>
+                <button type="button" class="btn-compact plot-abgleich-action" :disabled="busy" x-show="b.status !== 'geplant'"
+                        @click="setAbgleichGewollt(b, !b.abgleich.gewollt)"
+                        x-text="b.abgleich.gewollt ? $app.t('plot.abgleich.gewolltUndo') : $app.t('plot.abgleich.gewollt')"></button>
+                <button type="button" x-show="b.status !== 'geplant' && !b.abgleich.gewollt" x-idee-capture="abgleichIdeeSpec(b)"></button>
+              </span>
             </div>
             <p class="plot-abgleich-satz" x-text="abgleichHinweis(b)"></p>
             <div class="plot-abgleich-beleg" x-show="b.abgleich.page_id">

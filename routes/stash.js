@@ -9,10 +9,12 @@
 // beim Wiedereinfügen neue Block-IDs vergibt (zwei Blöcke mit derselben ID
 // verlören im Block-Merge still Text).
 const express = require('express');
-const { aclParamGuard, sessionEmail } = require('../lib/acl');
+const { aclParamGuard, guardBook, resolveBookRole, sessionEmail } = require('../lib/acl');
 const { bookParamHandler } = require('../lib/log-context');
 const { toIntId } = require('../lib/validate');
 const { cleanFragment } = require('../lib/clean-page-body');
+const { transferPassage } = require('../lib/passage-transfer');
+const { emitBookMeta } = require('../lib/book-events');
 const stash = require('../db/book-stash');
 const { passageHasContent, stashText, stashPreview, stashCharCount, stashNeedsNotebook, STASH_NOTE_MAX } = require('../lib/ablage-text');
 const logger = require('../logger');
@@ -61,6 +63,9 @@ function _matches({ entry, text }, q) {
   return hay.includes(q);
 }
 
+// Bilder kopiert die Passage nur aus Büchern, die der User lesen darf.
+const _canReadBook = (req) => (bookId) => !!resolveBookRole(req, bookId);
+
 router.get('/:book_id', aclParamGuard('viewer'), (req, res) => {
   const q = typeof req.query.q === 'string' ? req.query.q.trim().toLocaleLowerCase() : '';
   let rows = stash.listStash(req.bookId).map(_listEntry);
@@ -82,8 +87,28 @@ router.post('/:book_id', aclParamGuard('editor'), jsonBody, async (req, res) => 
     return res.status(status).json({ error_code, ...(params ? { params } : {}) });
   }
   const pageId = req.body?.page_id == null ? null : toIntId(req.body.page_id);
-  const row = stash.createStashEntry(req.bookId, { pageId, userEmail: sessionEmail(req), html });
+  const row = await stash.createStashEntry(req.bookId, { pageId, userEmail: sessionEmail(req), html, canReadBook: _canReadBook(req) });
   logger.info(`Ablage: Passage ${row.id} abgelegt (Abschnitt ${row.page_id ?? '-'}, ${html.length} Zeichen HTML).`);
+  res.status(201).json(row);
+});
+
+// Passage in die Ablage eines anderen Buchs legen (Kopie, das Original bleibt).
+// Lesen am Quellbuch, Schreiben am Zielbuch. Bilder und Notiz kommen mit, eigene
+// Quellen werden dem Zielbuch zugeordnet; Querverweise ins alte Buch und fremde
+// Quellenangaben werden zu Text (lib/passage-transfer.js). `guardBook` stellt den
+// Request-Kontext auf das Zielbuch — dort meldet liveWrites die Änderung.
+router.post('/:book_id/:id/copy', aclParamGuard('viewer'), jsonBody, async (req, res) => {
+  const sourceBookId = req.bookId;
+  const id = toIntId(req.params.id);
+  const targetId = toIntId(req.body?.target_book_id);
+  if (!targetId || targetId === sourceBookId) return res.status(400).json({ error_code: 'INVALID_BOOK_ID' });
+  if (!guardBook(req, res, targetId, 'editor')) return;
+  const entry = id && stash.getStashEntry(sourceBookId, id);
+  if (!entry) return res.status(404).json({ error_code: 'STASH_NOT_FOUND' });
+  const { html, linked } = await transferPassage(entry.html, { targetBookId: targetId, userEmail: sessionEmail(req) });
+  const row = await stash.createStashEntry(targetId, { userEmail: sessionEmail(req), html, note: entry.note, canReadBook: _canReadBook(req) });
+  if (linked) emitBookMeta(targetId, 'quellen');
+  logger.info(`Ablage: Passage ${id} aus Buch ${sourceBookId} als ${row.id} übernommen (${linked} Quellen neu zugeordnet).`);
   res.status(201).json(row);
 });
 
@@ -105,10 +130,15 @@ router.patch('/:book_id/:id', aclParamGuard('editor'), jsonBody, (req, res) => {
   res.json(_listEntry(row).entry);
 });
 
-router.delete('/:book_id/:id', aclParamGuard('editor'), (req, res) => {
+// `?to_page=`: gerade in diesen Abschnitt eingefügt, die Bilder gehen an ihn über.
+router.delete('/:book_id/:id', aclParamGuard('editor'), async (req, res) => {
   const id = toIntId(req.params.id);
-  if (!id || !stash.deleteStashEntry(req.bookId, id)) return res.status(404).json({ error_code: 'STASH_NOT_FOUND' });
-  logger.info(`Ablage: Passage ${id} gelöscht.`);
+  const toPageId = req.query.to_page == null ? null : toIntId(req.query.to_page);
+  if (req.query.to_page != null && !(toPageId && stash.isPageInBook(toPageId, req.bookId))) {
+    return res.status(400).json({ error_code: 'INVALID_PAGE_ID' });
+  }
+  if (!id || !(await stash.deleteStashEntry(req.bookId, id, { toPageId }))) return res.status(404).json({ error_code: 'STASH_NOT_FOUND' });
+  logger.info(`Ablage: Passage ${id} gelöscht${toPageId ? ` (eingefügt in Abschnitt ${toPageId})` : ''}.`);
   res.json({ ok: true });
 });
 

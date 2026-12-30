@@ -45,7 +45,7 @@
   font-size: var(--font-size-xs);
   text-transform: uppercase;
   letter-spacing: var(--tracking-caps);
-  color: var(--color-muted);
+  color: var(--color-tag-text);
   background: var(--color-hover);
 }
 .synonym-picker-header {

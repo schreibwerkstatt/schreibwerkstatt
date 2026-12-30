@@ -10,12 +10,16 @@
 //     und _reloadVisibleBookCards genutzt)
 //   - `patchOrtCoords` (Koordinaten-Patch für Geo-Edits) und die Pflege-Calls
 //     `createOrt`/`updateOrt`/`deleteOrt` (book/orte.js)
+import { CARD_REQUEST } from './card-request.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { memoMethods } from './card-memo.js';
 import { activeFilterId, sameId } from '../chapter-filter.js';
 import { orteMapMethods } from '../book/orte-map.js';
 import { orteEditMethods, closedOrtEdit } from '../book/orte-edit.js';
 import { orteInsightMethods } from '../book/orte-insights.js';
+import { orteIdentityState, orteIdentityMethods } from '../book/orte-identity.js';
+import { ORTE_AUFRAEUM_KEYS, orteFilterMethods } from '../book/orte-filter.js';
+import { catalogListToken } from './catalog-store.js';
 import { lsGet, lsSet } from '../safe-storage.js';
 import { formatLastRun } from '../utils/date.js';
 import { fetchJson } from '../utils/net.js';
@@ -62,6 +66,7 @@ export function registerOrteCard() {
     mapLayer: lsGet('orte.mapLayer') === 'satellite' ? 'satellite' : 'map', // Kartenhintergrund
     _placeEscHandler: null,   // Esc-Listener (Capture) während des Platzier-Modus
     _searchHitLayer: null,    // Leaflet-Kreis am Suchtreffer (Runtime-Handle)
+    _mapOpenTurn: 0,          // zählt ensureOrteMap-Aufrufe; nur der letzte wartende baut
     _zoomAnchor: null,        // Zoom-Anker nach Drag/Platzieren (orte-map.js#_installZoomAnchor)
     _geoRev: 0,               // zählt Koordinaten-Änderungen in place → Memo-Dep der Karten-Listen
     _memos: {},               // Memo-Speicher (card-memo.js)
@@ -90,7 +95,9 @@ export function registerOrteCard() {
     // Liste rendert schrittweise (list-window.js): bei ~1000 Orten sonst Sekunden Main-Thread.
     ...listWindowState(LIST_WINDOW_STEP_HEAVY),
     _lifecycle: null,
-    // Pflege-Formular (book/orte-edit.js): { mode: null|'new'|'edit', id, draft, busy, error }.
+    // Kennungswechsel nach einem Analyse-Lauf (book/orte-identity.js).
+    ...orteIdentityState(),
+    // Pflege-Formular (book/orte-edit.js): { mode: null|'new'|'edit', id, rowId, draft, orig, busy, error }.
     ortEdit: closedOrtEdit(),
     plotBacklinks: {},        // loc_id → Beats der Plot-Werkstatt (Detail „Im Plot“), non-fatal
     // «Zusammenführen mit …» (Menü, Zeilen-Knopf verwaister Orte): geteilter Merge-Picker.
@@ -103,7 +110,14 @@ export function registerOrteCard() {
         // 'map' nicht persistieren — Tab existiert nur bei orte_real.
         if (v === 'list' || v === 'grid') lsSet('orte.viewMode', v);
         if (v === 'map') this.ensureOrteMap();
+        else this.cancelPlaceOrt();
+        // Das Bearbeiten-Formular steht nur in der Liste: beim Verlassen speichern wie
+        // beim Klick daneben, sonst bliebe es unsichtbar offen.
+        if (v !== 'list') this.commitOrtEdit();
       });
+      // Vor allen anderen Katalog-Beobachtern: erst die Kennungen nachziehen.
+      this._merkeOrtRowIds();
+      this.$watch(() => catalogListToken('orte'), () => this._ortIdentitaetAbgleich(Alpine.store('catalog').orte));
       // Karten-Marker reaktiv an den Filter koppeln. orteFiltered ist die
       // Marker-Quelle, aber Leaflet zeichnet imperativ — ohne Watch bleiben die
       // Marker nach Such-/Filteraenderung (inkl. Reset) stehen, waehrend die
@@ -132,8 +146,10 @@ export function registerOrteCard() {
       this._lifecycle = setupCardLifecycle(this, {
         name: 'orte',
         showFlag: 'showOrteCard',
+        tabRequest: { key: CARD_REQUEST.ORTE_TAB, apply: (tab) => { this.viewMode = tab; }, current: () => this.viewMode },
         timerKeys: ['_geocodeJobTimer', '_orteMapStatusTimer'],
         resetState: { plotBacklinks: {}, orteError: '', staleDeleting: false, orteRealEnabled: false, geocodingId: null, geocodingAll: false, geoHistoryBusy: false, parentSuggestBusy: false, highlightOrtId: null, orteMapStatus: '', ...entityMergePickerResetState(), ...listWindowState(LIST_WINDOW_STEP_HEAVY) },
+        onHide: () => this.cancelPlaceOrt(),
         load: (root) => { this.loadPlotBacklinks('location'); return root.loadOrte(Alpine.store('nav').selectedBookId); },
         onShow: async (root) => {
           const tasks = [root.loadOrte(Alpine.store('nav').selectedBookId), this.loadOrteReal(), this.loadPlotBacklinks('location')];
@@ -143,7 +159,7 @@ export function registerOrteCard() {
         extraListeners: [
           // Buchwechsel: Map verwerfen + auf Liste zuruecksetzen — neues Buch ist
           // evtl. nicht orte_real, und Marker-Daten stammen vom alten Buch.
-          { type: EVT.BOOK_CHANGED, handler: () => { this._teardownMap(); this.ortEdit = closedOrtEdit(); if (this.viewMode === 'map') this.viewMode = 'list'; } },
+          { type: EVT.BOOK_CHANGED, handler: () => { this._teardownMap(); this.ortEdit = closedOrtEdit(); this.ortIdentityNotice = ''; if (this.viewMode === 'map') this.viewMode = 'list'; } },
           { type: EVT.VIEW_RESET, handler: () => { this._teardownMap(); if (this.viewMode === 'map') this.viewMode = 'list'; } },
         ],
       });
@@ -161,7 +177,7 @@ export function registerOrteCard() {
     get orteFiltered() {
       const root = window.__app;
       const f = Alpine.store('catalogUi').orteFilters;
-      const sig = [root.$store.catalog.orte, root.$store.catalog.szenen, root.$store.catalog.figuren, f.suche || '', f.figurId || '', f.kapitelId || '', f.szeneId || '', root._chapterLabelMap, root._chapterIdOrderMap];
+      const sig = [root.$store.catalog.orte, root.$store.catalog.szenen, root.$store.catalog.figuren, f.suche || '', f.figurId || '', f.kapitelId || '', f.szeneId || '', ...ORTE_AUFRAEUM_KEYS.map(k => f[k] || ''), root._chapterLabelMap, root._chapterIdOrderMap];
       const c = this._orteFilteredCache;
       if (c && c.sig.length === sig.length && c.sig.every((v, i) => v === sig[i])) return c.val;
       const { val, depth } = this._nestByParent(this._computeOrteFiltered());
@@ -201,7 +217,7 @@ export function registerOrteCard() {
       if (!n || this.staleDeleting) return;
       const app = window.__app;
       if (!await app.appConfirm({
-        message: app.t('orte.confirmDeleteAllStale', { n }),
+        message: app.tn('orte.confirmDeleteAllStale', n),
         confirmLabel: app.t('common.delete'), danger: true,
       })) return;
       const bookId = Alpine.store('nav').selectedBookId;
@@ -263,7 +279,11 @@ export function registerOrteCard() {
       const matchText = (o) => !q || [o.name, o.typ, o.stimmung, o.beschreibung, o.land, ...ancestorNames(o),
         ...(o.figuren || []).map(id => figNames.get(id))]
         .some(v => v && String(v).toLowerCase().includes(q));
+      const treffer = ORTE_AUFRAEUM_KEYS.filter(k => f[k]).map(k => [k, this._orteAufraeum()[k]])
+        // Ohne Szenen im Buch sagt «ohne Szene» nichts (oder sie laden noch).
+        .filter(([k]) => k !== 'ohneSzene' || root.$store.catalog.szenen.length).map(([, ids]) => ids);
       return root.$store.catalog.orte.filter(o =>
+        treffer.every(ids => ids.has(o.id)) &&
         matchText(o) &&
         (!f.figurId || (o.figuren || []).includes(f.figurId)) &&
         (!kapitelId || (o.kapitel || []).some(k => sameId(k.chapter_id, kapitelId))) &&
@@ -283,6 +303,8 @@ export function registerOrteCard() {
     ...orteMapMethods,
     ...orteEditMethods,
     ...orteInsightMethods,
+    ...orteIdentityMethods,
+    ...orteFilterMethods,
     ...plotBacklinkMethods,
     ...listWindowMethods,
     ...entityMergePickerMethods,

@@ -1,4 +1,4 @@
-// editorToolbarCard: Bubble-Toolbar (Inline-Formate auf Selektion) + Link-Bar.
+// editorToolbarCard: Bubble-Toolbar (Inline-Formate auf Selektion).
 // `this` = Sub-Komponente (editorToolbarCard), Root-Zugriffe via window.__app.
 // Im Fokus-Modus deaktiviert (Guards + `!$app.focusActive` im Template).
 //
@@ -15,13 +15,14 @@
 //     Enter/Leertaste lösen auf der Markierung aus, Esc und Tab kehren mit ihr
 //     in den Editor zurück; Esc im Editor blendet sie für diese Markierung aus.
 
-import { getEditEl, _normalizeLinkUrl, _applyLinkAtRange, caretRangeIn, findAnchor, applyInlineCommand, historyStep } from './_shared.js';
-import { focusPanelInput, restoreEditorRange } from './caret-panel.js';
+import { getEditEl, caretRangeIn, applyInlineCommand, historyStep } from './_shared.js';
+import { restoreEditorRange } from './caret-panel.js';
 import { computePopoverPos } from '../../../popover-anchor.js';
 import { visibleBand } from '../../../viewport-band.js';
 import { isImeComposing } from '../../../utils/keys.js';
 import { normalizeSynonymWord } from '../../shared/synonym-text.js';
 import { msgConvertTargets, msgUnwrapTargets } from './msg-convert.js';
+import { slashConvertTargets } from './slash-convert.js';
 import { bubbleAnchor } from './bubble-anchor.js';
 import { clipBand, watchBubbleLayout } from './bubble-layout.js';
 import { inlineInert } from './inline-inert.js';
@@ -87,6 +88,8 @@ export const bubbleMethods = {
   _updateBubble({ flags = true } = {}) {
     const app = window.__app;
     if (!app?.editMode || app.focusActive) { this._hideBubble(); return; }
+    // Slash-Menü über den markierten Zeilen: es steht an derselben Stelle.
+    if (this.slashShow) { this._hideBubble(); return; }
     // Fokus in der Bubble (Alt+F10): sie bleibt, wie sie ist.
     if (this._bubbleHasFocus()) return;
     if (this._bubblePointerDown || this._bubbleKeySelecting || this._bubbleDragging) { this._hideBubble(); return; }
@@ -124,16 +127,18 @@ export const bubbleMethods = {
   /** Knopf-Zustände aus der Markierung. Liefert, ob sich die Knopfreihe
    *  geändert hat (dann neu messen). */
   _refreshBubbleFlags(sel, range, editEl) {
-    const before = `${this.bubbleSingleWord}|${this.bubbleMsgOk}|${this.bubbleMsgUnwrapOk}`;
+    const row = () => [this.bubbleSingleWord, this.bubbleMsgOk, this.bubbleMsgUnwrapOk, this.bubbleConvertOk].join('|');
+    const before = row();
     // Dieselbe Regel wie die Aktion (synonyme.js#openSynonymForCurrentSelection).
     this.bubbleSingleWord = !!normalizeSynonymWord(sel.toString());
     this.bubbleMsgOk = msgConvertTargets(range, editEl).length > 0;
     this.bubbleMsgUnwrapOk = msgUnwrapTargets(range, editEl).length > 0;
+    this.bubbleConvertOk = slashConvertTargets(range, editEl, 2).length > 1;
     this.bubbleBoldInert = inlineInert('bold', range, editEl);
     this.bubbleItalicInert = inlineInert('italic', range, editEl);
     this.bubbleBold = !this.bubbleBoldInert && commandState('bold');
     this.bubbleItalic = !this.bubbleItalicInert && commandState('italic');
-    return before !== `${this.bubbleSingleWord}|${this.bubbleMsgOk}|${this.bubbleMsgUnwrapOk}`;
+    return before !== row();
   },
 
   // Zweiter Pass mit gemessener Breite. `x-show` blendet die Leiste erst per
@@ -247,107 +252,5 @@ export const bubbleMethods = {
       e.stopPropagation();
       this._bubbleReturn();
     }
-  },
-
-  // ── Link-Bar ─────────────────────────────────────────────────────────
-  // Cmd/Ctrl+Shift+K oder Bubble-Link-Button öffnet teleportierten Input
-  // an Selektion/Caret. Range wird beim Öffnen geclont, weil das Fokussieren
-  // des Inputs die Editor-Selection verliert. Sitzt der Caret/die Selektion in
-  // einem bestehenden <a>, wird dessen href vorbefüllt, die Range auf den ganzen
-  // Link expandiert (damit Commit/Entfernen ihn trifft) und der Entfernen-Button
-  // gezeigt.
-  openLinkInput() {
-    const app = window.__app;
-    if (!app?.editMode || app.focusActive) return;
-    const editEl = getEditEl();
-    if (!editEl) return;
-    const range = caretRangeIn(editEl);
-    if (!range) return;
-    const sel = document.getSelection();
-
-    const anchor = findAnchor(range.startContainer, editEl)
-      || (!range.collapsed ? findAnchor(range.endContainer, editEl) : null);
-    if (anchor) {
-      const aRange = document.createRange();
-      aRange.selectNode(anchor);
-      this._linkRange = aRange;
-      this.linkUrl = anchor.getAttribute('href') || '';
-      this.linkCanRemove = true;
-    } else {
-      this._linkRange = range.cloneRange();
-      const selText = sel.toString().trim();
-      this.linkUrl = /^(https?:|mailto:)/i.test(selText) ? selText : '';
-      this.linkCanRemove = false;
-    }
-
-    this.bubbleShow = false;
-    this.linkShow = true;
-    // Position gegen das sichtbare Band (panel-methods.js): Flip, Klemmen,
-    // Nachziehen bei Scroll/Tastatur.
-    this._openCaretPanelAt('link');
-    this.$nextTick(() => focusPanelInput(() => this.linkShow && this.$refs?.linkInput, { select: true }));
-  },
-
-  _commitLink() {
-    const editEl = getEditEl();
-    const range = this._linkRange;
-    const raw = (this.linkUrl || '').trim();
-    if (!editEl || !range || !raw) { this._closeLink(); return; }
-    const url = _normalizeLinkUrl(raw);
-    if (!url) { this._closeLink(); return; }
-
-    editEl.focus();
-    historyStep();
-    const sel = document.getSelection();
-    if (sel) {
-      sel.removeAllRanges();
-      sel.addRange(range);
-    }
-    // Am kollabierten Caret fügt `insertNode` ein — das feuert kein `input`;
-    // `_markEditDirty` darunter setzt Dirty, Draft und Autosave selbst.
-    _applyLinkAtRange(range, url);
-    window.__app?._markEditDirty?.();
-    this._closeLink();
-  },
-
-  // Bestehenden Link entfernen: Selektion auf die (beim Öffnen expandierte)
-  // Anchor-Range setzen, execCommand('unlink') strippt das <a>, Text bleibt.
-  _removeLink() {
-    const editEl = getEditEl();
-    const range = this._linkRange;
-    if (!editEl || !range) { this._closeLink(); return; }
-    editEl.focus();
-    historyStep();
-    const sel = document.getSelection();
-    if (sel) {
-      sel.removeAllRanges();
-      sel.addRange(range);
-    }
-    document.execCommand('unlink', false);
-    window.__app?._markEditDirty?.();
-    this._closeLink();
-  },
-
-  // Schliessen. Verworfen (Esc, Klick daneben) → Caret zurück an die beim
-  // Öffnen gesicherte Stelle (caret-panel.js#restoreEditorRange); nach
-  // Übernehmen/Entfernen steht der Caret schon im Editor und bleibt dort.
-  // `restore: false` (closeAllEditorPanels): Edit-Modus vorbei, nichts fokussieren.
-  _closeLink({ restore = true } = {}) {
-    const range = this._linkRange;
-    this.linkShow = false;
-    this.linkUrl = '';
-    this.linkCanRemove = false;
-    this._linkRange = null;
-    if (restore) restoreEditorRange(range);
-  },
-
-  // Bewusst NICHT `onPickerKeydown` aus caret-panel.js: die Link-Bar hat keine
-  // Trefferliste, sondern ein freies URL-Feld. Der Picker-Vertrag fängt ↑/↓ ab
-  // und nähme dem User damit die Cursor-Navigation in der eigenen Eingabe.
-  // Während einer IME-Komposition gehören Enter/Esc der Zeichenwahl.
-  _onLinkKeydown(e) {
-    if (isImeComposing(e)) return;
-    if (e.key === 'Enter') { e.preventDefault(); this._commitLink(); return; }
-    if (e.key === 'Escape') { e.preventDefault(); this._closeLink(); return; }
   },
 };

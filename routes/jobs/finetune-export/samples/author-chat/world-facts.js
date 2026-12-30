@@ -104,7 +104,7 @@ function buildWorldFactSamples(ctx) {
       langIsEn ? `Tell me everything you know about ${group.subjekt}.` : `Erzähl mir alles, was du über ${group.subjekt} weisst.`,
       joined);
     pushQA('authorChat|wfactSubjAll2|' + group.subjekt.toLowerCase(),
-      langIsEn ? `Summarize the world facts about ${group.subjekt}.` : `Fasse die Weltfakten zu ${group.subjekt} zusammen.`,
+      langIsEn ? `Summarize the book facts about ${group.subjekt}.` : `Fasse die Buchfakten zu ${group.subjekt} zusammen.`,
       joined);
   }
 

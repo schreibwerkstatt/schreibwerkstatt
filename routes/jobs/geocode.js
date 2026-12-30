@@ -9,6 +9,10 @@
 // Kontext fuers Disambiguieren (alles optional): Buch-Land (schauplatz_land),
 // Buch-Kontext-Freitext (buch_kontext) und die Wohnadressen der mit dem Ort
 // verknuepften Figuren (location_figures → figures.wohnadresse).
+//
+// Adressiert wird durchgehend die ZEILE (locations.id, `row`): eine Komplettanalyse
+// vergibt die loc_ids neu, auch waehrend dieser Job wartet oder laeuft. Die loc_id der
+// Anfrage dient nur noch als Echo im Ergebnis.
 const express = require('express');
 const { db, getBookSettings } = require('../../db/schema');
 const {
@@ -21,6 +25,7 @@ const { geocodeAnchored } = require('../../lib/geocode');
 const { NOW_ISO_SQL } = require('../../db/now');
 const { toIntId, qMarks } = require('../../lib/validate');
 const { guardBook, sessionEmail } = require('../../lib/acl');
+const { parseRowId } = require('../expect-row');
 const { throwIfAborted } = require('../../lib/abort.js');
 const { emitBookMeta } = require('../../lib/book-events');
 
@@ -29,141 +34,113 @@ const MAX_ITEMS = 200;
 const BOOK_CONTEXT_MAX = 400;
 const MAX_HINTS_PER_ITEM = 3;
 
-// KI-Resultat → Map(idStr → { ort, land }). `ort` leer = kein realer Anker (rein
-// fiktiv) — bewusst BEHALTEN, damit der Cache (geo_query='') die KI bei einem
-// Re-Run nicht erneut nach demselben fiktiven Label fragt; der Geocode-Schritt
-// ueberspringt leere Anker. land nur als gueltiger ISO-2-Code.
-function _parseResolved(result) {
+// Angefragte Orte → [{ id, row, name }] der vorhandenen Zeilen des Buchs. Mit `row_id`
+// gilt die Zeile, sonst die loc_id (Stand beim Eingang der Anfrage). Der Name kommt aus
+// der DB: er passt dann immer zur Zeile, auch wenn der Katalog des Browsers alt ist.
+function _resolveRows(items, bookId, userEmail) {
+  const cols = 'SELECT id, name FROM locations WHERE book_id = ? AND user_email IS ?';
+  const byRow = db.prepare(`${cols} AND id = ?`);
+  const byLoc = db.prepare(`${cols} AND loc_id = ?`);
+  const out = new Map();
+  for (const it of items) {
+    const r = it.rowId ? byRow.get(bookId, userEmail || null, it.rowId) : byLoc.get(bookId, userEmail || null, it.id);
+    if (r && !out.has(r.id)) out.set(r.id, { id: it.id, row: r.id, name: r.name });
+  }
+  return [...out.values()];
+}
+
+// KI-Resultat → Map(row → { ort, land }), nur fuer die gefragten Zeilen (`rows`: Set).
+// `ort` leer = kein realer Anker (rein fiktiv) — bewusst BEHALTEN, damit der Cache
+// (geo_query='') die KI bei einem Re-Run nicht erneut nach demselben fiktiven Label
+// fragt; der Geocode-Schritt ueberspringt leere Anker. land nur als gueltiger ISO-2-Code.
+const _iso2 = (v) => (/^[A-Za-z]{2}$/.test(String(v || '').trim()) ? String(v).trim().toLowerCase() : null);
+function _parseResolved(result, rows) {
   const map = new Map();
-  const arr = Array.isArray(result?.orte) ? result.orte : [];
-  for (const r of arr) {
-    if (!r || r.id == null) continue;
-    const ort = String(r.ort || '').trim();
-    const land = /^[A-Za-z]{2}$/.test(String(r.land || '').trim()) ? String(r.land).trim().toLowerCase() : null;
-    map.set(String(r.id), { ort, land });
+  for (const r of Array.isArray(result?.orte) ? result.orte : []) {
+    const row = Number(r?.id);
+    if (rows.has(row)) map.set(row, { ort: String(r.ort || '').trim(), land: _iso2(r.land) });
   }
   return map;
 }
 
-// Persistierte Aufloesungen (geo_query/geo_land) der angefragten Orte laden →
-// Map(loc_idStr → { ort, land }). Nur Rows mit gesetztem geo_query (NULL = nie
-// aufgeloest). `ort` kann '' sein (fiktiv, kein Anker). Per Umbenennung wird der
-// Cache im Schreibpfad genullt, daher ist ein Treffer hier fuer das aktuelle
-// Label gueltig.
-function _loadResolved(locIds, bookId, userEmail) {
+// Persistierte Aufloesungen (geo_query/geo_land) → Map(row → { ort, land }). Nur Rows
+// mit gesetztem geo_query (NULL = nie aufgeloest). `ort` kann '' sein (fiktiv, kein
+// Anker). Per Umbenennung wird der Cache im Schreibpfad genullt, daher ist ein Treffer
+// hier fuer das aktuelle Label gueltig.
+function _loadResolved(rows) {
   const map = new Map();
-  if (!locIds.length || !bookId) return map;
-  const emailCond = userEmail ? 'user_email = ?' : 'user_email IS NULL';
-  const emailVal = userEmail ? [userEmail] : [];
-  const ph = qMarks(locIds);
-  const rows = db.prepare(
-    `SELECT loc_id, geo_query, geo_land FROM locations
-      WHERE book_id = ? AND ${emailCond} AND loc_id IN (${ph}) AND geo_query IS NOT NULL`
-  ).all(bookId, ...emailVal, ...locIds);
-  for (const r of rows) {
-    const land = /^[A-Za-z]{2}$/.test(String(r.geo_land || '').trim()) ? String(r.geo_land).trim().toLowerCase() : null;
-    map.set(String(r.loc_id), { ort: String(r.geo_query || ''), land });
-  }
+  if (!rows.length) return map;
+  for (const r of db.prepare(
+    `SELECT id, geo_query, geo_land FROM locations WHERE id IN (${qMarks(rows)}) AND geo_query IS NOT NULL`
+  ).all(...rows)) map.set(r.id, { ort: String(r.geo_query || ''), land: _iso2(r.geo_land) });
   return map;
 }
 
-// Frisch aufgeloeste Toponyme zuruckschreiben (Cache fuer den naechsten Lauf).
-function _persistResolved(entries, bookId, userEmail) {
-  if (!entries.length || !bookId) return;
-  const emailCond = userEmail ? 'user_email = ?' : 'user_email IS NULL';
-  const emailVal = userEmail ? [userEmail] : [];
-  const stmt = db.prepare(
-    `UPDATE locations SET geo_query = ?, geo_land = ?
-      WHERE book_id = ? AND ${emailCond} AND loc_id = ?`
-  );
-  db.transaction(() => {
-    for (const { id, ort, land } of entries) stmt.run(ort, land || null, bookId, ...emailVal, String(id));
-  })();
+// Frisch aufgeloeste Toponyme (Map wie oben) zurueckschreiben — Cache des naechsten Laufs.
+function _persistResolved(fresh) {
+  const stmt = db.prepare('UPDATE locations SET geo_query = ?, geo_land = ? WHERE id = ?');
+  db.transaction(() => { for (const [row, { ort, land }] of fresh) stmt.run(ort, land, row); })();
 }
 
 // Gefundene Koordinaten direkt persistieren — der Job ist die SSoT der Verortung,
-// NICHT der Client. Analog _persistResolved (gleiches user_email/loc_id-Scope).
+// NICHT der Client.
 // Why: lat/lng nur als Job-Result zurueckzugeben und auf einen Client-Save zu
 // vertrauen ist fragil — ein fehlender/fehlgeschlagener Save (ACL: Geocoden
 // braucht 'lektor', der Koordinaten-Patch 'editor'; Wegnavigieren bei langem
 // Batch) liesse die gefundene Verortung verschwinden, obwohl der teure KI- +
 // Geocoder-Lauf schon gelaufen ist. Das Frontend spiegelt die Werte nur.
 // Nur auf noch leere Koordinaten: setzt der User waehrend des Laufs einen Pin von
-// Hand (Ziehen, Platzieren), gewinnt seine Position. Liefert das Set der loc_ids,
-// die tatsaechlich geschrieben wurden.
+// Hand (Ziehen, Platzieren), gewinnt seine Position. Liefert das Set der Zeilen,
+// die tatsaechlich geschrieben wurden (ein inzwischen geloeschter Ort fehlt darin).
 function _persistCoords(entries, bookId, userEmail) {
   const written = new Set();
   if (!entries.length || !bookId) return written;
-  const emailCond = userEmail ? 'user_email = ?' : 'user_email IS NULL';
-  const emailVal = userEmail ? [userEmail] : [];
   const stmt = db.prepare(
     `UPDATE locations SET lat = ?, lng = ?, geo_fallback = ?, updated_at = ${NOW_ISO_SQL}
-      WHERE book_id = ? AND ${emailCond} AND loc_id = ? AND lat IS NULL AND lng IS NULL`
+      WHERE book_id = ? AND user_email IS ? AND id = ? AND lat IS NULL AND lng IS NULL`
   );
   db.transaction(() => {
-    for (const { id, lat, lng, fallback } of entries) {
-      if (stmt.run(lat, lng, fallback || null, bookId, ...emailVal, String(id)).changes) written.add(String(id));
+    for (const { row_id, lat, lng, fallback } of entries) {
+      if (stmt.run(lat, lng, fallback || null, bookId, userEmail || null, row_id).changes) written.add(row_id);
     }
   })();
   return written;
 }
 
-// Wohnadressen der mit den Orten verknuepften Figuren → Map(loc_id → [adr]).
+// Wohnadressen der mit den Orten verknuepften Figuren → Map(row → [adr]).
 // Soft-Hinweis fuers Disambiguieren (z.B. gleichnamige Orte); die KI gewichtet,
 // der geografische Anker des Labels selbst hat im Prompt Vorrang.
-// Das Frontend identifiziert Orte ueber loc_id (TEXT); location_figures.location_id
-// referenziert aber den Integer-PK locations.id → erst loc_id → id mappen.
-function _figureHints(locIds, bookId, userEmail) {
-  const byLoc = new Map();
-  if (!locIds.length || !bookId) return byLoc;
-  const emailCond = userEmail ? 'user_email = ?' : 'user_email IS NULL';
-  const emailVal = userEmail ? [userEmail] : [];
-  const locPlaceholders = qMarks(locIds);
-  const locRows = db.prepare(
-    `SELECT id, loc_id FROM locations
-      WHERE book_id = ? AND ${emailCond} AND loc_id IN (${locPlaceholders})`
-  ).all(bookId, ...emailVal, ...locIds);
-  if (!locRows.length) return byLoc;
-  const pkToLocId = new Map(locRows.map(r => [r.id, r.loc_id]));
-  const pks = locRows.map(r => r.id);
-  const placeholders = qMarks(pks);
-  const rows = db.prepare(
-    `SELECT lf.location_id AS lid, f.wohnadresse AS wohn
+function _figureHints(rows) {
+  const out = new Map();
+  if (!rows.length) return out;
+  for (const r of db.prepare(
+    `SELECT lf.location_id AS row, f.wohnadresse AS wohn
        FROM location_figures lf JOIN figures f ON f.id = lf.figure_id
-      WHERE lf.location_id IN (${placeholders})
+      WHERE lf.location_id IN (${qMarks(rows)})
         AND f.wohnadresse IS NOT NULL AND TRIM(f.wohnadresse) != ''`
-  ).all(...pks);
-  for (const r of rows) {
-    const locId = pkToLocId.get(r.lid);
-    if (!locId) continue;
-    if (!byLoc.has(locId)) byLoc.set(locId, []);
-    const list = byLoc.get(locId);
+  ).all(...rows)) {
+    if (!out.has(r.row)) out.set(r.row, []);
+    const list = out.get(r.row);
     const v = String(r.wohn).trim();
     if (list.length < MAX_HINTS_PER_ITEM && !list.includes(v)) list.push(v);
   }
-  return byLoc;
+  return out;
 }
 
 // Elternkette je Ort (nächster Elternort zuerst, max. 3 Ebenen) als Kontext fürs
-// Disambiguieren — die Hierarchie pflegt der Autor (locations.parent_id).
+// Disambiguieren — die Hierarchie steht in locations.parent_id.
 const MAX_PARENT_DEPTH = 3;
-function _parentChains(locIds, bookId, userEmail) {
+function _parentChains(rows) {
   const out = new Map();
-  if (!locIds.length) return out;
-  const get = db.prepare(
-    `SELECT p.id, p.name, p.parent_id FROM locations c JOIN locations p ON p.id = c.parent_id
-      WHERE c.book_id = ? AND c.user_email IS ? AND c.loc_id = ?`
-  );
-  const up = db.prepare('SELECT id, name, parent_id FROM locations WHERE id = ?');
-  for (const locId of locIds) {
+  const up = db.prepare('SELECT p.id, p.name FROM locations c JOIN locations p ON p.id = c.parent_id WHERE c.id = ?');
+  for (const row of rows) {
     const chain = [];
-    const seen = new Set();
-    for (let p = get.get(bookId, userEmail || null, String(locId)); p && chain.length < MAX_PARENT_DEPTH && !seen.has(p.id);
-      p = p.parent_id ? up.get(p.parent_id) : null) {
+    const seen = new Set([row]);
+    for (let p = up.get(row); p && chain.length < MAX_PARENT_DEPTH && !seen.has(p.id); p = up.get(p.id)) {
       seen.add(p.id);
       chain.push(p.name);
     }
-    if (chain.length) out.set(locId, chain);
+    if (chain.length) out.set(row, chain);
   }
   return out;
 }
@@ -186,6 +163,7 @@ function _regionCenter(bookId, userEmail, region) {
   return { lat: med(rows.map(r => r.lat)), lng: med(rows.map(r => r.lng)) };
 }
 
+// items: [{ id, row, name }] aus _resolveRows.
 async function runGeocodeResolveJob(jobId, items, bookId, userEmail) {
   const logger = makeJobLogger(jobId);
   // Stufe «leicht» (shared/model-tier.js) — vor chunkLimitsFor, die liest das Bag-Modell.
@@ -199,19 +177,20 @@ async function runGeocodeResolveJob(jobId, items, bookId, userEmail) {
     const bookContext = (settings?.buch_kontext || '').trim().slice(0, BOOK_CONTEXT_MAX) || null;
 
     // Schon aufgeloeste Labels aus dem Cache nehmen; nur die offenen an die KI.
-    const resolved = _loadResolved(items.map(it => it.id), bookId, userEmail);
-    const toResolve = items.filter(it => !resolved.has(String(it.id)));
+    const resolved = _loadResolved(items.map(it => it.row));
+    const toResolve = items.filter(it => !resolved.has(it.row));
 
     const tok = { in: 0, out: 0, ms: 0 };
     if (toResolve.length) {
-      const hintsByLoc = _figureHints(toResolve.map(it => it.id), bookId, userEmail);
-      const parentsByLoc = _parentChains(toResolve.map(it => it.id), bookId, userEmail);
+      const rows = toResolve.map(it => it.row);
+      const hintsByRow = _figureHints(rows);
+      const parentsByRow = _parentChains(rows);
       const { buildSystemGeocodeResolve, buildGeocodeResolvePrompt, SCHEMA_GEOCODE_RESOLVE } = await getPrompts();
       const promptItems = toResolve.map(it => ({
-        id: String(it.id),
+        id: String(it.row),
         name: it.name,
-        hints: hintsByLoc.get(it.id) || [],
-        within: parentsByLoc.get(it.id) || [],
+        hints: hintsByRow.get(it.row) || [],
+        within: parentsByRow.get(it.row) || [],
       }));
       // Output skaliert mit der Label-Anzahl: pro Label ein { id, ort, land }-Objekt
       // (~30 Output-Tokens). Statischer Cap truncated sonst grosse Batches still.
@@ -223,10 +202,9 @@ async function runGeocodeResolveJob(jobId, items, bookId, userEmail) {
         10, 60, expectedChars, 0.3, maxOut, undefined, SCHEMA_GEOCODE_RESOLVE,
       );
       if (!Array.isArray(result?.orte)) throw i18nError('job.error.geocodeOrteMissing');
-      const fresh = _parseResolved(result);
-      const toPersist = [];
-      for (const [id, v] of fresh) { resolved.set(id, v); toPersist.push({ id, ort: v.ort, land: v.land }); }
-      _persistResolved(toPersist, bookId, userEmail);
+      const fresh = _parseResolved(result, new Set(rows));
+      for (const [row, v] of fresh) resolved.set(row, v);
+      _persistResolved(fresh);
     } else {
       logger.info('Alle Labels aus Cache aufgeloest — KI uebersprungen.');
     }
@@ -240,9 +218,10 @@ async function runGeocodeResolveJob(jobId, items, bookId, userEmail) {
     const center = _regionCenter(bookId, userEmail, region);
     const results = [];
     for (const it of items) {
-      const r = resolved.get(String(it.id));
+      const r = resolved.get(it.row);
+      const ref = { id: it.id, row_id: it.row };
       // Kein Eintrag oder leerer Anker (rein fiktiv) → unverortet, kein Geocoder-Call.
-      if (!r || !r.ort) { results.push({ id: it.id, lat: null, lng: null }); continue; }
+      if (!r || !r.ort) { results.push({ ...ref, lat: null, lng: null }); continue; }
       const effRegion = r.land || region;
       const key = `${r.ort} ${effRegion || ''}`;
       if (!lookupCache.has(key)) {
@@ -257,19 +236,20 @@ async function runGeocodeResolveJob(jobId, items, bookId, userEmail) {
       }
       const c = lookupCache.get(key);
       results.push(c
-        ? { id: it.id, lat: c.lat, lng: c.lng, displayName: c.displayName, ort: r.ort, land: r.land || null, fallback: c.fallback }
-        : { id: it.id, lat: null, lng: null, ort: r.ort, land: r.land || null });
+        ? { ...ref, lat: c.lat, lng: c.lng, displayName: c.displayName, ort: r.ort, land: r.land || null, fallback: c.fallback }
+        : { ...ref, lat: null, lng: null, ort: r.ort, land: r.land || null });
     }
 
     // Treffer serverseitig persistieren (SSoT) — Frontend spiegelt nur noch. Ein
-    // inzwischen von Hand gesetzter Ort bleibt unangetastet; sein Treffer geht als
+    // inzwischen von Hand gesetzter Ort bleibt unangetastet (ebenso ein gelöschter);
+    // sein Treffer geht als
     // `skipped` zurück, damit der Browser ihn nicht über die Hand-Position legt.
     const written = _persistCoords(
       results.filter(r => r.lat != null && r.lng != null),
       bookId, userEmail,
     );
     for (const r of results) {
-      if (r.lat != null && !written.has(String(r.id))) r.skipped = true;
+      if (r.lat != null && !written.has(r.row_id)) r.skipped = true;
     }
     if (written.size) emitBookMeta(bookId, 'orte');
 
@@ -286,15 +266,19 @@ async function runGeocodeResolveJob(jobId, items, bookId, userEmail) {
 geocodeRouter.post('/geocode-resolve', jsonBody, (req, res) => {
   const book_id = toIntId(req.body?.book_id);
   if (!book_id) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
-  // id ist die loc_id (TEXT, vom Frontend als o.id geliefert), KEIN Integer-PK.
-  const items = (Array.isArray(req.body?.items) ? req.body.items : [])
-    .map(it => ({ id: String(it?.id ?? '').trim(), name: String(it?.name || '').trim() }))
+  // id ist die loc_id (TEXT, vom Frontend als o.id geliefert), row_id die Zeile dazu.
+  const asked = (Array.isArray(req.body?.items) ? req.body.items : [])
+    .map(it => ({ id: String(it?.id ?? '').trim(), name: String(it?.name || '').trim(), rowId: parseRowId(it?.row_id) }))
     .filter(it => it.id && it.name)
     .slice(0, MAX_ITEMS);
-  if (!items.length) return res.status(400).json({ error_code: 'ITEMS_REQUIRED' });
+  if (!asked.length) return res.status(400).json({ error_code: 'ITEMS_REQUIRED' });
+  if (asked.some(it => Number.isNaN(it.rowId))) return res.status(400).json({ error_code: 'INVALID_VALUE', params: { field: 'row_id' } });
   if (!guardBook(req, res, book_id, 'lektor')) return;
   const userEmail = sessionEmail(req);
-  const entityKey = `${book_id}|${items.map(i => i.id).sort().join(',')}`;
+  // Jetzt auflösen, nicht erst im Job: der kann hinter einer Analyse in der Queue warten.
+  const items = _resolveRows(asked, book_id, userEmail);
+  if (!items.length) return res.status(404).json({ error_code: 'NOT_FOUND' });
+  const entityKey = `${book_id}|${items.map(i => i.row).sort((a, b) => a - b).join(',')}`;
   const existing = findActiveJobId('geocode-resolve', entityKey, userEmail);
   if (existing) return res.json({ jobId: existing, existing: true });
   const jobId = createJob('geocode-resolve', book_id, userEmail,

@@ -219,7 +219,7 @@ export const ACTIONS = [
     aliases: ['help','hotkeys','tasten','keyboard','hilfe','shortcuts'],
     run: (root) => { root.toggleShortcutsOverlay(); } },
   // Leiste neben dem Notebook-Editor (editor/aside-hotkeys.js, dieselben Wege
-  // wie ⌘/Strg+Shift+1/2/3). `requiresPageAside`: nur gelistet, solange ein
+  // wie ⌘/Strg+Shift+1/2/8). `requiresPageAside`: nur gelistet, solange ein
   // Abschnitt im Notebook-Editor offen ist und die Leiste dort aufgehen darf.
   { key: 'action.pageChat',       kind: 'action', group: 'app', labelKey: 'palette.action.pageChat',  descKey: 'palette.action.pageChat.desc',
     requiresPageAside: 'chat',
