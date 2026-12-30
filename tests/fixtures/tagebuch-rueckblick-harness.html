@@ -184,7 +184,7 @@
       window.Alpine.magic('app', () => window.__app);
       // Nav-State lebt in Alpine.store('nav') (kein Root-Proxy mehr). Die Permalink-
       // Spiegel rueckblickEntryId/pendingRueckblickZeitraum liegen ebenfalls hier.
-      window.Alpine.store('nav', { books: [], selectedBookId: 1, pages: PAGES, tree: [], rueckblickEntryId: null, pendingRueckblickZeitraum: null });
+      window.Alpine.store('nav', { books: [], selectedBookId: 1, pages: PAGES, tree: [], cardTab: {}, rueckblickEntryId: null, pendingRueckblickZeitraum: null });
       // Shell-State (App-Meta) lebt in Alpine.store('shell') — tagebuch-rueckblick.js
       // liest Alpine.store('shell').uiLocale (Datums-Locale).
       window.Alpine.store('shell', { uiLocale: 'de' });

@@ -76,7 +76,7 @@ test('Palette: Label verschiebt sich beim Tippen nicht (Treffer so breit wie der
   await bootSeededBook(page);
   await open(page);
   const input = page.locator('.palette-input');
-  for (const q of ['we', 'wel', 'welt', 'fi', 'fig', 'figu']) {
+  for (const q of ['we', 'wer', 'werk', 'fi', 'fig', 'figu']) {
     await input.fill(q);
     await expect(page.locator('.palette-item-label .palette-mark').filter({ hasText: new RegExp(`^${q}$`, 'i') }).first()).toBeVisible();
     // Jedes markierte Label gegen dasselbe Element ohne Markierung.
