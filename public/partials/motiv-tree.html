@@ -19,9 +19,11 @@
     </span>
     <span class="filter-count" x-show="motivQuery" x-text="motivVisibleCount() + ' / ' + motifs.length"></span>
   </div>
-  <div x-show="cardLoadFailed && !cardLoading && !motifs.length && !themes.length" class="card-empty card-empty--compact">
-    <!-- @include card-load-failed -->
-  </div>
+  <template x-if="cardLoadFailed && !cardLoading && !motifs.length && !themes.length">
+    <div class="card-empty card-empty--compact">
+      <!-- @include card-load-failed -->
+    </div>
+  </template>
   <p x-show="!cardLoadFailed && !cardLoading && !motifs.length && !themes.length" class="muted-msg muted-msg--sm" x-text="$app.t('motiv.empty.hint')"></p>
   <p class="muted-msg muted-msg--sm" x-show="motivQuery && !motivGroups().length" x-text="$app.t('motiv.outline.noMatch')"></p>
 

@@ -49,9 +49,11 @@
   </div>
   <!-- @include snapshots-drift -->
   <div x-show="loading" x-skeleton="4" x-cloak></div>
-  <div x-show="cardLoadFailed && !cardLoading && !snapshots.length" class="card-empty" x-cloak>
-    <!-- @include card-load-failed -->
-  </div>
+  <template x-if="cardLoadFailed && !cardLoading && !snapshots.length">
+    <div class="card-empty">
+      <!-- @include card-load-failed -->
+    </div>
+  </template>
   <div x-show="!cardLoadFailed && !loading && !snapshots.length" x-cloak class="muted-msg" x-text="$app.t('snapshots.empty')"></div>
 
   <!-- Fassungs-Liste. -->

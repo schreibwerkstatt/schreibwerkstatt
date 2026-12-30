@@ -73,9 +73,11 @@
   <div x-show="loading" x-skeleton="5" x-cloak></div>
   <!-- Ganz leeres Board: Einstieg erklaeren (das Anlegen-Feld steht darueber).
        Filter ohne Treffer ist dagegen nur eine Zeile (unten). -->
-  <div x-show="cardLoadFailed && !cardLoading && totalCount() === 0" class="card-empty" x-cloak>
-    <!-- @include card-load-failed -->
-  </div>
+  <template x-if="cardLoadFailed && !cardLoading && totalCount() === 0">
+    <div class="card-empty">
+      <!-- @include card-load-failed -->
+    </div>
+  </template>
   <div x-show="!cardLoadFailed && !loading && totalCount() === 0 && lanes().length === 0" class="card-empty" x-cloak>
     <p class="card-empty-text" x-text="$app.t('ideenBoard.empty')"></p>
     <p class="card-empty-hint" x-text="$app.t('ideenBoard.emptyHint')"></p>

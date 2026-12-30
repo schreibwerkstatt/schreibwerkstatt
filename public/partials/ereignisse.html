@@ -61,9 +61,11 @@
 
   <!-- Leer-Hinweis mit CTA -->
   <div x-show="cardLoading && $store.catalog.globalZeitstrahl.length === 0" x-skeleton="6" class="entity-list--accented" x-cloak></div>
-  <div x-show="cardLoadFailed && !cardLoading && $store.catalog.globalZeitstrahl.length === 0" class="card-empty" x-cloak>
-    <!-- @include card-load-failed -->
-  </div>
+  <template x-if="cardLoadFailed && !cardLoading && $store.catalog.globalZeitstrahl.length === 0">
+    <div class="card-empty">
+      <!-- @include card-load-failed -->
+    </div>
+  </template>
   <div x-show="$store.catalog.globalZeitstrahl.length === 0 && !cardLoading && !cardLoadFailed" class="card-empty">
     <p class="card-empty-text" x-text="$app.t('common.noAnalysisYet')"></p>
     <p class="card-empty-hint" x-text="$app.t('empty.ereignisse.hint')"></p>

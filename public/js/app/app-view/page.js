@@ -4,7 +4,7 @@ import { lsSet, lsRemove } from '../../safe-storage.js';
 import { markLeadingEmptyParas } from '../../editor/notebook/read-view.js';
 import { flushAsideRestore, offerAsideRestore, recallPageView, rememberPageView, restoreTextAnchor } from '../page-view-memory.js';
 import { tFetchError } from '../../i18n.js';
-import { claimNav } from '../nav-intent.js';
+import { claimNav, lockHash, unlockHash } from '../nav-intent.js';
 import { isEmptyManuscript } from '../../editor/shared/empty-content.js';
 
 // Wie lange `selectPage` aus einer anderen Karte auf den Seiteninhalt wartet,
@@ -99,9 +99,9 @@ export const pageMethods = {
     // Kartenwechsel-Indikator (app/view-switch.js) nur, wenn die alte Ansicht
     // stehen bleibt (`deferClose`); Swap dimmt selbst, Edit/Fokus bauen sofort ab.
     // Start NACH dem Prefetch-Anstoss: der Seiten-Fetch läuft während des Paint-Yields.
-    const sw = deferClose ? await startViewSwitch(partials) : null;
-    let loaded;
+    lockHash(this); let sw = null, loaded;
     try {
+      sw = deferClose ? await startViewSwitch(partials) : null;
       const [editorReady] = await Promise.all([
         ...partials.map(n => this._ensurePartial(n)),
         aside && this._ensurePartial(aside),
@@ -148,8 +148,8 @@ export const pageMethods = {
         else flip();
       }
     } finally {
-      endViewSwitch(sw);
-      if (current()) this._navPageId = null;
+      endViewSwitch(sw); unlockHash(this); // URL-Sperre (oben) bis zum Endzustand loesen: ein Verlaufsschritt trotz resetPage vor den Awaits
+      if (current()) this._navPageId = null; if (!this._applyingHash) this._writeHash?.(this._computeHash?.());
     }
     if (!loaded) return;
     if (!skipCardScroll) this.$nextTick(() => this._scrollToEditorCard());

@@ -79,9 +79,11 @@
   </div>
 
   <!-- Verlauf nicht geladen: ohne ihn wäre «noch kein Rückblick» geraten. -->
-  <div class="card-empty" x-show="rbPeriodState() === 'loadFailed'" x-cloak>
-    <!-- @include card-load-failed -->
-  </div>
+  <template x-if="rbPeriodState() === 'loadFailed'">
+    <div class="card-empty">
+      <!-- @include card-load-failed -->
+    </div>
+  </template>
 
   <div class="rb-main" x-show="rbMainView === 'period'">
     <!-- Noch kein Rückblick: der Erstellen-Aufruf steht dort, wo der Rückblick

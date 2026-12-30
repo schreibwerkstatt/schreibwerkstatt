@@ -82,9 +82,11 @@
 
   <div x-show="cardLoading && submissions.length === 0" x-cloak x-skeleton="4"></div>
 
-  <div x-show="cardLoadFailed && !cardLoading && submissions.length === 0" class="card-empty" x-cloak>
-    <!-- @include card-load-failed -->
-  </div>
+  <template x-if="cardLoadFailed && !cardLoading && submissions.length === 0">
+    <div class="card-empty">
+      <!-- @include card-load-failed -->
+    </div>
+  </template>
   <div x-show="!cardLoadFailed && !cardLoading && submissions.length === 0 && subEditingId === null" x-cloak class="card-empty">
     <p class="card-empty-text" x-text="$app.t('submissions.empty')"></p>
     <p class="card-empty-hint" x-text="subCanEdit() ? $app.t('submissions.emptyHint') : $app.t('submissions.emptyHintViewer')"></p>

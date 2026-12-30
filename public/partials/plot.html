@@ -109,9 +109,11 @@
   <!-- Leer-Hinweis (DESIGN.md „Empty-State mit CTA"). startFirstAct waehlt den
        Weg: flaches Board (addingAct) bzw. — wenn schon Straenge existieren — den
        geteilten Akt im Grid (addingActScope = null). -->
-  <div x-show="cardLoadFailed && !cardLoading && !acts.length" class="card-empty" x-cloak>
-    <!-- @include card-load-failed -->
-  </div>
+  <template x-if="cardLoadFailed && !cardLoading && !acts.length">
+    <div class="card-empty">
+      <!-- @include card-load-failed -->
+    </div>
+  </template>
   <div x-show="!cardLoadFailed && !acts.length && !loading && !cardLoading" class="card-empty">
     <p class="card-empty-text" x-text="$app.t('plot.empty.hint')"></p>
     <button type="button" class="primary card-empty-cta" @click="startFirstAct()"

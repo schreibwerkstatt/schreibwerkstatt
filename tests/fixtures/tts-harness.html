@@ -16,12 +16,14 @@
   </style>
 </head>
 <body>
-  <!-- #editor-card umschliesst die Leseansicht; _ttsGetReadEl sucht darunter
-       `.page-content-view:not(--editing)`. -->
+  <!-- #editor-card umschliesst die Leseansicht wie in editor-body-view.html;
+       _ttsGetReadEl findet sie ueber notebookReadView (`.page-view-wrap .page-content-view`). -->
   <div id="editor-card">
-    <div class="page-content-view" id="readview">
-      <p>Der erste Satz steht hier und ist lang genug fuer ein eigenes Fragment.</p>
-      <p>Ein zweiter Absatz folgt mit einem zweiten ausreichend langen Satz darin.</p>
+    <div class="page-view-wrap">
+      <div class="page-content-view" id="readview">
+        <p>Der erste Satz steht hier und ist lang genug fuer ein eigenes Fragment.</p>
+        <p>Ein zweiter Absatz folgt mit einem zweiten ausreichend langen Satz darin.</p>
+      </div>
     </div>
   </div>
   <div class="tts-dock" id="dock"></div>

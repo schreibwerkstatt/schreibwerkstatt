@@ -18,9 +18,11 @@
   <p class="card-form-saved" x-show="mergePickMessage" x-cloak x-text="mergePickMessage"></p>
 
   <!-- Leer-Hinweis mit CTA -->
-  <div x-show="cardLoadFailed && !cardLoading && !$store.catalog.szenen.length" class="card-empty" x-cloak>
-    <!-- @include card-load-failed -->
-  </div>
+  <template x-if="cardLoadFailed && !cardLoading && !$store.catalog.szenen.length">
+    <div class="card-empty">
+      <!-- @include card-load-failed -->
+    </div>
+  </template>
   <div x-show="!cardLoadFailed && !$store.catalog.szenen.length && !cardLoading" class="card-empty">
     <p class="card-empty-text" x-text="$app.t('common.noAnalysisYet')"></p>
     <p class="card-empty-hint" x-text="$app.t('empty.szenen.hint')"></p>

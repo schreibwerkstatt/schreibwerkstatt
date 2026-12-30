@@ -22,9 +22,11 @@
     <span class="filter-count" x-text="motivVisibleCount() + ' / ' + motifs.length"></span>
   </div>
 
-  <div x-show="cardLoadFailed && !cardLoading && !motifs.length && !themes.length" class="card-empty card-empty--compact">
-    <!-- @include card-load-failed -->
-  </div>
+  <template x-if="cardLoadFailed && !cardLoading && !motifs.length && !themes.length">
+    <div class="card-empty card-empty--compact">
+      <!-- @include card-load-failed -->
+    </div>
+  </template>
   <div x-show="!cardLoadFailed && !cardLoading && !motifs.length && !themes.length" class="card-empty card-empty--compact">
     <p class="card-empty-text" x-text="$app.t('motiv.empty.hint')"></p>
   </div>

@@ -26,7 +26,7 @@
 
   <div x-show="stilStatus" class="card-status" x-html="stilStatus"></div>
 
-  <div x-show="cardLoadFailed && !cardLoading && !stilHasData()" class="card-empty" x-cloak><!-- @include card-load-failed --></div>
+<template x-if="cardLoadFailed && !cardLoading && !stilHasData()"><div class="card-empty"><!-- @include card-load-failed --></div></template>
   <div x-show="!cardLoadFailed && !stilLoading && !stilSyncing && !stilHasData()"
        class="muted-msg muted-msg--spaced" x-text="$app.t('stil.emptyState')"></div>
 

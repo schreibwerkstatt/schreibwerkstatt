@@ -17,9 +17,11 @@
   <div x-show="loading && drafts.length === 0" x-skeleton="4" x-cloak></div>
 
   <!-- Empty-State mit CTA — kein Draft vorhanden -->
-  <div x-show="cardLoadFailed && !cardLoading && drafts.length === 0" class="card-empty" x-cloak>
-    <!-- @include card-load-failed -->
-  </div>
+  <template x-if="cardLoadFailed && !cardLoading && drafts.length === 0">
+    <div class="card-empty">
+      <!-- @include card-load-failed -->
+    </div>
+  </template>
   <div x-show="!cardLoadFailed && !loading && drafts.length === 0 && !creating && !importing" class="card-empty">
     <p class="card-empty-text" x-text="$app.t('werkstatt.empty.title')"></p>
     <p class="card-empty-hint" x-text="$app.t('werkstatt.empty.hint')"></p>

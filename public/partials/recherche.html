@@ -157,9 +157,11 @@
     </button>
   </div>
 
-  <div x-show="cardLoadFailed && !cardLoading && items.length === 0" class="card-empty" x-cloak>
-    <!-- @include card-load-failed -->
-  </div>
+  <template x-if="cardLoadFailed && !cardLoading && items.length === 0">
+    <div class="card-empty">
+      <!-- @include card-load-failed -->
+    </div>
+  </template>
 
   <!-- Kein Treffer, obwohl das Buch Fundstuecke hat: Filter/Suche oder das
        ausgeblendete Archiv. Gilt fuer beide Ansichten (derselbe Bestand). -->
