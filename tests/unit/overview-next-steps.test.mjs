@@ -2,7 +2,7 @@
 // Auswahl aus den Buchdaten, Priorität, Deckel und Wegklicken je Buch.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeNextSteps, NEXT_STEPS_MAX } from '../../public/js/book-overview/next-steps.js';
+import { computeNextSteps, nextStepsMethods, NEXT_STEPS_MAX } from '../../public/js/book-overview/next-steps.js';
 
 const open = () => true;
 const ideen = (n) => Array.from({ length: n }, (_, i) => ({ status: 'offen', chapter_id: 10 + i }));
@@ -24,7 +24,7 @@ test('leeres Kapitel: erstes ohne Abschnitte, nicht solo/ausgeschlossen/mit Unte
     { type: 'chapter', id: 4, name: 'Charlotte', pages: [] },
   ];
   const out = computeNextSteps({ ...base, tree }, open);
-  assert.deepEqual(out, [{ kind: 'emptyChapter', key: 'overview.emptyChapter.7', params: { id: 4, name: 'Charlotte' } }]);
+  assert.deepEqual(out, [{ kind: 'emptyChapter', key: 'overview.emptyChapter.7.4', params: { id: 4, name: 'Charlotte' } }]);
   assert.deepEqual(computeNextSteps({ ...base, tree, isFinished: true }, open), [], 'abgeschlossenes Buch: kein Schreibfront-Schritt');
 });
 
@@ -66,7 +66,7 @@ test('weggeklickt (Key je Buch) und Deckel', () => {
   const out = computeNextSteps(all, open);
   assert.equal(out.length, NEXT_STEPS_MAX);
   assert.deepEqual(out.map(s => s.kind), ['emptyChapter', 'ideenCheck', 'figuren']);
-  const rest = computeNextSteps(all, k => k !== 'overview.emptyChapter.7');
+  const rest = computeNextSteps(all, k => k !== 'overview.emptyChapter.7.4');
   assert.deepEqual(rest.map(s => s.kind), ['ideenCheck', 'figuren', 'bookChat']);
 });
 
@@ -103,4 +103,88 @@ test('Fällige Einreichungen zuerst; weggeklickt bis zum nächsten fälligen Ter
   assert.deepEqual(computeNextSteps(d, open)[0], { kind: 'submissionsDue', key: 'overview.submissionsDue.7.2026-12-20', params: { n: 2 } });
   assert.equal(computeNextSteps({ ...d, submissions: { due: 0, latest: null } }, open)[0].kind, 'bookChat');
   assert.equal(computeNextSteps({ ...d, submissions: null }, open)[0].kind, 'bookChat');
+});
+
+test('leeres Kapitel: weggeklickt gilt für dieses Kapitel, das nächste wird wieder angeboten', () => {
+  const tree = [
+    { type: 'chapter', id: 4, name: 'Charlotte', pages: [] },
+    { type: 'chapter', id: 5, name: 'David', pages: [] },
+  ];
+  const out = computeNextSteps({ ...base, tree }, k => k !== 'overview.emptyChapter.7.4');
+  assert.deepEqual(out.map(s => s.params.id), [5]);
+});
+
+test('leeres Kapitel in einem Buch ohne Abschnitte: Abschnitt anlegen statt Buch-Chat', () => {
+  const tree = [{ type: 'chapter', id: 4, name: 'Charlotte', pages: [] }];
+  assert.equal(computeNextSteps({ ...base, tree, pageCount: 0 }, open)[0].kind, 'firstSection');
+});
+
+test('Analyse veraltet: Abschnitte ausgeschlossener Kapitel zählen nicht', () => {
+  const at = '2026-05-30T09:40:00.000Z';
+  const page = (id, chapter_id) => ({ id, chapter_id, updated_at: '2026-07-01T00:00:00.000Z' });
+  const pages = [page(1, 1), page(2, 1), page(3, 1), page(4, 2), page(5, 2)];
+  const isExcluded = (id) => id === 1;
+  assert.deepEqual(computeNextSteps({ ...base, analysisAt: at, pages, isExcluded }, open), []);
+  const out = computeNextSteps({ ...base, analysisAt: at, pages: [...pages, page(6, 2)], isExcluded }, open);
+  assert.deepEqual(out[0].params, { n: 3, total: 3 });
+});
+
+test('Tagebuch: kein Figuren-Schritt', () => {
+  assert.deepEqual(computeNextSteps({ ...base, figurenCount: 0, buchtyp: 'tagebuch' }, open), []);
+});
+
+// ── Methoden der Karte ──────────────────────────────────────────────────────
+function mount({ app = {}, state = {} } = {}) {
+  const dismissed = [];
+  const stores = {
+    hints: { loaded: true, dismissed: {}, usedChats: {}, isOpen: () => true, chatUsed: () => false, dismiss: (k) => dismissed.push(k) },
+    nav: { selectedBookId: 7, tree: [{ type: 'chapter', id: 4, name: 'X', pages: [] }], pages: [{ id: 1 }] },
+    jobs: {},
+  };
+  globalThis.Alpine = { store: (n) => stores[n] };
+  globalThis.window = { __app: { _treeBookId: 7, t: (k) => k, ...app } };
+  const ctx = {
+    overviewBookId: 7, overviewIdeen: [], overviewFiguren: [], overviewForbidden: [], overviewLoadErrors: [],
+    overviewBuchtyp: 'roman', overviewBookChatSessions: 2, overviewIsFinished: false, overviewSubmissions: null,
+    overviewShowsOtherBook: () => false, overviewLatest: () => ({ chars: 50000 }),
+    _chapterRollup: () => ({ isExcluded: () => false }), _memo: (_k, _d, fn) => fn(),
+    ...nextStepsMethods, ...state,
+  };
+  return { ctx, dismissed };
+}
+
+test('Baum des vorigen Buchs: keine Vorschläge', () => {
+  const { ctx } = mount({ app: { _treeBookId: 3 } });
+  assert.deepEqual(ctx.overviewNextSteps(), []);
+  assert.ok(mount().ctx.overviewNextSteps().length, 'Vorbedingung');
+});
+
+test('ganzes Bündel ausgefallen: kein Figuren-Schritt', () => {
+  const kinds = (errors) => mount({ state: { overviewLoadErrors: errors } }).ctx.overviewNextSteps().map(s => s.kind);
+  assert.ok(kinds([]).includes('figuren'), 'Vorbedingung');
+  assert.ok(!kinds(['overview']).includes('figuren'));
+});
+
+test('Komplettanalyse öffnen klickt den Hinweis nicht weg (der Dialog kann abgebrochen werden)', async () => {
+  let opened = 0;
+  const { ctx, dismissed } = mount({ app: { alleAktualisieren() { opened++; } } });
+  await ctx.runOverviewNextStep({ kind: 'analysisStale', key: 'k', params: {} });
+  assert.equal(opened, 1);
+  assert.deepEqual(dismissed, []);
+});
+
+test('Schritt gilt erst als erledigt, wenn seine Karte wirklich aufging', async () => {
+  const blocked = mount({ app: { showIdeenBoardCard: false, async toggleIdeenBoardCard() {} } });
+  await blocked.ctx.runOverviewNextStep({ kind: 'ideenCheck', key: 'k', params: {} });
+  assert.deepEqual(blocked.dismissed, []);
+  const ok = mount({ app: { showIdeenBoardCard: false, async toggleIdeenBoardCard() { this.showIdeenBoardCard = true; } } });
+  await ok.ctx.runOverviewNextStep({ kind: 'ideenCheck', key: 'k', params: {} });
+  assert.deepEqual(ok.dismissed, ['k']);
+});
+
+test('Tagebuch: ein leeres Kapitel ist keine Schreibfront (Einträge legt der Kalender an)', () => {
+  const tree = [{ type: 'chapter', id: 4, name: '2027', pages: [] }];
+  for (const pageCount of [0, 4]) {
+    assert.deepEqual(computeNextSteps({ ...base, tree, pageCount, buchtyp: 'tagebuch' }, open), []);
+  }
 });

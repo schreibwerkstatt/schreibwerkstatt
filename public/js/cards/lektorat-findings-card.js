@@ -36,7 +36,12 @@ export function registerLektoratFindingsCard() {
     init() {
       // Neuer Prüflauf ersetzt das Findings-Array (neue Referenz) → offenen
       // Inline-Editor schliessen, sonst zeigt eine alte Index-Position Edit-UI.
-      this.$watch(() => window.__app?.lektoratFindings, () => {
+      // Alpine meldet auch Feldänderungen im selben Array (Vorschlag übernommen,
+      // Beleg gesetzt): die lassen den Editor offen.
+      let list = window.__app?.lektoratFindings;
+      this.$watch(() => window.__app?.lektoratFindings, (next) => {
+        if (next === list) return;
+        list = next;
         this.editingIdx = -1;
         this.editDraft = '';
         // Gleiche Begruendung fuer den Belegvorschlag: `evidenceOpenIdx` ist eine
@@ -50,7 +55,7 @@ export function registerLektoratFindingsCard() {
     _findingKind(typ) { return findingKind(typ); },
     _findingBadgeClass(typ) { return findingBadgeClass(typ); },
     // Erledigt (übernommen oder umgeschrieben): tritt zurück, ohne Zusatz-Tags.
-    _findingDone(f) { return !!(f.umgeschrieben || window.__app?.appliedOriginals.includes(f.original)); },
+    _findingDone(f) { return !!(f.umgeschrieben || window.__app?.appliedOriginals?.includes(f.original)); },
     // Typ-Delta im Fortschritts-Block: echtes Minuszeichen, Plus explizit.
     _progressDelta(d) { return d < 0 ? '−' + Math.abs(d) : '+' + d; },
 
@@ -58,7 +63,12 @@ export function registerLektoratFindingsCard() {
 
     startEditKorrektur(idx) {
       const f = window.__app?.lektoratFindings?.[idx];
-      if (!f) return;
+      if (!f || this.editingIdx === idx) return;
+      // Offener Vorschlag eines anderen Befunds: geänderten Text übernehmen
+      // statt überschreiben; ein geleertes Feld wird verworfen.
+      const open = this.editingIdx >= 0 ? window.__app.lektoratFindings[this.editingIdx] : null;
+      const val = (this.editDraft || '').trim();
+      if (open && val && val !== (open.korrektur || '').trim()) this.commitEditKorrektur(this.editingIdx);
       this.editDraft = f.korrektur || '';
       this.editingIdx = idx;
     },
@@ -76,6 +86,9 @@ export function registerLektoratFindingsCard() {
       const app = window.__app;
       const f = app?.lektoratFindings?.[idx];
       if (!f) return;
+      // Inzwischen übernommen: die Korrektur steht schon im Text, eine andere auf
+      // der Karte widerspräche ihm.
+      if (this._findingDone(f)) { this.cancelEditKorrektur(); return; }
       const val = (this.editDraft || '').trim();
       if (f.korrekturKi === undefined) f.korrekturKi = f.korrektur || '';
       f.korrektur = val;

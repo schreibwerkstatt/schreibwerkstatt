@@ -138,6 +138,7 @@ export function registerIdeenBoardCard() {
     // Speicher des EINEN Memo-Helfers der Karte (_memo in ideen-board/actions.js).
     _memos: {},
     _boardLoadSeq: 0,  // Lade-Token (book-guard.js#loadToken)
+    _boardBookId: null, // Buch, dessen vollständiger Bestand in `ideen` steht (_publishCounts)
     // «Aus Chats»: vorgeschlagene, nicht festgehaltene Ideen (ideen-board/chat-proposals.js).
     chatProposals: [],
     chatProposalDays: 30,

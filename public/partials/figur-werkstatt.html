@@ -261,18 +261,7 @@
         <!-- Knoten-Menü (Rechtsklick / Long-Press), Mechanik aus action-menu.js -->
         <!-- Eine Instanz für Mindmap-Knoten (mindmap:<id>) und Figurenliste (draft:<id>). -->
         <div class="context-menu werkstatt-context-menu" x-ref="actionMenu" x-bind="actionMenuPanel()" x-cloak>
-          <template x-if="menuDraft()"><div>
-            <div class="context-menu-header" x-text="menuDraft()?.name"></div>
-            <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon" @click="draftMenuConsistency()" :disabled="busy || consistencyLoading">
-              <svg class="icon" aria-hidden="true"><use href="/icons.svg#spell-check"/></svg>
-              <span x-text="$app.t('werkstatt.action.consistency')"></span>
-            </button>
-            <div class="context-menu-sep" role="separator"></div>
-            <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon context-menu-item--danger" @click="draftMenuDelete()" :disabled="busy">
-              <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
-              <span x-text="$app.t('werkstatt.action.delete')"></span>
-            </button>
-          </div></template>
+          <!-- @include werkstatt-list-menu -->
           <template x-if="actionMenuKey && actionMenuKey.startsWith('mindmap:')"><div>
           <div class="context-menu-header" x-text="mindmapMenuTitle()"></div>
           <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon" @click="ctxBrainstorm()" :disabled="busy || brainstormLoading">
@@ -288,7 +277,7 @@
             <svg class="icon" aria-hidden="true"><use href="/icons.svg#git-fork"/></svg>
             <span x-text="$app.t('werkstatt.context.addChild')"></span>
           </button>
-          <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon" data-hotkey="nodeAddSibling" @click="ctxAddSibling()">
+          <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon" data-hotkey="nodeAddSibling" @click="ctxAddSibling()" :disabled="!canAddSibling(actionMenuTarget)">
             <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>
             <span x-text="$app.t('werkstatt.context.addSibling')"></span>
           </button>

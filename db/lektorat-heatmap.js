@@ -20,7 +20,8 @@ const { db } = require('./connection');
 // Namen mit totem Sprungziel zu bilden.
 const _stmtPages = db.prepare(`
   SELECT p.page_id, p.page_name, c.chapter_id, c.chapter_name, c.position,
-         COALESCE(ps.words, 0) AS words
+         COALESCE(ps.words, 0) AS words,
+         COALESCE(ps.chars, 0) = 0 AS leer
   FROM pages p
   LEFT JOIN chapters c ON c.chapter_id = p.chapter_id AND c.book_id = p.book_id
   LEFT JOIN page_stats ps ON ps.page_id = p.page_id
@@ -28,37 +29,43 @@ const _stmtPages = db.prepare(`
   ORDER BY c.position, p.position
 `);
 
-// errors_json aus dem juengsten Check pro Seite = aktueller Findings-Stand.
-// `id`/`checked_at` braucht lib/lektorat-findings.js, um zu entscheiden, welche
-// Annahmen diesen Stand betreffen; `words` ist die Wortzahl des geprueften
-// Stands (NULL bei Laeufen vor Migration 354 → Fallback auf page_stats).
+// Juengster Check pro Seite = aktueller Findings-Stand; alle Checks mit
+// applied_errors_json — die Union daraus ist kumulativ. Beide Abfragen liefern
+// nur Schluessel: die Befund-JSONs eines Buchs sind mehrere MB und werden je
+// Abschnitt nachgelesen (heatmapSource), damit nie alles am Stueck anfaellt.
 // Buchweit, ohne user_email-Filter — wie die Fassungs-Kennzahl des Trends
 // (lib/lektorat-metrics.js); sonst zeigte die Karte zwei Zaehlbasen
 // nebeneinander, sobald mehr als eine Person am Buch lektoriert. Juengster =
 // groesstes checked_at, bei Gleichstand groesste id (lektorat-findings.js#compareChecks).
-const _stmtLatestChecks = db.prepare(`
+const _stmtLatestIds = db.prepare(`
   WITH latest AS (
-    SELECT id, page_id, checked_at, errors_json, applied_errors_json, words,
+    SELECT id, page_id,
            ROW_NUMBER() OVER (PARTITION BY page_id ORDER BY checked_at DESC, id DESC) AS rn
     FROM page_checks
     WHERE book_id = ?
   )
-  SELECT id, page_id, checked_at, errors_json, applied_errors_json, words FROM latest WHERE rn = 1
+  SELECT id, page_id FROM latest WHERE rn = 1
 `);
-
-// Alle Checks mit applied_errors_json — die Union daraus ist kumulativ;
-// `saved_at` entscheidet, ob eine Annahme aus einem aelteren Check den
-// juengsten Stand noch betrifft (lib/lektorat-findings.js).
 // ORDER BY ist Teil des Vertrags, nicht Kosmetik: bei gleich vielen Vorkommen
 // eines `original` behaelt die Union den ERSTEN Lauf. Traegt derselbe Satz in
 // zwei Laeufen unterschiedliche `typ`-Werte (Re-Lektorat klassifiziert um),
 // waere ohne Sortierung SQL-seitig unbestimmt, welcher gewinnt — mit ihr immer
 // der aeltere Lauf. Gleiche Ordnung wie compareChecks (checked_at, dann id).
-const _stmtApplied = db.prepare(`
-  SELECT id, page_id, checked_at, saved_at, applied_errors_json
+const _stmtAppliedIds = db.prepare(`
+  SELECT id, page_id
   FROM page_checks
   WHERE book_id = ? AND applied_errors_json IS NOT NULL
   ORDER BY checked_at ASC, id ASC
+`);
+// `id`/`checked_at`/`saved_at` braucht lib/lektorat-findings.js, um zu
+// entscheiden, welche Annahmen den juengsten Stand betreffen; `words` ist die
+// Wortzahl des geprueften Stands (NULL bei Laeufen vor Migration 354 → Fallback
+// auf page_stats).
+const _stmtCheck = db.prepare(`
+  SELECT id, page_id, checked_at, errors_json, applied_errors_json, words FROM page_checks WHERE id = ?
+`);
+const _stmtApplied = db.prepare(`
+  SELECT id, page_id, checked_at, saved_at, applied_errors_json FROM page_checks WHERE id = ?
 `);
 
 // Gliederung des Buchs: ein Oberkapitel verdichtet seinen Teilbaum, auch ohne
@@ -68,14 +75,22 @@ const _stmtChapters = db.prepare(`
   FROM chapters WHERE book_id = ?
 `);
 
-/** Rohzeilen fuer buildFehlerHeatmap: { pages, checks, appliedRows, chapters } — buchweit. */
-function loadHeatmapRows(bookId) {
+/** Quelle fuer lib/fehler-heatmap.js#buildFehlerHeatmapPaced, buchweit:
+ *  { pages, chapters, checkFor(pageId), appliedFor(pageId) }. Die beiden Leser
+ *  holen die Zeilen erst beim Aufruf; ein dazwischen geloeschter Check fehlt. */
+function heatmapSource(bookId) {
+  const latest = new Map(_stmtLatestIds.all(bookId).map(r => [r.page_id, r.id]));
+  const applied = new Map();
+  for (const r of _stmtAppliedIds.all(bookId)) {
+    if (!applied.has(r.page_id)) applied.set(r.page_id, []);
+    applied.get(r.page_id).push(r.id);
+  }
   return {
     pages: _stmtPages.all(bookId),
-    checks: _stmtLatestChecks.all(bookId),
-    appliedRows: _stmtApplied.all(bookId),
     chapters: _stmtChapters.all(bookId),
+    checkFor: (pageId) => (latest.has(pageId) ? _stmtCheck.get(latest.get(pageId)) : undefined),
+    appliedFor: (pageId) => (applied.get(pageId) || []).map(id => _stmtApplied.get(id)).filter(Boolean),
   };
 }
 
-module.exports = { loadHeatmapRows };
+module.exports = { heatmapSource };

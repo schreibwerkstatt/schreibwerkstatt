@@ -33,7 +33,7 @@
 // `pages` (optional, alle Funktionen): die Seitenliste des Buchs. Mit ihr gilt
 // der Live-Stand nur, wenn tokEsts JEDE Seite kennt (completeLiveBookStats) —
 // eine Teilsumme waehrend des Nachladens waere sonst ein grosser Minus-Tag.
-import { completeLiveBookStats, localIsoDate, CHARS_PER_NORMSEITE, isoAddDays } from './utils.js';
+import { completeLiveBookStats, localIsoDate, progressPct, CHARS_PER_NORMSEITE, isoAddDays } from './utils.js';
 
 // Netto-Bilanz von heute, VORZEICHENBEHAFTET: Live-Σ (bzw. heutiger Snapshot,
 // solange tokEsts leer ist) minus letzter Snapshot strikt vor heute. Liefert
@@ -47,8 +47,9 @@ import { completeLiveBookStats, localIsoDate, CHARS_PER_NORMSEITE, isoAddDays } 
 // (`writtenChars`) — ein Import am selben Tag faellt so aus der Differenz.
 // `newBookBaseline` (siehe Kopf): ohne jeden Snapshot zaehlt der vollstaendige
 // Live-Stand gegen 0 — fuer Ring, Balken und Serie gleich.
-function signedTodayDelta(stats, tokEsts, todayIso, pages, newBookBaseline = false) {
-  const live = completeLiveBookStats(tokEsts, pages);
+// `live` (optional): Live-Stand des Aufrufers, der auch das fertig geladene Buch
+// ohne Abschnitte kennt (Stand 0 statt unbekannt); null = unbekannt.
+function signedTodayDelta(stats, tokEsts, todayIso, pages, newBookBaseline = false, live = completeLiveBookStats(tokEsts, pages)) {
   let todayRow = null;
   let prevRow = null;
   const a = Array.isArray(stats) ? stats : [];
@@ -134,9 +135,9 @@ function buildCumMap(stats) {
  * @param {boolean} [opts.newBookBaseline] Buch ohne Snapshot: heute gegen 0 (siehe Kopf).
  * @returns {(iso: string) => number|null}
  */
-export function makeDayDelta({ stats = [], tokEsts = {}, todayIso = localIsoDate(), pages, newBookBaseline = false } = {}) {
+export function makeDayDelta({ stats = [], tokEsts = {}, todayIso = localIsoDate(), pages, newBookBaseline = false, live } = {}) {
   const { cumByIso, sortedIsos } = buildCumMap(stats);
-  const todayDelta = signedTodayDelta(stats, tokEsts, todayIso, pages, newBookBaseline).delta;
+  const todayDelta = signedTodayDelta(stats, tokEsts, todayIso, pages, newBookBaseline, live).delta;
   return (iso) => {
     // Heute zaehlt der Live-Stand — er ist frischer als jeder Cron-Snapshot.
     // Mit Vorzeichen: ein Loesch-Tag ist auch HEUTE schon ein negativer Tag,
@@ -203,13 +204,13 @@ export function computeWritingStreak({ stats = [], tokEsts = {}, maxLookback = 4
 
 // Donut-Geometrie + Flags. Caller waehlt Radius r (28 fuer Overview-Tile,
 // 14 fuer Header-Donut).
-export function computeTodayRing({ stats = [], tokEsts = {}, goalChars = CHARS_PER_NORMSEITE, r = 28, pages, todayIso = localIsoDate(), newBookBaseline = false } = {}) {
+export function computeTodayRing({ stats = [], tokEsts = {}, goalChars = CHARS_PER_NORMSEITE, r = 28, pages, todayIso = localIsoDate(), newBookBaseline = false, live } = {}) {
   const goal = Math.max(1, Number(goalChars) || CHARS_PER_NORMSEITE);
-  const { delta, since } = signedTodayDelta(stats, tokEsts, todayIso, pages, newBookBaseline);
+  const { delta, since } = signedTodayDelta(stats, tokEsts, todayIso, pages, newBookBaseline, live);
   const chars = Math.max(0, delta ?? 0);
   // Naeherung: Vergleichsstand nicht von gestern (ausgefallener Nacht-Abgleich).
   const approx = !!since && since < isoAddDays(todayIso, -1);
-  const pct = Math.max(0, Math.min(100, Math.round((chars / goal) * 100)));
+  const pct = progressPct(chars, goal);
   const circ = 2 * Math.PI * r;
   const dash = (pct / 100) * circ;
   const gap = circ - dash;

@@ -79,7 +79,7 @@
                      Büchern seit dem ersten Snapshot) + das Tempo dahinter -->
                 <span class="mystats-goals-forecast"
                       :class="row.onTrack === false ? 'mystats-goals-forecast--behind' : (row.onTrack === true ? 'mystats-goals-forecast--ontrack' : '')"
-                      x-show="row.forecastDate || row.forecastStalled"
+                      x-show="row.forecastDate || row.forecastStalled || row.forecastShort"
                       x-text="myStatsForecastLabel(row)"></span>
                 <span class="mystats-goals-sub" x-show="row.forecastRange"
                       x-text="myStatsForecastRangeLabel(row.forecastRange)"></span>

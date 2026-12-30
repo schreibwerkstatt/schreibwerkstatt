@@ -14,7 +14,7 @@ import { treeLoadMethods } from '../../public/js/book/tree/load.js';
 import { contentRepo } from '../../public/js/repo/content.js';
 import { findChapterItem } from '../../public/js/book/tree/chapter-items.js';
 
-globalThis.window = { ...(globalThis.window || {}), dispatchEvent: () => true };
+globalThis.window = { ...(globalThis.window || {}), dispatchEvent: () => true, Alpine: { store: () => ({ selectedBookId: '3' }) } };
 
 function chapter(id, pages, extra = {}) {
   return { type: 'chapter', id, name: 'K' + id, priority: 1, depth: 1, parent_id: null, open: false, solo: false, hasChildren: false, pages, ...extra };

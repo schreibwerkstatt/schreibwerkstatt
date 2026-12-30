@@ -2,7 +2,7 @@
 // Lesepfad der Stil-Karte. Eigenes db/-Modul, weil die Aggregation Kapitelnamen
 // zur Lesezeit braucht: der Namens-JOIN auf `pages`/`chapters` gehoert laut
 // CLAUDE.md („Content-Store-Facade als einziger Eintrittspunkt") nicht in den
-// Route-Handler, sondern hierher — Muster db/lektorat-heatmap.js#loadHeatmapRows.
+// Route-Handler, sondern hierher — Muster db/lektorat-heatmap.js#heatmapSource.
 //
 // Rein lesend, kein Schreibpfad (`page_stats` fuellt lib/page-index.js ueber den
 // Sync). Die Verdichtung selbst ist pure und liegt in

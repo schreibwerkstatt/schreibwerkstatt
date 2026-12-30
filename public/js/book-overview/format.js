@@ -5,7 +5,8 @@
 // Uebersicht mit dem Kapitel-Dashboard und liegt darum in
 // [cards/tile-format.js](../cards/tile-format.js) — hier nur noch
 // durchgereicht, damit die Tile-Partials ihren gewohnten Zugriff behalten.
-import { EVT } from '../events.js';
+import { CARD_REQUEST, openCardWith } from '../cards/card-request.js';
+import { openBookSettingsTab } from '../book/book-settings/open-tab.js';
 import { tileFormatMethods } from '../cards/tile-format.js';
 
 export const formatMethods = {
@@ -13,10 +14,18 @@ export const formatMethods = {
 
   // ── Tile-Click-Handler ───────────────────────────────────────────────────
   _openLengthStats(range = 30, metric = 'chars') {
-    window.dispatchEvent(new CustomEvent(EVT.BOOK_STATS_SELECT, { detail: { metric, range } }));
-    window.__app?.toggleBookStatsCard?.();
+    if (!this.overviewCanOpen('stats')) return;
+    const app = window.__app;
+    return openCardWith(CARD_REQUEST.BOOK_STATS_VIEW, { metric, range },
+      () => (app?.showBookStatsCard ? null : app?.toggleBookStatsCard?.()));
   },
 
+  overviewOpenGoalSettings() {
+    if (this.overviewCanOpen('bookSettings')) return openBookSettingsTab('goals');
+  },
+
+  // Ohne Rechteprüfung: die Kapitelbewertung ist auch für Betrachter lesbar
+  // (routes/history/reviews.js), der Seitenbaum öffnet sie ihnen ebenso.
   _openKapitelReview(chapterId) {
     const app = window.__app;
     if (!app) return;

@@ -564,7 +564,7 @@
                       fill="none" stroke="var(--color-border)" stroke-width="4"></circle>
               <circle cx="18" cy="18" :r="headerTodayRing().r"
                       fill="none" stroke="var(--color-accent)" stroke-width="4"
-                      stroke-linecap="round"
+                      stroke-linecap="round" x-show="headerTodayRing().pct > 0"
                       :stroke-dasharray="headerTodayRing().dash + ' ' + headerTodayRing().gap"
                       transform="rotate(-90 18 18)"></circle>
             </svg>
@@ -576,7 +576,7 @@
                 <svg viewBox="0 0 60 60" aria-hidden="true">
                   <circle cx="30" cy="30" :r="headerRingDetail().r" fill="none" stroke="var(--color-border)" stroke-width="5"></circle>
                   <circle cx="30" cy="30" :r="headerRingDetail().r" fill="none" stroke="var(--color-accent)" stroke-width="5"
-                          stroke-linecap="round"
+                          stroke-linecap="round" x-show="headerRingDetail().pct > 0"
                           :stroke-dasharray="headerRingDetail().dash + ' ' + headerRingDetail().gap"
                           transform="rotate(-90 30 30)"></circle>
                 </svg>

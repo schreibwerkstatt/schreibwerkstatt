@@ -23,6 +23,12 @@ import { tRaw } from '../i18n.js';
 import { EVT } from '../events.js';
 import { watchFilterUsage } from '../filter-usage.js';
 
+// Läuft gerade ein Speichern, trägt es die Einfügung noch nicht: abwarten.
+async function _idle(isBusy) {
+  for (let i = 0; i < 150 && isBusy(); i++) await new Promise((r) => setTimeout(r, 100));
+  return !isBusy();
+}
+
 const HOSTS = {
   notebook: {
     canInsert() {
@@ -34,6 +40,14 @@ const HOSTS = {
     insert: (entry) => window.__app?.insertStashPassage(entry),
     // Einfüge-Ziel: Buch + offener Abschnitt.
     target: () => `${selectedBookId()}|${window.__app?.currentPage?.id ?? ''}`,
+    pageId: () => window.__app?.currentPage?.id,
+    // Speichert den Abschnitt; true = der Server hat den Stand mit der Einfügung.
+    async save(pageId) {
+      const app = window.__app;
+      const here = () => app.editMode && app.currentPage?.id === pageId;
+      if (!await _idle(() => app.editSaving) || !here()) return false;
+      return (await app.quickSave()) === true;
+    },
   },
   bookEditor: {
     canInsert(entry) {
@@ -48,6 +62,13 @@ const HOSTS = {
     // Einfüge-Ziel: das Buch (der aktive Beitrag darf wechseln, die Passage
     // landet dann an dessen Cursor — im selben Buch).
     target: () => String(selectedBookId()),
+    pageId: () => window.__bookEditorCard?.activePageId,
+    async save(pageId) {
+      const card = window.__bookEditorCard;
+      const block = card?._blockById(pageId);
+      if (!block || !await _idle(() => block.saving)) return false;
+      return (await card._saveBlock(block)) === true;
+    },
   },
 };
 
@@ -72,6 +93,7 @@ export function registerAblageCard() {
     destroy() {
       this._abortCtrl?.abort();
       this._ablageAbort?.abort();
+      this.closeActionMenu();
       this._releasePickerPopover();
     },
 
@@ -90,19 +112,32 @@ export function registerAblageCard() {
       return (await this._ablageInsertHtml(entry)) != null;
     },
 
-    // Einfügen und danach löschen. Trägt die Passage Bilder, gehen sie an den
+    // Einfügen, den Abschnitt speichern, danach löschen: scheitert das Speichern, ist
+    // die Ablage die einzige sichere Kopie und der Eintrag bleibt. Trägt die Passage Bilder, gehen sie an den
     // Abschnitt über; den gibt es auf dem Server noch nicht (offline angelegt) →
     // Eintrag behalten.
     async ablageInsertAndDelete(entry) {
-      const pageId = this.host === 'notebook' ? window.__app?.currentPage?.id : null;
+      const hostImpl = HOSTS[this.host] || HOSTS.notebook;
       const html = await this._ablageInsertHtml(entry);
       if (html == null) return;
+      // Erst jetzt: im Bucheditor darf der Abschnitt während des Ladens wechseln.
+      const pageId = hostImpl.pageId();
+      const bookId = selectedBookId();
       const hasImages = html.includes('/content/page-image/');
       if (hasImages && !Number.isInteger(pageId)) {
         stashToast(tRaw('ablage.insertedKept'), 'warn');
         return;
       }
-      if (await this._ablageRemove(entry, { toPageId: hasImages ? pageId : null })) {
+      this.ablageBusyId = entry.id;
+      let saved = false;
+      try { saved = await hostImpl.save(pageId); } catch (e) { console.warn('[ablage] Speichern vor dem Löschen fehlgeschlagen', e); } finally { this.ablageBusyId = null; }
+      if (!saved) {
+        stashToast(tRaw('ablage.insertedUnsaved'), 'warn');
+        return;
+      }
+      // Buch inzwischen gewechselt: die Liste gehört dem neuen, der Eintrag bleibt.
+      if (String(selectedBookId()) !== String(bookId)) return;
+      if (await this._ablageRemove(entry, { toPageId: hasImages ? pageId : null, bookId })) {
         stashToast(tRaw('ablage.insertedDeleted'), 'ok');
       }
     },

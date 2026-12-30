@@ -16,6 +16,7 @@ test.after(() => { ctx.cleanup(); });
 test.beforeEach(() => { ctx.mockAi.reset(); ctx.dbSeed.reset(); });
 
 const USER = 'tester@test.dev';
+const modellDeckel = () => require('../../lib/ai').getContextConfigFor('claude').maxTokensOut;
 
 function runJob(bookId) {
   const { runSchulwegVorschlagJob } = require('../../routes/jobs/schulweg-vorschlag');
@@ -72,6 +73,8 @@ test('belegte Vorschläge landen in vorschlag_json, unbelegte fallen heraus', as
   assert.equal(job.result.verworfen.figur, 1);
   assert.equal(job.result.ohneJahr, 1, 'Carla ohne Geburtsjahr wird nicht gefragt');
   assert.match(prompt, /Bezirksschule/, 'Wege mit Bezeichnung im Prompt');
+  // Kein eigener Antwort-Deckel: es gilt der des Modells (Prod: 4000 riss in 4 von 12 Calls).
+  assert.ok(ctx.mockAi.log.length && ctx.mockAi.log.every(e => e.maxTok === modellDeckel()));
 
   const { getSchoolPath } = require('../../db/figure-school-paths');
   const anna = getSchoolPath(ids.f_anna);

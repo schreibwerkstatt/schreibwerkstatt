@@ -40,6 +40,26 @@ export const tileFormatMethods = {
     return this._numFmt().format(Number(n) || 0);
   },
 
+  // Zuwachs in Zeichen: «+1’200 Z», «−300 Z», ohne Aenderung «unverändert».
+  _fmtDeltaChars(n) {
+    const app = window.__app;
+    const v = Math.round(Number(n) || 0);
+    if (v === 0) return app.t('overview.trendUnchanged');
+    return (v > 0 ? '+' : '−') + this._fmtNum(Math.abs(v)) + ' ' + app.t('bookstats.unit.z');
+  },
+
+  // Zuwachs in Prozent der Basis: ganze Zahl, unter 1 % eine Nachkommastelle.
+  // `null`, wo Prozent nichts sagen (keine Basis, keine Aenderung, rundet auf 0).
+  // Das Vorzeichen kommt aus dem Zuwachs, nicht aus der gerundeten Zahl.
+  _fmtDeltaPct(delta, base) {
+    if (!(base > 0) || !delta) return null;
+    const pct = (Math.abs(delta) / base) * 100;
+    if (pct < 0.05) return null;
+    const digits = pct < 1 ? 1 : 0;
+    return (delta > 0 ? '+' : '−')
+      + this._numFmt({ minimumFractionDigits: digits, maximumFractionDigits: digits }).format(pct);
+  },
+
   // Zeichen -> lokalisierte Normseiten-Zahl (1 Dezimale). Kapselt die
   // CHARS_PER_NORMSEITE-Umrechnung, damit die Formel nicht in jedem Tile
   // inline dupliziert wird.

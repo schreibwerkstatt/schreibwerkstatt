@@ -3,11 +3,11 @@
      einem Betrachter böte es eine Handlung, die er nicht hat. Klick öffnet die
      Wortschatz-Karte (editor+; für Betrachter reine Anzeige). Logik in
      book-overview/wortschatz.js. -->
-<template x-if="overviewLexicon() && (overviewLexicon().scanned || overviewCanOpenWortschatz())">
+<template x-if="overviewLexicon() && (overviewLexicon().scanned || (overviewCanOpen('wortschatz') && !overviewIsEmptyBook()))">
   <div class="overview-tile"
-       :class="{ 'internal-link': overviewCanOpenWortschatz(), 'overview-tile--cta': !overviewLexicon().scanned }"
-       @click="overviewOpenWortschatz()"
-       :data-tip="overviewCanOpenWortschatz() ? $app.t('overview.lexicon.open') : null"
+       :class="{ 'internal-link': overviewCanOpen('wortschatz'), 'overview-tile--cta': !overviewLexicon().scanned }"
+       @click="overviewOpen('wortschatz')"
+       :data-tip="overviewCanOpen('wortschatz') ? $app.t('overview.lexicon.open') : null"
        :aria-label="overviewLexiconAria()">
     <div class="overview-tile-head">
       <span class="overview-tile-label" x-text="$app.t('tile.wortschatz')"></span>
@@ -18,7 +18,7 @@
     <template x-if="!overviewLexicon().scanned">
       <div class="overview-cta-body">
         <span class="overview-cta-text" x-text="$app.t('overview.lexicon.noScan')"></span>
-        <span class="overview-cta-action" x-show="overviewCanOpenWortschatz()"
+        <span class="overview-cta-action" x-show="overviewCanOpen('wortschatz')"
               x-text="$app.t('overview.lexicon.open')"></span>
       </div>
     </template>
@@ -35,7 +35,7 @@
         <div class="card-hint" x-show="overviewLexicon().peerLine"
              x-text="overviewLexicon().peer !== null
                ? $app.t('wortschatz.peerMedian', { value: overviewLexNum(overviewLexicon().peer, overviewLexicon().decimals), books: overviewLexicon().peerBooks })
-               : $app.t('overview.lexicon.noPeer')"></div>
+               : $app.t(overviewLexicon().noPeerKey)"></div>
         <div class="overview-substats">
           <div class="overview-substat" :data-tip="$app.t('wortschatz.kpi.density')">
             <span class="overview-substat-value" x-text="overviewLexPercent(overviewLexicon().lexDensity)"></span>

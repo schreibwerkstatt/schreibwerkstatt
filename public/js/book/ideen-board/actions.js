@@ -18,7 +18,7 @@ import {
 } from './model.js';
 import { memoMethods } from '../../cards/card-memo.js';
 import { columnSortMethods, cellOrderAfterDrop } from '../../cards/board-column-sort.js';
-import { isSelectedBook, loadToken } from '../../cards/book-guard.js';
+import { bookStill, isSelectedBook, loadToken } from '../../cards/book-guard.js';
 import { ideenBoardTreeDrop } from './tree-drop.js';
 import { ideenBoardMove } from './move.js';
 import { ideenBoardFilters } from './filters.js';
@@ -174,6 +174,7 @@ export const ideenBoardActions = {
       if (silent && this.ideen !== before) return this.loadBoard({ silent: true });
       const idle = silent && dragIdle();
       if (idle) { await idle; return isCurrent() ? this.loadBoard({ silent: true }) : undefined; }
+      this._boardBookId = bookId;
       const rewrittenIds = Array.isArray(data?.rewritten_ids) ? data.rewritten_ids : [];
       if (silent && sameData(ideen, this.ideen) && sameData(normalizeIdeeStages(data?.stages), this.stages)
           && sameData(rewrittenIds, this.rewrittenIds)) {
@@ -200,6 +201,7 @@ export const ideenBoardActions = {
       if (!isCurrent() || (silent && !this.loading)) return;
       this.errorMessage = app.t('ideenBoard.error.load');
       this.ideen = [];
+      this._boardBookId = null;
     } finally {
       if (isCurrent.latest() && (!silent || changed || this.loading)) {
         this.loading = false;
@@ -212,6 +214,7 @@ export const ideenBoardActions = {
   resetBoard() {
     this.resetChatProposals();
     this.ideen = [];
+    this._boardBookId = null;
     this.rewrittenIds = [];
     this.onlyStale = false;
     this.onlyOverdue = false;
@@ -246,9 +249,12 @@ export const ideenBoardActions = {
   // eine Pendenz abhakt, soll die Plakette der Seite nicht erst nach einem
   // Neuladen fallen sehen — die Maps werden darum aus dem Bestand neu gebildet
   // (nicht inkrementell gepatcht: das Board kennt ohnehin alle Ideen des Buchs).
+  // Nur, solange der Bestand der des gewählten Buchs ist (`_boardBookId`): ein
+  // Schreiben, das nach dem Buchwechsel zurückkommt, trifft ein geleertes Board
+  // und schriebe leere Zähler über das neue Buch.
   _publishCounts() {
     const badges = Alpine.store('badges');
-    if (!badges) return;
+    if (!badges || !isSelectedBook(this._boardBookId)) return;
     const pages = {};
     const chapters = {};
     for (const idee of (this.ideen || [])) {
@@ -286,18 +292,22 @@ export const ideenBoardActions = {
   // Optimistisch: die Idee steht sofort am Ziel, bei Fehler wieder am alten
   // Stand. Pflicht fuer den Drop (sortable-dnd.js#revertSortable): sonst
   // springt die Karte bis zur Antwort in ihre Quellzelle zurueck.
+  // Nach einem Buchwechsel `null`: kein Aufrufer zeichnet dann einen Schritt auf.
   async _patchIdee(idee, body) {
+    const still = bookStill();
     const app = window.__app;
     const prev = (this.ideen || []).find(i => i.id === idee.id) || idee;
     this._replaceIdee(patchedIdeeRow(prev, body));
     this.busy = true;
     try {
       const row = await patchIdee(prev, body);
+      if (!still()) return null;
       this._replaceIdee(row);
       this.errorMessage = '';
       this._publishCounts();
       return row;
     } catch {
+      if (!still()) return null;
       this._replaceIdee(prev);
       this.errorMessage = app.t('ideenBoard.error.save');
       return null;
@@ -505,6 +515,7 @@ export const ideenBoardActions = {
   // Zelle = gleiche Bahn (Anker) + gleiche Stufe, ueber den GANZEN Bestand —
   // auch was der Textfilter gerade ausblendet (cellOrderAfterDrop).
   async _saveCellOrder(ideeId, domIds) {
+    const still = bookStill();
     const idee = (this.ideen || []).find(i => i.id === ideeId);
     if (!idee) return;
     const cellIds = this._cellIdsOf(idee);
@@ -524,12 +535,14 @@ export const ideenBoardActions = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ book_id: Alpine.store('nav').selectedBookId, ids }),
       });
+      if (!still()) return;
       // Erneut setzen: ein Laden, das während des Speicherns ankam, hatte noch die
       // alte Reihenfolge; eines, das noch unterwegs ist, holt dadurch neu.
       apply(id => rank.get(id));
       this.errorMessage = '';
       this._recordIdee({ kind: 'idee-order', before: cellIds.filter(id => ids.includes(id)), after: ids });
     } catch {
+      if (!still()) return;
       apply(id => prev.get(id));
       this.errorMessage = window.__app.t('ideenBoard.error.save');
     } finally {

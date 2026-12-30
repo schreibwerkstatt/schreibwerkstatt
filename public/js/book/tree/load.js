@@ -464,7 +464,8 @@ export const treeLoadMethods = {
       const withFirstPage = withFirstSection ?? this._bookUsesSingleSectionChapters(); // vor dem Einhaengen messen
       const created = await contentRepo.createChapter(body);
       this.newChapterTitle = '';
-      if (!created?.id) return null;
+      // Buch inzwischen gewechselt: angelegt ist es, in diesen Baum gehört es nicht.
+      if (!created?.id || !isSelectedBook(bookId)) return null;
       const localPriority = created.position ?? Number.MAX_SAFE_INTEGER;
       // Waehrend des Roundtrips kann der leise Nachzug (tree/catchup.js) den
       // Baum ersetzt haben — Parent im LEBENDEN Baum aufloesen; bringt der

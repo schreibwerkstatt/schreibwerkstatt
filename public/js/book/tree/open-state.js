@@ -2,7 +2,9 @@
 // Aktivierung. `this` = die Alpine-Komponente.
 
 export const treeOpenStateMethods = {
-  async _onChapterHeaderActivate(item) {
+  // `create: false`: ein leeres Kapitel nur zeigen, nie einen Abschnitt anlegen
+  // (Rückfall nach dem Löschen des letzten).
+  async _onChapterHeaderActivate(item, { create = true } = {}) {
     // Waehrend Suche/Stand-Filter ist `item` eine Kopie und alles offen: das
     // Kapitel oeffnet dort weiter seine Bewertung bzw. die Anlage des ersten
     // Abschnitts, nur das Auf-/Zuklappen entfaellt.
@@ -16,7 +18,7 @@ export const treeOpenStateMethods = {
       // Buch aus lauter Ein-Abschnitt-Kapiteln: der erste Abschnitt entsteht
       // gleichnamig und oeffnet sich — eine Namensabfrage liesse Kapitel- und
       // Abschnittsname auseinanderlaufen (tree/structure.js#_createFirstSection).
-      if (this.canEdit() && this._bookUsesSingleSectionChapters()) {
+      if (create && this.canEdit() && this._bookUsesSingleSectionChapters()) {
         await this._createFirstSection(item);
         return;
       }

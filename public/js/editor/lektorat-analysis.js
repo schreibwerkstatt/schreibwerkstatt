@@ -19,8 +19,10 @@ const BADGE_CLASS = { stark: 'badge-ok', schwach: 'badge-err', mittel: 'badge-wa
 // (escHtml maskiert auch Anführungszeichen); der Klick wird am Container
 // delegiert (editor-findings.html → $app.onLektoratAnalysisClick).
 function discussBtn(t, kind, text, titel = '') {
-  return `<button type="button" class="btn-compact lektorat-discuss" data-chat-discuss="${kind}"`
-    + ` data-text="${escHtml(text)}" data-titel="${escHtml(titel)}">${escHtml(t('lektorat.discussInChat'))}</button>`;
+  const tip = escHtml(t('lektorat.discussInChat'));
+  return `<button type="button" class="icon-btn icon-btn--ghost lektorat-discuss" data-chat-discuss="${kind}"`
+    + ` data-text="${escHtml(text)}" data-titel="${escHtml(titel)}" data-tip="${tip}" aria-label="${tip}">`
+    + '<svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square-plus"/></svg></button>';
 }
 
 export function renderLektoratAnalysisHtml(t, { szenen, stilanalyse, fazit } = {}) {
@@ -33,13 +35,13 @@ export function renderLektoratAnalysisHtml(t, { szenen, stilanalyse, fazit } = {
     };
     const rows = list.map(s =>
       `<div class="szene-item">
-          <div class="szene-header">${badge(s.wertung)} <span class="szene-titel">${escHtml(s.titel)}</span></div>
-          ${s.kommentar ? `<div class="szene-kommentar">${escHtml(s.kommentar)}</div>${discussBtn(t, 'szene', s.kommentar, s.titel || '')}` : ''}
+          <div class="szene-header">${badge(s.wertung)} <span class="szene-titel">${escHtml(s.titel)}</span>${s.kommentar ? discussBtn(t, 'szene', s.kommentar, s.titel || '') : ''}</div>
+          ${s.kommentar ? `<div class="szene-kommentar">${escHtml(s.kommentar)}</div>` : ''}
         </div>`
     ).join('');
     out += `<div class="stilbox"><div class="card-section-title">${escHtml(t('lektorat.section.szenen'))}</div>${rows}</div>`;
   }
-  if (stilanalyse) out += `<div class="stilbox"><div class="card-section-title">${escHtml(t('lektorat.section.stilanalyse'))}</div>${escHtml(stilanalyse)}${discussBtn(t, 'stil', stilanalyse)}</div>`;
-  if (fazit) out += `<div class="fazit">${escHtml(fazit)}${discussBtn(t, 'fazit', fazit)}</div>`;
+  if (stilanalyse) out += `<div class="stilbox"><div class="card-section-head"><div class="card-section-title">${escHtml(t('lektorat.section.stilanalyse'))}</div>${discussBtn(t, 'stil', stilanalyse)}</div>${escHtml(stilanalyse)}</div>`;
+  if (fazit) out += `<div class="fazit fazit--discuss"><span class="fazit-text">${escHtml(fazit)}</span>${discussBtn(t, 'fazit', fazit)}</div>`;
   return out;
 }

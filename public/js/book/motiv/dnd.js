@@ -11,6 +11,7 @@
 import { sendJson } from '../../utils.js';
 import { loadSortable } from '../../lazy-libs.js';
 import { patchSortableOnce, revertSortable, dragHoldOpts, BASE_SORTABLE_OPTS } from '../../sortable-dnd.js';
+import { bookStill } from '../../cards/book-guard.js';
 
 // IDs der Drag-Items eines Containers in DOM-Reihenfolge (Template-Anker übergehen).
 function childIds(el, attr) {
@@ -69,6 +70,7 @@ export const dndMethods = {
   },
 
   async onThemeSortEnd(evt) {
+    const still = bookStill();
     if (evt.oldIndex === evt.newIndex) return;
     const ids = childIds(evt.to, 'themeId');
     revertSortable(evt);
@@ -87,9 +89,11 @@ export const dndMethods = {
     this._memos = {};
     try {
       await sendJson('/motifs/themes/order', 'PUT', { book_id: this.$store.nav.selectedBookId, order: ids });
+      if (!still()) return;
       this._pushUndo({ kind: 'theme-order', before: prevOrder, after: ids });
       if (seq === this._themeSortSeq) this._setOrder('themes', ids);
     } catch (e) {
+      if (!still()) return;
       if (seq === this._themeSortSeq) {
         prev.forEach(t => { t.position = prevPos.get(t.id); });
         this.themes = prev;
@@ -126,6 +130,7 @@ export const dndMethods = {
   },
 
   async onMotifSortEnd(evt) {
+    const still = bookStill();
     if (evt.from === evt.to && evt.oldIndex === evt.newIndex) return;
     const movedId = parseInt(evt.item?.dataset?.motifId, 10);
     const changed = new Map([[groupKeyOf(evt.to), childIds(evt.to, 'motifId')]]);
@@ -149,9 +154,11 @@ export const dndMethods = {
     try {
       if (themeChanged) await sendJson(`/motifs/${m.id}`, 'PATCH', { theme_id: target });
       await sendJson('/motifs/order', 'PUT', { book_id: bookId, order });
+      if (!still()) return;
       this._pushUndo(rec);
       if (!themeChanged && seq === this._motifSortSeq) this._setOrder('motifs', order);
     } catch (e) {
+      if (!still()) return;
       failed = true;
       // Schlug erst die Reihenfolge fehl, steht das Thema schon auf dem
       // Server — dann laedt der Thema-Wechsel unten den echten Stand.

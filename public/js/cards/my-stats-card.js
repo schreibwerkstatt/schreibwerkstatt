@@ -482,6 +482,7 @@ export function registerMyStatsCard() {
     myStatsForecastLabel(row) {
       const t = window.__app.t;
       if (row.forecastStalled) return t('mystats.bookGoals.forecastStalled');
+      if (row.forecastShort) return t('mystats.bookGoals.forecastShort');
       if (!row.forecastDate) return '';
       const base = t('mystats.bookGoals.forecast', { date: this.myStatsDateLabel(row.forecastDate) });
       if (row.onTrack === true) return base + ', ' + t('mystats.bookGoals.onTrack');

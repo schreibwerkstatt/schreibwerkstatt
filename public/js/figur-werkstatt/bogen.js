@@ -24,7 +24,7 @@ export const bogenMethods = {
   // Kapitel, wortgleich mit dem Motiv-Band: `occChapters` kennt nur echte
   // chapter_ids, Solo-Seiten fallen server-seitig raus.
   arcChapters() {
-    return this._memo('arcChapters', [this.$store.nav.tree], () =>
+    return this._memo('arcChapters', [this.$store.nav.tree, globalThis.window?.__app?._treeRev], () =>
       (this.$store.nav.tree || [])
         .filter(t => t.type === 'chapter' && !t.solo)
         .map(t => ({ id: t.id, name: t.name, depth: t.depth || 1 })));
@@ -150,7 +150,7 @@ export const bogenMethods = {
 
   arcActiveDetail() {
     return this._memo('arcActiveDetail',
-      [this.activeArcDetailKey, this.arcOccCache, this.selectedDraftId, this.$store.nav.tree],
+      [this.activeArcDetailKey, this.arcOccCache, this.selectedDraftId, this.arcChapters()],
       () => this._computeArcActiveDetail());
   },
 
@@ -207,8 +207,9 @@ export const bogenMethods = {
       arc = await fetchJson(`/draft-figures/${bookId}/arc`);
     } catch {
       // Best-effort wie die Plot-Beteiligung: der Bogen ist eine Nebenansicht,
-      // sein Ausfall darf die Werkstatt nicht blockieren.
-      arc = null;
+      // sein Ausfall darf die Werkstatt nicht blockieren. Der gezeigte Stand
+      // desselben Buchs bleibt; den Buchwechsel leert crud.js.
+      return;
     }
     if (!isCurrent()) return;
     this.arc = arc;

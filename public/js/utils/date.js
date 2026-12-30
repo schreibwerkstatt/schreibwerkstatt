@@ -190,3 +190,12 @@ export function zonedWallToIso(value, tz = appTimezone) {
   ms = wall - _tzOffsetMin(ms, tz) * 60000;
   return Number.isFinite(ms) ? new Date(ms).toISOString() : '';
 }
+
+// Gegenrichtung: UTC-ISO-String → Wert eines `<input type=datetime-local>` in
+// der App-Zeitzone. Beide gehören zusammen — wer roh lädt und umgerechnet
+// speichert (oder umgekehrt), verschiebt den Termin bei jedem Speichern.
+export function isoToZonedWall(iso, tz = appTimezone) {
+  const ms = iso ? new Date(iso).getTime() : NaN;
+  if (!Number.isFinite(ms)) return '';
+  return new Date(ms + _tzOffsetMin(ms, tz) * 60000).toISOString().slice(0, 16);
+}

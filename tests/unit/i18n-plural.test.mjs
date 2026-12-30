@@ -100,7 +100,7 @@ test('ein Key mit <key>One läuft nie über t()/_t()/tRaw()', () => {
 // eine Klammer-Mehrzahl neben `{n}` («Figur(en)», «character(s)»). Solche Texte
 // brauchen `<key>One` — und damit tn() (Test oben). Geprüft wird je Namensraum,
 // der bereits bereinigt ist; ein weiterer kommt dazu, sobald er sauber ist.
-const COUNT_TEXT_STRICT = ['figuren.'];
+const COUNT_TEXT_STRICT = ['figuren.', 'overview.editStatusFinalOpen', 'kapitelReview.dash.scenes', 'kapitelReview.dash.pageFindings'];
 const looksLikeCount = (s) => typeof s === 'string' && s.includes('{n}')
   && (/^\{n\} (?!(?:von|of)\b)\p{L}/u.test(s) || /\p{L}\((?:e|en|n|s|r|er|es)\)/u.test(s));
 test('Zähl-Texte bereinigter Namensräume haben <key>One in de und en', () => {

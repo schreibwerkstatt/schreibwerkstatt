@@ -49,3 +49,21 @@ test('ymHeatCellClass: Stufe, Jahres-Spalte, Rückblick, veraltet, Auswahl', asy
   assert.equal(ymHeatCellClass({ ...base, key: '2024', isYear: true }, '2024-03'),
     'ymheat-cell--lvl2 ymheat-cell--year');
 });
+
+test('buildYmHeatRows: lange leere Jahresspanne wird eine Zeile, kurze bleibt sichtbar', async () => {
+  const { buildYmHeatRows } = await import('../../public/js/book/ymheatmap.js');
+  const { createRequire } = await import('node:module');
+  const { buildRueckblickCoverage } = createRequire(import.meta.url)('../../routes/jobs/rueckblick-dates.js');
+  const cov = buildRueckblickCoverage(['0206-03-04', '1943-05-01', '2020-01-01', '2024-01-01'].map((page_name, i) => ({ page_id: i + 1, page_name })), []);
+  const { years, monthsWithEntries } = buildYmHeatRows(cov);
+  assert.deepEqual(years.map(y => (y.gap ? `${y.gap.from}-${y.gap.to}` : y.yearKey)),
+    ['2024', '2023', '2022', '2021', '2020', '1944-2019', '1943', '207-1942', '0206']);
+  assert.equal(monthsWithEntries, 4, 'auch der Monat des vertippten Jahrs steht in seiner Zelle');
+  const typo = years.at(-1);
+  assert.equal(typo.months[2].key, '0206-03');
+  assert.equal(typo.months[2].entries, 1);
+  assert.equal(typo.yearCell.entries, 1);
+  assert.equal(new Set(years.map(y => y.yearKey)).size, years.length, 'Schlüssel eindeutig');
+  assert.deepEqual(years.find(y => y.gap).cells, []);
+  assert.equal(typo.cells.length, 13);
+});

@@ -91,12 +91,12 @@
   /* ── Stränge ───────────────────────────────────────────────────────────── */
   .plot-strang-row {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-xs) var(--space-sm);
+    gap: var(--space-sm);
   }
+  .plot-strang-row > .icon-btn { flex: none; }
   .plot-strang-text {
-    flex: 1 1 16rem;
+    flex: 1;
     min-width: 0;
     display: flex;
     flex-wrap: wrap;

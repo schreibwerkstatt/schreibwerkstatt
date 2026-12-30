@@ -33,8 +33,8 @@
 // nutzen `this._memo` aus `load.js` (gemeinsamer Memo-Speicher pro Card).
 // Reine Compute-Kerne ohne Alpine-Bindung liegen daneben und werden von den
 // Fachmodulen importiert statt gespreadet: `presence.js` (Matrix-Mechanik der
-// drei Präsenz-Tiles), `diverging.js` (Median-Balken der Kapitel-Tiles),
-// `ranking.js` (Top-Listen-Auswahl), `iso-day.js` (Kalendertag-Arithmetik).
+// drei Präsenz-Tiles), `cards/diverging.js` (Median-Balken der Kapitel-Tiles),
+// `ranking.js` (Top-Listen-Auswahl), `apply-bundle.js` (Antwort in den Karten-State).
 import { loadMethods } from './book-overview/load.js';
 import { presenceMethods } from './book-overview/presence.js';
 import { statsMethods } from './book-overview/stats.js';

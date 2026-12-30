@@ -7,7 +7,7 @@
 // Offline-Reload aber gar nichts; ob die lazy nachgeladenen Editor-Partials
 // aus dem Precache und die Daten aus dem Offline-Cache kommen, sieht nur diese
 // Kette: Buch offline halten → Reload offline →
-// Bucheditor (nie zuvor geöffnet: Blöcke aus dem Offline-Cache,
+// Buch-Übersicht (ohne Fehlerhinweis), Bucheditor (nie zuvor geöffnet: Blöcke aus dem Offline-Cache,
 // cards/book-editor/blocks.js#fetchBookContents),
 // Notebook-Editor (Edit-Modus, Tippen, Save scheitert → Entwurf in IndexedDB),
 // Focus-Editor (aus dem Edit-Modus betreten).
@@ -87,6 +87,15 @@ test('nach Reload ohne Netz öffnen Bucheditor, Notebook- und Focus-Editor', asy
   await waitBooted(page);
   expect(await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
   await selectSeededBook(page);
+
+  // Buch-Übersicht: `/overview` aus der Offline-Kopie bzw. der Werkstatt-Ablage.
+  await page.evaluate((id) => { location.hash = '#book/' + id; }, bookId);
+  await expect.poll(() => page.evaluate((id) => {
+    const el = document.querySelector('.card--bookoverview');
+    const c = el && window.Alpine.$data(el);
+    return c && !c.overviewLoading && String(c.overviewDataBookId) === String(id)
+      ? { errors: [...c.overviewLoadErrors], coverage: !!c.overviewCoverage } : null;
+  }, bookId), { timeout: 20000 }).toEqual({ errors: [], coverage: true });
 
   // Bucheditor: Partial aus dem Precache, Blöcke aus dem Offline-Cache.
   await page.evaluate(() => window.__app.toggleBookEditorCard());

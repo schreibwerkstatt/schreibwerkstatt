@@ -585,9 +585,9 @@ test('computeBookGoals: onTrack false wenn Prognose nach Frist liegt + requiredP
   assert.equal(r.requiredPerDay, 2000);      // 60000 / 30
 });
 
-test('computeBookGoals: kein/negatives Tempo → forecastStalled', () => {
+test('computeBookGoals: kein Tempo nach genug Verlauf → forecastStalled', () => {
   const today = new Date('2026-06-29T12:00:00');
-  const history = [{ book_id: 1, recorded_at: isoDaysAgo(0), chars: 50000 }]; // nur ein Snapshot
+  const history = [{ book_id: 1, recorded_at: localIsoDaysAgo(20, today), chars: 50000 }];
   const rows = computeBookGoals(
     [{ book_id: 1, chars: 50000, goal_target_chars: 110000, goal_deadline: null }],
     history, today);
@@ -595,6 +595,28 @@ test('computeBookGoals: kein/negatives Tempo → forecastStalled', () => {
   assert.equal(r.recentDailyChars, 0);
   assert.equal(r.forecastStalled, true);
   assert.equal(r.forecastDate, null);
+});
+
+test('computeBookGoals: zu kurzer Verlauf ist kein «kein Tempo» (wie die Buch-Uebersicht)', () => {
+  const today = new Date('2026-06-29T12:00:00');
+  const history = [{ book_id: 1, recorded_at: localIsoDaysAgo(2, today), chars: 50000 }];
+  const [r] = computeBookGoals([{ book_id: 1, chars: 50000, goal_target_chars: 110000, goal_deadline: '2026-12-31' }], history, today);
+  assert.equal(r.forecastStalled, false);
+  assert.equal(r.forecastShort, true);
+  assert.equal(r.onTrack, null);
+});
+
+test('computeBookGoals: ein Struktur-Sprung zaehlt nicht zum Tempo, 99,6 % sind nicht 100 %', () => {
+  const today = new Date('2026-06-29T12:00:00');
+  const history = [
+    { book_id: 1, recorded_at: localIsoDaysAgo(30, today), chars: 10000 },
+    { book_id: 1, recorded_at: localIsoDaysAgo(11, today), chars: 25000 },
+    { book_id: 1, recorded_at: localIsoDaysAgo(10, today), chars: 275000 }, // eingefuegtes Kapitel
+  ];
+  const [r] = computeBookGoals([{ book_id: 1, chars: 290000, goal_target_chars: 291000 }], history, today);
+  assert.equal(r.recentDailyChars, 1000);
+  assert.equal(r.pct, 99);
+  assert.equal(r.pctRaw, 99);
 });
 
 test('computeBookGoals: erreichtes Ziel → keine Prognose', () => {
@@ -802,6 +824,20 @@ test('computeOverallForecast: kein Tempo → stalled', () => {
   assert.equal(f.forecastDate, null);
 });
 
+test('computeOverallForecast: alle offenen Bücher zu jung → short, nicht stalled', () => {
+  const short = { hasGoal: true, reached: false, remainingChars: 10000, recentDailyChars: 0, forecastShort: true };
+  const f = computeOverallForecast([short]);
+  assert.equal(f.short, true);
+  assert.equal(f.stalled, false);
+  // Winziges Tempo ergibt kein Datum: Grund bleibt der kurze Verlauf, wie in der Buchzeile.
+  const winzig = computeOverallForecast([{ ...short, remainingChars: 200000, recentDailyChars: 10 }]);
+  assert.equal(winzig.short, true);
+  assert.equal(winzig.stalled, false);
+  const mixed = computeOverallForecast([short, { ...short, forecastShort: false }]);
+  assert.equal(mixed.short, false);
+  assert.equal(mixed.stalled, true);
+});
+
 test('computeOverallForecast: keine offenen Ziele → hasData false', () => {
   assert.equal(computeOverallForecast([]).hasData, false);
   assert.equal(computeOverallForecast([{ hasGoal: true, reached: true, remainingChars: 0 }]).hasData, false);
@@ -906,8 +942,9 @@ test('computeBookGoals: Tempo ohne Import-Zuwachs', () => {
     { book_id: 1, recorded_at: C.isoAddDays(today, -1), chars: 73000, imported_chars: 60000 },
   ];
   const [g] = computeBookGoals([{ book_id: 1, chars: 73000, goal_target_chars: 200000 }], rows);
-  assert.equal(g.paceDays, 29);
-  assert.equal(g.recentDailyChars, Math.round(3000 / 29));
+  // Vom Fensteranfang bis heute (Live-Stand), nicht bis zum juengsten Snapshot.
+  assert.equal(g.paceDays, 30);
+  assert.equal(g.recentDailyChars, 100);
 });
 
 test('carryForwardTotals: fehlende Zeile eines Buchs zaehlt mit dem letzten Stand', () => {
@@ -1001,8 +1038,8 @@ test('computeBookGoals: junges Buch (< 30 Tage Historie) bekommt eine Prognose a
   ];
   const [r] = computeBookGoals([{ book_id: 7, chars: 40000, goal_target_chars: 100000 }], hist);
   assert.equal(r.forecastStalled, false);
-  assert.equal(r.paceDays, 9);
-  assert.equal(r.recentDailyChars, Math.round(30000 / 9));
+  assert.equal(r.paceDays, 10);
+  assert.equal(r.recentDailyChars, 3000);
   assert.ok(r.forecastDate);
   const overall = T.computeOverallForecast([r]);
   assert.equal(overall.stalled, false);

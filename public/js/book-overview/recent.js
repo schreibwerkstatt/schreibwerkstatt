@@ -1,5 +1,7 @@
-// Recent-Pages-Tile: zuletzt geöffnete Abschnitte + Zeichen-Badge.
+// Recent-Pages-Tile: zuletzt geöffnete Abschnitte + Zeichen-Badge, dazu der
+// Einstieg ins Schreiben («Weiterschreiben», im Tagebuch «Heutigen Eintrag»).
 import { RECENT_SHOW_LIMIT } from './load.js';
+import { localIsoDate } from '../utils.js';
 
 export const recentMethods = {
   // Der Server liefert mehr Einträge als angezeigt (routes/overview.js#RECENT_LIMIT);
@@ -18,5 +20,25 @@ export const recentMethods = {
   overviewPageChars(pageId) {
     const est = window.__app?.tokEsts?.[pageId];
     return est?.chars ?? null;
+  },
+
+  // Abschnitt öffnen und gleich bearbeiten. Hält eine Rückfrage den Wechsel auf
+  // (ungespeicherter Text), steht ein anderer Abschnitt da: dann nichts anfassen.
+  async overviewContinueWriting(page) {
+    const app = window.__app;
+    if (!page || !app) return;
+    await app.selectPage(page);
+    if (String(app.currentPage?.id) === String(page.id)) app.startEdit?.();
+  },
+
+  // Eintrag von heute, falls schon angelegt (Tagebuch); sonst null.
+  overviewTodayEntry() {
+    return window.__app?.diaryCalendarPagesMap?.().get(this.overviewToday || localIsoDate()) || null;
+  },
+
+  overviewWriteToday() {
+    const entry = this.overviewTodayEntry();
+    if (entry) return this.overviewContinueWriting(entry);
+    return window.__app?._createDiaryEntry?.(localIsoDate());
   },
 };

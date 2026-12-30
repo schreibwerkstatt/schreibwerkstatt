@@ -1,9 +1,9 @@
 <!-- Lektorat-Coverage als Donut-Ring -->
 <template x-if="overviewCoverage && overviewCoverage.total_pages > 0">
-  <div class="overview-tile internal-link"
-       @click="$app.toggleFehlerHeatmapCard()"
+  <div class="overview-tile" :class="{ 'internal-link': overviewCanOpen('fehlerHeatmap') }"
+       @click="overviewOpen('fehlerHeatmap')"
        :aria-label="$app.t('overview.lektorat') + ' (' + $app.t('overview.scope.allUsers') + '): ' + overviewCoverageRing().pct + '%, ' + overviewCoverageMeta()"
-       :data-tip="$app.t('overview.openHeatmap')">
+       :data-tip="overviewCanOpen('fehlerHeatmap') ? $app.t('overview.openHeatmap') : null">
     <!-- Reichweite: die Abdeckung zählt die Prüfungen ALLER Nutzer des Buchs. -->
     <div class="overview-tile-head">
       <div class="overview-tile-label" x-text="$app.t('overview.lektorat')"></div>
@@ -15,7 +15,7 @@
                 fill="none" stroke="var(--color-border)" stroke-width="6"></circle>
         <circle cx="36" cy="36" :r="overviewCoverageRing().r"
                 fill="none" stroke="var(--color-accent)" stroke-width="6"
-                stroke-linecap="round"
+                stroke-linecap="round" x-show="overviewCoverageRing().pct > 0"
                 :stroke-dasharray="overviewCoverageRing().dash + ' ' + overviewCoverageRing().gap"
                 transform="rotate(-90 36 36)"></circle>
         <text x="36" y="40" text-anchor="middle" class="overview-donut-text"
@@ -30,10 +30,10 @@
 
 <!-- Top-Fehler als horizontale Bars -->
 <template x-if="overviewTopFehler().length > 0">
-  <div class="overview-tile internal-link"
-       @click="$app.toggleFehlerHeatmapCard()"
+  <div class="overview-tile" :class="{ 'internal-link': overviewCanOpen('fehlerHeatmap') }"
+       @click="overviewOpen('fehlerHeatmap')"
        :aria-label="overviewTopFehlerAria()"
-       :data-tip="$app.t('overview.openHeatmap')">
+       :data-tip="overviewCanOpen('fehlerHeatmap') ? $app.t('overview.openHeatmap') : null">
     <div class="overview-tile-label" x-text="$app.t('overview.topErrors')"></div>
     <ul class="overview-error-bars list-reset">
       <template x-for="e in overviewTopFehler()" :key="e.typ">

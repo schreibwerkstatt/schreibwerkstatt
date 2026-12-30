@@ -12,8 +12,8 @@
       <div class="overview-tile-label" x-text="$app.t('overview.rueckblickHeatmap.title')"></div>
     </div>
 
-    <template x-if="!overviewRueckblickHeatmap().years.length">
-      <div class="muted-msg" x-text="$app.t('overview.rueckblickHeatmap.empty')"></div>
+    <template x-if="rueckblickHeatmapEmptyText()">
+      <div class="muted-msg" x-text="rueckblickHeatmapEmptyText()"></div>
     </template>
 
     <template x-if="overviewRueckblickHeatmap().years.length">
@@ -28,15 +28,16 @@
               </template>
               <span class="ymheat-month-label ymheat-month-label--year" x-text="$app.t('rueckblick.grain.year')"></span>
             </div>
-            <template x-for="row in overviewRueckblickHeatmap().years" :key="row.year">
+            <template x-for="row in overviewRueckblickHeatmap().years" :key="row.yearKey">
               <div class="ymheat-row">
-                <span class="ymheat-year" x-text="row.year"></span>
-                <template x-for="cell in [...row.months, row.yearCell]" :key="cell.key">
+                <span class="ymheat-year" x-show="!row.gap" x-text="row.year"></span>
+                <span class="ymheat-gap" x-show="row.gap" x-text="row.gap ? $app.t('rueckblick.cal.gap', row.gap) : ''"></span>
+                <template x-for="cell in row.cells" :key="cell.key">
                   <button type="button"
                           class="ymheat-cell"
                           :class="rueckblickCellClass(cell)"
                           :aria-current="cell.isCurrent ? 'date' : null"
-                          :disabled="!cell.hasEntries && !cell.hasRueckblick"
+                          :disabled="(!cell.hasEntries && !cell.hasRueckblick) || !overviewCanOpen('tagebuchRueckblick')"
                           @click="$app.openRueckblickFor(cell.key)"
                           :data-tip="rueckblickCellTip(cell)" :aria-label="rueckblickCellTip(cell)"></button>
                 </template>

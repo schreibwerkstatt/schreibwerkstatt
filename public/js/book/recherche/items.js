@@ -2,7 +2,8 @@
 // und der Uebersichts-Cap des Beschreibungstexts.
 
 import { fetchJson, escHtml } from '../../utils.js';
-import { isSelectedBook } from '../../cards/book-guard.js';
+import { clipText } from '../../utils/text-clip.js';
+import { bookStill, isSelectedBook } from '../../cards/book-guard.js';
 import { emptyDraft as _emptyDraft } from './shared.js';
 import { normalizeTags } from '../../tag-input.js';
 import { isRowBodyClick } from '../../row-click.js';
@@ -171,7 +172,7 @@ export const rechercheItemMethods = {
   // Zeile ins Bild holen und kurz hervorheben (Permalink-Sprung, neu angelegt).
   _flashResearchRow(id) {
     this.$nextTick(() => {
-      const el = this.$root?.querySelector(`[data-research-id="${id}"]`);
+      const el = (this._rechercheRootEl || this.$root)?.querySelector?.(`[data-research-id="${id}"]`);
       if (!el) return;
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
       el.classList.remove('research-item--flash');
@@ -227,7 +228,7 @@ export const rechercheItemMethods = {
     // Schliesst das Aufklappen eine längere Zeile darüber, rutscht diese Zeile
     // nach oben aus dem Bild — dann ihren Kopf zurückholen.
     this.$nextTick(() => {
-      const el = this.$root?.querySelector?.(`[data-research-id="${item.id}"]`);
+      const el = (this._rechercheRootEl || this.$root)?.querySelector?.(`[data-research-id="${item.id}"]`);
       const top = el?.getBoundingClientRect?.().top;
       if (top != null && (top < 0 || top > window.innerHeight * 0.85)) {
         el.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -279,12 +280,9 @@ export const rechercheItemMethods = {
   // Zeile). Nur wenn noch DIESES Fundstück im Formular steht; ein laufender
   // Request zählt als «schon unterwegs». Liefert true, wenn das Formular zu ist.
   // Klick daneben (@click.outside der aufgeklappten Zeile). Kein Commit für den
-  // öffnenden Klick und für Klicks in schwebende Teile der Zeile, die ausserhalb
-  // hängen: Verknüpfen-Picker, Aktionsmenü (beide teleportiert), Rückfrage-
-  // Dialog, Tooltip.
-  onDetailClickOutside(item, ev) {
+  // öffnenden Klick.
+  onDetailClickOutside(item) {
     if (!this.detailEditing || this.detailItemId !== item?.id || this._editOpening) return;
-    if (ev?.target?.closest?.('.picker-popover, .context-menu, dialog, .tip-layer')) return;
     this.commitEdit(item);
   },
   async commitEdit(item) {
@@ -340,6 +338,7 @@ export const rechercheItemMethods = {
 
   async saveEdit(item) {
     if (this.busy) return false;
+    const still = bookStill();
     this.busy = true;
     try {
       const before = (this.items || []).find(i => i.id === item.id) || item;
@@ -352,6 +351,7 @@ export const rechercheItemMethods = {
       }
       const row = await this._patchItem(item.id, body);
       this._replaceItem(row);
+      if (!still()) return false;
       this._recordResearchEdit?.(before, row);
       // Nach dem Speichern zurück in den Lesemodus, die Zeile bleibt offen: der
       // User will sehen, was er geschrieben hat.
@@ -363,7 +363,7 @@ export const rechercheItemMethods = {
     } catch (e) {
       // Meldung IM Formular: die Kartenzeile oben läge bei einer Zeile weiter
       // unten ausserhalb des Bildes, und das Formular bliebe ohne Grund offen.
-      this.formError = this._rechercheErrorText(e, 'recherche.error.save');
+      if (still()) this.formError = this._rechercheErrorText(e, 'recherche.error.save');
       return false;
     } finally {
       this.busy = false;
@@ -397,15 +397,18 @@ export const rechercheItemMethods = {
   // bestimmt der Server je `sortBy` (routes/research.js FIXED_SORTS + link:<kind>,
   // jeweils `pinned DESC` vorneweg) — eine Kopie davon im Client driftete.
   async togglePin(item) {
+    const still = bookStill();
     try {
       const row = await this._patchItem(item.id, { pinned: !item.pinned });
       this._replaceItem(row);
+      if (!still()) return;
       this._recordResearchFields?.(item, row, ['pinned']);
       await this.loadRecherche();
-    } catch { this.errorMessage = window.__app.t('recherche.error.save'); }
+    } catch { if (still()) this.errorMessage = window.__app.t('recherche.error.save'); }
   },
 
   async toggleArchive(item) {
+    const still = bookStill();
     // Steht genau dieses Fundstück im Formular, zuerst speichern: das Menü
     // zählt nicht als «Klick daneben», und das Archivieren klappt die Zeile zu.
     if (this.detailEditing && this.detailItemId === item.id) {
@@ -414,6 +417,7 @@ export const rechercheItemMethods = {
     }
     try {
       const row = await this._patchItem(item.id, { archived: !item.archived });
+      if (!still()) return;
       this._recordResearchFields?.(item, row, ['archived']);
       // Bei aktivem „nur aktive"-Filter verschwindet das Item aus der Liste.
       // Dann gilt auch die aufgeklappte Zeile nicht mehr (detailItemId zeigte ins Leere).
@@ -424,17 +428,19 @@ export const rechercheItemMethods = {
       this._loadResearchTotals();
       // Archivierte Items zählen nicht im Seiten-/Kapitel-Indikator.
       this._refreshItemCounts(item);
-    } catch { this.errorMessage = window.__app.t('recherche.error.save'); }
+    } catch { if (still()) this.errorMessage = window.__app.t('recherche.error.save'); }
   },
 
   async deleteItem(item) {
+    const still = bookStill();
     const app = window.__app;
     if (!await app.appConfirm({
-      message: app.t('recherche.confirmDelete'),
+      message: app.t('recherche.confirmDelete', { name: clipText(item.title || this.kindLabel(item.kind), 80) }),
       confirmLabel: app.t('common.delete'), danger: true,
     })) return;
     try {
       await fetchJson(`/research/${item.id}`, { method: 'DELETE' });
+      if (!still()) return;
       // Snapshot fuer Undo (ohne Anhang) bzw. Historie verwerfen (recherche/history.js).
       this._recordResearchDeleted?.([item]);
       this.items = this.items.filter(i => i.id !== item.id);
@@ -442,7 +448,7 @@ export const rechercheItemMethods = {
       this._loadTags();
       this._loadResearchTotals();
       this._refreshItemCounts(item);
-    } catch { this.errorMessage = app.t('recherche.error.delete'); }
+    } catch { if (still()) this.errorMessage = app.t('recherche.error.delete'); }
   },
 
 };

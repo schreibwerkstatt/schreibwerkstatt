@@ -207,7 +207,11 @@ export function registerRechercheCard() {
 
     _lifecycle: null,
 
+    _rechercheRootEl: null, // Kartenwurzel, `$root` ist nach einem Umschalten der geklickten Zeile weg
+    _menuFileItemId: null,  // Ziel der Datei-Wahl aus dem Aktionsmenü (recherche/media.js)
+
     init() {
+      this._rechercheRootEl = this.$el;
       this._lifecycle = setupCardLifecycle(this, {
         name: 'recherche',
         showFlag: 'showRechercheCard',

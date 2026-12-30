@@ -66,9 +66,7 @@ export const strukturMethods = {
       const data = await fetchJson(`/redaktion/${bookId}/bedenken`);
       if (!isSelectedBook(bookId)) return;
       this.strukturBedenken = data.pages || {};
-    } catch {
-      if (isSelectedBook(bookId)) this.strukturBedenken = {};
-    }
+    } catch { /* bisheriger Stand bleibt; den Buchwechsel leert der Karten-Reset */ }
   },
 
   /** Übersicht «vor der Freigabe offen», freigegebene zuerst. */
@@ -94,7 +92,7 @@ export const strukturMethods = {
     const tree = window.__app?.$store?.nav?.tree || [];
     const deps = [
       pages, tree, this.strukturPageMap, this.strukturChecks,
-      this.strukturBookTextsorte, this._strukturRev,
+      this.strukturBookTextsorte, this._strukturRev, window.__app?._treeRev,
     ];
     return this._memo('rows', deps, () => {
       const chapterName = {};

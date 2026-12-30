@@ -61,6 +61,21 @@ async function _mergeStaleWrite(pageId, req) {
   return { saved: { ...saved, merged: true } };
 }
 
+// Fremde Lektorats-Sperre → 423 gesendet, `true`. Gilt für die Abschnitts-Routen
+// dieser Datei. Die Buch-Ordnung (PUT …/order) und das Löschen eines Kapitels
+// ändern nur die Position, nicht den Text, und prüfen die Sperre nicht.
+function _sendIfLocked(res, pageId, email, extra = {}) {
+  const blocking = bookAccess.getBlockingLockFor(pageId, email);
+  if (!blocking) return false;
+  res.status(423).json({
+    error_code: 'PAGE_LOCKED',
+    ...extra,
+    locked_by_email: blocking.locked_by_email,
+    expires_at: blocking.expires_at,
+  });
+  return true;
+}
+
 function register(router) {
   // GET /content/pages/:page_id — Volltext + Metadaten.
   router.get('/pages/:page_id', async (req, res) => {
@@ -85,12 +100,7 @@ function register(router) {
     const bookId = _guardPage(req, res, pageId, 'editor');
     if (bookId == null) return;
     const email = sessionEmail(req);
-    const blocking = bookAccess.getBlockingLockFor(pageId, email);
-    if (blocking) return res.status(423).json({
-      error_code: 'PAGE_LOCKED',
-      locked_by_email: blocking.locked_by_email,
-      expires_at: blocking.expires_at,
-    });
+    if (_sendIfLocked(res, pageId, email)) return;
     // Geraet, das den Edit schreibt, vorab registrieren — sonst verletzt das
     // FK-getragene pages.last_editor_device_id die Referenz auf app_users_devices,
     // falls der erste device-ping/presence-Heartbeat noch nicht durch ist.
@@ -300,12 +310,7 @@ function register(router) {
     // editor-Recht auf dem Ziel-Buch erzwingen.
     if (!guardBook(req, res, targetBookId, 'editor')) return;
     const email = sessionEmail(req);
-    const blocking = bookAccess.getBlockingLockFor(pageId, email);
-    if (blocking) return res.status(423).json({
-      error_code: 'PAGE_LOCKED',
-      locked_by_email: blocking.locked_by_email,
-      expires_at: blocking.expires_at,
-    });
+    if (_sendIfLocked(res, pageId, email)) return;
     try {
       const result = await contentStore.movePage(pageId, { targetBookId, targetChapterId }, req);
       logger.info(`Abschnitt in anderes Buch verschoben: Seite ${pageId} Buch ${sourceBookId}→${targetBookId}${targetChapterId ? ` Kapitel ${targetChapterId}` : ' ohne Kapitel'}.`);
@@ -339,12 +344,7 @@ function register(router) {
       return res.status(400).json({ error_code: 'SPLIT_EMPTY_PART' });
     }
     const email = sessionEmail(req);
-    const blocking = bookAccess.getBlockingLockFor(pageId, email);
-    if (blocking) return res.status(423).json({
-      error_code: 'PAGE_LOCKED',
-      locked_by_email: blocking.locked_by_email,
-      expires_at: blocking.expires_at,
-    });
+    if (_sendIfLocked(res, pageId, email)) return;
     let deviceId = null;
     if (_validDeviceId(b.device_id)) {
       try { appUsersDevices.upsertDevice(b.device_id, email, req.get('user-agent') || '', _deviceTokenLabel(req)); deviceId = b.device_id; }
@@ -392,13 +392,7 @@ function register(router) {
     if (_guardPage(req, res, nextId, 'editor') == null) return;
     const email = sessionEmail(req);
     for (const id of [pageId, nextId]) {
-      const blocking = bookAccess.getBlockingLockFor(id, email);
-      if (blocking) return res.status(423).json({
-        error_code: 'PAGE_LOCKED',
-        page_id: id,
-        locked_by_email: blocking.locked_by_email,
-        expires_at: blocking.expires_at,
-      });
+      if (_sendIfLocked(res, id, email, { page_id: id })) return;
     }
     // Wie beim Teilen: das Geraet erst registrieren — pages.last_editor_device_id
     // ist ein FK auf app_users_devices, ein unbekanntes Geraet liesse den Merge
@@ -436,12 +430,13 @@ function register(router) {
   });
 
   // DELETE /content/pages/:page_id — Seite hart löschen; Inhalt geht in den
-  // Papierkorb (content/trash.js). minRole editor.
+  // Papierkorb (content/trash.js). minRole editor. Fremde Lektorats-Sperre → 423.
   router.delete('/pages/:page_id', async (req, res) => {
     const pageId = toIntId(req.params.page_id);
     if (!pageId) return res.status(400).json({ error_code: 'INVALID_PAGE_ID' });
     if (_guardPage(req, res, pageId, 'editor') == null) return;
     const email = sessionEmail(req);
+    if (_sendIfLocked(res, pageId, email)) return;
     const deviceId = _validDeviceId(req.query?.device_id) ? req.query.device_id : null;
     try {
       const out = await contentStore.deletePage(pageId, req, { deletedBy: email, deviceId });

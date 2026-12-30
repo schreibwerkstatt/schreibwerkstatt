@@ -221,6 +221,7 @@
   text-overflow: ellipsis;
   color: var(--color-muted);
 }
+.edit-xref-item[aria-disabled="true"] { opacity: var(--opacity-disabled); cursor: default; }
 .edit-xref-item[data-depth="2"] { padding-left: calc(var(--space-10) + var(--space-10)); }
 .edit-xref-item[data-depth="3"] { padding-left: calc(var(--space-10) + var(--space-10) * 2); }
 

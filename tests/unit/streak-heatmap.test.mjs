@@ -26,6 +26,8 @@ function makeCtx(stats = [], tokEsts = null) {
   // Seitenliste des Buchs = genau die Seiten in tokEsts: der Live-Stand gilt
   // nur, wenn er jede Seite kennt (utils/format.js#completeLiveBookStats).
   globalThis.window.__app.pages = Object.keys(globalThis.window.__app.tokEsts).map(id => ({ id: Number(id) }));
+  // Ohne tokEsts ist der Live-Stand UNBEKANNT (Baum lädt), nicht «leeres Buch».
+  globalThis.window.__app.treeLoading = globalThis.window.__app.pages.length === 0;
   // Ganze Facade spreaden statt Methoden einzeln durchzureichen: die Stats-
   // Methoden greifen quer auf Helper anderer Submodule zu (_memo aus load,
   // _uiLocale/_numFmt/_dateFmt aus format).
@@ -96,7 +98,7 @@ test('overviewStreakHeatmap: Levels 1..4 nach Quartilen', () => {
 
 test('overviewTodayRing: kein Snapshot, keine tokEsts → 0 chars, 0 pct', () => {
   const ctx = makeCtx([], {});
-  const r = ctx.overviewTodayRing(1500);
+  const r = ctx.overviewTodayRing();
   assert.equal(r.chars, 0);
   assert.equal(r.pct, 0);
   assert.equal(r.active, false);
@@ -109,7 +111,7 @@ test('overviewTodayRing: heute +500 (cron-Snapshot) / Ziel 1500 → ~33%', () =>
     { recorded_at: isoDaysAgo(0), chars: 1500 },
   ];
   const ctx = makeCtx(stats, {});
-  const r = ctx.overviewTodayRing(1500);
+  const r = ctx.overviewTodayRing();
   assert.equal(r.chars, 500);
   assert.equal(r.pct, 33);
   assert.equal(r.active, true);
@@ -122,7 +124,7 @@ test('overviewTodayRing: Ziel überschritten → pct gekappt auf 100, reached=tr
     { recorded_at: isoDaysAgo(0), chars: 5000 },
   ];
   const ctx = makeCtx(stats, {});
-  const r = ctx.overviewTodayRing(1500);
+  const r = ctx.overviewTodayRing();
   assert.equal(r.pct, 100);
   assert.equal(r.reached, true);
 });
@@ -133,7 +135,7 @@ test('overviewTodayRing: Lösch-Edits (negative Delta) → 0 chars, nicht aktiv'
     { recorded_at: isoDaysAgo(0), chars: 4000 },
   ];
   const ctx = makeCtx(stats, {});
-  const r = ctx.overviewTodayRing(1500);
+  const r = ctx.overviewTodayRing();
   assert.equal(r.chars, 0);
   assert.equal(r.active, false);
 });
@@ -146,7 +148,7 @@ test('overviewTodayRing: Lücke (gestern fehlt) → Fallback auf vor-vorgestern'
     { recorded_at: isoDaysAgo(0), chars: 1750 },
   ];
   const ctx = makeCtx(stats, {});
-  const r = ctx.overviewTodayRing(1500);
+  const r = ctx.overviewTodayRing();
   assert.equal(r.chars, 750);
   assert.equal(r.active, true);
 });
@@ -160,7 +162,7 @@ test('overviewTodayRing: Live-tokEsts überschreiben Cron-Snapshot', () => {
   ];
   const tokEsts = { 1: { chars: 1500 }, 2: { chars: 800 } };
   const ctx = makeCtx(stats, tokEsts);
-  const r = ctx.overviewTodayRing(1500);
+  const r = ctx.overviewTodayRing();
   assert.equal(r.chars, 1300); // 2300 (live) - 1000 (gestern)
   assert.equal(r.active, true);
 });
@@ -171,7 +173,7 @@ test('overviewTodayRing: neues Buch ohne Snapshot → vollständiger Live-Stand 
   const tokEsts = { 1: { chars: 1000 }, 2: { chars: 200 } };
   const ctx = makeCtx([], tokEsts);
   assert.equal(ctx.overviewShowTodayRing(), true);
-  const r = ctx.overviewTodayRing(1500);
+  const r = ctx.overviewTodayRing();
   assert.equal(r.chars, 1200);
   assert.equal(r.active, true);
 });
@@ -180,7 +182,7 @@ test('overviewTodayRing: kein Snapshot, aber Live-Stand unvollständig → 0, Ri
   const ctx = makeCtx([], { 1: { chars: 5000 } });
   globalThis.window.__app.pages = [{ id: 1 }, { id: 2 }];
   assert.equal(ctx.overviewShowTodayRing(), false);
-  assert.equal(ctx.overviewTodayRing(1500).chars, 0);
+  assert.equal(ctx.overviewTodayRing().chars, 0);
 });
 
 test('overviewTodayRing: Verlaufs-Load gescheitert → kein Neues-Buch-Fall', () => {
@@ -189,7 +191,7 @@ test('overviewTodayRing: Verlaufs-Load gescheitert → kein Neues-Buch-Fall', ()
   const ctx = makeCtx([], { 1: { chars: 5000 } });
   ctx.overviewLoadErrors = ['stats'];
   assert.equal(ctx.overviewShowTodayRing(), false);
-  assert.equal(ctx.overviewTodayRing(1500).chars, 0);
+  assert.equal(ctx.overviewTodayRing().chars, 0);
 });
 
 test('overviewTodayRing: Live-Stand unvollständig → Snapshot statt Teilsumme', () => {
@@ -201,7 +203,7 @@ test('overviewTodayRing: Live-Stand unvollständig → Snapshot statt Teilsumme'
   ];
   const ctx = makeCtx(stats, { 1: { chars: 2000 } });
   globalThis.window.__app.pages = [{ id: 1 }, { id: 2 }];
-  assert.equal(ctx.overviewTodayRing(1500).chars, 300);
+  assert.equal(ctx.overviewTodayRing().chars, 300);
   assert.equal(ctx.overviewLatest().chars, 10300, 'Hero zeigt den Snapshot');
   assert.equal(ctx.overviewLatest().fromSnapshot, true);
 });
@@ -209,14 +211,14 @@ test('overviewTodayRing: Live-Stand unvollständig → Snapshot statt Teilsumme'
 test('overviewTodayRing: nur prior Snapshot, kein heute, kein Live → 0', () => {
   const stats = [{ recorded_at: isoDaysAgo(3), chars: 1000 }];
   const ctx = makeCtx(stats, {});
-  const r = ctx.overviewTodayRing(1500);
+  const r = ctx.overviewTodayRing();
   assert.equal(r.chars, 0);
   assert.equal(r.active, false);
 });
 
 test('overviewTodayRing: SVG-Math konsistent (dash + gap = circumference)', () => {
   const ctx = makeCtx([]);
-  const r = ctx.overviewTodayRing(1500);
+  const r = ctx.overviewTodayRing();
   const sum = r.dash + r.gap;
   assert.ok(Math.abs(sum - r.c) < 0.001, `dash+gap=${sum}, c=${r.c}`);
 });
@@ -233,7 +235,7 @@ test('Konsistenz: Donut == 7-Tage-Bar today (User schreibt nach Sync)', () => {
   ];
   const tokEsts = { 1: { chars: 2300 } }; // live = 2300 → delta = 1300
   const ctx = makeCtx(stats, tokEsts);
-  const donut = ctx.overviewTodayRing(1500).chars;
+  const donut = ctx.overviewTodayRing().chars;
   const days = ctx.overviewLast7Days();
   const todayBar = days[days.length - 1].delta;
   assert.equal(donut, todayBar, `Donut ${donut} != Bar ${todayBar}`);
@@ -249,7 +251,7 @@ test('Konsistenz: Donut == 7-Tage-Bar today (User löscht nach Sync)', () => {
   ];
   const tokEsts = { 1: { chars: 19040 } }; // live: +1212 (gelöscht)
   const ctx = makeCtx(stats, tokEsts);
-  const donut = ctx.overviewTodayRing(1500).chars;
+  const donut = ctx.overviewTodayRing().chars;
   const days = ctx.overviewLast7Days();
   const todayBar = days[days.length - 1].delta;
   assert.equal(donut, todayBar, `Donut ${donut} != Bar ${todayBar} (Math.max-Bug)`);
@@ -264,7 +266,7 @@ test('Konsistenz: Donut == Tagesbilanz von heute (makeDayDelta)', () => {
     { recorded_at: isoDaysAgo(0), chars: 1500 },
   ];
   const ctx = makeCtx(stats, {});
-  const donut = ctx.overviewTodayRing(1500).chars;
+  const donut = ctx.overviewTodayRing().chars;
   const viaDayDelta = ctx._dayDelta()(localIsoDate());
   assert.equal(donut, viaDayDelta);
   assert.equal(donut, 500);
@@ -367,7 +369,7 @@ test('Heute geloescht: Heute-Balken negativ und 7-Tage-Summe == Summe der Balken
   const sum = days.reduce((s, d) => s + d.delta, 0);
   assert.equal(ctx.overview7DayCharDelta(), sum);
   // Donut bleibt bei Ziel-Semantik: nichts geschafft, nicht negativ.
-  assert.equal(ctx.overviewTodayRing(1500).chars, 0);
+  assert.equal(ctx.overviewTodayRing().chars, 0);
 });
 
 test('overview7DayCharDelta: Snapshot-Lücke → letzter Snapshot vor dem Stichtag ist die Basis', () => {

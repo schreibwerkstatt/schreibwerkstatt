@@ -5,9 +5,10 @@
      Klick auf Tile-Header → Fehler-Heatmap; Zeilen sind nicht klickbar
      (Heatmap zeigt eh alles). Listen-Markup: @include unten. -->
 <template x-if="!overviewIsTagebuch() && overviewChapterBars('findings').length > 0">
-  <div class="overview-tile overview-tile--medium internal-link"
-       @click="$app.toggleFehlerHeatmapCard()"
-       x-data="{ kind: 'findings', labelKey: 'overview.chapterFindings' }">
+  <div class="overview-tile overview-tile--medium"
+       x-data="{ kind: 'findings', titleKey: 'overview.chapterFindings', hintKey: 'overview.openHeatmap', canOpen: () => overviewCanOpen('fehlerHeatmap'), open: () => overviewOpen('fehlerHeatmap') }"
+       :class="{ 'overview-tile--area-click': canOpen() }"
+       @click="open()">
     <!-- @include bookoverview-chapter-bars -->
   </div>
 </template>
@@ -18,9 +19,10 @@
      desc; Diverging-Bar um den Median der Sekunden, Anzeige als exakte Dauer
      (h/min/s). Klick → BookStats (Total-Badges). Listen-Markup: @include unten. -->
 <template x-if="overviewChapterBars('lektoratTime').length > 0">
-  <div class="overview-tile overview-tile--medium internal-link"
-       @click="_openLengthStats(0, 'lektorat_minutes')"
-       x-data="{ kind: 'lektoratTime', labelKey: 'overview.chapterLektoratTime' }">
+  <div class="overview-tile overview-tile--medium"
+       x-data="{ kind: 'lektoratTime', titleKey: 'overview.chapterLektoratTime', hintKey: 'overview.openStats', canOpen: () => overviewCanOpen('stats'), open: () => _openLengthStats(0, 'lektorat_minutes') }"
+       :class="{ 'overview-tile--area-click': canOpen() }"
+       @click="open()">
     <!-- @include bookoverview-chapter-bars -->
   </div>
 </template>

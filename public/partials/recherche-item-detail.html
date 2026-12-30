@@ -9,7 +9,7 @@
      `@click.outside` committet ein offenes Bearbeiten (Inline-Edit-Regel,
      public/CLAUDE.md «Edit-Formulare»); Filter und Zeitpunkt in
      items.js#onDetailClickOutside. -->
-<div class="research-detail" @click.outside="onDetailClickOutside(item, $event)">
+<div class="research-detail" @click.outside="$editOutside($event, () => onDetailClickOutside(item))">
 
   <!-- Verknuepfen/KI-Vorschlaege/Abgleich + bestehende Verknuepfungen und Tags:
        in BEIDEN Modi bedienbar, oben statt am Textende — bei langem Fund ohne

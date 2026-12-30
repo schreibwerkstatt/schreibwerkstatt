@@ -25,6 +25,7 @@ import { memoMethods } from '../../cards/card-memo.js';
 import { tzOpts, localeTag, fetchJson } from '../../utils.js';
 import { compareText } from '../../i18n.js';
 import { SORT_MANUAL, columnSortMethods } from '../../cards/board-column-sort.js';
+import { bookStill } from '../../cards/book-guard.js';
 
 export const RESEARCH_SORT_KEYS = ['created', 'updated', 'title'];
 
@@ -125,6 +126,7 @@ export const rechercheStatusMethods = {
   // und Drag in eine sortierte Spalte. Der Drag an eine bestimmte Stelle setzt
   // Stufe und Platz in einem Request (_saveStatusOrder).
   async setItemStatus(item, status) {
+    const still = bookStill();
     const app = window.__app;
     if (!item || !STATUSES.includes(status)) return;
     if (this.itemStatus(item) === status) return;
@@ -136,6 +138,7 @@ export const rechercheStatusMethods = {
     this.busy = true;
     try {
       const row = await this._patchItem(item.id, { status });
+      if (!still()) return;
       this._replaceItem(row);
       // Die Indikatoren zaehlen nur offene Stufen.
       this._refreshItemCounts(row);
@@ -144,7 +147,7 @@ export const rechercheStatusMethods = {
       this.errorMessage = '';
     } catch {
       this._replaceItem(prev);
-      this.errorMessage = app.t('recherche.error.save');
+      if (still()) this.errorMessage = app.t('recherche.error.save');
     } finally {
       this.busy = false;
     }
@@ -233,6 +236,7 @@ export const rechercheStatusMethods = {
   // zweiten Antwort oben in der Zielspalte. Der Server nummeriert die ganze
   // Spalte, auch was der Filter ausblendet (db/research-order.js).
   async _saveStatusOrder(item, status, domIds) {
+    const still = bookStill();
     const prevRows = new Map((this.items || []).map(i => [i.id, i]));
     const shown = new Map(domIds.map((id, i) => [id, i + 1]));
     this.items = this.items.map((i) => {
@@ -245,6 +249,7 @@ export const rechercheStatusMethods = {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ book_id: Alpine.store('nav').selectedBookId, moved_id: item.id, ids: domIds, status }),
       });
+      if (!still()) return;
       const saved = new Map(r.after.map(x => [x.id, x.sort_order]));
       this.items = this.items.map((i) => {
         const row = i.id === item.id ? r.item : i;
@@ -258,7 +263,7 @@ export const rechercheStatusMethods = {
       this.errorMessage = '';
     } catch {
       this.items = this.items.map(i => (shown.has(i.id) ? prevRows.get(i.id) || i : i));
-      this.errorMessage = window.__app.t('recherche.error.save');
+      if (still()) this.errorMessage = window.__app.t('recherche.error.save');
     } finally {
       this.busy = false;
     }

@@ -174,8 +174,8 @@ test('Der PATCH-Deskriptor validiert gegen dieselbe Menge', () => {
 test('Statuswechsel (Menü und Drag) zieht die Seiten-/Kapitel-Indikatoren nach', async () => {
   const item = { id: 1, status: 'offen', sort_order: 0, links: [{ link_id: 1, target_kind: 'page', target_id: 7 }] };
   const saved = { window: globalThis.window, Alpine: globalThis.Alpine, fetch: globalThis.fetch };
-  globalThis.window = { __app: { t: (k) => k } };
   globalThis.Alpine = { store: () => ({ selectedBookId: 1 }) };
+  globalThis.window = { __app: { t: (k) => k }, Alpine: globalThis.Alpine };
   globalThis.fetch = async () => new Response(
     JSON.stringify({ item: { ...item, status: 'eingearbeitet' }, before: [], after: [{ id: 1, sort_order: 1 }] }),
     { status: 200, headers: { 'Content-Type': 'application/json' } },

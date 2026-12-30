@@ -24,6 +24,8 @@
 //
 // Modul ist DOM-agnostisch (Browser-DOM wie linkedom), Muster wie xref-html.js.
 
+import { CITE_SEL } from '../sources/cite-html.js';
+
 // ANKER-Selektoren, nicht Block-Selektoren: sie verlangen zusaetzlich das
 // `data-bid`, denn ohne Anker gibt es nichts zu nummerieren und nichts, worauf
 // ein Verweis zeigen koennte. Der Name traegt das `_ANCHOR_` deshalb bewusst —
@@ -33,15 +35,25 @@
 export const FIGURE_ANCHOR_SEL = 'figure[data-bid]';
 export const TABLE_ANCHOR_SEL = 'table[data-bid]';
 
+// Notenziffer, die lib/endnotes.js beim Export in den Quellen-Chip setzt.
+const NOTE_MARK_SEL = `${CITE_SEL} > sup`;
+
 /** Legenden-/Beschriftungstext eines Ankers als Klartext, auf eine Zeile
  *  normalisiert. Dient nur der Anzeige im Ziel-Picker und als Fallback-Text — die
  *  Wahrheit bleibt das HTML der Seite.
  *
- *  Traeger je Typ: `<figcaption>` in der Abbildung, `<caption>` in der Tabelle. */
+ *  Traeger je Typ: `<figcaption>` in der Abbildung, `<caption>` in der Tabelle.
+ *  Eine Notenziffer gehoert nicht zum Text: im Verzeichnis stuende sonst
+ *  „Der Kaefer1". */
 function _caption(el, sel) {
   const cap = typeof el.querySelector === 'function' ? el.querySelector(sel) : null;
   if (!cap) return '';
-  return String(cap.textContent || '').replace(/\s+/g, ' ').trim();
+  let src = cap;
+  if (cap.querySelector(NOTE_MARK_SEL)) {
+    src = cap.cloneNode(true);
+    for (const n of Array.from(src.querySelectorAll(NOTE_MARK_SEL))) n.remove();
+  }
+  return String(src.textContent || '').replace(/\s+/g, ' ').trim();
 }
 
 /** Alle Anker unter `root` in Dokumentordnung, ueber ALLE Typen.
@@ -70,4 +82,13 @@ export function collectAnchors(root) {
     });
   }
   return out;
+}
+
+/** Element, in dem der Legendentext beginnt: die Legende selbst oder ihr erster
+ *  Absatz (importiertes Markup) — davor stuende die Nummer auf eigener Zeile.
+ *  Geteilt von Export (lib/xref-render.js) und Vorschau (caption-preview.js). */
+export function captionTextHost(cap) {
+  const first = Array.from(cap.childNodes || [])
+    .find(n => n.nodeType === 1 || (n.nodeType === 3 && n.textContent.trim()));
+  return first && (first.tagName === 'P' || first.tagName === 'DIV') ? first : cap;
 }

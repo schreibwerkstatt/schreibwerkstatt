@@ -1,0 +1,13 @@
+{
+  "operation": "DELETE /content/pages/{page_id}",
+  "request": {
+    "method": "DELETE",
+    "path": "/content/pages/70005"
+  },
+  "status": 423,
+  "response": {
+    "error_code": "PAGE_LOCKED",
+    "locked_by_email": "mitarbeit@test.dev",
+    "expires_at": "2026-01-02T00:00:00.000Z"
+  }
+}

@@ -18,19 +18,14 @@ import { compareText } from '../i18n.js';
 export const BRACH_DAYS = 30;
 
 /** Verteilung der Stufen im Scope plus die am laengsten liegenden unfertigen
- *  Abschnitte. `now` ist injizierbar (Tests). Segment-Klassen (`status<Rang>`,
- *  `ohne`) sind die der Buchuebersicht. */
+ *  Abschnitte. `now` ist injizierbar (Tests). `counts` ist die rohe Verteilung;
+ *  die Balken-Segmente baut stacked-bar.js#statusSegments. */
 export function computeFortschritt(pages, byPage, chain,
   { now = new Date(), brachDays = BRACH_DAYS, limit = 5 } = {}) {
   const list = pages || [];
   const stufen = chain || [];
   const counts = statusDistribution(list.map(p => p.id), byPage, stufen);
   const done = stufen.length ? stufen[stufen.length - 1] : null;
-  const segments = [
-    ...stufen.map((s, rank) => ({ key: s, cls: 'status' + rank, n: counts[s] })),
-    { key: 'ohne', cls: 'ohne', n: counts.ohne },
-  ].filter(s => s.n > 0);
-
   const brach = [];
   for (const p of list) {
     const status = byPage?.[String(p.id)]?.status || null;
@@ -49,7 +44,7 @@ export function computeFortschritt(pages, byPage, chain,
     done,
     doneN: done ? counts[done] : 0,
     stale: counts.stale,
-    segments,
+    counts,
     brachDays,
     brachTotal: brach.length,
     brach: brach.slice(0, limit),

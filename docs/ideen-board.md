@@ -503,8 +503,8 @@ Raster und Liste derselbe Vertrag. Jede Karte und jede Listenzeile hat dazu das
 Aktionsmenü ([ideen-board-menu.html](../public/partials/ideen-board-menu.html),
 [ideen-board/menu.js](../public/js/book/ideen-board/menu.js), Mechanik
 `action-menu.js`): ⋯-Knopf, Rechtsklick und Long-Press, eine teleportierte
-Instanz, Ziel `board:<id>` bzw. `list:<id>`. Reihenfolge: Bearbeiten, Stufen,
-Verschieben/Zuordnen (nur offen), Verknüpfen, Löschen. Auf der Rasterkarte ist
+Instanz, Ziel `board:<id>` bzw. `list:<id>`. Reihenfolge: Bearbeiten, Stufen
+(Gruppe mit Häkchen an der aktuellen), Verschieben/Zuordnen (nur offen), Verknüpfen, Löschen. Auf der Rasterkarte ist
 ⋯ die einzige Aktion (Hover-Reveal, rechts in der Textzeile). Löschen ist eine Definition für Board und
 Ideen-Karte ([ideen-methods-shared.js](../public/js/book/ideen-methods-shared.js)#`deleteIdee`,
 Hooks `_afterIdeenRemoved`/`_ideenErrorKey`).

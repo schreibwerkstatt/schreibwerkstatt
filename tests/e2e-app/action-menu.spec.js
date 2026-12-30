@@ -76,8 +76,11 @@ test('ideen-karte: Rechtsklick zeigt dasselbe Menue wie der ⋯-Knopf, Esc gibt 
   // das Menue trotzdem: `:disabled` flippt noch im selben Klick.
   await trigger.click();
   await expect(menu).toHaveCount(1);
-  // Eintrag 0 ist «Bearbeiten» (DESIGN.md «Werkstatt-Bedienvertrag»), danach die Stufen.
-  await menu.locator('.context-menu-item:visible').nth(1).click();
+  // Die Stufen sind eine Auswahl-Gruppe: genau die aktuelle trägt das Häkchen.
+  const stages = menu.getByRole('menuitemradio');
+  await expect(stages.first()).toHaveAttribute('aria-checked', 'true');
+  await expect(menu.locator('[role="menuitemradio"][aria-checked="true"]')).toHaveCount(1);
+  await stages.nth(1).click();
   await expect(menu).toHaveCount(0);
   await expect(item.locator('.idee-status-badge')).not.toHaveClass(/stage--offen/);
 });

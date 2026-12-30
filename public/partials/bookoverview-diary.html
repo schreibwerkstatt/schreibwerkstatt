@@ -38,7 +38,7 @@
     <div class="overview-weekday-bars">
       <template x-for="(d, i) in diaryWeekdayRhythm()" :key="i">
         <div class="overview-weekday-col"
-             :data-tip="$app.tn('overview.diary.weekdayTip', d.count, { chars: _fmtNum(d.chars) })">
+             :data-tip="diaryWeekdayTip(d)">
           <div class="overview-weekday-track">
             <div class="overview-weekday-fill" :style="{ '--progress': d.pct + '%' }"></div>
           </div>

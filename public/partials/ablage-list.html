@@ -47,7 +47,7 @@
           <div class="ablage-note-edit"
                x-unsaved="{ key: () => ablageNoteId, draft: () => ablageNoteDraft, save: () => ablageCommitNote(), cancel: () => ablageCancelNote(), busy: () => ablageNoteBusy }"
                @keydown="$editKeys($event, { save: () => ablageCommitNote(), cancel: () => ablageCancelNote() })"
-               @click.outside="ablageNoteId === entry.id && ablageCommitNote()">
+               @click.outside="$editOutside($event, () => ablageNoteId === entry.id && ablageCommitNote())">
             <textarea class="ablage-note-input" rows="2" x-model="ablageNoteDraft" :maxlength="ablageNoteMax"
                       data-spellcheck="spelling" :disabled="ablageNoteBusy"
                       :placeholder="$app.t('ablage.notePlaceholder')" :aria-label="$app.t('ablage.note')"

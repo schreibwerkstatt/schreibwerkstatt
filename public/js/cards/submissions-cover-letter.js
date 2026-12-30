@@ -207,7 +207,7 @@ export const coverLetterMethods = {
       this.clCopied = true;
       setTimeout(() => { this.clCopied = false; }, 2000);
     } catch {
-      this.clError = window.__app.t('submissions.coverLetter.copyFailed');
+      this.clError = window.__app.t('common.copyFailed');
     }
   },
 

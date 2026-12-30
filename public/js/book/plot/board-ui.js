@@ -105,7 +105,7 @@ export const boardUiMethods = {
     if (act?.archiviert && !this.plotShowArchived) this.plotShowArchived = true;
     if (this.isActCollapsed(actId)) this.toggleActCollapsed(actId);
     if (scroll) {
-      this.$nextTick(() => this.$root?.querySelector(`[data-act-id="${actId}"]`)
+      this.$nextTick(() => this._plotRoot()?.querySelector(`[data-act-id="${actId}"]`)
         ?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' }));
     }
   },
@@ -190,7 +190,7 @@ export const boardUiMethods = {
     this.setPlotView('board'); // die Eingabefelder sitzen im Board-Reiter
     if ((this.threads || []).length) { this.startAddAct(null); return; }
     this.addingAct = true;
-    this.$nextTick(() => this.$root?.querySelector('#partial-plot-board-flat .plot-new-act-input')?.focus());
+    this.$nextTick(() => this._plotRoot()?.querySelector('#partial-plot-board-flat .plot-new-act-input')?.focus());
   },
 
   // ── Brainstorm-Lauf eines archivierten Akts ──────────────────────────────

@@ -300,3 +300,41 @@ test('Die anderen Melder wissen nur DASS, nicht WAS — sie lesen frisch', () =>
   assert.equal(catchUpReadsFresh('drift'), true);
   assert.equal(catchUpReadsFresh(undefined), true, 'Unbekannter Melder → sicherer Weg.');
 });
+
+// Ein eigener Save hebt den Stempel seines Abschnitts. Läge der Cursor darauf,
+// fiele eine kurz davor gespeicherte fremde Änderung durch.
+test('_treeSince bleibt nach einem eigenen Save auf dem Stand des geladenen Baums', async () => {
+  const { makeLoadCtx, serverTree } = await import('./_helpers/tree-load-ctx.mjs');
+  const { treeStatsMethods } = await import('../../public/js/book/tree/stats.js');
+  const ctx = makeLoadCtx();
+  Object.assign(ctx, { _syncPageStatsAfterSave: treeStatsMethods._syncPageStatsAfterSave });
+  ctx._treeBookId = '3';
+  ctx._buildTreeFromResponse(serverTree([{ id: 1, updated_at: '2026-09-01T08:00:00.000Z' }, { id: 2, updated_at: '2026-09-01T09:00:00.000Z' }]), '3');
+  ctx._syncPageStatsAfterSave({ id: 1, updated_at: '2026-09-01T12:00:00.000Z' }, '<p>x</p>');
+  assert.equal(ctx.$store.nav.pages.find(p => p.id === 1).updated_at, '2026-09-01T12:00:00.000Z');
+  assert.equal(ctx._treeSince(), '2026-09-01T09:00:00.000Z');
+  // Eine ältere Antwort dreht den Stempel nicht zurück.
+  ctx._syncPageStatsAfterSave({ id: 1, updated_at: '2026-09-01T11:00:00.000Z' }, '<p>x</p>');
+  assert.equal(ctx.$store.nav.pages.find(p => p.id === 1).updated_at, '2026-09-01T12:00:00.000Z');
+});
+
+// Eine Löschung steht nach dem Nachzug in keinem Abschnitt mehr: der Cursor muss
+// trotzdem dahinter, sonst zöge jede Probe den Baum erneut.
+test('nach dem Nachzug liegt der Cursor hinter der gemeldeten Löschung', async () => {
+  const { makeLoadCtx, serverTree } = await import('./_helpers/tree-load-ctx.mjs');
+  const { contentRepo } = await import('../../public/js/repo/content.js');
+  const ctx = makeLoadCtx({ treeBookId: '3' });
+  ctx._checkTreeDrift = treeCatchUpMethods._checkTreeDrift;
+  ctx._scheduleTreeCatchUp = () => {};
+  const t = [{ id: 1, updated_at: '2026-09-01T08:00:00.000Z' }];
+  ctx._buildTreeFromResponse(serverTree(t), '3');
+  const prev = globalThis.fetch;
+  const real = contentRepo.bookTree;
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ changes: [{ page_id: 2, kind: 'delete', updated_at: '2026-09-01T10:00:00.000Z' }] }) });
+  contentRepo.bookTree = async () => serverTree(t);
+  try {
+    await ctx._checkTreeDrift('3', { force: true });
+    await ctx._catchUpTree('drift');
+    assert.equal(ctx._treeSince(), '2026-09-01T10:00:00.000Z');
+  } finally { globalThis.fetch = prev; contentRepo.bookTree = real; }
+});

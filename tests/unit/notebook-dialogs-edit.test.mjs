@@ -315,6 +315,19 @@ test('Querverweis: Öffnen auf einem Verweis liest Ziel und Anzeigeform zurück'
   } finally { window.__app.editMode = false; }
 });
 
+test('Querverweis: ein Ziel ohne Nummer und ohne Titel ist gesperrt', () => {
+  const editEl = mount('<p>siehe dort</p>');
+  const before = editEl.innerHTML;
+  const leer = { kind: 'figure', target: 'aaaaaaaaaaaaaaaa', title: '', number: null, depth: 1 };
+  const r = fakeRange(); r.selectNode(editEl.querySelector('p').firstChild);
+  const c = ctx({ _xrefRange: r, xrefShow: true, xrefFmt: 'label' });
+  assert.equal(c.xrefLocked(leer), true);
+  assert.equal(c.xrefLocked(TARGETS[0]), false);
+  c._commitXref(leer);
+  assert.equal(editEl.innerHTML, before, 'kein unsichtbarer Verweis im Text');
+  assert.equal(c.xrefShow, true, 'der Picker bleibt offen');
+});
+
 test('Querverweis bearbeiten: ersetzt am Ort, atomar, Undo, dirty', () => {
   const editEl = mount(`<p>siehe ${XREF} dort</p>`);
   const before = editEl.innerHTML;

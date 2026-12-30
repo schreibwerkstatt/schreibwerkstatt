@@ -168,6 +168,13 @@ export const xrefMethods = {
     if (this.xrefIdx >= this.xrefHits.length) this.xrefIdx = 0;
   },
 
+  // Abbildung/Tabelle ohne Legende: weder Nummer noch Titel, der Verweis wäre
+  // ein leerer, unsichtbarer Text. Die Zeile bleibt mit Hinweis stehen, damit
+  // klar ist, warum das Ziel nicht geht.
+  xrefLocked(hit) {
+    return !hit?.number && !String(hit?.title || '').trim();
+  },
+
   // Vorschautext einer Zeile — genau das, was `_commitXref` einfügen würde.
   xrefPreview(hit) {
     if (!hit) return '';
@@ -198,6 +205,7 @@ export const xrefMethods = {
 
   // Verweis an der gesicherten Range einfügen.
   _commitXref(hit) {
+    if (hit && this.xrefLocked(hit)) return;
     const editEl = getEditEl();
     let range = this._xrefRange;
     if (!editEl || !range || !hit?.target) { this._closeXref(); return; }

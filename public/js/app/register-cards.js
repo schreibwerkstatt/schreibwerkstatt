@@ -134,6 +134,7 @@ import { registerListWindow } from '../list-window.js';
 import { registerAsideResize } from '../aside-resize.js';
 import { registerUnsavedDirective } from '../unsaved.js';
 import { handleEditPanelKeydown, handleEnterKey } from '../utils/keys.js';
+import { handleEditOutside } from '../row-click.js';
 import { fitTextareaHeight } from '../utils/textarea.js';
 
 // Magics, die Sub-Komponenten/Partials den Zugriff auf Root + Sync-Provider geben.
@@ -143,6 +144,9 @@ export function registerAppMagics() {
   // Edit-Formulare (public/CLAUDE.md «Edit-Formulare»): am Container
   // `@keydown="$editKeys($event, { save: () => …, cancel: () => … })"`.
   Alpine.magic('editKeys', () => handleEditPanelKeydown);
+  // Magic `$editOutside($event, () => …)` — Klick neben ein Inline-Edit speichert
+  // es (row-click.js#handleEditOutside), an `@click.outside`.
+  Alpine.magic('editOutside', () => handleEditOutside);
   // Magic `$enter($event, () => …, { multiline? })` — Enter als Absenden in
   // Textfeldern mit IME-Guard (public/CLAUDE.md «Enter in Textfeldern»).
   Alpine.magic('enter', () => handleEnterKey);

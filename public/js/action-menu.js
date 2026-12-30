@@ -36,12 +36,14 @@
 //   - Schaetzung im ersten Frame, danach die echte Groesse messen (Flip-Regel,
 //     popover-anchor.js). rAF nach $nextTick: x-if-Bloecke im Menue haben eigene
 //     Effects, die in einem einzelnen Tick noch nicht gerendert sind.
-//   - Schliesst bei Klick daneben, Esc (Fokus zurueck), Tab, Resize, einem
+//   - Schliesst bei Klick daneben, Esc und Tab (Fokus zurueck), Resize, einem
 //     Scroll, der den Anker bewegt (ein Scroll im Menue selbst oder daneben
 //     laesst es stehen), nach einem Eintrag (Klick-Delegation am Menue, der
 //     Klick endet dort — Eintraege brauchen weder `.stop` noch ein eigenes
 //     Schliessen) und bei `closeOn`-Events.
-//   - Fokus auf den ersten Eintrag, Pfeile/Home/End wandern.
+//   - Fokus auf den ersten Eintrag, Pfeile/Home/End wandern, nach einem Eintrag
+//     zurueck an den Ausgangspunkt (menu-keys.js, geteilt mit menu.js).
+//   - Ohne Eintrag geht es zu; in einem Textfeld bleibt das Menue des Browsers.
 //   - Per Rechtsklick/Long-Press traegt das Element, an dem das Menue haengt,
 //     solange es offen ist `data-menu-target` (Optik context-menu.css): wie
 //     in jedem Datei-/Baum-Kontextmenue sieht man, worauf die Eintraege
@@ -57,6 +59,7 @@ import { EVT } from './events.js';
 import { computePopoverPos } from './popover-anchor.js';
 import { topLayerHost } from './fullscreen.js';
 import { layoutWidth } from './viewport-band.js';
+import { MENU_ITEM_SEL, menuFocusOrigin, menuIsEmpty, menuItems, moveMenuFocus, restoreMenuFocus } from './menu-keys.js';
 
 // Erst-Schaetzung, bevor das Menue gerendert ist; danach wird gemessen.
 const MENU_W_EST = 220;
@@ -66,7 +69,8 @@ const EDGE = 8;
 // (schnelle Maus, unempfindliches Touch, ein Test-Runner, der eine Aktion
 // wiederholt) und schliesst NICHT — sonst waere das Menue im selben Frame zu.
 const TOGGLE_GRACE_MS = 300;
-const ITEM_SEL = '.context-menu-item, [role=menuitem]';
+// In einem Textfeld gehoert der Rechtsklick dem Browser (Einfuegen, Rechtschreibung).
+export const TEXT_FIELD_SEL = 'textarea, [contenteditable]:not([contenteditable=false]), input:not([type=checkbox]):not([type=radio]):not([type=button])';
 
 export function actionMenuState() {
   return {
@@ -94,6 +98,7 @@ export const actionMenuMethods = {
   openActionMenu(ev, key, target = null, opts = {}) {
     if (key == null) return;
     const isButton = ev?.type === 'click';
+    if (!isButton && ev?.target instanceof Element && ev.target.closest(TEXT_FIELD_SEL)) return;
     const anchorEl = ev?.currentTarget instanceof Element ? ev.currentTarget : null;
     if (!isButton) ev?.preventDefault?.();
     ev?.stopPropagation?.();
@@ -117,7 +122,9 @@ export const actionMenuMethods = {
       point = { x, y };
     }
 
-    const prevFocus = run ? run.returnFocus : document.activeElement;
+    // Steht der Fokus noch im offenen Menue, gilt der Ausgangspunkt von vorhin.
+    const inMenu = run && this.$refs.actionMenu?.contains(document.activeElement);
+    const origin = inMenu ? run.origin : menuFocusOrigin(anchorEl, this.$refs.actionMenu);
     this._teardownActionMenu();
     this.actionMenuKey = key;
     this.actionMenuTarget = target;
@@ -136,8 +143,9 @@ export const actionMenuMethods = {
       marked,
       rect: rect && { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right },
       point,
+      atPoint: !!point && opts.mark === false,
       openedAt: Date.now(),
-      returnFocus: prevFocus,
+      origin,
       ctrl,
     };
     const panel = () => this.$refs.actionMenu;
@@ -159,7 +167,9 @@ export const actionMenuMethods = {
       if (isButton && anchorEl?.contains(e.target)) return;
       this.closeActionMenu();
     }, { capture: true, signal });
-    document.addEventListener('keydown', (e) => this._onActionMenuKeydown(e), { signal });
+    // Capture: solange das Menue offen ist, gehoeren Esc und Pfeile ihm, egal wo
+    // der Fokus steht.
+    document.addEventListener('keydown', (e) => this._onActionMenuKeydown(e), { capture: true, signal });
     window.addEventListener('resize', () => this.closeActionMenu(), { signal });
     window.addEventListener('scroll', (e) => {
       // Ziel ist bei einem Seiten-Scroll das document/window, kein Element.
@@ -176,7 +186,9 @@ export const actionMenuMethods = {
     // `width: max-content` traegt. Mit `auto` waere es eine Rueckkopplung.
     if (el && typeof ResizeObserver === 'function') {
       const ro = new ResizeObserver(() => {
-        if (this.actionMenuKey === key) this._remeasureActionMenu();
+        if (this.actionMenuKey !== key) return;
+        if (this._closeEmptyActionMenu()) return;
+        this._remeasureActionMenu();
       });
       ro.observe(el);
       signal.addEventListener('abort', () => ro.disconnect(), { once: true });
@@ -184,9 +196,9 @@ export const actionMenuMethods = {
 
     this.$nextTick(() => requestAnimationFrame(() => {
       if (this.actionMenuKey !== key) return;
+      if (this._closeEmptyActionMenu()) return;
       this._remeasureActionMenu();
-      const items = this._actionMenuItems();
-      items[0]?.focus({ preventScroll: true });
+      menuItems(this.$refs.actionMenu)[0]?.focus({ preventScroll: true });
     }));
   },
 
@@ -196,13 +208,7 @@ export const actionMenuMethods = {
     this._teardownActionMenu();
     this.actionMenuKey = null;
     this.actionMenuTarget = null;
-    // Fokus zurueck, wenn er noch im Menue steht (eine Folgeaktion darf ihn
-    // behalten) und das Ausgangselement noch im Dokument haengt.
-    const back = run?.returnFocus;
-    if (!restoreFocus || !back?.isConnected) return;
-    const active = document.activeElement;
-    if (active && active !== document.body && !this.$refs.actionMenu?.contains(active)) return;
-    back.focus?.({ preventScroll: true });
+    if (restoreFocus) restoreMenuFocus(run?.origin, this.$refs.actionMenu);
   },
 
   isActionMenuOpen(key) {
@@ -212,8 +218,11 @@ export const actionMenuMethods = {
   // Der Knopf/das Element, an dem das Menue aufging. Anker fuer Picker, die aus
   // dem Menue oeffnen: der Menue-Eintrag verschwindet mit dem Menue, ein daran
   // verankertes Popover stuende sonst unter dem Menue statt am Element.
+  // Canvas (`mark: false`): die Flaeche ist kein Anker, es gilt der Klickpunkt.
   actionMenuAnchor() {
-    return this._actionMenu?.trigger || null;
+    const run = this._actionMenu;
+    if (run?.atPoint) return { currentTarget: run.trigger, point: run.point };
+    return run?.trigger || null;
   },
 
   // x-bind-Objekt fuer das Menue-Element (neben `x-ref="actionMenu"`).
@@ -234,22 +243,24 @@ export const actionMenuMethods = {
       // Klick wahr — die Microtask-Pruefung zwischen den Listenern flusht
       // Alpine —, und die Bubble-Phase liesse das Menue dann offen.
       '@click.capture': (e) => {
-        const item = e.target.closest?.(ITEM_SEL);
+        const item = e.target.closest?.(MENU_ITEM_SEL);
         this._actionMenuClickedItem = item && !item.disabled ? item : null;
       },
       '@click': (e) => {
         e.stopPropagation();
         const hit = this._actionMenuClickedItem;
         this._actionMenuClickedItem = null;
-        if (hit) this.closeActionMenu();
+        if (hit) this.closeActionMenu({ restoreFocus: true });
       },
     };
   },
 
-  _actionMenuItems() {
-    const el = this.$refs.actionMenu;
-    if (!el) return [];
-    return [...el.querySelectorAll(ITEM_SEL)].filter((it) => it.offsetParent !== null && !it.disabled);
+  // Kein Eintrag (mehr): das Ziel ist waehrend des Oeffnens verschwunden, oder
+  // fuer dieses Element gibt es nichts zu tun. Eine leere Huelle bliebe stehen.
+  _closeEmptyActionMenu() {
+    if (!menuIsEmpty(this.$refs.actionMenu)) return false;
+    this.closeActionMenu({ restoreFocus: true });
+    return true;
   },
 
   // Echte Groesse messen und neu verankern — nach dem Oeffnen und erneut, wenn
@@ -285,18 +296,9 @@ export const actionMenuMethods = {
       this.closeActionMenu({ restoreFocus: true });
       return;
     }
-    if (e.key === 'Tab') { this.closeActionMenu(); return; }
-    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
-    const items = this._actionMenuItems();
-    if (!items.length) return;
-    e.preventDefault();
-    const cur = items.indexOf(document.activeElement);
-    let next;
-    if (e.key === 'Home') next = 0;
-    else if (e.key === 'End') next = items.length - 1;
-    else if (e.key === 'ArrowDown') next = cur < 0 ? 0 : (cur + 1) % items.length;
-    else next = cur < 0 ? items.length - 1 : (cur - 1 + items.length) % items.length;
-    items[next].focus({ preventScroll: true });
+    // Tab geht vom Ausloeser aus weiter, nicht vom Seitenanfang.
+    if (e.key === 'Tab') { this.closeActionMenu({ restoreFocus: true }); return; }
+    moveMenuFocus(e, this.$refs.actionMenu);
   },
 
   _teardownActionMenu() {
@@ -339,13 +341,15 @@ export function registerLongPress() {
       startX = e.clientX; startY = e.clientY;
       timer = setTimeout(() => {
         timer = null;
-        fired = true;
         const hit = document.elementFromPoint(startX, startY);
         const at = hit && el.contains(hit) ? hit : el;
-        at.dispatchEvent(new MouseEvent('contextmenu', {
+        // Nur wenn ein Menue aufging (der Handler ruft preventDefault): sonst
+        // bliebe der naechste Tipp ohne Wirkung und ohne Grund.
+        fired = !at.dispatchEvent(new MouseEvent('contextmenu', {
           bubbles: true, cancelable: true, clientX: startX, clientY: startY, button: 2,
         }));
         disarm();
+        if (!fired) return;
         swallow = new AbortController();
         el.addEventListener('click', (c) => { c.preventDefault(); c.stopPropagation(); disarm(); },
           { capture: true, signal: swallow.signal });

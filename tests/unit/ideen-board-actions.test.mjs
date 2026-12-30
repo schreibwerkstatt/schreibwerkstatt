@@ -174,3 +174,12 @@ test('Stilles Laden überholt lautes und scheitert: Ladeanzeige weg, Fehler geme
   assert.equal(c.loading, false);
   assert.ok(c.errorMessage);
 });
+
+test('Umsortieren scheitert nach dem Buchwechsel: keine Meldung im neuen Buch', async () => {
+  const c = card([idee(1), idee(2)], { errorMessage: '' });
+  c._cellIdsOf = () => [1, 2];
+  fetchImpl = async () => { nav.selectedBookId = 6; c.ideen = [idee(1, { book_id: 6, sort_order: 9 })]; throw new TypeError('offline'); };
+  await c._saveCellOrder(2, [2, 1]);
+  assert.equal(c.errorMessage, '');
+  assert.equal(c.ideen[0].sort_order, 9, 'die Idee des neuen Buchs bleibt unberührt');
+});

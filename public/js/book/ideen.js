@@ -18,6 +18,7 @@ import { IDEE_STATUSES, ideeStatus, isOpenIdee, ideeStatusBadgeShown, normalizeI
 import { isTempId as isTempPageId, resolveTempId } from '../repo/structure-queue.js';
 import { loadToken, isSelectedBook } from '../cards/book-guard.js';
 import { getUserPref, setUserPref } from '../local-prefs.js';
+import { afterUnsaved } from '../unsaved.js';
 
 // Aktive Scope-IDs aus Root lesen. Liefert { kind, id } oder null.
 function _activeScope(app) {
@@ -247,9 +248,13 @@ export const ideenMethods = {
     if (!app.showIdeenBoardCard) app.toggleIdeenBoardCard?.();
   },
 
+  // Eine andere offene Idee wird zuerst gespeichert (unsaved.js).
   startEditIdee(idee) {
-    this.editingId = idee.id;
-    this.editingDraft = idee.content || '';
+    if (!idee || this.editingId === idee.id) return;
+    return afterUnsaved(() => {
+      this.editingId = idee.id;
+      this.editingDraft = idee.content || '';
+    });
   },
 
   mountIdeeEditInput: mountAutosizeTextarea,
@@ -316,6 +321,7 @@ export const ideenMethods = {
     } catch (e) {
       const cur = (this.ideen || []).find(i => i.id === idee.id);
       if (cur && ideeStatus(cur) === status) show(prev);
+      if (!cur) this._bumpLeftPlace(prev, isOpenIdee(prev) - isOpenIdee({ ...prev, status }));
       this.errorMessage = app.t('ideen.error.save');
     } finally {
       this.statusPendingIds = this.statusPendingIds.filter(id => id !== idee.id);
@@ -325,6 +331,8 @@ export const ideenMethods = {
   // Nur die AKTIVEN Stufen des Buches stehen als Ziel im Menue; das Badge zeigt
   // weiter den echten Status, auch wenn dessen Stufe abgeschaltet ist.
   statuses() { return this.stages || IDEE_STATUSES; },
+  // Auswahl im Menü: die aktiven Stufen und die aktuelle, auch wenn sie abgeschaltet ist.
+  statusChoices(idee) { return IDEE_STATUSES.filter(s => s === ideeStatus(idee) || this.statuses().includes(s)); },
   isOpenIdee(idee) { return isOpenIdee(idee); },
   ideeStatusBadgeShown(idee) { return ideeStatusBadgeShown(idee); },
 
@@ -381,7 +389,18 @@ export const ideenMethods = {
   },
 
   // Löschen: ideen-methods-shared.js#deleteIdee (geteilt mit dem Ideen-Board).
-  _afterIdeenRemoved() { this._publishIdeenCount(); },
+  // Nach einem Abschnittswechsel steht die Idee nicht mehr in der Liste: dann zählt
+  // die Plakette ihres eigenen Orts herunter.
+  _afterIdeenRemoved(rows = []) {
+    this._publishIdeenCount();
+    for (const r of rows) if (isOpenIdee(r)) this._bumpLeftPlace(r, -1);
+  },
+  _bumpLeftPlace(idee, delta) {
+    if (!delta || _inPlace(idee, _activePlace(window.__app))) return;
+    const kind = idee.page_id != null ? 'page' : 'chapter';
+    const id = idee.page_id ?? idee.chapter_id;
+    if (id != null) this._bumpTreeCountForTarget(kind, id, delta);
+  },
   _ideenErrorKey(kind) { return `ideen.error.${kind}`; },
 
   // ── Helpers ──────────────────────────────────────────────────────────────
@@ -418,13 +437,14 @@ export const ideenMethods = {
     badges[mapKey] = next;
   },
 
-  _bumpTreeCountForTarget(kind, targetId) {
+  _bumpTreeCountForTarget(kind, targetId, delta = 1) {
     const badges = Alpine.store('badges');
     if (!badges) return;
     const mapKey = kind === 'page' ? 'ideenCounts' : 'chapterIdeenCounts';
     const prev = (badges[mapKey] && badges[mapKey][targetId]) || 0;
     const next = { ...(badges[mapKey] || {}) };
-    next[targetId] = prev + 1;
+    if (prev + delta > 0) next[targetId] = prev + delta;
+    else delete next[targetId];
     badges[mapKey] = next;
   },
 

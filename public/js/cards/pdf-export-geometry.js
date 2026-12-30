@@ -9,6 +9,7 @@
 
 import { completeLiveBookStats } from '../utils/format.js';
 import { fontMetrics, leadingEm } from './pdf-font-metrics.js';
+import { chapterIndex, isChapterExcluded } from '../book/chapter-excluded.js';
 
 export const PAGE_DIMS_MM = {
   A4:     [210, 297],
@@ -116,19 +117,11 @@ export function estimateInputs(cfg, tree, tokEsts) {
   if (!Array.isArray(tree)) return null;
   const breakSub = cfg?.chapter?.breakBeforeSubchapter !== false;
   const tocDepth = Number(cfg?.toc?.depth) || 3;
-  const byId = new Map();
-  for (const c of tree) if (c?.type === 'chapter' && !c.solo) byId.set(c.id, c);
-  const excluded = (c) => {
-    for (let cur = c, guard = 0; cur && guard < 64; guard++) {
-      if (cur.excluded) return true;
-      cur = cur.parent_id != null ? byId.get(cur.parent_id) : null;
-    }
-    return false;
-  };
+  const byId = chapterIndex(tree);
   const pages = [];
   let chapters = 0, sections = 0, tocChapters = 0;
   for (const c of tree) {
-    if (c?.type !== 'chapter' || excluded(c)) continue;
+    if (c?.type !== 'chapter' || isChapterExcluded(c, byId)) continue;
     const ps = Array.isArray(c.pages) ? c.pages : [];
     pages.push(...ps);
     const depth = Number(c.depth) || 1;

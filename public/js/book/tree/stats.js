@@ -135,6 +135,12 @@ export const treeStatsMethods = {
       || (this.$store?.nav?.pages || []).some(p => String(p.id) === String(page.id));
     const bookId = page.book_id ?? (inTree ? selected : null);
     const ownBook = bookId != null && String(bookId) === String(selected);
+    // Stempel im Baum nachfuehren: das Zusammenfuehren schickt ihn als
+    // Vorbedingung und hielte den eigenen Save sonst fuer einen fremden.
+    if (page.updated_at) {
+      const entry = (this.$store?.nav?.pages || []).find(p => String(p.id) === String(page.id));
+      if (entry && !(entry.updated_at > page.updated_at)) entry.updated_at = page.updated_at;
+    }
     // Gespeicherte Seite kann Abbildungen hinzugefuegt oder entfernt haben — die
     // Anker im Index sind jetzt andere, also darf der Ziel-Picker seine
     // gecachte Liste nicht behalten. Bewusst UNGATED (nicht „nur wenn <figure>

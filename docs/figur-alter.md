@@ -147,7 +147,9 @@ Lange. Am Satzanfang («Lange dauerte es») bleibt der Fehltreffer.
 Ein Bündel hat zwei Deckel ([shared/bundles.js](../routes/jobs/shared/bundles.js)#`bundleBlocks`):
 die Eingabe (Zeichen der Stellen) und die geschätzte Antwort (Tokens je Figur und Stelle,
 höchstens 60 % des Output-Caps) — ohne den zweiten passte ein ganzes Buch in ein Bündel,
-und jeder Lauf zahlte einen abgerissenen Call. Gleiches Muster im Schulweg-Vorschlag.
+und jeder Lauf zahlte einen abgerissenen Call. Schulweg- und Stationen-Vorschlag
+schneiden ihre Bündel ebenso (`BUNDLE_OUT_TOKENS`), geben dem Call aber keinen eigenen
+Antwort-Deckel mit: es gilt der des Modells.
 Reisst ein Bündel trotzdem am Output-Cap (`aiTruncated`), wird es halbiert und erneut gestellt;
 erst eine einzelne Figur, die allein nicht passt, beendet den Lauf mit Fehler. Ein
 **Abbruch wirft** an jeder Schleife und unmittelbar vor dem Schreiben — der Lauf endet

@@ -236,8 +236,11 @@ export const sourcesMethods = {
   },
 
   startEditSource(s) {
+    if (s?.id && s.id === this.srcEditingId) return this._srcReveal('.sources-form');
     return afterUnsaved(() => {
       if (!s?.id) return;
+      // Das Speichern davor kann die Zeile erneuert haben.
+      s = this.sources.find(x => x.id === s.id) || s;
       this._clearPdfDraft();
       this.srcEditingId = s.id;
       // Fremder Bibliothekseintrag (Co-Autor): ansehen ja, aendern nein — der
@@ -247,6 +250,7 @@ export const sourcesMethods = {
       this.srcFormError = '';
       this.closeSourceExport();
       this.closeSourceImport();
+      this._srcReveal('.sources-form');
     });
   },
 
@@ -336,6 +340,7 @@ export const sourcesMethods = {
     try {
       await sendJson(`/sources/${s.id}`, 'PUT', { archived: s.archived ? 0 : 1 });
       await this.loadSources();
+      if (this.srcEditingId === s.id) this.srcDraft.archived = s.archived ? 0 : 1;
       this._sourcesChanged();
     } catch (e) {
       this.sourcesError = tFetchError(e);
@@ -531,6 +536,7 @@ export const sourcesMethods = {
     this.srcCitations = [];
     this.srcCitationsError = '';
     this.srcCitationsLoading = true;
+    this._srcReveal('.sources-citations');
     try {
       // `book_id` ist Pflicht, nicht Kosmetik: die Karte ist buchweit, und die
       // Fundstellen einer anderen Arbeit gehoeren hier nicht in die Liste. Ohne

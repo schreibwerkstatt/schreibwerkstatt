@@ -22,22 +22,11 @@
       <div class="muted-msg muted-msg--sm" x-text="$app.t('overview.editStatusEmpty')"></div>
     </template>
     <template x-if="kdFortschritt().set > 0">
-      <div class="kapitel-dash-progress-dist">
-        <div class="overview-stacked-bar">
-          <template x-for="s in kdFortschritt().segments" :key="s.key">
-            <div class="overview-stacked-seg" :class="'overview-stacked-seg--' + s.cls"
-                 :style="{ flex: s.n }" :data-tip="s.label + ': ' + s.n"></div>
-          </template>
-        </div>
-        <div class="overview-stacked-legend">
-          <template x-for="s in kdFortschritt().segments" :key="s.key">
-            <span class="overview-stacked-key" :class="'overview-stacked-key--' + s.cls"
-                  x-text="s.label + ' ' + _fmtNum(s.n)"></span>
-          </template>
-          <span class="kapitel-dash-progress-stale" x-show="kdFortschritt().stale > 0"
-                :data-tip="$app.t('overview.editStatusStaleTip')"
-                x-text="$app.t('overview.editStatusStale', { n: kdFortschritt().stale })"></span>
-        </div>
+      <div class="kapitel-dash-progress-dist" x-data="{ segs: () => kdFortschritt().segments }">
+        <!-- @include tile-stacked-bar -->
+        <span class="kapitel-dash-progress-stale" x-show="kdFortschritt().stale > 0"
+              :data-tip="$app.t('overview.editStatusStaleTip')"
+              x-text="$app.t('overview.editStatusStale', { n: kdFortschritt().stale })"></span>
       </div>
     </template>
 

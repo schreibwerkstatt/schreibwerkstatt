@@ -548,6 +548,7 @@ export function registerEditorToolbarCard() {
     destroy() {
       this._toolbarAbort?.abort();
       this._bubbleUnwatch?.();
+      this.closeActionMenu?.();
       if (this._bubbleRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this._bubbleRaf);
     },
 

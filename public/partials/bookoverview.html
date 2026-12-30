@@ -29,7 +29,26 @@
 
   <!-- Loading / Empty -->
   <div x-show="overviewLoading && !overviewLatest()" x-skeleton="4" x-cloak></div>
-  <div x-show="overviewIsEmptyBook()" class="muted-msg muted-msg--spaced" x-text="$app.t('overview.empty')"></div>
+  <template x-if="overviewIsEmptyBook()">
+    <div class="card-empty">
+      <p class="card-empty-text" x-text="$app.t('overview.empty')"></p>
+      <div class="card-empty-actions" x-show="$app.canEdit()">
+        <!-- Erstes Kapitel samt Abschnitt wie im leeren Baum; stehen schon leere
+             Kapitel, führt «Nächste Schritte» in ihren ersten Abschnitt. -->
+        <button type="button" class="primary card-empty-cta" x-show="!overviewIsTagebuch() && $store.nav.tree.length === 0"
+                @click="$app.createChapterPrompt({ firstInBook: true })">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#folder-plus"/></svg>
+          <span x-text="$app.t('sidebar.emptyBookCta')"></span>
+        </button>
+        <button type="button" class="primary card-empty-cta" x-show="overviewIsTagebuch()" @click="overviewWriteToday()">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
+          <span x-text="$app.t('overview.diary.writeToday')"></span>
+        </button>
+        <button type="button" x-show="overviewCanOpen('folderImport')" @click="overviewOpen('folderImport')"
+                x-text="$app.t('tile.folderImport')"></button>
+      </div>
+    </div>
+  </template>
 
   <!-- Fehlerhinweis: mindestens ein Endpoint ist auch nach Retry ausgefallen.
        Verhindert, dass ein leeres Tile als „keine Daten" fehlgedeutet wird. -->
@@ -43,6 +62,7 @@
        :class="{ 'overview-grid--stale': overviewShowsOtherBook() }"
        :inert="overviewShowsOtherBook()" :aria-busy="overviewShowsOtherBook() ? 'true' : null">
     <div id="partial-bookoverview-tools"></div>
+    <div id="partial-bookoverview-recent"></div>
     <div id="partial-bookoverview-next-steps"></div>
     <div id="partial-bookoverview-snapshot"></div>
     <div id="partial-bookoverview-charts"></div>
@@ -61,6 +81,5 @@
     <div id="partial-bookoverview-chapter-quality"></div>
     <div id="partial-bookoverview-rueckblick-heatmap"></div>
     <div id="partial-bookoverview-songs"></div>
-    <div id="partial-bookoverview-recent"></div>
   </div>
 </div>

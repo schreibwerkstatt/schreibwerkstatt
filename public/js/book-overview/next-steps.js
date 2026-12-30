@@ -14,7 +14,7 @@ const BOOK_CHAT_MIN_PAGES = 8;
 // Übersicht darauf hin, dass Figuren, Szenen, Orte usw. nicht mehr zum Text passen.
 export const ANALYSIS_STALE_MIN_PAGES = 3;
 // Buchtypen ohne Figurenensemble — dort ist «Figuren erkennen» kein Schritt.
-const OHNE_FIGUREN = new Set(['journalismus', 'sachbuch', 'wissenschaft', 'essay', 'blog', 'lyrik']);
+const OHNE_FIGUREN = new Set(['tagebuch', 'journalismus', 'sachbuch', 'wissenschaft', 'essay', 'blog', 'lyrik']);
 
 /**
  * Pure Auswahl (testbar ohne Alpine). Reihenfolge = Priorität.
@@ -29,6 +29,7 @@ const OHNE_FIGUREN = new Set(['journalismus', 'sachbuch', 'wissenschaft', 'essay
  */
 export function computeNextSteps(d, isOpen) {
   const out = [];
+  const excluded = d.isExcluded || (() => false);
   // `keySuffix`: der Schritt gilt nur für einen Stand (Veraltet-Hinweis je
   // Analyse-Lauf) — wegklicken blendet ihn bis zum nächsten Lauf aus.
   const push = (kind, params = {}, keySuffix = '') => {
@@ -41,19 +42,24 @@ export function computeNextSteps(d, isOpen) {
   if (d.submissions?.due > 0) push('submissionsDue', { n: d.submissions.due }, d.submissions.latest || '');
 
   // Komplettanalyse veraltet: Abschnitte, die nach ihrem Ende geändert wurden.
+  // Nur solche, die sie auch liest — ausgeschlossene Kapitel lässt sie weg.
   if (d.analysisAt) {
-    const n = (d.pages || []).filter(p => p.updated_at && p.updated_at > d.analysisAt).length;
-    if (n >= ANALYSIS_STALE_MIN_PAGES) push('analysisStale', { n, total: (d.pages || []).length }, d.analysisAt);
+    const read = (d.pages || []).filter(p => !excluded(p.chapter_id));
+    const n = read.filter(p => p.updated_at && p.updated_at > d.analysisAt).length;
+    if (n >= ANALYSIS_STALE_MIN_PAGES) push('analysisStale', { n, total: read.length }, d.analysisAt);
   }
 
   // Erstes angelegtes, noch leeres Kapitel (ohne Unterkapitel, weder selbst
   // noch über ein Oberkapitel vom Export ausgeschlossen): dort steht die Schreibfront.
-  if (!d.isFinished) {
-    const excluded = d.isExcluded || (() => false);
+  // Im Tagebuch legt der Kalender die Einträge an, auch in einem leeren Jahr.
+  if (!d.isFinished && d.buchtyp !== 'tagebuch') {
     const empty = (d.tree || []).find(c => c.type === 'chapter' && !c.solo
       && !c.excluded && !excluded(c.id)
-      && !c.hasChildren && !(c.pages || []).length);
-    if (empty) push('emptyChapter', { id: empty.id, name: empty.name || '' });
+      && !c.hasChildren && !(c.pages || []).length
+      && isOpen(`overview.emptyChapter.${d.bookId}.${c.id}`));
+    // Ohne einen Abschnitt im Buch hat der Buch-Chat nichts zu lesen: dann ist
+    // der erste Abschnitt der Schritt.
+    if (empty) push(d.pageCount === 0 ? 'firstSection' : 'emptyChapter', { id: empty.id, name: empty.name || '' }, String(empty.id));
   }
 
   const anchored = openAnchoredIdeenCount(d.ideen);
@@ -63,7 +69,9 @@ export function computeNextSteps(d, isOpen) {
   if (!d.analysisAt && !d.figurenForbidden && !d.figurenFailed && d.figurenCount === 0 && d.chars >= FIGUREN_MIN_CHARS
       && !OHNE_FIGUREN.has(d.buchtyp)) push('figuren');
 
-  if (d.bookChatSessions === 0 && d.pageCount >= BOOK_CHAT_MIN_PAGES) push('bookChat');
+  if (d.bookChatSessions === 0 && d.pageCount >= BOOK_CHAT_MIN_PAGES) {
+    push(d.buchtyp === 'tagebuch' ? 'bookChatDiary' : 'bookChat');
+  }
 
   return out.slice(0, NEXT_STEPS_MAX);
 }
@@ -76,6 +84,8 @@ export const nextStepsMethods = {
     // trügen aber schon die neue Buch-ID — ein Klick blendete dann im falschen
     // Buch einen Schritt dauerhaft aus.
     if (this.overviewShowsOtherBook()) return [];
+    // Dasselbe für den Baum: er wechselt unabhängig von den Kacheln.
+    if (String(window.__app?._treeBookId ?? '') !== String(this.overviewBookId)) return [];
     const tree = Alpine.store('nav').tree || [];
     const pages = Alpine.store('nav').pages || [];
     const rollup = this._chapterRollup();
@@ -96,7 +106,7 @@ export const nextStepsMethods = {
       ideen: this.overviewIdeen,
       figurenCount: (this.overviewFiguren || []).length,
       figurenForbidden: (this.overviewForbidden || []).includes('figuren'),
-      figurenFailed: (this.overviewLoadErrors || []).includes('figuren'),
+      figurenFailed: ['overview', 'figuren'].some(k => (this.overviewLoadErrors || []).includes(k)),
       chars: Number(latest?.chars) || 0,
       buchtyp: this.overviewBuchtyp,
       pageCount: pages.length,
@@ -120,17 +130,27 @@ export const nextStepsMethods = {
     return window.__app.t(`overview.next.${s.kind}.action`);
   },
 
-  // Aktion ausführen und den Schritt wegklicken — er ist damit angestossen.
+  // Aktion ausführen und den Schritt wegklicken, sobald seine Karte offen ist:
+  // hält eine Rückfrage (ungespeicherter Text) den Wechsel auf, bleibt er stehen.
+  // Den Veraltet-Hinweis erledigt nur ein neuer Lauf (sein Key hängt daran) —
+  // der Klick öffnet bloss den Umfangs-Dialog.
   async runOverviewNextStep(s) {
     const app = window.__app;
-    Alpine.store('hints').dismiss(s.key);
-    if (s.kind === 'emptyChapter') {
-      return app.openBookChatDraft(app.t('overview.next.emptyChapter.question', { name: s.params.name }));
-    }
-    if (s.kind === 'bookChat') return app.openBookChatDraft(app.t('overview.next.bookChat.question'));
-    if (s.kind === 'ideenCheck' && !app.showIdeenBoardCard) return app.toggleIdeenBoardCard();
-    if (s.kind === 'figuren' && !app.showFiguresCard) return app.toggleFiguresCard();
-    if (s.kind === 'submissionsDue' && !app.showSubmissionsCard) return app.toggleSubmissionsCard();
-    if (s.kind === 'analysisStale') return app.alleAktualisieren();
+    const chat = (key, params) => app.openBookChatDraft(app.t(`overview.next.${key}.question`, params));
+    const openCard = (flag, toggle) => (app[flag] ? null : app[toggle]());
+    const ACTIONS = {
+      emptyChapter: ['showBookChatCard', () => chat('emptyChapter', { name: s.params.name })],
+      bookChat: ['showBookChatCard', () => chat('bookChat')],
+      bookChatDiary: ['showBookChatCard', () => chat('bookChatDiary')],
+      ideenCheck: ['showIdeenBoardCard', () => openCard('showIdeenBoardCard', 'toggleIdeenBoardCard')],
+      figuren: ['showFiguresCard', () => openCard('showFiguresCard', 'toggleFiguresCard')],
+      submissionsDue: ['showSubmissionsCard', () => openCard('showSubmissionsCard', 'toggleSubmissionsCard')],
+      // Verschwindet von selbst: das Kapitel ist danach nicht mehr leer.
+      firstSection: [null, () => app._createFirstSection(s.params)],
+      analysisStale: [null, () => app.alleAktualisieren()],
+    };
+    const [flag, run] = ACTIONS[s.kind] || [];
+    await run?.();
+    if (flag && app[flag]) Alpine.store('hints').dismiss(s.key);
   },
 };

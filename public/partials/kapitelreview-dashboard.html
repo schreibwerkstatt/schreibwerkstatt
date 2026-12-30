@@ -103,7 +103,7 @@
                viewBox="0 0 72 72" aria-hidden="true">
             <circle cx="36" cy="36" r="30" fill="none" stroke="var(--color-border)" stroke-width="6"></circle>
             <circle cx="36" cy="36" r="30" fill="none" stroke="var(--color-accent)" stroke-width="6"
-                    stroke-linecap="round"
+                    stroke-linecap="round" x-show="kdLektorat().pct > 0"
                     :stroke-dasharray="(kdLektorat().pct / 100 * 188.5).toFixed(1) + ' 188.5'"
                     transform="rotate(-90 36 36)"></circle>
             <text x="36" y="40" text-anchor="middle" class="overview-donut-text"
@@ -178,7 +178,7 @@
                  Listen-Semantik weg. -->
             <li><div class="kapitel-dash-rank-row internal-link"
                 @click="$app.openFigurById(f.id)"
-                :data-tip="f.fullName + (f.extra > 0 ? ', ' + $app.t('kapitelReview.dash.scenes', { n: f.extra }) : '')">
+                :data-tip="f.fullName + (f.extra > 0 ? ', ' + $app.tn('kapitelReview.dash.scenes', f.extra) : '')">
               <span class="kapitel-dash-rank-avatar" x-text="tileInitials(f.fullName)"></span>
               <span class="kapitel-dash-rank-name truncate" x-text="f.name"></span>
               <span class="kapitel-dash-rank-bar">
@@ -211,33 +211,17 @@
 
     <!-- Szenen im Kapitel: Anzahl + Wertungen + Kurzliste -->
     <template x-if="kdSzenen().total > 0">
-      <div class="overview-tile">
+      <div class="overview-tile" x-data="{ segs: () => kdSzenenSegments() }">
         <div class="overview-tile-label" x-text="$app.t('kapitelReview.dash.szenen')"></div>
         <div class="overview-fig-row">
           <span class="overview-fig-count" x-text="_fmtNum(kdSzenen().total)"></span>
           <span class="overview-fig-count-unit" x-text="$app.t('overview.unit.total')"></span>
         </div>
-        <!-- Wertungsverteilung der Szenen dieses Kapitels — gleiche Balken-
-             Atome wie das Szenen-Tile der Buch-Uebersicht. -->
-        <div class="overview-stacked-bar"
-             :data-tip="$app.t('overview.szenenBreakdown', {
-               stark: kdSzenen().wertung.stark,
-               mittel: kdSzenen().wertung.mittel,
-               schwach: kdSzenen().wertung.schwach
-             })">
-          <div class="overview-stacked-seg overview-stacked-seg--stark"
-               :style="{ flex: kdSzenen().wertung.stark }" x-show="kdSzenen().wertung.stark > 0"></div>
-          <div class="overview-stacked-seg overview-stacked-seg--mittel"
-               :style="{ flex: kdSzenen().wertung.mittel }" x-show="kdSzenen().wertung.mittel > 0"></div>
-          <div class="overview-stacked-seg overview-stacked-seg--schwach"
-               :style="{ flex: kdSzenen().wertung.schwach }" x-show="kdSzenen().wertung.schwach > 0"></div>
-          <div class="overview-stacked-seg overview-stacked-seg--ohne"
-               :style="{ flex: kdSzenen().wertung.ohne }" x-show="kdSzenen().wertung.ohne > 0"></div>
-        </div>
+        <!-- @include tile-stacked-bar -->
         <ul class="kapitel-dash-scenes list-reset">
           <template x-for="s in kdSzenen().list" :key="s.id">
             <li class="kapitel-dash-scene">
-              <span class="dot kapitel-dash-scene-dot" :data-wertung="s.wertung || 'ohne'" aria-hidden="true"></span>
+              <span class="dot kapitel-dash-scene-dot" :data-wertung="kdWertungOf(s)" aria-hidden="true"></span>
               <button type="button" class="entity-ref" x-entity-ref="{ type: 'szene', id: s.id, label: s.titel }"></button>
             </li>
           </template>

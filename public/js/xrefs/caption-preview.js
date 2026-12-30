@@ -29,7 +29,7 @@
 
 import { loadXrefTargets, previewNumbers } from './target-cache.js';
 import { captionPrefix } from './xref-format.js';
-import { FIGURE_ANCHOR_SEL, TABLE_ANCHOR_SEL } from './xref-anchor.js';
+import { FIGURE_ANCHOR_SEL, TABLE_ANCHOR_SEL, captionTextHost } from './xref-anchor.js';
 
 export const XREF_NUM_CLASS = 'xref-num';
 export const XREF_NUM_SEL = 'span.xref-num';
@@ -97,7 +97,8 @@ export async function stampCaptionNumbers(root, bookId) {
       // ueberspringen. Das Attribut wird nie persistiert (siehe Modulkopf).
       badge.setAttribute('contenteditable', 'false');
       badge.textContent = prefix;
-      cap.insertBefore(badge, cap.firstChild);
+      const host = captionTextHost(cap);
+      host.insertBefore(badge, host.firstChild);
       n++;
     }
   }

@@ -9,6 +9,7 @@ import { lsGet, lsRemove } from '../safe-storage.js';
 import { openCardWith, CARD_REQUEST } from '../cards/card-request.js';
 import { jobErrorText } from '../i18n.js';
 import { KATALOG_JOB_TYPES } from '../komplett-scope.js';
+import { TEXT_JOB_TYPES } from '../cards/job-refresh-types.js';
 
 // Bei offenem Job-Stream kommt die Queue-Liste per Push; der 5-s-Poll läuft
 // dann nur noch jeden n-ten Tick als Sicherheitsnetz (alle 30 s).
@@ -183,6 +184,8 @@ export const appJobsCoreMethods = {
         && detail.job?.status === 'done' && isCurrentBook) {
       window.dispatchEvent(new CustomEvent(EVT.CARD_REFRESH, { detail: { name: detail.type } }));
     }
+    // Import: Verlauf und Import-Zähler sind neu, der Heute-Ring rechnet damit.
+    if (isCurrentBook && TEXT_JOB_TYPES.has(detail.type)) this.loadDailyProgress?.(detail.bookId);
     this._maybeShowJobToast(detail);
     // Reichweitenmessung: ein Ereignis pro beendetem Job. Dieser Handler ist die
     // einzige Stelle, an der JEDER Job-Typ genau einmal vorbeikommt — die

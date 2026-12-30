@@ -4,6 +4,7 @@
 // Strings via Marker-Map zurück in Marker geschrieben — Locale-Wechsel später
 // bleibt funktionsfähig.
 
+import { TEXT_FIELD_SEL } from '../action-menu.js';
 import { loadJsMind } from '../lazy-libs.js';
 import { toggleWrapFullscreen } from '../fullscreen.js';
 import { observeThemeChange } from '../graph-kit/theme.js';
@@ -123,7 +124,8 @@ export const mindmapMethods = {
     this.$nextTick(() => {
       const panel = container.querySelector('.jsmind-inner');
       if (panel) {
-        panel.focus({ preventScroll: true });
+        // Wer schon in ein Feld tippt («Bearbeiten» im Listenmenü), behält den Cursor.
+        if (!document.activeElement?.closest?.(TEXT_FIELD_SEL)) panel.focus({ preventScroll: true });
         // Esc blurt Mindmap-Panel: Tab=9 ist als addchild gemappt, sonst
         // kein Tab-Forward möglich. Esc gibt Tab-Reihenfolge frei.
         // Cmd/Ctrl+Z bzw. +Umschalt (oder +Y): Rückgängig/Wiederholen der

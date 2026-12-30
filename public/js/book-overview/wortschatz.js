@@ -11,7 +11,6 @@
 //   * **`peers` kann fehlen** (keine weiteren gescannten Bücher, oder ein
 //     Betrachter ohne Besitz-Kontext) — dann gibt es schlicht keine Vergleichszeile.
 import { formatNumber } from '../utils.js';
-import { featureByKey, hasMinRole } from '../cards/feature-registry.js';
 
 const _finite = (v) => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
 
@@ -44,6 +43,9 @@ export function computeOverviewLexicon(data) {
     // Fremdes Buch (`isOwner: false`): „deine übrigen Bücher" wären die des
     // Besitzers — dann keine Vergleichszeile, auch kein „kein Vergleich".
     peerLine: data.isOwner !== false,
+    // Warum kein Vergleich dasteht: das eigene Buch ist zu kurz für eine
+    // vergleichbare Zahl, oder es gibt keine anderen Bücher mit Wert.
+    noPeerKey: comparable ? 'overview.lexicon.noPeer' : 'overview.lexicon.tooShort',
   };
 }
 
@@ -62,14 +64,6 @@ export const wortschatzMethods = {
     return v == null ? '–' : formatNumber(v * 100, this._uiLocale(), 1) + '%';
   },
 
-  // Die Wortschatz-Karte ist editor+, die Übersicht schon ab viewer sichtbar:
-  // für einen Betrachter ist das Tile reine Anzeige, kein toter Klick.
-  overviewCanOpenWortschatz() {
-    const role = window.__app?.currentBookRole || null;
-    const min = featureByKey('wortschatz')?.minRole;
-    return !role || hasMinRole(role, min);
-  },
-
   // aria-label der Kachel: Titel + Kennzahl (bzw. Hinweis ohne Scan) — das
   // Label ersetzt den Inhalt der role=button-Kachel für Screenreader.
   overviewLexiconAria() {
@@ -80,9 +74,5 @@ export const wortschatzMethods = {
     if (!lex.scanned) return title + ': ' + app.t('overview.lexicon.noScan');
     const unit = app.t(lex.metric === 'mattr' ? 'wortschatz.kpi.mattr' : 'wortschatz.kpi.mtld');
     return title + ': ' + this.overviewLexNum(lex.value, lex.decimals) + ' ' + unit;
-  },
-
-  overviewOpenWortschatz() {
-    if (this.overviewCanOpenWortschatz()) window.__app?.toggleWortschatzCard?.();
   },
 };

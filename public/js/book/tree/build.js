@@ -3,6 +3,7 @@ import { EVT } from '../../events.js';
 import { buildKapitelLabels, buildKapitelNumbers } from '../../chapter-filter.js';
 import { isSelectedBook } from '../../cards/book-guard.js';
 import { sameData } from '../../utils/same-data.js';
+import { chapterIndex, excludedByAncestor } from '../chapter-excluded.js';
 
 // nav.tree → { len, byId } fuer _chapterExcludedByAncestor.
 const chapterIndexCache = new WeakMap();
@@ -104,6 +105,11 @@ export const treeBuildMethods = {
     // Feld (aelterer Server), bleibt er unbekannt — dann wird nicht verglichen.
     this._treeStructureAt = tree.order_updated_at;
     this._structureOwnWrite = false;
+    // Cursor der Drift-Probe: der jüngste Stempel DIESER Antwort. Eigene Saves
+    // heben danach einzelne Stempel, nicht den Cursor — eine fremde Änderung
+    // dazwischen fiele sonst durch.
+    this._treeCursor = pages.reduce((max, p) => ((p.updated_at || '') > max ? p.updated_at : max), '') || null;
+    this._treeCursorBook = String(bookId);
 
     // Reload desselben Buchs ohne Aenderung (Tab-Rueckkehr, Nachzug): Baum,
     // Abschnitte und Sortier-Indexe behalten ihre Identitaet. An ihnen haengen
@@ -193,19 +199,10 @@ export const treeBuildMethods = {
     const tree = this.$store.nav.tree;
     let idx = chapterIndexCache.get(tree);
     if (!idx || idx.len !== tree.length) {
-      const byId = new Map();
-      for (const i of tree) if (i.type === 'chapter' && !i.solo) byId.set(i.id, i);
-      idx = { len: tree.length, byId };
+      idx = { len: tree.length, byId: chapterIndex(tree) };
       chapterIndexCache.set(tree, idx);
     }
-    let parentId = item.parent_id;
-    for (let guard = 0; parentId && guard < 64; guard++) {
-      const parent = idx.byId.get(parentId);
-      if (!parent) return false;
-      if (parent.excluded) return true;
-      parentId = parent.parent_id;
-    }
-    return false;
+    return excludedByAncestor(item, idx.byId);
   },
 
   // Gecachte Seiten-Stats, Lektorats-Alter, Bearbeitungsstand und die
@@ -219,9 +216,11 @@ export const treeBuildMethods = {
   // nachbauen, und ein Fehler darin gaebe fremde Daten heraus. Die elf laufen
   // parallel, kosten also eine Roundtrip-Latenz, nicht elf.
   //
-  // Jeder Endpunkt faellt einzeln auf `{}` (Ages: `null`) zurueck: ein
-  // einzelner Fehlschlag darf weder den Baum noch die uebrigen Plaketten kosten
-  // (in einem gemeinsamen Promise.all-Reject gingen alle verloren).
+  // Jeder Endpunkt faellt einzeln auf `null` («unbekannt») zurueck: ein
+  // einzelner Fehlschlag darf weder den Baum noch die uebrigen Plaketten kosten,
+  // und die eigene Plakette behaelt ihren bisherigen Stand (wie app-view/
+  // badges.js#_refreshBadgeMaps). Fremdes bleibt dabei nicht stehen: `loadPages`
+  // leert alle Maps beim Buchwechsel vor diesem Load.
   async _loadSidebarBadges(bookId, signal) {
     const [
       statsCache, ageMap,
@@ -231,35 +230,34 @@ export const treeBuildMethods = {
       plotBeatMap, chapterPlotBeatMap,
       pageStatusRes,
     ] = await Promise.all([
-      fetchJson('/history/page-stats/' + bookId, { signal }).catch(() => ({})),
+      fetchJson('/history/page-stats/' + bookId, { signal }).catch(() => null),
       fetchJson('/history/page-ages/' + bookId, { signal }).catch(() => null),
-      fetchJson('/ideen/counts?book_id=' + bookId, { signal }).catch(() => ({})),
-      fetchJson('/ideen/counts?book_id=' + bookId + '&kind=chapter', { signal }).catch(() => ({})),
-      fetchJson('/research/page-counts?book_id=' + bookId, { signal }).catch(() => ({})),
-      fetchJson('/research/chapter-counts?book_id=' + bookId, { signal }).catch(() => ({})),
-      fetchJson('/share/api/page-comment-counts?book_id=' + bookId, { signal }).catch(() => ({})),
-      fetchJson('/share/api/page-link-counts?book_id=' + bookId, { signal }).catch(() => ({})),
-      fetchJson('/plot/page-beat-counts?book_id=' + bookId, { signal }).catch(() => ({})),
-      fetchJson('/plot/chapter-beat-counts?book_id=' + bookId, { signal }).catch(() => ({})),
-      fetchJson('/redaktion/' + bookId, { signal }).catch(() => ({})),
+      fetchJson('/ideen/counts?book_id=' + bookId, { signal }).catch(() => null),
+      fetchJson('/ideen/counts?book_id=' + bookId + '&kind=chapter', { signal }).catch(() => null),
+      fetchJson('/research/page-counts?book_id=' + bookId, { signal }).catch(() => null),
+      fetchJson('/research/chapter-counts?book_id=' + bookId, { signal }).catch(() => null),
+      fetchJson('/share/api/page-comment-counts?book_id=' + bookId, { signal }).catch(() => null),
+      fetchJson('/share/api/page-link-counts?book_id=' + bookId, { signal }).catch(() => null),
+      fetchJson('/plot/page-beat-counts?book_id=' + bookId, { signal }).catch(() => null),
+      fetchJson('/plot/chapter-beat-counts?book_id=' + bookId, { signal }).catch(() => null),
+      fetchJson('/redaktion/' + bookId, { signal }).catch(() => null),
     ]);
     // Da kein Endpunkt mehr wirft, landet auch ein Abbruch (Buchwechsel) hier —
-    // mit leeren Maps, die nicht ueber das neue Buch geschrieben werden duerfen.
+    // und darf nicht ueber das neue Buch schreiben.
     if (signal?.aborted || !isSelectedBook(bookId)) return;
 
     // Fehlschlag: bisherigen Stand behalten (null = unbekannt, der Tipp
     // «Abschnitt lektorieren» in editor-body-view.html bleibt dann weg).
     if (ageMap) this.pageLastChecked = ageMap;
     const badges = this.$store.badges;
-    badges.ideenCounts = ideenMap || {};
-    badges.chapterIdeenCounts = chapterIdeenMap || {};
-    badges.rechercheCounts = rechercheMap || {};
-    badges.chapterRechercheCounts = chapterRechercheMap || {};
-    badges.shareCommentCounts = shareCommentMap || {};
-    badges.shareLinkCounts = shareLinkMap || {};
-    badges.plotBeatCounts = plotBeatMap || {};
-    badges.chapterPlotBeatCounts = chapterPlotBeatMap || {};
-    this._applyPageStatus(pageStatusRes);
+    const maps = {
+      ideenCounts: ideenMap, chapterIdeenCounts: chapterIdeenMap,
+      rechercheCounts: rechercheMap, chapterRechercheCounts: chapterRechercheMap,
+      shareCommentCounts: shareCommentMap, shareLinkCounts: shareLinkMap,
+      plotBeatCounts: plotBeatMap, chapterPlotBeatCounts: chapterPlotBeatMap,
+    };
+    for (const [key, map] of Object.entries(maps)) if (map) badges[key] = map;
+    if (pageStatusRes) this._applyPageStatus(pageStatusRes);
 
     // Editor-Badge der offenen Seite mit frischer Map abgleichen (Race: Seite
     // kann vor dem Counts-Fetch via restoreLastPage geöffnet worden sein).

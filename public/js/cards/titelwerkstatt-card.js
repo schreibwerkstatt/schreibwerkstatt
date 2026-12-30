@@ -5,6 +5,7 @@
 // State lebt hier, der `showTitelwerkstattCard`-Flag im Root (Hash-Router,
 // Exklusivität).
 
+import { registerUnsaved } from '../unsaved.js';
 import { titelwerkstattMethods } from '../book/titelwerkstatt.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { HEADLINE_FIELDS } from '../headline/channels.js';
@@ -38,6 +39,8 @@ const freshState = () => ({
   twProgress: 0,
   twStatus: '',
   twError: '',
+  twRowFailed: false,    // Titelapparat der offenen Zeile liess sich nicht laden
+  twVariantBusy: false,
   twLoadError: false,
   twLastRun: null,
   // Revisionszähler für das Zeilen-Memo: er zählt Mutationen mit, die die
@@ -60,6 +63,7 @@ export function registerTitelwerkstattCard() {
     // Aktionsmenü der Varianten (action-menu.js), Ziel = Varianten-ID.
     ...actionMenuState(),
     _lifecycle: null,
+    _twOffUnsaved: null,
 
     init() {
       this._lifecycle = setupCardLifecycle(this, {
@@ -87,10 +91,12 @@ export function registerTitelwerkstattCard() {
       // Handler am selben Event hinge in der Auswertungsreihenfolge.
       this.$watch('twFilterSuche', () => this._twCloseHiddenRow());
       this.$watch('twFilterKapitel', () => this._twCloseHiddenRow());
+      this._twOffUnsaved = registerUnsaved(this.twHiddenDraftSource());
     },
 
     destroy() {
       this.closeActionMenu();
+      this._twOffUnsaved?.();
       if (this._twPollTimer) { clearInterval(this._twPollTimer); this._twPollTimer = null; }
       this._lifecycle?.destroy();
     },

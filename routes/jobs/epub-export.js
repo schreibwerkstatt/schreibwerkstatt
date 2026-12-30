@@ -14,12 +14,10 @@ const {
   findActiveJobId, i18nError, emptyScopeError, jsonBody,
 } = require('./shared');
 const { resolveExportBookId, loadExportBundle } = require('./shared/export-scope');
-const { getBookSettings } = require('../../db/schema');
-const { getOwnerEmail } = require('../../db/book-access');
-const { getUser } = require('../../db/app-users');
 const { publicUrl } = require('../../lib/public-url');
-const bp = require('../../db/book-publication');
 const { getSnapshotMeta } = require('../../db/book-snapshots');
+const { buildExportMeta } = require('../../lib/export-send');
+const { citationsFromGroups, pageIdsFromGroups } = require('../../lib/bibliography');
 const { runTask } = require('../../lib/worker-task');
 const { validateEpub } = require('../../lib/epubcheck-validate');
 const { buildExportFilename } = require('../../lib/filenames');
@@ -38,14 +36,6 @@ function _scheduleResultCleanup(jobId) {
   t.unref?.();
 }
 
-function _resolveAuthor(bookId) {
-  try {
-    const ownerEmail = getOwnerEmail(bookId);
-    if (ownerEmail) return getUser(ownerEmail)?.display_name || '';
-  } catch { /* nicht aufloesbar */ }
-  return '';
-}
-
 async function runEpubExportJob(jobId, { scope, entityId, includeSubchapters, snapshotId = null, userEmail }) {
   const log = makeJobLogger(jobId);
   const ctrl = jobAbortControllers.get(jobId);
@@ -61,30 +51,20 @@ async function runEpubExportJob(jobId, { scope, entityId, includeSubchapters, sn
     if (ctrl?.signal.aborted) throw new Error('job.cancelled');
 
     updateJob(jobId, { progress: 40, statusText: 'job.phase.renderEpub' });
-    const settings = book?.id ? getBookSettings(book.id) : null;
-    const lang = settings?.language || 'de';
+    // Sprache, Autor, Titelei, Cover und Quellen aus derselben Quelle wie der
+    // synchrone Export (lib/export-send.js). `citations`: eine Fassung zaehlt
+    // ihre Belege im eigenen HTML, der Fund-Index kennt nur den heutigen Stand.
+    // `strict`: ohne Titelei und Cover saehe das EPUB fertig aus — lieber Fehler.
+    const opts = await buildExportMeta(book?.id, 'epub', {
+      publication: frozenPub,
+      pageIds: scope === 'book' ? null : pageIdsFromGroups(bundle.groups),
+      citations: snapshotId ? await citationsFromGroups(bundle.groups) : null,
+      userEmail,
+      strict: true,
+    });
     // Provenienz-Nachweis im OPF: Instanz-Domain (wo) + exportierender User (wer).
-    const opts = {
-      lang,
-      region: settings?.region || null,
-      instanceUrl: publicUrl(),
-      exportedBy: userEmail || '',
-    };
-    if (book?.id) {
-      // Eingefrorene Publikation der Fassung bevorzugen (frozenPub), sonst live.
-      const meta = frozenPub ? frozenPub.meta : bp.getMeta(book.id);
-      opts.meta = meta;
-      // Publikationsname (book_publication.author_name) uebersteuert den Account-Namen.
-      opts.author = (meta.author_name || '').trim() || _resolveAuthor(book.id);
-      opts.tocTitle = meta.epub_toc_title || undefined;
-      if (frozenPub) {
-        if (frozenPub.cover) opts.cover = frozenPub.cover;
-        if (frozenPub.authorImage) opts.authorImage = frozenPub.authorImage;
-      } else {
-        if (meta.has_cover) opts.cover = bp.getCover(book.id);
-        if (meta.has_author_image) opts.authorImage = bp.getAuthorImage(book.id);
-      }
-    }
+    opts.instanceUrl = publicUrl();
+    opts.exportedBy = userEmail || '';
 
     const buffer = await runTask('buildEpub', [bundle, opts], { signal: ctrl?.signal || null });
 

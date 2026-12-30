@@ -91,7 +91,7 @@ function decide(payload, root = REPO_ROOT) {
   return null;
 }
 
-module.exports = { decide };
+module.exports = { decide, dropHeredocText };
 
 if (require.main === module) {
   let raw = '';

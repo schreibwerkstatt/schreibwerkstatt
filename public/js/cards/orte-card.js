@@ -13,6 +13,7 @@
 import { CARD_REQUEST } from './card-request.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { memoMethods } from './card-memo.js';
+import { isSelectedBook } from './book-guard.js';
 import { activeFilterId, sameId } from '../chapter-filter.js';
 import { orteMapMethods } from '../book/orte-map.js';
 import { orteEditMethods, closedOrtEdit } from '../book/orte-edit.js';
@@ -216,21 +217,22 @@ export function registerOrteCard() {
       const n = this.staleCount;
       if (!n || this.staleDeleting) return;
       const app = window.__app;
+      const bookId = Alpine.store('nav').selectedBookId;
       if (!await app.appConfirm({
         message: app.tn('orte.confirmDeleteAllStale', n),
         confirmLabel: app.t('common.delete'), danger: true,
       })) return;
-      const bookId = Alpine.store('nav').selectedBookId;
+      if (!isSelectedBook(bookId)) return;
       this.staleDeleting = true;
       this.orteError = '';
       try {
         await fetchJson(`/locations/${bookId}/stale`, { method: 'DELETE' });
-        await app.loadOrte(bookId);
+        if (isSelectedBook(bookId)) await app.loadOrte(bookId);
       } catch (e) {
         console.error('[orte.deleteAllStale]', e);
-        this.orteError = app.t('orte.deleteFailed');
+        if (isSelectedBook(bookId)) this.orteError = app.t('orte.deleteFailed');
       } finally {
-        this.staleDeleting = false;
+        if (isSelectedBook(bookId)) this.staleDeleting = false;
       }
     },
 

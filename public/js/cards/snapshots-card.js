@@ -17,7 +17,7 @@ import { snapshotsTrashMethods } from './snapshots-trash.js';
 import { snapshotsRestoreMethods } from './snapshots-restore.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { actionMenuState, actionMenuMethods } from '../action-menu.js';
-import { loadToken } from './book-guard.js';
+import { isSelectedBook, loadToken } from './book-guard.js';
 
 // Modul-Cache fuer Fassungs-Vollzeilen. Das `content_json` einer Fassung kann
 // MB gross sein; es ist aber unveraenderlich pro id (kein retroaktives Update,
@@ -205,6 +205,7 @@ export function registerSnapshotsCard() {
           label: this.newLabel.trim() || null,
           description: this.newDescription.trim() || null,
         });
+        if (!isSelectedBook(bookId)) return;
         this.newLabel = '';
         this.newDescription = '';
         await this.loadSnapshots(bookId, { fresh: true });
@@ -258,9 +259,11 @@ export function registerSnapshotsCard() {
       try {
         const url = `/snapshots/${bookId}/${snap.id}${force ? '?force=1' : ''}`;
         await fetchJson(url, { method: 'DELETE' });
+        if (!isSelectedBook(bookId)) return;
         await this.loadSnapshots(bookId, { fresh: true });
         app.setStatus?.(app.t('snapshots.deleted'), false, 3000);
       } catch (e) {
+        if (!isSelectedBook(bookId)) return;
         if (e.status === 409) {
           // Veroeffentlichte Fassung ist schreibgeschuetzt → staerkere Bestaetigung,
           // dann mit force erneut.
@@ -294,9 +297,11 @@ export function registerSnapshotsCard() {
       this.publishingId = snap.id;
       try {
         await sendJson(`/snapshots/${bookId}/${snap.id}/publish`, 'POST', { published: next });
+        if (!isSelectedBook(bookId)) return;
         await this.loadSnapshots(bookId, { fresh: true });
         app.setStatus?.(app.t(next ? 'snapshots.publishedOn' : 'snapshots.publishedOff', { n: snap.seq }), false, 4000);
       } catch (e) {
+        if (!isSelectedBook(bookId)) return;
         if (e.status === 403 && !next) {
           // Die Markierung ist der Loesch-Schutz — entfernen darf sie nur der Owner.
           app.setStatus?.(app.t('snapshots.unpublishOwnerOnly'), true, 6000);

@@ -56,6 +56,7 @@
     <div class="mystats-grid-scope">
       <span class="mystats-scope-tag" x-text="myStatsScope('grid')"></span>
     </div>
+    <div class="overview-streak-scroll">
     <div class="overview-streak-grid" role="img" :aria-label="myStatsStreakAria()">
       <template x-for="(week, wi) in myStatsStreak().weeks" :key="wi">
         <div class="overview-streak-week">
@@ -70,6 +71,7 @@
           </template>
         </div>
       </template>
+    </div>
     </div>
     <div class="overview-streak-legend">
       <span class="overview-streak-legend-label" x-text="$app.t('mystats.legend')"></span>

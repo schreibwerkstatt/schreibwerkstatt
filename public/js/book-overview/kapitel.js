@@ -1,12 +1,12 @@
 // Kapitel-Tiles: Verteilung (Zeichen), Findings (Lektorat), Lektoratszeit.
 // Alle drei nutzen dasselbe Diverging-Bar-Layout um den Median — die Mechanik
-// (Median, Ausschlag-Skalierung, Extrem-Marker) liegt in ./diverging.js, hier
+// (Median, Ausschlag-Skalierung, Extrem-Marker) liegt in ../cards/diverging.js, hier
 // bleibt nur das Einsammeln der jeweiligen Kennzahl pro Wurzel-Kapitel.
 //
 // Gemeinsame Regel aller drei: Sub-Kapitel werden auf ihr Wurzel-Kapitel
 // aggregiert (siehe _chapterRollup in ./load.js).
 import { fmtExactDuration, charsToNormseiten } from '../utils.js';
-import { divergingRows } from './diverging.js';
+import { divergingRows } from '../cards/diverging.js';
 
 // Registry der beiden Tiles im Kapitel-Qualitäts-Partial. Beide rendern über
 // dasselbe Fragment (partials/bookoverview-chapter-bars.html), das nur einen
@@ -45,6 +45,17 @@ export const kapitelMethods = {
     const first = this.overviewChapterBars(kind)[0];
     if (!cfg || !first?.showMedian) return '';
     return cfg.median(this, first);
+  },
+
+  // Alle Masse eines Kapitels — in schmalen Kacheln sind Normseiten und Wörter
+  // ausgeblendet (book-overview/kapitel.css).
+  overviewChapterSizeTip(ch) {
+    const t = window.__app.t.bind(window.__app);
+    return [
+      this._fmtNum(ch.chars) + ' ' + t('bookstats.unit.z'),
+      this._fmtNormseiten(ch.chars) + ' ' + t('bookstats.unit.ns'),
+      this._fmtNum(ch.words) + ' ' + t('bookstats.unit.w'),
+    ].join(', ');
   },
 
   // Reichweite der Kennzahl („nur deine"), leer wenn buchweit.
@@ -134,11 +145,12 @@ export const kapitelMethods = {
     // Kapitel oder gleich langen Kapiteln ist keines „das längste".
     // Leere Kapitel (0 Zeichen) stehen in der Liste, zählen aber nicht in
     // Median und Extremen — angelegte, noch unbeschriebene Kapitel sind kein
-    // Teil der Längenverteilung.
-    return divergingRows(out, { valueOf: c => c.chars, extremesNeedTwo: true, skipZero: true });
+    // Teil der Längenverteilung. Unter zwei beschriebenen Kapiteln gibt es keinen
+    // Median: das einzige Kapitel wäre sein eigener („+0 %").
+    return divergingRows(out, { valueOf: c => c.chars, minForMedian: 2, extremesNeedTwo: true, skipZero: true });
   },
 
-  // Lektorat-Befunde pro Top-Level-Kapitel: aus overviewHeat.matrix (mode=open).
+  // Lektorat-Befunde pro Top-Level-Kapitel: aus overviewHeat.own (mode=open).
   // Median, Diverging-Bar und Sort basieren auf der DICHTE (Befunde je 1000
   // geprüfte Wörter) — die absolute Zahl wächst mit der Kapitellänge, das
   // längste Kapitel wäre sonst fast immer „das schlechteste". Die absolute Zahl
@@ -146,9 +158,11 @@ export const kapitelMethods = {
   // (`words_checked`), sonst verdünnte ein halb geprüftes Kapitel seine Dichte.
   // Ungeprüfte Kapitel (pages_checked = 0) erscheinen nicht: ohne Prüfung ist
   // „0 Befunde" keine Aussage über die Textqualität.
+  // `own` trägt die EIGENEN Werte je Kapitel; `chapters`/`matrix` enthalten beim
+  // Elternkapitel schon die Unterkapitel — darüber summiert zählten sie doppelt.
   overviewChapterFindings() {
     const heat = this.overviewHeat;
-    if (!heat || !Array.isArray(heat.chapters) || !heat.matrix) return [];
+    if (!Array.isArray(heat?.own)) return [];
     const tree = Alpine.store('nav').tree || [];
     return this._memo('chapterFindings', [heat, tree, this._chapterRollup()], () => this._computeChapterFindings(heat));
   },
@@ -158,17 +172,13 @@ export const kapitelMethods = {
     const out = this._chapterBuckets(
       () => ({ count: 0, words: 0, words_checked: 0, pages_total: 0, pages_checked: 0 }),
       (buckets) => {
-        for (const ch of heat.chapters) {
-          // Die Matrix ist per chapter_id geschlüsselt — ohne ID keine Zählung.
+        for (const ch of heat.own) {
           if (ch.chapter_id == null) continue;
           const root = rootOf(ch.chapter_id);
           if (!root) continue;
           const b = buckets.get(Number(root.id));
           if (!b) continue;
-          const typen = heat.matrix[ch.chapter_id] || {};
-          let count = 0;
-          for (const t of Object.values(typen)) count += Number(t.count) || 0;
-          b.count += count;
+          for (const n of Object.values(ch.typen || {})) b.count += Number(n) || 0;
           b.words += Number(ch.words) || 0;
           b.words_checked += Number(ch.words_checked) || 0;
           b.pages_total += Number(ch.pages_total) || 0;

@@ -182,10 +182,12 @@ export const treeEditStatusMethods = {
   async setPageEditStatus(pageId, status) {
     if (!this.canEdit() || pageId == null) return;
     const key = String(pageId);
+    const bookId = this.$store.nav.selectedBookId;
     const before = this._bookDone();
     let bedenken = null;
     try {
       const r = await sendJson(`/redaktion/page/${pageId}`, 'PUT', { status: status || null });
+      if (!isSelectedBook(bookId)) return;
       const next = { ...this.$store.badges.editStatus };
       if (r.entry) next[key] = r.entry; else delete next[key];
       this.$store.badges.editStatus = next;
@@ -212,10 +214,12 @@ export const treeEditStatusMethods = {
       message: this.t('editStatus.confirmChapter', { n: differing, status: this.editStatusLabel(status) }),
       confirmLabel: this.t('editStatus.confirmChapterOk'),
     })) return;
+    const bookId = this.$store.nav.selectedBookId;
     const before = this._bookDone();
     let bedenken = null;
     try {
       const r = await sendJson(`/redaktion/chapter/${chapterId}`, 'PUT', { status: status || null });
+      if (!isSelectedBook(bookId)) return;
       const next = { ...this.$store.badges.editStatus };
       for (const [key, entry] of Object.entries(r.entries || {})) {
         if (entry) next[key] = entry; else delete next[key];

@@ -56,3 +56,84 @@ test('Bucheditor: Buchwechsel während des HTML-Fetch → nichts eingefügt', as
   assert.equal(await c.ablageInsert({ id: 7 }), false);
   assert.equal(inserted.length, 0);
 });
+
+function deletingList(app) {
+  const { c } = notebookList({ onFetch: () => {} });
+  Object.assign(window.__app, { originalHtml: 'alt', editSaving: false, ...app });
+  const removed = [];
+  c._ablageRemove = async (e, o) => { removed.push([e.id, o.toPageId, o.bookId]); return true; };
+  return { c, removed };
+}
+
+test('Einfügen und löschen: gelöscht wird erst nach erfolgreichem Speichern', async () => {
+  nav.selectedBookId = 1;
+  const { c, removed } = deletingList({ quickSave: async () => true });
+  await c.ablageInsertAndDelete({ id: 7 });
+  assert.deepEqual(removed, [[7, null, 1]]);
+});
+
+test('Einfügen und löschen: scheitert das Speichern, bleibt die Passage in der Ablage', async () => {
+  nav.selectedBookId = 1;
+  const { c, removed } = deletingList({ quickSave: async () => {} });
+  await c.ablageInsertAndDelete({ id: 7 });
+  assert.deepEqual(removed, []);
+});
+
+test('Einfügen und löschen: ein laufendes Speichern trägt die Einfügung noch nicht', async () => {
+  nav.selectedBookId = 1;
+  const { c, removed } = deletingList({ editSaving: true, quickSave: async () => {} });
+  setTimeout(() => { window.__app.originalHtml = 'zwischenstand'; window.__app.editSaving = false; }, 20);
+  await c.ablageInsertAndDelete({ id: 7 });
+  assert.deepEqual(removed, []);
+});
+
+// Ein stilles Zusammenführen hebt `originalHtml` schon VOR dem PUT auf den
+// Server-Stand: eine geänderte Basis heisst nicht «gespeichert».
+test('Einfügen und löschen: Basis zusammengeführt, PUT gescheitert → Passage bleibt', async () => {
+  nav.selectedBookId = 1;
+  const { c, removed } = deletingList({ quickSave: async () => { window.__app.originalHtml = 'gemergt'; } });
+  await c.ablageInsertAndDelete({ id: 7 });
+  assert.deepEqual(removed, []);
+});
+
+test('Einfügen und löschen: Buchwechsel während des Speicherns löscht nichts', async () => {
+  nav.selectedBookId = 1;
+  const { c, removed } = deletingList({ quickSave: async () => { nav.selectedBookId = 2; return true; } });
+  await c.ablageInsertAndDelete({ id: 7 });
+  assert.deepEqual(removed, []);
+  nav.selectedBookId = 1;
+});
+
+test('Bucheditor: gelöscht wird nur, wenn _saveBlock «gespeichert» meldet', async () => {
+  nav.selectedBookId = 1;
+  for (const [saved, want] of [[true, [7]], [undefined, []]]) {
+    const block = { originalHtml: 'alt' };
+    window.__bookEditorCard = {
+      _canEdit: () => true, activePageId: 3, ablageInsertPassage: () => true, _blockById: () => block,
+      _saveBlock: async () => { block.originalHtml = 'gemergt'; return saved; },
+    };
+    const c = factory({ host: 'bookEditor' });
+    c.ablageHtml = async () => '<p>Passage</p>';
+    c.ablageMarkInserted = () => {};
+    const removed = [];
+    c._ablageRemove = async (e) => { removed.push(e.id); return true; };
+    await c.ablageInsertAndDelete({ id: 7 });
+    assert.deepEqual(removed, want);
+  }
+});
+
+test('Bucheditor: gespeichert wird der Abschnitt, in den eingefügt wurde', async () => {
+  nav.selectedBookId = 1;
+  const saved = [];
+  window.__bookEditorCard = {
+    _canEdit: () => true, activePageId: 3, ablageInsertPassage: () => true,
+    _blockById: (id) => ({ id, originalHtml: 'alt' }),
+    _saveBlock: async (b) => { saved.push(b.id); return true; },
+  };
+  const c = factory({ host: 'bookEditor' });
+  c.ablageHtml = async () => { window.__bookEditorCard.activePageId = 4; return '<p>Passage</p>'; };
+  c.ablageMarkInserted = () => {};
+  c._ablageRemove = async () => true;
+  await c.ablageInsertAndDelete({ id: 7 });
+  assert.deepEqual(saved, [4]);
+});

@@ -22,7 +22,7 @@
     <span class="kapitel-page-findings"
           :class="kdPageFindings(page.id) > 0 ? 'kapitel-page-findings--open' : 'kapitel-page-findings--clean'"
           :data-tip="kdPageFindings(page.id) > 0
-            ? $app.t('kapitelReview.dash.pageFindings', { n: kdPageFindings(page.id) })
+            ? $app.tn('kapitelReview.dash.pageFindings', kdPageFindings(page.id))
             : $app.t('kapitelReview.dash.pageClean')"
           x-text="kdPageFindings(page.id) > 0 ? kdPageFindings(page.id) : '✓'"></span>
   </template>

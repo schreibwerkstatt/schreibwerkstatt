@@ -4,7 +4,7 @@
 // Mutation legt nach dem Server-OK einen Undo-Record ab (motiv/history.js).
 
 import { fetchJson, sendJson } from '../../utils.js';
-import { isSelectedBook } from '../../cards/book-guard.js';
+import { bookStill, isSelectedBook } from '../../cards/book-guard.js';
 import { syncFilterUsage } from '../../filter-usage.js';
 import { THEME_COLOR_KEYS, defaultThemeColorKey } from './graph.js';
 import { splitTriggerInput, mergeTriggerTerms } from './detail.js';
@@ -27,40 +27,53 @@ export const crudMethods = {
   },
 
   // ── Themen ─────────────────────────────────────────────────────────────
+  // Neu Angelegtes darf nicht hinter der Suche verschwinden.
+  _revealCreated(name) {
+    const q = (this.motivQuery || '').trim().toLowerCase();
+    if (!q || String(name || '').toLowerCase().includes(q)) return;
+    this.motivQuery = '';
+    syncFilterUsage('motiv');
+  },
   // Namensfeld des Themen-Editors fokussieren (nach Anlegen) — der Editor ist erst
   // nach dem Reflow (selectTheme → x-if) im DOM; sonst No-Op.
   _focusThemeNameInput() {
     this.$nextTick(() => {
-      const el = this.$root?.querySelector('.motiv-theme-name-input');
+      const el = this._motivRootEl?.querySelector('.motiv-theme-name-input');
       if (el) { el.focus(); el.select(); }
     });
   },
   async addTheme() {
+    const still = bookStill();
     const name = (this.newThemeName || '').trim();
     // busy-Guard: Enter + Klick (oder Doppel-Enter) legten sonst zwei Themen an.
     if (!name || this.busy) return;
     this.busy = true;
     try {
       const theme = await sendJson('/motifs/themes', 'POST', { book_id: this._bookId(), name });
+      if (!still()) return;
       this._pushUndo({ kind: 'create-theme', id: theme?.id });
       this.newThemeName = '';
       await this.loadBoard();
+      if (!still()) return;
+      this._revealCreated(theme.name);
       await this.selectTheme(theme.id);
       this._focusThemeNameInput();
-    } catch (e) { this.errorMessage = window.__app.t('motiv.error.save'); }
+    } catch (e) { if (still()) this.errorMessage = window.__app.t('motiv.error.save'); }
     finally { this.busy = false; }
   },
   async deleteTheme(theme) {
+    const still = bookStill();
     if (!await window.__app.appConfirm({ message: window.__app.t('motiv.theme.confirmDelete', { name: theme.name }), danger: true })) return;
     // Snapshot VOR dem Request — Undo legt daraus neu an (motiv/history.js).
     const snapshot = this._themeDeleteSnap(theme);
     try {
       await sendJson(`/motifs/themes/${theme.id}`, 'DELETE');
+      if (!still()) return;
       this._pushUndo({ kind: 'delete-theme', id: theme.id, snapshot });
       if (this.selectedThemeId === theme.id) { this.selectedThemeId = null; this._loadThemeBuffer(null); }
       // loadBoard räumt Thema-Auswahlen, die auf das gelöschte Thema zeigen.
       await this.loadBoard();
-    } catch (e) { this.errorMessage = window.__app.t('motiv.error.save'); }
+    } catch (e) { if (still()) this.errorMessage = window.__app.t('motiv.error.save'); }
   },
 
   // Themen-Editor: Kern-Felder (Name/Beschreibung) mit explizitem Save/Cancel wie der
@@ -92,14 +105,14 @@ export const crudMethods = {
     try {
       const after = { name, beschreibung: this.editThemeBeschreibung || '' };
       await sendJson(`/motifs/themes/${t.id}`, 'PATCH', after);
-      this._pushUndo({ kind: 'theme-fields', id: t.id, before: { name: t.name, beschreibung: t.beschreibung || '' }, after });
-      // Buchwechsel committet offene Puffer: dann gehört das Nachladen dem neuen
-      // Buch (onBookChanged lädt selbst), nicht diesem Save.
+      // Buchwechsel committet offene Puffer: dann gehören Historie und Nachladen
+      // dem neuen Buch (onBookChanged lädt selbst), nicht diesem Save.
       if (!isSelectedBook(t.book_id)) return;
+      this._pushUndo({ kind: 'theme-fields', id: t.id, before: { name: t.name, beschreibung: t.beschreibung || '' }, after });
       await this.loadBoard();
       this._loadThemeBuffer(this.selectedTheme());
       this.errorMessage = '';
-    } catch (e) { this.errorMessage = window.__app.t('motiv.error.save'); }
+    } catch (e) { if (isSelectedBook(t.book_id)) this.errorMessage = window.__app.t('motiv.error.save'); }
     finally { this.busy = false; }
   },
   // Ausstehende Puffer-Änderungen des gewählten Themas committen (Wechsel/Schliessen =
@@ -149,6 +162,7 @@ export const crudMethods = {
   // Thema-Farbe setzen (key aus der Palette oder null = Auto nach Index). Optimistisch
   // lokal spiegeln, damit Graph + Swatch ohne Reload umfärben; loadBoard bestätigt.
   async setThemeColor(theme, key) {
+    const still = bookStill();
     const farbe = THEME_COLOR_KEYS.includes(key) ? key : null;
     if (farbe === (theme.farbe || null)) return;
     const before = theme.farbe || null;
@@ -158,10 +172,12 @@ export const crudMethods = {
     } catch (e) {
       // Server hat die alte Farbe — Swatch und Graph zurück auf den gespeicherten Stand.
       theme.farbe = before;
+      if (!still()) return;
       this.errorMessage = window.__app.t('motiv.error.save');
       if (this.motivView === 'graph') this.$nextTick(() => this.renderMotivGraph());
       return;
     }
+    if (!still()) return;
     this._pushUndo({ kind: 'theme-fields', id: theme.id, before: { farbe: before }, after: { farbe } });
     try { await this.loadBoard(); } catch (e) { /* loadBoard meldet selbst */ }
   },
@@ -172,12 +188,13 @@ export const crudMethods = {
   _focusMotifName({ select = false } = {}) {
     if (this.motivView === 'outline') this.motivDetailTab = 'details';
     this.$nextTick(() => {
-      const el = this.$root?.querySelector('.motiv-name-input');
+      const el = this._motivRootEl?.querySelector('.motiv-name-input');
       el?.focus();
       if (select) el?.select();
     });
   },
   async addMotif() {
+    const still = bookStill();
     const name = (this.newMotifName || '').trim();
     if (!name || this.busy) return;
     this.busy = true;
@@ -185,12 +202,15 @@ export const crudMethods = {
       const body = { book_id: this._bookId(), name };
       if (this.newMotifThemeId) body.theme_id = Number(this.newMotifThemeId);
       const m = await sendJson('/motifs', 'POST', body);
+      if (!still()) return;
       this._pushUndo({ kind: 'create-motif', id: m?.id });
       this.newMotifName = '';
       await this.loadBoard();
+      if (!still()) return;
+      this._revealCreated(m.name);
       await this.selectMotif(m.id);
       this._focusMotifName();
-    } catch (e) { this.errorMessage = window.__app.t('motiv.error.save'); }
+    } catch (e) { if (still()) this.errorMessage = window.__app.t('motiv.error.save'); }
     finally { this.busy = false; }
   },
   // Schnellweg aus dem geöffneten Themen-Editor: Motiv mit getipptem Namen anlegen
@@ -199,23 +219,28 @@ export const crudMethods = {
   // im Panel ab; ausstehende Themen-Edits committet selectMotif via
   // _commitPendingEdits (kein stilles Verwerfen).
   async addMotifToTheme() {
+    const still = bookStill();
     const theme = this.selectedTheme();
     const name = (this.newThemeMotifName || '').trim();
     if (!theme || !name || this.busy) return;
     this.busy = true;
     try {
       const m = await sendJson('/motifs', 'POST', { book_id: this._bookId(), name, theme_id: theme.id });
+      if (!still()) return;
       this._pushUndo({ kind: 'create-motif', id: m?.id });
       this.newThemeMotifName = '';
       await this.loadBoard();
+      if (!still()) return;
+      this._revealCreated(m.name);
       await this.selectMotif(m.id);
-    } catch (e) { this.errorMessage = window.__app.t('motiv.error.save'); }
+    } catch (e) { if (still()) this.errorMessage = window.__app.t('motiv.error.save'); }
     finally { this.busy = false; }
   },
   // Motiv direkt anlegen (aus dem Graph-Kontextmenü) — mit Default-Namen, optional
   // einem Thema zugeordnet, danach im Panel selektiert + Namensfeld fokussiert zum
   // sofortigen Umbenennen.
   async createMotifAt(themeId) {
+    const still = bookStill();
     // busy-Guard: ein Doppelklick auf «+» legte sonst zwei Motive an.
     if (this.busy) return;
     this.busy = true;
@@ -223,25 +248,32 @@ export const crudMethods = {
       const body = { book_id: this._bookId(), name: window.__app.t('motiv.motif.newName') };
       if (themeId) body.theme_id = Number(themeId);
       const m = await sendJson('/motifs', 'POST', body);
+      if (!still()) return;
       this._pushUndo({ kind: 'create-motif', id: m?.id });
       await this.loadBoard();
+      if (!still()) return;
+      this._revealCreated(m.name);
       await this.selectMotif(m.id);
       this._focusMotifName({ select: true });
-    } catch (e) { this.errorMessage = window.__app.t('motiv.error.save'); }
+    } catch (e) { if (still()) this.errorMessage = window.__app.t('motiv.error.save'); }
     finally { this.busy = false; }
   },
   // Thema direkt anlegen (aus dem Graph-Kontextmenü) — mit Default-Namen; danach im
   // Panel-Editor selektiert + Namensfeld fokussiert zum sofortigen Umbenennen.
   async createThemeQuick() {
+    const still = bookStill();
     if (this.busy) return;
     this.busy = true;
     try {
       const theme = await sendJson('/motifs/themes', 'POST', { book_id: this._bookId(), name: window.__app.t('motiv.theme.newName') });
+      if (!still()) return;
       this._pushUndo({ kind: 'create-theme', id: theme?.id });
       await this.loadBoard();
+      if (!still()) return;
+      this._revealCreated(theme.name);
       await this.selectTheme(theme.id);
       this._focusThemeNameInput();
-    } catch (e) { this.errorMessage = window.__app.t('motiv.error.save'); }
+    } catch (e) { if (still()) this.errorMessage = window.__app.t('motiv.error.save'); }
     finally { this.busy = false; }
   },
 
@@ -331,15 +363,15 @@ export const crudMethods = {
         rec.before.links = this._motifLinkSnap(m);
         rec.after.links = links;
       }
-      this._pushUndo(rec);
       if (!isSelectedBook(m.book_id)) return; // Buchwechsel-Commit: s. _saveThemeEditNow
+      this._pushUndo(rec);
       await this.loadBoard();
       // Inzwischen ein anderes Motiv gewählt (Buchwechsel, Reset): dessen Puffer
       // gehören nicht diesem Save.
       if (this.selectedMotifId === m.id) this._reloadUnchangedBuffers(this.selectedMotif(), sent);
       this.errorMessage = '';
     } catch (e) {
-      this.errorMessage = window.__app.t('motiv.error.save');
+      if (isSelectedBook(m.book_id)) this.errorMessage = window.__app.t('motiv.error.save');
       // Teilerfolg (PATCH durch, Links-PUT gescheitert): der Kern liegt schon auf
       // dem Server — rückgängig machbar halten und den Kern-Puffer nachziehen. Die
       // Verknüpfungen bleiben ungespeichert im Puffer, der nächste Save schickt
@@ -391,14 +423,16 @@ export const crudMethods = {
     }
   },
   async deleteMotif(motif) {
+    const still = bookStill();
     if (!await window.__app.appConfirm({ message: window.__app.t('motiv.motif.confirmDelete', { name: motif.name }), danger: true })) return;
     const snapshot = this._motifDeleteSnap(motif);
     try {
       await sendJson(`/motifs/${motif.id}`, 'DELETE');
+      if (!still()) return;
       this._pushUndo({ kind: 'delete-motif', id: motif.id, snapshot });
       if (this.selectedMotifId === motif.id) { this.selectedMotifId = null; this.occurrences = []; }
       await this.loadBoard();
-    } catch (e) { this.errorMessage = window.__app.t('motiv.error.save'); }
+    } catch (e) { if (still()) this.errorMessage = window.__app.t('motiv.error.save'); }
   },
 
   // ── Auswahl + Fundstellen ────────────────────────────────────────────────

@@ -6,6 +6,9 @@ import { bookOverviewMethods } from '../book-overview.js';
 import { initialOverviewState } from '../book-overview/load.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { localIsoDate } from '../utils.js';
+import { EVT } from '../events.js';
+import { OVERVIEW_JOB_TYPES } from './job-refresh-types.js';
+import { isSelectedBook } from './book-guard.js';
 
 // Wie oft die Karte prüft, ob der Kalendertag gewechselt hat.
 const DAY_TICK_MS = 60_000;
@@ -27,6 +30,7 @@ export function registerBookOverviewCard() {
     // weil Alpine nicht deklarierte Felder beim Schreiben an die äusserste
     // Scope hängt — sie lägen sonst als globaler Zustand auf `$app`.
     _loadingBookId: null,
+    _overviewLoadSeq: 0,
     _staleCheckBookId: null,
     _statsSyncBookId: null,
     // Während eines laufenden Loads angeforderter Refresh (loadBookOverview).
@@ -37,6 +41,8 @@ export function registerBookOverviewCard() {
     // Vortag als heute zu zeigen. Der Tick unten zieht den Wert nach.
     overviewToday: localIsoDate(),
     _dayTimer: null,
+    // Werkzeuge im einspaltigen Layout offen (nur diese Sitzung, tools.js).
+    _toolsOpenNarrow: false,
     // Memo-Speicher von cards/card-memo.js#_memo. Siehe Begruendung in
     // tagebuch-rueckblick-card.js: ohne Deklaration landet der Topf beim
     // Scope-Merge an der Root und wird zwischen Karten geteilt.
@@ -46,7 +52,7 @@ export function registerBookOverviewCard() {
     // app_users.overview_tools_collapsed). Getter/Setter, damit `collapsible`
     // per x-model daran hängt — in bookOverviewMethods ginge der Accessor beim
     // Spread verloren.
-    get overviewToolsOpen() { return !Alpine.store('shell').overviewToolsCollapsed; },
+    get overviewToolsOpen() { return this.overviewToolsIsOpen(); },
     set overviewToolsOpen(v) { this.setOverviewToolsCollapsed(!v); },
 
     init() {
@@ -93,6 +99,14 @@ export function registerBookOverviewCard() {
         // progress-Store — sonst waere „nochmal laden" ein Cache-Treffer.
         onCardRefresh: () => this.loadBookOverview(Alpine.store('nav').selectedBookId, { fresh: true }),
         wake: () => this.loadBookOverview(Alpine.store('nav').selectedBookId, { fresh: true, silent: true }),
+        // Analyse, Lektorat oder Import ist fertig, während die Übersicht offen
+        // steht: ihre Kacheln zeigten sonst bis zum nächsten Öffnen den alten
+        // Stand (auch der Aufruf zur Komplettanalyse bliebe stehen).
+        extraListeners: [{ type: EVT.JOB_FINISHED, handler: (e) => {
+          const { type, bookId } = e.detail || {};
+          if (!OVERVIEW_JOB_TYPES.has(type) || !isSelectedBook(bookId) || !window.__app?.showBookOverviewCard) return;
+          this.loadBookOverview(Alpine.store('nav').selectedBookId, { fresh: true, silent: true });
+        } }],
       });
 
       this._dayTimer = setInterval(() => {

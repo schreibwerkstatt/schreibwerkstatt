@@ -88,7 +88,16 @@
 
             <!-- Aufgeklappte Zeile: die vier Felder + Varianten -->
             <div class="tw-detail" x-show="twOpenId === row.id && twRowLoading" x-skeleton="3" x-cloak></div>
-            <div class="tw-detail" x-show="twOpenId === row.id && !twRowLoading" x-cloak>
+            <template x-if="twOpenId === row.id && twRowFailed && !twRowLoading">
+              <div class="card-empty card-empty--compact">
+                <p class="card-empty-text" x-text="$app.t('headline.loadError')"></p>
+                <button type="button" class="secondary card-empty-cta" @click="twLoadRow(row.id)">
+                  <svg class="icon" aria-hidden="true"><use href="/icons.svg#rotate-cw"/></svg>
+                  <span x-text="$app.t('common.retry')"></span>
+                </button>
+              </div>
+            </template>
+            <div class="tw-detail" x-show="twOpenId === row.id && !twRowLoading && !twRowFailed" x-cloak>
               <template x-for="feld in twFields" :key="feld">
                 <div class="tw-field">
                   <div class="tw-field-head">
@@ -163,6 +172,7 @@
                   <div class="tw-variant-add">
                     <input type="text" class="tw-input"
                            x-model="twNewVariant[feld]"
+                           x-unsaved="{ dirty: () => twVariantDirty(row.id, feld), save: () => twAddVariant(row.id, feld), cancel: () => twDiscardVariant(feld), busy: () => twVariantBusy, ask: true }"
                            @keydown.enter="$enter($event, () => twAddVariant(row.id, feld))"
                            :placeholder="$app.t('headline.addVariant')"
                            :aria-label="$app.t('headline.addVariant')"

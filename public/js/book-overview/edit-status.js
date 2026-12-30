@@ -4,6 +4,7 @@
 // Root-Methode chapterEditStatus — dieselbe Ableitung wie im Seitenbaum.
 
 import { statusDistribution } from '../redaktion/status.js';
+import { statusSegments } from '../cards/stacked-bar.js';
 
 export const editStatusMethods = {
   overviewEditStatus() {
@@ -21,13 +22,7 @@ export const editStatusMethods = {
       const counts = statusDistribution(ids, map, chain || []);
       const total = ids.length;
       const done = chain?.length ? chain[chain.length - 1] : null;
-      const segments = [...(chain || []).map((s, rank) => ({ key: s, cls: 'status' + rank, n: counts[s] })),
-        { key: 'ohne', cls: 'ohne', n: counts.ohne }]
-        .filter(s => s.n > 0)
-        .map(s => ({
-          ...s,
-          label: app.t(s.key === 'ohne' ? 'redaktion.status.none' : 'redaktion.status.' + s.key),
-        }));
+      const segments = statusSegments(counts, chain, app.t);
       // Kapitel = oberste Ebene mit Abschnitten; ihr Stand ist der schwaechste
       // darunter (inkl. Unterkapitel).
       const chapters = (tree || []).filter(i => i.type === 'chapter' && !i.solo && !i.parent_id

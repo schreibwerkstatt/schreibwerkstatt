@@ -103,6 +103,10 @@ export const importMethods = {
   async startLinkHint(ev, d) {
     const anchor = ev?.currentTarget;
     if (!d) return;
+    // `$refs` vor dem await lesen: der Figurenwechsel nimmt den Auslöser (Menüeintrag,
+    // Hinweis) aus dem DOM, danach fände Alpine den Picker von dort nicht mehr. Der
+    // erste Zugriff merkt sich die Refs am Element.
+    void this.$refs;
     if (this.selectedDraftId !== d.id) await this.selectDraft(d.id);
     if (this.selectedDraftId !== d.id) return;
     await this.startLinkFigure(anchor);

@@ -34,13 +34,15 @@ function listPageChecks(pageId, email, limit = 20) {
   return _stmtChecksForPage.all(pageId, email, limit);
 }
 
-const _stmtCoverageTotal = db.prepare('SELECT COUNT(*) AS total FROM page_stats WHERE book_id = ?');
+// Leere Abschnitte (chars = 0) überspringt das Lektorat — sie zählen auf beiden
+// Seiten nicht, sonst käme ein Buch mit einem leeren Abschnitt nie auf 100 %.
+const _stmtCoverageTotal = db.prepare('SELECT COUNT(*) AS total FROM page_stats WHERE book_id = ? AND chars > 0');
 // Nur Abschnitte, die das Buch noch hat (page_stats) — Prüfungen gelöschter
 // oder in ein anderes Buch verschobener Abschnitte zählen sonst weiter mit.
 const _stmtCoverageChecked = db.prepare(`
   SELECT COUNT(DISTINCT pc.page_id) AS checked
     FROM page_checks pc
-    JOIN page_stats ps ON ps.page_id = pc.page_id AND ps.book_id = pc.book_id
+    JOIN page_stats ps ON ps.page_id = pc.page_id AND ps.book_id = pc.book_id AND ps.chars > 0
    WHERE pc.book_id = ?
 `);
 

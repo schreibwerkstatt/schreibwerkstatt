@@ -1,0 +1,18 @@
+<!-- SSoT-Fragment: Überschrift einer Kachel mit mehreren Klickzielen
+     (`.overview-tile--area-click`). Die Kachel ist KEIN role=button — die Kinder
+     eines Buttons sind für Screenreader unsichtbar. Der Klick auf die Fläche ist
+     die Maus-Abkürzung, Tastatur und Screenreader nehmen diesen Titel-Knopf. Darf
+     der User das Ziel nicht öffnen, steht hier nur die Überschrift.
+     Via `<!-- @include tile-open-title -->`.
+
+     Erwartet im umgebenden x-data:
+       titleKey → i18n-Key der Überschrift
+       hintKey  → i18n-Key des Ziels («Verlauf öffnen») oder null
+       canOpen  → () => boolean
+       open     → () => öffnet das Ziel -->
+<button type="button" class="overview-tile-label overview-tile-open text-link" x-show="canOpen()"
+        @click.stop="open()"
+        :data-tip="hintKey ? $app.t(hintKey) : null"
+        :aria-label="hintKey ? $app.t(titleKey) + ' – ' + $app.t(hintKey) : null"
+        x-text="$app.t(titleKey)"></button>
+<div class="overview-tile-label" x-show="!canOpen()" x-text="$app.t(titleKey)"></div>

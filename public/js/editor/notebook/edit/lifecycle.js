@@ -448,6 +448,8 @@ export const lifecycleMethods = {
 
   // Stilles Speichern (Ctrl+S / Auto-Save): bleibt im Editor. `reason` nennt
   // den Auslöser nur fürs PAGE_CONFLICT-Log (autosave, retry, lektorat; sonst 'quick').
+  // Rückgabe `true`: der Server hat den Stand des Editors (cards/ablage-card.js
+  // löscht erst dann die einzige andere Kopie).
   async quickSave(reason = 'quick') {
     const app = editorHost();
     if (!app || !app.editMode || !app.currentPage || app.editSaving) return;
@@ -469,7 +471,7 @@ export const lifecycleMethods = {
       // (Indikator nicht auf «Offline»/«Konflikt» stehen lassen).
       app.editDirty = false;
       this._settleCleanEditor(newHtml);
-      return;
+      return true;
     }
     if (isEmptyManuscript(newHtml)) return;
 
@@ -511,11 +513,12 @@ export const lifecycleMethods = {
       // nicht. navigator.onLine ist nur Hinweis für die Wortwahl, kein Gate.
       const res = await this._putPinned(pin, pre, { source, reason, tag: 'quickSave', silent: true, offlineKey: 'edit.offlineSavedAt' });
       if (!res) return;
-      if (!this._stillPinned(pin)) { this._releaseDraftAfterSave(pin.pageId, res.html, res.saved); return; }
+      if (!this._stillPinned(pin)) { this._releaseDraftAfterSave(pin.pageId, res.html, res.saved); return true; }
       this._applySaveSuccess(res.saved, res.html);
       // Kein Hinweis — Save-Indicator in der Subline zeigt schon
       // "gespeichert HH:MM"; doppelte Notification wäre redundant.
       app.setStatus('');
+      return true;
     } finally {
       if (ownsSave(saveOwner)) app.editSaving = false;
       this._runPendingPull();

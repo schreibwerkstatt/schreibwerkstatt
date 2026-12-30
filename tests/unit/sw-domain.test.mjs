@@ -43,6 +43,7 @@ class FakeResponse {
   }
   static error() { return new FakeResponse(null, { status: 0, type: 'error' }); }
   get ok() { return this.status >= 200 && this.status < 300; }
+  async json() { return JSON.parse(this.body); }
   clone() { return new FakeResponse(this.body, { status: this.status, type: this.type, headers: Object.fromEntries(this._h) }); }
 }
 
@@ -238,4 +239,84 @@ test('Logout und Sitzungswechsel werfen den Cache weg; activate behält ihn', as
     assert.equal(sw.caches.byName.has(DOMAIN_CACHE), false, type);
     sw.caches.deleted.length = 0;
   }
+});
+
+// --- Buch-Übersicht -------------------------------------------------------------
+// `/overview/:id?skip=…` lässt Teile weg, die der Client schon hat. Als Rückfall
+// taugt nur eine Ablage, der höchstens das fehlt, was der Request selbst auslässt.
+const FULL = { coverage: { data: 1 }, figuren: { data: { figuren: [1] } }, orte: { data: { orte: [2] } } };
+const at = (sec) => ({ ...JSON_CT, Date: new Date(Date.UTC(2026, 11, 30, 12, 0, sec)).toUTCString() });
+
+// Server wie routes/overview.js: baut die Teile ohne `skip`, `v` zählt die Antworten.
+function overviewSw() {
+  const net = { offline: false, sec: 0 };
+  const sw = loadSw({ fetchImpl: async (req) => {
+    if (net.offline) throw new TypeError('Failed to fetch');
+    const skip = (new URL(req.url).searchParams.get('skip') || '').split(',');
+    const parts = Object.fromEntries(Object.entries(FULL).filter(([k]) => !skip.includes(k)));
+    net.sec += 1;
+    return new FakeResponse(JSON.stringify({ v: net.sec, parts }), { headers: at(net.sec) });
+  } });
+  return { sw, net };
+}
+const bundle = (res) => JSON.parse(res.body);
+
+test('Übersicht ohne Netz: die letzte vollständige Antwort', async () => {
+  const { sw, net } = overviewSw();
+  await dispatchFetch(sw, '/overview/5');
+  net.offline = true;
+  const res = await dispatchFetch(sw, '/overview/5');
+  assert.equal(res.headers.get('X-SW-Fallback'), 'domain');
+  assert.deepEqual(bundle(res).parts, FULL);
+});
+
+test('Übersicht: eine Antwort mit skip dient nie als vollständige', async () => {
+  const { sw, net } = overviewSw();
+  await dispatchFetch(sw, '/overview/5?skip=figuren');
+  net.offline = true;
+  assert.equal((await dispatchFetch(sw, '/overview/5')).type, 'error');
+  assert.equal((await dispatchFetch(sw, '/overview/5?skip=orte')).type, 'error', 'figuren fehlte, ohne ausgelassen zu sein');
+  assert.equal((await dispatchFetch(sw, '/overview/6?skip=figuren')).type, 'error', 'anderes Buch');
+  assert.deepEqual(Object.keys(bundle(await dispatchFetch(sw, '/overview/5?skip=figuren,orte')).parts), ['coverage']);
+});
+
+test('Übersicht mit skip: die vollständige Ablage genügt, geliefert ohne die ausgelassenen Teile', async () => {
+  const { sw, net } = overviewSw();
+  await dispatchFetch(sw, '/overview/5');
+  net.offline = true;
+  // Mitgelieferte alte Figuren ersetzten sonst den frischeren Katalog des Tabs
+  // (book-overview/apply-bundle.js#applyCatalog).
+  assert.deepEqual(Object.keys(bundle(await dispatchFetch(sw, '/overview/5?skip=figuren')).parts), ['coverage', 'orte']);
+});
+
+test('Übersicht: unter mehreren brauchbaren Ablagen gewinnt die jüngste', async () => {
+  const { sw, net } = overviewSw();
+  await dispatchFetch(sw, '/overview/5?skip=figuren');
+  await dispatchFetch(sw, '/overview/5');
+  net.offline = true;
+  assert.equal(bundle(await dispatchFetch(sw, '/overview/5?skip=figuren')).v, 2);
+  net.offline = false;
+  await dispatchFetch(sw, '/overview/5?skip=figuren');
+  net.offline = true;
+  assert.equal(bundle(await dispatchFetch(sw, '/overview/5?skip=figuren')).v, 3);
+  assert.equal(bundle(await dispatchFetch(sw, '/overview/5')).v, 2);
+});
+
+test('Übersicht aus der Ablage ist im Inhalt als Rückfall erkennbar, die aus dem Netz nicht', async () => {
+  const { sw, net } = overviewSw();
+  assert.equal(bundle(await dispatchFetch(sw, '/overview/5')).fallback, undefined);
+  net.offline = true;
+  assert.equal(bundle(await dispatchFetch(sw, '/overview/5')).fallback, true);
+  assert.equal(bundle(await dispatchFetch(sw, '/overview/5?skip=figuren')).fallback, true);
+});
+
+test('Übersicht mit ausgefallenem Teil ersetzt die letzte gute Ablage nicht', async () => {
+  const { sw, net } = overviewSw();
+  await dispatchFetch(sw, '/overview/5');
+  const heil = FULL.orte;
+  FULL.orte = { error: true };
+  try { assert.deepEqual(bundle(await dispatchFetch(sw, '/overview/5')).parts.orte, { error: true }, 'der Tab bekommt sie trotzdem'); }
+  finally { FULL.orte = heil; }
+  net.offline = true;
+  assert.equal(bundle(await dispatchFetch(sw, '/overview/5')).v, 1);
 });

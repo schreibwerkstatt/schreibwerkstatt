@@ -14,4 +14,4 @@ export { computeStreakStats, computeWritingTimeStreak, computeWritingTimeGrid, c
          computeEffortSplit, computeWeekdayGoalRate, computeHourCoverage } from './my-stats-compute/rhythm.js';
 export { computeReadability, commonBookIds, TREND_REF_DAYS } from './my-stats-compute/readability.js';
 export { computeWritingPace, computeErrorTypes, computeActivity } from './my-stats-compute/work.js';
-export { computeBookGoals, FORECAST_PACE_DAYS } from './my-stats-compute/goals.js';
+export { computeBookGoals } from './my-stats-compute/goals.js';

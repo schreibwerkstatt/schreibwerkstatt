@@ -479,7 +479,7 @@ export const graphMethods = {
   // der den Graph auf die neue Containergrösse neu zeichnet.
   async toggleMotivFullscreen() {
     try {
-      await toggleWrapFullscreen(this.$root);
+      await toggleWrapFullscreen(this._motivRootEl);
     } catch {
       this.errorMessage = window.__app.t('motiv.error.fullscreen');
     }

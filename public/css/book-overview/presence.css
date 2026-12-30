@@ -11,8 +11,10 @@
   overflow-x: auto;
   overflow-y: auto;
   max-height: min(360px, 50vh);
-  margin: 0 calc(-1 * var(--space-xs));
-  padding: 0 var(--space-xs) var(--space-10);
+  /* Links kein Innenabstand: die stehende Namensspalte hält ihn ein, und in dem
+     Streifen davor schienen die gescrollten Zellen durch. */
+  margin: 0 calc(-1 * var(--space-xs)) 0 0;
+  padding: 0 var(--space-xs) var(--space-10) 0;
   scrollbar-width: thin;
   scrollbar-color: var(--color-muted) transparent;
 }
@@ -56,6 +58,19 @@
   vertical-align: bottom;
   min-width: 18px;
 }
+/* Köpfe bleiben beim Scrollen stehen — sonst liest man in Kapitel 30 Zahlen
+   ohne Namen. Deckend, die Zellen laufen darunter durch. */
+.overview-presence-corner,
+.overview-presence-col-head,
+.overview-presence-row-head {
+  position: sticky;
+  background: var(--color-bg);
+}
+.overview-presence-corner,
+.overview-presence-col-head { top: 0; z-index: var(--z-sticky); }
+.overview-presence-corner,
+.overview-presence-row-head { left: 0; z-index: var(--z-sticky); }
+.overview-presence-corner { z-index: calc(var(--z-sticky) + 1); }
 .overview-presence-row-head {
   font-weight: var(--fw-medium);
   color: var(--color-text);

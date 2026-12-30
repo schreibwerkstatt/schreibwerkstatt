@@ -9,7 +9,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { buildFehlerHeatmap, normalizeMode, MODES } from '../../lib/fehler-heatmap.js';
+import { buildFehlerHeatmap, buildFehlerHeatmapPaced, normalizeMode, MODES } from '../../lib/fehler-heatmap.js';
 
 const page = (page_id, chapter_id, words, extra = {}) => ({
   page_id, chapter_id, chapter_name: chapter_id ? `Kapitel ${chapter_id}` : null,
@@ -176,7 +176,7 @@ test('kaputtes JSON und Findings ohne Typ kippen die Antwort nicht', () => {
 
 test('leere Eingabe liefert eine wohlgeformte, leere Antwort', () => {
   const r = buildFehlerHeatmap({});
-  assert.deepEqual(r, { mode: 'open', chapters: [], matrix: {}, totals: {}, details: {} });
+  assert.deepEqual(r, { mode: 'open', chapters: [], matrix: {}, totals: {}, own: [], details: {} });
 });
 
 test('open zaehlt Findings ohne original als offen (wie die Fassungs-Kennzahl)', () => {
@@ -306,4 +306,40 @@ test('Gliederung: ohne Kapitelliste bleibt die Heatmap flach (Tiefe 1)', () => {
     appliedRows: [],
   });
   assert.deepEqual(r.chapters.map(c => [c.chapter_id, c.depth, c.has_children]), [[10, 1, false], [null, 1, false]]);
+});
+
+test('own: Eigenwerte je Kapitel, jeder Befund genau einmal (Summen gehen hierüber)', () => {
+  const r = buildFehlerHeatmap({
+    pages: [page(1, 1, 500), page(2, 11, 1000), page(3, 11, 100)],
+    checks: [check(1, [finding('stil', 'A')]), check(2, [finding('stil', 'B'), finding('grammatik', 'C')])],
+    chapters: outline,
+  });
+  assert.deepEqual(r.own, [
+    { chapter_id: 1, pages_total: 1, pages_checked: 1, words: 500, words_checked: 500, typen: { stil: 1 }, pages: { 1: 1 } },
+    { chapter_id: 11, pages_total: 2, pages_checked: 1, words: 1100, words_checked: 1000, typen: { stil: 1, grammatik: 1 }, pages: { 2: 2 } },
+  ]);
+});
+
+test('buildFehlerHeatmapPaced: gleiche Antwort, Pause je Abschnitt, details abschaltbar', async () => {
+  const pages = [page(1, 11, 1000), page(2, 12, 3000), page(3, 2, 500)];
+  const checks = [check(1, [finding('stil', 'A')]), check(2, [finding('stil', 'B')])];
+  const source = { pages, chapters: outline, checkFor: id => checks.find(c => c.page_id === id), appliedFor: () => [] };
+  let pauses = 0;
+  const timing = {};
+  const pace = async () => { pauses++; };
+  const full = buildFehlerHeatmap({ pages, checks, chapters: outline });
+  assert.deepEqual(await buildFehlerHeatmapPaced(source, { mode: 'open', pace, timing }), full);
+  assert.ok(pauses >= pages.length, `nur ${pauses} Pausen`);
+  assert.ok(timing.busyMs >= 0);
+  const { details, ...rest } = full;
+  assert.deepEqual(await buildFehlerHeatmapPaced(source, { mode: 'open', details: false, pace }), rest);
+});
+
+test('leere Abschnitte zählen nicht zur Abdeckung (wie lektoratCoverage)', () => {
+  const r = buildFehlerHeatmap({
+    pages: [page(1, 10, 1000), page(2, 10, 0, { leer: 1 }), page(3, 10, 0, { leer: 1 })],
+    checks: [check(1, []), check(3, [])],
+  });
+  assert.equal(r.chapters[0].pages_total, 1);
+  assert.equal(r.chapters[0].pages_checked, 1);
 });

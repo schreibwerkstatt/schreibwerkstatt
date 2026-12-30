@@ -9,7 +9,7 @@
 import { ORT_TYPEN, ortTypLabel } from './ort-typen.js';
 import { countryOptions } from '../country-codes.js';
 import { compareText } from '../i18n.js';
-import { isRowBodyClick, isFloatingLayerClick } from '../row-click.js';
+import { isRowBodyClick } from '../row-click.js';
 
 const EMPTY_DRAFT = { name: '', aliases: [], typ: '', beschreibung: '', stimmung: '', land: '', parent: '' };
 
@@ -109,10 +109,8 @@ export const orteEditMethods = {
 
   // Klick daneben (Inline-Edit, public/CLAUDE.md «Edit-Formulare») — nur im
   // Bearbeiten einer Zeile, nicht bei der Neuanlage: kein Request läuft, leerer
-  // Name verwirft. Klicks in schwebende Ebenen (Rechtschreib-Popover, Dialog,
-  // Menü) zählen nicht.
-  async commitOrtEdit(ev) {
-    if (ev && isFloatingLayerClick(ev)) return;
+  // Name verwirft.
+  async commitOrtEdit() {
     const ed = this.ortEdit;
     if (ed.mode !== 'edit' || ed.busy) return;
     if (!ed.draft.name.trim()) { this.cancelOrtEdit(); return; }

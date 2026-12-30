@@ -102,13 +102,15 @@
    GRIDS, nicht des Viewports. Neben Sidebar und Editor-Spalte kann das Grid
    bei breitem Fenster einspaltig sein; ein span 2 erzeugte dort eine
    implizite zweite Spur, und jede Kachel der Zeile rutschte halb aus dem Bild.
-   Ab 720px Grid-Breite hat `auto-fit, minmax(220px, 1fr)` sicher ≥ 3 Spuren.
+   Ab 460px Grid-Breite hat `auto-fit, minmax(220px, 1fr)` sicher ≥ 2 Spuren
+   (220 + 220 + Abstand); darunter bleibt eine, dann ohne Span. Die Spurzahl
+   folgt dort allein dem Grid, der Viewport-Umbruch unten gilt den übrigen.
    Kein `container-type` auf den übrigen Grids: „Meine Statistik" trägt im
    Grid eine Combobox, deren `x-anchor`-Dropdown ein Query-Container als
    Containing-Block versetzen würde (public/css/CLAUDE.md). Sie behalten den
    Viewport-Span. */
 .overview-grid--cq { container: overview-grid / inline-size; }
-@container overview-grid (min-width: 720px) {
+@container overview-grid (min-width: 460px) {
   .overview-tile--hero { grid-column: span 2; }
   .overview-tile--medium { grid-column: span 2; }
 }
@@ -123,6 +125,16 @@
   letter-spacing: var(--tracking-caps);
   color: var(--color-muted);
   font-weight: var(--fw-semibold);
+}
+
+/* Titel-Knopf einer Kachel mit mehreren Klickzielen (tile-open-title.html):
+   Text, kein Knopf-Rahmen. */
+.overview-tile-open {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
 }
 
 /* Tile-Head: Label + sekundäre Median-Anzeige nebeneinander. Genutzt von
@@ -160,7 +172,7 @@
 .overview-trend-pct--down { color: var(--color-err-text); }
 
 @media (max-width: 700px) {
-  .overview-grid {
+  .overview-grid:not(.overview-grid--cq) {
     grid-template-columns: 1fr;
   }
   .overview-grid:not(.overview-grid--cq) .overview-tile--hero { grid-column: 1 / -1; }

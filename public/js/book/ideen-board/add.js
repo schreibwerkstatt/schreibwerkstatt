@@ -60,10 +60,10 @@ export const ideenBoardAdd = {
       }
       this.errorMessage = '';
     } catch {
-      this.errorMessage = app.t('ideenBoard.error.save');
+      if (isSelectedBook(bookId)) this.errorMessage = app.t('ideenBoard.error.save');
     } finally {
       // Ein Undo-Schritt fuer die ganze eingefuegte Liste.
-      if (createdIds.length) this._recordIdee({ kind: 'create-ideen', ids: createdIds });
+      if (createdIds.length && isSelectedBook(bookId)) this._recordIdee({ kind: 'create-ideen', ids: createdIds });
       // Nach einem Buchwechsel gehoert das Feld schon dem neuen Buch (resetBoard).
       if (isSelectedBook(bookId)) this.newContent = lines.slice(done).join('\n');
       this._memos = {};

@@ -2,6 +2,7 @@
 import { EVT, EXCLUSIVE_CARDS, FILTER_SCOPES, getDeviceId, computeTodayRing, computeWeekBars, computeWritingStreak, fetchJson, fetchJsonRetry, resetFilterScopes, restoreFilterScopes, settleUnsaved, unsavedBlocks } from './_shared.js';
 import { setLastBookId } from '../../local-prefs.js';
 import { onReconnect } from '../boot/reachability.js';
+import { progressDay } from '../boot/day-watch.js';
 import { memoMethods } from '../../cards/card-memo.js';
 import { localeTag, localIsoDate, resolveDailyGoal, formatIsoDay } from '../../utils.js';
 
@@ -9,6 +10,9 @@ import { localeTag, localIsoDate, resolveDailyGoal, formatIsoDay } from '../../u
 // Promise im reaktiven Alpine-Proxy wird beim `await` mit dem Proxy als `this`
 // aufgerufen und wirft. Kurzlebiger Re-Entry-Guard, kein fachlicher State.
 let _dailyProgressInflight = { bookId: null, promise: null };
+// Zählt jede gespeicherte Buch-Einstellung: eine davor abgeschickte Antwort trägt
+// den alten Wert und darf weder geteilt noch als Stand übernommen werden.
+let _settingsRev = 0;
 
 // Drosselung von `_touchBookOpened`. Modul-Scope, weil es kein fachlicher State
 // ist, sondern die Erinnerung „das habe ich gerade gemeldet". Pro Buch: ein
@@ -37,6 +41,9 @@ export const bookscopeMethods = {
     // das neue Buch parallel lädt.
     this._bookLoadAbort?.abort(new DOMException('book switch', 'AbortError'));
     this._bookLoadAbort = null;
+    // Eine offene Rückfrage galt dem alten Buch: unentschieden schliessen, bevor
+    // Karten auf BOOK_CHANGED ihre eigene stellen.
+    this._dismissConfirmDialog?.();
     window.dispatchEvent(new CustomEvent(EVT.BOOK_CHANGED, {
       detail: { bookId: this.$store.nav.selectedBookId },
     }));
@@ -405,7 +412,8 @@ export const bookscopeMethods = {
   async loadDailyProgress(bookId, { reuse = false } = {}) {
     if (!bookId) return null;
     const progress = this.$store.progress;
-    if (_dailyProgressInflight.bookId === bookId && _dailyProgressInflight.promise) {
+    if (_dailyProgressInflight.bookId === bookId && _dailyProgressInflight.promise
+        && _dailyProgressInflight.rev === _settingsRev) {
       return _dailyProgressInflight.promise;
     }
     // `dailyProgressSettings` ist zugleich das Gueltigkeits-Flag: das
@@ -413,7 +421,9 @@ export const bookscopeMethods = {
     // naechste reuse-Leser den geaenderten Buchtyp/das neue Ziel sieht.
     // Ein Stand mit ausgefallenem Teil gilt nie als wiederverwendbar: sonst
     // zeigte jedes weitere Oeffnen denselben Fehler, bis jemand von Hand neu laedt.
+    // Ein Verlauf vom Vortag auch nicht: ihm fehlt der Snapshot des Nachtlaufs.
     if (reuse && progress.dailyProgressBookId === bookId && progress.dailyProgressSettings
+        && progress.dailyProgressDay === progressDay()
         && !(progress.dailyProgressFailed || []).length) {
       return {
         stats: progress.dailyProgressStats,
@@ -421,6 +431,8 @@ export const bookscopeMethods = {
         failed: [...progress.dailyProgressFailed],
       };
     }
+    let rev = _settingsRev;
+    const day = progressDay();
     const run = (async () => {
       const failed = [];
       const guard = (key, fallback) => (e) => {
@@ -428,19 +440,36 @@ export const bookscopeMethods = {
         console.warn(`[dailyProgress] ${key} fehlgeschlagen`, e);
         return fallback;
       };
-      const [stats, settings] = await Promise.all([
-        fetchJsonRetry(`/history/book-stats/${bookId}`, undefined, 'dailyProgress').catch(guard('stats', [])),
-        fetchJsonRetry(`/booksettings/${bookId}`, undefined, 'dailyProgress').catch(guard('settings', null)),
+      // Antwort aus der Ablage des SW (sw-domain.js): womöglich von gestern, day-watch.js fragt nach.
+      let stored = false; const noteStored = (r) => { stored = !!r.headers?.get?.('X-SW-Fallback'); };
+      const loadSettings = () => fetchJsonRetry(`/booksettings/${bookId}`, undefined, 'dailyProgress').catch(guard('settings', null));
+      let [stats, settings] = await Promise.all([
+        fetchJsonRetry(`/history/book-stats/${bookId}`, undefined, 'dailyProgress', noteStored).catch(guard('stats', [])),
+        loadSettings(),
       ]);
+      // Waehrend des Ladens gespeichert: die Antwort traegt den Stand davor.
+      if (rev !== _settingsRev) {
+        rev = _settingsRev;
+        if (failed.includes('settings')) failed.splice(failed.indexOf('settings'), 1); // nur der zweite Versuch zählt
+        settings = await loadSettings();
+      }
       const result = { stats: Array.isArray(stats) ? stats : [], settings: settings || null, failed };
       // Stale-Gate: Buch waehrend des Loads gewechselt → Store nicht anfassen.
       // Das Ergebnis geht trotzdem an den Aufrufer zurueck; dessen eigener
       // Buch-Guard entscheidet, ob er es noch braucht.
       if (this.$store.nav.selectedBookId == bookId) {
-        progress.dailyProgressStats = result.stats;
-        progress.dailyProgressSettings = result.settings;
-        progress.dailyProgressIsFinished = !!settings?.is_finished;
-        progress.dailyProgressDailyGoalChars = settings?.daily_goal_chars != null ? Number(settings.daily_goal_chars) : null;
+        // Ausgefallener Teil beim Auffrischen: der letzte Stand desselben Buchs
+        // bleibt, sonst fiele der Ring bei einem Netz-Wackler auf null.
+        const keep = progress.dailyProgressBookId == bookId;
+        if (!(keep && progress.dailyProgressDay && (stored || failed.includes('stats')))) {
+          progress.dailyProgressStats = result.stats;
+          progress.dailyProgressDay = failed.includes('stats') ? null : (stored ? 'stored' : day);
+        }
+        if (rev === _settingsRev && !(keep && failed.includes('settings'))) {
+          progress.dailyProgressSettings = result.settings;
+          progress.dailyProgressIsFinished = !!settings?.is_finished;
+          progress.dailyProgressDailyGoalChars = settings?.daily_goal_chars != null ? Number(settings.daily_goal_chars) : null;
+        }
         progress.dailyProgressFailed = failed;
         progress.dailyProgressBookId = bookId;
       }
@@ -449,10 +478,10 @@ export const bookscopeMethods = {
     // In-Flight-Handle bewusst im Modul-Scope, nicht im Store: ein Promise im
     // reaktiven Alpine-Proxy wird beim `await` mit dem Proxy als `this`
     // aufgerufen und wirft.
-    _dailyProgressInflight = { bookId, promise: run };
+    _dailyProgressInflight = { bookId, promise: run, rev };
     try { return await run; }
     finally {
-      if (_dailyProgressInflight.bookId === bookId) _dailyProgressInflight = { bookId: null, promise: null };
+      if (_dailyProgressInflight.promise === run) _dailyProgressInflight = { bookId: null, promise: null };
     }
   },
 
@@ -472,6 +501,7 @@ export const bookscopeMethods = {
   // Nur den Rohstand, nicht den ganzen Store: der Snapshot-Verlauf des Donuts
   // aendert sich durch eine Einstellung nicht.
   invalidateBookSettingsCache() {
+    _settingsRev++;
     this.$store.progress.dailyProgressSettings = null;
   },
 
@@ -483,6 +513,7 @@ export const bookscopeMethods = {
     progress.dailyProgressDailyGoalChars = null;
     progress.dailyProgressFailed = [];
     progress.dailyProgressBookId = null;
+    progress.dailyProgressDay = null;
   },
 
 
@@ -515,6 +546,7 @@ export const bookscopeMethods = {
   _headerRingValue(key, compute, extra = {}) {
     const progress = this.$store.progress;
     const pages = this.$store.nav.pages;
+    void progress.today; // Abhängigkeit: der Tageswechsel zeichnet neu (boot/day-watch.js)
     const opts = {
       stats: progress.dailyProgressStats,
       tokEsts: this.tokEsts,

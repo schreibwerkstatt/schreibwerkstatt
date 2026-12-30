@@ -11,6 +11,8 @@
 import { deleteIdee as removeIdee } from '../repo/ideen-queue.js';
 import { ideeStatus, ideeDueState } from './ideen-shared.js';
 import { localIsoDate, formatIsoDay } from '../utils.js';
+import { clipText } from '../utils/text-clip.js';
+import { bookStill } from '../cards/book-guard.js';
 
 export const ideenSharedMethods = {
   statusLabel(s) { return window.__app.t(`ideen.status.${s}`); },
@@ -38,21 +40,24 @@ export const ideenSharedMethods = {
   // Nach Rueckfrage loeschen (Offline-Warteschlange in repo/ideen-queue.js).
   // true = geloescht.
   async deleteIdee(idee) {
+    const still = bookStill();
     const app = window.__app;
     if (!idee) return false;
     if (!await app.appConfirm({
-      message: app.t('ideen.confirmDelete'),
+      message: app.t('ideen.confirmDelete', { name: clipText(String(idee.content || '').trim(), 80) }),
       confirmLabel: app.t('common.delete'),
       danger: true,
     })) return false;
     this.busy = true;
     try {
       await removeIdee(idee);
+      if (!still()) return false;
       this.ideen = this.ideen.filter(i => i.id !== idee.id);
       this.errorMessage = '';
       this._afterIdeenRemoved?.([idee]);
       return true;
     } catch {
+      if (!still()) return false;
       this.errorMessage = app.t(this._ideenErrorKey?.('delete') || 'ideen.error.delete');
       return false;
     } finally {

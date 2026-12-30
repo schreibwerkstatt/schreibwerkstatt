@@ -5,9 +5,14 @@
 
 import { autosizeTextarea, mountAutosizeTextarea } from '../../utils.js';
 import { IDEE_MAX_LEN } from '../ideen-shared.js';
+import { afterUnsaved } from '../../unsaved.js';
 
 export const ideenBoardInlineEdit = {
-  startEdit(idee) { this.editingId = idee.id; this.editingDraft = idee.content || ''; },
+  // Eine andere offene Idee wird zuerst gespeichert (unsaved.js).
+  startEdit(idee) {
+    if (!idee || this.editingId === idee.id) return;
+    return afterUnsaved(() => { this.editingId = idee.id; this.editingDraft = idee.content || ''; });
+  },
   mountEditInput: mountAutosizeTextarea,
   autosizeEditInput: autosizeTextarea,
   cancelEdit() { this.editingId = null; this.editingDraft = ''; },

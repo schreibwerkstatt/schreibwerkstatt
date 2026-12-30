@@ -14,6 +14,7 @@ import { setupSpellcheckDispatch } from '../cards/editor-spellcheck/dispatch.js'
 import { FILTER_SCOPES } from './app-view.js';
 import { EVT } from '../events.js';
 import { reconcileSessionCaches } from './boot/session-change.js';
+import { startDayWatch } from './boot/day-watch.js';
 import { isOffline, onConnectivityChange, onReconnect } from './boot/reachability.js';
 import { installContentUpdatedBridge } from './boot/content-updated.js';
 import { setDraftOwner, whenDraftsReady, listDraftPageIds } from '../editor/draft-storage.js';
@@ -117,6 +118,7 @@ export const appInitMethods = {
       if (delta < 30_000) return;
       this._refreshAfterWake();
     }, { signal });
+    startDayWatch(this, signal);
     // Zwei Fenster nebeneinander bleiben BEIDE sichtbar — `visibilitychange`
     // feuert dort nie, obwohl der Wechsel derselbe ist. Darum zusaetzlich am
     // Fenster-Fokus stempeln (im Helfer gedrosselt, also hoechstens ein Write

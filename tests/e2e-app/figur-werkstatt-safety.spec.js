@@ -133,3 +133,30 @@ test('Liste: gleichnamige freie Katalog-Figur → Hinweis öffnet den Verknüpfe
     await deleteDraftFigure(page, draft.id);
   }
 });
+
+test('Listenmenü: Bearbeiten setzt den Cursor ins Namensfeld, Verknüpfen öffnet den Picker', async ({ page }) => {
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  const a = await createDraft(page, bookId, `Menü A ${RUN}`);
+  const b = await createDraft(page, bookId, `Menü B ${RUN}`);
+  try {
+    await openWerkstatt(page, a.id, a.name);
+    await card(page, 'return c.loadDrafts();');
+    const entry = page.locator(`${CARD} .werkstatt-list-entry`, { hasText: b.name });
+    const menu = page.locator('.werkstatt-context-menu:visible');
+    await entry.click({ button: 'right' });
+    await expect(menu.getByRole('menuitem').first()).toHaveText('Bearbeiten');
+    await menu.getByRole('menuitem').first().click();
+    await expect(page.locator(`#werkstatt-name-${b.id}`)).toBeFocused();
+    await page.locator(`${CARD} .werkstatt-list-entry`, { hasText: a.name }).click({ button: 'right' });
+    await menu.getByRole('menuitem', { name: 'Mit Katalogfigur verknüpfen' }).click();
+    await expect(page.locator('.werkstatt-link-picker')).toBeVisible();
+    expect(await card(page, 'return c.selectedDraftId;')).toBe(a.id);
+    // Klick daneben schliesst, auch nachdem der Klick die Figur gewechselt hat.
+    await page.mouse.click(4, 4);
+    await expect(page.locator('.werkstatt-link-picker')).toBeHidden();
+  } finally {
+    await deleteDraftFigure(page, a.id);
+    await deleteDraftFigure(page, b.id);
+  }
+});

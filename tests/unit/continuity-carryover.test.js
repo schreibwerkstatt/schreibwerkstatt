@@ -3,7 +3,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { carryOverStatus, sameIssue, issueSignature } = require('../../lib/continuity-carryover');
+const { carryOverStatus, sameIssue, issueSignature, unmatchedPrior } = require('../../lib/continuity-carryover');
 
 const PRIOR = {
   typ: 'figur', chapter_ids: [3, 5], figuren: ['Marek'],
@@ -133,4 +133,33 @@ test('disjunkte Figurenmengen bleiben verschiedene Befunde', () => {
   const p = { ...PRIOR, figuren: ['Marek', 'Lena'] };
   const n = { ...PRIOR, figuren: ['Jonas', 'Petra'] };
   assert.equal(sameIssue(issueSignature(n), issueSignature(p)), false);
+});
+
+// Prod (Buch 1, Lauf 61, Befunde 385/398): derselbe Widerspruch, erst «figur», dann «zeitlinie»,
+// eine Stelle wortgleich, die zweite aus demselben Abschnitt anders zitiert.
+const SILVESTER_ALT = {
+  typ: 'figur', chapter_ids: [11], figuren: ['Gudrun', 'Andrea', 'Samuel'], page_a_id: 24, page_b_id: 55,
+  stelle_a: 'Der Vater: «Es war der 31.12.1999. Gudrun hatte gerade Nachtdienst, er war mit Andrea alleine.»',
+  stelle_b: 'Das Tagebuch: «Am 31.12.1999 erzählte Andrea Gudrun diese Geschichte»',
+  dismissed: true, dismissed_at: '2026-10-01T10:00:00.000Z',
+};
+const SILVESTER_NEU = {
+  ...SILVESTER_ALT, typ: 'zeitlinie', dismissed: false, dismissed_at: null,
+  stelle_b: 'Das Tagebuch: «Sie hatte das Millennium mit Andrea verbringen wollen, als Andrea ihr eine Geschichte offenbarte»',
+};
+
+test('Typwechsel: gleiches Abschnittspaar und eine wortgleiche Stelle → derselbe Befund', () => {
+  assert.equal(unmatchedPrior([SILVESTER_NEU], [SILVESTER_ALT]).length, 0, 'nicht zusätzlich mitführen');
+  assert.equal(carryOverStatus([SILVESTER_NEU], [SILVESTER_ALT])[0]?.dismissed, true);
+  // Auch mit vertauschten Seiten.
+  const vertauscht = { ...SILVESTER_NEU, stelle_a: SILVESTER_NEU.stelle_b, stelle_b: SILVESTER_NEU.stelle_a, page_a_id: 55, page_b_id: 24 };
+  assert.equal(unmatchedPrior([vertauscht], [SILVESTER_ALT]).length, 0);
+});
+
+test('Typwechsel: ohne gleiches Abschnittspaar oder ohne wortgleiche Stelle bleiben es zwei Befunde', () => {
+  assert.equal(unmatchedPrior([{ ...SILVESTER_NEU, page_b_id: 56 }], [SILVESTER_ALT]).length, 1);
+  // Beide Stellen im selben Abschnitt: das Paar unterscheidet dort nichts.
+  assert.equal(unmatchedPrior([{ ...SILVESTER_NEU, page_b_id: 24 }], [{ ...SILVESTER_ALT, page_b_id: 24 }]).length, 1);
+  const andereStelle = { ...SILVESTER_NEU, stelle_a: 'Der Vater: «Gudrun hatte an jenem Abend Nachtdienst, Andrea blieb mit Samuel daheim»' };
+  assert.equal(unmatchedPrior([andereStelle], [SILVESTER_ALT]).length, 1);
 });

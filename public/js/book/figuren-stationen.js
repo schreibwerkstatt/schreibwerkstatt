@@ -37,10 +37,7 @@ export const figurenStationenMethods = {
       if (sameData(this.figurStationenData, data)) return;
       this.figurStationenData = data;
       this._memos = {};
-    } catch (e) {
-      if (e?.name === 'AbortError' || !isSelectedBook(bookId)) return;
-      this.figurStationenData = null;
-    }
+    } catch { /* bisheriger Stand bleibt; den Buchwechsel leert der Karten-Reset */ }
   },
 
   _resetFigurStationen({ keepJob = false } = {}) {

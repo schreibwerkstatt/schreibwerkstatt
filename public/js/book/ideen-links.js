@@ -12,7 +12,7 @@
 
 import { fetchJson } from '../utils.js';
 import { IDEA_LINK_KINDS } from './ideen-shared.js';
-import { isSelectedBook } from '../cards/book-guard.js';
+import { bookStill, isSelectedBook } from '../cards/book-guard.js';
 import { isTempIdeeId } from '../repo/ideen-queue.js';
 
 export const ideenLinkMethods = {
@@ -82,6 +82,7 @@ export const ideenLinkMethods = {
   },
 
   async addIdeeLink(idee, targetKind, targetId) {
+    const still = bookStill();
     const app = window.__app;
     if (!targetKind || !targetId) return;
     this.busy = true;
@@ -91,25 +92,28 @@ export const ideenLinkMethods = {
         body: JSON.stringify({ target_kind: targetKind, target_id: parseInt(targetId, 10) }),
       });
       this._replaceIdee(row);
+      if (!still()) return;
       // Nur das Ideen-Board fuehrt eine Historie (ideen-board/history.js).
       this._recordIdeeLink?.('add', idee.id, targetKind, targetId);
       this.cancelLinkPicker();
       this.errorMessage = '';
     } catch {
-      this.errorMessage = app.t('ideen.error.link');
+      if (still()) this.errorMessage = app.t('ideen.error.link');
     } finally {
       this.busy = false;
     }
   },
 
   async removeIdeeLink(idee, link) {
+    const still = bookStill();
     this.busy = true;
     try {
       this._replaceIdee(await fetchJson(`/ideen/${idee.id}/links/${link.link_id}`, { method: 'DELETE' }));
+      if (!still()) return;
       this._recordIdeeLink?.('remove', idee.id, link.target_kind, link.target_id);
       this.errorMessage = '';
     } catch {
-      this.errorMessage = window.__app.t('ideen.error.link');
+      if (still()) this.errorMessage = window.__app.t('ideen.error.link');
     } finally {
       this.busy = false;
     }

@@ -1,8 +1,8 @@
 <!-- Soundtrack: Anzahl + Top-Songs nach Häufigkeit (Summe haeufigkeit über alle
      Kapitel). Klick öffnet die Musik-Karte. Logik in book-overview/songs.js. -->
 <template x-if="overviewSongsCount() > 0">
-  <div class="overview-tile internal-link"
-       @click="$app.toggleSongsCard()"
+  <div class="overview-tile" :class="{ 'internal-link': overviewCanOpen('songs') }"
+       @click="overviewOpen('songs')"
        :aria-label="$app.t('tile.songs') + ': ' + _fmtNum(overviewSongsCount()) + ' ' + $app.t('overview.unit.songs')">
     <div class="overview-tile-label" x-text="$app.t('tile.songs')"></div>
     <div class="overview-fig-row">

@@ -7,6 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bookOverviewMethods } from '../../public/js/book-overview.js';
 import { installOverviewAlpine, setOverviewNav, makeOverviewCtx } from './_helpers/book-overview-ctx.mjs';
+import fehlerHeatmap from '../../lib/fehler-heatmap.js';
 
 installOverviewAlpine();
 
@@ -73,36 +74,44 @@ test('overviewChapterDistribution: Sub-Kapitel-Chars summieren zum Root', () => 
   assert.equal(b.pages, 1);
 });
 
-test('overviewChapterFindings: heat.matrix-rows auf Root gemerged', () => {
+// Echte Server-Antwort zum Baum von makeTree(): `chapters`/`matrix` sind dort
+// Baum-Zeilen (Oberkapitel = ganzer Teilbaum). `perPage` = { page_id: Befunde },
+// Abschnitte ohne Eintrag sind ungeprüft; jeder Abschnitt hat 100 Wörter.
+function realHeat(tree, perPage) {
+  const chs = tree.filter(c => !c.solo);
+  return fehlerHeatmap.buildFehlerHeatmap({
+    chapters: chs.map((c, i) => ({ chapter_id: c.id, chapter_name: c.name, parent_chapter_id: c.parent_id, position: i })),
+    pages: chs.flatMap(c => c.pages.map(p => ({ page_id: p.id, page_name: 'S' + p.id, chapter_id: c.id, chapter_name: c.name, words: 100 }))),
+    checks: Object.entries(perPage).map(([pid, n]) => ({
+      id: Number(pid), page_id: Number(pid), checked_at: '2026-01-01T00:00:00Z',
+      errors_json: JSON.stringify(Array.from({ length: n }, (_, i) => ({ typ: 'stil', original: `o${pid}-${i}` }))),
+    })),
+  });
+}
+
+test('overviewChapterFindings: jeder Befund eines Unterkapitels zählt einmal', () => {
   const ctx = makeCtx(makeTree());
-  ctx.overviewHeat = {
-    chapters: [
-      { chapter_id: 1, chapter_name: 'Root A', words: 300, words_checked: 300, pages_total: 2, pages_checked: 2 },
-      { chapter_id: 2, chapter_name: 'Sub A1', words: 100, words_checked: 60, pages_total: 2, pages_checked: 1 },
-      { chapter_id: 4, chapter_name: 'Sub A2a', words: 20, words_checked: 20, pages_total: 1, pages_checked: 1 },
-      { chapter_id: 5, chapter_name: 'Root B', words: 400, pages_total: 1, pages_checked: 0 },
-    ],
-    matrix: {
-      1: { stil: { count: 3 }, grammatik: { count: 1 } },
-      2: { stil: { count: 2 } },
-      4: { grammatik: { count: 5 } },
-      5: {},
-    },
-  };
+  ctx.overviewHeat = realHeat(makeTree(), { 100: 3, 110: 2, 130: 5 });
   const out = ctx.overviewChapterFindings();
-  const a = out.find(r => r.id === 1);
-  const b = out.find(r => r.id === 5);
-  // Root A: 4 + 2 + 5 = 11
-  assert.equal(a.count, 11);
-  assert.equal(a.words, 300 + 100 + 20);
-  assert.equal(a.pages_total, 2 + 2 + 1);
-  assert.equal(a.pages_checked, 2 + 1 + 1);
-  // Dichte nur über die geprüften Wörter: 11 Befunde / 380 Wörter.
-  assert.equal(a.words_checked, 300 + 60 + 20);
-  assert.equal(a.per1k, Math.round((11 / 380) * 1000 * 10) / 10);
-  // Ungeprüfte Kapitel (pages_checked = 0) fallen aus dem Output.
-  assert.equal(b, undefined, 'ungeprüfte Kapitel werden gefiltert');
-  assert.equal(out.length, 1);
+  assert.equal(out.length, 1, 'ungeprüftes Root B fällt weg');
+  const a = out[0];
+  assert.equal(a.id, 1);
+  assert.equal(a.count, 10, '3 + 2 + 5, nicht je Ebene nochmals');
+  assert.equal(a.pages_total, 6);
+  assert.equal(a.pages_checked, 3);
+  assert.equal(a.words, 600);
+  assert.equal(a.words_checked, 300);
+  assert.equal(a.per1k, 33.3);
+});
+
+test('overviewChapterFindings: ausgeschlossenes Unterkapitel zählt nicht mit', () => {
+  const tree = makeTree();
+  tree.find(c => c.id === 3).excluded = true; // Sub A2 + Sub A2a
+  const ctx = makeCtx(tree);
+  ctx.overviewHeat = realHeat(tree, { 100: 3, 110: 2, 130: 5 });
+  const a = ctx.overviewChapterFindings()[0];
+  assert.equal(a.count, 5);
+  assert.equal(a.pages_total, 4);
 });
 
 test('overviewChapterLektoratTime: per_chapter-rows auf Root summiert', () => {
@@ -360,14 +369,10 @@ test('Top-Listen: Fundstellen in ausgeschlossenen Kapiteln zählen nicht', () =>
 });
 
 test('Findings: Zeile mit unbekannter ID fällt nicht per Namen in ein Kapitel', () => {
-  const ctx = makeCtx(makeTree());
-  ctx.overviewHeat = {
-    chapters: [
-      { chapter_id: 1, chapter_name: 'Root A', pages_checked: 1, pages_total: 1, words: 100, words_checked: 100 },
-      { chapter_id: 9999, chapter_name: 'Root B', pages_checked: 1, pages_total: 1, words: 100, words_checked: 100 },
-    ],
-    matrix: { 1: { stil: { count: 2 } }, 9999: { stil: { count: 5 } } },
-  };
+  const tree = makeTree();
+  const heat = realHeat(tree, { 100: 2, 200: 5 });
+  const ctx = makeCtx(tree.map(c => (c.id === 5 ? { ...c, id: 50 } : c))); // ID 5 kennt der Baum nicht mehr
+  ctx.overviewHeat = heat;
   assert.deepEqual(ctx.overviewChapterFindings().map(r => [r.id, r.count]), [[1, 2]]);
 });
 
@@ -391,7 +396,7 @@ test('Szenen-Zahl und -Wertung: Szenen in ausgeschlossenen Kapiteln zählen nich
     { chapter_id: null, kapitel: 'Sub A2', wertung: 'mittel' },
   ];
   assert.equal(ctx.overviewSzenenCount(), 1);
-  assert.deepEqual(ctx.overviewSzenenWertung(), { stark: 0, mittel: 0, schwach: 1, ohne: 0 });
+  assert.deepEqual(ctx.overviewSzenenWertung(), { stark: 0, mittel: 0, schwach: 1 });
 });
 
 test('Analyse-Hinweis: Szenen nur in ausgeschlossenen Kapiteln heissen nicht «nie analysiert»', () => {
@@ -427,4 +432,27 @@ test('overviewIsEmptyBook: nur fertig geladenes Buch ohne Abschnitte', () => {
   ctx.overviewLoading = false;
   window.__app.pages = [{ id: 1 }];
   assert.equal(ctx.overviewIsEmptyBook(), false);
+});
+
+test('Rollup rechnet neu, wenn der Baum in place umgebaut wird (_treeRev) oder Labels neu sind', () => {
+  const tree = makeTree();
+  const ctx = makeCtx(tree, { tokEsts: distTokEsts(), _treeRev: 1, _kapitelLabel: (id) => window.__app._chapterLabelMap.get(id),
+    _chapterLabelMap: new Map([[1, '1. Root A'], [5, '2. Root B']]) });
+  assert.deepEqual(ctx.overviewChapterDistribution().map(r => r.name), ['1. Root A', '2. Root B']);
+  window.__app._chapterLabelMap = new Map([[1, '1. Neu'], [5, '2. Root B']]);
+  assert.equal(ctx.overviewChapterDistribution()[0].name, '1. Neu', 'Umbenennen');
+  tree.splice(tree.findIndex(c => c.id === 5), 1); // Löschen: gleiche tree-Referenz
+  window.__app._treeRev = 2;
+  assert.deepEqual(ctx.overviewChapterDistribution().map(r => r.id), [1], 'Löschen');
+  assert.equal(ctx.overviewLatest().chapter_count, 1);
+});
+
+test('Szenen ohne Wertung gelten als «mittel», verwaiste zählen nicht (wie die Szenen-Karte)', () => {
+  const ctx = makeCtx(makeTree());
+  ctx.overviewSzenen = [
+    { chapter_id: 1, wertung: null }, { chapter_id: 1, wertung: 'stark' },
+    { chapter_id: 1, wertung: 'schwach', stale: 1 },
+  ];
+  assert.equal(ctx.overviewSzenenCount(), 2);
+  assert.deepEqual(ctx.overviewSzenenWertung(), { stark: 1, mittel: 1, schwach: 0 });
 });

@@ -93,13 +93,13 @@ export const lifecycleMethods = {
     // Werkstatt-Figuren separat laden — ein Fehler hier darf das Board nicht
     // leeren (Board ist die Primärdaten, Drafts nur Beilage fürs Picker/Badge).
     // draftFigurenById (Getter in plot-card.js) baut sich aus der neuen Referenz neu.
+    // Gescheitert: der bisherige Stand des Buchs bleibt (den Buchwechsel leert resetPlot).
     try {
       const drafts = await fetchJson(`/draft-figures/${bookId}`);
       if (stale()) return;
       this.draftFiguren = Array.isArray(drafts) ? drafts : [];
     } catch (e) {
       if (stale()) return;
-      this.draftFiguren = [];
     }
     // Motiv-Katalog + Themen fürs Beat-Motiv-Picker (best-effort, eigenständig vom
     // Board). `theme_id` bleibt am Motiv, damit das Picker nach Thema gruppieren
@@ -116,8 +116,6 @@ export const lifecycleMethods = {
         : [];
     } catch (e) {
       if (stale()) return;
-      this.motifsCatalog = [];
-      this.themesCatalog = [];
     }
     // Zeit-Messung + Konsistenz-/Brainstorm-Historie (best-effort, eigenständig vom Board).
     this.loadTimeChecks();

@@ -6,6 +6,7 @@
 import { sendJson } from '../../utils.js';
 import { scrollToWhenReady } from '../../utils/scroll-when-ready.js';
 import { makeRunHistoryMethods } from '../../run-history.js';
+import { bookStill } from '../../cards/book-guard.js';
 
 export const brainstormMethods = {
   // Ein Knopf: der Job liest geänderte Kapitel als Delta und ein unverändertes
@@ -56,22 +57,24 @@ export const brainstormMethods = {
   // ein zweiter Klick legte das Motiv doppelt an. `adopting` steht am Vorschlag
   // selbst (die Karte bindet :disabled daran).
   async adoptSuggestion(s) {
+    const still = bookStill();
     const bookId = this.$store.nav.selectedBookId;
     if (!s || s.adopting || s._state || !bookId || this._inHistoryFlight) return;
     s.adopting = true;
     try {
       if (s.typ === 'thema') {
         const theme = await sendJson('/motifs/themes', 'POST', { book_id: bookId, name: s.name, beschreibung: s.beschreibung });
-        this._pushUndo({ kind: 'create-theme', id: theme?.id });
+        if (still()) this._pushUndo({ kind: 'create-theme', id: theme?.id });
       } else {
         const body = { book_id: bookId, name: s.name, beschreibung: s.beschreibung, trigger_terms: s.trigger_terms || [] };
         if (s.themeIdDraft) body.theme_id = Number(s.themeIdDraft);
         const m = await sendJson('/motifs', 'POST', body);
-        this._pushUndo({ kind: 'create-motif', id: m?.id });
+        if (still()) this._pushUndo({ kind: 'create-motif', id: m?.id });
       }
       s._state = 'applied';
+      if (!still()) return;
       await this.loadBoard();
-    } catch (e) { this.errorMessage = window.__app.t('motiv.error.save'); }
+    } catch (e) { if (still()) this.errorMessage = window.__app.t('motiv.error.save'); }
     finally { s.adopting = false; }
   },
 

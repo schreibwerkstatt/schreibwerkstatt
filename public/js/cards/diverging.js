@@ -1,5 +1,7 @@
-// Geteilte Mechanik der drei Kapitel-Balken-Tiles der Buch-Übersicht
-// (Verteilung, Lektorat-Findings, Lektoratszeit). Alle drei zeigen dasselbe
+// Geteilte Mechanik der Kapitel-Balken: drei Tiles der Buch-Übersicht
+// (Verteilung, Lektorat-Findings, Lektoratszeit) und die Längenverteilung im
+// Buchorganizer. Gegated: tests/unit/diverging-single-place.test.mjs.
+// Alle zeigen dasselbe
 // Layout: Track-Mitte = Median über die Kapitel, Balken wachsen nach rechts
 // (über Median) oder links (darunter). Nur die Kennzahl unterscheidet sich
 // (Zeichen / Befunde je 1000 Wörter / Sekunden).

@@ -72,12 +72,12 @@
           <span x-text="$app.t('plot.menu.edit')"></span>
         </button>
         <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
-                @click="moveAct(actMenuAct(), -1)">
+                @click="moveAct(actMenuAct(), -1)" :disabled="!canMoveAct(actMenuAct(), -1)">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-left"/></svg>
           <span x-text="$app.t('plot.act.moveLeft')"></span>
         </button>
         <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
-                @click="moveAct(actMenuAct(), 1)">
+                @click="moveAct(actMenuAct(), 1)" :disabled="!canMoveAct(actMenuAct(), 1)">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-right"/></svg>
           <span x-text="$app.t('plot.act.moveRight')"></span>
         </button>
@@ -116,16 +116,16 @@
         </button>
         <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
                 @click="developThread(threadMenuLane().thread)">
-          <svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg>
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square-plus"/></svg>
           <span x-text="$app.t('plot.strang.develop')"></span>
         </button>
         <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
-                @click="moveThread(threadMenuLane().thread, -1)">
+                @click="moveThread(threadMenuLane().thread, -1)" :disabled="!canMoveThread(threadMenuLane().thread, -1)">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-up"/></svg>
           <span x-text="$app.t('plot.thread.moveUp')"></span>
         </button>
         <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
-                @click="moveThread(threadMenuLane().thread, 1)">
+                @click="moveThread(threadMenuLane().thread, 1)" :disabled="!canMoveThread(threadMenuLane().thread, 1)">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-down"/></svg>
           <span x-text="$app.t('plot.thread.moveDown')"></span>
         </button>

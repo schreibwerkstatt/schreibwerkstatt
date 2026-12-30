@@ -112,7 +112,7 @@ test('ideen-board: Bahnen aus dem Baum, Stufen-Spalten, Filter blendet aus und s
   const cardMenu = page.locator('.context-menu:visible');
   await cardA.hover();
   await cardA.getByRole('button', { name: 'Aktionen' }).click();
-  await cardMenu.getByRole('menuitem', { name: /In Arbeit/ }).click();
+  await cardMenu.getByRole('menuitemradio', { name: /In Arbeit/ }).click();
   await expect(
     card.locator(`[data-idee-lane="page:${made.pageId}"][data-idee-status-cell="in_arbeit"] [data-idee-card-id="${made.a}"]`)
   ).toHaveCount(1);
@@ -128,7 +128,7 @@ test('ideen-board: Bahnen aus dem Baum, Stufen-Spalten, Filter blendet aus und s
   const cardB = card.locator(`[data-idee-card-id="${made.b}"]`);
   await cardB.hover();
   await cardB.getByRole('button', { name: 'Aktionen' }).click();
-  await cardMenu.getByRole('menuitem', { name: /Verworfen/ }).click();
+  await cardMenu.getByRole('menuitemradio', { name: /Verworfen/ }).click();
   // Per Default ausgeblendet — aber der Zaehler sagt, dass etwas fehlt.
   await expect(card.locator(`[data-idee-card-id="${made.b}"]`)).toHaveCount(0);
   await expect(card.locator('.filter-count')).toContainText('1');
@@ -832,7 +832,7 @@ test('ideen-board: Text öffnet Bearbeiten, Menü löscht, Rückgängig holt zur
   await ideeCard.locator('.idee-board-text').click({ button: 'right', position: { x: 4, y: 4 } });
   const menu = page.locator('.context-menu:visible');
   await expect(menu.getByRole('menuitem').first()).toHaveText('Bearbeiten');
-  await menu.getByRole('menuitem', { name: /In Arbeit/ }).click();
+  await menu.getByRole('menuitemradio', { name: /In Arbeit/ }).click();
   await expect(card.locator('.ideen-board-cell.stage--in_arbeit .idee-board-card', { hasText: 'Undo-Probe' })).toHaveCount(1);
   await card.locator('.card-title').click();
   await expect(card.locator('.card-header').getByRole('button', { name: 'Rückgängig', exact: true })).toBeEnabled();

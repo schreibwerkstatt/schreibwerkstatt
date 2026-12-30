@@ -35,6 +35,10 @@ function mockPayloads({ c1, c2, pagesC1 }) {
         [`${c1}:grammatik`]: [{ page_id: pagesC1[0], page_name: 'x', count: 2, samples: [] }],
         [`${c2}:stil`]: [{ page_id: 999999, page_name: 'y', count: 45, samples: [] }],
       },
+      own: [
+        { chapter_id: c1, pages_total: 2, pages_checked: 1, words: 400, words_checked: 200, typen: { stil: 6, grammatik: 2 }, pages: { [pagesC1[0]]: 8 } },
+        { chapter_id: c2, pages_total: 3, pages_checked: 3, words: 900, words_checked: 900, typen: { stil: 45 }, pages: { 999999: 45 } },
+      ],
       totals: { stil: 51, grammatik: 2 },
     },
     lektoratTime: { per_chapter: [{ chapter_id: c1, seconds: 3720 }, { chapter_id: c2, seconds: 60 }] },
@@ -256,4 +260,41 @@ test('Fortschritt zeigt den Bearbeitungsstand und was liegen bleibt', async ({ p
   await expect(idle.locator('.kapitel-dash-progress-idle-days')).toContainText('60');
 
   guard.assertClean('Kapitel-Dashboard: Fortschritt');
+});
+
+// Kachel „Entwicklung": die Hover-Spalten liegen absolut — ohne eigene Lage und
+// Breite sind sie 0 px breit und kein Tooltip erscheint je.
+test('Entwicklung: jeder Punkt hat eine Hover-Spalte, der Endpunkt ist rund', async ({ page }) => {
+  const guard = attachConsoleGuard(page);
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  const ch = await page.evaluate(() => {
+    const c = window.Alpine.store('nav').tree.find(i => i.type === 'chapter' && !i.solo && i.pages?.length);
+    return { id: c.id, pageIds: c.pages.map(p => p.id) };
+  });
+  await page.route(`**/history/chapter-growth/${bookId}`, json({ chapters: { [ch.id]: {
+    pages: ch.pageIds,
+    points: [{ d: '2026-01-10', c: 100, w: 20 }, { d: '2026-02-10', c: 900, w: 150 }],
+  } } }));
+  await page.evaluate((id) => {
+    window.__app.kapitelReviewChapterId = String(id);
+    return window.__app.toggleKapitelReviewCard();
+  }, ch.id);
+
+  const tile = page.locator('.card--kapitel .kapitel-dash-growth');
+  await expect(tile).toBeVisible({ timeout: 20000 });
+  const cols = tile.locator('.overview-sparkline-hover-col');
+  expect(await cols.count()).toBeGreaterThan(2);
+  const geo = await tile.evaluate((el) => {
+    const wrap = el.querySelector('.overview-sparkline-wrap').getBoundingClientRect();
+    const w = [...el.querySelectorAll('.overview-sparkline-hover-col')].map(c => c.getBoundingClientRect().width);
+    const end = el.querySelector('.overview-sparkline-end').getBoundingClientRect();
+    return { wrap: wrap.width, min: Math.min(...w), sum: w.reduce((a, b) => a + b, 0), end: [end.width, end.height] };
+  });
+  expect(geo.min).toBeGreaterThan(1);
+  expect(Math.abs(geo.sum - geo.wrap)).toBeLessThan(2);
+  expect(Math.abs(geo.end[0] - geo.end[1])).toBeLessThan(0.5);
+  await expect(cols.first()).toHaveAttribute('data-tip', /\d/);
+
+  guard.assertClean('Kapitel-Dashboard: Entwicklung');
 });

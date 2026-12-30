@@ -86,7 +86,7 @@
           </template>
           <!-- Themen-Editor unter der Kopfzeile -->
           <template x-if="it.kind === 'group' && it.g.theme && selectedThemeId === it.g.theme.id">
-            <tr class="motiv-outline-detailrow" @click.outside="onOutlineThemeOutside($event, it.g.theme.id)">
+            <tr class="motiv-outline-detailrow" @click.outside="$editOutside($event, () => onOutlineThemeOutside($event, it.g.theme.id))">
               <td colspan="10">
                 <div class="motiv-outline-detail motiv-outline-detail--theme" x-data="{ detailHost: 'outline' }">
                   <!-- @include motiv-panel-theme -->
@@ -140,7 +140,7 @@
           </template>
           <!-- Aufgeklappt: Detail-Editor (geteiltes Fragment) -->
           <template x-if="it.kind === 'motif' && selectedMotifId === it.m.id">
-            <tr class="motiv-outline-detailrow" @click.outside="onOutlineMotifOutside($event, it.m.id)">
+            <tr class="motiv-outline-detailrow" @click.outside="$editOutside($event, () => onOutlineMotifOutside($event, it.m.id))">
               <td colspan="10">
                 <div class="motiv-outline-detail" x-data="{ detailHost: 'outline' }">
                   <!-- @include motiv-detail -->

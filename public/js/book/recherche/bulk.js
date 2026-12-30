@@ -8,6 +8,7 @@
 import { fetchJson } from '../../utils.js';
 import { STATUSES } from './shared.js';
 import { selectionState, selectionMethods } from '../../selection-bar.js';
+import { bookStill } from '../../cards/book-guard.js';
 
 export function rechercheBulkState() {
   return {
@@ -28,6 +29,7 @@ export const rechercheBulkMethods = {
   bulkStatusOptions() { return STATUSES.map(s => ({ value: s, label: this.statusLabel(s) })); },
 
   async bulkApply(action, extra = {}) {
+    const still = bookStill();
     const app = window.__app;
     const bookId = Alpine.store('nav').selectedBookId;
     const ids = this.selectedVisibleIds();
@@ -44,10 +46,11 @@ export const rechercheBulkMethods = {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ book_id: bookId, ids, action, ...extra }),
       });
-      this.errorMessage = '';
       // link: nur die wirklich neu verknuepften loest das Rueckgaengig wieder
       // (Server-Antwort `added_ids`, kennt den kanonischen Anker).
       if (rec && action === 'link' && Array.isArray(r?.added_ids)) rec.added = [...r.added_ids];
+      if (!still()) return;
+      this.errorMessage = '';
       if (rec) this._recordResearch?.(rec);
       if (action === 'delete' && ids.includes(this.detailItemId)) this.closeDetail();
       this.selectedIds = [];
@@ -62,7 +65,7 @@ export const rechercheBulkMethods = {
       this._refreshRechercheCounts('page');
       this._refreshRechercheCounts('chapter');
     } catch (e) {
-      this.errorMessage = this._rechercheErrorText(e, 'recherche.bulk.error');
+      if (still()) this.errorMessage = this._rechercheErrorText(e, 'recherche.bulk.error');
     } finally {
       this.busy = false;
     }

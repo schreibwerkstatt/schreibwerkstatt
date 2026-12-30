@@ -20,6 +20,15 @@ export function isSelectedBook(bookId) {
   return bookId != null && bookId !== '' && String(bookId) === String(current ?? '');
 }
 
+/** Prädikat «noch dasselbe Buch wie jetzt» für Schreibwege: am Anfang der Methode
+ *  merken, nach dem letzten `await` fragen, bevor Undo-Schritt, Meldung oder
+ *  Nachladen kommen — `const still = bookStill(); … if (!still()) return;`.
+ *  Gate für Undo-Schritte: tests/unit/undo-book-bound.test.mjs. */
+export function bookStill() {
+  const bookId = selectedBookId();
+  return () => isSelectedBook(bookId);
+}
+
 /**
  * Lade-Token für Loader, die mehrfach laufen können (Öffnen, Refresh,
  * Buchwechsel): zählt `ctx[key]` hoch und liefert ein Prädikat, das nur so

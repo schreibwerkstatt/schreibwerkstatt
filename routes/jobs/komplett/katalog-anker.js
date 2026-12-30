@@ -16,9 +16,10 @@ const { listKatalogAnker, listSzenenAnker } = require('../../../db/katalog-anker
 
 // Deckel für den Katalog-Block im Prompt. Ein Buch mit mehr Einträgen bekommt die
 // ersten (aktive vor ausgemusterten, dann Katalog-Reihenfolge); der Rest fällt auf die
-// Regel-Schicht zurück, wie ohne Anker.
+// Regel-Schicht zurück, wie ohne Anker. Orte höher: ein dichtes Buch trägt über 500
+// samt ausgemusterten, eine Zeile kostet rund zehn Tokens.
 const MAX_FIGUREN = 400;
-const MAX_ORTE = 400;
+const MAX_ORTE = 1500;
 const MAX_SZENEN = 400; // je Call
 
 function _variants(f) {
@@ -58,6 +59,8 @@ function loadKatalogAnker(bookId, email) {
     block: lines.join('\n'),
     figIds: new Set(figuren.map(f => f.id)),
     ortIds: new Set(orte.map(o => o.id)),
+    // Was wirklich im Prompt steht, gegen den Bestand (Log): der Deckel darf nicht still greifen.
+    imPrompt: { figuren: fig.length, orte: ort.length },
   };
 }
 

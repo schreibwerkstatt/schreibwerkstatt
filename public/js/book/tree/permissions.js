@@ -76,6 +76,7 @@ export const treePermissionsMethods = {
     } catch (e) {
       this.entitiesEnabledForCurrentBook = !next;
       console.error('[entities] Toggle fehlgeschlagen:', e);
+      this.setStatus(this.t('common.saveFailed'), false, 6000);
     } finally {
       this._entitiesBusy = false;
     }

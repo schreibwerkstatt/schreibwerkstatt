@@ -5,7 +5,7 @@
 import { fetchJson, linkText } from '../../utils.js';
 import { startPoll } from '../../cards/job-helpers.js';
 import { dragIdle } from '../../sortable-dnd.js';
-import { isSelectedBook } from '../../cards/book-guard.js';
+import { bookStill, isSelectedBook } from '../../cards/book-guard.js';
 
 // Fehlerarten der Link-Pruefung (lib/url-check.js → `check_error`), je mit Key
 // recherche.linkCheck.err.<CODE>. Unbekanntes faellt auf NETWORK zurueck, statt
@@ -41,6 +41,7 @@ export const rechercheLinkMethods = {
 
   // true = Verknüpfung steht; false = nichts passiert (Meldung in errorMessage).
   async addLink(itemId, targetKind, targetId) {
+    const still = bookStill();
     const app = window.__app;
     if (!targetKind || !targetId) return false;
     const tid = parseInt(targetId, 10);
@@ -50,6 +51,7 @@ export const rechercheLinkMethods = {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ target_kind: targetKind, target_id: tid }),
       });
+      if (!still()) return false;
       this._replaceItem(row);
       // Der Server legt die Verknuepfung am kanonischen Anker an (Einabschnitts-
       // Kapitel → Abschnitt): neu ist, was vorher nicht da war, und das
@@ -64,7 +66,7 @@ export const rechercheLinkMethods = {
       if (kind === 'chapter') this._refreshRechercheCounts('chapter');
       return true;
     } catch {
-      this.errorMessage = app.t('recherche.error.link');
+      if (still()) this.errorMessage = app.t('recherche.error.link');
       return false;
     }
   },
@@ -93,13 +95,15 @@ export const rechercheLinkMethods = {
   },
 
   async removeLink(item, link) {
+    const still = bookStill();
     try {
       const row = await fetchJson(`/research/${item.id}/links/${link.link_id}`, { method: 'DELETE' });
       this._replaceItem(row);
+      if (!still()) return;
       this._recordResearch?.({ kind: 'item-link', id: item.id, op: 'remove', target_kind: link.target_kind, target_id: link.target_id });
       if (link.target_kind === 'page') this._refreshRechercheCounts('page');
       if (link.target_kind === 'chapter') this._refreshRechercheCounts('chapter');
-    } catch { this.errorMessage = window.__app.t('recherche.error.link'); }
+    } catch { if (still()) this.errorMessage = window.__app.t('recherche.error.link'); }
   },
 
   // ── KI-Verknüpfungsvorschläge ──────────────────────────────────────────────

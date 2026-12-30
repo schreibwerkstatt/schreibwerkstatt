@@ -34,10 +34,9 @@ export const consistencyMethods = {
     } catch (e) {
       if (!isCurrent()) return;
       // Non-fatal: die Befunde sind eine Zusatzsicht, kein Board-Blocker. Ein
-      // Fehler darf weder den Graph noch das Verlaufsband verschlucken.
-      this.checks = [];
-      // Unbekannt, nicht «gescannt»: sonst stünden verknüpfte Motive als «fehlend».
-      this.checksScanned = null;
+      // Fehler darf weder den Graph noch das Verlaufsband verschlucken. Der
+      // bisherige Stand des Buchs bleibt; ohne einen bleibt `checksScanned` null
+      // (unbekannt — sonst stünden verknüpfte Motive als «fehlend»).
     } finally {
       if (isCurrent.latest()) this.checksLoading = false;
     }

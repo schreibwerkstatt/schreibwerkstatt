@@ -11,6 +11,7 @@
 import { CARD_REQUEST } from './card-request.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { memoMethods } from './card-memo.js';
+import { isSelectedBook } from './book-guard.js';
 import {
   applySzenenFilters, sortSzenen, szenenGridRows, szenenNachKapitel, szenenNachSeite,
   szenenNachFigur, szenenWertungCounts, szenenKapitelOptionen, szenenSeitenOptionen,
@@ -97,7 +98,7 @@ export function registerSzenenCard() {
 
     _kapitelLabels() {
       const tree = Alpine.store('nav').tree;
-      return this._memo('labels', [tree], () => buildKapitelLabels(tree));
+      return this._memo('labels', [tree, window.__app?._treeRev], () => buildKapitelLabels(tree));
     },
     // Auswertungs-Label mit Kapitelnummer (app-ui.js#_kapitelLabel).
     kapitelLabel(chapterId, fallback) {
@@ -177,17 +178,20 @@ export function registerSzenenCard() {
     async deleteStale(s) {
       if (!s?.stale) return;
       const app = window.__app;
+      const bookId = Alpine.store('nav').selectedBookId;
       if (!await app.appConfirm({
         message: app.t('szenen.confirmDeleteStale', { name: s.titel }),
         confirmLabel: app.t('common.delete'), danger: true,
       })) return;
+      if (!isSelectedBook(bookId)) return;
       this.szenenError = '';
       try {
-        await fetchJson(`/figures/scenes/${Alpine.store('nav').selectedBookId}/${s.id}`, { method: 'DELETE' });
+        await fetchJson(`/figures/scenes/${bookId}/${s.id}`, { method: 'DELETE' });
+        if (!isSelectedBook(bookId)) return;
         Alpine.store('catalog').szenen = this._szenen.filter(x => x.id !== s.id);
       } catch (e) {
         console.error('[szenen.deleteStale]', e);
-        this.szenenError = app.t('szenen.deleteFailed');
+        if (isSelectedBook(bookId)) this.szenenError = app.t('szenen.deleteFailed');
       }
     },
 
@@ -196,20 +200,23 @@ export function registerSzenenCard() {
       const n = this.staleCount;
       if (!n || this.staleDeleting) return;
       const app = window.__app;
+      const bookId = Alpine.store('nav').selectedBookId;
       if (!await app.appConfirm({
         message: app.tn('szenen.confirmDeleteAllStale', n),
         confirmLabel: app.t('common.delete'), danger: true,
       })) return;
+      if (!isSelectedBook(bookId)) return;
       this.staleDeleting = true;
       this.szenenError = '';
       try {
-        await fetchJson(`/figures/scenes/${Alpine.store('nav').selectedBookId}/stale`, { method: 'DELETE' });
+        await fetchJson(`/figures/scenes/${bookId}/stale`, { method: 'DELETE' });
+        if (!isSelectedBook(bookId)) return;
         Alpine.store('catalog').szenen = this._szenen.filter(x => !x.stale);
       } catch (e) {
         console.error('[szenen.deleteAllStale]', e);
-        this.szenenError = app.t('szenen.deleteFailed');
+        if (isSelectedBook(bookId)) this.szenenError = app.t('szenen.deleteFailed');
       } finally {
-        this.staleDeleting = false;
+        if (isSelectedBook(bookId)) this.staleDeleting = false;
       }
     },
 

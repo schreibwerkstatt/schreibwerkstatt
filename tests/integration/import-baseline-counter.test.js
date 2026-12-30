@@ -85,3 +85,65 @@ test('Import in ein Buch mit echtem Vortags-Snapshot laesst den Vortag stehen', 
   assert.equal((today.chars - today.imported_chars) - (yesterday.chars - yesterday.imported_chars), written,
     'heute geschrieben = Zuwachs ohne Import');
 });
+
+test('Umzug mit mitgebrachtem Verlauf: nur der Zuwachs seit dem letzten Snapshot zaehlt als Import', async () => {
+  const { syncBook } = require('../../routes/sync');
+  const { seedImportBaseline } = require('../../lib/import-baseline');
+  const { localIsoDate, localIsoDaysAgo } = require('../../lib/local-date');
+  const userEmail = 'tester@test.dev';
+  const book = await contentStore.createBook({ name: 'Umzug', owner_email: userEmail }, null);
+  await contentStore.createPage({ book_id: book.id, chapter_id: null, name: 'Alt', html: '<p>Drei Jahre Arbeit an diesem Text.</p>' }, null);
+  await syncBook(book.id, null);
+  // Stand wie nach restoreExtras: Verlauf aus der .swbook-Datei da, page_stats leer.
+  db.prepare('UPDATE book_stats_history SET recorded_at = ? WHERE book_id = ?').run(localIsoDaysAgo(3), book.id);
+  db.prepare('DELETE FROM page_stats WHERE book_id = ?').run(book.id);
+  await contentStore.createPage({ book_id: book.id, chapter_id: null, name: 'Neu', html: '<p>Nach dem Snapshot.</p>' }, null);
+
+  await seedImportBaseline(book.id, userEmail, logger, '.swbook-Import');
+  const old = row(book.id, localIsoDaysAgo(3));
+  const today = row(book.id, localIsoDate());
+  assert.equal(today.imported_chars, today.chars - old.chars, 'der mitgebrachte Umfang wurde geschrieben, nicht importiert');
+  assert.equal(today.imported_pages, 1);
+});
+
+test('Tages-Snapshot nicht geschrieben: der Import-Zuwachs geht nicht still verloren', async () => {
+  const { seedImportBaseline } = require('../../lib/import-baseline');
+  const { localIsoDate } = require('../../lib/local-date');
+  const book = await contentStore.createBook({ name: 'Luecke', owner_email: 'tester@test.dev' }, null);
+  await contentStore.createPage({ book_id: book.id, chapter_id: null, name: 'A', html: '<p>Importierter Text.</p>' }, null);
+  // Erster Sync laedt den Abschnitt nicht (Batch-Fehler) → snapshot:false.
+  const real = contentStore.loadPagesBatch;
+  let calls = 0;
+  contentStore.loadPagesBatch = function (...args) {
+    if (calls++ === 0) throw new Error('kurz weg');
+    return real.apply(this, args);
+  };
+  const warns = [];
+  try { await seedImportBaseline(book.id, 'tester@test.dev', { info() {}, warn: (m) => warns.push(m) }, 'Test-Import'); }
+  finally { contentStore.loadPagesBatch = real; }
+  assert.ok(calls > 1, 'zweiter Anlauf');
+  const today = row(book.id, localIsoDate());
+  assert.equal(today?.imported_chars, today?.chars);
+  assert.ok(today?.imported_chars > 0);
+});
+
+test('Zweiter Sync-Anlauf ohne Tages-Snapshot: weder Zähler noch Vortags-Baseline', async () => {
+  const sync = require('../../routes/sync');
+  const { seedImportBaseline } = require('../../lib/import-baseline');
+  const { localIsoDate, localIsoDaysAgo } = require('../../lib/local-date');
+  const book = await contentStore.createBook({ name: 'Aussetzer', owner_email: 'tester@test.dev' }, null);
+  await contentStore.createPage({ book_id: book.id, chapter_id: null, name: 'Alt', html: '<p>Schon da.</p>' }, null);
+  await sync.syncBook(book.id, null);
+  const before = row(book.id, localIsoDate());
+  const real = sync.syncBook;
+  const warnings = [];
+  let calls = 0;
+  sync.syncBook = async () => { calls++; return { snapshot: false }; };
+  try {
+    await seedImportBaseline(book.id, 'tester@test.dev', { info() {}, warn: (m) => warnings.push(m) }, 'Test-Import');
+  } finally { sync.syncBook = real; }
+  assert.equal(calls, 2);
+  assert.equal(warnings.length, 1);
+  assert.deepEqual(row(book.id, localIsoDate()), before);
+  assert.equal(row(book.id, localIsoDaysAgo(1)), undefined, 'kein Vortag aus einem Stand ohne den Import');
+});

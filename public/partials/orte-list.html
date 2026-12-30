@@ -58,7 +58,7 @@
       </div>
       <div x-show="$store.catalogUi.selectedOrtId === o.id" class="entity-detail">
         <template x-if="isEditingOrt(o.id)">
-          <div class="ort-edit-inline" @click.outside="commitOrtEdit($event)">
+          <div class="ort-edit-inline" @click.outside="$editOutside($event, () => commitOrtEdit())">
             <!-- @include orte-edit -->
           </div>
         </template>

@@ -1,0 +1,13 @@
+<!-- Gestapelter Balken mit Legende. Erwartet im umgebenden x-data `segs()` →
+     Segmente aus js/cards/stacked-bar.js. Ohne Segment bleibt beides weg. -->
+<div class="overview-stacked-bar" x-show="segs().length > 0">
+  <template x-for="s in segs()" :key="s.key">
+    <div class="overview-stacked-seg" :class="s.segCls" :style="{ flex: s.n }"
+         :data-tip="s.label + ': ' + _fmtNum(s.n)"></div>
+  </template>
+</div>
+<div class="overview-stacked-legend" x-show="segs().length > 0">
+  <template x-for="s in segs()" :key="s.key">
+    <span class="overview-stacked-key" :class="s.keyCls" x-text="_fmtNum(s.n) + ' ' + s.label"></span>
+  </template>
+</div>

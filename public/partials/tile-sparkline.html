@@ -1,0 +1,36 @@
+<!-- Kurve einer Verlaufs-Kachel (Buch-Übersicht, Kapitel-Dashboard). Erwartet im
+     umgebenden x-data `spark()` → { d, area, color, endLeft, endTop, points }
+     (js/cards/sparkline.js#sparklineGeometry plus `color` und je Punkt `label`).
+     Das SVG ist aria-hidden: die Zahl darunter trägt die Aussage.
+
+     `x-id` ist Pflicht: `$id()` zieht ohne die Klammer je Element eine neue
+     Nummer — `url(#…)` der Fläche zeigte auf einen Verlauf, den es nicht gibt.
+     viewBox als Literal, nicht gebunden (sparkline.js, SPARK_BOX). -->
+<div class="overview-sparkline-wrap" x-id="['spark-grad']">
+  <svg class="overview-sparkline" viewBox="0 0 240 48" preserveAspectRatio="none" aria-hidden="true">
+    <defs>
+      <linearGradient :id="$id('spark-grad')" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%"   :style="'stop-color:' + spark().color + ';stop-opacity:0.3'"></stop>
+        <stop offset="100%" :style="'stop-color:' + spark().color + ';stop-opacity:0'"></stop>
+      </linearGradient>
+    </defs>
+    <path :d="spark().area" :fill="'url(#' + $id('spark-grad') + ')'" stroke="none"></path>
+    <!-- vector-effect: das SVG wird auf die Kachelbreite gedehnt, der Strich
+         bleibt trotzdem 1,5 px. -->
+    <path :d="spark().d" fill="none" :stroke="spark().color" stroke-width="1.5"
+          stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"></path>
+  </svg>
+  <!-- Endpunkt ausserhalb des gedehnten SVG: bliebe sonst eine Ellipse. -->
+  <span class="overview-sparkline-end" aria-hidden="true"
+        :style="{ left: spark().endLeft + '%', top: spark().endTop + '%', background: spark().color }"></span>
+  <!-- Hover-Spalten an den Punkten: je bis zur Mitte zum Nachbarpunkt, die
+       Markierung genau am Punkt. -->
+  <div class="overview-sparkline-hover" aria-hidden="true">
+    <template x-for="(p, i) in spark().points" :key="p.iso + ':' + i">
+      <div class="overview-sparkline-hover-col" :data-tip="p.label"
+           :style="{ left: p.colLeft + '%', width: p.colWidth + '%' }">
+        <span class="overview-sparkline-tick" aria-hidden="true" :style="{ left: p.tickPct + '%' }"></span>
+      </div>
+    </template>
+  </div>
+</div>

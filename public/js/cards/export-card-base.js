@@ -18,6 +18,7 @@
 import { startPoll, isCancelledJob } from './job-helpers.js';
 import { downloadHref, downloadBlob, fetchJson } from '../utils.js';
 import { loadToken } from './book-guard.js';
+import { settleUnsaved, unsavedBlocks } from '../unsaved.js';
 import { tFetchError, jobErrorText } from '../i18n.js';
 import { isChapterItem } from '../book/tree/chapter-items.js';
 
@@ -470,6 +471,8 @@ export function profileTransferSlice(cfg) {
     // Name = «<Name> (Kopie)», bei Kollision durchnummeriert.
     async duplicateProfile() {
       if (!this.activeProfile) return;
+      // Der Wechsel auf die Kopie verwürfe sonst offene Änderungen.
+      if (unsavedBlocks() && !(await settleUnsaved())) return;
       const base = `${this.activeProfile.name} (${window.__app.t('common.copySuffix')})`;
       const name = uniqueProfileName(base, this.profiles);
       try {
@@ -506,6 +509,7 @@ export function profileTransferSlice(cfg) {
 
     async importProfileConfig(file) {
       if (!file || this.importing) return;
+      if (unsavedBlocks() && !(await settleUnsaved())) return;
       this.importing = true;
       this.exportError = '';
       try {

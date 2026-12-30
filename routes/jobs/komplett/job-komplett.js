@@ -116,7 +116,10 @@ function _baueKontext({ jobId, bookIdInt, bookName, email, lauf, scope, isCloudM
   // Katalog-Anker (./katalog-anker.js): ab dem zweiten Lauf sieht die Extraktion den
   // Bestand mit stabilen IDs und ordnet selbst zu. Erster Lauf: null.
   const katalogAnker = loadKatalogAnker(bookIdInt, email);
-  if (katalogAnker) log.info(`Katalog-Anker: ${katalogAnker.figIds.size} Figuren, ${katalogAnker.ortIds.size} Orte im Prompt.`);
+  if (katalogAnker) {
+    const { imPrompt, figIds, ortIds } = katalogAnker;
+    log.info(`Katalog-Anker: ${imPrompt.figuren} von ${figIds.size} Figuren, ${imPrompt.orte} von ${ortIds.size} Orten im Prompt.`);
+  }
   // Lokale Modelle bekommen keine Szenen-Liste (prompts/…/messages.js#buildSzenenBestandBlock).
   const szenenAnker = isCloudModel ? loadSzenenAnker(bookIdInt, email) : null;
   if (szenenAnker) log.info(`Katalog-Anker: ${szenenAnker.szenen.length} aktive Szenen, je Call jene seiner Abschnitte.`);

@@ -5,7 +5,8 @@ import { MAX_CHAPTER_DEPTH } from '../book-organizer/constants.js';
 import { tFetchError } from '../i18n.js';
 import { isChapterItem, findChapterItem } from './tree/chapter-items.js';
 import { isTempId } from '../repo/structure-queue.js';
-import { clearDraft } from '../editor/draft-storage.js';
+import { readDraft, moveDraftToBackup } from '../editor/draft-storage.js';
+import { isSelectedBook } from '../cards/book-guard.js';
 // Pagetree-Rechtsklick-Menü. Aktionen pro Node-Typ:
 //   page    → Öffnen, Editieren (Notebook), Teilen, Exportieren, Neues Kapitel,
 //             Mit nächstem Abschnitt zusammenführen, Löschen (danger)
@@ -20,12 +21,12 @@ import { clearDraft } from '../editor/draft-storage.js';
 //   Neues Kapitel wird hinter dem Ziel-Kapitel (bzw. dem Kapitel der Ziel-Seite)
 //   als dessen Geschwister eingefügt, sonst ans Ende.
 //
-// SCHREIBENDE EINTRAEGE SIND `canEdit()`-GEGATET — Neue Seite, Neues Kapitel,
-// Aus-/Einschliessen und Loeschen. Die Sichtbarkeit im Partial und der Guard in
+// SCHREIBENDE EINTRAEGE SIND `canEdit()`-GEGATET — Editieren, Teilen, Neue Seite,
+// Neues Kapitel, Aus-/Einschliessen und Loeschen; Lektorieren braucht `canReview()`. Die Sichtbarkeit im Partial und der Guard in
 // der Methode gehoeren zusammen: ohne den Guard bliebe der Pfad ueber Tastatur
 // oder einen veralteten Rollen-Stand erreichbar, ohne die Sichtbarkeit saehe ein
 // viewer/lektor Eintraege, die serverseitig mit 403 enden. Lesende Eintraege
-// (Oeffnen, Teilen, Exportieren) bleiben ungegated — sie brauchen nur `viewer`.
+// (Oeffnen, Bewertung ansehen, Exportieren) bleiben ungegated — sie brauchen nur `viewer`.
 //
 // State + Mechanik aus action-menu.js (`actionMenuState`/`actionMenuMethods`,
 // in den Root gespreadet); Ziel steht als `actionMenuTarget` im Menue. Render-
@@ -132,6 +133,13 @@ export const treeContextMenuMethods = {
     else this.openRechercheForChapter(badge.id);
   },
 
+  // Eine Bewertung braucht Text: ohne Eintrag in der Kapitelauswahl der Karte
+  // bliebe der Klick folgenlos.
+  _pagetreeCtxCanReviewChapter() {
+    const id = this._pagetreeCtxChapterId();
+    return id != null && this.kapitelReviewChapterOptions().some(c => String(c.id) === String(id));
+  },
+
   pagetreeCtxReviewChapter() {
     const chapterId = this._pagetreeCtxChapterId();
     if (chapterId != null) this.openKapitelReviewForChapter(chapterId);
@@ -151,7 +159,7 @@ export const treeContextMenuMethods = {
 
   async pagetreeCtxEdit() {
     const target = this.actionMenuTarget;
-    if (!target || target.kind !== 'page') return;
+    if (!target || target.kind !== 'page' || !this.canEdit()) return;
     const page = this._findTreePage(target.id);
     if (!page) return;
     await this.selectPage(page);
@@ -340,7 +348,9 @@ export const treeContextMenuMethods = {
   // localdb-merge-anchors.js).
   // Laeuft auf A oder B gerade eine Bearbeitung, erst beenden lassen — sonst
   // schriebe der naechste Autosave den alten Text von A zurueck bzw. liefe auf
-  // einen geloeschten Abschnitt.
+  // einen geloeschten Abschnitt. Ebenso ein ungesendeter Entwurf von B (offline,
+  // Konflikt): der Server kennt ihn nicht, er fehlte im Ergebnis. Den von A
+  // gleicht das naechste Oeffnen mit dem Server-Stand ab.
   async pagetreeCtxMergeNext() {
     const target = this.actionMenuTarget;
     if (!target || target.kind !== 'page' || !this.canEdit()) return;
@@ -354,13 +364,17 @@ export const treeContextMenuMethods = {
       this.setStatus(this.t('pagetreeCtx.mergeEditing'), false, 6000);
       return;
     }
+    if (readDraft(b.id)) {
+      this.setStatus(this.t('pagetreeCtx.mergeDraft', { name: b.name }), false, 8000);
+      return;
+    }
+    const bookId = this.$store.nav.selectedBookId;
     const ok = await this.appConfirm({
       message: this.t('pagetreeCtx.mergeConfirm', { a: a.name, b: b.name }),
       confirmLabel: this.t('pagetreeCtx.mergeConfirmLabel'),
       cancelLabel: this.t('common.cancel'),
     });
     if (!ok) return;
-    const bookId = this.$store.nav.selectedBookId;
     let out;
     try {
       out = await contentRepo.mergePageWithNext(a.id, {
@@ -379,7 +393,9 @@ export const treeContextMenuMethods = {
       this.setStatus(key ? this.t(key) : this.t('pagetreeCtx.mergeFailed', { detail: tFetchError(e) }), false, 8000);
       return;
     }
-    try { clearDraft(b.id); } catch {}
+    // Entwurf, der waehrend der Rueckfrage entstand (anderer Tab): sichern.
+    try { moveDraftToBackup(b.id); } catch {}
+    if (!isSelectedBook(bookId)) return;
     // page_stats schreibt nur das Frontend nach einem Save (tree/stats.js); B's
     // Zeile fiel per CASCADE, A traegt noch seinen alten Umfang. Vorher A auf
     // A + B setzen: das Zusammenfuehren ist fuer den Schreibsprint netto null.
@@ -401,6 +417,9 @@ export const treeContextMenuMethods = {
       this._syncPageStatsAfterSave?.(out.page, out.page.html || '');
     }
     if (this.currentPage?.id === b.id) this.resetPage();
+    // Bucheditor: Block von B entfernen, A nachziehen (book-editor/structure.js).
+    this._removePageFromTree(b.id);
+    window.dispatchEvent(new CustomEvent(EVT.PAGE_REMOTE_CHANGED, { detail: { pageId: a.id, kind: 'update' } }));
     await this.loadPages?.({ fresh: true });
     const merged = this._findTreePage(a.id);
     if (open && merged) await this.selectPage(merged);
@@ -429,7 +448,12 @@ export const treeContextMenuMethods = {
       });
       if (!ok) return;
       const page = item.pages[0];
+      const wasOpen = this.currentPage?.id === page.id;
       if (!await this.deletePageById(page.id, { name: page.name, confirm: false })) return;
+      await this.deleteChapterById(chapterId);
+      // Der offene Abschnitt ist weg: Uebersicht statt leerer Ansicht.
+      if (wasOpen && !this.currentPage) await this._maybeOpenBookOverview({ restoreLastPage: false });
+      return;
     } else {
       if (item.pages.length > 0) return;
       const ok = await this.appConfirm({
@@ -451,6 +475,7 @@ export const treeContextMenuMethods = {
     if (chapterId == null || !this.canEdit()) return;
     const item = this._findTreeChapter(chapterId);
     if (!item || item.solo) return;
+    const bookId = this.$store.nav.selectedBookId;
     const isDiary = this.isTagebuch();
     const name = await this.appPrompt({
       message: this.t('pagetreeCtx.newPagePrompt'),
@@ -465,7 +490,7 @@ export const treeContextMenuMethods = {
         name,
         html: '<p></p>',
       });
-      if (!created?.id) return;
+      if (!created?.id || !isSelectedBook(bookId)) return;
       const newPage = this._insertCreatedPageIntoTree(item, created);
       await this.openNewSectionForWriting(newPage);
     } catch (e) {

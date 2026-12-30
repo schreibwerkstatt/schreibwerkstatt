@@ -174,3 +174,15 @@ test('Tabelle ohne Nummer faellt auf die Beschriftung zurueck', () => {
   assert.equal(formatXref({ kind: 'table', entry: { number: null, title: 'Umsatz' }, lang: 'de' }),
     '„Umsatz“');
 });
+
+test('doppelte Anker-ID: die erste Fundstelle behält die Nummer, keine Lücke danach', () => {
+  const chapters = [{ chapterId: 1, depth: 1, title: 'Eins' }];
+  const anchors = [
+    { bid: 'a', chapterId: 1, kind: 'figure', caption: 'Erste' },
+    { bid: 'a', chapterId: 1, kind: 'figure', caption: 'Kopie' },
+    { bid: 'b', chapterId: 1, kind: 'figure', caption: 'Zweite' },
+  ];
+  const { figure } = buildXrefNumbers({ chapters, anchors });
+  assert.deepEqual(figure.get('a'), { number: '1.1', title: 'Erste' });
+  assert.equal(figure.get('b').number, '1.2');
+});

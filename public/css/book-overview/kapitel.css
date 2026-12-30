@@ -123,6 +123,8 @@
 .overview-chapter-list > li:first-child .overview-chapter-bar-track .overview-chapter-median-tick { top: 0; }
 .overview-chapter-list > li:last-child .overview-chapter-bar-track .overview-chapter-median-tick { bottom: 0; }
 .overview-chapter-meta {
+  /* Letzte Spalte, auch wenn der Balken davor ausgeblendet ist. */
+  grid-column: -2;
   display: inline-flex;
   gap: var(--space-10);
   flex: 0 0 auto;
@@ -170,6 +172,13 @@
     min-width: 0;
   }
   .overview-chapter-delta { min-width: 0; }
+}
+
+/* Unter dieser Breite bliebe den Kapitelnamen neben fünf Zahlen kein Platz:
+   Normseiten und Wörter weichen, der Tooltip der Zeichenzahl nennt alle drei. */
+@container (max-width: 640px) {
+  .card--bookoverview .overview-chapter-ns,
+  .card--bookoverview .overview-chapter-words { display: none; }
 }
 
 /* Container query: in schmalen Single-Span-Tiles (≈220-340px) brechen

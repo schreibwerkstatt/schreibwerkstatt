@@ -23,11 +23,12 @@
             </template>
             <span class="ymheat-month-label ymheat-month-label--year" x-text="$app.t('rueckblick.grain.year')"></span>
           </div>
-          <template x-for="row in rueckblickCalendar().years" :key="row.year">
+          <template x-for="row in rueckblickCalendar().years" :key="row.yearKey">
             <div class="ymheat-row">
-              <span class="ymheat-year" :class="{ 'ymheat-year--active': String(rueckblickZeitraum).startsWith(row.yearKey) }"
+              <span class="ymheat-gap" x-show="row.gap" x-text="row.gap ? $app.t('rueckblick.cal.gap', row.gap) : ''"></span>
+              <span class="ymheat-year" x-show="!row.gap" :class="{ 'ymheat-year--active': String(rueckblickZeitraum).startsWith(row.yearKey) }"
                     x-text="row.year"></span>
-              <template x-for="cell in [...row.months, row.yearCell]" :key="cell.key">
+              <template x-for="cell in row.cells" :key="cell.key">
                 <button type="button" class="ymheat-cell" :aria-current="cell.key === rueckblickZeitraum ? 'true' : null"
                         :class="rbCalCellClass(cell)"
                         :disabled="rueckblickLoading || (!cell.hasRueckblick && !cell.hasEntries)"

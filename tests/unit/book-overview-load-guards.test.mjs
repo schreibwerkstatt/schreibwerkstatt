@@ -32,7 +32,7 @@ setOverviewNav({ pages: [], tree: [] });
 installOverviewAlpine({ catalog: {} });
 
 const { bookOverviewMethods } = await import('../../public/js/book-overview.js');
-const { divergingRows } = await import('../../public/js/book-overview/diverging.js');
+const { divergingRows } = await import('../../public/js/cards/diverging.js');
 const { bookscopeMethods } = await import('../../public/js/app/app-view/bookscope.js');
 
 function makeCtx(state = {}) {

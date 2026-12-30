@@ -59,14 +59,19 @@ Die Zahlen sind eine **Vorschau** nach nested-arabischer Vorgabe; das Exportprof
 
 ### Abbildungs- und Tabellenverzeichnis
 
-Zwei Bauarten, eine Quelle. Beide lesen ihre Einträge aus demselben Xref-Kontext, der die Legenden nummeriert hat — ein zweiter Zählautomat erzeugte „Abb. 3.2" im Verzeichnis neben „Abb. 3.1" am Bild.
+Drei Bauarten, eine Quelle. Alle lesen ihre Einträge aus demselben Xref-Kontext, der die Legenden nummeriert hat — ein zweiter Zählautomat erzeugte „Abb. 3.2" im Verzeichnis neben „Abb. 3.1" am Bild.
 
 | | Modul | Seitenzahlen |
 |---|---|---|
-| HTML · Markdown · TXT · DOCX · EPUB | [lib/anchor-directory.js](../lib/anchor-directory.js) | nein — dort ist die „Seite" eine Funktion des Lesegeräts |
+| HTML · Markdown · TXT · EPUB | [lib/anchor-directory.js](../lib/anchor-directory.js) | nein — dort ist die „Seite" eine Funktion des Lesegeräts |
 | Custom-PDF | [lib/pdf-render/anchor-dir.js](../lib/pdf-render/anchor-dir.js) | ja, Zweipass wie beim Inhaltsverzeichnis |
+| Word | [lib/export-builders/docx-directory.js](../lib/export-builders/docx-directory.js) | ja, als PAGEREF-Feld auf ein Lesezeichen um die Legende; Word füllt es beim Öffnen und fragt dabei nach |
 
-Sichtbarkeitsregel überall gleich: **nur beim ganzen Buch** (ein Kapitel ist keine Publikation mit eigenem Apparat) und **nur bei nummeriertem Typ** — die Nummerierung des Buchs ist der Schalter, einen eigenen Profil-Schalter gibt es bewusst nicht. Im PDF stehen die Verzeichnisse hinter dem Inhaltsverzeichnis; die Seitenzahl meldet der Body-Renderer beim Zeichnen ([blocks.js](../lib/pdf-render/blocks.js) für das Bild, [table.js](../lib/pdf-render/table.js)#`reportStart` für die erste gezeichnete Tabellenzeile), der Stempel-Pass trägt sie nach.
+**Ohne Legende keine Nummer:** Abbildungen und Tabellen ohne Beschriftung zählen nicht mit und stehen nicht im Verzeichnis (`anchorNumbers`) — es gäbe keine Stelle, an der ihre Nummer stehen könnte.
+
+**Einträge führen zum Ziel:** HTML und EPUB verlinken auf die `id` der Abbildung (`ctx.anchorIds` in `applyXrefsInHtml`), das PDF trägt Sprungmarken auf ihre Seite, ebenso im Inhaltsverzeichnis (`linkDirectoryRows` in [stamp.js](../lib/pdf-render/stamp.js)) — ausser im PDF/X, das Anmerkungen im Satzspiegel verbietet.
+
+Sichtbarkeitsregel überall gleich, unabhängig vom Quellenverzeichnis (`isWholeBook` in [export-builders/shared.js](../lib/export-builders/shared.js)): **nur beim ganzen Buch** (ein Kapitel ist keine Publikation mit eigenem Apparat) und **nur bei nummeriertem Typ** — die Nummerierung des Buchs ist der Schalter, einen eigenen Profil-Schalter gibt es bewusst nicht. Im PDF stehen die Verzeichnisse hinter dem Inhaltsverzeichnis; die Seitenzahl meldet der Body-Renderer beim Zeichnen ([blocks.js](../lib/pdf-render/blocks.js) für das Bild, [table.js](../lib/pdf-render/table.js)#`reportStart` für die erste gezeichnete Tabellenzeile), der Stempel-Pass trägt sie nach. Wird kein Bild gezeichnet (nicht ladbar, gerahmtes Zitat), meldet die Legende die Seite (`anchorBid`).
 
 **Abbildungen und Tabellen zählen GETRENNT** — zwei Zähler in [xref-number.js](../public/js/xrefs/xref-number.js), zwei Schalter. „Abb. 3.1" und „Tab. 3.1" stehen im Fachbuch nebeneinander; ein gemeinsamer Zähler machte aus der ersten Tabelle eines Kapitels „Tab. 3.4", nur weil davor drei Abbildungen stehen. Auch die Rückfallebene auf buchweite Zählung fällt pro Typ. Der Buch-Guard in [db/xrefs.js](../db/xrefs.js) prüft **Typ und Buch**: ein `data-xref="table"` auf das `data-bid` einer Abbildung bekommt keine Zeile. Details zum Tabellen-Feature: [docs/tabellen.md](tabellen.md).
 

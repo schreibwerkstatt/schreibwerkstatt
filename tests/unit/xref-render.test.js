@@ -181,3 +181,13 @@ test('applyXrefsInGroups mutiert die Eingabe nicht und sammelt Verwaiste', async
   assert.equal(res.unresolved.length, 1);
   assert.equal(res.unresolved[0].pageId, 8110);
 });
+
+test('Verweis auf eine Abbildung ohne Legende: Text bleibt, wird als offen gemeldet', async () => {
+  schema.setBookXrefSettings(BOOK, { figure_numbering: 1, table_numbering: 0 });
+  const bid = 'eeeeeeeeeeeeeeee';
+  const groups = [{ ...GROUPS[0], pages: [{ p: { id: 8110 }, pd: { html:
+    `<p>${REF('figure', bid, 'Abb. 1.1')}</p><figure data-bid="${bid}"><img src="x.png"></figure>${FIG('aaaaaaaaaaaaaaaa', 'Der Kaefer')}` } }] }];
+  const ctx = await buildXrefContext({ bookId: BOOK, groups });
+  const { unresolved } = await applyXrefsInGroups(groups, ctx);
+  assert.deepStrictEqual(unresolved, [{ kind: 'figure', target: bid, text: 'Abb. 1.1', pageId: 8110 }]);
+});

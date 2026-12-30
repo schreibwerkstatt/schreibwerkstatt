@@ -18,8 +18,10 @@
  * „HTTP 409" übrig, und jeder Aufrufer, der eine eigene Meldung zeigen will
  * (CITEKEY_TAKEN, SOURCE_IDENTITY_REQ …), müsste `fetch` selbst aufrufen.
  * Über `body` löst `tError()` die Meldung samt `params` auf.
+ *
+ * `onResponse(r)` sieht eine gelungene Antwort vor dem Parsen (Header).
  */
-export async function fetchJson(url, opts) {
+export async function fetchJson(url, opts, onResponse) {
   let r;
   try {
     r = await fetch(url, opts);
@@ -37,6 +39,7 @@ export async function fetchJson(url, opts) {
     err.body = body;
     throw err;
   }
+  onResponse?.(r);
   return r.json();
 }
 
@@ -85,12 +88,12 @@ export function isNetworkError(e) {
  * @param {object} [opts]  wie bei `fetchJson`.
  * @param {string} [label] Kontext für die Konsolen-Warnung beim zweiten Fehlschlag.
  */
-export async function fetchJsonRetry(url, opts, label = 'fetchJsonRetry') {
-  try { return await fetchJson(url, opts); }
+export async function fetchJsonRetry(url, opts, label = 'fetchJsonRetry', onResponse = undefined) {
+  try { return await fetchJson(url, opts, onResponse); }
   catch (e1) {
     if (!isRetriableFetchError(e1)) throw e1;
     await new Promise(r => setTimeout(r, 250));
-    try { return await fetchJson(url, opts); }
+    try { return await fetchJson(url, opts, onResponse); }
     catch (e2) {
       console.warn(`[${label}] fetch failed twice`, url, e2);
       throw e2;

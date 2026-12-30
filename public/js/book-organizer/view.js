@@ -13,6 +13,7 @@
 import { writableBookOptions } from '../book-options.js';
 import { MAX_CHAPTER_DEPTH, COLLAPSE_THRESHOLD } from './constants.js';
 import { memoMethods } from '../cards/card-memo.js';
+import { divergingRows } from '../cards/diverging.js';
 import { numberFormat } from '../utils.js';
 import { sameStructureTitle } from '../structure-title.js';
 import { eachChapter } from './tree-walk.js';
@@ -377,9 +378,9 @@ export const viewMethods = {
     const roots = (Alpine.store('nav').tree || [])
       .filter(it => it.type === 'chapter' && !it.solo && it.parent_id == null);
     // Signatur statt tree-Ref: stats wird in-place mutiert (kein neuer Ref),
-    // sonst bliebe das Memo nach DnD/Stats-Refresh stale.
+    // sonst bliebe das Memo nach DnD/Stats-Refresh stale. Namen trägt `_treeRev`.
     const sig = roots.map(c => c.id + ':' + (c.stats?.chars || 0)).join('|');
-    return this._memo('chapterLenDist', [sig], () => _computeChapterLengthDist(roots));
+    return this._memo('chapterLenDist', [sig, window.__app?._treeRev], () => _computeChapterLengthDist(roots));
   },
 
   // Umfang-Plakette eines Kapitels samt Unterkapiteln: derselbe Text wie in der
@@ -419,30 +420,5 @@ export function _computeChapterLengthDist(roots) {
       normseiten: c.stats?.normseiten || 0,
     }))
     .filter(c => c.chars > 0);
-  if (out.length === 0) return [];
-  const maxChars = Math.max(1, ...out.map(c => c.chars));
-  const minChars = Math.min(...out.map(c => c.chars));
-  const sorted = out.map(c => c.chars).sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  const median = sorted.length % 2 === 0
-    ? (sorted[mid - 1] + sorted[mid]) / 2
-    : sorted[mid];
-  const withDelta = out.map(c => ({
-    ...c,
-    deltaPct: median > 0 ? Math.round(((c.chars - median) / median) * 100) : 0,
-    isMax: c.chars === maxChars && maxChars > 0 && maxChars !== minChars,
-    isMin: c.chars === minChars && maxChars !== minChars,
-  }));
-  const maxAbsDelta = Math.max(1, ...withDelta.map(c => Math.abs(c.deltaPct)));
-  const HALF = 48; // % of full track (cap, damit Bars nicht an Rand stossen)
-  return withDelta.map(c => {
-    const halfPct = (Math.abs(c.deltaPct) / maxAbsDelta) * HALF;
-    return {
-      ...c,
-      median,
-      barWidthPct: halfPct,
-      barLeftPct: c.deltaPct >= 0 ? 50 : 50 - halfPct,
-      isPositive: c.deltaPct >= 0,
-    };
-  });
+  return divergingRows(out, { valueOf: c => c.chars, minForMedian: 2, extremesNeedTwo: true });
 }

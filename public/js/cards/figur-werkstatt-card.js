@@ -125,6 +125,7 @@ export function registerFigurWerkstattCard() {
     _lifecycle: null,
 
     init() {
+      this._werkstattRootEl = this.$el;
       // Sub → Store spiegeln: Hash-Router liest werkstattDraftId aus
       // Alpine.store('nav'). selectedDraftId bleibt SSoT in der Sub; jede Mutation
       // (selectDraft, resetState bei book:changed/view:reset, _doDelete) wird via

@@ -331,7 +331,9 @@ export const contentRepo = {
   // POST /content/pages mit `{ book_id?, chapter_id?, name, html? }`.
   async createPage(body) {
     const inv = ['pages'];
-    if (body?.book_id) inv.push('books/' + body.book_id + '/tree');
+    // Ohne `book_id` (nur Kapitel genannt) ist es das gewählte Buch.
+    const bookId = body?.book_id ?? _currentBookId();
+    if (bookId) inv.push('books/' + bookId + '/tree');
     // Schlüssel schon beim ersten Versuch: kam er trotz Netzfehler an, liefert
     // das Nachspielen denselben Abschnitt (lib/idempotency.js).
     const opKey = newOpKey();
@@ -476,6 +478,7 @@ export const contentRepo = {
     const out = await _write('POST', 'pages/' + id + '/merge-next', { ...body, device_id: getDeviceId() }, inv);
     _noteStructureWrite(bookId);
     _notePageSaved(id, out?.page);
+    postTabEvent({ type: 'page-deleted', bookId: bookId ?? _currentBookId(), pageId: Number(nextId) });
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent(EVT.PAGE_REVISIONS_CHANGED, { detail: { pageId: id } }));
     }

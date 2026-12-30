@@ -1,5 +1,13 @@
 @layer components {
-/* Recent-Pages-Liste (am Grid-Ende). */
+/* Einstieg ins Schreiben über der Liste: der Name kürzt, der Knopf wächst nicht
+   über die Kachel. */
+.overview-continue {
+  align-self: flex-start;
+  max-width: 100%;
+  min-width: 0;
+}
+
+/* Recent-Pages-Liste. */
 .overview-recent-list {
   display: flex;
   flex-direction: column;
@@ -22,8 +30,9 @@
   display: flex;
   align-items: center;
   gap: var(--space-sm);
+  /* Der Abschnittsname hat Vorrang: der Kapitelname daneben kürzt zuerst. */
   flex: 1 1 auto;
-  min-width: 0;
+  min-width: 45%;
   font-size: var(--font-size-sm);
 }
 .overview-recent-name > span:last-child {
@@ -35,15 +44,20 @@
 .overview-recent-meta {
   display: inline-flex;
   gap: var(--space-10);
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
   font-size: var(--font-size-xs);
   color: var(--color-muted);
 }
+.overview-recent-chars,
+.overview-recent-ns { flex: none; white-space: nowrap; }
+.overview-recent-chapter { min-width: 0; }
 
 @media (max-width: 480px) {
   .overview-recent-list { max-height: min(220px, 40vh); }
   /* Recent: Meta unter Name — sonst kollidiert mit langen Page-Titeln. */
   .overview-recent-item { flex-direction: column; align-items: flex-start; gap: var(--space-2xs); }
+  .overview-recent-name { max-width: 100%; }
   .overview-recent-meta { width: 100%; justify-content: flex-start; }
 }
 

@@ -1,7 +1,7 @@
 <!-- CTA: Komplettanalyse noch nicht gelaufen — statt drei leerer Zählkacheln
      ein Placeholder mit Handlungsaufruf (Figuren/Schauplätze/Szenen kommen
      alle aus demselben Job, daher ein kombiniertes Tile statt drei). -->
-<template x-if="overviewNeedsAnalysis() && !$store.jobs.alleAktualisierenLoading">
+<template x-if="$app.canEdit() && overviewNeedsAnalysis() && !$store.jobs.alleAktualisierenLoading">
   <div class="overview-tile overview-tile--cta internal-link"
        @click="$app.alleAktualisieren()"
        :aria-label="$app.t('overview.cta.action')">
@@ -15,10 +15,11 @@
 
 <!-- Figuren: Anzahl + Top-6 als Entitäts-Referenzen -->
 <template x-if="overviewFigurenCount() > 0">
-  <div class="overview-tile internal-link"
-       @click="$app.toggleFiguresCard()"
-       :aria-label="$app.t('tile.figuren') + ': ' + _fmtNum(overviewFigurenCount()) + ' ' + $app.t('overview.unit.figuren')">
-    <div class="overview-tile-label" x-text="$app.t('tile.figuren')"></div>
+  <div class="overview-tile"
+       x-data="{ titleKey: 'tile.figuren', hintKey: null, canOpen: () => overviewCanOpen('figuren'), open: () => overviewOpen('figuren') }"
+       :class="{ 'overview-tile--area-click': canOpen() }"
+       @click="open()">
+    <!-- @include tile-open-title -->
     <div class="overview-fig-row">
       <span class="overview-fig-count" x-text="_fmtNum(overviewFigurenCount())"></span>
       <span class="overview-fig-count-unit" x-text="$app.t('overview.unit.figuren')"></span>
@@ -34,57 +35,26 @@
 
 <!-- Szenen: Total + Stacked-Bar Wertungs-Verteilung -->
 <template x-if="!overviewIsTagebuch() && overviewSzenenCount() > 0">
-  <div class="overview-tile internal-link"
-       @click="$app.toggleSzenenCard()"
+  <div class="overview-tile" :class="{ 'internal-link': overviewCanOpen('szenen') }"
+       x-data="{ segs: () => overviewSzenenSegments() }"
+       @click="overviewOpen('szenen')"
        :aria-label="$app.t('tile.szenen') + ': ' + _fmtNum(overviewSzenenCount()) + ' ' + $app.t('overview.unit.total')">
     <div class="overview-tile-label" x-text="$app.t('tile.szenen')"></div>
     <div class="overview-fig-row">
       <span class="overview-fig-count" x-text="_fmtNum(overviewSzenenCount())"></span>
       <span class="overview-fig-count-unit" x-text="$app.t('overview.unit.total')"></span>
     </div>
-    <div class="overview-stacked-bar"
-         :data-tip="$app.t('overview.szenenBreakdown', {
-           stark: _fmtNum(overviewSzenenWertung().stark),
-           mittel: _fmtNum(overviewSzenenWertung().mittel),
-           schwach: _fmtNum(overviewSzenenWertung().schwach),
-           ohne: _fmtNum(overviewSzenenWertung().ohne)
-         })">
-      <div class="overview-stacked-seg overview-stacked-seg--stark"
-           :style="{ flex: overviewSzenenWertung().stark }"
-           x-show="overviewSzenenWertung().stark > 0"></div>
-      <div class="overview-stacked-seg overview-stacked-seg--mittel"
-           :style="{ flex: overviewSzenenWertung().mittel }"
-           x-show="overviewSzenenWertung().mittel > 0"></div>
-      <div class="overview-stacked-seg overview-stacked-seg--schwach"
-           :style="{ flex: overviewSzenenWertung().schwach }"
-           x-show="overviewSzenenWertung().schwach > 0"></div>
-      <div class="overview-stacked-seg overview-stacked-seg--ohne"
-           :style="{ flex: overviewSzenenWertung().ohne }"
-           x-show="overviewSzenenWertung().ohne > 0"></div>
-    </div>
-    <div class="overview-stacked-legend">
-      <span class="overview-stacked-key overview-stacked-key--stark"
-            x-show="overviewSzenenWertung().stark > 0"
-            x-text="_fmtNum(overviewSzenenWertung().stark) + ' ' + $app.t('overview.unit.stark')"></span>
-      <span class="overview-stacked-key overview-stacked-key--mittel"
-            x-show="overviewSzenenWertung().mittel > 0"
-            x-text="_fmtNum(overviewSzenenWertung().mittel) + ' ' + $app.t('overview.unit.mittel')"></span>
-      <span class="overview-stacked-key overview-stacked-key--schwach"
-            x-show="overviewSzenenWertung().schwach > 0"
-            x-text="_fmtNum(overviewSzenenWertung().schwach) + ' ' + $app.t('overview.unit.schwach')"></span>
-      <span class="overview-stacked-key overview-stacked-key--ohne"
-            x-show="overviewSzenenWertung().ohne > 0"
-            x-text="_fmtNum(overviewSzenenWertung().ohne) + ' ' + $app.t('overview.unit.ohne')"></span>
-    </div>
+    <!-- @include tile-stacked-bar -->
   </div>
 </template>
 
 <!-- Schauplätze: Anzahl + Top-6 als Entitäts-Referenzen -->
 <template x-if="overviewOrteCount() > 0">
-  <div class="overview-tile internal-link"
-       @click="$app.toggleOrteCard()"
-       :aria-label="$app.t('tile.orte') + ': ' + _fmtNum(overviewOrteCount()) + ' ' + $app.t('overview.unit.orte')">
-    <div class="overview-tile-label" x-text="$app.t('tile.orte')"></div>
+  <div class="overview-tile"
+       x-data="{ titleKey: 'tile.orte', hintKey: null, canOpen: () => overviewCanOpen('orte'), open: () => overviewOpen('orte') }"
+       :class="{ 'overview-tile--area-click': canOpen() }"
+       @click="open()">
+    <!-- @include tile-open-title -->
     <div class="overview-fig-row">
       <span class="overview-fig-count" x-text="_fmtNum(overviewOrteCount())"></span>
       <span class="overview-fig-count-unit" x-text="$app.t('overview.unit.orte')"></span>

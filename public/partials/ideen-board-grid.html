@@ -108,9 +108,9 @@
                       <!-- @include ideen-due -->
                       <template x-if="editingId === idee.id">
                         <div class="idee-board-edit"
-                             x-unsaved="{ key: () => editingId, draft: () => editingDraft, save: () => saveEdit(idee), cancel: () => cancelEdit(), busy: () => busy }"
+                             x-unsaved="{ key: () => editingId, draft: () => editingDraft, save: () => commitEdit(idee), cancel: () => cancelEdit(), busy: () => busy }"
                              @keydown="$editKeys($event, { save: () => commitEdit(idee), cancel: () => cancelEdit() })"
-                             @click.outside="commitEdit(idee)">
+                             @click.outside="$editOutside($event, () => commitEdit(idee))">
                           <textarea class="ideen-input idee-edit-input idee-board-edit-input" x-model="editingDraft" rows="2" :disabled="busy"
                                     data-spellcheck="spelling" :aria-label="$app.t('ideen.edit')"
                                     x-init="$nextTick(() => mountEditInput($el))" @input="autosizeEditInput($el)"

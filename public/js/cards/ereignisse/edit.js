@@ -11,9 +11,9 @@
 // Kein `get x()` in diesem gespreadeten Modul (Spread-Getter-Falle).
 import { SUBTYP_ICON } from './subtyp.js';
 import { eventDateInput, eventWording } from './date.js';
+import { eventGroupKey } from './model.js';
 import { sendJson, fetchJson } from '../../utils.js';
 import { tFetchError, tLive } from '../../i18n.js';
-import { isFloatingLayerClick } from '../../row-click.js';
 
 
 // Bearbeitbare Felder in Formular-Reihenfolge. Längen deckungsgleich mit
@@ -80,6 +80,10 @@ export const ereignisEditMethods = {
     if (ev?.id == null) return;
     this.eventEditId = ev.id;
     this.eventEditDraft = eventEditDraft(ev);
+    // Stand beim Öffnen: lädt die Liste währenddessen neu (zweiter Tab), gälte dessen
+    // Änderung sonst als eigene Eingabe und würde beim Speichern zurückgesetzt.
+    this.eventEditOrig = { ...ev };
+    this.eventEditKnownIds = (Alpine.store('catalog').globalZeitstrahl || []).map(e => e.id);
     this.eventEditError = '';
     this.eventEditMessage = '';
   },
@@ -90,16 +94,45 @@ export const ereignisEditMethods = {
     if (ev?.id == null || this.eventEditId === ev.id) return;
     if (this.eventEditId != null) {
       const openId = this.eventEditId;
-      const prev = (Alpine.store('catalog').globalZeitstrahl || []).find(e => e.id === openId);
+      const prev = (Alpine.store('catalog').globalZeitstrahl || []).find(e => e.id === openId) || this._rehookEventEdit();
       if (prev) await this.commitEventEdit(prev);
-      else this.cancelEventEdit();
-      if (this.eventEditId === openId) return;
+      else this.dropGoneEventEdit();
+      if (this.eventEditId === (prev?.id ?? openId)) return;
     }
     this.startEventEdit(ev);
   },
 
+  // Die Komplettanalyse legt den Zeitstrahl neu an: dasselbe Ereignis trägt danach
+  // eine andere ID. Das Formular samt Eingaben zieht auf die neue Zeile um.
+  _rehookEventEdit() {
+    const orig = this.eventEditOrig;
+    if (!orig) return null;
+    const list = (Alpine.store('catalog').globalZeitstrahl || []).filter(e => e.id != null);
+    // Über den Text allein nur, wenn er eindeutig ist und die Zeile seit dem Öffnen
+    // neu ist: ein gleich lautendes Ereignis daneben bekäme sonst fremde Eingaben.
+    const sameText = list.filter(e => _norm(e.ereignis) === _norm(orig.ereignis) && !this.eventEditKnownIds.includes(e.id));
+    const hit = list.find(e => eventGroupKey(e) === eventGroupKey(orig))
+      || (sameText.length === 1 ? sameText[0] : null);
+    if (hit) this.eventEditId = hit.id;
+    return hit || null;
+  },
+
+  // Für x-unsaved: nach dem Umzug gälte sonst der angefangene Entwurf als Ausgangsstand.
+  eventEditDirty() {
+    return this.eventEditId != null && !!this.eventEditOrig
+      && Object.keys(eventEditDiff(this.eventEditOrig, this.eventEditDraft)).length > 0;
+  },
+
+  // Das Ereignis im offenen Formular ist weg (Analyse, zweiter Tab).
+  dropGoneEventEdit() {
+    if (this._rehookEventEdit()) return;
+    this.cancelEventEdit();
+    this._flashMessage(tLive('events.edit.gone'), true);
+  },
+
   cancelEventEdit() {
     this.eventEditId = null;
+    this.eventEditOrig = null;
     this.eventEditDraft = {};
     this.eventEditError = '';
   },
@@ -107,9 +140,7 @@ export const ereignisEditMethods = {
   // Klick daneben (Inline-Edit, public/CLAUDE.md «Edit-Formulare»): nur wenn noch
   // dasselbe Ereignis offen ist und kein Request läuft; ein leerer Pflichttext
   // verwirft den Entwurf statt einen Fehler zu zeigen.
-  // Klicks in schwebende Ebenen (Rechtschreib-Popover, Dialog, Menü) zählen nicht.
-  async commitEventEdit(ev, domEvent) {
-    if (domEvent && isFloatingLayerClick(domEvent)) return;
+  async commitEventEdit(ev) {
     if (this.eventEditId !== ev?.id || this.eventEditBusy) return;
     if (!_norm(this.eventEditDraft?.ereignis)) { this.cancelEventEdit(); return; }
     await this.saveEventEdit(ev);
@@ -118,7 +149,7 @@ export const ereignisEditMethods = {
   async saveEventEdit(ev) {
     const bookId = Alpine.store('nav').selectedBookId;
     if (!bookId || this.eventEditBusy || this.eventEditId !== ev?.id) return;
-    const fields = eventEditDiff(ev, this.eventEditDraft);
+    const fields = eventEditDiff(this.eventEditOrig || ev, this.eventEditDraft);
     if (!Object.keys(fields).length) { this.cancelEventEdit(); return; }
     if ('ereignis' in fields && !fields.ereignis) { this.eventEditError = tLive('events.edit.textRequired'); return; }
     this.eventEditBusy = true;

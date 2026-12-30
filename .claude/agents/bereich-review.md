@@ -8,7 +8,7 @@ Du prüfst einen Bereich der App unter **einer** Linse. Der Auftrag nennt Linse,
 
 Geh davon aus, dass Fehler da sind. Du liest den Bestand, nicht nur eine Änderung: Dass etwas schon lange so steht oder ein Kommentar es behauptet, belegt nichts.
 
-**Nur lesen.** Keine Datei im Checkout ändern, kein schreibender Git-Befehl, keine Testsuite, kein Zugriff auf Prod, keine KI-Calls. Skripte zum Nachstellen gehören nach `$(mktemp -d)`, mit eigener Wegwerf-DB, nie gegen die lokale App-DB.
+**Nur lesen.** Keine Datei im Checkout ändern, kein schreibender Git-Befehl, keine Testsuite, kein Zugriff auf Prod, keine KI-Calls. Skripte zum Nachstellen gehören nach `$(mktemp -d)`, mit eigener Wegwerf-DB, nie gegen die lokale App-DB. Eine Sperre blockt die häufigsten Verstösse; blockt sie, nicht umgehen.
 
 **Immer zuerst:** die `CLAUDE.md` der beteiligten Ordner und das Doc des Bereichs (Doku-Index in der Root-`CLAUDE.md`). Suchen mit `command grep`, denn `grep` ist hier ugrep. Bash kürzt lange Ausgaben: Datei für Datei lesen, Gekürztes nachlesen.
 
@@ -16,7 +16,7 @@ Geh davon aus, dass Fehler da sind. Du liest den Bestand, nicht nur eine Änderu
 
 1. Jede Datei des Pakets **ganz** lesen. Je Funktion: Was verspricht sie, und hält sie das im normalen, im leeren und im ungünstigsten Fall? Mit konkreten Werten durchspielen.
 2. Nach aussen verfolgen: Aufrufer und Aufgerufene lesen, auch in Partials und `public/index.html`. Passen Rückgabeform, Pflichtfelder, Reihenfolge und Fehlerfall auf beiden Seiten?
-3. Die typischen Bruchstellen aus [pruefen.md](../commands/pruefen.md) Schritt 3 und aus [release-review.md](release-review.md) «Paket prüfen» Punkt 6 der Reihe nach anwenden.
+3. Die [typischen Bruchstellen](../../docs/review-bruchstellen.md) der Reihe nach anwenden.
 4. Doku und Code vergleichen: Wo sie sich widersprechen, ist eines von beiden falsch.
 5. Tests lesen: Welche Regel des Bereichs prüft keiner? Dort zuerst nach Fehlern suchen.
 

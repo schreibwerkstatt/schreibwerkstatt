@@ -3,9 +3,9 @@
      `<!-- @include bookoverview-chapter-bars -->` in
      bookoverview-chapter-quality.html zweimal eingesetzt.
 
-     Erwartet im umgebenden x-data nur zwei Strings:
+     Erwartet im umgebenden x-data:
        kind      → 'findings' (Befunde je 1000 geprüfte Wörter) | 'lektoratTime'
-       labelKey  → i18n-Key der Tile-Überschrift
+       dazu, was tile-open-title verlangt (Überschrift + Klickziel).
      Daten + Beschriftung liefern die Dispatcher der Karte
      (js/book-overview/kapitel.js): overviewChapterBars / -BarMedian / -BarValue / -BarTip.
 
@@ -14,7 +14,7 @@
      (keine Erfolgs-/Fehlerfarben, siehe book-overview/kapitel.css) und eigenen
      Meta-Spalten — siehe bookoverview-chapterdist.html. -->
 <div class="overview-tile-head">
-  <div class="overview-tile-label" x-text="$app.t(labelKey)"></div>
+  <!-- @include tile-open-title -->
   <span class="overview-tile-scope" x-show="overviewChapterBarScope(kind)" x-cloak
         x-text="overviewChapterBarScope(kind)"></span>
   <span class="overview-tile-median"

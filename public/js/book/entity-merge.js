@@ -15,12 +15,20 @@ import { tFetchError, tLive } from '../i18n.js';
 
 // Texte über den Root (`window.__app.t`) — wie figur-merge.js.
 
+// Figuren über die Zeilen-ID, wenn beide bekannt sind: eine neue Komplettanalyse
+// vergibt die fig_id neu, und unter der alten kann danach eine andere Figur stehen.
+function figurMergeBody(s, t, { source, target } = {}) {
+  return source?.row_id != null && target?.row_id != null
+    ? { source_id: source.row_id, target_id: target.row_id }
+    : { source: s, target: t };
+}
+
 // Pro Gattung: Endpunkt-Basis, Listen-Feld der GET-Antwort, Namensfeld, Body-
 // Schlüssel des POST und das Feld in `Alpine.store('catalog')`. Die `id` ist bei
 // Figuren/Schauplätzen die öffentliche TEXT-Kennung (fig_id/loc_id), bei Szenen
 // die INTEGER-PK — jeweils genau so, wie der zugehörige GET sie ausliefert.
 export const MERGE_KIND_CFG = {
-  figur: { list: 'figuren', catalog: 'figuren', nameKey: 'name',  url: (b) => `/figures/${b}`,        body: (s, t) => ({ source: s, target: t }) },
+  figur: { list: 'figuren', catalog: 'figuren', nameKey: 'name',  url: (b) => `/figures/${b}`,        body: figurMergeBody },
   szene: { list: 'szenen',  catalog: 'szenen',  nameKey: 'titel', url: (b) => `/figures/scenes/${b}`, body: (s, t) => ({ source_id: Number(s), target_id: Number(t) }) },
   ort:   { list: 'orte',    catalog: 'orte',    nameKey: 'name',  url: (b) => `/locations/${b}`,      body: (s, t, rows) => ({ source: s, target: t, expect_source: rows.source?.row_id, expect_target: rows.target?.row_id }) },
 };
@@ -44,7 +52,7 @@ export function confirmEntityMerge(sourceName, targetName) {
 /** POST des Merges. Rückgabe = Server-Antwort. Wirft den `sendJson`-Fehler
  *  (status/code/body), dessen `message` schon übersetzt ist (tFetchError). `rows` =
  *  { source, target }: die Katalog-Einträge, wie der User sie sah — Schauplätze schicken
- *  ihre `row_id` als Vorbedingung mit (409 LOCATION_CHANGED). */
+ *  ihre `row_id` als Vorbedingung mit (409 LOCATION_CHANGED), Figuren gehen über sie. */
 export async function postEntityMerge(kind, bookId, sourceId, targetId, rows = {}) {
   const cfg = MERGE_KIND_CFG[kind];
   try {

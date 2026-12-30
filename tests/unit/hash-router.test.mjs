@@ -25,7 +25,12 @@ function makeHistory() {
   return {
     calls,
     pushState: (_s, _t, url) => { calls.push({ kind: 'push', url }); },
-    replaceState: (_s, _t, url) => { calls.push({ kind: 'replace', url }); },
+    state: null,
+    replaceState(state, _t, url) {
+      // Gleiche Adresse: nur die Besucht-Marke (app-hash-router/visited.js).
+      if (url === (globalThis.location.hash || '/')) { this.state = state; return; }
+      calls.push({ kind: 'replace', url });
+    },
   };
 }
 
@@ -603,7 +608,10 @@ for (const firstEndsLast of [false, true]) {
     c._closeOtherMainCards = () => {};
     const { calls } = globalThis.history;
     for (const kind of ['push', 'replace']) {
-      globalThis.history[`${kind}State`] = (_s, _t, url) => { calls.push({ kind, url }); globalThis.location.hash = url; };
+      globalThis.history[`${kind}State`] = (_s, _t, url) => {
+        if (kind === 'replace' && url === globalThis.location.hash) return; // Besucht-Marke
+        calls.push({ kind, url }); globalThis.location.hash = url;
+      };
     }
     let endOrte; let endRueckblick;
     c.toggleOrteCard = function () { this.showOrteCard = true; return new Promise(r => { endOrte = r; }); };
@@ -704,4 +712,33 @@ test('Sprung zu einem Motiv: ein einziger Verlaufsschritt, direkt auf das Ziel',
   await appNavigationMethods.openMotifById.call(c, 7);
   assert.equal(written.length, 1);
   assert.match(written[0], /motiv\/7$/);
+});
+
+test('_onHashChange: ein frischer Link zählt nicht als Rückkehr, der markierte Eintrag schon', async () => {
+  const c = makeCtx({ hash: '#book/42/page/7' });
+  const seen = [];
+  c._applyHash = async () => { seen.push(c._hashRevisit); };
+  await c._onHashChange({});
+  await c._onHashChange({});
+  assert.deepEqual(seen, [false, true]);
+});
+
+test('_onHashChange: der Nachlauf überlappender Sprünge hält einen frischen Link nicht für eine Rückkehr', async () => {
+  const c = makeCtx({ hash: '#book/42/stats' });
+  c.selectedBookId = 42;
+  c._initialApplyDone = true;
+  c._hashInitialized = true;
+  const seen = [];
+  let release;
+  const gate = new Promise(r => { release = r; });
+  c._computeHash = () => '#book/42';
+  c._openedByUserDuringJumps = () => false;
+  c._applyHash = async () => { seen.push(c._hashRevisit); if (seen.length === 1) await gate; };
+  const first = c._onHashChange({});
+  globalThis.location.hash = '#book/42/orte';
+  globalThis.history.state = null;
+  await c._onHashChange({});
+  release();
+  await first;
+  assert.deepEqual(seen, [false, false, false]);
 });

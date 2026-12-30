@@ -112,6 +112,7 @@ export const bookEditorSaveMethods = {
     }
   },
 
+  // Rückgabe `true`: der Server hat den Stand des Blocks (ablage-card.js).
   async _saveBlock(block) {
     const app = window.__app;
     if (!app || block.deleted) return;
@@ -137,7 +138,7 @@ export const bookEditorSaveMethods = {
       block.offline = false;
       block.emptyBlocked = false;
       this._writeBlockDraft(block);
-      return;
+      return true;
     }
     // Leer-Block-Schutz: ein versehentlich geleerter Block darf die Seite beim
     // Verlassen nicht überschreiben. Dirty bleibt stehen; wer ihn wirklich
@@ -219,7 +220,7 @@ export const bookEditorSaveMethods = {
           this._writeBlockDraft(block);
           this._savedFlash.set(block.pageId, () => { block.savedAt = null; }, SAVED_FLASH_MS);
           app._syncPageStatsAfterSave?.({ id: block.pageId, updated_at: block.originalUpdatedAt }, newHtml);
-          return;
+          return !partial; // Teil-Save: kollidierende Absätze stehen nur hier
         } catch (e) {
           if (!(e?.status === 409 && e?.code === 'PAGE_CONFLICT')) throw e;
           // 409 = Race nach dem Pre-Check: frischen Stand holen und mergen.

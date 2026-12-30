@@ -272,6 +272,7 @@ export const cardsMethods = {
       const page = (this.$store.nav.pages || []).find(p => p.id === pid);
       if (!page) return;
       await this.selectPage(page);
+      if (this.currentPage?.id !== pid) return; // Wechsel abgelehnt (offene Eingaben)
     }
     if (!(this.showIdeenCard && this.ideenScope === 'page')) {
       await this.toggleIdeenCard();
@@ -288,6 +289,7 @@ export const cardsMethods = {
     this.kapitelReviewChapterId = String(cid);
     if (!this.showKapitelReviewCard) await this.toggleKapitelReviewCard();
     else this._closeOtherMainCards('kapitelReview');
+    if (!this.showKapitelReviewCard) return; // Wechsel abgelehnt (offene Eingaben)
     if (!(this.showIdeenCard && this.ideenScope === 'chapter' && this.ideenChapterId === cid)) {
       await this.toggleChapterIdeenCard(cid);
     }

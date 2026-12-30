@@ -17,14 +17,17 @@
           <span x-text="$app.t('ideen.edit')"></span>
         </button>
         <div class="context-menu-sep" role="separator"></div>
-        <!-- Stufen: jede aktive ausser der aktuellen — derselbe Schreibpfad wie
-             Drag und Stufen-Knöpfe (setIdeeStatus). -->
+        <!-- Stufen: die aktiven und die aktuelle, mit Häkchen — derselbe Schreibpfad
+             wie Drag und Stufen-Knöpfe (setIdeeStatus). -->
+        <div class="context-menu-header context-menu-header--inline" x-text="$app.t('ideenBoard.list.status')"></div>
         <template x-for="target in statuses()" :key="target">
-          <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
-                  x-show="ideeStatus(idee) !== target && isStageActive(target)"
+          <button type="button" role="menuitemradio" class="context-menu-item context-menu-item--icon"
+                  x-show="ideeStatus(idee) === target || isStageActive(target)"
+                  :class="{ 'context-menu-item--on': ideeStatus(idee) === target }"
+                  :aria-checked="ideeStatus(idee) === target"
                   @click="setIdeeStatus(idee, target)" :disabled="busy">
-            <svg class="icon" aria-hidden="true"><use :href="menuStatusIcon(target)"/></svg>
-            <span x-text="$app.t('ideen.setStatus', { status: statusLabel(target) })"></span>
+            <svg class="icon" aria-hidden="true"><use :href="ideeStatus(idee) === target ? '/icons.svg#check' : '/icons.svg#circle'"/></svg>
+            <span x-text="statusLabel(target)"></span>
           </button>
         </template>
         <div class="context-menu-sep" role="separator"></div>

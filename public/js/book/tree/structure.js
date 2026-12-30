@@ -106,6 +106,11 @@ export const treeStructureMethods = {
   // `open: false` haengt den Abschnitt nur in den Baum (Ideen-Board).
   async _createFirstSection(chapter, { open = true } = {}) {
     if (!chapter?.id || !this.canEdit()) return;
+    // Doppelklick: solange der erste Abschnitt entsteht, ist das Kapitel noch leer.
+    const key = String(chapter.id);
+    const busy = (this._firstSectionBusy ||= new Set());
+    if (busy.has(key)) return;
+    busy.add(key);
     try {
       const page = await contentRepo.createPage({ chapter_id: chapter.id, name: chapter.name, html: '<p></p>' });
       const item = this._findTreeChapter(chapter.id);
@@ -114,6 +119,8 @@ export const treeStructureMethods = {
       if (open) await this.openNewSectionForWriting(inserted);
     } catch (e) {
       this.setStatus?.(this.t('bookOrganizer.saveFailed', { detail: tFetchError(e) }));
+    } finally {
+      busy.delete(key);
     }
   },
 

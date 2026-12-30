@@ -108,7 +108,7 @@
 
               <!-- Strang-Lane: Bearbeiten (Name + Figuren-/Kapitel-Bindung) -->
               <template x-if="row.lane.thread && editingThreadId === row.lane.id">
-                <div class="plot-swim-lane-edit" @click.outside="commitEditThread(row.lane.thread)" x-unsaved="{ key: () => editingThreadId, draft: () => threadDraft, save: () => saveEditThread(row.lane.thread), cancel: () => cancelEditThread(), busy: () => busy }"
+                <div class="plot-swim-lane-edit" @click.outside="$editOutside($event, () => commitEditThread(row.lane.thread))" x-unsaved="{ key: () => editingThreadId, draft: () => threadDraft, save: () => commitEditThread(row.lane.thread), cancel: () => cancelEditThread(), busy: () => busy }"
                      @keydown="$editKeys($event, { save: () => commitEditThread(row.lane.thread), cancel: () => cancelEditThread() })">
                   <input type="text" class="plot-thread-name-input" x-model="threadDraft.name"
                          data-spellcheck="spelling" :placeholder="$app.t('plot.thread.namePlaceholder')"

@@ -138,12 +138,13 @@ Die Klassen `figure--large|medium|small` (¾/½/⅓ der Satzbreite) und `figure-
 
 ## Abbildungs- und Tabellenverzeichnis
 
-Zweites Verzeichnis neben dem Quellenverzeichnis, mit denselben zwei Invarianten (Render-Artefakt, nie persistiert) und derselben Sichtbarkeitsregel (**nur `scope='book'`**). Der dritte Schalter ist die Nummerierung des Buchs selbst — `book_settings.figure_numbering` / `table_numbering`; ohne Nummern gäbe es nichts, worauf ein Eintrag zeigen könnte. Einen eigenen Schalter im Exportprofil gibt es bewusst **nicht**.
+Zweites Verzeichnis neben dem Quellenverzeichnis, mit denselben zwei Invarianten (Render-Artefakt, nie persistiert) und derselben Scope-Regel (**nur `scope='book'`**), aber unabhängig davon, ob es ein Quellenverzeichnis gibt. Der dritte Schalter ist die Nummerierung des Buchs selbst — `book_settings.figure_numbering` / `table_numbering`; ohne Nummern gäbe es nichts, worauf ein Eintrag zeigen könnte. Einen eigenen Schalter im Exportprofil gibt es bewusst **nicht**.
 
-Die Einträge kommen in jedem Ausgabeweg aus dem Xref-Kontext, der die Legenden im Text nummeriert hat (siehe [docs/xrefs.md](xrefs.md)). Zwei Bauarten:
+Die Einträge kommen in jedem Ausgabeweg aus dem Xref-Kontext, der die Legenden im Text nummeriert hat (siehe [docs/xrefs.md](xrefs.md)). Drei Bauarten:
 
-- **Ohne Seitenzahlen** — [lib/anchor-directory.js](../lib/anchor-directory.js), verwendet von HTML, Markdown, TXT, DOCX und EPUB. Dort ist die „Seite" eine Funktion des Lesegeräts. Im EPUB sind es zwei Backmatter-Abschnitte vor dem Quellenverzeichnis, im Inhaltsverzeichnis sichtbar (ein Verzeichnis springt man gezielt an).
+- **Ohne Seitenzahlen** — [lib/anchor-directory.js](../lib/anchor-directory.js), verwendet von HTML, Markdown, TXT und EPUB. Dort ist die „Seite" eine Funktion des Lesegeräts. Im EPUB sind es zwei Backmatter-Abschnitte vor dem Quellenverzeichnis, im Inhaltsverzeichnis sichtbar (ein Verzeichnis springt man gezielt an).
 - **Mit Seitenzahlen** — [lib/pdf-render/anchor-dir.js](../lib/pdf-render/anchor-dir.js), Zweipass wie beim Inhaltsverzeichnis: die Verzeichnisseiten entstehen hinter dem Inhaltsverzeichnis und merken sich ihre Zeilenpositionen, die Buchseite meldet der Body-Renderer beim Zeichnen (`onAnchorStart`), der Stempel-Pass trägt sie nach. Typografie aus der TOC-Rolle des Profils — ein Verzeichnis ist ein Verzeichnis, zwei Schriftbilder im selben Buch wären ein Fehler.
+- **Mit Seitenzahl-Feldern** — [lib/export-builders/docx-directory.js](../lib/export-builders/docx-directory.js) für Word: die Zahl kennt erst Words eigener Umbruch.
 
 **Der EPUB-Export läuft seit dieser Fassung durch `applyXrefsInGroups`** wie jeder andere Ausgabeweg. Ohne diesen Schritt trüge er den Verweistext vom Einfüge-Zeitpunkt und Legenden ohne Nummer.
 

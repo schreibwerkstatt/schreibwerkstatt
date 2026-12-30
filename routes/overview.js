@@ -25,8 +25,8 @@ const { listLocationsForBook } = require('../db/locations-read');
 const { listSongsWithMentions } = require('../db/catalog-mentions');
 const { listScenesForBook } = require('../db/scene-catalog');
 const { lektoratCoverage } = require('../db/page-checks');
-const { loadHeatmapRows } = require('../db/lektorat-heatmap');
-const { buildFehlerHeatmap } = require('../lib/fehler-heatmap');
+const { heatmapSource } = require('../db/lektorat-heatmap');
+const { buildFehlerHeatmapPaced } = require('../lib/fehler-heatmap');
 const timeTracking = require('../db/time-tracking');
 const chatSessions = require('../db/chat-sessions');
 const { hasMinRole } = require('../db/book-access');
@@ -58,7 +58,11 @@ const RECENT_LIMIT = 8;
 // `when` blendet einen Teil für ein Buch aus (fehlt dann in `parts`).
 const PARTS = [
   { key: 'coverage', minRole: 'viewer', load: ({ bookId }) => lektoratCoverage(bookId) },
-  { key: 'heat', minRole: 'viewer', load: ({ bookId }) => buildFehlerHeatmap({ ...loadHeatmapRows(bookId), mode: 'open' }) },
+  // Ohne `details` (Beispiel-Findings, mehrere MB): die Kacheln zählen nur.
+  {
+    key: 'heat', minRole: 'viewer',
+    load: ({ bookId, pace, timing }) => buildFehlerHeatmapPaced(heatmapSource(bookId), { mode: 'open', details: false, pace, timing }),
+  },
   { key: 'review', minRole: 'viewer', load: ({ bookId, email }) => listBookReviewHistory(bookId, email) },
   { key: 'recent', minRole: 'viewer', load: ({ bookId, email }) => listRecentPages(email, bookId, RECENT_LIMIT) },
   { key: 'figuren', minRole: 'editor', load: ({ bookId, email }) => listFigurenWithDetails(bookId, email) },
@@ -82,12 +86,13 @@ const PARTS = [
 ];
 
 router.get('/:book_id', async (req, res) => {
-  const ctx = { bookId: req.bookId, email: sessionEmail(req), role: req.bookRole };
   const skip = new Set(String(req.query.skip || '').split(',').filter(Boolean));
   const parts = {};
-  // Dauer je Teil: jeder Teil läuft synchron, dazwischen kommen andere Requests
-  // dran — die Log-Zeile zeigt bei grossen Büchern, welcher bremst.
+  // Dauer je Teil: dazwischen kommen andere Requests dran — die Log-Zeile zeigt
+  // bei grossen Büchern, welcher bremst. Ein Teil, der selbst Pausen macht
+  // (`timing.busyMs`), nennt daneben seine reine Rechenzeit.
   const pace = createPacer();
+  const ctx = { bookId: req.bookId, email: sessionEmail(req), role: req.bookRole, pace };
   const timings = [];
   const t0 = performance.now();
   for (const part of PARTS) {
@@ -95,14 +100,15 @@ router.get('/:book_id', async (req, res) => {
     await pace();
     if (!hasMinRole(ctx.role, part.minRole)) { parts[part.key] = { forbidden: true }; continue; }
     const start = performance.now();
+    const timing = {};
     try {
       if (part.when && !part.when(ctx)) continue;
-      parts[part.key] = { data: part.load(ctx) };
+      parts[part.key] = { data: await part.load({ ...ctx, timing }) };
     } catch (e) {
       logger.error(`[overview] Teil ${part.key} fehlgeschlagen: ${e.message}`);
       parts[part.key] = { error: true };
     } finally {
-      timings.push(`${part.key} ${Math.round(performance.now() - start)}ms`);
+      timings.push(`${part.key} ${Math.round(performance.now() - start)}ms${timing.busyMs == null ? '' : ` (rechnen ${Math.round(timing.busyMs)}ms)`}`);
     }
   }
   logger.info(`[overview] ${Math.round(performance.now() - t0)}ms (${timings.join(', ')})${skip.size ? ` skip=${[...skip].join(',')}` : ''}`);

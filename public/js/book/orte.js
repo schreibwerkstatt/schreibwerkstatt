@@ -2,7 +2,7 @@
 // und der Schauplatz-Karte gerufen). Pflege-Endpunkte: docs/schauplaetze.md.
 
 import { fetchJson, sendJson } from '../utils.js';
-import { loadToken } from '../cards/book-guard.js';
+import { isSelectedBook, loadToken } from '../cards/book-guard.js';
 import { assignCatalogList } from '../cards/catalog-store.js';
 import { tFetchError } from '../i18n.js';
 
@@ -105,17 +105,19 @@ export const orteMethods = {
   // Orte; ein aktiver Analyse-Ort käme mit dem nächsten Lauf ohnehin zurück.
   async deleteOrt(o) {
     if (!o || (!o.stale && !o.manually_created)) return;
+    const bookId = this.$store.nav.selectedBookId;
     if (!await this.appConfirm({
       message: this.t(o.stale ? 'orte.confirmDeleteStale' : 'orte.confirmDeleteManual', { name: o.name }),
       confirmLabel: this.t('common.delete'), danger: true,
     })) return;
+    if (!isSelectedBook(bookId)) return;
     try {
-      await _send(this, 'DELETE', `/locations/${this.$store.nav.selectedBookId}/${encodeURIComponent(o.id)}?expect_id=${o.row_id ?? ''}`);
+      await _send(this, 'DELETE', `/locations/${bookId}/${encodeURIComponent(o.id)}?expect_id=${o.row_id ?? ''}`);
       // Kinder hängen danach an der Wurzel (SET NULL) — neu laden statt lokal filtern.
-      await this.loadOrte(this.$store.nav.selectedBookId);
+      if (isSelectedBook(bookId)) await this.loadOrte(bookId);
     } catch (e) {
       console.error('[deleteOrt]', e);
-      await this.appAlert({ message: this.ortEditErrorText(e) });
+      if (isSelectedBook(bookId)) await this.appAlert({ message: this.ortEditErrorText(e) });
     }
   },
 

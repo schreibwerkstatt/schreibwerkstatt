@@ -44,5 +44,12 @@ test('«Im Chat besprechen»: Knopf an Szene (mit Kommentar), Stilanalyse und Fa
   assert.deepEqual(btns.map(b => b.split('"')[1]), ['szene', 'stil', 'fazit'], 'Szene ohne Kommentar bekommt keinen Knopf');
   assert.ok(html.includes('data-text="Ende &lt;verpufft&gt; &amp; &quot;flach&quot;"'));
   assert.ok(html.includes('data-titel="Am &quot;Rhein&quot;"'));
-  assert.ok(html.includes(`>${en['lektorat.discussInChat']}</button>`));
+  const label = en['lektorat.discussInChat'];
+  const icons = html.match(/<button[^>]*data-chat-discuss[^>]*>.*?<\/button>/g);
+  assert.equal(icons.length, 3);
+  for (const b of icons) {
+    assert.ok(b.includes(`data-tip="${label}"`) && b.includes(`aria-label="${label}"`), 'Text im Tooltip und für Screenreader');
+    assert.ok(b.includes('icon-btn--ghost') && b.includes('/icons.svg#message-square-plus'));
+    assert.equal(b.replace(/<[^>]*>/g, ''), '', 'nur Icon, kein sichtbarer Text');
+  }
 });

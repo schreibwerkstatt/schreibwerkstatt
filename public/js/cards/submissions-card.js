@@ -9,7 +9,7 @@
 
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { memoMethods } from './card-memo.js';
-import { loadToken } from './book-guard.js';
+import { isSelectedBook, loadToken } from './book-guard.js';
 import { fetchJson, sendJson, formatIsoDay, localIsoDate } from '../utils.js';
 import { scrollToWhenReady } from '../utils/scroll-when-ready.js';
 import { tFetchError } from '../i18n.js';
@@ -23,7 +23,7 @@ import {
   SUBMISSION_KINDS, SUBMISSION_STATUSES, SUBMISSION_MATERIALS, SUBMISSION_FILTERS,
   CLOSED_SUBMISSION_STATUSES, RESPONSE_STATUSES,
   submissionStatusBadge, isFollowUpDue, isDeadlineDue, isSubmissionOpen, submissionNextDate, emptySubmissionDraft,
-  draftFromSubmission, submissionBody, submissionCounts, submissionFilterCounts,
+  draftAfterOwnPatch, draftFromSubmission, submissionBody, submissionCounts, submissionFilterCounts,
   matchesSubmissionFilter, submissionStatusOrder, submissionKindIcon,
   submissionDateIssue, statusDraftDates, quickStatusBody, isSentSubmissionStatus, daysBetween, addWeeksIso,
   LESEPROBE_UNITS, LESEPROBE_MAX_N, DEFAULT_LESEPROBE, LESEPROBE_COUNT_KEY,
@@ -364,8 +364,11 @@ export function registerSubmissionsCard() {
     },
 
     startEditSubmission(s) {
+      if (s && s.id === this.subEditingId) { this._subRevealForm(); return; }
       return afterUnsaved(() => {
         if (!s || !this.subCanEdit()) return;
+        // Das Speichern davor kann die Zeile erneuert haben.
+        s = this.submissions.find(x => x.id === s.id) || s;
         this.subEditingId = s.id;
         this._setSubDraft(draftFromSubmission(s));
         this.subFormError = '';
@@ -449,16 +452,26 @@ export function registerSubmissionsCard() {
       const bookId = window.Alpine.store('nav').selectedBookId;
       if (!s || !bookId || this.subBusy) return;
       this.subBusy = true;
+      let failed = '';
       try {
-        await sendJson(`/submissions/${bookId}/${s.id}`, 'PATCH', body);
-        this.subError = '';
+        const before = this.submissions.find(x => x.id === s.id);
+        const after = await sendJson(`/submissions/${bookId}/${s.id}`, 'PATCH', body);
+        // Ein offenes Formular derselben Einreichung zieht mit, sonst meldet sein
+        // Speichern einen Konflikt mit dem eigenen Schnellwechsel.
+        if (this.subEditingId === s.id && isSelectedBook(bookId)) {
+          const change = draftAfterOwnPatch(this.subDraft, before, after);
+          Object.assign(this.subDraft, change);
+          if (change.expected_updated_at) this._subDraftBase = JSON.stringify(submissionBody(draftFromSubmission(after)));
+        }
       } catch (e) {
-        this.subError = e?.body?.error_code === 'SUBMISSION_CONFLICT'
+        failed = e?.body?.error_code === 'SUBMISSION_CONFLICT'
           ? window.__app.t('submissions.conflict.quick') : this._subErrorText(e);
       } finally {
         this.subBusy = false;
       }
       await this.loadSubmissions();
+      // Erst nach dem Laden: das räumt `subError` ab.
+      if (failed && isSelectedBook(bookId)) this.subError = failed;
     },
 
     setSubmissionStatus(s, status) {
@@ -542,7 +555,7 @@ export function registerSubmissionsCard() {
     // ── Aktionsmenü ────────────────────────────────────────────────────────
     // Im Formular dieser Zeile bleibt der native Rechtsklick (Textfelder).
     subOpenMenu(ev, s) {
-      if (this.subEditingId === s.id) return;
+      if (ev?.type === 'contextmenu' && this.subEditingId === s.id) return;
       this.openActionMenu(ev, 'sub:' + s.id, s.id);
     },
     subMenuItem() {

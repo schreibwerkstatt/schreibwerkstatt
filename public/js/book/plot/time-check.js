@@ -25,11 +25,7 @@ export const timeCheckMethods = {
       const data = await fetchJson(`/plot/time-check?book_id=${bookId}`);
       if (!isCurrent()) return;
       this.timeChecks = Array.isArray(data.befunde) ? data.befunde : [];
-    } catch (e) {
-      if (!isCurrent()) return;
-      // Non-fatal: die Messung ist eine Zusatzsicht, kein Board-Blocker.
-      this.timeChecks = [];
-    }
+    } catch { /* Zusatzsicht, kein Board-Blocker: die letzte Messung bleibt (resetPlot leert) */ }
   },
 
   timeCheckText(f) {

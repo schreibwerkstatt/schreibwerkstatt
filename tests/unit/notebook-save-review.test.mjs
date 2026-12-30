@@ -146,7 +146,7 @@ test('quickSave: stiller Pre-Check-Merge, PUT scheitert → Basis + Stempel auf 
   const remoteHtml = '<p data-bid="a">Anfang mit etwas Text</p><p data-bid="b">Mitte remote</p>';
   contentRepo.loadPage = async () => ({ updated_at: '2026-02-02T00:00:00Z', html: remoteHtml });
   contentRepo.savePage = async () => { throw netError(); };
-  await ctx.quickSave();
+  assert.notEqual(await ctx.quickSave(), true, 'nicht gespeichert (Ablage löscht sonst)');
   assert.equal(el.innerHTML, '<p data-bid="a">Anfang mit etwas Text eins</p><p data-bid="b">Mitte remote</p>');
   assert.equal(app.originalHtml, remoteHtml, 'Basis rückt mit dem DOM vor');
   assert.equal(app.currentPage.updated_at, '2026-02-02T00:00:00Z', 'Stempel rückt mit dem DOM vor');
@@ -154,6 +154,17 @@ test('quickSave: stiller Pre-Check-Merge, PUT scheitert → Basis + Stempel auf 
   assert.equal(d?.html, el.innerHTML);
   assert.equal(d?.originalHtml, remoteHtml);
   assert.equal(d?.originalUpdatedAt, '2026-02-02T00:00:00Z');
+});
+
+test('quickSave: meldet true nach dem PUT und wenn nichts zu speichern war', async () => {
+  const app = setApp(106);
+  const el = document.createElement('div');
+  el.innerHTML = '<p data-bid="a">Anfang mit etwas Text eins</p><p data-bid="b">Mitte</p>';
+  const { ctx } = ctxFor(el);
+  contentRepo.loadPage = async () => ({ updated_at: app.currentPage.updated_at });
+  contentRepo.savePage = async (_id, b) => ({ html: b.html, updated_at: '2026-03-03T00:00:00Z' });
+  assert.equal(await ctx.quickSave(), true);
+  assert.equal(await ctx.quickSave(), true);
 });
 
 // --- Befund 3: Statuszeile nach 409 → Modal --------------------------------------

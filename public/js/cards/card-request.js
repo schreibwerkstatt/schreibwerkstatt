@@ -30,6 +30,7 @@ export const CARD_REQUEST = Object.freeze({
   PAGE_CHAT_QUOTE:   'pageChatQuote',     // cards/chat-card.js (Markierung als Zitat ins Eingabefeld, laufendes Gespräch)
   IDEEN_QUOTE:       'ideenQuote',        // cards/ideen-card.js (Markierung als Zitat ins Ideen-Eingabefeld)
   BOOK_CHAT_DRAFT:   'bookChatDraft',     // cards/book-chat-card.js (Frage fürs Eingabefeld, neues Gespräch)
+  BOOK_STATS_VIEW:   'bookStatsView',     // cards/book-stats-card.js ({ metric, range } einer Kachel)
   PDF_EXPORT_TAB:    'pdfExportTab',      // cards/pdf-export-card.js (activeTab)
   EPUB_EXPORT_TAB:   'epubExportTab',     // cards/epub-export-card.js (activeTab)
   DOCX_EXPORT_TAB:   'docxExportTab',     // cards/docx-export-card.js (activeTab)

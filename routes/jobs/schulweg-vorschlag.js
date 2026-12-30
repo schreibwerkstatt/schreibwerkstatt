@@ -62,12 +62,10 @@ const MAX_STELLEN_PRO_FIGUR = 8;
 const MAX_KLASSENANGABEN_PRO_FIGUR = 6;
 const MIN_ZITAT_CHARS = 8;
 const BUNDLE_SHARE = 0.5;
-// Antwort-Deckel des KI-Calls und geschätzte Antwort je Figur: ein Weg-Vorschlag
-// (Zitat + Begründung) ~150 Tokens, jede Stelle kann eine Klassenangabe tragen.
-// Bündel bis OUT_SHARE des Deckels, damit der Call nicht am Cap reisst (Prod
-// 2026-10: ein Bündel mit 30 Figuren riss).
-const MAX_OUT_TOKENS = 4000;
-const OUT_SHARE = 0.6;
+// Zielgrösse eines Bündels in geschätzten Antwort-Tokens: ein Weg-Vorschlag (Zitat +
+// Begründung) ~150 Tokens, jede Stelle kann eine Klassenangabe tragen. Die Zahl schneidet
+// nur die Bündel; der Call selbst hat keinen eigenen Antwort-Deckel, es gilt der des Modells.
+const BUNDLE_OUT_TOKENS = 2400;
 const OUT_TOK_PRO_FIGUR = 120;
 const OUT_TOK_PRO_STELLE = 25;
 // Einschulungsjahr aus dem Text: höchstens so weit vom eingestellten
@@ -233,7 +231,7 @@ async function runSchulwegVorschlagJob(jobId, bookId, userEmail, { nachKatalog =
 
     const queue = bundleBlocks(blocks, {
       charBudget: Math.max(4000, Math.floor(PER_CHUNK_LIMIT * BUNDLE_SHARE)),
-      outBudget: MAX_OUT_TOKENS * OUT_SHARE,
+      outBudget: BUNDLE_OUT_TOKENS,
     });
 
     // Name → Figur (shared/figure-bundles.js: Kurz- und Vollname nur, wenn eindeutig).
@@ -260,7 +258,7 @@ async function runSchulwegVorschlagJob(jobId, bookId, userEmail, { nachKatalog =
             stellen: b.stellen.map(s => s.satz),
           })),
         }),
-        systemPrompt, from, to, 3000, 0.25, MAX_OUT_TOKENS, undefined, schema,
+        systemPrompt, from, to, 3000, 0.25, null, undefined, schema,
       ),
       consume: (result, bundle) => {
         if (!Array.isArray(result?.vorschlaege)) throw i18nError('job.error.schulwegMissing');

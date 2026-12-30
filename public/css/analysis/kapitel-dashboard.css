@@ -172,7 +172,7 @@
    Rang-Farben `--status<N>` der Buchübersicht (book-overview/domain.css). */
 .kapitel-dash-progress { display: flex; flex-direction: column; gap: var(--space-6); }
 .kapitel-dash-progress-dist { display: flex; flex-direction: column; gap: var(--space-xs); }
-.kapitel-dash-progress-stale { color: var(--color-warn-text); }
+.kapitel-dash-progress-stale { font-size: var(--font-size-xs); color: var(--color-warn-text); }
 
 .kapitel-dash-progress-idle {
   display: flex;

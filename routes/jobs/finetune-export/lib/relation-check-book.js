@@ -3,7 +3,7 @@
 // Beziehungsprüfung eines Buchs ohne Buchtext (relation-check.js) — für die
 // Figuren-Karte (GET /figures/:book_id/relation-check) und das Log am Ende der
 // Komplettanalyse. Lädt nur, was die Prüfung liest: aktive Figuren mit Namen,
-// Geschlecht, Typ und Biografie, ihre Beziehungen und Lebensereignisse.
+// Geschlecht, Typ, Beruf und Biografie, ihre Beziehungen und Lebensereignisse.
 // Korrigiert wird nichts; vom Autor als Fehlalarm markierte Befunde
 // (db/figures/relation-dismissals.js) stehen getrennt in `dismissed`.
 
@@ -18,7 +18,7 @@ function loadRelationCheckCtx(bookId, userEmail) {
   // stale = 0 wie im Export: eine nicht wiedergefundene Figur ist oft die alte
   // Dublette einer umbenannten und meldete sonst Scheinkonflikte.
   const figRows = db.prepare(`
-    SELECT fig_id, id AS pk, name, kurzname, typ, geschlecht, geburtstag, beschreibung, hintergrund
+    SELECT fig_id, id AS pk, name, kurzname, typ, geschlecht, geburtstag, beruf, beschreibung, hintergrund
     FROM figures
     WHERE book_id = ? AND user_email IS ? AND stale = 0
     ORDER BY sort_order

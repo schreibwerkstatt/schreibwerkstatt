@@ -20,7 +20,7 @@ import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
-  computeGrowth, mergeScopeSeries, bucketSeries, growthGeometry, isoDiffDays, isoAddDays,
+  computeGrowth, mergeScopeSeries, bucketSeries, isoDiffDays, isoAddDays,
 } from '../../public/js/cards/kapitel-growth.js';
 
 const require = createRequire(import.meta.url);
@@ -166,28 +166,10 @@ test('computeGrowth: geschrumpftes Kapitel meldet negativen Zuwachs', () => {
 test('computeGrowth: Geometrie bleibt im Viewbox und endet am letzten Punkt', () => {
   const g = computeGrowth(CHAPTERS, new Set(['7']),
     [{ id: 10 }], { 10: { chars: 4200 } }, { todayIso: '2026-04-01' });
-  const { d, area, endX, endY, w, h } = g.geometry;
-  assert.match(d, /^M/);
-  assert.match(area, /Z$/);
-  assert.ok(endX <= w && endY >= 0 && endY <= h);
-  assert.equal(Math.round(endX), w - 4);  // letzter Punkt am rechten Rand (pad 4)
-});
-
-// ── Template-Drift ──────────────────────────────────────────────────────────
-
-test('das Partial traegt denselben viewBox wie growthGeometry()', () => {
-  // Der viewBox steht im Partial als Literal, weil der HTML-Parser Attributnamen
-  // kleinschreibt: ein gebundenes `:viewBox` landet als wirkungsloses `viewbox`
-  // im SVG, und die Kurve waere auf 300x150 (SVG-Default) gequetscht. Damit
-  // existiert die Zahl zweimal — hier ist die Klammer dagegen.
-  const html = readFileSync(
-    fileURLToPath(new URL('../../public/partials/kapitelreview-dash-verlauf.html', import.meta.url)),
-    'utf8');
-  const { w, h } = growthGeometry([{ chars: 1 }, { chars: 2 }]);
-  assert.match(html, new RegExp(`viewBox="0 0 ${w} ${h}"`));
-  // Und die Flaeche braucht einen `x-id`-Scope, sonst zeigt ihr `url(#…)` auf
-  // einen Verlauf, den es nicht gibt (jeder `$id`-Aufruf zaehlte sonst hoch).
-  assert.match(html, /x-id="\['kd-grow'\]"/);
+  assert.match(g.d, /^M/);
+  assert.match(g.area, /Z$/);
+  assert.ok(g.endLeft > 98 && g.endLeft <= 100 && g.endTop >= 0 && g.endTop <= 100);
+  for (const p of g.points) assert.ok(p.colWidth > 0 && Number.isFinite(p.colLeft), 'jede Hover-Spalte hat Lage und Breite');
 });
 
 test('isoAddDays/isoDiffDays rechnen unabhaengig von Browser-TZ und appTimezone', async () => {

@@ -42,17 +42,25 @@ export function ymHeatCellClass(cell, activeKey = null) {
     + (activeKey != null && cell.key === activeKey ? ' ymheat-cell--active' : '');
 }
 
+// Leere Jahre bis zu dieser Zahl bleiben als Zeilen stehen (die Lücke ist zu
+// sehen); eine längere Spanne wird eine einzige Zeile. Ein vertipptes Jahr
+// («0206-03-04») zöge das Raster sonst auf Tausende Zeilen.
+const YM_GAP_MAX = 3;
+
 // Jahr×Monat-Zeilen aus der serverseitigen Rückblick-Coverage
 // (GET /history/rueckblick-coverage, routes/jobs/rueckblick-dates.js
 // #buildRueckblickCoverage). Beide Konsumenten — Overview-Heatmap und Kalender
 // der Rückblick-Karte — rechnen hier, damit sie dieselben Monate gleich zählen
 // und färben. `selectedId` markiert den in der Karte geöffneten Rückblick.
 //   → { years: [{ year, yearKey, hasEntries, hasRueckblick, stale, entryId,
-//                 yearCreatedAt, selected, months: [12 Zellen], yearCell }],
+//                 yearCreatedAt, selected, months: [12 Zellen], yearCell,
+//                 cells: Monate + yearCell, gap: null }],
 //       maxEntries, monthsWithEntries, monthsWithRueckblick }
 // `yearCell` ist der Jahres-Zeitraum als 13. Zelle in derselben Form wie die
 // Monate (Stufe nach Quartil über die Jahre) — das Jahr wird im Kalender wie
 // ein Monat gewählt, nicht über einen eigenen Umschalter.
+// Zusammengefasste leere Spanne (> YM_GAP_MAX Jahre): { yearKey, gap: { from, to },
+// cells: [] } — ohne Zellen, die Partials zeigen nur den Hinweis.
 // `stale` (Zelle/Jahr): Rückblick vorhanden, aber Einträge seither geändert —
 // berechnet der Server (rueckblickStale), hier nur durchgereicht.
 export function buildYmHeatRows(coverage, { selectedId = null } = {}) {
@@ -77,11 +85,16 @@ export function buildYmHeatRows(coverage, { selectedId = null } = {}) {
     selected: isSel(rb),
     ...extra,
   });
+  const yearOf = (key) => parseInt(key.slice(0, 4), 10);
+  const usedYears = new Set([coverage.minYear, coverage.maxYear]);
+  for (const [k, v] of [...Object.entries(years), ...Object.entries(months)]) {
+    if (v?.entries > 0 || v?.rueckblick) usedYears.add(yearOf(k));
+  }
   const rows = [];
   let monthsWithEntries = 0;
   let monthsWithRueckblick = 0;
-  for (let y = coverage.maxYear; y >= coverage.minYear; y--) {
-    const yearKey = String(y);
+  const addYear = (y) => {
+    const yearKey = String(y).padStart(4, '0');
     const yRb = years[yearKey]?.rueckblick || null;
     const cells = [];
     for (let mi = 1; mi <= 12; mi++) {
@@ -108,7 +121,19 @@ export function buildYmHeatRows(coverage, { selectedId = null } = {}) {
       selected: yearCell.selected,
       months: cells,
       yearCell,
+      cells: [...cells, yearCell],
+      gap: null,
     });
+  };
+  let prev = null;
+  for (const y of [...usedYears].sort((a, b) => b - a)) {
+    if (prev != null && prev - y - 1 > YM_GAP_MAX) {
+      rows.push({ yearKey: `gap-${y}`, gap: { from: y + 1, to: prev - 1 }, cells: [] });
+    } else {
+      for (let e = (prev ?? y) - 1; e > y; e--) addYear(e);
+    }
+    addYear(y);
+    prev = y;
   }
   return {
     years: rows,

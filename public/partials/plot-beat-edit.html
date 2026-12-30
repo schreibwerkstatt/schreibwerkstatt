@@ -15,7 +15,7 @@
        x-id="['pbe-int', 'pbe-chap', 'pbe-zeit', 'pbe-fig', 'pbe-motif', 'pbe-ort', 'pbe-rel', 'pbe-move']"
        x-unsaved="{ key: () => editingBeatId, draft: () => beatDraft, save: () => saveEditBeat(beat), cancel: () => cancelEditBeat(), busy: () => busy }"
        @keydown="$editKeys($event, { save: () => commitEditBeat(beat), cancel: () => cancelEditBeat() })"
-       @click.outside="editingBeatId === beat.id && commitEditBeat(beat)">
+       @click.outside="$editOutside($event, () => editingBeatId === beat.id && commitEditBeat(beat))">
     <input type="text" class="plot-beat-edit-titel" x-model="beatDraft.titel"
            data-spellcheck="spelling" :placeholder="$app.t('plot.beat.titelPlaceholder')"
            @keydown.enter="$enter($event, () => commitEditBeat(beat))">

@@ -85,7 +85,7 @@ const FIG_MERGE_RULES = {
 // `figures.meta` fehlt hier bewusst: die Spalte wird nirgends gelesen oder
 // geschrieben (Altlast) — ein unbekannter Blob soll nicht mitwandern.
 const LOC_FILL = ['typ', 'beschreibung', 'erste_erwaehnung', 'erste_erwaehnung_page_id',
-  'stimmung', 'lat', 'lng', 'land', 'geo_query', 'geo_land', 'parent_id'];
+  'stimmung', 'lat', 'lng', 'land', 'geo_query', 'geo_land', 'parent_id', 'origin_location_id'];
 
 // true, wenn `ancestorId` der Ort `id` selbst oder einer seiner Vorfahren ist —
 // entlang locations.parent_id, mit Deckel gegen Altlast-Zyklen.
@@ -436,6 +436,8 @@ function mergeFigures(bookId, userEmail, sourceId, targetId) {
       db.prepare('UPDATE figures SET weitere_namen = ? WHERE id = ?').run(rufnamen, targetId);
       filled.push('weitere_namen');
     }
+    // Folgebaende einer Reihe zeigen auf die Quelle («Aus Vorband uebernehmen»).
+    db.prepare('UPDATE figures SET origin_figure_id = ? WHERE origin_figure_id = ? AND id <> ?').run(targetId, sourceId, targetId);
     db.prepare('DELETE FROM figures WHERE id = ?').run(sourceId);
 
     return {
@@ -515,6 +517,7 @@ function mergeLocations(bookId, userEmail, sourceId, targetId) {
     // die nächste Komplettanalyse die Quelle unter ihrem Textnamen wieder an.
     const sourceAliases = db.prepare('SELECT alias FROM location_aliases WHERE location_id = ?').all(sourceId).map(r => r.alias);
     const aliasesAdded = addLocationAliases(targetId, bookId, [source.name, source.ki_name, ...sourceAliases]);
+    db.prepare('UPDATE locations SET origin_location_id = ? WHERE origin_location_id = ? AND id <> ?').run(targetId, sourceId, targetId);
     db.prepare('DELETE FROM locations WHERE id = ?').run(sourceId);
 
     return {

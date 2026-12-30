@@ -98,9 +98,9 @@ export function sprintProgress(sprint, liveChars, nowMs = Date.now()) {
   const planned = sprint.plannedSeconds || null;
   const remaining = planned ? Math.max(0, planned - elapsed) : null;
   const chars = Number.isFinite(liveChars) ? liveChars - sprint.charsStart : null;
-  const timePct = planned ? Math.min(100, Math.round((elapsed / planned) * 100)) : null;
+  const timePct = planned ? Math.min(100, Math.floor((elapsed / planned) * 100)) : null;
   const charsPct = sprint.goalChars && chars != null
-    ? Math.max(0, Math.min(100, Math.round((chars / sprint.goalChars) * 100))) : null;
+    ? Math.max(0, Math.min(100, Math.floor((chars / sprint.goalChars) * 100))) : null;
   const timeUp = planned != null && remaining === 0;
   const goalReached = sprint.goalChars != null && chars != null && chars >= sprint.goalChars;
   const overMax = elapsed >= SPRINT_MAX_SECONDS;

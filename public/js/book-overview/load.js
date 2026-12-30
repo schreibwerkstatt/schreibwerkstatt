@@ -7,7 +7,8 @@ import { fetchJsonRetry as fetchJsonRetryBase } from '../utils.js';
 import { komplettHiddenFor } from '../cards/feature-registry.js';
 import { memoMethods } from '../cards/card-memo.js';
 import { isSelectedBook } from '../cards/book-guard.js';
-import { assignCatalogList } from '../cards/catalog-store.js';
+import { chapterIndex, isChapterExcluded } from '../book/chapter-excluded.js';
+import { applyOverviewData, applyCatalog, catalogRefs } from './apply-bundle.js';
 
 const fetchJsonRetry = (url, opts) => fetchJsonRetryBase(url, opts, 'bookOverview');
 
@@ -63,23 +64,24 @@ const ANALYSIS_PARTS = ['overview', 'figuren', 'szenen', 'orte'];
 
 /** Pure: gebündelte Antwort `{ parts }` in Tile-Daten + Fehler-/Rechte-Listen.
  *  `bundle === null` (Request ganz ausgefallen) → ein Eintrag `overview` im
- *  Banner. Ein fehlender Teil (per `skip` ausgelassen, ohne Tile für dieses
+ *  Banner. `errored` trägt jeden ausgefallenen Teil, auch die stillen. Ein fehlender Teil (per `skip` ausgelassen, ohne Tile für dieses
  *  Buch) ist weder Fehler noch Recht. */
 export function readOverviewBundle(bundle) {
   const data = {};
   const failed = [];
   const forbidden = [];
+  const errored = [];
   if (!bundle || typeof bundle !== 'object' || !bundle.parts) {
-    return { data, failed: ['overview'], forbidden };
+    return { data, failed: ['overview'], forbidden, errored: Object.keys(OVERVIEW_PARTS) };
   }
   for (const [key, guarded] of Object.entries(OVERVIEW_PARTS)) {
     const part = bundle.parts[key];
     if (!part) continue;
     if (part.forbidden) { if (guarded) forbidden.push(key); continue; }
-    if (part.error) { if (guarded) failed.push(key); continue; }
+    if (part.error) { errored.push(key); if (guarded) failed.push(key); continue; }
     data[key] = part.data;
   }
-  return { data, failed, forbidden };
+  return { data, failed, forbidden, errored };
 }
 
 // Initialer Tile-State der Karte. SSoT für BEIDE Seiten: die Card-Registrierung
@@ -103,6 +105,8 @@ export function initialOverviewState() {
     overviewSzenen: [],
     overviewOrte: [],
     overviewSongs: [],
+    // Analyse-Einträge vorhanden, auch solche «nicht mehr im Text».
+    overviewAnalysisSeen: false,
     overviewLektoratTime: null,
     overviewIsFinished: false,
     overviewDailyGoalChars: null,
@@ -120,6 +124,12 @@ export function initialOverviewState() {
     // Teile, die als `forbidden` kamen (fehlendes Recht, kein Fehler).
     overviewForbidden: [],
   };
+}
+
+// Buch während des Loads gewechselt? Ohne App-Wurzel (Unit-Tests der Methoden)
+// gibt es keine Buchwahl, dann entscheidet allein die Laufnummer.
+function _switchedAway(bookId) {
+  return typeof window !== 'undefined' && !!window.Alpine && !isSelectedBook(bookId);
 }
 
 // True, wenn nav.pages zum Buch `bookId` gehört und nicht leer ist. Primär
@@ -177,6 +187,10 @@ export const loadMethods = {
 
   async _loadBookOverviewOnce(bookId, opts) {
     this._loadingBookId = bookId;
+    // Laufnummer: bei A→B→A trägt der erste A-Load dieselbe Buch-ID wie der
+    // zweite und überschriebe dessen frischere Antwort.
+    const seq = this._overviewLoadSeq = (this._overviewLoadSeq || 0) + 1;
+    const isLatest = () => this._overviewLoadSeq === seq;
     // `opts.silent` (Tab-Rueckkehr): kein Spinner, und der Fehler-Banner bleibt
     // bis zur Antwort stehen, statt kurz zu verschwinden.
     if (!opts.silent) this.overviewLoading = true;
@@ -196,6 +210,7 @@ export const loadMethods = {
     const cachedOrte = opts.fresh ? null : _catalogList('orte');
     const cachedSzenen = opts.fresh ? null : _catalogList('szenen');
     const skip = [cachedFiguren && 'figuren', cachedOrte && 'orte', cachedSzenen && 'szenen'].filter(Boolean);
+    const refs = catalogRefs();
     try {
       // Alle Tile-Daten in EINER Antwort (routes/overview.js); Snapshot-Verlauf +
       // Buch-Einstellungen parallel aus dem geteilten Loader.
@@ -206,62 +221,47 @@ export const loadMethods = {
           return null;
         }),
       ]);
-      if (this.overviewBookId !== bookId) return;
-      const read = readOverviewBundle(bundle);
+      if (!isLatest() || this.overviewBookId !== bookId || _switchedAway(bookId)) return;
+      // Antwort aus der Offline-Ablage (public/sw-domain.js): zeigt die Karte das
+      // Buch schon, ist deren Stand nie älter und bleibt. Ein Hinweis nur mit Netz
+      // (der Server war zu langsam) — offline ist das der erwartete Zustand.
+      const stored = !!bundle?.fallback;
+      const keep = stored && String(this.overviewDataBookId ?? '') === String(bookId) && !!this.overviewCoverage;
+      const sameBook = String(this.overviewDataBookId ?? '') === String(bookId);
+      const read = readOverviewBundle(keep ? null : bundle);
+      if (keep && navigator.onLine === false) read.failed = [];
       failed.push(...(shared?.failed || []), ...read.failed);
       forbidden.push(...read.forbidden);
-      const d = read.data;
-      const figuren = cachedFiguren ? { figuren: cachedFiguren } : d.figuren;
-      const szenen = cachedSzenen ? { szenen: cachedSzenen } : d.szenen;
-      const orte = cachedOrte ? { orte: cachedOrte, fromCatalog: true } : d.orte;
-      const settings = shared?.settings || null;
-      this.overviewStats = Array.isArray(shared?.stats) ? shared.stats : [];
-      this.overviewCoverage = d.coverage || null;
-      this.overviewHeat = d.heat || null;
-      const reviewArr = Array.isArray(d.review) ? d.review : [];
-      this.overviewLastReview = reviewArr[0] || null;
-      this.overviewPrevReview = reviewArr[1] || null;
-      this.overviewRecent = Array.isArray(d.recent) ? d.recent : [];
-      this.overviewFiguren = Array.isArray(figuren?.figuren) ? figuren.figuren : [];
-      // Nur Szenen, die im Text stehen — stale-Einträge zählen in keiner Kachel
-      // (gleiche Regel wie die Szenen-Karte, book/szenen-stats.js).
-      this.overviewSzenen = Array.isArray(szenen?.szenen) ? szenen.szenen.filter(s => !s.stale) : [];
-      this.overviewOrte = Array.isArray(orte?.orte) ? orte.orte : [];
-      // Die Schauplatz-Kachel zeigt ihre Top-Orte als Entitäts-Referenzen, die
-      // Name und Sprungziel aus `catalog.orte` auflösen. Den lädt sonst nur die
-      // Orte-Karte — ohne ihn stünde in der Kachel die loc_-ID. Gleiche Antwort
-      // wie loadOrte, also einspeisen, solange der Katalog leer ist.
-      if (!orte?.fromCatalog && Array.isArray(orte?.orte) && !Alpine.store('catalog').orte?.length) {
-        assignCatalogList('orte', bookId, orte.orte);
-        Alpine.store('catalogUi').orteUpdatedAt = orte.updated_at || null;
+      const data = { ...read.data };
+      if (stored) {
+        // Beim ersten Öffnen füllt sie die Kacheln, ein geladener Katalog gewinnt.
+        for (const key of ['figuren', 'orte', 'szenen']) {
+          const held = _catalogList(key);
+          if (held) { data[key] = { [key]: held }; delete read.data[key]; }
+        }
       }
-      this.overviewSongs = Array.isArray(d.songs?.songs) ? d.songs.songs : [];
-      this.overviewLektoratTime = d.lektorat || null;
-      this.overviewIsFinished = !!settings?.is_finished;
-      this.overviewDailyGoalChars = settings?.daily_goal_chars != null ? Number(settings.daily_goal_chars) : null;
-      this.overviewGoalTargetChars = settings?.goal_target_chars != null ? Number(settings.goal_target_chars) : null;
-      this.overviewGoalDeadline = settings?.goal_deadline || null;
-      this.overviewBuchtyp = settings?.buchtyp || null;
-      this.overviewPlot = d.plot && Array.isArray(d.plot.beats) ? d.plot : null;
-      this.overviewIdeen = d.ideen && Array.isArray(d.ideen.ideen) ? d.ideen.ideen : null;
-      this.overviewBookChatSessions = Number.isFinite(d.bookChat?.count) ? d.bookChat.count : null;
-      this.overviewSubmissions = Number.isFinite(d.submissions?.due) ? d.submissions : null;
-      this.overviewMotifs = d.motifs && Array.isArray(d.motifs.motifs) ? d.motifs : null;
-      this.overviewLexiconData = d.lexicon && typeof d.lexicon === 'object' && !Array.isArray(d.lexicon) ? d.lexicon : null;
-      // Rückblick-Heatmap-Coverage liefert der Server nur für Tagebücher.
-      this.overviewRueckblickCoverage = d.rueckblick || null;
-      this.overviewDataBookId = bookId;
+      applyCatalog(bookId, read.data, refs);
+      if (cachedFiguren) data.figuren = { figuren: cachedFiguren };
+      if (cachedSzenen) data.szenen = { szenen: cachedSzenen };
+      if (cachedOrte) data.orte = { orte: cachedOrte };
+      // Aus dem Katalog bediente Teile sind auch bei ausgefallenem Bündel da.
+      applyOverviewData(this, {
+        bookId, data, shared, errored: read.errored.filter(k => !skip.includes(k)),
+      });
       this._memos = {};
       this.overviewLoadErrors = failed;
-      this.overviewForbidden = forbidden;
+      // Ohne frisches Bündel gelten die zuletzt gemeldeten Sperren weiter.
+      if (!sameBook || (bundle && !keep)) this.overviewForbidden = forbidden;
     } catch (e) {
       console.error('[loadBookOverview]', e);
       // Unerwarteter Fehler beim Zuweisen: Hinweis + Retry zeigen, statt den
       // Fehlerstand des vorigen Loads (oder gar keinen) stehen zu lassen.
-      if (this.overviewBookId === bookId) this.overviewLoadErrors = [...failed, 'unexpected'];
+      if (isLatest() && this.overviewBookId === bookId) this.overviewLoadErrors = [...failed, 'unexpected'];
     } finally {
-      if (this._loadingBookId === bookId) this._loadingBookId = null;
-      if (this.overviewBookId === bookId) this.overviewLoading = false;
+      if (isLatest()) {
+        this._loadingBookId = null;
+        this.overviewLoading = false;
+      }
     }
     // Background-Auto-Sync: vergleiche pages[].updated_at gegen page_stats-Cache.
     // Wenn Seiten seit dem letzten Sync editiert wurden → /sync/book im Hintergrund,
@@ -384,7 +384,9 @@ export const loadMethods = {
     if (coverage) this.overviewCoverage = coverage;
     if (fresh) {
       const updated = { ...app.tokEsts };
-      for (const p of pages) {
+      // Seitenliste von jetzt: wer während des Abgleichs gespeichert hat, trägt
+      // einen neueren Zeitstempel und behält seinen Live-Wert.
+      for (const p of Alpine.store('nav').pages || pages) {
         const c = fresh[p.id];
         if (c && c.updated_at === p.updated_at) {
           updated[p.id] = { tok: c.tok, words: c.words, chars: c.chars };
@@ -392,6 +394,9 @@ export const loadMethods = {
       }
       app.tokEsts = updated;
     }
+    // Der Nachzug hat geholt, was vorher ausgefallen war.
+    const recovered = [Array.isArray(stats) && 'stats', coverage && 'coverage'];
+    this.overviewLoadErrors = (this.overviewLoadErrors || []).filter(k => !recovered.includes(k));
     this._memos = {};
   },
 
@@ -423,6 +428,8 @@ export const loadMethods = {
     if (ANALYSIS_PARTS.some(k => errors.includes(k))) return false;
     if (komplettHiddenFor(this.overviewBuchtyp)) return false;
     if (!(Alpine.store('nav').pages || []).length) return false;
+    // Schon gelaufen, auch wenn sie nichts fand oder alles aus dem Text fiel.
+    if (Alpine.store('jobs')?.alleAktualisierenLastRunAt || this.overviewAnalysisSeen) return false;
     // Rohzahl der Szenen: ob die Analyse lief, nicht was die Kachel zählt
     // (die lässt ausgeschlossene Kapitel weg).
     return this.overviewFigurenCount() === 0
@@ -434,7 +441,10 @@ export const loadMethods = {
   // overviewLatest() liefert hier bewusst die Live-Null, taugt also nicht als Signal.
   overviewIsEmptyBook() {
     if (this.overviewLoading) return false;
-    if (window.__app?.treeLoading) return false;
+    const app = window.__app;
+    if (app?.treeLoading) return false;
+    // Baum nicht geladen (Fehler beim Buchwechsel) ist kein leeres Buch.
+    if (String(app?._treeBookId ?? '') !== String(Alpine.store('nav').selectedBookId ?? '')) return false;
     return (Alpine.store('nav').pages || []).length === 0;
   },
 
@@ -466,15 +476,18 @@ export const loadMethods = {
   //
   // `excluded` wird im Baum in place umgeschaltet (tree-context-menu.js#
   // setChapterExcluded), ohne `tree` neu zuzuweisen — darum steckt die Menge
-  // der ausgeschlossenen IDs als Signatur in den Deps. Konsumenten-Memos
-  // führen das Rollup-Objekt selbst als Dep.
+  // der ausgeschlossenen IDs als Signatur in den Deps. Dasselbe gilt für
+  // Umhängen und Umbenennen im Buchorganizer: Baum-Revision (`_treeRev`) und
+  // Kapitel-Labels stehen darum daneben. Konsumenten-Memos führen das
+  // Rollup-Objekt selbst als Dep.
   _chapterRollup() {
     const tree = Alpine.store('nav').tree || [];
     let exSig = '';
     for (const i of tree) if (i.type === 'chapter' && i.excluded) exSig += i.id + ',';
-    return this._memo('rollup', [tree, exSig], () => {
-      const chs = tree.filter(i => i.type === 'chapter' && !i.solo);
-      const byId = new Map(chs.map(c => [Number(c.id), c]));
+    const app = window.__app;
+    return this._memo('rollup', [tree, exSig, app?._treeRev, app?._chapterLabelMap], () => {
+      const byId = chapterIndex(tree);
+      const chs = [...byId.values()];
       // Nur eindeutige Namen: «Einleitung» in Teil I und Teil II sind zwei Orte,
       // ein Name→Kapitel-Treffer müsste raten (docs/chapter-hierarchy.md).
       const byName = new Map();
@@ -488,13 +501,13 @@ export const loadMethods = {
       const exCache = new Map();
       const anyRootOf = (id) => {
         if (id == null) return null;
-        const key = Number(id);
+        const key = String(id);
         if (rootCache.has(key)) return rootCache.get(key);
         let cur = byId.get(key);
         const path = [key];
         // Deckel wie isExcluded: ein Zyklus in parent_id hängt sonst die Karte.
         for (let guard = 0; cur?.parent_id != null && guard < 64; guard++) {
-          const pid = Number(cur.parent_id);
+          const pid = String(cur.parent_id);
           path.push(pid);
           cur = byId.get(pid);
         }
@@ -503,16 +516,9 @@ export const loadMethods = {
       };
       const isExcluded = (id) => {
         if (id == null) return false;
-        const key = Number(id);
-        if (exCache.has(key)) return exCache.get(key);
-        let cur = byId.get(key);
-        let out = false;
-        for (let guard = 0; cur && guard < 64; guard++) {
-          if (cur.excluded) { out = true; break; }
-          cur = cur.parent_id != null ? byId.get(Number(cur.parent_id)) : null;
-        }
-        exCache.set(key, out);
-        return out;
+        const key = String(id);
+        if (!exCache.has(key)) exCache.set(key, isChapterExcluded(byId.get(key), byId));
+        return exCache.get(key);
       };
       const rootOf = (id) => (isExcluded(id) ? null : anyRootOf(id));
       const rootOfName = (name) => {
@@ -531,7 +537,7 @@ export const loadMethods = {
       // ohne depth-Annotation funktionieren weiter; Tree-Walker setzt depth=1
       // genau dann, wenn parent_id === null).
       const roots = chs.filter(c => c.parent_id == null && !c.excluded);
-      return { roots, rootOf, rootOfName, anyRootOf, isExcluded, isExcludedRef, byId, byName };
+      return { roots, rootOf, rootOfName, anyRootOf, isExcluded, isExcludedRef };
     });
   },
 };

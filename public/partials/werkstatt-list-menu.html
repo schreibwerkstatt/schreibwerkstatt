@@ -1,0 +1,25 @@
+<!-- Einträge des Aktionsmenüs der Figurenliste (Ziel = Draft-ID, figur-werkstatt/context-menu.js). -->
+<template x-if="menuDraft()"><div>
+  <div class="context-menu-header" x-text="menuDraft()?.name"></div>
+  <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon" @click="draftMenuEdit()" :disabled="busy">
+    <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
+    <span x-text="$app.t('werkstatt.action.edit')"></span>
+  </button>
+  <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon" x-show="!menuDraft()?.source_figure_id" @click="draftMenuLink()" :disabled="busy">
+    <svg class="icon" aria-hidden="true"><use href="/icons.svg#users"/></svg>
+    <span x-text="$app.t('werkstatt.action.linkFigure')"></span>
+  </button>
+  <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon" x-show="menuDraft()?.source_figure_id" @click="draftMenuUnlink()" :disabled="busy">
+    <svg class="icon" aria-hidden="true"><use href="/icons.svg#unlink"/></svg>
+    <span x-text="$app.t('werkstatt.action.unlinkFigure')"></span>
+  </button>
+  <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon" @click="draftMenuConsistency()" :disabled="busy || consistencyLoading">
+    <svg class="icon" aria-hidden="true"><use href="/icons.svg#spell-check"/></svg>
+    <span x-text="$app.t('werkstatt.action.consistency')"></span>
+  </button>
+  <div class="context-menu-sep" role="separator"></div>
+  <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon context-menu-item--danger" @click="draftMenuDelete()" :disabled="busy">
+    <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
+    <span x-text="$app.t('werkstatt.action.delete')"></span>
+  </button>
+</div></template>

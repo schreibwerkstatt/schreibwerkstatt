@@ -4,8 +4,9 @@
      Aggregat overviewPlotStats(). Klick → Plot-Werkstatt. Reader ohne
      Editor-Recht sehen das Tile nicht (overviewPlot=null via `forbidden`, siehe load.js). -->
 <template x-if="overviewHasPlot()">
-  <div class="overview-tile internal-link"
-       @click="$app.togglePlotCard()"
+  <div class="overview-tile" :class="{ 'internal-link': overviewCanOpen('plot') }"
+       x-data="{ segs: () => overviewPlotSegments() }"
+       @click="overviewOpen('plot')"
        :aria-label="$app.t('overview.plot') + ': ' + $app.tn('overview.plotBeats', overviewPlotStats().beats)">
     <div class="overview-tile-label" x-text="$app.t('overview.plot')"></div>
     <div class="overview-fig-row">
@@ -18,34 +19,7 @@
             x-text="$app.tn('overview.plotThreads', overviewPlotStats().threads)"></span>
     </div>
 
-    <div class="overview-stacked-bar"
-         x-show="overviewPlotStats().beats > 0 || overviewPlotStats().by.verworfen > 0"
-         :data-tip="$app.t('overview.plotStatusBreakdown', {
-           geplant: overviewPlotStats().by.geplant,
-           imBuch: overviewPlotStats().by.im_buch,
-           verworfen: overviewPlotStats().by.verworfen
-         })">
-      <div class="overview-stacked-seg stage-fill stage--geplant"
-           :style="{ flex: overviewPlotStats().by.geplant }"
-           x-show="overviewPlotStats().by.geplant > 0"></div>
-      <div class="overview-stacked-seg stage-fill stage--im_buch"
-           :style="{ flex: overviewPlotStats().by.im_buch }"
-           x-show="overviewPlotStats().by.im_buch > 0"></div>
-      <div class="overview-stacked-seg stage-fill stage--verworfen"
-           :style="{ flex: overviewPlotStats().by.verworfen }"
-           x-show="overviewPlotStats().by.verworfen > 0"></div>
-    </div>
-    <div class="overview-stacked-legend" x-show="overviewPlotStats().beats > 0 || overviewPlotStats().by.verworfen > 0">
-      <span class="overview-stacked-key stage--geplant"
-            x-show="overviewPlotStats().by.geplant > 0"
-            x-text="overviewPlotStats().by.geplant + ' ' + $app.t('plot.status.geplant')"></span>
-      <span class="overview-stacked-key stage--im_buch"
-            x-show="overviewPlotStats().by.im_buch > 0"
-            x-text="overviewPlotStats().by.im_buch + ' ' + $app.t('plot.status.im_buch')"></span>
-      <span class="overview-stacked-key stage--verworfen"
-            x-show="overviewPlotStats().by.verworfen > 0"
-            x-text="overviewPlotStats().by.verworfen + ' ' + $app.t('plot.status.verworfen')"></span>
-    </div>
+    <!-- @include tile-stacked-bar -->
 
     <div class="overview-plot-drift" x-show="overviewPlotStats().drift > 0"
          :data-tip="$app.t('overview.plotDriftTip')">

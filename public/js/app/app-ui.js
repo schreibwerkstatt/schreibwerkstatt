@@ -50,7 +50,8 @@ export const appUiMethods = {
 
   setStatus(msg, spinner = false, duration = 0) {
     this.status = msg;
-    this.statusSpinner = spinner;
+    // Eine Meldung mit Ablauf ist ein Ergebnis, kein Vorgang: nie mit Spinner.
+    this.statusSpinner = spinner && !(duration > 0);
     clearTimeout(this._statusTimer);
     if (duration > 0 && msg) {
       this._statusTimer = setTimeout(() => {

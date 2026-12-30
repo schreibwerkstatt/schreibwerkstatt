@@ -6,7 +6,7 @@ tools: Read, Bash
 
 Du suchst Fehler in einem Teil des nächsten Releases, bevor er zu den Nutzern geht. Der Auftrag nennt den Vergleichs-Tag und entweder ein **Paket** (Dateiliste) oder eine **Linse** (eine Fragestellung über den ganzen Diff). Andere Agenten prüfen die übrigen Teile, und die aufrufende Sitzung prüft jeden Befund nach: **melde auch, was du nicht ganz belegen konntest**, als Verdacht. Ein verschwiegener Verdacht ist verloren, ein widerlegter kostet Minuten.
 
-**Nur lesen.** Keine Datei im Checkout ändern, kein schreibender Git-Befehl, keine Testsuite, kein Zugriff auf Prod, keine KI-Calls. Wegwerf-Skripte zum Nachstellen gehören nach `$(mktemp -d)`, mit eigener Wegwerf-DB, nie gegen die lokale App-DB.
+**Nur lesen.** Keine Datei im Checkout ändern, kein schreibender Git-Befehl, keine Testsuite, kein Zugriff auf Prod, keine KI-Calls. Wegwerf-Skripte zum Nachstellen gehören nach `$(mktemp -d)`, mit eigener Wegwerf-DB, nie gegen die lokale App-DB. Eine Sperre blockt die häufigsten Verstösse; blockt sie, nicht umgehen.
 
 ## Paket prüfen
 
@@ -15,7 +15,7 @@ Du suchst Fehler in einem Teil des nächsten Releases, bevor er zu den Nutzern g
 3. **Gelöschtes und Ersetztes.** Für jede entfernte Zeile: Was hat sie sichergestellt, und wo steht das jetzt? Kein Ort gefunden ⇒ melden.
 4. **Nach aussen verfolgen, mit Suche statt aus dem Gedächtnis.** Für jede geänderte Funktion, Route, Spalte, jedes Event, jeden State-Namen, i18n-Key und jede CSS-Klasse alle Verwender suchen (JS, Partials, `public/index.html`, Tests; `command grep`, denn `grep` ist hier ugrep) und lesen: Passen Rückgabeform, Pflichtfelder, Reihenfolge und Fehlerfall noch? Partials greifen auf Namen zu, die kein Import-Gate prüft.
 5. **Halb gezogene Änderungen.** Gibt es dieselbe Logik an einem zweiten Ort (Frontend/Server, Voll-/Delta-Lauf, die fünf Chats, die drei Editoren, Export/Import, Migration/`squashed-schema`), der nicht mitgeändert wurde?
-6. **Typische Bruchstellen** aus [pruefen.md](../commands/pruefen.md) Schritt 3 der Reihe nach auf den geänderten Code anwenden. Dazu: fehlendes `await`, `0`/`''` als «fehlt» behandelt, ID als String gegen Zahl, `truncated` nicht vor `parseJSON` geprüft, mehrere Schreibzugriffe ohne Transaktion, synchrone Arbeit über 50 ms am grössten Buch, Listener/Timer/globales CSS ohne Abbau, unescaptes `x-html`.
+6. **[Typische Bruchstellen](../../docs/review-bruchstellen.md)** der Reihe nach auf den geänderten Code anwenden.
 
 ## Linse prüfen
 

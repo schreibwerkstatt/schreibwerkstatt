@@ -9,8 +9,10 @@
 
 import { URL_SUB_TABS } from '../../cards/card-request.js';
 import { sendJson } from '../../utils.js';
+import { findChapterItem } from '../tree/chapter-items.js';
 import { lsGet, lsSet } from '../../safe-storage.js';
 import { sameFeedbackTarget } from '../../utils/semantic-feedback-target.js';
+import { bookStill } from '../../cards/book-guard.js';
 
 const TAB_KEY = 'sw:motiv:detail-tab';
 export const MOTIV_DETAIL_TABS = URL_SUB_TABS.motiv.tabs;
@@ -117,7 +119,7 @@ export const detailMethods = {
   },
   occGroups() {
     const filter = this.occHasBothSources() ? this.occSourceFilter : '';
-    return this._memo('occGroups', [this.occurrences, filter, this.$store.nav.tree], () =>
+    return this._memo('occGroups', [this.occurrences, filter, this.bandChapters()], () =>
       groupOccurrences(this.occurrences, this.bandChapters().map(c => c.id), filter));
   },
   occVisibleCount() {
@@ -136,8 +138,11 @@ export const detailMethods = {
     this.occurrences = next;
     this.loadBoard({ silent: true });
   },
+  // Name aus dem Seitenbaum: der mitgelieferte stammt vom Ladezeitpunkt und
+  // zeigte nach einer Umbenennung den alten.
   occGroupLabel(g) {
-    return g.key === '' ? window.__app.t('motiv.occ.noChapter') : (g.name || '?');
+    if (g.key === '') return window.__app.t('motiv.occ.noChapter');
+    return findChapterItem(this.$store.nav.tree, g.key)?.name || g.name || '?';
   },
   // Ort innerhalb der Kapitelgruppe: der Abschnitt (Kapitel steht schon im Kopf)
   // bzw. der Szenentitel.
@@ -166,25 +171,29 @@ export const detailMethods = {
     return String(this.actionMenuKey || '').startsWith('motivrel:') ? this.actionMenuTarget : null;
   },
   async setRelationTyp(rel, typ) {
+    const still = bookStill();
     if (!rel || !typ || rel.typ === typ) return;
     try {
       await sendJson(`/motifs/relations/${rel.id}`, 'PATCH', { typ });
+      if (!still()) return;
       this._pushUndo({ kind: 'relation-typ', id: rel.id, before: rel.typ, after: typ });
       await this.loadBoard();
     } catch (e) {
-      this.errorMessage = window.__app.t(e?.status === 409 ? 'motiv.relations.exists' : 'motiv.error.save');
+      if (still()) this.errorMessage = window.__app.t(e?.status === 409 ? 'motiv.relations.exists' : 'motiv.error.save');
     }
   },
   async reverseRelation(rel) {
+    const still = bookStill();
     if (!rel) return;
     const before = { from: rel.from_motif_id, to: rel.to_motif_id };
     const after = { from: before.to, to: before.from };
     try {
       await sendJson(`/motifs/relations/${rel.id}`, 'PATCH', { from_motif_id: after.from, to_motif_id: after.to });
+      if (!still()) return;
       this._pushUndo({ kind: 'relation-richtung', id: rel.id, before, after });
       await this.loadBoard();
     } catch (e) {
-      this.errorMessage = window.__app.t(e?.status === 409 ? 'motiv.relations.exists' : 'motiv.error.save');
+      if (still()) this.errorMessage = window.__app.t(e?.status === 409 ? 'motiv.relations.exists' : 'motiv.error.save');
     }
   },
   // Ziel-Optionen fürs Anlegen: alle anderen Motive. Partner, mit denen schon eine

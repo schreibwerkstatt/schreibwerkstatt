@@ -34,7 +34,7 @@
       <template x-for="row in rueckblickCalendar().years" :key="row.year">
         <div class="ymheat-row">
           <span class="ymheat-year" x-text="row.year"></span>
-          <template x-for="cell in [...row.months, row.yearCell]" :key="cell.key">
+          <template x-for="cell in row.cells" :key="cell.key">
             <button type="button" class="ymheat-cell" :data-test="'cal-' + cell.key" :class="rbCalCellClass(cell)"
                     :disabled="rueckblickLoading || (!cell.hasRueckblick && !cell.hasEntries)"
                     @click="openCalendarCell(cell)"></button>

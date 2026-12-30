@@ -72,6 +72,16 @@ export const CHARS_PER_NORMSEITE = 1500;
 // Default eine Normseite/Tag; 0 = bewusst kein Tagesziel. Liefert 0 oder das
 // Ziel in Zeichen — die eine Auflösung für Header-Donut, Übersicht und Formular.
 export const DEFAULT_DAILY_GOAL_CHARS = CHARS_PER_NORMSEITE;
+
+// Fortschritt zu einem Ziel in ganzen Prozent, 0..100. 100 steht nur, wenn das
+// Ziel erreicht ist: 99,6 % rundet sonst auf „100 %" neben „noch 400 Zeichen".
+export function progressPct(value, target) {
+  const v = Number(value) || 0;
+  const t = Number(target) || 0;
+  if (!(t > 0) || v <= 0) return 0;
+  return v >= t ? 100 : Math.min(99, Math.round((v / t) * 100));
+}
+
 export function resolveDailyGoal(raw) {
   if (raw == null || raw === '') return DEFAULT_DAILY_GOAL_CHARS;
   const n = Number(raw);

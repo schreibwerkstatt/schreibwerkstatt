@@ -4,6 +4,7 @@
 // KI-Job. Reader ohne Editor-Recht bekommen den Teil als `forbidden` → overviewPlot=null
 // → Tile via x-if aus (siehe load.js).
 import { classifyBeatAnchor, beatAnchorKnown } from '../book/plot/constants.js';
+import { stageSegments } from '../cards/stacked-bar.js';
 
 export const plotMethods = {
   // True, sobald das Buch ein Beat-Board mit Inhalt hat (Akte oder Beats).
@@ -49,5 +50,9 @@ export const plotMethods = {
         weak,
       };
     });
+  },
+
+  overviewPlotSegments() {
+    return stageSegments(this.overviewPlotStats().by, ['geplant', 'im_buch', 'verworfen'], 'plot.status.', window.__app.t);
   },
 };

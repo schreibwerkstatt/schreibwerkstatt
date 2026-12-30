@@ -60,7 +60,7 @@
   display: block;
 }
 /* Endpunkt-Marker: HTML statt SVG-Kreis, damit die gedehnte Sparkline ihn
-   nicht zur Ellipse zieht. Position (Prozent) aus overviewSparkline(). */
+   nicht zur Ellipse zieht. Position (Prozent) aus cards/sparkline.js. */
 .overview-sparkline-end {
   position: absolute;
   width: 5px;
@@ -70,7 +70,7 @@
   pointer-events: none;
 }
 /* Hover-Overlay: eine Spalte pro Datenpunkt, transparent, an der Kalender-
-   Position des Punkts (left/width aus overviewSparkline). Pointer-Events nur
+   Position des Punkts (left/width aus cards/sparkline.js). Pointer-Events nur
    auf den Spalten — Klick auf die Karte (Open Stats) bubblet weiter. */
 .overview-sparkline-hover {
   position: absolute;
@@ -188,6 +188,7 @@
   flex: 1 1 auto;
   min-width: 0;
 }
+.overview-donut-meta-since { font-size: var(--font-size-xs); color: var(--color-muted); }
 .overview-donut-meta-checked {
   font-size: var(--font-size-sm);
   color: var(--color-muted);
@@ -209,7 +210,8 @@
 
 /* 0 %-Zustand: gestrichelte Spur statt voller grauer Vollring → liest als
    „Ziel, noch nicht begonnen" statt als leerer/kaputter Donut. Der Arc
-   (circle 2) ist bei 0 % ohnehin unsichtbar (dash = 0). */
+   (circle 2) steht bei 0 % auf x-show=false: mit runder Kappe malt auch eine
+   Strichlaenge 0 einen Punkt. */
 .overview-donut--empty circle:first-of-type {
   stroke-dasharray: 3 4;
   stroke-opacity: var(--opacity-strong);
@@ -228,17 +230,24 @@
 }
 .overview-streak-stat { white-space: nowrap; }
 
+/* Bei Engstellen scrollt das Raster und beginnt am rechten Ende: dort steht
+   heute. `rtl` setzt nur den Scroll-Ursprung, das Raster selbst bleibt ltr. */
+.overview-streak-scroll {
+  overflow-x: auto;
+  direction: rtl;
+  padding-bottom: var(--space-xs);
+}
 .overview-streak-grid {
+  direction: ltr;
   display: grid;
   grid-auto-flow: column;
   grid-template-rows: repeat(7, 1fr);
   gap: var(--space-3);
   width: 100%;
+  min-width: max-content;
   /* Aspect: 53 Spalten × 7 Reihen, Zelle ~ quadratisch. min-Höhe verhindert
      Kollaps in schmalen Layouts; horizontaler Scroll bei Engstellen. */
   min-height: 96px;
-  overflow-x: auto;
-  padding-bottom: var(--space-xs);
 }
 .overview-streak-week {
   display: contents;

@@ -6,17 +6,17 @@
 // Beide Routen sind `:book_id`-Routen — Login + Buch-ACL (viewer+) erledigt der
 // router.param-Guard der Facade, `req.bookId` ist gesetzt.
 
-const { loadHeatmapRows } = require('../../db/lektorat-heatmap');
-const { buildFehlerHeatmap } = require('../../lib/fehler-heatmap');
+const { heatmapSource } = require('../../db/lektorat-heatmap');
+const { buildFehlerHeatmapPaced } = require('../../lib/fehler-heatmap');
+const { createPacer } = require('../../lib/yield-loop');
 const snapshots = require('../../db/book-snapshots');
 
 function register(router) {
   // Fehler-Heatmap: aggregiert Fehler-Typen x Kapitel aus dem jeweils juengsten
   // page_check pro Seite, buchweit (alle Personen mit Zugriff — wie der Trend). `mode` (open|applied|all) waehlt, was als Fehler zaehlt
   // — Bedeutung der Modi siehe lib/fehler-heatmap.js.
-  router.get('/fehler-heatmap/:book_id', (req, res) => {
-    const rows = loadHeatmapRows(req.bookId);
-    res.json(buildFehlerHeatmap({ ...rows, mode: req.query.mode }));
+  router.get('/fehler-heatmap/:book_id', async (req, res) => {
+    res.json(await buildFehlerHeatmapPaced(heatmapSource(req.bookId), { mode: req.query.mode, pace: createPacer() }));
   });
 
   // Fehlerdichte-Trend über die Fassungen: pro book_snapshots-Zeile die verdichtete

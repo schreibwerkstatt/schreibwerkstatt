@@ -174,6 +174,7 @@
       `/ideen/board?book_id=${id}`, `/ideen/stages?book_id=${id}`,
       `/research?book_id=${id}`, `/research/tags?book_id=${id}`,
       `/booksettings/${id}`, `/book-editor/${id}/contents`,
+      `/overview/${id}`, `/history/book-stats/${id}`,
     ];
   }
 
@@ -181,7 +182,12 @@
   // ihrem letzten Stand, ohne den Abschnitts-Sync scheitern zu lassen.
   async function storeDomain(cache, id) {
     for (const path of domainPaths(id)) {
-      try { await cache.put(keyOf(path), await fetchOk(path)); } catch {}
+      try {
+        const res = await fetchOk(path);
+        // Übersicht mit ausgefallenem Teil: die vollständige Kopie bleibt.
+        if (self.__swDomain && !(await self.__swDomain.complete({ url: keyOf(path) }, res))) continue;
+        await cache.put(keyOf(path), res);
+      } catch {}
     }
   }
 

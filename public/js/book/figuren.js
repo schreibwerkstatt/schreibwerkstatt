@@ -149,6 +149,15 @@ export const figurenMethods = {
       : fig.anchor_ereignis;
   },
 
+  // Server-Liste in den Katalog übernehmen (auch aus der gebündelten Antwort der
+  // Buch-Übersicht, book-overview/apply-bundle.js). Identische Antwort: Katalog,
+  // Lookup-Index und Zeitstrahl stehen schon.
+  applyFigurenList(bookId, list) {
+    if (!assignCatalogList('figuren', bookId, list, (l) => l.map(_sanitizeFigur))) return;
+    this._figurLookupIndex = null;
+    this._refreshZeitstrahlFallback();
+  },
+
   // Buchwechsel-Guard nach dem await: mehrere Pfade laden parallel (Tree-Load
   // mit Abort-Signal, Figuren-Karte, Komplett-Lauf-Ende) — eine verspätete
   // Antwort des vorigen Buchs darf den Katalog des neuen nicht überschreiben.
@@ -159,10 +168,7 @@ export const figurenMethods = {
       const data = await fetchJson('/figures/' + bookId, { signal });
       if (!isSelectedBook(bookId)) return;
       this.$store.catalogUi.figurenStatus = '';
-      // Identische Antwort: Katalog, Lookup-Index und Zeitstrahl stehen schon.
-      if (!assignCatalogList('figuren', bookId, data?.figuren || [], (l) => l.map(_sanitizeFigur))) return;
-      this._figurLookupIndex = null;
-      this._refreshZeitstrahlFallback();
+      this.applyFigurenList(bookId, data?.figuren || []);
     } catch (e) {
       if (e?.name === 'AbortError') return;
       console.error('[loadFiguren]', e);
@@ -176,19 +182,24 @@ export const figurenMethods = {
   // figure_relations/-events/-scenes/-appearances + evtl. plot_beat_figures/research_item_links mit.
   async deleteStaleFigur(f) {
     if (!f?.stale) return;
+    // Buch vor der Rückfrage merken: die IDs (fig_N) sind in jedem Buch dieselben,
+    // nach einem Wechsel träfe das Filtern eine fremde Figur.
+    const bookId = this.$store.nav.selectedBookId;
     if (!await this.appConfirm({
       message: this.t('figuren.confirmDeleteStale', { name: f.name }),
       confirmLabel: this.t('common.delete'), danger: true,
     })) return;
+    if (!isSelectedBook(bookId)) return;
     try {
-      await fetchJson(`/figures/${this.$store.nav.selectedBookId}/${f.id}`, { method: 'DELETE' });
+      await fetchJson(`/figures/${bookId}/${f.id}`, { method: 'DELETE' });
+      if (!isSelectedBook(bookId)) return;
       this.$store.catalog.figuren = this.$store.catalog.figuren.filter(x => x.id !== f.id);
       this.$store.catalogUi.figurenStatus = '';
       this._figurLookupIndex = null;
       this._refreshZeitstrahlFallback();
     } catch (e) {
       console.error('[deleteStaleFigur]', e);
-      this.$store.catalogUi.figurenStatus = this.t('figuren.deleteStaleFailed', { name: f.name });
+      if (isSelectedBook(bookId)) this.$store.catalogUi.figurenStatus = this.t('figuren.deleteStaleFailed', { name: f.name });
     }
   },
 };

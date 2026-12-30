@@ -117,7 +117,7 @@ export const outlineMethods = {
 
   // ── Kennzahlen je Motiv (SSoT für Baum-Zeile und Gliederungs-Spalten) ──
   motifSpark(m) {
-    const map = this._memo('motifSparks', [this.motifs, this.$store.nav.tree], () => {
+    const map = this._memo('motifSparks', [this.motifs, this.bandChapters()], () => {
       const parentOf = new Map();
       for (const t of (this.$store.nav.tree || [])) {
         if (isChapterItem(t) && t.parent_id != null) parentOf.set(String(t.id), String(t.parent_id));
@@ -216,17 +216,17 @@ export const outlineMethods = {
     return this.selectedThemeId === id ? this.deselectTheme() : this.selectTheme(id);
   },
   // Klick neben die aufgeklappte Zeile speichert (Inline-Edit-Regel), lässt sie
-  // aber offen — schliessen ist ein eigener Klick. Teleportierte Ebenen (Menü,
-  // Rückfrage-Dialog, Tooltip) liegen ausserhalb der Zeile, gehören aber dazu.
-  _isOutlineOverlayClick(ev) {
-    return !!ev?.target?.closest?.('dialog, .context-menu, .picker-popover, .tip-layer, .combobox-wrap');
+  // aber offen — schliessen ist ein eigener Klick. Schwebende Ebenen filtert
+  // `$editOutside`; hier zählt zusätzlich die Combobox nicht als daneben.
+  _isOutlineComboClick(ev) {
+    return !!ev?.target?.closest?.('.combobox-wrap');
   },
   onOutlineMotifOutside(ev, id) {
-    if (this.motivView !== 'outline' || this.selectedMotifId !== id || this._isOutlineOverlayClick(ev)) return;
+    if (this.motivView !== 'outline' || this.selectedMotifId !== id || this._isOutlineComboClick(ev)) return;
     this._commitPendingMotifEdit();
   },
   onOutlineThemeOutside(ev, id) {
-    if (this.motivView !== 'outline' || this.selectedThemeId !== id || this._isOutlineOverlayClick(ev)) return;
+    if (this.motivView !== 'outline' || this.selectedThemeId !== id || this._isOutlineComboClick(ev)) return;
     this._commitPendingThemeEdit();
   },
 };

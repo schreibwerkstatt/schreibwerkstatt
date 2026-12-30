@@ -10,14 +10,16 @@
        overviewPresenceTip(kind, cell, row)   → Tooltip einer belegten Zelle
        overviewOpenPresence(kind, cell, row)  → Klick-Ziel einer belegten Zelle
 
+     Ein Tabstopp je Matrix, darin Pfeiltasten (cards/grid-keys.js).
+
      Kein Sorting via sortableTable — Heatmap-Matrix, siehe CLAUDE.md
      „sortableTable Pflicht" → „Wann nicht". -->
 <div class="overview-tile-label" x-text="$app.t(labelKey)"></div>
 <div class="overview-presence-wrap">
-  <table class="overview-presence-matrix">
+  <table class="overview-presence-matrix" @keydown="overviewMatrixKey($event)" x-effect="overviewMatrixTabstop(kind, $el)">
     <thead>
       <tr>
-        <th></th>
+        <th class="overview-presence-corner"></th>
         <template x-for="col in overviewPresence(kind).cols" :key="col.id">
           <th class="overview-presence-col-head truncate"
               :data-tip="col.name"
@@ -26,12 +28,12 @@
       </tr>
     </thead>
     <tbody>
-      <template x-for="row in overviewPresence(kind).rows" :key="row.id">
+      <template x-for="(row, ri) in overviewPresence(kind).rows" :key="row.id">
         <tr>
           <!-- Klickziel im Kopf, nie am <th>/<td> selbst: role=button nähme
                Screenreadern die Tabellen-Navigation (DESIGN.md «Klickbare Nicht-Buttons»). -->
           <th class="overview-presence-row-head truncate" scope="row">
-            <span class="internal-link text-link"
+            <span class="internal-link text-link" :tabindex="ri === 0 ? 0 : -1"
                   @click="_openKapitelReview(row.id)"
                   :data-tip="$app.t('overview.chapterReviewOpen', { name: row.name })"
                   x-text="row.name"></span>
@@ -41,11 +43,14 @@
                 :class="{ 'overview-presence-cell--empty': cell.value === 0 }"
                 :style="{ '--cell-pct': cell.pct }"
                 :data-tip="cell.value > 0
-                  ? overviewPresenceTip(kind, cell, row)
+                  && overviewPresenceCanOpen(kind) ? overviewPresenceTip(kind, cell, row)
                   : cell.name + ', ' + row.name + ': ' + cell.value">
               <span class="overview-presence-fill"></span>
-              <template x-if="cell.value > 0">
-                <button type="button" class="heatmap-cell-btn overview-presence-btn"
+              <template x-if="cell.value > 0 && !overviewPresenceCanOpen(kind)">
+                <span class="overview-presence-num" x-text="cell.value"></span>
+              </template>
+              <template x-if="cell.value > 0 && overviewPresenceCanOpen(kind)">
+                <button type="button" class="heatmap-cell-btn overview-presence-btn" tabindex="-1"
                         @click="overviewOpenPresence(kind, cell, row)"
                         :aria-label="overviewPresenceTip(kind, cell, row)">
                   <span class="overview-presence-num" x-text="cell.value"></span>

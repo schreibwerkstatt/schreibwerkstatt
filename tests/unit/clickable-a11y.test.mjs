@@ -57,8 +57,12 @@ const ALLOW = [
     'Backdrop der Command-Palette (Klick daneben schliesst); Tastatur schliesst per Esc'],
   ['public/partials/sidebar.html', 'class="history-chevron"',
     'Chevron im Kapitelkopf; Tastatur ueber den Kopf selbst (Enter/Leertaste) und die Baum-Tastatur (book/tree/keyboard.js)'],
-  ['public/partials/bookoverview-edit-status.html', 'class="overview-tile overview-tile--area-click',
-    'Kachel mit zwei Klickzielen (Buchorganizer + Ideen-Board) darf kein role=button sein — dessen Kinder waeren fuer Screenreader unsichtbar; Flaeche ist Maus-Abkuerzung, Tastatur ueber den Titel-<button> und den Pendenzen-<button>'],
+  // Kachel mit mehreren Klickzielen: kein role=button, dessen Kinder waeren fuer
+  // Screenreader unsichtbar. Flaeche ist Maus-Abkuerzung, Tastatur ueber den
+  // Titel-<button> des Fragments tile-open-title.
+  ...['edit-status', 'counts', 'charts', 'chapter-quality'].map(p => [
+    `public/partials/bookoverview-${p}.html`, `'overview-tile--area-click': canOpen()`,
+    'Kachel mit mehreren Klickzielen, Tastatur ueber den Titel-<button> (tile-open-title.html)']),
   ['public/partials/page-revisions-viewer.html', 'class="revision-diff-body"',
     'Delegation auf die Luecken-<button> im gerenderten Diff (diff/diff-skip.js)'],
   ['public/partials/snapshots-compare.html', 'class="revision-diff-body"',

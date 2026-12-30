@@ -2,7 +2,7 @@
 // (Verteilung / Lektorat-Befunde / Lektoratszeit).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { divergingRows, median, HALF_TRACK_PCT } from '../../public/js/book-overview/diverging.js';
+import { divergingRows, median, HALF_TRACK_PCT } from '../../public/js/cards/diverging.js';
 
 const valueOf = r => r.v;
 const rows = (...vals) => vals.map((v, i) => ({ id: i + 1, v }));

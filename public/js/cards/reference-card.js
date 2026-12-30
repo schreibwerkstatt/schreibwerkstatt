@@ -63,6 +63,7 @@ import { referenceWeltfaktenMethods, referenceWeltfaktenState } from './referenc
 import { subtypIcon } from './ereignisse/subtyp.js';
 import { formatEventDateParts, hasEventYear, isPlaceholderLabel } from './ereignisse/date.js';
 import { referenceJumpMethods, referenceJumpState } from './reference-jump.js';
+import { referenceMemoryMethods } from './reference-memory.js';
 import { listWindowMethods, listWindowState } from '../list-window.js';
 
 const TABS = ['plan', 'figuren', 'orte', 'szenen', 'ereignisse', 'weltfakten', 'recherche', 'quellen', 'verwandt'];
@@ -140,7 +141,7 @@ export function registerReferenceCard() {
     init() {
       this._lifecycle = setupCardLifecycle(this, {
         showFlag: 'showReferenceCard',
-        onShow: () => this._onVisibleReference(),
+        onShow: () => { this._onVisibleReference(); this._takeReferenceView(); },
         // Reset + bei offenem Slot neu laden. Der Event kommt aus
         // _resetBookScopedState, BEVOR dort der Katalog geleert wird — erst
         // danach (Microtask) laden, sonst hielte _onVisibleReference den alten
@@ -196,6 +197,7 @@ export function registerReferenceCard() {
         { signal: this._lifecycle.signal });
       this._installReferenceJumpGuard(this._lifecycle.signal);
       this._installReferenceLiveText(this._lifecycle.signal);
+      this._installReferenceMemory(this._lifecycle.signal);
     },
 
     destroy() { this._verwandtAbort?.abort(); this._lifecycle?.destroy(); },
@@ -587,6 +589,7 @@ export function registerReferenceCard() {
     },
 
     ...listWindowMethods,
+    ...referenceMemoryMethods,
     ...referenceJumpMethods,
     ...referenceWeltfaktenMethods,
     ...referenceInterviewMethods,

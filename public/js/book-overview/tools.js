@@ -12,7 +12,7 @@
 // Zahlen rechts nur aus Daten, die die Übersicht ohnehin lädt — die Kachel holt
 // nichts nach.
 import {
-  FEATURE_GROUPS, GROUP_LABEL_KEY, featureCtx, isFeatureAvailable, unavailabilityReasonKey,
+  FEATURE_GROUPS, GROUP_LABEL_KEY, featureByKey, featureCtx, hasMinRole, isFeatureAvailable, unavailabilityReasonKey,
 } from '../cards/feature-registry.js';
 import { visiblePaletteFeatures, recentFeatures } from '../cards/palette-sections.js';
 import { persistPref } from '../app/pending-prefs.js';
@@ -64,8 +64,17 @@ export const toolsMethods = {
   // Schreibseite von `overviewToolsOpen` (Getter/Setter in book-overview-card.js,
   // an `collapsible` gekoppelt). Unverändert = kein PATCH: x-modelable spiegelt
   // den Wert beim Mount, das ist keine Wahl des Users.
+  // Einspaltig (Telefon) gilt der gespeicherte Zustand nicht: die offene Kachel
+  // füllte dort den ganzen Schirm vor dem ersten Inhalt. Sie beginnt zu, und
+  // Aufklappen merkt sich nur diese Sitzung.
+  overviewToolsIsOpen() {
+    const shell = Alpine.store('shell');
+    return shell.narrowLayout ? !!this._toolsOpenNarrow : !shell.overviewToolsCollapsed;
+  },
+
   setOverviewToolsCollapsed(collapsed) {
     const shell = Alpine.store('shell');
+    if (shell.narrowLayout) { this._toolsOpenNarrow = !collapsed; return; }
     if (shell.overviewToolsCollapsed === !!collapsed) return;
     shell.overviewToolsCollapsed = !!collapsed;
     const email = Alpine.store('session')?.currentUser?.email;
@@ -94,6 +103,21 @@ export const toolsMethods = {
       default: return '';
     }
     return n > 0 ? String(n) : '';
+  },
+
+  // Darf der User die Karte hinter einer Kachel öffnen? Die Übersicht sieht schon
+  // ein Betrachter, die meisten Karten verlangen mehr — die Kachel ist dann reine
+  // Anzeige (kein `.internal-link`), kein Klick ins Leere. Unbekannte Rolle (lädt
+  // noch) sperrt nicht, wie in der Palette.
+  overviewCanOpen(key) {
+    const feature = featureByKey(key);
+    const ctx = featureCtx();
+    if (!feature || !isFeatureAvailable(feature, ctx)) return false;
+    return !ctx.bookRole || hasMinRole(ctx.bookRole, feature.minRole);
+  },
+
+  overviewOpen(key) {
+    if (this.overviewCanOpen(key)) return window.__app[featureByKey(key).toggle]();
   },
 
   openOverviewTool(entry) {

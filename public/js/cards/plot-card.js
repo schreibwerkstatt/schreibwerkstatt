@@ -256,7 +256,10 @@ export function registerPlotCard() {
     ...abgleichState(),
     ...candidatesState(),
 
+    _plotRootEl: null, // Kartenwurzel (book/plot/acts.js#_plotRoot)
+
     init() {
+      this._plotRootEl = this.$el;
       // „im Buch ausblenden" ist eine Arbeitsgewohnheit, kein Buch-Datum —
       // darum User-Pref (buch-unabhängig), nicht FILTER_SCOPES (die tragen
       // buch-skopierte Filter aus $store.catalogUi; plotFilters lebt hier in

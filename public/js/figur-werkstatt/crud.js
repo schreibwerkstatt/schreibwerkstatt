@@ -2,7 +2,7 @@
 
 import { fetchJson } from '../utils.js';
 import { stopWerkstattJob } from './job-poll.js';
-import { loadToken } from '../cards/book-guard.js';
+import { bookStill, isSelectedBook, loadToken } from '../cards/book-guard.js';
 
 // Server-error_codes, für die die Werkstatt eine eigene Meldung hat. Alles
 // andere fällt auf die Meldung der jeweiligen Aktion zurück.
@@ -362,6 +362,7 @@ export const crudMethods = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name }),
       });
+      if (!isSelectedBook(bookId)) return;
       this.drafts = [row, ...this.drafts];
       this.creating = false;
       this.newName = '';
@@ -369,7 +370,7 @@ export const crudMethods = {
       this.loadLinkHints?.();
       this.errorMessage = '';
     } catch (e) {
-      this.errorMessage = werkstattErrorText(e, 'werkstatt.error.create');
+      if (isSelectedBook(bookId)) this.errorMessage = werkstattErrorText(e, 'werkstatt.error.create');
     } finally {
       this.busy = false;
     }
@@ -406,6 +407,7 @@ export const crudMethods = {
     // wird in _mountMindmap nach show() gesetzt). Sonst Server-State behalten.
     const exported = this._jmDraftId === sel.id ? this._exportMindmap() : null;
     const mindmap = exported || sel.mindmap;
+    const still = bookStill();
     this.busy = true;
     try {
       const updated = await fetchJson(`/draft-figures/${sel.id}`, {
@@ -422,6 +424,7 @@ export const crudMethods = {
           expectedUpdatedAt: sel.updated_at || null,
         }),
       });
+      if (!still()) return true;
       this.drafts = this.drafts.map(d => d.id === updated.id ? updated : d);
       this.errorMessage = '';
       this._markMindmapClean(gen);
@@ -430,6 +433,7 @@ export const crudMethods = {
       if (mindmapChanged) this.loadArc?.();
       return true;
     } catch (e) {
+      if (!still()) return false;
       if (e?.code === 'DRAFT_CONFLICT' && e.body?.current) {
         this.busy = false;
         return this._resolveSaveConflict(sel.id, e.body.current);
@@ -480,7 +484,7 @@ export const crudMethods = {
     if (!id || !this.drafts.some(d => d.id === id)) return;
     const app = window.__app;
     const ok = await app.appConfirm({
-      message: app.t('werkstatt.confirmDelete'),
+      message: app.t('werkstatt.confirmDelete', { name: this.drafts.find(d => d.id === id).name }),
       danger: true,
     });
     if (!ok) return;
@@ -507,10 +511,11 @@ export const crudMethods = {
   },
 
   async _doDelete(id) {
-    const app = window.__app;
+    const still = bookStill();
     this.busy = true;
     try {
       await fetchJson(`/draft-figures/${id}`, { method: 'DELETE' });
+      if (!still()) return;
       const wasSelected = this.selectedDraftId === id;
       // Nur die Mindmap der GELÖSCHTEN Figur abräumen. Eine andere Figur aus der
       // Liste (⋯-Menü) zu löschen, darf die offene Mindmap nicht anfassen: ohne
@@ -533,7 +538,7 @@ export const crudMethods = {
         if (this.drafts.length > 0) this.selectDraft(this.drafts[0].id);
       }
     } catch (e) {
-      this.errorMessage = werkstattErrorText(e, 'werkstatt.error.delete');
+      if (still()) this.errorMessage = werkstattErrorText(e, 'werkstatt.error.delete');
     } finally {
       this.busy = false;
     }

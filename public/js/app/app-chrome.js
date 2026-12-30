@@ -239,6 +239,11 @@ export const appChromeMethods = {
     return new Promise(resolve => { this._confirmDialogResolve = resolve; });
   },
 
+  // Offene Rückfrage als «nicht entschieden» (null, wie Esc) schliessen.
+  _dismissConfirmDialog() {
+    if (this._confirmDialogResolve) this._resolveConfirmDialog(null);
+  },
+
   _resolveConfirmDialog(value) {
     const r = this._confirmDialogResolve;
     const wasInput = this.confirmDialogInput;

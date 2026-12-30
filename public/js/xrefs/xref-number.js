@@ -58,10 +58,21 @@ export function defaultChapterLabels(chapters) {
  *  gerenderter Einheit, nicht pro Abbildung — sonst ist die Nummernfolge im
  *  fertigen Dokument nicht mehr nachvollziehbar.
  *
+ *  OHNE LEGENDE KEINE NUMMER: ein Anker mit leerer `caption` zaehlt nicht mit
+ *  (Schmuckbild, unbeschriftete Tabelle). Es gaebe keine Stelle, an der seine
+ *  Nummer stehen koennte — im Dokument entstuende eine Luecke, im Verzeichnis
+ *  eine leere Zeile. Fehlt das Feld ganz, zaehlt der Anker.
+ *
+ *  DOPPELTE ID (kopierte Abbildung): die erste Fundstelle zaehlt, die Kopie
+ *  verbraucht keine Nummer — auch ein Link springt zur ersten.
+ *
  *  @returns {Map<string,string>} bid → Nummer („3.2" bzw. „7")
  */
 export function anchorNumbers(anchors, chapterLabels) {
-  const list = (anchors || []).filter(a => a && a.bid);
+  const seen = new Set();
+  const list = (anchors || []).filter(a => a && a.bid
+    && (a.caption == null || String(a.caption).trim() !== '')
+    && !seen.has(a.bid) && seen.add(a.bid));
   const labels = chapterLabels instanceof Map ? chapterLabels : new Map();
 
   const perChapter = list.every(a => a.chapterId != null && labels.has(String(a.chapterId)));
@@ -124,6 +135,7 @@ export function buildXrefNumbers({ chapters = [], anchors = [], chapterLabels = 
     const kind = a.kind || 'figure';
     const target = kind === 'table' ? table : figure;
     const nums = kind === 'table' ? tblNums : figNums;
+    if (target.get(a.bid)?.title) continue; // Kopie: Nummer und Titel der ersten
     target.set(a.bid, { number: nums.get(a.bid) || null, title: a.caption || '' });
   }
 

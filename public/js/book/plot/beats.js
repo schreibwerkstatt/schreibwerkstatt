@@ -13,7 +13,7 @@ export const beatsMethods = {
 
   // Das Eingabefeld einer Add-Zone refokussieren (nach dem Stapeln eines Beats).
   _focusAddInput(scopeSelector) {
-    this.$root?.querySelector(`${scopeSelector} .plot-add-beat-input`)?.focus();
+    this._plotRoot()?.querySelector(`${scopeSelector} .plot-add-beat-input`)?.focus();
   },
 
   // Gemeinsamer Speicherpfad. cancel/refocus/close kapseln den einzigen

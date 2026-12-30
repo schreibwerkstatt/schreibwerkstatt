@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 
 import { computeFortschritt, BRACH_DAYS } from '../../public/js/cards/kapitel-fortschritt.js';
 import { MANUSKRIPT_STATUS } from '../../public/js/redaktion/status.js';
+import { statusSegments } from '../../public/js/cards/stacked-bar.js';
+
+const segs = (f) => statusSegments(f.counts, CHAIN, (k) => k).map(s => [s.key, s.segCls.replace('overview-stacked-seg--', ''), s.n]);
 
 const NOW = new Date('2026-10-11T12:00:00Z');
 const daysAgo = (n) => new Date(NOW.getTime() - n * 86400000).toISOString();
@@ -30,7 +33,7 @@ test('Verteilung ueber die Kette, Segmente in Ketten-Reihenfolge, leere weggelas
   assert.equal(f.doneN, 1);
   assert.equal(f.stale, 1);
   assert.equal(f.brachDays, BRACH_DAYS);
-  assert.deepEqual(f.segments.map(s => [s.key, s.cls, s.n]), [
+  assert.deepEqual(segs(f), [
     ['rohfassung', 'status0', 1],
     ['redigiert', 'status2', 1],
     ['final', 'status3', 1],
@@ -59,7 +62,7 @@ test('Liegt brach: Liste gedeckelt, Gesamtzahl bleibt', () => {
 test('Ohne gesetzte Stufe: set 0, alles „ohne"', () => {
   const f = computeFortschritt(PAGES, {}, CHAIN, { now: NOW });
   assert.equal(f.set, 0);
-  assert.deepEqual(f.segments.map(s => s.key), ['ohne']);
+  assert.deepEqual(segs(f).map(s => s[0]), ['ohne']);
 });
 
 test('Leerer Scope', () => {

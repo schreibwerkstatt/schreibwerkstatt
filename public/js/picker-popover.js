@@ -51,6 +51,7 @@ export const pickerPopoverMethods = {
   // Anker-Element — Letzteres, wenn zwischen Klick und Oeffnen ein `await`
   // liegt (danach ist `currentTarget` null) oder der Klick aus einem Menue
   // kommt, das beim Oeffnen verschwindet (dann dessen Trigger nehmen).
+  // `{ currentTarget, point }` verankert am Punkt (Graph-Menue).
   // `refName` = x-ref des Popover-Elements, `cancel` = Abbruch des Pickers
   // (setzt dessen Zustand zurueck und ruft `_releasePickerPopover`).
   // `w`/`h` = Schaetzung, falls der Konsument `--picker-popover-w` aendert.
@@ -66,7 +67,9 @@ export const pickerPopoverMethods = {
     // Im Native-Vollbild laege ein <body>-Kind hinter dem ::backdrop:
     // zur Anzeigezeit unter den sichtbaren Host haengen (sonst No-Op).
     mountInTopLayer(this.$refs[refName], trigger);
-    this._pickerPopoverRect = trigger?.getBoundingClientRect?.() || null;
+    const p = anchor?.point;
+    this._pickerPopoverRect = p ? { top: p.y, bottom: p.y, left: p.x, right: p.x }
+      : trigger?.getBoundingClientRect?.() || null;
     if (this._pickerPopoverRect) {
       this.pickerPopoverPos = computePopoverPos(this._pickerPopoverRect, w, h);
     }
@@ -85,6 +88,11 @@ export const pickerPopoverMethods = {
       // `stopPropagation` im Ziel ihn nicht verschluckt. Wie die Combobox.
       document.addEventListener('mousedown', (e) => {
         const el = this.$refs[this._pickerPopoverRef];
+        // Eine Rueckfrage, die der Picker selbst gestellt hat, liegt ueber ihm:
+        // ein Klick darin ist kein Klick daneben. Sonst waeren Auswahl und eine
+        // folgende Fehlermeldung weg, bevor man sie sieht.
+        const dlg = e.target.closest?.('dialog');
+        if (dlg && !dlg.contains(el)) return;
         if (el && !el.contains(e.target)) this._pickerPopoverCancel?.();
       }, { capture: true, signal: this._pickerPopoverDismiss.signal });
     }

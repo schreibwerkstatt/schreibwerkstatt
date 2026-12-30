@@ -1,6 +1,7 @@
 ---
 description: Versionsnummer erhöhen + Git-Tag + GitHub-Release erstellen
 argument-hint: "[patch|minor|major|x.y.z]  (Default: patch)"
+disable-model-invocation: true
 allowed-tools: Bash(git:*), Bash(gh:*), Bash(npm run version:sync), Bash(npm run sw:manifest), Bash(npm run squash:regen), Bash(npm run test:unit), Bash(npm run test:ci), Bash(npm run test:release), Bash(npm run stable:status), Bash(npm run ci:wait:*), Bash(npm run check:clients:*), Bash(npm run test:affected:*), Bash(node --test:*), Bash(find:*), Agent, AskUserQuestion, Read, Edit, Write
 ---
 

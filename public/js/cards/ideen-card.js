@@ -14,6 +14,7 @@ import { EVT } from '../events.js';
 import { takeCardRequest, CARD_REQUEST } from './card-request.js';
 import { applyQuoteToInput } from '../editor/aside-hotkeys.js';
 import { isSelectedBook } from './book-guard.js';
+import { takeAsideRestore } from '../app/page-view-memory.js';
 
 export function registerIdeenCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
@@ -76,7 +77,8 @@ export function registerIdeenCard() {
           // Ins Feld nur, wenn sich der Fokus während des Ladens nicht bewegt hat:
           // das Zitat-Kürzel fokussiert selbst, und wer schon mit Esc in den Text
           // zurück ist oder woanders klickt, bekäme ihn sonst entrissen.
-          let focusMoved = false;
+          // Zurück/Neuladen stellt nur die Leiste wieder her, ohne den Fokus zu nehmen.
+          let focusMoved = !!takeAsideRestore('ideen');
           const onFocus = () => { focusMoved = true; };
           document.addEventListener('focusin', onFocus, true);
           try {

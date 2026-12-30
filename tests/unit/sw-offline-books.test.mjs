@@ -539,6 +539,23 @@ test('Werkstatt-Listen liegen in der Kopie, sw-domain liefert sie offline, Entfe
   assert.deepEqual(caches.paths(OFF), ['/__offline-books']);
 });
 
+test('Übersicht eines offline gehaltenen Buchs: nie geöffnet lesbar, auch für einen Request mit skip', async () => {
+  const caches = makeCaches();
+  const server = serverFor([{ id: 10, updated_at: 'a' }, { id: 11, updated_at: 'a' }]);
+  server.routes['/overview/5'] = { parts: { coverage: { data: 1 }, figuren: { data: { figuren: [1] } } } };
+  server.routes['/history/book-stats/5'] = [{ chars: 7 }];
+  const ctx = load({ caches, server });
+  await ctx.__swOffline._syncBook(5);
+  server.offline = true;
+  const get = async (p) => { const r = await ctx.__swDomain.respond(new FakeRequest(p), null); return r.json(); };
+  assert.deepEqual(Object.keys((await get('/overview/5')).parts), ['coverage', 'figuren']);
+  assert.deepEqual(Object.keys((await get('/overview/5?skip=figuren')).parts), ['coverage']);
+  assert.deepEqual(await get('/history/book-stats/5'), [{ chars: 7 }], 'Umfangs-Verlauf der Übersicht');
+
+  await ctx.__swOffline._removeBook(5);
+  assert.deepEqual(caches.paths(OFF), ['/__offline-books']);
+});
+
 test('refreshDomain ersetzt nur Kopien angehefteter Bücher', async () => {
   const caches = makeCaches();
   const server = serverFor([{ id: 10, updated_at: 'a' }, { id: 11, updated_at: 'a' }]);
@@ -614,4 +631,25 @@ test('Anheften, Öffnen, Automatik-ein und Drift syncen ohne Abstand', async () 
   posted.length = 0;
   for (const trigger of ['pin', 'open', 'auto-on', 'drift']) await ctx.__swOffline._syncBook(5, trigger);
   assert.deepEqual(posted.filter((m) => m.type === 'offline-book-synced').map((m) => m.trigger), ['pin', 'open', 'auto-on', 'drift']);
+});
+
+test('Übersicht mit ausgefallenem Teil ersetzt beim Sync die vollständige Kopie nicht', async () => {
+  const caches = makeCaches();
+  const server = serverFor([{ id: 10, updated_at: 'a' }, { id: 11, updated_at: 'a' }]);
+  server.routes['/overview/5'] = { parts: { coverage: { data: 1 } } };
+  const ctx = load({ caches, server });
+  await ctx.__swOffline._syncBook(5);
+  const cache = await caches.open(OFF);
+  const copy = async () => (await cache.match(ORIGIN + '/overview/5'))?.body;
+  const good = await copy();
+  assert.match(good, /"data":1/);
+  // Listen-Abstand abgelaufen: der nächste Sync holt sie neu.
+  const meta = JSON.parse((await cache.match(ORIGIN + '/__offline-books')).body);
+  for (const b of Object.values(meta.books)) for (const k of Object.keys(b)) if (/domain/i.test(k)) b[k] = null;
+  await cache.put(ORIGIN + '/__offline-books', new FakeResponse(JSON.stringify(meta)));
+  server.routes['/overview/5'] = { parts: { coverage: { error: 'HTTP 500' } } };
+  ctx.__fetched.length = 0;
+  await ctx.__swOffline._syncBook(5);
+  assert.ok(ctx.__fetched.includes('/overview/5'), 'Vorbedingung: neu geholt');
+  assert.equal(await copy(), good);
 });

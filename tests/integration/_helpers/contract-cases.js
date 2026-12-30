@@ -77,6 +77,7 @@ const CASES = [
     body: () => ({ book_id: C.BOOK, chapter_id: C.CH_SUB, name: '2026-10-18', html: '<p>Tagebuch.</p>' }) },
   { name: 'chapter-create', op: 'POST /content/chapters', method: 'POST', path: '/content/chapters', status: 200,
     body: () => ({ book_id: C.BOOK, name: 'Oktober', position: 10, parent_chapter_id: C.CH_PART }) },
+  { name: 'page-delete-locked', op: 'DELETE /content/pages/{page_id}', method: 'DELETE', path: p(C.PAGE_LOCKED), status: 423 },
   { name: 'page-delete', op: 'DELETE /content/pages/{page_id}', method: 'DELETE', path: p(C.PAGE_GONE), status: 200 },
   { name: 'sync-delta', op: 'GET /content/books/{book_id}/sync', path: (st) => `/content/books/${C.BOOK}/sync?since=${encodeURIComponent(st.syncNow)}&since_id=0&limit=200`, status: 200 },
   { name: 'device-ping', op: 'POST /content/books/{book_id}/device-ping', method: 'POST', path: `/content/books/${C.BOOK}/device-ping`, status: 200,

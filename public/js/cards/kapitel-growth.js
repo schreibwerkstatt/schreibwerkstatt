@@ -23,6 +23,7 @@
 //     das Datum darum immer dazu.
 import { localIsoDate } from '../utils.js';
 import { isoAddDays, isoDaysBetween as isoDiffDays } from '../utils/iso-day.js';
+import { sparklineGeometry } from './sparkline.js';
 
 // Obergrenze der Kurvenpunkte. Die Achse wird in gleich breite Zeitscheiben
 // geteilt: gleich weite Punkte UND zeitproportionale Lage zugleich. Bei kurzen
@@ -93,23 +94,6 @@ export function bucketSeries(points, todayIso, maxPoints = MAX_POINTS) {
   return out;
 }
 
-/** SVG-Geometrie der Kurve (Pfad, Flaeche, Endpunkt) im gegebenen Viewbox. */
-export function growthGeometry(buckets, { w = 480, h = 96, pad = 4 } = {}) {
-  const data = buckets.map(b => b.chars);
-  const min = Math.min(...data);
-  const max = Math.max(...data);
-  const span = Math.max(1, max - min);
-  const stepX = data.length > 1 ? (w - 2 * pad) / (data.length - 1) : 0;
-  const pts = data.map((v, i) => [
-    pad + i * stepX,
-    h - pad - ((v - min) / span) * (h - 2 * pad),
-  ]);
-  const d = pts.map((p, i) => (i === 0 ? 'M' : 'L') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
-  const area = `${d} L ${pts[pts.length - 1][0].toFixed(1)},${(h - pad).toFixed(1)}`
-             + ` L ${pts[0][0].toFixed(1)},${(h - pad).toFixed(1)} Z`;
-  return { d, area, endX: pts[pts.length - 1][0], endY: pts[pts.length - 1][1], w, h };
-}
-
 /**
  * Vollstaendiges Modell der Kachel.
  *
@@ -153,8 +137,7 @@ export function computeGrowth(chapters, ids, scopePages, tokEsts, opts = {}) {
   const startChars = withBase[0].chars;
   const net = liveChars - startChars;
   return {
-    points: buckets,
-    geometry: growthGeometry(buckets, opts.viewBox),
+    ...sparklineGeometry(buckets),
     firstIso,
     lastChangeIso,
     days: isoDiffDays(firstIso, todayIso) + 1,

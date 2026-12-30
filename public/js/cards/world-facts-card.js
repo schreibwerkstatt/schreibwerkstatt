@@ -18,7 +18,7 @@ import { startPoll, isCancelledJob } from './job-helpers.js';
 import { isSelectedBook, loadToken } from './book-guard.js';
 import { listWindowState, listWindowMethods } from '../list-window.js';
 import { actionMenuState, actionMenuMethods } from '../action-menu.js';
-import { isRowBodyClick, isFloatingLayerClick } from '../row-click.js';
+import { isRowBodyClick } from '../row-click.js';
 
 // Harte Kategorie-Gruppierung — SSoT für Reihenfolge + Icon je Key. Spiegelt die
 // Whitelist FAKT_KATEGORIE_WL (db/schema.js) und das Prompt-Enum
@@ -58,7 +58,12 @@ const FC_START_ERROR_KEYS = {
   FACTCHECK_DISABLED: 'kontinuitaet.faktencheck.disabled',
 };
 
-const _emptyEdit = () => ({ mode: null, id: null, draft: { kategorie: 'sonstiges', subjekt: '', fakt: '', chapter_ids: [] }, busy: false, error: '' });
+const _emptyEdit = () => ({ mode: null, id: null, draft: { kategorie: 'sonstiges', subjekt: '', fakt: '', chapter_ids: [] }, busy: false, error: '', rescued: false, orig: null });
+
+const faktDraft = (f) => ({
+  kategorie: _normKat(f.kategorie), subjekt: f.subjekt || '', fakt: f.fakt || '',
+  chapter_ids: (f.chapter_refs || []).filter(r => r.manual).map(r => r.chapter_id),
+});
 
 const _katRank = new Map(KAT_ORDER.map((k, i) => [k, i]));
 // Pure: Fakten zum selben Subjekt beisammen, Subjekte in der Reihenfolge ihres
@@ -130,6 +135,7 @@ export function registerWorldFactsCard() {
     wfFactcheck: { bookOptIn: false, kategorien: [] },
     // Verworfene Analyse-Aussagen (gelöscht/ersetzt), wiederherstellbar.
     wfAusgeblendet: [],
+    wfLoadError: '',
     // world_facts.id der laufenden Einzelprüfung (null = Gesamtlauf oder keiner).
     wfFcFactId: null,
     wfFcRunning: false,
@@ -160,7 +166,7 @@ export function registerWorldFactsCard() {
         timerKeys: ['_wfFcPollTimer'],
         resetState: {
           fakten: [], wfUpdatedAt: null, wfScanned: false, wfOpenGroups: {},
-          wfFactcheck: { bookOptIn: false, kategorien: [] }, wfAusgeblendet: [], wfFcFactId: null,
+          wfFactcheck: { bookOptIn: false, kategorien: [] }, wfAusgeblendet: [], wfLoadError: '', wfFcFactId: null,
           wfFcRunning: false, wfFcProgress: 0,
           wfFcStatusKey: '', wfFcStatusParams: null, wfFcResult: null, wfFcError: '',
           wfEdit: _emptyEdit(), wfOpenId: null, ...listWindowState(WF_GROUP_STEP),
@@ -208,10 +214,8 @@ export function registerWorldFactsCard() {
     },
     // Klick daneben (Inline-Edit, public/CLAUDE.md «Edit-Formulare») — nur beim
     // Bearbeiten, nicht bei der Neuanlage: kein Request läuft, leere Aussage
-    // verwirft. Klicks in schwebende Ebenen (Rechtschreib-Popover, Dialog, Menü)
-    // zählen nicht.
-    async wfCommitEdit(ev) {
-      if (ev && isFloatingLayerClick(ev)) return;
+    // verwirft.
+    async wfCommitEdit() {
       const e = this.wfEdit;
       if (e.mode !== 'edit' || e.busy) return;
       if (!e.draft.fakt.trim()) { this.wfCancelEdit(); return; }
@@ -230,6 +234,7 @@ export function registerWorldFactsCard() {
       try {
         const data = await fetchJson('/world-facts/' + bookId);
         if (!isCurrent()) return;
+        this.wfLoadError = '';
         if (silent && wfSameResponse(data, this)) return;
         const prevOpen = silent ? this.wfOpenGroups : {};
         this.fakten = data?.fakten || [];
@@ -241,13 +246,26 @@ export function registerWorldFactsCard() {
         };
         this.wfAusgeblendet = Array.isArray(data?.ausgeblendet) ? data.ausgeblendet : [];
         this._memos = {};
+        this._wfSettleGoneEdit();
         // Glossar startet aufgeklappt — reine Nachschlage-Ansicht, alle Gruppen offen.
         const open = {};
         for (const k of this.wfKategorieListe) open[k] = prevOpen[k] ?? true;
         this.wfOpenGroups = open;
       } catch (e) {
         console.error('[loadWorldFacts]', e);
+        if (isCurrent() && !silent) this.wfLoadError = tFetchError(e);
       }
+    },
+
+    // Der Fakt im offenen Formular ist weg (Analyse, zweiter Tab): Unverändertes
+    // schliesst, Getipptes bleibt als neuer Fakt stehen. `rescued` hält ihn ungespeichert
+    // (x-unsaved nähme den Entwurf sonst als Ausgangsstand des neuen Formulars).
+    _wfSettleGoneEdit() {
+      const e = this.wfEdit;
+      if (e.mode !== 'edit' || e.busy || this.fakten.some(f => f.id === e.id)) return;
+      const same = sameData(e.orig, e.draft);
+      this.wfEdit = same ? _emptyEdit()
+        : { ...e, mode: 'new', id: null, rescued: true, error: window.__app.t('weltfakten.edit.gone') };
     },
 
     // Memo-Helper (cards/card-memo.js); Reset bei Reload.
@@ -438,10 +456,7 @@ export function registerWorldFactsCard() {
       this.wfOpenId = f.id;
       this.wfEdit = {
         ..._emptyEdit(), mode: 'edit', id: f.id,
-        draft: {
-          kategorie: _normKat(f.kategorie), subjekt: f.subjekt || '', fakt: f.fakt || '',
-          chapter_ids: (f.chapter_refs || []).filter(r => r.manual).map(r => r.chapter_id),
-        },
+        draft: faktDraft(f), orig: faktDraft(f),
       };
     },
 
@@ -460,12 +475,16 @@ export function registerWorldFactsCard() {
       const bookId = Alpine.store('nav').selectedBookId;
       const e = this.wfEdit;
       if (!bookId || !e.mode || e.busy || !e.draft.fakt.trim()) return;
+      // Nur Geändertes senden: ein unberührtes Feld kann ein zweiter Tab inzwischen
+      // geändert haben, der alte Wert von hier setzte es zurück.
+      const felder = Object.keys(e.draft).filter(k => e.mode === 'new' || !sameData(e.draft[k], e.orig[k]));
+      if (!felder.length) { this.wfEdit = _emptyEdit(); return; }
+      const body = Object.fromEntries(felder.map(k => [k, k === 'chapter_ids' ? (e.draft[k] || []).map(Number) : e.draft[k]]));
       e.busy = true;
       e.error = '';
       try {
         const url = e.mode === 'new' ? `/world-facts/${bookId}` : `/world-facts/${bookId}/${e.id}`;
-        await sendJson(url, e.mode === 'new' ? 'POST' : 'PATCH',
-          { ...e.draft, chapter_ids: (e.draft.chapter_ids || []).map(Number) });
+        await sendJson(url, e.mode === 'new' ? 'POST' : 'PATCH', body);
         if (!isSelectedBook(bookId)) return;
         this.wfEdit = _emptyEdit();
         await this.loadWorldFacts();
@@ -488,7 +507,10 @@ export function registerWorldFactsCard() {
         this._wfAlertError(bookId, err);
         return;
       }
-      if (isSelectedBook(bookId)) await this.loadWorldFacts();
+      if (!isSelectedBook(bookId)) return;
+      // Stand das Formular dieses Fakts offen, gehört es zu keiner Zeile mehr.
+      if (this.wfEdit.id === f.id) this.wfCancelEdit();
+      await this.loadWorldFacts();
     },
 
     // Fehler einer Pflege-Aktion als Hinweis — nicht nach Buchwechsel und nicht

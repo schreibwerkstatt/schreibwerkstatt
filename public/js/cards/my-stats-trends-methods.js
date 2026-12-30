@@ -66,6 +66,7 @@ export const myStatsTrendMethods = {
   myStatsOverallForecastLabel() {
     const f = this.myStatsOverallForecast();
     if (!f.hasData) return '';
+    if (f.short) return window.__app.tn('mystats.overallForecast.short', f.booksOpen);
     if (f.stalled) return window.__app.tn('mystats.overallForecast.stalled', f.booksOpen);
     return window.__app.tn('mystats.overallForecast.eta', f.booksOpen, {
       date: this.myStatsDateLabel(f.forecastDate),

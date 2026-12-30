@@ -2,22 +2,17 @@
      (nur die eigenen). Fehlt die Gesamtnote, zeigt die Kachel weder Sterne noch
      Trend (siehe book-overview/review.js#reviewScore). -->
 <template x-if="overviewLastReview">
-  <div class="overview-tile internal-link"
-       @click="$app.toggleBookReviewCard()"
+  <div class="overview-tile" :class="{ 'internal-link': overviewCanOpen('review') }"
+       @click="overviewOpen('review')"
        :aria-label="overviewReviewAria()"
-       :data-tip="$app.t('overview.openReview')">
+       :data-tip="overviewCanOpen('review') ? $app.t('overview.openReview') : null">
     <div class="overview-tile-head">
       <div class="overview-tile-label" x-text="$app.t('overview.lastReview')"></div>
       <span class="overview-tile-scope" x-text="$app.t('overview.scope.own')"></span>
     </div>
     <div class="overview-stars" x-show="overviewReviewScore() !== null"
-         :aria-label="overviewStarsAriaLabel()" :data-tip="overviewStarsAriaLabel()">
-      <template x-for="(s, i) in overviewStars(overviewReviewScore())" :key="i">
-        <span class="overview-star"
-              :class="s.full ? 'overview-star--full' : s.half ? 'overview-star--half' : 'overview-star--empty'"
-              aria-hidden="true">★</span>
-      </template>
-    </div>
+         :aria-label="overviewStarsAriaLabel()" :data-tip="overviewStarsAriaLabel()"
+         x-html="renderStars(overviewReviewScore())"></div>
     <div class="card-hint" x-show="overviewReviewScore() === null" x-cloak
          x-text="$app.t('overview.reviewNoScore')"></div>
     <div class="overview-review-meta">

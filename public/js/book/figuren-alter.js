@@ -187,11 +187,16 @@ export const figurenAlterMethods = {
       const data = await fetchJson(`/figures/${encodeURIComponent(bookId)}/alter`);
       if (!isSelectedBook(bookId)) return;
       this.figurenAlterData = data;
+      // Meldung des gescheiterten Ladens zurücknehmen; ein laufender Scan behält seine.
+      if (this._figurenAlterRetry && !this.figurenAlterLoading) this.figurenAlterStatus = '';
+      this._figurenAlterRetry = false;
       this._figurenAlterLoadedBookId = String(bookId);
       this._memos = {};
     } catch (e) {
       if (e?.name === 'AbortError' || !isSelectedBook(bookId)) return;
-      this.figurenAlterData = null;
+      // Die Tabelle desselben Buchs bleibt neben der Fehlermeldung stehen; beim
+      // naechsten Oeffnen des Reiters wird neu geladen.
+      this._figurenAlterRetry = true;
       this.figurenAlterStatus = this._t('figuren.alter.loadError');
     }
   },
@@ -200,7 +205,7 @@ export const figurenAlterMethods = {
   async ensureFigurenAlter() {
     const bookId = String(Alpine.store('nav').selectedBookId || '');
     if (!bookId) return;
-    if (this.figurenAlterData && this._figurenAlterLoadedBookId === bookId) return;
+    if (this.figurenAlterData && !this._figurenAlterRetry && this._figurenAlterLoadedBookId === bookId) return;
     await this.loadFigurenAlter();
   },
 

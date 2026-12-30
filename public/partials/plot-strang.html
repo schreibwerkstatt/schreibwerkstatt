@@ -17,8 +17,8 @@
               <span class="plot-strang-akte" x-show="row.leereAkte.length"
                     x-text="$app.t('plot.strang.leereAkte', { akte: row.leereAkte.map(a => a.name).join(', ') })"></span>
             </div>
-            <button type="button" class="btn-compact" @click="developThread(row.thread)"
-                    :data-tip="$app.t('plot.strang.developTip')" x-text="$app.t('plot.strang.develop')"></button>
+            <button type="button" class="icon-btn icon-btn--ghost" @click="developThread(row.thread)"
+                    :data-tip="$app.t('plot.strang.develop') + ': ' + $app.t('plot.strang.developTip')" :aria-label="$app.t('plot.strang.develop')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square-plus"/></svg></button>
           </li>
         </template>
       </ul>

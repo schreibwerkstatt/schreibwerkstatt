@@ -35,6 +35,14 @@ test('Zeichenziel: Prozent aus den Zeichen, fertig erst beim Erreichen', () => {
   assert.equal(sprintProgress(s, 6000, at(900)).done, true);
 });
 
+test('100 % steht erst am Ziel, nie aufgerundet davor', () => {
+  const zeichen = { startedAt: START, plannedSeconds: null, goalChars: 1000, charsStart: 5000 };
+  assert.equal(sprintProgress(zeichen, 5999, at(60)).pct, 99);
+  assert.equal(sprintProgress(zeichen, 6000, at(60)).pct, 100);
+  const zeit = { startedAt: START, plannedSeconds: 600, goalChars: null, charsStart: 0 };
+  assert.equal(sprintProgress(zeit, 0, at(599)).pct, 99);
+});
+
 test('Netto: Löschen zieht ab, Prozent bleibt bei 0', () => {
   const s = { startedAt: START, plannedSeconds: null, goalChars: 1000, charsStart: 5000 };
   const p = sprintProgress(s, 4800, at(60));

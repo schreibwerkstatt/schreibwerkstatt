@@ -580,3 +580,16 @@ test('Figuren-Merge: verstorben und Todesdatum der Quelle gehen aufs Ziel über'
   mergeFigures(b, USER, src, tgt);
   assert.deepEqual({ ...db.prepare('SELECT verstorben, todestag FROM figures WHERE id = ?').get(tgt) }, { verstorben: 1, todestag: '1972' });
 });
+
+test('Merge im Vorband: die übernommenen Einträge des Folgebands zeigen danach auf das Ziel', () => {
+  const b1 = newBook(), b2 = newBook();
+  const src = addFigur(b1, 'fig_1', 'Anni'), tgt = addFigur(b1, 'fig_2', 'Anna');
+  const folge = addFigur(b2, 'fig_1', 'Anna', { origin_figure_id: src });
+  mergeFigures(b1, USER, src, tgt);
+  assert.equal(db.prepare('SELECT origin_figure_id o FROM figures WHERE id = ?').get(folge).o, tgt);
+  const os1 = addOrt(b1, 'ort_1', 'Hof'), ot = addOrt(b1, 'ort_2', 'Bauernhof');
+  const ofolge = addOrt(b2, 'ort_1', 'Hof', { origin_location_id: os1 });
+  mergeLocations(b1, USER, os1, ot);
+  assert.equal(db.prepare('SELECT origin_location_id o FROM locations WHERE id = ?').get(ofolge).o, ot);
+  assert.ok(fkClean());
+});

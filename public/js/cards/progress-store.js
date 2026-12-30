@@ -30,6 +30,11 @@
 //   dailyProgressFailed        — Schlüssel der Endpoints, die auch nach Retry
 //                                ausgefallen sind ('stats' | 'settings'); die
 //                                Übersicht zeigt daraus ihren Fehlerhinweis.
+//   dailyProgressDay           — Tag, dem der Verlauf angehört; am nächsten Tag
+//                                fehlt ihm der Vortags-Snapshot (boot/day-watch.js).
+//   today                      — heutiger Kalendertag, vom Tages-Tick nachgezogen.
+
+import { localIsoDate } from '../utils.js';
 
 export function registerProgressStore() {
   if (typeof window === 'undefined' || !window.Alpine) return;
@@ -40,6 +45,8 @@ export function registerProgressStore() {
     dailyProgressIsFinished: false,
     dailyProgressDailyGoalChars: null,
     dailyProgressFailed: [],
+    dailyProgressDay: null,
+    today: localIsoDate(),
     // Header-Ring-Mini-Popover (heute · Serie · 7-Tage-Verlauf). UI-Toggle,
     // lebt hier weil der Ring direkt im Root-Header rendert (keine Host-Karte).
     popoverOpen: false,

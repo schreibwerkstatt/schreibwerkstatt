@@ -31,6 +31,11 @@
             "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/release-guard.js\"",
             "statusMessage": "Offenen Release schuetzen"
+          },
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/review-readonly-guard.js\"",
+            "statusMessage": "Nur-lesen-Regel der Pruef-Agenten pruefen"
           }
         ]
       }

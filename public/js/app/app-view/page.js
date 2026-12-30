@@ -2,6 +2,8 @@
 import { EVT, _withCardTransition, clearDraft, endViewSwitch, startViewSwitch, contentRepo, decorateMentions, escHtml, fetchJson, getDeviceId, readDraft, setLastPageId, settleUnsaved, unsavedBlocks } from './_shared.js';
 import { lsSet, lsRemove } from '../../safe-storage.js';
 import { markLeadingEmptyParas } from '../../editor/notebook/read-view.js';
+import { flushAsideRestore, offerAsideRestore, recallPageView, rememberPageView, restoreTextAnchor } from '../page-view-memory.js';
+import { tFetchError } from '../../i18n.js';
 import { isEmptyManuscript } from '../../editor/shared/empty-content.js';
 
 // Wie lange `selectPage` aus einer anderen Karte auf den Seiteninhalt wartet,
@@ -14,8 +16,10 @@ export const pageMethods = {
   // Textstelle (gotoPageById mit `snippet`). Ein Karten-Scroll daneben liefe als
   // zweite Smooth-Animation gegen den Sprung — gleiche Regel wie bei
   // toggleXxxCard({ skipCardScroll }).
+  // `restoreView`: Zurück/Vorwärts oder Neuladen — Leiste und Textstelle kommen
+  // so wieder, wie der Abschnitt verlassen wurde (app/page-view-memory.js).
   // Rückgabe false: der User hat den Wechsel in der Rückfrage abgelehnt.
-  async selectPage(p, { skipCardScroll = false } = {}) {
+  async selectPage(p, { skipCardScroll = false, restoreView = false } = {}) {
     // Auch der Re-Klick auf den offenen Abschnitt schliesst die mobile
     // Schublade (der Hash ändert sich dann nicht, `_writeHash` greift nicht).
     this.closeSidebarDrawer?.();
@@ -61,6 +65,11 @@ export const pageMethods = {
     // Chat und Referenz schliessen weiter: beide tragen Zustand der verlassenen
     // Seite (Chat-Sitzung, Lektorat-Snapshot).
     const keepIdeen = this.asideSlot === 'ideen' && this.ideenScope === 'page';
+    // Der gemerkte Stand geht vor, auch ein gemerktes «zu».
+    const memo = restoreView ? recallPageView(p.id) : null;
+    if (memo?.slot === 'chat' && !this.canReview()) memo.slot = null;
+    const aside = memo ? memo.slot : (keepIdeen ? 'ideen' : null);
+    const keepOpen = keepIdeen && aside === 'ideen';
     const seq = this._selectPageSeq = (this._selectPageSeq || 0) + 1;
     if (!deferClose) {
       // Alle Buchkarten schliessen + Editor-State resetten – nur eine Ebene
@@ -75,7 +84,7 @@ export const pageMethods = {
       // Fokus-Griff ins Anlegen-Feld, auch ohne Ideen in Serie. Im Edit-/Fokus-
       // Pfad ist der Editor bis `flip` weg; dort stuende die Leiste allein auf
       // voller Breite, sie kommt erst mit dem Editor zurück.
-      if (keepIdeen && swap) this.asideSlot = 'ideen';
+      if (keepOpen && swap) this.asideSlot = 'ideen';
     }
     const prefetch = deferClose ? this._prefetchPage(p.id) : null;
     // Editor + Sub-Partials parallel laden. Sub-Karten (toolbar, find, synonyme,
@@ -90,6 +99,7 @@ export const pageMethods = {
     try {
       await Promise.all([
         ...partials.map(n => this._ensurePartial(n)),
+        aside && this._ensurePartial(aside),
         prefetch && Promise.race([prefetch.promise, new Promise(r => setTimeout(r, PREFETCH_WAIT_MS))]),
       ]);
       // Während der Awaits wurde ein anderer Abschnitt gewählt: dessen Aufruf
@@ -107,7 +117,8 @@ export const pageMethods = {
       const flip = () => {
         this._closeOtherMainCards(null, { resetPage: deferClose });
         this.currentPage = p;
-        if (keepIdeen) this.asideSlot = 'ideen';
+        offerAsideRestore(p.id, keepOpen ? null : memo);
+        if (aside) this.asideSlot = aside;
         this.showEditorCard = true;
         this.analysisOut = '';
         loaded = this._loadCurrentPageContent(p, { prefetch });
@@ -118,6 +129,7 @@ export const pageMethods = {
       endViewSwitch(sw);
     }
     if (!skipCardScroll) this.$nextTick(() => this._scrollToEditorCard());
+    if (memo?.slot) this.$nextTick(() => flushAsideRestore());
 
     if (typeof this._trackPageUsage === 'function' && this.$store.nav.selectedBookId) {
       this._trackPageUsage(p.id, this.$store.nav.selectedBookId);
@@ -141,6 +153,7 @@ export const pageMethods = {
       const view = document.querySelector('#editor-card .page-view-wrap > .page-content-view');
       if (view) view.scrollTop = 0;
     }
+    if (memo?.text) this.$nextTick(() => restoreTextAnchor(this, p.id, memo.text));
     // Während der Awaits eine andere Seite geöffnet: der Rest gehört deren
     // eigenem selectPage. Ein hier gestarteter Lektorat-Poll läse seine Seite aus
     // `currentPage` und hinge die Befunde von `p` an die neue.
@@ -340,7 +353,7 @@ export const pageMethods = {
     try {
       await contentRepo.updatePage(pageId, { name }, { bookId: this.$store.nav.selectedBookId });
     } catch (e) {
-      this.setStatus(this.t('bookOrganizer.saveFailed', { detail: e.message }));
+      this.setStatus(this.t('bookOrganizer.saveFailed', { detail: tFetchError(e) }));
       return false;
     }
     const nav = this.$store.nav;
@@ -404,7 +417,7 @@ export const pageMethods = {
       await contentRepo.deletePage(pageId, { bookId: this.$store.nav.selectedBookId });
     } catch (e) {
       console.error('[deletePageById]', e);
-      this.setStatus(this.t('bookOrganizer.deleteFailed', { detail: e.message }));
+      this.setStatus(this.t('bookOrganizer.deleteFailed', { detail: tFetchError(e) }));
       return false;
     }
     try { clearDraft(pageId); } catch {}
@@ -442,7 +455,7 @@ export const pageMethods = {
     // Review/Expand. Solo-Seiten (kein chapter_id) bleiben ohne Fallback.
     if (chapterId != null) {
       const item = this._findTreeChapter(chapterId);
-      if (item) await this._onChapterHeaderActivate(item);
+      if (item) await this._onChapterHeaderActivate(item, { create: false });
     }
   },
 
@@ -494,6 +507,7 @@ export const pageMethods = {
   // `originalHtml` wird trotzdem genullt: daran hängen `startEdit` und die
   // Reload-Wiederaufnahme, die den alten Text nie der neuen Seite zuordnen dürfen.
   resetPage({ keepView = false } = {}) {
+    rememberPageView(this);
     // `_checkPollTimers[pageId]` bewusst NICHT clearen: Poll der verlassenen
     // Seite muss weiterlaufen, damit `onDone` → `markPageChecked` den
     // Sidebar-Status aktualisiert (siehe lektorat.js startCheckPoll). Poll

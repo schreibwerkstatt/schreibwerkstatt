@@ -64,7 +64,7 @@ test('loadStyleRows: Lesereihenfolge nach position, nicht nach Anlage-ID', () =>
   assert.deepEqual(samples.map(r => r.page_id), [a1, a2]);
 });
 
-test('loadHeatmapRows: liefert id/checked_at/saved_at fuer den Annahme-Abgleich', () => {
+test('heatmapSource: liefert id/checked_at/saved_at fuer den Annahme-Abgleich', () => {
   db.prepare(`INSERT OR IGNORE INTO app_users (email, created_at) VALUES (?, ?)`).run(USER, NOW);
   const bookId = seedBook('fehler-rows');
   const ch = seedChapter(bookId, 'K', 0);
@@ -76,11 +76,24 @@ test('loadHeatmapRows: liefert id/checked_at/saved_at fuer den Annahme-Abgleich'
   const older = ins.run(pid, bookId, '2026-05-01T08:00:00.000Z', f, f, '2026-05-01T09:30:00.000Z', USER).lastInsertRowid;
   const latest = ins.run(pid, bookId, '2026-05-01T09:00:00.000Z', f, null, null, USER).lastInsertRowid;
 
-  const { checks, appliedRows } = lektoratHeatmap.loadHeatmapRows(bookId, USER);
-  assert.equal(checks.length, 1);
-  assert.equal(checks[0].id, latest);
-  assert.equal(checks[0].checked_at, '2026-05-01T09:00:00.000Z');
+  const source = lektoratHeatmap.heatmapSource(bookId);
+  const check = source.checkFor(pid);
+  const appliedRows = source.appliedFor(pid);
+  assert.equal(check.id, latest);
+  assert.equal(check.checked_at, '2026-05-01T09:00:00.000Z');
   assert.equal(appliedRows.length, 1);
   assert.equal(appliedRows[0].id, older);
   assert.equal(appliedRows[0].saved_at, '2026-05-01T09:30:00.000Z');
+});
+
+test('heatmapSource: markiert leere Abschnitte, die Abdeckung zählt sie nicht', () => {
+  const bookId = seedBook('fehler-leer');
+  const ch = seedChapter(bookId, 'K', 0);
+  const voll = seedPage(bookId, ch, 'voll', 0);
+  const leer = seedPage(bookId, ch, 'leer', 1);
+  seedStats(bookId, voll, [3]);
+  db.prepare(`INSERT INTO page_stats (page_id, book_id, words, chars, metrics_version, cached_at)
+    VALUES (?, ?, 0, 0, 9, ?)`).run(leer, bookId, NOW);
+  const { pages } = lektoratHeatmap.heatmapSource(bookId);
+  assert.deepEqual(pages.map(p => [p.page_id, !!p.leer]), [[voll, false], [leer, true]]);
 });

@@ -12,6 +12,7 @@ import { afterUnsaved } from '../unsaved.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { fetchJson, sendJson, localeTag, fmtDateTime } from '../utils.js';
 import { tFetchError, tRaw } from '../i18n.js';
+import { isoToZonedWall, zonedWallToIso } from '../utils/date.js';
 import { copyText } from '../copy-button.js';
 import { EVT } from '../events.js';
 import { bookStreamOpen } from '../event-stream.js';
@@ -272,7 +273,7 @@ export function registerShareLinksCard() {
       const body = {
         kind: this.createKind,
         intro: this.createIntro || null,
-        expires_at: this.createExpiresAt || null,
+        expires_at: zonedWallToIso(this.createExpiresAt) || null,
         show_toc: this.createKind !== 'page' && this.createShowToc,
         show_promo: this.createShowPromo,
         mode: this.createReview ? 'review' : 'leser',
@@ -299,10 +300,7 @@ export function registerShareLinksCard() {
         this.createReview = false;
         this.createReviewers = [];
         window.__app.refreshShareLinkCounts();
-        copyText(this.linkUrl(j.token));
-        this.copiedToken = j.token;
-        if (this._copiedTimer) clearTimeout(this._copiedTimer);
-        this._copiedTimer = setTimeout(() => { this.copiedToken = null; }, 2500);
+        this._copyLinkUrl(j.token);
       } catch (e) {
         this.createError = this._createErrorText(e);
       } finally {
@@ -366,7 +364,7 @@ export function registerShareLinksCard() {
       return afterUnsaved(() => {
         this.editingToken = link.token;
         this.editIntro = link.intro || '';
-        this.editExpiresAt = link.expires_at ? link.expires_at.slice(0, 16) : '';
+        this.editExpiresAt = isoToZonedWall(link.expires_at);
         this.editShowToc = !!link.show_toc;
         this.editShowPromo = link.show_promo !== 0;
         this.editReview = link.mode === 'review';
@@ -390,7 +388,7 @@ export function registerShareLinksCard() {
       try {
         await sendJson(`/share/api/links/${encodeURIComponent(token)}`, 'PATCH', {
           intro: this.editIntro || null,
-          expires_at: this.editExpiresAt || null,
+          expires_at: zonedWallToIso(this.editExpiresAt) || null,
           show_toc: this.editShowToc,
           show_promo: this.editShowPromo,
           mode: this.editReview ? 'review' : 'leser',
@@ -473,10 +471,16 @@ export function registerShareLinksCard() {
     },
 
     async copyLink(token) {
-      await copyText(this.linkUrl(token));
+      if (!await this._copyLinkUrl(token)) this.loadError = window.__app.t('common.copyFailed');
+    },
+
+    // «Kopiert» steht nur da, wenn der Link wirklich in der Zwischenablage liegt.
+    async _copyLinkUrl(token) {
+      if (!await copyText(this.linkUrl(token))) return false;
       this.copiedToken = token;
       if (this._copiedTimer) clearTimeout(this._copiedTimer);
       this._copiedTimer = setTimeout(() => { this.copiedToken = null; }, 2500);
+      return true;
     },
 
     formatExpires(iso) {
@@ -528,10 +532,12 @@ export function registerShareLinksCard() {
           fetchJson(`/share/api/links/${encodeURIComponent(link.token)}/read-depth`).catch(() => ({ chapters: [] })),
           fetchJson(`/share/api/links/${encodeURIComponent(link.token)}/feedback`).catch(() => ({ feedback: [] })),
         ]);
+        // Inzwischen ein anderer Link aufgeklappt: dessen Zahlen stehen lassen.
+        if (this.expandedStatsToken !== link.token) return;
         this.statsReadDepth = Array.isArray(depth?.chapters) ? depth.chapters : [];
         this.statsFeedback = Array.isArray(fb?.feedback) ? fb.feedback : [];
       } finally {
-        this.statsLoading = false;
+        if (this.expandedStatsToken === link.token) this.statsLoading = false;
       }
     },
 

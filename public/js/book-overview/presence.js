@@ -8,6 +8,7 @@
 // Pure Funktionen (Alpine-/DOM-frei) → direkt unit-testbar, siehe
 // tests/unit/book-overview-presence.test.mjs.
 import { rankPreferRecurring } from './ranking.js';
+import { moveGridFocus, ensureGridTabstop } from '../cards/grid-keys.js';
 
 // Spalten-Obergrenze. Mehr Spalten passen nicht sinnvoll in die Kachel und
 // die Matrix wird zur Tapete.
@@ -99,18 +100,23 @@ export function buildPresenceMatrix(candidates, chapters, { maxCols = PRESENCE_M
 const PRESENCE_KINDS = {
   figuren: {
     compute: 'overviewFigurePresence',
+    feature: 'figuren',
     tipKey: 'overview.figPresenceOpen',
     tipVar: 'figur',
-    open: (app, cell, row) => app.openFigurMitKapitel(cell.id, row.id),
+    items: 'overviewFiguren',
+    open: (app, cell, chapterId) => app.openFigurMitKapitel(cell.id, chapterId),
   },
   orte: {
     compute: 'overviewOrtPresence',
+    feature: 'orte',
     tipKey: 'overview.ortPresenceOpen',
     tipVar: 'ort',
-    open: (app, cell, row) => app.openOrtMitKapitel(cell.id, row.id),
+    items: 'overviewOrte',
+    open: (app, cell, chapterId) => app.openOrtMitKapitel(cell.id, chapterId),
   },
   motive: {
     compute: 'overviewMotifPresence',
+    feature: 'motiv',
     tipKey: 'overview.motifPresenceOpen',
     tipVar: 'motiv',
     open: (app, cell) => app.openMotifById(cell.id),
@@ -120,6 +126,12 @@ const PRESENCE_KINDS = {
 const EMPTY_MATRIX = { cols: [], rows: [] };
 
 export const presenceMethods = {
+  overviewMatrixKey(event) { moveGridFocus(event); },
+  // `x-effect` der Tabelle: läuft nach jeder neu gerechneten Matrix.
+  overviewMatrixTabstop(kind, table) {
+    if (this.overviewPresence(kind).rows.length) this.$nextTick(() => ensureGridTabstop(table));
+  },
+
   // Matrix einer Variante ('figuren' | 'orte' | 'motive'). Einstiegspunkt des
   // geteilten Fragments; die Memoisierung sitzt weiterhin in den Fachmodulen.
   overviewPresence(kind) {
@@ -134,9 +146,25 @@ export const presenceMethods = {
     return window.__app.t(cfg.tipKey, { [cfg.tipVar]: cell.name, kapitel: row.name });
   },
 
+  // Darf der User die Karte hinter den Zellen öffnen? Sonst sind es reine Zahlen.
+  overviewPresenceCanOpen(kind) {
+    return this.overviewCanOpen(PRESENCE_KINDS[kind]?.feature);
+  },
+
   overviewOpenPresence(kind, cell, row) {
     const cfg = PRESENCE_KINDS[kind];
-    if (cfg) cfg.open(window.__app, cell, row);
+    if (cfg && this.overviewCanOpen(cfg.feature)) cfg.open(window.__app, cell, this._presenceJumpChapter(cfg, cell, row));
+  },
+
+  // Kapitelfilter der Zielkarte. Die Zeile steht für das Wurzelkapitel samt
+  // Unterkapiteln, die Karte filtert aber genau ein Kapitel: übergeben wird
+  // eines, das der Eintrag selbst trägt, sonst keins — der Filter blendete ihn aus.
+  _presenceJumpChapter(cfg, cell, row) {
+    const item = (this[cfg.items] || []).find(i => i.id === cell.id);
+    const { rootOf } = this._chapterRollup();
+    const ids = (item?.kapitel || []).map(k => k.chapter_id)
+      .filter(id => id != null && String(rootOf(id)?.id) === String(row.id));
+    return ids.find(id => String(id) === String(row.id)) ?? ids[0] ?? '';
   },
 
   // Gemeinsamer Kapitel-Kontext der drei Matrizen: Wurzel-Kapitel als Zeilen

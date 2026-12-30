@@ -12,6 +12,7 @@
 // (Job `source-detect`, Vorschlagsliste) liegt in public/js/sources/detect.js.
 
 import { EVT } from '../events.js';
+import { scrollToWhenReady } from '../utils/scroll-when-ready.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { sourcesMethods } from '../sources/manage.js';
 import { sourcesDocMethods } from '../sources/doc.js';
@@ -169,6 +170,7 @@ export function registerSourcesCard() {
     _lifecycle: null,
 
     init() {
+      this._srcRootEl = this.$el;
       this._lifecycle = setupCardLifecycle(this, {
         name: 'sources',
         showFlag: 'showSourcesCard',
@@ -288,11 +290,27 @@ export function registerSourcesCard() {
 
     // Im Formular dieser Quelle bleibt der native Rechtsklick (Textfelder).
     srcOpenMenu(ev, s) {
-      if (this.srcEditingId === s.id) return;
+      if (ev?.type === 'contextmenu' && this.srcEditingId === s.id) return;
       this.openActionMenu(ev, 'src:' + s.id, s.id);
     },
     srcMenuSource() {
       return this.sources.find(s => s.id === this.actionMenuTarget) || null;
+    },
+
+    // Entwurf für x-unsaved: «archiviert» zählt nur, wenn es vom Stand der Zeile
+    // abweicht. Archivieren aus dem Menü ist schon gespeichert, keine Eingabe.
+    srcUnsavedDraft() {
+      const row = this.sources.find(s => s.id === this.srcEditingId);
+      return { ...this.srcDraft, archived: !!this.srcDraft.archived === !!row?.archived };
+    },
+
+    // Formular und Fundstellen stehen ausserhalb der Tabellenzeile: von weiter unten
+    // geöffnet, sähe man sonst nicht, dass etwas aufging.
+    _srcReveal(selector) {
+      scrollToWhenReady(() => {
+        const el = this._srcRootEl?.querySelector(selector);
+        return el && el.offsetParent !== null ? el : null;
+      }, { block: 'nearest' });
     },
 
     ...sourcesMethods,

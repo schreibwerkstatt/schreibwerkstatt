@@ -275,3 +275,28 @@ test('Beziehungssatz: «Stefan ist Peters Sohn.», nie «Für X ist Y ein …»,
   const k = relationAnswers({ X: { name: 'Robert', geschlecht: 'männlich' }, Y: { name: 'Herr Koch', geschlecht: 'männlich' }, typY: 'mentor', desc: '' }, false);
   assert.ok(k.some(x => x.startsWith('Herr Koch ist Roberts Mentor; Robert ist sein Schützling.')), JSON.stringify(k));
 });
+
+test('Beziehungsprüfung: foreignTarget — ein Rollenwort, das der Beruf des Ziels trägt, meint das Ziel', () => {
+  // Prod (Buch 1): neben «Doktor Gruber» gibt es eine namenlose Figur «Hausarzt».
+  const figs = [
+    { fig_id: 'f_1', pk: 1, name: 'Samuel', geschlecht: 'männlich' },
+    { fig_id: 'f_2', pk: 2, name: 'Doktor Gruber', geschlecht: 'männlich', beruf: 'Allgemeinmediziner und ehemaliger Hausarzt der Familie' },
+    { fig_id: 'f_3', pk: 3, name: 'Hausarzt', geschlecht: 'männlich', beruf: 'Hausarzt' },
+    { fig_id: 'f_4', pk: 4, name: 'Nervenarzt an der Musterung in Brugg', geschlecht: 'männlich' },
+    { fig_id: 'f_5', pk: 5, name: 'Peter', geschlecht: 'männlich', beruf: 'Schreiner' },
+    { fig_id: 'f_6', pk: 6, name: 'Doktor Wirz', geschlecht: 'männlich', beruf: 'Nervenarzt' },
+  ];
+  const run = (to, beschreibung) => checkRelations(relCtx(figs, [{ from_fig_id: 'f_1', to_fig_id: to, typ: 'bekannt', beschreibung }], new Map()))
+    .conflicts.filter(c => c.rule === 'foreignTarget').length;
+  assert.equal(run('f_2', 'Den Hausarzt der Familie manipuliert er beim Hausbesuch mit einer improvisierten Rede.'), 0);
+  assert.equal(run('f_6', 'Der Nervenarzt erklärt ihn für militäruntauglich.'), 0, 'Kopfwort einer Rollenfigur');
+  // Trägt das Ziel den Beruf nicht, bleibt der Hinweis.
+  assert.equal(run('f_5', 'Den Hausarzt der Familie manipuliert er beim Hausbesuch.'), 1);
+  assert.equal(run('f_5', 'Der Nervenarzt erklärt ihn für militäruntauglich.'), 1);
+  // Mit ganzem Namen genannt, meint die Beschreibung die andere Figur, auch wenn der Beruf passt.
+  figs.push({ fig_id: 'f_7', pk: 7, name: 'Lehrer Meier', geschlecht: 'männlich' }, { fig_id: 'f_8', pk: 8, name: 'Beat', geschlecht: 'männlich', beruf: 'Lehrer' });
+  assert.equal(run('f_8', 'Lehrer Meier lobt seine Aufsätze.'), 1);
+  // Nur der Kurzname: das Rollenwort steht gar nicht da.
+  figs.find(f => f.fig_id === 'f_7').kurzname = 'Meier';
+  assert.equal(run('f_8', 'Meier lobt seine Aufsätze.'), 1);
+});

@@ -3,11 +3,16 @@
 // tastatur-erreichbar (Tab/Enter/Space), ohne in jedem Partial role/tabindex
 // setzen zu müssen. `:focus-visible`-Stil kommt aus style.css.
 export function setupInternalLinkA11y() {
-  const decorate = (root) => {
-    root.querySelectorAll?.('.internal-link').forEach(el => {
-      if (!el.hasAttribute('role')) el.setAttribute('role', 'button');
-      if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '0');
-    });
+  // Was hier gesetzt wurde, geht mit der Klasse wieder; Eigenes aus dem Partial bleibt.
+  const own = { role: new WeakSet(), tabindex: new WeakSet() };
+  const set = (el, name, value) => {
+    if (el.hasAttribute(name)) return;
+    el.setAttribute(name, value);
+    own[name].add(el);
+  };
+  const decorate = (el) => { set(el, 'role', 'button'); set(el, 'tabindex', '0'); };
+  const undecorate = (el) => {
+    for (const name of ['role', 'tabindex']) if (own[name].delete(el)) el.removeAttribute(name);
   };
   new MutationObserver(muts => {
     for (const m of muts) {
@@ -16,19 +21,14 @@ export function setupInternalLinkA11y() {
         // tauchen nicht in addedNodes auf; ohne attributeFilter würde A11y dort
         // nie greifen (Tab/Enter würde den Klick nicht auslösen).
         const t = m.target;
-        if (t?.nodeType === 1 && t.classList?.contains('internal-link')) {
-          if (!t.hasAttribute('role')) t.setAttribute('role', 'button');
-          if (!t.hasAttribute('tabindex')) t.setAttribute('tabindex', '0');
-        }
+        if (t?.nodeType !== 1) continue;
+        if (t.classList?.contains('internal-link')) decorate(t); else undecorate(t);
         continue;
       }
       for (const n of m.addedNodes) {
         if (n.nodeType !== 1) continue;
-        if (n.classList?.contains('internal-link')) {
-          if (!n.hasAttribute('role')) n.setAttribute('role', 'button');
-          if (!n.hasAttribute('tabindex')) n.setAttribute('tabindex', '0');
-        }
-        decorate(n);
+        if (n.classList?.contains('internal-link')) decorate(n);
+        n.querySelectorAll?.('.internal-link').forEach(decorate);
       }
     }
   }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });

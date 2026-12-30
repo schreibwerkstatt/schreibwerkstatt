@@ -3,8 +3,8 @@
 // Klassisches Skript, exportiert genau ein Objekt: self.__swDomain.
 //
 // WARUM ES DAS BRAUCHT: Der CONTENT_CACHE hält nur Buch, Baum und Abschnitte.
-// Figuren, Orte, Szenen, Ideen, Recherche, Buch-Einstellungen, Lektorat-
-// Historie und der Volltext des Bucheditors (`/book-editor/:id/contents`)
+// Buch-Übersicht, Figuren, Orte, Szenen, Ideen, Recherche, Buch-Einstellungen,
+// Lektorat-Historie und der Volltext des Bucheditors (`/book-editor/:id/contents`)
 // liefen ohne Verbindung ins Leere — im Zug war das Buch lesbar, aber jede
 // Werkstatt-Karte leer und der Bucheditor öffnete gar nicht.
 //
@@ -34,6 +34,16 @@
 // (cards/book-editor/blocks.js#fetchBookContents) — die Ablage hier wird bei
 // Writes nicht nachgeführt, der Content-Cache schon.
 //
+// ÜBERSICHT (`/overview/:id?skip=figuren,…`): der Client lässt Teile aus, die er
+// schon hat — eine solche Antwort ist unvollständig. Jede liegt unter ihrer
+// eigenen URL; als Rückfall dient die jüngste, der höchstens das fehlt, was der
+// Request selbst auslässt (die vollständige also immer). Ausgeliefert wird sie
+// ohne die ausgelassenen Teile: alte Figuren ersetzten sonst den frischeren
+// Katalog des Tabs (book-overview/apply-bundle.js#applyCatalog). Sie trägt
+// `fallback: true` im Inhalt: der Tab überschreibt damit nichts, was er schon
+// zeigt (book-overview/load.js). Eine Antwort mit ausgefallenem Teil (`error`)
+// wird nicht abgelegt, sie ersetzte sonst den letzten vollständigen Stand.
+//
 // SITZUNG: fällt mit CONTENT_CACHE/CONFIG_CACHE (`drop`, sw.js
 // SESSION_CACHE_DROP_TYPES) — die Antworten sind Daten EINES Kontos.
 (function () {
@@ -42,9 +52,10 @@
   const MAX_BOOK_ENTRIES = 8;
   const NET_TIMEOUT_MS = 6000;
   const FALLBACK_HEADER = 'X-SW-Fallback';
-  const PREFIXES = ['/figures', '/locations', '/ideen', '/research', '/book-editor', '/history', '/booksettings'];
+  const PREFIXES = ['/figures', '/locations', '/ideen', '/research', '/book-editor', '/history', '/booksettings', '/overview'];
   const MEDIA_RE = /^\/research\/[^/]+\/(?:image|doc|audio)(?:\/|$)/;
   const BOOK_RE = /^\/book-editor\//;
+  const OVERVIEW_RE = /^\/overview\/[^/]+$/;
 
   // Exakter Pfad oder echter Unterpfad — kein nackter Prefix-Match.
   function handles(url) {
@@ -70,12 +81,35 @@
     for (let i = 0; i < rest.length - MAX_ENTRIES; i++) await cache.delete(rest[i]);
   }
 
+  const skipOf = (url) => (url.searchParams.get('skip') || '').split(',').filter(Boolean);
+  const dateOf = (res) => Date.parse(res.headers.get('Date') || '') || 0;
+
+  async function overviewHit(cache, url) {
+    const skip = skipOf(url);
+    const full = url.origin + url.pathname;
+    let hit = await self.__swOffline?.matchDomain(full);
+    for (const key of await cache.keys()) {
+      const k = new URL(key.url);
+      if (k.pathname !== url.pathname || !skipOf(k).every((part) => skip.includes(part))) continue;
+      const res = await cache.match(key);
+      if (res && (!hit || dateOf(res) >= dateOf(hit))) hit = res;
+    }
+    if (!hit) return hit;
+    const body = await hit.json();
+    for (const part of skip) delete body.parts?.[part];
+    body.fallback = true;
+    return new Response(JSON.stringify(body), { status: hit.status, headers: hit.headers });
+  }
+
   // Abgelegte Antwort, markiert als Rückfall. Nach einem Miss die Kopie eines
   // offline gehaltenen Buchs (sw-offline.js, nie verdrängt, auch für Karten,
   // die auf diesem Gerät nie geöffnet wurden).
   async function cached(req) {
     const cache = await caches.open(CACHE);
-    const hit = (await cache.match(req)) || (await self.__swOffline?.matchDomain(req));
+    const url = new URL(req.url);
+    const hit = OVERVIEW_RE.test(url.pathname)
+      ? await overviewHit(cache, url)
+      : (await cache.match(req)) || (await self.__swOffline?.matchDomain(req));
     if (!hit) return null;
     try {
       const headers = new Headers(hit.headers);
@@ -84,7 +118,15 @@
     } catch { return hit; }
   }
 
+  // Übersicht mit ausgefallenem Teil: nicht ablegen (Kopf «ÜBERSICHT»).
+  async function complete(req, res) {
+    if (!OVERVIEW_RE.test(new URL(req.url).pathname)) return true;
+    const { parts } = await res.clone().json();
+    return !Object.values(parts || {}).some((p) => p?.error);
+  }
+
   async function store(req, res) {
+    if (!(await complete(req, res))) return;
     const forOffline = self.__swOffline ? res.clone() : null;
     const cache = await caches.open(CACHE);
     await cache.put(req, res);
@@ -120,5 +162,5 @@
 
   function drop() { return caches.delete(CACHE); }
 
-  self.__swDomain = { CACHE, FALLBACK_HEADER, handles, respond, drop };
+  self.__swDomain = { CACHE, FALLBACK_HEADER, handles, respond, drop, complete };
 })();

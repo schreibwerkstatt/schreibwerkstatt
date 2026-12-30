@@ -5,6 +5,7 @@
 // `_applyHash` setzt `_inHashApply` + `_applyingHash`, damit waehrend der
 // Anwendung getriggerte Watcher keinen Rueck-Schreibzyklus starten.
 import { EVT } from '../../events.js';
+import { isVisited } from './visited.js';
 import { ADMIN_CARDS, EXCLUSIVE_CARDS } from '../../cards/feature-registry.js';
 import { openCardWith, CARD_REQUEST, URL_TABS, URL_SUB_TABS } from '../../cards/card-request.js';
 import { FIGUREN_TABS } from '../../graph/constants.js';
@@ -156,7 +157,9 @@ export const hashApplyMethods = {
     const page = pages.find(p => String(p.id) === pageId);
     if (page) {
       const target = location.hash;
-      if ((await this.selectPage(page)) === false) return false;
+      // Beim Start gab es noch keinen Sprung: dann zählt der Eintrag selbst.
+      const restoreView = this._hashRevisit ?? isVisited();
+      if ((await this.selectPage(page, { restoreView })) === false) return false;
       this._resyncAfterApply(target);
       return;
     }

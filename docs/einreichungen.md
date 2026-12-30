@@ -46,7 +46,7 @@ Das Aktionsmenü setzt den Status direkt (Radio-Einträge) und für offene Einre
 
 ## Erinnerung in der Buchübersicht
 
-`GET /overview/:book_id` liefert den Teil `submissions` `{ due, latest }` (`submissionDueSummary`, dieselbe Regel wie in der Karte). Die Übersicht zeigt die Zahl am Werkzeug «Einreichungen» und als ersten der «Nächsten Schritte». Weggeklickt bleibt der Schritt weg, bis ein späterer Termin fällig wird (`latest` im Tipp-Key).
+`GET /overview/:book_id` liefert den Teil `submissions` `{ due, latest }` (`submissionDueSummary`, dieselbe Regel wie in der Karte). Die Übersicht zeigt die Zahl am Werkzeug «Einreichungen» und als ersten der «Nächsten Schritte». Weggeklickt bleibt der Schritt weg, bis die nächste Einreichung fällig wird: `latest` im Tipp-Key ist der Tag, seit dem die jüngste ansteht (Beginn der Vorwarnzeit bzw. Nachfass-Datum, frühestens ihre letzte Änderung), nicht der Termin selbst.
 
 ## Gleichzeitiges Bearbeiten
 

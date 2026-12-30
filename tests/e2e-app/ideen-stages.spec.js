@@ -52,7 +52,7 @@ test('ideen-stages: zwei Stufen → zwei Spalten, Umschalten in den Bucheinstell
     const probe = card.locator(`[data-idee-card-id="${idee.id}"]`);
     // Stufen-Ziele der Karte = Stufen-Eintraege ihres Aktionsmenues.
     const cardMenu = page.locator('.context-menu:visible');
-    const stageItems = cardMenu.getByRole('menuitem').filter({ hasText: /Auf «/, visible: true });
+    const stageItems = cardMenu.getByRole('menuitemradio').filter({ visible: true });
     const openCardMenu = async () => {
       await probe.hover();
       await probe.getByRole('button', { name: 'Aktionen' }).click();
@@ -60,15 +60,15 @@ test('ideen-stages: zwei Stufen → zwei Spalten, Umschalten in den Bucheinstell
     };
     const expectStageTargets = async (labels) => {
       await openCardMenu();
-      await expect(stageItems).toHaveText(labels.map(l => `Auf «${l}» setzen`));
+      await expect(stageItems).toHaveText(labels.map(l => new RegExp(`^\\s*${l}\\s*$`)));
       await page.keyboard.press('Escape');
       await expect(cardMenu).toBeHidden();
     };
     const setStage = async (label) => {
       await openCardMenu();
-      await stageItems.filter({ hasText: `«${label}»` }).click();
+      await stageItems.filter({ hasText: label }).click();
     };
-    await expectStageTargets(['Erledigt']);
+    await expectStageTargets(['Offen', 'Erledigt']);
 
     // Umgeschaltet wird in den Bucheinstellungen (Reiter «Status & Ziele»), nicht
     // im Ansichts-Menue. Ob das «Erledigte einblenden» anbietet, haengt am Bestand,
@@ -94,16 +94,16 @@ test('ideen-stages: zwei Stufen → zwei Spalten, Umschalten in den Bucheinstell
     await toggleStage('In Arbeit', true);
     await expect(card.locator('.ideen-board-head-col')).toHaveCount(3);
     expect(await gridColumnCount(board)).toBe(4);
-    await expectStageTargets(['In Arbeit', 'Erledigt']);
+    await expectStageTargets(['Offen', 'In Arbeit', 'Erledigt']);
 
     // Idee in „In Arbeit", dann Stufe wieder abschalten: die Spalte bleibt,
-    // markiert, und bietet sich nicht mehr als Ziel an.
+    // markiert; im Menü steht sie nur noch als aktuelle Stufe dieser Idee.
     await setStage('In Arbeit');
     await expect(card.locator(`[data-idee-status-cell="in_arbeit"] [data-idee-card-id="${idee.id}"]`)).toHaveCount(1);
     await toggleStage('In Arbeit', false);
     await expect(card.locator('.ideen-board-head-col--inactive')).toHaveCount(1);
     await expect(card.locator('.ideen-board-head-col')).toHaveCount(3);
-    await expectStageTargets(['Offen', 'Erledigt']);
+    await expectStageTargets(['Offen', 'In Arbeit', 'Erledigt']);
 
     // Herausziehen geht: danach ist die Spalte leer und verschwindet.
     await setStage('Erledigt');

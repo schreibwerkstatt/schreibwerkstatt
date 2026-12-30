@@ -25,7 +25,9 @@
     <!-- @include world-facts-edit -->
   </template>
 
-  <div x-show="fakten.length === 0 && !cardLoading && wfEdit.mode !== 'new'" class="card-empty">
+  <div x-show="wfLoadError" class="card-status card-status--error" x-text="wfLoadError" x-cloak></div>
+
+  <div x-show="fakten.length === 0 && !wfLoadError && !cardLoading && wfEdit.mode !== 'new'" class="card-empty">
     <p class="card-empty-text" x-text="$app.t(wfScanned ? 'weltfakten.emptyScanned' : 'weltfakten.empty')"></p>
     <!-- @include update-all-cta -->
   </div>

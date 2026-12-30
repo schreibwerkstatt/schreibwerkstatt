@@ -76,10 +76,7 @@ export const figurenSchulwegMethods = {
       if (sameData(this.figurSchulData, data)) return;
       this.figurSchulData = data;
       this._memos = {};
-    } catch (e) {
-      if (e?.name === 'AbortError' || !isSelectedBook(bookId)) return;
-      this.figurSchulData = null;
-    }
+    } catch { /* bisheriger Stand bleibt; den Buchwechsel leert der Karten-Reset */ }
   },
 
   _resetFigurSchulweg({ keepJob = false } = {}) {

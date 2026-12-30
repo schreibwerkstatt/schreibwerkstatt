@@ -36,7 +36,7 @@ import { tFetchError, tLive } from '../i18n.js';
 import { FIGUR_TYPEN } from './figur-typen.js';
 import { SCHICHT_LEVEL } from '../graph/constants.js';
 import { isSelectedBook } from '../cards/book-guard.js';
-import { isRowBodyClick, isFloatingLayerClick } from '../row-click.js';
+import { isRowBodyClick } from '../row-click.js';
 import { EVT } from '../events.js';
 
 // Präsenz-Stufen — Persistenz-Konstante, deckungsgleich mit dem Prompt-Enum
@@ -171,9 +171,8 @@ export const figurPflegeMethods = {
 
   // Klick daneben (Inline-Edit, public/CLAUDE.md «Edit-Formulare»): nur wenn noch
   // dieselbe Figur offen ist und kein Request läuft; ein leerer Name verwirft den
-  // Entwurf. Klicks in schwebende Ebenen (Rechtschreib-Popover, Dialog) zählen nicht.
-  async commitFigurEdit(f, ev) {
-    if (ev && isFloatingLayerClick(ev)) return;
+  // Entwurf.
+  async commitFigurEdit(f) {
     if (this.figurEditId !== f?.id || this.figurEditBusy) return;
     if (!_norm(this.figurEditDraft?.name)) { this.cancelFigurEdit(); return; }
     await this.saveFigurEdit(f);

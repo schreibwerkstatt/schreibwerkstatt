@@ -3,6 +3,7 @@
 
 import { fetchJson } from '../../utils.js';
 import { ACT_PALETTE } from './constants.js';
+import { afterUnsaved } from '../../unsaved.js';
 
 export const threadsMethods = {
   cancelAddThread() { this.addingThread = false; this.newThreadName = ''; },
@@ -31,7 +32,12 @@ export const threadsMethods = {
     } finally { m.end(); }
   },
 
+  // Ein anderer offener Strang/Akt/Beat wird zuerst gespeichert (unsaved.js).
   startEditThread(thread) {
+    if (!thread || this.editingThreadId === thread.id) return;
+    return afterUnsaved(() => this._openThreadEdit(thread));
+  },
+  _openThreadEdit(thread) {
     this.editingThreadId = thread.id;
     this.threadDraft = {
       name: thread.name || '',
@@ -42,7 +48,7 @@ export const threadsMethods = {
       draft_figure_id: thread.draft_figure_id || '',
       chapter_id: thread.chapter_id || '',
     };
-    this.$nextTick(() => { this.$root?.querySelector('.plot-thread-name-input')?.focus(); });
+    this.$nextTick(() => { this._plotRoot()?.querySelector('.plot-thread-name-input')?.focus(); });
   },
   cancelEditThread() { this.editingThreadId = null; },
 
@@ -160,6 +166,9 @@ export const threadsMethods = {
   },
 
   // Strang-Reihenfolge per Pfeil-Button (a11y, analog moveAct).
+  canMoveThread(thread, dir) {
+    return !!thread && this.threads.some(t => (t.position - thread.position) * dir > 0);
+  },
   async moveThread(thread, dir) {
     const ordered = [...this.threads].sort((a, b) => a.position - b.position);
     const idx = ordered.findIndex(t => t.id === thread.id);

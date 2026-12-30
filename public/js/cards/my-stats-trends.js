@@ -4,6 +4,7 @@
 // Eigenes Modul neben der Compute-Facade (my-stats-compute.js + Subfolder).
 
 import { localIsoDate, localIsoDaysAgo } from '../utils.js';
+import { forecastFinish, forecastRange } from '../writing-pace.js';
 import { computeVolumeDelta, isoAddDays, isoDaysBetween, commonBookIds, TREND_REF_DAYS,
          latestSnapshotPerBook, snapshotPerBookOnOrBefore } from './my-stats-compute.js';
 
@@ -128,8 +129,7 @@ export function computeSessionStats(sessionRows) {
 // `bookGoals` ist die computeBookGoals-Ausgabe (enthaelt remainingChars +
 // recentDailyChars je Buch). Summiert den offenen Rest-Umfang und das aktuelle
 // Tages-Tempo → ein prognostiziertes Fertigstellungsdatum ueber alle Ziele.
-const OVERALL_FORECAST_MAX_DAYS = 5000;
-
+// Obergrenze und Spanne: writing-pace.js, wie je Buch.
 export function computeOverallForecast(bookGoals, todayLocal = new Date()) {
   // Als fertig markierte Buecher wachsen nicht mehr — ihr Rest wuerde die
   // Prognose nur nach hinten ziehen.
@@ -142,30 +142,20 @@ export function computeOverallForecast(bookGoals, todayLocal = new Date()) {
     daily += Number(r.recentDailyChars) || 0;
     for (const [w, v] of Object.entries(r.paceByWindow || {})) dailyByWindow.set(w, (dailyByWindow.get(w) || 0) + (Number(v) || 0));
   }
-  if (daily <= 0) {
-    return { hasData: true, booksOpen: active.length, remainingChars: remaining, dailyChars: 0, forecastDate: null, stalled: true, range: null };
-  }
   const today = localIsoDate(todayLocal);
-  const daysFor = (d) => {
-    if (!(d > 0)) return null;
-    const n = Math.ceil(remaining / d);
-    return n <= OVERALL_FORECAST_MAX_DAYS ? n : null;
-  };
-  const days = daysFor(daily);
-  const forecastDate = days != null ? isoAddDays(today, days) : null;
-  // Spanne aus den Tempi der anderen Fenster (7/30/90 Tage), nur wenn sie streut.
-  const all = [...dailyByWindow.values()].map(daysFor).filter(n => n != null);
-  const lo = Math.min(...all), hi = Math.max(...all);
-  const range = (forecastDate && all.length > 1 && hi > lo) ? { from: isoAddDays(today, lo), to: isoAddDays(today, hi) } : null;
+  const f = forecastFinish({ remaining, pace: daily, todayIso: today });
+  // Zu wenig Verlauf in jedem offenen Buch ist kein fehlendes Tempo.
+  const short = !f.date && active.every(r => r.forecastShort);
   return {
     hasData: true,
     booksOpen: active.length,
     remainingChars: remaining,
     dailyChars: daily,
-    forecastDays: days,
-    forecastDate,
-    stalled: !forecastDate,
-    range,
+    forecastDays: f.days,
+    forecastDate: f.date,
+    short,
+    stalled: !f.date && !short,
+    range: f.date ? forecastRange(remaining, [...dailyByWindow.values()], today) : null,
   };
 }
 

@@ -7,7 +7,7 @@
 
 import { fetchJson, sendJson } from '../utils.js';
 import { submissionEventKinds, addWeeksIso, draftAfterOwnChange, draftFromSubmission, submissionBody } from '../book/submissions.js';
-import { selectedBookId } from './book-guard.js';
+import { isSelectedBook, selectedBookId } from './book-guard.js';
 
 // Nächster Nachfass-Termin nach einem Nachfassen oder Nachreichen.
 const NEXT_FOLLOW_UP_WEEKS = 8;
@@ -88,12 +88,12 @@ export const submissionHistoryMethods = {
 
   async _histSend(run) {
     const subId = this.histSubId;
+    const bookId = this.histBookId;
     this.histBusy = true;
     this.histError = '';
     try {
-      const d = await run(`/submissions/${this.histBookId}/${subId}/events`);
-      if (this.histSubId !== subId) return false;
-      this.histEvents = d.events || [];
+      const d = await run(`/submissions/${bookId}/${subId}/events`);
+      if (!isSelectedBook(bookId)) return false;
       // Die Zeile trägt danach Nachfass-Termin, Textstand und `updated_at` neu —
       // ein offenes Formular derselben Einreichung zieht mit.
       if (this.subEditingId === subId) {
@@ -102,6 +102,9 @@ export const submissionHistoryMethods = {
         if (change.expected_updated_at) this._subDraftBase = JSON.stringify(submissionBody(draftFromSubmission(d.submission)));
       }
       this.submissions = this.submissions.map(s => (s.id === subId ? d.submission : s));
+      // Der Verlauf selbst gehört nur ins noch offene Panel.
+      if (this.histSubId !== subId) return false;
+      this.histEvents = d.events || [];
       return true;
     } catch (e) {
       if (this.histSubId === subId) this.histError = this._subErrorText(e);

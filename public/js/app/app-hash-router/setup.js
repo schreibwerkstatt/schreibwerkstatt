@@ -2,6 +2,8 @@
 // Lifecycle: haengt die Watcher auf, die den Hash schreiben, und raeumt sie ab.
 import { exitFullscreenOnNavigation } from '../../fullscreen.js';
 import { settleUnsaved, unsavedBlocks } from '../../unsaved.js';
+import { rememberPageView } from '../page-view-memory.js';
+import { VISITED, isVisited, markVisited } from './visited.js';
 import { EXCLUSIVE_CARDS } from '../../cards/feature-registry.js';
 export const hashSetupMethods = {
   _setupHashRouting() {
@@ -66,6 +68,8 @@ export const hashSetupMethods = {
       window.addEventListener(type, () => { this._hashUserActed = true; }, { capture: true, signal: this._abortCtrl?.signal });
     }
     window.addEventListener('popstate', () => this._onPopState(), { signal: this._abortCtrl?.signal });
+    // Neuladen: `resetPage` läuft dabei nicht.
+    window.addEventListener('pagehide', () => rememberPageView(this), { signal: this._abortCtrl?.signal });
     window.addEventListener('hashchange', (e) => this._onHashChange(e), { signal: this._abortCtrl?.signal });
   },
 
@@ -84,8 +88,12 @@ export const hashSetupMethods = {
 
   // Browser-Zurück/Vorwärts und Hash-Sprünge: die URL ist schon gewechselt, die
   // Ansicht noch nicht — der letzte Moment, offene Eingaben zu klären.
-  async _onHashChange(e) {
+  // `revisit`: Nachlauf eines Sprungs, der seine Rückkehr-Marke schon gelesen hat.
+  async _onHashChange(e, { revisit = isVisited() } = {}) {
     this._hashJumpPending = false;
+    // Vor allem Weiteren lesen: gleich danach gilt auch ein neuer Link als besucht.
+    this._hashRevisit = revisit;
+    markVisited();
     // Ein weiterer Sprung, während die Rückfrage offen ist: _applyHash liest
     // danach ohnehin die aktuelle URL.
     if (this._hashSettling) return;
@@ -106,7 +114,7 @@ export const hashSetupMethods = {
         this._inHashApply = prevIn;
       }
       // Hier bleiben: die URL zeigt wieder die Ansicht, die noch dasteht.
-      if (!ok) { if (e?.oldURL) history.pushState(null, '', e.oldURL); return; }
+      if (!ok) { if (e?.oldURL) history.pushState(VISITED, '', e.oldURL); return; }
     }
     exitFullscreenOnNavigation();
     // Der Editor fragt selbst (selectPage). Abgelehnt: URL zurück auf die Ansicht,
@@ -122,7 +130,7 @@ export const hashSetupMethods = {
     this._hashJumps = (this._hashJumps || 0) + 1;
     try { applied = await this._applyHash(); } finally { this._hashJumps -= 1; }
     if (applied === false && location.hash === target) {
-      history.pushState(null, '', this._computeHash());
+      history.pushState(VISITED, '', this._computeHash());
     }
     // Haben sich Sprünge überlappt, kann der überholte zuletzt umgeschaltet
     // haben: steht am Ende nicht das Ziel der URL da, nochmals anwenden.
@@ -137,7 +145,7 @@ export const hashSetupMethods = {
       // Karte, die der User während der Sprünge geöffnet hat: sie gilt, ein
       // nochmaliges Anwenden schlösse sie ihm wieder.
       else if (this._openedByUserDuringJumps(shown)) this._updateHash();
-      else await this._onHashChange(e);
+      else await this._onHashChange(e, { revisit: this._hashRevisit });
     }
   },
 

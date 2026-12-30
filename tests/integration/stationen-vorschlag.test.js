@@ -16,6 +16,7 @@ test.after(() => { ctx.cleanup(); });
 test.beforeEach(() => { ctx.mockAi.reset(); ctx.dbSeed.reset(); });
 
 const USER = 'tester@test.dev';
+const modellDeckel = () => require('../../lib/ai').getContextConfigFor('claude').maxTokensOut;
 
 function runJob(bookId) {
   const { runStationenVorschlagJob } = require('../../routes/jobs/stationen-vorschlag');
@@ -78,6 +79,8 @@ test('belegte Einträge werden Vorschläge, unbelegte und erfundene fallen herau
   assert.ok(job.result.verworfen.zitat + job.result.verworfen.figur >= 1);
   assert.equal(job.result.verworfen.jahr, 1);
   assert.match(prompt, /Pflegefachfrau/);
+  // Kein eigener Antwort-Deckel: es gilt der des Modells (Prod: 6000 riss in mehreren Calls).
+  assert.ok(ctx.mockAi.log.length && ctx.mockAi.log.every(e => e.maxTok === modellDeckel()));
 
   const { listStationenForFigure } = require('../../db/figure-stationen');
   const anna = listStationenForFigure('berufe', ids.f_anna);

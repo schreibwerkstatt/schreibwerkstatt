@@ -2,6 +2,14 @@
 
 Neueste oben. Je Abschnitt: was sich geändert hat, und was ein Client tun **muss** (Bruch, Frist) bzw. tun **darf** (neues Feld, neuer Weg). Regeln: [README.md](README.md).
 
+## api 27 · editorApi 1
+
+Abschnitt löschen, neuer Fehlerfall:
+
+- **`DELETE /content/pages/{page_id}` antwortet `423 PAGE_LOCKED`**, wenn eine andere Person den Abschnitt für ein Lektorat gesperrt hat (gleicher Körper wie beim Push). Gelöscht wird dann nichts.
+
+**Clients müssen:** nichts, solange ein Fehler beim Löschen den lokalen Abschnitt stehen lässt. **Clients dürfen:** die Sperre wie beim Push beim Namen nennen.
+
 ## api 26 · editorApi 1
 
 Ideen, additiv:

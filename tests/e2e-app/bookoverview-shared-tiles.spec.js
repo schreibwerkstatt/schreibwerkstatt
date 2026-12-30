@@ -58,6 +58,10 @@ function mockPayloads(chapterIds) {
         [c1]: { stil: { count: 7 }, grammatik: { count: 2 } },
         [c2]: { stil: { count: 1 } },
       },
+      own: [
+        { chapter_id: c1, words: 400, words_checked: 400, pages_total: 3, pages_checked: 3, typen: { stil: 7, grammatik: 2 }, pages: {} },
+        { chapter_id: c2, words: 200, words_checked: 200, pages_total: 2, pages_checked: 2, typen: { stil: 1 }, pages: {} },
+      ],
       totals: { stil: 8, grammatik: 2 },
     },
     lektoratTime: {

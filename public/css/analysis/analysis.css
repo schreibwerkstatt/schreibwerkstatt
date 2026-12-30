@@ -52,12 +52,23 @@
   font-size: var(--font-size-sm);
   color: var(--color-muted);
 }
-/* «Im Chat besprechen» unter Szenen-Kommentar, Stilanalyse und Fazit
-   (editor/lektorat-analysis.js). Eigene Zeile, kein Kursiv aus `.fazit`. */
+/* «Im Chat besprechen» an Szene, Stilanalyse und Fazit
+   (editor/lektorat-analysis.js): rechts auf Höhe der ersten Zeile, nie eine
+   eigene Zeile. Der negative Rand gleicht den 28px-Knopf an die Textzeile an,
+   sonst schöbe er Kommentar bzw. Folgezeilen nach unten. */
+.fazit--discuss {
+  display: flex;
+  gap: var(--space-sm);
+}
+.fazit-text {
+  flex: 1;
+  min-width: 0;
+}
 .lektorat-discuss {
-  display: block;
-  margin-top: var(--space-6);
-  font-style: normal;
+  flex: none;
+  align-self: flex-start;
+  margin-block: calc(-1 * var(--space-xs));
+  margin-left: auto;
 }
 
 /* === Buchbewertung === */

@@ -201,6 +201,8 @@ export function registerMotivCard() {
     _lifecycle: null,
 
     init() {
+      // `$root` zeigt aus einem Menü oder einer Combobox nicht auf die Karte.
+      this._motivRootEl = this.$el;
       // Cross-Card-Sprung: `motiv:select` (z.B. aus einem Plot-Beat-Motiv-Badge)
       // wählt das Motiv aus. Motive evtl. noch nicht geladen → ID parken,
       // loadBoard() wendet sie nach dem Fetch an.
@@ -286,7 +288,7 @@ export function registerMotivCard() {
       // Native Fullscreen-API: Status spiegeln (Toggle-Button + Esc-Exit) und den
       // vis-network-Graph auf die neue Containergrösse neu zeichnen.
       attachFullscreenSync({
-        resolveWrap: () => this.$root,
+        resolveWrap: () => this._motivRootEl,
         signal: this._lifecycle.signal,
         onChange: (active) => {
           this.motivFullscreen = active;

@@ -1,4 +1,5 @@
 // Bewertungs-Tile: 6 Sterne + Trend-Pfeil zur Vorbewertung.
+import { renderStars } from '../utils.js';
 
 /** Pure: `gesamtnote` einer Bewertung als Zahl 0..6 — `null`, wenn sie fehlt
  *  oder nicht numerisch ist. Eine fehlende Note ist keine 0: die Kachel zeigt
@@ -22,21 +23,12 @@ export function reviewTrend(cur, prev) {
 }
 
 export const reviewMethods = {
+  // Sterne wie auf den Bewertungs-Karten (auf halbe gerundet, konstantes Markup).
+  renderStars(note) { return renderStars(note); },
+
   // Note der letzten Bewertung (0..6) oder null (siehe reviewScore).
   overviewReviewScore() {
     return reviewScore(this.overviewLastReview);
-  },
-
-  // Sterne-Rendering: gesamtnote 0..6, Score in halbe Sterne aufgelöst.
-  overviewStars(score) {
-    const s = Math.max(0, Math.min(6, Number(score) || 0));
-    const out = [];
-    for (let i = 1; i <= 6; i++) {
-      if (s >= i) out.push({ full: true });
-      else if (s >= i - 0.5) out.push({ half: true });
-      else out.push({ empty: true });
-    }
-    return out;
   },
 
   // Lokalisierte Note („4,5 / 6") — null ohne Note.

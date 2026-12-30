@@ -53,8 +53,24 @@ test('Einsendeschluss: nah oder vorbei zählt nur bei geplanten; nächster Termi
   assert.equal(isDeadlineDue(p(null), today), false);
   assert.equal(submissionNextDate(p('2026-12-26')), '2026-12-26');
   assert.equal(submissionNextDate(p('2026-12-26', 'gesendet')), '2026-12-01');
-  assert.deepEqual(submissionDueSummary([p('2026-12-20'), p('2026-12-13', 'gesendet'), p('2027-05-01')], today), { due: 2, latest: '2026-12-20' });
+  assert.deepEqual(submissionDueSummary([p('2026-12-20'), p('2026-12-13', 'gesendet'), p('2027-05-01')], today), { due: 2, latest: '2026-12-06' });
   assert.deepEqual(submissionDueSummary([], today), { due: 0, latest: null });
+});
+
+test('Übersicht: jeder neu fällige Termin macht den weggeklickten Hinweis wieder neu', () => {
+  const spaet = { status: 'geplant', deadline_on: '2026-12-26' };               // fällig seit 12.12.
+  const nachfassen = { status: 'gesendet', follow_up_on: '2026-12-14' };         // fällig ab 14.12.
+  const vorher = submissionDueSummary([spaet, nachfassen], '2026-12-12').latest;
+  const nachher = submissionDueSummary([spaet, nachfassen], '2026-12-14').latest;
+  assert.ok(nachher > vorher, `${vorher} → ${nachher}`);
+  // Erst jetzt erfasst, Frist schon nah: fällig ab dem Erfassen, nicht rückwirkend.
+  const neu = { status: 'geplant', deadline_on: '2026-12-20', created_at: '2026-12-16T09:00:00.000Z' };
+  assert.equal(submissionDueSummary([spaet, nachfassen, neu], '2026-12-16').latest, '2026-12-16T09:00:00.000Z');
+  // Frist erst später eingetragen: der Vorwarn-Beginn liegt vor dem Wegklicken,
+  // die Änderung danach.
+  const plan = { status: 'geplant', deadline_on: '2027-01-02', created_at: '2026-12-01T09:00:00.000Z', updated_at: '2026-12-29T09:00:00.000Z' };
+  const alt = submissionDueSummary([{ status: 'gesendet', follow_up_on: '2026-12-20' }], '2026-12-28').latest;
+  assert.ok(submissionDueSummary([{ status: 'gesendet', follow_up_on: '2026-12-20' }, plan], '2026-12-29').latest > alt);
 });
 
 test('Link: ohne Schema wird https ergänzt; «geplant» schickt keine Versanddaten', () => {

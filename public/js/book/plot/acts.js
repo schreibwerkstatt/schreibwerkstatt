@@ -3,6 +3,7 @@
 
 import { fetchJson } from '../../utils.js';
 import { ACT_PALETTE } from './constants.js';
+import { afterUnsaved } from '../../unsaved.js';
 
 export const actsMethods = {
   async setActColor(act, key) {
@@ -51,13 +52,24 @@ export const actsMethods = {
     } finally { m.end(); }
   },
 
+  // Ein anderer offener Akt/Strang/Beat wird zuerst gespeichert (unsaved.js):
+  // alle Akte teilen sich `actDraft`, und das Speichern beim Blur kommt erst
+  // einen Frame später.
+  // Kartenwurzel für alles nach einem `$nextTick`: `$root` sucht vom geklickten
+  // Element aufwärts, und das hat das Umschalten auf die Eingabe schon entfernt.
+  _plotRoot() { return this._plotRootEl || this.$root; },
+
   startEditAct(act) {
+    if (!act || this.editingActId === act.id) return;
+    return afterUnsaved(() => this._openActEdit(act));
+  },
+  _openActEdit(act) {
     this.editingActId = act.id;
     this.actDraft = act.name;
     // Die sichtbare Titel-Eingabe fokussieren (nur das aktive Board ist
     // gerendert; der Filter fängt eine versteckte Karte ab).
     this.$nextTick(() => {
-      const inputs = [...(this.$root?.querySelectorAll('.plot-column-title-input') || [])];
+      const inputs = [...(this._plotRoot()?.querySelectorAll('.plot-column-title-input') || [])];
       (inputs.find(el => el.offsetParent !== null) || inputs[0])?.focus();
     });
   },
@@ -78,10 +90,11 @@ export const actsMethods = {
   },
 
   async saveEditAct(act) {
-    const app = window.__app;
+    // Verspäteter Blur: `actDraft` gehört schon einem anderen Akt.
+    if (this.editingActId !== act.id) return;
     const name = (this.actDraft || '').trim();
-    if (!name) { this.errorMessage = app.t('plot.error.nameRequired'); return; }
-    if (name === act.name) { this.cancelEditAct(); return; }
+    // Leerer Name: verwerfen statt mit Fehler offen bleiben (wie commitEditThread).
+    if (!name || name === act.name) { this.cancelEditAct(); return; }
     // Undo/Redo im Flight (Blur-Save kommt per rAF erst nach dem Klick an):
     // Entwurf offen lassen statt zwischen Pop und Gegen-Push zu schreiben —
     // der Record ginge sonst verloren und `busy` fiele mitten im Flight.
@@ -96,8 +109,7 @@ export const actsMethods = {
       if (!m.ok()) return;
       this.acts = this.acts.map(a => (a.id === updated.id ? updated : a));
       this._recordActFields(act.id, { name: act.name }, { name });
-      this.editingActId = null;
-      this.actDraft = '';
+      if (this.editingActId === act.id) this.cancelEditAct();
       this.errorMessage = '';
     } catch (e) {
       if (m.ok()) this.errorMessage = this._plotErrorText(e);
@@ -168,6 +180,12 @@ export const actsMethods = {
   // Akt-Reihenfolge per Pfeil-Button verschieben (a11y statt Drag der Spalten).
   // Position ist PRO SCOPE (geteilt vs. strang-eigen) — nur innerhalb desselben
   // thread_id-Scopes umsortieren, der andere Scope bleibt unberührt.
+  // Gibt es in dieser Richtung einen sichtbaren Nachbarn?
+  canMoveAct(act, dir) {
+    if (!act) return false;
+    const scope = act.thread_id ?? null;
+    return (this.acts || []).some(a => (a.thread_id ?? null) === scope && this._actVisible(a) && (a.position - act.position) * dir > 0);
+  },
   async moveAct(act, dir) {
     const scope = act.thread_id ?? null;
     const ordered = (this.acts || [])
@@ -220,7 +238,7 @@ export const actsMethods = {
     this.newActName = '';
     this.$nextTick(() => {
       const sel = `[data-add-act-scope="${this._addActScopeKey(threadId)}"] .plot-new-act-input`;
-      this.$root?.querySelector(sel)?.focus();
+      this._plotRoot()?.querySelector(sel)?.focus();
     });
   },
   // Schliesst beide Hinzufügen-Zeilen (flach: addingAct, Grid: addingActScope).

@@ -103,6 +103,8 @@ export function registerEreignisseCard() {
     ...bandZoomState(),
     // Ereignis bearbeiten (ereignisse/edit.js).
     eventEditId: null,
+    eventEditKnownIds: [],
+    eventEditOrig: null,
     eventEditDraft: {},
     eventEditBusy: false,
     eventEditError: '',
@@ -129,6 +131,7 @@ export function registerEreignisseCard() {
           _selKey: null,
           ...bandZoomState(),
           eventEditId: null,
+          eventEditOrig: null,
           eventEditDraft: {},
           eventEditBusy: false,
           eventEditError: '',
@@ -150,6 +153,8 @@ export function registerEreignisseCard() {
       this.$watch(() => this.selectedEventIndex() ?? -1, (idx) => this.listWindowReveal(idx));
       // Ist das Ereignis eines offenen Menüs nach einem Nachladen weg, schliesst es.
       this.$watch(() => this.actionMenuTarget != null && !this.eventMenuEvent(), (gone) => { if (gone) this.closeActionMenu(); });
+      this.$watch(() => this.eventEditId != null && !this.eventEditBusy
+        && !(Alpine.store('catalog').globalZeitstrahl || []).some(e => e.id === this.eventEditId), (gone) => { if (gone) this.dropGoneEventEdit(); });
       // Das Jahres-Band rendert deklarativ aus bandModel() (reaktiv über
       // filteredEreignisse) — kein imperativer Render-Pfad, kein Lazy-Lib-Load,
       // kein asynchrones Layout. Damit gibt es keinen Einklapp-/Expandier-Effekt.
@@ -413,9 +418,12 @@ export function registerEreignisseCard() {
     // horizontal ins Bild. No-op für undatierte Events (kein Marker auf der Achse).
     selectTimelineEvent(index) {
       this._selectEventAt(index);
+      // Vor dem Tick holen: aus dem Menü gerufen, ist der Eintrag danach aus dem
+      // DOM und `$refs` leer.
+      const band = this.$refs.bandScroll;
       this.$nextTick(() => {
-        this.$refs.bandScroll?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        this.bandScrollToEvent(index);
+        band?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        this.bandScrollToEvent(index, band);
       });
     },
 

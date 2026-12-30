@@ -7,14 +7,16 @@
 // Der Tastaturweg ist der Aufklapp-Knopf `.row-expand`, nicht die Fläche — darum trägt der
 // Zeilenkörper kein `.internal-link`.
 //
-// `isFloatingLayerClick(ev)`: der Klick liegt in einer schwebenden Ebene, die NICHT
-// im Formular-DOM hängt, aber zum Bearbeiten gehört — LanguageTool-Popover/-Badge
-// (an <body> gehängt), Picker-Popover, Aktionsmenü, ein offener Dialog (appConfirm).
-// Ein `@click.outside`-Commit eines Inline-Edits ignoriert solche Klicks; sonst
-// speicherte schon die Übernahme einer Rechtschreib-Korrektur das Formular.
+// `handleEditOutside(ev, commit)` (Magic `$editOutside`): Klick neben ein Inline-
+// Edit speichert es. Nicht daneben liegt eine schwebende Ebene, die NICHT im
+// Formular-DOM hängt, aber zum Bearbeiten gehört — LanguageTool-Popover/-Badge
+// (an <body> gehängt), Picker-Popover, Aktionsmenü, Dialog (appConfirm), Tooltip.
+// Sonst speicherte und schlösse schon die Übernahme einer Rechtschreib-Korrektur
+// das Formular. Gegated: tests/unit/edit-outside-single-place.test.mjs.
 
 const INTERACTIVE_SEL = 'a, button, input, textarea, select, label, [contenteditable], .entity-ref, .combobox-wrap, .research-tag';
-const FLOATING_SEL = '.lt-popover, .lt-badge, .picker-popover, .context-menu, dialog[open]';
+// `dialog` ohne `[open]`: der Klick auf «OK» schliesst ihn, bevor er hier ankommt.
+const FLOATING_SEL = '.lt-popover, .lt-badge, .picker-popover, .context-menu, .tip-layer, dialog';
 
 export function isRowBodyClick(ev) {
   const t = ev?.target;
@@ -29,4 +31,9 @@ export function isFloatingLayerClick(ev) {
   if (!t) return false;
   if (t.isConnected === false) return true;
   return !!t.closest?.(FLOATING_SEL);
+}
+
+export function handleEditOutside(ev, commit) {
+  if (isFloatingLayerClick(ev)) return;
+  commit();
 }

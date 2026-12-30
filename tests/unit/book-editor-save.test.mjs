@@ -59,7 +59,7 @@ test('_saveBlock: zurück auf dem Server-Stand räumt Leer-Hinweis, offline und 
     kind: 'page', pageId: 3, html: '<p>gleich</p>', originalHtml: '<p>gleich</p>',
     dirty: true, saving: false, conflict: null, offline: true, saveError: 'bookEditor.emptyAbort',
   };
-  await ctx._saveBlock(block);
+  assert.equal(await ctx._saveBlock(block), true);
   assert.equal(block.dirty, false);
   assert.equal(block.saveError, '');
   assert.equal(block.offline, false);
@@ -73,7 +73,7 @@ test('_saveBlock: geleerter Block bleibt dirty und zeigt den Leer-Hinweis', asyn
     kind: 'page', pageId: 4, html: '<p></p>', originalHtml: '<p>alt</p>',
     dirty: true, saving: false, conflict: null, offline: false, saveError: '',
   };
-  await ctx._saveBlock(block);
+  assert.notEqual(await ctx._saveBlock(block), true);
   assert.equal(block.dirty, true);
   assert.equal(block.saveError, 'bookEditor.emptyAbort');
 });

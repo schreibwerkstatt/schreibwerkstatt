@@ -76,3 +76,11 @@ test('Invalidierung waehrend des Fetches: Antwort wird nicht gecacht', async () 
   await loadXrefTargets(11);
   assert.equal(fetchCalls, 2);
 });
+
+test('Legende mit eigenem Absatz: das Badge steht im Absatz, wie im Export', async () => {
+  const el = document.createElement('div');
+  el.innerHTML = '<figure data-bid="b1"><img src="x.png"><figcaption> <p>Der Käfer</p></figcaption></figure>';
+  await stampCaptionNumbers(el, 7);
+  assert.ok(!el.querySelector('figcaption > span.xref-num'), 'nicht auf eigener Zeile davor');
+  assert.equal(el.querySelector('figcaption > p').textContent, 'Abb. 1.1: Der Käfer');
+});

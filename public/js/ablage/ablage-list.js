@@ -20,6 +20,7 @@ import { tRaw, tErrorRaw } from '../i18n.js';
 import { EVT } from '../events.js';
 import { selectedBookId as _bookId, loadToken } from '../cards/book-guard.js';
 import { STASH_MAX_HTML, STASH_NOTE_MAX } from './ablage-text.js';
+import { afterUnsaved } from '../unsaved.js';
 
 // Wartezeit nach dem letzten Tastendruck im Suchfeld.
 const SEARCH_DEBOUNCE_MS = 250;
@@ -206,8 +207,7 @@ export const ablageListMethods = {
 
   // Eintrag löschen, Fehler als Toast. `toPageId`: Abschnitt, in den die Passage
   // eben eingefügt wurde — der Server übergibt ihm ihre Bilder.
-  async _ablageRemove(entry, { toPageId = null } = {}) {
-    const bookId = _bookId();
+  async _ablageRemove(entry, { toPageId = null, bookId = _bookId() } = {}) {
     this.ablageBusyId = entry.id;
     try {
       await sendJson(`/stash/${bookId}/${entry.id}` + (toPageId ? `?to_page=${toPageId}` : ''), 'DELETE');
@@ -229,10 +229,12 @@ export const ablageListMethods = {
 
   // ── Notiz (Inline-Edit, public/CLAUDE.md «Edit-Formulare») ─────────────────
   ablageStartNote(entry) {
-    if (!entry) return;
-    if (this.ablageNoteId != null && this.ablageNoteId !== entry.id) this.ablageCommitNote();
-    this.ablageNoteId = entry.id;
-    this.ablageNoteDraft = entry.note || '';
+    if (!entry || this.ablageNoteId === entry.id) return;
+    // Eine andere offene Notiz wird zuerst gespeichert; scheitert das, bleibt sie offen.
+    return afterUnsaved(() => {
+      this.ablageNoteId = entry.id;
+      this.ablageNoteDraft = entry.note || '';
+    });
   },
 
   ablageCancelNote() {

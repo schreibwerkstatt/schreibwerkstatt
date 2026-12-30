@@ -32,18 +32,14 @@ import { computeKapitelStil } from './kapitel-stil.js';
 import { computeFortschritt } from './kapitel-fortschritt.js';
 import { compareText } from '../i18n.js';
 import { figurAnzeigeName } from '../book/figur-name.js';
+import { activeSzenen, szenenWertungCounts, wertungOf } from '../book/szenen-stats.js';
+import { statusSegments, wertungSegments } from './stacked-bar.js';
+import { trendColor } from './sparkline.js';
 
 // Lesegeschwindigkeit fuer die Lesezeit-Angabe des Umfang-Tiles. Bewusst eine
 // runde, konservative Zahl fuer stilles Lesen belletristischer Prosa — die
 // Angabe ist eine Groessenordnung („eine halbe Stunde"), keine Messung.
 export const WORDS_PER_MINUTE = 250;
-
-// Schluessel der Kapitel-losen Sammelspalte in der Heatmap-Antwort
-// (lib/fehler-heatmap.js#UNCAT). Seiten ohne Kapitel koennen im Dashboard nie
-// im Scope liegen, der Wert dient nur der korrekten Schluesselbildung.
-const UNCAT = '__uncat__';
-
-const _heatKey = (chapterId) => (chapterId == null ? UNCAT : String(chapterId));
 
 // --- Reine Rechenkerne ------------------------------------------------------
 
@@ -77,35 +73,32 @@ export function computeUmfang(pages, tokEsts, bookChars) {
   };
 }
 
-/** Lektorats-Lage im Scope aus der Heatmap-Antwort.
+/** Lektorats-Lage im Scope aus der Heatmap-Antwort, summiert ueber `own` (die
+ *  EIGENEN Werte je Kapitel): `chapters`/`matrix` enthalten beim Elternkapitel
+ *  schon die Unterkapitel und zaehlten sie hier ein zweites Mal.
  *  `ids === null` rechnet ueber das ganze Buch (Vergleichswert des Tiles).
  *  Gibt `null` zurueck, solange keine Heatmap vorliegt — der Aufrufer blendet
  *  die Kachel dann aus, statt eine Null zu zeigen. */
 export function computeLektorat(heat, ids) {
-  if (!heat || !Array.isArray(heat.chapters)) return null;
+  if (!Array.isArray(heat?.own)) return null;
   let pagesTotal = 0, pagesChecked = 0, words = 0, wordsChecked = 0;
   const typen = new Map();
   const byPage = new Map();
-  for (const ch of heat.chapters) {
-    const key = _heatKey(ch.chapter_id);
-    if (ids && !ids.has(key)) continue;
+  for (const ch of heat.own) {
+    if (ids && !ids.has(String(ch.chapter_id))) continue;
     pagesTotal   += Number(ch.pages_total)   || 0;
     pagesChecked += Number(ch.pages_checked) || 0;
     words        += Number(ch.words)         || 0;
     wordsChecked += Number(ch.words_checked) || 0;
-    const row = (heat.matrix || {})[key] || {};
-    for (const [typ, cell] of Object.entries(row)) {
-      typen.set(typ, (typen.get(typ) || 0) + (Number(cell?.count) || 0));
-      for (const d of (heat.details || {})[`${key}:${typ}`] || []) {
-        byPage.set(d.page_id, (byPage.get(d.page_id) || 0) + (Number(d.count) || 0));
-      }
-    }
+    for (const [typ, n] of Object.entries(ch.typen || {})) typen.set(typ, (typen.get(typ) || 0) + (Number(n) || 0));
+    for (const [pid, n] of Object.entries(ch.pages || {})) byPage.set(Number(pid), (byPage.get(Number(pid)) || 0) + (Number(n) || 0));
   }
   let findings = 0;
   for (const n of typen.values()) findings += n;
   return {
     pagesTotal, pagesChecked, words, wordsChecked, findings, byPage,
-    pct: pagesTotal > 0 ? Math.round((pagesChecked / pagesTotal) * 100) : 0,
+    // Abgerundet: 100 % heisst jeder Abschnitt geprueft, nicht 199 von 200.
+    pct: pagesTotal > 0 ? Math.floor((pagesChecked / pagesTotal) * 100) : 0,
     // Dichte gegen die gepruefte Wortmenge — gleiche Bezugsgroesse wie
     // lib/fehler-heatmap.js. Ohne geprueften Text ist sie unbekannt, nicht 0.
     per1k: wordsChecked > 0 ? Math.round((findings / wordsChecked) * 1000 * 10) / 10 : null,
@@ -158,16 +151,13 @@ export function computeEntityRanking(entities, ids, { limit = 6, extraCounts = n
  *  Als „stale" markierte Szenen (im Text nicht mehr auffindbar) zaehlen nicht
  *  mit — sie sind ein Aufraeum-Hinweis, keine Szene des Kapitels. */
 export function computeSzenen(szenen, ids, { limit = 6 } = {}) {
-  const inScope = (szenen || []).filter(s =>
-    !s.stale && s.chapter_id != null && ids.has(String(s.chapter_id)));
-  const wertung = { stark: 0, mittel: 0, schwach: 0, ohne: 0 };
+  const inScope = activeSzenen(szenen).filter(s =>
+    s.chapter_id != null && ids.has(String(s.chapter_id)));
   const figCounts = new Map();
   for (const s of inScope) {
-    if (wertung[s.wertung] != null) wertung[s.wertung]++;
-    else wertung.ohne++;
     for (const fid of s.fig_ids || []) figCounts.set(fid, (figCounts.get(fid) || 0) + 1);
   }
-  return { total: inScope.length, wertung, figCounts, list: inScope.slice(0, limit) };
+  return { total: inScope.length, wertung: szenenWertungCounts(inScope), figCounts, list: inScope.slice(0, limit) };
 }
 
 /** Lektoratszeit (Sekunden) der Kapitel im Scope aus `/history/lektorat-time`. */
@@ -208,6 +198,7 @@ export const kapitelDashboardMethods = {
   async loadKapitelDashboard(bookId, { fresh = false } = {}) {
     if (!bookId) return;
     if (!fresh && this.kdBookId === bookId && this.kdHeat) return;
+    const sameBook = this.kdBookId === bookId;
     this.kdBookId = bookId;
     this.kdLoading = true;
     try {
@@ -241,10 +232,12 @@ export const kapitelDashboardMethods = {
       ]);
       // Buchwechsel waehrend des Ladens: Antwort des alten Buchs verwerfen.
       if (this.kdBookId !== bookId) return;
-      this.kdHeat = heat;
-      this.kdLektoratTime = lektoratTime;
-      this.kdGrowthData = growth;
-      this.kdStilData = stil;
+      // Fehlschlag beim Neuladen desselben Buchs: der bisherige Stand bleibt.
+      const keep = (neu, alt) => neu ?? (sameBook ? alt : null);
+      this.kdHeat = keep(heat, this.kdHeat);
+      this.kdLektoratTime = keep(lektoratTime, this.kdLektoratTime);
+      this.kdGrowthData = keep(growth, this.kdGrowthData);
+      this.kdStilData = keep(stil, this.kdStilData);
       this._memos = {};
     } finally {
       if (this.kdBookId === bookId) this.kdLoading = false;
@@ -265,12 +258,13 @@ export const kapitelDashboardMethods = {
   // Memoisiert, damit die Menge eine STABILE Referenz hat: sie ist die Dep
   // fast aller Kacheln unten, und ein pro Aufruf frisch gebautes Set waere
   // fuer den Memo-Vergleich immer neu — jede Kachel rechnete bei jedem Render
-  // erneut, inklusive der O(Baum^2)-Nachfahrensuche.
+  // erneut, inklusive der O(Baum^2)-Nachfahrensuche. Der Baum aendert sich in
+  // place (Umhaengen, neue Abschnitte): `_treeRev` traegt das in die Deps.
   kdScopeIds() {
     const tree = Alpine.store('nav').tree || [];
     const id = window.__app.kapitelReviewChapterId;
     const subs = this.kapitelReviewIncludeSubchapters(id);
-    return this._memo('kdScopeIds', [tree, id, subs], () => {
+    return this._memo('kdScopeIds', [tree, window.__app._treeRev, id, subs], () => {
       if (!id) return new Set();
       return subs ? this._kapitelReviewDescendantIds(id) : new Set([String(id)]);
     });
@@ -280,7 +274,7 @@ export const kapitelDashboardMethods = {
   kdScopePages() {
     const tree = Alpine.store('nav').tree || [];
     const ids = this.kdScopeIds();
-    return this._memo('kdPages', [tree, ids], () => {
+    return this._memo('kdPages', [tree, window.__app._treeRev, ids], () => {
       const out = [];
       for (const it of tree) {
         if (it.type !== 'chapter' || it.solo) continue;
@@ -323,7 +317,7 @@ export const kapitelDashboardMethods = {
       return {
         ...f,
         doneLabel: f.done ? label(f.done) : '',
-        segments: f.segments.map(s => ({ ...s, label: label(s.key === 'ohne' ? null : s.key) })),
+        segments: statusSegments(f.counts, chain, window.__app.t),
         brach: f.brach.map(b => ({ ...b, label: label(b.status) })),
       };
     });
@@ -335,7 +329,7 @@ export const kapitelDashboardMethods = {
   kdPosition() {
     const tree = Alpine.store('nav').tree || [];
     const id = window.__app.kapitelReviewChapterId;
-    return this._memo('kdPosition', [tree, id], () => {
+    return this._memo('kdPosition', [tree, window.__app._treeRev, id], () => {
       const chapters = tree.filter(i => i.type === 'chapter' && !i.solo);
       const idx = chapters.findIndex(c => String(c.id) === String(id));
       return idx < 0 ? null : { index: idx + 1, total: chapters.length };
@@ -360,9 +354,7 @@ export const kapitelDashboardMethods = {
       const unit = window.__app?.t?.('bookstats.unit.z') || 'Z';
       return {
         ...g,
-        color: g.net > 0 ? 'var(--color-success)'
-             : g.net < 0 ? 'var(--color-err-border)'
-             :             'var(--color-accent)',
+        color: trendColor(g.net),
         points: g.points.map(p => ({
           ...p,
           // Kalendertag-Label wie die Buch-Sparkline (tile-format.js#_isoDayLabel).
@@ -425,6 +417,13 @@ export const kapitelDashboardMethods = {
     const ids = this.kdScopeIds();
     return this._memo('kdSzenen', [sz, ids], () => computeSzenen(sz, ids));
   },
+
+  kdSzenenSegments() {
+    return wertungSegments(this.kdSzenen().wertung, window.__app.t);
+  },
+
+  // Szene ohne (bekannte) Wertung gilt als «mittel» — dieselbe Regel wie im Balken.
+  kdWertungOf: wertungOf,
 
   kdFiguren() {
     const figs = Alpine.store('catalog').figuren || [];

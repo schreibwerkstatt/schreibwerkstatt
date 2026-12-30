@@ -2,11 +2,15 @@
 // und auf Einträgen der Figurenliste (⋯, Rechtsklick, Long-Press): Konsistenz-Check, Löschen.
 // Die Aktionen lesen das Ziel synchron vorne (das Menue schliesst nach dem Eintrag und leert es).
 
+import { TEXT_FIELD_SEL } from '../action-menu.js';
+
 export const contextMenuMethods = {
   // Rechtsklick auf einen Knoten (Long-Press loest via `x-long-press` am
   // Container ebenfalls `contextmenu` aus). Mechanik aus action-menu.js,
   // Ziel = Knoten-ID.
   _onMindmapContextMenu(ev) {
+    // Umbenennen-Feld: natives Menü, die Auswahl bleibt.
+    if (ev.target.closest?.(TEXT_FIELD_SEL)) return;
     const target = ev.target.closest?.('jmnode');
     const nodeId = target?.getAttribute('nodeid');
     if (!nodeId) { this.closeActionMenu(); return; }
@@ -36,6 +40,11 @@ export const contextMenuMethods = {
     this._addNodeAt(this.actionMenuTarget, 'sibling');
   },
 
+  canAddSibling(id) {
+    const node = id && this._jm?.get_node?.(id);
+    return !!node && !node.isroot;
+  },
+
   // Gleicher Weg wie die Entf-Taste: Kerne gesperrt, Teilbaum mit Rückfrage
   // (history.js#_requestDeleteNode).
   ctxDelete() {
@@ -52,6 +61,28 @@ export const contextMenuMethods = {
   menuDraft() {
     if (!this.actionMenuKey?.startsWith('draft:')) return null;
     return this.drafts.find(d => d.id === this.actionMenuTarget) || null;
+  },
+
+  // «Bearbeiten»: Figur öffnen (mit Auto-Save wie beim Klick in die Liste), Cursor
+  // ins Namensfeld.
+  async draftMenuEdit() {
+    const id = this.actionMenuTarget;
+    const root = this._werkstattRootEl;
+    if (!id) return;
+    if (this.selectedDraftId !== id) await this.selectDraft(id);
+    if (this.selectedDraftId !== id) return;
+    this.$nextTick(() => root?.querySelector('input[id^="werkstatt-name-"]')?.focus());
+  },
+
+  // Verknüpfen öffnet den Picker am Menü-Anker, eine bestehende Verknüpfung löst sich.
+  draftMenuLink() {
+    return this.startLinkHint({ currentTarget: this.actionMenuAnchor() }, this.menuDraft());
+  },
+  async draftMenuUnlink() {
+    const id = this.actionMenuTarget;
+    if (!id) return;
+    if (this.selectedDraftId !== id) await this.selectDraft(id);
+    if (this.selectedDraftId === id) await this.runLinkFigure(null);
   },
 
   // Der Check läuft auf der ausgewählten Figur: erst wechseln (mit Auto-Save

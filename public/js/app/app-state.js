@@ -492,7 +492,7 @@ const treeState = () => ({
   // seither, zuletzt nachgezogener Stand (Schleifenschutz).
   _treeCatchUpTimer: null,
   _treeCatchUpInflight: false,
-  _treeStructureAt: undefined,
+  _treeStructureAt: undefined, _treeCursor: null, _treeCursorBook: null, _driftSeen: null, // Drift-Probe (tree/catchup.js)
   _structureOwnWrite: false,
   _structureCatchUpFor: null,
   ...treeSummariesState(), // Inhaltsangaben in der Gliederung (book/tree/summaries.js)

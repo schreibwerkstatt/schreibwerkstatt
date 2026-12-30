@@ -8,6 +8,7 @@ import { bookstatsMethods, _destroyStatsChart, _disconnectThemeObserver } from '
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { getUserPref, setUserPref } from '../local-prefs.js';
 import { EVT } from '../events.js';
+import { CARD_REQUEST, takeCardRequest } from './card-request.js';
 
 const METRIC_PREF_KEY = 'bookStatsMetric';
 const METRIC_DEFAULT = 'chars';
@@ -34,6 +35,8 @@ export function registerBookStatsCard() {
     lektoratTimeData: null,
     sttTimeData: null,
     statusHistoryData: null,
+    // Kennzahl eines Kachelsprungs, bis der Watcher sie gesehen hat.
+    _metricFromJump: null,
     _lifecycle: null,
 
     init() {
@@ -42,6 +45,10 @@ export function registerBookStatsCard() {
       const email = Alpine.store('session').currentUser?.email;
       this.bookStatsMetric = getUserPref(email, METRIC_PREF_KEY, METRIC_DEFAULT);
       this.$watch('bookStatsMetric', (v) => {
+        // Der Sprung aus einer Kachel ist keine Wahl des Users: nicht merken.
+        const jumped = v === this._metricFromJump;
+        this._metricFromJump = null;
+        if (jumped) return;
         setUserPref(Alpine.store('session').currentUser?.email, METRIC_PREF_KEY, v);
       });
       this.bookStatsShowAvg = getUserPref(email, AVG_PREF_KEY, true) !== false;
@@ -49,22 +56,24 @@ export function registerBookStatsCard() {
         setUserPref(Alpine.store('session').currentUser?.email, AVG_PREF_KEY, v);
       });
 
-      // Deep-Link aus Overview-Tiles: metric + range vorab setzen, damit der
-      // Chart direkt mit dem gewünschten Filter rendert. Daten sind ggf. schon
-      // geladen (renderStatsChart() reicht), sonst zieht der showBookStatsCard-
-      // Watcher loadBookStats nach.
-      const onSelect = (e) => {
-        const detail = e.detail || {};
-        if (detail.metric) this.bookStatsMetric = detail.metric;
-        if (detail.range != null) this.bookStatsRange = detail.range;
-        if (this.bookStatsData.length > 0) {
-          this.$nextTick(() => this.renderStatsChart());
+      // Sprung aus einer Kachel der Übersicht: Kennzahl + Zeitraum abholen, bevor
+      // geladen wird. Die Karte steht beim ersten Sprung womöglich noch nicht,
+      // darum ein Karten-Wunsch statt eines Events, das ins Leere ginge.
+      const takeView = () => {
+        const view = takeCardRequest(CARD_REQUEST.BOOK_STATS_VIEW);
+        if (!view) return false;
+        if (view.metric && view.metric !== this.bookStatsMetric) {
+          this._metricFromJump = view.metric;
+          this.bookStatsMetric = view.metric;
         }
+        if (view.range != null) this.bookStatsRange = view.range;
+        return true;
       };
+      takeView();
 
       this._lifecycle = setupCardLifecycle(this, {
         showFlag: 'showBookStatsCard',
-        load: (root) => this.loadBookStats(Alpine.store('nav').selectedBookId),
+        load: () => { takeView(); return this.loadBookStats(Alpine.store('nav').selectedBookId); },
         resetState: {
           bookStatsData: [],
           bookStatsLoadError: '',
@@ -97,7 +106,10 @@ export function registerBookStatsCard() {
         // Resize-Handler (responsive) nicht auf dem versteckten Canvas crasht.
         // Reopen baut es ohnehin frisch (renderStatsChart destroy + new).
         onHide: () => _destroyStatsChart(),
-        extraListeners: [{ type: EVT.BOOK_STATS_SELECT, handler: onSelect }],
+        extraListeners: [{ type: EVT.CARD_REQUEST, handler: (e) => {
+          if (e.detail?.key !== CARD_REQUEST.BOOK_STATS_VIEW || !takeView()) return;
+          if (this.bookStatsData.length > 0) this.$nextTick(() => this.renderStatsChart());
+        } }],
       });
     },
 

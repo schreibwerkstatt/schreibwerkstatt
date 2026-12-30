@@ -72,7 +72,10 @@ export const notebookTrampoline = {
   styleWalkStart(kind) { window.dispatchEvent(new CustomEvent(EVT.STYLE_MARKS_WALK, { detail: { kind } })); },
   styleWalkParagraph() { card()?.jumpToWeakParagraphFromCaret(); },
   // Lesbarkeit je Absatz (readability-gutter.js): eigener Key im selben Pref.
-  toggleReadabilityMarks() { saveStyleMarkPrefs({ readability: !window.Alpine?.store('shell')?.styleMarks?.readability }).catch(() => {}); },
+  toggleReadabilityMarks() {
+    return saveStyleMarkPrefs({ readability: !window.Alpine?.store('shell')?.styleMarks?.readability })
+      .catch((e) => { this.appAlert?.({ message: this.t('styleMarks.saveFailed', { msg: tFetchError(e) }) }); });
+  },
   // Übersteuert das offene Buch den Schalter (Bucheinstellungen → Schreibhilfen),
   // ist er im Menü gesperrt; der Verweis öffnet den Reiter.
   styleMarksBookLocked() { return !!window.Alpine?.store('shell')?.writingAids?.styleMarks; },

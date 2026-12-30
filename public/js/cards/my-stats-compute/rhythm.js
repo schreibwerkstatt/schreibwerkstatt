@@ -2,7 +2,7 @@
 // { book_id, date, seconds }, ggf. mehrere Buecher pro Tag). Facade:
 // cards/my-stats-compute.js. Definitionen: docs/my-stats.md „Schreibrhythmus".
 
-import { localIsoDate } from '../../utils.js';
+import { localIsoDate, progressPct } from '../../utils.js';
 import { buildStreakGrid, STREAK_WEEKS } from '../../streak-grid.js';
 import { isoAddDays, isoDaysBetween, isoWeekdayMon, secondsByDate } from './series.js';
 
@@ -203,7 +203,7 @@ export function computeMilestones(data, derived) {
     }
     if (top != null) achieved.push({ category: cat, target: top });
     if (upcoming != null) {
-      const progress = Math.min(100, Math.round((v / upcoming) * 100));
+      const progress = progressPct(v, upcoming);
       if (!next || progress > next.progress) next = { category: cat, target: upcoming, value: v, progress };
     }
   }
@@ -282,7 +282,7 @@ export function computeGoalAttainment(writingRows, goalMinutes, todaySeconds = n
     active: true,
     goalMinutes: goalMin,
     todayMinutes: Math.round(todaySec / 60),
-    progressPct: Math.min(100, Math.round((todaySec / goalSec) * 100)),
+    progressPct: progressPct(todaySec, goalSec),
     reachedToday: todaySec >= goalSec,
     daysHit: stats.activeDays,
     currentStreak: stats.currentStreak,

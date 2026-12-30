@@ -2,9 +2,12 @@
      "bei deinem Schnitt fertig am ..." (Schnitt = Zuwachs der letzten 30 Tage).
      Sichtbar sobald ein Ziel in den Buch-Einstellungen gesetzt ist. -->
 <template x-if="!overviewIsFinished && overviewHasGoal()">
-  <div class="overview-tile overview-tile--wide">
+  <div class="overview-tile overview-tile--wide"
+       x-data="{ titleKey: 'overview.goal.title', hintKey: 'overview.goal.edit', canOpen: () => overviewCanOpen('bookSettings'), open: () => overviewOpenGoalSettings() }"
+       :class="{ 'overview-tile--area-click': canOpen() }"
+       @click="open()">
     <div class="overview-tile-head">
-      <div class="overview-tile-label" x-text="$app.t('overview.goal.title')"></div>
+      <!-- @include tile-open-title -->
       <div class="overview-goal-deadline" x-show="overviewGoalProjection().deadlineIso && !overviewGoalProjection().deadlinePassed" x-cloak
            x-text="$app.t('overview.goal.deadline', { date: overviewGoalDateLabel(overviewGoalProjection().deadlineIso) })"></div>
     </div>
@@ -36,6 +39,9 @@
             x-show="!overviewGoalProjection().reached && !overviewGoalProjection().deadlinePassed && overviewGoalProjection().stalled" x-cloak
             x-text="$app.tn('overview.goal.stalled', overviewGoalProjection().stalledDays)"></span>
       <span class="overview-goal-status"
+            x-show="overviewGoalProjection().tooSlow && !overviewGoalProjection().deadlinePassed" x-cloak
+            x-text="$app.t('overview.goal.tooSlow')"></span>
+      <span class="overview-goal-status"
             x-show="overviewGoalProjection().insufficientHistory && !overviewGoalProjection().deadlinePassed" x-cloak
             x-text="$app.t('overview.goal.tooLittleHistory')"></span>
       <span class="overview-goal-status"
@@ -66,49 +72,14 @@
 <!-- Sparkline mit Gradient-Fill + farb-codiert + Endpunkt-Marker.
      Aus, solange die Schreibziel-Kachel steht: die trägt Stand, Fortschritt und
      den 30-Tage-Schnitt bereits — die Kurve wäre dieselbe Aussage ein zweites Mal.
-     SVG ist aria-hidden — Trend-Prozent darunter trägt die Info,
-     das Tile selbst hat ein zusammenfassendes aria-label.
-     `x-id` ist Pflicht: `$id()` memoisiert pro ELEMENT und zieht ohne einen
-     solchen Scope bei jedem weiteren Aufruf eine neue Nummer. Der Verlauf und
-     das `url(#…)` der Fläche stehen auf zwei verschiedenen Elementen — ohne die
-     Klammer zeigt die Füllung auf eine ID, die es nicht gibt, und bleibt
-     unsichtbar. -->
+     Kurve + Hover-Spalten: @include tile-sparkline (unten), Daten overviewSparkline(). -->
 <template x-if="!overviewIsFinished && !overviewHasGoal() && overviewSparkline().d">
-  <div class="overview-tile internal-link"
-       x-id="['sl-grad']"
+  <div class="overview-tile" :class="{ 'internal-link': overviewCanOpen('stats') }"
+       x-data="{ spark: () => overviewSparkline() }"
        @click="_openLengthStats(30, 'chars')"
        :aria-label="$app.t('overview.trend') + ', ' + overviewSparklineDeltaLabel()">
     <div class="overview-tile-label" x-text="$app.t('overview.trend')"></div>
-    <div class="overview-sparkline-wrap">
-      <svg class="overview-sparkline"
-           viewBox="0 0 240 48"
-           preserveAspectRatio="none"
-           aria-hidden="true">
-        <defs>
-          <linearGradient :id="$id('sl-grad')" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%"   :style="'stop-color:' + overviewSparkline().color + ';stop-opacity:0.3'"></stop>
-            <stop offset="100%" :style="'stop-color:' + overviewSparkline().color + ';stop-opacity:0'"></stop>
-          </linearGradient>
-        </defs>
-        <path :d="overviewSparkline().area" :fill="'url(#' + $id('sl-grad') + ')'" stroke="none"></path>
-        <!-- vector-effect: das SVG wird per preserveAspectRatio="none" auf die
-             Kachelbreite gedehnt, der Strich bleibt trotzdem 1,5 px. -->
-        <path :d="overviewSparkline().d" fill="none" :stroke="overviewSparkline().color" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"></path>
-      </svg>
-      <!-- Endpunkt ausserhalb des gedehnten SVG: bliebe sonst eine Ellipse. -->
-      <span class="overview-sparkline-end" aria-hidden="true"
-            :style="{ left: (overviewSparkline().endX / overviewSparkline().w * 100) + '%', top: (overviewSparkline().endY / overviewSparkline().h * 100) + '%', background: overviewSparkline().color }"></span>
-      <!-- Hover-Spalten liegen an den Punkten (Kalenderachse): je bis zur Mitte
-           zum Nachbarpunkt, die Markierung genau am Punkt. -->
-      <div class="overview-sparkline-hover" aria-hidden="true">
-        <template x-for="(p, i) in overviewSparkline().points" :key="(p.iso || '') + ':' + i">
-          <div class="overview-sparkline-hover-col" :data-tip="p.label"
-               :style="{ left: p.colLeft + '%', width: p.colWidth + '%' }">
-            <span class="overview-sparkline-tick" aria-hidden="true" :style="{ left: p.tickPct + '%' }"></span>
-          </div>
-        </template>
-      </div>
-    </div>
+    <!-- @include tile-sparkline -->
     <div class="overview-trend-meta">
       <span class="overview-trend-pct"
             :class="overviewSparkline().deltaAbs > 0 ? 'overview-trend-pct--up'
@@ -120,15 +91,15 @@
 
 <!-- 7-Tage-Balken: Mini-Bar-Chart Zeichen-Delta pro Tag -->
 <template x-if="!overviewIsFinished && overview7DayCharDelta() !== null">
-  <div class="overview-tile internal-link"
+  <div class="overview-tile" :class="{ 'internal-link': overviewCanOpen('stats') }"
        @click="_openLengthStats(7, 'delta_chars')"
-       :aria-label="$app.t('overview.last7Days') + ': ' + (overview7DayCharDelta() >= 0 ? '+' : '') + _fmtNum(overview7DayCharDelta()) + ' ' + $app.t('bookstats.unit.z')">
+       :aria-label="$app.t('overview.last7Days') + ': ' + _fmtDeltaChars(overview7DayCharDelta())">
     <div class="overview-tile-label" x-text="$app.t('overview.last7Days')"></div>
     <!-- Nulllinie: am Boden, solange kein Tag im Minus ist; sonst so weit oben,
          dass Minus-Balken nach unten Platz haben (overviewLast7Bars). -->
     <div class="overview-bars7">
       <template x-for="d in overviewLast7Bars().days" :key="d.iso">
-        <div class="overview-bar7-col" :data-tip="d.label + ': ' + (d.delta >= 0 ? '+' : '') + _fmtNum(d.delta)">
+        <div class="overview-bar7-col" :data-tip="d.label + ': ' + _fmtDeltaChars(d.delta)">
           <div class="overview-bar7-track" :class="{ 'overview-bar7-track--signed': overviewLast7Bars().hasNeg }"
                :style="{ '--bar7-zero': overviewLast7Bars().zeroPct + '%' }">
             <div class="overview-bar7-fill"
@@ -143,7 +114,7 @@
       <span class="overview-trend-pct"
             :class="overview7DayCharDelta() > 0 ? 'overview-trend-pct--up'
                   : overview7DayCharDelta() < 0 ? 'overview-trend-pct--down' : ''"
-            x-text="(overview7DayCharDelta() >= 0 ? '+' : '') + _fmtNum(overview7DayCharDelta()) + ' ' + $app.t('bookstats.unit.z')"></span>
+            x-text="_fmtDeltaChars(overview7DayCharDelta())"></span>
     </div>
   </div>
 </template>
@@ -154,10 +125,10 @@
      Goal-Auflösung (book_settings.daily_goal_chars → Default eine Normseite/Tag)
      steckt in overviewTodayRing(). -->
 <template x-if="!overviewIsFinished && overviewShowTodayRing()">
-  <div class="overview-tile internal-link"
+  <div class="overview-tile" :class="{ 'internal-link': overviewCanOpen('stats') }"
        @click="_openLengthStats(7, 'delta_chars')"
-       :aria-label="$app.t('overview.today.aria', { chars: _fmtNum(overviewTodayRing().chars), goal: _fmtNum(overviewTodayRing().goal), pct: overviewTodayRing().pct })"
-       :data-tip="$app.t('overview.openStats')">
+       :aria-label="$app.t('overview.today.aria', { chars: _fmtNum(overviewTodayRing().chars), goal: _fmtNum(overviewTodayRing().goal), pct: overviewTodayRing().pct }) + (overviewTodaySinceLabel() ? ', ' + overviewTodaySinceLabel() : '')"
+       :data-tip="overviewCanOpen('stats') ? $app.t('overview.openStats') : null">
     <div class="overview-tile-label" x-text="$app.t('overview.today.title')"></div>
     <div class="overview-donut-row">
       <svg class="overview-donut overview-today-ring"
@@ -167,7 +138,7 @@
                 fill="none" stroke="var(--color-border)" stroke-width="6"></circle>
         <circle cx="36" cy="36" :r="overviewTodayRing().r"
                 fill="none" stroke="var(--color-accent)" stroke-width="6"
-                stroke-linecap="round"
+                stroke-linecap="round" x-show="overviewTodayRing().pct > 0"
                 :stroke-dasharray="overviewTodayRing().dash + ' ' + overviewTodayRing().gap"
                 transform="rotate(-90 36 36)"></circle>
         <text x="36" y="40" text-anchor="middle" class="overview-donut-text"
@@ -183,23 +154,29 @@
         <div class="overview-donut-meta-checked"
              x-show="overviewTodayRing().reached"
              x-text="$app.t('overview.today.goalReached')"></div>
+        <!-- Vergleichsstand älter als gestern: «Heute» enthält mehrere Tage. -->
+        <div class="overview-donut-meta-since" x-show="overviewTodaySinceLabel()" x-cloak
+             :data-tip="$app.t('todayRing.sinceTip')" x-text="overviewTodaySinceLabel()"></div>
       </div>
     </div>
   </div>
 </template>
 
 <!-- Schreibstatistiken-Heatmap: 52×7 GitHub-Stil-Grid -->
-<template x-if="!overviewIsFinished && overviewStats && overviewStats.length > 0">
-  <div class="overview-tile overview-tile--wide internal-link"
-       @click="_openLengthStats(365, 'delta_chars')">
+<template x-if="!overviewIsFinished && !overviewIsEmptyBook() && overviewStats && overviewStats.length > 0">
+  <div class="overview-tile overview-tile--wide"
+       x-data="{ titleKey: 'overview.streak.title', hintKey: 'overview.openStats', canOpen: () => overviewCanOpen('stats'), open: () => _openLengthStats(365, 'delta_chars') }"
+       :class="{ 'overview-tile--area-click': canOpen() }"
+       @click="open()">
     <div class="overview-tile-head">
-      <div class="overview-tile-label" x-text="$app.t('overview.streak.title')"></div>
+      <!-- @include tile-open-title -->
       <div class="overview-streak-meta">
         <span class="overview-streak-stat" x-text="$app.tn('overview.streak.current', overviewStreakHeatmap().currentStreak)"></span>
         <span class="overview-streak-stat" x-text="$app.tn('overview.streak.longest', overviewStreakHeatmap().longestStreak)"></span>
         <span class="overview-streak-stat" x-text="$app.tn('overview.streak.totalActive', overviewStreakHeatmap().totalActiveDays)"></span>
       </div>
     </div>
+    <div class="overview-streak-scroll">
     <div class="overview-streak-grid" role="img"
          :aria-label="$app.t('overview.streak.title') + ': ' + $app.tn('overview.streak.current', overviewStreakHeatmap().currentStreak) + ', ' + $app.tn('overview.streak.longest', overviewStreakHeatmap().longestStreak) + ', ' + $app.tn('overview.streak.totalActive', overviewStreakHeatmap().totalActiveDays)">
       <template x-for="(week, wi) in overviewStreakHeatmap().weeks" :key="wi">
@@ -211,6 +188,7 @@
           </template>
         </div>
       </template>
+    </div>
     </div>
     <div class="overview-streak-legend">
       <span class="overview-streak-legend-label" x-text="$app.t('overview.streak.legend')"></span>

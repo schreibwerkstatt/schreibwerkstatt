@@ -57,8 +57,9 @@ const MAX_HOBBY_STELLEN = 6;
 const MAX_PRO_FIGUR = { berufe: 10, hobbys: 8 };
 const MIN_ZITAT_CHARS = 8;
 const BUNDLE_SHARE = 0.5;
-const MAX_OUT_TOKENS = 6000;
-const OUT_SHARE = 0.6;
+// Zielgrösse eines Bündels in geschätzten Antwort-Tokens. Schneidet nur die Bündel; der Call
+// selbst hat keinen eigenen Antwort-Deckel, es gilt der des Modells.
+const BUNDLE_OUT_TOKENS = 3600;
 const OUT_TOK_PRO_FIGUR = 60;
 const OUT_TOK_PRO_STELLE = 70;
 
@@ -184,7 +185,7 @@ async function runStationenVorschlagJob(jobId, bookId, userEmail, { nachKatalog 
     const { BUCH_KONTEXT } = await getBookPrompts(bookId, userEmail);
     const queue = bundleBlocks(blocks, {
       charBudget: Math.max(4000, Math.floor(PER_CHUNK_LIMIT * BUNDLE_SHARE)),
-      outBudget: MAX_OUT_TOKENS * OUT_SHARE,
+      outBudget: BUNDLE_OUT_TOKENS,
     });
 
     // Name → Figur (shared/figure-bundles.js: Kurz- und Vollname nur, wenn eindeutig).
@@ -213,7 +214,7 @@ async function runStationenVorschlagJob(jobId, bookId, userEmail, { nachKatalog 
             stellen: b.stellen.map(s => s.satz),
           })),
         }),
-        systemPrompt, from, to, 3000, 0.25, MAX_OUT_TOKENS, undefined, schema,
+        systemPrompt, from, to, 3000, 0.25, null, undefined, schema,
       ),
       consume: (result, bundle) => {
         if (!Array.isArray(result?.berufe) && !Array.isArray(result?.hobbys)) throw i18nError('job.error.stationenMissing');

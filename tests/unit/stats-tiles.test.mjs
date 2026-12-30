@@ -151,3 +151,11 @@ test('computeOverviewLexicon: Nicht-Besitzer bekommt keine Vergleichszeile', () 
   assert.equal(r.peerLine, false);
   assert.equal(computeOverviewLexicon({ stats: { mtld: 80 }, peers: null }).peerLine, true);
 });
+
+test('computeOverviewLexicon: zu kurzes eigenes Buch wird als Grund genannt', () => {
+  const peers = { books: 2, mtld: 70, mattr: 0.7 };
+  const key = (stats, p = peers) => computeOverviewLexicon({ stats, peers: p, thresholds: { mattrWindow: 500 } }).noPeerKey;
+  assert.equal(key({ mtld: null, mattr: null }), 'overview.lexicon.tooShort');
+  assert.equal(key({ mtld: null, mattr: 0.8, mattr_window: 120 }), 'overview.lexicon.tooShort');
+  assert.equal(key({ mtld: 80 }, null), 'overview.lexicon.noPeer');
+});

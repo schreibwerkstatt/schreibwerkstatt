@@ -184,7 +184,7 @@ export const aiMethods = {
   // beim Reopen eines Laufs steht der Ziel-Akt evtl. ausserhalb des Sichtfelds.
   _scrollToBrainstormPanel() {
     this.$nextTick(() => {
-      const panels = [...(this.$root?.querySelectorAll('.plot-brainstorm-panel') || [])];
+      const panels = [...(this._plotRoot()?.querySelectorAll('.plot-brainstorm-panel') || [])];
       const vis = panels.find(p => p.offsetParent !== null);
       vis?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });

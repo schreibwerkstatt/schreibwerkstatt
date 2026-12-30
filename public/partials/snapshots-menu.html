@@ -19,9 +19,7 @@
           <span x-text="$app.t('snapshots.restore')"></span>
         </button>
         <div class="context-menu-sep" role="separator"></div>
-        <button type="button" role="menuitemcheckbox" class="context-menu-item context-menu-item--icon"
-                :class="{ 'context-menu-item--on': isPublished(snapMenuItem()) }"
-                :aria-checked="isPublished(snapMenuItem())"
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
                 :disabled="!!publishingId"
                 @click="togglePublish(snapMenuItem())">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#award"/></svg>

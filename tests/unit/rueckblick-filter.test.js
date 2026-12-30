@@ -70,3 +70,35 @@ test('entryInRange: Tag, nur Monat und nur Jahr datierte Einträge', () => {
   assert.equal(entryInRange(entryDate('2005 Rückschau'), r), true, 'Jahres-Eintrag überschneidet');
   assert.equal(entryInRange(entryDate('Über mich'), r), false, 'undatiert nie im Bereich');
 });
+
+test('entryDate: Jahreszahl im Fliesstext ist kein Eintragsdatum', () => {
+  for (const n of ['Notizen 1200', '1848 Revolution', 'Kapitel 1200', '500 v. Chr.', '12000']) {
+    assert.equal(entryDate(n), null, n);
+  }
+  // Was wirklich ein Jahr oder einen Zeitraum benennt, bleibt datiert — auch alte Tagebücher.
+  for (const [n, iso] of [['1943', '1943'], ['Sommer 1943', '1943'], ['Tagebuch 1943', '1943'], ['2005 Rückschau', '2005'], ['Ferien 2006', '2006'], ['2024 Jahresnotiz', '2024'], ['8.12.2006 Konzert', '2006'],
+    ['1943-05-02 Bombenalarm', '1943-05-02'], ['2. Mai 1943', '1943-05-02'], ['März 1851 Revolution', '1851-03']]) {
+    assert.equal(entryDate(n)?.iso, iso, n);
+  }
+});
+
+test('entryDate: Zeitangaben neben dem Jahr datieren weiterhin', () => {
+  for (const [n, iso] of [
+    ['Dec 2006', '2006-12'], ['Dec 8, 2006', '2006-12-08'], ['8 Oct 2006', '2006-10-08'],
+    ['Heiligabend 2006', '2006'], ['Karfreitag 2006', '2006'], ['Silvesterabend 2006', '2006'],
+    ['Spätsommer 2006', '2006'], ['Hochsommer 2006', '2006'], ['Pfingstferien 2006', '2006'],
+    ['2. Halbjahr 2006', '2006'], ['KW 12 2006', '2006'], ['Tagebuch 2006 Teil 2', '2006'],
+    ['Tagebucheintrag 2006', '2006'], ['Sommer 1943 (Fortsetzung)', '1943'], ['Herbst 2006 II', '2006'],
+    ['2006 (undatiert)', '2006'],
+    ['ungefähr 1943', '1943'], ['gegen 1943', '1943'], ['about 1943', '1943'], ['zwischen 1943 und 1945', '1943'],
+    ['Fruehjahr 1943', '1943'], ['Schuljahr 1987', '1987'], ['Kriegstagebuch 1943', '1943'], ['Reise 1987', '1987'], ['Italienreise 1987', '1987'],
+    ['Geburtstag 2006', '2006'], ['Eintrag 2006', '2006'], ['Nachtrag 2006', '2006'], ['Montag 2006', '2006'], ['Allerheiligen 2006', '2006'], ['Fasnacht 2006', '2006'],
+  ]) assert.equal(entryDate(n)?.iso, iso, n);
+  for (const n of ['1848 Revolution', 'Notizen 1200', 'Teilung 1945', 'Wochenmarkt 1800', 'Teil 100', 'Woche 120', 'Tagebuch 250']) assert.equal(entryDate(n), null, n);
+});
+
+test('previousZeitraum: Jahre vor 1000 bleiben vierstellig', () => {
+  const { previousZeitraum } = require('../../routes/jobs/rueckblick-dates');
+  assert.equal(previousZeitraum('0206'), '0205');
+  assert.equal(previousZeitraum('0206-01'), '0205-12');
+});

@@ -4,7 +4,7 @@
 // einmal abgesichert: Spaltenauswahl, Fallback, Skalierung, Zeilen-Shape.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPresenceMatrix, bucketByRoot, PRESENCE_MAX_COLS } from '../../public/js/book-overview/presence.js';
+import { buildPresenceMatrix, bucketByRoot, presenceMethods, PRESENCE_MAX_COLS } from '../../public/js/book-overview/presence.js';
 
 const CHAPTERS = [{ id: 1, name: 'Kap A' }, { id: 2, name: 'Kap B' }];
 
@@ -100,4 +100,44 @@ test('bucketByRoot: Namens-Fallback greift, wenn keine chapter_id vorliegt', () 
   const { byRootId, total } = bucketByRoot([{ chapterName: 'Kap A', n: 3 }], resolveRoot);
   assert.equal(byRootId.get(1), 3);
   assert.equal(total, 3);
+});
+
+test('Klick auf eine Zelle: Kapitelfilter nur mit einem Kapitel, das der Eintrag selbst trägt', () => {
+  // Kapitel 1 mit Unterkapitel 11 und 12: die Zeile zeigt die Wurzel, die
+  // Zielkarte filtert exakt — mit der Wurzel-ID verschwände die Figur.
+  const root = { 1: 1, 11: 1, 12: 1, 2: 2 };
+  const calls = [];
+  globalThis.window = { __app: {
+    openFigurMitKapitel: (id, ch) => calls.push([id, ch]),
+    openOrtMitKapitel: (id, ch) => calls.push([id, ch]),
+  } };
+  const ctx = {
+    ...presenceMethods,
+    overviewCanOpen: () => true,
+    _chapterRollup: () => ({ rootOf: (id) => ({ id: root[id] }) }),
+    overviewFiguren: [
+      { id: 'sub', kapitel: [{ chapter_id: 2 }, { chapter_id: 12 }] },
+      { id: 'wurzel', kapitel: [{ chapter_id: 11 }, { chapter_id: 1 }] },
+      { id: 'ohne', kapitel: [] },
+    ],
+    overviewOrte: [{ id: 'ort', kapitel: [{ chapter_id: 11 }] }],
+  };
+  ctx.overviewOpenPresence('figuren', { id: 'sub' }, { id: 1 });
+  ctx.overviewOpenPresence('figuren', { id: 'wurzel' }, { id: 1 });
+  ctx.overviewOpenPresence('figuren', { id: 'ohne' }, { id: 1 });
+  ctx.overviewOpenPresence('orte', { id: 'ort' }, { id: 1 });
+  assert.deepEqual(calls, [['sub', 12], ['wurzel', 1], ['ohne', ''], ['ort', 11]]);
+});
+
+test('overviewOpenPresence: ohne Recht auf die Zielkarte kein Sprung', () => {
+  const opened = [];
+  globalThis.window = { ...(globalThis.window || {}), __app: { openMotifById: (id) => opened.push(id) } };
+  const c = { ...presenceMethods, overviewCanOpen: (key) => { c.asked = key; return c.may; }, _presenceJumpChapter: () => '' };
+  c.may = false;
+  c.overviewOpenPresence('motive', { id: 3 }, {});
+  assert.deepEqual(opened, []);
+  assert.equal(c.asked, 'motiv');
+  c.may = true;
+  c.overviewOpenPresence('motive', { id: 3 }, {});
+  assert.deepEqual(opened, [3]);
 });

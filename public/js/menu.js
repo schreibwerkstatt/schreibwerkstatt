@@ -1,8 +1,9 @@
 // Aktions-/Dropdown-Menü (Meatball) — Verhaltens-Primitiv für die VERANKERTE
 // Variante des `.context-menu`-Patterns (siehe DESIGN.md „Dropdown-/Aktions-
 // Menü (Meatball)"). Besitzt den Open-State und kapselt das überall gleiche
-// Verhalten: Toggle, Outside-Click-Close, Escape-Close und Auto-Close beim
-// Klick auf einen Menüeintrag — analog combobox / collapsible.
+// Verhalten: Toggle, Outside-Click-Close, Auto-Close beim Klick auf einen
+// Menüeintrag, Tastatur und Fokusrückgabe (menu-keys.js, geteilt mit
+// action-menu.js) und Verschieben, wenn das Menü seitlich aus dem Bild ragt.
 //
 // WICHTIG: Das Primitiv ersetzt NUR das Verhalten, NICHT das Markup-Vokabular.
 // Trigger bleibt der Icon-Button `more-horizontal`, Einträge bleiben
@@ -38,29 +39,53 @@
 //   binden — `open` liegt im selben x-data-Scope.
 
 import { EVT } from './events.js';
+import { layoutWidth } from './viewport-band.js';
+import { MENU_ITEM_SEL, menuFocusOrigin, menuItems, moveMenuFocus, restoreMenuFocus } from './menu-keys.js';
+
+// Mindestabstand zum Fensterrand.
+const EDGE = 8;
 
 export function menuData() {
   return {
     open: false,
     _rootEl: null,
+    _origin: null,
     _onOutside: null,
     _onKeydown: null,
     _onItemClick: null,
 
-    toggle() { this.open ? this.close() : this.openMenu(); },
+    toggle() { this.open ? this.close({ restoreFocus: true }) : this.openMenu(); },
+    _panelEl() { return this._rootEl?.querySelector('.context-menu') || null; },
     openMenu() {
+      this._origin = menuFocusOrigin(this._rootEl?.querySelector('[aria-haspopup]'), this._panelEl());
       this.open = true;
       // Hover-Tooltip des Triggers wegblenden — er hinge sonst über dem Menü.
       window.dispatchEvent(new CustomEvent(EVT.TOOLTIP_HIDE));
       // Ersten Eintrag fokussieren (Tastatur-Bedienung). Der native Button-
       // Outline ist das Fokus-Signal (kein eigener Ring, siehe Fokus-Regel).
       this.$nextTick(() => {
-        // Nur sichtbare: ein per CSS ausgeblendeter Eintrag nimmt keinen Fokus an.
-        [...(this._rootEl?.querySelectorAll('.context-menu [role=menuitem], .context-menu-item') || [])]
-          .find(el => !el.disabled && el.getClientRects().length)?.focus();
+        this._keepInView();
+        menuItems(this._panelEl())[0]?.focus({ preventScroll: true });
       });
     },
-    close() { this.open = false; },
+    close({ restoreFocus = false } = {}) {
+      this.open = false;
+      const origin = this._origin;
+      this._origin = null;
+      if (restoreFocus) restoreMenuFocus(origin, this._panelEl());
+    },
+
+    // Das Menü hängt mit der rechten Kante am Knopf. Steht der links, ragt es
+    // aus dem Fenster: dann so weit zurückschieben, wie nötig.
+    _keepInView() {
+      const el = this._panelEl();
+      if (!el) return;
+      el.style.translate = '';
+      const { left, right } = el.getBoundingClientRect();
+      const over = right - (layoutWidth() - EDGE);
+      const dx = left < EDGE ? EDGE - left : over > 0 ? -Math.min(over, left - EDGE) : 0;
+      if (dx) el.style.translate = `${Math.round(dx)}px 0`;
+    },
 
     get trigger() {
       return {
@@ -87,12 +112,18 @@ export function menuData() {
       };
       document.addEventListener('mousedown', this._onOutside);
 
-      // Escape schliesst (window-weit, wie das DESIGN.md-Pattern
-      // @keydown.escape.window).
+      // Capture am document: solange das Menü offen ist, gehören Esc und Pfeile
+      // ihm. Ein Esc, das hier schliesst, erreicht weder Karte noch Vollbild.
       this._onKeydown = (e) => {
-        if (e.key === 'Escape' && this.open) { this.close(); }
+        if (!this.open) return;
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          this.close({ restoreFocus: true });
+        } else if (e.key === 'Tab') this.close({ restoreFocus: true });
+        else moveMenuFocus(e, this._panelEl());
       };
-      window.addEventListener('keydown', this._onKeydown);
+      document.addEventListener('keydown', this._onKeydown, true);
 
       // Auto-Close beim Klick auf einen Eintrag: das Item-@click läuft zuerst
       // (Bubble-Phase, näher am Target), danach diese Delegation → Aktion
@@ -101,14 +132,14 @@ export function menuData() {
       // bewusst (dann schliesst der Konsument selbst).
       this._onItemClick = (e) => {
         if (!this.open) return;
-        if (e.target.closest('.context-menu-item, [role=menuitem]')) this.close();
+        if (e.target.closest(MENU_ITEM_SEL)) this.close({ restoreFocus: true });
       };
       this._rootEl.addEventListener('click', this._onItemClick);
     },
 
     destroy() {
       if (this._onOutside) document.removeEventListener('mousedown', this._onOutside);
-      if (this._onKeydown) window.removeEventListener('keydown', this._onKeydown);
+      if (this._onKeydown) document.removeEventListener('keydown', this._onKeydown, true);
       if (this._onItemClick && this._rootEl) this._rootEl.removeEventListener('click', this._onItemClick);
       this._onOutside = this._onKeydown = this._onItemClick = null;
     },

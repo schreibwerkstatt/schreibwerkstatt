@@ -154,16 +154,17 @@
               <span x-text="$app.t('ideen.edit')"></span>
             </button>
             <div class="context-menu-sep" role="separator"></div>
-            <!-- Stufen-Leiter: jede Stufe ausser der aktuellen als Ziel. Der
-                 einzige Schreibpfad der Achse (setIdeeStatus) — dieselbe
+            <!-- Stufen-Leiter mit Häkchen an der aktuellen. Der einzige Schreibpfad der Achse (setIdeeStatus) — dieselbe
                  Methode, die im Board der Drag aufruft. -->
-            <template x-for="target in statuses()" :key="target">
-              <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
-                      x-show="ideeStatus(menuOpenIdee()) !== target"
+            <div class="context-menu-header context-menu-header--inline" x-text="$app.t('ideenBoard.list.status')"></div>
+            <template x-for="target in statusChoices(menuOpenIdee())" :key="target">
+              <button type="button" role="menuitemradio" class="context-menu-item context-menu-item--icon"
+                      :class="{ 'context-menu-item--on': ideeStatus(menuOpenIdee()) === target }"
+                      :aria-checked="ideeStatus(menuOpenIdee()) === target"
                       @click="setIdeeStatus(menuOpenIdee(), target)"
                       :disabled="busy">
-                <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + (target === 'offen' ? 'undo' : target === 'erledigt' ? 'check' : target === 'verworfen' ? 'minus' : 'play')"/></svg>
-                <span x-text="$app.t('ideen.setStatus', { status: statusLabel(target) })"></span>
+                <svg class="icon" aria-hidden="true"><use :href="ideeStatus(menuOpenIdee()) === target ? '/icons.svg#check' : '/icons.svg#circle'"/></svg>
+                <span x-text="statusLabel(target)"></span>
               </button>
             </template>
             <div class="context-menu-sep" role="separator"></div>

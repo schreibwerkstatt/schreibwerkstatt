@@ -44,7 +44,8 @@
 //                        andere Figur, zu der die Ausgangsfigur gar keine
 //                        Beziehung hat: das Ziel ist verrutscht («Er kennt
 //                        Sarahs Mutter …» auf der Kante zu Peter). Rollenfiguren
-//                        zählen auch über ihr Kopfwort («Der Nervenarzt …»).
+//                        zählen auch über ihr Kopfwort («Der Nervenarzt …»),
+//                        ausser der Beruf des Ziels trägt dasselbe Wort.
 //
 // Feiner sperren: `maxParents` und `duplicateDescription` nennen Alternativen
 // («einer der beiden Väter ist falsch»). Belegt eine unabhängige Regel genau
@@ -462,6 +463,17 @@ function checkRelations(ctx) {
     }
   }
 
+  // Das Rollenwort der anderen Figur («Hausarzt», «Nervenarzt an der Musterung …») steht
+  // auch im Beruf des Ziels: dann meint die Beschreibung das Ziel, nicht die namenlose Figur.
+  // Steht dagegen ihr ganzer mehrteiliger Name da («Lehrer Meier»), ist sie gemeint.
+  const traegtRolle = (id, other, text) => {
+    const beruf = String(figById.get(id)?.beruf || '');
+    const name = String(figById.get(other)?.name || '').replace(/\([^)]*\)/g, ' ').trim();
+    const wort = name.split(/\s+/)[0];
+    if (name !== wort && wordRe(name).test(text)) return false;
+    return !!beruf && wort.length >= 6 && wordRe(wort).test(beruf) && wordRe(wort).test(text);
+  };
+
   // Rolle, die `s` der Figur gegenüber `owner` gibt (die andere Seite des Paars).
   const roleToward = (s, owner) => (s.from === owner ? s.typ : (INVERSE_ROLE[s.typ] || s.typ));
   for (const s of stmts) {
@@ -497,7 +509,7 @@ function checkRelations(ctx) {
       || namedExactly(s.to, s.desc, { possessive: true })) continue;
     let others = named.filter(id => id !== s.to && id !== s.from);
     if (!others.length) others = headed.filter(id => id !== s.to && id !== s.from);
-    if (others.length !== 1) continue;
+    if (others.length !== 1 || traegtRolle(s.to, others[0], s.desc)) continue;
     const role = roleToward(s, s.from);
     const pairRels = byPair.get(pairKey(s.from, others[0])) || [];
     const twin = pairRels.filter(x => roleToward(x, s.from) === role);

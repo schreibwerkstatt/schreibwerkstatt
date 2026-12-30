@@ -5,6 +5,7 @@
 import { sendJson } from '../../utils.js';
 import { MOTIF_REL_TYPES } from './constants.js';
 import { findChapterItem } from '../tree/chapter-items.js';
+import { bookStill } from '../../cards/book-guard.js';
 
 export const linkMethods = {
   // ── Beziehungen (Motiv ↔ Motiv) ──────────────────────────────────────────
@@ -29,29 +30,33 @@ export const linkMethods = {
   },
   // Ein Weg für Reiter «Beziehungen» und Konstellation. true = angelegt.
   async createMotifRelation(from, to, typ) {
+    const still = bookStill();
     // Doppelklick: der zweite Request bekäme 409 und meldete „existiert schon",
     // obwohl der erste gerade erfolgreich war.
     if (this._relationAdding) return false;
     this._relationAdding = true;
     try {
       const rel = await sendJson('/motifs/relations', 'POST', { from_motif_id: from, to_motif_id: to, typ });
+      if (!still()) return false;
       this._pushUndo({ kind: 'create-relation', id: rel?.id });
       await this.loadBoard();
       return true;
     } catch (e) {
       // 409: das Paar trägt diesen Typ schon — sagen, statt still nichts zu tun.
-      this.errorMessage = window.__app.t(e?.status === 409 ? 'motiv.relations.exists' : 'motiv.error.save');
+      if (still()) this.errorMessage = window.__app.t(e?.status === 409 ? 'motiv.relations.exists' : 'motiv.error.save');
       return false;
     } finally { this._relationAdding = false; }
   },
   async deleteRelation(rel) {
+    const still = bookStill();
     const snapshot = { from: rel.from_motif_id, to: rel.to_motif_id, typ: rel.typ };
     try {
       await sendJson(`/motifs/relations/${rel.id}`, 'DELETE');
+      if (!still()) return;
       this._pushUndo({ kind: 'delete-relation', id: rel.id, snapshot });
       await this.loadBoard();
     }
-    catch (e) { this.errorMessage = window.__app.t('motiv.error.save'); }
+    catch (e) { if (still()) this.errorMessage = window.__app.t('motiv.error.save'); }
   },
   // Beziehungen, die das gewählte Motiv berühren (mit Richtungs-/Partner-Label).
   // Memoisiert: Reiter-Zähler, x-show, x-for und die Ziel-Optionen fragen je

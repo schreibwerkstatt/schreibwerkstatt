@@ -18,6 +18,7 @@ import { setupCardLifecycle } from './card-lifecycle.js';
 import { takeCardRequest, CARD_REQUEST } from './card-request.js';
 import { EVT } from '../events.js';
 import { applyQuoteToInput } from '../editor/aside-hotkeys.js';
+import { registerAsideMemory, takeAsideRestore } from '../app/page-view-memory.js';
 
 export function registerChatCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
@@ -64,12 +65,15 @@ export function registerChatCard() {
           const requested = takeCardRequest(CARD_REQUEST.PAGE_CHAT_SESSION);
           const draft = takeCardRequest(CARD_REQUEST.PAGE_CHAT_DRAFT);
           this._chatShown = true;
+          // Zurück/Neuladen: das Gespräch von vorhin, ohne den Fokus zu nehmen.
+          const restored = !requested && !draft ? takeAsideRestore('chat') : null;
           if (requested) await this._openRequestedChatSession(requested);
           else if (draft) await this.prepareChatDraft(draft);
+          else if (restored) await this._restoreChatView(restored);
           else await this._onVisibleChat();
           this.$nextTick(() => {
             const ta = this.$el?.querySelector('.chat-input');
-            if (ta) ta.focus();
+            if (ta && !restored) ta.focus();
             this._takeChatQuote();
           });
         },
@@ -100,6 +104,10 @@ export function registerChatCard() {
         ],
       });
       this._bindChatLive(this._lifecycle.signal);
+      this._lifecycle.signal.addEventListener('abort', registerAsideMemory('chat', {
+        read: () => ({ sessionId: this.chatSessionId }),
+        restore: (view) => this._restoreChatView(view),
+      }));
       // Seitenstand gewechselt (Bearbeiten beendet/abgebrochen, gespeichert,
       // Remote-Stand übernommen, Fassung zurückgeholt) → Vorschlags-Zustände
       // neu prüfen: veraltet, wieder offen nach Rückgängig im Editor, …
@@ -109,6 +117,16 @@ export function registerChatCard() {
     },
 
     destroy() { this._lifecycle?.destroy(); },
+
+    // Gespräch, das beim Verlassen des Abschnitts offen war. Inzwischen gelöscht
+    // oder keins gemerkt → wie beim gewöhnlichen Öffnen.
+    async _restoreChatView({ sessionId }) {
+      const pageId = window.__app?.currentPage?.id;
+      // Nicht gegen die Liste prüfen: sie führt leere Gespräche nicht.
+      if (sessionId) await Promise.all([this.loadChatSessions(), this.loadChatSession(sessionId)]);
+      if (window.__app?.currentPage?.id !== pageId) return;
+      if (!this.chatSessionId) await this._onVisibleChat();
+    },
 
     async _openRequestedChatSession(sessionId) {
       await this.loadChatSessions();

@@ -8,9 +8,11 @@
      „Verknuepfen" oeffnet in beiden Kontexten den Picker auf Kartenebene
      (recherche-link-picker.html) am Menue-Anker. Die KI-Vorschlaege zeigt nur
      recherche-item-relations — auf der Board-Karte (menuCtx 'status') klappt
-     der Eintrag darum zuerst die Zeile in der Liste auf. Die Upload-Eintraege halten
-     den Klick an (`@click.stop`): das Menue muss offen bleiben, bis die Dateiwahl
-     zurueckkommt — sonst waere das Input mit dem Menue schon aus dem DOM. -->
+     der Eintrag darum zuerst die Zeile in der Liste auf. -->
+<!-- Datei-Felder ausserhalb des Menüs: ihr Klick liefe sonst durch dessen Klick-Griff
+     (action-menu.js#actionMenuPanel), und das Menü bliebe offen. -->
+<input type="file" hidden accept="image/*" x-ref="menuImageFile" @click.stop @change="onMenuFilePick('image', $event)">
+<input type="file" hidden accept="application/pdf" x-ref="menuDocFile" @click.stop @change="onMenuFilePick('doc', $event)">
 <template x-teleport="body">
   <div class="context-menu research-item-menu" x-ref="actionMenu" x-bind="actionMenuPanel()" x-cloak>
     <template x-for="item in itemMenuItems()" :key="actionMenuKey">
@@ -58,37 +60,35 @@
 
         <div x-show="!statusOnly">
         <div class="context-menu-sep" role="separator"></div>
-        <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" @click="togglePin(item)">
+        <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" @click="togglePin(item)" :disabled="busy">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#pin"/></svg>
           <span x-text="item.pinned ? $app.t('recherche.unpin') : $app.t('recherche.pin')"></span>
         </button>
-        <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" @click="toggleArchive(item)">
+        <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" @click="toggleArchive(item)" :disabled="busy">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#archive"/></svg>
           <span x-text="item.archived ? $app.t('recherche.unarchive') : $app.t('recherche.archive')"></span>
         </button>
         <div class="context-menu-sep" role="separator"></div>
-        <label class="context-menu-item context-menu-item--icon research-menu-upload" role="menuitem" @click.stop>
+        <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" @click="pickMenuFile('image', item)" :disabled="busy">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#image"/></svg>
           <span x-text="$app.t('recherche.image.upload')"></span>
-          <input type="file" accept="image/*" @change="onImagePick(item, $event); closeActionMenu()">
-        </label>
-        <label class="context-menu-item context-menu-item--icon research-menu-upload" role="menuitem" @click.stop>
+        </button>
+        <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" @click="pickMenuFile('doc', item)" :disabled="busy">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#upload"/></svg>
           <span x-text="$app.t('recherche.doc.upload')"></span>
-          <input type="file" accept="application/pdf" @change="onDocPick(item, $event); closeActionMenu()">
-        </label>
+        </button>
         <!-- Bild und PDF haengen unabhaengig voneinander am Fundstueck und werden
              darum einzeln entfernt (das Fundstueck selbst bleibt). -->
-        <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" x-show="item.has_image" @click="removeImage(item)">
+        <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" x-show="item.has_image" @click="removeImage(item)" :disabled="busy">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
           <span x-text="$app.t('recherche.image.remove')"></span>
         </button>
-        <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" x-show="item.has_doc" @click="removeDoc(item)">
+        <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" x-show="item.has_doc" @click="removeDoc(item)" :disabled="busy">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
           <span x-text="$app.t('recherche.doc.remove')"></span>
         </button>
         <div class="context-menu-sep" role="separator"></div>
-        <button type="button" class="context-menu-item context-menu-item--icon context-menu-item--danger" role="menuitem" @click="deleteItem(item)">
+        <button type="button" class="context-menu-item context-menu-item--icon context-menu-item--danger" role="menuitem" @click="deleteItem(item)" :disabled="busy">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
           <span x-text="$app.t('recherche.delete')"></span>
         </button>

@@ -493,6 +493,14 @@ Notebook-only, in Lese- **und** Bearbeiten-Ansicht; nicht im Focus-Editor (Leist
 - **`Esc` im Eingabefeld** (`returnFromAside`) setzt Caret bzw. Markierung an die gemerkte Stelle zurück, die Leiste bleibt offen. Gemerkt wird beim Kürzel; sonst gilt die letzte Auswahl im Text (`selectionchange`), damit auch Maus- und Palettenweg zurückfinden.
 - Palette: `action.pageChat` / `action.pageIdeen` (`requiresPageAside`), schliessen nie.
 
+### Ansicht je Abschnitt gemerkt ([app/page-view-memory.js](../public/js/app/page-view-memory.js))
+Browser-Zurück/Vorwärts und Neuladen zeigen den Abschnitt so, wie er verlassen wurde; im Baum, über die Palette oder einen Link geöffnet ist er ein neuer Einstieg (Leiste zu, Textanfang).
+- **Gemerkt** (`sessionStorage`, je Tab, die letzten 100 Abschnitte): welche Leiste offen war, auch «keine»; Referenz mit Reiter, Umfang, Listenfenster und Scroll ([reference-memory.js](../public/js/cards/reference-memory.js)), Abschnitts-Chat mit Gespräch; dazu die Textstelle als oberster sichtbarer Block. Der Bearbeitungsmodus kommt nicht wieder, die Textstelle daraus schon.
+- **Geschrieben** in `resetPage`, bevor es die Leiste schliesst, und bei `pagehide`. Ein noch nicht geladener Abschnitt schreibt nichts, sonst überschriebe ein überholter Sprung den guten Stand.
+- **Gelesen** in `selectPage({ restoreView: true })`, das nur `_applyPageHash` setzt. Ob ein Verlaufseintrag schon einmal dastand, sagt seine Marke in `history.state` ([visited.js](../public/js/app/app-hash-router/visited.js)): jeder Eintrag, den der Router schreibt, trägt `VISITED` statt `null`. **Why:** `popstate`/`hashchange` feuern auch bei einem frischen Hash-Link.
+- **Fokus bleibt weg:** Chat und Ideen setzen ihn beim Wiederherstellen nicht ins Eingabefeld.
+- Neue Leiste mit eigenem Zustand ⇒ `registerAsideMemory(slot, { read, restore })` und `takeAsideRestore(slot)` im onShow.
+
 ## Steuerzeichen-Overlay (¶/↵)
 
 Toggle `pageEditorShowMarks` (Seiten-Toolbar, Pilcrow-Icon; persistiert in `notebook.editorPrefs`, Default **aus**) blendet Soft-Break-Pfeile (↵) und Absatzmarken (¶) ein. Nur der Notebook-Editor hat das Overlay — der Focus-Editor bleibt unberührt.

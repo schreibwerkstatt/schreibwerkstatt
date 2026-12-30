@@ -9,9 +9,10 @@
      (Buch-Setting book_settings.entities_enabled, PUT
      /booksettings/:id/entities-enabled). Stilmarkierungen und Lesbarkeit
      schaltet das «Stil»-Menü daneben. Eigener Wrapper um menu(), damit die unlayered `.menu-anchor { display: inline-flex }` keine Layout-Regel
-     der Leiste schlagen muss (icons.css-Unlayered-Falle). -->
+     der Leiste schlagen muss (icons.css-Unlayered-Falle). `@mousedown.prevent`
+     hält den Caret: nach dem Menü schreibt man dort weiter. -->
 <span class="page-editor-toolbar__view">
- <span x-data="menu()">
+ <span x-data="menu()" @mousedown.prevent>
   <button type="button" class="icon-btn" x-bind="trigger" :class="{ 'is-active': open }"
           aria-haspopup="menu"
           :data-tip="t('editor.toolbar.viewMenu')" :aria-label="t('editor.toolbar.viewMenu')">

@@ -65,6 +65,11 @@ test('figuren: stale-Zeile → Picker → Ziel → Merge, Quelle weg', async ({ 
   await popover.locator('.combobox-trigger').click();
 
   await pickTarget(page, TGT);
+  // «Abbrechen» in der Rückfrage ist kein Klick neben den Picker: er bleibt samt Wahl.
+  await popover.locator('.picker-popover__actions .danger').click();
+  await page.locator('#app-confirm-dialog[open] .confirm-dialog-btn:not(.confirm-dialog-btn--danger)').click();
+  await expect(page.locator('#app-confirm-dialog[open]')).toHaveCount(0);
+  await expect(popover.locator('.combobox-trigger')).toContainText(TGT);
   await popover.locator('.picker-popover__actions .danger').click();
   await page.locator('#app-confirm-dialog[open] .confirm-dialog-btn--danger').click();
 

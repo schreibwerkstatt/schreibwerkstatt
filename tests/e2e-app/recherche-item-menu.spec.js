@@ -222,3 +222,28 @@ test('recherche: Aktionsmenue im Status-Board laesst das Board nicht ueberlaufen
   const maxOverflow = await page.evaluate(() => Math.max(...window.__frames));
   expect(maxOverflow, 'Board waechst beim Oeffnen nicht in die Breite').toBeLessThanOrEqual(baseline);
 });
+
+test('recherche: Upload aus dem Menü ist ein bedienbarer Eintrag und lädt das Bild hoch', async ({ page }) => {
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  const itemId = await page.evaluate(async (id) => (await (await fetch('/research', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ book_id: id, kind: 'note', title: 'Mit Bild' }),
+  })).json()).id, bookId);
+  created.push(itemId);
+  await page.evaluate((id) => { location.hash = `#book/${id}/recherche`; }, bookId);
+  const row = page.locator(`[data-research-id="${itemId}"]`);
+  await expect(row).toBeVisible();
+  let uploads = 0;
+  await page.route(`**/research/${itemId}/image`, (route) => { uploads++; return route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }); });
+  await row.locator('.research-item-actions > .icon-btn[aria-haspopup="menu"]').click();
+  const entry = page.locator('.research-item-menu').getByRole('menuitem').filter({ has: page.locator('use[href="/icons.svg#image"]') });
+  await expect(page.locator('.research-item-menu [role="menuitem"]').first()).toBeFocused();
+  // Per Tastatur: ein <label> hätte Enter nicht angenommen.
+  await entry.focus();
+  const chooser = page.waitForEvent('filechooser');
+  await page.keyboard.press('Enter');
+  await (await chooser).setFiles({ name: 'a.png', mimeType: 'image/png', buffer: Buffer.from('89504e47', 'hex') });
+  await expect.poll(() => uploads).toBe(1);
+  await expect(page.locator('.research-item-menu')).toBeHidden();
+});

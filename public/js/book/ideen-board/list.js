@@ -15,6 +15,7 @@ import { tFetchError } from '../../i18n.js';
 import { deleteIdee as removeIdee, isTempIdeeId } from '../../repo/ideen-queue.js';
 import { ideeStatus, isOpenIdee, ideeSourceKinds } from '../ideen-shared.js';
 import { buildIdeenList, IDEE_STALE_DAYS, IDEE_MERGE_MAX_SOURCES } from './model.js';
+import { bookStill } from '../../cards/book-guard.js';
 
 /**
  * Welche der markierten Ideen beim Zusammenführen bleibt: eine offene vor einer
@@ -169,6 +170,7 @@ export const ideenBoardList = {
   },
 
   async bulkDelete() {
+    const still = bookStill();
     const app = window.__app;
     const todo = this.selectedIdeen();
     if (!todo.length || this.busy) return;
@@ -191,8 +193,9 @@ export const ideenBoardList = {
       });
     } finally {
       // Zaehler, Memo und EIN Undo-Schritt fuer alle Geloeschten.
-      this._afterIdeenRemoved(removed);
+      if (still()) this._afterIdeenRemoved(removed);
     }
+    if (!still()) return;
     this._afterBulk(failed);
   },
 

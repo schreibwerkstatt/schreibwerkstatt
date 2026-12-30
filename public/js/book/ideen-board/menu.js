@@ -6,8 +6,6 @@
 // bleiben als Abkürzung daneben.
 // `this` = die ideenBoardCard-Instanz.
 
-const STATUS_ICON = { offen: 'undo', in_arbeit: 'play', erledigt: 'check', verworfen: 'minus' };
-
 export const ideenBoardMenu = {
   openIdeeMenu(ev, ctx, idee) {
     if (!idee || this.busy || this.editingId === idee.id) return;
@@ -24,5 +22,4 @@ export const ideenBoardMenu = {
     const idee = this.menuIdee();
     return idee ? [idee] : [];
   },
-  menuStatusIcon(st) { return `/icons.svg#${STATUS_ICON[st] || 'circle'}`; },
 };

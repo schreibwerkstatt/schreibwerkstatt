@@ -68,7 +68,7 @@ export function previewNumbers({ chapters, figures, tables }) {
   // Zwei Aufrufe, zwei Zaehler: Abbildungen und Tabellen zaehlen getrennt (siehe
   // xref-number.js). Ein gemeinsamer Aufruf zeigte Nummern, die der Renderer
   // nachher nicht setzt.
-  const toAnchors = (list) => (list || []).map(a => ({ bid: a.target, chapterId: a.chapterId }));
+  const toAnchors = (list) => (list || []).map(a => ({ bid: a.target, chapterId: a.chapterId, caption: a.title }));
   const figNums = anchorNumbers(toAnchors(figures), chapterLabels);
   const tblNums = anchorNumbers(toAnchors(tables), chapterLabels);
   return {

@@ -151,3 +151,13 @@ test('forbidden → kein Analyse-CTA (Betrachter könnte nichts tun)', async () 
   assert.equal(ctx.overviewNeedsAnalysis(), true, 'mit Recht und ohne Analyse: CTA');
   globalThis.window.__app.pages = [];
 });
+
+test('Bündel fällt beim Auffrischen aus: gesperrte Teile bleiben gesperrt', async () => {
+  partState = (k) => (k === 'figuren' ? 'forbidden' : 'ok');
+  const ctx = makeCtx();
+  await ctx.loadBookOverview(7);
+  assert.deepEqual(ctx.overviewForbidden, ['figuren']);
+  overviewStatus = 404;
+  try { await ctx.loadBookOverview(7, { fresh: true }); } finally { overviewStatus = 200; partState = () => 'ok'; }
+  assert.deepEqual(ctx.overviewForbidden, ['figuren']);
+});

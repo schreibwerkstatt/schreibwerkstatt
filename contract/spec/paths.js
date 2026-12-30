@@ -110,7 +110,7 @@ module.exports = {
       'x-clients': MAC,
       summary: 'Abschnitt löschen',
       parameters: [pathParam('page_id'), query('device_id', str(undefined, { format: 'uuid' }))],
-      responses: { 200: json(ref('Ok')), ...AUTH },
+      responses: { 200: json(ref('Ok')), 423: json(ref('PageLocked')), ...AUTH },
     },
   },
   '/content/pages/{page_id}/revisions': {

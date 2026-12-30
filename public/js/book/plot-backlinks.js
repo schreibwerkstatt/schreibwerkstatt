@@ -26,6 +26,8 @@ export const plotBacklinkMethods = {
    *
    * NON-FATAL: Reader ohne Editor-Recht bekommen 403 (das Board ist Editor+), ein
    * Buch ohne Plot liefert {}. Beides laesst die Karte ohne Plot-Referenzen stehen.
+   * Ein gescheitertes Nachladen laesst den bisherigen Stand stehen — die Karten
+   * leeren `plotBacklinks` beim Buchwechsel.
    */
   async loadPlotBacklinks(kind) {
     const bookId = Alpine.store('nav').selectedBookId;
@@ -35,9 +37,7 @@ export const plotBacklinkMethods = {
       if (!isSelectedBook(bookId)) return; // Buch inzwischen gewechselt
       const links = data?.links || {};
       if (!sameData(this.plotBacklinks, links)) this.plotBacklinks = links;
-    } catch {
-      this.plotBacklinks = {};
-    }
+    } catch { /* bisheriger Stand bleibt */ }
   },
 
   beatsFor(targetId) {

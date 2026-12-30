@@ -178,8 +178,7 @@ export const bandZoomMethods = {
   },
   // Ereignis in die Mitte des Bands holen. Gerechnet statt am Marker gemessen: der
   // steht ausserhalb des Ausschnitts nicht im DOM.
-  bandScrollToEvent(id) {
-    const el = this.$refs.bandScroll;
+  bandScrollToEvent(id, el = this.$refs.bandScroll) {
     const px = this._bandEventPx(id);
     if (el && px != null) el.scrollTo({ left: px - el.clientWidth / 2, behavior: 'smooth' });
   },

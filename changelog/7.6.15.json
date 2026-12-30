@@ -1,0 +1,121 @@
+{
+  "version": "7.6.15",
+  "date": "2026-12-30",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Notebook-Editor: Mit «Zurück» und «Vorwärts» oder nach dem Neuladen siehst du einen Abschnitt so, wie du ihn verlassen hast, mit offener Leiste, Reiter, Chat-Gespräch und Textstelle.",
+      "en": "Notebook editor: when you go back or forward, or reload, a section looks the way you left it, with the side panel, tab, chat conversation and position in the text."
+    },
+    {
+      "kind": "neu",
+      "de": "Lektorat: An Szenen, Stilanalyse und Fazit öffnet ein Sprechblasen-Knopf den Abschnitts-Chat mit einer vorbereiteten Frage. So besprichst du eine Einschätzung direkt weiter.",
+      "en": "Editing results: a speech-bubble button next to scenes, the style analysis and the conclusion opens the section chat with a prepared question, so you can discuss an assessment right away."
+    },
+    {
+      "kind": "neu",
+      "de": "Buchübersicht: «Weiterschreiben» öffnet den zuletzt bearbeiteten Abschnitt gleich zum Schreiben. Im Tagebuch legt ein Knopf den heutigen Eintrag an oder setzt ihn fort.",
+      "en": "Book overview: “Continue writing” opens the section you last edited, ready to write. In a diary, a button creates today's entry or continues it."
+    },
+    {
+      "kind": "neu",
+      "de": "Word-Export: Beim ganzen Buch stehen Abbildungs- und Tabellenverzeichnis jetzt mit Seitenzahlen im Dokument. Word fragt beim Öffnen, ob es die Seitenzahlen aktualisieren soll.",
+      "en": "Word export: when you export the whole book, the lists of figures and tables now include page numbers. Word asks on opening whether it should update them."
+    },
+    {
+      "kind": "verbessert",
+      "de": "PDF-, EPUB- und HTML-Export: Die Einträge im Abbildungs- und Tabellenverzeichnis führen per Klick zur Stelle, im PDF auch das Inhaltsverzeichnis. Die Verzeichnisse erscheinen auch ohne Quellenverzeichnis.",
+      "en": "PDF, EPUB and HTML export: entries in the lists of figures and tables now link to the right place, and so does the table of contents in the PDF. The lists also appear without a bibliography."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Nummerierte Abbildungen und Tabellen: Ohne Legende zählen sie nicht mehr mit, so entstehen keine Lücken. Beim Einfügen eines Querverweises sind sie gesperrt, mit einem Hinweis auf die fehlende Legende.",
+      "en": "Numbered figures and tables: those without a caption no longer count, so there are no gaps. They can't be chosen for a cross-reference, and a note points out the missing caption."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buchübersicht: Die Kacheln zeigen Verläufe und Balken einheitlich, «unverändert» statt «+0 Z», und 100 % erst beim erreichten Ziel. Leer oder gesperrt ist klar von «nicht geladen» getrennt.",
+      "en": "Book overview: tiles show trends and bars consistently, say “unchanged” instead of “+0”, and show 100% only once the goal is reached. Empty or restricted is now clearly different from “not loaded”."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buchübersicht: Unter «Nächste Schritte» legst du den ersten Abschnitt eines leeren Kapitels direkt an. Im Tagebuch gibt es statt Figuren eine Frage an den Buch-Chat.",
+      "en": "Book overview: under “Next steps” you can create the first section of an empty chapter directly. Diaries get a question for the book chat instead of characters."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Schreibziele: Buchübersicht und «Meine Statistik» rechnen Tempo und Prognose jetzt gleich. Bei wenigen Tagen Verlauf steht «zu wenig Verlauf» statt eines erfundenen Datums.",
+      "en": "Writing goals: the book overview and “My statistics” now calculate pace and forecast the same way. With only a few days of history, they say so instead of inventing a date."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Menüs: Alle ⋯- und Rechtsklick-Menüs lassen sich mit Pfeiltasten, Pos1, Ende und Esc bedienen. Danach schreibst du an derselben Stelle weiter.",
+      "en": "Menus: every ⋯ and right-click menu now works with the arrow keys, Home, End and Esc. Afterwards you carry on writing in the same place."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Bearbeiten in Listen und Boards: Wechselst du zu einem anderen Eintrag, wird das offene Formular zuerst gespeichert oder du wirst gefragt. Löschfragen nennen jetzt den Namen des Eintrags.",
+      "en": "Editing in lists and boards: when you switch to another entry, the open form is saved first or you are asked. Delete questions now name the entry."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Präsenz-Tabellen in der Buchübersicht: Kopfzeile und Namen bleiben beim Scrollen stehen, und du bewegst dich mit den Pfeiltasten durch die Felder.",
+      "en": "Presence tables in the book overview: the header row and names stay in place while you scroll, and the arrow keys move you through the cells."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Offline: Die Buchübersicht eines offline gehaltenen Buchs ist jetzt auch ohne Netz lesbar. Fällt beim Laden etwas aus, bleibt der letzte vollständige Stand stehen.",
+      "en": "Offline: the overview of a book you keep offline can now be read without a connection. If something fails to load, the last complete version stays in place."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Komplettanalyse: In Büchern mit sehr vielen Schauplätzen werden jetzt alle bekannten Orte berücksichtigt, und derselbe Widerspruch erscheint nicht mehr doppelt.",
+      "en": "Full analysis: in books with a great many locations, all known places are now taken into account, and the same contradiction no longer appears twice."
+    },
+    {
+      "kind": "behoben",
+      "de": "Ablage: Mit «Einfügen und aus Ablage löschen» verschwindet eine Passage erst, wenn der Abschnitt wirklich gespeichert ist. Vorher konnte sie bei einem Speicherfehler verloren gehen.",
+      "en": "Stash: with “Insert and delete from stash”, a passage only disappears once the section has really been saved. Before, it could be lost if saving failed."
+    },
+    {
+      "kind": "behoben",
+      "de": "Abschnittsbaum: Zusammenführen ist gesperrt, solange der nächste Abschnitt ungespeicherten Text hat. Hat jemand anderes einen Abschnitt fürs Lektorat gesperrt, lässt er sich nicht mehr löschen.",
+      "en": "Section tree: merging is blocked while the next section has unsaved text. A section someone else has locked for editing can no longer be deleted."
+    },
+    {
+      "kind": "behoben",
+      "de": "Buchwechsel: Lädt oder speichert eine Karte noch, während du das Buch wechselst, erscheinen Inhalte, Meldungen und Rückgängig-Schritte nicht mehr im falschen Buch.",
+      "en": "Switching books: if a card is still loading or saving when you switch, its content, messages and undo steps no longer turn up in the wrong book."
+    },
+    {
+      "kind": "behoben",
+      "de": "Ereignisse und Buchfakten: Erneuert eine Analyse die Liste, während du einen Eintrag bearbeitest, bleibt dein getippter Text erhalten.",
+      "en": "Events and book facts: if an analysis renews the list while you are editing an entry, the text you typed is kept."
+    },
+    {
+      "kind": "behoben",
+      "de": "Fehler-Heatmap, Buchübersicht und Statistik: Befunde in Unterkapiteln zählen nicht mehr mehrfach, und leere Abschnitte gelten nicht mehr als ungeprüft.",
+      "en": "Error heatmap, book overview and statistics: findings in subchapters are no longer counted several times, and empty sections no longer count as unchecked."
+    },
+    {
+      "kind": "behoben",
+      "de": "Tagebuch-Rückblick: Titel wie «1848 Revolution» oder «Teil 100» gelten nicht mehr als Datum. Angaben wie «Kriegstagebuch 1943» oder «zwischen 1943 und 1945» werden erkannt.",
+      "en": "Diary review: titles such as “1848 Revolution” or “Teil 100” are no longer taken for dates. Titles such as “Kriegstagebuch 1943” or “between 1943 and 1945” are recognised."
+    },
+    {
+      "kind": "behoben",
+      "de": "EPUB-Export: Belege im Text und das Quellenverzeichnis erscheinen jetzt im gewählten Zitierstil, auch beim Export einer Fassung.",
+      "en": "EPUB export: citations in the text and the bibliography now appear in the chosen citation style, also when you export a version."
+    },
+    {
+      "kind": "behoben",
+      "de": "«Meine Statistik»: Importierte Bücher und das Beispielbuch zählen nicht mehr als heute geschrieben.",
+      "en": "“My statistics”: imported books and the sample book no longer count as written today."
+    },
+    {
+      "kind": "behoben",
+      "de": "Lese-Links: Speichern verschiebt das Ablaufdatum nicht mehr, und «Kopiert» steht nur noch da, wenn der Link wirklich in der Zwischenablage liegt.",
+      "en": "Reading links: saving no longer shifts the expiry date, and “Copied” only appears when the link is really on the clipboard."
+    }
+  ]
+}

@@ -22,6 +22,7 @@ import {
 } from '../headline/channels.js';
 import { memoMethods } from '../cards/card-memo.js';
 import { lsSet } from '../safe-storage.js';
+import { afterUnsaved } from '../unsaved.js';
 import { isChapterItem } from './tree/chapter-items.js';
 import { jobErrorText } from '../i18n.js';
 
@@ -64,7 +65,7 @@ export const titelwerkstattMethods = {
    */
   twRows() {
     const pages = window.__app?.$store?.nav?.pages || [];
-    return this._memo('rows', [pages, this.twPages, this._twRev], () => pages.map(p => {
+    return this._memo('rows', [pages, this.twPages, this._twRev, window.__app?._treeRev], () => pages.map(p => {
       const h = this.twPages[String(p.id)] || null;
       return {
         id: p.id,
@@ -159,7 +160,7 @@ export const titelwerkstattMethods = {
     const tree = window.Alpine?.store('nav')?.tree || [];
     const q = String(this.twFilterSuche || '').trim().toLowerCase();
     const kap = String(this.twFilterKapitel || '');
-    return this._memo('filtered', [rows, tree, q, kap], () => {
+    return this._memo('filtered', [rows, tree, window.__app?._treeRev, q, kap], () => {
       const scope = kap ? this._twChapterScope(kap, tree) : null;
       return rows.filter((r) => {
         if (scope && !scope.has(String(r.chapterId))) return false;
@@ -173,18 +174,66 @@ export const titelwerkstattMethods = {
    *  bliebe ein Entwurf unsichtbar geöffnet und käme beim Zurücksetzen des
    *  Filters unerwartet wieder hoch. */
   _twCloseHiddenRow() {
-    if (this.twOpenId == null) return;
-    if (!this.twFilteredRows().some(r => r.id === this.twOpenId)) this.twOpenId = null;
+    const hidden = () => this.twOpenId != null && !this.twFilteredRows().some(r => r.id === this.twOpenId);
+    if (!hidden()) return;
+    if (!this._twDraftOpen().length) { this.twOpenId = null; return; }
+    // Was sich nicht speichern liess, bleibt im Entwurf und kommt mit der Zeile zurück.
+    return this._twSaveDraft().then((ok) => { if (ok && hidden()) this.twOpenId = null; });
+  },
+
+  /** Felder der offenen Zeile mit ungespeicherter Eingabe; `variante` = angefangene Variante. */
+  _twDraftOpen() {
+    const felder = HEADLINE_FIELDS.filter(f => this.twFieldDirty(this.twOpenId, f));
+    const variante = Object.values(this.twNewVariant || {}).some(v => String(v || '').trim());
+    return variante ? [...felder, 'variante'] : felder;
+  },
+
+  /** Ungespeicherte Felder speichern. false = es blieb etwas übrig. */
+  async _twSaveDraft() {
+    const id = this.twOpenId;
+    for (const f of this._twDraftOpen()) await this.twSaveField(id, f);
+    return !this._twDraftOpen().length;
+  },
+
+  /** Quelle für `registerUnsaved`: der Entwurf einer Zeile, die der Filter
+   *  ausgeblendet hat. Mit ihrem Element sind auch die `x-unsaved` ihrer Felder weg. */
+  twHiddenDraftSource() {
+    return {
+      ask: true,
+      dirty: () => this.twOpenId != null && this._twDraftOpen().length > 0
+        && !this.twFilteredRows().some(r => r.id === this.twOpenId),
+      save: async () => {
+        await this._twSaveDraft();
+        for (const f of HEADLINE_FIELDS) await this.twAddVariant(this.twOpenId, f);
+      },
+      cancel: () => {
+        for (const f of HEADLINE_FIELDS) this.twDiscardField(this.twOpenId, f);
+        this.twNewVariant = {};
+      },
+      busy: () => this.twVariantBusy || Object.keys(this.twSaving).length > 0,
+    };
   },
 
   // ── Eine Zeile öffnen ──────────────────────────────────────────────────────
 
-  async twToggleRow(pageId) {
+  // Der Klick auf eine andere Zeile verlässt das Feld und speichert es; scheitert
+  // das, fragt afterUnsaved, statt die Eingabe mit der Zeile wegzuräumen.
+  twToggleRow(pageId) { return afterUnsaved(() => this._twToggleRow(pageId)); },
+  async _twToggleRow(pageId) {
     if (this.twOpenId === pageId) { this.twOpenId = null; return; }
     this.twOpenId = pageId;
+    // Die (verworfene) angefangene Variante gehört zur alten Zeile.
+    this.twNewVariant = {};
+    await this.twLoadRow(pageId);
+  },
+
+  /** Titelapparat der offenen Zeile holen; auch «Erneut versuchen». Bis er da
+   *  ist, zeigt die Zeile keine Felder: leere sähen aus wie ein leerer Titel. */
+  async twLoadRow(pageId) {
     this.twDraft = {};
     this.twVariants = {};
     this.twError = '';
+    this.twRowFailed = false;
     // Ladeanzeige der aufgeklappten Zeile; ein schneller Wechsel auf eine
     // andere Zeile verwirft die ältere Antwort.
     this.twRowLoading = true;
@@ -195,7 +244,7 @@ export const titelwerkstattMethods = {
       for (const f of HEADLINE_FIELDS) this.twDraft[f] = h[f] || '';
       this.twVariants = data.varianten || {};
     } catch {
-      if (this.twOpenId === pageId) this.twError = window.__app.t('headline.loadError');
+      if (this.twOpenId === pageId) this.twRowFailed = true;
     } finally {
       if (this.twOpenId === pageId) this.twRowLoading = false;
     }
@@ -210,6 +259,8 @@ export const titelwerkstattMethods = {
    */
   async twSaveField(pageId, feld) {
     if (!HEADLINE_FIELDS.includes(feld)) return;
+    // Nicht geladen (Ladefehler, noch unterwegs) heisst nicht «geleert».
+    if (this.twDraft[feld] === undefined) return;
     const val = String(this.twDraft[feld] ?? '');
     if (val === (this.twPages[String(pageId)]?.[feld] || '')) return;
     this.twSaving = { ...this.twSaving, [feld]: true };
@@ -230,10 +281,15 @@ export const titelwerkstattMethods = {
   // Für x-unsaved: das Feld speichert beim Verlassen, aber Browser-Zurück und
   // Neuladen verlassen es nicht.
   twFieldDirty(pageId, feld) {
-    return this.twOpenId === pageId && !this.twRowLoading && this.twDraft[feld] !== undefined
+    return this.twOpenId === pageId && !this.twRowLoading && this.twDraft?.[feld] !== undefined
       && String(this.twDraft[feld] ?? '') !== (this.twPages[String(pageId)]?.[feld] || '');
   },
   twDiscardField(pageId, feld) { this.twDraft[feld] = this.twPages[String(pageId)]?.[feld] || ''; },
+
+  twVariantDirty(pageId, feld) {
+    return this.twOpenId === pageId && !!String(this.twNewVariant[feld] || '').trim();
+  },
+  twDiscardVariant(feld) { this.twNewVariant = { ...this.twNewVariant, [feld]: '' }; },
 
   /** Antwort des Servers in Tabelle und Entwurf zurückspiegeln. `felder`: nur
    *  diese in den Entwurf — ein anderes Feld kann seit dem Absenden
@@ -267,15 +323,23 @@ export const titelwerkstattMethods = {
 
   twVariantsFor(feld) { return this.twVariants[feld] || []; },
 
+  // Inzwischen eine andere Zeile offen: die Antwort gehört nicht hierher.
+  _twSetVariants(pageId, varianten) {
+    if (varianten && String(this.twOpenId) === String(pageId)) this.twVariants = varianten;
+  },
+
   async twAddVariant(pageId, feld) {
     const text = String(this.twNewVariant[feld] || '').trim();
-    if (!text) return;
+    if (!text || this.twVariantBusy) return;
+    this.twVariantBusy = true;
     try {
       const r = await sendJson(`/headline/page/${pageId}/variants`, 'POST', { feld, text });
-      this.twVariants = r.varianten || this.twVariants;
-      this.twNewVariant = { ...this.twNewVariant, [feld]: '' };
+      this._twSetVariants(pageId, r.varianten);
+      if (this.twOpenId === pageId) this.twNewVariant = { ...this.twNewVariant, [feld]: '' };
     } catch {
       this.twError = window.__app.t('headline.saveError');
+    } finally {
+      this.twVariantBusy = false;
     }
   },
 
@@ -284,7 +348,7 @@ export const titelwerkstattMethods = {
   async twPromote(variantId) {
     try {
       const r = await sendJson(`/headline/variants/${variantId}/promote`, 'POST');
-      this.twVariants = r.varianten || this.twVariants;
+      this._twSetVariants(r.page_id, r.varianten);
       this._twApplyHeadline(r.page_id, r.headline);
     } catch {
       this.twError = window.__app.t('headline.saveError');
@@ -297,7 +361,7 @@ export const titelwerkstattMethods = {
     if (!ok) return;
     try {
       const r = await sendJson(`/headline/variants/${variantId}`, 'DELETE');
-      this.twVariants = r.varianten || this.twVariants;
+      this._twSetVariants(r.page_id, r.varianten);
     } catch {
       this.twError = window.__app.t('headline.saveError');
     }

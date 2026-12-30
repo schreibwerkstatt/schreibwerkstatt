@@ -449,7 +449,7 @@ test('_computeChapterLengthDist: Median, Diverging-Bar, Min/Max-Flags', () => {
   assert.equal(rows[1].barLeftPct, 50);
   assert.equal(rows[1].barWidthPct, 0);
   assert.equal(rows[2].barLeftPct, 50);
-  assert.equal(rows[2].isPositive, true);
+  assert.equal(rows[2].isAbove, true);
 
   assert.deepEqual(_computeChapterLengthDist([]), []);
   assert.deepEqual(_computeChapterLengthDist([{ id: 1, name: 'x', stats: { chars: 0 } }]), []);

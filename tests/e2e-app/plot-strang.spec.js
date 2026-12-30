@@ -32,7 +32,20 @@ test('Reiter «Prüfen»: Strang-Lücken und vorbereitete Frage im Plot-Chat', a
     await expect(row).toContainText('Strang-Akt Tat');
     await expect(row).not.toContainText('Strang-Akt Eins');
 
-    await row.getByRole('button').click();
+    // Icon statt Textknopf: rechts in der Zeile, auch schmal keine eigene Zeile.
+    const btn = row.getByRole('button', { name: 'Im Chat entwickeln', exact: true });
+    await expect(btn).toHaveText('');
+    const size = page.viewportSize();
+    for (const width of [size.width, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect.poll(() => btn.evaluate((el) => {
+        const b = el.getBoundingClientRect(), r = el.parentElement.getBoundingClientRect();
+        const x = el.parentElement.querySelector('.plot-strang-text').getBoundingClientRect();
+        return Math.abs(r.right - b.right) < 2 && b.top < x.bottom && b.bottom > x.top && b.left >= x.right;
+      }), `Breite ${width}`).toBe(true);
+    }
+    await page.setViewportSize(size);
+    await btn.click();
     const input = page.locator('#plot-chat-card .plot-chat-input');
     await expect(input).toBeVisible();
     await expect(input).toHaveValue(/Strang Testlinie[\s\S]*Strang-Akt Tat/);

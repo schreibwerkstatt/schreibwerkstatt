@@ -55,7 +55,9 @@ export const treeCatchUpMethods = {
   // die Frage ist „hat jemand nach DIESEM Stand geschrieben", nicht „seit wann
   // laeuft dieser Tab". Leerer Baum → kein Cursor → keine Probe (ein `since`
   // zu raten hiesse, jedes Buch einmal als veraendert zu melden).
+  // Nach einem Aufbau aus der Server-Antwort gilt deren Stand (tree/build.js).
   _treeSince() {
+    if (this._treeCursor && this._treeCursorBook === String(this.$store.nav.selectedBookId)) return this._treeCursor;
     let max = '';
     for (const p of this.$store.nav.pages) {
       const u = p.updated_at || '';
@@ -86,6 +88,8 @@ export const treeCatchUpMethods = {
     }
     this._treeCatchUpInflight = true;
     const loadGen = this._treeLoadGen || 0;
+    // Vor dem Fetch gemeldete Änderungen; spätere kennt diese Antwort nicht sicher.
+    const driftSeen = catchUpReadsFresh(reason) ? this._driftSeen : null;
     try {
       // Ob `fresh` noetig ist, haengt am Melder (siehe CACHE_IS_FRESH_FOR).
       // Wo es noetig ist, umgeht es den Eintrag, von dem wir WISSEN, dass er
@@ -104,6 +108,7 @@ export const treeCatchUpMethods = {
       if (this.treeLoading || (this._treeLoadGen || 0) !== loadGen) return;
       const before = new Map(this.$store.nav.pages.map(p => [p.id, p.updated_at]));
       this._buildTreeFromResponse(tree, bookId);
+      if (driftSeen && this._treeCursor && driftSeen > this._treeCursor) this._treeCursor = driftSeen;
       this._overlayPendingStructure?.(bookId);
       this._dropStaleTokEsts(before);
       // Neue und veraltete Seiten haben keinen Token-Schaetzwert — ohne das
@@ -180,6 +185,9 @@ export const treeCatchUpMethods = {
       if (this._structureDrifted(data?.structure_at)) this._scheduleTreeCatchUp('structure');
       if (!Array.isArray(data?.changes) || data.changes.length === 0) return;
       this._scheduleTreeCatchUp('drift');
+      // Der Nachzug enthält sie alle, auch eine Löschung, die an keinem Abschnitt
+      // mehr steht: danach liegt der Cursor dahinter (`_catchUpTree`).
+      for (const c of data.changes) if (c?.updated_at > (this._driftSeen || '')) this._driftSeen = c.updated_at;
       // Ansichten ausserhalb der offenen Seite (Bucheditor-Blöcke) ziehen selbst
       // nach; sie prüfen den Stempel und vertragen doppelte Meldungen.
       for (const c of data.changes) {

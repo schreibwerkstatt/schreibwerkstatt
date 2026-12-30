@@ -162,6 +162,8 @@ export function registerFigurenCard() {
     // Job-ID des Laufs, den die Karte selbst pollt (FIGUREN_JOB_RELOAD).
     _figurenAlterJobId: null,
     _figurenAlterLoadedBookId: null,
+    // Letztes Nachladen gescheitert — der Reiter versucht es beim Öffnen erneut.
+    _figurenAlterRetry: false,
     // Lebenslauf (6. Reiter): NUR die Anzeige-Wahl. Die Matrix selbst faellt aus
     // `catalog.figuren` — kein eigener Fetch, kein eigener Index, kein Job.
     // Leeres `figurenLebenslaufIds` heisst „noch nichts gewaehlt"; die erste
@@ -298,10 +300,10 @@ export function registerFigurenCard() {
           ctx._resetFigurStationen();
           ctx._resetFigurenRelCheck();
           ctx._resetSoziogramm();
+          ctx.plotBacklinks = {};
           if (!root.showFiguresCard) return;
           const bookId = Alpine.store('nav').selectedBookId;
           if (!bookId) return;
-          ctx.plotBacklinks = {};
           ctx.loadPlotBacklinks('figure');
           ctx.loadFigurenSchulwege();
           ctx.loadFigurenStationen();

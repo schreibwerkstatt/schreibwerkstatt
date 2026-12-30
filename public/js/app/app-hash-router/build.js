@@ -1,4 +1,5 @@
 // Teil von appHashRouterMethods (siehe Facade app-hash-router.js).
+import { VISITED, markVisited } from './visited.js';
 import { exitFullscreenOnNavigation } from '../../fullscreen.js';
 import { URL_TABS, URL_SUB_TABS } from '../../cards/card-request.js';
 import { ADMIN_CARDS } from '../../cards/feature-registry.js';
@@ -195,10 +196,10 @@ export const hashBuildMethods = {
       // Alle Karten zu → zurueck auf die Uebersicht. Das ist eine Navigation wie
       // jede andere, und replaceState feuert kein hashchange: ohne den Aufruf
       // hier bliebe der Heimweg in der Reichweitenmessung unsichtbar.
-      if (location.hash) { exitFullscreenOnNavigation(); history.replaceState(null, '', cleanUrl); this._trackPageview(); }
+      if (location.hash) { exitFullscreenOnNavigation(); history.replaceState(VISITED, '', cleanUrl); this._trackPageview(); }
       return;
     }
-    if (firstWrite) { history.replaceState(null, '', newHash); return; }
+    if (firstWrite) { history.replaceState(VISITED, '', newHash); return; }
     const oldCat = this._hashCategory(location.hash);
     const newCat = this._hashCategory(newHash);
     const viewOf = (cat) => (cat || '').split(':').slice(0, 2).join(':');
@@ -210,12 +211,12 @@ export const hashBuildMethods = {
     const preselect = sameView && ([oldCat, newCat].some(c => /^[^:]+:werkstatt$/.test(c || ''))
       || (/^[^:]+:rueckblick$/.test(oldCat) && !(userActed && newCat.endsWith(':rueckblick:verlauf'))));
     if (oldCat && ((oldCat === newCat && !userActed) || preselect)) {
-      history.replaceState(null, '', newHash);
+      history.replaceState(VISITED, '', newHash);
     } else {
       // Sprung in eine andere Ansicht → Vollbild verlassen. Ein anderer Eintrag
       // derselben Ansicht (Abschnitt → Abschnitt, Figur → Figur) bleibt darin.
       if (!sameView) exitFullscreenOnNavigation();
-      history.pushState(null, '', newHash);
+      history.pushState(VISITED, '', newHash);
     }
     // pushState/replaceState feuern kein hashchange → Plausible manuell triggern.
     // Der Tracker selbst haengt bei hashBasedRouting ausschliesslich an
@@ -229,7 +230,7 @@ export const hashBuildMethods = {
     const parts = location.hash.split('/');
     if (parts[2] !== view || parts[3] !== String(oldId)) return;
     parts[3] = String(newId);
-    history.replaceState(null, '', parts.join('/'));
+    history.replaceState(VISITED, '', parts.join('/'));
   },
 
   // Eine Karte kann den Eintrag aus der URL nicht zeigen (gelöscht, fremder
@@ -272,10 +273,11 @@ export const hashBuildMethods = {
     const newHash = this._computeHash();
     const cleanUrl = location.pathname + location.search;
     if (!newHash) {
-      if (location.hash) history.replaceState(null, '', cleanUrl);
+      if (location.hash) history.replaceState(VISITED, '', cleanUrl);
     } else if (location.hash !== newHash) {
-      history.replaceState(null, '', newHash);
+      history.replaceState(VISITED, '', newHash);
     }
+    markVisited();
     this._hashInitialized = true;
   },
 

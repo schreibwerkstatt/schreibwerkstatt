@@ -18,9 +18,26 @@ function parseZeitraum(z) {
 // ISO-Präfix eines Abschnittsnamens: «2006-12-07 positivistisches», «2006-12 revolution».
 const ISO_PREFIX_RE = /^(\d{4})-(\d{2})(?:-(\d{2}))?(?![\d-])/;
 
+// Wörter, neben denen eine nackte Jahreszahl noch die Datierung des Eintrags ist:
+// Zeitangaben («Sommer 1943», «um 1900») und Rückschau-Titel («2005 Rückschau»).
+// Neben jedem anderen Wort ist sie Thema («1848 Revolution») oder Menge («Notizen 1200»).
+const YEAR_WORDS = new Set(('jahr jahre year years anno im in das the der von vom from bis to until um ca circa etwa ungefähr gegen zwischen und about around between and er s '
+  + 'anfang mitte ende beginn early mid late end frühling frühjahr sommer herbst winter spring summer autumn fall fruehling fruehjahr lenz '
+  + 'tagebuch diary journal rückblick rückschau review silvester neujahr '
+  + 'weihnachten ostern pfingsten advent urlaub christmas easter holidays vacation heiligabend karfreitag '
+  + 'allerheiligen fasnacht fasching karneval geburtstag eintrag nachtrag montag dienstag mittwoch donnerstag freitag samstag sonntag '
+  + 'schuljahr halbjahr quartal woche kw week teil part fortsetzung forts undatiert undated').split(' '));
+// Zusammensetzungen («Spätsommer», «Pfingstferien», «Tagebucheintrag»,
+// «Silvesterabend») und römische Zählung («Herbst 2006 II»).
+const YEAR_WORD_RE = /^(?:(?:früh|spät|hoch)(?:sommer|herbst|winter|frühling)|\p{L}*ferien|\p{L}*reise|\p{L}*tagebuch\p{L}*|(?:silvester|weihnachts|oster|pfingst|neujahrs)\p{L}+|jahres\p{L}*|[ivx]+)$/u;
+// Ein Ziffern-Datum, das parseDatum nur bis zum Jahr versteht («8.12.2006 Konzert»).
+const NUMERIC_DATE_RE = /(?<!\d)(?:\d{1,2}[.\/-]\s?\d{1,2}[.\/-]\s?\d{4}|\d{4}[.\/-]\d{1,2})(?!\d)/;
+const _isYearLabel = (name) => NUMERIC_DATE_RE.test(name) || (String(name).toLowerCase().match(/\p{L}+/gu) || []).every(w => YEAR_WORDS.has(w) || YEAR_WORD_RE.test(w));
+
 // Datiert eine Seite anhand ihres Namens (page_name = 'YYYY-MM-DD' bei
 // Tagebüchern, parseDatum als Fallback). Liefert { iso, year, month, monthKey }
-// oder null, wenn kein Jahr ableitbar.
+// oder null, wenn kein Jahr ableitbar. Ein Jahr ohne Monat zählt nur, wenn der
+// Name sonst nichts anderes sagt (YEAR_WORDS); Jahreszahlen immer vierstellig.
 // Ein ISO-Datum am Namensanfang gewinnt vor parseDatum: der verlangt das Datum
 // als ganzen Namen und liesse von «2006-12-07 positivistisches» nur das Jahr
 // übrig — der Eintrag fehlte dann in jedem Monatsrückblick.
@@ -36,14 +53,17 @@ function entryDate(name) {
     }
   }
   const d = parseDatum(name);
-  if (!d || d.year == null) return null;
+  if (!d || d.year == null || d.year < 1 || d.year > 9999) return null;
   const year = d.year;
   const month = d.month || null;
+  // «Teil 100», «Woche 120»: eine Zählung, kein Jahr.
+  if (month == null && !(/(?<!\d)\d{4}(?!\d)/.test(name) && _isYearLabel(name))) return null;
+  const yyyy = String(year).padStart(4, '0');
   const day = d.day || null;
   const mm = month != null ? String(month).padStart(2, '0') : null;
   const dd = day != null ? String(day).padStart(2, '0') : null;
-  const iso = dd ? `${year}-${mm}-${dd}` : (mm ? `${year}-${mm}` : String(year));
-  return { iso, year, month, monthKey: mm ? `${year}-${mm}` : null };
+  const iso = dd && mm ? `${yyyy}-${mm}-${dd}` : (mm ? `${yyyy}-${mm}` : yyyy);
+  return { iso, year, month, monthKey: mm ? `${yyyy}-${mm}` : null };
 }
 
 // Trifft ein datierter Eintrag den Zeitraum? Bei Monats-Zeitraum muss der Monat
@@ -106,9 +126,9 @@ function previousZeitraum(z) {
   if (p.month != null) {
     let y = p.year, m = p.month - 1;
     if (m < 1) { m = 12; y -= 1; }
-    return `${y}-${String(m).padStart(2, '0')}`;
+    return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}`;
   }
-  return String(p.year - 1);
+  return String(p.year - 1).padStart(4, '0');
 }
 
 // Aggregiert datierte Seiten + vorhandene Rückblicke zu Monats-/Jahres-Buckets.
@@ -140,7 +160,7 @@ function buildRueckblickCoverage(pages, rbRows) {
     const ed = entryDate(p.page_name);
     if (!ed) continue;
     const ms = p.updated_at ? (Date.parse(p.updated_at) || 0) : 0;
-    count(ensureYear(String(ed.year)), ms);
+    count(ensureYear(String(ed.year).padStart(4, '0')), ms);
     if (ed.monthKey) count(ensureMonth(ed.monthKey), ms);
     if (/^\d{4}-\d{2}-\d{2}$/.test(ed.iso) && days[ed.iso] == null && p.page_id != null) days[ed.iso] = p.page_id;
     track(ed.year);

@@ -75,12 +75,25 @@ export function submissionNextDate(s) {
   return (s.status === 'geplant' ? s.deadline_on : s.follow_up_on) || null;
 }
 
-/** Für die Buch-Übersicht (routes/overview.js): wie viele fällig sind und der
- *  jüngste fällige Termin — er macht einen weggeklickten Hinweis wieder neu,
- *  sobald der nächste Termin dazukommt. */
+// Tag, seit dem eine fällige Einreichung ansteht: beim Einsendeschluss der
+// Beginn der Vorwarnzeit, beim Nachfassen das Datum selbst — frühestens ihre
+// letzte Änderung (eine schon nahe Frist, erst heute eingetragen).
+function dueSince(s) {
+  const at = s.status === 'geplant'
+    ? new Date(Date.parse(s.deadline_on + 'T00:00:00Z') - DEADLINE_SOON_DAYS * 86400000).toISOString().slice(0, 10)
+    : s.follow_up_on;
+  const changed = String(s.updated_at || s.created_at || '');
+  return changed > at ? changed : at;
+}
+
+/** Für die Buch-Übersicht (routes/overview.js): wie viele fällig sind und seit
+ *  wann die jüngste davon ansteht. `latest` steht im Tipp-Key: ein weggeklickter
+ *  Hinweis erscheint wieder, sobald die nächste Einreichung fällig WIRD — am
+ *  Termin selbst ginge das nicht, eine ferne Frist verdeckte jedes frühere
+ *  Nachfassen. */
 export function submissionDueSummary(list, todayIso) {
   const due = (list || []).filter(s => isSubmissionDue(s, todayIso));
-  return { due: due.length, latest: due.map(submissionNextDate).sort().at(-1) || null };
+  return { due: due.length, latest: due.map(dueSince).sort().at(-1) || null };
 }
 
 export function emptySubmissionDraft(todayIso) {
@@ -164,6 +177,24 @@ export function draftAfterOwnChange(draft, before, after) {
   if ((draft.follow_up_on || '') === (before.follow_up_on || '')) out.follow_up_on = after.follow_up_on || '';
   if (draft.dates_before && (draft.dates_before.follow_up_on || '') === (before.follow_up_on || '')) {
     out.dates_before = { ...draft.dates_before, follow_up_on: after.follow_up_on || '' };
+  }
+  return out;
+}
+
+/** Wie `draftAfterOwnChange`, aber nach einem Schnellwechsel (Status, Nachfass-Termin):
+ *  der Server hat ihn nur auf dem Stand `before` angenommen, also ist jeder Unterschied
+ *  der eigene. Felder, die im Formular noch so stehen wie vorher, ziehen mit. */
+export function draftAfterOwnPatch(draft, before, after) {
+  if (!before || !after?.updated_at || draft.expected_updated_at !== before.updated_at) return {};
+  const was = draftFromSubmission(before), now = draftFromSubmission(after);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const out = {};
+  for (const k of Object.keys(now)) {
+    if (k !== 'sent_auto' && same(draft[k], was[k])) out[k] = now[k];
+  }
+  if (draft.dates_before) {
+    out.dates_before = { ...draft.dates_before };
+    for (const k of Object.keys(out.dates_before)) if (same(out.dates_before[k], was[k])) out.dates_before[k] = now[k];
   }
   return out;
 }

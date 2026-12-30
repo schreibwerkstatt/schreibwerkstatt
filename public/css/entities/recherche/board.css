@@ -181,10 +181,6 @@ textarea.recherche-input { resize: vertical; min-height: 2.75rem; }
   gap: var(--space-xs);
 }
 
-/* Aktionsmenü: teleportiertes .context-menu (action-menu.js). Hier nur der
-   versteckte native File-Input der Upload-Einträge. */
-.research-menu-upload input[type="file"] { display: none; }
-
 /* Vorschaubild: Button (öffnet die Detailansicht) als blosse Hülle ums <img>.
    Klein gehalten — die Liste ist eine Übersicht, nicht die Bildansicht; gross
    liegt das Bild in der aufgeklappten Zeile (recherche/detail.css). */

@@ -7,6 +7,7 @@ import {
   computeUmfang, computeLektorat, topTypen, computeEntityRanking,
   computeSzenen, computeLektoratSeconds, WORDS_PER_MINUTE,
 } from '../../public/js/cards/kapitel-dashboard.js';
+import fehlerHeatmap from '../../lib/fehler-heatmap.js';
 
 const PAGES = [
   { id: 1, name: 'Eins' },
@@ -52,27 +53,31 @@ test('computeUmfang ohne Seiten bleibt bei Nullen statt NaN', () => {
   assert.equal(u.sharePct, 0);
 });
 
-const HEAT = {
+// Echte Server-Antwort (lib/fehler-heatmap.js): `chapters`/`matrix` sind dort
+// Baum-Zeilen, Kapitel 7 verdichtet sein Unterkapitel 71 mit.
+const F = (typ, n) => Array.from({ length: n }, (_, i) => ({ typ, original: `${typ}${i}` }));
+const heatOf = (specs) => fehlerHeatmap.buildFehlerHeatmap({
   chapters: [
-    { chapter_id: 7, pages_total: 3, pages_checked: 2, words: 1650, words_checked: 1490 },
-    { chapter_id: 8, pages_total: 2, pages_checked: 2, words: 1000, words_checked: 1000 },
+    { chapter_id: 7, chapter_name: 'Sieben', parent_chapter_id: null, position: 0 },
+    { chapter_id: 71, chapter_name: 'Sieben A', parent_chapter_id: 7, position: 1 },
+    { chapter_id: 8, chapter_name: 'Acht', parent_chapter_id: null, position: 2 },
   ],
-  matrix: {
-    7: { fuellwort: { count: 4 }, passiv: { count: 2 } },
-    8: { fuellwort: { count: 10 } },
-  },
-  details: {
-    '7:fuellwort': [{ page_id: 1, count: 3 }, { page_id: 3, count: 1 }],
-    '7:passiv':    [{ page_id: 1, count: 2 }],
-    '8:fuellwort': [{ page_id: 5, count: 10 }],
-  },
-};
+  pages: specs.map(([page_id, chapter_id, words]) => ({ page_id, chapter_id, words, page_name: 'S' + page_id })),
+  checks: specs.filter(x => x[3]).map(([page_id, , , f]) => ({ id: page_id, page_id, checked_at: '2026-01-01', errors_json: JSON.stringify(f) })),
+});
+const HEAT = heatOf([
+  [1, 7, 1000, [...F('fuellwort', 3), ...F('passiv', 2)]],
+  [2, 7, 160, null],
+  [3, 7, 490, F('fuellwort', 1)],
+  [4, 71, 500, F('fuellwort', 2)],
+  [5, 8, 1000, F('fuellwort', 10)],
+]);
 
 test('computeLektorat verdichtet nur die Kapitel im Scope', () => {
   const l = computeLektorat(HEAT, new Set(['7']));
   assert.equal(l.pagesTotal, 3);
   assert.equal(l.pagesChecked, 2);
-  assert.equal(l.pct, 67);
+  assert.equal(l.pct, 66, 'abgerundet');
   assert.equal(l.findings, 6);
   // Dichte gegen die GEPRUEFTEN Woerter (1490), nicht gegen alle (1650).
   assert.equal(l.per1k, 4);
@@ -85,17 +90,27 @@ test('computeLektorat verdichtet nur die Kapitel im Scope', () => {
 
 test('computeLektorat ohne ids rechnet ueber das ganze Buch', () => {
   const l = computeLektorat(HEAT, null);
-  assert.equal(l.findings, 16);
+  assert.equal(l.findings, 18, 'Unterkapitel nicht doppelt');
   assert.equal(l.pagesTotal, 5);
-  assert.equal(l.per1k, 6.4);
+  assert.equal(l.per1k, 6);
+  assert.equal(l.byPage.get(4), 2);
+});
+
+test('computeLektorat: Oberkapitel samt Unterkapitel zaehlt jeden Befund einmal', () => {
+  const l = computeLektorat(HEAT, new Set(['7', '71']));
+  assert.equal(l.findings, 8);
+  assert.equal(l.pagesTotal, 4);
+  assert.equal(l.wordsChecked, 1990);
+});
+
+test('computeLektorat: 199 von 200 geprueft sind nicht 100 %', () => {
+  const l = computeLektorat(heatOf(Array.from({ length: 200 }, (_, i) => [i + 1, 7, 10, i ? [] : null])), null);
+  assert.equal(l.pct, 99);
 });
 
 test('computeLektorat: ohne Heatmap null, ohne geprueften Text keine Dichte', () => {
   assert.equal(computeLektorat(null, new Set(['7'])), null);
-  const leer = computeLektorat({
-    chapters: [{ chapter_id: 7, pages_total: 3, pages_checked: 0, words: 1650, words_checked: 0 }],
-    matrix: {}, details: {},
-  }, new Set(['7']));
+  const leer = computeLektorat(heatOf([[1, 7, 1650, null]]), new Set(['7']));
   assert.equal(leer.pct, 0);
   assert.equal(leer.findings, 0);
   // Unbekannt, nicht null: ungeprueft ist nicht fehlerfrei.
@@ -154,7 +169,7 @@ const SZENEN = [
 test('computeSzenen zaehlt Wertungen und Figuren, stale bleibt draussen', () => {
   const s = computeSzenen(SZENEN, new Set(['7']));
   assert.equal(s.total, 3);
-  assert.deepEqual(s.wertung, { stark: 1, mittel: 0, schwach: 1, ohne: 1 });
+  assert.deepEqual(s.wertung, { stark: 1, mittel: 1, schwach: 1 });
   assert.equal(s.figCounts.get('f1'), 2);
   assert.equal(s.figCounts.get('f2'), 1);
   assert.equal(s.figCounts.has('f3'), false);

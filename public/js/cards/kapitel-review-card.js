@@ -15,7 +15,7 @@ import { tileFormatMethods } from './tile-format.js';
 import { kapitelDashboardMethods, initialKapitelDashboardState } from './kapitel-dashboard.js';
 import { lsSet } from '../safe-storage.js';
 import { EVT } from '../events.js';
-import { loadToken } from './book-guard.js';
+import { isSelectedBook, loadToken } from './book-guard.js';
 import { tFetchError, jobErrorText } from '../i18n.js';
 import { runRowAdapter } from '../run-history.js';
 
@@ -221,8 +221,9 @@ export function registerKapitelReviewCard() {
             setTimeout(() => { slot.progress = 0; }, 400);
             slot.status = this._formatStatus(root.t('kapitelReview.pagesAnalyzed', { n: job.result.pageCount || '?' }));
             const bookId = Alpine.store('nav').selectedBookId;
-            if (bookId) await this.loadKapitelReviewHistory(bookId);
-            if (!this.kapitelReviewHistory?.[String(chapterId)]?.length) {
+            const loaded = bookId && await this.loadKapitelReviewHistory(bookId);
+            if (loaded === null) return; // überholt: der jüngere Load zeigt sie
+            if (!loaded || !this.kapitelReviewHistory?.[String(chapterId)]?.length) {
               slot.out = this._renderKapitelReviewHtml(r);
             }
           }
@@ -237,17 +238,20 @@ export function registerKapitelReviewCard() {
       if (jobId) await window.__app.cancelJob(jobId);
     },
 
+    // true = frisch geladen, null = von einem jüngeren Load (oder Buchwechsel)
+    // überholt, false = fehlgeschlagen. Ein Fehlschlag lässt den bisherigen Verlauf stehen
+    // (der Buchwechsel leert ihn im Reset).
     async loadKapitelReviewHistory(bookId) {
       const isCurrent = loadToken(this, '_kapitelHistoryLoadSeq', bookId);
-      let history;
       try {
-        history = await fetchJson('/history/chapter-reviews/' + bookId) || {};
+        const history = await fetchJson('/history/chapter-reviews/' + bookId) || {};
+        if (!isCurrent()) return null;
+        this.kapitelReviewHistory = history;
+        return true;
       } catch (e) {
         console.error('[loadKapitelReviewHistory]', e);
-        history = {};
       }
-      // Buchwechsel (oder jüngerer Load) während des Fetch: Antwort verwerfen.
-      if (isCurrent()) this.kapitelReviewHistory = history;
+      return isCurrent() ? false : null;
     },
 
     // Wird beim Öffnen der Karte (über den $watch) aufgerufen — setzt ein
@@ -547,6 +551,7 @@ export function registerKapitelReviewCard() {
       const chapter = this.kapitelReviewSelectedChapter();
       const title = (root.newPageTitle || '').trim();
       if (!chapter || !title || root.newPageCreating) return;
+      const bookId = Alpine.store('nav').selectedBookId;
       root.newPageCreating = true;
       root.newPageError = '';
       try {
@@ -555,27 +560,12 @@ export function registerKapitelReviewCard() {
           name: title,
           html: '<p></p>',
         });
+        if (!isSelectedBook(bookId)) return;
         root.newPageTitle = '';
         if (!created?.id) return;
-        const newPage = {
-          ...created,
-          priority: created.position, // legacy Sort-Alias wie decoratePage
-          chapterName: chapter.name,
-        };
-        Alpine.store('nav').pages = [...Alpine.store('nav').pages, newPage];
-        const chapterItem = Alpine.store('nav').tree.find(i =>
-          i.type === 'chapter' && !i.solo && String(i.id) === String(chapter.id)
-        );
-        if (chapterItem) {
-          // Reassignment statt push: Property-Set auf `.pages` triggert die
-          // Alpine-Watcher zuverlässig — nested-Array-push tut das nicht immer
-          // (Sidebar-Tree würde die neue Seite sonst erst nach Reload zeigen).
-          chapterItem.pages = [...chapterItem.pages, newPage];
-          chapterItem.open = true;
-        }
-        // Reassignment statt Index-Assign: der `tokTotals`-Memo haengt an der
-        // Identitaet von `tokEsts` (app/app-root-getters.js).
-        root.tokEsts = { ...root.tokEsts, [newPage.id]: { tok: 0, words: 0, chars: 0 } };
+        const item = root._findTreeChapter(chapter.id);
+        if (!item) return;
+        const newPage = root._insertCreatedPageIntoTree(item, created);
         await root.openNewSectionForWriting(newPage);
       } catch (e) {
         console.error('[createKapitelPage]', e);

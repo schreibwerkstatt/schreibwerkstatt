@@ -9,6 +9,7 @@
 import { tFetchError } from '../i18n.js';
 import { passageFromSelectionIn, passageFromView } from '../ablage/ablage-html.js';
 import { stashPassage } from '../ablage/ablage-list.js';
+import { isSelectedBook } from './book-guard.js';
 
 // Fehlerantworten → anzeigbarer Text. RESTORE_RUNNING kommt, wenn fuer dieses
 // Buch gerade ein anderer Restore laeuft (zweiter Tab, Mitautor).
@@ -54,6 +55,7 @@ export const snapshotsRestoreMethods = {
       const url = `/snapshots/${bookId}/${snap.id}/restore${force ? '?force=1' : ''}`;
       const r = await fetch(url, { method: 'POST' });
       const body = await r.json().catch(() => ({}));
+      if (!isSelectedBook(bookId)) return;
       if (r.status === 409 && body?.error_code === 'BOOK_BUSY') {
         // Buch wird gerade von anderen editiert → staerkere Bestaetigung mit den
         // aktiven Namen, dann mit force erneut (deren ungespeicherte Writes kollidieren).
@@ -128,6 +130,7 @@ export const snapshotsRestoreMethods = {
         body: JSON.stringify({ kind: s.kind, srcId: s.kind === 'page' ? s.id : s.chapterId }),
       });
       const body = await r.json().catch(() => ({}));
+      if (!isSelectedBook(bookId)) return;
       if (r.status === 409 && body?.error_code === 'BOOK_BUSY') {
         // Wie beim ganzen Buch: andere editieren gerade → staerkere Bestaetigung.
         this.restoringNodeKey = null;
@@ -143,6 +146,7 @@ export const snapshotsRestoreMethods = {
       }
       // Reader-Diff gegen den neuen Stand auffrischen + Drift nachziehen.
       this.restoringNodeKey = null;
+      if (!isSelectedBook(bookId)) return;
       await this.openSnapshot(snap);
       this.loadDrift(bookId);
     } catch (e) {

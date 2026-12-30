@@ -1,10 +1,23 @@
-<!-- Zuletzt bearbeitet (Zeilen sind individuelle Links; Rechtsklick/Long-Press
+<!-- Einstieg ins Schreiben: «Weiterschreiben» am zuletzt geöffneten Abschnitt, im
+     Tagebuch der Eintrag von heute. Darunter die Liste (Zeilen sind individuelle Links; Rechtsklick/Long-Press
      oeffnet das Seitenbaum-Menue des Abschnitts, tree-context-menu.js).
      Immer medium — Name + Meta-Spalten brauchen Breite. -->
-<template x-if="overviewRecentPages().length > 0">
+<template x-if="overviewRecentPages().length > 0 || (overviewIsTagebuch() && !overviewIsFinished && $app.canEdit() && !overviewIsEmptyBook())">
   <div class="overview-tile overview-tile--medium">
     <div class="overview-tile-label" x-text="$app.t('overview.recent')"></div>
-    <ul class="overview-recent-list list-reset">
+    <template x-if="$app.canEdit() && !overviewIsFinished && overviewIsTagebuch()">
+      <button type="button" class="primary overview-continue" @click="overviewWriteToday()">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
+        <span x-text="$app.t('overview.diary.writeToday')"></span>
+      </button>
+    </template>
+    <template x-if="$app.canEdit() && !overviewIsFinished && !overviewIsTagebuch() && overviewRecentPages().length > 0">
+      <button type="button" class="primary overview-continue" @click="overviewContinueWriting(overviewRecentPages()[0])">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
+        <span class="truncate" x-text="$app.t('overview.recent.continue', { name: overviewRecentPages()[0]?.name })"></span>
+      </button>
+    </template>
+    <ul class="overview-recent-list list-reset" x-show="overviewRecentPages().length > 0">
       <template x-for="p in overviewRecentPages()" :key="p.id">
         <!-- Klickziel am inneren Element: .internal-link am <li> nähme mit
              role=button die Listen-Semantik weg. -->
@@ -22,7 +35,7 @@
                   x-show="overviewPageChars(p.id) != null"
                   :data-tip="$app.t('bookstats.metric.normseiten')"
                   x-text="_fmtNormseiten(overviewPageChars(p.id)) + ' ' + $app.t('bookstats.unit.ns')"></span>
-            <span class="overview-recent-chapter" x-show="p.chapterName" :data-tip="p.chapterName" x-text="p.chapterName"></span>
+            <span class="overview-recent-chapter truncate" x-show="p.chapterName" :data-tip="p.chapterName" x-text="p.chapterName"></span>
           </span>
         </div></li>
       </template>
