@@ -153,9 +153,10 @@ test('Abschnitts-Chat: das offene Gespräch kommt wieder, der Fokus bleibt weg',
   await chat((el, id) => window.Alpine.$data(el).loadChatSession(id), older);
   await expect.poll(() => chat(el => window.Alpine.$data(el).chatSessionId)).toBe(older);
   await open(page, b);
-  // Auch b mit Chat: die Leiste steht vor und nach dem Wechsel auf demselben Platz.
-  await app(page, () => window.__app.toggleChatCard());
-  await expect(page.locator('.chat-input').first()).toBeFocused();
+  // Der Chat geht auf b mit (kein Umschalten: das schlösse ihn) und lässt das
+  // Gespräch von a los: die Leiste steht vor und nach dem Wechsel auf demselben Platz.
+  await expect.poll(() => slot(page)).toBe('chat');
+  await expect.poll(() => chat(el => window.Alpine.$data(el).chatSessionId)).not.toBe(older);
   await app(page, () => document.activeElement.blur());
   await page.goBack();
   await onPage(page, a);
