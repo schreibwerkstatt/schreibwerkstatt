@@ -225,12 +225,12 @@ export const ACTIONS = [
     requiresPageAside: 'chat',
     aliases: ['chat','abschnittschat','abschnitts-chat','fragen','ki','ai','section chat'],
     run: (root) => root.openPageAsideFromKeyboard('chat', { fromPalette: true }) },
-  { key: 'action.pageIdeen',      kind: 'action', group: 'app', labelKey: 'palette.action.pageIdeen', descKey: 'palette.action.pageIdeen.desc',
-    requiresPageAside: 'ideen',
-    aliases: ['ideen','idee','ideas','notiz','pendenz','todo','merken'],
-    run: (root) => root.openPageAsideFromKeyboard('ideen', { fromPalette: true }) },
+  { key: 'action.pageIdeen',      kind: 'action', group: 'app', labelKey: 'palette.action.pageIdeen', descKey: 'palette.action.pageIdeen.desc', requiresPageAside: 'ideen',
+    aliases: ['ideen','idee','ideas','notiz','pendenz','todo','merken'], run: (root) => root.openPageAsideFromKeyboard('ideen', { fromPalette: true }) },
   { key: 'action.pageAblage',     kind: 'action', group: 'app', labelKey: 'palette.action.pageAblage', descKey: 'palette.action.pageAblage.desc', requiresPageAside: 'ablage',
-    aliases: ['ablage','stash','zwischenablage','ausgeschnitten','gestrichen','passage','passagen','aufheben','parking lot','cuts'], run: (root) => root.openPageAsideFromKeyboard('ablage', { fromPalette: true }) },
+    aliases: ['ablage','stash','zwischenablage','ausgeschnitten','gestrichen','passage','passagen','aufheben','parking lot','cuts'], run: (root) => root.openAblageAnywhere() },
+  { key: 'action.pageKontinuitaet', kind: 'action', group: 'app', labelKey: 'palette.action.pageKontinuitaet', descKey: 'palette.action.pageKontinuitaet.desc', requiresPageAside: 'kontinuitaet',
+    aliases: ['kontinuität','kontinuitaet','befunde','widerspruch','widersprüche','logikfehler','continuity','contradiction','findings'], run: (root) => root.openPageAsideFromKeyboard('kontinuitaet', { fromPalette: true }) },
   { key: 'action.myStats',        kind: 'action', group: 'app', labelKey: 'mystats.title',           descKey: 'mystats.desc',
     aliases: ['statistik','stats','gesamt','zeichen','wörter','woerter','words','total','schreibstatistik','overview','profil','jobs','laufzeit','tokens','kosten'],
     run: (root) => { root.toggleMyStatsCard(); } },
@@ -526,8 +526,8 @@ export function featureCtx() {
     buchtyp: (typeof root.currentBuchtyp === 'function' ? root.currentBuchtyp() : null) || null,
     cloudModelEffective: (window.Alpine.store('config')?.effectiveProviderClass || 'cloud') === 'cloud',
     config: configFlags(),
-    // Leiste neben dem Notebook-Editor (action.pageChat/pageIdeen/pageAblage).
-    pageAside: Object.fromEntries(['chat', 'ideen', 'ablage'].map(s => [s, !!root.canOpenPageAside?.(s)])),
+    // Leiste neben dem Notebook-Editor (action.page*); die Ablage gibt es mit Buch überall.
+    pageAside: Object.fromEntries(['chat', 'ideen', 'ablage', 'kontinuitaet'].map(s => [s, s === 'ablage' ? !!nav.selectedBookId && !root.focusActive : !!root.canOpenPageAside?.(s)])),
   };
 }
 export function configSatisfied(feature, config) {

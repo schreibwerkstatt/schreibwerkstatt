@@ -1,5 +1,5 @@
 // Statistik eines Links in der Karte «Geteilte Links» (share-links-card.js):
-// Lesedauer, Lesetiefe, Sterne und das aufklappbare Panel mit Kapiteln + Fazits.
+// Lesedauer, Lesetiefe, Lesestand der Reviewer, Sterne und das aufklappbare Panel mit Kapiteln + Fazits.
 // State (expandedStatsToken, statsLoading, statsReadDepth, statsFeedback) liegt
 // in der Karte.
 
@@ -25,6 +25,19 @@ export const shareStatsMethods = {
   formatScroll(pct) {
     if (pct == null || pct < 0) return '';
     return window.__app.t('share.readdepth.avg', { pct: Math.round(pct) });
+  },
+
+  // Lesestand eines Reviewers: «geprüft bis 42 % («Kapitel 3»), zuletzt bei …».
+  // Leer, wenn er noch nichts gemeldet oder sein Review abgeschlossen hat.
+  reviewerProgress(r) {
+    if (!r || r.done) return '';
+    const app = window.__app;
+    const text = (key, p) => app.t(p.chapter_name ? `${key}Chapter` : key,
+      { pct: p.pct, chapter: p.chapter_name || '', when: app.formatRelativeShort(p.at) });
+    const parts = [];
+    if (r.marker) parts.push(text('share.review.progressMark', r.marker));
+    if (r.position) parts.push(text('share.review.progressPos', r.position));
+    return parts.join(', ');
   },
 
   // Durchschnitts-Sterne als voll/leer-Reihe (Anzeige) — z. B. für avg_rating 3.6

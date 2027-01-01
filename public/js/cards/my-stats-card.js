@@ -73,6 +73,7 @@ export function registerMyStatsCard() {
     // 'noHistory' (noch kein Nacht-Snapshot). Gesetzt von renderMyStatsChart().
     myStatsChartEmpty: '',
     _memos: {},
+    _myStatsDay: '', // App-Tag des letzten Ladens (Tageswechsel bei offener Karte)
     _lifecycle: null,
 
     init() {
@@ -103,6 +104,7 @@ export function registerMyStatsCard() {
       this.myStatsLoading = true;
       this.myStatsError = '';
       this._memos = {};
+      this._myStatsDay = localIsoDate();
       try {
         const [statsR, histR] = await Promise.all([
           fetch('/me/profile-stats', { credentials: 'same-origin' }),
@@ -133,7 +135,11 @@ export function registerMyStatsCard() {
         if (!statsR.ok || !histR.ok) return;
         const next = { myStatsData: await statsR.json(), ...historyState(await histR.json()) };
         const changed = Object.keys(next).filter(k => !sameData(next[k], this[k]));
-        if (!changed.length) return;
+        // Neuer Tag seit dem letzten Laden: Raster, Serie, «Heute» und Zeitfenster
+        // rechnen ab heute — auch gleiche Daten ergeben dann andere Werte.
+        const today = localIsoDate();
+        if (!changed.length && today === this._myStatsDay) return;
+        this._myStatsDay = today;
         for (const k of changed) this[k] = next[k];
         this.myStatsError = '';
         this._memos = {};
@@ -238,8 +244,9 @@ export function registerMyStatsCard() {
     // Raster = letzte 52 Wochen (ungefiltert, eigenes Memo — ein Zeitraumwechsel
     // baut es nicht neu), Serien-Kennzahlen = Zeitfenster.
     myStatsStreak() {
-      const grid = this._memo('streakGrid', [this.myStatsWriting], () =>
-        computeWritingTimeGrid(this.myStatsWriting, new Date()));
+      const uiLocale = Alpine.store('shell').uiLocale;
+      const grid = this._memo('streakGrid', [this.myStatsWriting, uiLocale], () =>
+        computeWritingTimeGrid(this.myStatsWriting, new Date(), uiLocale));
       const win = this._winWriting();
       const stats = this._memo('streakStats', [win], () =>
         computeStreakStats(secondsByDate(win), localIsoDate()));

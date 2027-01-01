@@ -1,7 +1,7 @@
 // ⌘/Strg+Shift+8 mit Markierung: markierten Text in die Ablage kopieren, aus jeder
 // Karte, ohne die Leiste zu öffnen (docs/ablage.md «Per Tastatur ablegen»). Ohne
 // Markierung öffnet dasselbe Kürzel die Ablage: neben dem Notebook-Editor
-// (editor/aside-hotkeys.js), im Bucheditor das Panel (hier).
+// (editor/aside-hotkeys.js), sonst über ablage-panel.js (hier).
 //
 // Mit Auszeichnung kommt, was Manuskript oder Chat-Antwort ist; aus jeder anderen
 // Fläche und aus Textfeldern der reine Text — ihr Markup (Knöpfe, Chips) gehört
@@ -32,6 +32,17 @@ export function fieldSelection(el) {
 
 const _elementOf = (node) => (node?.nodeType === 1 ? node : node?.parentElement);
 
+/** Markierung der Notebook-Leseansicht → Funktion, die sie mit Auszeichnung und
+ *  Herkunftsabschnitt ablegt, oder null. Auch für die Lese-Bubble. */
+export function readSelectionStash(app) {
+  const read = notebookReadView();
+  const range = selectionRangeIn(read);
+  const passage = range && withoutTodoLabels(read, () => passageFromRange(range));
+  return passage ? () => stashPassage(passage.html, { pageId: _openPageId(app) }) : null;
+}
+
+const _openPageId = (app) => (app.showEditorCard && Number.isInteger(app.currentPage?.id) ? app.currentPage.id : null);
+
 // Was ist markiert? → Funktion, die es ablegt, oder null.
 function _stashAction(app) {
   const active = document.activeElement;
@@ -48,18 +59,12 @@ function _stashAction(app) {
   if (app.showBookEditorCard && book?.canMoveToStash()) return () => book.copySelectionToStash();
   if (app.editMode && el.closest(NORMAL_SELECTOR)) return () => app.copySelectionToStash();
 
-  const pageId = app.showEditorCard && Number.isInteger(app.currentPage?.id) ? app.currentPage.id : null;
-  const read = notebookReadView();
-  const range = selectionRangeIn(read);
-  if (range) {
-    const passage = withoutTodoLabels(read, () => passageFromRange(range));
-    return passage && (() => stashPassage(passage.html, { pageId }));
-  }
+  if (selectionRangeIn(notebookReadView())) return readSelectionStash(app);
   const chat = chatSelection(sel);
   const view = el.closest(VIEW_SEL);
   const rich = (chat || view) && passageFromSelectionIn(chat?.host || view);
   const html = rich || plainToPassage(sel.toString());
-  return html ? () => stashPassage(html, { pageId: view?.matches('.revision-viewer__content') ? pageId : null }) : null;
+  return html ? () => stashPassage(html, { pageId: view?.matches('.revision-viewer__content') ? _openPageId(app) : null }) : null;
 }
 
 export const stashHotkeyMethods = {
@@ -71,9 +76,9 @@ export const stashHotkeyMethods = {
     if (stash) {
       event.preventDefault();
       if (!event.repeat) return stash();
-    } else if (this.showBookEditorCard && window.__bookEditorCard) {
+    } else if (!this.canOpenPageAside('ablage') && !this.isAdminOnly) {
       event.preventDefault();
-      if (!event.repeat) window.__bookEditorCard.toggleAblagePanel();
+      if (!event.repeat) return this.toggleAblageAnywhere({ focus: true });
     }
   },
 };

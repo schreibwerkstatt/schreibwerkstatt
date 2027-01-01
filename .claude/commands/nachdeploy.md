@@ -1,6 +1,9 @@
 ---
 description: Nach einem Release prüfen, ob er auf Prod läuft und ob neue Fehler dazugekommen sind (nur lesend)
 argument-hint: "[Version, leer = letzter Release]"
+context: fork
+model: sonnet
+background: false
 allowed-tools: Bash(gh run list:*), Bash(gh run view:*), Bash(git log:*), Bash(git diff:*), Bash(npm run glitchtip:*), Bash(ssh github-runner@schreibwerkstatt.lan:*), Read, Grep
 ---
 

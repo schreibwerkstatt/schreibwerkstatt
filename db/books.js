@@ -7,12 +7,14 @@
 const { db } = require('./connection');
 const logger = require('../logger');
 
+// Unveränderte Zeilen bleiben liegen: sonst setzte jeder Sync `updated_at` neu.
 const _stmtUpsertBook = db.prepare(`
   INSERT INTO books (book_id, name, slug, created_at, updated_at, last_seen_at)
   VALUES (?, ?, ?, ?, ?, ?)
   ON CONFLICT(book_id) DO UPDATE SET
     name=excluded.name, slug=excluded.slug,
     updated_at=excluded.updated_at, last_seen_at=excluded.last_seen_at
+  WHERE books.name IS NOT excluded.name OR books.slug IS NOT excluded.slug
 `);
 
 // Variante ohne Slug — Frontend-POSTs liefern nur book_id+book_name. Slug
@@ -23,6 +25,7 @@ const _stmtUpsertBookByName = db.prepare(`
   ON CONFLICT(book_id) DO UPDATE SET
     name=excluded.name, updated_at=excluded.updated_at,
     last_seen_at=excluded.last_seen_at
+  WHERE books.name IS NOT excluded.name
 `);
 
 const _stmtGetName = db.prepare('SELECT name FROM books WHERE book_id = ?');

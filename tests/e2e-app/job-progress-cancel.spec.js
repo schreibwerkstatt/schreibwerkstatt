@@ -115,6 +115,34 @@ test('Lektorat-Prüflauf (Notebook): Abbrechen im Fortschritt, Abbruch ist kein 
   guard.assertClean('Lektorat-Prüflauf abbrechen');
 });
 
+// Touch kennt kein Hover: «Abbrechen» muss in Ruhe als Knopf erkennbar sein —
+// sichtbarer Rahmen, Stopp-Quadrat wie im Chat, Beschriftung in einer Zeile.
+test('Lektorat-Prüflauf mobil: Abbrechen ist ohne Hover als Knopf erkennbar', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await bootApp(page);
+  await selectSeededBook(page);
+  await page.evaluate(async () => { await window.__app.selectPage(window.Alpine.store('nav').pages[0]); });
+  await mockJob(page, '**/jobs/check', 'job-check-look');
+  await page.evaluate(() => window.__app.runCheck());
+  const btn = page.locator('.lektorat-check-progress .job-progress-cancel');
+  await expect(btn).toBeVisible({ timeout: 10000 });
+  await expect(btn).toHaveText(await tr(page, 'common.cancel'));
+  await expect(btn).toHaveAttribute('data-tip', await tr(page, 'job.cancelTip'));
+  const look = await btn.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { border: cs.borderTopColor, width: parseFloat(cs.borderTopWidth) };
+  });
+  expect(look.width).toBeGreaterThan(0);
+  expect(look.border).not.toMatch(/^(transparent|rgba\(.*, 0\))$/);
+  await expect(btn.locator('svg.icon use')).toHaveAttribute('href', '/icons.svg#square');
+  // Gefüllt: das leere Quadrat neben Text liest sich als Checkbox.
+  expect(await btn.locator('svg.icon').evaluate((el) => getComputedStyle(el).fill)).not.toBe('none');
+  const [icon, box] = [await btn.locator('svg.icon').boundingBox(), await btn.boundingBox()];
+  expect(Math.abs((icon.y + icon.height / 2) - (box.y + box.height / 2))).toBeLessThan(1.5);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+});
+
 // Gescheiterter Abbruch (DELETE → 500): der Job läuft weiter, «Abbrechen» muss
 // wieder klickbar sein — der zweite Versuch bricht ab.
 test('Abbrechen scheitert: Knopf wird wieder frei, zweiter Versuch bricht ab', async ({ page }) => {

@@ -12,12 +12,17 @@ export const myStatsJobsState = () => ({
   myJobsBookId: '',
   myJobStats: null,
   myJobStatsLoading: false,
+  // Laden gescheitert: Meldung statt Leerzustand («noch keine Jobs»).
+  myJobStatsFailed: false,
   myJobsExpandedType: null,
   // Läufe je Typ für den aktuellen Buchfilter (Cache bis zum Filterwechsel).
   myJobRuns: {},
   // Typ, dessen Läufe gerade laden (null = keiner) — ein Flag pro Typ, sonst
   // beendete das schnellere Laden einer früher geöffneten Zeile das Skeleton.
   myJobRunsLoading: null,
+  // Typ, dessen Läufe nicht geladen werden konnten (nicht in `myJobRuns`
+  // gemerkt — erneutes Aufklappen fragt wieder).
+  myJobRunsFailed: null,
 });
 
 export const myStatsJobsMethods = {
@@ -34,15 +39,21 @@ export const myStatsJobsMethods = {
       this.myJobsExpandedType = null;
       this.myJobRuns = {};
       this.myJobRunsLoading = null;
+      this.myJobStatsFailed = false;
+      this.myJobRunsFailed = null;
     }
     try {
       const q = this._myJobsQuery();
       const rows = await fetchJson(`/jobs/stats${q ? '?' + q : ''}`);
       if (filter !== this.myJobsBookId) return;
+      this.myJobStatsFailed = false;
       if (!silent || !sameData(rows, this.myJobStats)) this.myJobStats = rows;
     } catch (e) {
       console.error('[myStats] Job-Statistiken laden fehlgeschlagen:', e);
-      if (filter === this.myJobsBookId && !silent) this.myJobStats = [];
+      if (filter === this.myJobsBookId && !silent) {
+        this.myJobStats = null;
+        this.myJobStatsFailed = true;
+      }
     } finally {
       if (filter === this.myJobsBookId && !silent) this.myJobStatsLoading = false;
     }
@@ -78,9 +89,13 @@ export const myStatsJobsMethods = {
       return;
     }
     this.myJobsExpandedType = type;
-    if (this.myJobRuns[type]) return;
+    if (!this.myJobRuns[type]) await this.loadMyJobRuns(type);
+  },
+
+  async loadMyJobRuns(type) {
     const filter = this.myJobsBookId;
     this.myJobRunsLoading = type;
+    this.myJobRunsFailed = null;
     try {
       const q = this._myJobsQuery();
       const runs = await fetchJson(`/jobs/runs?type=${encodeURIComponent(type)}&limit=20${q ? '&' + q : ''}`);
@@ -88,7 +103,7 @@ export const myStatsJobsMethods = {
       this.myJobRuns = { ...this.myJobRuns, [type]: runs };
     } catch (e) {
       console.error('[myStats] Job-Läufe laden fehlgeschlagen:', e);
-      if (filter === this.myJobsBookId) this.myJobRuns = { ...this.myJobRuns, [type]: [] };
+      if (filter === this.myJobsBookId) this.myJobRunsFailed = type;
     } finally {
       if (this.myJobRunsLoading === type) this.myJobRunsLoading = null;
     }

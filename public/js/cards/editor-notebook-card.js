@@ -27,6 +27,8 @@ export function registerEditorNotebookCard() {
     _historyRev: 0,
     // «In Ablage verschieben/kopieren» läuft (edit/stash.js) — kein zweiter Klick.
     _stashBusy: false,
+    // Letzter Cmd/Strg+S-Druck, für «zweimal = speichern und schliessen» (edit/save-hotkey.js).
+    _lastSaveKey: null,
     // Steuerzeichen-Overlay (Soft-Break-Marken ↵): Listener-/Observer-Handles
     // (siehe editor/notebook/format-marks.js).
     _formatMarksRaf: null,

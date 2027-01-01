@@ -526,6 +526,9 @@
 
 @media (max-width: 600px) {
   .header-actions {
+    /* Enger als der Touch-Abstand oben: mit laufender Analyse passen sonst
+       nicht alle Knöpfe neben das Logo. */
+    gap: var(--space-sm);
     flex-wrap: wrap;
     justify-content: flex-end;
     white-space: normal;

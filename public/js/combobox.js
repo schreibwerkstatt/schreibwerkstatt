@@ -22,7 +22,8 @@
 // genutzt, damit Spezialisierungen die volle Combobox-Mechanik erben statt
 // sie zu reimplementieren. cfg-Form deckt sich mit der Object-Variante von
 // `combobox(...)` aus den Templates: { placeholder, emptyLabel, compact,
-// multiple, transient, footer, autoOpen, label }. `placeholder`, `emptyLabel`
+// multiple, multiLabel, transient, footer, autoOpen, label }. `multiLabel()`
+// ersetzt bei Mehrfachauswahl die Beschriftung «n ausgewählt» ('' = Platzhalter). `placeholder`, `emptyLabel`
 // und `label` duerfen Funktionen sein (fuer reaktive i18n-Aufloesung).
 //
 // Zugaenglicher Name des Triggers: «<Feld> <Wert>», nie nur der Wert. Steht
@@ -180,6 +181,7 @@ export function comboboxData(cfg = {}) {
         if (this._multiple) {
           const arr = Array.isArray(this.value) ? this.value : [];
           if (!arr.length) return '';
+          if (typeof cfg.multiLabel === 'function') return cfg.multiLabel() || '';
           const app = window.__app;
           return app?.t ? app.t('common.multiSelected', { n: arr.length }) : `${arr.length}`;
         }

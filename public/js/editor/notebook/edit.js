@@ -13,6 +13,7 @@ import { viewMethods } from './edit/view.js';
 import { splitMethods } from './edit/split.js';
 import { saveGuardMethods } from './edit/save-guard.js';
 import { savePinMethods } from './edit/save-pin.js';
+import { saveHotkeyMethods } from './edit/save-hotkey.js';
 import { stashMethods } from './edit/stash.js';
 
 export const notebookEditMethods = {
@@ -27,5 +28,6 @@ export const notebookEditMethods = {
   ...splitMethods,
   ...saveGuardMethods,
   ...savePinMethods,
+  ...saveHotkeyMethods,
   ...stashMethods,
 };

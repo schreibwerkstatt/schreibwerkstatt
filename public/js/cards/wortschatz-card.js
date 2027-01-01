@@ -125,13 +125,13 @@ export function registerWortschatzCard() {
         showFlag: 'showWortschatzCard',
         tabRequest: { key: CARD_REQUEST.WORTSCHATZ_TAB, apply: (tab) => { this.wortschatzTab = tab; }, current: () => this.wortschatzTab },
         timerKeys: ['_wortschatzPollTimer'],
-        onShow: async () => { await this.loadWortschatz(); },
+        onShow: () => this.loadWortschatz(),
         onBookChanged: async (e, ctx, root) => {
           doReset(ctx);
-          if (root.showWortschatzCard) await ctx.loadWortschatz();
+          if (root.showWortschatzCard) return ctx.loadWortschatz();
         },
         onViewReset: (e, ctx) => doReset(ctx),
-        onCardRefresh: async (e, ctx) => { await ctx.loadWortschatz(); },
+        onCardRefresh: (e, ctx) => ctx.loadWortschatz(),
         wake: (e, ctx) => ctx.loadWortschatz({ silent: true }),
       });
     },

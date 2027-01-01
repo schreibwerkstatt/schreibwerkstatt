@@ -198,7 +198,7 @@
    nicht zwischen seinen Haelften. */
 .progress-bar-wrap + .card-status { margin-top: 0; margin-bottom: var(--card-gap-section); }
 /* Laufender Job einer Fläche: Balken über einer Zeile aus Status und
-   Text-Knopf «Abbrechen». Markup baut ausschliesslich die Direktive
+   Knopf «Abbrechen» (Quadrat + Text). Markup baut ausschliesslich die Direktive
    `x-job-progress` (js/job-progress.js); hier steht die einzige Optik. */
 .job-progress {
   display: flex;
@@ -218,6 +218,15 @@
   gap: var(--space-sm);
 }
 .job-progress-row > .card-status { flex: 1 1 auto; margin: 0; }
+.job-progress-cancel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  flex: none;
+  white-space: nowrap;
+}
+/* Gefüllt = Stopp; das leere Quadrat ist in den Menüs die nicht gesetzte Option. */
+.job-progress-cancel .icon { width: 0.85em; height: 0.85em; fill: currentColor; }
 
 /* === 8. Filter-Leiste =======================================================
    15 Partials, bisher in `entity-list.css` — eine Listen-Datei als Besitzer

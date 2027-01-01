@@ -300,6 +300,47 @@ test('retryOnTransientAi: nach tries-Verschoepfung wird letzter Fehler geworfen'
   assert.equal(calls, 2);
 });
 
+test('retryOnTransientAi: retried Connect-Timeout (AI_CONNECT_FAILED und undici-cause)', async () => {
+  for (const makeErr of [
+    () => Object.assign(new Error('job.error.aiRequestFailed'), { code: 'AI_CONNECT_FAILED' }),
+    () => {
+      const inner = Object.assign(new Error('Connect Timeout Error'), { code: 'UND_ERR_CONNECT_TIMEOUT' });
+      const fetchErr = Object.assign(new TypeError('fetch failed'), { cause: inner });
+      return Object.assign(new Error('job.error.aiRequestFailed'), { cause: fetchErr });
+    },
+  ]) {
+    let calls = 0;
+    const out = await shared.retryOnTransientAi(async () => {
+      calls++;
+      if (calls === 1) throw makeErr();
+      return 'recovered';
+    });
+    assert.equal(out, 'recovered');
+    assert.equal(calls, 2);
+  }
+});
+
+test('retryOnTransientAi: DNS-/Connect-Codes in der cause-Kette sind transient, Auth/400 nicht', async () => {
+  for (const code of ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH']) {
+    let calls = 0;
+    await shared.retryOnTransientAi(async () => {
+      calls++;
+      if (calls === 1) {
+        const inner = Object.assign(new Error(code), { code });
+        throw Object.assign(new Error('job.error.aiRequestFailed'), { cause: Object.assign(new TypeError('fetch failed'), { cause: inner }) });
+      }
+      return true;
+    });
+    assert.equal(calls, 2, code);
+  }
+  let calls = 0;
+  await assert.rejects(shared.retryOnTransientAi(async () => {
+    calls++;
+    throw Object.assign(new Error('job.error.aiAuthFailed'), { status: 401 });
+  }), /aiAuthFailed/);
+  assert.equal(calls, 1);
+});
+
 // ── i18nErrText: Key + Params fürs Log ──────────────────────────────────────
 // `err.message` ist nur der i18n-Key; die Params (welches Kapitel, welcher
 // Token-Deckel, welche Feldliste) stehen in `err.i18nParams` und gingen in jedem

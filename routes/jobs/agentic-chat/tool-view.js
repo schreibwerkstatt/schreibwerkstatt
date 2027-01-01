@@ -49,13 +49,13 @@ const QUOTE_KEYS = new Set(['pattern', 'query', 'q', 'suche', 'titel', 'title', 
 const FILTER_KEYS = new Set([
   'status', 'typ', 'kind', 'art', 'scope', 'schwere', 'kategorie', 'subjekt', 'metric',
   'jahr', 'register', 'doi', 'isbn', 'seite', 'offen_only', 'not_done', 'stale_only', 'at_start', 'ohne_strang',
-  'view', 'diff',
+  'view', 'diff', 'gesetz', 'artikel', 'stichtag', 'kanton', 'entscheid', 'von', 'bis',
 ]);
 
 // Werkzeuge, deren Ergebnis eine Trefferliste ist.
 const SEARCH_TOOLS = new Set([
   'search_passages', 'search_similar', 'search_chat_history', 'search_research_passages',
-  'web_search', 'lookup_literature', 'find_repetitions', 'get_dialogue', 'get_figure_mentions',
+  'web_search', 'lookup_literature', 'search_court_decisions', 'find_repetitions', 'get_dialogue', 'get_figure_mentions',
   'get_motif_occurrences',   // abgelöst (get_motifs mit motif_id/motif_name), bleibt für alte Antworten
 ]);
 const SECTION_TOOLS = new Set(['get_pages', 'get_chapter_text']);
@@ -158,7 +158,7 @@ function _hitItem(name, r) {
   return page(r.page_id, r.page_name);
 }
 
-const HIT_LISTS = { get_figure_mentions: 'by_chapter', lookup_literature: 'treffer', web_search: 'treffer' };
+const HIT_LISTS = { get_figure_mentions: 'by_chapter', lookup_literature: 'treffer', search_court_decisions: 'treffer', web_search: 'treffer' };
 
 function _hits(name, out) {
   if (!SEARCH_TOOLS.has(name) || !out || typeof out !== 'object') return null;
@@ -347,6 +347,17 @@ function serverToolDigest(blocks) {
   return { searches, viaCode, codeRuns, repeated, searchErrors, codeErrors, line: parts.join('; ') };
 }
 
+/** Werkzeug-Sicht für den Loop: ein Fehler kostet nur die Sicht, nie den Lauf. */
+function makeSafeToolView(ctx, logger) {
+  const describe = makeToolViewer(ctx);
+  return (name, input, out, ok) => {
+    try { return describe(name, input, out, ok); } catch (e) {
+      logger.warn(`Werkzeug-Sicht für ${name} fehlgeschlagen: ${e.message}`);
+      return null;
+    }
+  };
+}
+
 module.exports = {
-  makeToolViewer, roundNote, liveTools, serverSearchEntry, applyServerSearchResult, serverToolDigest, LIVE_MAX_ROUNDS, ROUND_NOTE_MAX,
+  makeToolViewer, makeSafeToolView, roundNote, liveTools, serverSearchEntry, applyServerSearchResult, serverToolDigest, LIVE_MAX_ROUNDS, ROUND_NOTE_MAX,
 };

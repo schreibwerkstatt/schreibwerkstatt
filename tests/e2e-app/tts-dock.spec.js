@@ -4,6 +4,7 @@
 // editor-body-view.html einen Alpine-Ausdruck verschluckt, eine Taste nicht
 // erscheint oder der Store-Spiegel nicht greift. Audio ist gemockt (kein
 // echtes Decoding), /tts/speak im Browser abgefangen.
+// @eigener-start: der Touch-Test braucht isMobile/hasTouch, warm-app uebernimmt nur den Viewport.
 
 const { test, expect } = require('../e2e/_helpers/fixtures');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
@@ -71,5 +72,42 @@ test.describe('Notebook: Vorlese-Dock', () => {
     await page.waitForFunction(() => window.Alpine.store('tts').playing === true);
     await page.evaluate(() => { window.__app.editMode = true; });
     await page.waitForFunction(() => window.Alpine.store('tts').playing === false);
+  });
+
+  // Touch kennt kein Wegbewegen: `:hover` bleibt nach dem Tippen auf der Taste
+  // stehen. Ohne Hover-Gate sieht jede angetippte Taste aus wie eingeschaltet.
+  // Das emulierte tap() laesst kein `:hover` zurueck — hover() danach stellt den
+  // Zustand des echten Geraets her, `(hover: none)` gilt dabei weiter.
+  test.describe('Touch', () => {
+    test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+    test('angetippte Taste bleibt nicht hervorgehoben, nur der Umschalter zeigt «ein»', async ({ page }) => {
+      expect(await page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(true);
+      const dock = page.locator(DOCK);
+      await dock.locator('.dock-btn:not(.dock-btn--sub)').tap();
+      await page.waitForFunction(() => window.Alpine.store('tts').playing === true);
+      const look = (loc) => loc.evaluate((el) => {
+        for (const a of el.getAnimations()) a.finish();
+        const cs = getComputedStyle(el);
+        return { hover: el.matches(':hover'), color: cs.color, border: cs.borderTopColor, bg: cs.backgroundColor };
+      });
+      const stop = dock.locator('.dock-btn--sub').last();
+      const rest = { ...(await look(stop)), hover: true };
+
+      const skip = dock.locator('[data-hotkey="arrowNext"]');
+      await skip.tap();
+      await skip.hover();
+      expect(await look(skip)).toEqual(rest);
+
+      const cont = dock.locator('.dock-btn--sub[aria-pressed]');
+      await cont.tap();
+      await cont.hover();
+      await expect(cont).toHaveAttribute('aria-pressed', 'true');
+      expect((await look(cont)).color).not.toBe(rest.color);
+      await cont.tap();
+      await cont.hover();
+      await expect(cont).toHaveAttribute('aria-pressed', 'false');
+      expect(await look(cont)).toEqual(rest);
+    });
   });
 });

@@ -46,7 +46,7 @@
   --ms-text: var(--share-text);
   --ms-muted: var(--share-muted);
   --ms-border: var(--share-border);
-  --ms-serif: Georgia, 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Times New Roman', serif;
+  --ms-serif: 'Source Serif 4', Georgia, 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Times New Roman', serif;
   /* UI-Schrift (Menüs, Kommentar-Karten, Formulare) — Lesetext bleibt Serif. */
   --share-font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   /* Abstands-Skala des Readers (eigene Tokenwelt, docs/share-link.md): genau

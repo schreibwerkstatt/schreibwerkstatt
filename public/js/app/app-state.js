@@ -332,11 +332,12 @@ const cardsState = () => ({
   showStrukturCard: false,
   showTitelwerkstattCard: false,
   // Leiste neben dem Editor bzw. der Kapitelbewertung: hoechstens eine von
-  // Seiten-Chat, Ideen, Referenz, Ablage ('chat' | 'ideen' | 'reference' |
-  // 'ablage' | null). showChatCard/showIdeenCard/showReferenceCard/showAblageCard sind
-  // davon abgeleitete Getter/Setter (app-root-getters.js) — so ist der Mutex
+  // 'chat' | 'ideen' | 'reference' | 'ablage' | 'kontinuitaet' | null.
+  // showChatCard/showIdeenCard/showReferenceCard/showAblageCard/showKontinuitaetAsideCard
+  // sind davon abgeleitete Getter/Setter (app-root-getters.js) — so ist der Mutex
   // eine Eigenschaft des Zustands statt einer Regel in jeder Toggle-Funktion.
   asideSlot: null,
+  ablagePanelOpen: false, // schwebende Ablage (ablage/ablage-panel.js)
   showBookChatCard: false,
   showBookSettingsCard: false,
   showUserSettingsCard: false,

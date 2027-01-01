@@ -19,6 +19,10 @@
   </div>
 
   <div x-show="myJobStatsLoading && !myJobStats" x-skeleton="3" x-cloak></div>
+  <div x-show="myJobStatsFailed" class="mystats-jobs-failed" role="alert" x-cloak>
+    <p class="muted-msg muted-msg--sm" x-text="$app.t('common.cardLoadFailed')"></p>
+    <button type="button" class="btn-compact" @click="loadMyJobStats()" x-text="$app.t('common.retry')"></button>
+  </div>
   <div x-show="myJobStats && myJobStats.length === 0" class="muted-msg muted-msg--sm" x-text="$app.t('jobStats.empty')"></div>
   <div x-show="myJobStats && myJobStats.length > 0" class="job-stats-scroll">
   <table class="job-stats-table" :aria-labelledby="$id('jobs-title')"
@@ -70,6 +74,10 @@
         <tr x-show="myJobsExpandedType === row.type" class="job-stats-runs-row">
           <td colspan="5">
             <div x-show="myJobRunsLoading === row.type && !myJobRuns[row.type]" x-skeleton="3" x-cloak></div>
+            <div x-show="myJobRunsFailed === row.type" class="mystats-jobs-failed" role="alert" x-cloak>
+              <p class="muted-msg muted-msg--sm" x-text="$app.t('common.cardLoadFailed')"></p>
+              <button type="button" class="btn-compact" @click="loadMyJobRuns(row.type)" x-text="$app.t('common.retry')"></button>
+            </div>
             <div x-show="myJobRuns[row.type] && myJobRuns[row.type].length === 0" class="muted-msg muted-msg--sm" x-text="$app.t('jobStats.runs.empty')"></div>
             <div class="table-scroll" x-show="myJobRuns[row.type] && myJobRuns[row.type].length > 0">
             <table class="job-runs-table">

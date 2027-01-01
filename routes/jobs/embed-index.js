@@ -45,6 +45,7 @@ const { bus: bookBus } = require('../../lib/book-events');
 const { sessionEmail, requireBook } = require('../../lib/acl');
 const logger = require('../../logger');
 const { throwIfAborted: throwIfSignalAborted } = require('../../lib/abort.js');
+const { mapPaced } = require('../../lib/yield-loop');
 
 const embedIndexRouter = express.Router();
 
@@ -92,8 +93,8 @@ async function _collectEntities(bookId, signal) {
       throw e;
     },
   });
-  const pageItems = loaded
-    .map(pd => ({ id: pd.id, text: htmlToTextForPrompt(pd.html || '', { msgMarks: false }) }))
+  // In Scheiben: der Lauf folgt jeder Buch-Änderung und wandelt das ganze Buch um.
+  const pageItems = (await mapPaced(loaded, pd => ({ id: pd.id, text: htmlToTextForPrompt(pd.html || '', { msgMarks: false }) })))
     .filter(x => x.text);
 
   const sceneRows = db.prepare('SELECT id, titel, kommentar FROM figure_scenes WHERE book_id = ?').all(bookId);

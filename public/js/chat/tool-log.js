@@ -282,8 +282,10 @@ function _roundTokens(info, t, fmtTok) {
  * @param {object} ci  context_info
  */
 export function chatStopNote(ci, t) {
-  const key = STOP_NOTES[ci?.stop_reason];
-  return key ? t(key) : '';
+  const keys = [STOP_NOTES[ci?.stop_reason],
+    // Angekündigt, aber nie abgegeben (routes/jobs/agentic-chat/proposal-followup.js).
+    ci?.missing_proposal && (ci.missing_proposal === 'idee' ? 'chat.missingIdee' : 'chat.missingProposal')];
+  return keys.filter(Boolean).map(k => t(k)).join(' ');
 }
 
 // «10 Runden · Wortlaut im Buch gesucht ×34 · Abschnitte gelesen ×3 · +2 weitere»

@@ -30,7 +30,7 @@ test('Chat: Senden-Knopf bündig mit dem Eingabefeld, auch im LanguageTool-Wrapp
   await row.evaluate((r) => {
     const ta = r.querySelector('textarea');
     const w = document.createElement('span');
-    w.className = 'lt-field-wrap lt-field-wrap--textarea';
+    w.className = 'lt-field-wrap';
     ta.before(w);
     w.append(ta);
   });

@@ -5,6 +5,8 @@
 //   GET  /share/:token/review?rt=…        Reviewer-Liste + eigener Anspruch
 //   POST /share/:token/review/claim       { reader_token, reviewer_id } | { reader_token, name }
 //   POST /share/:token/review/done        { reader_token, done, note? }
+//   POST /share/:token/review/position    { reader_token, bid, off, pct, chapter_id? } (auch als Beacon)
+//   POST /share/:token/review/marker      { reader_token, bid, pct, chapter_id? } | { reader_token, bid: null }
 // Owner (Session):
 //   PUT   /share/api/links/:token/reviewers  { names: [], known_reviewer_ids?: [] }
 //   GET   /share/api/links/:token/review     Stand (Reviewer, offene Threads/Vorschlaege)
@@ -24,9 +26,10 @@ const { sessionEmail } = require('../../lib/acl');
 const { recordUsageEvent } = require('../../lib/usage-events');
 const notify = require('../../lib/notify');
 const logger = require('../../logger');
+const rateLimit = require('../../lib/share-ratelimit');
 const H = require('../../lib/share-helpers');
 const { requireSession, ownLink, guardComment } = require('./api');
-const { publicLink, actionAllowed, readerTokenOf } = require('../../lib/share-public');
+const { publicLink, actionAllowed, readerTokenOf, withinLimit, ipHashOf } = require('../../lib/share-public');
 
 const { commentBody, jsonBody, serializeCommentForOwner } = H;
 
@@ -36,6 +39,22 @@ function reviewLink(req, res) {
   if (!link) return null;
   if (link.mode !== 'review') { res.status(400).json({ error_code: 'NOT_REVIEW_LINK' }); return null; }
   return link;
+}
+
+// Stelle im Text aus dem Body oder null (unbrauchbar). Die Block-ID wird nur
+// gespeichert und dem Reader zurueckgegeben, nie aufgeloest: ein spaeter
+// geloeschter Absatz ist dort der Normalfall.
+const BID_RE = /^[\w-]{1,64}$/;
+async function placeOf(link, body) {
+  const bid = typeof body?.bid === 'string' ? body.bid : '';
+  const pct = Number(body?.pct);
+  const off = Number(body?.off ?? 0);
+  if (!BID_RE.test(bid) || !Number.isFinite(pct) || !Number.isFinite(off)) return null;
+  // Nur Kapitel aus dem Scope des Links: der Ersteller sieht den Kapitelnamen.
+  let chapterId = Number.isInteger(body.chapter_id) ? body.chapter_id : null;
+  if (chapterId != null && !(await H.scopeChapterIds(link)).has(chapterId)) chapterId = null;
+  const clamp = (n, max) => Math.min(max, Math.max(0, n));
+  return { bid, off: clamp(off, 1), pct: Math.round(clamp(pct, 100)), chapterId };
 }
 
 function register(router) {
@@ -105,6 +124,35 @@ function register(router) {
       res.status(500).json({ error_code: 'DB_ERROR' });
     }
   });
+
+  // Lesestand: `position` meldet der Reader laufend (leichte Drossel, kein
+  // Anstoss an die Owner-Karte), `marker` setzt der Reviewer von Hand.
+  const placeRoute = (kind) => async (req, res) => {
+    const link = reviewLink(req, res);
+    if (!link) return;
+    const rt = readerTokenOf(req.body?.reader_token);
+    if (!rt) return res.status(400).json({ error_code: 'INVALID_TOKEN' });
+    const isMark = kind === 'mark';
+    if (isMark ? !actionAllowed(req, res, link.token)
+      : !withinLimit(req, res, rateLimit.checkLight(`review-pos:${link.token}`, ipHashOf(req)))) return;
+    try {
+      const clear = isMark && req.body?.bid === null;
+      const place = clear ? null : await placeOf(link, req.body);
+      if (!clear && !place) return res.status(400).json({ error_code: 'INVALID_PLACE' });
+      const saved = shareReview.setReviewerPlace(link.token, rt, kind, place);
+      if (!saved) return res.status(409).json({ error_code: 'REVIEWER_NOT_CLAIMED' });
+      if (isMark) {
+        emitBookMeta(link.book_id, 'comments');
+        logger.info(`[share/review] marker ${clear ? 'entfernt' : `${place.pct}%`} token=${link.token.slice(0, 8)}`);
+      }
+      res.json({ ok: true, at: saved.at });
+    } catch (e) {
+      logger.error(`[share/review ${kind}] ${e.message}`);
+      res.status(500).json({ error_code: 'DB_ERROR' });
+    }
+  };
+  router.post('/:token/review/position', commentBody, placeRoute('pos'));
+  router.post('/:token/review/marker', commentBody, placeRoute('mark'));
 
   // ── Owner ───────────────────────────────────────────────────────────────────
   router.put('/api/links/:token/reviewers', requireSession, jsonBody, (req, res) => {

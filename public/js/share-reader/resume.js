@@ -17,6 +17,14 @@
 
 import { headerHeight } from './header-offset.js';
 
+// Anschluss für den Review-Link (review-progress.js gleicht die Stelle mit dem
+// Server ab). Ohne Abnehmer bleibt die Stelle lokal.
+//   onSave(pos, final) → nach jedem Merken; final = Seite wird verlassen
+//   saved()            → gemerkte Stelle (auch `at`, siehe setAt) oder null
+//   setAt(iso)         → Serverzeit der letzten bestätigten Meldung merken
+//   offer(pos)         → Stelle übernehmen und den Chip dafür zeigen
+export const resume = { onSave: null, saved: () => null, setAt() {}, offer() {} };
+
 (function () {
   const cfgEl = document.getElementById('share-config');
   if (!cfgEl) return;
@@ -76,14 +84,35 @@ import { headerHeight } from './header-offset.js';
 
   let chipOpen = false;
   let readPastStart = false;
+  let closeChip = null;
+  let at = null; // Serverzeit, nur am Review-Link
 
   const saved = readSaved();
-  if (saved) {
-    const top = targetTop(saved);
+  if (saved) { at = saved.at || null; offerChip(saved); }
+
+  const store = (pos) => {
+    try { localStorage.setItem(KEY, JSON.stringify(at ? { ...pos, at } : pos)); } catch {}
+  };
+  resume.saved = readSaved;
+  resume.setAt = (iso) => {
+    at = iso;
+    const cur = readSaved();
+    if (cur) store(cur);
+  };
+  resume.offer = (pos) => {
+    at = pos.at || null;
+    store(pos);
+    if (closeChip) closeChip();
+    offerChip(pos);
+  };
+
+  function offerChip(pos) {
+    const top = targetTop(pos);
     const max = maxScroll();
     // Anbieten nur, wenn nennenswert weit drin, nicht schon am Ende und der
     // Inhalt überhaupt scrollbar ist.
-    if (top != null && max > startZone() && top > startZone() && top < max * 0.92) showResumeChip(saved);
+    if (top != null && max > startZone() && top > startZone() && top < max * 0.92
+      && window.scrollY <= top - window.innerHeight * 0.5) showResumeChip(pos);
   }
 
   function showResumeChip(pos) {
@@ -117,8 +146,10 @@ import { headerHeight } from './header-offset.js';
     function close() {
       chip.remove();
       chipOpen = false;
+      closeChip = null;
       window.removeEventListener('scroll', onScroll);
     }
+    closeChip = close;
     const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     go.addEventListener('click', () => {
       const top = targetTop(pos);
@@ -131,10 +162,12 @@ import { headerHeight } from './header-offset.js';
 
   // Laufend (gedrosselt) + beim Verlassen speichern.
   let raf = null;
-  function persist() {
+  function persist(final = false) {
     raf = null;
     if (chipOpen || !readPastStart) return;
-    try { localStorage.setItem(KEY, JSON.stringify(currentPos())); } catch {}
+    const pos = currentPos();
+    store(pos);
+    if (resume.onSave) resume.onSave(pos, final);
   }
   let last = 0;
   window.addEventListener('scroll', () => {
@@ -142,8 +175,8 @@ import { headerHeight } from './header-offset.js';
     const now = Date.now();
     if (now - last < 800) return;
     last = now;
-    if (raf == null) raf = requestAnimationFrame(persist);
+    if (raf == null) raf = requestAnimationFrame(() => persist());
   }, { passive: true });
-  window.addEventListener('pagehide', persist);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') persist(); });
+  window.addEventListener('pagehide', () => persist(true));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') persist(true); });
 })();

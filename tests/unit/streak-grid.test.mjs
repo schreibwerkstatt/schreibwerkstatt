@@ -4,7 +4,7 @@
 // hier gelten, gelten damit fuer beide.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildStreakGrid, STREAK_WEEKS } from '../../public/js/streak-grid.js';
+import { buildStreakGrid, streakMonthStarts, STREAK_WEEKS } from '../../public/js/streak-grid.js';
 import { localIsoDaysAgo } from '../../public/js/utils.js';
 
 // Fester Bezugstag: ein Mittwoch, damit die Wochentags-Ausrichtung pruefbar ist.
@@ -131,4 +131,25 @@ test('TZ: Raster und localIsoDaysAgo folgen dem App-Datum, nicht der Browser-TZ'
     if (prevTz === undefined) delete process.env.TZ; else process.env.TZ = prevTz;
     configureAppTimezone(prevApp);
   }
+});
+
+test('Monatsachse: je Spalte mit einem Monatsersten dessen Datum, am rechten Rand keins', () => {
+  const months = streakMonthStarts(grid({}).weeks);
+  assert.equal(months.length, STREAK_WEEKS);
+  const set = months.filter(Boolean);
+  assert.ok(set.slice(1).every(d => d.endsWith('-01')), 'Spalten tragen den Monatsersten');
+  assert.ok(set.includes('2026-05-01') && set.includes('2026-01-01'));
+  // Der 1. Mai 2026 (Freitag) liegt in der Spalte, die ihn enthält.
+  const w = grid({}).weeks;
+  assert.ok(w[months.indexOf('2026-05-01')].some(c => c.iso === '2026-05-01'));
+  // 2026-06-03: der 1. Juni steht in der letzten Spalte, die Beschriftung hätte keinen Platz.
+  const late = buildStreakGrid({ valueForIso: () => 0, todayLocal: new Date(2026, 5, 3, 12) });
+  assert.ok(!streakMonthStarts(late.weeks).includes('2026-06-01'));
+});
+
+test('Achsen-Beschriftung in der UI-Sprache, Wochentage nur jede zweite Zeile', () => {
+  const de = grid({}, { locale: 'de' }), en = grid({}, { locale: 'en' });
+  assert.equal(de.monthLabels.length, STREAK_WEEKS);
+  assert.ok(de.monthLabels.includes('Mai') && en.monthLabels.includes('May'));
+  assert.deepEqual(en.dayLabels, ['Mon', '', 'Wed', '', 'Fri', '', '']);
 });

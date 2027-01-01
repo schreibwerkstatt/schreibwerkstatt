@@ -22,7 +22,8 @@
  */
 export function makeDraftMethod({ props, loadSessions, startNewSession, gen, failStatus, inputSelector = '.chat-input' }) {
   return async function (text) {
-    const draft = String(text || '').trim();
+    // Ein Zeilenumbruch am Ende bleibt: dort schreibt der Autor weiter (Zitat).
+    const draft = String(text || '').trimStart();
     if (!draft) return;
     const g = gen(this);
     await loadSessions.call(this);

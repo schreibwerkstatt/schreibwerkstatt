@@ -13,4 +13,7 @@
       <div class="admin-settings-actions">
         <button type="button" @click="adminSettingsTest('websearch')" x-text="$app.t('admin.settings.test.websearch')"></button>
       </div>
+
+      <h4 class="admin-settings-subheading"><span x-text="$app.t('admin.settings.websearch.lawTitle')"></span></h4>
+      <div x-data="settingField({ k: 'websearch.opencaselaw', type: 'toggle', base: 'websearch.opencaselaw', help: true })"></div>
     </section>

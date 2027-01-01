@@ -72,6 +72,10 @@
               <span class="icon-btn-badge" x-show="currentPageChatSessionCount > 0" x-text="currentPageChatSessionCount" :data-tip="t('editor.btn.chatCountTitle', { n: currentPageChatSessionCount })"></span>
             </span>
             <button :aria-pressed="showReferenceCard" type="button" class="icon-btn icon-btn--ghost page-actions__wide" @click="toggleReferenceCard()" :class="{ 'is-active': showReferenceCard }" :data-tip="t('editor.btn.referenceTitle')" :aria-label="t('editor.btn.reference')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#book-open"/></svg></button>
+            <span class="icon-btn-badge-wrap page-actions__wide" x-show="showKontinuitaetAsideCard || $store.kontinuitaet.openCount(currentPage?.id) > 0">
+              <button type="button" class="icon-btn icon-btn--ghost" @click="toggleKontinuitaetAsideCard()" :class="{ 'is-active': showKontinuitaetAsideCard }" :aria-pressed="showKontinuitaetAsideCard" :data-tip="t('kontinuitaet.aside.btn')" :aria-label="t('kontinuitaet.aside.btn')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#git-compare"/></svg></button>
+              <span class="icon-btn-badge" x-show="$store.kontinuitaet.openCount(currentPage?.id) > 0" x-text="$store.kontinuitaet.openCount(currentPage?.id)" :data-tip="tn('kontinuitaet.aside.openTitle', $store.kontinuitaet.openCount(currentPage?.id))"></span>
+            </span>
             <span class="icon-btn-badge-wrap page-actions__wide" x-show="pageCommentTotal > 0">
               <button type="button" class="icon-btn icon-btn--ghost" @click="window.dispatchEvent(new CustomEvent('comments-rail:toggle'))" :class="{ 'is-active': pageCommentRailOpen }" :data-tip="t('share.rail.toggle')" :aria-label="t('share.rail.toggle')" :aria-pressed="pageCommentRailOpen">
                 <svg class="icon" aria-hidden="true"><use href="/icons.svg#messages-square"/></svg>
@@ -86,8 +90,8 @@
                         :data-tip="t('editor.btn.moreActions')" :aria-label="t('editor.btn.moreActions')">
                   <svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg>
                 </button>
-                <!-- ≤600px zählt der ⋯-Knopf die offenen Kommentare mit: ihr Knopf steckt dort im Menü. -->
-                <span class="icon-btn-badge page-actions__narrow" x-show="currentPageIdeenOpenCount + pageCommentCount > 0" x-text="currentPageIdeenOpenCount + pageCommentCount"></span>
+                <!-- ≤600px zählt der ⋯-Knopf offene Kommentare und Kontinuitäts-Befunde mit: ihre Knöpfe stecken dort im Menü. -->
+                <span class="icon-btn-badge page-actions__narrow" x-show="currentPageIdeenOpenCount + pageCommentCount + $store.kontinuitaet.openCount(currentPage?.id) > 0" x-text="currentPageIdeenOpenCount + pageCommentCount + $store.kontinuitaet.openCount(currentPage?.id)"></span>
                 <span class="icon-btn-badge page-actions__wide" :class="{ 'icon-btn-badge--ok': currentPageIdeenHintCount > 0 }" x-show="currentPageIdeenOpenCount > 0" x-text="currentPageIdeenOpenCount"
                       :data-tip="currentPageIdeenHintCount > 0 ? t('ideen.openCountTitle', { n: currentPageIdeenOpenCount }) + ', ' + tn('ideen.check.hintCount', currentPageIdeenHintCount) : t('ideen.openCountTitle', { n: currentPageIdeenOpenCount })"></span>
               </span>
@@ -169,6 +173,10 @@
           <span class="action-group" x-show="!focusActive">
             <button data-hotkey="chatOpen" :aria-pressed="showChatCard" type="button" class="icon-btn icon-btn--ghost page-actions__wide" x-show="canReview()" @mousedown.prevent @click="toggleChatCard()" :class="{ 'is-active': showChatCard }" :disabled="currentPageEmpty" :data-tip="withHotkey(t('editor.btn.chatTitle'), 'chatOpen')" :aria-label="t('editor.btn.chat')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg></button>
             <button :aria-pressed="showReferenceCard" type="button" class="icon-btn icon-btn--ghost page-actions__wide" @mousedown.prevent @click="toggleReferenceCard()" :class="{ 'is-active': showReferenceCard }" :data-tip="t('editor.btn.referenceTitle')" :aria-label="t('editor.btn.reference')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#book-open"/></svg></button>
+            <span class="icon-btn-badge-wrap page-actions__wide" x-show="showKontinuitaetAsideCard || $store.kontinuitaet.openCount(currentPage?.id) > 0">
+              <button type="button" class="icon-btn icon-btn--ghost" @mousedown.prevent @click="toggleKontinuitaetAsideCard()" :class="{ 'is-active': showKontinuitaetAsideCard }" :aria-pressed="showKontinuitaetAsideCard" :data-tip="t('kontinuitaet.aside.btn')" :aria-label="t('kontinuitaet.aside.btn')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#git-compare"/></svg></button>
+              <span class="icon-btn-badge" x-show="$store.kontinuitaet.openCount(currentPage?.id) > 0" x-text="$store.kontinuitaet.openCount(currentPage?.id)" :data-tip="tn('kontinuitaet.aside.openTitle', $store.kontinuitaet.openCount(currentPage?.id))"></span>
+            </span>
             <span class="action-overflow" x-data="menu()">
               <span class="icon-btn-badge-wrap">
                 <button type="button" class="icon-btn icon-btn--ghost" x-bind="trigger" @mousedown.prevent

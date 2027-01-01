@@ -18,7 +18,8 @@ import { createSuggestionField } from './suggestion-field.js';
 
 // deps:
 //   t, article, api, savedName
-//   token                    → Link-Token (Antwort-Entwürfe je Link in sessionStorage)
+//   token                    → Link-Token (Antwort-Entwürfe je Link, drafts.js)
+//   review                   → Review-Link: Entwürfe überstehen das Schliessen des Tabs
 //   ensureIdentity()         → Promise<boolean>, vor dem ersten Beitrag (Name)
 //   reload()                 → Threads neu laden + rendern
 //   setActive(id)            → Thread auswählen (Highlight + Pin)
@@ -32,7 +33,7 @@ export function createThreadRenderer(deps) {
   const ensureIdentity = deps.ensureIdentity || (() => Promise.resolve(true));
   // Antwort-Entwürfe überleben auch einen Reload im selben Tab; eine Karte mit
   // Entwurf kommt mit offener Antwort-Box zurück.
-  const drafts = createDraftStore(deps.token || '', 'reply');
+  const drafts = createDraftStore(deps.token || '', 'reply', { keep: !!deps.review });
   const openReplies = new Set(drafts.keys().map(Number).filter(Boolean));
   // Offene Inline-Bearbeitungen (id → { body, sugg }): überleben das Re-Render
   // wie offene Antwort-Boxen — eine Aktion an einer anderen Karte lädt neu.

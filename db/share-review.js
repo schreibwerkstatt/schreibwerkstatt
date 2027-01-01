@@ -28,12 +28,28 @@ const _originSql = (scope) => (_isImport(scope) ? 'import_id = ?' : 'share_token
 const _originVal = (scope) => (_isImport(scope) ? scope.importId : scope);
 
 const _list = db.prepare(`
-  SELECT id, name, position, reader_token, done_at, done_note, done_token
-    FROM share_link_reviewers WHERE share_token = ? ORDER BY position, id
+  SELECT r.*, pc.chapter_name AS pos_chapter_name, mc.chapter_name AS mark_chapter_name
+    FROM share_link_reviewers r
+    LEFT JOIN chapters pc ON pc.chapter_id = r.pos_chapter_id
+    LEFT JOIN chapters mc ON mc.chapter_id = r.mark_chapter_id
+   WHERE r.share_token = ? ORDER BY r.position, r.id
 `);
 
+// Lesestand eines Reviewers. `position`: zuletzt gelesene Stelle, `marker`: «Bis
+// hier geprüft». Den Kapitelnamen bekommt nur der Owner.
+function _place(r, p, withChapter) {
+  if (!r[`${p}_at`]) return null;
+  return {
+    bid: r[`${p}_bid`], pct: r[`${p}_pct`], at: r[`${p}_at`],
+    ...(p === 'pos' ? { off: r.pos_off || 0 } : {}),
+    ...(withChapter ? { chapter_name: r[`${p}_chapter_name`] || null } : {}),
+  };
+}
+
 /** Reviewer eines Links. Fuer Leser ohne reader_token; die Schlussnotiz sehen nur
- *  der Owner (`withPrivate`) und der Browser, der sie geschrieben hat. */
+ *  der Owner (`withPrivate`) und der Browser, der sie geschrieben hat. Den
+ *  Lesestand sehen der Owner und der Browser, der den Namen gerade haelt: so
+ *  nimmt ihn mit, wer vom Laptop aufs Telefon wechselt. */
 function listReviewers(token, { withPrivate = false, readerToken = null } = {}) {
   return _list.all(String(token)).map(r => {
     const mine = !!readerToken && r.reader_token === readerToken;
@@ -45,6 +61,7 @@ function listReviewers(token, { withPrivate = false, readerToken = null } = {}) 
       claimed: !!r.reader_token,
       mine,
       ...(withPrivate || (mine && r.done_token === readerToken) ? { done_note: r.done_note || null } : {}),
+      ...(withPrivate || mine ? { position: _place(r, 'pos', withPrivate), marker: _place(r, 'mark', withPrivate) } : {}),
     };
   });
 }
@@ -169,6 +186,27 @@ function setReviewerDone(token, readerToken, done, note = null) {
   return r.changes > 0;
 }
 
+const _placeSql = (sets) => db.prepare(`
+  UPDATE share_link_reviewers SET ${sets} WHERE share_token = @token AND reader_token = @reader
+  RETURNING pos_at, mark_at
+`);
+const _setPlace = {
+  pos: _placeSql(`pos_bid = @bid, pos_off = @off, pos_pct = @pct, pos_chapter_id = @chapterId, pos_at = ${NOW_ISO_SQL}`),
+  mark: _placeSql(`mark_bid = @bid, mark_pct = @pct, mark_chapter_id = @chapterId, mark_at = ${NOW_ISO_SQL}`),
+};
+const _clearMark = _placeSql('mark_bid = NULL, mark_pct = NULL, mark_chapter_id = NULL, mark_at = NULL');
+
+/** Lesestand des beanspruchten Reviewers speichern. `kind`: 'pos' | 'mark';
+ *  `place` null loescht den Marker. Liefert `{ at }` (Serverzeit, null nach dem
+ *  Loeschen) oder null, wenn der Browser keinen Namen haelt. */
+function setReviewerPlace(token, readerToken, kind, place) {
+  const who = { token: String(token), reader: readerToken };
+  const row = place
+    ? _setPlace[kind].get({ ...who, bid: place.bid, pct: place.pct, chapterId: place.chapterId ?? null, ...(kind === 'pos' ? { off: place.off } : {}) })
+    : _clearMark.get(who);
+  return row ? { at: row[`${kind}_at`] } : null;
+}
+
 const _rename = db.prepare(`
   UPDATE share_comments SET reader_name = ? WHERE share_token = ? AND reader_token = ? AND is_author = 0
 `);
@@ -250,6 +288,6 @@ function reviewState(token) {
 
 module.exports = {
   listReviewers, normalizeReviewerNames, replaceReviewers, withReviewers, claimReviewer, claimReviewerByName, reviewerForReader, renameReaderComments,
-  setReviewerDone, setSuggestionState, reviewState,
+  setReviewerDone, setReviewerPlace, setSuggestionState, reviewState,
   REVIEWER_NAME_MAX, REVIEWERS_MAX, DONE_NOTE_MAX, SUGGESTION_STATES,
 };

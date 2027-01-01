@@ -20,11 +20,11 @@
     </div>
   </div>
 
-  <div x-show="fehlerHeatmapStatus" class="card-status" x-html="fehlerHeatmapStatus"></div>
+  <div x-show="fehlerHeatmapStatus && (fehlerHeatmapData || !cardLoadFailed)" class="card-status" x-html="fehlerHeatmapStatus"></div>
 
   <!-- Fehlerdichte-Trend über die Fassungen: folgt dem oben gewählten Modus
        (offen/angenommen/alle), y = Fehler pro 1000 Wörter. -->
-  <section class="fehler-trend">
+  <section class="fehler-trend" x-show="fehlerHeatmapData || !cardLoadFailed">
     <div class="fehler-trend-head">
       <span class="fehler-trend-title" x-text="$app.t('fehlerHeatmap.trend.title')"></span>
       <span class="fehler-trend-sub" x-text="$app.t('fehlerHeatmap.trend.sub')"></span>
@@ -41,7 +41,11 @@
          x-text="$app.t('fehlerHeatmap.trend.approxNote')"></div>
   </section>
 
-  <div x-show="!fehlerHeatmapLoading && (!fehlerHeatmapData?.chapters || fehlerHeatmapData.chapters.length === 0)"
+  <!-- Laden gescheitert: nicht «noch nichts da» -->
+  <template x-if="cardLoadFailed && !cardLoading && !fehlerHeatmapData">
+    <div class="card-empty"><!-- @include card-load-failed --></div>
+  </template>
+  <div x-show="!cardLoadFailed && !cardLoading && !fehlerHeatmapLoading && (!fehlerHeatmapData?.chapters || fehlerHeatmapData.chapters.length === 0)"
        class="muted-msg muted-msg--spaced" x-text="$app.t('fehlerHeatmap.emptyState')"></div>
 
   <template x-if="fehlerHeatmapData?.chapters?.length > 0">

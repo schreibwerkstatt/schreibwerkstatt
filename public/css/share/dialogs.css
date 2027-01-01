@@ -16,7 +16,8 @@
 }
 .share-sel[hidden] { display: none; }
 .share-sel-btn,
-.share-sel-suggest {
+.share-sel-suggest,
+.share-sel-mark {
   padding: var(--share-space-6) var(--share-space-14);
   background: var(--share-accent);
   color: var(--share-on-accent);
@@ -29,6 +30,7 @@
   cursor: pointer;
 }
 .share-sel-btn:hover,
+.share-sel-mark:hover,
 .share-sel-suggest:hover { filter: brightness(1.08); }
 .share-sel-suggest[hidden] { display: none; }
 
@@ -295,7 +297,7 @@
 .share-identity-bar__error { flex-basis: 100%; max-width: 32ch; }
 /* „Benachrichtigung aktiv"-Pille am Identitäts-Chip, wenn eine Mail hinterlegt ist (#1). */
 .share-identity-bar__bell {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--share-muted);
   white-space: nowrap;
 }

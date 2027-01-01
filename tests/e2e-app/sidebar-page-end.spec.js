@@ -90,3 +90,51 @@ test('Rechte Leiste in voller Höhe bleibt am Seitenende stehen', async ({ page 
   expect(geo.middle, 'klebt mitten im Abschnitt').toBeCloseTo(24, 0);
   expect(geo.end, 'klebt am Seitenende auf derselben Höhe').toBeCloseTo(geo.middle, 0);
 });
+
+// Unterkanten der SICHTBAREN Karten, nicht ihrer Hüllen: der Aussenabstand der
+// `.card` gilt nur zwischen gestapelten Karten. Bliebe er an der letzten Karte
+// einer Spalte stehen, endeten Baum, Text und Leiste auf verschiedener Höhe.
+async function openSection(page, width, { chat }) {
+  await page.setViewportSize({ width, height: 700 });
+  await bootApp(page);
+  await selectSeededBook(page);
+  await page.evaluate(() => window.__app.selectPage(window.Alpine.store('nav').pages[0]));
+  await expect(page.locator('#editor-card')).toBeVisible();
+  if (chat) {
+    await page.evaluate(() => window.__app.toggleChatCard());
+    await expect(page.locator('#chat-card')).toBeVisible();
+  }
+}
+
+for (const chat of [true, false]) {
+  test(`Seitenende: Spalten schliessen unten bündig ab (${chat ? 'mit' : 'ohne'} Leiste)`, async ({ page }) => {
+    await openSection(page, 1400, { chat });
+    const geo = await page.evaluate(async (withChat) => {
+      const q = (s) => document.querySelector(s);
+      const cards = { baum: q('#partial-sidebar > .card'), text: q('#editor-card') };
+      if (withChat) cards.chat = q('#chat-card');
+      const fill = [q('.layout-sidebar .page-tree'), q('#editor-card'), ...(withChat ? [q('#chat-messages')] : [])];
+      const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      for (const el of fill) el.style.minHeight = '3000px';
+      await Promise.all(Object.values(cards).flatMap(c => c.getAnimations()).map(an => an.finished));
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+      await frame();
+      const out = Object.fromEntries(Object.entries(cards).map(([k, c]) => [k, Math.round(c.getBoundingClientRect().bottom)]));
+      for (const el of fill) el.style.minHeight = '';
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      return out;
+    }, chat);
+    expect(geo).toEqual({ baum: 676, text: 676, ...(chat ? { chat: 676 } : {}) });
+  });
+}
+
+test('Leiste unter dem Text (960–1279 px): der Abstand dazwischen bleibt', async ({ page }) => {
+  await openSection(page, 1100, { chat: true });
+  const gap = await page.evaluate(async () => {
+    const ed = document.querySelector('#editor-card');
+    const ch = document.querySelector('#chat-card');
+    await Promise.all([ed, ch].flatMap(c => c.getAnimations()).map(an => an.finished));
+    return ch.getBoundingClientRect().top - ed.getBoundingClientRect().bottom;
+  });
+  expect(Math.round(gap)).toBe(16);
+});

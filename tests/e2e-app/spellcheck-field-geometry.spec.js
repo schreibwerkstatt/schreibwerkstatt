@@ -60,12 +60,12 @@ test('ideen-board: Anlege-Zeile behaelt beim Fokus und Tippen Hoehe und Ausricht
   expect(grownButton).toEqual(grown);
 });
 
-test('alle geprueften Felder: Einwickeln verschiebt nichts', async ({ page }) => {
+test('alle geprueften Felder: Einwickeln verschiebt nichts, Badge sitzt auf der Textzeile', async ({ page }) => {
   await bootApp(page);
   const cards = cardsWithFields();
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    const { count, moved } = await page.evaluate(async (list) => {
+    const { count, moved, badge } = await page.evaluate(async (list) => {
       const { createFormFieldSpellcheck } = await import('/js/cards/editor-spellcheck/form-controller.js');
       const rect = (el) => { const b = el.getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; };
       // Alle <template>-Zweige sichtbar machen, Alpine bleibt draussen (x-ignore).
@@ -74,7 +74,7 @@ test('alle geprueften Felder: Einwickeln verschiebt nichts', async ({ page }) =>
         flatten(content);
         t.replaceWith(content);
       });
-      const res = { count: 0, moved: [] };
+      const res = { count: 0, moved: [], badge: [] };
       for (const [name, html] of list) {
         const host = document.createElement('div');
         host.setAttribute('x-ignore', '');
@@ -98,6 +98,21 @@ test('alle geprueften Felder: Einwickeln verschiebt nichts', async ({ page }) =>
           const wrapped = el.parentElement.classList.contains('lt-field-wrap');
           const diff = watched.map((w, i) => rect(w).map((v, j) => Math.round(v - before[i][j])));
           if (!wrapped || diff.flat().some(Boolean)) res.moved.push(`${name}: .${el.className} Feld ${diff[0]} Eltern ${diff[1]}`);
+          // Badge: ueberall gleicher Abstand rechts, senkrecht auf der (letzten) Textzeile.
+          el.focus({ preventScroll: true });
+          const f = el.getBoundingClientRect();
+          const b = el.parentElement.querySelector('.lt-badge--form').getBoundingClientRect();
+          const cs = getComputedStyle(el);
+          const px = (v) => parseFloat(v) || 0;
+          const line = px(cs.lineHeight) || px(cs.fontSize) * 1.2;
+          const inner = f.height - px(cs.paddingTop) - px(cs.paddingBottom) - px(cs.borderTopWidth) - px(cs.borderBottomWidth);
+          const multi = el.tagName === 'TEXTAREA' && inner >= line * 1.9;
+          const want = multi ? f.bottom - px(cs.borderBottomWidth) - px(cs.paddingBottom) - line / 2 : (f.top + f.bottom) / 2;
+          const dy = (b.top + b.bottom) / 2 - want;
+          const end = f.right - b.right;
+          if (Math.abs(dy) > 1 || Math.abs(end - 6) > 1) {
+            res.badge.push(`${name}: ${el.tagName} .${el.className} dy ${dy.toFixed(1)} rechts ${end.toFixed(1)} Hoehe ${f.height.toFixed(0)}`);
+          }
           ctrl.detach();
         }
         host.remove();
@@ -106,5 +121,6 @@ test('alle geprueften Felder: Einwickeln verschiebt nichts', async ({ page }) =>
     }, cards);
     expect(count, 'Felder gefunden').toBeGreaterThan(300);
     expect(moved, `Breite ${width}`).toEqual([]);
+    expect(badge, `Badge-Lage, Breite ${width}`).toEqual([]);
   }
 });

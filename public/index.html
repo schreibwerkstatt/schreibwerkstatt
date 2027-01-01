@@ -134,6 +134,7 @@
   <link rel="stylesheet" href="css/components/comment-rail.css">
   <link rel="stylesheet" href="css/editor/book/book-editor.css">
   <link rel="stylesheet" href="css/editor/book/book-editor-structure.css">
+  <link rel="stylesheet" href="css/editor/book/book-editor-scope.css">
   <link rel="stylesheet" href="css/editor/book/book-editor-head.css">
   <link rel="stylesheet" href="css/editor/book/book-editor-render.css">
   <link rel="stylesheet" href="css/editor/book/book-editor-replace.css">
@@ -431,8 +432,8 @@
 </head>
 <body x-data="lektorat"
       @keydown.ctrl.enter.window="if (showEditorCard && !checkLoading && !focusActive) runCheck()"
-      @keydown.ctrl.s.prevent.window="if (editMode) quickSave()"
-      @keydown.meta.s.prevent.window="if (editMode) quickSave()"
+      @keydown.ctrl.s.prevent.window="handleSaveHotkey($event)"
+      @keydown.meta.s.prevent.window="handleSaveHotkey($event)"
       @keydown.capture.window="handleBossKey($event)"
       @keydown.window="handleShortcutsHotkey($event); handleFocusHotkey($event); handleNavHotkey($event); handleStashHotkey($event); handleAsideHotkey($event); handleBookChatHotkey($event); handleSectionNavHotkey($event); handleFindingsHotkey($event); handleTreeKeydown($event); handleSynonymHotkey($event)"
       @app:update-available.window="$store.shell.updateAvailable = true">
@@ -622,6 +623,14 @@
           </div>
         </span>
       </template>
+      <!-- Ablage von jeder Karte aus (ablage/ablage-panel.js). mousedown.prevent:
+           Markierung und Schreibmarke bleiben stehen. -->
+      <button type="button" class="icon-btn icon-btn--ghost header-ablage-btn" data-hotkey="pageAblage"
+              x-show="$store.nav.selectedBookId && !isAdminOnly" x-cloak
+              :aria-pressed="ablageAnyOpen()" @mousedown.prevent @click="toggleAblageAnywhere()"
+              :data-tip="withHotkey(t('ablage.openTitle'), 'pageAblage')" :aria-label="t('ablage.openTitle')">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#package"/></svg>
+      </button>
       <button type="button"
               class="icon-btn icon-btn--ghost header-help-btn"
               x-show="$store.session.currentUser && !isAdminOnly"
@@ -739,6 +748,7 @@
   <div id="partial-ideen" class="display-contents"></div>
   <div id="partial-reference" class="display-contents"></div>
   <div id="partial-ablage" class="display-contents"></div>
+  <div id="partial-kontinuitaet-aside" class="display-contents"></div>
 </div>
 <div id="partial-book-settings"></div>
 <div id="partial-snapshots"></div>
@@ -777,7 +787,7 @@
 <div id="partial-editor-focus"></div>
 <div id="partial-komplett-scope"></div>
 <div id="partial-shortcuts"></div>
-<div id="partial-palette"></div><div id="partial-chat-idee-selection"></div>
+<div id="partial-palette"></div><div id="partial-chat-idee-selection"></div><div id="partial-ablage-panel"></div>
 <div id="partial-job-toast"></div>
 <div id="partial-collab-toast"></div>
 <div id="partial-conflict-resolution"></div>
@@ -916,11 +926,22 @@
 </dialog>
 
 <!-- Job-Queue Footer -->
-<div class="job-queue-bar" x-show="$store.jobs.jobQueueItems.length > 0" x-cloak aria-live="polite" aria-atomic="false"
+<div class="job-queue-bar" :class="{ 'job-queue-bar--open': $store.jobs.jobQueueOpen }" x-show="$store.jobs.jobQueueItems.length > 0" x-cloak aria-live="polite" aria-atomic="false"
      x-resize="document.documentElement.style.setProperty('--job-queue-h', $height + 'px')">
+  <!-- Nur auf dem Handy sichtbar (job-queue.css): die Leiste ist dort eine Zeile,
+       Antippen klappt die Liste auf. Genannt wird der laufende Job, sonst der erste. -->
+  <button type="button" class="job-queue-summary"
+          x-data="{ get lead() { const q = $store.jobs.jobQueueItems; return q.find(j => j.status === 'running') || q[0]; } }"
+          :aria-expanded="$store.jobs.jobQueueOpen ? 'true' : 'false'"
+          @click="$store.jobs.jobQueueOpen = !$store.jobs.jobQueueOpen">
+    <span class="job-queue-summary-count" x-text="tn('jobQueue.count', $store.jobs.jobQueueItems.length)"></span>
+    <span class="job-queue-pill-label" x-text="lead ? t(lead.label, lead.labelParams) : ''"></span>
+    <span class="job-queue-pill-progress" x-show="lead?.status === 'running' && lead?.progress > 0" x-text="(lead?.progress || 0) + '%'"></span>
+    <span class="history-chevron" :class="{ open: $store.jobs.jobQueueOpen }" aria-hidden="true"></span>
+  </button>
   <span class="job-queue-label" x-text="t('jobQueue.label')"></span>
   <template x-for="job in ($store.jobs.jobQueueExpanded ? $store.jobs.jobQueueItems : $store.jobs.jobQueueItems.slice(0, 3))" :key="job.id">
-    <div class="job-queue-pill internal-link" :class="'job-queue-pill--' + job.status" @click="navigateToJob(job)" :data-tip="t('jobQueue.jumpTo')">
+    <div class="job-queue-pill internal-link" :class="'job-queue-pill--' + job.status" @click="$store.jobs.jobQueueOpen = false; navigateToJob(job)" :data-tip="t('jobQueue.jumpTo')">
       <span class="job-queue-pill-label" x-text="t(job.label, job.labelParams)"></span>
       <span class="job-queue-pill-status" x-text="t(job.statusText, job.statusParams)"></span>
       <template x-if="job.status === 'running' && job.progress > 0">

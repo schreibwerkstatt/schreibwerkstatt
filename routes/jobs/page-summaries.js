@@ -17,7 +17,7 @@ const crypto = require('crypto');
 const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError,
   aiCall, getPrompts, getBookPrompts, tps, applyTierAiOverrides, jsonBody, startBookJob,
-  findActiveBookJobId, createJob, enqueueJob, jobs, jobAbortSignal, isAiTruncated } = require('./shared');
+  findActiveBookJobId, createJob, enqueueJob, jobs, jobAbortSignal, isAiTruncated, retryOnTransientAi } = require('./shared');
 const { readSections } = require('./shared/section-reader');
 const summariesDb = require('../../db/page-summaries');
 const { getBookSettings } = require('../../db/book-settings');
@@ -169,12 +169,12 @@ async function runPageSummariesJob(jobId, bookId, userEmail, { manual = false } 
         const maxOut = boost ? SINGLE_RETRY_OUT_TOKENS : batch.length * OUT_TOKENS_PER_SECTION + OUT_THINK_RESERVE;
         let result;
         try {
-          result = await aiCall(jobId, tok,
+          result = await retryOnTransientAi(() => aiCall(jobId, tok,
             buildInhaltsangabePrompt(batch, { buchtyp }),
             SYSTEM_INHALTSANGABE_BLOCKS, fromPct, toPct, batch.length * 400, 0.2,
             maxOut, provider, SCHEMA_INHALTSANGABE,
             SUMMARY_TIER,
-          );
+          ), { tries: 2, log: jlog, label: 'summariesBatch' });
         } catch (e) {
           if (!isAiTruncated(e)) throw e;
           const p = e.i18nParams || {};

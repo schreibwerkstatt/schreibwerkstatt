@@ -70,6 +70,7 @@
     <button type="button" class="btn-compact" @click="reloadStructure()" x-text="$app.t('bookEditor.structureReload')"></button>
   </div>
 
+  <!-- @include book-editor-scope -->
   <div class="book-editor-layout"
        :class="{ 'book-editor-layout--no-outline': !outlineShown(),
                  'book-editor-layout--comments': commentRailShown() && commentPaneMode !== 'flat',
@@ -85,7 +86,7 @@
              Solos haben chapterId null und sind damit nie eingeklappt; ein
              Ein-Abschnitt-Kapitel (node.single) erscheint als EINE Zeile. -->
         <template x-for="node in outlineNodes" :key="node.kind === 'chapter' ? ('c-' + node.chapterId) : ('s-' + (node.pages?.[0]?.pageId || 0))">
-          <div class="book-editor-outline-group" :class="'book-editor-outline-group--d' + (node.depth || 0)" x-show="!(node.ancestors || []).some(id => collapsedChapters[id])">
+          <div class="book-editor-outline-group" :class="'book-editor-outline-group--d' + (node.depth || 0)" x-show="outlineNodeShown(node)">
 
             <template x-if="node.kind === 'chapter' && !node.single">
               <button type="button"
@@ -122,7 +123,7 @@
 
     <div class="book-editor-stream">
     <template x-for="block in blocks" :key="block.kind === 'chapter' ? ('c-' + block.chapterId) : ('p-' + block.pageId)">
-      <div class="book-editor-row" :class="block.kind === 'chapter' ? ('book-editor-row--chapter book-editor-row--d' + (block.depth || 0)) : { 'book-editor-row--untitled': block.dupTitle, 'book-editor-row--article': headShown(block) }">
+      <div class="book-editor-row" x-show="rowShown(block)" :class="block.kind === 'chapter' ? ('book-editor-row--chapter book-editor-row--d' + (block.depth || 0) + (rowIsFirst(block) ? ' book-editor-row--first' : '')) : { 'book-editor-row--first': rowIsFirst(block), 'book-editor-row--untitled': block.dupTitle, 'book-editor-row--article': headShown(block) }">
 
         <template x-if="block.kind === 'chapter'">
           <div class="book-editor-chapter-header" @contextmenu="$app.openChapterContextMenu($event, block.chapterId)" x-long-press>
@@ -183,6 +184,7 @@
                  @copy="onBlockClipboard(block, $event, 'copy')"
                  @cut="onBlockClipboard(block, $event, 'cut')"></div>
 
+            <!-- @include book-editor-page-foot -->
             <div x-show="block.deleted" x-cloak class="book-editor-conflict">
               <svg class="icon book-editor-conflict__icon" aria-hidden="true"><use href="/icons.svg#alert-triangle"/></svg>
               <span x-text="$app.t('bookEditor.deleted.banner')"></span>

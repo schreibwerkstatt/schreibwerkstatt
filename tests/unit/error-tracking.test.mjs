@@ -268,6 +268,56 @@ test('Log-Meldung trägt die Log-Spur davor als Breadcrumbs (Level gemappt)', as
   assert.deepEqual(crumbs, [['log.lektorat', 'info', 'Start: «…»'], ['log.lektorat', 'warning', 'Retry 1']]);
 });
 
+test('Job-Catch mit logger.error + failJob (captureJobFailure) meldet nur EIN Event in GlitchTip', async () => {
+  const events = await withClient(async (sentry) => {
+    const transport = sentry.makeWinstonTransport();
+    // Exakt der Job-Catch aus page-summaries & Co.: logger.error(...) → failJob → captureJobFailure.
+    transport.log({ level: 'error', message: 'Fehler: job.error.aiRequestFailed', job: 'page-summaries', jobId: 'job-aaa' }, () => {});
+    sentry.captureJobFailure({ jobId: 'job-aaa', type: 'page-summaries', errorKey: 'job.error.aiRequestFailed', userEmail: 'autorin@example.org' });
+  });
+  assert.equal(events.length, 1, 'ein Job-Ausfall darf nicht zwei GlitchTip-Issues erzeugen');
+  assert.equal(events[0].level, 'warning');
+  assert.deepEqual(events[0].fingerprint, ['job-failed', 'page-summaries', 'job.error.aiRequestFailed']);
+});
+
+test('Job-Catch ohne jobId im Log-Eintrag: Zuordnung über Job-Typ + Fehler-Key, Zähler korrekt bei Parallel-Läufen', async () => {
+  const events = await withClient(async (sentry) => {
+    const transport = sentry.makeWinstonTransport();
+    // Zwei Jobs desselben Typs scheitern am selben Fehler-Key. Dazwischen ein anderer
+    // Fehler, weil die Sentry-SDK-Dedupe-Integration sonst zwei identische aufeinander-
+    // folgende Meldungen selbst zusammenwirft (unabhängig vom Transport).
+    transport.log({ level: 'error', message: 'Fehler: job.error.aiRequestFailed', job: 'beat-anchor' }, () => {});
+    sentry.captureJobFailure({ type: 'beat-anchor', errorKey: 'job.error.aiRequestFailed' });
+    sentry.captureJobFailure({ type: 'anderer-job', errorKey: 'job.error.anderer' });
+    transport.log({ level: 'error', message: 'Fehler: job.error.aiRequestFailed', job: 'beat-anchor' }, () => {});
+    sentry.captureJobFailure({ type: 'beat-anchor', errorKey: 'job.error.aiRequestFailed' });
+  });
+  const beatEvents = events.filter(e => e.tags?.scope === 'beat-anchor');
+  assert.equal(beatEvents.length, 2, 'beide beat-anchor-Logzeilen unterdrückt, beide failJob-Warnungen gesendet');
+  assert.ok(beatEvents.every(e => e.level === 'warning' && e.fingerprint?.[0] === 'job-failed'));
+  assert.equal(events.filter(e => e.level === 'error').length, 0);
+});
+
+test('logger.error ohne zugehöriges failJob bleibt als Error-Event erhalten (auch im selben Job)', async () => {
+  const events = await withClient(async (sentry) => {
+    const transport = sentry.makeWinstonTransport();
+    // Job scheitert mit Key A; eine zweite, unabhängige error-Zeile (anderer Key) darf nicht verschluckt werden.
+    transport.log({ level: 'error', message: 'JSON-Parse-Fehler (Schema): Rohtext nach Datei geschrieben.', job: 'komplett-analyse', jobId: 'job-bbb' }, () => {});
+    transport.log({ level: 'error', message: 'Fehler: job.error.phase1Incomplete', job: 'komplett-analyse', jobId: 'job-bbb' }, () => {});
+    sentry.captureJobFailure({ jobId: 'job-bbb', type: 'komplett-analyse', errorKey: 'job.error.phase1Incomplete' });
+    // Späterer Tick (z. B. Fehler im Nachlauf/Timer): gehört nicht mehr zum beendeten Job.
+    await new Promise((r) => setTimeout(r, 20));
+    transport.log({ level: 'error', message: 'Fehler: job.error.phase1Incomplete', job: 'komplett-analyse', jobId: 'job-bbb' }, () => {});
+  });
+  assert.equal(events.length, 3);
+  const levels = events.map(e => `${e.level}:${e.message}`).sort();
+  assert.deepEqual(levels, [
+    'error:Fehler: job.error.phase1Incomplete',
+    'error:JSON-Parse-Fehler (Schema): Rohtext nach Datei geschrieben.',
+    'warning:Job komplett-analyse fehlgeschlagen: job.error.phase1Incomplete',
+  ]);
+});
+
 test('captureJobFailure nimmt die Spur des laufenden Kontexts, andere Kontexte nicht', async () => {
   const { runWithContext, als } = require('../../lib/log-context.js');
   const logTrail = require('../../lib/log-trail.js');

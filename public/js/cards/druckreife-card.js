@@ -18,7 +18,7 @@ import {
   druckreifeSections, druckreifeRowText, druckreifeAction, druckreifeStripText, druckreifeJumpSnippet,
   SECTION_PREVIEW, STRIP_MAX_AGE_MS, DRUCKREIFE_TARGETS, stripTargetFor,
 } from '../book/druckreife.js';
-import { selectedBookId } from './book-guard.js';
+import { clearLoadFailed, selectedBookId } from './book-guard.js';
 
 function _store() { return window.Alpine.store('druckreife'); }
 
@@ -67,6 +67,8 @@ export function registerDruckreifeCard() {
       if (!bookId) return;
       await loadDruckreife(bookId, { maxAgeMs: 0 });
       this._memos = {};
+      // Der Store meldet den Fehlschlag als `error` (er gehört auch den Export-Streifen).
+      if (bookId === selectedBookId() && this.drError()) return false;
     },
 
     // Prüfziel: Export (PDF/EPUB/Word) oder Einreichung (Agentur/Verlag).
@@ -80,6 +82,7 @@ export function registerDruckreifeCard() {
       this.drExpanded = {};
       await loadDruckreife(bookId, { maxAgeMs: 0, target });
       this._memos = {};
+      if (!this.drError()) clearLoadFailed(this);
     },
 
     drData() { return _data(); },

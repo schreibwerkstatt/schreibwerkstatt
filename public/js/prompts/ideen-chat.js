@@ -18,7 +18,7 @@ import { completenessRule } from './chat-completeness.js';
 import { chatAnredeRule } from './chat-anrede.js';
 import { buildProposalMemoryBlock } from './proposal-memory.js';
 import { outsideWorldRule } from './chat-recherche.js';
-import { toolBudgetRule, finalAnswerRule, passagesFirstRule, toolDisciplineRule } from './chat-tool-rules.js';
+import { toolBudgetRule, finalAnswerRule, announceProposalRule, passagesFirstRule, toolDisciplineRule } from './chat-tool-rules.js';
 
 export const IDEEN_CHAT_FORCE_FINAL_INSTRUCTION =
   'Du hast die maximale Zahl an Werkzeug-Iterationen erreicht — keine weiteren Lese-Aufrufe mehr. '
@@ -225,6 +225,7 @@ export function buildIdeenChatSystemPrompt(bookName, ctx = {}) {
     '',
     toolBudgetRule(maxToolIter, { bundle: true, proposals: true }),
     finalAnswerRule(),
+    announceProposalRule(),
     ...roundNoteRule(),
     ...completenessRule(),
     ...(bookContext ? ['', bookContext] : []),

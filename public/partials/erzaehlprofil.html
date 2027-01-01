@@ -25,6 +25,10 @@
 
   <div x-job-progress="{ active: erzaehlprofilLoading, progress: erzaehlprofilProgress, status: erzaehlprofilStatus, timer: '_erzaehlprofilPollTimer' }"></div>
 
+  <!-- Laden gescheitert: nicht «noch nichts da» -->
+  <template x-if="cardLoadFailed && !cardLoading && !erzaehlprofilResult">
+    <div class="card-empty"><!-- @include card-load-failed --></div>
+  </template>
   <div x-show="erzaehlprofilResult && !erzaehlprofilHasGrid() && !erzaehlprofilLoading" class="card-empty">
     <p class="card-empty-text" x-text="$app.t('erzaehlprofil.empty')"></p>
   </div>

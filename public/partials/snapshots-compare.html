@@ -106,7 +106,7 @@
       <div x-show="!visibleEntries().length" class="muted-msg" x-text="$app.t('snapshots.noChanges')"></div>
 
       <ul class="snapshots-entries list-reset">
-        <template x-for="(entry, idx) in visibleEntries()" :key="entryKey(entry, idx)">
+        <template x-for="(entry, idx) in listWindowed(visibleEntries())" :key="entryKey(entry, idx)">
           <li class="snapshots-entry" :class="'snapshots-entry--' + entry.status">
             <div class="snapshots-entry__head internal-link"
                  @click="toggleEntry(entry, idx)">
@@ -144,6 +144,10 @@
           </li>
         </template>
       </ul>
+      <button type="button" class="btn-compact list-window-more"
+              x-show="listWindowRest(visibleEntries()) > 0" x-cloak
+              x-list-more="listWindowMore()" @click="listWindowMore()"
+              x-text="$app.t('common.showMore', { n: listWindowRest(visibleEntries()) })"></button>
     </div>
   </template>
 </section>

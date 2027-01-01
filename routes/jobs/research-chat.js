@@ -5,7 +5,7 @@
 // automatisch gespeichert — sie kommen in context_info.proposals zurück (jede URL
 // mit `verified`: in diesem Lauf abgerufen ja/nein), der User bestätigt sie im
 // Frontend (POST /research/chat-proposal, routes/research-chat-proposals.js).
-// Dazu Ideen-Vorschläge (final_answer.ideen, nur mit Schreibkontext) im Format von
+// Dazu Ideen-Vorschläge (propose_idee; Suchweg SearXNG: final_answer.ideen) im Format von
 // Abschnitts- und Buch-Chat (lib/chat-idee-proposals.js, PATCH /ideen/chat-proposal).
 //
 // Prompt-Cache: der System-Prompt (ein 1h-Block) ist über die Turns stabil. Was je Frage wechselt
@@ -58,10 +58,12 @@ function _pageResultCapChars(generalCap, aiCfg) {
   return Math.max(generalCap, Math.min(PAGE_TEXT_MAX + PAGE_OVERHEAD, share));
 }
 
-// Alle Vorschläge einer Antwort: neue Fundstücke, Änderungen, Ideen.
-function _proposalCount(ctx) {
-  return (ctx?.proposals?.length || 0) + (ctx?.changeProposals?.length || 0) + (ctx?.ideenProposals?.length || 0)
-    + (ctx?.submissionProposals?.length || 0);
+// Alle Vorschläge einer Antwort: neue Fundstücke, Änderungen, Ideen, Einreichungen.
+const _allProposals = (ctx) => [ctx?.proposals, ctx?.changeProposals, ctx?.ideenProposals, ctx?.submissionProposals].flatMap(l => l || []);
+const _proposalCount = (ctx) => _allProposals(ctx).length;
+
+function _collectFinalIdeen(finalUse, ctx) {
+  if (ctx) ctx.ideenProposals = mergeIdeenProposals(ctx.ideenProposals, researchIdeeProposals(finalUse.input?.ideen, ctx.researchContext, ctx.bookId));
 }
 
 const runResearchChatJob = makeAgenticChatJob({
@@ -209,7 +211,7 @@ const runResearchChatJob = makeAgenticChatJob({
         manuscriptWithheld: searxng,
         proposals: [], // propose_research_item sammelt hier; nach dem Loop in context_info
         changeProposals: [], // propose_research_item mit item_id (research-chat-change.js)
-        // propose_idee (Suchweg Anthropic) und final_answer.ideen am Schreibkontext
+        // propose_idee (Suchweg Anthropic) und final_answer.ideen (SearXNG) am Schreibkontext
         // (researchIdeeProposals), zusammengeführt in consumeFinalAnswer.
         researchContext,
         ideenProposals: [],
@@ -235,10 +237,14 @@ const runResearchChatJob = makeAgenticChatJob({
 
   executeTool: (name, input, ctx) => executeResearchTool(name, input, ctx),
 
+  // Nachfrage bei angekündigtem, nie abgegebenem Vorschlag (agentic-chat/proposal-followup.js).
+  collectedProposals: _allProposals,
+  collectFromFinal: ({ finalUse, ctx }) => _collectFinalIdeen(finalUse, ctx),
+
   // Recherche kennt keine Zitat-Validierung — antwort schlicht extrahieren.
   consumeFinalAnswer: ({ finalUse, ctx, toolLog, iterNum, logger }) => {
     const raw = typeof finalUse.input?.antwort === 'string' ? finalUse.input.antwort : '';
-    if (ctx) ctx.ideenProposals = mergeIdeenProposals(ctx.ideenProposals, researchIdeeProposals(finalUse.input?.ideen, ctx.researchContext, ctx.bookId));
+    _collectFinalIdeen(finalUse, ctx);
     // Leere Antwort trotz Vorschlägen ist kein Abbruch: eigener Hinweis statt
     // „Iterationen erschöpft".
     const antwort = proposalsOnlyFallback(raw, _proposalCount(ctx));

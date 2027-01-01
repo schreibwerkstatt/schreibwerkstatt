@@ -5,7 +5,7 @@
 // Rein lesend, nie generativ im Buchtext.
 
 import { fetchJson, formatNumber } from '../utils.js';
-import { isSelectedBook } from '../cards/book-guard.js';
+import { clearLoadFailed, isSelectedBook } from '../cards/book-guard.js';
 import { compareText } from '../i18n.js';
 import { formatEventDateParts } from '../cards/ereignisse/date.js';
 import { visibleTreeRows, treeRowHead, heatmapChapterLabel, HEATMAP_UNCAT } from './heatmap-tree.js';
@@ -32,10 +32,13 @@ export const erzaehlprofilMethods = {
     try {
       const data = await fetchJson('/jobs/erzaehlprofil/' + bookId);
       if (!isSelectedBook(bookId)) return;
+      clearLoadFailed(this);
       this.erzaehlprofilResult = data;
       this.erzaehlprofilExpanded ??= this._erzaehlprofilDefaultExpanded();
     } catch (e) {
+      if (!isSelectedBook(bookId)) return;
       console.error('[_loadErzaehlprofil]', e);
+      return false;
     }
   },
 

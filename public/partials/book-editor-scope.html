@@ -1,0 +1,27 @@
+<!-- Bucheditor: Kapitelwahl + Lesefortschritt über dem Stream
+     (cards/book-editor/review.js). -->
+<div class="book-editor-scope" x-show="!loading && blocks.length > 0" x-cloak>
+  <div class="book-editor-scope__chapter"
+       x-data="combobox({ placeholder: $app.t('bookEditor.scope.all'), emptyLabel: $app.t('bookEditor.scope.all'), label: $app.t('bookEditor.scope.label') })"
+       x-modelable="value" x-model="scopeChapterId"
+       x-effect="options = scopeOptions()"
+       @combobox-change="chooseScope($event.detail)"></div>
+  <template x-if="reviewAvailable()">
+    <span x-data="menu()" class="editor-edit-status menu-anchor">
+      <button type="button" class="badge badge--sm editor-edit-status__trigger book-editor-scope__goal" :class="'badge--redaktion-' + currentReviewGoal()"
+              x-bind="trigger" aria-haspopup="menu" :data-tip="$app.t('bookEditor.review.goalTip')"
+              x-text="$app.t('bookEditor.review.progress', { status: $app.editStatusLabel(currentReviewGoal()), ...reviewProgress() })"></button>
+      <div class="context-menu context-menu--dropdown editor-edit-status__menu" x-bind="panel" x-cloak>
+        <div class="context-menu-header" x-text="$app.t('bookEditor.review.goalLabel')"></div>
+        <template x-for="st in $store.badges.editStatusChain" :key="st">
+          <button type="button" class="context-menu-item context-menu-item--icon" role="menuitemradio"
+                  :class="{ 'context-menu-item--on': currentReviewGoal() === st }"
+                  :aria-checked="currentReviewGoal() === st" @click="setReviewGoal(st)">
+            <svg class="icon" aria-hidden="true"><use :href="currentReviewGoal() === st ? '/icons.svg#check' : '/icons.svg#circle'"/></svg>
+            <span x-text="$app.editStatusLabel(st)"></span>
+          </button>
+        </template>
+      </div>
+    </span>
+  </template>
+</div>

@@ -20,6 +20,7 @@ const { toIntId } = require('../../lib/validate');
 const { localIsoDate, localHour } = require('../../lib/local-date');
 const { guardBook, sessionEmail } = require('../../lib/acl');
 const { resolvePageBookId } = require('../../lib/content-ownership');
+const { hasMinRole } = require('../../db/book-access');
 const timeTracking = require('../../db/time-tracking');
 const { jsonBody } = require('./shared');
 const logger = require('../../logger');
@@ -28,6 +29,7 @@ const ROUTES = [
   {
     kind: 'writing',
     path: 'writing-time',
+    minRole: 'editor',
     // Heartbeat des Frontends alle ~30 s, solange editMode || focusMode aktiv
     // und der Tab sichtbar ist.
     reply: (added) => ({ ok: true, added: added.seconds }),
@@ -35,6 +37,7 @@ const ROUTES = [
   {
     kind: 'stt',
     path: 'stt-time',
+    minRole: 'editor',
     // Heartbeat solange das Mikrofon aufnimmt und der Tab sichtbar ist. Buchweit
     // wie writing-time — STT laeuft nur im Notebook-Editor.
     extraFields: ['chars'],
@@ -43,6 +46,7 @@ const ROUTES = [
   {
     kind: 'lektorat',
     path: 'lektorat-time',
+    minRole: 'lektor',
     // Heartbeat solange checkDone (Pruefmodus) aktiv und der Tab sichtbar ist.
     // Haengt an der Seite: page_id ist Pflicht und muss zum Buch passen.
     scope: 'page',
@@ -72,9 +76,15 @@ function _post(spec, req, res) {
     return res.status(400).json({ error_code: 'BOOK_MISMATCH' });
   }
 
-  const seconds = timeTracking.clampDelta(req.body?.seconds);
+  // Gebucht wird nur, was die Rolle auch tun darf: fremde Sekunden stehen im
+  // Nenner des Schreibtempos und in der Buchentwicklung des Besitzers. Antwort
+  // 200 mit 0 statt 403: die Mac-App zählt jeden offenen Abschnitt (auch in
+  // einem nur lesbaren Buch), puffert abgelehnte Pings und sendet sie sonst
+  // endlos erneut, vor denen der anderen Bücher.
+  const mayBook = hasMinRole(req.bookRole, spec.minRole);
+  const seconds = mayBook ? timeTracking.clampDelta(req.body?.seconds) : 0;
   const extra = {};
-  for (const f of spec.extraFields || []) extra[f] = req.body?.[f];
+  for (const f of spec.extraFields || []) extra[f] = mayBook ? req.body?.[f] : 0;
 
   // Nichts zu verbuchen: der Client darf leere Pings schicken (Tab-Wechsel),
   // das ist kein Fehler. Antwortform bleibt identisch, nur mit Nullen.

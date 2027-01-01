@@ -13,7 +13,10 @@
 
 const KEY = 'page_view_memory';
 const MAX_PAGES = 100;
-const ASIDE_SLOTS = ['chat', 'ideen', 'reference', 'ablage'];
+const ASIDE_SLOTS = ['chat', 'ideen', 'reference', 'ablage', 'kontinuitaet'];
+
+/** Partial einer Leiste. Gleichnamig, ausser wo der Name der Hauptkarte gehört. */
+export const asidePartial = (slot) => (slot === 'kontinuitaet' ? 'kontinuitaet-aside' : slot);
 
 const SCROLL_RETRY_MS = 60;
 const SCROLL_LIMIT_MS = 3000;

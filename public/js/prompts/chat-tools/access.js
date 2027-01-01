@@ -91,6 +91,10 @@ export const CHAT_TOOL_ACCESS = {
   read_research_item:       { book: F, plot: F, ideen: F, research: S },
   search_research_passages: { book: F, plot: F, ideen: F, research: S },
   lookup_literature:        { research: S },
+  // Nur mit Web-Suche daneben: Rechtslage vor 2011 und kantonales Recht sind in der
+  // Sammlung lückenhaft. Die anderen Chats geben die Frage über propose_recherche weiter.
+  lookup_law:               { research: F },
+  search_court_decisions:   { research: F },
   list_sources:             { book: F, ideen: F, research: F },
   list_book_entities:       { research: S },
   generate_image:           { book: S },

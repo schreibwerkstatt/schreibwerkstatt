@@ -120,7 +120,7 @@ Entwickelt und committet wird ausschliesslich auf `main`. Keine Feature-/Fix-Bra
 
 ### Modell für Subagenten
 
-Such-Agenten (Code oder Doku finden, Bestand auflisten; `Explore`, `web-fetch`) und die Prüf-Agenten (`bereich-review`, `release-review`) mit `model: "sonnet"` starten (steht auch in deren Frontmatter). Widerlegen, Entwerfen und Umsetzen läuft ohne `model`-Angabe auf dem Modell der Sitzung; Review-Befunde widerlegt die Sitzung selbst, nicht ein eigener Widerleger-Agent. Meldet ein Agent «gibt es nicht» oder «keine Befunde», bei wichtigen Punkten selbst nachprüfen. **Why:** Subagenten erben sonst das Modell der Sitzung — bei mehreren Prüf-Agenten mit grossem Kontext der grösste Kostenposten; die Nachprüfung durch die Sitzung kostet keinen neuen Kontextaufbau.
+Such-Agenten (Code oder Doku finden, Bestand auflisten; `Explore`) und die Prüf-Agenten (`bereich-review`, `release-review`, steht auch in deren Frontmatter) mit `model: "sonnet"` starten, ebenso Umsetzungs-Agenten für **mechanische** Arbeit: das Muster steht fest, ein Test oder Gate prüft das Ergebnis (Umbenennen, Aufrufer umstellen, i18n-Keys, Doku nachziehen). `web-fetch` ohne `model` starten, er läuft von sich aus auf Haiku. Widerlegen, Entwerfen und Umsetzen mit eigenem Urteil läuft ohne `model`-Angabe auf dem Modell der Sitzung, stabilisierte Module immer; Review-Befunde widerlegt die Sitzung selbst, nicht ein eigener Widerleger-Agent. Meldet ein Agent «gibt es nicht» oder «keine Befunde», bei wichtigen Punkten selbst nachprüfen. **Why:** Subagenten erben sonst das teure Modell der Sitzung, und jeder baut seinen Kontext neu auf; die Nachprüfung durch die Sitzung kostet keinen neuen Kontextaufbau.
 
 ### Commits nur auf Auftrag
 

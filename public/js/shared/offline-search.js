@@ -16,7 +16,7 @@
 // Karte sagt es an, statt still nichts zu finden.
 //
 // Treffer haben dieselbe Form wie die der Serversuche
-// ({ kind, entity_id, nav_id, book_id, title, chapter, snippet, rank }), damit
+// ({ kind, entity_id, nav_id, book_id, title, chapter_id, chapter, snippet, rank }), damit
 // Liste und Sprungziel unverändert bleiben. `snippet` geht in ein `x-html`:
 // er wird darum hier escaped, erst danach kommen die <mark>-Tags dazu.
 import { escHtml } from '../utils/escape.js';
@@ -109,13 +109,23 @@ export function buildSnippet(text, terms) {
   return (start > 0 ? '…' : '') + html + (end < text.length ? '…' : '');
 }
 
-// Kern, rein: `pages` = [{ id, name, chapter, text }], `chapters` = [{ id, name }].
-export function searchOffline({ pages = [], chapters = [], bookId = null }, query, { kinds = ['page', 'chapter'], limit = 50 } = {}) {
+// Gewählte Kapitel samt allen Unterkapiteln (Kinder stehen im flachen Baum nach ihren Eltern).
+function _withSubchapters(ids, chapters) {
+  const set = new Set(ids.map(Number));
+  for (const c of chapters) if (c.parentId != null && set.has(Number(c.parentId))) set.add(Number(c.id));
+  return set;
+}
+
+// Kern, rein: `pages` = [{ id, name, chapterId, chapter, text }], `chapters` =
+// [{ id, name, parentId }]. `chapterIds`: nur diese Kapitel samt Unterkapiteln.
+export function searchOffline({ pages = [], chapters = [], bookId = null }, query, { kinds = ['page', 'chapter'], limit = 50, chapterIds = null } = {}) {
   const terms = queryTerms(query);
   if (!terms.length) return [];
   const hits = [];
+  const scope = chapterIds?.length ? _withSubchapters(chapterIds, chapters) : null;
   if (kinds.includes('chapter')) {
     for (const c of chapters) {
+      if (scope && !scope.has(Number(c.id))) continue;
       const name = foldText(c.name);
       if (!terms.every((t) => name.includes(t))) continue;
       hits.push({
@@ -126,6 +136,7 @@ export function searchOffline({ pages = [], chapters = [], bookId = null }, quer
   }
   if (kinds.includes('page')) {
     for (const p of pages) {
+      if (scope && !scope.has(Number(p.chapterId))) continue;
       const title = foldText(p.name);
       const body = foldText(p.text);
       if (!terms.every((t) => title.includes(t) || body.includes(t))) continue;
@@ -133,7 +144,7 @@ export function searchOffline({ pages = [], chapters = [], bookId = null }, quer
       for (const t of terms) rank += _allPositions(body, t).length + (title.includes(t) ? 10 : 0);
       hits.push({
         kind: 'page', entity_id: p.id, nav_id: p.id, book_id: bookId,
-        title: p.name, chapter: p.chapter || null,
+        title: p.name, chapter_id: p.chapterId ?? null, chapter: p.chapter || null,
         snippet: buildSnippet(p.text, terms), rank,
       });
     }
@@ -146,14 +157,14 @@ export function searchOffline({ pages = [], chapters = [], bookId = null }, quer
 export function flattenTree(tree) {
   const pages = [];
   const chapters = [];
-  const walk = (list) => {
+  const walk = (list, parentId = null) => {
     for (const c of list || []) {
-      chapters.push({ id: c.id, name: c.name });
-      for (const p of c.pages || []) pages.push({ id: p.id, name: p.name, chapter: c.name });
-      walk(c.subchapters);
+      chapters.push({ id: c.id, name: c.name, parentId });
+      for (const p of c.pages || []) pages.push({ id: p.id, name: p.name, chapterId: c.id, chapter: c.name });
+      walk(c.subchapters, c.id);
     }
   };
-  for (const p of tree?.topPages || []) pages.push({ id: p.id, name: p.name, chapter: null });
+  for (const p of tree?.topPages || []) pages.push({ id: p.id, name: p.name, chapterId: null, chapter: null });
   walk(tree?.chapters);
   return { pages: pages.filter((p) => p.id != null), chapters };
 }
@@ -181,7 +192,7 @@ export function overlayLocalStructure({ pages, chapters }, ops, bookId) {
       for (const x of list) if (Number(x.id) === Number(op.id)) x.name = op.name;
     } else if (op.op === 'createPage' && op.page) {
       const ch = outChapters.find((c) => Number(c.id) === Number(op.body?.chapter_id));
-      created.push({ id: op.tempId, name: op.page.name, chapter: ch?.name || null, html: op.page.html || '' });
+      created.push({ id: op.tempId, name: op.page.name, chapterId: ch?.id ?? null, chapter: ch?.name || null, html: op.page.html || '' });
     }
   }
   return { pages: outPages, chapters: outChapters, created };
@@ -205,7 +216,7 @@ export async function searchOfflineBook(bookId, query, opts = {}) {
     if (!page) continue;
     loaded.push({ ...p, name: p.name || page.name, text: htmlToSearchText(page.html ?? page.body_html ?? '') });
   }
-  for (const c of created) loaded.push({ id: c.id, name: c.name, chapter: c.chapter, text: htmlToSearchText(readDraft(c.id)?.html || c.html) });
+  for (const c of created) loaded.push({ id: c.id, name: c.name, chapterId: c.chapterId, chapter: c.chapter, text: htmlToSearchText(readDraft(c.id)?.html || c.html) });
   const kinds = (opts.kinds || OFFLINE_KINDS).filter((k) => OFFLINE_KINDS.includes(k));
   const hits = searchOffline({ pages: loaded, chapters, bookId: Number(bookId) }, query, { ...opts, kinds });
   return { hits, covered: loaded.length, total: pages.length + created.length, noTree: false, unsupportedKinds };

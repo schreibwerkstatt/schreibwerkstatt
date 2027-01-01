@@ -36,6 +36,7 @@ Trigger: Karten-Toggle aus Palette/Quick-Pills/Seitenbaum-Kopf (`showBookEditorC
 | [book-editor/save.js](../public/js/cards/book-editor/save.js) | Save-Queue, `_saveBlock`, Save-All, Banner-Auflösung (Überschreiben/Übernehmen), `blockStatus`/`blockStatusLine` (+ pure `applySaveOutcome`) |
 | [book-editor/conflict.js](../public/js/cards/book-editor/conflict.js) | Block-IDs (`_syncBlockIds`), Block-Level-Merge (`_mergeStaleBlock`, pure `planBlockMerge`) und Auflösungs-Modal ([book-editor-conflict.html](../public/partials/book-editor-conflict.html), Dialog-Inhalt geteilt: [conflict-blocks.html](../public/partials/conflict-blocks.html)) |
 | [book-editor/find.js](../public/js/cards/book-editor/find.js) | Find/Replace über den Stream (Kern in [editor/shared/text-find.js](../public/js/editor/shared/text-find.js), Ausschluss von Anzeige-Artefakten in [shared/find-artefacts.js](../public/js/editor/shared/find-artefacts.js)) |
+| [book-editor/review.js](../public/js/cards/book-editor/review.js) | Kapitelwahl und Lesefortschritt (Abschnitt «Durchlesen Kapitel für Kapitel») |
 | [book-editor/replace-preview.js](../public/js/cards/book-editor/replace-preview.js) | Vorschau vor «Alle ersetzen» (Auswahl-Leiste, Listenfenster), vorbelegter Einstieg von aussen (`book-editor:find-replace`) |
 | [book-editor/outline.js](../public/js/cards/book-editor/outline.js) | Inhaltsverzeichnis + `IntersectionObserver` |
 | [book-editor/history.js](../public/js/cards/book-editor/history.js) | Undo/Redo pro Seite über den geteilten Kern [editor/shared/edit-history.js](../public/js/editor/shared/edit-history.js); Buttons in [book-editor-history.html](../public/partials/book-editor-history.html) |
@@ -221,6 +222,19 @@ Eigener Verlauf pro Seite, das native Browser-Undo wird **nie** bedient: `onBloc
 - **Undo führt nie hinter einen Merge zurück** (ein Undo dorthin nähme die Remote-Blöcke heraus, der nächste Save liefe gegen den neuen Stempel ohne 409 durch). Stiller Merge (`_mergeStaleBlock` → `_applyBlockHtml(…, { base, remote })`): `_historyRebaseAround` friert den Vorher-Stand ein, schreibt den gemergten Stand und hebt jeden älteren Stand per 3-Way-Block-Merge auf den Remote-Stand ([shared/history-rebase.js](../public/js/editor/shared/history-rebase.js), dieselbe Regel wie im Notebook-Editor) — aktive Seite über das Live-DOM, inaktive über einen losgelösten Container aus `block.html`. Nicht übertragbare Stände fallen samt allen älteren weg, der Redo-Ast immer. Auflösung im Modal: neue Baseline (aktiv) bzw. Verlauf verworfen (inaktiv); «Server-Fassung übernehmen»: Verlauf verworfen.
 - **Remote-Nachzug behält den Verlauf:** `_applyRemotePage` und der sofortige Merge in einen Block mit eigener Änderung laufen über `_applyBlockHtml(…, { base, remote })` — derselbe Rebase wie beim stillen Merge; die eigenen Schritte bleiben rückgängig machbar, Remote-Blöcke fallen nie heraus.
 - Dedupe gegen die Spitze ignoriert `data-bid` — `_syncBlockIds` setzt IDs vor jedem Save als reine Attribute ins Live-DOM.
+
+## Durchlesen Kapitel für Kapitel
+
+Leiste über dem Stream ([book-editor-scope.html](../public/partials/book-editor-scope.html)) und Knopfzeile am Abschnittsende ([book-editor-page-foot.html](../public/partials/book-editor-page-foot.html)), Logik in [review.js](../public/js/cards/book-editor/review.js).
+
+- **Kapitelwahl** (`scopeChapterId`, `''` = ganzes Buch, `solo` = Abschnitte ohne Kapitel): zeigt ein Kapitel samt Unterkapiteln, im Stream, im Inhaltsverzeichnis und in der Kommentar-Leiste (samt Zähler). **Ausgeblendet werden nur Zeilen** (`rowShown`), `blocks` und DOM bleiben vollständig. **Why:** Save-Queue, Block-Merge, Umzug von Absätzen, Strukturvergleich und «Alle ersetzen» gelten für das ganze Buch.
+- Ein Abschnitt mit Konflikt, Speicherfehler oder «anderswo gelöscht» bleibt trotz Kapitelwahl stehen — sein Banner ist der einzige Weg zur Lösung.
+- **Suchen/Ersetzen sucht im ganzen Buch.** Tippen wechselt das Kapitel nicht; erst «weiter»/«zurück», ein Klick in der Vorschau oder «Ersetzen» auf einen verborgenen Treffer wechseln auf dessen Kapitel (`_revealInScope`), ersetzt wird dort erst beim nächsten Klick. Ebenso der Sprung aus «Geteilte Links». Ein solcher Wechsel wird nicht gespeichert. Jeder neue Sprung in den Stream ruft zuerst `_revealInScope`.
+- **Fortschritt:** Abschnitte im Umfang, deren Bearbeitungsstand mindestens auf der Zielstufe steht und deren Text seither unverändert ist (`isReviewed`). Zielstufe wählbar, sonst «redigiert» bzw. redaktionell «gegengelesen». Kein eigener Lese-Stand ([bearbeitungsstand.md](bearbeitungsstand.md)).
+- **Markieren und weiter** (`markReviewed`): erst den Text speichern, dann die Stufe setzen, dann zum nächsten offenen Abschnitt im Umfang (am Ende von vorn). Lässt sich der Text nicht speichern, wird keine Stufe gesetzt. **Why:** der Server stempelt die Stufe auf den Textstand, ein Save danach machte sie sofort zu «seither bearbeitet». Eine höhere Stufe wird nie zurückgestuft.
+- Kapitelwahl und Zielstufe gelten je User und Buch auf diesem Gerät (`getFilters`/`setFilters`, Scope `bookEditorReview`). Bewusst nicht über `filterScopes`: geprüft werden kann die Wahl erst am geladenen Stream (`_restoreReviewPrefs`).
+
+Tests: [book-editor-review.test.mjs](../tests/unit/book-editor-review.test.mjs), [book-editor-review.spec.js](../tests/e2e-app/book-editor-review.spec.js).
 
 ## Outline (Sticky-TOC)
 

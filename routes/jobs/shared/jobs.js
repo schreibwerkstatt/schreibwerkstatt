@@ -389,7 +389,7 @@ function failJob(id, err) {
   if (!isCancelled) {
     // Fehler-Tracking (aus ohne SENTRY_DSN): als Warnung, gruppiert nach Job-Typ + Fehler-Key.
     require('../../../lib/sentry').captureJobFailure({
-      type: job.type, provider: job.provider, model: job.model, bookId: job.bookId,
+      type: job.type, jobId: id, provider: job.provider, model: job.model, bookId: job.bookId,
       userEmail: job.userEmail, errorKey: errorMsg, params: errorParams, stack: job._errorStack,
     });
     const notify = require('../../../lib/notify');

@@ -1,0 +1,15 @@
+<!-- @expects block -->
+<!-- Abschnittsende: gelesen markieren und weiter (cards/book-editor/review.js). -->
+<div class="book-editor-page-foot" x-show="reviewAvailable() && !block.deleted" x-cloak>
+  <button type="button" class="btn-compact book-editor-review-mark" x-show="_canEdit() && !isBlockReviewed(block)"
+          :disabled="reviewBusyId != null" @click="markReviewed(block)">
+    <svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
+    <span x-text="$app.t('bookEditor.review.mark', { status: $app.editStatusLabel(currentReviewGoal()) })"></span>
+  </button>
+  <template x-if="isBlockReviewed(block)">
+    <span class="badge badge--sm" :class="$app.editStatusBadgeClass($app.pageEditStatus(block.pageId))"
+          x-text="$app.editStatusLabel($app.pageEditStatus(block.pageId)?.status)"></span>
+  </template>
+  <button type="button" class="btn-compact book-editor-review-next" x-show="isBlockReviewed(block)"
+          @click="gotoNextOpen(block)" x-text="$app.t('bookEditor.review.next')"></button>
+</div>

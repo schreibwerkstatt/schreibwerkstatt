@@ -16,7 +16,7 @@ import { isoToZonedWall, zonedWallToIso } from '../utils/date.js';
 import { copyText } from '../copy-button.js';
 import { EVT } from '../events.js';
 import { bookStreamOpen } from '../event-stream.js';
-import { loadToken } from './book-guard.js';
+import { clearLoadFailed, loadToken } from './book-guard.js';
 import { shareChapterOptions, sharePageOptions } from './share-target-options.js';
 import { statusRank } from '../redaktion/status.js';
 import { openShareLinkComments } from './share-link-comments.js';
@@ -159,6 +159,7 @@ export function registerShareLinksCard() {
       try {
         const rows = await fetchJson(`/share/api/links?book_id=${encodeURIComponent(bookId)}`);
         if (!isCurrent()) return;
+        clearLoadFailed(this);
         this._lastLoadedAt = Date.now();
         this.links = Array.isArray(rows) ? rows : [];
         // Falls aktuelles Page-Target preselected werden soll
@@ -166,7 +167,9 @@ export function registerShareLinksCard() {
           this.createPageId = String(window.__app.currentPage.id);
         }
       } catch (e) {
-        if (isCurrent()) this.loadError = tFetchError(e);
+        if (!isCurrent()) return;
+        this.loadError = tFetchError(e);
+        return false;
       } finally {
         if (isCurrent.latest()) this.loadingLinks = false;
       }
@@ -212,6 +215,7 @@ export function registerShareLinksCard() {
       } catch { return; }
       if (!isCurrent()) return;
       if (!Array.isArray(rows)) return;
+      clearLoadFailed(this);
       this._lastLoadedAt = Date.now();
       const byToken = new Map(this.links.map(l => [l.token, l]));
       const sameSet = rows.length === this.links.length && rows.every(r => byToken.has(r.token));

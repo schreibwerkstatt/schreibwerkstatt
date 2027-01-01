@@ -107,6 +107,9 @@ Antwort trägt `stale` und den Anker, die der Client nicht selbst bilden kann.
   Kapitelnamen bzw. an Abschnitt- und Kapitelköpfen des Manuskript-Streams
   (Klasse `.edit-status-meter`); die Kachel «Fortschritt» zeigt die Verteilung
   im Kapitel.
+- **Bucheditor, Durchlesen:** Fortschritt je Kapitel und «Als … markieren und
+  weiter» am Abschnittsende
+  ([book-editor.md](book-editor.md#durchlesen-kapitel-für-kapitel)).
 - **Seitenbaum-Filter** (`treeEditFilter`, Knopf neben Auf-/Zuklappen): nur
   Abschnitte, die nicht auf der letzten Stufe stehen oder seither bearbeitet
   wurden; wirkt zusammen mit der Suche. Der Filter ist ein Filtermodus wie die

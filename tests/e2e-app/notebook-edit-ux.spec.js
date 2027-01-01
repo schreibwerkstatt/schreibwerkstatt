@@ -182,3 +182,23 @@ for (const width of [1280, 375]) {
     }, ACTIONS)).toBe(true);
   });
 }
+
+test('Strg+S zweimal schnell: speichert und schliesst den Bearbeiten-Modus, einmal bleibt offen', async ({ page }) => {
+  const id = await fresh(page, 'UX Doppel-S');
+  const editing = () => page.evaluate(() => window.__app.editMode);
+  await typeAtEnd(page, ' Eins');
+  await page.keyboard.press('Control+s');
+  await expect(page.locator(INDICATOR)).toHaveClass(/save-indicator--saved/);
+  await page.waitForTimeout(800);
+  expect(await editing()).toBe(true);
+
+  await typeAtEnd(page, ' Zwei');
+  await page.keyboard.press('Control+s');
+  await page.keyboard.press('Control+s');
+  await expect.poll(editing).toBe(false);
+  const html = await page.evaluate(async (pid) => {
+    const { contentRepo } = await import('/js/repo/content.js');
+    return (await contentRepo.loadPage(pid, { fresh: true })).html;
+  }, id);
+  expect(html).toContain('Eins Zwei');
+});

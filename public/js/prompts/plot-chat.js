@@ -23,7 +23,7 @@ import { BEAT_REL_TYPES, STATUSES } from '../book/plot/constants.js';
 import { CHAT_IDEEN_MAX } from './chat-caps.js';
 import { plotMassstabLines, plotBuchrahmenLines, plotWerkstandLine } from './plot-handwerk.js';
 import { outsideWorldRule } from './chat-recherche.js';
-import { toolBudgetRule, finalAnswerRule, passagesFirstRule, toolDisciplineRule } from './chat-tool-rules.js';
+import { toolBudgetRule, finalAnswerRule, announceProposalRule, passagesFirstRule, toolDisciplineRule } from './chat-tool-rules.js';
 
 export const PLOT_CHAT_FORCE_FINAL_INSTRUCTION =
   'Du hast die maximale Zahl an Werkzeug-Iterationen erreicht — keine weiteren Lese-Aufrufe mehr. '
@@ -341,6 +341,7 @@ export function buildPlotChatSystemPrompt(bookName, ctx = {}) {
     '',
     toolBudgetRule(maxToolIter, { bundle: true, proposals: true }),
     finalAnswerRule(),
+    announceProposalRule(),
     ...roundNoteRule(),
     ...completenessRule(),
     ...buchBlock,

@@ -15,6 +15,7 @@
 // Feld-Bedeutung:
 //   jobQueueItems     — aktueller /jobs/queue-Snapshot (Footer-Pillen).
 //   jobQueueExpanded  — Footer zeigt alle statt der ersten 3.
+//   jobQueueOpen      — Handy: Liste unter der einen Zusammenfassungs-Zeile offen.
 //   _jobQueueTimer    — 5s-Queue-Poll-Timer.
 //   alleAktualisieren* — Komplettanalyse-Pipeline-Status (Loading/Progress/
 //                     Token-Zähler/TPS/Pass-Modus/Status-Text/LastRun).
@@ -34,6 +35,7 @@ export function registerJobsStore() {
   window.Alpine.store('jobs', {
     jobQueueItems: [],
     jobQueueExpanded: false,
+    jobQueueOpen: false,
     _jobQueueTimer: null,
     alleAktualisierenLoading: false,
     alleAktualisierenStatus: '',

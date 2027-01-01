@@ -11,11 +11,12 @@
      Editorial-Skala, 4-Stufen modular: xs/sm/base/md (UI),
      lg/xl/2xl (Sub-Headings, Section-Heading, Card-Title).
      mini/reading: semantische Sub-Stufen für dichte UI bzw. Long-Form.
-     Untergrenze 11px (xs): was gelesen werden soll, steht nie kleiner.
+     Untergrenze 12px (xs): darunter zerfallen die Buchstaben bei normaler
+     Pixeldichte. xs und mini sind gleich gross, die Namen trennen die Rolle.
      Grundschrift 15px: ein
      Schreibwerkzeug wird stundenlang gelesen, 14px ist Dashboard-Dichte. */
   --font-size-mini:    12px;  /* Compact-UI zwischen xs und sm */
-  --font-size-xs:      11px;
+  --font-size-xs:      12px;  /* Kleinste Stufe: Labels, Captions, Zähler */
   --font-size-sm:      13px;
   --font-size-base:    15px;
   --font-size-md:      16px;

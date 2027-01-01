@@ -22,7 +22,11 @@
 
   <p class="card-hint" x-text="$app.t('druckreife.target.hint.' + drTarget())"></p>
 
-  <div x-show="drError()" x-cloak class="card-status card-status--error" x-text="drError()"></div>
+  <div x-show="drError() && (drData() || !cardLoadFailed)" x-cloak class="card-status card-status--error" x-text="drError()"></div>
+  <!-- Laden gescheitert: nicht «noch nichts da» -->
+  <template x-if="cardLoadFailed && !cardLoading && !drData()">
+    <div class="card-empty"><!-- @include card-load-failed --></div>
+  </template>
 
   <div x-show="drLoading() && !drData()" x-cloak x-skeleton="4"></div>
 

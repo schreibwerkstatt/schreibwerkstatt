@@ -222,3 +222,27 @@ test('Empty-Title-Empty-Body wird nicht indexiert', () => {
     assert.equal(row.n, 0);
   } finally { teardown(); }
 });
+
+test('Abschnitts-Treffer tragen ihr Kapitel (ID + Name), auch im Trigram-Fallback', () => {
+  const { db, search, teardown } = _bootstrap();
+  try {
+    const bookId = _seedBook(db, 'Kapitelbuch');
+    const now = new Date().toISOString();
+    const chapterId = db.prepare('INSERT INTO chapters (book_id, chapter_name, position, updated_at) VALUES (?, ?, 0, ?)')
+      .run(bookId, 'Am Hafen', now).lastInsertRowid;
+    const inChapter = _seedPage(db, bookId, 'Spaziergang', '<p>Leuchtturm</p>');
+    const loose = _seedPage(db, bookId, 'Vorwort', '<p>Leuchtturm</p>');
+    db.prepare('UPDATE pages SET chapter_id = ? WHERE page_id = ?').run(chapterId, inChapter);
+    search.upsertPage(inChapter);
+    search.upsertPage(loose);
+
+    const byId = new Map(search.query('leuchtturm', { bookId }).hits.map(h => [h.entity_id, h]));
+    assert.equal(byId.get(inChapter).chapter_id, chapterId);
+    assert.equal(byId.get(inChapter).chapter, 'Am Hafen');
+    assert.equal(byId.get(loose).chapter_id, undefined);
+
+    const fb = search.query('aziergan', { bookId });
+    assert.equal(fb.fallback, true);
+    assert.equal(fb.hits[0].chapter_id, chapterId);
+  } finally { teardown(); }
+});

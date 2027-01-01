@@ -40,7 +40,8 @@ function _emptyResultHint(pattern, ctx) {
 }
 const { tolerantLiteralSource, literalMatches } = require('../../../lib/quote-verify');
 const { regexScan, REGEX_TIMEOUT_MS, REGEX_MAX_PATTERN } = require('./regex-scan');
-const { hitDistribution, cappedFields } = require('./hit-distribution');
+const { literalScan, incompleteFields, LITERAL_TIMEOUT_MS } = require('./literal-scan');
+const { hitDistribution, pageTexts, cappedFields } = require('./hit-distribution');
 const {
   listPagesForPassageSearch,
   getPageWithChapter,
@@ -148,10 +149,10 @@ async function tool_search_passages(input, ctx) {
 
   // Regex-Lauf am Zeitdeckel: mit Treffern davor ein Teilergebnis samt Hinweis
   // (die restlichen Abschnitte sind ungeprüft), ohne Treffer ein Fehler.
-  let regexTimeout = false;
+  let regexTimeout = false, literalTimeout = false;
   let regexTexts = null;
   if (isRegex) {
-    const texts = regexTexts = orderedPages.map(p => htmlToPlainText(p.body_html || ''));
+    const texts = regexTexts = await pageTexts(orderedPages);
     const scan = await regexScan(re.source, texts, maxResults, ctx.jobSignal);
     if (scan.timeout && !scan.matches.length) {
       return {
@@ -161,24 +162,15 @@ async function tool_search_passages(input, ctx) {
     }
     regexTimeout = !!scan.timeout;
     for (const m of scan.matches) results.push(snippet(orderedPages[m.t], texts[m.t], m.index, m.len, m.text));
-  }
-
-  const deadline = Date.now() + 3000;
-
-  outer: for (const p of (isRegex ? [] : orderedPages)) {
-    if (Date.now() > deadline) break;
-    throwIfAborted(ctx.jobSignal);
-    const text = htmlToPlainText(p.body_html || '');
-    if (!text) continue;
-    for (const m of literalMatches(pattern, text, p.body_html || '')) {
-      results.push(snippet(p, text, m.index, m.length, m.text));
-      if (results.length >= maxResults) break outer;
-    }
+  } else {
+    const scan = await literalScan(pattern, orderedPages, maxResults, ctx.jobSignal);
+    literalTimeout = scan.timeout;
+    for (const { page, text, m } of scan.hits) results.push(snippet(page, text, m.index, m.length, m.text));
   }
 
   const capped = results.length >= maxResults;
   const dist = capped ? await hitDistribution(ctx, re.source, orderedPages, regexTexts) : null;
-  const emptyHint = !results.length && !regexTimeout && !(zf && !zf.pageIds.size) ? _emptyResultHint(pattern, ctx) : '';
+  const emptyHint = !results.length && !regexTimeout && !literalTimeout && !(zf && !zf.pageIds.size) ? _emptyResultHint(pattern, ctx) : '';
 
   return _truncateResult({
     pattern,
@@ -193,10 +185,8 @@ async function tool_search_passages(input, ctx) {
     // ungeprüft. Ohne das Signal hält das Modell die Liste für alle Fundstellen und
     // stützt eine Negativaussage («kommt nirgends vor») darauf.
     ...(capped ? cappedFields(maxResults, dist) : {}),
-    ...(regexTimeout ? {
-      incomplete: true,
-      hint: `Regex-Suche nach ${REGEX_TIMEOUT_MS / 1000} s abgebrochen — nur die Treffer bis dahin; spätere Abschnitte sind UNGEPRÜFT (nicht «ohne Treffer»). Muster vereinfachen, wörtlich suchen oder per chapter_id/page_id eingrenzen.`,
-    } : {}),
+    ...(regexTimeout ? incompleteFields('Regex-Suche', REGEX_TIMEOUT_MS, 'Muster vereinfachen, wörtlich suchen oder per chapter_id/page_id eingrenzen.') : {}),
+    ...(literalTimeout ? incompleteFields('Suche', LITERAL_TIMEOUT_MS, 'Per chapter_id/page_id eingrenzen und die übrigen Kapitel einzeln absuchen.') : {}),
     results,
     ...(orderedPages.length === 0 && !zf
       ? { note: 'Keine indizierten Abschnitte im Buch — Reindex oder Sync ausfuehren.' }

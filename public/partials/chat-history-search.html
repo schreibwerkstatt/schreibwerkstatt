@@ -19,12 +19,12 @@
     <button type="button" class="tabs-btn" data-tab="page" x-text="$app.t('chat.historySearch.scopePage')"></button>
     <button type="button" class="tabs-btn" data-tab="book" x-text="$app.t('chat.historySearch.scopeBook')"></button>
   </div>
-  <span x-show="histLoading" class="spinner chat-session-running" role="status" :aria-label="$app.t('chat.historySearch.searching')"></span>
 </div>
-<div x-show="histActive && histSearched" class="chat-hist-results">
+<div x-show="histActive && histLoading && !histHits.length" x-skeleton="4" x-cloak></div>
+<div x-show="histActive" class="chat-hist-results" :class="{ 'chat-hist-results--stale': histLoading }" :aria-busy="histLoading ? 'true' : 'false'">
   <p x-show="histError" class="card-form-error" x-text="histError"></p>
   <p x-show="histNote" class="card-hint" x-text="histNote"></p>
-  <p x-show="!histError && !histHits.length" class="muted-msg" x-text="$app.t('chat.historySearch.empty')"></p>
+  <p x-show="!histLoading && !histError && !histHits.length" class="muted-msg" x-text="$app.t('chat.historySearch.empty')"></p>
   <template x-for="hit in histHits" :key="hit.message_id">
     <div class="chat-session-item chat-hist-hit internal-link" @click="openHistHit(hit)">
       <div class="chat-hist-hit-body">

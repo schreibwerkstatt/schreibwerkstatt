@@ -332,9 +332,10 @@ export const bookEditorActivationMethods = {
   },
 
   // Nachbarabschnitt im Stream (dir -1/+1) oder null. Gelöschte Abschnitte
-  // sind nicht aktivierbar — die Pfeiltaste springt über sie hinweg.
+  // sind nicht aktivierbar — die Pfeiltaste springt über sie hinweg, ebenso
+  // über Abschnitte ausserhalb der Kapitelwahl (review.js).
   _neighborBlock(block, dir) {
-    const pages = this.blocks.filter((b) => b.kind === 'page' && (!b.deleted || b === block));
+    const pages = this.blocks.filter((b) => b.kind === 'page' && (b === block || (!b.deleted && this.pageInScope?.(b.pageId) !== false)));
     const i = pages.indexOf(block);
     return i < 0 ? null : pages[i + dir] || null;
   },

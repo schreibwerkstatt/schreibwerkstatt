@@ -13,6 +13,8 @@
 //                Feld, das hier fehlt, ist stillschweigend nicht persistent.
 //     usageSkip — Felder, die das Nutzungs-Event `filter.use` nicht zählt
 //                (filter-usage.js).
+//     keepOnViewReset — true: view:reset («Startseite») laesst den Filter und
+//                seinen gespeicherten Stand stehen.
 //
 // Host ist `Alpine.store('catalogUi')` fuer die Katalog-Karten (Figuren, Orte,
 // Szenen, Songs, Ereignisse, Kontinuitaet) und die Karten-Komponente selbst fuer
@@ -86,7 +88,10 @@ export function applyFilterScope(host, spec, saved) {
 }
 
 export function resetFilterScopes(host, specs) {
-  for (const spec of specs || []) { _jumpMarks.delete(spec.scope); applyFilterScope(host, spec, null); syncFilterUsage(spec.scope); }
+  for (const spec of specs || []) {
+    if (spec.keepOnViewReset) continue;
+    _jumpMarks.delete(spec.scope); applyFilterScope(host, spec, null); syncFilterUsage(spec.scope);
+  }
 }
 
 export function restoreFilterScopes(host, specs, email, bookId) {

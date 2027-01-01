@@ -55,6 +55,7 @@ export const HELP_EXTRAS = [
   { key: 'reference',     group: 'write' },
   { key: 'ideas',         group: 'write' },
   { key: 'ablage',        group: 'write' },
+  { key: 'kontinuitaetAside', group: 'write' },
   { key: 'spellcheck',    group: 'write', needs: ['service'] },
   { key: 'textMarks',     group: 'write' },
   { key: 'synonyms',      group: 'write' },

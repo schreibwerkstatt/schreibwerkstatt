@@ -37,7 +37,7 @@ const ALLOW = {
 
 const PROP_RE = /(?<![\w-])font-size\s*:\s*([^;{}]+);/g;
 const VAL_RE = /(?<![\w.\-])-?(\d*\.?\d+)(rem|px)(?![\w-])/g;
-// Fallback in `var(--token, 11px)` zaehlt nicht — der Wert gilt nur dort, wo
+// Fallback in `var(--token, 12px)` zaehlt nicht — der Wert gilt nur dort, wo
 // das Token fehlt (Share-Reader-Module).
 const stripVarFallbacks = (v) => {
   let prev;
@@ -131,7 +131,7 @@ test('Formularfelder (Textarea, Combobox, Input) haben dieselbe Schriftgroesse',
 
 // `em` gehoert in den Fliesstext (Ueberschrift, Inline-Code, Zitatmarker folgen
 // dem Lesezoom). In der Bedienoberflaeche rechnet es Zwischengroessen aus, die
-// auf keiner Stufe liegen, und verschachtelt faellt es unter die 11px-Untergrenze.
+// auf keiner Stufe liegen, und verschachtelt faellt es unter die 12px-Untergrenze.
 test('em-Schriftgroessen nur in Fliesstext-Dateien', () => {
   const FLIESSTEXT = {
     'css/chat.css': 'gerendertes Markdown der Antworten',

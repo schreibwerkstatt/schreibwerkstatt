@@ -328,3 +328,76 @@ test('Schlussnotiz: «Wieder öffnen» und «Abschliessen» im zweiten Browser o
   await done(RT_MARCO, true, '');
   assert.equal(await note(), null);
 });
+
+// ── Lesestand ────────────────────────────────────────────────────────────────
+const post = (token, path, body) => srv.api('POST', `/share/${token}/review/${path}`, body, { as: null });
+const BID = 'aa11aa11aa11aa11';
+
+test('Lesestand: Stelle und Marker kommen beim Reviewer und beim Autor an', async () => {
+  const link = await reviewLink();
+  const t = link.token;
+  const early = await post(t, 'position', { reader_token: RT_ANNA, bid: BID, off: 0, pct: 10 });
+  assert.equal(early.status, 409);
+  assert.equal(early.json.error_code, 'REVIEWER_NOT_CLAIMED');
+
+  await post(t, 'claim', { reader_token: RT_ANNA, reviewer_id: link.review.reviewers[0].id });
+  const pos = await post(t, 'position', { reader_token: RT_ANNA, bid: BID, off: 0.25, pct: 41.6 });
+  assert.equal(pos.status, 200, pos.text);
+  assert.ok(pos.json.at);
+  await post(t, 'marker', { reader_token: RT_ANNA, bid: BID, pct: 250 });
+
+  const mine = (await srv.api('GET', `/share/${t}/review?rt=${RT_ANNA}`, null, { as: null })).json.me;
+  assert.deepEqual(mine.position, { bid: BID, pct: 42, at: pos.json.at, off: 0.25 });
+  assert.equal(mine.marker.pct, 100, 'Anteil ist gedeckelt');
+
+  const owner = (await srv.api('GET', `/share/api/links/${t}/review`)).json.reviewers;
+  assert.equal(owner[0].position.pct, 42);
+  assert.equal(owner[1].position, null);
+
+  const cleared = await post(t, 'marker', { reader_token: RT_ANNA, bid: null });
+  assert.equal(cleared.json.at, null);
+  const after = (await srv.api('GET', `/share/api/links/${t}/review`)).json.reviewers[0];
+  assert.equal(after.marker, null);
+  assert.equal(after.position.pct, 42, 'Marker entfernen laesst die Stelle stehen');
+});
+
+test('Lesestand: andere Reviewer sehen ihn nicht, das zweite Geraet desselben Namens schon', async () => {
+  const link = await reviewLink();
+  const t = link.token;
+  const [anna, marco] = link.review.reviewers;
+  await post(t, 'claim', { reader_token: RT_ANNA, reviewer_id: anna.id });
+  await post(t, 'position', { reader_token: RT_ANNA, bid: BID, off: 0, pct: 30 });
+  await post(t, 'claim', { reader_token: RT_MARCO, reviewer_id: marco.id });
+  let r = (await srv.api('GET', `/share/${t}/review?rt=${RT_MARCO}`, null, { as: null })).json;
+  assert.equal('position' in r.reviewers.find(x => x.name === 'Anna'), false);
+  await post(t, 'claim', { reader_token: RT_MARCO, reviewer_id: anna.id });
+  r = (await srv.api('GET', `/share/${t}/review?rt=${RT_MARCO}`, null, { as: null })).json;
+  assert.equal(r.me.position.pct, 30);
+});
+
+test('Lesestand: unbrauchbare Stelle → 400, fremdes Kapitel wird verworfen, Leser-Link → 400', async () => {
+  const link = await reviewLink(['Anna']);
+  const t = link.token;
+  await post(t, 'claim', { reader_token: RT_ANNA, reviewer_id: link.review.reviewers[0].id });
+  for (const bad of [{ bid: '<b>', pct: 1 }, { bid: BID }, { pct: 1 }, { bid: BID, pct: 'x' }]) {
+    const r = await post(t, 'position', { reader_token: RT_ANNA, ...bad });
+    assert.equal(r.status, 400, JSON.stringify(bad));
+  }
+  assert.equal((await post(t, 'position', { reader_token: RT_ANNA, bid: null })).status, 400, 'nur der Marker laesst sich loeschen');
+  const r = await post(t, 'marker', { reader_token: RT_ANNA, bid: BID, pct: 5, chapter_id: 999999 });
+  assert.equal(r.status, 200);
+  assert.equal(db.prepare('SELECT mark_chapter_id FROM share_link_reviewers WHERE share_token = ?').get(t).mark_chapter_id, null);
+  const plain = (await srv.api('POST', '/share/api/links', { kind: 'page', page_id: PAGE })).json.token;
+  assert.equal((await post(plain, 'position', { reader_token: RT_ANNA, bid: BID, pct: 5 })).json.error_code, 'NOT_REVIEW_LINK');
+});
+
+test('Lesestand am Buch-Link: der Autor bekommt den Kapitelnamen, der Reviewer nicht', async () => {
+  db.prepare('INSERT OR IGNORE INTO chapters (chapter_id, book_id, chapter_name, position, updated_at) VALUES (89021, ?, ?, 1, ?)').run(BOOK, 'Drittes', NOW);
+  const link = (await srv.api('POST', '/share/api/links', { kind: 'book', book_id: BOOK, mode: 'review', reviewers: ['Anna'] })).json;
+  await post(link.token, 'claim', { reader_token: RT_ANNA, reviewer_id: link.review.reviewers[0].id });
+  const r = await post(link.token, 'marker', { reader_token: RT_ANNA, bid: BID, pct: 60, chapter_id: 89021 });
+  assert.equal(r.status, 200, r.text);
+  assert.equal((await srv.api('GET', `/share/api/links/${link.token}/review`)).json.reviewers[0].marker.chapter_name, 'Drittes');
+  const me = (await srv.api('GET', `/share/${link.token}/review?rt=${RT_ANNA}`, null, { as: null })).json.me;
+  assert.equal('chapter_name' in me.marker, false);
+});

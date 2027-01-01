@@ -1,7 +1,6 @@
 @layer components {
-/* Suche im Chat-Verlauf (partials/chat-history-search.html) — Abschnitts- und
-   Buch-Chat. Grundform der Treffer-Zeile ist .chat-session-item (chat.css),
-   die Suchzeile .filter-bar (card-blocks.css); hier nur die Abweichungen. */
+/* Suche im Chat-Verlauf (partials/chat-history-search.html) — alle fünf
+   Chats. Grundform der Treffer-Zeile ist .chat-session-item (chat.css), die Suchzeile .filter-bar (card-blocks.css); hier nur die Abweichungen. */
 
 /* Sitzt direkt über der Gesprächsliste: kein Trennstrich, kleiner Abstand. */
 .chat-hist-search {
@@ -15,7 +14,27 @@
 }
 .chat-hist-search .filter-search-wrap .filter-search-input { width: 100%; }
 
-.chat-hist-hit { align-items: flex-start; }
+/* Während der Suche steht die Sektion still (chat-history-search.js
+   #_holdHistHeight): mindestens so hoch wie die Gesprächsliste davor. In der
+   Leiste (eigener Scroll, aside-split.css) feste Höhe und reservierter Balken —
+   sonst wandern Suchfeld und Zeilenbreite mit jeder Trefferzahl. */
+.chat-hist-active { min-height: var(--hist-hold-h, 0); }
+@media (min-width: 1280px) {
+  .aside-split--on .aside-split-aside .chat-hist-active {
+    height: 30dvh;
+    min-height: 0;
+    scrollbar-gutter: stable;
+  }
+}
+
+/* Alte Treffer bleiben gedimmt stehen, bis die neuen da sind (verzögert wie
+   .search-results--stale: eine schnelle Antwort dimmt nicht). */
+.chat-hist-results--stale {
+  opacity: var(--opacity-muted);
+  transition: opacity var(--duration-base) ease-out var(--duration-slow);
+}
+/* Neue Zeilen blenden ein; wiedergefundene (gleicher Key) bleiben stehen. */
+.chat-hist-hit { align-items: flex-start; animation: skeleton-appear var(--duration-base) ease-out; }
 .chat-hist-hit-body {
   flex: 1;
   min-width: 0;
@@ -38,6 +57,9 @@
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  /* Lange URLs umbrechen, sonst sprengen sie die Sektion seitlich. */
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .chat-hist-hit-snippet mark {
   background: var(--color-accent-soft);

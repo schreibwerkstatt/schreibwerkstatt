@@ -119,7 +119,7 @@ function register(router) {
       // Lektorat-Befund: OFFENE Fundstellen je Abschnitt (juengster Lauf minus
       // Uebernahmen, db/profile-lektorat.js) samt Trend gegen heute − 30 Tage.
       // `perNormpage` nutzt den aktuellen Zeichenstand (page_stats) als Naeherung.
-      const profile = lektoratProfile(owned);
+      const profile = await lektoratProfile(owned);
       let lektorat = null;
       if (profile) {
         const chars = checkedChars(owned);
@@ -203,7 +203,7 @@ function register(router) {
    * `lektorat`: Lektorats-Sekunden pro (book_id, Tag) (Tagesaggregat aus dem
    * seiten-granularen `lektorat_time`) — fuer den zeitraum-gefilterten Aufwands-Split.
    */
-  router.get('/profile-stats-history', (req, res) => {
+  router.get('/profile-stats-history', async (req, res) => {
     const email = sessionEmail(req);
     const owned = ownedBooksForStats(email);
     let sprints, activity;
@@ -278,7 +278,7 @@ function register(router) {
       }
       for (const id of owned) if (!languages[id]) languages[id] = styleLanguage(null);
       // Fehlertypen je App-Tag + Textmenge der Erstpruefungen.
-      const profile = lektoratProfile(owned);
+      const profile = await lektoratProfile(owned);
       res.json({
         history, writing, writing_others: writingOthers, lektorat, sessions, hours, languages,
         findings: profile?.types || [], checked_words: profile?.words || [], ...own,

@@ -58,7 +58,7 @@ getDescendantChapterIds(chapterId, { includeSelf = false })
 ```
 Rekursive CTE auf `parent_chapter_id`. Liefert alle Nachfahren. Genutzt von:
 - **Kapitel-Review** ([routes/jobs/kapitel.js](../routes/jobs/kapitel.js)) bei `include_subchapters: true` — lädt Seiten aller Sub-Kapitel rekursiv.
-- **`chapterSubtreeFilter(column, chapterId)`** → `{ sql, params }` (`column IN (…)`): «Kapitel» heisst in jedem Filter der ganze Teilbaum. Konsumenten: die `chapter_id`-Filter der Buch-Chat-Werkzeuge ([db/book-chat/](../db/book-chat/): Textsuche, Dialoge, Lektorat-Befunde, Stil, Wiederholungen, Orte, Songs, Szenen; Kontinuität im Handler). Ein Teil, der nur Unterkapitel trägt, wäre sonst leer.
+- **`chapterSubtreeFilter(column, chapterId)`** → `{ sql, params }` (`column IN (…)`): «Kapitel» heisst in jedem Filter der ganze Teilbaum. Konsumenten: die `chapter_id`-Filter der Buch-Chat-Werkzeuge ([db/book-chat/](../db/book-chat/): Textsuche, Dialoge, Lektorat-Befunde, Stil, Wiederholungen, Orte, Songs, Szenen; Kontinuität im Handler). Der Kapitel-Filter der Suche nimmt mehrere Kapitel auf einmal ([db/search-chapter-scope.js](../db/search-chapter-scope.js)). Ein Teil, der nur Unterkapitel trägt, wäre sonst leer.
 
 Weiter: `chapterDepth(chapterId)` (Tiefe aus der Parent-Kette; `POST /content/chapters` lehnt einen Parent auf Ebene 3 mit `400 CHAPTER_MAX_DEPTH` ab, die Facade wirft dasselbe), `canonicalizeTree`, `globalPageOrderSql`, `touchOrder`.
 
@@ -127,7 +127,7 @@ Frontend [public/js/cards/kapitel-review-card.js](../public/js/cards/kapitel-rev
 - `_includeSubchaptersByChapter`-Map mit Auto-Default: `true` wenn `kapitelReviewHasSubchapters(chapterId)`.
 - UI-Toggle ([public/partials/kapitelreview.html](../public/partials/kapitelreview.html)) erscheint nur wenn Kapitel Sub-Kapitel hat. Liegt im gewählten Umfang keine Seite, ist der Bewerten-Knopf gesperrt.
 - Helper `_kapitelReviewDescendantIds` traversiert root.tree-parent_id-Kette (Frontend-Mirror der CTE); Kennzahlen und „Zuletzt bearbeitet" folgen demselben Umfang.
-- Die aktuelle Bewertung ist der jüngste Verlaufseintrag (`kapitelReviewLatest`) und steht auch nach Reload oben; der Verlauf darunter listet nur die älteren. Läufe tragen ein Umfangs-Kennzeichen, die Notenänderung vergleicht nur Läufe mit gleichem Umfang und Modell.
+- Alle Bewertungen stehen als Lauf-Zeilen untereinander, die jüngste zuoberst, und sind beim Öffnen der Karte und beim Kapitelwechsel zugeklappt; der Text öffnet nur über seine Zeile. Auch ein neuer Lauf klappt nicht auf. Läufe tragen ein Umfangs-Kennzeichen, die Notenänderung vergleicht nur Läufe mit gleichem Umfang und Modell.
 
 ## PDF-Export
 

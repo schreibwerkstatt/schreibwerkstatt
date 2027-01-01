@@ -342,12 +342,14 @@ test('System-Prompt: Kürze, keine Ersatzformulierung, nur abgegebene Vorschläg
   const p = buildResearchChatAgentSystemPrompt('B', null, 6, [], [], {}, { toolNames: ['web_search', 'search_passages', 'get_pages', 'propose_idee', 'propose_research_item', 'final_answer'] });
   assert.match(p, /KÜRZE:/);
   assert.match(p, /Ersatzformulierung/);
-  assert.match(p, /Kündige nur Vorschläge an/);
+  assert.match(p, /VORSCHLÄGE ERST ABGEBEN, DANN ERWÄHNEN/);
+  assert.doesNotMatch(p, /`ideen`/);
   assert.match(p, /`get_pages`/);
   assert.match(p, /gespeicherten Stand/);
   // Ohne Manuskript-Werkzeuge (Suchweg SearXNG) keine Rede davon.
   const s = buildResearchChatAgentSystemPrompt('B', null, 6, [], [], {}, { webSearchMode: 'searxng', toolNames: ['web_search', 'read_web_page', 'propose_research_item', 'final_answer'] });
   assert.doesNotMatch(s, /get_pages|search_passages/);
+  assert.match(s, /eine Idee durch das Feld `ideen` in `final_answer`/);
   // Direkte Websuche: ohne dynamische Filterung (Umsetzung lib/ai/claude.js#_claudeTools).
   assert.deepEqual(RESEARCH_CHAT_TOOLS.find(t => t.name === 'web_search').allowed_callers, ['direct']);
 });

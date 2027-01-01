@@ -12,7 +12,7 @@
 //
 // Facade + gekoppelter Kern (State, Highlights, Auswahl, Live-Poll).
 // Widgets unter share-reader/: dom/api/identity/menu/theme/toc/layout/composer/
-// thread-render/sheet/header-offset/general-form (hier importiert) sowie dwell/read-depth/resume/reading-prefs/back-to-top/feedback/tts
+// thread-render/sheet/header-offset/general-form/review-progress (hier importiert) sowie dwell/read-depth/resume/reading-prefs/back-to-top/feedback/tts
 // (direkt aus share.html geladen, lesen #share-config selbst).
 
 import { locateRange, locateApprox, scrollWindowToRange } from './share-anchor.js';
@@ -34,6 +34,7 @@ import { setupToc } from './share-reader/toc.js';
 import { setupProgressBar } from './share-reader/progress.js';
 import { createCardLayout, FLAT_BELOW } from './share-reader/layout.js';
 import { setupComposer } from './share-reader/composer.js';
+import { setupReviewProgress } from './share-reader/review-progress.js';
 import { setupWakeLock } from './share-reader/wakelock.js';
 import { EVT } from './events.js';
 
@@ -251,7 +252,7 @@ import { EVT } from './events.js';
   // Gruppierung kommt aus dem geteilten pure Kern (editor/comment-threads.js,
   // SSoT mit der Owner-Leiste) — Roots + chronologisch sortierte Antworten.
   const { renderThread: renderThreadCard } = createThreadRenderer({
-    t, article, api, savedName, ensureIdentity, token: TOKEN,
+    t, article, api, savedName, ensureIdentity, token: TOKEN, review: !!CFG.review,
     reload: fetchThreads,
     setActive: (id) => setActive(id),
     scrollToAnchor: (id) => scrollToAnchor(id),
@@ -456,7 +457,14 @@ import { EVT } from './events.js';
   const composer = setupComposer({
     t, article, postComment: api.postComment, savedName, ensureIdentity,
     onPosted: fetchThreads, token: TOKEN, review: !!CFG.review,
+    onMark: (block) => reviewProgress?.markBlock(block),
+    onDraftsChange: () => reviewProgress?.render(),
   });
+  // Review-Link: Lesestand, Marker und offene Entwürfe im Streifen über dem Text.
+  const reviewProgress = CFG.review && article ? setupReviewProgress({
+    t, article, token: TOKEN, ensureIdentity, chapters: CFG.readDepth?.chapters || [],
+    drafts: { list: composer.listDrafts, open: composer.openDraft },
+  }) : null;
   // Esc schliesst die oberste Ebene: liegt der Namens-Dialog über dem Composer
   // (Abfrage vor dem Senden), nur ihn — der Beitrag bleibt im Formular.
   document.addEventListener('keydown', (e) => {
@@ -466,7 +474,7 @@ import { EVT } from './events.js';
     sheet.close();
   });
 
-  setupGeneralForm({ t, api, ensureIdentity, onPosted: fetchThreads, token: TOKEN });
+  setupGeneralForm({ t, api, ensureIdentity, onPosted: fetchThreads, token: TOKEN, review: !!CFG.review });
 
   // Resize: die Ranges sind live, die Highlight-API folgt der Geometrie selbst;
   // die Karten-Positionen rechnet das Layout (eigener resize-Listener).

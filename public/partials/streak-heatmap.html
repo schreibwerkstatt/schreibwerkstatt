@@ -1,0 +1,28 @@
+<!-- SSoT-Fragment: 52-Wochen-Heatmap (GitHub-Stil) mit Monaten oben und
+     Mo/Mi/Fr links. Konsumenten: Buch-Übersicht (Zeichen pro Tag) und «Meine
+     Statistik» (Schreibzeit pro Tag). Raster und Achsen rechnet
+     js/streak-grid.js#buildStreakGrid, Optik css/book-overview/stats.css.
+     Via `<!-- @include streak-heatmap -->`.
+
+     Erwartet im umgebenden x-data:
+       streakGrid      → () => Ergebnis von buildStreakGrid
+       streakAria      → () => Kurzfassung für Screenreader
+       streakCellClass → (cell) => Farbklasse der Zelle
+       streakCellTip   → (cell) => Tooltip oder null -->
+<div class="overview-streak-scroll">
+  <div class="overview-streak-grid" role="img" :aria-label="streakAria()">
+    <!-- Erste Spalte: deckende Fläche + Wochentage; jede Woche beginnt mit ihrer Monatszelle. -->
+    <span class="overview-streak-corner"></span>
+    <template x-for="(d, di) in streakGrid().dayLabels" :key="di">
+      <span class="overview-streak-day" :style="{ '--streak-row': di + 2 }" x-text="d"></span>
+    </template>
+    <template x-for="(week, wi) in streakGrid().weeks" :key="wi">
+      <div class="overview-streak-week">
+        <span class="overview-streak-month" x-text="streakGrid().monthLabels[wi]"></span>
+        <template x-for="(cell, di) in week" :key="di">
+          <div class="overview-streak-cell" :class="streakCellClass(cell)" :data-tip="streakCellTip(cell)"></div>
+        </template>
+      </div>
+    </template>
+  </div>
+</div>

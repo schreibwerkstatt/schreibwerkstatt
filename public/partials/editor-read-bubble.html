@@ -1,0 +1,57 @@
+<!-- Aktionsleiste an der Textmarkierung in der Leseansicht (Notebook-Editor):
+     cards/editor-read-bubble-card.js. Optik der Bearbeiten-Bubble
+     (css/editor/notebook/edit-toolbar.css). @mousedown.prevent: die Markierung
+     bleibt beim Klick stehen, jede Aktion liest sie. Knöpfe ohne Tab-Stopp:
+     hinein mit Alt+F10, ←/→ wandern, Esc/Tab hinaus. -->
+<div x-data="editorReadBubbleCard()" class="display-contents">
+  <template x-teleport="body">
+    <div x-show="show && $app.showEditorCard && !$app.editMode && !$app.focusActive" x-cloak
+         class="read-bubble-toolbar"
+         x-ref="readBubble"
+         role="toolbar"
+         :aria-label="$app.t('readBubble.ariaLabel')"
+         :style="{ left: x + 'px', top: y + 'px' }"
+         :data-tip-side="tipSide"
+         @mousedown.prevent
+         @keydown="onKeydown($event)">
+      <button type="button" tabindex="-1" class="edit-bubble-btn" data-read-action="listen"
+              x-show="$store.tts.enabled" @click="listen()"
+              :data-tip="$app.t('readBubble.listen')" :aria-label="$app.t('readBubble.listen')">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#headphones"/></svg>
+      </button>
+      <button type="button" tabindex="-1" class="edit-bubble-btn" data-read-action="pageChat" data-hotkey="chatOpen"
+              x-show="$app.canOpenPageAside('chat')" @click="pageChat()"
+              :data-tip="$app.withHotkey($app.t('readBubble.pageChat'), 'chatOpen')" :aria-label="$app.t('readBubble.pageChat')">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg>
+        <span x-text="$app.t('readBubble.pageChatShort')"></span>
+      </button>
+      <button type="button" tabindex="-1" class="edit-bubble-btn" data-read-action="bookChat"
+              x-show="canBookChat" @click="bookChat()"
+              :data-tip="$app.t('readBubble.bookChat')" :aria-label="$app.t('readBubble.bookChat')">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg>
+        <span x-text="$app.t('readBubble.bookChatShort')"></span>
+      </button>
+      <button type="button" tabindex="-1" class="edit-bubble-btn" data-read-action="idee" data-hotkey="pageIdeen"
+              x-show="$app.canEdit()" @click="idee()"
+              :data-tip="$app.withHotkey($app.t('editor.toolbar.ideeTitle'), 'pageIdeen')" :aria-label="$app.t('editor.toolbar.ideeTitle')">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#lightbulb"/></svg>
+      </button>
+      <button type="button" tabindex="-1" class="edit-bubble-btn" data-read-action="stash" data-hotkey="pageAblage"
+              x-show="$app.canEdit()" @click="stash()"
+              :data-tip="$app.withHotkey($app.t('ablage.copyToTitle'), 'pageAblage')" :aria-label="$app.t('ablage.copyToTitle')">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#package-plus"/></svg>
+      </button>
+      <button type="button" tabindex="-1" class="edit-bubble-btn" data-read-action="search" @click="search()"
+              :data-tip="$app.t(semantic ? 'readBubble.searchSemantic' : 'readBubble.search')"
+              :aria-label="$app.t(semantic ? 'readBubble.searchSemantic' : 'readBubble.search')">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#search"/></svg>
+      </button>
+      <button type="button" tabindex="-1" class="edit-bubble-btn" data-read-action="edit" data-hotkey="edit"
+              x-show="$app.canEdit()" @click="edit()"
+              :disabled="$app.checkLoading || $app.saveApplying != null || $app.originalHtml === null"
+              :data-tip="$app.withHotkey($app.t('readBubble.edit'), 'edit')" :aria-label="$app.t('readBubble.edit')">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
+      </button>
+    </div>
+  </template>
+</div>

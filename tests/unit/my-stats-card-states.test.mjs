@@ -107,3 +107,37 @@ test('Neu/gestrichen und Schreibort aus den Tageswerten', () => {
   assert.equal(C.computeActivity([{ date: '2026-06-01', source: 'androidapp', mobile: 1, added: 5, removed: 0 }], { active: false }).places[0].key, 'androidapp');
   assert.equal(C.computeActivity(rows, { active: true, from: '2026-07-01', to: null }).hasData, false);
 });
+
+const quiet = async (fn) => { const e = console.error; console.error = () => {}; try { await fn(); } finally { console.error = e; } };
+
+test('KI-Jobs nicht ladbar: Fehler statt «noch keine Läufe»', async () => {
+  const c = card();
+  globalThis.fetch = async () => ({ ok: false, status: 500, json: async () => ({}), headers: new Map() });
+  await quiet(() => c.loadMyJobStats());
+  assert.equal(c.myJobStats, null);
+  assert.equal(c.myJobStatsFailed, true);
+});
+
+test('Läufe eines Typs nicht ladbar: Fehler wird nicht gemerkt, erneutes Laden fragt wieder', async () => {
+  const c = card();
+  globalThis.fetch = async () => ({ ok: false, status: 500, json: async () => ({}), headers: new Map() });
+  await quiet(() => c.toggleMyJobRuns('check'));
+  assert.equal(c.myJobRunsFailed, 'check');
+  assert.equal(c.myJobRuns.check, undefined);
+  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => [{ jobId: 'a' }], headers: new Map() });
+  await c.loadMyJobRuns('check');
+  assert.equal(c.myJobRunsFailed, null);
+  assert.equal(c.myJobRuns.check.length, 1);
+});
+
+test('Karte über Mitternacht offen: gleiche Daten, neuer Tag — gemerkte Werte werden verworfen', async (t) => {
+  const c = card();
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({}) });
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-06-10T12:00:00Z') });
+  await c.loadMyStats();
+  const cellsToday = () => c.myStatsStreak().weeks.flat().filter(x => x.iso).at(-1).iso;
+  assert.equal(cellsToday(), '2026-06-10');
+  t.mock.timers.setTime(Date.parse('2026-06-11T12:00:00Z'));
+  await c.loadMyStats({ silent: true });
+  assert.equal(cellsToday(), '2026-06-11');
+});

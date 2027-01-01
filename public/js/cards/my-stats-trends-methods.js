@@ -91,6 +91,14 @@ export const myStatsTrendMethods = {
     return 'overview-streak-cell--lvl' + cell.level;
   },
 
+  myStatsStreakCellTip(cell) {
+    if (!cell?.iso) return null;
+    const date = this.myStatsDateLabel(cell.iso);
+    return cell.active
+      ? window.__app.t('mystats.cellTip', { date, min: cell.minutes })
+      : window.__app.t('mystats.cellTipNone', { date });
+  },
+
   // ── Tageszeit-Muster (24 Buckets) ────────────────────────────────────────────
   // Ohne Zeitraum das Gesamtbild `by_hour` (inkl. Stunden ohne Tag aus der Zeit
   // vor Migration 415), mit Zeitraum die Tageswerte `hours` im Fenster.

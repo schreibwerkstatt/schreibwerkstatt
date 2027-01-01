@@ -20,6 +20,7 @@ const motif = require('./tools-motif');
 const image = require('./tools-image');
 const research = require('./tools-research');
 const sources = require('./tools-sources');
+const lawTools = require('./tools-law');
 const chatHistory = require('./tools-chat-history');
 const editStatus = require('./tools-edit-status');
 const redundancy = require('./tools-redundancy');
@@ -82,6 +83,8 @@ const TOOLS = {
   read_research_item:       research.tool_read_research_item,
   search_research_passages: research.tool_search_research_passages,
   lookup_literature:        research.tool_lookup_literature,
+  lookup_law:               lawTools.tool_lookup_law,
+  search_court_decisions:   lawTools.tool_search_court_decisions,
   list_sources:             sources.tool_list_sources,
   list_book_entities:       research.tool_list_book_entities,
   generate_image:           image.tool_generate_image,
@@ -133,6 +136,9 @@ const AVAILABILITY = {
   list_research_items:      _hasResearch,
   read_research_item:       _hasResearch,
   search_research_passages: (ctx) => embed.isEnabled() && _hasResearch(ctx),
+  // Schweizer Recht: abschaltbar (websearch.opencaselaw), nur bei Büchern mit CH-Bezug.
+  lookup_law:               lawTools.lawToolsAvailable,
+  search_court_decisions:   lawTools.lawToolsAvailable,
   // Zugeordnete Quellen inkl. archivierter — derselbe Umfang wie die Liste.
   list_sources:             (ctx) => countSources(ctx.bookId) > 0,
 };

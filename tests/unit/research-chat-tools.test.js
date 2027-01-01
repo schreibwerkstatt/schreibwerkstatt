@@ -296,7 +296,7 @@ test('System-Prompt: mit propose_idee Ideen auch ohne Schreibkontext, nie als Re
   const P = await import('../../public/js/prompts/recherche.js');
   const base = ['web_search', 'propose_research_item', 'final_answer'];
   const mit = P.buildResearchChatAgentSystemPrompt('B', null, 6, [], [], {}, { toolNames: [...base, 'propose_idee', 'search_passages'] });
-  assert.match(mit, /rufe `propose_idee` auf: mit der `page_id` des Abschnitts, den du mit `search_passages` gefunden hast/);
+  assert.match(mit, /halte sie mit `propose_idee` fest[^\n]*Ruf es auf mit der `page_id` des Abschnitts, den du mit `search_passages` gefunden hast/);
   assert.match(mit, /lege sie nie mit `propose_research_item` an/);
   assert.doesNotMatch(mit, /Ohne SCHREIBKONTEXT keine Ideen/);
   const ohneSuche = P.buildResearchChatAgentSystemPrompt('B', null, 6, [], [], {}, { toolNames: [...base, 'propose_idee'] });

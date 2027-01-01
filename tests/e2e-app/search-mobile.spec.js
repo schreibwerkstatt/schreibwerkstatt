@@ -10,7 +10,7 @@ const { bootApp, selectSeededBook } = require('./_helpers/app');
 const FEEDBACK = { task: 'search', modelKey: 'm', label: 0 };
 const HITS = [
   { kind: 'research', entity_id: 16, chunk_ix: 3, title: 'Schulwegsicherheit: Wie Verkehrsberuhigungsmassnahmen Kindern im Alltag wirklich helfen', status: 'offen', snippet: 'Ein Ausschnitt aus dem Fundstück, der über mehrere Zeilen läuft und die passende Stelle zeigt.', feedback: FEEDBACK },
-  { kind: 'page', entity_id: 1, chunk_ix: 0, title: 'Der Sonntagsspaziergang', chapter: 'Zweiter Teil: Donaudampfschifffahrtsgesellschaft und andere Erinnerungen', snippet: 'Kurz.', feedback: { ...FEEDBACK, label: 1 } },
+  { kind: 'page', entity_id: 1, chunk_ix: 0, title: 'Der Sonntagsspaziergang', chapter_id: 999999, chapter: 'Zweiter Teil: Donaudampfschifffahrtsgesellschaft und andere Erinnerungen', snippet: 'Kurz.', feedback: { ...FEEDBACK, label: 1 } },
   { kind: 'page', entity_id: 2, chunk_ix: 0, title: 'Rindfleischetikettierungsüberwachungsaufgabenübertragungsgesetz', snippet: 'Kurz.', viaSummary: true, feedback: FEEDBACK },
 ];
 

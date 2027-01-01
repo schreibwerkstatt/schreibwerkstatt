@@ -43,19 +43,25 @@ async function openSample(page, { lang = false } = {}) {
   await openBookEditor(page);
 }
 
-// Abstände zwischen den Zeilenkästen, wie Word sie zählt.
+// Abstände zwischen den Zeilenkästen, wie Word sie zählt. Die Knopfzeile am
+// Abschnittsende (book-editor-page-foot) ist Bedienung, kein Satz: ihre Höhe zählt
+// nicht mit, der Raum darum herum schon.
 const measure = (page) => card(page).locator('.book-editor-stream').evaluate((stream) => {
   // Übersprungene Zeilen melden sonst ihre geschätzte Höhe.
   for (const row of stream.children) row.style.contentVisibility = 'visible';
   const out = {};
   let prev = null;
   let prevKey = null;
+  let prevCard = null;
+  let foot = 0;
   for (const el of stream.querySelectorAll('.book-editor-chapter-name, .book-editor-page-name, .book-editor-page-body > *')) {
     if (!el.textContent) continue;
     const box = el.getBoundingClientRect();
     const key = el.closest('.book-editor-page-body') && el.tagName === 'P' ? 'text' : el.textContent;
     const size = parseFloat(getComputedStyle(el).fontSize);
-    if (key !== 'text') out[key] = { before: prev === null ? null : box.top - prev, size };
+    if (key !== 'text') out[key] = { before: prev === null ? null : box.top - prev - (el.closest('.book-editor-page-card') === prevCard ? 0 : foot), size };
+    prevCard = el.closest('.book-editor-page-card');
+    foot = prevCard?.querySelector('.book-editor-page-foot')?.offsetHeight || 0;
     if (prevKey && prevKey !== 'text') out[prevKey].after = box.top - prev;
     prev = box.bottom;
     prevKey = key;

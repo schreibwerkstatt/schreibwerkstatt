@@ -70,6 +70,8 @@
 //   executeTool(name, input, ctx),
 //   consumeFinalAnswer({ finalUse, ctx, toolLog, iterNum, logger }) → finalText (JSON-String),
 //   parseFinal(finalText, logger, ctx) → antwort-String,
+//   collectedProposals?(ctx) → Array, collectFromFinal?({ finalUse, ctx }) — Nachfrage bei
+//     angekündigtem, nie abgegebenem Vorschlag (./proposal-followup.js; Default ctx.proposals),
 //   buildContextInfo({ toolLog, iter, rounds, webSearches, webResults, webQueries, citedUrls, ctx, stopReason, costUsd, antwort, logger }) → object (oder Promise),
 //     rounds: Provider-Calls dieser Antwort (Werkzeug-Runden + Synthese) — die Zahl für `iterations`.
 //     webSearches/webResults/webQueries: Server-Tool-Suchen + webStats zusammen.
@@ -116,16 +118,17 @@ const {
   buildAgenticHistory, REFUSAL_MARKER, EMPTY_ANSWER_MARKER, _ensureNonEmptyFinal,
 } = require('./history');
 const { makeFinalizer } = require('./leaked-calls');
+const { makeProposalFollowup } = require('./proposal-followup');
 const { splitServerProse } = require('./server-prose');
 const { stripHistoryNote } = require('../../../lib/chat-history-note');
 const { swissSpellingForBook, swissChatOutput } = require('../../../lib/swiss-spelling-book');
 const {
   _defaultModelFor, _estimateTokens, _fitMessagesToBudget, _synthesisError, applyChatEffort,
-  _synthesisRequestMessages, _roundAssistantTurn, synthesisToolPlan, makePhaseStatus, appendBeforeRemoval,
+  _synthesisRequestMessages, _roundAssistantTurn, synthesisToolPlan, makePhaseStatus, appendBeforeRemoval, mergeWebStats,
 } = require('./helpers');
 const { makeToolRunner } = require('./run-tools');
 const { READ_ONLY_TOOLS } = require('../chat-tools');
-const { makeToolViewer, serverToolDigest } = require('./tool-view');
+const { makeSafeToolView, serverToolDigest } = require('./tool-view');
 const { makeRunLog, persistFailedRun } = require('./run-log');
 const { throwIfAborted } = require('../../../lib/abort.js');
 
@@ -141,6 +144,12 @@ function makeAgenticChatJob(config) {
       totalCacheRead: 0, totalCacheCreation: 0, totalCacheCreation1h: 0,
       genMs: 0, lastModel: null, webSearches: 0, webResults: [], webQueries: [], unrunSearches: [], rounds: 0,
     };
+    // Verbrauch des Laufs für Job-Status, Kosten, Nachricht und Ledger.
+    const usage = () => ({
+      tokensIn: state.totalTokIn, tokensOut: state.totalTokOut,
+      cacheReadIn: state.totalCacheRead, cacheCreationIn: state.totalCacheCreation,
+      cacheCreation1hIn: state.totalCacheCreation1h, webSearches: state.webSearches,
+    });
     let session = null;
     let persisted = false;
     // Lauf-Protokoll (./run-log.js) — ausserhalb des try, damit ein gescheiterter Lauf seinen Teil-Verlauf behält.
@@ -159,7 +168,7 @@ function makeAgenticChatJob(config) {
       const jobSignal = jobAbortSignal(jobId);
       // `turn`: die aktuelle Frage, davor gekennzeichnet die unbeantworteten der letzten
       // Stunde (abgebrochener Lauf); `turnText` dieselben ohne Kennzeichnung für Suche und Titel.
-      const { buildPendingTurn } = await getPrompts(userEmail);
+      const { buildPendingTurn, proposalFollowupInstruction } = await getPrompts(userEmail);
       const { history: historyWithoutLast, turn, text: turnText } = splitCurrentTurn(buildAgenticHistory(session.id), message,
         { sessionId: session.id, formatTurn: buildPendingTurn });
       // Optional: Stufe und Deckel je Frage (Recherche-Chat, research-chat-triage.js); null = unverändert.
@@ -178,14 +187,7 @@ function makeAgenticChatJob(config) {
       const estimate = (msgs) => _estimateTokens(systemPrompt, tools, msgs, aiCfg.charsPerToken);
       // Alle Websuchen dieses Laufs: Anthropics Server-Tool (state.*) plus die eines
       // eigenen Handlers (prep.webStats). Ein Lauf nutzt einen der beiden Wege.
-      const allWeb = () => {
-        const ext = (prep.webStats && prep.webStats(ctx)) || null;
-        return {
-          searches: state.webSearches + (Number(ext?.searches) || 0),
-          results: ext?.results?.length ? [...state.webResults, ...ext.results] : state.webResults,
-          queries: ext?.queries?.length ? [...state.webQueries, ...ext.queries] : state.webQueries,
-        };
-      };
+      const allWeb = () => mergeWebStats(state, prep.webStats && prep.webStats(ctx));
 
       // Historie: optional mit Cache-Breakpoint am Ende (lib/ai/claude.js wertet die
       // Markierung aus, die übrigen Provider ignorieren sie). Erst-Kontext o.ä. steht
@@ -214,11 +216,7 @@ function makeAgenticChatJob(config) {
         if (digest) logger.info(`Server-Werkzeuge Runde ${state.rounds}: ${digest.line}`);
         // webSearches: endJobRun schreibt job.webSearches nach job_runs (Job-Statistik).
         // Nur die bezahlten Server-Suchen, wie chat_messages.web_searches.
-        updateJob(jobId, {
-          tokensIn: state.totalTokIn, tokensOut: state.totalTokOut,
-          cacheReadIn: state.totalCacheRead, cacheCreationIn: state.totalCacheCreation,
-          cacheCreation1hIn: state.totalCacheCreation1h, webSearches: state.webSearches,
-        });
+        updateJob(jobId, usage());
       };
 
       // Die Denk-Zusammenfassung (`note`) bleibt ungenutzt: ihre Sprache steuert die
@@ -245,6 +243,7 @@ function makeAgenticChatJob(config) {
         const forceTool = synthesis && callTools.some(t => t?.name === 'final_answer') ? 'final_answer' : null;
         const result = await bookOnFailure(() => ai.callAIWithTools(msgs, systemPrompt, callTools, onProgress, undefined, jobSignal, config.callProvider, forceTool ? { forceTool } : undefined), accumulate);
         fallbackAllowed = false;
+        lastTurn = { messages: [...msgs], result };
         state.rounds++;
         accumulate(result);
         providerStops.push(result.stopReason || '-');
@@ -256,16 +255,11 @@ function makeAgenticChatJob(config) {
       };
 
       const providerStops = [];
+      let lastTurn = null; // Request + Antwort des letzten Calls (Nachfrage)
       // Synthese ohne serverseitige Werkzeuge (siehe Kopfkommentar).
       const { synthTools, removalMessage } = synthesisToolPlan(tools, !!ai.providerSupportsToolRemoval?.(provider));
-      // Lesbare Sicht pro Aufruf (Werkzeug-Verlauf im UI); darf den Lauf nie stören.
-      const describeTool = makeToolViewer(ctx);
-      const toolView = (name, input, out, ok) => {
-        try { return describeTool(name, input, out, ok); } catch (e) {
-          logger.warn(`Werkzeug-Sicht für ${name} fehlgeschlagen: ${e.message}`);
-          return null;
-        }
-      };
+      // Lesbare Sicht pro Aufruf (Werkzeug-Verlauf im UI).
+      const toolView = makeSafeToolView(ctx, logger);
       let finalText = null;
       let stopReason = null;
       let iter = 0;
@@ -524,6 +518,16 @@ function makeAgenticChatJob(config) {
       // leer: der Marker, nicht ein leerer Ballon.
       let antwort = stripHistoryNote(rawAnswer);
       if (rawAnswer && !antwort) antwort = EMPTY_ANSWER_MARKER;
+      const answerCites = citedUrls; // die Nachfrage ist ein eigener Call
+      const followup = makeProposalFollowup({
+        collected: () => (config.collectedProposals ? config.collectedProposals(ctx) : ctx.proposals) || [],
+        collectFromFinal: config.collectFromFinal ? ({ finalUse }) => config.collectFromFinal({ finalUse, ctx }) : null,
+        collectTools, tools, runTools, call, logger, lastTurn: () => lastTurn, rounds: () => state.rounds,
+        withinBudget: (msgs) => state.totalTokIn < inputTokenCap && estimate(msgs) <= tokenBudget,
+        instructionFor: proposalFollowupInstruction,
+        onStart: () => phaseStatus.set({ statusText: 'job.phase.agentProposals', progress: 94 }, { statusText: 'job.phase.agentProposals' }),
+      });
+      const missingProposal = await followup(antwort, stopReason);
       // Schweizer Buch ohne ß: Antwort und gesammelte Vorschläge auf ss, für alle vier
       // agentischen Chats an dieser einen Stelle (lib/swiss-spelling-book.js).
       const swiss = stopReason !== 'refusal' && await swissSpellingForBook(session.book_id, session.user_email || userEmail);
@@ -534,24 +538,20 @@ function makeAgenticChatJob(config) {
       // Kosten und die Spalte web_searches (Basis des Kosten-Ledgers) nur mit den
       // bezahlten Server-Tool-Suchen; context_info zeigt alle.
       const answerUsd = costUsd({
-        provider, model, tokensIn: state.totalTokIn, tokensOut: state.totalTokOut,
-        cacheReadIn: state.totalCacheRead, cacheCreationIn: state.totalCacheCreation,
-        cacheCreation1hIn: state.totalCacheCreation1h, webSearches: state.webSearches,
+        provider, model, ...usage(),
       });
       const web = allWeb();
       // Darf async sein (Buch-Chat: Volltext-Prüfung nur nach einem Deckel-Abbruch).
       const contextInfo = await config.buildContextInfo({
         toolLog, iter, rounds: state.rounds, webSearches: web.searches, webResults: web.results,
-        webQueries: web.queries, citedUrls, ctx, stopReason, costUsd: answerUsd, antwort, logger,
+        webQueries: web.queries, citedUrls: answerCites, ctx, stopReason, costUsd: answerUsd, antwort, logger,
       });
       // Runden-Protokoll für alle agentischen Chats gleich (Werkzeug-Verlauf im UI).
       if (rounds.length) contextInfo.tool_rounds = rounds;
+      if (missingProposal) contextInfo.missing_proposal = missingProposal;
       if (swiss) swissChatOutput({ proposals: contextInfo.proposals });
       const assistantMsgId = insertAssistantMessage(session.id, {
-        content: antwort, contextInfo, vorschlaege: ctx.vorschlaege?.length ? ctx.vorschlaege : null, provider, model, tps: tpsVal,
-        tokensIn: state.totalTokIn, tokensOut: state.totalTokOut,
-        cacheReadIn: state.totalCacheRead, cacheCreationIn: state.totalCacheCreation,
-        cacheCreation1hIn: state.totalCacheCreation1h, webSearches: state.webSearches,
+        content: antwort, contextInfo, vorschlaege: ctx.vorschlaege?.length ? ctx.vorschlaege : null, provider, model, tps: tpsVal, ...usage(),
       });
       persisted = true;
 
@@ -585,9 +585,7 @@ function makeAgenticChatJob(config) {
         recordChatLedgerEntry({
           jobId, userEmail: session.user_email || userEmail, kind: session.kind, bookId: session.book_id,
           provider, model: state.lastModel || _defaultModelFor(provider),
-          tokensIn: state.totalTokIn, tokensOut: state.totalTokOut,
-          cacheReadIn: state.totalCacheRead, cacheCreationIn: state.totalCacheCreation,
-          cacheCreation1hIn: state.totalCacheCreation1h, webSearches: state.webSearches,
+          ...usage(),
         });
       }
       if (e.name !== 'AbortError') logger.error(`${config.errLabel}-Fehler: ${e.message}`, { stack: e.stack });

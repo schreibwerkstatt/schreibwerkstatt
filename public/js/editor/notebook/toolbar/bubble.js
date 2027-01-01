@@ -6,7 +6,7 @@
 //   • `selectionchange`, Scroll und visualViewport melden sich nur an
 //     (`_scheduleBubble`); gerechnet wird höchstens einmal je Frame.
 //   • Solange die Maus zieht oder Shift+Pfeil markiert, bleibt sie aus — sie
-//     erscheint, wenn die Markierung steht (Listener in editor-toolbar-card.js).
+//     erscheint, wenn die Markierung steht (bubble-gesture.js).
 //   • Wo sie hängt, entscheidet toolbar/bubble-anchor.js; liegt die Markierung
 //     ausserhalb des sichtbaren Bandes oder des Schreibfelds, bleibt sie aus.
 //   • Solange Text gezogen wird, bleibt sie aus (sie finge den Drop ab);
@@ -17,7 +17,6 @@
 
 import { getEditEl, caretRangeIn, applyInlineCommand, historyStep } from './_shared.js';
 import { restoreEditorRange } from './caret-panel.js';
-import { computePopoverPos } from '../../../popover-anchor.js';
 import { visibleBand } from '../../../viewport-band.js';
 import { isImeComposing } from '../../../utils/keys.js';
 import { normalizeSynonymWord } from '../../shared/synonym-text.js';
@@ -25,26 +24,8 @@ import { msgConvertTargets, msgUnwrapTargets } from './msg-convert.js';
 import { slashConvertTargets } from './slash-convert.js';
 import { bubbleAnchor } from './bubble-anchor.js';
 import { clipBand, watchBubbleLayout } from './bubble-layout.js';
+import { bubbleButtons, bubblePlace, roveBubble, sameRange, selForward, whenBubbleMeasured } from './bubble-place.js';
 import { inlineInert } from './inline-inert.js';
-
-// Schätzung für den ersten Frame, solange die Bubble noch `display:none` ist.
-const BUBBLE_EST_W = 260;
-const BUBBLE_EST_H = 40;
-
-// Tasten, mit denen Shift eine Markierung zieht: die Bubble wartet, bis Shift
-// losgelassen ist.
-export const BUBBLE_SELECT_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
-
-const sameRange = (a, b) => a && b
-  && a.startContainer === b.startContainer && a.startOffset === b.startOffset
-  && a.endContainer === b.endContainer && a.endOffset === b.endOffset;
-
-// Steht der Fokus (das bewegliche Ende) hinten? Programmatisch gesetzte
-// Auswahl meldet `direction: 'none'` — dann vorwärts.
-function selForward(sel, range) {
-  if (sel.direction) return sel.direction !== 'backward';
-  return !(sel.focusNode === range.startContainer && sel.focusOffset === range.startOffset);
-}
 
 function commandState(cmd) {
   try { return document.queryCommandState(cmd); } catch { return false; }
@@ -92,7 +73,7 @@ export const bubbleMethods = {
     if (this.slashShow) { this._hideBubble(); return; }
     // Fokus in der Bubble (Alt+F10): sie bleibt, wie sie ist.
     if (this._bubbleHasFocus()) return;
-    if (this._bubblePointerDown || this._bubbleKeySelecting || this._bubbleDragging) { this._hideBubble(); return; }
+    if (this._bubbleGesture?.busy) { this._hideBubble(); return; }
     const sel = document.getSelection();
     if (!sel || sel.rangeCount === 0 || sel.isCollapsed) {
       this._bubbleDismissed = null;
@@ -110,7 +91,7 @@ export const bubbleMethods = {
     const band = clipBand(editEl, visibleBand());
     const anchor = band && bubbleAnchor(Array.from(range.getClientRects()), band, {
       forward: selForward(sel, range),
-      touch: this._bubbleLastPointer === 'touch',
+      touch: !!this._bubbleGesture?.touch,
     });
     if (!anchor) { this._hideBubble(); return; }
     const wasShown = this.bubbleShow;
@@ -120,7 +101,7 @@ export const bubbleMethods = {
     this.bubbleShow = true;
     // Breite ändert sich mit den Knöpfen: im nächsten Frame gemessen.
     if ((!wasShown || changed) && typeof requestAnimationFrame === 'function') {
-      this._placeBubbleMeasured(3);
+      whenBubbleMeasured(() => this.$refs?.bubble, () => this.bubbleShow, () => this._placeBubble());
     }
   },
 
@@ -141,30 +122,12 @@ export const bubbleMethods = {
     return before !== row();
   },
 
-  // Zweiter Pass mit gemessener Breite. `x-show` blendet die Leiste erst per
-  // requestAnimationFrame ein: im ersten Frame misst sie noch 0, gerechnet
-  // würde dann mit der Schätzung, und die breitere Leiste ragte am rechten
-  // Rand hinaus. Darum je Frame nachfassen, bis sie messbar ist.
-  _placeBubbleMeasured(tries) {
-    requestAnimationFrame(() => {
-      if (!this.bubbleShow) return;
-      if (!this.$refs?.bubble?.offsetWidth && tries > 1) { this._placeBubbleMeasured(tries - 1); return; }
-      this._placeBubble();
-    });
-  },
-
   _placeBubble() {
-    const anchor = this._bubbleAnchor;
-    if (!anchor) return;
-    const el = this.$refs?.bubble;
-    const measured = !!el?.offsetWidth;
-    const w = measured ? el.offsetWidth : BUBBLE_EST_W;
-    const h = measured ? el.offsetHeight : BUBBLE_EST_H;
-    const { top, left } = computePopoverPos(anchor.rect, w, h, { align: 'center', prefer: anchor.prefer, band: visibleBand() });
+    if (!this._bubbleAnchor) return;
+    const { left, top, tipSide } = bubblePlace(this._bubbleAnchor, this.$refs?.bubble);
     this.bubbleX = left;
     this.bubbleY = top;
-    // Tooltip der Knöpfe auf die Seite, die der Markierung abgewandt ist.
-    this.bubbleTipSide = top >= anchor.rect.bottom ? 'bottom' : 'top';
+    this.bubbleTipSide = tipSide;
   },
 
   _applyInline(command) {
@@ -208,14 +171,8 @@ export const bubbleMethods = {
     return false;
   },
 
-  _bubbleButtons() {
-    const el = this.$refs?.bubble;
-    if (!el) return [];
-    return Array.from(el.querySelectorAll('button')).filter((b) => b.getClientRects().length > 0);
-  },
-
   _focusBubble() {
-    const btns = this._bubbleButtons();
+    const btns = bubbleButtons(this.$refs?.bubble);
     if (!btns.length) return;
     this._bubbleKbRange = caretRangeIn(getEditEl())?.cloneRange() || null;
     btns[0].focus();
@@ -230,14 +187,10 @@ export const bubbleMethods = {
 
   _onBubbleKeydown(e) {
     if (isImeComposing(e)) return;
-    const btns = this._bubbleButtons();
+    const btns = bubbleButtons(this.$refs?.bubble);
     const i = btns.indexOf(document.activeElement);
     if (i < 0) return;
-    const go = (j) => { e.preventDefault(); btns[(j + btns.length) % btns.length].focus(); };
-    if (e.key === 'ArrowRight') return go(i + 1);
-    if (e.key === 'ArrowLeft') return go(i - 1);
-    if (e.key === 'Home') return go(0);
-    if (e.key === 'End') return go(btns.length - 1);
+    if (roveBubble(e, btns)) return;
     // Enter/Leertaste: erst die Markierung im Editor zurück, dann wirkt der
     // Knopf darauf (seine Aktion liest die Selektion des Dokuments).
     if (e.key === 'Enter' || e.key === ' ') {

@@ -76,8 +76,6 @@ html[data-app-loading] body { visibility: hidden; }
 body {
   font-family: var(--font-sans);
   color: var(--color-text);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
   /* Inter-Features: kern/liga/calt sind in den meisten Browsern Default,
      hier explizit fuer Konsistenz. cv11 schaltet Inter auf das einstoeckige a
@@ -90,6 +88,12 @@ body {
   padding: var(--space-md) var(--space-sm) 56px;
   max-width: 860px;
   margin: 0 auto;
+}
+
+/* Schlankere Glättung (macOS) nur auf hochauflösenden Bildschirmen — bei
+   normaler Pixeldichte wird die Schrift damit blass. */
+@media (min-resolution: 1.5dppx) {
+  body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
 }
 
 @media (min-width: 600px) {

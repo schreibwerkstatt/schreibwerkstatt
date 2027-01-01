@@ -5,14 +5,11 @@ const crypto = require('crypto');
 const express = require('express');
 const compression = require('compression');
 const helmet = require('helmet');
-const session = require('express-session');
-const SqliteStore = require('better-sqlite3-session-store')(session);
 const path = require('path');
 const fs = require('fs');
 const logger = require('./logger');
 const { runWithContext } = require('./lib/log-context');
 const { triggerFromHeader } = require('./lib/job-trigger');
-const { setSessionFingerprintCookie } = require('./lib/session-fingerprint');
 
 // DB-Setup + Migrationen laufen beim Import
 const { db } = require('./db/schema');
@@ -20,7 +17,7 @@ const appUsers = require('./db/app-users');
 const { tokenAwareSession } = require('./lib/token-session');
 const { deviceScopeGate } = require('./lib/device-scopes');
 const { ensureAdminFromEnv, touchUserLastSeen, addUserActivity } = appUsers;
-const { requestSignalsActivity, makeActivityCounter } = require('./lib/user-activity');
+const { makeActivityMiddleware } = require('./lib/user-activity');
 const appSettings = require('./lib/app-settings');
 const { getVersion } = require('./lib/version');
 const { normalizeAnalyticsUrl, analyticsProps, bindAnalyticsClicks } = require('./lib/analytics-url');
@@ -157,31 +154,10 @@ if (!sessionSecret) {
   }
 }
 
-const sessionStore = new SqliteStore({
-  client: db,
-  expired: { clear: true, intervalMs: 15 * 60 * 1000 }, // alle 15 min abgelaufene Sessions löschen
-});
-// Index auf expire — Store-GC scannt `WHERE datetime('now') > datetime(expire)`.
-db.prepare('CREATE INDEX IF NOT EXISTS idx_sessions_expire ON sessions(expire)').run();
-
 // Token-Requests (Metrics-Scraper, native Clients) laufen an express-session
 // vorbei auf einer In-Memory-Session — sonst eine DB-Zeile pro Request, siehe
 // lib/token-session.js.
-app.use(tokenAwareSession(session({
-  store: sessionStore,
-  secret: sessionSecret,
-  resave: false,
-  saveUninitialized: false,
-  cookie: {
-    maxAge: 7 * 24 * 60 * 60 * 1000, // 7 Tage
-    // `'auto'` leitet `secure` aus `req.secure` ab — funktioniert dank
-    // `app.set('trust proxy', 1)` hinter NGINX/Traefik via `X-Forwarded-Proto`.
-    // Eliminiert die Abhängigkeit zu APP_URL beim Boot (jetzt in app_settings).
-    secure: 'auto',
-    httpOnly: true,
-    sameSite: 'lax',
-  },
-})));
+app.use(tokenAwareSession(require('./lib/session-store').makeSessionMiddleware({ db, secret: sessionSecret })));
 
 if (LOCAL_DEV_MODE) {
   logger.warn('LOCAL_DEV_MODE aktiv – OAuth wird übersprungen, automatische Dev-Session!');
@@ -423,32 +399,8 @@ app.use(deviceScopeGate);
 app.use(require('./lib/demo-guard').demoGuard()); // Grenzen des oeffentlichen Demo-Kontos, vor jedem Body-Parser
 
 // ── Aktivitäts-Tracking ──────────────────────────────────────────────────────
-// Aktive Zeit pro User und Tag (lib/user-activity.js: pro User statt pro
-// Session, nur bewusste Nutzung). `app_users.last_seen_at` wird nur alle 60 s in
-// die DB geschrieben, um Write-Last niedrig zu halten.
-const LAST_SEEN_THROTTLE_MS = 60 * 1000;
-const recordUserActivity = makeActivityCounter({ add: addUserActivity });
-app.use((req, res, next) => {
-  const email = req.session?.user?.email;
-  if (!email) return next();
-  require('./lib/sentry').setRequestUser(email); // pseudonyme ID, aus ohne SENTRY_DSN
-  const now  = Date.now();
-  if (requestSignalsActivity(req)) {
-    try { recordUserActivity(email, now); }
-    catch (e) { logger.warn('addUserActivity: ' + e.message); }
-  }
-  if (!req.session.loginAt) req.session.loginAt = now; // Fallback für Sessions aus Zeit vor diesem Feature
-  // Rueckfall fuer den Sitzungs-Fingerprint (lib/session-fingerprint.js): die
-  // Login-Antworten setzen ihn selbst, hier bekommt ihn jede Session, die es
-  // schon vor diesem Cookie gab. Setzt nur bei Abweichung, also einmal.
-  setSessionFingerprintCookie(req, res);
-  if (now - (req.session.lastSeenPersisted || 0) > LAST_SEEN_THROTTLE_MS) {
-    try { touchUserLastSeen(email, new Date(now).toISOString()); }
-    catch (e) { logger.warn('touchUserLastSeen: ' + e.message); }
-    req.session.lastSeenPersisted = now;
-  }
-  next();
-});
+// Aktive Zeit, «zuletzt gesehen» und Verlängerung der Session: lib/user-activity.js.
+app.use(makeActivityMiddleware({ addUserActivity, touchUserLastSeen }));
 
 // ── Geschützte Routen ────────────────────────────────────────────────────────
 app.use(proxiesRouter);

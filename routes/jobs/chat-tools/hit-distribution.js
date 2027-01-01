@@ -12,6 +12,7 @@
 // über Wochen zieht, zeigt sich genau als solche Häufung.
 
 const { htmlToPlainText } = require('../../../lib/html-text');
+const { mapPaced } = require('../../../lib/yield-loop');
 const { regexCount } = require('./regex-scan');
 const { datedPages, MAX_SEARCH_RESULTS } = require('./shared');
 
@@ -37,6 +38,9 @@ function bucketHits(countsByPage, edByPage) {
   return { unit: byMonth ? 'monat' : 'jahr', text: parts.join(', ') };
 }
 
+/** Klartexte aller Abschnitte, in Scheiben — es kann das ganze Buch sein. */
+const pageTexts = (pages) => mapPaced(pages, p => htmlToPlainText(p.body_html || ''));
+
 /** Verteilung aller Treffer über die durchsuchten Abschnitte — nur in Büchern
  *  mit datierten Abschnitten; `null` sonst oder am Zeitdeckel (dann fehlte ein
  *  Teil, und eine lückenhafte Verteilung wäre ein falscher Befund).
@@ -44,7 +48,7 @@ function bucketHits(countsByPage, edByPage) {
 async function hitDistribution(ctx, source, pages, texts = null) {
   const dated = datedPages(ctx);
   if (!dated.length || !pages.length) return null;
-  const all = texts || pages.map(p => htmlToPlainText(p.body_html || ''));
+  const all = texts || await pageTexts(pages);
   const { counts, timeout } = await regexCount(source, all, ctx.jobSignal);
   if (timeout) return null;
   const byPage = new Map();
@@ -71,4 +75,4 @@ function cappedFields(maxResults, dist) {
   };
 }
 
-module.exports = { bucketHits, hitDistribution, cappedFields };
+module.exports = { bucketHits, hitDistribution, pageTexts, cappedFields };

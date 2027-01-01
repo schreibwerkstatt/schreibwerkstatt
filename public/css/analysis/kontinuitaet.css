@@ -164,4 +164,86 @@
   padding: var(--space-xs) 0;
 }
 .nameguard-accept-btn { margin-left: auto; }
+
+/* ── Leiste «Kontinuität» neben dem Notebook-Editor ──────────────────────────
+   partials/kontinuitaet-aside.html; Spalte und Höhe aus layout/aside-split.css.
+   Rhythmus wie Ablage und Referenz: eine Linie trennt Befunde, innen Abstand. */
+.kont-aside-list,
+.kont-aside-stellen {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.kont-aside-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-md) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.kont-aside-item:first-child { padding-top: 0; }
+.kont-aside-item--handled .kont-aside-text,
+.kont-aside-item--handled .kont-aside-stellen { color: var(--color-muted); }
+.kont-aside-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+.kont-aside-text {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: var(--lh-base);
+  overflow-wrap: anywhere;
+}
+/* Eine Stelle = eine Zeile als Knopf; ohne Sprungziel steht sie als Text da. */
+.kont-aside-stelle {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+  width: 100%;
+  min-height: 0;
+  padding: var(--space-xs) 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--font-size-sm);
+  text-align: start;
+  cursor: pointer;
+}
+.kont-aside-stelle:hover:not(:disabled) { background: var(--color-surface); }
+.kont-aside-stelle:disabled,
+.kont-aside-stelle:disabled:hover { background: none; cursor: default; opacity: 1; color: inherit; }
+.kont-aside-stelle > .icon { flex-shrink: 0; align-self: center; color: var(--color-subtle); }
+.kont-aside-stelle-where {
+  flex: 0 0 auto;
+  min-width: 2rem;
+  font-size: var(--font-size-xs);
+  color: var(--color-muted);
+}
+.kont-aside-stelle-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.kont-aside-stelle-place {
+  display: block;
+  font-size: var(--font-size-xs);
+  color: var(--color-muted);
+}
+.kont-aside-stelle-quote { font-style: italic; }
+.kont-aside-item .kontinuitaet-empfehlung,
+.kont-aside-item .kontinuitaet-detail-actions { margin-top: 0; }
+.kont-aside-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-sm);
+  padding-top: var(--space-md);
+  font-size: var(--font-size-sm);
+  color: var(--color-muted);
+}
+
 }

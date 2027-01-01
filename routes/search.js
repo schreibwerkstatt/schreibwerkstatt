@@ -11,6 +11,9 @@
 //           updated | book_order — alles ausser Relevanz ordnet die ganze
 //           Treffermenge (gedeckelt) in lib/search/sort.js; locale (de|en)
 //           bestimmt den Titelvergleich.
+//   - chapters: Komma-Liste von Kapitel-IDs (nur mit book_id) — nur Eintraege dieser
+//           Kapitel samt Unterkapiteln (db/search-chapter-scope.js); gilt auch fuer
+//           /search/semantic.
 //   - closed_last=1: abgeschlossene Treffer (CLOSED_STATUS in lib/search/sort.js) hinter
 //           alle uebrigen, vor dem Seitenschnitt (Command-Palette).
 //   - Daten pro User (Figuren, Schauplaetze, Szenen, Ideen, Songs) nur aus dem
@@ -25,6 +28,8 @@
 //   - nav_id:    ID, mit der die Oberflaeche den Treffer oeffnet — bei
 //                figure/location die TEXT-ID (fig_id/loc_id), sonst = entity_id.
 //                Siehe lib/search.js#attachNavIds.
+//   - chapter_id, chapter: nur bei Abschnitten mit Kapitel (lib/search/page-chapters.js),
+//                auch in der sinngemässen Suche.
 //   - status:    Arbeitsstand bei Arten mit Stufe (Ideen, Recherche, Beats —
 //                lib/search/sort.js#attachStatus), sonst fehlt das Feld;
 //                archived: true bei archivierten Recherche-Fundstuecken.
@@ -39,6 +44,7 @@ const { guardBook, sessionEmail, requireBook } = require('../lib/acl');
 const bookAccess = require('../db/book-access');
 const searchIndex = require('../lib/search');
 const searchSort = require('../lib/search/sort');
+const { attachChapters } = require('../lib/search/page-chapters');
 const semanticChunks = require('../db/semantic-chunks');
 const embed = require('../lib/embed');
 const semanticRetrieval = require('../lib/semantic-retrieval');
@@ -48,6 +54,7 @@ const { pageTitle } = require('../db/content-names');
 const { snippetsForHits } = require('../lib/snippet-rerank');
 const { decorateSemanticHits } = require('../lib/semantic-learning/runtime');
 const pageSummaries = require('../db/page-summaries');
+const { entityIdsInChapters } = require('../db/search-chapter-scope');
 
 const router = express.Router();
 
@@ -64,13 +71,25 @@ function _parseKinds(raw) {
   return filtered.length ? filtered : DEFAULT_KINDS;
 }
 
+// Kapitel-Filter (`chapters=1,2`): null = Parameter fehlt oder ist leer, undefined =
+// ungültig. Ungültiges wird abgelehnt, nie ignoriert — sonst käme still das ganze Buch.
+const CHAPTERS_MAX = 1000;
+function _parseChapters(raw) {
+  const parts = String(raw ?? '').split(',').map(x => x.trim()).filter(Boolean);
+  if (!parts.length) return null;
+  const ids = parts.map(toIntId);
+  return ids.length <= CHAPTERS_MAX && ids.every(Boolean) ? [...new Set(ids)] : undefined;
+}
+const _chapterLog = (chapters) => (chapters
+  ? ` · Kapitel ${chapters.slice(0, 10).join(',')}${chapters.length > 10 ? '…' : ''}` : '');
+
 // Eine Zeile je Volltextsuche mit dem Suchtext (Info-Level, Logging-Regel
 // «so viel wie möglich»). Palette und Suchkarte suchen beim Tippen (entprellt),
 // darum stehen auch Zwischenstände da; `via` trennt die Palette (`src=palette`)
 // von der Suchkarte. JSON.stringify hält Zeilenumbrüche im Suchtext aus dem Log.
-function _logFulltext(req, { q, bookId, kinds, sort, offset, result, ms }) {
+function _logFulltext(req, { q, bookId, chapters, kinds, sort, offset, result, ms }) {
   const via = req.query.src === 'palette' ? 'palette' : 'suche';
-  const scope = bookId ? `buch ${bookId}` : 'alle Bücher';
+  const scope = bookId ? `buch ${bookId}${_chapterLog(chapters)}` : 'alle Bücher';
   const page = offset ? ` · ab ${offset}` : '';
   const fb = result.fallback ? ' · Trigram-Fallback' : '';
   logger.info(`[search] Volltext ${JSON.stringify(q)} via ${via} · ${scope} · ${kinds.join(',')} · ${sort}${page} → ${(result.hits || []).length} Treffer${result.more ? '+' : ''}${fb} (${ms} ms)`);
@@ -92,6 +111,8 @@ router.get('/', async (req, res) => {
   }
 
   const kinds = _parseKinds(req.query.kind);
+  const chapters = _parseChapters(req.query.chapters);
+  if (chapters === undefined || (chapters && !bookId)) return res.status(400).json({ error_code: 'INVALID_VALUE' });
   const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
   const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
   const sort = searchSort.parseSort(req.query.sort);
@@ -105,11 +126,12 @@ router.get('/', async (req, res) => {
 
   const t0 = performance.now();
   try {
-    const scope = { allowedBookIds, kinds, bookId, limit, offset, user: email };
+    const restrictTo = chapters ? entityIdsInChapters(bookId, chapters, kinds) : null;
+    const scope = { allowedBookIds, kinds, bookId, limit, offset, user: email, restrictTo };
     const result = sort === 'relevance' && !closedLast
       ? searchIndex.query(q, scope)
       : await searchSort.querySorted(q, { ...scope, sort, closedLast, locale: String(req.query.locale || '') });
-    _logFulltext(req, { q, bookId, kinds, sort: closedLast ? `${sort}+closed_last` : sort, offset, result, ms: Math.round(performance.now() - t0) });
+    _logFulltext(req, { q, bookId, chapters, kinds, sort: closedLast ? `${sort}+closed_last` : sort, offset, result, ms: Math.round(performance.now() - t0) });
     res.json({
       // nav_id = ID, mit der die Oberflaeche den Treffer oeffnet (siehe
       // lib/search.js#attachNavIds). Nur hier angehaengt, nicht in query():
@@ -295,7 +317,7 @@ async function _resolveSemanticHits(hits, bookId, email, query = '', { modeLike 
   // Gleiche Aufloesung wie im FTS-Pfad: `semantic_chunks.entity_id` ist bei
   // `figure`/`location` der INTEGER-PK, die Karten kennen nur fig_id/loc_id.
   // Status-Plakette (Recherche) wie im FTS-Pfad.
-  return searchSort.attachStatus(searchIndex.attachNavIds(out));
+  return searchSort.attachStatus(searchIndex.attachNavIds(attachChapters(out)));
 }
 
 // AbortController, der feuert, wenn der Client die Verbindung schliesst, bevor
@@ -342,6 +364,9 @@ router.get('/semantic', async (req, res) => {
   const kinds = rawKinds.length ? rawKinds : SEMANTIC_KINDS;
   const topK = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 50);
 
+  const chapters = _parseChapters(req.query.chapters);
+  if (chapters === undefined) return res.status(400).json({ error_code: 'INVALID_VALUE' });
+
   const likeKind = String(req.query.like_kind || '').trim();
   const q = (req.query.q || '').toString().trim();
   const ac = _clientAbort(res);
@@ -351,6 +376,7 @@ router.get('/semantic', async (req, res) => {
   let outcome = null;
   let hitCount = 0;
   let logIt = false;
+  let restrictTo = null;
   const resolveTimed = async (hits, query, opts = {}) => {
     const t = performance.now();
     const r = await _resolveSemanticHits(hits, bookId, email, query, { ...opts, signal, timings: tm });
@@ -360,6 +386,7 @@ router.get('/semantic', async (req, res) => {
   };
 
   try {
+    if (chapters) restrictTo = entityIdsInChapters(bookId, chapters, [...kinds, 'summary']);
     if (likeKind) {
       if (!SEMANTIC_KINDS.includes(likeKind)) return res.status(400).json({ error_code: 'INVALID_LIKE_KIND' });
       // Quelle MUSS in diesem Buch (und bei User-Daten beim User) liegen, bevor
@@ -373,7 +400,7 @@ router.get('/semantic', async (req, res) => {
       // lib/semantic-retrieval#similarToEntity). Kein Hybrid — hier gibt es keinen
       // Anfragetext für die FTS-Seite.
       logIt = true;
-      const sim = await semanticRetrieval.similarToEntity(bookId, likeKind, likeId, { kinds, topK, user: email, signal, timings: tm });
+      const sim = await semanticRetrieval.similarToEntity(bookId, likeKind, likeId, { kinds, topK, user: email, restrictTo, signal, timings: tm });
       const notIndexed = !!sim.notIndexed || !semanticRetrieval.indexReady(bookId);
       const likeQuery = semanticChunks.getEntityText(likeKind, likeId, embed.getConfig().model, 2000);
       const hits = sim.notIndexed ? [] : await resolveTimed(sim.hits, likeQuery, { modeLike: true });
@@ -390,7 +417,7 @@ router.get('/semantic', async (req, res) => {
     // finden ein Geschehen, das der Text nur umschreibt (docs/inhaltsangaben.md).
     const queryKinds = kinds.includes('page') ? [...kinds, 'summary'] : kinds;
     const raw = await semanticRetrieval.semanticQuery(bookId, q, {
-      kinds: queryKinds, topK, user: email, perEntity: semanticRetrieval.PASSAGES_PER_ENTITY, signal,
+      kinds: queryKinds, topK, user: email, restrictTo, perEntity: semanticRetrieval.PASSAGES_PER_ENTITY, signal,
       rerankGate: false, // Liste zum Lesen: Reranker ordnet nur (lib/semantic-retrieval#semanticQuery)
       timings: tm,
     });
@@ -406,13 +433,13 @@ router.get('/semantic', async (req, res) => {
     // was sie kann, statt einer leeren Fehlerkarte. `lexicalFallback` sagt der
     // Karte, dass das keine Bedeutungs-Treffer sind. Wortsuche im ODER-Modus wie
     // die Hybrid-Stufe (ganze Sätze als Anfrage).
-    const lexical = !likeKind && q.length >= 2 ? _lexicalFallback(q, { bookId, kinds, topK, email }) : null;
+    const lexical = !likeKind && q.length >= 2 ? _lexicalFallback(q, { bookId, kinds, topK, email, restrictTo }) : null;
     if (lexical?.length) return res.json({ hits: lexical, mode: 'semantic', lexicalFallback: true });
     res.status(503).json({ error_code: 'EMBED_UNAVAILABLE' });
   } finally {
     if (logIt) {
       const label = likeKind ? `ähnlich zu ${likeKind}` : JSON.stringify(q.length > 60 ? q.slice(0, 59) + '…' : q);
-      _logSemanticTiming({ label, tm, total: Math.round(performance.now() - t0), hits: hitCount, outcome });
+      _logSemanticTiming({ label: label + _chapterLog(chapters), tm, total: Math.round(performance.now() - t0), hits: hitCount, outcome });
     }
   }
 });
@@ -421,11 +448,11 @@ router.get('/semantic', async (req, res) => {
 // Kinds, die der Volltext-Index kennt (Welt-Fakten nicht). null/leer = nichts zu
 // liefern — dann bleibt es bei der Fehlermeldung (eine leere Liste unter «Wort-
 // suche» verschwiege, dass die eigentliche Suche ausgefallen ist).
-function _lexicalFallback(q, { bookId, kinds, topK, email }) {
+function _lexicalFallback(q, { bookId, kinds, topK, email, restrictTo }) {
   const ftsKinds = kinds.filter(k => searchIndex.VALID_KINDS.has(k));
   if (!ftsKinds.length) return null;
   try {
-    const r = searchIndex.query(q, { bookId, kinds: ftsKinds, limit: topK, anyTerms: true, user: email });
+    const r = searchIndex.query(q, { bookId, kinds: ftsKinds, limit: topK, anyTerms: true, user: email, restrictTo });
     return searchSort.attachStatus(searchIndex.attachNavIds(r.hits || []));
   } catch (e) {
     logger.warn(`[search] Wortsuche als Ersatz fehlgeschlagen: ${e.message}`);

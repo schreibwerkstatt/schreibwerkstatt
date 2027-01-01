@@ -31,13 +31,13 @@ Im schlanken Lauf **kein Prod-Zugriff**. Prod nur, wenn der User es verlangt, ei
 
 Agenten in einer Nachricht starten: `Agent` mit `subagent_type: "bereich-review"`, **`model: "sonnet"`**, ohne `isolation` ([bereich-review.md](../agents/bereich-review.md)). Kennt die Sitzung den Typ nicht, `general-purpose` mit `model: "sonnet"` und dem Auftrag, zuerst diese Agent-Datei zu lesen und zu befolgen. Jeder bekommt Linsen, Dateiliste, einen Satz zum Zweck des Bereichs und die Liste des Entschiedenen — **keine eigenen Vermutungen**. Struktur und Bedienung am Code nimmt der Agent nur aus dem ohnehin Gelesenen mit (keine eigene Linse, keine Playwright-Bilder, kein eigener Server).
 
-**Selbst** verfolgt die Sitzung unterdessen die wichtigsten ein bis zwei Abläufe vom Klick bis zur DB und zurück. Dabei die [typischen Bruchstellen](../../docs/review-bruchstellen.md) anwenden.
+**Laufen Agenten, liest die Sitzung denselben Code nicht parallel**, sondern wartet auf die Ergebnisse. Prüft sie ohne Agenten selbst, verfolgt sie die wichtigsten ein bis zwei Abläufe vom Klick bis zur DB und zurück und wendet die [typischen Bruchstellen](../../docs/review-bruchstellen.md) an. **Why:** der grösste Teil des Verbrauchs fällt in der Hauptsitzung an, nicht in den Agenten; jede dort gelesene Datei wird bei jedem weiteren Call mitbezahlt.
 
 **Keine Zusatzrunden:** kein Abdeckungs-Nachvergeben für ungelesene Restdateien, keine zweite Runde, kein extra Fix-Review-Agent. Was ein Agent offen lässt, liest die Sitzung nur, wenn es einen konkreten Verdacht trifft.
 
 ## 4. Jeden Verdacht widerlegen, bevor er in den Bericht kommt
 
-Das macht die **Sitzung selbst** — ohne Widerleger-Agenten:
+Das macht die **Sitzung selbst** — ohne Widerleger-Agenten, und nur für **schwere und mittlere** Befunde. Leichte kommen ungeprüft als Verdacht in den Bericht, je eine Zeile:
 
 - **Fehler:** Aufrufer im Ausschnitt lesen, prüfen, ob eine andere Schicht den Fall abfängt. Skript im Wegwerf-Ordner (`$(mktemp -d)`) nur, wenn es den Befund entscheidet. «Gibt es nicht» gilt erst nach Suche in JS, Partials und `index.html`.
 - **Geschwisterstellen:** eine kurze `command grep`-Suche nach dem Fehlermuster in der App, Treffer im Ausschnitt prüfen.
@@ -55,7 +55,7 @@ Kompakt halten:
 
 ## 6. Auswahl und Umsetzung
 
-Fragen, welche Punkte umgesetzt werden (`AskUserQuestion`, Empfehlung zuerst). Fehler und Umbauten getrennt:
+Fragen, welche Punkte umgesetzt werden (`AskUserQuestion`, Empfehlung zuerst). Empfohlen werden nur die belegten schweren und mittleren Fehler, nicht «alles». Hat der User nur eine Analyse verlangt, endet der Lauf mit dem Bericht. Ist die Auswahl gross (mehr als etwa fünf Punkte oder ein Umbau über mehrere Schichten), vorschlagen, sie in einer frischen Sitzung umzusetzen, mit dem Bericht als Übergabe. Fehler und Umbauten getrennt:
 
 - **Fehler:** roter Test → Fix → Geschwisterstellen → `npm run test:affected -- <dateien>`.
 - **Umbau:** ohne Verhaltensänderung. Fehlt ein Test für das heutige Verhalten, zuerst einen grünen schreiben, dann umbauen; alle Verwender umstellen, die alte Kopie löschen.

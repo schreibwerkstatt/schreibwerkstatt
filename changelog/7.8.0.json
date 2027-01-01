@@ -1,0 +1,106 @@
+{
+  "version": "7.8.0",
+  "date": "2027-01-01",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Notebook-Editor: Markierst du beim Lesen Text, erscheint eine Leiste. Von dort lässt du ab hier vorlesen, besprichst die Stelle im Chat, hältst eine Idee fest, kopierst in die Ablage, suchst im Buch oder bearbeitest sie direkt.",
+      "en": "Notebook editor: select text while reading and a small bar appears. From there you can listen from this point, discuss the passage in a chat, note an idea, copy it to the stash, search the book or start editing right there."
+    },
+    {
+      "kind": "neu",
+      "de": "Kontinuität neben dem Text: Hat ein Abschnitt offene Befunde, zeigt der Kopf des Notebook-Editors ihre Anzahl. Ein Klick öffnet sie daneben, du springst zu beiden Stellen und markierst sie als erledigt oder «Kein Fehler».",
+      "en": "Continuity next to your text: if a section has open findings, the notebook editor's header shows how many. One click opens them alongside, so you can jump to both passages and mark them as done or “not an error”."
+    },
+    {
+      "kind": "neu",
+      "de": "Bucheditor: Du kannst nur ein Kapitel statt des ganzen Buchs anzeigen. Am Ende jedes Abschnitts markierst du ihn als gelesen und springst zum nächsten offenen, der Fortschritt steht oben.",
+      "en": "Book editor: you can show a single chapter instead of the whole book. At the end of each section you mark it as read and jump to the next open one, with your progress shown at the top."
+    },
+    {
+      "kind": "neu",
+      "de": "Ablage: Ein Knopf oben neben dem Profil öffnet sie jetzt von überall, auch neben einem Chat. «Einfügen» setzt eine Passage in den Text oder in das Eingabefeld, in dem du zuletzt geschrieben hast.",
+      "en": "Stash: a button at the top next to your profile now opens it from anywhere, even next to a chat. Inserting places a passage in your text or in the input field you last typed in."
+    },
+    {
+      "kind": "neu",
+      "de": "Recherche-Chat: Bei Büchern mit Region oder Hauptland Schweiz schlägt er Gesetze und Gerichtsentscheide nach, beim Bundesrecht auch in der damals gültigen Fassung. So prüfst du, ob eine Szene rechtlich stimmt.",
+      "en": "Research chat: for books set in Switzerland it can look up laws and court decisions, including earlier versions of federal law. This lets you check whether a scene holds up legally."
+    },
+    {
+      "kind": "neu",
+      "de": "Suche: Treffer lassen sich auf einzelne Kapitel eingrenzen, auch bei der sinngemässen Suche. Die Wahl bleibt pro Buch gemerkt, und das Kapitel am Treffer ist anklickbar.",
+      "en": "Search: you can limit results to individual chapters, in search by meaning too. Your choice is remembered per book, and the chapter shown with a result is clickable."
+    },
+    {
+      "kind": "neu",
+      "de": "Lese-Link zum Gegenlesen: Wer gegenliest, setzt mit «Bis hier geprüft» einen Marker und liest auf einem anderen Gerät an derselben Stelle weiter. Unter «Geteilte Links» siehst du, wie weit die Person ist.",
+      "en": "Review link: reviewers can set a “checked up to here” marker and continue at the same place on another device. Under shared links you can see how far they have got."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Lese-Link zum Gegenlesen: Angefangene Kommentare bleiben auch nach dem Schliessen des Browsers erhalten. Sie stehen über dem Text zum Weiterschreiben bereit.",
+      "en": "Review link: unfinished comments are kept even after closing the browser. They are listed above the text so reviewers can carry on writing."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Notebook-Editor: Zweimal schnell Ctrl+S oder Cmd+S speichert den Abschnitt und schliesst das Bearbeiten. Einmal drücken speichert wie bisher nur.",
+      "en": "Notebook editor: pressing Ctrl+S or Cmd+S twice quickly saves the section and closes editing. Pressing it once still just saves."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buch-, Recherche-, Plot- und Ideen-Chat: Kündigt die Antwort einen Vorschlag an, der darunter fehlt, holt der Chat ihn selbst nach. Gelingt das nicht, sagt dir ein Hinweis Bescheid.",
+      "en": "Book, research, plot and ideas chats: if an answer announces a suggestion that is missing below it, the chat now adds it by itself. If that fails, a note tells you."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Chats: Beim Suchen in früheren Gesprächen springt die Anzeige nicht mehr. Treffer bleiben stehen, bis die neuen da sind.",
+      "en": "Chats: the display no longer jumps while you search earlier conversations. Results stay in place until the new ones arrive."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Kapitelbewertung: Alle Bewertungen eines Kapitels stehen als Liste untereinander, die neueste zuoberst. Ein Klick auf die Zeile öffnet den Text.",
+      "en": "Chapter review: all reviews of a chapter are listed one below the other, newest first. Click a row to open its text."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buchübersicht und «Meine Statistik»: Der Schreibkalender zeigt jetzt Monate und Wochentage an.",
+      "en": "Book overview and “My statistics”: the writing calendar now shows months and weekdays."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Handy: Laufende Vorgänge stehen unten in einer einzigen Zeile statt als Liste. Antippen klappt sie auf. Auch die Buchziele in «Meine Statistik» passen jetzt ohne seitliches Scrollen auf den Bildschirm.",
+      "en": "Phone: running tasks now take up a single line at the bottom instead of a list. Tap to expand it. The book goals in “My statistics” also fit the screen without scrolling sideways."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Schrift: Die kleinsten Beschriftungen sind etwas grösser, und auf dem Mac wirkt der Text an gewöhnlichen Bildschirmen kräftiger.",
+      "en": "Type: the smallest labels are slightly larger, and on a Mac text looks crisper on standard-resolution screens."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Die App bleibt auch dann flüssig, wenn gerade ein sehr grosses Buch ausgewertet wird. Kurze Verbindungsausfälle zur KI brechen einen Lauf seltener ab.",
+      "en": "The app stays responsive even while a very large book is being analysed. Short connection drops to the AI are less likely to stop a run."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Fehlerberichte enthalten bei gescheiterten KI-Läufen genauere Angaben und keine doppelten Meldungen mehr. So lassen sich Probleme schneller finden und beheben.",
+      "en": "Error reports now carry more precise details about failed AI runs and no longer contain duplicates. This helps us find and fix problems faster."
+    },
+    {
+      "kind": "behoben",
+      "de": "Wortschatz, Erzählprofil, Fehler-Heatmap, Buchfakten, Druckreife und «Geteilte Links»: Scheitert das Laden, steht dort jetzt eine Fehlermeldung mit «Erneut versuchen» statt «Noch nichts da».",
+      "en": "Vocabulary, narrative profile, error heatmap, book facts, print check and shared links: if loading fails you now see an error with a retry button instead of “nothing here yet”."
+    },
+    {
+      "kind": "behoben",
+      "de": "«Meine Statistik»: Liest jemand in deinem Buch nur mit, zählt diese Zeit nicht mehr als Schreibzeit. Bleibt die Karte über Mitternacht offen, stimmen Serie und «Heute» wieder.",
+      "en": "“My statistics”: time spent by people who only read your book no longer counts as writing time. If the card stays open past midnight, your streak and “today” are correct again."
+    },
+    {
+      "kind": "behoben",
+      "de": "Rechtschreibung in Eingabefeldern: Die Anzeige der Tippfehler sitzt jetzt in jedem Feld an derselben Stelle, auf Höhe der Textzeile.",
+      "en": "Spelling in input fields: the typo indicator now sits in the same place in every field, level with the line of text."
+    }
+  ]
+}

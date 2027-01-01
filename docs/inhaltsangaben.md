@@ -52,6 +52,8 @@ Die Angabe gibt nur den Text wieder, wie der Embedding-Index — kein Analyse-Ur
 - **Ein Lauf je Buch**, egal wer ihn startete (`activeSummariesJobId` über `findActiveBookJobId`): die Angaben hängen am Buch, ein zweiter Lauf arbeitete dieselben Abschnitte ab. Der Cron überspringt ein Buch mit laufendem Lauf; der Knopf hängt sich an den eigenen Lauf an und antwortet beim Lauf eines anderen (Nachtlauf, Mitautor) mit `409 SUMMARIES_RUNNING` — den fremden Job darf er nicht pollen.
 - **Stand in der Karte** (`summaryCoverage`): `total` = Abschnitte mit Text, `done` = mit Angabe, `pending` = ohne Zeile oder seither gespeichert. Ein Abschnitt mit Marker `truncated` zählt in `total`, aber weder als erledigt noch als fällig.
 - Stufe `light` ([lib/ai/job-tiers.js](../lib/ai/job-tiers.js), Gruppe `katalog`): Zusammenfassen ohne literarisches Urteil. Bei Claude zusätzlich Effort `low` je Call — ohne Vorgabe denkt das Modell auf `high` und braucht dafür ein Vielfaches der Angabe selbst.
+- **Transiente Fehler beim KI-Call** laufen über `retryOnTransientAi` (`tries: 2` in [routes/jobs/page-summaries.js](../routes/jobs/page-summaries.js)) zusätzlich zur Provider-Retry-Leiter (`AI_CONNECT_FAILED` bei Claude). Scheitert auch der Job, bleibt der bisher gespeicherte Stand der Angaben unverändert; offene Abschnitte ohne Marker sind im nächsten Lauf wieder Kandidaten. **Why:** ein kurzer Netz- oder Verbindungsaussetzer (z. B. `UND_ERR_CONNECT_TIMEOUT` beim Nacht-Cron) soll nicht den ganzen Lauf eines Buchs kosten.
+- Tests: [tests/integration/book-knowledge.test.js](../tests/integration/book-knowledge.test.js) (Mock-AI-Läufe: Delta, Halbierung bei Truncation, Wiederholung nach transientem Connect-Timeout).
 
 ## Grenzen
 

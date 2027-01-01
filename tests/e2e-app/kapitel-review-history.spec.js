@@ -1,11 +1,11 @@
-// Kapitel-Bewertung: aktuelle Bewertung + Verlauf gegen die ECHTE App
+// Kapitel-Bewertung: Verlauf gegen die ECHTE App
 // (siehe playwright.app.config.js).
 //
 // Prüft am gerenderten Template-Baum (verschachteltes x-for/x-if), was nur
 // dort sichtbar ist:
-//   - der jüngste Verlaufseintrag steht als aktuelle Bewertung oben, auch ohne
-//     Lauf in dieser Sitzung (nach Reload),
-//   - der Verlauf darunter listet nur die älteren Einträge,
+//   - alle Bewertungen, auch die jüngste, stehen zugeklappt im Verlauf,
+//   - der Text öffnet nur über die Zeile und ist nach Kapitelwechsel und
+//     Schliessen/Öffnen der Karte wieder zu,
 //   - die Notenänderung erscheint nur zwischen vergleichbaren Läufen (gleicher
 //     Umfang, gleiches Modell).
 
@@ -23,7 +23,7 @@ function review(note, summary, extra = {}) {
   };
 }
 
-test('aktuelle Bewertung oben, ältere im Verlauf, Trend nur bei gleichem Umfang', async ({ page }) => {
+test('Bewertungen immer zugeklappt, Öffnen nur über die Zeile, Trend nur bei gleichem Umfang', async ({ page }) => {
   const guard = attachConsoleGuard(page);
   await bootApp(page);
   const bookId = await selectSeededBook(page);
@@ -52,27 +52,47 @@ test('aktuelle Bewertung oben, ältere im Verlauf, Trend nur bei gleichem Umfang
   }, cid);
 
   const card = page.locator('.card--kapitel');
-  await expect(card.locator('.kapitel-review-latest-meta')).toBeVisible({ timeout: 20000 });
-  await expect(card.getByText('NEUESTE-ZUSAMMENFASSUNG')).toBeVisible();
+  const items = card.locator('.history-item');
+  await expect(items).toHaveCount(3, { timeout: 20000 });
+  const newest = card.getByText('NEUESTE-ZUSAMMENFASSUNG');
+  await expect(items.nth(0)).toBeVisible();
+  await expect(newest).toBeHidden();
 
-  // Verlauf: nur die beiden älteren Einträge.
-  const items = card.locator('.card-history-section .history-item');
-  await expect(items).toHaveCount(2);
+  // Öffnen und Schliessen über die Zeile.
+  await items.nth(0).locator('.history-item-open').click();
+  await expect(newest).toBeVisible();
+  await items.nth(0).locator('.history-item-open').click();
+  await expect(newest).toBeHidden();
+
+  // Kapitelwechsel klappt zu.
+  await items.nth(0).locator('.history-item-open').click();
+  await expect(newest).toBeVisible();
+  await page.evaluate(() => { window.__app.kapitelReviewChapterId = ''; });
+  await expect(items).toHaveCount(0);
+  await page.evaluate((id) => { window.__app.kapitelReviewChapterId = String(id); }, cid);
+  await expect(items).toHaveCount(3);
+  await expect(newest).toBeHidden();
+
+  // Karte schliessen und wieder öffnen klappt zu.
+  await items.nth(0).locator('.history-item-open').click();
+  await expect(newest).toBeVisible();
+  await page.evaluate(() => window.__app.toggleKapitelReviewCard());
+  await expect(card).toBeHidden();
+  await page.evaluate(() => window.__app.toggleKapitelReviewCard());
+  await expect(items.nth(0)).toBeVisible();
+  await expect(newest).toBeHidden();
+
   // Geteilte Lauf-Zeile: Löschen als Symbol in der Zeile, nicht im Detail.
   await expect(items.nth(0).locator(':scope > .history-item-delete')).toHaveCount(1);
-  await expect(card.locator('.history-detail button')).toHaveCount(0);
+  await expect(card.locator('.history-detail .history-item-delete')).toHaveCount(0);
 
-  // Eintrag „MITTLERE" (#2) hat einen Vorgänger mit anderem Umfang → kein Trend.
-  await expect(items.nth(0).locator('.review-trend')).toBeHidden();
-  // Eintrag „ALTE" (#1) hat keinen Vorgänger → kein Trend; Umfangs-Tag sichtbar.
-  await expect(items.nth(1).locator('.review-trend')).toBeHidden();
+  // #3 gegenüber #2 (gleicher Umfang + Modell) → Trend +1.
+  await expect(items.nth(0).locator('.review-trend')).toContainText('+1');
+  // #2 hat einen Vorgänger mit anderem Umfang, #1 keinen → kein Trend.
+  await expect(items.nth(1).locator('.review-trend')).toHaveCount(0);
+  await expect(items.nth(2).locator('.review-trend')).toHaveCount(0);
   const withSubs = await page.evaluate(() => window.__app.t('kapitelReview.scopeWithSubs'));
-  await expect(items.nth(1).getByText(withSubs)).toBeVisible();
-
-  // Trend der aktuellen Bewertung (#3 gegenüber #2, gleicher Umfang + Modell)
-  // rechnet die Karte: +1.
-  const delta = await card.evaluate((el) => window.Alpine.$data(el).kapitelReviewNoteDelta(0));
-  expect(delta).toBe(1);
+  await expect(items.nth(2).getByText(withSubs)).toBeVisible();
 
   // Der Bewerten-Knopf heisst „Neu bewerten", obwohl in dieser Sitzung kein Lauf war.
   const rerun = await page.evaluate(() => window.__app.t('kapitelReview.rerun'));

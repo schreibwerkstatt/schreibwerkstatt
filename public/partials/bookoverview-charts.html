@@ -176,19 +176,9 @@
         <span class="overview-streak-stat" x-text="$app.tn('overview.streak.totalActive', overviewStreakHeatmap().totalActiveDays)"></span>
       </div>
     </div>
-    <div class="overview-streak-scroll">
-    <div class="overview-streak-grid" role="img"
-         :aria-label="$app.t('overview.streak.title') + ': ' + $app.tn('overview.streak.current', overviewStreakHeatmap().currentStreak) + ', ' + $app.tn('overview.streak.longest', overviewStreakHeatmap().longestStreak) + ', ' + $app.tn('overview.streak.totalActive', overviewStreakHeatmap().totalActiveDays)">
-      <template x-for="(week, wi) in overviewStreakHeatmap().weeks" :key="wi">
-        <div class="overview-streak-week">
-          <template x-for="(cell, di) in week" :key="di">
-            <div class="overview-streak-cell"
-                 :class="cell ? ('overview-streak-cell--lvl' + cell.level + (cell.future ? ' overview-streak-cell--future' : '')) : 'overview-streak-cell--empty'"
-                 :data-tip="cell?.tip ?? null"></div>
-          </template>
-        </div>
-      </template>
-    </div>
+    <div x-data="{ streakGrid: () => overviewStreakHeatmap(), streakAria: () => overviewStreakAria(),
+                   streakCellClass: (c) => overviewStreakCellClass(c), streakCellTip: (c) => c.tip }">
+      <!-- @include streak-heatmap -->
     </div>
     <div class="overview-streak-legend">
       <span class="overview-streak-legend-label" x-text="$app.t('overview.streak.legend')"></span>

@@ -59,12 +59,13 @@ export function computeWritingTimeStreak(writingRows, todayLocal = new Date(), s
 // Nur das Raster (immer die letzten 52 Wochen, unabhaengig vom Zeitfenster) —
 // eigene Funktion, damit die Karte es getrennt von den Fenster-Serien memoisiert
 // und ein Zeitraumwechsel das Raster nicht neu baut.
-export function computeWritingTimeGrid(writingRows, todayLocal = new Date()) {
+export function computeWritingTimeGrid(writingRows, todayLocal = new Date(), locale = 'de') {
   const secByDate = secondsByDate(writingRows);
   const grid = buildStreakGrid({
     valueForIso: (iso) => secByDate.get(iso) || 0,
     todayLocal,
     weeks: STREAK_WEEKS,
+    locale,
     decorate: (cell) => cell.future
       ? { seconds: null, minutes: null }
       : { seconds: cell.value, minutes: Math.round(cell.value / 60), active: cell.value > 0 },
@@ -72,6 +73,8 @@ export function computeWritingTimeGrid(writingRows, todayLocal = new Date()) {
   return {
     weeks: grid.weeks,
     weeksCount: grid.weeksCount,
+    monthLabels: grid.monthLabels,
+    dayLabels: grid.dayLabels,
     gridActiveDays: grid.totalActiveDays,
     gridCurrentStreak: grid.currentStreak,
     gridLongestStreak: grid.longestStreak,

@@ -241,7 +241,9 @@
   direction: ltr;
   display: grid;
   grid-auto-flow: column;
-  grid-template-rows: repeat(7, 1fr);
+  grid-template-rows: auto repeat(7, 1fr);
+  grid-template-columns: max-content;
+  grid-auto-columns: minmax(0, 1fr);
   gap: var(--space-3);
   width: 100%;
   min-width: max-content;
@@ -251,6 +253,43 @@
 }
 .overview-streak-week {
   display: contents;
+}
+/* Achsen: Monatszeile oben, Wochentage als erste Spalte. Die Beschriftungen
+   tragen keine Breite bzw. Höhe bei, damit sie das Zellraster nicht verziehen;
+   die Wochentage bleiben beim seitlichen Scrollen stehen. */
+.overview-streak-month,
+.overview-streak-day {
+  font-size: var(--font-size-xs);
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+.overview-streak-month {
+  width: 0;
+  height: 1lh;
+}
+/* Eine deckende Fläche für die ganze erste Spalte, die Namen liegen darüber —
+   eigene Flächen je Name schnitten bei kleinen Zellen den Nachbarn an. */
+.overview-streak-corner,
+.overview-streak-day {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+.overview-streak-corner {
+  grid-area: 1 / 1 / -1 / 2;
+  background: var(--color-bg);
+}
+/* Hover-Ton der Kachel ist durchscheinend: hier über der Kartenfläche gemischt,
+   sonst scheinen die gescrollten Zellen durch. */
+.overview-tile--area-click:hover .overview-streak-corner {
+  background: linear-gradient(var(--color-hover), var(--color-hover)), var(--color-surface);
+}
+.overview-streak-day {
+  grid-area: var(--streak-row) / 1;
+  display: flex;
+  align-items: center;
+  line-height: 0;
+  padding-right: var(--space-xs);
 }
 .overview-streak-cell {
   width: 100%;

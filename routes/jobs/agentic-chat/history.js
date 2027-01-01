@@ -5,7 +5,7 @@
 
 const { buildChatMessageHistory } = require('../shared');
 const { getSessionKind } = require('../../../db/chat-sessions');
-const { formatCitationNote, formatSourceNote, formatConsultedNote, formatBefundeNote, formatIdeenNote, stripHistoryNote } = require('../../../lib/chat-history-note');
+const { formatCitationNote, formatSourceNote, formatConsultedNote, formatBefundeNote, formatIdeenNote, formatMissingNote, stripHistoryNote } = require('../../../lib/chat-history-note');
 
 // Modell-Drift: schreibt Prosa-Antwort und hängt am Ende ```json\n{}\n``` als
 // Compliance-Theater an. extractBalancedJson greift dann das leere {} → antwort
@@ -82,7 +82,8 @@ function _citationNote(row) {
 const IDEEN_NOTE_KINDS = new Set(['book', 'page']);
 function _historyNote(row, withIdeen) {
   const ideen = withIdeen && row.role === 'assistant' ? formatIdeenNote(_ciOf(row)?.proposals) : '';
-  return [_citationNote(row), ideen].filter(Boolean).join('\n\n');
+  const missing = row.role === 'assistant' ? formatMissingNote(_ciOf(row)?.missing_proposal) : '';
+  return [_citationNote(row), ideen, missing].filter(Boolean).join('\n\n');
 }
 
 // Rolling-Window: erste user+assistant-Runde als Kontext-Anker + höchstens

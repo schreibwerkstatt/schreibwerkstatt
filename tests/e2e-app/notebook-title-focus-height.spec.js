@@ -46,7 +46,7 @@ test('Notebook-Titel: Fokus + LanguageTool-Wrap schneiden keinen Text ab', async
       const el = e.target;
       if (!el.matches?.('.card-title--input') || el.parentNode.classList.contains('lt-field-wrap')) return;
       const w = document.createElement('span');
-      w.className = 'lt-field-wrap lt-field-wrap--textarea';
+      w.className = 'lt-field-wrap';
       el.before(w);
       w.append(el);
       el.focus({ preventScroll: true });

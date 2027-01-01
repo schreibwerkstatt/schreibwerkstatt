@@ -16,6 +16,7 @@ import { snapshotsDriftMethods } from './snapshots-drift.js';
 import { snapshotsTrashMethods } from './snapshots-trash.js';
 import { snapshotsRestoreMethods } from './snapshots-restore.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
+import { listWindowState, listWindowMethods } from '../list-window.js';
 import { actionMenuState, actionMenuMethods } from '../action-menu.js';
 import { isSelectedBook, loadToken } from './book-guard.js';
 
@@ -39,6 +40,7 @@ export function registerSnapshotsCard() {
     ...snapshotsTrashMethods,
     ...snapshotsRestoreMethods,
     ...actionMenuState(),
+    ...listWindowState(), // Abschnitts-Liste des Vergleichs
     snapshots: [],
     loading: false,
     capturing: false,
@@ -94,6 +96,9 @@ export function registerSnapshotsCard() {
 
     init() {
       const app = window.__app;
+      // Andere Liste im Vergleich → Fenster wieder vorn beginnen.
+      this.$watch('showUnchanged', () => { this.listWindowSizes = {}; });
+      this.$watch('diff', () => { this.listWindowSizes = {}; });
       // Karte erst durch das Öffnen gemountet: der Show-Watch sieht die
       // Flanke nicht mehr, also hier laden.
       if (Alpine.store('nav').selectedBookId && app?.showSnapshotsCard) this.loadSnapshots(Alpine.store('nav').selectedBookId);
@@ -332,6 +337,7 @@ export function registerSnapshotsCard() {
     },
 
     ...actionMenuMethods,
+    ...listWindowMethods,
 
     // ── Reader (Fassung nur-lesend, Bucheditor-Look, Diff gegen aktuell) ────────────
     async openSnapshot(snap) {

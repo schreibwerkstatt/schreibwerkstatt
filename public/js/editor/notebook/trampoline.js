@@ -26,6 +26,8 @@ export const notebookTrampoline = {
   saveEdit() { return card()?.saveEdit(); },
   // `reason` (autosave, retry, lektorat …) geht ins PAGE_SAVE-/PAGE_CONFLICT-Log.
   quickSave(reason) { return card()?.quickSave(reason); },
+  // Cmd/Strg+S (index.html): einmal speichern, zweimal schnell auch schliessen.
+  handleSaveHotkey(event) { return card()?.handleSaveHotkey(event); },
   insertHorizontalRule() { card()?.insertHorizontalRule(); },
   togglePageEditorFullscreen() { card()?.togglePageEditorFullscreen(); },
   togglePageEditorFitWidth() { card()?.togglePageEditorFitWidth(); },

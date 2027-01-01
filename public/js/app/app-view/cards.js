@@ -2,6 +2,7 @@
 import { EVT, EXCLUSIVE_CARDS, _toggleCardGeneric, _withCardTransition, endViewSwitch, fetchJson, generatedToggles, getLastPageId, settleUnsaved, startViewSwitch, unsavedBlocks } from './_shared.js';
 import { openCardWith, CARD_REQUEST } from '../../cards/card-request.js';
 import { claimNav, openOrClaim, watchNav } from '../nav-intent.js';
+import { asidePartial } from '../page-view-memory.js';
 import { isViewSwitchActive } from '../view-switch.js';
 
 export const cardsMethods = {
@@ -170,7 +171,7 @@ export const cardsMethods = {
 
 
   // Leiste neben Editor bzw. Kapitelbewertung belegen ('chat' | 'ideen' |
-  // 'reference' | 'ablage' | null). Der Mutex steckt im Feld selbst (`asideSlot`); hier
+  // 'reference' | 'ablage' | 'kontinuitaet' | null). Der Mutex steckt im Feld selbst (`asideSlot`); hier
   // nur, was beim Verlassen des Seiten-Chats passiert: er verbirgt die
   // Lektorat-Befunde, solange er offen ist (Snapshot in chat-card.js#onShow),
   // und gibt sie beim Gehen zurück — egal, welche Leiste ihn ablöst.
@@ -189,7 +190,7 @@ export const cardsMethods = {
   async _openAside(slot, prepare = null) {
     const nr = this._asideSeq = (this._asideSeq || 0) + 1;
     const still = watchNav(this);
-    if (!(await this._ensurePartial(slot))) return false;
+    if (!(await this._ensurePartial(asidePartial(slot)))) return false;
     if (nr !== this._asideSeq || !still()) return false;
     prepare?.();
     this._setAside(slot);
@@ -366,6 +367,17 @@ export const cardsMethods = {
       return;
     }
     return this._openAside('ablage');
+  },
+
+  // Kontinuitäts-Slot: offene Befunde des Abschnitts (book/kontinuitaet-aside.js).
+  // Die Hauptkarte mit allen Befunden ist toggleKontinuitaetCard.
+  async toggleKontinuitaetAsideCard() {
+    if (this.showKontinuitaetAsideCard) {
+      this._setAside(null);
+      return;
+    }
+    if (!this.currentPage) return;
+    return this._openAside('kontinuitaet');
   },
 
   // Seitenwechsel: Seiten-Chat resetten (Chat ist pro Seite).

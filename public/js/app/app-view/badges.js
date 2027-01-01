@@ -10,6 +10,7 @@ export const badgesMethods = {
   // Lädt Badge-Counts (offene Ideen, Chat-Sessions) für die geöffnete Seite.
   // Race-safe: prüft pageId gegen aktuelle Seite vor Set, falls User schnell wechselt.
   async _loadPageBadgeCounts(pageId) {
+    this.$store.kontinuitaet?.ensure(); // einmal je Buch, für den Knopf «Kontinuität»
     try {
       // Fehler (Netz/5xx) → null statt []: sonst zeigte die Plakette „0 offene
       // Ideen" und der Tree-Indikator verlöre seinen Punkt. Bei null bleibt der

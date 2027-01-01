@@ -1,6 +1,6 @@
 // Alpine.data('searchCard') — Volltextsuche.
-// Liest aus FTS5 ueber GET /search. Filter: Kind-Multiselect + Buch-Scope
-// (aktuelles Buch oder alle sichtbaren). Treffer-Klick navigiert via Hash-
+// Liest aus FTS5 ueber GET /search. Filter: Kind-Multiselect, Buch-Scope
+// (aktuelles Buch oder alle sichtbaren) und Kapitel (search-card/chapter-filter.js). Treffer-Klick navigiert via Hash-
 // Router (Seite/Kapitel) oder oeffnet die zugehoerige Karte (Figur/Ort).
 // Ohne Verbindung durchsucht sie stattdessen die auf dem Geraet abgelegten
 // Abschnitte des aktuellen Buchs (shared/offline-search.js).
@@ -12,10 +12,11 @@ import { tRaw, tErrorRaw } from '../i18n.js';
 import { searchOfflineBook } from '../shared/offline-search.js';
 import { isOfflineRejection } from '../app/boot/net-required.js';
 import { isOffline } from '../app/boot/reachability.js';
-import { activateSearchHit, groupHits, hitStage } from './search-hit.js';
+import { activateSearchHit, groupHits, hitChapterRef, hitStage } from './search-hit.js';
 import { memoMethods } from './card-memo.js';
 import { logSearchChoice } from './search-choice-log.js';
 import { indexBuildMethods } from './search-card/index-build.js';
+import { chapterFilterMethods, SEARCH_FILTER_SCOPES } from './search-card/chapter-filter.js';
 import { EVT } from '../events.js';
 
 const DEBOUNCE_MS = 220;
@@ -54,6 +55,8 @@ export function registerSearchCard() {
     scopeMode: 'book', // 'book' | 'all'
     mode: 'fts', // 'fts' | 'semantic'
     sortBy: 'relevance', // FTS_SORTS
+    searchKapitelIds: [], // Kapitel-Filter, leer = ganzes Buch (gemerkt: SEARCH_FILTER_SCOPES)
+    _searchedKapitel: '', // Kapitel-Filter der gezeigten Treffer
     likeEntity: null, // { kind, id, label } — „ähnliche Stellen zu dieser Entität"
     indexing: false,
     indexStatus: '',
@@ -74,6 +77,7 @@ export function registerSearchCard() {
         name: 'search',
         showFlag: 'showSearchCard',
         filterUsage: [{ scope: 'search', defaults: { activeKinds: DEFAULT_KINDS, scopeMode: 'book', sortBy: 'relevance' } }],
+        filterScopes: SEARCH_FILTER_SCOPES,
         showNeedsBookId: false,
         onShow: async () => {
           // Scope aus dem Hash-Router-Spiegel wiederherstellen (Deep-Link/Reload):
@@ -83,7 +87,10 @@ export function registerSearchCard() {
           await this.$nextTick();
           const input = this.$el?.querySelector('.search-q');
           if (input) input.focus();
-          if (this.q && !this.hits.length) this.runSearch();
+          // Auch bei vorhandenen Treffern, wenn der Kapitel-Filter seither wechselte
+          // (ein Sprung-Filter fällt beim Ausblenden auf den gemerkten zurück).
+          if ((this.q || this.likeEntity)
+            && (!this.hits.length || this._searchedKapitel !== this.activeKapitelIds().join(','))) this.runSearch();
           if (this.semanticAvailable) this.loadIndexStatus();
         },
         onBookChanged: () => {
@@ -336,6 +343,7 @@ export function registerSearchCard() {
       }
       const bookId = Alpine.store('nav').selectedBookId;
       if (this.scopeMode === 'book' && bookId) params.set('book_id', String(bookId));
+      this._setChapterParam(params);
       return params;
     },
 
@@ -376,7 +384,7 @@ export function registerSearchCard() {
     async _runOfflineSearch(query, seq) {
       const bookId = Alpine.store('nav').selectedBookId;
       try {
-        const res = await searchOfflineBook(bookId, query, { kinds: this.activeKinds, limit: 50 });
+        const res = await searchOfflineBook(bookId, query, { kinds: this.activeKinds, limit: 50, chapterIds: this.activeKapitelIds() });
         if (seq !== this._searchSeq) return;
         this.hits = res.hits;
         this.fallback = false;
@@ -424,6 +432,7 @@ export function registerSearchCard() {
       this.lexicalFallback = false;
 
       const params = new URLSearchParams({ book_id: String(bookId), kind: this.activeKinds.join(','), limit: '30' });
+      this._setChapterParam(params);
       if (like) { params.set('like_kind', like.kind); params.set('like_id', String(like.id)); }
       else params.set('q', query);
 
@@ -462,6 +471,7 @@ export function registerSearchCard() {
       const valid = (kinds || []).filter(k => this.kindOptions().includes(k));
       this.activeKinds = valid.length ? valid : [...(this.mode === 'semantic' ? SEMANTIC_KINDS : DEFAULT_KINDS)];
       if (Alpine.store('nav').selectedBookId) this.scopeMode = 'book';
+      this._kapitelFilterForJump();
       syncFilterUsage('search'); this.runSearch();
     },
 
@@ -472,6 +482,7 @@ export function registerSearchCard() {
       this.mode = 'semantic';
       this.q = '';
       this.activeKinds = [...SEMANTIC_KINDS]; syncFilterUsage('search');
+      this._kapitelFilterForJump();
       this.likeEntity = { kind, id, label: label || '' };
       this.runSemantic({ like: this.likeEntity });
     },
@@ -483,6 +494,7 @@ export function registerSearchCard() {
     },
 
     ...indexBuildMethods,
+    ...chapterFilterMethods,
     ...memoMethods,
 
     // Anzeige-Liste: je Eintrag eine Karte mit ihren Stellen. `hits` bleibt die
@@ -520,6 +532,9 @@ export function registerSearchCard() {
 
     // Stufen-Plakette (Ideen, Recherche, Beats) — geteilt mit der Palette.
     hitStage,
+
+    // Kapitel-Referenz am Abschnitts-Treffer.
+    chapterRef(hit) { return hitChapterRef(hit, Alpine.store('nav').selectedBookId); },
 
     // Treffer-Aktivierung: geteilt mit der Command-Palette (search-hit.js).
     async activateHit(hit) {

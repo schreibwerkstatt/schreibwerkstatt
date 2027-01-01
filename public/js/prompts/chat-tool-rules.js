@@ -21,6 +21,25 @@ export function finalAnswerRule() {
   return 'Liefere deine finale Antwort IMMER über das Werkzeug `final_answer` (Pflicht-Endpunkt). Kein Freitext-Output ohne Tool-Call — auch wenn keine Recherche-Tools nötig sind, muss die Antwort via final_answer kommen. Sprache der Antwort: passe dich der Sprache der Userfrage an, nicht der Sprache dieses Prompts.';
 }
 
+/** Vorschläge erst abgeben, dann erwähnen — in allen vier agentischen Chats.
+ *  `ideenInFinal`: ohne `propose_idee` reisen Ideen in `final_answer.ideen` (Suchweg SearXNG). */
+export function announceProposalRule({ ideenInFinal = false } = {}) {
+  return 'VORSCHLÄGE ERST ABGEBEN, DANN ERWÄHNEN: Ein Vorschlag (Idee, Pendenz, Eintrag, Änderung) entsteht nur durch den Aufruf seines `propose_…`-Werkzeugs' + (ideenInFinal ? ', eine Idee durch das Feld `ideen` in `final_answer`' : '') + '. Ruf das Werkzeug auf, bevor oder während du `final_answer` aufrufst, auch wenn du für die Antwort nichts nachschlagen musstest. Erwähne in der Antwort nur, was du in diesem Durchgang so abgegeben hast. Schreib nie «die Idee steht unten» oder «ich habe das festgehalten», ohne dass es ein Aufruf belegt — der Autor sucht sie sonst vergeblich.';
+}
+
+/**
+ * Nachfrage, wenn die Antwort einen Vorschlag ankündigt, aber keiner abgegeben wurde
+ * (routes/jobs/agentic-chat/proposal-followup.js). `tools`: passende Werkzeuge; leer =
+ * der Vorschlag reist in `final_answer.ideen`.
+ */
+export function proposalFollowupInstruction({ idee = false, tools = [] } = {}) {
+  const was = idee ? 'eine Idee (Pendenz)' : 'einen Vorschlag';
+  const how = tools.length
+    ? `Ruf für jeden angekündigten Punkt einmal ${tools.length > 1 ? 'das passende Werkzeug' : 'das Werkzeug'} auf (${tools.map(t => `\`${t}\``).join(', ')}).`
+    : 'Ruf `final_answer` auf und gib jeden angekündigten Punkt im Feld `ideen` ab.';
+  return `HINWEIS DER APP: Deine Antwort kündigt ${was} an, in diesem Durchgang wurde aber nichts davon abgegeben. Der Autor sieht darunter nichts. Hol es jetzt nach: ${how} Formuliere jeden Punkt eigenständig verständlich und häng ihn an die Stelle, die deine Antwort nennt (IDs nur aus Werkzeug-Ergebnissen oder dem Gespräch). Nichts Neues suchen oder lesen, keine weiteren Punkte erfinden, die Antwort nicht nochmals schreiben. Hast du keinen neuen Vorschlag gemeint, sondern zum Beispiel einen aus einer früheren Antwort, antworte nur mit dem Wort KEINE.`;
+}
+
 /** Buch-Chat (beide Pfade): eine schmale Faktenfrage bekommt eine kurze Antwort. Der
  *  Abschluss ist die längste Runde — ungefragter Rat verlängert genau sie. */
 export function shortFactAnswerRule() {

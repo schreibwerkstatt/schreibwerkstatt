@@ -469,3 +469,19 @@ test('Werkzeug-Tabelle: jede mögliche Zeile hat ihren i18n-Key in de und en', (
     assert.deepEqual(missing, [], `${lang}.json: fehlende admin.usage.behavior.tool.*-Keys`);
   }
 });
+
+// Jede Leiste neben dem Editor meldet ihren Platz als `panel` (features-usage.js
+// #_rootPanels). Fehlt er im Katalog, verwirft sanitizeMeta das Feld und das
+// Ereignis steht ohne Namen da.
+test('panel.open kennt jeden Leistenplatz', async () => {
+  const { asideFlagDescriptors } = await import('../../public/js/app/app-root-getters.js');
+  const slots = Object.values(asideFlagDescriptors).map((d) => {
+    const root = { asideSlot: null };
+    d.set.call(root, true);
+    return root.asideSlot;
+  });
+  assert.ok(slots.length >= 4, 'Leistenplätze gefunden');
+  for (const slot of slots) {
+    assert.equal(sanitizeMeta('panel.open', { panel: slot, editor: 'notebook' })?.panel, slot, slot);
+  }
+});

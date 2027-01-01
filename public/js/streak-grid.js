@@ -10,11 +10,43 @@
 //
 // Pure Funktion (Alpine-/DOM-frei) → direkt unit-testbar, siehe
 // tests/unit/streak-grid.test.mjs.
-import { localIsoDate } from './utils.js';
+import { dateTimeFormat, localIsoDate } from './utils.js';
 import { isoAddDays } from './utils/iso-day.js';
 import { quartileLevelFor } from './book/ymheatmap.js';
 
 export const STREAK_WEEKS = 52;
+
+// Spalten, die eine Monatsbeschriftung nach rechts mindestens braucht.
+const MONTH_LABEL_COLS = 3;
+
+/**
+ * Monatsachse des Rasters: je Wochenspalte das Datum, dessen Monat darüber
+ * steht, sonst null. Beschriftet wird die Spalte mit dem Monatsersten; die
+ * erste Spalte zusätzlich, wenn bis zum nächsten Monat genug Platz ist. Am
+ * rechten Rand fehlt der Platz, dort bleibt die Spalte leer.
+ * @param {Array} weeks  `weeks` aus buildStreakGrid
+ * @returns {(string|null)[]}
+ */
+export function streakMonthStarts(weeks) {
+  const firsts = weeks.map((week, i) => (i > weeks.length - MONTH_LABEL_COLS
+    ? null
+    : week.find(c => c?.iso?.endsWith('-01'))?.iso ?? null));
+  if (firsts.length && !firsts.slice(0, MONTH_LABEL_COLS).some(Boolean)) firsts[0] = weeks[0][0]?.iso ?? null;
+  return firsts;
+}
+
+// Achsen-Beschriftung in der UI-Sprache: Monatskürzel je Wochenspalte ('' ohne)
+// und die sieben Zeilen Mo..So, davon nur jede zweite (Mo/Mi/Fr) — alle sieben
+// wären enger als die Zellen hoch sind. Kalendertage, darum UTC-Mittag in 'UTC'.
+function _axisLabels(weeks, locale) {
+  const month = dateTimeFormat(locale, { month: 'short', timeZone: 'UTC' });
+  const day = dateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
+  const monday = Date.UTC(2027, 0, 4, 12); // 2027-01-04 ist ein Montag
+  return {
+    monthLabels: streakMonthStarts(weeks).map(iso => (iso ? month.format(new Date(iso + 'T12:00:00Z')) : '')),
+    dayLabels: Array.from({ length: 7 }, (_, i) => (i % 2 === 0 && i < 6 ? day.format(new Date(monday + i * 86400000)) : '')),
+  };
+}
 
 /**
  * Streak-Raster + Serien-Kennzahlen aus einer Tageswert-Funktion bauen.
@@ -37,7 +69,8 @@ export const STREAK_WEEKS = 52;
  * @param {number} [opts.weeks]        Spaltenzahl.
  * @param {(cell) => object} [opts.decorate]  Zusatzfelder pro Zelle
  *   (Tooltip, fachliche Aliase). Bekommt die Basiszelle inkl. `future`.
- * @returns {{weeks: Array, weeksCount: number, currentStreak: number,
+ * @param {string} [opts.locale]       UI-Sprache der Achsen-Beschriftung.
+ * @returns {{weeks: Array, weeksCount: number, monthLabels: string[], dayLabels: string[], currentStreak: number,
  *            longestStreak: number, totalActiveDays: number}}
  */
 export function buildStreakGrid({
@@ -45,6 +78,7 @@ export function buildStreakGrid({
   todayLocal = new Date(),
   weeks = STREAK_WEEKS,
   decorate = null,
+  locale = 'de',
 } = {}) {
   // Heute = App-TZ-Datum; Wochentag und alle Tagesschritte per ISO-/UTC-
   // Arithmetik. Kein getDay()/setHours() der Browser-TZ: steht der Browser in
@@ -105,6 +139,7 @@ export function buildStreakGrid({
   return {
     weeks: grid,
     weeksCount: weeks,
+    ..._axisLabels(grid, locale),
     currentStreak: current,
     longestStreak: longest,
     totalActiveDays: series.filter(x => active(x.value)).length,

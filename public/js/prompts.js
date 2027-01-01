@@ -349,6 +349,7 @@ export {
 
 export { SCHEMA_CHAT, historyTrimNote, formatPageChange, buildPageChatBookContext, normalizeTitle, pageChatFigurenNachtrag } from './prompts/page-chat.js';
 export { buildPendingTurn } from './prompts/chat-pending-turn.js';
+export { proposalFollowupInstruction } from './prompts/chat-tool-rules.js';
 export {
   pageLogikOutputTools, buildPageLogikSystemPrompt, buildPageLogikPreamble, PAGE_LOGIK_FORCE_FINAL_INSTRUCTION,
 } from './prompts/page-logik.js';

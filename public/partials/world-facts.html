@@ -23,9 +23,13 @@
     <!-- @include world-facts-edit -->
   </template>
 
-  <div x-show="wfLoadError" class="card-status card-status--error" x-text="wfLoadError" x-cloak></div>
+  <div x-show="wfLoadError && (fakten.length > 0 || !cardLoadFailed)" class="card-status card-status--error" x-text="wfLoadError" x-cloak></div>
 
-  <div x-show="fakten.length === 0 && !wfLoadError && !cardLoading && wfEdit.mode !== 'new'" class="card-empty">
+  <!-- Laden gescheitert: nicht «noch nichts da» -->
+  <template x-if="cardLoadFailed && !cardLoading && fakten.length === 0 && wfEdit.mode !== 'new'">
+    <div class="card-empty"><!-- @include card-load-failed --></div>
+  </template>
+  <div x-show="fakten.length === 0 && !wfLoadError && !cardLoadFailed && !cardLoading && wfEdit.mode !== 'new'" class="card-empty">
     <p class="card-empty-text" x-text="$app.t(wfScanned ? 'weltfakten.emptyScanned' : 'weltfakten.empty')"></p>
     <!-- @include update-all-cta -->
   </div>

@@ -56,22 +56,9 @@
     <div class="mystats-grid-scope">
       <span class="mystats-scope-tag" x-text="myStatsScope('grid')"></span>
     </div>
-    <div class="overview-streak-scroll">
-    <div class="overview-streak-grid" role="img" :aria-label="myStatsStreakAria()">
-      <template x-for="(week, wi) in myStatsStreak().weeks" :key="wi">
-        <div class="overview-streak-week">
-          <template x-for="(cell, di) in week" :key="di">
-            <div class="overview-streak-cell"
-                 :class="myStatsStreakCellClass(cell)"
-                 :data-tip="cell && cell.iso
-                   ? (cell.active
-                       ? $app.t('mystats.cellTip', { date: myStatsDateLabel(cell.iso), min: cell.minutes })
-                       : $app.t('mystats.cellTipNone', { date: myStatsDateLabel(cell.iso) }))
-                   : null"></div>
-          </template>
-        </div>
-      </template>
-    </div>
+    <div x-data="{ streakGrid: () => myStatsStreak(), streakAria: () => myStatsStreakAria(),
+                   streakCellClass: (c) => myStatsStreakCellClass(c), streakCellTip: (c) => myStatsStreakCellTip(c) }">
+      <!-- @include streak-heatmap -->
     </div>
     <div class="overview-streak-legend">
       <span class="overview-streak-legend-label" x-text="$app.t('mystats.legend')"></span>

@@ -12,7 +12,7 @@
 // dann den Kapitelumfang, nicht die Fehlerlage.
 
 import { escHtml, fetchJson, formatNumber, heatmapCellVars, HEATMAP_MIN_WORDS } from '../utils.js';
-import { loadToken } from '../cards/book-guard.js';
+import { clearLoadFailed, loadToken } from '../cards/book-guard.js';
 import { tFetchError } from '../i18n.js';
 import { highlightOccurrenceOnPage } from './passage-highlight.js';
 import { memoMethods } from '../cards/card-memo.js';
@@ -354,6 +354,7 @@ export const fehlerHeatmapMethods = {
       const mode = MODES.includes(this.fehlerHeatmapMode) ? this.fehlerHeatmapMode : 'open';
       const data = await fetchJson(`/history/fehler-heatmap/${bookId}?mode=${mode}`);
       if (!current()) return;
+      clearLoadFailed(this);
       const shaped = withOtherBucket(data);
       this._applyFehlerColumns(shaped);
       this.fehlerHeatmapData = shaped;
@@ -361,6 +362,7 @@ export const fehlerHeatmapMethods = {
       if (!current()) return;
       console.error('[loadFehlerHeatmap]', e);
       this.fehlerHeatmapStatus = window.__app.t('common.errorColon') + escHtml(tFetchError(e));
+      return false;
     } finally {
       if (current.latest()) this.fehlerHeatmapLoading = false;
     }

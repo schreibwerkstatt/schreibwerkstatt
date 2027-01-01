@@ -109,6 +109,9 @@ test('like_kind=figure mit fig_id: Treffer, ohne Co-Autor-Figur und ohne verscho
   assert.equal(loc.title, 'Hafen');
   assert.equal(loc.nav_id, 'loc_1');
   assert.equal(r.json.hits.find(h => h.kind === 'figure').nav_id, 'fig_2');
+  const pageHit = r.json.hits.find(h => h.kind === 'page');
+  assert.equal(pageHit.chapter_id, 93011, 'Kapitel am Abschnitts-Treffer');
+  assert.equal(pageHit.chapter, 'K1');
 });
 
 test('like_kind=figure mit INTEGER-PK funktioniert weiterhin', async () => {

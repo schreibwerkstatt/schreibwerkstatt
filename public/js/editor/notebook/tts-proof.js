@@ -259,6 +259,30 @@ export const ttsProofMethods = {
     trackUsageEvent('tts.start');
   },
 
+  // «Ab hier vorlesen» der Lese-Bubble: ab dem Satz der Markierung, auch
+  // mitten in einer laufenden Session. Liegt sie auf etwas ohne Vorlesetext
+  // (Tabelle, Diagramm), ab dem naechsten Satz danach.
+  ttsFromSelection() {
+    if (!this.$store.tts.enabled) return;
+    const sel = window.getSelection();
+    if (!sel?.rangeCount) return;
+    const range = sel.getRangeAt(0);
+    const p = this._ttsPlayer();
+    const active = p.isActive();
+    const segs = active ? p.segments() : this._ttsCollectSegments();
+    let idx = this._ttsSelectionIndex(segs);
+    if (idx < 0) idx = segs.findIndex(s => s.block && range.comparePoint(s.block, 0) >= 0);
+    if (idx < 0) {
+      this._showJobToast?.({ message: this.t('tts.error.emptyFromHere'), severity: 'info', jobType: 'tts', bookId: null });
+      return;
+    }
+    // Die Markierung weicht der Satz-Hervorhebung.
+    sel.removeAllRanges();
+    if (!active) { this._ttsStart({ fromIdx: idx }); return; }
+    p.jumpTo(idx);
+    if (this.$store.tts.paused) p.resume();
+  },
+
   // Nicht-leere Markierung in der Leseansicht → Start ab dem Satz, in dem sie
   // beginnt. Eine blosse Einfuegemarke zaehlt nicht (zufaelliger Klick).
   _ttsSelectionIndex(segs) {

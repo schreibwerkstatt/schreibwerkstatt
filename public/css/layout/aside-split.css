@@ -44,6 +44,20 @@
 }
 .aside-split--aside-first .aside-split-aside { order: -1; }
 
+/* Abstand zwischen Hauptinhalt und Leiste aus dem Split statt aus dem
+   Aussenabstand der Karten: unter der letzten Karte bleibt nichts stehen, und
+   alle Spalten enden am Seitenende auf gleicher Hoehe. Eine klebende Leiste in
+   voller Hoehe rutschte durch ihn am Seitenende ausserdem nach oben. */
+@media (min-width: 960px) {
+  .aside-split {
+    display: flex;
+    flex-direction: column;
+    row-gap: var(--space-lg);
+  }
+  .aside-split > .card,
+  .aside-split > .display-contents > .card { margin-bottom: 0; }
+}
+
 /* Griff erst sichtbar, wenn die Leiste neben dem Hauptinhalt steht. */
 .aside-split-handle { display: none; }
 
@@ -61,9 +75,6 @@
     position: sticky;
     top: var(--sticky-top);
     max-height: calc(100dvh - var(--sticky-top) - var(--sticky-bottom));
-    /* Der Aussenabstand der `.card` zaehlt beim Kleben mit: eine Leiste in
-       voller Hoehe rutschte am Seitenende um ihn nach oben. */
-    margin-bottom: 0;
     overflow-y: auto;
     display: flex;
     flex-direction: column;

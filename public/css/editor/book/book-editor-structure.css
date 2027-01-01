@@ -58,6 +58,7 @@
     --head-after: var(--space-lg);
   }
   .book-editor-row:first-of-type,
+  .book-editor-row.book-editor-row--first, /* oberste Zeile der Kapitelwahl */
   .book-editor-row--chapter + .book-editor-row { margin-block-start: 0; }
 
   .book-editor-chapter-header {

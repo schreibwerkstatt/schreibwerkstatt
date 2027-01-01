@@ -109,8 +109,8 @@ test('kein natives HTML5-Drag an Elementen', () => {
   // Board-Zelle — das kann SortableJS nicht (docs/ablage.md).
   // Die Bubble-Toolbar hört nur zu: sie blendet sich aus, solange Text gezogen wird.
   const DRAGSTART_EXEMPT = new Set([
-    'public/js/cards/editor-toolbar-card.js',
-    'public/partials/editor-body-edit.html', 'public/partials/ablage.html',
+    'public/js/editor/notebook/toolbar/bubble-gesture.js',
+    'public/partials/editor-body-edit.html', 'public/partials/ablage.html', 'public/partials/ablage-panel.html',
     'public/partials/ablage-list.html', 'public/js/ablage/ablage-transfer.js',
   ]);
   const DRAGGABLE_EXEMPT = new Set(['public/partials/ablage-list.html']);

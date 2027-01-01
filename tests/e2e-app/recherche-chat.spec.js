@@ -75,7 +75,7 @@ test('recherche-chat: Toggle schaltet das Panel, Eingabefeld + Close arbeiten na
   await expect(page.locator('#research-chat-card')).toBeHidden();
   await expect(page.locator('#recherche-card')).toBeVisible();
 });
-// Ideen-Vorschläge (final_answer.ideen, nur mit Schreibkontext): stehen in
+// Ideen-Vorschläge (propose_idee bzw. final_answer.ideen): stehen in
 // context_info.proposals HINTER den Fundstücken. Die Fundstück-Liste zeigt sie
 // nicht, das geteilte Fragment chat-idee-vorschlaege.html schon, und «Als Idee
 // erfassen» schickt den Index in proposals an PATCH /ideen/chat-proposal.

@@ -1,6 +1,9 @@
 ---
 description: GlitchTip-Issues der Prod anschauen und einordnen (nur lesend)
 argument-hint: "[--all] [issue-id …]"
+context: fork
+model: sonnet
+background: false
 allowed-tools: Bash(npm run glitchtip:*), Bash(node scripts/glitchtip-issues.js:*), Bash(ssh github-runner@schreibwerkstatt.lan:*), Read, Grep
 ---
 

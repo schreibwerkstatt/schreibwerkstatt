@@ -26,11 +26,14 @@ export const SUGGESTION_QUOTE_MAX = 4000;
 //   savedName    → () => string|undefined (globaler Identitäts-Name)
 //   ensureIdentity → () => Promise<boolean> (fragt vor dem ersten Beitrag nach
 //                  dem Namen; false = Leser hat abgebrochen)
-//   token        → Link-Token (Entwürfe je Link in sessionStorage)
+//   token        → Link-Token (Entwürfe je Link, drafts.js)
 //   review       → true: Review-Link — an einer markierten Stelle kann der
 //                  Leser statt eines Kommentars eine Aenderung vorschlagen
 //                  (Ersatztext + optionale Begruendung, docs/share-link.md)
-export function setupComposer({ t, article, postComment, onPosted, savedName, ensureIdentity, token = '', review = false }) {
+//                  und «Bis hier geprüft» setzen
+//   onMark       → (block) letzter markierter Block (nur Review-Link)
+//   onDraftsChange → () nach dem Schliessen des Composers
+export function setupComposer({ t, article, postComment, onPosted, savedName, ensureIdentity, token = '', review = false, onMark = null, onDraftsChange = null }) {
   // Erster Block mit wirklich markiertem Text: eine Auswahl, die am Ende des
   // Vorabsatzes oder in einer Überschrift ohne data-bid beginnt, meint den
   // Absatz danach. `skipped` = davor liegt markierter Text ohne Block.
@@ -88,10 +91,26 @@ export function setupComposer({ t, article, postComment, onPosted, savedName, en
     return { bid: block.getAttribute('data-bid'), start, end, quote, truncated: truncated || found.skipped };
   }
 
+  // Letzter Block mit wirklich markiertem Text («bis hier» meint das Ende).
+  function lastSelectedBlock() {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;
+    const range = sel.getRangeAt(0);
+    const blocks = [...article.querySelectorAll('[data-bid]')].filter(b => range.intersectsNode(b));
+    for (const block of blocks.reverse()) {
+      const part = document.createRange();
+      part.selectNodeContents(block);
+      if (block.contains(range.startContainer)) part.setStart(range.startContainer, range.startOffset);
+      if (block.contains(range.endContainer)) part.setEnd(range.endContainer, range.endOffset);
+      if (part.toString().trim()) return block;
+    }
+    return null;
+  }
+
   // Leiste mit einem Knopf je Beitragsart; positioniert und versteckt wird sie als Ganzes.
   const selBtn = el('div', 'share-sel');
   selBtn.hidden = true;
-  const selButton = (cls, label, suggest) => {
+  const selButton = (cls, label, run) => {
     const b = el('button', cls, label);
     b.type = 'button';
     // Touch/Stift: schon beim Aufsetzen öffnen. Ein Tipp hebt die Auswahl sonst
@@ -100,14 +119,15 @@ export function setupComposer({ t, article, postComment, onPosted, savedName, en
     b.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse') return;
       e.preventDefault();
-      openFromSelection(suggest);
+      run();
     });
-    b.addEventListener('click', () => openFromSelection(suggest));
+    b.addEventListener('click', run);
     selBtn.appendChild(b);
     return b;
   };
-  selButton('share-sel-btn', t('anchor_cta'), false);
-  const selSuggest = review ? selButton('share-sel-suggest', t('suggestion_mode_suggest'), true) : null;
+  selButton('share-sel-btn', t('anchor_cta'), () => openFromSelection(false));
+  const selSuggest = review ? selButton('share-sel-suggest', t('suggestion_mode_suggest'), () => openFromSelection(true)) : null;
+  if (review && onMark) selButton('share-sel-mark', t('mark_cta'), markFromSelection);
   document.body.appendChild(selBtn);
   let pendingAnchor = null;
 
@@ -160,12 +180,21 @@ export function setupComposer({ t, article, postComment, onPosted, savedName, en
     selBtn.hidden = true;
   }
 
+  function markFromSelection() {
+    const block = selBtn.hidden ? null : lastSelectedBlock();
+    if (!block) return;
+    selBtn.hidden = true;
+    window.getSelection()?.removeAllRanges();
+    onMark(block);
+  }
+
   let release = null;
   // Entwürfe: Esc, Abbrechen oder Klick daneben verwerfen den getippten Text
   // nicht — derselbe Anker bekommt ihn beim nächsten Öffnen zurück, auch nach
-  // einem Reload im selben Tab. Ein Entwurf je Anker (draftKey → { text, sugg,
-  // suggest }, suggest = Modus «Änderung vorschlagen»); Senden löscht ihn.
-  const drafts = createDraftStore(token, 'composer');
+  // einem Reload (am Review-Link auch nach dem Schliessen des Tabs). Ein Entwurf je Anker (draftKey → { text, sugg,
+  // suggest }, suggest = Modus «Änderung vorschlagen», am Review-Link dazu der `anchor`, um ihn
+  // ohne erneutes Markieren wieder zu öffnen); Senden löscht ihn.
+  const drafts = createDraftStore(token, 'composer', { keep: review });
   let current = null;   // { key, ta, sugg, quote, suggest() } des offenen Composers
   // Beitrag unterwegs: Esc, Klick daneben und Abbrechen warten auf die Antwort.
   // Ein geschlossenes Fenster hielte den Text als Entwurf fest, der Leser
@@ -243,7 +272,7 @@ export function setupComposer({ t, article, postComment, onPosted, savedName, en
     ta.placeholder = t('comment_form_body');
     ta.setAttribute('aria-label', t('comment_form_body'));
     if (draft) ta.value = draft.text || '';
-    current = { key, ta, sugg, quote: anchor.quote, suggest: () => suggest };
+    current = { key, anchor, ta, sugg, quote: anchor.quote, suggest: () => suggest };
     // Entwurf eines Vorschlags kommt im Vorschlags-Modus zurück, sonst wirkt er verloren.
     const draftSuggests = !!draft && draft.sugg != null && draft.suggest !== false;
     if (sugg) setMode((wantSuggest || draftSuggests) && !tooLong);
@@ -315,7 +344,7 @@ export function setupComposer({ t, article, postComment, onPosted, savedName, en
     const text = cur.ta.value || '';
     // Ein getippter Vorschlag (Ersatztext ≠ markierte Stelle) zählt als Entwurf.
     const sugg = cur.sugg && cur.sugg.value !== cur.quote ? cur.sugg.value : null;
-    if (text.trim() || sugg != null) drafts.set(cur.key, { text, sugg, suggest: cur.suggest() });
+    if (text.trim() || sugg != null) drafts.set(cur.key, { text, sugg, suggest: cur.suggest(), ...(review ? { anchor: cur.anchor } : {}) });
     else drafts.delete(cur.key);
   }
   // true = zu (oder war nie offen), false = Beitrag noch unterwegs. `force`
@@ -330,6 +359,7 @@ export function setupComposer({ t, article, postComment, onPosted, savedName, en
     const ex = document.getElementById('share-composer');
     if (ex) ex.remove();
     if (release) { release(); release = null; }
+    if (ex && onDraftsChange) onDraftsChange();
     return true;
   }
 
@@ -338,5 +368,13 @@ export function setupComposer({ t, article, postComment, onPosted, savedName, en
     return !!document.getElementById('share-composer') || !selBtn.hidden;
   }
 
-  return { closeComposer, isBusy };
+  // Offene Entwürfe mit bekannter Stelle (nur Review-Link).
+  const listDrafts = () => drafts.keys()
+    .map(key => ({ key, quote: drafts.get(key)?.anchor?.quote || '' })).filter(d => d.quote);
+  function openDraft(key) {
+    const anchor = drafts.get(key)?.anchor;
+    if (anchor) openComposer(anchor);
+  }
+
+  return { closeComposer, isBusy, listDrafts, openDraft };
 }

@@ -104,6 +104,7 @@ export function registerKapitelReviewCard() {
         timerKeys: [],
         showNeedsBookId: false,
         onShow: () => this._openKapitelReview(),
+        onHide: () => { this.selectedKapitelReviewId = null; },
         load: (root) => this.loadKapitelReviewHistory(Alpine.store('nav').selectedBookId),
         // Buchwechsel: alles verwerfen — und, wenn die Karte dabei offen
         // bleibt (`_maybeOpenBookOverview` laesst sie stehen), gleich fuer das
@@ -123,6 +124,8 @@ export function registerKapitelReviewCard() {
           { type: EVT.JOB_FINISHED,          handler: onJobFinished },
         ],
       });
+      // Bewertungen sind beim Betreten eines Kapitels immer zugeklappt.
+      this.$watch(() => window.__app.kapitelReviewChapterId, () => { this.selectedKapitelReviewId = null; });
     },
 
     destroy() {
@@ -208,10 +211,9 @@ export function registerKapitelReviewCard() {
           }
           slot.status = this._errorStatus(jobErrorText(job));
         },
-        // Das Ergebnis steht nach dem Reload im Verlauf und wird von dort als
-        // aktuelle Bewertung gezeigt (kapitelReviewLatest). `slot.out` nur als
-        // Rückfall, wenn der Verlauf nicht lädt — sonst stünde dieselbe
-        // Bewertung zweimal in der Karte.
+        // Das Ergebnis steht nach dem Reload als oberste, zugeklappte Zeile im
+        // Verlauf. `slot.out` nur als Rückfall, wenn der Verlauf nicht lädt —
+        // sonst stünde dieselbe Bewertung zweimal in der Karte.
         onDone: async (job) => {
           slot.loading = false;
           if (job.result?.empty) {
@@ -514,7 +516,7 @@ export function registerKapitelReviewCard() {
       return d === 0 ? null : d;
     },
 
-    // Adapter für run-history-row.html (Verlauf unter der aktuellen Bewertung).
+    // Adapter für run-history-row.html (Liste aller Läufe des Kapitels).
     kapitelReviewRunRow() {
       return runRowAdapter(this, {
         date: (e) => e.reviewed_at,
@@ -531,8 +533,7 @@ export function registerKapitelReviewCard() {
       });
     },
 
-    // Jüngste gespeicherte Bewertung: steht als aktuelles Urteil oben in der
-    // Karte, auch nach Reload. Der Verlauf darunter zeigt nur die älteren.
+    // Jüngste gespeicherte Bewertung (Beschriftung des Bewerten-Knopfs).
     kapitelReviewLatest() {
       const entry = this.kapitelReviewCurrentHistory()[0];
       return entry?.review_json ? entry : null;

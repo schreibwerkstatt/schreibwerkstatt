@@ -23,6 +23,7 @@ const contentStore = require('../../../lib/content-store');
 const { getBookSettings } = require('../../../db/schema');
 const { pageTextForAi } = require('./book-text-format');
 const { throwIfAborted } = require('../../../lib/abort.js');
+const { createPacer } = require('../../../lib/yield-loop');
 
 // Text-Optionen fuer htmlToText/htmlToTextForPrompt/loadPageContents eines Jobs
 // mit Buch: Nachrichtenverlauf-Marken in der Buchsprache (lib/html-text.js
@@ -82,10 +83,13 @@ async function readSections(bookId, {
   const nodeById = new Map(rows.map(r => [r.id, r]));
   const textOpts = bookTextOpts(bookId, userEmail);
   const { htmlToText } = withCompare ? require('./ai') : {};
-  const sections = loaded.map(pd => {
+  const pace = createPacer(); // ganzes Buch möglich: Umwandlung in Scheiben
+  const sections = [];
+  for (const pd of loaded) {
+    await pace();
     const node = nodeById.get(pd.id) || {};
     const html = pd.html || '';
-    return {
+    sections.push({
       id: pd.id,
       title: pd.name || node.name || `#${pd.id}`,
       chapterId: pd.chapter_id ?? node.chapter_id ?? null,
@@ -98,8 +102,8 @@ async function readSections(bookId, {
       text: pageTextForAi(html, textOpts),
       ...(withCompare ? { compare: htmlToText(html, textOpts) } : {}),
       ...(keepHtml ? { html } : {}),
-    };
-  });
+    });
+  }
   return { sections, missing, outline: ol };
 }
 

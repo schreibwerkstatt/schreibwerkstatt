@@ -1,0 +1,25 @@
+<!-- Ablage als schwebendes Panel, von jeder Karte aus (docs/ablage.md «Überall:
+     Knopf im App-Kopf»). Öffnen/Ausweichen: ablage/ablage-panel.js. Dieselbe
+     Liste wie neben dem Notebook-Editor und im Bucheditor; lädt beim ersten Öffnen. -->
+<section class="ablage-panel card--ablage" id="ablage-panel" tabindex="-1"
+     :class="{ 'ablage-drop-over': ablageDropOver }"
+     @dragover="ablageDragOver($event)" @dragleave="ablageDragLeave($event)" @drop="ablageDrop($event)"
+     @dragstart="ablageAnyDragStart()" @dragend="ablageDragEnd()"
+     @pointerenter="ablageTargetTick++"
+     @keydown.escape="ablagePanelClose()"
+     x-data="ablageList({ host: 'header' })" x-show="$app.ablagePanelShown()" x-cloak
+     x-effect="ablagePanelSync()" :aria-label="$app.t('ablage.title')">
+  <div class="card-section-head">
+    <span class="card-section-title" x-text="$app.t('ablage.title')"></span>
+    <button type="button" class="icon-btn icon-btn--ghost" @click="ablagePanelClose()"
+            :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')">
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
+    </button>
+  </div>
+  <div class="ablage-scroll ablage-panel__scroll" tabindex="0" :aria-label="$app.t('ablage.title')">
+    <!-- @include ablage-list -->
+  </div>
+  <template x-teleport="body">
+    <!-- @include ablage-menu -->
+  </template>
+</section>

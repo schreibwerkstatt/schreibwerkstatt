@@ -140,7 +140,9 @@ export const bookEditorFindMethods = {
       this._findRecomputeTimer = setTimeout(() => {
         this._findRecomputeTimer = null;
         this.recomputeFindMatches();
-        if (this.findMatches.length > 0) this._selectMatch(this._nearestMatchIndex());
+        // Tippen wechselt das gewählte Kapitel nicht: liegt der nächste Treffer
+        // ausserhalb, wartet er auf «weiter» (_matchHidden).
+        if (this.findMatches.length > 0) this._selectMatch(this._nearestMatchIndex(), { reveal: false });
       }, 120);
     },
 
@@ -199,7 +201,7 @@ export const bookEditorFindMethods = {
       this._findResume = null;
       this.recomputeFindMatches();
       if (!r || this.findMatches.length === 0) return;
-      this._selectMatch(this._indexForPosition(r));
+      this._selectMatch(this._indexForPosition(r), { reveal: false });
     },
 
     _allBlockEls() {
@@ -274,7 +276,7 @@ export const bookEditorFindMethods = {
     findNext() {
       if (this.findMatches.length === 0) this.recomputeFindMatches();
       if (this.findMatches.length === 0) return;
-      this._selectMatch((this.findIndex + 1) % this.findMatches.length);
+      this._selectMatch(this._matchHidden() ? this.findIndex : (this.findIndex + 1) % this.findMatches.length);
     },
 
     findPrev() {
@@ -283,14 +285,28 @@ export const bookEditorFindMethods = {
       this._selectMatch((this.findIndex - 1 + this.findMatches.length) % this.findMatches.length);
     },
 
-    _selectMatch(i) {
+    // Aktueller Treffer ausserhalb der Kapitelwahl (review.js) und damit noch
+    // nicht gezeigt?
+    _matchHidden() {
+      const m = this.findMatches[this.findIndex];
+      return !!m && this.pageInScope?.(m.pageId) === false;
+    },
+
+    // `reveal`: liegt der Treffer ausserhalb der Kapitelwahl, auf sein Kapitel
+    // wechseln.
+    _selectMatch(i, { reveal = true } = {}) {
       this.findIndex = i;
       this._refreshFindHighlights();
       const m = this.findMatches[i];
       if (!m?.startNode) return;
-      try {
-        revealRange(rangeOf(m), { marginRatio: 0 });
-      } catch { /* noop */ }
+      const show = () => {
+        try {
+          revealRange(rangeOf(m), { marginRatio: 0 });
+        } catch { /* noop */ }
+      };
+      // Nach einem Wechsel hat die Stelle erst im nächsten Durchlauf eine Lage.
+      if (reveal && this._revealInScope?.(m.pageId)) this.$nextTick(show);
+      else show();
     },
 
     replaceCurrent() {
@@ -303,6 +319,8 @@ export const bookEditorFindMethods = {
       // Anderswo gelöscht: nicht bearbeitbar (structure.js#_onPageGone) —
       // weiter zum nächsten Treffer statt still nichts zu tun.
       if (this._blockById(m.pageId)?.deleted) { this.findNext(); return; }
+      // Ausserhalb der Kapitelwahl: erst zeigen, nie ungesehen ersetzen.
+      if (this._matchHidden()) { this._selectMatch(this.findIndex); return; }
       // Treffer veraltet (seit der Suche im aktiven Block getippt): die Offsets
       // zeigen dann auf anderen Text, und Ersetzen träfe die falsche Stelle.
       // Neu suchen und den Klick nicht ausführen — der User sieht den

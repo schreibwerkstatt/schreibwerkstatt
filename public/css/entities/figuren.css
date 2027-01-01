@@ -374,7 +374,7 @@
       calc(var(--space-md) - var(--space-3) + var(--figur-rail));
   }
   .figur-presence-table td.figur-presence-cell { width: 16px; min-width: 16px; height: 20px; }
-  .figur-presence-table th.figur-presence-colhead { min-width: 16px; font-size: var(--font-size-xs, 11px); }
+  .figur-presence-table th.figur-presence-colhead { min-width: 16px; font-size: var(--font-size-xs, 12px); }
   .figur-presence-table--roomy td.figur-presence-cell { width: 34px; min-width: 34px; }
   .figur-presence-strip-cell { width: 13px; height: 13px; }
 }

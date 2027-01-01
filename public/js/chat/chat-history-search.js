@@ -9,6 +9,12 @@
 // auf einem anderen Abschnitt, wird erst dorthin navigiert: der Seitenwechsel
 // schliesst den Abschnitts-Chat, das Gespräch wird darum vor dem Wieder-Öffnen
 // geladen — das Öffnen lädt dann nicht mehr das neueste Gespräch.
+//
+// Während der Suche steht das Layout still: die Verlaufs-Sektion behält ihre Höhe
+// (`_holdHistHeight`), bis zur ersten Antwort steht ein Skelett an der Stelle der
+// Liste, danach bleiben die alten Treffer gedimmt stehen, bis die neuen da sind.
+// Why: die Liste verschwindet mit dem ersten Zeichen; ohne gehaltene Höhe fiele
+// die Sektion zusammen, und Suchfeld bzw. Seite sprängen weg und wieder zurück.
 // State-Namen mit `hist`-Präfix: sie teilen sich den Scope mit der Karte.
 
 import { fetchJson } from '../utils.js';
@@ -27,24 +33,53 @@ export function registerChatHistorySearch() {
   window.Alpine.data('chatHistorySearch', (kind) => ({
     histKind: LOAD_METHOD[kind] ? kind : 'page',
     histQuery: '',
+    // Suche läuft/steht statt der Gesprächsliste. Gesetzt in onHistInput, NACH dem
+    // Messen der Sektionshöhe — ein Getter auf histQuery blendete die Liste vorher aus.
+    histActive: false,
     // Abschnitts-Chat: nur dieser Abschnitt ('page') oder alle Abschnitte ('book').
     histScope: 'page',
     histHits: [],
     histLoading: false,
-    histSearched: false,
     histNote: '',
     histError: '',
     _histGen: 0,
     _histTimer: null,
+    _histEl: null,
 
+    init() { this._histEl = this.$el; },
     destroy() { clearTimeout(this._histTimer); },
-
-    get histActive() { return this.histQuery.trim().length >= MIN_CHARS; },
 
     onHistInput() {
       clearTimeout(this._histTimer);
-      if (!this.histActive) { this.clearHistSearch(false); return; }
+      if (this.histQuery.trim().length < MIN_CHARS) { this.clearHistSearch(false); return; }
+      this._holdHistHeight();
+      this.histActive = true;
+      this._histGen++; // Antwort auf den vorigen Suchtext nicht mehr einblenden
+      this.histLoading = true;
+      this.histError = '';
       this._histTimer = setTimeout(() => this.runHistSearch(), DEBOUNCE_MS);
+    },
+
+    _holdHistHeight() {
+      const el = this._histEl;
+      if (this.histActive || !el) return;
+      el.style.setProperty('--hist-hold-h', `${el.offsetHeight}px`);
+      el.classList.add('chat-hist-active');
+    },
+
+    // Erst lösen, wenn die Liste wieder steht: `x-show` blendet sie im nächsten
+    // Frame ein, davor wäre die Sektion kurz leer.
+    _releaseHistHeight() {
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (!this.histActive) this._histEl?.classList.remove('chat-hist-active');
+      }));
+    },
+
+    // Liegt der erste Treffer ausserhalb des Bildes (Sektion am unteren Rand), die
+    // Sektion knapp hereinholen; sonst bewegt sich nichts.
+    _revealHistHits() {
+      const r = this._histEl?.querySelector('.chat-hist-hit')?.getBoundingClientRect();
+      if (r && r.bottom > window.innerHeight) this._histEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     },
 
     setHistScope(scope) {
@@ -57,21 +92,22 @@ export function registerChatHistorySearch() {
       clearTimeout(this._histTimer);
       this._histGen++;
       if (resetQuery) this.histQuery = '';
+      if (this.histActive) { this.histActive = false; this._releaseHistHeight(); }
       this.histHits = [];
-      this.histSearched = false;
       this.histLoading = false;
       this.histNote = '';
       this.histError = '';
     },
 
     async runHistSearch() {
+      clearTimeout(this._histTimer); // Enter vor Ablauf der Wartezeit: nicht doppelt suchen
       const root = window.__app;
       const bookId = window.Alpine.store('nav').selectedBookId;
       const q = this.histQuery.trim();
-      if (!bookId || q.length < MIN_CHARS) return;
+      if (!bookId || q.length < MIN_CHARS) { this.histLoading = false; return; }
       const params = new URLSearchParams({ q, kind: this.histKind });
       if (this.histKind === 'page' && this.histScope === 'page') {
-        if (!root.currentPage) return;
+        if (!root.currentPage) { this.histLoading = false; return; }
         params.set('page_id', root.currentPage.id);
       }
       const g = ++this._histGen;
@@ -81,6 +117,7 @@ export function registerChatHistorySearch() {
         const data = await fetchJson(`/chat/search/${bookId}?${params}`);
         if (g !== this._histGen) return;
         this.histHits = data.hits || [];
+        this.$nextTick(() => requestAnimationFrame(() => this._revealHistHits()));
         this.histNote = data.semanticError
           ? root.t('chat.historySearch.semanticUnavailable')
           : (data.indexing ? root.tn('chat.historySearch.indexing', data.pending) : '');
@@ -89,7 +126,7 @@ export function registerChatHistorySearch() {
         this.histHits = [];
         this.histError = root.t('common.errorColon') + tFetchError(e);
       } finally {
-        if (g === this._histGen) { this.histLoading = false; this.histSearched = true; }
+        if (g === this._histGen) this.histLoading = false;
       }
     },
 

@@ -23,6 +23,8 @@
   top: 0;
   right: 0;
 }
+/* Einzeilige Punkte: ohne Zusatzabstand stossen die Kacheln fast aneinander. */
+.bullet-list li:has(> .idee-capture-btn) + li:has(> .idee-capture-btn) { margin-top: var(--space-xs); }
 
 /* Empfehlungen (book/review.js): dritte Spalte der Kopfzeile. */
 .rec-item:has(> .idee-capture-btn) { grid-template-columns: auto 1fr auto; }

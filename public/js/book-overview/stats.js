@@ -237,6 +237,7 @@ export const statsMethods = {
       const numFmt = this._numFmt();
       return buildStreakGrid({
         valueForIso: dayDelta,
+        locale: this._uiLocale(),
         decorate: (cell) => {
           if (cell.future) return { delta: null, tip: null };
           const delta = cell.value;
@@ -252,6 +253,19 @@ export const statsMethods = {
         },
       });
     });
+  },
+
+  overviewStreakCellClass(cell) {
+    return 'overview-streak-cell--lvl' + cell.level + (cell.future ? ' overview-streak-cell--future' : '');
+  },
+  overviewStreakAria() {
+    const { t, tn } = window.__app;
+    const s = this.overviewStreakHeatmap();
+    return t('overview.streak.title') + ': ' + [
+      tn('overview.streak.current', s.currentStreak),
+      tn('overview.streak.longest', s.longestStreak),
+      tn('overview.streak.totalActive', s.totalActiveDays),
+    ].join(', ');
   },
 
   // Heute-Ring: Donut-Math für Tagesziel. Shared Compute mit dem Header-Donut

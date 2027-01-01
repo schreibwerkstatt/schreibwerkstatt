@@ -225,7 +225,7 @@
 .lt-popover[data-editor="book"]  { /* Bucheditor-spezifische Anpassungen hier */ }
 
 /* ─── Form-Field-Variante (input/textarea, [data-spellcheck="spelling"]) ──
- * Badge sitzt absolut in der oberen/unteren rechten Ecke des Feldes — der
+ * Badge sitzt absolut rechts im Feld, mittig auf der Textzeile — der
  * Form-Controller wickelt das Feld dafuer einmalig in .lt-field-wrap ein
  * (DOM-Mutation beim attach, beim detach unwrap). Dadurch ist die Position
  * IMMER am Feld, unabhaengig von flex/grid/block-Parents. */
@@ -276,8 +276,9 @@ textarea[data-spellcheck="spelling"]:not(.card-title--input, .page-head__input) 
 
 .lt-badge--form {
   position: absolute;
-  top: 50%;
-  inset-inline-end: 6px;
+  /* Zeilenmitte und rechter Feldrand, gemessen vom Form-Controller (badgePlace). */
+  top: var(--lt-badge-y, 50%);
+  inset-inline-end: calc(var(--lt-field-end, 0px) + var(--space-6));
   transform: translateY(-50%);
   margin: 0;
   cursor: pointer;
@@ -288,18 +289,8 @@ textarea[data-spellcheck="spelling"]:not(.card-title--input, .page-head__input) 
 
 /* Zentrierung im :active mitnehmen — `button:active { transform: scale(0.98) }`
    (components/buttons-badges.css) ersetzt sonst das translateY(-50%) und der
-   Badge springt beim Druecken unter dem Cursor weg. Steht bewusst VOR der
-   Textarea-Variante: die ist gleich spezifisch und soll als spaetere Regel
-   gewinnen (dort gibt es nichts zu zentrieren). */
+   Badge springt beim Druecken unter dem Cursor weg. */
 .lt-badge--form:active { transform: translateY(-50%) scale(0.98); }
-
-/* Textarea: Badge bottom-right damit oben die erste Textzeile frei bleibt. */
-.lt-field-wrap--textarea > .lt-badge--form {
-  top: auto;
-  bottom: 8px;
-  transform: none;
-}
-.lt-field-wrap--textarea > .lt-badge--form:active { transform: scale(0.98); }
 
 /* Quiet: nichts zu zeigen (idle/clean/disabled, vom JS gesetzt) → Badge nur
  * waehrend der Bearbeitung des Feldes. Persistente Felder (Abschnittstitel

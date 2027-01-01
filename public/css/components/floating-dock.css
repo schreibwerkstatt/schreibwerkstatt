@@ -56,9 +56,17 @@
     width: var(--dock-icon-size, 18px);
     height: var(--dock-icon-size, 18px);
   }
-  .dock-btn:hover {
-    color: var(--dock-hover, var(--color-primary));
-    border-color: var(--dock-hover, var(--color-primary));
+  /* Hover-Farbe nur auf Hover-Geräten: auf Touch bleibt `:hover` nach dem
+     Tippen auf der Taste stehen und sähe aus wie `.is-on`. Der Grund muss dort
+     eigens zurück, weil das globale `button:hover` ihn sonst einfärbt. */
+  @media (hover: hover) {
+    .dock-btn:hover {
+      color: var(--dock-hover, var(--color-primary));
+      border-color: var(--dock-hover, var(--color-primary));
+    }
+  }
+  @media (hover: none) {
+    .dock-btn:hover { background: var(--dock-surface, var(--color-surface)); }
   }
 
   /* Sekundärtasten (Weiter/Stopp) neben der Haupttaste. */

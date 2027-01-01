@@ -73,3 +73,57 @@ test('fassungen: umbenanntes Kapitel verschiebt keine Abschnitte; Reader ohne ak
     }, setup);
   }
 });
+
+// Mit «Unveränderte anzeigen» trägt der Vergleich jeden Abschnitt des Buchs
+// (Tagebuch: über 2000) — die Liste rendert darum ein Fenster (list-window.js).
+test('fassungen: Vergleich rendert schrittweise, lädt nach und beginnt beim Umschalten wieder vorn', async ({ page }) => {
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  // Der Vergleichs-Bereich erscheint erst ab zwei Fassungen.
+  const ids = await page.evaluate(async (id) => {
+    const out = [];
+    for (const label of ['E2E-C', 'E2E-D']) {
+      const r = await fetch(`/snapshots/${id}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ label }),
+      });
+      out.push((await r.json()).snapshot.id);
+    }
+    return out;
+  }, bookId);
+
+  try {
+    await page.evaluate(async () => { await window.__app.toggleSnapshotsCard?.(); });
+    await page.waitForFunction(() => document.querySelector('.card--snapshots')?.checkVisibility?.());
+    await page.waitForFunction(() => window.Alpine.$data(document.querySelector('.card--snapshots')).compareTo);
+
+    const STEP = await page.evaluate(async () => (await import('/js/list-window.js')).LIST_WINDOW_STEP);
+    const N = STEP + 50;
+    await page.evaluate(async (n) => {
+      const { diffSnapshots } = await import('/js/book-snapshot-diff.js');
+      const content = { tree: Array.from({ length: n }, (_, i) => ({ type: 'page', srcId: i + 1, name: `Abschnitt ${i + 1}`, html: '<p>x</p>' })) };
+      const d = window.Alpine.$data(document.querySelector('.card--snapshots'));
+      d.showUnchanged = true;
+      d.diff = diffSnapshots(content, content);
+    }, N);
+
+    const rows = page.locator('.snapshots-compare .snapshots-entries > .snapshots-entry');
+    const more = page.locator('.snapshots-compare .list-window-more:visible');
+    await expect(rows).toHaveCount(STEP);
+    await expect(more).toHaveCount(1);
+    // Ohne Scrollen klicken, sonst lädt der Observer schon selbst nach (Race).
+    await more.evaluate((b) => b.click());
+    await expect(rows).toHaveCount(N);
+    await expect(more).toHaveCount(0);
+
+    // Aus und wieder ein: nicht die ganze aufgelaufene Liste auf einmal.
+    const setShow = (v) => page.evaluate((on) => { window.Alpine.$data(document.querySelector('.card--snapshots')).showUnchanged = on; }, v);
+    await setShow(false);
+    await expect(rows).toHaveCount(0);
+    await setShow(true);
+    await expect(rows).toHaveCount(STEP);
+  } finally {
+    await page.evaluate(async ({ id, list }) => {
+      for (const sid of list) await fetch(`/snapshots/${id}/${sid}`, { method: 'DELETE' });
+    }, { id: bookId, list: ids });
+  }
+});

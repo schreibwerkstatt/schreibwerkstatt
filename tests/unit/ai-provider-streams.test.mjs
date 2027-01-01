@@ -98,6 +98,89 @@ test('Claude: Overload (529) vor dem ersten Delta wird wiederholt, dann Text + U
   } finally { globalThis.fetch = realFetch; }
 });
 
+// Exakte undici-Form aus Prod (GlitchTip #21/#22): TypeError('fetch failed') mit
+// verschachtelter ConnectTimeoutError (cause.code = UND_ERR_CONNECT_TIMEOUT).
+function connectTimeoutFetchError() {
+  const inner = Object.assign(new Error('Connect Timeout Error'), { code: 'UND_ERR_CONNECT_TIMEOUT' });
+  return Object.assign(new TypeError('fetch failed'), { cause: inner });
+}
+
+test('Claude Text-Pfad: Connect-Timeout vor der ersten Antwort wird wiederholt', async () => {
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    if (calls === 1) throw connectTimeoutFetchError();
+    return sseResponse([
+      { type: 'message_start', message: { usage: { input_tokens: 10 } } },
+      { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+      { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: '{"ok":true}' } },
+      { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 4 } },
+    ]);
+  };
+  try {
+    const r = await _callClaude(PROMPT, 'sys', null, null, null);
+    assert.equal(calls, 2);
+    assert.equal(r.text, '{"ok":true}');
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('Claude Tool-Pfad: Connect-Timeout vor der ersten Antwort wird wiederholt', async () => {
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    if (calls === 1) throw connectTimeoutFetchError();
+    return sseResponse([
+      { type: 'message_start', message: { usage: { input_tokens: 3 } } },
+      { type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 't1', name: 'list_chapters' } },
+      { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '{}' } },
+      { type: 'message_delta', delta: { stop_reason: 'tool_use' }, usage: { output_tokens: 2 } },
+    ]);
+  };
+  try {
+    const r = await _callClaudeWithTools(PROMPT, 'sys', [], null, null, null);
+    assert.equal(calls, 2);
+    assert.equal(r.stopReason, 'tool_use');
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('Claude: anhaltender Connect-Fehler respektiert retry_max und wirft aiRequestFailed', async () => {
+  const prev = appSettings.get('ai.claude.retry_max');
+  appSettings.set('ai.claude.retry_max', 2, 'test@example.com');
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; throw connectTimeoutFetchError(); };
+  try {
+    await assert.rejects(_callClaude(PROMPT, 'sys', null, null, null),
+      (e) => e.message === 'job.error.aiRequestFailed' && /UND_ERR_CONNECT_TIMEOUT/.test(e.i18nParams?.detail || ''));
+    assert.equal(calls, 2);
+  } finally {
+    globalThis.fetch = realFetch;
+    appSettings.set('ai.claude.retry_max', prev, 'test@example.com');
+  }
+});
+
+test('Claude: Abriss MITTEN im Stream wird nicht von der Provider-Retry-Leiter wiederholt', async () => {
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    const enc = new TextEncoder();
+    const head = [
+      { type: 'message_start', message: { usage: { input_tokens: 10 } } },
+      { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+      { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: '{"ok":' } },
+    ].map((e) => `data: ${JSON.stringify(e)}\n\n`).join('');
+    return new Response(new ReadableStream({
+      start(ctrl) {
+        ctrl.enqueue(enc.encode(head));
+        ctrl.error(Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' }));
+      },
+    }), { status: 200, headers: { 'content-type': 'text/event-stream' } });
+  };
+  try {
+    await assert.rejects(_callClaude(PROMPT, 'sys', null, null, null), (e) => e.code === 'AI_STREAM_INTERRUPTED');
+    assert.equal(calls, 1, 'mitten im Stream bereits emittierter Text darf nicht erneut angefragt werden');
+  } finally { globalThis.fetch = realFetch; }
+});
+
 // SSE-Stream, der zwischen Event-Gruppen echte Pausen macht.
 function pacedSseResponse(groups, pauseMs) {
   const enc = new TextEncoder();

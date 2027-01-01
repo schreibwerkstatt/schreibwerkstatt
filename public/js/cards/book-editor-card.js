@@ -12,6 +12,7 @@
 //   blocks.js  — Blockliste, ohne Netz aus dem Content-Cache
 //   drafts.js  — lokale Entwürfe, Live-Markierung, Online-Retry
 //   activation.js — Render-Sync der Blöcke, Klick-aktiviert-Block
+//   review.js  — Kapitelwahl + Lesefortschritt
 //   stash.js   — Ablage (docs/ablage.md); relocate.js — Text nach Teilen/Zusammenführen anderswo
 // Kommentar-Leiste: editor/book-editor-comments.js.
 //
@@ -34,6 +35,7 @@ import { bookEditorActivationMethods } from './book-editor/activation.js';
 import { bookEditorRemoteMethods, clearRemotePending } from './book-editor/remote.js';
 import { bookEditorRelocateMethods } from './book-editor/relocate.js';
 import { bookEditorStructureMethods } from './book-editor/structure.js';
+import { bookEditorReviewMethods, reviewState } from './book-editor/review.js';
 import { bookEditorStashMethods } from './book-editor/stash.js';
 import { buildBlocksFromPages, fetchBookContents } from './book-editor/blocks.js';
 import { draftsLoaded } from '../editor/draft-storage.js';
@@ -75,6 +77,7 @@ const sessionState = () => ({
   findIndex: -1,
   // Vorschau vor «Alle ersetzen» samt Auswahl und Listenfenster.
   ...replacePreviewState(),
+  ...reviewState(),   // Kapitelwahl + Lese-Zielstufe (book-editor/review.js)
 
   // Outline (Inhaltsverzeichnis): aktuell sichtbarer Page-Block via
   // IntersectionObserver. collapsedChapters: Set<chapterId> für eingeklappte
@@ -452,6 +455,7 @@ export function registerBookEditorCard() {
         this.offlineSource = !!data.offline;
         this._loadedBookId = bookId;
         this._chapters = data.chapters || [];
+        this._restoreReviewPrefs(!sameBook);
         // Offline-Kopie oder fehlende Abschnitte: der Stream wiche vom Baum
         // immer ab — dann nicht vergleichen.
         this._structureComparable = !data.offline && !(data.missing > 0) && Array.isArray(data.chapters);
@@ -500,6 +504,7 @@ export function registerBookEditorCard() {
     ...bookEditorRelocateMethods,
     ...bookEditorStructureMethods,
     ...bookEditorStashMethods,
+    ...bookEditorReviewMethods,
     // `_memo(key, deps, fn)`; Reset über this._memos = {} im Lade-Pfad.
     ...memoMethods,
 

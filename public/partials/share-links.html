@@ -7,7 +7,7 @@
       <span class="card-title" x-text="$app.t('share.title')"></span>
     </div>
     <div class="card-actions">
-      <span class="card-form-error" x-show="loadError" x-text="loadError"></span>
+      <span class="card-form-error" x-show="loadError && (links.length > 0 || !cardLoadFailed)" x-text="loadError"></span>
       <button type="button" class="btn-card-close" @click="$app.closeShareLinks()" :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
     </div>
   </div>
@@ -97,7 +97,11 @@
   <section class="share-list">
     <h3 class="card-section-title" x-text="$app.t('share.list.title')"></h3>
     <div x-show="loadingLinks" x-skeleton="3" x-cloak></div>
-    <div x-show="!loadingLinks && links.length === 0" class="muted-msg" x-text="$app.t('share.list.empty')"></div>
+    <!-- Laden gescheitert: nicht «noch nichts da» -->
+    <template x-if="cardLoadFailed && !cardLoading && links.length === 0">
+      <div class="card-empty"><!-- @include card-load-failed --></div>
+    </template>
+    <div x-show="!loadingLinks && !cardLoadFailed && links.length === 0" class="muted-msg" x-text="$app.t('share.list.empty')"></div>
 
     <div class="share-list__rows">
     <template x-for="link in links" :key="link.token">

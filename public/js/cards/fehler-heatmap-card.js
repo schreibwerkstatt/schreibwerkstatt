@@ -14,6 +14,19 @@ import {
 } from '../book/fehler-heatmap.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 
+// Stand ohne Buch: beim Buchwechsel (sonst stuenden nach einem Ladefehler die Zeilen
+// des vorigen Buchs unter dem neuen Namen) und auf der Startseite.
+const leer = () => ({
+  fehlerHeatmapData: null,
+  fehlerHeatmapStatus: '',
+  fehlerHeatmapLoading: false,
+  activeFehlerDetailKey: null,
+  fehlerTrendData: [],
+  fehlerExpanded: {},
+  _memos: {},
+});
+const raeumen = (ctx) => { ctx._applyFehlerColumns(null); _destroyFehlerTrendChart(); };
+
 export function registerFehlerHeatmapCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
   window.Alpine.data('fehlerHeatmapCard', () => ({
@@ -45,32 +58,17 @@ export function registerFehlerHeatmapCard() {
           { scope: 'fehlerHeatmap', key: 'fehlerView', defaults: FEHLER_VIEW_DEFAULTS },
         ],
         load: async () => {
-          await this.loadFehlerHeatmap();
+          const loaded = await this.loadFehlerHeatmap();
           await this.loadFehlerTrend();
+          return loaded;
         },
         // Factory, nicht Objekt-Literal: applyReset macht `Object.assign(ctx, state)`
         // und wuerde sonst bei JEDEM Reset dieselbe `_memos`-/`fehlerTrendData`-
         // Referenz einhaengen — ein geteilter Cache ueber alle Resets hinweg.
-        resetStateView: () => ({
-          fehlerHeatmapData: null,
-          fehlerHeatmapStatus: '',
-          fehlerHeatmapLoading: false,
-          activeFehlerDetailKey: null,
-          fehlerTrendData: [],
-          fehlerExpanded: {},
-          _memos: {},
-        }),
-        onViewReset: (e, ctx) => {
-          ctx.fehlerHeatmapData = null;
-          ctx.fehlerHeatmapStatus = '';
-          ctx.fehlerHeatmapLoading = false;
-          ctx.activeFehlerDetailKey = null;
-          ctx.fehlerTrendData = [];
-          ctx.fehlerExpanded = {};
-          ctx._memos = {};
-          ctx._applyFehlerColumns(null);
-          _destroyFehlerTrendChart();
-        },
+        resetState: leer,
+        // Vor dem Reset, der den Canvas des Charts aus dem DOM nimmt.
+        beforeBookChanged: () => raeumen(this),
+        onViewReset: (e, ctx) => { raeumen(ctx); Object.assign(ctx, leer()); },
         // Chart beim Ausblenden zerstören, damit Chart.js' Resize-Handler nicht auf
         // dem versteckten Canvas crasht. Reopen baut es frisch (renderFehlerTrendChart).
         onHide: () => _destroyFehlerTrendChart(),

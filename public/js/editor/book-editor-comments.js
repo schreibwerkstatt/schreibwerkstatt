@@ -65,6 +65,13 @@ function paneMode(ctx) {
 
 // Vertikale Verankerung (Google-Docs-Modell) aus dem geteilten Kern, Scope =
 // ganzer Stream. State-Felder sind in bookEditorCard deklariert.
+// Abschnitt, in dem ein Thread verankert ist; null = Stelle gelöscht.
+function pageIdOfRoot(root, view) {
+  const el = view.querySelector(`[data-bid="${CSS.escape(String(root.anchor_bid))}"]`);
+  const id = el?.closest('[data-book-editor-page]')?.dataset.bookEditorPage;
+  return id ? parseInt(id, 10) : null;
+}
+
 const layout = createCommentLayout({
   scopeEl: streamEl,
   layerEl,
@@ -93,6 +100,10 @@ const rail = createCommentRail({
   generalFilter: () => true,
   // Ganzes Buch im Stream: fehlt der Block, ist die Stelle gelöscht.
   goneFilter: () => true,
+  // Kapitelwahl (cards/book-editor/review.js): nur Stellen des gezeigten
+  // Kapitels; eine gelöschte Stelle gehört zu keinem und steht im ganzen Buch.
+  inScope: (root, view, ctx) => !ctx.scopeChapterId || ctx.pageInScope(pageIdOfRoot(root, view)),
+  revealScope: (root, view, ctx) => !!ctx.scopeChapterId && ctx._revealInScope(pageIdOfRoot(root, view)),
   // Bucheditor ist immer „Stream-Modus" — kein Read/Edit-Guard.
   idle: () => false,
   // Recompute, sobald der Stream gerendert ist (Blocks via x-init/x-effect

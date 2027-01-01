@@ -5,6 +5,7 @@ const { i18nError } = require('./jobs');
 const { pageTextForAi, formatBook } = require('./book-text-format');
 const { pagePreviewTexts } = require('../../../db/content-names');
 const { UNGROUPED_CHAPTER_NAME } = require('../../../lib/ungrouped-chapter');
+const { createPacer } = require('../../../lib/yield-loop');
 const { splitGroupsIntoChunks, halveChunkPages, pageSigSuffix } = require('./chunking');
 
 // Multi-Pass-Grenzen skalieren mit dem Input-Budget (context_window − max_tokens_out)
@@ -183,7 +184,7 @@ async function loadPageContents(pages, chMap, minLength, onBatch, signal = null,
       filteredPages = pages;
     }
   }
-  return contentStore.loadPagesBatch(filteredPages, null, {
+  const loaded = await contentStore.loadPagesBatch(filteredPages, null, {
     batchSize: BATCH_SIZE,
     onBatch,
     signal,
@@ -191,21 +192,26 @@ async function loadPageContents(pages, chMap, minLength, onBatch, signal = null,
       if (e.status) throw i18nError('job.error.contentStore', { status: e.status, text: e.bodyText });
       throw e;
     },
-  }).then(loaded => loaded
-    .map(pd => {
-      const text = pageTextForAi(pd.html, textOpts);
-      if (text.length < minLength) return null;
-      return {
-        id: pd.id,
-        updated_at: pd.updated_at || '',
-        title: pd.name,
-        chapter_id: pd.chapter_id || null,
-        chapter: pd.chapter_id ? (chMap[pd.chapter_id] || 'Kapitel') : null,
-        text,
-        ...(keepHtml ? { html: pd.html || '' } : {}),
-      };
-    })
-    .filter(Boolean));
+  });
+  // EINE Abfrage (einheitlicher Stand des Buchs), die Umwandlung in Scheiben:
+  // am Stück hielte ein Buch mit tausenden Abschnitten alle anderen User an.
+  const pace = createPacer();
+  const out = [];
+  for (const pd of loaded) {
+    await pace();
+    const text = pageTextForAi(pd.html, textOpts);
+    if (text.length < minLength) continue;
+    out.push({
+      id: pd.id,
+      updated_at: pd.updated_at || '',
+      title: pd.name,
+      chapter_id: pd.chapter_id || null,
+      chapter: pd.chapter_id ? (chMap[pd.chapter_id] || 'Kapitel') : null,
+      text,
+      ...(keepHtml ? { html: pd.html || '' } : {}),
+    });
+  }
+  return out;
 }
 
 function groupByChapter(pageContents) {

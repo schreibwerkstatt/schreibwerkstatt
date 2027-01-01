@@ -107,6 +107,14 @@
   padding-inline: var(--space-14);
 }
 
+/* Spaltenfuss: der Aussenabstand der `.card` trennt gestapelte Karten. Auf dem
+   Desktop steht je Ansicht genau eine Karte in der Spalte — ohne ihn endet sie
+   am Seitenende auf derselben Höhe wie Seitenbaum und Leiste (Karten in einem
+   Split: layout/aside-split.css). */
+@media (min-width: 960px) {
+  .layout-main > * > .card { margin-bottom: 0; }
+}
+
 /* Resize-Handle: sitzt am rechten Rand der Sidebar, ragt halb in den
    Grid-Gap. JS injiziert das Element in `.layout-sidebar` und schreibt
    `--sidebar-w` auf <html>. Persistenz in localStorage('sidebar-width').
@@ -151,6 +159,7 @@
   .layout-sidebar > #partial-sidebar > .card {
     flex: 1;
     min-height: 0;
+    margin-bottom: 0;
     overflow-y: auto;
     /* Scrollbar initial unsichtbar (Thumb transparent), erscheint erst während
        des Scrollens (`.is-scrolling`, von app-chrome.js gesetzt, mit Idle-Fade).

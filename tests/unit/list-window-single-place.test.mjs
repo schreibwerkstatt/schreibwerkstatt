@@ -38,6 +38,7 @@ const CATALOG_LISTS = [
   'referencePlanBeats()',       // Buch-Scope: alle aktiven Beats, je bis zu sechs Verweis-Chips
   'referenceRechercheItems()',
   'referenceQuellen()',
+  'visibleEntries()',      // Fassungs-Vergleich: mit «Unveränderte anzeigen» jeder Abschnitt des Buchs
   'jsErrorsList',          // Admin: JS-Fehler (bis 500 Zeilen mit Stack/User-Agent)
 ];
 

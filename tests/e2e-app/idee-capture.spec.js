@@ -38,7 +38,8 @@ test('Kontinuität → Pendenz am Abschnitt, Dublette gesperrt, Herkunft im Boar
     const card = page.locator('.card--kontinuitaet');
     const row = card.locator('.entity-list .entity-row').first();
     await expect(row).toBeVisible({ timeout: 20000 });
-    await row.click();
+    // Nicht die Zeilenmitte: dort liegt je nach Breite der Abschnitts-Chip, der springt.
+    await row.locator('.row-expand').click();
     const btn = card.locator('.idee-capture-btn').first();
     await expect(btn).toBeVisible();
     await expect(btn).toHaveAttribute('aria-label', await tr(page, 'ideen.capture.action'));
@@ -98,7 +99,8 @@ test('Kapitel-Übersicht: Schwäche per Delegation als Pendenz am Kapitel', asyn
   try {
     await page.evaluate((id) => { window.__app.kapitelReviewChapterId = String(id); return window.__app.toggleKapitelReviewCard(); }, ch.id);
     const card = page.locator('.card--kapitel');
-    await expect(card.getByText('Mitte zieht sich <zäh>')).toBeVisible({ timeout: 20000 });
+    await card.locator('.history-item-open').click({ timeout: 20000 });
+    await expect(card.getByText('Mitte zieht sich <zäh>')).toBeVisible();
     // Schwäche + Empfehlung tragen den Knopf, Stärken nicht.
     await expect(card.locator('.bullet-list.pos .idee-capture-btn')).toHaveCount(0);
     await expect(card.locator('.bullet-list.neg .idee-capture-btn')).toHaveCount(1);

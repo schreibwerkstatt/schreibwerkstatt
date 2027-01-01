@@ -62,6 +62,10 @@ function wrapP(text) {
 //     Textstelle, zu der _railSelect scrollt (geändert, gelöscht, allgemein) —
 //     dann muss die Karte selbst ins Bild.
 //   idle(app)              → true ⇒ keine Threads zeigen (z.B. Notebook-Edit-Modus). Default: false
+//   inScope(root, view, ctx) → false ⇒ verankerten Thread nicht führen (Bucheditor:
+//     Stelle ausserhalb der Kapitelwahl). Default: alle
+//   revealScope(root, view, ctx) → Sprung von aussen: Umfang auf die Stelle
+//     wechseln; true ⇒ gewechselt, die Threads werden neu bestimmt
 //   shouldWait(ctx, app)   → true ⇒ Recompute verschieben (Render noch nicht da)
 //   afterRecompute(ctx)    → optionaler Hook nach Thread-Set (z.B. Root-Flags spiegeln)
 //   scrollToRange(range, ctx) → Range in den Sichtbereich scrollen
@@ -295,12 +299,13 @@ export function createCommentRail(cfg) {
       onView.sort((a, b) => a._sort - b._sort);
       // Triage-Filter (comment-rail-triage.js); ohne Filter bleibt alles sichtbar.
       const passes = triageFilter(this, K);
-      const onViewF = passes ? onView.filter(passes) : onView;
+      const inScope = cfg.inScope ? onView.filter(t => cfg.inScope(t.root, view, this)) : onView;
+      const onViewF = passes ? inScope.filter(passes) : inScope;
       // Ungefilterte Zähler (Knopf + Badge): verankerte + allgemeine dieser Ansicht.
       const generalAll = K.generalThreads ? general : [];
-      if (K.totalCount) this[K.totalCount] = onView.length + generalAll.length;
+      if (K.totalCount) this[K.totalCount] = inScope.length + generalAll.length;
       if (K.openCount) {
-        this[K.openCount] = onView.filter(t => !t.root.resolved_at).length
+        this[K.openCount] = inScope.filter(t => !t.root.resolved_at).length
           + generalAll.filter(t => !t.root.resolved_at).length;
       }
       this[K.threads] = onViewF;
@@ -336,14 +341,16 @@ export function createCommentRail(cfg) {
       // offenen Thread dieses Links öffnen, sonst den ersten überhaupt.
       if (K.pendingGotoToken && this[K.pendingGotoToken]) {
         const token = this[K.pendingGotoToken];
-        // Reihenfolge: offen vor erledigt, darin verankert vor allgemein.
-        const ofLink = [...onViewF, ...(K.generalThreads ? generalF : [])]
+        // Reihenfolge: offen vor erledigt, darin verankert vor allgemein — auch
+        // ausserhalb des Umfangs (dann wechselt er, siehe revealScope).
+        const ofLink = [...(passes ? onView.filter(passes) : onView), ...(K.generalThreads ? generalF : [])]
           .filter(x => token === ANY_LINK || x.root.share_token === token);
         const t = ofLink.find(x => !x.root.resolved_at) || ofLink[0];
         // Noch nicht da: der Kommentar kann neuer sein als unser Stand. Läuft ein
         // Laden, darauf warten; sonst genau einmal nachladen, dann aufgeben.
         if (!t && this._railLoadInFlight) return;
         if (!t && this._railGotoRetried !== token) { this._railGotoRetried = token; this._railLoad(); return; }
+        if (t?.root.anchor_bid && cfg.revealScope?.(t.root, view, this)) { this._railRecompute(); return; }
         this[K.pendingGotoToken] = null;
         this._railGotoRetried = null;
         if (t && this[K.selectedRootId] !== t.root.id) this._railGoTo(t);

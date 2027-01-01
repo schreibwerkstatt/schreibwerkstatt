@@ -291,7 +291,7 @@ async function loadResearchContext(rc, bookId) {
 }
 
 /**
- * Ideen-Vorschläge aus `final_answer.ideen`. Das Schema führt
+ * Ideen-Vorschläge aus `final_answer.ideen` (Suchweg SearXNG, ohne `propose_idee`). Das Schema führt
  * dort keine Abschnitts-IDs — Anker ist allein der
  * Schreibkontext der Frage (Kontext-Chip): beim Abschnitt dieser selbst bzw. mit
  * `ort: 'kapitel'` dessen Kapitel, beim Kapitel das Kapitel. Vom Modell genannte

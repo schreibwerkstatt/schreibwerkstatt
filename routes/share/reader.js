@@ -191,7 +191,9 @@ function register(router) {
       'review_pick_intro_open', 'review_pick_other', 'review_name_placeholder', 'review_join', 'review_taken_badge',
       'review_full', 'suggestion_open', 'suggestion_decided', 'identity_sync_failed', 'tts_unavailable',
       'suggestion_quote_too_long', 'suggestion_erase', 'suggestion_erase_hint', 'suggestion_label_delete',
-      'comment_rate_limited_min', 'comment_rate_limited_minOne', 'review_bar_text', 'review_bar_pick', 'review_not_claimed', 'review_take_over_confirm'];
+      'comment_rate_limited_min', 'comment_rate_limited_minOne', 'review_bar_text', 'review_bar_pick', 'review_not_claimed', 'review_take_over_confirm',
+      // Lesestand (share-reader/review-progress.js)
+      'mark_cta', 'mark_label', 'mark_goto', 'mark_remove', 'progress_hint', 'progress_drafts', 'progress_mark_hint'];
     const readerI18n = {};
     for (const k of readerKeys) readerI18n[k] = tServer(`share.reader.${k}`, lang);
     // Vorlesen (TTS): nur `enabled`, Atempausen und die Buchsprache (Satz-

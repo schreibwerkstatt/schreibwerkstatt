@@ -32,6 +32,8 @@ export const asideFlagDescriptors = {
   showIdeenCard: asideFlag('ideen'),
   showReferenceCard: asideFlag('reference'),
   showAblageCard: asideFlag('ablage'),
+  // `showKontinuitaetCard` ist die Hauptkarte.
+  showKontinuitaetAsideCard: asideFlag('kontinuitaet'),
 };
 
 export const rootGetterDescriptors = {

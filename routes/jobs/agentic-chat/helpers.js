@@ -273,7 +273,17 @@ function makePhaseStatus(update) {
   };
 }
 
+/** Websuchen des Laufs: Anthropics Server-Tool (`state`) plus die eines eigenen Handlers (`ext`). */
+function mergeWebStats(state, ext) {
+  return {
+    searches: state.webSearches + (Number(ext?.searches) || 0),
+    results: ext?.results?.length ? [...state.webResults, ...ext.results] : state.webResults,
+    queries: ext?.queries?.length ? [...state.webQueries, ...ext.queries] : state.webQueries,
+  };
+}
+
 module.exports = {
+  mergeWebStats,
   _defaultModelFor, _estimateTokens, _fitMessagesToBudget, _synthesisError, _skipped, applyChatEffort, isServerTool,
   _synthesisRequestMessages, _roundAssistantTurn, _openServerToolIds, synthesisToolPlan, appendBeforeRemoval, makePhaseStatus,
 };

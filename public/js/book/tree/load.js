@@ -298,6 +298,7 @@ export const treeLoadMethods = {
         badges.chapterPlotBeatCounts = {};
         badges.shareCommentCounts = {};
         badges.shareLinkCounts = {};
+        this.$store.kontinuitaet?.reset();
         badges.editStatus = {};
         badges.editStatusChain = []; // Kette je Buchtyp: nicht die des alten Buchs zeigen
       }

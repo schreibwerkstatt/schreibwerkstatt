@@ -23,6 +23,7 @@ const EMPTY = 9305; // ein leerer Abschnitt neben einem langen
 const RACE = 9306;  // Abschnitt wird gespeichert, während der KI-Call läuft
 const WIDE = 9307;  // ein Kapitel mit 40 Abschnitten (list_chapters-Paginierung)
 const MISS = 9308;  // zwei lange Abschnitte in einem Call, die Antwort lässt einen aus
+const CONN = 9309;  // erster Call scheitert am Connect-Timeout, zweiter liefert die Angabe
 const call = (name, input = {}, bookId = BOOK) => TOOLS[name](input, { bookId, userEmail: U, inputBudgetChars: 100000 });
 
 const LONG = (s) => `<p>${(s + ' ').repeat(40)}</p>`; // > 400 Zeichen → KI-Pfad
@@ -31,7 +32,7 @@ function seed() {
   ctx.dbSeed.setBook({
     books: [{ id: BOOK, name: 'Roman' }, { id: DIARY, name: 'Tagebuch' }, { id: BIG, name: 'Lang' },
       { id: HALF, name: 'Halbieren' }, { id: EMPTY, name: 'Leer' }, { id: RACE, name: 'Rennen' }, { id: WIDE, name: 'Breit' },
-      { id: MISS, name: 'Ausgelassen' }],
+      { id: MISS, name: 'Ausgelassen' }, { id: CONN, name: 'Wackelnetz' }],
     chapters: [
       { id: 93011, book_id: BOOK, name: 'Teil Eins', position: 0 },
       { id: 93012, book_id: BOOK, name: 'Teil Zwei', position: 1 },
@@ -42,6 +43,7 @@ function seed() {
       { id: 93061, book_id: RACE, name: 'Eins', position: 0 },
       { id: 93071, book_id: WIDE, name: 'Ein grosses Kapitel', position: 0 },
       { id: 93081, book_id: MISS, name: 'Eins', position: 0 },
+      { id: 93091, book_id: CONN, name: 'Eins', position: 0 },
     ],
     pages: [
       { id: 930101, book_id: BOOK, chapter_id: 93011, name: 'Ankunft', position: 0, updated_at: '2026-01-01T00:00:00.000Z' },
@@ -59,6 +61,7 @@ function seed() {
       { id: 930601, book_id: RACE, chapter_id: 93061, name: 'Bewegt', position: 0, updated_at: '2026-01-01T00:00:00.000Z' },
       { id: 930801, book_id: MISS, chapter_id: 93081, name: 'Erster', position: 0 },
       { id: 930802, book_id: MISS, chapter_id: 93081, name: 'Zweiter', position: 1 },
+      { id: 930901, book_id: CONN, chapter_id: 93091, name: 'Ankunft', position: 0 },
       ...Array.from({ length: 40 }, (_, i) => ({ id: 930701 + i, book_id: WIDE, chapter_id: 93071, name: `Tag ${i + 1}`, position: i })),
     ],
     pageBodies: {
@@ -77,6 +80,7 @@ function seed() {
       930601: LONG('Tom fährt los.'),
       930801: LONG('Pia packt den Koffer.'),
       930802: LONG('Pia steigt in den Bus.'),
+      930901: LONG('Tom erreicht den Bahnhof.'),
       ...Object.fromEntries(Array.from({ length: 40 }, (_, i) => [930701 + i, `<p>Eintrag ${i + 1}.</p>`])),
     },
   });
@@ -437,6 +441,30 @@ test('get_location_profile: Abschnitte per Namensscan; list_world_facts: page_id
               VALUES (?, 'ort', 'Genua', 'Genua hat einen Hafen.', 'Ankunft', 0, ?, '2026-01-01T00:00:00.000Z')`).run(BOOK, U);
   const f = await call('list_world_facts');
   assert.equal(f.fakten[0].page_id, 930101);
+});
+
+test('page-summaries: transienter Connect-Timeout beim ersten Call → Job wiederholt und wird fertig', async () => {
+  db.prepare('DELETE FROM page_summaries WHERE book_id = ?').run(CONN);
+  let failures = 0;
+  ctx.mockAi.on((e) => e.schemaKeys.includes('angaben'), (e) => {
+    failures++;
+    if (failures === 1) {
+      // Exakte Prod-Form (lib/ai/claude.js fetch-catch → providerError):
+      const inner = Object.assign(new Error('Connect Timeout Error'), { code: 'UND_ERR_CONNECT_TIMEOUT' });
+      const fetchErr = Object.assign(new TypeError('fetch failed'), { cause: inner });
+      throw Object.assign(new Error('job.error.aiRequestFailed'), {
+        cause: fetchErr,
+        i18nParams: { provider: 'Claude', detail: 'fetch failed – UND_ERR_CONNECT_TIMEOUT' },
+      });
+    }
+    const nrs = [...e.prompt.matchAll(/nr="(\d+)"/g)].map(m => Number(m[1]));
+    return { angaben: nrs.map(nr => ({ nr, inhalt: `Angabe ${nr}: Bahnhof` })) };
+  });
+  const job = await runSummaries(CONN);
+  assert.equal(job.status, 'done', job.error || '');
+  assert.equal(failures, 2, 'genau ein zweiter Versuch nach dem transienten Connect-Fehler');
+  assert.equal(job.result.summarized, 1);
+  assert.ok(db.prepare('SELECT inhalt FROM page_summaries WHERE page_id = ?').get(930901).inhalt.includes('Bahnhof'));
 });
 
 test('Hilfsfunktionen: Bündelung, Antwort-Prüfung, Namensformen, Wortgrenzen', () => {

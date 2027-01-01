@@ -32,6 +32,7 @@ import { figurLookupMethods } from './editor/figur-lookup.js';
 import { shortcutsMethods } from './editor/shortcuts.js';
 import { asideHotkeyMethods } from './editor/aside-hotkeys.js';
 import { stashHotkeyMethods } from './ablage/stash-hotkey.js';
+import { ablagePanelMethods } from './ablage/ablage-panel.js';
 import { bookChatHotkeyMethods } from './chat/chat-open-hotkey.js';
 import { sectionNavMethods } from './editor/section-nav.js';
 import { featuresUsageMethods } from './features-usage.js';
@@ -275,6 +276,7 @@ document.addEventListener('alpine:init', () => {
     ...shortcutsMethods,
     ...asideHotkeyMethods,
     ...stashHotkeyMethods,
+    ...ablagePanelMethods,
     ...bookChatHotkeyMethods,
     ...sectionNavMethods,
     ...appUiMethods,

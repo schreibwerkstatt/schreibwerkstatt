@@ -10,7 +10,7 @@ import { formatNumber, fmtDateTime, fetchJson } from '../utils.js';
 import { sameData } from '../utils/same-data.js';
 import { startPoll, isCancelledJob } from '../cards/job-helpers.js';
 import { tRaw, tFetchError } from '../i18n.js';
-import { isSelectedBook } from '../cards/book-guard.js';
+import { clearLoadFailed, isSelectedBook } from '../cards/book-guard.js';
 
 // Keyness-Stufen (G²): signifikant ab 3,84 (p < 0,05), stark ab 15 (p < 0,0001).
 const KEYNESS_SIGNIFICANT = 3.84;
@@ -29,19 +29,20 @@ export const wortschatzMethods = {
       const r = await fetch('/lexicon/' + encodeURIComponent(bookId), { credentials: 'same-origin' });
       if (!isSelectedBook(bookId)) return;
       if (!r.ok) {
-        if (silent) return;
-        this.wortschatzData = null; this.wortschatzLoadError = true; return;
+        if (!silent) { this.wortschatzData = null; this.wortschatzLoadError = true; }
+        return false;
       }
       const data = await r.json();
       if (!isSelectedBook(bookId)) return;
+      clearLoadFailed(this);
       if (silent && sameData(data, this.wortschatzData)) return;
       this.wortschatzData = data;
       this.wortschatzLoadError = false;
       this._wsMaybeAutoScan(bookId);
     } catch {
-      if (silent || !isSelectedBook(bookId)) return;
-      this.wortschatzData = null;
-      this.wortschatzLoadError = true;
+      if (!isSelectedBook(bookId)) return;
+      if (!silent) { this.wortschatzData = null; this.wortschatzLoadError = true; }
+      return false;
     }
   },
 

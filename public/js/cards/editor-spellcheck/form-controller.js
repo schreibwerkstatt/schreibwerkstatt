@@ -3,8 +3,8 @@
 //
 //   - Quelle: `el.value` (kein DOM-Walk noetig).
 //   - Kein Inline-Overlay/Squiggle — Form-Felder rendern Text intern (kein
-//     CSS.highlights-Support). Stattdessen kompaktes Badge im Feld (top/bottom
-//     right via .lt-field-wrap); Klick oeffnet Popover mit Vorschlaegen.
+//     CSS.highlights-Support). Stattdessen kompaktes Badge rechts im Feld
+//     (Lage: badgePlace); Klick oeffnet Popover mit Vorschlaegen.
 //   - Filter: Spelling-only — Grammar/Style/Punctuation werden in Form-Feldern
 //     bewusst weggelassen (Titel/Notizen kurz, kein Mehrwert).
 //   - Apply: setRangeText + input-Event (Alpine/x-model bekommt mit).
@@ -13,8 +13,8 @@
 //
 // Layout: Beim attach wird das Feld einmalig in <span class="lt-field-wrap">
 // eingewickelt; der Badge wird Kind dieses Wraps mit position: absolute.
-// Dadurch sitzt der Badge IMMER in der oberen/unteren rechten Ecke des Feldes
-// — unabhaengig vom Eltern-Layout (flex/grid/block). Beim detach wird das Feld
+// Dadurch sitzt der Badge in jedem Feld gleich (badgePlace) — unabhaengig vom
+// Eltern-Layout (flex/grid/block). Beim detach wird das Feld
 // wieder ausgewickelt (DOM bleibt sauber). Alpine-Bindings bleiben intakt,
 // weil das Element-Objekt unveraendert bleibt.
 
@@ -52,6 +52,24 @@ export function wrapLayout(field) {
   return { flex: `${cs.flexGrow} ${cs.flexShrink} ${basis}`, align: cs.alignSelf };
 }
 
+// Lage des Badges im Wrap: `y` = Mitte der Textzeile (mehrzeilige Textarea:
+// letzte Zeile, oben bleibt der Text frei), `end` = Abstand des rechten
+// Feldrands vom Wrap. Gemessen am Feld, nicht am Wrap: ein Feld mit eigenem
+// Aussenabstand (Abschnittstitel im Fokus) deckt sich nicht mit ihm.
+export function badgePlace(field) {
+  const wrap = field.parentNode;
+  const bottom = field.offsetTop + field.offsetHeight;
+  const end = wrap.clientWidth - field.offsetLeft - field.offsetWidth;
+  const middle = field.offsetTop + field.offsetHeight / 2;
+  if (field.tagName !== 'TEXTAREA') return { y: middle, end };
+  const cs = getComputedStyle(field);
+  const px = (v) => parseFloat(v) || 0;
+  const line = px(cs.lineHeight) || px(cs.fontSize) * 1.2;
+  const inner = field.clientHeight - px(cs.paddingTop) - px(cs.paddingBottom);
+  if (inner < line * 1.9) return { y: middle, end };
+  return { y: bottom - px(cs.borderBottomWidth) - px(cs.paddingBottom) - line / 2, end };
+}
+
 export function createFormFieldSpellcheck({
   el,
   getBookLocale,
@@ -68,6 +86,7 @@ export function createFormFieldSpellcheck({
 
   let badge = null;
   let fieldWrap = null;
+  let sizeObserver = null;
   let popover = null;
   let popCtrl = null;         // Signal der Listener des offenen Popovers
   let restoreHost = () => {};
@@ -110,7 +129,7 @@ export function createFormFieldSpellcheck({
         try { selStart = el.selectionStart; selEnd = el.selectionEnd; } catch {}
       }
       wrap = document.createElement('span');
-      wrap.className = isTextarea ? 'lt-field-wrap lt-field-wrap--textarea' : 'lt-field-wrap';
+      wrap.className = 'lt-field-wrap';
       const layout = wrapLayout(el);
       wrap.style.setProperty('--lt-field-flex', layout.flex);
       wrap.style.setProperty('--lt-field-align', layout.align);
@@ -127,6 +146,16 @@ export function createFormFieldSpellcheck({
     }
     if (badge.parentNode !== wrap) wrap.appendChild(badge);
     fieldWrap = wrap;
+    _placeBadge();
+  }
+
+  // Nur schreiben, wenn messbar: ein ausgeblendetes Feld (x-show) hat keine
+  // Masse, beim Einblenden meldet sich der ResizeObserver.
+  function _placeBadge() {
+    if (!fieldWrap || !el.offsetHeight) return;
+    const { y, end } = badgePlace(el);
+    fieldWrap.style.setProperty('--lt-badge-y', `${y}px`);
+    fieldWrap.style.setProperty('--lt-field-end', `${end}px`);
   }
 
   function _removeBadge() {
@@ -370,6 +399,14 @@ export function createFormFieldSpellcheck({
     attached = true;
     _ensureBadge();
     el.addEventListener('input', _onInput);
+    // Fokus aendert bei span-artigen Titelfeldern Polster und Aussenabstand,
+    // Auto-Grow und Ziehgriff die Hoehe.
+    el.addEventListener('focus', _placeBadge);
+    el.addEventListener('blur', _placeBadge);
+    if (typeof ResizeObserver === 'function') {
+      sizeObserver = new ResizeObserver(_placeBadge);
+      sizeObserver.observe(el, { box: 'border-box' });
+    }
     _hookValueSetter();
     _runCheck();
   }
@@ -381,6 +418,9 @@ export function createFormFieldSpellcheck({
     if (debounceTimer) { clearTimeout(debounceTimer); debounceTimer = null; }
     if (abortCtrl) { abortCtrl.abort(); abortCtrl = null; }
     el.removeEventListener('input', _onInput);
+    el.removeEventListener('focus', _placeBadge);
+    el.removeEventListener('blur', _placeBadge);
+    if (sizeObserver) { sizeObserver.disconnect(); sizeObserver = null; }
     _closePopover();
     _removeBadge();
     matches = [];

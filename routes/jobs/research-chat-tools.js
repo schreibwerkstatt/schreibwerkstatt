@@ -106,8 +106,8 @@ function tool_propose_research_item(input, ctx) {
 // eine Idee am Abschnitt (page_id aus search_passages), am Kapitel oder am Buch.
 // Gesammelt in ctx.ideenProposals, NICHT in ctx.proposals — dort stehen die
 // Fundstücke, deren Index POST /research/chat-proposal adressiert. Angeboten nur
-// auf dem Suchweg Anthropic (buildResearchChatTools); final_answer.ideen am
-// Schreibkontext kommt in consumeFinalAnswer dazu.
+// auf dem Suchweg Anthropic (buildResearchChatTools); über SearXNG kommen Ideen aus
+// final_answer.ideen am Schreibkontext (consumeFinalAnswer).
 function tool_propose_idee(input, ctx) {
   if (!ctx.ideeAnchors) ctx.ideeAnchors = dbIdeeAnchors(ctx.bookId);
   if (!ctx.ideenProposals) ctx.ideenProposals = [];

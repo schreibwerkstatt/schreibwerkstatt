@@ -82,7 +82,7 @@
 /* Cluster-Kopfzeile: gruppiert die Typen-Spalten thematisch. */
 .heatmap-cluster-row th.heatmap-cluster-head {
   text-align: center;
-  font-size: var(--font-size-xs, 11px);
+  font-size: var(--font-size-xs, 12px);
   text-transform: uppercase;
   letter-spacing: var(--tracking-caps);
   color: var(--color-muted);
@@ -154,7 +154,7 @@ button.heatmap-tree-toggle:active { transform: none; }
 }
 .heatmap-rowhead-sub {
   display: block;
-  font-size: var(--font-size-xs, 11px);
+  font-size: var(--font-size-xs, 12px);
   color: var(--color-muted);
   margin-top: var(--space-2xs);
 }
@@ -248,7 +248,7 @@ button.heatmap-tree-toggle:active { transform: none; }
   .heatmap-table th,
   .heatmap-table td {
     padding: var(--space-5) var(--space-6);
-    font-size: var(--font-size-xs, 11px);
+    font-size: var(--font-size-xs, 12px);
   }
   .heatmap-table tbody th.heatmap-rowhead,
   .heatmap-table tfoot th.heatmap-rowhead {
@@ -312,7 +312,7 @@ button.heatmap-tree-toggle:active { transform: none; }
   margin-bottom: var(--space-xs);
 }
 .heatmap-detail-page-count {
-  font-size: var(--font-size-xs, 11px);
+  font-size: var(--font-size-xs, 12px);
   color: var(--color-muted);
 }
 .heatmap-detail-sample {
@@ -364,7 +364,7 @@ button.heatmap-tree-toggle:active { transform: none; }
 /* Rohtyp eines Befunds in der Spalte «Sonstige» */
 .heatmap-detail-typ {
   display: block;
-  font-size: var(--font-size-xs, 11px);
+  font-size: var(--font-size-xs, 12px);
   color: var(--color-muted);
   margin-bottom: var(--space-xs);
 }
@@ -378,7 +378,7 @@ button.heatmap-tree-toggle:active { transform: none; }
   max-width: 100%;
 }
 .heatmap-detail-erklaerung {
-  font-size: var(--font-size-xs, 11px);
+  font-size: var(--font-size-xs, 12px);
   color: var(--color-muted);
   margin-top: var(--space-xs);
 }
@@ -410,7 +410,7 @@ button.heatmap-tree-toggle:active { transform: none; }
 }
 .fehler-trend-sub,
 .fehler-trend-note {
-  font-size: var(--font-size-xs, 11px);
+  font-size: var(--font-size-xs, 12px);
   color: var(--color-muted);
 }
 .fehler-trend-note {
@@ -470,7 +470,7 @@ button.heatmap-tree-toggle:active { transform: none; }
 }
 .stil-rhythm-sub {
   margin: var(--space-xs) 0 0;
-  font-size: var(--font-size-xs, 11px);
+  font-size: var(--font-size-xs, 12px);
   color: var(--color-muted);
 }
 
@@ -496,7 +496,7 @@ button.heatmap-tree-toggle:active { transform: none; }
   font-size: var(--font-size-sm);
 }
 .stil-rhythm-meta {
-  font-size: var(--font-size-xs, 11px);
+  font-size: var(--font-size-xs, 12px);
   color: var(--color-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -518,7 +518,7 @@ button.heatmap-tree-toggle:active { transform: none; }
   gap: var(--space-xs);
   justify-content: flex-end;
   font-variant-numeric: tabular-nums;
-  font-size: var(--font-size-xs, 11px);
+  font-size: var(--font-size-xs, 12px);
 }
 .stil-rhythm-swing {
   font-weight: var(--fw-semibold);
@@ -547,7 +547,7 @@ button.heatmap-tree-toggle:active { transform: none; }
   grid-template-columns: minmax(5rem, 8rem) 1fr 4rem 4rem;
   align-items: center;
   gap: var(--space-sm);
-  font-size: var(--font-size-xs, 11px);
+  font-size: var(--font-size-xs, 12px);
 }
 .stil-opener-bar {
   display: block;

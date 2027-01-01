@@ -1,7 +1,7 @@
 <!-- @include editor-page-actions-narrow — Leisten-Einträge am Anfang des
      `⋯`-Menüs im Kopf des Notebook-Editors (Root-Scope), in Lese- und
      Bearbeiten-Ansicht. Nur ≤600px sichtbar: dort fallen die Knöpfe für Chat,
-     Referenz und Kommentare aus dem Kopf (`.page-actions__wide`), damit die
+     Referenz, Kontinuität und Kommentare aus dem Kopf (`.page-actions__wide`), damit die
      Leiste neben dem Titel auf eine Zeile passt. Kommentare gibt es nur in der
      Leseansicht. `@mousedown.prevent` hält Caret und Auswahl im Text. -->
 <div class="page-actions__narrow" role="none">
@@ -16,6 +16,13 @@
           @mousedown.prevent @click="toggleReferenceCard()">
     <svg class="icon" aria-hidden="true"><use href="/icons.svg#book-open"/></svg>
     <span x-text="t('editor.btn.reference')"></span>
+  </button>
+  <button :aria-checked="showKontinuitaetAsideCard" type="button" class="context-menu-item context-menu-item--icon" :class="{ 'context-menu-item--on': showKontinuitaetAsideCard }" role="menuitemcheckbox"
+          x-show="showKontinuitaetAsideCard || $store.kontinuitaet.openCount(currentPage?.id) > 0"
+          @mousedown.prevent @click="toggleKontinuitaetAsideCard()">
+    <svg class="icon" aria-hidden="true"><use href="/icons.svg#git-compare"/></svg>
+    <span x-text="t('kontinuitaet.title')"></span>
+    <span class="count-badge" x-show="$store.kontinuitaet.openCount(currentPage?.id) > 0" x-text="$store.kontinuitaet.openCount(currentPage?.id)"></span>
   </button>
   <button :aria-checked="pageCommentRailOpen" type="button" class="context-menu-item context-menu-item--icon" :class="{ 'context-menu-item--on': pageCommentRailOpen }" role="menuitemcheckbox"
           x-show="!editMode && pageCommentTotal > 0"

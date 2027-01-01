@@ -16,7 +16,7 @@ import { sameData } from '../utils/same-data.js';
 import { memoMethods } from './card-memo.js';
 import { activeFilterId, hasId } from '../chapter-filter.js';
 import { startPoll, isCancelledJob } from './job-helpers.js';
-import { isSelectedBook, loadToken } from './book-guard.js';
+import { clearLoadFailed, isSelectedBook, loadToken } from './book-guard.js';
 import { listWindowState, listWindowMethods } from '../list-window.js';
 import { actionMenuState, actionMenuMethods } from '../action-menu.js';
 import { isRowBodyClick } from '../row-click.js';
@@ -209,6 +209,7 @@ export function registerWorldFactsCard() {
         const data = await fetchJson('/world-facts/' + bookId);
         if (!isCurrent()) return;
         this.wfLoadError = '';
+        clearLoadFailed(this);
         if (silent && wfSameResponse(data, this)) return;
         const prevOpen = silent ? this.wfOpenGroups : {};
         this.fakten = data?.fakten || [];
@@ -226,7 +227,9 @@ export function registerWorldFactsCard() {
         this.wfOpenGroups = open;
       } catch (e) {
         console.error('[loadWorldFacts]', e);
-        if (isCurrent() && !silent) this.wfLoadError = tFetchError(e);
+        if (!isCurrent()) return;
+        if (!silent) this.wfLoadError = tFetchError(e);
+        return false;
       }
     },
 

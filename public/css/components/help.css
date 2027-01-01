@@ -162,12 +162,15 @@
 }
 
 /* Header-„?"-Button: steht ausserhalb von `.header-action-cluster`, richtet sich
-   aber auf dieselbe 28px-Chip-Höhe wie Heute-Ring + Avatar aus. */
-.header-help-btn {
+   aber auf dieselbe 28px-Chip-Höhe wie Heute-Ring + Avatar aus. Der Ablage-
+   Knopf daneben (docs/ablage.md) ebenso. */
+.header-help-btn,
+.header-ablage-btn {
   width: 28px;
   height: 28px;
 }
-.header-help-btn[aria-pressed="true"] {
+.header-help-btn[aria-pressed="true"],
+.header-ablage-btn[aria-pressed="true"] {
   color: var(--color-accent-text);
 }
 

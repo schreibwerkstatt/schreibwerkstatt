@@ -42,10 +42,14 @@ function build(el) {
   status.setAttribute('role', 'status');
   const btn = document.createElement('button');
   btn.type = 'button';
-  btn.className = 'btn-compact btn-compact--ghost job-progress-cancel';
+  // Mit Rahmen, nicht Ghost: Touch hat kein Hover, das den Knopf zeigen würde.
+  // Quadrat = Stopp-Zeichen wie am Senden-Knopf der Chats (hier gefüllt, card-blocks.css).
+  btn.className = 'btn-compact job-progress-cancel';
+  btn.innerHTML = '<svg class="icon" aria-hidden="true"><use href="/icons.svg#square"/></svg><span></span>';
+  const label = btn.querySelector('span');
   row.append(status, btn);
   el.replaceChildren(wrap, row);
-  return { wrap, bar, status, btn };
+  return { wrap, bar, status, btn, label };
 }
 
 export function registerJobProgress() {
@@ -102,8 +106,8 @@ export function registerJobProgress() {
         const canCancel = active && !!(typeof spec.cancel === 'function' || spec.timer);
         parts.btn.hidden = !canCancel;
         parts.btn.disabled = cancelling;
-        parts.btn.textContent = t('common.cancel');
-        parts.btn.setAttribute('data-tip', t('chat.cancelRunTip'));
+        parts.label.textContent = t('common.cancel');
+        parts.btn.setAttribute('data-tip', t('job.cancelTip'));
 
         el.hidden = !(active || hasStatus);
       });

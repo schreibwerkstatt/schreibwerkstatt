@@ -11,7 +11,9 @@
 
 import { scrollToWhenReady } from '../utils/scroll-when-ready.js';
 import { notebookReadView } from '../editor/notebook/read-view.js';
+import { NORMAL_SELECTOR } from '../editor/shared/active-editor.js';
 import { escapeRegex } from '../utils/escape.js';
+import { locateQuote, quoteIndex } from '../utils/quote-locate.js';
 
 const HL_NAME = 'passage-hit';
 const MAX_PHRASE_WORDS = 12;
@@ -106,8 +108,11 @@ function _findRange(root, snippet, { loose = false } = {}) {
     if (!m) return null;
   }
 
-  const gStart = m.index;
-  const gEnd = m.index + m[0].length;
+  return _rangeAt(nodes, starts, m.index, m.index + m[0].length);
+}
+
+// Range aus Positionen im zusammengesetzten Text (`starts[i]` = Anfang von nodes[i]).
+function _rangeAt(nodes, starts, gStart, gEnd) {
   const map = (g) => {
     for (let i = 0; i < nodes.length; i++) {
       const s = starts[i];
@@ -122,6 +127,32 @@ function _findRange(root, snippet, { loose = false } = {}) {
   const r = document.createRange();
   try { r.setStart(a.node, a.offset); r.setEnd(b.node, b.offset); } catch (_) { return null; }
   return r;
+}
+
+// Wörtliches Zitat (utils/quote-locate.js): alle Wörter oder nichts. Zwischen
+// zwei Blöcken steht ein Umbruch, sonst klebten deren Randwörter zusammen.
+const BLOCK_SEL = 'p,li,h1,h2,h3,h4,h5,h6,blockquote,pre,td,th,div,figcaption';
+function _findQuoteRange(root, quote) {
+  const nodes = _textNodes(root);
+  const starts = [];
+  let text = '', block = null;
+  for (const n of nodes) {
+    const b = n.parentElement?.closest(BLOCK_SEL);
+    if (text && b !== block) text += '\n';
+    block = b;
+    starts.push(text.length);
+    text += n.nodeValue;
+  }
+  const hit = locateQuote(quoteIndex(text), quote);
+  return hit ? _rangeAt(nodes, starts, hit.start, hit.end) : null;
+}
+
+// Der gerade sichtbare Text des Abschnitts: im Bearbeiten-Modus der
+// Schreibbereich, sonst die Leseansicht. Markiert wird nur über die
+// Highlight-API, der Text selbst bleibt in beiden unberührt.
+function _shownText() {
+  const app = window.__app;
+  return app?.editMode && !app.focusActive ? document.querySelector(NORMAL_SELECTOR) : notebookReadView();
 }
 
 // Snippets kommen teils als Markup (Suchtreffer mit <mark>) oder mit
@@ -142,19 +173,20 @@ function _plainSnippet(snippet) {
 // HOLD_MS oder beim nächsten Klick/Tipp irgendwo wieder ab. `onMiss`: keine
 // Markierung möglich (Stelle nicht gefunden, Highlight-API fehlt) — der
 // Aufrufer hat dann noch nicht gescrollt. `onHit`: Stelle markiert.
-export function highlightOccurrenceOnPage(snippet, { pageId = null, onMiss = null, onHit = null, loose = false } = {}) {
+// `exact`: der Snippet ist ein Zitat; ohne Rückfall auf ein einzelnes Wort.
+export function highlightOccurrenceOnPage(snippet, { pageId = null, onMiss = null, onHit = null, loose = false, exact = false } = {}) {
   _clear();
   const miss = () => { try { onMiss?.(); } catch (e) { console.error('[passage-highlight onMiss]', e); } };
-  const text = _plainSnippet(snippet);
+  const text = exact ? String(snippet || '').trim() : _plainSnippet(snippet);
   if (!text || !window.CSS?.highlights || typeof window.Highlight === 'undefined') { miss(); return; }
   let tries = 0;
   const attempt = () => {
     const onTarget = pageId == null || String(window.__app?.currentPage?.id) === String(pageId);
-    // Die Leseansicht, nicht das erste `.page-content-view` im Dokument — davor
-    // stehen der (im Read-Modus leere) Edit-Container und der Revisions-Viewer.
-    const root = onTarget ? notebookReadView() : null;
+    // Nicht das erste `.page-content-view` im Dokument — davor stehen der (im
+    // Read-Modus leere) Edit-Container und der Revisions-Viewer.
+    const root = onTarget ? _shownText() : null;
     if (root && root.textContent && root.textContent.trim()) {
-      const r = _findRange(root, text, { loose });
+      const r = exact ? _findQuoteRange(root, text) : _findRange(root, text, { loose });
       if (r) {
         try {
           window.CSS.highlights.set(HL_NAME, new window.Highlight(r));

@@ -14,9 +14,10 @@ import { TEXT_TOOLS } from './catalog-text.js';
 import { WORLD_TOOLS } from './catalog-world.js';
 import { ANALYSIS_TOOLS } from './catalog-analysis.js';
 import { PLANNING_TOOLS } from './catalog-planning.js';
+import { LAW_TOOLS } from './catalog-law.js';
 import { chatToolNames } from './access.js';
 
-export const CHAT_TOOLS = [...TEXT_TOOLS, ...WORLD_TOOLS, ...ANALYSIS_TOOLS, ...PLANNING_TOOLS];
+export const CHAT_TOOLS = [...TEXT_TOOLS, ...WORLD_TOOLS, ...ANALYSIS_TOOLS, ...PLANNING_TOOLS, ...LAW_TOOLS];
 
 // Namen früherer Werkzeuge, die in gespeicherten Antworten (context_info.tool_calls)
 // noch vorkommen. Kein Werkzeug darf einen davon wieder tragen; ihre i18n-Labels

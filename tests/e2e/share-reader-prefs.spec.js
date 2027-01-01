@@ -29,6 +29,21 @@ test('gespeicherte Einstellungen stehen schon vor den Modulen am Dokument', asyn
   expect(got).toEqual({ scale: '1.3', measure: '82ch', face: 'sans' });
 });
 
+// Lesetext in der selbst gehosteten Serif statt in einer Systemschrift, die je
+// Gerät anders aussieht; «Serifenlos» lädt sie nicht.
+test('Serif-Lesetext nutzt die mitgelieferte Schrift', async ({ page }) => {
+  const loaded = () => page.evaluate(async () => {
+    await document.fonts.ready;
+    return [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family.replace(/["']/g, ''));
+  });
+  await open(page, { font: 1, width: 'normal', face: 'serif' });
+  await page.waitForLoadState('load');
+  expect(await loaded()).toContain('Source Serif 4');
+  await setPrefs(page, { font: 1, width: 'normal', face: 'sans' });
+  await page.waitForLoadState('load');
+  expect(await loaded()).toEqual([]);
+});
+
 test('ungültige Werte im Speicher werden ignoriert', async ({ page }) => {
   await open(page, { font: 9, width: 'riesig', face: 'comic' });
   const got = await page.evaluate(() => [document.documentElement.style.getPropertyValue('--share-reader-font-scale'),

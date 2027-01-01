@@ -1,0 +1,24 @@
+/* Bucheditor — Kapitelwahl + Lesefortschritt über dem Stream und der Knopf am
+   Abschnittsende (partials/book-editor-scope.html, -page-foot.html). */
+@layer components {
+  .book-editor-scope {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm) var(--space-md);
+    margin-block-end: var(--space-lg);
+  }
+  .book-editor-scope__chapter { flex: 0 1 320px; min-width: 0; }
+  .book-editor-scope__goal { font-variant-numeric: tabular-nums; }
+
+  /* Ohne eigenen Abstand: der Innenabstand des Textes darüber reicht, und jede
+     Höhe hier kommt zum Abstand vor dem nächsten Titel dazu. */
+  .book-editor-page-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-md);
+    font-size: var(--font-size-xs);
+  }
+}

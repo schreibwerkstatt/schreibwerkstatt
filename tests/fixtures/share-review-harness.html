@@ -35,6 +35,14 @@
   </div>
 
   <section class="share-feedback" id="share-feedback" hidden></section>
+  <script>
+    // `?long=1`: 60 weitere Absätze (c1…c60), damit es etwas zu scrollen gibt.
+    if (new URLSearchParams(location.search).get('long')) {
+      let html = '';
+      for (let i = 1; i <= 60; i++) html += `<p data-bid="c${i}">Absatz ${i}. ` + 'Text '.repeat(60) + '</p>';
+      document.getElementById('share-article').insertAdjacentHTML('beforeend', html);
+    }
+  </script>
 
   <!-- Review-Link wie SSR: Reviewer-Liste aus der Konfiguration. Leere i18n →
        t() fällt auf den Key zurück. -->
@@ -77,6 +85,8 @@
           me,
         };
         body = JSON.stringify({ ok: true, me });
+      } else if (/\/review\/(position|marker)$/.test(u)) {
+        body = JSON.stringify({ ok: true, at: sent && sent.bid === null ? null : '2027-01-01T10:00:00.000Z' });
       } else if (u.endsWith('/review/done') && window.__doneResponse) {
         status = window.__doneResponse.status;
         body = JSON.stringify(window.__doneResponse.body || {});

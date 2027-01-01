@@ -11,10 +11,9 @@ html { scroll-padding-top: calc(var(--share-header-h, 160px) + 16px); }
 body.share-page {
   background: var(--share-bg);
   color: var(--share-text);
-  font-family: Georgia, 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Times New Roman', serif;
+  font-family: var(--ms-serif);
   font-size: 18px;
   line-height: 1.7;
-  -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   /* Theming-Brücke für die geteilten Kommentar-Karten
      (public/css/components/comment-rail.css): mappt die --cr-*-Schnittstelle auf
@@ -45,6 +44,11 @@ body.share-page {
   /* Vom Reviewer erledigte Kommentare treten in der Leseansicht deutlicher
      zurueck als in den Editor-Rails (default 0.62). */
   --cr-resolved-opacity: 0.4;
+}
+/* Schlankere Glättung (macOS) nur auf hochauflösenden Bildschirmen — bei
+   normaler Pixeldichte wird die Schrift damit blass. */
+@media (min-resolution: 1.5dppx) {
+  body.share-page { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
 }
 
 .share-skip {
@@ -194,7 +198,7 @@ body.share-page {
 .share-menu__section:last-child { border-bottom: 0; }
 .share-menu__heading {
   font-family: var(--share-font-ui);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--share-faint);
@@ -281,7 +285,7 @@ body.share-page {
     padding-right: 44px;
   }
   .share-header__book {
-    font-size: 11px;
+    font-size: 12px;
     line-height: 1.4;
     overflow: hidden;
     text-overflow: ellipsis;

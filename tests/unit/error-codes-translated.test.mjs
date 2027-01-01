@@ -96,6 +96,7 @@ const ALLOWLIST = {
   INVALID_VERSION: 'Changelog-Version kommt aus der Versionsliste des Servers',
   BAD_NAME: 'Admin-Dateiname kommt aus der Server-Liste, nie getippt',
   INVALID_PARENT: 'Share-Kommentar: Parent-ID erzeugt die UI selbst',
+  INVALID_PLACE: 'Share-Reader (SSR, eigenes I18N): Block-ID und Anteil berechnet der Reader selbst',
   INVALID_TOKEN: 'Share-Reader (SSR, eigenes I18N): Leser-Token erzeugt der Reader selbst',
   NO_MESSAGE: 'Telemetrie-Endpunkt: kein UI-Text, nur Fehler-Upload',
   METRICS_COLLECT_FAILED: 'Metrics-API für Home Assistant, kein UI',

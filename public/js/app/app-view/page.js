@@ -2,7 +2,7 @@
 import { EVT, _withCardTransition, clearDraft, endViewSwitch, startViewSwitch, contentRepo, decorateMentions, escHtml, fetchJson, getDeviceId, readDraft, setLastPageId, settleUnsaved, unsavedBlocks } from './_shared.js';
 import { lsSet, lsRemove } from '../../safe-storage.js';
 import { markLeadingEmptyParas } from '../../editor/notebook/read-view.js';
-import { flushAsideRestore, offerAsideRestore, recallPageView, rememberPageView, restoreTextAnchor } from '../page-view-memory.js';
+import { asidePartial, flushAsideRestore, offerAsideRestore, recallPageView, rememberPageView, restoreTextAnchor } from '../page-view-memory.js';
 import { tFetchError } from '../../i18n.js';
 import { claimNav, lockHash, unlockHash } from '../nav-intent.js';
 import { isEmptyManuscript } from '../../editor/shared/empty-content.js';
@@ -65,17 +65,16 @@ export const pageMethods = {
     const swap = !!(this.showEditorCard && this.currentPage && this.renderedPageHtml
       && !this.editMode && !this.focusActive);
     const deferClose = !swap && !this.editMode && !this.focusActive;
-    // Die Ideen-Leiste geht mit von Abschnitt zu Abschnitt (der Karten-Watch auf
-    // currentPage laedt die Ideen des neuen Abschnitts). Wer Abschnitt fuer
-    // Abschnitt Pendenzen notiert, oeffnete sie sonst bei jedem Wechsel neu.
-    // Chat und Referenz schliessen weiter: beide tragen Zustand der verlassenen
+    // Ideen und Kontinuitaet gehen mit von Abschnitt zu Abschnitt und zeigen den
+    // neuen. Wer Abschnitt fuer Abschnitt Pendenzen notiert oder zur zweiten Stelle
+    // eines Befunds springt, oeffnete die Leiste sonst bei jedem Wechsel neu. Chat und Referenz schliessen weiter: beide tragen Zustand der verlassenen
     // Seite (Chat-Sitzung, Lektorat-Snapshot).
-    const keepIdeen = this.asideSlot === 'ideen' && this.ideenScope === 'page';
+    const keepSlot = this.asideSlot === 'kontinuitaet' || (this.asideSlot === 'ideen' && this.ideenScope === 'page') ? this.asideSlot : null;
     // Der gemerkte Stand geht vor, auch ein gemerktes «zu».
     const memo = restoreView ? recallPageView(p.id) : null;
     if (memo?.slot === 'chat' && !this.canReview()) memo.slot = null;
-    const aside = memo ? memo.slot : (keepIdeen ? 'ideen' : null);
-    const keepOpen = keepIdeen && aside === 'ideen';
+    const aside = memo ? memo.slot : keepSlot;
+    const keepOpen = !!keepSlot && aside === keepSlot;
     if (!deferClose) {
       // Alle Buchkarten schliessen + Editor-State resetten – nur eine Ebene
       // (Buch oder Seite) aktiv. Helper deckt alle showXxxCard-Flags ab und
@@ -89,7 +88,7 @@ export const pageMethods = {
       // Fokus-Griff ins Anlegen-Feld, auch ohne Ideen in Serie. Im Edit-/Fokus-
       // Pfad ist der Editor bis `flip` weg; dort stuende die Leiste allein auf
       // voller Breite, sie kommt erst mit dem Editor zurück.
-      if (keepOpen && swap) this.asideSlot = 'ideen';
+      if (keepOpen && swap) this.asideSlot = keepSlot;
     }
     const prefetch = deferClose ? this._prefetchPage(p.id) : null;
     // Editor + Sub-Partials parallel laden. Sub-Karten (toolbar, find, synonyme,
@@ -104,7 +103,7 @@ export const pageMethods = {
       sw = deferClose ? await startViewSwitch(partials) : null;
       const [editorReady] = await Promise.all([
         ...partials.map(n => this._ensurePartial(n)),
-        aside && this._ensurePartial(aside),
+        aside && this._ensurePartial(asidePartial(aside)),
         prefetch && Promise.race([prefetch.promise, new Promise(r => setTimeout(r, PREFETCH_WAIT_MS))]),
       ]);
       // Während der Awaits wurde etwas anderes gewählt. Dieser Aufruf ist dann

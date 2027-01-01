@@ -89,7 +89,7 @@ export function registerErzaehlprofilCard() {
         await this._loadErzaehlprofil();
       },
       async onOpen() {
-        await this._loadErzaehlprofil();
+        return this._loadErzaehlprofil();
       },
     }),
   }));

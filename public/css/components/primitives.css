@@ -199,6 +199,8 @@
   text-align: left;
   cursor: pointer;
 }
+/* Zeile so hoch wie `.count-badge`, sonst sitzt die Zahl 0,5px neben dem Label. */
+.collapsible-toggle:has(> .count-badge) { line-height: 16px; }
 /* Bricht der Text um, bleibt der Chevron gleich gross. */
 .collapsible-toggle > .history-chevron { flex-shrink: 0; }
 .collapsible-toggle:hover { color: var(--color-text); }

@@ -9,7 +9,8 @@ import { readFileSync } from 'node:fs';
 
 const read = (p) => readFileSync(new URL(`../../public/${p}`, import.meta.url), 'utf8');
 const CARDS = ['szenen', 'orte', 'songs', 'ereignisse', 'snapshots', 'plot', 'figur-werkstatt', 'ideen-board',
-  'sources', 'submissions', 'buchreview', 'stil-heatmap', 'tagebuch-rueckblick', 'recherche', 'motiv-tree', 'motiv-outline'];
+  'sources', 'submissions', 'buchreview', 'stil-heatmap', 'tagebuch-rueckblick', 'recherche', 'motiv-tree', 'motiv-outline',
+  'erzaehlprofil', 'fehler-heatmap', 'world-facts', 'wortschatz', 'share-links', 'druckreife'];
 
 for (const name of CARDS) {
   test(`${name}: Ladefehler hat einen eigenen Zustand mit Wiederholung`, () => {
@@ -26,7 +27,8 @@ for (const name of CARDS) {
     assert.equal(html.split('@include card-load-failed').length - 1, 1, `${name}: doppeltes Include`);
     // Kein Leerzustand über derselben Liste ohne die Bremse.
     const empties = [...html.matchAll(/<(?:div|p) x-show="(!?[^"]*)"[^>]*class="(?:card-empty|muted-msg[^"]*)"/g)]
-      .map((m) => m[1]).filter((c) => /length === 0|!\S+\.length|HasData\(\)/.test(c) && !/ > 0|\bcreating &&|\bimporting &&/.test(c));
+      .map((m) => m[1]).filter((c) => /length === 0|!\S+\.length|HasData\(\)/.test(c) && !/ > 0|\bcreating &&|\bimporting &&/.test(c)
+        && !c.includes('statsLoading')); // Statistik je Lese-Link: eigener Lader, nicht der der Karte
     for (const c of empties) assert.match(c, /cardLoadFailed/, c);
   });
 }

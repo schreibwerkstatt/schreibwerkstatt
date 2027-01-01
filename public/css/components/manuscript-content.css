@@ -239,7 +239,7 @@
          er nicht auf. Nicht kursiv — sonst verschwimmt er mit der Legende. --- */
   :is(.page-content-view, .book-editor-page-body, .share-content) .figure-credit {
     margin: var(--space-xs, 4px) 0 0;
-    font-size: var(--font-size-xs, 11px);
+    font-size: var(--font-size-xs, 12px);
     color: var(--mc-subtle);
     text-align: center;
     opacity: var(--opacity-soft, 0.85);
@@ -319,7 +319,7 @@
          Degradation, deshalb ist der Träger ein <pre>. --- */
   :is(.page-content-view, .book-editor-page-body, .share-content) pre.mermaid {
     white-space: pre;
-    font-size: var(--font-size-xs, 11px);
+    font-size: var(--font-size-xs, 12px);
     border-inline-start: 3px solid var(--mc-accent);
   }
   :is(.page-content-view, .book-editor-page-body, .share-content) pre.mermaid.mermaid--rendered {

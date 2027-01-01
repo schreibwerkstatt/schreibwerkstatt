@@ -5,6 +5,7 @@ const {
   estimatePromptTokens, assertPromptFitsContext,
 } = require('../../../lib/ai');
 const { takeAiUsage } = require('../../../lib/ai/partial-usage');
+const { _connErrorCode } = require('../../../lib/ai/shared');
 const { costUsd } = require('../../../lib/pricing');
 const logger = require('../../../logger');
 const appSettings = require('../../../lib/app-settings');
@@ -24,17 +25,17 @@ const { beginCallLog, markCallStarted, endCallLog, failCallLog, withCallLabel } 
 // deterministisch → kein Retry.
 function _isTransientAiError(e) {
   if (!e) return false;
-  if (e.code === 'AI_TIMEOUT') return true;
+  if (e.code === 'AI_TIMEOUT' || e.code === 'AI_CONNECT_FAILED') return true;
   // Mitten im Stream abgerissene Verbindung (Provider wirft sie als i18n-Key mit
   // dem Original-Fehler als `cause`, lib/ai/shared.js#providerError).
   if (e.code === 'AI_STREAM_INTERRUPTED') return true;
   const msg = (e.message || '').toLowerCase();
   if (msg.includes('terminated')) return true;
   if (String(e.cause?.message || '').toLowerCase().includes('terminated')) return true;
-  // Netzwerk-Ursache direkt oder eine Ebene tiefer (Provider wickeln den fetch-Fehler
-  // als `cause` in einen i18n-keyed Fehler, dessen `cause` wiederum die Socket-Ursache trägt).
+  // Netzwerk-Ursache (Verbindung/DNS/Timeout via _connErrorCode, dazu Socket-Drop)
+  // direkt oder eine Ebene tiefer (Provider wickeln fetch-Fehler als `cause`).
   for (const c of [e.cause, e.cause?.cause]) {
-    if (c && /UND_ERR_SOCKET|ECONNRESET|other side closed/i.test(String(c.code || c.message || ''))) return true;
+    if (c && (_connErrorCode(c) || /UND_ERR_SOCKET|other side closed/i.test(String(c.code || c.message || '')))) return true;
   }
   return false;
 }

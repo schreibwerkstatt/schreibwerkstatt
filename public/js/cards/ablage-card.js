@@ -1,10 +1,12 @@
 // Alpine.data('ablageList') — Leiste «Ablage» (docs/ablage.md): Passagen, die
 // aus dem Text genommen und für später aufgehoben wurden, je Buch und für alle
-// Mitautoren. Eine Komponente, zwei Einbettungen:
+// Mitautoren. Eine Komponente, drei Einbettungen:
 //   host 'notebook'   — Leisten-Slot neben dem Notebook-Editor
 //                       (partials/ablage.html, asideSlot === 'ablage')
 //   host 'bookEditor' — Panel in der Bucheditor-Karte (partials/book-editor.html,
 //                       `ablageOpen` der Karte, rechte Spalte statt Kommentaren)
+//   host 'header'     — schwebendes Panel von jeder Karte aus (partials/ablage-panel.html,
+//                       ablage/ablage-panel.js); fügt dort ein, wo zuletzt geschrieben wurde
 // Liste, Laden, Suche, Notiz, Live-Abgleich, Löschen: ablage/ablage-list.js.
 // Kopieren, Einfügen in die Leiste und Ziehen: ablage/ablage-dnd.js.
 // Hier nur der Adapter auf den jeweiligen Editor — ob und wie an der
@@ -16,6 +18,8 @@ import { ablageListState, ablageListMethods, stashToast } from '../ablage/ablage
 import { ablageBookCopyState, ablageBookCopyMethods } from '../ablage/ablage-book-copy.js';
 import { ablageDndState, ablageDndMethods } from '../ablage/ablage-dnd.js';
 import { installPassageTransfer } from '../ablage/ablage-transfer.js';
+import { insertField, insertFieldId, insertIntoField, installInsertField } from '../ablage/ablage-field.js';
+import { ablagePanelHostMethods } from '../ablage/ablage-panel.js';
 import { selectedBookId } from './book-guard.js';
 import { stashNeedsNotebook } from '../ablage/ablage-text.js';
 import { actionMenuState, actionMenuMethods } from '../action-menu.js';
@@ -70,17 +74,41 @@ const HOSTS = {
       return (await card._saveBlock(block)) === true;
     },
   },
+  // Eingabefeld (Chat, Notiz): nur Klartext. Kein `save` — im Feld steht ein Entwurf,
+  // die Ablage bleibt die sichere Kopie — und kein Vermerk «eingefügt», der meint den Text.
+  field: {
+    canInsert(entry) {
+      const field = insertField();
+      if (!field || field.disabled || field.readOnly) return { ok: false, reason: 'ablage.insertNeedsField' };
+      if (entry && !entry.preview) return { ok: false, reason: 'ablage.insertNeedsNotebook' };
+      return { ok: true };
+    },
+    insert: (entry) => insertIntoField(insertField(), entry.html),
+    target: () => `${selectedBookId()}|${insertFieldId()}`,
+  },
 };
+
+// Ziel des schwebenden Panels: das zuletzt benutzte Eingabefeld, sonst der offene Editor.
+function headerHost() {
+  const app = window.__app;
+  if (insertField()) return HOSTS.field;
+  if (app?.showBookEditorCard) return HOSTS.bookEditor;
+  if (app?.showEditorCard && app.editMode) return HOSTS.notebook;
+  return HOSTS.field;
+}
 
 export function registerAblageCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
   installPassageTransfer();
+  installInsertField();
   window.Alpine.data('ablageList', ({ host = 'notebook' } = {}) => ({
     host,
     ...ablageListState(),
     ...ablageDndState(),
     ...ablageBookCopyState(),
     ...actionMenuState(),
+    // Ziel von «Einfügen» im Panel neu bestimmen (Fokuswechsel ist nicht reaktiv).
+    ablageTargetTick: 0,
     _abortCtrl: null,
 
     init() {
@@ -88,7 +116,8 @@ export function registerAblageCard() {
       watchFilterUsage(this, this, [{ scope: 'ablage', defaults: { ablageQuery: '' } }]);
       this._ablageListen(this._abortCtrl.signal);
       window.addEventListener(EVT.BOOK_CHANGED, () => this.cancelBookCopy(), { signal: this._abortCtrl.signal });
-      if (this.host === 'notebook') this._ablageListenPaste(this.$el, this._abortCtrl.signal);
+      if (this.host !== 'bookEditor') this._ablageListenPaste(this.$el, this._abortCtrl.signal);
+      if (this.host === 'header') this._ablagePanelListen(this._abortCtrl.signal);
     },
     destroy() {
       this._abortCtrl?.abort();
@@ -99,6 +128,7 @@ export function registerAblageCard() {
 
     ...ablageListMethods,
     ...ablageDndMethods,
+    ...ablagePanelHostMethods,
     ...ablageBookCopyMethods,
     ...actionMenuMethods,
 
@@ -106,7 +136,15 @@ export function registerAblageCard() {
       return !!window.__app?.canEdit?.();
     },
     ablageCanInsert(entry) {
-      return (HOSTS[this.host] || HOSTS.notebook).canInsert(entry);
+      return this._ablageHost().canInsert(entry);
+    },
+    ablageCanInsertAndDelete(entry) {
+      return !!this._ablageHost().save && this.ablageCanInsert(entry).ok;
+    },
+    _ablageHost() {
+      if (this.host !== 'header') return HOSTS[this.host] || HOSTS.notebook;
+      void this.ablageTargetTick;
+      return headerHost();
     },
     async ablageInsert(entry) {
       return (await this._ablageInsertHtml(entry)) != null;
@@ -117,7 +155,8 @@ export function registerAblageCard() {
     // Abschnitt über; den gibt es auf dem Server noch nicht (offline angelegt) →
     // Eintrag behalten.
     async ablageInsertAndDelete(entry) {
-      const hostImpl = HOSTS[this.host] || HOSTS.notebook;
+      const hostImpl = this._ablageHost();
+      if (!hostImpl.save) return;
       const html = await this._ablageInsertHtml(entry);
       if (html == null) return;
       // Erst jetzt: im Bucheditor darf der Abschnitt während des Ladens wechseln.
@@ -146,16 +185,16 @@ export function registerAblageCard() {
     async _ablageInsertHtml(entry) {
       if (!entry || this.ablageBusyId || !this.ablageCanInsert(entry).ok) return null;
       this.ablageBusyId = entry.id;
-      const hostImpl = HOSTS[this.host] || HOSTS.notebook;
+      const hostImpl = this._ablageHost();
       // Ziel vor dem Fetch merken: wechselt währenddessen das Buch (bzw. im
       // Notebook der Abschnitt), gehört die Passage nicht ins neue Ziel.
       const target = hostImpl.target();
       try {
         const html = await this.ablageHtml(entry);
-        if (html == null || hostImpl.target() !== target || !this.ablageCanInsert({ ...entry, html }).ok) return null;
+        if (html == null || hostImpl.target() !== target || !hostImpl.canInsert({ ...entry, html }).ok) return null;
         const done = hostImpl.insert({ ...entry, html });
         if (!done) return null;
-        this.ablageMarkInserted(entry);
+        if (hostImpl.save) this.ablageMarkInserted(entry);
         return html;
       } finally {
         this.ablageBusyId = null;

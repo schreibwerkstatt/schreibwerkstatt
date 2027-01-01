@@ -12,7 +12,7 @@
 // keine Toolbar-spezifischen Handler mehr benötigt.
 
 import { toolbarCardMethods } from '../editor/notebook/toolbar.js';
-import { BUBBLE_SELECT_KEYS } from '../editor/notebook/toolbar/bubble.js';
+import { watchSelectGesture } from '../editor/notebook/toolbar/bubble-gesture.js';
 import { TODO_LIST_SEL } from '../editor/shared/todo-html.js';
 import { toggleTodoBox } from '../editor/notebook/toolbar/todo-toggle.js';
 import { invalidateSourceCache } from '../sources/source-cache.js';
@@ -49,19 +49,14 @@ export function registerEditorToolbarCard() {
     bubbleTipSide: 'top',
     // Bubble-Ablauf (editor/notebook/toolbar/bubble.js): angemeldeter Frame,
     // ob die Knopf-Zustände darin neu zu rechnen sind, Anker aus
-    // bubble-anchor.js, Maus/Shift-Markieren läuft noch, letzte Zeigerart
-    // ('touch' → unter der Markierung), mit Esc ausgeblendete Markierung,
-    // Markierung beim Sprung in die Bubble per Alt+F10, Text wird gezogen,
-    // Abmelden der Layout-Beobachtung.
+    // bubble-anchor.js, Markier-Geste (bubble-gesture.js), mit Esc ausgeblendete Markierung,
+    // Markierung beim Sprung in die Bubble per Alt+F10, Abmelden der Layout-Beobachtung.
     _bubbleRaf: 0,
     _bubbleFlagsDue: false,
     _bubbleAnchor: null,
-    _bubblePointerDown: false,
-    _bubbleKeySelecting: false,
-    _bubbleLastPointer: '',
+    _bubbleGesture: null,
     _bubbleDismissed: null,
     _bubbleKbRange: null,
-    _bubbleDragging: false,
     _bubbleUnwatch: null,
     slashShow: false,
     slashX: 0,
@@ -240,51 +235,13 @@ export function registerEditorToolbarCard() {
       window.visualViewport?.addEventListener('resize', vvSync, { signal });
       window.visualViewport?.addEventListener('scroll', vvSync, { signal });
 
-      // Bubble erst, wenn die Markierung steht: nicht während die Maus im
-      // Editor zieht, nicht während Shift+Pfeil markiert (toolbar/bubble.js).
-      // Die Zeigerart merkt sich jede Geste — Touch legt die Bubble unter die
-      // Markierung, weil darüber das Systemmenü steht.
-      document.addEventListener('pointerdown', (e) => {
-        this._bubbleLastPointer = e.pointerType || 'mouse';
-        this._bubbleDragging = false;
-        if (e.button !== 0 || !e.target?.closest?.('.page-content-view--editing')) return;
-        this._bubblePointerDown = true;
-        this._hideBubble();
-      }, { signal });
-      const pointerEnd = () => {
-        if (!this._bubblePointerDown) return;
-        this._bubblePointerDown = false;
-        this._scheduleBubble();
-      };
-      document.addEventListener('pointerup', pointerEnd, { signal });
-      document.addEventListener('pointercancel', pointerEnd, { signal });
-      document.addEventListener('keydown', (e) => {
-        if (e.shiftKey && BUBBLE_SELECT_KEYS.has(e.key)
-            && e.target?.closest?.('.page-content-view--editing')) this._bubbleKeySelecting = true;
-      }, { signal });
-      const keySelectEnd = () => {
-        if (!this._bubbleKeySelecting) return;
-        this._bubbleKeySelecting = false;
-        this._scheduleBubble();
-      };
-      document.addEventListener('keyup', (e) => { if (e.key === 'Shift') keySelectEnd(); }, { signal });
-      // Losgelassen ausserhalb des Fensters: kein pointerup/keyup mehr.
-      window.addEventListener('blur', () => { pointerEnd(); keySelectEnd(); }, { signal });
-
-      // Text ziehen: die Bubble läge über der Zeile darüber und finge den Drop
-      // ab. `drop` zusätzlich, weil `dragend` ausbleibt, wenn der Quellknoten
-      // beim Verschieben aus dem DOM fällt.
-      document.addEventListener('dragstart', () => {
-        this._bubbleDragging = true;
-        this._hideBubble();
-      }, { signal });
-      const dragOver = () => {
-        if (!this._bubbleDragging) return;
-        this._bubbleDragging = false;
-        this._scheduleBubble();
-      };
-      document.addEventListener('dragend', dragOver, { capture: true, signal });
-      document.addEventListener('drop', dragOver, { capture: true, signal });
+      // Bubble erst, wenn die Markierung steht.
+      const inEditor = (t) => !!t?.closest?.('.page-content-view--editing');
+      this._bubbleGesture = watchSelectGesture({
+        pointerIn: inEditor, keyIn: inEditor, signal,
+        onBusy: () => this._hideBubble(),
+        onIdle: () => this._scheduleBubble(),
+      });
       this.$watch('bubbleShow', () => this._syncBubbleWatch());
 
       // Edit-Modus verlassen oder Abschnitt gewechselt: kein Panel und keine

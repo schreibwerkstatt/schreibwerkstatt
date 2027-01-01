@@ -1,9 +1,10 @@
 @layer components {
 /* === Ablage (docs/ablage.md) ================================================
-   Zwischenablage je Buch für aufgehobene Passagen. Zwei Wirte, eine Liste:
+   Zwischenablage je Buch für aufgehobene Passagen. Drei Wirte, eine Liste:
    Leiste neben dem Notebook-Editor (`.card--ablage.aside-split-aside`, Höhe
    aus layout/aside-split.css) und Panel in der rechten Spalte des Bucheditors
-   (`.book-editor-ablage`, Mutex mit der Kommentar-Leiste). Die Liste selbst
+   (`.book-editor-ablage`, Mutex mit der Kommentar-Leiste), dazu das schwebende
+   Panel von jeder Karte aus (`.ablage-panel`). Die Liste selbst
    (partials/ablage-list.html) folgt DESIGN.md «Listenzeile mit Anriss»:
    Kopf (Herkunft + ⋯) → Anriss → Notiz → Fuss (wer, wann, Länge, Vermerk
    «eingefügt», Einfügen). Darüber die Suche als `.filter-bar`. */
@@ -104,6 +105,33 @@
   color: var(--color-subtle);
 }
 .ablage-item-copy { margin-inline-start: auto; }
+
+/* --- Schwebendes Panel (Knopf im App-Kopf) --------------------------------
+   Lage aus ablage/ablage-panel.js: unter dem App-Kopf, links neben einer
+   stehenden Leiste (Chat). Es endet über dem unteren Bildschirmdrittel, damit
+   Eingabefeld und Sende-Knopf eines breiten Chats frei bleiben. */
+.ablage-panel {
+  position: fixed;
+  top: var(--ablage-panel-top, var(--space-sm));
+  right: var(--ablage-panel-right, var(--space-sm));
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  width: 25rem;
+  max-width: calc(100vw - 2 * var(--space-sm));
+  max-height: 60dvh;
+  padding: var(--space-md);
+  background: var(--color-surface);
+  border: var(--border-thin) solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+}
+.ablage-panel__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 
 /* --- Bucheditor: Panel als dritte Rasterspalte ---------------------------
    Gleiche Spaltenbreite wie die Kommentar-Leiste (--book-editor-rail-w aus

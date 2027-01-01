@@ -216,6 +216,15 @@
   gap: var(--space-xs);
   margin-left: auto;
 }
+/* Kapitelnamen sind oft ganze Sätze: gekürzt, damit die Zeile hält. Feste Länge
+   ohne Prozentanteil: mit ihm zählte der volle Name zur Breite der Leiste. */
+.search-kapitel { max-width: 240px; }
+.search-kapitel .combobox-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .search-status {
   padding: var(--space-xs) 0;
@@ -284,16 +293,6 @@
   color: var(--color-text);
   overflow-wrap: anywhere;
 }
-.search-hit-chapter {
-  min-width: 0;
-  font-size: var(--font-size-sm);
-  color: var(--color-muted);
-  overflow-wrap: anywhere;
-}
-.search-hit-chapter::before {
-  content: "—";
-  margin-right: var(--space-1);
-}
 /* Der Ausschnitt ist das Ergebnis: Textfarbe. Die Inhaltsangabe darunter ist
    Zusatz und muss sich davon abheben — gedämpft, mit Strich links und
    Caps-Label, höchstens zwei Zeilen. */
@@ -333,14 +332,13 @@
 
 /* Handy. Media- statt Container-Query: über der Sortier-Combobox darf kein
    Container liegen (css/CLAUDE.md «container-type nie über einem Popover»).
-   Treffer: Art und Plaketten links, Daumen rechts, darunter der Titel und das
-   Kapitel je über die volle Breite. */
+   Treffer: Art und Plaketten links, Daumen rechts, darunter der Titel über die
+   volle Breite, darunter das Kapitel. */
 @media (max-width: 600px) {
   .search-filters { flex-direction: column; align-items: flex-start; }
   .search-filter-end { margin-left: 0; flex-wrap: wrap; }
   .search-hit-title { order: 1; flex: 1 0 100%; }
-  .search-hit-chapter { order: 2; flex: 1 0 100%; }
-  .search-hit-chapter::before { content: none; }
+  .search-hit-row > .entity-ref { order: 2; }
   .search-hit-feedback { margin-left: auto; }
 }
 

@@ -17,7 +17,7 @@
               x-show="ablageCanEdit()"
               @mousedown.prevent
               @click="ablageInsertAndDelete(actionMenuTarget)"
-              :disabled="ablageBusyId != null || !ablageCanInsert(actionMenuTarget).ok">
+              :disabled="ablageBusyId != null || !ablageCanInsertAndDelete(actionMenuTarget)">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#package-minus"/></svg>
         <span x-text="$app.t('ablage.insertAndDelete')"></span>
       </button>

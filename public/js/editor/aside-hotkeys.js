@@ -31,10 +31,14 @@ const INPUT_SEL = {
   chat: '#partial-chat .chat-input',
   ideen: '#ideen-card .ideen-input',
   ablage: '#ablage-card .ablage-scroll',
+  kontinuitaet: '#kontinuitaet-aside-card .kont-aside-scroll',
 };
 
 // Toggle je Leiste (Root-Methoden aus app-view/cards.js bzw. ideen).
-const TOGGLE_BY_SLOT = { chat: 'toggleChatCard', ideen: 'toggleIdeenCard', ablage: 'toggleAblageCard' };
+const TOGGLE_BY_SLOT = { chat: 'toggleChatCard', ideen: 'toggleIdeenCard', ablage: 'toggleAblageCard', kontinuitaet: 'toggleKontinuitaetAsideCard' };
+
+// Leisten ohne Eingabefeld: der Fokus geht in die Liste, kein Zitat.
+const LIST_SLOTS = new Set(['ablage', 'kontinuitaet']);
 
 // Gemerkte Textstelle, an die Esc zurückführt. Bewusst Modul-Variablen statt
 // Alpine-State: eine Range im reaktiven Proxy wäre ein Fremdkörper, und
@@ -100,12 +104,14 @@ export const asideHotkeyMethods = {
   canOpenPageAside(slot) {
     if (!this.showEditorCard || !this.currentPage || this.focusActive) return false;
     if (slot === 'chat') return !!this.canReview?.() && !this.currentPageEmpty;
+    if (slot === 'kontinuitaet') return this.$store.kontinuitaet.openCount(this.currentPage.id) > 0;
     return slot === 'ideen' || slot === 'ablage';
   },
 
   _asideOpen(slot) {
     if (slot === 'chat') return !!this.showChatCard;
     if (slot === 'ablage') return !!this.showAblageCard;
+    if (slot === 'kontinuitaet') return !!this.showKontinuitaetAsideCard;
     return !!this.showIdeenCard && this.ideenScope === 'page';
   },
 
@@ -126,7 +132,7 @@ export const asideHotkeyMethods = {
     if (!this.canOpenPageAside(slot)) return;
     const input = document.querySelector(INPUT_SEL[slot]);
     const open = this._asideOpen(slot);
-    const inside = input && (document.activeElement === input || (slot === 'ablage' && input.contains(document.activeElement)));
+    const inside = input && (document.activeElement === input || (LIST_SLOTS.has(slot) && input.contains(document.activeElement)));
     if (!fromPalette && open && inside) {
       await this[TOGGLE_BY_SLOT[slot]]();
       this.returnFromAside();
@@ -136,8 +142,8 @@ export const asideHotkeyMethods = {
     // notfalls an die letzte bekannte Stelle (Palette, Fokus in der Leiste).
     const spot = captureTextSpot();
     _returnSpot = spot || _lastTextSpot;
-    if (slot === 'ablage') {
-      if (!open) await this.toggleAblageCard();
+    if (LIST_SLOTS.has(slot)) {
+      if (!open) await this[TOGGLE_BY_SLOT[slot]]();
       _focusInput(slot);
       return;
     }

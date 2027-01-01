@@ -1,0 +1,35 @@
+/* Lesestand am Review-Link (share-reader/review-progress.js): Streifen über dem
+   Text und der Marker «Bis hier geprüft» am Block. */
+.share-review-progress { flex-direction: column; align-items: stretch; gap: var(--share-space-8); }
+.share-review-progress__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--share-space-8); }
+.share-review-progress__label,
+.share-review-progress__hint { margin: 0; color: var(--share-muted); font-size: 13px; line-height: 1.4; }
+.share-review-progress .share-composer__cancel { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-review-progress .share-comments__status:empty { display: none; }
+@media (max-width: 600px) {
+  .share-review-progress { flex-wrap: nowrap; }
+  /* Drei Knöpfe an der Auswahl: enger, bei langen Wörtern in zwei Zeilen. */
+  .share-sel:has(.share-sel-mark) { flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100vw - 16px); }
+  .share-sel:has(.share-sel-mark) > button { padding-inline: var(--share-space-8); }
+  .share-review-progress .share-review-bar__text { flex-basis: 100%; }
+}
+
+/* Linie unter dem markierten Block. Als Pseudo-Element: der Text des Blocks
+   bleibt unverändert, Kommentar-Anker zählen Zeichen darin. */
+.share-content [data-review-mark]::after {
+  content: attr(data-review-mark);
+  display: block;
+  margin-top: var(--share-space-8);
+  padding-top: var(--share-space-4);
+  border-top: 2px solid var(--share-accent);
+  color: var(--share-accent);
+  font-family: var(--share-font-ui);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: var(--share-fw-semibold);
+  line-height: 1.4;
+  text-align: right;
+  text-indent: 0;
+  user-select: none;
+}
+@media print { .share-content [data-review-mark]::after { display: none; } }

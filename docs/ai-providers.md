@@ -46,7 +46,7 @@ Alle KI-Konfig liegt in der `app_settings`-Tabelle. Admin-PUT via `/admin/settin
 | `ai.claude.model` | `claude-sonnet-5-5` | `MODEL_NAME` | |
 | `ai.claude.context_window` | 0 = aus Modell | `MODEL_CONTEXT` | Gesamtfenster (Input+Output); 0 → `_claudeModelContext` (moderne Generation 1M, ältere 200K) |
 | `ai.claude.max_tokens_out` | 0 = aus Modell | `MODEL_TOKEN` | Output-Cap (`MAX_TOKENS_OUT`); 0 → `_claudeModelMaxOut` (128K bzw. 64K) |
-| `ai.claude.retry_max` | 3 | – | Retry-Attempts bei 429/529 |
+| `ai.claude.retry_max` | 3 | – | Retry-Attempts bei 429/529 und Verbindungsaufbau-Fehlern vor der Antwort |
 | `ai.claude.timeout_ms` | 600 000 | – | Hard-Timeout (10 min) |
 | `ai.ollama.host` | `http://localhost:11434` | `OLLAMA_HOST` | |
 | `ai.ollama.model` | `llama3.2` | `OLLAMA_MODEL` | |
@@ -259,8 +259,9 @@ Transiente Fehler retryen mit Exp-Backoff (1s/2s/4s + Jitter, max `ai.claude.ret
 - HTTP 529 (Overloaded).
 - HTTP 503 mit `error.type === 'overloaded_error'` (Body-Typ-Detection via `_isOverloadedBody`).
 - Stream-Event `overloaded_error` — nur retry wenn noch kein Text emittiert (sonst Output-Duplikat).
+- Verbindungsaufbau-Fehler beim `fetch` vor jeder Antwort (`UND_ERR_CONNECT_TIMEOUT`, `ECONNRESET`, `ECONNREFUSED`, DNS `ENOTFOUND`/`EAI_AGAIN` u. a.): `connectError` in [lib/ai/shared.js](../lib/ai/shared.js) markiert sie mit `code: 'AI_CONNECT_FAILED'`, und Claude ruft `withOverloadRetry` mit `retryConnect: true`.
 
-Nicht-retryable: alle anderen Status-Codes.
+Nicht-retryable über diese Leiter: alle anderen Status-Codes, Nicht-Netzwerk-Fehler und Abrisse mitten im Stream (`AI_STREAM_INTERRUPTED`). Auf Job-Ebene stuft `retryOnTransientAi` ([routes/jobs/shared/ai.js](../routes/jobs/shared/ai.js)) zusätzlich `AI_TIMEOUT`, `AI_CONNECT_FAILED`, `AI_STREAM_INTERRUPTED` und Netzwerk-Ursachen in der `cause`-Kette (`_connErrorCode` aus [lib/ai/shared.js](../lib/ai/shared.js)) als transient ein — ein einmaliger Job-Versuch mehr für Jobs, die es einsetzen (u. a. `page-summaries`, siehe [inhaltsangaben.md](inhaltsangaben.md)).
 
 ## Timeouts (Claude)
 
@@ -276,7 +277,7 @@ Kein Provider wirft rohen Server-Text als `err.message` — `failJob` legt die M
 |---|---|
 | `job.error.aiHttpError` | Nicht-2xx-Antwort, die nicht transient ist (`{ provider, status, detail }`) |
 | `job.error.aiStreamError` | Fehler-Event/-Chunk im Stream (`{"error":…}` bzw. Claude `type: error`) |
-| `job.error.aiRequestFailed` | fetch scheitert ohne Verbindungs-Klasse (die geht als `error.*_UNREACHABLE`) |
+| `job.error.aiRequestFailed` | fetch scheitert ohne Antwort: bei Claude mit Verbindungs-Klasse zusätzlich `code: 'AI_CONNECT_FAILED'` (von `connectError` gesetzt, retrybar), sonst ohne `code`; openai-compat/ollama melden Verbindungs-Klasse beim fetch als `error.*_UNREACHABLE` |
 | `job.error.aiStreamInterrupted` | Verbindung mitten in der Antwort abgerissen; `code: 'AI_STREAM_INTERRUPTED'`, transient für `retryOnTransientAi` |
 | `job.error.aiOverloaded` | 429/529/5xx nach erschöpfter Retry-Leiter (`code: 'AI_OVERLOADED'`) |
 
@@ -436,7 +437,7 @@ Pflicht beim Anlegen eines neuen KI-Jobs: Zeile in `JOB_TIER_CATALOG` (Gruppe + 
 
 | Provider | Hard-Timeout | Retry-Versuche | transient |
 |----------|--------------|----------------|-----------|
-| `claude` | `ai.claude.timeout_ms` (600 000) | `ai.claude.retry_max` (3) | 429, 529, `overloaded_error` im Body |
+| `claude` | `ai.claude.timeout_ms` (600 000) | `ai.claude.retry_max` (3) | 429, 529, `overloaded_error` im Body, Verbindungsaufbau vor erster Antwort (`AI_CONNECT_FAILED`) |
 | `openai-compat` | `ai.openai-compat.timeout_ms` (600 000) | `ai.openai-compat.retry_max` (3) | 408, 429, 500, 502, 503, 504 |
 | `ollama` | `ai.ollama.timeout_ms` (1 800 000) | — (lokaler Mutex) | — |
 

@@ -16,3 +16,9 @@ export const OVERVIEW_JOB_TYPES = new Set([
   'komplett-analyse', 'komplett-delta', 'check', 'batch-check', 'review',
   'lexicon-scan', 'motif-scan', 'beat-anchor', 'rueckblick', 'ideen-auto-check',
 ]);
+
+// Schreiben Kontinuitäts-Befunde → Knopf und Leiste am Notebook-Editor
+// ($store.kontinuitaet). Die Karte lädt über ihren eigenen Poller.
+export const KONTINUITAET_JOB_TYPES = new Set([
+  'komplett-analyse', 'komplett-delta', 'kontinuitaet', 'kontinuitaet-recheck', 'faktencheck',
+]);

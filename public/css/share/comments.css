@@ -346,7 +346,7 @@
   align-self: flex-start;
   margin-bottom: var(--share-space-6);
   padding: 1px var(--share-space-6);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: var(--share-fw-semibold);
   color: var(--share-accent, #5a4a8e);
   background: var(--share-hover);
@@ -370,7 +370,7 @@
   background: var(--share-hover);
   border-radius: var(--share-radius-sm);
   padding: 1px var(--share-space-6);
-  font-size: 11px;
+  font-size: 12px;
 }
 /* Self-Service-Aktionen am eigenen Kommentar (Erledigt / Bearbeiten / Löschen).
    Dezente Text-Buttons, damit sie die Lese-Anmerkung nicht dominieren. */

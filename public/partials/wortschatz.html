@@ -38,11 +38,16 @@
      x-text="$app.t('wortschatz.viewerHint')"></p>
 
   <div x-job-progress="{ active: wortschatzLoading, progress: wortschatzProgress, text: wortschatzStatus, timer: '_wortschatzPollTimer' }"></div>
-  <div x-show="wortschatzLoadError" class="muted-msg muted-msg--spaced" x-text="$app.t('wortschatz.loadError')"></div>
+  <div x-show="wortschatzLoadError && !cardLoadFailed && !cardLoading" class="muted-msg muted-msg--spaced" x-text="$app.t('wortschatz.loadError')"></div>
+
+  <!-- Laden gescheitert: nicht «noch nichts da» -->
+  <template x-if="cardLoadFailed && !cardLoading && !wortschatzHasResult">
+    <div class="card-empty"><!-- @include card-load-failed --></div>
+  </template>
 
   <!-- Noch keine Analyse: CTA statt leerer Tabellen -->
   <div x-show="cardLoading && !wortschatzHasResult" x-skeleton="6" x-cloak></div>
-  <div x-show="!cardLoading && !wortschatzHasResult && !wortschatzLoading && !wortschatzLoadError"
+  <div x-show="!cardLoading && !wortschatzHasResult && !wortschatzLoading && !wortschatzLoadError && !cardLoadFailed"
        class="muted-msg muted-msg--spaced" x-text="$app.t('wortschatz.empty')"></div>
 
   <template x-if="wortschatzHasResult">

@@ -23,6 +23,7 @@ import {
   savedEmail, rememberEmail, forgetEmail, isValidEmail, EMAIL_MAX, setIdentitySyncFailed,
 } from './identity.js';
 import { createDraftStore } from './drafts.js';
+import { setReviewer } from './review-progress.js';
 
 (function () {
   const cfgEl = document.getElementById('share-config');
@@ -45,7 +46,7 @@ import { createDraftStore } from './drafts.js';
   let me = null;
   // Schlussnotiz: übersteht Neuladen, Namenswechsel und einen verlorenen
   // Anspruch, solange der Server sie nicht hat.
-  const drafts = createDraftStore(CFG.token, 'review');
+  const drafts = createDraftStore(CFG.token, 'review', { keep: true });
   const NOTE = 'note';
   // Mail lokal geändert, auf den bisherigen Kommentaren aber noch nicht nachgezogen.
   let mailPending = false;
@@ -64,6 +65,7 @@ import { createDraftStore } from './drafts.js';
       if (seq !== stateSeq) return;
       reviewers = Array.isArray(j.reviewers) ? j.reviewers : reviewers;
       me = j.me || null;
+      setReviewer(me);
       if (me) { rememberName(me.name); markNameDismissed(); refreshIdentityChip(); }
     } catch { /* offline: Liste aus der Konfiguration */ }
   }

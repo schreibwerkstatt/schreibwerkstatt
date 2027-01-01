@@ -319,7 +319,8 @@ export const appNavigationMethods = {
   // einem langen Abschnitt immer an dessen Anfang. Markierung + Scroll in
   // book/passage-highlight.js; ohne Treffer bleibt es beim Abschnittsanfang.
   // `loose`: Snippet aus Wortschatz-Token (passage-highlight.js#snippetPattern).
-  async gotoPageById(pageId, { snippet = '', loose = false } = {}) {
+  // `exact`: wörtliches Zitat, ganz oder gar nicht (utils/quote-locate.js).
+  async gotoPageById(pageId, { snippet = '', loose = false, exact = false } = {}) {
     if (!pageId) return;
     const page = this.$store.nav.pages.find(p => String(p.id) === String(pageId));
     if (!page) return;
@@ -341,6 +342,7 @@ export const appNavigationMethods = {
       highlightOccurrenceOnPage(snippet, {
         pageId: page.id,
         loose,
+        exact,
         onHit: stopWatch,
         onMiss: () => { stopWatch(); if (!userMoved) this._scrollToEditorCard(); },
       });

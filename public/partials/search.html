@@ -79,8 +79,14 @@
       </template>
     </div>
 
-    <!-- Sortierung (nur Volltext mit Verbindung) + Buch-Scope am rechten Ende -->
+    <!-- Kapitel-Filter, Sortierung (nur Volltext mit Verbindung) + Buch-Scope am rechten Ende -->
     <div class="search-filter-end">
+      <div class="search-kapitel" x-show="kapitelFilterAvailable() && kapitelFilterOptionen().length"
+           x-data="combobox({ placeholder: () => $app.t('filter.allChapters'), label: () => $app.t('search.chapters.label'), multiple: true, multiLabel: () => kapitelFilterLabel(), footer: { label: () => $app.t('filter.allChapters'), action: () => setKapitelFilter([]) } })"
+           x-modelable="value" x-model="searchKapitelIds"
+           x-effect="options = kapitelFilterOptionen()"
+           @combobox-change="setKapitelFilter($event.detail)"></div>
+
       <div class="search-sort" x-show="sortAvailable"
            x-data="combobox($app.t('search.sort.label'))"
            x-modelable="value" x-model="sortBy"
@@ -103,7 +109,7 @@
   <div class="search-status" x-show="offlineInfo && !loading && mode !== 'semantic'" x-text="offlineHint()"></div>
   <div class="search-status" x-show="mode === 'semantic' && notIndexed && !loading && !errorMessage" x-text="$app.t('search.semantic.indexMissing')"></div>
   <div class="search-status" x-show="mode === 'semantic' && lexicalFallback && !loading && !errorMessage" x-text="$app.t('search.semantic.lexicalFallback')"></div>
-  <div class="search-status" x-show="!loading && !errorMessage && !(mode === 'semantic' && notIndexed) && (q.length >= 2 || likeEntity) && hits.length === 0" x-text="$app.t('search.empty')"></div>
+  <div class="search-status" x-show="!loading && !errorMessage && !(mode === 'semantic' && notIndexed) && (q.length >= 2 || likeEntity) && hits.length === 0" x-text="$app.t(activeKapitelIds().length ? 'search.emptyChapters' : 'search.empty')"></div>
   <div class="search-status search-status--meta" x-show="!loading && hits.length"
        x-text="countLabel"></div>
 
@@ -118,7 +124,9 @@
               <div class="search-hit-row">
                 <span class="search-hit-kind" :data-kind="hit.kind" x-text="hitKindLabel(hit.kind)"></span>
                 <span class="search-hit-title" x-text="hit.title || $app.t('search.untitled')"></span>
-                <span class="search-hit-chapter" x-show="hit.chapter" x-text="hit.chapter"></span>
+                <template x-if="chapterRef(hit)">
+                  <button type="button" class="entity-ref" x-entity-ref="chapterRef(hit)"></button>
+                </template>
                 <template x-if="hitStage(hit)">
                   <span class="stage-badge" :class="'stage--' + hitStage(hit).stage" x-text="$app.t(hitStage(hit).labelKey)"></span>
                 </template>

@@ -1,6 +1,6 @@
 # ERD — schreibwerkstatt
 
-Stand: Schema-Version 438, 223 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
+Stand: Schema-Version 439, 223 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
 
 Quelle: Squashed-Schema-Snapshot in [db/squashed-schema.js](../db/squashed-schema.js) (regeneriert via `npm run squash:regen`) + [db/migrations.js](../db/migrations.js). Drift gegen die Legacy-Migration-Kette ist durch [tests/unit/squash-drift.test.mjs](../tests/unit/squash-drift.test.mjs) gegated. Mermaid-Diagramme — in VSCode mit „Markdown Preview Mermaid Support" (oder GitHub) direkt sichtbar.
 
@@ -181,6 +181,7 @@ erDiagram
   share_links ||--o{ share_views      : "access log"
   share_links ||--o{ share_feedback   : "overall feedback"
   share_links ||--o{ share_link_reviewers : "review reviewers"
+  chapters |o--o{ share_link_reviewers : "review position/marker"
   share_views ||--o{ share_view_sections : "per-chapter depth"
   chapters ||--o{ share_view_sections : "read depth"
 
@@ -2971,6 +2972,15 @@ erDiagram
     TEXT    done_at      "«Review abschliessen», nullable"
     TEXT    done_note    "Schlussnotiz, nullable"
     TEXT    done_token   "Browser, der die Schlussnotiz geschrieben hat, nullable"
+    TEXT    pos_bid      "zuletzt gelesener Block (data-bid), nullable"
+    REAL    pos_off      "Anteil im Block 0-1"
+    INTEGER pos_pct      "Anteil des Texts 0-100"
+    INTEGER pos_chapter_id FK "FK chapters(chapter_id) ON DELETE SET NULL, nullable"
+    TEXT    pos_at       "zuletzt gelesen am, nullable"
+    TEXT    mark_bid     "Marker «Bis hier geprüft» (data-bid), nullable"
+    INTEGER mark_pct     "Anteil des Texts 0-100"
+    INTEGER mark_chapter_id FK "FK chapters(chapter_id) ON DELETE SET NULL, nullable"
+    TEXT    mark_at      "Marker gesetzt am, nullable"
     TEXT    created_at
   }
   share_views {
@@ -3048,6 +3058,7 @@ erDiagram
   share_links      ||--o{ share_views       : "access log"
   share_links      ||--o{ share_feedback    : "overall feedback"
   share_links      ||--o{ share_link_reviewers : "review reviewers"
+  chapters |o--o{ share_link_reviewers : "review position/marker"
   share_views      ||--o{ share_view_sections : "per-chapter depth"
   chapters         ||--o{ share_view_sections : "read depth"
   share_comments   ||--o{ share_comments    : "reply (parent_id)"

@@ -181,6 +181,9 @@
   grid-template-columns: repeat(24, 1fr);
   gap: var(--space-2xs);
 }
+/* Nur jede dritte Stunde trägt eine Zahl: die leeren Beschriftungen halten die
+   Zeile trotzdem, sonst sinken ihre Balken unter die gemeinsame Grundlinie. */
+.mystats-hour-bars .overview-weekday-label { min-height: 1lh; }
 .mystats-hour-peak {
   margin: var(--space-sm) 0 0;
   font-size: var(--font-size-xs);
@@ -364,12 +367,43 @@
   .mystats-chart-wrap {
     height: 200px;
   }
-  /* Tabelle scrollt horizontal (.table-scroll) statt zu quetschen. */
-  .mystats-goals-progress { min-width: 110px; }
+}
+
+/* Schmale Kachel: ein Block je Buch statt seitlich scrollender Spalten. Die
+   Spaltennamen kommen aus `data-label`, die Sortierköpfe stehen als Zeile darüber. */
+@container (max-width: 600px) {
+  .data-table.mystats-goals-table,
+  .mystats-goals-table :is(thead, tbody) { display: block; }
+  .mystats-goals-table thead tr { display: flex; flex-wrap: wrap; column-gap: var(--space-sm); }
+  .data-table.mystats-goals-table th { border-bottom: none; }
+  .mystats-goals-table tbody tr {
+    display: block;
+    padding: var(--space-sm) 0;
+    border-top: var(--border-thin) solid var(--color-border);
+  }
+  .data-table.mystats-goals-table td {
+    display: grid;
+    grid-template-columns: 8em minmax(0, 1fr);
+    column-gap: var(--space-sm);
+    padding: var(--space-3) var(--space-xs);
+    border-bottom: none;
+    text-align: left;
+    white-space: normal;
+  }
+  .data-table.mystats-goals-table td.mystats-goals-book { display: block; }
+  .mystats-goals-table td[data-label]::before {
+    content: attr(data-label);
+    grid-row: 1 / span 8;
+    font-size: var(--font-size-xs);
+    color: var(--color-muted);
+  }
+  .mystats-goals-table td > * { grid-column: 2; justify-self: start; }
+  .mystats-goals-table .mystats-goals-progress { justify-self: stretch; min-width: 0; }
 }
 
 /* Job-Statistik (Laufzeiten/Tokens je Job-Typ, Drill-Down auf einzelne Läufe):
    Kachel aus partials/my-stats-jobs.html. */
+.mystats-jobs-failed { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: center; }
 .mystats-jobs-controls { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: center; }
 .job-stats-scroll {
   overflow-x: auto;

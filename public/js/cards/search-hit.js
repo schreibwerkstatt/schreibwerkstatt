@@ -44,6 +44,17 @@ export function hitStage(hit) {
   return { stage: hit.status, labelKey: prefix + hit.status, archived: !!hit.archived };
 }
 
+// Kapitel eines Abschnitts-Treffers als Spec für `x-entity-ref`, null ohne Kapitel.
+// Bei einem Treffer aus einem anderen Buch kennt der geladene Baum das Kapitel nicht:
+// Name vom Server, Sprung über den Hash des fremden Buchs.
+export function hitChapterRef(hit, selectedBookId) {
+  if (hit?.kind !== 'page' || hit.chapter_id == null) return null;
+  const spec = { type: 'kapitel', id: hit.chapter_id, name: hit.chapter };
+  const hash = crossBookHash({ kind: 'chapter', entity_id: hit.chapter_id, book_id: hit.book_id }, selectedBookId);
+  if (hash) spec.onOpen = () => { location.hash = hash; };
+  return spec;
+}
+
 export async function activateSearchHit(root, hit) {
   if (!root || !hit) return;
   const nav = Alpine.store('nav');

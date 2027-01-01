@@ -1,0 +1,90 @@
+<!-- Leiste «Kontinuität» neben dem Notebook-Editor: offene Befunde, deren Stelle A
+     oder B im offenen Abschnitt liegt. Alpine.data-Sub-Komponente —
+     public/js/cards/kontinuitaet-aside-card.js. Sichtbarkeit am Root (asideSlot ===
+     'kontinuitaet', abgeleitet showKontinuitaetAsideCard). Teilt die Leiste mit
+     Abschnitts-Chat, Ideen, Referenz und Ablage (layout/aside-split.css). -->
+<div class="card card--kontinuitaet-aside aside-split-aside" id="kontinuitaet-aside-card"
+     x-data="kontinuitaetAsideCard" x-show="$app.showKontinuitaetAsideCard" x-cloak>
+  <div class="card-header">
+    <div class="card-header-titlebar">
+      <span class="card-eyebrow" x-text="$app.currentPage?.name || ''"></span>
+      <span class="card-title" x-text="$app.t('kontinuitaet.title')"></span>
+      <span class="card-subline" x-show="$store.kontinuitaet.openCount($app.currentPage?.id) > 0"
+            x-text="$app.t('kontinuitaet.openCount', { n: $store.kontinuitaet.openCount($app.currentPage?.id) })"></span>
+    </div>
+    <button type="button" class="btn-card-close" @click="$app.closeAside()" :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+  </div>
+
+  <div class="card-section kont-aside-scroll aside-split-scroll" tabindex="0" :aria-label="$app.t('kontinuitaet.title')" @keydown.escape="$app.returnFromAside($event)">
+    <div x-show="cardLoading && !$store.kontinuitaet.result" x-skeleton="3" x-cloak></div>
+    <template x-if="cardLoadFailed && !cardLoading && !$store.kontinuitaet.result">
+      <div class="card-empty card-empty--compact">
+        <!-- @include card-load-failed -->
+      </div>
+    </template>
+    <template x-if="!cardLoading && !(cardLoadFailed && !$store.kontinuitaet.result) && !kontAsideIssues().length">
+      <div class="card-empty card-empty--compact">
+        <p class="card-empty-text" x-text="$app.t('kontinuitaet.aside.empty')"></p>
+      </div>
+    </template>
+
+    <ul class="kont-aside-list">
+      <template x-for="issue in kontAsideIssues()" :key="issue.id">
+        <li class="kont-aside-item" :class="{ 'kont-aside-item--handled': issue.resolved || issue.dismissed }">
+          <div class="kont-aside-head">
+            <span class="severity-tag" :class="'severity-tag--' + kontinuitaetSeverity(issue)"
+                  x-text="$app.t('kontinuitaet.severity.' + kontinuitaetSeverity(issue))"></span>
+            <span class="tag truncate" x-text="kontinuitaetTypLabel(issue.typ)"></span>
+            <span x-show="issue.missing_since" class="badge badge--dashed kontinuitaet-badge"
+                  :data-tip="$app.t('kontinuitaet.missing.tip')" x-text="$app.t('kontinuitaet.missing.badge')"></span>
+            <span x-show="issue.resolved || issue.dismissed" class="badge badge-ok kontinuitaet-badge"
+                  x-text="$app.t(issue.dismissed ? 'kontinuitaet.dismissed' : 'kontinuitaet.resolved')"></span>
+          </div>
+          <p class="kont-aside-text" x-show="issue.beschreibung" x-text="issue.beschreibung"></p>
+
+          <ul class="kont-aside-stellen">
+            <template x-for="st in kontAsideStellen(issue)" :key="st.key">
+              <li>
+                <button type="button" class="kont-aside-stelle" :disabled="!kontAsideCanJump(st)" @mousedown.prevent @click="kontAsideJump(st)">
+                  <span class="kont-aside-stelle-where"
+                        x-text="$app.t(st.zeit ? 'kontinuitaet.aside.zeit' : (st.here ? 'kontinuitaet.aside.here' : 'kontinuitaet.aside.also'))"></span>
+                  <span class="kont-aside-stelle-body">
+                    <span class="kont-aside-stelle-place" x-show="st.place" x-text="st.place"></span>
+                    <span class="kont-aside-stelle-quote" x-text="st.text"></span>
+                    <span class="badge badge-warn kontinuitaet-badge" x-show="st.stand === 'changed'"
+                          :data-tip="$app.t('kontinuitaet.aside.changedTip')" x-text="$app.t('kontinuitaet.changedBadge')"></span>
+                    <span class="badge badge--dashed kontinuitaet-badge" x-show="st.stand === 'differs'"
+                          :data-tip="$app.t('kontinuitaet.aside.differsTip')" x-text="$app.t('kontinuitaet.aside.differs')"></span>
+                  </span>
+                  <svg class="icon" aria-hidden="true" x-show="kontAsideCanJump(st)"><use :href="'/icons.svg#' + (st.here ? 'search' : 'arrow-right')"/></svg>
+                </button>
+              </li>
+            </template>
+          </ul>
+
+          <div x-show="issue.empfehlung" class="entity-meta-row kontinuitaet-empfehlung">
+            <span class="entity-meta-label kontinuitaet-empfehlung-label" x-text="$app.t('kontinuitaet.empfehlung')"></span>
+            <span class="entity-meta-value kontinuitaet-empfehlung-value" x-text="issue.empfehlung"></span>
+          </div>
+
+          <div class="kontinuitaet-detail-actions">
+            <button type="button" class="btn-compact kontinuitaet-resolve-btn" x-show="$app.canEdit() && !issue.dismissed"
+                    :data-tip="$app.t('kontinuitaet.resolveTip')" @click="kontAsideResolve(issue)"
+                    x-text="issue.resolved ? $app.t('kontinuitaet.markOpen') : $app.t('kontinuitaet.resolved')"></button>
+            <button type="button" class="btn-compact kontinuitaet-resolve-btn" x-show="$app.canEdit() && !issue.resolved"
+                    :data-tip="$app.t('kontinuitaet.dismissTip')" @click="kontAsideDismiss(issue)"
+                    x-text="issue.dismissed ? $app.t('kontinuitaet.undismiss') : $app.t('kontinuitaet.dismissed')"></button>
+            <button type="button" class="btn-compact kontinuitaet-resolve-btn" x-show="$app.canReview() && !$app.currentPageEmpty && !issue.resolved && !issue.dismissed"
+                    :data-tip="$app.t('kontinuitaet.aside.chatTip')" @click="kontAsideDiscuss(issue)"
+                    x-text="$app.t('lektorat.discussInChat')"></button>
+          </div>
+        </li>
+      </template>
+    </ul>
+
+    <div class="kont-aside-foot" x-show="$store.kontinuitaet.result">
+      <span x-show="$store.kontinuitaet.unplacedCount() > 0" x-text="$app.tn('kontinuitaet.aside.unplaced', $store.kontinuitaet.unplacedCount())"></span>
+      <button type="button" class="btn-compact" x-show="$app.canEdit()" @click="$app.toggleKontinuitaetCard()" x-text="$app.t('kontinuitaet.aside.all')"></button>
+    </div>
+  </div>
+</div>
