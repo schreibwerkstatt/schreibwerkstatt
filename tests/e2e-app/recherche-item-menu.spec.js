@@ -96,9 +96,9 @@ test('recherche: Aktionsmenue bei kurzem Inhalt nicht geklippt (aufgeklappte Zei
 // paar Pixel verschiebt — laesst es verankert; vorher riss es das Menue da
 // grundlos zu, mitten im Oeffnungsklick des Users.
 test('recherche: Aktionsmenue schliesst nur beim Scroll, der den Trigger bewegt', async ({ page }) => {
-  // Niedriger Viewport, damit die Recherche-Karte sicher ueber den Bildschirm
-  // ragt und die Seite ueberhaupt scrollt — sonst waere der Fall "Trigger
-  // wandert" nicht herstellbar.
+  // Niedriger Viewport und ein hoher Hauptbereich (unten), damit die Seite sicher
+  // scrollt — sonst waere der Fall "Trigger wandert" nicht herstellbar. Eine Karte mit
+  // einem Fund passt ganz ins Fenster, und der Seitenbaum endet immer darin.
   await page.setViewportSize({ width: 1280, height: 500 });
   await bootApp(page);
   const bookId = await selectSeededBook(page);
@@ -114,6 +114,7 @@ test('recherche: Aktionsmenue schliesst nur beim Scroll, der den Trigger bewegt'
   await page.evaluate((id) => { location.hash = `#book/${id}/recherche`; }, bookId);
   const row = page.locator(`[data-research-id="${itemId}"]`);
   await expect(row).toBeVisible();
+  await page.evaluate(() => { document.getElementById('main-content').style.minHeight = '700px'; });
   // Scrollposition mit Spiel nach oben UND unten, damit beide Bewegungen
   // wirklich stattfinden (am Seitenende waere scrollTo ein No-op). Aus dem
   // echten Scrollweg gerechnet, nicht als feste Pixel: der haengt an der Hoehe
