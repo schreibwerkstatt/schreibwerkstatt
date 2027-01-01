@@ -252,6 +252,9 @@ test('ideen-board: umsortierter Baum ordnet die Bahnen erst nach dem Loslassen',
   await bootApp(page);
   const bookId = await selectSeededBook(page);
   await installHelpers(page);
+  // Der Baum wird unten nur im Browser umsortiert. Haben frühere Specs das Buch
+  // geändert, zöge der leise Nachzug (tree/catchup.js) die Server-Reihenfolge zurück.
+  await page.evaluate(() => { window.__app._catchUpTree = async () => {}; });
   const seed = await board.seed(page, bookId);
   const clean = [...seed.clean];
   try {

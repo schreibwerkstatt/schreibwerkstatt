@@ -13,6 +13,8 @@ async function openWithFindings(page, width) {
   await page.evaluate(async () => {
     const app = window.__app;
     await app.selectPage(window.Alpine.store('nav').pages[0]);
+    // Eigener Text: andere Specs desselben Laufs speichern in diesem Abschnitt.
+    app.originalHtml = '<p>Als Gregor Samsa eines Morgens aus unruhigen Träumen erwachte, lag er auf seinem panzerartig harten Rücken.</p>';
     app.lektoratFindings = ['Gregor Samsa', 'unruhigen Träumen', 'panzerartig harten']
       .map((original) => ({ typ: 'rechtschreibung', original, korrektur: `${original} X`, erklaerung: 'Tippfehler.' }));
     app.selectedFindings = [true, false, false];
