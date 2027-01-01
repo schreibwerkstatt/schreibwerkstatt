@@ -199,6 +199,7 @@ body.col-resizing {
   cursor: col-resize !important;
   user-select: none;
 }
+body.col-resizing--y { cursor: row-resize !important; }
 body.col-resizing iframe {
   pointer-events: none;
 }

@@ -1,4 +1,5 @@
 import { EVT } from '../events.js';
+import { singleLineName } from '../utils/text-clip.js';
 import { contentRepo } from '../repo/content.js';
 import { localIsoDate } from '../utils.js';
 import { MAX_CHAPTER_DEPTH } from '../book-organizer/constants.js';
@@ -36,7 +37,7 @@ import { openPageComments } from '../cards/share-link-comments.js';
 // Methoden hier werden über `treeContextMenuMethods` in den Root gespreadet —
 // `this` ist die Alpine-Root-Komponente.
 
-const MENU_CLOSE_EVENTS = [EVT.BOOK_CHANGED, EVT.PAGES_LOADED, EVT.VIEW_RESET];
+const MENU_CLOSE_EVENTS = [EVT.BOOK_CHANGED, EVT.VIEW_RESET];
 
 // Plaketten einer Zeile als Menü-Einträge: Icon + Text je Art.
 const CTX_BADGES = {
@@ -48,11 +49,21 @@ const CTX_BADGES = {
 export const treeContextMenuMethods = {
   // Rechtsklick bzw. Long-Press auf eine Baum-Zeile. Mechanik (Position,
   // Tastatur, Schliessen, Fokus zurueck) aus action-menu.js. Ein Buchwechsel
-  // oder Tree-Reload macht das Ziel ungueltig: die ID zeigte danach auf eine
-  // Seite, die es in diesem Buch nicht gibt.
+  // macht das Ziel ungueltig. Ein neu geladener Baum (auch der leise Nachzug im
+  // Hintergrund) nur, wenn es das Ziel darin nicht mehr gibt; sonst bekommt das
+  // Menue dessen neuen Stand (Name, ausgeschlossen, …).
   _openPagetreeContextMenu(ev, target) {
     if (!target || !target.kind || target.id == null) return;
-    this.openActionMenu(ev, `pagetree:${target.kind}:${target.id}`, target, { closeOn: MENU_CLOSE_EVENTS });
+    this.openActionMenu(ev, `pagetree:${target.kind}:${target.id}`, target, {
+      closeOn: MENU_CLOSE_EVENTS,
+      recheck: { on: [EVT.PAGES_LOADED], target: () => this._pagetreeTargetNow(target) },
+    });
+  },
+
+  _pagetreeTargetNow({ kind, id }) {
+    return kind === 'chapter'
+      ? this._pagetreeChapterTarget(this._findTreeChapter(id))
+      : this._pagetreePageTarget(this._findTreePage(id));
   },
 
   // Menue-Ziel einer Kapitelzeile bzw. eines Abschnitts — EIN Bauplan fuer alle
@@ -270,7 +281,7 @@ export const treeContextMenuMethods = {
   // sonst liefen die Namen auseinander, und Export/Bucheditor zeigten ab dann
   // zwei Ueberschriften.
   async renameChapterById(chapterId, newName) {
-    const name = (newName || '').trim();
+    const name = singleLineName(newName).trim();
     if (chapterId == null || !name) return false;
     const oldName = this._findTreeChapter(chapterId)?.name;
     try {

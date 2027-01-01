@@ -13,6 +13,16 @@
 // jedem Aufruf neu.
 import { charsToNormseiten, numberFormat, dateTimeFormat, formatIsoDay } from '../utils.js';
 
+// Minuten kompakt: «2 h 10 min» bzw. «45 min».
+export function formatMinutes(min) {
+  const total = Math.max(0, Math.round(Number(min) || 0));
+  const h = Math.floor(total / 60), m = total % 60;
+  const { t } = window.__app;
+  return h > 0
+    ? t('mystats.hm', { h: numberFormat(Alpine.store('shell').uiLocale).format(h), m })
+    : t('mystats.m', { m });
+}
+
 export const tileFormatMethods = {
   // Aktuelle UI-Sprache ('de' | 'en'). Eine Stelle, damit die
   // Store-Zugriffs-Kette nicht durch alle Tile-Module wandert.
@@ -38,6 +48,10 @@ export const tileFormatMethods = {
 
   _fmtNum(n) {
     return this._numFmt().format(Number(n) || 0);
+  },
+
+  _fmtMinutes(min) {
+    return formatMinutes(min);
   },
 
   // Zuwachs in Zeichen: «+1’200 Z», «−300 Z», ohne Aenderung «unverändert».

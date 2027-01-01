@@ -16,7 +16,7 @@
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>
       </button>
     </div>
-    <button type="button" class="btn-card-close" @click="researchChatOpen = false" :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+    <button type="button" class="btn-card-close" data-hotkey="chatOpen" @click="researchChatOpen = false" :data-tip="$app.withHotkey($app.t('common.close'), 'chatOpen')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
   </div>
 
   <div x-job-progress="{ active: isResearchChatSessionRunning(researchChatSessionId), progress: researchChatProgress, status: researchChatStatus }"></div>
@@ -181,6 +181,7 @@
                         </template>
                       </span>
                     </div>
+                    <div x-data="{ linkProp: () => prop, linkIdx: () => pi }"><!-- @include recherche-chat-links --></div>
                     <div class="chat-vorschlag-row" x-show="(prop.tags || []).length">
                       <span class="chat-vorschlag-field" x-text="$app.t('recherche.chat.proposalField.tags')"></span>
                       <span x-text="(prop.tags || []).join(', ')"></span>

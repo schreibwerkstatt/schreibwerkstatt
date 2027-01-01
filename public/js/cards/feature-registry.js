@@ -203,12 +203,7 @@ async function _openCardWith(requestKey, value, flag, toggle, toggleOpts) {
 export const ACTIONS = [
   { key: 'action.theme.cycle',    kind: 'action', group: 'app', labelKey: 'palette.action.theme',     descKey: 'palette.action.theme.desc',
     aliases: ['dark','light','hell','dunkel','mode','farbe','color','design'],
-    run: (root) => {
-      const next = root.$store.shell.themePref === 'auto' ? 'light'
-                 : root.$store.shell.themePref === 'light' ? 'dark'
-                 : 'auto';
-      root.setTheme(next);
-    } },
+    run: (root) => { root.setTheme({ auto: 'light', light: 'dark' }[root.$store.shell.themePref] || 'auto'); } },
   { key: 'action.locale.toggle',  kind: 'action', group: 'app', labelKey: 'palette.action.locale',    descKey: 'palette.action.locale.desc',
     aliases: ['language','sprache','english','deutsch','en','de','i18n'],
     run: (root) => {
@@ -236,6 +231,8 @@ export const ACTIONS = [
     aliases: ['letzte leiste','zurück','wechseln','panel','leiste','last panel','switch'], run: (root) => root.goLastAside() },
   { key: 'action.asideZoom',      kind: 'action', group: 'app', labelKey: 'palette.action.asideZoom', descKey: 'palette.action.asideZoom.desc', requiresPageAside: 'ideen',
     aliases: ['zoom','gross','breit','leiste','vergrössern','maximieren','panel','wide','enlarge'], run: (root) => root.toggleAsideZoom() },
+  { key: 'action.sidebarToggle',  kind: 'action', group: 'app', labelKey: 'palette.action.sidebarToggle', descKey: 'palette.action.sidebarToggle.desc', requiresBook: true,
+    aliases: ['seitenbaum','baum','inhalt','seitenleiste','ausblenden','einblenden','platz','sidebar','tree','hide'], run: (root) => root.toggleSidebar() },
   { key: 'action.myStats',        kind: 'action', group: 'app', labelKey: 'mystats.title',           descKey: 'mystats.desc',
     aliases: ['statistik','stats','gesamt','zeichen','wörter','woerter','words','total','schreibstatistik','overview','profil','jobs','laufzeit','tokens','kosten'], run: (root) => { root.toggleMyStatsCard(); } },
   { key: 'action.myBooks',        kind: 'action', group: 'app', labelKey: 'mybooks.title',           descKey: 'mybooks.desc',

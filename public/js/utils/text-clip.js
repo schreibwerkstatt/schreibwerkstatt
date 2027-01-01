@@ -15,3 +15,12 @@ export function clipText(s, max, { trimEnd = false } = {}) {
   const head = t.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '');
   return `${trimEnd ? head.trimEnd() : head}…`;
 }
+
+// Name eines Abschnitts, Kapitels oder Buchs auf eine Zeile bringen: jeder
+// Zeilenumbruch wird ein Leerzeichen. Ohne Umbruch bleibt der Name unveraendert.
+// Konsumenten: Umbenennen im Browser, Schreibwege der Content-Store-Facade.
+export function singleLineName(name) {
+  const s = String(name ?? '');
+  const parts = s.split(/[\n\r\v\f\u0085\u2028\u2029]+/);
+  return parts.length < 2 ? s : parts.map(p => p.trim()).filter(Boolean).join(' ');
+}

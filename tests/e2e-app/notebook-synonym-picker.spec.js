@@ -9,6 +9,9 @@
 const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
+// Playwright versteckt Scrollbalken; der Umklapp-Test braucht echte.
+test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
+
 const SATZ = 'Er ist arm, sehr arm.';
 const ZWEITES_ARM = SATZ.lastIndexOf('arm'); // 17
 
@@ -463,6 +466,63 @@ test('Synonym-Picker: Aufklappen per Maus scrollt nicht zur gewählten Zeile', a
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   await expect(picker.locator('.synonym-entry--active .synonym-word')).toHaveText('Ki11');
   expect(await body.evaluate((b) => b.scrollTop)).toBe(0);
+});
+
+// Der Picker klappt nach oben, sobald die Thesaurus-Liste unten nicht mehr passt.
+// Verschwindet dabei der Scrollbalken, dürfen die beobachteten Sektionen nicht
+// breiter werden: sonst meldet der Browser «ResizeObserver loop …».
+test('Synonym-Picker: Umklappen nach oben ändert die Breite der Sektionen nicht', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Scrollbalken mit Platzbedarf nur in Chromium einschaltbar');
+  await page.setViewportSize({ width: 1400, height: 900 });
+  let releaseThes;
+  const thesGate = new Promise((r) => { releaseThes = r; });
+  await page.route('**/openthesaurus/synonyms?*', async (route) => {
+    await thesGate;
+    await route.fulfill({ json: { synonyme: THES, disabled: false, lemma: null } });
+  });
+  await page.route('**/jobs/synonym', (route) => route.fulfill({ json: { jobId: 'syn-loop' } }));
+  await page.route('**/jobs/syn-loop', (route) => route.fulfill({ json: { id: 'syn-loop', type: 'synonym', status: 'running', progress: 10 } }));
+  try {
+    await openEditorWith(page, `<p>${SATZ}</p><div style="height:220px"></div><p>${SATZ}</p>`);
+    await page.evaluate(() => {
+      const el = window.__app._getEditEl();
+      el.focus();
+      const r = document.createRange();
+      r.setStart(el.lastElementChild.firstChild, 8);
+      r.collapse(true);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(r);
+      // Wort so weit unten, dass nur der ladende Picker darunter passt.
+      window.scrollBy(0, r.getBoundingClientRect().bottom - (innerHeight - 260));
+    });
+    await page.keyboard.press('Control+Shift+S');
+    const picker = page.locator('.synonym-picker');
+    await expect(picker).toBeVisible();
+    const top = () => picker.evaluate((p) => Math.round(p.getBoundingClientRect().top - window.__app._getEditEl().lastElementChild.getBoundingClientRect().top));
+    await expect.poll(top, 'ladend: unter dem Wort').toBeGreaterThan(0);
+    await page.evaluate(() => {
+      window.__roLoops = [];
+      window.__onRoLoop = (e) => { if (/ResizeObserver loop/.test(e.message || '')) window.__roLoops.push(e.message); };
+      window.addEventListener('error', window.__onRoLoop);
+    });
+    releaseThes();
+    await expect(picker.locator('.synonym-word')).toHaveCount(8);
+    await expect.poll(top, 'mit Liste: über dem Wort').toBeLessThan(0);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    // Voraussetzung der Probe: Scrollbalken nehmen Platz weg.
+    expect(await page.evaluate(() => {
+      const d = document.createElement('div');
+      d.style.cssText = 'width:100px;height:50px;overflow-y:scroll';
+      document.body.append(d);
+      const w = d.offsetWidth - d.clientWidth;
+      d.remove();
+      return w;
+    })).toBeGreaterThan(0);
+    expect(await page.evaluate(() => window.__roLoops)).toEqual([]);
+  } finally {
+    await page.evaluate(() => window.removeEventListener('error', window.__onRoLoop));
+  }
 });
 
 test('Synonym-Picker: gehaltenes Kürzel startet eine Anfrage, der Job trägt den Abschnitt, Grundform-Treffer unter der KI', async ({ page }) => {

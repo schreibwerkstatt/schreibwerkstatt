@@ -62,24 +62,24 @@
         <span x-show="currentPage && tokEsts[currentPage.id]" class="tok-stats">
           <template x-if="tokEsts[currentPage?.id]?.words > 0">
             <span class="display-contents">
-              <span class="badge badge--sm badge-neutral"
+              <span class="size-text"
                 :data-tip="t('bookstats.metric.chars') + ': ' + (tokEsts[currentPage.id]?.chars || 0).toLocaleString(_numLocale)"
                 x-text="charBadge(tokEsts[currentPage.id]?.chars)"></span>
-              <span class="badge badge--sm badge-neutral"
+              <span class="size-text"
                 :data-tip="t('bookstats.metric.normseiten')"
                 x-text="normseitenBadge(tokEsts[currentPage.id]?.chars)"></span>
-              <span class="badge badge--sm badge-neutral"
+              <span class="size-text"
                 :data-tip="t('bookstats.metric.words') + ': ' + (tokEsts[currentPage.id]?.words || 0).toLocaleString(_numLocale)"
                 x-text="tokEsts[currentPage.id]?.words >= 1000 ? '~' + Math.round(tokEsts[currentPage.id].words/1000) + 'k W' : tokEsts[currentPage.id]?.words + ' W'"></span>
-              <span class="badge badge--sm"
-                :class="tokEsts[currentPage.id]?.tok > 16000 ? 'badge-err' : tokEsts[currentPage.id]?.tok > 4000 ? 'badge-warn' : 'badge-ok'"
+              <span class="size-text"
+                :class="tokEsts[currentPage.id]?.tok > 16000 ? 'size-text--err' : tokEsts[currentPage.id]?.tok > 4000 ? 'size-text--warn' : ''"
                 :data-tip="t('bookstats.metric.tok') + ': ~' + (tokEsts[currentPage.id]?.tok || 0).toLocaleString(_numLocale)"
                 x-text="tokEsts[currentPage.id]?.tok >= 1000 ? '~' + Math.round(tokEsts[currentPage.id].tok/1000) + 'k T' : '~' + tokEsts[currentPage.id]?.tok + ' T'"
                 ></span>
             </span>
           </template>
           <template x-if="tokEsts[currentPage?.id] && tokEsts[currentPage.id].words === 0">
-            <span class="badge badge--sm badge-neutral tok-empty" x-text="t('sidebar.empty')"></span>
+            <span class="size-text tok-empty" x-text="t('sidebar.empty')"></span>
           </template>
         </span>
       </div>
@@ -163,13 +163,18 @@
 
   <!-- Preview + optional Befunde: Layout wird zum Split, sobald geprüft wurde.
        editMode zeigt contenteditable statt Preview (Findings bleiben rechts sichtbar). -->
-  <!-- Befunde hinter die Leiste zurückgetreten (editor/lektorat-tuck.js). -->
+  <!-- Befunde bzw. Leser-Kommentare hinter die Leiste zurückgetreten (editor/lektorat-tuck.js). -->
   <div class="findings-tucked" x-show="findingsTucked && !focusActive" x-cloak>
     <button type="button" class="btn-compact findings-tucked-btn" @mousedown.prevent @click="showTuckedFindings()"
             :data-tip="t('editor.findings.showListTip')"
             x-text="tn('editor.findings.showList', lektoratFindings.length)"></button>
   </div>
-  <div class="editor-body-wrap" x-resize="measureFindingsRoom($width)" :class="{ 'lektorat-split': checkDone && !findingsTucked, 'comments-split': pageCommentRailOpen && !checkDone }">
+  <div class="findings-tucked" x-show="commentsTucked && !focusActive" x-cloak>
+    <button type="button" class="btn-compact" @mousedown.prevent @click="showTuckedComments()"
+            :data-tip="t('share.rail.showTuckedTip')"
+            x-text="tn('share.rail.showTucked', pageCommentTotal)"></button>
+  </div>
+  <div class="editor-body-wrap" x-resize="measureFindingsRoom($width)" :class="{ 'lektorat-split': checkDone && !findingsTucked, 'comments-split': pageCommentRailOpen && !checkDone && !commentsTucked }">
     <div class="editor-preview-wrap" :class="checkDone && !findingsTucked ? 'lektorat-split-preview' : ''">
       <!-- Titel-Kopf des Beitrags (nur publizistische Buecher). Steht ueber
            BEIDEN Koerpern, weil er in Lese- und Bearbeitungsmodus gehoert. -->

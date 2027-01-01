@@ -106,3 +106,26 @@ test('Letzter Abschnitt eines Kapitels geloescht: es entsteht kein neuer', async
   expect(names).toEqual(['K1']);
   await page.evaluate((id) => window.__app.chooseBook(String(id)), seeded);
 });
+
+test('Der Nachzug des Baums lässt ein offenes Kontextmenü stehen, ausser sein Ziel ist weg', async ({ page }) => {
+  await bootApp(page);
+  await selectSeededBook(page);
+  const { a, b } = await pair(page);
+  const menu = page.locator('.pagetree-context-menu');
+  const catchUp = () => page.evaluate(() => window.__app._catchUpTree('drift'));
+  try {
+    await page.locator(`.page-item[data-page-id="${a}"]`).click({ button: 'right' });
+    await expect(menu.getByRole('menuitem').first()).toBeFocused();
+    await page.evaluate((id) => fetch('/content/pages/' + id, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Rand A neu' }),
+    }), a);
+    await catchUp();
+    await expect(menu.locator('.context-menu-header').first()).toHaveText('Rand A neu');
+    await expect(menu.getByRole('menuitem').first()).toBeFocused();
+    await remove(page, [a]);
+    await catchUp();
+    await expect(menu).toBeHidden();
+  } finally {
+    await remove(page, [a, b]);
+  }
+});

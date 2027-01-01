@@ -53,7 +53,7 @@ function _catalogList(name) {
 export const OVERVIEW_PARTS = {
   coverage: true, heat: true, review: true, recent: true,
   figuren: true, szenen: true, orte: true, songs: true,
-  lektorat: true, rueckblick: true,
+  lektorat: true, writing: true, rueckblick: true,
   plot: false, motifs: false, lexicon: false, ideen: false, bookChat: false, submissions: false,
 };
 
@@ -108,6 +108,7 @@ export function initialOverviewState() {
     // Analyse-Einträge vorhanden, auch solche «nicht mehr im Text».
     overviewAnalysisSeen: false,
     overviewLektoratTime: null,
+    overviewWritingTime: null, // eigene Schreibzeit { total_seconds, daily }
     overviewIsFinished: false,
     overviewDailyGoalChars: null,
     overviewGoalTargetChars: null,

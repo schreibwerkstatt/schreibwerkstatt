@@ -7,7 +7,7 @@
      ganze Buch; die Stufen-Achse und die Verknüpfungs-Chips sind darum geteilt
      (public/js/book/ideen-shared.js, ideen-links.js). „Offen" heisst hier wie
      dort `offen` ODER `in_arbeit`. -->
-<div class="card card--ideen aside-split-aside" id="ideen-card" x-data="ideenCard" x-show="$app.showIdeenCard" x-cloak>
+<div class="card card--ideen aside-split-aside aside-split-aside--top" id="ideen-card" x-data="ideenCard" x-show="$app.showIdeenCard" x-cloak>
   <div class="card-header card-header--subline">
     <div class="card-header-titlebar">
       <span class="card-title"
@@ -15,7 +15,7 @@
       <div class="card-subline"
            x-text="$app.ideenScope === 'chapter' ? $app.t('ideen.chatNoteChapter') : $app.t('ideen.chatNote')"></div>
     </div>
-    <button type="button" class="btn-card-close" @click="$app.closeAside()" :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+    <button type="button" class="btn-card-close" :data-hotkey="$app.ideenScope === 'chapter' ? null : 'pageIdeen'" @click="$app.closeAside('ideen')" :data-tip="$app.withHotkey($app.t('common.close'), $app.ideenScope === 'chapter' ? '' : 'pageIdeen')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
   </div>
 
   <div x-show="errorMessage" class="card-status card-status--error" x-text="errorMessage"></div>

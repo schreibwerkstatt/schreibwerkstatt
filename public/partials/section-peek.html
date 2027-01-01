@@ -10,12 +10,12 @@
       <span class="card-title" x-text="$app.t('sectionPeek.title')"></span>
     </div>
     <div class="card-actions">
-      <button type="button" class="icon-btn icon-btn--ghost" @click="peekStep(-1)" :disabled="!peekNeighbor(-1)"
-              :data-tip="$app.t('sectionPeek.prev')" :aria-label="$app.t('sectionPeek.prev')">
+      <button type="button" class="icon-btn icon-btn--ghost" data-hotkey="peekPrev" @click="peekStep(-1)" :disabled="!peekNeighbor(-1)"
+              :data-tip="$app.withHotkey($app.t('sectionPeek.prev'), 'peekPrev')" :aria-label="$app.t('sectionPeek.prev')">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-left"/></svg>
       </button>
-      <button type="button" class="icon-btn icon-btn--ghost" @click="peekStep(1)" :disabled="!peekNeighbor(1)"
-              :data-tip="$app.t('sectionPeek.next')" :aria-label="$app.t('sectionPeek.next')">
+      <button type="button" class="icon-btn icon-btn--ghost" data-hotkey="peekNext" @click="peekStep(1)" :disabled="!peekNeighbor(1)"
+              :data-tip="$app.withHotkey($app.t('sectionPeek.next'), 'peekNext')" :aria-label="$app.t('sectionPeek.next')">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-right"/></svg>
       </button>
       <button type="button" class="icon-btn icon-btn--ghost" @click="peekSwap()" :disabled="!peekCanSwap()"
@@ -23,7 +23,7 @@
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-right-left"/></svg>
       </button>
     </div>
-    <button type="button" class="btn-card-close" @click="$app.closeAside()" :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+    <button type="button" class="btn-card-close" data-hotkey="pagePeek" @click="$app.closeAside('peek')" :data-tip="$app.withHotkey($app.t('common.close'), 'pagePeek')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
   </div>
 
   <div class="card-section section-peek__pick">

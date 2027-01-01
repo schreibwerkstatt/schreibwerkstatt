@@ -1,7 +1,6 @@
 // ⌘/Strg+Shift+8 mit Markierung: markierten Text in die Ablage kopieren, aus jeder
 // Karte, ohne die Leiste zu öffnen (docs/ablage.md «Per Tastatur ablegen»). Ohne
-// Markierung öffnet dasselbe Kürzel die Ablage: neben dem Notebook-Editor
-// (editor/aside-hotkeys.js), sonst über ablage-panel.js (hier).
+// Markierung öffnet dasselbe Kürzel die Ablage (ablage-panel.js).
 //
 // Mit Auszeichnung kommt, was Manuskript oder Chat-Antwort ist; aus jeder anderen
 // Fläche und aus Textfeldern der reine Text — ihr Markup (Knöpfe, Chips) gehört
@@ -76,7 +75,7 @@ export const stashHotkeyMethods = {
     if (stash) {
       event.preventDefault();
       if (!event.repeat) return stash();
-    } else if (!this.canOpenPageAside('ablage') && !this.isAdminOnly) {
+    } else if (!this.isAdminOnly) {
       event.preventDefault();
       if (!event.repeat) return this.toggleAblageAnywhere({ focus: true });
     }

@@ -305,3 +305,61 @@ test('System-Prompt: mit propose_idee Ideen auch ohne Schreibkontext, nie als Re
   assert.match(ohne, /Ohne SCHREIBKONTEXT keine Ideen/);
   assert.doesNotMatch(ohne, /propose_idee/);
 });
+
+// ── Verknüpfungen im Vorschlag (db/research-link-resolve.js) ─────────────────
+db.prepare('INSERT OR IGNORE INTO app_users (email) VALUES (?)').run(USER);
+const fig = (figId, name, kurz = null) => db.prepare(
+  'INSERT INTO figures (book_id, fig_id, name, kurzname, user_email, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
+).run(BOOK_ID, figId, name, kurz, USER, NOW).lastInsertRowid;
+const ort = (locId, name) => db.prepare(
+  'INSERT INTO locations (book_id, loc_id, name, user_email, updated_at) VALUES (?, ?, ?, ?, ?)'
+).run(BOOK_ID, locId, name, USER, NOW).lastInsertRowid;
+const STEFAN = fig('fig_1', 'Stefan');
+fig('fig_2', 'Anna Meier', 'Anna');
+fig('fig_3', 'Anna Huber', 'Anna');
+const OLTEN = ort('loc_1', 'Olten');
+const keys = (p) => (p.links || []).map(l => `${l.target_kind}:${l.target_id}`);
+
+test('propose_research_item: Schlagwort mit Figuren-/Ortsnamen wird zur Verknüpfung', async () => {
+  const ctx = mkCtx();
+  await executeResearchTool('propose_research_item', { kind: 'note', title: 'Polizeirapport', body: 'x', tags: ['Polizeirapport', 'stefan', 'Olten', '2005'] }, ctx);
+  const p = ctx.proposals[0];
+  assert.deepEqual(keys(p), [`figure:${STEFAN}`, `location:${OLTEN}`]);
+  assert.deepEqual(p.tags, ['Polizeirapport', '2005']);
+  assert.equal(p.links[0].ref_id, 'fig_1');
+});
+
+test('propose_research_item: links über Kennung und Name, ohne Doppel; Unbekanntes wird gemeldet', async () => {
+  const ctx = mkCtx();
+  const out = await executeResearchTool('propose_research_item', {
+    title: 'Mit Links', body: 'x', tags: ['Stefan'],
+    links: [{ art: 'figur', id: 'fig_1' }, { art: 'ort', name: 'Olten' }, { art: 'figur', name: 'Niemand' }, { art: 'szene', id: '999' }, { art: '__proto__', id: '1' }],
+  }, ctx);
+  assert.deepEqual(keys(ctx.proposals[0]), [`figure:${STEFAN}`, `location:${OLTEN}`]);
+  assert.deepEqual(ctx.proposals[0].tags, []);
+  assert.equal(out.nicht_verknuepft.length, 3);
+});
+
+test('propose_research_item: mehrdeutiger Name und fremdes Kapitel werden nicht verknüpft', async () => {
+  db.prepare("INSERT INTO books (book_id, name, created_at, updated_at) VALUES (70009, 'Fremd', ?, ?)").run(NOW, NOW);
+  db.prepare("INSERT INTO chapters (chapter_id, book_id, chapter_name, updated_at) VALUES (70900, 70009, 'Fremd', ?)").run(NOW);
+  db.prepare("INSERT INTO chapters (chapter_id, book_id, chapter_name, updated_at) VALUES (70901, ?, 'Tat', ?)").run(BOOK_ID, NOW);
+  const ctx = mkCtx();
+  await executeResearchTool('propose_research_item', {
+    title: 'Mehrdeutig', body: 'x', tags: ['Anna', 'Tat'], links: [{ art: 'kapitel', id: 70900 }, { art: 'kapitel', id: '70901' }],
+  }, ctx);
+  assert.deepEqual(keys(ctx.proposals[0]), ['chapter:70901']);
+  assert.deepEqual(ctx.proposals[0].tags, ['Anna', 'Tat'], 'ein Kapitelname bleibt Schlagwort');
+});
+
+test('propose_research_item mit item_id: nur links ist eine gültige Änderung; vorhandene fällt weg', async () => {
+  const ctx = { ...mkCtx(), changeProposals: [] };
+  const out = await executeResearchTool('propose_research_item', { item_id: ITEM_ID, links: [{ art: 'figur', name: 'Stefan' }] }, ctx);
+  assert.equal(out.ok, true, JSON.stringify(out));
+  assert.deepEqual(keys(ctx.changeProposals[0]), [`figure:${STEFAN}`]);
+  db.prepare("INSERT INTO research_item_links (item_id, target_kind, figure_id, created_at) VALUES (?, 'figure', ?, ?)").run(ITEM_ID, STEFAN, NOW);
+  const again = await executeResearchTool('propose_research_item', { item_id: ITEM_ID, links: [{ art: 'figur', name: 'Stefan' }] }, { ...mkCtx(), changeProposals: [] });
+  assert.equal(again.ok, false);
+  const miss = await executeResearchTool('propose_research_item', { item_id: ITEM_ID, links: [{ art: 'figur', name: 'Niemand' }] }, { ...mkCtx(), changeProposals: [] });
+  assert.match(miss.error, /Niemand/);
+});

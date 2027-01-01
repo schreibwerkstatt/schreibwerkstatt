@@ -18,6 +18,7 @@ import { PROPOSE_IDEE_TOOL } from './book-chat-output.js';
 import { buildResearchWorldBlock, lookupEffortRule, searchClosingRule } from './recherche-world.js';
 import { PROPOSE_SUBMISSION_TOOL, submissionPromptLines } from './recherche-submission.js';
 import { legalPromptLines } from './recherche-recht.js';
+import { PROPOSAL_LINKS_FIELD, proposalLinksRule } from './recherche-links.js';
 import { toolBudgetRule, finalAnswerRule, announceProposalRule, toolDisciplineRule } from './chat-tool-rules.js';
 
 // Archiv-Inhalte sind fremder Text: Notizen, gescrapte Seiten, PDF-Volltexte —
@@ -269,7 +270,7 @@ export function buildResearchChatAgentSystemPrompt(bookName, itemCount, maxToolI
     ...m.route('Was im Manuskript wirklich steht: die Fundstellen eines Worts, dann der ganze Abschnitt (page_id aus einem Treffer oder dem SCHREIBKONTEXT)', ['search_passages', 'get_pages']),
     ...m.route('Szenen, Plot-Beats und Handlungsstränge des Buchs (sowie die oben gelisteten Figuren und Schauplätze in voller Tiefe), um gezielt FÜR die Geschichte zu recherchieren', ['list_book_entities']),
     '- `propose_research_item` — schlage ein konkretes Fundstück als neuen Recherche-Eintrag vor (Notiz/Link/Zitat/Fakt). Es wird NICHT automatisch gespeichert — der User bestätigt jeden Vorschlag selbst. Nutze dies grosszügig, wenn du Brauchbares findest: knackiger Titel, präziser Inhalt, bei Web-Quellen die URL als Quelle.',
-    '- `propose_research_item` mit `item_id` — schlage eine Änderung an einem BESTEHENDEN Eintrag vor: ergänzen (`append`, neue `urls`/`tags`), umschreiben (`title`/`body`), Stufe setzen (`status`), archivieren (`archive`) oder zwei Einträge zum selben Gegenstand zusammenführen (`merge_item_id`). Auch das übernimmt der User einzeln. Ergänzt ein neuer Fund einen vorhandenen Eintrag, ergänze ihn, statt einen zweiten anzulegen.',
+    '- `propose_research_item` mit `item_id` — schlage eine Änderung an einem BESTEHENDEN Eintrag vor: ergänzen (`append`, neue `urls`/`tags`/`links`), umschreiben (`title`/`body`), Stufe setzen (`status`), archivieren (`archive`) oder zwei Einträge zum selben Gegenstand zusammenführen (`merge_item_id`). Auch das übernimmt der User einzeln. Ergänzt ein neuer Fund einen vorhandenen Eintrag, ergänze ihn, statt einen zweiten anzulegen.',
     ...(m.has('propose_idee') ? ['- `propose_idee` — halte eine Pendenz für das Manuskript als Idee fest (am Abschnitt, am Kapitel oder am Buch). Auch das übernimmt der User einzeln.'] : []),
     ...submissionPromptLines(m).tool,
     '- `final_answer` — Pflicht-Endpunkt: jede Antwort an den User MUSS hierüber laufen.' + (m.has('propose_idee') ? '' : ' Mit `ideen` bietest du dort Pendenzen an der Stelle des Schreibkontexts an.'),
@@ -297,6 +298,7 @@ export function buildResearchChatAgentSystemPrompt(bookName, itemCount, maxToolI
     ] : [
       '- IDEEN (Pendenzen am Manuskript): Steht vor der Frage ein SCHREIBKONTEXT und zeigt dein Fund, dass an dieser Stelle etwas zu prüfen oder zu ändern ist (ein Datum, das nicht stimmen kann, ein Detail, das der Quelle widerspricht, eine offene Sachfrage), biete es in `final_answer.ideen` an — der Autor erfasst jede einzeln als Idee. Den Manuskripttext kennst du höchstens in Auszügen: formuliere als Prüfauftrag mit dem Fund, nicht als Behauptung über den Text. Ohne SCHREIBKONTEXT keine Ideen — sie hätten keinen Ort. Ein Fundstück für das Archiv bleibt `propose_research_item`.',
     ]),
+    proposalLinksRule(m),
     ...submissionPromptLines(m).rules,
     ...legalPromptLines(m).rules,
     ...(m.has('get_pages') ? ['- Aussagen über das Manuskript stützt du auf gelesenen Text. Eine Trefferliste ist gekappt: bevor du sagst, etwas stehe NICHT im Text, lies den Abschnitt mit `get_pages`. Beide Werkzeuge lesen den gespeicherten Stand — findest du eine Stelle nicht, die der Autor nennt, frag nach dem Abschnitt oder ob gespeichert ist, statt ein Problem mit dem Suchindex zu vermuten.'] : []),
@@ -338,7 +340,7 @@ export const RESEARCH_CHAT_TOOLS = [
   { type: 'web_search_20250305', name: 'web_search', allowed_callers: ['direct'] },
   {
     name: 'propose_research_item',
-    description: 'Schlägt dem User EINEN Recherche-Eintrag vor (er bestätigt jeden). Ohne item_id: neues Fundstück (Web-Quellen, Fakt, Zitat); alle belegenden Web-Quellen als urls anhängen. Mit item_id: Änderung an einem BESTEHENDEN Eintrag — title/body/source ersetzen, append hängt Text an, urls/tags kommen dazu, status setzt die Stufe; archive räumt ihn ab; merge_item_id lässt einen zweiten Eintrag darin aufgehen. Alle Änderungen an einem Eintrag in EINEM Aufruf. Mehrere Vorschläge = mehrere Aufrufe.',
+    description: 'Schlägt dem User EINEN Recherche-Eintrag vor (er bestätigt jeden). Ohne item_id: neues Fundstück (Web-Quellen, Fakt, Zitat); alle belegenden Web-Quellen als urls anhängen. Mit item_id: Änderung an einem BESTEHENDEN Eintrag — title/body/source ersetzen, append hängt Text an, urls/tags/links kommen dazu, status setzt die Stufe; archive räumt ihn ab; merge_item_id lässt einen zweiten Eintrag darin aufgehen. Alle Änderungen an einem Eintrag in EINEM Aufruf. Mehrere Vorschläge = mehrere Aufrufe.',
     input_schema: {
       type: 'object',
       properties: {
@@ -358,7 +360,8 @@ export const RESEARCH_CHAT_TOOLS = [
           },
         },
         source: { type: 'string', description: 'Quelle (z.B. Buchtitel, Datenbank, Archiv), worauf der Inhalt sich stützt — als Freitext-Nachweis.' },
-        tags: { type: 'array', items: { type: 'string' }, description: 'Optionale Schlagworte.' },
+        tags: { type: 'array', items: { type: 'string' }, description: 'Optionale Schlagworte: Themen, keine Figuren oder Orte des Buchs.' },
+        links: PROPOSAL_LINKS_FIELD,
         item_id: { type: 'integer', description: 'Nur für eine Änderung: id des bestehenden Eintrags (aus einem Werkzeug-Ergebnis). kind gilt dann nicht.' },
         append: { type: 'string', description: 'Mit item_id: Absatz, der unter den bisherigen Inhalt kommt (statt body zu ersetzen).' },
         status: { type: 'string', enum: ['offen', 'in_arbeit', 'eingearbeitet', 'verworfen'], description: 'Mit item_id: neue Stufe auf dem Weg ins Manuskript. «eingearbeitet» nur mit beleg.' },

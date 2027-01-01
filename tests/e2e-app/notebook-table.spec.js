@@ -455,3 +455,53 @@ test('Klick auf einen Link IN einer Tabelle oeffnet den Dialog und verlaesst die
   await page.waitForTimeout(200);
   expect(page.url()).toBe(url);
 });
+
+test('Strg/Cmd+Z im Dialog holt eine entfernte Zeile zurueck und laesst den Abschnitt in Ruhe', async ({ page }) => {
+  await bootSeededBook(page);
+  await openPageInEdit(page, 0);
+  await openTableDialog(page);
+  const cell = (r, c) => page.locator(`${DLG_SEL} [data-cell="${r}:${c}"]`);
+  const before = await page.locator(EDIT_SEL).innerHTML();
+  await cell(0, 0).fill('bleibt');
+  await cell(1, 0).fill('zweite');
+  await page.locator(`${DLG_SEL} tbody .table-grid-menu-btn`).first().click();
+  await page.locator('.context-menu .context-menu-item--danger:visible').click();
+  await expect(cell(0, 0)).toHaveValue('zweite');
+  await expect(cell(0, 0)).toBeFocused();
+
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(cell(0, 0)).toHaveValue('bleibt');
+  await expect(cell(1, 0)).toHaveValue('zweite');
+  await expect(cell(0, 0)).toBeFocused();
+  // Weiter zurueck: auch getippter Zelltext geht schrittweise.
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(cell(1, 0)).toHaveValue('');
+  await expect(cell(0, 0)).toHaveValue('bleibt');
+  // Wiederholen ueber den Knopf.
+  await page.locator(`${DLG_SEL} [data-hotkey="redo"]`).click();
+  await expect(cell(1, 0)).toHaveValue('zweite');
+  expect(await page.locator(EDIT_SEL).innerHTML()).toBe(before);
+});
+
+test('Tabelle mit verbundenen Zellen einfuegen: Werte stehen richtig, ein Hinweis sagt den Verlust', async ({ page, browserName }) => {
+  test.skip(browserName === 'firefox', 'ClipboardEvent traegt in Gecko kein synthetisches DataTransfer');
+  await bootSeededBook(page);
+  await openPageInEdit(page, 3);
+  await page.evaluate((sel) => {
+    const edit = document.querySelector(sel);
+    const p = document.createElement('p');
+    p.textContent = 'Vorher';
+    edit.appendChild(p);
+    edit.focus();
+    getSelection().collapse(p.firstChild, 6);
+    const dt = new DataTransfer();
+    dt.setData('text/html', '<table><tr><th>A</th><th>B</th><th>Summe</th></tr>'
+      + '<tr><td colspan="2"><p>Anna</p><p>Berta</p></td><td>100</td></tr></table>');
+    edit.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  }, EDIT_SEL);
+  const cells = page.locator(`${EDIT_SEL} > table`).last().locator('tbody td');
+  await expect(cells).toHaveCount(3);
+  expect(await cells.nth(0).innerHTML()).toBe('Anna<br>Berta');
+  await expect(cells.nth(2)).toHaveText('100');
+  await expect(page.getByText(/verbundene Zellen|merged cells/).first()).toBeVisible();
+});

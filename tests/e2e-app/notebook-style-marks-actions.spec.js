@@ -2,8 +2,8 @@
 // ECHTE App (docs/notebook-editor.md «Stilmarkierungen»): «Entfernen» über
 // Formatgrenzen, Klick im langen Satz, Gegenstück der Wiederholung, Vorrang
 // nachgereichter LanguageTool-Befunde, Ignorieren vor dem Laden des Lexikons.
-const { test, expect } = require('../e2e/_helpers/fixtures');
-const { EDIT_SEL, enterNotebookEdit, seedCaret, readHtml } = require('./_helpers/notebook');
+const { test, expect } = require('./_helpers/warm-app');
+const { EDIT_SEL, enterNotebookEdit, discardEdit, seedCaret, readHtml } = require('./_helpers/notebook');
 
 const only = (kind) => Object.fromEntries(['filler', 'weak', 'long', 'repeat'].map(k => [k, k === kind]));
 
@@ -36,36 +36,28 @@ async function clickMark(page, name, i = 0) {
 
 test.describe('Notebook — Stilmarkierungen: Aktionen', () => {
   test.beforeEach(async ({ page }) => { await enterNotebookEdit(page); });
-  test.afterEach(async ({ page }) => { await page.evaluate(() => { window.__app.cancelEdit(); }).catch(() => {}); });
+  test.afterEach(async ({ page }) => { await discardEdit(page).catch(() => {}); });
 
-  for (const [name, html, want] of [
-    ['fettes Wort', '<p>Er war <strong>wirklich</strong> gut.</p>', 'Er war gut.'],
-    ['teils kursives Wort', '<p>Er war <em>wirk</em>lich gut.</p>', 'Er war gut.'],
-    ['fetter Satzanfang', '<p><strong>Eigentlich</strong> wollte er gehen.</p>', 'Wollte er gehen.'],
-    ['Komma hinter dem Satzanfang', '<p>Natürlich, er kam zu spät.</p>', 'Er kam zu spät.'],
-  ]) {
-    test(`«Entfernen»: ${name}`, async ({ page }) => {
+  // Kommas und Satzzeichen: tests/unit/style-mark-remove.test.mjs. Hier nur, was am DOM hängt.
+  test('«Entfernen» über Formatgrenzen, ein Schritt zurück bringt Wort und Format wieder', async ({ page }) => {
+    for (const [html, mark, want] of [
+      ['<p>Er war <strong>wirklich</strong> gut.</p>', 'wirklich', 'Er war gut.'],
+      ['<p>Er war <em>wirk</em>lich gut.</p>', 'wirklich', 'Er war gut.'],
+      ['<p><strong>Eigentlich</strong> wollte er gehen.</p>', 'Eigentlich', 'Wollte er gehen.'],
+    ]) {
       await seedCaret(page, html, 'p', 'end');
       await arm(page, 'filler');
-      await expect.poll(() => texts(page, 'style-filler')).toHaveLength(1);
+      await expect.poll(() => texts(page, 'style-filler'), html).toEqual([mark]);
       await (await clickMark(page, 'style-filler')).locator('[data-action="remove"]').click();
       const got = await readHtml(page);
       expect(got.replace(/<[^>]+>/g, '').replace(/&nbsp;|\u00a0/g, ' ')).toBe(want);
       expect(got).not.toMatch(/<(strong|b|em|i|span)\b/);
-      // Ein Schritt zurück bringt Wort und Format wieder.
       await page.keyboard.press('ControlOrMeta+z');
       expect(await readHtml(page)).toBe(html);
-    });
-  }
-
-  test('«Entfernen» fehlt, wenn das Wort allein steht', async ({ page }) => {
-    await seedCaret(page, '<p>Kommt er? Vielleicht. Mal sehen.</p>', 'p', 'end');
-    await arm(page, 'filler');
-    await expect.poll(() => texts(page, 'style-filler')).toEqual(['Vielleicht']);
-    await expect((await clickMark(page, 'style-filler')).locator('[data-action="remove"]')).toHaveCount(0);
+    }
   });
 
-  test('«Entfernen» fehlt auch beim Ein-Wort-Satz nach einem Zitat-Ende', async ({ page }) => {
+  test('«Entfernen» fehlt, wenn das Wort allein steht, auch nach einem Zitat-Ende', async ({ page }) => {
     await seedCaret(page, '<p>«Er ging.» Vielleicht. Mal sehen.</p>', 'p', 'end');
     await arm(page, 'filler');
     await expect.poll(() => texts(page, 'style-filler')).toEqual(['Vielleicht']);
@@ -75,7 +67,7 @@ test.describe('Notebook — Stilmarkierungen: Aktionen', () => {
   test('Langer Satz: Klick setzt nur den Caret, Menü «Markierung am Cursor» erklärt ihn', async ({ page }) => {
     await seedCaret(page, '<p>Er ging am Morgen durch die Stadt und sah die Häuser und die Bäume und die Menschen, die an ihm vorbei zur Arbeit eilten, während er an nichts dachte und weiterging.</p>', 'p', 'end');
     await arm(page, 'long');
-    await expect.poll(() => texts(page, 'style-long')).toHaveLength(1);
+    await expect.poll(async () => (await texts(page, 'style-long')).map((t) => t.slice(0, 7))).toEqual(['Er ging']);
     const r = await wordRect(page, 'style-long');
     await page.mouse.click(r.left + 80, r.y);
     await page.waitForTimeout(200);
@@ -88,7 +80,7 @@ test.describe('Notebook — Stilmarkierungen: Aktionen', () => {
   test('Zweitklick ins selbe Wort schliesst auch nach einer Neuberechnung', async ({ page }) => {
     await seedCaret(page, '<p>Das war eigentlich klar.</p>', 'p', 'end');
     await arm(page, 'filler');
-    await expect.poll(() => texts(page, 'style-filler')).toHaveLength(1);
+    await expect.poll(() => texts(page, 'style-filler')).toEqual(['eigentlich']);
     await clickMark(page, 'style-filler');
     // Neuberechnung bei offenem Popover, wie sie ein später LanguageTool-Befund auslöst.
     await page.evaluate(() => new Promise((done) => {
@@ -147,36 +139,39 @@ test.describe('Notebook — Stilmarkierungen: Aktionen', () => {
     await expect.poll(() => texts(page, 'style-filler'), { timeout: 4000 }).toEqual([]);
   });
 
-  test('Ignorieren vor dem Laden des Lexikons gilt danach für die Grundform; schnelle Klicks verlieren nichts', async ({ page }) => {
-    const bookId = await page.evaluate(() => window.Alpine.store('nav').selectedBookId);
-    let release;
-    const gate = new Promise((r) => { release = r; });
-    await page.route('**/german-pos-dict*', async (route) => { await gate; await route.continue(); });
-    try {
-      await seedCaret(page, '<p>Die Häuser standen leer, neben den Häusern lag Schutt, hinter den Häusern Wald.</p>', 'p', 'end');
-      await arm(page, 'repeat');
-      await expect.poll(() => texts(page, 'style-repeat')).toEqual(['Häusern', 'Häusern']);
-      // Der erste Write hängt, der zweite kommt sofort hinterher.
-      let first = true;
-      await page.route('**/writing-aids', async (route) => {
-        if (route.request().method() === 'PATCH' && first) { first = false; await new Promise((r) => setTimeout(r, 800)); }
-        await route.continue();
-      });
-      const saved = await page.evaluate(async (id) => {
-        const { setRepeatIgnored } = await import('/js/writing-aids.js');
-        const [, last] = await Promise.all([setRepeatIgnored(id, 'Häusern'), setRepeatIgnored(id, 'Board')]);
-        return last.repeatIgnore;
-      }, bookId);
-      expect(saved).toEqual(['Häusern', 'Board']);
-      release();
-      await page.evaluate(async () => (await import('/js/editor/notebook/style-marks-sources.js')).loadRepetitionKey());
-      await page.waitForTimeout(800);
-      expect(await texts(page, 'style-repeat')).toEqual([]);
-    } finally {
-      release();
-      await page.evaluate((id) => fetch(`/me/books/${id}/writing-aids`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ writing_aids: null }),
-      }), bookId);
-    }
+  test.describe('Lexikon noch nicht geladen', () => {
+    test.use({ freshApp: true });
+    test('Ignorieren vor dem Laden des Lexikons gilt danach für die Grundform; schnelle Klicks verlieren nichts', async ({ page }) => {
+      const bookId = await page.evaluate(() => window.Alpine.store('nav').selectedBookId);
+      let release;
+      const gate = new Promise((r) => { release = r; });
+      await page.route('**/german-pos-dict*', async (route) => { await gate; await route.continue(); });
+      try {
+        await seedCaret(page, '<p>Die Häuser standen leer, neben den Häusern lag Schutt, hinter den Häusern Wald.</p>', 'p', 'end');
+        await arm(page, 'repeat');
+        await expect.poll(() => texts(page, 'style-repeat')).toEqual(['Häusern', 'Häusern']);
+        // Der erste Write hängt, der zweite kommt sofort hinterher.
+        let first = true;
+        await page.route('**/writing-aids', async (route) => {
+          if (route.request().method() === 'PATCH' && first) { first = false; await new Promise((r) => setTimeout(r, 800)); }
+          await route.continue();
+        });
+        const saved = await page.evaluate(async (id) => {
+          const { setRepeatIgnored } = await import('/js/writing-aids.js');
+          const [, last] = await Promise.all([setRepeatIgnored(id, 'Häusern'), setRepeatIgnored(id, 'Board')]);
+          return last.repeatIgnore;
+        }, bookId);
+        expect(saved).toEqual(['Häusern', 'Board']);
+        release();
+        await page.evaluate(async () => (await import('/js/editor/notebook/style-marks-sources.js')).loadRepetitionKey());
+        await page.waitForTimeout(800);
+        expect(await texts(page, 'style-repeat')).toEqual([]);
+      } finally {
+        release();
+        await page.evaluate((id) => fetch(`/me/books/${id}/writing-aids`, {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ writing_aids: null }),
+        }), bookId);
+      }
+    });
   });
 });

@@ -113,6 +113,7 @@ test('Präsenz-Matrizen + Kapitel-Balken rendern aus den geteilten Fragmenten', 
       motifs: { data: mock.motifs },
       heat: { data: mock.heat },
       lektorat: { data: mock.lektoratTime },
+      writing: { data: { total_seconds: 13800, daily: [{ date: '2026-03-24', seconds: 7200 }, { date: '2026-03-25', seconds: 6600 }] } },
     };
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ parts }) });
   });
@@ -169,6 +170,12 @@ test('Präsenz-Matrizen + Kapitel-Balken rendern aus den geteilten Fragmenten', 
     // nocheck-Variante darf nicht zurückkehren.
     expect(await tile.locator('.overview-chapter-row--nocheck').count()).toBe(0);
   }
+
+  // ── Schreibzeit: Titel-Fragment, Kennzahlen, ein Balken je Wochentag ─────
+  const writing = card.locator('.overview-tile', { hasText: await page.evaluate(() => window.__app.t('overview.writing.title')) });
+  await expect(writing).toBeVisible();
+  await expect(writing.locator('.overview-consistency-value', { hasText: '3 h 50 min' })).toBeVisible();
+  await expect(writing.locator('.overview-weekday-col')).toHaveCount(7);
 
   guard.assertClean('Buch-Übersicht mit geteilten Tile-Fragmenten');
 });

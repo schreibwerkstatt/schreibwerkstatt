@@ -64,7 +64,17 @@ export const TABLE_MAX_ROWS = 400;
 // Auslesen raus — nicht als Sicherheitsschicht (das ist stripActiveContent am
 // Schreib-Chokepoint), sondern damit ein aus Word importierter `<font>`-Wald
 // nicht durch den Dialog wieder in die Persistenz wandert.
-const INLINE_KEEP = new Set(['STRONG', 'B', 'EM', 'I', 'U', 'A', 'BR', 'CODE', 'SUB', 'SUP', 'SPAN']);
+const INLINE_KEEP = new Set(['STRONG', 'B', 'EM', 'I', 'U', 'S', 'STRIKE', 'MARK', 'A', 'BR', 'CODE', 'SUB', 'SUP', 'SPAN']);
+
+// Bloecke, die Import-Markup in Zellen legt. Die Huelle faellt (eine Zelle
+// traegt nur Inline-Inhalt), ihre Grenze bleibt als `<br>` — sonst klebten die
+// Woerter zweier Absaetze aneinander.
+const BLOCK_TAGS = new Set([
+  'P', 'DIV', 'LI', 'UL', 'OL', 'DL', 'DT', 'DD', 'BLOCKQUOTE', 'PRE', 'HR', 'TABLE', 'CAPTION', 'TR',
+  'FIGURE', 'FIGCAPTION', 'SECTION', 'ARTICLE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
+]);
+// Platzhalter einer Blockgrenze, bis `_cellHtmlOf` sie zu `<br>` zusammenfasst.
+const BREAK = '\u0001';
 
 // Marker-Klassen, die ein `<span>` behalten darf, und die Attribute, die mit
 // ihm reisen. Beides kommt aus den SSoT-Modulen von Quellen-Chip und
@@ -72,7 +82,7 @@ const INLINE_KEEP = new Set(['STRONG', 'B', 'EM', 'I', 'U', 'A', 'BR', 'CODE', '
 // Verweis sprang nach jedem Tabellen-Dialog auf seine Vorgabe-Anzeigeform.
 const SPAN_KEEP_CLASSES = new Set([CITE_CLASS, XREF_CLASS]);
 const INLINE_KEEP_ATTRS = [
-  'href',
+  'class', 'href',
   CITE_ATTR_SRC, CITE_ATTR_LOC, CITE_ATTR_MODE,
   XREF_ATTR_KIND, XREF_ATTR_ID, XREF_ATTR_FMT,
 ];
@@ -116,7 +126,8 @@ function _isActiveUrl(v) {
 }
 
 /** Inline-HTML einer Zelle auf die erlaubte Auszeichnung reduzieren.
- *  Rekursiv: ein nicht erlaubtes Element verschwindet, sein Inhalt bleibt. */
+ *  Rekursiv: ein nicht erlaubtes Element verschwindet, sein Inhalt bleibt;
+ *  Blockgrenzen stehen als `BREAK` darin (aufgeloest in `_cellHtmlOf`). */
 function _inlineHtml(node) {
   let out = '';
   for (const child of Array.from(node.childNodes || [])) {
@@ -126,18 +137,27 @@ function _inlineHtml(node) {
     }
     if (child.nodeType !== 1) continue;
     const tag = child.tagName;
-    if (!INLINE_KEEP.has(tag)) { out += _inlineHtml(child); continue; }
+    if (!INLINE_KEEP.has(tag)) {
+      // Verschachtelte Tabelle: ihre Zellen trennt ein Leerzeichen.
+      const edge = BLOCK_TAGS.has(tag) ? BREAK : (tag === 'TD' || tag === 'TH' ? ' ' : '');
+      out += edge + _inlineHtml(child) + edge;
+      continue;
+    }
     if (tag === 'BR') { out += '<br>'; continue; }
     // Ein `<span>` ohne Quellen-/Verweis-Marker ist Import-Kruscht und traegt
     // nichts — sein Inhalt bleibt, die Huelle fliegt.
     const cls = String(child.getAttribute?.('class') || '');
     if (tag === 'SPAN' && !cls.split(/\s+/).some(c => SPAN_KEEP_CLASSES.has(c))) { out += _inlineHtml(child); continue; }
+    // Ein `<mark>` mit Klasse ist eine Laufzeit-Marke (Befund, Treffer), keine
+    // Auszeichnung des Autors.
+    if (tag === 'MARK' && cls) { out += _inlineHtml(child); continue; }
     const attrs = [];
-    if (cls) attrs.push(`class="${escHtml(cls)}"`);
     for (const name of INLINE_KEEP_ATTRS) {
       const v = child.getAttribute?.(name);
       if (v == null || v === '') continue;
       if (name === 'href' && _isActiveUrl(v)) continue;
+      // Klassen traegt nur der Marker-Span; `MsoBold` & Co. bleiben draussen.
+      if (name === 'class' && tag !== 'SPAN') continue;
       attrs.push(`${name}="${escHtml(String(v))}"`);
     }
     const open = attrs.length ? `<${tag.toLowerCase()} ${attrs.join(' ')}>` : `<${tag.toLowerCase()}>`;
@@ -146,11 +166,40 @@ function _inlineHtml(node) {
   return out;
 }
 
+/** Erlaubtes HTML einer Zelle oder Beschriftung: Leerraum zusammengefasst,
+ *  Blockgrenzen als `<br>` — am Rand und neben einem vorhandenen `<br>` fallen
+ *  sie weg. */
+function _cellHtmlOf(el) {
+  const html = _collapseWs(_inlineHtml(el));
+  if (!html.includes(BREAK)) return html;
+  return html
+    .replace(/(?:<br>| )*\u0001(?:<br>|[ \u0001])*/g, BREAK)
+    .replace(/^((?:<(?!br>)[^>]*>)*)\u0001/, '$1')
+    .replace(/\u0001((?:<\/[^>]*>)*)$/, '$1')
+    .replace(/\u0001/g, '<br>');
+}
+
+/** Klartext dazu: Blockgrenze und `<br>` zaehlen als Leerzeichen. */
+function _plainText(node) {
+  let out = '';
+  for (const child of Array.from(node.childNodes || [])) {
+    if (child.nodeType === 3) { out += child.textContent || ''; continue; }
+    if (child.nodeType !== 1) continue;
+    const tag = child.tagName;
+    const gap = tag === 'BR' || tag === 'TD' || tag === 'TH' || BLOCK_TAGS.has(tag) ? ' ' : '';
+    out += gap + _plainText(child) + gap;
+  }
+  return out;
+}
+
+/** Leere Modell-Zelle. */
+export const blankCell = () => ({ html: '', text: '', origText: '', align: null, rich: false });
+
 /** Eine Zelle als Modell: `html` ist die erlaubte Auszeichnung, `text` die
  *  Klartextform fuer den Dialog und fuer die Spaltenbreiten-Schaetzung. */
 function _cellModel(td) {
-  const html = _collapseWs(_inlineHtml(td));
-  const text = _normText(td.textContent);
+  const html = _cellHtmlOf(td);
+  const text = _normText(_plainText(td));
   const align = String(td.getAttribute?.(TABLE_ATTR_ALIGN) || '').toLowerCase();
   return {
     html,
@@ -195,7 +244,35 @@ const _SECTION_RANK = { THEAD: 0, TFOOT: 2 };
 
 /** Gruende, aus denen `tableModel` eine Tabelle als verlustbehaftet meldet.
  *  Der Dialog nennt sie einzeln (i18n `editor.table.lossyReason.<code>`). */
-export const TABLE_LOSSY_REASONS = ['span', 'block', 'rows', 'cols', 'rowHeader', 'cellAlign'];
+export const TABLE_LOSSY_REASONS = ['span', 'block', 'image', 'rows', 'cols', 'rowHeader', 'cellAlign'];
+
+const _spanOf = (cell, name) => Math.max(1, parseInt(cell.getAttribute?.(name) || '1', 10) || 1);
+
+/** Zellen einer Zeile auf ihre Spalten legen. Der Inhalt eines Verbunds steht
+ *  in dessen erster Spalte, die ueberdeckten bleiben leer — sonst rutschte jede
+ *  Zelle dahinter unter eine fremde Kopfzeile. Gleiche Regel wie im PDF-Satz
+ *  (lib/pdf-render/html-walker/table.js). `carry`: Spalte → wie viele weitere
+ *  Zeilen ein `rowspan` von oben sie belegt. Hoechstens eine Spalte ueber dem
+ *  Deckel: das reicht, um ihn als ueberschritten zu melden. */
+function _placeRow(cells, carry) {
+  const out = [];
+  let c = 0;
+  for (const cell of cells) {
+    while (carry[c] > 0) c++;
+    if (c > TABLE_MAX_COLS) break;
+    const end = Math.min(c + _spanOf(cell, 'colspan'), TABLE_MAX_COLS + 1);
+    const rs = _spanOf(cell, 'rowspan');
+    out[c] = _cellModel(cell);
+    for (let k = c; k < end; k++) {
+      out[k] ||= blankCell();
+      // `rs` statt `rs - 1`: am Zeilenende laeuft jede Belegung um eins ab.
+      if (rs > 1) carry[k] = rs;
+    }
+    c = end;
+  }
+  for (let i = 0; i < carry.length; i++) if (carry[i] > 0) carry[i] -= 1;
+  return Array.from(out, cell => cell || blankCell());
+}
 
 /** Tabelle als Modell lesen. Gegenstueck zu `buildTableHtml` — der Round-Trip
  *  Modell → HTML → Modell ist stabil (gegated in tests/unit/table-html.test.mjs).
@@ -206,7 +283,8 @@ export const TABLE_LOSSY_REASONS = ['span', 'block', 'rows', 'cols', 'rowHeader'
  *
  *  VERLUSTBEHAFTETE FAELLE werden gemeldet, nicht stillschweigend geschluckt:
  *  `lossy` ist wahr, sobald `buildTableHtml(tableModel(el))` etwas vom
- *  Quell-Markup nicht wiedergibt — verbundene Zellen, Blockinhalt, Zeilen oder
+ *  Quell-Markup nicht wiedergibt — verbundene Zellen, Blockinhalt (wird zu
+ *  `<br>`), Bilder, Zeilen oder
  *  Spalten ueber dem Deckel, `<th>` ausserhalb der Kopfzeile (Zeilenkoepfe,
  *  mehrzeiliger Kopf), eine Zellausrichtung, die von ihrer Spalte abweicht.
  *  `lossyReasons` nennt die Gruende (Codes aus TABLE_LOSSY_REASONS). Der Dialog
@@ -232,8 +310,8 @@ export function tableModel(el) {
   // auch die einer verschachtelten Tabelle (Import-Markup), und deren Zeilen
   // stuenden dann ein zweites Mal im Gitter.
   const capEl = Array.from(el.children || []).find(c => c.tagName === 'CAPTION') || null;
-  const caption = capEl ? _normText(capEl.textContent) : '';
-  const capHtml = capEl ? _collapseWs(_inlineHtml(capEl)) : '';
+  const caption = capEl ? _normText(_plainText(capEl)) : '';
+  const capHtml = capEl ? _cellHtmlOf(capEl) : '';
   // Nur wenn die Beschriftung mehr traegt als ihren Klartext — sonst gilt
   // `caption` allein, wie bei einer Zelle mit `rich: false`.
   const captionHtml = capHtml && capHtml !== escHtml(caption) && /</.test(capHtml) ? capHtml : '';
@@ -248,20 +326,23 @@ export function tableModel(el) {
 
   const reasons = new Set();
   const rowsRaw = [];
+  let carry = [];
+  let group = null;
   for (const tr of trs) {
     const cells = _rowCells(tr);
     for (const c of cells) {
-      const cs = parseInt(c.getAttribute?.('colspan') || '1', 10);
-      const rs = parseInt(c.getAttribute?.('rowspan') || '1', 10);
-      if (cs > 1 || rs > 1) reasons.add('span');
+      if (_spanOf(c, 'colspan') > 1 || _spanOf(c, 'rowspan') > 1) reasons.add('span');
+      if (c.querySelector?.('img,svg,picture,video')) reasons.add('image');
       if (c.querySelector?.('p,div,ul,ol,table,blockquote,pre,figure')) reasons.add('block');
     }
+    // Ein `rowspan` endet an seiner Zeilengruppe (HTML-Regel).
+    if (tr.parentNode !== group) { carry = []; group = tr.parentNode; }
     rowsRaw.push({
       header: _isHeaderRow(tr),
       // Kopf-Semantik, die beim Schreiben verloren geht, wenn die Zeile nicht
       // die erste ist: `<th>` oder eine weitere Zeile in `<thead>`.
       hasTh: _section(tr) === 'THEAD' || cells.some(c => c.tagName === 'TH'),
-      cells: cells.map(_cellModel),
+      cells: _placeRow(cells, carry),
     });
   }
 
@@ -285,7 +366,7 @@ export function tableModel(el) {
 
   const pad = (cells) => {
     const out = cells.slice(0, cols);
-    while (out.length < cols) out.push({ html: '', text: '', origText: '', align: null, rich: false });
+    while (out.length < cols) out.push(blankCell());
     return out;
   };
 
@@ -405,14 +486,13 @@ export function buildTableHtml(model) {
 export function emptyTableModel(cols = 3, rows = 2) {
   const c = Math.max(1, Math.min(TABLE_MAX_COLS, parseInt(cols, 10) || 3));
   const r = Math.max(1, Math.min(TABLE_MAX_ROWS, parseInt(rows, 10) || 2));
-  const blank = () => ({ html: '', text: '', origText: '', align: null, rich: false });
   return {
     caption: '',
     captionText: '',
     captionHtml: '',
     align: Array.from({ length: c }, () => 'left'),
-    header: Array.from({ length: c }, blank),
-    rows: Array.from({ length: r }, () => Array.from({ length: c }, blank)),
+    header: Array.from({ length: c }, blankCell),
+    rows: Array.from({ length: r }, () => Array.from({ length: c }, blankCell)),
     lossy: false,
     lossyReasons: [],
   };

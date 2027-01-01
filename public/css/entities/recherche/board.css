@@ -120,7 +120,9 @@ textarea.recherche-input { resize: vertical; min-height: 2.75rem; }
   padding-bottom: var(--space-md);
   scroll-margin-top: var(--space-md);
 }
-.research-item--open:first-child { margin-top: 0; }
+/* `:first-of-type`, nicht `:first-child`: erstes Kind ist das `<template x-for>`.
+   Die erste Zeile öffnet ohne Sprung unter der Filterleiste. */
+.research-item--open:first-of-type { margin-top: 0; }
 .research-item--open .research-item-head {
   background: var(--color-hover);
   margin: calc(-1 * var(--space-sm)) calc(-1 * var(--space-sm)) 0;

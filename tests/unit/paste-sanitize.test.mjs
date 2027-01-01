@@ -187,6 +187,25 @@ test('sanitizePasteHtml: leere Tabelle fällt weg', () => {
   assert.equal(sanitizePasteHtml('<table><tr><td> </td></tr></table><p>x</p>', { tables: true }), '<p>x</p>');
 });
 
+const MERGED = '<table><tr><th>A</th><th>B</th><th>Summe</th></tr>'
+  + '<tr><td colspan="2"><p>Anna</p><p>Berta</p></td><td>100</td></tr></table>';
+
+test('sanitizePasteHtml: verbundene Zellen und Absätze in Zellen bleiben lesbar (mit und ohne tables)', () => {
+  assert.match(sanitizePasteHtml(MERGED, { tables: true }), /<td>Anna<br\s*\/?>Berta<\/td><td><\/td><td>100<\/td>/);
+  assert.match(sanitizePasteHtml(MERGED, {}), /<p>Anna Berta \| +\| 100<\/p>/);
+});
+
+test('sanitizePasteHtml: onTableLoss meldet Verbünde und gekürzte Tabellen, sonst nichts', () => {
+  const seen = [];
+  const onTableLoss = (r) => seen.push(r);
+  sanitizePasteHtml(SHEET, { tables: true, onTableLoss });
+  sanitizePasteHtml(MERGED, { onTableLoss });
+  assert.deepEqual(seen, [], 'nichts verloren bzw. Tabellen kommen als Absätze an');
+  const long = `<table>${'<tr><td>x</td></tr>'.repeat(401)}</table>`;
+  sanitizePasteHtml(MERGED + long, { tables: true, onTableLoss });
+  assert.deepEqual(seen, [['span', 'rows']]);
+});
+
 // ────────── Office-Markup ──────────
 
 test('sanitizePasteHtml: Google Docs — Hülle fällt, Span-Fett/-Kursiv werden strong/em', () => {

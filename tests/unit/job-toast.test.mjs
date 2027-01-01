@@ -231,3 +231,15 @@ test('alle Whitelist-Typen erzeugen Toast', () => {
     assert.equal(ctx.$store.jobs.jobToast.severity, 'ok');
   }
 });
+
+test('Toast mit Knopf: Klick führt die Aktion einmal aus und schliesst', () => {
+  const ctx = makeCtx();
+  let runs = 0;
+  ctx._showJobToast({ message: 'weg', severity: 'ok', jobType: 'ablage', bookId: 1, action: { label: 'Zurück', run: () => { runs++; } } });
+  mock.timers.tick(5000);
+  assert.ok(ctx.$store.jobs.jobToast, 'mit Knopf länger sichtbar als eine blosse Meldung');
+  ctx._runJobToastAction();
+  ctx._runJobToastAction();
+  assert.equal(runs, 1);
+  assert.equal(ctx.$store.jobs.jobToast, null);
+});

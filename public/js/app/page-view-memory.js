@@ -13,7 +13,7 @@
 
 const KEY = 'page_view_memory';
 const MAX_PAGES = 100;
-const ASIDE_SLOTS = ['chat', 'ideen', 'reference', 'ablage', 'kontinuitaet', 'peek'];
+const ASIDE_SLOTS = ['chat', 'ideen', 'reference', 'kontinuitaet', 'peek'];
 
 /** Partial einer Leiste. Gleichnamig bis auf zwei. */
 export const asidePartial = (slot) => ({ kontinuitaet: 'kontinuitaet-aside', peek: 'section-peek' }[slot] || slot);
@@ -22,7 +22,7 @@ const SCROLL_RETRY_MS = 60;
 const SCROLL_LIMIT_MS = 3000;
 
 const _cards = new Map();
-let _pending = null; // { slot, pageId, detail }
+let _pending = null; // { pageId, details: Map<slot, detail> }
 
 function _readAll() {
   try {
@@ -101,11 +101,12 @@ export function rememberPageView(root) {
   // Ohne geladenen Text steht die Ansicht noch nicht: ein überholter Sprung
   // überschriebe sonst den guten Stand mit einem halben.
   if (id == null || !root.showEditorCard || root.originalHtml == null) return;
-  const slot = ASIDE_SLOTS.includes(root.asideSlot) ? root.asideSlot : null;
+  const [slot, second] = [root.asideSlot, root.asideSecond].map(s => (ASIDE_SLOTS.includes(s) ? s : null));
   try {
     const memo = {
       slot,
       detail: (slot && _cards.get(slot)?.read?.()) || null,
+      ...(second ? { second: readAside(second) } : {}),
       text: readTextAnchor(document.querySelector(root.editMode ? EDIT_VIEW : READ_VIEW)),
     };
     const rest = _readAll().filter(([key]) => key !== String(id));
@@ -120,7 +121,9 @@ export function rememberPageView(root) {
 export function recallPageView(pageId) {
   const memo = _readAll().find(([key]) => key === String(pageId))?.[1];
   if (!memo || typeof memo !== 'object') return null;
-  return { ...memo, slot: ASIDE_SLOTS.includes(memo.slot) ? memo.slot : null };
+  const known = (slot) => ASIDE_SLOTS.includes(slot);
+  const { second, ...rest } = memo;
+  return { ...rest, slot: known(memo.slot) ? memo.slot : null, ...(known(second?.slot) ? { second } : {}) };
 }
 
 // ── Wiederherstellen ────────────────────────────────────────────────────────
@@ -128,25 +131,26 @@ export function recallPageView(pageId) {
 /** Stand einer offenen Leiste, wie `offerAsideRestore` ihn zurücknimmt. */
 export const readAside = (slot) => ({ slot, detail: _cards.get(slot)?.read?.() || null });
 
-/** Bereitlegen, bevor die Leiste erscheint. Ohne `memo` wird Altes verworfen. */
-export function offerAsideRestore(pageId, memo) {
-  _pending = memo?.slot ? { slot: memo.slot, pageId: String(pageId), detail: memo.detail || {} } : null;
+/** Bereitlegen, bevor die Leisten erscheinen: `{ slot, detail }`, eine oder mehrere.
+ *  Ohne Stand wird Altes verworfen. */
+export function offerAsideRestore(pageId, views) {
+  const list = [views].flat().filter(v => v?.slot);
+  _pending = list.length ? { pageId: String(pageId), details: new Map(list.map(v => [v.slot, v.detail || {}])) } : null;
 }
 
 /** Von der Karte beim Einblenden: ihr Stand, oder null = gewöhnlich geöffnet. */
 export function takeAsideRestore(slot) {
-  if (_pending?.slot !== slot || _pending.pageId !== String(window.__app?.currentPage?.id)) return null;
-  const { detail } = _pending;
-  _pending = null;
+  if (!_pending?.details.has(slot) || _pending.pageId !== String(window.__app?.currentPage?.id)) return null;
+  const detail = _pending.details.get(slot);
+  _pending.details.delete(slot);
   return detail;
 }
 
 /** Nach dem Einblenden: was keine Karte abgeholt hat, zustellen oder verwerfen. */
 export function flushAsideRestore() {
-  const slot = _pending?.slot;
-  const detail = slot && takeAsideRestore(slot);
+  const left = [...(_pending?.details.keys() || [])].map(slot => [slot, takeAsideRestore(slot)]);
   _pending = null;
-  if (detail) _cards.get(slot)?.restore?.(detail);
+  for (const [slot, detail] of left) if (detail) _cards.get(slot)?.restore?.(detail);
 }
 
 /** Textstelle in der Leseansicht wieder anfahren. */

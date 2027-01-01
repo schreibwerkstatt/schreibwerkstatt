@@ -61,9 +61,11 @@ const PASTE_ALLOWED_ATTRS = {
  * - `<div>` bleibt nur als `<div class="poem">` oder `<div class="msg-thread">`,
  *   sonst unwrapped; `<p>` behält nur Zeilenklassen des Nachrichtenverlaufs.
  * - Alle Attribute weg, ausser denen in `PASTE_ALLOWED_ATTRS`.
+ * - `onTableLoss(reasons)`: eine als Tabelle eingefügte Tabelle verlor Verbünde
+ *   oder Zeilen/Spalten über dem Deckel (Codes aus TABLE_LOSSY_REASONS).
  * - Anschliessend durch `cleanContentArtefacts` für inline-style-Reste.
  */
-export function sanitizePasteHtml(html, { tables = false, structure = false } = {}) {
+export function sanitizePasteHtml(html, { tables = false, structure = false, onTableLoss = null } = {}) {
   if (!html) return '';
   const doc = new DOMParser().parseFromString('<div id="r">' + html + '</div>', 'text/html');
   const root = doc.getElementById('r');
@@ -72,7 +74,8 @@ export function sanitizePasteHtml(html, { tables = false, structure = false } = 
   root.querySelectorAll('script, style, meta, link, title, iframe, object, embed, noscript')
     .forEach(el => el.remove());
   _pasteOfficeMarkup(root, doc);
-  _pasteTables(root, doc, tables);
+  const lost = _pasteTables(root, doc, tables);
+  if (lost.length) onTableLoss?.(lost);
 
   let guard = 32;
   let changed = true;
@@ -145,7 +148,12 @@ const PASTE_TABLE_ATTRS = {
   TD: new Set([TABLE_ATTR_ALIGN]),
 };
 
+// Verluste, die das Einfügen ansagt. Die übrigen Gründe aus tableModel
+// (Absätze → `<br>`, Zeilenköpfe, Word-Ausrichtung) ändern keinen Inhalt.
+const PASTE_LOSS = ['span', 'rows', 'cols'];
+
 function _pasteTables(root, doc, keep) {
+  const lost = new Set();
   const outer = Array.from(root.querySelectorAll(TABLE_SEL))
     .filter((t) => !t.parentElement?.closest(TABLE_SEL));
   for (const t of outer) {
@@ -154,6 +162,7 @@ function _pasteTables(root, doc, keep) {
     const hasText = cells.some((c) => c.text) || model.caption;
     if (!hasText) { t.remove(); continue; }
     if (keep) {
+      for (const r of model.lossyReasons) if (PASTE_LOSS.includes(r)) lost.add(r);
       const box = doc.createElement('div');
       box.innerHTML = buildTableHtml(model);
       t.replaceWith(...box.childNodes);
@@ -171,6 +180,7 @@ function _pasteTables(root, doc, keep) {
       return p;
     }));
   }
+  return PASTE_LOSS.filter((r) => lost.has(r));
 }
 
 // Struktur aus einer editor-internen Kopie (`structure`, nur Notebook): was der

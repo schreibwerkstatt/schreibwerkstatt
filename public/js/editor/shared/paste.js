@@ -24,9 +24,10 @@ const clipText = (cd) => (cd.getData('text/plain') || '').replace(/\r\n?/g, '\n'
 // `opts.tables`: Tabellen im Clipboard als Tabellen einfügen (nur Notebook,
 // ausserhalb des Fokusmodus — dort ist Tabellen-Eingabe zu Hause). Sonst
 // werden sie zu Absätzen, eine Zeile je Absatz (sanitizePasteHtml).
+// `opts.onTableLoss`: siehe sanitizePasteHtml.
 // Konsumenten: Notebook (edit/input.js, mit `tables` ausserhalb des
 // Fokusmodus) und Bucheditor (book-editor/activation.js, ohne).
-export function handleEditorPaste(e, { tables = false } = {}) {
+export function handleEditorPaste(e, { tables = false, onTableLoss = null } = {}) {
   const cd = e.clipboardData;
   if (!cd) return false;
   e.preventDefault();
@@ -37,7 +38,7 @@ export function handleEditorPaste(e, { tables = false } = {}) {
   const own = tables ? cd.getData(EDITOR_CLIP_TYPE) : '';
   const html = own || cd.getData('text/html');
   if (html) {
-    const cleaned = sanitizePasteHtml(html, { tables, structure: !!own });
+    const cleaned = sanitizePasteHtml(html, { tables, structure: !!own, onTableLoss });
     if (cleaned && /<[a-z]/i.test(cleaned)) {
       document.execCommand('insertHTML', false, cleaned);
       return true;

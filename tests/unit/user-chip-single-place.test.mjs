@@ -51,3 +51,20 @@ test('Chip-Optik nur in user-chip.css', () => {
     message: `Chip-Innenteile ausserhalb von ${CHIP_CSS} gestylt`,
   });
 });
+
+test('Personen-Chip nur in geteilten Büchern (bookSharedFlags am Chip oder am Elternelement)', () => {
+  const attrs = `(?:[^>"']|"[^"]*"|'[^']*')*`;
+  // Optional das direkt umschliessende öffnende Tag, dann der Chip selbst.
+  const re = new RegExp(`(?:<\\w+\\b${attrs}>\\s*)?<\\w+\\b${attrs}\\bx-user-chip=${attrs}>`, 'g');
+  const bad = [];
+  let seen = 0;
+  for (const f of markupFiles.filter(p => p.endsWith('.html'))) {
+    const src = readFileSync(f, 'utf8');
+    for (const m of src.matchAll(re)) {
+      seen++;
+      if (!/x-show="[^"]*\bbookSharedFlags\b/.test(m[0])) bad.push(`${rel(f)}:${lineOf(src, m.index)}`);
+    }
+  }
+  assert.ok(seen > 0, 'kein x-user-chip gefunden — Muster prüfen');
+  assert.deepEqual(bad, [], `Name auch ohne Mitautoren sichtbar — x-show mit $app.bookSharedFlags ergänzen:\n  ${bad.join('\n  ')}`);
+});

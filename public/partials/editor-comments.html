@@ -17,7 +17,7 @@
        auch wenn nur allgemeine da sind oder der Filter nichts trifft: die Leiste
        trägt die Filter für beide. Verhalten: editor/comments-rail.js. -->
   <aside class="comment-rail"
-         x-show="commentRailVisible && commentTotalCount > 0 && !$app.editMode && !$app.checkDone"
+         x-show="commentRailVisible && commentTotalCount > 0 && !$app.editMode && !$app.checkDone && !$app.commentsTucked"
          x-cloak
          @scroll.passive="updateRailScrollHint($el)"
          :aria-label="$app.t('share.rail.title')">

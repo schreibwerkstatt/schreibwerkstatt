@@ -12,6 +12,7 @@ import { jobErrorText } from '../i18n.js';
 import { JOB_TYPE_LABELS } from '../job-type-labels.js';
 import { KATALOG_JOB_TYPES } from '../komplett-scope.js';
 import { KONTINUITAET_JOB_TYPES, TEXT_JOB_TYPES } from '../cards/job-refresh-types.js';
+import { jobToastMethods } from './job-toast.js';
 
 // Bei offenem Job-Stream kommt die Queue-Liste per Push; der 5-s-Poll läuft
 // dann nur noch jeden n-ten Tick als Sicherheitsnetz (alle 30 s).
@@ -279,20 +280,7 @@ export const appJobsCoreMethods = {
     this._showJobToast({ message, severity, jobType: detail.type, bookId: detail.bookId ?? null });
   },
 
-  _showJobToast({ message, severity, jobType, bookId }) {
-    if (this.$store.jobs._jobToastTimer) { clearTimeout(this.$store.jobs._jobToastTimer); this.$store.jobs._jobToastTimer = null; }
-    this.$store.jobs.jobToast = { message, severity, jobType, bookId };
-    const ttl = severity === 'ok' ? 4500 : 9000;
-    this.$store.jobs._jobToastTimer = setTimeout(() => {
-      this.$store.jobs.jobToast = null;
-      this.$store.jobs._jobToastTimer = null;
-    }, ttl);
-  },
-
-  _dismissJobToast() {
-    if (this.$store.jobs._jobToastTimer) { clearTimeout(this.$store.jobs._jobToastTimer); this.$store.jobs._jobToastTimer = null; }
-    this.$store.jobs.jobToast = null;
-  },
+  ...jobToastMethods,
 
   _startJobQueuePoll() {
     // Beide Fenster-Listener hängen am Root-AbortController (app-init.js#init

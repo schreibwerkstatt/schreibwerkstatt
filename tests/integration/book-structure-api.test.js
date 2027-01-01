@@ -163,3 +163,21 @@ test('Faktencheck-Befund behält gleichnamige Kapitel per ID', () => {
   assert.deepEqual(normalizedIssues[0].chapter_ids, [ein2]);
   assert.notEqual(ein1, ein2);
 });
+
+test('Zeilenumbruch in Kapitel-/Abschnittsnamen wird zum Leerzeichen — jeder Schreibweg', async () => {
+  const s = seed();
+  const ch = await srv.api('PUT', `/content/chapters/${s.z}`, { name: 'Kapitel 24:\n Muttertag' });
+  assert.equal(ch.json.name, 'Kapitel 24: Muttertag');
+  const pg = await srv.api('PUT', `/content/pages/${s.pZ}`, { name: 'Kapitel 24:\r\nMuttertag' });
+  assert.equal(pg.json.name, 'Kapitel 24: Muttertag');
+  const newCh = await srv.api('POST', '/content/chapters', { book_id: s.bookId, name: 'Neu\nhier', after_chapter_id: s.z });
+  assert.equal(newCh.json.name, 'Neu hier');
+  const newPg = await srv.api('POST', '/content/pages', { book_id: s.bookId, name: 'Neu\u2028da', html: '<p>x</p>' });
+  assert.equal(newPg.json.name, 'Neu da');
+  const split = await srv.api('POST', `/content/pages/${newPg.json.id}/split`, { head_html: '<p>a</p>', tail_html: '<p>b</p>', new_name: 'Teil\nzwei' });
+  assert.equal(split.status, 200);
+  const names = db.prepare('SELECT page_name FROM pages WHERE book_id = ?').all(s.bookId).map(r => r.page_name);
+  assert.ok(names.includes('Teil zwei'), names.join('|'));
+  const book = await srv.api('PUT', `/content/books/${s.bookId}`, { name: 'Wer braucht\nSocken' });
+  assert.equal(book.json.name, 'Wer braucht Socken');
+});

@@ -19,7 +19,7 @@
 //      zeigt das Bild statt des Leer-Zustands (shared/empty-content.js).
 
 const { test, expect } = require('./_helpers/warm-app');
-const { EDIT_SEL, enterNotebookEdit: enterEdit, readHtml } = require('./_helpers/notebook');
+const { EDIT_SEL, enterNotebookEdit: enterEdit, discardEdit, readHtml } = require('./_helpers/notebook');
 
 const PX = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control';
@@ -36,9 +36,8 @@ test.afterEach(async ({ page }) => {
   if (freshPageId == null) return;
   const id = freshPageId;
   freshPageId = null;
+  await discardEdit(page).catch(() => {});
   await page.evaluate(async (pid) => {
-    window.__app.editDirty = false;
-    if (window.__app.editMode) await window.__app.cancelEdit();
     await window.__app.deletePageById(pid, { confirm: false });
   }, id).catch(() => {});
 });

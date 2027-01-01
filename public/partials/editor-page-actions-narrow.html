@@ -25,9 +25,9 @@
     <span x-text="t('kontinuitaet.title')"></span>
     <span class="count-badge" x-show="$store.kontinuitaet.openCount(currentPage?.id) > 0" x-text="$store.kontinuitaet.openCount(currentPage?.id)"></span>
   </button>
-  <button :aria-checked="pageCommentRailOpen" type="button" class="context-menu-item context-menu-item--icon" :class="{ 'context-menu-item--on': pageCommentRailOpen }" role="menuitemcheckbox"
+  <button :aria-checked="pageCommentRailOpen && !commentsTucked" type="button" class="context-menu-item context-menu-item--icon" :class="{ 'context-menu-item--on': pageCommentRailOpen && !commentsTucked }" role="menuitemcheckbox"
           x-show="!editMode && pageCommentTotal > 0"
-          @click="window.dispatchEvent(new CustomEvent('comments-rail:toggle'))">
+          @click="togglePageComments()">
     <svg class="icon" aria-hidden="true"><use href="/icons.svg#messages-square"/></svg>
     <span x-text="t('share.rail.toggle')"></span>
     <span class="count-badge" x-show="pageCommentCount > 0" x-text="pageCommentCount"></span>

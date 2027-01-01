@@ -4,13 +4,14 @@
 // Eigener Weg statt `POST /research` aus dem Browser, weil drei Dinge in EINEM
 // Schritt passieren müssen, sonst driftet der Zustand:
 //   1. Fundstück anlegen (dieselbe Schreibsequenz wie POST /research: createItem)
-//   2. optional mit der Seite/dem Kapitel verknüpfen (Kontext-Chip im Chat)
+//   2. verknüpfen: mit den Zielen des Vorschlags (`links`, beim Vorschlagen geprüft)
+//      und optional mit der Seite/dem Kapitel (Kontext-Chip im Chat)
 //   3. den Gespeichert-Status am Vorschlag persistieren
 //      (`context_info.proposals[i].saved_item_id` der Assistant-Nachricht) —
 //      sonst zeigt die Session nach einem Reload wieder „Speichern" und ein
 //      zweiter Klick legt eine Dublette an.
 // Der User darf Titel/Typ/Tags/Inhalt vor dem Speichern ändern und einzelne Links
-// weglassen (`edits`) — Links nur entfernen, nie hinzufügen: die URLs eines
+// und Verknüpfungen weglassen (`edits`) — nur entfernen, nie hinzufügen: die URLs eines
 // Vorschlags sind die, die der Job geprüft und markiert hat (`verified`).
 //
 // Deep-Doc: docs/recherche-chat.md („Speicher-Vorschläge").
@@ -25,6 +26,7 @@ const {
 const {
   PROPOSAL_KINDS, TITLE_MAX, BODY_MAX, SOURCE_MAX, cleanStr, normalizeUrls, normalizeTags, keptUrls,
 } = require('../lib/research-validate');
+const { keptLinks } = require('../db/research-link-resolve');
 const logger = require('../logger');
 // Bedeutungs-Index nach Textänderung: entprellt wie beim Abschnitt-Speichern, der
 // Delta-Cache bettet nur das geänderte Fundstück neu ein.
@@ -58,7 +60,7 @@ function mergeProposal(p, edits = {}) {
 }
 
 // POST /research/chat-proposal
-// Body: { message_id, index, edits?: { title, body, kind, tags[], urls[] },
+// Body: { message_id, index, edits?: { title, body, kind, tags[], urls[], links[] },
 //         link?: { target_kind: 'page'|'chapter', target_id }, allow_duplicate? }
 // 200 { item, proposal } · 409 DUPLICATE_URL { existing_id } · 409 ALREADY_SAVED { item_id } · 409 PROPOSAL_DISCARDED
 router.post('/chat-proposal', jsonBody, (req, res) => {
@@ -90,11 +92,14 @@ router.post('/chat-proposal', jsonBody, (req, res) => {
     if (conflict) return res.status(409).json(conflict);
   }
 
+  // `edits.links`: behaltene Verknüpfungen als `kind:id`.
+  const links = keptLinks(p.links, req.body?.edits?.links);
   let itemId;
   let linkError = null;
   db.transaction(() => {
     itemId = createItem({ bookId, userEmail, ...fields });
     if (linkKind) linkError = addItemLink(itemId, bookId, linkKind, linkId);
+    for (const l of links) linkError = addItemLink(itemId, bookId, l.target_kind, l.target_id) || linkError;
     // Gespeichert-Status am Vorschlag persistieren (frisch gelesen in derselben
     // Transaktion, damit ein paralleler Speichern-Klick eines anderen Index nicht
     // überschrieben wird).
@@ -106,9 +111,9 @@ router.post('/chat-proposal', jsonBody, (req, res) => {
       db.prepare('UPDATE chat_messages SET context_info = ? WHERE id = ?').run(JSON.stringify(ci2), messageId);
     }
   })();
-  // Ein Seiten-/Kapitel-Ziel ausserhalb des Buchs ist ein Client-Fehler, aber kein
+  // Ein Ziel, das es nicht (mehr) im Buch gibt, ist kein
   // Grund, das schon gespeicherte Fundstück zu verwerfen — die Antwort meldet es.
-  logger.info(`[research] chat-proposal msg=${messageId} idx=${index} → item=${itemId}${linkKind ? ` link=${linkKind}:${linkId}${linkError ? ` (${linkError})` : ''}` : ''}`);
+  logger.info(`[research] chat-proposal msg=${messageId} idx=${index} → item=${itemId}${linkKind ? ` link=${linkKind}:${linkId}` : ''}${links.length ? ` links=${links.map(l => `${l.target_kind}:${l.target_id}`).join(',')}` : ''}${linkError ? ` (${linkError})` : ''}`);
   scheduleAutoIndex(bookId);
   res.json({
     item: emitItem(itemId),

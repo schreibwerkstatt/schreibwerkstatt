@@ -1,6 +1,6 @@
 // Ablage von jeder Karte aus (docs/ablage.md «Überall: Knopf im App-Kopf»).
 // Warum E2E: Fokus (der Klick ins Panel nimmt ihn dem Chat-Feld), x-model-Bindung
-// des Felds, Klick daneben und der Platz in der Leiste gibt es nur in der echten App.
+// des Felds und der Platz in der Leiste gibt es nur in der echten App.
 const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
@@ -33,7 +33,7 @@ test.afterEach(async ({ page }) => {
   }).catch(() => {});
 });
 
-test('Recherche-Chat: Knopf im Kopf klappt die Ablage auf, Einfügen landet im Eingabefeld und klappt sie zu', async ({ page }) => {
+test('Recherche-Chat: Knopf im Kopf öffnet die Ablage über dem Chat, Einfügen landet im Eingabefeld', async ({ page }) => {
   await openResearchChat(page);
   const input = page.locator('.research-chat-input');
   await input.fill('Prüfe: ');
@@ -41,16 +41,22 @@ test('Recherche-Chat: Knopf im Kopf klappt die Ablage auf, Einfügen landet im E
   const panel = page.locator('#ablage-panel');
   const item = panel.locator('.ablage-item').filter({ hasText: 'Panelpassage' });
   await expect(item).toBeVisible();
-  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  const rect = (sel) => page.locator(sel).evaluate((el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, pos: getComputedStyle(el).position }; });
+  const [a, c, b] = [await rect('#ablage-panel'), await rect('#research-chat-card'), await rect('#recherche-card')];
+  expect(a.left, 'rechts neben der Karte').toBeGreaterThan(b.right);
+  expect(a.left).toBe(c.left);
+  expect(c.top, 'Chat darunter, nichts überlappt').toBeGreaterThan(a.bottom);
+  expect(a.pos).not.toBe('fixed');
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-recherche.png` });
 
   // Ablegen: kopierter Text, Fokus im Panel, einfügen.
   await input.selectText();
   await page.keyboard.press(`${mod}+c`);
-  await panel.locator('.ablage-panel__scroll').focus();
+  await panel.locator('.ablage-scroll').focus();
   await page.keyboard.press(`${mod}+v`);
   await expect(panel.locator('.ablage-item')).toHaveCount(2);
 
-  // Menü der Passage liegt ausserhalb des Panels und zählt nicht als daneben.
+  // Menü der Passage liegt ausserhalb des Panels und schliesst mit Esc nur sich selbst.
   await item.locator('.ablage-item-menu').click();
   await page.locator('.context-menu:visible .context-menu-header').click();
   await expect(panel).toBeVisible();
@@ -64,16 +70,16 @@ test('Recherche-Chat: Knopf im Kopf klappt die Ablage auf, Einfügen landet im E
   await expect(input).toBeFocused();
   expect(await page.evaluate(() => window.Alpine.$data(document.querySelector('.research-chat-input')).researchChatInput)).toBe('Prüfe: Panelpassage');
   expect((await list(page)).every((e) => !e.inserted_at)).toBe(true);
-  await expect(panel).toBeHidden();
+  await expect(panel, 'eingerastet: bleibt nach dem Einfügen').toBeVisible();
 });
 
-test('Das Panel klappt zu: Klick daneben, Esc, Kürzel, Kartenwechsel', async ({ page }) => {
+test('Die Ablage schliesst per Esc, Kürzel und Kartenwechsel, nicht beim Klick daneben', async ({ page }) => {
   await openResearchChat(page);
   const panel = page.locator('#ablage-panel');
   const open = async () => {
     await page.keyboard.press(`${mod}+Shift+Digit8`);
     await expect(panel).toBeVisible();
-    await expect(panel.locator('.ablage-panel__scroll')).toBeFocused();
+    await expect(panel.locator('.ablage-scroll')).toBeFocused();
   };
   await open();
   await page.keyboard.press(`${mod}+Shift+Digit8`);
@@ -83,48 +89,111 @@ test('Das Panel klappt zu: Klick daneben, Esc, Kürzel, Kartenwechsel', async ({
   await expect(panel).toBeHidden();
   await open();
   await page.locator('.research-chat-input').click();
-  await expect(panel).toBeHidden();
   await expect(page.locator('.research-chat-input')).toBeFocused();
-  await open();
+  await expect(panel).toBeVisible();
   await page.evaluate(() => window.__app.toggleFiguresCard());
   await expect(page.locator('#recherche-card')).toBeHidden();
   await expect(panel).toBeHidden();
   expect(await page.evaluate(() => window.__app.ablagePanelOpen)).toBe(false);
 });
 
-test('Neben dem Notebook-Editor ersetzt die Ablage den Abschnitts-Chat, Schliessen bringt ihn samt Entwurf zurück', async ({ page }) => {
+const settle = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
+const shot = (page, n) => process.env.SHOT && page.waitForTimeout(400).then(() => page.screenshot({ path: `${process.env.SHOT}-${n}.png` }));
+
+test('Ohne offene Leiste hängt sie oben rechts: keine eigene Spalte, bleibt beim Klick daneben', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await bootApp(page);
+  await selectSeededBook(page);
+  const panel = page.locator('#ablage-panel');
+  for (const [name, flag] of [['BookReview', 'showBookReviewCard'], ['BookSettings', 'showBookSettingsCard'], ['Recherche', 'showRechercheCard']]) {
+    await page.evaluate((n) => window.__app[`toggle${n}Card`](), name);
+    await expect.poll(() => page.evaluate((f) => window.__app[f], flag)).toBe(true);
+    const chat = page.locator('#research-chat-card');
+    if (await chat.isVisible()) await chat.locator('.btn-card-close').click();
+    const main = page.locator('#main-content');
+    const before = await main.boundingBox();
+    await page.locator('.header-ablage-btn').click();
+    await expect(panel).toBeVisible();
+    for (const width of [1600, 1100, 500]) {
+      await page.setViewportSize({ width, height: 900 });
+      await settle(page);
+      const p = await panel.boundingBox();
+      expect(width - (p.x + p.width), `${name} ${width}: am rechten Rand`).toBeLessThan(80);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${name} ${width}: kein Querscrollen`).toBeLessThanOrEqual(0);
+      await shot(page, `${name}-${width}`);
+    }
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await settle(page);
+    expect((await main.boundingBox()).width, `${name}: nimmt keine Breite`).toBe(before.width);
+    await page.mouse.click(400, 850);
+    await expect(panel, `${name}: Klick daneben`).toBeVisible();
+    await panel.locator('[data-hotkey="pageAblage"]').click();
+    await expect(panel).toBeHidden();
+  }
+});
+
+test('Niedriges Fenster: neben dem Chat ist kein Platz für zwei, sie hängt oben rechts', async ({ page }) => {
+  await openResearchChat(page);
+  await page.locator('.header-ablage-btn').click();
+  const host = () => page.evaluate(() => document.getElementById('ablage-panel').parentElement.dataset.ablageDock);
+  await expect.poll(host).toBe('recherche');
+  await page.setViewportSize({ width: 1600, height: 650 });
+  await expect.poll(host).toBe('top');
+  await expect(page.locator('#research-chat-card')).toBeVisible();
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await expect.poll(host).toBe('recherche');
+});
+
+test('Notebook: über dem Chat, mit Ideen und Chat oben rechts, bleibt beim Abschnittswechsel; der Chat behält den Entwurf', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await bootApp(page);
   await selectSeededBook(page);
   await page.evaluate(() => window.__app.selectPage(window.Alpine.store('nav').pages.find((p) => p.id)));
   await page.waitForFunction(() => window.__app.canOpenPageAside('chat'));
-  await page.evaluate(() => window.__app.toggleChatCard());
+  const panel = page.locator('#ablage-panel');
+  const host = () => page.evaluate(() => document.getElementById('ablage-panel').parentElement.dataset.ablageDock);
+  await page.locator('.header-ablage-btn').click();
+  await expect(panel).toBeVisible();
+  await expect.poll(host).toBe('top');
+  await shot(page, 'notebook-top');
+
+  // Die Ablage steht unter dem Kartenkopf: seine Knöpfe bleiben klickbar.
+  const label = await page.evaluate(() => window.__app.t('editor.btn.chat'));
+  await page.locator('.page-actions__wide:visible').first().waitFor();
+  await page.locator('#editor-card').getByRole('button', { name: label, exact: true }).first().click({ timeout: 3000 });
   const chat = page.locator('#chat-card');
-  const input = chat.locator('.chat-input');
-  await expect(input).toBeFocused();
-  await input.fill('Angefangene Frage');
-  const session = () => page.evaluate(() => window.Alpine.$data(document.querySelector('#chat-card')).chatSessionId);
-  const before = await session();
+  await chat.locator('.chat-input').fill('Angefangene Frage');
+  await expect.poll(host).toBe('notebook');
+  expect((await chat.boundingBox()).y).toBeGreaterThan((await panel.boundingBox()).y + 50);
+  await shot(page, 'notebook-chat');
 
-  const aside = page.locator('#ablage-card');
-  for (const close of ['#ablage-card .btn-card-close', '.header-ablage-btn']) {
-    await page.locator('.header-ablage-btn').click();
-    await expect(aside).toBeVisible();
-    await expect(chat).toBeHidden();
-    await expect(page.locator('#ablage-panel:visible')).toHaveCount(0);
-    await page.locator(close).click();
-    await expect(aside).toBeHidden();
-    await expect(chat).toBeVisible();
-    await expect(input).toHaveValue('Angefangene Frage');
-    expect(await session()).toBe(before);
-  }
+  await page.evaluate(() => window.__app.toggleIdeenCard());
+  await expect.poll(host).toBe('top');
+  await expect(page.locator('#ideen-card')).toBeVisible();
+  await expect(chat.locator('.chat-input')).toHaveValue('Angefangene Frage');
+  await page.evaluate(() => window.__app.toggleChatCard());
+  await expect.poll(host).toBe('notebook');
+  expect((await panel.boundingBox()).y, 'unter den Ideen').toBeGreaterThan((await page.locator('#ideen-card').boundingBox()).y + 50);
+  await shot(page, 'notebook-ideen');
 
-  // Chat zu, dann Ablage: danach bleibt die Leiste leer.
-  await chat.locator('.btn-card-close').click();
+  const next = await page.evaluate(() => { const a = window.__app; const p = window.Alpine.store('nav').pages.find((x) => x.id !== a.currentPage.id); return a.selectPage(p).then(() => p.id); });
+  expect(await page.evaluate(() => window.__app.currentPage.id)).toBe(next);
+  await expect(panel).toBeVisible();
+});
+
+test('Kapitelbewertung: unter den Kapitel-Ideen', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await bootApp(page);
+  await selectSeededBook(page);
+  await page.evaluate(() => window.__app.openIdeenForChapter(window.Alpine.store('nav').pages.find((p) => p.chapter_id).chapter_id));
+  const ideen = page.locator('#ideen-card');
+  await expect(ideen).toBeVisible();
   await page.locator('.header-ablage-btn').click();
-  await expect(aside).toBeVisible();
-  await page.locator('.header-ablage-btn').click();
-  await expect(aside).toBeHidden();
-  await expect(chat).toBeHidden();
-  expect(await page.evaluate(() => window.__app.asideSlot)).toBe(null);
+  const panel = page.locator('#ablage-panel');
+  await expect.poll(() => page.evaluate(() => document.getElementById('ablage-panel')?.parentElement.dataset.ablageDock)).toBe('kapitel');
+  const [a, i] = [await panel.boundingBox(), await ideen.boundingBox()];
+  expect(a.y).toBeGreaterThanOrEqual(i.y + i.height);
+  expect(a.x).toBe(i.x);
+  expect(a.y + a.height - i.y, 'zusammen höchstens fensterhoch').toBeLessThanOrEqual(900);
+  await shot(page, 'kapitel');
 });

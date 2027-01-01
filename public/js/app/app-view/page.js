@@ -1,8 +1,9 @@
 // Teil von appViewMethods (siehe Facade app-view.js).
+import { singleLineName } from '../../utils/text-clip.js';
 import { EVT, _withCardTransition, clearDraft, endViewSwitch, startViewSwitch, contentRepo, decorateMentions, escHtml, fetchJson, getDeviceId, readDraft, setLastPageId, settleUnsaved, unsavedBlocks } from './_shared.js';
 import { lsSet, lsRemove } from '../../safe-storage.js';
 import { markLeadingEmptyParas } from '../../editor/notebook/read-view.js';
-import { asidePartial, flushAsideRestore, offerAsideRestore, recallPageView, rememberPageView, restoreTextAnchor } from '../page-view-memory.js';
+import { asidePartial, flushAsideRestore, offerAsideRestore, rememberPageView, restoreTextAnchor } from '../page-view-memory.js';
 import { tFetchError } from '../../i18n.js';
 import { claimNav, lockHash, unlockHash } from '../nav-intent.js';
 import { isEmptyManuscript } from '../../editor/shared/empty-content.js';
@@ -65,21 +66,12 @@ export const pageMethods = {
     const swap = !!(this.showEditorCard && this.currentPage && this.renderedPageHtml
       && !this.editMode && !this.focusActive);
     const deferClose = !swap && !this.editMode && !this.focusActive;
-    // Ideen und Kontinuitaet gehen mit von Abschnitt zu Abschnitt und zeigen den
-    // neuen. Wer Abschnitt fuer Abschnitt Pendenzen notiert oder zur zweiten Stelle
-    // eines Befunds springt, oeffnete die Leiste sonst bei jedem Wechsel neu. Chat und Referenz schliessen weiter: beide tragen Zustand der verlassenen
-    // Seite (Chat-Sitzung, Lektorat-Snapshot). «Abschnitt daneben» gehoert zu keiner Seite und bleibt immer.
-    const keepSlot = ['kontinuitaet', 'peek'].includes(this.asideSlot) || (this.asideSlot === 'ideen' && this.ideenScope === 'page') ? this.asideSlot : null;
-    // Der gemerkte Stand geht vor, auch ein gemerktes «zu».
-    const memo = restoreView ? recallPageView(p.id) : null;
-    if (memo?.slot === 'chat' && !this.canReview()) memo.slot = null;
-    const aside = memo && keepSlot !== 'peek' ? memo.slot : keepSlot;
-    const keepOpen = !!keepSlot && aside === keepSlot;
+    const plan = this._asidePlan(p, restoreView), { memo } = plan, keepAblage = this.showEditorCard;
     if (!deferClose) {
       // Alle Buchkarten schliessen + Editor-State resetten – nur eine Ebene
       // (Buch oder Seite) aktiv. Helper deckt alle showXxxCard-Flags ab und
       // ruft resetPage().
-      this._closeOtherMainCards(null, { keepView: swap });
+      this._closeOtherMainCards(null, { keepView: swap, keepAblage });
       // Synchron setzen, damit kein Render-Tick mit offener Karte ohne Seite liegt.
       if (swap) this.currentPage = p;
       // `resetPage` hat die Leiste geschlossen — beim Swap (Editor bleibt
@@ -88,7 +80,7 @@ export const pageMethods = {
       // Fokus-Griff ins Anlegen-Feld, auch ohne Ideen in Serie. Im Edit-/Fokus-
       // Pfad ist der Editor bis `flip` weg; dort stuende die Leiste allein auf
       // voller Breite, sie kommt erst mit dem Editor zurück.
-      if (keepOpen && swap) this.asideSlot = keepSlot;
+      if (swap) this._placeAsides(plan.keep);
     }
     const prefetch = deferClose ? this._prefetchPage(p.id) : null;
     // Editor + Sub-Partials parallel laden. Sub-Karten (toolbar, find, synonyme,
@@ -103,7 +95,7 @@ export const pageMethods = {
       sw = deferClose ? await startViewSwitch(partials) : null;
       const [editorReady] = await Promise.all([
         ...partials.map(n => this._ensurePartial(n)),
-        aside && this._ensurePartial(asidePartial(aside)),
+        ...plan.show.map(slot => this._ensurePartial(asidePartial(slot))),
         prefetch && Promise.race([prefetch.promise, new Promise(r => setTimeout(r, PREFETCH_WAIT_MS))]),
       ]);
       // Während der Awaits wurde etwas anderes gewählt. Dieser Aufruf ist dann
@@ -113,8 +105,8 @@ export const pageMethods = {
       if (!current()) {
         if (!swap || this.currentPage !== p) return;
         this._clearRemoteEditMark?.(p.id);
-        offerAsideRestore(p.id, keepOpen ? null : memo);
-        if (aside) this.asideSlot = aside;
+        offerAsideRestore(p.id, plan.views);
+        if (plan.show.length) this._placeAsides(plan.show);
         this.analysisOut = '';
         loaded = this._loadCurrentPageContent(p, { prefetch });
       } else {
@@ -134,11 +126,11 @@ export const pageMethods = {
         // synchron an — Umschalten und Inhalt landen im selben Render.
         const flip = () => {
           if (!current()) return;
-          this._closeOtherMainCards(null, { resetPage: deferClose });
+          this._closeOtherMainCards(null, { resetPage: deferClose, keepAblage });
           this.currentPage = p;
           this._clearRemoteEditMark?.(p.id);
-          offerAsideRestore(p.id, keepOpen ? null : memo);
-          if (aside) this.asideSlot = aside;
+          offerAsideRestore(p.id, plan.views);
+          if (plan.show.length) this._placeAsides(plan.show);
           this.showEditorCard = true;
           this.analysisOut = '';
           loaded = this._loadCurrentPageContent(p, { prefetch });
@@ -152,7 +144,7 @@ export const pageMethods = {
     }
     if (!loaded) return;
     if (!skipCardScroll) this.$nextTick(() => this._scrollToEditorCard());
-    if (memo?.slot) this.$nextTick(() => flushAsideRestore());
+    if (plan.views.length) this.$nextTick(() => flushAsideRestore());
 
     if (typeof this._trackPageUsage === 'function' && this.$store.nav.selectedBookId) {
       this._trackPageUsage(p.id, this.$store.nav.selectedBookId);
@@ -182,6 +174,8 @@ export const pageMethods = {
     // `currentPage` und hinge die Befunde von `p` an die neue.
     const stillHere = () => this.currentPage?.id === p.id;
     if (!stillHere()) return;
+    // Ein leerer Abschnitt hat keinen Chat (`canOpenPageAside`): der mitgegangene schliesst.
+    if (this.showChatCard && this.currentPageEmpty) this.closeAside('chat');
 
     // Prüfen ob ein Lektorat-Check-Job für diese Seite läuft (Server-seitig oder aus früherer Session)
     try {
@@ -350,7 +344,7 @@ export const pageMethods = {
 
   // Inline-Rename des Seitentitels aus dem Editor-Card-Header.
   async renameCurrentPage(ev) {
-    const newName = (ev?.target?.value || '').trim();
+    const newName = singleLineName(ev?.target?.value).trim();
     const page = this.currentPage;
     if (!page || !newName || page.name === newName) {
       if (page && ev?.target) ev.target.value = page?.name || '';
@@ -371,7 +365,7 @@ export const pageMethods = {
   // tree-context-menu.js#renameChapterById).
   // Liefert true bei Erfolg; der Fehler steht dann schon im Status.
   async renamePageById(pageId, newName) {
-    const name = (newName || '').trim();
+    const name = singleLineName(newName).trim();
     if (!pageId || !name) return false;
     const before = this.$store.nav.pages.find(p => p.id === pageId);
     const oldName = before?.name;
@@ -547,7 +541,7 @@ export const pageMethods = {
     // schliesst) und Referenz. Ohne Editor stuende sie sonst auf voller Breite.
     // Direkt aufs Feld, nicht ueber `_setAside`: der Lektorat-Snapshot gilt der
     // verlassenen Seite und wird unten verworfen.
-    this.asideSlot = null;
+    this._placeAsides([]);
     this.ideenChapterId = null;
     this.ideenScope = 'page';
     this._checkDoneBeforeChat = false;

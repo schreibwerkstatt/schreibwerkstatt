@@ -1,5 +1,5 @@
 // Unterzeile im Kopf des NOTEBOOK-Editors, gegen die ECHTE App: Speicheranzeige
-// («gespeichert …»), Plakette des Bearbeitungsstands und die Umfangs-Badges
+// («gespeichert …»), Plakette des Bearbeitungsstands und die Umfangsangaben
 // (Z, NS, W, T) stehen auf EINER Schrift-Grundlinie.
 //
 // WARUM GRUNDLINIE STATT BOX-MITTE: `.card-subline` zentriert die Boxen
@@ -16,12 +16,12 @@ const { enterNotebookEdit } = require('./_helpers/notebook');
 
 const SUB = '#editor-card .card-subline';
 
-test('Notebook-Kopf: Speicheranzeige, Stand-Plakette und Umfangs-Badges auf einer Grundlinie', async ({ page }) => {
+test('Notebook-Kopf: Speicheranzeige, Stand-Plakette und Umfangsangaben auf einer Grundlinie', async ({ page }) => {
   await enterNotebookEdit(page);
   await page.waitForFunction(() => window.Alpine.store('badges').editStatusChain.length > 0);
   await expect(page.locator(`${SUB} .save-indicator__text`)).toBeVisible();
   await expect(page.locator(`${SUB} .editor-edit-status__trigger`)).toBeVisible();
-  await expect(page.locator(`${SUB} .tok-stats .badge`).first()).toBeVisible();
+  await expect(page.locator(`${SUB} .tok-stats .size-text`).first()).toBeVisible();
 
   const lines = await page.evaluate((sel) => {
     const sub = document.querySelector(sel);
@@ -36,7 +36,7 @@ test('Notebook-Kopf: Speicheranzeige, Stand-Plakette und Umfangs-Badges auf eine
     return [
       ['save', sub.querySelector('.save-indicator__text')],
       ['status', sub.querySelector('.editor-edit-status__trigger')],
-      ...[...sub.querySelectorAll('.tok-stats .badge')].map((b, i) => ['badge' + i, b]),
+      ...[...sub.querySelectorAll('.tok-stats .size-text')].map((b, i) => ['badge' + i, b]),
     ].map(([name, el]) => ({ name, y: baseline(el) }));
   }, SUB);
 

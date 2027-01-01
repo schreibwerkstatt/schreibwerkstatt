@@ -1,10 +1,8 @@
 @layer components {
 /* === Ablage (docs/ablage.md) ================================================
-   Zwischenablage je Buch für aufgehobene Passagen. Drei Wirte, eine Liste:
-   Leiste neben dem Notebook-Editor (`.card--ablage.aside-split-aside`, Höhe
-   aus layout/aside-split.css) und Panel in der rechten Spalte des Bucheditors
-   (`.book-editor-ablage`, Mutex mit der Kommentar-Leiste), dazu das Panel
-   unter dem Kopf-Knopf auf jeder anderen Karte (`.ablage-panel`). Die Liste selbst
+   Zwischenablage je Buch für aufgehobene Passagen. Ein Panel (`#ablage-panel`):
+   zweiter Abschnitt einer offenen Leiste (Höhe aus layout/aside-split.css) oder
+   oben rechts am Fensterrand (`.ablage-hang` > `.ablage-popover`). Die Liste
    (partials/ablage-list.html) folgt DESIGN.md «Listenzeile mit Anriss»:
    Kopf (Herkunft + ⋯) → Anriss → Notiz → Fuss (wer, wann, Länge, Vermerk
    «eingefügt», Einfügen). Darüber die Suche als `.filter-bar`. */
@@ -106,74 +104,41 @@
 }
 .ablage-item-copy { margin-inline-start: auto; }
 
-/* --- Panel unter dem Kopf-Knopf -------------------------------------------
-   Klappt auf und zu wie ein Menü (ablage/ablage-panel.js). Es endet über dem
-   unteren Bildschirmdrittel, damit das Eingabefeld eines Chats sichtbar bleibt. */
-.ablage-panel {
-  position: fixed;
-  top: var(--ablage-panel-top, var(--space-sm));
-  right: var(--space-sm);
-  z-index: var(--z-popover);
-  display: flex;
-  flex-direction: column;
-  width: 25rem;
-  max-width: calc(100vw - 2 * var(--space-sm));
-  max-height: 60dvh;
-  padding: var(--space-md);
-  background: var(--color-surface);
-  border: var(--border-thin) solid var(--color-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-md);
-}
-.ablage-panel__scroll {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-/* --- Bucheditor: Panel als dritte Rasterspalte ---------------------------
-   Gleiche Spaltenbreite wie die Kommentar-Leiste (--book-editor-rail-w aus
-   book/book-editor.css). Anders als die Kommentare ist die Ablage nicht an
-   Textstellen verankert: sie klebt und scrollt selbst. */
-.book-editor-layout--ablage {
-  grid-template-columns: var(--book-editor-outline-w) minmax(0, 1fr) var(--book-editor-rail-w);
-}
-.book-editor-layout--ablage.book-editor-layout--no-outline {
-  grid-template-columns: minmax(0, 1fr) var(--book-editor-rail-w);
-}
-
-.book-editor-ablage {
+/* Platz oben rechts (`data-ablage-dock="top"`, index.html): höhenlos unter dem Kopf,
+   klebt beim Scrollen am Fensterrand. Im Vollbild eines Boards oder des Bucheditors
+   gibt es den Kopf nicht, dort hängt sie am Rand der Karte. */
+.ablage-hang {
   position: sticky;
-  top: var(--space-sm);
-  align-self: start;
-  display: flex;
-  flex-direction: column;
-  max-height: calc(100dvh - var(--sticky-top) - var(--sticky-bottom));
-  padding-inline-start: var(--space-md);
-  border-inline-start: 1px solid var(--color-border);
+  top: var(--sticky-top);
+  height: 0;
+  z-index: var(--z-popover);
 }
-.book-editor-ablage__scroll {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+.ablage-hang--fullscreen {
+  position: fixed;
+  right: var(--space-lg);
 }
 
-/* Schmal: wie die Kommentar-Leiste eine Spalte; das Panel steht über dem
-   Stream (gezielt geöffnet), mit eigener Höhe statt klebend. */
-@media (max-width: 800px) {
-  .book-editor-layout--ablage,
-  .book-editor-layout--ablage.book-editor-layout--no-outline { grid-template-columns: minmax(0, 1fr); }
-  .book-editor-ablage {
-    order: -1;
-    position: static;
-    max-height: 50dvh;
-    padding-inline-start: 0;
-    border-inline-start: none;
-    border-bottom: 1px solid var(--color-border);
-    padding-block-end: var(--space-md);
+/* Lage und Rahmen mit den Kopf-Popovers (book/header-actions.css), hier Breite und
+   Innenraum. Es endet über dem unteren Bildschirmdrittel, damit ein Eingabefeld
+   darunter sichtbar bleibt. */
+.ablage-popover {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-md);
+}
+@media (min-width: 601px) {
+  /* Unter dem Kartenkopf: sie bleibt offen stehen und verdeckte sonst dessen Knöpfe
+     (Bearbeiten, Speichern, Chat). Der Umschliesser schlägt die Lage der Kopf-Popovers. */
+  .ablage-hang > .ablage-popover { top: 5rem; }
+  .ablage-popover {
+    width: 25rem;
+    max-height: 60dvh;
   }
 }
-
+.ablage-popover > .ablage-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 }

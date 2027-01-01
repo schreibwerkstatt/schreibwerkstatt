@@ -14,6 +14,7 @@ const { bookParamHandler } = require('../lib/log-context');
 const { toIntId } = require('../lib/validate');
 const { cleanFragment } = require('../lib/clean-page-body');
 const { transferPassage } = require('../lib/passage-transfer');
+const { mapPaced } = require('../lib/yield-loop');
 const { emitBookMeta } = require('../lib/book-events');
 const stash = require('../db/book-stash');
 const { passageHasContent, stashText, stashPreview, stashCharCount, stashNeedsNotebook, STASH_NOTE_MAX } = require('../lib/ablage-text');
@@ -66,11 +67,18 @@ function _matches({ entry, text }, q) {
 // Bilder kopiert die Passage nur aus Büchern, die der User lesen darf.
 const _canReadBook = (req) => (bookId) => !!resolveBookRole(req, bookId);
 
-router.get('/:book_id', aclParamGuard('viewer'), (req, res) => {
+// In Scheiben: 50 grosse Passagen am Stück hielten den Server rund 225 ms an.
+async function _listEntries(bookId, q) {
+  const rows = await mapPaced(stash.listStash(bookId), (row) => {
+    const r = _listEntry(row);
+    return !q || _matches(r, q) ? r.entry : null;
+  });
+  return rows.filter(Boolean);
+}
+
+router.get('/:book_id', aclParamGuard('viewer'), async (req, res) => {
   const q = typeof req.query.q === 'string' ? req.query.q.trim().toLocaleLowerCase() : '';
-  let rows = stash.listStash(req.bookId).map(_listEntry);
-  if (q) rows = rows.filter((r) => _matches(r, q));
-  res.json({ entries: rows.map((r) => r.entry) });
+  res.json({ entries: await _listEntries(req.bookId, q) });
 });
 
 router.get('/:book_id/:id', aclParamGuard('viewer'), (req, res) => {
@@ -91,6 +99,21 @@ router.post('/:book_id', aclParamGuard('editor'), jsonBody, async (req, res) => 
   logger.info(`Ablage: Passage ${row.id} abgelegt (Abschnitt ${row.page_id ?? '-'}, ${html.length} Zeichen HTML).`);
   res.status(201).json(row);
 });
+
+// Mehrere löschen («Eingefügte löschen») und Gelöschtes zurückholen («Rückgängig»).
+// Body { ids }, Antwort { ids }: was wirklich betroffen war.
+for (const [path, apply, verb] of [
+  ['delete', stash.deleteStashEntries, 'gelöscht'],
+  ['restore', stash.restoreStashEntries, 'wiederhergestellt'],
+]) {
+  router.post(`/:book_id/${path}`, aclParamGuard('editor'), jsonBody, async (req, res) => {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(toIntId).filter(Boolean) : [];
+    if (!ids.length) return res.status(400).json({ error_code: 'INVALID_IDS' });
+    const done = await apply(req.bookId, ids);
+    logger.info(`Ablage: ${done.length} Passagen ${verb} (${done.join(', ') || '-'}).`);
+    res.json({ ids: done });
+  });
+}
 
 // Passage in die Ablage eines anderen Buchs legen (Kopie, das Original bleibt).
 // Lesen am Quellbuch, Schreiben am Zielbuch. Bilder und Notiz kommen mit, eigene
@@ -145,3 +168,4 @@ router.delete('/:book_id/:id', aclParamGuard('editor'), async (req, res) => {
 module.exports = router;
 module.exports._normalizePassage = normalizePassage;
 module.exports._normalizeNote = normalizeNote;
+module.exports._listEntries = _listEntries;

@@ -67,7 +67,7 @@
 <!-- Umfang wie in der Sidebar; zwischen Plakette und Auswahlfeldern, damit er
      in allen Zeilen in derselben Spalte steht. -->
 <template x-if="$app.tokEsts[page.id]">
-  <span class="badge badge--sm badge-neutral organizer-length" x-text="$app.charBadge($app.tokEsts[page.id].chars)"></span>
+  <span class="size-text" x-text="$app.charBadge($app.tokEsts[page.id].chars)"></span>
 </template>
 <template x-if="redaktionEnabled">
   <span class="organizer-redaktion display-contents">

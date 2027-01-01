@@ -24,7 +24,9 @@ function deferred() {
 
 // SortableJS-Prototyp mit dem, was patchSortableOnce umhuellt.
 class FakeSortable {
+  constructor() { this.el = {}; }
   _onDragOver() {}
+  _onDrop() { FakeSortable.active = null; FakeSortable.dragged = null; }
   destroy() { this.destroyed = true; return 'weg'; }
 }
 patchSortableOnce(FakeSortable);
@@ -129,4 +131,33 @@ test('onEnd der Boards reicht das Promise seines Speicherns weiter', () => {
       else assert.match(m[4], /^this\.\w+SortEnd\(evt\),$/, f);
     }
   }
+});
+
+// Die Klick-Sperre selbst sitzt in SortableJS; in der App: ideen-board.spec.js (Drag in den Baum).
+test('Klick-Sperre: nachgemeldeter Klick nur, wenn kein anderer sie aufhebt', async () => {
+  const sent = [];
+  const win = new EventTarget();
+  const before = { window: globalThis.window, document: globalThis.document, MouseEvent: globalThis.MouseEvent };
+  globalThis.window = win;
+  globalThis.document = { body: { dispatchEvent: (e) => sent.push(e.type) } };
+  globalThis.MouseEvent = Event;
+  const drag = async ({ over, click = false, active = true, evt = {} }) => {
+    sent.length = 0;
+    const s = new FakeSortable();
+    FakeSortable.dragged = { contains: (t) => t === 'selbst' };
+    FakeSortable.active = active ? s : null;
+    s._onDragOver({ target: over });
+    s._onDrop(evt);
+    if (click) win.dispatchEvent(new Event('click'));
+    await new Promise(r => setTimeout(r, 5));
+    return sent.length;
+  };
+  try {
+    assert.equal(await drag({ over: 'selbst' }), 1, 'neben dem Board abgelegt');
+    assert.equal(await drag({ over: 'selbst', click: true }), 0, 'Browser hat selbst geklickt');
+    assert.equal(await drag({ over: 'nachbar' }), 0, 'Sperre schon aufgehoben');
+    assert.equal(await drag({ over: 'selbst' }), 1, 'der vorige Zug wirkt nicht nach');
+    assert.equal(await drag({ over: 'selbst', active: false }), 0, 'nur gegriffen, kein Zug');
+    assert.equal(await drag({ over: 'selbst', evt: null }), 0, 'destroy() statt Loslassen');
+  } finally { Object.assign(globalThis, before); }
 });

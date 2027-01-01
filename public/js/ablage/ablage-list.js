@@ -16,7 +16,7 @@
 
 import { fetchJson, sendJson } from '../utils/net.js';
 import { fmtDateTime } from '../utils/date.js';
-import { tRaw, tErrorRaw } from '../i18n.js';
+import { tRaw, tnRaw, tErrorRaw } from '../i18n.js';
 import { EVT } from '../events.js';
 import { selectedBookId as _bookId, loadToken } from '../cards/book-guard.js';
 import { STASH_MAX_HTML, STASH_NOTE_MAX } from './ablage-text.js';
@@ -33,6 +33,7 @@ export const ablageListState = () => ({
   ablageVisible: false,
   ablageBusyId: null,
   ablageQuery: '',
+  ablageNotInserted: false, // Filter «Nicht eingefügt»
   ablageNoteId: null,
   ablageNoteDraft: '',
   ablageNoteBusy: false,
@@ -83,9 +84,10 @@ export async function stashPassage(html, { pageId = null } = {}) {
   }
 }
 
-/** Rückmeldung als Toast (`severity`: 'ok' | 'warn' | 'err'). */
-export function stashToast(message, severity = 'ok') {
-  window.__app?._showJobToast?.({ message, severity, jobType: 'ablage', bookId: _bookId() });
+/** Rückmeldung als Toast (`severity`: 'ok' | 'warn' | 'err'). `action`: Knopf
+ *  `{ label, run }` darin. */
+export function stashToast(message, severity = 'ok', action = null) {
+  window.__app?._showJobToast?.({ message, severity, jobType: 'ablage', bookId: _bookId(), action });
 }
 
 export const ablageListMethods = {
@@ -114,7 +116,7 @@ export const ablageListMethods = {
       clearTimeout(this._ablageQueryTimer);
       Object.assign(this, {
         ablageEntries: [], ablageError: '', ablageLoadedFor: null, ablageBusyId: null,
-        ablageQuery: '', ablageNoteId: null, ablageNoteDraft: '',
+        ablageQuery: '', ablageNotInserted: false, ablageNoteId: null, ablageNoteDraft: '',
       });
       if (this.ablageVisible) this.ablageLoad();
     }, { signal });
@@ -162,6 +164,15 @@ export const ablageListMethods = {
     return this.ablageLoad({ quiet: true, showError: true });
   },
 
+  // Was die Liste zeigt: die geladenen Einträge, auf Wunsch ohne schon Eingefügtes.
+  ablageShownEntries() {
+    return this.ablageNotInserted ? this.ablageEntries.filter((x) => !x.inserted_at) : this.ablageEntries;
+  },
+
+  ablageInsertedEntries() {
+    return this.ablageEntries.filter((x) => x.inserted_at);
+  },
+
   ablageDate(entry) {
     return fmtDateTime(entry.created_at, window.Alpine?.store('shell')?.uiLocale || 'de') || '';
   },
@@ -201,8 +212,42 @@ export const ablageListMethods = {
   async ablageDelete(entry) {
     if (!entry || this.ablageBusyId) return;
     const app = window.__app;
+    const bookId = _bookId();
     const ok = await app.appConfirm({ message: tRaw('ablage.deleteConfirm'), danger: true });
-    if (ok) await this._ablageRemove(entry);
+    if (ok && await this._ablageRemove(entry, { bookId })) this._ablageOfferUndo([entry.id], bookId);
+  },
+
+  // «Eingefügte löschen»: genau die Einträge, die die Rückfrage gezählt hat.
+  async ablageDeleteInserted() {
+    const ids = this.ablageInsertedEntries().map((x) => x.id);
+    if (!ids.length || this.ablageBusyId) return;
+    const bookId = _bookId();
+    if (!await window.__app.appConfirm({ message: tnRaw('ablage.deleteInsertedConfirm', ids.length), danger: true })) return;
+    this.ablageBusyId = 'all';
+    try {
+      const { ids: gone } = await sendJson(`/stash/${bookId}/delete`, 'POST', { ids });
+      this.ablageEntries = this.ablageEntries.filter((x) => !ids.includes(x.id));
+      _changed(bookId);
+      if (gone.length) this._ablageOfferUndo(gone, bookId);
+    } catch (e) {
+      stashToast(stashErrorMessage(e, 'ablage.error.deleteInserted'), 'err');
+    } finally {
+      this.ablageBusyId = null;
+    }
+  },
+
+  _ablageOfferUndo(ids, bookId) {
+    stashToast(tnRaw('ablage.deleted', ids.length), 'ok', { label: tRaw('common.undo'), run: () => this._ablageRestore(ids, bookId) });
+  },
+
+  async _ablageRestore(ids, bookId) {
+    try {
+      await sendJson(`/stash/${bookId}/restore`, 'POST', { ids });
+      _changed(bookId);
+      stashToast(tnRaw('ablage.restored', ids.length), 'ok');
+    } catch (e) {
+      stashToast(stashErrorMessage(e, 'ablage.error.restore'), 'err');
+    }
   },
 
   // Eintrag löschen, Fehler als Toast. `toPageId`: Abschnitt, in den die Passage

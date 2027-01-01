@@ -70,11 +70,13 @@
     <button type="button" class="btn-compact" @click="reloadStructure()" x-text="$app.t('bookEditor.structureReload')"></button>
   </div>
 
+  <!-- Ablage im Vollbild (ablage/ablage-panel.js). -->
+  <div class="ablage-hang ablage-hang--fullscreen" data-ablage-hang></div>
   <!-- @include book-editor-scope -->
   <div class="book-editor-layout"
        :class="{ 'book-editor-layout--no-outline': !outlineShown(),
                  'book-editor-layout--comments': commentRailShown() && commentPaneMode !== 'flat',
-                 'book-editor-layout--comments-flat': commentRailShown() && commentPaneMode === 'flat', 'book-editor-layout--ablage': ablageOpen }"
+                 'book-editor-layout--comments-flat': commentRailShown() && commentPaneMode === 'flat' }"
        x-show="!loading && blocks.length > 0">
 
     <!-- Outline / Inhaltsverzeichnis -->
@@ -147,7 +149,7 @@
             <div class="book-editor-page-header" @contextmenu="$app.openPageContextMenu($event, block.pageId)" x-long-press>
               <span class="book-editor-page-name edit-status-meter" :class="$app.editStatusClass($app.pageEditStatus(block.pageId))" :data-tip="$app.editStatusTipLine($app.pageEditStatus(block.pageId)) || null" x-text="block.dupTitle ? '' : block.name"></span><span x-page-copresence="block.pageId"></span>
               <span x-show="$store.badges.ideenCounts[block.pageId] > 0" class="count-badge count-badge--outline ideen-count-badge internal-link"
-                    @click.stop="$app.openIdeenForPage(block.pageId)" x-text="$store.badges.ideenCounts[block.pageId]"
+                    data-hotkey="pageIdeen" :data-hotkey-label="$app.t('ideen.title')" @click.stop="$app.openIdeenForPage(block.pageId)" x-text="$store.badges.ideenCounts[block.pageId]"
                     :data-tip="$app.t('ideen.openCountTitle', { n: $store.badges.ideenCounts[block.pageId] })"></span>
               <span class="book-editor-page-status"
                     :class="'book-editor-page-status--' + blockStatus(block)"
@@ -258,7 +260,6 @@
       </template>
       </div><!-- /.book-editor-comments__layer -->
     </aside>
-    <!-- @include book-editor-ablage -->
   </div><!-- /.book-editor-layout -->
 
   <!-- Allgemeine (nicht-verankerte) Kommentare des ganzen Buchs (alle Link-Scopes).

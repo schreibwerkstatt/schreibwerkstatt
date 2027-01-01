@@ -12,7 +12,7 @@
       <span class="card-subline" x-show="$store.kontinuitaet.openCount($app.currentPage?.id) > 0"
             x-text="$app.t('kontinuitaet.openCount', { n: $store.kontinuitaet.openCount($app.currentPage?.id) })"></span>
     </div>
-    <button type="button" class="btn-card-close" @click="$app.closeAside()" :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+    <button type="button" class="btn-card-close" @click="$app.closeAside('kontinuitaet')" :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
   </div>
 
   <div class="card-section kont-aside-scroll aside-split-scroll" tabindex="0" :aria-label="$app.t('kontinuitaet.title')" @keydown.escape="$app.returnFromAside($event)">

@@ -166,7 +166,7 @@
   color: var(--color-muted);
   /* Ganzzahlige Zeilenhöhe für die ganze Zeile: 1.4 × 11 px ergäbe 15,4 px, der
      Browser rundet den Abstand über der Schrift je Element anders ab, und
-     Speicheranzeige, Stand-Plakette und Umfangs-Badges stünden nicht auf einer
+     Speicheranzeige, Stand-Plakette und Umfangsangaben stünden nicht auf einer
      Grundlinie. 16 px lässt bei Inter 11 px oben und unten je 1 px.
      Gegated: tests/e2e-app/notebook-subline-baseline.spec.js. */
   line-height: 16px;

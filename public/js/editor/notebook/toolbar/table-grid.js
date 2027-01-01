@@ -15,7 +15,7 @@
 // ZELL-ADRESSE im Template: `data-cell="r:c"`, die Kopfzeile ist r = -1.
 
 import {
-  TABLE_ALIGNS, TABLE_MAX_COLS, TABLE_MAX_ROWS,
+  TABLE_ALIGNS, TABLE_MAX_COLS, TABLE_MAX_ROWS, blankCell,
 } from '../../../table/table-html.js';
 import { isImeComposing } from '../../../utils/keys.js';
 import { escHtml } from '../../../utils/escape.js';
@@ -26,8 +26,6 @@ const nextId = () => `t${++_seq}`;
 // Icon je Ausrichtung (icons.svg), ausgeschrieben — das Sprite-Gate prueft
 // nur statische Namen.
 const ALIGN_ICONS = { left: 'align-left', center: 'align-center', right: 'align-right' };
-
-const blankCell = () => ({ html: '', text: '', origText: '', align: null, rich: false });
 
 const normWs = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 
@@ -43,9 +41,18 @@ function moveIn(arr, i, dir) {
 /** Tabulator-getrennter Text (Excel, Sheets, Numbers) als Zeilen × Zellen.
  *  Versteht die Anfuehrungszeichen, mit denen Excel Zellen mit Zeilenumbruch
  *  oder Tab einschliesst (`""` = ein Anfuehrungszeichen). Ein Umbruch IN einer
- *  Zelle wird zum Leerzeichen — das Feld ist einzeilig. Eine abschliessende
- *  Leerzeile (Excel haengt eine an) faellt weg. */
+ *  Zelle wird zum Leerzeichen — das Feld ist einzeilig. Ein `"` am Zellanfang,
+ *  dem kein solcher Einschluss folgt (Text aus Word, Markdown), ist Text. Eine
+ *  abschliessende Leerzeile (Excel haengt eine an) faellt weg. */
 export function parseTsv(text) {
+  // Eingeschlossen ist eine Zelle nur, wenn hinter dem schliessenden
+  // Anfuehrungszeichen die Zelle auch endet.
+  const isQuoted = (from) => {
+    for (let j = src.indexOf('"', from + 1); j !== -1; j = src.indexOf('"', j + 2)) {
+      if (src[j + 1] !== '"') return j + 1 >= src.length || src[j + 1] === '\t' || src[j + 1] === '\n';
+    }
+    return false;
+  };
   const src = String(text || '').replace(/\r\n?/g, '\n');
   const rows = [];
   let row = [];
@@ -60,7 +67,7 @@ export function parseTsv(text) {
       cell += ch === '\n' || ch === '\t' ? ' ' : ch;
       continue;
     }
-    if (ch === '"' && atCellStart) { quoted = true; atCellStart = false; continue; }
+    if (ch === '"' && atCellStart && isQuoted(i)) { quoted = true; atCellStart = false; continue; }
     if (ch === '\t') { row.push(cell); cell = ''; atCellStart = true; continue; }
     if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; atCellStart = true; continue; }
     cell += ch;
@@ -82,7 +89,7 @@ export const tableGridMethods = {
     this.tableColIds = (m?.align || []).map(nextId);
   },
 
-  // ── Struktur ──────────────────────────────────────────────────────────────
+  // ── Struktur (jede Aenderung ist ein Undo-Schritt, table-history.js) ──────────────────────────────────────────────────────────────
 
   tableCols() {
     return this.tableModelState?.align?.length || 0;
@@ -102,11 +109,13 @@ export const tableGridMethods = {
     const m = this.tableModelState;
     if (!m || !this.tableCanAddCol()) return;
     const i = Math.max(0, Math.min(at, this.tableCols()));
-    m.align.splice(i, 0, 'left');
-    if (m.header) m.header.splice(i, 0, blankCell());
-    if (this._tableHeaderStash) this._tableHeaderStash.splice(i, 0, blankCell());
-    for (const r of m.rows) r.splice(i, 0, blankCell());
-    this.tableColIds.splice(i, 0, nextId());
+    this._tableStep(() => {
+      m.align.splice(i, 0, 'left');
+      if (m.header) m.header.splice(i, 0, blankCell());
+      if (this._tableHeaderStash) this._tableHeaderStash.splice(i, 0, blankCell());
+      for (const r of m.rows) r.splice(i, 0, blankCell());
+      this.tableColIds.splice(i, 0, nextId());
+    });
   },
 
   tableAddCol() { this.tableInsertCol(); },
@@ -114,22 +123,27 @@ export const tableGridMethods = {
   tableRemoveCol(i) {
     const m = this.tableModelState;
     if (!m || !this.tableCanRemoveCol()) return;
-    m.align.splice(i, 1);
-    if (m.header) m.header.splice(i, 1);
-    if (this._tableHeaderStash) this._tableHeaderStash.splice(i, 1);
-    for (const r of m.rows) r.splice(i, 1);
-    this.tableColIds.splice(i, 1);
+    this._tableStep(() => {
+      m.align.splice(i, 1);
+      if (m.header) m.header.splice(i, 1);
+      if (this._tableHeaderStash) this._tableHeaderStash.splice(i, 1);
+      for (const r of m.rows) r.splice(i, 1);
+      this.tableColIds.splice(i, 1);
+    });
   },
 
   /** Spalte `i` nach links (−1) oder rechts (+1). Ausrichtung, Kopf, Stash und
    *  jede Zeile wandern mit — sonst stuende der Kopf ueber fremden Daten. */
   tableMoveCol(i, dir) {
     const m = this.tableModelState;
-    if (!m || !moveIn(m.align, i, dir)) return;
-    if (m.header) moveIn(m.header, i, dir);
-    if (this._tableHeaderStash) moveIn(this._tableHeaderStash, i, dir);
-    for (const r of m.rows) moveIn(r, i, dir);
-    moveIn(this.tableColIds, i, dir);
+    if (!m) return;
+    this._tableStep(() => {
+      if (!moveIn(m.align, i, dir)) return;
+      if (m.header) moveIn(m.header, i, dir);
+      if (this._tableHeaderStash) moveIn(this._tableHeaderStash, i, dir);
+      for (const r of m.rows) moveIn(r, i, dir);
+      moveIn(this.tableColIds, i, dir);
+    });
   },
 
   /** Leere Zeile an Position `at` (Default: unten anhaengen). */
@@ -137,8 +151,10 @@ export const tableGridMethods = {
     const m = this.tableModelState;
     if (!m || !this.tableCanAddRow()) return;
     const i = Math.max(0, Math.min(at, m.rows.length));
-    m.rows.splice(i, 0, Array.from({ length: this.tableCols() }, blankCell));
-    this.tableRowIds.splice(i, 0, nextId());
+    this._tableStep(() => {
+      m.rows.splice(i, 0, Array.from({ length: this.tableCols() }, blankCell));
+      this.tableRowIds.splice(i, 0, nextId());
+    });
   },
 
   tableAddRow() { this.tableInsertRow(); },
@@ -146,14 +162,18 @@ export const tableGridMethods = {
   tableRemoveRow(i) {
     const m = this.tableModelState;
     if (!m || !this.tableCanRemoveRow()) return;
-    m.rows.splice(i, 1);
-    this.tableRowIds.splice(i, 1);
+    this._tableStep(() => {
+      m.rows.splice(i, 1);
+      this.tableRowIds.splice(i, 1);
+    });
   },
 
   tableMoveRow(i, dir) {
     const m = this.tableModelState;
-    if (!m || !moveIn(m.rows, i, dir)) return;
-    moveIn(this.tableRowIds, i, dir);
+    if (!m) return;
+    this._tableStep(() => {
+      if (moveIn(m.rows, i, dir)) moveIn(this.tableRowIds, i, dir);
+    });
   },
 
   /** Kopfzeile an-/abschalten. Beim Abschalten wandert sie NICHT in die Daten —
@@ -164,16 +184,14 @@ export const tableGridMethods = {
   tableToggleHeader() {
     const m = this.tableModelState;
     if (!m) return;
-    if (m.header) {
+    this._tableStep(() => {
+      const stash = this._tableHeaderStash;
       this._tableHeaderStash = m.header;
-      m.header = null;
-      return;
-    }
-    const stash = this._tableHeaderStash;
-    this._tableHeaderStash = null;
-    m.header = stash && stash.length === this.tableCols()
-      ? stash
-      : Array.from({ length: this.tableCols() }, blankCell);
+      if (m.header) { m.header = null; return; }
+      m.header = stash && stash.length === this.tableCols()
+        ? stash
+        : Array.from({ length: this.tableCols() }, blankCell);
+    });
   },
 
   tableHasHeader() {
@@ -201,7 +219,7 @@ export const tableGridMethods = {
   tableSetAlign(i, align) {
     const m = this.tableModelState;
     if (!m || !TABLE_ALIGNS.includes(align)) return;
-    m.align[i] = align;
+    this._tableStep(() => { m.align[i] = align; });
   },
 
   /** Beschriftung traegt noch ihre Auszeichnung (Beleg, Querverweis, kursiv …)
@@ -316,14 +334,16 @@ export const tableGridMethods = {
     const widest = Math.max(...grid.map(row => row.length));
     // Ueber dem Deckel faellt der Rest weg — das sagen, statt still zu kuerzen.
     if (c0 + widest > TABLE_MAX_COLS || r0 + grid.length > TABLE_MAX_ROWS) this._tablePasteTruncatedToast();
-    while (this.tableCols() < c0 + widest && this.tableCanAddCol()) this.tableInsertCol();
-    const lastRow = r0 + grid.length - 1;
-    while (m.rows.length - 1 < lastRow && this.tableCanAddRow()) this.tableInsertRow();
-    grid.forEach((line, i) => {
-      const r = r0 + i;
-      const target = r === -1 ? m.header : m.rows[r];
-      if (!target) return;
-      line.forEach((val, j) => this.tableSetCell(target[c0 + j], val));
+    this._tableStep(() => {
+      while (this.tableCols() < c0 + widest && this.tableCanAddCol()) this.tableInsertCol();
+      const lastRow = r0 + grid.length - 1;
+      while (m.rows.length - 1 < lastRow && this.tableCanAddRow()) this.tableInsertRow();
+      grid.forEach((line, i) => {
+        const r = r0 + i;
+        const target = r === -1 ? m.header : m.rows[r];
+        if (!target) return;
+        line.forEach((val, j) => this.tableSetCell(target[c0 + j], val));
+      });
     });
     // Eingabefelder binden `:value` — das Feld mit dem Fokus zeigt den neuen
     // Wert erst nach dem Render.

@@ -130,10 +130,13 @@ export const featuresUsageMethods = {
     // Sichtbarkeit, nicht Belegung: `asideSlot` bleibt stehen, während die
     // Leiste mit ihrer Wirtskarte ausgeblendet ist (app-root-getters.js).
     const open = [];
-    if (this.editorAsideOpen) open.push(this.asideSlot);
+    if (this.editorAsideOpen) open.push(...[this.asideSlot, this.asideSecond, this.asideSecond && 'pair'].filter(Boolean));
+    const dock = (this.showEditorCard || this.showBookEditorCard) && this.ablageDock();
+    if (dock) open.push('ablage');
+    if (dock && dock !== 'top') open.push('pair-ablage');
     if (this.kapitelAsideOpen) open.push('ideen-chapter');
     if (this.showEditorCard && this.checkDone) open.push('lektorat');
-    if (this.showEditorCard && this.pageCommentRailOpen) open.push('comments');
+    if (this.showEditorCard && this.pageCommentRailOpen && !this.commentsTucked) open.push('comments');
     return open;
   },
 

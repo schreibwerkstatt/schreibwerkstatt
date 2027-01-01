@@ -1,19 +1,19 @@
 // Kopf-Popovers oben rechts (Komplettanalyse ⋯, Schreibsprint, Tagesziel-Ring,
-// Avatar-Menü) gegen die ECHTE App mit vollem CSS.
+// Ablage, Avatar-Menü) gegen die ECHTE App mit vollem CSS.
 //
 // Warum diese Schicht: Rahmen und Breite entstehen aus der Kaskade mehrerer
 // Dateien (header-actions.css, komplett-status.css, Tokens) — ein Unit-Test
 // sieht nur eine davon. Geprüft wird der berechnete Stil.
 //
 // Rahmen nach DESIGN.md (Popover-Menüs): `--radius-lg`, `--shadow-md`, für alle
-// vier derselbe. Das Komplettanalyse-Panel hat eine feste Breite (Status und
+// fünf derselbe. Das Komplettanalyse-Panel hat eine feste Breite (Status und
 // Token-Zähler ändern sich im Poll-Takt), aber nicht breiter als 17rem.
 
 const { test, expect } = require('@playwright/test');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
-const POPOVERS = ['komplett-status-panel', 'avatar-menu-panel', 'today-ring-popover', 'header-sprint-popover'];
+const POPOVERS = ['komplett-status-panel', 'avatar-menu-panel', 'today-ring-popover', 'ablage-popover', 'header-sprint-popover'];
 
 test.beforeEach(async ({ page }) => {
   attachConsoleGuard(page);

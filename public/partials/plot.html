@@ -15,7 +15,7 @@
 -->
 <div class="aside-split main-aside-split aside-split--aside-first plot-split fullscreen-shell" id="plot-split"
      x-data="plotCard" x-show="$app.showPlotCard" x-cloak
-     x-aside-resize :class="{ 'aside-split--on': plotChatOpen }">
+     x-aside-resize="'asideZoom'" :class="{ 'aside-split--on': plotChatOpen, 'aside-split--zoom': chatPanelZoom }">
 <div class="card card--plot" :class="{ 'plot--compact': plotDensity === 'compact' }">
   <div class="card-header card-header--subline">
     <div class="card-header-titlebar">
@@ -197,5 +197,10 @@
   <!-- @include plot-actions-menu -->
 </div><!-- /.card--plot -->
 
+<div :class="$app.ablageDock() === 'plot' ? 'aside-split-stack' : 'display-contents'" x-effect="$store.shell.boardChats.plot = plotChatOpen">
+<div class="display-contents" data-ablage-dock="plot"></div>
 <!-- @include plot-chat -->
+<div class="aside-stack-handle" x-aside-stack-resize></div>
+</div>
+<div class="ablage-hang ablage-hang--fullscreen" data-ablage-hang></div>
 </div><!-- /.plot-split -->

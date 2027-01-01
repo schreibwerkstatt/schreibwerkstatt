@@ -28,6 +28,7 @@ const {
   cleanStr, normalizeUrls, normalizeTags, normalizeTitleForMatch,
 } = require('../../lib/research-validate');
 const { findDuplicateItem } = require('../../db/research-items');
+const { resolveProposalLinks } = require('../../db/research-link-resolve');
 const { normalizeUrl } = require('../../lib/url-normalize');
 const { WEB_TOOLS } = require('./research-web-tools');
 const { snipText: _snip } = require('./chat-tools/tools-research');
@@ -54,7 +55,8 @@ function tool_propose_research_item(input, ctx) {
   const title = cleanStr(input.title, TITLE_MAX) || '';
   const body = cleanStr(input.body, BODY_MAX) || '';
   const source = cleanStr(input.source, SOURCE_MAX) || '';
-  const tags = normalizeTags(input.tags);
+  // Figuren/Orte als Schlagwort werden zur Verknüpfung (db/research-link-resolve.js).
+  const { links, tags, unresolved } = resolveProposalLinks({ links: input.links, tags: normalizeTags(input.tags) }, ctx);
 
   // Normalisierung (http(s)-only, Dedup, Cap, Label) geteilt mit POST /research
   // über lib/research-validate — so kann der Vorschlag nicht andere Regeln
@@ -82,7 +84,7 @@ function tool_propose_research_item(input, ctx) {
     return { ok: false, error: 'Ein Vorschlag mit dieser URL steht in dieser Antwort schon — ergänze ihn nicht doppelt.', errorKey: 'chat.toolError.proposalDuplicate' };
   }
 
-  const proposal = { kind, title, body, urls, source, tags };
+  const proposal = { kind, title, body, urls, source, tags, ...(links.length ? { links } : {}) };
   // Abgleich mit dem Archiv (gleiche URL oder wortgleicher Titel): der Vorschlag
   // bleibt stehen, trägt aber die Id des bestehenden Eintrags — das Frontend
   // zeigt „schon im Board" statt eines blinden Speichern-Knopfs.
@@ -94,6 +96,8 @@ function tool_propose_research_item(input, ctx) {
   ctx.proposals.push(proposal);
   return {
     ok: true, accepted_as_proposal: true, kind, title: title || urls[0]?.url || _snip(body, 60),
+    ...(links.length ? { verknuepft_mit: links.map(l => l.label) } : {}),
+    ...(unresolved.length ? { nicht_verknuepft: unresolved } : {}),
     ...(dup ? {
       already_in_archive: { id: dup.id, title: dup.title || '', match: dup.match },
       hinweis: 'Ein Eintrag mit dieser URL bzw. diesem Titel liegt schon im Archiv. Der User sieht das am Vorschlag; erwähne es in der Antwort.',

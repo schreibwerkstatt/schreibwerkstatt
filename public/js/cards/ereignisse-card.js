@@ -86,6 +86,7 @@ export function registerEreignisseCard() {
     // Deps. Reset bei jedem Daten-Reload via this._memos = {} im load-Pfad.
     _memos: {},
     _grafikRO: null,
+    _grafikRaf: 0,
     // Sichtbare Breite der Grafik (px, auf 16er abgerundet gegen Resize-Thrashing);
     // 0 = noch nicht gemessen.
     _grafikPx: 0,
@@ -153,12 +154,15 @@ export function registerEreignisseCard() {
         && !(Alpine.store('catalog').globalZeitstrahl || []).some(e => e.id === this.eventEditId), (gone) => { if (gone) this.dropGoneEventEdit(); });
       // Die Zeitgrafik rechnet in Pixeln und braucht die echte Breite des sichtbaren
       // Ausschnitts (nicht der Spur, die ist gezoomt breiter). Auf 16px abgerundet (aufgerundet scrollte die Grafik um den Rest), damit
-      // Sub-Pixel-Resizes nicht jedes Frame ein Re-Layout auslösen.
+      // Sub-Pixel-Resizes nicht jedes Frame ein Re-Layout auslösen. Übernommen erst im
+      // nächsten Frame: Neuzeichnen ändert die Höhe des beobachteten Ausschnitts, im
+      // Callback weckte sich der Observer damit selbst («ResizeObserver loop»).
       if (typeof ResizeObserver !== 'undefined') {
         this._grafikRO = new ResizeObserver((entries) => {
           const raw = entries[0]?.contentRect?.width || 0;
           const w = Math.floor(raw / 16) * 16;
-          if (w) this._grafikPx = w;
+          cancelAnimationFrame(this._grafikRaf);
+          if (w && w !== this._grafikPx) this._grafikRaf = requestAnimationFrame(() => { this._grafikPx = w; });
         });
         this.$nextTick(() => {
           if (this.$refs.grafikScroll) this._grafikRO.observe(this.$refs.grafikScroll);
@@ -170,6 +174,7 @@ export function registerEreignisseCard() {
       clearTimeout(this._msgTimer);
       this.closeActionMenu();
       this._grafikRO?.disconnect();
+      cancelAnimationFrame(this._grafikRaf);
       this._grafikRO = null;
       this._lifecycle?.destroy();
     },

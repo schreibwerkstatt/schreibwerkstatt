@@ -4,7 +4,7 @@
 // das nachgeladene Vendor-CSS und seine Position in der Kaskade, die SVG-Linien
 // von jsMind gegen das Theme-Token und die Kopplung Namensfeld ↔ Wurzel-Knoten
 // ueber den echten Alpine-Scope. Der Smoke oeffnet die Karte nur leer.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook, deleteDraftFigure } = require('./_helpers/app');
 
 const CARD = '.card--werkstatt';
@@ -30,30 +30,33 @@ async function openWerkstattWithDraft(page, name) {
 
 // @einzeldateien: prueft die Reihenfolge der einzelnen <link>-Tags, die das Bündel
 // zu einer CSS-Datei zusammenfasst.
-test('Vendor-CSS laedt mit der Werkstatt und steht vor dem App-CSS', async ({ page }) => {
-  await bootApp(page);
-  expect(await page.locator('link[href="vendor/jsmind-0.9.1.css"]').count(),
-    'kein Eager-Load in index.html').toBe(0);
+test.describe('Kaltstart', () => {
+  test.use({ freshApp: true });
+  test('Vendor-CSS laedt mit der Werkstatt und steht vor dem App-CSS', async ({ page }) => {
+    await bootApp(page);
+    expect(await page.locator('link[href="vendor/jsmind-0.9.1.css"]').count(),
+      'kein Eager-Load in index.html').toBe(0);
 
-  const draft = await openWerkstattWithDraft(page, `CSS-Probe ${RUN}`);
-  try {
-    const order = await page.evaluate(() => {
-      const links = [...document.head.querySelectorAll('link[rel="stylesheet"]')].map(l => l.getAttribute('href'));
-      return { vendor: links.indexOf('vendor/jsmind-0.9.1.css'), app: links.indexOf('css/entities/figur-werkstatt.css') };
-    });
-    expect(order.vendor).toBeGreaterThanOrEqual(0);
-    expect(order.vendor, 'figur-werkstatt.css muss das Vendor-CSS ueberschreiben').toBeLessThan(order.app);
-    // Vendor-Regel wirkt (jmnode absolut positioniert) UND die App-Bruecke gewinnt.
-    const node = page.locator(`${CARD} jmnode.root`);
-    await expect(node).toHaveCSS('position', 'absolute');
-    const [bg, primary] = await node.evaluate((el) => [
-      getComputedStyle(el).backgroundColor,
-      (() => { const p = document.createElement('span'); p.style.color = 'var(--color-primary)'; document.body.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; })(),
-    ]);
-    expect(bg).toBe(primary);
-  } finally {
-    await deleteDraftFigure(page, draft.id);
-  }
+    const draft = await openWerkstattWithDraft(page, `CSS-Probe ${RUN}`);
+    try {
+      const order = await page.evaluate(() => {
+        const links = [...document.head.querySelectorAll('link[rel="stylesheet"]')].map(l => l.getAttribute('href'));
+        return { vendor: links.indexOf('vendor/jsmind-0.9.1.css'), app: links.indexOf('css/entities/figur-werkstatt.css') };
+      });
+      expect(order.vendor).toBeGreaterThanOrEqual(0);
+      expect(order.vendor, 'figur-werkstatt.css muss das Vendor-CSS ueberschreiben').toBeLessThan(order.app);
+      // Vendor-Regel wirkt (jmnode absolut positioniert) UND die App-Bruecke gewinnt.
+      const node = page.locator(`${CARD} jmnode.root`);
+      await expect(node).toHaveCSS('position', 'absolute');
+      const [bg, primary] = await node.evaluate((el) => [
+        getComputedStyle(el).backgroundColor,
+        (() => { const p = document.createElement('span'); p.style.color = 'var(--color-primary)'; document.body.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; })(),
+      ]);
+      expect(bg).toBe(primary);
+    } finally {
+      await deleteDraftFigure(page, draft.id);
+    }
+  });
 });
 
 test('Linienfarbe folgt dem Theme-Wechsel', async ({ page }) => {

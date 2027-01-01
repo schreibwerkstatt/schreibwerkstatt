@@ -25,6 +25,7 @@ import { persistProposalStatus } from './proposal-status.js';
 
 const PROPOSAL_KINDS = ['note', 'link', 'quote', 'fact'];
 const _key = (msg, pi) => `${msg?.id ?? 'x'}:${pi}`;
+const _linkKey = (l) => `${l.target_kind}:${l.target_id}`;
 
 export const researchProposalMethods = {
   // Nur neue Fundstücke (ohne `type`): Änderungen an bestehenden Einträgen
@@ -80,6 +81,23 @@ export const researchProposalMethods = {
     if (nextList.length) next[k] = nextList; else delete next[k];
     this._proposalRemovedUrls = next;
   },
+  // ── Verknüpfungen eines Vorschlags (Figur, Ort, Szene … — geteilt mit den
+  // Änderungen an bestehenden Einträgen; `idx` = echter Index in proposals) ──
+  isProposalLinkOpen(p) { return !!p && !p.saved_item_id && !p.applied_at && p.status !== 'discarded'; },
+  isProposalLinkRemoved(msg, idx, l) { return (this._proposalRemovedLinks[_key(msg, idx)] || []).includes(_linkKey(l)); },
+  toggleProposalLink(msg, idx, l) {
+    const k = _key(msg, idx);
+    const cur = this._proposalRemovedLinks[k] || [];
+    const id = _linkKey(l);
+    this._proposalRemovedLinks = { ...this._proposalRemovedLinks, [k]: cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id] };
+  },
+  // Nur wenn der User etwas weggelassen hat: { links: [behaltene Schlüssel] }.
+  _proposalLinkEdits(msg, idx) {
+    const all = msg?.context_info?.proposals?.[idx]?.links || [];
+    const kept = all.filter(l => !this.isProposalLinkRemoved(msg, idx, l));
+    return kept.length === all.length ? null : { links: kept.map(_linkKey) };
+  },
+
   // Links, die beim Speichern mitgehen.
   _proposalKeptUrls(msg, pi) {
     return (this.researchProposals(msg)[pi]?.urls || []).filter(u => !this.isProposalUrlRemoved(msg, pi, u));
@@ -126,8 +144,10 @@ export const researchProposalMethods = {
     const d = this.proposalEdit(msg, pi);
     const all = this.researchProposals(msg)[pi]?.urls || [];
     const removed = this._proposalKeptUrls(msg, pi).length !== all.length;
-    if (!d && !removed) return null;
+    const links = this._proposalLinkEdits(msg, pi);
+    if (!d && !removed && !links) return null;
     return {
+      ...(links || {}),
       ...(d ? {
         title: d.title,
         body: d.body,
@@ -186,6 +206,8 @@ export const researchProposalMethods = {
       // weggelassenen Links weiter durchgestrichen (bis zum Reload).
       // Board aus Server-Wahrheit neu laden (Filter/Sortierung + Tag-Pool).
       if (reload) await this.loadRecherche();
+      // Zähler an Abschnitt und Kapitel, falls der Eintrag dort verknüpft ist.
+      this._refreshItemCounts?.(res?.item);
       return savedId;
     } catch (e) {
       if (e?.status === 409 && e.body?.error_code === 'DUPLICATE_URL') {
@@ -343,6 +365,8 @@ export function researchProposalState() {
     _proposalEdits: {},
     // Weggelassene Links je Vorschlag (gleicher Schlüssel) → URL-Strings.
     _proposalRemovedUrls: {},
+    // Weggelassene Verknüpfungen je Vorschlag (gleicher Schlüssel) → `kind:id`.
+    _proposalRemovedLinks: {},
     // Aufgeklappte Volltexte je Vorschlag (gleicher Schlüssel) → true.
     _proposalBodyOpen: {},
     // Kontext-Chip an: gespeicherte Vorschläge mit Seite/Kapitel verknüpfen.

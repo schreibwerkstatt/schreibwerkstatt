@@ -190,6 +190,40 @@ test('ablageDelete: Netzfehler meldet ablage.error.delete, nicht den Ablegen-Sat
   assert.equal(list.ablageBusyId, null);
 });
 
+const ok = (body) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+
+test('ablageDelete: die Meldung bietet «Rückgängig» an, das genau diese Passage im selben Buch zurückholt', async () => {
+  toasts.length = 0;
+  const calls = [];
+  onFetch = async (url, opts) => { calls.push([opts?.method, String(url), opts?.body]); return ok({ ok: true, ids: [7] }); };
+  const list = { ...ablageListState(), ...ablageListMethods, ablageEntries: [{ id: 7 }, { id: 8 }] };
+  await list.ablageDelete({ id: 7 });
+  assert.deepEqual(list.ablageEntries.map((e) => e.id), [8]);
+  assert.equal(toasts[0].action?.label, 'common.undo');
+  await toasts[0].action.run();
+  const [del, restore] = calls;
+  assert.equal(del[0], 'DELETE');
+  assert.equal(restore[1], del[1].replace(/\/7$/, '/restore'));
+  assert.deepEqual(JSON.parse(restore[2]), { ids: [7] });
+  assert.equal(toasts.length, 2);
+});
+
+test('Eingefügte: Filter blendet sie aus, «Eingefügte löschen» nimmt nur sie', async () => {
+  toasts.length = 0;
+  let body = null;
+  onFetch = async (_url, opts) => { body = JSON.parse(opts.body); return ok({ ids: [1, 3] }); };
+  const at = '2026-01-01T00:00:00.000Z';
+  const list = { ...ablageListState(), ...ablageListMethods, ablageEntries: [{ id: 1, inserted_at: at }, { id: 2, inserted_at: null }, { id: 3, inserted_at: at }] };
+  assert.equal(list.ablageShownEntries().length, 3);
+  list.ablageNotInserted = true;
+  assert.deepEqual(list.ablageShownEntries().map((e) => e.id), [2]);
+  await list.ablageDeleteInserted();
+  assert.deepEqual(body, { ids: [1, 3] });
+  assert.deepEqual(list.ablageEntries.map((e) => e.id), [2]);
+  assert.ok(toasts[0].action);
+  assert.equal(list.ablageBusyId, null);
+});
+
 test('postStash: zu grosse Passage scheitert vorab mit dem 413-Fehler des Servers', async () => {
   const before = fetchCalls;
   await assert.rejects(postStash(1, { html: 'a'.repeat(STASH_MAX_HTML + 1) }), (e) => {

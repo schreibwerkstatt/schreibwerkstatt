@@ -10,7 +10,7 @@
 import { aggregateLiveBookStats, charsToNormseiten } from '../utils.js';
 import { ADMIN_CARDS } from '../cards/feature-registry.js';
 
-// Sichtbarkeit einer Leistenkarte als Sicht auf `asideSlot` (app-state.js).
+// Sichtbarkeit einer Leistenkarte als Sicht auf `asideSlot`/`asideSecond` (app-state.js).
 // Lesend wie ein gewoehnliches Flag (Templates, `setupCardLifecycle({ showFlag })`,
 // Hash-Router); schreibend belegt `true` die Leiste, `false` raeumt sie nur,
 // wenn sie gerade diese Karte zeigt — ein verspaetetes `showChatCard = false`
@@ -19,10 +19,12 @@ function asideFlag(slot) {
   return {
     enumerable: true,
     configurable: true,
-    get() { return this.asideSlot === slot; },
+    get() { return this.asideSlot === slot || this.asideSecond === slot; },
     set(v) {
-      if (v) this.asideSlot = slot;
-      else if (this.asideSlot === slot) this.asideSlot = null;
+      if (v) { this.asideSlot = slot; this.asideSecond = null; return; }
+      if (this.asideSlot === slot) this.asideSlot = this.asideSecond || null;
+      else if (this.asideSecond !== slot) return;
+      this.asideSecond = null;
     },
   };
 }
@@ -31,7 +33,6 @@ export const asideFlagDescriptors = {
   showChatCard: asideFlag('chat'),
   showIdeenCard: asideFlag('ideen'),
   showReferenceCard: asideFlag('reference'),
-  showAblageCard: asideFlag('ablage'),
   // `showKontinuitaetCard` ist die Hauptkarte.
   showKontinuitaetAsideCard: asideFlag('kontinuitaet'),
   showSectionPeekCard: asideFlag('peek'),
@@ -71,6 +72,12 @@ export const rootGetterDescriptors = {
     enumerable: true,
     configurable: true,
     get() { return !!(this.checkDone && this.findingsNarrow && this.editorAsideOpen); },
+  },
+  // Dasselbe für die Leser-Kommentare der Leseansicht.
+  commentsTucked: {
+    enumerable: true,
+    configurable: true,
+    get() { return !!(this.pageCommentRailOpen && !this.checkDone && this.commentsNarrow && this.editorAsideOpen); },
   },
   kapitelAsideOpen: {
     enumerable: true,

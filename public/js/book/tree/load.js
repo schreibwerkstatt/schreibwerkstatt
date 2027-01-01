@@ -73,6 +73,17 @@ export function insertChapterItem(tree, item, { afterChapterId = null, beforeCha
 // ihn leert, setzt einen Klick auf den Logout-Link voraus. Erste Wahl bleibt
 // dort, den Cache zu leeren (public/js/app/boot/session-change.js); dieser
 // Quellwert ist der Rueckfall, wenn kein SW erreichbar ist.
+// So lange wartet der Baum nach einem Buchwechsel hoechstens auf die Plaketten.
+const BADGES_WITH_TREE_MS = 400;
+
+// Wartet auf `promise`, hoechstens `ms`. Das Ergebnis liest der Aufrufer selbst.
+function settledWithin(promise, ms) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    promise.finally(() => { clearTimeout(timer); resolve(); });
+  });
+}
+
 const FRESH_SOURCES = new Set(['bookSwitch', 'wake', 'job', 'login', 'manual']);
 
 export function readsFresh(opts = {}) {
@@ -304,7 +315,13 @@ export const treeLoadMethods = {
       }
       this._tokenEstGen++;
       // Frische-Entscheidung: readsFresh (siehe FRESH_SOURCES oben).
+      // Plaketten zugleich mit dem Baum holen; nach einem Buchwechsel sollen sie
+      // mit ihm erscheinen — nachgereicht naehmen sie den Namen Platz weg, und
+      // lange Titel spraengen sichtbar auf eine Zeile mehr. Gedeckelt: eine
+      // langsame Antwort haelt den Baum nicht auf.
+      const badgeReads = this._fetchSidebarBadges(bookId, signal);
       const tree = await contentRepo.bookTree(bookId, { fresh: readsFresh(opts), signal });
+      if (bookSwitch) await settledWithin(badgeReads, BADGES_WITH_TREE_MS);
 
       // Buch wurde gewechselt während die Anfrage lief → veraltete Daten verwerfen.
       if (!isSelectedBook(bookId)) return;
@@ -342,7 +359,7 @@ export const treeLoadMethods = {
 
       // Gecachte Stats, Lektorats-Alter, Bearbeitungsstand und Plaketten-Zaehler.
       try {
-        await this._loadSidebarBadges(bookId, signal);
+        this._applySidebarBadges(bookId, await badgeReads, signal);
       } catch { /* Cache-Fehler ignorieren, Fallback auf Live-Berechnung */ }
 
       // sidebarMode + diaryCalendarYearMonth werden bereits synchron vor dem

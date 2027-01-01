@@ -200,6 +200,7 @@ export const appInitMethods = {
       await this._loadEssentialPartials();
       this._initSidebarResize();
       this._initSidebarDrawer();
+      this._initAsidePair();
       this._initSidebarScrollFade();
     } catch (e) {
       console.error('[init:shell]', e);

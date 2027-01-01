@@ -1,76 +1,103 @@
-// Ablage von überall (docs/ablage.md «Überall: Knopf im App-Kopf»): Knopf neben
-// Hilfe und Profil, ⌘/Strg+Shift+8 ohne Markierung, Palette. Hat ein Editor einen
-// eigenen Platz dafür (Leiste, Panel des Bucheditors), geht sie dort auf. Auf jeder
-// anderen Karte klappt sie unter dem Knopf auf und wie ein Menü wieder zu: Klick
-// daneben, Esc, Kartenwechsel (`_closeOtherMainCards`), nach dem Einfügen.
+// Ablage von überall (docs/ablage.md «Wo sie steht»): ein Panel für alle Ansichten,
+// geöffnet über den Knopf neben Hilfe und Profil, ⌘/Strg+Shift+8 ohne Markierung oder
+// die Palette. Sie öffnet nie selbst eine Spalte: steht neben der Karte eine Leiste mit
+// freier Hälfte, ist sie deren zweiter Abschnitt, sonst hängt sie oben rechts. Der Platz
+// ist aus dem Zustand abgeleitet (`ablageDock`) und wechselt von selbst mit ihm.
+// Zu geht sie nur mit ×, Esc, Knopf, Kürzel und beim Kartenwechsel
+// (`_closeOtherMainCards`), nicht beim Klick daneben und nicht beim Einfügen.
+// Geometrie: layout/aside-split.css bzw. editor/ablage.css (`.ablage-hang`).
 
 import { focusWhenVisible } from '../utils/focus-when-visible.js';
-import { mountInTopLayer } from '../fullscreen.js';
+import { exitFullscreenOnNavigation } from '../fullscreen.js';
 import { watchNav } from '../app/nav-intent.js';
 
-const GAP = 8;
+// Boards mit Chat-Leiste: Platz → Flag der Karte. Ob der Chat offen ist: $store.shell.boardChats.
+const BOARD_FLAGS = { plot: 'showPlotCard', ideen: 'showIdeenBoardCard', recherche: 'showRechercheCard' };
 const BUTTON_SEL = '.header-ablage-btn';
+const PANEL_SEL = '#ablage-panel';
+const LIST_SEL = '#ablage-panel .ablage-scroll';
+
+// Im Vollbild liegt der Kopf dahinter: dort hängt sie am Rand des Vollbilds, falls es dafür einen Platz hat.
+const _dockHost = (dock) => (dock === 'top' && document.fullscreenElement?.querySelector?.('[data-ablage-hang]'))
+  || document.querySelector(`[data-ablage-dock="${dock}"]`);
+const _focusInside = () => !!document.activeElement?.closest?.(PANEL_SEL);
 
 // Root-Methoden.
 export const ablagePanelMethods = {
-  // Zeigt ein Editor die Ablage gerade an seinem eigenen Platz?
-  ablageEmbeddedOpen() {
-    if (this.showEditorCard && this.showAblageCard && !this.focusActive) return true;
-    return !!(this.showBookEditorCard && window.__bookEditorCard?.ablageOpen);
-  },
   ablagePanelShown() {
     return this.ablagePanelOpen && !!window.Alpine.store('nav').selectedBookId
-      && !this.isAdminOnly && !this.focusActive && !this.ablageEmbeddedOpen();
+      && !this.isAdminOnly && !this.focusActive;
   },
-  ablageAnyOpen() {
-    return this.ablageEmbeddedOpen() || this.ablagePanelShown();
+  // Wo das Panel steht: 'notebook' | 'kapitel' | 'plot' | 'ideen' | 'recherche' (zweiter
+  // Abschnitt der offenen Leiste), 'top' (oben rechts), null = zu.
+  ablageDock() {
+    if (!this.ablagePanelShown()) return null;
+    const { asidePairFits, boardChats } = window.Alpine.store('shell');
+    if (!asidePairFits) return 'top';
+    // Ideen und Chat belegen schon beide Hälften.
+    if (this.editorAsideOpen) return this.asideSecond ? 'top' : 'notebook';
+    if (this.kapitelAsideOpen) return 'kapitel';
+    return Object.keys(BOARD_FLAGS).find(b => this[BOARD_FLAGS[b]] && boardChats[b]) || 'top';
   },
 
+  // `focus`: per Tastatur. Neben dem Notebook-Editor springt das Kürzel aus dem Text
+  // zuerst in die offene Ablage und schliesst sie erst von dort, wie bei den Leisten.
   async toggleAblageAnywhere({ focus = false } = {}) {
-    if (this.ablagePanelShown()) { this.ablagePanelOpen = false; return; }
-    if (this.showBookEditorCard && window.__bookEditorCard) { window.__bookEditorCard.toggleAblagePanel(); return; }
-    if (this.canOpenPageAside('ablage')) return this.toggleAblageCard();
+    if (this.ablagePanelShown()) {
+      if (focus && this.showEditorCard && !_focusInside()) focusWhenVisible(LIST_SEL);
+      else this.closeAblage();
+      return;
+    }
     const still = watchNav(this);
     if (!await this._ensurePartial('ablage-panel') || !still()) return;
     this.ablagePanelOpen = true;
-    if (focus) focusWhenVisible('#ablage-panel .ablage-scroll');
+    const full = document.fullscreenElement;
+    if (full && !full.contains(_dockHost(this.ablageDock()))) exitFullscreenOnNavigation();
+    if (focus) focusWhenVisible(LIST_SEL);
   },
 
   // Palette: nur hingehen, nie schliessen.
   openAblageAnywhere() {
-    if (this.canOpenPageAside('ablage')) return this.openPageAsideFromKeyboard('ablage', { fromPalette: true });
-    if (!this.ablageAnyOpen()) return this.toggleAblageAnywhere({ focus: true });
+    if (this.ablagePanelShown()) return focusWhenVisible(LIST_SEL);
+    return this.toggleAblageAnywhere({ focus: true });
+  },
+
+  // Lag der Fokus im Panel, geht er in den Text zurück bzw. auf den Kopf-Knopf.
+  closeAblage(event) {
+    const inside = _focusInside();
+    event?.preventDefault?.();
+    event?.stopPropagation?.();
+    this.ablagePanelOpen = false;
+    if (!inside) return;
+    if (this.showEditorCard) this.returnFromAside(null, { latest: true });
+    else document.querySelector(BUTTON_SEL)?.focus({ preventScroll: true });
   },
 };
 
-// Methoden der Komponente `ablageList` mit host 'header'.
+// Methoden der Komponente `ablageList`.
 export const ablagePanelHostMethods = {
   // x-effect am Panel.
   ablagePanelSync() {
-    const shown = window.__app.ablagePanelShown();
-    this.ablageShown(shown);
-    if (shown) requestAnimationFrame(() => this._ablagePlace());
+    const dock = window.__app.ablageDock();
+    this.ablageShown(!!dock);
+    if (dock) requestAnimationFrame(() => this._ablagePlace());
   },
+  // Umhängen nimmt dem Panel Fokus und Scrollposition: beides danach wieder setzen.
   _ablagePlace() {
-    const el = document.getElementById('ablage-panel');
-    if (!el || !this.ablageVisible) return;
-    mountInTopLayer(el);
-    const head = document.querySelector('.site-header-row')?.getBoundingClientRect().bottom ?? 0;
-    el.style.setProperty('--ablage-panel-top', `${Math.max(GAP, head + GAP)}px`);
+    const dock = window.__app.ablageDock();
+    const el = document.querySelector(PANEL_SEL);
+    const host = dock && _dockHost(dock);
+    if (!el || !host || el.parentElement === host) return;
+    const active = el.contains(document.activeElement) ? document.activeElement : null;
+    const list = el.querySelector('.ablage-scroll');
+    const top = list?.scrollTop;
+    host.appendChild(el);
+    active?.focus({ preventScroll: true });
+    if (top) list.scrollTop = top;
   },
   _ablagePanelListen(signal) {
     // Nach dem Listener aus ablage-field.js: Ziel von «Einfügen» neu bestimmen.
     document.addEventListener('focusin', () => { if (this.ablageVisible) this.ablageTargetTick++; }, { signal });
-    window.addEventListener('resize', () => this._ablagePlace(), { signal });
     document.addEventListener('fullscreenchange', () => this._ablagePlace(), { signal });
-  },
-  // Klick daneben (über $editOutside: Aktionsmenü, Buchauswahl und Rückfrage zählen
-  // nicht dazu). Der Kopf-Knopf schaltet selbst.
-  ablagePanelOutside(target) {
-    if (!target.closest?.(BUTTON_SEL)) window.__app.ablagePanelOpen = false;
-  },
-  ablagePanelClose() {
-    window.__app.ablagePanelOpen = false;
-    document.querySelector(BUTTON_SEL)?.focus({ preventScroll: true });
   },
 };

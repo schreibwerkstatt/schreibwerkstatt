@@ -120,7 +120,7 @@
   z-index: var(--z-base);
 }
 /* Erste/letzte Zeile: kein Überhang nach oben/unten. */
-.overview-chapter-list > li:first-child .overview-chapter-bar-track .overview-chapter-median-tick { top: 0; }
+.overview-chapter-list > li:first-of-type .overview-chapter-bar-track .overview-chapter-median-tick { top: 0; }
 .overview-chapter-list > li:last-child .overview-chapter-bar-track .overview-chapter-median-tick { bottom: 0; }
 .overview-chapter-meta {
   /* Letzte Spalte, auch wenn der Balken davor ausgeblendet ist. */

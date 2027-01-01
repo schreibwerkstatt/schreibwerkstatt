@@ -2,7 +2,7 @@
 // Umfang-Schaetzwerte der Abschnitte, die sich seit dem alten Baum geaendert
 // haben — auch wenn der Stats-Cache des Servers fuer KEINEN Abschnitt passt.
 //
-// WARUM: `_loadSidebarBadges` (tree/build.js) ersetzt `tokEsts` nur, wenn
+// WARUM: `_applySidebarBadges` (tree/build.js) ersetzt `tokEsts` nur, wenn
 // mindestens ein Cache-Eintrag zum Baum passt; sonst bleibt der alte Stand
 // stehen (das deckt den gescheiterten Fetch ab). Hatte ein Import alle
 // Abschnitte serverseitig neu geschrieben, passte keiner — die alten Werte

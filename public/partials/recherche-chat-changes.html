@@ -127,6 +127,8 @@
           </div>
         </template>
 
+        <div x-data="{ linkProp: () => e.p, linkIdx: () => e.idx }"><!-- @include recherche-chat-links --></div>
+
         <!-- Beleg für «eingearbeitet»: beim Vorschlag geprüft, Sprung in den Abschnitt -->
         <template x-if="e.p.beleg?.text">
           <div class="chat-vorschlag-row research-chat-change-beleg">

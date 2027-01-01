@@ -19,6 +19,7 @@ const PART_FIELDS = {
   orte: (d) => ({ overviewOrte: live(list(d?.orte)) }),
   songs: (d) => ({ overviewSongs: list(d?.songs) }),
   lektorat: (d) => ({ overviewLektoratTime: d || null }),
+  writing: (d) => ({ overviewWritingTime: d || null }),
   // Rückblick-Heatmap-Coverage liefert der Server nur für Tagebücher.
   rueckblick: (d) => ({ overviewRueckblickCoverage: d || null }),
   plot: (d) => ({ overviewPlot: Array.isArray(d?.beats) ? d : null }),

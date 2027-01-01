@@ -42,7 +42,7 @@ const SET_BUDGET = {   // [Werkzeuge inkl. Ausgabe, Zeichen JSON]
   'book/full': [40, 39100], 'book/slim': [23, 22000],   // +2: propose_idee/propose_recherche statt final_answer-Feldern; +1: list_sources
   'plot/full': [34, 32200], 'plot/slim': [18, 18200],   // +3 (full): Recherche-Archiv; +2: propose_idee_link, propose_recherche
   'ideen/full': [28, 27300], 'ideen/slim': [11, 12050],   // full +1: list_sources; beide +1: propose_recherche
-  'research/full': [18, 19550], 'research/slim': [11, 12200],   // full +2: lookup_law, search_court_decisions (Schweizer Recht, nur bei CH-Büchern angeboten); +2: list_sources, get_pages (Abschnitt lesen statt aus gekappten Treffern schliessen); beide +1: propose_submission (Verlagsrecherche)
+  'research/full': [18, 20050], 'research/slim': [11, 12700],   // beide +500 Zeichen: `links` an propose_research_item (Figur, Ort, Szene … statt Schlagwort); full +2: lookup_law, search_court_decisions (Schweizer Recht, nur bei CH-Büchern angeboten); +2: list_sources, get_pages (Abschnitt lesen statt aus gekappten Treffern schliessen); beide +1: propose_submission (Verlagsrecherche)
 };
 const NAME_RE = /^(list|get|search|read|quote|find|lookup|generate)_[a-z]+(_[a-z]+)*$/;
 

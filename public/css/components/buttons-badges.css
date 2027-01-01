@@ -111,7 +111,7 @@ button.primary .count-badge {
   border-radius: 0;
   font-weight: var(--fw-regular);
 }
-/* Dichte Variante: Baum, Tabellenzeile, Kennzahl-Reihe (Umfangs-Plakette,
+/* Dichte Variante: Tabellenzeile, Kennzahl-Reihe (z.B.
    Log-Level, Lauf-Status). Gleiche Farben, kleinere Fläche. */
 .badge--sm {
   font-size: var(--font-size-xs);
@@ -199,6 +199,17 @@ label.btn-compact:hover { background: var(--color-hover); }
 .internal-link:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-ring-offset);
+}
+/* Am <button> nimmt die Klasse die Knopf-Optik selbst zurück (Kasten, Innen-
+   abstand, Grundschrift). `:where` hält das Gewicht bei einer Klasse: eine
+   Feature-Klasse in einer später geladenen Datei kann jeden Wert überschreiben.
+   Die Farbe bleibt die des Knopfs — in gedämpftem Fliesstext hebt sie ihn ab. */
+:where(button).text-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: inherit;
 }
 .text-link { cursor: pointer; }
 .text-link:is(:hover, :focus-visible):not(:disabled) {

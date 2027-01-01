@@ -6,10 +6,13 @@
   border-radius: var(--radius-md);
   margin-bottom: var(--space-1);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  /* Platz der Zeichenzahl («~18k Z») von Anfang an freihalten: sie kommt
+     nach dem Baum, und lange Namen spraengen sonst auf eine Zeile mehr. */
+  grid-template-columns: minmax(0, 1fr) minmax(calc(3.5 * var(--font-size-xs)), auto);
   column-gap: var(--space-sm);
   row-gap: var(--space-2xs);
-  align-items: start;
+  /* Name und Umfang haben verschiedene Schriftgrössen: gemeinsame Grundlinie. */
+  align-items: baseline;
   cursor: pointer;
   font-size: var(--font-size-sm);
   color: var(--color-muted);
@@ -112,6 +115,8 @@
    halbe Differenz aus Zeilenhöhe (1lh) und Box-Höhe — skaliert mit der
    Schriftgrösse der Zeile (Ein-Abschnitt-Kapitel ist grösser als 13px). */
 .page-name .page-status-dot { margin-top: calc((1lh - var(--dot-size)) / 2); }
+/* Der Name gibt die Grundlinie der Zeile vor, nicht der Punkt davor. */
+.page-name > .page-status-dot + span { align-self: baseline; }
 .page-name > span:not(.page-status-dot) {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -212,10 +217,7 @@
   align-items: center;
   flex-shrink: 0;
 }
-/* Die Baumzeile richtet oben aus (grid, align-items: start): 1px nach unten
-   setzt die Plaketten optisch auf die Namenszeile. Nur hier — in Kopfzeilen
-   zentriert die Flex-Achse, ein Versatz liesse sie tiefer sitzen. */
-.page-item > .tok-stats { margin-top: var(--space-1); }
+.page-item > .tok-stats { align-items: baseline; justify-self: end; }
 
 /* Summen-Badges neben der Button-Gruppe (Buchebene) */
 .tok-totals {

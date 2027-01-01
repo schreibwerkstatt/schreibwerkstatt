@@ -127,6 +127,8 @@
 :is(button, svg, .sources-export-actions, .card-form-field-note, .card-form-hint) + :is(.card-form-field-note, .card-form-hint),
 .form-section > * + .card-hint,
 .danger-zone-section > * + .card-form-hint { margin-top: var(--card-gap-tight); }
+/* Einleitender Hinweis ueber einer Tabelle. */
+.card-section > .card-hint + .table-scroll { margin-top: var(--card-gap-tight); }
 .card-hint--sm,
 .card-form-hint,
 .card-form-field-note,

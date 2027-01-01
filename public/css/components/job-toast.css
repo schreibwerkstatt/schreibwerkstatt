@@ -32,6 +32,7 @@
    hinaus zu sprengen. */
 .job-toast-msg { flex: 1 1 auto; min-width: 0; line-height: 1.35; overflow-wrap: anywhere; }
 
+.job-toast-action { flex: 0 0 auto; }
 .job-toast-close { flex: 0 0 auto; width: 22px; height: 22px; --close-pad: 0; }
 
 @keyframes jobToastFadeIn {

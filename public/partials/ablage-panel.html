@@ -1,22 +1,23 @@
-<!-- Ablage unter dem Kopf-Knopf, auf jeder Karte ohne eigenen Platz dafür (docs/ablage.md
-     «Überall: Knopf im App-Kopf»). Auf- und Zuklappen: ablage/ablage-panel.js. Dieselbe
-     Liste wie neben dem Notebook-Editor und im Bucheditor; lädt beim ersten Öffnen. -->
-<section class="ablage-panel card--ablage" id="ablage-panel" tabindex="-1"
-     :class="{ 'ablage-drop-over': ablageDropOver }"
+<!-- Ablage (docs/ablage.md «Wo sie steht»), eine für alle Ansichten: zweiter Abschnitt einer
+     offenen Leiste oder oben rechts. Platz und Auf/Zu: ablage/ablage-panel.js; lädt beim ersten
+     Öffnen. Nimmt Gezogenes und ⌘/Strg+V an (ablage/ablage-dnd.js); tabindex=-1, damit auch ein
+     Klick in den Kopf den Fokus dafür hierher holt. Unter den Ideen, über jeder anderen Leiste. -->
+<section class="card--ablage aside-split-aside" id="ablage-panel" tabindex="-1"
+     :class="[$app.ablageDock() === 'top' ? 'ablage-popover' : 'card', ablageDropOver ? 'ablage-drop-over' : '', $app.showIdeenCard ? '' : 'aside-split-aside--top']"
      @dragover="ablageDragOver($event)" @dragleave="ablageDragLeave($event)" @drop="ablageDrop($event)"
      @dragstart="ablageAnyDragStart()" @dragend="ablageDragEnd()"
      @pointerenter="ablageTargetTick++"
-     @keydown.escape="ablagePanelClose()" @click.outside="$editOutside($event, () => ablagePanelOutside($event.target))"
-     x-data="ablageList({ host: 'header' })" x-show="$app.ablagePanelShown()" x-cloak
+     @keydown.escape="$app.closeAblage($event)"
+     x-data="ablageList" x-show="$app.ablagePanelShown()" x-cloak
      x-effect="ablagePanelSync()" :aria-label="$app.t('ablage.title')">
   <div class="card-section-head">
     <span class="card-section-title" x-text="$app.t('ablage.title')"></span>
-    <button type="button" class="icon-btn icon-btn--ghost" @click="ablagePanelClose()"
-            :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')">
+    <button type="button" class="icon-btn icon-btn--ghost" data-hotkey="pageAblage" @click="$app.closeAblage()"
+            :data-tip="$app.withHotkey($app.t('common.close'), 'pageAblage')" :aria-label="$app.t('common.close')">
       <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
     </button>
   </div>
-  <div class="ablage-scroll ablage-panel__scroll" tabindex="0" :aria-label="$app.t('ablage.title')">
+  <div class="ablage-scroll aside-split-scroll" tabindex="0" :aria-label="$app.t('ablage.title')">
     <!-- @include ablage-list -->
   </div>
   <template x-teleport="body">

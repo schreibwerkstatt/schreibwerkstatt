@@ -1,6 +1,6 @@
 // Ablage-Leiste: Kopieren, Einfügen und Ziehen (docs/ablage.md). Methoden der
-// Komponente `ablageList`, Datenwege in ablage-transfer.js. Ablegen auf der
-// Leiste und der Griff gibt es nur neben dem Notebook-Editor; «Kopieren» in beiden.
+// Komponente `ablageList`, Datenwege in ablage-transfer.js. Den Griff gibt es nur
+// neben dem Notebook-Editor.
 // Ein Wechsel aus dem Text ist hier immer eine Kopie — entfernt wird nur mit
 // «In Ablage verschieben» (editor/notebook/edit/stash.js).
 

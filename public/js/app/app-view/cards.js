@@ -1,8 +1,7 @@
 // Teil von appViewMethods (siehe Facade app-view.js).
 import { EVT, EXCLUSIVE_CARDS, _toggleCardGeneric, _withCardTransition, endViewSwitch, fetchJson, generatedToggles, getLastPageId, settleUnsaved, startViewSwitch, unsavedBlocks } from './_shared.js';
 import { openCardWith, CARD_REQUEST } from '../../cards/card-request.js';
-import { claimNav, openOrClaim, watchNav } from '../nav-intent.js';
-import { asidePartial, flushAsideRestore, offerAsideRestore, readAside } from '../page-view-memory.js';
+import { claimNav, openOrClaim } from '../nav-intent.js';
 import { isViewSwitchActive } from '../view-switch.js';
 
 export const cardsMethods = {
@@ -18,11 +17,13 @@ export const cardsMethods = {
   // abzuräumen. Einziger Anwendungsfall: `selectPage` re-assertet die
   // Exklusivität nach seinen Partial-Awaits — dort ist `resetPage()` bereits
   // gelaufen und würde die halb aufgebaute Editor-Session wieder abbauen.
-  _closeOtherMainCards(keep, { resetPage = true, keepView = false } = {}) {
+  _closeOtherMainCards(keep, { resetPage = true, keepView = false, keepAblage = false } = {}) {
+    const same = EXCLUSIVE_CARDS.some(c => c.key === keep && this[c.flag]);
     for (const c of EXCLUSIVE_CARDS) {
       if (keep !== c.key) this[c.flag] = false;
     }
-    this.ablagePanelOpen = false; // klappt zu wie ein Menü (ablage/ablage-panel.js)
+    // Die Ablage gehört zur verlassenen Karte; `keepAblage`: Abschnitt → Abschnitt.
+    if (!same && !keepAblage) this.ablagePanelOpen = false;
     if (resetPage) this.resetPage({ keepView });
   },
 
@@ -171,60 +172,10 @@ export const cardsMethods = {
   },
 
 
-  // Leiste neben Editor bzw. Kapitelbewertung belegen ('chat' | 'ideen' |
-  // 'reference' | 'ablage' | 'kontinuitaet' | 'peek' | null). Der Mutex steckt im Feld selbst (`asideSlot`); hier
-  // nur, was beim Verlassen des Seiten-Chats passiert: er verbirgt die
-  // Lektorat-Befunde, solange er offen ist (Snapshot in chat-card.js#onShow),
-  // und gibt sie beim Gehen zurück — egal, welche Leiste ihn ablöst.
-  _setAside(slot) {
-    if (this.asideSlot === 'chat' && slot !== 'chat'
-        && this._checkDoneBeforeChat && this.lektoratFindings?.length > 0) {
-      this.checkDone = true;
-      this._checkDoneBeforeChat = false;
-    }
-    this._asideSeq = (this._asideSeq || 0) + 1;
-    // Die Ablage ist ein kurzer Griff zur Seite: was sie verdrängt, kommt beim
-    // Schliessen zurück (`closeAside`). Jeder andere Wechsel ist eine neue Wahl.
-    if (slot !== 'ablage') this._asideUnderAblage = null;
-    else if (this.asideSlot !== 'ablage') {
-      this._asideUnderAblage = this.asideSlot && { ...readAside(this.asideSlot), pageId: this.currentPage?.id };
-    }
-    // «Kurz gross» gilt, solange eine Leiste offen ist, auch beim Wechsel zwischen zweien.
-    if (!slot || !this.asideSlot) this.asideZoom = false;
-    if (slot) this.asideRecent = [...new Set([slot, this.asideSlot, ...this.asideRecent])].filter(Boolean).slice(0, 3);
-    this.asideSlot = slot;
-  },
-
-  // Leiste öffnen, sobald ihr Partial da ist. false = nicht ladbar, oder der User
-  // hat inzwischen eine andere Leiste oder Ansicht gewählt.
-  async _openAside(slot, prepare = null) {
-    const nr = this._asideSeq = (this._asideSeq || 0) + 1;
-    const still = watchNav(this);
-    if (!(await this._ensurePartial(asidePartial(slot)))) return false;
-    if (nr !== this._asideSeq || !still()) return false;
-    prepare?.();
-    this._setAside(slot);
-    return true;
-  },
-
-  // Schliessen-× der Leisten neben dem Editor: ein Weg für alle, kein Toggle
-  // (DESIGN.md «Karten»). Hat die Ablage eine andere Leiste verdrängt, steht die
-  // danach wieder da wie vorher, ohne den Fokus zu nehmen.
-  closeAside() {
-    const under = this.showAblageCard ? this._asideUnderAblage : null;
-    if (!under || under.pageId !== this.currentPage?.id || !this.canOpenPageAside(under.slot)) {
-      this._setAside(null);
-      return;
-    }
-    offerAsideRestore(under.pageId, under);
-    this._setAside(under.slot);
-    this.$nextTick(() => flushAsideRestore());
-  },
-
   // Seiten-Ideen: lebt parallel zum Editor wie Seiten-Chat, in derselben Leiste.
   async toggleIdeenCard() {
     if (this.showIdeenCard && this.ideenScope === 'page') {
-      this._setAside(null);
+      this._setAside(this._asideLeft('ideen'));
       return;
     }
     if (!this.currentPage) return;
@@ -330,7 +281,7 @@ export const cardsMethods = {
   // Teilt die Leiste mit Ideen und Referenz (`_setAside`).
   async toggleChatCard() {
     if (this.showChatCard) {
-      this._setAside(null);
+      this._setAside(this._asideLeft('chat'));
       return;
     }
     if (!this.currentPage) return false;
@@ -370,28 +321,17 @@ export const cardsMethods = {
   // erreichbar ist der Toggle ohnehin nur aus der Editor-Toolbar.
   async toggleReferenceCard() {
     if (this.showReferenceCard) {
-      this._setAside(null);
+      this._setAside(this._asideLeft('reference'));
       return;
     }
     return this._openAside('reference');
-  },
-
-  // Ablage-Slot (docs/ablage.md): abgelegte Passagen des Buchs, «Einfügen» setzt
-  // eine an der Cursor-Position des Notebook-Editors ein. Teilt die Leiste mit
-  // Seiten-Chat, Ideen und Referenz und gibt sie beim Schliessen zurück.
-  async toggleAblageCard() {
-    if (this.showAblageCard) {
-      this.closeAside();
-      return;
-    }
-    return this._openAside('ablage');
   },
 
   // Kontinuitäts-Slot: offene Befunde des Abschnitts (book/kontinuitaet-aside.js).
   // Die Hauptkarte mit allen Befunden ist toggleKontinuitaetCard.
   async toggleKontinuitaetAsideCard() {
     if (this.showKontinuitaetAsideCard) {
-      this._setAside(null);
+      this._setAside(this._asideLeft('kontinuitaet'));
       return;
     }
     if (!this.currentPage) return;
@@ -402,7 +342,7 @@ export const cardsMethods = {
   // (cards/section-peek-card.js). Bleibt beim Abschnittswechsel stehen.
   async toggleSectionPeekCard() {
     if (this.showSectionPeekCard) {
-      this._setAside(null);
+      this._setAside(this._asideLeft('peek'));
       return;
     }
     if (!this.currentPage) return;

@@ -206,6 +206,7 @@ function changeSummary(p) {
   if (f.source) parts.push('Quelle neu');
   if (p.urls?.length) parts.push(`${p.urls.length} URL(s) dazu`);
   if (f.tags?.length) parts.push(`Tags ${f.tags.join(', ')}`);
+  if (p.links?.length) parts.push(`verknüpft mit ${p.links.map(l => l.label).join(', ')}`);
   return parts.join(', ') || 'Änderung';
 }
 

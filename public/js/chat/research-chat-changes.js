@@ -104,13 +104,17 @@ export const researchChangeMethods = {
       const edits = {
         ...(d || {}),
         ...(kept.length !== all.length ? { urls: kept.map(u => u.url) } : {}),
+        ...(this._proposalLinkEdits(msg, idx) || {}),
       };
       const res = await sendJson('/research/chat-proposal/apply', 'POST', {
         message_id: msg.id, index: idx,
         ...(Object.keys(edits).length ? { edits } : {}),
         ...(ignoreBeleg ? { ignore_beleg: true } : {}),
       });
-      this._replaceResearchProposal(msg, idx, res?.proposal || { ...p, applied_at: new Date().toISOString() });
+      this._replaceResearchProposal(msg, idx, {
+        ...(res?.proposal || { ...p, applied_at: new Date().toISOString() }),
+        ...(res?.link_error ? { _error: app.t('recherche.chat.proposalLinkError') } : {}),
+      });
       trackChatProposal('research', 'applied', p.type.replace('research_', ''));
       if (this._changeEdits[_key(msg, idx)]) { const n = { ...this._changeEdits }; delete n[_key(msg, idx)]; this._changeEdits = n; }
       await this.loadRecherche();

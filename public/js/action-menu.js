@@ -94,6 +94,8 @@ export const actionMenuMethods = {
   // Kontextmenue-Taste, Long-Press via `x-long-press`). `key` identifiziert die Instanz (Typ + ID),
   // `target` steht danach als `actionMenuTarget` im Menue.
   // `opts.closeOn` = weitere Window-Events, die schliessen (z. B. Buchwechsel).
+  // `opts.recheck` = { on, target }: nach diesen Window-Events das Ziel neu bestimmen
+  // (Liste neu geladen); liefert `target()` nichts mehr, schliesst das Menue.
   // `opts.mark` = false: Ausloeser nicht als Menue-Ziel markieren (Canvas).
   openActionMenu(ev, key, target = null, opts = {}) {
     if (key == null) return;
@@ -178,6 +180,13 @@ export const actionMenuMethods = {
     }, { capture: true, passive: true, signal });
     for (const type of opts.closeOn || []) {
       window.addEventListener(type, () => this.closeActionMenu(), { signal });
+    }
+    for (const type of opts.recheck?.on || []) {
+      window.addEventListener(type, () => {
+        const next = opts.recheck.target();
+        if (next) this.actionMenuTarget = next;
+        else this.closeActionMenu({ restoreFocus: true });
+      }, { signal });
     }
     // Inhalt, der nach der ersten Messung nachrendert (x-for/x-show im Menue),
     // aendert die Hoehe: dann neu verankern, sonst ragt ein unten geoeffnetes

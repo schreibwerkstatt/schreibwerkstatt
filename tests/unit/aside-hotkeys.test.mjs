@@ -25,7 +25,7 @@ test('leere Markierung lässt den Entwurf unverändert', () => {
   assert.equal(quoteIntoDraft(undefined, '', q), '');
 });
 
-test('Kürzel greift nur mit ⌘/Strg+Shift auf der physischen Ziffer 1/2/8/9/0', () => {
+test('Kürzel greift nur mit ⌘/Strg+Shift auf der physischen Ziffer 1/2/9/0', () => {
   const calls = [];
   const root = {
     ...asideHotkeyMethods,
@@ -40,11 +40,11 @@ test('Kürzel greift nur mit ⌘/Strg+Shift auf der physischen Ziffer 1/2/8/9/0'
   root.handleAsideHotkey(e2);
   root.handleAsideHotkey(ev({ ctrlKey: true, code: 'Digit1', key: '1' }));                 // ohne Shift: Browser-Tab
   root.handleAsideHotkey(ev({ ctrlKey: true, shiftKey: true, altKey: true, code: 'Digit1' })); // AltGr
-  root.handleAsideHotkey(ev({ ctrlKey: true, shiftKey: true, code: 'Digit8' }));             // Ablage
+  root.handleAsideHotkey(ev({ ctrlKey: true, shiftKey: true, code: 'Digit8' }));             // Ablage: stash-hotkey.js
   root.handleAsideHotkey(ev({ ctrlKey: true, shiftKey: true, code: 'Digit9' }));             // Referenz
   root.handleAsideHotkey(ev({ ctrlKey: true, shiftKey: true, code: 'Digit0' }));             // Abschnitt daneben
   root.handleAsideHotkey(ev({ ctrlKey: true, shiftKey: true, code: 'Digit4' }));
-  assert.deepEqual(calls, ['chat', 'ideen', 'ablage', 'reference', 'peek']);
+  assert.deepEqual(calls, ['chat', 'ideen', 'reference', 'peek']);
   assert.ok(e1.prevented && e2.prevented);
 });
 

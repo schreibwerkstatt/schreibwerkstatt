@@ -132,3 +132,21 @@ test('Zielprognose: steht der Baum erst nach dem ersten Rendern, zählt der neue
   app.treeLoading = false;
   assert.equal(c.overviewGoalProjection().currentChars, 0);
 });
+
+test('Schreibzeit: Heute, 7 Tage und Schnitt aus der Tagesreihe, Wochentage mit Montag zuerst', () => {
+  const c = card([], null);
+  assert.equal(c.overviewHasWritingTime(), false, 'ohne Daten keine Kachel');
+  // TODAY (2026-03-31) ist ein Dienstag; 25.3. liegt noch im 7-Tage-Fenster, 24.3. nicht.
+  c.overviewWritingTime = { total_seconds: 13800, daily: [
+    { date: '2026-03-24', seconds: 7200 }, { date: '2026-03-25', seconds: 3000 }, { date: TODAY, seconds: 3600 },
+  ] };
+  assert.equal(c.overviewHasWritingTime(), true);
+  const s = c.overviewWritingSummary();
+  assert.deepEqual([s.todayMin, s.last7Min, s.totalMin, s.activeDays], [60, 110, 230, 3]);
+  assert.deepEqual([s.dailyAvgMin, s.bestDayMin, s.bestDayDate], [77, 120, '2026-03-24']);
+  const w = c.overviewWritingWeekdays();
+  assert.equal(w[0].label, 'Mo');
+  assert.equal(w[1].minutes, 90, 'zwei Dienstage: (120 + 60) / 2');
+  assert.equal(w[2].minutes, 50);
+  assert.equal(c._fmtMinutes(130), 'mystats.hm|{"h":"2","m":10}');
+});

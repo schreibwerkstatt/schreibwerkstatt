@@ -43,6 +43,15 @@ test('höchstens 100 Abschnitte, die jüngsten bleiben; kaputter Speicher zählt
   assert.equal(recallPageView(21), null);
 });
 
+test('gemerkte Leiste, die es nicht gibt, fällt weg; die andere bleibt', () => {
+  rememberPageView(root({ asideSlot: 'ideen', asideSecond: 'chat' }));
+  const raw = data.get('page_view_memory');
+  assert.equal(recallPageView(7).second.slot, 'chat');
+  data.set('page_view_memory', raw.replace('"chat"', '"ablage"'));
+  assert.equal(recallPageView(7).slot, 'ideen');
+  assert.equal('second' in recallPageView(7), false);
+});
+
 test('Stand wird genau einmal abgeholt, nur von der richtigen Leiste und für den offenen Abschnitt', () => {
   offerAsideRestore(7, { slot: 'chat', detail: { sessionId: 3 } });
   assert.equal(takeAsideRestore('ideen'), null);

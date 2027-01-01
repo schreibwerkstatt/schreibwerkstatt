@@ -4,15 +4,15 @@
 // routes/jobs/research-chat-change.js).
 //
 // POST /research/chat-proposal/apply
-//   Body: { message_id, index, edits?: { title?, body?, append?, urls?: [url] }, ignore_beleg? }
+//   Body: { message_id, index, edits?: { title?, body?, append?, urls?: [url], links?: ['kind:id'] }, ignore_beleg? }
 //   Schreibt die Änderung UND hält am Vorschlag fest, dass sie übernommen ist
 //   (applied_at/applied_id), in einer Transaktion — anders als Plot-/Ideen-Chat,
 //   die über die regulären Board-Routen schreiben und den Status danach setzen:
 //   Ergänzen und Zusammenführen brauchen den aktuellen Stand des Eintrags, und
 //   den kennt nur der Server im Moment des Schreibens.
 //   `edits`: der User darf den vorgeschlagenen Text ändern (nur Felder, die der
-//   Vorschlag trägt) und URLs weglassen (Teilmenge, nie neue).
-//   200 { item, proposal, merged_id? }
+//   Vorschlag trägt) und URLs/Verknüpfungen weglassen (Teilmenge, nie neue).
+//   200 { item, proposal, merged_id?, link_error? }
 //   409 PROPOSAL_ALREADY_APPLIED { proposal } · PROPOSAL_DISCARDED
 //   409 PROPOSAL_STALE  — ein ersetzter Text wurde seit dem Vorschlag bearbeitet
 //   409 BELEG_MISSING   — «eingearbeitet», das Zitat steht nicht mehr im
@@ -32,6 +32,7 @@ const { db } = require('../db/schema');
 const { emitItem } = require('../db/research-items');
 const { CHANGE_TYPES, applyItemUpdate, archiveItem, mergeItems } = require('../db/research-changes');
 const { TITLE_MAX, BODY_MAX, cleanStr, keptUrls } = require('../lib/research-validate');
+const { keptLinks } = require('../db/research-link-resolve');
 const { belegFoundInPage } = require('./jobs/research-chat-change');
 const { makeChatProposalStatusRouter } = require('./chat-proposal-status');
 const { makeChatProposalApply } = require('./chat-proposal-apply');
@@ -67,7 +68,7 @@ function _editedFields(fields, edits) {
 /** URLs des Vorschlags, die in `keep` stehen (normalisiert); `keep` kein Array → alle. */
 
 /** Änderung eines Vorschlags schreiben (Datenregeln in db/research-changes.js). */
-function _apply(p, fields, { bookId, userEmail, keepUrls }) {
+function _apply(p, fields, { bookId, userEmail, keepUrls, links }) {
   if (p.type === 'research_archive') return archiveItem(bookId, p.item_id);
   if (p.type === 'research_merge') {
     return mergeItems({
@@ -79,6 +80,7 @@ function _apply(p, fields, { bookId, userEmail, keepUrls }) {
   return applyItemUpdate({
     bookId, itemId: p.item_id, userEmail, before: p.before || {},
     change: { ...fields, ...(urls.length ? { urls } : {}) },
+    links,
     // «eingearbeitet» mit Beleg: die Stelle wird zur Verknüpfung — auf dem
     // Board ist «eingearbeitet» ohne Stelle sonst ein Befund.
     linkPageId: fields.status === 'eingearbeitet' && p.beleg?.page_id ? p.beleg.page_id : null,
@@ -96,9 +98,10 @@ router.post('/chat-proposal/apply', jsonBody, async (req, res) => {
   if (p.status === 'discarded') return res.status(409).json({ error_code: 'PROPOSAL_DISCARDED' });
 
   const fields = _editedFields(p.fields || {}, req.body?.edits);
+  const links = keptLinks(p.links, req.body?.edits?.links);
   // Alles geleert bzw. weggelassen: nichts zu schreiben — nicht still als
   // «übernommen» markieren.
-  if (p.type === 'research_update' && !Object.keys(fields).length && !keptUrls(p.urls, req.body?.edits?.urls).length) {
+  if (p.type === 'research_update' && !Object.keys(fields).length && !keptUrls(p.urls, req.body?.edits?.urls).length && !links.length) {
     return res.status(400).json({ error_code: 'NOTHING_TO_APPLY' });
   }
   // Beleg erneut gegen den heutigen Text: zwischen Vorschlag und Klick kann die
@@ -118,7 +121,7 @@ router.post('/chat-proposal/apply', jsonBody, async (req, res) => {
     const ci = proposalApply.read(messageId);
     const fresh = Array.isArray(ci.proposals) ? ci.proposals[index] : null;
     if (!fresh || fresh.applied_at) { result = { error_code: 'PROPOSAL_ALREADY_APPLIED', proposal: fresh }; return; }
-    result = _apply(p, fields, { bookId, userEmail, keepUrls: req.body?.edits?.urls });
+    result = _apply(p, fields, { bookId, userEmail, keepUrls: req.body?.edits?.urls, links });
     if (!result.ok) return;
     next = proposalApply.markApplied(ci, index, messageId, fresh, p.item_id);
   })();
@@ -137,6 +140,7 @@ router.post('/chat-proposal/apply', jsonBody, async (req, res) => {
     item: emitItem(p.item_id),
     proposal: next || p,
     ...(result.merged_id ? { merged_id: result.merged_id } : {}),
+    ...(result.link_error ? { link_error: result.link_error } : {}),
   });
 });
 

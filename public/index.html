@@ -438,7 +438,7 @@
       @keydown.ctrl.s.prevent.window="handleSaveHotkey($event)"
       @keydown.meta.s.prevent.window="handleSaveHotkey($event)"
       @keydown.capture.window="handleBossKey($event)"
-      @keydown.window="handleShortcutsHotkey($event); handleFocusHotkey($event); handleNavHotkey($event); handleStashHotkey($event); handleAsideHotkey($event); handleBookChatHotkey($event); handleSectionNavHotkey($event); handleFindingsHotkey($event); handleTreeKeydown($event); handleSynonymHotkey($event)"
+      @keydown.window="handleShortcutsHotkey($event); handleFocusHotkey($event); handleNavHotkey($event); handleStashHotkey($event); handleAsideHotkey($event); handlePaneHotkey($event); handleBookChatHotkey($event); handleSectionNavHotkey($event); handleFindingsHotkey($event); handleTreeKeydown($event); handleSynonymHotkey($event)"
       @app:update-available.window="$store.shell.updateAvailable = true">
 
 <!-- Blog-Sync-Card (WordPress): headless State-Anker, via $blog-Magic erreichbar. -->
@@ -628,12 +628,13 @@
       </template>
       <!-- Ablage von jeder Karte aus (ablage/ablage-panel.js). mousedown.prevent:
            Markierung und Schreibmarke bleiben stehen. -->
+      <span class="header-ablage-wrap" x-show="$store.nav.selectedBookId && !isAdminOnly" x-cloak>
       <button type="button" class="icon-btn icon-btn--ghost header-ablage-btn" data-hotkey="pageAblage"
-              x-show="$store.nav.selectedBookId && !isAdminOnly" x-cloak
-              :aria-pressed="ablageAnyOpen()" @mousedown.prevent @click="toggleAblageAnywhere()"
+              :aria-pressed="ablagePanelShown()" @mousedown.prevent @click="toggleAblageAnywhere()"
               :data-tip="withHotkey(t('ablage.openTitle'), 'pageAblage')" :aria-label="t('ablage.openTitle')">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#package"/></svg>
       </button>
+      </span>
       <button type="button"
               class="icon-btn icon-btn--ghost header-help-btn"
               x-show="$store.session.currentUser && !isAdminOnly"
@@ -702,6 +703,10 @@
   </div>
 </div>
 
+<!-- Platz der Ablage oben rechts: klebt am Fensterrand, wenn der Kopf wegscrollt
+     (editor/ablage.css, ablage/ablage-panel.js). -->
+<div class="ablage-hang" id="partial-ablage-panel" data-ablage-dock="top"></div>
+
 <!-- Ohne ein einziges Buch hat der Abschnittsbaum nichts zu zeigen (nur
      ausgegraute Werkzeuge) — die Sidebar fällt dann weg wie beim Admin-Konto. -->
 <div class="layout" :class="{ 'layout--no-sidebar': !hasSidebar, 'layout--sidebar-drawer': hasSidebar && sidebarIsDrawer() }">
@@ -717,11 +722,15 @@
 <div id="partial-bookoverview"></div>
 <div id="partial-buchreview"></div>
 <!-- Splits mit Leiste (layout/aside-split.css): Kapitelreview | Kapitel-Ideen
-     und Editor | Chat/Ideen/Referenz/Ablage/Abschnitt. Ob die Leiste steht, sagen die Root-
+     und Editor | Chat/Ideen/Referenz/Kontinuität/Abschnitt; die Ablage nimmt die freie Hälfte. Ob die Leiste steht, sagen die Root-
      Getter kapitelAsideOpen / editorAsideOpen (app-root-getters.js). -->
 <div class="aside-split main-aside-split" x-aside-resize :class="{ 'aside-split--on': kapitelAsideOpen }">
   <div id="partial-kapitelreview" class="display-contents"></div>
-  <div id="kapitel-ideen-slot" class="display-contents"></div>
+  <div :class="ablageDock() === 'kapitel' ? 'aside-split-stack' : 'display-contents'">
+    <div id="kapitel-ideen-slot" class="display-contents"></div>
+    <div class="display-contents" data-ablage-dock="kapitel"></div>
+    <div class="aside-stack-handle" x-aside-stack-resize></div>
+  </div>
 </div>
 <div id="partial-figuren"></div>
 <div id="partial-figur-werkstatt"></div>
@@ -745,14 +754,17 @@
 <div id="partial-wortschatz"></div>
 <div id="partial-struktur"></div>
 <div id="partial-titelwerkstatt"></div>
-<div class="aside-split main-aside-split" x-aside-resize :class="{ 'aside-split--on': editorAsideOpen, 'aside-split--zoom': asideZoom }">
+<div class="aside-split main-aside-split" x-aside-resize="'asideZoom'" :class="{ 'aside-split--on': editorAsideOpen, 'aside-split--zoom': asideZoom }">
   <div id="partial-editor-notebook" class="display-contents"></div>
-  <div id="partial-chat" class="display-contents"></div>
-  <div id="partial-ideen" class="display-contents"></div>
-  <div id="partial-reference" class="display-contents"></div>
-  <div id="partial-ablage" class="display-contents"></div>
-  <div id="partial-kontinuitaet-aside" class="display-contents"></div>
-  <div id="partial-section-peek" class="display-contents"></div>
+  <div :class="asideSecond || ablageDock() === 'notebook' ? 'aside-split-stack' : 'display-contents'">
+    <div id="partial-chat" class="display-contents"></div>
+    <div id="partial-ideen" class="display-contents"></div>
+    <div id="partial-reference" class="display-contents"></div>
+    <div class="display-contents" data-ablage-dock="notebook"></div>
+    <div id="partial-kontinuitaet-aside" class="display-contents"></div>
+    <div id="partial-section-peek" class="display-contents"></div>
+    <div class="aside-stack-handle" x-aside-stack-resize></div>
+  </div>
 </div>
 <div id="partial-book-settings"></div>
 <div id="partial-snapshots"></div>
@@ -791,7 +803,7 @@
 <div id="partial-editor-focus"></div>
 <div id="partial-komplett-scope"></div>
 <div id="partial-shortcuts"></div>
-<div id="partial-palette"></div><div id="partial-chat-idee-selection"></div><div id="partial-ai-text-bubble"></div><div id="partial-ablage-panel"></div>
+<div id="partial-palette"></div><div id="partial-chat-idee-selection"></div><div id="partial-ai-text-bubble"></div>
 <div id="partial-job-toast"></div>
 <div id="partial-collab-toast"></div>
 <div id="partial-conflict-resolution"></div>

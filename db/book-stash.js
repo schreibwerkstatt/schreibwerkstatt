@@ -1,5 +1,5 @@
 'use strict';
-// Ablage (`book_stash`, Migrationen 0405 + 0413, Bilder 0434): Passagen, die beim Schreiben aus dem
+// Ablage (`book_stash`, Migrationen 0405 + 0413 + 0440, Bilder 0434): Passagen, die beim Schreiben aus dem
 // Text genommen und für später aufgehoben wurden. Pro Buch, für alle Mitautoren
 // sichtbar. Schreib-/Leseweg: routes/stash.js. Doku: docs/ablage.md.
 //
@@ -12,6 +12,7 @@
 const { db } = require('./connection');
 require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
+const { pacedWrites } = require('../lib/yield-loop');
 const { copyImagesToStash, moveStashImagesToPage } = require('./page-images');
 // Grenzen und Text-Regeln teilen Server und Browser (public/js/ablage/ablage-text.js).
 const { STASH_MAX_HTML } = require('../lib/ablage-text');
@@ -21,6 +22,11 @@ const _select = `
          p.page_name AS page_name
   FROM book_stash s
   LEFT JOIN pages p ON p.page_id = s.page_id`;
+// Gelöschtes (rückgängig machbar) sieht niemand mehr; alle Lesewege gehen darüber.
+const _live = 's.deleted_at IS NULL';
+
+// So lange bleibt eine gelöschte Passage samt Bildern liegen (purgeDeletedStash).
+const DELETED_GRACE_DAYS = 30;
 
 function _row(r) {
   if (!r) return null;
@@ -39,11 +45,11 @@ function _row(r) {
 
 /** Neueste zuerst. */
 function listStash(bookId) {
-  return db.prepare(`${_select} WHERE s.book_id = ? ORDER BY s.created_at DESC, s.id DESC`).all(bookId).map(_row);
+  return db.prepare(`${_select} WHERE s.book_id = ? AND ${_live} ORDER BY s.created_at DESC, s.id DESC`).all(bookId).map(_row);
 }
 
 function getStashEntry(bookId, id) {
-  return _row(db.prepare(`${_select} WHERE s.book_id = ? AND s.id = ?`).get(bookId, id));
+  return _row(db.prepare(`${_select} WHERE s.book_id = ? AND s.id = ? AND ${_live}`).get(bookId, id));
 }
 
 /** `html` ist vom Aufrufer bereinigt (routes/stash.js). `pageId` zählt nur,
@@ -73,7 +79,76 @@ async function createStashEntry(bookId, { pageId = null, userEmail = null, html,
  *  an ihn über, statt mit ihr zu verschwinden (der Aufrufer prüft das Buch). */
 async function deleteStashEntry(bookId, id, { toPageId = null } = {}) {
   if (toPageId && getStashEntry(bookId, id)) await moveStashImagesToPage(id, toPageId);
-  return db.prepare('DELETE FROM book_stash WHERE book_id = ? AND id = ?').run(bookId, id).changes > 0;
+  return (await deleteStashEntries(bookId, [id])).length > 0;
+}
+
+// `ids` in Scheiben durch `sql` (Parameter: Buch, ID); liefert die getroffenen.
+async function _markEach(bookId, ids, sql) {
+  const stmt = db.prepare(sql);
+  const hit = [];
+  await pacedWrites(db, [...new Set(ids)], (id) => { if (stmt.run(bookId, id).changes) hit.push(id); });
+  return hit;
+}
+
+/** Aus der Ablage nehmen, rückgängig mit `restoreStashEntries`. Die Zeile und ihre
+ *  Bilder bleiben bis zum Nachtlauf: eingefügter Text kann noch auf sie zeigen
+ *  (eigene Kopie des Abschnitts gescheitert, Rückgängig auf den Stand davor).
+ *  Liefert die IDs, die wirklich in dieser Ablage lagen. */
+function deleteStashEntries(bookId, ids) {
+  return _markEach(bookId, ids, `UPDATE book_stash SET deleted_at = ${NOW_ISO_SQL} WHERE book_id = ? AND id = ? AND deleted_at IS NULL`);
+}
+
+function restoreStashEntries(bookId, ids) {
+  return _markEach(bookId, ids, 'UPDATE book_stash SET deleted_at = NULL WHERE book_id = ? AND id = ? AND deleted_at IS NOT NULL');
+}
+
+const PAGE_IMG_RE = /\/content\/page-image\/(\d+)/g;
+const PAGE_IMG_LIKE = '%/content/page-image/%';
+
+// Bild-ID → Abschnitt desselben Buchs, in dessen Text oder Revision es steht; `null` =
+// nur eine Fassung oder ein fremdes Buch zeigt darauf. Ein fremdes bekommt das Bild
+// nie: die ID steht im vom User geschriebenen HTML und lässt sich hineinschreiben.
+// `bookOf`: Bild-ID → Buch der Passage.
+function _imageUsers(bookOf) {
+  const users = new Map();
+  const scan = (sql) => {
+    for (const row of db.prepare(sql).iterate(PAGE_IMG_LIKE)) {
+      for (const m of row.t.matchAll(PAGE_IMG_RE)) {
+        const id = Number(m[1]);
+        if (!bookOf.has(id) || users.get(id) != null) continue;
+        users.set(id, row.book_id === bookOf.get(id) ? row.page_id : null);
+      }
+    }
+  };
+  scan('SELECT page_id, book_id, body_html AS t FROM pages WHERE body_html LIKE ?');
+  scan('SELECT page_id, book_id, body_html AS t FROM page_revisions WHERE body_html LIKE ?');
+  scan('SELECT NULL AS page_id, book_id, content_json AS t FROM book_snapshots WHERE content_json LIKE ?');
+  return users;
+}
+
+/** Nachtlauf (lib/cache-cleanup.js): Passagen, deren Löschung älter als die Frist
+ *  ist, endgültig entfernen. Bilder, auf die ein Abschnitt des Buchs noch zeigt, gehen
+ *  vorher an ihn über; zeigt nur anderes darauf, bleibt die Passage liegen. */
+function purgeDeletedStash({ now = new Date(), graceDays = DELETED_GRACE_DAYS } = {}) {
+  const cutoff = new Date(now.getTime() - graceDays * 86400000).toISOString();
+  const expired = db.prepare('SELECT id, book_id FROM book_stash WHERE deleted_at < ?').all(cutoff);
+  if (!expired.length) return 0;
+  const imagesOf = db.prepare('SELECT id FROM page_images WHERE stash_id = ?');
+  const images = new Map(expired.map(({ id }) => [id, imagesOf.all(id).map((r) => r.id)]));
+  const bookOf = new Map(expired.flatMap(({ id, book_id }) => images.get(id).map((img) => [img, book_id])));
+  const users = bookOf.size ? _imageUsers(bookOf) : new Map();
+  const handOver = db.prepare('UPDATE page_images SET page_id = ?, stash_id = NULL WHERE id = ?');
+  const del = db.prepare('DELETE FROM book_stash WHERE id = ?');
+  let removed = 0;
+  db.transaction(() => {
+    for (const { id } of expired) {
+      const used = images.get(id).filter((img) => users.has(img));
+      if (used.some((img) => users.get(img) == null)) continue;
+      for (const img of used) handOver.run(users.get(img), img);
+      removed += del.run(id).changes;
+    }
+  })();
+  return removed;
 }
 
 function isPageInBook(pageId, bookId) {
@@ -88,8 +163,8 @@ function updateStashEntry(bookId, id, { note, inserted = false } = {}) {
   if (note !== undefined) { sets.push('note = @note'); params.note = note; }
   if (inserted) sets.push(`inserted_at = ${NOW_ISO_SQL}`);
   if (!sets.length) return getStashEntry(bookId, id);
-  const res = db.prepare(`UPDATE book_stash SET ${sets.join(', ')} WHERE book_id = @book AND id = @id`).run(params);
+  const res = db.prepare(`UPDATE book_stash SET ${sets.join(', ')} WHERE book_id = @book AND id = @id AND deleted_at IS NULL`).run(params);
   return res.changes ? getStashEntry(bookId, id) : null;
 }
 
-module.exports = { STASH_MAX_HTML, listStash, getStashEntry, createStashEntry, updateStashEntry, deleteStashEntry, isPageInBook };
+module.exports = { STASH_MAX_HTML, listStash, getStashEntry, createStashEntry, updateStashEntry, deleteStashEntry, deleteStashEntries, restoreStashEntries, purgeDeletedStash, isPageInBook };

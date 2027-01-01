@@ -69,3 +69,43 @@ test('abschaltbar', async ({ page }) => {
   await page.waitForTimeout(400);
   await expect(page.locator(HINT)).toHaveCount(0);
 });
+
+test('Leisten neben dem Editor: öffnen, ×, blättern und Breite ziehen nennen das Kürzel', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 800 });
+  await openFirstPage(page);
+  const text = (sel) => page.locator(`${HINT} ${sel}`);
+  const closed = async (card) => {
+    await page.locator(`${card} .btn-card-close`).click();
+    await expect(page.locator(card)).toBeHidden();
+  };
+
+  await page.locator('#editor-card button[data-hotkey="chatOpen"]:visible').first().click();
+  await expect(page.locator('#chat-card')).toBeVisible();
+  await expect(text('kbd')).toContainText('1');
+
+  // Griff: «Leiste kurz gross» statt des Kürzels der Leiste.
+  await page.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished.catch(() => {}))));
+  const box = await page.locator('.main-aside-split.aside-split--on > .aside-split-handle').boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 - 60, box.y + 40, { steps: 4 });
+  await page.mouse.up();
+  await expect(text('.shortcut-hint-label')).toHaveText(await page.evaluate(() => `${window.__app.t('palette.action.asideZoom')}:`));
+  await expect(text('kbd')).toContainText('.');
+
+  const close = await page.evaluate(() => `${window.__app.t('common.close')}:`);
+  await closed('#chat-card');
+  await expect(text('.shortcut-hint-label')).toHaveText(close);
+  await expect(text('kbd')).toContainText('1');
+
+  await page.evaluate(() => window.__app.toggleIdeenCard());
+  await closed('#ideen-card');
+  await expect(text('kbd')).toContainText('2');
+
+  // Mit gewähltem Abschnitt: eine leere Leiste kann nicht blättern.
+  await page.evaluate(() => window.__app.openSectionPeek(window.Alpine.store('nav').pages[0].id));
+  await page.locator('#section-peek-card button[data-hotkey="peekNext"]').click();
+  await expect(text('kbd')).toHaveText('J');
+  await closed('#section-peek-card');
+  await expect(text('kbd')).toContainText('0');
+});

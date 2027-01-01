@@ -205,6 +205,7 @@ test('ereignisse: dichte Punkte treffen in beiden Ansichten das eigene Ereignis 
   });
   await openCard(page, { ereignisse: events, chronology: null });
   const card = page.locator('.card--ereignisse');
+  const size = page.viewportSize();
   for (const view of ['spuren', 'erzaehlt']) {
     await card.locator(`.tabs-btn[data-tab="${view}"]`).click();
     await expect(card.locator('.gz-ev')).toHaveCount(400);
@@ -218,6 +219,20 @@ test('ereignisse: dichte Punkte treffen in beiden Ansichten das eigene Ereignis 
     await card.getByRole('button', { name: 'In Liste zeigen' }).click();
     await expect(card.locator('.gz-item--selected')).toBeInViewport();
   }
+
+  // Breiteres Fenster → «erzählt» wird neu gezeichnet und dabei niedriger: der
+  // ResizeObserver darf sich nicht im selben Frame selbst wecken («ResizeObserver loop …»).
+  await page.evaluate(() => {
+    window.__roLoops = [];
+    window.addEventListener('error', (e) => { if (/ResizeObserver loop/.test(e.message || '')) window.__roLoops.push(e.message); });
+  });
+  const height = () => card.locator('.gz-plot-scroll').evaluate(el => el.clientHeight);
+  const before = await height();
+  await page.setViewportSize({ width: 1600, height: 720 });
+  await expect.poll(height, 'Voraussetzung: andere Breite, andere Höhe').toBeLessThan(before);
+  await page.setViewportSize(size);
+  await expect.poll(height).toBe(before);
+  expect(await page.evaluate(() => window.__roLoops)).toEqual([]);
 });
 
 test('ereignisse: Zoom bei wenigen Ereignissen zeigt keine leere Fläche', async ({ page }) => {

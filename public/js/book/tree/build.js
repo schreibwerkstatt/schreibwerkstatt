@@ -221,15 +221,10 @@ export const treeBuildMethods = {
   // und die eigene Plakette behaelt ihren bisherigen Stand (wie app-view/
   // badges.js#_refreshBadgeMaps). Fremdes bleibt dabei nicht stehen: `loadPages`
   // leert alle Maps beim Buchwechsel vor diesem Load.
-  async _loadSidebarBadges(bookId, signal) {
-    const [
-      statsCache, ageMap,
-      ideenMap, chapterIdeenMap,
-      rechercheMap, chapterRechercheMap,
-      shareCommentMap, shareLinkMap,
-      plotBeatMap, chapterPlotBeatMap,
-      pageStatusRes,
-    ] = await Promise.all([
+  // Wirft nie. Zugewiesen wird erst in `_applySidebarBadges`, nach dem Baum-Aufbau:
+  // die Umfang-Werte gleichen gegen `nav.pages` ab.
+  _fetchSidebarBadges(bookId, signal) {
+    return Promise.all([
       fetchJson('/history/page-stats/' + bookId, { signal }).catch(() => null),
       fetchJson('/history/page-ages/' + bookId, { signal }).catch(() => null),
       fetchJson('/ideen/counts?book_id=' + bookId, { signal }).catch(() => null),
@@ -242,6 +237,17 @@ export const treeBuildMethods = {
       fetchJson('/plot/chapter-beat-counts?book_id=' + bookId, { signal }).catch(() => null),
       fetchJson('/redaktion/' + bookId, { signal }).catch(() => null),
     ]);
+  },
+
+  _applySidebarBadges(bookId, reads, signal) {
+    const [
+      statsCache, ageMap,
+      ideenMap, chapterIdeenMap,
+      rechercheMap, chapterRechercheMap,
+      shareCommentMap, shareLinkMap,
+      plotBeatMap, chapterPlotBeatMap,
+      pageStatusRes,
+    ] = reads;
     // Da kein Endpunkt mehr wirft, landet auch ein Abbruch (Buchwechsel) hier —
     // und darf nicht ueber das neue Buch schreiben.
     if (signal?.aborted || !isSelectedBook(bookId)) return;

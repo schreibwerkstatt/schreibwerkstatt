@@ -23,3 +23,9 @@ test('parseTsv: Anfuehrungszeichen mitten in der Zelle sind Text', () => {
 test('parseTsv: ungleich lange Zeilen bleiben ungleich (Auffuellen macht das Gitter)', () => {
   assert.deepEqual(parseTsv('a\tb\tc\nd'), [['a', 'b', 'c'], ['d']]);
 });
+
+test('parseTsv: woertliche Anfuehrungszeichen am Zellanfang bleiben Text', () => {
+  assert.deepEqual(parseTsv('"Hallo" sagte er\tx\nd\te'), [['"Hallo" sagte er', 'x'], ['d', 'e']]);
+  assert.deepEqual(parseTsv('"Offen\tx\nd\te\nf\tg'), [['"Offen', 'x'], ['d', 'e'], ['f', 'g']]);
+  assert.deepEqual(parseTsv('""\tx'), [['', 'x']]);
+});

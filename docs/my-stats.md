@@ -61,6 +61,7 @@ Dieselbe Regel gilt für den Vorperioden-Vergleich und das Wochen-Delta („dies
 - **Tagesziel** (Minuten/Tag, Profil): erreicht, wenn Sekunden ≥ Ziel·60 — in der Ziel-Serie wie in der Heatmap-Färbung (Modus „Ziel"). Heute zählt der Live-Wert `today_writing_seconds`.
 - **Meilenstein „Bücher"** zählt nur Bücher mit Inhalt.
 
+- **Schreibzeit je Buch:** die Kachel «Deine Schreibzeit» der Buch-Übersicht ([writing.js](../public/js/book-overview/writing.js)) rechnet Tagesschnitt, besten Tag und Wochentags-Muster mit denselben Funktionen aus [rhythm.js](../public/js/cards/my-stats-compute/rhythm.js), aber nur für das offene Buch und immer über die ganze Schreibzeit.
 - **Heatmap:** Raster, Monats- und Wochentags-Achse teilt sie mit der Buch-Übersicht ([streak-grid.js](../public/js/streak-grid.js), Fragment [streak-heatmap.html](../public/partials/streak-heatmap.html)).
 - **Wer Zeit bucht:** Schreibzeit und Diktat ab Rolle `editor`, Lektoratszeit ab `lektor` ([time-tracking.js](../routes/history/time-tracking.js)). Darunter antwortet der Server `200` mit 0 statt `403`. **Why:** fremde Sekunden stehen im Nenner des Schreibtempos des Besitzers; einen abgelehnten Ping sendet die Mac-App endlos erneut.
 

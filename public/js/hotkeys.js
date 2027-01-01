@@ -53,8 +53,14 @@ export const HOTKEYS = {
   chatOpen:      { mod: true, shift: true, key: '1' },
   pageAblage:    { mod: true, shift: true, key: '8' },
   pageReference: { mod: true, shift: true, key: '9' },
-  // «Abschnitt daneben»; Tauschen gilt mit dem Fokus auf dem Text der Leiste.
+  // Leiste kurz gross: hängt am Spaltengriff neben dem Editor (aside-resize.js).
+  asideZoom:     { mod: true, shift: true, key: '.' },
+  // Seitenbaum aus-/einblenden (app/pane-hotkeys.js).
+  sidebarToggle: { mod: true, shift: true, key: ',' },
+  // «Abschnitt daneben»; Blättern und Tauschen gelten mit dem Fokus auf dem Text der Leiste.
   pagePeek:      { mod: true, shift: true, key: '0' },
+  peekPrev:      { key: 'K' },
+  peekNext:      { key: 'J' },
   peekSwap:      { key: 'enter' },
   // Zeilenleiste des Nachrichtenverlaufs: Eingang ↔ Ausgang (toolbar/msg-thread.js).
   msgSide:       { key: 'tab' },

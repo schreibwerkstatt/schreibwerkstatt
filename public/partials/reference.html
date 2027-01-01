@@ -18,7 +18,7 @@
         <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + (referenceScope === 'book' ? 'book-open' : 'scroll')"/></svg>
       </button>
     </div>
-    <button type="button" class="btn-card-close" @click="$app.closeAside()" :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+    <button type="button" class="btn-card-close" data-hotkey="pageReference" @click="$app.closeAside('reference')" :data-tip="$app.withHotkey($app.t('common.close'), 'pageReference')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
   </div>
 
   <!-- Der Eyebrow nennt den Abschnitt bzw. «Ganzes Buch»; der Hinweis sagt,

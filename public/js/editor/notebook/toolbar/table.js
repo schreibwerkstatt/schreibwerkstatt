@@ -35,6 +35,18 @@ import {
 const NEW_COLS = 3;
 const NEW_ROWS = 2;
 
+const lossyLabel = (r) => window.__app?.t?.('editor.table.lossyReason.' + r) || r;
+
+/** Hinweis nach dem Einfuegen einer Tabelle in den Text, wenn sie vereinfacht
+ *  ankam (`onTableLoss` aus utils/html/paste.js). */
+export function tableLossToast(reasons) {
+  const app = window.__app;
+  app?._showJobToast?.({
+    message: app.t('editor.table.pasteLost', { reasons: reasons.map(lossyLabel).join(', ') }),
+    severity: 'warn', jobType: 'table', bookId: null,
+  });
+}
+
 export const tableMethods = {
   /** Einfuegen: `block` ist der (leere) Trigger-Block aus dem Slash-Menue, der
    *  beim Bestaetigen ersetzt wird; `after` der Top-Level-Block, hinter dem die
@@ -84,6 +96,7 @@ export const tableMethods = {
     const dlg = this.$refs?.tableDlg;
     if (!dlg) return;
     this._tableDlgEl = dlg;
+    this.tableHistoryReset();
     this._beginDialog('table');
     if (!dlg.open) dlg.showModal();
     // Fokus in die erste Zelle: der Inhalt ist das, was man hier tippt; die
@@ -105,6 +118,7 @@ export const tableMethods = {
     this._tableHeaderStash = null;
     this.tableModelState = emptyTableModel(NEW_COLS, NEW_ROWS);
     this._tableResetIds();
+    this.tableHistoryReset();
     this.closeActionMenu?.();
     this._endDialog();
   },
@@ -124,8 +138,7 @@ export const tableMethods = {
 
   /** Klartext-Gruende fuer die Verlust-Warnung. */
   tableLossyLabels() {
-    const app = window.__app;
-    return (this.tableLossyReasons || []).map(r => app?.t?.('editor.table.lossyReason.' + r) || r);
+    return (this.tableLossyReasons || []).map(lossyLabel);
   },
 
   /** Ist die Tabelle leer? Beschriftung allein zaehlt nicht — eine Beschriftung
@@ -144,17 +157,17 @@ export const tableMethods = {
    *  geleert wurden, ist eine Loesch-Absicht: Rueckfrage wie beim Knopf
    *  «Tabelle entfernen»; verneint bleibt der Dialog offen. */
   async applyTable() {
+    // Nichts geaendert: nichts schreiben. Neu gebaut wuerde eine importierte
+    // Tabelle planiert (verbundene Zellen, Zeilenkoepfe, Bilder in Zellen —
+    // `tableLossyReasons`), nur weil jemand den Dialog per Klick geoeffnet
+    // und mit «Speichern» wieder geschlossen hat. Vor der Leer-Pruefung: eine
+    // unberuehrte Tabelle nur aus Bildern ist keine Loesch-Absicht.
+    if (this.tableEditing && !this._dialogDirty('table')) { this.closeTableDialog(); return; }
     if (this.tableIsEmpty()) {
       if (this._tableEditEl) await this.removeTable({ messageKey: 'editor.table.emptyRemoveConfirm' });
       else this.closeTableDialog();
       return;
     }
-    // Nichts geaendert: nichts schreiben. Neu gebaut wuerde eine importierte
-    // Tabelle planiert (verbundene Zellen, Zeilenkoepfe, Absaetze in Zellen —
-    // `tableLossyReasons`), nur weil jemand den Dialog per Klick geoeffnet
-    // und mit «Speichern» wieder geschlossen hat.
-    if (this.tableEditing && !this._dialogDirty('table')) { this.closeTableDialog(); return; }
-
     const editEl = getEditEl();
     if (!editEl) { this.closeTableDialog(); return; }
 

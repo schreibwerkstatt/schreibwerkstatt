@@ -4,9 +4,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const nav = { selectedBookId: 1 };
+const shell = { asidePairFits: true, boardChats: {} };
 let factory = null;
 globalThis.window = {
-  Alpine: { data: (_n, f) => { factory = f; }, store: (n) => (n === 'nav' ? nav : null) },
+  Alpine: { data: (_n, f) => { factory = f; }, store: (n) => ({ nav, shell })[n] || null },
   addEventListener() {}, removeEventListener() {}, dispatchEvent() {},
 };
 const { ablagePanelMethods } = await import('../../public/js/ablage/ablage-panel.js');
@@ -30,8 +31,8 @@ test('insertIntoField: Klartext, eine Zeile je Absatz', () => {
 });
 
 function panel(app = {}) {
-  window.__app = { canEdit: () => true, ...app };
-  const c = factory({ host: 'header' });
+  window.__app = { canEdit: () => true, ...ablagePanelMethods, ...app };
+  const c = factory();
   const marked = [];
   c.ablageHtml = async () => '<p>Passage</p>';
   c.ablageMarkInserted = (e) => marked.push(e.id);
@@ -43,7 +44,7 @@ test('Einfügen geht ins zuletzt benutzte Feld, ohne Vermerk und ohne «und lös
   const sent = [];
   globalThis.document = { execCommand: (_c, _u, t) => { sent.push(t); return true; } };
   noteFocus(field());
-  const { c, marked } = panel({ showEditorCard: true, editMode: true, currentPage: { id: 1 } });
+  const { c, marked } = panel({ showBookChatCard: true });
   assert.equal(c.ablageCanInsertAndDelete(entry), false);
   assert.equal(await c.ablageInsert(entry), true);
   assert.deepEqual(sent, ['Passage']);
@@ -51,17 +52,41 @@ test('Einfügen geht ins zuletzt benutzte Feld, ohne Vermerk und ohne «und lös
   delete globalThis.document;
 });
 
-test('Nach dem Einfügen klappt das Panel zu, ohne Einfügen bleibt es offen', async () => {
+test('ablageDock: zweiter Abschnitt einer offenen Leiste mit freier Hälfte, sonst oben rechts', () => {
+  const dock = (flags, { fits = true, chats = {} } = {}) => {
+    Object.assign(shell, { asidePairFits: fits, boardChats: chats });
+    try { return ablagePanelMethods.ablageDock.call({ ...ablagePanelMethods, ablagePanelOpen: true, ...flags }); } finally { Object.assign(shell, { asidePairFits: true, boardChats: {} }); }
+  };
+  for (const [key, flag] of [['plot', 'showPlotCard'], ['ideen', 'showIdeenBoardCard'], ['recherche', 'showRechercheCard']]) {
+    assert.equal(dock({ [flag]: true }, { chats: { [key]: true } }), key);
+    assert.equal(dock({ [flag]: true }), 'top', `${key}: Chat zu, keine eigene Spalte`);
+    assert.equal(dock({ [flag]: true }, { chats: { [key]: true }, fits: false }), 'top', `${key}: Fenster zu klein oder zu niedrig`);
+    assert.equal(dock({ showBookChatCard: true }, { chats: { [key]: true } }), 'top', 'Chat einer verlassenen Karte zählt nicht');
+  }
+  assert.equal(dock({ showEditorCard: true, editorAsideOpen: true }), 'notebook');
+  assert.equal(dock({ showEditorCard: true, editorAsideOpen: true, asideSecond: 'ideen' }), 'top', 'beide Hälften belegt');
+  assert.equal(dock({ showEditorCard: true }), 'top');
+  assert.equal(dock({ showKapitelReviewCard: true, kapitelAsideOpen: true }), 'kapitel');
+  assert.equal(dock({ showBookEditorCard: true }), 'top');
+  assert.equal(dock({ showBookOverviewCard: true }), 'top');
+  assert.equal(dock({ ablagePanelOpen: false }), null);
+  assert.equal(dock({ focusActive: true }), null);
+});
+
+test('Nach dem Einfügen bleibt die Ablage offen, auch oben rechts', async () => {
   globalThis.document = { execCommand: () => true };
   noteFocus(field());
-  const { c } = panel({ ablagePanelOpen: true });
-  c.ablageHtml = async () => null;
-  assert.equal(await c.ablageInsert(entry), false);
-  assert.equal(window.__app.ablagePanelOpen, true);
-  c.ablageHtml = async () => '<p>Passage</p>';
+  const { c } = panel({ ablagePanelOpen: true, showBookOverviewCard: true });
   assert.equal(await c.ablageInsert(entry), true);
-  assert.equal(window.__app.ablagePanelOpen, false);
+  assert.equal(window.__app.ablagePanelOpen, true);
   delete globalThis.document;
+});
+
+test('Ziel von «Einfügen» folgt der offenen Karte', () => {
+  const host = (app) => panel(app).c.ablageHostName();
+  assert.equal(host({ showEditorCard: true }), 'notebook');
+  assert.equal(host({ showBookEditorCard: true }), 'bookEditor');
+  assert.equal(host({ showRechercheCard: true }), 'field');
 });
 
 test('Ohne Ziel, mit gesperrtem Feld oder nur Abbildung: gesperrt mit Grund', () => {
@@ -82,27 +107,30 @@ test('Feldwechsel während des Ladens: nichts eingefügt', async () => {
 });
 
 function root(o) {
-  const log = [];
   return Object.assign({
-    log, ...ablagePanelMethods, ablagePanelOpen: false, asideSlot: null, focusActive: false, isAdminOnly: false,
-    canOpenPageAside: () => false,
-    toggleAblageCard() { log.push('leiste'); },
-    _ensurePartial: async () => { log.push('panel'); return true; },
+    ...ablagePanelMethods, ablagePanelOpen: false, focusActive: false, isAdminOnly: false,
+    _ensurePartial: async () => true,
   }, o);
 }
 
-test('Wo die Ablage aufgeht: neben dem Editor immer die Leiste, auch statt des Chats; andere Karte → Panel', async () => {
-  for (const asideSlot of [null, 'chat', 'ideen']) {
-    const ed = root({ showEditorCard: true, canOpenPageAside: () => true, asideSlot });
-    await ed.toggleAblageAnywhere();
-    assert.deepEqual(ed.log, ['leiste']);
-    assert.ok(!ed.ablagePanelShown());
+test('Auf und zu: der Fokus geht beim Schliessen in den Text bzw. auf den Kopf-Knopf zurück', async () => {
+  const log = [];
+  const inside = { closest: () => ({}) };
+  globalThis.document = { fullscreenElement: null, activeElement: null, querySelector: () => ({ focus: () => log.push('knopf') }) };
+  const r = root({ returnFromAside: () => log.push('text') });
+  await r.toggleAblageAnywhere();
+  assert.ok(r.ablagePanelShown());
+  await r.toggleAblageAnywhere();
+  assert.ok(!r.ablagePanelShown());
+  assert.deepEqual(log, [], 'Fokus lag ausserhalb: nicht anfassen');
+  for (const editor of [false, true]) {
+    Object.assign(r, { ablagePanelOpen: true, showEditorCard: editor });
+    document.activeElement = inside;
+    await r.toggleAblageAnywhere({ focus: true });
+    assert.ok(!r.ablagePanelShown());
   }
-  const other = root({});
-  await other.toggleAblageAnywhere();
-  assert.ok(other.ablagePanelShown());
-  await other.toggleAblageAnywhere();
-  assert.ok(!other.ablagePanelShown());
+  assert.deepEqual(log, ['knopf', 'text']);
+  delete globalThis.document;
 });
 
 test('Kartenwechsel, während das Panel noch lädt: es geht nicht nachträglich auf', async () => {

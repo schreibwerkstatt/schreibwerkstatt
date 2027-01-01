@@ -58,7 +58,7 @@ const ALLOW = [
   // Kachel mit mehreren Klickzielen: kein role=button, dessen Kinder waeren fuer
   // Screenreader unsichtbar. Flaeche ist Maus-Abkuerzung, Tastatur ueber den
   // Titel-<button> des Fragments tile-open-title.
-  ...['edit-status', 'counts', 'charts', 'chapter-quality'].map(p => [
+  ...['edit-status', 'counts', 'charts', 'chapter-quality', 'writing'].map(p => [
     `public/partials/bookoverview-${p}.html`, `'overview-tile--area-click': canOpen()`,
     'Kachel mit mehreren Klickzielen, Tastatur ueber den Titel-<button> (tile-open-title.html)']),
   ['public/partials/page-revisions-viewer.html', 'class="revision-diff-body"',
@@ -218,6 +218,14 @@ test('Heatmap-Builder haengen .internal-link nicht an Zellen-Klassen', () => {
 test('.internal-link nie am <button> (Link-Aussehen ist .text-link)', () => {
   const hits = findButtonLinks(FILES, read);
   assert.deepEqual(hits, [], `<button> ist schon bedienbar — .internal-link entfernen, fuer Link-Aussehen .text-link:\n${hits.join('\n')}`);
+});
+
+test('.text-link nimmt am <button> die Knopf-Optik selbst zurueck', () => {
+  const css = read('public/css/components/buttons-badges.css');
+  const rule = css.match(/:where\(button\)\.text-link\s*\{([^}]*)\}/)?.[1] ?? '';
+  for (const decl of ['padding: 0;', 'border: 0;', 'background: none;', 'font: inherit;']) {
+    assert.ok(rule.includes(decl), `:where(button).text-link ohne «${decl}» — der Text-Link steht als Kasten im Fliesstext`);
+  }
 });
 
 test('.internal-link:hover setzt weder Unterstreichung noch Deckkraft', () => {

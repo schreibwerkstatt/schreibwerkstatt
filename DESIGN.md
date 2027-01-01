@@ -653,7 +653,7 @@ mit `myCardOptions() { return this.cardData.map(...); }` am Karten-Scope.
 - `.badge-err` — rot, Fehler
 - `.badge-info` — Akzent, Hinweis-Art, die sich von Status abheben soll (Ursache statt Folgefehler)
 - `.badge-neutral` — grau, wertfreie Einordnung ohne Status-Aussage (Art/Kategorie eines Eintrags, z.B. Rechteumfang eines Geräte-Tokens). Nicht für Zustände — dafür sind die Status-Varianten da.
-- `.badge--sm` — dichte Grösse (Baum, Tabellenzeile, Kennzahl-Reihe); Farben unverändert
+- `.badge--sm` — dichte Grösse (Tabellenzeile, Kennzahl-Reihe); Farben unverändert
 - `.badge--dashed` — offener/fehlender Zustand ohne Fläche (Befund vom letzten Lauf nicht mehr gemeldet)
 - Wählt der Code die Variante, liefert er die Klasse direkt (`'badge-err'`). Eine Zustands-Abbildung als Modifier (`.badge--status-active`, `.badge--sync-conflict`) ist erlaubt, wenn sie auf `.badge` sitzt und genau eines der Standard-Farbpaare setzt — eigene Geometrie (Polster, Schriftgrösse, Rundung) bringt eine Feature-Klasse nie mit.
 - Gegated: [badge-single-place.test.mjs](tests/unit/badge-single-place.test.mjs) (Geometrie, Zähler, Stufen-Töne; eigenständige Muster wie `.palette-badge`-Kategorien, Spellcheck-Zähler, Icon-Benachrichtigung mit Grund auf der Ausnahmeliste).
@@ -712,10 +712,11 @@ CSS: [components/chip.css](public/css/components/chip.css). Zwei Arten, je eine 
 - **Feste Palette-Farbe je Rang**, beide Ketten gleich: 0 grau → 1 amber → 2 blau → 3 grün (Rang 2/3 halbfett). Nicht `--card-accent` — dieselbe Stufe sieht in jeder Karte gleich aus. Bauform wie `.palette-badge`, Schrift mit 55 % Hue (≥ 4.5:1 Light + Dark).
 - `--edit-none` gestrichelt und gedämpft (keine Stufe), `--edit-stale` additiver gestrichelter Warn-Rahmen (Stufe bleibt ablesbar).
 
-**Umfangs-Plakette** (`.badge.badge--sm` + `badge-ok/-warn/-err` je Umfang, `badge-neutral` für Summen; Leer-Zustand `.tok-empty` in [public/css/tokens-est.css](public/css/tokens-est.css)):
-- Zeigt den Umfang einer Seite bzw. eines Kapitels als Zeichenzahl (Sidebar-Baum, Notebook-Kopfleiste, Kapitelbewertung).
+**Umfangsangabe** (`.size-text`, `--warn`/`--err` nach Token-Schwelle; Leer-Zustand `.tok-empty` in [public/css/tokens-est.css](public/css/tokens-est.css)):
+- Jeder Umfang eines Abschnitts oder Kapitels (Zeichen, Wörter, Normseiten, Tokens, Zahl der Abschnitte/Unterkapitel) ist gedämpfter Text ohne Fläche, mehrere trennt ein Komma aus dem CSS: Seitenbaum, Notebook-Kopf, Kapitelbewertung, Buchorganizer, Revisionsansicht.
+- **Why:** der Name führt. Eine Fläche oder ein Rahmen heisst Zustand oder klickbar (Kommentare, Ideen, Recherche), nie blosse Grösse.
 - **Beschriftung ausschliesslich ueber `charBadge(chars)`** (Root-Methode, [public/js/app/app-ui.js](public/js/app/app-ui.js), pure Funktion `charBadgeLabel` in [public/js/utils/format.js](public/js/utils/format.js)). Unter 1000 die genaue Zahl, darueber auf Tausender gerundet mit Tilde.
-- **Die Einheit kommt aus der i18n** (`bookstats.unit.z` — de „Z", en „c"), nie als Literal im Template. Sonst steht in der englischen UI die Σ-Zeile auf „c" und die Plaketten darunter auf „Z".
+- **Die Einheit kommt aus der i18n** (`bookstats.unit.z` — de „Z", en „c"), nie als Literal im Template. Sonst steht in der englischen UI die Σ-Zeile auf „c" und die Angaben darunter auf „Z".
 
 **Hue-getriebener Badge** (`.palette-badge` in [public/css/layout/utilities.css](public/css/layout/utilities.css)):
 - Basis-Pattern für alle farb-codierten Badges (Sozialschicht, Präsenz, Figurentyp).
@@ -757,9 +758,9 @@ CSS: [components/chip.css](public/css/components/chip.css). Zwei Arten, je eine 
 
 ## Personen-Chip
 
-**Jede Anzeige einer Person** (Initialen-Bubble + Name, z.B. «wer hat diese Version gespeichert») ist `<span x-user-chip="email"></span>` ([public/js/user-chip.js](public/js/user-chip.js), CSS [components/user-chip.css](public/css/components/user-chip.css)). Element leer lassen; die Direktive setzt `.user-chip`, `--self` für den angemeldeten User, die E-Mail als Tooltip, die Avatar-Farbe (`userAvatarHue`) und den Namen («Du»/«You» für sich selbst, sonst `userDisplayName`). Ohne E-Mail bleibt das Element verborgen; weitere Sichtbarkeitsbedingungen (z.B. nur in geteilten Büchern) setzt der Konsument per `x-show` daneben. Feature-CSS darf den Chip in seiner Zeile anordnen (`flex`, Abstand), nie seine Innenteile stylen.
+**Jede Anzeige einer Person** (Initialen-Bubble + Name, z.B. «wer hat diese Version gespeichert») ist `<span x-user-chip="email"></span>` ([public/js/user-chip.js](public/js/user-chip.js), CSS [components/user-chip.css](public/css/components/user-chip.css)). Element leer lassen; die Direktive setzt `.user-chip`, `--self` für den angemeldeten User, die E-Mail als Tooltip, die Avatar-Farbe (`userAvatarHue`) und den Namen («Du»/«You» für sich selbst, sonst `userDisplayName`). Ohne E-Mail bleibt das Element verborgen. Der Name erscheint nur in geteilten Büchern: der Konsument setzt `x-show="$app.bookSharedFlags?.[$store.nav.selectedBookId]"` am Chip oder am Elternelement (gegated). Feature-CSS darf den Chip in seiner Zeile anordnen (`flex`, Abstand), nie seine Innenteile stylen.
 
-Konsumenten: Revisionszeile, Revisions-Viewer, Fassungen-Tabelle. Präsenz-Pips (`.presence-pip`), Kommentar-Avatare und das Teilen-Menü sind eigene Bausteine ohne Namen und gehören nicht dazu. Gegated: [user-chip-single-place.test.mjs](tests/unit/user-chip-single-place.test.mjs).
+Konsumenten: Revisionszeile, Revisions-Viewer, Fassungen-Tabelle, Ablage. Präsenz-Pips (`.presence-pip`), Kommentar-Avatare und das Teilen-Menü sind eigene Bausteine ohne Namen und gehören nicht dazu. Gegated: [user-chip-single-place.test.mjs](tests/unit/user-chip-single-place.test.mjs).
 
 ---
 
@@ -2330,7 +2331,7 @@ Listen, Zeilen und Card-Inhalte spannen **immer** die volle verfügbare Card-Bre
 
 Breite: `--sidebar-col` = `clamp(--sidebar-w-min, --sidebar-w, min(--sidebar-w-max, 40vw))` — Formel, Grenzen und Default nur in [tokens/spacing.css](public/css/tokens/spacing.css), der Griff liest sie von dort. Dieselbe Variable bemisst die Buchwahl im [App-Kopf](#app-kopf-site-header-row).
 
-**Schublade (Drawer):** unter 960 px (`$store.shell.narrowLayout`, MediaQuery in [app-chrome.js](public/js/app/app-chrome.js)) und solange der Bucheditor offen ist, wird die Seitenleiste zur Schublade von links: Root-Getter `sidebarIsDrawer()` setzt `.layout--sidebar-drawer`, der Knopf `.sidebar-drawer-toggle` ganz links im App-Kopf öffnet sie (`$store.shell.sidebarDrawerOpen`, dazu `html.sidebar-drawer-open` für das CSS). Schliessen: Backdrop `.sidebar-drawer-backdrop`, Esc, Abschnittswahl (`selectPage`) und jede Navigation (`_writeHash`). Die Schublade ist ein blockierendes Overlay ohne `<dialog>` und trägt deshalb `x-trap.inert.noscroll` (siehe [Overlay-Focus-Trap](#overlay-focus-trap-x-trap)). **Why Bucheditor:** der Manuskript-Stream braucht die volle Breite, die Seitenleiste (mit dem Bucheditor-Umschalter) muss aber erreichbar bleiben.
+**Schublade (Drawer):** unter 960 px (`$store.shell.narrowLayout`, MediaQuery in [app-chrome.js](public/js/app/app-chrome.js)) solange der Bucheditor offen ist und wenn der User sie ausgeblendet hat (`$store.shell.sidebarHidden`, `toggleSidebar`: Knopf im Baum-Kopf, ⌘/Strg+Shift+Komma, Enter auf dem Griff; je Gerät gemerkt), wird die Seitenleiste zur Schublade von links: Root-Getter `sidebarIsDrawer()` setzt `.layout--sidebar-drawer`, der Knopf `.sidebar-drawer-toggle` ganz links im App-Kopf öffnet sie (`$store.shell.sidebarDrawerOpen`, dazu `html.sidebar-drawer-open` für das CSS). Schliessen: Backdrop `.sidebar-drawer-backdrop`, Esc, Abschnittswahl (`selectPage`) und jede Navigation (`_writeHash`). Die Schublade ist ein blockierendes Overlay ohne `<dialog>` und trägt deshalb `x-trap.inert.noscroll` (siehe [Overlay-Focus-Trap](#overlay-focus-trap-x-trap)). **Why Bucheditor:** der Manuskript-Stream braucht die volle Breite, die Seitenleiste (mit dem Bucheditor-Umschalter) muss aber erreichbar bleiben.
 
 ### App-Kopf (`.site-header-row`)
 
@@ -2355,6 +2356,8 @@ Nur einmal verwendet — nicht neu erfinden für andere Kontexte (Karten haben e
 CSS: [public/css/layout/aside-split.css](public/css/layout/aside-split.css).
 - `.aside-split--on` schaltet das Raster ein (`minmax(0, 1fr) var(--aside-w)`, Abstand `--layout-gap`). Ohne `--on` (Leiste zu) und unter 1280 px fliesst alles untereinander.
 - **Breite per Griff:** jedes Split-Element trägt `x-aside-resize` ([aside-resize.js](public/js/aside-resize.js)). Die Direktive hängt `.aside-split-handle` in die Mitte des Spaltenabstands (sichtbar nur mit `--on` ab 1280 px); Ziehen, Pfeiltasten, Home/End, Doppelklick = zurücksetzen — dieselbe Mechanik wie beim Seitenbaum ([column-resize.js](public/js/column-resize.js)). Die gewählte Breite gilt für **alle** Leisten (`--aside-w-user` auf `<html>`, localStorage `aside-width`) und schlägt `--aside-w`; Grenzen `--aside-w-min/-max` in tokens/spacing.css, zusätzlich auf 50vw gedeckelt. Ein neuer Split bekommt das Attribut mit. Optik aller Spaltengriffe (Seitenbaum, Leiste, Motiv-Seitenpanel): `.col-resize-handle` ([components/col-resize.css](public/css/components/col-resize.css)), von `bindColumnResize` gesetzt — in Ruhe ein kurzer, gedämpfter Strich im Spaltenabstand, bei Zuwendung deutlich, dazu der Tooltip `colResize.tip`. Die Fundstelle legt nur die Position fest.
+- **Zwei Leisten übereinander** (Abschnitts-Chat + Ideen oder die Ablage mit einer anderen Leiste, [app-view/aside.js](public/js/app/app-view/aside.js)): der Wrapper um die Leisten-Hosts trägt dann `.aside-split-stack` statt `.display-contents`, klebt in voller Höhe, und `.aside-split-aside--top` steht oben. Der Griff dazwischen (`.aside-stack-handle`, `x-aside-stack-resize`) ist derselbe `bindColumnResize` mit `axis: 'y'`.
+- **Kurz gross:** `.aside-split--zoom` gibt der Leiste 64 % (⌘/Strg+Shift+Punkt; Notebook-Editor `asideZoom`, Board-Chats `chatPanelZoom`).
 - `.aside-split--aside-first`: unter 1280 px steht die Leiste **über** dem Hauptinhalt (Board-Chats — sie werden gezielt geöffnet und sollen nicht unter einer langen Liste liegen). Ohne Modifier folgt sie darunter (Hauptebene: Chat unter dem Editor).
 - `.aside-split-aside` klebt (`--sticky-top`), deckelt sich auf `100dvh − --sticky-top − --sticky-bottom` und **scrollt als Ganzes**. Der Deckel gehört an die Leiste, nicht nur an ihren Verlauf: Kopf, Eingabe und Historie kämen sonst obendrauf, und auf einem niedrigen Bildschirm wäre das Eingabefeld erst am Seitenende erreichbar.
 - **Höhe einheitlich:** die Leiste ist eine Flex-Spalte; `.aside-split-scroll` (optional, **direktes Kind** der Leisten-Karte) füllt den Rest bis zum Deckel der Leiste und scrollt selbst. Kein eigener Deckel am Verlauf und keine Höhen-Regel je Karte — Seiten-Chat, Ideen, Referenz und die Board-Chats enden alle auf derselben Höhe. Den eigenen Deckel trägt stattdessen die Sitzungsliste der Chat-Leisten (`.card-history-section`, 30 dvh, scrollt selbst): sie ist der einzige Block neben dem Verlauf, der beliebig lang wird, und drückte ihn sonst auf wenige Pixel zusammen (geprüft in [aside-split.spec.js](tests/e2e-app/aside-split.spec.js)).
@@ -2364,7 +2367,20 @@ CSS: [public/css/layout/aside-split.css](public/css/layout/aside-split.css).
 
 **Klebe-Rahmen:** `--sticky-top` (24 px) und `--sticky-bottom` gelten für Leiste **und** Seitenbaum. `--sticky-bottom` liegt über der festen Job-Leiste: die schreibt ihre Höhe per `x-resize` als `--job-queue-h` auf `<html>` ([components/job-queue.css](public/css/components/job-queue.css)), geschlossen ist sie 0.
 
-**Leiste der Hauptebene = ein Zustand:** Seiten-Chat, Ideen, Referenz, Ablage, Kontinuität und «Abschnitt daneben» teilen sich die Leiste über das Root-Feld `asideSlot` (`'chat' | 'ideen' | 'reference' | 'ablage' | 'kontinuitaet' | 'peek' | null`). `showChatCard`/`showIdeenCard`/`showReferenceCard` sind davon abgeleitete Getter/Setter ([app-root-getters.js](public/js/app/app-root-getters.js)); geöffnet wird über `_setAside(slot)` ([app-view/cards.js](public/js/app/app-view/cards.js)), das auch die Lektorat-Befunde zurückgibt, wenn der Seiten-Chat abgelöst wird. Ob die Spalte steht, sagen `editorAsideOpen` / `kapitelAsideOpen`. Neue Leistenkarte: Wert in `asideSlot` und `ASIDE_SLOTS` ([page-view-memory.js](public/js/app/page-view-memory.js)) + Flag in `asideFlagDescriptors` + `PANELS` in [usage-events.js](lib/usage-events.js) (gegated) + `.aside-split-aside` an der Karte — **keine** Karten-ID in einer Layout-Datei.
+#### Spalten je Ansicht
+
+| Stufe | Ansichten |
+|---|---|
+| **Zwei Spalten, zweite halbierbar** | Notebook-Editor (Ideen + Abschnitts-Chat, oder Ablage + eine Leiste); Plot-Werkstatt, Ideen-Board, Recherche (Chat + Ablage); Kapitelbewertung (Kapitel-Ideen + Ablage) |
+| **Eigene Spalten, nicht halbierbar** | Bucheditor (Gliederung, Text, Kommentare), Motiv-Werkstatt, Figuren-Werkstatt, Tagebuch-Rückblick |
+| **Eine Spalte** | alle übrigen Karten |
+
+- **Halbierbar** ist eine Spalte nur, wenn beide Hälften beim selben Arbeitsschritt gebraucht werden, und nur ab 1280 × 720 px. Mehr als zwei Abschnitte gibt es nicht.
+- **Ablage:** zweiter Abschnitt einer offenen, halbierbaren Spalte oder oben rechts (`.ablage-hang`), nie eine eigene Spalte und nie an der Stelle einer anderen Leiste ([docs/ablage.md](docs/ablage.md#wo-sie-steht)).
+- **Was zurücktritt:** wird es dem Text neben einer Leiste zu eng, weichen Lektorat-Befunde und Leser-Kommentare und bleiben über einen Knopf am Text erreichbar ([lektorat-tuck.js](public/js/editor/lektorat-tuck.js)).
+- **Neue Karte:** eine Spalte. Eine Leiste braucht einen Grund, warum man beides zugleich sehen muss.
+
+**Leiste der Hauptebene = ein Zustand:** Seiten-Chat, Ideen, Referenz, Kontinuität und «Abschnitt daneben» teilen sich die Leiste über das Root-Feld `asideSlot` (`'chat' | 'ideen' | 'reference' | 'kontinuitaet' | 'peek' | null`). `showChatCard`/`showIdeenCard`/`showReferenceCard` sind davon abgeleitete Getter/Setter ([app-root-getters.js](public/js/app/app-root-getters.js)); geöffnet wird über `_setAside(slot)` ([app-view/aside.js](public/js/app/app-view/aside.js)), das auch die Lektorat-Befunde zurückgibt, wenn der Seiten-Chat abgelöst wird. Ob die Spalte steht, sagen `editorAsideOpen` / `kapitelAsideOpen`. Neue Leistenkarte: Wert in `asideSlot` und `ASIDE_SLOTS` ([page-view-memory.js](public/js/app/page-view-memory.js)) + Flag in `asideFlagDescriptors` + `PANELS` in [usage-events.js](lib/usage-events.js) (gegated) + `.aside-split-aside` an der Karte — **keine** Karten-ID in einer Layout-Datei.
 
 **Board-Chats = eigene Karte:** Plot-, Ideen- und Recherche-Chat sind je eine `.card.card--chat` neben ihrer Board-Karte; der Split ist die Scope-Wurzel (`x-data`, Sichtbarkeit) und das Vollbild-Element (`fullscreen-shell`, Board + Chat zusammen). Die Feature-Klasse (`.plot-chat-card`, `.ideen-chat-card`, `.research-chat-card`) trägt nur Abweichungen.
 
@@ -2816,7 +2832,7 @@ Konsumenten: Plot-Werkstatt ([board-ui.js](public/js/book/plot/board-ui.js)), Id
 
 ### Aktionsmenü teleportiert (⋯, Rechtsklick, Long-Press)
 
-**Eine Instanz je Karte** ausserhalb der Liste. Der Knopf toggelt (mit Doppelklick-Frist), Rechtsklick und Long-Press öffnen an Maus bzw. Finger; Tastatur (Kontextmenü-Taste, Umschalt+F10) verankert am Element. Geschätzt im ersten Frame, danach gemessen (Flip nach oben am Knopf, Klemmen am Viewport an der Maus). Schliesst bei Klick daneben, Esc (Fokus zurück; ein nativer `<dialog>` darunter bleibt offen), Tab, Resize, einem Scroll, der den Anker bewegt, nach einem Eintrag und bei `closeOn`-Events. Im Native-Vollbild bzw. offenen `<dialog>` hängt es sich zur Anzeigezeit in den sichtbaren Host — und von dort zurück, wenn es das nächste Mal ausserhalb aufgeht.
+**Eine Instanz je Karte** ausserhalb der Liste. Der Knopf toggelt (mit Doppelklick-Frist), Rechtsklick und Long-Press öffnen an Maus bzw. Finger; Tastatur (Kontextmenü-Taste, Umschalt+F10) verankert am Element. Geschätzt im ersten Frame, danach gemessen (Flip nach oben am Knopf, Klemmen am Viewport an der Maus). Schliesst bei Klick daneben, Esc (Fokus zurück; ein nativer `<dialog>` darunter bleibt offen), Tab, Resize, einem Scroll, der den Anker bewegt, nach einem Eintrag und bei `closeOn`-Events. Lädt die Liste darunter neu, bestimmt `recheck: { on, target }` das Ziel neu: es gibt es noch → das Menü bleibt mit frischem Stand stehen, sonst schliesst es. Im Native-Vollbild bzw. offenen `<dialog>` hängt es sich zur Anzeigezeit in den sichtbaren Host — und von dort zurück, wenn es das nächste Mal ausserhalb aufgeht.
 
 ```js
 // Karte
@@ -3369,11 +3385,11 @@ Die Tabelle listet **nur Kürzel, die an einem Element hängen** — die vollst�
 
 Klickt der User eine Aktion mit der Maus an, die auch ein Tastenkürzel hat, erscheint es kurz unten mittig: `Speichern: ⌘S`. Der Tooltip nennt das Kürzel vor dem Klick, der Hinweis im Moment danach, wo es hängen bleibt.
 
-**Markup:** `data-hotkey="<id>"` am Knopf, ID aus `HOTKEYS`; bedingt als `:data-hotkey="läuft ? 'ttsToggle' : null"`. Speichern-Knopf eines `$editKeys`-Formulars = `save`, Abbrechen/Schliessen mit Esc = `cancel`. Der Name kommt aus `data-hotkey-label` (wenn das Kürzel anders heisst als der Knopf), sonst aus `aria-label`, sonst aus dem ersten sichtbaren Text.
+**Markup:** `data-hotkey="<id>"` am Knopf, ID aus `HOTKEYS`; bedingt als `:data-hotkey="läuft ? 'ttsToggle' : null"`. Speichern-Knopf eines `$editKeys`-Formulars = `save`, Abbrechen/Schliessen mit Esc = `cancel`. Das × einer Leiste trägt das Kürzel, das sie auch öffnet (`chatOpen`, `pageIdeen`, `pageAblage` …); der Breitengriff neben dem Notebook-Editor nennt «Leiste kurz gross» (`asideZoom`). Der Name kommt aus `data-hotkey-label` (wenn das Kürzel anders heisst als der Knopf), sonst aus `aria-label`, sonst aus dem ersten sichtbaren Text.
 
 **Verhalten** ([public/js/shortcut-hint.js](public/js/shortcut-hint.js), [components/shortcut-hint.css](public/css/components/shortcut-hint.css)): ein globales Element, reine Anzeige, 4 s, in der obersten Ebene (offener `<dialog>`, Vollbild). Nicht bei Auslösung per Tastatur, nicht auf Touch/Stift, nicht im Fokus-Editor. Abschaltbar im Profil («Tastenkürzel nach dem Klick einblenden», je Gerät).
 
-Gegated im selben Test: jeder `withHotkey`-Knopf und jeder Knopf, dessen Methode im selben Partial an `$editKeys` oder Esc hängt, trägt `data-hotkey`. Verhalten: [shortcut-hint.spec.js](tests/e2e-app/shortcut-hint.spec.js).
+Gegated im selben Test: jeder `withHotkey`-Knopf und jeder Knopf, dessen Methode im selben Partial an `$editKeys` oder Esc hängt, trägt `data-hotkey`, ebenso jeder Knopf, der eine Leiste öffnet, schliesst oder darin blättert. Verhalten: [shortcut-hint.spec.js](tests/e2e-app/shortcut-hint.spec.js).
 
 ---
 
@@ -3831,7 +3847,7 @@ Pflicht-Patterns. Verstreute aria-Verwendungen werden hier zentralisiert; neue K
 | Heatmap-/Matrix-Zelle | Outline/Tönung an der Zelle (`.heatmap-cell:hover`) | `<button type="button" class="heatmap-cell-btn">` **in** der Zelle, nur wenn sie klickbar ist; `:aria-expanded`, wenn sie ein Detail aufklappt ([analysis/heatmap.css](public/css/analysis/heatmap.css)) |
 | App-Titel, Überschrift | keins, der Cursor genügt | `internal-link` |
 
-Ein `<button>` trägt nie `.internal-link` — er ist schon bedienbar; Link-Aussehen bekommt er über `.text-link`. Ein `<td>`/`<th>` trägt es ebenfalls nie: `role="button"` ersetzt die Zellen-Rolle, und der Screenreader verliert die Tabellen-Navigation (Zeile, Spalte, Kopf). Deckkraft ist kein Hover-Signal: sie senkt den Kontrast und liest sich als deaktiviert. Gegated: [clickable-a11y.test.mjs](tests/unit/clickable-a11y.test.mjs).
+Ein `<button>` trägt nie `.internal-link` — er ist schon bedienbar; Link-Aussehen bekommt er über `.text-link`, das am Knopf auch Kasten, Innenabstand und Grundschrift zurücknimmt (kein eigener Reset in der Feature-Klasse nötig). Ein `<td>`/`<th>` trägt es ebenfalls nie: `role="button"` ersetzt die Zellen-Rolle, und der Screenreader verliert die Tabellen-Navigation (Zeile, Spalte, Kopf). Deckkraft ist kein Hover-Signal: sie senkt den Kontrast und liest sich als deaktiviert. Gegated: [clickable-a11y.test.mjs](tests/unit/clickable-a11y.test.mjs).
 
 ### Toggle-Sections (Accordion)
 
@@ -3868,12 +3884,15 @@ Inputs mit Fehler: `aria-invalid="true"` + `aria-describedby="<id-of-error>"` au
 
 Kein globaler Wildcard-Ring: wo eine Komponente nichts setzt, bleibt die Browser-Default-Outline. Per-Element-Fokus für Tab-Navigation (Skip-Link, `.page-item`, `.tree-chapter-header`, `.lektorat-split-findings .finding`) steht in [base.css](public/css/layout/base.css).
 
+**Flächen und Zeilen in der Tab-Reihenfolge** (Scroll- und Ablageflächen, klickbare Zeilen, `tabindex="0"` ausser an Knopf, Link, Feld) bekommen immer den Ring: Klasse in die Sammelregel «Fokussierbare Flächen» in [base.css](public/css/layout/base.css) aufnehmen. Gegated für `tabindex` in den Partials: [css-focus-ring.test.mjs](tests/unit/css-focus-ring.test.mjs).
+
 **Wer `outline: none` setzt, liefert im selben Regelblock Ersatz** — eine Hover-Tönung allein ist kein Fokus-Signal (Tastatur-Nutzer sehen sie nicht von der Auswahl getrennt):
 
 | Element | Fokus-Signal |
 |---|---|
 | Knopf, Menü-Eintrag, Listenzeile, Griff | `:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-ring-offset); }` — innen liegend (Zeile am Container-Rand, Menü-Eintrag) mit `var(--focus-ring-offset-inset)`. Hover bleibt eine eigene Regel mit Tönung. |
 | Eingabefeld (Input, Textarea, Combobox-Trigger/-Suche) | `:focus { outline: none; border-color: var(--color-border-focus); }` — Rahmen ≥ 3:1 gegen Fläche. Kein Akzent-/Karten-Akzent-Rahmen. |
+| Scroll-Bereich einer Leiste (`.aside-split-scroll`, `.ablage-scroll`) | Ring um die ganze Leiste per `:has(> …:focus-visible)` ([aside-split.css](public/css/layout/aside-split.css)), nicht um den Bereich selbst. |
 | Schreibfläche (contenteditable, Titel im Satzspiegel) | Caret + Tönung; nur mit begründetem Allowlist-Eintrag. |
 
 Tokens: `--focus-ring`, `--focus-ring-color` ([tokens/colors.css](public/css/tokens/colors.css), folgt `--color-primary` in beiden Themes), `--focus-ring-offset`/`-inset` ([tokens/spacing.css](public/css/tokens/spacing.css)). Kein `!important` beim Abschalten. Gegated: [css-focus-ring.test.mjs](tests/unit/css-focus-ring.test.mjs).
@@ -4102,7 +4121,7 @@ Drei Editoren leben in eigenen Subfoldern (`book/`, `focus/`, `notebook/`); edit
 | [editor/notebook/page-head.css](public/css/editor/notebook/page-head.css) | Titel-Kopf des Beitrags im Notebook-Editor (`.page-head*`), nur publizistische Bücher. **Die Eingabe sieht aus wie das Ergebnis:** beide Modi teilen die Typografie über `--ph-*`, die Felder sind randlos und ohne Padding, die Platzhalter tragen die Feldnamen (keine Labels) — beim Moduswechsel bewegt sich nichts. Bedienung erscheint erst auf Anforderung: Zeichenzahl und Lineal (`progress-bar-wrap`/`progress-bar`) bei Fokus bzw. dauerhaft sobald ein Kanal reisst, der Werkstatt-Sprung beim Überfahren. **Zwei Fallen:** `input[type="text"]` aus `components/card-form/form-elements.css` (0,1,1) schlägt eine blosse Klasse — der Reset braucht den Vorfahr-Selektor; und `editor/spellcheck.css` nimmt `.page-head__input` von der Badge-Padding-Reservierung aus (wie `.card-title--input`), sonst verschiebt sich der Satz gegen die Leseansicht. Der Kopf im **Ausgabeweg** steht dagegen in `components/manuscript-stream.css` — er gehört zum server-gerenderten HTML, nicht zum Editor-Chrome. |
 | [editor/reference-slot.css](public/css/editor/reference-slot.css) | Referenz-Slot neben dem Notebook-Editor (Companion, Mutex mit Chat/Ideen): Listenzeilen in jedem Reiter derselben Abfolge Kopf (`.reference-row-head`, Titel + Chips in einem Chip-Mass) → Meta (`.reference-row-sub`) → Beschreibung (`.reference-row-desc`) → Verweise + «in Abschnitten» (`.reference-row-refs`, Fragment `reference-row-tail.html`, Zuordnung je Objektart in [cards/reference-rows.js](public/js/cards/reference-rows.js)), Scope-Hinweis, O-Töne. |
 | [editor/section-peek.css](public/css/editor/section-peek.css) | Leiste «Abschnitt daneben» neben dem Notebook-Editor: Lesetext eines zweiten Abschnitts (`.section-peek__body`, `.section-peek__text` auf `.book-editor-page-body`). |
-| [editor/ablage.css](public/css/editor/ablage.css) | Ablage ([docs/ablage.md](docs/ablage.md)): Liste der Passagen (`.ablage-list`/`.ablage-item*`, Kopf → Anriss → Fuss) für Notebook-Leiste, Bucheditor-Panel und das schwebende Panel (`.ablage-panel`, `position: fixed`, nicht-modal, bleibt beim Klick daneben offen), dritte Rasterspalte des Bucheditors (`.book-editor-layout--ablage`, `.book-editor-ablage`). |
+| [editor/ablage.css](public/css/editor/ablage.css) | Ablage ([docs/ablage.md](docs/ablage.md)): Liste der Passagen (`.ablage-list`/`.ablage-item*`, Kopf → Anriss → Fuss) und der Platz oben rechts (`.ablage-hang`, `.ablage-popover`); als zweiter Abschnitt einer Leiste kommt die Geometrie aus layout/aside-split.css. |
 | [editor/synonym-menu.css](public/css/editor/synonym-menu.css) | Synonym-Picker (Web-App und Bundle der nativen Clients). |
 | [editor/figur-lookup.css](public/css/editor/figur-lookup.css) | `.figur-lookup` Popover. |
 | [editor/spellcheck.css](public/css/editor/spellcheck.css) | LanguageTool-Squiggles, geteilt über Notebook-, Focus- und Bucheditor: `::highlight()`-Pseudos (Custom Highlight API), Akzentfarbe des Befund-Popovers je Kategorie (Rahmen: `components/word-popover.css`), `.lt-field-wrap`-Badge und Befund-Zeilen des Listen-Popovers auf Form-Feldern. |

@@ -291,13 +291,13 @@ async function syncBook(bookId, ctx, { day = null } = {}) {
   const bookFigures = loadBookFiguresForMentions(bookId);
   for (const item of liveIndexItems) {
     await pace();
-    try { await writeFigureMentionsForPageAllUsers(item.page_id, bookId, item.fullText, bookFigures, pace); }
+    try { await writeFigureMentionsForPageAllUsers(item.page_id, bookId, item.fullText, bookFigures, pace, item.stamp.src); }
     catch (e) { logger.warn(`Figuren-Mentions für Seite ${item.page_id} fehlgeschlagen: ${e.message}`); }
   }
   const mentionIndex = loadMentionIndex(bookId);
   for (const item of liveIndexItems) {
     await pace();
-    try { await writeCatalogMentionsForPage(item.page_id, bookId, item.fullText, mentionIndex, pace); }
+    try { await writeCatalogMentionsForPage(item.page_id, bookId, item.fullText, mentionIndex, pace, item.stamp.src); }
     catch (e) { logger.warn(`Orts-/Song-Erwähnungen für Seite ${item.page_id} fehlgeschlagen: ${e.message}`); }
   }
   try {

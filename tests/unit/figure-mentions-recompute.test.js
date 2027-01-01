@@ -129,3 +129,36 @@ test('Speichern/Sync: gleiche Figur in zwei Katalogen zählt je User voll', asyn
   assert.equal(mentionsOf(annaA), allein, 'der Katalog des anderen Users teilt die Zählung nicht');
   assert.equal(mentionsOf(annaB), allein);
 });
+
+// Der Abschnitt wird geteilt, während jemand seine Erwähnungen zählt: geschrieben
+// werden darf nur, was im Text von jetzt steht.
+const LATER = new Date(Date.now() + 60000).toISOString();
+const rewrite = (pageId, html) => db.prepare('UPDATE pages SET body_html = ?, updated_at = ?, local_updated_at = ? WHERE page_id = ?').run(html, LATER, LATER, pageId);
+
+test('Abgleich: Text während des Zählens geändert → gezählt wird der neue', async () => {
+  const { writeFigureMentionsForPageAllUsers, loadBookFiguresForMentions } = require('../../lib/figure-mentions');
+  const b = newBook();
+  const page = addPage(b, 'Anna kam. Anna ging.');
+  const anna = addFigur(b, 'fig_1', 'Anna', A);
+  let once = true;
+  const pace = async () => { if (once) { once = false; rewrite(page, '<p>Anna kam.</p>'); } };
+  await writeFigureMentionsForPageAllUsers(page, b, 'Anna kam. Anna ging.', loadBookFiguresForMentions(b), pace, NOW);
+  assert.equal(once, false);
+  assert.equal(mentionsOf(anna), 1);
+});
+
+test('Volltext-Lauf: Abschnitt nach dem Laden geteilt → gezählt wird der neue Text', async () => {
+  const contentStore = require('../../lib/content-store');
+  const b = newBook();
+  const page = addPage(b, 'Anna kam. Anna ging.');
+  const anna = addFigur(b, 'fig_1', 'Anna', A);
+  const real = contentStore.loadPagesBatch;
+  contentStore.loadPagesBatch = async (...args) => {
+    contentStore.loadPagesBatch = real;
+    const out = await real.apply(contentStore, args);
+    rewrite(page, '<p>Anna kam.</p>');
+    return out;
+  };
+  try { await refreshFigureMentions(b, A); } finally { contentStore.loadPagesBatch = real; }
+  assert.equal(mentionsOf(anna), 1);
+});

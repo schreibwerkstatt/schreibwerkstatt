@@ -4,11 +4,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { createRequire } from 'node:module';
 import Database from 'better-sqlite3';
 
 const require = createRequire(import.meta.url);
 const { stripSecrets, pickBooks } = require('../../scripts/perf-server/prepare-db.js');
+const { waitUntilReady } = require('../../scripts/perf-server/wait-until-ready.js');
 const { targetHost, isAllowed } = require('../../scripts/perf-server/no-network.js');
 
 test('Kopie: Schlüssel, Dienste und Verbindungen weg, übrige Einstellungen bleiben', () => {
@@ -53,4 +56,13 @@ test('Netzsperre: fetch nach aussen scheitert, Loopback geht', async () => {
   const server = net.createServer(s => s.end('HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok'));
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   try { assert.equal(await (await fetch(`http://127.0.0.1:${server.address().port}/`)).text(), 'ok'); } finally { server.close(); }
+});
+
+test('Start: ein Server, der nicht rechtzeitig antwortet, bleibt nicht stehen', async () => {
+  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  const gone = once(child, 'exit');
+  // Port 9 (discard) nimmt auf Loopback nichts an.
+  await assert.rejects(waitUntilReady(child, 9, { timeoutMs: 300 }), /nicht innerhalb/);
+  const [, signal] = await gone;
+  assert.equal(signal, 'SIGKILL');
 });

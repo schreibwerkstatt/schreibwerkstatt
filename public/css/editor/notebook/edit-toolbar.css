@@ -280,7 +280,7 @@
   text-transform: uppercase;
   color: var(--color-muted);
 }
-.edit-slash-row:first-child .edit-slash-group { padding-top: var(--space-1); }
+.edit-slash-row:first-of-type .edit-slash-group { padding-top: var(--space-1); }
 
 /* Item-Grundgerüst: Label links, Preview/Linie rechts. Aktiv-Akzent als linke
    Kante (unterscheidet Tastatur-Auswahl von blossem Maus-Hover). */

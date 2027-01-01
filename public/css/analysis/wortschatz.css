@@ -157,9 +157,6 @@
     color: var(--color-muted);
     cursor: help;
   }
-  .wortschatz-stil-link {
-    margin-left: var(--space-xs);
-  }
 
   @media (max-width: 640px) {
     /* Schmal wird die feste Fläche unlesbar klein — lieber horizontal scrollen

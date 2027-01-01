@@ -517,7 +517,22 @@ Notebook-only, in Lese- **und** Bearbeiten-Ansicht; nicht im Focus-Editor (Leist
 ### Zur vorigen Leiste, Leiste kurz gross ([editor/aside-hotkeys.js](../public/js/editor/aside-hotkeys.js))
 Notebook-only, in beiden Ansichten, auch aus dem Eingabefeld einer Leiste.
 - **`Cmd/Ctrl+Shift+7`** (`goLastAside`, Palette `action.lastAside`) wechselt zwischen den zwei zuletzt benutzten Leisten; ist keine offen, geht die letzte auf. Die Folge `asideRecent` führt `_setAside`, sie gilt bis zum Neuladen. Ohne Vorgeschichte: Abschnitts-Chat, dann Ideen. Was gerade nicht aufgehen darf (`canOpenPageAside`), wird übersprungen.
+- Stehen Chat und Ideen zusammen, springt `Cmd/Ctrl+Shift+7` zwischen den beiden Eingabefeldern.
 - **`Cmd/Ctrl+Shift+.`** (`toggleAsideZoom`, Palette `action.asideZoom`) zeigt die Leiste mit 64 % der Fläche und stellt beim zweiten Druck die gewählte Breite wieder her; die gespeicherte Breite bleibt unberührt, der Griff ruht solange. Gilt beim Wechsel zwischen Leisten weiter und endet mit dem Schliessen. Unter 1280 px steht die Leiste unter dem Text und ist schon so breit wie er.
+
+### Chat und Ideen übereinander ([app/app-view/aside.js](../public/js/app/app-view/aside.js))
+Abschnitts-Chat und Ideen zum Abschnitt stehen zusammen in der Leiste, sobald das Fenster mindestens 1280 × 720 px hat (`ASIDE_PAIR_MQ`): Ideen oben, Chat mit dem Eingabefeld unten. Jede andere Kombination dieser Leisten löst sich ab, unter der Mindestgrösse auch diese. **Why dieses Paar:** zwischen ihnen wird beim Überarbeiten ständig gewechselt (40 von 48 Leistenwechseln im Dezember 2026).
+- Öffnen wie immer; die zweite kommt dazu. `×` und Kürzel schliessen nur ihre eigene.
+- Der Griff dazwischen teilt die Höhe (`--aside-stack-top`, localStorage `aside-stack-top`; Pfeile ↑/↓, Doppelklick zurück).
+- Die Ablage teilt sich die Leiste mit jeder einzelnen anderen; stehen Chat und Ideen zusammen, hängt sie oben rechts ([ablage.md](ablage.md#wo-sie-steht)). Zurück/Vorwärts und Neuladen stellen das Paar wieder her.
+
+### Chat beim Abschnittswechsel
+Der Abschnitts-Chat geht mit und zeigt das jüngste Gespräch des neuen Abschnitts; der angefangene Text im Eingabefeld bleibt. Hat der Abschnitt keines, entsteht es erst beim Senden. **Why:** sonst legte jedes Durchblättern leere Gespräche an. Auf einem leeren Abschnitt schliesst er. Eine laufende Antwort läuft auf dem Server weiter und steht beim Zurückkehren im Gespräch. Welche Leisten mitgehen: `_asidePlan`.
+
+### Bereiche per Tastatur ([app/pane-hotkeys.js](../public/js/app/pane-hotkeys.js))
+In jeder Karte, nicht im Focus-Editor und nicht hinter einem Dialog.
+- **`F6` / `Shift+F6`** gehen reihum durch Seitenbaum, Hauptbereich und Leisten (auch die Board-Chats). Im Bearbeiten-Modus landet der Hauptbereich an der Textstelle. Gibt es nur einen Bereich, behält der Browser die Taste.
+- **`Cmd/Ctrl+Shift+,`** blendet den Seitenbaum aus und ein (DESIGN.md «Schublade»).
 
 ### Leiste «Kontinuität» ([book/kontinuitaet-aside.js](../public/js/book/kontinuitaet-aside.js))
 Offene Befunde der Kontinuitätsprüfung, deren Stelle A oder B im offenen Abschnitt verankert ist, neben dem Text in Lese- und Bearbeiten-Ansicht. Notebook-only.
@@ -533,7 +548,7 @@ Offene Befunde der Kontinuitätsprüfung, deren Stelle A oder B im offenen Absch
 Ein zweiter Abschnitt desselben Buchs zum Lesen neben dem Text, in Lese- und Bearbeiten-Ansicht. Notebook-only, **nie schreibend**. **Why:** zwei offene Notebook-Editoren teilten sich Save-Pipeline, Draft und die Selektoren auf `.page-content-view`; der Text trägt deshalb `.book-editor-page-body`.
 - **Einstieg:** `Cmd/Ctrl+Shift+0` (öffnen → hineinspringen → schliessen), `⋯`-Menü, Palette `action.pagePeek`, `Cmd/Ctrl+Enter` auf einem Abschnitt in der Palette, «Daneben öffnen» im Seitenbaum-Menü. Nur bei mehr als einem Abschnitt. Windows kann `Ctrl+Shift+0` für den Wechsel der Tastatursprache abfangen; dann gelten die anderen Wege.
 - **Was erscheint:** gewünschter Abschnitt → gemerkte Ansicht → zuletzt gezeigter → zuvor geöffneter (`previousSection`) → Hinweis.
-- **Tasten mit dem Fokus in der Leiste:** Pfeile, Bild auf/ab und Leertaste scrollen, `J`/`K` nächster/voriger Abschnitt (im Tagebuch nach Datum), `/` Abschnitt wählen, `Enter` auf dem Text tauscht mit dem Editor, `Esc` zurück in den Text. Die Leiste verbraucht sie, der Editor blättert nicht mit.
+- **Tasten mit dem Fokus in der Leiste:** Pfeile, Bild auf/ab und Leertaste scrollen, `J`/`K` nächster/voriger Abschnitt (im Tagebuch nach Datum), `/` Abschnitt wählen, `Enter` auf dem Text tauscht mit dem Editor, `Esc` zurück in den Text. Die Leiste verbraucht sie, der Editor blättert nicht mit; auch `B` wechselt von hier aus nichts, `Alt+Ende` schon.
 - **Tauschen** läuft über `selectPage`: Ungespeichertes wird abgefragt, und die Leiste wechselt erst mit `PAGE_OPENED`.
 - **Abschnittswechsel:** die Leiste bleibt mit ihrem Abschnitt stehen, auch wenn am Ziel eine andere Leiste gemerkt ist.
 - **Aktuell:** nach jedem Speichern des gezeigten Abschnitts (auch von einem anderen Gerät) lädt sie frisch nach und hält die Lesestelle.

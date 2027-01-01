@@ -32,9 +32,9 @@
 //   - Jeder Test arbeitet auf einer eigenen Seite (`pageIdx`): die Smoke-DB
 //     lebt über den ganzen Lauf, sonst stapeln sich die Belege übereinander.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { reboot, selectSeededBook, bootSeededBook, serverHtml } = require('./_helpers/app');
-const { openPageInEdit } = require('./_helpers/notebook');
+const { openPageInEdit, discardEdit } = require('./_helpers/notebook');
 
 // Quelle im Testbuch anlegen und ihre id zurückgeben.
 async function createSource(page, title) {
@@ -48,7 +48,10 @@ async function createSource(page, title) {
         authors: [{ family: 'Kafka', given: 'Franz' }],
       }),
     });
-    return (await res.json()).id;
+    const { id } = await res.json();
+    // Wie die Quellen-Karte nach jeder Änderung: sonst zeigt der Picker seinen alten Stand.
+    window.dispatchEvent(new CustomEvent('sources:changed', { detail: { bookId } }));
+    return id;
   }, title);
 }
 
@@ -73,6 +76,9 @@ async function citationsOf(page, srcId) {
     return r.json();
   }, srcId);
 }
+
+// Ungespeichertes landete sonst beim naechsten Abschnittswechsel im geteilten Seed-Buch.
+test.afterEach(async ({ page }) => { await discardEdit(page).catch(() => {}); });
 
 test('Chip überlebt Speichern und Wieder-Öffnen, ohne Editor-Attribut zu persistieren', async ({ page }) => {
   await bootSeededBook(page);

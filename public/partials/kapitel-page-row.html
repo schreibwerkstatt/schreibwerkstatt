@@ -30,20 +30,20 @@
   <span class="kapitel-page-stats">
     <template x-if="$app.tokEsts[page.id] && $app.tokEsts[page.id].words > 0">
       <span class="display-contents">
-        <span class="badge badge--sm badge-neutral"
+        <span class="size-text"
           x-text="$app.charBadge($app.tokEsts[page.id].chars)"></span>
-        <span class="badge badge--sm badge-neutral"
+        <span class="size-text"
           :data-tip="$app.t('bookstats.metric.normseiten')"
           x-text="$app.normseitenBadge($app.tokEsts[page.id].chars)"></span>
-        <span class="badge badge--sm badge-neutral"
+        <span class="size-text"
           x-text="$app.tokEsts[page.id].words >= 1000 ? '~' + Math.round($app.tokEsts[page.id].words / 1000) + 'k W' : $app.tokEsts[page.id].words + ' W'"></span>
-        <span class="badge badge--sm"
-          :class="$app.tokEsts[page.id].tok > 16000 ? 'badge-err' : $app.tokEsts[page.id].tok > 4000 ? 'badge-warn' : 'badge-ok'"
+        <span class="size-text"
+          :class="$app.tokEsts[page.id].tok > 16000 ? 'size-text--err' : $app.tokEsts[page.id].tok > 4000 ? 'size-text--warn' : ''"
           x-text="$app.tokEsts[page.id].tok >= 1000 ? '~' + Math.round($app.tokEsts[page.id].tok / 1000) + 'k T' : '~' + $app.tokEsts[page.id].tok + ' T'"></span>
       </span>
     </template>
     <template x-if="$app.tokEsts[page.id] && $app.tokEsts[page.id].words === 0">
-      <span class="badge badge--sm badge-neutral tok-empty" x-text="$app.t('sidebar.empty')"></span>
+      <span class="size-text tok-empty" x-text="$app.t('sidebar.empty')"></span>
     </template>
   </span>
 </div>

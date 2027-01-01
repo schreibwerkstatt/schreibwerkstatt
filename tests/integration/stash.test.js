@@ -177,7 +177,87 @@ test('Ablage: Bild überlebt das Löschen des Herkunfts-Abschnitts und verschwin
   assert.ok((await srv.api('GET', `/stash/${bookId}/${row.id}`)).json.html.includes(`/content/page-image/${own}`));
 
   assert.equal((await srv.api('DELETE', `/stash/${bookId}/${row.id}`)).status, 200);
+  assert.ok(pageImages.getPageImage(own), 'bis zum Nachtlauf rückgängig machbar');
+  assert.equal(stashDb.purgeDeletedStash(), 0, 'Frist läuft noch');
+  expireDeleted(row.id);
+  assert.equal(stashDb.purgeDeletedStash(), 1);
   assert.equal(pageImages.getPageImage(own), undefined, 'keine Leiche in page_images');
+});
+
+const expireDeleted = (id) => db.prepare("UPDATE book_stash SET deleted_at = '2020-01-01T00:00:00.000Z' WHERE id = ?").run(id);
+
+test('Ablage: Löschen nimmt kein Bild weg, auf das ein Abschnitt noch zeigt', async () => {
+  const { bookId, page } = await seedFixture();
+  const row = (await srv.api('POST', `/stash/${bookId}`, { html: figure(seedImage(page)) })).json;
+  const own = imgIdIn(row.html);
+  // Eingefügt, aber die eigene Kopie des Abschnitts kam nie zustande (Netz weg, Abschnitt gewechselt).
+  await cs.savePage(pageIdOf(page), { html: row.html }, reqCtx());
+  await srv.api('DELETE', `/stash/${bookId}/${row.id}`);
+  assert.ok(pageImages.getPageImage(own), 'gleich nach dem Löschen');
+  expireDeleted(row.id);
+  stashDb.purgeDeletedStash();
+  assert.equal(pageImages.getPageImage(own)?.page_id, pageIdOf(page), 'gehört jetzt dem Abschnitt');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM book_stash WHERE id = ?').get(row.id).n, 0);
+});
+
+test('Ablage: ein Abschnitt eines anderen Buchs bekommt das Bild nicht, die Passage bleibt liegen', async () => {
+  const { bookId, page } = await seedFixture();
+  const other = await seedFixture();
+  const row = (await srv.api('POST', `/stash/${bookId}`, { html: figure(seedImage(page)) })).json;
+  await cs.savePage(pageIdOf(other.page), { html: row.html }, reqCtx());
+  await srv.api('DELETE', `/stash/${bookId}/${row.id}`);
+  expireDeleted(row.id);
+  assert.equal(stashDb.purgeDeletedStash(), 0);
+  assert.equal(pageImages.getPageImage(imgIdIn(row.html)).book_id, bookId);
+});
+
+test('Ablage: Passage bleibt, solange eine Fassung auf ihr Bild zeigt', async () => {
+  const { bookId, page } = await seedFixture();
+  const row = (await srv.api('POST', `/stash/${bookId}`, { html: figure(seedImage(page)) })).json;
+  db.prepare('INSERT INTO book_snapshots (book_id, seq, label, content_json) VALUES (?, 1, ?, ?)')
+    .run(bookId, 'F', JSON.stringify({ html: row.html }));
+  await srv.api('DELETE', `/stash/${bookId}/${row.id}`);
+  expireDeleted(row.id);
+  assert.equal(stashDb.purgeDeletedStash(), 0);
+  assert.ok(pageImages.getPageImage(imgIdIn(row.html)));
+});
+
+test('Ablage: Löschen rückgängig, mehrere auf einmal, nur im eigenen Buch und mit Schreibrecht', async () => {
+  const { bookId } = await seedFixture();
+  const other = await seedFixture();
+  const add = async (b, t) => (await srv.api('POST', `/stash/${b}`, { html: `<p>${t}</p>` })).json.id;
+  const [a, b, c] = [await add(bookId, 'A'), await add(bookId, 'B'), await add(bookId, 'C')];
+  const foreign = await add(other.bookId, 'Fremd');
+  const list = async (id = bookId) => (await srv.api('GET', `/stash/${id}`)).json.entries.map((e) => e.id).sort((x, y) => x - y);
+
+  assert.equal((await srv.api('POST', `/stash/${bookId}/delete`, { ids: [a] }, { as: VIEWER })).status, 403);
+  assert.equal((await srv.api('POST', `/stash/${bookId}/delete`, { ids: 'x' })).status, 400);
+  const del = await srv.api('POST', `/stash/${bookId}/delete`, { ids: [a, b, foreign, 999999] });
+  assert.deepEqual(del.json.ids, [a, b], 'nur was hier lag');
+  assert.deepEqual(await list(), [c]);
+  assert.deepEqual(await list(other.bookId), [foreign]);
+  assert.equal((await srv.api('GET', `/stash/${bookId}/${a}`)).status, 404);
+  assert.equal((await srv.api('PATCH', `/stash/${bookId}/${a}`, { note: 'x' })).status, 404);
+  assert.equal((await srv.api('DELETE', `/stash/${bookId}/${a}`)).status, 404);
+
+  assert.equal((await srv.api('POST', `/stash/${bookId}/restore`, { ids: [a] }, { as: VIEWER })).status, 403);
+  assert.deepEqual((await srv.api('POST', `/stash/${other.bookId}/restore`, { ids: [a] })).json.ids, []);
+  assert.deepEqual((await srv.api('POST', `/stash/${bookId}/restore`, { ids: [a, b] })).json.ids, [a, b]);
+  assert.deepEqual(await list(), [a, b, c]);
+});
+
+test('Ablage: die Liste einer sehr grossen Ablage hält den Server nicht am Stück an', async () => {
+  const { bookId } = await seedFixture();
+  const html = `<p>${'Ein Satz mit <em>Wort</em> und mehr. '.repeat(20)}</p>`.repeat(240);
+  const ins = db.prepare('INSERT INTO book_stash (book_id, html, created_at) VALUES (?, ?, ?)');
+  for (let i = 0; i < 40; i++) ins.run(bookId, html, NOW);
+  let ticks = 0;
+  let laeuft = true;
+  const tick = () => { if (laeuft) { ticks++; setImmediate(tick); } };
+  const { _listEntries } = require('../../routes/stash');
+  setImmediate(tick);
+  try { assert.equal((await _listEntries(bookId, '')).length, 40); } finally { laeuft = false; }
+  assert.ok(ticks >= 2, `nur ${ticks} Pausen`);
 });
 
 test('Ablage: jedes Bild der Passage bekommt eine eigene Kopie, auch jenseits von 50', async () => {

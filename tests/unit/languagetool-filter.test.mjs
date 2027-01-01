@@ -77,3 +77,14 @@ test('Bindestrich: faellt nur, wenn LT jeden Rest-Teil akzeptiert', () => {
   // Zusammensetzung nur aus Woerterbuch-Teilen faellt ohne Nachpruefung
   assert.deepEqual(filterMatches([mk('Chilbi-Chilbi')], { dict }), []);
 });
+
+test('Schweizer Text: Treffer, dessen Vorschlaege nur das Wort selbst wiederholen, faellt weg', () => {
+  // LT macht in de-CH aus «Füßen» wieder «Füssen» (Regel FUSS_FUESSEN).
+  const hit = (word, ...repl) => ({
+    ...mk(word, { rule: 'FUSS_FUESSEN', cat: 'CONFUSED_WORDS' }),
+    replacements: repl.map(value => ({ value })),
+  });
+  const ms = [hit('Füssen', 'Füssen'), hit('Beine', 'Beine', 'Bein'), hit('haus', 'Haus'), hit('Ohne'), mk('Fehlt')];
+  assert.deepEqual(words(filterMatches(ms, { swiss: true })), ['Beine', 'haus', 'Ohne', 'Fehlt']);
+  assert.deepEqual(filterMatches(ms, { swiss: false }), ms, 'andere Sprachen unveraendert');
+});

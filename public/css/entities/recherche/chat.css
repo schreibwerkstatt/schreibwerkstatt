@@ -92,6 +92,17 @@
   text-decoration: line-through;
   opacity: var(--opacity-disabled);
 }
+/* Verknüpfungen des Vorschlags (Figur, Ort, Szene …), weggelassene gedämpft. */
+.research-chat-proposal-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+.research-chat-proposal-link--removed > .entity-ref {
+  text-decoration: line-through;
+  opacity: var(--opacity-disabled);
+}
 
 
 /* Inline-Zitatmarker in der Antwort (aus den `<cite index>`-Tags des Modells) */

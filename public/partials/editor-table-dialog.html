@@ -14,7 +14,7 @@
 <dialog class="dialog-shell table-dialog" x-ref="tableDlg" @close="onTableDialogClose()"
         x-dialog-dismiss="requestDialogClose('table')"
         x-unsaved="{ dirty: () => _dialogDirty('table'), cancel: () => $refs.tableDlg?.close() }"
-        @keydown="$editKeys($event, { save: () => tableSaveShortcut() })">
+        @keydown="tableHistoryKey($event) || $editKeys($event, { save: () => tableSaveShortcut() })">
   <div class="dialog-shell__inner">
     <div class="dialog-shell__head">
       <span class="card-title"
@@ -86,7 +86,7 @@
                            :class="['is-align-' + tableModelState.align[c], cell.rich ? 'is-rich' : '']"
                            :data-cell="'-1:' + c"
                            :data-tip="cell.rich ? $app.t('editor.table.richCell') : null"
-                           :value="cell.text" @input="tableSetCell(cell, $event.target.value)"
+                           :value="cell.text" @input="tableTypeCell(cell, $event.target.value)"
                            data-spellcheck="spelling" autocomplete="off"
                            :aria-label="$app.t('editor.table.headerCellLabel', { col: c + 1 })">
                   </td>
@@ -111,7 +111,7 @@
                              :class="['is-align-' + tableModelState.align[c], cell.rich ? 'is-rich' : '']"
                              :data-cell="r + ':' + c"
                              :data-tip="cell.rich ? $app.t('editor.table.richCell') : null"
-                             :value="cell.text" @input="tableSetCell(cell, $event.target.value)"
+                             :value="cell.text" @input="tableTypeCell(cell, $event.target.value)"
                              data-spellcheck="spelling" autocomplete="off"
                              :aria-label="$app.t('editor.table.cellLabel', { row: r + 1, col: c + 1 })">
                     </td>
@@ -130,6 +130,14 @@
           <button type="button" class="btn-compact" @click="tableToggleHeader()"
                   :aria-pressed="tableHasHeader()"
                   x-text="$app.t(tableHasHeader() ? 'editor.table.headerOff' : 'editor.table.headerOn')"></button>
+          <button type="button" data-hotkey="undo" class="icon-btn icon-btn--ghost" :disabled="!tableCanUndo()" @click="tableUndo()"
+                  :data-tip="$app.withHotkey($app.t('editor.toolbar.undoTitle'), 'undo')" :aria-label="$app.t('editor.toolbar.undoTitle')">
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#undo"/></svg>
+          </button>
+          <button type="button" data-hotkey="redo" class="icon-btn icon-btn--ghost" :disabled="!tableCanRedo()" @click="tableRedo()"
+                  :data-tip="$app.withHotkey($app.t('editor.toolbar.redoTitle'), 'redo')" :aria-label="$app.t('editor.toolbar.redoTitle')">
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#redo"/></svg>
+          </button>
         </div>
         <p class="card-hint card-hint--sm" x-text="$app.t('editor.table.pasteHint') + ' ' + $app.t('editor.table.hint')"></p>
       </div>

@@ -15,9 +15,9 @@
         @mousedown.prevent @click="moveSelectionToStash()">
   <svg class="icon" aria-hidden="true"><use href="/icons.svg#package-minus"/></svg>
 </button>
-<button type="button" class="icon-btn icon-btn--ghost" @click="toggleAblagePanel()"
-        :class="{ 'is-active': ablageOpen }"
-        :aria-pressed="ablageOpen"
-        :data-tip="$app.t('ablage.openTitle')" :aria-label="$app.t('ablage.openTitle')">
+<button type="button" class="icon-btn icon-btn--ghost" data-hotkey="pageAblage" @mousedown.prevent @click="$app.toggleAblageAnywhere()"
+        :class="{ 'is-active': $app.ablagePanelShown() }"
+        :aria-pressed="$app.ablagePanelShown()"
+        :data-tip="$app.withHotkey($app.t('ablage.openTitle'), 'pageAblage')" :aria-label="$app.t('ablage.openTitle')">
   <svg class="icon" aria-hidden="true"><use href="/icons.svg#package"/></svg>
 </button>

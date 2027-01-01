@@ -6,7 +6,7 @@
 //
 // Drei Arten, gespeichert als `type`:
 //   research_update  — title/body/source ersetzen, `append` anhängen, URLs und
-//                      Tags ergänzen, `status` setzen («eingearbeitet» nur mit
+//                      Tags und Verknüpfungen ergänzen, `status` setzen («eingearbeitet» nur mit
 //                      geprüftem `beleg` aus dem Manuskript)
 //   research_archive — `archive: true`, allein
 //   research_merge   — `merge_item_id` geht in `item_id` auf und wird gelöscht;
@@ -19,9 +19,11 @@ const { htmlToPlainText } = require('../../lib/html-text');
 const { normalizeForQuoteMatch, quoteFoundIn } = require('../../lib/quote-verify');
 const { str: _str, posInt: _int } = require('../../lib/proposal-input');
 const {
-  TITLE_MAX, BODY_MAX, SOURCE_MAX, RESEARCH_STATUS_SET, cleanStr, normalizeUrls,
+  TITLE_MAX, BODY_MAX, SOURCE_MAX, RESEARCH_STATUS_SET, cleanStr, normalizeUrls, normalizeTags,
 } = require('../../lib/research-validate');
 const { changeTarget, newUrls, newTags, appendedBody, mergeBlocker } = require('../../db/research-changes');
+const { hasItemLink } = require('../../db/research-items');
+const { resolveProposalLinks } = require('../../db/research-link-resolve');
 const { pageQuoteHaystack } = require('./ideen-chat-tools');
 
 const MAX_BELEG = 500;
@@ -67,7 +69,11 @@ async function _proposeUpdate(input, ctx, item) {
   }
   const source = cleanStr(input.source, SOURCE_MAX);
   if (source && source !== (item.source || '')) fields.source = source;
-  const tags = newTags(item.tags, input.tags);
+  // Figuren/Orte als Schlagwort werden zur Verknüpfung, auch wenn der Eintrag das
+  // Schlagwort schon trägt.
+  const resolved = resolveProposalLinks({ links: input.links, tags: normalizeTags(input.tags, { max: Infinity }) }, ctx);
+  const links = resolved.links.filter(l => !hasItemLink(item.id, l.target_kind, l.target_id));
+  const tags = newTags(item.tags, resolved.tags);
   if (tags.length) fields.tags = tags;
   const { hadBadUrl } = normalizeUrls(input.urls);
   const urls = newUrls(item.urls, input.urls);
@@ -99,7 +105,8 @@ async function _proposeUpdate(input, ctx, item) {
     belegPageName = (await contentStore.loadPage(belegPage).catch(() => null))?.name || null;
   }
 
-  if (!Object.keys(fields).length && !urls.length) {
+  if (!Object.keys(fields).length && !urls.length && !links.length) {
+    if (resolved.unresolved.length) return _err(`Nicht im Buch gefunden oder nicht eindeutig: ${resolved.unresolved.join(', ')}. Nimm die id aus einem Werkzeug-Ergebnis oder den exakten Namen.`);
     return _err('Der Vorschlag ändert nichts am Eintrag — alle Angaben stehen schon so da.');
   }
   return {
@@ -107,6 +114,7 @@ async function _proposeUpdate(input, ctx, item) {
     item_id: item.id,
     fields,
     ...(urls.length ? { urls } : {}),
+    ...(links.length ? { links } : {}),
     before: { title: item.title || '', body: item.body || '', source: item.source || '', status: item.status },
     ...(beleg ? { beleg } : {}),
     labels: { item: _label(item), kind: item.kind, ...(belegPageName ? { beleg_page: belegPageName } : {}) },
@@ -121,7 +129,7 @@ function _proposeMerge(input, ctx, item, mergeId) {
   const blocker = mergeBlocker(item, other);
   if (blocker === 'MERGE_SELF') return _err('item_id und merge_item_id sind derselbe Eintrag.');
   if (blocker === 'MERGE_MEDIA') return _err(`Eintrag #${mergeId} ist ein Bild, Dokument oder Transkript — er kann nicht in einem anderen aufgehen. Führe umgekehrt zusammen oder lass beide stehen.`);
-  if (input.append || input.status != null || input.archive === true || input.beleg || input.urls?.length || input.tags?.length || input.source) {
+  if (input.append || input.status != null || input.archive === true || input.beleg || input.urls?.length || input.tags?.length || input.links?.length || input.source) {
     return _err('Beim Zusammenführen nur title und body (der zusammengeführte Text) — URLs, Tags und Verknüpfungen ziehen von selbst um.');
   }
   const fields = {};
@@ -155,7 +163,7 @@ async function proposeResearchChange(input, ctx, { maxProposals }) {
   const mergeId = _int(input.merge_item_id);
   if (input.archive === true) {
     if (item.archived) return _err(`Eintrag #${itemId} liegt schon im Archiv.`);
-    if (mergeId || input.title || input.body || input.append || input.status != null || input.urls?.length || input.tags?.length || input.source) {
+    if (mergeId || input.title || input.body || input.append || input.status != null || input.urls?.length || input.tags?.length || input.links?.length || input.source) {
       return _err('archive steht allein — keine weiteren Änderungen im selben Vorschlag.');
     }
     proposal = { type: 'research_archive', item_id: item.id, labels: { item: _label(item), kind: item.kind } };

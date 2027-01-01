@@ -86,7 +86,7 @@ test.describe('Seitenbaum im Filtermodus', () => {
     await expect(page.locator(`${TREE} a.page-item[data-page-id="${ch.pages[0].id}"]`)).toHaveCount(0);
     await expect(row.locator('.page-item--chapter-name')).toHaveCount(0);
     // Tag zeigt die Trefferzahl wie bei der Suche.
-    await expect(header.locator('.tree-chapter-meta .tag:not(.tree-chapter-excluded-tag)')).toHaveText(/^1\b/);
+    await expect(header.locator('.tree-chapter-meta .size-text').first()).toHaveText(/^1\b/);
 
     await row.click({ button: 'right' });
     await expect(page.locator('.pagetree-context-menu .context-menu-header:not(.context-menu-header--inline)')).toHaveText(open.name);

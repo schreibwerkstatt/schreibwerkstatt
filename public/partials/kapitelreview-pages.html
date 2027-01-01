@@ -46,7 +46,7 @@
                           @click="$app.kapitelReviewChapterId = String(sub.id)"
                           :data-tip="$app.t('kapitelReview.openSubchapterTip', { name: sub.name })"
                           x-text="sub.name"></span>
-                    <span class="tag" x-text="$app.t('sidebar.pagesCountShort', { n: sub.pages.length })"
+                    <span class="size-text" x-text="$app.t('sidebar.pagesCountShort', { n: sub.pages.length })"
                           :data-tip="$app.tn('sidebar.pagesCount', sub.pages.length)"
                           :aria-label="$app.tn('sidebar.pagesCount', sub.pages.length)"></span>
                   </div>

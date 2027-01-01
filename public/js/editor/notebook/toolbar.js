@@ -31,6 +31,7 @@ import { xrefMethods } from './toolbar/xref.js';
 import { diagramMethods } from './toolbar/diagram.js';
 import { tableMethods } from './toolbar/table.js';
 import { tableGridMethods } from './toolbar/table-grid.js';
+import { tableHistoryMethods } from './toolbar/table-history.js';
 import { actionMenuMethods } from '../../action-menu.js';
 import { imageMethods } from './toolbar/image.js';
 import { imgPlaceholderMethods } from './toolbar/img-placeholder.js';
@@ -54,6 +55,7 @@ export const toolbarCardMethods = {
   ...diagramMethods,
   ...tableMethods,
   ...tableGridMethods,
+  ...tableHistoryMethods,
   ...actionMenuMethods,
   ...imageMethods,
   ...imgPlaceholderMethods,

@@ -39,7 +39,7 @@ test('recherche-chat: Toggle schaltet das Panel, Eingabefeld + Close arbeiten na
   // Eigene Karte als Leiste des Splits (wie der Abschnitts-Chat neben dem
   // Editor), nicht mehr ein Panel innerhalb der Recherche-Karte.
   await expect(page.locator('#recherche-card #research-chat-card')).toHaveCount(0);
-  await expect(page.locator('.recherche-split.aside-split--on > #research-chat-card.card--chat')).toHaveCount(1);
+  await expect(page.locator('.recherche-split.aside-split--on > div > #research-chat-card.card--chat')).toHaveCount(1);
   const textarea = page.locator('#research-chat-messages ~ .chat-input-row textarea.research-chat-input');
   await expect(textarea).toBeVisible();
   await expect(page.locator('#research-chat-card .chat-send-btn')).toBeVisible();
@@ -318,4 +318,46 @@ test('recherche-chat: neues Fundstück verwerfen und wieder öffnen', async ({ p
   await expect(cards.nth(0).getByRole('button')).toHaveCount(openButtons);
   expect(patched).toHaveLength(2);
   expect(patched[0]).toMatchObject({ message_id: 987659, index: 0, action: 'discarded' });
+});
+
+// Verknüpfungen des Vorschlags: als Entitäts-Referenz sichtbar, einzeln weglassbar;
+// nur die behaltenen Schlüssel gehen beim Speichern mit.
+test('recherche-chat: Verknüpfungen am neuen Fundstück, eine weggelassen', async ({ page }) => {
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  await page.evaluate((id) => { location.hash = `#book/${id}/recherche`; }, bookId);
+  await expect(page.locator('#recherche-card')).toBeVisible();
+  await page.evaluate(() => { window.Alpine.store('config').researchChatEnabled = true; });
+  await page.locator('#recherche-card .card-header-aside button[aria-pressed]').first().click();
+  await page.waitForFunction(() => window.Alpine.$data(document.querySelector('#recherche-card')).researchChatSessionId != null);
+
+  const posted = [];
+  await page.route('**/research/chat-proposal', async (route) => {
+    posted.push(route.request().postDataJSON());
+    await route.fulfill({ json: { item: { id: 4711, links: [] }, proposal: {} } });
+  });
+  await page.evaluate(() => {
+    window.Alpine.$data(document.querySelector('#recherche-card')).researchChatMessages = [{
+      id: 987660, role: 'assistant', content: 'Antwort.',
+      context_info: { proposals: [{
+        kind: 'note', title: 'Polizeirapport', body: 'Aufbau.', urls: [], tags: ['2005'],
+        links: [
+          { target_kind: 'figure', target_id: 1, ref_id: 'fig_1', label: 'Stefan' },
+          { target_kind: 'location', target_id: 2, ref_id: 'loc_2', label: 'Solothurn' },
+        ],
+      }] },
+    }];
+  });
+  const card = page.locator('#research-chat-card .research-chat-proposal');
+  const links = card.locator('.research-chat-proposal-links .entity-ref-group');
+  await expect(links).toHaveCount(2);
+  await expect(links.nth(0)).toContainText('Stefan');
+  await links.nth(1).locator('.entity-ref-remove').click();
+  await expect(links.nth(1)).toHaveClass(/research-chat-proposal-link--removed/);
+  await card.getByRole('button', { name: /^(Speichern|Save)$/ }).click();
+  await expect(card).toHaveClass(/chat-vorschlag--applied/);
+  expect(posted).toHaveLength(1);
+  expect(posted[0].edits).toEqual({ links: ['figure:1'] });
+  // Gespeichert: nichts mehr wegzulassen.
+  await expect(card.locator('.entity-ref-remove:visible')).toHaveCount(0);
 });

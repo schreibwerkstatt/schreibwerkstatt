@@ -54,3 +54,19 @@ test('Neuaufbau aus dem Volltext, Lesepfad je Konto', async () => {
   assert.deepEqual(listMentionPages('location', 7, A).get('ort_1'), [{ page_id: 71, count: 1 }, { page_id: 72, count: 2 }]);
   assert.equal(listMentionPages('location', 7, 'b@x.ch').size, 0);
 });
+test('Neuaufbau: Abschnitt nach dem Laden geändert → gezählt wird der neue Text', async () => {
+  const contentStore = require('../../lib/content-store');
+  const now = new Date().toISOString(), later = new Date(Date.now() + 60000).toISOString();
+  db.prepare('INSERT INTO books (book_id, name, created_at, updated_at) VALUES (8, ?, ?, ?)').run('B', now, now);
+  db.prepare('INSERT INTO pages (page_id, book_id, page_name, body_html, updated_at) VALUES (81, 8, ?, ?, ?)').run('eins', '<p>Bern und Bern.</p>', now);
+  db.prepare('INSERT INTO locations (book_id, loc_id, name, updated_at) VALUES (8, ?, ?, ?)').run('ort_1', 'Bern', now);
+  const real = contentStore.loadPagesBatch;
+  contentStore.loadPagesBatch = async (...args) => {
+    contentStore.loadPagesBatch = real;
+    const out = await real.apply(contentStore, args);
+    db.prepare('UPDATE pages SET body_html = ?, updated_at = ?, local_updated_at = ? WHERE page_id = 81').run('<p>Bern.</p>', later, later);
+    return out;
+  };
+  try { await refreshCatalogMentions(8); } finally { contentStore.loadPagesBatch = real; }
+  assert.deepEqual(listMentionPages('location', 8, null).get('ort_1'), [{ page_id: 81, count: 1 }]);
+});

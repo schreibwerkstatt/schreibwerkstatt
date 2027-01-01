@@ -61,6 +61,7 @@ const SINGLE = {
   orte: `/locations/${BOOK}`,
   songs: `/songs/${BOOK}`,
   lektorat: `/history/lektorat-time/${BOOK}`,
+  writing: `/history/writing-time/${BOOK}`,
   plot: `/plot?book_id=${BOOK}`,
   motifs: `/motifs?book_id=${BOOK}`,
   lexicon: `/lexicon/${BOOK}?summary=1`,
@@ -98,7 +99,7 @@ test('Betrachter: editor-Teile forbidden, übrige als Daten', async () => {
   for (const key of ['figuren', 'szenen', 'orte', 'songs', 'plot', 'ideen']) {
     assert.deepEqual(json.parts[key], { forbidden: true }, key);
   }
-  for (const key of ['coverage', 'heat', 'review', 'recent', 'lektorat', 'motifs', 'lexicon', 'bookChat']) {
+  for (const key of ['coverage', 'heat', 'review', 'recent', 'lektorat', 'writing', 'motifs', 'lexicon', 'bookChat']) {
     assert.ok('data' in json.parts[key], key);
   }
   assert.equal(json.parts.lexicon.data.isOwner, false);

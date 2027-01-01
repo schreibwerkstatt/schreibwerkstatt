@@ -10,6 +10,8 @@
 // Daneben das Auf-/Zuklappen der Chat-Panels (makeToggleMethod), das denselben
 // Eingabefeld-Selektor braucht.
 
+import { setPanelZoom } from './chat-open-hotkey.js';
+
 /**
  * Factory: die Draft-Methode eines Chats (`prepare<L>Draft`).
  * @param {object} cfg
@@ -55,6 +57,7 @@ export function makeDraftMethod({ props, loadSessions, startNewSession, gen, fai
 export function makeToggleMethod({ openProp, onVisible, inputSelector = '.chat-input' }) {
   return async function () {
     this[openProp] = !this[openProp];
+    setPanelZoom(this, false); // «kurz gross» endet mit dem Zuklappen
     if (!this[openProp]) return;
     await onVisible.call(this);
     this.$nextTick(() => this.$root?.querySelector(inputSelector)?.focus());

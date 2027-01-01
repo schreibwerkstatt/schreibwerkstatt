@@ -8,10 +8,11 @@
 // Läuft in der offenen Session ein Job, hängt loadSession den Poller an — ab dann
 // kommen Fortschritt und Antwort wie bei einem eigenen Lauf.
 
+import { trackLayout } from '../usage-layout.js';
 import { fetchJson } from '../utils.js';
 import { EVT } from '../events.js';
 import { handleNewChatHotkey } from './chat-new-hotkey.js';
-import { handleOpenChatHotkey } from './chat-open-hotkey.js';
+import { handleOpenChatHotkey, handlePanelZoomHotkey, setPanelZoom } from './chat-open-hotkey.js';
 import { takeCardRequest } from '../cards/card-request.js';
 import { chatJumpKey } from './chat-jump.js';
 
@@ -86,12 +87,13 @@ export function addChatLive(m, cfg, deps) {
       const origin = { el: null };
       window.addEventListener('keydown', (e) => {
         if (!cardReady(this) || document.querySelector('dialog[open]')) return;
-        handleOpenChatHotkey(e, {
-          isOpen: () => !!this[cfg.openProp],
-          toggle: () => this[`toggle${L}`](),
-          input,
-          origin,
-        });
+        const isOpen = () => !!this[cfg.openProp];
+        const toggle = () => this[`toggle${L}`]();
+        handleOpenChatHotkey(e, { isOpen, toggle, input, origin });
+        handlePanelZoomHotkey(e, { isOpen, toggle, zoom: (v) => {
+          setPanelZoom(this, v);
+          if (this.chatPanelZoom) trackLayout('zoom', cfg.activeJobType.replace('-chat', ''));
+        } });
       }, { signal });
     }
     // ⌘/Strg+Shift+O; ein offener Dialog (Palette, Rückfrage) liegt darüber.

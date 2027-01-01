@@ -51,6 +51,8 @@ test('öffnen, scrollen, blättern, tauschen, wählen, zurück', async ({ page }
   await expect.poll(() => page.locator(BODY).evaluate(el => el.scrollTop)).toBe(0);
   await page.keyboard.press('k');
   await peeked(page, 'Anfang A.');
+  await page.keyboard.press('b');
+  await page.waitForTimeout(300); // ein Wechsel bräuchte einen Moment
   expect(await current(page)).toBe(b);
 
   await page.keyboard.press('Enter');

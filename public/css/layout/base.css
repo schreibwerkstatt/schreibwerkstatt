@@ -38,6 +38,34 @@
   outline-offset: var(--focus-ring-offset);
 }
 
+/* === Fokussierbare Flaechen ===
+   Scroll- und Ablageflaechen (Chromium nimmt sie auch ohne tabindex in die
+   Tab-Reihenfolge) sowie klickbare Zeilen: Ring innen, weil sie am Rand ihrer
+   Karte liegen und abgeschnitten wuerden. Ohne Regel zeichnet der Browser seinen
+   schwarzen Rahmen. */
+.page-content-view:not([contenteditable="true"]):focus-visible,
+.heatmap-scroll:focus-visible,
+.table-scroll:focus-visible,
+.tabs--scrollable:focus-visible,
+.log-list:focus-visible,
+.file-drop:focus-visible,
+.entity-row:focus-visible,
+.job-stats-row:focus-visible,
+.figur-alter-row:focus-visible,
+.figur-cv-event:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset-inset);
+}
+/* Kleine Ziele mitten im Inhalt: Ring aussen, innen deckte er sie zu. */
+.figur-presence-strip-cell:focus-visible,
+.ort-presence-cell:focus-visible,
+.expose-meta-tip:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+/* Nur Sprungziel des Skip-Links, kein Bedienelement. */
+.layout-main:focus-visible { outline: none; }
+
 /* === Base === */
 /* Text-Selektion im Feder-Gold — Marken-Akzent statt Browser-Blau.
    Alpha-Mix statt Volltonfläche: Textfarbe bleibt unangetastet lesbar,

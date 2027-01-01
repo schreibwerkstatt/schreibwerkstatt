@@ -48,6 +48,21 @@ export async function handleOpenChatHotkey(event, { isOpen, toggle, input, origi
   else await toggle();
 }
 
+/** «Kurz gross» eines Panels setzen; `null` schaltet um. Feld an den drei Werkstatt-Karten. */
+export function setPanelZoom(card, on = null) { card.chatPanelZoom = on ?? !card.chatPanelZoom; }
+
+/** ⌘/Strg+Shift+Punkt: Chat-Panel neben einer Werkstatt kurz gross (wie neben dem
+ *  Notebook-Editor, aside-hotkeys.js#toggleAsideZoom). Zu → geht gross auf. */
+export async function handlePanelZoomHotkey(event, { isOpen, toggle, zoom }) {
+  if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.altKey || event.code !== 'Period') return;
+  if (event.defaultPrevented) return;
+  event.preventDefault();
+  if (event.repeat) return;
+  if (isOpen()) { zoom(null); return; }
+  await toggle();
+  if (isOpen()) zoom(true);
+}
+
 export const bookChatHotkeyMethods = {
   // Nicht aus einem Editor heraus (wie ⌘/Strg+Shift+F): die Karte ist exklusiv
   // und schlösse ihn mitten im Schreiben.

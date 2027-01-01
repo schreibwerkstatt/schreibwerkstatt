@@ -163,6 +163,8 @@ export function registerEditorToolbarCard() {
     tableEditing: false,
     tableLossyReasons: [],
     _tableHeaderStash: null,
+    // Undo-Stapel des Gitters (toolbar/table-history.js).
+    _tableHist: null,
     _tableBlock: null,
     _tableAfter: null,
     _tableEditEl: null,

@@ -485,3 +485,57 @@ test('panel.open kennt jeden Leistenplatz', async () => {
     assert.equal(sanitizeMeta('panel.open', { panel: slot, editor: 'notebook' })?.panel, slot, slot);
   }
 });
+
+// Die Werkzeug-Zeile (`panelName.*`) entsteht aus einem dynamisch gebauten Key.
+test('Werkzeuge am Abschnitt: jedes Werkzeug ist in de und en beschriftet', () => {
+  for (const lang of ['de', 'en']) {
+    const dict = JSON.parse(readFileSync(join(ROOT, 'public/js/i18n', `${lang}.json`), 'utf8'));
+    const missing = USAGE_EVENTS['panel.open'].meta.panel.values.filter(p => typeof dict[`admin.usage.behavior.panelName.${p}`] !== 'string');
+    assert.deepEqual(missing, [], `${lang}.json: fehlende admin.usage.behavior.panelName.*-Keys`);
+  }
+});
+
+// Fensteraufteilung: das Paar Chat + Ideen zählt als eigenes Werkzeug mit Dauer,
+// die übrigen Griffe als Zeilen der Werkzeug-Tabelle.
+test('Fensteraufteilung: Paar als Werkzeug, Aktionen als Zeilen', async () => {
+  const { featuresUsageMethods } = await import('../../public/js/features-usage.js');
+  const panelsOf = (root) => featuresUsageMethods._rootPanels.call({ showEditorCard: true, editorAsideOpen: true, asideSlot: 'chat', asideSecond: null, ablageDock: () => null, ...root });
+  assert.deepEqual(panelsOf({}), ['chat']);
+  assert.deepEqual(panelsOf({ asideSecond: 'ideen' }), ['chat', 'ideen', 'pair']);
+  assert.deepEqual(panelsOf({ ablageDock: () => 'notebook' }), ['chat', 'ablage', 'pair-ablage']);
+  assert.deepEqual(panelsOf({ editorAsideOpen: false, ablageDock: () => 'top' }), ['ablage']);
+  assert.deepEqual(panelsOf({ asideSecond: 'ideen', editorAsideOpen: false }), []);
+
+  appUsers.createUser({ email: 'lay@ex.com' });
+  const rec = (event, meta) => recordUsageEvent({ userEmail: 'lay@ex.com', event, meta });
+  rec('panel.open', { panel: 'pair', editor: 'notebook' });
+  rec('panel.close', { panel: 'pair', editor: 'notebook', durationSec: 90 });
+  rec('layout.action', { action: 'tree-hide' });
+  rec('layout.action', { action: 'zoom', where: 'plot' });
+  const r = behaviorReport(RANGE);
+  const pair = r.panels.find(p => p.panel === 'pair');
+  assert.deepEqual([pair.opens, pair.medianSec], [1, 90]);
+  const tools = Object.fromEntries(r.tools.map(t => [t.event, t.count]));
+  assert.equal(tools['layout.action.tree-hide'], 1);
+  assert.equal(tools['layout.action.zoom'], 1);
+});
+
+test('trackLayout: eine F6-Folge zählt einmal, jeder andere Griff einzeln', async () => {
+  const { trackLayout } = await import('../../public/js/usage-layout.js');
+  const sent = [];
+  const orig = globalThis.fetch;
+  const win = globalThis.window;
+  globalThis.window = {}; // der Sender liest window.Alpine
+  globalThis.fetch = async (_u, o) => { sent.push(JSON.parse(o.body).meta); return { ok: true }; };
+  try {
+    trackLayout('pane-cycle', null, 1000);
+    trackLayout('pane-cycle', null, 3000);
+    trackLayout('pane-cycle', null, 7000); // Pause seit dem letzten Druck unter 5 s
+    trackLayout('pane-cycle', null, 13000);
+    trackLayout('tree-hide', null, 13001);
+    trackLayout('tree-hide', null, 13002);
+    trackLayout('zoom', 'plot', 13003);
+  } finally { globalThis.fetch = orig; globalThis.window = win; }
+  assert.deepEqual(sent.map(m => m.action), ['pane-cycle', 'pane-cycle', 'tree-hide', 'tree-hide', 'zoom']);
+  assert.equal(sent.at(-1).where, 'plot');
+});

@@ -30,6 +30,15 @@
   opacity: var(--opacity-muted);
   transition: opacity var(--transition-fast);
 }
+.col-resize-handle--y {
+  width: auto;
+  cursor: row-resize;
+}
+.col-resize-handle--y::before {
+  top: calc(50% - 2px);
+  width: 40px;
+  height: 4px;
+}
 .col-resize-handle:hover,
 .col-resize-handle.dragging,
 .col-resize-handle:focus-visible { background: var(--color-accent-soft); }

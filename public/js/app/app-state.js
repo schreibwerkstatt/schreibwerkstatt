@@ -89,7 +89,6 @@ const navigationState = () => ({
   _wakeTreeRetries: 0,
   // Navigation: jüngster Wechsel (Ansicht, Leiste) und URL-Sperre, app/nav-intent.js.
   _navSeq: 0,
-  _asideUnderAblage: null, // von der Ablage verdrängte Leiste { slot, detail, pageId }
   _asideSeq: 0,
   _applyingHash: 0,
   _navOvertaken: 0, // unter der URL-Sperre überholt: Adresse danach abgleichen
@@ -333,13 +332,13 @@ const cardsState = () => ({
   showStrukturCard: false,
   showTitelwerkstattCard: false,
   // Leiste neben dem Editor bzw. der Kapitelbewertung: hoechstens eine von
-  // 'chat' | 'ideen' | 'reference' | 'ablage' | 'kontinuitaet' | 'peek' | null.
-  // showChatCard/showIdeenCard/showReferenceCard/showAblageCard/showKontinuitaetAsideCard/showSectionPeekCard
-  // sind davon abgeleitete Getter/Setter (app-root-getters.js) — so ist der Mutex
-  // eine Eigenschaft des Zustands statt einer Regel in jeder Toggle-Funktion.
-  asideSlot: null, asideRecent: [], // zuletzt benutzte Leisten, neueste zuerst (editor/aside-hotkeys.js)
+  // 'chat' | 'ideen' | 'reference' | 'kontinuitaet' | 'peek' | null.
+  // showChatCard/showIdeenCard/showReferenceCard/showKontinuitaetAsideCard/showSectionPeekCard
+  // sind davon abgeleitete Getter/Setter (app-root-getters.js).
+  // Bei genug Platz stehen zwei zusammen: `asideSecond` (app-view/aside.js).
+  asideSlot: null, asideSecond: null, asideRecent: [], // zuletzt benutzte Leisten, neueste zuerst (editor/aside-hotkeys.js)
   asideZoom: false, // Leiste kurz gross
-  ablagePanelOpen: false, // Ablage unter dem Kopf-Knopf (ablage/ablage-panel.js)
+  ablagePanelOpen: false, // Ablage offen; wo sie steht: ablage/ablage-panel.js#ablageDock
   showBookChatCard: false,
   showBookSettingsCard: false,
   showUserSettingsCard: false,
@@ -445,7 +444,7 @@ const lektoratState = () => ({
   // «Korrekturen rückgängig» nach dem Speichern (editor/lektorat-undo.js), sonst null.
   lektoratUndo: null,
   checkDone: false,
-  findingsNarrow: false, // Textkörper zu schmal für Text + Befunde neben der Leiste (editor/lektorat-tuck.js)
+  findingsNarrow: false, commentsNarrow: false, // Textkörper zu schmal für Text + Befunde bzw. Kommentare neben der Leiste (editor/lektorat-tuck.js)
   checkLoading: false,
   checkProgress: 0,
   checkStatus: '',

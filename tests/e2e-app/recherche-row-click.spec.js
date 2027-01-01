@@ -151,3 +151,22 @@ test('schmale Liste: Titel steht unter Typ und Status ueber die volle Breite', a
   expect(end.y).toBeLessThan(title.y);
   expect(end.x + end.width).toBeGreaterThan(head.x + head.width - 30);
 });
+
+test('erste Zeile aufklappen: der Abstand zur Filterleiste bleibt gleich', async ({ page }) => {
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  await create(page, bookId, { title: 'Zweite Zeile', body: PARA });
+  await create(page, bookId, { title: 'Erste Zeile', body: PARA });
+  await open(page, bookId);
+
+  const first = page.locator('.recherche-list > .research-item').first();
+  await expect(first).toBeVisible();
+  const gap = () => page.evaluate(() => {
+    const bar = document.querySelector('#recherche-card .card-toolbar').getBoundingClientRect();
+    return document.querySelector('.recherche-list > .research-item').getBoundingClientRect().top - bar.bottom;
+  });
+  const closed = await gap();
+  await first.locator('.research-item-title').click();
+  await expect(first).toHaveClass(/research-item--open/);
+  expect(await gap()).toBeCloseTo(closed, 0);
+});

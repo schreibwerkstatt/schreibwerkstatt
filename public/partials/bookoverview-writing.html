@@ -1,0 +1,51 @@
+<!-- Schreibzeit: eigene Zeit in diesem Buch, Kennzahlen + Ø je Wochentag.
+     Optik wie die Rhythmus-Kacheln in «Meine Statistik» (css/book-overview/diary.css).
+     Am fertigen Buch bleibt die Bilanz stehen, «Heute» und «7 Tage» fallen weg.
+     Siehe public/js/book-overview/writing.js. -->
+<template x-if="overviewHasWritingTime()">
+  <div class="overview-tile overview-tile--medium"
+       x-data="{ titleKey: 'overview.writing.title', hintKey: 'overview.openStats', canOpen: () => overviewCanOpen('stats'), open: () => _openLengthStats(0, 'writing_minutes') }"
+       :class="{ 'overview-tile--area-click': canOpen() }"
+       @click="open()">
+    <div class="overview-tile-head">
+      <!-- @include tile-open-title -->
+    </div>
+    <div class="overview-consistency-grid overview-writing-grid">
+      <div class="overview-consistency-item" x-show="!overviewIsFinished">
+        <span class="overview-consistency-value" x-text="_fmtMinutes(overviewWritingSummary().todayMin)"></span>
+        <span class="overview-consistency-label" x-text="$app.t('overview.today.title')"></span>
+      </div>
+      <div class="overview-consistency-item" x-show="!overviewIsFinished">
+        <span class="overview-consistency-value" x-text="_fmtMinutes(overviewWritingSummary().last7Min)"></span>
+        <span class="overview-consistency-label" x-text="$app.t('overview.writing.last7')"></span>
+      </div>
+      <div class="overview-consistency-item">
+        <span class="overview-consistency-value" x-text="_fmtMinutes(overviewWritingSummary().totalMin)"></span>
+        <span class="overview-consistency-label" x-text="$app.t('overview.writing.total')"></span>
+      </div>
+      <div class="overview-consistency-item">
+        <span class="overview-consistency-value" x-text="_fmtNum(overviewWritingSummary().activeDays)"></span>
+        <span class="overview-consistency-label" x-text="$app.t('mystats.activeDays')"></span>
+      </div>
+      <div class="overview-consistency-item">
+        <span class="overview-consistency-value" x-text="_fmtMinutes(overviewWritingSummary().dailyAvgMin)"></span>
+        <span class="overview-consistency-label" x-text="$app.t('mystats.dailyAvg')"></span>
+      </div>
+      <div class="overview-consistency-item">
+        <span class="overview-consistency-value" x-text="_fmtMinutes(overviewWritingSummary().bestDayMin)"></span>
+        <span class="overview-consistency-label"
+              x-text="$app.t('mystats.bestDay') + ', ' + _isoDayLabel(overviewWritingSummary().bestDayDate)"></span>
+      </div>
+    </div>
+    <div class="overview-weekday-bars overview-writing-weekdays">
+      <template x-for="d in overviewWritingWeekdays()" :key="d.dow">
+        <div class="overview-weekday-col" role="img" :aria-label="d.tip" :data-tip="d.tip">
+          <div class="overview-weekday-track">
+            <div class="overview-weekday-fill" :style="{ '--progress': d.pct + '%' }"></div>
+          </div>
+          <span class="overview-weekday-label" x-text="d.label"></span>
+        </div>
+      </template>
+    </div>
+  </div>
+</template>

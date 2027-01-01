@@ -86,9 +86,11 @@ const STALE = { error_code: 'PROPOSAL_STALE' };
  * urls? } — title/body/source ersetzen, append/urls/tags kommen dazu. `before`
  * hält den Stand beim Vorschlagen: steht ein ersetzter Text inzwischen anders
  * da, hat ihn jemand bearbeitet → PROPOSAL_STALE, nichts wird geschrieben.
+ * `links`: Ziele, die dazukommen ({ target_kind, target_id }); eines, das es nicht mehr
+ * gibt, meldet `link_error`, der Rest wird geschrieben.
  * `linkPageId`: bei «eingearbeitet» mit Beleg die Stelle als Verknüpfung.
  */
-function applyItemUpdate({ bookId, itemId, change, before = {}, userEmail, linkPageId = null }) {
+function applyItemUpdate({ bookId, itemId, change, before = {}, userEmail, links = [], linkPageId = null }) {
   let out = { ok: true };
   db.transaction(() => {
     const cur = changeTarget(bookId, itemId);
@@ -121,7 +123,9 @@ function applyItemUpdate({ bookId, itemId, change, before = {}, userEmail, linkP
     if (tags.length) replaceTags(itemId, [...cur.tags, ...tags]);
     if (change.status && change.status !== cur.status) setItemsStatus([itemId], change.status, userEmail);
     if (linkPageId) addItemLink(itemId, bookId, 'page', linkPageId);
-    out = { ok: true, reindex: sets.length > 0 };
+    let linkError = null;
+    for (const l of links) linkError = addItemLink(itemId, bookId, l.target_kind, l.target_id) || linkError;
+    out = { ok: true, reindex: sets.length > 0, ...(linkError ? { link_error: linkError } : {}) };
   })();
   if (out.reindex) searchIndex.upsertResearch(itemId);
   return out;

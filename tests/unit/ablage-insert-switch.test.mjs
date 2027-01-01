@@ -16,10 +16,10 @@ registerAblageCard();
 function notebookList({ onFetch }) {
   const inserted = [];
   window.__app = {
-    editMode: true, focusActive: false, currentPage: { id: 10 }, canEdit: () => true,
+    showEditorCard: true, editMode: true, focusActive: false, currentPage: { id: 10 }, canEdit: () => true,
     insertStashPassage: (e) => { inserted.push(e); return true; },
   };
-  const c = factory({ host: 'notebook' });
+  const c = factory();
   c.ablageHtml = async () => { onFetch(); return '<p>Passage</p>'; };
   c.ablageMarkInserted = () => {};
   return { c, inserted };
@@ -49,8 +49,9 @@ test('Notebook: ohne Wechsel wird eingefügt', async () => {
 test('Bucheditor: Buchwechsel während des HTML-Fetch → nichts eingefügt', async () => {
   nav.selectedBookId = 1;
   const inserted = [];
+  window.__app = { showBookEditorCard: true, canEdit: () => true };
   window.__bookEditorCard = { _canEdit: () => true, activePageId: 3, ablageInsertPassage: (e) => { inserted.push(e); return true; } };
-  const c = factory({ host: 'bookEditor' });
+  const c = factory();
   c.ablageHtml = async () => { nav.selectedBookId = 2; return '<p>Passage</p>'; };
   c.ablageMarkInserted = () => {};
   assert.equal(await c.ablageInsert({ id: 7 }), false);
@@ -108,11 +109,12 @@ test('Bucheditor: gelöscht wird nur, wenn _saveBlock «gespeichert» meldet', a
   nav.selectedBookId = 1;
   for (const [saved, want] of [[true, [7]], [undefined, []]]) {
     const block = { originalHtml: 'alt' };
+    window.__app = { showBookEditorCard: true, canEdit: () => true };
     window.__bookEditorCard = {
       _canEdit: () => true, activePageId: 3, ablageInsertPassage: () => true, _blockById: () => block,
       _saveBlock: async () => { block.originalHtml = 'gemergt'; return saved; },
     };
-    const c = factory({ host: 'bookEditor' });
+    const c = factory();
     c.ablageHtml = async () => '<p>Passage</p>';
     c.ablageMarkInserted = () => {};
     const removed = [];
@@ -125,12 +127,13 @@ test('Bucheditor: gelöscht wird nur, wenn _saveBlock «gespeichert» meldet', a
 test('Bucheditor: gespeichert wird der Abschnitt, in den eingefügt wurde', async () => {
   nav.selectedBookId = 1;
   const saved = [];
+  window.__app = { showBookEditorCard: true, canEdit: () => true };
   window.__bookEditorCard = {
     _canEdit: () => true, activePageId: 3, ablageInsertPassage: () => true,
     _blockById: (id) => ({ id, originalHtml: 'alt' }),
     _saveBlock: async (b) => { saved.push(b.id); return true; },
   };
-  const c = factory({ host: 'bookEditor' });
+  const c = factory();
   c.ablageHtml = async () => { window.__bookEditorCard.activePageId = 4; return '<p>Passage</p>'; };
   c.ablageMarkInserted = () => {};
   c._ablageRemove = async () => true;

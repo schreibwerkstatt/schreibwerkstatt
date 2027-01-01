@@ -46,7 +46,7 @@
           <span class="tag" x-show="summaryLabel(viewerRev)" x-text="summaryLabel(viewerRev)"></span>
           <span x-user-chip="viewerRev.user_email"
                 x-show="$app.bookSharedFlags?.[$store.nav.selectedBookId]"></span>
-          <span class="tag" x-text="formatChars(viewerRev.chars) + ' ' + $app.t('editor.revisions.chars')"></span>
+          <span class="size-text" x-text="formatChars(viewerRev.chars) + ' ' + $app.t('editor.revisions.chars')"></span>
           <span class="tag" x-show="viewerRev.client"
                 :data-tip="$app.t('editor.revisions.clientTitle')"
                 x-text="viewerRev.client"></span>

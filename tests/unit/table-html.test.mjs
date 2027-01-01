@@ -134,6 +134,68 @@ test('saubere Tabelle hat keine lossyReasons', () => {
   assert.deepEqual(tableModel(tableEl(SIMPLE)).lossyReasons, []);
 });
 
+// ── Raster, Umbrueche, Auszeichnung in Fremd-Markup ─────────────────────────
+
+const texts = (m) => m.rows.map(r => r.map(c => c.text));
+
+test('colspan: Werte hinter dem Verbund bleiben unter ihrer Kopfzeile', () => {
+  const m = tableModel(tableEl('<table><tr><th>A</th><th>B</th><th>Summe</th></tr>'
+    + '<tr><td colspan="2">Total</td><td>100</td></tr></table>'));
+  assert.deepEqual(texts(m), [['Total', '', '100']]);
+  assert.deepEqual(m.lossyReasons, ['span']);
+});
+
+test('rowspan: die Folgezeile rutscht nicht nach links', () => {
+  const m = tableModel(tableEl('<table><tr><td rowspan="2">2023</td><td>Q1</td><td>10</td></tr>'
+    + '<tr><td>Q2</td><td>20</td></tr><tr><td>2024</td><td>Q1</td><td>30</td></tr></table>'));
+  assert.deepEqual(texts(m), [['2023', 'Q1', '10'], ['', 'Q2', '20'], ['2024', 'Q1', '30']]);
+});
+
+test('ein rowspan endet an der Zeilengruppe (Kopf ragt nicht in die Daten)', () => {
+  const m = tableModel(tableEl('<table><thead><tr><th rowspan="3">A</th><th>B</th></tr></thead>'
+    + '<tbody><tr><td>1</td><td>2</td></tr></tbody></table>'));
+  assert.deepEqual(texts(m), [['1', '2']]);
+});
+
+test('ein absurder Span sprengt das Gitter nicht', () => {
+  const m = tableModel(tableEl('<table><tr><td colspan="999999999" rowspan="999999999">x</td></tr></table>'));
+  assert.equal(m.align.length, TABLE_MAX_COLS);
+  assert.ok(m.lossyReasons.includes('cols'));
+});
+
+test('Absaetze, Listen und Umbrueche in einer Zelle verkleben nicht', () => {
+  const cell = (html) => tableModel(tableEl(`<table><tr><td>${html}</td></tr></table>`)).rows[0][0];
+  const p2 = cell('<p>Anna</p>\n<p>Berta</p>');
+  assert.equal(p2.text, 'Anna Berta');
+  assert.equal(p2.html, 'Anna<br>Berta');
+  assert.equal(cell('<ul><li>Milch</li><li>Brot</li></ul>').html, 'Milch<br>Brot');
+  const br = cell('Zeile eins<br>Zeile zwei');
+  assert.equal(br.text, 'Zeile eins Zeile zwei');
+  assert.equal(br.html, 'Zeile eins<br>Zeile zwei');
+  const one = cell('<p>Anna</p>');
+  assert.equal(one.html, 'Anna', 'ein einzelner Absatz bekommt keinen Umbruch');
+  assert.equal(one.rich, false);
+  assert.equal(cell('<b><p>a</p></b>').html, '<b>a</b>');
+});
+
+test('Umbruch in der Beschriftung verklebt nicht', () => {
+  const m = tableModel(tableEl('<table><caption>Umsatz<br>netto</caption><tr><td>1</td></tr></table>'));
+  assert.equal(m.caption, 'Umsatz netto');
+  assert.ok(buildTableHtml(m).includes('<caption>Umsatz<br>netto</caption>'));
+});
+
+test('Durchgestrichenes und Markiertes bleiben, fremde Klassen nicht', () => {
+  const html = (h) => tableModel(tableEl(`<table><tr><td>${h}</td></tr></table>`)).rows[0][0].html;
+  assert.equal(html('<s>alt</s> <mark>neu</mark>'), '<s>alt</s> <mark>neu</mark>');
+  assert.equal(html('<b class="MsoBold">x</b>'), '<b>x</b>');
+  assert.equal(html('<mark class="lektorat-mark">x</mark>'), 'x', 'Laufzeit-Marken sind keine Auszeichnung');
+  assert.ok(html('<span class="cite" data-src="3">(X)</span>').includes('class="cite"'));
+});
+
+test('ein Bild in einer Zelle wird als Verlust gemeldet', () => {
+  assert.deepEqual(tableModel(tableEl('<table><tr><td><img src="/a.png"></td></tr></table>')).lossyReasons, ['image']);
+});
+
 // ── Beschriftung mit Auszeichnung ───────────────────────────────────────────
 
 test('unangetastete Beschriftung behaelt ihre Auszeichnung', () => {

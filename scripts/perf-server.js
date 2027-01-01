@@ -20,6 +20,7 @@ const { spawn } = require('child_process');
 const { Worker } = require('worker_threads');
 const { setTimeout: sleep } = require('timers/promises');
 const { prepareDb } = require('./perf-server/prepare-db');
+const { waitUntilReady } = require('./perf-server/wait-until-ready');
 
 const ROOT = path.join(__dirname, '..');
 const LIMIT_MS = 50;
@@ -51,15 +52,9 @@ function serverEnv(dir, port) {
   };
 }
 
-async function startServer(dir, port) {
-  const child = spawn(process.execPath, ['-r', path.join(__dirname, 'perf-server', 'no-network.js'), 'server.js'],
+function spawnServer(dir, port) {
+  return spawn(process.execPath, ['-r', path.join(__dirname, 'perf-server', 'no-network.js'), 'server.js'],
     { cwd: ROOT, env: serverEnv(dir, port), stdio: 'ignore' });
-  for (let i = 0; i < 600; i++) {
-    if (child.exitCode != null) throw new Error(`Server beendete sich beim Start (Code ${child.exitCode}), Log: ${dir}`);
-    try { if ((await fetch(`http://127.0.0.1:${port}/ping`)).ok) return child; } catch { /* noch nicht bereit */ }
-    await sleep(100);
-  }
-  throw new Error('Server startete nicht innerhalb 60 s');
 }
 
 function makeClient(port) {
@@ -184,7 +179,8 @@ async function main() {
 
   const books = await prepareDb(args.db, path.join(dir, 'perf.db'), args.books);
   const port = await freePort();
-  child = await startServer(dir, port);
+  child = spawnServer(dir, port); // vor dem Warten gemerkt: ein Abbruch beim Start beendet ihn mit
+  await waitUntilReady(child, port);
   const client = makeClient(port);
   const profiles = await createProfiles(client);
   ping = startPing(port);

@@ -1,13 +1,10 @@
 // Alpine.data('ablageList') — Leiste «Ablage» (docs/ablage.md): Passagen, die
 // aus dem Text genommen und für später aufgehoben wurden, je Buch und für alle
-// Mitautoren. Eine Komponente, drei Einbettungen:
-//   host 'notebook'   — Leisten-Slot neben dem Notebook-Editor
-//                       (partials/ablage.html, asideSlot === 'ablage')
-//   host 'bookEditor' — Panel in der Bucheditor-Karte (partials/book-editor.html,
-//                       `ablageOpen` der Karte, rechte Spalte statt Kommentaren)
-//   host 'header'     — Panel unter dem Kopf-Knopf auf jeder anderen Karte
-//                       (partials/ablage-panel.html, ablage/ablage-panel.js); fügt ins
-//                       zuletzt benutzte Eingabefeld ein
+// Mitautoren. Ein Panel für alle Ansichten (partials/ablage-panel.html); wohin
+// «Einfügen» geht, entscheidet die offene Karte (`ablageHostName`):
+//   'notebook'   — Cursor-Position im Notebook-Editor
+//   'bookEditor' — Cursor-Position im aktiven Abschnitt des Bucheditors
+//   'field'      — jede andere Karte: das zuletzt benutzte Eingabefeld
 // Liste, Laden, Suche, Notiz, Live-Abgleich, Löschen: ablage/ablage-list.js.
 // Kopieren, Einfügen in die Leiste und Ziehen: ablage/ablage-dnd.js.
 // Hier nur der Adapter auf den jeweiligen Editor — ob und wie an der
@@ -93,8 +90,7 @@ export function registerAblageCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
   installPassageTransfer();
   installInsertField();
-  window.Alpine.data('ablageList', ({ host = 'notebook' } = {}) => ({
-    host,
+  window.Alpine.data('ablageList', () => ({
     ...ablageListState(),
     ...ablageDndState(),
     ...ablageBookCopyState(),
@@ -105,11 +101,11 @@ export function registerAblageCard() {
 
     init() {
       this._abortCtrl = new AbortController();
-      watchFilterUsage(this, this, [{ scope: 'ablage', defaults: { ablageQuery: '' } }]);
+      watchFilterUsage(this, this, [{ scope: 'ablage', defaults: { ablageQuery: '', ablageNotInserted: false } }]);
       this._ablageListen(this._abortCtrl.signal);
       window.addEventListener(EVT.BOOK_CHANGED, () => this.cancelBookCopy(), { signal: this._abortCtrl.signal });
-      if (this.host !== 'bookEditor') this._ablageListenPaste(this.$el, this._abortCtrl.signal);
-      if (this.host === 'header') this._ablagePanelListen(this._abortCtrl.signal);
+      this._ablageListenPaste(this.$el, this._abortCtrl.signal);
+      this._ablagePanelListen(this._abortCtrl.signal);
     },
     destroy() {
       this._abortCtrl?.abort();
@@ -134,14 +130,17 @@ export function registerAblageCard() {
       return !!this._ablageHost().save && this.ablageCanInsert(entry).ok;
     },
     _ablageHost() {
-      if (this.host !== 'header') return HOSTS[this.host] || HOSTS.notebook;
-      void this.ablageTargetTick;
-      return HOSTS.field;
+      const name = this.ablageHostName();
+      if (name === 'field') void this.ablageTargetTick;
+      return HOSTS[name];
+    },
+    ablageHostName() {
+      const app = window.__app;
+      if (app?.showEditorCard) return 'notebook';
+      return app?.showBookEditorCard ? 'bookEditor' : 'field';
     },
     async ablageInsert(entry) {
-      const done = (await this._ablageInsertHtml(entry)) != null;
-      if (done && this.host === 'header') window.__app.ablagePanelOpen = false;
-      return done;
+      return (await this._ablageInsertHtml(entry)) != null;
     },
 
     // Einfügen, den Abschnitt speichern, danach löschen: scheitert das Speichern, ist

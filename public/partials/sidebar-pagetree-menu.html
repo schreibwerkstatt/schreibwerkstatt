@@ -21,7 +21,7 @@
         </button>
         <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
                 x-show="actionMenuTarget.kind === 'page' && canOpenPageAside('peek')"
-                @click="pagetreeCtxPeek()">
+                data-hotkey="pagePeek" :data-hotkey-label="t('sectionPeek.title')" @click="pagetreeCtxPeek()">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#columns"/></svg>
           <span x-text="t('sectionPeek.openBeside')"></span>
         </button>

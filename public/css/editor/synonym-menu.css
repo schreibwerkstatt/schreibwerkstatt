@@ -35,6 +35,10 @@
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+  /* Platz für den Scrollbalken immer reserviert: käme oder ginge er beim
+     Neupositionieren, änderte sich die Breite der beobachteten Sektionen, und
+     der ResizeObserver (synonyme.js) liefe im selben Frame im Kreis. */
+  scrollbar-gutter: stable;
 }
 .synonym-picker-section { flex: 0 0 auto; }
 .synonym-picker-section + .synonym-picker-section {

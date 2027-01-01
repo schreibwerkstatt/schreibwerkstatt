@@ -356,19 +356,21 @@
 
 /* Mini-Popover des Header-Rings: heute · Serie · 7-Tage-Verlauf. Klappt unter
    dem Ring auf; Klick auf einen Balken zeigt die Zeichen des Tages. */
-.header-today-ring-wrap {
+.header-today-ring-wrap,
+.header-ablage-wrap {
   position: relative;
   display: inline-flex;
 }
 /* Kopf-Popovers oben rechts (Komplettanalyse-Status komplett-status.html,
-   Schreibsprint header-sprint.html, Heute-Ring, Avatar-Menü): Lage und Rahmen
+   Schreibsprint header-sprint.html, Heute-Ring, Ablage, Avatar-Menü): Lage und Rahmen
    an einem Ort, nach DESIGN.md für Popover-Menüs (`--radius-lg`, `--shadow-md`).
-   Sie klappen unter ihrem Knopf auf, unter 600 px vom unteren Rand (Media-Query
+   Sie klappen unter ihrem Knopf auf (die Ablage am Fensterrand: editor/ablage.css), unter 600 px vom unteren Rand (Media-Query
    unten). Breite und Innenraum: je Komponente. Gegated:
    tests/e2e-app/header-popovers.spec.js. */
 .komplett-status-panel,
 .avatar-menu-panel,
 .today-ring-popover,
+.ablage-popover,
 .header-sprint-popover {
   position: absolute;
   top: calc(100% + var(--space-sm));
@@ -533,11 +535,12 @@
     justify-content: flex-end;
     white-space: normal;
   }
-  /* Alle Kopf-Popovers (Komplettanalyse, Avatar-Menü, Heute-Ring, Schreibsprint) als Fenster
+  /* Alle Kopf-Popovers (Komplettanalyse, Avatar-Menü, Heute-Ring, Ablage, Schreibsprint) als Fenster
      vom unteren Rand: am Knopf verankert ragten sie links aus dem Bild. */
   .komplett-status-panel,
   .avatar-menu-panel,
   .today-ring-popover,
+  .ablage-popover,
   .header-sprint-popover {
     position: fixed;
     top: auto;

@@ -27,6 +27,12 @@
               :data-tip="t('sidebar.checkAllTitle')" :aria-label="t('sidebar.checkAll')">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#spell-check"/></svg>
       </button>
+      <button type="button" class="icon-btn icon-btn--ghost" x-show="!$store.shell.narrowLayout && !showBookEditorCard"
+              data-hotkey="sidebarToggle" @click="toggleSidebar()"
+              :data-tip="withHotkey(t($store.shell.sidebarHidden ? 'sidebar.pin' : 'sidebar.hide'), 'sidebarToggle')"
+              :aria-label="t($store.shell.sidebarHidden ? 'sidebar.pin' : 'sidebar.hide')">
+        <svg class="icon" aria-hidden="true"><use :href="$store.shell.sidebarHidden ? '/icons.svg#panel-left-open' : '/icons.svg#panel-left-close'"/></svg>
+      </button>
     </div>
   </div>
   <!-- Suche, Expand/Collapse, Stand-Filter — nested Partial (sidebar-search.html). -->
@@ -96,11 +102,11 @@
         <span class="tree-chapter-meta">
           <span class="tag tree-chapter-excluded-tag" x-show="item.excluded" x-text="t('sidebar.excludedBadge')"
                 :data-tip="t('sidebar.excludedTitle', { name: item.name })"></span>
-          <span class="tag" x-show="_chapterPageCount(item) >= 1" x-text="t('sidebar.pagesCountShort', { n: _chapterPageCount(item) })"
+          <span class="size-text" x-show="_chapterPageCount(item) >= 1" x-text="t('sidebar.pagesCountShort', { n: _chapterPageCount(item) })"
                 :data-tip="tn('sidebar.pagesCount', _chapterPageCount(item))"
                 :aria-label="tn('sidebar.pagesCount', _chapterPageCount(item))"></span>
           <template x-if="item.stats">
-            <span class="badge badge--sm badge-neutral"
+            <span class="size-text"
               x-text="item.stats.badge"
               @mouseenter.stop="_showTokTip($el, item.stats, { _chapterOnly: true })"
               @mouseleave.stop="_hideTokTip()"></span>
@@ -163,14 +169,14 @@
                     :data-tip="t('sidebar.excludedTitle', { name: item.name })"></span>
               <template x-if="tokEsts[page.id]?.words > 0">
                 <span class="tok-stats-wrap">
-                  <span class="badge badge--sm badge-neutral"
+                  <span class="size-text"
                     x-text="charBadge(tokEsts[page.id].chars)"
                     @mouseenter.stop="_showTokTip($el, tokEsts[page.id])"
                     @mouseleave.stop="_hideTokTip()"></span>
                 </span>
               </template>
               <template x-if="tokEsts[page.id] && tokEsts[page.id].words === 0">
-                <span class="badge badge--sm badge-neutral tok-empty" x-text="t('sidebar.empty')"></span>
+                <span class="size-text tok-empty" x-text="t('sidebar.empty')"></span>
               </template>
               <span x-show="$store.badges.shareCommentCounts[page.id] > 0"
                     class="count-badge count-badge--outline comment-count-badge internal-link" tabindex="-1"
@@ -180,7 +186,7 @@
                     :aria-label="tn('share.openCommentsTitle', $store.badges.shareCommentCounts[page.id])"></span>
               <span x-show="$store.badges.ideenCounts[page.id] > 0"
                     class="count-badge count-badge--outline ideen-count-badge internal-link" tabindex="-1"
-                    @click.stop.prevent="openIdeenForPage(page.id)"
+                    data-hotkey="pageIdeen" :data-hotkey-label="t('ideen.title')" @click.stop.prevent="openIdeenForPage(page.id)"
                     x-text="$store.badges.ideenCounts[page.id]"
                     :data-tip="t('ideen.openCountTitle', { n: $store.badges.ideenCounts[page.id] })"
                     :aria-label="t('ideen.openCountTitle', { n: $store.badges.ideenCounts[page.id] })"></span>

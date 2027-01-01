@@ -3,7 +3,7 @@
 // Klick auf ein leeres Kapitel, Namen angleichen. Eigenes Wegwerf-Buch — das
 // Seed-Buch hat Mehr-Abschnitt-Kapitel und schaltet die Ein-Abschnitt-Logik ab.
 
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_helpers/warm-app');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard.js');
 const { bootApp } = require('./_helpers/app.js');
 
@@ -95,4 +95,31 @@ test('Ein-Abschnitt-Zeile: Namen angleichen, nur ein Loeschen-Eintrag', async ({
   await expect(page.locator('.context-menu:visible').getByText('Abschnittsnamen an Kapitel angleichen')).toBeHidden();
   await page.keyboard.press('Escape');
   guard.assertClean('align titles');
+});
+
+test('Zeichenzahl schiebt den Kapitelnamen nicht zusammen, Umbruch im Titelfeld wird Leerzeichen', async ({ page }) => {
+  const guard = attachConsoleGuard(page);
+  await bootApp(page);
+  const seed = await seedSingleSectionBook(page);
+  await openBook(page, seed.bookId);
+  const row = page.locator(`.page-item[data-page-id="${seed.other.pageId}"]`);
+  const width = (ests) => row.evaluate(async (el, e) => {
+    window.__app.tokEsts = e;
+    await window.Alpine.nextTick();
+    return el.querySelector('.page-name').getBoundingClientRect().width;
+  }, ests);
+  const empty = await width({});
+  const filled = await width({ [seed.other.pageId]: { tok: 9000, words: 3600, chars: 18000 } });
+  await expect(row.locator('.size-text')).toBeVisible();
+  expect(filled).toBe(empty);
+
+  await row.click();
+  const title = page.locator('textarea.card-title--input');
+  await expect(title).toHaveValue('Kapitel 2');
+  await title.click(); // wartet auf Sichtbarkeit: in der verdeckten Karte griffe der Fokus nicht
+  await expect(title).toBeFocused();
+  await title.fill('Kapitel 2:\n Das Essen');
+  await title.blur();
+  await expect(title).toHaveValue('Kapitel 2: Das Essen');
+  guard.assertClean('stable tree row, one-line title');
 });

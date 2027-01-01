@@ -6,7 +6,7 @@
 
 const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
-const { EDIT_SEL } = require('./_helpers/notebook');
+const { EDIT_SEL, discardEdit } = require('./_helpers/notebook');
 
 const VIEW_SEL = '.page-view-wrap .page-content-view';
 let freshPageId = null;
@@ -57,10 +57,9 @@ test.afterEach(async ({ page }) => {
   if (freshPageId == null) return;
   const id = freshPageId;
   freshPageId = null;
+  await page.evaluate(() => { window.__app.checkDone = false; }).catch(() => {});
+  await discardEdit(page).catch(() => {});
   await page.evaluate(async (pid) => {
-    window.__app.checkDone = false;
-    window.__app.editDirty = false;
-    if (window.__app.editMode) await window.__app.cancelEdit();
     await window.__app.deletePageById(pid, { confirm: false });
   }, id).catch(() => {});
 });

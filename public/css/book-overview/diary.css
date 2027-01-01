@@ -42,6 +42,10 @@
   align-items: end;
   min-height: 84px;
 }
+/* Schreibzeit-Kachel: Spalten so breit, dass «12 h 45 min» auf einer Zeile steht. */
+.overview-writing-grid { grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); }
+.overview-writing-grid .overview-consistency-value { white-space: nowrap; }
+.overview-writing-weekdays { margin-top: var(--space-lg); }
 .overview-weekday-col {
   display: flex;
   flex-direction: column;

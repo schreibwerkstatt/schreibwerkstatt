@@ -206,6 +206,9 @@ export const editorCommentsRailMethods = {
       this.commentRailVisible = true;
       this._railResetFilter();
       this._pendingGotoToken = e.detail?.token || null;
+      // Sprungziel nicht hinter der Leiste lassen (editor/lektorat-tuck.js).
+      const app = window.__app;
+      if (app?.commentsNarrow && app.editorAsideOpen) app._setAside(null);
       this.scheduleRecompute();
     }, { signal: this._railAbort.signal });
     // Initial laden, falls schon ein Buch offen ist.

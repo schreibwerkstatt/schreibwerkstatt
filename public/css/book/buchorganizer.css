@@ -184,13 +184,6 @@
   min-width: 0;
 }
 
-
-/* Umfang-Plakette: gleich breite Ziffern, damit die Spalte ruhig steht. */
-.organizer-length {
-  flex: none;
-  font-variant-numeric: tabular-nums;
-}
-
 .organizer-empty { padding: var(--space-6) var(--space-sm); }
 
 /* `nowrap` ist die Abweichung (Suchfeld + Aktionen bleiben eine Zeile), der

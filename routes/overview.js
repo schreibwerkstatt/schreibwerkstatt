@@ -70,6 +70,7 @@ const PARTS = [
   { key: 'orte', minRole: 'editor', load: ({ bookId, email }) => listLocationsForBook(bookId, email) },
   { key: 'songs', minRole: 'editor', load: ({ bookId, email }) => listSongsWithMentions(bookId, email) },
   { key: 'lektorat', minRole: 'viewer', load: ({ bookId, email }) => timeTracking.readSummary('lektorat', { userEmail: email, bookId }) },
+  { key: 'writing', minRole: 'viewer', load: ({ bookId, email }) => timeTracking.readSummary('writing', { userEmail: email, bookId }) },
   { key: 'plot', minRole: 'editor', load: ({ bookId, email }) => buildPlotBoard(bookId, email) },
   { key: 'motifs', minRole: 'viewer', load: ({ bookId, email }) => buildMotifGraph(bookId, email) },
   { key: 'lexicon', minRole: 'viewer', load: ({ bookId, role }) => buildLexiconSummary(bookId, role === 'owner') },

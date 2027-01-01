@@ -13,6 +13,7 @@
 //   updatePageView, quickSave, _pullRemoteIntoEditor, _refetchCurrentPage,
 //   cancelJob, canEdit, t.
 
+import { trackLayout } from '../usage-layout.js';
 import { chatMethods } from '../chat/chat.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { takeCardRequest, CARD_REQUEST } from './card-request.js';
@@ -46,6 +47,7 @@ export function registerChatCard() {
     // onShow ist durchgelaufen: ab dann holt der CARD_REQUEST-Listener einen
     // Session-Wunsch ab, vorher onShow selbst (sonst laden beide parallel).
     _chatShown: false,
+    _carriedDraft: '',         // Entwurf über den Abschnittswechsel hinweg (_restoreChatView)
     _lifecycle: null,
 
     init() {
@@ -88,7 +90,8 @@ export function registerChatCard() {
           window.__app?.updatePageView?.();
         },
         extraListeners: [
-          { type: EVT.CHAT_RESET, handler: () => this.resetChat() },
+          // Abschnittswechsel: bleibt die Leiste offen, bleibt auch der angefangene Text.
+          { type: EVT.CHAT_RESET, handler: () => { const draft = this.chatInput; this.resetChat(); this._carriedDraft = draft; } },
           { type: EVT.CARD_REQUEST, handler: (e) => {
             if (!this._chatShown) return;
             if (e.detail?.key === CARD_REQUEST.PAGE_CHAT_SESSION) {
@@ -120,8 +123,21 @@ export function registerChatCard() {
 
     // Gespräch, das beim Verlassen des Abschnitts offen war. Inzwischen gelöscht
     // oder keins gemerkt → wie beim gewöhnlichen Öffnen.
-    async _restoreChatView({ sessionId }) {
+    // `follow`: die Leiste ging mit auf einen anderen Abschnitt (app-view/aside.js).
+    // Sein jüngstes Gespräch erscheint; ohne eines entsteht erst beim Senden ein
+    // neues, sonst legte jedes Durchblättern leere Gespräche an.
+    async _restoreChatView({ sessionId, follow }) {
       const pageId = window.__app?.currentPage?.id;
+      const draft = this._carriedDraft;
+      this._carriedDraft = '';
+      if (follow) {
+        trackLayout('chat-follow');
+        if (draft && !this.chatInput) this.chatInput = draft;
+        await this.loadChatSessions();
+        if (window.__app?.currentPage?.id !== pageId || this.chatSessionId) return;
+        if (this.chatSessions.length) await this.loadChatSession(this.chatSessions[0].id);
+        return;
+      }
       // Nicht gegen die Liste prüfen: sie führt leere Gespräche nicht.
       if (sessionId) await Promise.all([this.loadChatSessions(), this.loadChatSession(sessionId)]);
       if (window.__app?.currentPage?.id !== pageId) return;

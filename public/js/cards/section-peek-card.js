@@ -17,6 +17,7 @@ import { isTextEntry } from '../utils/scroll-when-ready.js';
 import { isImeComposing } from '../utils/keys.js';
 import { renderDiagramsIn } from '../diagram/mermaid-view.js';
 import { sectionOptions } from '../editor/notebook/toolbar/to-section.js';
+import { isSectionBackKey } from '../editor/section-nav.js';
 
 export const sectionPeekState = () => ({
   peekPageId: '',      // gewählter Abschnitt (Combobox-Wert)
@@ -138,6 +139,8 @@ export const sectionPeekMethods = {
     if (event.key === 'Escape') { window.__app.returnFromAside(event); return; }
     // Die Abschnittswahl tippt selbst (auch bevor ihr Suchfeld den Fokus hat).
     if (isTextEntry(event.target) || event.target.closest?.('.combobox-wrap')) return;
+    // «Zurück» (B) gilt dem Editor; Alt+Ende erreicht ihn auch von hier.
+    if (!event.altKey && isSectionBackKey(event, false)) { event.stopPropagation(); return; }
     const action = peekActionForKey(event, event.target === this._peekBody());
     if (!action) return;
     // Nicht an die Kürzel der Hauptansicht weiterreichen: J/K blättern dort den Editor, «/» öffnet die Palette.

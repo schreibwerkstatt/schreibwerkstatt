@@ -32,7 +32,7 @@ test('Name steht in Ruhe ohne Kasten, bei Fokus als Feld; Spalten sind buendig',
   const right = (loc) => loc.evaluate((el) => el.getBoundingClientRect().right);
   const chapterMenu = page.locator(`.organizer-chapter[data-chapter-id="${chapterId}"] > .organizer-chapter-header .organizer-menu-btn`);
   expect(Math.abs(await right(chapterMenu) - await right(row(page, pageIds[0]).locator('.organizer-menu-btn')))).toBeLessThan(1);
-  await expect(row(page, pageIds[0]).locator('.organizer-length')).toBeVisible();
+  await expect(row(page, pageIds[0]).locator('.size-text')).toBeVisible();
 });
 
 for (const [label, size] of [['breit', { width: 1280, height: 800 }], ['schmal', { width: 390, height: 800 }]]) {

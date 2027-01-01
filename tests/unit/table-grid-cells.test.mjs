@@ -7,10 +7,11 @@ import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
 
 const { tableGridMethods } = await import('../../public/js/editor/notebook/toolbar/table-grid.js');
+const { tableHistoryMethods } = await import('../../public/js/editor/notebook/toolbar/table-history.js');
 const { tableModel, emptyTableModel, buildTableHtml, TABLE_MAX_COLS } = await import('../../public/js/table/table-html.js');
 
 function ctx(model) {
-  const c = { ...tableGridMethods, tableModelState: model, _tableHeaderStash: null, $refs: {}, $nextTick() {} };
+  const c = { ...tableGridMethods, ...tableHistoryMethods, tableModelState: model, _tableHeaderStash: null, $refs: {}, $nextTick() {} };
   c._tableResetIds();
   return c;
 }

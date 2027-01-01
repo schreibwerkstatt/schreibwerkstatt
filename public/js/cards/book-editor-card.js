@@ -141,9 +141,7 @@ export function registerBookEditorCard() {
     // Native-Fullscreen-Status (gespiegelt vom fullscreenchange-Listener) — mehr
     // Platz für den Manuskript-Stream. Toggle in toggleBookEditorFullscreen.
     bookEditorFullscreen: false,
-    // Ablage-Panel in der rechten Spalte (book-editor/stash.js), Mutex mit
-    // der Kommentar-Leiste; stashSelTick zählt selectionchange (Kopf-Knopf).
-    ablageOpen: false,
+    // Ablegen (book-editor/stash.js): stashSelTick zählt selectionchange (Kopf-Knopf).
     stashSelTick: 0,
     _stashBusy: false,
 
@@ -260,7 +258,6 @@ export function registerBookEditorCard() {
       // kommentierten Stelle im Stream + Thread in der Leiste öffnen.
       window.addEventListener(EVT.BOOK_EDITOR_GOTO_COMMENT, (e) => {
         this.commentRailVisible = true;
-        this.ablageOpen = false;
         this._railResetFilter();
         this._pendingGotoToken = e.detail?.token || null;
         if (this.blocks.length) this._scheduleCommentRecompute();

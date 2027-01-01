@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { peekActionForKey } = await import('../../public/js/cards/section-peek-card.js');
+const { peekActionForKey, sectionPeekMethods } = await import('../../public/js/cards/section-peek-card.js');
 const { isSectionBackKey, sectionNavMethods } = await import('../../public/js/editor/section-nav.js');
 
 globalThis.document = { body: {} }; // isTextEntry vergleicht mit document.body
@@ -19,6 +19,21 @@ test('Tasten der Leiste', () => {
   assert.equal(peekActionForKey(key('j', { ctrlKey: true }), true), null);
   assert.equal(peekActionForKey(key('J', { shiftKey: true }), true), null);
   assert.equal(peekActionForKey(key('ArrowDown'), true), null, 'Scrollen bleibt beim Browser');
+});
+
+test('B in der Leiste bleibt dort: der Editor wechselt den Abschnitt nicht', () => {
+  const press = (o) => {
+    let stopped = false;
+    const calls = [];
+    const target = { tagName: 'DIV', closest: () => null };
+    sectionPeekMethods.onPeekKeydown.call(
+      { _peekBody: () => target, peekStep: (d) => calls.push(d), peekChoose: () => calls.push('choose'), peekSwap: () => calls.push('swap') },
+      { target, preventDefault() {}, stopPropagation() { stopped = true; }, ...o });
+    return { stopped, calls };
+  };
+  assert.deepEqual(press({ key: 'b' }), { stopped: true, calls: [] });
+  assert.equal(press({ key: 'b', metaKey: true }).stopped, false);
+  assert.equal(press({ key: 'End', altKey: true }).stopped, false, 'Alt+Ende gilt überall');
 });
 
 test('Zurück: B nur beim Lesen, Alt+Ende auch beim Bearbeiten', () => {

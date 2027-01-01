@@ -47,6 +47,17 @@ async function enterNotebookEdit(page, { freshPage = null, onCreated = null } = 
   return pageId;
 }
 
+// Edit-Modus verlassen, Ungespeichertes verwerfen. `cancelEdit()` allein fragt bei
+// geaendertem Text nach; mit geteilter App (warm-app) laege die Rueckfrage ueber
+// dem naechsten Test.
+async function discardEdit(page) {
+  await page.evaluate(async () => {
+    if (!window.__app?.editMode) return;
+    window.__app.editDirty = false;
+    await window.__app.cancelEdit();
+  });
+}
+
 // Abschnitt `pageIdx` des (schon gewaehlten) Buchs im Edit-Modus oeffnen.
 // `boot: true` bootet vorher und waehlt das Seed-Buch.
 async function openPageInEdit(page, pageIdx, { boot = false } = {}) {
@@ -149,5 +160,5 @@ function caretTag(page) {
 }
 
 module.exports = {
-  EDIT_SEL, enterNotebookEdit, openPageInEdit, seedCaret, selectRange, paste, readHtml, expectNoStyle, caretTag,
+  EDIT_SEL, enterNotebookEdit, discardEdit, openPageInEdit, seedCaret, selectRange, paste, readHtml, expectNoStyle, caretTag,
 };

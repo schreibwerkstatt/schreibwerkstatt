@@ -1,0 +1,96 @@
+{
+  "version": "7.8.2",
+  "date": "2027-01-01",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Notebook-Editor: Ideen und Abschnitts-Chat stehen auf genügend grossen Bildschirmen übereinander neben dem Text. Die Grenze dazwischen verschiebst du mit der Maus oder den Pfeiltasten.",
+      "en": "Notebook editor: on large enough screens, ideas and the section chat now sit one above the other next to your text. Move the divider between them with the mouse or the arrow keys."
+    },
+    {
+      "kind": "neu",
+      "de": "Seitenbaum: Du kannst ihn ausblenden, um mehr Platz für den Text zu haben. Ein Knopf oben holt ihn bei Bedarf von links herein.",
+      "en": "Section tree: you can now hide it to give your text more room. A button at the top slides it back in from the left whenever you need it."
+    },
+    {
+      "kind": "neu",
+      "de": "Ablage: Gelöschte Passagen holst du mit «Rückgängig» sofort zurück. Ein Filter zeigt nur, was noch nicht eingefügt ist, und «Eingefügte löschen» räumt den Rest auf einmal weg.",
+      "en": "Stash: bring deleted passages straight back with the undo button. A filter shows only what you haven't inserted yet, and you can clear all inserted passages in one go."
+    },
+    {
+      "kind": "neu",
+      "de": "Tabelle bearbeiten: Im Dialog gibt es jetzt Rückgängig und Wiederholen, als Knöpfe und mit den gewohnten Tasten.",
+      "en": "Editing tables: the dialog now has undo and redo, as buttons and with the usual keys."
+    },
+    {
+      "kind": "neu",
+      "de": "Recherche-Chat: Vorgeschlagene Fundstücke bringen gleich passende Verknüpfungen mit, etwa zu einer Figur, einem Schauplatz oder einer Szene. Was nicht passt, lässt du vor dem Speichern weg.",
+      "en": "Research chat: suggested finds now come with matching links, for example to a character, a location or a scene. Leave out whatever doesn't fit before saving."
+    },
+    {
+      "kind": "neu",
+      "de": "Buchübersicht: Die Kachel «Deine Schreibzeit» zeigt, wie lange du an diesem Buch geschrieben hast, deinen besten Tag und an welchen Wochentagen du am meisten schreibst.",
+      "en": "Book overview: a new writing time tile shows how long you have worked on this book, your best day and which weekdays you write on most."
+    },
+    {
+      "kind": "neu",
+      "de": "Tastatur: Mit F6 springst du zwischen Seitenbaum, Hauptbereich und Leiste rechts. Die Hilfe listet jetzt auch Kürzel für Tabellen, Tagebuch-Kalender und Kommentare.",
+      "en": "Keyboard: press F6 to move between the section tree, the main area and the panel on the right. The help now also lists shortcuts for tables, the diary calendar and comments."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Abschnitts-Chat: Er bleibt offen, wenn du zum nächsten Abschnitt wechselst, und zeigt dort das letzte Gespräch. Was du schon ins Eingabefeld getippt hast, bleibt stehen.",
+      "en": "Section chat: it stays open when you move to another section and shows the latest conversation there. Anything you have already typed stays in the input field."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Ablage: Sie bleibt in jeder Ansicht offen, bis du sie schliesst. Ist neben dem Text schon eine Leiste offen, teilt sie sich den Platz mit ihr, statt sie zu verdrängen.",
+      "en": "Stash: it stays open in every view until you close it. If a panel is already open next to your text, the stash shares the space instead of replacing it."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Leser-Kommentare im Notebook-Editor: Wird es neben einer offenen Leiste eng, treten sie zurück, damit der Text lesbar bleibt. Ein Knopf über dem Text holt sie wieder her.",
+      "en": "Reader comments in the notebook editor: when space gets tight next to an open panel, they step back so the text stays readable. A button above the text brings them back."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Plot-Werkstatt, Ideen-Board und Recherche: Auch dort vergrösserst du den Chat per Tastatur kurz und stellst ihn wieder zurück.",
+      "en": "Plot workshop, idea board and research: you can now briefly enlarge the chat there with the keyboard too, and set it back again."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Umfangsangaben wie Zeichen, Wörter und Normseiten stehen jetzt ruhiger als einfacher Text neben dem Namen. Im Seitenbaum springen lange Titel beim Öffnen eines Buchs nicht mehr um.",
+      "en": "Length details such as characters, words and standard pages now appear as plain, calmer text next to the name. Long titles in the section tree no longer shift when you open a book."
+    },
+    {
+      "kind": "behoben",
+      "de": "Tabellen einfügen und importieren: Bei verbundenen Zellen rutschten Werte in die falsche Spalte, und mehrere Absätze in einer Zelle klebten zusammen. Was nicht übernommen werden kann, sagt dir jetzt ein Hinweis.",
+      "en": "Pasting and importing tables: merged cells pushed values into the wrong column, and several paragraphs in one cell ran together. A message now tells you what could not be carried over."
+    },
+    {
+      "kind": "behoben",
+      "de": "Rechtschreibprüfung in Schweizer Texten: Wörter wie «Füssen» werden nicht mehr beanstandet, wenn der Vorschlag genau gleich lautet.",
+      "en": "Spell check in Swiss German texts: words such as “Füssen” are no longer flagged when the suggestion is exactly the same word."
+    },
+    {
+      "kind": "behoben",
+      "de": "Figuren, Schauplätze und Songs: Die Zahl der Erwähnungen stimmt jetzt auch, wenn du einen Abschnitt speicherst oder teilst, während gerade gezählt wird.",
+      "en": "Characters, locations and songs: the number of mentions is now correct even if you save or split a section while counting is under way."
+    },
+    {
+      "kind": "behoben",
+      "de": "Menü im Seitenbaum: Es schliesst sich nicht mehr von selbst, wenn die Liste im Hintergrund neu geladen wird.",
+      "en": "Menu in the section tree: it no longer closes by itself when the list reloads in the background."
+    },
+    {
+      "kind": "behoben",
+      "de": "Boards: Nach dem Ziehen einer Karte, etwa einer Idee auf den Seitenbaum, ging der nächste Klick manchmal ins Leere.",
+      "en": "Boards: after dragging a card, for example an idea onto the section tree, the next click sometimes did nothing."
+    },
+    {
+      "kind": "behoben",
+      "de": "Namen von Büchern, Kapiteln und Abschnitten bleiben einzeilig, auch wenn du Text mit Zeilenumbrüchen hineinkopierst.",
+      "en": "Names of books, chapters and sections stay on one line, even if you paste in text with line breaks."
+    }
+  ]
+}

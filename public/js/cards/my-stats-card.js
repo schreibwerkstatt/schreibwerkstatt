@@ -16,6 +16,7 @@ import { myStatsTrendMethods } from './my-stats-trends-methods.js';
 import { myStatsChartMethods } from './my-stats-chart-methods.js';
 import { seriesColor } from './chart-style.js';
 import { memoMethods } from './card-memo.js';
+import { formatMinutes } from './tile-format.js';
 import { openBookSettingsTab } from '../book/book-settings/open-tab.js';
 import { myStatsWorkMethods } from './my-stats-work-methods.js';
 import { myStatsJobsState, myStatsJobsMethods } from './my-stats-jobs-methods.js';
@@ -346,10 +347,7 @@ export function registerMyStatsCard() {
 
     // Minuten kompakt: „2 h 10 min" / „45 min".
     myStatsMinFmt(min) {
-      const total = Math.max(0, Math.round(Number(min) || 0));
-      const h = Math.floor(total / 60), m = total % 60;
-      const t = window.__app.t;
-      return h > 0 ? t('mystats.hm', { h: this._myStatsFmt(h), m }) : t('mystats.m', { m });
+      return formatMinutes(min);
     },
 
     myStatsMilestoneLabel(category, target) {
@@ -557,12 +555,7 @@ export function registerMyStatsCard() {
       const sec = this.myStatsWindowActive
         ? this._sumSeconds(this._winWriting())
         : (this.myStatsData?.writing_seconds || 0);
-      const total = Math.max(0, Math.round(sec / 60));
-      const h = Math.floor(total / 60);
-      const m = total % 60;
-      const t = window.__app.t;
-      if (h > 0) return t('mystats.hm', { h: this._myStatsFmt(h), m });
-      return t('mystats.m', { m });
+      return formatMinutes(sec / 60);
     },
 
     get myStatsIsEmpty() {

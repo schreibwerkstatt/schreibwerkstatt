@@ -3,11 +3,6 @@
    Spalte und Höhe aus layout/aside-split.css, Typografie aus
    components/manuscript-content.css (`.book-editor-page-body`). */
 
-.section-peek__body:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-ring-offset-inset);
-}
-
 /* Lesetext wie im Editor; Haken sind hier Anzeige. */
 .section-peek__text {
   padding: 0 var(--space-sm);

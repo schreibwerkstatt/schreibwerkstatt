@@ -77,7 +77,7 @@
               <span class="icon-btn-badge" x-show="$store.kontinuitaet.openCount(currentPage?.id) > 0" x-text="$store.kontinuitaet.openCount(currentPage?.id)" :data-tip="tn('kontinuitaet.aside.openTitle', $store.kontinuitaet.openCount(currentPage?.id))"></span>
             </span>
             <span class="icon-btn-badge-wrap page-actions__wide" x-show="pageCommentTotal > 0">
-              <button type="button" class="icon-btn icon-btn--ghost" @click="window.dispatchEvent(new CustomEvent('comments-rail:toggle'))" :class="{ 'is-active': pageCommentRailOpen }" :data-tip="t('share.rail.toggle')" :aria-label="t('share.rail.toggle')" :aria-pressed="pageCommentRailOpen">
+              <button type="button" class="icon-btn icon-btn--ghost" @click="togglePageComments()" :class="{ 'is-active': pageCommentRailOpen && !commentsTucked }" :data-tip="t('share.rail.toggle')" :aria-label="t('share.rail.toggle')" :aria-pressed="pageCommentRailOpen && !commentsTucked">
                 <svg class="icon" aria-hidden="true"><use href="/icons.svg#messages-square"/></svg>
               </button>
               <span class="icon-btn-badge" x-show="pageCommentCount > 0" x-text="pageCommentCount" :data-tip="tn('share.openCommentsTitle', pageCommentCount)"></span>
@@ -103,7 +103,7 @@
                   <span class="count-badge" x-show="currentPageIdeenOpenCount > 0" x-text="currentPageIdeenOpenCount"></span>
                   <span class="badge badge-ok" x-show="currentPageIdeenHintCount > 0" x-text="tn('ideen.check.hintCount', currentPageIdeenHintCount)"></span>
                 </button>
-                <button data-hotkey="pageAblage" :aria-checked="showAblageCard" type="button" class="context-menu-item context-menu-item--icon" :class="{ 'context-menu-item--on': showAblageCard }" role="menuitemcheckbox" @click="toggleAblageCard()"
+                <button data-hotkey="pageAblage" :aria-checked="ablagePanelShown()" type="button" class="context-menu-item context-menu-item--icon" :class="{ 'context-menu-item--on': ablagePanelShown() }" role="menuitemcheckbox" @click="toggleAblageAnywhere()"
                         :data-tip="withHotkey(t('ablage.openTitle'), 'pageAblage')">
                   <svg class="icon" aria-hidden="true"><use href="/icons.svg#package"/></svg>
                   <span x-text="t('ablage.title')"></span>
@@ -205,7 +205,7 @@
                   <span x-text="t('ideen.title')"></span>
                   <span class="count-badge" x-show="currentPageIdeenOpenCount > 0" x-text="currentPageIdeenOpenCount"></span>
                 </button>
-                <button data-hotkey="pageAblage" :aria-checked="showAblageCard" type="button" class="context-menu-item context-menu-item--icon" :class="{ 'context-menu-item--on': showAblageCard }" role="menuitemcheckbox" @mousedown.prevent @click="toggleAblageCard()"
+                <button data-hotkey="pageAblage" :aria-checked="ablagePanelShown()" type="button" class="context-menu-item context-menu-item--icon" :class="{ 'context-menu-item--on': ablagePanelShown() }" role="menuitemcheckbox" @mousedown.prevent @click="toggleAblageAnywhere()"
                         :data-tip="withHotkey(t('ablage.openTitle'), 'pageAblage')">
                   <svg class="icon" aria-hidden="true"><use href="/icons.svg#package"/></svg>
                   <span x-text="t('ablage.title')"></span>

@@ -20,6 +20,12 @@
      --aside-w            Spaltenbreite (Default tokens/spacing.css, `-wide`
                           fuer breite Antworten)
 
+   Zwei Leisten uebereinander (app-view/aside.js; Ablage + Board-Chat): der
+   Wrapper um die Leisten-Hosts traegt dann `.aside-split-stack` statt
+   `.display-contents`. Er klebt und hat die volle Hoehe, die Leisten darin
+   teilen sie sich; `.aside-split-aside--top` steht oben, ihr Anteil kommt vom
+   Griff dazwischen (`--aside-stack-top`).
+
    Breite per Griff: `x-aside-resize` am Split-Element (aside-resize.js) haengt
    `.aside-split-handle` an die Spaltengrenze; die gewaehlte Breite gilt fuer
    alle Leisten (`--aside-w-user` auf <html>) und schlaegt `--aside-w`.
@@ -44,6 +50,15 @@
 }
 .aside-split--aside-first .aside-split-aside { order: -1; }
 
+/* Liegt der Tastaturfokus auf dem Verlauf selbst (Kuerzel oeffnet Ablage,
+   Kontinuitaet, «Abschnitt daneben»), steht der Ring um die ganze Leiste: der
+   Verlauf hat keinen Innenabstand, ein Ring um ihn klebte an Text und Knoepfen. */
+.aside-split-aside:has(> .aside-split-scroll:focus-visible) {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset-inset);
+}
+.aside-split-aside > .aside-split-scroll:focus-visible { outline: none; }
+
 /* Abstand zwischen Hauptinhalt und Leiste aus dem Split statt aus dem
    Aussenabstand der Karten: unter der letzten Karte bleibt nichts stehen, und
    alle Spalten enden am Seitenende auf gleicher Hoehe. Eine klebende Leiste in
@@ -55,11 +70,13 @@
     row-gap: var(--space-lg);
   }
   .aside-split > .card,
-  .aside-split > .display-contents > .card { margin-bottom: 0; }
+  .aside-split > .display-contents > .card,
+  .aside-split > * > .display-contents > .card { margin-bottom: 0; }
 }
 
-/* Griff erst sichtbar, wenn die Leiste neben dem Hauptinhalt steht. */
-.aside-split-handle { display: none; }
+/* Griffe erst sichtbar, wenn die Leiste neben dem Hauptinhalt steht. */
+.aside-split-handle,
+.aside-stack-handle { display: none; }
 
 @media (min-width: 1280px) {
   .aside-split--on {
@@ -96,6 +113,35 @@
     max-height: 30dvh;
     overflow-y: auto;
   }
+  .aside-split--on > .aside-split-stack {
+    position: sticky;
+    top: var(--sticky-top);
+    height: calc(100dvh - var(--sticky-top) - var(--sticky-bottom));
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .aside-split--on > .aside-split-stack .aside-split-aside {
+    position: static;
+    order: 2;
+    flex: 1 1 0;
+    min-height: 0;
+    max-height: none;
+  }
+  .aside-split--on > .aside-split-stack .aside-split-aside--top {
+    order: 0;
+    flex: 0 0 var(--aside-stack-top, 38%);
+  }
+  .aside-split-stack > .aside-stack-handle {
+    display: block;
+    order: 1;
+    flex: 0 0 var(--layout-gap);
+  }
+  /* Auf halber Hoehe bliebe dem Gespraech neben Kopf, Eingabe und Historie nichts:
+     es behaelt eine lesbare Hoehe, die Historie liegt darunter (die Leiste scrollt). */
+  .aside-split--on > .aside-split-stack .card--chat > .aside-split-scroll { min-height: 160px; }
+  .aside-split--on > .aside-split-stack .card-history-section { max-height: 15dvh; }
+
   /* Mitte des Spaltenabstands, ueber die ganze Hoehe des Splits — wie der
      Griff des Seitenbaums (twocolumn.css). Optik: components/col-resize.css. */
   .aside-split--on > .aside-split-handle {

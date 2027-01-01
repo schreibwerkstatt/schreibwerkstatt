@@ -1,0 +1,17 @@
+<!-- @expects msg -->
+<!-- Verknüpfungen eines Fundstück-Vorschlags (neu oder Änderung): Figur, Ort, Szene …
+     einzeln weglassen vor dem Speichern. Einbettung liefert linkProp()/linkIdx()
+     (Funktionen, weil der Vorschlag beim Speichern ersetzt wird). -->
+<div class="chat-vorschlag-row" x-show="(linkProp()?.links || []).length">
+  <span class="chat-vorschlag-field" x-text="$app.t('recherche.chat.proposalField.links')"></span>
+  <span class="research-chat-proposal-links">
+    <template x-for="l in (linkProp()?.links || [])" :key="l.target_kind + ':' + l.target_id">
+      <span class="entity-ref-group" :class="{ 'research-chat-proposal-link--removed': isProposalLinkRemoved(msg, linkIdx(), l) }">
+        <button type="button" class="entity-ref" x-entity-ref="{ type: l.target_kind, id: l.ref_id ?? l.target_id, label: l.label }"></button>
+        <button type="button" class="entity-ref-remove" x-show="isProposalLinkOpen(linkProp())" @click="toggleProposalLink(msg, linkIdx(), l)"
+                :data-tip="$app.t(isProposalLinkRemoved(msg, linkIdx(), l) ? 'recherche.chat.proposalLinkRestore' : 'recherche.chat.proposalLinkRemove')"
+                :aria-label="$app.t(isProposalLinkRemoved(msg, linkIdx(), l) ? 'recherche.chat.proposalLinkRestore' : 'recherche.chat.proposalLinkRemove')"><svg class="icon" aria-hidden="true"><use :href="isProposalLinkRemoved(msg, linkIdx(), l) ? '/icons.svg#undo' : '/icons.svg#x'"/></svg></button>
+      </span>
+    </template>
+  </span>
+</div>

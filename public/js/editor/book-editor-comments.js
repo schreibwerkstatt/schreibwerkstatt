@@ -216,8 +216,6 @@ export const bookEditorCommentsMethods = {
 
   toggleCommentRail() {
     this.commentRailVisible = !this.commentRailVisible;
-    // Rechte Spalte teilt sie sich mit der Ablage (book-editor/stash.js).
-    if (this.commentRailVisible) this.ablageOpen = false;
     // Highlights folgen der Sichtbarkeit: einblenden = neu lokalisieren+markieren,
     // ausblenden = Anker-Markierung im Stream entfernen.
     if (this.commentRailVisible) {

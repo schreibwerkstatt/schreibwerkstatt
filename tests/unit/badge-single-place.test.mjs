@@ -6,6 +6,8 @@
 //     eigener Tag-Flaeche.
 //   - Workflow-Stufe = `.stage--<stufe>` / `.stage-badge` (stage.css); kein
 //     zweiter Ort, der `--stage-accent` je Stufe zuordnet.
+//   - Umfang (Zeichen, Woerter, Normseiten, Tokens, Abschnittszahl) =
+//     `.size-text` (tokens-est.css), gedaempfter Text statt Plakette.
 // Eigenstaendige Muster mit eigener Optik stehen mit Grund in ALLOW.
 
 import { test } from 'node:test';
@@ -128,4 +130,21 @@ test('Stufen-Farben nur ueber stage.css', () => {
 test('Allowlist ist nicht verwaist', () => {
   const css = cssSources().map((s) => s.raw).join('\n');
   assertNoStale(ALLOW, (c) => css.includes(`.${c}`));
+});
+
+test('Umfangsangabe ist .size-text, keine Plakette', () => {
+  const SIZE = /charBadge\(|normseitenBadge\(|stats\.badge\b|chapterLengthBadge\([^)]*\)"|pagesCountShort|subchaptersCount/;
+  let seen = 0;
+  const bad = [];
+  for (const file of htmlFiles()) {
+    const src = stripHtmlComments(readFileSync(file, 'utf8'));
+    for (const m of src.matchAll(/<span\b[^>]*?\sx-text="([^"]*)"[^>]*>/g)) {
+      if (!SIZE.test(`${m[1]}"`)) continue;
+      seen++;
+      const cls = (m[0].match(/\sclass="([^"]*)"/)?.[1] || '').split(/\s+/);
+      if (cls.includes('badge') || cls.includes('tag')) bad.push(`${rel(file)}:${lineOf(src, m.index)}`);
+    }
+  }
+  assert.ok(seen >= 10, `Scan findet die Umfangsangaben nicht mehr (${seen})`);
+  assert.deepEqual(bad, [], 'Umfang als `.size-text` setzen (DESIGN.md «Umfangsangabe»):\n' + bad.join('\n'));
 });

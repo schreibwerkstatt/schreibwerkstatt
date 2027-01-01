@@ -12,6 +12,7 @@ import { makeResearchAskMethods } from './research-chat-ask.js';
 export function plotChatState() {
   return {
     plotChatOpen: false,
+    chatPanelZoom: false, // ⌘/Strg+Shift+Punkt (chat-open-hotkey.js)
     plotChatSessions: [],
     plotChatMessages: [],
     plotChatSessionId: null,

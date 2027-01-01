@@ -268,6 +268,16 @@ test('Notebook-Leseansicht: Leser-Kommentar erscheint live, Zähler zieht nach',
 
     const rail = page.locator('aside.comment-rail:not(.book-editor-comments)');
     await expect(rail.locator('.comment-rail__thread', { hasText: 'Live-Anmerkung' })).toBeVisible({ timeout: 5000 });
+
+    // Eng mit Leiste daneben: die Kommentare treten zurück, ein Knopf über dem Text holt sie.
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await page.evaluate(() => window.__app.toggleIdeenCard());
+    await expect(page.locator('#ideen-card')).toBeVisible();
+    await expect(rail).toBeHidden();
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-kommentare.png` });
+    await page.locator('.findings-tucked:visible button').click();
+    await expect(rail).toBeVisible();
+    await expect(page.locator('#ideen-card')).toBeHidden();
     await expect.poll(() => page.evaluate((pid) => window.Alpine.store('badges').shareCommentCounts?.[pid] || 0, pageId)).toBe(1);
   } finally {
     await readerCtx.close();

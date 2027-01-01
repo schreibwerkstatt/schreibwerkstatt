@@ -22,7 +22,7 @@
 //   alleAktualisierenWarnings — Non-critical-Degradierungen aus dem letzten
 //                     Komplettlauf (Job-Result.warnings): [{ key }], im
 //                     Status-Panel als Hinweiszeilen gerendert.
-//   jobToast          — globaler Job-Done-Toast { message, severity, jobType,
+//   jobToast          — globaler Job-Done-Toast { message, severity, jobType, action,
 //                     bookId } | null. Gesetzt von `_maybeShowJobToast` für
 //                     relevante Job-Typen. Zwei Auslösepfade: per-Card-Poller
 //                     (`startPoll`) und Queue-Diff (`_onJobFinished`).

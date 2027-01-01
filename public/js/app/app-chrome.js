@@ -1,6 +1,7 @@
 // App-Chrome: Theme-Umschaltung, Logout, Sidebar-Resize und Confirm-Dialog.
 // UI-Bereiche, die ausserhalb der normalen Buch-/Seiten-Flows leben und keine
 // Querabhängigkeiten zu Job-Queue oder Hash-Router haben.
+import { trackLayout } from '../usage-layout.js';
 import { bindScrollFade } from '../scroll-fade.js';
 import { lsGet, lsSet, lsRemove } from '../safe-storage.js';
 import { bindColumnResize } from '../column-resize.js';
@@ -113,6 +114,7 @@ export const appChromeMethods = {
         const cur = parseInt(root.style.getPropertyValue('--sidebar-w'), 10);
         if (Number.isFinite(cur)) lsSet('sidebar-width', String(cur));
       },
+      collapse: () => this.toggleSidebar(),
       reset: () => {
         root.style.removeProperty('--sidebar-w');
         lsRemove('sidebar-width');
@@ -121,7 +123,7 @@ export const appChromeMethods = {
   },
 
   // ── Seitenleiste als Schublade ──────────────────────────────────────────
-  // Einspaltig (< 960px) und bei offenem Bucheditor liegt der Baum nicht in
+  // Einspaltig (< 960px), bei offenem Bucheditor und ausgeblendet liegt der Baum nicht in
   // seiner Spalte, sondern fährt per Knopf in der App-Leiste von links ein
   // (layout/twocolumn.css, `.layout--sidebar-drawer`). Offen-Zustand in
   // `$store.shell.sidebarDrawerOpen`, die Wurzelklasse `html.sidebar-drawer-open`
@@ -129,7 +131,21 @@ export const appChromeMethods = {
   // Navigation (`_writeHash`, `selectPage`), per Esc, Klick auf den Hintergrund
   // und sobald die Leiste wieder eine Spalte ist.
   sidebarIsDrawer() {
-    return this.$store.shell.narrowLayout || !!this.showBookEditorCard;
+    return this.$store.shell.narrowLayout || !!this.showBookEditorCard || this.$store.shell.sidebarHidden;
+  },
+  // Seitenbaum am Desktop aus- und einblenden (⌘/Strg+Shift+Komma, Knopf im Baum,
+  // Enter auf seinem Griff). Ausgeblendet kommt er als Schublade, bis man ihn
+  // wieder anheftet. Wo er ohnehin Schublade ist, öffnet und schliesst das Kürzel sie.
+  toggleSidebar() {
+    const { shell } = this.$store;
+    if (shell.narrowLayout || this.showBookEditorCard) { this.toggleSidebarDrawer(); return; }
+    const inside = !!document.activeElement?.closest?.('.layout-sidebar');
+    shell.sidebarHidden = !shell.sidebarHidden;
+    if (shell.sidebarHidden) lsSet('sidebar-hidden', '1'); else lsRemove('sidebar-hidden');
+    trackLayout(shell.sidebarHidden ? 'tree-hide' : 'tree-show');
+    this.closeSidebarDrawer();
+    // Der Fokus stand in der verschwundenen Spalte.
+    if (shell.sidebarHidden && inside) this.$nextTick(() => document.querySelector('.sidebar-drawer-toggle')?.focus({ preventScroll: true }));
   },
   _setSidebarDrawer(open) {
     const next = !!open && this.sidebarIsDrawer();
@@ -137,12 +153,15 @@ export const appChromeMethods = {
     document.documentElement.classList.toggle('sidebar-drawer-open', next);
   },
   toggleSidebarDrawer() {
+    const { shell } = this.$store;
+    if (!shell.sidebarDrawerOpen && shell.sidebarHidden && !shell.narrowLayout && !this.showBookEditorCard) trackLayout('tree-peek');
     this._setSidebarDrawer(!this.$store.shell.sidebarDrawerOpen);
   },
   closeSidebarDrawer() {
     if (this.$store.shell.sidebarDrawerOpen) this._setSidebarDrawer(false);
   },
   _initSidebarDrawer() {
+    this.$store.shell.sidebarHidden = lsGet('sidebar-hidden') === '1';
     const mq = window.matchMedia(NARROW_LAYOUT_MQ);
     const sync = () => {
       this.$store.shell.narrowLayout = mq.matches;

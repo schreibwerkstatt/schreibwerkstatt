@@ -27,8 +27,8 @@ test.afterEach(async ({ page }) => {
 });
 
 async function openShelf(page) {
-  await page.evaluate(() => { if (!window.__app.showAblageCard) window.__app.toggleAblageCard(); });
-  await expect(page.locator('#ablage-card')).toBeVisible();
+  await page.evaluate(() => { if (!window.__app.ablagePanelOpen) window.__app.toggleAblageAnywhere(); });
+  await expect(page.locator('#ablage-panel')).toBeVisible();
 }
 
 test.describe('Teil-Markierungen behalten ihre Form', () => {
@@ -48,7 +48,7 @@ test.describe('Teil-Markierungen behalten ihre Form', () => {
 
       await seedCaret(page, '<p id="z">Ende</p><p id="y"><br></p>', '#y', 'end');
       await openShelf(page);
-      await page.locator('#ablage-card .ablage-item-insert').click();
+      await page.locator('#ablage-panel .ablage-item-insert').click();
       await expect.poll(() => editHtml(page)).toMatch(want);
       expect(await editHtml(page)).toContain('Ende');
     });
@@ -62,12 +62,12 @@ test('Einfügen und löschen: Text steht im Abschnitt, Eintrag ist weg, Undo geh
   await page.request.post(`/stash/${bid}`, { data: { html: 'Einschub' } });
   await openShelf(page);
   await seedCaret(page, '<p>Anfang</p>', 'p', 'end');
-  await page.locator('#ablage-card .ablage-item-menu').click();
+  await page.locator('#ablage-panel .ablage-item-menu').click();
   await page.getByRole('menuitem', { name: await tr(page, 'ablage.insertAndDelete') }).click();
   await expect(toast(page)).toContainText(await tr(page, 'ablage.insertedDeleted'));
   await expect(page.locator(EDIT_SEL)).toHaveText('AnfangEinschub');
   expect(await list(page, bid)).toEqual([]);
-  await expect(page.locator('#ablage-card .ablage-item')).toHaveCount(0);
+  await expect(page.locator('#ablage-panel .ablage-item')).toHaveCount(0);
   await page.locator(EDIT_SEL).focus();
   await page.keyboard.press(`${mod}+z`);
   await expect(page.locator(EDIT_SEL)).toHaveText('Anfang');
@@ -81,7 +81,7 @@ test('In anderes Buch: Passage liegt dort, das Original bleibt', async ({ page }
   cleanup.push(`/content/books/${other}`);
   await page.request.post(`/stash/${bid}`, { data: { html: '<p>Reisetext</p>' } });
   await openShelf(page);
-  await page.locator('#ablage-card .ablage-item-menu').click();
+  await page.locator('#ablage-panel .ablage-item-menu').click();
   await page.getByRole('menuitem', { name: await tr(page, 'ablage.copyToBook') }).click();
   const pop = page.getByRole('dialog', { name: await tr(page, 'ablage.copyToBook') });
   await expect(pop).toBeVisible();
@@ -261,7 +261,7 @@ test.describe('⌘/Strg+Shift+8 legt die Markierung ab, ohne die Ablage zu öffn
     await press(page);
     await stashed(page, bid).toEqual([['zwei', pid]]);
     await expect(page.locator(EDIT_SEL)).toHaveText('Eins zwei drei');
-    expect(await page.evaluate(() => window.__app.showAblageCard)).toBe(false);
+    expect(await page.evaluate(() => window.__app.ablagePanelOpen)).toBe(false);
 
     await clear(page, bid);
     await page.evaluate(() => window.__app.saveEdit?.());
@@ -269,11 +269,11 @@ test.describe('⌘/Strg+Shift+8 legt die Markierung ab, ohne die Ablage zu öffn
     await page.locator('.page-view-wrap .page-content-view p').first().click({ clickCount: 3 });
     await press(page);
     await stashed(page, bid).toEqual([['Eins zwei drei', pid]]);
-    expect(await page.evaluate(() => window.__app.showAblageCard)).toBe(false);
+    expect(await page.evaluate(() => window.__app.ablagePanelOpen)).toBe(false);
 
     await page.evaluate(() => document.getSelection().removeAllRanges());
     await press(page);
-    await expect(page.locator('#ablage-card')).toBeVisible();
+    await expect(page.locator('#ablage-panel')).toBeVisible();
     expect((await list(page, bid)).length).toBe(1);
   });
 
@@ -291,12 +291,12 @@ test.describe('⌘/Strg+Shift+8 legt die Markierung ab, ohne die Ablage zu öffn
     await expect.poll(async () => (await list(page, bid)).length).toBe(1);
     expect((await list(page, bid))[0].page_id).not.toBeNull();
     expect(await body.textContent()).toBe(before);
-    expect(await data(page, (d) => d.ablageOpen)).toBe(false);
+    expect(await page.evaluate(() => window.__app.ablagePanelOpen)).toBe(false);
     await page.evaluate(() => document.getSelection().collapseToEnd());
     await press(page);
-    await expect(card(page).locator('.book-editor-ablage')).toBeVisible();
+    await expect(page.locator('#ablage-panel')).toBeVisible();
     await press(page);
-    await expect(card(page).locator('.book-editor-ablage')).toBeHidden();
+    await expect(page.locator('#ablage-panel')).toBeHidden();
     expect((await list(page, bid)).length).toBe(1);
   });
 
@@ -314,7 +314,7 @@ test.describe('⌘/Strg+Shift+8 legt die Markierung ab, ohne die Ablage zu öffn
     await press(page);
     // Ohne Markierung geht das Panel auf und nimmt den Fokus (von dort legt das Kürzel
     // nichts ab): abwarten und wieder schliessen.
-    await expect(page.locator('#ablage-panel .ablage-panel__scroll')).toBeFocused();
+    await expect(page.locator('#ablage-panel .ablage-scroll')).toBeFocused();
     await press(page);
     await expect(page.locator('#ablage-panel')).toBeHidden();
     expect(await list(page, bid)).toEqual([]);

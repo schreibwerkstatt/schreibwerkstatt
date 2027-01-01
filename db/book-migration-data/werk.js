@@ -109,6 +109,8 @@ function _selectSql(table) {
   const order = _info(table).autoId ? ` ORDER BY t.${_info(table).autoId}` : '';
   // Links geloeschter Abschnitte haengen am Papierkorb, und der reist nicht mit.
   if (table === 'share_links') return `SELECT t.* FROM share_links t WHERE t.book_id = @book AND t.page_deletion_id IS NULL${order}`;
+  // Geloeschte Ablage-Passagen warten nur noch auf den Nachtlauf.
+  if (table === 'book_stash') return `SELECT t.* FROM book_stash t WHERE t.book_id = @book AND t.deleted_at IS NULL${order}`;
   if (cols.some(c => c.name === 'book_id')) {
     return `SELECT t.* FROM ${table} t WHERE t.book_id = @book${userFilter('t', table)}${order}`;
   }
@@ -149,7 +151,7 @@ function _collectSources(bookId) {
 function _collectStashImages(bookId) {
   return db.prepare(`
     SELECT i.id, i.stash_id, i.mime, i.width, i.height, i.image FROM page_images i
-    JOIN book_stash s ON s.id = i.stash_id WHERE s.book_id = ? ORDER BY i.id`).all(bookId).map(_b64Row);
+    JOIN book_stash s ON s.id = i.stash_id WHERE s.book_id = ? AND s.deleted_at IS NULL ORDER BY i.id`).all(bookId).map(_b64Row);
 }
 
 // Der Import markiert Verweise auf diese Bilder (`stash-<alte ID>`), bevor er die

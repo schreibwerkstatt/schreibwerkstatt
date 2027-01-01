@@ -1,5 +1,5 @@
 // Plaketten der Sidebar bei einem gescheiterten Teil-Read (book/tree/build.js#
-// _loadSidebarBadges): derselbe Buchstand bleibt stehen, nach einem Buchwechsel
+// _applySidebarBadges): derselbe Buchstand bleibt stehen, nach einem Buchwechsel
 // darf nichts vom alten Buch uebrig sein.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -94,6 +94,21 @@ test('upstream OK -> matches passed through', async () => {
   assert.equal(j.matches[0].rule.id, 'GERMAN_SPELLER');
 });
 
+test('Vorschlag gleich dem Wort faellt nur in Schweizer Text weg', async () => {
+  setLT({ enabled: true, url: 'http://lt.lan:8010' });
+  const text = 'auf eigenen Füssen stehen';
+  fetchHandler = async () => new Response(JSON.stringify({
+    matches: [{
+      message: 'Meinten Sie «Füßen»?', offset: 12, length: 6, context: { text, offset: 12, length: 6 },
+      rule: { id: 'FUSS_FUESSEN', category: { id: 'CONFUSED_WORDS' } }, replacements: [{ value: 'Füssen' }],
+    }],
+  }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  for (const [language, n] of [['de-CH', 0], ['de-DE', 1]]) {
+    const r = await check({ text, language });
+    assert.equal(r.json.matches.length, n, language);
+  }
+});
+
 test('upstream 500 -> 502 languagetool_upstream', async () => {
   setLT({ enabled: true, url: 'http://lt.lan:8010' });
   fetchHandler = async () => new Response('boom', { status: 500 });

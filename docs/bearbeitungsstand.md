@@ -81,7 +81,7 @@ keine Ansicht.
 
 Alle lesen **eine** Map: `$store.badges.editStatus` (+ `editStatusChain`). Sie
 wird mit den Sidebar-Plaketten geladen
-([tree/build.js](../public/js/book/tree/build.js)#`_loadSidebarBadges`) und
+([tree/build.js](../public/js/book/tree/build.js)#`_applySidebarBadges`) und
 nach jedem Setzen mit der Server-Antwort ersetzt. Nichts ist optimistisch: die
 Antwort trägt `stale` und den Anker, die der Client nicht selbst bilden kann.
 

@@ -29,6 +29,12 @@
 //   sidebarDrawerOpen — Seitenleisten-Schublade offen; geschaltet ausschliesslich
 //                   über toggle/closeSidebarDrawer (app-chrome.js), die auch
 //                   `html.sidebar-drawer-open` setzen.
+//   sidebarHidden   — Seitenbaum am Desktop ausgeblendet (dann Schublade), je Gerät
+//                   (localStorage 'sidebar-hidden', app-chrome.js#toggleSidebar).
+//   asidePairFits   — das Fenster hat Platz für zwei Leisten übereinander
+//                   (app-view/aside.js#_initAsidePair, gelesen von ablage/ablage-panel.js).
+//   boardChats      — welcher Board-Chat offen ist ({ plot, ideen, recherche }), gespiegelt
+//                   aus dem Split der Karte; der Zustand selbst lebt dort.
 //   themePref       — Theme-Wahl ('auto'|'light'|'dark'), in localStorage gespiegelt.
 //   uiLocale        — UI-Sprache ('de'|'en'); Quelle für t()/tRaw() + Date-Locale.
 //   unitTerm        — Gliederungseinheit des offenen Buchs ('section'|'post'|'entry',
@@ -75,6 +81,9 @@ export function registerShellStore() {
     bossScreenActive: false,
     narrowLayout: false,
     sidebarDrawerOpen: false,
+    sidebarHidden: false,
+    asidePairFits: false,
+    boardChats: { plot: false, ideen: false, recherche: false },
     themePref: 'auto',
     uiLocale: '',
     unitTerm: 'section',

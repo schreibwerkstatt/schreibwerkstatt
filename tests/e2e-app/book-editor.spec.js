@@ -11,9 +11,8 @@
 //   - Save-Kette: dirty → Queue → PUT → persistiert. Unit-Tests sehen davon
 //     nur `applySaveOutcome`.
 
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_helpers/warm-app');
 const { card, openBookEditor, settleActivation, typeInFirstBlock } = require('./_helpers/book-editor');
-const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
 
 test.describe.configure({ mode: 'serial' });
 
@@ -24,7 +23,6 @@ const state = (page) => page.evaluate(() => {
 });
 
 test('Klick aktiviert den Block, Tippen macht dirty, Save-All persistiert', async ({ page }) => {
-  const guard = attachConsoleGuard(page);
   await openBookEditor(page);
   expect((await state(page)).dirty).toBe(0);
 
@@ -51,92 +49,92 @@ test('Klick aktiviert den Block, Tippen macht dirty, Save-All persistiert', asyn
   // Wirklich geschrieben? Neu laden und im Stream nachsehen.
   await openBookEditor(page);
   await expect(card(page).locator('.book-editor-page-body').first()).toContainText('PROBE');
-  guard.assertClean('Bucheditor: Tippen + Save-All');
 });
 
-test('Nur caretPositionFromPoint (Firefox): Klick setzt den Caret an die Klickstelle', async ({ page }) => {
-  const guard = attachConsoleGuard(page);
-  // Firefox kennt nur die Standard-API. Fragt der Bucheditor allein die
-  // WebKit-Variante, landet jeder Klick im Rückfall am Blockanfang.
-  await page.addInitScript(() => { delete Document.prototype.caretRangeFromPoint; });
-  await openBookEditor(page);
+test.describe('Caret-API vor dem Start ersetzt (1)', () => {
+  test.use({ freshApp: true });
+  test('Nur caretPositionFromPoint (Firefox): Klick setzt den Caret an die Klickstelle', async ({ page }) => {
+    // Firefox kennt nur die Standard-API. Fragt der Bucheditor allein die
+    // WebKit-Variante, landet jeder Klick im Rückfall am Blockanfang.
+    await page.addInitScript(() => { delete Document.prototype.caretRangeFromPoint; });
+    await openBookEditor(page);
 
-  const body = card(page).locator('.book-editor-page-body').first();
-  // Klickpunkt: Mitte des letzten Zeichens des ersten Textknotens (nicht der
-  // Blockanfang, sonst wäre der Rückfall nicht zu unterscheiden).
-  const pt = await page.evaluate(() => {
-    const el = document.querySelector('.card--bookeditor .book-editor-page-body');
-    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.nodeValue.trim().length > 4 ? 1 : 3) });
-    const t = w.nextNode();
-    const r = document.createRange();
-    r.setStart(t, t.nodeValue.length - 1);
-    r.setEnd(t, t.nodeValue.length);
-    const b = r.getBoundingClientRect();
-    return { x: b.right - 1, y: b.top + b.height / 2 };
-  });
-  await page.mouse.click(pt.x, pt.y);
-  await expect(body).toHaveAttribute('contenteditable', 'true');
-  await expect.poll(
-    () => page.evaluate(() => document.activeElement?.classList?.contains('book-editor-page-body') === true),
-    { timeout: 5000 },
-  ).toBe(true);
-  await settleActivation(page);
-  const caret = await page.evaluate(() => {
-    const s = document.getSelection();
-    const el = document.querySelector('.card--bookeditor .book-editor-page-body');
-    const r = document.createRange();
-    r.selectNodeContents(el);
-    r.setEnd(s.anchorNode, s.anchorOffset);
-    return r.toString().length;
-  });
-  expect(caret, 'Caret steht an der Klickstelle, nicht am Blockanfang').toBeGreaterThan(3);
-  guard.assertClean('Bucheditor: Caret nur über caretPositionFromPoint');
-});
-
-test('Ohne Caret-API setzt der Fallback den Caret (Tippen läuft nicht ins Leere)', async ({ page }) => {
-  const guard = attachConsoleGuard(page);
-  // Deterministisch den Fallback-Pfad erzwingen: ohne beide APIs (bzw. bei
-  // einem Klick, der kein Textnode trifft) muss der Caret trotzdem im Block
-  // landen — sonst ist der Block zwar fokussiert, aber jede Eingabe verpufft.
-  await page.addInitScript(() => {
-    delete Document.prototype.caretRangeFromPoint;
-    delete Document.prototype.caretPositionFromPoint;
-  });
-  await openBookEditor(page);
-
-  const body = card(page).locator('.book-editor-page-body').first();
-  await body.click();
-  await expect(body).toHaveAttribute('contenteditable', 'true');
-  // Auf den FOKUS warten, nicht auf „irgendeine Selektion im Block": der Browser
-  // setzt beim Mousedown selbst eine Selektion in den (noch nicht editierbaren)
-  // Block — die ist bereits da, bevor `activateBlock` im $nextTick fokussiert und
-  // den Fallback-Caret setzt. Wer darauf gated, tippt ins Leere und misst nichts.
-  // Der Fokus allein reicht nicht (tabindex fokussiert schon beim Klick), darum
-  // danach `settleActivation`: erst dann steht der Fallback-Caret.
-  await expect.poll(
-    () => page.evaluate(() => {
-      const el = document.querySelector('.book-editor-page-body');
-      if (document.activeElement !== el) return false;
+    const body = card(page).locator('.book-editor-page-body').first();
+    // Klickpunkt: Mitte des letzten Zeichens des ersten Textknotens (nicht der
+    // Blockanfang, sonst wäre der Rückfall nicht zu unterscheiden).
+    const pt = await page.evaluate(() => {
+      const el = document.querySelector('.card--bookeditor .book-editor-page-body');
+      const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.nodeValue.trim().length > 4 ? 1 : 3) });
+      const t = w.nextNode();
+      const r = document.createRange();
+      r.setStart(t, t.nodeValue.length - 1);
+      r.setEnd(t, t.nodeValue.length);
+      const b = r.getBoundingClientRect();
+      return { x: b.right - 1, y: b.top + b.height / 2 };
+    });
+    await page.mouse.click(pt.x, pt.y);
+    await expect(body).toHaveAttribute('contenteditable', 'true');
+    await expect.poll(
+      () => page.evaluate(() => document.activeElement?.classList?.contains('book-editor-page-body') === true),
+      { timeout: 5000 },
+    ).toBe(true);
+    await settleActivation(page);
+    const caret = await page.evaluate(() => {
       const s = document.getSelection();
-      return !!(s && s.anchorNode && el.contains(s.anchorNode));
-    }),
-    { timeout: 5000 },
-  ).toBe(true);
-  await settleActivation(page);
+      const el = document.querySelector('.card--bookeditor .book-editor-page-body');
+      const r = document.createRange();
+      r.selectNodeContents(el);
+      r.setEnd(s.anchorNode, s.anchorOffset);
+      return r.toString().length;
+    });
+    expect(caret, 'Caret steht an der Klickstelle, nicht am Blockanfang').toBeGreaterThan(3);
+  });
+});
 
-  await page.keyboard.type('X');
-  expect((await state(page)).dirty).toBe(1);
-  // Der Fallback setzt den Caret an den Blockanfang — das Zeichen muss dort
-  // stehen, nicht an der Klickstelle. Sonst hätte auch die Browser-Selektion
-  // gereicht und der Fallback-Pfad wäre ungeprüft.
-  expect(await page.evaluate(
-    () => document.querySelector('.book-editor-page-body').textContent.startsWith('X'),
-  )).toBe(true);
-  guard.assertClean('Bucheditor: Caret-Fallback');
+test.describe('Caret-API vor dem Start ersetzt (2)', () => {
+  test.use({ freshApp: true });
+  test('Ohne Caret-API setzt der Fallback den Caret (Tippen läuft nicht ins Leere)', async ({ page }) => {
+    // Deterministisch den Fallback-Pfad erzwingen: ohne beide APIs (bzw. bei
+    // einem Klick, der kein Textnode trifft) muss der Caret trotzdem im Block
+    // landen — sonst ist der Block zwar fokussiert, aber jede Eingabe verpufft.
+    await page.addInitScript(() => {
+      delete Document.prototype.caretRangeFromPoint;
+      delete Document.prototype.caretPositionFromPoint;
+    });
+    await openBookEditor(page);
+
+    const body = card(page).locator('.book-editor-page-body').first();
+    await body.click();
+    await expect(body).toHaveAttribute('contenteditable', 'true');
+    // Auf den FOKUS warten, nicht auf „irgendeine Selektion im Block": der Browser
+    // setzt beim Mousedown selbst eine Selektion in den (noch nicht editierbaren)
+    // Block — die ist bereits da, bevor `activateBlock` im $nextTick fokussiert und
+    // den Fallback-Caret setzt. Wer darauf gated, tippt ins Leere und misst nichts.
+    // Der Fokus allein reicht nicht (tabindex fokussiert schon beim Klick), darum
+    // danach `settleActivation`: erst dann steht der Fallback-Caret.
+    await expect.poll(
+      () => page.evaluate(() => {
+        const el = document.querySelector('.book-editor-page-body');
+        if (document.activeElement !== el) return false;
+        const s = document.getSelection();
+        return !!(s && s.anchorNode && el.contains(s.anchorNode));
+      }),
+      { timeout: 5000 },
+    ).toBe(true);
+    await settleActivation(page);
+
+    await page.keyboard.type('X');
+    expect((await state(page)).dirty).toBe(1);
+    // Der Fallback setzt den Caret an den Blockanfang — das Zeichen muss dort
+    // stehen, nicht an der Klickstelle. Sonst hätte auch die Browser-Selektion
+    // gereicht und der Fallback-Pfad wäre ungeprüft.
+    expect(await page.evaluate(
+      () => document.querySelector('.book-editor-page-body').textContent.startsWith('X'),
+    )).toBe(true);
+  });
 });
 
 test('Tastatur: Enter aktiviert den fokussierten Abschnitt, Pfeil runter in der letzten Zeile wechselt in den nächsten, Esc verlässt', async ({ page }) => {
-  const guard = attachConsoleGuard(page);
   await openBookEditor(page);
   const bodies = card(page).locator('.book-editor-page-body');
   expect(await bodies.count(), 'Testbuch hat mindestens zwei Abschnitte').toBeGreaterThan(1);
@@ -172,11 +170,9 @@ test('Tastatur: Enter aktiviert den fokussierten Abschnitt, Pfeil runter in der 
   await expect.poll(activeId).toBe(null);
   await expect.poll(() => page.evaluate((id) => document.activeElement?.dataset?.bookEditorPage === String(id), firstId)).toBe(true);
   expect(secondId).not.toBe(firstId);
-  guard.assertClean('Bucheditor: Tastatur');
 });
 
 test('Karte wieder öffnen: gleiches Buch bleibt warm (kein Neuaufbau der Blockliste)', async ({ page }) => {
-  const guard = attachConsoleGuard(page);
   await openBookEditor(page);
   const body = card(page).locator('.book-editor-page-body').first();
   await body.click();
@@ -193,11 +189,9 @@ test('Karte wieder öffnen: gleiches Buch bleibt warm (kein Neuaufbau der Blockl
   // falscher Hinweis «Gliederung geändert»).
   expect(await page.evaluate(() => window.Alpine.$data(document.querySelector('.card--bookeditor')).structureStale)).toBe(false);
   expect(blocksBefore.length).toBeGreaterThan(0);
-  guard.assertClean('Bucheditor: warm wieder öffnen');
 });
 
 test('Ctrl+F öffnet die eigene Suchleiste, auch ohne je einen Abschnitt geöffnet zu haben', async ({ page }) => {
-  const guard = attachConsoleGuard(page);
   await openBookEditor(page);
   // Der Notebook-Finder lädt erst mit dem ersten offenen Abschnitt: der Griff
   // des Bucheditors darf nicht an ihm hängen.
@@ -208,11 +202,9 @@ test('Ctrl+F öffnet die eigene Suchleiste, auch ohne je einen Abschnitt geöffn
   await page.keyboard.press('Control+f');
   await expect(card(page).locator('.book-editor-find-input').first()).toBeFocused();
   expect(await page.evaluate(() => window.__findPrevented), 'Browser-Suche unterdrückt').toBe(true);
-  guard.assertClean('Bucheditor: Ctrl+F');
 });
 
 test('Find/Replace läuft über den ganzen Stream', async ({ page }) => {
-  const guard = attachConsoleGuard(page);
   await openBookEditor(page);
 
   await page.evaluate(() => window.Alpine.$data(document.querySelector('.card--bookeditor')).openFind());
@@ -234,11 +226,9 @@ test('Find/Replace läuft über den ganzen Stream', async ({ page }) => {
   await expect.poll(async () => (await state(page)).dirty, { timeout: 5000 }).toBeGreaterThan(0);
   await expect(card(page).locator('.book-editor-page-body').first()).toContainText('DEEER');
   await expect(card(page).locator('.book-editor-replace')).toBeHidden();
-  guard.assertClean('Bucheditor: Find/Replace');
 });
 
 test('Vorschau: abgewählte Stelle bleibt stehen, Namensformen passen die Endung an', async ({ page }) => {
-  const guard = attachConsoleGuard(page);
   await openBookEditor(page);
   const body = card(page).locator('.book-editor-page-body').first();
   await typeInFirstBlock(page, ' Zora kam. Zoras Hand. Zorabel blieb. Zora ging.');
@@ -256,11 +246,9 @@ test('Vorschau: abgewählte Stelle bleibt stehen, Namensformen passen die Endung
   await items.nth(2).locator('.book-editor-replace-check').uncheck();
   await card(page).locator('.book-editor-replace .selection-bar__actions .btn-compact').click();
   await expect(body).toContainText('Hans kam. Hans’ Hand. Zorabel blieb. Zora ging.');
-  guard.assertClean('Bucheditor: Vorschau + Namensformen');
 });
 
 test('Vorschau: geändertes Ersetzen-Feld zieht die Liste nach, geschrieben wird, was sie zeigt', async ({ page }) => {
-  const guard = attachConsoleGuard(page);
   await openBookEditor(page);
   const body = card(page).locator('.book-editor-page-body').first();
   await typeInFirstBlock(page, ' Quirin rief. Quirins Ruf.');
@@ -281,11 +269,9 @@ test('Vorschau: geändertes Ersetzen-Feld zieht die Liste nach, geschrieben wird
   await card(page).locator('.book-editor-find-input--replace').press('Enter');
   await expect(body).toContainText('Lina rief. Linas Ruf.');
   await expect(card(page).locator('.book-editor-replace')).toBeHidden();
-  guard.assertClean('Bucheditor: Vorschau folgt dem Ersetzen-Feld');
 });
 
 test('Find: Ersetzen und Neuladen springen nicht an den Buchanfang', async ({ page }) => {
-  const guard = attachConsoleGuard(page);
   await openBookEditor(page);
   const data = () => page.evaluate(() => {
     const d = window.Alpine.$data(document.querySelector('.card--bookeditor'));
@@ -312,13 +298,11 @@ test('Find: Ersetzen und Neuladen springen nicht an den Buchanfang', async ({ pa
   });
   await expect.poll(async () => (await data()).n, { timeout: 5000 }).toBe(kept.n);
   expect(await data()).toEqual(kept);
-  guard.assertClean('Bucheditor: Find-Position');
 });
 
 test('«Neu laden» lässt den Abschnitt oben im Bild an seinem Platz', async ({ page }) => {
   // Niedriges Fenster: auch ein kleines Testbuch scrollt.
   await page.setViewportSize({ width: 1280, height: 420 });
-  const guard = attachConsoleGuard(page);
   await openBookEditor(page);
   const cards = card(page).locator('.book-editor-page-card');
   test.skip(await cards.count() < 2, 'Testbuch braucht zwei Abschnitte');
@@ -374,11 +358,9 @@ test('«Neu laden» lässt den Abschnitt oben im Bild an seinem Platz', async ({
   // Sub-Pixel-Lagen runden je nach Layout-Pass verschieden: 2 px Spiel.
   await expect.poll(() => after.evaluate((el, t0) => Math.abs(el.getBoundingClientRect().top - t0) <= 2, topBefore), { timeout: 5000 })
     .toBe(true);
-  guard.assertClean('Bucheditor: Scrollposition über Neu laden');
 });
 
 test('Outline-Chevron klappt ein Kapitel ein', async ({ page }) => {
-  const guard = attachConsoleGuard(page);
   await openBookEditor(page);
 
   const chapter = card(page).locator('.book-editor-outline-chapter').first();
@@ -387,7 +369,6 @@ test('Outline-Chevron klappt ein Kapitel ein', async ({ page }) => {
   await chapter.click();
   await expect(chapter.locator('.history-chevron')).not.toHaveClass(/open/);
   expect(await card(page).locator('.book-editor-outline-page').count()).toBeLessThan(before);
-  guard.assertClean('Bucheditor: Outline');
 });
 
 // Nachrichtenverlauf: die Blasen-Regeln kommen aus der SSoT
@@ -422,7 +403,6 @@ test('Nachrichtenverlauf: Blasen ohne Stream-Absatzrand', async ({ page }) => {
 // Kartentitel), läuft der Save sofort — nicht erst nach dem Autosave-Fenster
 // (60 s). Der Block bleibt dabei aktiv.
 test('Fokus verlässt den aktiven Block → gespeichert ohne Autosave-Wartezeit', async ({ page }) => {
-  const guard = attachConsoleGuard(page);
   await openBookEditor(page);
   const body = card(page).locator('.book-editor-page-body').first();
   await body.click();
@@ -436,12 +416,10 @@ test('Fokus verlässt den aktiven Block → gespeichert ohne Autosave-Wartezeit'
   await card(page).locator('.card-title').click();
   await expect.poll(async () => (await state(page)).dirty, { timeout: 10000 }).toBe(0);
   await expect(body).toHaveAttribute('contenteditable', 'true');
-  guard.assertClean('Bucheditor: Verlassen speichert');
 });
 
 // Die Suche beginnt an der Stelle, an der der User steht — nicht am Buchanfang.
 test('Suche startet im aktiven Abschnitt, nicht beim ersten Treffer im Buch', async ({ page }) => {
-  const guard = attachConsoleGuard(page);
   await openBookEditor(page);
   const bodies = card(page).locator('.book-editor-page-body');
   const term = 'und';
@@ -463,7 +441,6 @@ test('Suche startet im aktiven Abschnitt, nicht beim ersten Treffer im Buch', as
     }),
     { timeout: 5000 },
   ).toBe(second);
-  guard.assertClean('Bucheditor: Suche ab Caret');
 });
 
 // Ein Filter ohne Treffer zeigt die Leiste weiter (Filterknöpfe, Leer-Hinweis).

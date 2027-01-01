@@ -12,6 +12,25 @@
 // Feature-spezifisches (Gruppen, Handles, Validierung im onMove, Drop-Logik,
 // Grid- vs. nested-Orchestrierung, Reattach) bleibt bewusst im jeweiligen dnd.js.
 
+// Klick-Sperre: SortableJS verschluckt nach jedem Zug den naechsten Klick im
+// Dokument und hebt das nur auf, wenn der Zug ueber ein anderes Element einer Liste
+// kam. Sonst rechnet es mit dem Klick, den der Browser beim Loslassen selbst
+// meldet. Der bleibt aus, wenn der Zug neben dem Board endet (Idee auf den
+// Seitenbaum, Abbruch ins Leere) oder per Finger lief; dann ginge der naechste echte
+// Klick verloren. Darum meldet der Kern ihn nach. SortableJS faengt ihn am
+// Dokument ab, niemand sonst sieht ihn.
+let overOtherItem = false;
+
+function releaseClickLock() {
+  let clicked = false;
+  const seen = () => { clicked = true; };
+  window.addEventListener('click', seen, { capture: true, once: true });
+  setTimeout(() => {
+    window.removeEventListener('click', seen, { capture: true });
+    if (!clicked) document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+  }, 0);
+}
+
 // SortableJS v1.15.7-Patch: `_onDragOver` kann auf einer destroyten Instanz
 // (this.el === null) feuern, wenn Alpine x-for nach einem Drop neu reconciliated.
 // No-op auf null el statt zu crashen. Idempotent (mehrfacher Aufruf schadet nicht).
@@ -20,7 +39,15 @@ export function patchSortableOnce(Sortable) {
   const orig = Sortable.prototype._onDragOver;
   Sortable.prototype._onDragOver = function (evt) {
     if (!this.el) return;
+    if (Sortable.dragged && !Sortable.dragged.contains(evt.target)) overOtherItem = true;
     return orig.call(this, evt);
+  };
+  const drop = Sortable.prototype._onDrop;
+  Sortable.prototype._onDrop = function (evt) {
+    const locked = !!(evt && Sortable.active && !overOtherItem);
+    overOtherItem = false;
+    if (locked) releaseClickLock();
+    return drop.call(this, evt);
   };
   // Jedes destroy() bricht einen laufenden Griff ab (Sortable haelt den Zug
   // modulweit), ohne `unchoose`/`end` zu melden — der Halt muss mit fallen.

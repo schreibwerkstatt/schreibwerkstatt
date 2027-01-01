@@ -263,3 +263,45 @@ test('geleertes Feld fällt weg: kein Anhang, Rest wird übernommen; alles gelee
   assert.equal(leer.json.error_code, 'NOTHING_TO_APPLY');
   assert.equal(stored(mid)[1].applied_at, undefined, 'nicht als übernommen markiert');
 });
+
+// ── Verknüpfungen (links) ────────────────────────────────────────────────────
+function seedFigures(bookId) {
+  db.prepare('INSERT OR IGNORE INTO app_users (email) VALUES (?)').run('autor@test.dev');
+  const ins = db.prepare('INSERT INTO figures (book_id, fig_id, name, user_email, updated_at) VALUES (?, ?, ?, ?, ?)');
+  return ['Stefan', 'Renate'].map((n, i) => ins.run(bookId, `fig_${i + 1}`, n, 'autor@test.dev', NOW).lastInsertRowid);
+}
+const linkOf = (id, label) => ({ target_kind: 'figure', target_id: id, label });
+
+test('neues Fundstück: Verknüpfungen werden gespeichert, weggelassene nicht, fremde nie', async () => {
+  const BOOK = 9120;
+  const pageId = seedBookPage(BOOK);
+  const [a, b] = seedFigures(BOOK);
+  const mid = message(BOOK, [
+    { kind: 'note', title: 'Eins', body: 'x', links: [linkOf(a, 'Stefan'), linkOf(b, 'Renate')] },
+    { kind: 'note', title: 'Zwei', body: 'x', links: [linkOf(a, 'Stefan'), linkOf(b, 'Renate')] },
+    { kind: 'note', title: 'Drei', body: 'x', links: [linkOf(a, 'Stefan'), linkOf(999999, 'Weg')] },
+  ]);
+  const save = (index, extra = {}) => srv.api('POST', '/research/chat-proposal', { message_id: mid, index, ...extra });
+  const one = await save(0, { link: { target_kind: 'page', target_id: pageId } });
+  assert.equal(one.status, 200, JSON.stringify(one.json));
+  assert.deepEqual(one.json.item.links.map(l => l.label).sort(), ['Ankunft', 'Renate', 'Stefan']);
+  const two = await save(1, { edits: { links: [`figure:${b}`, `page:${pageId}`] } });
+  assert.deepEqual(two.json.item.links.map(l => l.label), ['Renate']);
+  const three = await save(2);
+  assert.equal(three.status, 200);
+  assert.ok(three.json.link_error);
+  assert.deepEqual(three.json.item.links.map(l => l.label), ['Stefan'], 'das gültige Ziel bleibt');
+});
+
+test('Änderung nur mit Verknüpfung: übernommen; alles weggelassen → 400', async () => {
+  const BOOK = 9121;
+  seedBookPage(BOOK);
+  const [a] = seedFigures(BOOK);
+  const it = await item(BOOK, { body: 'x' });
+  const p = { type: 'research_update', item_id: it.id, fields: {}, links: [linkOf(a, 'Stefan')], before: {} };
+  const mid = message(BOOK, [p, { ...p }]);
+  assert.equal((await apply(mid, 1, { edits: { links: [] } })).json.error_code, 'NOTHING_TO_APPLY');
+  const r = await apply(mid, 0);
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.deepEqual(r.json.item.links.map(l => l.label), ['Stefan']);
+});

@@ -2,7 +2,8 @@
 // Aggregiert ohne neuen KI-Job aus zwei Quellen:
 //   /overview/:book_id                 → ALLE Tile-Daten in einer Antwort (routes/overview.js:
 //                                        Lektorat-Abdeckung + offene Fehler, Bewertungen,
-//                                        Lektoratszeit, Recent, Figuren/Szenen/Schauplätze,
+//                                        Schreib- und Lektoratszeit, Recent,
+//                                        Figuren/Szenen/Schauplätze,
 //                                        Songs, Plot, Motive, Wortschatz, Ideen, Buch-Chat,
 //                                        Rückblick-Coverage nur für Tagebücher). Jeder Teil
 //                                        trägt `data`, `forbidden` oder `error` —
@@ -38,6 +39,7 @@
 import { loadMethods } from './book-overview/load.js';
 import { presenceMethods } from './book-overview/presence.js';
 import { statsMethods } from './book-overview/stats.js';
+import { writingMethods } from './book-overview/writing.js';
 import { coverageMethods } from './book-overview/coverage.js';
 import { reviewMethods } from './book-overview/review.js';
 import { figurenMethods } from './book-overview/figuren.js';
@@ -61,6 +63,7 @@ export const bookOverviewMethods = {
   ...loadMethods,
   ...presenceMethods,
   ...statsMethods,
+  ...writingMethods,
   ...projectionMethods,
   ...diaryMethods,
   ...coverageMethods,

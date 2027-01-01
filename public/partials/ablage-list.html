@@ -1,5 +1,4 @@
-<!-- Ablage-Liste (geteilt): Notebook-Leiste (partials/ablage.html) und Bucheditor-
-     Panel (partials/book-editor.html). Scope: Alpine.data('ablageList') aus
+<!-- Ablage-Liste im Panel (ablage-panel.html). Scope: Alpine.data('ablageList') aus
      cards/ablage-card.js. Passagen und Notizen nur als Klartext (x-text), nie als HTML. -->
 <div class="filter-bar ablage-filter" x-show="ablageEntries.length || ablageQuery" x-cloak>
   <span class="filter-search-wrap">
@@ -8,20 +7,28 @@
     <button type="button" class="search-clear--icon" x-show="ablageQuery" @click="ablageClearQuery()"
             :aria-label="$app.t('search.clear')" :data-tip="$app.t('search.clear')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
   </span>
+  <button type="button" class="filter-chip" x-show="ablageNotInserted || ablageInsertedEntries().length"
+          :aria-pressed="ablageNotInserted" @click="ablageNotInserted = !ablageNotInserted"
+          x-text="$app.t('ablage.notInserted')"></button>
+  <!-- Bei aktiver Suche zählte die Liste nur die Treffer: dann nicht anbieten. -->
+  <button type="button" class="btn-compact btn-compact--ghost" x-show="ablageCanEdit() && !ablageQuery && ablageInsertedEntries().length"
+          @click="ablageDeleteInserted()" :disabled="ablageBusyId != null"
+          x-text="$app.t('ablage.deleteInserted')"></button>
 </div>
 <div x-show="ablageLoading && !ablageEntries.length" x-skeleton="3" x-cloak></div>
 <div x-show="ablageError" class="card-status card-status--error" x-text="ablageError" x-cloak></div>
 <div x-show="!ablageLoading && !ablageError && !ablageEntries.length && !ablageQuery" class="card-empty card-empty--compact" x-cloak>
   <p class="card-empty-text" x-text="$app.t('ablage.empty')"></p>
-  <p class="card-empty-hint" x-text="host === 'bookEditor' ? $app.t('ablage.emptyHintBookEditor') : $app.t('ablage.emptyHint')"></p>
+  <p class="card-empty-hint" x-text="ablageHostName() === 'bookEditor' ? $app.t('ablage.emptyHintBookEditor') : $app.t('ablage.emptyHint')"></p>
 </div>
 <p x-show="!ablageLoading && !ablageError && !ablageEntries.length && ablageQuery" class="muted-msg muted-msg--sm" x-text="$app.t('ablage.noMatch')" x-cloak></p>
-<ul class="ablage-list" x-show="ablageEntries.length" :aria-label="$app.t('ablage.title')">
-  <template x-for="entry in ablageEntries" :key="entry.id">
+<p x-show="ablageEntries.length && !ablageShownEntries().length" class="muted-msg muted-msg--sm" x-text="$app.t('ablage.allInserted')" x-cloak></p>
+<ul class="ablage-list" x-show="ablageShownEntries().length" :aria-label="$app.t('ablage.title')">
+  <template x-for="entry in ablageShownEntries()" :key="entry.id">
     <li class="ablage-item">
       <div class="ablage-item-body" @contextmenu="openAblageMenu($event, entry)" x-long-press>
         <div class="ablage-item-head drag-grip-host">
-          <template x-if="host === 'notebook' && ablageCanEdit()">
+          <template x-if="ablageHostName() === 'notebook' && ablageCanEdit()">
             <span class="drag-grip ablage-item-grip" role="img" draggable="true"
                   @pointerenter="ablagePrefetch(entry)" @dragstart="ablageGripStart($event, entry)"
                   :data-tip="$app.t('ablage.dragHint')" :aria-label="$app.t('ablage.dragHint')">
@@ -60,7 +67,7 @@
           </div>
         </template>
         <div class="ablage-item-foot">
-          <span x-show="entry.user_email" x-user-chip="entry.user_email"></span>
+          <span x-show="$app.bookSharedFlags?.[$store.nav.selectedBookId]" x-user-chip="entry.user_email"></span>
           <span class="ablage-item-meta" x-text="ablageDate(entry) + ', ' + $app.tn('ablage.chars', entry.chars)"></span>
           <span class="badge badge--sm badge-ok" x-show="entry.inserted_at" x-text="$app.t('ablage.inserted')" :data-tip="ablageInsertedLabel(entry)"></span>
           <button type="button" class="icon-btn icon-btn--ghost ablage-item-copy"

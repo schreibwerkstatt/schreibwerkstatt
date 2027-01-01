@@ -16,6 +16,7 @@
 //
 // Test, der einen echten Neustart braucht (addInitScript, eigenes `goto`, Kaltstart):
 //   test.describe('…', () => { test.use({ freshApp: true }); … })
+// (`hasTouch`/`isMobile` in `test.use` wirken ebenso.)
 // Er bekommt einen eigenen Browser-Kontext, der danach verworfen wird.
 //
 // Nach einem roten Test startet Playwright den Worker neu — ein Retry laeuft also
@@ -98,13 +99,16 @@ async function reset({ page, storage }, viewport) {
 const test = base.extend({
   freshApp: [false, { option: true }],
 
-  page: async ({ browser, baseURL, viewport, actionTimeout, navigationTimeout, freshApp }, use, testInfo) => {
-    const alone = freshApp || OFF;
+  page: async ({ browser, baseURL, viewport, actionTimeout, navigationTimeout, freshApp, hasTouch, isMobile }, use, testInfo) => {
+    // Touch/Mobil gibt es nur beim Anlegen des Kontexts, also nie mit der geteilten App.
+    const alone = freshApp || OFF || hasTouch || isMobile;
     if (warm && (alone || warm.file !== testInfo.file)) await drop();
     if (warm && !(await reset(warm, viewport))) await drop();
     if (warm) warmPages.add(warm.page);
     else {
-      const context = await browser.newContext({ baseURL, viewport });
+      const context = await browser.newContext({
+        baseURL, viewport, ...(hasTouch && { hasTouch }), ...(isMobile && { isMobile }),
+      });
       context.setDefaultTimeout(actionTimeout || 0);
       context.setDefaultNavigationTimeout(navigationTimeout || 0);
       const entry = { file: testInfo.file, context, page: await context.newPage(), storage: null };

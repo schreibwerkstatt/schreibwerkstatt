@@ -6,7 +6,7 @@
 // Stufe ist ein CHECK-gegatetes Spaltenfeld) und dem Grid-CSS der Shell (dass
 // eine Bahn ueber alle Spalten auf einer Linie liegt, ist eine Layout-Aussage).
 // Nichts gestubbt.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const COLUMNS = ['offen', 'in_arbeit', 'erledigt', 'verworfen'];
@@ -694,6 +694,10 @@ test('ideen-board: Buch-Idee per Drag einem Abschnitt bzw. Kapitel zuordnen', as
     .toHaveCount(1, { timeout: 10000 });
   expect(await anchorOf(made.toTree)).toEqual({ page_id: null, chapter_id: made.chapterId, status: 'offen' });
   await expect(page.locator('.tree-drop-target')).toHaveCount(0);
+  // Der naechste Klick kommt an (sortable-dnd.js, Klick-Sperre von Sortable).
+  await card.getByRole('tab', { name: 'Liste', exact: true }).click();
+  await expect(card.locator('table.ideen-list')).toBeVisible({ timeout: 3000 });
+  await card.getByRole('tab', { name: 'Raster', exact: true }).click();
 
   await page.evaluate((ids) => Promise.all(ids.map(id => fetch(`/ideen/${id}`, { method: 'DELETE' }))),
     [made.anchored, made.toLane, made.toTree]);
@@ -720,6 +724,8 @@ test('ideen-board: Liste zeigt Ort und Alter, Sammelaktion setzt die Stufe', asy
   await page.evaluate((id) => { location.hash = `#book/${id}/ideen`; }, bookId);
   const card = page.locator('#ideen-board-card');
   await expect(card).toBeVisible();
+  // Erst nach dem Laden umschalten: davor setzt die Karte noch ihren gemerkten Filterstand.
+  await expect(card.locator('.ideen-board').getByText('Listen-Pendenz Zwei')).toBeVisible();
   await card.getByRole('tab', { name: 'Liste', exact: true }).click();
 
   const table = card.locator('table.ideen-list');

@@ -301,7 +301,7 @@ button.heatmap-tree-toggle:active { transform: none; }
   padding: var(--space-6) 0;
   border-top: var(--border-thin) dashed var(--color-border);
 }
-.heatmap-detail-page:first-child {
+.heatmap-detail-page:first-of-type {
   border-top: none;
   padding-top: 0;
 }

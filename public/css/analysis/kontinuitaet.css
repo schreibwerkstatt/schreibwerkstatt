@@ -181,7 +181,7 @@
   padding: var(--space-md) 0;
   border-bottom: 1px solid var(--color-border);
 }
-.kont-aside-item:first-child { padding-top: 0; }
+.kont-aside-item:first-of-type { padding-top: 0; }
 .kont-aside-item--handled .kont-aside-text,
 .kont-aside-item--handled .kont-aside-stellen { color: var(--color-muted); }
 .kont-aside-head {

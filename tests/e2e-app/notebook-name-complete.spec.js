@@ -6,8 +6,8 @@
 // Tab nur bei sichtbarem Vorschlag (sonst Listen-Einzug), Übernahme als ein
 // Undo-Schritt, nichts davon im gespeicherten HTML.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
-const { EDIT_SEL, enterNotebookEdit, seedCaret, readHtml } = require('./_helpers/notebook');
+const { test, expect } = require('./_helpers/warm-app');
+const { EDIT_SEL, enterNotebookEdit, seedCaret, readHtml, discardEdit } = require('./_helpers/notebook');
 const { bootApp } = require('./_helpers/app');
 
 const GHOST = '.name-complete-ghost:not([hidden])';
@@ -101,7 +101,7 @@ test.describe('Notebook — Namens-Autovervollständigung', () => {
     await page.keyboard.type(' Ann');
     await page.waitForTimeout(100);
     await expect(page.locator(GHOST)).toHaveCount(0);
-    await page.evaluate(() => { window.__app.cancelEdit(); });
+    await discardEdit(page);
   });
 
   test('Tab in einer Liste: mit Vorschlag übernimmt er, ohne rückt er ein', async ({ page }) => {
@@ -120,7 +120,7 @@ test.describe('Notebook — Namens-Autovervollständigung', () => {
     // Eingerückt: #b steht jetzt in einer Unterliste unter «eins».
     expect(await page.evaluate((s) => document.querySelector(`${s} #b`)?.parentElement?.parentElement?.tagName, EDIT_SEL)).toBe('LI');
     expect(await readHtml(page)).toContain('Mit Brunner und');
-    await page.evaluate(() => { window.__app.cancelEdit(); });
+    await discardEdit(page);
   });
 
   test('ausgeschaltet oder während einer Komposition: kein Vorschlag', async ({ page }) => {
@@ -136,7 +136,7 @@ test.describe('Notebook — Namens-Autovervollständigung', () => {
     await expect.poll(() => ghostText(page)).toBe('ichberg');
     await page.evaluate((s) => document.querySelector(s).dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })), EDIT_SEL);
     await expect(page.locator(GHOST)).toHaveCount(0);
-    await page.evaluate(() => { window.__app.cancelEdit(); });
+    await discardEdit(page);
   });
 
   test('mitten im Text: Schild über dem Wort statt Geister-Text über dem Folgetext', async ({ page }) => {
@@ -170,7 +170,7 @@ test.describe('Notebook — Namens-Autovervollständigung', () => {
     await page.keyboard.type(' Lea');
     await expect.poll(() => ghostText(page)).toBe('nder');
     await expect(page.locator(CHIP)).toHaveCount(0);
-    await page.evaluate(() => { window.__app.cancelEdit(); });
+    await discardEdit(page);
   });
 
   test('reicht der Platz bis zum Rand nicht, erscheint das Schild; klein getippt nichts', async ({ page }) => {
@@ -189,7 +189,7 @@ test.describe('Notebook — Namens-Autovervollständigung', () => {
     expect(right).toBeLessThanOrEqual(width);
     await page.keyboard.press('Escape');
     await expect(page.locator(CHIP)).toHaveCount(0);
-    await page.evaluate(() => { window.__app.cancelEdit(); });
+    await discardEdit(page);
   });
 
   test('aus dem Editor gescrollt: Vorschlag weg statt über der Toolbar', async ({ page }) => {
@@ -204,7 +204,7 @@ test.describe('Notebook — Namens-Autovervollständigung', () => {
       window.scrollBy(0, 1500);
     }, EDIT_SEL);
     await expect(page.locator(CHIP)).toHaveCount(0);
-    await page.evaluate(() => { window.__app.cancelEdit(); });
+    await discardEdit(page);
   });
 
   // In kleinen Schritten über den oberen Rand: der Vorschlag ragt nie aus dem
@@ -240,7 +240,7 @@ test.describe('Notebook — Namens-Autovervollständigung', () => {
       expect(Math.max(...steps.map((x) => x.over))).toBeLessThanOrEqual(1);
       // Mit Platz darüber steht das Schild über dem Wort.
       if (overlay === CHIP) expect(steps[0].above).toBe(true);
-      await page.evaluate(() => { window.__app.cancelEdit(); });
+      await discardEdit(page);
     });
   }
 
@@ -285,7 +285,7 @@ test.describe('Notebook — Namens-Autovervollständigung auf Touch-Geräten', (
     expect(await readHtml(page)).toBe('<p>Dann kam Leander lachte.</p>');
     await page.evaluate(() => { window.__app.notebookUndo(); window.__app.notebookUndo(); });
     expect(await readHtml(page)).toBe('<p>Dann kam Lea</p>');
-    await page.evaluate(() => { window.__app.cancelEdit(); });
+    await discardEdit(page);
   });
 
   // Android-Tastaturen halten auch gewöhnliche Wörter als Komposition offen.
@@ -305,6 +305,6 @@ test.describe('Notebook — Namens-Autovervollständigung auf Touch-Geräten', (
     expect(await text()).toBe('Dann kam Leander herein.');
     await cdp.send('Input.insertText', { text: 'X' });
     expect(await text()).toBe('Dann kam LeanderX herein.');
-    await page.evaluate(() => { window.__app.cancelEdit(); });
+    await discardEdit(page);
   });
 });

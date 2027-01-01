@@ -19,6 +19,7 @@
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { actionMenuState, actionMenuMethods } from '../action-menu.js';
 import { memoMethods } from './card-memo.js';
+import { formatMinutes } from './tile-format.js';
 import { CARD_REQUEST } from './card-request.js';
 import { sameData } from '../utils/same-data.js';
 import { localeTag, fmtDateTime, formatIsoDay, CHARS_PER_NORMSEITE, fetchJson, sendJson } from '../utils.js';
@@ -238,11 +239,7 @@ export function registerMyBooksCard() {
     },
 
     myBooksDuration(seconds) {
-      const total = Math.max(0, Math.round((seconds || 0) / 60));
-      const h = Math.floor(total / 60);
-      const m = total % 60;
-      const t = window.__app.t;
-      return h > 0 ? t('mystats.hm', { h: this._myBooksFmt(h), m }) : t('mystats.m', { m });
+      return formatMinutes((seconds || 0) / 60);
     },
 
     // Datum ohne Uhrzeit: die Quelle ist teils tagesgenau (Zeit-Tracker liefert

@@ -36,6 +36,7 @@ const { toIntId } = require('../lib/validate');
 const { getBookLocale } = require('../db/schema');
 const { splitSegments, packSegments, packTarget, assignMatches, CHUNK_MAX } = require('../lib/languagetool-chunk');
 const { filterMatches, mutedStyleKinds, buildNameSet, compoundRests, isSpellingMatch } = require('../lib/languagetool-filter');
+const { isSwissRegion } = require('../lib/swiss-spelling');
 const ltCache = require('../db/languagetool-cache');
 const dict = require('../db/user-dictionary');
 const ltRules = require('../db/languagetool-rules');
@@ -76,6 +77,12 @@ function _userLocale(userEmail) {
     const r = u.default_region || (l === 'en' ? 'US' : 'CH');
     return `${l}-${r}`;
   } catch { return null; }
+}
+
+// `auto` prueft Deutsch nach DEFAULT_VARIANTS.de, also nach de-CH.
+function _isSwissGerman(language) {
+  const [lang, region] = (language === 'auto' ? DEFAULT_VARIANTS.de : language).split('-');
+  return lang === 'de' && isSwissRegion(region);
 }
 
 router.post('/check', express.json({ limit: '600kb' }), async (req, res) => {
@@ -218,6 +225,7 @@ router.post('/check', express.json({ limit: '600kb' }), async (req, res) => {
           )
           : null,
         okParts,
+        swiss: _isSwissGerman(language),
       });
     } catch (e) { log.warn(`filter failed: ${e.message}`); }
 

@@ -1,7 +1,6 @@
 // Bucheditor: Ablage (docs/ablage.md) — Markierung des aktiven Abschnitts
-// ablegen und Passagen am Caret einfügen. Die Leiste selbst ist das geteilte
-// Fragment `ablage-list` (cards/ablage-card.js, host 'bookEditor'), hier nur
-// die Anbindung an Block, Verlauf und Save-Queue.
+// ablegen und Passagen am Caret einfügen. Das Panel selbst ist dasselbe wie überall
+// (ablage/ablage-panel.js), hier nur die Anbindung an Block, Verlauf und Save-Queue.
 //
 // Reihenfolge beim Ablegen wie im Notebook-Editor (editor/notebook/edit/stash.js):
 // erst serverseitig ablegen, dann entfernen — scheitert das Ablegen, bleibt der
@@ -12,8 +11,6 @@
 // Einfügen ohne Markierung im Abschnitt (Klick in die Liste, Aktionsmenü): an
 // die zuletzt im aktiven Abschnitt gesetzte Stelle (`_rememberStashCaret`,
 // bei jedem selectionchange), sonst ans Abschnittsende.
-//
-// Mutex mit der Kommentar-Leiste: beide belegen die rechte Spalte.
 
 import { passageFromRange, pasteEventFor, rangeStillHolds } from '../../ablage/ablage-html.js';
 import { stashNeedsNotebook } from '../../ablage/ablage-text.js';
@@ -34,11 +31,6 @@ function rangeInside(el) {
 }
 
 export const bookEditorStashMethods = {
-  toggleAblagePanel() {
-    this.ablageOpen = !this.ablageOpen;
-    if (this.ablageOpen && this.commentRailVisible) this.toggleCommentRail();
-  },
-
   // Kopf-Knopf aktiv: nicht-leere Markierung im aktiven Abschnitt. Gelesen bei
   // jedem selectionchange (stashSelTick), die Selection selbst ist nicht reaktiv.
   canMoveToStash() {

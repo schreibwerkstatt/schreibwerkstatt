@@ -18,6 +18,7 @@ import { captureBlockCaret, restoreBlockCaret } from '../../shared/block-caret.j
 import { mapCaretOffset } from '../../shared/edit-history.js';
 import { EDITOR_CLIP_TYPE } from '../../shared/paste.js';
 import { imageFilesOf, adoptForeignImages, pageImageIdsIn } from '../toolbar/image.js';
+import { tableLossToast } from '../toolbar/table.js';
 import { blockInsertTarget } from '../toolbar/caret-panel.js';
 import { stashDrag } from '../../../ablage/ablage-transfer.js';
 import { EVT } from '../../../events.js';
@@ -196,7 +197,7 @@ export const inputMethods = {
       // Fokusmodus: unverändert (stabilisiert, docs/stabilisiert.md).
       const hasData = tables ? hasPasteText(cd) : !!cd && (cd.types?.length > 0);
       const cleared = hasData && deleteRangeClean(this._getEditEl());
-      done = handleEditorPaste(e, { tables }) || cleared;
+      done = handleEditorPaste(e, { tables, onTableLoss: tableLossToast }) || cleared;
     }
     if (done) {
       if (tables) {
@@ -263,7 +264,7 @@ export const inputMethods = {
     editEl.focus({ preventScroll: true });
     if (files.length && this._insertImageFiles(dt, e)) return;
     this._historyPushNow?.();
-    if (handleEditorPaste({ clipboardData: dt, preventDefault() {} }, { tables: true })) {
+    if (handleEditorPaste({ clipboardData: dt, preventDefault() {} }, { tables: true, onTableLoss: tableLossToast })) {
       this._adoptPastedBlocks();
       adoptForeignImages(pageImageIdsIn(dt.getData(EDITOR_CLIP_TYPE)));
       this._markEditDirty();
