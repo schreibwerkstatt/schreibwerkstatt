@@ -118,7 +118,7 @@
   line-height: var(--lh-base);
   box-sizing: border-box;
   field-sizing: content;
-  min-height: calc(2lh + 2 * var(--space-xs));
+  min-height: calc(2lh + 2 * (var(--space-xs) + var(--border-thin)));
   resize: vertical;
 }
 .ablage-note-input:focus { outline: none; border-color: var(--color-border-focus); }
