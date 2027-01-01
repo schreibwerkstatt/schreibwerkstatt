@@ -3,7 +3,7 @@
      Sichtbarkeit am Root (asideSlot === 'reference', abgeleitet showReferenceCard);
      fachlicher State in der Sub. Teilt die Leiste neben dem Editor mit Seiten-
      Chat + Ideen (layout/aside-split.css). Nie schreibend. -->
-<div class="card card--reference aside-split-aside" id="reference-card" x-data="referenceCard" x-show="$app.showReferenceCard" x-cloak>
+<div class="card card--reference aside-split-aside" id="reference-card" x-data="referenceCard" x-show="$app.showReferenceCard" x-cloak @keydown.escape="$app.returnFromAside($event)">
   <div class="card-header">
     <div class="card-header-titlebar">
       <span class="card-eyebrow" x-text="referenceScope === 'page' && referenceHasContext() ? ($app.currentPage?.name || '') : $app.t('reference.wholeBook')"></span>

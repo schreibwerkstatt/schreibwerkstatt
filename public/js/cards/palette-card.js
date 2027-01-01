@@ -10,6 +10,7 @@
 //
 // Activate:
 //  - Klick auf Item oder Enter mit aktiver Idx → activateItem(item)
+//  - ⌘/Strg+Enter auf einem Abschnitt → daneben zeigen statt öffnen
 //  - Schliesst Palette und ruft passende Aktion (Toggle/Action/Provider-Run).
 
 import { EXCLUSIVE_CARDS, REQUIRED_CONFIG_FLAGS, featureCtx } from './feature-registry.js';
@@ -262,7 +263,7 @@ export function registerPaletteCard() {
       } else if (k === 'Enter') {
         event.preventDefault();
         const item = flat[idx];
-        if (item) this.activateItem(item);
+        if (item) this.activateItem(item, item.sectionKey, { beside: event.metaKey || event.ctrlKey });
       }
     },
 
@@ -442,7 +443,7 @@ export function registerPaletteCard() {
     // ── Aktion ausführen ──────────────────────────────────────────────────
     // `sectionKey`: beim Klick aus dem Template (Enter reicht ein Item der
     // Flach-Liste, das ihn schon trägt). Nur fürs Nutzungs-Event.
-    activateItem(item, sectionKey = item?.sectionKey) {
+    activateItem(item, sectionKey = item?.sectionKey, { beside = false } = {}) {
       if (!item) return;
       if (!item.available) {
         this._blockedClicks++;
@@ -477,7 +478,8 @@ export function registerPaletteCard() {
       }
       // Globale Aktion bzw. Provider-Item. `run` darf async sein — dann faengt
       // erst das `.catch` am Promise den Fehler, nicht das try.
-      const run = item.kind === 'action' ? item.feature.run : item.run;
+      const pageId = beside && item.available && root.canOpenPageAside?.('peek') ? /^page:(.+)$/.exec(item.key)?.[1] : null;
+      const run = pageId ? () => root.openSectionPeek(pageId) : (item.kind === 'action' ? item.feature.run : item.run);
       if (typeof run !== 'function') return;
       this.closePalette({ jump: true, choice });
       const label = item.kind === 'action' ? '[palette action]' : '[palette provider]';

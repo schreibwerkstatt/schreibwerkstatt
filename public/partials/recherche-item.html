@@ -1,20 +1,20 @@
 <!-- Eine Zeile der Recherche-Liste (Muster Figuren/Orte: Klick klappt auf).
-     Zugeklappt: Titel, Vorschaubild, Zeilen-Cap-Anriss und Chips. Aufgeklappt
+     Zugeklappt: Titel, Vorschaubild, Zeilen-Cap-Anriss und eine Fusszeile
+     (recherche-item-foot.html). Aufgeklappt
      (`detailItemId === item.id`, hoechstens eine Zeile): Lesen und Bearbeiten in
      der Zeile selbst (recherche-item-detail.html).
      Ausgelagert als string-seitiges Fragment (@include), damit der Inhalt Teil
      des x-for-Template-Contents bleibt und pro Eintrag normal geklont wird.
      Scope + Methoden kommen aus rechercheCard (public/partials/recherche.html).
-     Aktionsmenue und Verknuepfungs-/Tag-Block sind eigene Fragmente, weil die
-     aufgeklappte Zeile und die Board-Karte sie wortgleich mitbenutzen. -->
+     Aktionsmenue und KI-Vorschlaege sind eigene Fragmente, weil die Board-Karte
+     bzw. die aufgeklappte Zeile sie wortgleich mitbenutzen. -->
     <template x-for="item in listItems()" :key="item.id">
       <div class="research-item hover-reveal-host" :data-research-id="item.id"
            @contextmenu="if (!busy) openItemMenu($event, 'list', item)" x-long-press :class="{ 'research-item--pinned': item.pinned, 'research-item--archived': item.archived, 'research-item--open': detailItemId === item.id, 'research-item--selected': isSelected(item.id) }">
         <div class="research-item-body">
           <!-- Kopf: Klick klappt auf/zu (Lesen). Die Flaeche ist Maus-Abkuerzung,
                kein role=button: sie traegt Knoepfe und Links, die fuer Screenreader
-               sonst unsichtbar wuerden. Tastatur: der Chevron-<button> klappt auf,
-               der Titel-<button> oeffnet das Bearbeiten. -->
+               sonst unsichtbar wuerden. Tastatur: Titel- und Chevron-<button>. -->
           <div class="research-item-head research-item-body--clickable" @click="onItemBodyClick(item, $event)">
             <!-- Mehrfachauswahl: Haken immer da, die Leiste erscheint ab der
                  ersten Markierung (bulk.js). -->
@@ -22,11 +22,14 @@
                    :checked="isSelected(item.id)" @change="toggleSelect(item.id)"
                    :aria-label="$app.t('recherche.bulk.select', { title: item.title || kindLabel(item.kind) })">
             <span class="research-kind-badge palette-badge" :class="'research-kind-badge--' + item.kind" x-text="kindLabel(item.kind)"></span>
-            <!-- Titel als Button: oeffnet die Zeile aufgeklappt im Bearbeiten-
-                 Formular (items.js#openItemForEdit). Ohne eigenen Titel steht die
-                 Typ-Bezeichnung da — sonst gaebe es kein Klickziel. -->
+            <!-- Titel als Button: klappt zum LESEN auf/zu, nicht ins Bearbeiten —
+                 begruendete Ausnahme vom Werkstatt-Bedienvertrag (DESIGN.md): ein
+                 Fundstueck wird nachgeschlagen, sein Volltext ist im Formular nicht
+                 lesbar. Bearbeiten: Knopf in der offenen Zeile und ⋯-Menue. Ohne
+                 eigenen Titel steht die Typ-Bezeichnung da — sonst gaebe es kein
+                 Klickziel. -->
             <button type="button" class="research-item-title text-link"
-                    @click="openItemForEdit(item)" :disabled="busy"
+                    @click="toggleDetail(item)" :aria-expanded="detailItemId === item.id" :disabled="busy"
                     x-text="item.title || kindLabel(item.kind)"></button>
             <!-- Einarbeitungs-Status: dieselbe Aussage wie die Spalte im
                  Status-Board, damit beide Ansichten nicht verschieden aussehen.
@@ -80,10 +83,6 @@
                    :class="{ 'research-item-text--quote': item.kind === 'quote' }"
                    x-html="itemBodyHtml(item)"></div>
 
-              <!-- @include recherche-item-urls -->
-
-              <div x-show="item.source" class="research-item-source" x-text="item.source"></div>
-
               <!-- Recherche-Abgleich: Manuskript weicht vom Fundstueck ab. Details +
                    Sprung zur Stelle in der aufgeklappten Zeile (recherche-findings.html). -->
               <template x-if="itemFindings(item).length">
@@ -92,7 +91,8 @@
                         x-text="$app.t('recherche.crosscheck.chip', { n: itemFindings(item).length })"></button>
               </template>
 
-              <!-- @include recherche-item-relations -->
+              <!-- @include recherche-item-foot -->
+              <!-- @include recherche-item-suggestions -->
             </div>
           </template>
 

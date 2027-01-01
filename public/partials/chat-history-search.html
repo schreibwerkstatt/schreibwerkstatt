@@ -8,7 +8,7 @@
 <div class="chat-history-title" x-text="$app.t('chat.history')"></div>
 <div class="filter-bar chat-hist-search">
   <span class="filter-search-wrap">
-    <input type="text" class="filter-search-input" x-model="histQuery"
+    <input :data-hotkey="histKind === 'page' ? null : 'filterSearch'" type="text" class="filter-search-input" x-model="histQuery"
            @input="onHistInput()" @keydown.enter="$enter($event, () => runHistSearch())" @keydown.escape.stop="clearHistSearch()"
            :placeholder="$app.t('chat.historySearch.placeholder')" :aria-label="$app.t('chat.historySearch.placeholder')">
     <button type="button" class="search-clear--icon" x-show="histQuery" @click="clearHistSearch()"

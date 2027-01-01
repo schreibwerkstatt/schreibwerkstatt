@@ -5,8 +5,9 @@
 //                       (partials/ablage.html, asideSlot === 'ablage')
 //   host 'bookEditor' — Panel in der Bucheditor-Karte (partials/book-editor.html,
 //                       `ablageOpen` der Karte, rechte Spalte statt Kommentaren)
-//   host 'header'     — schwebendes Panel von jeder Karte aus (partials/ablage-panel.html,
-//                       ablage/ablage-panel.js); fügt dort ein, wo zuletzt geschrieben wurde
+//   host 'header'     — Panel unter dem Kopf-Knopf auf jeder anderen Karte
+//                       (partials/ablage-panel.html, ablage/ablage-panel.js); fügt ins
+//                       zuletzt benutzte Eingabefeld ein
 // Liste, Laden, Suche, Notiz, Live-Abgleich, Löschen: ablage/ablage-list.js.
 // Kopieren, Einfügen in die Leiste und Ziehen: ablage/ablage-dnd.js.
 // Hier nur der Adapter auf den jeweiligen Editor — ob und wie an der
@@ -88,15 +89,6 @@ const HOSTS = {
   },
 };
 
-// Ziel des schwebenden Panels: das zuletzt benutzte Eingabefeld, sonst der offene Editor.
-function headerHost() {
-  const app = window.__app;
-  if (insertField()) return HOSTS.field;
-  if (app?.showBookEditorCard) return HOSTS.bookEditor;
-  if (app?.showEditorCard && app.editMode) return HOSTS.notebook;
-  return HOSTS.field;
-}
-
 export function registerAblageCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
   installPassageTransfer();
@@ -144,10 +136,12 @@ export function registerAblageCard() {
     _ablageHost() {
       if (this.host !== 'header') return HOSTS[this.host] || HOSTS.notebook;
       void this.ablageTargetTick;
-      return headerHost();
+      return HOSTS.field;
     },
     async ablageInsert(entry) {
-      return (await this._ablageInsertHtml(entry)) != null;
+      const done = (await this._ablageInsertHtml(entry)) != null;
+      if (done && this.host === 'header') window.__app.ablagePanelOpen = false;
+      return done;
     },
 
     // Einfügen, den Abschnitt speichern, danach löschen: scheitert das Speichern, ist

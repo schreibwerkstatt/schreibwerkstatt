@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const { bootstrap, waitForJob } = require('./_helpers/setup');
 
 const N = 30;
-let contentStore, loader, reader, embedIndex, shared, tools, hits, bookId, pages;
+let contentStore, loader, reader, embedIndex, shared, tools, bookId, pages;
 
 test.before(async () => {
   bootstrap();
@@ -26,7 +26,6 @@ test.before(async () => {
   reader = require('../../routes/jobs/shared/section-reader');
   embedIndex = require('../../routes/jobs/embed-index');
   tools = require('../../routes/jobs/chat-tools/tools-text');
-  hits = require('../../routes/jobs/chat-tools/hit-distribution');
   bookId = (await contentStore.createBook({ name: 'Takt' }, { session: { user: { email: 't@x.test' } } })).id;
   const ch = await contentStore.createChapter({ book_id: bookId, name: 'K1' }, null);
   for (let i = 0; i < N; i++) {
@@ -111,13 +110,11 @@ test('Regex-Suche im Chat: gibt beim Umwandeln frei, Treffer in Buch-Reihenfolge
 
 test('Trefferverteilung im Chat: gibt beim Umwandeln frei, zählt alle Treffer', async () => {
   const diary = (await contentStore.createBook({ name: 'Tagebuch' }, { session: { user: { email: 't@x.test' } } })).id;
-  const rows = [];
   for (let i = 0; i < N; i++) {
     const day = `20${i % 2 ? '24' : '25'}-01-${String(i + 1).padStart(2, '0')}`;
-    const p = await contentStore.createPage({ book_id: diary, name: day, html: '<p>Regen.</p>' }, null);
-    rows.push({ page_id: p.id, body_html: '<p>Regen.</p>' });
+    await contentStore.createPage({ book_id: diary, name: day, html: '<p>Regen.</p>' }, null);
   }
-  const r = await withSlowText(() => hits.hitDistribution({ bookId: diary }, 'regen', rows));
+  const r = await withSlowText(() => tools.tool_search_passages({ pattern: 'regen', regex: true, max_results: 3 }, { bookId: diary }));
   assertYielded(r);
   assert.equal(r.result.total_matches, N);
   assert.equal(r.result.matches_per_year, `2024: ${N / 2}, 2025: ${N / 2}`);

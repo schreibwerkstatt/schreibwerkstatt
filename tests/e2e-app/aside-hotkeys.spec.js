@@ -1,4 +1,4 @@
-// ⌘/Strg+Shift+1/2 gegen die ECHTE App: Leiste neben dem Notebook-Editor per
+// ⌘/Strg+Shift+1/2/9 gegen die ECHTE App: Leiste neben dem Notebook-Editor per
 // Tastatur (public/js/editor/aside-hotkeys.js, docs/notebook-editor.md).
 //
 // Warum hier und nicht nur Unit: der Weg hängt an der Verdrahtung am
@@ -98,6 +98,33 @@ test('⌘/Strg+Shift+1: Abschnitts-Chat auf und zu, ohne Markierung kein Zitat',
 
   await page.keyboard.press('Control+Shift+Digit1');
   await expect.poll(() => page.evaluate(() => window.__app.showChatCard)).toBe(false);
+  await expect(page.locator(EDIT_SEL)).toBeFocused();
+});
+
+test('⌘/Strg+Shift+9: Referenz-Panel auf, Reiter per Pfeil, Esc zurück in den Text, Druck im Panel schliesst', async ({ page }) => {
+  await openFirstPageInEdit(page);
+  const picked = await selectStart(page, 12);
+  const shown = () => page.evaluate(() => window.__app.showReferenceCard);
+  const activeTab = page.locator('#reference-card .tabs-btn[aria-selected="true"]');
+
+  await page.keyboard.press('Control+Shift+Digit9');
+  await expect(activeTab).toBeFocused({ timeout: 15000 });
+  const before = await activeTab.getAttribute('data-tab');
+  await page.keyboard.press('ArrowRight');
+  await expect(activeTab).not.toHaveAttribute('data-tab', before);
+  await expect(activeTab).toBeFocused();
+
+  await page.keyboard.press('Escape');
+  await expect(page.locator(EDIT_SEL)).toBeFocused();
+  expect(await page.evaluate(() => window.getSelection().toString())).toBe(picked);
+  expect(await shown()).toBe(true);
+
+  await page.keyboard.press('Control+Shift+Digit9');
+  await expect(activeTab).toBeFocused();
+  // Auch von einem anderen Knopf im Panel aus schliesst das Kürzel.
+  await page.locator('#reference-card .card-actions button').focus();
+  await page.keyboard.press('Control+Shift+Digit9');
+  await expect.poll(shown).toBe(false);
   await expect(page.locator(EDIT_SEL)).toBeFocused();
 });
 

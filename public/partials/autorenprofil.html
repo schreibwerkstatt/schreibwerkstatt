@@ -113,7 +113,7 @@
        x-text="$app.t('autorenprofil.profile.none')"></p>
 
     <template x-if="apProfile && !apEditing">
-      <p class="ap-profile-text" :class="{ 'ap-profile-text--stale': apProfileStale }"
+      <p class="ap-profile-text" x-ai-text="{ bookless: true }" :class="{ 'ap-profile-text--stale': apProfileStale }"
          x-text="apProfile.profil_text"></p>
     </template>
 
@@ -134,7 +134,7 @@
 
     <!-- Befunde je mit Beleg; mit `kennzahl` verknüpft mit der Tabellenzeile (Hover, Klick). -->
     <template x-if="apProfile && !apEditing && apProfile.konstanten.length">
-      <div class="ap-findings">
+      <div class="ap-findings" x-ai-text="{ bookless: true }">
         <span class="card-section-title ap-findings-title" x-text="$app.t('autorenprofil.konstanten')"></span>
         <template x-for="(k, i) in apProfile.konstanten" :key="i">
           <p class="ap-finding" @mouseenter="apHoverMetric = k.kennzahl || null" @mouseleave="apHoverMetric = null">
@@ -148,7 +148,7 @@
     </template>
 
     <template x-if="apProfile && !apEditing && apProfile.entwicklung.length">
-      <div class="ap-findings">
+      <div class="ap-findings" x-ai-text="{ bookless: true }">
         <span class="card-section-title ap-findings-title" x-text="$app.t('autorenprofil.entwicklung')"></span>
         <template x-for="(e, i) in apProfile.entwicklung" :key="i">
           <p class="ap-finding" @mouseenter="apHoverMetric = e.kennzahl || null" @mouseleave="apHoverMetric = null">

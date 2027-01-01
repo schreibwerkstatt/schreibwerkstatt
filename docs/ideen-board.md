@@ -29,8 +29,7 @@ Abschnitts- und Buch-Chat können eine Idee an einem Abschnitt oder Kapitel **vo
 User sie dort erfasst — über dieselbe Route wie die Ideen-Karte
 ([chats.md](chats.md#ideen-vorschläge-abschnitts--buch--recherche--und-plot-chat)).
 
-**Befunde als Pendenz festhalten.** Kapitel-Übersicht und Buchbewertung
-(Schwächen, Empfehlungen), Kontinuität (offene Befunde), Redundanz-Radar
+**Befunde als Pendenz festhalten.** Kontinuität (offene Befunde), Redundanz-Radar
 (Abschnittspaare), Erzählprofil (lange Strecken ohne
 Erzählerstimme), Plot-Werkstatt («Plot prüfen», «Plan
 gegen Text»), Motiv-Werkstatt (KI-Urteil) und Figur-Werkstatt
@@ -39,17 +38,32 @@ nur mit Schreibrecht. Ein Klick legt die Idee mit dem Befundtext an, ohne
 Dialog — bearbeitet wird sie im Board; Rückmeldung über den Toast. Anker: der
 Ort des Befunds (Abschnitt, sonst Kapitel; Kontinuität: Stelle A, bei nur
 ungefährer Auflösung deren Kapitel; Plot und Motiv: belegter Abschnitt, bei
-unsicherem oder fehlendem Beleg das Buch; Buchbewertung und
-Figur-Werkstatt: Buch).
+unsicherem oder fehlendem Beleg das Buch; Figur-Werkstatt: Buch).
 Ein Kern für alle: [book/idee-capture.js](../public/js/book/idee-capture.js)
-(Direktive `x-idee-capture` für Alpine-Templates, Delegation
-`captureReviewIdee` für die per `x-html` gerenderten Bewertungen), Optik
+(Direktive `x-idee-capture`), Optik
 [components/idee-capture.css](../public/css/components/idee-capture.css),
 Schreibweg `createIdee` wie die Ideen-Karte. Ausgelassen: Lektorat
 (stabilisiert, Zeilenkorrekturen sind keine Pendenzen), Stil-Karte (Messwerte,
 kein Befundtext), Figuren-Dubletten (eigenes Zusammenführen). Der Status eines
 Kontinuitäts-Befunds und die Stufe der Pendenz bleiben getrennt.
 Gegated: [tests/unit/idee-capture.test.mjs](../tests/unit/idee-capture.test.mjs).
+
+**Markierten KI-Text festhalten.** Ausserhalb von Editor und Chats steht an
+markiertem KI-Text eine Leiste: Buch-Chat (Entwurf mit Zitat und Herkunft, nichts
+gesendet), «Als Idee festhalten», «In Ablage kopieren» (reiner Text), «Im Buch
+suchen». In Kapitel- und Buchbewertung ist sie der einzige Weg zur Idee. Eine
+Instanz ([ai-text-bubble-card.js](../public/js/cards/ai-text-bubble-card.js)), Kern
+geteilt mit der [Lese-Bubble](notebook-editor.md#lese-bubble)
+([selection-bubble.js](../public/js/cards/selection-bubble.js)). Eine Karte meldet
+ihren Text mit `x-ai-text="{ title, kind?, pageId?, chapterId?, bookless? }"` an;
+ohne Anker hängt die Idee am Buch, ohne `kind` ist die Herkunft `analysis_text`.
+Angemeldet: Kapitel-/Buchbewertung, Kontinuität (Karte und Leiste), Plot-, Motiv-
+und Figur-Prüfung, Struktur-Check, Buchfakten-Prüfung, Tagebuch-Rückblick,
+Autorenprofil (`bookless`: nur Ablage und Suche), Beschreibungen in Figuren,
+Schauplätzen, Szenen, Ereignissen und Musik, Lektorat-Analyse. Ein Klick, mit dem
+eine Markierung endet, klappt die Zeile darunter nicht auf oder zu. Gegated:
+[ai-text-bubble.test.mjs](../tests/unit/ai-text-bubble.test.mjs),
+[ai-text-bubble.spec.js](../tests/e2e-app/ai-text-bubble.spec.js).
 
 **Markierten Chat-Text festhalten.** In allen fünf Chats: Text in einer Nachricht
 markieren, «Als Idee festhalten» am Menü der Markierung, Stelle im Buch wählen —
@@ -62,7 +76,8 @@ Schreibweg `captureFindingAsIdee`; Details in
 einem der fünf Chats (`chat_page`, `chat_book`, `chat_research`, `chat_plot`,
 `chat_ideen`) oder aus einem festgehaltenen Befund (`chapter_review`,
 `book_review`, `continuity`, `redundancy`, `narrative_profile`,
-`plot_consistency`, `plot_abgleich`, `motif_consistency`, `draft_consistency`); keine Zeile =
+`plot_consistency`, `plot_abgleich`, `motif_consistency`, `draft_consistency`,
+`analysis_text`); keine Zeile =
 von Hand. Die API liefert sie als `sources: [{ kind, ref, created_at }]`, älteste
 zuerst. **Mehrere Einträge** trägt eine Idee, in die andere zusammengeführt
 wurden — beim Zusammenführen zieht die Herkunft ins Ziel um (§ 3a). SSoT

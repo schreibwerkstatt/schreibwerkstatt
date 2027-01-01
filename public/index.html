@@ -60,6 +60,7 @@
   <link rel="stylesheet" href="css/components/hover-reveal.css">
   <link rel="stylesheet" href="css/components/row-expand.css">
   <link rel="stylesheet" href="css/components/drag-grip.css">
+  <link rel="stylesheet" href="css/components/col-resize.css">
   <link rel="stylesheet" href="css/components/board-dnd.css">
   <link rel="stylesheet" href="css/components/btn-close.css">
   <link rel="stylesheet" href="css/components/find-btn.css">
@@ -132,6 +133,7 @@
   <link rel="stylesheet" href="css/editor/focus/focus-mode.css">
   <link rel="stylesheet" href="css/editor/focus/focus-content.css">
   <link rel="stylesheet" href="css/components/comment-rail.css">
+  <link rel="stylesheet" href="css/components/text-clamp.css">
   <link rel="stylesheet" href="css/editor/book/book-editor.css">
   <link rel="stylesheet" href="css/editor/book/book-editor-structure.css">
   <link rel="stylesheet" href="css/editor/book/book-editor-scope.css">
@@ -154,6 +156,7 @@
   <link rel="stylesheet" href="css/editor/notebook/page-head.css">
   <link rel="stylesheet" href="css/editor/reference-slot.css">
   <link rel="stylesheet" href="css/editor/ablage.css">
+  <link rel="stylesheet" href="css/editor/section-peek.css">
   <link rel="stylesheet" href="css/editor/synonym-menu.css">
   <link rel="stylesheet" href="css/editor/figur-lookup.css">
   <link rel="stylesheet" href="css/editor/spellcheck.css">
@@ -714,7 +717,7 @@
 <div id="partial-bookoverview"></div>
 <div id="partial-buchreview"></div>
 <!-- Splits mit Leiste (layout/aside-split.css): Kapitelreview | Kapitel-Ideen
-     und Editor | Chat/Ideen/Referenz/Ablage. Ob die Leiste steht, sagen die Root-
+     und Editor | Chat/Ideen/Referenz/Ablage/Abschnitt. Ob die Leiste steht, sagen die Root-
      Getter kapitelAsideOpen / editorAsideOpen (app-root-getters.js). -->
 <div class="aside-split main-aside-split" x-aside-resize :class="{ 'aside-split--on': kapitelAsideOpen }">
   <div id="partial-kapitelreview" class="display-contents"></div>
@@ -742,13 +745,14 @@
 <div id="partial-wortschatz"></div>
 <div id="partial-struktur"></div>
 <div id="partial-titelwerkstatt"></div>
-<div class="aside-split main-aside-split" x-aside-resize :class="{ 'aside-split--on': editorAsideOpen }">
+<div class="aside-split main-aside-split" x-aside-resize :class="{ 'aside-split--on': editorAsideOpen, 'aside-split--zoom': asideZoom }">
   <div id="partial-editor-notebook" class="display-contents"></div>
   <div id="partial-chat" class="display-contents"></div>
   <div id="partial-ideen" class="display-contents"></div>
   <div id="partial-reference" class="display-contents"></div>
   <div id="partial-ablage" class="display-contents"></div>
   <div id="partial-kontinuitaet-aside" class="display-contents"></div>
+  <div id="partial-section-peek" class="display-contents"></div>
 </div>
 <div id="partial-book-settings"></div>
 <div id="partial-snapshots"></div>
@@ -787,7 +791,7 @@
 <div id="partial-editor-focus"></div>
 <div id="partial-komplett-scope"></div>
 <div id="partial-shortcuts"></div>
-<div id="partial-palette"></div><div id="partial-chat-idee-selection"></div><div id="partial-ablage-panel"></div>
+<div id="partial-palette"></div><div id="partial-chat-idee-selection"></div><div id="partial-ai-text-bubble"></div><div id="partial-ablage-panel"></div>
 <div id="partial-job-toast"></div>
 <div id="partial-collab-toast"></div>
 <div id="partial-conflict-resolution"></div>

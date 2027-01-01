@@ -216,30 +216,32 @@ export const ACTIONS = [
       root.changeLocale(next);
     } },
   { key: 'action.shortcuts',      kind: 'action', group: 'app', labelKey: 'palette.action.shortcuts', descKey: 'palette.action.shortcuts.desc',
-    aliases: ['help','hotkeys','tasten','keyboard','hilfe','shortcuts'],
-    run: (root) => { root.toggleShortcutsOverlay(); } },
+    aliases: ['help','hotkeys','tasten','keyboard','hilfe','shortcuts'], run: (root) => { root.toggleShortcutsOverlay(); } },
   // Leiste neben dem Notebook-Editor (editor/aside-hotkeys.js, dieselben Wege
-  // wie ⌘/Strg+Shift+1/2/8). `requiresPageAside`: nur gelistet, solange ein
+  // wie ⌘/Strg+Shift+1/2/8/9/0). `requiresPageAside`: nur gelistet, solange ein
   // Abschnitt im Notebook-Editor offen ist und die Leiste dort aufgehen darf.
-  { key: 'action.pageChat',       kind: 'action', group: 'app', labelKey: 'palette.action.pageChat',  descKey: 'palette.action.pageChat.desc',
-    requiresPageAside: 'chat',
-    aliases: ['chat','abschnittschat','abschnitts-chat','fragen','ki','ai','section chat'],
-    run: (root) => root.openPageAsideFromKeyboard('chat', { fromPalette: true }) },
+  { key: 'action.pageChat',       kind: 'action', group: 'app', labelKey: 'palette.action.pageChat',  descKey: 'palette.action.pageChat.desc', requiresPageAside: 'chat',
+    aliases: ['chat','abschnittschat','abschnitts-chat','fragen','ki','ai','section chat'], run: (root) => root.openPageAsideFromKeyboard('chat', { fromPalette: true }) },
   { key: 'action.pageIdeen',      kind: 'action', group: 'app', labelKey: 'palette.action.pageIdeen', descKey: 'palette.action.pageIdeen.desc', requiresPageAside: 'ideen',
     aliases: ['ideen','idee','ideas','notiz','pendenz','todo','merken'], run: (root) => root.openPageAsideFromKeyboard('ideen', { fromPalette: true }) },
   { key: 'action.pageAblage',     kind: 'action', group: 'app', labelKey: 'palette.action.pageAblage', descKey: 'palette.action.pageAblage.desc', requiresPageAside: 'ablage',
     aliases: ['ablage','stash','zwischenablage','ausgeschnitten','gestrichen','passage','passagen','aufheben','parking lot','cuts'], run: (root) => root.openAblageAnywhere() },
+  { key: 'action.pageReference',  kind: 'action', group: 'app', labelKey: 'palette.action.pageReference', descKey: 'palette.action.pageReference.desc', requiresPageAside: 'reference',
+    aliases: ['referenz','referenz-panel','reference','nachschlagen','begleitpanel','verwandt','look up'], run: (root) => root.openPageAsideFromKeyboard('reference', { fromPalette: true }) },
   { key: 'action.pageKontinuitaet', kind: 'action', group: 'app', labelKey: 'palette.action.pageKontinuitaet', descKey: 'palette.action.pageKontinuitaet.desc', requiresPageAside: 'kontinuitaet',
     aliases: ['kontinuität','kontinuitaet','befunde','widerspruch','widersprüche','logikfehler','continuity','contradiction','findings'], run: (root) => root.openPageAsideFromKeyboard('kontinuitaet', { fromPalette: true }) },
+  { key: 'action.pagePeek',       kind: 'action', group: 'app', labelKey: 'sectionPeek.title', descKey: 'palette.action.pagePeek.desc', requiresPageAside: 'peek',
+    aliases: ['daneben','nebeneinander','zweiter abschnitt','split','geteilt','vergleichen','nachlesen','side by side','peek','second section'], run: (root) => root.openPageAsideFromKeyboard('peek', { fromPalette: true }) },
+  { key: 'action.lastAside',      kind: 'action', group: 'app', labelKey: 'palette.action.lastAside', descKey: 'palette.action.lastAside.desc', requiresPageAside: 'ideen',
+    aliases: ['letzte leiste','zurück','wechseln','panel','leiste','last panel','switch'], run: (root) => root.goLastAside() },
+  { key: 'action.asideZoom',      kind: 'action', group: 'app', labelKey: 'palette.action.asideZoom', descKey: 'palette.action.asideZoom.desc', requiresPageAside: 'ideen',
+    aliases: ['zoom','gross','breit','leiste','vergrössern','maximieren','panel','wide','enlarge'], run: (root) => root.toggleAsideZoom() },
   { key: 'action.myStats',        kind: 'action', group: 'app', labelKey: 'mystats.title',           descKey: 'mystats.desc',
-    aliases: ['statistik','stats','gesamt','zeichen','wörter','woerter','words','total','schreibstatistik','overview','profil','jobs','laufzeit','tokens','kosten'],
-    run: (root) => { root.toggleMyStatsCard(); } },
+    aliases: ['statistik','stats','gesamt','zeichen','wörter','woerter','words','total','schreibstatistik','overview','profil','jobs','laufzeit','tokens','kosten'], run: (root) => { root.toggleMyStatsCard(); } },
   { key: 'action.myBooks',        kind: 'action', group: 'app', labelKey: 'mybooks.title',           descKey: 'mybooks.desc',
-    aliases: ['buecher','bücher','books','regal','shelf','verwaltung','manage','pin','anheften','archiv','archive','archivieren','fertig','finished','uebersicht','übersicht','bibliothek','library'],
-    run: (root) => { root.toggleMyBooksCard(); } },
+    aliases: ['buecher','bücher','books','regal','shelf','verwaltung','manage','pin','anheften','archiv','archive','archivieren','fertig','finished','uebersicht','übersicht','bibliothek','library'], run: (root) => { root.toggleMyBooksCard(); } },
   { key: 'action.autorenprofil',  kind: 'action', group: 'app', labelKey: 'autorenprofil.title',      descKey: 'autorenprofil.desc',
-    aliases: ['autorenprofil','autor','stil','stilentwicklung','entwicklung','schreibstil','stimme','voice','style','author'],
-    run: (root) => { root.toggleAutorenprofilCard(); } },
+    aliases: ['autorenprofil','autor','stil','stilentwicklung','entwicklung','schreibstil','stimme','voice','style','author'], run: (root) => { root.toggleAutorenprofilCard(); } },
   { key: 'action.expose',         kind: 'action', group: 'app', labelKey: 'palette.action.expose',    descKey: 'palette.action.expose.desc',
     // Liste = EXPOSE_HIDDEN_BUCHTYPEN (prompts/expose.js); die Registry bleibt
     // importfrei, Gleichheit gegated durch tests/unit/expose-prompt.test.mjs.
@@ -307,12 +309,10 @@ export const ACTIONS = [
     aliases: ['changelog','neu','neuigkeiten','news','what\'s new','version','release','updates'],
     run: () => _openCardWith('HELP_TAB', 'changelog', 'showHelpCard', 'toggleHelpCard') },
   { key: 'action.closeAll',       kind: 'action', group: 'app', labelKey: 'palette.action.closeAll',  descKey: 'palette.action.closeAll.desc',
-    aliases: ['esc','dismiss','reset','schliessen'],
-    run: (root) => root.closeAllCards() },
+    aliases: ['esc','dismiss','reset','schliessen'], run: (root) => root.closeAllCards() },
   { key: 'action.komplett',       kind: 'action', group: 'app', labelKey: 'palette.action.komplett',  descKey: 'palette.action.komplett.desc',
     requiresBook: true, minRole: 'editor', hiddenForBuchtyp: KOMPLETT_HIDDEN_BUCHTYPEN,
-    aliases: ['analyse','vollanalyse','reload','aktualisieren','refresh','komplett'],
-    run: (root) => { root.alleAktualisieren(); } },
+    aliases: ['analyse','vollanalyse','reload','aktualisieren','refresh','komplett'], run: (root) => { root.alleAktualisieren(); } },
   { key: 'action.swReload',       kind: 'action', group: 'app', labelKey: 'palette.action.swReload',  descKey: 'palette.action.swReload.desc',
     aliases: ['cache','update','refresh','sw','service-worker','neu-laden'],
     run: () => {
@@ -527,7 +527,7 @@ export function featureCtx() {
     cloudModelEffective: (window.Alpine.store('config')?.effectiveProviderClass || 'cloud') === 'cloud',
     config: configFlags(),
     // Leiste neben dem Notebook-Editor (action.page*); die Ablage gibt es mit Buch überall.
-    pageAside: Object.fromEntries(['chat', 'ideen', 'ablage', 'kontinuitaet'].map(s => [s, s === 'ablage' ? !!nav.selectedBookId && !root.focusActive : !!root.canOpenPageAside?.(s)])),
+    pageAside: Object.fromEntries(['chat', 'ideen', 'ablage', 'kontinuitaet', 'reference', 'peek'].map(s => [s, s === 'ablage' ? !!nav.selectedBookId && !root.focusActive : !!root.canOpenPageAside?.(s)])),
   };
 }
 export function configSatisfied(feature, config) {

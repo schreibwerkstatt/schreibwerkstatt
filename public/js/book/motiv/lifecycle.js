@@ -92,7 +92,7 @@ export const lifecycleMethods = {
     const nav = this.$store.nav;
     if (String(nav.motivId) !== String(id)) return;
     nav.motivId = this.selectedMotifId ?? null;
-    window.__app.setStatus(window.__app.t('app.entryGone'), false, 6000);
+    window.__app._notifyGone('app.entryGone');
     window.__app._syncUrlNow();
   },
 

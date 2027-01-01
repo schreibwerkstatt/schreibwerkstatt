@@ -38,7 +38,7 @@
   <div class="organizer-toolbar" x-effect="if ($app.showBookOrganizerCard) $app.ensurePageSummaries()">
     <span class="search-affix">
       <svg class="icon" aria-hidden="true"><use href="/icons.svg#search"/></svg>
-      <input type="text" x-model="organizerSearch"
+      <input type="text" data-hotkey="filterSearch" x-model="organizerSearch"
              :placeholder="$app.t('bookOrganizer.searchPlaceholder')"
              :aria-label="$app.t('bookOrganizer.searchPlaceholder')"
              class="page-search"

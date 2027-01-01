@@ -163,8 +163,14 @@
 
   <!-- Preview + optional Befunde: Layout wird zum Split, sobald geprüft wurde.
        editMode zeigt contenteditable statt Preview (Findings bleiben rechts sichtbar). -->
-  <div class="editor-body-wrap" :class="{ 'lektorat-split': checkDone, 'comments-split': pageCommentRailOpen && !checkDone }">
-    <div class="editor-preview-wrap" :class="checkDone ? 'lektorat-split-preview' : ''">
+  <!-- Befunde hinter die Leiste zurückgetreten (editor/lektorat-tuck.js). -->
+  <div class="findings-tucked" x-show="findingsTucked && !focusActive" x-cloak>
+    <button type="button" class="btn-compact findings-tucked-btn" @mousedown.prevent @click="showTuckedFindings()"
+            :data-tip="t('editor.findings.showListTip')"
+            x-text="tn('editor.findings.showList', lektoratFindings.length)"></button>
+  </div>
+  <div class="editor-body-wrap" x-resize="measureFindingsRoom($width)" :class="{ 'lektorat-split': checkDone && !findingsTucked, 'comments-split': pageCommentRailOpen && !checkDone }">
+    <div class="editor-preview-wrap" :class="checkDone && !findingsTucked ? 'lektorat-split-preview' : ''">
       <!-- Titel-Kopf des Beitrags (nur publizistische Buecher). Steht ueber
            BEIDEN Koerpern, weil er in Lese- und Bearbeitungsmodus gehoert. -->
       <div id="partial-editor-page-head" class="display-contents"></div>

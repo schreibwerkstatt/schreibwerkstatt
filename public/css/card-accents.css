@@ -45,6 +45,7 @@
   .card--songs            { --card-accent: var(--card-accent-songs); }
   .card--folderimport     { --card-accent: var(--card-accent-folderimport); }
   .card--kontinuitaet,
+  .card--section-peek      { --card-accent: var(--card-accent-kapitel); }
   .card--kontinuitaet-aside { --card-accent: var(--card-accent-kontinuitaet); }
   .card--tagebuchRueckblick { --card-accent: var(--card-accent-tagebuchRueckblick); }
   .card--szenen           { --card-accent: var(--card-accent-szenen); }

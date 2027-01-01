@@ -49,6 +49,7 @@ import { registerBookChatCard } from '../cards/book-chat-card.js';
 import { registerChatHistorySearch } from '../chat/chat-history-search.js';
 import { registerKontinuitaetCard } from '../cards/kontinuitaet-card.js';
 import { registerKontinuitaetAsideCard } from '../cards/kontinuitaet-aside-card.js';
+import { registerSectionPeekCard } from '../cards/section-peek-card.js';
 import { registerErzaehlprofilCard } from '../cards/erzaehlprofil-card.js';
 import { registerTagebuchRueckblickCard } from '../cards/tagebuch-rueckblick-card.js';
 import { registerBookSettingsCard } from '../cards/book-settings-card.js';
@@ -130,6 +131,7 @@ import { registerAnalysisStand } from '../analysis-stand.js';
 import { registerPageCopresence } from '../page-copresence.js';
 import { registerJobProgress } from '../job-progress.js';
 import { registerIdeeCapture } from '../book/idee-capture.js';
+import { registerAiTextBubble } from '../cards/ai-text-bubble-card.js';
 import { registerChatIdeeSelection } from '../chat/chat-idee-selection.js';
 import { registerSemanticFeedback } from '../semantic-feedback.js';
 import { registerSemanticLearningStatus } from '../semantic-learning-status.js';
@@ -140,6 +142,7 @@ import { registerUnsavedDirective } from '../unsaved.js';
 import { handleEditPanelKeydown, handleEnterKey } from '../utils/keys.js';
 import { handleEditOutside } from '../row-click.js';
 import { fitTextareaHeight } from '../utils/textarea.js';
+import { measureClamp } from '../utils/text-clamp.js';
 
 // Magics, die Sub-Komponenten/Partials den Zugriff auf Root + Sync-Provider geben.
 export function registerAppMagics() {
@@ -158,6 +161,9 @@ export function registerAppMagics() {
   // (utils/textarea.js#fitTextareaHeight). Für Felder, deren Polster beim Fokus
   // wechselt: auch an @focus/@blur hängen.
   Alpine.magic('fitHeight', (el) => () => fitTextareaHeight(el));
+  // Magic `$clampNeeded($height, long)` — gehört der Text gekappt? Aus x-resize am
+  // inneren Textelement (utils/text-clamp.js).
+  Alpine.magic('clampNeeded', (el) => (height, prev) => measureClamp(el, height, prev));
   // Magic `$app` — verweist auf die `lektorat`-Root-Komponente am body. In
   // Alpine ist `$root` das nächste x-data-Element (bei Sub-Komponenten also die
   // Sub selbst), nicht die Top-Level-Komponente. Sub-Komponenten und Partials
@@ -248,6 +254,7 @@ export function registerAllCards() {
   registerDruckreifeCard();
   registerKontinuitaetCard();
   registerKontinuitaetAsideCard();
+  registerSectionPeekCard();
   registerErzaehlprofilCard();
   registerTagebuchRueckblickCard();
   registerEreignisseCard();
@@ -319,6 +326,7 @@ export function registerAllCards() {
   registerPageCopresence();
   registerJobProgress();
   registerIdeeCapture();
+  registerAiTextBubble();
   registerChatIdeeSelection();
   registerSemanticFeedback();
   registerSemanticLearningStatus();

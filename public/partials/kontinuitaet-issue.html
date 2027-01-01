@@ -50,7 +50,8 @@
          hier und die Stufe der Idee bleiben getrennt. -->
     <span class="row-end"><button type="button" x-show="!issue.resolved && !issue.dismissed && !issue.discarded" x-idee-capture="kontinuitaetIdeeSpec(issue)"></button><span class="row-expand row-expand--marker" aria-hidden="true"><span class="history-chevron" :class="{ open: selectedKontinuitaetIssueKey === kontinuitaetIssueKey(issue, i) }"></span></span></span>
   </div>
-  <div x-show="selectedKontinuitaetIssueKey === kontinuitaetIssueKey(issue, i)" class="entity-detail" x-cloak>
+  <div x-show="selectedKontinuitaetIssueKey === kontinuitaetIssueKey(issue, i)" class="entity-detail" x-cloak
+       x-ai-text="{ ...kontinuitaetIdeeSpec(issue), title: $app.t('kontinuitaet.title') }">
     <p x-show="issue.beschreibung" x-text="issue.beschreibung" class="entity-detail-text"></p>
     <div x-show="issue.empfehlung" class="entity-meta-row kontinuitaet-empfehlung">
       <span class="entity-meta-label kontinuitaet-empfehlung-label" x-text="$app.t('kontinuitaet.empfehlung')"></span>

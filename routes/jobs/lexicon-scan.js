@@ -30,37 +30,8 @@ const { runTask } = require('../../lib/worker-task');
 
 const lexiconScanRouter = express.Router();
 
-// Gespeicherte Referenz-Frequenztabelle (`book_lexicon.freq_json`). Nur für die
-// Keyness ANDERER Bücher — nicht für die Anzeige.
-//
-// Gekappt wird über eine MINDESTHÄUFIGKEIT, nicht über einen Rang. Der Unterschied
-// ist nicht kosmetisch: bei einem Rangdeckel liegt die Kappungsgrenze irgendwo im
-// zweistelligen Bereich, und ein Wort, das die Referenz deshalb nicht kennt, sieht
-// aus wie ein Wort, das es dort nie gibt. Solange die Keyness nur eine Spalte war,
-// blieb das eine dokumentierte Ungenauigkeit; seit sie über die AUSWAHL der Wortliste
-// mitentscheidet, wäre es ein systematischer Fehler — die Auswahl würde bevorzugt
-// Terme greifen, deren Wert allein aus der Kappung stammt.
-// Bei 3 ist der verbleibende Fehler auf zwei Vorkommen begrenzt. Der Rangdeckel
-// bleibt als Notbremse gegen ein absurd langes Buch stehen; greift er, steigt die
-// Kappungsgrenze wieder — `loadReferenceCorpus` liest sie pro Buch aus der Tabelle
-// selbst (`upper`) und die Auswahl wird von allein vorsichtiger.
-const REF_MIN_COUNT = 3;
-const REF_TERM_LIMIT = 40000;
-
 // Nach jedem Yield-Punkt prüfen, ob der User abgebrochen hat.
 const _checkAbort = (signal) => throwIfAborted(signal, 'Abgebrochen');
-
-// Referenztabelle dieses Buchs: alle Terme ab der Mindesthäufigkeit, absteigend
-// sortiert (damit ein greifender Notbremsen-Deckel die seltensten trifft).
-function _buildFreqJson(freq) {
-  const rows = [...freq.entries()]
-    .filter(([, count]) => count >= REF_MIN_COUNT)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, REF_TERM_LIMIT);
-  const obj = {};
-  for (const [term, count] of rows) obj[term] = count;
-  return JSON.stringify(obj);
-}
 
 async function runLexiconScanJob(jobId, bookId, userEmail, opts = {}) {
   const log = makeJobLogger('lexicon-scan', userEmail, bookId, jobId);
@@ -89,31 +60,16 @@ async function runLexiconScanJob(jobId, bookId, userEmail, opts = {}) {
     }
 
     updateJob(jobId, { statusText: 'job.phase.lexiconLoad', statusParams: { count: metas.length } });
-    const loaded = await contentStore.loadPagesBatch(metas.map(m => ({ id: m.id })), ctx, {
-      onError: (p, e) => { log.warn(`Seite ${p.id} nicht ladbar: ${e.message}`); return null; },
-    });
-    _checkAbort(signal);
-
-    const chapterById = new Map(metas.map(m => [m.id, m.chapterId]));
-    const pages = [];
-    for (const pd of loaded) {
-      if (!pd) continue;
-      pages.push({ page_id: pd.id, chapter_id: chapterById.get(pd.id) ?? null, html: pd.html || '' });
-    }
-
-    updateJob(jobId, { statusText: 'job.phase.lexiconMeasure' });
-    // Neben dem Server (lib/worker-task/tasks.js#analyzeLexicon): Zählung und
-    // Wendungen eines grossen Buchs sind mehrere Sekunden am Stück.
-    const { reference, ...result } = await runTask('analyzeLexicon', [pages, {
-      bookId, language, nameStopwords: names.stopwords, figures: names.figures,
-    }], { signal });
+    // Neben dem Server (lib/lexicon/scan-book.js): Zählung und Wendungen eines grossen
+    // Buchs sind mehrere Sekunden am Stück, und auch der Text wird erst dort gelesen.
+    const { reference, ...result } = await runTask('analyzeLexicon', [
+      metas.map(m => ({ id: m.id, chapterId: m.chapterId })),
+      { bookId, userEmail, language, nameStopwords: names.stopwords, figures: names.figures },
+    ], { signal, onProgress: () => updateJob(jobId, { statusText: 'job.phase.lexiconMeasure' }) });
     _checkAbort(signal);
 
     result.stats.content_sig = sig;
     result.stats.input_sig = inputSig;
-    // Referenz in der Einheit der Wortlisten (Grundformen bei Deutsch), sonst
-    // verglichen die anderen Bücher „gehen" mit „ging".
-    result.stats.freq_json = _buildFreqJson(result.termFreq || result.freq);
     lexiconDb.replaceBookLexicon(bookId, result);
     // Jüngste Tageszeile des Verlaufs auf den frischen Stand ziehen — nach dem
     // Nachtlauf ist das der Vortag (db/lexicon.js#stampLexiconLatest).

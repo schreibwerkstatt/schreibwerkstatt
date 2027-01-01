@@ -21,7 +21,7 @@
       <div x-data="{ menuCtx: actionMenuTarget.ctx, statusOnly: actionMenuTarget.only === 'status' }">
         <div class="context-menu-header" x-show="!statusOnly" x-text="item.title || kindLabel(item.kind)"></div>
         <div x-show="!statusOnly">
-        <!-- Bearbeiten: derselbe Weg wie der Titel der Listenzeile (Zeile
+        <!-- Bearbeiten: derselbe Weg wie der Knopf in der offenen Zeile (Zeile
              aufgeklappt im Bearbeiten-Modus). Steht das Fundstueck schon im
              Formular, entfaellt der Eintrag. -->
         <template x-if="!(detailEditing && detailItemId === item.id)">

@@ -1,3 +1,5 @@
+import { EVT } from './events.js';
+
 // Spaltengriff (ARIA «Window Splitter»): Ziehen, Pfeiltasten, Home/End,
 // Doppelklick setzt zurück. Geteilt von Seitenbaum (app-chrome.js) und der
 // Leiste eines `.aside-split` (aside-resize.js) — beide unterscheiden sich nur
@@ -16,7 +18,13 @@
 // Pfeiltasten bewegen den Griff, nicht den Wert: auf einer rechten Spalte
 // verbreitert «←». Während des Ziehens trägt <body> `.col-resizing`
 // (twocolumn.css: Cursor, keine Textauswahl, Iframes ohne Pointer).
+//
+// Optik: `.col-resize-handle` (components/col-resize.css). Der Aufrufer setzt
+// `aria-label` und `data-tip` (`colResize.tip`); der Tooltip steht auf Höhe des
+// Zeigers, weil der Griff höher als das Fenster sein kann.
 export function bindColumnResize(handle, { min, max, measure, apply, persist, reset, grow = 1 }) {
+  handle.classList.add('col-resize-handle');
+  handle.dataset.tipAt = 'pointer';
   handle.setAttribute('role', 'separator');
   handle.setAttribute('aria-orientation', 'vertical');
   handle.setAttribute('aria-valuemin', String(min));
@@ -29,6 +37,7 @@ export function bindColumnResize(handle, { min, max, measure, apply, persist, re
   let dragging = false;
   let startX = 0;
   let startW = 0;
+  let tip = null; // Tooltip-Text, während des Ziehens abgenommen
 
   const onMove = (e) => {
     if (!dragging) return;
@@ -37,6 +46,7 @@ export function bindColumnResize(handle, { min, max, measure, apply, persist, re
   const onUp = () => {
     if (!dragging) return;
     dragging = false;
+    if (tip !== null) handle.dataset.tip = tip;
     handle.classList.remove('dragging');
     document.body.classList.remove('col-resizing');
     window.removeEventListener('pointermove', onMove);
@@ -50,6 +60,9 @@ export function bindColumnResize(handle, { min, max, measure, apply, persist, re
     dragging = true;
     startX = e.clientX;
     startW = measure();
+    tip = handle.dataset.tip ?? null;
+    delete handle.dataset.tip;
+    window.dispatchEvent(new CustomEvent(EVT.TOOLTIP_HIDE));
     handle.classList.add('dragging');
     document.body.classList.add('col-resizing');
     window.addEventListener('pointermove', onMove);

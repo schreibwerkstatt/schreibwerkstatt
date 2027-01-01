@@ -75,7 +75,7 @@
   <!-- Filter -->
   <div x-show="$store.catalog.globalZeitstrahl.length > 0" class="filter-bar">
     <span class="filter-search-wrap">
-      <input type="text" x-model.debounce.200ms="$store.catalogUi.ereignisseFilters.suche" :placeholder="$app.t('common.search')" :aria-label="$app.t('common.search')" class="filter-search-input">
+      <input data-hotkey="filterSearch" type="text" x-model.debounce.200ms="$store.catalogUi.ereignisseFilters.suche" :placeholder="$app.t('common.search')" :aria-label="$app.t('common.search')" class="filter-search-input">
       <button type="button" class="search-clear--icon" x-show="$store.catalogUi.ereignisseFilters.suche" @click="$store.catalogUi.ereignisseFilters.suche=''" :aria-label="$app.t('search.clear')" :data-tip="$app.t('search.clear')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
     </span>
     <div x-data="catalogFilter('figur')"
@@ -186,7 +186,7 @@
              chapters: ev.kapitel.map((n, i) => ({ chapter_id: ev.chapter_ids?.[i], name: n })), all: true }))">
             <!-- @include entry-places -->
           </div>
-          <div x-show="ev.bedeutung" class="gz-bedeutung" x-text="ev.bedeutung"></div>
+          <div x-ai-text="{ title: $app.t('events.title') + ' «' + ev.ereignis + '»', pageId: ev.page_ids?.[0], chapterId: ev.chapter_ids?.[0] }" x-show="ev.bedeutung" class="gz-bedeutung" x-text="ev.bedeutung"></div>
           <div class="entity-refs gz-figuren-row">
             <template x-for="(fref, fi) in ev.figuren" :key="fi">
               <button type="button" class="entity-ref" x-entity-ref="{ type: 'figur', id: fref.id, name: fref.name }"></button>

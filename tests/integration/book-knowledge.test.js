@@ -6,7 +6,7 @@
 //   - list_chapters: `inhalt` (Tupel mit Inhaltsangabe, veraltet markiert, fehlende
 //     im Hinweis), `chapter_id` (Teilbaum), `zeitraum` (datierte Abschnitte + Rückblicke).
 //   - search_passages mit `zeitraum`.
-//   - get_location_profile: Abschnitte per Namensscan; list_world_facts: page_id aus `seite`.
+//   - get_location_profile: Abschnitte aus dem Erwähnungs-Index; list_world_facts: page_id aus `seite`.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -430,8 +430,9 @@ test('search_passages: 0 Treffer einer Wortfolge → Hinweis, breiter zu suchen;
   assert.doesNotMatch(off.hint, /search_similar/);
 });
 
-test('get_location_profile: Abschnitte per Namensscan; list_world_facts: page_id aus seite', async () => {
+test('get_location_profile: Abschnitte aus dem Erwähnungs-Index; list_world_facts: page_id aus seite', async () => {
   db.prepare(`INSERT INTO locations (book_id, loc_id, name, user_email, updated_at) VALUES (?, 'loc_genua', 'Genua (Italien)', ?, '2026-01-01T00:00:00.000Z')`).run(BOOK, U);
+  await require('../../lib/catalog-mentions').refreshCatalogMentions(BOOK);
   const r = await call('get_location_profile', { loc_id: 'loc_genua' });
   assert.equal(r.total_abschnitte, 2);
   assert.deepEqual(r.abschnitte.map(a => a.page_name), ['Ankunft', 'Abschied']);
@@ -467,7 +468,7 @@ test('page-summaries: transienter Connect-Timeout beim ersten Call → Job wiede
   assert.ok(db.prepare('SELECT inhalt FROM page_summaries WHERE page_id = ?').get(930901).inhalt.includes('Bahnhof'));
 });
 
-test('Hilfsfunktionen: Bündelung, Antwort-Prüfung, Namensformen, Wortgrenzen', () => {
+test('Hilfsfunktionen: Bündelung, Antwort-Prüfung', () => {
   const { batchSections, parseAngaben } = require('../../routes/jobs/page-summaries');
   const sec = (n, len) => ({ id: n, text: 'x'.repeat(len) });
   assert.deepEqual(batchSections([sec(1, 10), sec(2, 10), sec(3, 10)], { maxSections: 2 }).map(b => b.map(s => s.id)), [[1, 2], [3]]);
@@ -475,8 +476,4 @@ test('Hilfsfunktionen: Bündelung, Antwort-Prüfung, Namensformen, Wortgrenzen',
   const angaben = parseAngaben({ angaben: [{ nr: 1, inhalt: '  a  b ' }, { nr: 1, inhalt: 'doppelt' }, { nr: 7, inhalt: 'fremd' }, { nr: 2, inhalt: '' }] },
     [{ nr: 1 }, { nr: 2 }]);
   assert.deepEqual([...angaben], [[1, 'a b']]);
-
-  const { locationNamePatterns, countMentions } = require('../../routes/jobs/chat-tools/location-mentions');
-  assert.deepEqual(locationNamePatterns({ name: 'Genua (Italien)', ki_name: 'genua' }, ['La Superba', 'Ge']), ['Genua', 'La Superba']);
-  assert.equal(countMentions('Genua, genua! Genuas Hafen. In Genua.', ['Genua']), 3);
 });

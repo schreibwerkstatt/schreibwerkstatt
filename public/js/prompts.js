@@ -400,6 +400,7 @@ export {
 export {
   buildRueckblickPrompt,
   buildRueckblickReducePrompt,
+  RUECKBLICK_PROMPT_REV,
   SCHEMA_RUECKBLICK,
   SCHEMA_RUECKBLICK_SYNTH,
 } from './prompts/tagebuch.js';

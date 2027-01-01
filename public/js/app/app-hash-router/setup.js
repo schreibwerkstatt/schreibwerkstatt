@@ -54,6 +54,10 @@ export const hashSetupMethods = {
       () => this.$store.nav.rueckblickEntryId,
       // Motiv: Auswahl → #…/motiv/<motivId> (push, je Motiv ein Schritt).
       () => this.$store.nav.motivId,
+      // Bewertung aufklappen → #…/bewertung/<reviewId>, #…/kapitel/<chapterId>/<reviewId>
+      // (push per Klick).
+      () => this.$store.nav.bookReviewOpen,
+      () => this.$store.nav.kapitelReviewOpen,
       () => this.$store.nav.searchScope,
       // Reiter-Permalinks (URL_TABS): ein Eintrag je Karte, Wert = aktiver Reiter.
       () => Object.entries(this.$store.nav.cardTab).join('|'),

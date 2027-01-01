@@ -6,18 +6,9 @@ const { listDeltaSongs, detachSongs } = require('../../../../db/komplett-delta-s
 const { listPageNamesForBook } = require('../../../../db/content-names');
 const { songTitleKey } = require('../../../../db/songs');
 const { createPacer } = require('../../../../lib/yield-loop');
+const { containsWord } = require('../../../../lib/text-search');
 const { geleseneFassungen } = require('../textstand');
 const searchIndex = require('../../../../lib/search');
-
-const _WORT = /[\p{L}\p{N}]/u;
-/** Steht der Titel als eigenes Wort im Text? «Air» nicht in «Airline». Beide normalisiert. */
-function _enthaelt(text, titel) {
-  for (let i = text.indexOf(titel); i >= 0; i = text.indexOf(titel, i + 1)) {
-    const vor = text[i - 1], nach = text[i + titel.length];
-    if (!(vor && _WORT.test(vor)) && !(nach && _WORT.test(nach))) return true;
-  }
-  return false;
-}
 
 /** Welche Kapitel-Bezüge haben ihren Text verloren? Rein bis auf die Atempausen.
  *  @param {Array} p.songs    listDeltaSongs
@@ -38,10 +29,10 @@ async function verschwundeneSongs({ songs, vorher, heute, gesehen }) {
     const titel = songTitleKey(s);
     if (!titel || gesehen.has(s.id)) continue;
     const frueher = new Set();
-    for (const p of alt) { if (s.kapitel.includes(p.chapterId) && _enthaelt(p.text, titel)) frueher.add(p.chapterId); await pace(); }
+    for (const p of alt) { if (s.kapitel.includes(p.chapterId) && containsWord(p.text, titel)) frueher.add(p.chapterId); await pace(); }
     if (!frueher.size) continue;
     const jetzt = new Set();
-    for (const p of neu) { if (_enthaelt(p.text, titel)) jetzt.add(p.chapterId); await pace(); }
+    for (const p of neu) { if (containsWord(p.text, titel)) jetzt.add(p.chapterId); await pace(); }
     const kapitel = [...frueher].filter(c => !jetzt.has(c));
     // Ohne Kapitel fiele der Song weg. Steht der Titel noch irgendwo, bleibt er samt Bezug.
     if (!kapitel.length || (jetzt.size && kapitel.length === s.kapitel.length)) continue;

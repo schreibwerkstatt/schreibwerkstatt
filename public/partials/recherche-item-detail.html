@@ -11,11 +11,13 @@
      items.js#onDetailClickOutside. -->
 <div class="research-detail" @click.outside="$editOutside($event, () => onDetailClickOutside(item))">
 
-  <!-- Verknuepfen/KI-Vorschlaege/Abgleich + bestehende Verknuepfungen und Tags:
+  <!-- Bearbeiten (nur im Lesen), Verknuepfen/KI-Vorschlaege/Abgleich + bestehende Verknuepfungen und Tags:
        in BEIDEN Modi bedienbar, oben statt am Textende — bei langem Fund ohne
        Scrollen sichtbar. -->
   <div class="research-detail__links">
     <div class="research-detail__link-actions">
+      <button type="button" class="icon-btn icon-btn--ghost research-detail__edit" x-show="!detailEditing" @click="openDetail(item, { edit: true })" :disabled="busy"
+              :data-tip="$app.t('recherche.edit')" :aria-label="$app.t('recherche.edit')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg></button>
       <button type="button" class="icon-btn icon-btn--ghost research-link-add" @click="openLinkPicker(item, $el)"
               :data-tip="$app.t('recherche.link.add')" :aria-label="$app.t('recherche.link.add')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#link"/></svg></button>
       <button type="button" class="icon-btn icon-btn--ghost" @click="suggestLinks(item)" :disabled="busy || suggestBusy(item.id)"
@@ -63,14 +65,17 @@
   <!-- Lesen: Lesegroesse, langer Text gekappt (ein erfasster Artikel hat bis zu
        20 000 Zeichen und schoebe sonst die ganze Liste weg). `full` lebt lokal:
        das umgebende x-if baut den Block bei jedem Aufklappen neu, also startet
-       jede Zeile wieder gekappt. Schwelle per Zeichenzahl statt Messung. -->
+       jede Zeile wieder gekappt. Gemessen wird das innere Element: seine Hoehe
+       aendert sich durch die Kappung nicht, der Observer loest sich also nicht
+       selbst wieder aus. -->
   <div class="research-detail__textwrap" x-show="!detailEditing && item.body"
-       x-data="{ full: false }">
+       x-data="{ full: false, long: false }">
     <div class="research-detail__text"
-         :class="{ 'research-detail__text--quote': item.kind === 'quote', 'research-detail__text--clamped': !full && isLongBody(item) }"
-         x-html="itemBodyHtml(item)"></div>
-    <button type="button" class="text-link research-detail__more" x-show="isLongBody(item)" x-cloak
-            :aria-expanded="full" @click="full = !full"
+         :class="{ 'research-detail__text--quote': item.kind === 'quote', 'text-clamp': !full && long }">
+      <div x-html="itemBodyHtml(item)" x-resize="long = $clampNeeded($height, long)"></div>
+    </div>
+    <button type="button" class="text-link research-detail__more" x-show="long" x-cloak
+            :aria-expanded="full" @click="full = !full; if (!full) keepRowInView(item.id)"
             x-text="full ? $app.t('recherche.detail.textLess') : $app.t('recherche.detail.textMore')"></button>
   </div>
 

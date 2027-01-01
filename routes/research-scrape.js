@@ -20,6 +20,7 @@ const express = require('express');
 const { db } = require('../db/connection');
 const { emitItem, setUrlLabel } = require('../db/research-items');
 const { toIntId } = require('../lib/validate');
+const { words } = require('../lib/text-search');
 const { sessionEmail } = require('../lib/acl');
 const { scopedItem } = require('./research-acl');
 const { NOW_ISO_SQL } = require('../db/now');
@@ -55,7 +56,7 @@ const ERROR_MAP = {
 // Seiten der erste Satz des Artikels mit anderer Interpunktion, und der soll
 // nicht zweimal im Fundstueck stehen.
 function _cmp(s) {
-  return String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  return words(s).join(' ');
 }
 
 // Unter dieser Laenge (Vergleichsform) ist eine Beschreibung zu unspezifisch

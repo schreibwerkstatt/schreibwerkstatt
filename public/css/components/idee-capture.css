@@ -1,7 +1,6 @@
 @layer components {
 /* «Als Idee festhalten» (book/idee-capture.js): ein Ghost-Icon-Knopf an
-   jedem festhaltbaren Analyse-Befund — Kapitel-/Buchbewertung, Kontinuität,
-   Redundanz, Erzählprofil, Plot-, Motiv- und Figur-Prüfung. Optik nur hier; die Karten liefern höchstens die
+   festhaltbaren Analyse-Befunden — Kontinuität, Redundanz, Erzählprofil, Plot-, Motiv- und Figur-Prüfung. Optik nur hier; die Karten liefern höchstens die
    Position im eigenen Zeilenlayout. */
 
 /* Ohne Schreibrecht (Direktive): `.icon-btn--ghost` überstimmt sonst das UA-[hidden]. */
@@ -25,8 +24,4 @@
 }
 /* Einzeilige Punkte: ohne Zusatzabstand stossen die Kacheln fast aneinander. */
 .bullet-list li:has(> .idee-capture-btn) + li:has(> .idee-capture-btn) { margin-top: var(--space-xs); }
-
-/* Empfehlungen (book/review.js): dritte Spalte der Kopfzeile. */
-.rec-item:has(> .idee-capture-btn) { grid-template-columns: auto 1fr auto; }
-.rec-item > .idee-capture-btn { grid-column: 3; grid-row: 1; align-self: center; }
 }

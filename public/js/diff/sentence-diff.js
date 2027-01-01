@@ -12,18 +12,20 @@
 // Pure — kein DOM, kein Alpine. Ein- und Ausgabe sind rohe Teile
 // `[{ t: 'eq'|'del'|'add', v }]` (word-diff.js); markiert wird danach (diff-parts.js).
 
+import { words } from '../shared/text-search/words.js';
+
 // Satzende im Gleichtext: Satzzeichen, optional schliessende Anführung/Klammer
 // (jede Sprache: „…“, »…«, “…”),
 // dann Whitespace — oder ein Zeilenumbruch. Satzgrenzen in einer Änderung zählen
 // nicht: reicht eine Änderung über ein Satzende, bleiben beide Sätze zusammen.
 const SENTENCE_END = /[.!?…][»«"'“”‘’)\]]*\s+|\n+/g;
 
-const WORD_RE = /[\p{L}\p{N}]+/gu;
-const _words = s => (s.match(WORD_RE) || []).length;
-
 // Ab hier gilt ein Satz als umgeschrieben: mehr als ein Drittel seiner Wörter
 // (alt + neu) geändert und mindestens drei geänderte Wörter — ein einzelnes
 // ersetztes Wort (zwei geänderte) bleibt immer ein Wort-Diff, auch im Kurzsatz.
+// Und es müssen Wörter weggefallen UND dazugekommen sein: wird nur ergänzt (oder
+// nur gestrichen), steht der bleibende Text unverändert da — als Block erschiene
+// er gestrichen und gleich wieder eingefügt.
 const REWRITE_SHARE = 1 / 3;
 const REWRITE_MIN_WORDS = 3;
 
@@ -49,13 +51,11 @@ export const sentenceChanged = s => s.some(p => p.t !== 'eq');
 
 /** Ist der Satz so stark geändert, dass er als Ganzes gezeigt wird? */
 export function sentenceRewritten(s) {
-  let changed = 0;
-  let total = 0;
-  for (const p of s) {
-    const n = _words(p.v);
-    total += p.t === 'eq' ? 2 * n : n;   // Gleichtext steht in alt und neu
-    if (p.t !== 'eq') changed += n;
-  }
+  const n = { eq: 0, del: 0, add: 0 };
+  for (const p of s) n[p.t] += words(p.v).length;
+  if (!n.del || !n.add) return false;
+  const changed = n.del + n.add;
+  const total = 2 * n.eq + changed;   // Gleichtext steht in alt und neu
   return changed >= REWRITE_MIN_WORDS && changed > total * REWRITE_SHARE;
 }
 

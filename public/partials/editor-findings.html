@@ -2,7 +2,7 @@
      Der Partial-Container in editor.html hat `display: contents`, damit
      DIESER Wrapper direkter Grid-Nachbar von .lektorat-split-preview bleibt. -->
 <div x-data="lektoratFindingsCard"
-     x-show="$app.checkDone"
+     x-show="$app.checkDone && !$app.findingsTucked"
      class="lektorat-split-findings">
   <!-- Kopfzeile, auch ohne Befunde; klebt im Split beim Scrollen (lektorat.css). -->
   <div class="card-section-head lektorat-findings-head">
@@ -217,5 +217,5 @@
   </template>
 
   <!-- Szenen, Stilanalyse & Fazit; «Im Chat besprechen» per Delegation -->
-  <div x-html="$app.analysisOut" @click="$app.onLektoratAnalysisClick($event)"></div>
+  <div x-html="$app.analysisOut" x-ai-text="{ title: $app.t('aiTextBubble.lektorat', { page: $app.currentPage?.name || '' }), pageId: $app.currentPage?.id }" @click="$app.onLektoratAnalysisClick($event)"></div>
 </div>

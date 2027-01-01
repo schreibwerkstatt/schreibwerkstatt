@@ -1,0 +1,12 @@
+@layer components {
+/* === Gekappter Lesetext mit Umschalter «Ganzen Text anzeigen» ===
+   Zeigt --clamp-lines Zeilen, unten ausgeblendet. --clamp-lines steht an der
+   Feldklasse; ob überhaupt gekappt wird, misst utils/text-clamp.js.
+   max-height statt line-clamp: line-clamp staucht auch das innere Element,
+   dessen Höhe gemessen wird, und zählt Block-Absätze uneinheitlich. */
+.text-clamp {
+  max-height: calc(var(--clamp-lines) * 1lh);
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, #000 70%, transparent);
+}
+}

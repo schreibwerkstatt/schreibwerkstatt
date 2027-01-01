@@ -37,6 +37,13 @@ test('Vorschlags-Anhang nennt die Vorschläge mit Status', () => {
   assert.match(note, /\[offen\] «schläft» → «döst»/);
 });
 
+test('Vorschlags-Anhang: von Hand Eingearbeitetes ist nicht «offen»', () => {
+  const note = formatProposalNote(VORSCHLAEGE, { workedIn: () => true });
+  assert.match(note, /\[vom Autor in eigenen Worten eingearbeitet\] «schläft»/);
+  assert.match(note, /\[übernommen\] «bellt laut»/);
+  assert.match(note, /\[verworfen\] «Die Katze»/);
+});
+
 test('Ideen-Anhang nennt die Ideen mit Status', () => {
   const note = formatIdeenNote([
     { type: 'idee_create', fields: { content: 'Alter prüfen' } },

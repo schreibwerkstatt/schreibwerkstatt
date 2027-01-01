@@ -179,3 +179,33 @@ test('Vorgänger über eine Lücke wird als solcher benannt', () => {
   assert.match(luecke, /Zeiträume ohne Rückblick/);
   assert.doesNotMatch(luecke, /unmittelbar vorangegangenen/);
 });
+
+const viele = (n, zeichen = 2000) => Array.from({ length: n }, (_, i) => ({ datum: `2024-03-${String(i + 1).padStart(2, '0')}`, titel: '', text: 'x'.repeat(zeichen) }));
+
+test('Umfang folgt dem Material: Absätze und Höchstzahl bemerkenswerter Tage', () => {
+  const kurz = buildRueckblickPrompt(ENTRIES, { zeitraum: '2024-03' });
+  assert.match(kurz, /1 kurzer Absatz/);
+  assert.match(kurz, /höchstens 1, lieber weniger/);
+  assert.doesNotMatch(kurz, /2–4 Absätze/);
+  assert.match(buildRueckblickPrompt(viele(2, 20000), { zeitraum: '2024-03' }), /2–4 Absätze/, 'wenige, aber lange Einträge');
+  const monat = buildRueckblickPrompt(viele(20), { zeitraum: '2024-03' });
+  assert.match(monat, /2–4 Absätze/);
+  assert.match(monat, /höchstens 5, lieber weniger/);
+  const jahr = buildRueckblickReducePrompt([], { zeitraum: '2024', anzahl: 200, zeichen: 400000 });
+  assert.match(jahr, /4–6 Absätze/);
+  assert.match(jahr, /höchstens 10, lieber weniger/);
+  assert.doesNotMatch(jahr, /2–4 Absätze/);
+});
+
+test('Beide Pässe: die schreibende Person wird nicht genannt', () => {
+  for (const p of [buildRueckblickPrompt(ENTRIES, { zeitraum: '2024-03' }), buildRueckblickReducePrompt([], { zeitraum: '2024' })]) {
+    assert.match(p, /Nenne die schreibende Person in "zusammenfassung" und "begruendung" nicht/);
+  }
+});
+
+test('Belege übernehmen das Datum des Eintrags, auch ohne Tag', () => {
+  const p = buildRueckblickPrompt([{ datum: '2006-12', titel: '2006-12 revolution', text: 'x' }], { zeitraum: '2006-12' });
+  assert.match(p, /zeichengenau aus dem Attribut datum/);
+  assert.match(p, /ergänze keinen Tag/);
+  assert.doesNotMatch(p, /Eintragsdatum \(YYYY-MM-DD\)/);
+});

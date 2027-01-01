@@ -20,6 +20,12 @@
           <span x-text="t('pagetreeCtx.open')"></span>
         </button>
         <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                x-show="actionMenuTarget.kind === 'page' && canOpenPageAside('peek')"
+                @click="pagetreeCtxPeek()">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#columns"/></svg>
+          <span x-text="t('sectionPeek.openBeside')"></span>
+        </button>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
                 x-show="canEdit() && actionMenuTarget.kind === 'page'"
                 @click="pagetreeCtxEdit()">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>

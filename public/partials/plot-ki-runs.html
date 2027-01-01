@@ -17,7 +17,7 @@
       <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
     </button>
   </div>
-  <p class="plot-consistency-fazit" x-show="consistencyResult && consistencyResult.fazit" x-text="consistencyResult && consistencyResult.fazit"></p>
+  <p class="plot-consistency-fazit" x-ai-text="{ kind: 'plot_consistency', title: $app.t('plot.title') }" x-show="consistencyResult && consistencyResult.fazit" x-text="consistencyResult && consistencyResult.fazit"></p>
   <div x-show="consistencyResult && !consistencyResult.konflikte.length" class="card-status" x-text="$app.t('plot.consistency.noFindings')"></div>
   <!-- Typ-Filter (Befund-Typ aus dem Job, book/plot/konflikt-actions.js). Erst ab
        zwei verschiedenen Typen sinnvoll; Alt-Läufe ohne `typ` blenden ihn aus. -->
@@ -29,6 +29,7 @@
   <div class="plot-check-list">
     <template x-for="(k, idx) in (consistencyResult ? consistencyResult.konflikte : [])" :key="idx">
       <div class="plot-check-row plot-konflikt internal-link" x-show="konfliktVisible(k)"
+           x-ai-text="{ ...konfliktIdeeSpec(k), title: $app.t('plot.title') }"
            :aria-expanded="selectedKonfliktIdx === idx"
            @click="selectedKonfliktIdx = selectedKonfliktIdx === idx ? null : idx">
         <div class="plot-konflikt-head">

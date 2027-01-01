@@ -137,7 +137,7 @@ test('Motive: Motiv für Motiv und Reiter für Reiter, Reload und gelöschtes Mo
   expect(await hash(page)).toBe(`#book/${b}/motiv/${m1}/occ`);
 
   await page.evaluate((h) => { location.hash = h; }, `#book/${b}/motiv/99999999`);
-  await expect.poll(() => page.evaluate(() => window.__app.status)).toBe('Diesen Eintrag gibt es nicht mehr.');
+  await expect(page.locator('.job-toast-msg')).toHaveText('Diesen Eintrag gibt es nicht mehr.');
   await expect.poll(() => hash(page)).not.toContain('99999999');
   await page.evaluate(async (ids) => { for (const id of ids) await fetch('/motifs/' + id, { method: 'DELETE' }); }, [m1, m2]);
 });

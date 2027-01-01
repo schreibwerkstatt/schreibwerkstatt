@@ -82,10 +82,12 @@ export function cancelPendingScroll() {
 }
 
 // `target`: CSS-Selektor oder Funktion, die das Element liefert (oder null).
-// `block`: wie scrollIntoView. `tries`: Frame-Budget (~1 s).
-export function scrollToWhenReady(target, { block = 'center', tries = 60 } = {}) {
+// `block`: wie scrollIntoView, oder Funktion `(el) => block` (beim Scroll gefragt). `tries`: Frame-Budget (~1 s).
+// `onScroll(el)`: läuft mit dem Ziel, sobald der Scroll startet.
+export function scrollToWhenReady(target, { block = 'center', tries = 60, onScroll } = {}) {
   const seq = ++_seq;
   let lastOffset = null;
+  let lastHeight = null;
   let lastVv = null;
   const find = typeof target === 'function' ? target : () => document.querySelector(target);
   const step = (left) => {
@@ -95,17 +97,54 @@ export function scrollToWhenReady(target, { block = 'center', tries = 60 } = {})
       if (left > 0) requestAnimationFrame(() => step(left - 1));
       return;
     }
-    const offset = Math.round(el.getBoundingClientRect().top + window.scrollY);
+    const rect = el.getBoundingClientRect();
+    const offset = Math.round(rect.top + window.scrollY);
+    // Auch die Höhe: ein Detail, das gerade aufklappt, lässt die Oberkante stehen.
+    const height = Math.round(rect.height);
     const vvH = Math.round(window.visualViewport?.height ?? 0);
-    const settling = offset !== lastOffset || vvH !== lastVv
+    const settling = offset !== lastOffset || height !== lastHeight || vvH !== lastVv
       || _keyboardClosing() || _animating(el);
     lastOffset = offset;
+    lastHeight = height;
     lastVv = vvH;
     if (settling && left > 0) {
       requestAnimationFrame(() => step(left - 1));
       return;
     }
-    el.scrollIntoView({ behavior: 'smooth', block });
+    el.scrollIntoView({ behavior: 'smooth', block: typeof block === 'function' ? block(el) : block });
+    onScroll?.(el);
   };
   step(tries);
+}
+
+// Gewählte Listenzeile samt aufgeklapptem Detail zeigen, mit so wenig Scroll wie
+// möglich: steht alles im Bild, bleibt die Liste stehen. Was höher ist als das
+// Fenster, beginnt oben. Zeile und Detail einer `.entity-row` teilen sich den Kasten.
+// Aus einem `$nextTick` nach der Auswahl rufen: dann ist das Aufklappen angestossen.
+export function revealOpenRow(row) {
+  const box = row.matches('.entity-row') ? row.parentElement : row;
+  scrollToWhenReady(() => (box.isConnected ? box : null), {
+    block: (el) => (el.getBoundingClientRect().height > window.innerHeight ? 'start' : 'nearest'),
+  });
+}
+
+const FLASH_MS = 1600;
+
+// Listenzeile anspringen und kurz aufleuchten lassen (Permalink, neu angelegt).
+// Wartet, bis die Zeile wirklich gerendert ist: öffnet die Karte wieder, steht ihre
+// Liste schon im DOM, x-show blendet sie aber erst einen Frame später ein — ein
+// Scroll auf ein ausgeblendetes Ziel bewirkt nichts.
+export function jumpToRow(find, flashClass, { block = 'center' } = {}) {
+  scrollToWhenReady(() => {
+    const el = find();
+    return el?.getClientRects().length ? el : null;
+  }, {
+    block,
+    onScroll: (el) => {
+      el.classList.remove(flashClass);
+      void el.offsetWidth; // Reflow → Animation startet auch beim zweiten Mal neu
+      el.classList.add(flashClass);
+      setTimeout(() => el.classList.remove(flashClass), FLASH_MS);
+    },
+  });
 }

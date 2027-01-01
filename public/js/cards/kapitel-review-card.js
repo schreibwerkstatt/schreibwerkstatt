@@ -6,7 +6,7 @@
 // laufenden Reviews.
 
 import { fetchJson, escHtml, renderStars, noteTip } from '../utils.js';
-import { renderReviewHtml, chapterReviewAxesFor, reviewIdeeCaptureMethods } from '../book/review.js';
+import { renderReviewHtml, chapterReviewAxesFor } from '../book/review.js';
 import { startPoll, runningJobStatus, isCancelledJob } from './job-helpers.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { contentRepo } from '../repo/content.js';
@@ -15,9 +15,10 @@ import { tileFormatMethods } from './tile-format.js';
 import { kapitelDashboardMethods, initialKapitelDashboardState } from './kapitel-dashboard.js';
 import { lsSet } from '../safe-storage.js';
 import { EVT } from '../events.js';
-import { isSelectedBook, loadToken } from './book-guard.js';
+import { isSelectedBook } from './book-guard.js';
 import { tFetchError, jobErrorText } from '../i18n.js';
 import { runRowAdapter } from '../run-history.js';
+import { kapitelReviewEntryMethods } from '../book/kapitel-review-entries.js';
 
 function emptySlot() {
   return { loading: false, progress: 0, status: '', out: '', jobId: null, pollTimer: null };
@@ -29,6 +30,7 @@ export function registerKapitelReviewCard() {
     ...memoMethods,
     ...tileFormatMethods,
     ...kapitelDashboardMethods,
+    ...kapitelReviewEntryMethods,
     // Dashboard-Kacheln: SSoT des Startzustands ist
     // initialKapitelDashboardState() — dieselbe Quelle, die
     // resetKapitelDashboard() beim Buchwechsel zurueckschreibt.
@@ -40,7 +42,6 @@ export function registerKapitelReviewCard() {
     kapitelReviewHistory: {},
     // Lade-Token (book-guard.js#loadToken) für loadKapitelReviewHistory.
     _kapitelHistoryLoadSeq: 0,
-    selectedKapitelReviewId: null,
     _kapitelReviewByChapter: {}, // { [chapterId]: emptySlot() }
     // Per-Kapitel-Flag „Sub-Kapitel mitbewerten" (default true wenn Subs vorhanden).
     _includeSubchaptersByChapter: {},
@@ -94,7 +95,7 @@ export function registerKapitelReviewCard() {
           ? Object.fromEntries(Object.entries(ctx._kapitelReviewByChapter).filter(([, slot]) => slot.loading))
           : {};
         window.__app.kapitelReviewChapterId = '';
-        ctx.selectedKapitelReviewId = null;
+        Alpine.store('nav').kapitelReviewOpen = null;
         ctx.kapitelReviewHistory = {};
       };
 
@@ -104,7 +105,7 @@ export function registerKapitelReviewCard() {
         timerKeys: [],
         showNeedsBookId: false,
         onShow: () => this._openKapitelReview(),
-        onHide: () => { this.selectedKapitelReviewId = null; },
+        onHide: () => { Alpine.store('nav').kapitelReviewOpen = null; },
         load: (root) => this.loadKapitelReviewHistory(Alpine.store('nav').selectedBookId),
         // Buchwechsel: alles verwerfen — und, wenn die Karte dabei offen
         // bleibt (`_maybeOpenBookOverview` laesst sie stehen), gleich fuer das
@@ -124,8 +125,8 @@ export function registerKapitelReviewCard() {
           { type: EVT.JOB_FINISHED,          handler: onJobFinished },
         ],
       });
-      // Bewertungen sind beim Betreten eines Kapitels immer zugeklappt.
-      this.$watch(() => window.__app.kapitelReviewChapterId, () => { this.selectedKapitelReviewId = null; });
+      this.$watch(() => window.__app.kapitelReviewChapterId, () => this._closeForeignReview());
+      this.$watch(() => Alpine.store('nav').kapitelReviewOpen, () => this._followReview());
     },
 
     destroy() {
@@ -174,9 +175,13 @@ export function registerKapitelReviewCard() {
     renderStars(note) { return renderStars(note); },
     noteTip(note) { return noteTip(note); },
 
-    ...reviewIdeeCaptureMethods,
+    // Markierter Text der Bewertung (cards/ai-text-bubble-card.js): Ideen am Kapitel.
+    kapitelReviewAiText() {
+      const ch = this.kapitelReviewSelectedChapter();
+      return { kind: 'chapter_review', title: `${window.__app.t('kapitelReview.verdictHeading')} «${ch?.name || ''}»`, chapterId: parseInt(ch?.id, 10) || null };
+    },
     _renderKapitelReviewHtml(r) {
-      return renderReviewHtml(r, chapterReviewAxesFor(r), (k, p) => window.__app.t(k, p), { capture: window.__app.canEdit() });
+      return renderReviewHtml(r, chapterReviewAxesFor(r), (k, p) => window.__app.t(k, p));
     },
 
     startKapitelReviewPoll(jobId, chapterId) {
@@ -243,22 +248,6 @@ export function registerKapitelReviewCard() {
       if (jobId) await window.__app.cancelJob(jobId);
     },
 
-    // true = frisch geladen, null = von einem jüngeren Load (oder Buchwechsel)
-    // überholt, false = fehlgeschlagen. Ein Fehlschlag lässt den bisherigen Verlauf stehen
-    // (der Buchwechsel leert ihn im Reset).
-    async loadKapitelReviewHistory(bookId) {
-      const isCurrent = loadToken(this, '_kapitelHistoryLoadSeq', bookId);
-      try {
-        const history = await fetchJson('/history/chapter-reviews/' + bookId) || {};
-        if (!isCurrent()) return null;
-        this.kapitelReviewHistory = history;
-        return true;
-      } catch (e) {
-        console.error('[loadKapitelReviewHistory]', e);
-      }
-      return isCurrent() ? false : null;
-    },
-
     // Wird beim Öffnen der Karte (über den $watch) aufgerufen — setzt ein
     // Default-Kapitel und lädt die History.
     async _openKapitelReview() {
@@ -280,6 +269,7 @@ export function registerKapitelReviewCard() {
           this.loadKapitelReviewHistory(bookId),
           this.loadKapitelDashboard(bookId),
         ]);
+        this._revealReview();
       }
     },
 
@@ -379,21 +369,6 @@ export function registerKapitelReviewCard() {
         if (ids.has(String(it.id))) n += it.pages?.length || 0;
       }
       return n;
-    },
-
-    async deleteKapitelReview(id) {
-      const root = window.__app;
-      if (!await root.appConfirm({
-        message: root.t('kapitelReview.deleteConfirm'),
-        confirmLabel: root.t('common.delete'),
-        danger: true,
-      })) return;
-      try {
-        await fetchJson('/history/chapter-review/' + id, { method: 'DELETE' });
-        if (Alpine.store('nav').selectedBookId) await this.loadKapitelReviewHistory(Alpine.store('nav').selectedBookId);
-      } catch (e) {
-        console.error('[deleteKapitelReview]', e);
-      }
     },
 
     // Direkte + transitiv geerbte Sub-Kapitel des aktiven Kapitels, in Tree-
@@ -520,8 +495,8 @@ export function registerKapitelReviewCard() {
     kapitelReviewRunRow() {
       return runRowAdapter(this, {
         date: (e) => e.reviewed_at,
-        isOpen(e) { return this.selectedKapitelReviewId === e.id; },
-        toggle(e) { this.selectedKapitelReviewId = this.selectedKapitelReviewId === e.id ? null : e.id; },
+        isOpen(e) { return this.isReviewOpen(e.id); },
+        toggle(e) { this.toggleReview(e.id); },
         remove(e) { return this.deleteKapitelReview(e.id); },
         badges(e) {
           const d = this.kapitelReviewNoteDelta(this.kapitelReviewCurrentHistory().findIndex(x => x.id === e.id));

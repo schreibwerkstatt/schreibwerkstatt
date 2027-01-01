@@ -22,10 +22,6 @@ export function triageFilter(ctx, K) {
   };
 }
 
-// Ab hier wird ein Beitrag gekürzt (CSS: 6 Zeilen, .comment-rail__body--clamped).
-const LONG_CHARS = 320;
-const LONG_LINES = 6;
-
 export function createTriageMethods(cfg) {
   const K = cfg.keys;
   return {
@@ -96,10 +92,7 @@ export function createTriageMethods(cfg) {
       if (K.filterReviewer) this[K.filterReviewer] = '';
     },
 
-    commentBodyLong(c) {
-      const body = c?.body || '';
-      return body.length > LONG_CHARS || body.split('\n').length > LONG_LINES;
-    },
+    // Lange Beiträge sind gekappt; ob, misst das Fragment (`$clampNeeded`).
     toggleCommentBody(id) {
       this.commentExpanded = { ...this.commentExpanded, [id]: !this.commentExpanded?.[id] };
       cfg.afterRecompute?.(this);

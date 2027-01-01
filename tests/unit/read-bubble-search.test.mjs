@@ -1,8 +1,8 @@
-// Suchanfrage aus der Lese-Bubble (cards/editor-read-bubble-card.js): reine Logik.
+// Suchanfrage aus der Lese-Bubble (cards/selection-bubble.js): reine Logik.
 // Das Zusammenspiel prüft tests/e2e-app/notebook-read-bubble.spec.js.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { searchForSelection } from '../../public/js/cards/editor-read-bubble-card.js';
+import { searchForSelection } from '../../public/js/cards/selection-bubble.js';
 
 test('ein Wort geht in die Wortsuche, eine Passage in die sinngemässe', () => {
   assert.deepEqual(searchForSelection(' Hafen\n', true), { q: 'Hafen', mode: 'fts' });

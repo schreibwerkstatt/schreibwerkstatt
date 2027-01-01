@@ -5,7 +5,7 @@
      den Reitern Beziehungen, Alter und Lebenslauf (catalogUi.figurenFilters). -->
 <div class="filter-bar">
   <span class="filter-search-wrap">
-    <input type="text" x-model="$store.catalogUi.figurenFilters.suche" :placeholder="$app.t('figuren.searchPlaceholder')" :aria-label="$app.t('common.search')" class="filter-search-input filter-search-input--wide">
+    <input data-hotkey="filterSearch" type="text" x-model="$store.catalogUi.figurenFilters.suche" :placeholder="$app.t('figuren.searchPlaceholder')" :aria-label="$app.t('common.search')" class="filter-search-input filter-search-input--wide">
     <button type="button" class="search-clear--icon" x-show="$store.catalogUi.figurenFilters.suche" @click="$store.catalogUi.figurenFilters.suche=''" :aria-label="$app.t('search.clear')" :data-tip="$app.t('search.clear')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
   </span>
   <div x-data="catalogFilter('figurTyp')"

@@ -2,7 +2,7 @@
 // Element, die KI-Verknuepfungsvorschlaege (Job /jobs/research-link) und die
 // Erreichbarkeits-Pruefung der URLs (Job /jobs/research-link-check).
 
-import { fetchJson, linkText } from '../../utils.js';
+import { fetchJson, linkText, urlHost } from '../../utils.js';
 import { startPoll } from '../../cards/job-helpers.js';
 import { dragIdle } from '../../sortable-dnd.js';
 import { bookStill, isSelectedBook } from '../../cards/book-guard.js';
@@ -11,6 +11,9 @@ import { bookStill, isSelectedBook } from '../../cards/book-guard.js';
 // recherche.linkCheck.err.<CODE>. Unbekanntes faellt auf NETWORK zurueck, statt
 // den rohen Key zu zeigen.
 const LINK_CHECK_ERRORS = new Set(['SSRF_BLOCKED', 'TIMEOUT', 'REDIRECT', 'NETWORK', 'DNS', 'INVALID']);
+
+// So viele Schlagwörter zeigt die zugeklappte Zeile, der Rest steht als «+n».
+const FOOT_TAGS = 4;
 
 export const rechercheLinkMethods = {
   // ── Verknüpfungen ──────────────────────────────────────────────────────────
@@ -229,6 +232,14 @@ export const rechercheLinkMethods = {
   // Link-Text eines Fundstück-/Vorschlags-Links: Label oder Kurzform der URL
   // (utils/url-display.js); die volle URL steht im Tooltip und im href.
   urlText(u) { return linkText(u?.label, u?.url); },
+  // Fusszeile der zugeklappten Zeile (partials/recherche-item-foot.html).
+  urlHostText(u) { return urlHost(u?.url) || this.urlText(u); },
+  hasFoot(item) {
+    return !!(item?.urls?.length || item?.source || item?.links?.length || item?.tags?.length || this.ideasFor(item?.id).length);
+  },
+  deadUrlCount(item) { return (item?.urls || []).filter(u => this.urlDead(u)).length; },
+  footTags(item) { return (item?.tags || []).slice(0, FOOT_TAGS); },
+  footTagRest(item) { return (item?.tags || []).slice(FOOT_TAGS); },
   urlDead(u) { return !!u?.checked_at && u.check_ok === false; },
   // Ok, aber mit Zugangssperre (401/403/429) — kein toter Link, aber auch kein Beweis.
   urlBlocked(u) { return !!u?.checked_at && u.check_ok === true && [401, 403, 429].includes(u.check_code); },

@@ -12,9 +12,9 @@ import { buildWeltfaktenBlock } from './weltfakten-block.js';
 import { roundNoteRule } from './chat-round-note.js';
 import { completenessRule } from './chat-completeness.js';
 import { chatAnredeRule } from './chat-anrede.js';
-import { CHAT_VORSCHLAEGE_MAX, CHAT_TITEL_VARIANTEN_MAX } from './chat-caps.js';
+import { CHAT_VORSCHLAEGE_MAX, CHAT_KORREKTUREN_MAX, CHAT_TITEL_VARIANTEN_MAX } from './chat-caps.js';
 import { formatAbschnitt } from './book-text-format.js';
-import { buildPageChatZeitstrahlLines, buildPageChatKontinuitaetLines, buildPageChatBuchIdeenLines, buildPageChatSzenenLines, buildPageChatLektoratLines, buildPageChatRechercheLines, buildPageChatQuellenLines } from './page-chat-kontext.js';
+import { buildPageChatZeitstrahlLines, buildPageChatKontinuitaetLines, buildPageChatBuchIdeenLines, buildPageChatSzenenLines, buildPageChatLektoratLines, buildPageChatRechercheLines, buildPageChatQuellenLines, buildPageChatStimmenLines } from './page-chat-kontext.js';
 export { buildWeltfaktenBlock, WELTFAKTEN_BLOCK_DEFAULT_MAX_CHARS } from './weltfakten-block.js';
 import { buildFigurenBlock } from './figuren-block.js';
 import { buildNachbarVerlaufLines } from './handlungsverlauf.js';
@@ -174,6 +174,9 @@ export function buildChatSystemPrompt(pageName, pageText, figuren, review, syste
   const weltLines = buildPageChatWeltLines(opts.weltfakten, opts.soziolekte);
   page.push(...weltLines);
   sizes.welt = weltLines.join('\n').length;
+  const stimmenLines = buildPageChatStimmenLines(opts.stimmen);
+  page.push(...stimmenLines);
+  sizes.stimmen = stimmenLines.join('\n').length;
   // Recherche-Einträge und Quellen, die eindeutig an DIESEM Abschnitt hängen
   // (verknüpft, Befund, Beleg-Marker) → Block 2.
   const rechercheLines = buildPageChatRechercheLines(opts.recherche, { maxChars: caps.recherche });
@@ -214,7 +217,8 @@ export function buildChatSystemPrompt(pageName, pageText, figuren, review, syste
     '- ersatz ist Fliesstext ohne Markdown. Einzige Ausnahme: *kursiv* bzw. **fett**, wo die Stelle Hervorhebung braucht (z.B. Gedanken, die im Buch kursiv stehen) — das wird beim Übernehmen echte Auszeichnung.',
     '- Soll ein Absatz geteilt werden, steht im ersatz an der Teilungsstelle eine Leerzeile (im JSON: \\n\\n). Sonst keine Zeilenumbrüche im ersatz. Absätze zusammenlegen geht nicht.',
     '- typ: "korrektur" für Fehler (Rechtschreibung, Grammatik, Zeichensetzung, Logik-, Fakten- oder Anschlussfehler), die ohne neuen Inhalt behoben sind; "stil", wenn dieselbe Aussage nur besser klingen soll, auch gekürzt; "ergaenzung", sobald ersatz neuen Inhalt in den Text bringt (Handlung, Ereignis, Fakt, Bild, Gedanke, Dialog) — auch wenn er damit eine Idee einlöst, einen Widerspruch auflöst oder nebenbei einen Fehler behebt. Ein ausgetauschtes Wort oder eine berichtigte Angabe ist keine Ergänzung.',
-    `- Höchstens ${CHAT_VORSCHLAEGE_MAX} Vorschläge, die wichtigsten zuerst. Die ${CHAT_VORSCHLAEGE_MAX} sind eine Obergrenze, kein Soll: wenige treffende Vorschläge sind besser als eine aufgefüllte Liste. Gäbe es mehr, sag in antwort, dass du auf Nachfrage weitere lieferst.`,
+    `- Höchstens ${CHAT_VORSCHLAEGE_MAX} Vorschläge vom typ "stil" oder "ergaenzung", die wichtigsten zuerst. Korrekturen zählen extra, höchstens ${CHAT_KORREKTUREN_MAX}. Beides sind Obergrenzen, kein Soll: wenige treffende Vorschläge sind besser als eine aufgefüllte Liste. Gäbe es mehr, sag in antwort, dass du auf Nachfrage weitere lieferst.`,
+    '- Nennst du in antwort einen Fehler, den eine Ersetzung in diesem Abschnitt behebt, steht dafür auch ein Eintrag mit typ "korrektur" in vorschlaege. Beschreibe ihn nicht bloss.',
     '- vorschlaege ist nur dann ein leeres Array, wenn die Frage rein inhaltlich/konzeptionell ist und keine Textstelle betrifft (z.B. Plotfragen, Figurenmotivation).',
     `- titel_varianten nur, wenn der Autor nach einem Titel, einer Überschrift oder Headline fragt: dann 3 bis ${CHAT_TITEL_VARIANTEN_MAX} kurze, unterschiedliche Varianten (nur der Titel, ohne Anführungszeichen oder Nummerierung). Sonst ein leeres Array.`,
     '',

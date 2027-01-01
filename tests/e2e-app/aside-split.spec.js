@@ -75,6 +75,12 @@ test('Leiste per Griff verbreitern, gespeichert, Doppelklick zurück', async ({ 
   const handle = page.locator('.main-aside-split.aside-split--on > .aside-split-handle');
   await expect(handle).toBeVisible();
   await expect(handle).not.toHaveAttribute('aria-label', 'aside.resizeHandle');
+  // In Ruhe sichtbar: der Strich steht im Fenster, auch bei langem Abschnitt.
+  const mark = await handle.evaluate(el => {
+    const cs = getComputedStyle(el, '::before');
+    return { w: parseFloat(cs.width), h: parseFloat(cs.height), op: parseFloat(cs.opacity), pos: cs.position };
+  });
+  expect(mark).toEqual({ w: 4, h: 40, op: 0.5, pos: 'sticky' });
   // Einblend-Animation der Karte abwarten, sonst verschiebt sich die Geometrie
   // zwischen Messen und Ziehen.
   await page.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished.catch(() => {}))));
@@ -86,7 +92,11 @@ test('Leiste per Griff verbreitern, gespeichert, Doppelklick zurück', async ({ 
   expect(hb.x + hb.width).toBeLessThanOrEqual(chLeft + 1);
 
   await page.mouse.move(hb.x + hb.width / 2, hb.y + 40);
+  const tip = page.locator('.tip-layer');
+  await expect(tip).toHaveClass(/tip-visible/);
+  await expect(tip).toContainText(await page.evaluate(() => window.__app.t('colResize.tip')));
   await page.mouse.down();
+  await expect(tip, 'kein Tooltip während des Ziehens').not.toHaveClass(/tip-visible/);
   await page.mouse.move(hb.x + hb.width / 2 - 150, hb.y + 40, { steps: 5 });
   await page.mouse.up();
   const after = await chat.evaluate(el => el.getBoundingClientRect().width);

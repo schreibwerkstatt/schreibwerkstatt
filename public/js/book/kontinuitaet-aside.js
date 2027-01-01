@@ -8,7 +8,7 @@ import { kontinuitaetSeverity, KONTINUITAET_SEVERITIES } from './kontinuitaet-vi
 import { isOpenIssue, issueOnPage } from '../cards/kontinuitaet-store.js';
 import { decodeEntities } from '../html-text.js';
 import { BLOCK_TAG } from '../utils/text-match.js';
-import { quoteIndex, locateQuote, quotedPart } from '../utils/quote-locate.js';
+import { quoteIndex, locateQuote, quotedPart } from '../shared/text-search/quotes.js';
 
 const _rank = (i) => KONTINUITAET_SEVERITIES.indexOf(kontinuitaetSeverity(i));
 

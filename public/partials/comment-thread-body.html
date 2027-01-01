@@ -86,12 +86,13 @@
       </div>
     </div>
   </template>
-  <div class="comment-rail__body" x-show="thread.root.body" x-text="thread.root.body"
-       :class="{ 'comment-rail__body--clamped': commentBodyLong(thread.root) && !commentExpanded[thread.root.id] }"></div>
-  <button type="button" class="text-link comment-rail__more" x-show="commentBodyLong(thread.root)"
-          :aria-expanded="!!commentExpanded[thread.root.id]"
-          @click.stop="toggleCommentBody(thread.root.id)"
-          x-text="$app.t(commentExpanded[thread.root.id] ? 'share.comments.less' : 'share.comments.more')"></button>
+  <div x-data="{ long: false }" x-show="thread.root.body">
+    <div class="comment-rail__body" :class="{ 'text-clamp': long && !commentExpanded[thread.root.id] }"><div x-text="thread.root.body" x-resize="long = $clampNeeded($height, long)"></div></div>
+    <button type="button" class="text-link comment-rail__more" x-show="long"
+            :aria-expanded="!!commentExpanded[thread.root.id]"
+            @click.stop="toggleCommentBody(thread.root.id)"
+            x-text="$app.t(commentExpanded[thread.root.id] ? 'share.comments.less' : 'share.comments.more')"></button>
+  </div>
 </div>
 
 <!-- Antworten (meine sind abgesetzt). -->
@@ -113,12 +114,13 @@
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
       </button>
     </div>
-    <div class="comment-rail__body" x-text="r.body"
-         :class="{ 'comment-rail__body--clamped': commentBodyLong(r) && !commentExpanded[r.id] }"></div>
-    <button type="button" class="text-link comment-rail__more" x-show="commentBodyLong(r)"
-            :aria-expanded="!!commentExpanded[r.id]"
-            @click.stop="toggleCommentBody(r.id)"
-            x-text="$app.t(commentExpanded[r.id] ? 'share.comments.less' : 'share.comments.more')"></button>
+    <div x-data="{ long: false }">
+      <div class="comment-rail__body" :class="{ 'text-clamp': long && !commentExpanded[r.id] }"><div x-text="r.body" x-resize="long = $clampNeeded($height, long)"></div></div>
+      <button type="button" class="text-link comment-rail__more" x-show="long"
+              :aria-expanded="!!commentExpanded[r.id]"
+              @click.stop="toggleCommentBody(r.id)"
+              x-text="$app.t(commentExpanded[r.id] ? 'share.comments.less' : 'share.comments.more')"></button>
+    </div>
   </div>
 </template>
 

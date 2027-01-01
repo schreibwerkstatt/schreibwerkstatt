@@ -7,7 +7,7 @@
   <template x-teleport="body">
     <div x-show="show && $app.showEditorCard && !$app.editMode && !$app.focusActive" x-cloak
          class="read-bubble-toolbar"
-         x-ref="readBubble"
+         x-ref="bubble"
          role="toolbar"
          :aria-label="$app.t('readBubble.ariaLabel')"
          :style="{ left: x + 'px', top: y + 'px' }"
@@ -36,16 +36,7 @@
               :data-tip="$app.withHotkey($app.t('editor.toolbar.ideeTitle'), 'pageIdeen')" :aria-label="$app.t('editor.toolbar.ideeTitle')">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#lightbulb"/></svg>
       </button>
-      <button type="button" tabindex="-1" class="edit-bubble-btn" data-read-action="stash" data-hotkey="pageAblage"
-              x-show="$app.canEdit()" @click="stash()"
-              :data-tip="$app.withHotkey($app.t('ablage.copyToTitle'), 'pageAblage')" :aria-label="$app.t('ablage.copyToTitle')">
-        <svg class="icon" aria-hidden="true"><use href="/icons.svg#package-plus"/></svg>
-      </button>
-      <button type="button" tabindex="-1" class="edit-bubble-btn" data-read-action="search" @click="search()"
-              :data-tip="$app.t(semantic ? 'readBubble.searchSemantic' : 'readBubble.search')"
-              :aria-label="$app.t(semantic ? 'readBubble.searchSemantic' : 'readBubble.search')">
-        <svg class="icon" aria-hidden="true"><use href="/icons.svg#search"/></svg>
-      </button>
+      <!-- @include bubble-stash-search -->
       <button type="button" tabindex="-1" class="edit-bubble-btn" data-read-action="edit" data-hotkey="edit"
               x-show="$app.canEdit()" @click="edit()"
               :disabled="$app.checkLoading || $app.saveApplying != null || $app.originalHtml === null"

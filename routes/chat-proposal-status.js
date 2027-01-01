@@ -19,7 +19,8 @@
 //               damit Angelegte gibt es nicht mehr (Undo, gelöscht;
 //               `appliedExists` des Routers): dann ist erneutes Übernehmen
 //               erlaubt und überschreibt applied_id.
-//   discarded → status='discarded' (409, wenn schon übernommen)
+//   discarded → status='discarded' (409, wenn schon übernommen; ein neues Fundstück des
+//               Recherche-Chats trägt dafür `saved_item_id`)
 //   claim     → claimed_at setzen, BEVOR das Frontend ins Board schreibt. Schon
 //               übernommen → 409 PROPOSAL_ALREADY_APPLIED (wie oben). Schon
 //               reserviert, aber nie als übernommen bestätigt → 409
@@ -99,7 +100,7 @@ function makeChatProposalStatusRouter({ kinds, appliedExists = null, accepts = n
       } else if (action === 'unclaim') {
         delete next.claimed_at;
       } else if (action === 'discarded') {
-        if (p.applied_at) { status = 409; body = { error_code: 'PROPOSAL_ALREADY_APPLIED', proposal: p }; return; }
+        if (p.applied_at || p.saved_item_id) { status = 409; body = { error_code: 'PROPOSAL_ALREADY_APPLIED', proposal: p }; return; }
         next.status = 'discarded';
         delete next.claimed_at;
       } else {

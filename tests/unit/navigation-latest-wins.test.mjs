@@ -38,13 +38,14 @@ function mk(delays = {}, extra = {}) {
   for (const e of EXCLUSIVE_CARDS) c[e.flag] = false;
   Object.assign(c, {
     _navSeq: 0, _asideSeq: 0, _applyingHash: 0, _hashInitialized: true, _initialApplyDone: true, _enteredBookId: '1',
-    asideSlot: null, ideenScope: 'page', showEditorCard: false, currentPage: null, lektoratFindings: [],
+    asideSlot: null, asideRecent: [], ideenScope: 'page', showEditorCard: false, currentPage: null, lektoratFindings: [],
     $store: {
       nav: { selectedBookId: '1', pages: [{ id: 11, name: 'A' }, { id: 12, name: 'B' }], tree: [], books: [{ id: 1 }, { id: 2 }], cardTab: {} },
       session: { currentUser: { isAdmin: true } }, config: { effectiveProviderClass: 'cloud' },
       catalog: {}, catalogUi: {}, jobs: {}, badges: {}, progress: {}, shell: {},
     },
     t: (k) => k, statuses: [], setStatus(m) { this.statuses.push(m); this.status = m; },
+    _showJobToast(m) { this.toast = m.message; },
     $nextTick: async (f) => f?.(),
     currentBuchtyp: () => 'roman', canReview: () => true, canEdit: () => true,
     _scrollToCardByKey() {}, _scrollToEditorCard() {}, _updatePageViewHeight() {}, _loadPageBadgeCounts() {},
@@ -184,12 +185,12 @@ test('#book/:id und die Übersicht sind im Verlauf ein Schritt', async () => {
   assert.deepEqual(c.hist, ['replace #book/1/uebersicht']);
 });
 
-test('toter Abschnitt: Übersicht statt eines anderen Abschnitts, die Meldung bleibt stehen', async () => {
+test('toter Abschnitt: Übersicht statt eines anderen Abschnitts, mit Meldung', async () => {
   const c = mk({}, { _maybeOpenBookOverview(o) { this.landing = o; this.status = ''; } });
   globalThis.location.hash = '#book/1/page/999';
   await c._applyHash();
   assert.equal(c.landing?.restoreLastPage, false);
-  assert.equal(c.status, 'app.sectionGone');
+  assert.equal(c.toast, 'app.sectionGone');
 });
 
 test('Motiv- und Plot-Sprung zeigen den Reiter, auf dem das Ziel steht', async () => {

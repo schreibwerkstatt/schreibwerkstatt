@@ -23,7 +23,7 @@
 // speichern, wenn alles scheitert) und gegen den zweiten in `_loadApplyAndSave`.
 // Übernehmen/Rückgängig nur mit Schreibrecht (`canEdit`) — der PUT verlangt editor.
 
-import { escHtml, countInHtml, replaceInHtmlRich, richSkipReason, parseRichReplacement, clearStatusAfter, stripFocusArtefacts, sendJson } from '../utils.js';
+import { escHtml, countInHtml, replaceInHtmlRich, richSkipReason, parseRichReplacement, clearStatusAfter, stripFocusArtefacts, sendJson, autosizeTextarea, mountAutosizeTextarea } from '../utils.js';
 import { contentRepo } from '../repo/content.js';
 import { loadTypoStyle } from '../editor/shared/quote-normalize/api.js';
 import { trackChatProposal } from '../features-usage.js';
@@ -98,7 +98,7 @@ export function markErsatzEdited(v, text) {
   closeErsatzEdit(v);
 }
 
-const _isOpen = v => !v._applied && !v._discarded && !v._stale && !v._notFound && !v._ambiguous;
+const _isOpen = v => !v._applied && !v._discarded && !v._stale && !v._notFound && !v._ambiguous && !v._workedIn;
 
 export const pageChatApplyMethods = {
 
@@ -311,6 +311,9 @@ export const pageChatApplyMethods = {
     v._editing = !v._editing;
     v._error = null;
   },
+
+  mountErsatzEdit: mountAutosizeTextarea,
+  autosizeErsatzEdit: autosizeTextarea,
 
   applyChatVorschlag(_vorschlag, msgIdx, vIdx) {
     return this._applyChatVorschlaege(msgIdx, [vIdx]);

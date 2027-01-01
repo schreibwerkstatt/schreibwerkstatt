@@ -203,7 +203,7 @@ function formatPromptSizes(sizes = {}, extra = {}) {
   const k = (n) => `${((Number(n) || 0) / 1000).toFixed(1)}K`;
   return `Prompt-Zeichen: Block1 ${k(sizes.block1)} (System ${k(sizes.system)}, Figuren ${k(sizes.figuren)} [${sizes.figurenModus || '-'}], `
     + `Buchbewertung ${k(sizes.review)}, Titel ${k(sizes.titel)}, Zeitstrahl ${k(sizes.zeitstrahl)}, Kontinuität ${k(sizes.kontinuitaet)}) · Block2 ${k(sizes.block2)} (Abschnitt ${k(sizes.abschnitt)}, `
-    + `Änderungen ${k(sizes.aenderungen)}, Figuren-Nachtrag ${k(sizes.figurenAbschnitt)}, Ideen ${k(sizes.ideen)}, Buch-Ideen ${k(sizes.buchIdeen)}, frühere Szenen ${k(sizes.szenen)}, Welt ${k(sizes.welt)}, Recherche ${k(sizes.recherche)}, Quellen ${k(sizes.quellen)}, Lektorat ${k(sizes.lektorat)}) · `
+    + `Änderungen ${k(sizes.aenderungen)}, Figuren-Nachtrag ${k(sizes.figurenAbschnitt)}, Ideen ${k(sizes.ideen)}, Buch-Ideen ${k(sizes.buchIdeen)}, frühere Szenen ${k(sizes.szenen)}, Welt ${k(sizes.welt)}, Stimmen ${k(sizes.stimmen)}, Recherche ${k(sizes.recherche)}, Quellen ${k(sizes.quellen)}, Lektorat ${k(sizes.lektorat)}) · `
     + `Buch-Kontext ${k(extra.buchKontext)} · Figuren aus Frage ${k(extra.figurenFrage)} · Verlauf ${k(extra.verlauf)} (${extra.verlaufNachrichten || 0} Nachrichten).`;
 }
 

@@ -173,7 +173,7 @@ test('Verortung über den Index: nur im eigenen Kapitel, nur für Figuren ohne B
   assert.deepEqual(belege(id), []);
 });
 
-test('neu geschriebenes Kapitel, das die Analyse noch nicht kennt: jede Nennung zählt', () => {
+test('neu geschriebenes Kapitel, das die Analyse noch nicht kennt: jede Nennung zählt', async () => {
   const { writeFigureMentionsForPageAllUsers } = require('../../lib/figure-mentions');
   db.prepare("INSERT INTO figures (book_id, fig_id, name, updated_at, user_email) VALUES (1, 'fig_t', 'Thomas Keller', 'x', ?)").run(ME);
   const id = db.prepare("SELECT id FROM figures WHERE fig_id = 'fig_t'").get().id;
@@ -182,10 +182,10 @@ test('neu geschriebenes Kapitel, das die Analyse noch nicht kennt: jede Nennung 
   db.prepare("INSERT INTO pages (page_id, book_id, chapter_id, page_name, position, updated_at) VALUES (120, 1, 12, 'Frisch', 120, 'x')").run();
   const count = (pageId) => db.prepare('SELECT COALESCE(SUM(count), 0) n FROM page_figure_mentions WHERE page_id = ? AND figure_id = ?').get(pageId, id).n;
   const text = 'Und dann war da der Thomas.';
-  writeFigureMentionsForPageAllUsers(120, 1, text);
+  await writeFigureMentionsForPageAllUsers(120, 1, text);
   assert.equal(count(120), 1);
   // Kapitel, das die Analyse kennt, aber ohne diese Figur: strengere Regel.
-  writeFigureMentionsForPageAllUsers(110, 1, text);
+  await writeFigureMentionsForPageAllUsers(110, 1, text);
   assert.equal(count(110), 0);
 });
 

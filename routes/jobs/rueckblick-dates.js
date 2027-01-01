@@ -4,6 +4,7 @@
 
 const { parseDatum } = require('../../lib/datum-parse');
 const { THEMEN_MAX, mergeNennungen, findTermDays } = require('./rueckblick-facets');
+const { createPacer } = require('../../lib/yield-loop');
 
 // Zeitraum 'YYYY' oder 'YYYY-MM' → { year, month|null }. Ungültig → null.
 function parseZeitraum(z) {
@@ -200,7 +201,9 @@ function rueckblickStale(bucket, r) {
 // Tage ohne passenden Eintrag entfallen.
 // `entries`: [{ datum, text }] — oder nur Datums-Strings (ohne Textsuche).
 // Idempotent — läuft auch über Cache-Treffer älterer, ungeprüfter Ergebnisse.
-function verifyRueckblickBelege(result, entries) {
+// Asynchron, weil die Textsuche den Prozess zwischendurch abgibt.
+async function verifyRueckblickBelege(result, entries) {
+  const pace = createPacer();
   const list = (entries || []).map(e => (typeof e === 'string' ? { datum: e } : e)).filter(e => e?.datum);
   const valid = new Set(list.map(e => e.datum));
   const withText = list.filter(e => typeof e.text === 'string');
@@ -211,7 +214,7 @@ function verifyRueckblickBelege(result, entries) {
     const m = /\d{4}-\d{2}-\d{2}/.exec(s);
     return m && valid.has(m[0]) ? m[0] : null;
   };
-  const facet = (arr, key) => {
+  const facet = async (arr, key) => {
     const raw = Array.isArray(arr) ? arr : [];
     const merged = mergeNennungen(raw.map(item => {
       const rb = Array.isArray(item?.belege) ? item.belege : [];
@@ -219,15 +222,16 @@ function verifyRueckblickBelege(result, entries) {
       dropped += rb.length - belege.length;
       return { ...item, belege };
     }), key);
-    return merged
-      .map((item) => {
-        const days = new Set(item.belege);
-        if (key !== 'label' && withText.length) {
-          for (const d of findTermDays([item[key], ...(item.aliase || [])], withText)) days.add(d);
-        }
-        const belege = [...days].sort();
-        return { ...item, haeufigkeit: belege.length, belege };
-      })
+    const counted = [];
+    for (const item of merged) {
+      const days = new Set(item.belege);
+      if (key !== 'label' && withText.length) {
+        for (const d of await findTermDays([item[key], ...(item.aliase || [])], withText, pace)) days.add(d);
+      }
+      const belege = [...days].sort();
+      counted.push({ ...item, haeufigkeit: belege.length, belege });
+    }
+    return counted
       .filter((item) => {
         const keep = item[key] && item.belege.length > 0;
         if (!keep) dropped++;
@@ -244,14 +248,14 @@ function verifyRueckblickBelege(result, entries) {
       return keep;
     })
     .sort((a, b) => a.datum.localeCompare(b.datum));
-  const themen = facet(result?.themen, 'label');
+  const themen = await facet(result?.themen, 'label');
   dropped += Math.max(0, themen.length - THEMEN_MAX);
   return {
     result: {
       ...result,
       themen: themen.slice(0, THEMEN_MAX),
-      personen: facet(result?.personen, 'name'),
-      orte: facet(result?.orte, 'name'),
+      personen: await facet(result?.personen, 'name'),
+      orte: await facet(result?.orte, 'name'),
       bemerkenswerteTage: tage,
     },
     dropped,

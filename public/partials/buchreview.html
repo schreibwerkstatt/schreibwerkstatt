@@ -2,7 +2,8 @@
 <!--
   Alpine.data-Sub-Komponente — siehe public/js/cards/book-review-card.js.
   `showBookReviewCard` bleibt am Root; fachlicher State (Loading/Progress/
-  Status/Out/selectedBookReviewId, PollTimer) lebt in der Sub.
+  Status/Out, PollTimer) lebt in der Sub, die geöffnete Bewertung in
+  `$store.nav.bookReviewOpen` (public/js/book/review-permalink.js).
   bookReviewHistory bleibt im Root (tree.js/loadPages schreibt, user-settings
   liest beim Danger-Reset).
 -->
@@ -22,7 +23,7 @@
     </div>
   </div>
   <div x-job-progress="{ active: bookReviewLoading, progress: bookReviewProgress, status: bookReviewStatus, timer: '_reviewPollTimer' }"></div>
-  <div x-html="bookReviewOut" @click="captureReviewIdee($event, 'book_review')"></div>
+  <div x-html="bookReviewOut" x-ai-text="{ kind: 'book_review', title: $app.t('review.title') }"></div>
 
   <!-- Buchbewertungs-Verlauf -->
   <template x-if="cardLoadFailed && !cardLoading && $app.bookReviewHistory.length === 0">
@@ -38,8 +39,8 @@
     <template x-for="r in $app.bookReviewHistory" :key="r.id">
       <div>
         <!-- @include run-history-row -->
-        <div x-show="selectedBookReviewId === r.id" class="history-detail">
-          <div x-html="r.review_json ? _renderReviewHtml(r.review_json) : ''" @click="captureReviewIdee($event, 'book_review')"></div>
+        <div x-show="isReviewOpen(r.id)" class="history-detail">
+          <div x-html="r.review_json ? _renderReviewHtml(r.review_json) : ''" x-ai-text="{ kind: 'book_review', title: $app.t('review.title') }"></div>
         </div>
       </div>
     </template>

@@ -34,6 +34,8 @@ export const HOTKEYS = {
   // Leseansicht, Alt+Bild↓/↑ auch beim Bearbeiten.
   sectionNext:   { key: 'J', also: [{ alt: true, key: 'pgdn' }] },
   sectionPrev:   { key: 'K', also: [{ alt: true, key: 'pgup' }] },
+  // Zurück zum vorher geöffneten Abschnitt (editor/section-nav.js).
+  sectionBack:   { key: 'B', also: [{ alt: true, key: 'end' }] },
   focusToggle:   { mod: true, shift: true, key: 'E' },
   focusExit:     { key: 'esc' },
   bold:          { mod: true, key: 'B' },
@@ -50,9 +52,17 @@ export const HOTKEYS = {
   // Chat der offenen Karte, alle fünf Chats (editor/aside-hotkeys.js, chat/chat-open-hotkey.js).
   chatOpen:      { mod: true, shift: true, key: '1' },
   pageAblage:    { mod: true, shift: true, key: '8' },
+  pageReference: { mod: true, shift: true, key: '9' },
+  // «Abschnitt daneben»; Tauschen gilt mit dem Fokus auf dem Text der Leiste.
+  pagePeek:      { mod: true, shift: true, key: '0' },
+  peekSwap:      { key: 'enter' },
+  // Zeilenleiste des Nachrichtenverlaufs: Eingang ↔ Ausgang (toolbar/msg-thread.js).
+  msgSide:       { key: 'tab' },
   undo:          { mod: true, key: 'Z' },
   redo:          { mod: true, shift: true, key: 'Z' },
   find:          { mod: true, key: 'F' },
+  // Suchfeld der offenen Karte (filter-search-hotkey.js).
+  filterSearch:  { mod: true, key: 'F' },
   findNext:      { key: 'enter' },
   findPrev:      { shift: true, key: 'enter' },
   // Ersetzen-Feld beider Finder (Notebook, Bucheditor).

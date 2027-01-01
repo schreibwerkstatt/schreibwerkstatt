@@ -16,7 +16,7 @@
 // Lokale Updates ersetzen die Nachricht im Array (research-chat-proposals.js#_replaceResearchProposal).
 import { sendJson } from '../utils.js';
 import { trackChatProposal } from '../features-usage.js';
-import { persistProposalStatus, proposalBaseState } from './proposal-status.js';
+import { proposalBaseState } from './proposal-status.js';
 
 const CHANGE_TYPES = new Set(['research_update', 'research_archive', 'research_merge']);
 const STATUS_URL = '/research/chat-proposal';
@@ -142,26 +142,11 @@ export const researchChangeMethods = {
     }
   },
 
-  async toggleDiscardResearchChange(msg, idx) {
-    const app = window.__app;
-    const p = msg?.context_info?.proposals?.[idx];
-    const k = `chg:${_key(msg, idx)}`;
-    if (!p || this._proposalSaving[k]) return;
-    const discard = this.researchChangeState(p) !== 'discarded';
-    this._proposalSaving = { ...this._proposalSaving, [k]: true };
-    try {
-      const saved = await persistProposalStatus(STATUS_URL, msg, idx, discard ? 'discarded' : 'reopen');
-      // Ein Fehler des letzten Übernehmen-Versuchs gilt nach dem Verwerfen nicht mehr.
-      const { status: _drop, _error: _oldError, ...rest } = p;
-      this._replaceResearchProposal(msg, idx, saved ? { ...rest, ...saved } : rest);
-      trackChatProposal('research', discard ? 'discarded' : 'reopened', p.type.replace('research_', ''));
-    } catch {
-      this._setChangeError(msg, idx, app.t('recherche.chat.change.error.generic'));
-    } finally {
-      const next = { ...this._proposalSaving };
-      delete next[k];
-      this._proposalSaving = next;
-    }
+  toggleDiscardResearchChange(msg, idx) {
+    return this._toggleDiscardResearch(msg, idx, {
+      url: STATUS_URL, busyKey: `chg:${_key(msg, idx)}`,
+      usage: msg?.context_info?.proposals?.[idx]?.type?.replace('research_', ''), errorKey: 'recherche.chat.change.error.generic',
+    });
   },
 };
 

@@ -6,7 +6,7 @@
 //   setup.js — Watcher-Lifecycle (haengt die Schreib-Watcher auf/ab)
 //
 // URL-Hash-Permalinks + History-Management.
-// Schema: #profil | #admin/<users|settings|usage[/<tab>]> | #book/:bookId[/page/:pageId|/figur/:figId|/figuren[/:reiter]|/ort/:ortId|/szene/:szeneId|/ereignis/:ereignisId[/:ansicht]|/werkstatt[/:draftId]|/kapitel[/:chapterId]|/<view>]
+// Schema: #profil | #admin/<users|settings|usage[/<tab>]> | #book/:bookId[/page/:pageId|/figur/:figId|/figuren[/:reiter]|/ort/:ortId|/szene/:szeneId|/ereignis/:ereignisId[/:ansicht]|/werkstatt[/:draftId]|/kapitel[/:chapterId[/:reviewId]]|/bewertung[/:reviewId]|/<view>]
 // Reiter als letztes Segment: URL_TABS / URL_SUB_TABS (cards/card-request.js)
 // Figuren-Reiter: liste (ohne Suffix) | figur | familie | soziogramm | praesenz | alter | lebenslauf
 // Views: figuren, werkstatt, orte, szenen, ereignisse, kontinuitaet, bewertung, kapitel, chat, stats, stil, fehler, suche, einstellungen, finetune, export

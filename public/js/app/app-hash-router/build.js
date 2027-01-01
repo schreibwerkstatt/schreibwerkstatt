@@ -9,7 +9,7 @@ import { ADMIN_CARDS } from '../../cards/feature-registry.js';
 // - push vs. replace entscheidet `_hashCategory`: Wechsel der Kategorie → push.
 //   Jeder Abschnitt und jeder Eintrag einer Karte (Figur, Ort, Beat, Fundstück …
 //   — `ENTRY_VIEWS`) ist eine eigene Kategorie: Zurück geht Eintrag für Eintrag.
-// - Gleiche Kategorie (Reiter, Kapitel der Kapitelbewertung): push, wenn der User
+// - Gleiche Kategorie (Reiter, Kapitel, geöffnete Bewertung): push, wenn der User
 //   seit dem letzten Schreiben geklickt oder getippt hat (`_hashUserActed`), sonst
 //   replace. Eine Karte, die beim Öffnen ihren gemerkten Reiter oder eine
 //   Vorauswahl einstellt, bekommt so keinen zweiten Schritt.
@@ -71,7 +71,9 @@ export const hashBuildMethods = {
     } else if (this.showEreignisseCard && this.$store.catalogUi.selectedEreignisId) {
       parts.push('ereignis', String(this.$store.catalogUi.selectedEreignisId), ...this._urlTabPart('ereignisse'));
     } else if (this.showKapitelReviewCard && this.kapitelReviewChapterId) {
-      parts.push('kapitel', String(this.kapitelReviewChapterId));
+      const chapterId = String(this.kapitelReviewChapterId);
+      const open = this.$store.nav.kapitelReviewOpen;
+      parts.push('kapitel', chapterId, ...(open?.scope === chapterId ? [String(open.id)] : []));
     } else if (this.showFigurWerkstattCard && this.$store.nav.werkstattDraftId) {
       parts.push('werkstatt', String(this.$store.nav.werkstattDraftId));
     } else if (this.showTagebuchRueckblickCard) {
@@ -100,7 +102,10 @@ export const hashBuildMethods = {
     else if (this.showSourcesCard) parts.push('quellen');
     else if (this.showKontinuitaetCard) parts.push('kontinuitaet');
     else if (this.showErzaehlprofilCard) parts.push('erzaehlprofil');
-    else if (this.showBookReviewCard) parts.push('bewertung');
+    else if (this.showBookReviewCard) {
+      const open = this.$store.nav.bookReviewOpen;
+      parts.push('bewertung', ...(open?.scope === String(this.$store.nav.selectedBookId) ? [String(open.id)] : []));
+    }
     else if (this.showKapitelReviewCard) parts.push('kapitel');
     else if (this.showBookChatCard) parts.push('chat');
     else if (this.showBookOverviewCard) parts.push('uebersicht');
@@ -236,12 +241,19 @@ export const hashBuildMethods = {
 
   // Eine Karte kann den Eintrag aus der URL nicht zeigen (gelöscht, fremder
   // Link): Adresse per replace auf ihren Stand ziehen, sonst führte Zurück immer
-  // wieder dorthin. Aufrufer stellen vorher ihren Store-Spiegel richtig.
+  // wieder dorthin. Aufrufer stellen vorher ihren Store-Spiegel richtig. `id` darf
+  // mehrere Segmente haben (`<chapterId>/<reviewId>`).
   _hashEntryGone(view, id, { notify = true } = {}) {
     const parts = location.hash.split('/');
-    if (parts[2] !== view || parts[3] !== String(id)) return;
-    if (notify) this.setStatus(this.t('app.entryGone'), false, 6000);
+    if (parts[2] !== view || !`${parts.slice(3).join('/')}/`.startsWith(`${id}/`)) return;
+    if (notify) this._notifyGone('app.entryGone');
     this._syncUrlNow();
+  },
+
+  // Ziel der Adresse gibt es nicht mehr. Als Toast: die Statuszeile (`setStatus`)
+  // steht nur im Notebook-Editor, auf jeder anderen Karte bliebe die Meldung unsichtbar.
+  _notifyGone(key) {
+    this._showJobToast({ message: this.t(key), severity: 'warn', jobType: null, bookId: this.$store.nav.selectedBookId ?? null });
   },
 
   _trackPageview() {

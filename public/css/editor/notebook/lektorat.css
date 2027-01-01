@@ -77,6 +77,13 @@
   .lektorat-split-preview { margin-top: var(--space-lg); }
 }
 
+/* Knopf für die hinter die Leiste zurückgetretene Befundliste (lektorat-tuck.js). */
+.findings-tucked {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--space-lg);
+}
+
 /* Inline-Fehlermarkierung. Scroll-Margin für Hover-Sync im Split-Modus,
    damit Kontext um das Ziel sichtbar bleibt. */
 .lektorat-mark {

@@ -175,6 +175,15 @@ Die folgenden Bereiche haben die kritischsten Tests; bei Aenderungen dort vor Co
 - PDF-Export ([pdf-export-defaults.test.js](../tests/unit/pdf-export-defaults.test.js), [pdf-render.test.mjs](../tests/unit/pdf-render.test.mjs), [pdf-export.spec.js](../tests/e2e/pdf-export.spec.js))
 - Fokus-Editor ([focus-editor.spec.js](../tests/e2e/focus-editor.spec.js))
 
+## Server-Blockaden messen
+
+`npm run perf:server` ([scripts/perf-server.js](../scripts/perf-server.js)) misst, wie lange eine Aktion die übrigen User anhält (Regel: [lib/CLAUDE.md](../lib/CLAUDE.md#server-nie-blockieren)). Es startet die App auf einer Kopie der lokalen DB, löst die schweren Aktionen ohne KI einzeln aus und zeigt je Aktion die längste Wartezeit eines parallelen `GET /ping`; `✗` = über 50 ms. Werkzeug von Hand, nicht Teil von `npm test` oder CI. **Why:** eine 50-ms-Grenze an einem ganzen Buch schwankt auf einer geteilten Maschine zu stark für ein Gate.
+
+- **Wann:** nach Änderungen an Schleifen über ein ganzes Buch und vor grösseren Releases. Eine gefundene Blockade bekommt einen eigenen Unit-Test an der verursachenden Funktion.
+- **Bücher:** ohne Angabe das mit den meisten Abschnitten und das mit dem längsten Abschnitt; sonst `-- --books 7,10`. Einzelne Aktionen: `-- --only sync,suche` (`oeffnen`, `sync`, `suche`, `wortschatz`, `speichern`, `export`). `--log` behält das Server-Log.
+- **Lesen:** zuerst die Zeile «(Leerlauf)» und die Last-Warnung. Läuft daneben eine Suite, sind alle Werte überhöht. Vorher und nachher auf derselben Maschine vergleichen, je zwei Läufe.
+- **Daten:** das Original wird nur gelesen. In der Kopie fehlen Zugangsdaten und Dienste, und der Server erreicht nur Loopback ([no-network.js](../scripts/perf-server/no-network.js)); sie wird am Ende gelöscht. Ausgegeben werden nur IDs und Zahlen.
+
 ## Claude-Code-Hooks
 
 Prüfungen während der Arbeit, verdrahtet in [.claude/settings.json](../.claude/settings.json):

@@ -1,12 +1,12 @@
-<!-- Ablage als schwebendes Panel, von jeder Karte aus (docs/ablage.md «Überall:
-     Knopf im App-Kopf»). Öffnen/Ausweichen: ablage/ablage-panel.js. Dieselbe
+<!-- Ablage unter dem Kopf-Knopf, auf jeder Karte ohne eigenen Platz dafür (docs/ablage.md
+     «Überall: Knopf im App-Kopf»). Auf- und Zuklappen: ablage/ablage-panel.js. Dieselbe
      Liste wie neben dem Notebook-Editor und im Bucheditor; lädt beim ersten Öffnen. -->
 <section class="ablage-panel card--ablage" id="ablage-panel" tabindex="-1"
      :class="{ 'ablage-drop-over': ablageDropOver }"
      @dragover="ablageDragOver($event)" @dragleave="ablageDragLeave($event)" @drop="ablageDrop($event)"
      @dragstart="ablageAnyDragStart()" @dragend="ablageDragEnd()"
      @pointerenter="ablageTargetTick++"
-     @keydown.escape="ablagePanelClose()"
+     @keydown.escape="ablagePanelClose()" @click.outside="$editOutside($event, () => ablagePanelOutside($event.target))"
      x-data="ablageList({ host: 'header' })" x-show="$app.ablagePanelShown()" x-cloak
      x-effect="ablagePanelSync()" :aria-label="$app.t('ablage.title')">
   <div class="card-section-head">

@@ -51,6 +51,7 @@ Token-Referenz (Farben, Radien, Spacing, Schriftgrössen): [public/css/tokens.cs
 - [Wortwolke](#wortwolke-wortschatz-cloud) — gewichtete Wortliste als Fläche (d3-cloud, lazy)
 - [Entity-List](#entity-list-listendarstellung) — Listen mit Detail-Drawer
 - [Listenzeile: Titel und Inhalt](#listenzeile-titel-und-inhalt) — Abstand statt Linie, Sans statt Serife
+- [Gekappter Lesetext](#gekappter-lesetext) — «Ganzen Text anzeigen» nur, wenn gemessen etwas verdeckt ist
 - [Listen-Anriss + aufgeklappte Zeile](#listen-anriss--aufgeklappte-zeile) — Zeilen-Cap in der Liste, Volltext in der aufgeklappten Zeile
 - [Status-Board (Kanban einer Listen-Karte)](#status-board-kanban-einer-listen-karte) — zweite Ansicht auf denselben Bestand: Spalten = Stufen, Drag setzt Stufe und Platz
 - [Karten-Toolbar](#karten-toolbar-card-toolbar) — Aktionszeile im Karten-Body
@@ -180,7 +181,7 @@ Pflicht-Reihenfolge: **Use → Markup → Klassen → Regeln → Beispiele**. We
 | **KI-Ergebnis übernehmen** | [Vorschlagskarte](#chat-vorschlagskarte-chat-vorschlag) mit Übernehmen **und** Verwerfen je Eintrag; ein KI-Lauf überschreibt nie selbst ein Feld. Ausnahme ist ein Fachmodell, das Varianten sammelt (Titel-Werkstatt) | — |
 
 **Regeln:**
-- **Ausnahmen mit Grund:** read-only Kataloge (Szenen, Songs) haben kein Bearbeiten — dort klappt der Titel auf. Autosave-Formulare ohne Knopf (Titel-Werkstatt, Umbenennen im Organizer) speichern beim Verlassen des Felds.
+- **Ausnahmen mit Grund:** read-only Kataloge (Szenen, Songs) haben kein Bearbeiten — dort klappt der Titel auf. Recherche-Fundstücke werden vor allem nachgeschlagen und tragen oft Volltexte: dort klappt der Titel zum Lesen auf, «Bearbeiten» steht als Knopf in der offenen Zeile und im Aktionsmenü. Autosave-Formulare ohne Knopf (Titel-Werkstatt, Umbenennen im Organizer) speichern beim Verlassen des Felds.
 - **Neue Werkstatt:** erfüllt jede Zeile der Tabelle oder begründet die Abweichung im Partial-Kommentar.
 - Gegated: [werkstatt-bedienvertrag.test.mjs](tests/unit/werkstatt-bedienvertrag.test.mjs) (Aktionsmenü je Werkstatt-Eintrag, keine Vorschlags-Eigenoptik, kein Auswahl-Modus-Knopf, Historien-Konsumenten über den Kern).
 
@@ -977,7 +978,7 @@ Zoom, Einpassen und Vollbild an einem Graphen: [Graph-Steuerung](#graph-steuerun
 | Verschieben / Zuordnen | `arrow-right-left` | `move-horizontal` ist nur Lesebreite |
 | Verknüpfen / Link einfügen | `link` | Lösen: `unlink`; extern öffnen: `external-link` |
 | In die Ablage | `package` (Leiste), `package-plus` (kopieren), `package-minus` (verschieben; einfügen und löschen) | `archive` ist nur Archivieren |
-| Als Idee festhalten, Ideen zum Abschnitt | `lightbulb` | an Befunden über `x-idee-capture` |
+| Als Idee festhalten, Ideen zum Abschnitt | `lightbulb` | an Befunden über `x-idee-capture`, an markiertem KI-Text in der Leiste (`x-ai-text`) |
 | Im Chat besprechen / entwickeln (neues Gespräch mit vorbereiteter Frage) | `message-square-plus` | rechts in der Kopf- oder Textzeile, nie eigene Zeile; `message-square` öffnet den Chat oder ein bestehendes Gespräch |
 | KI-Vorschlag / Brainstorm | `zap` | `lightbulb` ist nur die Ideen-Funktion |
 | Kommentare (Share-Leser) | `messages-square` | `message-square` ist nur der Chat |
@@ -1768,15 +1769,28 @@ CSS: [editor/reference-slot.css](public/css/editor/reference-slot.css) (`.refere
 
 ---
 
+## Gekappter Lesetext
+
+**Use:** langer Lesetext, der gekürzt steht und per «Ganzen Text anzeigen» aufklappt: Recherche-Fundstück (10 Zeilen), Vorschlag im Recherche-Chat (4), Beitrag in den zwei Owner-Kommentarleisten (6), Passage in den Doppelungen der Buchlandkarte (5). **Nie nach Zeichenzahl schätzen:** der Umschalter erscheint nur, wenn mindestens drei Zeilen verdeckt wären, gemessen an der echten Höhe ([utils/text-clamp.js](public/js/utils/text-clamp.js), Optik [components/text-clamp.css](public/css/components/text-clamp.css)).
+
+```html
+<div x-data="{ long: false }">
+  <div class="mein-text" :class="{ 'text-clamp': long && !offen }"><div x-text="…" x-resize="long = $clampNeeded($height, long)"></div></div>
+  <button type="button" class="text-link" x-show="long" :aria-expanded="offen" @click="…">…</button>
+</div>
+```
+
+`--clamp-lines` steht an der Feldklasse. Gemessen wird das **innere** Element, gekappt das äussere: sonst ändert die Kappung die gemessene Höhe und der Observer löst sich selbst aus. Der `x-data`-Block umfasst nur Text und Knopf, weil `$root` darin auf ihn zeigt. Gegated: [text-clamp.test.mjs](tests/unit/text-clamp.test.mjs), [recherche-row-click.spec.js](tests/e2e-app/recherche-row-click.spec.js), [recherche-chat.spec.js](tests/e2e-app/recherche-chat.spec.js), [comment-rails-owner.spec.js](tests/e2e-app/comment-rails-owner.spec.js).
+
 ## Listen-Anriss + aufgeklappte Zeile
 
-**Use:** Einträge einer Übersichtsliste, die aufgeklappt mehr zeigen (Recherche-Fundstück mit Freitext beliebiger Länge, Figur, Schauplatz, Welt-Fakt). Zugeklappt zeigt die Zeile einen Anriss; aufgeklappt stehen Volltext, grosses Bild, Anhänge und das Bearbeiten in der Zeile selbst, **kein** Dialog. Offen ist höchstens eine Zeile. Der Titel öffnet die Zeile direkt im Bearbeiten ([Werkstatt-Bedienvertrag](#werkstatt-bedienvertrag)); zum Lesen klappt der Aufklapp-Knopf `.row-expand` bzw. der übrige Zeilenkörper auf.
+**Use:** Einträge einer Übersichtsliste, die aufgeklappt mehr zeigen (Recherche-Fundstück mit Freitext beliebiger Länge, Figur, Schauplatz, Welt-Fakt). Zugeklappt zeigt die Zeile einen Anriss; aufgeklappt stehen Volltext, grosses Bild, Anhänge und das Bearbeiten in der Zeile selbst, **kein** Dialog. Offen ist höchstens eine Zeile. Der Titel öffnet die Zeile direkt im Bearbeiten ([Werkstatt-Bedienvertrag](#werkstatt-bedienvertrag); Ausnahme Recherche: er klappt zum Lesen auf); zum Lesen klappt der Aufklapp-Knopf `.row-expand` bzw. der übrige Zeilenkörper auf.
 
 **Markup** (Liste, [recherche-item.html](public/partials/recherche-item.html)):
 ```html
 <div class="research-item-head research-item-body--clickable" @click="onItemBodyClick(item, $event)">
   <button type="button" class="research-item-title text-link"
-          @click="openItemForEdit(item)" x-text="item.title || kindLabel(item.kind)"></button>
+          @click="toggleDetail(item)" :aria-expanded="detailItemId === item.id" x-text="item.title || kindLabel(item.kind)"></button>
   …
   <span class="row-end">
     <span class="research-item-actions hover-reveal"><!-- ⋯ --></span>
@@ -1785,23 +1799,25 @@ CSS: [editor/reference-slot.css](public/css/editor/reference-slot.css) (`.refere
     </button>
   </span>
 </div>
-<template x-if="detailItemId !== item.id"><div class="research-item-preview …">…Anriss…</div></template>
+<template x-if="detailItemId !== item.id"><div class="research-item-preview …">…Anriss + Fusszeile…</div></template>
 <template x-if="detailItemId === item.id"><!-- @include recherche-item-detail --></template>
 ```
 
 **Klassen** [entities/recherche/board.css](public/css/entities/recherche/board.css) + [entities/recherche/detail.css](public/css/entities/recherche/detail.css):
-- `.research-item-text` — der Anriss: fester `-webkit-line-clamp` (3) + `overflow: hidden`; Inhalt über `itemBodyHtml` (Markdown escaped, Zitat wörtlich) — dieselbe Quelle wie die Status-Board-Karte und die aufgeklappte Zeile
+- `.research-item-text` — der Anriss: `--font-size-base`, fester `-webkit-line-clamp` (2) + `overflow: hidden`; Inhalt über `itemBodyHtml` (Markdown escaped, Zitat wörtlich) — dieselbe Quelle wie die Status-Board-Karte und die aufgeklappte Zeile
+- `.research-item-foot` — Fusszeile der zugeklappten Zeile ([recherche-item-foot.html](public/partials/recherche-item-foot.html)): ein Link als Domain, mehrere als Anzahl, Verknüpfungen, höchstens vier Schlagwörter; die Link-Liste mit ihren Aktionen und die Quellenangabe stehen nur aufgeklappt
 - `.research-item-body--clickable` — Kopf und Anriss klappen per Maus auf/zu, sind aber **kein** `.internal-link`: sie tragen Knöpfe und Links, die unter `role=button` für Screenreader verschwänden. Tastaturweg ist der Aufklapp-Knopf
 - `.row-expand` — der Aufklapp-Knopf (leerer `.history-chevron`-Span, `aria-expanded`), steht im [Zeilen-Ende](#zeilen-ende-row-end) `.row-end`
 - `.research-item-thumb` / `.research-item-image` — Vorschaubild, klein (`max-height: 6rem`), klappt auf
-- `.research-detail` — der aufgeklappte Teil ([recherche-item-detail.html](public/partials/recherche-item-detail.html)); `__links` oben: «Verknüpfen»/KI-Vorschlag (`__link-actions`), bestehende Verknüpfungen, Tags und Vorschläge — oben statt am Textende, damit sie bei langem Fund ohne Scrollen sichtbar sind
-- `.research-detail__text` — Lesesatz: `--font-size-reading`, `--lh-relaxed`
+- `.research-item--open` — die offene Zeile als EIN Block: eigene Fläche, Rahmen ringsum, volle Akzentkante (zugeklappte Zeilen tragen sie zurückgenommen), Abstand zu den Nachbarn; der Kopf ist darin der Titelbalken, keine Trennlinie zwischen Kopf und Detail
+- `.research-detail` — der aufgeklappte Teil ([recherche-item-detail.html](public/partials/recherche-item-detail.html)); `__links` oben: «Bearbeiten» (`__edit`), «Verknüpfen»/KI-Vorschlag (`__link-actions`), bestehende Verknüpfungen, Tags und Vorschläge — oben statt am Textende, damit sie bei langem Fund ohne Scrollen sichtbar sind
+- `.research-detail__text` — Lesesatz: `--font-size-reading`, `--lh-relaxed`, Zeilenlänge begrenzt (rund 75 Zeichen)
 - `.research-detail__bar` — Speichern/Abbrechen unter dem Formular, Aktionszeile wie im Anlegen- und Quellen-Formular
 
 **Regeln:**
 - **Der Cap ist eine feste CSS-Zahl, kein gemessener Toggle.** „Mehr anzeigen" ist das Aufklappen der Zeile; die Zeilen-Messung (`scrollHeight > clientHeight`, rAF, `resize`-Listener) entfällt komplett.
-- **Volltext braucht Lesetypografie, nicht bloss mehr Platz:** Lesegrösse (`--font-size-reading`) und ruhige Zeilenhöhe (`--lh-relaxed`).
-- **Der tastaturerreichbare Weg zum Aufklappen ist ein `<button>`** (`.row-expand`), der zum Bearbeiten der Titel. Der Klick auf Kopf oder Anriss ist nur Maus-Komfort und prüft ausschliesslich [row-click.js](public/js/row-click.js)#`isRowBodyClick` (nimmt interaktive Kinder und aktive Textselektion aus); der `@click.outside`-Commit eines Zeilen-Formulars ignoriert Klicks in schwebende Ebenen über `isFloatingLayerClick` (LanguageTool-Popover, Picker, Menü, Dialog). Der aufgeklappte Teil selbst klappt per Klick **nicht** zu — dort wird gelesen und markiert.
+- **Volltext braucht Lesetypografie, nicht bloss mehr Platz:** Lesegrösse (`--font-size-reading`), ruhige Zeilenhöhe (`--lh-relaxed`), begrenzte Zeilenlänge.
+- **Der tastaturerreichbare Weg zum Aufklappen ist ein `<button>`** (`.row-expand`), der zum Bearbeiten der Titel (Recherche: der Knopf in der offenen Zeile). Der Klick auf Kopf oder Anriss ist nur Maus-Komfort und prüft ausschliesslich [row-click.js](public/js/row-click.js)#`isRowBodyClick` (nimmt interaktive Kinder und aktive Textselektion aus); der `@click.outside`-Commit eines Zeilen-Formulars ignoriert Klicks in schwebende Ebenen über `isFloatingLayerClick` (LanguageTool-Popover, Picker, Menü, Dialog). Der aufgeklappte Teil selbst klappt per Klick **nicht** zu — dort wird gelesen und markiert.
 - **Lesen und Bearbeiten teilen die aufgeklappte Zeile, verdrängen sich aber nicht gegenseitig:** ein Modus-Flag (`detailEditing`) tauscht nur die Textfelder. Verknüpfungen, Tags und Anhänge bleiben in beiden Modi bedienbar — zwei exklusive `x-if`-Zweige (Anzeigen ODER Formular) nehmen dem User genau die Funktionen weg, die er beim Redigieren braucht.
 - **Bearbeiten ist Inline-Edit** (public/CLAUDE.md «Edit-Formulare»): `$editKeys` mit Speichern + Verwerfen am Formular, `@click.outside="$editOutside($event, () => commitEdit())"` committet, und der Wechsel auf eine andere Zeile speichert das offene Formular zuerst (`openDetail`) — nie still verwerfen. Eine Zeile im Bearbeiten-Modus klappt per Kopf-Klick nicht zu.
 - **Eine Ansicht ohne Zeilen (Status-Board) klappt in der Liste auf:** `openDetail` schaltet `viewMode` auf die Liste, wie ein Sprung in die Orte-Karte.
@@ -2338,7 +2354,7 @@ Nur einmal verwendet — nicht neu erfinden für andere Kontexte (Karten haben e
 
 CSS: [public/css/layout/aside-split.css](public/css/layout/aside-split.css).
 - `.aside-split--on` schaltet das Raster ein (`minmax(0, 1fr) var(--aside-w)`, Abstand `--layout-gap`). Ohne `--on` (Leiste zu) und unter 1280 px fliesst alles untereinander.
-- **Breite per Griff:** jedes Split-Element trägt `x-aside-resize` ([aside-resize.js](public/js/aside-resize.js)). Die Direktive hängt `.aside-split-handle` in die Mitte des Spaltenabstands (sichtbar nur mit `--on` ab 1280 px); Ziehen, Pfeiltasten, Home/End, Doppelklick = zurücksetzen — dieselbe Mechanik wie beim Seitenbaum ([column-resize.js](public/js/column-resize.js)). Die gewählte Breite gilt für **alle** Leisten (`--aside-w-user` auf `<html>`, localStorage `aside-width`) und schlägt `--aside-w`; Grenzen `--aside-w-min/-max` in tokens/spacing.css, zusätzlich auf 50vw gedeckelt. Ein neuer Split bekommt das Attribut mit.
+- **Breite per Griff:** jedes Split-Element trägt `x-aside-resize` ([aside-resize.js](public/js/aside-resize.js)). Die Direktive hängt `.aside-split-handle` in die Mitte des Spaltenabstands (sichtbar nur mit `--on` ab 1280 px); Ziehen, Pfeiltasten, Home/End, Doppelklick = zurücksetzen — dieselbe Mechanik wie beim Seitenbaum ([column-resize.js](public/js/column-resize.js)). Die gewählte Breite gilt für **alle** Leisten (`--aside-w-user` auf `<html>`, localStorage `aside-width`) und schlägt `--aside-w`; Grenzen `--aside-w-min/-max` in tokens/spacing.css, zusätzlich auf 50vw gedeckelt. Ein neuer Split bekommt das Attribut mit. Optik aller Spaltengriffe (Seitenbaum, Leiste, Motiv-Seitenpanel): `.col-resize-handle` ([components/col-resize.css](public/css/components/col-resize.css)), von `bindColumnResize` gesetzt — in Ruhe ein kurzer, gedämpfter Strich im Spaltenabstand, bei Zuwendung deutlich, dazu der Tooltip `colResize.tip`. Die Fundstelle legt nur die Position fest.
 - `.aside-split--aside-first`: unter 1280 px steht die Leiste **über** dem Hauptinhalt (Board-Chats — sie werden gezielt geöffnet und sollen nicht unter einer langen Liste liegen). Ohne Modifier folgt sie darunter (Hauptebene: Chat unter dem Editor).
 - `.aside-split-aside` klebt (`--sticky-top`), deckelt sich auf `100dvh − --sticky-top − --sticky-bottom` und **scrollt als Ganzes**. Der Deckel gehört an die Leiste, nicht nur an ihren Verlauf: Kopf, Eingabe und Historie kämen sonst obendrauf, und auf einem niedrigen Bildschirm wäre das Eingabefeld erst am Seitenende erreichbar.
 - **Höhe einheitlich:** die Leiste ist eine Flex-Spalte; `.aside-split-scroll` (optional, **direktes Kind** der Leisten-Karte) füllt den Rest bis zum Deckel der Leiste und scrollt selbst. Kein eigener Deckel am Verlauf und keine Höhen-Regel je Karte — Seiten-Chat, Ideen, Referenz und die Board-Chats enden alle auf derselben Höhe. Den eigenen Deckel trägt stattdessen die Sitzungsliste der Chat-Leisten (`.card-history-section`, 30 dvh, scrollt selbst): sie ist der einzige Block neben dem Verlauf, der beliebig lang wird, und drückte ihn sonst auf wenige Pixel zusammen (geprüft in [aside-split.spec.js](tests/e2e-app/aside-split.spec.js)).
@@ -2348,7 +2364,7 @@ CSS: [public/css/layout/aside-split.css](public/css/layout/aside-split.css).
 
 **Klebe-Rahmen:** `--sticky-top` (24 px) und `--sticky-bottom` gelten für Leiste **und** Seitenbaum. `--sticky-bottom` liegt über der festen Job-Leiste: die schreibt ihre Höhe per `x-resize` als `--job-queue-h` auf `<html>` ([components/job-queue.css](public/css/components/job-queue.css)), geschlossen ist sie 0.
 
-**Leiste der Hauptebene = ein Zustand:** Seiten-Chat, Ideen, Referenz, Ablage und Kontinuität teilen sich die Leiste über das Root-Feld `asideSlot` (`'chat' | 'ideen' | 'reference' | 'ablage' | 'kontinuitaet' | null`). `showChatCard`/`showIdeenCard`/`showReferenceCard` sind davon abgeleitete Getter/Setter ([app-root-getters.js](public/js/app/app-root-getters.js)); geöffnet wird über `_setAside(slot)` ([app-view/cards.js](public/js/app/app-view/cards.js)), das auch die Lektorat-Befunde zurückgibt, wenn der Seiten-Chat abgelöst wird. Ob die Spalte steht, sagen `editorAsideOpen` / `kapitelAsideOpen`. Neue Leistenkarte: Wert in `asideSlot` und `ASIDE_SLOTS` ([page-view-memory.js](public/js/app/page-view-memory.js)) + Flag in `asideFlagDescriptors` + `PANELS` in [usage-events.js](lib/usage-events.js) (gegated) + `.aside-split-aside` an der Karte — **keine** Karten-ID in einer Layout-Datei.
+**Leiste der Hauptebene = ein Zustand:** Seiten-Chat, Ideen, Referenz, Ablage, Kontinuität und «Abschnitt daneben» teilen sich die Leiste über das Root-Feld `asideSlot` (`'chat' | 'ideen' | 'reference' | 'ablage' | 'kontinuitaet' | 'peek' | null`). `showChatCard`/`showIdeenCard`/`showReferenceCard` sind davon abgeleitete Getter/Setter ([app-root-getters.js](public/js/app/app-root-getters.js)); geöffnet wird über `_setAside(slot)` ([app-view/cards.js](public/js/app/app-view/cards.js)), das auch die Lektorat-Befunde zurückgibt, wenn der Seiten-Chat abgelöst wird. Ob die Spalte steht, sagen `editorAsideOpen` / `kapitelAsideOpen`. Neue Leistenkarte: Wert in `asideSlot` und `ASIDE_SLOTS` ([page-view-memory.js](public/js/app/page-view-memory.js)) + Flag in `asideFlagDescriptors` + `PANELS` in [usage-events.js](lib/usage-events.js) (gegated) + `.aside-split-aside` an der Karte — **keine** Karten-ID in einer Layout-Datei.
 
 **Board-Chats = eigene Karte:** Plot-, Ideen- und Recherche-Chat sind je eine `.card.card--chat` neben ihrer Board-Karte; der Split ist die Scope-Wurzel (`x-data`, Sichtbarkeit) und das Vollbild-Element (`fullscreen-shell`, Board + Chat zusammen). Die Feature-Klasse (`.plot-chat-card`, `.ideen-chat-card`, `.research-chat-card`) trägt nur Abweichungen.
 
@@ -2580,7 +2596,7 @@ Kein Skeleton ohne Shimmer-Animation. CSS-File-Referenzen: [entity-list.css](pub
 ```html
 <div class="filter-bar">
   <span class="filter-search-wrap">
-    <input class="filter-search-input" type="text" :placeholder="$app.t('common.search')" x-model="filterText">
+    <input data-hotkey="filterSearch" class="filter-search-input" type="text" :placeholder="$app.t('common.search')" :aria-label="$app.t('common.search')" x-model="filterText">
     <button type="button" class="search-clear--icon" x-show="filterText" @click="filterText=''"
             :aria-label="$app.t('search.clear')" :data-tip="$app.t('search.clear')">
       <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
@@ -2601,6 +2617,13 @@ der Quellen). Immer `type="text"`, nie `type="search"` (der Browser zeichnete ei
 Feature-CSS setzt am Feld höchstens Breite/Flex. Die globale Suche (`.search-q`) und die
 Navigationssuche (`.search-affix` + `.page-search`, Seitenbaum, Buchorganizer) sind eigene
 Muster. Gegated: [filter-search-single-place.test.mjs](tests/unit/filter-search-single-place.test.mjs).
+
+**⌘/Strg+F springt ins Suchfeld der offenen Karte** ([filter-search-hotkey.js](public/js/filter-search-hotkey.js)):
+das Feld trägt `data-hotkey="filterSearch"`, mehr braucht eine neue Karte nicht. Genommen wird das
+sichtbare Feld, das dem Fokus am nächsten liegt, sonst das erste. Steht der Fokus schon darin, ist
+keines sichtbar oder ein `<dialog>` offen, öffnet die Suche des Browsers. In Notebook-, Focus- und
+Bucheditor gehört das Kürzel deren Suchleiste, auch für die Panels daneben (Ablage, Referenz).
+Gegated: [filter-search-hotkey.test.mjs](tests/unit/filter-search-hotkey.test.mjs).
 
 **Bausteine** (CSS in [card-blocks.css](public/css/components/card-form/card-blocks.css), frei kombinierbar):
 
@@ -2953,7 +2976,7 @@ cancelXyz()       { this.xyzId = null; this._releasePickerPopover(); }
 ```
 
 **Regeln:**
-- **Aktionen je Karte sind Icon-Buttons** mit `data-tip` + `aria-label`: Übernehmen/Speichern `check` (`icon-btn--success`), Als Idee festhalten `lightbulb`, Bearbeiten `pencil` (offen: `is-active` + `:aria-expanded`), Verwerfen `x`, Wiederherstellen `rotate-ccw`, Rückgängig `undo`, im Board zeigen `book-open`, Gespräch öffnen `message-square`. Läuft die Aktion, ersetzt der Spinner das Icon. Text (`.chat-vorschlag-btn`) tragen nur Sammelaktionen («Alle 5 übernehmen») und was erst der Wortlaut erklärt («Trotzdem speichern»).
+- **Aktionen je Karte sind Icon-Buttons** mit `data-tip` + `aria-label`: Übernehmen/Speichern `check` (`icon-btn--success`), Als Idee festhalten `lightbulb`, Bearbeiten `pencil` (offen: `is-active` + `:aria-expanded`), Verwerfen `x`, Wiederherstellen `rotate-ccw`, Rückgängig `undo`, im Board zeigen `book-open`, Gespräch öffnen `message-square`. Läuft die Aktion, ersetzt der Spinner das Icon. Text (`.chat-vorschlag-btn`) tragen nur Sammelaktionen («Alle 5 übernehmen») und was erst der Wortlaut erklärt («Trotzdem speichern», «Anpassen» an Stil-Vorschlägen und Ergänzungen des Abschnitts-Chats).
 - **Wechsel eines Werts** (Stufe, Status, Ort, Name, Spannung, Position) ist `.chat-vorschlag-change`: alt gedämpft, Pfeil, neu. **Nie** das Lektorat-Pillenpaar `.finding-original`/`.finding-korrektur` — rot/grün gestapelt liest sich «Offen → Erledigt» wie ein Korrekturbefund. Ausnahme ist der Abschnitts-Chat, dessen Vorschlag eine Textkorrektur ist.
 - **Text-Änderung** (Beschreibung, Ideentext) ist der Wort-Diff (`.chat-word-diff` + `diff-parts.js`).
 - **Feldzeilen** haben eine feste Label-Spalte (`--chat-vorschlag-field-w`), damit die Werte einer Karte bündig stehen; Labels bleiben kurz («Beleg», Erklärung als `data-tip`). Sind die Werte lange Texte (Recherche-Fundstück: Quellenangabe, Link-Titel), trägt die Karte `.chat-vorschlag--stacked` — Label über dem Wert, der Wert bekommt die volle Breite.
@@ -3141,7 +3164,7 @@ Granularität (paragraph/sentence) und Timings sind über Tests abgesichert ([te
 - `.edit-bubble-btn` / `.edit-bubble-btn--bold` / `--italic` — Variante pro Format
 - Slash-Menu: `.edit-slash-menu`, `.edit-slash-hint`, `.edit-slash-item`, `.edit-slash-item--active`, rechte Spalte `.edit-slash-meta` (Vorschau `.edit-slash-prev`, Kürzel `<kbd class="edit-slash-kbd">`)
 
-- `.read-bubble-toolbar` — dieselbe Leiste in der Leseansicht (Aktionen zur Markierung statt Formate, [editor-read-bubble.html](public/partials/editor-read-bubble.html)), Knöpfe ebenfalls `.edit-bubble-btn`; kurzes Wort neben dem Icon, wo zwei Knöpfe dasselbe Icon tragen
+- `.read-bubble-toolbar` — dieselbe Leiste in der Leseansicht (Aktionen zur Markierung statt Formate, [editor-read-bubble.html](public/partials/editor-read-bubble.html)), und an markiertem KI-Text der Karten ([ai-text-bubble.html](public/partials/ai-text-bubble.html), Anmeldung per `x-ai-text`, Kern [selection-bubble.js](public/js/cards/selection-bubble.js)), Knöpfe ebenfalls `.edit-bubble-btn`; kurzes Wort neben dem Icon, wo zwei Knöpfe dasselbe Icon tragen
 
 Spezifisch für Editor — bei neuer Inline-Toolbar erst prüfen, ob die Edit-Klassen passen.
 
@@ -3265,8 +3288,8 @@ CSS: [public/css/editor/focus/focus-mode.css](public/css/editor/focus/focus-mode
 **Use:** Initialen-Bubble neben einem Seitennamen (Sidebar) oder im Editor-Header, sobald ein anderer User dieselbe Seite gerade editiert (Heartbeat <90s). Multi-Device: derselbe User auf einem anderen Geräten erscheint mit Modifier `--self` (gestrichelte Border, leicht muted) statt mit fremder Akzentfarbe.
 
 **Klassen** (CSS in [public/css/page/page-list.css](public/css/page/page-list.css)):
-- `.presence-pip` — Basis-Initialen-Bubble. Pro-User-Hue via `--avatar-hue`-Custom-Prop (Setter im Konsumenten-Markup).
-- `.presence-pips` — Gruppe aller Pips einer Zeile (ein Pip je Gerät). Bricht um, höchstens vier Pips je Zeile: viele Geräte dürfen die Zeile nie über die Seitenleiste bzw. das Fenster hinausschieben, und der Name behält seinen Platz. Pips nie einzeln als direkte Kinder der Namenszeile.
+- `.presence-pip` — Basis-Initialen-Bubble, 16px hoch und mindestens so breit; wächst mit zwei Initialen, die nie umbrechen. Pro-User-Hue via `--avatar-hue`-Custom-Prop (Setter im Konsumenten-Markup).
+- `.presence-pips` — Gruppe aller Pips einer Zeile (ein Pip je Gerät). Bricht um, Breite auf vier quadratische Pips begrenzt (mit zwei Initialen sind es zwei bis drei je Zeile): viele Geräte dürfen die Zeile nie über die Seitenleiste bzw. das Fenster hinausschieben, und der Name behält seinen Platz. Pips nie einzeln als direkte Kinder der Namenszeile.
 - Farbe aller Initialen-Pips (`.presence-pip`, `.user-chip__avatar`, `.comment-rail__avatar`, `.book-share-avatar`): `hsl(var(--avatar-hue, 220) var(--avatar-bg-sl))` / `--avatar-fg-sl` / `--avatar-border-sl` — Sättigung+Helligkeit je Theme aus [tokens/colors.css](public/css/tokens/colors.css) (Share-Reader: [share/theme.css](public/css/share/theme.css)). Kein eigener Dark-Block im Konsumenten: das Theme hängt an `data-theme`, nicht an `prefers-color-scheme`.
 - `.presence-pip--self` — Eigener User, anderes Gerät. Gestrichelte Border + opacity 0.85.
 
@@ -3346,7 +3369,7 @@ Die Tabelle listet **nur Kürzel, die an einem Element hängen** — die vollst�
 
 Klickt der User eine Aktion mit der Maus an, die auch ein Tastenkürzel hat, erscheint es kurz unten mittig: `Speichern: ⌘S`. Der Tooltip nennt das Kürzel vor dem Klick, der Hinweis im Moment danach, wo es hängen bleibt.
 
-**Markup:** `data-hotkey="<id>"` am Knopf, ID aus `HOTKEYS`; bedingt als `:data-hotkey="läuft ? 'ttsToggle' : null"`. Speichern-Knopf eines `$editKeys`-Formulars = `save`, Abbrechen/Schliessen mit Esc = `cancel`. Der Name kommt aus `aria-label`, sonst aus dem ersten sichtbaren Text.
+**Markup:** `data-hotkey="<id>"` am Knopf, ID aus `HOTKEYS`; bedingt als `:data-hotkey="läuft ? 'ttsToggle' : null"`. Speichern-Knopf eines `$editKeys`-Formulars = `save`, Abbrechen/Schliessen mit Esc = `cancel`. Der Name kommt aus `data-hotkey-label` (wenn das Kürzel anders heisst als der Knopf), sonst aus `aria-label`, sonst aus dem ersten sichtbaren Text.
 
 **Verhalten** ([public/js/shortcut-hint.js](public/js/shortcut-hint.js), [components/shortcut-hint.css](public/css/components/shortcut-hint.css)): ein globales Element, reine Anzeige, 4 s, in der obersten Ebene (offener `<dialog>`, Vollbild). Nicht bei Auslösung per Tastatur, nicht auf Touch/Stift, nicht im Fokus-Editor. Abschaltbar im Profil («Tastenkürzel nach dem Klick einblenden», je Gerät).
 
@@ -3489,7 +3512,8 @@ Nicht eigene Toolbar-Layouts pro Karte erfinden.
 #book/:bookId/<view>                              ← Buchebenen-Karte ohne Selektion
 #book/:bookId/page/:pageId                        ← Seite im Editor
 #book/:bookId/figur/:figId | ort/:ortId | szene/:szId
-#book/:bookId/kapitel[/:chapterId]
+#book/:bookId/bewertung[/:reviewId]               ← Buchbewertung, optional mit geöffneter Bewertung
+#book/:bookId/kapitel[/:chapterId[/:reviewId]]     ← Kapitelbewertung, optional mit geöffneter Bewertung
 ```
 
 Bekannte Views: `figuren`, `orte`, `szenen`, `ereignisse`, `kontinuitaet`, `bewertung`, `kapitel`, `chat`, `uebersicht`, `stats`, `stil`, `fehler`, `einstellungen`, `finetune`, `export`, `pdf`.
@@ -3777,7 +3801,9 @@ Eigene Shades bewusst nicht aliased — Achsen optisch trennen. Regel: Lektorats
 
 **Trigger:** Root-Handler `_onJobFinished` ([app-jobs-core.js](public/js/app/app-jobs-core.js)) ruft `_maybeShowJobToast(detail)` für eine Whitelist langlaufender Job-Typen (`komplett-analyse`, `kontinuitaet`, `review`, `kapitel-review`, `figuren`, `book-chat`, `finetune-export`, `pdf-export`, `batch-check`, `werkstatt-brainstorm`, `werkstatt-consistency`). `type === 'check'` (Abschnitts-Lektorat) ist absichtlich ausgenommen — feuert pro Seitenklick und hat sein eigenes Sidebar-Signal. `status === 'cancelled'` erzeugt keinen Toast.
 
-**Auto-Dismiss:** 4500 ms via `_jobToastTimer`. Close-Button setzt Toast sofort auf `null`.
+Toter Link (Eintrag oder Abschnitt der Adresse gelöscht): `_notifyGone(key)` ([app-hash-router/build.js](public/js/app/app-hash-router/build.js)), Severity `warn`. Nicht über `setStatus`: dessen Zeile steht nur im Notebook-Editor.
+
+**Auto-Dismiss:** 4500 ms (`ok`) bzw. 9000 ms (`warn`, `err`) via `_jobToastTimer`. Close-Button setzt Toast sofort auf `null`.
 
 **Regeln für neue Konsumenten:**
 - `aria-live="polite"` für Info/Success, `aria-live="assertive"` für Error (Markup oben → `polite`; bei Pflicht-Error im Markup overriden).
@@ -3914,7 +3940,7 @@ Struktur: 8 thematische Subfolder unter [public/css/](public/css/) + Root-Solit�
 | [chat.css](public/css/chat.css) | Abschnitts-/Buch-Chat; `.chat-panel*` als gemeinsame Hülle der drei Board-Chats (Plot, Ideen, Recherche). |
 | [components/chat-history-search.css](public/css/components/chat-history-search.css) | Suche im Verlauf von Abschnitts-/Buch-Chat (Suchzeile, Treffer, angesprungene Nachricht). |
 | [components/chat-vorschlag.css](public/css/components/chat-vorschlag.css) | Vorschlagskarte aller Chats (`.chat-vorschlag*`): Kopf mit Art/Zustand und Knöpfen, Feldzeilen mit fester Label-Spalte, Wechsel alt → neu (`.chat-vorschlag-change`), Beleg-Zitat, Hinweis, Begründung. Siehe „Chat-Vorschlagskarte". |
-| [components/idee-capture.css](public/css/components/idee-capture.css) | Knopf «Als Idee festhalten» an Analyse-Befunden (`.idee-capture-btn`, Direktive `x-idee-capture` bzw. `ideeCaptureButtonHtml` in book/idee-capture.js): erledigt-Farbe, Platz neben Text ohne eigene Icon-Gruppe (Bewertungs-Listen, Erzählprofil). Platz-Regel: in die Icon-Gruppe des Eintrags (`.row-end`, `.chat-vorschlag-actions`), sonst oben rechts neben den Text, nie in eine eigene Zeile. Siehe docs/ideen-board.md. |
+| [components/idee-capture.css](public/css/components/idee-capture.css) | Knopf «Als Idee festhalten» an Analyse-Befunden (`.idee-capture-btn`, Direktive `x-idee-capture` in book/idee-capture.js): erledigt-Farbe, Platz neben Text ohne eigene Icon-Gruppe (Erzählprofil). Platz-Regel: in die Icon-Gruppe des Eintrags (`.row-end`, `.chat-vorschlag-actions`), sonst oben rechts neben den Text, nie in eine eigene Zeile. Siehe docs/ideen-board.md. |
 | [components/chat-tool-log.css](public/css/components/chat-tool-log.css) | Werkzeug-Verlauf der vier agentischen Chats (Buch-, Recherche-, Plot-, Ideen-Chat; Fragmente `chat-tool-log` + `chat-tool-log-row`): Rundenköpfe mit Modell-Notiz, Zeilen (Tätigkeit · Gegenstand · Ergebnis), Sammelzeile gleicher Aufrufe als Klapp-Knopf ohne Versalien, Live-Variante unter dem Antwort-Skelett. |
 | [search.css](public/css/search.css) | Volltext-Suche, Buchwahl. |
 | [tokens-est.css](public/css/tokens-est.css) | Token-Schätzung Inline-Badges + Tooltip. Nur das — der Figuren-Bestand, den die Datei entgegen ihrem Namen lange mittrug, liegt in `entities/figuren*.css`. |
@@ -3966,6 +3992,7 @@ Struktur: 8 thematische Subfolder unter [public/css/](public/css/) + Root-Solit�
 | [components/edit-status-badge.css](public/css/components/edit-status-badge.css) | Bearbeitungsstand-Plakette `.badge--redaktion-<stufe>` (feste Palette-Farbe je Rang), `.badge--edit-none`, `.badge--edit-stale` (+ `.organizer-redaktion-badge--stale`). Siehe „Badges & Tags". |
 | [components/hover-reveal.css](public/css/components/hover-reveal.css) | `.hover-reveal-host` + `.hover-reveal` — Item-Aktionen erst auf Hover/Fokus/offenes Menü, auf Touch immer (Boards, Listen, Verläufe, Chat-Sitzungen, Kommentar-Threads). |
 | [components/board-dnd.css](public/css/components/board-dnd.css) | `.board-dnd-zone`, `.board-dnd-ghost`, `.board-dnd-chosen`, `.board-dnd-dragging` — einzige Optik für das Ziehen von Karten zwischen Board-Zellen (Plot-Werkstatt, Ideen-Board, Recherche-Status); Layer `utilities`. |
+| [components/col-resize.css](public/css/components/col-resize.css) | `.col-resize-handle` — einzige Optik der Spaltengriffe aus `column-resize.js` (Strich in Ruhe sichtbar, Breite `--col-resize-w`). |
 | [components/drag-grip.css](public/css/components/drag-grip.css) | `.drag-grip` (+ `.drag-grip-host`) — einziger Drag-Griff-Stil für SortableJS-Karten/-Zeilen: `grip-vertical` 14px, Position über `--drag-grip-host-gap`, `1lh` hoch, drei Farbstufen (Plot-Beat, Recherche-Status, Ideen-Board, Motiv-Themen, Buchorganizer). |
 | [components/icon-btn.css](public/css/components/icon-btn.css) | `.icon-btn` (outlined) + `.icon-btn--ghost` — SSoT für alle Icon-only Buttons (Graph/Map/Mindmap-Toolbars, Header-Cluster, Plot-Board, Action-Groups). Feature-Marker setzen nur Deltas darauf. |
 | [components/tabs.css](public/css/components/tabs.css) | `.tabs` / `.tabs-btn` + `--active`/`--scrollable`/`--fullwidth`. Basis scrollt horizontal (Scrollbalken versteckt, Rand-Schatten als Signal). |
@@ -3988,6 +4015,7 @@ Struktur: 8 thematische Subfolder unter [public/css/](public/css/) + Root-Solit�
 | [components/img-placeholder.css](public/css/components/img-placeholder.css) | Bildplatzhalter `p.img-placeholder` (Slash `/bildplatzhalter`, nur journalismus/blog; Markup-SSoT `public/js/figure/img-placeholder-html.js`): gestrichelter Kasten mit Bild-Symbol (`--icon-image`) in Notebook und Bucheditor, Klick-Affordanz im Notebook-Edit-Modus. Eigene Datei wegen des LOC-Deckels von `manuscript-content.css`, gleiche `--mc-*`-Brücke; in `index.html` direkt danach geladen. |
 | [components/figure-layout.css](public/css/components/figure-layout.css) | Darstellung einer Abbildung (Bild-Dialog des Notebook-Editors; Markup-SSoT `public/js/figure/figure-html.js`): Grössen `figure--large|medium|small` (75/50/33 % der Textbreite), Ausrichtung `figure--left|right` mit Textumfluss, ohne Klasse volle Breite zentriert. Dieselben drei Leseflächen wie `manuscript-content.css`; unter 600 px Viewport kein Umfluss. Eigene Datei wegen des LOC-Deckels; in `index.html` und `share.html` nach `manuscript-content.css` geladen. |
 | [components/comment-rail.css](public/css/components/comment-rail.css) | Geteilte **Kommentar-Karten-Optik** (`.comment-rail__thread` + Quote-Snippet, Meta/Avatar-Pip, Body, Antwort-Box, `.comment-rail-diff`) für alle drei Leisten: Notebook-Leseansicht + Bucheditor (SPA-Tokens) und Share-Reader (`--share-*`). Neutrale `--cr-*`-Schnittstelle (Fallback auf SPA-Tokens → die zwei SPA-Leisten brauchen kein Mapping; Share mappt alle `--cr-*` in `share.css` auf `body.share-page`). Kontext-spezifisch bleiben Layout, Aktions-Buttons und die `::highlight()`-Regeln. |
+| [components/text-clamp.css](public/css/components/text-clamp.css) | `.text-clamp`: gekappter Lesetext mit Ausblendung, Zeilenzahl über `--clamp-lines`. Siehe „Gekappter Lesetext“. |
 | [components/icons.css](public/css/components/icons.css) | `.icon`-Klasse, SVG-Sprite-Konsumenten. |
 | [components/job-toast.css](public/css/components/job-toast.css) | `.job-toast` (Job-Done-Floater). |
 | [components/user-chip.css](public/css/components/user-chip.css) | Personen-Chip; Markup setzt `x-user-chip`. Siehe „Personen-Chip". |
@@ -4073,6 +4101,7 @@ Drei Editoren leben in eigenen Subfoldern (`book/`, `focus/`, `notebook/`); edit
 | [editor/notebook/readability-gutter.css](public/css/editor/notebook/readability-gutter.css) | Lesbarkeit je Absatz: `.page-editor-readability-layer` (Read-only-Schicht über dem Notebook-Editor) + `.readability-stripe--warn/--bad` (Ampel-Streifen am linken Rand, Farben aus den Content-Severity-Tokens). |
 | [editor/notebook/page-head.css](public/css/editor/notebook/page-head.css) | Titel-Kopf des Beitrags im Notebook-Editor (`.page-head*`), nur publizistische Bücher. **Die Eingabe sieht aus wie das Ergebnis:** beide Modi teilen die Typografie über `--ph-*`, die Felder sind randlos und ohne Padding, die Platzhalter tragen die Feldnamen (keine Labels) — beim Moduswechsel bewegt sich nichts. Bedienung erscheint erst auf Anforderung: Zeichenzahl und Lineal (`progress-bar-wrap`/`progress-bar`) bei Fokus bzw. dauerhaft sobald ein Kanal reisst, der Werkstatt-Sprung beim Überfahren. **Zwei Fallen:** `input[type="text"]` aus `components/card-form/form-elements.css` (0,1,1) schlägt eine blosse Klasse — der Reset braucht den Vorfahr-Selektor; und `editor/spellcheck.css` nimmt `.page-head__input` von der Badge-Padding-Reservierung aus (wie `.card-title--input`), sonst verschiebt sich der Satz gegen die Leseansicht. Der Kopf im **Ausgabeweg** steht dagegen in `components/manuscript-stream.css` — er gehört zum server-gerenderten HTML, nicht zum Editor-Chrome. |
 | [editor/reference-slot.css](public/css/editor/reference-slot.css) | Referenz-Slot neben dem Notebook-Editor (Companion, Mutex mit Chat/Ideen): Listenzeilen in jedem Reiter derselben Abfolge Kopf (`.reference-row-head`, Titel + Chips in einem Chip-Mass) → Meta (`.reference-row-sub`) → Beschreibung (`.reference-row-desc`) → Verweise + «in Abschnitten» (`.reference-row-refs`, Fragment `reference-row-tail.html`, Zuordnung je Objektart in [cards/reference-rows.js](public/js/cards/reference-rows.js)), Scope-Hinweis, O-Töne. |
+| [editor/section-peek.css](public/css/editor/section-peek.css) | Leiste «Abschnitt daneben» neben dem Notebook-Editor: Lesetext eines zweiten Abschnitts (`.section-peek__body`, `.section-peek__text` auf `.book-editor-page-body`). |
 | [editor/ablage.css](public/css/editor/ablage.css) | Ablage ([docs/ablage.md](docs/ablage.md)): Liste der Passagen (`.ablage-list`/`.ablage-item*`, Kopf → Anriss → Fuss) für Notebook-Leiste, Bucheditor-Panel und das schwebende Panel (`.ablage-panel`, `position: fixed`, nicht-modal, bleibt beim Klick daneben offen), dritte Rasterspalte des Bucheditors (`.book-editor-layout--ablage`, `.book-editor-ablage`). |
 | [editor/synonym-menu.css](public/css/editor/synonym-menu.css) | Synonym-Picker (Web-App und Bundle der nativen Clients). |
 | [editor/figur-lookup.css](public/css/editor/figur-lookup.css) | `.figur-lookup` Popover. |

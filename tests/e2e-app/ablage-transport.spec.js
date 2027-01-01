@@ -312,6 +312,12 @@ test.describe('⌘/Strg+Shift+8 legt die Markierung ab, ohne die Ablage zu öffn
       document.getSelection().removeAllRanges();
     });
     await press(page);
+    // Ohne Markierung geht das Panel auf und nimmt den Fokus (von dort legt das Kürzel
+    // nichts ab): abwarten und wieder schliessen.
+    await expect(page.locator('#ablage-panel .ablage-panel__scroll')).toBeFocused();
+    await press(page);
+    await expect(page.locator('#ablage-panel')).toBeHidden();
+    expect(await list(page, bid)).toEqual([]);
     await page.evaluate(() => {
       const r = document.createRange(); r.selectNodeContents(document.querySelector('#spec-box p'));
       const s = document.getSelection(); s.removeAllRanges(); s.addRange(r);

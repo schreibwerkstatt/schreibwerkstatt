@@ -15,7 +15,7 @@
 -->
 <template x-if="$store.catalogUi.selectedFigurId === f.id">
 <div class="entity-detail figur-detail">
-  <p x-show="f.beschreibung" x-text="f.beschreibung" class="figur-beschreibung"></p>
+  <p x-ai-text="{ title: $app.t('figuren.title') + ' «' + f.name + '»' }" x-show="f.beschreibung" x-text="f.beschreibung" class="figur-beschreibung"></p>
   <div class="figur-detail-actions">
     <button type="button" class="icon-btn icon-btn--ghost" x-show="figurEditId !== f.id" @click.stop="openFigurEdit(f)"
             :data-tip="$app.t('figuren.edit.open')" :aria-label="$app.t('figuren.edit.open')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg></button>

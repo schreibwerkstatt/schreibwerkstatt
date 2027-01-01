@@ -12,8 +12,9 @@
     <span x-text="t('editor.btn.chat')"></span>
     <span class="count-badge" x-show="currentPageChatSessionCount > 0" x-text="currentPageChatSessionCount"></span>
   </button>
-  <button :aria-checked="showReferenceCard" type="button" class="context-menu-item context-menu-item--icon" :class="{ 'context-menu-item--on': showReferenceCard }" role="menuitemcheckbox"
-          @mousedown.prevent @click="toggleReferenceCard()">
+  <button data-hotkey="pageReference" :aria-checked="showReferenceCard" type="button" class="context-menu-item context-menu-item--icon" :class="{ 'context-menu-item--on': showReferenceCard }" role="menuitemcheckbox"
+          @mousedown.prevent @click="toggleReferenceCard()"
+          :data-tip="withHotkey(t('editor.btn.referenceTitle'), 'pageReference')">
     <svg class="icon" aria-hidden="true"><use href="/icons.svg#book-open"/></svg>
     <span x-text="t('editor.btn.reference')"></span>
   </button>

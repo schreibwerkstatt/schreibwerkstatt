@@ -9,6 +9,7 @@ import { stripLektoratMarks } from '../editor/shared/html-clean.js';
 import { createHighlightPair } from '../editor/shared/text-find.js';
 import { locateInContainer } from '../editor/shared/text-locate.js';
 import { diffParts } from '../diff/diff-parts.js';
+import { isWorkedIn, wordTriplesFromHtml } from '../utils/text-overlap.js';
 
 // CSS-Custom-Highlight (kein DOM-Eingriff — landet nie im gespeicherten HTML).
 // Nur der „current"-Name wird gemalt; Stil in css/editor/notebook/lektorat.css.
@@ -40,7 +41,7 @@ export function computeChatMarks(messages) {
   if (last === -1 || !Array.isArray(msgs[last].vorschlaege)) return [];
   const out = [];
   msgs[last].vorschlaege.forEach((v, vIdx) => {
-    if (v._applied || v._discarded || v._stale || v._notFound || v._ambiguous || !v.original || !v.ersatz) return;
+    if (v._applied || v._discarded || v._stale || v._notFound || v._ambiguous || v._workedIn || !v.original || !v.ersatz) return;
     out.push({ msgIdx: last, vIdx, original: v.original, ersatz: v.ersatz });
   });
   return out;
@@ -52,11 +53,22 @@ export function computeChatMarks(messages) {
 // normalisiert das ganze HTML. Bei unverändertem Stand rechnet das nichts neu.
 let _countHtml = null;
 const _counts = new Map();
+let _triples = null;
+function _sync(html) {
+  if (html !== _countHtml) { _countHtml = html; _counts.clear(); _triples = null; }
+}
 function _count(html, needle) {
-  if (html !== _countHtml) { _countHtml = html; _counts.clear(); }
+  _sync(html);
   let n = _counts.get(needle);
   if (n === undefined) { n = countInHtml(html, needle); _counts.set(needle, n); }
   return n;
+}
+
+// Hat der Autor den Ersatz in eigenen Worten eingearbeitet (utils/text-overlap.js)?
+function _workedIn(html, v) {
+  _sync(html);
+  _triples ??= wordTriplesFromHtml(html);
+  return isWorkedIn(_triples, v.original, _ersatzForms(v.ersatz).text);
 }
 
 // Was nach dem Übernehmen im Abschnitt steht: ohne `*`/`**`, Absätze getrennt.
@@ -83,6 +95,9 @@ export const pageChatMarksMethods = {
   //   _applied/_discarded — Spiegel der persistierten Felder (applied / status)
   //   _notFound — offen, die Stelle stand schon beim Erzeugen nicht im Text
   //               (Server-Prüfung `match: 'not_found'`) und steht auch jetzt nicht da
+  //   _workedIn — offen, aber ein guter Teil des Ersatzes steht schon im Abschnitt: der
+  //               Autor hat ihn von Hand eingearbeitet. Geht vor _notFound/_stale und gilt auch,
+  //               wenn das Original noch dasteht (Ergänzung an anderer Stelle eingefügt)
   //   _stale    — offen, die Originalstelle stand da, steht aber nicht mehr in der Seite
   //   _ambiguous — offen, die Stelle kommt mehrfach vor (Übernehmen bricht ab)
   //   _undoable — übernommen, und der Ersatztext steht noch genau einmal da
@@ -108,9 +123,10 @@ export const pageChatMarksMethods = {
         v._discarded = !v._applied && v.status === 'discarded';
         const open = !!html && !v._applied && !v._discarded;
         const n = open ? _count(html, v.original) : -1;
-        v._notFound = n === 0 && v.match === 'not_found';
-        v._stale = n === 0 && !v._notFound;
-        v._ambiguous = n > 1;
+        v._workedIn = open && _workedIn(html, v);
+        v._notFound = n === 0 && v.match === 'not_found' && !v._workedIn;
+        v._stale = n === 0 && !v._notFound && !v._workedIn;
+        v._ambiguous = n > 1 && !v._workedIn;
         // Auszeichnung/Absatzteilung: Rückgängig nur über Strg+Z bzw. Revisionen
         // (page-chat-apply.js#isRichErsatz).
         if (v._rich === undefined) { const r = parseRichReplacement(v.ersatz); v._rich = r.hasMarkup || r.split; }

@@ -213,3 +213,29 @@ test('Abschnitt mit Leser-Link löschen: Rückfrage nennt Link und Kommentare, d
   await page.request.delete(`/content/pages/${id}`);
   expect((await page.request.get(`/share/${token}`)).status()).toBe(410);
 });
+
+test('langer Beitrag: gekappt nur, wenn mehrere Zeilen verdeckt wären (beide Leisten)', async ({ page }) => {
+  await bootApp(page);
+  await selectSeededBook(page);
+  const id = await addPage(page, '<p>Der Hund bellt laut.</p>');
+  await seedComments(page, id, [
+    { quote: 'Hund', body: ['a', 'b', 'c', 'd', 'e', 'f', 'g'].join('\n') },
+    { quote: 'laut', body: 'Das klingt an dieser Stelle noch zu hart. '.repeat(30) },
+  ]);
+  const check = async (rail) => {
+    const long = rail.locator('.comment-rail__thread', { hasText: 'zu hart' });
+    const short = rail.locator('.comment-rail__thread').filter({ hasNotText: 'zu hart' }).filter({ hasText: 'Hund' });
+    const hidden = (t) => t.locator('.comment-rail__body').first().evaluate(el => el.scrollHeight - el.clientHeight);
+    await expect(long.locator('.comment-rail__more')).toBeVisible();
+    expect(await hidden(long)).toBeGreaterThan(40);
+    await expect(short.locator('.comment-rail__more')).toBeHidden();
+    expect(await hidden(short)).toBeLessThanOrEqual(1);
+    await long.locator('.comment-rail__more').click();
+    await expect.poll(() => hidden(long)).toBeLessThanOrEqual(1);
+    await expect(long.locator('.comment-rail__more')).toHaveAttribute('aria-expanded', 'true');
+  };
+  await openInNotebook(page, id);
+  await check(page.locator(RAIL));
+  await openInBookEditor(page);
+  await check(page.locator('aside.comment-rail.book-editor-comments'));
+});

@@ -254,3 +254,25 @@ export function buildPageChatQuellenLines(quellen, { maxChars = 4000 } = {}) {
     '',
   ];
 }
+
+/**
+ * Wie die Figuren dieses Abschnitts im Buch sprechen (routes/jobs/chat/page-chat-stimmen.js):
+ * Häufigkeit der typischen Wörter und wörtliche Rede aus anderen Abschnitten. Ergänzt die
+ * erfasste Sprechweise (blocks-welt.js). Die Zahl bremst Karikaturen: ein Wort, das im
+ * Buch dreimal steht, gehört nicht in jeden Satz.
+ * @param {{abschnitte:number, figuren:Array<{name:string, woerter:Array<{wort:string,n:number}>, saetze:string[]}>}|null} stimmen
+ */
+export function buildPageChatStimmenLines(stimmen) {
+  const figuren = stimmen?.figuren || [];
+  if (!figuren.length) return [];
+  const out = [
+    '=== STIMMEN AUS DEM BUCH (Belege aus dem Manuskript, nur lesend) ===',
+    '(Massstab, wenn du Rede dieser Figuren schreibst oder änderst. Triff Satzbau, Satzlänge und Haltung der Beispielsätze, nicht die auffälligen Wörter. Die Zahl sagt, in wie vielen Abschnitten ein typisches Wort steht: ein seltenes höchstens einmal im ganzen Abschnitt und nur, wenn es dort noch nicht vorkommt. Die Beispielsätze stehen in anderen Abschnitten, nie als original verwenden.)',
+  ];
+  for (const f of figuren) {
+    out.push(`- ${f.name}`);
+    if (f.woerter.length) out.push(`  Typische Wörter: ${f.woerter.map(w => `«${w.wort}» in ${w.n}${stimmen.abschnitte ? ` von ${stimmen.abschnitte}` : ''} Abschnitten`).join(', ')}`);
+    for (const s of f.saetze) out.push(`  Sagt im Buch: «${s}»`);
+  }
+  return [...out, ''];
+}

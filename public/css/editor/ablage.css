@@ -3,8 +3,8 @@
    Zwischenablage je Buch für aufgehobene Passagen. Drei Wirte, eine Liste:
    Leiste neben dem Notebook-Editor (`.card--ablage.aside-split-aside`, Höhe
    aus layout/aside-split.css) und Panel in der rechten Spalte des Bucheditors
-   (`.book-editor-ablage`, Mutex mit der Kommentar-Leiste), dazu das schwebende
-   Panel von jeder Karte aus (`.ablage-panel`). Die Liste selbst
+   (`.book-editor-ablage`, Mutex mit der Kommentar-Leiste), dazu das Panel
+   unter dem Kopf-Knopf auf jeder anderen Karte (`.ablage-panel`). Die Liste selbst
    (partials/ablage-list.html) folgt DESIGN.md «Listenzeile mit Anriss»:
    Kopf (Herkunft + ⋯) → Anriss → Notiz → Fuss (wer, wann, Länge, Vermerk
    «eingefügt», Einfügen). Darüber die Suche als `.filter-bar`. */
@@ -106,14 +106,13 @@
 }
 .ablage-item-copy { margin-inline-start: auto; }
 
-/* --- Schwebendes Panel (Knopf im App-Kopf) --------------------------------
-   Lage aus ablage/ablage-panel.js: unter dem App-Kopf, links neben einer
-   stehenden Leiste (Chat). Es endet über dem unteren Bildschirmdrittel, damit
-   Eingabefeld und Sende-Knopf eines breiten Chats frei bleiben. */
+/* --- Panel unter dem Kopf-Knopf -------------------------------------------
+   Klappt auf und zu wie ein Menü (ablage/ablage-panel.js). Es endet über dem
+   unteren Bildschirmdrittel, damit das Eingabefeld eines Chats sichtbar bleibt. */
 .ablage-panel {
   position: fixed;
   top: var(--ablage-panel-top, var(--space-sm));
-  right: var(--ablage-panel-right, var(--space-sm));
+  right: var(--space-sm);
   z-index: var(--z-popover);
   display: flex;
   flex-direction: column;

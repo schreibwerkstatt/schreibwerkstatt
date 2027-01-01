@@ -186,7 +186,6 @@ export const historyMethods = {
     try {
       await fetchJson('/history/review/' + id, { method: 'DELETE' });
       this.bookReviewHistory = this.bookReviewHistory.filter(e => e.id !== id);
-      if (this.selectedBookReviewId === id) this.selectedBookReviewId = null;
     } catch (e) {
       console.error('[deleteBookReview]', e);
       this.setStatus(this.t('common.deleteFailed'), false, 5000);

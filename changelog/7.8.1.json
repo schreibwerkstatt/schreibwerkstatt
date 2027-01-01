@@ -1,0 +1,86 @@
+{
+  "version": "7.8.1",
+  "date": "2027-01-01",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Notebook-Editor: «Abschnitt daneben» zeigt dir einen zweiten Abschnitt zum Lesen neben dem Text. Du öffnest ihn im ⋯-Menü oder im Seitenbaum mit «Daneben öffnen», blätterst darin weiter oder tauschst ihn mit dem Editor.",
+      "en": "Notebook editor: “Section alongside” lets you read a second section next to your text. Open it from the ⋯ menu or from the section tree, browse through it, or swap it with the editor."
+    },
+    {
+      "kind": "neu",
+      "de": "Analyse-Texte: Markierst du Text in einer Bewertung, Figurenbeschreibung oder einem Befund, erscheint eine Leiste. Von dort besprichst du die Stelle im Buch-Chat, hältst sie als Idee fest, kopierst sie in die Ablage oder suchst im Buch.",
+      "en": "Analysis texts: select text in a review, character description or finding and a small bar appears. From there you can discuss it in the book chat, note it as an idea, copy it to the stash or search the book."
+    },
+    {
+      "kind": "neu",
+      "de": "Notebook-Editor: Du springst jetzt zum vorher geöffneten Abschnitt zurück, über das ⋯-Menü oder beim Lesen mit der Taste B. Nochmals gedrückt bringt dich wieder hin.",
+      "en": "Notebook editor: you can now jump back to the section you had open before, from the ⋯ menu or with the B key while reading. Press it again to return."
+    },
+    {
+      "kind": "neu",
+      "de": "Leisten neben dem Notebook-Editor: Per Tastatur wechselst du zwischen den zwei zuletzt benutzten, etwa Ideen und Chat, oder zeigst die offene Leiste kurz gross. Die Kürzel stehen in der Hilfe.",
+      "en": "Panels next to the notebook editor: use the keyboard to switch between the two you used last, such as ideas and chat, or to enlarge the open one for a moment. The shortcuts are listed in the help."
+    },
+    {
+      "kind": "neu",
+      "de": "Suchfelder: Ctrl+F oder Cmd+F springt in das Suchfeld der offenen Karte, etwa bei Figuren, Recherche oder Szenen. Nochmals gedrückt öffnet sich die Suche des Browsers.",
+      "en": "Search fields: Ctrl+F or Cmd+F jumps to the search field of the open card, for example in characters, research or scenes. Press it again for the browser's own search."
+    },
+    {
+      "kind": "neu",
+      "de": "Recherche-Chat: Vorgeschlagene Fundstücke, die du nicht brauchst, kannst du jetzt verwerfen und bei Bedarf wieder öffnen. «Alle speichern» lässt sie aus.",
+      "en": "Research chat: you can now discard suggested finds you don't need and reopen them later. Saving all of them skips the discarded ones."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Abschnitts-Chat: Vorschläge treffen den Ton deiner Figuren besser, weil der Chat jetzt echte Sätze von ihnen aus dem Buch kennt. Auch die Anführungszeichen folgen dem Stil deines Buchs.",
+      "en": "Section chat: suggestions match your characters' voices better because the chat now knows real lines they speak in the book. Quotation marks follow your book's style too."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Abschnitts-Chat: Hast du einen Vorschlag in eigenen Worten eingebaut, steht dort «Selbst eingearbeitet», und der Chat schlägt ihn nicht erneut vor. Korrekturen gehen neben vielen Stil-Vorschlägen nicht mehr unter.",
+      "en": "Section chat: if you worked a suggestion in using your own words, it is marked as such and the chat won't suggest it again. Corrections no longer get crowded out by style suggestions."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Chats: Kommt ein gesuchtes Wort sehr oft vor, sieht der Chat jetzt Stellen aus dem ganzen Buch statt nur vom Anfang. Aussagen wie «kommt nur in Kapitel 2 vor» werden dadurch verlässlicher.",
+      "en": "Chats: when a word appears very often, the chat now sees passages from across the book instead of only the beginning. Statements such as “only appears in chapter 2” become more reliable."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Recherche: Die Liste ist ruhiger, und ein Klick auf den Titel öffnet das Fundstück zum Lesen. Zum Ändern gibt es in der offenen Zeile den Knopf «Bearbeiten».",
+      "en": "Research: the list is calmer, and clicking a title opens the find for reading. To change it, use the edit button in the open row."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Tagebuch-Rückblick: Die Länge richtet sich danach, wie viel du geschrieben hast, und nur wirklich besondere Tage werden hervorgehoben. Der Text spricht nicht mehr von «der Verfasser» oder «die Autorin».",
+      "en": "Diary review: its length now depends on how much you wrote, and only truly special days are highlighted. The text no longer refers to “the author”."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Lektorat: Öffnest du neben dem Text eine Leiste und wird es eng, tritt die Befundliste zurück. Die Markierungen im Text bleiben, und ein Knopf holt die Liste wieder her.",
+      "en": "Proofreading: if you open a panel next to the text and space gets tight, the list of findings steps back. The highlights in the text stay, and a button brings the list back."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Ablage: Ausserhalb der Editoren klappt sie unter dem Knopf oben auf und schliesst sich wie ein Menü, wenn du daneben klickst oder etwas einfügst. Im Notebook-Editor steht danach die vorherige Leiste wieder da.",
+      "en": "Stash: outside the editors it opens below the button at the top and closes like a menu when you click elsewhere or insert something. In the notebook editor, the previous panel then comes back."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buch- und Kapitelbewertung: Die geöffnete Bewertung steht jetzt in der Adresse. Nach dem Neuladen oder über ein Lesezeichen landest du wieder genau dort.",
+      "en": "Book and chapter reviews: the review you have open is now part of the address. After reloading, or from a bookmark, you return to exactly that one."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Die App bleibt flüssiger, wenn jemand ein sehr grosses Buch im Bucheditor öffnet, abgleicht oder auswertet.",
+      "en": "The app stays more responsive while someone opens a very large book in the book editor, syncs it or has it analysed."
+    },
+    {
+      "kind": "behoben",
+      "de": "Lange Texte in Kommentaren, Recherche und Doppelungen: «Ganzen Text anzeigen» erscheint nur noch, wenn wirklich etwas verdeckt ist.",
+      "en": "Long texts in comments, research and duplicates: the button to show the full text now only appears when something is actually hidden."
+    }
+  ]
+}

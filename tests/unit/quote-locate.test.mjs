@@ -1,7 +1,7 @@
-// Zitat im Abschnittstext wiederfinden (public/js/utils/quote-locate.js).
+// Zitat im Abschnittstext wiederfinden (public/js/shared/text-search/quotes.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { quoteIndex, locateQuote, quotedPart } from '../../public/js/utils/quote-locate.js';
+import { quoteIndex, locateQuote, quotedPart } from '../../public/js/shared/text-search/quotes.js';
 
 const TEXT = 'Am Morgen nahm sie die Zahnradbahn.\n„Komm“, sagte Tom – und lach­te. Der Berg war weiss.';
 const find = (q, text = TEXT) => {

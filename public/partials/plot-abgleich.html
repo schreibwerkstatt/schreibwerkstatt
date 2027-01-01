@@ -15,7 +15,8 @@
       </p>
       <ul class="plot-check-list" x-show="abgleichRows().length">
         <template x-for="b in abgleichRows()" :key="b.id">
-          <li class="plot-check-row plot-abgleich-row" :class="{ 'plot-abgleich-row--gewollt': b.abgleich.gewollt }">
+          <li class="plot-check-row plot-abgleich-row" :class="{ 'plot-abgleich-row--gewollt': b.abgleich.gewollt }"
+              x-ai-text="{ ...abgleichIdeeSpec(b), title: $app.t('plot.title') }">
             <div class="plot-abgleich-head">
               <button type="button" class="entity-ref"
                       x-entity-ref="{ type: 'beat', id: b.id, label: b.titel, onOpen: () => _revealBeat(b) }"></button>

@@ -353,7 +353,7 @@ test('Wortlaut-Suche toleriert Leerraum vor Satzzeichen (get_pages-Sicht «da?»
   assert.ok(nan.results.length >= 1 && nan.results.length <= 30, 'nicht-numerisches max_results → Default');
 });
 
-test('search_passages: am Trefferdeckel capped + Hinweis «ungeprüft», darunter nicht', async () => {
+test('search_passages: am Trefferdeckel capped + Gesamtzahl im Hinweis, darunter nicht', async () => {
   const { db: cdb } = require('../../db/connection');
   cdb.prepare('UPDATE pages SET body_html = ? WHERE page_id = ?')
     .run('<p>Anna sah Anna, dann wieder Anna.</p>', 930101);
@@ -361,7 +361,8 @@ test('search_passages: am Trefferdeckel capped + Hinweis «ungeprüft», darunte
     const cut = await call('search_passages', { pattern: 'Anna', regex, max_results: 2, page_id: 930101 });
     assert.equal(cut.results.length, 2, JSON.stringify(cut));
     assert.equal(cut.capped, true, `regex=${regex}`);
-    assert.match(cut.hint, /UNGEPRÜFT/);
+    assert.equal(cut.total_matches, 3);
+    assert.match(cut.hint, /2 von 3 Treffern/);
     assert.match(cut.hint, /max_results erhöhen/);
     const all = await call('search_passages', { pattern: 'Anna', regex, max_results: 5, page_id: 930101 });
     assert.equal(all.results.length, 3);

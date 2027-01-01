@@ -6,7 +6,7 @@
 // /submissions/chat-proposal/apply (Server legt die geplante Einreichung an bzw.
 // hängt den Vergleichstitel an und hält «übernommen» in derselben Transaktion
 // fest). Verwerfen/Wieder öffnen über PATCH /submissions/chat-proposal
-// (persistProposalStatus). Der Index ist der ECHTE Index in context_info.proposals.
+// (research-chat-proposals.js#_toggleDiscardResearch). Der Index ist der ECHTE Index in context_info.proposals.
 // Notizen der Einreichung setzt das Frontend beschriftet in der Sprache des Users
 // zusammen (der Server kennt sie nicht).
 // Ist eine übernommene Einreichung inzwischen gelöscht, steht der Vorschlag wieder
@@ -14,7 +14,7 @@
 // die Karte die ids der Einreichungen mit jeder Session (researchSubmissionIds).
 import { sendJson, fetchJson, formatIsoDay } from '../utils.js';
 import { trackChatProposal } from '../features-usage.js';
-import { persistProposalStatus, proposalBaseState } from './proposal-status.js';
+import { proposalBaseState } from './proposal-status.js';
 import { openBookSettingsTab } from '../book/book-settings/open-tab.js';
 
 const TYPES = new Set(['submission_create', 'vergleichstitel_add']);
@@ -159,22 +159,11 @@ export const researchSubmissionMethods = {
     }
   },
 
-  async toggleDiscardResearchSubmission(msg, idx) {
-    const app = window.__app;
-    const p = msg?.context_info?.proposals?.[idx];
-    if (!p || this.isResearchSubmissionBusy(msg, idx)) return;
-    const discard = this.researchSubmissionState(p) !== 'discarded';
-    this._submissionBusy(msg, idx, true);
-    try {
-      const saved = await persistProposalStatus(STATUS_URL, msg, idx, discard ? 'discarded' : 'reopen');
-      const { status: _drop, _error: _oldError, ...rest } = p;
-      this._replaceResearchProposal(msg, idx, saved ? { ...rest, ...saved } : rest);
-      trackChatProposal('research', discard ? 'discarded' : 'reopened', p.type);
-    } catch {
-      this._setSubmissionError(msg, idx, app.t('recherche.chat.submission.error.generic'));
-    } finally {
-      this._submissionBusy(msg, idx, false);
-    }
+  toggleDiscardResearchSubmission(msg, idx) {
+    return this._toggleDiscardResearch(msg, idx, {
+      url: STATUS_URL, busyKey: _key(msg, idx),
+      usage: msg?.context_info?.proposals?.[idx]?.type, errorKey: 'recherche.chat.submission.error.generic',
+    });
   },
 
   // Nach dem Übernehmen: zur Einreichungen- bzw. Publikationskarte.

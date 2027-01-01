@@ -229,3 +229,63 @@ test('Tab-Rückkehr: Fehler lassen den alten Stand stehen, gleiche Antwort wird 
   assert.equal(c.rbCoverage, covBefore, 'unveränderte Coverage: gleiche Identität');
   assert.equal(c.rbError, '', 'still: keine Fehlermeldung');
 });
+
+test('Öffnen: nur die Coverage scheitert → Ladefehler statt leerer Karte', async () => {
+  routes['/history/rueckblick/'] = { current_model: 'opus-neu', entries: HISTORY };
+  routes['/history/rueckblick-coverage/'] = 500;
+  const c = ctx({ rueckblickZeitraum: '', rueckblickHistory: [], rbCoverage: null });
+  const loaded = await card.rueckblickOnOpen.call(c);
+  assert.equal(loaded, false, 'card-lifecycle setzt daraus cardLoadFailed');
+  c.cardLoadFailed = true;
+  assert.equal(c.rbPeriodState(), 'loadFailed');
+});
+
+test('Re-Klick im Verlauf: Coverage-Fehler lässt Stand und Ansicht stehen', async () => {
+  routes['/history/rueckblick/'] = { current_model: 'opus-neu', entries: HISTORY };
+  routes['/history/rueckblick-coverage/'] = 500;
+  const c = ctx({ rbMainView: 'verlauf' });
+  assert.equal(await card.rueckblickOnRefresh.call(c), false);
+  assert.ok(c.rbHasVerlauf());
+  assert.equal(c.rbMainView, 'verlauf');
+});
+
+test('Abgleich im Verlauf: anderswo gelöscht, unter zwei Monaten → zurück auf den Zeitraum', async () => {
+  for (const silent of [false, true]) {
+    routes['/history/rueckblick/'] = { current_model: 'opus-neu', entries: HISTORY.slice(2) };
+    routes['/history/rueckblick-coverage/'] = {
+      ...COVERAGE, months: { ...COVERAGE.months, '2024-03': { ...COVERAGE.months['2024-03'], rueckblick: null } },
+    };
+    const c = ctx({ rbMainView: 'verlauf' });
+    await card.rueckblickOnRefresh.call(c, { silent });
+    assert.equal(c.rbMainView, 'period');
+  }
+});
+
+test('Re-Klick mit Netzfehler: der offene Rückblick bleibt offen', async () => {
+  routes['/history/rueckblick/'] = null;
+  routes['/history/rueckblick-coverage/'] = COVERAGE;
+  const c = ctx({ selectedRueckblickId: 4, rueckblickResult: RESULT });
+  assert.equal(await card.rueckblickOnRefresh.call(c), false);
+  assert.equal(c.selectedRueckblickId, 4);
+  assert.equal(c.rbPeriodState(), 'result');
+});
+
+test('Suche fehlgeschlagen: keine Treffer der vorigen Suche, Meldung bis zur nächsten', async () => {
+  routes['/history/rueckblick-search/'] = null;
+  const c = ctx({ rbHistorySearch: 'Bern', rbSearchIds: [9] });
+  await c.searchRueckblicke('Bern');
+  assert.deepEqual(c.rbSearchIds, []);
+  assert.equal(c.rbError, 'rueckblick.error.search');
+  routes['/history/rueckblick-search/'] = { ids: [8] };
+  await c.searchRueckblicke('Bern');
+  assert.deepEqual(c.rbSearchIds, [8]);
+  assert.equal(c.rbError, '');
+});
+
+test('Nur auf den Monat datierter Beleg: benannt, aber nicht als 1. Januar auf der Zeitleiste', () => {
+  const c = ctx({ rueckblickZeitraum: '2024', rbCoverage: { ...COVERAGE, days: { '2024-03-04': 1 } } });
+  c.toggleBeleg('themen:Umzug', 'Umzug', ['2024-03-04', '2024-12']);
+  assert.deepEqual(c.rbTimelineHits().map(t => t.datum), ['2024-03-04']);
+  assert.equal(c.belegLabel('2024-12'), 'Dezember 2024');
+  assert.equal(c.belegLabelShort('2024-12'), 'Dezember 2024');
+});

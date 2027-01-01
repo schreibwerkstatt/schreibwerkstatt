@@ -161,7 +161,7 @@ const item = (x = {}) => ({ id: 1, kind: 'note', title: 'T', body: 'alt', urls: 
 const recherche = () => ({
   ...rechercheBoardMethods, ...rechercheItemMethods,
   items: [item()], busy: false, detailItemId: 1, detailEditing: false, draft: {}, _memos: {}, formError: '',
-  filterText: '', _loadTags: noop, ensureLinkTargets: noop, loadIdeaBacklinks: noop, _pruneSelection: noop, closeActionMenu: noop,
+  filterText: '', _loadTags: noop, ensureLinkTargets: noop, loadIdeaBacklinks: noop, _pruneSelection: noop, closeActionMenu: noop, $nextTick: noop,
 });
 
 test('Recherche: Klick daneben am unberührten Fundstück schreibt den alten Text nicht zurück', async () => {

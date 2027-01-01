@@ -34,16 +34,16 @@ test('mergeNennungen: Themen nur bei gleichem Label (case-insensitiv), ohne alia
   assert.equal('aliase' in out[0], false);
 });
 
-test('findTermDays: ganzes Wort, Genitiv, Grossschreibung, Mindestlänge', () => {
+test('findTermDays: ganzes Wort, Genitiv, Grossschreibung, Mindestlänge', async () => {
   const entries = [
     { datum: 'd1', text: 'Annas Tag.' },
     { datum: 'd2', text: 'Hannah kam.' },
     { datum: 'd3', text: 'Jo und Bo.' },
     { datum: 'd4', text: 'anna klein.' },
   ];
-  assert.deepEqual([...findTermDays(['Anna'], entries)], ['d1']);
-  assert.deepEqual([...findTermDays(['Jo'], entries)], [], 'unter der Mindestlänge wird nicht gesucht');
-  assert.deepEqual([...findTermDays(['Hannah', 'Anna'], entries)].sort(), ['d1', 'd2']);
+  assert.deepEqual([...await findTermDays(['Anna'], entries)], ['d1']);
+  assert.deepEqual([...await findTermDays(['Jo'], entries)], [], 'unter der Mindestlänge wird nicht gesucht');
+  assert.deepEqual([...await findTermDays(['Hannah', 'Anna'], entries)].sort(), ['d1', 'd2']);
 });
 
 test('mergeRueckblickFacets: Belege-Union, Aliase verbinden Teile, haeufigkeit = eindeutige Tage', () => {

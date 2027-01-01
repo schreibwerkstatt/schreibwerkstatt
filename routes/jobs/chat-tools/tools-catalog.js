@@ -12,8 +12,7 @@ const {
   clampInt, pagedList, clip, groupBy, findByName, ambiguousNameError, assertScope, invalidEnum, analysisStand,
   sortByReadingOrder,
 } = require('./shared');
-const { locationMentions } = require('./location-mentions');
-const { listLocationAliasesByLocation } = require('../../../db/location-aliases');
+const { listMentionPages } = require('../../../db/catalog-mentions');
 const { listPageNamesForBook } = require('../../../db/content-names');
 const { pageIdAnywhere } = require('../../../db/write-helpers');
 const { IDEE_STATUSES, isOpenIdeeStatus, normalizeIdeeStatus } = require('../../../lib/ideen-status');
@@ -225,10 +224,14 @@ async function tool_get_location_profile(input, ctx) {
     page_id: r.page_id, page_name: r.page_name || null,
   }));
 
-  // Abschnitte mit Namensnennung (Namensscan, Lesereihenfolge) — die Kapitel-Ebene
-  // der Analyse ist in Büchern mit wenigen grossen Kapiteln zu grob.
-  const aliases = listLocationAliasesByLocation(ctx.bookId, userEmail).get(locRow.id) || [];
-  const abschnitte = await sortByReadingOrder(ctx.bookId, locationMentions(ctx.bookId, locRow, aliases));
+  // Abschnitte mit Namensnennung in Lesereihenfolge, aus demselben Index wie die
+  // Schauplätze-Karte (lib/catalog-mentions.js) — die Kapitel-Ebene der Analyse ist in
+  // Büchern mit wenigen grossen Kapiteln zu grob.
+  const pageNames = new Map(listPageNamesForBook(ctx.bookId).map(p => [p.page_id, p.page_name]));
+  const abschnitte = await sortByReadingOrder(ctx.bookId,
+    (listMentionPages('location', ctx.bookId, userEmail).get(locRow.loc_id) || [])
+      .filter(m => m.count > 0)
+      .map(m => ({ page_id: m.page_id, page_name: pageNames.get(m.page_id) || null, count: m.count })));
 
   return _truncateResult({
     ...analysisStand(ctx, 'orte'),

@@ -91,8 +91,8 @@ function register(router) {
 
   // Volltextsuche im Inhalt der Rückblicke → passende IDs. Die Suche nach dem
   // lokalisierten Zeitraum-Label macht die Karte selbst.
-  router.get('/rueckblick-search/:book_id', (req, res) => {
-    res.json({ ids: searchRueckblickIds(req.bookId, sessionEmail(req), req.query.q) });
+  router.get('/rueckblick-search/:book_id', async (req, res) => {
+    res.json({ ids: await searchRueckblickIds(req.bookId, sessionEmail(req), req.query.q) });
   });
 
   // Rückblick-Heatmap-Coverage: aggregiert datierte Seiten (Monats-/Jahres-Buckets)
@@ -106,8 +106,8 @@ function register(router) {
   // Verlauf über die Monate: Personen, Orte und Themen der jüngsten Monats-
   // Rückblicke, zusammengeführt über Namen + Aliase, mit Belegzahl je Monat.
   // Liest nur gespeicherte Rückblicke des Users, kein KI-Call.
-  router.get('/rueckblick-verlauf/:book_id', (req, res) => {
-    res.json(buildRueckblickVerlauf(latestMonthRueckblickResults(req.bookId, sessionEmail(req))));
+  router.get('/rueckblick-verlauf/:book_id', async (req, res) => {
+    res.json(buildRueckblickVerlauf(await latestMonthRueckblickResults(req.bookId, sessionEmail(req))));
   });
 
   // Kapitel-Reviews: gruppiert als { [chapter_id]: [entries] }, je Kapitel die

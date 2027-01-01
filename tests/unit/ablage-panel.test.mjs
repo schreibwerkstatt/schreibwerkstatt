@@ -1,4 +1,4 @@
-// Ablage von überall: Lage des Panels, Ziel von «Einfügen», wo die Ablage aufgeht
+// Ablage von überall: Ziel von «Einfügen», wo die Ablage aufgeht, wann sie zuklappt
 // (public/js/ablage/ablage-panel.js, ablage-field.js; docs/ablage.md).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +9,7 @@ globalThis.window = {
   Alpine: { data: (_n, f) => { factory = f; }, store: (n) => (n === 'nav' ? nav : null) },
   addEventListener() {}, removeEventListener() {}, dispatchEvent() {},
 };
-const { panelRight, ablagePanelMethods } = await import('../../public/js/ablage/ablage-panel.js');
+const { ablagePanelMethods } = await import('../../public/js/ablage/ablage-panel.js');
 const { noteFocus, insertIntoField } = await import('../../public/js/ablage/ablage-field.js');
 const { registerAblageCard } = await import('../../public/js/cards/ablage-card.js');
 registerAblageCard();
@@ -19,13 +19,6 @@ const field = (o = {}) => ({
   getClientRects: () => [1], focus() {}, ...o,
 });
 const textEl = { tagName: 'DIV', isContentEditable: true, closest: () => null };
-
-test('panelRight: links neben der Leiste, ohne Platz oder Leiste am Rand', () => {
-  assert.equal(panelRight(1600, 350, 1100), 508);
-  assert.equal(panelRight(1600, 350, null), 8);
-  assert.equal(panelRight(600, 350, 320), 8);   // links kein Platz
-  assert.equal(panelRight(1000, 350, 0), 8);    // Leiste liegt über dem Inhalt
-});
 
 test('insertIntoField: Klartext, eine Zeile je Absatz', () => {
   const calls = [];
@@ -58,17 +51,17 @@ test('Einfügen geht ins zuletzt benutzte Feld, ohne Vermerk und ohne «und lös
   delete globalThis.document;
 });
 
-test('Klick in den Editor: der Text ist wieder das Ziel', async () => {
+test('Nach dem Einfügen klappt das Panel zu, ohne Einfügen bleibt es offen', async () => {
+  globalThis.document = { execCommand: () => true };
   noteFocus(field());
-  noteFocus(textEl);
-  const got = [];
-  const { c, marked } = panel({
-    showEditorCard: true, editMode: true, currentPage: { id: 1 },
-    insertStashPassage: (e) => { got.push(e.html); return true; },
-  });
+  const { c } = panel({ ablagePanelOpen: true });
+  c.ablageHtml = async () => null;
+  assert.equal(await c.ablageInsert(entry), false);
+  assert.equal(window.__app.ablagePanelOpen, true);
+  c.ablageHtml = async () => '<p>Passage</p>';
   assert.equal(await c.ablageInsert(entry), true);
-  assert.deepEqual(got, ['<p>Passage</p>']);
-  assert.deepEqual(marked, [7]);
+  assert.equal(window.__app.ablagePanelOpen, false);
+  delete globalThis.document;
 });
 
 test('Ohne Ziel, mit gesperrtem Feld oder nur Abbildung: gesperrt mit Grund', () => {
@@ -98,16 +91,23 @@ function root(o) {
   }, o);
 }
 
-test('Wo die Ablage aufgeht: Leiste frei → Leiste, Chat in der Leiste → Panel, andere Karte → Panel', async () => {
-  const free = root({ showEditorCard: true, canOpenPageAside: () => true });
-  await free.toggleAblageAnywhere();
-  assert.deepEqual(free.log, ['leiste']);
-  const chat = root({ showEditorCard: true, canOpenPageAside: () => true, asideSlot: 'chat' });
-  await chat.toggleAblageAnywhere();
-  assert.ok(chat.ablagePanelShown());
+test('Wo die Ablage aufgeht: neben dem Editor immer die Leiste, auch statt des Chats; andere Karte → Panel', async () => {
+  for (const asideSlot of [null, 'chat', 'ideen']) {
+    const ed = root({ showEditorCard: true, canOpenPageAside: () => true, asideSlot });
+    await ed.toggleAblageAnywhere();
+    assert.deepEqual(ed.log, ['leiste']);
+    assert.ok(!ed.ablagePanelShown());
+  }
   const other = root({});
   await other.toggleAblageAnywhere();
   assert.ok(other.ablagePanelShown());
   await other.toggleAblageAnywhere();
   assert.ok(!other.ablagePanelShown());
+});
+
+test('Kartenwechsel, während das Panel noch lädt: es geht nicht nachträglich auf', async () => {
+  const r = root({ _navSeq: 1 });
+  r._ensurePartial = async () => { r._navSeq = 2; return true; };
+  await r.toggleAblageAnywhere();
+  assert.equal(r.ablagePanelOpen, false);
 });

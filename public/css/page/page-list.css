@@ -79,8 +79,13 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  width: var(--presence-pip-size, 16px);
+  /* Zwei Initialen sind breiter als die Box hoch ist: Quadrat als Mindestmass,
+     nowrap gegen das geerbte `overflow-wrap: anywhere` der Namensspalte. */
+  box-sizing: border-box;
+  min-width: var(--presence-pip-size, 16px);
   height: var(--presence-pip-size, 16px);
+  padding: 0 var(--space-2xs);
+  white-space: nowrap;
   font-size: var(--font-size-xs);
   font-weight: var(--fw-semibold);
   background: hsl(var(--avatar-hue, 220) var(--avatar-bg-sl));

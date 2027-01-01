@@ -29,7 +29,7 @@
   <!-- Filter-Leiste -->
   <div x-show="$store.catalog.songs.length > 0" class="filter-bar">
     <span class="filter-search-wrap">
-      <input type="text" x-model="$store.catalogUi.songsFilters.suche" :placeholder="$app.t('common.search')" :aria-label="$app.t('common.search')" class="filter-search-input">
+      <input data-hotkey="filterSearch" type="text" x-model="$store.catalogUi.songsFilters.suche" :placeholder="$app.t('common.search')" :aria-label="$app.t('common.search')" class="filter-search-input">
       <button type="button" class="search-clear--icon" x-show="$store.catalogUi.songsFilters.suche" @click="$store.catalogUi.songsFilters.suche=''" :aria-label="$app.t('search.clear')" :data-tip="$app.t('search.clear')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
     </span>
     <div x-data="catalogFilter('figur')"
@@ -65,7 +65,7 @@
         <template x-for="kopf in kapitelKoepfeVor(s.id)" :key="kopf.key">
           <!-- @include chapter-group-head -->
         </template>
-        <div class="entity-row internal-link" :data-song-id="s.id" @click="$store.catalogUi.selectedSongId = $store.catalogUi.selectedSongId === s.id ? null : s.id">
+        <div class="entity-row internal-link" :class="{ 'entity-row--selected': $store.catalogUi.selectedSongId === s.id }" :data-song-id="s.id" @click="$store.catalogUi.selectedSongId = $store.catalogUi.selectedSongId === s.id ? null : s.id">
           <span x-show="s.kontext_typ" class="tag entity-typ-tag truncate" x-text="$app.t('songs.kontextTyp.' + s.kontext_typ, { _default: s.kontext_typ })"></span>
           <span class="entity-row-title">
             <span x-text="s.titel"></span>
@@ -80,7 +80,7 @@
         </div>
         <template x-if="$store.catalogUi.selectedSongId === s.id">
         <div class="entity-detail">
-          <p x-show="s.beschreibung" x-text="s.beschreibung" class="entity-detail-text"></p>
+          <p x-ai-text="{ title: $app.t('songs.title') + ' «' + s.titel + '»' }" x-show="s.beschreibung" x-text="s.beschreibung" class="entity-detail-text"></p>
           <div x-show="s.stimmung" class="entity-meta-row">
             <span class="entity-meta-label" x-text="$app.t('songs.stimmung')"></span>
             <span x-text="s.stimmung"></span>

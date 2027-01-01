@@ -32,7 +32,7 @@
        Ressort mit vielen Beiträgen ist sonst nur über Sortieren erreichbar. -->
   <div class="filter-bar" x-show="twRows().length" x-cloak>
     <span class="filter-search-wrap">
-      <input type="text" class="filter-search-input filter-search-input--wide"
+      <input data-hotkey="filterSearch" type="text" class="filter-search-input filter-search-input--wide"
              x-model="twFilterSuche"
              :placeholder="$app.t('headline.filterSuche')" :aria-label="$app.t('headline.filterSuche')">
       <button type="button" class="search-clear--icon" x-show="twFilterSuche" @click="twFilterSuche = ''"

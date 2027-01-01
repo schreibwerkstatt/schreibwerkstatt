@@ -1,5 +1,6 @@
 'use strict';
-const { escapeRegex } = require('../../lib/regex-escape.js');
+const { wordRegex } = require('../../lib/text-search');
+const { createPacer } = require('../../lib/yield-loop');
 // Facetten des Tagebuch-Rückblicks (Themen, Personen, Orte): Namen normalisieren,
 // Schreibvarianten zusammenführen, Belege per Textsuche ergänzen und der Verlauf
 // über die Monate. Pure (kein DB-/AI-State) — SSoT für Job, Belegprüfung und die
@@ -100,23 +101,28 @@ function mergeNennungen(items, key = 'name') {
   });
 }
 
-const _escRe = escapeRegex;
-
 // Regex für einen Namen: ganzes Wort, Gross-/Kleinschreibung wie geschrieben
 // (Namen sind Eigennamen — «Frank» soll nicht «frank und frei» treffen),
 // Genitiv-s und Apostroph erlaubt.
 function _termRe(term) {
-  return new RegExp(`(?<![\\p{L}\\p{N}])${_escRe(term)}(?:s|'s|’s|')?(?![\\p{L}\\p{N}])`, 'u');
+  return wordRegex(term, { genitive: true });
 }
 
-// Tage, an denen einer der Begriffe im Eintragstext vorkommt.
-function findTermDays(terms, entries) {
-  const res = (terms || []).map(_str).filter(t => [...t].length >= MIN_TERM_LEN).map(_termRe);
+// Tage, an denen einer der Begriffe im Eintragstext vorkommt. Gibt den Prozess
+// nach Zeit ab (lib/yield-loop.js): hunderte Namen über den Text eines ganzen
+// Jahres rechnen sonst mehrere hundert Millisekunden am Stück. `pace` teilt der
+// Aufrufer über alle Nennungen. Der wörtliche Vortest spart den Regex-Lauf.
+async function findTermDays(terms, entries, pace = createPacer()) {
+  const res = (terms || []).map(_str).filter(t => [...t].length >= MIN_TERM_LEN)
+    .map(term => ({ term, re: _termRe(term) }));
   const days = new Set();
   if (!res.length) return days;
   for (const e of entries || []) {
-    if (!e?.datum || typeof e.text !== 'string') continue;
-    if (res.some(re => re.test(e.text))) days.add(e.datum);
+    if (!e?.datum || typeof e.text !== 'string' || days.has(e.datum)) continue;
+    for (const { term, re } of res) {
+      await pace();
+      if (e.text.includes(term) && re.test(e.text)) { days.add(e.datum); break; }
+    }
   }
   return days;
 }

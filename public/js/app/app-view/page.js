@@ -68,12 +68,12 @@ export const pageMethods = {
     // Ideen und Kontinuitaet gehen mit von Abschnitt zu Abschnitt und zeigen den
     // neuen. Wer Abschnitt fuer Abschnitt Pendenzen notiert oder zur zweiten Stelle
     // eines Befunds springt, oeffnete die Leiste sonst bei jedem Wechsel neu. Chat und Referenz schliessen weiter: beide tragen Zustand der verlassenen
-    // Seite (Chat-Sitzung, Lektorat-Snapshot).
-    const keepSlot = this.asideSlot === 'kontinuitaet' || (this.asideSlot === 'ideen' && this.ideenScope === 'page') ? this.asideSlot : null;
+    // Seite (Chat-Sitzung, Lektorat-Snapshot). «Abschnitt daneben» gehoert zu keiner Seite und bleibt immer.
+    const keepSlot = ['kontinuitaet', 'peek'].includes(this.asideSlot) || (this.asideSlot === 'ideen' && this.ideenScope === 'page') ? this.asideSlot : null;
     // Der gemerkte Stand geht vor, auch ein gemerktes «zu».
     const memo = restoreView ? recallPageView(p.id) : null;
     if (memo?.slot === 'chat' && !this.canReview()) memo.slot = null;
-    const aside = memo ? memo.slot : keepSlot;
+    const aside = memo && keepSlot !== 'peek' ? memo.slot : keepSlot;
     const keepOpen = !!keepSlot && aside === keepSlot;
     if (!deferClose) {
       // Alle Buchkarten schliessen + Editor-State resetten – nur eine Ebene

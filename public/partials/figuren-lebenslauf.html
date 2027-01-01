@@ -39,7 +39,7 @@
   <!-- Figurenwahl -->
   <div class="filter-bar">
     <span class="filter-search-wrap">
-      <input type="text" x-model="figurenLebenslaufFilters.suche" :placeholder="$app.t('common.search')"
+      <input data-hotkey="filterSearch" type="text" x-model="figurenLebenslaufFilters.suche" :placeholder="$app.t('common.search')"
              :aria-label="$app.t('common.search')" class="filter-search-input">
       <button type="button" class="search-clear--icon" x-show="figurenLebenslaufFilters.suche"
               @click="figurenLebenslaufFilters.suche = ''" :aria-label="$app.t('search.clear')"

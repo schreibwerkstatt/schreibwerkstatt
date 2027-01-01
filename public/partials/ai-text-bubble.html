@@ -1,0 +1,29 @@
+<!-- Aktionsleiste an markiertem KI-Text (Bewertungen, Befunde, Katalog …):
+     cards/ai-text-bubble-card.js. Eine Instanz; Karten melden ihren Text mit
+     `x-ai-text` an. Optik und Bedienung wie editor-read-bubble.html. -->
+<div x-data="aiTextBubbleCard()" class="display-contents">
+  <template x-teleport="body">
+    <div x-show="show" x-cloak
+         class="read-bubble-toolbar read-bubble-toolbar--ai"
+         x-ref="bubble"
+         role="toolbar"
+         :aria-label="$app.t('readBubble.ariaLabel')"
+         :style="{ left: x + 'px', top: y + 'px' }"
+         :data-tip-side="tipSide"
+         @mousedown.prevent
+         @keydown="onKeydown($event)">
+      <button type="button" tabindex="-1" class="edit-bubble-btn" data-read-action="bookChat"
+              x-show="canBookChat && !bookless" @click="bookChat()"
+              :data-tip="$app.t('readBubble.bookChat')" :aria-label="$app.t('readBubble.bookChat')">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg>
+        <span x-text="$app.t('readBubble.bookChatShort')"></span>
+      </button>
+      <button type="button" tabindex="-1" class="edit-bubble-btn" data-read-action="idee"
+              x-show="$app.canEdit() && !bookless" @click="idee()"
+              :data-tip="$app.t('ideen.capture.action')" :aria-label="$app.t('ideen.capture.action')">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#lightbulb"/></svg>
+      </button>
+      <!-- @include bubble-stash-search -->
+    </div>
+  </template>
+</div>

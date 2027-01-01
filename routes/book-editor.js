@@ -2,17 +2,25 @@
 // Liefert alle Kapitel + Seiten eines Buchs in Lesereihenfolge mit vollem HTML.
 // Frontend rendert daraus den durchgehend scrollbaren Bucheditor.
 //
-// Server-Side-Aggregation statt N Client-Requests: eine Anfrage statt 50+,
-// die Abschnitts-Bodies kommen in EINER Abfrage (content-store#loadPagesBatch).
+// Server-Side-Aggregation statt N Client-Requests: eine Anfrage statt 50+. Laden,
+// Serialisieren und Senden laufen in kurzen Stücken (lib/yield-loop.js): ein Tagebuch
+// mit 16 MB HTML hielte sonst jeden anderen User rund 200 ms an.
 //
 // Frische Reads: gleicher Vertrag wie selectPage(p) — Cache-Lieferung okay,
 // Save-Pfad pro Block macht `checkPageConflict`/`savePage` mit Stale-Schutz.
 
+const { createHash } = require('node:crypto');
+const { Readable } = require('node:stream');
+const { pipeline } = require('node:stream/promises');
 const express = require('express');
 const contentStore = require('../lib/content-store');
 const { aclParamGuard } = require('../lib/acl');
 const logger = require('../logger');
 const { manuscriptStream } = require('../lib/esm-bridge');
+const { createPacer } = require('../lib/yield-loop');
+
+// Abschnitte je Abfrage und Puffer der Antwort.
+const BATCH = 40;
 
 const router = express.Router();
 // Bucheditor liefert Volltext-Buch; viewer reicht.
@@ -46,10 +54,27 @@ function logContentsTiming(res, bookId, m) {
   res.on('close', () => emit(!res.writableFinished));
 }
 
+// Feldliste bewusst schmal — bei einem grossen Buch geht jedes zusätzliche
+// Feld mal Seitenzahl über die Leitung. Konsumenten: Bucheditor
+// (public/js/cards/book-editor-card.js) und der Fassungen-Reader als
+// Diff-Basis (public/js/cards/snapshots-card.js, liest pageId + html).
+function pageJson(d, meta) {
+  return {
+    pageId: d.id,
+    pageName: d.name,
+    pagePriority: d.position,
+    chapterId: d.chapter_id || null,
+    chapterName: meta._chapterName,
+    html: d.html || '',
+    updated_at: d.updated_at,
+  };
+}
+
 router.get('/:book_id/contents', async (req, res) => {
   const bookId = req.bookId;
   const t0 = process.hrtime.bigint();
-  const since = (t) => Number((process.hrtime.bigint() - t) / 1_000_000n);
+  const ms = (t) => Number(process.hrtime.bigint() - t) / 1e6;
+  const since = (t) => Math.round(ms(t));
 
   try {
     const tree = await contentStore.bookTree(bookId, req);
@@ -65,33 +90,6 @@ router.get('/:book_id/contents', async (req, res) => {
     }
     const flatMetas = [...solos, ...inChapters];
 
-    const tBodies = process.hrtime.bigint();
-    const details = await contentStore.loadPagesBatch(flatMetas, req, { onError: () => null });
-    const bodiesMs = since(tBodies);
-
-    // loadPagesBatch liefert in Meta-Reihenfolge und laesst fehlende Seiten aus;
-    // die Zuordnung per id haelt die Meta-Felder (_chapterName) am Detail.
-    // Feldliste bewusst schmal — bei einem grossen Buch geht jedes zusätzliche
-    // Feld mal Seitenzahl über die Leitung. Konsumenten: Bucheditor
-    // (public/js/cards/book-editor-card.js) und der Fassungen-Reader als
-    // Diff-Basis (public/js/cards/snapshots-card.js, liest pageId + html).
-    const byId = new Map(details.map(d => [d.id, d]));
-    const ordered = flatMetas
-      .map(meta => {
-        const d = byId.get(meta.id);
-        if (!d) return null;
-        return {
-          pageId: d.id,
-          pageName: d.name,
-          pagePriority: d.position,
-          chapterId: d.chapter_id || null,
-          chapterName: meta._chapterName,
-          html: d.html || '',
-          updated_at: d.updated_at,
-        };
-      })
-      .filter(Boolean);
-
     // Elternkette fuer die Kapitel-Header (public/js/manuscript-stream.js#fromPages):
     // EINMAL je Kapitel statt je Seite — so bekommt auch ein Kapitel ohne
     // eigenen Abschnitt («Teil I» nur mit Unterkapiteln) seinen Header, und
@@ -99,21 +97,44 @@ router.get('/:book_id/contents', async (req, res) => {
     const { chaptersFromTree } = await manuscriptStream();
     const chapters = chaptersFromTree(tree);
 
-    // Selbst serialisieren statt res.json(): gleiche Ausgabe, aber Grösse und
-    // Dauer werden messbar.
-    const tJson = process.hrtime.bigint();
-    const body = JSON.stringify({
-      bookId,
-      chapters,
-      pages: ordered,
-      missing: flatMetas.length - ordered.length,
-    });
-    const jsonMs = since(tJson);
+    // Selbst serialisieren statt res.json(): gleiche Ausgabe, aber in Stücken, und
+    // Grösse und Dauer werden messbar. Gesendet wird erst, wenn alles geladen ist —
+    // ein Fehler beim Laden bleibt ein sauberes 500.
+    const pace = createPacer();
+    const chunks = [Buffer.from(`{"bookId":${JSON.stringify(bookId)},"chapters":${JSON.stringify(chapters)},"pages":[`)];
+    let count = 0;
+    let bodiesMs = 0;
+    let jsonMs = 0;
+    for (let i = 0; i < flatMetas.length; i += BATCH) {
+      await pace();
+      const metas = flatMetas.slice(i, i + BATCH);
+      const tBodies = process.hrtime.bigint();
+      // loadPagesBatch laesst fehlende Seiten aus; die Zuordnung per id haelt die
+      // Meta-Felder (_chapterName) am Detail.
+      const details = await contentStore.loadPagesBatch(metas, req, { onError: () => null });
+      bodiesMs += ms(tBodies);
+      const tJson = process.hrtime.bigint();
+      const metaById = new Map(metas.map(m => [m.id, m]));
+      let part = '';
+      for (const d of details) part += (count++ ? ',' : '') + JSON.stringify(pageJson(d, metaById.get(d.id)));
+      if (part) chunks.push(Buffer.from(part));
+      jsonMs += ms(tJson);
+    }
+    chunks.push(Buffer.from(`],"missing":${flatMetas.length - count}}`));
+
+    // ETag wie bei res.send(): ein unverändertes Buch geht als 304 zurück.
+    const hash = createHash('sha1');
+    let rawBytes = 0;
+    for (const c of chunks) { await pace(); hash.update(c); rawBytes += c.length; }
+    res.set('ETag', `W/"${rawBytes.toString(16)}-${hash.digest('base64').slice(0, 27)}"`);
     logContentsTiming(res, bookId, {
-      pages: ordered.length, chapters: chapters.length, rawBytes: Buffer.byteLength(body),
-      treeMs, bodiesMs, jsonMs, serverMs: since(t0),
+      pages: count, chapters: chapters.length, rawBytes,
+      treeMs, bodiesMs: Math.round(bodiesMs), jsonMs: Math.round(jsonMs), serverMs: since(t0),
     });
-    res.type('application/json').send(body);
+    res.type('application/json');
+    if (req.fresh) return res.status(304).end();
+    // Abbruch durch den Browser: die Messzeile meldet ihn bereits.
+    await pipeline(Readable.from(chunks, { objectMode: false }), res).catch(() => {});
   } catch (e) {
     // Interne Meldung nur ins Log: der Client zeigt den übersetzten error_code.
     logger.error(`[book-editor/contents] ${e.message}`);

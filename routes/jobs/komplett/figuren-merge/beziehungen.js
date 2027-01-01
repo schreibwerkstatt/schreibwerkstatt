@@ -4,6 +4,7 @@
 // ../figuren-merge.js.
 
 const { normName: _normalizeName, nameTokens: _nameTokens, nameQualifier, stripNameQualifier: stripQualifier } = require('../../../../lib/name-normalize');
+const { wordRegex } = require('../../../../lib/text-search');
 
 /** Reichert `beziehungen[].figur_id` mit dem Zielnamen an (mutiert in place, liefert
  *  die Anzahl gesetzter Namen). MUSS auf den ROHEN Phase-1-Chunks laufen, vor jedem
@@ -143,12 +144,9 @@ function preferBeziehungNames(figuren, log) {
  *      angelegt (der Typ der alten Kante gälte sonst für eine Beziehung, die das Modell
  *      nie behauptet hat) und NIE eine Beschreibung geleert («Sebastian vermittelte ihm
  *      die Stelle beim Kommissar» beschreibt die Kante zu Herrn Koch richtig).
- *  Namen werden als ganze Wörter gesucht; Namen unter drei Zeichen zählen nicht.
+ *  Namen werden als ganze Wörter gesucht, auch im Genitiv («Annas»); Namen unter drei Zeichen zählen nicht.
  *  Gibt { moved, suspicious } zurück. */
-function _wordRe(name) {
-  const esc = String(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`(?<![\\p{L}\\p{N}])${esc}(?![\\p{L}\\p{N}])`, 'iu');
-}
+const _wordRe = (name) => wordRegex(name, { genitive: true, ignoreCase: true });
 function validateBeziehungenDescriptions(figuren) {
   const specificNames = (f) => [f.name, f.kurzname].filter(n => n && String(n).trim().length >= 3).map(n => _wordRe(String(n).trim()));
   const byId = new Map(figuren.map(f => [f.id, f]));

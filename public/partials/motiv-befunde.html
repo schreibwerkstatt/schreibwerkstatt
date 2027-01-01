@@ -86,13 +86,14 @@
       <svg class="icon" aria-hidden="true"><use href="/icons.svg#alert-triangle"/></svg>
       <span x-text="$app.t('motiv.consistency.unscannedNote')"></span>
     </div>
-    <p class="motiv-consistency-fazit" x-show="consistencyResult && consistencyResult.fazit"
+    <p class="motiv-consistency-fazit" x-ai-text="{ kind: 'motif_consistency', title: $app.t('motiv.title') }" x-show="consistencyResult && consistencyResult.fazit"
        x-text="consistencyResult && consistencyResult.fazit"></p>
     <div class="card-status" x-show="consistencyResult && !consistencyResult.konflikte.length"
          x-text="$app.t('motiv.consistency.noFindings')"></div>
     <div class="motiv-check-list">
       <template x-for="(k, idx) in (consistencyResult ? consistencyResult.konflikte : [])" :key="idx">
-        <div class="motiv-check" :class="{ 'motiv-check--open': selectedKonfliktIdx === idx }">
+        <div class="motiv-check" :class="{ 'motiv-check--open': selectedKonfliktIdx === idx }"
+             x-ai-text="{ ...konfliktIdeeSpec(k), title: $app.t('motiv.title') }">
           <div class="motiv-check-head">
             <span class="severity-tag" :class="konfliktSeverityClass(k)" x-text="konfliktSeverityLabel(k)"></span>
             <!-- Buchweiter Befund (motiv «—», ohne id): kein leerer Motiv-Chip. -->

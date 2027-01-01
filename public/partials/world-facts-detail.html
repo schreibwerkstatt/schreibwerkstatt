@@ -5,7 +5,7 @@
      nur für den aufgeklappten Fakt, nicht vorab für jede Zeile. -->
 <template x-if="wfOpenId === f.id">
   <div class="entity-detail weltfakten-detail">
-    <p class="weltfakten-pruefung" x-show="f.pruefung"
+    <p class="weltfakten-pruefung" x-show="f.pruefung" x-ai-text="{ title: $app.t('weltfakten.title') }"
        :class="'weltfakten-pruefung--' + (f.pruefung?.urteil || '')">
       <span class="weltfakten-pruefung-urteil" x-text="$app.t('weltfakten.pruefung.' + (f.pruefung?.urteil || 'unklar'))"></span>
       <span x-show="f.pruefung?.urteil !== 'korrekt' && f.pruefung?.beschreibung" x-text="f.pruefung?.beschreibung"></span>

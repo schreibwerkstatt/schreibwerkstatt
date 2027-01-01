@@ -322,6 +322,16 @@ export const shortcutsMethods = {
     const code = event.code;
     if (code !== 'KeyJ' && code !== 'KeyK') return;
     if (!this.checkDone || !this.lektoratFindings?.length) return;
+    // Liste hinter der Leiste: erst holen, dann springen.
+    if (this.findingsTucked) {
+      event.preventDefault();
+      this.showTuckedFindings();
+      this.$nextTick(() => {
+        const all = this._findingItems();
+        this._activateFinding(code === 'KeyJ' ? all[0] : all[all.length - 1]);
+      });
+      return;
+    }
     const items = this._findingItems();
     if (!items.length) return;
     event.preventDefault();

@@ -14,19 +14,16 @@
 // «Solothurn». Vorgeschlagen wird nur für Orte ohne Elternort, nie ein Kreis.
 // Pure — Node-testbar (tests/unit/orte-parent-suggest.test.mjs).
 
+import { containsWord } from '../shared/text-search/words.js';
+
 const TYP_RANK = { region: 0, stadt: 1, landschaft: 2, gebaeude: 3, andere: 3, raum: 4 };
 const MIN_NAME = 3;
 
 const norm = (s) => String(s || '').trim().toLocaleLowerCase('de').replace(/\s+/g, ' ');
 const rank = (typ) => TYP_RANK[typ] ?? 3;
 
-// Steht `needle` in `hay` an einem Wortanfang? (davor Anfang oder kein Buchstabe/Ziffer)
-function containsAtWordStart(hay, needle) {
-  for (let i = hay.indexOf(needle); i >= 0; i = hay.indexOf(needle, i + 1)) {
-    if (i === 0 || !/[\p{L}\p{N}]/u.test(hay[i - 1])) return true;
-  }
-  return false;
-}
+// Steht `needle` in `hay` an einem Wortanfang?
+const containsAtWordStart = (hay, needle) => containsWord(hay, needle, { prefix: true });
 
 // Gemeinde aus einer KI-Auflösung: Teil nach dem ersten Komma, sonst das Ganze.
 export function townOfQuery(q) {

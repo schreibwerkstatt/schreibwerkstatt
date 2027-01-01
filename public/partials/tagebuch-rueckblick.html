@@ -78,6 +78,12 @@
             @click="rbError = ''; loadRueckblickVerlauf()" x-text="$app.t('rueckblick.retry')"></button>
   </div>
 
+  <!-- Abgleich gescheitert, der letzte Stand bleibt stehen -->
+  <div class="card-status card-status--error" x-show="cardLoadFailed && !cardLoading && rbPeriodState() !== 'loadFailed'" x-cloak role="alert">
+    <span x-text="$app.t('common.cardLoadFailed')"></span>
+    <button type="button" class="btn-compact" @click="retryCardLoad()" x-text="$app.t('common.retry')"></button>
+  </div>
+
   <!-- Verlauf nicht geladen: ohne ihn wäre «noch kein Rückblick» geraten. -->
   <template x-if="rbPeriodState() === 'loadFailed'">
     <div class="card-empty">

@@ -21,12 +21,12 @@
     </div>
     <template x-for="(v, vIdx) in msg.vorschlaege" :key="vIdx">
       <div class="chat-vorschlag"
-        :class="{ 'chat-vorschlag--applied': v._applied, 'chat-vorschlag--discarded': v._discarded, 'chat-vorschlag--stale': v._stale || v._notFound }"
+        :class="{ 'chat-vorschlag--applied': v._applied, 'chat-vorschlag--discarded': v._discarded || v._workedIn, 'chat-vorschlag--stale': v._stale || v._notFound }"
         @mouseenter="locateChatVorschlag(v)" @mouseleave="unlocateChatVorschlag()">
         <div class="chat-vorschlag-header">
           <span class="chat-vorschlag-heading">
             <span class="chat-vorschlag-label"
-              x-text="v._applied ? $app.t('chat.applied') : v._discarded ? $app.t('chat.discarded') : v._notFound ? $app.t('chat.notFoundSuggestion') : v._stale ? $app.t('chat.staleSuggestion') : v._ambiguous ? $app.t('chat.ambiguousSuggestion') : $app.t('chat.suggestion')"></span>
+              x-text="v._applied ? $app.t('chat.applied') : v._discarded ? $app.t('chat.discarded') : v._workedIn ? $app.t('chat.workedInSuggestion') : v._notFound ? $app.t('chat.notFoundSuggestion') : v._stale ? $app.t('chat.staleSuggestion') : v._ambiguous ? $app.t('chat.ambiguousSuggestion') : $app.t('chat.suggestion')"></span>
             <span x-show="v.typ" class="badge"
               :class="{ korrektur: 'badge-err', ergaenzung: 'badge-info' }[v.typ] || 'badge-neutral'"
               x-text="v.typ ? $app.t('chat.typ.' + v.typ) : ''"></span>
@@ -38,7 +38,7 @@
               <span x-show="v._applying" class="spinner"></span>
               <svg x-show="!v._applying" class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
             </button>
-            <button type="button" class="icon-btn icon-btn--ghost" :class="{ 'is-active': v._editing }" :aria-expanded="!!v._editing" x-show="$app.canEdit() && !v._applied && !v._discarded"
+            <button type="button" class="icon-btn icon-btn--ghost" :class="{ 'is-active': v._editing }" :aria-expanded="!!v._editing" x-show="$app.canEdit() && !v._applied && !v._discarded && v.typ !== 'stil' && v.typ !== 'ergaenzung'"
               @click="editChatVorschlag(v)" :disabled="!!v._applying"
               :data-tip="$app.t(v._editing ? 'chat.proposalEditDone' : 'chat.proposalEdit')" :aria-label="$app.t(v._editing ? 'chat.proposalEditDone' : 'chat.proposalEdit')">
               <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
@@ -57,6 +57,7 @@
         </div>
         <template x-if="v._editing && !v._applied">
           <textarea class="card-form-textarea chat-vorschlag-edit" rows="3" data-spellcheck="spelling"
+            x-init="$nextTick(() => mountErsatzEdit($el))" @input="autosizeErsatzEdit($el)"
             x-unsaved="{ dirty: () => v._editing && !v._applied && v._draft !== v.ersatz, cancel: () => { v._draft = null; v._editing = false } }" x-model="v._draft" :aria-label="$app.t('chat.ersatzEditLabel')"></textarea>
         </template>
         <div x-show="!v._editing || v._applied" class="chat-vorschlag-diff internal-link" @click="locateChatVorschlag(v, { scroll: true })" :data-tip="$app.t('chat.showInText')" data-tip-at="pointer">
@@ -70,6 +71,10 @@
             </span>
           </template>
         </div>
+        <button type="button" class="chat-vorschlag-btn chat-vorschlag-btn--ghost" :aria-expanded="!!v._editing"
+          x-show="$app.canEdit() && !v._applied && !v._discarded && !v._workedIn && (v.typ === 'stil' || v.typ === 'ergaenzung')"
+          @click="editChatVorschlag(v)" :disabled="!!v._applying"
+          x-text="$app.t(v._editing ? 'chat.proposalEditDone' : 'chat.proposalAdapt')"></button>
         <div x-show="v.befund" class="chat-vorschlag-meta" x-text="$app.t('chat.logik.zuBefund', { n: v.befund })"></div>
         <div x-show="v.begruendung" class="chat-vorschlag-begruendung" x-text="v.begruendung"></div>
         <div x-show="v._error" class="chat-vorschlag-error" x-text="v._error"></div>

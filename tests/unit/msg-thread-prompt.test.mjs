@@ -45,6 +45,7 @@ test('Regelblöcke zitieren die Marken wortgleich', () => {
     assert.ok(pageChatNachrichtenHinweis(lc).includes(`[${label}]`), `Abschnitts-Chat ${lc}: label`);
     assert.ok(pageChatNachrichtenHinweis(lc).includes(`[${end}]`), `Abschnitts-Chat ${lc}: end`);
   }
+  assert.match(pageChatNachrichtenHinweis('de'), /Ausnahme: ein eindeutiger Tippfehler/);
   assert.equal(pageChatNachrichtenHinweis('fr'), pageChatNachrichtenHinweis('de'), 'unbekannte Sprache → Deutsch wie die Marken');
 });
 

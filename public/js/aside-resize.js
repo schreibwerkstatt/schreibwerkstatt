@@ -41,7 +41,9 @@ export function registerAsideResize() {
     handle.className = 'aside-split-handle';
     // Reaktiv: index.html initialisiert die Direktive vor dem Laden der Locale.
     const label = evaluateLater("$app.t('aside.resizeHandle')");
+    const tip = evaluateLater("$app.t('colResize.tip')");
     effect(() => label(v => handle.setAttribute('aria-label', v)));
+    effect(() => tip(v => { handle.dataset.tip = v; }));
     split.appendChild(handle);
 
     bindColumnResize(handle, {

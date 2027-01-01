@@ -71,7 +71,7 @@
               <button data-hotkey="chatOpen" :aria-pressed="showChatCard" type="button" class="icon-btn icon-btn--ghost" @click="toggleChatCard()" :class="{ 'is-active': showChatCard }" :disabled="currentPageEmpty" :data-tip="withHotkey(t('editor.btn.chatTitle'), 'chatOpen')" :aria-label="t('editor.btn.chat')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg></button>
               <span class="icon-btn-badge" x-show="currentPageChatSessionCount > 0" x-text="currentPageChatSessionCount" :data-tip="t('editor.btn.chatCountTitle', { n: currentPageChatSessionCount })"></span>
             </span>
-            <button :aria-pressed="showReferenceCard" type="button" class="icon-btn icon-btn--ghost page-actions__wide" @click="toggleReferenceCard()" :class="{ 'is-active': showReferenceCard }" :data-tip="t('editor.btn.referenceTitle')" :aria-label="t('editor.btn.reference')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#book-open"/></svg></button>
+            <button data-hotkey="pageReference" :aria-pressed="showReferenceCard" type="button" class="icon-btn icon-btn--ghost page-actions__wide" @click="toggleReferenceCard()" :class="{ 'is-active': showReferenceCard }" :data-tip="withHotkey(t('editor.btn.referenceTitle'), 'pageReference')" :aria-label="t('editor.btn.reference')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#book-open"/></svg></button>
             <span class="icon-btn-badge-wrap page-actions__wide" x-show="showKontinuitaetAsideCard || $store.kontinuitaet.openCount(currentPage?.id) > 0">
               <button type="button" class="icon-btn icon-btn--ghost" @click="toggleKontinuitaetAsideCard()" :class="{ 'is-active': showKontinuitaetAsideCard }" :aria-pressed="showKontinuitaetAsideCard" :data-tip="t('kontinuitaet.aside.btn')" :aria-label="t('kontinuitaet.aside.btn')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#git-compare"/></svg></button>
               <span class="icon-btn-badge" x-show="$store.kontinuitaet.openCount(currentPage?.id) > 0" x-text="$store.kontinuitaet.openCount(currentPage?.id)" :data-tip="tn('kontinuitaet.aside.openTitle', $store.kontinuitaet.openCount(currentPage?.id))"></span>
@@ -107,6 +107,16 @@
                         :data-tip="withHotkey(t('ablage.openTitle'), 'pageAblage')">
                   <svg class="icon" aria-hidden="true"><use href="/icons.svg#package"/></svg>
                   <span x-text="t('ablage.title')"></span>
+                </button>
+                <button data-hotkey="pagePeek" :aria-checked="showSectionPeekCard" type="button" class="context-menu-item context-menu-item--icon" :class="{ 'context-menu-item--on': showSectionPeekCard }" role="menuitemcheckbox" x-show="showSectionPeekCard || canOpenPageAside('peek')" @mousedown.prevent @click="toggleSectionPeekCard()"
+                        :data-tip="withHotkey(t('sectionPeek.openTitle'), 'pagePeek')">
+                  <svg class="icon" aria-hidden="true"><use href="/icons.svg#columns"/></svg>
+                  <span x-text="t('sectionPeek.title')"></span>
+                </button>
+                <button data-hotkey="sectionBack" type="button" class="context-menu-item context-menu-item--icon" role="menuitem" x-show="previousSection()" @click="goPreviousSection()"
+                        :data-tip="withHotkey(previousSection()?.name || '', 'sectionBack')">
+                  <svg class="icon" aria-hidden="true"><use href="/icons.svg#undo"/></svg>
+                  <span x-text="t('sectionPeek.back')"></span>
                 </button>
                 <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" x-show="currentPageRechercheCount > 0" @click="openRechercheForPage(currentPage?.id)">
                   <svg class="icon" aria-hidden="true"><use href="/icons.svg#book-open"/></svg>
@@ -172,7 +182,7 @@
           <span class="action-sep" aria-hidden="true" x-show="!focusActive"></span>
           <span class="action-group" x-show="!focusActive">
             <button data-hotkey="chatOpen" :aria-pressed="showChatCard" type="button" class="icon-btn icon-btn--ghost page-actions__wide" x-show="canReview()" @mousedown.prevent @click="toggleChatCard()" :class="{ 'is-active': showChatCard }" :disabled="currentPageEmpty" :data-tip="withHotkey(t('editor.btn.chatTitle'), 'chatOpen')" :aria-label="t('editor.btn.chat')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg></button>
-            <button :aria-pressed="showReferenceCard" type="button" class="icon-btn icon-btn--ghost page-actions__wide" @mousedown.prevent @click="toggleReferenceCard()" :class="{ 'is-active': showReferenceCard }" :data-tip="t('editor.btn.referenceTitle')" :aria-label="t('editor.btn.reference')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#book-open"/></svg></button>
+            <button data-hotkey="pageReference" :aria-pressed="showReferenceCard" type="button" class="icon-btn icon-btn--ghost page-actions__wide" @mousedown.prevent @click="toggleReferenceCard()" :class="{ 'is-active': showReferenceCard }" :data-tip="withHotkey(t('editor.btn.referenceTitle'), 'pageReference')" :aria-label="t('editor.btn.reference')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#book-open"/></svg></button>
             <span class="icon-btn-badge-wrap page-actions__wide" x-show="showKontinuitaetAsideCard || $store.kontinuitaet.openCount(currentPage?.id) > 0">
               <button type="button" class="icon-btn icon-btn--ghost" @mousedown.prevent @click="toggleKontinuitaetAsideCard()" :class="{ 'is-active': showKontinuitaetAsideCard }" :aria-pressed="showKontinuitaetAsideCard" :data-tip="t('kontinuitaet.aside.btn')" :aria-label="t('kontinuitaet.aside.btn')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#git-compare"/></svg></button>
               <span class="icon-btn-badge" x-show="$store.kontinuitaet.openCount(currentPage?.id) > 0" x-text="$store.kontinuitaet.openCount(currentPage?.id)" :data-tip="tn('kontinuitaet.aside.openTitle', $store.kontinuitaet.openCount(currentPage?.id))"></span>
@@ -199,6 +209,16 @@
                         :data-tip="withHotkey(t('ablage.openTitle'), 'pageAblage')">
                   <svg class="icon" aria-hidden="true"><use href="/icons.svg#package"/></svg>
                   <span x-text="t('ablage.title')"></span>
+                </button>
+                <button data-hotkey="pagePeek" :aria-checked="showSectionPeekCard" type="button" class="context-menu-item context-menu-item--icon" :class="{ 'context-menu-item--on': showSectionPeekCard }" role="menuitemcheckbox" x-show="showSectionPeekCard || canOpenPageAside('peek')" @mousedown.prevent @click="toggleSectionPeekCard()"
+                        :data-tip="withHotkey(t('sectionPeek.openTitle'), 'pagePeek')">
+                  <svg class="icon" aria-hidden="true"><use href="/icons.svg#columns"/></svg>
+                  <span x-text="t('sectionPeek.title')"></span>
+                </button>
+                <button data-hotkey="sectionBack" type="button" class="context-menu-item context-menu-item--icon" role="menuitem" x-show="previousSection()" @click="goPreviousSection()"
+                        :data-tip="withHotkey(previousSection()?.name || '', 'sectionBack')">
+                  <svg class="icon" aria-hidden="true"><use href="/icons.svg#undo"/></svg>
+                  <span x-text="t('sectionPeek.back')"></span>
                 </button>
               </div>
             </span>

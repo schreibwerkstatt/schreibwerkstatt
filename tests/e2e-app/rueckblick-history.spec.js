@@ -13,7 +13,7 @@ const entry = (id, zeitraum) => ({ id, zeitraum, created_at: '2024-06-01T00:00:0
 
 const hash = (page) => page.evaluate(() => location.hash);
 const historyLength = (page) => page.evaluate(() => history.length);
-const status = (page) => page.evaluate(() => window.__app.status);
+const toast = (page) => page.locator('.job-toast-msg');
 const go = (page, h) => page.evaluate((x) => { location.hash = x; }, h);
 const data = (page, key) => page.evaluate(([s, k]) => window.Alpine.$data(document.querySelector(s))?.[k] ?? null, [CARD, key]);
 const pick = (page, id) => page.evaluate(([s, i]) => {
@@ -119,12 +119,12 @@ test('Toter Link meldet sich, bei offener wie bei geschlossener Karte', async ({
   const { at, bookId, restore } = await start(page);
   try {
     await go(page, `#book/${bookId}/rueckblick/${DEAD}`);
-    await expect.poll(() => status(page)).toBe(GONE);
+    await expect(toast(page)).toHaveText(GONE);
     await at(8);
-    await page.evaluate(() => { window.__app.status = ''; });
+    await page.evaluate(() => window.__app._dismissJobToast());
     await pick(page, 9); await at(9);
     await go(page, `#book/${bookId}/rueckblick/${DEAD}`);
-    await expect.poll(() => status(page)).toBe(GONE);
+    await expect(toast(page)).toHaveText(GONE);
     await at(9);
     // Ersetzt statt angehängt: Zurück führt weiter, nicht im Kreis.
     await page.goBack(); await at(9);

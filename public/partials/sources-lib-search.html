@@ -20,7 +20,7 @@
     <div class="sources-lib-search-body">
       <div class="filter-bar filter-bar--inline">
         <span class="filter-search-wrap">
-          <input type="text" class="filter-search-input filter-search-input--wide" x-model="srcLibQuery"
+          <input data-hotkey="filterSearch" type="text" class="filter-search-input filter-search-input--wide" x-model="srcLibQuery"
                  @keydown.enter="$enter($event, () => searchSourceLibrary())"
                  :placeholder="$app.t('sources.libSearch.placeholder')" :aria-label="$app.t('sources.libSearch.placeholder')"
                  :disabled="!$store.config.semanticSearchEnabled">

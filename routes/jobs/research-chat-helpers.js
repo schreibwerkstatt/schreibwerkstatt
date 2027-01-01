@@ -152,6 +152,7 @@ function sessionProposalMemory(sessionId, limit = 30, bookId = null) {
         kind: p.kind || 'note',
         saved_item_id: p.saved_item_id || null,
         exists_item_id: p.exists_item_id || null,
+        ...(p.status === 'discarded' ? { discarded: true } : {}),
       });
     }
   }

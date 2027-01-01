@@ -8,7 +8,7 @@
       <span class="sources-picker-title" x-text="$app.t('sources.picker.title')"></span>
       <div class="filter-bar filter-bar--inline">
         <span class="filter-search-wrap sources-picker-search">
-          <input type="text" class="filter-search-input" x-model="srcPoolFilter"
+          <input data-hotkey="filterSearch" type="text" class="filter-search-input" x-model="srcPoolFilter"
                  :placeholder="$app.t('sources.picker.search')" :aria-label="$app.t('sources.picker.search')">
           <button type="button" class="search-clear--icon" x-show="srcPoolFilter" @click="srcPoolFilter = ''"
                   :aria-label="$app.t('search.clear')" :data-tip="$app.t('search.clear')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>

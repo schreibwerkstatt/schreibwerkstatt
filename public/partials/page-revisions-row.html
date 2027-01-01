@@ -4,7 +4,7 @@
      { rev, oldest, size, group, open, child, delta } (pageRevisionsCard#listDays /
      #pinnedRows). Kopfzeile einer Sitzung trägt `size` > 1, zeigt zugeklappt
      die Zeitspanne und das Delta der ganzen Sitzung und klappt die weiteren
-     Saves auf. Das Gerät steht nur, wenn die Liste mehr als eines kennt. Unterzeilen
+     Saves auf. Unterzeilen
      lassen Quelle, Gerät und Person weg — sie sind in
      einer Sitzung per Definition dieselben wie an der Kopfzeile.
      Öffnen: die Uhrzeit ist der Knopf (Tastatur, Screenreader). Die Fläche
@@ -21,8 +21,10 @@
           :data-tip="$app.t('editor.revisions.viewer.openTitle')"
           x-text="row.group === null ? $app.formatDate(row.rev.created_at) : rowTime(row)"></button>
   <span class="page-revisions-label truncate" x-show="row.rev.pinned && row.rev.label" x-text="row.rev.label"></span>
-  <span class="page-revisions-row__source truncate" x-show="!row.child" x-text="sourceLabel(row.rev.source)"></span>
-  <span class="page-revisions-row__client truncate" x-show="row.rev.client && !row.child && hasClientChoice()"
+  <span class="page-revisions-row__source truncate" x-show="!row.child"
+        :class="{ 'page-revisions-row__source--sep': showsClient(row) }"
+        x-text="sourceLabel(row.rev.source)"></span>
+  <span class="page-revisions-row__client truncate" x-show="showsClient(row)"
         :data-tip="$app.t('editor.revisions.clientTitle')"
         x-text="row.rev.client"></span>
   <template x-if="row.size > 1">

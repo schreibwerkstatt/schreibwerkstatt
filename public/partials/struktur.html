@@ -152,7 +152,7 @@
        aufgeklappte Zeile: die Regel-Liste ist mehrzeilig und sprengt jede
        Tabellenzelle. -->
   <template x-for="row in strukturRows().filter(r => r.id === strukturOpenId && r.check)" :key="row.id">
-    <div class="struktur-detail">
+    <div class="struktur-detail" x-ai-text="{ title: $app.t('struktur.title') + ' «' + row.name + '»', pageId: row.id, chapterId: row.chapterId }">
       <div class="struktur-detail-head">
         <strong x-text="row.name"></strong>
         <span class="tag" x-text="row.textsorteLabel"></span>

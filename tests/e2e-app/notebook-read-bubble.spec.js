@@ -6,7 +6,7 @@ const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const VIEW = '.page-view-wrap .page-content-view';
-const BAR = '.read-bubble-toolbar';
+const BAR = '.read-bubble-toolbar:not(.read-bubble-toolbar--ai)';
 const action = (page, name) => page.locator(`${BAR} [data-read-action="${name}"]`);
 
 // Eigener Abschnitt: den geseedeten ändern andere Specs desselben Shards.

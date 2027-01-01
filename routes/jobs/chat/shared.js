@@ -46,11 +46,15 @@ function _sanitizeVorschlaege(arr) {
 
 // Höchstens VORSCHLAEGE_MAX Vorschläge je Antwort (Prompt: die wichtigsten
 // zuerst). Mehr überfordert: von 26 Vorschlägen auf eine Frage bleibt der
-// Grossteil unberührt. Der Rest wird nicht gespeichert, nur gezählt — die Karte
-// zeigt «n weitere auf Nachfrage».
-const VORSCHLAEGE_MAX = 8; // = Prompt-Zahl public/js/prompts/chat-caps.js
+// Grossteil unberührt. Korrekturen zählen extra (KORREKTUREN_MAX): sie sind ein
+// Klick, und eine erkannte darf nicht an den Stil-Vorschlägen scheitern. Der Rest wird
+// nicht gespeichert, nur gezählt — die Karte zeigt «n weitere auf Nachfrage».
+const VORSCHLAEGE_MAX = 8;  // = Prompt-Zahlen public/js/prompts/chat-caps.js
+const KORREKTUREN_MAX = 12;
 function capVorschlaege(list) {
-  return { vorschlaege: list.slice(0, VORSCHLAEGE_MAX), dropped: Math.max(0, list.length - VORSCHLAEGE_MAX) };
+  const frei = { korrektur: KORREKTUREN_MAX, andere: VORSCHLAEGE_MAX };
+  const vorschlaege = list.filter(v => frei[v.typ === 'korrektur' ? 'korrektur' : 'andere']-- > 0);
+  return { vorschlaege, dropped: list.length - vorschlaege.length };
 }
 
 // Titelvarianten (Seiten-Chat, optional): reine Strings, getrimmt, ein
@@ -428,7 +432,7 @@ function weltfaktenBlockChars(aiCfg) {
 }
 
 module.exports = {
-  _sanitizeVorschlaege, capVorschlaege, VORSCHLAEGE_MAX, TITEL_VARIANTEN_MAX, _sanitizeTitelVarianten, _parseChatResponse, classicRefusalAnswer, _handleChatPost, figurenBlockChars, weltfaktenBlockChars,
+  _sanitizeVorschlaege, capVorschlaege, VORSCHLAEGE_MAX, KORREKTUREN_MAX, TITEL_VARIANTEN_MAX, _sanitizeTitelVarianten, _parseChatResponse, classicRefusalAnswer, _handleChatPost, figurenBlockChars, weltfaktenBlockChars,
   bookPageCache, BOOK_PAGE_CACHE_TTL_MS, BOOK_PAGE_CACHE_MAX, invalidateBookPageCache,
   bookPageCacheGeneration, storeBookPageCache,
 };

@@ -146,16 +146,16 @@
 
     <!-- Rückfall, wenn der Verlauf nach einem Lauf nicht lud: sonst wäre das
          Ergebnis nirgends lesbar. -->
-    <div x-show="kapitelReviewOut" x-html="kapitelReviewOut" @click="captureReviewIdee($event, 'chapter_review', $app.kapitelReviewChapterId)"></div>
+    <div x-show="kapitelReviewOut" x-html="kapitelReviewOut" x-ai-text="kapitelReviewAiText()"></div>
 
-    <!-- Alle Läufe des gewählten Kapitels, jüngster zuoberst, immer zugeklappt:
-         der Text einer Bewertung öffnet nur über ihre Zeile. -->
+    <!-- Alle Läufe des gewählten Kapitels, jüngster zuoberst, zugeklappt:
+         der Text einer Bewertung öffnet nur über ihre Zeile oder ihre Adresse. -->
     <div x-show="kapitelReviewCurrentHistory().length > 0" x-data="{ runRow: kapitelReviewRunRow() }">
       <template x-for="r in kapitelReviewCurrentHistory()" :key="r.id">
         <div>
           <!-- @include run-history-row -->
-          <div x-show="selectedKapitelReviewId === r.id" class="history-detail">
-            <div x-html="r.review_json ? _renderKapitelReviewHtml(r.review_json) : ''" @click="captureReviewIdee($event, 'chapter_review', $app.kapitelReviewChapterId)"></div>
+          <div x-show="isReviewOpen(r.id)" class="history-detail">
+            <div x-html="r.review_json ? _renderKapitelReviewHtml(r.review_json) : ''" x-ai-text="kapitelReviewAiText()"></div>
           </div>
         </div>
       </template>

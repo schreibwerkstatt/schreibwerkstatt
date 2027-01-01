@@ -10,7 +10,7 @@
       </template>
     </div>
     <span class="filter-search-wrap rb-history-search-wrap">
-      <input type="text" class="filter-search-input" x-model="rbVerlaufSearch"
+      <input data-hotkey="filterSearch" type="text" class="filter-search-input" x-model="rbVerlaufSearch"
              :placeholder="$app.t('rueckblick.verlauf.search')" :aria-label="$app.t('rueckblick.verlauf.search')">
       <button type="button" class="search-clear--icon" x-show="rbVerlaufSearch" @click="rbVerlaufSearch=''"
               :aria-label="$app.t('search.clear')" :data-tip="$app.t('search.clear')">

@@ -74,14 +74,14 @@
                 </button>
               </div>
               <template x-for="(prop, pi) in researchProposals(msg)" :key="pi">
-                <div class="chat-vorschlag chat-vorschlag--stacked research-chat-proposal" :class="{ 'chat-vorschlag--applied': isProposalSaved(msg, pi) }">
+                <div class="chat-vorschlag chat-vorschlag--stacked research-chat-proposal" :class="{ 'chat-vorschlag--applied': isProposalSaved(msg, pi), 'chat-vorschlag--discarded': isProposalDiscarded(msg, pi) }">
                   <div class="chat-vorschlag-header">
                     <span class="chat-vorschlag-heading">
-                      <span class="chat-vorschlag-label" x-text="isProposalSaved(msg, pi) ? $app.t('recherche.chat.proposalSaved') : $app.t('recherche.chat.proposalNew')"></span>
+                      <span class="chat-vorschlag-label" x-text="isProposalSaved(msg, pi) ? $app.t('recherche.chat.proposalSaved') : isProposalDiscarded(msg, pi) ? $app.t('chat.discarded') : $app.t('recherche.chat.proposalNew')"></span>
                       <span class="research-kind-badge palette-badge" :class="'research-kind-badge--' + prop.kind" x-text="kindLabel(prop.kind)"></span>
                     </span>
                     <span class="chat-vorschlag-actions">
-                      <template x-if="!isProposalSaved(msg, pi) && !proposalExistsId(msg, pi)">
+                      <template x-if="isProposalOpen(msg, pi) && !proposalExistsId(msg, pi)">
                         <button type="button" class="icon-btn icon-btn--ghost icon-btn--success"
                           @click="saveResearchProposal(msg, pi)" :disabled="isProposalSaving(msg, pi)"
                           :data-tip="$app.t('recherche.chat.proposalSave')" :aria-label="$app.t('recherche.chat.proposalSave')">
@@ -97,7 +97,7 @@
                         </button>
                       </template>
                       <!-- Text bleibt: erst der Wortlaut sagt, dass ein Doppel entsteht (DESIGN.md) -->
-                      <template x-if="!isProposalSaved(msg, pi) && proposalExistsId(msg, pi)">
+                      <template x-if="isProposalOpen(msg, pi) && proposalExistsId(msg, pi)">
                         <button type="button" class="chat-vorschlag-btn chat-vorschlag-btn--ghost" @click="saveResearchProposal(msg, pi, { allowDuplicate: true })"
                           :disabled="isProposalSaving(msg, pi)" x-text="$app.t('recherche.chat.proposalSaveAnyway')"></button>
                       </template>
@@ -108,16 +108,21 @@
                           <svg class="icon" aria-hidden="true"><use href="/icons.svg#book-open"/></svg>
                         </button>
                       </template>
-                      <button type="button" class="icon-btn icon-btn--ghost" :class="{ 'is-active': proposalEdit(msg, pi) }" :aria-expanded="!!proposalEdit(msg, pi)" x-show="!isProposalSaved(msg, pi)"
+                      <button type="button" class="icon-btn icon-btn--ghost" :class="{ 'is-active': proposalEdit(msg, pi) }" :aria-expanded="!!proposalEdit(msg, pi)" x-show="isProposalOpen(msg, pi)"
                         @click="toggleProposalEdit(msg, pi)"
                         :data-tip="$app.t(proposalEdit(msg, pi) ? 'recherche.chat.proposalEditDone' : 'recherche.chat.proposalEdit')" :aria-label="$app.t(proposalEdit(msg, pi) ? 'recherche.chat.proposalEditDone' : 'recherche.chat.proposalEdit')">
                         <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
                       </button>
-                      <button type="button" class="icon-btn icon-btn--ghost" x-show="(prop.urls || []).length"
+                      <button type="button" class="icon-btn icon-btn--ghost" x-show="(prop.urls || []).length && !isProposalDiscarded(msg, pi)"
                         @click="proposalToSource(msg, pi)" :disabled="isProposalToSourceBusy(msg, pi) || isProposalSaving(msg, pi)"
                         :data-tip="$app.t('recherche.chat.proposalToSource')" :aria-label="$app.t('recherche.chat.proposalToSource')">
                         <span x-show="isProposalToSourceBusy(msg, pi)" class="spinner"></span>
                         <svg x-show="!isProposalToSourceBusy(msg, pi)" class="icon" aria-hidden="true"><use href="/icons.svg#quote"/></svg>
+                      </button>
+                      <button type="button" class="icon-btn icon-btn--ghost" x-show="!isProposalSaved(msg, pi)"
+                        @click="toggleDiscardResearchProposal(msg, pi)" :disabled="isProposalSaving(msg, pi)"
+                        :data-tip="$app.t(isProposalDiscarded(msg, pi) ? 'chat.restore' : 'chat.discard')" :aria-label="$app.t(isProposalDiscarded(msg, pi) ? 'chat.restore' : 'chat.discard')">
+                        <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + (isProposalDiscarded(msg, pi) ? 'rotate-ccw' : 'x')"/></svg>
                       </button>
                     </span>
                   </div>
@@ -142,11 +147,13 @@
 
                   <div class="chat-vorschlag-diff" x-show="!proposalEdit(msg, pi)">
                     <div class="chat-vorschlag-title" x-show="prop.title" x-text="prop.title"></div>
-                    <div class="chat-vorschlag-text research-chat-proposal-snippet" x-show="prop.body" x-text="prop.body"
-                         :class="{ 'research-chat-proposal-snippet--open': isProposalBodyOpen(msg, pi) }"></div>
-                    <button type="button" class="text-link research-chat-proposal-more" x-show="isProposalBodyLong(prop)"
-                            @click="toggleProposalBody(msg, pi)" :aria-expanded="isProposalBodyOpen(msg, pi) ? 'true' : 'false'"
-                            x-text="$app.t(isProposalBodyOpen(msg, pi) ? 'recherche.chat.proposalBodyLess' : 'recherche.chat.proposalBodyMore')"></button>
+                    <div x-data="{ long: false }" x-show="prop.body">
+                      <div class="chat-vorschlag-text research-chat-proposal-snippet"
+                           :class="{ 'text-clamp': long && !isProposalBodyOpen(msg, pi) }"><div x-text="prop.body" x-resize="long = $clampNeeded($height, long)"></div></div>
+                      <button type="button" class="text-link research-chat-proposal-more" x-show="long"
+                              @click="toggleProposalBody(msg, pi)" :aria-expanded="isProposalBodyOpen(msg, pi) ? 'true' : 'false'"
+                              x-text="$app.t(isProposalBodyOpen(msg, pi) ? 'recherche.chat.proposalBodyLess' : 'recherche.chat.proposalBodyMore')"></button>
+                    </div>
                     <div class="chat-vorschlag-row" x-show="prop.source">
                       <span class="chat-vorschlag-field" x-text="$app.t('recherche.chat.proposalField.source')"></span>
                       <span x-text="prop.source"></span>
@@ -166,7 +173,7 @@
                             </span>
                             <span class="research-chat-proposal-url-unverified" x-show="isProposalUrlUnverified(u)"
                                   :data-tip="$app.t('recherche.chat.proposalUrlUnverifiedTip')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#alert-triangle"/></svg><span x-text="$app.t('recherche.chat.proposalUrlUnverified')"></span></span>
-                            <button type="button" class="icon-btn icon-btn--ghost" x-show="!isProposalSaved(msg, pi)"
+                            <button type="button" class="icon-btn icon-btn--ghost" x-show="isProposalOpen(msg, pi)"
                                     @click="toggleProposalUrl(msg, pi, u)"
                                     :data-tip="$app.t(isProposalUrlRemoved(msg, pi, u) ? 'recherche.chat.proposalUrlRestore' : 'recherche.chat.proposalUrlRemove')"
                                     :aria-label="$app.t(isProposalUrlRemoved(msg, pi, u) ? 'recherche.chat.proposalUrlRestore' : 'recherche.chat.proposalUrlRemove')"><svg class="icon" aria-hidden="true"><use :href="isProposalUrlRemoved(msg, pi, u) ? '/icons.svg#undo' : '/icons.svg#x'"/></svg></button>

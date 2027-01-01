@@ -13,10 +13,10 @@
 
 const KEY = 'page_view_memory';
 const MAX_PAGES = 100;
-const ASIDE_SLOTS = ['chat', 'ideen', 'reference', 'ablage', 'kontinuitaet'];
+const ASIDE_SLOTS = ['chat', 'ideen', 'reference', 'ablage', 'kontinuitaet', 'peek'];
 
-/** Partial einer Leiste. Gleichnamig, ausser wo der Name der Hauptkarte gehört. */
-export const asidePartial = (slot) => (slot === 'kontinuitaet' ? 'kontinuitaet-aside' : slot);
+/** Partial einer Leiste. Gleichnamig bis auf zwei. */
+export const asidePartial = (slot) => ({ kontinuitaet: 'kontinuitaet-aside', peek: 'section-peek' }[slot] || slot);
 
 const SCROLL_RETRY_MS = 60;
 const SCROLL_LIMIT_MS = 3000;
@@ -69,13 +69,15 @@ function _anchorTop(view, anchor) {
 }
 
 /** Scrollt `el()` auf `top(el)`, sobald der Inhalt dafür lang genug ist. Endet am
- *  Ziel, nach SCROLL_LIMIT_MS, wenn `valid()` kippt oder der User selbst etwas tut. */
-export function settleScroll({ el, top, valid = () => true }) {
+ *  Ziel, nach SCROLL_LIMIT_MS, wenn `valid()` kippt oder der User selbst etwas tut.
+ *  `holdMs`: so lange am Ziel festhalten (ein noch laufendes Tasten-Scrollen läuft sonst darüber hinweg). */
+export function settleScroll({ el, top, valid = () => true, holdMs = 0 }) {
   const abort = new AbortController();
   for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
     window.addEventListener(type, () => abort.abort(), { capture: true, passive: true, signal: abort.signal });
   }
   const until = Date.now() + SCROLL_LIMIT_MS;
+  const holdUntil = Date.now() + holdMs;
   const step = () => {
     if (abort.signal.aborted) return;
     if (!valid() || Date.now() > until) { abort.abort(); return; }
@@ -84,7 +86,7 @@ export function settleScroll({ el, top, valid = () => true }) {
     if (target != null) {
       node.scrollTop = target;
       const now = top(node);
-      if (now != null && Math.abs(node.scrollTop - now) < 2) { abort.abort(); return; }
+      if (now != null && Math.abs(node.scrollTop - now) < 2 && Date.now() >= holdUntil) { abort.abort(); return; }
     }
     setTimeout(step, SCROLL_RETRY_MS);
   };
@@ -122,6 +124,9 @@ export function recallPageView(pageId) {
 }
 
 // ── Wiederherstellen ────────────────────────────────────────────────────────
+
+/** Stand einer offenen Leiste, wie `offerAsideRestore` ihn zurücknimmt. */
+export const readAside = (slot) => ({ slot, detail: _cards.get(slot)?.read?.() || null });
 
 /** Bereitlegen, bevor die Leiste erscheint. Ohne `memo` wird Altes verworfen. */
 export function offerAsideRestore(pageId, memo) {

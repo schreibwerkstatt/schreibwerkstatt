@@ -21,6 +21,8 @@
 //      lange Abschnittstitel daneben darf ihn nicht auf zwei Zeilen pressen.
 //   9. Kapitel-Plaketten (Fragment sidebar-tree-chapter-badges) erscheinen am
 //      Kapitelkopf, und ein Klick darauf klappt das Kapitel nicht.
+//  10. Zwei Initialen stehen im Präsenz-Pip nebeneinander und ragen nicht
+//      heraus (die Namensspalte vererbt `overflow-wrap: anywhere`).
 
 const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
@@ -241,6 +243,32 @@ test.describe('Seitenbaum', () => {
         await window.__app.loadPages({ source: 'job' });
       }, made);
     }
+  });
+
+  test('Präsenz-Pip: zwei Initialen auf einer Zeile, innerhalb des Kästchens', async ({ page }) => {
+    const ch = await chapterByName(page, 'Kapitel 1');
+    await page.evaluate((id) => {
+      window.__app.setAllChaptersOpen(true);
+      window.Alpine.store('collab').livePresenceByPage = {
+        [id]: [{ device_id: 'd1', user_email: 'maria.weber@example.com', user_display_name: 'Maria Weber', is_self: false }],
+      };
+    }, ch.pageIds[0]);
+    const pip = page.locator(`${TREE} .presence-pip`).first();
+    await expect(pip).toHaveText('MW');
+    const m = await pip.evaluate((el) => {
+      const r = document.createRange();
+      r.selectNodeContents(el);
+      const box = el.getBoundingClientRect();
+      const text = r.getBoundingClientRect();
+      return {
+        lines: new Set([...r.getClientRects()].map(c => Math.round(c.top))).size,
+        left: text.left - box.left, right: box.right - text.right, height: box.height,
+      };
+    });
+    expect(m.lines).toBe(1);
+    expect(m.left).toBeGreaterThanOrEqual(1);
+    expect(m.right).toBeGreaterThanOrEqual(1);
+    expect(m.height).toBe(16);
   });
 });
 

@@ -72,8 +72,8 @@
         </div>
         <div class="filter-bar filter-bar--inline">
           <span class="filter-search-wrap">
-            <input class="filter-search-input filter-search-input--wide" type="text"
-                   :placeholder="$app.t('mybooks.search')" x-model="myBooksQuery">
+            <input data-hotkey="filterSearch" class="filter-search-input filter-search-input--wide" type="text"
+                   :placeholder="$app.t('mybooks.search')" :aria-label="$app.t('mybooks.search')" x-model="myBooksQuery">
             <button type="button" class="search-clear--icon" x-show="myBooksQuery" @click="myBooksQuery = ''"
                     :aria-label="$app.t('search.clear')" :data-tip="$app.t('search.clear')">
               <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>

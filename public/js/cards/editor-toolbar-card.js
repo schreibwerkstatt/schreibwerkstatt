@@ -182,6 +182,7 @@ export function registerEditorToolbarCard() {
     msgBarX: 0,
     msgBarY: 0,
     msgBarKind: 'in',
+    msgBarMulti: false, // mehrere Zeilen markiert
     _msgLine: null,
     imageSrc: '',
     imageAlt: '',

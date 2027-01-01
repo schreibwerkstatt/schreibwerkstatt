@@ -69,12 +69,12 @@ test('recherche: Liste zeigt Anriss, aufgeklappte Zeile zeigt Volltext und bleib
   const detailText = detail_.locator('.research-detail__text');
   // Langer Text startet auch aufgeklappt gekappt (~10 Zeilen), der Umschalter
   // «Ganzen Text anzeigen» hebt den Cap auf.
-  await expect(detailText).toHaveClass(/research-detail__text--clamped/);
+  await expect(detailText).toHaveClass(/text-clamp/);
   const more = detail_.locator('.research-detail__more');
   await expect(more).toHaveAttribute('aria-expanded', 'false');
   await more.click();
   await expect(more).toHaveAttribute('aria-expanded', 'true');
-  await expect(detailText).not.toHaveClass(/research-detail__text--clamped/);
+  await expect(detailText).not.toHaveClass(/text-clamp/);
   // Ungekappt: die sichtbare Hoehe ist die volle Inhaltshoehe.
   const detail = await detailText.evaluate(el => {
     const box = el.closest('.research-detail');
@@ -89,24 +89,20 @@ test('recherche: Liste zeigt Anriss, aufgeklappte Zeile zeigt Volltext und bleib
   });
   expect(detail.h).toBeGreaterThanOrEqual(detail.full - 1);
   expect(detail.h).toBeGreaterThan(teaserBox.h * 3);
-  // Lesetypografie: Lesegroesse. Der Satzspiegel ist bewusst NICHT zusaetzlich
-  // gekappt — ein erfasster Artikel soll die Zeilenbreite nutzen statt in einer
-  // schmalen Column mit leerem rechten Raum zu brechen (siehe
-  // public/css/entities/recherche/detail.css, Abschnitt Lesemodus). Geprueft wird
-  // darum: volle verfuegbare Breite, und kein Ausbrechen daraus.
+  // Lesetypografie: Lesegroesse, Zeilenlaenge begrenzt (recherche-row-click.spec.js),
+  // kein Ausbrechen aus der Zeile.
   expect(detail.px).toBeGreaterThanOrEqual(15);
   expect(detail.w).toBeLessThanOrEqual(detail.availW + 1);
-  expect(detail.w).toBeGreaterThanOrEqual(detail.availW - 1);
   // Der Permalink zeigt aufs offene Fundstueck.
   expect(page.url()).toContain(`/recherche/${made.long}`);
 
   // ── Bearbeiten IN der Zeile: Verknuepfen bleibt erreichbar ────────────────
-  await longItem.locator('.research-item-title').click();
+  await detail_.locator('.research-detail__edit').click();
   await expect(detail_.locator('textarea.recherche-body-input')).toBeVisible();
   // Genau der Regressionsfall: im Bearbeiten-Modus war die Verknuepfen-Aktion
   // vorher weg, weil Anzeige- und Formular-Zweig sich ausgeschlossen haben.
-  await expect(detail_.locator('.research-detail__link-actions button').first()).toBeVisible();
-  await detail_.locator('.research-detail__link-actions button').first().click();
+  await expect(detail_.locator('.research-link-add')).toBeVisible();
+  await detail_.locator('.research-link-add').click();
   const picker = page.locator('.recherche-link-picker');
   await expect(picker).toBeVisible();
   await picker.locator('.btn-compact').last().click(); // Abbrechen
@@ -157,9 +153,10 @@ test('recherche: Anlegen als Inline-Formular in der Karte', async ({ page }) => 
   const row = page.locator('.research-item', { hasText: 'Inline-Fund' }).first();
   await expect(row).toBeVisible();
 
-  // Bearbeiten: der Titel oeffnet die Zeile aufgeklappt im Formular, mit den
+  // Bearbeiten: der Knopf in der aufgeklappten Zeile oeffnet das Formular, mit den
   // Werten des Funds und derselben Aktionszeile (Speichern zuerst).
   await row.locator('.research-item-title').click();
+  await row.locator('.research-detail__edit').click();
   const detailBox = row.locator('.research-detail');
   await expect(detailBox.locator('input.recherche-title-input')).toHaveValue('Inline-Fund');
   await expect(detailBox.locator('.chip')).toHaveText(['Archiv', 'Brief']);
@@ -170,7 +167,7 @@ test('recherche: Anlegen als Inline-Formular in der Karte', async ({ page }) => 
   await expect(detailBox.locator('.research-tag')).toHaveText(['Brief']);
 
   // Klick daneben committet ein offenes Bearbeiten (Inline-Edit-Regel).
-  await row.locator('.research-item-title').click();
+  await row.locator('.research-detail__edit').click();
   await detailBox.locator('input.recherche-title-input').fill('Inline-Fund neu');
   await page.locator('#recherche-card .card-title').click();
   await expect(detailBox.locator('.research-detail__bar')).toBeHidden();

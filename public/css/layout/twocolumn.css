@@ -116,7 +116,7 @@
 }
 
 /* Resize-Handle: sitzt am rechten Rand der Sidebar, ragt halb in den
-   Grid-Gap. JS injiziert das Element in `.layout-sidebar` und schreibt
+   Grid-Gap; Optik in components/col-resize.css. JS injiziert das Element in `.layout-sidebar` und schreibt
    `--sidebar-w` auf <html>. Persistenz in localStorage('sidebar-width').
    Mobile (<960px) hat keinen Grid → Handle versteckt.
    Hauptspalte schrumpft mit (1fr); eine Leiste darin (layout/aside-split.css)
@@ -189,24 +189,8 @@
 .sidebar-resize-handle {
   position: absolute;
   top: 0;
-  right: calc(-1 * (var(--layout-gap) / 2) - 3px);
-  width: 6px;
+  right: calc(-1 * (var(--layout-gap) + var(--col-resize-w)) / 2);
   height: 100%;
-  cursor: col-resize;
-  background: transparent;
-  border-radius: var(--radius-none);
-  transition: background var(--transition-slow);
-  z-index: var(--z-base);
-  touch-action: none;
-}
-.sidebar-resize-handle:hover,
-.sidebar-resize-handle.dragging {
-  background: var(--color-accent-soft);
-}
-.sidebar-resize-handle:focus-visible {
-  background: var(--color-accent-soft);
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-ring-offset-inset);
 }
 @media (max-width: 959.98px) {
   .sidebar-resize-handle { display: none; }

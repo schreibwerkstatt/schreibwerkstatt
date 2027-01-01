@@ -240,6 +240,7 @@ async function syncBook(bookId, ctx, { day = null } = {}) {
 
       // Stil-Index auf dem Prosatext, Figuren-Erwaehnungen auf dem Volltext:
       // eine in einer Tabellenzelle genannte Figur ist genannt.
+      await pace();
       const indexResult = computePageStyle(forms, styleCtx);
       indexItems.push({ page_id: value.page_id, index: indexResult, fullText: forms.text, stamp: { at: now, src: srcStamp } });
     }
@@ -261,6 +262,7 @@ async function syncBook(bookId, ctx, { day = null } = {}) {
   const wordsByPage = Object.fromEntries(statsItems.map(s => [s.page_id, s.words]));
   let lixSum = 0, fleschSum = 0, lixWords = 0, fleschWords = 0;
   for (const item of indexItems) {
+    await pace();
     const w = _proseWords(item.index.repetition_data) ?? (wordsByPage[item.page_id] || 0);
     if (w <= 0) continue;
     if (typeof item.index.lix === 'number') { lixSum += item.index.lix * w; lixWords += w; }
@@ -289,7 +291,7 @@ async function syncBook(bookId, ctx, { day = null } = {}) {
   const bookFigures = loadBookFiguresForMentions(bookId);
   for (const item of liveIndexItems) {
     await pace();
-    try { writeFigureMentionsForPageAllUsers(item.page_id, bookId, item.fullText, bookFigures); }
+    try { await writeFigureMentionsForPageAllUsers(item.page_id, bookId, item.fullText, bookFigures, pace); }
     catch (e) { logger.warn(`Figuren-Mentions für Seite ${item.page_id} fehlgeschlagen: ${e.message}`); }
   }
   const mentionIndex = loadMentionIndex(bookId);

@@ -13,7 +13,7 @@ import { scrollToWhenReady } from '../utils/scroll-when-ready.js';
 import { notebookReadView } from '../editor/notebook/read-view.js';
 import { NORMAL_SELECTOR } from '../editor/shared/active-editor.js';
 import { escapeRegex } from '../utils/escape.js';
-import { locateQuote, quoteIndex } from '../utils/quote-locate.js';
+import { locateQuote, quoteIndex } from '../shared/text-search/quotes.js';
 
 const HL_NAME = 'passage-hit';
 const MAX_PHRASE_WORDS = 12;
@@ -129,7 +129,7 @@ function _rangeAt(nodes, starts, gStart, gEnd) {
   return r;
 }
 
-// Wörtliches Zitat (utils/quote-locate.js): alle Wörter oder nichts. Zwischen
+// Wörtliches Zitat (shared/text-search/quotes.js): alle Wörter oder nichts. Zwischen
 // zwei Blöcken steht ein Umbruch, sonst klebten deren Randwörter zusammen.
 const BLOCK_SEL = 'p,li,h1,h2,h3,h4,h5,h6,blockquote,pre,td,th,div,figcaption';
 function _findQuoteRange(root, quote) {

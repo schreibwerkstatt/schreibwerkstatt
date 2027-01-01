@@ -32,7 +32,7 @@
             :data-tip="$app.t('sources.export.open')" :aria-label="$app.t('sources.export.open')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#download"/></svg></button>
     <div class="filter-bar filter-bar--inline">
       <span class="filter-search-wrap">
-        <input type="text" class="filter-search-input filter-search-input--wide" x-model="srcFilterText"
+        <input data-hotkey="filterSearch" type="text" class="filter-search-input filter-search-input--wide" x-model="srcFilterText"
                :placeholder="$app.t('sources.filter.search')" :aria-label="$app.t('sources.filter.search')">
         <button type="button" class="search-clear--icon" x-show="srcFilterText" @click="srcFilterText = ''"
                 :aria-label="$app.t('search.clear')" :data-tip="$app.t('search.clear')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>

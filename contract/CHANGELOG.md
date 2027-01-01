@@ -2,6 +2,14 @@
 
 Neueste oben. Je Abschnitt: was sich geändert hat, und was ein Client tun **muss** (Bruch, Frist) bzw. tun **darf** (neues Feld, neuer Weg). Regeln: [README.md](README.md).
 
+## api 28 · editorApi 1
+
+Ideen, additiv:
+
+- **Neuer Wert in `sources[].kind`**: `analysis_text` (im Web markierte Stelle eines Analyse-Texts ohne eigene Herkunft, z. B. Rückblick, Figuren- oder Szenen-Beschreibung, Lektorat-Analyse).
+
+**Clients müssen:** nichts, ein unbekannter Wert wird wie bisher ignoriert. **Clients dürfen:** ein Label für den Wert anzeigen.
+
 ## api 27 · editorApi 1
 
 Abschnitt löschen, neuer Fehlerfall:

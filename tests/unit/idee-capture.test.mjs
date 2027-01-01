@@ -1,15 +1,13 @@
 // «Als Pendenz festhalten» (public/js/book/idee-capture.js): ein Kern für alle
 // Befund-Oberflächen. Geprüft wird, was der Server bekommt (Anker, Text,
-// Herkunft samt Befund-Schlüssel), dass der Review-Renderer den Knopf nur auf
-// Wunsch und escaped setzt, und dass jede Oberfläche über den Kern geht statt
+// Herkunft samt Befund-Schlüssel) und dass jede Oberfläche über den Kern geht statt
 // eigenhändig POST /ideen zu schicken.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ideeCaptureBody, ideeTextFrom, textHash, ideeCaptureButtonHtml } from '../../public/js/book/idee-capture.js';
-import { renderReviewHtml } from '../../public/js/book/review.js';
+import { ideeCaptureBody, ideeTextFrom, textHash } from '../../public/js/book/idee-capture.js';
 import { IDEE_MAX_LEN, IDEE_SOURCE_KINDS } from '../../public/js/book/ideen-shared.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -42,26 +40,8 @@ test('Text: Teile zeilenweise, leere fallen weg, gedeckelt auf IDEE_MAX_LEN', ()
   assert.ok(long.endsWith('…'));
 });
 
-test('Review-Renderer: Knopf nur mit capture, an Schwächen und Empfehlungen, nicht an Stärken', () => {
-  const r = { gesamtnote: 4, staerken: ['gut'], schwaechen: ['<b>zäh</b>'], empfehlungen: [{ text: 'kürzen', prio: 'hoch' }, 'alt'] };
-  const t = (k) => k;
-  const plain = renderReviewHtml(r, [], t);
-  assert.equal(plain.includes('data-idee-capture'), false);
-  const html = renderReviewHtml(r, [], t, { capture: true });
-  assert.equal(html.split('data-idee-capture').length - 1, 3, 'eine Schwäche + zwei Empfehlungen');
-  const pos = html.slice(html.indexOf('bullet-list pos'));
-  assert.equal(pos.slice(0, pos.indexOf('</ul>')).includes('data-idee-capture'), false, 'Stärken ohne Knopf');
-  assert.ok(html.includes('&lt;b&gt;zäh&lt;/b&gt;'), 'Befundtext bleibt escaped');
-});
-
-test('Knopf-Markup: Tooltip escaped', () => {
-  const html = ideeCaptureButtonHtml(() => 'a"<b>');
-  assert.ok(html.includes('data-tip="a&quot;&lt;b&gt;"'));
-  assert.ok(html.includes('data-idee-capture'));
-});
-
 test('Ein Weg: jede Befund-Oberfläche nutzt den Kern, Herkunft aus der SSoT', () => {
-  // Analyse-Oberflächen: Direktive bzw. Delegation, keine eigene POST-Route.
+  // Analyse-Oberflächen: Knopf oder Leiste an der Markierung, keine eigene POST-Route.
   const surfaces = {
     'public/partials/kontinuitaet-issue.html': /x-idee-capture="kontinuitaetIdeeSpec\(issue\)"/,
     'public/partials/buchlandkarte-redundanz.html': /x-idee-capture="redundanzIdeeSpec\(pair\)"/,
@@ -70,17 +50,17 @@ test('Ein Weg: jede Befund-Oberfläche nutzt den Kern, Herkunft aus der SSoT', (
     'public/partials/plot-abgleich.html': /x-idee-capture="abgleichIdeeSpec\(b\)"/,
     'public/partials/motiv-befunde.html': /x-idee-capture="konfliktIdeeSpec\(k\)"/,
     'public/partials/werkstatt-consistency-detail.html': /x-idee-capture="konfliktIdeeSpec\(k\)"/,
-    'public/partials/buchreview.html': /@click="captureReviewIdee\(\$event, 'book_review'\)"/,
-    'public/partials/kapitelreview.html': /@click="captureReviewIdee\(\$event, 'chapter_review', \$app\.kapitelReviewChapterId\)"/,
+    'public/partials/buchreview.html': /x-ai-text="\{ kind: 'book_review'/,
+    'public/partials/kapitelreview.html': /x-ai-text="kapitelReviewAiText\(\)"/,
   };
   for (const [file, re] of Object.entries(surfaces)) assert.match(read(file), re, file);
   const kinds = new Set();
   for (const f of ['public/js/book/kontinuitaet.js', 'public/js/book/redundanz.js', 'public/js/book/erzaehlprofil.js',
     'public/js/book/plot/konflikt-actions.js', 'public/js/book/plot/abgleich.js', 'public/js/book/motiv/consistency.js', 'public/js/figur-werkstatt/vorschlaege.js',
-    'public/js/book/review.js', 'public/partials/buchreview.html', 'public/partials/kapitelreview.html']) {
+    'public/js/cards/kapitel-review-card.js', 'public/partials/buchreview.html']) {
     const src = read(f);
     assert.equal(/['"`]\/ideen['"`]/.test(src), false, `${f} schreibt selbst nach /ideen`);
-    for (const m of src.matchAll(/kind: '([a-z_]+)'|captureReviewIdee\(\$event, '([a-z_]+)'/g)) kinds.add(m[1] || m[2]);
+    for (const m of src.matchAll(/kind: '([a-z_]+)'/g)) kinds.add(m[1]);
   }
   for (const k of kinds) assert.ok(IDEE_SOURCE_KINDS.includes(k), `unbekannte Herkunft ${k}`);
   assert.deepEqual([...kinds].sort(), ['book_review', 'chapter_review', 'continuity', 'draft_consistency', 'motif_consistency',

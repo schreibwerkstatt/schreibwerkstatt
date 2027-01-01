@@ -21,6 +21,7 @@
 import { sendJson, urlHost } from '../utils.js';
 import { trackChatProposal } from '../features-usage.js';
 import { notifySourcesChanged } from '../sources/source-cache.js';
+import { persistProposalStatus } from './proposal-status.js';
 
 const PROPOSAL_KINDS = ['note', 'link', 'quote', 'fact'];
 const _key = (msg, pi) => `${msg?.id ?? 'x'}:${pi}`;
@@ -33,6 +34,12 @@ export const researchProposalMethods = {
     return ((msg?.context_info?.proposals) || []).filter(p => p && !p.type);
   },
   isProposalSaved(msg, pi) { return !!this.researchProposals(msg)[pi]?.saved_item_id; },
+  isProposalDiscarded(msg, pi) {
+    const p = this.researchProposals(msg)[pi];
+    return p?.status === 'discarded' && !p.saved_item_id;
+  },
+  // Weder gespeichert noch verworfen: nur dann gibt es Speichern, Bearbeiten, Quelle.
+  isProposalOpen(msg, pi) { return !this.isProposalSaved(msg, pi) && !this.isProposalDiscarded(msg, pi); },
   isProposalSaving(msg, pi) { return !!this._proposalSaving[_key(msg, pi)]; },
   // Liegt (laut Tool-Abgleich oder 409) schon im Board und ist hier nicht gespeichert.
   proposalExistsId(msg, pi) {
@@ -44,7 +51,7 @@ export const researchProposalMethods = {
   researchSavableProposals(msg) {
     return this.researchProposals(msg)
       .map((p, pi) => ({ p, pi }))
-      .filter(({ p }) => !p.saved_item_id && !p.exists_item_id
+      .filter(({ p }) => !p.saved_item_id && !p.exists_item_id && p.status !== 'discarded'
         && !(p.urls || []).some(u => this.isProposalUrlUnverified(u)));
   },
 
@@ -79,13 +86,9 @@ export const researchProposalMethods = {
   },
 
   // ── Volltext ────────────────────────────────────────────────────────────
-  // Der Auszug ist auf vier Zeilen gekappt (chat.css); ist der Text länger,
-  // klappt «Ganzen Text zeigen» ihn auf — ohne erst «Bearbeiten» öffnen zu müssen.
-  // Schätzung statt Messung: eine Zeile der Leiste trägt rund 60 Zeichen.
-  isProposalBodyLong(p) {
-    const body = String(p?.body || '');
-    return body.length > 240 || body.split('\n').length > 4;
-  },
+  // Der Auszug ist auf vier Zeilen gekappt (chat.css); «Ganzen Text anzeigen»
+  // klappt ihn auf — ohne erst «Bearbeiten» öffnen zu müssen. Ob der Knopf
+  // erscheint, misst das Fragment (`$clampNeeded`).
   isProposalBodyOpen(msg, pi) { return !!this._proposalBodyOpen[_key(msg, pi)]; },
   toggleProposalBody(msg, pi) {
     const k = _key(msg, pi);
@@ -177,7 +180,6 @@ export const researchProposalMethods = {
         _error: res?.link_error ? app.t('recherche.chat.proposalLinkError') : undefined,
       });
       // Nur eine frische Speicherung zaehlt; die 409-Pfade unten sind keine.
-      // Verwerfen gibt es im Recherche-Chat nicht — offen ist, was liegen bleibt.
       if (savedId) trackChatProposal('research', 'applied', p.kind);
       if (this._proposalEdits[k]) { const n = { ...this._proposalEdits }; delete n[k]; this._proposalEdits = n; }
       // _proposalRemovedUrls bleibt stehen: der gespeicherte Vorschlag zeigt die
@@ -194,6 +196,10 @@ export const researchProposalMethods = {
         this._patchProposal(msg, pi, { saved_item_id: e.body.item_id });
         return e.body.item_id || null;
       }
+      if (e?.status === 409 && e.body?.error_code === 'PROPOSAL_DISCARDED') {
+        this._patchProposal(msg, pi, { status: 'discarded' });
+        return null;
+      }
       // Am Vorschlag, nicht in errorMessage: das zeigt die Board-Karte, und das
       // Neuladen des Boards nach «Alle speichern» setzte es sofort wieder zurück.
       this._patchProposal(msg, pi, { _error: app.t('recherche.chat.saveError') });
@@ -203,6 +209,37 @@ export const researchProposalMethods = {
       delete next[k];
       this._proposalSaving = next;
     }
+  },
+
+  // Verwerfen ↔ wieder öffnen — ein Weg für neue Fundstücke, Änderungen
+  // (research-chat-changes.js) und Einreichungs-Vorschläge (research-chat-submissions.js).
+  // `idx`: echter Index in context_info.proposals, `busyKey`: Sperre in `_proposalSaving`.
+  async _toggleDiscardResearch(msg, idx, { url, busyKey, usage, errorKey }) {
+    const p = msg?.context_info?.proposals?.[idx];
+    if (!p || this._proposalSaving[busyKey]) return;
+    const discard = p.status !== 'discarded';
+    this._proposalSaving = { ...this._proposalSaving, [busyKey]: true };
+    try {
+      const saved = await persistProposalStatus(url, msg, idx, discard ? 'discarded' : 'reopen');
+      // Ein Fehler des letzten Übernehmen-Versuchs gilt nach dem Verwerfen nicht mehr.
+      const { status: _drop, _error: _oldError, ...rest } = p;
+      this._replaceResearchProposal(msg, idx, saved ? { ...rest, ...saved } : rest);
+      trackChatProposal('research', discard ? 'discarded' : 'reopened', usage);
+    } catch {
+      this._replaceResearchProposal(msg, idx, { ...p, _error: window.__app.t(errorKey) });
+    } finally {
+      const next = { ...this._proposalSaving };
+      delete next[busyKey];
+      this._proposalSaving = next;
+    }
+  },
+  async toggleDiscardResearchProposal(msg, pi) {
+    const p = this.researchProposals(msg)[pi];
+    if (!p || p.saved_item_id) return;
+    if (this.proposalEdit(msg, pi)) this.toggleProposalEdit(msg, pi);
+    await this._toggleDiscardResearch(msg, pi, {
+      url: '/research/chat-proposal', busyKey: _key(msg, pi), usage: p.kind, errorKey: 'recherche.chat.change.error.generic',
+    });
   },
 
   // „Alle speichern": nur die eindeutig neuen Vorschläge, nacheinander (der

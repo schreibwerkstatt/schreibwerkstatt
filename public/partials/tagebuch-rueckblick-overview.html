@@ -62,7 +62,7 @@
     <div class="aside-split-scroll rb-history-list" x-show="rbHistoryView === 'list' && rueckblickHistory.length" x-cloak>
       <div class="filter-bar" x-show="rueckblickHistory.length > 2">
         <span class="filter-search-wrap rb-history-search-wrap">
-          <input type="text" class="filter-search-input" x-model="rbHistorySearch"
+          <input data-hotkey="filterSearch" type="text" class="filter-search-input" x-model="rbHistorySearch"
                  :placeholder="$app.t('rueckblick.historySearch')" :aria-label="$app.t('rueckblick.historySearch')">
           <button type="button" class="search-clear--icon" x-show="rbHistorySearch" @click="rbHistorySearch=''"
                   :aria-label="$app.t('search.clear')" :data-tip="$app.t('search.clear')">
@@ -88,7 +88,7 @@
           </div>
         </div>
       </template>
-      <p class="muted-msg muted-msg--sm" x-show="rbHistorySearch && !filteredRueckblickHistory().length" x-cloak
+      <p class="muted-msg muted-msg--sm" x-show="rbHistorySearch && !filteredRueckblickHistory().length && rbError !== 'rueckblick.error.search'" x-cloak
          x-text="$app.t('rueckblick.historyNoMatch')"></p>
     </div>
   </div>

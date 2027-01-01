@@ -11,19 +11,17 @@
 // - Ein Klick, kein Dialog: der Befundtext wird die Idee, bearbeitet wird sie
 //   im Ideen-Board. Rückmeldung über den Toast.
 //
-// Zwei Einstiege, ein Knopf-Markup (CAPTURE_BTN_CLASS + Icon):
-// - Alpine-Templates: `<button x-idee-capture="{ kind, ref?, text, pageId?, chapterId? }"></button>`,
-//   Element leer — die Direktive setzt Klasse, Icon, Tooltip und Klick.
-// - Per `x-html` gerenderte Befunde (book/review.js): `ideeCaptureButtonHtml()`
-//   im String, Klick per Delegation am Container über `captureFromReviewClick`.
+// Knopf am Befund: `<button x-idee-capture="{ kind, ref?, text, pageId?, chapterId? }"></button>`,
+// Element leer — die Direktive setzt Klasse, Icon, Tooltip und Klick. Ohne Knopf geht
+// es über die Markierung: Leiste an KI-Texten (cards/ai-text-bubble-card.js), Chats
+// (chat/chat-idee-selection.js).
 
 import { createIdee } from '../repo/ideen-queue.js';
 import { tFetchError, tLive } from '../i18n.js';
-import { escHtml } from '../utils.js';
 import { IDEE_MAX_LEN } from './ideen-shared.js';
 import { bumpIdeenCount, notifyIdeenChanged } from './ideen-notify.js';
 
-export const CAPTURE_BTN_CLASS = 'icon-btn icon-btn--ghost idee-capture-btn';
+const CAPTURE_BTN_CLASS = 'icon-btn icon-btn--ghost idee-capture-btn';
 const DONE_CLASS = 'idee-capture-btn--done';
 const ICON = '<svg class="icon" aria-hidden="true"><use href="/icons.svg#lightbulb"/></svg>';
 
@@ -105,27 +103,6 @@ async function _runFromButton(btn, spec) {
   } finally {
     btn.disabled = false;
   }
-}
-
-/** Knopf-Markup für per `x-html` gerenderte Befunde (Werte escaped). */
-export function ideeCaptureButtonHtml(translate = tLive) {
-  const tip = escHtml(translate('ideen.capture.action'));
-  return `<button type="button" class="${CAPTURE_BTN_CLASS}" data-idee-capture data-tip="${tip}" aria-label="${tip}">${ICON}</button>`;
-}
-
-/**
- * Delegierter Klick am Container einer per `x-html` gerenderten Bewertung:
- * greift nur, wenn ein `[data-idee-capture]`-Knopf getroffen ist. Text = der
- * Listenpunkt (bei Empfehlungen ohne Prio-/Kategorie-Plakette).
- */
-export function captureFromReviewClick(ev, { kind, chapterId = null } = {}) {
-  const btn = ev?.target?.closest?.('[data-idee-capture]');
-  if (!btn) return;
-  ev.preventDefault();
-  ev.stopPropagation();
-  const li = btn.closest('li');
-  const text = (li?.querySelector('.rec-text') || li)?.textContent || '';
-  _runFromButton(btn, { kind, chapterId, text });
 }
 
 /** Alpine-Direktive `x-idee-capture="{ kind, ref?, text, pageId?, chapterId? }"`, Element leer. */

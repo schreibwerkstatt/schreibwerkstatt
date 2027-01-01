@@ -30,7 +30,7 @@ const {
   _parseChatResponse, figurenBlockChars,
   bookPageCache, BOOK_PAGE_CACHE_TTL_MS, bookPageCacheGeneration, storeBookPageCache,
 } = require('./shared');
-const { escapeRegex } = require('../../../lib/regex-escape.js');
+const { words, wordRegex } = require('../../../lib/text-search');
 
 // Fallback-Stoppwörter für Book-Chat (Default-Locale); wird pro Job locale-spezifisch überschrieben
 const _BOOK_CHAT_STOPWORDS = new Set(
@@ -44,7 +44,7 @@ const _BOOK_CHAT_STOPWORDS = new Set(
 // zeichen („…“, ‚…‘), Apostroph ’, Binde- und Gedankenstrich trennen wie Leerraum —,
 // ohne Stoppwörter, ab 3 Zeichen, ohne Dubletten.
 function _queryTokens(query, stopwords) {
-  return [...new Set(String(query || '').toLowerCase().split(/[^\p{L}\p{N}]+/u)
+  return [...new Set(words(query)
     .filter(w => w.length >= 3 && !stopwords.has(w)))];
 }
 
@@ -56,7 +56,7 @@ function _queryTokens(query, stopwords) {
 function _makeKeywordScorer(query, stopwords = _BOOK_CHAT_STOPWORDS) {
   const stop = stopwords && stopwords.size ? stopwords : _BOOK_CHAT_STOPWORDS;
   const patterns = _queryTokens(query, stop)
-    .map(tok => new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegex(tok)}`, 'gu'));
+    .map(tok => wordRegex(tok, { prefix: true, global: true }));
   return (text) => {
     if (!patterns.length) return 0;
     const low = String(text || '').toLowerCase();

@@ -32,7 +32,7 @@ book-organizer-layout.spec.js book-series-world-facts.spec.js buchlandkarte-card
 card-loading-skeleton.spec.js catalog-history.spec.js changelog.spec.js context-menu-views.spec.js
 entity-merge-row.spec.js ereignisse-edit.spec.js ereignisse-zoom.spec.js figur-werkstatt-mindmap.spec.js
 figur-werkstatt-safety.spec.js finetune-profile.spec.js fullscreen-popover-anchoring.spec.js
-header-grid.spec.js header-mobile.spec.js history-row-a11y.spec.js idee-capture.spec.js
+header-grid.spec.js header-mobile.spec.js history-row-a11y.spec.js
 ideen-board-add.spec.js ideen-board.spec.js job-queue-nav.spec.js kapitel-dashboard.spec.js live-sync.spec.js
 manuscript-import.spec.js motiv.spec.js my-books.spec.js my-stats-goal-jumps.spec.js nav-hotkey.spec.js
 notebook-block-ids.spec.js notebook-bubble-layout.spec.js notebook-caret-end.spec.js notebook-cite.spec.js

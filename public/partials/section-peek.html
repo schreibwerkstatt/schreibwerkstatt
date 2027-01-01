@@ -1,0 +1,52 @@
+<!-- Leiste «Abschnitt daneben»: ein zweiter Abschnitt zum Lesen neben dem
+     Notebook-Editor. Alpine.data-Sub-Komponente — public/js/cards/section-peek-card.js.
+     Sichtbarkeit am Root (asideSlot === 'peek', abgeleitet showSectionPeekCard).
+     Teilt die Leiste mit Abschnitts-Chat, Ideen, Referenz, Ablage und Kontinuität
+     (layout/aside-split.css). Nie schreibend. -->
+<div class="card card--section-peek aside-split-aside" id="section-peek-card"
+     x-data="sectionPeekCard" x-show="$app.showSectionPeekCard" x-cloak @keydown="onPeekKeydown($event)">
+  <div class="card-header">
+    <div class="card-header-titlebar">
+      <span class="card-title" x-text="$app.t('sectionPeek.title')"></span>
+    </div>
+    <div class="card-actions">
+      <button type="button" class="icon-btn icon-btn--ghost" @click="peekStep(-1)" :disabled="!peekNeighbor(-1)"
+              :data-tip="$app.t('sectionPeek.prev')" :aria-label="$app.t('sectionPeek.prev')">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-left"/></svg>
+      </button>
+      <button type="button" class="icon-btn icon-btn--ghost" @click="peekStep(1)" :disabled="!peekNeighbor(1)"
+              :data-tip="$app.t('sectionPeek.next')" :aria-label="$app.t('sectionPeek.next')">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-right"/></svg>
+      </button>
+      <button type="button" class="icon-btn icon-btn--ghost" @click="peekSwap()" :disabled="!peekCanSwap()"
+              data-hotkey="peekSwap" :data-tip="$app.withHotkey($app.t('sectionPeek.swap'), 'peekSwap')" :aria-label="$app.t('sectionPeek.swap')">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-right-left"/></svg>
+      </button>
+    </div>
+    <button type="button" class="btn-card-close" @click="$app.closeAside()" :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+  </div>
+
+  <div class="card-section section-peek__pick">
+    <div x-data="combobox({ placeholder: () => $app.t('sectionPeek.choose'), label: () => $app.t('sectionPeek.section') })"
+         x-modelable="value" x-model="peekPageId" x-effect="options = peekOptions()"></div>
+  </div>
+
+  <div class="card-section section-peek__body aside-split-scroll" tabindex="0" role="region"
+       :aria-label="peekPage()?.name || $app.t('sectionPeek.title')" :aria-busy="peekLoading">
+    <div x-show="peekLoading && !peekHtml" x-skeleton="5" x-cloak></div>
+    <template x-if="peekError">
+      <div class="card-empty card-empty--compact" role="alert">
+        <p class="card-empty-text" x-text="$app.t('chat.pageLoadFailed')"></p>
+        <div class="card-empty-actions">
+          <button type="button" @click="showPeek(peekPageId)" x-text="$app.t('common.retry')"></button>
+        </div>
+      </div>
+    </template>
+    <template x-if="!peekLoading && !peekError && !peekHtml">
+      <div class="card-empty card-empty--compact">
+        <p class="card-empty-text" x-text="$app.t(peekPage() ? 'sectionPeek.emptySection' : 'sectionPeek.empty')"></p>
+      </div>
+    </template>
+    <div class="section-peek__text book-editor-page-body" x-show="peekHtml" x-html="peekHtml"></div>
+  </div>
+</div>

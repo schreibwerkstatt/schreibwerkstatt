@@ -161,3 +161,13 @@ for (const force of [true, false]) {
     }
   });
 }
+
+test('Personen-Filter: der autorlose Ausgangsstand ist keine zweite Person', () => {
+  const c = card();
+  const by = (id, user_email) => ({ ...rev(id, '2026-12-01T10:00:00.000Z'), user_email });
+  window.__app.userDisplayName = (e) => e;
+  c.revisions = [by(2, 'a@example.com'), by(1, null)];
+  assert.equal(c.hasUserChoice(), false);
+  c.revisions = [by(3, 'b@example.com'), by(2, 'a@example.com'), by(1, null)];
+  assert.equal(c.hasUserChoice(), true);
+});

@@ -130,6 +130,36 @@ test('recherche-chat: Ideen-Vorschlag neben Fundstück, getrennt gerendert und e
   }
 });
 
+// «Ganzen Text anzeigen» nach gemessener Höhe, nicht nach Zeichenzahl.
+test('recherche-chat: Vorschlagstext nur gekappt, wenn mehrere Zeilen verdeckt wären', async ({ page }) => {
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  await page.evaluate((id) => { location.hash = `#book/${id}/recherche`; }, bookId);
+  await expect(page.locator('#recherche-card')).toBeVisible();
+  await page.evaluate(() => { window.Alpine.store('config').researchChatEnabled = true; });
+  await page.locator('#recherche-card .card-header-aside button[aria-pressed]').first().click();
+  await page.waitForFunction(() => window.Alpine.$data(document.querySelector('#recherche-card')).researchChatSessionId != null);
+  await page.evaluate(() => {
+    window.Alpine.$data(document.querySelector('#recherche-card')).researchChatMessages = [{
+      id: 987658, role: 'assistant', content: 'Antwort.',
+      context_info: { proposals: [
+        { kind: 'fact', title: 'Knapp', body: ['a', 'b', 'c', 'd', 'e'].join('\n'), urls: [] },
+        { kind: 'fact', title: 'Lang', body: 'Die Strecke wurde 1847 feierlich eröffnet. '.repeat(40), urls: [] },
+      ] },
+    }];
+  });
+  const props = page.locator('#research-chat-card .research-chat-proposal');
+  const hidden = (i) => props.nth(i).locator('.research-chat-proposal-snippet').evaluate(el => el.scrollHeight - el.clientHeight);
+  const more = (i) => props.nth(i).locator('.research-chat-proposal-more');
+  await expect(more(1)).toBeVisible();
+  expect(await hidden(1)).toBeGreaterThan(40);
+  await expect(more(0)).toBeHidden();
+  expect(await hidden(0)).toBeLessThanOrEqual(1);
+  await more(1).click();
+  await expect.poll(() => hidden(1)).toBeLessThanOrEqual(1);
+  await expect(more(1)).toHaveAttribute('aria-expanded', 'true');
+});
+
 // Übergabe aus einer anderen Oberfläche (Buch-Chat → Recherche-Chat): die Frage
 // landet in einer NEUEN Session, nicht im laufenden Gespräch — und wird nicht
 // gesendet (Muster prepare<L>Draft, chat-base.js).
@@ -245,4 +275,47 @@ test('recherche-chat: Änderungsvorschläge getrennt gerendert, Übernehmen + Ve
   await archive.getByRole('button', { name: /Verwerfen|Discard/ }).click();
   await expect(archive).toHaveClass(/chat-vorschlag--discarded/);
   expect(patched[0]).toMatchObject({ message_id: 987658, index: 2, action: 'discarded' });
+});
+
+// Neues Fundstück verwerfen: kein Speichern mehr daran, «Wieder öffnen» holt es
+// zurück, «Alle speichern»-Nachbarn bleiben unberührt.
+test('recherche-chat: neues Fundstück verwerfen und wieder öffnen', async ({ page }) => {
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  await page.evaluate((id) => { location.hash = `#book/${id}/recherche`; }, bookId);
+  await expect(page.locator('#recherche-card')).toBeVisible();
+  await page.evaluate(() => { window.Alpine.store('config').researchChatEnabled = true; });
+  await page.locator('#recherche-card .card-header-aside button[aria-pressed]').first().click();
+  await page.waitForFunction(() => window.Alpine.$data(document.querySelector('#recherche-card')).researchChatSessionId != null);
+
+  const first = { kind: 'fact', title: 'Eröffnung 1847', body: 'Die Strecke wurde 1847 eröffnet.', urls: [{ url: 'https://example.org/a', label: 'Fahrplan' }] };
+  const patched = [];
+  await page.route('**/research/chat-proposal', async (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback();
+    const body = route.request().postDataJSON();
+    patched.push(body);
+    await route.fulfill({ json: { proposal: body.action === 'discarded' ? { ...first, status: 'discarded' } : first } });
+  });
+  await page.evaluate((prop) => {
+    window.Alpine.$data(document.querySelector('#recherche-card')).researchChatMessages = [{
+      id: 987659, role: 'assistant', content: 'Antwort.',
+      context_info: { proposals: [prop, { kind: 'fact', title: 'Zweites', body: 'Bleibt offen.', urls: [] }] },
+    }];
+  }, first);
+
+  const cards = page.locator('#research-chat-card .research-chat-proposal');
+  await expect(cards).toHaveCount(2);
+  const openButtons = await cards.nth(0).getByRole('button').count();
+  await cards.nth(0).getByRole('button', { name: /^(Verwerfen|Discard)$/ }).click();
+  await expect(cards.nth(0)).toHaveClass(/chat-vorschlag--discarded/);
+  await expect(cards.nth(1)).not.toHaveClass(/chat-vorschlag--discarded/);
+  await expect(cards.nth(0).locator('a[href="https://example.org/a"]')).toBeVisible();
+  // Verworfen bleibt nur «Wieder öffnen».
+  await expect(cards.nth(0).getByRole('button')).toHaveCount(1);
+
+  await cards.nth(0).getByRole('button').click();
+  await expect(cards.nth(0)).not.toHaveClass(/chat-vorschlag--discarded/);
+  await expect(cards.nth(0).getByRole('button')).toHaveCount(openButtons);
+  expect(patched).toHaveLength(2);
+  expect(patched[0]).toMatchObject({ message_id: 987659, index: 0, action: 'discarded' });
 });

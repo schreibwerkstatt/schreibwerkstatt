@@ -20,7 +20,7 @@ test('redundanz: gespeichertes Ergebnis rendert, Band filtert ohne Lauf, Ignorie
   expect(pages.length).toBeGreaterThanOrEqual(3);
   const [p1, p2, p3] = pages;
   const GONE = 987654321; // Seite, die es im Buch nicht (mehr) gibt
-  const long = 'Der Nebel lag über dem Hafen, und die Möwen schrien. '.repeat(12);
+  const long = 'Der Nebel lag über dem Hafen, und die Möwen schrien. '.repeat(40);
 
   await page.route('**/search/semantic/status*', (route) => route.fulfill({
     status: 200, contentType: 'application/json',
@@ -92,9 +92,11 @@ test('redundanz: gespeichertes Ergebnis rendert, Band filtert ohne Lauf, Ignorie
   // Lange Passage klappt auf.
   const first = items.first();
   const snippet = first.locator('.redundanz-snippet').first();
-  await expect(snippet).not.toHaveClass(/redundanz-snippet--open/);
+  await expect(snippet).toHaveClass(/text-clamp/);
+  // Die kurze Gegenstelle bekommt keinen Knopf.
+  await expect(first.locator('.redundanz-side').nth(1).locator('.redundanz-link')).toBeHidden();
   await first.locator('.redundanz-side').first().locator('.redundanz-link').click();
-  await expect(snippet).toHaveClass(/redundanz-snippet--open/);
+  await expect(snippet).not.toHaveClass(/text-clamp/);
 
   // Ignorieren: POST mit dem Paar, Eintrag verschwindet, Zähler erscheint.
   await first.locator('.redundanz-pair-head .redundanz-dismiss').click();

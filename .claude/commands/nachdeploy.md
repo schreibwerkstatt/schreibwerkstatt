@@ -25,14 +25,17 @@ ssh github-runner@schreibwerkstatt.lan 'cd /opt/schreibwerkstatt; T=$(date -u -d
 echo "version=$(cat VERSION) start=$T neustarts=$(systemctl show schreibwerkstatt -p NRestarts --value)"
 q() { sqlite3 -readonly schreibwerkstatt.db "$@"; }
 echo "-- Nutzung seit Start (Jobs, Nutzer)"; q "select count(*), count(distinct user_email) from job_runs where queued_at>=\"$T\""
-echo "-- Browserfehler seit Start: Art|neu seit|vorher 14 Tage|Meldung"
-q "select kind, sum(created_at>=\"$T\") n, sum(created_at<\"$T\"), substr(message,1,120) from js_errors where created_at>=datetime(\"$T\",\"-14 days\") group by kind, substr(message,1,60) having n>0 order by 3, 2 desc limit 20"
-echo "-- gescheiterte Jobs seit Start"; q "select type, count(*), substr(error,1,100) from job_runs where status=\"error\" and queued_at>=\"$T\" group by 1,3"
+echo "-- Browserfehler: Art|seit Start|7 Tage davor|zuletzt|Meldung"
+q "select kind, sum(created_at>=\"$T\") n, sum(created_at<\"$T\"), max(created_at), substr(message,1,120) from js_errors where created_at>=datetime(\"$T\",\"-7 days\") group by kind, substr(message,1,60) order by n>0 desc, 3, 2 desc limit 30"
+echo "-- gescheiterte Jobs: Typ|seit Start|7 Tage davor|zuletzt|Fehler"
+q "select type, sum(queued_at>=\"$T\") n, sum(queued_at<\"$T\"), max(queued_at), substr(error,1,100) from job_runs where status='\''error'\'' and queued_at>=datetime(\"$T\",\"-7 days\") group by type, substr(error,1,100) order by n>0 desc, 4 desc limit 30"
 norm() { sed -E "s/^[0-9: -]+//; s/\[[^]]*\|[^]]*\]//; s/[0-9a-f]{6,}|[0-9]+/#/g" | cut -c1-110; }
 echo "-- Log WARN/ERROR nur seit Start, vorher nie im Log"
 grep -hE "\[(WARN|ERROR)\]" schreibwerkstatt*.log | awk -v t="$L" "substr(\$(0),1,19)<t" | norm | sort -u > /tmp/nachdeploy.$$
 grep -hE "\[(WARN|ERROR)\]" schreibwerkstatt*.log | awk -v t="$L" "substr(\$(0),1,19)>=t" | norm | sort | uniq -c | sort -rn | while read -r n z; do grep -qxF -- "$z" /tmp/nachdeploy.$$ || echo "$n $z"; done | head -20; rm -f /tmp/nachdeploy.$$'
 ```
+
+`'\''error'\''` nicht zu `\"error\"` vereinfachen: `job_runs` hat eine Spalte `error`, SQLite vergleicht dann mit ihr und findet nie etwas.
 
 Dazu `npm run glitchtip`: Issues, deren **erstes** Auftreten nach `T` liegt, mit `npm run glitchtip -- <id>` im Detail.
 
@@ -45,4 +48,4 @@ Dazu `npm run glitchtip`: Issues, deren **erstes** Auftreten nach `T` liegt, mit
 
 ## 4. Bericht
 
-Erste Zeile: **in Ordnung / auffällig / noch nicht beurteilbar / nicht deployt**, mit Version und Zeit seit dem Start. Dann nur die neuen Fehler: Häufigkeit, betroffene Nutzer, vermutete Ursache mit Datei:Zeile, Vorschlag (Fix, beobachten, zurückrollen). Beheben nur auf Auftrag.
+Erste Zeile: **in Ordnung / auffällig / noch nicht beurteilbar / nicht deployt**, mit Version und Zeit seit dem Start. Dann die neuen Fehler: Häufigkeit, betroffene Nutzer, vermutete Ursache mit Datei:Zeile, Vorschlag (Fix, beobachten, zurückrollen). Danach getrennt unter **«Vorher schon da»** die Browserfehler und gescheiterten Jobs der 7 Tage vor dem Start, je eine Zeile mit Anzahl und letztem Auftreten; sie ändern das Urteil der ersten Zeile nicht. Beheben nur auf Auftrag.

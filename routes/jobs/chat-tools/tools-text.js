@@ -39,9 +39,10 @@ function _emptyResultHint(pattern, ctx) {
     + `Bevor du schliesst, dass etwas nicht vorkommt: breiter suchen, mit einzelnen Kernwörtern als Alternativen (regex, z.B. «Chef|Vorgesetzt»)${alt}.`;
 }
 const { tolerantLiteralSource, literalMatches } = require('../../../lib/quote-verify');
-const { regexScan, REGEX_TIMEOUT_MS, REGEX_MAX_PATTERN } = require('./regex-scan');
-const { literalScan, incompleteFields, LITERAL_TIMEOUT_MS } = require('./literal-scan');
-const { hitDistribution, pageTexts, cappedFields } = require('./hit-distribution');
+const { boundWildcards, REGEX_TIMEOUT_MS, REGEX_MAX_PATTERN, WILDCARD_REACH } = require('./regex-scan');
+const { incompleteFields, LITERAL_TIMEOUT_MS } = require('./literal-scan');
+const { scanPassages } = require('./passage-scan');
+const { hitDistribution, cappedFields } = require('./hit-distribution');
 const {
   listPagesForPassageSearch,
   getPageWithChapter,
@@ -56,10 +57,33 @@ const { throwIfAborted } = require('../../../lib/abort.js');
 // hier ist htmlToPlainText («Bist du da ?»), das Modell kennt ihn aus get_pages
 // («Bist du da?»). Ohne diese Toleranz meldete es ein vorhandenes Zitat als fehlend.
 // Gescannt wird über literalMatches (dazu Inline-Tag-Grenzen im Wort); diese
-// RegExp dient der Treffer-Zählung am Deckel (hitDistribution).
+// RegExp zählt und verteilt die Treffer am Deckel (passage-scan.js).
 function _buildSearchRegex(pattern, regex) {
   if (!regex) return new RegExp(tolerantLiteralSource(pattern), 'gi');
-  return new RegExp(pattern, 'gi');
+  new RegExp(pattern, 'gi'); // Fehlermeldung soll das Muster des Modells nennen
+  return new RegExp(boundWildcards(pattern), 'gi');
+}
+
+// Ein langer Treffer (offene Wiederholung im Muster) steht gekürzt mit Anfang und
+// Ende da: ungekürzt verdrängte er am Ergebnis-Deckel alle übrigen Treffer.
+const MATCH_HEAD = 140, MATCH_TAIL = 60;
+
+function _hitEntry({ page, text, index, len }) {
+  const start = Math.max(0, index - SEARCH_SNIPPET_CONTEXT);
+  const end   = Math.min(text.length, index + len + SEARCH_SNIPPET_CONTEXT);
+  const long  = len > MATCH_HEAD + MATCH_TAIL;
+  const cut = (from, to) => (long
+    ? `${text.slice(from, index + MATCH_HEAD)} […] ${text.slice(index + len - MATCH_TAIL, to)}`
+    : text.slice(from, to));
+  return {
+    page_id:   page.page_id,
+    page_name: page.page_name,
+    chapter_id: page.chapter_id,
+    offset:    index,
+    match:     cut(index, index + len),
+    ...(long ? { match_chars: len } : {}),
+    snippet:   (start > 0 ? '…' : '') + cut(start, end) + (end < text.length ? '…' : ''),
+  };
 }
 
 // Maximale Anzahl Kandidaten-Seiten aus FTS5, die im Literal-Pfad zuerst
@@ -89,6 +113,8 @@ async function tool_search_passages(input, ctx) {
   let re;
   try { re = _buildSearchRegex(pattern, isRegex); }
   catch (e) { return { error: `Ungueltiges Regex-Muster: ${e.message}`, errorKey: 'chat.toolError.invalidParam', errorParams: { param: 'pattern' } }; }
+
+  const wildcards = isRegex && boundWildcards(pattern) !== pattern;
 
   // FTS5 ordnet im Literal-Pfad nur die Scan-Reihenfolge (Kandidaten zuerst),
   // es schliesst nichts aus: der Index matcht Wortanfaenge, das Muster ist ein
@@ -133,44 +159,17 @@ async function tool_search_passages(input, ctx) {
     orderedPages = ranked.concat(rest);
   }
 
-  const results = [];
-  const snippet = (p, text, index, len, match) => {
-    const start = Math.max(0, index - SEARCH_SNIPPET_CONTEXT);
-    const end   = Math.min(text.length, index + len + SEARCH_SNIPPET_CONTEXT);
+  const scan = await scanPassages({ pattern, isRegex, source: re.source, pages: orderedPages, maxResults, signal: ctx.jobSignal });
+  // Muster am Zeitdeckel: mit Treffern davor ein Teilergebnis samt Hinweis (die
+  // restlichen Abschnitte sind ungeprüft), ohne Treffer ein Fehler.
+  if (scan.timeout === 'regex' && !scan.hits.length) {
     return {
-      page_id:   p.page_id,
-      page_name: p.page_name,
-      chapter_id: p.chapter_id,
-      offset:    index,
-      match,
-      snippet:   (start > 0 ? '…' : '') + text.slice(start, end) + (end < text.length ? '…' : ''),
+      error: `Regex-Suche nach ${REGEX_TIMEOUT_MS / 1000} s abgebrochen — das Muster ist zu aufwendig (verschachtelte Wiederholungen). Vereinfache es oder suche wörtlich.`,
+      errorKey: 'chat.toolError.regexTimeout',
     };
-  };
-
-  // Regex-Lauf am Zeitdeckel: mit Treffern davor ein Teilergebnis samt Hinweis
-  // (die restlichen Abschnitte sind ungeprüft), ohne Treffer ein Fehler.
-  let regexTimeout = false, literalTimeout = false;
-  let regexTexts = null;
-  if (isRegex) {
-    const texts = regexTexts = await pageTexts(orderedPages);
-    const scan = await regexScan(re.source, texts, maxResults, ctx.jobSignal);
-    if (scan.timeout && !scan.matches.length) {
-      return {
-        error: `Regex-Suche nach ${REGEX_TIMEOUT_MS / 1000} s abgebrochen — das Muster ist zu aufwendig (verschachtelte Wiederholungen). Vereinfache es oder suche wörtlich.`,
-        errorKey: 'chat.toolError.regexTimeout',
-      };
-    }
-    regexTimeout = !!scan.timeout;
-    for (const m of scan.matches) results.push(snippet(orderedPages[m.t], texts[m.t], m.index, m.len, m.text));
-  } else {
-    const scan = await literalScan(pattern, orderedPages, maxResults, ctx.jobSignal);
-    literalTimeout = scan.timeout;
-    for (const { page, text, m } of scan.hits) results.push(snippet(page, text, m.index, m.length, m.text));
   }
-
-  const capped = results.length >= maxResults;
-  const dist = capped ? await hitDistribution(ctx, re.source, orderedPages, regexTexts) : null;
-  const emptyHint = !results.length && !regexTimeout && !literalTimeout && !(zf && !zf.pageIds.size) ? _emptyResultHint(pattern, ctx) : '';
+  const results = scan.hits.map(_hitEntry);
+  const emptyHint = !results.length && !scan.timeout && !(zf && !zf.pageIds.size) ? _emptyResultHint(pattern, ctx) : '';
 
   return _truncateResult({
     pattern,
@@ -181,12 +180,12 @@ async function tool_search_passages(input, ctx) {
     ...(Number.isInteger(input.page_id)    ? { page_id:    input.page_id    } : {}),
     ...zr.fields, ...(zf ? { pages_in_range: zf.pageIds.size } : {}),
     ...(zf && !zf.pageIds.size ? { hint: 'Kein datierter Abschnitt in diesem Zeitraum — das heisst nicht, dass nichts geschah, sondern dass es keinen Eintrag dazu gibt.' } : {}),
-    // Am Trefferdeckel bricht der Scan ab: dahinter liegende Abschnitte sind
-    // ungeprüft. Ohne das Signal hält das Modell die Liste für alle Fundstellen und
-    // stützt eine Negativaussage («kommt nirgends vor») darauf.
-    ...(capped ? cappedFields(maxResults, dist) : {}),
-    ...(regexTimeout ? incompleteFields('Regex-Suche', REGEX_TIMEOUT_MS, 'Muster vereinfachen, wörtlich suchen oder per chapter_id/page_id eingrenzen.') : {}),
-    ...(literalTimeout ? incompleteFields('Suche', LITERAL_TIMEOUT_MS, 'Per chapter_id/page_id eingrenzen und die übrigen Kapitel einzeln absuchen.') : {}),
+    ...(wildcards ? { wildcard_note: `Offene Platzhalter («.*») reichen hier höchstens ${WILDCARD_REACH} Zeichen weit; liegt es weiter auseinander, die Wörter einzeln suchen.` } : {}),
+    // Mehr Treffer als gezeigt: ohne das Signal hält das Modell die Auswahl für alle
+    // Fundstellen und stützt eine Negativaussage («kommt nirgends vor») darauf.
+    ...(scan.capped ? cappedFields(maxResults, scan.counts ? hitDistribution(ctx, orderedPages, scan.counts) : null) : {}),
+    ...(scan.timeout === 'regex' ? incompleteFields('Regex-Suche', REGEX_TIMEOUT_MS, 'Muster vereinfachen, wörtlich suchen oder per chapter_id/page_id eingrenzen.') : {}),
+    ...(scan.timeout === 'literal' ? incompleteFields('Suche', LITERAL_TIMEOUT_MS, 'Per chapter_id/page_id eingrenzen und die übrigen Kapitel einzeln absuchen.') : {}),
     results,
     ...(orderedPages.length === 0 && !zf
       ? { note: 'Keine indizierten Abschnitte im Buch — Reindex oder Sync ausfuehren.' }

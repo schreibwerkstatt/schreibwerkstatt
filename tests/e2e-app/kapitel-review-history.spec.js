@@ -1,17 +1,17 @@
-// Kapitel-Bewertung: Verlauf gegen die ECHTE App
+// Kapitel- und Buchbewertung: Verlauf gegen die ECHTE App
 // (siehe playwright.app.config.js).
 //
 // Prüft am gerenderten Template-Baum (verschachteltes x-for/x-if), was nur
 // dort sichtbar ist:
 //   - alle Bewertungen, auch die jüngste, stehen zugeklappt im Verlauf,
-//   - der Text öffnet nur über die Zeile und ist nach Kapitelwechsel und
+//   - der Text öffnet nur über die Zeile oder ihre Adresse und ist nach Kapitelwechsel und
 //     Schliessen/Öffnen der Karte wieder zu,
 //   - die Notenänderung erscheint nur zwischen vergleichbaren Läufen (gleicher
 //     Umfang, gleiches Modell).
 
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_helpers/warm-app');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
-const { bootApp, selectSeededBook, json } = require('./_helpers/app');
+const { bootApp, waitBooted, selectSeededBook, json } = require('./_helpers/app');
 
 test.describe.configure({ mode: 'serial' });
 
@@ -98,5 +98,118 @@ test('Bewertungen immer zugeklappt, Öffnen nur über die Zeile, Trend nur bei g
   const rerun = await page.evaluate(() => window.__app.t('kapitelReview.rerun'));
   await expect(card.locator(`button[aria-label="${rerun}"]`)).toBeVisible();
 
+  guard.assertClean();
+});
+
+test('Geöffnete Bewertung: eigene Adresse, Zurück und Vorwärts, Direktlink, gelöschter Eintrag', async ({ page }) => {
+  const guard = attachConsoleGuard(page);
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  const cid = await page.evaluate(() => window.__app.kapitelReviewChapterOptions()[0].id);
+  const entry = (id, text) => ({ id, chapter_id: cid, reviewed_at: `2026-10-0${id}T10:00:00.000Z`, model: 'm1', review_json: review(4, text) });
+  const rows = [entry(2, 'NEUERE'), entry(1, 'AELTERE')];
+  await page.route(`**/history/chapter-reviews/${bookId}`, r => r.fulfill({ json: { [cid]: rows } }));
+  await page.route('**/history/chapter-review/*', (r) => {
+    const id = Number(r.request().url().split('/').pop());
+    rows.splice(rows.findIndex(e => e.id === id), 1);
+    return r.fulfill({ json: { ok: true } });
+  });
+
+  const base = `#book/${bookId}/kapitel/${cid}`;
+  const at = (hash) => expect.poll(() => page.evaluate(() => location.hash)).toBe(hash);
+  const card = page.locator('.card--kapitel');
+  const items = card.locator('.history-item');
+  const neuere = card.getByText('NEUERE'), aeltere = card.getByText('AELTERE');
+
+  await page.evaluate((h) => { location.hash = h; }, base);
+  await expect(items).toHaveCount(2, { timeout: 20000 });
+  await items.nth(0).locator('.history-item-open').click(); await at(`${base}/2`);
+  await items.nth(1).locator('.history-item-open').click(); await at(`${base}/1`);
+  await page.goBack(); await at(`${base}/2`);
+  await expect(neuere).toBeVisible(); await expect(aeltere).toBeHidden();
+  await page.goBack(); await at(base);
+  await expect(neuere).toBeHidden();
+  await page.goForward(); await page.goForward(); await at(`${base}/1`);
+  await expect(aeltere).toBeVisible();
+
+  // Über eine andere Karte hinweg und zurück.
+  await page.evaluate(() => { document.body.click(); return window.__app.toggleBookReviewCard(); });
+  await at(`#book/${bookId}/bewertung`);
+  await page.goBack(); await at(`${base}/1`);
+  await expect(aeltere).toBeVisible();
+
+  // Direktlink (Neuladen): offen und im Bild, obwohl sie unter dem Dashboard steht.
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await waitBooted(page);
+  await expect(aeltere).toBeVisible({ timeout: 20000 });
+  await expect(items.nth(1)).toBeInViewport();
+  await at(`${base}/1`);
+
+  // Löschen nimmt die ID ohne neuen Schritt aus der Adresse.
+  const steps = await page.evaluate(() => history.length);
+  await items.nth(1).hover();
+  await items.nth(1).locator('.history-item-delete').click();
+  await page.locator('#app-confirm-dialog .confirm-dialog-btn--danger').click();
+  await expect(items).toHaveCount(1);
+  await at(base);
+  expect(await page.evaluate(() => history.length)).toBe(steps);
+
+  // Link auf die gelöschte Bewertung: Meldung, Kapitel bleibt stehen.
+  await page.evaluate((h) => { location.hash = h; }, `${base}/1`);
+  await expect(page.locator('.job-toast-msg')).toHaveText('Diesen Eintrag gibt es nicht mehr.');
+  await at(base);
+  await expect(items).toHaveCount(1);
+  guard.assertClean();
+});
+
+test('Buchbewertung: eigene Adresse, Zurück und Vorwärts, Direktlink, Löschen', async ({ page }) => {
+  const guard = attachConsoleGuard(page);
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  const entry = (id, text) => ({ id, book_id: bookId, reviewed_at: `2026-10-0${id}T10:00:00.000Z`, model: 'm1', review_json: review(4, text) });
+  const rows = [entry(2, 'NEUERE'), entry(1, 'AELTERE')];
+  await page.route('**/history/review/*', (r) => {
+    if (r.request().method() === 'DELETE') {
+      const id = Number(r.request().url().split('/').pop());
+      rows.splice(rows.findIndex(e => e.id === id), 1);
+      return r.fulfill({ json: { ok: true } });
+    }
+    return r.fulfill({ json: rows });
+  });
+  const base = `#book/${bookId}/bewertung`;
+  const at = (hash) => expect.poll(() => page.evaluate(() => location.hash)).toBe(hash);
+  const card = page.locator('.card--review');
+  const items = card.locator('.history-item');
+  const neuere = card.getByText('NEUERE'), aeltere = card.getByText('AELTERE');
+
+  await page.evaluate((h) => { location.hash = h; }, base);
+  await expect(items).toHaveCount(2, { timeout: 20000 });
+  await items.nth(0).locator('.history-item-open').click(); await at(`${base}/2`);
+  await items.nth(1).locator('.history-item-open').click(); await at(`${base}/1`);
+  await expect(neuere).toBeHidden();
+  await page.goBack(); await at(`${base}/2`);
+  await expect(neuere).toBeVisible();
+  await page.goBack(); await at(base);
+  await expect(neuere).toBeHidden();
+  await page.goForward(); await at(`${base}/2`);
+
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await waitBooted(page);
+  await expect(neuere).toBeVisible({ timeout: 20000 });
+  await expect(items.nth(0)).toBeInViewport();
+  await at(`${base}/2`);
+
+  const steps = await page.evaluate(() => history.length);
+  await items.nth(0).hover();
+  await items.nth(0).locator('.history-item-delete').click();
+  await page.locator('#app-confirm-dialog .confirm-dialog-btn--danger').click();
+  await expect(items).toHaveCount(1);
+  await at(base);
+  expect(await page.evaluate(() => history.length)).toBe(steps);
+
+  await page.evaluate((h) => { location.hash = h; }, `${base}/2`);
+  await expect(page.locator('.job-toast-msg')).toHaveText('Diesen Eintrag gibt es nicht mehr.');
+  await at(base);
+  await expect(aeltere).toBeHidden();
   guard.assertClean();
 });

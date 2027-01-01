@@ -47,7 +47,7 @@ const _PAGE_CHAT_MSG_MARKS = {
 };
 export function pageChatNachrichtenHinweis(langCode = 'de') {
   const [label, end] = _PAGE_CHAT_MSG_MARKS[langCode] || _PAGE_CHAT_MSG_MARKS.de;
-  return `Hinweis Nachrichtenverlauf: Text zwischen «[${label}]» und «[${end}]» sind Handy-/Chatnachrichten der Figuren, jede Zeile eine Nachricht, ein Absendername oder ein Zeitstempel. Kleinschreibung, Abkürzungen, fehlende oder doppelte Satzzeichen, Emojis und Umgangssprache sind dort gewollte Figurenrede — schlage dafür keine vorschlaege vor, ausser der Autor fragt ausdrücklich danach. Ein Vorschlag dort betrifft immer nur EINE Zeile, nie Absendername oder Zeitstempel, und zitiert nie die Marken selbst.`;
+  return `Hinweis Nachrichtenverlauf: Text zwischen «[${label}]» und «[${end}]» sind Handy-/Chatnachrichten der Figuren, jede Zeile eine Nachricht, ein Absendername oder ein Zeitstempel. Kleinschreibung, Abkürzungen, fehlende oder doppelte Satzzeichen, Emojis und Umgangssprache sind dort gewollte Figurenrede — schlage dafür keine vorschlaege vor, ausser der Autor fragt ausdrücklich danach. Ausnahme: ein eindeutiger Tippfehler, den keine Figur absichtlich schreibt (vertauschtes, doppeltes oder fehlendes Wort), ist eine Korrektur wie im übrigen Text. Ein Vorschlag dort betrifft immer nur EINE Zeile, nie Absendername oder Zeitstempel, und zitiert nie die Marken selbst.`;
 }
 
 // Regeln zum Feld `ideen`: Pendenzen, die der Autor als Idee an diesem

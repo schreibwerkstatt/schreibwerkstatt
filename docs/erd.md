@@ -598,7 +598,7 @@ erDiagram
   idea_sources {
     INTEGER id          PK
     INTEGER idea_id     FK "ON DELETE CASCADE — keine Zeile = von Hand; mehrere nach dem Zusammenfuehren"
-    TEXT    kind        "chat_*|chapter_review|book_review|continuity|redundancy|narrative_profile — geprueft im Server, kein CHECK"
+    TEXT    kind        "chat_*|chapter_review|book_review|continuity|redundancy|narrative_profile|…|analysis_text — geprueft im Server, kein CHECK"
     TEXT    ref         "Befund-Schluessel, nur Dubletten-Sperre (je Person, Buch, kind; per JOIN auf ideen)"
     TEXT    created_at
   }

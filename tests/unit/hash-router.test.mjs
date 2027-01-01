@@ -472,6 +472,54 @@ test('_applyHash: Deep-Link auf #book/42/kapitel/123 → öffnet Kapitel-Review 
   assert.equal(c.kapitelReviewChapterId, '123');
 });
 
+test('Kapitelbewertung: geöffnete Bewertung steht in der Adresse, nur beim eigenen Kapitel', async () => {
+  const c = makeCtx({ hash: '#book/42/kapitel/123/9' });
+  await c._applyHash();
+  assert.equal(c.showKapitelReviewCard, true);
+  assert.equal(c.kapitelReviewChapterId, '123');
+  assert.deepEqual(c.$store.nav.kapitelReviewOpen, { scope: '123', id: '9', fromHash: true });
+  assert.equal(c._computeHash(), '#book/42/kapitel/123/9');
+  c.kapitelReviewChapterId = '124';
+  assert.equal(c._computeHash(), '#book/42/kapitel/124');
+  // Zurück auf das Kapitel ohne Bewertung klappt zu.
+  globalThis.location.hash = '#book/42/kapitel/123';
+  await c._applyHash();
+  assert.equal(c.$store.nav.kapitelReviewOpen, null);
+});
+
+test('Kapitelbewertung: geht die Karte nicht auf, bleibt keine Bewertung für später liegen', async () => {
+  const c = makeCtx({ hash: '#book/42/kapitel/123/9' });
+  c.toggleKapitelReviewCard = async () => {};
+  c._maybeOpenBookOverview = async () => {};
+  await c._applyHash();
+  assert.equal(c.$store.nav.kapitelReviewOpen, null);
+});
+
+test('Buchbewertung: geöffnete Bewertung steht in der Adresse, ohne ID zugeklappt', async () => {
+  const c = makeCtx({ hash: '#book/42/bewertung/9' });
+  await c._applyHash();
+  assert.equal(c.showBookReviewCard, true);
+  assert.deepEqual(c.$store.nav.bookReviewOpen, { scope: '42', id: '9', fromHash: true });
+  assert.equal(c._computeHash(), '#book/42/bewertung/9');
+  c.selectedBookId = '99';
+  assert.equal(c._computeHash(), '#book/99/bewertung');
+  c.selectedBookId = '42';
+  globalThis.location.hash = '#book/42/bewertung';
+  await c._applyHash();
+  assert.equal(c.$store.nav.bookReviewOpen, null);
+});
+
+test('_hashEntryGone: trifft mehrteilige IDs genau, nicht nur den Anfang', () => {
+  const c = makeCtx({ hash: '#book/42/kapitel/123/99' });
+  c.selectedBookId = 42;
+  c.showKapitelReviewCard = true;
+  c.kapitelReviewChapterId = '123';
+  c._hashEntryGone('kapitel', '123/9', { notify: false });
+  assert.equal(globalThis.history.calls.length, 0);
+  c._hashEntryGone('kapitel', '123/99', { notify: false });
+  assert.deepEqual(globalThis.history.calls, [{ kind: 'replace', url: '#book/42/kapitel/123' }]);
+});
+
 test('_applyHash: Deep-Link auf #book/42/werkstatt/7 → öffnet Werkstatt + dispatcht select-Event', async () => {
   events.length = 0;
   const c = makeCtx({ hash: '#book/42/werkstatt/7' });
@@ -509,7 +557,7 @@ test('_applyHash: fehlender Abschnitt → Meldung + URL per replace auf die offe
   c.showEditorCard = true;
   const status = [];
   c.t = (k) => k;
-  c.setStatus = (m) => status.push(m);
+  c._showJobToast = (m) => status.push(m.message);
   c._maybeOpenBookOverview = async () => {};
   await c._applyHash();
   assert.deepEqual(status, ['app.sectionGone']);
@@ -521,7 +569,7 @@ test('_applyHash: Abschnittsliste leer (nicht geladen) → keine Falschmeldung, 
   c.selectedBookId = 42;
   c._initialApplyDone = true;
   c.t = (k) => k;
-  c.setStatus = () => assert.fail('darf nicht melden');
+  c._showJobToast = () => assert.fail('darf nicht melden');
   let landed = 0;
   c._maybeOpenBookOverview = async () => { landed++; };
   await c._applyHash();

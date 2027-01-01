@@ -227,6 +227,15 @@ test('Seiten-Chat: Ergänzung mit eigenem Badge, «Nur Korrekturen» lässt sie 
     expect(await serverHtml(page, pageId)).not.toContain('Niemand hörte hin');
     await expect(cards.nth(0)).toHaveClass(/chat-vorschlag--applied/);
     await expect(cards.nth(1)).not.toHaveClass(/chat-vorschlag--applied/);
+
+    // Ergänzung: «Anpassen» als Textknopf statt Stift, das Feld wächst mit dem Text.
+    await expect(cards.nth(1).getByRole('button', { name: /^(Bearbeiten|Edit)$/ })).toHaveCount(0);
+    await cards.nth(1).getByRole('button', { name: /^(Anpassen|Adapt)$/ }).click();
+    const field = cards.nth(1).locator('textarea.chat-vorschlag-edit');
+    await expect(field).toBeFocused();
+    const h = (await field.boundingBox()).height;
+    await field.fill('Niemand hörte hin, auch nicht der Nachbar am Zaun. '.repeat(8) + 'Die Katze');
+    await expect.poll(async () => (await field.boundingBox()).height).toBeGreaterThan(h);
   } finally {
     await deletePage(page, pageId);
   }

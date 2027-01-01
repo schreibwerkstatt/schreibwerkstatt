@@ -96,7 +96,9 @@ export async function rueckblickOnOpen() {
   const nav = window.Alpine.store('nav');
   const pending = nav.pendingRueckblickZeitraum;
   nav.pendingRueckblickZeitraum = null;
-  const [loaded] = await Promise.all([this.loadRueckblickHistory(), this.loadRueckblickCoverage()]);
+  const [listLoaded, covLoaded] = await Promise.all([this.loadRueckblickHistory(), this.loadRueckblickCoverage()]);
+  // Ohne Coverage fehlen Kalender und Vorauswahl — ebenso ein Ladefehler der Karte.
+  const loaded = listLoaded !== false && covLoaded !== false;
   if (this.rueckblickLoading) return;
   if (pending) { this._applyRueckblickZeitraum(pending); return loaded; }
   if (!this.rueckblickZeitraum) this.rueckblickZeitraum = this.defaultZeitraum();
@@ -121,23 +123,27 @@ export async function rueckblickOnOpen() {
     if (existing) this.openRueckblickHistory(existing);
   }
   if (!entryId) this._mirrorRueckblickId();
-  else if (loaded !== false) this._dropRueckblickId(entryId, { notify: true });
+  else if (listLoaded !== false) this._dropRueckblickId(entryId, { notify: true });
   return loaded;
 }
 
 // Erneuter Klick (sichtbar) bzw. Tab-Rückkehr (`silent`): Liste, Coverage und
 // einen geladenen Verlauf mit dem Server abgleichen — ein anderes Gerät oder ein
-// anderer Tab kann Einträge oder Rückblicke geändert haben. Still: Fehler lassen
-// den alten Stand stehen, gleiche Antworten werden nicht neu zugewiesen.
+// anderer Tab kann Einträge oder Rückblicke geändert haben. Fehler lassen den
+// alten Stand stehen (der Re-Klick meldet sie über cardLoadFailed), gleiche
+// Antworten werden nicht neu zugewiesen.
 export async function rueckblickOnRefresh({ silent = false } = {}) {
   const nav = window.Alpine.store('nav');
   const pending = silent ? null : nav.pendingRueckblickZeitraum;
   if (pending) nav.pendingRueckblickZeitraum = null;
-  const [loaded] = await Promise.all([
-    this.loadRueckblickHistory({ silent }),
-    this.loadRueckblickCoverage({ silent }),
+  const [listLoaded, covLoaded] = await Promise.all([
+    this.loadRueckblickHistory(),
+    this.loadRueckblickCoverage(),
     this.rbVerlauf ? this.loadRueckblickVerlauf({ silent }) : null,
   ]);
+  const loaded = listLoaded !== false && covLoaded !== false;
+  // Anderswo gelöscht, unter zwei Monatsrückblicken: den Verlauf gibt es nicht mehr.
+  if (this.rbMainView === 'verlauf' && !this.rbHasVerlauf()) this.rbMainView = 'period';
   if (this.rueckblickLoading) return loaded;
   if (pending) { this._applyRueckblickZeitraum(pending); return loaded; }
   // Angezeigter Lauf anderswo gelöscht: zurück auf den Zustand des Zeitraums.
@@ -244,7 +250,7 @@ export function registerTagebuchRueckblickCard() {
       // Inhaltssuche der History: serverseitig, entprellt.
       this.$watch('rbHistorySearch', (q) => {
         clearTimeout(this._rbSearchTimer);
-        if (!String(q || '').trim()) { this.rbSearchIds = []; return; }
+        if (!String(q || '').trim()) { this.searchRueckblicke(''); return; }
         this._rbSearchTimer = setTimeout(() => this.searchRueckblicke(q), 250);
       });
     },

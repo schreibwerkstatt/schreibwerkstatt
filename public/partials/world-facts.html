@@ -40,7 +40,7 @@
   <!-- Filter-Leiste -->
   <div x-show="fakten.length > 0" class="filter-bar">
     <span class="filter-search-wrap">
-      <input type="text" x-model="wfFilters.suche" :placeholder="$app.t('common.search')" :aria-label="$app.t('common.search')" class="filter-search-input">
+      <input data-hotkey="filterSearch" type="text" x-model="wfFilters.suche" :placeholder="$app.t('common.search')" :aria-label="$app.t('common.search')" class="filter-search-input">
       <button type="button" class="search-clear--icon" x-show="wfFilters.suche" @click="wfFilters.suche=''" :aria-label="$app.t('search.clear')" :data-tip="$app.t('search.clear')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
     </span>
     <div x-show="wfKapitelOptionen.length > 0"

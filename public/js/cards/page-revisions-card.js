@@ -303,19 +303,19 @@ export function registerPageRevisionsCard() {
       return this._memo('filterOpts', [this.revisions, this._uiLocale()], () => {
         const sources = new Set(this.revisions.map(r => r.source));
         const users = new Set(this.revisions.map(r => r.user_email || ''));
-        const clients = new Set(this.revisions.map(r => r.client).filter(Boolean));
         return {
           sources: [...sources].map(s => ({ value: s, label: this.sourceLabel(s) })),
           users: [...users].filter(Boolean).map(e => ({ value: e, label: this.userLabel(e) })),
           hasSource: sources.size > 1,
-          hasUser: users.size > 1,
-          hasClient: clients.size > 1,
+          // Der autorlose Ausgangsstand ('') ist keine waehlbare Person.
+          hasUser: [...users].filter(Boolean).length > 1,
         };
       });
     },
     hasSourceChoice() { return this.filterOptions().hasSource; },
     hasUserChoice() { return this.filterOptions().hasUser; },
-    hasClientChoice() { return this.filterOptions().hasClient; },
+    // Geraet in der Zeile; steuert auch das Trennkomma nach der Quelle.
+    showsClient(row) { return !!row.rev.client && !row.child; },
 
     // Personen-Name in der Filter-Combobox; im Chip setzt ihn x-user-chip.
     userLabel(email) {

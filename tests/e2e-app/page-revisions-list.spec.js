@@ -72,6 +72,26 @@ test('Revisionsliste: Sitzung, Vergleich, Anheften, Sperre im Edit-Modus', async
 
     await page.locator('.page-revisions-bar .collapsible-toggle').first().click();
 
+    // Das Geraet steht auch dann, wenn die Liste nur eines kennt; ohne Geraet
+    // faellt mit ihm das Trennkomma nach der Quelle weg.
+    const source = page.locator('.page-revisions-day .page-revisions-row__source').first();
+    const client = page.locator('.page-revisions-day .page-revisions-row__client').first();
+    const sep = () => source.evaluate((el) => getComputedStyle(el, '::after').content);
+    const setClient = (name) => page.evaluate((n) => {
+      const c = window.Alpine.$data(document.querySelector('.page-revisions-bar'));
+      window.__revsBefore ??= c.revisions;
+      c.revisions = window.__revsBefore.map((r) => ({ ...r, client: n }));
+    }, name);
+    await setClient('Geraet A');
+    await expect(client).toBeVisible();
+    expect(await sep()).toBe('","');
+    await setClient(null);
+    await expect(client).toBeHidden();
+    expect(await sep()).toBe('none');
+    await page.evaluate(() => {
+      window.Alpine.$data(document.querySelector('.page-revisions-bar')).revisions = window.__revsBefore;
+    });
+
     // Beide Saves derselben Sitzung → eine Kopfzeile mit Zaehl-Toggle.
     const groupToggle = page.locator('.page-revisions-group-toggle').first();
     await expect(groupToggle).toBeVisible();

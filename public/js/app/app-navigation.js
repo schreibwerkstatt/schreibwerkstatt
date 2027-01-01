@@ -319,7 +319,7 @@ export const appNavigationMethods = {
   // einem langen Abschnitt immer an dessen Anfang. Markierung + Scroll in
   // book/passage-highlight.js; ohne Treffer bleibt es beim Abschnittsanfang.
   // `loose`: Snippet aus Wortschatz-Token (passage-highlight.js#snippetPattern).
-  // `exact`: wörtliches Zitat, ganz oder gar nicht (utils/quote-locate.js).
+  // `exact`: wörtliches Zitat, ganz oder gar nicht (shared/text-search/quotes.js).
   async gotoPageById(pageId, { snippet = '', loose = false, exact = false } = {}) {
     if (!pageId) return;
     const page = this.$store.nav.pages.find(p => String(p.id) === String(pageId));

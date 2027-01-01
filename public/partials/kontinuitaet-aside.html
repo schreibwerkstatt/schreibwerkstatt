@@ -30,7 +30,8 @@
 
     <ul class="kont-aside-list">
       <template x-for="issue in kontAsideIssues()" :key="issue.id">
-        <li class="kont-aside-item" :class="{ 'kont-aside-item--handled': issue.resolved || issue.dismissed }">
+        <li class="kont-aside-item" :class="{ 'kont-aside-item--handled': issue.resolved || issue.dismissed }"
+            x-ai-text="{ kind: 'continuity', title: $app.t('kontinuitaet.title'), pageId: $app.currentPage?.id }">
           <div class="kont-aside-head">
             <span class="severity-tag" :class="'severity-tag--' + kontinuitaetSeverity(issue)"
                   x-text="$app.t('kontinuitaet.severity.' + kontinuitaetSeverity(issue))"></span>

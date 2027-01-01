@@ -1,17 +1,20 @@
 // Alpine.data('bookReviewCard') — Sub-Komponente der Buchbewertung.
 //
 // Eigener State: bookReviewLoading, bookReviewProgress, bookReviewStatus,
-//   bookReviewOut, selectedBookReviewId, _reviewPollTimer.
+//   bookReviewOut, _reviewPollTimer. Geöffnete Bewertung: $store.nav.bookReviewOpen
+//   (book/review-permalink.js).
 // Root behält:
 //   - `showBookReviewCard` (Hash-Router + Exklusivität)
 //   - `bookReviewHistory` (tree.js/loadPages schreibt, user-settings liest)
 //   - `loadBookReviewHistory` (history.js), `_closeOtherMainCards`, `t`
 
-import { renderReviewHtml, bookReviewAxesFor, reviewIdeeCaptureMethods } from '../book/review.js';
+import { renderReviewHtml, bookReviewAxesFor } from '../book/review.js';
 import { escHtml, noteTip } from '../utils.js';
 import { createCardJobFeature } from './job-feature-card.js';
 import { runRowAdapter } from '../run-history.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
+import { isSelectedBook } from './book-guard.js';
+import { makeReviewPermalink } from '../book/review-permalink.js';
 import { EVT } from '../events.js';
 
 export function registerBookReviewCard() {
@@ -21,7 +24,6 @@ export function registerBookReviewCard() {
     bookReviewProgress: 0,
     bookReviewStatus: '',
     bookReviewOut: '',
-    selectedBookReviewId: null,
     _reviewPollTimer: null,
     _lifecycle: null,
 
@@ -42,13 +44,14 @@ export function registerBookReviewCard() {
 
       const onCardRefreshHistory = async (e) => {
         if (e.detail?.name !== 'bookReview') return;
-        if (Alpine.store('nav').selectedBookId) await window.__app.loadBookReviewHistory(Alpine.store('nav').selectedBookId);
+        await this._loadBookReviews();
       };
 
       this._lifecycle = setupCardLifecycle(this, {
         showFlag: 'showBookReviewCard',
         timerKeys: ['_reviewPollTimer'],
         onShow: () => this._onVisibleBookReview(),
+        onHide: () => { Alpine.store('nav').bookReviewOpen = null; },
         // Default load skipped — refresh-Listener und Reset reichen aus,
         // showFlag-Watcher delegiert an _onVisibleBookReview.
         resetState: {
@@ -56,34 +59,57 @@ export function registerBookReviewCard() {
           bookReviewProgress: 0,
           bookReviewStatus: '',
           bookReviewOut: '',
-          selectedBookReviewId: null,
         },
         extraListeners: [
           { type: EVT.JOB_RECONNECT, handler: onJobReconnect },
           { type: EVT.CARD_REFRESH, handler: onCardRefreshHistory },
         ],
       });
+      this.$watch(() => Alpine.store('nav').selectedBookId, () => this._closeForeignReview());
+      this.$watch(() => Alpine.store('nav').bookReviewOpen, () => this._followReview());
     },
 
     destroy() { this._lifecycle?.destroy(); },
+
+    ...makeReviewPermalink({
+      field: 'bookReviewOpen',
+      showFlag: 'showBookReviewCard',
+      card: '.card--review',
+      view: 'bewertung',
+      path: (open) => open.id,
+      scope: () => Alpine.store('nav').selectedBookId,
+      rows: () => window.__app.bookReviewHistory,
+      load: (ctx) => ctx._loadBookReviews(),
+    }),
+
+    // `false` = gescheitert: dann ist nicht belegt, dass die offene Bewertung fehlt.
+    async _loadBookReviews() {
+      const bookId = Alpine.store('nav').selectedBookId;
+      if (!bookId) return;
+      const loaded = await window.__app.loadBookReviewHistory(bookId);
+      if (loaded !== false && isSelectedBook(bookId)) this._checkOpenReview();
+      return loaded;
+    },
 
     _writeBookReviewStatus(msg, spinner) {
       const safe = escHtml(msg);
       this.bookReviewStatus = spinner ? `<span class="spinner"></span>${safe}` : safe;
     },
 
-    ...reviewIdeeCaptureMethods,
     _renderReviewHtml(r) {
-      return renderReviewHtml(r, bookReviewAxesFor(r), (k, p) => window.__app.t(k, p), { capture: window.__app.canEdit() });
+      return renderReviewHtml(r, bookReviewAxesFor(r), (k, p) => window.__app.t(k, p));
     },
 
     // Adapter für run-history-row.html (Buchbewertungs-Verlauf).
     bookReviewRunRow() {
       return runRowAdapter(this, {
         date: (e) => e.reviewed_at,
-        isOpen(e) { return this.selectedBookReviewId === e.id; },
-        toggle(e) { this.selectedBookReviewId = this.selectedBookReviewId === e.id ? null : e.id; },
-        remove: (e) => window.__app.deleteBookReview(e.id),
+        isOpen(e) { return this.isReviewOpen(e.id); },
+        toggle(e) { this.toggleReview(e.id); },
+        async remove(e) {
+          await window.__app.deleteBookReview(e.id);
+          this._checkOpenReview({ notify: false });
+        },
         badges: (e) => [{ stars: e.review_json?.gesamtnote, tip: noteTip(e.review_json?.gesamtnote) }],
       });
     },
@@ -126,10 +152,12 @@ export function registerBookReviewCard() {
         this.bookReviewStatus = job.result.unchanged
           ? escHtml(window.__app.t('review.unchanged'))
           : window.__app.t('review.pagesAnalyzed', { n: job.result.pageCount || '?' });
-        if (Alpine.store('nav').selectedBookId) await window.__app.loadBookReviewHistory(Alpine.store('nav').selectedBookId);
+        await this._loadBookReviews();
       },
       async onOpen() {
-        if (Alpine.store('nav').selectedBookId) return window.__app.loadBookReviewHistory(Alpine.store('nav').selectedBookId);
+        const loaded = await this._loadBookReviews();
+        this._revealReview();
+        return loaded;
       },
     }),
   }));

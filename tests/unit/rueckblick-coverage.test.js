@@ -96,7 +96,7 @@ test('buildRueckblickCoverage: newest je Bucket + Tag → erste Seite des Tages'
   assert.equal(cov.days['2024-07'], undefined);
 });
 
-test('verifyRueckblickBelege: unbekannte Daten fallen, haeufigkeit = verbliebene Belege', () => {
+test('verifyRueckblickBelege: unbekannte Daten fallen, haeufigkeit = verbliebene Belege', async () => {
   const r = {
     themen: [
       { label: 'Arbeit', haeufigkeit: 9, belege: ['2024-03-04', '2024-03-31', '2024-03-04'] },
@@ -112,7 +112,7 @@ test('verifyRueckblickBelege: unbekannte Daten fallen, haeufigkeit = verbliebene
     ],
     zusammenfassung: 'Text',
   };
-  const { result, dropped } = verifyRueckblickBelege(r, ['2024-03-04', '2024-03-12']);
+  const { result, dropped } = await verifyRueckblickBelege(r, ['2024-03-04', '2024-03-12']);
   assert.deepEqual(result.themen, [{ label: 'Arbeit', haeufigkeit: 1, belege: ['2024-03-04'] }]);
   assert.deepEqual(result.personen, []);
   assert.deepEqual(result.orte, [{ name: 'Zürich', aliase: [], haeufigkeit: 1, belege: ['2024-03-12'] }]);
@@ -121,10 +121,10 @@ test('verifyRueckblickBelege: unbekannte Daten fallen, haeufigkeit = verbliebene
   assert.ok(dropped >= 5);
 });
 
-test('verifyRueckblickBelege: idempotent', () => {
+test('verifyRueckblickBelege: idempotent', async () => {
   const dates = ['2024-03-04'];
-  const once = verifyRueckblickBelege({ themen: [{ label: 'A', belege: ['2024-03-04'] }], zusammenfassung: 'x' }, dates).result;
-  const twice = verifyRueckblickBelege(once, dates);
+  const once = (await verifyRueckblickBelege({ themen: [{ label: 'A', belege: ['2024-03-04'] }], zusammenfassung: 'x' }, dates)).result;
+  const twice = await verifyRueckblickBelege(once, dates);
   assert.deepEqual(twice.result, once);
   assert.equal(twice.dropped, 0);
 });
@@ -151,7 +151,7 @@ test('rueckblickStale: checked_at ist der Stand der gelesenen Einträge, auch we
   assert.equal(buildRueckblickCoverage(pages, [row]).months['2024-03'].rueckblick.stale, true);
 });
 
-test('verifyRueckblickBelege: Klammer-Zusatz und Schrägstrich → Name + Aliase, Varianten verschmelzen', () => {
+test('verifyRueckblickBelege: Klammer-Zusatz und Schrägstrich → Name + Aliase, Varianten verschmelzen', async () => {
   const r = {
     themen: [],
     personen: [
@@ -162,7 +162,7 @@ test('verifyRueckblickBelege: Klammer-Zusatz und Schrägstrich → Name + Aliase
     orte: [{ name: 'Basel / Basel-Stadt', belege: ['2024-03-12'] }],
     zusammenfassung: 'x',
   };
-  const { result } = verifyRueckblickBelege(r, ['2024-03-04', '2024-03-12']);
+  const { result } = await verifyRueckblickBelege(r, ['2024-03-04', '2024-03-12']);
   assert.deepEqual(result.personen.map(p => [p.name, p.aliase, p.belege]), [
     ['Olivia', ['Oli'], ['2024-03-04', '2024-03-12']],
     ['Charlotte', [], ['2024-03-04']],
@@ -171,7 +171,7 @@ test('verifyRueckblickBelege: Klammer-Zusatz und Schrägstrich → Name + Aliase
   assert.deepEqual(result.orte.map(o => [o.name, o.aliase]), [['Basel', ['Basel-Stadt']]]);
 });
 
-test('verifyRueckblickBelege: Textsuche ergänzt Personen-/Orts-Belege (Vereinigung), Themen nicht', () => {
+test('verifyRueckblickBelege: Textsuche ergänzt Personen-/Orts-Belege (Vereinigung), Themen nicht', async () => {
   const entries = [
     { datum: '2024-03-01', text: 'Mit Anna im Café.' },
     { datum: '2024-03-02', text: 'Annas Geburtstag, danach Bern.' },
@@ -187,7 +187,7 @@ test('verifyRueckblickBelege: Textsuche ergänzt Personen-/Orts-Belege (Vereinig
     orte: [{ name: 'Bern', aliase: [], belege: [] }],
     zusammenfassung: 'x',
   };
-  const { result } = verifyRueckblickBelege(r, entries);
+  const { result } = await verifyRueckblickBelege(r, entries);
   const by = Object.fromEntries(result.personen.map(p => [p.name, p.belege]));
   assert.deepEqual(by.Anna, ['2024-03-01', '2024-03-02', '2024-03-04'], 'Genitiv-s trifft, Modell-Beleg bleibt');
   assert.deepEqual(by.Frank, ['2024-03-02'], 'kleingeschriebenes «frank» trifft den Namen nicht');
@@ -196,22 +196,35 @@ test('verifyRueckblickBelege: Textsuche ergänzt Personen-/Orts-Belege (Vereinig
   assert.deepEqual(result.themen[0].belege, ['2024-03-01'], 'Themen: keine Textsuche');
 });
 
-test('verifyRueckblickBelege: Themen gedeckelt auf THEMEN_MAX (häufigste bleiben)', () => {
+test('verifyRueckblickBelege: Themen gedeckelt auf THEMEN_MAX (häufigste bleiben)', async () => {
   const { THEMEN_MAX } = require('../../routes/jobs/rueckblick-facets');
   const themen = Array.from({ length: THEMEN_MAX + 3 }, (_, i) => ({
     label: `T${i}`, belege: i < 3 ? ['2024-03-01', '2024-03-02'] : ['2024-03-01'],
   }));
-  const { result } = verifyRueckblickBelege({ themen, zusammenfassung: 'x' }, ['2024-03-01', '2024-03-02']);
+  const { result } = await verifyRueckblickBelege({ themen, zusammenfassung: 'x' }, ['2024-03-01', '2024-03-02']);
   assert.equal(result.themen.length, THEMEN_MAX);
   assert.deepEqual(result.themen.slice(0, 3).map(t => t.label), ['T0', 'T1', 'T2']);
 });
 
-test('verifyRueckblickBelege: idempotent auch mit Textsuche und Aliasen', () => {
+test('verifyRueckblickBelege: idempotent auch mit Textsuche und Aliasen', async () => {
   const entries = [{ datum: '2024-03-01', text: 'Anna und Oli in Basel.' }, { datum: '2024-03-02', text: 'Olivia schreibt.' }];
   const r = { personen: [{ name: 'Olivia (Freundin)', aliase: ['Oli'], belege: ['2024-03-02'] }], orte: [{ name: 'Basel', belege: [] }], zusammenfassung: 'x' };
-  const once = verifyRueckblickBelege(r, entries).result;
-  const twice = verifyRueckblickBelege(once, entries);
+  const once = (await verifyRueckblickBelege(r, entries)).result;
+  const twice = await verifyRueckblickBelege(once, entries);
   assert.deepEqual(twice.result, once);
   assert.equal(twice.dropped, 0);
   assert.deepEqual(once.personen[0].belege, ['2024-03-01', '2024-03-02']);
+});
+
+test('verifyRueckblickBelege: gibt den Prozess während der Textsuche ab', async () => {
+  // Ein grosses Jahr: viel Text, viele Namen, keiner kommt vor (ungünstigster Fall).
+  const text = 'Heute war ein langer Tag mit Regen und Arbeit am Tisch. '.repeat(200);
+  const entries = Array.from({ length: 200 }, (_, i) => ({ datum: `2024-${String(1 + (i % 12)).padStart(2, '0')}-${String(1 + (i % 28)).padStart(2, '0')}`, text }));
+  const personen = Array.from({ length: 300 }, (_, i) => ({ name: `Tagname${i}`, aliase: [], belege: [] }));
+  let ticks = 0, running = true;
+  const tick = () => { ticks++; if (running) setImmediate(tick); };
+  setImmediate(tick);
+  await verifyRueckblickBelege({ personen, zusammenfassung: 'x' }, entries);
+  running = false;
+  assert.ok(ticks >= 2, `andere Requests kamen ${ticks}-mal dran`);
 });

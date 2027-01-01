@@ -142,13 +142,6 @@
 @media (hover: hover) {
   .comment-rail__thread--selected .hover-reveal { opacity: 1; }
 }
-.comment-rail__body--clamped {
-  display: -webkit-box;
-  -webkit-line-clamp: 6;
-  line-clamp: 6;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
 .comment-rail__more { align-self: flex-start; font-size: var(--font-size-mini, inherit); }
 .comment-rail__step { display: flex; align-items: center; gap: var(--space-xs); }
 .comment-rail__step > :first-child { margin-inline-end: auto; }
@@ -189,7 +182,7 @@
 }
 /* overflow-wrap: lange URLs/Wörter ohne Leerzeichen brechen um, statt aus der
    schmalen Leiste zu ragen. */
-.comment-rail__body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.comment-rail__body { --clamp-lines: 6; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Triage-Filter-Leiste (#5): Status-Segment + Reviewer-Combobox. */
 .comment-rail__filters {

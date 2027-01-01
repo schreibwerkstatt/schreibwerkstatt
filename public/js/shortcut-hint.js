@@ -45,9 +45,9 @@ export function stripKeys(label, keys) {
   return String(label || '').replace(` (${keys})`, '').trim();
 }
 
-// aria-label, sonst der erste sichtbare Text (Zähler-Badges dahinter bleiben weg).
+// `data-hotkey-label` (das Kürzel heisst anders als der Knopf), aria-label, sonst der erste sichtbare Text (Zähler-Badges dahinter bleiben weg).
 function actionLabel(el) {
-  const aria = el.getAttribute('aria-label');
+  const aria = el.getAttribute('data-hotkey-label') || el.getAttribute('aria-label');
   if (aria) return aria;
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {

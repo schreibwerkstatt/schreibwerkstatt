@@ -11,6 +11,7 @@
 // die Quellenliste je Buch und verwerfen sie darauf. Ohne das Event zeigen sie
 // die alte Liste bis zum Buchwechsel.
 
+import { jumpToRow } from '../utils/scroll-when-ready.js';
 import { afterUnsaved, settleUnsaved, unsavedBlocks } from '../unsaved.js';
 import { fetchJson, sendJson } from '../utils.js';
 import { tFetchError } from '../i18n.js';
@@ -99,15 +100,9 @@ export const sourcesMethods = {
     markJumpFilter('sources', this);
     if (s.cite_count > 0 && this.srcCitationsId !== s.id) this.openSourceCitations(s);
 
-    this.$nextTick(() => {
-      const el = this.$root?.querySelector(`[data-source-id="${id}"]`);
-      if (!el) return;
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      el.classList.remove('sources-row--flash');
-      void el.offsetWidth; // Reflow → Animation startet auch beim zweiten Klick neu
-      el.classList.add('sources-row--flash');
-      setTimeout(() => el.classList.remove('sources-row--flash'), 1600);
-    });
+    const root = this._srcRootEl || this.$root;
+    // Im Tick nach dem Karten-Scroll (_scrollToCardByKey): der verwirft einen wartenden Sprung.
+    this.$nextTick(() => jumpToRow(() => root?.querySelector(`[data-source-id="${id}"]`), 'sources-row--flash'));
   },
 
   /** Zitat-Kennzahlen des Buchs (Zitat-Anteil + woertlich/Paraphrase).

@@ -53,7 +53,7 @@ for (const k of KINDS) {
 
     const dead = typeof a === 'number' ? 999999 : 'weg_1';
     await page.evaluate((h) => { location.hash = h; }, `#book/${bookId}/${k.view}/${dead}`);
-    await expect.poll(() => page.evaluate(() => window.__app.status)).toBe('Diesen Eintrag gibt es nicht mehr.');
+    await expect(page.locator('.job-toast-msg')).toHaveText('Diesen Eintrag gibt es nicht mehr.');
     await at(null);
     await page.goBack(); await at(b);
   });

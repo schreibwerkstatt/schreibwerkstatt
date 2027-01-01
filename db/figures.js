@@ -12,7 +12,7 @@ const { RELATION_INVERSES, dedupRelations, figIdMaps } = require('./figures/refs
 const { planFigurenMatch, saveFigurenToDb } = require('./figures/save');
 const { activeFigureSql, countActiveFigures } = require('./figures/active');
 const { listFigureAliasesByFigure, addFigureAliases } = require('./figures/aliases');
-const { listFigureVoices } = require('./figures/voices');
+const { listFigureVoices, pagesNamingFigure } = require('./figures/voices');
 const { PATCHABLE_FIELDS, validateFigurePatch, patchFigure, validateRestoreFields, restoreFigureAnalysis, deleteStaleFigures } = require('./figures/patch');
 const { validateCatalogFiguren, checkCatalogIdentity } = require('./figures/catalog-validate');
 const { updateFigurenEvents, updateFigurenSoziogramm, addFigurenBeziehungen } = require('./figures/events');
@@ -29,6 +29,7 @@ module.exports = {
   listFigureAliasesByFigure,
   addFigureAliases,
   listFigureVoices,
+  pagesNamingFigure,
   PATCHABLE_FIELDS,
   validateFigurePatch,
   patchFigure,

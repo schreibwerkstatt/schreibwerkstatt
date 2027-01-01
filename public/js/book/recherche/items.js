@@ -4,6 +4,7 @@
 import { fetchJson, escHtml } from '../../utils.js';
 import { rebaseDraft, changedFields } from '../../utils/draft-base.js';
 import { clipText } from '../../utils/text-clip.js';
+import { jumpToRow } from '../../utils/scroll-when-ready.js';
 import { bookStill, isSelectedBook } from '../../cards/book-guard.js';
 import { emptyDraft as _emptyDraft } from './shared.js';
 import { normalizeTags } from '../../tag-input.js';
@@ -172,15 +173,11 @@ export const rechercheItemMethods = {
 
   // Zeile ins Bild holen und kurz hervorheben (Permalink-Sprung, neu angelegt).
   _flashResearchRow(id) {
-    this.$nextTick(() => {
-      const el = (this._rechercheRootEl || this.$root)?.querySelector?.(`[data-research-id="${id}"]`);
-      if (!el) return;
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      el.classList.remove('research-item--flash');
-      void el.offsetWidth; // Reflow → Animation startet auch beim zweiten Mal neu
-      el.classList.add('research-item--flash');
-      setTimeout(() => el.classList.remove('research-item--flash'), 1600);
-    });
+    const root = this._rechercheRootEl || this.$root;
+    // Im Tick nach dem Karten-Scroll (_scrollToCardByKey): der verwirft einen wartenden Sprung.
+    this.$nextTick(() => jumpToRow(
+      () => root?.querySelector?.(`[data-research-id="${id}"]`), 'research-item--flash', { block: 'start' },
+    ));
   },
 
   // ── Aufgeklappte Zeile (Lesen) ──────────────────────────────────────────
@@ -226,25 +223,21 @@ export const rechercheItemMethods = {
     // wäre es ein 404 bei jedem Öffnen.
     if (item.kind === 'transcript') this.ivLoadTranscript?.(item.id);
     else { this.ivTranscript = null; this.ivSegments = []; this.ivSpeakerKeys = []; }
-    // Schliesst das Aufklappen eine längere Zeile darüber, rutscht diese Zeile
-    // nach oben aus dem Bild — dann ihren Kopf zurückholen.
+    this.keepRowInView(item.id);
+  },
+  // Wird eine Zeile (oder eine längere darüber) kürzer, rutscht sie nach oben aus
+  // dem Bild: nach dem Aufklappen einer Nachbarzeile und bei «Weniger anzeigen» am
+  // Ende eines langen Textes. Dann ihren Kopf zurückholen.
+  keepRowInView(id) {
     this.$nextTick(() => {
-      const el = (this._rechercheRootEl || this.$root)?.querySelector?.(`[data-research-id="${item.id}"]`);
+      const el = (this._rechercheRootEl || this.$root)?.querySelector?.(`[data-research-id="${id}"]`);
       const top = el?.getBoundingClientRect?.().top;
       if (top != null && (top < 0 || top > window.innerHeight * 0.85)) {
         el.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     });
   },
-  // Titel-Klick: die Zeile aufgeklappt UND im Bearbeiten-Formular öffnen. Steht
-  // genau dieses Fundstück schon im Formular, nichts tun — ein zweiter Klick
-  // füllte sonst den Entwurf neu und verwürfe die Eingaben.
-  openItemForEdit(item) {
-    if (!item || (this.detailEditing && this.detailItemId === item.id)) return;
-    return this.openDetail(item, { edit: true });
-  },
-
-  // Chevron, Kopf-Rest und Anriss: auf- bzw. zuklappen (Lesen). Eine Zeile im
+  // Titel, Chevron, Kopf-Rest und Anriss: auf- bzw. zuklappen (Lesen). Eine Zeile im
   // Bearbeiten-Modus klappt nicht per Klick zu — raus geht es über
   // Speichern/Abbrechen.
   toggleDetail(item) {
@@ -263,14 +256,21 @@ export const rechercheItemMethods = {
   // ── Bearbeiten (nur in der aufgeklappten Zeile) ──────────────────────────
   startEdit(item) {
     this.detailEditing = true;
-    // Der Klick, der das Bearbeiten öffnet (Stift im Zeilenkopf, Eintrag im
-    // Aktionsmenü), liegt ausserhalb von `.research-detail` und erreicht dessen
-    // @click.outside erst danach — ohne diese Sperre speicherte er sofort wieder.
+    // Der Klick, der das Bearbeiten öffnet (Eintrag im Aktionsmenü), liegt ausserhalb
+    // von `.research-detail` und erreicht dessen @click.outside erst danach — ohne
+    // diese Sperre speicherte er sofort wieder.
     this._editOpening = true;
     setTimeout(() => { this._editOpening = false; }, 0);
     this.formError = '';
     this.draft = _draftFromItem(item);
     this._draftBase = _draftFromItem(item);
+    // Fokus ins Formular: Esc und Cmd/Ctrl+S hängen am Formular-Container und
+    // greifen nur, wenn der Fokus darin steht.
+    this.$nextTick(() => {
+      if (!this.detailEditing || this.detailItemId !== item.id) return;
+      (this._rechercheRootEl || this.$root)?.querySelector?.(`[data-research-id="${item.id}"] .recherche-title-input`)
+        ?.focus({ preventScroll: true });
+    });
   },
   editDirty() {
     return !!this.detailEditing && !!this._draftBase && Object.keys(changedFields(this.draft, this._draftBase)).length > 0;
@@ -326,13 +326,6 @@ export const rechercheItemMethods = {
   // laufen durch den Chat-Renderer (escaped, html:false, lädt markdown-it nach).
   // Ein Zitat ist Wortlaut: escaped, nur Zeilenumbrüche — ein `*` im Original
   // darf dort nicht zur Hervorhebung werden.
-  // Ab hier wird der Lesetext der aufgeklappten Zeile gekappt (CSS-Zeilen-Cap
-  // + «Ganzen Text anzeigen»). Etwa so viel, wie der Cap ohnehin zeigt — kürzere
-  // Texte bekommen keinen Umschalter, der nichts aufdeckt.
-  isLongBody(item) {
-    return (item?.body?.length || 0) > 900;
-  },
-
   itemBodyHtml(item) {
     const body = item?.body || '';
     if (!body) return '';
@@ -356,7 +349,7 @@ export const rechercheItemMethods = {
     try {
       const before = (this.items || []).find(i => i.id === item.id) || item;
       const body = changedFields(this._draftBody(this.draft), this._draftBody(this._draftBase || _draftFromItem(before)));
-      // Unverändert (Titel-Klick öffnet im Formular, Klick daneben schliesst):
+      // Unverändert (Bearbeiten geöffnet, Klick daneben schliesst):
       // kein Request und kein Undo-Schritt — Öffnen ist keine Änderung.
       if (!Object.keys(body).length) {
         this.cancelEdit();

@@ -24,19 +24,20 @@ export const tagebuchRueckblickMethods = {
   ...memoMethods,
 
   // ── Coverage (Datums-SSoT) ─────────────────────────────────────────────────
-  // `silent` (Tab-Rückkehr): Fehler lassen den alten Stand stehen, eine
-  // unveränderte Antwort wird nicht neu zugewiesen (utils/same-data.js).
-  async loadRueckblickCoverage({ silent = false } = {}) {
+  // Fehler lassen den alten Stand stehen (ein Buchwechsel leert ihn über
+  // rueckblickResetState), eine unveränderte Antwort wird nicht neu zugewiesen
+  // (utils/same-data.js). false = nicht geladen (Fehler, Buch gewechselt).
+  async loadRueckblickCoverage() {
     const bookId = Alpine.store('nav').selectedBookId;
-    if (!bookId) { this.rbCoverage = null; return; }
+    if (!bookId) { this.rbCoverage = null; return false; }
     try {
       const cov = await fetchJson('/history/rueckblick-coverage/' + bookId);
-      if (!isSelectedBook(bookId)) return;
+      if (!isSelectedBook(bookId)) return false;
       if (!sameData(this.rbCoverage, cov)) this.rbCoverage = cov;
+      return true;
     } catch (e) {
-      if (!isSelectedBook(bookId)) return;
-      console.error('[loadRueckblickCoverage]', e);
-      if (!silent) this.rbCoverage = null;
+      if (isSelectedBook(bookId)) console.error('[loadRueckblickCoverage]', e);
+      return false;
     }
   },
 
@@ -289,9 +290,11 @@ export const tagebuchRueckblickMethods = {
       const span = this._periodSpan(z);
       if (!span) return [];
       const prefix = z + '-';
+      // Nur auf den Monat datierte Belege haben keinen Tag auf der Leiste.
+      const onSpan = belege.filter(d => d.startsWith(prefix) && DAY_RE.test(d));
       const days = Object.keys(this.rbCoverage?.days || {}).filter(d => d.startsWith(prefix));
       const hit = new Set(belege);
-      return [...new Set([...days, ...belege.filter(d => d.startsWith(prefix))])].sort()
+      return [...new Set([...days, ...onSpan])].sort()
         .map(d => ({ datum: d, pos: this._posInSpan(d, span), beleg: hit.has(d) }));
     });
   },
@@ -339,10 +342,11 @@ export const tagebuchRueckblickMethods = {
     return Math.round(Math.min(100, Math.max(0, pos)) * 10) / 10;
   },
 
-  // 'YYYY-MM-DD' → lokalisierter Tag (Kalendertag, UTC-Mittag ohne TZ-Rollover).
+  // 'YYYY-MM-DD' → lokalisierter Tag (Kalendertag, UTC-Mittag ohne TZ-Rollover);
+  // ein nur auf den Monat datierter Eintrag → «Dezember 2006».
   belegLabel(datum) {
     const m = DAY_RE.exec(String(datum || ''));
-    if (!m) return String(datum || '');
+    if (!m) return this.zeitraumLabel(datum);
     const d = new Date(Date.UTC(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10), 12));
     try {
       return d.toLocaleDateString(localeTag(Alpine.store('shell').uiLocale),
@@ -354,7 +358,7 @@ export const tagebuchRueckblickMethods = {
   // das Jahr steht schon im Zeitraum.
   belegLabelShort(datum) {
     const m = DAY_RE.exec(String(datum || ''));
-    if (!m) return String(datum || '');
+    if (!m) return this.zeitraumLabel(datum);
     const d = new Date(Date.UTC(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10), 12));
     const opts = YEAR_RE.test(this.rueckblickZeitraum)
       ? { day: 'numeric', month: 'short', timeZone: 'UTC' }
@@ -397,8 +401,8 @@ export const tagebuchRueckblickMethods = {
   },
 
   // ── History (Metadaten aller Läufe; Ergebnis lazy pro Eintrag) ─────────────
-  // false = Liste nicht geladen (Fehler, Buch gewechselt).
-  async loadRueckblickHistory({ silent = false } = {}) {
+  // Fehler lassen die alte Liste stehen. false = nicht geladen.
+  async loadRueckblickHistory() {
     const bookId = Alpine.store('nav').selectedBookId;
     if (!bookId) { this.rueckblickHistory = []; this.rbHistoryLoaded = true; return false; }
     try {
@@ -411,7 +415,6 @@ export const tagebuchRueckblickMethods = {
     } catch (e) {
       if (!isSelectedBook(bookId)) return false;
       console.error('[loadRueckblickHistory]', e);
-      if (!silent) this.rueckblickHistory = [];
       return false;
     } finally {
       // Erst nach dem ersten Fetch darf der Leer-Hinweis erscheinen.
@@ -454,6 +457,7 @@ export const tagebuchRueckblickMethods = {
   async searchRueckblicke(q) {
     const bookId = Alpine.store('nav').selectedBookId;
     const needle = String(q || '').trim();
+    if (this.rbError === 'rueckblick.error.search') this.rbError = '';
     if (!bookId || !needle) { this.rbSearchIds = []; return; }
     try {
       const res = await fetchJson(`/history/rueckblick-search/${bookId}?q=${encodeURIComponent(needle)}`);
@@ -461,6 +465,10 @@ export const tagebuchRueckblickMethods = {
       this.rbSearchIds = res?.ids || [];
     } catch (e) {
       console.error('[searchRueckblicke]', e);
+      if (!isSelectedBook(bookId) || String(this.rbHistorySearch || '').trim() !== needle) return;
+      // Treffer der vorigen Suche gehören nicht zum neuen Begriff.
+      this.rbSearchIds = [];
+      this.rbError = 'rueckblick.error.search';
     }
   },
 

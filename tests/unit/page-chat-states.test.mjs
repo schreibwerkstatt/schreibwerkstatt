@@ -3,7 +3,7 @@
 // „übernommen" wird wieder offen, wenn der Text zurück ist (Strg+Z/Abbrechen).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pageChatMarksMethods } from '../../public/js/chat/page-chat-marks.js';
+import { computeChatMarks, pageChatMarksMethods } from '../../public/js/chat/page-chat-marks.js';
 
 function card(html, vorschlaege) {
   globalThis.window = { __app: { editMode: false, originalHtml: html, updatePageView() {} } };
@@ -61,4 +61,32 @@ test('Rückgängig-Fähigkeit trotz Anführungszeichen-Normalisierung nach dem �
   ]);
   assert.equal(v[0]._applied, true);
   assert.equal(v[0]._undoable, true);
+});
+
+const EINGEARBEITET = {
+  original: 'Er ging nach Hause.',
+  ersatz: 'Er zog den nassen Mantel enger und ging langsam durch den Regen nach Hause.',
+};
+
+test('von Hand eingearbeitet: weder veraltet noch nicht gefunden', () => {
+  const html = '<p>Er zog den nassen Mantel enger, fluchte und ging langsam durch den&nbsp;Regen heim.</p>';
+  const { v } = card(html, [{ ...EINGEARBEITET }, { ...EINGEARBEITET, match: 'not_found' }, { ...EINGEARBEITET, status: 'discarded' }]);
+  assert.deepEqual(v.map(x => [x._workedIn, x._stale, x._notFound]), [
+    [true, false, false], [true, false, false], [false, false, false],
+  ]);
+});
+
+test('eingearbeitet gilt auch, wenn das Original noch dasteht, und bekommt keine Marke', () => {
+  const html = '<p>Er ging nach Hause. Er zog den nassen Mantel enger und ging langsam weiter.</p>';
+  const { v } = card(html, [{ ...EINGEARBEITET }]);
+  assert.equal(v[0]._workedIn, true);
+  assert.deepEqual(computeChatMarks([{ role: 'assistant', vorschlaege: v }]), []);
+});
+
+test('unberührter oder nur kurz ähnlicher Abschnitt gilt nicht als eingearbeitet', () => {
+  const { v } = card('<p>Er ging nach Hause.</p>', [{ ...EINGEARBEITET }]);
+  assert.equal(v[0]._workedIn, false);
+  const anders = card('<p>Sie ging durch den Regen.</p>', [{ ...EINGEARBEITET }]);
+  assert.equal(anders.v[0]._workedIn, false);
+  assert.equal(anders.v[0]._stale, true);
 });

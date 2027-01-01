@@ -110,11 +110,14 @@ test('Lauf aus dem Edit-Modus: speichert zuerst, Befunde gegen den Live-Text', a
   await page.evaluate(() => window.__app.startEdit());
   await expect.poll(() => page.evaluate(() => window.__app.editMode)).toBe(true);
   // Ungespeicherte Änderung: der Lauf muss sie vorher speichern.
-  await page.evaluate(() => {
+  // Je Versuch ein eigener Text: der Testserver behält den Stand, derselbe Text
+  // wäre bei einer Wiederholung schon gespeichert und der Save entfiele.
+  const html = `<p>Ein Fhler im Text ${Date.now()}.</p>`;
+  await page.evaluate((h) => {
     const el = window.__app._getEditEl();
-    el.innerHTML = '<p>Ein Fhler im Text.</p>';
+    el.innerHTML = h;
     window.__app._markEditDirty();
-  });
+  }, html);
 
   let saved = 0;
   page.on('request', (req) => {
@@ -129,7 +132,7 @@ test('Lauf aus dem Edit-Modus: speichert zuerst, Befunde gegen den Live-Text', a
           { typ: 'rechtschreibung', original: 'Ein Fhler', korrektur: 'Ein Fehler', erklaerung: 'x' },
           { typ: 'grammatik', original: 'gibt es nicht', korrektur: 'gibt es', erklaerung: 'x' },
         ],
-        originalHtml: '<p>Ein Fhler im Text.</p>',
+        originalHtml: html,
         updatedAt: null,
       },
     },

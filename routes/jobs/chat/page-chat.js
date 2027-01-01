@@ -27,6 +27,9 @@ const {
 const { annotateVorschlagMatches, titelCollisions } = require('./page-chat-verify');
 const { chapterFiguren, figurenNachtrag } = require('./page-chat-figuren');
 const { loadPageChatKontext } = require('./page-chat-kontext');
+const { loadStimmenBelege } = require('./page-chat-stimmen');
+const { quoteUnifier } = require('./page-chat-quotes');
+const { textOverlap } = require('../../../lib/esm-bridge');
 const { loadPageRecherche, loadPageQuellen } = require('./page-chat-recherche');
 const { buildHandlungsverlauf } = require('../../../lib/handlungsverlauf');
 const { summaryMap } = require('../../../db/page-summaries');
@@ -190,7 +193,9 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     // einem `original` ist darum unschädlich.
     const textOpts = bookTextOpts(session.book_id, userEmail);
     const pageText = sec.compare;
-    const promptText = sec.text;
+    // Anführungszeichen im Stil des Buchs, wie sie nach dem Übernehmen dastehen.
+    const unifyQuotes = await quoteUnifier(sec.text, getBookSettings(session.book_id, userEmail) || {});
+    const promptText = unifyQuotes(sec.text);
     const pageUpdatedAt = pd.updated_at || null;
     const pageChapterId = pd.chapter_id ?? null;
     session.page_name = pd.name || null;
@@ -212,9 +217,10 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     const lektorat = getLatestPageCheck(session.page_id, userEmail);
     const { outline, titles: bookTitles, pages: bookPages } = await _loadOutline(session.book_id, logger);
     // Welt-Fakten + Sprechweise zu diesem Abschnitt (gleiche Auswahl wie das Lektorat).
+    const figurenVoices = listFigureVoices(session.book_id, userEmail);
     const { welt: weltfakten, soziolekte } = selectPageWorldFacts({
       facts: listWorldFacts(session.book_id, userEmail, { withChapterIds: true, withManual: true }),
-      figuren: listFigureVoices(session.book_id, userEmail),
+      figuren: figurenVoices,
       chapterId: pageChapterId, text: pageText, pageName: pd.name, pageId: session.page_id, pages: bookPages,
     });
     const { SYSTEM_CHAT: chatSysPrompt } = await getBookPrompts(session.book_id, userEmail);
@@ -227,11 +233,14 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
       pageNode);
     const ideenStages = ideen.length ? getBookIdeenStages(session.book_id) : [];
 
+    const { wordTriples, isWorkedIn } = textOverlap();
+    const pageTriples = wordTriples(pageText);
+    const workedIn = (v) => isWorkedIn(pageTriples, v?.original, v?.ersatz);
     const annotate = (r) => {
       if (r.role !== 'assistant') return '';
       const parts = [];
       if (r.vorschlaege) {
-        try { parts.push(formatProposalNote(JSON.parse(r.vorschlaege))); } catch { /* kaputtes JSON: ohne Anhang */ }
+        try { parts.push(formatProposalNote(JSON.parse(r.vorschlaege), { workedIn })); } catch { /* kaputtes JSON: ohne Anhang */ }
       }
       if (r.context_info) {
         try {
@@ -284,6 +293,18 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     if (recherche.length || quellen.length) {
       logger.info(`Abschnitts-Material: ${recherche.length} Recherche-Einträge (${recherche.filter(r => r.befunde.length).length} mit Befund), ${quellen.length} Quellen.`);
     }
+    // Wie diese Figuren im Buch wirklich sprechen (page-chat-stimmen.js). Non-fatal.
+    let stimmen = null;
+    try {
+      stimmen = await loadStimmenBelege({
+        bookId: session.book_id, userEmail, pageId: session.page_id, soziolekte, figuren: figurenVoices, outline,
+        signal: jobAbortSignal(jobId),
+      });
+      if (stimmen.figuren.length) logger.info(`Stimmen: ${stimmen.figuren.map(f => `${f.woerter.length} Wörter/${f.saetze.length} Sätze`).join(', ')}.`);
+    } catch (e) {
+      if (e.name === 'AbortError') throw e;
+      logger.warn(`Stimmen aus dem Buch nicht geladen (${e.message}) – Seiten-Chat nur mit der erfassten Sprechweise.`);
+    }
     // Inhaltsangaben je Abschnitt in Lesereihenfolge — der Prompt nimmt daraus die
     // Nachbarn des aktuellen Abschnitts (prompts/handlungsverlauf.js). Non-fatal.
     let handlungsverlauf = null;
@@ -307,7 +328,7 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     if (fullHistory.length === 0) {
       setOpeningPageText(session.id, pageText);
     } else {
-      const pageChange = computePageChangeHunks(session.opening_page_text, pageText, { maxChars: budget.changeNoteMax });
+      const pageChange = computePageChangeHunks(unifyQuotes(session.opening_page_text), unifyQuotes(pageText), { maxChars: budget.changeNoteMax });
       pageChangeNote = pageChange ? formatPageChange(pageChange) : null;
     }
     // Bearbeitungsstand des Abschnitts (docs/bearbeitungsstand.md): steuert die
@@ -348,7 +369,7 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
       promptSizes = {};
       systemPrompt = buildChatSystemPrompt(session.page_name || '–', promptText, figuren, review,
         chatSysPrompt, pageChangeNote, ideen, lektorat, { figurenMaxChars, editStatus, hatNachrichten: hasMsgThread(pd.html), langCode: textOpts.langCode,
-          bookTitles, currentPageId: session.page_id, weltfakten, soziolekte, ideenStages, sizes: promptSizes,
+          bookTitles, currentPageId: session.page_id, weltfakten, soziolekte, stimmen, ideenStages, sizes: promptSizes,
           figurenModus, figurenScope, abschnittFiguren: nachtrag.abschnitt,
           zeitstrahl: kontext.zeitstrahl, kontinuitaet: kontext.kontinuitaet, buchIdeen: kontext.buchIdeen, szenen: kontext.szenen,
           handlungsverlauf, recherche, quellen, kontextMaxChars });

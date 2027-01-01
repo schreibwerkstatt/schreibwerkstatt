@@ -83,7 +83,11 @@ export const appChromeMethods = {
 
     const handle = document.createElement('div');
     handle.className = 'sidebar-resize-handle';
-    handle.setAttribute('aria-label', this.t('sidebar.resizeHandle'));
+    // Reaktiv: beim Aufbau der Shell gilt noch die Browser-Sprache.
+    window.Alpine.effect(() => {
+      handle.setAttribute('aria-label', this.t('sidebar.resizeHandle'));
+      handle.dataset.tip = this.t('colResize.tip');
+    });
 
     const root = document.documentElement;
     const rendered = () => Math.round(sidebar.getBoundingClientRect().width);

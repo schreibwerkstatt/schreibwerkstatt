@@ -52,3 +52,25 @@ test('Satzende vor schliessenden deutschen Anführungen („…“, ‚…‘) t
     assert.equal(sentenceUnits([{ t: 'eq', v: t }]).length, 2, t);
   }
 });
+
+test('nur ergänzte Sätze: nichts wird gestrichen, nur das Neue ist markiert', () => {
+  const a = 'Vermutlich würden wir das nicht mit ihr üben. Zu anstrengend.';
+  for (const [alt, neu, add] of [
+    [a, `${a} Für Lotte, würde Tom sagen. Für ihn, dachte ich.`, 'Für Lotte, würde Tom sagen. Für ihn, dachte ich.'],
+    ['Er ging heim. Es regnete.', 'Er ging heim. Niemand sah ihn dabei. Es regnete.', 'Niemand sah ihn dabei.'],
+    ['Er ging heim. Es regnete.', 'Niemand sah ihn dabei. Er ging heim. Es regnete.', 'Niemand sah ihn dabei.'],
+  ]) {
+    const d = diffParts(alt, neu);
+    assert.deepEqual(d.filter(p => p.t !== 'eq').map(p => [p.t, p.v]), [['add', add]]);
+  }
+});
+
+test('nur gestrichene Sätze: der bleibende Satz erscheint nicht als gestrichen und neu', () => {
+  const d = diffParts('Zu anstrengend. Für Lotte, würde Tom sagen.', 'Zu anstrengend.');
+  assert.deepEqual(d.filter(p => p.t !== 'eq').map(p => [p.t, p.v]), [['del', 'Für Lotte, würde Tom sagen.']]);
+});
+
+test('Ergänzung mit geändertem Satzzeichen bleibt Wort-Diff', () => {
+  const d = diffParts('Zu anstrengend.', 'Zu anstrengend, würde Tom heute Abend sagen!');
+  assert.ok(d.some(p => p.t === 'eq' && p.v.includes('Zu anstrengend')));
+});

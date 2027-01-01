@@ -70,6 +70,9 @@
     column-gap: var(--layout-gap);
     align-items: start;
   }
+  /* Kurz gross (Root `asideZoom`): die gewaehlte Breite bleibt liegen, darum ruht auch der Griff. */
+  .aside-split--on.aside-split--zoom { --aside-w-eff: 64%; }
+  .aside-split--on.aside-split--zoom > .aside-split-handle { display: none; }
   .aside-split--on .aside-split-aside {
     order: 0;
     position: sticky;
@@ -94,29 +97,19 @@
     overflow-y: auto;
   }
   /* Mitte des Spaltenabstands, ueber die ganze Hoehe des Splits — wie der
-     Griff des Seitenbaums (twocolumn.css). */
+     Griff des Seitenbaums (twocolumn.css). Optik: components/col-resize.css. */
   .aside-split--on > .aside-split-handle {
     display: block;
     position: absolute;
     top: 0;
     bottom: 0;
-    right: calc(var(--aside-w-eff) + var(--layout-gap) / 2 - 3px);
-    width: 6px;
-    cursor: col-resize;
-    background: transparent;
-    border-radius: var(--radius-none);
-    transition: background var(--transition-slow);
-    z-index: var(--z-base);
-    touch-action: none;
+    right: calc(var(--aside-w-eff) + (var(--layout-gap) - var(--col-resize-w)) / 2);
   }
-  .aside-split--on > .aside-split-handle:hover,
-  .aside-split--on > .aside-split-handle.dragging {
-    background: var(--color-accent-soft);
-  }
-  .aside-split--on > .aside-split-handle:focus-visible {
-    background: var(--color-accent-soft);
-    outline: var(--focus-ring);
-    outline-offset: var(--focus-ring-offset-inset);
+  /* Der Split wird so hoch wie der Abschnitt: der Strich klebt in der
+     Fenstermitte, statt in der Mitte des Textes wegzuscrollen. */
+  .aside-split--on > .aside-split-handle::before {
+    position: sticky;
+    top: calc(50dvh - 20px);
   }
 }
 

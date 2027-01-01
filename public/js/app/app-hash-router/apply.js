@@ -11,6 +11,8 @@ import { isViewSwitchActive } from '../view-switch.js';
 import { ADMIN_CARDS, EXCLUSIVE_CARDS } from '../../cards/feature-registry.js';
 import { openCardWith, CARD_REQUEST, URL_TABS, URL_SUB_TABS } from '../../cards/card-request.js';
 import { FIGUREN_TABS } from '../../graph/constants.js';
+import { revealOpenRow } from '../../utils/scroll-when-ready.js';
+import { scrollToOpenReview } from '../../book/review-permalink.js';
 import { openShareLinkCommentsByToken } from '../../cards/share-link-comments.js';
 
 // Ein abgeschnittener Link («…%E4») ist nicht dekodierbar: dann gilt der Rohwert.
@@ -30,7 +32,6 @@ const SIMPLE_HASH_VIEWS = {
   // Zwei-Fall-Zweig wie szenen/orte — Liste ohne Argument nullt die Auswahl.
   'kontinuitaet': 'kontinuitaet',
   'erzaehlprofil':'erzaehlprofil',
-  'bewertung':    'bookReview',
   'chat':         'bookChat',
   'uebersicht':   'bookOverview',
   'stats':        'bookStats',
@@ -182,7 +183,7 @@ export const hashApplyMethods = {
     // Nicht den zuletzt offenen Abschnitt: er sähe wie das gesuchte Ziel aus.
     await this._maybeOpenBookOverview({ restoreLastPage: false });
     this._replaceDeadHash(dead);
-    this.setStatus(this.t('app.sectionGone'), false, 6000);
+    this._notifyGone('app.sectionGone');
     return true;
   },
 
@@ -202,7 +203,7 @@ export const hashApplyMethods = {
       : null;
     if (row && find()) {
       ui[spec.selected] = find().id;
-      row.scrollIntoView({ block: 'nearest' });
+      this.$nextTick(() => revealOpenRow(row));
     } else {
       await this[spec.open](id);
     }
@@ -215,7 +216,7 @@ export const hashApplyMethods = {
       const known = ok !== false && list?.length
         && (view !== 'ereignis' || this.$store.catalog.zeitstrahlServerLoaded);
       if (known && !find() && location.hash === target && String(ui[spec.selected]) === id) {
-        this.setStatus(this.t('app.entryGone'), false, 6000);
+        this._notifyGone('app.entryGone');
         ui[spec.selected] = null;
         this._replaceDeadHash(target);
         return;
@@ -223,6 +224,21 @@ export const hashApplyMethods = {
     }
     this._resyncAfterApply(target);
     if (!this[spec.flag]) return false;
+  },
+
+  // Bewertungs-Karte öffnen, mit `reviewId` samt aufgeklappter Bewertung
+  // (book/review-permalink.js). `scope`: ihr Buch bzw. Kapitel.
+  async _applyReviewHash(cardKey, field, cardSelector, scope, reviewId) {
+    const entry = EXCLUSIVE_CARDS.find(c => c.key === cardKey);
+    const open = scope && reviewId ? { scope: String(scope), id: String(reviewId), fromHash: true } : null;
+    this.$store.nav[field] = open;
+    if (this[entry.flag]) return;
+    await this[entry.toggle]();
+    if (!open) return;
+    // Karte ging nicht auf: nicht für das nächste Öffnen liegen lassen.
+    if (!this[entry.flag]) this.$store.nav[field] = null;
+    // Das Öffnen scrollt zum Kartenkopf; war die Karte schneller geladen, gälte sonst er.
+    else this.$nextTick?.(() => scrollToOpenReview(cardSelector));
   },
 
   _openMainCardKey() { return EXCLUSIVE_CARDS.find(c => this[c.flag])?.key || null; },
@@ -530,12 +546,16 @@ export const hashApplyMethods = {
         // sich hier, das gezeigte bleibt stehen.
         if (arg && this.showKapitelReviewCard && this.$store.nav.tree?.length
           && !this.$store.nav.tree.some(i => i.type === 'chapter' && String(i.id) === arg)) {
-          this.setStatus(this.t('app.entryGone'), false, 6000);
+          this._notifyGone('app.entryGone');
           this._replaceDeadHash(listTarget);
           break;
         }
         if (arg) this.kapitelReviewChapterId = String(arg);
-        if (!this.showKapitelReviewCard) await this.toggleKapitelReviewCard();
+        // Geöffnete Bewertung (#…/kapitel/<chapterId>/<reviewId>), ohne ID zugeklappt.
+        await this._applyReviewHash('kapitelReview', 'kapitelReviewOpen', '.card--kapitel', arg, parts[4]);
+        break;
+      case 'bewertung':
+        await this._applyReviewHash('bookReview', 'bookReviewOpen', '.card--review', this.$store.nav.selectedBookId, arg);
         break;
       case 'kommentare':
         // Direktlink aus der Benachrichtigungs-Mail: Kommentare eines

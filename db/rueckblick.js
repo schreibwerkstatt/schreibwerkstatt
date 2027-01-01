@@ -9,6 +9,7 @@ const { db } = require('./connection');
 require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
 const { parseJsonCol } = require('../lib/json-col');
+const { mapPaced } = require('../lib/yield-loop');
 
 // ── Endergebnis-Cache: Tagebuch-Rückblick (rueckblick.js) ─────────────────────
 // Single-Row pro (Buch, User, Zeitraum, Provider). pages_sig macht den Cache
@@ -58,9 +59,6 @@ const _listRueckblicke = db.prepare(
   `SELECT id, zeitraum, model, entry_count, created_at
    FROM tagebuch_rueckblicke WHERE book_id = ? AND user_email = ?
    ORDER BY created_at DESC, id DESC`
-);
-const _listRueckblickJson = db.prepare(
-  `SELECT id, result_json FROM tagebuch_rueckblicke WHERE book_id = ? AND user_email = ?`
 );
 const _getRueckblick = db.prepare(
   `SELECT id, book_id, zeitraum, result_json, model, entry_count, created_at
@@ -156,12 +154,14 @@ function _haystack(r) {
 }
 
 // IDs der Rückblicke eines Buchs, deren Inhalt `q` enthält (case-insensitiv).
-function searchRueckblickIds(bookId, userEmail, q) {
+// Zeile für Zeile gelesen und geparst, mit Pausen (lib/yield-loop.js): die
+// History wächst mit jedem Lauf und wird nicht bereinigt.
+async function searchRueckblickIds(bookId, userEmail, q) {
   const needle = String(q || '').trim().toLowerCase();
   if (!needle) return [];
-  return _listRueckblickJson.all(parseInt(bookId), userEmail || '')
-    .filter(row => _haystack(_parseResult(row)).includes(needle))
-    .map(row => row.id);
+  const ids = listRueckblicke(bookId, userEmail).map(row => row.id);
+  const hits = await mapPaced(ids, id => _haystack(getRueckblick(id, userEmail)?.result_json).includes(needle));
+  return ids.filter((_, i) => hits[i]);
 }
 
 function deleteRueckblick(id, userEmail) {
@@ -170,44 +170,32 @@ function deleteRueckblick(id, userEmail) {
 
 // Jüngster Rückblick je Zeitraum (user-spezifisch — tagebuch_rueckblicke ist
 // persönlich). Grundlage der Coverage (Kalender, Aktualität, Overview-Heatmap).
-const _RANKED = `
+// Ohne result_json: die Fensterfunktion läse sonst jedes Ergebnis der History mit.
+const _latestPerZeitraum = db.prepare(`
   WITH ranked AS (
-    SELECT id, zeitraum, created_at, checked_at, entry_count, result_json,
+    SELECT id, zeitraum, created_at, checked_at, entry_count,
            ROW_NUMBER() OVER (PARTITION BY zeitraum ORDER BY created_at DESC, id DESC) AS rn
     FROM tagebuch_rueckblicke
     WHERE book_id = ? AND user_email = ?
-  )`;
-const _latestPerZeitraum = db.prepare(
-  `${_RANKED} SELECT id, zeitraum, created_at, checked_at, entry_count FROM ranked WHERE rn = 1`
-);
-// Dasselbe samt Ergebnis, nur Monate — Quelle des Verlaufs über die Monate.
-const _latestMonthResults = db.prepare(
-  `${_RANKED} SELECT id, zeitraum, entry_count, result_json FROM ranked
-   WHERE rn = 1 AND length(zeitraum) = 7`
+  )
+  SELECT id, zeitraum, created_at, checked_at, entry_count FROM ranked WHERE rn = 1`
 );
 
 function latestRueckblickPerZeitraum(bookId, userEmail) {
-  return _latestPerZeitraum.all(bookId, userEmail);
+  return _latestPerZeitraum.all(parseInt(bookId), userEmail || '');
 }
 
-// Jüngster Rückblick je Zeitraum (Monat und Jahr) samt Ergebnis — Quelle des
-// Werkzeugs list_chapters mit `zeitraum` (Buch-Chat über ein Tagebuch).
-const _latestResults = db.prepare(
-  `${_RANKED} SELECT id, zeitraum, created_at, checked_at, entry_count, result_json FROM ranked WHERE rn = 1`
-);
-function latestRueckblickResults(bookId, userEmail) {
-  return _latestResults.all(parseInt(bookId), userEmail || '')
-    .map(row => ({ ...row, result_json: undefined, result: _parseResult(row) }));
-}
-
-function latestMonthRueckblickResults(bookId, userEmail) {
-  return _latestMonthResults.all(parseInt(bookId), userEmail || '')
-    .map(row => ({ id: row.id, zeitraum: row.zeitraum, entry_count: row.entry_count, result: _parseResult(row) }));
+// Dasselbe samt Ergebnis, nur Monate — Quelle des Verlaufs über die Monate.
+async function latestMonthRueckblickResults(bookId, userEmail) {
+  const months = latestRueckblickPerZeitraum(bookId, userEmail).filter(row => row.zeitraum.length === 7);
+  return mapPaced(months, row => ({
+    id: row.id, zeitraum: row.zeitraum, entry_count: row.entry_count,
+    result: getRueckblick(row.id, userEmail)?.result_json || null,
+  }));
 }
 
 module.exports = {
   latestRueckblickPerZeitraum,
-  latestRueckblickResults,
   latestMonthRueckblickResults,
   loadRueckblickCache,
   saveRueckblickCache,

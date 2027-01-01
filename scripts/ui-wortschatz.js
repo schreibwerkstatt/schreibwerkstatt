@@ -130,7 +130,7 @@ const EINZELVERBEN = `
   fragen füllen hervorheben ignorieren installieren klicken konfigurieren lesen melden mitlesen
   nachfassen nachholen normalisieren nummerieren ordnen planen platzieren rausrücken
   recherchieren rechnen rücken schreiben sperren spiegeln stellen transkribieren tönen
-  umbrechen umhängen umkehren umwandeln unterdrücken verdichten versuchen vervollständigen verwenden
+  umbrechen umhängen umkehren umwandeln unterdrücken tauschen verdichten versuchen vervollständigen verwenden
   verändern veröffentlichen vormerken wechseln weglassen weiterlesen zeichnen ziehen
   zu-/aufklappen zulassen zusammenstellen öffnen/schliessen
 `.trim().split(/\s+/);
@@ -191,6 +191,7 @@ const FESTE_TEXTE = [
 // ── Ausnahmen ────────────────────────────────────────────────────────────────
 // regel: Verb/Objekt (Feld `de`) bzw. 'englisch', 'ich', 'fest', oder '*'.
 const AUSNAHMEN = [
+  { key: 'sectionPeek.title', regel: 'unbekannt', grund: 'Name der Leiste, keine Aktion.' },
   { key: /^(?:publicPage|publicFeatures|landing)\./, regel: ['Komplettanalyse', 'Strang', 'Fundstück', 'Schauplatz'], grund: 'Werbetexte sprechen Leute an, die die App noch nicht kennen.' },
   { key: /^privacy\./, regel: '*', grund: 'Rechtstext, Wortlaut abgestimmt.' },
   { key: /^rueckblick\.|^tile\.tagebuchRueckblick|^help\.feat\.tagebuchRueckblick/, regel: 'Schauplatz', grund: 'Im Tagebuch sind es wirkliche Orte.' },

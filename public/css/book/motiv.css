@@ -136,18 +136,8 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  right: calc(var(--motiv-panel-w, 22rem) + var(--space-md) / 2 - 3px);
-  width: 6px;
-  cursor: col-resize;
-  background: transparent;
-  z-index: 1;
-  touch-action: none;
-  transition: background var(--transition-slow);
+  right: calc(var(--motiv-panel-w, 22rem) + (var(--space-md) - var(--col-resize-w)) / 2);
 }
-.motiv-panel-handle:hover,
-.motiv-panel-handle.dragging,
-.motiv-panel-handle:focus-visible { background: var(--color-accent-soft); }
-.motiv-panel-handle:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-ring-offset-inset); }
 
 /* Kopf der Brainstorm-Vorschläge. */
 .motiv-panel-heading {

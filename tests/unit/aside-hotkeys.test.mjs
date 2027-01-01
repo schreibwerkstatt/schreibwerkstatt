@@ -25,7 +25,7 @@ test('leere Markierung lässt den Entwurf unverändert', () => {
   assert.equal(quoteIntoDraft(undefined, '', q), '');
 });
 
-test('Kürzel greift nur mit ⌘/Strg+Shift auf der physischen Ziffer 1/2/8', () => {
+test('Kürzel greift nur mit ⌘/Strg+Shift auf der physischen Ziffer 1/2/8/9/0', () => {
   const calls = [];
   const root = {
     ...asideHotkeyMethods,
@@ -41,8 +41,10 @@ test('Kürzel greift nur mit ⌘/Strg+Shift auf der physischen Ziffer 1/2/8', ()
   root.handleAsideHotkey(ev({ ctrlKey: true, code: 'Digit1', key: '1' }));                 // ohne Shift: Browser-Tab
   root.handleAsideHotkey(ev({ ctrlKey: true, shiftKey: true, altKey: true, code: 'Digit1' })); // AltGr
   root.handleAsideHotkey(ev({ ctrlKey: true, shiftKey: true, code: 'Digit8' }));             // Ablage
+  root.handleAsideHotkey(ev({ ctrlKey: true, shiftKey: true, code: 'Digit9' }));             // Referenz
+  root.handleAsideHotkey(ev({ ctrlKey: true, shiftKey: true, code: 'Digit0' }));             // Abschnitt daneben
   root.handleAsideHotkey(ev({ ctrlKey: true, shiftKey: true, code: 'Digit4' }));
-  assert.deepEqual(calls, ['chat', 'ideen', 'ablage']);
+  assert.deepEqual(calls, ['chat', 'ideen', 'ablage', 'reference', 'peek']);
   assert.ok(e1.prevented && e2.prevented);
 });
 
@@ -73,10 +75,34 @@ test('canOpenPageAside: nur Notebook mit offenem Abschnitt, Chat zusätzlich mit
     canReview: () => true, currentPageEmpty: false };
   assert.equal(base.canOpenPageAside('chat'), true);
   assert.equal(base.canOpenPageAside('ideen'), true);
+  assert.equal(base.canOpenPageAside('reference'), true);
+  assert.equal({ ...base, focusActive: true }.canOpenPageAside('reference'), false);
   assert.equal({ ...base, focusActive: true }.canOpenPageAside('ideen'), false);
   assert.equal({ ...base, currentPage: null }.canOpenPageAside('ideen'), false);
   assert.equal({ ...base, showEditorCard: false }.canOpenPageAside('chat'), false);
   assert.equal({ ...base, currentPageEmpty: true }.canOpenPageAside('chat'), false);
   assert.equal({ ...base, currentPageEmpty: true }.canOpenPageAside('ideen'), true);
   assert.equal({ ...base, canReview: () => false }.canOpenPageAside('chat'), false);
+});
+
+test('⌘/Strg+Shift+7: zwischen den zwei letzten Leisten, gesperrte übersprungen', async () => {
+  const opened = [];
+  const root = {
+    ...asideHotkeyMethods, asideSlot: 'chat', asideRecent: ['chat', 'kontinuitaet', 'ideen'],
+    _asideOpen(s) { return this.asideSlot === s; },
+    canOpenPageAside: (s) => s !== 'kontinuitaet',
+    async openPageAsideFromKeyboard(s) { opened.push(s); this.asideSlot = s; },
+  };
+  await root.goLastAside();
+  root.asideSlot = null; root.asideRecent = [];
+  await root.goLastAside();
+  assert.deepEqual(opened, ['ideen', 'chat'], 'zweites Mal ohne Vorgeschichte');
+});
+
+test('⌘/Strg+Shift+Punkt: gross, wieder zurück; ohne offene Leiste geht die letzte gross auf', async () => {
+  const root = { ...asideHotkeyMethods, editorAsideOpen: true, asideZoom: false, async goLastAside() { this.editorAsideOpen = true; } };
+  await root.toggleAsideZoom(); assert.equal(root.asideZoom, true);
+  await root.toggleAsideZoom(); assert.equal(root.asideZoom, false);
+  root.editorAsideOpen = false;
+  await root.toggleAsideZoom(); assert.equal(root.asideZoom, true);
 });

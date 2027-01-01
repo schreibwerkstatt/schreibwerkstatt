@@ -29,6 +29,7 @@ export const CARD_REQUEST = Object.freeze({
   PAGE_CHAT_DRAFT:   'pageChatDraft',     // cards/chat-card.js (Frage fürs Eingabefeld, neues Gespräch)
   PAGE_CHAT_QUOTE:   'pageChatQuote',     // cards/chat-card.js (Markierung als Zitat ins Eingabefeld, laufendes Gespräch)
   IDEEN_QUOTE:       'ideenQuote',        // cards/ideen-card.js (Markierung als Zitat ins Ideen-Eingabefeld)
+  SECTION_PEEK:      'sectionPeek',       // cards/section-peek-card.js (Abschnitts-ID)
   BOOK_CHAT_DRAFT:   'bookChatDraft',     // cards/book-chat-card.js (Frage fürs Eingabefeld, neues Gespräch)
   BOOK_STATS_VIEW:   'bookStatsView',     // cards/book-stats-card.js ({ metric, range } einer Kachel)
   PDF_EXPORT_TAB:    'pdfExportTab',      // cards/pdf-export-card.js (activeTab)

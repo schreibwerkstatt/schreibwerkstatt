@@ -25,16 +25,7 @@
 }
 /* Web-Funde bringen lange Auszüge mit — vier Zeilen genügen zum Einordnen,
    den Volltext zeigt das Board nach dem Speichern. */
-.research-chat-proposal-snippet {
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
-}
-.research-chat-proposal-snippet--open {
-  display: block;
-  -webkit-line-clamp: unset;
-}
+.research-chat-proposal-snippet { --clamp-lines: 4; }
 .research-chat-proposal-more {
   display: block;
   margin-bottom: var(--space-xs);

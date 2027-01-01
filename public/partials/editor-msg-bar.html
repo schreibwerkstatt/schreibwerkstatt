@@ -21,6 +21,8 @@
               :class="{ 'edit-msg-btn--active': msgBarKind === k }"
               :aria-pressed="msgBarKind === k"
               @click="setMsgLineKind(k)"
+              :data-hotkey="msgTabDoes(k) ? 'msgSide' : null"
+              :data-hotkey-label="$app.t('editor.msg.switchSide')"
               :data-tip="$app.t('editor.msg.kind.' + k + 'Tip')"
               x-text="$app.t('editor.msg.kind.' + k)"></button>
     </template>

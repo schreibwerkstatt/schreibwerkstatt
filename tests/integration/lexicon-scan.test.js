@@ -209,3 +209,20 @@ test('Delta-Skip: Abschnitt wechselt das Kapitel bei gleicher Reihenfolge → ne
   assert.equal(job.result.skipped, false);
   assert.equal((await get(BOOK, OWNER)).json.outdated, false);
 });
+
+// Der Buchtext ging als Ganzes an den Worker, und zwei Wortlisten mit zehntausenden
+// Einträgen kamen zurück: beides kopiert der Hauptprozess am Stück (beim Tagebuch
+// 94 + 128 ms, npm run perf:server).
+test('Worker liest den Text selbst und gibt keine Wortlisten zurück', async () => {
+  const { TASKS } = require('../../lib/worker-task/tasks');
+  const orig = TASKS.analyzeLexicon.run;
+  let args; let result;
+  TASKS.analyzeLexicon.run = async (...a) => { args = a.slice(0, -1); result = await orig(...a); return result; };
+  try { await runScan(BOOK, true); } finally { TASKS.analyzeLexicon.run = orig; }
+  const textLen = db.prepare('SELECT SUM(LENGTH(body_html)) FROM pages WHERE book_id = ?').pluck().get(BOOK);
+  assert.ok(JSON.stringify(args).length < textLen / 2, 'Argumente tragen den Buchtext');
+  assert.deepEqual(Object.keys(result).filter(k => result[k] instanceof Map), []);
+  const freq = JSON.parse(db.prepare('SELECT freq_json FROM book_lexicon WHERE book_id = ?').pluck().get(BOOK));
+  assert.ok(Object.keys(freq).length > 50);
+  assert.ok(Object.values(freq).every(n => n >= 3));
+});

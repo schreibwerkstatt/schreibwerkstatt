@@ -17,6 +17,7 @@ const { normalizeUrls } = require('../../lib/research-validate');
 const { parseLeseprobe } = require('../../lib/leseprobe');
 const { isValidIsoDay } = require('../../lib/iso-day');
 const { localIsoDate } = require('../../lib/local-date');
+const { words } = require('../../lib/text-search');
 const subs = require('../../db/book-submissions');
 const publication = require('../../db/book-publication');
 
@@ -39,7 +40,7 @@ function _text(v, max) {
 }
 /** Vergleichsform eines Namens: klein, ohne Satzzeichen und doppelten Leerraum. */
 function nameKey(s) {
-  return String(s || '').toLocaleLowerCase('de').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  return words(s).join(' ');
 }
 
 /** Einreichung mit demselben Adressaten in diesem Buch (Vergleich über nameKey). */

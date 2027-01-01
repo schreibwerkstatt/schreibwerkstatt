@@ -65,7 +65,7 @@ function makeCtx() {
     showPdfExportCard: false,
     showBookOrganizerCard: false,
     showEditorCard: false,
-    asideSlot: null,
+    asideSlot: null, asideRecent: [],
     ideenScope: 'page',
     // resetView-Pflichtdaten
     bookReviewHistory: [],

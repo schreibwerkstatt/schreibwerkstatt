@@ -1,0 +1,34 @@
+<!-- @expects item -->
+<!-- Fusszeile der zugeklappten Recherche-Zeile: Herkunft, Verknuepfungen und Tags
+     in einer Zeile. Genau ein Link → Domain als Link auf die Seite; mehrere →
+     nur die Anzahl, die Liste samt Aktionen steht in der aufgeklappten Zeile
+     (recherche-item-urls.html). Ohne Link steht die Quellenangabe da.
+     Verknuepfungen sind hier Sprungziele ohne Entfernen-Knopf. -->
+<div class="research-item-foot" x-show="hasFoot(item)">
+  <template x-if="(item.urls || []).length === 1">
+    <a class="research-item-url" :href="item.urls[0].url" target="_blank" rel="noopener noreferrer" :data-tip="item.urls[0].url">
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#external-link"/></svg>
+      <span class="url-short truncate" x-text="urlHostText(item.urls[0])"></span>
+    </a>
+  </template>
+  <template x-if="(item.urls || []).length > 1">
+    <span x-text="$app.tn('recherche.foot.links', item.urls.length)"></span>
+  </template>
+  <template x-if="deadUrlCount(item)">
+    <span class="research-url-check research-url-check--dead" x-text="$app.tn('recherche.foot.dead', deadUrlCount(item))"></span>
+  </template>
+  <template x-if="item.source && !(item.urls || []).length">
+    <span class="research-item-foot-source truncate" x-text="item.source"></span>
+  </template>
+  <template x-for="link in (item.links || [])" :key="link.link_id">
+    <button type="button" class="entity-ref"
+            x-entity-ref="{ type: link.target_kind, id: link.ref_id ?? link.target_id, label: link.label }"></button>
+  </template>
+  <div x-data="{ ideaOwnerId: item.id }"><!-- @include ideen-backlinks --></div>
+  <template x-for="tag in footTags(item)" :key="tag">
+    <span class="research-tag internal-link" @click="filterByTag(tag)" x-text="tag"></span>
+  </template>
+  <template x-if="footTagRest(item).length">
+    <span :data-tip="footTagRest(item).join(', ')" x-text="'+' + footTagRest(item).length"></span>
+  </template>
+</div>

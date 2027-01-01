@@ -148,6 +148,39 @@ test.describe('Notebook — Nachrichtenverlauf', () => {
     await expect(bar).toBeHidden();
   });
 
+  // Nur wenn Tab dasselbe getan hätte wie der Klick.
+  test('Zeilenleiste: Kürzel-Hinweis nur beim Seitenwechsel einer einzelnen Zeile', async ({ page }) => {
+    await enterNotebookEdit(page);
+    const btn = (i) => page.locator('.edit-msg-bar .edit-msg-btn').nth(i);
+    const hint = page.locator('.shortcut-hint');
+    const expectNoHint = async () => { await page.waitForTimeout(400); await expect(hint).toHaveCount(0); };
+
+    await seed(page, THREAD, '.msg-in', 'end');
+    await expect(btn(0)).toHaveClass(/--active/);
+    await btn(0).click(); // schon Eingang
+    await expectNoHint();
+    await btn(1).click(); // Eingang → Ausgang
+    await expect(hint.locator('kbd')).toHaveText('Tab');
+    await expect(hint.locator('.shortcut-hint-label')).toHaveText(/^(Seite wechseln|Switch side):$/);
+    await expect(hint).toHaveCount(0, { timeout: 8000 });
+
+    await btn(2).click(); // Absender: kein Kürzel
+    await expectNoHint();
+    await btn(1).click(); // Absender → Ausgang: Tab ergäbe Eingang
+    await expectNoHint();
+
+    // Mehrere Zeilen: Tab dreht jede einzeln, der Klick gibt allen dieselbe Art.
+    await seed(page, THREAD, '.msg-in', 'end');
+    await page.evaluate(() => {
+      const lines = document.querySelectorAll('#editor-card .page-content-view--editing .msg-thread > p');
+      document.getSelection().setBaseAndExtent(lines[0].firstChild, 0, lines[1].firstChild, 2);
+    });
+    await page.waitForTimeout(400);
+    await btn(1).click();
+    expect(await readHtml(page)).not.toContain('class="msg-in"');
+    await expectNoHint();
+  });
+
   // Die Vollbild-Karte liegt als CSS-Overlay über <body>; der Tooltip-Layer muss
   // darüber liegen, sonst ist die Leiste sichtbar, ihr Tooltip aber verdeckt.
   test('Zeilenleiste: Tooltip bleibt im Vollbild sichtbar', async ({ page }) => {

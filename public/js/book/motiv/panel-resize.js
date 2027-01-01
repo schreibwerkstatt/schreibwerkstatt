@@ -42,5 +42,6 @@ export const panelResizeMethods = {
       reset: () => { this.motivPanelWidth = null; lsRemove(KEY); redraw(); },
     });
     handle.setAttribute('aria-label', window.__app.t('motiv.panel.resize'));
+    handle.dataset.tip = window.__app.t('colResize.tip');
   },
 };

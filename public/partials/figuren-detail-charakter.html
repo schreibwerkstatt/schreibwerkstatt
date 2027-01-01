@@ -7,7 +7,7 @@
      Schleifenvariable `f`; Root-Zugriffe laufen über `$app`.
 -->
 <!-- ===== Gruppe: Charakter (Innenleben + Entwicklung) ===== -->
-<section class="figur-group" x-show="f.motivation || f.konflikt || f.hintergrund || (f.arc && (f.arc.anfang || f.arc.ende || f.arc.wendepunkte?.length)) || $app.figurEntwicklungEigen(f) || f.eigenschaften?.length || f.schluesselzitate?.length">
+<section class="figur-group" x-ai-text="{ title: $app.t('figuren.title') + ' «' + f.name + '»' }" x-show="f.motivation || f.konflikt || f.hintergrund || (f.arc && (f.arc.anfang || f.arc.ende || f.arc.wendepunkte?.length)) || $app.figurEntwicklungEigen(f) || f.eigenschaften?.length || f.schluesselzitate?.length">
   <h4 class="figur-group-title" x-text="$app.t('figuren.group.charakter')"></h4>
   <div x-show="f.motivation" class="figur-detail-row">
     <span class="card-section-title card-section-title--inline" x-text="$app.t('figuren.field.motivation') + ' '"></span>

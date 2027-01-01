@@ -10,6 +10,7 @@ export const CHAT_IDEEN_MAX = 5;
 export const CHAT_IDEEN_AENDERUNGEN_MAX = 5;
 
 // Abschnitts-Chat: Textersetzungen und Titelvarianten —
-// routes/jobs/chat/shared.js VORSCHLAEGE_MAX / TITEL_VARIANTEN_MAX.
+// routes/jobs/chat/shared.js VORSCHLAEGE_MAX / KORREKTUREN_MAX (zählen extra) / TITEL_VARIANTEN_MAX.
 export const CHAT_VORSCHLAEGE_MAX = 8;
+export const CHAT_KORREKTUREN_MAX = 12;
 export const CHAT_TITEL_VARIANTEN_MAX = 5;

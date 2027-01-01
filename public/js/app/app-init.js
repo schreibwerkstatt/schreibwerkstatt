@@ -3,6 +3,7 @@
 // `this` ist zur Laufzeit die fertige Root-Komponente, daher greifen alle
 // gespreadeten Methoden/Getter/State-Felder ganz normal.
 import { installShortcutHints } from '../shortcut-hint.js';
+import { installFilterSearchHotkey } from '../filter-search-hotkey.js';
 import { fetchJson, configureTokenEstimate, configureAppTimezone, configureLocaleRegion, effectiveRegion, localeTag } from '../utils.js';
 import { pendingPrefs, flushPendingPrefs } from './pending-prefs.js';
 import { configurePrompts } from '../prompts.js';
@@ -63,6 +64,7 @@ export const appInitMethods = {
     // während der initialen Hash-Anwendung erfasst werden.
     this.setupFeatureUsageWatchers();
     installShortcutHints();
+    installFilterSearchHotkey(this, signal);
     setupSpellcheckDispatch(this);
     // Gliederungseinheit folgt dem Buchtyp des offenen Buchs (Blog/Journalismus:
     // Beitrag, Tagebuch: Eintrag). Erst das Modul (tRaw), dann der Store — der

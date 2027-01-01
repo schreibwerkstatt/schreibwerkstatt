@@ -1,8 +1,8 @@
 @layer components {
 /* === Aufgeklappte Zeile der Recherche-Liste ===
    Detailansicht (public/partials/recherche-item-detail.html, items.js#openDetail):
-   den Fund in der Zeile selbst LESEN — Volltext ungekappt, in Lesegrösse über
-   die volle Zeilenbreite, Bild gross statt als Rohdatei im neuen Tab — und dort
+   den Fund in der Zeile selbst LESEN — Volltext ungekappt, in Lesegrösse mit
+   begrenzter Zeilenlänge, Bild gross statt als Rohdatei im neuen Tab — und dort
    auch bearbeiten. Muster Figuren/Orte: Zeile klappt auf, kein Dialog. Anlegen
    ist ein Inline-Formular über der Liste (recherche-create.html). Akzentfarbe
    via var(--card-accent) (Mapping in card-accents.css). */
@@ -11,8 +11,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
-  padding-top: var(--space-sm);
-  border-top: 1px solid var(--color-border);
   /* Text in der offenen Zeile ist zum Markieren da, nicht zum Klicken. */
   cursor: auto;
 }
@@ -71,28 +69,25 @@
 
 /* ── Lesemodus ──────────────────────────────────────────────────────────── */
 /* Der eigentliche Grund für diese Ansicht: ein erfasster Artikel trägt bis zu
-   20 000 Zeichen. Lesegrösse und ruhige Zeilenhöhe über die volle Zeilenbreite.
+   20 000 Zeichen. Lesegrösse, ruhige Zeilenhöhe und begrenzte Zeilenlänge
+   (rund 75 Zeichen; `rem` statt `ch`, die Null ist in Inter breiter als der
+   Durchschnittsbuchstabe).
    Der Text kommt als gerendertes Markdown (itemBodyHtml): Absätze und
    Umbrüche liefert der Renderer, darum kein `pre-wrap`. */
 .research-detail__text {
+  --clamp-lines: 10;
   font-size: var(--font-size-reading);
   line-height: var(--lh-relaxed);
   color: var(--color-text);
   overflow-wrap: anywhere;
   hyphens: auto;
 }
-/* Gekappt in der Liste: ~10 Zeilen, unten ausgeblendet. Volltext per Umschalter.
-   max-height statt line-clamp — der Text besteht aus Block-Absätzen. */
 .research-detail__textwrap {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-xs);
-}
-.research-detail__text--clamped {
-  max-height: calc(10 * var(--lh-relaxed) * 1em);
-  overflow: hidden;
-  mask-image: linear-gradient(to bottom, #000 70%, transparent);
+  max-width: 35rem;
 }
 .research-detail__more { font-size: var(--font-size-sm); }
 .research-detail__text--quote {

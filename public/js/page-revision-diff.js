@@ -18,6 +18,7 @@ import { htmlToPlainText } from './html-text.js';
 import { parseBlocks } from './diff/html-blocks.js';
 import { markParts, partsToHtml, wordParts } from './diff/diff-parts.js';
 import { readableParts } from './diff/sentence-diff.js';
+import { bagSize, wordBag } from './shared/text-search/words.js';
 
 export { htmlToPlainText, parseBlocks };
 
@@ -61,11 +62,8 @@ const PAIR_MIN = 0.4;
 const PAIR_MAX_CELLS = 40000;
 
 function _wordBag(text) {
-  const bag = new Map();
-  for (const w of String(text).toLowerCase().match(/[\p{L}\p{N}]+/gu) || []) bag.set(w, (bag.get(w) || 0) + 1);
-  let n = 0;
-  for (const c of bag.values()) n += c;
-  return { bag, n };
+  const bag = wordBag(text);
+  return { bag, n: bagSize(bag) };
 }
 
 function _similarity(a, b) {

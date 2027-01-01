@@ -6,8 +6,7 @@
 const { _refToString } = require('../namen');
 const { hoechsteNummer } = require('../namens-karte');
 const { normName: _normalizeName, nameTokens: _nameTokens } = require('../../../../lib/name-normalize');
-const { escapeRegex } = require('../../../../lib/regex-escape');
-const { normalizeForQuoteMatch, quoteFoundIn } = require('../../../../lib/quote-verify');
+const { normalizeForQuoteMatch, quoteFoundIn, wordRegex } = require('../../../../lib/text-search');
 
 /** Welle 4 · #12 – Mode-Vote für Sozialschicht (lokale Modelle).
  *  Phase 2 (Konsolidierung) bei kleinen Modellen wählt die sozialschicht
@@ -71,9 +70,10 @@ function _looksLikeProperName(display) {
   return tokens.every(t => /^\p{Lu}/u.test(t));
 }
 
-/** Wörtliche Vorkommen als ganzes Wort (gross/klein wie geschrieben), höchstens `cap`. */
+/** Wörtliche Vorkommen als ganzes Wort (gross/klein wie geschrieben), höchstens `cap`.
+ *  Ohne Genitiv: der Beleg schützt vor erfundenen Figuren und bleibt darum streng. */
 function _countInText(text, name, cap) {
-  const re = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegex(name).replace(/\s+/g, '\\s+')}(?![\\p{L}\\p{N}])`, 'gu');
+  const re = wordRegex(name, { flexSpace: true, global: true });
   let n = 0;
   while (n < cap && re.exec(text)) n++;
   return n;

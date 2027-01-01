@@ -294,11 +294,11 @@ export const diaryCalendarMethods = {
   diaryNextPage() {
     return this._diaryNeighbor(1);
   },
-  _diaryNeighbor(delta) {
-    if (!this.currentPage) return null;
+  _diaryNeighbor(delta, id = this.currentPage?.id) {
+    if (id == null) return null;
     const sorted = this._diarySortedPages();
     if (!sorted.length) return null;
-    const idx = sorted.findIndex(p => p.id === this.currentPage.id);
+    const idx = sorted.findIndex(p => p.id === id);
     if (idx === -1) return null;
     const target = sorted[idx + delta];
     return target || null;

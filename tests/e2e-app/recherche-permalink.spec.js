@@ -87,3 +87,31 @@ test('recherche: Filter blendet die offene Zeile aus — URL verliert die ID', a
   await expect(row).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`#book/${bookId}/recherche$`));
 });
+
+test('recherche: das per Permalink geöffnete Fundstück steht als abgesetzter Block zwischen den Nachbarn', async ({ page }) => {
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  const ids = await seed(page, bookId, ['Block-Notiz A', 'Block-Notiz B', 'Block-Notiz C']);
+  const mid = ids[1];
+  await page.evaluate(([bid, id]) => { location.hash = `#book/${bid}/recherche/${id}`; }, [bookId, mid]);
+  const row = page.locator(`.recherche-list [data-research-id="${mid}"]`);
+  await expect(row.locator('.research-detail')).toBeVisible();
+
+  const geo = await row.evaluate((el) => {
+    const box = (n) => n.getBoundingClientRect();
+    const css = (n) => getComputedStyle(n);
+    const prev = el.previousElementSibling, next = el.nextElementSibling;
+    return {
+      above: box(el).top - box(prev).bottom,
+      below: box(next).top - box(el).bottom,
+      bg: css(el).backgroundColor, bgNext: css(next).backgroundColor,
+      edge: css(el).borderLeftColor, edgeNext: css(next).borderLeftColor,
+      frame: [css(el).borderTopWidth, css(el).borderRightWidth, css(el).borderBottomWidth],
+    };
+  });
+  expect(geo.above).toBeGreaterThanOrEqual(8);
+  expect(geo.below).toBeGreaterThanOrEqual(8);
+  expect(geo.bg).not.toBe(geo.bgNext);
+  expect(geo.edge).not.toBe(geo.edgeNext);
+  for (const w of geo.frame) expect(parseFloat(w)).toBeGreaterThan(0);
+});

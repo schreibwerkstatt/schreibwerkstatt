@@ -478,3 +478,34 @@ test('Jahresrückblick: Synthese ordnet Monats-Labels zu einem Thema, Belege ver
   assert.deepEqual(year.result.rueckblick.themen.map(t => [t.label, t.belege, t.haeufigkeit]),
     [['Kulturkritik', ['2024-01-10', '2024-02-10'], 2]]);
 });
+
+test('Umdatierter Eintrag: neuer KI-Lauf statt Cache-Treffer mit gestrichenen Belegen', async () => {
+  const BOOK_ID = 718;
+  const bodies = { '2024-05-07': '<p>Gleicher Text.</p>', '2024-05-08': '<p>Gleicher Text.</p>' };
+  ctx.mockAi.on((e) => e.schemaKeys.includes('zusammenfassung'), ({ prompt }) => {
+    const tag = /datum="([\d-]+)"/.exec(prompt)[1];
+    return { themen: [{ label: 'Umzug', belege: [tag] }], personen: [], orte: [], bemerkenswerteTage: [{ datum: tag, begruendung: 'x' }], zusammenfassung: 'Mai.' };
+  });
+  seedDiary(BOOK_ID, ['2024-05-07'], { bodies });
+  assert.equal((await runRb(BOOK_ID, '2024-05', 'a')).status, 'done');
+  seedDiary(BOOK_ID, ['2024-05-08'], { bodies }); // gleiche id, gleicher Text, anderer Name
+  const job = await runRb(BOOK_ID, '2024-05', 'b');
+  assert.equal(job.result.fromCache, false);
+  assert.deepEqual(job.result.rueckblick.themen.map(t => t.belege), [['2024-05-08']]);
+  assert.equal(job.result.rueckblick.bemerkenswerteTage.length, 1);
+});
+
+test('Jahr in einem einzigen Monat, zu gross: ein Stück überschreibt das Monats-Teilergebnis nicht', async () => {
+  const BOOK_ID = 719;
+  const gross = '<p>' + 'Heute war ein Tag. '.repeat(1900) + '</p>'; // ein Eintrag je Stück, aber unter dem Budget je Teil
+  const names = ['2024-06 Notizen', '2024-06-10', '2024-06-20', '2024-06-25'];
+  seedDiary(BOOK_ID, names, { bodies: Object.fromEntries(names.map(n => [n, gross])) });
+  ctx.mockAi.on((e) => e.schemaKeys.includes('zusammenfassung'), { ...rueckblickResponse('Teil.'), themen: [], bemerkenswerteTage: [] });
+  const sig = () => ctx.dbSchema.db.prepare(
+    "SELECT pages_sig FROM tagebuch_rueckblick_cache WHERE book_id = ? AND zeitraum = '2024-06#part'").get(BOOK_ID)?.pages_sig;
+  assert.equal((await runRb(BOOK_ID, '2024-06', 'm')).status, 'done');
+  const before = sig();
+  assert.ok(before);
+  assert.equal((await runRb(BOOK_ID, '2024', 'y')).status, 'done');
+  assert.equal(sig(), before);
+});

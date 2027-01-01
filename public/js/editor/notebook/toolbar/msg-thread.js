@@ -242,6 +242,7 @@ export const msgThreadMethods = {
     }
     this._msgLine = hit.line;
     this.msgBarKind = msgKind(hit.line);
+    this.msgBarMulti = !hit.range.collapsed && msgUnwrapTargets(hit.range, hit.editEl).length > 1;
     const rect = hit.line.parentNode.getBoundingClientRect();
     const bar = this.$refs?.msgBar;
     const h = bar?.offsetHeight || 32;
@@ -254,6 +255,12 @@ export const msgThreadMethods = {
     this.msgBarX = Math.round(rect.right);
     this.msgBarY = Math.round(top);
     this.msgBarShow = true;
+  },
+
+  // Täte Tab jetzt dasselbe wie der Knopf `kind`? Nur dann nennt der Klick das
+  // Kürzel. Mehrere Zeilen: Tab dreht jede einzeln, der Knopf setzt alle gleich.
+  msgTabDoes(kind) {
+    return !this.msgBarMulti && toggleMsgSide(this.msgBarKind) === kind;
   },
 
   // Klick in der Leiste. Die Knöpfe tragen @mousedown.prevent: Fokus und Caret

@@ -202,7 +202,7 @@ module.exports = {
     label: str('Name des Ziels zur Lesezeit; leer, wenn keiner.'),
   }, ['link_id', 'target_kind', 'target_id', 'label']),
   IdeeSource: obj({
-    kind: str('Herkunft (lib/ideen-status.js#IDEE_SOURCE_KINDS): vorschlagender Chat (`chat_page`, `chat_book`, `chat_research`, `chat_plot`, `chat_ideen`) oder Analyse-Befund (`chapter_review`, `book_review`, `continuity`, `redundancy`, `narrative_profile`, `plot_consistency`, `plot_abgleich`, `motif_consistency`, `draft_consistency`). Unbekannter Wert → Eintrag ignorieren.'),
+    kind: str('Herkunft (lib/ideen-status.js#IDEE_SOURCE_KINDS): vorschlagender Chat (`chat_page`, `chat_book`, `chat_research`, `chat_plot`, `chat_ideen`) oder Analyse-Befund (`chapter_review`, `book_review`, `continuity`, `redundancy`, `narrative_profile`, `plot_consistency`, `plot_abgleich`, `motif_consistency`, `draft_consistency`, `analysis_text`). Unbekannter Wert → Eintrag ignorieren.'),
     ref: nul(str('Schlüssel des Befunds innerhalb seiner Herkunft (nur Dubletten-Sperre, nicht zur Anzeige).')),
     created_at: ts('Wann diese Herkunft entstand (bei einer zusammengeführten Idee: wann der aufgegangene Teil angelegt wurde).'),
   }, ['kind', 'ref', 'created_at']),

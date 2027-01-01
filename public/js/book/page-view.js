@@ -525,7 +525,7 @@ export const pageViewMethods = {
     if (mark === activeLektoratMark()) return;
     if (!mark) { hideLektoratTip(); return; }
 
-    if (splitMQ.matches && this.checkDone) {
+    if (splitMQ.matches && this.checkDone && !this.findingsTucked) {
       // Split-Modus: Finding-Panel mitscrollen
       setActiveLektoratMark(mark);
       const idx = parseInt(mark.dataset.errorIdx);
@@ -542,7 +542,7 @@ export const pageViewMethods = {
   },
 
   handleMarkPointerLeave(e) {
-    if (splitMQ.matches && this.checkDone) return;
+    if (splitMQ.matches && this.checkDone && !this.findingsTucked) return;
     const related = e.relatedTarget;
     if (related && lektoratTipContains(related)) return;
     hideLektoratTip();

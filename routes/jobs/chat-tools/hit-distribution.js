@@ -1,20 +1,16 @@
 'use strict';
-// Trefferdeckel von search_passages: was dahinter liegt.
+// Trefferdeckel von search_passages: wie viele Treffer es gibt und wo sie liegen.
 //
-// Am Deckel bricht der Scan ab — die Liste zeigt die ersten Treffer in Scan-
-// Reihenfolge, nicht, wo die übrigen liegen. In einem Tagebuch mit Tausenden
-// Einträgen füllte so ein mehrdeutiges Wort aus einem Jahrgang («nüchtern» =
-// sachlich in alten Blogtexten) den ganzen Deckel, und das Modell schloss aus
-// dem Ausschnitt auf das Buch. Bei datierten Abschnitten zählt der Handler darum
-// alle Treffer (ohne Snippets, im selben Worker mit Zeitdeckel wie die Regex-Suche)
-// und meldet die Verteilung je Jahr — innerhalb eines einzigen Jahrs je Monat.
-// Häufungen sind dann mit `zeitraum` gezielt nachzusuchen; eine Phase, die sich
-// über Wochen zieht, zeigt sich genau als solche Häufung.
+// Die Liste zeigt eine Auswahl (hit-spread.js). Ohne Gesamtzahl und Verteilung
+// schloss das Modell aus dem Ausschnitt auf das Buch. Bei datierten Abschnitten
+// steht die Verteilung je Jahr — innerhalb eines einzigen Jahrs je Monat; Häufungen
+// sind dann mit `zeitraum` gezielt nachzusuchen. Sonst steht sie je Abschnitt mit
+// page_id, für die gezielte Nachsuche dort.
 
-const { htmlToPlainText } = require('../../../lib/html-text');
-const { mapPaced } = require('../../../lib/yield-loop');
-const { regexCount } = require('./regex-scan');
 const { datedPages, MAX_SEARCH_RESULTS } = require('./shared');
+
+const MAX_SECTIONS_LISTED = 40;
+const SECTION_NAME_CHARS = 60;
 
 /** Treffer je Abschnitt + Datierung → Verteilungstext. Pure, unit-getestet.
  *  @param {Map<number, number>} countsByPage  page_id → Trefferzahl
@@ -38,41 +34,57 @@ function bucketHits(countsByPage, edByPage) {
   return { unit: byMonth ? 'monat' : 'jahr', text: parts.join(', ') };
 }
 
-/** Klartexte aller Abschnitte, in Scheiben — es kann das ganze Buch sein. */
-const pageTexts = (pages) => mapPaced(pages, p => htmlToPlainText(p.body_html || ''));
-
-/** Verteilung aller Treffer über die durchsuchten Abschnitte — nur in Büchern
- *  mit datierten Abschnitten; `null` sonst oder am Zeitdeckel (dann fehlte ein
- *  Teil, und eine lückenhafte Verteilung wäre ein falscher Befund).
- *  `texts` (optional) = schon berechnete Klartexte, parallel zu `pages`. */
-async function hitDistribution(ctx, source, pages, texts = null) {
-  const dated = datedPages(ctx);
-  if (!dated.length || !pages.length) return null;
-  const all = texts || await pageTexts(pages);
-  const { counts, timeout } = await regexCount(source, all, ctx.jobSignal);
-  if (timeout) return null;
-  const byPage = new Map();
-  let total = 0;
-  for (const [t, n] of counts) { byPage.set(pages[t].page_id, n); total += n; }
-  const { unit, text } = bucketHits(byPage, new Map(dated.map(p => [p.page_id, p.ed])));
-  return {
-    total_matches: total,
-    pages_with_matches: byPage.size,
-    [unit === 'monat' ? 'matches_per_month' : 'matches_per_year']: text,
-  };
+/** «Name (page_id): Anzahl; …» in Scan-Reihenfolge. Gezählt werden Wortanfänge;
+ *  trifft das Muster nur im Wortinnern, alle Treffer. Pure. */
+function sectionList(pages, counts) {
+  const wordsOnly = [...counts.values()].some(c => c.n > c.inner);
+  const rows = [...counts].sort((a, b) => a[0] - b[0])
+    .map(([t, c]) => [pages[t], wordsOnly ? c.n - c.inner : c.n]).filter(([, n]) => n);
+  const parts = rows.slice(0, MAX_SECTIONS_LISTED)
+    .map(([p, n]) => `${String(p.page_name || '').slice(0, SECTION_NAME_CHARS)} (${p.page_id}): ${n}`);
+  const more = rows.length - parts.length;
+  return parts.join('; ') + (more > 0 ? `; … ${more} weitere Abschnitte` : '');
 }
 
-/** Felder am Trefferdeckel: `capped`, Verteilung (falls erhoben) und Hinweis. */
+/** Gesamtzahl und Verteilung aller Treffer; `counts` = Treffer je Index in `pages`. */
+function hitDistribution(ctx, pages, counts) {
+  let total = 0, inner = 0;
+  for (const c of counts.values()) { total += c.n; inner += c.inner; }
+  const head = {
+    total_matches: total,
+    pages_with_matches: counts.size,
+    ...(inner ? { inner_word_matches: inner } : {}),
+  };
+  if (pages.length < 2) return head;
+  const dated = datedPages(ctx);
+  if (!dated.length) return { ...head, matches_per_section: sectionList(pages, counts) };
+  const byPage = new Map([...counts].map(([t, c]) => [pages[t].page_id, c.n]));
+  const { unit, text } = bucketHits(byPage, new Map(dated.map(p => [p.page_id, p.ed])));
+  return { ...head, [unit === 'monat' ? 'matches_per_month' : 'matches_per_year']: text };
+}
+
+/** Felder am Trefferdeckel: `capped`, Verteilung und Hinweis. Ohne `dist` (Zeitdeckel
+ *  beim Zählen) ist unbekannt, was hinter der Liste liegt. */
 function cappedFields(maxResults, dist) {
   const more = maxResults < MAX_SEARCH_RESULTS ? ` oder max_results erhöhen (max. ${MAX_SEARCH_RESULTS})` : '';
-  const where = dist
-    ? ` Insgesamt ${dist.total_matches} Treffer in ${dist.pages_with_matches} Abschnitten — die Verteilung zeigt, wo sie liegen: Häufungen und die Zeiträume, die hier fehlen, mit zeitraum gezielt nachsuchen, statt aus den ersten Treffern auf das Buch zu schliessen; für eine Phase über mehrere Einträge die Einträge der Häufung lesen.`
-    : '';
+  if (!dist) {
+    return {
+      capped: true,
+      hint: `Trefferdeckel (max_results=${maxResults}) erreicht — weitere Treffer möglich, die Abschnitte nach dem letzten Treffer sind UNGEPRÜFT. Für eine Aussage «kommt nicht vor» das Muster enger fassen, per chapter_id/page_id/zeitraum eingrenzen${more}.`,
+    };
+  }
+  const inner = dist.inner_word_matches
+    ? ` ${dist.inner_word_matches} davon liegen im Wortinnern («Ford» in «überfordert») und stehen hinten an.` : '';
+  const where = dist.matches_per_section != null
+    ? 'Die Verteilung je Abschnitt zeigt, wo es vorkommt: Aussagen wie «nur in …» darauf stützen und Abschnitte, auf die es ankommt, mit page_id gezielt nachsuchen'
+    : dist.matches_per_year != null || dist.matches_per_month != null
+      ? 'Die Verteilung zeigt, wo sie liegen: Häufungen und die Zeiträume, die hier fehlen, mit zeitraum gezielt nachsuchen, statt aus der Auswahl auf das Buch zu schliessen; für eine Phase über mehrere Einträge die Einträge der Häufung lesen'
+      : 'Für die übrigen das Muster enger fassen';
   return {
     capped: true,
-    ...(dist || {}),
-    hint: `Trefferdeckel (max_results=${maxResults}) erreicht — weitere Treffer möglich, die Abschnitte nach dem letzten Treffer sind UNGEPRÜFT. Für eine Aussage «kommt nicht vor» das Muster enger fassen, per chapter_id/page_id/zeitraum eingrenzen${more}.${where}`,
+    ...dist,
+    hint: `Gezeigt sind ${maxResults} von ${dist.total_matches} Treffern — eine Auswahl${dist.pages_with_matches > 1 ? ', über die Abschnitte verteilt' : ''}; durchsucht ist alles.${inner} ${where}${more}.`,
   };
 }
 
-module.exports = { bucketHits, hitDistribution, pageTexts, cappedFields };
+module.exports = { bucketHits, sectionList, hitDistribution, cappedFields };

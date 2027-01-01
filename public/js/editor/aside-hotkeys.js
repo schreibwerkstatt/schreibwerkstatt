@@ -1,8 +1,12 @@
 // Tastaturweg in die Leiste neben dem Notebook-Editor: ⌘/Strg+Shift+1 =
 // Abschnitts-Chat, ⌘/Strg+Shift+2 = Ideen zum Abschnitt, ⌘/Strg+Shift+8 =
-// Ablage (docs/ablage.md; 3 bis 6 sind auf dem Mac Bildschirmfotos). Die Ablage hat
-// kein Eingabefeld, der Fokus geht in die Liste; steht eine Markierung, legt das
-// Kürzel sie ab statt zu öffnen (ablage/stash-hotkey.js). Gilt in Lese- und
+// Ablage (docs/ablage.md; 3 bis 6 sind auf dem Mac Bildschirmfotos),
+// ⌘/Strg+Shift+9 = Referenz-Panel, ⌘/Strg+Shift+0 = «Abschnitt daneben» (Fokus
+// auf dem Text, Tasten darin: cards/section-peek-card.js),
+// ⌘/Strg+Shift+7 = zur vorigen Leiste und zurück, ⌘/Strg+Shift+Punkt = Leiste kurz gross. Die Ablage hat kein Eingabefeld, der Fokus geht
+// in die Liste; steht eine Markierung, legt das Kürzel sie ab statt zu öffnen
+// (ablage/stash-hotkey.js). Im Referenz-Panel geht der Fokus auf den aktiven Reiter
+// (←/→ wechselt), eine Markierung bleibt unberührt. Gilt in Lese- und
 // Bearbeiten-Ansicht des Notebook-Editors, nicht im Focus-Editor (dort ist die
 // Leiste ausgeblendet) und nicht im Bucheditor.
 //
@@ -24,7 +28,7 @@ import { openCardWith, CARD_REQUEST } from '../cards/card-request.js';
 import { NORMAL_SELECTOR } from './shared/active-editor.js';
 import { focusWhenVisible } from '../utils/focus-when-visible.js';
 
-const SLOT_BY_CODE = { Digit1: 'chat', Digit2: 'ideen', Digit8: 'ablage' };
+const SLOT_BY_CODE = { Digit1: 'chat', Digit2: 'ideen', Digit8: 'ablage', Digit9: 'reference', Digit0: 'peek' };
 
 // Eingabefeld der jeweiligen Leiste (partials/chat.html bzw. ideen.html).
 const INPUT_SEL = {
@@ -32,13 +36,18 @@ const INPUT_SEL = {
   ideen: '#ideen-card .ideen-input',
   ablage: '#ablage-card .ablage-scroll',
   kontinuitaet: '#kontinuitaet-aside-card .kont-aside-scroll',
+  reference: '#reference-card .tabs-btn[aria-selected="true"]',
+  peek: '#section-peek-card .section-peek__body',
 };
 
 // Toggle je Leiste (Root-Methoden aus app-view/cards.js bzw. ideen).
-const TOGGLE_BY_SLOT = { chat: 'toggleChatCard', ideen: 'toggleIdeenCard', ablage: 'toggleAblageCard', kontinuitaet: 'toggleKontinuitaetAsideCard' };
+const TOGGLE_BY_SLOT = { chat: 'toggleChatCard', ideen: 'toggleIdeenCard', ablage: 'toggleAblageCard', kontinuitaet: 'toggleKontinuitaetAsideCard', reference: 'toggleReferenceCard', peek: 'toggleSectionPeekCard' };
 
-// Leisten ohne Eingabefeld: der Fokus geht in die Liste, kein Zitat.
-const LIST_SLOTS = new Set(['ablage', 'kontinuitaet']);
+// Leisten ohne Eingabefeld: der Fokus geht in die Liste bzw. auf den Reiter, kein Zitat.
+const LIST_SLOTS = new Set(['ablage', 'kontinuitaet', 'reference', 'peek']);
+
+// «Fokus schon in der Leiste», wo das Fokusziel nicht die ganze Leiste umfasst.
+const INSIDE_SEL = { reference: '#reference-card', peek: '#section-peek-card' };
 
 // Gemerkte Textstelle, an die Esc zurückführt. Bewusst Modul-Variablen statt
 // Alpine-State: eine Range im reaktiven Proxy wäre ein Fremdkörper, und
@@ -105,19 +114,46 @@ export const asideHotkeyMethods = {
     if (!this.showEditorCard || !this.currentPage || this.focusActive) return false;
     if (slot === 'chat') return !!this.canReview?.() && !this.currentPageEmpty;
     if (slot === 'kontinuitaet') return this.$store.kontinuitaet.openCount(this.currentPage.id) > 0;
-    return slot === 'ideen' || slot === 'ablage';
+    if (slot === 'peek') return (this.$store.nav.pages || []).length > 1;
+    return slot === 'ideen' || slot === 'ablage' || slot === 'reference';
   },
 
   _asideOpen(slot) {
     if (slot === 'chat') return !!this.showChatCard;
     if (slot === 'ablage') return !!this.showAblageCard;
     if (slot === 'kontinuitaet') return !!this.showKontinuitaetAsideCard;
+    if (slot === 'reference') return !!this.showReferenceCard;
+    if (slot === 'peek') return !!this.showSectionPeekCard;
     return !!this.showIdeenCard && this.ideenScope === 'page';
+  },
+
+  focusPageAside(slot) { _focusInput(slot); },
+
+  // Zur vorigen Leiste und wieder zurück; ist keine offen, geht die letzte auf.
+  // Ohne Vorgeschichte das häufigste Paar: Abschnitts-Chat und Ideen.
+  async goLastAside() {
+    const slot = [...this.asideRecent, 'chat', 'ideen'].find(s => !this._asideOpen(s) && this.canOpenPageAside(s));
+    if (slot) await this.openPageAsideFromKeyboard(slot, { fromPalette: true });
+  },
+
+  // Leiste kurz gross und wieder wie vorher, ohne die gewählte Breite anzufassen
+  // (`.aside-split--zoom`). Ist keine offen, geht die letzte gleich gross auf.
+  async toggleAsideZoom() {
+    if (this.editorAsideOpen) { this.asideZoom = !this.asideZoom; return; }
+    await this.goLastAside();
+    this.asideZoom = this.editorAsideOpen;
   },
 
   handleAsideHotkey(event) {
     if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.altKey) return;
     if (event.defaultPrevented) return; // Markierung abgelegt (ablage/stash-hotkey.js)
+    if (event.code === 'Digit7' || event.code === 'Period') {
+      if (!this.canOpenPageAside('ideen')) return;
+      event.preventDefault();
+      if (event.repeat) return;
+      if (event.code === 'Digit7') this.goLastAside(); else this.toggleAsideZoom();
+      return;
+    }
     const slot = SLOT_BY_CODE[event.code];
     if (!slot) return;
     if (!this.canOpenPageAside(slot)) return;
@@ -130,7 +166,7 @@ export const asideHotkeyMethods = {
   // «hingehen» (palette-card.js#activateItem).
   async openPageAsideFromKeyboard(slot, { fromPalette = false } = {}) {
     if (!this.canOpenPageAside(slot)) return;
-    const input = document.querySelector(INPUT_SEL[slot]);
+    const input = document.querySelector(INSIDE_SEL[slot] || INPUT_SEL[slot]);
     const open = this._asideOpen(slot);
     const inside = input && (document.activeElement === input || (LIST_SLOTS.has(slot) && input.contains(document.activeElement)));
     if (!fromPalette && open && inside) {
@@ -162,7 +198,8 @@ export const asideHotkeyMethods = {
     if (event?.isComposing) return;
     event?.preventDefault?.();
     event?.stopPropagation?.();
-    const editEl = document.querySelector(NORMAL_SELECTOR);
+    // In der Leseansicht kann der Schreibbereich versteckt im DOM stehen und nimmt keinen Fokus.
+    const editEl = this.editMode ? document.querySelector(NORMAL_SELECTOR) : null;
     // Erste noch gültige Stelle: ein gemerkter Rücksprung einer früheren Seite
     // ist abgehängt — dann die letzte Auswahl im aktuellen Text.
     const usable = (s) => s && s.range.startContainer.isConnected && _pageContentHost(s.range.startContainer);

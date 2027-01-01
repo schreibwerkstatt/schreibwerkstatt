@@ -201,6 +201,10 @@ const runResearchChatJob = makeAgenticChatJob({
       // Suchen und Seitenabrufe einer Runde laufen gleichzeitig und sind reine Lese-
       // Werkzeuge (in der final_answer-Runde nicht mehr ausgeführt).
       collectTools: ['propose_research_item', 'propose_idee', 'propose_submission'],
+      // Steht die Antwort schon als Text neben dem Vorschlag, schriebe die nächste Runde
+      // sie nochmals, ohne die Belege der API. Nicht auf SearXNG: dort belegt nur
+      // `final_answer.quellen` gelesene Seiten.
+      answerBesideCollect: !searxng,
       ...(searxng ? { parallelTools: WEB_TOOLS, readOnlyTools: new Set(WEB_TOOLS) } : {}),
       forceFinalInstruction: searxng ? RESEARCH_CHAT_FORCE_FINAL_INSTRUCTION_SEARXNG : RESEARCH_CHAT_FORCE_FINAL_INSTRUCTION,
       ctx: {

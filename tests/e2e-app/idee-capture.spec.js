@@ -1,10 +1,8 @@
 // «Als Pendenz festhalten» gegen die ECHTE App (siehe playwright.app.config.js):
-// Direktive `x-idee-capture` (Kontinuität) und Delegation im per `x-html`
-// gerenderten Review (Kapitel-Übersicht) schreiben über POST /ideen mit
-// Herkunft; der zweite Klick auf denselben Befund legt nichts an; das
+// Direktive `x-idee-capture` (Kontinuität) schreibt über POST /ideen mit Herkunft; der zweite Klick auf denselben Befund legt nichts an; das
 // Ideen-Board zeigt die Herkunft in Raster und Liste.
-// Das Dev-Seed-Buch hat keine Befunde — Kontinuitäts-Check und Review-Verlauf
-// kommen per Route-Interception mit den echten IDs des Seeds.
+// Das Dev-Seed-Buch hat keine Befunde — der Kontinuitäts-Check
+// kommt per Route-Interception mit den echten IDs des Seeds.
 
 const { test, expect } = require('../e2e/_helpers/fixtures');
 const { bootApp, selectSeededBook, json } = require('./_helpers/app');
@@ -80,44 +78,6 @@ test('Kontinuität → Pendenz am Abschnitt, Dublette gesperrt, Herkunft im Boar
     await boardCard.evaluate((el) => window.Alpine.$data(el).setView('list'));
     await expect(boardCard.locator(`tr[data-idee-row-id="${created[0]}"] .idee-source`)).toHaveText(label);
     await boardCard.evaluate((el) => window.Alpine.$data(el).setView('board'));
-  } finally {
-    await removeIdeen(page, created);
-  }
-});
-
-test('Kapitel-Übersicht: Schwäche per Delegation als Pendenz am Kapitel', async ({ page }) => {
-  await bootApp(page);
-  const bookId = await selectSeededBook(page);
-  const before = new Set((await board(page, bookId)).ideen.map(i => i.id));
-  const ch = await seedChapter(page);
-  await page.route(`**/history/chapter-reviews/${bookId}`, json({
-    [ch.id]: [{ id: 9, chapter_id: ch.id, reviewed_at: '2026-10-03T10:00:00.000Z', model: 'm1',
-      review_json: { gesamtnote: 4, gesamtnote_begruendung: 'b', zusammenfassung: 'Z', staerken: ['Dialoge'],
-        schwaechen: ['Mitte zieht sich <zäh>'], empfehlungen: [{ text: 'Kürzen', prio: 'hoch', kategorie: 'tempo' }], fazit: 'f' } }],
-  }));
-  let created = [];
-  try {
-    await page.evaluate((id) => { window.__app.kapitelReviewChapterId = String(id); return window.__app.toggleKapitelReviewCard(); }, ch.id);
-    const card = page.locator('.card--kapitel');
-    await card.locator('.history-item-open').click({ timeout: 20000 });
-    await expect(card.getByText('Mitte zieht sich <zäh>')).toBeVisible();
-    // Schwäche + Empfehlung tragen den Knopf, Stärken nicht.
-    await expect(card.locator('.bullet-list.pos .idee-capture-btn')).toHaveCount(0);
-    await expect(card.locator('.bullet-list.neg .idee-capture-btn')).toHaveCount(1);
-    await expect(card.locator('.rec-item .idee-capture-btn')).toHaveCount(1);
-
-    await card.locator('.bullet-list.neg .idee-capture-btn').click();
-    await expect(page.locator('.job-toast-msg')).toHaveText(await tr(page, 'ideen.capture.done'));
-    const mine = (await board(page, bookId)).ideen.filter(i => !before.has(i.id));
-    created = mine.map(i => i.id);
-    expect(mine).toHaveLength(1);
-    expect(mine[0]).toMatchObject({ chapter_id: ch.id, page_id: null, sources: [{ kind: 'chapter_review' }], content: 'Mitte zieht sich <zäh>' });
-
-    await card.locator('.rec-item .idee-capture-btn').click();
-    await expect(card.locator('.rec-item .idee-capture-btn')).toHaveClass(/idee-capture-btn--done/);
-    const after = (await board(page, bookId)).ideen.filter(i => !before.has(i.id));
-    created = after.map(i => i.id);
-    expect(after.map(i => i.content).sort()).toEqual(['Kürzen', 'Mitte zieht sich <zäh>']);
   } finally {
     await removeIdeen(page, created);
   }

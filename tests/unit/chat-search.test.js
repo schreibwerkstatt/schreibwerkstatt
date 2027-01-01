@@ -196,6 +196,26 @@ test('Werkzeug search_chat_history: laufendes Gespräch ausgenommen, Scope-Filte
   assert.equal(missing.errorKey, 'chat.toolError.missingParam');
 });
 
+// Mehrere Stichwörter, die keine Nachricht zusammen enthält: früher «kein Treffer», obwohl
+// das Thema besprochen war. Die Karten-Suche bleibt streng (alle Wörter).
+test('Werkzeug: ohne Nachricht mit allen Wörtern zählen Treffer mit einzelnen, ausgewiesen', async () => {
+  const { executeTool } = require('../../routes/jobs/chat-tools');
+  const ctx = { bookId: BOOK, userEmail: A, sessionId: null };
+  const q = 'Gewitter Regenbogenpresse Staumauer';
+  const r = await executeTool('search_chat_history', { query: q }, ctx);
+  assert.deepEqual(r.results.map(h => h.session_id), [sBook]);
+  assert.equal(r.partial_match, true);
+  assert.match(r.hint, /einzelne/);
+  const full = await executeTool('search_chat_history', { query: 'Gewitter Stimmung' }, ctx);
+  assert.equal(full.results.length, 1);
+  assert.equal(full.partial_match, undefined);
+  const none = await executeTool('search_chat_history', { query: 'Staumauer Regenbogenpresse' }, ctx);
+  assert.equal(none.count, 0);
+  assert.equal(none.partial_match, undefined);
+  const ui = await searchChatHistory({ bookId: BOOK, userEmail: A, query: q });
+  assert.equal(ui.hits.length, 0, 'Suche der Chat-Karten bleibt streng');
+});
+
 test('Recherche-, Plot- und Ideen-Chats: durchsuchbar, vektorisiert, im Werkzeug per scope wählbar', async () => {
   const { executeTool } = require('../../routes/jobs/chat-tools');
   const sRes = session('research');

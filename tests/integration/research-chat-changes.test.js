@@ -181,8 +181,27 @@ test('verwerfen + wieder öffnen über PATCH /research/chat-proposal; verworfen 
   assert.equal((await apply(mid, 0)).json.error_code, 'PROPOSAL_DISCARDED');
   await srv.api('PATCH', '/research/chat-proposal', { message_id: mid, index: 0, action: 'reopen' });
   assert.equal((await apply(mid, 0)).status, 200);
-  // Neue Fundstücke kennen kein Verwerfen.
-  assert.equal((await srv.api('PATCH', '/research/chat-proposal', { message_id: mid, index: 1, action: 'discarded' })).status, 404);
+});
+
+test('neues Fundstück: verwerfen, verworfen nicht speicherbar, wieder öffnen, gespeichert nicht verwerfbar', async () => {
+  const BOOK = 9121;
+  seedBookPage(BOOK);
+  const mid = message(BOOK, [{ kind: 'note', title: 'neu' }, { type: 'idee_create', fields: { content: 'x' } }]);
+  const patch = (index, action) => srv.api('PATCH', '/research/chat-proposal', { message_id: mid, index, action });
+  const save = () => srv.api('POST', '/research/chat-proposal', { message_id: mid, index: 0 });
+  assert.equal((await patch(0, 'discarded')).status, 200);
+  assert.equal(stored(mid)[0].status, 'discarded');
+  const blocked = await save();
+  assert.equal(blocked.status, 409, JSON.stringify(blocked.json));
+  assert.equal(blocked.json.error_code, 'PROPOSAL_DISCARDED');
+  assert.equal((await patch(0, 'reopen')).status, 200);
+  assert.equal((await save()).status, 200);
+  const late = await patch(0, 'discarded');
+  assert.equal(late.status, 409);
+  assert.equal(late.json.error_code, 'PROPOSAL_ALREADY_APPLIED');
+  assert.ok(stored(mid)[0].saved_item_id);
+  assert.equal(stored(mid)[0].status, undefined);
+  assert.equal((await patch(1, 'discarded')).status, 404, 'Ideen laufen über PATCH /ideen/chat-proposal');
 });
 
 test('PATCH /research/chat-proposal kennt nur Verwerfen/Wieder öffnen', async () => {

@@ -163,7 +163,7 @@ export function buildResearchProposalMemoryBlock(list = [], { toolNames, itemCou
     if (p.kind === 'change') return `- Änderung an Eintrag id=${p.item_id} «${p.title}»: ${p.what} — ${CHANGE_STATE[p.change_state] || CHANGE_STATE.open}`;
     const state = p.saved_item_id
       ? `gespeichert als Eintrag id=${p.saved_item_id}`
-      : (p.exists_item_id ? `nicht gespeichert (lag schon im Archiv als id=${p.exists_item_id})` : 'nicht gespeichert');
+      : p.discarded ? 'verworfen' : (p.exists_item_id ? `nicht gespeichert (lag schon im Archiv als id=${p.exists_item_id})` : 'nicht gespeichert');
     return `- «${p.title}» (${p.kind}) — ${state}`;
   });
   return (countLine ? `${countLine}\n\n` : '')

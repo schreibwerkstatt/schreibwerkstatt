@@ -9,7 +9,7 @@ Zwischenablage je Buch für Passagen, die für später aufgehoben werden — aus
 | **Notebook-Editor** | Lese- und Bearbeiten-Ansicht: Markierung in die Leiste ziehen oder kopieren und dort einfügen (Kopie, siehe [unten](#kopieren-und-ziehen)); Lesen: «In Ablage kopieren» in der [Lese-Bubble](notebook-editor.md#lese-bubble); Bearbeiten: Bubble-Menü «In Ablage kopieren», «In Ablage verschieben» und [«In anderen Abschnitt»](#direkt-in-einen-abschnitt) ([editor-toolbar.html](../public/partials/editor-toolbar.html)) | Leisten-Slot `ablage` neben dem Editor ([ablage.html](../public/partials/ablage.html)), ⌘/Strg+Shift+8, Palette `action.pageAblage`, Überlauf-Menü | Bearbeiten: an der Cursor-Position oder am Griff an die Ablegestelle gezogen, alle Bausteine |
 | **Bucheditor** | Knöpfe «kopieren» und «verschieben» in der Kopfleiste, aktiv bei Markierung im aktiven Abschnitt ([book-editor-ablage-actions.html](../public/partials/book-editor-ablage-actions.html)) | Panel in der rechten Spalte, im Wechsel mit der Kommentar-Leiste ([book-editor-ablage.html](../public/partials/book-editor-ablage.html)) | am Caret des aktiven Abschnitts, nur Fliesstext (siehe unten) |
 | **Focus-Editor** | — | — (Leiste im Fokusmodus ausgeblendet) | — |
-| **Jede andere Karte** (Chats, Recherche …) | Text aufs Panel ziehen oder dort mit ⌘/Strg+V einfügen; ⌘/Strg+Shift+8 | [schwebendes Panel](#überall-knopf-im-app-kopf) ([ablage-panel.html](../public/partials/ablage-panel.html)) | ins zuletzt benutzte Eingabefeld, als Klartext |
+| **Jede andere Karte** (Chats, Recherche …) | Text aufs Panel ziehen oder dort mit ⌘/Strg+V einfügen; ⌘/Strg+Shift+8 | [Panel unter dem Kopf-Knopf](#überall-knopf-im-app-kopf) ([ablage-panel.html](../public/partials/ablage-panel.html)) | ins zuletzt benutzte Eingabefeld, als Klartext |
 
 Der Focus-Editor ist stabilisiert ([stabilisiert.md](stabilisiert.md)) und hat keine Ablage.
 
@@ -25,11 +25,11 @@ Jeder Eintrag zeigt die Herkunft (Abschnitt als Entitäts-Referenz; «Ohne Herku
 
 Der Knopf neben Hilfe und Profil, ⌘/Strg+Shift+8 ohne Markierung und die Palette öffnen die Ablage auf jeder Karte, sobald ein Buch gewählt ist ([ablage/ablage-panel.js](../public/js/ablage/ablage-panel.js)). Es ist immer nur **eine** Ablage offen:
 
-- Im Bucheditor schaltet der Knopf dessen Panel, im Notebook-Editor die Leiste, solange sie frei ist. Steht dort der Abschnitts-Chat (oder Ideen, Referenz, Kontinuität), bleibt er, und die Ablage schwebt daneben.
-- Sonst geht das schwebende Panel auf. Es bleibt beim Klick daneben und beim Kartenwechsel offen, bis man es schliesst (Knopf, ×, Esc im Panel): wer zwischen Chat und Ablage hin- und herkopiert, klickt ständig daneben. Öffnet ein Editor seine eigene Ablage, geht es zu.
-- **Lage:** unter dem App-Kopf rechts; steht rechts eine Leiste (Recherche-Chat), links daneben, damit Verlauf und Eingabefeld frei bleiben. Im Vollbild einer Karte hängt es sich in den Top-Layer.
+- **Notebook-Editor:** immer die Leiste. Steht dort der Abschnitts-Chat (oder Ideen, Referenz, Kontinuität), nimmt die Ablage deren Platz ein; beim Schliessen (×, Knopf, Kürzel, Menü) steht die verdrängte Leiste wieder da wie vorher, der Chat mit Gespräch und Entwurf, ohne den Fokus zu nehmen (`closeAside` in [app-view/cards.js](../public/js/app/app-view/cards.js)). Wer dazwischen eine andere Leiste wählt oder den Abschnitt wechselt, bekommt sie nicht zurück.
+- **Bucheditor:** der Knopf schaltet dessen Panel.
+- **Jede andere Karte:** ein Panel unter dem Kopf-Knopf, das wie ein Menü wieder zuklappt: Klick daneben, Esc im Panel, ×, Knopf, Kartenwechsel und nach dem Einfügen. Aktionsmenü, Buchauswahl und Rückfrage der Ablage zählen nicht als daneben. Im Vollbild einer Karte hängt es sich in den Top-Layer. **Why:** über dem Text liegen bleiben soll nichts, worum man sich kümmern muss; ablegen geht auch bei geschlossener Ablage (Knopf unter der Chat-Antwort, Kürzel auf einer Markierung).
 
-**«Einfügen»** geht dorthin, wo zuletzt geschrieben wurde ([ablage/ablage-field.js](../public/js/ablage/ablage-field.js)): in das mehrzeilige Eingabefeld (Chat, Notiz, Fundstück) an die Schreibmarke, sonst in den offenen Editor wie aus dessen eigener Ablage. Ins Eingabefeld kommt Klartext, eine Zeile je Absatz; eine Passage ohne Text (nur Abbildung) ist dort gesperrt. Der Vermerk «eingefügt» bleibt weg und «Einfügen und aus Ablage löschen» ist gesperrt: im Feld steht erst ein Entwurf. Einen Ziehgriff hat das Panel nicht.
+**«Einfügen»** im Panel geht ins zuletzt benutzte mehrzeilige Eingabefeld (Chat, Notiz, Fundstück), an die Schreibmarke ([ablage/ablage-field.js](../public/js/ablage/ablage-field.js)). Dorthin kommt Klartext, eine Zeile je Absatz; eine Passage ohne Text (nur Abbildung) ist gesperrt. Der Vermerk «eingefügt» bleibt weg und «Einfügen und aus Ablage löschen» ist gesperrt: im Feld steht erst ein Entwurf. Einen Ziehgriff hat das Panel nicht. Neben dem Notebook-Editor geht «Einfügen» immer in den Text; für den Abschnitts-Chat die Passage kopieren.
 
 ## Ablegen und Einfügen
 
@@ -45,7 +45,7 @@ Code: [editor/notebook/edit/stash.js](../public/js/editor/notebook/edit/stash.js
 
 ## Kopieren und Ziehen
 
-Ziehen und Einfügen in die Leiste gibt es im Notebook-Editor (Lese- und Bearbeiten-Ansicht) und im [schwebenden Panel](#überall-knopf-im-app-kopf), nicht im Panel des Bucheditors. Jeder dieser Wege **kopiert**: der Text bleibt im Abschnitt, die Passage bleibt in der Ablage. Aus dem Text nehmen nur «In Ablage verschieben» und «In anderen Abschnitt» → «Verschieben».
+Ziehen und Einfügen in die Leiste gibt es im Notebook-Editor (Lese- und Bearbeiten-Ansicht) und im [Panel unter dem Kopf-Knopf](#überall-knopf-im-app-kopf), nicht im Panel des Bucheditors. Jeder dieser Wege **kopiert**: der Text bleibt im Abschnitt, die Passage bleibt in der Ablage. Aus dem Text nehmen nur «In Ablage verschieben» und «In anderen Abschnitt» → «Verschieben».
 
 | Richtung | Weg |
 |---|---|
@@ -68,7 +68,7 @@ Nur im Notebook-Editor (der Bucheditor zeigt den ganzen Stream, dort genügt Aus
 
 ## Per Tastatur ablegen
 
-⌘/Strg+Shift+8 kopiert den markierten Text in die Ablage, ohne sie zu öffnen, aus jeder Karte mit offenem Buch und Schreibrecht ([ablage/stash-hotkey.js](../public/js/ablage/stash-hotkey.js)). Ohne Markierung oder ohne Schreibrecht öffnet und schliesst es die Ablage (Notebook-Editor: Leiste, Bucheditor: Panel, sonst das [schwebende Panel](#überall-knopf-im-app-kopf)). Nicht im Focus-Editor.
+⌘/Strg+Shift+8 kopiert den markierten Text in die Ablage, ohne sie zu öffnen, aus jeder Karte mit offenem Buch und Schreibrecht ([ablage/stash-hotkey.js](../public/js/ablage/stash-hotkey.js)). Ohne Markierung oder ohne Schreibrecht öffnet und schliesst es die Ablage (Notebook-Editor: Leiste, Bucheditor: Panel, sonst das [Panel unter dem Kopf-Knopf](#überall-knopf-im-app-kopf)). Nicht im Focus-Editor.
 
 | Markiert in | Was abgelegt wird |
 |---|---|

@@ -46,7 +46,7 @@
     <!-- Filter-Leiste -->
     <div class="filter-bar">
       <span class="filter-search-wrap">
-        <input type="text" x-model="$store.catalogUi.szenenFilters.suche" :placeholder="$app.t('szenen.searchPlaceholder')" :aria-label="$app.t('szenen.searchPlaceholder')" class="filter-search-input">
+        <input data-hotkey="filterSearch" type="text" x-model="$store.catalogUi.szenenFilters.suche" :placeholder="$app.t('szenen.searchPlaceholder')" :aria-label="$app.t('szenen.searchPlaceholder')" class="filter-search-input">
         <button type="button" class="search-clear--icon" x-show="$store.catalogUi.szenenFilters.suche" @click="$store.catalogUi.szenenFilters.suche=''" :aria-label="$app.t('search.clear')" :data-tip="$app.t('search.clear')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
       </span>
       <!-- Zähler ohne stale-Szenen; die stehen unten mit eigenem Hinweis. -->
@@ -164,7 +164,7 @@
                existiert nur für die aufgeklappte Zeile — versteckt mitgerendert trug
                es den Grossteil der Knoten der Karte. -->
           <template x-if="$store.catalogUi.selectedSzeneId === s.id">
-          <div class="entity-detail">
+          <div class="entity-detail" x-ai-text="{ title: $app.t('szenen.title') + ' «' + s.titel + '»', pageId: s.page_id, chapterId: s.chapter_id }">
             <p x-show="s.kommentar" x-text="s.kommentar" class="entity-detail-text"></p>
             <p x-show="!s.stale && s.text_geaendert" class="card-hint">
               <span class="tag" x-text="$app.t('szenen.textChangedBadge')"></span>

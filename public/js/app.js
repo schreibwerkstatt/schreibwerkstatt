@@ -9,6 +9,7 @@ import { diaryCalendarMethods } from './book/diary-calendar.js';
 import { lektoratMethods } from './editor/lektorat.js';
 import { lektoratLiveMethods } from './editor/lektorat-live.js';
 import { lektoratUndoMethods } from './editor/lektorat-undo.js';
+import { findingsTuckMethods } from './editor/lektorat-tuck.js';
 // readNormalSnapshot/clearNormalSnapshot werden in editor-notebook-card.js via
 // notebook/card.js konsumiert (Restore-Lifecycle dort).
 import { kapitelReviewMethods } from './book/kapitel-review.js';
@@ -249,6 +250,7 @@ document.addEventListener('alpine:init', () => {
     ...lektoratMethods,
     ...lektoratLiveMethods,
     ...lektoratUndoMethods,
+    ...findingsTuckMethods,
     ...kapitelReviewMethods,
     ...figurenMethods,
     ...ereignisseMethods,

@@ -1,0 +1,45 @@
+<!-- @expects item -->
+<!-- KI-Verknuepfungsvorschlaege eines Fundstuecks, in der zugeklappten wie in der
+     aufgeklappten Zeile (der Job laesst sich aus dem Aktionsmenue auch zugeklappt
+     starten). Sie haengen an `suggestions[item.id]` — pro Fundstueck, nicht pro
+     Oberflaeche. -->
+<div class="research-suggestions" x-show="itemSuggestions(item)" x-cloak>
+  <div class="card-section-head">
+    <div class="card-section-title" x-text="$app.t('recherche.suggest.heading')"></div>
+    <button type="button" class="icon-btn icon-btn--ghost" @click="dismissSuggestions(item)"
+            :data-tip="$app.t('recherche.suggest.dismiss')" :aria-label="$app.t('recherche.suggest.dismiss')">
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
+    </button>
+  </div>
+  <template x-if="itemSuggestions(item) && itemSuggestions(item).length === 0">
+    <div class="muted-msg muted-msg--sm" x-text="$app.t('recherche.suggest.none')"></div>
+  </template>
+  <!-- Vorschlagskarte (DESIGN.md «Chat-Vorschlagskarte», «Werkstatt-Bedienvertrag»):
+       Übernehmen verknüpft, Verwerfen blendet aus (wiederherstellbar). -->
+  <div class="chat-vorschlaege">
+    <template x-for="(sg, i) in (itemSuggestions(item) || [])" :key="sg.target_kind + ':' + sg.target_id">
+      <div class="chat-vorschlag" :class="{ 'chat-vorschlag--applied': sg._state === 'applied', 'chat-vorschlag--discarded': sg._state === 'discarded' }">
+        <div class="chat-vorschlag-header">
+          <span class="chat-vorschlag-label" x-text="$app.t(sg._state === 'applied' ? 'recherche.suggest.applied' : 'recherche.suggest.label')"></span>
+          <span class="chat-vorschlag-actions">
+            <button type="button" class="icon-btn icon-btn--ghost icon-btn--success" x-show="!sg._state"
+              @click="acceptSuggestion(item, sg)" :disabled="busy"
+              :data-tip="$app.t('recherche.suggest.accept')" :aria-label="$app.t('recherche.suggest.accept')">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
+            </button>
+            <button type="button" class="icon-btn icon-btn--ghost" x-show="sg._state !== 'applied'"
+              @click="discardSuggestion(item, sg)"
+              :data-tip="sg._state === 'discarded' ? $app.t('recherche.suggest.restore') : $app.t('recherche.suggest.discard')" :aria-label="sg._state === 'discarded' ? $app.t('recherche.suggest.restore') : $app.t('recherche.suggest.discard')">
+              <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + (sg._state === 'discarded' ? 'rotate-ccw' : 'x')"/></svg>
+            </button>
+          </span>
+        </div>
+        <div class="chat-vorschlag-diff">
+          <div class="chat-vorschlag-title"><button type="button" class="entity-ref"
+               x-entity-ref="{ type: sg.target_kind, id: sg.ref_id ?? sg.target_id, label: sg.label }"></button></div>
+        </div>
+        <div class="chat-vorschlag-begruendung" x-show="sg.grund" x-text="sg.grund"></div>
+      </div>
+    </template>
+  </div>
+</div>

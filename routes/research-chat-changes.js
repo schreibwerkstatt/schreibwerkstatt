@@ -22,7 +22,7 @@
 //   400 NOTHING_TO_APPLY — der User hat alle Teile der Änderung geleert/weggelassen
 //
 // PATCH /research/chat-proposal — Verwerfen/Wieder öffnen (geteilte Fabrik
-// routes/chat-proposal-status.js), nur für diese drei Typen.
+// routes/chat-proposal-status.js), für diese drei Typen und neue Fundstücke (ohne `type`).
 //
 // Besitz über die Chat-Session (pro User), Buch-ACL `editor`.
 // Deep-Doc: docs/recherche-chat.md („Änderungen an bestehenden Einträgen").
@@ -140,11 +140,11 @@ router.post('/chat-proposal/apply', jsonBody, async (req, res) => {
   });
 });
 
-// Verwerfen / Wieder öffnen — nur die Änderungsvorschläge; neue Fundstücke
-// kennen kein Verwerfen, Ideen laufen über PATCH /ideen/chat-proposal.
+// Verwerfen / Wieder öffnen — neue Fundstücke (ohne `type`) und Änderungsvorschläge;
+// Ideen laufen über PATCH /ideen/chat-proposal.
 router.use('/', makeChatProposalStatusRouter({
   kinds: ['research'],
-  accepts: (p) => CHANGE_TYPES.has(p?.type),
+  accepts: (p) => !p?.type || CHANGE_TYPES.has(p.type),
   // Übernehmen läuft über POST /chat-proposal/apply (Server legt an); hier nur der Status.
   actions: ['discarded', 'reopen'],
 }));

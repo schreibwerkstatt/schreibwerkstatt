@@ -320,6 +320,31 @@ test('Recherche-Chat: ungeprüfte URL ist vorab abgewählt, Vorschlag fällt aus
   assert.deepEqual(ctx.researchSavableProposals(msg).map(x => x.pi), [1]);
 });
 
+test('Recherche-Chat: neues Fundstück verwerfen und wieder öffnen; verworfen fällt aus «Alle speichern»', async () => {
+  const { researchProposalMethods } = await import('../../public/js/chat/research-chat-proposals.js');
+  const ctx = { ...researchProposalMethods, _proposalRemovedUrls: {}, _proposalEdits: { '1:0': { title: 'P' } }, _proposalSaving: {} };
+  ctx.researchChatMessages = [{ id: 1, context_info: { proposals: [{ kind: 'fact', title: 'P', _error: 'alt' }, { kind: 'fact', title: 'Q' }] } }];
+  const msg = () => ctx.researchChatMessages[0];
+  responder = (url, opts) => {
+    const { action, index } = JSON.parse(opts.body);
+    const { _error: _e, status: _s, ...p } = msg().context_info.proposals[index];
+    return { body: { proposal: action === 'discarded' ? { ...p, status: 'discarded' } : p } };
+  };
+  calls = [];
+  await ctx.toggleDiscardResearchProposal(msg(), 0);
+  const sent = calls.find(c => c.url.includes('/research/chat-proposal'));
+  assert.equal(sent.opts.method, 'PATCH');
+  assert.deepEqual(JSON.parse(sent.opts.body), { message_id: 1, index: 0, action: 'discarded' });
+  assert.equal(ctx.isProposalDiscarded(msg(), 0), true);
+  assert.equal(ctx.isProposalOpen(msg(), 0), false);
+  assert.equal(ctx.proposalEdit(msg(), 0), null, 'Entwurf geschlossen');
+  assert.equal(msg().context_info.proposals[0]._error, undefined);
+  assert.deepEqual(ctx.researchSavableProposals(msg()).map(x => x.pi), [1]);
+  await ctx.toggleDiscardResearchProposal(msg(), 0);
+  assert.equal(ctx.isProposalOpen(msg(), 0), true);
+  assert.deepEqual(ctx._proposalSaving, {});
+});
+
 test('Abgleich: `failed` bekommt einen eigenen Hinweis', async () => {
   const { rechercheCrosscheckMethods } = await import('../../public/js/book/recherche/crosscheck.js');
   const c = card({ ...rechercheCrosscheckMethods, loadRecherche: async () => {} });
@@ -478,7 +503,7 @@ test('onlyArchivedHidden: nur ohne Filter und mit ausgeblendetem Archiv', () => 
 
 test('saveEdit ohne Änderung: kein PATCH, kein Undo-Schritt, Formular zu', async () => {
   const recorded = [];
-  const c = card({ draft: null, formError: '', _recordResearchEdit: (b, r) => recorded.push([b, r]) });
+  const c = card({ draft: null, formError: '', $nextTick() {}, _recordResearchEdit: (b, r) => recorded.push([b, r]) });
   const item = { id: 7, kind: 'note', title: 'Titel', body: 'Text', urls: [{ url: 'https://x.ch', label: '' }], source: '', tags: ['a'], links: [] };
   c.items = [item];
   c.detailItemId = 7;

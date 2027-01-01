@@ -13,8 +13,7 @@
 const MAX_PROMPT_WORDS = 200;
 
 const { genitiveSuffixSource } = require('../../lib/dictionary-forms');
-
-const _escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const { wordRegex } = require('../../lib/text-search');
 
 // Wörterbuch-Einträge ({ words, nouns } aus getCheckDict), die im Seitentext als
 // ganzes Wort vorkommen — bei Nomen auch im Genitiv (lib/dictionary-forms.js).
@@ -25,7 +24,7 @@ function dictionaryWordsOnPage(dict, text) {
   const found = new Map();
   for (const w of dict.words) {
     const suffix = dict.nouns.has(w) ? genitiveSuffixSource(w) : '';
-    const re = new RegExp(`(?<![\\p{L}\\p{N}])${_escRe(w)}${suffix}(?![\\p{L}\\p{N}])`, 'giu');
+    const re = wordRegex(w, { suffix, global: true, ignoreCase: true });
     for (const m of text.matchAll(re)) {
       const key = m[0].toLowerCase();
       if (!found.has(key)) found.set(key, m[0]);

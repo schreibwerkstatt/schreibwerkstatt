@@ -57,6 +57,7 @@ Diese Regeln setzt ein Hook ([.claude/settings.json](.claude/settings.json), [sc
 | Neue Sicherheitslücke in einem Produktionspaket | CI-Schritt «Abhängigkeiten» meldet, blockt nicht; lokal `npm run audit:deps` | [scripts/audit-deps.js](scripts/audit-deps.js) |
 | App-Spec ab 3 Tests teilt sich eine App (`_helpers/warm-app`), kein eigener Import von `repo/content.js`; Altbestand darf nur schrumpfen | [app-spec-cost.test.mjs](tests/unit/app-spec-cost.test.mjs) | [docs/testing.md](docs/testing.md#eine-app-je-spec-datei) |
 | Unit-Tests vor dem Commit | `stop-run-unit-tests.js` (Turn-Ende) | unten, „Tests" |
+| Wörter, Namen und Zitate im Text finden nur über `text-search` (Server [lib/text-search.js](lib/text-search.js), Browser `shared/text-search/`) | [text-search-single-place.test.mjs](tests/unit/text-search-single-place.test.mjs) | [lib/CLAUDE.md](lib/CLAUDE.md) |
 | Kapitel/Abschnitte in Filtern + KI-Namensauflösung nur per ID (`kapitelId`/`seiteId`, `chapterNameMap`) | [chapter-filter-ids.test.mjs](tests/unit/chapter-filter-ids.test.mjs) | [docs/chapter-hierarchy.md](docs/chapter-hierarchy.md#kapitel-und-abschnitte-per-id-nie-per-name) |
 | Geteiltes UI-Muster: ein Kern + eine Optik, Karten liefern nur Daten/Geometrie/Farbe; jeder `*-single-place`-Gate in einer Kontextdatei verlinkt | [single-place-registry.test.mjs](tests/unit/single-place-registry.test.mjs) | [DESIGN.md](DESIGN.md#ein-muster-ein-ort) |
 | Editor-/Chat-/Kommentar-Mehrdeutigkeit im Prompt | `prompt-disambiguation.js` (injiziert Hinweis) | oben, „Bevor du anfängst" |

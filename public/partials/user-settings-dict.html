@@ -48,7 +48,7 @@
           <template x-if="dictEntries.length">
             <div class="filter-bar lt-dict-search">
               <span class="filter-search-wrap">
-                <input type="text" class="filter-search-input filter-search-input--wide"
+                <input data-hotkey="filterSearch" type="text" class="filter-search-input filter-search-input--wide"
                        x-model="dictFilter"
                        :placeholder="$app.t('spellcheck.dict.searchPlaceholder')"
                        :aria-label="$app.t('spellcheck.dict.searchPlaceholder')">

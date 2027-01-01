@@ -60,7 +60,7 @@ function mergeProposal(p, edits = {}) {
 // POST /research/chat-proposal
 // Body: { message_id, index, edits?: { title, body, kind, tags[], urls[] },
 //         link?: { target_kind: 'page'|'chapter', target_id }, allow_duplicate? }
-// 200 { item, proposal } · 409 DUPLICATE_URL { existing_id } · 409 ALREADY_SAVED { item_id }
+// 200 { item, proposal } · 409 DUPLICATE_URL { existing_id } · 409 ALREADY_SAVED { item_id } · 409 PROPOSAL_DISCARDED
 router.post('/chat-proposal', jsonBody, (req, res) => {
   const ctx = openProposal(req, res, RESEARCH_KIND);
   if (!ctx) return;
@@ -74,6 +74,8 @@ router.post('/chat-proposal', jsonBody, (req, res) => {
   if (p.saved_item_id && db.prepare('SELECT 1 FROM research_items WHERE id = ? AND book_id = ?').get(p.saved_item_id, bookId)) {
     return res.status(409).json({ error_code: 'ALREADY_SAVED', item_id: p.saved_item_id, params: { item_id: p.saved_item_id } });
   }
+  // In einem anderen Tab verworfen: erst wieder öffnen, statt still anzulegen.
+  if (p.status === 'discarded') return res.status(409).json({ error_code: 'PROPOSAL_DISCARDED' });
 
   const fields = mergeProposal(p, req.body?.edits);
   if (!fields.title && !fields.body && !fields.urls.length) return res.status(400).json({ error_code: 'EMPTY' });

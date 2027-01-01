@@ -35,11 +35,13 @@ const { throwIfAborted } = require('../../lib/abort.js');
 
 const rueckblickRouter = express.Router();
 
-// Inhalts-Signatur der Einträge: id + Hash des Texts. Bewusst nicht updated_at —
-// ein Speichern ohne Textänderung soll keinen neuen KI-Call auslösen.
+// Inhalts-Signatur der Einträge: id + Hash aus Name und Text. Der Name gehört
+// dazu, weil er den Eintrag datiert: nach einem Umdatieren zeigten die Belege des
+// alten Ergebnisses ins Leere und fielen der Belegprüfung zum Opfer. Bewusst nicht
+// updated_at — ein Speichern ohne Änderung soll keinen neuen KI-Call auslösen.
 function _contentSig(entries) {
   return entries
-    .map(e => `${e.id}:${crypto.createHash('sha1').update(e.text || '').digest('hex').slice(0, 16)}`)
+    .map(e => `${e.id}:${crypto.createHash('sha1').update(`${e.titel || ''}\n${e.text || ''}`).digest('hex').slice(0, 16)}`)
     .sort().join('|');
 }
 
@@ -56,6 +58,9 @@ const _partSig = (entries, cacheVersion) => `${_contentSig(entries)}||part||${ca
 // alles in einen Monat (Monats-Zeitraum oder Jahr mit nur einem belegten Monat),
 // werden die Einträge größenbasiert gechunkt — so bleibt auch ein einzelner
 // überlanger Monat unter dem Per-Chunk-Budget (byMonth.size == 1 → kein Split).
+// `month` kennzeichnet einen ganzen Monat (Teilergebnis im Cache). Am Label wäre er
+// nicht zu erkennen: ein Stück aus nur einem aufs Monat datierten Eintrag trägt
+// dasselbe «2006-12».
 // Ein für sich zu großer Einzeleintrag bildet notfalls eine eigene Gruppe.
 function _chunkGroups(entries, z, perChunkLimit) {
   const byMonth = new Map();
@@ -65,7 +70,9 @@ function _chunkGroups(entries, z, perChunkLimit) {
     byMonth.get(key).push(e);
   }
   if (byMonth.size > 1) {
-    return [...byMonth.keys()].sort().map(key => ({ label: key, entries: byMonth.get(key) }));
+    return [...byMonth.keys()].sort().map(key => ({
+      label: key, entries: byMonth.get(key), month: MONTH_KEY_RE.test(key),
+    }));
   }
   return _sizeChunks(entries, perChunkLimit);
 }
@@ -99,7 +106,7 @@ async function runRueckblickJob(jobId, bookId, userEmail, zeitraum) {
     const prompts = await getPrompts(userEmail);
     const {
       buildRueckblickPrompt, buildRueckblickReducePrompt,
-      SCHEMA_RUECKBLICK, SCHEMA_RUECKBLICK_SYNTH, PROMPTS_VERSION,
+      SCHEMA_RUECKBLICK, SCHEMA_RUECKBLICK_SYNTH, RUECKBLICK_PROMPT_REV, PROMPTS_VERSION,
     } = prompts;
     const { SYSTEM_RUECKBLICK_BLOCKS: SYSTEM_RUECKBLICK } = await getBookPrompts(bookId, userEmail);
 
@@ -109,7 +116,7 @@ async function runRueckblickJob(jobId, bookId, userEmail, zeitraum) {
     const model = applyTierAiOverrides(jobId, 'rueckblick', effectiveProvider, logger);
     const effortSig = applyEffortSetting('ai.claude.effort.rueckblick', effectiveProvider, logger, 'Rückblick');
     const { singlePass: SINGLE_PASS_LIMIT, perChunk: PER_CHUNK_LIMIT } = chunkLimitsFor(effectiveProvider);
-    const cacheVersion = `${model}${effortSig}:${PROMPTS_VERSION || ''}`;
+    const cacheVersion = `${model}${effortSig}:${PROMPTS_VERSION || ''}:r${RUECKBLICK_PROMPT_REV}`;
 
     // Optionaler Entitäts-Kontext (verbessert Personen-/Orts-Verknüpfung, kein Muss).
     // Pro Entität Name + kompakte Info (Rolle/Beruf/Alias bzw. Typ/Land) — hilft
@@ -198,7 +205,7 @@ async function runRueckblickJob(jobId, bookId, userEmail, zeitraum) {
       // Eine Rest-Gruppe (Einträge nur mit Jahr) hat kein Teilergebnis und wird
       // gerechnet; sie verwirft die Teilergebnisse der Monate nicht.
       const groups = _chunkGroups(entries, z, PER_CHUNK_LIMIT);
-      const isMonthGroup = (g) => MONTH_KEY_RE.test(g.label);
+      const isMonthGroup = (g) => g.month === true;
       const byMonth = z.month == null && groups.length > 1 && groups.some(isMonthGroup);
       const cachedParts = byMonth
         ? groups.map(g => (isMonthGroup(g)
@@ -245,7 +252,7 @@ async function runRueckblickJob(jobId, bookId, userEmail, zeitraum) {
             buildRueckblickPrompt(g.entries, { zeitraum: g.label, figuren, orte }),
             SYSTEM_RUECKBLICK, fromPct, toPct, 2000, 0.25, null, effectiveProvider, SCHEMA_RUECKBLICK,
           );
-          const part = verifyRueckblickBelege(mr, g.entries).result;
+          const part = (await verifyRueckblickBelege(mr, g.entries)).result;
           if (byMonth && !split && isMonthGroup(g)) saveRueckblickCache(bookIdInt, email, _partKey(g.label), _partSig(g.entries, cacheVersion), part, effectiveProvider);
           partResults.push({ ...part, monat: g.label });
         }
@@ -256,7 +263,7 @@ async function runRueckblickJob(jobId, bookId, userEmail, zeitraum) {
         // Monaten bis zu 96 Labels, die nur bei exakt gleichem Wortlaut verschmelzen).
         const merged = mergeRueckblickFacets(partResults);
         const synth = await aiCall(jobId, tok,
-          buildRueckblickReducePrompt(partResults, { zeitraum, vorblick, merged }),
+          buildRueckblickReducePrompt(partResults, { zeitraum, vorblick, merged, anzahl: entries.length, zeichen: totalChars }),
           SYSTEM_RUECKBLICK, 88, 97, 3000, 0.25, null, effectiveProvider, SCHEMA_RUECKBLICK_SYNTH,
         );
         r = {
@@ -274,7 +281,7 @@ async function runRueckblickJob(jobId, bookId, userEmail, zeitraum) {
 
     // Belege gegen die vorgelegten Eintragsdaten prüfen — auch bei Cache-HIT,
     // damit ältere, ungeprüft gecachte Ergebnisse nachgezogen werden.
-    const verified = verifyRueckblickBelege(r, entries);
+    const verified = await verifyRueckblickBelege(r, entries);
     if (verified.dropped) logger.info(`Rückblick «${zeitraum}»: ${verified.dropped} unbelegte Angabe(n) verworfen.`);
     const zuLang = overlongLabels(verified.result.themen);
     if (zuLang.length) logger.info(`Rückblick «${zeitraum}»: ${zuLang.length} Themen-Label(s) über ${THEMEN_LABEL_MAX_WORDS} Wörter: ${zuLang.map(l => `«${l}»`).join(', ')}`);

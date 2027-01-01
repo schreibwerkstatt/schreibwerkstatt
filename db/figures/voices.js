@@ -15,4 +15,12 @@ function listFigureVoices(bookId, userEmail) {
      ORDER BY f.sort_order, f.id`).all(bookId, userEmail || null);
 }
 
-module.exports = { listFigureVoices };
+/** Abschnitte, die eine Figur am häufigsten nennen (Erwähnungs-Index), häufigste zuerst. */
+function pagesNamingFigure(figureId, { excludePageId = null, limit = 3 } = {}) {
+  return db.prepare(`
+    SELECT page_id FROM page_figure_mentions
+     WHERE figure_id = ? AND page_id IS NOT ?
+     ORDER BY count DESC, page_id LIMIT ?`).all(figureId, excludePageId, limit).map(r => r.page_id);
+}
+
+module.exports = { listFigureVoices, pagesNamingFigure };

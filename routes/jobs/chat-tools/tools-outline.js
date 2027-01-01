@@ -21,7 +21,7 @@
 const contentStore = require('../../../lib/content-store');
 const { listChaptersWithStats, listPagesWithStats } = require('../../../db/book-chat/catalog');
 const { summaryMap, STALE_MARK } = require('../../../db/page-summaries');
-const { latestRueckblickResults } = require('../../../db/rueckblick');
+const { latestRueckblickPerZeitraum, getRueckblick } = require('../../../db/rueckblick');
 const { listPageNamesForBook } = require('../../../db/content-names');
 const { parseDateRange, buildRueckblickCoverage } = require('../rueckblick-dates');
 const {
@@ -81,22 +81,26 @@ function _subtreeIds(outline, rootId) {
 
 /** Rückblicke des Users, deren Zeitraum den Bereich überlappt — verdichtet. */
 function _rueckblickeFor(ctx, range) {
-  const rows = latestRueckblickResults(ctx.bookId, ctx.userEmail || '');
+  const email = ctx.userEmail || '';
+  const rows = latestRueckblickPerZeitraum(ctx.bookId, email);
   if (!rows.length) return [];
   const cov = buildRueckblickCoverage(listPageNamesForBook(ctx.bookId), rows);
   const out = [];
-  for (const r of rows) {
+  for (const r of [...rows].sort((a, b) => a.zeitraum.localeCompare(b.zeitraum))) {
+    if (out.length >= RUECKBLICK_MAX) break;
     const span = parseDateRange(r.zeitraum);
-    if (!span || span.to < range.from || span.from > range.to || !r.result) continue;
+    if (!span || span.to < range.from || span.from > range.to) continue;
+    const result = getRueckblick(r.id, email)?.result_json;
+    if (!result) continue;
     const bucket = (r.zeitraum.length === 7 ? cov.months : cov.years)[r.zeitraum];
     out.push({
       zeitraum: r.zeitraum,
       ...(bucket?.rueckblick?.stale ? { stale: true } : {}),
-      themen: (r.result.themen || []).map(t => t?.label).filter(Boolean),
-      zusammenfassung: clip(String(r.result.zusammenfassung || ''), RUECKBLICK_TEXT_CHARS),
+      themen: (result.themen || []).map(t => t?.label).filter(Boolean),
+      zusammenfassung: clip(String(result.zusammenfassung || ''), RUECKBLICK_TEXT_CHARS),
     });
   }
-  return out.sort((a, b) => a.zeitraum.localeCompare(b.zeitraum)).slice(0, RUECKBLICK_MAX);
+  return out;
 }
 
 async function tool_list_chapters(input, ctx) {

@@ -23,7 +23,7 @@ useTmpDb('chat-idee-proposals');
 const schema = require('../../db/schema');
 const { db } = require('../../db/connection');
 const { normalizeChatIdeeProposals, normalizeChatIdeeUpdates, MAX_CHAT_IDEE_PROPOSALS, MAX_CHAT_IDEE_UPDATES } = require('../../lib/chat-idee-proposals');
-const { _parseChatResponse, VORSCHLAEGE_MAX, TITEL_VARIANTEN_MAX } = require('../../routes/jobs/chat/shared');
+const { _parseChatResponse, capVorschlaege, VORSCHLAEGE_MAX, KORREKTUREN_MAX, TITEL_VARIANTEN_MAX } = require('../../routes/jobs/chat/shared');
 const { researchIdeeProposals } = require('../../routes/jobs/research-chat-helpers');
 
 const BOOK = 880101;
@@ -297,9 +297,20 @@ test('Verlauf nennt Ideen-Änderungen mit Status', () => {
   assert.match(txt, /2\. \[verworfen\] Änderung an Idee #8: Text → Neu/);
 });
 
+test('Korrekturen zählen nicht gegen den Deckel der übrigen Vorschläge', () => {
+  const stil = Array.from({ length: 9 }, (_, i) => ({ original: `s${i}`, ersatz: 'x', typ: i % 2 ? 'stil' : undefined }));
+  const korrekturen = Array.from({ length: 13 }, (_, i) => ({ original: `k${i}`, ersatz: 'x', typ: 'korrektur' }));
+  const { vorschlaege, dropped } = capVorschlaege([...stil, ...korrekturen]);
+  assert.equal(vorschlaege.filter(v => v.typ === 'korrektur').length, KORREKTUREN_MAX);
+  assert.equal(vorschlaege.filter(v => v.typ !== 'korrektur').length, VORSCHLAEGE_MAX);
+  assert.equal(dropped, 2);
+  assert.equal(vorschlaege[0].original, 's0', 'Reihenfolge bleibt');
+});
+
 test('Prompt-Deckel == Server-Deckel (Ideen in Abschnitts-, Buch-, Recherche-Chat; Ersetzungen + Titel im Abschnitts-Chat)', async () => {
-  const { CHAT_IDEEN_MAX, CHAT_IDEEN_AENDERUNGEN_MAX, CHAT_VORSCHLAEGE_MAX, CHAT_TITEL_VARIANTEN_MAX } = await import('../../public/js/prompts/chat-caps.js');
+  const { CHAT_IDEEN_MAX, CHAT_IDEEN_AENDERUNGEN_MAX, CHAT_VORSCHLAEGE_MAX, CHAT_KORREKTUREN_MAX, CHAT_TITEL_VARIANTEN_MAX } = await import('../../public/js/prompts/chat-caps.js');
   assert.equal(CHAT_VORSCHLAEGE_MAX, VORSCHLAEGE_MAX);
+  assert.equal(CHAT_KORREKTUREN_MAX, KORREKTUREN_MAX);
   assert.equal(CHAT_TITEL_VARIANTEN_MAX, TITEL_VARIANTEN_MAX);
   assert.equal(CHAT_IDEEN_MAX, MAX_CHAT_IDEE_PROPOSALS);
   assert.equal(CHAT_IDEEN_AENDERUNGEN_MAX, MAX_CHAT_IDEE_UPDATES);

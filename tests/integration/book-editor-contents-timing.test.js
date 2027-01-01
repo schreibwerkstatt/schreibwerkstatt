@@ -82,3 +82,45 @@ test('contents: Antwort unverändert, eine Messzeile mit Server- und Übertragun
     + 'Übertragung \\d+ms \\(gesamt \\d+ms\\)$',
   ));
 });
+
+// Das ganze Buch in EINEM JSON.stringify hielt bei 16 MB jeden anderen User rund
+// 200 ms an (npm run perf:server). Gelesen wird roh: das Parsen der Antwort liefe hier
+// im selben Prozess und verfälschte die Pause.
+test('contents: grosses Buch in kurzen Stücken, ETag und 304 bleiben', async () => {
+  const bookId = 9802;
+  const { chapterId } = seedBook({ id: bookId, name: 'Gross', user: ME, role: 'owner', chapter: true, chapterName: 'Eins', now: NOW });
+  const html = '<p>Er sagte: \"Grüezi\" und ging.</p>'.repeat(300);
+  const ins = db.prepare(`INSERT INTO pages (book_id, chapter_id, page_name, body_html, position, updated_at, local_updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)`);
+  db.transaction(() => { for (let i = 0; i < 2500; i++) ins.run(bookId, chapterId, `A${i}`, html, i, NOW, NOW); })();
+
+  const http = require('node:http');
+  const read = (headers = {}) => new Promise((resolve, reject) => {
+    http.get(`${srv.baseUrl}/book-editor/${bookId}/contents`, { headers }, (res) => {
+      const chunks = [];
+      res.on('data', c => chunks.push(c)).on('end', () => resolve({ status: res.statusCode, headers: res.headers, chunks }));
+    }).on('error', reject);
+  });
+  await read();
+  let last = performance.now(), max = 0, on = true;
+  const tick = () => { const n = performance.now(); max = Math.max(max, n - last); last = n; if (on) setImmediate(tick); };
+  setImmediate(tick);
+  const r = await read();
+  on = false;
+
+  const t0 = performance.now();
+  const body = Buffer.concat(r.chunks).toString('utf8');
+  const json = JSON.parse(body);
+  Buffer.from(JSON.stringify(json));
+  const wholeMs = performance.now() - t0;
+  assert.equal(json.pages.length, 2500);
+  assert.equal(json.pages[2499].pageName, 'A2499');
+  assert.equal(json.pages[2499].html, html);
+  assert.equal(json.missing, 0);
+  assert.ok(max < 60 || max < wholeMs / 3, `längste Pause ${Math.round(max)} ms, am Stück ${Math.round(wholeMs)} ms`);
+
+  assert.ok(r.headers.etag);
+  const again = await read({ 'if-none-match': r.headers.etag });
+  assert.equal(again.status, 304);
+  assert.equal(again.chunks.length, 0);
+});

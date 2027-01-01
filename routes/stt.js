@@ -46,6 +46,7 @@ const express = require('express');
 const logger = require('../logger');
 const appSettings = require('../lib/app-settings');
 const { toIntId } = require('../lib/validate');
+const { words } = require('../lib/text-search');
 const { getBookLocale } = require('../db/schema');
 const { guardBook, sessionEmail } = require('../lib/acl');
 
@@ -72,7 +73,7 @@ function readPrompt(req) {
 function foldForEcho(s) {
   // ß und ss gleichsetzen: Prompt (Schweizer Buch: ss) und Whisper-Antwort (ß)
   // schreiben dasselbe Wort verschieden.
-  return String(s).toLowerCase().replace(/ß/g, 'ss').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  return words(String(s).toLowerCase().replace(/ß/g, 'ss')).join(' ');
 }
 
 // Whisper wiederholt bei stillen/unklaren Segmenten gern den Prompt (oder

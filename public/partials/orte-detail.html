@@ -2,7 +2,7 @@
 <!-- Detail eines Schauplatzes (aufgeklappte Listenzeile). Fragment-Include von
      orte-list.html, Scope `orteCard`, Laufvariable `o`. Auswertung aus
      book/orte-insights.js, Pflege aus book/orte-edit.js. -->
-<p x-show="o.beschreibung" x-text="o.beschreibung" class="entity-detail-text"></p>
+<p x-ai-text="{ title: $app.t('orte.title') + ' «' + o.name + '»' }" x-show="o.beschreibung" x-text="o.beschreibung" class="entity-detail-text"></p>
 <div x-show="o.aliases?.length > 0" class="entity-meta-row">
   <span class="entity-meta-label" x-text="$app.t('orte.aliases')"></span>
   <span x-text="(o.aliases || []).join(', ')"></span>

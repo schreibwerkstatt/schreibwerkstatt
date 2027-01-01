@@ -57,12 +57,13 @@ test('search_passages: zeitraum innerhalb eines Jahrs → Verteilung je Monat', 
   assert.equal(r.matches_per_month, '2006-10: 5');
 });
 
-test('search_passages: ohne Deckel keine Verteilung; Buch ohne Daten nur der Deckel-Hinweis', async () => {
+test('search_passages: ohne Deckel keine Verteilung; Buch ohne Daten keine Jahresverteilung', async () => {
   const open = await tool_search_passages({ pattern: 'Heute', max_results: 30 }, { bookId: DIARY });
   assert.equal(open.capped, undefined);
   assert.equal(open.total_matches, undefined);
   const novel = await tool_search_passages({ pattern: 'nüchtern', regex: true, max_results: 2 }, { bookId: NOVEL });
   assert.equal(novel.capped, true);
-  assert.equal(novel.total_matches, undefined);
-  assert.doesNotMatch(novel.hint, /Verteilung/);
+  assert.equal(novel.total_matches, 3);
+  assert.equal(novel.matches_per_year, undefined);
+  assert.doesNotMatch(novel.hint, /zeitraum/);
 });

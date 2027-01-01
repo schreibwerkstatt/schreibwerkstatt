@@ -3,6 +3,7 @@
 // ./job-kontinuitaet.js.
 
 const appSettings = require('../../../../lib/app-settings');
+const { words } = require('../../../../lib/text-search');
 const {
   listFigureDeathsWithChapterNames, listFigureScenesWithChapterNames,
   listDatedLifeEventsWithChapterNames, pageChapters,
@@ -46,8 +47,8 @@ const _FACT_PAIR_OVERLAP_MIN = 0.3;
 
 function _factNorm(s) { return String(s || '').toLowerCase().replace(/\s+/g, ' ').trim(); }
 function _factTokens(s, subjekt) {
-  const skip = new Set(_factNorm(subjekt).split(/[^\p{L}\p{N}]+/u));
-  return new Set(_factNorm(s).split(/[^\p{L}\p{N}]+/u).filter(t => t.length > 2 && !skip.has(t)));
+  const skip = new Set(words(subjekt));
+  return new Set(words(s).filter(t => t.length > 2 && !skip.has(t)));
 }
 function _overlap(a, b) {
   if (!a.size || !b.size) return 0;

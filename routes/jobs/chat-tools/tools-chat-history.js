@@ -23,7 +23,7 @@ async function tool_search_chat_history(input, ctx) {
   const r = await searchChatHistory({
     bookId: ctx.bookId, userEmail: ctx.userEmail, query,
     kinds: scope === 'all' ? SEARCHABLE_KINDS : [scope],
-    excludeSessionId: ctx.sessionId || null, limit, signal: ctx.jobSignal,
+    excludeSessionId: ctx.sessionId || null, limit, anyTermsFallback: true, signal: ctx.jobSignal,
   });
   const results = r.hits.map(h => ({
     session_id: h.session_id,
@@ -36,6 +36,9 @@ async function tool_search_chat_history(input, ctx) {
   // Stand der Bedeutungssuche: ohne diese Felder läse das Modell eine reine
   // Wortlaut-Trefferliste als vollständig.
   const status = {};
+  const partialHint = r.partial
+    ? 'Kein früheres Gespräch enthält alle Suchwörter: die Treffer enthalten nur einzelne davon und können ein anderes Thema haben.' : '';
+  if (r.partial) status.partial_match = true;
   if (r.semanticError) {
     status.semantic_unavailable = true;
     status.hint = 'Bedeutungssuche ausgefallen — nur Wortlaut-Treffer; anders formulierte frühere Gespräche fehlen.';
@@ -45,6 +48,7 @@ async function tool_search_chat_history(input, ctx) {
   } else if (!r.semantic) {
     status.hint = 'Keine Bedeutungssuche konfiguriert — nur Wortlaut-Treffer.';
   }
+  if (partialHint) status.hint = [partialHint, status.hint].filter(Boolean).join(' ');
   return { query, count: results.length, ...status, results };
 }
 

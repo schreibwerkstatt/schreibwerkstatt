@@ -287,7 +287,7 @@
   font-size: var(--font-size-xs);
   color: var(--color-muted);
 }
-.page-revisions-row__source:has(+ .page-revisions-row__client)::after { content: ","; }
+.page-revisions-row__source--sep::after { content: ","; }
 .page-revisions-row__nums {
   display: inline-flex;
   align-items: center;

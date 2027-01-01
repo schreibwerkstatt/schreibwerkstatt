@@ -2,7 +2,7 @@
 import { EVT, EXCLUSIVE_CARDS, _toggleCardGeneric, _withCardTransition, endViewSwitch, fetchJson, generatedToggles, getLastPageId, settleUnsaved, startViewSwitch, unsavedBlocks } from './_shared.js';
 import { openCardWith, CARD_REQUEST } from '../../cards/card-request.js';
 import { claimNav, openOrClaim, watchNav } from '../nav-intent.js';
-import { asidePartial } from '../page-view-memory.js';
+import { asidePartial, flushAsideRestore, offerAsideRestore, readAside } from '../page-view-memory.js';
 import { isViewSwitchActive } from '../view-switch.js';
 
 export const cardsMethods = {
@@ -22,6 +22,7 @@ export const cardsMethods = {
     for (const c of EXCLUSIVE_CARDS) {
       if (keep !== c.key) this[c.flag] = false;
     }
+    this.ablagePanelOpen = false; // klappt zu wie ein Menü (ablage/ablage-panel.js)
     if (resetPage) this.resetPage({ keepView });
   },
 
@@ -171,7 +172,7 @@ export const cardsMethods = {
 
 
   // Leiste neben Editor bzw. Kapitelbewertung belegen ('chat' | 'ideen' |
-  // 'reference' | 'ablage' | 'kontinuitaet' | null). Der Mutex steckt im Feld selbst (`asideSlot`); hier
+  // 'reference' | 'ablage' | 'kontinuitaet' | 'peek' | null). Der Mutex steckt im Feld selbst (`asideSlot`); hier
   // nur, was beim Verlassen des Seiten-Chats passiert: er verbirgt die
   // Lektorat-Befunde, solange er offen ist (Snapshot in chat-card.js#onShow),
   // und gibt sie beim Gehen zurück — egal, welche Leiste ihn ablöst.
@@ -182,6 +183,15 @@ export const cardsMethods = {
       this._checkDoneBeforeChat = false;
     }
     this._asideSeq = (this._asideSeq || 0) + 1;
+    // Die Ablage ist ein kurzer Griff zur Seite: was sie verdrängt, kommt beim
+    // Schliessen zurück (`closeAside`). Jeder andere Wechsel ist eine neue Wahl.
+    if (slot !== 'ablage') this._asideUnderAblage = null;
+    else if (this.asideSlot !== 'ablage') {
+      this._asideUnderAblage = this.asideSlot && { ...readAside(this.asideSlot), pageId: this.currentPage?.id };
+    }
+    // «Kurz gross» gilt, solange eine Leiste offen ist, auch beim Wechsel zwischen zweien.
+    if (!slot || !this.asideSlot) this.asideZoom = false;
+    if (slot) this.asideRecent = [...new Set([slot, this.asideSlot, ...this.asideRecent])].filter(Boolean).slice(0, 3);
     this.asideSlot = slot;
   },
 
@@ -197,10 +207,18 @@ export const cardsMethods = {
     return true;
   },
 
-  // Schliessen-× der Leisten neben dem Editor (Abschnitts-Chat, Ideen, Referenz):
-  // ein Weg für alle drei, kein Toggle (DESIGN.md «Karten»).
+  // Schliessen-× der Leisten neben dem Editor: ein Weg für alle, kein Toggle
+  // (DESIGN.md «Karten»). Hat die Ablage eine andere Leiste verdrängt, steht die
+  // danach wieder da wie vorher, ohne den Fokus zu nehmen.
   closeAside() {
-    this._setAside(null);
+    const under = this.showAblageCard ? this._asideUnderAblage : null;
+    if (!under || under.pageId !== this.currentPage?.id || !this.canOpenPageAside(under.slot)) {
+      this._setAside(null);
+      return;
+    }
+    offerAsideRestore(under.pageId, under);
+    this._setAside(under.slot);
+    this.$nextTick(() => flushAsideRestore());
   },
 
   // Seiten-Ideen: lebt parallel zum Editor wie Seiten-Chat, in derselben Leiste.
@@ -360,10 +378,10 @@ export const cardsMethods = {
 
   // Ablage-Slot (docs/ablage.md): abgelegte Passagen des Buchs, «Einfügen» setzt
   // eine an der Cursor-Position des Notebook-Editors ein. Teilt die Leiste mit
-  // Seiten-Chat, Ideen und Referenz.
+  // Seiten-Chat, Ideen und Referenz und gibt sie beim Schliessen zurück.
   async toggleAblageCard() {
     if (this.showAblageCard) {
-      this._setAside(null);
+      this.closeAside();
       return;
     }
     return this._openAside('ablage');
@@ -378,6 +396,26 @@ export const cardsMethods = {
     }
     if (!this.currentPage) return;
     return this._openAside('kontinuitaet');
+  },
+
+  // «Abschnitt daneben»: ein zweiter Abschnitt zum Lesen neben dem Text
+  // (cards/section-peek-card.js). Bleibt beim Abschnittswechsel stehen.
+  async toggleSectionPeekCard() {
+    if (this.showSectionPeekCard) {
+      this._setAside(null);
+      return;
+    }
+    if (!this.currentPage) return;
+    return this._openAside('peek');
+  },
+
+  // Bestimmten Abschnitt daneben zeigen (Seitenbaum-Menü, Palette). Der Fokus
+  // geht in die Leiste, damit Blättern und Tauschen gleich per Taste gehen.
+  async openSectionPeek(pageId) {
+    if (!this.canOpenPageAside('peek')) return;
+    await openCardWith(CARD_REQUEST.SECTION_PEEK, String(pageId),
+      this.showSectionPeekCard ? null : () => this.toggleSectionPeekCard());
+    this.focusPageAside('peek');
   },
 
   // Seitenwechsel: Seiten-Chat resetten (Chat ist pro Seite).

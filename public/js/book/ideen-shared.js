@@ -40,7 +40,7 @@ export const IDEA_LINK_KINDS = ['research', 'beat', 'thread', 'motif', 'draft'];
 export const IDEE_SOURCE_KINDS = [
   'chat_page', 'chat_book', 'chat_research', 'chat_plot', 'chat_ideen',
   'chapter_review', 'book_review', 'continuity', 'redundancy', 'narrative_profile',
-  'plot_consistency', 'plot_abgleich', 'motif_consistency', 'draft_consistency',
+  'plot_consistency', 'plot_abgleich', 'motif_consistency', 'draft_consistency', 'analysis_text',
 ];
 
 // Herkunfts-Arten einer Idee zur Anzeige: jede bekannte Art einmal, in der

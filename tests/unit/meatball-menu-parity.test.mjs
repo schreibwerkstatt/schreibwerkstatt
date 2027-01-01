@@ -33,6 +33,8 @@ const CHAPTER_ONLY = new Set([
 
 // Icon-Token von Aktionen, die NUR im Seiten-Meatball vorkommen dürfen.
 const PAGE_ONLY = new Set([
+  'columns', // Abschnitt daneben: Leiste des Notebook-Editors
+  'undo',    // Zum vorherigen Abschnitt
   'package', // Ablage: Passagen ablegen/einfügen gehört zum Schreibkontext, die Kapitelbewertung hat keinen Text zum Einfügen
 ]);
 

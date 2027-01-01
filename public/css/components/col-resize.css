@@ -1,0 +1,43 @@
+@layer components {
+/* === Spaltengriff: Breite einer Spalte ziehen ==============================
+   SSoT fuer die Optik jedes Griffs aus js/column-resize.js (Seitenbaum, Leiste
+   eines `.aside-split`, Seitenpanel der Motiv-Werkstatt). `bindColumnResize`
+   setzt die Klasse; die Fundstelle legt nur fest, WO der Griff sitzt
+   (`right`, Hoehe, Sichtbarkeit) und rechnet mit `--col-resize-w`.
+   In Ruhe steht ein kurzer Strich in der Mitte des Spaltenabstands: er zeigt,
+   dass die Grenze beweglich ist. Zuwendung (Hover, Ziehen, Fokus) macht ihn
+   deutlich. Ein Griff, der hoeher als das Fenster werden kann, setzt den
+   Strich auf `position: sticky` (layout/aside-split.css). */
+:root { --col-resize-w: 10px; }
+.col-resize-handle {
+  width: var(--col-resize-w);
+  cursor: col-resize;
+  border-radius: var(--radius-none);
+  transition: background var(--transition-slow);
+  z-index: var(--z-base);
+  touch-action: none;
+}
+.col-resize-handle::before {
+  content: "";
+  display: block;
+  position: relative;
+  top: calc(50% - 20px);
+  width: 4px;
+  height: 40px;
+  margin-inline: auto;
+  border-radius: var(--radius-md);
+  background: var(--color-muted);
+  opacity: var(--opacity-muted);
+  transition: opacity var(--transition-fast);
+}
+.col-resize-handle:hover,
+.col-resize-handle.dragging,
+.col-resize-handle:focus-visible { background: var(--color-accent-soft); }
+.col-resize-handle:hover::before,
+.col-resize-handle.dragging::before,
+.col-resize-handle:focus-visible::before { opacity: 1; }
+.col-resize-handle:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset-inset);
+}
+}

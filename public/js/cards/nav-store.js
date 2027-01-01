@@ -44,6 +44,10 @@ export function registerNavStore() {
     rechercheItemId: null,
     rueckblickEntryId: null,
     motivId: null,
+    // Geöffnete Buch-/Kapitelbewertung `{ scope, id, fromHash? }` — kein Spiegel,
+    // sondern die Quelle selbst (book/review-permalink.js).
+    bookReviewOpen: null,
+    kapitelReviewOpen: null,
     pendingRueckblickZeitraum: null,
     // Permalink-Spiegel des effektiven Such-Scopes ('book' | 'all'). Die
     // searchCard spiegelt (mode==='semantic' || scopeMode==='book') hierher;

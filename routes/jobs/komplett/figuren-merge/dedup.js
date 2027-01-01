@@ -4,6 +4,7 @@
 // ../figuren-merge.js.
 
 const { normName: _normalizeName, nameTokens: _nameTokens, nameQualifier, stripNameQualifier } = require('../../../../lib/name-normalize');
+const { words: textWords } = require('../../../../lib/text-search');
 const { figureEvidence, figureDistinctive, FIGURE_CONTRADICTION } = require('../../../../lib/entity-match');
 const { unionKapitel, unionAbschnitte, fillEmpty, copyKap } = require('../../../../lib/entity-match/merge-fields');
 
@@ -251,8 +252,8 @@ function _mergeByPartialName(figuren, idRemap, onDrop) {
  *  fremden Anker und mit eindeutigem Spitzenreiter; sonst bleibt er stehen. Kein Alias:
  *  der Rohname bleibt mehrdeutig und soll nicht auf eine Variante auflösen. */
 function _residueWords(f) {
-  const text = [f.beschreibung, f.beruf, f.rolle].filter(Boolean).join(' ').toLowerCase();
-  const words = new Set(text.split(/[^\p{L}\p{N}]+/u).filter(w => w.length >= 5));
+  const text = [f.beschreibung, f.beruf, f.rolle].filter(Boolean).join(' ');
+  const words = new Set(textWords(text).filter(w => w.length >= 5));
   for (const k of (f.kapitel || [])) if (k?.name) words.add('kap:' + k.name);
   return words;
 }

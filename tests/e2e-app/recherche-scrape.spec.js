@@ -45,6 +45,8 @@ test('recherche: Link lesen ist verdrahtet und meldet ein geblocktes Ziel', asyn
   await page.evaluate((id) => { location.hash = `#book/${id}/recherche`; }, bookId);
   await expect(page.locator('#recherche-card')).toBeVisible();
 
+  // Die Link-Zeilen stehen in der aufgeklappten Zeile.
+  await page.locator(`[data-research-id="${item.id}"] .row-expand`).click();
   const rows = page.locator(`[data-research-id="${item.id}"] .research-item-url-row`);
   await expect(rows).toHaveCount(2);
 

@@ -19,22 +19,46 @@ const THEMEN_MAX = 8;
 const THEMEN_LABEL_MAX_WORDS = 4;
 import { _jsonOnly } from './state.js';
 
-// Gemeinsamer Constraint-Block für Single-Pass und Reduce — hält die
-// Halluzinations-Regeln an einer Stelle.
-const RUECKBLICK_CONSTRAINT = `
+// Steigt bei jeder Änderung an den Prompt-Texten dieser Datei — sie hängen an
+// Call-Argumenten und fliessen nicht in PROMPTS_VERSION, ohne diese Zahl lieferte
+// der tagebuch_rueckblick_cache weiter Ergebnisse des alten Prompts.
+export const RUECKBLICK_PROMPT_REV = 2;
+
+// Umfang nach Material: Absätze der Zusammenfassung und Höchstzahl bemerkenswerter
+// Tage. Eine feste Länge liesse wenige kurze Einträge auffüllen und ein ganzes Jahr
+// zusammenpressen; ohne Höchstzahl wäre jeder zweite Eintrag «bemerkenswert».
+// Die Länge hängt an Einträgen UND Zeichen: zwei lange Einträge tragen mehr als
+// einen Absatz.
+export function rueckblickUmfang(zeitraum, anzahl, zeichen = Infinity) {
+  const jahr = /^\d{4}$/.test(String(zeitraum || ''));
+  if (jahr && anzahl > 30) return { absaetze: '4–6 Absätze', tageMax: 10 };
+  const tageMax = anzahl <= 3 ? 1 : anzahl <= 8 ? 2 : 5;
+  if (anzahl <= 3 && zeichen <= 6000) return { absaetze: '1 kurzer Absatz', tageMax };
+  if (anzahl <= 8 && zeichen <= 15000) return { absaetze: '1–2 Absätze', tageMax };
+  return { absaetze: '2–4 Absätze', tageMax };
+}
+
+// Regeln, die für Einzel- und Synthese-Pass gleich gelten.
+const _stilRegeln = ({ absaetze, tageMax }) => `
+- "bemerkenswerteTage": höchstens ${tageMax}, lieber weniger; sticht kein Tag heraus, bleibt die Liste leer. Bemerkenswert ist ein Wendepunkt, etwas Erstmaliges oder Einmaliges oder ein deutlicher Ausschlag der Stimmung — nicht, dass ein Eintrag lang ist.
+- Nenne die schreibende Person in "zusammenfassung" und "begruendung" nicht: weder mit Namen noch als «der Verfasser», «die Autorin», «die schreibende Person», auch nicht als «er», «sie», «ich» oder «du». Mache Einträge, Themen und Ereignisse zum Subjekt (z.B. «Die Einträge kreisen um …», «Am 7. überwiegt …», «Der Umzug ist abgeschlossen»), in der Sprache der Ausgabe.
+- "zusammenfassung" ist ein beobachtender Rückblick (${absaetze}) über den ganzen Zeitraum, kein Ratgeber und keine Fortsetzung. Die Länge folgt dem Material: nichts auffüllen, nichts wiederholen.`;
+
+// Halluzinations- und Beleg-Regeln des Einzel-Passes (ganzer Zeitraum oder Teil).
+const _constraint = (umfang) => `
 Strenge Regeln (verbindlich):
 - Stütze JEDE Aussage ausschliesslich auf die vorgelegten Einträge. Erfinde nichts.
-- Jedes Thema, jede Person, jeder Ort und jeder bemerkenswerte Tag MUSS mit mindestens einem Eintragsdatum (YYYY-MM-DD) belegt sein, das im Material vorkommt.
-- "belege" listet ALLE Eintragsdaten (YYYY-MM-DD), in denen das Thema / die Person / der Ort vorkommt — aufsteigend, nur tatsächlich vorhandene Daten.
+- Jedes Thema, jede Person, jeder Ort und jeder bemerkenswerte Tag MUSS mit mindestens einem Eintragsdatum belegt sein, das im Material vorkommt.
+- Eintragsdaten übernimmst du zeichengenau aus dem Attribut datum des Eintrags. Meist ist das ein Tag (YYYY-MM-DD); ist ein Eintrag nur auf Monat oder Jahr datiert («2006-12», «2006»), bleibt es dabei — ergänze keinen Tag.
+- "belege" listet ALLE Eintragsdaten, in denen das Thema / die Person / der Ort vorkommt — aufsteigend, nur tatsächlich vorhandene Daten.
 - Höchstens ${THEMEN_MAX} Themen: die prägendsten des Zeitraums. Labels kurz und stabil, 1–${THEMEN_LABEL_MAX_WORDS} Wörter (z.B. «Arbeit», «Umzug», «Krankheit der Mutter») — keine Aufzählungen mit «und», keine Klammern. Setzt sich ein Thema aus dem vorherigen Rückblick fort, übernimm dessen Label wörtlich.
 - Personen und Orte nur nennen, wenn sie im Text tatsächlich erwähnt werden. Keine Auflösung von Pronomen zu erfundenen Namen.
 - Jede Person / jeden Ort genau EINMAL: "name" ist die gebräuchlichste Schreibweise, ohne Klammerzusatz und ohne Schrägstrich. Andere Schreibweisen derselben Person bzw. desselben Orts im Text (Spitzname, Kurzform, voller Name, Nachname) gehören in "aliase" — nur Formen, die wörtlich im Text stehen. Rollen oder Erklärungen gehören weder in "name" noch in "aliase".
-- Schreibe NICHT in den Tagebuchtext, schlage keine neuen Einträge vor. Du verdichtest nur das Geschriebene.
-- "zusammenfassung" ist ein beobachtender Rückblick (2–4 Absätze) über den Zeitraum, kein Ratgeber und keine Fortsetzung.`;
+- Schreibe NICHT in den Tagebuchtext, schlage keine neuen Einträge vor. Du verdichtest nur das Geschriebene.${_stilRegeln(umfang)}`;
 
 // Format des Ausgabe-Schemas als Prompt-Text (für Claude; lokale Provider nutzen
 // zusätzlich SCHEMA_RUECKBLICK grammar-constrained).
-const RUECKBLICK_OUTPUT = `
+const _output = ({ absaetze }) => `
 <output_format>
 Antworte mit diesem JSON-Schema:
 {
@@ -44,32 +68,31 @@ Antworte mit diesem JSON-Schema:
   "personen": [ { "name": "im Text genannter Name", "aliase": ["weitere Schreibweise im Text"], "belege": ["2024-03-04", "2024-03-12"] } ],
   "orte":     [ { "name": "im Text genannter Ort", "aliase": [], "belege": ["2024-03-04"] } ],
   "bemerkenswerteTage": [ { "datum": "2024-03-15", "begruendung": "ein Satz, warum dieser Tag heraussticht" } ],
-  "zusammenfassung": "2–4 Absätze Fliesstext: zentrale Stimmungen, Entwicklungen und roter Faden des Zeitraums – nur belegt"
+  "zusammenfassung": "${absaetze} Fliesstext: zentrale Stimmungen, Entwicklungen und roter Faden des Zeitraums – nur belegt"
 }
 </output_format>`;
 
-// Regeln des Synthese-Passes. Eigener Block statt RUECKBLICK_CONSTRAINT: dessen
+// Regeln des Synthese-Passes. Eigener Block statt _constraint: dessen
 // Regeln zu Belegen, Personen und Aliasen betreffen Felder, die dieser Call nicht
 // liefert — sie widersprächen dem Auftrag «Facetten nicht erneut ausgeben».
-const RUECKBLICK_SYNTH_CONSTRAINT = `
+const _synthConstraint = (umfang) => `
 Strenge Regeln (verbindlich):
 - Stütze JEDE Aussage ausschliesslich auf die Teilrückblicke und die verdichteten Facetten. Erfinde nichts.
-- "bemerkenswerteTage": nur Daten (YYYY-MM-DD), die in den Teilrückblicken als bemerkenswerter Tag vorkommen.
+- "bemerkenswerteTage": nur Daten, die in den Teilrückblicken als bemerkenswerter Tag vorkommen, zeichengenau übernommen.
 - "themen" ordnet die Themen-Labels aus <verdichtete_facetten> zu höchstens ${THEMEN_MAX} Themen des ganzen Zeitraums: gleiche oder eng verwandte Labels landen in EINEM Thema. "label" kurz und stabil, 1–${THEMEN_LABEL_MAX_WORDS} Wörter; setzt sich ein Thema aus dem vorherigen Rückblick fort, übernimm dessen Label wörtlich. "quellLabels" listet die zugeordneten Labels WÖRTLICH, wie sie in <verdichtete_facetten> stehen (ohne die Zahl dahinter). Zählen und Belegen macht das System selbst.
-- Schreibe NICHT in den Tagebuchtext, schlage keine neuen Einträge vor. Du verdichtest nur das Geschriebene.
-- "zusammenfassung" ist ein beobachtender Rückblick (2–4 Absätze) über den ganzen Zeitraum, kein Ratgeber und keine Fortsetzung.`;
+- Schreibe NICHT in den Tagebuchtext, schlage keine neuen Einträge vor. Du verdichtest nur das Geschriebene.${_stilRegeln(umfang)}`;
 
 // Reduzierte Ausgabe des Reduce-Passes: Personen/Orte werden deterministisch im
 // Code zusammengeführt (mergeRueckblickFacets), Themen nur über die Zuordnung der
 // Teil-Labels (`quellLabels`) — die Belege vereinigt der Code. Dazu die über den
 // ganzen Zeitraum bemerkenswertesten Tage und die Fliesstext-Betrachtung.
-const RUECKBLICK_SYNTH_OUTPUT = `
+const _synthOutput = ({ absaetze }) => `
 <output_format>
 Antworte mit diesem JSON-Schema:
 {
   "themen": [ { "label": "kurzes Themen-Label", "quellLabels": ["Label aus den verdichteten Facetten", "verwandtes Label"] } ],
   "bemerkenswerteTage": [ { "datum": "2024-03-15", "begruendung": "ein Satz, warum dieser Tag heraussticht" } ],
-  "zusammenfassung": "2–4 Absätze Fliesstext: zentrale Stimmungen, Entwicklungen und roter Faden des Zeitraums – nur belegt"
+  "zusammenfassung": "${absaetze} Fliesstext: zentrale Stimmungen, Entwicklungen und roter Faden des Zeitraums – nur belegt"
 }
 </output_format>`;
 
@@ -147,13 +170,14 @@ ${lines.join('\n')}
  *   figuren/orte: Namen (String) oder { name, info } (info = Rolle/Beruf/Alias bzw. Land/Typ).
  */
 export function buildRueckblickPrompt(entries, { zeitraum, figuren = [], orte = [], vorblick = null } = {}) {
+  const umfang = rueckblickUmfang(zeitraum, entries.length, entries.reduce((s, e) => s + (e.text || '').length, 0));
   return `<aufgabe>
 Erstelle einen rückwärtsgewandten Rückblick über die Tagebuch-Einträge des Zeitraums «${zeitraum}».
 Verdichte das Geschriebene zu wiederkehrenden Themen, Personen, Orten und bemerkenswerten Tagen
 sowie einer zusammenfassenden Betrachtung. Du bewertest nicht und schreibst nicht weiter.
 </aufgabe>
-${RUECKBLICK_CONSTRAINT}${_kontextBlock(figuren, orte)}${_vorblickBlock(vorblick)}
-${RUECKBLICK_OUTPUT}
+${_constraint(umfang)}${_kontextBlock(figuren, orte)}${_vorblickBlock(vorblick)}
+${_output(umfang)}
 <eintraege zeitraum="${zeitraum}" anzahl="${entries.length}">
 ${_formatEntries(entries)}
 </eintraege>${_jsonOnly()}`;
@@ -183,21 +207,24 @@ function _formatMonthSummaries(partResults) {
  * #clusterThemen) und liefert die über den ganzen Zeitraum bemerkenswertesten
  * Tage und die Fliesstext-Betrachtung. Nutzt NUR die Teilrückblicke; nichts Neues.
  * @param {Array<object>} partResults  je Teil ein SCHEMA_RUECKBLICK-Objekt + `monat` (Label)
- * @param {{ zeitraum:string, vorblick?:object, merged:object }} opts  merged = gemergte Facetten mit haeufigkeit
+ * @param {{ zeitraum:string, vorblick?:object, merged:object, anzahl?:number, zeichen?:number }} opts
+ *   merged = gemergte Facetten mit haeufigkeit; anzahl/zeichen = Einträge und Text des
+ *   ganzen Zeitraums (bestimmen den Umfang)
  */
-export function buildRueckblickReducePrompt(partResults, { zeitraum, vorblick = null, merged = null } = {}) {
+export function buildRueckblickReducePrompt(partResults, { zeitraum, vorblick = null, merged = null, anzahl = Infinity, zeichen = Infinity } = {}) {
+  const umfang = rueckblickUmfang(zeitraum, anzahl, zeichen);
   const facets = merged || { themen: [], personen: [], orte: [] };
   return `<aufgabe>
 Aus den folgenden Teil-Rückblicken eines Zeitraums «${zeitraum}» sind die wiederkehrenden Personen
 und Orte bereits final zusammengeführt (siehe <verdichtete_facetten>). Deine Aufgabe:
 1. Ordne die Themen-Labels der Teile zu den Themen des ganzen Zeitraums (verwandte Labels zusammen).
 2. Wähle die über den GANZEN Zeitraum bemerkenswertesten Tage aus (nur Tage aus den Teilrückblicken).
-3. Schreibe eine zusammenfassende Betrachtung (2–4 Absätze) des gesamten Zeitraums.
+3. Schreibe eine zusammenfassende Betrachtung (${umfang.absaetze}) des gesamten Zeitraums.
 Nutze NUR Informationen aus den Teilrückblicken und den verdichteten Facetten; füge nichts hinzu.
 Gib Personen und Orte NICHT erneut aus — sie sind bereits final.
 </aufgabe>
-${RUECKBLICK_SYNTH_CONSTRAINT}${_vorblickBlock(vorblick)}
-${RUECKBLICK_SYNTH_OUTPUT}
+${_synthConstraint(umfang)}${_vorblickBlock(vorblick)}
+${_synthOutput(umfang)}
 <verdichtete_facetten zeitraum="${zeitraum}">
 ${_formatMergedFacets(facets)}
 </verdichtete_facetten>

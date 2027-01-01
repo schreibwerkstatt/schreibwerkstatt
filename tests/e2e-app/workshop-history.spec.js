@@ -7,7 +7,7 @@ const { bootApp, selectSeededBook, postJson } = require('./_helpers/app');
 
 const GONE = 'Diesen Eintrag gibt es nicht mehr.';
 const DEAD = 99999999;
-const status = (page) => page.evaluate(() => window.__app.status);
+const toast = (page) => page.locator('.job-toast-msg');
 const historyLength = (page) => page.evaluate(() => history.length);
 const go = (page, h) => page.evaluate((x) => { location.hash = x; }, h);
 const del = (page, urls) => page.evaluate(async (list) => {
@@ -55,7 +55,7 @@ test('Plot: Zurück geht Beat für Beat und schliesst am Ende, toter Link meldet
     await page.goForward(); await at(b);
 
     await go(page, `#book/${bookId}/plot/${DEAD}`);
-    await expect.poll(() => status(page)).toBe(GONE);
+    await expect(toast(page)).toHaveText(GONE);
     await at(b);
     // Der tote Eintrag ist ersetzt: zweimal Zurück führt zu A, nicht im Kreis.
     await page.goBack(); await at(b);
@@ -86,7 +86,7 @@ test('Recherche: Zurück geht Fundstück für Fundstück und klappt am Ende zu, 
     await page.goForward(); await at(b);
 
     await go(page, `#book/${bookId}/recherche/${DEAD}`);
-    await expect.poll(() => status(page)).toBe(GONE);
+    await expect(toast(page)).toHaveText(GONE);
     await expect.poll(() => page.evaluate(() => location.hash)).not.toContain(String(DEAD));
     await page.goBack(); await at(b);
   } finally {
@@ -116,7 +116,7 @@ test('Figuren-Werkstatt: Zurück geht Figur für Figur, die Vorauswahl ist kein 
     await page.goForward(); await at(y);
 
     await go(page, `#book/${bookId}/werkstatt/${DEAD}`);
-    await expect.poll(() => status(page)).toBe(GONE);
+    await expect(toast(page)).toHaveText(GONE);
     await at(y);
     await page.goBack(); await at(y);
     await page.goBack(); await at(x);

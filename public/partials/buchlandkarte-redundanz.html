@@ -92,13 +92,14 @@
               <template x-for="side in ['a', 'b']" :key="side">
                 <div class="redundanz-side">
                   <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: pair[side + '_id'], label: redundanzPageName(pair[side + '_id']), snippet: pair[side + '_text'] || pair[side + '_snippet'] || '' }"></button>
-                  <p class="redundanz-snippet"
-                     :class="{ 'redundanz-snippet--open': redundanzIsOpen(pair.a_id + ':' + pair.b_id + side) }"
-                     x-text="pair[side + '_text'] || pair[side + '_snippet'] || ''"></p>
-                  <button type="button" class="redundanz-link"
-                          x-show="(pair[side + '_text'] || '').length > 300"
-                          @click="toggleRedundanzOpen(pair.a_id + ':' + pair.b_id + side)"
-                          x-text="$app.t(redundanzIsOpen(pair.a_id + ':' + pair.b_id + side) ? 'redundanz.less' : 'redundanz.more')"></button>
+                  <div class="redundanz-text" x-data="{ long: false }">
+                    <div class="redundanz-snippet"
+                         :class="{ 'text-clamp': long && !redundanzIsOpen(pair.a_id + ':' + pair.b_id + side) }"><div x-text="pair[side + '_text'] || pair[side + '_snippet'] || ''" x-resize="long = $clampNeeded($height, long)"></div></div>
+                    <button type="button" class="redundanz-link" x-show="long"
+                            :aria-expanded="!!redundanzIsOpen(pair.a_id + ':' + pair.b_id + side)"
+                            @click="toggleRedundanzOpen(pair.a_id + ':' + pair.b_id + side)"
+                            x-text="$app.t(redundanzIsOpen(pair.a_id + ':' + pair.b_id + side) ? 'redundanz.less' : 'redundanz.more')"></button>
+                  </div>
                 </div>
               </template>
             </div>

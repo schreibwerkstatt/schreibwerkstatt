@@ -10,7 +10,7 @@
 <div class="motiv-tree">
   <div class="filter-bar filter-bar--inline motiv-tree-filter" x-show="motifs.length || themes.length">
     <span class="filter-search-wrap">
-      <input class="filter-search-input" type="text" x-model="motivQuery"
+      <input data-hotkey="filterSearch" class="filter-search-input" type="text" x-model="motivQuery"
              :placeholder="$app.t('motiv.outline.search')" :aria-label="$app.t('motiv.outline.search')">
       <button type="button" class="search-clear--icon" x-show="motivQuery" @click="motivQuery = ''"
               :aria-label="$app.t('search.clear')" :data-tip="$app.t('search.clear')">

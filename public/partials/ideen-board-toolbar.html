@@ -9,7 +9,7 @@
        x-effect="options = chapterOptions()"></div>
 
   <span class="filter-search-wrap">
-    <input type="text" class="filter-search-input filter-search-input--wide" x-model="query"
+    <input data-hotkey="filterSearch" type="text" class="filter-search-input filter-search-input--wide" x-model="query"
            :placeholder="$app.t('ideenBoard.search')" :aria-label="$app.t('ideenBoard.search')">
     <button type="button" class="search-clear--icon" x-show="query" @click="query = ''"
             :aria-label="$app.t('search.clear')" :data-tip="$app.t('search.clear')">

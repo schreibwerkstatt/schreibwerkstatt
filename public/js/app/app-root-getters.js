@@ -34,6 +34,7 @@ export const asideFlagDescriptors = {
   showAblageCard: asideFlag('ablage'),
   // `showKontinuitaetCard` ist die Hauptkarte.
   showKontinuitaetAsideCard: asideFlag('kontinuitaet'),
+  showSectionPeekCard: asideFlag('peek'),
 };
 
 export const rootGetterDescriptors = {
@@ -63,6 +64,13 @@ export const rootGetterDescriptors = {
       const slot = this.asideSlot;
       return !!(this.showEditorCard && slot && (slot !== 'ideen' || this.ideenScope === 'page'));
     },
+  },
+  // Befundliste hinter die Leiste zurückgetreten (editor/lektorat-tuck.js):
+  // Prüfmodus, Markierungen und Auswahl stehen weiter, nur die Liste fehlt.
+  findingsTucked: {
+    enumerable: true,
+    configurable: true,
+    get() { return !!(this.checkDone && this.findingsNarrow && this.editorAsideOpen); },
   },
   kapitelAsideOpen: {
     enumerable: true,

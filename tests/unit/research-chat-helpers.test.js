@@ -197,6 +197,18 @@ test('sessionProposalMemory: Vorschläge aller Antworten samt saved_item_id', ()
   ]);
 });
 
+test('Vorschlags-Gedächtnis: ein verworfenes Fundstück steht als verworfen da', async () => {
+  const sid = db.prepare(
+    "INSERT INTO chat_sessions (book_id, kind, user_email, created_at, last_message_at) VALUES (?, 'research', ?, ?, ?)"
+  ).run(BOOK_ID, USER, NOW, NOW).lastInsertRowid;
+  db.prepare("INSERT INTO chat_messages (session_id, role, content, context_info, created_at) VALUES (?, 'assistant', 'x', ?, ?)")
+    .run(sid, JSON.stringify({ proposals: [{ kind: 'fact', title: 'Weg', status: 'discarded' }, { kind: 'fact', title: 'Offen' }] }), NOW);
+  const { buildResearchProposalMemoryBlock } = await import('../../public/js/prompts/recherche.js');
+  const text = buildResearchProposalMemoryBlock(sessionProposalMemory(sid));
+  assert.match(text, /«Weg» \(fact\) — verworfen/);
+  assert.match(text, /«Offen» \(fact\) — nicht gespeichert/);
+});
+
 test('sessionProposalMemory: Änderungs-Vorschläge erscheinen mit Stand', () => {
   const sid = db.prepare(
     "INSERT INTO chat_sessions (book_id, kind, user_email, created_at, last_message_at) VALUES (?, 'research', ?, ?, ?)"

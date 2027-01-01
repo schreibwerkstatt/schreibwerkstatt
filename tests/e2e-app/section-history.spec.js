@@ -78,7 +78,7 @@ test('Link auf einen fehlenden Abschnitt: Meldung, Adresse folgt der Ansicht, Zu
   await openSection(page, b);
   await expectSection(page, b);
   await page.evaluate((id) => { location.hash = `#book/${id}/page/99999999`; }, bookId);
-  await expect.poll(() => page.evaluate(() => window.__app.status)).toBe('Diesen Abschnitt gibt es nicht mehr.');
+  await expect(page.locator('.job-toast-msg')).toHaveText('Diesen Abschnitt gibt es nicht mehr.');
   await expectSection(page, b);
   await page.goBack();
   await expectSection(page, b);

@@ -167,6 +167,11 @@ export const treeContextMenuMethods = {
     }
   },
 
+  pagetreeCtxPeek() {
+    const target = this.actionMenuTarget;
+    if (target?.kind === 'page') this.openSectionPeek(target.id);
+  },
+
   async pagetreeCtxEdit() {
     const target = this.actionMenuTarget;
     if (!target || target.kind !== 'page' || !this.canEdit()) return;

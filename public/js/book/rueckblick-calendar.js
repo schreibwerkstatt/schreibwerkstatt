@@ -15,7 +15,7 @@ export const rueckblickCalendarMethods = {
   //  'result'  Rückblick offen          'create'  Einträge, noch kein Rückblick
   //  'hidden'  Rückblick da, geschlossen 'empty'   keine Einträge im Zeitraum
   //  'noDated' Buch ohne datierte Einträge
-  //  'loadFailed' die Rückblicke des Buchs konnten nicht geladen werden
+  //  'loadFailed' Rückblicke oder Kalender des Buchs konnten nicht geladen werden
   //  'error'   Laden oder Löschen fehlgeschlagen (rbError)
   //  ''        nichts anzeigen (Lauf aktiv, Daten laden, Rückblick lädt)
   rbPeriodState() {
@@ -23,7 +23,7 @@ export const rueckblickCalendarMethods = {
     if (this.hasRueckblickResult()) return 'result';
     if (this.rbError === 'rueckblick.error.load') return 'error';
     if (!this.rbHistoryLoaded) return '';
-    if (this.cardLoadFailed && !this.rueckblickHistory?.length) return this.cardLoading ? '' : 'loadFailed';
+    if (this.cardLoadFailed && (!this.rueckblickHistory?.length || !this.rbCoverage)) return this.cardLoading ? '' : 'loadFailed';
     if (this.rbCoverage && this.rbCoverage.minYear == null) return 'noDated';
     if (!this.rueckblickZeitraum) return '';
     if (this.rueckblickEmpty) return 'empty';

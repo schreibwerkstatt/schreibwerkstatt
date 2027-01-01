@@ -36,7 +36,7 @@ export const rueckblickPermalinkMethods = {
   // er kann anderswo entstanden sein. Lädt die Liste nicht, ist das kein Beleg.
   async _followRueckblickId(id) {
     if (this._openRueckblickEntryById(id)) return;
-    const loaded = await this.loadRueckblickHistory({ silent: true });
+    const loaded = await this.loadRueckblickHistory();
     if (String(window.Alpine.store('nav').rueckblickEntryId) !== String(id)) return;
     if (this._openRueckblickEntryById(id) || loaded === false) return;
     this._dropRueckblickId(id, { notify: true });
