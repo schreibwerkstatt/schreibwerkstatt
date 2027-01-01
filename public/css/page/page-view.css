@@ -323,6 +323,27 @@
 }
 .page-view-wrap > .page-content-view { width: 100%; }
 
+@media (min-width: 960px) {
+  /* Die Oberlinie des Notebook-Editors klebt an der gemeinsamen
+     Oberkante (layout/twocolumn.css) mit, sonst sähe die
+     Karte neben der Leiste abgeschnitten aus. In Ruhe liegt sie deckungsgleich
+     auf dem eigenen Rand und nimmt keine Höhe ein. */
+  .has-top-edge #editor-card:not(.focus-host, .editor-card--fullscreen)::before {
+    content: '';
+    display: block;
+    position: sticky;
+    inset-block-start: var(--sticky-top);
+    z-index: var(--z-sticky);
+    box-sizing: border-box;
+    block-size: var(--radius-lg);
+    margin-block: calc(-1 * (var(--space-20) + var(--border-thick))) calc(var(--space-20) + var(--border-thick) - var(--radius-lg));
+    margin-inline: calc(-1 * (var(--space-20) + var(--border-thin)));
+    border-block-start: var(--border-thick) solid var(--card-accent, var(--color-border));
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    pointer-events: none;
+  }
+}
+
 /* Vollbild: Karte als Overlay, Header (Save/Cancel/Status) bleibt sichtbar.
    CSS-Overlay statt nativer Fullscreen-API, damit die nach <body> teleportierte
    Bubble-/Slash-Toolbar weiter sichtbar bleibt (native :fullscreen würde nur

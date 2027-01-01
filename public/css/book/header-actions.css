@@ -381,6 +381,16 @@
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
 }
+/* Eintritt wie jedes Popover (DESIGN.md «Motion-Patterns»); Tagesziel und Sprint
+   blenden über `x-transition.opacity` ein und aus. */
+.komplett-status-panel,
+.avatar-menu-panel,
+.ablage-popover { transition: opacity var(--transition-base); }
+@starting-style {
+  .komplett-status-panel,
+  .avatar-menu-panel,
+  .ablage-popover { opacity: 0; }
+}
 .today-ring-popover,
 .header-sprint-popover {
   padding: var(--space-md);

@@ -1,20 +1,5 @@
 <!-- Ablage-Liste im Panel (ablage-panel.html). Scope: Alpine.data('ablageList') aus
-     cards/ablage-card.js. Passagen und Notizen nur als Klartext (x-text), nie als HTML. -->
-<div class="filter-bar ablage-filter" x-show="ablageEntries.length || ablageQuery" x-cloak>
-  <span class="filter-search-wrap">
-    <input type="text" class="filter-search-input" x-model="ablageQuery" @input="ablageQueryChanged()"
-           :placeholder="$app.t('ablage.searchPlaceholder')" :aria-label="$app.t('ablage.searchPlaceholder')">
-    <button type="button" class="search-clear--icon" x-show="ablageQuery" @click="ablageClearQuery()"
-            :aria-label="$app.t('search.clear')" :data-tip="$app.t('search.clear')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
-  </span>
-  <button type="button" class="filter-chip" x-show="ablageNotInserted || ablageInsertedEntries().length"
-          :aria-pressed="ablageNotInserted" @click="ablageNotInserted = !ablageNotInserted"
-          x-text="$app.t('ablage.notInserted')"></button>
-  <!-- Bei aktiver Suche zählte die Liste nur die Treffer: dann nicht anbieten. -->
-  <button type="button" class="btn-compact btn-compact--ghost" x-show="ablageCanEdit() && !ablageQuery && ablageInsertedEntries().length"
-          @click="ablageDeleteInserted()" :disabled="ablageBusyId != null"
-          x-text="$app.t('ablage.deleteInserted')"></button>
-</div>
+     cards/ablage-card.js; Suche und Filter stehen im Panel darüber. Passagen und Notizen nur als Klartext (x-text), nie als HTML. -->
 <div x-show="ablageLoading && !ablageEntries.length" x-skeleton="3" x-cloak></div>
 <div x-show="ablageError" class="card-status card-status--error" x-text="ablageError" x-cloak></div>
 <div x-show="!ablageLoading && !ablageError && !ablageEntries.length && !ablageQuery" class="card-empty card-empty--compact" x-cloak>
@@ -22,7 +7,7 @@
   <p class="card-empty-hint" x-text="ablageHostName() === 'bookEditor' ? $app.t('ablage.emptyHintBookEditor') : $app.t('ablage.emptyHint')"></p>
 </div>
 <p x-show="!ablageLoading && !ablageError && !ablageEntries.length && ablageQuery" class="muted-msg muted-msg--sm" x-text="$app.t('ablage.noMatch')" x-cloak></p>
-<p x-show="ablageEntries.length && !ablageShownEntries().length" class="muted-msg muted-msg--sm" x-text="$app.t('ablage.allInserted')" x-cloak></p>
+<p x-show="ablageEntries.length && !ablageShownEntries().length" class="muted-msg muted-msg--sm" x-text="$app.t(ablageAllInsertedKey())" x-cloak></p>
 <ul class="ablage-list" x-show="ablageShownEntries().length" :aria-label="$app.t('ablage.title')">
   <template x-for="entry in ablageShownEntries()" :key="entry.id">
     <li class="ablage-item">
@@ -35,20 +20,47 @@
               <svg class="icon" aria-hidden="true"><use href="/icons.svg#grip-vertical"/></svg>
             </span>
           </template>
-          <template x-if="entry.page_id">
-            <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: entry.page_id, label: entry.page_name || undefined }"></button>
-          </template>
-          <span x-show="!entry.page_id" class="muted-msg muted-msg--sm" x-text="$app.t('ablage.originGone')"></span>
-          <button type="button" class="icon-btn icon-btn--ghost ablage-item-menu"
-                  @click="openAblageMenu($event, entry)"
-                  :disabled="ablageBusyId === entry.id"
-                  :aria-expanded="isActionMenuOpen('ablage:' + entry.id)"
-                  aria-haspopup="menu"
-                  :data-tip="$app.t('ablage.actions')" :aria-label="$app.t('ablage.actions')">
-            <svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg>
-          </button>
+          <div class="ablage-item-meta">
+            <template x-if="entry.page_id">
+              <span class="entity-refs entity-refs--labeled"><button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: entry.page_id, label: entry.page_name || undefined }"></button></span>
+            </template>
+            <span class="badge badge--sm badge-ok" x-show="entry.inserted_at" x-text="$app.t('ablage.inserted')" :data-tip="ablageInsertedLabel(entry)"></span>
+            <span x-show="$app.bookSharedFlags?.[$store.nav.selectedBookId]" x-user-chip="entry.user_email"></span>
+            <span class="ablage-item-date" x-text="ablageMeta(entry)" :data-tip="ablageDate(entry)"></span>
+          </div>
+          <div class="ablage-item-actions">
+            <button type="button" class="icon-btn icon-btn--ghost ablage-item-copy"
+                    @mousedown.prevent
+                    @pointerenter="ablagePrefetch(entry)"
+                    @click="ablageCopy(entry)"
+                    :data-tip="$app.t('ablage.copyTitle')" :aria-label="$app.t('ablage.copyTitle')">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#copy"/></svg>
+            </button>
+            <!-- mousedown.prevent: Caret bzw. Markierung bleiben im Editor, dort wird eingefügt. -->
+            <button type="button" class="btn-compact ablage-item-insert"
+                    x-show="ablageCanEdit() && !ablageBlockedKey()"
+                    @mousedown.prevent
+                    @click="ablageInsert(entry)"
+                    :disabled="ablageBusyId === entry.id || !ablageCanInsert(entry).ok"
+                    :data-tip="ablageInsertTip(entry)"
+                    x-text="$app.t('ablage.insert')"></button>
+            <button type="button" class="icon-btn icon-btn--ghost ablage-item-menu"
+                    @click="openAblageMenu($event, entry)"
+                    :disabled="ablageBusyId === entry.id"
+                    :aria-expanded="isActionMenuOpen('ablage:' + entry.id)"
+                    aria-haspopup="menu"
+                    :data-tip="$app.t('ablage.actions')" :aria-label="$app.t('ablage.actions')">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg>
+            </button>
+          </div>
         </div>
-        <p class="ablage-item-preview" x-text="entry.preview || $app.t('ablage.previewStructure')"></p>
+        <div x-data="{ long: false }">
+          <div class="ablage-item-preview" :class="{ 'text-clamp': (long || ablageCut(entry)) && !ablageOpen[entry.id] }"
+               @click="ablagePreviewClick(entry, $event, long || ablageCut(entry))"><div x-text="ablageText(entry) || $app.t('ablage.previewStructure')" x-resize="long = $clampNeeded($height, long)"></div></div>
+          <button type="button" class="text-link ablage-item-more" x-show="long || ablageCut(entry)"
+                  :aria-expanded="!!ablageOpen[entry.id]" @click="ablageToggleText(entry)"
+                  x-text="$app.t(ablageOpen[entry.id] ? 'ablage.textLess' : 'ablage.textMore')"></button>
+        </div>
         <p class="ablage-item-note" x-show="entry.note && ablageNoteId !== entry.id" x-text="entry.note"></p>
         <template x-if="ablageNoteId === entry.id">
           <div class="ablage-note-edit"
@@ -66,26 +78,6 @@
             </div>
           </div>
         </template>
-        <div class="ablage-item-foot">
-          <span x-show="$app.bookSharedFlags?.[$store.nav.selectedBookId]" x-user-chip="entry.user_email"></span>
-          <span class="ablage-item-meta" x-text="ablageDate(entry) + ', ' + $app.tn('ablage.chars', entry.chars)"></span>
-          <span class="badge badge--sm badge-ok" x-show="entry.inserted_at" x-text="$app.t('ablage.inserted')" :data-tip="ablageInsertedLabel(entry)"></span>
-          <button type="button" class="icon-btn icon-btn--ghost ablage-item-copy"
-                  @mousedown.prevent
-                  @pointerenter="ablagePrefetch(entry)"
-                  @click="ablageCopy(entry)"
-                  :data-tip="$app.t('ablage.copyTitle')" :aria-label="$app.t('ablage.copyTitle')">
-            <svg class="icon" aria-hidden="true"><use href="/icons.svg#copy"/></svg>
-          </button>
-          <!-- mousedown.prevent: Caret bzw. Markierung bleiben im Editor, dort wird eingefügt. -->
-          <button type="button" class="btn-compact ablage-item-insert"
-                  x-show="ablageCanEdit()"
-                  @mousedown.prevent
-                  @click="ablageInsert(entry)"
-                  :disabled="ablageBusyId === entry.id || !ablageCanInsert(entry).ok"
-                  :data-tip="ablageInsertTip(entry)"
-                  x-text="$app.t('ablage.insert')"></button>
-        </div>
       </div>
     </li>
   </template>

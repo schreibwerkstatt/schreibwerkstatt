@@ -41,12 +41,18 @@
 // Scheduler gar nicht erst an x-show weiterreicht — dafür der Scheduler-Patch im
 // Vendor-Alpine, docs/architektur.md#alpine-scheduler-patch.
 //
+// `setInstantShow(true)`: Ein- und Ausblenden ohne Alpine-Übergang sofort statt im
+// nächsten Frame. Für app/layout-move.js, das die Endlage noch vor dem nächsten
+// Bild misst.
+//
 // Muss im `alpine:init`-Listener laufen: dann ist die Prototyp-Methode
 // definiert, aber noch kein `x-show` ausgewertet. Fehlt die Methode (anderes
 // Alpine-Release), bleibt alles beim Alten — der E2E-Test
 // tests/e2e-app/x-show-guard.spec.js wird dann rot.
 
 const WANT = '_x_showWanted';
+let instant = false;
+export function setInstantShow(on) { instant = !!on; }
 
 export function installXShowGuard(proto = globalThis.Element?.prototype) {
   const orig = proto?._x_toggleAndCascadeWithTransitions;
@@ -59,6 +65,7 @@ export function installXShowGuard(proto = globalThis.Element?.prototype) {
     const onHide = () => { if (el[WANT] === false) hide(); };
     const ret = orig.call(this, el, value, onShow, onHide);
     if (!want) settleHidePromise(el);
+    if (instant && !el._x_transition) { if (want) show(); else hide(); }
     return ret;
   };
   guarded.__xShowGuard = true;

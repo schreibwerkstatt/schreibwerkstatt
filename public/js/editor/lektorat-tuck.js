@@ -29,14 +29,20 @@ export const findingsTuckMethods = {
     this.commentsNarrow = isFindingsNarrow(width, asideMQ?.matches, COMMENTS_MIN_BODY_PX);
   },
 
+  // Leiste und Ablage räumen die Spalte neben dem Text.
+  closeEditorColumn() {
+    this._setAside(null);
+    if (this.editorColumnOpen) this.ablagePanelOpen = false;
+  },
+
   // Zurückgetretene Liste holen: die Leiste macht Platz.
   showTuckedFindings() {
-    if (this.findingsTucked) this._setAside(null);
+    if (this.findingsTucked) this.closeEditorColumn();
   },
 
   // Dasselbe für die Kommentare; auch der Sprung zu einem Kommentar geht hierüber.
   showTuckedComments() {
-    if (this.commentsTucked) this._setAside(null);
+    if (this.commentsTucked) this.closeEditorColumn();
   },
 
   // Knopf in den Abschnitts-Aktionen: zurückgetretene zuerst holen, sonst umschalten.

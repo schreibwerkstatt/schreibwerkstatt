@@ -27,6 +27,7 @@ import { trackLayout } from '../usage-layout.js';
 import { openCardWith, CARD_REQUEST } from '../cards/card-request.js';
 import { NORMAL_SELECTOR } from './shared/active-editor.js';
 import { focusWhenVisible } from '../utils/focus-when-visible.js';
+import { moveLayout } from '../app/layout-move.js';
 
 const SLOT_BY_CODE = { Digit1: 'chat', Digit2: 'ideen', Digit9: 'reference', Digit0: 'peek' };
 
@@ -145,10 +146,10 @@ export const asideHotkeyMethods = {
   // Leiste kurz gross und wieder wie vorher, ohne die gewählte Breite anzufassen
   // (`.aside-split--zoom`). Ist keine offen, geht die letzte gleich gross auf.
   async toggleAsideZoom() {
-    if (this.editorAsideOpen) this.asideZoom = !this.asideZoom;
+    if (this.editorColumnOpen) moveLayout(() => { this.asideZoom = !this.asideZoom; });
     else {
       await this.goLastAside();
-      this.asideZoom = this.editorAsideOpen;
+      this.asideZoom = this.editorColumnOpen;
     }
     if (this.asideZoom) trackLayout('zoom', 'notebook');
   },

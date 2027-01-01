@@ -28,6 +28,21 @@
 
 @layer components {
 
+  /* Jeder Dialog blendet samt Hintergrund ein und aus. `allow-discrete` hält ihn beim
+     Schliessen bis zum Ende der Blende im Bild; Klicks gehen dabei schon durch. */
+  dialog,
+  dialog::backdrop {
+    opacity: 0;
+    transition: opacity var(--transition-slow), overlay var(--transition-slow) allow-discrete, display var(--transition-slow) allow-discrete;
+  }
+  dialog[open],
+  dialog[open]::backdrop { opacity: 1; }
+  @starting-style {
+    dialog[open],
+    dialog[open]::backdrop { opacity: 0; }
+  }
+  dialog:not([open]) { pointer-events: none; }
+
   .dialog-shell {
     border: var(--border-thin) solid var(--color-border);
     border-radius: var(--radius-md);

@@ -11,6 +11,7 @@
 // Eingabefeld-Selektor braucht.
 
 import { setPanelZoom } from './chat-open-hotkey.js';
+import { moveLayout } from '../app/layout-move.js';
 
 /**
  * Factory: die Draft-Methode eines Chats (`prepare<L>Draft`).
@@ -56,8 +57,10 @@ export function makeDraftMethod({ props, loadSessions, startNewSession, gen, fai
  */
 export function makeToggleMethod({ openProp, onVisible, inputSelector = '.chat-input' }) {
   return async function () {
-    this[openProp] = !this[openProp];
-    setPanelZoom(this, false); // «kurz gross» endet mit dem Zuklappen
+    moveLayout(() => {
+      this[openProp] = !this[openProp];
+      setPanelZoom(this, false); // «kurz gross» endet mit dem Zuklappen
+    });
     if (!this[openProp]) return;
     await onVisible.call(this);
     this.$nextTick(() => this.$root?.querySelector(inputSelector)?.focus());

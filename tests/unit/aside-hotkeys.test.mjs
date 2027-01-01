@@ -100,9 +100,9 @@ test('⌘/Strg+Shift+7: zwischen den zwei letzten Leisten, gesperrte übersprung
 });
 
 test('⌘/Strg+Shift+Punkt: gross, wieder zurück; ohne offene Leiste geht die letzte gross auf', async () => {
-  const root = { ...asideHotkeyMethods, editorAsideOpen: true, asideZoom: false, async goLastAside() { this.editorAsideOpen = true; } };
+  const root = { ...asideHotkeyMethods, editorColumnOpen: true, asideZoom: false, async goLastAside() { this.editorColumnOpen = true; } };
   await root.toggleAsideZoom(); assert.equal(root.asideZoom, true);
   await root.toggleAsideZoom(); assert.equal(root.asideZoom, false);
-  root.editorAsideOpen = false;
+  root.editorColumnOpen = false;
   await root.toggleAsideZoom(); assert.equal(root.asideZoom, true);
 });

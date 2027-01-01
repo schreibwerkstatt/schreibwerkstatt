@@ -15,6 +15,7 @@ import { handleNewChatHotkey } from './chat-new-hotkey.js';
 import { handleOpenChatHotkey, handlePanelZoomHotkey, setPanelZoom } from './chat-open-hotkey.js';
 import { takeCardRequest } from '../cards/card-request.js';
 import { chatJumpKey } from './chat-jump.js';
+import { moveLayout } from '../app/layout-move.js';
 
 const idsOf = (msgs) => (msgs || []).map(m => m.id).join(',');
 
@@ -91,8 +92,10 @@ export function addChatLive(m, cfg, deps) {
         const toggle = () => this[`toggle${L}`]();
         handleOpenChatHotkey(e, { isOpen, toggle, input, origin });
         handlePanelZoomHotkey(e, { isOpen, toggle, zoom: (v) => {
-          setPanelZoom(this, v);
-          if (this.chatPanelZoom) trackLayout('zoom', cfg.activeJobType.replace('-chat', ''));
+          moveLayout(() => {
+            setPanelZoom(this, v);
+            if (this.chatPanelZoom) trackLayout('zoom', cfg.activeJobType.replace('-chat', ''));
+          });
         } });
       }, { signal });
     }

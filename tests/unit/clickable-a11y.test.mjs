@@ -45,6 +45,8 @@ const FILES = [
 const ALLOW = [
   ['public/index.html', 'class="boss-screen"',
     'Privacy-Vorhang (aria-hidden); Klick ist Maus-Abkuerzung, die Tastatur hebt ihn ueber das Chef-Kuerzel auf (editor/shortcuts.js)'],
+  ['public/partials/ablage-list.html', 'class="ablage-item-preview"',
+    'Klick auf den gekappten Anriss ist Maus-Abkuerzung; Tastaturweg ist der Knopf «Ganzen Text anzeigen» darunter'],
   ['public/partials/editor-body-view.html', 'class="page-content-view"',
     'Delegation in gerendertes Seiten-HTML (Marker, Todos, Links) — Klickziele sind die Kinder, nicht der Container'],
   ['public/partials/editor-findings.html', 'x-html="$app.analysisOut"',

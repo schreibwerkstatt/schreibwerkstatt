@@ -11,7 +11,7 @@ const PARTIALS = path.resolve(import.meta.dirname, '../../public/partials');
 
 // Felder ohne das Kürzel, mit Grund.
 const EXEMPT = {
-  'ablage-list.html': 'neben dem Notebook-Editor, dort gehört das Kürzel der Editor-Suche',
+  'ablage-panel.html': 'neben dem Notebook-Editor, dort gehört das Kürzel der Editor-Suche',
   'reference-oton.html': 'neben dem Notebook-Editor, dort gehört das Kürzel der Editor-Suche',
   'recherche-bulk-bar.html': 'Tag-Eingabe der Mehrfachauswahl, keine Suche',
 };

@@ -49,7 +49,8 @@ for (const [label, size] of [['breit', { width: 1280, height: 800 }], ['schmal',
       const hit = document.elementFromPoint(head.left + head.width / 2, head.top + 20);
       return { barTop: bar.top, barBottom: bar.bottom, headTop: head.top, onTop: headEl.contains(hit), hit: hit?.outerHTML.slice(0, 160) };
     }, chapterId);
-    expect(Math.abs(g.barTop)).toBeLessThan(1);
+    // Breit beginnt sie an der gemeinsamen Oberkante (--sticky-top, layout/twocolumn.css).
+    expect(Math.abs(g.barTop - (label === 'breit' ? 24 : 0))).toBeLessThan(1);
     expect(Math.abs(g.headTop - g.barBottom), 'Kopf schliesst an die Leiste an').toBeLessThan(1);
     expect(g.onTop, 'Kopf liegt ueber den Zeilen, getroffen: ' + g.hit).toBe(true);
   });

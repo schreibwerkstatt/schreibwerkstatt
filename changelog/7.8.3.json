@@ -1,0 +1,41 @@
+{
+  "version": "7.8.3",
+  "date": "2027-01-01",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Ablage: Lange Passagen klappst du mit «Ganzen Text anzeigen» direkt in der Liste auf. So liest du alles, bevor du etwas einfügst.",
+      "en": "Stash: open long passages right in the list with «Show full text». That way you can read everything before you insert it."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Notebook-Editor: Auf grossen Bildschirmen öffnet sich die Ablage als eigene Leiste neben dem Text und verdeckt ihn nicht mehr. Die Breite stellst du wie bei den anderen Leisten ein.",
+      "en": "Notebook editor: on large screens, the stash now opens as its own panel next to your text instead of covering it. You can adjust its width just like the other panels."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Ablage: Die Liste ist kompakter und zeigt oben, wie viele Passagen darin liegen. Suche und Filter bleiben beim Scrollen stehen, «Eingefügte löschen» findest du im Menü oben rechts.",
+      "en": "Stash: the list is more compact and shows at the top how many passages it holds. Search and filter stay in place while you scroll, and «Delete inserted» is now in the menu at the top right."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Leisten, Seitenbaum und Ablage gleiten beim Öffnen und Schliessen sanft an ihren Platz, Dialoge blenden ein und aus. Du kannst dabei sofort weiterarbeiten.",
+      "en": "Side panels, the section tree and the stash now glide into place when you open or close them, and dialogs fade in and out. You can keep working right away."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Seitenbaum, Text und Leiste beginnen beim Scrollen jetzt alle auf derselben Höhe. Der Griff zum Verstellen der Breite ist dezenter.",
+      "en": "The section tree, your text and the side panel now all line up at the top while you scroll. The handle for changing the width is more subtle."
+    },
+    {
+      "kind": "behoben",
+      "de": "Kartenwechsel: Klicks direkt nach dem Wechsel zu einer anderen Karte gingen ins Leere. Sie kommen jetzt sofort an.",
+      "en": "Switching cards: clicks right after moving to another card were ignored. They now register immediately."
+    },
+    {
+      "kind": "behoben",
+      "de": "Ablage: Esc im Suchfeld schloss gleich die ganze Ablage. Jetzt leert es zuerst die Suche.",
+      "en": "Stash: pressing Esc in the search field closed the whole stash. It now clears the search first."
+    }
+  ]
+}

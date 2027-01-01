@@ -64,6 +64,22 @@ const SHOW_LOAD_WAIT_MS = 250;
 // Phase (Rendern der neuen Karte) sähe die App wieder tot aus (gemessen am
 // Prod-Buch: ~1 s Standbild). Der User hat das Signal ja schon; die Karte
 // blendet über ihr eigenes `cardFadeIn` ein.
+//
+// Aufgenommen wird nur die alte Ansicht im Hauptbereich (Name hier, Blende in
+// layout/twocolumn.css): sie blendet über der neuen aus, die neue steht schon echt
+// darunter und blendet per `cardFadeIn` ein. Was die Transition aufnimmt, nimmt bis zu
+// ihrem Ende keinen Klick an: weder das Fenster noch die neue Karte gehören darum hinein.
+// Was fest über dem Hauptbereich liegt, braucht ein eigenes Bild über der alten Ansicht.
+const OVER_MAIN_SEL = '.job-queue-bar, .job-toast, .ablage-popover, .session-banner';
+let vtSeq = 0;
+const nameView = (on) => {
+  const main = document.getElementById('main-content');
+  if (main) main.style.viewTransitionName = on ? 'view-old' : '';
+};
+const nameOver = (on) => document.querySelectorAll(OVER_MAIN_SEL).forEach((el, i) => {
+  el.style.viewTransitionName = on ? `over-${i}` : '';
+});
+
 export async function _withCardTransition(ctx, apply, { switchToken = null } = {}) {
   if (typeof document === 'undefined' || typeof document.startViewTransition !== 'function'
       || isViewSwitchVisible()) {
@@ -82,14 +98,18 @@ export async function _withCardTransition(ctx, apply, { switchToken = null } = {
       endViewSwitch(switchToken);
     }
     await ctx.$nextTick?.();
+    if (nr === vtSeq) nameView(false);
   };
+  const nr = ++vtSeq;
+  nameView(true);
+  nameOver(true);
   const vt = document.startViewTransition(run);
   // `ready`/`finished` rejecten (unbehandelt), wenn der Browser die Transition
   // überspringt — etwa bei verstecktem Tab ("skipped because document
   // visibility state is hidden"). Schlucken, sonst löst das ein
   // unhandledrejection aus. Der DOM-Endzustand steht via updateCallbackDone.
   vt.ready?.catch(() => {});
-  vt.finished?.catch(() => {});
+  vt.finished?.catch(() => {}).then(() => { if (nr === vtSeq) { nameView(false); nameOver(false); } });
   await vt.updateCallbackDone.catch(() => {});
 }
 

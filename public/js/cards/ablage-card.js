@@ -126,6 +126,12 @@ export function registerAblageCard() {
     ablageCanInsert(entry) {
       return this._ablageHost().canInsert(entry);
     },
+    // Grund, warum gerade keine Passage eingefügt werden kann (Lesen, kein Feld, kein
+    // aktiver Abschnitt): steht einmal über der Liste statt an jedem Knopf. '' = es geht.
+    ablageBlockedKey() {
+      const { ok, reason } = this.ablageCanInsert(null);
+      return ok ? '' : reason;
+    },
     ablageCanInsertAndDelete(entry) {
       return !!this._ablageHost().save && this.ablageCanInsert(entry).ok;
     },

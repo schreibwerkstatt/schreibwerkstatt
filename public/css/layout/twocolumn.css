@@ -31,6 +31,12 @@
   --view-switch-spinner: 40px;
 }
 
+/* Kartenwechsel (`_withCardTransition`, app-view/_shared.js): nur die alte
+   Ansicht blendet aus, kurz, weil sie nach dem Scrollen über dem Kopf liegen kann. */
+:root { view-transition-name: none; }
+::view-transition { pointer-events: none; }
+::view-transition-old(view-old) { animation-duration: var(--duration-slow); }
+
 /* Mobile (einspaltig): Sidebar/Tree stapelt sich ueber den Karten. Beim Oeffnen
    einer Karte scrollt `_scrollToCardEl` die Karte per `scrollIntoView` an den
    Viewport-Rand — das gelingt aber nur, wenn unter der Karte genug Scroll-Raum
@@ -113,6 +119,26 @@
    Split: layout/aside-split.css). */
 @media (min-width: 960px) {
   .layout-main > * > .card { margin-bottom: 0; }
+}
+
+/* Gemeinsame Oberkante: die Karte der Hauptspalte scrollt mit dem Fenster,
+   Seitenbaum und Leiste kleben bei `--sticky-top`. Ein Streifen im Grund der
+   Seite deckt den Rand darüber ab, damit alle Spalten auf derselben Höhe
+   beginnen. Nicht im Bucheditor; `html.has-top-edge` setzt app-chrome.js
+   (`syncTopEdge`, kein Wurzel-`:has()`).
+   Was in der Hauptspalte am Fenster klebt, nimmt `top: var(--edge-top, 0px)`. */
+@media (min-width: 960px) {
+  .has-top-edge .layout::before {
+    content: '';
+    position: fixed;
+    inset-block-start: 0;
+    inset-inline: 0;
+    block-size: var(--sticky-top);
+    z-index: var(--z-dock);
+  }
+  .has-top-edge .layout-main { --edge-top: var(--sticky-top); }
+  .layout-main :fullscreen { --edge-top: 0px; }
+  .has-top-edge { scroll-padding-block-start: var(--sticky-top); }
 }
 
 /* Resize-Handle: sitzt am rechten Rand der Sidebar, ragt halb in den

@@ -208,6 +208,57 @@ test('ablageDelete: die Meldung bietet «Rückgängig» an, das genau diese Pass
   assert.equal(toasts.length, 2);
 });
 
+test('Esc im Suchfeld leert zuerst die Suche, erst im leeren Feld geht sie an die Ablage', () => {
+  onFetch = async () => ok({ entries: [] });
+  const list = { ...ablageListState(), ...ablageListMethods, ablageQuery: 'regen' };
+  let stopped = 0;
+  const esc = { stopPropagation() { stopped++; } };
+  list.ablageQueryEscape(esc);
+  assert.equal(list.ablageQuery, '');
+  assert.equal(stopped, 1);
+  list.ablageQueryEscape(esc);
+  assert.equal(stopped, 1, 'leeres Feld: Esc schliesst die Ablage');
+});
+
+test('Filter ohne Rest: bei aktiver Suche ist nur von den Treffern die Rede', () => {
+  const list = { ...ablageListState(), ...ablageListMethods };
+  assert.equal(list.ablageAllInsertedKey(), 'ablage.allInserted');
+  list.ablageQuery = 'regen';
+  assert.equal(list.ablageAllInsertedKey(), 'ablage.allInsertedHits');
+});
+
+test('Ganzer Text: eine gekürzte Passage wird beim Aufklappen einmal geholt, eine kurze nie', async () => {
+  const long = 'Wort '.repeat(100).trim();
+  let gets = 0;
+  onFetch = async () => { gets++; return ok({ id: 7, html: `<p>${long}</p><p>Ende</p>` }); };
+  const list = { ...ablageListState(), ...ablageListMethods };
+  const entry = { id: 7, preview: stashPreview(long), chars: long.length + 5 };
+  assert.equal(list.ablageCut(entry), true);
+  assert.equal(list.ablageText(entry), entry.preview);
+  await list.ablageToggleText(entry);
+  assert.equal(list.ablageText(entry), `${long}\nEnde`);
+  await list.ablageToggleText(entry);
+  assert.equal(list.ablageText(entry), entry.preview, 'zugeklappt wieder der Anriss');
+  await list.ablageToggleText(entry);
+  assert.equal(gets, 1);
+
+  const short = { id: 8, preview: 'Kurz', chars: 4 };
+  assert.equal(list.ablageCut(short), false);
+  await list.ablageToggleText(short);
+  assert.equal(list.ablageText(short), 'Kurz');
+  assert.equal(gets, 1);
+});
+
+test('Ganzer Text: scheitert das Laden, bleibt der Anriss zu und die Meldung sagt es', async () => {
+  toasts.length = 0;
+  onFetch = async () => { throw new TypeError('Failed to fetch'); };
+  const list = { ...ablageListState(), ...ablageListMethods };
+  const entry = { id: 7, preview: 'Anfang …', chars: 900 };
+  await list.ablageToggleText(entry);
+  assert.ok(!list.ablageOpen[7]);
+  assert.equal(toasts[0].message, 'ablage.error.text');
+});
+
 test('Eingefügte: Filter blendet sie aus, «Eingefügte löschen» nimmt nur sie', async () => {
   toasts.length = 0;
   let body = null;

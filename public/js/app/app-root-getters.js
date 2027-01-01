@@ -66,18 +66,25 @@ export const rootGetterDescriptors = {
       return !!(this.showEditorCard && slot && (slot !== 'ideen' || this.ideenScope === 'page'));
     },
   },
+  // Steht neben dem Editor eine Spalte: eine Leiste oder die Ablage allein
+  // (ablage/ablage-panel.js#ablageDock)?
+  editorColumnOpen: {
+    enumerable: true,
+    configurable: true,
+    get() { return this.editorAsideOpen || (!!this.ablagePanelOpen && this.ablageDock() === 'notebook'); },
+  },
   // Befundliste hinter die Leiste zurückgetreten (editor/lektorat-tuck.js):
   // Prüfmodus, Markierungen und Auswahl stehen weiter, nur die Liste fehlt.
   findingsTucked: {
     enumerable: true,
     configurable: true,
-    get() { return !!(this.checkDone && this.findingsNarrow && this.editorAsideOpen); },
+    get() { return !!(this.checkDone && this.findingsNarrow && this.editorColumnOpen); },
   },
   // Dasselbe für die Leser-Kommentare der Leseansicht.
   commentsTucked: {
     enumerable: true,
     configurable: true,
-    get() { return !!(this.pageCommentRailOpen && !this.checkDone && this.commentsNarrow && this.editorAsideOpen); },
+    get() { return !!(this.pageCommentRailOpen && !this.checkDone && this.commentsNarrow && this.editorColumnOpen); },
   },
   kapitelAsideOpen: {
     enumerable: true,

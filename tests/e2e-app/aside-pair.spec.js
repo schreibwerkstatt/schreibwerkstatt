@@ -16,7 +16,8 @@ async function openSection(page, { width = 1500, height = 900 } = {}) {
   });
   await expect(page.locator('#editor-card')).toBeVisible();
 }
-const box = (page, sel) => page.locator(sel).evaluate(el => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height }; });
+// Endlage: laufende Bewegungen (app/layout-move.js) zuerst zu Ende.
+const box = (page, sel) => page.locator(sel).evaluate(el => { for (const a of document.getAnimations()) if (!a.animationName && !a.transitionProperty) a.finish(); const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height }; });
 
 function usageEvents(page) {
   const seen = [];
@@ -169,4 +170,32 @@ test('Fensteraufteilung wird protokolliert: Paar, Baum, kurz gross, mitgehender 
   await page.locator('#ideen-card .btn-card-close').click();
   const pair = () => seen.filter(e => e.meta?.panel === 'pair').map(e => e.event);
   await expect.poll(pair).toEqual(['panel.open', 'panel.close']);
+});
+
+// app/layout-move.js
+test('Leisten und Baum bewegen sich, und der Text nimmt dabei schon Klicks an', async ({ page }) => {
+  await openSection(page);
+  // Das Überblenden des Kartenwechsels davor zu Ende lassen.
+  await expect.poll(() => page.evaluate(() => document.getAnimations().some(a => a.effect?.pseudoElement?.startsWith('::view-transition')))).toBe(false);
+  const step = (act) => page.evaluate(async (a) => {
+    const app = window.__app;
+    await ({ auf: () => app.toggleIdeenCard(), zu: () => app.closeAside(), baum: () => app.toggleSidebar() })[a]();
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const runs = (sel) => document.querySelector(sel).getAnimations().filter(x => !x.animationName && !x.transitionProperty).length;
+    const p = [...document.querySelectorAll('#editor-card .page-content-view p')].find(e => e.getClientRects().length);
+    const b = p.getBoundingClientRect();
+    const hit = document.elementFromPoint(b.left + 40, b.top + 10);
+    const r = { karte: runs('#editor-card'), leiste: runs('#ideen-card'), baum: runs('#layout-sidebar'),
+      treffer: p.contains(hit) || hit?.className || hit?.tagName };
+    await new Promise(x => setTimeout(x, 400));
+    return r;
+  }, act);
+  expect(await step('auf')).toEqual({ karte: 1, leiste: 1, baum: 0, treffer: true });
+  expect(await step('zu')).toEqual({ karte: 1, leiste: 0, baum: 0, treffer: true });
+  expect((await step('baum')).karte).toBe(1);
+  expect(await step('baum')).toEqual({ karte: 1, leiste: 0, baum: 1, treffer: true });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect(await step('auf')).toEqual({ karte: 0, leiste: 0, baum: 0, treffer: true });
+  await page.emulateMedia({ reducedMotion: null });
+  await page.evaluate(() => localStorage.removeItem('sidebar-hidden'));
 });

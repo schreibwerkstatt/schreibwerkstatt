@@ -1,13 +1,23 @@
 @layer components {
 /* === Ablage (docs/ablage.md) ================================================
    Zwischenablage je Buch für aufgehobene Passagen. Ein Panel (`#ablage-panel`):
-   zweiter Abschnitt einer offenen Leiste (Höhe aus layout/aside-split.css) oder
+   zweiter Abschnitt einer offenen Leiste oder allein neben dem Notebook-Editor
+   (Geometrie aus layout/aside-split.css) oder
    oben rechts am Fensterrand (`.ablage-hang` > `.ablage-popover`). Die Liste
    (partials/ablage-list.html) folgt DESIGN.md «Listenzeile mit Anriss»:
-   Kopf (Herkunft + ⋯) → Anriss → Notiz → Fuss (wer, wann, Länge, Vermerk
-   «eingefügt», Einfügen). Darüber die Suche als `.filter-bar`. */
+   Kopf (Griff, Herkunft, Vermerk «eingefügt», wer, wann, Länge | Kopieren,
+   Einfügen, ⋯) → Anriss → Notiz. Darüber stehen fest Kartenkopf, Suche
+   (`.filter-bar`) und der Hinweis, warum gerade nichts einzufügen geht. */
 
-.ablage-filter { margin-bottom: var(--space-xs); }
+.card--ablage > .card-header { margin-bottom: var(--space-md); }
+.card--ablage > :is(.card-header, .ablage-filter, .ablage-blocked) { flex: none; }
+.card--ablage .card-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+.ablage-filter { margin-bottom: 0; }
+.ablage-blocked { margin: var(--space-sm) 0 0; }
 
 .ablage-list {
   list-style: none;
@@ -15,7 +25,7 @@
   padding: 0;
 }
 
-/* Zeilenrhythmus wie im Referenz-Slot: Abstand trennt Kopf/Anriss/Fuss, die
+/* Zeilenrhythmus wie im Referenz-Slot: Abstand trennt Kopf/Anriss/Notiz, die
    einzige Linie trennt Einträge. */
 .ablage-item {
   border-bottom: 1px solid var(--color-border);
@@ -36,7 +46,25 @@
   gap: var(--drag-grip-host-gap);
   min-width: 0;
 }
-.ablage-item-menu { margin-inline-start: auto; }
+/* Herkunft und Angaben brechen in sich um, die Knöpfe rechts bleiben eine Zeile. */
+.ablage-item-meta {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
+}
+.ablage-item-date {
+  font-size: var(--font-size-xs);
+  color: var(--color-subtle);
+}
+.ablage-item-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
 
 /* Griff zum Ziehen in den Text; ohne Maus bleiben «Einfügen» und «Kopieren». */
 @media (hover: none) {
@@ -49,18 +77,18 @@
   outline-offset: -2px;
 }
 
-/* Anriss: Klartext (x-text), Absätze als Zeilenumbruch, höchstens vier Zeilen. */
+/* Anriss: Klartext (x-text), Absätze als Zeilenumbruch; gekappt über `.text-clamp`. */
 .ablage-item-preview {
-  margin: 0;
+  --clamp-lines: 4;
   font-size: var(--font-size-sm);
   color: var(--color-text);
   white-space: pre-line;
   overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-  line-clamp: 4;
-  overflow: hidden;
+}
+.ablage-item-preview.text-clamp { cursor: pointer; }
+.ablage-item-more {
+  margin-top: var(--space-xs);
+  font-size: var(--font-size-xs);
 }
 
 /* Notiz des Autors: eigene Zeile unter dem Anriss, gedämpft und kursiv, damit
@@ -81,28 +109,27 @@
 }
 .ablage-note-input {
   width: 100%;
+  padding: var(--space-xs) var(--space-sm);
+  border: var(--border-thin) solid var(--color-border-input);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
   font-size: var(--font-size-xs);
+  line-height: var(--lh-base);
+  box-sizing: border-box;
   field-sizing: content;
-  min-height: 2lh;
+  min-height: calc(2lh + 2 * var(--space-xs));
   resize: vertical;
+}
+.ablage-note-input:focus { outline: none; border-color: var(--color-border-focus); }
+@media (max-width: 768px) {
+  .ablage-note-input { font-size: var(--font-size-reading); }
 }
 .ablage-note-actions {
   display: flex;
   gap: var(--space-xs);
   justify-content: flex-end;
 }
-
-.ablage-item-foot {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-}
-.ablage-item-meta {
-  font-size: var(--font-size-xs);
-  color: var(--color-subtle);
-}
-.ablage-item-copy { margin-inline-start: auto; }
 
 /* Platz oben rechts (`data-ablage-dock="top"`, index.html): höhenlos unter dem Kopf,
    klebt beim Scrollen am Fensterrand. Im Vollbild eines Boards oder des Bucheditors

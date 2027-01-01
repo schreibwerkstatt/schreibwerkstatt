@@ -6,6 +6,7 @@ import { bindScrollFade } from '../scroll-fade.js';
 import { lsGet, lsSet, lsRemove } from '../safe-storage.js';
 import { bindColumnResize } from '../column-resize.js';
 import { persistPref } from './pending-prefs.js';
+import { moveLayout } from './layout-move.js';
 import { focusPanelInput } from '../utils/focus-when-visible.js';
 
 // Einspaltiges Layout (Sidebar wird Schublade) — gleiche Schwelle wie die
@@ -140,17 +141,24 @@ export const appChromeMethods = {
     const { shell } = this.$store;
     if (shell.narrowLayout || this.showBookEditorCard) { this.toggleSidebarDrawer(); return; }
     const inside = !!document.activeElement?.closest?.('.layout-sidebar');
-    shell.sidebarHidden = !shell.sidebarHidden;
-    if (shell.sidebarHidden) lsSet('sidebar-hidden', '1'); else lsRemove('sidebar-hidden');
-    trackLayout(shell.sidebarHidden ? 'tree-hide' : 'tree-show');
-    this.closeSidebarDrawer();
-    // Der Fokus stand in der verschwundenen Spalte.
-    if (shell.sidebarHidden && inside) this.$nextTick(() => document.querySelector('.sidebar-drawer-toggle')?.focus({ preventScroll: true }));
+    moveLayout(() => {
+      shell.sidebarHidden = !shell.sidebarHidden;
+      if (shell.sidebarHidden) lsSet('sidebar-hidden', '1'); else lsRemove('sidebar-hidden');
+      trackLayout(shell.sidebarHidden ? 'tree-hide' : 'tree-show');
+      this.closeSidebarDrawer();
+      // Der Fokus stand in der verschwundenen Spalte.
+      if (shell.sidebarHidden && inside) this.$nextTick(() => document.querySelector('.sidebar-drawer-toggle')?.focus({ preventScroll: true }));
+    });
   },
   _setSidebarDrawer(open) {
     const next = !!open && this.sidebarIsDrawer();
     this.$store.shell.sidebarDrawerOpen = next;
     document.documentElement.classList.toggle('sidebar-drawer-open', next);
+  },
+  // Gemeinsame Oberkante der Spalten (layout/twocolumn.css), per x-effect an `.layout`.
+  syncTopEdge() {
+    const on = this.hasSidebar && !this.$store.shell.narrowLayout && !this.showBookEditorCard;
+    document.documentElement.classList.toggle('has-top-edge', !!on);
   },
   toggleSidebarDrawer() {
     const { shell } = this.$store;

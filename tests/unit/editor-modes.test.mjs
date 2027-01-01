@@ -164,10 +164,16 @@ test('I6: _setAside restauriert checkDone aus _checkDoneBeforeChat', () => {
 
 test('I6: Leisten-Toggles belegen die Leiste nur über _setAside', () => {
   const src = read('public/js/app/app-view.js');
-  for (const name of ['toggleChatCard', 'toggleIdeenCard', 'toggleChapterIdeenCard', 'toggleReferenceCard']) {
-    const m = src.match(new RegExp(`${name}\\s*\\([^)]*\\)\\s*\\{[\\s\\S]*?\\n  \\}`));
+  // Öffnen und Schliessen haben je einen Weg (mit Bewegung, app/layout-move.js); beide enden in _setAside.
+  const expected = {
+    closeAside: [/this\._setAside\(/], _openAside: [/this\._setAside\(/],
+    ...Object.fromEntries(['toggleChatCard', 'toggleIdeenCard', 'toggleChapterIdeenCard', 'toggleReferenceCard']
+      .map(name => [name, [/this\.closeAside\(/, /this\._openAside\(/]])),
+  };
+  for (const [name, calls] of Object.entries(expected)) {
+    const m = src.match(new RegExp(`\\n  (?:async )?${name}\\s*\\([^)]*\\)\\s*\\{[\\s\\S]*?\\n  \\}`));
     assert.ok(m, `${name} gefunden`);
-    assert.match(m[0], /this\._setAside\(/, `${name} ruft _setAside`);
+    for (const call of calls) assert.match(m[0], call, `${name}: ${call}`);
     assert.doesNotMatch(m[0], /this\.(show(Chat|Ideen|Reference)Card|asideSlot)\s*=(?!=)/,
       `${name} schreibt die Leiste nicht an _setAside vorbei`);
   }

@@ -133,7 +133,8 @@ export const featuresUsageMethods = {
     if (this.editorAsideOpen) open.push(...[this.asideSlot, this.asideSecond, this.asideSecond && 'pair'].filter(Boolean));
     const dock = (this.showEditorCard || this.showBookEditorCard) && this.ablageDock();
     if (dock) open.push('ablage');
-    if (dock && dock !== 'top') open.push('pair-ablage');
+    // Neben dem Notebook-Editor steht sie auch allein in der Spalte: kein Paar.
+    if (dock && dock !== 'top' && this.editorAsideOpen) open.push('pair-ablage');
     if (this.kapitelAsideOpen) open.push('ideen-chapter');
     if (this.showEditorCard && this.checkDone) open.push('lektorat');
     if (this.showEditorCard && this.pageCommentRailOpen && !this.commentsTucked) open.push('comments');

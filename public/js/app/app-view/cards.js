@@ -175,8 +175,7 @@ export const cardsMethods = {
   // Seiten-Ideen: lebt parallel zum Editor wie Seiten-Chat, in derselben Leiste.
   async toggleIdeenCard() {
     if (this.showIdeenCard && this.ideenScope === 'page') {
-      this._setAside(this._asideLeft('ideen'));
-      return;
+      return this.closeAside('ideen');
     }
     if (!this.currentPage) return;
     await this._openAside('ideen', () => { this.ideenScope = 'page'; this.ideenChapterId = null; });
@@ -208,8 +207,7 @@ export const cardsMethods = {
     const cid = parseInt(chapterId, 10);
     if (!cid) return;
     if (this.showIdeenCard && this.ideenScope === 'chapter' && this.ideenChapterId === cid) {
-      this._setAside(null);
-      return;
+      return this.closeAside();
     }
     await this._openAside('ideen', () => { this.ideenScope = 'chapter'; this.ideenChapterId = cid; });
   },
@@ -281,8 +279,7 @@ export const cardsMethods = {
   // Teilt die Leiste mit Ideen und Referenz (`_setAside`).
   async toggleChatCard() {
     if (this.showChatCard) {
-      this._setAside(this._asideLeft('chat'));
-      return;
+      return this.closeAside('chat');
     }
     if (!this.currentPage) return false;
     if (!(await this._openAside('chat'))) return false;
@@ -321,8 +318,7 @@ export const cardsMethods = {
   // erreichbar ist der Toggle ohnehin nur aus der Editor-Toolbar.
   async toggleReferenceCard() {
     if (this.showReferenceCard) {
-      this._setAside(this._asideLeft('reference'));
-      return;
+      return this.closeAside('reference');
     }
     return this._openAside('reference');
   },
@@ -331,8 +327,7 @@ export const cardsMethods = {
   // Die Hauptkarte mit allen Befunden ist toggleKontinuitaetCard.
   async toggleKontinuitaetAsideCard() {
     if (this.showKontinuitaetAsideCard) {
-      this._setAside(this._asideLeft('kontinuitaet'));
-      return;
+      return this.closeAside('kontinuitaet');
     }
     if (!this.currentPage) return;
     return this._openAside('kontinuitaet');
@@ -342,8 +337,7 @@ export const cardsMethods = {
   // (cards/section-peek-card.js). Bleibt beim Abschnittswechsel stehen.
   async toggleSectionPeekCard() {
     if (this.showSectionPeekCard) {
-      this._setAside(this._asideLeft('peek'));
-      return;
+      return this.closeAside('peek');
     }
     if (!this.currentPage) return;
     return this._openAside('peek');

@@ -5,9 +5,11 @@
 // bzw. darüber. Zu zweit stehen nur der Abschnitts-Chat und die Ideen, und nur, wenn
 // das Fenster breit und hoch genug ist (`ASIDE_PAIR_MQ`); jede andere Kombination
 // löst sich ab. Die Ablage ist keine Leiste: sie nimmt die freie Hälfte einer offenen
+// oder, ohne offene, die Spalte neben dem Notebook-Editor
 // (ablage/ablage-panel.js#ablageDock). Geometrie: layout/aside-split.css.
 import { asidePartial, recallPageView } from '../page-view-memory.js';
 import { watchNav } from '../nav-intent.js';
+import { moveLayout } from '../layout-move.js';
 
 // Breite: ab hier steht die Leiste neben dem Text (aside-split.css). Höhe: darunter
 // bliebe jeder Hälfte weniger als Kopf, zwei Einträge und Eingabefeld.
@@ -63,15 +65,14 @@ export const asideMethods = {
     const still = watchNav(this);
     if (!(await this._ensurePartial(asidePartial(slot)))) return false;
     if (nr !== this._asideSeq || !still()) return false;
-    prepare?.();
-    this._setAside(slot);
+    moveLayout(() => { prepare?.(); this._setAside(slot); });
     return true;
   },
 
   // Schliessen-× der Leisten neben dem Editor: ein Weg für alle, kein Toggle
   // (DESIGN.md «Karten»). `slot`: nur diese, eine zweite bleibt stehen.
   closeAside(slot = null) {
-    this._setAside(slot ? this._asideLeft(slot) : null);
+    moveLayout(() => this._setAside(slot ? this._asideLeft(slot) : null));
   },
 
   // Welche Leisten beim Wechsel auf den Abschnitt `p` stehen (`selectPage`), vor

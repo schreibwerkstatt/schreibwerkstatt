@@ -19,8 +19,9 @@ import { fmtDateTime } from '../utils/date.js';
 import { tRaw, tnRaw, tErrorRaw } from '../i18n.js';
 import { EVT } from '../events.js';
 import { selectedBookId as _bookId, loadToken } from '../cards/book-guard.js';
-import { STASH_MAX_HTML, STASH_NOTE_MAX } from './ablage-text.js';
+import { STASH_MAX_HTML, STASH_NOTE_MAX, STASH_PREVIEW_CHARS, stashText } from './ablage-text.js';
 import { afterUnsaved } from '../unsaved.js';
+import { isRowBodyClick } from '../row-click.js';
 
 // Wartezeit nach dem letzten Tastendruck im Suchfeld.
 const SEARCH_DEBOUNCE_MS = 250;
@@ -34,6 +35,8 @@ export const ablageListState = () => ({
   ablageBusyId: null,
   ablageQuery: '',
   ablageNotInserted: false, // Filter «Nicht eingefügt»
+  ablageOpen: {},          // aufgeklappte Passagen («Ganzen Text anzeigen»), id → true
+  ablageTexts: {},         // ganzer Klartext gekürzter Passagen, id → Text
   ablageNoteId: null,
   ablageNoteDraft: '',
   ablageNoteBusy: false,
@@ -43,6 +46,7 @@ export const ablageListState = () => ({
   _ablageQueryTimer: null,
 });
 
+const _locale = () => window.Alpine?.store('shell')?.uiLocale || 'de';
 
 function _changed(bookId) {
   window.dispatchEvent(new CustomEvent(EVT.ABLAGE_CHANGED, { detail: { bookId } }));
@@ -116,7 +120,7 @@ export const ablageListMethods = {
       clearTimeout(this._ablageQueryTimer);
       Object.assign(this, {
         ablageEntries: [], ablageError: '', ablageLoadedFor: null, ablageBusyId: null,
-        ablageQuery: '', ablageNotInserted: false, ablageNoteId: null, ablageNoteDraft: '',
+        ablageQuery: '', ablageNotInserted: false, ablageOpen: {}, ablageTexts: {}, ablageNoteId: null, ablageNoteDraft: '',
       });
       if (this.ablageVisible) this.ablageLoad();
     }, { signal });
@@ -160,6 +164,13 @@ export const ablageListMethods = {
     this.ablageSearch();
   },
 
+  // Esc im Suchfeld: zuerst die Suche leeren, erst im leeren Feld schliesst es die Ablage.
+  ablageQueryEscape(event) {
+    if (!this.ablageQuery) return;
+    event.stopPropagation();
+    this.ablageClearQuery();
+  },
+
   ablageSearch() {
     return this.ablageLoad({ quiet: true, showError: true });
   },
@@ -173,13 +184,47 @@ export const ablageListMethods = {
     return this.ablageEntries.filter((x) => x.inserted_at);
   },
 
+  // Der Filter lässt nichts übrig; bei aktiver Suche gilt das nur für die Treffer.
+  ablageAllInsertedKey() {
+    return this.ablageQuery.trim() ? 'ablage.allInsertedHits' : 'ablage.allInserted';
+  },
+
+  // ── Ganzer Text (DESIGN.md «Gekappter Lesetext») ───────────────────────────
+  // Der Server hat den Anriss gekürzt: den Rest holt erst das Aufklappen.
+  ablageCut(entry) {
+    return entry.chars > STASH_PREVIEW_CHARS;
+  },
+  ablageText(entry) {
+    return (this.ablageOpen[entry.id] && this.ablageTexts[entry.id]) || entry.preview;
+  },
+  async ablageToggleText(entry) {
+    const { id } = entry;
+    const open = !this.ablageOpen[id];
+    if (open && this.ablageCut(entry) && !this.ablageTexts[id]) {
+      const html = await this.ablageHtml(entry, 'ablage.error.text');
+      if (html == null) return;
+      this.ablageTexts = { ...this.ablageTexts, [id]: stashText(html) };
+    }
+    this.ablageOpen = { ...this.ablageOpen, [id]: open };
+  },
+  // Klick auf den gekappten Anriss klappt ihn auf; zu geht er nur über den Knopf,
+  // im offenen Text wird gelesen und markiert.
+  ablagePreviewClick(entry, event, foldable) {
+    if (foldable && !this.ablageOpen[entry.id] && isRowBodyClick(event)) this.ablageToggleText(entry);
+  },
+
+  // Zeile unter der Herkunft: Tag und Länge; die Uhrzeit steht im Tooltip.
+  ablageMeta(entry) {
+    const when = fmtDateTime(entry.created_at, _locale(), { dateStyle: 'medium' }) || '';
+    return `${when}, ${tnRaw('ablage.chars', entry.chars)}`;
+  },
   ablageDate(entry) {
-    return fmtDateTime(entry.created_at, window.Alpine?.store('shell')?.uiLocale || 'de') || '';
+    return fmtDateTime(entry.created_at, _locale()) || '';
   },
 
   ablageInsertedLabel(entry) {
     if (!entry?.inserted_at) return '';
-    const when = fmtDateTime(entry.inserted_at, window.Alpine?.store('shell')?.uiLocale || 'de') || '';
+    const when = fmtDateTime(entry.inserted_at, _locale()) || '';
     return tRaw('ablage.insertedAt', { when });
   },
 

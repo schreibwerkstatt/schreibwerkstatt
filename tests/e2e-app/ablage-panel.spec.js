@@ -33,6 +33,9 @@ test.afterEach(async ({ page }) => {
   }).catch(() => {});
 });
 
+// Endlage: laufende Bewegungen der Spalten (app/layout-move.js) zu Ende bringen.
+const settled = (page) => page.evaluate(() => { for (const a of document.getAnimations()) if (!a.animationName && !a.transitionProperty) a.finish(); });
+
 test('Recherche-Chat: Knopf im Kopf öffnet die Ablage über dem Chat, Einfügen landet im Eingabefeld', async ({ page }) => {
   await openResearchChat(page);
   const input = page.locator('.research-chat-input');
@@ -42,6 +45,7 @@ test('Recherche-Chat: Knopf im Kopf öffnet die Ablage über dem Chat, Einfügen
   const item = panel.locator('.ablage-item').filter({ hasText: 'Panelpassage' });
   await expect(item).toBeVisible();
   const rect = (sel) => page.locator(sel).evaluate((el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, pos: getComputedStyle(el).position }; });
+  await settled(page);
   const [a, c, b] = [await rect('#ablage-panel'), await rect('#research-chat-card'), await rect('#recherche-card')];
   expect(a.left, 'rechts neben der Karte').toBeGreaterThan(b.right);
   expect(a.left).toBe(c.left);
@@ -144,7 +148,7 @@ test('Niedriges Fenster: neben dem Chat ist kein Platz für zwei, sie hängt obe
   await expect.poll(host).toBe('recherche');
 });
 
-test('Notebook: über dem Chat, mit Ideen und Chat oben rechts, bleibt beim Abschnittswechsel; der Chat behält den Entwurf', async ({ page }) => {
+test('Notebook: allein in der Spalte, über dem Chat, mit Ideen und Chat oben rechts, bleibt beim Abschnittswechsel; der Chat behält den Entwurf', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await bootApp(page);
   await selectSeededBook(page);
@@ -152,12 +156,49 @@ test('Notebook: über dem Chat, mit Ideen und Chat oben rechts, bleibt beim Absc
   await page.waitForFunction(() => window.__app.canOpenPageAside('chat'));
   const panel = page.locator('#ablage-panel');
   const host = () => page.evaluate(() => document.getElementById('ablage-panel').parentElement.dataset.ablageDock);
+  const editor = page.locator('#editor-card');
+  const wide = (await editor.boundingBox()).width;
   await page.locator('.header-ablage-btn').click();
   await expect(panel).toBeVisible();
+  await expect.poll(host).toBe('notebook');
+  await settled(page);
+  const [e, p] = [await editor.boundingBox(), await panel.boundingBox()];
+  expect(e.width, 'der Text rückt zusammen').toBeLessThan(wide - 200);
+  expect(p.x, 'daneben, nicht darüber').toBeGreaterThanOrEqual(e.x + e.width);
+  expect(Math.abs(p.y - e.y), 'oben bündig').toBeLessThan(2);
+  await shot(page, 'notebook-allein');
+  // Am Seitenende ragt die Textkarte über den Rand hinaus: sichtbar beginnt sie
+  // trotzdem auf der Höhe der Leiste (Streifen in layout/twocolumn.css).
+  const edgeAtEnd = () => page.evaluate(() => {
+    const card = document.getElementById('editor-card');
+    card.style.minHeight = '1500px';
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    const c = card.getBoundingClientRect();
+    const top = document.getElementById('ablage-panel').getBoundingClientRect().top;
+    const inCard = (y) => card.contains(document.elementFromPoint(c.left + c.width / 2, y));
+    return { cardTop: c.top, above: inCard(top - 2), below: inCard(top + 2) };
+  });
+  for (const hidden of [true, false]) {
+    await page.evaluate((h) => { window.Alpine.store('shell').sidebarHidden = h; return window.Alpine.nextTick(); }, hidden);
+    await settled(page);
+    const edge = await edgeAtEnd();
+    expect(edge.cardTop, 'die Karte ragt oben hinaus').toBeLessThan(0);
+    expect(edge.above, `über der Leistenkante ist nichts von der Karte zu sehen (Baum aus: ${hidden})`).toBe(false);
+    expect(edge.below, 'ab der Leistenkante die Karte').toBe(true);
+  }
+  await shot(page, 'notebook-ende');
+  await page.evaluate(() => { document.getElementById('editor-card').style.minHeight = ''; window.scrollTo(0, 0); });
+  await page.setViewportSize({ width: 1100, height: 900 });
   await expect.poll(host).toBe('top');
-  await shot(page, 'notebook-top');
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await expect.poll(host).toBe('notebook');
+  await panel.locator('[data-hotkey="pageAblage"]').click();
+  await expect(panel).toBeHidden();
+  await settled(page);
+  expect((await editor.boundingBox()).width, 'zu: wieder volle Breite').toBe(wide);
+  await page.locator('.header-ablage-btn').click();
+  await expect(panel).toBeVisible();
 
-  // Die Ablage steht unter dem Kartenkopf: seine Knöpfe bleiben klickbar.
   const label = await page.evaluate(() => window.__app.t('editor.btn.chat'));
   await page.locator('.page-actions__wide:visible').first().waitFor();
   await page.locator('#editor-card').getByRole('button', { name: label, exact: true }).first().click({ timeout: 3000 });
@@ -191,6 +232,7 @@ test('Kapitelbewertung: unter den Kapitel-Ideen', async ({ page }) => {
   await page.locator('.header-ablage-btn').click();
   const panel = page.locator('#ablage-panel');
   await expect.poll(() => page.evaluate(() => document.getElementById('ablage-panel')?.parentElement.dataset.ablageDock)).toBe('kapitel');
+  await settled(page);
   const [a, i] = [await panel.boundingBox(), await ideen.boundingBox()];
   expect(a.y).toBeGreaterThanOrEqual(i.y + i.height);
   expect(a.x).toBe(i.x);

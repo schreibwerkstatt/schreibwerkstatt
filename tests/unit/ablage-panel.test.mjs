@@ -52,7 +52,7 @@ test('Einfügen geht ins zuletzt benutzte Feld, ohne Vermerk und ohne «und lös
   delete globalThis.document;
 });
 
-test('ablageDock: zweiter Abschnitt einer offenen Leiste mit freier Hälfte, sonst oben rechts', () => {
+test('ablageDock: zweiter Abschnitt einer offenen Leiste, im Notebook-Editor auch allein, sonst oben rechts', () => {
   const dock = (flags, { fits = true, chats = {} } = {}) => {
     Object.assign(shell, { asidePairFits: fits, boardChats: chats });
     try { return ablagePanelMethods.ablageDock.call({ ...ablagePanelMethods, ablagePanelOpen: true, ...flags }); } finally { Object.assign(shell, { asidePairFits: true, boardChats: {} }); }
@@ -65,7 +65,8 @@ test('ablageDock: zweiter Abschnitt einer offenen Leiste mit freier Hälfte, son
   }
   assert.equal(dock({ showEditorCard: true, editorAsideOpen: true }), 'notebook');
   assert.equal(dock({ showEditorCard: true, editorAsideOpen: true, asideSecond: 'ideen' }), 'top', 'beide Hälften belegt');
-  assert.equal(dock({ showEditorCard: true }), 'top');
+  assert.equal(dock({ showEditorCard: true }), 'notebook', 'keine Leiste offen: eigene Spalte');
+  assert.equal(dock({ showEditorCard: true }, { fits: false }), 'top', 'Fenster zu klein');
   assert.equal(dock({ showKapitelReviewCard: true, kapitelAsideOpen: true }), 'kapitel');
   assert.equal(dock({ showBookEditorCard: true }), 'top');
   assert.equal(dock({ showBookOverviewCard: true }), 'top');
@@ -97,6 +98,17 @@ test('Ohne Ziel, mit gesperrtem Feld oder nur Abbildung: gesperrt mit Grund', ()
   assert.equal(c.ablageCanInsert(entry).reason, 'ablage.insertNeedsField');
   noteFocus(field());
   assert.equal(c.ablageCanInsert({ id: 8, preview: '' }).reason, 'ablage.insertNeedsNotebook');
+});
+
+test('Grund für die ganze Liste: ohne Ziel ein Hinweis, mit Ziel keiner, auch wenn eine Passage nicht passt', () => {
+  const reading = panel({ showEditorCard: true, editMode: false }).c;
+  assert.equal(reading.ablageBlockedKey(), 'ablage.insertNeedsEdit');
+  noteFocus(textEl);
+  assert.equal(panel().c.ablageBlockedKey(), 'ablage.insertNeedsField');
+  noteFocus(field());
+  const { c } = panel();
+  assert.equal(c.ablageBlockedKey(), '');
+  assert.equal(c.ablageCanInsert({ id: 8, preview: '' }).ok, false);
 });
 
 test('Feldwechsel während des Ladens: nichts eingefügt', async () => {

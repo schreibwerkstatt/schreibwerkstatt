@@ -186,7 +186,7 @@ test.describe('Ablage — Kopieren und Ziehen (Notebook)', () => {
     await openReading(page, '<p>Eins <em>zwei</em> drei</p><p>Vier</p>');
     await select(page, `${VIEW_SEL} p`);
     await page.keyboard.press(`${mod}+c`);
-    await page.locator('#ablage-panel .card-section-title').click();
+    await page.locator('#ablage-panel .card-title').click();
     await page.keyboard.press(`${mod}+v`);
     const item = page.locator('#ablage-panel .ablage-item').filter({ hasText: 'Eins zwei drei' });
     await expect(item).toBeVisible();
@@ -255,7 +255,7 @@ test.describe('Ablage — Kopieren und Ziehen (Notebook)', () => {
     }, EDIT_SEL);
     await item.locator('.ablage-item-grip').scrollIntoViewIfNeeded();
     // Griff, Herkunft links nebeneinander, ⋯ am rechten Rand.
-    const [grip, ref, menu] = await Promise.all(['.ablage-item-grip', '.ablage-item-head > .muted-msg', '.ablage-item-menu']
+    const [grip, ref, menu] = await Promise.all(['.ablage-item-grip', '.ablage-item-date', '.ablage-item-menu']
       .map((s) => item.locator(s).boundingBox()));
     expect(ref.x - (grip.x + grip.width)).toBeLessThan(12);
     expect(menu.x).toBeGreaterThan(ref.x + ref.width);
@@ -315,7 +315,7 @@ test.describe('Ablage — Kopieren und Ziehen (Notebook)', () => {
     await page.evaluate(() => { window.__canEdit = window.__app.canEdit; window.__app.canEdit = () => false; });
     await select(page, `${VIEW_SEL} p`);
     await page.keyboard.press(`${mod}+c`);
-    await page.locator('#ablage-panel .card-section-title').click();
+    await page.locator('#ablage-panel .card-title').click();
     await page.keyboard.press(`${mod}+v`);
     await expect(page.locator('.job-toast--warn')).toContainText(await tr(page, 'ablage.readOnly'));
     expect((await stashList(page)).length).toBe(0);
@@ -359,13 +359,11 @@ test.describe('Ablage — Liste', () => {
     await page.evaluate(() => window.__app.toggleBookEditorCard());
     await expect(card(page).locator('.book-editor-page-body').first()).toBeVisible({ timeout: 15000 });
     await openBookEditorAblage(page);
-    const gone = await tr(page, 'ablage.originGone');
     const moved = page.locator('#ablage-panel .ablage-item').filter({ hasText: 'Gewanderte Passage' });
     const stayed = page.locator('#ablage-panel .ablage-item').filter({ hasText: 'Gebliebene Passage' });
-    await expect(moved.getByText(gone)).toBeVisible();
+    await expect(moved).toBeVisible();
     await expect(moved.locator('.entity-ref')).toHaveCount(0);
     await expect(stayed.locator('.entity-ref')).toHaveCount(1);
-    await expect(stayed.getByText(gone)).toBeHidden();
   });
 
   test('Löschen scheitert (Netzfehler, 500 ohne JSON): Meldung, Passage bleibt', async ({ page }) => {
@@ -660,12 +658,73 @@ test('Löschen lässt sich zurücknehmen; «Eingefügte löschen» und Filter be
   await expect(panel.locator('.ablage-item')).toContainText('Noch offen.');
   await chip.click();
 
-  await panel.getByRole('button', { name: await tr(page, 'ablage.deleteInserted') }).click();
+  await panel.getByRole('button', { name: await tr(page, 'ablage.tools') }).click();
+  await panel.getByRole('menuitem', { name: await tr(page, 'ablage.deleteInserted') }).click();
   await page.locator('.confirm-dialog-btn:not(.confirm-dialog-btn--cancel):visible').click();
   await expect(panel.locator('.ablage-item')).toHaveCount(1);
   expect((await stashList(page)).map((e) => e.preview)).toEqual(['Noch offen.']);
 
   await page.locator('.job-toast').getByRole('button', { name: await tr(page, 'common.undo') }).click();
   await expect(panel.locator('.ablage-item')).toHaveCount(2);
+  await clearStash(page);
+});
+
+// Im Browser: Zeilenumbruch, gemessene Kappung, stehende Kopfzeile und der Weg von Esc.
+test('Lesen: ein Hinweis statt gesperrter Knöpfe, langer Text klappt auf, Suche bleibt stehen, Esc leert sie zuerst', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await bootApp(page);
+  await selectSeededBook(page);
+  await page.evaluate(() => window.__app.selectPage(window.Alpine.store('nav').pages[0]));
+  await page.waitForFunction(() => window.__app.canOpenPageAside('ideen'));
+  await clearStash(page);
+  const pid = await page.evaluate(() => window.__app.currentPage.id);
+  const long = await seedStash(page, `<p>${'Der Regen trommelte gegen die Scheiben. '.repeat(30)}</p><p>Schlusswort.</p>`, pid);
+  await page.evaluate(async (id) => {
+    const bid = window.Alpine.store('nav').selectedBookId;
+    await fetch(`/stash/${bid}/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ inserted: true }) });
+  }, long.id);
+  for (let i = 0; i < 12; i++) await seedStash(page, `<p>Sonne ${i}</p>`, pid);
+  await page.evaluate(() => window.__app.toggleAblageAnywhere());
+  const panel = page.locator('#ablage-panel');
+  const item = panel.locator('.ablage-item').filter({ hasText: 'Regen' });
+  await expect(panel.locator('.count-badge')).toHaveText('13');
+
+  const hint = panel.locator('.ablage-blocked');
+  await expect(hint).toHaveText(await tr(page, 'ablage.insertNeedsEdit'));
+  await expect(panel.locator('.ablage-item-insert:visible')).toHaveCount(0);
+
+  const filter = panel.locator('.filter-search-input');
+  const offset = async () => Math.round((await filter.boundingBox()).y - (await panel.boundingBox()).y);
+  const y = await offset();
+  await item.scrollIntoViewIfNeeded();
+  expect(await panel.locator('.ablage-scroll').evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  expect(await offset()).toBe(y);
+
+  await item.getByRole('button', { name: await tr(page, 'ablage.textMore') }).click();
+  await expect(item.locator('.ablage-item-preview')).toContainText('Schlusswort.');
+  await item.getByRole('button', { name: await tr(page, 'ablage.textLess') }).click();
+  await expect(item.locator('.ablage-item-preview')).not.toContainText('Schlusswort.');
+  await item.locator('.ablage-item-preview').click();
+  await expect(item.locator('.ablage-item-preview')).toContainText('Schlusswort.');
+
+  await filter.fill('regen');
+  await expect(panel.locator('.ablage-item')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(filter).toHaveValue('');
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('.ablage-item')).toHaveCount(13);
+
+  // Bearbeiten: Hinweis weg, Knöpfe da, mit Vermerk «eingefügt» auf einer Zeile.
+  await page.evaluate(() => window.__app.startEdit());
+  await expect(hint).toBeHidden();
+  await expect(item.locator('.ablage-item-insert')).toBeVisible();
+  const mid = (sel) => item.locator(sel).evaluate((el) => { const b = el.getBoundingClientRect(); return b.top + b.height / 2; });
+  const [copy, insert, menu] = [await mid('.ablage-item-copy'), await mid('.ablage-item-insert'), await mid('.ablage-item-menu')];
+  expect(Math.abs(copy - insert)).toBeLessThan(2);
+  expect(Math.abs(menu - insert)).toBeLessThan(2);
+
+  await filter.focus();
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
   await clearStash(page);
 });

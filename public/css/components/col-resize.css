@@ -4,16 +4,17 @@
    eines `.aside-split`, Seitenpanel der Motiv-Werkstatt). `bindColumnResize`
    setzt die Klasse; die Fundstelle legt nur fest, WO der Griff sitzt
    (`right`, Hoehe, Sichtbarkeit) und rechnet mit `--col-resize-w`.
-   In Ruhe steht ein kurzer Strich in der Mitte des Spaltenabstands: er zeigt,
-   dass die Grenze beweglich ist. Zuwendung (Hover, Ziehen, Fokus) macht ihn
-   deutlich. Ein Griff, der hoeher als das Fenster werden kann, setzt den
+   In Ruhe steht ein kurzer, feiner Strich in der Mitte des Spaltenabstands: er
+   zeigt leise, dass die Grenze beweglich ist (ganz ausgeblendet faende ihn
+   niemand, und Touch kennt keinen Hover). Zuwendung (Hover, Ziehen, Fokus) faerbt nur
+   den Strich, nie die Trefferflaeche: sie ist so hoch wie die Spalte und staende
+   als eckiger Streifen zwischen den Karten. Ein Griff, der hoeher als das Fenster werden kann, setzt den
    Strich auf `position: sticky` (layout/aside-split.css). */
 :root { --col-resize-w: 10px; }
 .col-resize-handle {
   width: var(--col-resize-w);
   cursor: col-resize;
   border-radius: var(--radius-none);
-  transition: background var(--transition-slow);
   z-index: var(--z-base);
   touch-action: none;
 }
@@ -27,8 +28,9 @@
   margin-inline: auto;
   border-radius: var(--radius-md);
   background: var(--color-muted);
-  opacity: var(--opacity-muted);
-  transition: opacity var(--transition-fast);
+  opacity: var(--opacity-faint);
+  transform: scaleX(0.5);
+  transition: opacity var(--transition-fast), background var(--transition-fast), transform var(--transition-fast);
 }
 .col-resize-handle--y {
   width: auto;
@@ -38,13 +40,15 @@
   top: calc(50% - 2px);
   width: 40px;
   height: 4px;
+  transform: scaleY(0.5);
 }
-.col-resize-handle:hover,
-.col-resize-handle.dragging,
-.col-resize-handle:focus-visible { background: var(--color-accent-soft); }
 .col-resize-handle:hover::before,
 .col-resize-handle.dragging::before,
-.col-resize-handle:focus-visible::before { opacity: 1; }
+.col-resize-handle:focus-visible::before {
+  background: var(--color-accent-text);
+  opacity: 1;
+  transform: none;
+}
 .col-resize-handle:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-ring-offset-inset);

@@ -1,8 +1,9 @@
 // Ablage von überall (docs/ablage.md «Wo sie steht»): ein Panel für alle Ansichten,
 // geöffnet über den Knopf neben Hilfe und Profil, ⌘/Strg+Shift+8 ohne Markierung oder
-// die Palette. Sie öffnet nie selbst eine Spalte: steht neben der Karte eine Leiste mit
-// freier Hälfte, ist sie deren zweiter Abschnitt, sonst hängt sie oben rechts. Der Platz
-// ist aus dem Zustand abgeleitet (`ablageDock`) und wechselt von selbst mit ihm.
+// die Palette. Steht neben der Karte eine Leiste mit freier Hälfte, ist sie deren zweiter
+// Abschnitt; neben dem Notebook-Editor steht sie ohne Leiste allein in der Spalte. Sonst
+// hängt sie oben rechts. Der Platz ist aus dem Zustand abgeleitet (`ablageDock`) und
+// wechselt von selbst mit ihm.
 // Zu geht sie nur mit ×, Esc, Knopf, Kürzel und beim Kartenwechsel
 // (`_closeOtherMainCards`), nicht beim Klick daneben und nicht beim Einfügen.
 // Geometrie: layout/aside-split.css bzw. editor/ablage.css (`.ablage-hang`).
@@ -10,6 +11,7 @@
 import { focusWhenVisible } from '../utils/focus-when-visible.js';
 import { exitFullscreenOnNavigation } from '../fullscreen.js';
 import { watchNav } from '../app/nav-intent.js';
+import { moveLayout, afterLayout } from '../app/layout-move.js';
 
 // Boards mit Chat-Leiste: Platz → Flag der Karte. Ob der Chat offen ist: $store.shell.boardChats.
 const BOARD_FLAGS = { plot: 'showPlotCard', ideen: 'showIdeenBoardCard', recherche: 'showRechercheCard' };
@@ -29,13 +31,13 @@ export const ablagePanelMethods = {
       && !this.isAdminOnly && !this.focusActive;
   },
   // Wo das Panel steht: 'notebook' | 'kapitel' | 'plot' | 'ideen' | 'recherche' (zweiter
-  // Abschnitt der offenen Leiste), 'top' (oben rechts), null = zu.
+  // Abschnitt der offenen Leiste, 'notebook' auch allein), 'top' (oben rechts), null = zu.
   ablageDock() {
     if (!this.ablagePanelShown()) return null;
     const { asidePairFits, boardChats } = window.Alpine.store('shell');
     if (!asidePairFits) return 'top';
     // Ideen und Chat belegen schon beide Hälften.
-    if (this.editorAsideOpen) return this.asideSecond ? 'top' : 'notebook';
+    if (this.showEditorCard) return this.editorAsideOpen && this.asideSecond ? 'top' : 'notebook';
     if (this.kapitelAsideOpen) return 'kapitel';
     return Object.keys(BOARD_FLAGS).find(b => this[BOARD_FLAGS[b]] && boardChats[b]) || 'top';
   },
@@ -50,7 +52,11 @@ export const ablagePanelMethods = {
     }
     const still = watchNav(this);
     if (!await this._ensurePartial('ablage-panel') || !still()) return;
-    this.ablagePanelOpen = true;
+    moveLayout(() => {
+      // «Kurz gross» gilt nur, solange eine Spalte offen ist.
+      if (!this.editorColumnOpen) this.asideZoom = false;
+      this.ablagePanelOpen = true;
+    });
     const full = document.fullscreenElement;
     if (full && !full.contains(_dockHost(this.ablageDock()))) exitFullscreenOnNavigation();
     if (focus) focusWhenVisible(LIST_SEL);
@@ -67,7 +73,7 @@ export const ablagePanelMethods = {
     const inside = _focusInside();
     event?.preventDefault?.();
     event?.stopPropagation?.();
-    this.ablagePanelOpen = false;
+    moveLayout(() => { this.ablagePanelOpen = false; });
     if (!inside) return;
     if (this.showEditorCard) this.returnFromAside(null, { latest: true });
     else document.querySelector(BUTTON_SEL)?.focus({ preventScroll: true });
@@ -80,7 +86,7 @@ export const ablagePanelHostMethods = {
   ablagePanelSync() {
     const dock = window.__app.ablageDock();
     this.ablageShown(!!dock);
-    if (dock) requestAnimationFrame(() => this._ablagePlace());
+    if (dock) afterLayout(() => this._ablagePlace());
   },
   // Umhängen nimmt dem Panel Fokus und Scrollposition: beides danach wieder setzen.
   _ablagePlace() {

@@ -524,7 +524,7 @@ Notebook-only, in beiden Ansichten, auch aus dem Eingabefeld einer Leiste.
 Abschnitts-Chat und Ideen zum Abschnitt stehen zusammen in der Leiste, sobald das Fenster mindestens 1280 × 720 px hat (`ASIDE_PAIR_MQ`): Ideen oben, Chat mit dem Eingabefeld unten. Jede andere Kombination dieser Leisten löst sich ab, unter der Mindestgrösse auch diese. **Why dieses Paar:** zwischen ihnen wird beim Überarbeiten ständig gewechselt (40 von 48 Leistenwechseln im Dezember 2026).
 - Öffnen wie immer; die zweite kommt dazu. `×` und Kürzel schliessen nur ihre eigene.
 - Der Griff dazwischen teilt die Höhe (`--aside-stack-top`, localStorage `aside-stack-top`; Pfeile ↑/↓, Doppelklick zurück).
-- Die Ablage teilt sich die Leiste mit jeder einzelnen anderen; stehen Chat und Ideen zusammen, hängt sie oben rechts ([ablage.md](ablage.md#wo-sie-steht)). Zurück/Vorwärts und Neuladen stellen das Paar wieder her.
+- Die Ablage teilt sich die Leiste mit jeder einzelnen anderen; ohne offene Leiste steht sie allein in der Spalte, neben Chat und Ideen zusammen hängt sie oben rechts ([ablage.md](ablage.md#wo-sie-steht)). Zurück/Vorwärts und Neuladen stellen das Paar wieder her.
 
 ### Chat beim Abschnittswechsel
 Der Abschnitts-Chat geht mit und zeigt das jüngste Gespräch des neuen Abschnitts; der angefangene Text im Eingabefeld bleibt. Hat der Abschnitt keines, entsteht es erst beim Senden. **Why:** sonst legte jedes Durchblättern leere Gespräche an. Auf einem leeren Abschnitt schliesst er. Eine laufende Antwort läuft auf dem Server weiter und steht beim Zurückkehren im Gespräch. Welche Leisten mitgehen: `_asidePlan`.

@@ -709,8 +709,8 @@
 
 <!-- Ohne ein einziges Buch hat der Abschnittsbaum nichts zu zeigen (nur
      ausgegraute Werkzeuge) — die Sidebar fällt dann weg wie beim Admin-Konto. -->
-<div class="layout" :class="{ 'layout--no-sidebar': !hasSidebar, 'layout--sidebar-drawer': hasSidebar && sidebarIsDrawer() }">
-<div class="sidebar-drawer-backdrop" x-show="$store.shell.sidebarDrawerOpen" x-cloak @click="closeSidebarDrawer()" aria-hidden="true"></div>
+<div class="layout" :class="{ 'layout--no-sidebar': !hasSidebar, 'layout--sidebar-drawer': hasSidebar && sidebarIsDrawer() }" x-effect="syncTopEdge()">
+<div class="sidebar-drawer-backdrop" x-show="$store.shell.sidebarDrawerOpen" x-cloak x-transition.opacity.duration.300ms @click="closeSidebarDrawer()" aria-hidden="true"></div>
 <div class="layout-sidebar" id="layout-sidebar" x-show="hasSidebar" x-cloak
      x-trap.inert.noscroll="$store.shell.sidebarDrawerOpen"
      @keydown.escape="$store.shell.sidebarDrawerOpen && !$event.defaultPrevented && closeSidebarDrawer()">
@@ -722,8 +722,9 @@
 <div id="partial-bookoverview"></div>
 <div id="partial-buchreview"></div>
 <!-- Splits mit Leiste (layout/aside-split.css): Kapitelreview | Kapitel-Ideen
-     und Editor | Chat/Ideen/Referenz/Kontinuität/Abschnitt; die Ablage nimmt die freie Hälfte. Ob die Leiste steht, sagen die Root-
-     Getter kapitelAsideOpen / editorAsideOpen (app-root-getters.js). -->
+     und Editor | Chat/Ideen/Referenz/Kontinuität/Abschnitt; die Ablage nimmt die freie
+     Hälfte, neben dem Editor auch die ganze Spalte. Ob die Leiste steht, sagen die Root-
+     Getter kapitelAsideOpen / editorColumnOpen (app-root-getters.js). -->
 <div class="aside-split main-aside-split" x-aside-resize :class="{ 'aside-split--on': kapitelAsideOpen }">
   <div id="partial-kapitelreview" class="display-contents"></div>
   <div :class="ablageDock() === 'kapitel' ? 'aside-split-stack' : 'display-contents'">
@@ -754,9 +755,9 @@
 <div id="partial-wortschatz"></div>
 <div id="partial-struktur"></div>
 <div id="partial-titelwerkstatt"></div>
-<div class="aside-split main-aside-split" x-aside-resize="'asideZoom'" :class="{ 'aside-split--on': editorAsideOpen, 'aside-split--zoom': asideZoom }">
+<div class="aside-split main-aside-split" x-aside-resize="'asideZoom'" :class="{ 'aside-split--on': editorColumnOpen, 'aside-split--zoom': asideZoom }">
   <div id="partial-editor-notebook" class="display-contents"></div>
-  <div :class="asideSecond || ablageDock() === 'notebook' ? 'aside-split-stack' : 'display-contents'">
+  <div :class="asideSecond || (editorAsideOpen && ablageDock() === 'notebook') ? 'aside-split-stack' : 'display-contents'">
     <div id="partial-chat" class="display-contents"></div>
     <div id="partial-ideen" class="display-contents"></div>
     <div id="partial-reference" class="display-contents"></div>

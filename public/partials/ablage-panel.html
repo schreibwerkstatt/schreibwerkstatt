@@ -1,5 +1,5 @@
 <!-- Ablage (docs/ablage.md «Wo sie steht»), eine für alle Ansichten: zweiter Abschnitt einer
-     offenen Leiste oder oben rechts. Platz und Auf/Zu: ablage/ablage-panel.js; lädt beim ersten
+     offenen Leiste, allein neben dem Notebook-Editor oder oben rechts. Platz und Auf/Zu: ablage/ablage-panel.js; lädt beim ersten
      Öffnen. Nimmt Gezogenes und ⌘/Strg+V an (ablage/ablage-dnd.js); tabindex=-1, damit auch ein
      Klick in den Kopf den Fokus dafür hierher holt. Unter den Ideen, über jeder anderen Leiste. -->
 <section class="card--ablage aside-split-aside" id="ablage-panel" tabindex="-1"
@@ -10,13 +10,49 @@
      @keydown.escape="$app.closeAblage($event)"
      x-data="ablageList" x-show="$app.ablagePanelShown()" x-cloak
      x-effect="ablagePanelSync()" :aria-label="$app.t('ablage.title')">
-  <div class="card-section-head">
-    <span class="card-section-title" x-text="$app.t('ablage.title')"></span>
-    <button type="button" class="icon-btn icon-btn--ghost" data-hotkey="pageAblage" @click="$app.closeAblage()"
+  <div class="card-header">
+    <div class="card-header-titlebar">
+      <span class="card-title">
+        <span x-text="$app.t('ablage.title')"></span>
+        <span class="count-badge" x-show="ablageShownEntries().length" x-text="ablageShownEntries().length"></span>
+      </span>
+    </div>
+    <!-- Bei aktiver Suche zählte die Liste nur die Treffer: dann nicht anbieten. -->
+    <div class="card-actions" x-show="ablageCanEdit() && !ablageQuery && ablageInsertedEntries().length" x-cloak>
+      <span x-data="menu()">
+        <button type="button" class="icon-btn icon-btn--ghost" x-bind="trigger" aria-haspopup="menu"
+                :data-tip="$app.t('ablage.tools')" :aria-label="$app.t('ablage.tools')">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg>
+        </button>
+        <div class="context-menu context-menu--dropdown" x-bind="panel" x-cloak>
+          <button type="button" class="context-menu-item context-menu-item--icon context-menu-item--danger" role="menuitem"
+                  @click="ablageDeleteInserted()" :disabled="ablageBusyId != null">
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
+            <span x-text="$app.t('ablage.deleteInserted')"></span>
+          </button>
+        </div>
+      </span>
+    </div>
+    <button type="button" class="btn-card-close" data-hotkey="pageAblage" @click="$app.closeAblage()"
             :data-tip="$app.withHotkey($app.t('common.close'), 'pageAblage')" :aria-label="$app.t('common.close')">
       <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
     </button>
   </div>
+  <!-- Ausserhalb des Scrollbereichs: Suche und Hinweis bleiben stehen. -->
+  <div class="filter-bar ablage-filter" x-show="ablageEntries.length || ablageQuery" x-cloak>
+    <span class="filter-search-wrap">
+      <input type="text" class="filter-search-input" x-model="ablageQuery" @input="ablageQueryChanged()"
+             @keydown.escape="ablageQueryEscape($event)"
+             :placeholder="$app.t('ablage.searchPlaceholder')" :aria-label="$app.t('ablage.searchPlaceholder')">
+      <button type="button" class="search-clear--icon" x-show="ablageQuery" @click="ablageClearQuery()"
+              :aria-label="$app.t('search.clear')" :data-tip="$app.t('search.clear')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+    </span>
+    <button type="button" class="filter-chip" x-show="ablageNotInserted || ablageInsertedEntries().length"
+            :aria-pressed="ablageNotInserted" @click="ablageNotInserted = !ablageNotInserted"
+            x-text="$app.t('ablage.notInserted')"></button>
+  </div>
+  <p class="muted-msg muted-msg--sm ablage-blocked" x-show="ablageCanEdit() && ablageShownEntries().length && ablageBlockedKey()"
+     x-text="ablageBlockedKey() && $app.t(ablageBlockedKey())" x-cloak></p>
   <div class="ablage-scroll aside-split-scroll" tabindex="0" :aria-label="$app.t('ablage.title')">
     <!-- @include ablage-list -->
   </div>

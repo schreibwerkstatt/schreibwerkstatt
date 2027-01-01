@@ -116,14 +116,24 @@ test('mehrere Stände werden einzeln zugestellt', () => {
 
 test('Leser-Kommentare treten im schmalen Textbereich hinter die Leiste zurück, der Knopf holt sie', async () => {
   const { findingsTuckMethods } = await import('../../public/js/editor/lektorat-tuck.js');
-  const { editorAsideOpen, commentsTucked } = rootGetterDescriptors;
-  const r = Object.defineProperties(Object.assign(root({ pageCommentRailOpen: true, checkDone: false }), findingsTuckMethods), { editorAsideOpen, commentsTucked });
+  const { editorAsideOpen, editorColumnOpen, commentsTucked, findingsTucked } = rootGetterDescriptors;
+  const r = Object.defineProperties(Object.assign(root({ pageCommentRailOpen: true, checkDone: false }), findingsTuckMethods), { editorAsideOpen, editorColumnOpen, commentsTucked, findingsTucked });
+  r.ablageDock = () => (r.ablagePanelOpen ? 'notebook' : null);
   r.measureFindingsRoom(700);
   assert.equal(r.commentsTucked, false, 'ohne Leiste stehen sie neben dem Text');
   r._setAside('chat');
   assert.equal(r.commentsTucked, true);
   r.togglePageComments();
   assert.deepEqual([r.commentsTucked, r.asideSlot], [false, null]);
+  r.ablagePanelOpen = true;
+  assert.equal(r.commentsTucked, true, 'auch die Ablage allein nimmt die Spalte');
+  r.togglePageComments();
+  assert.deepEqual([r.commentsTucked, r.ablagePanelOpen], [false, false]);
+  Object.assign(r, { ablagePanelOpen: true, checkDone: true });
+  assert.equal(r.findingsTucked, true);
+  r.showTuckedFindings();
+  assert.deepEqual([r.findingsTucked, r.ablagePanelOpen], [false, false]);
+  r.checkDone = false;
   r._setAside('chat');
   r.measureFindingsRoom(820);
   assert.equal(r.commentsTucked, false, 'genug Platz für beide');
@@ -134,4 +144,14 @@ test('F6 geht im Kreis, ohne Fokus ab dem Hauptbereich', () => {
   assert.equal(nextPane(3, 2, 1), 0);
   assert.equal(nextPane(3, 0, -1), 2);
   assert.equal(nextPane(3, -1, 1, 1), 2);
+});
+
+test('Bewegung: die Karte läuft mit ihrem Text, umgebrochener Text läuft nicht', async () => {
+  const { cardMove } = await import('../../public/js/app/layout-move.js');
+  const at = (cl, cr, tl, width = 592) => ({ cardRect: { left: cl, right: cr }, text: { left: tl, width } });
+  // Leiste zu: die Karte wächst nach rechts, der Text rückt um die halbe Breite.
+  assert.deepEqual(cardMove(at(300, 1000, 354), at(300, 1400, 554)), { dx: -200, left: 200, right: 200 });
+  // Leiste auf: nichts zuzuschneiden.
+  assert.deepEqual(cardMove(at(300, 1400, 554), at(300, 1000, 354)), { dx: 200, left: -32, right: -32 });
+  assert.equal(cardMove(at(300, 1400, 554), at(300, 700, 305, 389)), null);
 });

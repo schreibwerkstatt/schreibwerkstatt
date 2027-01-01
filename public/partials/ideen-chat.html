@@ -16,7 +16,7 @@
     <div class="card-actions">
       <button type="button" data-hotkey="chatNew" class="icon-btn icon-btn--ghost" @click="startNewIdeenChatSession()" :disabled="ideenChatLoading" :data-tip="$app.withHotkey($app.t('chat.newSessionTitle'), 'chatNew')" :aria-label="$app.t('chat.newSession')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg></button>
     </div>
-    <button type="button" class="btn-card-close" data-hotkey="chatOpen" @click="ideenChatOpen = false" :data-tip="$app.withHotkey($app.t('common.close'), 'chatOpen')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+    <button type="button" class="btn-card-close" data-hotkey="chatOpen" @click="ideenChatOpen && toggleIdeenChat()" :data-tip="$app.withHotkey($app.t('common.close'), 'chatOpen')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
   </div>
 
   <div x-job-progress="{ active: isIdeenChatSessionRunning(ideenChatSessionId), progress: ideenChatProgress, status: ideenChatStatus }"></div>

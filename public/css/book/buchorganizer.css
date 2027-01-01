@@ -63,7 +63,7 @@
   /* Rand wie Liste + Zeile darunter: die ⋯-Knöpfe stehen in einer Spalte. */
   padding: var(--space-sm) var(--space-md);
   position: sticky;
-  top: calc(var(--organizer-bar-h) + var(--organizer-head-h) * (var(--depth, 1) - 1));
+  top: calc(var(--edge-top, 0px) + var(--organizer-bar-h) + var(--organizer-head-h) * (var(--depth, 1) - 1));
   z-index: calc(4 - var(--depth, 1));
   /* Tönung über deckendem Grund: darunter scrollen Zeilen durch. */
   background:
@@ -195,7 +195,7 @@
   gap: var(--space-sm);
   flex-wrap: nowrap;
   position: sticky;
-  top: 0;
+  top: var(--edge-top, 0px);
   z-index: var(--z-sticky);
   padding-block: var(--space-sm);
   margin: calc(-1 * var(--space-sm)) 0 calc(var(--card-gap-section) - var(--space-sm));
