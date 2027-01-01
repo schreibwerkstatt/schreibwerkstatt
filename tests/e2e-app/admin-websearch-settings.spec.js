@@ -1,4 +1,4 @@
-// Websuche-Tab der Admin-Settings gegen die ECHTE App: Tab erreichbar, alle fünf
+// Websuche-Tab der Admin-Settings gegen die ECHTE App: Tab erreichbar, alle sechs
 // Felder mit übersetzten Labels, Auswahl-Optionen aus i18n, und die Probe-Suche
 // meldet ohne URL einen Fehler statt still nichts zu tun.
 
@@ -16,16 +16,16 @@ test('Websuche-Tab: Felder, Optionen, Probe-Suche ohne URL', async ({ page }) =>
   // der vorherige Abschnitt sichtbar.
   const section = card.locator(`section[x-bind="panel('websearch')"]`);
   await expect(section).toBeVisible();
-  await expect(section.locator('.setting-field')).toHaveCount(5);
+  await expect(section.locator('.setting-field')).toHaveCount(6);
 
   const labels = await section.locator('.setting-field').allInnerTexts();
   for (const txt of labels) expect(txt).not.toMatch(/admin\.settings\./);
 
   const values = await page.evaluate(() => {
     const c = window.Alpine.$data(document.querySelector('[x-data="adminSettingsCard"]'));
-    return [c.adminSettingsForm['websearch.provider'], c.adminSettingsForm['websearch.claude']];
+    return [c.adminSettingsForm['websearch.provider'], c.adminSettingsForm['websearch.claude'], c.adminSettingsForm['websearch.opencaselaw']];
   });
-  expect(values).toEqual(['off', 'anthropic']);
+  expect(values).toEqual(['off', 'anthropic', true]);
 
   await section.getByRole('button', { name: /Probe-Suche|Test search/ }).click();
   const result = card.locator('.admin-settings-test-result');
