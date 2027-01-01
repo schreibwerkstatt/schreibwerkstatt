@@ -347,18 +347,19 @@ test('Motiv-Werkstatt: Gliederung — Zeile aufklappen, Klick daneben speichert'
 test('Motiv-Werkstatt: Gliederung — Thema auf-/zuklappen baut den Panel-Baum nicht', async ({ page }) => {
   const guard = attachConsoleGuard(page);
   await openMotivCard(page);
-  await page.evaluate(async () => {
+  const thema = `Klapp-Thema ${Date.now()}`; // ein Retry laeuft auf der DB des Vorlaufs
+  await page.evaluate(async (t) => {
     const card = window.Alpine.$data(document.querySelector('.card--motiv'));
-    card.newThemeName = 'Klapp-Thema';
+    card.newThemeName = t;
     await card.addTheme();
     await card.deselectTheme();
     card.setMotivView('outline');
-  });
+  }, thema);
 
   const panelTree = page.locator('.motiv-panel .motiv-tree');
-  const nameBtn = page.locator('.motiv-outline-group .motiv-outline-name--theme', { hasText: 'Klapp-Thema' });
+  const nameBtn = page.locator('.motiv-outline-group .motiv-outline-name--theme', { hasText: thema });
   await nameBtn.click();
-  await expect(page.locator('.motiv-outline-detail .motiv-theme-name-input')).toHaveValue('Klapp-Thema');
+  await expect(page.locator('.motiv-outline-detail .motiv-theme-name-input')).toHaveValue(thema);
   await nameBtn.click();
   await expect(nameBtn).toHaveAttribute('aria-expanded', 'false');
   await expect(page.locator('.motiv-outline-detail .motiv-theme-name-input')).toHaveCount(0);
@@ -366,7 +367,7 @@ test('Motiv-Werkstatt: Gliederung — Thema auf-/zuklappen baut den Panel-Baum n
 
   await page.evaluate(() => window.Alpine.$data(document.querySelector('.card--motiv')).setMotivView('graph'));
   await expect(panelTree, 'Baum in der Konstellation wieder da').toBeVisible();
-  await expect(panelTree.locator('.motiv-tree-name--theme', { hasText: 'Klapp-Thema' })).toBeVisible();
+  await expect(panelTree.locator('.motiv-tree-name--theme', { hasText: thema })).toBeVisible();
 
   guard.assertClean('Motiv-Werkstatt Gliederung Klappen');
 });
@@ -378,15 +379,16 @@ test('Motiv-Werkstatt: Gliederung — Thema auf-/zuklappen baut den Panel-Baum n
 test('Motiv-Werkstatt: Konstellation baut weder Gliederung noch geschlossene Farbwähler', async ({ page }) => {
   const guard = attachConsoleGuard(page);
   await openMotivCard(page);
-  await page.evaluate(async () => {
+  const thema = `Farb-Thema ${Date.now()}`; // ein Retry laeuft auf der DB des Vorlaufs
+  await page.evaluate(async (t) => {
     const card = window.Alpine.$data(document.querySelector('.card--motiv'));
-    card.newThemeName = 'Farb-Thema';
+    card.newThemeName = t;
     await card.addTheme();
     await card.deselectTheme();
     card.setMotivView('graph');
-  });
+  }, thema);
 
-  const row = page.locator('.motiv-tree-theme', { hasText: 'Farb-Thema' });
+  const row = page.locator('.motiv-tree-theme', { hasText: thema });
   const opts = row.locator('.color-picker__opt:not(.color-picker__opt--none)');
   await expect(row).toBeVisible();
   await expect(page.locator('.motiv-outline'), 'keine Gliederung hinter der Konstellation').toHaveCount(0);
@@ -397,7 +399,7 @@ test('Motiv-Werkstatt: Konstellation baut weder Gliederung noch geschlossene Far
   await expect(row.locator('.color-picker__popover')).toBeHidden();
 
   await page.evaluate(() => window.Alpine.$data(document.querySelector('.card--motiv')).setMotivView('outline'));
-  await page.locator('.motiv-outline-group .motiv-outline-name--theme', { hasText: 'Farb-Thema' }).click();
+  await page.locator('.motiv-outline-group .motiv-outline-name--theme', { hasText: thema }).click();
   const detail = page.locator('.motiv-outline-detail');
   await detail.locator('.motiv-theme-name-input').fill('Farb-Entwurf');
   await detail.locator('.color-picker__swatch').click();
@@ -492,8 +494,11 @@ test('Motiv-Werkstatt: Baum — Motiv per Drag in ein anderes Thema verschieben'
   const row = page.locator(`.motiv-tree-motif[data-motif-id="${ids.motifId}"]`);
   await expect(row).toBeVisible();
   await page.waitForTimeout(400); // Sortable bindet lazy nach dem Mount
+  // Mit dem Bestand eines Vorlaufs (Retry) liegt beides unter dem Bildrand.
+  const group = page.locator(`.motiv-tree-motifs[data-group="${ids.toTheme}"]`);
+  await group.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   const grip = await row.locator('.motiv-motif-grip').boundingBox();
-  const target = await page.locator(`.motiv-tree-motifs[data-group="${ids.toTheme}"]`).boundingBox();
+  const target = await group.boundingBox();
 
   await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
   await page.mouse.down();

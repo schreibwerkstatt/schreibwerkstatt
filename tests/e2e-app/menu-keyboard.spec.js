@@ -63,7 +63,23 @@ test('menu() am linken Rand bleibt ganz im Fenster', async ({ page }) => {
     const btn = page.locator('.card--plot .view-menu-toggle');
     // Bricht die Filterleiste um, steht der Knopf ganz links.
     await page.locator('.card--plot .view-menu').evaluate((el) => { el.style.position = 'fixed'; el.style.left = '12px'; el.style.top = '90px'; el.style.zIndex = '99'; });
-    await btn.click();
+    // Schon im Frame, in dem es erscheint, auch wenn Timeouts auf einem ausgelasteten
+    // Geraet spaeter kommen: sonst steht es kurz neben dem Fenster und springt.
+    const firstX = await btn.evaluate(async (el) => {
+      const panel = el.parentElement.querySelector('.view-menu-panel');
+      const real = window.setTimeout;
+      window.setTimeout = (fn, ms = 0, ...a) => real(fn, ms + 60, ...a);
+      try {
+        el.click();
+        for (let i = 0; i < 60; i++) {
+          await new Promise((r) => requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); }));
+          if (panel.offsetWidth) return panel.getBoundingClientRect().x;
+        }
+        return null;
+      } finally { window.setTimeout = real; }
+    });
+    expect(firstX, 'Menue erscheint').not.toBeNull();
+    expect(firstX, 'erster sichtbarer Frame').toBeGreaterThanOrEqual(0);
     const box = await page.locator('.view-menu-panel:visible').boundingBox();
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(375);

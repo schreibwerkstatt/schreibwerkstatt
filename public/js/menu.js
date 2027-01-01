@@ -63,9 +63,11 @@ export function menuData() {
       window.dispatchEvent(new CustomEvent(EVT.TOOLTIP_HIDE));
       // Ersten Eintrag fokussieren (Tastatur-Bedienung). Der native Button-
       // Outline ist das Fokus-Signal (kein eigener Ring, siehe Fokus-Regel).
-      // rAF: `x-show` blendet erst im nächsten Frame ein, vorher hat das Menü weder
-      // Masse noch fokussierbare Einträge.
-      this.$nextTick(() => requestAnimationFrame(() => {
+      // `x-show` blendet per rAF ein, vorher hat das Menü weder Masse noch
+      // fokussierbare Einträge. Der Microtask reiht sich hinter dessen Effekt ein:
+      // im selben Frame eingeblendet und verschoben. `$nextTick` käme per Timeout,
+      // oft erst einen Frame später, und das Menü stünde so lange am falschen Ort.
+      queueMicrotask(() => requestAnimationFrame(() => {
         if (!this.open) return;
         this._keepInView();
         menuItems(this._panelEl())[0]?.focus({ preventScroll: true });
