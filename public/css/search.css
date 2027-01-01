@@ -5,10 +5,10 @@
 
 /* Buchwahl-Leiste im App-Kopf (index.html): schmale weisse Leiste über die
    volle Breite, links die Buchwahl, rechts der Palette-Trigger bis zum Rand.
-   Steht die Seitenleiste als Spalte (`.site-header-row--grid`), ist die
-   Buchwahl so breit wie sie, abzüglich Polster und Rand der Leiste; mit dem
-   Spaltenabstand als Lücke beginnt die Befehlszeile bündig über der
-   Hauptspalte. Die Leiste liegt über den Karten, damit das Buchwahl-Dropdown
+   Steht der Seitenbaum als Spalte (`.site-header-row--grid`), ist die
+   Buchwahl so breit wie er, abzüglich Polster und Rand der Leiste; mit dem
+   Spaltenabstand als Lücke beginnt die Befehlszeile bündig über dem
+   Hauptbereich. Die Leiste liegt über den Karten, damit das Buchwahl-Dropdown
    nicht unter einer transform-animierten Folgekarte verschwindet (jede .card
    ist eigener Stacking-Context). */
 .book-selector-bar {

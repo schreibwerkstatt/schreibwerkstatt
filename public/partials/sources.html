@@ -84,6 +84,7 @@
     <table class="data-table sources-table"
            x-data="sortableTable({
              rows: () => sourceRows(),
+             query: () => srcFilterText,
              defaultKey: '_author',
              defaultDir: 'asc',
              persistKey: 'sources',

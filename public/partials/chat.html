@@ -4,11 +4,14 @@
   Sichtbarkeit am Root (asideSlot === 'chat', abgeleitet showChatCard); fachlicher State in der Sub.
   Leiste neben dem Editor (layout/aside-split.css).
 -->
-<div class="card card--chat aside-split-aside" id="chat-card" x-data="chatCard" x-show="$app.showChatCard" x-cloak>
+<div class="card card--chat aside-split-aside" id="chat-card" :class="{ 'aside-split-aside--top': $app.asideTop === 'chat' }" x-data="chatCard" x-show="$app.showChatCard" x-cloak>
   <div class="card-header">
     <div class="card-header-titlebar">
       <span class="card-eyebrow" x-text="$app.currentPage?.name || '–'"></span>
-      <span class="card-title" x-text="$app.t('chat.title')"></span>
+      <div class="aside-title-row" x-data="{ asideHere: 'chat' }">
+        <span class="card-title" x-text="$app.t('chat.title')"></span>
+        <!-- @include aside-picker -->
+      </div>
     </div>
     <div class="card-actions">
       <button type="button" data-hotkey="chatNew" class="icon-btn icon-btn--ghost" @click="startNewChatSession()" :disabled="chatLoading" :data-tip="$app.withHotkey($app.t('chat.newSessionTitle'), 'chatNew')" :aria-label="$app.t('chat.newSession')">
@@ -79,13 +82,8 @@
   </div>
   <div class="chat-input-hint" x-text="$app.t('chat.inputHint')"></div>
 
-  <div class="card-history-section" x-data="chatHistorySearch('page')">
-    <!-- @include chat-history-search -->
-    <div x-show="!histActive"
-         x-data="{ sessionList: chatSessionList() }">
-      <!-- @include chat-session-list -->
-    </div>
-  </div>
+  <!-- Frühere Gespräche -->
+  <div class="card-history-section chat-history" x-data="chatHistorySearch('page', chatSessionList())"><!-- @include chat-history --></div>
 </div>
 
 <!-- Buch-Chat -->
@@ -192,11 +190,6 @@
   </div>
   <div class="chat-input-hint" x-text="$app.t('chat.inputHint')"></div>
 
-  <div x-show="bookChatSessions.length > 0" class="card-history-section" x-data="chatHistorySearch('book')">
-    <!-- @include chat-history-search -->
-    <div x-show="!histActive"
-         x-data="{ sessionList: bookChatSessionList() }">
-      <!-- @include chat-session-list -->
-    </div>
-  </div>
+  <!-- Frühere Gespräche -->
+  <div class="card-history-section chat-history" x-show="bookChatSessions.length > 0" x-data="chatHistorySearch('book', bookChatSessionList())"><!-- @include chat-history --></div>
 </div>

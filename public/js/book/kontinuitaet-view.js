@@ -16,6 +16,7 @@
 
 import { activeFilterId } from '../chapter-filter.js';
 import { chapterRef, groupByChapter, ungrouped, groupByChapterItem } from '../chapter-groups.js';
+import { isSearching, rankByQuery } from '../search-rank.js';
 
 export const KONTINUITAET_FILTER_DEFAULTS = Object.freeze({ figurId: '', kapitelId: '', schwere: '', fokus: '', suche: '' });
 export const KONTINUITAET_VIEW_DEFAULTS = Object.freeze({ hideResolved: true, showDismissed: false, showDiscarded: false, groupByChapter: false });
@@ -192,7 +193,7 @@ export const kontinuitaetViewMethods = {
       const chapterOf = this._kontinuitaetChapterResolver(chapters);
       return groupByChapter(sorted, issue => chapterRef([...chapterOf(issue)].map(Number), {
         labelOf: id => root._kapitelLabel(id), idxOf: id => root._chapterIdIdx(id),
-      }), issue => issue);
+      }), issue => issue, { ranked: isSearching(Alpine.store('catalogUi').kontinuitaetFilters.suche) });
     });
   },
   kontinuitaetListe() { return this._kontinuitaetListe().list; },
@@ -205,10 +206,14 @@ export const kontinuitaetViewMethods = {
   },
 
   // Offene zuerst, dann erledigt, «kein Fehler», verworfen; je Stand nach Schwere.
+  // Mit Suche: bester Treffer zuerst, darin dieselbe Folge.
   _sortKontinuitaetIssues(filtered) {
-    return filtered.slice().sort((a, b) =>
+    const sorted = filtered.slice().sort((a, b) =>
       (_triageRank(a) - _triageRank(b))
       || (SEVERITY_ORDER[kontinuitaetSeverity(a)] - SEVERITY_ORDER[kontinuitaetSeverity(b)]));
+    return rankByQuery(sorted, Alpine.store('catalogUi').kontinuitaetFilters.suche, i => [
+      [...(i.figuren || []), this.kontinuitaetTypLabel(i.typ)], [i.beschreibung], [i.empfehlung, i.stelle_a, i.stelle_b, i.quelle],
+    ]);
   },
 
   // Triage-Wechsel in place: Sichtbarkeit, Filter, Sortierung und Zähler neu berechnen.

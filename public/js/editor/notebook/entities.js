@@ -11,6 +11,7 @@
 
 import { isWholeName, isNamePart, figureNameParts, figureForenamePhrase } from '../../shared/figure-name-parts.js';
 import { isDescribedFigure, isRealRufname } from '../../shared/figure-described.js';
+import { domTextIndex, locateOffsets } from '../../shared/dom-text.js';
 import { figurAnzeigeName } from '../../book/figur-name.js';
 import { highlightRegistry, registerHighlight } from '../shared/highlights.js';
 import { createVisibleMarks } from '../shared/visible-marks.js';
@@ -214,71 +215,6 @@ export function clearHighlights() {
   if (_hlLocation) _hlLocation.clear();
 }
 
-/** Sammelt Text-Nodes im root (Editor-Container) und konkateniert sie.
- *  Pendant zu find.js#collectTextNodes — duplizieren wir bewusst, weil
- *  find.js andere Aufrufer/Lifecycle hat. */
-// Block-Grenzen fuer den Match-Text: zwischen Text-Nodes verschiedener Bloecke
-// (bzw. ueber ein <br>) steht im `full` ein '\n', der keinem Node gehoert.
-// Ohne Trenner verschmoelzen "…Lea</p><p>Sie…" zu "LeaSie" und der Name am
-// Absatzende verliert seine Wortgrenze.
-const BLOCK_SEL = 'p,div,h1,h2,h3,h4,h5,h6,li,ul,ol,blockquote,pre,figure,figcaption,table,caption,tr,td,th';
-const BLOCK_SEP = '\n';
-
-function collectTextNodes(root) {
-  const nodes = [];
-  if (!root) return { nodes, full: '', starts: [] };
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, null);
-  const starts = [];
-  const parts = [];
-  let acc = 0;
-  let prevBlock = null;
-  let sawBreak = false;
-  let n;
-  while ((n = walker.nextNode())) {
-    if (n.nodeType === 1) {
-      if (n.tagName === 'BR') sawBreak = true;
-      continue;
-    }
-    const block = n.parentElement?.closest(BLOCK_SEL) || root;
-    if (nodes.length > 0 && (sawBreak || block !== prevBlock)) {
-      parts.push(BLOCK_SEP);
-      acc += BLOCK_SEP.length;
-    }
-    sawBreak = false;
-    prevBlock = block;
-    nodes.push(n);
-    starts.push(acc);
-    parts.push(n.nodeValue);
-    acc += n.nodeValue.length;
-  }
-  return { nodes, full: parts.join(''), starts };
-}
-
-/** Bildet nach `start` sortierte, ueberlappungsfreie Treffer ([start, end) im
- *  Match-Text) auf (Node, Offset) ab. Ein monotoner Zeiger ueber die Text-Nodes
- *  — Aufwand Nodes + Treffer statt Nodes × Treffer (bei einem langen Abschnitt
- *  mit vielen Namen sonst der teuerste Schritt jedes Recomputes). Liefert je
- *  Treffer `{ startNode, startOffset, endNode, endOffset }` oder null, wenn ein
- *  Rand in einem Block-Trenner liegt. Pure (nur `nodeValue` wird gelesen). */
-export function locateOffsets(nodes, starts, hits) {
-  const out = [];
-  const lens = new Array(nodes.length);
-  const len = (i) => (lens[i] ??= nodes[i].nodeValue.length);
-  let i = 0;
-  for (const h of hits) {
-    // `>=`: am Ende eines Knotens beginnt kein Treffer, er gehört in den nächsten
-    // («Er war <strong>wirklich</strong>»: Start im fetten Wort).
-    while (i < nodes.length && h.start >= starts[i] + len(i)) i++;
-    if (i >= nodes.length || h.start < starts[i]) { out.push(null); continue; }
-    let j = i;
-    while (j < nodes.length && h.end > starts[j] + len(j)) j++;
-    if (j >= nodes.length || h.end < starts[j]) { out.push(null); continue; }
-    out.push({ startNode: nodes[i], startOffset: h.start - starts[i], endNode: nodes[j], endOffset: h.end - starts[j] });
-    i = j;
-  }
-  return out;
-}
-
 /** Berechnet Ranges aus dem aktuellen DOM-Stand des Editor-Containers
  *  und schiebt sie in die zwei Highlight-Register. Kein DOM-Eingriff.
  *  `visibleOnly` (Edit-Modus): registriert nur das sichtbare Band.
@@ -288,7 +224,7 @@ export function applyHighlights(rootEl, entities, { visibleOnly = false } = {}) 
   if (!ensureHighlights()) return [];
   clearHighlights();
   if (!rootEl) return [];
-  const { nodes, full, starts } = collectTextNodes(rootEl);
+  const { nodes, text: full, starts } = domTextIndex(rootEl);
   if (!full) return [];
   const ranges = buildRanges(full, entities);
   const points = locateOffsets(nodes, starts, ranges);

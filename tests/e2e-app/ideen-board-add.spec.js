@@ -3,7 +3,7 @@
 //
 // Warum hier: die Aussagen haengen am echten Baum (`createChapter` der Wurzel,
 // Bahn aus `$store.nav.tree`), am Bestaetigungsdialog der Shell und daran, dass
-// das Board offen BLEIBT — der Sidebar-Weg oeffnet den neuen Abschnitt sonst
+// das Board offen BLEIBT — der Seitenbaum-Weg oeffnet den neuen Abschnitt sonst
 // zum Schreiben. Nichts gestubbt.
 const { test, expect } = require('../e2e/_helpers/fixtures');
 const { bootApp, selectSeededBook } = require('./_helpers/app');

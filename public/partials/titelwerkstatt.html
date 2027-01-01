@@ -51,7 +51,7 @@
        class="muted-msg muted-msg--spaced" x-text="$app.t('headline.noMatch')"></div>
 
   <table class="tw-table" x-show="twFilteredRows().length"
-         x-data="sortableTable({ rows: () => twFilteredRows(), defaultKey: 'name', persistKey: 'titelwerkstatt',
+         x-data="sortableTable({ rows: () => twFilteredRows(), query: () => twFilterSuche, defaultKey: 'name', persistKey: 'titelwerkstatt',
                                  types: { name: 'string', dachzeile: 'string', titel: 'string', gesetzt: 'number' } })">
     <thead>
       <tr>
@@ -188,8 +188,8 @@
               <div class="tw-suggest">
                 <button type="button" class="btn-compact" @click="twSuggest(row.id)" :disabled="twRunning"
                         x-text="twRunning ? $app.t('headline.suggesting') : $app.t('headline.suggest')"></button>
-                <!-- Laufender Job: Balken, Status, Abbrechen (x-job-progress, DESIGN.md «Job-Fortschritt»). -->
-                <div x-job-progress="{ active: twRunning, progress: twProgress, text: twStatus, cancel: () => twCancel() }"></div>
+                <!-- Laufender Job (x-job-progress, DESIGN.md «KI-Lauf verfolgen»). -->
+                <div x-job-progress="{ active: twRunning, progress: twProgress, text: twStatus }"></div>
                 <span class="muted-msg muted-msg--sm" x-show="!twRunning && twLastRun"
                       x-text="twLastRun?.zuKurz
                         ? $app.t('headline.tooShort')

@@ -11,6 +11,25 @@ export function focusWhenVisible(selector, timeoutMs = 2000) {
 }
 
 /**
+ * Merkt, ob der Fokus sich während `load` bewegt hat. Eine Leiste, die erst nach dem
+ * Laden in ihr Feld springt, risse ihn sonst aus dem Text oder der Leiste, die
+ * inzwischen gewählt wurde.
+ * @param {() => Promise<any>} load
+ * @returns {Promise<boolean>} true = Fokus hat sich bewegt
+ */
+export async function focusMovedDuring(load) {
+  let moved = false;
+  const onFocus = () => { moved = true; };
+  document.addEventListener('focusin', onFocus, true);
+  try {
+    await load();
+  } finally {
+    document.removeEventListener('focusin', onFocus, true);
+  }
+  return moved;
+}
+
+/**
  * Eingabefeld eines eben geöffneten Panels fokussieren. `x-show` blendet per
  * requestAnimationFrame ein: im `$nextTick` ist das Panel oft noch
  * `display:none` und nimmt keinen Fokus — getippt würde weiter in den Text, über

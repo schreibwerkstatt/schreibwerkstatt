@@ -2,14 +2,14 @@
 // Geste: ein Capture-Listener merkt sich Ort und Zeitpunkt des letzten Klicks
 // bzw. Tastenkürzels, features-usage.js#_trackFeatureUsage holt sie ab, wenn
 // kurz danach eine Karte aufgeht. Bewusst nicht an jeder Aufrufstelle markiert:
-// Karten öffnen aus Dutzenden Stellen (Sidebar, Kopfzeile, Avatar-Menü,
+// Karten öffnen aus Dutzenden Stellen (Seitenbaum, Kopfzeile, Avatar-Menü,
 // Widgets der Buch-Übersicht, Querverweise aus anderen Karten, Kürzel) — eine
 // vergessene Stelle bliebe still ohne Quelle. Die Palette markiert zusätzlich
 // selbst (markNextUsageSource), die Markierung geht vor.
 //
 // Werte (Allowlist: lib/usage-events.js#SOURCES):
 //   palette  — Klick in der Command-Palette
-//   sidebar  — Seitenleiste (Baum, Kartenknöpfe im Kopf)
+//   sidebar  — Seitenbaum (samt Kartenknöpfen im Kopf)
 //   tools    — Werkzeug-Kachel der Buch-Übersicht (bookoverview-tools.html)
 //   tile     — übriges Widget der Buch-Übersicht
 //   header   — Kopfzeile inkl. Avatar-Menü, Buchwahl, Heute-Ring, Sprint

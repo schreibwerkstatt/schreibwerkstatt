@@ -1,15 +1,17 @@
-// App-Chrome: Theme-Umschaltung, Logout, Sidebar-Resize und Confirm-Dialog.
+// App-Chrome: Theme-Umschaltung, Logout, Seitenbaum-Resize und Confirm-Dialog.
 // UI-Bereiche, die ausserhalb der normalen Buch-/Seiten-Flows leben und keine
 // Querabhängigkeiten zu Job-Queue oder Hash-Router haben.
 import { trackLayout } from '../usage-layout.js';
 import { bindScrollFade } from '../scroll-fade.js';
 import { lsGet, lsSet, lsRemove } from '../safe-storage.js';
-import { bindColumnResize } from '../column-resize.js';
+import { bindColumnResize, liveColumn } from '../column-resize.js';
+import { focusWhenVisible } from '../utils/focus-when-visible.js';
 import { persistPref } from './pending-prefs.js';
 import { moveLayout } from './layout-move.js';
+import { trackTreeDrop } from '../aside-drop.js';
 import { focusPanelInput } from '../utils/focus-when-visible.js';
 
-// Einspaltiges Layout (Sidebar wird Schublade) — gleiche Schwelle wie die
+// Einspaltiges Layout (Seitenbaum wird Schublade) — gleiche Schwelle wie die
 // `max-width: 959.98px`-Regeln in layout/twocolumn.css.
 const NARROW_LAYOUT_MQ = '(max-width: 959.98px)';
 
@@ -63,16 +65,16 @@ export const appChromeMethods = {
     if (window.__applyUpdate) { window.__applyUpdate({ interactive: true }); return; }
     setTimeout(() => location.reload(), 2000);
   },
-  // ── Sidebar-Resize ──────────────────────────────────────────────────────
+  // ── Seitenbaum-Resize ──────────────────────────────────────────────────────
   // Handle am rechten Rand der `.layout-sidebar`; verändert `--sidebar-w`
   // auf <html>, damit Layout-Grid und Buchwahl im App-Kopf (beide über
-  // `--sidebar-col`) denselben Wert sehen. Die Hauptspalte (1fr) gibt Platz,
+  // `--sidebar-col`) denselben Wert sehen. Der Hauptbereich (1fr) gibt Platz,
   // eine Leiste darin behält ihre `--aside-w`. Grenzen und Default stehen nur in
   // tokens/spacing.css (`--sidebar-w-min/-max/-default`); die CSS deckelt
   // zusätzlich auf 40vw.
-  // Nach jedem Setzen wird die tatsächlich gerenderte Breite zurückgeschrieben —
-  // sonst liefe der Wert beim Ziehen über den 40vw-Deckel hinaus, und der Rückweg
-  // hätte eine tote Zone.
+  // Während des Ziehens steht die Breite nur an diesen beiden Elementen
+  // (`liveColumn`), danach geht die tatsächlich gerenderte nach <html>: über den
+  // 40vw-Deckel hinaus gezogen gilt der Deckel.
   _initSidebarResize() {
     const layout  = document.querySelector('.layout');
     const sidebar = document.querySelector('.layout-sidebar');
@@ -93,27 +95,30 @@ export const appChromeMethods = {
 
     const root = document.documentElement;
     const rendered = () => Math.round(sidebar.getBoundingClientRect().width);
-    const set = (w) => root.style.setProperty('--sidebar-w', Math.max(MIN, Math.min(MAX, Math.round(w))) + 'px');
+    const clamped = (w) => Math.max(MIN, Math.min(MAX, Math.round(w))) + 'px';
+    const live = liveColumn(() => document.querySelectorAll('.layout, .book-selector-combo'));
     sidebar.appendChild(handle);
+    trackTreeDrop(layout, sidebar);
     // Nur bei einer Bewegung des Users: der gespeicherte Wert beim Boot bleibt
     // stehen, auch wenn das Fenster gerade schmaler ist — beim Verbreitern
     // kehrt die gewählte Breite zurück.
     const saved = parseInt(lsGet('sidebar-width'), 10);
-    if (Number.isFinite(saved)) set(saved);
+    if (Number.isFinite(saved)) root.style.setProperty('--sidebar-w', clamped(saved));
 
     bindColumnResize(handle, {
       min: MIN,
       max: MAX,
       measure: rendered,
-      apply: (w) => {
-        set(w);
-        const actual = rendered();
-        // Unsichtbare Sidebar (Mobile, x-show) misst 0 — dann nichts zurückschreiben.
-        if (actual > 0) root.style.setProperty('--sidebar-w', actual + 'px');
-      },
+      apply: (w) => live.set(clamped(w)),
       persist: () => {
-        const cur = parseInt(root.style.getPropertyValue('--sidebar-w'), 10);
-        if (Number.isFinite(cur)) lsSet('sidebar-width', String(cur));
+        if (!live.active) return;
+        const actual = rendered();
+        // Unsichtbarer Seitenbaum (Mobile, x-show) misst 0 — dann nichts übernehmen.
+        if (actual > 0) {
+          root.style.setProperty('--sidebar-w', actual + 'px');
+          lsSet('sidebar-width', String(actual));
+        }
+        live.clear();
       },
       collapse: () => this.toggleSidebar(),
       reset: () => {
@@ -123,32 +128,40 @@ export const appChromeMethods = {
     });
   },
 
-  // ── Seitenleiste als Schublade ──────────────────────────────────────────
-  // Einspaltig (< 960px), bei offenem Bucheditor und ausgeblendet liegt der Baum nicht in
-  // seiner Spalte, sondern fährt per Knopf in der App-Leiste von links ein
+  // ── Seitenbaum als Schublade ──────────────────────────────────────────
+  // Einspaltig (< 960px), bei offenem Bucheditor, neben der Ablage in einem schmalen
+  // Fenster und ausgeblendet liegt der Baum nicht in seiner Spalte, sondern fährt per Knopf in der App-Leiste von links ein
   // (layout/twocolumn.css, `.layout--sidebar-drawer`). Offen-Zustand in
   // `$store.shell.sidebarDrawerOpen`, die Wurzelklasse `html.sidebar-drawer-open`
   // trägt die Optik (kein Wurzel-`:has()`). Geschlossen wird bei jeder
   // Navigation (`_writeHash`, `selectPage`), per Esc, Klick auf den Hintergrund
   // und sobald die Leiste wieder eine Spalte ist.
   sidebarIsDrawer() {
-    return this.$store.shell.narrowLayout || !!this.showBookEditorCard || this.$store.shell.sidebarHidden;
+    return this.sidebarForcedDrawer() || this.$store.shell.sidebarHidden;
+  },
+  // Schublade aus Platzgründen: Anheften und Ausblenden haben dann keine Wirkung.
+  sidebarForcedDrawer() {
+    return this.$store.shell.narrowLayout || !!this.showBookEditorCard || !!this.ablageTakesTree?.();
   },
   // Seitenbaum am Desktop aus- und einblenden (⌘/Strg+Shift+Komma, Knopf im Baum,
-  // Enter auf seinem Griff). Ausgeblendet kommt er als Schublade, bis man ihn
-  // wieder anheftet. Wo er ohnehin Schublade ist, öffnet und schliesst das Kürzel sie.
+  // Enter auf seinem Griff; zurück auch der Streifen am Fensterrand,
+  // `.sidebar-edge`). Wo er aus Platzgründen Schublade ist, öffnet und
+  // schliesst dieselbe Aktion sie.
   toggleSidebar() {
     const { shell } = this.$store;
-    if (shell.narrowLayout || this.showBookEditorCard) { this.toggleSidebarDrawer(); return; }
+    if (this.sidebarForcedDrawer()) { this.toggleSidebarDrawer(); return; }
     const inside = !!document.activeElement?.closest?.('.layout-sidebar');
+    const onToggle = !!document.activeElement?.closest?.('.sidebar-edge');
     moveLayout(() => {
       shell.sidebarHidden = !shell.sidebarHidden;
       if (shell.sidebarHidden) lsSet('sidebar-hidden', '1'); else lsRemove('sidebar-hidden');
       trackLayout(shell.sidebarHidden ? 'tree-hide' : 'tree-show');
       this.closeSidebarDrawer();
       // Der Fokus stand in der verschwundenen Spalte.
-      if (shell.sidebarHidden && inside) this.$nextTick(() => document.querySelector('.sidebar-drawer-toggle')?.focus({ preventScroll: true }));
+      if (shell.sidebarHidden && inside) this.$nextTick(() => document.querySelector('.sidebar-edge')?.focus({ preventScroll: true }));
     });
+    // Der Streifen verschwindet mit dem Einblenden: weiter im Baum.
+    if (!shell.sidebarHidden && onToggle) focusWhenVisible('.layout-sidebar [role="tree"] [tabindex="0"]');
   },
   _setSidebarDrawer(open) {
     const next = !!open && this.sidebarIsDrawer();
@@ -161,8 +174,6 @@ export const appChromeMethods = {
     document.documentElement.classList.toggle('has-top-edge', !!on);
   },
   toggleSidebarDrawer() {
-    const { shell } = this.$store;
-    if (!shell.sidebarDrawerOpen && shell.sidebarHidden && !shell.narrowLayout && !this.showBookEditorCard) trackLayout('tree-peek');
     this._setSidebarDrawer(!this.$store.shell.sidebarDrawerOpen);
   },
   closeSidebarDrawer() {
@@ -177,11 +188,11 @@ export const appChromeMethods = {
     };
     sync();
     mq.addEventListener('change', sync, { signal: this._abortCtrl?.signal });
-    this.$watch('showBookEditorCard', () => { if (!this.sidebarIsDrawer()) this.closeSidebarDrawer(); });
+    this.$watch('sidebarForcedDrawer()', () => { if (!this.sidebarIsDrawer()) this.closeSidebarDrawer(); });
   },
 
 
-  // Scrollbar im Sidebar-Tree initial unsichtbar, erscheint nur während des
+  // Scrollbar im Seitenbaum initial unsichtbar, erscheint nur während des
   // Scrollens und fadet nach kurzer Idle-Zeit wieder aus. CSS reserviert den
   // Gutter dauerhaft (kein Layout-Shift), JS toggelt nur `.is-scrolling`.
   _initSidebarScrollFade() {

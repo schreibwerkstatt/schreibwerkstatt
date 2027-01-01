@@ -6,6 +6,7 @@
   <table class="data-table data-table--dense entity-grid-table"
          x-data="sortableTable({
            rows: () => orteGridRows(),
+           query: () => $store.catalogUi.orteFilters.suche,
            defaultKey: 'name',
            types: { typLabelText: 'string', name: 'string', parentName: 'string', landLabelText: 'string', stimmung: 'string' },
            persistKey: 'orte.grid',

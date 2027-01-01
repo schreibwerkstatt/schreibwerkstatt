@@ -2,6 +2,12 @@
 <div class="card" :class="{ 'tree-card--loading': treeSwitching }">
   <div class="card-header">
     <div class="card-actions">
+      <button type="button" class="icon-btn icon-btn--ghost sidebar-hide-btn" x-show="!sidebarForcedDrawer()"
+              data-hotkey="sidebarToggle" @click="toggleSidebar()"
+              :data-tip="withHotkey(t($store.shell.sidebarHidden ? 'sidebar.pin' : 'sidebar.hide'), 'sidebarToggle')"
+              :aria-label="t($store.shell.sidebarHidden ? 'sidebar.pin' : 'sidebar.hide')">
+        <svg class="icon" aria-hidden="true"><use :href="$store.shell.sidebarHidden ? '/icons.svg#panel-left-open' : '/icons.svg#panel-left-close'"/></svg>
+      </button>
       <button type="button" class="icon-btn icon-btn--ghost" @click="loadPages({ source: 'manual' })"
               :data-tip="t('sidebar.loadPages')" :aria-label="t('sidebar.loadPages')">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#rotate-cw"/></svg>
@@ -27,12 +33,6 @@
               :data-tip="t('sidebar.checkAllTitle')" :aria-label="t('sidebar.checkAll')">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#spell-check"/></svg>
       </button>
-      <button type="button" class="icon-btn icon-btn--ghost" x-show="!$store.shell.narrowLayout && !showBookEditorCard"
-              data-hotkey="sidebarToggle" @click="toggleSidebar()"
-              :data-tip="withHotkey(t($store.shell.sidebarHidden ? 'sidebar.pin' : 'sidebar.hide'), 'sidebarToggle')"
-              :aria-label="t($store.shell.sidebarHidden ? 'sidebar.pin' : 'sidebar.hide')">
-        <svg class="icon" aria-hidden="true"><use :href="$store.shell.sidebarHidden ? '/icons.svg#panel-left-open' : '/icons.svg#panel-left-close'"/></svg>
-      </button>
     </div>
   </div>
   <!-- Suche, Expand/Collapse, Stand-Filter — nested Partial (sidebar-search.html). -->
@@ -51,7 +51,7 @@
        :data-tip="t('tok.words', { n: tokTotals.words.toLocaleString(_numLocale) }) + ', ' + t('tok.tokens', { n: tokTotals.tok.toLocaleString(_numLocale) })"
        x-text="'∑ ' + tn('sidebar.totalChars', tokTotals.chars) + ', ' + t('tok.normseiten', { n: tokTotals.normseiten.toLocaleString(_numLocale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })"></div>
   <!-- Batch-Fortschritt -->
-  <div class="batch-progress" x-job-progress="{ active: batchLoading, progress: batchProgress, status: batchStatus, timer: '_batchPollTimer' }"></div>
+  <div class="batch-progress" x-job-progress="{ active: batchLoading, progress: batchProgress, status: batchStatus }"></div>
   <!-- ARIA-Tree mit EINEM Tab-Stopp (_treeTabStop); Pfeiltasten + Fokus in
        book/tree/keyboard.js. Flach gerendert → Ebene via aria-level, die
        Wrapper sind role="none". -->

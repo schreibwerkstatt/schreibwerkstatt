@@ -41,9 +41,9 @@
   --card-gap-tight:   var(--space-sm);  /*  8px — innerhalb eines Abschnitts */
 
   /* === Layout-Rinne — der Abstand ZWISCHEN den Spalten ===
-     Eine Stufe fuer jede Spaltengrenze: Seitenbaum | Hauptspalte und
-     Hauptspalte | rechtes Panel (Chat/Ideen/Referenz). Benannt, damit beide
-     Grenzen dieselbe Entscheidung bleiben; der Sidebar-Resize-Griff rechnet
+     Eine Stufe fuer jede Spaltengrenze: Seitenbaum | Hauptbereich und
+     Hauptinhalt | Leiste (Chat/Ideen/Referenz). Benannt, damit beide
+     Grenzen dieselbe Entscheidung bleiben; der Seitenbaum-Resize-Griff rechnet
      seine Mittellage daraus. Konsumenten: layout/twocolumn.css. */
   --layout-gap: var(--space-lg);  /* 16px */
 
@@ -58,18 +58,12 @@
   --sidebar-w-default: 280px;
   --sidebar-w-min:     220px;
   --sidebar-w-max:     600px;
-  /* Gerenderte Breite der Seitenleisten-Spalte: eine Formel für das Layout-
-     Grid (layout/twocolumn.css) und die Buchwahl im App-Kopf (search.css), die
-     darüber bündig steht. `--sidebar-w` schreibt der Griff (app-chrome.js) auf
-     <html>, damit beide denselben Wert sehen. Der Deckel auf 40vw hält der
-     Hauptspalte auch bei schmalem Desktop-Fenster Platz. */
-  --sidebar-col: clamp(var(--sidebar-w-min), var(--sidebar-w, var(--sidebar-w-default)), min(var(--sidebar-w-max), 40vw));
   --aside-w:           clamp(380px, 30vw, 560px);
   --aside-w-wide:      clamp(420px, 32vw, 620px);
   --aside-w-min:       320px;
   --aside-w-max:       960px;
   --sticky-top:        var(--space-xl);  /* 24px */
-  --sticky-bottom:     max(var(--sticky-top), calc(var(--job-queue-h, 0px) + var(--space-sm)));
+  --sticky-bottom:     max(var(--sticky-top), var(--job-queue-h, 0px));
 
   /* === Padding-Tokens — wiederkehrende Zellgrössen ===
      Nur aus der Skala oben zusammengesetzt (gegated: spacing-scale.test.mjs) —

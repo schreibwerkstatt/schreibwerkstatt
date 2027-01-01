@@ -63,7 +63,7 @@ export const appUiMethods = {
   },
 
   // Kompakte Zeichen-Plakette („842 Z" / „~13k Z"). SSoT fuer alle Oberflaechen,
-  // die sie zeigen (Sidebar-Kapitel + -Seite, Notebook-Kopfleiste, Kapitel-
+  // die sie zeigen (Seitenbaum-Kapitel + -Seite, Notebook-Kopfleiste, Kapitel-
   // bewertung) — die Einheit kommt aus der i18n, nicht aus einem Literal.
   charBadge(chars) {
     return charBadgeLabel(chars, this.t('bookstats.unit.z'));
@@ -101,7 +101,7 @@ export const appUiMethods = {
     }, id => this._pageIdIdx(Number(id)));
   },
   // Auswertungs-Label: Kapitelnummer vor dem (disambiguierten) Namen, damit
-  // gekürzte Titel unterscheidbar bleiben («12 · I'd finally book…»). Sidebar,
+  // gekürzte Titel unterscheidbar bleiben («12 · I'd finally book…»). Seitenbaum,
   // Organizer, Editoren, Palette und Share-Auswahl zeigen den Namen ohne Nummer.
   _kapitelLabel(id) {
     const name = this._chapterLabelMap?.get(Number(id));

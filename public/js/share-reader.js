@@ -73,7 +73,7 @@ import { EVT } from './events.js';
   setupWakeLock();
 
   // Auto-Hide-Scrollbar am TOC (≥1100px eigener Scroll-Container), gleiches
-  // Pattern wie Sidebar-Tree + Bucheditor-Inhaltsverzeichnis in der SPA. Die
+  // Pattern wie Seitenbaum + Bucheditor-Inhaltsverzeichnis in der SPA. Die
   // Kommentar-Leiste scrollt mit dem Fenster mit (schwebende Karten) — kein
   // eigener Scroll-Container, daher kein Scroll-Fade dort.
   bindScrollFade(document.querySelector('.share-toc'));

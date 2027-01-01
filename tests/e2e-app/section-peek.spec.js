@@ -148,6 +148,13 @@ test('Leisten wechseln und kurz gross, auch aus dem Eingabefeld', async ({ page 
   await page.keyboard.press('Control+Shift+Period');
   await expect.poll(() => width(CARD)).toBe(before);
 
+  // Beide stehen übereinander: jedes Kürzel schliesst seine eigene.
+  await page.keyboard.press('Control+Shift+Digit2');
+  await expect(page.locator('#ideen-card .ideen-input')).toBeFocused();
+  await page.keyboard.press('Control+Shift+Digit2');
+  await expect.poll(slot).toBe('peek');
+  await page.keyboard.press('Control+Shift+Digit0');
+  await expect(page.locator(BODY)).toBeFocused();
   await page.keyboard.press('Control+Shift+Digit0');
   await expect.poll(slot).toBe(null);
   await page.keyboard.press('Control+Shift+Digit7');

@@ -196,7 +196,7 @@
     overscroll-behavior: contain;
     /* Scrollbar initial unsichtbar (Thumb transparent), erscheint erst während des
        Scrollens (`.is-scrolling`, von app-chrome.js gesetzt, mit Idle-Fade) — gleiches
-       Pattern wie der Sidebar-Tree. Gutter bleibt via `scrollbar-width: thin`
+       Pattern wie der Seitenbaum. Gutter bleibt via `scrollbar-width: thin`
        reserviert → kein Layout-Shift beim Ein-/Ausblenden. */
     scrollbar-width: thin;
     scrollbar-color: transparent transparent;

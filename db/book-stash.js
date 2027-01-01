@@ -52,6 +52,11 @@ function getStashEntry(bookId, id) {
   return _row(db.prepare(`${_select} WHERE s.book_id = ? AND s.id = ? AND ${_live}`).get(bookId, id));
 }
 
+/** Anzahl der Passagen, für die Plakette am Kopf-Knopf. */
+function countStash(bookId) {
+  return db.prepare(`SELECT COUNT(*) AS n FROM book_stash s WHERE s.book_id = ? AND ${_live}`).get(bookId).n;
+}
+
 /** `html` ist vom Aufrufer bereinigt (routes/stash.js). `pageId` zählt nur,
  *  wenn der Abschnitt zu diesem Buch gehört — sonst NULL (eine fremde page_id
  *  stünde sonst als Herkunft in der Ablage eines anderen Buchs).
@@ -167,4 +172,4 @@ function updateStashEntry(bookId, id, { note, inserted = false } = {}) {
   return res.changes ? getStashEntry(bookId, id) : null;
 }
 
-module.exports = { STASH_MAX_HTML, listStash, getStashEntry, createStashEntry, updateStashEntry, deleteStashEntry, deleteStashEntries, restoreStashEntries, purgeDeletedStash, isPageInBook };
+module.exports = { STASH_MAX_HTML, listStash, countStash, getStashEntry, createStashEntry, updateStashEntry, deleteStashEntry, deleteStashEntries, restoreStashEntries, purgeDeletedStash, isPageInBook };

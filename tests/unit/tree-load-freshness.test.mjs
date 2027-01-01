@@ -1,4 +1,4 @@
-// Gate fuer die Frische-Entscheidung der Sidebar-Reads (Buchliste + Baum).
+// Gate fuer die Frische-Entscheidung der Seitenbaum-Reads (Buchliste + Baum).
 //
 // WARUM ALS UNIT-TEST: Der Service Worker ist auf localhost aus
 // (public/js/app/boot/sw-register.js). Ein Stale-Hit auf dem Baum faellt darum
@@ -6,7 +6,7 @@
 // Seiten sind nicht da" bzw. "nach dem Aufwachen steht der alte Stand", und ein
 // Hard-Refresh (umgeht den SW) widerlegt es.
 //
-// DIE INVARIANTE: Stale-While-Revalidate ist fuer den KALTSTART richtig (Sidebar
+// DIE INVARIANTE: Stale-While-Revalidate ist fuer den KALTSTART richtig (Seitenbaum
 // steht sofort, offline ueberhaupt) und fuer einen EREIGNIS-getriggerten Reload
 // falsch. Wake-Refresh, Buchwechsel und "Job fertig" fragen nach dem Serverstand.
 // Zwei dieser drei sind ausserdem Faelle, in denen im Browser gar kein
@@ -22,8 +22,8 @@ import { readsFresh } from '../../public/js/book/tree/load.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 test('Kaltstart liest aus dem Cache — sonst friert die Offline-Kopie ein', () => {
-  // `fresh` wartet auf das Netz. Waere jeder Read fresh, waeren die sofortige
-  // Sidebar beim Start und das Lesen ohne Verbindung beide weg.
+  // `fresh` wartet auf das Netz. Waere jeder Read fresh, waeren der sofortige
+  // Seitenbaum beim Start und das Lesen ohne Verbindung beide weg.
   assert.equal(readsFresh({}), false);
   assert.equal(readsFresh(), false);
   assert.equal(readsFresh({ source: undefined }), false);
@@ -41,7 +41,7 @@ test('Ereignis-getriggerte Reloads lesen frisch', () => {
   }
 });
 
-test('Der Neuladen-Knopf der Seitenleiste liest frisch', () => {
+test('Der Neuladen-Knopf des Seitenbaums liest frisch', () => {
   // Wer «Neu laden» klickt, fragt nach dem Serverstand (tree/load.js: auch der
   // offene Abschnitt wird nachgezogen). Aus dem SW-Cache kaeme zuerst genau der
   // Stand, den er gerade anzweifelt. Offline faellt der Navigations-Read auf den
@@ -49,7 +49,7 @@ test('Der Neuladen-Knopf der Seitenleiste liest frisch', () => {
   assert.equal(readsFresh({ source: 'manual' }), true);
   const src = fs.readFileSync(path.join(ROOT, 'public/partials/sidebar.html'), 'utf8');
   assert.match(src, /loadPages\(\{ source: 'manual' \}\)/,
-    'Sidebar-Knopf ohne source=manual → Reload aus dem Cache.');
+    'Seitenbaum-Knopf ohne source=manual → Reload aus dem Cache.');
 });
 
 test('Ein explizites fresh:true schlaegt die Quelle', () => {

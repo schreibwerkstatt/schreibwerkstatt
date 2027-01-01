@@ -69,6 +69,11 @@
   line-height: var(--lh-base);
   color: var(--color-muted);
 }
+/* Zwischenkopf: nur die linke Kante und die gedämpfte Farbe heben ihn von den Figurennamen ab. */
+.gz-plot-label--kapitel {
+  right: auto;
+  left: var(--space-6);
+}
 .gz-plot-label--year { font-variant-numeric: tabular-nums; }
 .gz-plot-figur,
 .gz-plot-head {

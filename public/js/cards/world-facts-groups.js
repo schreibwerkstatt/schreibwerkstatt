@@ -41,18 +41,19 @@ const _gruppe = (key, items) => {
   return { key, fakten, folgen: subjektFolgen(fakten) };
 };
 
-/** Pure: `[{ key, kategorie, fakten, folgen }]` in der Folge von `order`. */
-export function faktenNachKategorie(fakten, order, katOf) {
+/** Pure: `[{ key, kategorie, fakten, folgen }]` in der Folge von `order`; `ranked`
+ *  (Liste nach Treffergüte, search-rank.js): die Gruppe mit dem besten Treffer zuerst. */
+export function faktenNachKategorie(fakten, order, katOf, { ranked = false } = {}) {
   const byKat = new Map(order.map(k => [k, []]));
   for (const f of fakten) byKat.get(katOf(f)).push(f);
-  return order.filter(k => byKat.get(k).length)
+  return (ranked ? [...new Set(fakten.map(katOf))] : order).filter(k => byKat.get(k).length)
     .map(k => ({ ..._gruppe(k, byKat.get(k)), kategorie: k }));
 }
 
 /** Pure: `[{ key, kapitel, fakten, folgen }]` in Buchfolge; `kapitel` = Gruppe aus
  *  chapter-groups.js. */
-export function faktenNachKapitel(fakten, refOf) {
-  return groupByChapter(fakten, refOf).groups.map(g => ({ ..._gruppe(g.key, g.items), kapitel: g }));
+export function faktenNachKapitel(fakten, refOf, { ranked = false } = {}) {
+  return groupByChapter(fakten, refOf, undefined, { ranked }).groups.map(g => ({ ..._gruppe(g.key, g.items), kapitel: g }));
 }
 
 /** Alle Gruppen-Schlüssel, die diese Fakten bilden können (Klappzustand). Aus den

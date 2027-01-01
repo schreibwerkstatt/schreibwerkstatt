@@ -8,7 +8,7 @@
        @keydown.escape.window="bookCopyEntry !== null && cancelBookCopy()">
     <div class="picker-popover__head">
       <span class="picker-popover__title" x-text="$app.t('ablage.copyToBook')"></span>
-      <span class="picker-popover__subject" x-text="bookCopyEntry?.preview || $app.t('ablage.previewStructure')"></span>
+      <span class="picker-popover__subject" x-text="ablageSubject(bookCopyEntry)"></span>
     </div>
     <div x-data="combobox({ placeholder: $app.t('ablage.copyToBookPick') })"
          x-modelable="value" x-model="bookCopyTarget"

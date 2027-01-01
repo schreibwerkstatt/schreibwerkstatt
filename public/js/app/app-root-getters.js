@@ -38,6 +38,15 @@ export const asideFlagDescriptors = {
   showSectionPeekCard: asideFlag('peek'),
 };
 
+// Steht die Leiste wirklich da, oder nimmt gerade die Ablage ihren Platz ein?
+function asideVisible(flag, slot) {
+  return {
+    enumerable: true,
+    configurable: true,
+    get() { return this[flag] && this.asideBehindAblage !== slot; },
+  };
+}
+
 export const rootGetterDescriptors = {
   // Admin-Startseite (admin-home.html): Kacheln aus der Karten-Registry
   // (`admin`-Feld in EXCLUSIVE_CARDS), ausgeblendet, sobald eine Admin-Karte
@@ -73,6 +82,32 @@ export const rootGetterDescriptors = {
     configurable: true,
     get() { return this.editorAsideOpen || (!!this.ablagePanelOpen && this.ablageDock() === 'notebook'); },
   },
+  // Zwei Leisten belegen beide Hälften der Spalte, und die Ablage ist offen: sie nimmt
+  // die Stelle einer davon ein, zuerst der Ideen, nie des Chats. Die behält ihren
+  // Platz (`asideSlot`/`asideSecond`, `show…Card`) und ist samt Entwurf wieder da,
+  // sobald die Ablage oder die andere Leiste schliesst.
+  asideBehindAblage: {
+    enumerable: true,
+    configurable: true,
+    get() {
+      if (!this.ablagePanelOpen || !this.editorAsideOpen || !this.asideSecond) return null;
+      return ['ideen', 'peek', 'kontinuitaet', 'reference'].find(s => s === this.asideSlot || s === this.asideSecond) || null;
+    },
+  },
+  // Was in der geteilten Spalte oben steht: das zuletzt Geöffnete ('ablage' oder der
+  // Name der Leiste). Neben einem Board-Chat steht die Ablage immer oben.
+  asideTop: {
+    enumerable: true,
+    configurable: true,
+    get() {
+      if (this.ablagePanelOpen && (this.ablageOnTop || !(this.editorAsideOpen || this.kapitelAsideOpen))) return 'ablage';
+      return this.asideSlot && this.asideSlot === this.asideBehindAblage ? this.asideSecond : this.asideSlot;
+    },
+  },
+  ideenCardVisible: asideVisible('showIdeenCard', 'ideen'),
+  peekCardVisible: asideVisible('showSectionPeekCard', 'peek'),
+  referenceCardVisible: asideVisible('showReferenceCard', 'reference'),
+  kontinuitaetAsideVisible: asideVisible('showKontinuitaetAsideCard', 'kontinuitaet'),
   // Befundliste hinter die Leiste zurückgetreten (editor/lektorat-tuck.js):
   // Prüfmodus, Markierungen und Auswahl stehen weiter, nur die Liste fehlt.
   findingsTucked: {
@@ -107,7 +142,7 @@ export const rootGetterDescriptors = {
     },
   },
 
-  // Sidebar-Σ: identisch zu Hero-Snapshot (overviewLatest) und Server-Total
+  // Seitenbaum-Σ: identisch zu Hero-Snapshot (overviewLatest) und Server-Total
   // (routes/sync.js#syncBook). Σ per-Seite-Stats — Titel zählen nicht.
   tokTotals: {
     enumerable: true,
@@ -118,7 +153,7 @@ export const rootGetterDescriptors = {
       // reicht nicht: Pfade, die eine frisch angelegte Seite eintragen, setzen
       // per Index-Assign (`tokEsts[id] = …`) und lassen die Identitaet stehen —
       // ein reiner Ref-Vergleich liefert dort dauerhaft den alten Wert zurueck,
-      // im Erstfall inklusive `any: false`, sodass die Σ-Zeile der Sidebar gar
+      // im Erstfall inklusive `any: false`, sodass die Σ-Zeile des Seitenbaums gar
       // nicht erst erscheint. Die Zahl der Eintraege deckt Hinzufuegen und
       // Entfernen ab; geaenderte WERTE kommen ausschliesslich ueber eine
       // Reassignment (Save-Sync, Backfill, Buch-Sync) und damit ueber die

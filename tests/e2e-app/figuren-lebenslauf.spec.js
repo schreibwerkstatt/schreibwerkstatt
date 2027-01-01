@@ -129,13 +129,12 @@ test('lebenslauf: Phasen-Matrix richtet nach Alter aus, Spalten sind waehlbar', 
   await expect(jugend.locator('.figur-cv-phase')).toHaveCSS('vertical-align', 'top');
   await expect(table.locator('thead .entity-ref__kind:visible')).toHaveCount(0);
 
-  // Die Laeufe zeigen Balken und «Abbrechen» wie jeder andere Job.
+  // Die Laeufe zeigen sich an der Kartenkante wie jeder andere Job.
   await page.evaluate(() => {
     const d = window.Alpine.$data(document.querySelector('.card--figuren'));
     d.figurSchulJobProgress = 40; d.figurSchulJobStatus = 'laeuft'; d.figurSchulJobLoading = true;
   });
-  await expect(card.locator('.figur-cv [x-job-progress]').first()).toBeVisible();
-  await expect(card.locator('.figur-cv').getByRole('button', { name: 'Abbrechen' })).toBeVisible();
+  await expect(page.locator('.card--figuren')).toHaveAttribute('data-job-running', '');
   await page.evaluate(() => {
     const d = window.Alpine.$data(document.querySelector('.card--figuren'));
     d.figurSchulJobLoading = false; d.figurSchulJobStatus = '';
@@ -153,7 +152,7 @@ test('lebenslauf: Phasen-Matrix richtet nach Alter aus, Spalten sind waehlbar', 
     const name = el.querySelector('.figur-cv-phase-name');
     return {
       scrollt: sc.scrollLeft, versatz: c.left - w.left, passt: name.scrollWidth <= name.clientWidth + 1 || getComputedStyle(name).display === 'inline',
-      // Oberstes Element INNERHALB der Tabelle (mobil liegt die Seitenleiste darueber).
+      // Oberstes Element INNERHALB der Tabelle (mobil liegt der Seitenbaum darueber).
       oben: el.contains(document.elementsFromPoint(c.right - 3, c.top + c.height / 2).find(n => sc.contains(n)) || null),
     };
   });

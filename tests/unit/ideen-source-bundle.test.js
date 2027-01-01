@@ -27,7 +27,7 @@ test('swbook: Herkunft reist mit, Befund-Schlüssel nicht, Unbekanntes fällt we
   }
   db.prepare('INSERT INTO pages (page_id, book_id, page_name, position) VALUES (10, 1, ?, 0)').run('Quelle');
   db.prepare('INSERT INTO pages (page_id, book_id, page_name, position) VALUES (20, 2, ?, 0)').run('Ziel');
-  const befund = ideenDb.createIdee({ bookId: 1, pageId: 10, userEmail: A, content: 'Befund', sources: [
+  const befund = ideenDb.createIdee({ bookId: 1, pageId: 10, userEmail: A, content: 'Befund', passage: { quote: 'am Hafen', bid: 'a1', start: 4 }, sources: [
     { kind: 'continuity', ref: 'issue:7', createdAt: '2026-01-01T00:00:00.000Z' },
     { kind: 'chat_book', ref: 'msg:3:0', createdAt: '2026-01-02T00:00:00.000Z' },
   ] });
@@ -41,6 +41,7 @@ test('swbook: Herkunft reist mit, Befund-Schlüssel nicht, Unbekanntes fällt we
   restoreExtras(2, { analysis: data }, { pageIdMap: new Map([[10, 20]]) }, A);
   const rows = db.prepare('SELECT id, content, page_id FROM ideen WHERE book_id = 2 ORDER BY content').all();
   assert.deepEqual(rows.map(r => [r.content, r.page_id]), [['Befund', 20], ['Von Hand', null]]);
+  assert.deepEqual(ideenDb.getIdee(rows[0].id).passage, { quote: 'am Hafen', bid: 'a1', start: 4 }, 'die Textstelle reist mit');
   const sources = (id) => db.prepare('SELECT kind, ref, created_at FROM idea_sources WHERE idea_id = ? ORDER BY id').all(id).map(r => ({ ...r }));
   assert.deepEqual(sources(rows[0].id), [
     { kind: 'continuity', ref: null, created_at: '2026-01-01T00:00:00.000Z' },

@@ -13,7 +13,7 @@ export const ideenBoardMove = {
   // Nur solange offen (der Server lehnt den Move einer abgeschlossenen Idee ab,
   // IDEE_CLOSED). Drei Wege, ein Schreibpfad (`_reanchorIdee`): der Picker hier,
   // der Drag in eine andere Bahn des Boards (auch die Buch-Bahn) und der Drop
-  // auf einen Eintrag im Inhaltsverzeichnis der Sidebar (dort stehen auch die
+  // auf einen Eintrag im Inhaltsverzeichnis des Seitenbaums (dort stehen auch die
   // Anker, die noch keine Bahn haben, weil an ihnen keine Idee haengt). Eine
   // Buch-Idee heisst dabei ZUGEORDNET, eine verankerte VERSCHOBEN.
   canMove(idee) { return isOpenIdee(idee); },
@@ -80,7 +80,7 @@ export const ideenBoardMove = {
     const cellBefore = this._cellIdsOf(before);
     const row = await this._patchIdee(idee, body);
     if (row) {
-      this._recordIdeeFields(before, row, body.status ? ['page_id', 'chapter_id', 'status'] : ['page_id', 'chapter_id'],
+      this._recordIdeeFields(before, row, ['page_id', 'chapter_id', 'passage', ...(body.status ? ['status'] : [])],
         { cellBefore });
       // Am neuen Ort misst der Server ab jetzt (anchored_at) — das Veraltet-
       // Signal des alten Orts gilt nicht mehr.

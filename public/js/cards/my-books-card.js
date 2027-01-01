@@ -22,6 +22,7 @@ import { memoMethods } from './card-memo.js';
 import { formatMinutes } from './tile-format.js';
 import { CARD_REQUEST } from './card-request.js';
 import { sameData } from '../utils/same-data.js';
+import { isSearching } from '../search-rank.js';
 import { localeTag, fmtDateTime, formatIsoDay, CHARS_PER_NORMSEITE, fetchJson, sendJson } from '../utils.js';
 import { tFetchError } from '../i18n.js';
 import {
@@ -106,8 +107,9 @@ export function registerMyBooksCard() {
     // Angeheftete bleiben oben, auch wenn die Tabelle nach einer Spalte sortiert.
     // Geordnet wird die GANZE sortierte Liste, gekuerzt erst danach auf das
     // Fenster der Tabelle — sonst bliebe ein Pin jenseits des Fensters unten.
+    // Bei einer Suche zählt der Treffer, nicht der Pin.
     myBooksOrdered(sortedAll, limit) {
-      return pinnedFirst(sortedAll, limit);
+      return isSearching(this.myBooksQuery) ? sortedAll.slice(0, limit) : pinnedFirst(sortedAll, limit);
     },
 
     myBooksTotals() {

@@ -149,6 +149,7 @@ Status während eines Laufs steht im Passiv: «Wird gespeichert …», «Abschni
 | **Katalogfigur** | catalogue character | Figur aus der Komplettanalyse, im Gegensatz zur Werkstatt-Figur. |
 | **Schauplatz** | location | Ort der Handlung im Katalog. «Ort» bleibt für reale Orte auf der Landkarte, den Verlagsort und die Stelle einer Idee. |
 | **Buchfakt** | book fact | Aussage, die der Text festhält: zu Figur, Schauplatz, Objekt, Regel, Technik oder Kultur. «Welt-Fakt» passt nicht, die meisten betreffen Figuren. |
+| **Seitenbaum** | page tree | Der Bereich links mit Kapiteln und Abschnitten, im Tagebuch mit dem Kalender. |
 | **Zeitstrahl** | timeline | Die Ereignisse in ihrer Reihenfolge. |
 | **Strang** | thread | Handlungsstrang im Plot-Board. |
 | **Idee** | idea | Eintrag im Ideen-Board, auch wenn er eine Aufgabe ist. |

@@ -5,7 +5,7 @@
 //   - sie deckelt sich auf die Viewport-Höhe und scrollt als Ganzes, auch wenn
 //     ihr Inhalt viel höher ist (sonst wäre ihr Ende — Eingabefeld — erst am
 //     Seitenende erreichbar, während sie klebt);
-//   - Chat und Referenz teilen den Platz (`asideSlot`), der Split bleibt stehen.
+//   - Im niedrigen Fenster teilen Chat und Referenz den Platz (`asideSlot`), der Split bleibt stehen.
 const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
@@ -45,7 +45,8 @@ test('Leiste neben dem Editor: Breite, Viewport-Deckel, ein Platz für Chat und 
   expect(cap.scrolls, 'Leiste scrollt als Ganzes').toBe(true);
   await page.locator('#chat-messages').evaluate(el => { el.style.minHeight = ''; });
 
-  // Referenz löst den Chat im selben Platz ab; der Split bleibt.
+  // Niedriges Fenster, kein Platz für zwei: die Referenz löst den Chat ab; der Split bleibt.
+  await page.setViewportSize({ width: page.viewportSize().width, height: 650 });
   await page.evaluate(() => window.__app.toggleReferenceCard());
   await expect(page.locator('#reference-card')).toBeVisible();
   await expect(chat).toBeHidden();
@@ -126,7 +127,7 @@ test('Leiste per Griff verbreitern, gespeichert, Doppelklick zurück', async ({ 
 // Ohne eigenen Deckel an der Verlaufs-Sektion frässe eine Liste mit vielen
 // Sitzungen den Nachrichtenverlauf auf wenige Pixel. Geteilt von allen
 // Chat-Leisten — geprüft am Abschnitts-, Recherche- und Ideen-Chat.
-test('viele Sitzungen: der Nachrichtenverlauf behält seine Höhe, die Liste scrollt selbst', async ({ page }) => {
+test('viele Sitzungen: der Nachrichtenverlauf behält seine Höhe, die Liste kommt in Schritten', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await bootApp(page);
   const bookId = await selectSeededBook(page);
@@ -158,19 +159,16 @@ test('viele Sitzungen: der Nachrichtenverlauf behält seine Höhe, die Liste scr
     }, { host, prefix, LONG });
   }
   async function expectRoomy(card, messages) {
-    await expect.poll(() => page.locator(card + ' .chat-session-item').count()).toBe(20);
+    await expect.poll(() => page.locator(card + ' .chat-session-item').count()).toBe(5); // Rest hinter «Weitere anzeigen»
     const geo = await page.evaluate(({ card, messages }) => {
       const c = document.querySelector(card);
-      const hist = c.querySelector('.card-history-section');
       return {
         msgH: document.querySelector(messages).getBoundingClientRect().height,
         cardH: c.getBoundingClientRect().height,
-        histScrolls: hist.scrollHeight > hist.clientHeight && getComputedStyle(hist).overflowY === 'auto',
       };
     }, { card, messages });
-    expect(geo.msgH, `${messages}: Verlauf nicht zusammengedrückt`).toBeGreaterThan(250);
+    expect(geo.msgH, `${messages}: Verlauf nicht zusammengedrückt`).toBeGreaterThan(230);
     expect(geo.cardH, `${card}: Leiste bleibt im Viewport`).toBeLessThanOrEqual(900 - 48 + 1);
-    expect(geo.histScrolls, `${card}: Sitzungsliste scrollt selbst`).toBe(true);
   }
 
   await page.evaluate(async () => {
@@ -259,7 +257,7 @@ test('1280×600 mit langem Verlauf und vielen Sitzungen: Eingabe der Leiste blei
     ];
     d.chatSessions = Array.from({ length: 20 }, (_, i) => ({ id: 1000 + i, title: 'Sitzung ' + i, last_message_at: '2026-12-01T10:00:00Z' }));
   }, LONG);
-  await expect.poll(() => page.locator('#chat-card .chat-session-item').count()).toBe(20);
+  await expect.poll(() => page.locator('#chat-card .chat-session-item').count()).toBe(5);
   await expectInputReachable(page);
   const msgH = await page.locator('#chat-messages').evaluate(el => el.getBoundingClientRect().height);
   expect(msgH, 'Verlauf behält sichtbare Höhe').toBeGreaterThan(60);

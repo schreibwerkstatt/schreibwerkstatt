@@ -49,8 +49,8 @@ export const statsMethods = {
       && String(app?._treeBookId ?? '') === String(Alpine.store('nav').selectedBookId ?? '');
   },
 
-  // Hero-Snapshot: live-aggregiert aus `tokEsts` (gleiche Quelle wie Sidebar-Σ),
-  // damit Hero und Sidebar nach jedem Save sofort identisch sind. Cron-Snapshot
+  // Hero-Snapshot: live-aggregiert aus `tokEsts` (gleiche Quelle wie Seitenbaum-Σ),
+  // damit Hero und Seitenbaum nach jedem Save sofort identisch sind. Cron-Snapshot
   // (book_stats_history) gilt, solange der Live-Stand unvollständig ist (Buch
   // eben gewechselt, Background-Estimate noch unterwegs) — dann trägt das
   // Ergebnis `fromSnapshot: true`, und der Hero nennt den Stand-Tag.

@@ -717,7 +717,7 @@ test('ideeRevealPatch: onlyStale fällt für eine Idee, die nicht veraltet ist',
   assert.deepEqual(ideeRevealPatch(i, { laneOrder, onlyStale: true, isStale: () => true }), {});
 });
 
-test('Suche: Akzente, Grossschreibung und ß zählen nicht (wie die Sidebar-Suche)', () => {
+test('Suche: Akzente, Grossschreibung und ß zählen nicht (wie die Seitenbaum-Suche)', () => {
   const ideen = [
     { id: 1, content: 'Szene in Zürich', status: 'offen' },
     { id: 2, content: 'Die Straße nachts', status: 'offen' },

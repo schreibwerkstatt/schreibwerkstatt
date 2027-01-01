@@ -28,7 +28,7 @@ const jsonBody = express.json({ limit: '10mb' });
 // `max-age=0, must-revalidate` und NICHT `no-cache`: beides zwingt zur
 // Revalidierung, aber `no-cache` liest der SW als „diese Antwort darf nicht
 // stale ausgeliefert werden" (_forbidsStale) und schaltet den Pfad auf
-// Netz-zuerst um. Das waere das Gegenteil des Gewollten — Sidebar und Abschnitt
+// Netz-zuerst um. Das waere das Gegenteil des Gewollten — Seitenbaum und Abschnitt
 // sollen sofort stehen und offline ueberhaupt.
 // `private`, weil die Antworten user-skopiert sind (Rolle, Regal-Zustand,
 // eigenes Geraet als letzter Bearbeiter).

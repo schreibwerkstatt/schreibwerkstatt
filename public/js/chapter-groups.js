@@ -35,8 +35,9 @@ export function chapterRef(ids, { labelOf, idxOf, name = '', nameIdx = UNKNOWN_I
 
 /** → `{ list, groups, heads }`: die Einträge gruppenweise hintereinander, die
  *  Gruppen (`{ ...ref, items, total }`) und je erstem Eintrag sein Kopf
- *  (Map `keyOf(eintrag)` → Gruppe). */
-export function groupByChapter(items, refOf, keyOf = (x) => x.id) {
+ *  (Map `keyOf(eintrag)` → Gruppe). `ranked`: `items` steht nach Treffergüte
+ *  (search-rank.js) — dann führt die Gruppe mit dem besten Treffer. */
+export function groupByChapter(items, refOf, keyOf = (x) => x.id, { ranked = false } = {}) {
   const byKey = new Map();
   for (const item of items || []) {
     const ref = refOf(item);
@@ -45,7 +46,8 @@ export function groupByChapter(items, refOf, keyOf = (x) => x.id) {
     g.items.push(item);
     g.total++;
   }
-  const groups = [...byKey.values()].sort((a, b) => (a.rank - b.rank) || (a.idx - b.idx));
+  const groups = [...byKey.values()];
+  if (!ranked) groups.sort((a, b) => (a.rank - b.rank) || (a.idx - b.idx));
   return {
     list: groups.flatMap(g => g.items),
     groups,

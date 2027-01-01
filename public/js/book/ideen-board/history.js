@@ -5,8 +5,8 @@
 // Record-Typen (jeder traegt before UND after, derselbe Record bedient beide
 // Richtungen):
 //   { kind: 'idee-fields', id, before, after, cellBefore? }
-//        before/after: Teilmenge von { content, status, due_date, page_id, chapter_id }
-//        (Text, Stufe, Fälligkeit, Ort). `cellBefore` = Reihenfolge der Quellzelle vor einem
+//        before/after: Teilmenge von { content, status, due_date, page_id, chapter_id, passage }
+//        (Text, Stufe, Fälligkeit, Ort, Textstelle im Abschnitt). `cellBefore` = Reihenfolge der Quellzelle vor einem
 //        Stufen- oder Ortswechsel — der Server setzt die Idee beim Wechsel auf 0
 //        (oben), das Undo stellt ihren alten Platz wieder her.
 //   { kind: 'idee-order', before: [ids], after: [ids] }   — Reihenfolge EINER Zelle
@@ -34,7 +34,7 @@ import { createIdee, deleteIdee as removeIdee } from '../../repo/ideen-queue.js'
 import { ideeStatus } from '../ideen-shared.js';
 import { bookStill, isSelectedBook, selectedBookId } from '../../cards/book-guard.js';
 
-const FIELD_KEYS = ['content', 'status', 'due_date', 'page_id', 'chapter_id'];
+const FIELD_KEYS = ['content', 'status', 'due_date', 'page_id', 'chapter_id', 'passage'];
 
 /** Teil-Snapshot der Felder einer Idee. Pure. */
 export function ideeFieldSnap(idee, keys = FIELD_KEYS) {
@@ -57,6 +57,7 @@ export function ideePatchBody(fields) {
     else if (fields.chapter_id != null) body.chapter_id = fields.chapter_id;
     else { body.page_id = null; body.chapter_id = null; }
   }
+  if (fields.passage && body.page_id != null) body.passage = fields.passage;
   return body;
 }
 
@@ -221,6 +222,7 @@ export const ideenBoardHistory = {
     if (row.due_date) body.due_date = row.due_date;
     if (row.page_id != null) body.page_id = row.page_id;
     else if (row.chapter_id != null) body.chapter_id = row.chapter_id;
+    if (row.passage && body.page_id != null) body.passage = row.passage;
     // Herkunft samt Befund-Schlüssel und Zeitpunkt kommt mit zurück — alle
     // Einträge, auch die zusammengeführter Ideen.
     const sources = (Array.isArray(row.sources) ? row.sources : [])

@@ -9,7 +9,10 @@
    beginnt und in die Surface ausläuft — macht die 32 Akzente als Orientierung
    wahrnehmbar, ohne die Fläche einzufärben. */
 .card {
+  /* Erste Schicht: laufender Job als Balken an der Oberkante. `--job-progress`
+     setzt nur js/job-progress.js; im Hintergrund gemalt, verschiebt er nichts. */
   background:
+    linear-gradient(var(--color-text), var(--color-text)) top left / var(--job-progress, 0%) var(--space-3) no-repeat,
     linear-gradient(
       to bottom,
       color-mix(in oklab, var(--card-accent, var(--color-surface)) 4%, var(--color-surface)),
@@ -40,6 +43,7 @@
 @media (max-width: 600px) {
   .card { padding: var(--space-md); }
 }
+.card[data-job-running] { transition: background-size var(--transition-emphasized); }
 @keyframes cardFadeIn {
   from { opacity: 0; transform: translateY(8px); }
   to   { opacity: 1; transform: translateY(0); }

@@ -18,6 +18,7 @@ import {
   sortSchwaechste, buildKapitelLabels, wertungOf, SZENEN_VIEW_DEFAULTS,
 } from '../book/szenen-stats.js';
 import { numberedKapitelLabel } from '../chapter-filter.js';
+import { isSearching, rankByQuery } from '../search-rank.js';
 import { chapterRef, groupByChapter, ungrouped, groupByChapterItem } from '../chapter-groups.js';
 import { lsGet, lsSet } from '../safe-storage.js';
 import { fetchJson } from '../utils/net.js';
@@ -112,9 +113,10 @@ export function registerSzenenCard() {
 
     wertungOf,
 
+    _ranked(list) { return rankByQuery(list, this._filters.suche, s => [[s.titel], [s.kommentar]]); },
     get szenenFiltered() {
       return this._memo('filtered', [...this._baseDeps(), ...this._filterDeps()],
-        () => sortSzenen(applySzenenFilters(this._szenen, this._filters), this._order(), this._szenen));
+        () => this._ranked(sortSzenen(applySzenenFilters(this._szenen, this._filters), this._order(), this._szenen)));
     },
     // Listenansicht: sortiert und nach Kapitel gruppiert (chapter-groups.js). Das Grid
     // sortiert selbst über seine Spaltenköpfe und liest darum `szenenFiltered`.
@@ -124,12 +126,12 @@ export function registerSzenenCard() {
       const { sort } = this._filters;
       const grouped = this.szenenGruppiert;
       return this._memo('liste', [list, sort, grouped, this._kapitelLabels()], () => {
-        const sorted = sort === 'schwach' ? sortSchwaechste(list) : list;
+        const sorted = sort === 'schwach' ? this._ranked(sortSchwaechste(list)) : list;
         if (!grouped) return ungrouped(sorted);
         const { chapterIdx } = this._order();
         return groupByChapter(sorted, s => chapterRef([s.chapter_id], {
           labelOf: id => this.kapitelLabel(id, ''), idxOf: () => chapterIdx(s), name: s.kapitel || '', nameIdx: chapterIdx(s),
-        }));
+        }), undefined, { ranked: isSearching(this._filters.suche) });
       });
     },
     get szenenListe() { return this._szenenListe.list; },

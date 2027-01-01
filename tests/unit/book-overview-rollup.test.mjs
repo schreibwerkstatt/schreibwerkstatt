@@ -1,5 +1,5 @@
 // Tests für Sub-Kapitel-Rollup auf Wurzel-Kapitel.
-// Buchorganizer + Sidebar + PDF zeigen die volle Hierarchie; Buch-Overview-Tiles
+// Buchorganizer + Seitenbaum + PDF zeigen die volle Hierarchie; Buch-Overview-Tiles
 // aggregieren stattdessen auf Top-Level-Kapitel (Sub-Kapitel-Werte addieren
 // sich zum Root). Hier abgesichert: Distribution, Findings, LektoratTime,
 // Figuren-Matrix, Orte-Matrix, chapter_count.

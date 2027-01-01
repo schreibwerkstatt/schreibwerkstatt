@@ -7,6 +7,7 @@
 //      `onReclick: 'refresh'`).
 //   4. Untertitel nur als `.card-subline`, nie `.card-subtitle`.
 //   5. Kein drittes Umschalter-Muster neben `.tabs` und `.seg-toggle`.
+//   6. Jede Leiste neben dem Editor nennt ueber dem Titel ihren Ort (`.card-eyebrow`).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -77,6 +78,13 @@ test('kein Close-Handler ueber toggleXxxCard()', () => {
     for (const m of read(f).matchAll(/class="btn-card-close"\s+@click="\$app\.toggle\w+Card\(\)"/g)) bad.push(`${f}: ${m[0]}`);
   }
   assert.deepEqual(bad, [], 'Schliessen ueber den Toggle (Refresh-Falle) — closeCard bzw. den Offen-Zustand der Neben-Karte nutzen:\n' + bad.join('\n'));
+});
+
+test('jede Leiste nennt im Kopf ueber dem Titel ihren Ort (.card-eyebrow)', () => {
+  const bars = files.filter((f) => /x-data="\{ asideHere:/.test(read(f)));
+  assert.ok(bars.length >= 5, 'Leisten nicht gefunden: ' + bars.join(', '));
+  const bad = bars.filter((f) => !/class="card-header-titlebar">\s*<span class="card-eyebrow"/.test(read(f)));
+  assert.deepEqual(bad, [], 'Leiste ohne Ort: `.card-eyebrow` als erstes Element der Titelspalte (Abschnitt, Kapitel oder Buch):\n' + bad.join('\n'));
 });
 
 test('Untertitel nur als .card-subline', () => {

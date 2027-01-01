@@ -3,17 +3,17 @@
 <div x-show="!editMode" class="page-view-wrap">
   <!-- Aha-Nudge (Erstkontakt): einmaliger Hinweis, der das KI-Lektorat sichtbar
        macht. Nur im Lese-Modus mit Inhalt, solange Lektorat verfügbar ist,
-       weder läuft noch Findings offen sind und der Abschnitt noch nie
+       keine Findings offen sind und der Abschnitt noch nie
        lektoriert wurde (`pageLastChecked`; null = noch unbekannt, kein Tipp). Dismiss persistiert in localStorage
        (Source of Truth) — gelesen bei jedem Abschnittswechsel (`x-effect` auf
        `currentPage?.id`; beim Swap bleibt das Template gemountet), zeigt nach
        einmaligem Ausblenden nie wieder. Self-contained, kein Root-State. -->
-  <template x-if="renderedPageHtml && canReview() && !currentPageEmpty && !checkLoading && !checkDone && pageLastChecked && !pageLastChecked[currentPage?.id]">
+  <template x-if="renderedPageHtml && canReview() && !currentPageEmpty && !checkDone && pageLastChecked && !pageLastChecked[currentPage?.id]">
     <div x-data="{ dismissed: false, _read(){ try { return localStorage.getItem('sw:ahaLektorat') === '1'; } catch (e) { return false; } }, _dismiss(){ this.dismissed = true; try { localStorage.setItem('sw:ahaLektorat', '1'); } catch (e) {} } }"
          x-effect="currentPage?.id; dismissed = _read()"
          x-show="!dismissed" x-cloak class="feature-tip page-aha" role="note">
       <span class="feature-tip__text" x-text="t('page.aha.text')"></span>
-      <button type="button" class="feature-tip__action" @click="runCheck(); _dismiss()" x-text="t('page.aha.action')"></button>
+      <button type="button" class="feature-tip__action" :disabled="checkLoading" @click="runCheck(); _dismiss()" x-text="t('page.aha.action')"></button>
       <button type="button" class="icon-btn icon-btn--ghost feature-tip__close" @click="_dismiss()" :data-tip="t('page.aha.dismiss')" :aria-label="t('page.aha.dismiss')">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
       </button>
@@ -42,9 +42,10 @@
        Seitentext. Liest den Text satzweise vor, markiert den aktuellen Satz.
        Nur sichtbar, wenn Admin TTS aktiviert hat ($store.tts.enabled aus
        /config) und die Seite vorlesbaren Text hat. Während des Vorlesens:
-       Klick in den Text springt dorthin, Leertaste/←/→ steuern. -->
+       Klick in den Text springt dorthin, Leertaste/←/→ steuern. Auf dem Handy
+       weicht er beim Runterscrollen aus (dock-autohide.js). -->
   <template x-if="$store.tts.enabled">
-    <div class="dock tts-dock" x-show="renderedPageHtml && _ttsHasReadableText()" x-cloak>
+    <div class="dock tts-dock" :class="{ 'dock--pinned': $store.tts.playing }" x-show="renderedPageHtml && _ttsHasReadableText()" x-cloak>
       <!-- Status links: „liest" mit Satz-Fortschritt, „lädt" bzw. „pausiert". -->
       <span class="dock-status tts-status" aria-live="polite"
             x-show="$store.tts.playing"

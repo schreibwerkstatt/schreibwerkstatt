@@ -1,7 +1,7 @@
-// App-Kopf: steht die Seitenleiste als Spalte, ist die Buchwahl so breit wie
-// sie und die Befehlszeile (Palette-Trigger) beginnt bündig über der
-// Hauptspalte — auch nachdem der Griff die Seitenleiste verstellt hat
-// (`--sidebar-col`, tokens/spacing.css; `.site-header-row--grid`, search.css).
+// App-Kopf: steht der Seitenbaum als Spalte, ist die Buchwahl so breit wie
+// er und die Befehlszeile (Palette-Trigger) beginnt bündig über dem
+// Hauptbereich — auch nachdem der Griff den Seitenbaum verstellt hat
+// (`--sidebar-col`, layout/twocolumn.css; `.site-header-row--grid`, search.css).
 // Im Drawer-Modus (Bucheditor offen) gibt es keine Spalte, die Buchwahl behält
 // ihre eigene Breite. Gerechnet wird am echten Template-Baum, darum hier und
 // nicht im Fixture-Harness. Mutationsgeprüft: ohne `--grid`-Regel bzw. mit
@@ -26,14 +26,14 @@ function edges(page) {
 
 test.use({ viewport: { width: 1512, height: 860 } });
 
-test('App-Kopf: Befehlszeile bündig über der Hauptspalte, Buchwahl über der Seitenleiste', async ({ page }) => {
+test('App-Kopf: Befehlszeile bündig über dem Hauptbereich, Buchwahl über dem Seitenbaum', async ({ page }) => {
   await bootApp(page);
   const e = await edges(page);
   expect(Math.abs(e.palLeft - e.mainLeft)).toBeLessThanOrEqual(TOL);
   expect(Math.abs(e.comboRight - e.sideRight)).toBeLessThanOrEqual(TOL);
 });
 
-test('App-Kopf: bleibt bündig, wenn der Griff die Seitenleiste verbreitert', async ({ page }) => {
+test('App-Kopf: bleibt bündig, wenn der Griff den Seitenbaum verbreitert', async ({ page }) => {
   await bootApp(page);
   const before = await edges(page);
   const handle = await page.locator('.sidebar-resize-handle').boundingBox();

@@ -209,8 +209,7 @@
       </div>
       <!-- Statuszeile: Phase des Laufs, danach nur «Abgebrochen». -->
       <div x-job-progress="{ active: wfFcRunning, progress: wfFcProgress,
-                             text: wfFcStatusKey ? $app.t(wfFcStatusKey, wfFcStatusParams || {}) : '',
-                             timer: '_wfFcPollTimer' }"></div>
+                             text: wfFcStatusKey ? $app.t(wfFcStatusKey, wfFcStatusParams || {}) : '' }"></div>
       <p class="card-status card-status--error" x-show="wfFcError" x-text="wfFcError"></p>
       <template x-if="wfFcResult">
         <div class="card-section">

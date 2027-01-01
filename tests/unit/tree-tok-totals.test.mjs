@@ -1,4 +1,4 @@
-// Sidebar-Σ + Sortier-Indexe des Pagetrees.
+// Seitenbaum-Σ + Sortier-Indexe des Pagetrees.
 //
 // Beide Gegenstaende sind Caches, die still veralten koennen: die Σ-Zeile ueber
 // `tokEsts` und die drei Order-Maps ueber `nav.tree`/`nav.pages`. Ein falscher
@@ -44,7 +44,7 @@ test('tokTotals cached ueber die Identitaet — gleiche Referenz, gleiches Objek
 // Der eigentliche Regressionsschutz: ein Index-Assign laesst die Identitaet von
 // `tokEsts` stehen. Ein Cache, der NUR die Referenz vergleicht, gaebe danach
 // dauerhaft den alten Wert zurueck — im Erstfall mit `any: false`, sodass die
-// Σ-Zeile der Sidebar gar nicht erst erscheint.
+// Σ-Zeile des Seitenbaums gar nicht erst erscheint.
 test('tokTotals veraltet nicht, wenn eine Seite per Index-Assign dazukommt', () => {
   const ts = {};
   const host = makeHost(ts);

@@ -336,7 +336,7 @@
 }
 .page-revisions-pin.is-active { color: var(--color-accent-text); }
 
-/* Leeres Buch / leerer Filter in der Sidebar: `.card-empty--compact`,
+/* Leeres Buch / leerer Filter im Seitenbaum: `.card-empty--compact`,
    linksbuendig an der Baumkante statt zentriert. */
 .sidebar-empty-book {
   align-items: flex-start;

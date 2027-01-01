@@ -2,6 +2,7 @@
 import { fetchJson } from './_shared.js';
 import { openPageComments } from '../../cards/share-link-comments.js';
 import { isOpenIdee, ideenPlace } from '../../book/ideen-shared.js';
+import { openPassages } from '../../book/idee-passage.js';
 
 export const badgesMethods = {
   /** Klick auf die Kommentar-Plakette im Baum. */
@@ -40,6 +41,7 @@ export const badgesMethods = {
         this.currentPageIdeenOpenCount = openCount + chapterOpen;
         // Der Erledigt-Check prüft nur Abschnitts-Ideen — Kapitel-Ideen tragen keinen Hinweis.
         this.currentPageIdeenHintCount = ideen.filter(i => isOpenIdee(i) && i.check_hint).length;
+        this.currentPageIdeePassages = openPassages(ideen, pageId);
         // Tree-Indikator mit frischer Wahrheit syncen (z.B. bei Cross-Tab-Edits).
         const next = { ...(badges.ideenCounts || {}) };
         if (openCount > 0) next[pageId] = openCount;
@@ -129,6 +131,11 @@ export const badgesMethods = {
       { url: '/ideen/counts', key: 'ideenCounts' },
       { url: '/ideen/counts?kind=chapter', key: 'chapterIdeenCounts' },
     ]);
+  },
+
+  // Anzahl am Ablage-Knopf im App-Kopf.
+  refreshAblageCount() {
+    return this._refreshBadgeMaps([{ url: `/stash/${this.$store.nav.selectedBookId}/count`, key: 'ablage' }]);
   },
 
   // `targetKind`: 'page' | 'chapter' | undefined (beide).

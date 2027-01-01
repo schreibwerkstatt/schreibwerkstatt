@@ -17,7 +17,7 @@ const { transferPassage } = require('../lib/passage-transfer');
 const { mapPaced } = require('../lib/yield-loop');
 const { emitBookMeta } = require('../lib/book-events');
 const stash = require('../db/book-stash');
-const { passageHasContent, stashText, stashPreview, stashCharCount, stashNeedsNotebook, STASH_NOTE_MAX } = require('../lib/ablage-text');
+const { passageHasContent, stashText, stashBodyText, stashParts, stashPreview, stashCharCount, stashNeedsNotebook, STASH_NOTE_MAX } = require('../lib/ablage-text');
 const logger = require('../logger');
 
 const router = express.Router();
@@ -47,12 +47,14 @@ function normalizeNote(raw) {
 }
 
 /** Listen-Eintrag: Anriss und Kennzahlen statt HTML (das holt der Client beim
- *  Einfügen über GET /:book_id/:id). `text` nur für die Suche. */
+ *  Einfügen über GET /:book_id/:id). `text` nur für die Suche, mit Legenden;
+ *  Anriss und Zeichenzahl ohne sie, die stehen beim Bild (`captions`). */
 function _listEntry(row) {
   const { html, ...rest } = row;
   const text = stashText(html);
+  const body = stashBodyText(html);
   return {
-    entry: { ...rest, preview: stashPreview(text), chars: stashCharCount(text), needs_notebook: stashNeedsNotebook(html) },
+    entry: { ...rest, preview: stashPreview(body), chars: stashCharCount(body), ...stashParts(html), needs_notebook: stashNeedsNotebook(html) },
     text,
   };
 }
@@ -79,6 +81,11 @@ async function _listEntries(bookId, q) {
 router.get('/:book_id', aclParamGuard('viewer'), async (req, res) => {
   const q = typeof req.query.q === 'string' ? req.query.q.trim().toLocaleLowerCase() : '';
   res.json({ entries: await _listEntries(req.bookId, q) });
+});
+
+// Vor `/:id`: sonst gälte «count» als Passagen-ID.
+router.get('/:book_id/count', aclParamGuard('viewer'), (req, res) => {
+  res.json({ count: stash.countStash(req.bookId) });
 });
 
 router.get('/:book_id/:id', aclParamGuard('viewer'), (req, res) => {

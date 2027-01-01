@@ -170,7 +170,7 @@ export function registerRechercheCard() {
     // Recherche-Chat-Panel (Claude-only, mit Web-Suche). Eigener Sub-State neben
     // dem Board; Methoden aus researchChatMethods (makeChatMethods-Factory).
     researchChatOpen: false,
-    chatPanelZoom: false, // ⌘/Strg+Shift+Punkt (chat-open-hotkey.js)
+    chatAsideZoom: false, // ⌘/Strg+Shift+Punkt (chat-open-hotkey.js)
     researchChatSessions: [],
     researchChatMessages: [],
     researchChatSessionId: null,

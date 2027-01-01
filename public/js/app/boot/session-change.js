@@ -2,9 +2,9 @@
 // SW-Caches gehoeren — und wirft sie in diesem Fall weg.
 //
 // DAS PROBLEM: `/content/*` und `/config` liefert der Service Worker als
-// Stale-While-Revalidate aus. Fuer den Kaltstart ist das richtig (die Sidebar
+// Stale-While-Revalidate aus. Fuer den Kaltstart ist das richtig (der Seitenbaum
 // steht sofort, offline ueberhaupt), und der Hintergrund-Revalidate fuellt den
-// Cache — aber NICHT die schon gerenderte Sidebar. Geleert wurde der Cache
+// Cache — aber NICHT den schon gerenderten Seitenbaum. Geleert wurde der Cache
 // bisher einzig vom Logout-Griff der SPA (app-chrome.js#logout), und der setzt
 // voraus, dass der User den Logout-Link IN der App klickt und dabei ein SW die
 // Seite kontrolliert. Eine abgelaufene Session, ein geschlossener Browser oder

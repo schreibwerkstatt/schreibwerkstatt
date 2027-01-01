@@ -15,7 +15,7 @@
     <button type="button" class="btn-compact primary" @click="runSubmissionPackage(pkgSubmission(), pkgText)"
             x-text="$app.t('submissions.package.build')"></button>
   </div>
-  <div x-job-progress="{ active: pkgRunning, progress: pkgProgress, text: pkgStatus, timer: '_pkgPollTimer' }"></div>
+  <div x-job-progress="{ active: pkgRunning, progress: pkgProgress, text: pkgStatus }"></div>
   <p class="card-form-error" x-show="pkgError" x-cloak x-text="pkgError"></p>
   <template x-if="pkgResult">
     <div class="submissions-package-result">

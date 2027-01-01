@@ -265,16 +265,6 @@ export const aiMethods = {
     }
   },
 
-  async cancelConsistency() {
-    const id = this._consistencyJobId;
-    if (id) await window.__app.cancelJob(id);
-    if (this._consistencyPollTimer) { clearInterval(this._consistencyPollTimer); this._consistencyPollTimer = null; }
-    this.consistencyLoading = false;
-    this.consistencyStatus = '';
-    this.consistencyProgress = 0;
-    this._consistencyJobId = null;
-  },
-
   // Consistency-Panel + Lauf-Auswahl leeren (geteilt von dismiss/toggle-close/delete).
   _clearConsistencyPanel() {
     this.consistencyResult = null;

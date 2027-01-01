@@ -43,8 +43,8 @@
   </div>
 
   <!-- Zwei Läufe: Index-Aufbau und Radar; die gemeinsame Statuszeile trägt der Radar-Block. -->
-  <div x-job-progress="{ active: redundanzIndexing, progress: redundanzIndexProgress, timer: '_redundanzIndexPollTimer' }"></div>
-  <div x-job-progress="{ active: redundanzLoading, progress: redundanzProgress, text: redundanzStatus, timer: '_redundanzPollTimer' }"></div>
+  <div x-job-progress="{ active: redundanzIndexing, progress: redundanzIndexProgress }"></div>
+  <div x-job-progress="{ active: redundanzLoading, progress: redundanzProgress, text: redundanzStatus }"></div>
 
   <!-- Ergebnis -->
   <template x-if="redundanzResult">

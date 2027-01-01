@@ -54,6 +54,7 @@ const SELECT_ROW = `
          COALESCE(c.chapter_name, pc.chapter_name) AS lane_chapter_name,
          i.content, i.status, i.status_at, i.sort_order, i.due_date, i.created_at, i.updated_at,
          COALESCE(i.anchored_at, i.created_at) AS anchored_at,
+         i.passage_quote, i.passage_bid, i.passage_start,
          h.beleg AS hint_beleg, h.page_id AS hint_page_id, hp.page_name AS hint_page_name,
          h.begruendung AS hint_begruendung, h.created_at AS hint_at
     FROM ideen i
@@ -75,6 +76,14 @@ function _shapeHint(row) {
   delete row.hint_begruendung; delete row.hint_at;
 }
 
+// Textstelle als ein Feld `passage` — null ohne Stelle und wenn die Idee an keinem
+// Abschnitt (mehr) haengt: der Wortlaut gehoert zu dessen Text.
+function _shapePassage(row) {
+  row.passage = row.passage_quote && row.page_id != null
+    ? { quote: row.passage_quote, bid: row.passage_bid, start: row.passage_start } : null;
+  delete row.passage_quote; delete row.passage_bid; delete row.passage_start;
+}
+
 // ── Verknuepfungen ──────────────────────────────────────────────────────────
 
 // Links (und Herkunft, attachSources) einer Ideen-Menge nachladen, ein Pass je Ziel-Art (Muster
@@ -82,7 +91,10 @@ function _shapeHint(row) {
 // keine Snapshot-Spalte, ein umbenanntes Motiv heisst sofort ueberall neu.
 function attachLinks(rows) {
   if (!rows.length) return rows;
-  for (const r of rows) if ('hint_beleg' in r) _shapeHint(r);
+  for (const r of rows) {
+    if ('hint_beleg' in r) _shapeHint(r);
+    if ('passage_quote' in r) _shapePassage(r);
+  }
   const ids = rows.map(r => r.id);
   const ph = qMarks(ids);
   const byIdea = new Map();
@@ -318,7 +330,7 @@ function listIdeenForScope(kind, scopeId, userEmail) {
 }
 
 /**
- * Map Anker-ID → Zahl der OFFENEN Ideen (Sidebar-Plakette, `/ideen/counts`).
+ * Map Anker-ID → Zahl der OFFENEN Ideen (Seitenbaum-Plakette, `/ideen/counts`).
  * `verworfen` zaehlt bewusst nicht mit — eine fallengelassene Idee ist keine
  * offene Pendenz und soll keine Plakette setzen.
  */
@@ -358,9 +370,10 @@ function listBoardIdeen(bookId, userEmail) {
 /**
  * Idee anlegen. `sources`: Herkunft als `[{ kind, ref?, createdAt? }]`, schon
  * geprüft (lib/ideen-status.js#normalizeIdeeSource); leer = von Hand.
- * Zeile und Herkunft in einer Transaktion.
+ * `passage`: markierte Textstelle (lib/idee-passage.js), zaehlt nur am Abschnitt.
+ * Zeile, Herkunft und Stelle in einer Transaktion.
  */
-const createIdee = db.transaction(({ bookId, pageId, chapterId, userEmail, content, dueDate = null, restore = null, sources = [] }) => {
+const createIdee = db.transaction(({ bookId, pageId, chapterId, userEmail, content, dueDate = null, restore = null, sources = [], passage = null }) => {
   let id;
   if (restore) {
     // Undo eines Löschens (lib/restore-fields.js): Anlege-/Status-Zeitpunkt und
@@ -378,6 +391,10 @@ const createIdee = db.transaction(({ bookId, pageId, chapterId, userEmail, conte
                          status, due_date, created_at, anchored_at, updated_at)
       VALUES (?, ?, ?, ?, ?, 'offen', ?, ${NOW_ISO_SQL}, ${NOW_ISO_SQL}, ${NOW_ISO_SQL})
     `).run(bookId, pageId || null, chapterId || null, userEmail, content, dueDate || null).lastInsertRowid;
+  }
+  if (passage && pageId) {
+    db.prepare('UPDATE ideen SET passage_quote = ?, passage_bid = ?, passage_start = ? WHERE id = ?')
+      .run(passage.quote, passage.bid, passage.start, id);
   }
   _insertSources(id, sources);
   return id;
@@ -405,6 +422,8 @@ function findIdeeBySource(bookId, userEmail, kind, ref) {
  * Kombination erlaubt ist, entscheidet der Handler. Die Fälligkeit wechselt
  * keine Board-Zelle und lässt Rang und Hinweis stehen.
  * `status_at` wandert mit dem Status mit und wird nie separat gesetzt.
+ * `passage` (Objekt oder null) setzt die Textstelle; ohne das Feld faellt sie bei
+ * einem echten Ortswechsel weg, weil ihr Wortlaut am alten Ort steht.
  */
 function updateIdee(id, userEmail, fields) {
   const sets = [];
@@ -427,6 +446,12 @@ function updateIdee(id, userEmail, fields) {
                  AND idee_id IN (SELECT id FROM ideen WHERE user_email = ? AND status <> ?)`)
       .run(id, userEmail, fields.status);
   }
+  const setsPassage = fields.passage !== undefined;
+  if (setsPassage) {
+    const p = fields.passage;
+    sets.push('passage_quote = ?', 'passage_bid = ?', 'passage_start = ?');
+    vals.push(p?.quote ?? null, p?.bid ?? null, p?.start ?? null);
+  }
   // Anker: Zahl setzt, null leert — ein Wechsel Seite ↔ Kapitel setzt beide in
   // einem UPDATE, damit der CHECK (hoechstens ein Anker) nie dazwischen greift.
   const anchorTouched = (typeof fields.page_id === 'number' || fields.page_id === null)
@@ -440,6 +465,12 @@ function updateIdee(id, userEmail, fields) {
     // Seit wann die Idee an diesem Ort haengt (Veraltet-Signal, lib/ideen-rewritten.js).
     sets.push(`anchored_at = CASE WHEN ${moved} THEN ${NOW_ISO_SQL} ELSE anchored_at END`);
     vals.push(...movedVals);
+    if (!setsPassage) {
+      for (const col of ['passage_quote', 'passage_bid', 'passage_start']) {
+        sets.push(`${col} = CASE WHEN ${moved} THEN NULL ELSE ${col} END`);
+        vals.push(...movedVals);
+      }
+    }
     cellChange.push(moved); cellVals.push(...movedVals);
   }
   // Ein Stufen- oder Ortswechsel ist ein Zellwechsel: der Rang der alten Zelle
@@ -488,7 +519,8 @@ const reorderIdeen = db.transaction((bookId, userEmail, ids) => {
  * ebenso ihre Herkunft (`idea_sources`), `content` ersetzt den Text des Ziels (ohne: Text bleibt), danach fallen die
  * Quellen. Ort und Stufe des Ziels bleiben — wer anderes will, ändert danach.
  * Hat das Ziel keine Fälligkeit, übernimmt es die früheste der Quellen: ein
- * Termin einer Dublette fiele sonst still weg.
+ * Termin einer Dublette fiele sonst still weg. Hat es keine Textstelle, uebernimmt
+ * es die der aeltesten Quelle am selben Abschnitt.
  * Ganz oder gar nicht; → { ok } | { error_code }.
  *
  * Ein abgeschlossenes Ziel nimmt keine offene Quelle auf: die offene Pendenz
@@ -522,6 +554,14 @@ const mergeIdeen = db.transaction((targetId, sourceIds, userEmail, content = nul
   db.prepare(`UPDATE idea_sources SET idea_id = ? WHERE idea_id IN (${ph})`).run(targetId, ...sourceIds);
   db.prepare(`UPDATE ideen SET due_date = (SELECT MIN(due_date) FROM ideen WHERE id IN (${ph}) AND user_email = ?)
                WHERE id = ? AND user_email = ? AND due_date IS NULL`).run(...sourceIds, userEmail, targetId, userEmail);
+  const src = db.prepare(`SELECT s.passage_quote AS quote, s.passage_bid AS bid, s.passage_start AS start
+                            FROM ideen s JOIN ideen t ON t.id = ? AND t.page_id = s.page_id AND t.passage_quote IS NULL
+                           WHERE s.id IN (${ph}) AND s.user_email = ? AND s.passage_quote IS NOT NULL
+                           ORDER BY s.created_at, s.id LIMIT 1`).get(targetId, ...sourceIds, userEmail);
+  if (src) {
+    db.prepare('UPDATE ideen SET passage_quote = ?, passage_bid = ?, passage_start = ? WHERE id = ? AND user_email = ?')
+      .run(src.quote, src.bid, src.start, targetId, userEmail);
+  }
   if (typeof content === 'string') {
     db.prepare(`UPDATE ideen SET content = ?, updated_at = ${NOW_ISO_SQL} WHERE id = ? AND user_email = ?`)
       .run(content, targetId, userEmail);

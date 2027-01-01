@@ -170,11 +170,6 @@
   </div>
   <div class="chat-input-hint" x-text="$app.t('plot.chat.hint')"></div>
 
-  <!-- Session-Historie -->
-  <div x-show="plotChatSessions.length > 0" class="card-history-section" x-data="chatHistorySearch('plot')">
-    <!-- @include chat-history-search -->
-    <div x-show="!histActive" x-data="{ sessionList: plotChatSessionList() }">
-      <!-- @include chat-session-list -->
-    </div>
-  </div>
+  <!-- Frühere Gespräche -->
+  <div class="card-history-section chat-history" x-show="plotChatSessions.length > 0" x-data="chatHistorySearch('plot', plotChatSessionList())"><!-- @include chat-history --></div>
 </div>

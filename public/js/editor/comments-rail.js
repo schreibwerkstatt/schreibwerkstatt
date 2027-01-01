@@ -38,7 +38,7 @@ const rail = createCommentRail({
     filterStatus: 'commentFilterStatus', filterReviewer: 'commentFilterReviewer',
     totalCount: 'commentTotalCount', openCount: 'commentOpenCount',
   },
-  // Allgemeine (nicht-verankerte) Kommentare gehören in diese Seitenleiste, wenn der
+  // Allgemeine (nicht-verankerte) Kommentare gehören in diese Kommentarleiste, wenn der
   // Link ein Page-Share genau der offenen Seite ist — Buch-/Kapitel-Share-Allgemeines
   // hat keine eindeutige Seite und lebt im Bucheditor.
   generalFilter: (root, app) =>

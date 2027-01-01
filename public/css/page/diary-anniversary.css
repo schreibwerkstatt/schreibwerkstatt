@@ -1,5 +1,5 @@
 @layer components {
-/* Diary-Rückblick „An diesem Tag" + Zeitraum-Suche. Lebt im Kalender-Sidebar
+/* Diary-Rückblick „An diesem Tag" + Zeitraum-Suche. Lebt beim Kalender im Seitenbaum
    (sidebar-calendar.html), rein lesend, kein KI-Call. */
 
 .diary-anniversary,
@@ -77,7 +77,7 @@
   -webkit-box-orient: vertical;
 }
 
-/* Von/Bis auf einer Zeile, knapp auf die Standardbreite der Seitenleiste
+/* Von/Bis auf einer Zeile, knapp auf die Standardbreite des Seitenbaums
    gerechnet. Ein Feld wird nie schmaler als sein Datum samt Kalender-Knopf: ist
    die Leiste schmaler gezogen, bricht «Bis» um. */
 .diary-range-fields {

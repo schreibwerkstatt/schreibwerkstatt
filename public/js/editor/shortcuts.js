@@ -9,7 +9,7 @@ import { keyLabel } from '../kbd-format.js';
 //
 // Dieses Modul liefert ausserdem:
 //  - Findings-Sprung Alt+J/K im Editor.
-//  - Tree-Pfeilnavigation für die Sidebar (auch ohne aktive Suche).
+//  - Tree-Pfeilnavigation für den Seitenbaum (auch ohne aktive Suche).
 //  - `trapFocus(event, rootEl)`-Helper für die Editor-Find-Leiste.
 //
 // WARUM hier ein eigener Tab-Zyklus und nicht `x-trap` (@alpinejs/focus):
@@ -342,7 +342,7 @@ export const shortcutsMethods = {
     this._activateFinding(items[idx]);
   },
 
-  // ── Tree-Sidebar Pfeil-Navigation ──────────────────────────────────────
+  // ── Seitenbaum: Pfeil-Navigation ──────────────────────────────────────
   // Pfeil-up/down zwischen .page-item, Enter selektiert. Greift nur, wenn
   // Fokus bereits auf einem Tree-Page-Item liegt. Pfeil-rechts/links auf
   // Kapitel-Header klappt auf/zu.

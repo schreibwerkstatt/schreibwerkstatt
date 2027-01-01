@@ -1,10 +1,10 @@
 <!-- Pagetree-Rechtsklick-Menü. Position:fixed (viewport-koordinaten), per
-     x-teleport an den <body> gehängt: die Desktop-Sidebar ist `position: sticky`
+     x-teleport an den <body> gehängt: der Desktop-Seitenbaum ist `position: sticky`
      und damit ein eigener Stacking-Context — im Baum gelassen zählte das
-     --z-popover des Menüs nur innerhalb der Sidebar, und positionierte Inhalte
-     der Hauptspalte (Sticky-Köpfe/-Lanes, --z-sticky) malten über das in die
-     Hauptspalte ragende Menü. Der Sidebar selbst einen hohen z-index zu geben
-     hiesse, sie über die fixe Job-Queue-Leiste zu heben. Am <body> entfällt
+     --z-popover des Menüs nur innerhalb des Seitenbaums, und positionierte Inhalte
+     des Hauptbereichs (Sticky-Köpfe/-Lanes, --z-sticky) malten über das in den
+     Hauptbereich ragende Menü. Dem Seitenbaum selbst einen hohen z-index zu geben
+     hiesse, ihn über die fixe Job-Queue-Leiste zu heben. Am <body> entfällt
      zugleich jeder transform-Ancestor (.card/cardFadeIn), der sonst den
      Containing-Block für position:fixed stellen würde.
      Mechanik aus action-menu.js (DESIGN.md „Aktionsmenü (teleportiert)"),

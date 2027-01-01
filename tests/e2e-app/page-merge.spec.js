@@ -1,7 +1,7 @@
 // «Mit nächstem Abschnitt zusammenführen» gegen die ECHTE App: Rechtsklick im
 // Seitenbaum, Rückfrage, Server-Merge, Baum ohne den aufgenommenen Abschnitt.
 // Hier statt im Harness, weil der Weg Root (Kontextmenü, tree-context-menu.js),
-// Store (nav.pages als Nachbarschaft), Sidebar-Template und Server zusammen braucht.
+// Store (nav.pages als Nachbarschaft), Seitenbaum-Template und Server zusammen braucht.
 // Legt zwei eigene Abschnitte am Ende des ersten Kapitels an — die Seed-
 // Abschnitte teilen sich alle Specs.
 

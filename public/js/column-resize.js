@@ -9,13 +9,14 @@ import { EVT } from './events.js';
 //   bindColumnResize(handle, {
 //     min, max,            Grenzen in px (aria-valuemin/-max, Home/End)
 //     measure(),           gerenderte Spaltenbreite in px
-//     apply(w),            Breite setzen (der Aufrufer klemmt und schreibt zurück)
-//     persist(),           nach Drag-Ende bzw. Tastendruck
-//     reset(),             Doppelklick
+//     apply(w),            Breite zeigen, je Zeigerbewegung (der Aufrufer klemmt);
+//                          nur schreiben, nie messen — siehe `liveColumn`
+//     persist(),           nach Drag-Ende bzw. Tastendruck: übernehmen und speichern
+//     reset(),             Doppelklick, Entf/Rücktaste
 //     grow,                +1: Ziehen nach rechts verbreitert (Spalte links
 //                          vom Griff), -1: Ziehen nach links (Spalte rechts)
 //     axis,                'x' (Breite) oder 'y' (Höhe, Pfeile ↑/↓)
-//     scale(),             Einheiten je px, falls min/max nicht px sind
+//     scale(),             Einheiten je px, falls min/max nicht px sind (einmal je Ziehen)
 //     steps,               Pfeil-Schritt [einfach, mit Shift]
 //     collapse(),          Enter klappt die Spalte ein (optional)
 //   })
@@ -27,6 +28,28 @@ import { EVT } from './events.js';
 // Optik: `.col-resize-handle` (components/col-resize.css). Der Aufrufer setzt
 // `aria-label` und `data-tip` (`colResize.tip`); der Tooltip steht auf Höhe des
 // Zeigers, weil der Griff höher als das Fenster sein kann.
+
+// Vorschau während des Ziehens: `--col-live` (components/col-resize.css, nicht
+// vererbt) direkt an den Elementen, deren Spur sich ändert. Why: eine vererbte
+// Variable auf <html> lässt den Browser bei jeder Bewegung die Stile der ganzen
+// Seite neu rechnen (gemessen ~17 ms, ein volles Bild). Erst `persist` schreibt
+// den Wert dorthin, einmal.
+export function liveColumn(targets) {
+  let els = null;
+  return {
+    set(value) {
+      els ||= [...targets()];
+      for (const el of els) el.style.setProperty('--col-live', value);
+    },
+    // Ohne Bewegung (blosser Klick auf den Griff) gibt es nichts zu übernehmen.
+    get active() { return !!els; },
+    clear() {
+      for (const el of els || []) el.style.removeProperty('--col-live');
+      els = null;
+    },
+  };
+}
+
 export function bindColumnResize(handle, { min, max, measure, apply, persist, reset, collapse = null, grow = 1, axis = 'x', scale = () => 1, steps = [8, 32] }) {
   const vertical = axis === 'y';
   const pos = (e) => (vertical ? e.clientY : e.clientX);
@@ -42,16 +65,16 @@ export function bindColumnResize(handle, { min, max, measure, apply, persist, re
   handle.tabIndex = 0;
 
   const syncAria = () => handle.setAttribute('aria-valuenow', String(measure()));
-  const set = (w) => { apply(w); syncAria(); };
 
   let dragging = false;
   let start = 0;
   let startW = 0;
+  let perPx = 1;
   let tip = null; // Tooltip-Text, während des Ziehens abgenommen
 
   const onMove = (e) => {
     if (!dragging) return;
-    set(startW + grow * (pos(e) - start) * scale());
+    apply(startW + grow * (pos(e) - start) * perPx);
   };
   const onUp = () => {
     if (!dragging) return;
@@ -63,6 +86,7 @@ export function bindColumnResize(handle, { min, max, measure, apply, persist, re
     window.removeEventListener('pointerup', onUp);
     window.removeEventListener('pointercancel', onUp);
     persist();
+    syncAria();
   };
 
   handle.addEventListener('pointerdown', (e) => {
@@ -71,6 +95,7 @@ export function bindColumnResize(handle, { min, max, measure, apply, persist, re
     dragging = true;
     start = pos(e);
     startW = measure();
+    perPx = scale();
     tip = handle.dataset.tip ?? null;
     delete handle.dataset.tip;
     window.dispatchEvent(new CustomEvent(EVT.TOOLTIP_HIDE));
@@ -84,6 +109,7 @@ export function bindColumnResize(handle, { min, max, measure, apply, persist, re
   handle.addEventListener('keydown', (e) => {
     let target;
     if (e.key === 'Enter' && !e.isComposing && collapse) { e.preventDefault(); if (!e.repeat) collapse(); return; }
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); reset(); syncAria(); return; }
     if (e.key === BACK || e.key === FORTH) {
       const step = steps[e.shiftKey ? 1 : 0] * (e.key === FORTH ? 1 : -1);
       target = measure() + grow * step;
@@ -91,13 +117,22 @@ export function bindColumnResize(handle, { min, max, measure, apply, persist, re
     else if (e.key === 'End') target = max;
     else return;
     e.preventDefault();
-    set(target);
+    apply(target);
     persist();
+    syncAria();
   });
 
   handle.addEventListener('dblclick', () => { reset(); syncAria(); });
   // Fensterbreite ändert die vw-Deckel und damit die gerenderte Breite.
   window.addEventListener('resize', syncAria);
   syncAria();
+  // Verborgen misst die Spalte 0: nachlesen, sobald der Griff erscheint (nicht bei
+  // jeder Höhenänderung, der Griff ist so hoch wie der Text daneben).
+  let visible = false;
+  new ResizeObserver(([{ contentRect: r }]) => {
+    const now = r.width > 0 && r.height > 0;
+    if (now && !visible) syncAria();
+    visible = now;
+  }).observe(handle);
   return { syncAria };
 }

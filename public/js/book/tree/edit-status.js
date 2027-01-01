@@ -44,7 +44,7 @@ export const treeEditStatusMethods = {
     return status ? this.t(statusLabelKey(status)) : this.t('redaktion.status.none');
   },
 
-  // CSS-Modifier der Sidebar-Zeile: Position in der Kette (0–3), damit eine
+  // CSS-Modifier der Seitenbaum-Zeile: Position in der Kette (0–3), damit eine
   // Skala beide Ketten traegt; `stale` als eigener Modifier. Nie leer — der Wert
   // ist ein Klassen-Schluessel im :class-Objekt, und ein leerer Token wirft.
   editStatusClass(entry) {
@@ -61,7 +61,7 @@ export const treeEditStatusMethods = {
     return 'badge--redaktion-' + entry.status + (entry.stale ? ' badge--edit-stale' : '');
   },
 
-  // Tooltip-Zeile im Status-Popover der Sidebar.
+  // Tooltip-Zeile im Status-Popover des Seitenbaums.
   editStatusTipLine(entry) {
     if (!entry?.status) return '';
     const label = this.editStatusLabel(entry.status);
@@ -135,7 +135,7 @@ export const treeEditStatusMethods = {
     return val;
   },
 
-  // Seiten-IDs eines Kapitels inkl. Unterkapitel, aus der Sidebar-Struktur.
+  // Seiten-IDs eines Kapitels inkl. Unterkapitel, aus der Seitenbaum-Struktur.
   // `children` (Kapitel-ID → Unterkapitel) darf der Aufrufer mitgeben, der
   // mehrere Kapitel fragt — sonst wird die Map hier einmal gebaut.
   _chapterSubtreePageIds(item, children = null) {
@@ -150,12 +150,12 @@ export const treeEditStatusMethods = {
   },
 
   // Kapitelstand = schwaechste Stufe darunter. Memo auf die Identitaet von Map
-  // und Baum plus Baum-Revision: der Sidebar-Render fragt jedes Kapitel bei
+  // und Baum plus Baum-Revision: der Seitenbaum-Render fragt jedes Kapitel bei
   // jedem Durchlauf, und ein neuer oder geloeschter Abschnitt aendert den Stand,
   // ohne die Baum-Identitaet zu wechseln.
   //
   // Gerechnet wird IMMER am echten Baum-Item und seinem ganzen Unterbaum, nie
-  // am uebergebenen Objekt: bei Suche oder Stand-Filter reicht die Sidebar
+  // am uebergebenen Objekt: bei Suche oder Stand-Filter reicht der Seitenbaum
   // Kopien mit gefilterten (oft leeren) `pages` herein. Daran gemessen stimmte
   // der Stand nicht — und das Memo je Kapitel-ID hielte den falschen Wert fest,
   // auch nachdem der Filter wieder weg ist.

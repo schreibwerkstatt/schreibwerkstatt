@@ -422,7 +422,7 @@ export const pageChatApplyMethods = {
 
   // Setzt den Seitentitel über denselben Weg wie das Inline-Rename im Editor-
   // Kopf (app-view/page.js#renameCurrentPage → contentRepo.updatePage); der
-  // spiegelt den Namen auch in Sidebar-Baum und Seitenliste.
+  // spiegelt den Namen auch in Seitenbaum und Seitenliste.
   async applyChatTitel(titel) {
     const root = window.__app;
     if (!root.currentPage || !root.canEdit?.()) return;

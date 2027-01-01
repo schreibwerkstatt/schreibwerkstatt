@@ -13,8 +13,11 @@ import { IDEE_STATUSES } from '../book/ideen-shared.js';
 import { EVT } from '../events.js';
 import { takeCardRequest, CARD_REQUEST } from './card-request.js';
 import { applyQuoteToInput } from '../editor/aside-hotkeys.js';
+import { collapseSpace } from '../book/idee-passage.js';
+import { jumpToRow } from '../utils/scroll-when-ready.js';
 import { isSelectedBook } from './book-guard.js';
 import { takeAsideRestore } from '../app/page-view-memory.js';
+import { focusMovedDuring } from '../utils/focus-when-visible.js';
 
 export function registerIdeenCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
@@ -25,6 +28,8 @@ export function registerIdeenCard() {
     stages: [...IDEE_STATUSES],
     _stagesBookId: null,
     newContent: '',
+    // Textstellen zu den Zitaten im Entwurf [{ text, passage, pageId }] (book/ideen.js#_passageOfDraft).
+    _draftPassages: [],
     editingId: null,
     editingDraft: '',
     movingId: null,
@@ -78,18 +83,14 @@ export function registerIdeenCard() {
           // das Zitat-Kürzel fokussiert selbst, und wer schon mit Esc in den Text
           // zurück ist oder woanders klickt, bekäme ihn sonst entrissen.
           // Zurück/Neuladen stellt nur die Leiste wieder her, ohne den Fokus zu nehmen.
-          let focusMoved = !!takeAsideRestore('ideen');
-          const onFocus = () => { focusMoved = true; };
-          document.addEventListener('focusin', onFocus, true);
-          try {
-            await this.loadIdeen();
-          } finally {
-            document.removeEventListener('focusin', onFocus, true);
-          }
+          const focusId = takeCardRequest(CARD_REQUEST.IDEE_FOCUS);
+          const stay = !!takeAsideRestore('ideen') || focusId != null;
+          const focusMoved = await focusMovedDuring(() => this.loadIdeen());
           this.$nextTick(() => {
             const ta = this.$el?.querySelector('.ideen-input');
-            if (ta && !focusMoved) ta.focus();
+            if (ta && !stay && !focusMoved && window.__app.asideSlot === 'ideen') ta.focus();
             this._takeIdeenQuote();
+            this._showIdee(focusId);
           });
         },
         onHide: () => { this._seriesActive = false; },
@@ -98,7 +99,9 @@ export function registerIdeenCard() {
         extraListeners: [
           { type: EVT.IDEEN_STAGES_CHANGED, handler: (e) => this._onStagesChanged(e) },
           { type: EVT.CARD_REQUEST, handler: (e) => {
-            if (e.detail?.key === CARD_REQUEST.IDEEN_QUOTE && window.__app.showIdeenCard) this._takeIdeenQuote();
+            if (!window.__app.showIdeenCard) return;
+            if (e.detail?.key === CARD_REQUEST.IDEEN_QUOTE) this._takeIdeenQuote();
+            if (e.detail?.key === CARD_REQUEST.IDEE_FOCUS) this._showIdee(takeCardRequest(CARD_REQUEST.IDEE_FOCUS));
           } },
           // Offline vorgemerkte Ideen sind auf dem Server: neu laden, damit die
           // temporären IDs den echten weichen (repo/ideen-queue.js).
@@ -137,7 +140,7 @@ export function registerIdeenCard() {
       });
 
       // Kapitelreview-Kapitelwahl synchronisieren: wechselt User dort das
-      // Kapitel (Combobox/Sidebar), wandert die Chapter-Ideen-Karte mit.
+      // Kapitel (Combobox/Seitenbaum), wandert die Chapter-Ideen-Karte mit.
       this.$watch(() => window.__app.kapitelReviewChapterId, (cid) => {
         if (window.__app.ideenScope !== 'chapter') return;
         const id = parseInt(cid, 10);
@@ -170,8 +173,17 @@ export function registerIdeenCard() {
     // Markierung aus dem Text (⌘/Strg+Shift+2, editor/aside-hotkeys.js) als
     // Zitat ins Eingabefeld — gespeichert wird erst mit Enter.
     _takeIdeenQuote() {
-      const text = takeCardRequest(CARD_REQUEST.IDEEN_QUOTE);
-      if (text) applyQuoteToInput(this, 'newContent', this.$el?.querySelector('.ideen-input'), text);
+      const quote = takeCardRequest(CARD_REQUEST.IDEEN_QUOTE);
+      if (!quote?.text) return;
+      if (quote.passage) this._draftPassages = [...this._draftPassages, { ...quote, text: collapseSpace(quote.text) }];
+      applyQuoteToInput(this, 'newContent', this.$el?.querySelector('.ideen-input'), quote.text);
+    },
+
+    // Idee zu einer angeklickten Marke im Text (cards/idee-marks-card.js).
+    _showIdee(id) {
+      if (id == null) return;
+      const root = this.$el;
+      this.$nextTick(() => jumpToRow(() => root.querySelector(`[data-idee-id="${id}"]`), 'idee-reveal-flash', { block: 'nearest' }));
     },
 
     ...ideenMethods,

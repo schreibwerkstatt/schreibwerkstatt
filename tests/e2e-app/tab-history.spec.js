@@ -71,7 +71,7 @@ test('Kapitelbewertung: Kapitel für Kapitel zurück und vor', async ({ page }) 
   expect(ids).toHaveLength(2);
   await page.evaluate((h) => { location.hash = h; }, `#book/${b}/kapitel/${ids[0]}`);
   await expect.poll(() => page.evaluate(() => window.__app.showKapitelReviewCard)).toBe(true);
-  // Sidebar-Kapitel per Klick: der übliche Weg von Kapitel zu Kapitel.
+  // Seitenbaum-Kapitel per Klick: der übliche Weg von Kapitel zu Kapitel.
   await page.evaluate((id) => {
     document.body.click();
     window.__app.openKapitelReviewForChapter(id);

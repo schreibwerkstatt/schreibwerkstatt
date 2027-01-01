@@ -1,4 +1,4 @@
-// Alpine.store('badges') — buchweite Badge-Count-Maps (Sidebar-Indikatoren +
+// Alpine.store('badges') — buchweite Badge-Count-Maps (Seitenbaum-Indikatoren +
 // Editor-/Kapitelansicht-Badges). Reine Daten-Maps ohne Verhalten, von vielen
 // Modulen gelesen (tree.js, sidebar.html, kapitelreview.html, ideen.js,
 // recherche.js, app-view/badges.js). Vorher flach in der Lektorat-God-State;
@@ -25,10 +25,11 @@
 //   shareCommentCounts     — page_id    → offene Reviewer-Kommentare aus Share-Links.
 //   shareLinkCounts        — page_id    → aktive Share-Links, die die Seite enthalten.
 //
-// Ausnahme vom Count-Schema, weil Baum, Organizer, Übersicht und Statistik sie
-// teilen (docs/bearbeitungsstand.md):
+// Ausnahmen vom Count-Schema (Bearbeitungsstand: Baum, Organizer, Übersicht und
+// Statistik teilen ihn, docs/bearbeitungsstand.md):
 //   editStatus             — page_id    → Bearbeitungsstand { status, stale, updated_by, … }.
 //   editStatusChain        — Stufen-Kette des Buchs (Array, geordnet).
+//   ablage                 — { count }: Passagen in der Ablage des Buchs (Knopf im App-Kopf).
 //
 // Die abgeleiteten `currentPage*Count`-Skalare der offenen Seite bleiben am Root
 // (pageState/lektoratState) — sie hängen an `currentPage`, nicht buchweit.
@@ -44,6 +45,7 @@ export function registerBadgesStore() {
     chapterPlotBeatCounts: {},
     shareCommentCounts: {},
     shareLinkCounts: {},
+    ablage: {},
     editStatus: {},
     editStatusChain: [],
   });

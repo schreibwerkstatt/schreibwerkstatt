@@ -124,6 +124,16 @@
     flex: none;
   }
 
+  /* Auf dem Handy liegt der Dock über dem Text: beim Runterscrollen weicht er
+     aus (js/dock-autohide.js). Nur Opacity — für Screenreader und Tastatur
+     bleibt er erreichbar. `.dock--pinned`: Wiedergabe läuft, Pause und Stopp
+     müssen sofort greifbar sein. */
+  @media (max-width: 600px) {
+    .dock { transition: opacity var(--duration-medium, 0.2s); }
+    .dock--away:not(.dock--pinned, :has(:focus-visible)) { opacity: 0; }
+    .dock--away:not(.dock--pinned, :has(:focus-visible)) > * { pointer-events: none; }
+  }
+
   /* Die Puls-Animationen selbst stehen beim Konsumenten (jeder Dock pulsiert in
      eigener Farbe und Frequenz), ihr Abschalten aber hier — sonst müsste jeder
      neue Dock daran denken. `!important`, weil die Konsumenten-Regel

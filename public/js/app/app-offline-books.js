@@ -470,7 +470,7 @@ export const appOfflineBooksMethods = {
     } catch {}
   },
 
-  // Tooltip des Sidebar-Knopfs: Zustand in einem Satz.
+  // Tooltip des Seitenbaum-Knopfs: Zustand in einem Satz.
   offlineBookTip(bookId) {
     const id = String(bookId ?? '');
     const s = this.$store.session;

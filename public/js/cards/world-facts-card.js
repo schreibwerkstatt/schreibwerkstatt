@@ -15,6 +15,7 @@ import { tFetchError } from '../i18n.js';
 import { sameData } from '../utils/same-data.js';
 import { memoMethods } from './card-memo.js';
 import { activeFilterId, hasId } from '../chapter-filter.js';
+import { isSearching, rankByQuery } from '../search-rank.js';
 import { startPoll, isCancelledJob } from './job-helpers.js';
 import { clearLoadFailed, isSelectedBook, loadToken } from './book-guard.js';
 import { listWindowState, listWindowMethods } from '../list-window.js';
@@ -317,7 +318,7 @@ export function registerWorldFactsCard() {
       const locale = Alpine.store('shell').uiLocale;
       return this._memo('filtered', [this.fakten, suche, kategorie, kapitelId, widerlegt, locale], () => {
         const q = suche.trim().toLowerCase();
-        return this.fakten.filter(f => {
+        const treffer = this.fakten.filter(f => {
           if (widerlegt && !f.widerlegt) return false;
           if (kategorie && _normKat(f.kategorie) !== kategorie) return false;
           if (kapitelId && !hasId(f.chapter_ids, kapitelId)) return false;
@@ -328,6 +329,7 @@ export function registerWorldFactsCard() {
             || (f.kapitel || []).some(k => k.toLowerCase().includes(q))
             || this.wfKatLabel(f.kategorie).toLowerCase().includes(q);
         });
+        return rankByQuery(treffer, q, f => [[f.subjekt], [f.fakt], [this.wfKatLabel(f.kategorie), f.seite, ...(f.kapitel || [])]]);
       });
     },
 
@@ -517,9 +519,10 @@ export function registerWorldFactsCard() {
     get wfGrouped() {
       const root = window.__app;
       const filtered = this.wfFiltered, byChapter = this.wfView.groupByChapter;
+      const opts = { ranked: isSearching(this.wfFilters.suche) };
       return this._memo('grouped', [filtered, byChapter, root._chapterLabelMap, root._chapterIdOrderMap], () => (byChapter
-        ? faktenNachKapitel(filtered, f => chapterRef(f.chapter_ids, { labelOf: id => root._kapitelLabel(id), idxOf: id => root._chapterIdIdx(id) }))
-        : faktenNachKategorie(filtered, KAT_ORDER, f => _normKat(f.kategorie))));
+        ? faktenNachKapitel(filtered, f => chapterRef(f.chapter_ids, { labelOf: id => root._kapitelLabel(id), idxOf: id => root._chapterIdIdx(id) }), opts)
+        : faktenNachKategorie(filtered, KAT_ORDER, f => _normKat(f.kategorie), opts)));
     },
     wfGroupLabel(g) {
       return g.kapitel ? chapterGroupLabel(g.kapitel, (k, p) => window.__app.t(k, p)) : this.wfKatLabel(g.kategorie);

@@ -79,6 +79,7 @@ export const bookscopeMethods = {
     badges.chapterPlotBeatCounts = {};
     badges.shareCommentCounts = {};
     badges.shareLinkCounts = {};
+    badges.ablage = {};
     badges.editStatus = {};
     this.currentPageRechercheCount = 0;
     this.currentPagePlotBeatCount = 0;
@@ -335,7 +336,7 @@ export const bookscopeMethods = {
     claimNav(this);
     window.dispatchEvent(new CustomEvent(EVT.VIEW_RESET));
     this.resetPage();
-    // Kapitel in der Sidebar bleiben geöffnet (kein c.open = false)
+    // Kapitel im Seitenbaum bleiben geöffnet (kein c.open = false)
     // Alle Hauptkarten schliessen (Single-Source aus feature-registry).
     for (const c of EXCLUSIVE_CARDS) this[c.flag] = false;
     this.bookReviewHistory = [];

@@ -31,7 +31,7 @@ export const persistMethods = {
   //    `destroy()` → `_onDrop()` und loeste den Drop-Handler mitten im Ziehen aus.
   //  - Speicherung: der Snapshot ersetzte den optimistisch mutierten Workstate
   //    durch den Store-Stand von vor der Mutation, und der anschliessende Mirror
-  //    spiegelte diesen alten Stand zurueck in die Sidebar.
+  //    spiegelte diesen alten Stand zurueck in den Seitenbaum.
   // `_flushRerender` holt ihn nach (Drag-Ende, Ende von `_runMutation`).
   _requestRerender({ redaktion = false } = {}) {
     if (redaktion) this._redaktionPending = true;
@@ -73,7 +73,7 @@ export const persistMethods = {
     try { el.setSelectionRange(typing.start, typing.end); } catch {}
   },
 
-  // Baut den genesteten Edit-Tree (workTree/soloPages) aus dem Sidebar-Store.
+  // Baut den genesteten Edit-Tree (workTree/soloPages) aus dem Seitenbaum-Store.
   // `nav.tree` ist flach, enthaelt aber ALLE Kapitel jeder Tiefe mit `depth`
   // und `parent_id` (tree/load.js#loadPages, depth-first) — das Nesting laesst
   // sich daraus verlustfrei rekonstruieren, ein eigener Tree-Fetch ist unnoetig.
@@ -156,7 +156,7 @@ export const persistMethods = {
   // aufrufen. Hat der User waehrenddessen das Buch oder zur Startseite gewechselt, bricht die
   // Mutation still ab — der Mirror liefe sonst mit dem geleerten Workstate
   // (`book:changed` → freshState) gegen den Store des neuen Buchs und
-  // entfernte dort z. B. alle kapitellosen Abschnitte aus der Sidebar.
+  // entfernte dort z. B. alle kapitellosen Abschnitte aus dem Seitenbaum.
   async _runMutation(fn, errKey = 'bookOrganizer.saveFailed') {
     const root = window.__app;
     const bookId = Alpine.store('nav').selectedBookId;
@@ -172,7 +172,7 @@ export const persistMethods = {
     } catch (e) {
       if (e?.code === BOOK_SWITCHED) {
         // Nichts melden: der Reset hat die Karte schon geleert. Steht noch
-        // dasselbe Buch, fehlt der Sidebar die gespeicherte Aenderung (der
+        // dasselbe Buch, fehlt dem Seitenbaum die gespeicherte Aenderung (der
         // Mirror fiel aus) — frisch laden.
         if (isSelectedBook(bookId)) await root.loadPages({ fresh: true });
       } else if (e?.code === 'ORDER_CONFLICT') {
@@ -223,7 +223,7 @@ export const persistMethods = {
   //
   // Kanonische Reihenfolge (Server erzwingt sie, db/book-order.js): innerhalb
   // eines Kapitels seine eigenen Abschnitte VOR den Unterkapiteln — so zeigen
-  // es Sidebar und Organizer. Offline angelegte Abschnitte (temporaere ID,
+  // es Seitenbaum und Organizer. Offline angelegte Abschnitte (temporaere ID,
   // repo/structure-queue.js) kennt der Server noch nicht; sie bleiben draussen.
   _buildTreeFromWorkstate() {
     const pageNode = (p) => (isTempId(p.id) ? null : { type: 'page', id: p.id });
@@ -259,7 +259,7 @@ export const persistMethods = {
     return res;
   },
 
-  // `mirror` waehlt, wie der Sidebar-Store nachgezogen wird:
+  // `mirror` waehlt, wie der Seitenbaum-Store nachgezogen wird:
   //   'chapters' — Kapitel-Struktur (Order/Tiefe/Parent) hat sich geaendert.
   //   'pages'    — Seiten-Zugehoerigkeit/-Reihenfolge; `affectedChapters` grenzt
   //                den Rebuild der treeCh.pages-Arrays ein (null = alle).

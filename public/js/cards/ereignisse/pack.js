@@ -5,6 +5,7 @@
 
 export const LANE_STEP = 24;
 
+// `gapBefore` einer Gruppe: freier Platz über ihr (Zwischenkopf).
 export function packLaneBands(groups, { originY = 0, sortByTarget = false } = {}) {
   const ordered = groups.filter(g => g.items?.length);
   if (sortByTarget) ordered.sort((a, b) => a.targetY - b.targetY);
@@ -22,7 +23,7 @@ export function packLaneBands(groups, { originY = 0, sortByTarget = false } = {}
     const count = Math.max(1, lastX.length);
     const rel = [...laneOf.values()].map(lane => (lane - (count - 1) / 2) * LANE_STEP);
     const minRel = rel.length ? Math.min(...rel) : 0;
-    const targetMin = previousMax === null ? originY : previousMax + LANE_STEP;
+    const targetMin = (previousMax === null ? originY : previousMax + LANE_STEP) + (group.gapBefore || 0);
     const center = targetMin - minRel;
     let minY = Infinity, maxY = -Infinity;
     for (const item of items) {

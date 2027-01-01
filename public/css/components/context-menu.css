@@ -154,6 +154,14 @@
 .context-menu-item--icon .count-badge {
   margin-left: auto;
 }
+/* Tastenkuerzel rechts im Eintrag. */
+.context-menu-kbd {
+  margin-left: auto;
+  padding-left: var(--space-md);
+  color: var(--color-muted);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
 .context-menu-item--on,
 .context-menu-item--on .icon {
   color: var(--color-primary);

@@ -126,7 +126,7 @@ export function installFocusListeners({ ctrl, container }) {
   };
 
   // `selectionchange` gibt es nur am document, feuert also auch für Selections
-  // ausserhalb des Editors (Sidebar-Input, Modal). Die dürfen weder einen
+  // ausserhalb des Editors (Seitenbaum-Input, Modal). Die dürfen weder einen
   // Recenter-Versuch auslösen noch die Klick-Schonfrist verbrauchen.
   const onSelection = () => {
     if (!isActive()) return;
@@ -224,7 +224,7 @@ export function installFocusListeners({ ctrl, container }) {
     if (!isActive()) return;
     const box = scrollBoxOf(e);
     // Nur Boxen, in denen der Editor liegt (`contains` schliesst die Box selbst
-    // ein). Filtert fremde Scroller — Sidebar, Modal, Popover — heraus.
+    // ein). Filtert fremde Scroller — Seitenbaum, Modal, Popover — heraus.
     if (!box || !box.contains?.(container)) return;
     if (consumeProgrammaticScroll(box, ctx)) return;
     // Manueller Scroll: Spotlight auf den Absatz in der Viewport-Mitte setzen
@@ -233,7 +233,7 @@ export function installFocusListeners({ ctrl, container }) {
     ctrl._focusUpdateActive(false, { preferCenter: true });
   };
 
-  // Editor verliert Fokus (Modal öffnet, Sidebar-Klick) → aktive Markierung weg,
+  // Editor verliert Fokus (Modal öffnet, Seitenbaum-Klick) → aktive Markierung weg,
   // damit nichts „hängen" bleibt. `_lastBlock` mit-nullen, sonst hält der
   // null-Tick-Schutz im Recenter die Markierung fest.
   const onBlur = () => {
@@ -430,7 +430,7 @@ export function installFocusListeners({ ctrl, container }) {
 
   // Mobile-Tastatur: visualViewport schrumpft UND kann scrollen (Android Chrome
   // schiebt den fixed Container nach oben → offsetTop). Debounced, damit der
-  // KB-Öffnen-Storm nicht permanent recentert. Desktop: window.resize (Sidebar,
+  // KB-Öffnen-Storm nicht permanent recentert. Desktop: window.resize (Seitenbaum,
   // DevTools, Rotation) feuert, visualViewport evtl. nicht — beide abonnieren.
   const { applyViewport, syncViewport } = makeViewportSync({
     ctx,

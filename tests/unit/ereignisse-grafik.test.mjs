@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 const { zeitGruppen, eventEnde, eventZeit } = await import('../../public/js/cards/ereignisse/zeit.js');
-const { buildSpuren, spurFiguren, MAX_ROWS, MIN_COL } = await import('../../public/js/cards/ereignisse/spuren.js');
+const { buildSpuren, spurFiguren, erstesKapitel, MAX_ROWS, MIN_COL } = await import('../../public/js/cards/ereignisse/spuren.js');
 const { buildErzaehlt, hauptZeitraum } = await import('../../public/js/cards/ereignisse/erzaehlt.js');
 const { eventGruppe, EVENT_GRUPPEN, SUBTYP_ICON } = await import('../../public/js/cards/ereignisse/subtyp.js');
 
@@ -65,6 +65,29 @@ test('Spuren: Zeilen gedeckelt, «alle» zeigt jede Figur; doppelte Nennung zäh
   assert.equal(spurFiguren(list, true).rows.length, 50);
   // Niemand kommt zweimal vor: die Zeilen bleiben trotzdem nicht leer.
   assert.equal(spurFiguren([ev(1990, { figuren: fig('A') })]).rows.length, 1);
+});
+
+test('Spuren: Figuren stehen unter dem Kapitel ihres ersten Auftritts, in Buchfolge', () => {
+  const kapitel = { A: [30, 20], B: [10], C: [20, 30], D: [], E: [99] }; // 99 gibt es nicht mehr
+  const bezug = { labelOf: id => ({ 10: 'Eins', 20: 'Zwei', 30: 'Drei' })[id] || '', idxOf: id => id };
+  const kapitelOf = f => erstesKapitel(kapitel[f.id], bezug);
+  const list = [
+    ...[...Array(4)].map(() => ev(1999, { figuren: fig('A') })),
+    ...[...Array(2)].map(() => ev(2000, { figuren: fig('B') })),
+    ...[...Array(5)].map(() => ev(2001, { figuren: fig('C') })),
+    ...[...Array(6)].map(() => ev(2002, { figuren: fig('D', 'E') })),
+    ev(2003),
+  ];
+  const m = buildSpuren(list, { viewPx: 600, kapitelOf });
+  assert.deepEqual(m.labels.map(l => l.kind === 'kapitel' ? '# ' + (l.text || l.gruppe.kind) : l.text || l.kind),
+    ['rest', '# Eins', 'B', '# Zwei', 'C', 'A', '# ohne', 'D', 'E']);
+  // Der Kopf hat eine eigene Zeile, kein Punkt liegt darin.
+  const dots = m.items.flatMap(i => i.dots.map(d => d.y));
+  for (const l of m.labels.filter(x => x.kind === 'kapitel')) assert.ok(dots.every(y => Math.abs(y - l.y) >= 24));
+  assert.ok(m.height > Math.max(...dots));
+  // Nur ein Kapitel: kein Kopf, die meisten Ereignisse zuerst.
+  const eins = buildSpuren(list.slice(0, 11), { viewPx: 600, kapitelOf: () => erstesKapitel([10], bezug) });
+  assert.deepEqual(eins.labels.map(l => l.text), ['C', 'A', 'B']);
 });
 
 test('Spuren: Spalten nie schmaler als das Mindestmass, Zoom macht die Spur breiter', () => {

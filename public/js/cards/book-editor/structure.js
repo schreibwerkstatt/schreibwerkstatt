@@ -1,13 +1,13 @@
 // Teil von bookEditorCard (Facade cards/book-editor-card.js): Gliederung des
-// Streams gegen den Seitenbaum der Sidebar halten. Methoden in den Card-Scope
+// Streams gegen den Seitenbaum halten. Methoden in den Card-Scope
 // gespreadet (gemeinsames `this`).
 //
 // Der Stream ist ein Abbild der Gliederung zum Ladezeitpunkt. Der Seitenbaum
 // (`$store.nav.pages`/`.tree`) wird dagegen live nachgeführt — eigene
-// Strukturaktionen in der Sidebar, fremde über die Collab-Schicht
+// Strukturaktionen im Seitenbaum, fremde über die Collab-Schicht
 // (app-collab.js, tree/catchup.js). Darum ist er die Vergleichsquelle:
 //   - Abschnitt gelöscht: nur auf das ausdrückliche Signal hin (`PAGE_REMOVED`
-//     aus tree/build.js#_removePageFromTree — eigene Löschung in Sidebar oder
+//     aus tree/build.js#_removePageFromTree — eigene Löschung im Seitenbaum oder
 //     Buchorganizer wie fremde über die Collab-Schicht —, dazu
 //     `PAGE_REMOTE_CHANGED` mit `kind: 'delete'`). Ein unveränderter Block
 //     verschwindet still; einer mit eigener Änderung bleibt mit «anderswo
@@ -78,7 +78,7 @@ export const bookEditorStructureMethods = {
     window.addEventListener(EVT.TREE_RENAMED, (e) => this._onTreeRenamed(e.detail), { signal: this._lifecycle?.signal });
   },
 
-  // Umbenennen in diesem Tab (Sidebar, Editor-Kopf): Name aus dem Baum.
+  // Umbenennen in diesem Tab (Seitenbaum, Editor-Kopf): Name aus dem Baum.
   _onTreeRenamed(detail) {
     if (detail?.kind !== 'page') return;
     const block = this._blockById(Number(detail.id));

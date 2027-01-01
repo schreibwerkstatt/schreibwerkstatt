@@ -1,5 +1,5 @@
 // Nachzug nach einer Idee, die NICHT aus Ideen-Karte oder Ideen-Board kam
-// (Chat-Vorschlag, festgehaltener Analyse-Befund): Sidebar-Plakette, Zähler
+// (Chat-Vorschlag, festgehaltener Analyse-Befund): Seitenbaum-Plakette, Zähler
 // des offenen Abschnitts bzw. Kapitels und Neuladen einer offenen Ideen-Karte.
 // Karte und Board ziehen ihre eigenen Zähler selbst nach (book/ideen.js,
 // ideen-board/) — wer von aussen schreibt, geht über diese zwei Funktionen.

@@ -124,7 +124,9 @@ test('Im Chat besprechen legt einen Entwurf an und sendet nichts', async ({ page
   await button(page).click();
   await page.locator(ASIDE).getByRole('button', { name: await tr(page, 'lektorat.discussInChat') }).click();
   await expect(page.locator('#partial-chat .chat-input').first()).toHaveValue(/Zahnradbahn oder Seilbahn\.[\s\S]*Angleichen\./);
-  await expect(page.locator(ASIDE)).toBeHidden();
+  // Der Chat kommt dazu, der Befund bleibt daneben stehen.
+  await expect(page.locator(ASIDE)).toBeVisible();
+  expect(await page.evaluate(() => [window.__app.asideAt('top'), window.__app.asideAt('bottom')])).toEqual(['chat', 'kontinuitaet']);
   expect(sent).toEqual([]);
 });
 

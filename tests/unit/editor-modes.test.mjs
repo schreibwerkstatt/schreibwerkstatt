@@ -149,7 +149,7 @@ test('I5: chat-card#onShow snapshotet checkDone bevor es auf false geht', () => 
 // ── I6: Restore beim Verlassen des Seiten-Chats ─────────────────────────────
 test('I6: _setAside restauriert checkDone aus _checkDoneBeforeChat', () => {
   const src = read('public/js/app/app-view.js');
-  const m = src.match(/_setAside\s*\(slot\)\s*\{[\s\S]*?\n  \}/);
+  const m = src.match(/_setAside\s*\(slot, second[^{]*\{[\s\S]*?\n  \}/);
   assert.ok(m, '_setAside gefunden');
   const body = m[0];
   assert.match(body, /this\.asideSlot\s*===\s*'chat'\s*&&\s*slot\s*!==\s*'chat'/,

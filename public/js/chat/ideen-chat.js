@@ -14,7 +14,7 @@ import { IDEEN_CHECK_MIN, openAnchoredIdeenCount } from '../book/ideen-shared.js
 export function ideenChatState() {
   return {
     ideenChatOpen: false,
-    chatPanelZoom: false, // ⌘/Strg+Shift+Punkt (chat-open-hotkey.js)
+    chatAsideZoom: false, // ⌘/Strg+Shift+Punkt (chat-open-hotkey.js)
     ideenChatSessions: [],
     ideenChatMessages: [],
     ideenChatSessionId: null,

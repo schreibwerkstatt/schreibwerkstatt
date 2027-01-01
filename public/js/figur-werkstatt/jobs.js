@@ -99,22 +99,6 @@ export const jobsMethods = {
     }
   },
 
-  // Cancel: schickt DELETE /jobs/:id; Server setzt Status auf 'cancelled',
-  // laufender callAI wird via AbortController unterbrochen.
-  async cancelBrainstorm() {
-    const id = this._brainstormJobId;
-    if (!id) return;
-    await window.__app.cancelJob(id);
-    stopWerkstattJob(this, 'brainstorm');
-  },
-
-  async cancelConsistency() {
-    const id = this._consistencyJobId;
-    if (!id) return;
-    await window.__app.cancelJob(id);
-    stopWerkstattJob(this, 'consistency');
-  },
-
   _clearJobs() {
     stopWerkstattJob(this, 'brainstorm');
     stopWerkstattJob(this, 'consistency');

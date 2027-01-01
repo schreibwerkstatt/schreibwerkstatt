@@ -33,6 +33,7 @@ const searchIndex = require('../lib/search');
 const { replayIdempotent, rememberIdempotent } = require('../lib/idempotency');
 const { parseRestoreFields, parseStamp, parseRank } = require('../lib/restore-fields');
 const { parseOptionalIsoDay } = require('../lib/iso-day');
+const { normalizeIdeePassage } = require('../lib/idee-passage');
 const logger = require('../logger');
 
 const router = express.Router();
@@ -244,6 +245,9 @@ router.post('/', jsonBody, async (req, res) => {
   // fallen, nie die Idee. Neu angelegt: `source` (eine). Undo eines Löschens:
   // `restore.sources` (alle, samt Zeitpunkt — auch die zusammengeführter Ideen).
   const sources = _parseSources(req.body, restore);
+  // Markierte Textstelle (optional): gilt nur an einem Abschnitt, Unbrauchbares
+  // laesst wie bei der Herkunft nur die Stelle fallen.
+  const passage = normalizeIdeePassage(req.body?.passage);
   if (!guardBook(req, res, bookId, 'editor')) return;
 
   // Cross-Check: page/chapter muss zum Buch gehoeren.
@@ -275,10 +279,10 @@ router.post('/', jsonBody, async (req, res) => {
       if (s.ref && ideenDb.findIdeeBySource(bookId, userEmail, s.kind, s.ref)) s.ref = null;
     }
   }
-  const id = ideenDb.createIdee({ bookId, pageId, chapterId, userEmail, content, dueDate: due.value || null, restore, sources });
+  const id = ideenDb.createIdee({ bookId, pageId, chapterId, userEmail, content, dueDate: due.value || null, restore, sources, passage });
   const row = ideenDb.getIdee(id);
   searchIndex.upsertIdea(id);
-  logger.info(`[ideen] ${restore ? 'restore' : 'create'} id=${id} ${pageId ? 'page=' + pageId : chapterId ? 'chapter=' + chapterId : 'book=' + bookId}${sources.length ? ' source=' + sources.map(s => s.kind).join(',') : ''}`);
+  logger.info(`[ideen] ${restore ? 'restore' : 'create'} id=${id} ${pageId ? 'page=' + pageId : chapterId ? 'chapter=' + chapterId : 'book=' + bookId}${sources.length ? ' source=' + sources.map(s => s.kind).join(',') : ''}${row.passage ? ' stelle=' + row.passage.quote.length : ''}`);
   rememberIdempotent(req, 'POST /ideen', userEmail, row);
   // Wiederherstellen ist kein neuer Inhalt.
   if (!restore) recordUsageEvent({ userEmail, event: 'content.created', bookId, meta: { kind: 'idea' } });
@@ -362,6 +366,15 @@ router.patch('/:id', jsonBody, (req, res) => {
     movedTo = toBook ? 'book' : `${isPage ? 'page' : 'chapter'}=${newId}`;
     fields.page_id = isPage ? newId : null;
     fields.chapter_id = isPage || toBook ? null : newId;
+  }
+
+  // Textstelle: `null` loest sie, ein Objekt setzt sie (Undo eines Umzugs). An einer
+  // Idee ohne Abschnitt gibt es keine.
+  const atPage = fields.page_id !== undefined ? fields.page_id : existing.page_id;
+  if (req.body?.passage === null) fields.passage = null;
+  else if (req.body?.passage !== undefined && atPage != null) {
+    const passage = normalizeIdeePassage(req.body.passage);
+    if (passage) fields.passage = passage;
   }
 
   if (!ideenDb.updateIdee(id, userEmail, fields)) {

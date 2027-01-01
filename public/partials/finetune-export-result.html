@@ -4,7 +4,7 @@
      Blöcke als @include, weil sie pro x-for-Iteration geklont werden.
      Wird in `#partial-finetune-export-result` der Karte finetune-export.html
      geladen und erbt deren x-data-Scope. -->
-<div x-job-progress="{ active: finetuneLoading, progress: finetuneProgress, status: finetuneStatus, timer: '_finetunePollTimer' }"></div>
+<div x-job-progress="{ active: finetuneLoading, progress: finetuneProgress, status: finetuneStatus }"></div>
 
 <div x-show="finetuneExports.length > 0" class="card-history-section" x-data="{ runRow: finetuneRunRow() }">
   <div class="history-heading" x-text="$app.t('finetune.history.title')"></div>

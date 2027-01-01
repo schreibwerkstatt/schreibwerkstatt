@@ -35,6 +35,11 @@
 // loest `sortBy(key)` per Klick, Enter und Leertaste aus — der Kopf ist damit
 // per Tastatur bedienbar. Weitere Klassen/Attribute bleiben am `<th>` stehen.
 //
+// `query` (optional): Funktion mit dem Suchtext über der Tabelle. Steht dort etwas,
+// gilt die Reihenfolge von `rows` (bester Treffer zuerst, search-rank.js) und kein
+// Kopf ist markiert. Ein Klick auf einen Kopf sortiert die Treffer, bis die Suche
+// leer ist, und wird nicht gemerkt; danach steht wieder die Sortierung von vorher.
+//
 // `persistKey` (optional): merkt key+dir in localStorage unter
 // `sortableTable.<persistKey>`. Ohne Key: kein Persist.
 //
@@ -51,6 +56,7 @@
 import { lsGetJSON, lsSetJSON } from './safe-storage.js';
 import { compareText, tRaw } from './i18n.js';
 import { LIST_WINDOW_STEP, observeListMore } from './list-window.js';
+import { isSearching } from './search-rank.js';
 
 function detectType(sample) {
   if (sample == null) return null;
@@ -150,12 +156,15 @@ export function registerSortableTable() {
       sortKey: persisted?.key ?? (cfg.defaultKey || null),
       sortDir: persisted?.dir ?? (cfg.defaultDir === 'desc' ? 'desc' : 'asc'),
       _rowsFn: typeof cfg.rows === 'function' ? cfg.rows : () => [],
+      _queryFn: typeof cfg.query === 'function' ? cfg.query : null,
+      _searchSort: null, // im Suchmodus angeklickte Spalte { key, dir }
       _types: cfg.types || {},
       _persistKey: cfg.persistKey || null,
       _windowed: cfg.window !== false,
       windowSize: LIST_WINDOW_STEP,
 
       init() {
+        if (this._queryFn) this.$watch(() => this._searching(), () => { this._searchSort = null; });
         if (!this._windowed) return;
         const table = this.$el;
         if (!(table instanceof HTMLTableElement)) return;
@@ -186,6 +195,13 @@ export function registerSortableTable() {
         footCleanup = null;
       },
 
+      _searching() { return !!this._queryFn && isSearching(this._queryFn()); },
+      // Geltende Sortierung; `key: null` = Reihenfolge der Quelle.
+      _activeSort() {
+        if (this._searching()) return this._searchSort || { key: null, dir: 'asc' };
+        return { key: this.sortKey, dir: this.sortDir };
+      },
+
       // Ganze Liste, sortiert. Cache je Quelle + Sortierung: `sorted` und
       // `sortedRest` lesen beide pro Render, sortiert wird einmal pro Änderung.
       // `seen` ist die Quelle, wie sie beim Sortieren stand: dieselbe Liste kann
@@ -193,10 +209,11 @@ export function registerSortableTable() {
       get sortedAll() {
         const raw0 = this._rowsFn() || [];
         const raw = Array.isArray(raw0) ? raw0 : [];
+        const { key, dir } = this._activeSort();
         const c = sortCache;
-        if (c && c.raw === raw && c.key === this.sortKey && c.dir === this.sortDir && sameRows(raw, c.seen)) return c.val;
-        const val = this.sortKey ? sortRows(raw, this.sortKey, this.sortDir, this._types[this.sortKey]) : raw;
-        sortCache = { raw, seen: raw.slice(), key: this.sortKey, dir: this.sortDir, val };
+        if (c && c.raw === raw && c.key === key && c.dir === dir && sameRows(raw, c.seen)) return c.val;
+        const val = key ? sortRows(raw, key, dir, this._types[key]) : raw;
+        sortCache = { raw, seen: raw.slice(), key, dir, val };
         return val;
       },
 
@@ -216,24 +233,25 @@ export function registerSortableTable() {
 
       sortBy(key) {
         if (!key) return;
-        if (this.sortKey === key) {
-          this.sortDir = this.sortDir === 'asc' ? 'desc' : 'asc';
-        } else {
-          this.sortKey = key;
-          this.sortDir = 'asc';
-        }
+        const cur = this._activeSort();
+        const dir = cur.key === key && cur.dir === 'asc' ? 'desc' : 'asc';
+        if (this._searching()) { this._searchSort = { key, dir }; return; }
+        this.sortKey = key;
+        this.sortDir = dir;
         if (this._persistKey) savePersisted(this._persistKey, { key: this.sortKey, dir: this.sortDir });
       },
 
       sortClass(key) {
         if (!key) return '';
-        if (this.sortKey !== key) return 'sortable-th';
-        return this.sortDir === 'asc' ? 'sortable-th sortable-th--asc' : 'sortable-th sortable-th--desc';
+        const cur = this._activeSort();
+        if (cur.key !== key) return 'sortable-th';
+        return cur.dir === 'asc' ? 'sortable-th sortable-th--asc' : 'sortable-th sortable-th--desc';
       },
 
       ariaSort(key) {
-        if (this.sortKey !== key) return 'none';
-        return this.sortDir === 'asc' ? 'ascending' : 'descending';
+        const cur = this._activeSort();
+        if (cur.key !== key) return 'none';
+        return cur.dir === 'asc' ? 'ascending' : 'descending';
       },
 
       // Spread pro sortierbarer <th>: Optik, ARIA und Maus-/Tastatur-Bedienung.

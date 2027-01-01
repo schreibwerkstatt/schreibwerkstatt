@@ -211,6 +211,7 @@
      (x-resize → --ideen-head-h). */
   position: sticky;
   top: var(--ideen-head-h, 2rem);
+  background: var(--color-surface);
 }
 /* `min-width: 0` haelt den umbrechenden Titel im Flex-Kind (sonst diktiert das
    laengste Wort die Bahnbreite und schiebt die Stufen-Spalten aus dem Raster). */
@@ -281,9 +282,9 @@
   /* Drop-Zone + Platzhalter im Drag (components/board-dnd.css). */
   --board-dnd-accent: var(--stage-accent);
 }
-/* Drag einer Buch-Idee: das Inhaltsverzeichnis der Sidebar ist Drop-Ziel
+/* Drag einer Buch-Idee: das Inhaltsverzeichnis des Seitenbaums ist Drop-Ziel
    (ideen-board/tree-drop.js). Der Eintrag unter dem Zeiger wird markiert —
-   das Board selbst zeigt nur belegte Bahnen, die Sidebar jeden Anker. */
+   das Board selbst zeigt nur belegte Bahnen, der Seitenbaum jeden Anker. */
 body.ideen-tree-drop-active .page-tree .tree-drop-target {
   background: var(--color-accent-bg);
   outline: 1px dashed var(--color-accent);

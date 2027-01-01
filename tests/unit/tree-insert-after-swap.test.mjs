@@ -5,7 +5,7 @@
 // Namensdialog und ein Server-Roundtrip. In dieser Zeit kann der leise Nachzug
 // (tree/catchup.js) `nav.tree` durch einen neu gebauten Baum ersetzen. Wer das
 // vorher gemerkte Kapitel-Objekt weiterbenutzt, haengt den Abschnitt an ein
-// Objekt, das nicht mehr gerendert wird: er fehlt in der Sidebar, obwohl er
+// Objekt, das nicht mehr gerendert wird: er fehlt im Seitenbaum, obwohl er
 // sich im Editor oeffnet, und rutscht in `nav.pages` an Position 0.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

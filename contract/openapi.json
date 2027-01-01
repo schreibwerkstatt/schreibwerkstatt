@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Schreibwerkstatt — Client-Vertrag (macOS, Android)",
-    "version": "api 28 · editorApi 1",
+    "version": "api 29 · editorApi 1",
     "description": "Die REST-Fläche, die die nativen Clients nutzen. Regeln, Versionen und Ablauf: contract/README.md. Antworten dürfen Felder tragen, die hier nicht stehen — ein Client ignoriert sie.",
-    "x-api": 28,
+    "x-api": 29,
     "x-editor-api": 1
   },
   "components": {
@@ -1350,6 +1350,35 @@
           "created_at"
         ]
       },
+      "IdeePassage": {
+        "type": "object",
+        "properties": {
+          "quote": {
+            "type": "string",
+            "description": "Markierter Wortlaut, Leerraum zu einem Leerzeichen zusammengezogen. Der Text kann sich seither geändert haben: dann steht er so nicht mehr im Abschnitt.",
+            "maxLength": 600
+          },
+          "bid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Block-ID (`data-bid`), in der die Stelle beginnt."
+          },
+          "start": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Zeichenposition im Textinhalt des Blocks, 0-basiert (UTF-16); nur ein Hinweis, um gleiche Wortlaute zu unterscheiden."
+          }
+        },
+        "required": [
+          "quote",
+          "bid",
+          "start"
+        ]
+      },
       "Idee": {
         "type": "object",
         "properties": {
@@ -1458,6 +1487,17 @@
             },
             "description": "Verknüpfungen in Katalog-Reihenfolge; leer, wenn keine."
           },
+          "passage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdeePassage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Markierte Textstelle im Abschnitt; null ohne Stelle und bei Ideen ohne Abschnitts-Anker. Seit api 29."
+          },
           "sources": {
             "type": "array",
             "items": {
@@ -1552,6 +1592,17 @@
             "description": "Optionale Fälligkeit `YYYY-MM-DD`; fehlt/null = ohne Termin. Ungültiger Tag → `400 INVALID_DUE_DATE`.",
             "format": "date"
           },
+          "passage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdeePassage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional: markierte Textstelle, zählt nur mit `page_id`. Eine unbrauchbare Stelle verhindert nie das Anlegen. Seit api 29."
+          },
           "source": {
             "type": "object",
             "properties": {
@@ -1610,6 +1661,17 @@
               "null"
             ],
             "description": "Umzug an dieses Kapitel (leert `page_id`). `page_id: null` UND `chapter_id: null` zusammen = zurück zur Buch-Idee."
+          },
+          "passage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdeePassage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Textstelle setzen, `null` löst sie. Ohne das Feld fällt sie bei einem Umzug weg und bleibt sonst stehen. Seit api 29."
           }
         },
         "description": "Alle Felder optional, mindestens eines. Umzug nur, solange die Idee offen ist und bleibt (`offen`/`in_arbeit`)."

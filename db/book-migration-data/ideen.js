@@ -25,11 +25,13 @@
 // auf IDs der Quellinstanz und sperrte dort sonst einen fremden Befund.
 //
 // Die Fälligkeit (`due_date`) reist mit; ein kaputter Tag kommt als «ohne
-// Termin» an, statt die Idee am CHECK scheitern zu lassen.
+// Termin» an, statt die Idee am CHECK scheitern zu lassen. Ebenso die Textstelle
+// (`passage_*`): Block-IDs reisen mit dem Abschnittstext, eine unbrauchbare faellt weg.
 
 const { db } = require('../connection');
 const { normalizeIdeeStatus, normalizeIdeeSource } = require('../../lib/ideen-status');
 const { isValidIsoDay } = require('../../lib/iso-day');
+const { normalizeIdeePassage } = require('../../lib/idee-passage');
 const { parseRank } = require('../../lib/restore-fields');
 
 function _now() { return new Date().toISOString(); }
@@ -41,17 +43,19 @@ const IDEEN_QUERIES = {
 
 function restoreIdeen(arr, { bookId, email, pageOf, chapterOf }) {
   const insIdee = db.prepare(`INSERT INTO ideen
-    (book_id,page_id,chapter_id,user_email,content,status,status_at,due_date,sort_order,created_at,anchored_at,updated_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`);
+    (book_id,page_id,chapter_id,user_email,content,status,status_at,due_date,sort_order,created_at,anchored_at,updated_at,passage_quote,passage_bid,passage_start)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
   const ideeMap = new Map();
   for (const r of arr('ideen')) {
     let pid = null; let cid = null;
     if (r.page_id != null) { pid = pageOf(r.page_id); if (!pid) continue; }
     else if (r.chapter_id != null) { cid = chapterOf(r.chapter_id); if (!cid) continue; }
     const status = normalizeIdeeStatus(r.status ?? (r.erledigt ? 'erledigt' : 'offen'));
+    const passage = pid ? normalizeIdeePassage({ quote: r.passage_quote, bid: r.passage_bid, start: r.passage_start }) : null;
     const res = insIdee.run(bookId, pid, cid, email, r.content, status, r.status_at ?? r.erledigt_at ?? null,
       isValidIsoDay(r.due_date) ? r.due_date : null, parseRank(r.sort_order) ?? 0,
-      r.created_at || _now(), r.anchored_at || r.created_at || _now(), r.updated_at || _now());
+      r.created_at || _now(), r.anchored_at || r.created_at || _now(), r.updated_at || _now(),
+      passage?.quote ?? null, passage?.bid ?? null, passage?.start ?? null);
     ideeMap.set(r.id, res.lastInsertRowid);
   }
   const insSource = db.prepare('INSERT INTO idea_sources (idea_id,kind,ref,created_at) VALUES (?,?,NULL,?)');

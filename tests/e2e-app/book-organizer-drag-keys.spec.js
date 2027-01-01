@@ -65,7 +65,7 @@ test('Neuaufbau mitten im Ziehen wartet bis zum Loslassen', async ({ page }) => 
   const end = await listState(page, chapterId);
   expect(end.dupes, 'keine doppelten Zeilen').toBe(0);
   expect(end.dom, 'DOM folgt dem Modell').toEqual(end.model);
-  expect(end.nav, 'Sidebar folgt dem Modell').toEqual(end.model);
+  expect(end.nav, 'Seitenbaum folgt dem Modell').toEqual(end.model);
   expect(end.model.indexOf(pageIds[0]), 'D1 ist gewandert').toBeGreaterThan(0);
 
   guard.assertClean('drag survives rerender');

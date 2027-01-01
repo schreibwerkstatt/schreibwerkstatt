@@ -191,7 +191,7 @@ function chapterChain(chapterId, chapterLanes) {
 // wer „Bahnhof" sucht, meint ebenso die Ideen im Abschnitt „Am Bahnhof" wie die
 // mit dem Wort im Text. Gelesen werden die Namen aus der Zeile (Server-JOIN),
 // nicht aus dem Baum — die Zeile ist, was die Karte auch anzeigt.
-// Gefaltet wie die Sidebar-Suche (tree/search.js#searchFold): «zurich» findet
+// Gefaltet wie die Seitenbaum-Suche (tree/search.js#searchFold): «zurich» findet
 // «Zürich», «strasse» findet «Straße». `q` kommt schon gefaltet (foldQuery).
 function matchesQuery(idee, q) {
   if (!q) return true;

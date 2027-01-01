@@ -20,7 +20,7 @@ import { startWerkstattJobPoll, reattachWerkstattJob } from './job-poll.js';
 import { werkstattErrorText } from './crud.js';
 
 export const bogenMethods = {
-  // Kapitel in Lesereihenfolge (depth-first) aus dem Sidebar-Tree — nur echte
+  // Kapitel in Lesereihenfolge (depth-first) aus dem Seitenbaum — nur echte
   // Kapitel, wortgleich mit dem Motiv-Band: `occChapters` kennt nur echte
   // chapter_ids, Solo-Seiten fallen server-seitig raus.
   arcChapters() {

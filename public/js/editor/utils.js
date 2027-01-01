@@ -55,7 +55,7 @@ export function placeCaretAfter(node) {
 
 // Aktuelle Selektions-/Caret-Range, sofern sie IM Edit-Feld liegt — sonst null.
 // Der Containment-Test ist Pflicht, weil `document.getSelection()` global ist
-// und auch eine Auswahl in Sidebar, Modal oder Chat liefert.
+// und auch eine Auswahl im Seitenbaum, Modal oder Chat liefert.
 export function caretRangeIn(editEl) {
   if (!editEl) return null;
   const sel = document.getSelection();

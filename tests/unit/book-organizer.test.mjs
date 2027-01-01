@@ -2,9 +2,9 @@
 //
 // Der Fokus liegt auf der Ordnungs-Invariante von nav.tree: flach, aber
 // DEPTH-FIRST (Solo-Seiten zuerst, Sub-Kapitel direkt hinter ihrem Parent).
-// Die Sidebar rendert in Array-Reihenfolge (app.js#filteredTree filtert nur) —
+// Der Seitenbaum rendert in Array-Reihenfolge (app.js#filteredTree filtert nur) —
 // ein globaler Sort nach `priority` (Position INNERHALB des Parents) reisst
-// Sub-Kapitel aus ihrem Parent und war die Ursache scrambelnder Sidebars.
+// Sub-Kapitel aus ihrem Parent und war die Ursache scrambelnder Seitenbäume.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -191,7 +191,7 @@ test('_buildTreeFromWorkstate: Solo-Seiten zuerst, im Kapitel Abschnitte vor Unt
   seedNav();
   const card = makeCard();
   card._snapshotFromNav();
-  // Kanonische Reihenfolge des Servers (db/book-order.js) = Anzeige in Sidebar
+  // Kanonische Reihenfolge des Servers (db/book-order.js) = Anzeige im Seitenbaum
   // und Organizer: eigene Abschnitte eines Kapitels VOR seinen Unterkapiteln.
   assert.deepEqual(card._buildTreeFromWorkstate(), [
     { type: 'page', id: 900 },
@@ -300,7 +300,7 @@ test('Mirror: kapitellose Abschnitte tragen chapter_id null, Umhaengen klappt di
   } finally { delete rootStub._persistTreeOpenState; }
 });
 
-test('chapterPageTotal zaehlt den ganzen Unterbaum (wie das Sidebar-Tag)', () => {
+test('chapterPageTotal zaehlt den ganzen Unterbaum (wie das Seitenbaum-Tag)', () => {
   seedNav();
   const card = makeCard();
   card._snapshotFromNav();
@@ -536,7 +536,7 @@ test('waehrend eines Flights zeichnet _pushUndo nichts auf', () => {
   assert.equal(card._undoStack.length, 0);
 });
 
-// Fremd-Änderungen (Sidebar, Collab) laufen nicht durch die History. Ein Record,
+// Fremd-Änderungen (Seitenbaum, Collab) laufen nicht durch die History. Ein Record,
 // der danach nicht mehr zum Bestand passt, darf nicht eingespielt werden —
 // sonst geht ein Order-PUT mit fehlenden/toten IDs raus (Server: MISSING_*).
 test('Reorder-Undo mit veraltetem Snapshot leert die History statt einzuspielen', async () => {
@@ -617,7 +617,7 @@ test('Reorder-Undo uebernimmt die aktuellen Namen statt der aus dem Snapshot', a
   const card = makeSeededCard();
   const before = card._snapshotWorkstate();
   card.workTree[0].pages.reverse();
-  // Umbenennung ausserhalb des Organizers (Sidebar/Editor) nach dem Reorder.
+  // Umbenennung ausserhalb des Organizers (Seitenbaum/Editor) nach dem Reorder.
   card.workTree[0].pages.find(p => p.id === 901).name = 'S1 neu';
   card.workTree[0].name = 'Eins neu';
   navStore.pages.find(p => p.id === 901).name = 'S1 neu';

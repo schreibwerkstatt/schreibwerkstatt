@@ -120,7 +120,7 @@ export const bookCreateMethods = {
       this.bookCreateCategoryId = '';
       await app.loadBooks({ fresh: true });
       // Ins neue Buch wie beim Beispielbuch über den Hash: `_applyHash` lädt den
-      // (leeren) Baum und öffnet die Übersicht; die Sidebar bietet dort «Erstes
+      // (leeren) Baum und öffnet die Übersicht; der Seitenbaum bietet dort «Erstes
       // Kapitel anlegen». Buchtyp/Sprache sind schon gesetzt — die Settings
       // wären ein Umweg vor der ersten Zeile.
       window.location.hash = '#book/' + created.id;

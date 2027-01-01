@@ -45,9 +45,8 @@
             <span class="card-form-hint" x-text="(bookSettingsStilprofil || '').length + ' / 6000'"></span>
           </div>
           <p class="card-form-error" x-show="stilprofilError" x-text="stilprofilError" x-cloak></p>
-          <!-- Laufender KI-Lauf: Fortschritt + Abbrechen. -->
-          <div x-job-progress="{ active: stilprofilGenerating, progress: stilprofilProgress, status: stilprofilStatus,
-                                 fallback: 'book.settings.stilprofil.generating', timer: '_stilprofilPollTimer' }"></div>
+          <!-- Laufender KI-Lauf (x-job-progress). -->
+          <div x-job-progress="{ active: stilprofilGenerating, progress: stilprofilProgress, status: stilprofilStatus }"></div>
           <!-- KI-Ergebnis als Vorschlag (DESIGN.md „Chat-Vorschlagskarte"): Übernehmen
                setzt den Feldwert wie eine Handeingabe (ungespeichert), Verwerfen schliesst. -->
           <template x-if="stilprofilSuggestion">

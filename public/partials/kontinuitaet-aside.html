@@ -3,12 +3,15 @@
      public/js/cards/kontinuitaet-aside-card.js. Sichtbarkeit am Root (asideSlot ===
      'kontinuitaet', abgeleitet showKontinuitaetAsideCard). Teilt die Leiste mit
      Abschnitts-Chat, Ideen, Referenz und Ablage (layout/aside-split.css). -->
-<div class="card card--kontinuitaet-aside aside-split-aside" id="kontinuitaet-aside-card"
-     x-data="kontinuitaetAsideCard" x-show="$app.showKontinuitaetAsideCard" x-cloak>
+<div class="card card--kontinuitaet-aside aside-split-aside" id="kontinuitaet-aside-card" :class="{ 'aside-split-aside--top': $app.asideTop === 'kontinuitaet' }"
+     x-data="kontinuitaetAsideCard" x-show="$app.kontinuitaetAsideVisible" x-cloak>
   <div class="card-header">
     <div class="card-header-titlebar">
       <span class="card-eyebrow" x-text="$app.currentPage?.name || ''"></span>
-      <span class="card-title" x-text="$app.t('kontinuitaet.title')"></span>
+      <div class="aside-title-row" x-data="{ asideHere: 'kontinuitaet' }">
+        <span class="card-title" x-text="$app.t('kontinuitaet.title')"></span>
+        <!-- @include aside-picker -->
+      </div>
       <span class="card-subline" x-show="$store.kontinuitaet.openCount($app.currentPage?.id) > 0"
             x-text="$app.t('kontinuitaet.openCount', { n: $store.kontinuitaet.openCount($app.currentPage?.id) })"></span>
     </div>

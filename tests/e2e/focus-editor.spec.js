@@ -1317,7 +1317,7 @@ test('Editor-Focus per KLICK nach Blur → kein Recenter (Pointer-Schonfrist)', 
   // Gegenstück zum Modal-Szenario darüber: kommt der Fokus von einem Klick,
   // ist die Caret-Position eine absichtliche Wahl des Users und darf nicht auf
   // den Anker gerissen werden. Der Fall entsteht bei jedem Klick in den Editor
-  // nach einem Ausflug (Sidebar, Topbar, Modal) und beim Gutter-Klick, der
+  // nach einem Ausflug (Seitenbaum, Topbar, Modal) und beim Gutter-Klick, der
   // `container.focus()` selbst aufruft.
   //
   // Die Schonfrist hing bisher allein am `selectionchange`; `focus` läuft davor

@@ -458,7 +458,7 @@ export function registerBookSettingsCard() {
       if (t === 'expose') return this.onExposeJobFinished(detail);
       if (!this._isFormBook(detail.bookId)) return;
       // Blog-Sync: Status nachladen, lokale Job-IDs nullen. Import/Pull legen
-      // Abschnitte + Kapitel an → Sidebar-Tree neu laden.
+      // Abschnitte + Kapitel an → Seitenbaum neu laden.
       if (t === 'blog-import' || t === 'blog-pull' || t === 'blog-push' || t === 'blog-reconcile' || t === 'blog-repull') {
         this.blogImportJobId = null;
         this.blogPullJobId = null;

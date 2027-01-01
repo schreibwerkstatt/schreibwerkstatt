@@ -19,7 +19,7 @@
   /* `.page-item` ist ein echter Link (sidebar.html) — Link-Optik abstellen. */
   text-decoration: none;
 }
-/* Inhaltsangabe als Unterzeile (Schalter in der Seitenleiste, tree/summaries.js):
+/* Inhaltsangabe als Unterzeile (Schalter im Seitenbaum, tree/summaries.js):
    volle Breite unter Name + Plaketten, höchstens zwei Zeilen. */
 .page-item-summary {
   grid-column: 1 / -1;
@@ -65,7 +65,7 @@
 /* Live-Presence: anderer User editiert gerade diese Seite (Heartbeat <90s).
    Initialen-Bubble; --avatar-hue pro User aus userAvatarHue(email).
    Die Pips einer Zeile stehen in einer Gruppe, die umbricht: ein Pip je
-   Gerät, und viele davon dürfen die Zeile nie über die Seitenleiste (bei
+   Gerät, und viele davon dürfen die Zeile nie über den Seitenbaum (bei
    schmalem Fenster: über das Fenster) hinausschieben. Höchstens vier Pips je
    Zeile, damit der Abschnittsname den Platz behält. */
 .presence-pips {

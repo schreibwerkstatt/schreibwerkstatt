@@ -115,6 +115,7 @@ function _syntheticRow(op) {
     chapter_id: b.chapter_id ?? null, chapter_name: null, content: b.content,
     status: r?.status || b.status || 'offen', status_at: r?.status_at ?? null, sort_order: r?.sort_order || 0,
     due_date: b.due_date || null,
+    passage: b.page_id != null ? b.passage || null : null,
     created_at: r?.created_at || op.createdAt, updated_at: op.createdAt, links: [],
     sources: _pendingSources(b, op.createdAt), pending: true,
   };
@@ -222,7 +223,15 @@ function _withFields(base, fields) {
   const out = { ...base, ...fields };
   if ('page_id' in fields && !('chapter_id' in fields)) delete out.chapter_id;
   if ('chapter_id' in fields && !('page_id' in fields)) delete out.page_id;
+  if (_leavesPage(base, out, fields)) delete out.passage;
   return out;
+}
+
+// Die Textstelle (`passage`) gehört zum Abschnitt: wechselt er, ohne dass der Write
+// eine neue mitbringt, fällt sie weg — wie auf dem Server (db/ideen.js#updateIdee).
+function _leavesPage(before, after, fields) {
+  return !('passage' in fields) && ('page_id' in fields || 'chapter_id' in fields)
+    && String(before.page_id ?? '') !== String(after.page_id ?? '');
 }
 
 function _assumePatched(idee, fields) {
@@ -236,6 +245,7 @@ export function patchedIdeeRow(idee, fields) {
   const row = { ...idee, ...fields };
   if ('page_id' in fields && !('chapter_id' in fields)) row.chapter_id = null;
   if ('chapter_id' in fields && !('page_id' in fields)) row.page_id = null;
+  if (_leavesPage(idee, row, fields)) row.passage = null;
   if (fields.status && fields.status !== idee.status) row.status_at = _nowIso();
   return row;
 }
@@ -358,11 +368,12 @@ function _patchGroups(fields) {
   const move = {};
   for (const k of ['page_id', 'chapter_id']) if (k in fields) move[k] = fields[k];
   const hasMove = Object.keys(move).length > 0;
+  if (hasMove && 'passage' in fields) move.passage = fields.passage;
   const closing = 'status' in fields && !IDEE_OPEN_STATUSES.includes(fields.status);
   if (hasMove && closing) groups.push(move);
   if ('status' in fields) groups.push({ status: fields.status });
   if (hasMove && !closing) groups.push(move);
-  const known = new Set(['content', 'status', 'page_id', 'chapter_id']);
+  const known = new Set(['content', 'status', 'page_id', 'chapter_id', ...(hasMove ? ['passage'] : [])]);
   const rest = Object.fromEntries(Object.entries(fields).filter(([k]) => !known.has(k)));
   if (Object.keys(rest).length) groups.push(rest);
   return groups;

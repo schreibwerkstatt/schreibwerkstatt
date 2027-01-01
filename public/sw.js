@@ -544,7 +544,7 @@ const CONTENT_NOTIFY_REGEX = /^\/content\/(?:books|books\/\d+\/tree|pages\/\d+)$
 
 // Meldet den Tabs, dass die Hintergrund-Revalidierung dieses Pfads einen ANDEREN
 // Inhalt ergeben hat als der Cache-Hit, den sie gerade rendern. Ohne Meldung
-// fuellt SWR nur den Cache, nicht die schon gerenderte Sidebar — erst der
+// fuellt SWR nur den Cache, nicht den schon gerenderten Seitenbaum — erst der
 // ZWEITE Reload zeigte den aktuellen Stand.
 function notifyContentUpdated(pathname) {
   return postToClients({ type: 'content-updated', path: pathname });
@@ -740,7 +740,7 @@ async function handleConfig(req, event) {
 //    lassen den Cache stehen — und weil `/content/*` SWR ist, kommt der erste
 //    Render nach dem Anmelden dann aus einer beliebig alten Kopie: der Baum
 //    zeigt die Seiten des letzten Besuchs, und der Hintergrund-Revalidate
-//    fuellt nur den Cache, nicht die schon gerenderte Sidebar.
+//    fuellt nur den Cache, nicht den schon gerenderten Seitenbaum.
 //
 // Geleert statt umgangen: ein leerer Cache laesst SWR ans Netz gehen und FUELLT
 // sich dabei wieder — ein `__fresh=1` waere zwar auch frisch, liesse die

@@ -13,9 +13,8 @@
           <span class="muted-msg" x-show="exposeUnchanged && !exposeGenerating" x-text="$app.t('expose.unchanged')"></span>
         </div>
         <p class="card-form-error" x-show="exposeError" x-text="exposeError"></p>
-        <!-- Laufender KI-Lauf: Fortschritt + Abbrechen. -->
-        <div x-job-progress="{ active: exposeGenerating, progress: exposeProgress, status: exposeStatus,
-                               fallback: 'expose.generating', timer: '_exposePollTimer' }"></div>
+        <!-- Laufender KI-Lauf (x-job-progress). -->
+        <div x-job-progress="{ active: exposeGenerating, progress: exposeProgress, status: exposeStatus }"></div>
       </section>
 
       <section class="settings-section">

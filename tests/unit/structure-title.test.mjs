@@ -1,5 +1,5 @@
 // Browser-Regel (public/js/structure-title.js: Share-Reader, Bucheditor,
-// Sidebar) und Server-Regel (lib/export-builders/shared.js: PDF/Word) fuer
+// Seitenbaum) und Server-Regel (lib/export-builders/shared.js: PDF/Word) fuer
 // "Abschnitt heisst wie sein Kapitel" muessen deckungsgleich bleiben — sonst
 // zeigt derselbe Buchstand je Ausgabe eine andere Gliederung.
 import test from 'node:test';

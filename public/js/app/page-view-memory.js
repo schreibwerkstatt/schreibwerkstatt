@@ -15,8 +15,8 @@ const KEY = 'page_view_memory';
 const MAX_PAGES = 100;
 const ASIDE_SLOTS = ['chat', 'ideen', 'reference', 'kontinuitaet', 'peek'];
 
-/** Partial einer Leiste. Gleichnamig bis auf zwei. */
-export const asidePartial = (slot) => ({ kontinuitaet: 'kontinuitaet-aside', peek: 'section-peek' }[slot] || slot);
+/** Partial einer Leiste. Gleichnamig bis auf drei. */
+export const asidePartial = (slot) => ({ kontinuitaet: 'kontinuitaet-aside', peek: 'section-peek', ablage: 'ablage-panel' }[slot] || slot);
 
 const SCROLL_RETRY_MS = 60;
 const SCROLL_LIMIT_MS = 3000;

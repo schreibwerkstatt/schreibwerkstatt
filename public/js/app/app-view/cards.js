@@ -174,6 +174,7 @@ export const cardsMethods = {
 
   // Seiten-Ideen: lebt parallel zum Editor wie Seiten-Chat, in derselben Leiste.
   async toggleIdeenCard() {
+    if (this._asideFromBehindAblage('ideen')) return;
     if (this.showIdeenCard && this.ideenScope === 'page') {
       return this.closeAside('ideen');
     }
@@ -212,7 +213,7 @@ export const cardsMethods = {
     await this._openAside('ideen', () => { this.ideenScope = 'chapter'; this.ideenChapterId = cid; });
   },
 
-  // Sprung von einem Seiten-Indikator (Sidebar/Editor) in die Recherche-Karte,
+  // Sprung von einem Seiten-Indikator (Seitenbaum/Editor) in die Recherche-Karte,
   // vorgefiltert auf die verknüpften Schnipsel dieser Seite. Recherche ist eine
   // exklusive Hauptkarte → öffnen schliesst den Editor (anders als Ideen-Slot).
   async openRechercheForPage(pageId) {
@@ -252,7 +253,7 @@ export const cardsMethods = {
       await this.selectPage(page);
       if (this.currentPage?.id !== pid) return; // Wechsel abgelehnt (offene Eingaben)
     }
-    if (!(this.showIdeenCard && this.ideenScope === 'page')) {
+    if (!(this.ideenCardVisible && this.ideenScope === 'page')) {
       await this.toggleIdeenCard();
     }
   },
@@ -283,7 +284,6 @@ export const cardsMethods = {
     }
     if (!this.currentPage) return false;
     if (!(await this._openAside('chat'))) return false;
-    this.logAuditEvent?.('chatOpened', { book: this.$store.nav.selectedBookId, page: this.currentPage.id });
   },
 
   // Frage in ein neues Gespräch des Abschnitts-Chats legen (Eingabefeld, nicht
@@ -317,6 +317,7 @@ export const cardsMethods = {
   // Kein currentPage-Zwang — der Buch-Scope funktioniert auch ohne offene Seite;
   // erreichbar ist der Toggle ohnehin nur aus der Editor-Toolbar.
   async toggleReferenceCard() {
+    if (this._asideFromBehindAblage('reference')) return;
     if (this.showReferenceCard) {
       return this.closeAside('reference');
     }
@@ -326,6 +327,7 @@ export const cardsMethods = {
   // Kontinuitäts-Slot: offene Befunde des Abschnitts (book/kontinuitaet-aside.js).
   // Die Hauptkarte mit allen Befunden ist toggleKontinuitaetCard.
   async toggleKontinuitaetAsideCard() {
+    if (this._asideFromBehindAblage('kontinuitaet')) return;
     if (this.showKontinuitaetAsideCard) {
       return this.closeAside('kontinuitaet');
     }
@@ -336,6 +338,7 @@ export const cardsMethods = {
   // «Abschnitt daneben»: ein zweiter Abschnitt zum Lesen neben dem Text
   // (cards/section-peek-card.js). Bleibt beim Abschnittswechsel stehen.
   async toggleSectionPeekCard() {
+    if (this._asideFromBehindAblage('peek')) return;
     if (this.showSectionPeekCard) {
       return this.closeAside('peek');
     }
@@ -348,7 +351,7 @@ export const cardsMethods = {
   async openSectionPeek(pageId) {
     if (!this.canOpenPageAside('peek')) return;
     await openCardWith(CARD_REQUEST.SECTION_PEEK, String(pageId),
-      this.showSectionPeekCard ? null : () => this.toggleSectionPeekCard());
+      this.peekCardVisible ? null : () => this.toggleSectionPeekCard());
     this.focusPageAside('peek');
   },
 

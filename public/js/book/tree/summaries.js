@@ -1,5 +1,5 @@
 // Inhaltsangaben je Abschnitt in der Gliederung (docs/inhaltsangaben.md): Tooltip
-// am Abschnittsnamen, auf Wunsch als Unterzeile (Schalter im Kopf der Seitenleiste,
+// am Abschnittsnamen, auf Wunsch als Unterzeile (Schalter im Kopf des Seitenbaums,
 // Wahl in localStorage). Geteilt mit Bucheditor-Gliederung und Buchorganizer —
 // alle lesen `pageSummaryText(id)` aus derselben Root-Map.
 //

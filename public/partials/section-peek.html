@@ -3,11 +3,16 @@
      Sichtbarkeit am Root (asideSlot === 'peek', abgeleitet showSectionPeekCard).
      Teilt die Leiste mit Abschnitts-Chat, Ideen, Referenz, Ablage und Kontinuität
      (layout/aside-split.css). Nie schreibend. -->
-<div class="card card--section-peek aside-split-aside" id="section-peek-card"
-     x-data="sectionPeekCard" x-show="$app.showSectionPeekCard" x-cloak @keydown="onPeekKeydown($event)">
+<div class="card card--section-peek aside-split-aside" id="section-peek-card" :class="{ 'aside-split-aside--top': $app.asideTop === 'peek' }"
+     x-data="sectionPeekCard" x-show="$app.peekCardVisible" x-cloak @keydown="onPeekKeydown($event)">
   <div class="card-header">
+    <!-- Oben das Buch: Kapitel und Abschnitt stehen darunter im Auswahlfeld. -->
     <div class="card-header-titlebar">
-      <span class="card-title" x-text="$app.t('sectionPeek.title')"></span>
+      <span class="card-eyebrow" x-text="$app.selectedBookName || '–'"></span>
+      <div class="aside-title-row" x-data="{ asideHere: 'peek' }">
+        <span class="card-title" x-text="$app.t('sectionPeek.title')"></span>
+        <!-- @include aside-picker -->
+      </div>
     </div>
     <div class="card-actions">
       <button type="button" class="icon-btn icon-btn--ghost" data-hotkey="peekPrev" @click="peekStep(-1)" :disabled="!peekNeighbor(-1)"

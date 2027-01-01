@@ -86,7 +86,7 @@ function register(router) {
   // DELETE /content/chapters/:chapter_id — loescht das Kapitel hart (kein
   // Papierkorb). Sein Inhalt bleibt an Ort und Stelle: Unterkapitel ruecken in
   // seine Luecke, Abschnitte zum Elternkapitel bzw. zu den Abschnitten ohne
-  // Kapitel (lib/content-store#deleteChapter). Seitenleiste und Buchorganizer
+  // Kapitel (lib/content-store#deleteChapter). Seitenbaum und Buchorganizer
   // bieten Loeschen nur fuer leere Kapitel an.
   router.delete('/chapters/:chapter_id', async (req, res) => {
     const chapterId = toIntId(req.params.chapter_id);

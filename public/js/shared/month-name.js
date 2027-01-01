@@ -1,6 +1,6 @@
 // Monatsnamen DE/EN: Erkennung (Ordner-, Datei-, Kapitelnamen) und Anzeige der
 // Monats-Unterkapitel eines Tagebuchs ("2020 November"). Ein Ort für Browser
-// (Sidebar-Kalender, diary-calendar.js) und Server (Ordner-Import,
+// (Seitenbaum-Kalender, diary-calendar.js) und Server (Ordner-Import,
 // lib/import-parsers/date-detect.js + diary-path.js lesen dieses Modul per
 // require). Pur: kein DOM, kein Top-Level-await.
 

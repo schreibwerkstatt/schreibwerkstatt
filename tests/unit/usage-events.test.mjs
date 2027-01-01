@@ -503,6 +503,7 @@ test('Fensteraufteilung: Paar als Werkzeug, Aktionen als Zeilen', async () => {
   assert.deepEqual(panelsOf({}), ['chat']);
   assert.deepEqual(panelsOf({ asideSecond: 'ideen' }), ['chat', 'ideen', 'pair']);
   assert.deepEqual(panelsOf({ ablageDock: () => 'notebook' }), ['chat', 'ablage', 'pair-ablage']);
+  assert.deepEqual(panelsOf({ asideSecond: 'ideen', asideBehindAblage: 'ideen', ablageDock: () => 'notebook' }), ['chat', 'ablage', 'pair-ablage'], 'verdeckte Ideen zählen nicht');
   assert.deepEqual(panelsOf({ editorAsideOpen: false, ablageDock: () => 'top' }), ['ablage']);
   assert.deepEqual(panelsOf({ editorAsideOpen: false, ablageDock: () => 'notebook' }), ['ablage'], 'allein in der Spalte ist kein Paar');
   assert.deepEqual(panelsOf({ asideSecond: 'ideen', editorAsideOpen: false }), []);

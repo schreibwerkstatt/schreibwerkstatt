@@ -120,7 +120,7 @@ function _loadSlice(slice, ctx) {
 // Anlass eines pages-Cache-Abgleichs fürs Log. Der Client schickt ihn als
 // `?source=` (public/js/book/tree/load.js#loadPages); nur bekannte Werte landen
 // wörtlich im Log, alles andere als `unbekannt` — der Query-Parameter ist
-// User-Eingabe. `manual` = Neu-laden-Knopf der Sidebar (public/partials/sidebar.html).
+// User-Eingabe. `manual` = Neu-laden-Knopf des Seitenbaums (public/partials/sidebar.html).
 // Ohne Parameter (Kaltstart, Organizer, Karte ohne Baum) `ohne`.
 const PAGES_CACHE_SOURCES = new Set(['manual', 'bookSwitch', 'wake', 'job', 'login']);
 

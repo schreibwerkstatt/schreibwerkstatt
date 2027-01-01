@@ -1,0 +1,57 @@
+<!-- Menü am Titel einer Leiste neben dem Notebook-Editor (Fragment, string-seitiger
+     @include in `.aside-title-row`): was in dieser Hälfte steht, was dazu aufgeht,
+     kurz gross, Höhe der beiden Hälften, nach oben/unten. Die Einbettung bindet `asideHere` (Name der Leiste) per x-data.
+     Einträge und Wirkung: public/js/app/app-view/aside-areas.js. -->
+<span class="aside-picker" x-data="menu()" x-show="$app.asideMenuShown(asideHere)">
+  <button type="button" class="icon-btn icon-btn--ghost" x-bind="trigger" aria-haspopup="menu" :class="{ 'is-active': open }"
+          :data-tip="$app.t('aside.picker')" :aria-label="$app.t('aside.picker')">
+    <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-down"/></svg>
+  </button>
+  <div class="context-menu context-menu--dropdown" x-bind="panel" x-cloak>
+    <template x-for="it in (open ? $app.asideMenu(asideHere) : [])" :key="it.key">
+      <div role="none">
+        <template x-if="it.slot">
+          <button type="button" class="context-menu-item context-menu-item--icon" role="menuitemradio"
+                  :class="{ 'context-menu-item--on': it.on }" :aria-checked="it.on ? 'true' : 'false'"
+                  @click="$app.placeAside(it.slot, it.area)">
+            <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + it.icon"/></svg>
+            <span x-text="it.label"></span>
+          </button>
+        </template>
+        <template x-if="it.key === 'zoom'">
+          <button type="button" class="context-menu-item context-menu-item--icon" role="menuitemcheckbox"
+                  :class="{ 'context-menu-item--on': it.on }" :aria-checked="it.on ? 'true' : 'false'"
+                  @click="$app.toggleAsideZoom()">
+            <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + it.icon"/></svg>
+            <span x-text="it.label"></span>
+            <span class="context-menu-kbd" x-text="it.keys"></span>
+          </button>
+        </template>
+        <template x-if="it.key === 'move'">
+          <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" @click="$app.swapAsides()">
+            <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + it.icon"/></svg>
+            <span x-text="it.label"></span>
+          </button>
+        </template>
+        <template x-if="it.key === 'split'">
+          <div class="context-menu-row aside-picker-split" role="group" :aria-label="it.label">
+            <span class="context-menu-header context-menu-header--inline" aria-hidden="true" x-text="it.label"></span>
+            <template x-for="s in it.levels" :key="s.level">
+              <button type="button" class="icon-btn icon-btn--ghost" role="menuitemradio" data-hotkey="asideSplit" :data-hotkey-label="it.label"
+                      :class="{ 'is-active': s.on }" :aria-checked="s.on ? 'true' : 'false'" :data-tip="s.label" :aria-label="s.label"
+                      @click="$app.setAsideSplit(s.level)">
+                <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + s.icon"/></svg>
+              </button>
+            </template>
+          </div>
+        </template>
+        <template x-if="it.key === 'sep'">
+          <div class="context-menu-sep" role="separator"></div>
+        </template>
+        <template x-if="it.key === 'head'">
+          <div class="context-menu-header context-menu-header--inline" x-text="it.label"></div>
+        </template>
+      </div>
+    </template>
+  </div>
+</span>

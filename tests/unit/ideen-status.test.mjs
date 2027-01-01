@@ -41,7 +41,7 @@ test('Stufen pro Buch: «offen» und «erledigt» fest, die übrigen schaltbar �
 
 test('Stufen: „offen" schliesst verworfen aus', () => {
   // Die zentrale Aussage der Achse. Waere `verworfen` offen, setzte eine
-  // fallengelassene Idee eine Sidebar-Plakette und ginge als Absicht des Autors
+  // fallengelassene Idee eine Seitenbaum-Plakette und ginge als Absicht des Autors
   // in den Seiten-Chat-Prompt.
   assert.ok(server.isOpenIdeeStatus('offen'));
   assert.ok(server.isOpenIdeeStatus('in_arbeit'));

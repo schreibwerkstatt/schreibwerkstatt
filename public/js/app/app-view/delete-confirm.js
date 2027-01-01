@@ -1,6 +1,6 @@
 // Teil von appViewMethods (siehe Facade app-view.js).
 // Lösch-Rückfragen für Abschnitt und Kapitel: EIN Wortlaut für alle Löschorte
-// (Seitenleiste, Editor, Buchorganizer). Eigene Methoden, damit der Aufrufer erst
+// (Seitenbaum, Editor, Buchorganizer). Eigene Methoden, damit der Aufrufer erst
 // fragen und danach seine Speicher-Sperre setzen kann
 // (book-organizer/crud.js#deletePage).
 //

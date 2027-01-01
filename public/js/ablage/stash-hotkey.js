@@ -6,6 +6,7 @@
 // Fläche und aus Textfeldern der reine Text — ihr Markup (Knöpfe, Chips) gehört
 // nicht in ein Manuskript. Nicht im Focus-Editor (hat keine Ablage).
 
+import { dialogOpen } from '../app/pane-focus.js';
 import { chatSelection } from '../chat/chat-idee-selection.js';
 import { notebookReadView, withoutTodoLabels } from '../editor/notebook/read-view.js';
 import { NORMAL_SELECTOR } from '../editor/shared/active-editor.js';
@@ -75,7 +76,7 @@ export const stashHotkeyMethods = {
     if (stash) {
       event.preventDefault();
       if (!event.repeat) return stash();
-    } else if (!this.isAdminOnly) {
+    } else if (!this.isAdminOnly && !dialogOpen()) {
       event.preventDefault();
       if (!event.repeat) return this.toggleAblageAnywhere({ focus: true });
     }

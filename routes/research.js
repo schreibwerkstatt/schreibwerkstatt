@@ -261,7 +261,7 @@ router.get('/link-targets', async (req, res) => {
 });
 
 // Map page_id → Anzahl verknüpfter, offener (offen/in Arbeit), nicht-archivierter
-// Recherche-Items eines Buchs. Speist den Seiten-Indikator (Sidebar + Editor) wie /ideen/counts.
+// Recherche-Items eines Buchs. Speist den Seiten-Indikator (Seitenbaum + Editor) wie /ideen/counts.
 // Buchweit geteilt → kein user_email-Filter (anders als Ideen).
 router.get('/page-counts', (req, res) => {
   const bookId = bookScope(req, res);
@@ -281,7 +281,7 @@ router.get('/page-counts', (req, res) => {
 });
 
 // Map chapter_id → Anzahl verknüpfter, offener (offen/in Arbeit), nicht-archivierter
-// Recherche-Items eines Buchs. Speist den Kapitel-Indikator in der Sidebar (analog /page-counts).
+// Recherche-Items eines Buchs. Speist den Kapitel-Indikator im Seitenbaum (analog /page-counts).
 // Buchweit geteilt → kein user_email-Filter (anders als Ideen).
 router.get('/chapter-counts', (req, res) => {
   const bookId = bookScope(req, res);

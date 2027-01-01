@@ -203,7 +203,7 @@ test('kontinuitaetIssuesFiltered: Filterwechsel bricht den Cache', () => {
   assert.deepEqual(ctx.kontinuitaetIssuesFiltered().map(i => i.id), [2]);
 });
 
-// ── Kapitel-Review: Eignungs-Praedikat der Sidebar ─────────────────────────
+// ── Kapitel-Review: Eignungs-Praedikat des Seitenbaums ─────────────────────────
 
 function reviewCtx(stores) {
   return {

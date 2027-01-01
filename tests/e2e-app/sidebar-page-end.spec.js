@@ -1,4 +1,4 @@
-// Klebende Seitenleiste am Seitenende (layout/base.css, layout/twocolumn.css):
+// Klebender Seitenbaum am Seitenende (layout/base.css, layout/twocolumn.css):
 // der untere Rand des Body und der untere Klebe-Abstand sind derselbe Wert
 // (`--sticky-bottom`). Ist der Rand grösser, schiebt das Ende von `.layout` die
 // Leiste nach oben — bei nachladenden Listen (list-window.js) springt sie dann
@@ -127,6 +127,38 @@ for (const chat of [true, false]) {
     expect(geo).toEqual({ baum: 676, text: 676, ...(chat ? { chat: 676 } : {}) });
   });
 }
+
+// aside-drop.js: ganz oben beginnen beide unter dem App-Kopf und sind um diesen Weg kürzer.
+test('Langer Baum endet auf jeder Scrollhöhe im Fenster, bündig mit der Leiste', async ({ page }) => {
+  await openSection(page, 1400, { chat: true });
+  const geo = await page.evaluate(async () => {
+    const q = (s) => document.querySelector(s);
+    const tree = q('.layout-sidebar .page-tree');
+    const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    tree.style.minHeight = '3000px';
+    q('#editor-card').style.minHeight = '3000px';
+    for (const an of q('#chat-card').getAnimations()) an.finish();
+    const out = [];
+    for (const top of [0, 60, 1000, 0]) {
+      window.scrollTo({ top, behavior: 'instant' });
+      await frame();
+      out.push(['#partial-sidebar > .card', '#chat-card'].map(s => Math.round(q(s).getBoundingClientRect().bottom)));
+    }
+    tree.style.minHeight = '';
+    q('#editor-card').style.minHeight = '';
+    return out;
+  });
+  for (const [baum, chat] of geo) {
+    expect(baum, JSON.stringify(geo)).toBe(chat);
+    expect(Math.abs(baum - 676), JSON.stringify(geo)).toBeLessThanOrEqual(1);
+  }
+  // Die Striche beider Griffe stehen auf gleicher Höhe, in der Fenstermitte.
+  const marks = await page.evaluate(() => ['.sidebar-resize-handle', '.aside-split--on > .aside-split-handle'].map(s => {
+    const cs = getComputedStyle(document.querySelector(s), '::before');
+    return [cs.position, cs.top];
+  }));
+  expect(marks).toEqual([['sticky', '330px'], ['sticky', '330px']]);
+});
 
 test('Leiste unter dem Text (960–1279 px): der Abstand dazwischen bleibt', async ({ page }) => {
   await openSection(page, 1100, { chat: true });

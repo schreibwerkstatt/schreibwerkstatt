@@ -1,4 +1,4 @@
-// Sidebar-Suche: Enter/Pfeile lesen den Wert des Feldes, nicht den verzoegerten
+// Seitenbaum-Suche: Enter/Pfeile lesen den Wert des Feldes, nicht den verzoegerten
 // Model-Wert (x-model.debounce.200ms in sidebar-search.html). Sonst oeffnet
 // «tippen + sofort Enter» den ersten Abschnitt des ungefilterten Baums, und der
 // nachlaufende Debounce setzt die Suche nach dem Leeren wieder.

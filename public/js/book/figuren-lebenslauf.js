@@ -21,6 +21,7 @@
 import { typRank, compareNames } from './figur-typen.js';
 import { totAm } from './age-at.js';
 import { stationenAlsEreignisse } from './figure-stationen.js';
+import { rankByQuery } from '../search-rank.js';
 
 // Wie viele Spalten die Tabelle von sich aus oeffnet. Mehr als eine Handvoll
 // nebeneinander liest niemand mehr; der Rest wird zugeschaltet.
@@ -154,7 +155,7 @@ export function computeLebenslaufKandidaten(figuren, ages, { suche = '', typ = '
     if (a.anzahl !== b.anzahl) return b.anzahl - a.anzahl;
     return compareNames(a.name, b.name);
   });
-  return { liste, ohneJahr };
+  return { liste: rankByQuery(liste, suche, k => [[k.name, k.kurzname]]), ohneJahr };
 }
 
 /** Die Matrix. `ids` = ausgewaehlte Figuren-Kennungen (fig_id) in Klick-Reihenfolge;

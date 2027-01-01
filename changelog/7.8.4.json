@@ -1,0 +1,66 @@
+{
+  "version": "7.8.4",
+  "date": "2027-01-01",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Ideen merken sich die Textstelle: Markierst du im Notebook-Editor etwas und legst daraus eine Idee an, ist die Stelle gepunktet unterstrichen. Ein Klick darauf öffnet beim Lesen die Idee, «Zur Stelle im Text» führt zurück.",
+      "en": "Ideas remember their place in the text: select something in the notebook editor and add an idea from it, and the passage gets a dotted underline. While reading, click it to open the idea; the link on the idea takes you back to the passage."
+    },
+    {
+      "kind": "neu",
+      "de": "Notebook-Editor: In grossen Fenstern stehen jetzt zwei beliebige Leisten übereinander, zum Beispiel Chat und Referenz. Im Menü am Titel einer Leiste wählst du, was oben und unten steht und wie hoch es ist.",
+      "en": "Notebook editor: in large windows, any two side panels can now sit one above the other, such as chat and reference. Use the menu next to a panel's title to choose what goes where and how tall it is."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Suchfelder über Listen wie Figuren, Schauplätze oder Quellen zeigen den besten Treffer jetzt zuerst. Esc leert das Suchfeld, und du kannst gleich weitertippen.",
+      "en": "Search fields above lists such as characters, locations or sources now show the best match first. Esc clears the field so you can keep typing."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Ablage: Passagen mit Bildern zeigen kleine Vorschaubilder samt Legende. Wie viele Passagen bereitliegen, siehst du schon am Knopf oben rechts.",
+      "en": "Stash: passages with images now show small previews with their captions. The button at the top right tells you how many passages are waiting."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Ablage: Sie steht jetzt auch in mittelgrossen Fenstern neben dem Text statt darüber. Der Seitenbaum macht dafür Platz und kommt beim Schliessen zurück.",
+      "en": "Stash: in medium-sized windows, it now sits next to your text instead of on top of it. The page tree makes room and returns when you close the stash."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Laufende Analysen zeigen ihren Fortschritt als schmalen Balken am oberen Rand der Karte, der Inhalt verrutscht nicht mehr. Abbrechen kannst du in der Leiste am unteren Fensterrand.",
+      "en": "Running analyses now show their progress as a thin bar along the top of the card, so the content no longer jumps. You can cancel them in the bar at the bottom of the window."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Ausgeblendeter Seitenbaum: Ein Klick an den linken Fensterrand holt ihn zurück, auch wenn du weit nach unten gescrollt hast.",
+      "en": "Hidden page tree: click the left edge of the window to bring it back, even when you have scrolled far down."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Chats: «Frühere Gespräche» zeigt zuerst die neuesten fünf und mehr auf Klick. So bleibt mehr Platz für das laufende Gespräch.",
+      "en": "Chats: the list of earlier conversations starts with the latest five and shows more on click. That leaves more room for the current conversation."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Ereignisse, Zeitgrafik: Die Figuren sind nach dem Kapitel geordnet, in dem sie zum ersten Mal auftreten. So siehst du schneller, wer wann dazukommt.",
+      "en": "Events, timeline chart: characters are now grouped by the chapter in which they first appear. That makes it easier to see who joins the story when."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Tastenkürzel (Taste ?): Ein neuer Abschnitt «Bereiche & Leisten» zeigt den Aufbau des Fensters als Schema und alle Kürzel zum Wechseln und Vergrössern an einem Ort.",
+      "en": "Keyboard shortcuts (press ?): a new section shows the layout of the window as a diagram and gathers all shortcuts for switching and enlarging areas in one place."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Vorlesen auf dem Handy: Der Knopf weicht beim Runterscrollen aus und verdeckt keinen Text mehr. Während des Vorlesens bleibt er stehen.",
+      "en": "Read aloud on your phone: the button moves out of the way as you scroll down and no longer covers the text. It stays put while reading aloud."
+    },
+    {
+      "kind": "behoben",
+      "de": "Listen auf dem Handy: Hinter dem Löschen-Symbol schien beim seitlichen Scrollen Text durch. Es deckt ihn jetzt ganz ab.",
+      "en": "Lists on your phone: text showed through behind the delete icon when you scrolled sideways. The icon now covers it completely."
+    }
+  ]
+}

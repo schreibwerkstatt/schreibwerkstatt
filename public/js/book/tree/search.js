@@ -1,6 +1,6 @@
 import { foldText } from '../../shared/offline-search.js';
 
-// Sidebar-Suche im Seitenbaum: filtert `nav.tree` auf Treffer (Abschnitts- und
+// Suche im Seitenbaum: filtert `nav.tree` auf Treffer (Abschnitts- und
 // Kapitelnamen) und liefert Kopien, alle aufgeklappt. Konsument:
 // app.js#filteredTree. `this` = die Alpine-Komponente.
 //

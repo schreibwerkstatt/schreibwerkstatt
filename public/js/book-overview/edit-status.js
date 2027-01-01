@@ -31,7 +31,7 @@ export const editStatusMethods = {
         ? chapters.filter(c => app.chapterEditStatus(c)?.status === done).length
         : 0;
       // Final, aber offene Pendenzen: der Widerspruch, den die Kachel zeigen soll
-      // (ideenCounts = offene Ideen je Abschnitt, Sidebar-Plakette).
+      // (ideenCounts = offene Ideen je Abschnitt, Seitenbaum-Plakette).
       const finalOpen = done
         ? ids.filter(id => map?.[String(id)]?.status === done && (ideen?.[id] || 0) > 0).length
         : 0;

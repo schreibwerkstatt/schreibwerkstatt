@@ -190,7 +190,7 @@ export const hashBuildMethods = {
     if (this._hashJumpPending || this._hashJumps > 0) return;
     this._syncAnalyticsProps();
     // Jede Navigation (Abschnitt, Karte, Übersicht) schliesst die mobile
-    // Seitenleisten-Schublade — sie hat ihren Zweck erfüllt.
+    // Seitenbaum-Schublade — sie hat ihren Zweck erfüllt.
     if (newHash !== location.hash) this.closeSidebarDrawer?.();
     const cleanUrl = location.pathname + location.search;
     const firstWrite = !this._hashInitialized;

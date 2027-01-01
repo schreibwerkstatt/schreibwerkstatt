@@ -7,7 +7,7 @@
 //
 // highlight(target, indices) → escaped HTML mit <mark>-Tags um Treffer.
 
-import { escHtml } from '../utils.js';
+import { escHtml } from '../utils/escape.js';
 
 const COMBINING = /\p{M}/gu;
 

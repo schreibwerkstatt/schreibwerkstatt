@@ -43,7 +43,7 @@ export const saveSuccessMethods = {
     this._filterFindingsAfterSave(serverHtml);
     app._flushLektoratLiveApplied?.(serverHtml);
     app._syncPageStatsAfterSave?.(app.currentPage, serverHtml);
-    // Sidebar-Lektorat-Status flippt auf 'warn' (updated_at > checkedAt) — Server-Map nachladen.
+    // Seitenbaum-Lektorat-Status flippt auf 'warn' (updated_at > checkedAt) — Server-Map nachladen.
     app.refreshPageAges?.();
     // Nur den gesendeten Stand räumen: ein anderer Tab kann inzwischen einen
     // neueren Draft geschrieben haben.

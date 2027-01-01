@@ -5,7 +5,7 @@ import { claimNav } from '../nav-intent.js';
 export const shareMethods = {
 
   // Share-Link-Karte mit Prefill öffnen. Buttons im Notebook-Editor (page) und
-  // im Sidebar-Kapitel-Header (chapter) rufen das auf, damit das Create-Form
+  // im Seitenbaum-Kapitel-Header (chapter) rufen das auf, damit das Create-Form
   // direkt auf das richtige Target vorgesetzt ist. Sub-Komponente liest
   // `_shareLinksPrefill` in `onShow` und cleared.
   async openShareLinksForPage(pageId) {

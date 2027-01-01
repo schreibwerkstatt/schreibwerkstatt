@@ -11,6 +11,7 @@
 
 import { openOrClaim } from '../app/nav-intent.js';
 import { featureByKey, featureCtx, unavailabilityReasonKey } from '../cards/feature-registry.js';
+import { dialogOpen, rememberOrigin, focusOrigin } from '../app/pane-focus.js';
 import { focusWhenVisible } from '../utils/focus-when-visible.js';
 
 const BOOK_CHAT_INPUT = '#book-chat-card .chat-input';
@@ -26,7 +27,7 @@ export function isOpenChatHotkey(event) {
  * @param {KeyboardEvent} event
  * @param {object} deps
  * @param {() => boolean} deps.isOpen          Panel offen?
- * @param {() => Promise} deps.toggle          auf-/zuklappen (fokussiert beim Öffnen selbst)
+ * @param {() => Promise} deps.toggle          auf-/zuklappen (makeToggleMethod: setzt den Fokus in beide Richtungen)
  * @param {() => HTMLElement|null} deps.input  Eingabefeld des Chats
  * @param {{ el: HTMLElement|null }} deps.origin  Merkplatz: wo der Fokus vorher war
  */
@@ -37,23 +38,27 @@ export async function handleOpenChatHotkey(event, { isOpen, toggle, input, origi
   const active = document.activeElement;
   if (isOpen() && active === input()) {
     await toggle();
-    const back = origin.el;
-    origin.el = null;
-    if (back?.isConnected) back.focus({ preventScroll: true });
-    else active?.blur?.();
     return;
   }
-  origin.el = active && active !== document.body ? active : null;
-  if (isOpen()) input()?.focus();
-  else await toggle();
+  if (!isOpen()) { await toggle(); return; }
+  rememberOrigin(origin);
+  input()?.focus();
+}
+
+/** Esc im Eingabefeld: zurück an den Absprung, der Chat bleibt offen (wie im Abschnitts-Chat). */
+export function handleLeaveChatKey(event, { isOpen, input, origin }) {
+  if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+  if (!isOpen() || event.target !== input()) return;
+  event.preventDefault();
+  focusOrigin(origin);
 }
 
 /** «Kurz gross» eines Panels setzen; `null` schaltet um. Feld an den drei Werkstatt-Karten. */
-export function setPanelZoom(card, on = null) { card.chatPanelZoom = on ?? !card.chatPanelZoom; }
+export function setAsideZoom(card, on = null) { card.chatAsideZoom = on ?? !card.chatAsideZoom; }
 
 /** ⌘/Strg+Shift+Punkt: Chat-Panel neben einer Werkstatt kurz gross (wie neben dem
  *  Notebook-Editor, aside-hotkeys.js#toggleAsideZoom). Zu → geht gross auf. */
-export async function handlePanelZoomHotkey(event, { isOpen, toggle, zoom }) {
+export async function handleAsideZoomHotkey(event, { isOpen, toggle, zoom }) {
   if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.altKey || event.code !== 'Period') return;
   if (event.defaultPrevented) return;
   event.preventDefault();
@@ -70,7 +75,7 @@ export const bookChatHotkeyMethods = {
     if (!isOpenChatHotkey(event) || event.defaultPrevented) return;
     if (this.showEditorCard || this.showBookEditorCard || this.focusActive) return;
     if (PANEL_CARD_FLAGS.some(flag => this[flag])) return;
-    if (document.querySelector('dialog[open]')) return;
+    if (dialogOpen()) return;
     if (!this.showBookChatCard && unavailabilityReasonKey(featureByKey('bookchat'), featureCtx())) return;
     event.preventDefault();
     if (event.repeat) return;

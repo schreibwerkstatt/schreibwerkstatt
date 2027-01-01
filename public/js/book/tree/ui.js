@@ -1,4 +1,4 @@
-// Sidebar-Tooltip-Helper (Token-Badge + Page-Status). Halten Layout-Code aus dem
+// Seitenbaum-Tooltip-Helper (Token-Badge + Page-Status). Halten Layout-Code aus dem
 // Template fern; die im Root liegenden Show-Flags + Pos werden direkt mutiert.
 // `this` = die Alpine-Komponente.
 import { EVT } from '../../events.js';

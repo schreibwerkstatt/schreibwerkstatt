@@ -139,7 +139,7 @@ export const PROVIDERS = [
         const label = chapterLabel(root, c.id) || c.name || '';
         const m = match(q, label);
         if (!m) continue;
-        // Abschnitte im ganzen Unterbaum — wie das Kapitel-Tag der Sidebar.
+        // Abschnitte im ganzen Unterbaum — wie das Kapitel-Tag des Seitenbaums.
         const pageCount = c.pageTotal ?? (c.pages?.length || 0);
         out.push({
           key: 'chapter:' + c.id,

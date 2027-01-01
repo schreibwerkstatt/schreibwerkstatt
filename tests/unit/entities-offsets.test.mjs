@@ -8,7 +8,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-const { buildRanges, locateOffsets } = await import('../../public/js/editor/notebook/entities.js');
+const { buildRanges } = await import('../../public/js/editor/notebook/entities.js');
+const { locateOffsets } = await import('../../public/js/shared/dom-text.js');
 
 const F = (id, name) => ({ id, name, kind: 'figure' });
 

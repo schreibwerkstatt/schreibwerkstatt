@@ -1,4 +1,4 @@
-// Umfang-Schaetzwerte (Zeichen/Woerter/Tokens) der Sidebar-Plaketten und der
+// Umfang-Schaetzwerte (Zeichen/Woerter/Tokens) der Seitenbaum-Plaketten und der
 // Σ-Zeile: Server-Backfill fuer das ganze Buch plus Nachreichen fuer sichtbare
 // Zeilen. Aufrufer: tree/load.js#loadPages, tree/catchup.js#_catchUpTree.
 // `this` = die Alpine-Komponente.
@@ -12,12 +12,12 @@ const STATS_RETRY_MAX = 5;
 export const TOK_EST_REFRESH_DEBOUNCE_MS = 1000;
 
 export const treeTokenEstimateMethods = {
-  // Token-Estimates befüllen die Sidebar-Badges + Σ-Totals. Strategie:
+  // Token-Estimates befüllen die Seitenbaum-Badges + Σ-Totals. Strategie:
   //   1) Server-Backfill (`POST /sync/page-stats/:bookId`) — ein einzelner
   //      Request, Server berechnet fehlende Stats aus den Seiten und
   //      persistiert sie in `page_stats`. Erspart 429 Browser-Roundtrips bei
   //      einem grossen Buch.
-  //   2) IntersectionObserver auf den Sidebar-Items — fehlende Stats für
+  //   2) IntersectionObserver auf den Seitenbaum-Items — fehlende Stats für
   //      sichtbare Seiten werden bevorzugt nachgereicht (ids-Lazy-Pfad
   //      derselben Route), damit Badges ohne Warten auf den Vollabgleich
   //      erscheinen, sobald der User scrollt.

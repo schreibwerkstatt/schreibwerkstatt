@@ -14,7 +14,8 @@
 //      gefenstert oder steht begründet in ALLOW — so fällt eine neue Katalog-
 //      Liste auf, bevor sie in CATALOG_LISTS steht.
 //   4. Jedes gefensterte `x-for` hat in derselben Datei seinen «Weitere
-//      anzeigen»-Knopf (`listWindowRest(` + `x-list-more`).
+//      anzeigen»-Knopf (`listWindowRest(` + `x-list-more`); wächst die Liste
+//      bewusst nur auf Klick, steht sie in CLICK_ONLY und trägt kein `x-list-more`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -45,6 +46,11 @@ const CATALOG_LISTS = [
 // `datei:ausdruck` → Begründung. Nur Schleifen, die nie buchgross werden.
 const ALLOW = {
   'orte-detail.html:$store.catalog.szenen.filter(s => (s.ort_ids||[]).includes(o.id))': 'Szenen an einem einzelnen Ort, im aufgeklappten Detail',
+};
+
+// Datei → Begründung. Listen, die nur auf Klick wachsen statt beim Scrollen.
+const CLICK_ONLY = {
+  'chat-session-list.html': 'Frühere Gespräche unter dem Chat: kurze Liste zum Blättern; der Vorlauf von x-list-more lüde sie sofort ganz nach',
 };
 
 const files = readdirSync(PARTIALS).filter(f => f.endsWith('.html'));
@@ -82,10 +88,15 @@ test('x-for direkt über $store.catalog ist gefenstert oder begründet', () => {
 });
 
 test('jedes Fenster hat seinen «Weitere anzeigen»-Knopf', () => {
-  const bad = [...new Set(loops.filter(l => isWindowed(l.expr)).map(l => l.file))]
+  const windowed = [...new Set(loops.filter(l => isWindowed(l.expr)).map(l => l.file))];
+  const stale = Object.keys(CLICK_ONLY).filter(f => !windowed.includes(f));
+  assert.deepEqual(stale, [], `CLICK_ONLY-Einträge ohne gefenstertes x-for: ${stale.join(', ')}`);
+  const bad = windowed
     .filter(f => {
       const src = loops.find(l => l.file === f).src;
-      return !src.includes('listWindowRest(') || !src.includes('x-list-more=');
+      const auto = src.includes('x-list-more=');
+      const click = src.includes('@click="listWindowMore(');
+      return !src.includes('listWindowRest(') || (CLICK_ONLY[f] ? auto || !click : !auto);
     });
   assert.deepEqual(bad, [], `listWindowed ohne «Weitere anzeigen» (listWindowRest + x-list-more):\n${bad.join('\n')}`);
 });

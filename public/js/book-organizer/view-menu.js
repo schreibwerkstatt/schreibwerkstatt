@@ -1,7 +1,7 @@
 // Ansichts-Menü des Buchorganizers (view-menu.html, Vertrag in
 // public/js/view-menu.js): Inhaltsangaben unter den Abschnitten ausblenden.
 // Die Wahl gilt für alle Bücher und liegt im localStorage — getrennt vom Schalter
-// der Seitenleiste (book/tree/summaries.js): dort ist die Unterzeile von Haus aus
+// des Seitenbaums (book/tree/summaries.js): dort ist die Unterzeile von Haus aus
 // aus, hier an.
 
 const STORAGE_KEY = 'organizer.hideSummaries';

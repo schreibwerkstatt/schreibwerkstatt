@@ -3,7 +3,7 @@
 // WARUM HIER: Der SW ist auf localhost per Default aus (boot/sw-register.js) —
 // keine andere Schicht sieht, ob ein angeheftetes Buch nach einem Reload ohne
 // Netz wirklich lesbar ist. Die Unit-Tests (sw-offline-books.test.mjs) prüfen
-// die Bausteine einzeln; hier zählt die Kette: Sidebar-Knopf → SW-Sync →
+// die Bausteine einzeln; hier zählt die Kette: Seitenbaum-Knopf → SW-Sync →
 // Reload offline → Shell aus dem Precache → Baum + ein NIE geöffneter
 // Abschnitt aus dem Offline-Cache.
 //
@@ -30,7 +30,7 @@ test('angeheftetes Buch ist nach Reload ohne Netz lesbar, auch ein nie geöffnet
   await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 60000 });
   await page.waitForFunction(() => window.Alpine.store('session').offlineCapable === true);
 
-  // Buch per Sidebar-Knopf anheften und auf den fertigen Sync warten. Der
+  // Buch per Seitenbaum-Knopf anheften und auf den fertigen Sync warten. Der
   // Knopf ist der Anheft-Schalter (`aria-pressed`); sein Icon zeigt schon
   // `cloud-check`, wenn die Automatik das geöffnete Buch offline hält — darum
   // nicht übers Icon suchen. Aus demselben Grund kann `offlineBooks[id].at`

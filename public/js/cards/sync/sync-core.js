@@ -493,7 +493,7 @@ export function createSyncCard(spec) {
 
       // Push-Create kann den lokalen page_name prägen (z.B. WordPress-Datum-
       // Prefix, app-intern). Das Backend liefert `result.renamed: [{ pageId,
-      // name }]`. `loadLinks()` deckt nur die Badges — Sidebar-Tree und offener
+      // name }]`. `loadLinks()` deckt nur die Badges — Seitenbaum und offener
       // Editor-Titel zeigen sonst weiter den alten Namen. Tree via loadPages()
       // neu aufbauen; den offenen Editor-Titel (`currentPage.name`) direkt
       // nachziehen (loadPages refetcht nur den Page-Body, nicht den Namen).

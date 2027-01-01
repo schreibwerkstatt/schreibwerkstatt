@@ -90,6 +90,7 @@
         <table class="data-table data-table--dense mybooks-table"
                x-data="sortableTable({
                  rows: () => myBooksFiltered(),
+                 query: () => myBooksQuery,
                  defaultKey: 'last_activity_at',
                  defaultDir: 'desc',
                  persistKey: 'mybooks.shelf',

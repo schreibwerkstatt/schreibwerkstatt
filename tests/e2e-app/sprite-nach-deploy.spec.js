@@ -10,7 +10,7 @@
 const http = require('node:http');
 const { test, expect } = require('@playwright/test');
 
-// Eines aus einem Partial (Seitenleiste), eines fest in index.html.
+// Eines aus einem Partial (Seitenbaum), eines fest in index.html.
 const NEU = ['chevron-up', 'circle-help'];
 
 function deployProxy(target) {

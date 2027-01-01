@@ -304,7 +304,7 @@ test('alterstabelle: Reiter rendert, Filter greifen, Belege klappen auf', async 
     const d = tb.querySelector('.figur-alter-detail').getBoundingClientRect();
     return {
       scrollt: el.scrollLeft, versatz: c.left - w.left, breite: c.width / w.width,
-      // Oberstes Element INNERHALB der Tabelle (mobil liegt die Seitenleiste darueber).
+      // Oberstes Element INNERHALB der Tabelle (mobil liegt der Seitenbaum darueber).
       oben: cell.contains(document.elementsFromPoint(c.right - 4, c.top + 4).find(n => el.contains(n)) || null),
       deckend: !/rgba\(.*, 0\)|transparent/.test(getComputedStyle(cell).backgroundColor),
       detailLinks: d.left - w.left, detailRechts: w.right - d.right,

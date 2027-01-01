@@ -1,5 +1,5 @@
 // Ziel-Optionen der Share-Links-Karte (Abschnitt bzw. Kapitel teilen), gebaut
-// aus dem FLACHEN Sidebar-Baum (`nav.tree`: depth-first, Kapitel jeder Tiefe als
+// aus dem FLACHEN Seitenbaum (`nav.tree`: depth-first, Kapitel jeder Tiefe als
 // eigene Items mit `depth` + `parent_id`, kapitellose Abschnitte als
 // Solo-Items). Framework-frei, damit Unit-Tests es direkt laden.
 //

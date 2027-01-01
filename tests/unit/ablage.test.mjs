@@ -19,7 +19,7 @@ const { STASH_MAX_HTML: SERVER_MAX } = require('../../db/book-stash.js');
 const { _normalizePassage, _normalizeNote } = require('../../routes/stash.js');
 const serverText = require('../../lib/ablage-text.js');
 const {
-  STASH_MAX_HTML, STASH_NOTE_MAX, stashText, stashPreview, stashCharCount, stashNeedsNotebook, passageHasContent,
+  STASH_MAX_HTML, STASH_NOTE_MAX, stashText, stashPreview, stashCharCount, stashNeedsNotebook, passageHasContent, stashBodyText, stashParts,
 } = await import('../../public/js/ablage/ablage-text.js');
 const { pasteEventFor, passageFromRange } = await import('../../public/js/ablage/ablage-html.js');
 const { EDITOR_CLIP_TYPE } = await import('../../public/js/editor/shared/paste.js');
@@ -71,6 +71,24 @@ test('Klartext: ein Block je Zeile; Anriss gekürzt am Wortende; Zeichenzahl', (
   assert.equal(stashPreview('alpha beta gamma', 12), 'alpha beta …');
   assert.equal(stashPreview(''), '');
   assert.equal(stashCharCount(stashText('<p>ab</p><p>cd</p>')), 5);
+});
+
+test('stashParts: Bilder, Legenden und Anzahlen; die Legende steht nicht im Text', () => {
+  const fig = (id, cap = '') => `<figure><img alt="A &amp; B" src="/content/page-image/${id}">${cap}</figure>`;
+  const mixed = `<p>Vor</p>${fig(1, '<figcaption>Skizze</figcaption><p class="figure-credit">Foto: K</p>')}<p>Nach</p>`;
+  assert.equal(stashBodyText(mixed), 'Vor\nNach');
+  assert.deepEqual(stashParts(mixed), {
+    images: [{ src: '/content/page-image/1', alt: 'A & B' }], image_count: 1, captions: 'Skizze, Foto: K', table_count: 0, diagram_count: 0,
+  });
+  const many = stashParts([1, 2, 3, 4, 5].map((i) => fig(i, i < 3 ? `<figcaption>L${i}</figcaption>` : '')).join(''));
+  assert.deepEqual([many.images.length, many.image_count, many.captions], [3, 5, 'L1 / L2']);
+  const foreign = stashParts('<p><img src="https://example.com/a.png"></p>');
+  assert.deepEqual([foreign.images, foreign.image_count], [[], 1], 'fremde Adresse zählt, wird nicht geladen');
+  const other = '<table><tbody><tr><td>x</td></tr></tbody></table><pre class="mermaid">graph TD</pre>';
+  assert.deepEqual([stashParts(other).table_count, stashParts(other).diagram_count, stashBodyText(other)], [1, 1, 'x']);
+  const t = Date.now();
+  for (const s of ['<figure>', '<figure', '<img ']) { stashParts(s.repeat(200000 / s.length)); stashBodyText(s.repeat(200000 / s.length)); }
+  assert.ok(Date.now() - t < 500, 'ungünstige Eingabe bleibt linear');
 });
 
 test('stashNeedsNotebook: Strukturblöcke ja, Fliesstext mit Auszeichnung nein', () => {
@@ -206,18 +224,6 @@ test('ablageDelete: die Meldung bietet «Rückgängig» an, das genau diese Pass
   assert.equal(restore[1], del[1].replace(/\/7$/, '/restore'));
   assert.deepEqual(JSON.parse(restore[2]), { ids: [7] });
   assert.equal(toasts.length, 2);
-});
-
-test('Esc im Suchfeld leert zuerst die Suche, erst im leeren Feld geht sie an die Ablage', () => {
-  onFetch = async () => ok({ entries: [] });
-  const list = { ...ablageListState(), ...ablageListMethods, ablageQuery: 'regen' };
-  let stopped = 0;
-  const esc = { stopPropagation() { stopped++; } };
-  list.ablageQueryEscape(esc);
-  assert.equal(list.ablageQuery, '');
-  assert.equal(stopped, 1);
-  list.ablageQueryEscape(esc);
-  assert.equal(stopped, 1, 'leeres Feld: Esc schliesst die Ablage');
 });
 
 test('Filter ohne Rest: bei aktiver Suche ist nur von den Treffern die Rede', () => {

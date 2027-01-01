@@ -1,6 +1,18 @@
 @layer components {
 /* === Two-column Layout === */
+/* Gerenderte Breite der Seitenbaum-Spalte: eine Formel für das Layout-Grid und
+   die Buchwahl im App-Kopf (search.css), die darüber bündig steht. `--sidebar-w`
+   schreibt der Griff (app-chrome.js) auf <html>, `--col-live` während des Ziehens
+   an beide Elemente. Nicht vererbt: eine Bewegung am Griff rechnet nur diese
+   beiden neu, nicht die ganze Seite. Der Deckel auf 40vw hält dem Hauptbereich
+   auch bei schmalem Desktop-Fenster Platz. */
+@property --sidebar-col { syntax: '*'; inherits: false; }
+.layout,
+.book-selector-combo {
+  --sidebar-col: clamp(var(--sidebar-w-min), var(--col-live, var(--sidebar-w, var(--sidebar-w-default))), min(var(--sidebar-w-max), 40vw));
+}
 .layout {
+  position: relative; /* Bezug für `.sidebar-edge` */
   display: flex;
   flex-direction: column;
 }
@@ -8,10 +20,8 @@
 @media (min-width: 960px) {
   .layout {
     display: grid;
-    /* Spaltenbreite aus `--sidebar-col` (tokens/spacing.css), dieselbe Formel
-       nutzt die Buchwahl im App-Kopf. Der Griff (app-chrome.js) misst nach dem
-       Setzen die tatsaechliche Breite und schreibt sie zurueck, damit Wert und
-       Bild nicht auseinanderlaufen. */
+    /* Der Griff (app-chrome.js) misst nach dem Ziehen die tatsaechliche Breite
+       und schreibt sie zurueck, damit Wert und Bild nicht auseinanderlaufen. */
     grid-template-columns: var(--sidebar-col) 1fr;
     gap: 0 var(--layout-gap);
     align-items: start;
@@ -37,7 +47,7 @@
 ::view-transition { pointer-events: none; }
 ::view-transition-old(view-old) { animation-duration: var(--duration-slow); }
 
-/* Mobile (einspaltig): Sidebar/Tree stapelt sich ueber den Karten. Beim Oeffnen
+/* Mobile (einspaltig): Seitenbaum/Tree stapelt sich ueber den Karten. Beim Oeffnen
    einer Karte scrollt `_scrollToCardEl` die Karte per `scrollIntoView` an den
    Viewport-Rand — das gelingt aber nur, wenn unter der Karte genug Scroll-Raum
    ist. Kurze Karten (wenig Inhalt, z.B. duenne Entwicklungs-/Export-/Review-
@@ -50,7 +60,7 @@
   }
 }
 
-/* Seitenleiste als Schublade (`.layout--sidebar-drawer`, gesetzt über
+/* Seitenbaum als Schublade (`.layout--sidebar-drawer`, gesetzt über
    `sidebarIsDrawer()` in app-chrome.js): einspaltig (< 960px) immer, auf dem
    Desktop solange der Bucheditor offen ist — er bringt seine eigene Gliederung
    mit, und zwei Inhaltsverzeichnisse nebeneinander liessen dem Manuskript nur
@@ -103,11 +113,59 @@
   background: var(--color-overlay);
 }
 
-/* Sidebar-Karte trägt ein schmaleres horizontales Padding als die globale
+/* Ausgeblendeter Seitenbaum: der Seitenrand links neben dem Hauptbereich ist über
+   die ganze Höhe der Knopf zum Einblenden, so breit wie der Innenabstand des
+   <body>, damit er nie über einer Karte liegt. Das Symbol klebt oben auf der Höhe
+   des Ausblenden-Knopfs: aus und ein liegen fast an derselben Stelle. */
+.sidebar-edge {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(-1 * var(--space-xl));
+  z-index: var(--z-sticky);
+  inline-size: var(--space-xl);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-none);
+  background: transparent;
+  color: var(--color-muted);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+/* Eigene Fläche: ein <button> zentriert seinen Inhalt in der Höhe. */
+.sidebar-edge-track {
+  position: absolute;
+  inset: 0;
+  padding-block-start: var(--space-xl);
+}
+.sidebar-edge-track > .icon {
+  display: block;
+  margin-inline: auto;
+  position: sticky;
+  inset-block-start: calc(var(--sticky-top) + var(--space-xl));
+  inline-size: var(--space-lg);
+  block-size: var(--space-lg);
+}
+.sidebar-edge:hover {
+  background: var(--color-hover);
+  color: var(--color-text);
+}
+.sidebar-edge:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset-inset);
+}
+
+/* Ausblenden steht im Baumkopf links, abgesetzt von den Aktionen am Buch. */
+.layout-sidebar .card-header > .card-actions {
+  flex: 1;
+  justify-content: flex-end;
+}
+.sidebar-hide-btn { margin-inline-end: auto; }
+
+/* Seitenbaum-Karte trägt ein schmaleres horizontales Padding als die globale
    `.card` (20px) — der Tree ist eine dichte Navigationsliste, kein Fließtext,
-   und die doppelte Karten-Rinne (Sidebar-Padding + Gap + Content-Padding)
+   und die doppelte Karten-Rinne (Seitenbaum-Padding + Gap + Content-Padding)
    wirkt sonst zu breit. Nur inline, damit der vertikale Karten-Rhythmus
-   (Header-Border, Badge-Reihe) unangetastet bleibt. Lokal auf die Sidebar
+   (Header-Border, Badge-Reihe) unangetastet bleibt. Lokal auf den Seitenbaum
    skopiert, nicht global — sonst zöge es jede Karte der App mit. */
 .layout-sidebar #partial-sidebar > .card {
   padding-inline: var(--space-14);
@@ -121,12 +179,12 @@
   .layout-main > * > .card { margin-bottom: 0; }
 }
 
-/* Gemeinsame Oberkante: die Karte der Hauptspalte scrollt mit dem Fenster,
+/* Gemeinsame Oberkante: die Karte des Hauptbereichs scrollt mit dem Fenster,
    Seitenbaum und Leiste kleben bei `--sticky-top`. Ein Streifen im Grund der
    Seite deckt den Rand darüber ab, damit alle Spalten auf derselben Höhe
    beginnen. Nicht im Bucheditor; `html.has-top-edge` setzt app-chrome.js
    (`syncTopEdge`, kein Wurzel-`:has()`).
-   Was in der Hauptspalte am Fenster klebt, nimmt `top: var(--edge-top, 0px)`. */
+   Was im Hauptbereich am Fenster klebt, nimmt `top: var(--edge-top, 0px)`. */
 @media (min-width: 960px) {
   .has-top-edge .layout::before {
     content: '';
@@ -141,18 +199,21 @@
   .has-top-edge { scroll-padding-block-start: var(--sticky-top); }
 }
 
-/* Resize-Handle: sitzt am rechten Rand der Sidebar, ragt halb in den
+/* Resize-Handle: sitzt am rechten Rand des Seitenbaums, ragt halb in den
    Grid-Gap; Optik in components/col-resize.css. JS injiziert das Element in `.layout-sidebar` und schreibt
    `--sidebar-w` auf <html>. Persistenz in localStorage('sidebar-width').
    Mobile (<960px) hat keinen Grid → Handle versteckt.
-   Hauptspalte schrumpft mit (1fr); eine Leiste darin (layout/aside-split.css)
+   Der Hauptbereich schrumpft mit (1fr); eine Leiste darin (layout/aside-split.css)
    behaelt ihre Breite. `body.col-resizing` (unten) setzt column-resize.js
    fuer jeden Spaltengriff, auch den der Leiste. */
 .layout-sidebar {
   position: relative;
 }
 
-/* Sticky-Sidebar mit eigenem Scroll: bei vielen Kapiteln wächst der Tree sonst
+/* Nicht vererbt: sonst rechnete jeder Scroll-Frame die Stile aller Baum-Zeilen neu. */
+@property --tree-drop { syntax: '<length>'; inherits: false; initial-value: 0px; }
+
+/* Klebender Seitenbaum mit eigenem Scroll: bei vielen Kapiteln wächst der Tree sonst
    ins Endlose und schiebt den Main-Content weg. Scroll + reservierter
    Scrollbar-Gutter liegen auf der Tree-`.card` selbst (nicht auf dem
    `#partial-sidebar`-Wrapper) — so sitzt der stabile Gutter INNERHALB des
@@ -161,18 +222,19 @@
    den Abstand zur Content-Karte aufbläht und den mittig im Grid-Gap sitzenden
    `.sidebar-resize-handle` optisch aus der Mitte schiebt. `.layout-sidebar`
    bleibt Positions-Kontext für das absolut gesetzte Handle. Nur Desktop:
-   mobil stapelt die Sidebar über den Karten und darf nicht höhenbegrenzt sein. */
+   mobil stapelt der Seitenbaum über den Karten und darf nicht höhenbegrenzt sein. */
 @media (min-width: 960px) {
-  /* `position: sticky` macht die Sidebar zum Stacking-Context. Kein hoher
-     z-index hier: sie läge sonst über der fixen Job-Queue-Leiste. Was aus der
-     Sidebar in die Hauptspalte ragt (Pagetree-Kontextmenü), hängt per
+  /* `position: sticky` macht den Seitenbaum zum Stacking-Context. Kein hoher
+     z-index hier: er läge sonst über der fixen Job-Queue-Leiste. Was aus dem
+     Seitenbaum in den Hauptbereich ragt (Pagetree-Kontextmenü), hängt per
      x-teleport am <body>. */
   /* Gleicher Klebe-Rahmen wie die Leiste eines `.aside-split`: unten ueber
-     der festen Job-Leiste, sonst laegen die letzten Baum-Eintraege darunter. */
+     der festen Job-Leiste, sonst laegen die letzten Baum-Eintraege darunter.
+     Ganz oben auf der Seite um den App-Kopf kuerzer (aside-drop.js). */
   .layout-sidebar {
     position: sticky;
     top: var(--sticky-top);
-    max-height: calc(100dvh - var(--sticky-top) - var(--sticky-bottom));
+    max-height: calc(100dvh - var(--sticky-top) - var(--sticky-bottom) - var(--tree-drop));
     display: flex;
     flex-direction: column;
   }
@@ -218,6 +280,12 @@
   right: calc(-1 * (var(--layout-gap) + var(--col-resize-w)) / 2);
   height: 100%;
 }
+/* Strich in der Fenstermitte, auf gleicher Hoehe wie der Griff der Leiste
+   (layout/aside-split.css); ein kurzer Baum haelt ihn an seinem Ende fest. */
+.layout-sidebar > .sidebar-resize-handle::before {
+  position: sticky;
+  top: calc(50dvh - 20px);
+}
 @media (max-width: 959.98px) {
   .sidebar-resize-handle { display: none; }
 }
@@ -234,7 +302,7 @@ body.col-resizing iframe {
    drei Signale, damit der Klick sichtbar „angenommen" ist — auch im Dark-Theme,
    wo leichtes Dimmen auf dunklem Grund untergeht (gemessen: 0.75 kaum sichtbar):
    - alte Ansicht deutlich gedimmt und klick-gesperrt,
-   - Spinner mittig in der Hauptspalte (sticky, scrollt nicht weg),
+   - Spinner mittig im Hauptbereich (sticky, scrollt nicht weg),
    - Balken am oberen Fensterrand in Akzentfarbe.
    Kein Opacity-Übergang beim Einblenden: der Zustand wird direkt vor einem
    blockierenden Mount gemalt, eine Transition stünde dort auf ihrem ersten
@@ -244,7 +312,7 @@ body.col-resizing iframe {
   opacity: var(--opacity-muted);
   pointer-events: none;
 }
-/* Spinner: erstes Kind der Hauptspalte, sticky in Bildmitte; die negative
+/* Spinner: erstes Kind des Hauptbereichs, sticky in Bildmitte; die negative
    Unterkante hebt seine Höhe auf (kein Layout-Sprung der Ansicht darunter). */
 .layout-main.is-view-switching::before {
   content: '';

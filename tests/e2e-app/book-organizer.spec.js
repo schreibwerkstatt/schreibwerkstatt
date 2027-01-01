@@ -8,7 +8,7 @@
 //
 // Regressions-Abdeckung für: eine remote geloeschte Seite (Collab-Feed
 // `kind: 'delete'`, z.B. auf einem anderen Geraet geloescht) verschwand zwar
-// aus dem Sidebar-Pagetree (in-place Splice auf nav.tree/nav.pages), blieb
+// aus dem Seitenbaum-Pagetree (in-place Splice auf nav.tree/nav.pages), blieb
 // aber im offenen Buchorganizer als Zeile stehen, weil kein `pages:loaded`
 // feuert und die Karte ihr workTree nie neu snapshotete.
 
@@ -91,13 +91,13 @@ test('remote-delete einer Solo-Seite aktualisiert die Organizer-Liste', async ({
   }, soloId);
 });
 
-// Lokales Loeschen (Sidebar-Kontextmenue, Editor, Organizer) laeuft seit der
+// Lokales Loeschen (Seitenbaum-Kontextmenue, Editor, Organizer) laeuft seit der
 // Konsolidierung durch EINE Root-Methode: `deletePageById`. Sie entfernt die Seite
-// in-place aus dem Store (kein `loadPages`-Refetch, der den Sidebar-Tree leeren
+// in-place aus dem Store (kein `loadPages`-Refetch, der den Seitenbaum leeren
 // wuerde) und meldet es per `page:removed` — worauf der offene Organizer seinen
 // Workstate nachzieht. Beide Enden gehoeren in denselben Test: die Karte liest
 // nicht den Server, sondern genau diesen Store.
-test('deletePageById entfernt die Seite aus Sidebar-Store, Organizer und Server', async ({ page }) => {
+test('deletePageById entfernt die Seite aus Seitenbaum-Store, Organizer und Server', async ({ page }) => {
   const guard = attachConsoleGuard(page);
   await bootApp(page);
   const bookId = await selectSeededBook(page);
@@ -172,18 +172,18 @@ test('Organizer-deletePage laeuft durch dieselbe Methode', async ({ page }) => {
   guard.assertClean('organizer delete');
 });
 
-// Kapitel aus dem Sidebar-Kontextmenue (Root `createChapter`) haengt sich
+// Kapitel aus dem Seitenbaum-Kontextmenue (Root `createChapter`) haengt sich
 // in-place in nav.tree, ohne Reload. Der offene Organizer muss es per
 // `chapter:added` in seinen Workstate holen — sonst fehlt es im naechsten
 // Order-PUT, und der Server lehnt den Tree mit MISSING_CHAPTER ab.
-test('Sidebar-Kapitelanlage bei offenem Organizer landet im Workstate und im Order-PUT', async ({ page }) => {
+test('Seitenbaum-Kapitelanlage bei offenem Organizer landet im Workstate und im Order-PUT', async ({ page }) => {
   const guard = attachConsoleGuard(page);
   await bootApp(page);
   await selectSeededBook(page);
   await openOrganizer(page);
 
   const chapterId = await page.evaluate(async () => {
-    window.__app.newChapterTitle = 'Sidebar-Kapitel';
+    window.__app.newChapterTitle = 'Seitenbaum-Kapitel';
     const item = await window.__app.createChapter();
     return item.id;
   });
@@ -292,7 +292,7 @@ test('Zeilen-Combobox montiert erst beim Klick und verschiebt die Seite', async 
   await cleanupChapter(page, b.chapterId);
 });
 
-// Neues Sub-Kapitel ohne loadPages (kein Flackern): Workstate und Sidebar-Tree
+// Neues Sub-Kapitel ohne loadPages (kein Flackern): Workstate und Seitenbaum
 // werden in-place nachgezogen, Depth-First-Ordnung bleibt erhalten.
 test('Sub-Kapitel-Anlage spiegelt in-place ohne loadPages', async ({ page }) => {
   const guard = attachConsoleGuard(page);

@@ -614,7 +614,7 @@ test('ideen-board: manuell sortieren per Drag in der Spalte, gespeichert', async
 
 // Zuordnen per Drag: eine offene Idee wechselt die Zeile. Zwei Ziele: die Bahn
 // eines Kapitels/Abschnitts im Board (setzt Anker UND Stufe der Zielspalte) und
-// ein Eintrag im Inhaltsverzeichnis der Sidebar (dort stehen auch Anker ohne
+// ein Eintrag im Inhaltsverzeichnis des Seitenbaums (dort stehen auch Anker ohne
 // eigene Bahn; die Stufe bleibt).
 //
 // Das Ziel wird erst NACH dem Drag-Start gemessen: dann blaehen sich die leeren
@@ -676,7 +676,7 @@ test('ideen-board: Buch-Idee per Drag einem Abschnitt bzw. Kapitel zuordnen', as
   await expect(target.locator(`[data-idee-card-id="${made.toLane}"]`)).toHaveCount(1, { timeout: 10000 });
   expect(await anchorOf(made.toLane)).toEqual({ page_id: made.pageId, chapter_id: null, status: 'in_arbeit' });
 
-  // ── Sidebar: auf den Kapitel-Eintrag im Inhaltsverzeichnis ─────────────
+  // ── Seitenbaum: auf den Kapitel-Eintrag im Inhaltsverzeichnis ─────────────
   await page.waitForTimeout(400);
   const treeItem = page.locator(`.page-tree [data-tree-key="c${made.chapterId}"]`);
   await expect(treeItem).toBeVisible();
@@ -686,8 +686,8 @@ test('ideen-board: Buch-Idee per Drag einem Abschnitt bzw. Kapitel zuordnen', as
   await page.mouse.down();
   await page.mouse.move(grip.x + grip.width / 2 + 8, grip.y + grip.height / 2 + 14, { steps: 4 });
   await page.mouse.move(drop.x + drop.width / 2, drop.y + drop.height / 2, { steps: 12 });
-  // Das Ziel ist waehrend des Zugs markiert — sonst wuesste niemand, dass die
-  // Sidebar annimmt.
+  // Das Ziel ist waehrend des Zugs markiert — sonst wuesste niemand, dass der
+  // Seitenbaum annimmt.
   await expect(treeItem).toHaveClass(/tree-drop-target/);
   await page.mouse.up();
   await expect(card.locator(`[data-idee-lane="chapter:${made.chapterId}"] [data-idee-card-id="${made.toTree}"]`))

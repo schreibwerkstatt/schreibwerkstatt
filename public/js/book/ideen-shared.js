@@ -14,7 +14,7 @@ export const IDEE_STATUSES = ['offen', 'in_arbeit', 'erledigt', 'verworfen'];
 export const IDEE_MAX_LEN = 4000;
 
 // Die Stufen, die eine Pendenz noch OFFEN halten. Sie entscheiden ueber die
-// Sidebar-Plakette und die Zaehler — `verworfen` gehoert nicht dazu.
+// Seitenbaum-Plakette und die Zaehler — `verworfen` gehoert nicht dazu.
 export const IDEE_OPEN_STATUSES = ['offen', 'in_arbeit'];
 
 // Pro Buch schaltbare Stufen (`book_settings.ideen_stages`): `offen` und

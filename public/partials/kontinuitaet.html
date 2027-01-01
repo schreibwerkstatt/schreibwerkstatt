@@ -10,11 +10,11 @@
     <div class="card-header-titlebar">
       <span class="card-eyebrow" x-text="$app.selectedBookName"></span>
       <span class="card-title" x-text="$app.t('kontinuitaet.title')"></span>
-      <div x-analysis-stand="!kontinuitaetLoading && kontinuitaetResult && { at: kontinuitaetResult.checked_at, model: kontinuitaetResult.model }"></div>
+      <div x-analysis-stand="kontinuitaetResult && { at: kontinuitaetResult.checked_at, model: kontinuitaetResult.model }"></div>
     </div>
   </div>
 
-  <div x-job-progress="{ active: kontinuitaetLoading, progress: kontinuitaetProgress, status: kontinuitaetStatus, timer: '_kontinuitaetPollTimer' }"></div>
+  <div x-job-progress="{ active: kontinuitaetLoading, progress: kontinuitaetProgress, status: kontinuitaetStatus }"></div>
 
   <!-- Laden der Befunde fehlgeschlagen: eigener Zustand mit Retry, nicht „noch keine Analyse". -->
   <div x-show="kontinuitaetLoadError && !kontinuitaetResult && !kontinuitaetLoading && !cardLoading" class="card-empty" x-cloak>
@@ -32,13 +32,13 @@
 
   <!-- Nur die Kontinuität neu prüfen (P8 auf dem vorhandenen Katalog, ohne volle Analyse) -->
   <!-- Auch ohne bisheriges Ergebnis und nach einem Startfehler sichtbar (Retry). -->
-  <div class="card-toolbar" x-show="!kontinuitaetLoading && !kontinuitaetLoadError" x-cloak>
-    <button type="button" class="btn-compact" @click="kontinuitaetRun()" :disabled="!$store.nav.selectedBookId">
+  <div class="card-toolbar" x-show="!kontinuitaetLoadError" x-cloak>
+    <button type="button" class="btn-compact" @click="kontinuitaetRun()" :disabled="kontinuitaetLoading || !$store.nav.selectedBookId">
       <svg class="icon" aria-hidden="true"><use href="/icons.svg#rotate-cw"/></svg>
       <span x-text="$app.t(kontinuitaetResult ? 'kontinuitaet.run.start' : 'kontinuitaet.run.startFirst')"></span>
     </button>
     <button type="button" class="btn-compact" x-show="kontinuitaetChangedIssues().length"
-            @click="kontinuitaetRecheckChanged()" :disabled="kontinuitaetRecheckIds.length > 0"
+            @click="kontinuitaetRecheckChanged()" :disabled="kontinuitaetLoading || kontinuitaetRecheckIds.length > 0"
             :data-tip="$app.t('kontinuitaet.recheckChangedTip')">
       <svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
       <span x-text="$app.t('kontinuitaet.recheckChanged', { n: kontinuitaetChangedIssues().length })"></span>

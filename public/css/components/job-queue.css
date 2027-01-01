@@ -3,7 +3,9 @@
    Feste Leiste am unteren Rand, solange Jobs laufen oder warten. Ihre Hoehe
    schreibt sie per `x-resize` als `--job-queue-h` auf <html> (index.html);
    daraus rechnet `--sticky-bottom` (tokens/spacing.css), damit Seitenbaum und
-   Leisten nicht unter ihr enden. */
+   Leisten nicht unter ihr enden. Einzeilig ist sie am Desktop genau so hoch wie
+   der Rand, der unten ohnehin frei ist (`--sticky-top`): ein Jobstart verschiebt
+   nichts. Erst mehrere Zeilen machen den Spalten Platz streitig. */
 .job-queue-bar {
   position: fixed;
   bottom: 0;
@@ -14,8 +16,10 @@
   background: var(--color-surface);
   border-top: 1px solid var(--color-border);
   border-radius: 0;
-  padding: var(--space-3) var(--space-lg);
-  padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  min-height: var(--sticky-top);
+  padding: var(--space-1) var(--space-lg);
+  padding-bottom: calc(var(--space-1) + env(safe-area-inset-bottom));
   display: flex;
   align-items: center;
   gap: var(--space-sm);

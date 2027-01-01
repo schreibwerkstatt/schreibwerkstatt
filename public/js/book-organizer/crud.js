@@ -38,8 +38,8 @@ export const crudMethods = {
   },
 
   // Kapitel aus genau einem gleichnamigen Abschnitt: der Abschnitt wird
-  // mitbenannt, wie in der Sidebar (tree-context-menu.js#renameChapterById) —
-  // sonst laufen die Namen auseinander, und Editorkopf und Sidebar zeigen
+  // mitbenannt, wie im Seitenbaum (tree-context-menu.js#renameChapterById) —
+  // sonst laufen die Namen auseinander, und Editorkopf und Seitenbaum zeigen
   // Verschiedenes. Undo/Redo laufen ueber denselben Weg und nehmen ihn mit.
   async _doRenameChapter(id, newName, inputEl) {
     const root = window.__app;
@@ -54,7 +54,7 @@ export const crudMethods = {
       const ch = this._findChapter(id)?.node;
       if (ch) ch.name = newName;
       // In-place mirror ueber den Root-Helper (tree/structure.js), denselben
-      // wie die Sidebar: Baum-Item, `chapterName` der Abschnitte, Indexe.
+      // wie der Seitenbaum: Baum-Item, `chapterName` der Abschnitte, Indexe.
       root._mirrorChapterRename(id, newName);
       this._signalXrefsChanged();
       if (twin && sameStructureTitle(twin.name, oldName) && !sameStructureTitle(twin.name, newName)) {
@@ -130,7 +130,7 @@ export const crudMethods = {
     });
     if (!name) return;
     // Buch aus lauter Ein-Abschnitt-Kapiteln: der erste Abschnitt entsteht
-    // gleichnamig mit, wie in der Sidebar (tree/load.js#createChapter). Vor dem
+    // gleichnamig mit, wie im Seitenbaum (tree/load.js#createChapter). Vor dem
     // Anlegen messen, solange der Workstate noch der alte ist.
     const withFirstSection = window.__app._bookUsesSingleSectionChapters();
     const bookId = Alpine.store('nav').selectedBookId;
@@ -164,7 +164,7 @@ export const crudMethods = {
   },
 
   // Buch aus lauter Ein-Abschnitt-Kapiteln: der erste Abschnitt eines neuen
-  // (Unter-)Kapitels entsteht gleichnamig mit, wie in der Sidebar
+  // (Unter-)Kapitels entsteht gleichnamig mit, wie im Seitenbaum
   // (tree/load.js#createChapter, auch mit `parentChapterId`). Scheitert nur
   // dieser Teil, bleibt das leere Kapitel stehen — derselbe Zustand wie nach dem
   // Anlegen in einem Mehr-Abschnitt-Buch. Liefert die ID des Abschnitts oder null.
@@ -257,7 +257,7 @@ export const crudMethods = {
   },
 
   // Neue Seite in den Store spiegeln. Mit Kapitel: derselbe Root-Helper wie
-  // die Sidebar (tree/structure.js#_insertCreatedPageIntoTree) — Einsortieren in
+  // der Seitenbaum (tree/structure.js#_insertCreatedPageIntoTree) — Einsortieren in
   // nav.pages hinter die letzte Seite des Kapitels, `priority`-Alias, Vorfahren
   // aufklappen, Stats, `page:added`. Ohne Kapitel: Solo-Entry hinter den
   // bestehenden Solo-Items (die stehen per Invariante vor allen Kapiteln).
@@ -297,7 +297,7 @@ export const crudMethods = {
     const ch = this._findChapter(id)?.node;
     if (!ch) return;
     // Ein-Abschnitt-Kapitel: eine Zeile, also ein Loeschen fuer beides — wie
-    // das Sidebar-Kontextmenue (tree-context-menu.js#pagetreeCtxDeleteChapter).
+    // das Seitenbaum-Kontextmenue (tree-context-menu.js#pagetreeCtxDeleteChapter).
     // Der Abschnitt landet im Papierkorb, das Kapitel nicht; darum keine History.
     const single = singleSectionOf(ch);
     if (single) {
@@ -328,7 +328,7 @@ export const crudMethods = {
   // prueft pages/subchapters, Create-Undo betrifft ein frisch erstelltes).
   //
   // Der Loeschvorgang selbst liegt beim Root (`deleteChapterById`, tree/
-  // structure.js): EINE Methode fuer Sidebar-Kontextmenue und diese Karte, inkl.
+  // structure.js): EINE Methode fuer Seitenbaum-Kontextmenue und diese Karte, inkl.
   // Server-Call, Fehlermeldung und Store-Pflege (Eltern-`hasChildren`, Indexe,
   // Aufklapp-Zustand, Kapitel-Review-Auswahl, `chapter:removed`). Wie bei
   // `_deletePageRaw` bleibt hier nur der Saving-Flag; der Workstate zieht ueber
@@ -436,7 +436,7 @@ export const crudMethods = {
   // die Seite wieder und darf dafuer keinen Dialog zeigen.
   //
   // Der Loeschvorgang selbst liegt beim Root (`deletePageById`): EINE Methode
-  // fuer alle drei Loeschorte (Sidebar-Kontextmenue, Editor, diese Karte), inkl.
+  // fuer alle drei Loeschorte (Seitenbaum-Kontextmenue, Editor, diese Karte), inkl.
   // Server-Call, Entwurfs-Cleanup, Fehlermeldung und Store-Pflege. Hier bleibt
   // nur der Saving-Flag der Karte; ihr Workstate zieht ueber den
   // `page:removed`-Listener nach — derselbe Weg wie beim Remote-Delete.

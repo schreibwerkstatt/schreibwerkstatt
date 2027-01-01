@@ -82,11 +82,11 @@ const CARDS_STATE_FLAGS = parseCardsStateFlags();
 const HASH_WATCHED_FLAGS = parseHashRouterFlags();
 
 // EXCLUSIVE_CARDS ist ein Superset von FEATURES — enthält zusätzlich Karten
-// ohne Palette-Eintrag (z.B. kapitelReview via Sidebar, userSettings via Avatar).
+// ohne Palette-Eintrag (z.B. kapitelReview via Seitenbaum, userSettings via Avatar).
 // Nicht-exklusive Karten + Sentinels werden hier whitelisted.
 const NON_EXCLUSIVE_WHITELIST = new Set([
   // Side-Slot-Karten, kein Exklusivitäts-Verhalten:
-  'showBookCard',        // Sidebar-Buch-Auswahl (immer sichtbar)
+  'showBookCard',        // Seitenbaum-Buch-Auswahl (immer sichtbar)
   'showEditorCard',      // Editor — gegen-exklusiv via _closeOtherMainCards/selectPage, kein Eintrag
   // Seiten-Chat/-Ideen/Referenz sind kein cardsState-Feld: abgeleitet aus
   // `asideSlot` (app-root-getters.js), darum hier nicht gelistet.
@@ -223,7 +223,7 @@ test('DEFAULT_RECENT_KEYS verweisen auf existierende FEATURES', async () => {
 
 // ──────────────────────────────────────────────────────────────────────────
 // CARD_ONLY_USAGE ↔ CARD_ONLY_KEYS — Karten ohne Palette-Eintrag (Avatar-Menu,
-// Sidebar, Admin) zaehlen in der Nutzungsmessung; fehlt eine, weiss niemand,
+// Seitenbaum, Admin) zaehlen in der Nutzungsmessung; fehlt eine, weiss niemand,
 // ob sie benutzt wird.
 // ──────────────────────────────────────────────────────────────────────────
 

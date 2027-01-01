@@ -285,8 +285,8 @@ export const appCollabMethods = {
       // Eine Aenderung an einer Seite, die der Baum nicht kennt, ist eine NEU
       // ANGELEGTE Seite (oder eine, die in dieses Buch verschoben wurde). Der
       // Feed kennt nur „update" und „delete" — ohne diesen Zweig setzt ein
-      // `update` hier bloss einen Plaketten-Marker auf ein Item, das es in der
-      // Sidebar gar nicht gibt, und die Seite bleibt bis zum naechsten
+      // `update` hier bloss einen Plaketten-Marker auf ein Item, das es im
+      // Seitenbaum gar nicht gibt, und die Seite bleibt bis zum naechsten
       // Voll-Load unsichtbar. Der Baum wird darum nachgezogen (tree/catchup.js);
       // Toast + Marker laufen unveraendert weiter.
       if (ch.kind !== 'delete' && this._pageIdOrderMap && !this._pageIdOrderMap.has(ch.page_id)) sawUnknownPage = true;

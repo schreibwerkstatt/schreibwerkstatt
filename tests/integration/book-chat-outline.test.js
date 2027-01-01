@@ -3,7 +3,7 @@
 // book_order.order_json (contentStore.bookOutline) — inklusive verschachtelter
 // Kapitel. Der gespeicherte Tree wird kanonisiert (db/book-order.js): Abschnitte
 // ohne Kapitel zuerst, die eigenen Abschnitte eines Kapitels vor seinen
-// Unterkapiteln — dieselbe Reihenfolge wie Seitenleiste und Buchorganizer.
+// Unterkapiteln — dieselbe Reihenfolge wie Seitenbaum und Buchorganizer.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');

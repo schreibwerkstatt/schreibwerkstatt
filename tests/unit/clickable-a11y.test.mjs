@@ -82,7 +82,7 @@ const ALLOW = [
   ['public/partials/snapshots-reader.html', 'class="snapshot-reader__backdrop"',
     'Backdrop des Fassungs-Readers; Tastatur schliesst per Esc bzw. Schliessen-Knopf'],
   ['public/index.html', 'class="sidebar-drawer-backdrop"',
-    'Backdrop der mobilen Seitenleisten-Schublade; Tastatur schliesst per Esc bzw. Navigation'],
+    'Backdrop der mobilen Seitenbaum-Schublade; Tastatur schliesst per Esc bzw. Navigation'],
 ];
 
 const TAG_RE = /<(div|span|li|td|tr|p|h[1-6]|img|section|article)\b((?:[^>"']|"[^"]*"|'[^']*')*)>/g;

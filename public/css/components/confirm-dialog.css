@@ -114,6 +114,60 @@
 .shortcuts-section:last-of-type {
   margin-bottom: 0;
 }
+.shortcuts-section > .card-hint {
+  margin-bottom: var(--space-sm);
+}
+/* Schema der vier Bereiche. Nummer = Reihenfolge von F6, kurzer Strich = Griff. */
+.shortcuts-map {
+  --map-gap: var(--space-10);
+  display: grid;
+  grid-template: 1fr 1fr / 1fr 1.3fr 1.1fr;
+  grid-template-areas: "tree main upper" "tree main lower";
+  gap: var(--map-gap);
+  margin: 0 0 var(--space-md);
+  padding: var(--map-gap);
+  list-style: none;
+  counter-reset: pane;
+  background: var(--color-hover);
+  border: 1px solid var(--color-border);
+}
+.shortcuts-map-pane {
+  position: relative;
+  counter-increment: pane;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+  min-height: 5rem;
+  padding: var(--space-sm);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  font-size: var(--font-size-mini);
+  color: var(--color-muted);
+  hyphens: auto;
+}
+.shortcuts-map-pane strong { color: var(--color-text); }
+.shortcuts-map-pane strong::before { content: counter(pane) ". "; }
+.shortcuts-map-pane--tree { grid-area: tree; }
+.shortcuts-map-pane--main { grid-area: main; }
+.shortcuts-map-pane--upper { grid-area: upper; }
+.shortcuts-map-pane--lower { grid-area: lower; }
+.shortcuts-map-pane:not(.shortcuts-map-pane--lower)::after {
+  content: "";
+  position: absolute;
+  background: var(--color-muted);
+  width: 2px;
+  height: 1.5rem;
+  top: calc(50% - 0.75rem);
+  right: calc(var(--map-gap) / -2 - 2px);
+}
+.shortcuts-map-pane--upper:not(.shortcuts-map-pane--lower)::after {
+  width: 1.5rem;
+  height: 2px;
+  top: auto;
+  bottom: calc(var(--map-gap) / -2 - 2px);
+  right: calc(50% - 0.75rem);
+}
 .shortcuts-row {
   display: flex;
   align-items: baseline;

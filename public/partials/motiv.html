@@ -67,9 +67,9 @@
     </div>
   </div>
 
-  <!-- Scan-/Brainstorm-Lauf: Balken, Status, Abbrechen (x-job-progress). -->
-  <div x-job-progress="{ active: scanning, progress: scanProgress, text: scanStatus, timer: '_scanPollTimer' }"></div>
-  <div x-job-progress="{ active: brainstorming, progress: brainstormProgress, text: brainstormStatus, timer: '_brainstormPollTimer' }"></div>
+  <!-- Scan-/Brainstorm-Lauf (x-job-progress). -->
+  <div x-job-progress="{ active: scanning, progress: scanProgress, text: scanStatus }"></div>
+  <div x-job-progress="{ active: brainstorming, progress: brainstormProgress, text: brainstormStatus }"></div>
 
   <div x-show="errorMessage" class="card-status card-status--error" x-text="errorMessage"></div>
 

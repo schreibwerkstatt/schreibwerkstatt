@@ -10,7 +10,7 @@
     <div class="card-header-titlebar">
       <span class="card-eyebrow" x-text="$app.selectedBookName"></span>
       <span class="card-title" x-text="$app.t('erzaehlprofil.title')"></span>
-      <div x-analysis-stand="!erzaehlprofilLoading && erzaehlprofilResult?.stand"></div>
+      <div x-analysis-stand="erzaehlprofilResult?.stand"></div>
     </div>
     <div class="card-actions">
       <button type="button" class="icon-btn icon-btn--ghost" @click="runErzaehlprofil()"
@@ -23,7 +23,7 @@
     </div>
   </div>
 
-  <div x-job-progress="{ active: erzaehlprofilLoading, progress: erzaehlprofilProgress, status: erzaehlprofilStatus, timer: '_erzaehlprofilPollTimer' }"></div>
+  <div x-job-progress="{ active: erzaehlprofilLoading, progress: erzaehlprofilProgress, status: erzaehlprofilStatus }"></div>
 
   <!-- Laden gescheitert: nicht «noch nichts da» -->
   <template x-if="cardLoadFailed && !cardLoading && !erzaehlprofilResult">

@@ -325,7 +325,7 @@ export const kapitelDashboardMethods = {
 
   // „Kapitel 4 von 17" — Position in der Lese-Reihenfolge. Gezaehlt werden
   // alle echten Kapitel des Baums (auch Sub-Kapitel), damit die Zahl zu dem
-  // passt, was die Seitenleiste zeigt.
+  // passt, was der Seitenbaum zeigt.
   kdPosition() {
     const tree = Alpine.store('nav').tree || [];
     const id = window.__app.kapitelReviewChapterId;

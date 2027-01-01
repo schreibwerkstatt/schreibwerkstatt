@@ -71,6 +71,7 @@ const KIND_BADGES = {
   comments: ['refreshShareCommentCounts'],
   redaktion: ['refreshPageStatus'],
   chat: ['_loadCurrentPageBadges'],
+  ablage: ['refreshAblageCount'],
 };
 // Voll-Abgleich (alle Bereiche) nach Reconnect/Tab-Rückkehr höchstens so oft —
 // eine flatternde Verbindung meldet sonst bei jedem Wiederverbinden alles neu.

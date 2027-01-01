@@ -7,6 +7,8 @@
 // Zusammenfuehren ist deshalb Frontend-Arbeit und passiert hier an genau einer
 // Stelle.
 
+import { rankByQuery } from '../search-rank.js';
+
 /** Status-Reiter des Regals. `aktiv` blendet Archiviertes aus — ein Archiv,
  *  das in der Standardansicht mitlaeuft, archiviert nichts. */
 export const SHELF_TABS = ['aktiv', 'fertig', 'archiviert', 'alle'];
@@ -98,7 +100,7 @@ export function goalPercent(row) {
  */
 export function filterShelfRows(rows, { tab = 'aktiv', query = '' } = {}) {
   const q = String(query || '').trim().toLowerCase();
-  return (rows || []).filter((r) => {
+  const hits = (rows || []).filter((r) => {
     if (tab === 'aktiv' && (r.archived || r.is_finished)) return false;
     if (tab === 'fertig' && (!r.is_finished || r.archived)) return false;
     if (tab === 'archiviert' && !r.archived) return false;
@@ -106,6 +108,7 @@ export function filterShelfRows(rows, { tab = 'aktiv', query = '' } = {}) {
     return r.name.toLowerCase().includes(q)
         || (r.category || '').toLowerCase().includes(q);
   });
+  return rankByQuery(hits, q, r => [[r.name], [r.category]]);
 }
 
 /**

@@ -152,8 +152,8 @@ test('Recherche-Chat (Leiste): Suche flackert nicht und verschiebt das Suchfeld 
   await routeSlowSearch(page, bookId, 'research', 30, 12);
   await page.evaluate((id) => { window.Alpine.store('config').researchChatEnabled = true; location.hash = `#book/${id}/recherche`; }, bookId);
   await page.locator('#recherche-card .card-header-aside button[aria-pressed]').first().click();
-  const section = page.locator('#research-chat-card .card-history-section');
-  await expect(section.locator('.chat-session-item:not(.chat-hist-hit)')).toHaveCount(30);
+  const section = page.locator('#research-chat-card .chat-history');
+  await expect(section.locator('.chat-session-item:not(.chat-hist-hit)')).toHaveCount(5);
   // Einblenden der Karte (cardFadeIn verschiebt sie) abwarten, sonst misst der Test das mit.
   await page.locator('#research-chat-card').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
 
@@ -185,8 +185,8 @@ test('Buch-Chat (ohne Leiste): Seite scrollt beim Suchen nicht hoch, erster Tref
   const bookId = await selectSeededBook(page);
   await routeSlowSearch(page, bookId, 'book', 30, 12);
   await page.evaluate(() => window.__app.toggleBookChatCard());
-  const section = page.locator('#book-chat-card .card-history-section');
-  await expect(section.locator('.chat-session-item:not(.chat-hist-hit)')).toHaveCount(30);
+  const section = page.locator('#book-chat-card .chat-history');
+  await expect(section.locator('.chat-session-item:not(.chat-hist-hit)')).toHaveCount(5);
   await section.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 200));
   const before = await page.evaluate(() => Math.round(window.scrollY));
   expect(before).toBeGreaterThan(0);
@@ -198,4 +198,46 @@ test('Buch-Chat (ohne Leiste): Seite scrollt beim Suchen nicht hoch, erster Tref
   const frames = await takeFrames(page);
   expect(distinct(frames, 'y')).toEqual([before]);
   expect(Math.max(...distinct(frames, 'overX'))).toBe(0);
+});
+
+test('Leistenpaar mit vielen Gesprächen: Gespräch und Eingabe im Bild, Liste darunter in Schritten', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await bootApp(page);
+  await selectSeededBook(page);
+  const pageId = await page.evaluate(async () => {
+    const p = window.Alpine.store('nav').pages[0];
+    await window.__app.selectPage(p);
+    return p.id;
+  });
+  await page.route(`**/chat/sessions/${pageId}`, (route) => route.fulfill(jsonResponse(rows(12))));
+  await page.route('**/chat/session/8802*', (route) => route.fulfill(jsonResponse({ ...longSession(880200, 990050), kind: 'page', page_id: pageId })));
+  await page.route('**/jobs/active?type=chat*', (route) => route.fulfill(jsonResponse({ jobId: null })));
+  await page.evaluate(async () => { await window.__app.toggleIdeenCard(); await window.__app.toggleChatCard(); });
+  const card = page.locator('#chat-card');
+  const items = card.locator('.chat-session-item');
+  await expect(items).toHaveCount(5);
+  await expect(card.locator('.chat-msg')).toHaveCount(30);
+  const geo = () => card.evaluate((c) => {
+    for (const a of document.getAnimations()) if (!a.animationName && !a.transitionProperty) a.finish();
+    const r = (s) => c.querySelector(s).getBoundingClientRect();
+    return { msgs: r('#chat-messages').height, input: r('.chat-input').bottom, title: r('.chat-history-title').bottom, card: c.getBoundingClientRect().bottom, top: c.scrollTop };
+  });
+  const before = await geo();
+  expect(before.msgs, 'Gespräch lesbar').toBeGreaterThanOrEqual(110);
+  expect(before.input, 'Eingabe im Bild').toBeLessThanOrEqual(before.card);
+  expect(before.title, 'Überschrift der Liste lugt hervor').toBeLessThanOrEqual(before.card);
+
+  const more = card.locator('.list-window-more');
+  await expect(more).toContainText('5');
+  await more.click();
+  await expect(items).toHaveCount(10);
+  await expect(more).toContainText('2');
+  await more.click();
+  await expect(items).toHaveCount(12);
+  await expect(more).toBeHidden();
+  expect((await geo()).msgs, 'die längere Liste drückt das Gespräch nicht').toBe(before.msgs);
+
+  // Gewählt: die Leiste zeigt wieder das Gespräch.
+  await items.last().click();
+  await expect.poll(async () => (await geo()).top).toBe(0);
 });

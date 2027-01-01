@@ -117,3 +117,32 @@ test('sortRows: number-last — null/leer sinkt in beide Richtungen ans Ende, 0 
   assert.deepEqual(sortRows(rows, 'n', 'asc', 'number-last').map(r => r.n), [-1, 0, 5, null, undefined, '']);
   assert.deepEqual(sortRows(rows, 'n', 'desc', 'number-last').map(r => r.n), [5, 0, -1, null, undefined, '']);
 });
+
+test('query: mit Suchtext gilt die Quelle, ein Kopf-Klick nur bis zum Leeren, gemerkt wird nichts', () => {
+  const prev = globalThis.window, prevLs = globalThis.localStorage;
+  const saved = [];
+  let factory, watcher, q = '';
+  globalThis.localStorage = { getItem: () => null, setItem: (k, v) => saved.push([k, v]), removeItem() {} };
+  globalThis.window = { Alpine: { data: (_n, f) => { factory = f; } } };
+  try {
+    registerSortableTable();
+    const rows = [{ n: 'c' }, { n: 'a' }, { n: 'b' }];
+    const table = factory({ rows: () => rows, defaultKey: 'n', persistKey: 'x', query: () => q, window: false });
+    table.$watch = (_get, fn) => { watcher = fn; };
+    table.init();
+    const order = () => table.sorted.map(r => r.n).join('');
+    assert.equal(order(), 'abc');
+    q = 'x'; watcher();
+    assert.equal(order(), 'cab');
+    assert.equal(table.ariaSort('n'), 'none');
+    table.sortBy('n'); table.sortBy('n');
+    assert.equal(order(), 'cba');
+    assert.equal(table.ariaSort('n'), 'descending');
+    q = ''; watcher();
+    assert.equal(order(), 'abc');
+    assert.equal(table.ariaSort('n'), 'ascending');
+    assert.deepEqual(saved, []);
+    q = 'x'; watcher();
+    assert.equal(order(), 'cab', 'neue Suche beginnt wieder nach Relevanz');
+  } finally { globalThis.window = prev; globalThis.localStorage = prevLs; }
+});

@@ -7,6 +7,7 @@
 
 import { isChapterItem } from '../tree/chapter-items.js';
 import { heatmapIntensity } from './constants.js';
+import { rankByQuery } from '../../search-rank.js';
 
 // Suchtreffer: Name, Beschreibung oder ein Trigger-Begriff enthält die Anfrage.
 export function motifMatchesQuery(m, q) {
@@ -18,7 +19,7 @@ export function motifMatchesQuery(m, q) {
 
 // Gruppen in Anzeige-Reihenfolge: Themen (nach Position), dann «Ohne Thema».
 // Mit Suchanfrage: ein Thema, dessen Name trifft, zeigt alle seine Motive; sonst
-// nur die treffenden. Leere Gruppen fallen bei aktiver Suche weg; ohne Suche
+// nur die treffenden; Motive und Gruppen nach bestem Treffer. Leere Gruppen fallen bei aktiver Suche weg; ohne Suche
 // bleiben leere Gruppen stehen (Drop-Ziel im Baum, «+ Motiv») — «Ohne Thema»
 // nur, wenn es überhaupt Themen gibt, sonst wäre es die einzige Gruppe.
 export function buildMotifGroups(themes, motifs, query = '') {
@@ -34,7 +35,13 @@ export function buildMotifGroups(themes, motifs, query = '') {
   const loose = motifs.filter(m => !m.theme_id || !themeIds.has(m.theme_id)).sort(byPos);
   const looseShown = loose.filter(m => motifMatchesQuery(m, q));
   groups.push({ key: 'none', theme: null, motifs: looseShown, total: loose.length });
-  return groups.filter(g => (q ? g.motifs.length > 0 : (g.theme || g.motifs.length > 0 || themes.length > 0)));
+  if (!q) return groups.filter(g => g.theme || g.motifs.length > 0 || themes.length > 0);
+  const fields = m => [[m.name], m.trigger_terms || [], [m.beschreibung]];
+  const hits = groups.filter(g => g.motifs.length > 0).map(g => ({ ...g, motifs: rankByQuery(g.motifs, q, fields) }));
+  return rankByQuery(hits, q, g => {
+    const [names, ...rest] = fields(g.motifs[0]);
+    return [[g.theme?.name, ...names], ...rest];
+  });
 }
 
 // Mini-Verlauf eines Motivs über die Kapitel (Lesereihenfolge): pro Kapitel die

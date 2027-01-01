@@ -93,7 +93,7 @@ router.get('/', async (req, res) => {
  *
  * Der Boot waehlt daraus sein Startbuch. Eigener, schlanker Endpunkt und NICHT
  * ein Feld an `GET /content/books`: die Buchliste liefert der Service Worker
- * als Stale-While-Revalidate (das ist ihr Zweck — die Sidebar steht sofort und
+ * als Stale-While-Revalidate (das ist ihr Zweck — der Seitenbaum steht sofort und
  * auch offline), und aus einer alten Kopie gelesen waere der Zeitstempel genau
  * der Stand des letzten Besuchs. Diese Antwort darf nicht stale sein.
  *

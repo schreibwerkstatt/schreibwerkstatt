@@ -222,6 +222,21 @@ export function locateQuote(index, quote) {
   return { start: index.map[first], end: index.map[last] + 1 };
 }
 
+/** Wie locateQuote, aber der ganze Wortlaut am Stück («…» trennt nicht) und von mehreren
+ *  Vorkommen das nächste an `near` (Zeichen im Text). */
+export function locateNearestWords(index, quote, near = 0) {
+  const part = _wordsWithMap(String(quote || '')).norm;
+  if (!part.trim()) return null;
+  let best = null;
+  for (let at = index.norm.indexOf(part); at >= 0; at = index.norm.indexOf(part, at + 1)) {
+    const start = index.map[at + 1];
+    const dist = Math.abs(start - near);
+    if (best && dist >= best.dist) break;   // ab hier wird der Abstand nur grösser
+    best = { dist, start, end: index.map[at + part.length - 2] + 1 };
+  }
+  return best && { start: best.start, end: best.end };
+}
+
 const QUOTED = [/«([^«»]+(?:[«][^«»]*[»][^«»]*)*)»/g, /„([^„“”]+)[“”]/g, /“([^“”]+)”/g, /"([^"]+)"/g];
 
 /** Das längste Zitat in Anführungszeichen, '' ohne. */

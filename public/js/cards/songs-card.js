@@ -11,6 +11,7 @@ import { setupCardLifecycle } from './card-lifecycle.js';
 import { applySongsFilters } from '../app/app-ui.js';
 import { activeFilterId } from '../chapter-filter.js';
 import { compareText } from '../i18n.js';
+import { rankByQuery } from '../search-rank.js';
 import { chapterGroupViewMethods } from './chapter-group-view.js';
 import { memoMethods } from './card-memo.js';
 import { listWindowState, listWindowMethods } from '../list-window.js';
@@ -41,12 +42,15 @@ export function registerSongsCard() {
       const figNames = f.suche
         ? Object.fromEntries((root.$store.catalog.figuren || []).map(x => [x.id, `${x.name || ''} ${x.kurzname || ''}`]))
         : null;
-      return applySongsFilters(root.$store.catalog.songs, { ...f, kapitelId }, figNames).sort((a, b) => {
+      const songs = applySongsFilters(root.$store.catalog.songs, { ...f, kapitelId }, figNames).sort((a, b) => {
         const aK = Math.min(...(a.kapitel || []).map(k => root._chapterIdIdx(k.chapter_id)), 9999);
         const bK = Math.min(...(b.kapitel || []).map(k => root._chapterIdIdx(k.chapter_id)), 9999);
         if (aK !== bK) return aK - bK;
         return compareText(a.titel, b.titel);
       });
+      return rankByQuery(songs, f.suche, s => [
+        [s.titel], [s.interpret, ...(s.figuren || []).map(x => figNames?.[x.fig_id] || x.name)], [s.genre, s.stimmung, s.beschreibung],
+      ]);
     },
 
     init() {
@@ -74,7 +78,7 @@ export function registerSongsCard() {
     },
 
     ...memoMethods,
-    ...chapterGroupViewMethods('songsView', card => card.songsFiltered),
+    ...chapterGroupViewMethods('songsView', card => card.songsFiltered, () => Alpine.store('catalogUi').songsFilters.suche),
     ...listWindowMethods,
   }));
 }

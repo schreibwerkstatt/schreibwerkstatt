@@ -6,6 +6,7 @@
 // Seitenwechsel über `selectPage` und am Karten-Lifecycle (onShow/onHide).
 const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { startEditMode, discardEdit, EDIT_SEL } = require('./_helpers/notebook');
 
 const PREFIX = 'E2E-Leiste ';
 
@@ -85,6 +86,17 @@ test.describe('ideen-leiste', () => {
     const log = await page.evaluate(() => window.__ideenShowLog);
     expect(log).not.toContain(false);
     await expect(card(page).locator('.ideen-input-row .ideen-input')).not.toBeFocused();
+
+    // Die Kopfzeile nennt den Ort: den Abschnitt nach dem Wechsel, sonst das Kapitel.
+    const names = await page.evaluate((pid) => {
+      const nav = window.Alpine.store('nav');
+      const p = nav.pages.find(x => x.id === pid);
+      const ch = nav.tree.find(x => x.type === 'chapter' && !x.solo && x.id === p.chapter_id);
+      return { page: p.name, chapter: ch.name, chapterId: ch.id };
+    }, pageIds[1]);
+    await expect(card(page).locator('.card-eyebrow')).toHaveText(names.page);
+    await page.evaluate((id) => window.__app.toggleChapterIdeenCard(id), names.chapterId);
+    await expect(card(page).locator('.card-eyebrow')).toHaveText(names.chapter);
   });
 
   test('Abschnittswechsel: ungesendeter Text bleibt, Prüf-Ergebnis des alten Abschnitts nicht', async ({ page }) => {
@@ -155,5 +167,66 @@ test.describe('ideen-leiste', () => {
       window.dispatchEvent(new CustomEvent('book-meta:changed', { detail: { bookId: String(id), kinds: ['ideen'] } }));
     }, bookId);
     await expect(card(page).locator('.idee-content', { hasText: `${PREFIX}von aussen` })).toBeVisible();
+  });
+
+  // Textstelle: Markierung → Idee → Marke im Text, und der Klick in beide Richtungen.
+  // Im Browser, weil Auswahl, CSS-Highlights und Klick-Geometrie daran hängen.
+  const markTexts = (page) => page.evaluate(() => [...(CSS.highlights.get('idee-passage') || [])].map(String));
+  const selectWord = (page, root, word) => page.evaluate(({ root, word }) => {
+    const walker = document.createTreeWalker(document.querySelector(root), NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = walker.nextNode()) && !n.data.includes(word)); // erstes Vorkommen
+    const r = document.createRange();
+    r.setStart(n, n.data.indexOf(word));
+    r.setEnd(n, n.data.indexOf(word) + word.length);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(r);
+  }, { root, word });
+
+  test('Textstelle: Idee merkt sich die Markierung, Marke, Sprung und «Stelle geändert»', async ({ page }) => {
+    await selectPage(page, pageIds[0]);
+    await startEditMode(page);
+    const phrase = await page.evaluate((s) => {
+      const p = [...document.querySelectorAll(`${s} p`)].find(el => el.textContent.trim().split(/\s+/).length > 5 && !el.children.length);
+      return p.textContent.trim().split(/\s+/).slice(1, 4).join(' ');
+    }, EDIT_SEL);
+    await selectWord(page, EDIT_SEL, phrase);
+    await page.keyboard.press('Control+Shift+Digit2');
+    const input = card(page).locator('.ideen-input-row .ideen-input');
+    await expect(input).toBeFocused();
+    await page.keyboard.type(`${PREFIX}ausbauen`);
+    // Das Präfix fürs Aufräumen muss vorn stehen.
+    await input.fill(`${PREFIX}ausbauen ${await input.inputValue()}`);
+    await input.press('Enter');
+    await expect.poll(() => markTexts(page)).toEqual([phrase]);
+
+    // Umgeschrieben: Marke weg, Idee sagt es; der Text selbst trug nie eine Marke.
+    const html = await page.evaluate((s) => document.querySelector(s).innerHTML, EDIT_SEL);
+    expect(html).not.toContain('idee-passage');
+    await selectWord(page, EDIT_SEL, phrase.split(' ')[1]);
+    await page.evaluate((s) => document.querySelector(s).focus(), EDIT_SEL);
+    await page.keyboard.type('Ersatzwort');
+    await expect(card(page).locator('.idee-passage__lost')).toBeVisible();
+    expect(await markTexts(page)).toEqual([]);
+
+    await discardEdit(page);
+    const jump = card(page).locator('.idee-passage__jump');
+    await expect(jump).toBeVisible();
+    await expect.poll(() => markTexts(page)).toEqual([phrase]);
+    await jump.click();
+    await expect.poll(() => page.evaluate(() => [...(CSS.highlights.get('passage-hit') || [])].map(String))).toEqual([phrase]);
+
+    // Leseansicht: Klick auf die Marke öffnet die geschlossene Leiste bei der Idee.
+    await page.evaluate(() => { window.__app.closeAside('ideen'); window.getSelection().removeAllRanges(); });
+    await expect(card(page)).toBeHidden();
+    await page.waitForTimeout(500);
+    const box = await page.evaluate(() => {
+      const r = [...CSS.highlights.get('idee-passage')][0].getClientRects()[0];
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    await page.mouse.click(box.x, box.y);
+    await expect(card(page).locator('.idee-item.idee-reveal-flash')).toContainText(phrase);
+    await expect(input).not.toBeFocused();
   });
 });

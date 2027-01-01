@@ -5,7 +5,7 @@
   padding: 0 var(--share-space-24) var(--share-space-48);
 }
 
-/* Ab ≥1100px: Text links, Kommentare als sticky Seitenleiste rechts
+/* Ab ≥1100px: Text links, Kommentare als sticky Kommentarspalte rechts
    (Google-Docs-Stil). Darunter bleibt es gestapelt (mobile-first). */
 @media (min-width: 1100px) {
   /* Default ≥1100px: einspaltige, zentrierte Lesespalte. Die Kommentar-Leiste
@@ -25,7 +25,7 @@
      selbsterklärend, und eine Kopfzeile verschöbe die Positionierungs-Ebene. */
   .share-comments__heading { display: none; }
 
-  /* Mit verankerten Anmerkungen: Text links, Kommentare als sticky Seitenleiste. */
+  /* Mit verankerten Anmerkungen: Text links, Kommentare als sticky Kommentarspalte. */
   .share-layout.share-has-comments {
     grid-template-columns: minmax(0, calc(78ch + var(--share-measure-delta, 0ch))) minmax(320px, 440px);
     gap: 56px;

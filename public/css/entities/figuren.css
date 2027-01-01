@@ -174,7 +174,7 @@
 /* === Figuren: Listen-Bereich === */
 /* Verhindert Scroll-Anchoring im Listen-Bereich: wenn figur-detail aufklappt,
    soll keine Figuren-Zeile als Anchor gewählt und die Scroll-Position nicht
-   angepasst werden (was die sticky Sidebar verschiebt). */
+   angepasst werden (was den klebenden Seitenbaum verschiebt). */
 .figur-list-section,
 .figur-list-section * {
   overflow-anchor: none;

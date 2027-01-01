@@ -137,12 +137,11 @@
        sichtbar, wenn es etwas zu zeigen gibt — ohne Lauf fuehrt die
        Bewertungs-Kachel im Dashboard zum Start. -->
   <section class="card-section kapitel-review-verdict"
-           x-show="kapitelReviewProgress > 0 || kapitelReviewStatus || kapitelReviewOut || kapitelReviewCurrentHistory().length > 0">
+           x-show="(kapitelReviewStatus && !kapitelReviewLoading) || kapitelReviewOut || kapitelReviewCurrentHistory().length > 0">
     <div class="card-section-head">
       <h3 class="card-section-title" x-text="$app.t('kapitelReview.verdictHeading')"></h3>
     </div>
-    <div x-job-progress="{ active: kapitelReviewLoading, progress: kapitelReviewProgress, status: kapitelReviewStatus,
-                           cancel: function () { return cancelKapitelReview() } }"></div>
+    <div x-job-progress="{ active: kapitelReviewLoading, progress: kapitelReviewProgress, status: kapitelReviewStatus }"></div>
 
     <!-- Rückfall, wenn der Verlauf nach einem Lauf nicht lud: sonst wäre das
          Ergebnis nirgends lesbar. -->

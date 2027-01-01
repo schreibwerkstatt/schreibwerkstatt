@@ -495,14 +495,19 @@
 </div>
 
 <!-- App-Kopf: oben Titel + Aktionen, darunter die Buchwahl-Leiste (Buchwahl +
-     Palette-Trigger) über die volle Breite. Steht die Seitenleiste als Spalte,
-     ist die Buchwahl so breit wie sie und die Befehlszeile beginnt bündig über
-     der Hauptspalte (`--grid`). Unter 960px öffnet der Baum-Knopf die
-     Seitenleiste als Schublade (layout/twocolumn.css, `html.sidebar-drawer-open`). -->
+     Palette-Trigger) über die volle Breite. Steht der Seitenbaum als Spalte,
+     ist die Buchwahl so breit wie er und die Befehlszeile beginnt bündig über
+     dem Hauptbereich (`--grid`). Wo der Seitenbaum aus Platzgründen
+     Schublade ist (unter 960px, Bucheditor), öffnet sie der Baum-Knopf; einen
+     selbst ausgeblendeten holt `.sidebar-edge` zurück (layout/twocolumn.css). -->
+<!-- Platz der Ablage oben rechts, ohne Höhe an der Oberkante des Kopfs: sie hängt wie
+     dessen Popovers unter den Knöpfen und bleibt beim Scrollen dort stehen
+     (editor/ablage.css, ablage/ablage-panel.js). -->
+<div class="ablage-hang" id="partial-ablage-panel" data-ablage-dock="top"></div>
 <header class="site-header-row"
         :class="{ 'site-header-row--grid': hasSidebar && !sidebarIsDrawer() }">
   <button type="button" class="icon-btn icon-btn--ghost sidebar-drawer-toggle"
-          x-show="hasSidebar && sidebarIsDrawer()" x-cloak
+          x-show="hasSidebar && sidebarForcedDrawer()" x-cloak
           @click="toggleSidebarDrawer()"
           :aria-expanded="$store.shell.sidebarDrawerOpen ? 'true' : 'false'"
           aria-controls="layout-sidebar"
@@ -631,9 +636,10 @@
       <span class="header-ablage-wrap" x-show="$store.nav.selectedBookId && !isAdminOnly" x-cloak>
       <button type="button" class="icon-btn icon-btn--ghost header-ablage-btn" data-hotkey="pageAblage"
               :aria-pressed="ablagePanelShown()" @mousedown.prevent @click="toggleAblageAnywhere()"
-              :data-tip="withHotkey(t('ablage.openTitle'), 'pageAblage')" :aria-label="t('ablage.openTitle')">
+              :data-tip="withHotkey(ablageButtonLabel(), 'pageAblage')" :aria-label="ablageButtonLabel()">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#package"/></svg>
       </button>
+      <span class="icon-btn-badge" aria-hidden="true" x-show="$store.badges.ablage.count > 0" x-text="$store.badges.ablage.count"></span>
       </span>
       <button type="button"
               class="icon-btn icon-btn--ghost header-help-btn"
@@ -703,12 +709,8 @@
   </div>
 </div>
 
-<!-- Platz der Ablage oben rechts: klebt am Fensterrand, wenn der Kopf wegscrollt
-     (editor/ablage.css, ablage/ablage-panel.js). -->
-<div class="ablage-hang" id="partial-ablage-panel" data-ablage-dock="top"></div>
-
-<!-- Ohne ein einziges Buch hat der Abschnittsbaum nichts zu zeigen (nur
-     ausgegraute Werkzeuge) — die Sidebar fällt dann weg wie beim Admin-Konto. -->
+<!-- Ohne ein einziges Buch hat der Seitenbaum nichts zu zeigen (nur
+     ausgegraute Werkzeuge) — der Seitenbaum fällt dann weg wie beim Admin-Konto. -->
 <div class="layout" :class="{ 'layout--no-sidebar': !hasSidebar, 'layout--sidebar-drawer': hasSidebar && sidebarIsDrawer() }" x-effect="syncTopEdge()">
 <div class="sidebar-drawer-backdrop" x-show="$store.shell.sidebarDrawerOpen" x-cloak x-transition.opacity.duration.300ms @click="closeSidebarDrawer()" aria-hidden="true"></div>
 <div class="layout-sidebar" id="layout-sidebar" x-show="hasSidebar" x-cloak
@@ -716,6 +718,13 @@
      @keydown.escape="$store.shell.sidebarDrawerOpen && !$event.defaultPrevented && closeSidebarDrawer()">
   <div id="partial-sidebar"></div>
 </div><!-- end layout-sidebar -->
+<!-- Ausgeblendeter Seitenbaum: Streifen am linken Rand, auch gescrollt erreichbar. -->
+<button type="button" class="sidebar-edge" data-hotkey="sidebarToggle"
+        x-show="hasSidebar && $store.shell.sidebarHidden && !sidebarForcedDrawer()" x-cloak
+        @mousedown.prevent @click="toggleSidebar()"
+        :data-tip="withHotkey(t('sidebar.pin'), 'sidebarToggle')" :aria-label="t('sidebar.pin')">
+  <span class="sidebar-edge-track"><svg class="icon" aria-hidden="true"><use href="/icons.svg#panel-left-open"/></svg></span>
+</button>
 <div class="layout-main" id="main-content" tabindex="-1"
      :class="{ 'is-view-switching': $store.shell.viewSwitching }" :aria-busy="$store.shell.viewSwitching ? 'true' : null">
 <div id="partial-admin-home"></div>
@@ -755,7 +764,7 @@
 <div id="partial-wortschatz"></div>
 <div id="partial-struktur"></div>
 <div id="partial-titelwerkstatt"></div>
-<div class="aside-split main-aside-split" x-aside-resize="'asideZoom'" :class="{ 'aside-split--on': editorColumnOpen, 'aside-split--zoom': asideZoom }">
+<div class="aside-split main-aside-split" x-aside-resize="'asideZoom'" :class="{ 'aside-split--on': editorColumnOpen, 'aside-split--solo': ablageTakesTree(), 'aside-split--zoom': asideZoom }">
   <div id="partial-editor-notebook" class="display-contents"></div>
   <div :class="asideSecond || (editorAsideOpen && ablageDock() === 'notebook') ? 'aside-split-stack' : 'display-contents'">
     <div id="partial-chat" class="display-contents"></div>
@@ -811,9 +820,9 @@
 <div id="partial-sync-dialogs"></div>
 <div id="partial-blog-meta-dialog"></div>
 
-<!-- Globale Sidebar-Tooltips (position: fixed; per Hover aus dem Sidebar-
-     Markup gefüttert). Hier oben, nicht im Sidebar-Partial — sonst
-     dupliziert sich das Markup wenn die Sidebar irgendwann mehrfach gemountet
+<!-- Globale Seitenbaum-Tooltips (position: fixed; per Hover aus dem Seitenbaum-
+     Markup gefüttert). Hier oben, nicht im Seitenbaum-Partial — sonst
+     dupliziert sich das Markup wenn der Seitenbaum irgendwann mehrfach gemountet
      wird. -->
 <div x-show="showTokLegend"
      x-transition:enter="tok-tt-enter" x-transition:enter-start="tok-tt-hidden" x-transition:enter-end="tok-tt-visible"

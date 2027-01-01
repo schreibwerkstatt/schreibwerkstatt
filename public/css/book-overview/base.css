@@ -99,7 +99,7 @@
    Spalten/kurzen Bars.
 
    Buch-Übersicht (`.overview-grid--cq`): der Span hängt an der Breite des
-   GRIDS, nicht des Viewports. Neben Sidebar und Editor-Spalte kann das Grid
+   GRIDS, nicht des Viewports. Neben Seitenbaum und Editor-Spalte kann das Grid
    bei breitem Fenster einspaltig sein; ein span 2 erzeugte dort eine
    implizite zweite Spur, und jede Kachel der Zeile rutschte halb aus dem Bild.
    Ab 460px Grid-Breite hat `auto-fit, minmax(220px, 1fr)` sicher ≥ 2 Spuren

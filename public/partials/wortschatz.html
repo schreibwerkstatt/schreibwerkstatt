@@ -37,7 +37,7 @@
   <p class="wortschatz-list-hint" x-show="wortschatzHasResult && !wortschatzIsOwner"
      x-text="$app.t('wortschatz.viewerHint')"></p>
 
-  <div x-job-progress="{ active: wortschatzLoading, progress: wortschatzProgress, text: wortschatzStatus, timer: '_wortschatzPollTimer' }"></div>
+  <div x-job-progress="{ active: wortschatzLoading, progress: wortschatzProgress, text: wortschatzStatus }"></div>
   <div x-show="wortschatzLoadError && !cardLoadFailed && !cardLoading" class="muted-msg muted-msg--spaced" x-text="$app.t('wortschatz.loadError')"></div>
 
   <!-- Laden gescheitert: nicht «noch nichts da» -->

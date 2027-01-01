@@ -42,7 +42,7 @@ Fremde Saves meldet die Collab-Schicht als `EVT.PAGE_REMOTE_CHANGED` (aus `_appl
 
 ## Umfang nach fremden Saves
 
-Heute-Ring (samt Wochenbalken und Serie), Sidebar-Plaketten und Σ-Zeile rechnen den Live-Stand aus `tokEsts`. Jeder fremde Save, der durch `_applyCollabChanges` läuft (voller Poll, Event-Stream, Tab-Kanal), zieht die Werte der geänderten Abschnitte über `_refreshTokEstsFor` nach ([tree/token-estimates.js](../public/js/book/tree/token-estimates.js)): gebündelt je Sekunde, ein `POST /sync/page-stats/:id` mit `ids` (der Server rechnet veraltete Werte dabei nach), alter Wert bleibt bis zur Antwort stehen. Die Drift-Probe deckt denselben Fall über den Baum-Nachzug (`_dropStaleTokEsts`). Der Schreibsprint zählt unabhängig davon über den Server (`/me/sprints/progress`).
+Heute-Ring (samt Wochenbalken und Serie), Seitenbaum-Plaketten und Σ-Zeile rechnen den Live-Stand aus `tokEsts`. Jeder fremde Save, der durch `_applyCollabChanges` läuft (voller Poll, Event-Stream, Tab-Kanal), zieht die Werte der geänderten Abschnitte über `_refreshTokEstsFor` nach ([tree/token-estimates.js](../public/js/book/tree/token-estimates.js)): gebündelt je Sekunde, ein `POST /sync/page-stats/:id` mit `ids` (der Server rechnet veraltete Werte dabei nach), alter Wert bleibt bis zur Antwort stehen. Die Drift-Probe deckt denselben Fall über den Baum-Nachzug (`_dropStaleTokEsts`). Der Schreibsprint zählt unabhängig davon über den Server (`/me/sprints/progress`).
 
 ## Kosten und wacklige Verbindungen
 

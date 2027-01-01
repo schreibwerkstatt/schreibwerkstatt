@@ -16,6 +16,7 @@ import { deleteIdee as removeIdee, isTempIdeeId } from '../../repo/ideen-queue.j
 import { ideeStatus, isOpenIdee, ideeSourceKinds } from '../ideen-shared.js';
 import { buildIdeenList, IDEE_STALE_DAYS, IDEE_MERGE_MAX_SOURCES } from './model.js';
 import { bookStill } from '../../cards/book-guard.js';
+import { rankByQuery } from '../../search-rank.js';
 
 /**
  * Welche der markierten Ideen beim Zusammenführen bleibt: eine offene vor einer
@@ -60,7 +61,7 @@ export const ideenBoardList = {
   // Zeilen der Liste, nach demselben Filter wie das Raster (memoisiert wie board()).
   listRows() {
     return this._memo('listRows', this._filterDeps(),
-      () => buildIdeenList({
+      () => rankByQuery(buildIdeenList({
         ideen: this.ideen,
         ...this._filterArgs(),
       }).map(r => ({
@@ -74,7 +75,7 @@ export const ideenBoardList = {
         statusAt: r.idee.status_at || r.idee.created_at || '',
         // Ohne Termin leer — sortableTable stellt leere Werte ans Ende.
         due: r.idee.due_date || '',
-      })));
+      })), this.query, r => [[r.text], [r.place, ...(r.idee.links || []).map(l => l.label)]]));
   },
 
   // Ort einer Idee als Text (Sortierschluessel und Fallback, wenn der Baum die

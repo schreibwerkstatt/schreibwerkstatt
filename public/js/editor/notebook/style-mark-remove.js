@@ -5,7 +5,7 @@
 // fettes oder kursives Wort steht in einem eigenen Knoten.
 
 import { BLOCK_SEL, SKIP_SEL, collectStyleRuns } from './style-marks.js';
-import { locateOffsets } from './entities.js';
+import { locateOffsets } from '../../shared/dom-text.js';
 
 const SPACE = /[ \u00a0]/;
 const LOWER_START = /^\p{Ll}/u;

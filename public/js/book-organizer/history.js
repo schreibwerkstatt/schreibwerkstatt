@@ -26,7 +26,7 @@
 // an ihre alte Stelle. Delete-Kapitel (nur leere) und Cross-Book-Move bleiben
 // irreversibel und rufen `_clearHistory()`.
 //
-// Fremd-Änderungen (Sidebar-Kontextmenü, Collab-Feed, Catch-up) verändern den
+// Fremd-Änderungen (Seitenbaum-Kontextmenü, Collab-Feed, Catch-up) verändern den
 // Bestand an Kapiteln/Seiten, ohne durch diese History zu laufen. Ein Record,
 // der danach nicht mehr zum Bestand passt, wird vor dem Einspielen erkannt
 // (`_historyStaleReason`) und leert die History — sonst schickte ein Reorder-Undo
@@ -159,7 +159,7 @@ export const historyMethods = {
   // kann (Chapter-Prio/Tiefe zuerst, danach Page-Membership mit neuen Prios).
   //
   // Namen kommen aus dem AKTUELLEN Workstate, nicht aus dem Snapshot: der traegt
-  // die Namen von damals, und eine Umbenennung anderswo (Sidebar, Editor,
+  // die Namen von damals, und eine Umbenennung anderswo (Seitenbaum, Editor,
   // Collab) laeuft nicht durch diese History — sonst zeigte der Undo lokal
   // wieder den alten Namen, waehrend der Server den neuen hat.
   async _applyReorderSnapshot(snap) {

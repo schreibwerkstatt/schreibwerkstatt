@@ -121,7 +121,7 @@ export const appJobsCoreMethods = {
 
   // Diff zwischen letztem und neuem `/jobs/queue`-Snapshot: jeder Job, der
   // verschwindet, ist done/error/cancelled. Final-Status nachladen + globales
-  // `job:finished`-Event dispatchen → Konsumenten räumen Sidebar/History auch
+  // `job:finished`-Event dispatchen → Konsumenten räumen Seitenbaum/History auch
   // dann auf, wenn kein per-Job-Poller (mehr) läuft (Reload, anderer Tab,
   // anderes Buch). Idempotent gegenüber per-Card-Pollern, die ggf. parallel
   // dasselbe `onDone` ausführen.
@@ -148,7 +148,7 @@ export const appJobsCoreMethods = {
   // Root-Handler für `job:finished` — fängt die Reload-Lücke: User startet
   // Lektorat-Check auf Seite A, wechselt zu B, reloadet → A's per-Page-Poller
   // läuft nicht mehr, aber Server-Job geht durch. Disappearance-Detection
-  // triggert hier markPageChecked, damit Sidebar live wird, ohne dass der User
+  // triggert hier markPageChecked, damit Seitenbaum live wird, ohne dass der User
   // die Quellseite wieder öffnen muss.
   _onJobFinished(detail) {
     if (!detail) return;
@@ -394,7 +394,7 @@ export const appJobsCoreMethods = {
     if (untouched()) await this._maybeOpenBookOverview({ restoreLastPage: false });
     // Stand die Zielkarte schon offen, hat nichts die Adresse auf das neue Buch gesetzt.
     if (left !== this.$store.nav.selectedBookId) this._updateHash();
-    // Buch-Lektorat: Fortschritt und Abbrechen stehen in der Seitenleiste.
+    // Buch-Lektorat: Fortschritt und Abbrechen stehen im Seitenbaum.
     if (job.type === 'batch-check' && this.sidebarIsDrawer?.()) this._setSidebarDrawer(true);
   },
 
@@ -407,14 +407,14 @@ export const appJobsCoreMethods = {
       return;
     }
     // Kapitel-Bewertung: braucht die Kapitel-ID (dedupId) als Root-State,
-    // Hash-Router + Sidebar lesen kapitelReviewChapterId als SSoT.
+    // Hash-Router + Seitenbaum lesen kapitelReviewChapterId als SSoT.
     if (job.type === 'chapter-review') {
       if (job.dedupId != null) this.kapitelReviewChapterId = String(job.dedupId);
       if (!this.showKapitelReviewCard) await this.toggleKapitelReviewCard();
       else { claimNav(this); this._scrollToCardByKey?.('kapitelReview'); }
       return;
     }
-    if (job.type === 'batch-check') return; // Seitenleiste, siehe navigateToJob
+    if (job.type === 'batch-check') return; // Seitenbaum, siehe navigateToJob
     // Figuren-Werkstatt: Draft (+ optional Knoten) selektieren.
     if (job.type === 'werkstatt-brainstorm' || job.type === 'werkstatt-consistency') {
       const dedup = String(job.dedupId ?? '');

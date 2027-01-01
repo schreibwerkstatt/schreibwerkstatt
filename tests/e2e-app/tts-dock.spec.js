@@ -81,6 +81,37 @@ test.describe('Notebook: Vorlese-Dock', () => {
   test.describe('Touch', () => {
     test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
+    test('weicht beim Runterscrollen aus, kommt beim Hochscrollen und am Ende zurück, bleibt beim Vorlesen', async ({ page }) => {
+      const dock = page.locator(DOCK);
+      const view = page.locator('#editor-card .page-content-view:not(.page-content-view--editing)');
+      await page.evaluate(() => { window.__app.renderedPageHtml = '<p>Ein Satz zum Lesen und Hören.</p>'.repeat(120); });
+      await expect.poll(() => view.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(800);
+      const scrollTo = (y) => view.evaluate((el, top) => { el.scrollTop = top; }, y);
+      // Scrollt die App das Fenster (beim Öffnen), ist das kein Lesen.
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+      await page.evaluate(() => window.scrollTo({ top: 120, behavior: 'instant' }));
+      // Erster Sprung = gemerkte Lesestelle: nur Ausgangspunkt.
+      await scrollTo(200);
+      await page.waitForTimeout(400);
+      await expect(dock).not.toHaveClass(/dock--away/);
+      await expect(dock).toHaveCSS('opacity', '1');
+      await scrollTo(300);
+      await expect(dock).toHaveCSS('opacity', '0');
+      await scrollTo(250);
+      await expect(dock).toHaveCSS('opacity', '1');
+      await scrollTo(400);
+      await expect(dock).toHaveCSS('opacity', '0');
+      await scrollTo(1e6);
+      await expect(dock).toHaveCSS('opacity', '1');
+
+      await dock.locator('.dock-btn:not(.dock-btn--sub)').tap();
+      await page.waitForFunction(() => window.Alpine.store('tts').playing === true);
+      await scrollTo(200);
+      await scrollTo(500);
+      await expect(dock).toHaveClass(/dock--away/);
+      await expect(dock).toHaveCSS('opacity', '1');
+    });
+
     test('angetippte Taste bleibt nicht hervorgehoben, nur der Umschalter zeigt «ein»', async ({ page }) => {
       expect(await page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(true);
       const dock = page.locator(DOCK);

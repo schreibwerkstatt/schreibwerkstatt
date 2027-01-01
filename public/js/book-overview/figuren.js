@@ -1,5 +1,5 @@
 // Figuren-Tile: Count + Top-Liste + Präsenz-Matrix.
-// Datenquelle: overviewSzenen.fig_ids (gleiche Quelle wie Sidebar-Auflistung).
+// Datenquelle: overviewSzenen.fig_ids (gleiche Quelle wie Seitenbaum-Auflistung).
 // figuren[].kapitel.haeufigkeit zählt nur namentliche Treffer und unterzählt
 // Hauptfiguren bei pronomenlastigen Texten systematisch — daher hier nicht
 // als Ranking-Quelle verwendet.

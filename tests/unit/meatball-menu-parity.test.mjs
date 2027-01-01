@@ -12,7 +12,7 @@
 // Dieser Test fällt rot, sobald eine Aktion nur in EINEM der beiden Menüs
 // hinzugefügt/entfernt/umsortiert wird. Echte Kapitel-Only-Aktionen (kein
 // Seiten-Pendant, z.B. „Vom Export ausschliessen") stehen explizit in
-// CHAPTER_ONLY, Seiten-Only-Aktionen (Ablage) in PAGE_ONLY — wer eine neue
+// CHAPTER_ONLY, Seiten-Only-Aktionen (Abschnitt daneben) in PAGE_ONLY — wer eine neue
 // solche Aktion einführt, ergänzt sie dort.
 
 import { test } from 'node:test';
@@ -35,7 +35,6 @@ const CHAPTER_ONLY = new Set([
 const PAGE_ONLY = new Set([
   'columns', // Abschnitt daneben: Leiste des Notebook-Editors
   'undo',    // Zum vorherigen Abschnitt
-  'package', // Ablage: Passagen ablegen/einfügen gehört zum Schreibkontext, die Kapitelbewertung hat keinen Text zum Einfügen
 ]);
 
 // Sprite-Icon-ID eines Menü-Eintrags. Statisches href="…#id" → id;

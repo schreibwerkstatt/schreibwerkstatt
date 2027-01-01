@@ -35,6 +35,17 @@ for (const c of PANELS) {
     await page.keyboard.press(PRESS);
     await expect(input).toBeHidden();
     await expect(btn).toBeFocused();
+
+    // Esc im Feld: zurück, der Chat bleibt offen. × per Tastatur: ebenfalls zurück.
+    await page.keyboard.press(PRESS);
+    await expect(input).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(btn).toBeFocused();
+    await expect(input).toBeVisible();
+    await page.locator(`${c.root} .btn-card-close`).focus();
+    await page.keyboard.press('Enter');
+    await expect(input).toBeHidden();
+    await expect(btn).toBeFocused();
     expect(await page.evaluate((f) => [window.__app[f], window.__app.showBookChatCard], c.flag)).toEqual([true, false]);
   });
 }

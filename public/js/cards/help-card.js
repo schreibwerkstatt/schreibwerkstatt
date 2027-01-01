@@ -24,6 +24,7 @@ import { refreshConfigCopy } from '../app/pending-prefs.js';
 import { featureByKey, REQUIRED_CONFIG_FLAGS, configFlags } from './feature-registry.js';
 import { buildHelpSections } from './help-catalog.js';
 import { memoMethods } from './card-memo.js';
+import { rankByQuery } from '../search-rank.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { CARD_REQUEST } from './card-request.js';
 
@@ -111,7 +112,7 @@ export function registerHelpCard() {
     ...memoMethods,
 
     /** Sektionen, gefiltert nach Suchbegriff (Titel + Beschreibung in der
-     *  UI-Sprache). Leere Sektionen fallen weg. */
+     *  UI-Sprache), beste Treffer zuerst. Leere Sektionen fallen weg. */
     helpSections() {
       const ctx = this._helpCtx();
       const t = window.__app.t.bind(window.__app);
@@ -123,9 +124,11 @@ export function registerHelpCard() {
       ], () => {
         const sections = buildHelpSections(ctx);
         if (!q) return sections;
-        return sections
-          .map(s => ({ ...s, entries: s.entries.filter(e => (t(e.titleKey) + ' ' + t(e.descKey)).toLowerCase().includes(q)) }))
+        const fields = e => [[t(e.titleKey)], [t(e.descKey)]];
+        const hits = sections
+          .map(s => ({ ...s, entries: rankByQuery(s.entries.filter(e => (t(e.titleKey) + ' ' + t(e.descKey)).toLowerCase().includes(q)), q, fields) }))
           .filter(s => s.entries.length > 0);
+        return rankByQuery(hits, q, s => fields(s.entries[0]));
       });
     },
 

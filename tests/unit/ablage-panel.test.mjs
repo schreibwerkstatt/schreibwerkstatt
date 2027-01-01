@@ -53,8 +53,8 @@ test('Einfügen geht ins zuletzt benutzte Feld, ohne Vermerk und ohne «und lös
 });
 
 test('ablageDock: zweiter Abschnitt einer offenen Leiste, im Notebook-Editor auch allein, sonst oben rechts', () => {
-  const dock = (flags, { fits = true, chats = {} } = {}) => {
-    Object.assign(shell, { asidePairFits: fits, boardChats: chats });
+  const dock = (flags, { fits = true, solo = fits, chats = {} } = {}) => {
+    Object.assign(shell, { asidePairFits: fits, ablageColumnFits: solo, boardChats: chats });
     try { return ablagePanelMethods.ablageDock.call({ ...ablagePanelMethods, ablagePanelOpen: true, ...flags }); } finally { Object.assign(shell, { asidePairFits: true, boardChats: {} }); }
   };
   for (const [key, flag] of [['plot', 'showPlotCard'], ['ideen', 'showIdeenBoardCard'], ['recherche', 'showRechercheCard']]) {
@@ -64,14 +64,35 @@ test('ablageDock: zweiter Abschnitt einer offenen Leiste, im Notebook-Editor auc
     assert.equal(dock({ showBookChatCard: true }, { chats: { [key]: true } }), 'top', 'Chat einer verlassenen Karte zählt nicht');
   }
   assert.equal(dock({ showEditorCard: true, editorAsideOpen: true }), 'notebook');
-  assert.equal(dock({ showEditorCard: true, editorAsideOpen: true, asideSecond: 'ideen' }), 'top', 'beide Hälften belegt');
+  assert.equal(dock({ showEditorCard: true, editorAsideOpen: true, asideSecond: 'ideen' }), 'notebook', 'beide Hälften belegt: an der Stelle der Ideen');
   assert.equal(dock({ showEditorCard: true }), 'notebook', 'keine Leiste offen: eigene Spalte');
   assert.equal(dock({ showEditorCard: true }, { fits: false }), 'top', 'Fenster zu klein');
+  const narrow = { fits: false, solo: true };
+  assert.equal(dock({ showEditorCard: true }, narrow), 'notebook', 'schmaler: allein reicht der Platz');
+  assert.equal(dock({ showEditorCard: true, editorAsideOpen: true }, narrow), 'top', 'schmaler: die Leiste steht unter dem Text');
+  assert.equal(dock({ showBookOverviewCard: true }, narrow), 'top');
   assert.equal(dock({ showKapitelReviewCard: true, kapitelAsideOpen: true }), 'kapitel');
   assert.equal(dock({ showBookEditorCard: true }), 'top');
   assert.equal(dock({ showBookOverviewCard: true }), 'top');
   assert.equal(dock({ ablagePanelOpen: false }), null);
   assert.equal(dock({ focusActive: true }), null);
+});
+
+test('Schmales Fenster: neben der Ablage wird der Seitenbaum zur Schublade, ohne die gemerkte Wahl zu ändern', async () => {
+  const { appChromeMethods } = await import('../../public/js/app/app-chrome.js');
+  const store = { shell: Object.assign(shell, { asidePairFits: false, ablageColumnFits: true, narrowLayout: false, sidebarHidden: false }) };
+  let drawer = 0;
+  const r = { ...ablagePanelMethods, ...appChromeMethods, $store: store, showEditorCard: true, ablagePanelOpen: true, toggleSidebarDrawer: () => { drawer++; } };
+  try {
+    assert.equal(r.sidebarIsDrawer(), true);
+    r.toggleSidebar();
+    assert.deepEqual([drawer, store.shell.sidebarHidden], [1, false], 'das Kürzel öffnet die Schublade');
+    r.ablagePanelOpen = false;
+    assert.equal(r.sidebarIsDrawer(), false, 'Ablage zu: der Baum steht wieder');
+    Object.assign(r, { ablagePanelOpen: true });
+    shell.asidePairFits = true;
+    assert.equal(r.sidebarIsDrawer(), false, 'breit: Platz für beide');
+  } finally { Object.assign(shell, { asidePairFits: true, ablageColumnFits: true }); }
 });
 
 test('Nach dem Einfügen bleibt die Ablage offen, auch oben rechts', async () => {

@@ -152,7 +152,7 @@ export const panelMethods = {
   // ── Einfügen aus der Seiten-Toolbar ───────────────────────────────────────
 
   /** Range am Caret — oder, wenn die Selektion inzwischen woanders liegt (Klick
-   *  in die Seitenleiste), an der zuletzt im Editor gesehenen Stelle; ohne beides
+   *  in den Seitenbaum), an der zuletzt im Editor gesehenen Stelle; ohne beides
    *  am Ende. Fokussiert den Editor und setzt die Selektion dorthin, damit
    *  Pfade, die die Selektion lesen (Trennlinie), dieselbe Stelle treffen.
    *  Erst lesen, dann fokussieren: `focus()` auf ein contenteditable ohne

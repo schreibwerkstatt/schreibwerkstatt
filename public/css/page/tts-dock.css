@@ -24,7 +24,7 @@
 .tts-dock-btn.is-reading[aria-pressed="true"] {
   border-color: var(--color-accent);
   color: var(--color-accent-text);
-  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  background: color-mix(in srgb, var(--color-accent) 10%, var(--color-surface));
   animation: ttsReadPulse var(--duration-pulse) ease-in-out infinite;
 }
 @keyframes ttsReadPulse {

@@ -244,7 +244,7 @@ export const bookstatsMethods = {
       // In EINEM Rutsch reassignen statt per Index-Assign in der Schleife: der
       // `tokTotals`-Getter (app/app-root-getters.js) cached ueber die Identitaet
       // von `tokEsts`. Eine In-Place-Mutation laesst die Identitaet stehen → die
-      // Sidebar-Σ-Zeile bliebe auf dem Stand vor dem Sync, waehrend die
+      // Seitenbaum-Σ-Zeile bliebe auf dem Stand vor dem Sync, waehrend die
       // Per-Seiten-Badges darunter schon die neuen Zahlen zeigen.
       if (Alpine.store('nav').pages.length) {
         const cache = await fetchJson('/history/page-stats/' + bookId);

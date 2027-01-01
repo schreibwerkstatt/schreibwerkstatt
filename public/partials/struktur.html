@@ -38,11 +38,11 @@
     </div>
   </div>
 
-  <div x-job-progress="{ active: strukturRunning, progress: strukturProgress, text: strukturStatus, timer: '_strukturPollTimer' }"></div>
+  <div x-job-progress="{ active: strukturRunning, progress: strukturProgress, text: strukturStatus }"></div>
   <div x-show="strukturError" class="muted-msg muted-msg--spaced" x-text="strukturError"></div>
   <div x-show="strukturLoadError" class="muted-msg muted-msg--spaced" x-text="$app.t('struktur.loadError')"></div>
 
-  <div x-show="strukturLastRun && !strukturRunning" x-cloak class="card-status"
+  <div x-show="strukturLastRun" x-cloak class="card-status"
        x-text="$app.t('struktur.lastRun', {
          geprueft: strukturLastRun?.geprueft ?? 0,
          uebersprungen: strukturLastRun?.uebersprungen ?? 0,

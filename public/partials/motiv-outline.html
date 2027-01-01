@@ -36,6 +36,7 @@
     <table class="data-table data-table--dense motiv-outline-table"
            x-data="sortableTable({
              rows: () => outlineRows(),
+             query: () => motivQuery,
              defaultKey: 'pos',
              persistKey: 'motiv.outline',
              types: { pos: 'number', name: 'string', occ: 'number', avg: 'number', links: 'number', rels: 'number', checks: 'number' },

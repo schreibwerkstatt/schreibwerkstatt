@@ -1,4 +1,4 @@
-// Root-seitige Einstiegspunkte für die Kapitel-Bewertung (Sidebar + Hash-Router).
+// Root-seitige Einstiegspunkte für die Kapitel-Bewertung (Seitenbaum + Hash-Router).
 // Job-Flow, Render, State + History leben in Alpine.data('kapitelReviewCard').
 import { _withCardTransition, endViewSwitch, settleUnsaved, startViewSwitch, unsavedBlocks } from '../app/app-view/_shared.js';
 import { claimNav, openOrClaim } from '../app/nav-intent.js';
@@ -71,7 +71,7 @@ export const kapitelReviewMethods = {
   // Buecher aus reinen Solo-Abschnitten haben keine Kapiteleinheit.
   // Memoisiert: sidebar.html liest das Praedikat ZWEIMAL pro Kapitelzeile
   // (`:class` + `:data-tip`), obwohl es eine Aussage ueber das ganze Buch ist —
-  // ungecacht ist ein Sidebar-Render O(Kapitel x Baumlaenge), und jede Zeile
+  // ungecacht ist ein Seitenbaum-Render O(Kapitel x Baumlaenge), und jede Zeile
   // haengt reaktiv am gesamten Baum, sodass jede Baum-Mutation alle Zeilen
   // invalidiert. Deps sind bewusst nur O(1)-Groessen (sonst kostet der
   // Cache-Schluessel genau den Durchlauf, den er spart): Baum-Referenz +

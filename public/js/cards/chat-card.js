@@ -20,6 +20,7 @@ import { takeCardRequest, CARD_REQUEST } from './card-request.js';
 import { EVT } from '../events.js';
 import { applyQuoteToInput } from '../editor/aside-hotkeys.js';
 import { registerAsideMemory, takeAsideRestore } from '../app/page-view-memory.js';
+import { focusMovedDuring } from '../utils/focus-when-visible.js';
 
 export function registerChatCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
@@ -69,13 +70,15 @@ export function registerChatCard() {
           this._chatShown = true;
           // Zurück/Neuladen: das Gespräch von vorhin, ohne den Fokus zu nehmen.
           const restored = !requested && !draft ? takeAsideRestore('chat') : null;
+          let focusMoved = false;
           if (requested) await this._openRequestedChatSession(requested);
           else if (draft) await this.prepareChatDraft(draft);
           else if (restored) await this._restoreChatView(restored);
-          else await this._onVisibleChat();
+          else focusMoved = await focusMovedDuring(() => this._onVisibleChat());
           this.$nextTick(() => {
             const ta = this.$el?.querySelector('.chat-input');
-            if (ta && !restored) ta.focus();
+            // Nur die zuletzt geöffnete Leiste nimmt den Fokus (auch ideen-card.js).
+            if (ta && !restored && !focusMoved && root?.asideSlot === 'chat') ta.focus();
             this._takeChatQuote();
           });
         },

@@ -62,7 +62,7 @@ const ALLOWED_KEYS = new Set([
   'onboarding',
 ]);
 
-// Hauptkarten ohne Palette-Eintrag (Avatar-Menu, Sidebar, Admin) — synchron mit
+// Hauptkarten ohne Palette-Eintrag (Avatar-Menu, Seitenbaum, Admin) — synchron mit
 // CARD_ONLY_USAGE in public/js/cards/feature-registry.js. Sie zaehlen nur als
 // `card.open` in usage_events, nicht in der Recency-Liste der Palette.
 const CARD_ONLY_KEYS = new Set([

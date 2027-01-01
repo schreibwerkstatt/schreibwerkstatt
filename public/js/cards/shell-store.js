@@ -25,14 +25,16 @@
 //                   geschaltet ausschliesslich von app/view-switch.js.
 //   bossScreenActive— Chef-Taste (F9 im Seiten-Editor): schwarzer Vollbild-Vorhang.
 //   narrowLayout    — Fenster einspaltig (< 960px), per matchMedia nachgeführt
-//                   (app-chrome.js#_initSidebarDrawer); Seitenleiste ist Schublade.
-//   sidebarDrawerOpen — Seitenleisten-Schublade offen; geschaltet ausschliesslich
+//                   (app-chrome.js#_initSidebarDrawer); Seitenbaum ist Schublade.
+//   sidebarDrawerOpen — Seitenbaum-Schublade offen; geschaltet ausschliesslich
 //                   über toggle/closeSidebarDrawer (app-chrome.js), die auch
 //                   `html.sidebar-drawer-open` setzen.
 //   sidebarHidden   — Seitenbaum am Desktop ausgeblendet (dann Schublade), je Gerät
 //                   (localStorage 'sidebar-hidden', app-chrome.js#toggleSidebar).
 //   asidePairFits   — das Fenster hat Platz für zwei Leisten übereinander
 //                   (app-view/aside.js#_initAsidePair, gelesen von ablage/ablage-panel.js).
+//   ablageColumnFits — das Fenster hat Platz für die Ablage allein neben dem
+//                   Notebook-Editor (ebenda; unter asidePairFits weicht der Seitenbaum).
 //   boardChats      — welcher Board-Chat offen ist ({ plot, ideen, recherche }), gespiegelt
 //                   aus dem Split der Karte; der Zustand selbst lebt dort.
 //   themePref       — Theme-Wahl ('auto'|'light'|'dark'), in localStorage gespiegelt.
@@ -83,6 +85,7 @@ export function registerShellStore() {
     sidebarDrawerOpen: false,
     sidebarHidden: false,
     asidePairFits: false,
+    ablageColumnFits: false,
     boardChats: { plot: false, ideen: false, recherche: false },
     themePref: 'auto',
     uiLocale: '',

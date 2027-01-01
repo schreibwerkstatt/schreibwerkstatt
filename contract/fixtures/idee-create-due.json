@@ -11,7 +11,7 @@
   },
   "status": 200,
   "response": {
-    "id": 7405,
+    "id": 7406,
     "book_id": 7001,
     "page_id": null,
     "page_name": null,
@@ -29,6 +29,7 @@
     "due_date": "2027-03-31",
     "check_hint": null,
     "links": [],
+    "passage": null,
     "sources": []
   }
 }

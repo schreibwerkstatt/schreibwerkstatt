@@ -51,7 +51,7 @@
 .tts-dock-btn.is-reading[aria-pressed="true"] {
   border-color: var(--share-accent);
   color: var(--share-accent);
-  background: color-mix(in srgb, var(--share-accent) 12%, transparent);
+  background: color-mix(in srgb, var(--share-accent) 12%, var(--share-surface));
   animation: ttsReadPulse 1.8s ease-in-out infinite;
 }
 @keyframes ttsReadPulse {

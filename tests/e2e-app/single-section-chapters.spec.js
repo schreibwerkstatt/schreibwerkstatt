@@ -1,5 +1,5 @@
 // Bücher aus lauter Ein-Abschnitt-Kapiteln (Kurzgeschichten-Sammlung, Roman mit
-// einem Abschnitt je Kapitel) gegen die ECHTE App: Sidebar-Zeile, Anlegen beim
+// einem Abschnitt je Kapitel) gegen die ECHTE App: Seitenbaum-Zeile, Anlegen beim
 // Klick auf ein leeres Kapitel, Namen angleichen. Eigenes Wegwerf-Buch — das
 // Seed-Buch hat Mehr-Abschnitt-Kapitel und schaltet die Ein-Abschnitt-Logik ab.
 

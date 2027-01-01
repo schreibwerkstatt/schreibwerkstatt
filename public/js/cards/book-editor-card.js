@@ -274,7 +274,7 @@ export function registerBookEditorCard() {
         if (e.detail.kind === 'delete') { this._onPageGone(e.detail.pageId); return; }
         this._pullRemoteBlock(e.detail.pageId);
       }, { signal: this._lifecycle.signal });
-      // Eigene Löschung (Sidebar, Buchorganizer) und fremde über die Collab-
+      // Eigene Löschung (Seitenbaum, Buchorganizer) und fremde über die Collab-
       // Schicht laufen beide über tree/build.js#_removePageFromTree.
       window.addEventListener(EVT.PAGE_REMOVED, (e) => {
         if (e.detail?.pageId != null) this._onPageGone(e.detail.pageId);
@@ -468,7 +468,7 @@ export function registerBookEditorCard() {
           app?.setStatus?.(app.t(data.offline ? 'bookEditor.offlineCopy' : 'bookEditor.missingPages', { n: data.missing }), false, 5000);
         }
         // Outline-IntersectionObserver nach Render bauen + Scroll-Fade-Scrollbar
-        // am Inhaltsverzeichnis (gleiches Auto-Hide-Pattern wie der Sidebar-Tree).
+        // am Inhaltsverzeichnis (gleiches Auto-Hide-Pattern wie der Seitenbaum).
         this.$nextTick(() => {
           this._restoreScrollAnchor(scrollAnchor);
           this._initOutlineObserver();

@@ -5,7 +5,7 @@
   <div x-data="{ checkId: 'abgleich' }">
     <!-- @include plot-check-head -->
   </div>
-  <div x-job-progress="{ active: abgleichLoading, progress: abgleichProgress, status: abgleichStatus, cancel: () => cancelAbgleich() }"></div>
+  <div x-job-progress="{ active: abgleichLoading, progress: abgleichProgress, status: abgleichStatus }"></div>
   <div x-bind="panel" x-cloak>
     <div class="plot-check-body">
       <p class="card-hint">

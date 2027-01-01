@@ -1,9 +1,9 @@
 // Drop einer offenen Idee aus dem Ideen-Board auf einen Eintrag im
-// Inhaltsverzeichnis der Sidebar. Gespreadet in ideenBoardActions
+// Inhaltsverzeichnis des Seitenbaums. Gespreadet in ideenBoardActions
 // (actions.js); `this` = die ideenBoardCard-Instanz.
 //
 // Das Board zeigt nur belegte Bahnen; ein Kapitel oder Abschnitt ohne Ideen
-// ist dort kein Ziel. Die Sidebar fuehrt dagegen jeden Anker. Sortable kennt
+// ist dort kein Ziel. Der Seitenbaum fuehrt dagegen jeden Anker. Sortable kennt
 // den Baum nicht (ein Drop dort ist ein Spill, revertOnSpill) — darum wird
 // waehrend des Drags der Baumeintrag unter dem Zeiger gemerkt und markiert.
 // Der Fallback-Klon hat `pointer-events: none`, `elementFromPoint` trifft

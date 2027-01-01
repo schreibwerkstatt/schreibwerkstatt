@@ -8,19 +8,19 @@
 //                         fuer sichtbare Zeilen.
 //   tree/build.js       — Tree-Aufbau aus der bookTree-Antwort (nav.pages/nav.tree +
 //                         Sortier-Indexe, Baum-Revision, Filter-Praedikat),
-//                         Seite entfernen + Nachladen der Sidebar-Plaketten.
+//                         Seite entfernen + Nachladen der Seitenbaum-Plaketten.
 //   tree/catchup.js     — leiser Nachzug des Baums (SW-Revalidierung, Collab-Feed,
 //                         Drift-Probe) — die zweite Haelfte von Stale-While-Revalidate.
 //   tree/permissions.js — ACL-Rolle + Entity-Flag pro Buch, canEdit/canReview/isViewer, Buchtyp.
 //   tree/open-state.js  — Persistenter Collapse-State + Chapter-Header-Aktivierung.
 //   tree/stats.js       — Seiten-Status/Tooltips, Page-Stats-Sync, Kapitel-Aggregation.
 //   tree/edit-status.js — Bearbeitungsstand: laden, setzen, Kapitelstand ableiten.
-//   tree/ui.js          — Sidebar-Tooltip-Helper (Token-Badge + Page-Status).
+//   tree/ui.js          — Seitenbaum-Tooltip-Helper (Token-Badge + Page-Status).
 //   tree/keyboard.js    — Tastatur-/Fokus-Fuehrung (ARIA-Tree, ein Tab-Stopp,
 //                         Typeahead) + Aufdecken der geoeffneten Seite.
 //   tree/structure.js   — Abschnitt einhaengen, ersten Abschnitt anlegen,
 //                         Kapitel entfernen (ohne Reload).
-//   tree/search.js      — Sidebar-Suche (Treffer-Kopien, akzent-tolerant).
+//   tree/search.js      — Seitenbaum-Suche (Treffer-Kopien, akzent-tolerant).
 //   tree/summaries.js   — Inhaltsangaben je Abschnitt: Tooltip + Unterzeile (auch
 //                         Bucheditor-Gliederung, Buchorganizer).
 

@@ -130,10 +130,10 @@ Prompt [prompts/headline.js](../public/js/prompts/headline.js), Rolle
   Prompt, sonst liefert der zweite Lauf dieselben naheliegenden Formulierungen.
 - Vorschläge landen als Varianten (`herkunft='ki'`), **übernommen wird von
   Hand**. Ein Titel ist eine redaktionelle Entscheidung.
-- Der Lauf zeigt Fortschritt und lässt sich **abbrechen** (`twCancel` →
-  `DELETE /jobs/:id`, der KI-Call endet per `AbortError` als `cancelled`; die
-  Karte zeigt neutral «Abgebrochen», keine Fehlermeldung). Balken, Status und
-  Knopf baut die Direktive `x-job-progress`.
+- Der Lauf zeigt Fortschritt und lässt sich in der Job-Leiste **abbrechen**
+  (`DELETE /jobs/:id`, der KI-Call endet per `AbortError` als `cancelled`; die
+  Karte zeigt neutral «Abgebrochen», keine Fehlermeldung). Den Balken an der
+  Kartenkante setzt die Direktive `x-job-progress`.
 
 ### Der Kopf am Beitrag — SSoT [lib/headline-render.js](../lib/headline-render.js)
 
@@ -412,7 +412,7 @@ Der Fehler landet **an der Transkript-Zeile** (`status='error'`, `fehler`), nich
 nur im Job-Protokoll: die Karte zeigt das Fundstück weiter an und muss sagen
 können, warum dort kein Wortlaut steht.
 
-**Abbrechen** (`x-job-progress` in der Fundstück-Zeile → `DELETE /jobs/:id`)
+**Abbrechen** (Job-Leiste → `DELETE /jobs/:id`)
 reicht das Job-Signal an den Whisper-Request durch. Ein Abbruch ist kein Fehler:
 die Zeile kehrt in ihren Stand vor dem Lauf zurück (`ready` mit dem früheren
 Wortlaut, sonst `pending`), die Karte zeigt neutral «Abgebrochen».

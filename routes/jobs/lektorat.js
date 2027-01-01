@@ -229,7 +229,7 @@ lektoratRouter.post('/check', jsonBody, (req, res) => {
 });
 
 // Optional `chapter_id`: nur dieses Kapitel (inkl. Unterkapitel). Dedup bleibt
-// pro Buch — die Sidebar zeigt genau einen Serien-Lauf, ein Kapitel-Lauf und
+// pro Buch — der Seitenbaum zeigt genau einen Serien-Lauf, ein Kapitel-Lauf und
 // ein Buch-Lauf nebeneinander hätten keinen Platz und prüften doppelt.
 lektoratRouter.post('/batch-check', jsonBody, (req, res) => {
   const { book_name } = req.body;

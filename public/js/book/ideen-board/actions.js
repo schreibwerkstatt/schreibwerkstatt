@@ -248,7 +248,7 @@ export const ideenBoardActions = {
     this._destroyBoardSortables();
   },
 
-  // Die Sidebar-Plaketten haengen an denselben Zahlen wie das Board. Wer hier
+  // Die Seitenbaum-Plaketten haengen an denselben Zahlen wie das Board. Wer hier
   // eine Pendenz abhakt, soll die Plakette der Seite nicht erst nach einem
   // Neuladen fallen sehen — die Maps werden darum aus dem Bestand neu gebildet
   // (nicht inkrementell gepatcht: das Board kennt ohnehin alle Ideen des Buchs).

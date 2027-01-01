@@ -4,7 +4,7 @@ import { EVT } from '../../events.js';
 // App-Event-Bus.
 //
 // DER SW MELDET EINEN PFAD, NICHT EINE BEDEUTUNG. Er kennt weder Karten noch
-// Sidebar; er weiss nur, dass die Hintergrund-Revalidierung dieses Pfads etwas
+// Seitenbaum; er weiss nur, dass die Hintergrund-Revalidierung dieses Pfads etwas
 // anderes ergeben hat als der Cache-Stand, den er ausgeliefert hat
 // (public/sw.js#notifyContentUpdated). Die Uebersetzung „Pfad → was heisst das
 // fuer diese App" liegt hier, an EINER Stelle: sonst steht die Zerlegung von

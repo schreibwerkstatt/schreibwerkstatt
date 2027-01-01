@@ -51,7 +51,7 @@
           x-text="$app.t('interview.noBackend')"></span>
   </div>
 
-  <div x-job-progress="{ active: ivBusy(item.id), progress: ivProgress, text: detailItemId === item.id ? ivStatus : '', timer: '_ivPollTimer' }"></div>
+  <div x-job-progress="{ active: ivBusy(item.id), progress: ivProgress, text: detailItemId === item.id ? ivStatus : '' }"></div>
   <div class="card-status card-status--error" x-show="ivTranscript?.status === 'error' && ivTranscript?.fehler"
        x-text="ivTranscript?.fehler"></div>
 

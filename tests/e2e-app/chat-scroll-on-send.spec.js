@@ -32,7 +32,7 @@ test('Recherche-Chat: nach dem Senden steht die neue Frage samt Lade-Skelett unt
   await ta.fill('Neue Frage');
   await ta.press('Enter');
   await expect(box.locator('.chat-skeleton-wrapper')).toBeVisible();
-  await expect(page.locator('#research-chat-card .job-progress')).toBeVisible();
+  await expect(page.locator('#research-chat-card')).toHaveAttribute('data-job-running', '');
 
   await expect.poll(() => box.evaluate((el) => {
     const users = el.querySelectorAll('.chat-msg--user');

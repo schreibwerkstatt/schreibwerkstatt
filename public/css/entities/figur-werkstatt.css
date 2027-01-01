@@ -23,7 +23,7 @@
   }
 }
 
-/* Drafts-Sidebar: Liste der Entwürfe + Neu-Knopf. min-width:0 erlaubt
+/* Entwurfsliste: Liste der Entwürfe + Neu-Knopf. min-width:0 erlaubt
    Grid-Spalte unter min-content zu shrinken — sonst bläht sich Grid breiter
    als Card und Container-Query feuert nicht. */
 .werkstatt-sidebar {
@@ -134,7 +134,7 @@
 }
 .werkstatt-create-row > button { flex: 1; }
 
-/* Detail-Pane. min-width:0 wie Sidebar: Grid-Spalte muss unter min-content
+/* Detail-Pane. min-width:0 wie Entwurfsliste: Grid-Spalte muss unter min-content
    shrinken können, sonst stretcht Form/Mindmap die Spalte und Container-Query
    greift auf Mobile nicht. */
 .werkstatt-detail {

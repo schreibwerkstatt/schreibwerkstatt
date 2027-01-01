@@ -57,7 +57,6 @@ export function registerTitelwerkstattCard() {
   window.Alpine.data('titelwerkstattCard', () => ({
     ...freshState(),
     _twPollTimer: null,
-    _twJobId: null, // Laufender Vorschlags-Job (Abbrechen)
     // Aktionsmenü der Varianten (action-menu.js), Ziel = Varianten-ID.
     ...actionMenuState(),
     _lifecycle: null,
@@ -69,7 +68,7 @@ export function registerTitelwerkstattCard() {
         showFlag: 'showTitelwerkstattCard',
         jobRuns: [{
           type: 'headline-variants', timer: '_twPollTimer',
-          idle: { twRunning: false, twProgress: 0, twStatus: '', _twJobId: null },
+          idle: { twRunning: false, twProgress: 0, twStatus: '' },
           attach: (job) => this.twAttach(job),
         }],
         resetState: freshState,

@@ -21,7 +21,7 @@
 .stt-dock-btn.is-recording[aria-pressed="true"] {
   border-color: var(--color-err-border);
   color: var(--color-err-text);
-  background: color-mix(in srgb, var(--color-err-border) 10%, transparent);
+  background: color-mix(in srgb, var(--color-err-border) 10%, var(--color-surface));
   animation: sttRecPulse var(--duration-pulse) ease-in-out infinite;
 }
 /* Pending = kurzer Wartezustand (getUserMedia laeuft) ohne Puls. */

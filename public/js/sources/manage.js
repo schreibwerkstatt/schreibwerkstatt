@@ -26,6 +26,7 @@ import {
   fieldsForType, draftFromSource, draftToPayload, draftHasIdentity, otonBlocking,
 } from './fields.js';
 import { memoMethods } from '../cards/card-memo.js';
+import { rankByQuery } from '../search-rank.js';
 import { numberFormat } from '../utils/format.js';
 
 const SAVED_FLASH_MS = 2500;
@@ -160,6 +161,10 @@ export const sourcesMethods = {
     }));
   },
 
+  _rankSources(rows, query) {
+    return rankByQuery(rows, query, s => [[s.title, s._author, s.citekey], [s.container_title, s.publisher, s.place, s.year]]);
+  },
+
   sourceRows() {
     // `_uiLocale()` in den Deps, weil die Zeilen ein lokalisiertes Typ-Label
     // backen — ohne den Dep bleibt es nach einem Sprachwechsel stehen.
@@ -172,7 +177,7 @@ export const sourcesMethods = {
       if (!this.srcShowArchived) list = list.filter(s => !s.archived);
       if (type) list = list.filter(s => s.csl_type === type);
       if (this.srcFilterTag) list = list.filter(s => this.srcMatchesTag(s, this.srcFilterTag));
-      return this._computeSourceRows(filterSources(list, this.srcFilterText));
+      return this._rankSources(this._computeSourceRows(filterSources(list, this.srcFilterText)), this.srcFilterText);
     });
   },
 
@@ -396,8 +401,8 @@ export const sourcesMethods = {
 
   srcPoolRows() {
     return this._memo('pool', [this.srcPool, this.srcPoolFilter, this.srcPoolTag, this._uiLocale()],
-      () => this._computeSourceRows(filterSources(
-        this.srcPool.filter(s => this.srcMatchesTag(s, this.srcPoolTag)), this.srcPoolFilter)));
+      () => this._rankSources(this._computeSourceRows(filterSources(
+        this.srcPool.filter(s => this.srcMatchesTag(s, this.srcPoolTag)), this.srcPoolFilter)), this.srcPoolFilter));
   },
 
   /** Quelle aus der Bibliothek diesem Buch zuordnen. Kein Kopieren: beide

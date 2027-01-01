@@ -8,7 +8,7 @@ import { renderLektoratAnalysisHtml } from './lektorat-analysis.js';
 import { runQuoteNormalizeHtml } from './shared/quote-normalize.js';
 import { lsSet } from '../safe-storage.js';
 import { UNDO_WINDOW_MS } from './lektorat-undo.js';
-import { polledJobId, isCancelledJob } from '../cards/job-helpers.js';
+import { isCancelledJob } from '../cards/job-helpers.js';
 import { trackUsageEvent } from '../features-usage.js';
 import { patchBookedLists, mergeByOriginal, bookingEntry } from './lektorat-booking.js';
 import { newlyBooked } from './lektorat/newly-booked.js';
@@ -271,15 +271,6 @@ export const lektoratMethods = {
     this.updatePageView();
   },
 
-  // Laufenden Prüflauf des offenen Abschnitts abbrechen (x-job-progress im
-  // Notebook-Editor). Der Poller liegt per Abschnitt in `_checkPollTimers`.
-  async cancelLektoratCheck() {
-    const pageId = this.currentPage?.id;
-    if (pageId == null) return false;
-    const jobId = polledJobId(this._checkPollTimers, String(pageId));
-    return jobId ? this.cancelJob(jobId) : false;
-  },
-
   async runCheck() {
     if (!this.currentPage || this.checkLoading) return;
     // Vor dem ersten Await pinnen: ein Abschnittswechsel während des Vorab-
@@ -335,7 +326,7 @@ export const lektoratMethods = {
     const pageId = this.currentPage?.id;
     // Per-pageId Timer-Slot: Wechselt User während laufendem Check auf eine
     // andere Seite, soll der Poll für die ursprüngliche Seite weiterlaufen
-    // (sonst feuert `onDone` nie → Sidebar-Status der Ursprungsseite bleibt
+    // (sonst feuert `onDone` nie → Seitenbaum-Status der Ursprungsseite bleibt
     // stale). Ein zweiter Check für eine andere Seite kollidiert nicht.
     this._startPoll({
       timerTarget: this._checkPollTimers,
@@ -367,7 +358,7 @@ export const lektoratMethods = {
         this.checkStatus = '';
       },
       onDone: async (job) => {
-        // Sidebar-Status immer aktualisieren, auch wenn User inzwischen auf eine andere Seite gewechselt hat.
+        // Seitenbaum-Status immer aktualisieren, auch wenn User inzwischen auf eine andere Seite gewechselt hat.
         const r = job.result || {};
         const fehler = r.fehler || [];
         if (!r.empty) this.markPageChecked(pageId, { pending: fehler.length > 0 });

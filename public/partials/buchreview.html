@@ -22,7 +22,7 @@
       </button>
     </div>
   </div>
-  <div x-job-progress="{ active: bookReviewLoading, progress: bookReviewProgress, status: bookReviewStatus, timer: '_reviewPollTimer' }"></div>
+  <div x-job-progress="{ active: bookReviewLoading, progress: bookReviewProgress, status: bookReviewStatus }"></div>
   <div x-html="bookReviewOut" x-ai-text="{ kind: 'book_review', title: $app.t('review.title') }"></div>
 
   <!-- Buchbewertungs-Verlauf -->

@@ -14,7 +14,7 @@ import { isChapterItem, findChapterItem } from './chapter-items.js';
 
 // Ordnungs-Invariante von nav.tree: flach, aber DEPTH-FIRST — Solo-Seiten
 // zuerst, dann Kapitel in Lese-Reihenfolge, Sub-Kapitel direkt hinter ihrem
-// Parent. Die Sidebar (app.js#filteredTree) filtert nur und rendert in
+// Parent. Der Seitenbaum (app.js#filteredTree) filtert nur und rendert in
 // Array-Reihenfolge. Deshalb wird der Tree NIE global nach `priority` sortiert:
 // priority ist die Position INNERHALB des Parents und wuerde Sub-Kapitel aus
 // ihrem Parent herausreissen. Neue Items werden stattdessen an der berechneten
@@ -53,8 +53,8 @@ export function insertChapterItem(tree, item, { afterChapterId = null, beforeCha
 //
 // WHY: Der SW liefert /content/*-Listen als Stale-While-Revalidate aus — der
 // Cache-Hit kommt sofort, die Netzantwort landet nur im Cache und nicht mehr in
-// der schon gerenderten Sidebar. Fuer den KALTSTART ist das genau richtig (die
-// Sidebar steht sofort, offline ueberhaupt). Fuer einen Reload, den ein Ereignis
+// dem schon gerenderten Seitenbaum. Fuer den KALTSTART ist das genau richtig (der
+// Seitenbaum steht sofort, offline ueberhaupt). Fuer einen Reload, den ein Ereignis
 // ausloest, ist es die falsche Antwort auf die gestellte Frage: Wake-Refresh,
 // Buchwechsel und "Job fertig" fragen nach dem Serverstand, nicht nach dem, was
 // beim letzten Mal galt. Beim Wake-Refresh hob der Cache-Hit den ganzen Zweck
@@ -62,10 +62,10 @@ export function insertChapterItem(tree, item, { afterChapterId = null, beforeCha
 // anlegt, also ohne Cache-Bust im Browser) blieben die neuen Seiten unsichtbar.
 //
 // Nicht jeder Read darf fresh sein: `fresh` wartet auf das Netz, und damit
-// waeren die sofortige Sidebar beim Kaltstart und das Lesen ohne Verbindung
+// waeren der sofortige Seitenbaum beim Kaltstart und das Lesen ohne Verbindung
 // beide weg. Die Offline-Kopie wandert trotzdem mit — der SW legt die Antwort
 // eines frischen Reads unter dem Pfad ohne Marker ab (public/sw.js, `__fresh`).
-// `manual` ist der Neuladen-Knopf der Seitenleiste: wer ihn klickt, zweifelt
+// `manual` ist der Neuladen-Knopf des Seitenbaums: wer ihn klickt, zweifelt
 // genau den Stand an, den der Cache liefern wuerde.
 // `login` ist ein weiterer Fall und aus demselben Grund dabei: nach einer
 // Anmeldung kann der Cache einer beliebig alten (oder fremden) Sitzung
@@ -266,7 +266,7 @@ export const treeLoadMethods = {
     // waehrend dessen Fetch startet UND endet, ist juenger als dessen Antwort.
     this._treeLoadGen = (this._treeLoadGen || 0) + 1;
     // Buchwechsel vs. Reload desselben Buchs (Wake, Job, manuell, Nachzug):
-    // nur der Wechsel raeumt buchgebundenen Sidebar-Zustand (Suche, Plaketten,
+    // nur der Wechsel raeumt buchgebundenen Seitenbaum-Zustand (Suche, Plaketten,
     // Stats), dimmt den alten Baum und verwirft ihn bei einem Fehler. Ein Reload
     // laesst Suche und Baum stehen — ein fertiger Sync-Job darf dem User nicht
     // den Suchbegriff unter den Fingern loeschen. `login` zaehlt als Wechsel:
@@ -274,7 +274,7 @@ export const treeLoadMethods = {
     const bookSwitch = String(this._treeBookId ?? '') !== String(bookId) || opts.source === 'login';
     this.treeLoading = true;
     this.treeSwitching = bookSwitch;
-    // Sidebar-Mode SYNCHRON vor dem Fetch (Buchtyp steht schon in der books-
+    // Seitenbaum-Mode SYNCHRON vor dem Fetch (Buchtyp steht schon in der books-
     // Liste): Tagebuch → Kalender, sonst Tree. Nur bei Buch- oder Typwechsel —
     // ein Reload desselben Buchs lässt Baum-/Kalender-Wahl und Monat stehen.
     const buchtyp = this.currentBuchtyp();
@@ -309,6 +309,7 @@ export const treeLoadMethods = {
         badges.chapterPlotBeatCounts = {};
         badges.shareCommentCounts = {};
         badges.shareLinkCounts = {};
+        badges.ablage = {};
         this.$store.kontinuitaet?.reset();
         badges.editStatus = {};
         badges.editStatusChain = []; // Kette je Buchtyp: nicht die des alten Buchs zeigen
@@ -422,7 +423,7 @@ export const treeLoadMethods = {
       // treeLoading freigeben, wenn dieser Call der aktuelle Owner ist ODER
       // niemand mehr Owner ist (Handle === null: _resetBookScopedState hat ihn
       // beim Abbruch genullt, ohne dass ein Folge-Load ihn übernommen hat).
-      // Ohne diesen Failsafe bleibt die Sidebar bei verwaisten Abbrüchen (Wake-
+      // Ohne diesen Failsafe bleibt der Seitenbaum bei verwaisten Abbrüchen (Wake-
       // Refresh, Buchwechsel-Ketten) dauerhaft gedimmt + klick-blockiert
       // (.tree-card--loading → pointer-events:none). Ein NEUERER Load (Handle
       // zeigt auf einen fremden Controller) besitzt das Flag weiter und setzt
@@ -438,9 +439,9 @@ export const treeLoadMethods = {
     }
   },
 
-  // Sidebar-Empty-Book-CTA: fragt per appPrompt nach dem Namen und legt das
+  // Seitenbaum-Empty-Book-CTA: fragt per appPrompt nach dem Namen und legt das
   // Kapitel an. createChapter() selbst liest newChapterTitle (vom Kapitel-Review-
-  // Input gespeist) — ohne Input-Feld in der Sidebar wäre der Direktaufruf ein
+  // Input gespeist) — ohne Input-Feld im Seitenbaum wäre der Direktaufruf ein
   // No-op, darum hier der Prompt-Pfad. Im leeren Buch entsteht der erste
   // Abschnitt gleich mit und öffnet sich zum Schreiben — Text steht nur in
   // Abschnitten, ein leeres Kapitel allein wäre ein Zwischenschritt ohne Wert.

@@ -2,11 +2,12 @@
 // Figurenspuren (spuren.js) und «Ereigniszeit und Textstellen» (erzaehlt.js). Beide liefern
 // dieselbe Form (Bänder, Zeilen, Punkte, Linien in px), zeichnen.js zeichnet sie.
 // Hier: Zustand und Methoden, die die Karte (../ereignisse-card.js) spreadet.
-import { buildSpuren } from './spuren.js';
+import { buildSpuren, erstesKapitel } from './spuren.js';
 import { buildErzaehlt } from './erzaehlt.js';
 import { zeichneGrafik, markiereAuswahl } from './zeichnen.js';
 import { eventGruppe, EVENT_GRUPPEN } from './subtyp.js';
 import { eventZeit } from './zeit.js';
+import { chapterGroupLabel } from '../../chapter-groups.js';
 import { dateTimeFormat } from '../../utils.js';
 import { lsGet, lsSet } from '../../safe-storage.js';
 
@@ -45,19 +46,25 @@ export const grafikMethods = {
     const view = this.grafikAnsicht, zoom = ZOOM[this.grafikZoom] || 1, all = this.grafikAlleFiguren;
     const fullRange = this.grafikVolleAchse;
     const viewPx = this._grafikPx || FALLBACK_VIEW_PX;
+    const root = window.__app, figuren = Alpine.store('catalog').figuren;
     // Deps nie roh: der Memo-Speicher ist reaktiv und gibt sie als Proxy zurück, ein
     // roher Vergleich träfe nie und die beiden Zeichen-Effekte weckten sich endlos.
-    return this._memo('grafik', [list, view, zoom, all, fullRange, viewPx, pageList], () => {
+    return this._memo('grafik', [list, view, zoom, all, fullRange, viewPx, pageList, figuren, root._chapterLabelMap, root._chapterIdOrderMap], () => {
       const events = Alpine.raw(list), pages = Alpine.raw(pageList);
       // Eingefroren: Alpine legt um das Modell sonst einen Proxy und überwacht jeden Punkt.
       if (view === 'erzaehlt') return Object.freeze(buildErzaehlt(events, pages, { viewPx, zoom, fullRange }));
       const pos = new Map(pages.map((p, i) => [String(p.id), i]));
       const firstOfChapter = new Map();
       pages.forEach((p, i) => { const k = String(p.chapterId); if (!firstOfChapter.has(k)) firstOfChapter.set(k, i); });
+      // Auftritte aus dem Figuren-Katalog, nicht aus den Ereignissen: so wechselt eine
+      // Figur ihr Kapitel nicht, wenn ein Filter Ereignisse ausblendet.
+      const auftritte = new Map((Alpine.raw(figuren) || []).map(f => [String(f.id), (f.kapitel || []).map(k => k.chapter_id)]));
+      const kapitelBezug = { labelOf: id => root._kapitelLabel(id), idxOf: id => root._chapterIdIdx(Number(id)) };
       return Object.freeze(buildSpuren(events, {
         viewPx, zoom, all,
         posOf: ev => pos.get(String(ev.page_ids?.[0])) ?? firstOfChapter.get(String(ev.chapter_ids?.[0])) ?? pages.length,
         chapterOf: ev => ev.chapter_ids?.[0] ?? null,
+        kapitelOf: f => erstesKapitel(auftritte.get(String(f.id)), kapitelBezug),
       }));
     });
   },
@@ -135,6 +142,7 @@ export const grafikMethods = {
   grafikRowLabel(l) {
     const app = window.__app;
     if (l.kind === 'rest') return app.t('events.grafik.uebrige');
+    if (l.kind === 'kapitel') return chapterGroupLabel(l.gruppe, k => app.t(k));
     if (l.kind === 'none') return app.t('events.unknownDate');
     if (l.kind === 'before') return app.t('events.grafik.vor', { jahr: l.value });
     if (l.kind === 'after') return app.t('events.grafik.nach', { jahr: l.value });

@@ -19,7 +19,7 @@ import { fmtDateTime } from '../utils/date.js';
 import { tRaw, tnRaw, tErrorRaw } from '../i18n.js';
 import { EVT } from '../events.js';
 import { selectedBookId as _bookId, loadToken } from '../cards/book-guard.js';
-import { STASH_MAX_HTML, STASH_NOTE_MAX, STASH_PREVIEW_CHARS, stashText } from './ablage-text.js';
+import { STASH_MAX_HTML, STASH_NOTE_MAX, STASH_PREVIEW_CHARS, stashBodyText } from './ablage-text.js';
 import { afterUnsaved } from '../unsaved.js';
 import { isRowBodyClick } from '../row-click.js';
 
@@ -164,13 +164,6 @@ export const ablageListMethods = {
     this.ablageSearch();
   },
 
-  // Esc im Suchfeld: zuerst die Suche leeren, erst im leeren Feld schliesst es die Ablage.
-  ablageQueryEscape(event) {
-    if (!this.ablageQuery) return;
-    event.stopPropagation();
-    this.ablageClearQuery();
-  },
-
   ablageSearch() {
     return this.ablageLoad({ quiet: true, showError: true });
   },
@@ -203,7 +196,7 @@ export const ablageListMethods = {
     if (open && this.ablageCut(entry) && !this.ablageTexts[id]) {
       const html = await this.ablageHtml(entry, 'ablage.error.text');
       if (html == null) return;
-      this.ablageTexts = { ...this.ablageTexts, [id]: stashText(html) };
+      this.ablageTexts = { ...this.ablageTexts, [id]: stashBodyText(html) };
     }
     this.ablageOpen = { ...this.ablageOpen, [id]: open };
   },
@@ -213,10 +206,17 @@ export const ablageListMethods = {
     if (foldable && !this.ablageOpen[entry.id] && isRowBodyClick(event)) this.ablageToggleText(entry);
   },
 
-  // Zeile unter der Herkunft: Tag und Länge; die Uhrzeit steht im Tooltip.
+  // Kopf von Aktionsmenü und Buchauswahl: woran man die Passage erkennt.
+  ablageSubject(entry) {
+    return entry?.preview || entry?.captions || tRaw('ablage.previewStructure');
+  },
+
+  // Zeile unter der Herkunft: Tag und Umfang (Länge nur mit Text, dazu Bilder,
+  // Tabellen, Diagramme); die Uhrzeit steht im Tooltip.
   ablageMeta(entry) {
     const when = fmtDateTime(entry.created_at, _locale(), { dateStyle: 'medium' }) || '';
-    return `${when}, ${tnRaw('ablage.chars', entry.chars)}`;
+    const counts = [['chars', entry.chars], ['images', entry.image_count], ['tables', entry.table_count], ['diagrams', entry.diagram_count]];
+    return [when, ...counts.filter(([, n]) => n).map(([k, n]) => tnRaw(`ablage.${k}`, n))].filter(Boolean).join(', ');
   },
   ablageDate(entry) {
     return fmtDateTime(entry.created_at, _locale()) || '';

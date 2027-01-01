@@ -52,7 +52,7 @@ function visibleItems(root) {
 }
 
 // Naechster eigene Scroll-Container (utils/scroll-parent.js). Auf Desktop ist
-// das die Sidebar-Karte (twocolumn.css); mobil scrollt die ganze Seite — dort
+// das die Seitenbaum-Karte (twocolumn.css); mobil scrollt die ganze Seite — dort
 // NICHT scrollen, sonst risse das Aufdecken den Blick vom gerade geoeffneten
 // Editor weg.
 
@@ -138,7 +138,7 @@ export const treeKeyboardMethods = {
   },
 
   // Die geoeffnete Seite im Baum sichtbar machen: Kapitel und Vorfahren
-  // aufklappen, Tab-Stopp darauf, in den Sidebar-Scrollbereich holen. Laeuft
+  // aufklappen, Tab-Stopp darauf, in den Seitenbaum-Scrollbereich holen. Laeuft
   // bei jedem Seitenwechsel (app-init.js) — auch wenn die Seite ueber einen
   // Link, die Suchkarte oder das Wiederherstellen beim Start kam und ihr
   // Kapitel zugeklappt war.

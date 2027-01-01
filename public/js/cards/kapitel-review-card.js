@@ -21,7 +21,7 @@ import { runRowAdapter } from '../run-history.js';
 import { kapitelReviewEntryMethods } from '../book/kapitel-review-entries.js';
 
 function emptySlot() {
-  return { loading: false, progress: 0, status: '', out: '', jobId: null, pollTimer: null };
+  return { loading: false, progress: 0, status: '', out: '', pollTimer: null };
 }
 
 export function registerKapitelReviewCard() {
@@ -38,7 +38,7 @@ export function registerKapitelReviewCard() {
     // Memo-Speicher des geteilten `_memo`-Helpers (cards/card-memo.js).
     _memos: {},
 
-    // kapitelReviewChapterId lebt am Root (Hash-Router + Sidebar lesen es).
+    // kapitelReviewChapterId lebt am Root (Hash-Router + Seitenbaum lesen es).
     kapitelReviewHistory: {},
     // Lade-Token (book-guard.js#loadToken) für loadKapitelReviewHistory.
     _kapitelHistoryLoadSeq: 0,
@@ -188,7 +188,6 @@ export function registerKapitelReviewCard() {
       const root = window.__app;
       const slot = this._ensureSlot(chapterId);
       if (!slot) return;
-      slot.jobId = jobId;
       startPoll(slot, {
         timerProp: 'pollTimer',
         jobId,
@@ -241,20 +240,13 @@ export function registerKapitelReviewCard() {
       });
     },
 
-    // Abbrechen des Laufs im gewählten Kapitel (x-job-progress). Die Job-ID
-    // steht im Kapitel-Slot, nicht auf der Karte — darum kein `timer`.
-    async cancelKapitelReview() {
-      const jobId = this._currentSlot().jobId;
-      if (jobId) await window.__app.cancelJob(jobId);
-    },
-
     // Wird beim Öffnen der Karte (über den $watch) aufgerufen — setzt ein
     // Default-Kapitel und lädt die History.
     async _openKapitelReview() {
       const root = window.__app;
       const current = root.kapitelReviewChapterId;
       // Gültig = irgendein Kapitel im Tree (auch 0-seitige), damit ein per
-      // Sidebar/Hash gezielt gewähltes neues Kapitel nicht überschrieben wird.
+      // Seitenbaum/Hash gezielt gewähltes neues Kapitel nicht überschrieben wird.
       const tree = Alpine.store('nav').tree || [];
       const stillValid = current && tree.some(i =>
         i.type === 'chapter' && !i.solo && String(i.id) === String(current)

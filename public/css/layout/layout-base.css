@@ -89,8 +89,8 @@ body.focus-mode .session-banner--offline:hover { opacity: 1; }
 
 /* === App-Kopf (Titel + Aktionen, darunter die Buchwahl-Leiste) ===
    Zwei Zeilen über dem Layout: oben Titel und Aktionen, darunter Buchwahl +
-   Palette-Trigger als volle Zeile (`order`, Optik in search.css). Ist die
-   Seitenleiste eine Schublade (unter 960px, Bucheditor offen), steht links ihr
+   Palette-Trigger als volle Zeile (`order`, Optik in search.css). Ist der
+   Seitenbaum eine Schublade (unter 960px, Bucheditor offen), steht links sein
    Knopf (layout/twocolumn.css). */
 .site-header-row {
   display: flex;

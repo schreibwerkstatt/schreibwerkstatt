@@ -50,6 +50,7 @@ import { figurenRandMethods, ohneRandfiguren } from '../book/figuren-randfiguren
 import { listWindowState, listWindowMethods } from '../list-window.js';
 import { actionMenuState, actionMenuMethods } from '../action-menu.js';
 import { tLive } from '../i18n.js';
+import { rankByQuery } from '../search-rank.js';
 
 // Job-Typ → Nachlader der Karte und Feld mit der Job-ID des Laufs, den die Karte
 // selbst pollt. Läufe, die die Komplettanalyse einreiht, enden ohne Poller der
@@ -83,7 +84,7 @@ const auftritte = (f) => (f.kapitel ?? []).reduce((s, k) => s + (k.haeufigkeit |
 // wirksamen Filterwerte (activeFilterId); Kapitel und Abschnitte per ID
 // (chapter-filter.js), Abschnitte aus den Szenen der Figur (f.seiten).
 // `sort`: '' (Buchreihenfolge) | 'name' | 'typ' | 'haeufigkeit'; jede Sortierung
-// fällt bei Gleichstand auf die Buchreihenfolge zurück.
+// fällt bei Gleichstand auf die Buchreihenfolge zurück. Mit Suche: bester Treffer zuerst.
 export function computeFilteredFiguren(figuren, chapterIdx, { suche = '', kapitelId = '', seiteId = '', typ = '', sort = '', typLabel = null } = {}) {
   let result = figuren ?? [];
   const q = (suche || '').trim().toLowerCase();
@@ -121,7 +122,9 @@ export function computeFilteredFiguren(figuren, chapterIdx, { suche = '', kapite
     typ: (a, b) => (typRank(a.typ) - typRank(b.typ)) || buchFolge(a, b),
     haeufigkeit: (a, b) => (auftritte(b) - auftritte(a)) || buchFolge(a, b),
   }[sort] ?? buchFolge;
-  return [...result].sort(cmp);
+  return rankByQuery([...result].sort(cmp), q, f => [
+    [f.name, f.kurzname], [f.rolle, f.beruf, typLabel?.(f.typ)], [...(f.eigenschaften ?? []), f.beschreibung],
+  ]);
 }
 
 // Pure: Abschnitts-IDs eines Kapitels über alle Figuren (Filter-Combobox).
@@ -580,7 +583,7 @@ export function registerFigurenCard() {
     ...figurenStationenMethods,
     ...figurenVorschlaegeMethods,
     ...figurenRandMethods,
-    ...chapterGroupViewMethods('figurenView', card => card.filteredFiguren()),
+    ...chapterGroupViewMethods('figurenView', card => card.filteredFiguren(), () => Alpine.store('catalogUi').figurenFilters.suche),
     ...listWindowMethods,
     ...actionMenuMethods,
   }));

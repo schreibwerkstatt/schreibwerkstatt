@@ -24,7 +24,7 @@
     </div>
   </div>
 
-  <div x-job-progress="{ active: figurenAlterLoading, progress: figurenAlterProgress, text: figurenAlterStatus, timer: '_figurenAlterPollTimer' }"></div>
+  <div x-job-progress="{ active: figurenAlterLoading, progress: figurenAlterProgress, text: figurenAlterStatus }"></div>
 
   <!-- Filter -->
   <div class="filter-bar">
@@ -85,6 +85,7 @@
     <table class="data-table data-table--dense figur-alter-table"
            x-data="sortableTable({
              rows: () => figurenAlterRows(),
+             query: () => figurenAlterFilters.suche,
              defaultKey: 'name',
              defaultDir: 'asc',
              persistKey: 'figuren.alter',

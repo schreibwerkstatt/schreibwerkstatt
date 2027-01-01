@@ -42,16 +42,16 @@ export const EVT = {
   // seines Beitrags nach (cards/sync/sync-core.js#refreshRemoteStatus).
   PAGE_OPENED: 'page:opened',                   // detail: { pageId, bookId }
   // Ein Kapitel wurde ausserhalb des Buchorganizers lokal in nav.tree
-  // eingehängt, OHNE Reload (Sidebar-Kontextmenü/Leeres-Buch-CTA,
+  // eingehängt, OHNE Reload (Seitenbaum-Kontextmenü/Leeres-Buch-CTA,
   // tree/load.js#createChapter). Der Organizer zieht darauf seinen Workstate
   // nach — sonst fehlte das Kapitel im nächsten Order-PUT (Server: MISSING_CHAPTER).
   CHAPTER_ADDED: 'chapter:added',               // detail: { chapterId }
   // Gegenstueck: ein Kapitel wurde ausserhalb des Buchorganizers geloescht und
-  // lokal aus nav.tree entfernt (Sidebar-Kontextmenue,
+  // lokal aus nav.tree entfernt (Seitenbaum-Kontextmenue,
   // tree/structure.js#deleteChapterById).
   CHAPTER_REMOVED: 'chapter:removed',           // detail: { chapterId }
   // Ein Abschnitt wurde ausserhalb des Buchorganizers lokal in nav.tree/nav.pages
-  // eingehängt oder hat seine echte ID bekommen, OHNE Reload (Sidebar-Kontextmenü,
+  // eingehängt oder hat seine echte ID bekommen, OHNE Reload (Seitenbaum-Kontextmenü,
   // erster Abschnitt eines neuen Kapitels, Offline-Overlay/-Abspielen;
   // tree/structure.js#_insertCreatedPageIntoTree, app-outbox.js). Der Organizer
   // zieht seinen Workstate nach — sonst fehlte die Seite im nächsten Order-PUT
@@ -62,7 +62,7 @@ export const EVT = {
   // Strukturstand des Baums (book/tree/catchup.js) ist danach nicht mehr bekannt.
   STRUCTURE_WRITTEN: 'structure:written',       // detail: { bookId }
   // Seite oder Kapitel wurde ausserhalb des Buchorganizers umbenannt und in
-  // nav.tree/nav.pages gespiegelt (Editor-Kopf, Sidebar-Kontextmenü,
+  // nav.tree/nav.pages gespiegelt (Editor-Kopf, Seitenbaum-Kontextmenü,
   // app-view/page.js#renamePageById, tree-context-menu.js#renameChapterById).
   // Der Organizer zieht seinen Workstate nach — sonst zeigte er den alten Namen.
   TREE_RENAMED: 'tree:renamed',                 // detail: { kind: 'page'|'chapter', id }
@@ -186,7 +186,7 @@ export const EVT = {
   COMMENTS_RAIL_TOGGLE: 'comments-rail:toggle', // kein detail
   BOOK_META_CHANGED: 'book-meta:changed',       // detail: { bookId, kinds } — Bereiche ausserhalb des Manuskripts in einem anderen Tab/Gerät geändert (app-collab-stream.js)
   PAGE_REMOTE_CHANGED: 'page:remote-changed',   // detail: { pageId, kind } — Abschnitt anderswo geschrieben/gelöscht (anderer User, Gerät oder Tab)
-  ABLAGE_CHANGED: 'ablage:changed',             // detail: { bookId } — Passage in diesem Tab abgelegt/gelöscht (ablage/ablage-list.js); beide Ablage-Leisten laden neu
+  ABLAGE_CHANGED: 'ablage:changed',             // detail: { bookId } — Passage in diesem Tab abgelegt/gelöscht (ablage/ablage-list.js); Ablage-Leiste und Zähler im App-Kopf laden neu
   SHARE_COMMENTS_CHANGED: 'share-comments:changed', // detail: { from? } — Leser-/Owner-Kommentare des offenen Buchs haben sich geändert (Buch-Kanal ohne detail; eine Kommentar-Leiste meldet eigene Änderungen mit from: 'notebook'|'bookeditor' und ignoriert ihr Echo); Kommentar-Leisten laden neu
 
   // ── Cross-Card Selektion / Filter ────────────────────────────────────────

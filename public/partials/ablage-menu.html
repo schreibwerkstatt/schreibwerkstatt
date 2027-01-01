@@ -3,7 +3,7 @@
 <div class="context-menu" x-ref="actionMenu" x-bind="actionMenuPanel()" x-cloak>
   <template x-if="actionMenuTarget">
     <div>
-      <div class="context-menu-header" x-text="actionMenuTarget?.preview || $app.t('ablage.previewStructure')"></div>
+      <div class="context-menu-header" x-text="ablageSubject(actionMenuTarget)"></div>
       <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
               x-show="ablageCanEdit()"
               @mousedown.prevent

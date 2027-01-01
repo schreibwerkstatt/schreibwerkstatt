@@ -1,11 +1,11 @@
-// Ebenen rund um die Desktop-Sidebar: die fixe Job-Queue-Leiste muss über dem
+// Ebenen rund um den Desktop-Seitenbaum: die fixe Job-Queue-Leiste muss über dem
 // Pagetree liegen, und das Pagetree-Rechtsklickmenü muss trotzdem über allem
-// Inhalt stehen. Beides hängt am Stacking-Context der `position: sticky`-Sidebar
+// Inhalt stehen. Beides hängt am Stacking-Context des `position: sticky`-Seitenbaums
 // und am echten Shell-CSS, darum hier und nicht im Fixture-Harness.
 const { test, expect } = require('../e2e/_helpers/fixtures');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
-test('pagetree: Job-Queue-Leiste liegt über der Sidebar, Kontextmenü bleibt bedienbar', async ({ page }) => {
+test('pagetree: Job-Queue-Leiste liegt über dem Seitenbaum, Kontextmenü bleibt bedienbar', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await bootApp(page);
   await selectSeededBook(page);
@@ -16,7 +16,7 @@ test('pagetree: Job-Queue-Leiste liegt über der Sidebar, Kontextmenü bleibt be
   // ── Job-Queue-Leiste: Tree endet darüber, und wo sie doch überlappt, liegt sie oben ──
   // Aufgeklappte Leiste mit vielen Jobs wächst nach oben. Die Leiste schreibt
   // ihre Höhe als `--job-queue-h` auf <html>; `--sticky-bottom` hebt das untere
-  // Ende der klebenden Sidebar darüber (tokens/spacing.css).
+  // Ende des klebenden Seitenbaums darüber (tokens/spacing.css).
   await page.evaluate(() => {
     const jobs = window.Alpine.store('jobs');
     jobs.jobQueueItems = Array.from({ length: 16 }, (_, i) => (
@@ -30,15 +30,17 @@ test('pagetree: Job-Queue-Leiste liegt über der Sidebar, Kontextmenü bleibt be
   await bar.evaluate(el => { el.style.maxHeight = 'none'; el.style.height = '300px'; });
   await expect.poll(() => page.evaluate(() =>
     getComputedStyle(document.documentElement).getPropertyValue('--job-queue-h'))).toBe('300px');
-  const maxH = await page.evaluate(() => ({
-    actual: parseFloat(getComputedStyle(document.querySelector('.layout-sidebar')).maxHeight),
-    // innerHeight − --sticky-top (24) − (Leistenhöhe + --space-sm 8)
-    expected: innerHeight - 24 - (300 + 8),
-  }));
-  expect(maxH.actual, 'klebende Sidebar endet über der Job-Queue-Leiste').toBe(maxH.expected);
+  // Oberkante + Deckel statt des Deckels allein: ganz oben auf der Seite beginnt der
+  // Baum unter dem App-Kopf und ist um diesen Weg kürzer (aside-drop.js).
+  const treeEnd = () => page.evaluate(() => {
+    const side = document.querySelector('.layout-sidebar');
+    const end = side.getBoundingClientRect().top + parseFloat(getComputedStyle(side).maxHeight);
+    return Math.abs(end - (innerHeight - 300));
+  });
+  await expect.poll(treeEnd, 'klebender Seitenbaum endet an der Job-Queue-Leiste').toBeLessThanOrEqual(1);
 
   // Überlappung erzwingen (gemeldete Höhe auf 0) — dann muss die Leiste oben
-  // liegen: die sticky Sidebar ist Stacking-Context und darf keinen hohen
+  // liegen: der klebende Seitenbaum ist Stacking-Context und darf keinen hohen
   // z-index haben.
   await page.evaluate(() => document.documentElement.style.setProperty('--job-queue-h', '0px'));
   const barOnTop = await page.evaluate(() => {
@@ -49,7 +51,7 @@ test('pagetree: Job-Queue-Leiste liegt über der Sidebar, Kontextmenü bleibt be
     const hit = document.elementFromPoint(x, y);
     return { overlaps: b.top + 4 < side.bottom, onTop: !!hit && !!hit.closest('.job-queue-bar') };
   });
-  expect(barOnTop.overlaps, 'Testaufbau: Leiste ragt in die Sidebar').toBe(true);
+  expect(barOnTop.overlaps, 'Testaufbau: Leiste ragt in den Seitenbaum').toBe(true);
   expect(barOnTop.onTop, 'Job-Queue-Leiste verdeckt den Tree, nicht umgekehrt').toBe(true);
   await bar.evaluate(el => { el.style.maxHeight = ''; el.style.height = ''; });
   await page.evaluate(() => { const jobs = window.Alpine.store('jobs'); jobs.jobQueueItems = []; jobs.jobQueueExpanded = false; });
@@ -71,7 +73,7 @@ test('pagetree: Job-Queue-Leiste liegt über der Sidebar, Kontextmenü bleibt be
       hitInside: !!hit && last.contains(hit),
     };
   });
-  expect(res.outsideSidebar, 'Menü hängt nicht im Stacking-Context der Sidebar').toBe(true);
+  expect(res.outsideSidebar, 'Menü hängt nicht im Stacking-Context des Seitenbaums').toBe(true);
   expect(res.hitInside, 'letzter Menüeintrag ist nicht verdeckt').toBe(true);
   await page.keyboard.press('Escape');
   await expect(menu).toBeHidden();

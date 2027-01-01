@@ -1,8 +1,8 @@
 // In-Place-Mirror-Helpers: spiegeln Mutationen aus workTree/soloPages in
 // nav.tree + nav.pages, ohne loadPages() (sonst Re-Render der ganzen App).
 //
-// Ordnungs-Invariante: `nav.tree` ist flach, aber DEPTH-FIRST sortiert — die
-// Sidebar (app.js#filteredTree) filtert nur und rendert in Array-Reihenfolge,
+// Ordnungs-Invariante: `nav.tree` ist flach, aber DEPTH-FIRST sortiert — der
+// Seitenbaum (app.js#filteredTree) filtert nur und rendert in Array-Reihenfolge,
 // Sub-Kapitel muessen also direkt hinter ihrem Parent stehen. Reihenfolge
 // darum NIE global nach `priority` sortieren: priority ist die Position
 // INNERHALB des Parents und wuerde Sub-Kapitel aus ihrem Parent herausreissen.
@@ -20,7 +20,7 @@ export const mirrorMethods = {
     return rank;
   },
 
-  // Bringt nav.tree in die Reihenfolge, die die Sidebar erwartet: Solo-Seiten
+  // Bringt nav.tree in die Reihenfolge, die der Seitenbaum erwartet: Solo-Seiten
   // zuerst (soloPages-Order), dann Kapitel depth-first. Stabiler Sort — Items,
   // die der Workstate nicht kennt, behalten ihre relative Position am Ende.
   _reorderNavTree() {
@@ -36,7 +36,7 @@ export const mirrorMethods = {
   },
 
   // Kapitel-Struktur spiegeln: Position innerhalb des Parents (`priority`),
-  // Tiefe, Parent-Referenz und das hasChildren-Flag der Sidebar. Deckt damit
+  // Tiefe, Parent-Referenz und das hasChildren-Flag des Seitenbaums. Deckt damit
   // auch Cross-Level-Moves (DnD, promote/demote) ab, nicht nur Top-Level-Reorder.
   _mirrorChapterOrderInRoot() {
     const nav = Alpine.store('nav');
@@ -60,9 +60,9 @@ export const mirrorMethods = {
       it.parent_id = m.parent_id;
       it.hasChildren = m.hasChildren;
     }
-    // Neu eingehaengt (Demote, Drop in ein Kapitel): die neue Eltern-Kette in der
-    // Sidebar aufklappen — unter einem zugeklappten Parent verschwaende das
-    // Kapitel sonst aus der Sidebar, als waere es geloescht.
+    // Neu eingehaengt (Demote, Drop in ein Kapitel): die neue Eltern-Kette im
+    // Seitenbaum aufklappen — unter einem zugeklappten Parent verschwaende das
+    // Kapitel sonst aus dem Seitenbaum, als waere es geloescht.
     this._expandSidebarChain(reparented);
     this._reorderNavTree();
     this._resortRootPages();
@@ -70,7 +70,7 @@ export const mirrorMethods = {
     this._refreshChapterStats();
   },
 
-  // Sidebar-Kapitel `ids` samt Vorfahren aufklappen und den Aufklapp-Zustand
+  // Seitenbaum-Kapitel `ids` samt Vorfahren aufklappen und den Aufklapp-Zustand
   // sichern (tree/open-state.js).
   _expandSidebarChain(ids) {
     const nav = Alpine.store('nav');

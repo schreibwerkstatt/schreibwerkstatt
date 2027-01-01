@@ -3,7 +3,7 @@
 // Framework-frei (kein Alpine, kein window), damit die Unit-Tests sie direkt
 // importieren. Die Buchreihenfolge kommt als `order`-Objekt herein:
 //   order.chapterIdx(s) / order.pageIdx(s) → Position im Buch (unbekannt = gross)
-// So bleibt die Kapitel-/Seitenachse an der Sidebar-SSoT (tree/build.js), ohne
+// So bleibt die Kapitel-/Seitenachse an der Seitenbaum-SSoT (tree/build.js), ohne
 // dass dieses Modul den Root kennt.
 //
 // Kapitel und Seiten werden über ihre ID geführt, nicht über den Namen:

@@ -9,7 +9,7 @@ import { chapterIndex, excludedByAncestor } from '../chapter-excluded.js';
 const chapterIndexCache = new WeakMap();
 
 // Ab so vielen Abschnitten starten Kapitel ohne gespeicherten Klappzustand
-// zugeklappt (tree/open-state.js): aufgeklappt rendert die Sidebar jede Zeile.
+// zugeklappt (tree/open-state.js): aufgeklappt rendert der Seitenbaum jede Zeile.
 export const TREE_COLLAPSE_MIN_PAGES = 200;
 
 // Baum-Items ohne die Felder, die _refreshChapterStats (tree/stats.js) nach dem
@@ -17,8 +17,8 @@ export const TREE_COLLAPSE_MIN_PAGES = 200;
 const withoutStats = (items) => items.map(({ stats, pageTotal, ...item }) => item);
 
 // Tree-Aufbau aus der `contentRepo.bookTree`-Antwort + Nachladen der
-// Sidebar-Plaketten. Beides aus `loadPages` (tree/load.js) herausgeloest, das
-// sonst Abbruch-Verwaltung, Sidebar-Modus, State-Clearing, Tree-Bau,
+// Seitenbaum-Plaketten. Beides aus `loadPages` (tree/load.js) herausgeloest, das
+// sonst Abbruch-Verwaltung, Seitenbaum-Modus, State-Clearing, Tree-Bau,
 // Plaketten-Fetch und vier Folge-Loads in einer Funktion fuehrt.
 // `this` = die Alpine-Komponente.
 
@@ -30,8 +30,8 @@ export const treeBuildMethods = {
   //   2. `nav.tree`  — FLACH + depth-annotiert (Ordnungs-Invariante siehe
   //      tree/load.js). Solo-Seiten werden als Pseudo-Kapitel gewrappt.
   //   3. die drei Sortier-Indexe (`_chapterOrderMap`/`_pageOrderMap`/
-  //      `_pageIdOrderMap`), die Filter- und Listen-Sortierungen ausserhalb der
-  //      Sidebar benutzen (app/app-ui.js#_chapterIdx/_pageIdx/_pageIdIdx).
+  //      `_pageIdOrderMap`), die Filter- und Listen-Sortierungen ausserhalb des
+  //      Seitenbaums benutzen (app/app-ui.js#_chapterIdx/_pageIdx/_pageIdIdx).
   // Kein Fetch, kein await — reiner Aufbau aus der bereits geholten Antwort.
   _buildTreeFromResponse(tree, bookId) {
     const flatChapters = []; // [{ id, name, position, excluded, _depth, _parent_id, pages }]
@@ -134,7 +134,7 @@ export const treeBuildMethods = {
     this._treeRev = (this._treeRev || 0) + 1;
   },
 
-  // Zeigt die Sidebar Kopien statt des Baums (Suche oder Stand-Filter)? Dann
+  // Zeigt der Seitenbaum Kopien statt des Baums (Suche oder Stand-Filter)? Dann
   // sind alle Treffer-Kapitel offen, Auf-/Zuklappen wirkt nicht, und die
   // Ein-Abschnitt-Regel misst am ganzen Bestand statt an den Treffern.
   _treeIsFiltered() {
@@ -186,7 +186,7 @@ export const treeBuildMethods = {
 
   // Der Ausschluss kaskadiert serverseitig (lib/load-contents.js#_excludedChapterIds):
   // ein Sub-Kapitel unter einem ausgeschlossenen Parent fehlt in Export und
-  // Analyse, auch wenn sein eigenes Flag aus ist. Die Sidebar graut es deshalb
+  // Analyse, auch wenn sein eigenes Flag aus ist. Der Seitenbaum graut es deshalb
   // mit — als eigene Abfrage statt eines Felds am Item, weil Toggle-Pfade
   // (setChapterExcluded, Buchorganizer) nur das Flag des Kapitels selbst setzen.
   _chapterExcludedByAncestor(item) {
@@ -208,13 +208,13 @@ export const treeBuildMethods = {
   // Gecachte Seiten-Stats, Lektorats-Alter, Bearbeitungsstand und die
   // Plaketten-Zaehler.
   //
-  // Bewusst elf getrennte Endpunkte statt eines gebuendelten: sie haben vier
+  // Bewusst zwölf getrennte Endpunkte statt eines gebuendelten: sie haben vier
   // verschiedene Zugriffsmodelle — Ideen sind buch- UND user-skopiert und
   // verlangen `editor`, Recherche ist buchweit geteilt ohne User-Filter, die
   // Share-Zaehler haengen an `share_links.owner_email` ganz ohne Buch-Guard,
   // die Plot-Zaehler an Buch + User. Ein Sammel-Endpunkt muesste alle vier
-  // nachbauen, und ein Fehler darin gaebe fremde Daten heraus. Die elf laufen
-  // parallel, kosten also eine Roundtrip-Latenz, nicht elf.
+  // nachbauen, und ein Fehler darin gaebe fremde Daten heraus. Die zwölf laufen
+  // parallel, kosten also eine Roundtrip-Latenz, nicht zwölf.
   //
   // Jeder Endpunkt faellt einzeln auf `null` («unbekannt») zurueck: ein
   // einzelner Fehlschlag darf weder den Baum noch die uebrigen Plaketten kosten,
@@ -236,6 +236,7 @@ export const treeBuildMethods = {
       fetchJson('/plot/page-beat-counts?book_id=' + bookId, { signal }).catch(() => null),
       fetchJson('/plot/chapter-beat-counts?book_id=' + bookId, { signal }).catch(() => null),
       fetchJson('/redaktion/' + bookId, { signal }).catch(() => null),
+      fetchJson('/stash/' + bookId + '/count', { signal }).catch(() => null),
     ]);
   },
 
@@ -246,7 +247,7 @@ export const treeBuildMethods = {
       rechercheMap, chapterRechercheMap,
       shareCommentMap, shareLinkMap,
       plotBeatMap, chapterPlotBeatMap,
-      pageStatusRes,
+      pageStatusRes, ablage,
     ] = reads;
     // Da kein Endpunkt mehr wirft, landet auch ein Abbruch (Buchwechsel) hier —
     // und darf nicht ueber das neue Buch schreiben.
@@ -261,6 +262,7 @@ export const treeBuildMethods = {
       rechercheCounts: rechercheMap, chapterRechercheCounts: chapterRechercheMap,
       shareCommentCounts: shareCommentMap, shareLinkCounts: shareLinkMap,
       plotBeatCounts: plotBeatMap, chapterPlotBeatCounts: chapterPlotBeatMap,
+      ablage,
     };
     for (const [key, map] of Object.entries(maps)) if (map) badges[key] = map;
     if (pageStatusRes) this._applyPageStatus(pageStatusRes);
@@ -276,7 +278,7 @@ export const treeBuildMethods = {
     // Cache-Hits in einem Rutsch zuweisen (statt Index-Assign in der Loop):
     // der `tokTotals`-Memo (app/app-root-getters.js) haengt an der Identitaet
     // von `tokEsts` — eine Schleife voller In-Place-Schreibzugriffe liesse
-    // die Sidebar-Σ-Zeile auf dem Vorzustand stehen.
+    // die Seitenbaum-Σ-Zeile auf dem Vorzustand stehen.
     const initialTokEsts = {};
     for (const p of this.$store.nav.pages) {
       const c = statsCache?.[p.id];

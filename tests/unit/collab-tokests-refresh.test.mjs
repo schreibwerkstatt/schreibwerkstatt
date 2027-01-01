@@ -1,6 +1,6 @@
 // Fremde Saves (Mac-Client, zweites Geraet, anderer Tab desselben Browsers)
 // muessen die Umfang-Schaetzwerte (`tokEsts`) der geaenderten Abschnitte
-// nachziehen. Heute-Ring, Wochenbalken, Serie, Sidebar-Plaketten und Σ-Zeile
+// nachziehen. Heute-Ring, Wochenbalken, Serie, Seitenbaum-Plaketten und Σ-Zeile
 // rechnen den Live-Stand daraus — ohne Nachzug standen sie still, solange der
 // volle Collab-Poll lief (der die Drift-Probe samt Nachzug abschaltet).
 

@@ -318,7 +318,7 @@ test('_maybeOpenBookOverview: öffnet nicht über eine während des Awaits geöf
   c._ensurePartial = () => d.promise;
 
   const p = c._maybeOpenBookOverview({ restoreLastPage: false });
-  // Während der Partial-Fetch hängt, öffnet ein anderer Pfad (Sidebar-Klick,
+  // Während der Partial-Fetch hängt, öffnet ein anderer Pfad (Seitenbaum-Klick,
   // Hash-Router) die Seite.
   c.showEditorCard = true;
   d.resolve(true);

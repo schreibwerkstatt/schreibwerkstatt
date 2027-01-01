@@ -160,5 +160,5 @@ function caretTag(page) {
 }
 
 module.exports = {
-  EDIT_SEL, enterNotebookEdit, discardEdit, openPageInEdit, seedCaret, selectRange, paste, readHtml, expectNoStyle, caretTag,
+  EDIT_SEL, startEditMode, enterNotebookEdit, discardEdit, openPageInEdit, seedCaret, selectRange, paste, readHtml, expectNoStyle, caretTag,
 };

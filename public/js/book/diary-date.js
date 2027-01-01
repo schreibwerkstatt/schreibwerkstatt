@@ -1,6 +1,6 @@
 // Tagesdatum eines Tagebuch-Eintrags aus dem Abschnittsnamen (`YYYY-MM-DD`,
 // optional mit Thema dahinter). SSoT aller tagesgenauen Tagebuch-Ansichten im
-// Browser: Sidebar-Kalender, Eintrag-Navigation, «An diesem Tag», Zeitraum-Suche
+// Browser: Seitenbaum-Kalender, Eintrag-Navigation, «An diesem Tag», Zeitraum-Suche
 // und die Overview-Kacheln «Lücken & Konsistenz» / «Wochentag-Rhythmus».
 //
 // Bewusst strenger als der serverseitige `parseDatum` (Rückblick + Coverage):

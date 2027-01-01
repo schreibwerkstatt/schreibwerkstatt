@@ -1,0 +1,9 @@
+<!-- Frühere Gespräche (Fragment, alle fünf Chats; docs/chats.md): unter dem Eingabefeld,
+     Suche + Sitzungsliste in Schritten («Weitere anzeigen», list-window.js). Der
+     Einbinder trägt `.card-history-section.chat-history` mit
+     x-data="chatHistorySearch('<kind>', <label>SessionList())" (chat/chat-history-search.js). -->
+<div class="chat-history-title" x-text="$app.t('chat.history')"></div>
+<!-- @include chat-history-search -->
+<div x-show="!histActive">
+  <!-- @include chat-session-list -->
+</div>

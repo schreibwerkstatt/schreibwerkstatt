@@ -17,7 +17,7 @@ import { openPageComments } from '../cards/share-link-comments.js';
 //             lektorieren, Kapitel bewerten, Teilen, Exportieren, Neues Kapitel, Neue Seite,
 //             Neues Unterkapitel (bis Tiefe 3), Aus-/Einschliessen
 //   beide   → Bearbeitungsstand (Abschnitt: eigene Stufe; Kapitel: alle darunter)
-//   page mit `single` (Ein-Abschnitt-Kapitel, eine Sidebar-Zeile) → die
+//   page mit `single` (Ein-Abschnitt-Kapitel, eine Seitenbaum-Zeile) → die
 //             Seiten-Eintraege PLUS die Kapitel-Eintraege; Umbenennen, Teilen
 //             und Exportieren wirken auf das Kapitel (`chapterId`), Umbenennen
 //             zieht den gleichnamigen Abschnitt mit (renameChapterById).
@@ -67,10 +67,10 @@ export const treeContextMenuMethods = {
   },
 
   // Menue-Ziel einer Kapitelzeile bzw. eines Abschnitts — EIN Bauplan fuer alle
-  // Oberflaechen, die das Seitenbaum-Menue oeffnen (Sidebar, Buchuebersicht,
-  // Bucheditor). `item` = Kapitel-Item der Oberflaeche (Sidebar: bei aktiver
+  // Oberflaechen, die das Baum-Menue oeffnen (Seitenbaum, Buchuebersicht,
+  // Bucheditor). `item` = Kapitel-Item der Oberflaeche (Seitenbaum: bei aktiver
   // Suche die gefilterte Kopie, `_isSingleSectionChapter` rechnet damit); ohne
-  // Angabe aus `nav.tree`. Eine Ein-Abschnitt-Zeile wirkt wie in der Sidebar
+  // Angabe aus `nav.tree`. Eine Ein-Abschnitt-Zeile wirkt wie im Seitenbaum
   // auf das Kapitel (`single` + `chapterId`).
   _pagetreeChapterTarget(item) {
     if (!item) return null;
@@ -89,7 +89,7 @@ export const treeContextMenuMethods = {
       : { kind: 'page', id: page.id, name: page.name };
   },
 
-  // Einstieg fuer Oberflaechen ausserhalb der Sidebar: nur die ID, der Rest
+  // Einstieg fuer Oberflaechen ausserhalb des Seitenbaums: nur die ID, der Rest
   // kommt aus dem Store — dasselbe Menue mit denselben Eintraegen.
   openPageContextMenu(ev, pageId) {
     this._openPagetreeContextMenu(ev, this._pagetreePageTarget(this._findTreePage(pageId)));
@@ -254,8 +254,8 @@ export const treeContextMenuMethods = {
     else await this.renameChapterById(chapterId, name);
   },
 
-  // Ein-Abschnitt-Zeile, deren Abschnitt anders heisst als das Kapitel (die
-  // Sidebar zeigt den Abschnittsnamen dann grau daneben). Exporte und
+  // Ein-Abschnitt-Zeile, deren Abschnitt anders heisst als das Kapitel (der
+  // Seitenbaum zeigt den Abschnittsnamen dann grau daneben). Exporte und
   // Bucheditor drucken nur den Kapitelnamen; der abweichende Name lebt nur im
   // Editorkopf weiter und haengt das Mitbenennen ab.
   _pagetreeCtxTitlesDiffer(target = this.actionMenuTarget) {
@@ -309,7 +309,7 @@ export const treeContextMenuMethods = {
 
   // Kapitel aus Export/Bewertung/Komplettanalyse aus- bzw. wieder einschliessen.
   // Lektorat + Fassungen bleiben unberuehrt. In-Place-Mirror auf nav.tree (flach,
-  // inkl. Sub-Kapitel) fuer sofortiges Greying. Geteilt zwischen Sidebar-Kontext-
+  // inkl. Sub-Kapitel) fuer sofortiges Greying. Geteilt zwischen Seitenbaum-Kontext-
   // menue und Kapitelbewertungs-Meatball.
   async setChapterExcluded(chapterId, next) {
     if (chapterId == null) return;
@@ -539,7 +539,7 @@ export const treeContextMenuMethods = {
     if (!name) return;
     this.newChapterTitle = name;
     // createChapter hängt das Kapitel (open:true) lokal in den Tree — es
-    // erscheint sofort in der Sidebar; keine Karte aufreissen.
+    // erscheint sofort im Seitenbaum; keine Karte aufreissen.
     await this.createChapter({ afterChapterId });
   },
 
@@ -581,7 +581,7 @@ export const treeContextMenuMethods = {
   },
 
   // Export-Karte öffnen, optional mit Seiten-/Kapitel-Preset. Geteilt zwischen
-  // Sidebar-Kontextmenue und den Meatball-Menues (Notebook-Seitenaktionen +
+  // Seitenbaum-Kontextmenue und den Meatball-Menues (Notebook-Seitenaktionen +
   // Kapitelbewertung).
   async openExportFor(kind, id) {
     const preset = (kind === 'page' || kind === 'chapter') && id != null

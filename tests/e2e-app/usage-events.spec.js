@@ -109,8 +109,8 @@ test('Datenschutzerklaerung nennt die Nutzungsdaten und verspricht keine Trackin
 });
 
 // Quelle der Karten-Öffnung aus der letzten Geste (public/js/usage-source.js):
-// Klick in der Seitenleiste, Tastenkürzel, Öffnung ohne Geste.
-test('card.open trägt die Quelle: Seitenleiste, Tastenkürzel, automatisch', async ({ page }) => {
+// Klick im Seitenbaum, Tastenkürzel, Öffnung ohne Geste.
+test('card.open trägt die Quelle: Seitenbaum, Tastenkürzel, automatisch', async ({ page }) => {
   const tracked = [];
   page.on('request', (r) => {
     if (new URL(r.url()).pathname === '/usage/track') tracked.push(JSON.parse(r.postData() || '{}'));
@@ -119,7 +119,7 @@ test('card.open trägt die Quelle: Seitenleiste, Tastenkürzel, automatisch', as
   await selectSeededBook(page);
   const sourceOf = (key) => tracked.filter(t => t.key === key).map(t => t.source).pop();
 
-  // Buchorganizer-Knopf im Kopf der Seitenleiste.
+  // Buchorganizer-Knopf im Kopf des Seitenbaums.
   const organizerLabel = await page.evaluate(() => window.__app.t('tile.bookOrganizer'));
   await page.locator(`.layout-sidebar button[aria-label="${organizerLabel}"]`).click();
   await expect.poll(() => sourceOf('bookOrganizer')).toBe('sidebar');

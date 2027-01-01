@@ -149,7 +149,7 @@ function kapitel(c, app) {
 function seite(p, app) {
   const rows = [];
   row(rows, tr(app, 'entityRef.preview.size'), umfang(app, app?.tokEsts?.[p.id] || {}));
-  // Lektorat-Stand + letzte Änderung: dieselben Zeilen wie der Sidebar-Status.
+  // Lektorat-Stand + letzte Änderung: dieselben Zeilen wie der Seitenbaum-Status.
   if (app?.pageStatusTooltip) row(rows, tr(app, 'entityRef.preview.status'), app.pageStatusTooltip(p).join(', '));
   const hier = szenen(app).filter(s => !s.stale && sameId(s.page_id, p.id));
   row(rows, tr(app, 'entityRef.preview.scenes'), szenenZeile(app, hier));

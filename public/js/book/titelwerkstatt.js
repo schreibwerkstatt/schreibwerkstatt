@@ -21,6 +21,7 @@ import {
   channelFit, fieldLen, fillPct, fitState, fieldLabelKey, channelLabelKey,
 } from '../headline/channels.js';
 import { memoMethods } from '../cards/card-memo.js';
+import { rankByQuery } from '../search-rank.js';
 import { afterUnsaved } from '../unsaved.js';
 import { isChapterItem } from './tree/chapter-items.js';
 import { jobErrorText } from '../i18n.js';
@@ -160,11 +161,12 @@ export const titelwerkstattMethods = {
     const kap = String(this.twFilterKapitel || '');
     return this._memo('filtered', [rows, tree, window.__app?._treeRev, q, kap], () => {
       const scope = kap ? this._twChapterScope(kap, tree) : null;
-      return rows.filter((r) => {
+      const hits = rows.filter((r) => {
         if (scope && !scope.has(String(r.chapterId))) return false;
         if (!q) return true;
         return `${r.name}\n${r.dachzeile}\n${r.titel}`.toLowerCase().includes(q);
       });
+      return rankByQuery(hits, q, r => [[r.name, r.titel], [r.dachzeile]]);
     });
   },
 
@@ -387,18 +389,7 @@ export const titelwerkstattMethods = {
     this.twRunning = false;
     this.twProgress = 0;
     this.twStatus = '';
-    this._twJobId = null;
     if (this._twPollTimer) { clearInterval(this._twPollTimer); this._twPollTimer = null; }
-  },
-
-  /** Laufenden Vorschlags-Job abbrechen: DELETE /jobs/:id, der Server bricht
-   *  den KI-Call ab (AbortError → Status cancelled). Bereits angelegte
-   *  Varianten bleiben — sie stehen erst nach dem Lauf in der Liste. */
-  async twCancel() {
-    const id = this._twJobId;
-    if (!id) return;
-    await window.__app.cancelJob(id);
-    this._twIdle();
   },
 
   /**
@@ -418,7 +409,6 @@ export const titelwerkstattMethods = {
         page_id: pageId, felder: this.twSuggestFields.slice(),
       });
       if (!isSelectedBook(bookId)) return;
-      this._twJobId = jobId;
       this._twPoll(jobId, pageId);
     } catch {
       if (!isSelectedBook(bookId)) return;
@@ -465,7 +455,6 @@ export const titelwerkstattMethods = {
     const jobId = job.id;
     const pageId = parseInt(String(job.dedupId || '').replace(/^p/, ''), 10) || null;
     this.twRunning = true;
-    this._twJobId = jobId;
     this.twStatus = window.__app.t('common.analysisRunning');
     this._twPoll(jobId, pageId);
   },

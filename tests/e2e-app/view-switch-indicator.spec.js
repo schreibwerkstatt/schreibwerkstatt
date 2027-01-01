@@ -57,7 +57,7 @@ test.describe('Kartenwechsel-Indikator', () => {
     const dim = await editorWrap.evaluate(el => ({ o: getComputedStyle(el).opacity, pe: getComputedStyle(el).pointerEvents }));
     expect(Number(dim.o)).toBeLessThan(1);
     expect(dim.pe).toBe('none');
-    // Spinner (::before, sticky in der Hauptspalte) und Balken (::after, fixed
+    // Spinner (::before, sticky im Hauptbereich) und Balken (::after, fixed
     // oben) — beide animieren nur transform (Compositor).
     const pseudo = await main(page).evaluate(el => {
       const read = (p) => { const cs = getComputedStyle(el, p); return { content: cs.content, position: cs.position, anim: cs.animationName }; };

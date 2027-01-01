@@ -86,7 +86,7 @@ export const viewMethods = {
   // tief drunter matched. Ein Kapitel mit Name-Match bleibt komplett sichtbar
   // (alle Seiten UND alle Sub-Kapitel, als Kontext); sonst nur die passenden
   // Seiten und die Sub-Kapitel, in denen etwas passt. Vergleich wie die
-  // Sidebar-Suche (tree/search.js#searchFold): ohne Gross-/Kleinschreibung,
+  // Seitenbaum-Suche (tree/search.js#searchFold): ohne Gross-/Kleinschreibung,
   // Akzente und ß — `q` ist bereits gefaltet.
   _filterChapter(ch, q) {
     if (searchFold(ch.name).includes(q)) return ch;
@@ -141,10 +141,10 @@ export const viewMethods = {
   },
 
   // Maximale Tiefe im Subtree (1 = nur dieses Kapitel, keine Subs).
-  // Abschnitte im ganzen Unterbaum — dieselbe Zaehlung wie das Kapitel-Tag der
-  // Sidebar (tree/stats.js#_chapterPageCount). Bei aktiver Suche ist `ch` die
+  // Abschnitte im ganzen Unterbaum — dieselbe Zaehlung wie das Kapitel-Tag des
+  // Seitenbaums (tree/stats.js#_chapterPageCount). Bei aktiver Suche ist `ch` die
   // gefilterte Kopie: dann die Treffer im Unterbaum, wie dort.
-  // Wie die Sidebar (tree/stats.js#_isSingleSectionChapter): die Kopfzeile
+  // Wie der Seitenbaum (tree/stats.js#_isSingleSectionChapter): die Kopfzeile
   // steht fuer Kapitel und Abschnitt, ohne Abschnittszaehler; ein abweichender
   // Abschnittsname steht grau daneben. Aufklappen zeigt die Abschnittszeile
   // (verschieben in ein anderes Kapitel, Abschnitts-Aktionen).
@@ -383,8 +383,8 @@ export const viewMethods = {
     return this._memo('chapterLenDist', [sig, window.__app?._treeRev], () => _computeChapterLengthDist(roots));
   },
 
-  // Umfang-Plakette eines Kapitels samt Unterkapiteln: derselbe Text wie in der
-  // Sidebar (tree/stats.js#_refreshChapterStats schreibt `stats` in-place).
+  // Umfang-Plakette eines Kapitels samt Unterkapiteln: derselbe Text wie im
+  // Seitenbaum (tree/stats.js#_refreshChapterStats schreibt `stats` in-place).
   chapterLengthBadge(id) {
     const tree = Alpine.store('nav').tree || [];
     const byId = this._memo('navChapters', [tree, tree.length], () =>
@@ -407,7 +407,7 @@ export const viewMethods = {
 };
 
 // Reiner Compute-Body des Memos (CLAUDE.md „Memo-Pattern"): nimmt die
-// Top-Level-Kapitel-Items des Sidebar-Trees und liefert die Zeilen der
+// Top-Level-Kapitel-Items des Seitenbaums und liefert die Zeilen der
 // Diverging-Bar. Ohne `this` → unit-testbar (tests/unit/book-organizer.test.mjs).
 export function _computeChapterLengthDist(roots) {
   const out = roots

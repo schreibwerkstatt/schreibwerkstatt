@@ -302,9 +302,9 @@
            Band seinen „noch nie verankert"-Hinweis. -->
       <div id="partial-werkstatt-bogen" x-show="arcVisible()" x-cloak></div>
 
-      <!-- Brainstorm-/Consistency-Lauf: Balken, Status, Abbrechen (x-job-progress). -->
-      <div x-job-progress="{ active: brainstormLoading, progress: brainstormProgress, status: brainstormStatus, cancel: () => cancelBrainstorm() }"></div>
-      <div x-job-progress="{ active: consistencyLoading, progress: consistencyProgress, status: consistencyStatus, cancel: () => cancelConsistency() }"></div>
+      <!-- Brainstorm-/Consistency-Lauf (x-job-progress). -->
+      <div x-job-progress="{ active: brainstormLoading, progress: brainstormProgress, status: brainstormStatus }"></div>
+      <div x-job-progress="{ active: consistencyLoading, progress: consistencyProgress, status: consistencyStatus }"></div>
 
       <!-- KI-Lauf-Historie pro Draft. Klick expandiert Result inline unter dem
            Eintrag (history-item--open + history-detail), wie Buch-Review-Verlauf. -->

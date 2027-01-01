@@ -106,7 +106,7 @@ const navigationState = () => ({
   pageSearchActiveIndex: 0,
   _pageSearchActiveId: null,
   _treeRev: 0, // In-Place-Revision von nav.tree fuer die Baum-Memos (tree/build.js#_bumpTreeRev)
-  // Memo von `_bookQualifiesForChapterReview()` (book/kapitel-review.js): die Sidebar
+  // Memo von `_bookQualifiesForChapterReview()` (book/kapitel-review.js): der Seitenbaum
   // liest es zweimal pro Kapitelzeile — ungecacht liefe jede Zeile ueber den Baum.
   _chapterReviewEligibleMemo: null,
   // Memo des `tokTotals`-Getters (app/app-root-getters.js). Schluessel ist
@@ -115,7 +115,7 @@ const navigationState = () => ({
   newChapterTitle: '',
   newChapterCreating: false,
   newChapterError: '',
-  // Diary-Calendar (Tagebuch): Sidebar-Mode, aktiver Monat, «heute» (reaktiv,
+  // Diary-Calendar (Tagebuch): Seitenbaum-Mode, aktiver Monat, «heute» (reaktiv,
   // Minuten-Uhr in diary-calendar.js#_diaryStartTodayClock). `sidebarMode` setzt
   // tree/load.js#loadPages bei Buch-/Buchtyp-Wechsel (`_sidebarModeBuchtyp`).
   sidebarMode: 'tree',
@@ -160,9 +160,10 @@ const pageState = () => ({
   // Ladens). Im Template gebunden → muss explizit deklariert sein.
   _retryingPageLoad: false,
   currentPageIdeenOpenCount: 0,
-  // Offene Abschnitts-Ideen mit Hinweis des Erledigt-Checks («scheint eingelöst»):
-  // färbt die Plakette am ⋯-Knopf und steht im Menüeintrag «Ideen».
+  // Offene Ideen mit Hinweis des Erledigt-Checks (Plakette am ⋯-Knopf, Menüeintrag «Ideen»).
   currentPageIdeenHintCount: 0,
+  // Textstellen offener Ideen + die nicht mehr auffindbaren (cards/idee-marks-card.js).
+  currentPageIdeePassages: [], lostIdeePassageIds: [],
   currentPageRechercheCount: 0,
   // Anzahl nicht-verworfener Plot-Beats im Kapitel der offenen Seite. Speist den
   // Plot-Verknüpfungs-Eintrag im Page-Action-Menü (Beats hängen am Kapitel).
@@ -331,14 +332,14 @@ const cardsState = () => ({
   showWortschatzCard: false,
   showStrukturCard: false,
   showTitelwerkstattCard: false,
-  // Leiste neben dem Editor bzw. der Kapitelbewertung: hoechstens eine von
+  // Leiste neben dem Editor bzw. der Kapitelbewertung, zuletzt geoeffnet:
   // 'chat' | 'ideen' | 'reference' | 'kontinuitaet' | 'peek' | null.
   // showChatCard/showIdeenCard/showReferenceCard/showKontinuitaetAsideCard/showSectionPeekCard
   // sind davon abgeleitete Getter/Setter (app-root-getters.js).
   // Bei genug Platz stehen zwei zusammen: `asideSecond` (app-view/aside.js).
   asideSlot: null, asideSecond: null, asideRecent: [], // zuletzt benutzte Leisten, neueste zuerst (editor/aside-hotkeys.js)
   asideZoom: false, // Leiste kurz gross
-  ablagePanelOpen: false, // Ablage offen; wo sie steht: ablage/ablage-panel.js#ablageDock
+  ablagePanelOpen: false, ablageOnTop: false, // Ablage offen, nach der Leiste daneben geöffnet (`asideTop`); wo sie steht: ablage/ablage-panel.js#ablageDock
   showBookChatCard: false,
   showBookSettingsCard: false,
   showUserSettingsCard: false,
@@ -474,15 +475,15 @@ const lektoratState = () => ({
   showPageStatusTip: false,
   pageStatusTipPos: { x: 0, y: 0 },
   pageStatusTipLines: [],
-  // IntersectionObserver-basiertes Lazy-Loading der Token-Estimates für die
-  // Sidebar (Server-Endpoint `/sync/page-stats/:bookId`). Refs hier, damit
+  // IntersectionObserver-basiertes Lazy-Loading der Token-Estimates für den
+  // Seitenbaum (Server-Endpoint `/sync/page-stats/:bookId`). Refs hier, damit
   // _resetBookScopedState() / destroy() sauber aufräumen können.
   _statsObserver: null,
   _statsObserverMutation: null,
   _statsObserverState: null,
 });
 
-// Seitenbaum-Pflege, die nicht Navigation ist: der Stand-Filter der Sidebar und
+// Seitenbaum-Pflege, die nicht Navigation ist: der Stand-Filter des Seitenbaums und
 // der leise Nachzug des Baums nach fremden Struktur-Änderungen.
 const treeState = () => ({
   treeEditFilter: false, // Seitenbaum: nur unfertige Abschnitte (tree/edit-status.js)
@@ -514,7 +515,7 @@ const bookReviewState = () => ({
   bookReviewHistory: [],
 });
 
-// Hash-Router und Sidebar brauchen kapitelReviewChapterId als Single Source
+// Hash-Router und Seitenbaum brauchen kapitelReviewChapterId als Single Source
 // of Truth (analog zu selectedFigurId/selectedOrtId).
 const kapitelReviewState = () => ({
   kapitelReviewChapterId: '',

@@ -25,7 +25,7 @@
 // Kanonische Lesereihenfolge (canonicalizeTree): in jeder Geschwisterliste
 // stehen die Abschnitte vor den Kapiteln — Abschnitte ohne Kapitel am
 // Buchanfang, die eigenen Abschnitte eines Kapitels vor seinen Unterkapiteln.
-// Genau so zeigen Seitenleiste und Buchorganizer den Baum; jeder Schreibweg
+// Genau so zeigen Seitenbaum und Buchorganizer den Baum; jeder Schreibweg
 // normalisiert darauf. Damit ist die Lesereihenfolge eines Abschnitts in SQL
 // `ORDER BY COALESCE(chapters.position, -1), pages.position` (globalPageOrderSql).
 

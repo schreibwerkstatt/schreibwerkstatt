@@ -90,6 +90,7 @@ import { registerEditorReadBubbleCard } from '../cards/editor-read-bubble-card.j
 import { registerEditorFocusCard } from '../cards/editor-focus-card.js';
 import { registerEditorNotebookCard } from '../cards/editor-notebook-card.js';
 import { registerEditorEntitiesCard } from '../cards/editor-entities-card.js';
+import { registerIdeeMarksCard } from '../cards/idee-marks-card.js';
 import { registerEditorStyleMarksCard } from '../cards/editor-style-marks-card.js';
 import { registerEditorNameCompleteCard } from '../cards/editor-name-complete-card.js';
 import { registerEditorPageHeadCard } from '../cards/editor-page-head-card.js';
@@ -285,6 +286,7 @@ export function registerAllCards() {
   registerEditorFocusCard();
   registerEditorNotebookCard();
   registerEditorEntitiesCard();
+  registerIdeeMarksCard();
   registerEditorStyleMarksCard();
   registerEditorNameCompleteCard();
   registerEditorPageHeadCard();

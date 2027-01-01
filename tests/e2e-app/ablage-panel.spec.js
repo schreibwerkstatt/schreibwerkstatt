@@ -59,6 +59,7 @@ test('Recherche-Chat: Knopf im Kopf öffnet die Ablage über dem Chat, Einfügen
   await panel.locator('.ablage-scroll').focus();
   await page.keyboard.press(`${mod}+v`);
   await expect(panel.locator('.ablage-item')).toHaveCount(2);
+  await expect(page.locator('.header-ablage-wrap .icon-btn-badge'), 'Anzahl am Kopf-Knopf folgt').toHaveText('2');
 
   // Menü der Passage liegt ausserhalb des Panels und schliesst mit Esc nur sich selbst.
   await item.locator('.ablage-item-menu').click();
@@ -89,7 +90,14 @@ test('Die Ablage schliesst per Esc, Kürzel und Kartenwechsel, nicht beim Klick 
   await page.keyboard.press(`${mod}+Shift+Digit8`);
   await expect(panel).toBeHidden();
   await open();
-  await page.keyboard.press('Escape');
+  // Im gefüllten Suchfeld leert Esc zuerst die Suche.
+  const search = panel.locator('.filter-search-input');
+  await search.fill('regen');
+  await search.press('Escape');
+  await expect(search).toHaveValue('');
+  await expect(search).toBeFocused();
+  await expect(panel).toBeVisible();
+  await search.press('Escape');
   await expect(panel).toBeHidden();
   await open();
   await page.locator('.research-chat-input').click();
@@ -118,6 +126,17 @@ test('Ohne offene Leiste hängt sie oben rechts: keine eigene Spalte, bleibt bei
     const before = await main.boundingBox();
     await page.locator('.header-ablage-btn').click();
     await expect(panel).toBeVisible();
+    // Gleiche Höhe wie die Fenster der Kopf-Knöpfe, auch nach dem Scrollen.
+    const topOf = (sel) => page.locator(sel).evaluate((el) => el.getBoundingClientRect().top);
+    await page.evaluate(() => { window.scrollTo(0, 0); window.Alpine.store('progress').popoverOpen = true; });
+    await expect(page.locator('.today-ring-popover')).toBeVisible();
+    const ringTop = await topOf('.today-ring-popover');
+    await page.evaluate(() => { window.Alpine.store('progress').popoverOpen = false; });
+    expect(Math.abs(await topOf('#ablage-panel') - ringTop), `${name}: so hoch wie der Heute-Ring`).toBeLessThan(2);
+    await page.evaluate(() => { document.body.style.minHeight = '3000px'; window.scrollTo(0, 600); });
+    await settle(page);
+    expect(Math.abs(await topOf('#ablage-panel') - ringTop), `${name}: bleibt beim Scrollen stehen`).toBeLessThan(2);
+    await page.evaluate(() => { document.body.style.minHeight = ''; window.scrollTo(0, 0); });
     for (const width of [1600, 1100, 500]) {
       await page.setViewportSize({ width, height: 900 });
       await settle(page);
@@ -139,7 +158,7 @@ test('Ohne offene Leiste hängt sie oben rechts: keine eigene Spalte, bleibt bei
 test('Niedriges Fenster: neben dem Chat ist kein Platz für zwei, sie hängt oben rechts', async ({ page }) => {
   await openResearchChat(page);
   await page.locator('.header-ablage-btn').click();
-  const host = () => page.evaluate(() => document.getElementById('ablage-panel').parentElement.dataset.ablageDock);
+  const host = () => page.evaluate(() => document.getElementById('ablage-panel')?.parentElement.dataset.ablageDock);
   await expect.poll(host).toBe('recherche');
   await page.setViewportSize({ width: 1600, height: 650 });
   await expect.poll(host).toBe('top');
@@ -148,7 +167,7 @@ test('Niedriges Fenster: neben dem Chat ist kein Platz für zwei, sie hängt obe
   await expect.poll(host).toBe('recherche');
 });
 
-test('Notebook: allein in der Spalte, über dem Chat, mit Ideen und Chat oben rechts, bleibt beim Abschnittswechsel; der Chat behält den Entwurf', async ({ page }) => {
+test('Notebook: allein in der Spalte, unter dem danach geöffneten Chat, bei Ideen und Chat an der Stelle der Ideen, bleibt beim Abschnittswechsel; der Chat behält den Entwurf', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await bootApp(page);
   await selectSeededBook(page);
@@ -188,10 +207,31 @@ test('Notebook: allein in der Spalte, über dem Chat, mit Ideen und Chat oben re
   }
   await shot(page, 'notebook-ende');
   await page.evaluate(() => { document.getElementById('editor-card').style.minHeight = ''; window.scrollTo(0, 0); });
+  // Schmaler: weiter Spalte, der Seitenbaum weicht; Schliessen holt ihn zurück.
   await page.setViewportSize({ width: 1100, height: 900 });
+  const tree = page.locator('.layout-sidebar');
+  await expect(tree).toBeHidden();
+  await expect.poll(host).toBe('notebook');
+  const [ne, np] = [await editor.boundingBox(), await panel.boundingBox()];
+  expect(np.x, '1100: daneben, nicht darüber').toBeGreaterThanOrEqual(ne.x + ne.width);
+  expect(Math.abs(np.y - ne.y), '1100: oben bündig').toBeLessThan(2);
+  expect(ne.width, '1100: der Text bleibt lesbar breit').toBeGreaterThan(600);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  const grip = page.locator('.main-aside-split.aside-split--solo > .aside-split-handle');
+  const g = await grip.boundingBox();
+  expect(g.x, 'Griff in der Lücke').toBeGreaterThanOrEqual(ne.x + ne.width - 1);
+  expect(g.x + g.width).toBeLessThanOrEqual(np.x + 1);
+  await shot(page, 'notebook-1100');
+  await page.evaluate(() => window.__app.closeAblage());
+  await expect(tree).toBeVisible();
+  await page.locator('.header-ablage-btn').click();
+  await expect(tree).toBeHidden();
+  await page.setViewportSize({ width: 1000, height: 900 });
   await expect.poll(host).toBe('top');
+  await expect(tree).toBeVisible();
   await page.setViewportSize({ width: 1600, height: 900 });
   await expect.poll(host).toBe('notebook');
+  await expect(tree).toBeVisible();
   await panel.locator('[data-hotkey="pageAblage"]').click();
   await expect(panel).toBeHidden();
   await settled(page);
@@ -205,16 +245,44 @@ test('Notebook: allein in der Spalte, über dem Chat, mit Ideen und Chat oben re
   const chat = page.locator('#chat-card');
   await chat.locator('.chat-input').fill('Angefangene Frage');
   await expect.poll(host).toBe('notebook');
-  expect((await chat.boundingBox()).y).toBeGreaterThan((await panel.boundingBox()).y + 50);
+  await settled(page);
+  expect((await panel.boundingBox()).y, 'das zuletzt Geöffnete oben').toBeGreaterThan((await chat.boundingBox()).y + 50);
   await shot(page, 'notebook-chat');
 
+  // Ideen dazu: sie lösen die Ablage ab; wieder geöffnet, steht sie an deren Stelle.
+  const ideen = page.locator('#ideen-card');
   await page.evaluate(() => window.__app.toggleIdeenCard());
-  await expect.poll(host).toBe('top');
-  await expect(page.locator('#ideen-card')).toBeVisible();
+  await expect(ideen).toBeVisible();
+  await expect(panel).toBeHidden();
+  await ideen.locator('.ideen-input-row .ideen-input').fill('Halbe Idee');
+  await settled(page);
+  const slot = await ideen.boundingBox();
+  await page.locator('.header-ablage-btn').click();
+  await expect(panel).toBeVisible();
+  await expect(ideen).toBeHidden();
+  await expect(chat).toBeVisible();
+  expect(await host()).toBe('notebook');
+  await settled(page);
+  const there = await panel.boundingBox();
+  for (const k of ['x', 'y', 'width', 'height']) expect(Math.abs(there[k] - slot[k]), k).toBeLessThan(2);
+  await expect.poll(() => page.evaluate(() => !!document.activeElement.closest('#ablage-panel')), 'Fokus nicht verloren').toBe(true);
+  await shot(page, 'notebook-statt-ideen');
+  await panel.locator('.btn-card-close').click();
+  await expect(ideen).toBeVisible();
+  await expect(ideen.locator('.ideen-input-row .ideen-input')).toHaveValue('Halbe Idee');
+  await page.locator('.header-ablage-btn').click();
+  await expect(ideen).toBeHidden();
+  await page.keyboard.press(`${mod}+Shift+Digit2`);
+  await expect(ideen.locator('.ideen-input-row .ideen-input')).toBeFocused();
+  await expect(panel).toBeHidden();
   await expect(chat.locator('.chat-input')).toHaveValue('Angefangene Frage');
+  await ideen.locator('.ideen-input-row .ideen-input').fill('');
+  await page.locator('.header-ablage-btn').click();
   await page.evaluate(() => window.__app.toggleChatCard());
-  await expect.poll(host).toBe('notebook');
-  expect((await panel.boundingBox()).y, 'unter den Ideen').toBeGreaterThan((await page.locator('#ideen-card').boundingBox()).y + 50);
+  await expect(ideen).toBeVisible();
+  await expect(panel).toBeVisible();
+  await settled(page);
+  expect((await ideen.boundingBox()).y, 'nach den Ideen geöffnet: über ihnen').toBeGreaterThan((await panel.boundingBox()).y + 50);
   await shot(page, 'notebook-ideen');
 
   const next = await page.evaluate(() => { const a = window.__app; const p = window.Alpine.store('nav').pages.find((x) => x.id !== a.currentPage.id); return a.selectPage(p).then(() => p.id); });
@@ -222,7 +290,7 @@ test('Notebook: allein in der Spalte, über dem Chat, mit Ideen und Chat oben re
   await expect(panel).toBeVisible();
 });
 
-test('Kapitelbewertung: unter den Kapitel-Ideen', async ({ page }) => {
+test('Kapitelbewertung: über den Kapitel-Ideen', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await bootApp(page);
   await selectSeededBook(page);
@@ -234,8 +302,8 @@ test('Kapitelbewertung: unter den Kapitel-Ideen', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => document.getElementById('ablage-panel')?.parentElement.dataset.ablageDock)).toBe('kapitel');
   await settled(page);
   const [a, i] = [await panel.boundingBox(), await ideen.boundingBox()];
-  expect(a.y).toBeGreaterThanOrEqual(i.y + i.height);
+  expect(i.y).toBeGreaterThanOrEqual(a.y + a.height);
   expect(a.x).toBe(i.x);
-  expect(a.y + a.height - i.y, 'zusammen höchstens fensterhoch').toBeLessThanOrEqual(900);
+  expect(i.y + i.height - a.y, 'zusammen höchstens fensterhoch').toBeLessThanOrEqual(900);
   await shot(page, 'kapitel');
 });

@@ -1,4 +1,4 @@
-// Persistenter Collapse-State des Sidebar-Trees pro (User, Buch) + Chapter-Header-
+// Persistenter Collapse-State des Seitenbaums pro (User, Buch) + Chapter-Header-
 // Aktivierung. `this` = die Alpine-Komponente.
 import { claimNav } from '../../app/nav-intent.js';
 
@@ -43,7 +43,7 @@ export const treeOpenStateMethods = {
     return !!(item.solo || item.open || this._isSingleSectionChapter(item));
   },
 
-  // Persistenter Collapse-State des Sidebar-Trees pro (User, Buch). Default
+  // Persistenter Collapse-State des Seitenbaums pro (User, Buch). Default
   // ohne gespeicherten State: offen, ab TREE_COLLAPSE_MIN_PAGES Abschnitten
   // zu (book/tree/build.js) — das Kapitel der geoeffneten Seite deckt
   // _revealPageInTree auf. Solo-Items werden nicht persistiert — sie sind

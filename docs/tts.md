@@ -71,6 +71,7 @@ Reines Lesen: **keine DOM-Mutation**, kein Save-Pfad, kein `data-bid`, kein Stal
 - **Lifecycle** (`_initTtsProof`): Stop bei `book:changed`/`view:reset`, Wechsel in den Edit-Modus und Seitenwechsel; `renderedPageHtml`-Watch → `updateSegments` (Fremd-Änderung nachgeladen, Lektorat-Markierungen ein/aus).
 - **Fehler:** `tts.error.failed`-Toast einmal pro Session, `tts.error.empty` bei leerem Text; 404/401/403 beenden still (401 zeigt der globale Session-Banner).
 - **Dock** ([editor-body-view.html](../public/partials/editor-body-view.html)): unten links, Status-Pille (liest i/n · lädt · pausiert), Tempo, Weiterlesen, Zurück, Vor, Stop, Haupttaste. CSS [page/tts-dock.css](../public/css/page/tts-dock.css) + geteilt [components/floating-dock.css](../public/css/components/floating-dock.css) (`.dock-btn--text`, `.dock-btn.is-on`).
+- **Ausweichen auf dem Handy** ([dock-autohide.js](../public/js/dock-autohide.js), beide Oberflächen, bis 600 px): beim Runterscrollen blendet der Dock aus, beim Hochscrollen sowie am Anfang und Ende des Textes erscheint er wieder. Gezählt wird nur das Feld, in dem der Text scrollt (Notebook: `.page-content-view`, Reader: Fenster). Während des Vorlesens (`.dock--pinned`, im Reader auch bei einer Fehlermeldung) bleibt er stehen.
 - **Admin-UI** ([admin-settings-tts.html](../public/partials/admin-settings-tts.html)): enabled, Host, Model, Stimmen, Format, Speed, Pausen, API-Key, Test-Button. **Ein Admin-Toggle, beide Oberflächen.**
 
 ## Frontend (Share-Reader)
@@ -79,7 +80,7 @@ Reines Lesen: **keine DOM-Mutation**, kein Save-Pfad, kein `data-bid`, kein Stal
 - Start ab Markierung bzw. gemerkter Stelle (`localStorage sw.tts.pos.<token>`), Klick-Sprung, Tastatur und Lesetempo (`sw.tts.rate`) wie im Notebook; kein Weiterlesen (der Share zeigt den ganzen Inhalt am Stück).
 - **Kein Stop beim Wechsel in den Hintergrund** — wer das Display ausschaltet, um zuzuhören, hört weiter; gesteuert wird dann über die Media Session.
 - **Fehler** → Status-Pille `tts_error` für 4 s; die Tasten folgen dabei weiter dem Zustand. Kein Toast/Telemetrie (anonym).
-- **Pre-Auth-Serving** ([server.js](../server.js)): `PUBLIC_ASSET_PREFIXES` enthält `/js/` und deckt `share-reader/tts.js`, `tts-segment.js` und `tts-player.js`. Beide Kerne dürfen nichts aus dem App-Bundle importieren (gegated in [block-sel-consolidation.test.mjs](../tests/unit/block-sel-consolidation.test.mjs)).
+- **Pre-Auth-Serving** ([server.js](../server.js)): `PUBLIC_ASSET_PREFIXES` enthält `/js/` und deckt `share-reader/tts.js`, `tts-segment.js`, `tts-player.js` und `dock-autohide.js`. Sie dürfen nichts aus dem App-Bundle importieren (gegated in [block-sel-consolidation.test.mjs](../tests/unit/block-sel-consolidation.test.mjs)).
 
 ## Pflicht-Invarianten
 

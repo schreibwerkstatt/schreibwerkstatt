@@ -2,6 +2,14 @@
 
 Neueste oben. Je Abschnitt: was sich geändert hat, und was ein Client tun **muss** (Bruch, Frist) bzw. tun **darf** (neues Feld, neuer Weg). Regeln: [README.md](README.md).
 
+## api 29 · editorApi 1
+
+Ideen, additiv:
+
+- **Neues Feld `passage`** an `Idee` (`{ quote, bid, start }` oder null): die Textstelle, die beim Erfassen markiert war. `POST /ideen` und `PATCH /ideen/{id}` nehmen es an; ein Umzug ohne `passage` löst die Stelle.
+
+**Clients müssen:** nichts. **Clients dürfen:** beim Erfassen aus einer Markierung die Stelle mitschicken und im Text anzeigen. Ist der Wortlaut nicht mehr auffindbar, bleibt die Idee am Abschnitt.
+
 ## api 28 · editorApi 1
 
 Ideen, additiv:

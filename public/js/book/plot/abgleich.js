@@ -16,7 +16,6 @@ export function abgleichState() {
     abgleichStatus: '',
     abgleichProgress: 0,
     abgleichShowGewollt: false,
-    _abgleichJobId: null,
     _abgleichPollTimer: null,
   };
 }
@@ -94,7 +93,7 @@ export const abgleichMethods = {
     this.abgleichStatus = '';
     this.abgleichProgress = 0;
     this.errorMessage = '';
-    const ende = () => { this.abgleichLoading = false; this.abgleichStatus = ''; this._abgleichJobId = null; };
+    const ende = () => { this.abgleichLoading = false; this.abgleichStatus = ''; };
     try {
       const resp = await fetchJson('/jobs/plot-abgleich', {
         method: 'POST',
@@ -102,7 +101,6 @@ export const abgleichMethods = {
         body: JSON.stringify({ book_id: bookId, geplant }),
       });
       if (!isSelectedBook(bookId)) return;
-      this._abgleichJobId = resp.jobId;
       startPoll(this, {
         timerProp: '_abgleichPollTimer',
         jobId: resp.jobId,
@@ -133,19 +131,11 @@ export const abgleichMethods = {
     }
   },
 
-  async cancelAbgleich() {
-    const id = this._abgleichJobId;
-    if (id) await window.__app.cancelJob(id);
-    this._clearAbgleichJob();
-    this.loadBoard({ silent: true });
-  },
-
   _clearAbgleichJob() {
     if (this._abgleichPollTimer) { clearInterval(this._abgleichPollTimer); this._abgleichPollTimer = null; }
     this.abgleichLoading = false;
     this.abgleichStatus = '';
     this.abgleichProgress = 0;
-    this._abgleichJobId = null;
   },
 
   // «So gewollt» an/aus. Der Board-Zustand wird aus der Antwort nachgezogen: gewollt

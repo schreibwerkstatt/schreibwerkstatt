@@ -12,7 +12,8 @@ import { trackLayout } from '../usage-layout.js';
 import { fetchJson } from '../utils.js';
 import { EVT } from '../events.js';
 import { handleNewChatHotkey } from './chat-new-hotkey.js';
-import { handleOpenChatHotkey, handlePanelZoomHotkey, setPanelZoom } from './chat-open-hotkey.js';
+import { chatOrigin as origin, dialogOpen, leaveSplitHandle } from '../app/pane-focus.js';
+import { handleOpenChatHotkey, handleLeaveChatKey, handleAsideZoomHotkey, setAsideZoom } from './chat-open-hotkey.js';
 import { takeCardRequest } from '../cards/card-request.js';
 import { chatJumpKey } from './chat-jump.js';
 import { moveLayout } from '../app/layout-move.js';
@@ -85,23 +86,24 @@ export function addChatLive(m, cfg, deps) {
     // ⌘/Strg+Shift+1 für die Panels neben einer Werkstatt; Abschnitts- und
     // Buch-Chat öffnet der Root (chat-open-hotkey.js).
     if (cfg.openProp) {
-      const origin = { el: null };
       window.addEventListener('keydown', (e) => {
-        if (!cardReady(this) || document.querySelector('dialog[open]')) return;
+        if (!cardReady(this) || dialogOpen()) return;
         const isOpen = () => !!this[cfg.openProp];
         const toggle = () => this[`toggle${L}`]();
         handleOpenChatHotkey(e, { isOpen, toggle, input, origin });
-        handlePanelZoomHotkey(e, { isOpen, toggle, zoom: (v) => {
+        handleLeaveChatKey(e, { isOpen, input, origin });
+        handleAsideZoomHotkey(e, { isOpen, toggle, zoom: (v) => {
           moveLayout(() => {
-            setPanelZoom(this, v);
-            if (this.chatPanelZoom) trackLayout('zoom', cfg.activeJobType.replace('-chat', ''));
+            setAsideZoom(this, v);
+            if (this.chatAsideZoom) leaveSplitHandle();
+            if (this.chatAsideZoom) trackLayout('zoom', cfg.activeJobType.replace('-chat', ''));
           });
         } });
       }, { signal });
     }
     // ⌘/Strg+Shift+O; ein offener Dialog (Palette, Rückfrage) liegt darüber.
     window.addEventListener('keydown', (e) => {
-      if (!visible(this) || document.querySelector('dialog[open]')) return;
+      if (!visible(this) || dialogOpen()) return;
       handleNewChatHotkey(e, {
         input,
         busy: () => !!this[p.loading],

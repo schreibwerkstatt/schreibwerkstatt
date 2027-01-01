@@ -1,4 +1,4 @@
-// Sidebar-Suche im Seitenbaum (tree/search.js): Treffer-Kopien, Kapitelname
+// Suche im Seitenbaum (tree/search.js): Treffer-Kopien, Kapitelname
 // nimmt den Unterbaum mit, Vorfahren erscheinen, Akzente/ß zaehlen nicht.
 
 import { test } from 'node:test';

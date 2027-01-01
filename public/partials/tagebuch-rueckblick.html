@@ -62,12 +62,12 @@
     <p class="card-hint rb-period-meta" x-show="hasRueckblickResult() ? rbViewedMeta() : rbEntryCount()"
        :data-tip="rueckblickFreshness().state === 'model' ? $app.t('rueckblick.fresh.model', { model: rueckblickFreshness().model, current: rueckblickFreshness().current }) : null"
        x-text="hasRueckblickResult() ? rbViewedMeta() : rbCountLabel(rbEntryCount())"></p>
-    <p class="card-hint rb-fresh" x-show="!rueckblickLoading && rbFreshnessHint()" x-cloak
+    <p class="card-hint rb-fresh" x-show="rbFreshnessHint()" x-cloak
        :class="{ 'card-hint--warn': rueckblickFreshness().state === 'changed' }"
        x-text="rbFreshnessHint()"></p>
   </div>
 
-  <div x-job-progress="{ active: rueckblickLoading, progress: rueckblickProgress, status: rueckblickStatus, timer: '_rueckblickPollTimer' }"></div>
+  <div x-job-progress="{ active: rueckblickLoading, progress: rueckblickProgress, status: rueckblickStatus }"></div>
 
   <!-- Fehlgeschlagene Aktion (Laden, Löschen, Verlauf); Laden mit «Erneut versuchen» -->
   <div class="card-status card-status--error" x-show="rbError" x-cloak role="alert">

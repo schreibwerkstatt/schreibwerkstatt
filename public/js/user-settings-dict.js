@@ -7,6 +7,7 @@ import { fetchJson, sendJson } from './utils.js';
 import { EVT } from './events.js';
 import { downloadBlob } from './utils/download.js';
 import { tFetchError, compareText } from './i18n.js';
+import { rankByQuery } from './search-rank.js';
 import { pickerPopoverState, pickerPopoverMethods } from './picker-popover.js';
 
 // Wortliste aus einer Textdatei: eine Zeile je Wort, `#` = Kommentar. Hunspell-
@@ -47,7 +48,7 @@ export const dictMethods = {
   dictEntriesFiltered() {
     const q = (this.dictFilter || '').trim().toLowerCase();
     if (!q) return this.dictEntries;
-    return this.dictEntries.filter(e => (e.word || '').toLowerCase().includes(q));
+    return rankByQuery(this.dictEntries.filter(e => (e.word || '').toLowerCase().includes(q)), q, e => [[e.word]]);
   },
 
   dictRedundant() {

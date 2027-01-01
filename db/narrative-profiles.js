@@ -148,7 +148,7 @@ function _haeufigste(rows, feld) {
 }
 
 /** Die Kapitel des Buchs in der HEUTIGEN Reihenfolge (Position = Tiefensuche durch den
- *  Baum, wie Seitenleiste und Loader). Gleiche Auswahl wie der Loader der Analyse: ein
+ *  Baum, wie Seitenbaum und Loader). Gleiche Auswahl wie der Loader der Analyse: ein
  *  ausgeschlossenes Kapitel nimmt seinen ganzen Teilbaum mit. SSoT der Kapitel-Achse von
  *  Profil und Erzählraster (narrative-grid.js) — umsortieren und ausschliessen wirkt damit ohne neuen Lauf.
  *  `written`: eigener Text vorhanden. */

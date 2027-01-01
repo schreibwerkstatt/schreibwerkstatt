@@ -103,6 +103,8 @@ export const appInitMethods = {
     window.addEventListener(EVT.CONTENT_UPDATED, (e) => this._onContentUpdated(e.detail), { signal });
     // Eigener Struktur-Write → Strukturstand des Baums veraltet (book/tree/catchup.js).
     window.addEventListener(EVT.STRUCTURE_WRITTEN, (e) => this._onStructureWritten(e.detail), { signal });
+    // Passage in diesem Tab abgelegt/gelöscht; andere Tabs und Geräte: app-collab-stream.js.
+    window.addEventListener(EVT.ABLAGE_CHANGED, () => this.refreshAblageCount(), { signal });
     this._initSttDictation?.(signal);
     this._initTtsProof?.(signal);
     // Sleep/Wake-Recovery: bei längerer Hide-Phase (>30 s) Daten neu laden,
@@ -165,7 +167,7 @@ export const appInitMethods = {
     // Seitenwechsel → Seite im Seitenbaum aufdecken (Kapitel aufklappen, in den
     // Scrollbereich holen), egal woher der Wechsel kam (book/tree/keyboard.js).
     this.$watch(() => this.currentPage?.id, (id) => { if (id != null) this._revealPageInTree(id); });
-    // Sidebar-Suche: bei jedem (debounced) pageSearch-Write Index auf
+    // Seitenbaum-Suche: bei jedem (debounced) pageSearch-Write Index auf
     // ersten Treffer und kbd-aktive Page-ID neu setzen.
     this.$watch('pageSearch', () => {
       this.pageSearchActiveIndex = 0;
@@ -208,7 +210,7 @@ export const appInitMethods = {
 
     // Hier awaiten, und zwar VOR dem ersten gecachten Read: laeuft eine andere
     // Sitzung als die, zu der die SW-Caches gehoeren, sind sie dann weg. Sonst
-    // rendert die Sidebar (und `/config`) aus einer beliebig alten Kopie, weil
+    // rendert der Seitenbaum (und `/config`) aus einer beliebig alten Kopie, weil
     // Stale-While-Revalidate den Cache-Hit sofort ausliefert und die Netzantwort
     // nur noch den Cache fuellt, nicht die gerenderte Ansicht.
     // Faelle + Begruendung: boot/session-change.js.
@@ -405,7 +407,7 @@ export const appInitMethods = {
       if (!this.isAdminOnly && hashParts[0] === 'book' && hashParts[1]) {
         this.$store.nav.selectedBookId = hashParts[1];
       }
-      // Admin-only-View überspringt Buch-Bootstrap: keine Sidebar, keine
+      // Admin-only-View überspringt Buch-Bootstrap: kein Seitenbaum, keine
       // Buchwahl, Landing sind die Admin-Tiles (admin-home-Partial).
       if (this.isAdminOnly) {
         await this._ensurePartial('admin-home');

@@ -1,0 +1,13 @@
+<!-- @expects idee -->
+<!-- Markierte Textstelle einer offenen Idee: Sprung dorthin bzw. Hinweis, dass der
+     Wortlaut so nicht mehr im Abschnitt steht (book/ideen.js#gotoIdeePassage). -->
+<template x-if="idee.passage && editingId !== idee.id">
+  <div class="idee-passage">
+    <button type="button" class="text-link idee-passage__jump" x-show="!ideePassageLost(idee)"
+            @click="gotoIdeePassage(idee)" :data-tip="idee.passage.quote"
+            x-text="$app.t('ideen.passage.goto')"></button>
+    <span class="idee-passage__lost" x-show="ideePassageLost(idee)" tabindex="0"
+          :data-tip="$app.t('ideen.passage.lostTip', { quote: idee.passage.quote })"
+          x-text="$app.t('ideen.passage.lost')"></span>
+  </div>
+</template>

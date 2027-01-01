@@ -331,7 +331,7 @@ test('«Neu laden» lässt den Abschnitt oben im Bild an seinem Platz', async ({
   });
 
   // Antwort zurückhalten, bis feststeht, ob der leere Stream geklemmt hat —
-  // sonst prüfte der Test nichts (kurzes Buch, hohe Seitenleiste).
+  // sonst prüfte der Test nichts (kurzes Buch, hoher Seitenbaum).
   let release;
   const held = new Promise((r) => { release = r; });
   await page.route(/\/book-editor\/\d+\/contents/, async (route) => { await held; await route.continue(); });
@@ -470,7 +470,7 @@ test('Kommentar-Leiste mit leerem Filter bleibt neben dem Stream', async ({ page
 // unter den Stream — der Text bleibt in jedem Modus lesbar breit und liegt nie
 // unter der Leiste.
 test('Kommentar-Leiste im engen Pane: Outline weicht, zurückgeholt rückt die Leiste unter den Text', async ({ page }) => {
-  // Bei offenem Bucheditor ist die Seitenleiste eine Schublade, das Pane hat die
+  // Bei offenem Bucheditor ist der Seitenbaum eine Schublade, das Pane hat die
   // volle Breite: 1000 px ergeben ein Pane zwischen «Leiste + Stream» und
   // «Outline + Leiste + Stream» (paneMode, book-editor-comments.js).
   await page.setViewportSize({ width: 1000, height: 900 });

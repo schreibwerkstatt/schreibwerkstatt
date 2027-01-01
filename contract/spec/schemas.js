@@ -206,6 +206,11 @@ module.exports = {
     ref: nul(str('Schlüssel des Befunds innerhalb seiner Herkunft (nur Dubletten-Sperre, nicht zur Anzeige).')),
     created_at: ts('Wann diese Herkunft entstand (bei einer zusammengeführten Idee: wann der aufgegangene Teil angelegt wurde).'),
   }, ['kind', 'ref', 'created_at']),
+  IdeePassage: obj({
+    quote: str('Markierter Wortlaut, Leerraum zu einem Leerzeichen zusammengezogen. Der Text kann sich seither geändert haben: dann steht er so nicht mehr im Abschnitt.', { maxLength: 600 }),
+    bid: nul(str('Block-ID (`data-bid`), in der die Stelle beginnt.')),
+    start: nul(int('Zeichenposition im Textinhalt des Blocks, 0-basiert (UTF-16); nur ein Hinweis, um gleiche Wortlaute zu unterscheiden.')),
+  }, ['quote', 'bid', 'start']),
   Idee: obj({
     id: int(), book_id: int(),
     page_id: nul(int('Abschnitts-Anker; null bei Kapitel- oder Buch-Idee.')),
@@ -223,6 +228,7 @@ module.exports = {
     due_date: nul(str('Optionale Fälligkeit als Kalendertag `YYYY-MM-DD` (keine Uhrzeit, keine Zeitzone); null = ohne Termin. Seit api 15.', { format: 'date' })),
     check_hint: { ...nul(ref('IdeeCheckHint')), description: 'Hinweis des Auto-Erledigt-Checks; null, wenn keiner vorliegt. Fällt mit jedem Stufenwechsel weg.' },
     links: arr(ref('IdeeLink'), 'Verknüpfungen in Katalog-Reihenfolge; leer, wenn keine.'),
+    passage: { ...nul(ref('IdeePassage')), description: 'Markierte Textstelle im Abschnitt; null ohne Stelle und bei Ideen ohne Abschnitts-Anker. Seit api 29.' },
     sources: arr(ref('IdeeSource'), 'Herkunft, älteste zuerst; leer = von Hand angelegt. Mehrere Einträge trägt eine Idee, in die andere zusammengeführt wurden.'),
     duplicate: bool('Nur in der Antwort von `POST /ideen`: dieselbe Herkunft (`source.kind` + `source.ref`) war schon festgehalten; geliefert wird die vorhandene Idee, nichts neu angelegt.'),
   }, ['id', 'book_id', 'page_id', 'chapter_id', 'content', 'status', 'created_at', 'updated_at', 'check_hint', 'links', 'sources']),
@@ -238,6 +244,7 @@ module.exports = {
     chapter_id: nul(int('Kapitel-Anker. Ein Kapitel mit genau einem Abschnitt wird zu diesem Abschnitt.')),
     content: str('Getrimmt 1–4000 Zeichen.', { maxLength: 4000 }),
     due_date: nul(str('Optionale Fälligkeit `YYYY-MM-DD`; fehlt/null = ohne Termin. Ungültiger Tag → `400 INVALID_DUE_DATE`.', { format: 'date' })),
+    passage: { ...nul(ref('IdeePassage')), description: 'Optional: markierte Textstelle, zählt nur mit `page_id`. Eine unbrauchbare Stelle verhindert nie das Anlegen. Seit api 29.' },
     source: obj({
       kind: str('Herkunft, ein Wert aus lib/ideen-status.js#IDEE_SOURCE_KINDS. Unbekannter Wert → die Idee wird trotzdem angelegt, nur ohne Herkunft.'),
       ref: nul(str('Schlüssel des Befunds, höchstens 200 Zeichen (länger → ohne Schlüssel gespeichert). Gesetzt: dieselbe Person legt denselben Befund im Buch nur einmal an.')),
@@ -249,6 +256,7 @@ module.exports = {
     due_date: nul(str('Fälligkeit `YYYY-MM-DD` setzen; `null` entfernt den Termin. Ändert weder Stufe noch Board-Rang.', { format: 'date' })),
     page_id: nul(int('Umzug an diesen Abschnitt (leert `chapter_id`).')),
     chapter_id: nul(int('Umzug an dieses Kapitel (leert `page_id`). `page_id: null` UND `chapter_id: null` zusammen = zurück zur Buch-Idee.')),
+    passage: { ...nul(ref('IdeePassage')), description: 'Textstelle setzen, `null` löst sie. Ohne das Feld fällt sie bei einem Umzug weg und bleibt sonst stehen. Seit api 29.' },
   }, [], { description: 'Alle Felder optional, mindestens eines. Umzug nur, solange die Idee offen ist und bleibt (`offen`/`in_arbeit`).' }),
 
   JobCreated: obj({

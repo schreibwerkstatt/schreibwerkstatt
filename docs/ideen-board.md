@@ -173,7 +173,7 @@ Content-Update bewegt ihn nicht.
 damit die Zählpfade nicht jeder für sich eine `IN`-Liste schreiben. Daran hängen
 drei Dinge, und in allen dreien ist `verworfen` **nicht** offen:
 
-* die Sidebar-Plakette und `GET /ideen/counts`,
+* die Seitenbaum-Plakette und `GET /ideen/counts`,
 * der Ideen-Block im **Abschnitts-Chat** ([jobs/shared/queries.js](../routes/jobs/shared/queries.js)#`getOpenIdeen`),
 * das Buch-Chat-Werkzeug `list_ideen` (`offen_only`).
 
@@ -335,7 +335,7 @@ erst mit seiner ersten Idee da.
 **Anlegen im Board** ([ideen-board/add.js](../public/js/book/ideen-board/add.js)).
 Das Board ist der Ort, an dem eine Gliederung entsteht:
 
-* **«Kapitel anlegen»** legt über den Weg der Sidebar an (`createChapter` in
+* **«Kapitel anlegen»** legt über den Weg des Seitenbaums an (`createChapter` in
   [tree/load.js](../public/js/book/tree/load.js): Buchende, bei Büchern aus
   Einabschnitts-Kapiteln samt erstem Abschnitt), aber mit
   `openFirstSection: false` — der Abschnitt öffnet sich **nicht** zum Schreiben,
@@ -420,7 +420,7 @@ trägt.
 Kapitelname und die Labels der Verknüpfungen (`matchesQuery` in
 [model.js](../public/js/book/ideen-board/model.js)) — wer „Bahnhof" sucht, meint die
 Ideen im Abschnitt „Am Bahnhof" ebenso wie die mit dem Wort im Text. Gefaltet wird
-wie in der Sidebar-Suche (`searchFold` in [tree/search.js](../public/js/book/tree/search.js)):
+wie in der Seitenbaum-Suche (`searchFold` in [tree/search.js](../public/js/book/tree/search.js)):
 Gross-/Kleinschreibung, Akzente und ß zählen nicht — «zurich» findet «Zürich»,
 «strasse» findet «Straße».
 
@@ -459,9 +459,9 @@ Zwei Ziele:
 * **eine andere Bahn des Boards** — Kapitel, Abschnitt oder die Buch-Bahn (Anker
   lösen, nur wenn sie belegt ist); setzt den Anker und, wenn es eine andere Spalte ist, die Stufe. Die
   Sammelbahn `LANE_UNKNOWN` nimmt nichts auf.
-* **ein Eintrag im Inhaltsverzeichnis der Sidebar** — das Board zeigt nur
-  belegte Bahnen, ein Kapitel oder Abschnitt ohne Ideen ist dort kein Ziel; die
-  Sidebar führt jeden Anker. Sortable kennt den Baum nicht (der Drop dort ist ein
+* **ein Eintrag im Inhaltsverzeichnis des Seitenbaums** — das Board zeigt nur
+  belegte Bahnen, ein Kapitel oder Abschnitt ohne Ideen ist dort kein Ziel; der
+  Seitenbaum führt jeden Anker. Sortable kennt den Baum nicht (der Drop dort ist ein
   Spill), darum merkt [tree-drop.js](../public/js/book/ideen-board/tree-drop.js)
   während des Zugs den Baumeintrag unter dem Zeiger und markiert ihn
   (`.tree-drop-target`). Die Stufe bleibt.
@@ -703,7 +703,7 @@ seine Entscheidung. Darum lesen die planenden KI-Funktionen sie mit:
   ([book-overview/next-steps.js](../public/js/book-overview/next-steps.js)) den
   Erledigt-Check vor.
 - **Bucheditor** — Zähler der offenen Ideen an Kapitel- und Seitenkopf (aus dem
-  Badges-Store, derselbe Sprung wie in der Sidebar).
+  Badges-Store, derselbe Sprung wie im Seitenbaum).
 
 ### Ohne Verbindung
 
@@ -936,18 +936,56 @@ Zugeklappter Bereich über dem Raster ([ideen-board-chat-proposals.html](../publ
 
 Tests: [ideen-board-chat-proposals.test.mjs](../tests/unit/ideen-board-chat-proposals.test.mjs), [ideen-chat-routes.test.js](../tests/integration/ideen-chat-routes.test.js), [ideen-from-chats.spec.js](../tests/e2e-app/ideen-from-chats.spec.js).
 
+## 3f · Textstelle
+
+Wer im Notebook-Editor Text markiert und daraus eine Idee anlegt, hängt sie an genau
+diese Stelle. Ohne Markierung hängt sie wie bisher nur am Abschnitt.
+
+* **Modell:** `ideen.passage_quote` (Wortlaut, auf ganze Wörter erweitert, höchstens
+  600 Zeichen), `passage_bid` (Block-ID) und `passage_start` (ungefähre Position im
+  Block); in der API ein Objekt `passage: { quote, bid, start }` oder `null`
+  ([lib/idee-passage.js](../lib/idee-passage.js)). Eine Stelle gibt es nur mit
+  Abschnitts-Anker; eine unbrauchbare verhindert nie das Anlegen. **Der
+  Abschnittstext trägt keine Marke.** **Why:** sonst wäre jede Idee eine Textänderung
+  mit Revision, Konflikt und Exportspur.
+* **Erfassen:** die Stelle zählt nur, solange ihr Zitat noch im Entwurf steht
+  ([ideen.js](../public/js/book/ideen.js)#`_passageOfDraft`). Wer es löscht, legt eine
+  Idee zum ganzen Abschnitt an.
+* **Auffinden** ([idee-passage.js](../public/js/book/idee-passage.js)): über die Wörter,
+  Satz- und Anführungszeichen zählen nicht; zuerst im gemerkten Block, dort der
+  nächste Treffer zur gemerkten Position. Ausserhalb des Blocks nur bei genügend
+  langem Wortlaut, ein einzelnes Wort träfe sonst irgendeine andere Stelle.
+* **Marke im Text** ([idee-marks-card.js](../public/js/cards/idee-marks-card.js)):
+  gepunktete Linie über die CSS Custom Highlight API, für offene Ideen, in Lese- und
+  Bearbeiten-Ansicht des Notebook-Editors. Nicht im Focus-Editor, nicht im Bucheditor.
+* **Klick auf die Marke:** in der Leseansicht öffnet er die Idee. Im Bearbeiten-Modus
+  setzt er den Cursor; bei offener Ideen-Leiste leuchtet die Idee dazu auf,
+  ⌘/Strg+Klick öffnet sie. Verweise, Haken und Figurennamen behalten ihren Klick.
+* **Zurück zur Stelle** ([ideen-passage.html](../public/partials/ideen-passage.html)):
+  «Zur Stelle im Text» an der Idee. Steht der Wortlaut nicht mehr im Abschnitt, heisst
+  es dort «Stelle geändert» (`lostIdeePassageIds`); die Idee bleibt am Abschnitt, die
+  Stelle bleibt gespeichert und gilt wieder, sobald der Wortlaut zurück ist.
+* **Folgen anderer Aktionen:** der Umzug an einen anderen Abschnitt löst die Stelle,
+  Rückgängig bringt sie zurück. Beim Zusammenführen erbt die Zielidee ohne Stelle die
+  der ältesten Quelle am selben Abschnitt. Beim Teilen eines Abschnitts zieht die Idee
+  mit, wenn ihre Stelle nur noch im hinteren Teil steht. Offline gilt dasselbe
+  ([ideen-queue.js](../public/js/repo/ideen-queue.js)).
+
+Gegated: [ideen-passage.test.mjs](../tests/unit/ideen-passage.test.mjs),
+[ideen-leiste.spec.js](../tests/e2e-app/ideen-leiste.spec.js).
+
 ## 4 · Routen
 
 | Route | Zweck |
 |---|---|
 | `GET /ideen?page_id=` / `?chapter_id=` | Ideen eines Ankers (offen zuerst) |
-| `GET /ideen/counts?book_id=&kind=` | Map Anker → Zahl **offener** Ideen (Sidebar-Plakette) |
+| `GET /ideen/counts?book_id=&kind=` | Map Anker → Zahl **offener** Ideen (Seitenbaum-Plakette) |
 | `GET /ideen/board?book_id=` | alle Ideen des Buchs + aktive Stufen + `rewritten_ids` (§ 3c) — Datenquelle des Boards |
 | `GET /ideen/stages?book_id=` · `PUT /ideen/stages` | aktive Stufen des Buchs lesen / setzen (buchweit) |
 | `GET /ideen/link-targets?book_id=` | verknüpfbare Ziele (Recherche / Beat / Motiv) |
 | `GET /ideen/links?book_id=&target_kind=` | Gegenrichtung: Map Ziel-ID → Ideen-Anrisse |
-| `POST /ideen` | anlegen (XOR `page_id`/`chapter_id`; optional `due_date`, `source: { kind, ref? }`, Dublette → vorhandene Idee mit `duplicate: true`) |
-| `PATCH /ideen/:id` | `content`, `status`, `due_date` (`null` entfernt), Move |
+| `POST /ideen` | anlegen (XOR `page_id`/`chapter_id`; optional `due_date`, `passage` (§ 3f), `source: { kind, ref? }`, Dublette → vorhandene Idee mit `duplicate: true`) |
+| `PATCH /ideen/:id` | `content`, `status`, `due_date` (`null` entfernt), `passage`, Move |
 | `PUT /ideen/order` | manuelle Reihenfolge einer Board-Zelle (`ids` → `sort_order` 1..n) |
 | `POST /ideen/:id/links` · `DELETE /ideen/:id/links/:linkId` | Kante setzen / lösen |
 | `POST /ideen/:id/merge` | Dubletten zusammenführen (§ 3a) |

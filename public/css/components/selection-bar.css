@@ -20,7 +20,8 @@
     margin-bottom: var(--card-gap-section);
     padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-sm);
     border-radius: var(--radius-md);
-    background: var(--color-accent-soft);
+    /* Tönung über deckendem Grund: darunter scrollen die Zeilen durch. */
+    background: linear-gradient(var(--color-accent-soft) 0 0), var(--color-surface);
     position: sticky;
     top: var(--edge-top, 0px);
     z-index: 2;

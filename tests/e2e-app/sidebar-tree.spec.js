@@ -1,4 +1,4 @@
-// Seitenbaum der Sidebar gegen die ECHTE App (sidebar.html + book/tree/*).
+// Seitenbaum gegen die ECHTE App (sidebar.html + book/tree/*).
 //
 // WARUM DIESE SCHICHT: die Zusagen haengen am gerenderten Template-Baum
 // (x-for mit x-show, gebundene tabindex/href, Fokus) und an der echten

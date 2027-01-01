@@ -326,7 +326,7 @@ export const ACTIONS = [
 
 // Alle Hauptkarten mit Exklusivitäts-Verhalten. Superset von FEATURES
 // (enthält zusätzlich nicht-Palette-Karten wie kapitelReview und userSettings,
-// die via Sidebar bzw. Avatar-Menu geöffnet werden, aber dieselbe „eine Karte
+// die via Seitenbaum bzw. Avatar-Menu geöffnet werden, aber dieselbe „eine Karte
 // gleichzeitig"-Regel folgen). Wird von `_closeOtherMainCards`, `resetView`,
 // `_maybeOpenBookOverview` und vom generischen `_toggleCardGeneric` in
 // [public/js/app/app-view/_shared.js](public/js/app/app-view/_shared.js)
@@ -344,7 +344,7 @@ export const ACTIONS = [
 //   `onReclick` – 'close' (default) schliesst die Karte beim 2. Klick;
 //                 'refresh' dispatcht `card:refresh` und lässt sie offen.
 //   `usageLabel` – i18n-Key fuer die Nutzungsmessung (Admin «Verhalten»), nur bei
-//                Karten ohne Palette-Eintrag in FEATURES (Avatar-Menu, Sidebar);
+//                Karten ohne Palette-Eintrag in FEATURES (Avatar-Menu, Seitenbaum);
 //                Admin-Karten nehmen `admin.title`. Siehe CARD_ONLY_USAGE.
 //   `refreshName` – Override für `card:refresh`-detail.name, falls die Sub-
 //                Komponente einen anderen Listener-Namen verwendet als der
@@ -442,7 +442,7 @@ export const EXCLUSIVE_CARDS = [
 // neue Admin-Karte bekommt hier ihr `admin`-Feld, sonst nirgends etwas.
 export const ADMIN_CARDS = EXCLUSIVE_CARDS.filter(c => c.admin);
 
-// Hauptkarten ohne Palette-Eintrag in FEATURES (Avatar-Menu, Sidebar, Admin):
+// Hauptkarten ohne Palette-Eintrag in FEATURES (Avatar-Menu, Seitenbaum, Admin):
 // die Nutzungsmessung zaehlt auch sie (`card.open`/`card.close`), sie landen
 // aber nicht in der Recency-Liste der Palette. Server-Allowlist:
 // CARD_ONLY_KEYS in routes/usage.js (gegated in registry-sync.test.mjs).
@@ -556,7 +556,7 @@ export function unavailabilityReasonKey(feature, ctx) {
 }
 
 // Rolle-Hierarchie: viewer < lektor < editor < owner.
-// SSoT für Frontend-Visibility-Checks (Quick-Pills, Command-Palette, Sidebar).
+// SSoT für Frontend-Visibility-Checks (Quick-Pills, Command-Palette, Seitenbaum).
 // Server-Guard ist autoritativ (lib/acl.js), das hier ist UX.
 export const ROLE_RANK = { viewer: 1, lektor: 2, editor: 3, owner: 4 };
 

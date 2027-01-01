@@ -15,7 +15,7 @@ export const lektoratBatchMethods = {
     const chapter = chapterId != null ? this._findTreeChapter(chapterId) : null;
     if (chapterId != null && !chapter) return;
     // Ganzer Unterbaum aus dem echten Baum — wie der Server (routes/jobs/lektorat.js),
-    // unabhaengig von einer laufenden Sidebar-Suche.
+    // unabhaengig von einer laufenden Seitenbaum-Suche.
     const ids = chapter ? this._chapterSubtreePageIds(chapter) : this.$store.nav.pages.map(p => p.id);
     const all = ids.length;
     if (!all) return;

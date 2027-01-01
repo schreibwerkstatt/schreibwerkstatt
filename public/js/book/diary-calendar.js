@@ -1,4 +1,4 @@
-// Diary-Calendar: Sidebar-Alternative für Bücher mit buchtyp='tagebuch'.
+// Diary-Calendar: Seitenbaum-Alternative für Bücher mit buchtyp='tagebuch'.
 // Aggregiert `pages` mit `YYYY-MM-DD`-Namen (diary-date.js) zu Monats-Grid;
 // Klick auf einen Tag mit Eintrag ruft `selectPage(page)`, auf einen leeren Tag
 // bis heute legt er den Eintrag an. Eingebunden ins Root via spread in tree.js.
@@ -121,7 +121,7 @@ export const diaryCalendarMethods = {
     return this.diaryTodayIso || localIsoDate();
   },
 
-  // Startet die Minuten-Uhr für `diaryTodayIso` (x-init der Kalender-Sidebar).
+  // Startet die Minuten-Uhr für `diaryTodayIso` (x-init der Kalender-Ansicht).
   // Zusätzlich beim Zurückkehren in den Tab: ein schlafender Rechner verpasst
   // die Intervall-Ticks.
   _diaryStartTodayClock() {
@@ -259,7 +259,7 @@ export const diaryCalendarMethods = {
     return date;
   },
 
-  // Zeigt den Monat des geöffneten Eintrags (x-effect der Kalender-Sidebar), auch
+  // Zeigt den Monat des geöffneten Eintrags (x-effect der Kalender-Ansicht), auch
   // nach Vor/Zurück, Suche oder Link. Nur beim Wechsel des Eintrags: danach
   // geblätterte Monate bleiben stehen. Im Effekt nichts vom Monat lesen, sonst
   // löste jedes Blättern ihn erneut aus.
@@ -308,7 +308,7 @@ export const diaryCalendarMethods = {
     if (target) this.selectPage(target);
   },
 
-  // Sidebar-Mode-Toggle. Default ist 'tree' aus app-state; bei tagebuch
+  // Seitenbaum-Mode-Toggle. Default ist 'tree' aus app-state; bei tagebuch
   // setzt Tree-Code beim Buchwechsel auf 'calendar' (in tree.js loadPages).
   toggleSidebarMode() {
     this.sidebarMode = this.sidebarMode === 'calendar' ? 'tree' : 'calendar';

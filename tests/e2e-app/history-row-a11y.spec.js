@@ -167,11 +167,21 @@ test('Mobil: Löschen klebt bei gescrollter Zeile rechts und liegt oben', async 
     const r = el.getBoundingClientRect();
     const b = d.getBoundingClientRect();
     const cs = getComputedStyle(el);
-    // Sticky `right: 0` misst ab der Innenkante der scrollenden Zeile (Padding).
-    const inner = r.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight);
+    const bw = (side) => parseFloat(cs[`border${side}Width`]);
     const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
-    return { stuckRight: Math.abs(inner - b.right) < 2, hitIsDelete: !!hit && d.contains(hit) };
+    // Die Fläche reicht bis an alle drei Kanten der Zeile: jeder Streifen
+    // daneben zeigte den darunter durchlaufenden Inhalt.
+    return {
+      right: Math.abs(r.right - bw('Right') - b.right) < 1,
+      top: Math.abs(r.top + bw('Top') - b.top) < 1,
+      bottom: Math.abs(r.top + bw('Top') + el.clientHeight - b.bottom) < 1,
+      hitIsDelete: !!hit && d.contains(hit),
+    };
   });
-  await expect.poll(measure).toEqual({ stuckRight: true, hitIsDelete: true });
+  const covered = { right: true, top: true, bottom: true, hitIsDelete: true };
+  await expect.poll(measure).toEqual(covered);
+  // Auch am Anfang der Zeile, wo am meisten Inhalt darunter liegt.
+  await row.evaluate(el => { el.scrollLeft = 0; });
+  await expect.poll(measure).toEqual(covered);
   await expect(del).toBeVisible();
 });

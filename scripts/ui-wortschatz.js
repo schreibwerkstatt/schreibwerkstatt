@@ -146,6 +146,7 @@ const OBJEKTE = [
   { de: 'Katalogfigur', en: 'catalogue character', was: 'Figur aus der Komplettanalyse, im Gegensatz zur Werkstatt-Figur.', nicht: /Katalog-Figur/ },
   { de: 'Schauplatz', en: 'location', was: 'Ort der Handlung im Katalog. «Ort» bleibt für reale Orte auf der Landkarte, den Verlagsort und die Stelle einer Idee.', nicht: /(?<![\wäöü-])(?:Ort|Orte|Orten)(?![\wäöü])/, muster: /Schauplatz|Schauplätz/, nichtEn: /\b(?:places?|settings?)\b/i },
   { de: 'Buchfakt', en: 'book fact', was: 'Aussage, die der Text festhält: zu Figur, Schauplatz, Objekt, Regel, Technik oder Kultur. «Welt-Fakt» passt nicht, die meisten betreffen Figuren.', nicht: /Welt-?[Ff]akt/, muster: /Buchfakt/, nichtEn: /(?<!real-)world[ -]facts?/i },
+  { de: 'Seitenbaum', en: 'page tree', was: 'Der Bereich links mit Kapiteln und Abschnitten, im Tagebuch mit dem Kalender.', nicht: /Abschnittsbaum|Seitenleiste|Sidebar/, muster: /Seitenbaum/, nichtEn: /section[ -]tree|side ?bar/i },
   { de: 'Zeitstrahl', en: 'timeline', was: 'Die Ereignisse in ihrer Reihenfolge.', nicht: /Zeitleiste/ },
   { de: 'Strang', en: 'thread', was: 'Handlungsstrang im Plot-Board.', muster: /Strang|Stränge/, nichtEn: /\bstorylines?\b/i },
   { de: 'Idee', en: 'idea', was: 'Eintrag im Ideen-Board, auch wenn er eine Aufgabe ist.', nicht: /Pendenz/ },

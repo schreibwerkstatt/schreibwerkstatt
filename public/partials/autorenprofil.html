@@ -72,9 +72,8 @@
 
     <p class="card-form-error" x-show="apGenError" x-cloak x-text="apGenError"></p>
 
-    <!-- Laufender KI-Lauf: Fortschritt + Abbrechen (wie die Figur-Werkstatt). -->
-    <div x-job-progress="{ active: apGenerating, progress: apGenProgress, status: apGenStatus,
-                           fallback: 'autorenprofil.generating', timer: '_apPollTimer' }"></div>
+    <!-- Laufender KI-Lauf (x-job-progress). -->
+    <div x-job-progress="{ active: apGenerating, progress: apGenProgress, status: apGenStatus }"></div>
 
     <!-- KI-Ergebnis als Vorschlag (DESIGN.md „Chat-Vorschlagskarte"): Wort-Diff
          gegen den geltenden Text, Übernehmen speichert, Verwerfen schliesst. -->

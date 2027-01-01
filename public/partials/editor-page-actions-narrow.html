@@ -12,14 +12,14 @@
     <span x-text="t('editor.btn.chat')"></span>
     <span class="count-badge" x-show="currentPageChatSessionCount > 0" x-text="currentPageChatSessionCount"></span>
   </button>
-  <button data-hotkey="pageReference" :aria-checked="showReferenceCard" type="button" class="context-menu-item context-menu-item--icon" :class="{ 'context-menu-item--on': showReferenceCard }" role="menuitemcheckbox"
+  <button data-hotkey="pageReference" :aria-checked="referenceCardVisible" type="button" class="context-menu-item context-menu-item--icon" :class="{ 'context-menu-item--on': referenceCardVisible }" role="menuitemcheckbox"
           @mousedown.prevent @click="toggleReferenceCard()"
           :data-tip="withHotkey(t('editor.btn.referenceTitle'), 'pageReference')">
     <svg class="icon" aria-hidden="true"><use href="/icons.svg#book-open"/></svg>
     <span x-text="t('editor.btn.reference')"></span>
   </button>
-  <button :aria-checked="showKontinuitaetAsideCard" type="button" class="context-menu-item context-menu-item--icon" :class="{ 'context-menu-item--on': showKontinuitaetAsideCard }" role="menuitemcheckbox"
-          x-show="showKontinuitaetAsideCard || $store.kontinuitaet.openCount(currentPage?.id) > 0"
+  <button :aria-checked="kontinuitaetAsideVisible" type="button" class="context-menu-item context-menu-item--icon" :class="{ 'context-menu-item--on': kontinuitaetAsideVisible }" role="menuitemcheckbox"
+          x-show="kontinuitaetAsideVisible || $store.kontinuitaet.openCount(currentPage?.id) > 0"
           @mousedown.prevent @click="toggleKontinuitaetAsideCard()">
     <svg class="icon" aria-hidden="true"><use href="/icons.svg#git-compare"/></svg>
     <span x-text="t('kontinuitaet.title')"></span>

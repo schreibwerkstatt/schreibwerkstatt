@@ -1,15 +1,13 @@
 <!--
-  Suche im Verlauf — Fragment, eingebunden in die Verlaufs-Sektion aller fünf
-  Chats. Komponente: x-data="chatHistorySearch('page'|'book'|'research'|'plot'|'ideen')"
-  am Einbindungsort (public/js/chat/chat-history-search.js).
+  Suche im Verlauf — Fragment in chat-history.html (alle fünf Chats).
+  Komponente: chatHistorySearch (public/js/chat/chat-history-search.js).
   `hit.snippet` ist serverseitig escaped (lib/chat-search.js), nur <mark> um die
   Fundstellen ist Markup.
 -->
-<div class="chat-history-title" x-text="$app.t('chat.history')"></div>
 <div class="filter-bar chat-hist-search">
   <span class="filter-search-wrap">
     <input :data-hotkey="histKind === 'page' ? null : 'filterSearch'" type="text" class="filter-search-input" x-model="histQuery"
-           @input="onHistInput()" @keydown.enter="$enter($event, () => runHistSearch())" @keydown.escape.stop="clearHistSearch()"
+           @input="onHistInput()" @keydown.enter="$enter($event, () => runHistSearch())"
            :placeholder="$app.t('chat.historySearch.placeholder')" :aria-label="$app.t('chat.historySearch.placeholder')">
     <button type="button" class="search-clear--icon" x-show="histQuery" @click="clearHistSearch()"
             :aria-label="$app.t('search.clear')" :data-tip="$app.t('search.clear')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>

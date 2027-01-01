@@ -54,7 +54,14 @@
             </button>
           </div>
         </div>
-        <div x-data="{ long: false }">
+        <div class="ablage-item-thumbs" x-show="entry.images?.length">
+          <template x-for="(img, i) in entry.images || []" :key="i">
+            <img class="ablage-item-thumb" :src="img.src" :alt="img.alt" loading="lazy" decoding="async" draggable="false">
+          </template>
+          <span class="ablage-item-rest" aria-hidden="true" x-show="entry.image_count > entry.images?.length" x-text="'+' + (entry.image_count - entry.images?.length)"></span>
+        </div>
+        <p class="ablage-item-caption" x-show="entry.captions" x-text="entry.captions"></p>
+        <div x-data="{ long: false }" x-show="entry.preview || !(entry.images?.length || entry.captions)">
           <div class="ablage-item-preview" :class="{ 'text-clamp': (long || ablageCut(entry)) && !ablageOpen[entry.id] }"
                @click="ablagePreviewClick(entry, $event, long || ablageCut(entry))"><div x-text="ablageText(entry) || $app.t('ablage.previewStructure')" x-resize="long = $clampNeeded($height, long)"></div></div>
           <button type="button" class="text-link ablage-item-more" x-show="long || ablageCut(entry)"

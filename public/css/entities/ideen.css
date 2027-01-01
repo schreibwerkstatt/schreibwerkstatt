@@ -154,6 +154,16 @@ button.idee-due {
 }
 .idee-due--today { color: var(--color-warn-text); font-weight: var(--fw-semibold); }
 .idee-due--overdue { color: var(--color-err-text); font-weight: var(--fw-semibold); }
+
+/* ── Textstelle (partials/ideen-passage.html) ─────────────────────────────── */
+.idee-passage { margin-top: var(--space-2xs); font-size: var(--font-size-xs); color: var(--color-muted); }
+.idee-passage__lost { color: var(--color-warn-text); }
+/* Marke im Abschnittstext (cards/idee-marks-card.js): gepunktete Linie ohne Fläche —
+   Welle = LanguageTool, Linie + Fläche = Figuren/Orte, Fläche = Stil. */
+::highlight(idee-passage) {
+  text-decoration: underline 2px dotted var(--card-accent-ideen);
+  text-underline-offset: 4px;
+}
 .idee-due-popover .date-input { width: 100%; }
 .idee-due-quick { display: flex; gap: var(--space-2xs); margin-top: var(--space-2xs); }
 }

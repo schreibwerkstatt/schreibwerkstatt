@@ -27,7 +27,7 @@ import {
 const CORE = 'public/js/sortable-dnd.js';
 const BOARD_CSS = 'public/css/components/board-dnd.css';
 
-// Sortierer ohne Karten-Board: Buchorganizer (Kapitel-/Abschnittsbaum),
+// Sortierer ohne Karten-Board: Buchorganizer (Kapitel und Abschnitte),
 // Motiv-Baum und die Bände einer Buchreihe. Sie sortieren (verschachtelte)
 // Listen, keine Zellen.
 const TREE_SORTABLES = new Set([

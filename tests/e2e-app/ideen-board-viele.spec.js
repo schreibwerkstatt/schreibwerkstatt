@@ -43,6 +43,15 @@ test('ideen-board: 100+ offene Ideen — Koepfe kleben, Spalten gleich breit', a
     const board = page.locator('#ideen-board-card .ideen-board');
     await expect(board.locator('[data-idee-card-id]').first()).toBeVisible();
 
+    // Nur die sichtbare Ansicht steht im DOM: beide zugleich verdoppelten die Zeit beim Öffnen.
+    const card = page.locator('#ideen-board-card');
+    await expect(card.locator('[data-idee-row-id]')).toHaveCount(0);
+    await card.locator('.tabs-btn[data-tab="list"]').click();
+    await expect(card.locator('[data-idee-row-id]').first()).toBeVisible();
+    await expect(card.locator('[data-idee-card-id]')).toHaveCount(0);
+    await card.locator('.tabs-btn[data-tab="board"]').click();
+    await expect(board.locator('[data-idee-card-id]').first()).toBeVisible();
+
     // Alle Stufen gleich breit: «Offen» voll, «Erledigt» per Default
     // ausgeblendet, «In Arbeit» leer. Hinge die Breite am Inhalt, spraenge das
     // Raster beim ersten Zug in eine leere Stufe um.

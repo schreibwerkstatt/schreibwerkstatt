@@ -27,7 +27,7 @@
                   :aria-label="$app.t('submissions.coverLetter.label')"
                   data-spellcheck="spelling"></textarea>
 
-        <div x-job-progress="{ active: clRunning, progress: clProgress, text: clStatus, timer: '_clPollTimer' }"></div>
+        <div x-job-progress="{ active: clRunning, progress: clProgress, text: clStatus }"></div>
         <p class="card-form-error" x-show="clError" x-cloak x-text="clError"></p>
         <button type="button" class="btn-compact" x-show="!clLoaded && !clLoading" x-cloak @click="_loadCoverLetter()"
                 x-text="$app.t('submissions.reload')"></button>

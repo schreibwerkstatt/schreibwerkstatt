@@ -1,4 +1,4 @@
-// Umfang-Schaetzwerte der Sidebar: Nachtrag nach dem Speichern und das
+// Umfang-Schaetzwerte des Seitenbaums: Nachtrag nach dem Speichern und das
 // Nachreichen fuer sichtbare Zeilen.
 //
 // 1. `_syncPageStatsAfterSave` (tree/stats.js) gehoert zum Buch des

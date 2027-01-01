@@ -64,7 +64,7 @@ export function fmtDateTime(value, uiLocale, opts = { dateStyle: 'medium', timeS
 }
 
 // Pro Locale gecacht — Intl.RelativeTimeFormat-Konstruktion ist nicht gratis,
-// und _fmtRelativeLine wird pro Sidebar-Render mehrfach aufgerufen.
+// und _fmtRelativeLine wird pro Seitenbaum-Render mehrfach aufgerufen.
 const _RTF_CACHE = new Map();
 export function relativeDay(diffDays, uiLocale) {
   const tag = localeTag(uiLocale);
@@ -121,7 +121,7 @@ export function formatRelativeShort(isoStr, uiLocale) {
 //
 // 'en-CA' liefert Format YYYY-MM-DD, ist sortier-tauglich, immutable per ECMA-402.
 // timeZone ist die app-weite appTimezone (matcht Server-Datums-Buckets).
-// Der Formatter ist je Zone gecacht: die Seitenleiste ruft das pro Abschnitt auf,
+// Der Formatter ist je Zone gecacht: der Seitenbaum ruft das pro Abschnitt auf,
 // und `toLocaleDateString` baut ihn jedes Mal neu.
 let _dayFormat = null;
 let _dayFormatTz = '';

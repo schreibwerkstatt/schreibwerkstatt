@@ -5,7 +5,7 @@
 // keine Unterscheidung.
 //
 // PURE + ISOMORPH (Share-SSR laedt manuscript-render.js serverseitig). Browser-
-// Konsumenten: Share-Reader-Stream (manuscript-render.js), Bucheditor, Sidebar.
+// Konsumenten: Share-Reader-Stream (manuscript-render.js), Bucheditor, Seitenbaum.
 // Server-Pendant fuer PDF/Word: lib/export-builders/shared.js#sameStructureTitle
 // — beide Regeln muessen deckungsgleich bleiben (gegated in
 // tests/unit/structure-title.test.mjs), sonst zeigt derselbe Buchstand je

@@ -23,8 +23,10 @@
    Zwei Leisten uebereinander (app-view/aside.js; Ablage + Board-Chat): der
    Wrapper um die Leisten-Hosts traegt dann `.aside-split-stack` statt
    `.display-contents`. Er klebt und hat die volle Hoehe, die Leisten darin
-   teilen sie sich; `.aside-split-aside--top` steht oben, ihr Anteil kommt vom
-   Griff dazwischen (`--aside-stack-top`).
+   teilen sie sich; `.aside-split-aside--top` (das zuletzt Geoeffnete, Getter
+   `asideTop`) steht oben. Ihr Anteil kommt vom Griff dazwischen
+   (`--aside-stack-top`); steht der Chat oben, gilt er fuer die untere: der
+   Chat behaelt seine Hoehe, egal an welcher Stelle.
 
    Breite per Griff: `x-aside-resize` am Split-Element (aside-resize.js) haengt
    `.aside-split-handle` an die Spaltengrenze; die gewaehlte Breite gilt fuer
@@ -35,12 +37,17 @@
    Bildschirmen erreichbar, waehrend sie klebt. Ein Deckel nur am inneren
    Verlauf reicht dafuer nicht — Kopf + Eingabe + Historie kaemen obendrauf.
 
+   Solange sie noch nicht klebt, beginnt sie unter dem App-Kopf: um diesen Weg
+   (`--aside-drop`, aside-drop.js) ist der Deckel kleiner.
+
    Hoehe einheitlich fuer jede Leiste: die Karte ist eine Flex-Spalte, der
    Verlauf (`.aside-split-scroll`, direktes Kind der Karte) nimmt den Rest bis
    zum Deckel und scrollt selbst. Kein eigener Deckel am Verlauf — sonst endet
-   jede Leiste auf einer anderen Hoehe mitten im Bildschirm. Den Deckel
-   bekommt stattdessen die Sitzungsliste (`.card-history-section`): sie ist
-   der einzige Block neben dem Verlauf, der beliebig lang werden kann. */
+   jede Leiste auf einer anderen Hoehe mitten im Bildschirm. Leisten in
+   `.main-aside-split` sind auch fast leer so hoch wie der Deckel (der Kalender
+   neben dem Tagebuch-Rueckblick endet mit seinem Inhalt). Die
+   frueheren Gespraeche (`.chat-history`) stehen unter der Eingabe und wachsen nur
+   auf Klick; was nicht hineinpasst, erreicht man durch Scrollen der Leiste. */
 
 /* Schmal: Leiste ueber dem Hauptinhalt statt darunter (sie wird gezielt
    geoeffnet und soll nicht unter einer langen Liste liegen). */
@@ -59,6 +66,23 @@
 }
 .aside-split-aside > .aside-split-scroll:focus-visible { outline: none; }
 
+/* Titel mit Menue, das waehlt, was in der Haelfte steht (partials/aside-picker.html).
+   Das Panel haengt an der Zeile, nicht am Knopf: an dessen Kante schnitte die
+   scrollende Leiste es an. Der Knopf macht den Kopf nicht hoeher. */
+.aside-title-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+.aside-title-row .aside-picker { position: static; }
+.aside-title-row .aside-picker > .icon-btn { margin-block: calc(-1 * var(--space-sm)); }
+.aside-title-row .context-menu--dropdown { left: 0; right: auto; }
+
+/* Stufen der Hoehe im Menue: Wort links, die drei Knoepfe rechts. */
+.aside-picker-split > .context-menu-header { flex: 1; margin: 0; background: none; box-shadow: none; }
+
 /* Abstand zwischen Hauptinhalt und Leiste aus dem Split statt aus dem
    Aussenabstand der Karten: unter der letzten Karte bleibt nichts stehen, und
    alle Spalten enden am Seitenende auf gleicher Hoehe. Eine klebende Leiste in
@@ -74,13 +98,58 @@
   .aside-split > * > .display-contents > .card { margin-bottom: 0; }
 }
 
+/* Nicht vererbt: sonst rechnete jede Zeigerbewegung am Griff die Stile von
+   Text und Leiste neu (column-resize.js#liveColumn). */
+@property --aside-w-eff { syntax: '*'; inherits: false; }
+
 /* Griffe erst sichtbar, wenn die Leiste neben dem Hauptinhalt steht. */
 .aside-split-handle,
 .aside-stack-handle { display: none; }
 
+/* Ablage allein neben dem Notebook-Editor in einem schmaleren Fenster
+   (ablage-panel.js#ablageTakesTree, Schwelle = ABLAGE_COLUMN_MQ): der Seitenbaum ist
+   dann Schublade. Ohne gewaehlte Breite so schmal wie erlaubt, der Text geht vor. */
+@media (min-width: 1080px) and (max-width: 1279.98px) {
+  .aside-split--solo {
+    --aside-w-eff: clamp(var(--aside-w-min), var(--col-live, var(--aside-w-user, var(--aside-w-min))), 36vw);
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--aside-w-eff);
+    column-gap: var(--layout-gap);
+    align-items: start;
+  }
+  .aside-split--solo.aside-split--zoom { --aside-w-eff: 64%; }
+  .aside-split--solo .aside-split-aside {
+    position: sticky;
+    top: var(--sticky-top);
+    max-height: calc(100dvh - var(--sticky-top) - var(--sticky-bottom) - var(--aside-drop, 0px));
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+  }
+  .main-aside-split.aside-split--solo .aside-split-aside { height: calc(100dvh - var(--sticky-top) - var(--sticky-bottom) - var(--aside-drop, 0px)); }
+  .aside-split--solo .aside-split-aside > .aside-split-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .aside-split--solo:not(.aside-split--zoom) > .aside-split-handle {
+    display: block;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    grid-column: 2;
+    left: calc((var(--layout-gap) + var(--col-resize-w)) / -2);
+  }
+  .aside-split--solo > .aside-split-handle::before {
+    position: sticky;
+    top: calc(50dvh - 20px);
+  }
+}
+
 @media (min-width: 1280px) {
   .aside-split--on {
-    --aside-w-eff: clamp(var(--aside-w-min), var(--aside-w-user, var(--aside-w)), min(var(--aside-w-max), 50vw));
+    --aside-w-eff: clamp(var(--aside-w-min), var(--col-live, var(--aside-w-user, var(--aside-w))), min(var(--aside-w-max), 50vw));
     position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr) var(--aside-w-eff);
@@ -94,29 +163,36 @@
     order: 0;
     position: sticky;
     top: var(--sticky-top);
-    max-height: calc(100dvh - var(--sticky-top) - var(--sticky-bottom));
+    max-height: calc(100dvh - var(--sticky-top) - var(--sticky-bottom) - var(--aside-drop, 0px));
     overflow-y: auto;
     display: flex;
     flex-direction: column;
   }
+  /* Auch mit wenig Inhalt volle Hoehe: schliesst die eine von zwei Leisten, nimmt
+     die andere ihren Platz. Im Stapel zaehlt flex-basis statt dieser Hoehe. */
+  .main-aside-split.aside-split--on .aside-split-aside { height: calc(100dvh - var(--sticky-top) - var(--sticky-bottom) - var(--aside-drop, 0px)); }
   .aside-split--on .aside-split-aside > .aside-split-scroll {
     flex: 1 1 auto;
     min-height: 0;
     max-height: none;
     overflow-y: auto;
   }
-  /* Sitzungsliste der Chat-Leisten: eigener Deckel + eigener Scroll. Im
-     Flex-Fluss schrumpft sonst nur der Verlauf (min-height: 0), und eine lange
-     Liste drückt ihn auf wenige Pixel zusammen. */
-  .aside-split--on .aside-split-aside .card-history-section {
-    flex-shrink: 0;
-    max-height: 30dvh;
+  /* Die Gespraechsliste drueckt den Verlauf nicht zusammen: er behaelt rund die
+     halbe Leiste, die Liste ragt unten hinaus. */
+  .aside-split--on .aside-split-aside > .chat-history { flex-shrink: 0; }
+  .aside-split--on .card--chat > .aside-split-scroll { min-height: clamp(80px, calc(55dvh - 120px - var(--aside-drop, 0px)), 560px); }
+  /* Suche in den Gespraechen: feste Hoehe und reservierter Balken, sonst wandern
+     Suchfeld und Zeilenbreite mit jeder Trefferzahl (chat-history-search.js). */
+  .aside-split--on .aside-split-aside .chat-hist-active {
+    height: max(var(--hist-hold-h, 0px), 240px);
+    min-height: 0;
     overflow-y: auto;
+    scrollbar-gutter: stable;
   }
   .aside-split--on > .aside-split-stack {
     position: sticky;
     top: var(--sticky-top);
-    height: calc(100dvh - var(--sticky-top) - var(--sticky-bottom));
+    height: calc(100dvh - var(--sticky-top) - var(--sticky-bottom) - var(--aside-drop, 0px));
     min-width: 0;
     display: flex;
     flex-direction: column;
@@ -130,26 +206,31 @@
   }
   .aside-split--on > .aside-split-stack .aside-split-aside--top {
     order: 0;
-    flex: 0 0 var(--aside-stack-top, 38%);
+    flex: 0 0 var(--col-live, var(--aside-stack-top, 38%));
+  }
+  .aside-split--on > .aside-split-stack .card--chat.aside-split-aside--top {
+    flex-basis: var(--col-live, calc(100% - var(--aside-stack-top, 38%) - var(--layout-gap)));
   }
   .aside-split-stack > .aside-stack-handle {
     display: block;
     order: 1;
     flex: 0 0 var(--layout-gap);
   }
-  /* Auf halber Hoehe bliebe dem Gespraech neben Kopf, Eingabe und Historie nichts:
-     es behaelt eine lesbare Hoehe, die Historie liegt darunter (die Leiste scrollt). */
-  .aside-split--on > .aside-split-stack .card--chat > .aside-split-scroll { min-height: 160px; }
-  .aside-split--on > .aside-split-stack .card-history-section { max-height: 15dvh; }
+  /* Halbe Hoehe: das Gespraech bekommt alles neben Kopf, Eingabe und der Ueberschrift
+     der Gespraechsliste (zusammen rund 256px ohne Kartenrand); zur Liste scrollt man. */
+  .aside-split--on > .aside-split-stack .card--chat > .aside-split-scroll { min-height: max(56px, calc(100% - 256px)); }
+  .aside-split--on > .aside-split-stack .chat-history { margin-top: var(--space-sm); }
 
-  /* Mitte des Spaltenabstands, ueber die ganze Hoehe des Splits — wie der
+  /* Mitte des Spaltenabstands (Bezug ist die Spur der Leiste, `grid-column`),
+     ueber die ganze Hoehe des Splits — wie der
      Griff des Seitenbaums (twocolumn.css). Optik: components/col-resize.css. */
   .aside-split--on > .aside-split-handle {
     display: block;
     position: absolute;
     top: 0;
     bottom: 0;
-    right: calc(var(--aside-w-eff) + (var(--layout-gap) - var(--col-resize-w)) / 2);
+    grid-column: 2;
+    left: calc((var(--layout-gap) + var(--col-resize-w)) / -2);
   }
   /* Der Split wird so hoch wie der Abschnitt: der Strich klebt in der
      Fenstermitte, statt in der Mitte des Textes wegzuscrollen. */

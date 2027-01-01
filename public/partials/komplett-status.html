@@ -30,7 +30,7 @@
     <svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg>
   </button>
   <span class="komplett-last-run"
-        x-show="!$store.jobs.alleAktualisierenLoading && $store.jobs.alleAktualisierenLastRun"
+        x-show="$store.jobs.alleAktualisierenLastRun"
         x-cloak
         x-text="t('common.asOf', { date: $store.jobs.alleAktualisierenLastRun })"></span>
   <div class="komplett-status-panel" x-show="showKomplettStatus" x-cloak role="dialog" :aria-label="t('komplett.title')">

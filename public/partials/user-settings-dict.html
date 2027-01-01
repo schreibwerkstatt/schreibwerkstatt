@@ -64,6 +64,7 @@
             <table class="data-table data-table--dense data-table--sticky-head lt-dict-table"
                    x-data="sortableTable({
                      rows: () => dictEntriesFiltered(),
+                     query: () => dictFilter,
                      defaultKey: 'word',
                      defaultDir: 'asc',
                      persistKey: 'profile.dict',

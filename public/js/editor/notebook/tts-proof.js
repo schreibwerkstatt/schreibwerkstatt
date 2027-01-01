@@ -6,6 +6,7 @@ import {
   TTS_MIN_CHUNK_CHARS, TTS_MAX_CHUNK_CHARS,
 } from '../../tts-segment.js';
 import { createTtsPlayer, ttsKeyTargetIsInteractive, TTS_RATES } from '../../tts-player.js';
+import { bindDockAutoHide } from '../../dock-autohide.js';
 import { notebookReadView } from './read-view.js';
 import { caretPointAt } from '../../utils/caret-point.js';
 import { lsGet, lsSet, lsGetJSON, lsSetJSON, lsRemove } from '../../safe-storage.js';
@@ -137,7 +138,15 @@ export const ttsProofMethods = {
     // In den Edit-Modus wechseln (Dock ist read-only) / Seite gewechselt ->
     // Vorlesen beenden, Audio freigeben.
     this.$watch('editMode', (on) => { if (on) stop(); });
-    this.$watch(() => this.currentPage?.id, () => stop());
+    const showDock = bindDockAutoHide(
+      () => document.querySelector('#editor-card .tts-dock'),
+      (box) => box.matches('#editor-card .page-content-view:not(.page-content-view--editing)'),
+      { signal },
+    );
+    this.$watch(() => this.currentPage?.id, () => {
+      stop();
+      showDock();
+    });
     // Leseansicht neu gerendert (Fremd-Aenderung nachgeladen, Lektorat-
     // Markierungen ein/aus): Segmente auf die neuen Knoten umhaengen, sonst
     // liest der Ton weiter, waehrend die Markierung verschwunden ist.

@@ -173,7 +173,7 @@ POST-Comment hat **zwei** Schichten:
 
 ## Owner-UI
 
-[public/js/cards/share-links-card.js](../public/js/cards/share-links-card.js) + [public/partials/share-links.html](../public/partials/share-links.html). Standard-Karte (Eintrag in `FEATURES` + `EXCLUSIVE_CARDS` in [feature-registry.js](../public/js/cards/feature-registry.js), `ALLOWED_KEYS` in [routes/usage.js](../routes/usage.js)). Open-Trigger ist der Share-Button im Notebook-Editor-Toolbar (Page-Share) bzw. ein Eintrag im Sidebar-Kontextmenü für Kapitel.
+[public/js/cards/share-links-card.js](../public/js/cards/share-links-card.js) + [public/partials/share-links.html](../public/partials/share-links.html). Standard-Karte (Eintrag in `FEATURES` + `EXCLUSIVE_CARDS` in [feature-registry.js](../public/js/cards/feature-registry.js), `ALLOWED_KEYS` in [routes/usage.js](../routes/usage.js)). Open-Trigger ist der Share-Button im Notebook-Editor-Toolbar (Page-Share) bzw. ein Eintrag im Seitenbaum-Kontextmenü für Kapitel.
 
 ### Sichtbarkeit + Lebensdauer
 
@@ -186,7 +186,7 @@ POST-Comment hat **zwei** Schichten:
 
 #### Löschen des Abschnitts
 
-Hängen Leser-Links am Abschnitt, nennt die Rückfrage sie samt Zahl der Kommentare ([delete-confirm.js](../public/js/app/app-view/delete-confirm.js), ein Wortlaut für Seitenleiste, Editor und Buchorganizer; Zahlen aus `GET /share/api/usage`, ohne Antwort binnen 2,5 s fragt sie ohne Zahlen).
+Hängen Leser-Links am Abschnitt, nennt die Rückfrage sie samt Zahl der Kommentare ([delete-confirm.js](../public/js/app/app-view/delete-confirm.js), ein Wortlaut für Seitenbaum, Editor und Buchorganizer; Zahlen aus `GET /share/api/usage`, ohne Antwort binnen 2,5 s fragt sie ohne Zahlen).
 
 - **Abschnitt:** der Seiten-Link fällt nicht mit, sondern hängt danach am Papierkorb-Eintrag (`share_links.page_deletion_id`, `parkLinksOfPage`). Für Leser ist er widerrufen, in keiner Liste, keinem Zähler und keinem `.swbook` taucht er auf. Wiederherstellen bringt ihn samt Kommentaren, Reviewern und Statistik unter demselben Token zurück (`unparkLinks`); der Papierkorb nennt die Zahl der Links. Verschwindet der Papierkorb-Eintrag, ist auch der Link weg (CASCADE).
 - **Kapitel:** hat keinen Papierkorb, sein Link fällt endgültig (die Rückfrage sagt das).

@@ -11,6 +11,7 @@ import { rechercheBulkState } from './bulk.js';
 import { isChapterItem } from '../tree/chapter-items.js';
 import { trackUsageEvent } from '../../usage-event.js';
 import { markJumpFilter } from '../../filter-persist.js';
+import { rankByQuery } from '../../search-rank.js';
 
 /** Rückgabe von loadRecherche nach einem Ladefehler (wahr: die Liste ist jetzt leer). */
 export const LOAD_FAILED = 'failed';
@@ -69,7 +70,7 @@ export const rechercheBoardMethods = {
       const idle = silent && dragIdle();
       if (idle) { await idle; return isCurrent() ? this.loadRecherche({ silent: true }) : false; }
       if (totals) this.researchTotals = totals;
-      const next = Array.isArray(rows) ? rows : [];
+      const next = rankByQuery(Array.isArray(rows) ? rows : [], this.filterText, i => [[i.title], i.tags || [], [i.body, i.source]]);
       if (silent && sameData(next, this.items)) return false;
       changed = true;
       this._memos = {};
@@ -162,7 +163,7 @@ export const rechercheBoardMethods = {
   },
 
   // Seiten + Kapitel im Picker/Filter in Buchtree-Reihenfolge bringen (identisch
-  // zur Sidebar), statt in der flachen `position`-Server-Sortierung, die die
+  // zum Seitenbaum), statt in der flachen `position`-Server-Sortierung, die die
   // Kapitel-Hierarchie nicht abbildet. Welt-Entitäten (Figuren/Orte/Szenen/
   // Beats/Stränge) behalten ihre kuratierte bzw. gewichtete Server-Sortierung.
   _sortLinkTargetsByTree() {

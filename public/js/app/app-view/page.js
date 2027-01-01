@@ -202,7 +202,7 @@ export const pageMethods = {
 
 
   // Lädt die aktuell offene Seite neu vom Server (SW-Cache umgangen). Wird
-  // beim Re-Klick auf die offene Sidebar-Seite verwendet, damit nach einer
+  // beim Re-Klick auf die offene Seitenbaum-Seite verwendet, damit nach einer
   // Änderung auf einem anderen Gerät kein veralteter Stand stehenbleibt.
   // Push-getriebenen „Zuletzt bearbeitet"-Hint aufbereiten. Zeigt nur, wenn das
   // letzte Save von einem ANDEREN eigenen Gerät kam: device_name ist serverseitig
@@ -355,7 +355,7 @@ export const pageMethods = {
   },
 
   // Seite umbenennen — geteilt zwischen Editor-Kopf (renameCurrentPage) und
-  // Sidebar-Kontextmenü. Spiegelt den neuen Namen in currentPage, nav.pages und
+  // Seitenbaum-Kontextmenü. Spiegelt den neuen Namen in currentPage, nav.pages und
   // nav.tree (Seiten-Objekte und Solo-Wrapper; nav.tree ist flach, Sub-Kapitel
   // stehen als eigene Items darin), baut die namens-keyenden Sortier-Indexe neu
   // und invalidiert den Such-Memo. Der Buchorganizer pflegt seine eigene Spur
@@ -399,7 +399,7 @@ export const pageMethods = {
   },
 
 
-  // EINZIGER Loeschweg einer Seite im Frontend — Sidebar-Kontextmenue, Editor
+  // EINZIGER Loeschweg einer Seite im Frontend — Seitenbaum-Kontextmenue, Editor
   // und Buchorganizer laufen alle hierher. Traegt Rueckfrage, Server-Call,
   // Entwurfs-Cleanup, Editor-Schliessung und das lokale Entfernen aus dem Store;
   // die Aufrufer behalten nur ihren eigenen Nachlauf (Editor: Kapitel-Rueckfall,
@@ -407,7 +407,7 @@ export const pageMethods = {
   //
   // Kein `loadPages()`: entfernt wird in-place aus `nav.pages`/`nav.tree`
   // (`_removePageFromTree`, dieselbe SSoT wie der Remote-Delete des Collab-Feeds).
-  // Ein Refetch wuerde den Sidebar-Tree leeren und neu aufbauen — sichtbares
+  // Ein Refetch wuerde den Seitenbaum leeren und neu aufbauen — sichtbares
   // Flackern fuer eine Information, die der Client schon hat.
   //
   // Liefert true, wenn die Seite wirklich weg ist (der Aufrufer haengt seinen
@@ -444,7 +444,7 @@ export const pageMethods = {
 
 
   // Löscht die aktuell offene Seite. Zwei Aufrufer: der Knopf im Leer-Zustand
-  // des Editors (nur bei `currentPageEmpty` gerendert) und das Sidebar-Kontext-
+  // des Editors (nur bei `currentPageEmpty` gerendert) und das Seitenbaum-Kontext-
   // menü, wenn dessen Ziel die offene Seite ist. Eigener Nachlauf gegenüber
   // `deletePageById`: der Rückfall aufs Kapitel.
   async deleteCurrentPage() {
@@ -518,7 +518,7 @@ export const pageMethods = {
     rememberPageView(this);
     // `_checkPollTimers[pageId]` bewusst NICHT clearen: Poll der verlassenen
     // Seite muss weiterlaufen, damit `onDone` → `markPageChecked` den
-    // Sidebar-Status aktualisiert (siehe lektorat.js startCheckPoll). Poll
+    // Seitenbaum-Status aktualisiert (siehe lektorat.js startCheckPoll). Poll
     // räumt sich nach Job-Abschluss in job-helpers.js selbst auf.
     this.closeSynonymPicker?.();
     this.closeFigurLookup?.();
@@ -552,6 +552,8 @@ export const pageMethods = {
     this.currentPageIdeenOpenCount = 0;
     this.currentPagePlotBeatCount = 0;
     this.currentPageIdeenHintCount = 0;
+    this.currentPageIdeePassages = [];
+    this.lostIdeePassageIds = [];
     this.currentPageRechercheCount = 0;
     this.currentPageShareLinkCount = 0;
     this.currentPageChatSessionCount = 0;

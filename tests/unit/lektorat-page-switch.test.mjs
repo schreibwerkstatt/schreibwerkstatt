@@ -178,7 +178,7 @@ test('loadPageHistory: späte Antwort der verlassenen Seite landet nicht im Verl
   assert.deepEqual(app.pageHistory, [{ id: 99, saved: false }]);
 });
 
-test('Prüflauf-Ergebnis nach dem Wechsel: Sidebar-Status der alten Seite, Befunde nicht auf der neuen', async () => {
+test('Prüflauf-Ergebnis nach dem Wechsel: Seitenbaum-Status der alten Seite, Befunde nicht auf der neuen', async () => {
   const app = makeApp();
   let poll = null;
   app._startPoll = (opts) => { poll = opts; };
@@ -190,7 +190,7 @@ test('Prüflauf-Ergebnis nach dem Wechsel: Sidebar-Status der alten Seite, Befun
   const calls = stubFetch();
 
   await poll.onDone({ result: { fehler: [F('grammatik', 'und ging', 'und lief')], checkId: 77, originalHtml: HTML, updatedAt: 't0' } });
-  assert.deepEqual(app.checkedPages, [1], 'Sidebar-Status der geprüften Seite nicht nachgeführt');
+  assert.deepEqual(app.checkedPages, [1], 'Seitenbaum-Status der geprüften Seite nicht nachgeführt');
   assert.deepEqual(snapshotPage2(app), expected, 'Befunde der alten Seite auf der neuen gelandet');
   assert.equal(calls.length, 0, 'nach dem Wechsel noch für die alte Seite geladen');
 });

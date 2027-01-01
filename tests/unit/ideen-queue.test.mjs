@@ -398,3 +398,21 @@ test('Feld für Feld: wieder öffnen, dann verschieben — die Stufe geht vor de
   assert.deepEqual([r.done, r.dropped], [1, 0]);
   assert.deepEqual(calls.slice(1).map((c) => Object.keys(c.body).join(',')), ['status', 'page_id']);
 });
+
+test('offline: die Textstelle bleibt an der Idee, ein Umzug nimmt sie weg', async () => {
+  const store = setup();
+  const passage = { quote: 'im Hafen', bid: 'aa', start: 3 };
+  const row = await Q.createIdee({ book_id: 5, page_id: 7, content: 'x', passage });
+  assert.deepEqual(row.passage, passage);
+  assert.deepEqual((await Q.patchIdee(row, { content: 'y' })).passage, passage);
+  assert.equal((await Q.patchIdee(row, { page_id: 8 })).passage, null);
+  assert.equal([...store.db.values()][0].body.passage, undefined);
+
+  const idee = { id: 9, book_id: 5, page_id: 7, content: 'a', status: 'offen', passage };
+  assert.equal((await Q.patchIdee(idee, { page_id: 8 })).passage, null);
+  // Undo des Umzugs schickt die Stelle mit, der nächste Umzug nimmt sie wieder weg.
+  assert.deepEqual((await Q.patchIdee({ ...idee, page_id: 8, passage: null }, { page_id: 7, passage })).passage, passage);
+  await Q.patchIdee(idee, { page_id: 8 });
+  const op = [...store.db.values()].find(o => o.id === 9);
+  assert.equal('passage' in op.fields, false);
+});

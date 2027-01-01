@@ -26,6 +26,7 @@ import { isSelectedBook } from '../cards/book-guard.js';
 import { tFetchError, jobErrorText } from '../i18n.js';
 import { typRank, byTypDannName } from './figur-typen.js';
 import { sameId } from '../chapter-filter.js';
+import { rankByQuery } from '../search-rank.js';
 import { ageAt, totAm } from './age-at.js';
 import { schulStufeFuerEreignis } from './figuren-schulweg.js';
 import { schulZeiten, stufeLabelKey, schoolStageAt, schoolStagesForYear } from './school-path.js';
@@ -286,7 +287,8 @@ export const figurenAlterMethods = {
     return this._memo('alterRows', [figuren, data, suche, typ, nur, kapitelId, stJahr, stMonat], () => {
       const ages = new Map((data?.figuren || []).map(r => [r.fig_id, r]));
       const stichtag = stichtagAus(stJahr, stMonat);
-      return computeAlterRows(figuren, ages, { suche, typ, nur, kapitelId, stichtag, geburten: data?.geburten || null });
+      return rankByQuery(computeAlterRows(figuren, ages, { suche, typ, nur, kapitelId, stichtag, geburten: data?.geburten || null }),
+        suche, r => [[r.name, r.kurzname]]);
     });
   },
 

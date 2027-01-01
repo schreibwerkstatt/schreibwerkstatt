@@ -29,7 +29,7 @@ test('Palette: x-trap haelt Tab im Panel, blendet Hintergrund aus, Fokus kehrt z
                     && el.getAttribute('aria-hidden') === 'true').length);
   const hiddenBefore = await countHidden();
 
-  // Rueckkehr-Ziel setzen: der Sidebar-Filter ist vor dem Oeffnen fokussiert.
+  // Rueckkehr-Ziel setzen: der Seitenbaum-Filter ist vor dem Oeffnen fokussiert.
   await page.locator('.page-search').first().focus();
   await page.evaluate(() => { document.activeElement.dataset.trapReturnProbe = '1'; });
 

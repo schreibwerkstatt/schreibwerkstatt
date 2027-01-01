@@ -5,8 +5,8 @@
 // Storage-Zugriff via contentRepo (Domain-Repository, /content/*).
 //
 // Speicher-Strategie: nach jeder erfolgreichen Mutation patchen wir den
-// Sidebar-Store IN-PLACE. Kein `loadPages()` (würde nav.pages + nav.tree
-// reassignen → ganze App-UI re-rendert, sichtbarer Flicker). Sidebar liest
+// Seitenbaum-Store IN-PLACE. Kein `loadPages()` (würde nav.pages + nav.tree
+// reassignen → ganze App-UI re-rendert, sichtbarer Flicker). Seitenbaum liest
 // dieselben Items, die wir mutieren, und re-rendert nur die betroffenen Stellen
 // via Alpine-Deep-Reactivity.
 //
@@ -105,7 +105,7 @@ export function registerBookOrganizerCard() {
         },
         // Re-Klick auf offene Karte: lokaler Snapshot reicht — Drag/Rename/CRUD
         // mutieren nav.tree in-place, Server-Stand und Card-State sind in sync.
-        // `loadPages` würde Sidebar-Tree clearen + neu fetchen → Flicker.
+        // `loadPages` würde den Seitenbaum leeren + neu fetchen → Flicker.
         onCardRefresh: async (e, ctx) => {
           await ctx._rerender();
           ctx.loadRedaktion();
@@ -139,14 +139,14 @@ export function registerBookOrganizerCard() {
             if (!window.__app.showBookOrganizerCard) return;
             await this._requestRerender();
           } },
-          // Kapitel ausserhalb angelegt (Sidebar-Kontextmenü) — in-place in
+          // Kapitel ausserhalb angelegt (Seitenbaum-Kontextmenü) — in-place in
           // nav.tree eingehängt, kein pages:loaded. Workstate nachziehen, damit
           // der nächste Order-PUT es mitschickt.
           { type: EVT.CHAPTER_ADDED, handler: async () => {
             if (!window.__app.showBookOrganizerCard) return;
             await this._requestRerender();
           } },
-          // Abschnitt ausserhalb angelegt (Sidebar-Kontextmenü, erster Abschnitt
+          // Abschnitt ausserhalb angelegt (Seitenbaum-Kontextmenü, erster Abschnitt
           // eines neuen Kapitels, Offline-Overlay) bzw. offline angelegter hat
           // seine echte ID — in-place eingehängt, kein pages:loaded. Ohne
           // Nachzug fehlte er im nächsten Order-PUT (Server: MISSING_PAGE).
@@ -154,13 +154,13 @@ export function registerBookOrganizerCard() {
             if (!window.__app.showBookOrganizerCard) return;
             await this._requestRerender();
           } },
-          // Kapitel ausserhalb geloescht (Sidebar-Kontextmenue) — ebenso in-place
+          // Kapitel ausserhalb geloescht (Seitenbaum-Kontextmenue) — ebenso in-place
           // aus nav.tree genommen; der naechste Order-PUT darf es nicht mehr nennen.
           { type: EVT.CHAPTER_REMOVED, handler: async () => {
             if (!window.__app.showBookOrganizerCard) return;
             await this._requestRerender();
           } },
-          // Umbenannt im Editor-Kopf oder Sidebar-Kontextmenü (in-place
+          // Umbenannt im Editor-Kopf oder Seitenbaum-Kontextmenü (in-place
           // gespiegelt, kein pages:loaded).
           { type: EVT.TREE_RENAMED, handler: async () => {
             if (!window.__app.showBookOrganizerCard) return;

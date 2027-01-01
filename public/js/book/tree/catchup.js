@@ -8,11 +8,11 @@ import { whenStructureQueueReady } from '../../repo/structure-queue.js';
 //
 // DAS PROBLEM, DAS DIESE DATEI LOEST: der SW liefert `/content/*` als SWR aus.
 // Der Cache-Hit geht an die UI, die Netzantwort nur in den Cache. Fuer den
-// Kaltstart ist das genau richtig (Sidebar sofort, offline ueberhaupt) — aber
-// die schon gerenderte Sidebar erfaehrt vom frischen Stand nie. Deshalb zeigt
+// Kaltstart ist das genau richtig (Seitenbaum sofort, offline ueberhaupt) — aber
+// der schon gerenderte Seitenbaum erfaehrt vom frischen Stand nie. Deshalb zeigt
 // der erste Reload den Baum vom letzten Besuch und erst der zweite den
 // aktuellen. Die Antwort ist NICHT „alles frisch lesen" (das kostet das
-// Offline-Versprechen und die sofortige Sidebar), sondern: den Baum nachziehen,
+// Offline-Versprechen und der sofortige Seitenbaum), sondern: den Baum nachziehen,
 // sobald bekannt ist, dass er abweicht.
 //
 // DREI MELDER, EIN NACHZUG:
@@ -113,7 +113,7 @@ export const treeCatchUpMethods = {
       this._overlayPendingStructure?.(bookId);
       this._dropStaleTokEsts(before);
       // Neue und veraltete Seiten haben keinen Token-Schaetzwert — ohne das
-      // bliebe ihre Plakette und die Σ-Zeile der Sidebar leer bzw. alt.
+      // bliebe ihre Plakette und die Σ-Zeile des Seitenbaums leer bzw. alt.
       // Idempotent, holt nur Fehlendes.
       this.loadTokenEstimates(this._tokenEstGen);
       window.dispatchEvent(new CustomEvent(EVT.PAGES_LOADED, { detail: { bookId } }));

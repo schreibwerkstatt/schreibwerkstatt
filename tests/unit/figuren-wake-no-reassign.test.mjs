@@ -23,7 +23,7 @@ function serve(body) {
 
 function treeCtx() {
   const ctx = makeLoadCtx({ tokEsts: { 1: { words: 5, chars: 9, tok: 3 } } });
-  // Echte Sidebar-Statistik: sie schreibt eigene Felder in place an die Kapitel.
+  // Echte Seitenbaum-Statistik: sie schreibt eigene Felder in place an die Kapitel.
   ctx._refreshChapterStats = treeStatsMethods._refreshChapterStats;
   ctx._buildTreeFromResponse(serverTree([{ id: 1 }, { id: 2 }]), '3');
   ctx._treeBookId = '3';

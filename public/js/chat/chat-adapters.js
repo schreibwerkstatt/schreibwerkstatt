@@ -10,7 +10,7 @@
 export function addChatAdapters(m, cfg) {
   const p = cfg.props;
   const L = cfg.label;
-  // Adapter für das Fragment chat-session-list.html: `x-data="{ sessionList: chatSessionList() }"`.
+  // Adapter für das Fragment chat-session-list.html: `chatHistorySearch('page', chatSessionList())`.
   m[`${L[0].toLowerCase()}${L.slice(1)}SessionList`] = function () {
     const call = (name) => (id) => m[name].call(this, id);
     return { sessions: () => this[p.sessions], activeId: () => this[p.sessionId],

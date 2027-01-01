@@ -24,7 +24,7 @@ function _fmtDateShort(d, locale) {
 
 // Treffer je Kapitel inkl. Unterkapitel in einer gefilterten Baum-Kopie
 // (Suche/Stand-Filter, flach + depth-first mit parent_id). Gecacht auf die
-// Identitaet der Kopie — beide Filter-Zweige memoisieren sie, und die Sidebar
+// Identitaet der Kopie — beide Filter-Zweige memoisieren sie, und der Seitenbaum
 // fragt pro Kapitelzeile mehrfach. Modul-WeakMap statt Komponenten-Feld: ein
 // Schreibzugriff auf reaktiven State mitten im Render weckte alle Zeilen.
 const hitCountCache = new WeakMap();
@@ -196,7 +196,7 @@ export const treeStatsMethods = {
     return subtreeHitCounts(this.filteredTree || []).get(item.id) ?? item.pages.length;
   },
 
-  // Template-Zugang zur Namensregel (Sidebar: Untertitel nur bei abweichendem
+  // Template-Zugang zur Namensregel (Seitenbaum: Untertitel nur bei abweichendem
   // Abschnittsnamen).
   sameStructureTitle(a, b) { return sameStructureTitle(a, b); },
 
@@ -222,7 +222,7 @@ export const treeStatsMethods = {
     return leaves.length > 0 && leaves.every(i => i.pages.length === 1);
   },
 
-  // Kapitel aus genau einem Abschnitt ohne Unterkapitel: die Sidebar zeigt es
+  // Kapitel aus genau einem Abschnitt ohne Unterkapitel: der Seitenbaum zeigt es
   // als EINE Zeile (Kapitelname, Klick oeffnet den Abschnitt) statt Kapitelkopf
   // + gleichlautender Abschnittszeile darunter. Bei aktiver Suche oder
   // Stand-Filter tragen die Kopien gefilterte `pages` — dort zaehlt der ganze
@@ -238,7 +238,7 @@ export const treeStatsMethods = {
   // Setzt `item.stats` für jedes Kapitel der aktuellen Tree-Struktur.
   // Aufruf: nach Tree-Build (loadPages) und nach jeder tokEsts-Reassignment
   // (loadTokenEstimates / _syncPageStatsAfterSave). Mutiert direkt die
-  // Kapitel-Items — Alpine-Reaktivität trägt das Update an die Sidebar.
+  // Kapitel-Items — Alpine-Reaktivität trägt das Update an den Seitenbaum.
   _refreshChapterStats() {
     const ts = this.tokEsts || {};
     const items = (this.$store.nav.tree || []).filter(it => it.type === 'chapter');
@@ -277,7 +277,7 @@ export const treeStatsMethods = {
       const badge = count ? charBadgeLabel(chars, unit) : null;
       // Nur bei geaendertem Wert schreiben: jeder Save und jedes nachgeladene
       // Stats-Paket laeuft hier durch, und ein neues Objekt je Kapitel liesse
-      // alle Kapitel-Plaketten der Sidebar neu rendern.
+      // alle Kapitel-Plaketten des Seitenbaums neu rendern.
       const prev = item.stats;
       const same = count
         ? (prev && prev.words === words && prev.chars === chars && prev.tok === tok

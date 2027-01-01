@@ -57,11 +57,12 @@ test('Leisten öffnen im Bearbeiten-Modus per Knopf, Text und Edit-Modus bleiben
   await expect.poll(() => flag('showChatCard')).toBe(true);
   await page.locator(ACTIONS).getByRole('button', { name: await label('editor.btn.reference'), exact: true }).click();
   await expect.poll(() => flag('showReferenceCard')).toBe(true);
-  for (const [key, f] of [['ideen.title', 'showIdeenCard'], ['ablage.title', 'ablagePanelOpen']]) {
-    await page.locator(`${ACTIONS} button[aria-haspopup="menu"]`).click();
-    await page.locator(`${ACTIONS} [role="menuitemcheckbox"]`, { hasText: await label(key) }).click();
-    await expect.poll(() => flag(f)).toBe(true);
-  }
+  await page.locator(`${ACTIONS} button[aria-haspopup="menu"]`).click();
+  await page.locator(`${ACTIONS} [role="menuitemcheckbox"]`, { hasText: await label('ideen.title') }).click();
+  await expect.poll(() => flag('showIdeenCard')).toBe(true);
+  // Die Ablage steht nicht im ⋯-Menü, sondern im App-Kopf.
+  await page.locator('.header-ablage-btn').click();
+  await expect.poll(() => flag('ablagePanelOpen')).toBe(true);
   await expect(page.locator(EDIT_SEL)).toContainText('Start. Mehr');
 });
 

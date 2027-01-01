@@ -1,9 +1,9 @@
 <!-- Ablage (docs/ablage.md «Wo sie steht»), eine für alle Ansichten: zweiter Abschnitt einer
-     offenen Leiste, allein neben dem Notebook-Editor oder oben rechts. Platz und Auf/Zu: ablage/ablage-panel.js; lädt beim ersten
+     offenen Leiste (neben Chat und Ideen an der Stelle der Ideen), allein neben dem Notebook-Editor oder oben rechts. Platz und Auf/Zu: ablage/ablage-panel.js; lädt beim ersten
      Öffnen. Nimmt Gezogenes und ⌘/Strg+V an (ablage/ablage-dnd.js); tabindex=-1, damit auch ein
-     Klick in den Kopf den Fokus dafür hierher holt. Unter den Ideen, über jeder anderen Leiste. -->
+     Klick in den Kopf den Fokus dafür hierher holt. Oben oder unten: `asideTop`. -->
 <section class="card--ablage aside-split-aside" id="ablage-panel" tabindex="-1"
-     :class="[$app.ablageDock() === 'top' ? 'ablage-popover' : 'card', ablageDropOver ? 'ablage-drop-over' : '', $app.showIdeenCard ? '' : 'aside-split-aside--top']"
+     :class="[$app.ablageDock() === 'top' ? 'ablage-popover' : 'card', ablageDropOver ? 'ablage-drop-over' : '', $app.asideTop === 'ablage' ? 'aside-split-aside--top' : '']"
      @dragover="ablageDragOver($event)" @dragleave="ablageDragLeave($event)" @drop="ablageDrop($event)"
      @dragstart="ablageAnyDragStart()" @dragend="ablageDragEnd()"
      @pointerenter="ablageTargetTick++"
@@ -12,10 +12,14 @@
      x-effect="ablagePanelSync()" :aria-label="$app.t('ablage.title')">
   <div class="card-header">
     <div class="card-header-titlebar">
-      <span class="card-title">
-        <span x-text="$app.t('ablage.title')"></span>
-        <span class="count-badge" x-show="ablageShownEntries().length" x-text="ablageShownEntries().length"></span>
-      </span>
+      <span class="card-eyebrow" x-text="$app.selectedBookName || '–'"></span>
+      <div class="aside-title-row" x-data="{ asideHere: 'ablage' }">
+        <span class="card-title">
+          <span x-text="$app.t('ablage.title')"></span>
+          <span class="count-badge" x-show="ablageShownEntries().length" x-text="ablageShownEntries().length"></span>
+        </span>
+        <!-- @include aside-picker -->
+      </div>
     </div>
     <!-- Bei aktiver Suche zählte die Liste nur die Treffer: dann nicht anbieten. -->
     <div class="card-actions" x-show="ablageCanEdit() && !ablageQuery && ablageInsertedEntries().length" x-cloak>
@@ -42,7 +46,6 @@
   <div class="filter-bar ablage-filter" x-show="ablageEntries.length || ablageQuery" x-cloak>
     <span class="filter-search-wrap">
       <input type="text" class="filter-search-input" x-model="ablageQuery" @input="ablageQueryChanged()"
-             @keydown.escape="ablageQueryEscape($event)"
              :placeholder="$app.t('ablage.searchPlaceholder')" :aria-label="$app.t('ablage.searchPlaceholder')">
       <button type="button" class="search-clear--icon" x-show="ablageQuery" @click="ablageClearQuery()"
               :aria-label="$app.t('search.clear')" :data-tip="$app.t('search.clear')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>

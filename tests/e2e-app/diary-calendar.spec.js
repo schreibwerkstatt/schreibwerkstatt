@@ -1,4 +1,4 @@
-// Sidebar-Kalender eines Tagebuchs gegen die ECHTE App.
+// Seitenbaum-Kalender eines Tagebuchs gegen die ECHTE App.
 //
 // WARUM DIESE SCHICHT: der Kalender ist buchtyp-gegatet. Der Smoke läuft am
 // Roman, der Kalender bleibt dort verborgen, und keine seiner Alpine-Expressions
@@ -24,7 +24,7 @@ const CAL = '.sidebar-calendar';
 const day = (page, iso) => page.locator(`${CAL} .sidebar-calendar-day[data-date="${iso}"]`);
 const currentName = (page) => page.evaluate(() => window.__app.currentPage?.name || null);
 
-test.describe('Tagebuch: Sidebar-Kalender', () => {
+test.describe('Tagebuch: Seitenbaum-Kalender', () => {
   let bookId = null;
 
   test.beforeEach(async ({ page }) => {

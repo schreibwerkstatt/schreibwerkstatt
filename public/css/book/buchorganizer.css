@@ -88,7 +88,7 @@
 }
 
 /* Ein-Abschnitt-Kapitel mit abweichendem Abschnittsnamen: grau neben dem
-   Kapitelnamen, wie die Sidebar (page-list.css .page-item-section-name). */
+   Kapitelnamen, wie der Seitenbaum (page-list.css .page-item-section-name). */
 .organizer-section-name {
   color: var(--color-muted);
   font-size: var(--font-size-xs);
@@ -246,7 +246,7 @@
   box-sizing: border-box;
   border-radius: 0;
 }
-.organizer-action-group .icon-btn:first-child {
+.organizer-action-group .icon-btn:first-of-type {
   border-top-left-radius: var(--radius-md);
   border-bottom-left-radius: var(--radius-md);
 }

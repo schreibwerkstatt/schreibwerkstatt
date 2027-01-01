@@ -11,6 +11,9 @@
    als eckiger Streifen zwischen den Karten. Ein Griff, der hoeher als das Fenster werden kann, setzt den
    Strich auf `position: sticky` (layout/aside-split.css). */
 :root { --col-resize-w: 10px; }
+/* Breite waehrend des Ziehens, direkt am Element mit der Spur gesetzt. Nicht
+   vererbt: nur dieses Element rechnet neu, nicht alles darunter. */
+@property --col-live { syntax: '*'; inherits: false; }
 .col-resize-handle {
   width: var(--col-resize-w);
   cursor: col-resize;

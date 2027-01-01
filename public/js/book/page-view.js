@@ -433,7 +433,7 @@ export const pageViewMethods = {
       // liegen, reisten sie bei der Rückkehr mit dem nächsten Klick mit.
       if (!stillCurrent() && this._todoPending?.pageId === page.id) this._todoPending = null;
       if (dirty && stillCurrent()) {
-        // Sidebar-Lektorat-Status hängt an `updated_at` (Server-Map) — nachladen.
+        // Seitenbaum-Lektorat-Status hängt an `updated_at` (Server-Map) — nachladen.
         this.refreshPageAges?.();
         this.updatePageView();
       }

@@ -115,7 +115,7 @@ test('⌥⌘E bleibt unangetastet (Fremd-Chord, nicht der der App)', () => {
   assert.equal(e.prevented, false);
 });
 
-// ────────── ⌘P: Abschnittsbaum-Suche ──────────
+// ────────── ⌘P: Seitenbaum-Suche ──────────
 
 test('⌘P fokussiert den Baumfilter und isst den Chord', () => {
   const a = app();

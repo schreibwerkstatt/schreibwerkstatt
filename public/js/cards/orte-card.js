@@ -27,6 +27,7 @@ import { plotBacklinkMethods } from '../book/plot-backlinks.js';
 import { LIST_WINDOW_STEP_HEAVY, listWindowState, listWindowMethods } from '../list-window.js';
 import { entityMergePickerState, entityMergePickerResetState, entityMergePickerMethods } from '../book/entity-merge-picker.js';
 import { compareText } from '../i18n.js';
+import { isSearching, rankByQuery } from '../search-rank.js';
 import { actionMenuState, actionMenuMethods } from '../action-menu.js';
 import { EVT } from '../events.js';
 
@@ -180,7 +181,7 @@ export function registerOrteCard() {
       const sig = [root.$store.catalog.orte, root.$store.catalog.szenen, root.$store.catalog.figuren, f.suche || '', f.figurId || '', f.kapitelId || '', f.szeneId || '', ...ORTE_AUFRAEUM_KEYS.map(k => f[k] || ''), root._chapterLabelMap, root._chapterIdOrderMap];
       const c = this._orteFilteredCache;
       if (c && c.sig.length === sig.length && c.sig.every((v, i) => v === sig[i])) return c.val;
-      const { val, depth } = this._nestByParent(this._computeOrteFiltered());
+      const { val, depth } = this._nestByParent(this._computeOrteFiltered(), isSearching(f.suche));
       this._orteFilteredCache = { sig, val, depth };
       return val;
     },
@@ -234,8 +235,9 @@ export function registerOrteCard() {
     },
 
     // Unterorte direkt unter ihren Elternort ziehen (Tiefensuche, Geschwister in
-    // der Reihenfolge der Sortierung). Zyklen aus Altbeständen brechen über `seen`.
-    _nestByParent(list) {
+    // der Reihenfolge der Sortierung). `ranked` (Suche): ein Ast steht so weit oben wie
+    // sein bester Treffer, auch wenn den ein Unterort trägt. Zyklen aus Altbeständen brechen über `seen`.
+    _nestByParent(list, ranked = false) {
       const ids = new Set(list.map(o => o.id));
       const kids = new Map();
       const roots = [];
@@ -244,6 +246,14 @@ export function registerOrteCard() {
           if (!kids.has(o.parent)) kids.set(o.parent, []);
           kids.get(o.parent).push(o);
         } else roots.push(o);
+      }
+      if (ranked) {
+        const byId = new Map(list.map(o => [o.id, o]));
+        const best = new Map();
+        list.forEach((o, i) => {
+          for (let p = o; p && !(best.get(p.id) <= i); p = byId.get(p.parent)) best.set(p.id, i);
+        });
+        for (const branch of [roots, ...kids.values()]) branch.sort((a, b) => best.get(a.id) - best.get(b.id));
       }
       const val = [];
       const depth = new Map();
@@ -281,7 +291,7 @@ export function registerOrteCard() {
       const treffer = ORTE_AUFRAEUM_KEYS.filter(k => f[k]).map(k => [k, this._orteAufraeum()[k]])
         // Ohne Szenen im Buch sagt «ohne Szene» nichts (oder sie laden noch).
         .filter(([k]) => k !== 'ohneSzene' || root.$store.catalog.szenen.length).map(([, ids]) => ids);
-      return root.$store.catalog.orte.filter(o =>
+      const orte = root.$store.catalog.orte.filter(o =>
         treffer.every(ids => ids.has(o.id)) &&
         matchText(o) &&
         (!f.figurId || (o.figuren || []).includes(f.figurId)) &&
@@ -296,6 +306,9 @@ export function registerOrteCard() {
         if (aP !== bP) return aP - bP;
         return compareText(a.name, b.name);
       });
+      return rankByQuery(orte, f.suche, o => [
+        [o.name], [o.typ, o.land, ...ancestorNames(o), ...(o.figuren || []).map(id => figNames.get(id))], [o.stimmung, o.beschreibung],
+      ]);
     },
 
     ...memoMethods,
@@ -306,7 +319,8 @@ export function registerOrteCard() {
     ...orteFilterMethods,
     ...plotBacklinkMethods,
     // Grid und Karte haben ihre eigene Ordnung, darum nur in der Liste.
-    ...chapterGroupViewMethods('orteView', card => card.orteFiltered, card => card.viewMode === 'list'),
+    ...chapterGroupViewMethods('orteView', card => card.orteFiltered,
+      () => Alpine.store('catalogUi').orteFilters.suche, card => card.viewMode === 'list'),
     ...listWindowMethods,
     ...entityMergePickerMethods,
     ...actionMenuMethods,

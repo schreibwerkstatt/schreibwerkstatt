@@ -1,9 +1,11 @@
 // Figurenspuren: eine Zeile je Figur, eine Spalte je Ereignis in zeitlicher
 // Reihenfolge; eine senkrechte Linie verbindet die Beteiligten eines Ereignisses.
 // Dichte Stellen werden innerhalb der Figurspur auf mehrere Unterzeilen gestellt,
-// statt ihre 9-px-Punkte zu überlagern.
+// statt ihre 9-px-Punkte zu überlagern. Die Figuren stehen unter dem Kapitel ihres
+// ersten Auftritts, in Buchfolge; im Kapitel führt, wer die meisten Ereignisse hat.
 import { zeitGruppen, eventEnde, eventZeit } from './zeit.js';
-import { packLaneBands } from './pack.js';
+import { packLaneBands, LANE_STEP } from './pack.js';
+import { chapterRef, groupByChapter } from '../../chapter-groups.js';
 
 export const ROW_H = 24;
 export const HEAD_H = 26;
@@ -15,6 +17,19 @@ const DOT_EDGE = 7;
 
 const figKey = (f) => (f?.id != null && f.id !== '' ? 'i' + f.id : f?.name ? 'n' + f.name : null);
 const _figuren = (ev) => [...new Map((ev.figuren || []).map(f => [figKey(f), f]).filter(([k]) => k)).entries()];
+
+/** Kapitel des ersten Auftritts als Gruppen-Zuordnung (chapter-groups.js). Bewusst nicht
+ *  «Mehrere Kapitel»: dort stünde fast jede Figur, die eine Spur wert ist.
+ *  `idxOf(id)`: Stelle im Buch, `labelOf(id)`: leer = Kapitel gibt es nicht mehr. */
+export function erstesKapitel(chapterIds, { labelOf, idxOf }) {
+  let first = null;
+  for (const id of chapterIds || []) {
+    if (id != null && labelOf(id) && (first === null || idxOf(id) < idxOf(first))) first = id;
+  }
+  return chapterRef(first === null ? [] : [first], { labelOf, idxOf });
+}
+
+const OHNE_KAPITEL = chapterRef([], { labelOf: () => '', idxOf: () => 0 });
 
 export function spurFiguren(events, all = false) {
   const count = new Map();
@@ -86,10 +101,13 @@ function _spanResolver(order, list, colX) {
   };
 }
 
-export function buildSpuren(events, { viewPx = 800, zoom = 1, all = false, posOf, chapterOf } = {}) {
+export function buildSpuren(events, { viewPx = 800, zoom = 1, all = false, posOf, chapterOf, kapitelOf = () => null } = {}) {
   const list = events || [];
   const groups = zeitGruppen(list, { posOf, chapterOf });
-  const { rows: figs, total } = spurFiguren(list, all);
+  const { rows, total } = spurFiguren(list, all);
+  const { list: figs, groups: kapitel, heads } = groupByChapter(rows, f => kapitelOf(f) || OHNE_KAPITEL, f => f.key);
+  // Ein Kopf lohnt erst, wenn er etwas trennt.
+  const kopfVor = (f) => (kapitel.length > 1 ? heads.get(f.key) || null : null);
   const rowOf = new Map(figs.map((f, i) => [f.key, i]));
   const known = list.map(ev => _figuren(ev).map(([k]) => rowOf.get(k)).filter(i => i !== undefined));
   const rest = known.some(rows => !rows.length);
@@ -114,6 +132,8 @@ export function buildSpuren(events, { viewPx = 800, zoom = 1, all = false, posOf
   const spanEnd = _spanResolver(order, list, colX);
   const defs = figs.map((f, i) => ({
     label: { key: f.key, kind: 'figur', figId: f.id, text: f.name },
+    kopf: kopfVor(f),
+    gapBefore: kopfVor(f) ? LANE_STEP : 0,
     items: order.filter(id => known[id].includes(i)).map(id => ({ id, x: colX.get(id), y: 0 })),
     showLine: true,
   }));
@@ -151,6 +171,9 @@ export function buildSpuren(events, { viewPx = 800, zoom = 1, all = false, posOf
   defs.forEach((def, i) => {
     const band = packed.bands[i];
     if (!band) return;
+    if (def.kopf) {
+      labels.push({ key: 'kap:' + def.kopf.key, kind: 'kapitel', figId: null, text: def.kopf.label, gruppe: def.kopf, y: band.top - LANE_STEP });
+    }
     labels.push({ ...def.label, y: band.centerY });
     if (def.showLine && def.items.length) {
       const xs = def.items.map(d => d.x);

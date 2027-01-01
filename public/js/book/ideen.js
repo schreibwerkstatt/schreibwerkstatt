@@ -9,16 +9,19 @@
 // Die Bearbeitungsstufe (`status`) ist dieselbe Achse wie im Ideen-Board; SSoT
 // der Stufen ist ideen-shared.js. „Offen" heisst hier wie dort `offen` ODER
 // `in_arbeit` — `verworfen` zaehlt NICHT als offen und setzt darum auch keine
-// Sidebar-Plakette.
+// Seitenbaum-Plakette.
 
 import { fetchJson, autosizeTextarea, mountAutosizeTextarea } from '../utils.js';
 import { createIdee, patchIdee, overlayPendingIdeen } from '../repo/ideen-queue.js';
 import { ideenSharedMethods } from './ideen-methods-shared.js';
 import { IDEE_STATUSES, ideeStatus, isOpenIdee, ideeStatusBadgeShown, normalizeIdeeStages, compareIdeeManual, IDEE_MAX_LEN, ideenPlace } from './ideen-shared.js';
+import { findChapterItem } from './tree/chapter-items.js';
 import { isTempId as isTempPageId, resolveTempId } from '../repo/structure-queue.js';
 import { loadToken, isSelectedBook } from '../cards/book-guard.js';
 import { getUserPref, setUserPref } from '../local-prefs.js';
 import { afterUnsaved } from '../unsaved.js';
+import { collapseSpace, openPassages } from './idee-passage.js';
+import { highlightOccurrenceOnPage } from './passage-highlight.js';
 
 // Aktive Scope-IDs aus Root lesen. Liefert { kind, id } oder null.
 function _activeScope(app) {
@@ -63,6 +66,13 @@ export const BOARD_HINT_KEY = 'ideen.boardOverview';
 export const ideenMethods = {
   // statusLabel, ideeStatus, deleteIdee — geteilt mit dem Ideen-Board.
   ...ideenSharedMethods,
+
+  // Name des Orts für die Kopfzeile: Abschnitt bzw. Kapitel, je nach Scope.
+  ideenPlaceName() {
+    const app = window.__app;
+    if (app.ideenScope !== 'chapter') return app.currentPage?.name || '';
+    return findChapterItem(Alpine.store('nav').tree, app.ideenChapterId)?.name || '';
+  },
 
   // ── Lifecycle ────────────────────────────────────────────────────────────
   // `silent`: stiller Abgleich (Live-Abgleich, Chat-Vorschlag, Offline-Flush) —
@@ -156,6 +166,7 @@ export const ideenMethods = {
     this.stages = [...IDEE_STATUSES];
     this._stagesBookId = null;
     this.newContent = '';
+    this._draftPassages = [];
     this.busy = false;
   },
 
@@ -192,6 +203,8 @@ export const ideenMethods = {
       const body = { book_id: bookId, content };
       if (place.pageId != null) body.page_id = place.pageId;
       else                      body.chapter_id = place.chapterId;
+      const passage = this._passageOfDraft(content, place.pageId);
+      if (passage) body.passage = passage;
       const row = await createIdee(body);
       // Während des Speicherns kann der Abschnitt gewechselt haben (Serie per
       // Tastatur): gespeichert ist die Idee am alten Ort, in die Liste des
@@ -205,6 +218,7 @@ export const ideenMethods = {
         else                      this._bumpTreeCountForTarget('chapter', place.chapterId);
       }
       this.newContent = '';
+      this._draftPassages = [];
       this.errorMessage = '';
       this._publishIdeenCount();
       this._noteBoardHintPlace(bookId, place);
@@ -214,6 +228,29 @@ export const ideenMethods = {
     } finally {
       this.busy = false;
     }
+  },
+
+  // ── Textstelle (idee-passage.js) ─────────────────────────────────────────
+  // Die Stelle gehört zum Zitat im Entwurf: wer es löscht oder den Abschnitt wechselt,
+  // legt eine Idee ohne Stelle an. Bei mehreren Zitaten zählt das erste.
+  _passageOfDraft(content, pageId) {
+    const text = collapseSpace(content);
+    return this._draftPassages.find(d => String(d.pageId) === String(pageId) && text.includes(d.text))?.passage || null;
+  },
+
+  ideePassageLost(idee) { return window.__app.lostIdeePassageIds.includes(idee.id); },
+
+  // Zur Stelle im Text springen; steht sie so nicht mehr da, sagt es die Zeile.
+  gotoIdeePassage(idee) {
+    const app = window.__app;
+    if (!idee?.passage) return;
+    const onPage = app.showEditorCard && String(app.currentPage?.id) === String(idee.page_id);
+    if (!onPage) return app.gotoPageById(idee.page_id, { snippet: idee.passage.quote, exact: true });
+    highlightOccurrenceOnPage('', {
+      passage: idee.passage,
+      pageId: idee.page_id,
+      onMiss: () => { if (!this.ideePassageLost(idee)) app.lostIdeePassageIds = [...app.lostIdeePassageIds, idee.id]; },
+    });
   },
 
   // Hinweis aufs Ideen-Board: wer in einer Sitzung an mehreren Orten Ideen
@@ -415,6 +452,7 @@ export const ideenMethods = {
     if (place.pageId != null && app.currentPage?.id === place.pageId) {
       app.currentPageIdeenOpenCount = open.length;
       app.currentPageIdeenHintCount = open.filter(i => i.check_hint && String(i.page_id) === String(place.pageId)).length;
+      app.currentPageIdeePassages = openPassages(open, place.pageId);
     }
     if (place.chapterId != null && app.ideenChapterId === place.chapterId) app.currentChapterIdeenOpenCount = open.length;
     if (place.pageId != null) {
@@ -425,7 +463,7 @@ export const ideenMethods = {
     }
   },
 
-  // Patched ideenCounts/chapterIdeenCounts-Map im badges-Store für Sidebar-Indikator.
+  // Patched ideenCounts/chapterIdeenCounts-Map im badges-Store für Seitenbaum-Indikator.
   // `count` null/0 entfernt den Eintrag.
   _setTreeIdeenCount(kind, id, count) {
     const badges = Alpine.store('badges');

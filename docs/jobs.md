@@ -109,7 +109,7 @@ Server-Restart verliert In-Memory-Jobs; die Queue kennt kein Wieder-Einreihen. B
 | Event | Detail | Zweck |
 |-------|--------|-------|
 | `job:reconnect` | `{ type, jobId, job, extra? }` | Reconnect nach Login/Reload |
-| `job:finished` | `{ type, jobId, job, dedupId, bookId }` | Idempotente Sidebar/History-Updates auch ohne Per-Card-Poller (Reload-Lücke). Konsumenten **müssen idempotent sein** — fired auch parallel zum onDone. |
+| `job:finished` | `{ type, jobId, job, dedupId, bookId }` | Idempotente Seitenbaum/History-Updates auch ohne Per-Card-Poller (Reload-Lücke). Konsumenten **müssen idempotent sein** — fired auch parallel zum onDone. |
 
 ## Status-Texte (i18n)
 

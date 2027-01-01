@@ -7,7 +7,10 @@
 // Die Editoren haben eigene Suchleisten (editor-find-card.js, book-editor-card.js)
 // und behalten das Kürzel, auch für die Panels neben dem Text. Steht der Fokus
 // schon im Suchfeld oder ist keines sichtbar, öffnet die Suche des Browsers.
-import { isFindShortcut } from './utils/keys.js';
+//
+// Esc leert dasselbe Feld (auch die der Panels neben dem Editor); im leeren Feld
+// gehört die Taste der Umgebung (Ablage schliessen, zurück in den Text).
+import { hasCommandModifier, isFindShortcut, isImeComposing } from './utils/keys.js';
 
 const FIELD = 'input[data-hotkey="filterSearch"]';
 const usable = (el) => !el.disabled && el.getClientRects().length > 0;
@@ -41,6 +44,34 @@ export function handleFilterSearchHotkey(event, app, doc = document) {
   field.select();
 }
 
+const WRAP = '.filter-search-wrap, .search-affix';
+const clearButton = (el) => {
+  const wrap = el.closest(WRAP);
+  return wrap && (wrap.querySelector('.search-clear--icon') || wrap.parentElement.querySelector('.search-clear'));
+};
+
+/**
+ * Esc im gefüllten Suchfeld. Der Klick aufs Lösch-X führt aus, was die Karte beim
+ * Leeren sonst noch tut; das `input`-Event davor ersetzt ein verzögertes `x-model`,
+ * das den getippten Text sonst nachträglich zurückschriebe.
+ */
+export function handleFilterSearchEscape(event) {
+  if (event.key !== 'Escape' || event.shiftKey || hasCommandModifier(event)) return;
+  if (event.defaultPrevented || isImeComposing(event)) return;
+  const field = event.target;
+  if (!field?.matches?.(`${FIELD}, input.filter-search-input`) || !field.value) return;
+  const clear = clearButton(field);
+  // Sammel-Eingabe der Mehrfachauswahl: gleiche Optik, aber keine Suche.
+  if (!clear && !field.matches(FIELD)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  field.value = '';
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+  clear?.click();
+}
+
 export function installFilterSearchHotkey(app, signal) {
   window.addEventListener('keydown', (e) => handleFilterSearchHotkey(e, app), { signal });
+  // Capture: vor den Esc-Handlern der Panels, in denen das Feld steht.
+  window.addEventListener('keydown', handleFilterSearchEscape, { signal, capture: true });
 }

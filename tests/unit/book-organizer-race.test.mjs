@@ -254,9 +254,9 @@ test('Kapitel nicht leer: Zaehltext ueber tn()', async () => {
 });
 
 // Startseite mitten in einer Speicherung: `view:reset` leert den Workstate, das
-// Buch bleibt gewaehlt. Der Mirror darf den geleerten Stand nicht in die Sidebar
+// Buch bleibt gewaehlt. Der Mirror darf den geleerten Stand nicht in den Seitenbaum
 // spiegeln; die gespeicherte Ordnung kommt per Neuladen.
-test('Karten-Reset waehrend Order-PUT (gleiches Buch): Sidebar bleibt, danach frisch laden', async () => {
+test('Karten-Reset waehrend Order-PUT (gleiches Buch): Seitenbaum bleibt, danach frisch laden', async () => {
   const card = makeCard({ soloPages: [{ id: 900, name: 'Solo', chapter_id: 0 }] });
   let mirrored = 0, loads = 0;
   card._applyMirror = async () => { mirrored++; };

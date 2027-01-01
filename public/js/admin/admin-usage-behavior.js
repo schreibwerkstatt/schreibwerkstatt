@@ -55,7 +55,7 @@ export const adminUsageBehaviorMethods = {
     return _derive(b, 'features', () => {
       const t = window.__app.t.bind(window.__app);
       const byKey = new Map((b.features || []).map(f => [f.feature, f]));
-      // Palette-Karten plus Karten ohne Palette-Eintrag (Avatar-Menu, Sidebar, Admin).
+      // Palette-Karten plus Karten ohne Palette-Eintrag (Avatar-Menu, Seitenbaum, Admin).
       const cards = [...FEATURES.filter(f => f.flag), ...CARD_ONLY_USAGE.filter(c => c.labelKey)];
       const rows = cards.map(f => {
         const hit = byKey.get(f.key);

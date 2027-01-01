@@ -255,7 +255,7 @@ export function registerShareLinksCard() {
       return link.chapter_name || app.t('share.target.chapterFallback', { id: link.chapter_id });
     },
 
-    // Flacher Sidebar-Baum (depth + parent_id) → Pfad-Labels, Einrückung und
+    // Flacher Seitenbaum (depth + parent_id) → Pfad-Labels, Einrückung und
     // Kapitel-Labels wie in den Filtern (share-target-options.js).
     pageOptions() {
       return sharePageOptions(Alpine.store('nav').tree || []);

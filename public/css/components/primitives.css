@@ -51,15 +51,18 @@
   cursor: pointer;
   user-select: none;
   flex-wrap: wrap;
-  background: transparent;
+  /* Zustands-Tönung als Variable: das mobil klebende Löschen-Symbol mischt
+     dieselbe über seine deckende Fläche. */
+  --history-tint: transparent;
+  background: var(--history-tint);
   transition: background var(--transition-slow), border-color var(--transition-slow), border-radius var(--transition-slow);
 }
-.history-item:hover { background: var(--color-hover); border-color: var(--color-subtle); }
+.history-item:hover { --history-tint: var(--color-hover); border-color: var(--color-subtle); }
 .history-item--active {
-  background: var(--color-history-active-bg);
+  --history-tint: var(--color-history-active-bg);
   border-color: var(--color-primary);
 }
-.history-item--active:hover { background: var(--color-history-active-bg-hover); }
+.history-item--active:hover { --history-tint: var(--color-history-active-bg-hover); }
 .history-item--open {
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
@@ -69,7 +72,7 @@
 /* Nicht-reaktivierbarer Eintrag (z.B. Plot-Brainstorm-Lauf mit gelöschtem Akt):
    gedämpft + kein Klick-Cursor, Löschen bleibt möglich. */
 .history-item--disabled { cursor: default; opacity: var(--opacity-disabled); }
-.history-item--disabled:hover { background: transparent; border-color: var(--color-border); }
+.history-item--disabled:hover { --history-tint: transparent; border-color: var(--color-border); }
 /* Öffnen-Knopf der Zeile (DESIGN.md «History-Item-List»): Tastatur- und
    Screenreader-Ziel, sieht aus wie das Feld, das er trägt (Datum, Zeitraum) —
    Schrift und Farbe kommen von dessen Klasse. Die Zeile selbst ist nur
@@ -140,19 +143,21 @@
   translate: 0 -50%;
 }
 /* Mobil scrollt die Zeile (oben): das Symbol klebt rechts statt mitzuwandern
-   und deckt den darunter laufenden Inhalt mit der Zeilenfläche. */
+   und deckt den darunter laufenden Inhalt mit der Zeilenfläche. Die Fläche
+   reicht über die Innenabstände bis an die Kanten — daneben schiene der Inhalt
+   sonst in Streifen durch. */
 @media (max-width: 600px) {
-  .history-item:has(> .history-item-delete) { padding-right: var(--space-md); }
+  .history-item:has(> .history-item-delete) { padding-right: 0; }
   .history-item > .history-item-delete {
     position: sticky;
     right: 0;
     top: auto;
     translate: none;
+    align-self: stretch;
+    margin-block: calc(-1 * var(--space-sm));
     margin-left: auto;
-    background: var(--color-surface);
-  }
-  .history-item--active > .history-item-delete {
-    background: linear-gradient(var(--color-history-active-bg), var(--color-history-active-bg)), var(--color-surface);
+    padding: 0 var(--space-md);
+    background: linear-gradient(var(--history-tint) 0 0), var(--color-surface);
   }
 }
 .history-item-delete:hover { color: var(--color-err-text); }

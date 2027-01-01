@@ -56,7 +56,7 @@ export function makeLoadCtx({ bookId = '3', treeBookId = null, pages = [], tokEs
   return ctx;
 }
 
-// Alle Endpunkte der Sidebar-Plaketten liefern `body` (Default: leer).
+// Alle Endpunkte der Seitenbaum-Plaketten liefern `body` (Default: leer).
 export function stubFetch(body = {}) {
   const prev = globalThis.fetch;
   globalThis.fetch = async () => ({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => body, text: async () => JSON.stringify(body) });

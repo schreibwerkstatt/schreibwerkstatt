@@ -1,4 +1,4 @@
-// Plaketten der Sidebar bei einem gescheiterten Teil-Read (book/tree/build.js#
+// Plaketten des Seitenbaums bei einem gescheiterten Teil-Read (book/tree/build.js#
 // _applySidebarBadges): derselbe Buchstand bleibt stehen, nach einem Buchwechsel
 // darf nichts vom alten Buch uebrig sein.
 import { test } from 'node:test';
@@ -8,7 +8,7 @@ import { treeEditStatusMethods } from '../../public/js/book/tree/edit-status.js'
 import { makeLoadCtx, serverTree } from './_helpers/tree-load-ctx.mjs';
 
 const KEYS = ['ideenCounts', 'chapterIdeenCounts', 'rechercheCounts', 'chapterRechercheCounts',
-  'shareCommentCounts', 'shareLinkCounts', 'plotBeatCounts', 'chapterPlotBeatCounts'];
+  'shareCommentCounts', 'shareLinkCounts', 'plotBeatCounts', 'chapterPlotBeatCounts', 'ablage'];
 
 function ctxWithBadges(treeBookId) {
   const ctx = makeLoadCtx({ treeBookId, pages: [{ id: 1, updated_at: 't1' }] });

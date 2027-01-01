@@ -304,8 +304,15 @@ test('Kontinuität: laufender Check zeigt Abbrechen, Abbruch ist kein Fehler', a
   await expect(card.locator('.entity-list .entity-row').first()).toBeVisible({ timeout: 20000 });
 
   // Lauf: Start liefert eine Job-ID, der Poll sieht ihn laufen bis zum DELETE.
+  let started = false;
   let cancelled = false;
-  await page.route('**/jobs/kontinuitaet', (r) => (r.request().method() === 'POST' ? json({ jobId: 'job-kont-x' })(r) : r.continue()));
+  await page.route('**/jobs/queue', (r) => json(started && !cancelled
+    ? [{ id: 'job-kont-x', type: 'kontinuitaet', status: 'running', label: 'job.label.kontinuitaet', progress: 40, canCancel: true }] : [])(r));
+  await page.route('**/jobs/kontinuitaet', (r) => {
+    if (r.request().method() !== 'POST') return r.continue();
+    started = true;
+    return json({ jobId: 'job-kont-x' })(r);
+  });
   await page.route('**/jobs/job-kont-x', (r) => {
     if (r.request().method() === 'DELETE') { cancelled = true; return json({ ok: true })(r); }
     return json(cancelled
@@ -315,9 +322,11 @@ test('Kontinuität: laufender Check zeigt Abbrechen, Abbruch ist kein Fehler', a
   await page.evaluate(() => window.Alpine.$data(document.querySelector('.card--kontinuitaet')).kontinuitaetRun());
 
   const progress = card.locator('.job-progress');
-  const cancelBtn = progress.locator('.job-progress-cancel');
+  // Lauf: Balken an der Kartenkante, «Abbrechen» in der Job-Leiste.
+  const cancelBtn = page.locator('.job-queue-bar .job-queue-cancel-btn');
+  await expect(card).toHaveAttribute('data-job-running', '');
+  await page.evaluate(() => window.__app._pollJobQueue());
   await expect(cancelBtn).toBeVisible({ timeout: 10000 });
-  await expect(cancelBtn).toHaveText(await tr(page, 'common.cancel'));
   const del = page.waitForRequest((r) => r.method() === 'DELETE' && r.url().endsWith('/jobs/job-kont-x'));
   await cancelBtn.click();
   await del;

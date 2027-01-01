@@ -86,7 +86,7 @@
         </div>
       </div>
       <div x-show="figurenGraphModus === 'soziogramm'"
-           x-job-progress="{ active: soziogrammNaeheLoading, progress: soziogrammNaeheProgress, text: soziogrammNaeheStatus, error: soziogrammNaeheError, timer: '_soziogrammNaehePollTimer' }"></div>
+           x-job-progress="{ active: soziogrammNaeheLoading, progress: soziogrammNaeheProgress, text: soziogrammNaeheStatus, error: soziogrammNaeheError }"></div>
       <!-- Bezugsrahmen für Steuerung und Tooltip: deckungsgleich mit der Zeichenfläche -->
       <div class="figuren-graph-stage">
         <div id="figuren-graph" class="figuren-graph-container" role="img" :aria-label="$app.t('graph.ariaLabel')" x-long-press></div>

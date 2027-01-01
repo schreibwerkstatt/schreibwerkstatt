@@ -376,3 +376,52 @@ test('anchored_at: Wiederherstellen uebernimmt den Snapshot, sonst das Anlegedat
   const b = mkIdee({ pageId: 10, restore: { createdAt: created, status: 'offen', statusAt: null, sortOrder: 0 } });
   assert.equal(ideenDb.getIdee(b).anchored_at, created);
 });
+
+test('Textstelle: bleibt beim Bearbeiten, faellt beim Ortswechsel, kommt per Undo zurueck', () => {
+  seed();
+  const passage = { quote: 'am Hafen', bid: 'a1', start: 4 };
+  const get = (id) => ideenDb.getIdee(id).passage;
+  const id = mkIdee({ pageId: 10, passage });
+  assert.deepEqual(get(id), passage);
+  ideenDb.updateIdee(id, A, { content: 'neu', status: 'in_arbeit' });
+  ideenDb.updateIdee(id, A, { page_id: 10, chapter_id: null });
+  assert.deepEqual(get(id), passage, 'derselbe Ort ist kein Umzug');
+  ideenDb.updateIdee(id, A, { page_id: 11, chapter_id: null });
+  assert.equal(get(id), null);
+  ideenDb.updateIdee(id, A, { page_id: 10, chapter_id: null, passage });
+  assert.deepEqual(get(id), passage);
+  ideenDb.updateIdee(id, A, { passage: null });
+  assert.equal(get(id), null);
+  assert.equal(get(mkIdee({ chapterId: 5, passage })), null, 'nur am Abschnitt');
+});
+
+test('Textstelle beim Zusammenfuehren: das Ziel behaelt seine, sonst die der Quelle am selben Abschnitt', () => {
+  seed();
+  const p = (quote) => ({ quote, bid: null, start: null });
+  const leer = mkIdee({ pageId: 10 });
+  ideenDb.mergeIdeen(leer, [mkIdee({ pageId: 11, passage: p('fremd') }), mkIdee({ pageId: 10, passage: p('hier') })], A);
+  assert.deepEqual(ideenDb.getIdee(leer).passage, p('hier'));
+  ideenDb.mergeIdeen(leer, [mkIdee({ pageId: 10, passage: p('andere') })], A);
+  assert.deepEqual(ideenDb.getIdee(leer).passage, p('hier'));
+});
+
+test('normalizeIdeePassage: Unbrauchbares wird null, Offset nur mit Block', () => {
+  const { normalizeIdeePassage: n } = require('../../lib/idee-passage');
+  assert.deepEqual(n({ quote: ' a\n b ', bid: 'ff', start: 2 }), { quote: 'a b', bid: 'ff', start: 2 });
+  assert.deepEqual(n({ quote: 'x', bid: '"><b', start: 2 }), { quote: 'x', bid: null, start: null });
+  for (const bad of [null, 'x', {}, { quote: ' ' }, { quote: 5 }, { quote: 'x'.repeat(601) }]) assert.equal(n(bad), null);
+});
+
+test('Textstelle beim Teilen: die Idee zieht mit, wenn ihre Stelle nur noch im hinteren Teil steht', () => {
+  seed();
+  db.prepare('INSERT INTO pages (page_id, book_id, chapter_id, page_name, position) VALUES (12, 1, 5, ?, 1)').run('Teil 2');
+  const p = (quote) => ({ quote, bid: null, start: null });
+  const vorn = mkIdee({ pageId: 10, passage: p('der Anfang hier') });
+  const hinten = mkIdee({ pageId: 10, passage: p('das Ende dort') });
+  const ohne = mkIdee({ pageId: 10 });
+  const { applySplitSideEffects } = require('../../lib/content-store/backends/localdb-split-anchors');
+  applySplitSideEffects({ pageId: 10, newId: 12, bookId: 1, now: new Date().toISOString(),
+    headHtml: '<p>Das ist der Anfang hier.</p>', tailHtml: '<p>Und das Ende dort.</p>' });
+  assert.deepEqual([vorn, hinten, ohne].map(id => ideenDb.getIdee(id).page_id), [10, 12, 10]);
+  assert.deepEqual(ideenDb.getIdee(hinten).passage, p('das Ende dort'));
+});

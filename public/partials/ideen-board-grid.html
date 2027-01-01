@@ -78,7 +78,7 @@
                  Anker loesen). -->
             <div class="ideen-board-cell board-dnd-zone" :class="'stage--' + st"
                  :data-idee-status-cell="st" :data-idee-lane="lane.lane.key">
-              <template x-for="idee in (lane.collapsed ? [] : lane.columns[st])" :key="idee.id">
+              <template x-for="idee in (lane.collapsed || isListView() ? [] : lane.columns[st])" :key="idee.id">
                 <div class="idee-board-card hover-reveal-host"
                      :class="'idee-board-card--' + st + (editingId === idee.id ? ' idee-board-card--editing' : '')"
                      :data-idee-card-id="idee.id"

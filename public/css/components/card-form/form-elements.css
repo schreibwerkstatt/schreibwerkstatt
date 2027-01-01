@@ -42,7 +42,7 @@ select,
    so breit wie das Datum, nicht wie die Zeile — ein Datum ist kein Fliesstext,
    und ein über die volle Spalte gezogenes Feld schiebt den Kalender-Knopf weit
    vom Wert weg. Ziffern tabellarisch, damit «01.10.» und «11.11.» gleich breit
-   stehen. Geometrie-Abweichungen (volle Breite in schmalen Popovern/Sidebars)
+   stehen. Geometrie-Abweichungen (volle Breite in schmalen Popovern/Spalten)
    setzt die Karte über ihre Wrapper-Klasse, nicht über eine eigene Feld-Klasse.
    `input.` vorne: (0,1,1) wie die generische input[type=date]-Regel oben, die
    sonst mit width: 100% gewinnt. */
@@ -323,7 +323,7 @@ textarea:disabled,
 @media (max-width: 600px) {
   .card-empty { padding: var(--space-xl) var(--space-md); }
 }
-/* Schmale Flaechen (Sidebar, Seitenpanel): weniger Luft. Steht NACH der
+/* Schmale Flaechen (Seitenbaum, Seitenpanel): weniger Luft. Steht NACH der
    Mobile-Regel, damit sie dort nicht ueberschrieben wird. */
 .card-empty--compact {
   gap: var(--space-sm);

@@ -147,11 +147,6 @@
   </div>
   <div class="chat-input-hint" x-text="$app.t('ideenBoard.chat.hint')"></div>
 
-  <!-- Session-Historie -->
-  <div x-show="ideenChatSessions.length > 0" class="card-history-section" x-data="chatHistorySearch('ideen')">
-    <!-- @include chat-history-search -->
-    <div x-show="!histActive" x-data="{ sessionList: ideenChatSessionList() }">
-      <!-- @include chat-session-list -->
-    </div>
-  </div>
+  <!-- Frühere Gespräche -->
+  <div class="card-history-section chat-history" x-show="ideenChatSessions.length > 0" x-data="chatHistorySearch('ideen', ideenChatSessionList())"><!-- @include chat-history --></div>
 </div>

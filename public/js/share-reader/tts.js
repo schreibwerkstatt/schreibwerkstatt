@@ -22,6 +22,7 @@
 
 import { collectTtsSegments, hasTtsText, ttsSegmentAt } from '../tts-segment.js';
 import { createTtsPlayer, ttsKeyTargetIsInteractive, TTS_RATES } from '../tts-player.js';
+import { bindDockAutoHide } from '../dock-autohide.js';
 import { caretPointAt } from '../utils/caret-point.js';
 import { el } from './dom.js';
 import { headerOffset } from './header-offset.js';
@@ -72,6 +73,7 @@ export function setupTts({ token, article, t, locale, pause }) {
 
   dock.append(status, rateBtn, prevBtn, skipBtn, stopBtn, mainBtn);
   document.body.appendChild(dock);
+  bindDockAutoHide(() => dock, (box) => box === document.scrollingElement);
 
   function iconButton(cls, icon, label) {
     const b = el('button', cls);
@@ -151,6 +153,7 @@ export function setupTts({ token, article, t, locale, pause }) {
     mainBtn.setAttribute('aria-label', mainLabel);
 
     for (const b of [rateBtn, prevBtn, skipBtn, stopBtn]) b.hidden = !playing;
+    dock.classList.toggle('dock--pinned', playing || !!errorTimer || unavailable);
     rateBtn.textContent = `${st.rate}×`;
     const rateLabel = fmt(t('tts_rate'), { rate: st.rate });
     rateBtn.setAttribute('data-tip', rateLabel);
@@ -190,6 +193,7 @@ export function setupTts({ token, article, t, locale, pause }) {
     status.textContent = t('tts_error');
     clearTimeout(errorTimer);
     errorTimer = setTimeout(() => { errorTimer = null; render(); }, ERROR_SHOW_MS);
+    dock.classList.add('dock--pinned');
   }
 
   // ── Steuerung ──────────────────────────────────────────────────────────────

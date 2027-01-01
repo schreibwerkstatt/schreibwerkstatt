@@ -1,5 +1,78 @@
-<!-- Tastenkürzel-Overlay, zweiter Teil: Bucheditor, Lesen, Navigation,
+<!-- Tastenkürzel-Overlay, zweiter Teil: Bereiche & Leisten, Bucheditor, Lesen, Navigation,
      Werkstätten. Wird von partials/shortcuts.html nachgeladen (Partial-Kaskade). -->
+    <div class="shortcuts-section">
+      <div class="card-section-title" x-text="t('shortcuts.section.layout')"></div>
+      <p class="card-hint" x-text="t('shortcuts.layoutIntro')"></p>
+      <ol class="shortcuts-map">
+        <template x-for="pane in ['tree', 'main', 'upper', 'lower']" :key="pane">
+          <li class="shortcuts-map-pane" :class="'shortcuts-map-pane--' + pane">
+            <strong x-text="t('shortcuts.map.' + pane)"></strong>
+            <span x-text="t('shortcuts.map.' + pane + 'Text')"></span>
+          </li>
+        </template>
+      </ol>
+      <div class="shortcuts-row">
+        <span class="shortcuts-keys"><kbd>F6</kbd> / <kbd x-text="kbdKey('shift')"></kbd>+<kbd>F6</kbd></span>
+        <span class="shortcuts-desc" x-text="t('shortcuts.item.paneCycle')"></span>
+      </div>
+      <div class="shortcuts-row">
+        <span class="shortcuts-keys"><kbd x-text="kbdKey('cmdCtrl')"></kbd>+<kbd x-text="kbdKey('shift')"></kbd>+<kbd>,</kbd></span>
+        <span class="shortcuts-desc" x-text="t('shortcuts.item.sidebarToggle')"></span>
+      </div>
+      <div class="shortcuts-row">
+        <span class="shortcuts-keys"><kbd x-text="kbdKey('cmdCtrl')"></kbd>+<kbd x-text="kbdKey('shift')"></kbd>+<kbd>1</kbd></span>
+        <span class="shortcuts-desc" x-text="t('shortcuts.item.pageChat')"></span>
+      </div>
+      <div class="shortcuts-row">
+        <span class="shortcuts-keys"><kbd x-text="kbdKey('cmdCtrl')"></kbd>+<kbd x-text="kbdKey('shift')"></kbd>+<kbd>2</kbd></span>
+        <span class="shortcuts-desc" x-text="t('shortcuts.item.pageIdeen')"></span>
+      </div>
+      <div class="shortcuts-row">
+        <span class="shortcuts-keys"><kbd x-text="kbdKey('cmdCtrl')"></kbd>+<kbd x-text="kbdKey('shift')"></kbd>+<kbd>8</kbd></span>
+        <span class="shortcuts-desc" x-text="t('shortcuts.item.pageAblage')"></span>
+      </div>
+      <div class="shortcuts-row">
+        <span class="shortcuts-keys"><kbd x-text="kbdKey('cmdCtrl')"></kbd>+<kbd x-text="kbdKey('shift')"></kbd>+<kbd>9</kbd></span>
+        <span class="shortcuts-desc" x-text="t('shortcuts.item.pageReference')"></span>
+      </div>
+      <div class="shortcuts-row">
+        <span class="shortcuts-keys"><kbd x-text="kbdKey('cmdCtrl')"></kbd>+<kbd x-text="kbdKey('shift')"></kbd>+<kbd>0</kbd></span>
+        <span class="shortcuts-desc" x-text="t('shortcuts.item.pagePeek')"></span>
+      </div>
+      <div class="shortcuts-row">
+        <span class="shortcuts-keys"><kbd x-text="kbdKey('cmdCtrl')"></kbd>+<kbd x-text="kbdKey('shift')"></kbd>+<kbd>7</kbd></span>
+        <span class="shortcuts-desc" x-text="t('shortcuts.item.lastAside')"></span>
+      </div>
+      <div class="shortcuts-row">
+        <span class="shortcuts-keys"><kbd x-text="kbdKey('esc')"></kbd></span>
+        <span class="shortcuts-desc" x-text="t('shortcuts.item.asideReturn')"></span>
+      </div>
+      <div class="shortcuts-row">
+        <span class="shortcuts-keys"><kbd x-text="kbdKey('cmdCtrl')"></kbd>+<kbd x-text="kbdKey('shift')"></kbd>+<kbd>.</kbd></span>
+        <span class="shortcuts-desc" x-text="t('shortcuts.item.asideZoom')"></span>
+      </div>
+      <div class="shortcuts-row">
+        <span class="shortcuts-keys"><kbd x-text="kbdKey('arrowsLR')"></kbd> / <kbd x-text="kbdKey('shift')"></kbd>+<kbd x-text="kbdKey('arrowsLR')"></kbd> / <kbd x-text="kbdKey('home')"></kbd> / <kbd x-text="kbdKey('end')"></kbd></span>
+        <span class="shortcuts-desc" x-text="t('shortcuts.item.sidebarResize')"></span>
+      </div>
+      <div class="shortcuts-row">
+        <span class="shortcuts-keys"><kbd x-text="kbdKey('arrows')"></kbd> / <kbd x-text="kbdKey('del')"></kbd></span>
+        <span class="shortcuts-desc" x-text="t('shortcuts.item.stackResize')"></span>
+      </div>
+      <div class="shortcuts-row">
+        <span class="shortcuts-keys"><kbd x-text="kbdKey('cmdCtrl')"></kbd>+<kbd>F6</kbd></span>
+        <span class="shortcuts-desc" x-text="t('shortcuts.item.asideSplit')"></span>
+      </div>
+      <div class="shortcuts-row">
+        <span class="shortcuts-keys"><kbd>J</kbd> / <kbd>K</kbd> / <kbd x-text="kbdKey('enter')"></kbd></span>
+        <span class="shortcuts-desc" x-text="t('shortcuts.item.peekKeys')"></span>
+      </div>
+      <div class="shortcuts-row">
+        <span class="shortcuts-keys"><kbd x-text="kbdKey('cmdCtrl')"></kbd>+<kbd x-text="kbdKey('enter')"></kbd></span>
+        <span class="shortcuts-desc" x-text="t('shortcuts.item.paletteBeside')"></span>
+      </div>
+    </div>
+
     <div class="shortcuts-section">
       <div class="card-section-title" x-text="t('shortcuts.section.bookEditor')"></div>
       <div class="shortcuts-row">
@@ -73,18 +146,6 @@
       <div class="shortcuts-row">
         <span class="shortcuts-keys"><kbd x-text="kbdKey('tab')"></kbd> / <kbd x-text="kbdKey('shift')"></kbd>+<kbd x-text="kbdKey('tab')"></kbd></span>
         <span class="shortcuts-desc" x-text="t('shortcuts.item.paletteTab')"></span>
-      </div>
-      <div class="shortcuts-row">
-        <span class="shortcuts-keys"><kbd x-text="kbdKey('arrowsLR')"></kbd> / <kbd x-text="kbdKey('shift')"></kbd>+<kbd x-text="kbdKey('arrowsLR')"></kbd> / <kbd x-text="kbdKey('home')"></kbd> / <kbd x-text="kbdKey('end')"></kbd></span>
-        <span class="shortcuts-desc" x-text="t('shortcuts.item.sidebarResize')"></span>
-      </div>
-      <div class="shortcuts-row">
-        <span class="shortcuts-keys"><kbd x-text="kbdKey('cmdCtrl')"></kbd>+<kbd x-text="kbdKey('shift')"></kbd>+<kbd>,</kbd></span>
-        <span class="shortcuts-desc" x-text="t('shortcuts.item.sidebarToggle')"></span>
-      </div>
-      <div class="shortcuts-row">
-        <span class="shortcuts-keys"><kbd>F6</kbd> / <kbd x-text="kbdKey('shift')"></kbd>+<kbd>F6</kbd></span>
-        <span class="shortcuts-desc" x-text="t('shortcuts.item.paneCycle')"></span>
       </div>
     </div>
 

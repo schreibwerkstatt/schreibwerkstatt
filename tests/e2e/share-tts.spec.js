@@ -132,3 +132,23 @@ test('Vorlesen abgeschaltet (404): die Session endet mit Hinweis statt stumm', a
   await expect(dock(page).locator('.tts-status')).toHaveText('tts_unavailable');
   await expect(dock(page).locator('.tts-status')).toBeVisible();
 });
+
+test('Handy: Dock weicht beim Runterscrollen aus, am Rechner nicht', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto(URL, { waitUntil: 'domcontentloaded' });
+  await expect(dock(page)).toHaveCount(1);
+  await page.evaluate(() => { document.getElementById('share-article').style.minHeight = '4000px'; });
+  for (const top of [300, 600]) {
+    await page.evaluate((y) => new Promise((done) => {
+      window.addEventListener('scroll', done, { once: true });
+      window.scrollTo({ top: y, behavior: 'instant' });
+    }), top);
+  }
+  await expect(dock(page)).toHaveCSS('opacity', '0');
+  await page.setViewportSize({ width: 1200, height: 700 });
+  await expect(dock(page)).toHaveCSS('opacity', '1');
+  await page.setViewportSize({ width: 390, height: 700 });
+  await expect(dock(page)).toHaveCSS('opacity', '0');
+  await page.evaluate(() => window.scrollTo({ top: 500, behavior: 'instant' }));
+  await expect(dock(page)).toHaveCSS('opacity', '1');
+});

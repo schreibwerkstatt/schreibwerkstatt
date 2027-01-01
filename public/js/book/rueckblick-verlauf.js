@@ -9,6 +9,7 @@ import { fetchJson, localeTag, tzOpts } from '../utils.js';
 import { isSelectedBook } from '../cards/book-guard.js';
 import { sameData } from '../utils/same-data.js';
 import { quartileLevelFor } from './ymheatmap.js';
+import { rankByQuery } from '../search-rank.js';
 
 // Mehr Zeilen zeigt die Ansicht nicht auf einmal — die Suche grenzt ein.
 export const VERLAUF_MAX_ROWS = 30;
@@ -22,7 +23,7 @@ export function computeVerlaufRows(verlauf, facet, query = '', maxRows = VERLAUF
   const items = verlauf?.[facet] || [];
   const q = String(query || '').trim().toLowerCase();
   const hit = (it) => !q || [it.name, ...(it.aliase || [])].some(n => String(n || '').toLowerCase().includes(q));
-  const filtered = items.filter(hit);
+  const filtered = rankByQuery(items.filter(hit), q, it => [[it.name], it.aliase || []]);
   const share = (it, m) => {
     const n = it.perMonth?.[m.zeitraum] || 0;
     return n && m.entries ? n / m.entries : n;

@@ -91,7 +91,7 @@ document.addEventListener('alpine:init', () => {
 
     // ── Computed ─────────────────────────────────────────────────────────────
     // Admin-only View: Globaler Admin (global_role='admin') bekommt eine
-    // reduzierte Oberfläche — keine Sidebar, keine Buchwahl, nur Admin-Tiles
+    // reduzierte Oberfläche — kein Seitenbaum, keine Buchwahl, nur Admin-Tiles
     // als Landing. Dev-Mode-Admin (LOCAL_DEV_MODE) bleibt davon ausgenommen,
     // damit lokale Entwicklung mit Admin-Konto die volle UI behält.
     get isAdminOnly() {
@@ -218,8 +218,8 @@ document.addEventListener('alpine:init', () => {
         // (tree/open-state.js, tree-context-menu.js, book-organizer/crud.js),
         // ohne dass `tree` seine Identitaet wechselt. Ein Ref-Vergleich-Memo
         // wie unten (`memo.tree === tree`) waere hier also ein Cache-Hit auf
-        // veraltete Sichtbarkeit → das Auf-/Zuklappen von Kapiteln in der
-        // Sidebar wuerde nichts mehr tun. Ein korrekter Cache-Key muesste den
+        // veraltete Sichtbarkeit → das Auf-/Zuklappen von Kapiteln im
+        // Seitenbaum wuerde nichts mehr tun. Ein korrekter Cache-Key muesste den
         // open-Zustand aller Items einbeziehen und kostete damit denselben
         // O(n)-Durchlauf, den er sparen soll. Kein Problem in der Praxis:
         // sidebar.html liest `filteredTree` zweimal pro Render (x-for +

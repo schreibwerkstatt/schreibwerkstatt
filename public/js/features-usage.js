@@ -60,7 +60,7 @@ export const featuresUsageMethods = {
     installUsageSourceTracking();
 
     // Palette-Karten (FEATURES) plus Karten ohne Palette-Eintrag (Avatar-Menu,
-    // Sidebar, Admin): letztere zaehlen in der Messung, nicht in der Recency-Liste.
+    // Seitenbaum, Admin): letztere zaehlen in der Messung, nicht in der Recency-Liste.
     const tracked = [
       ...FEATURES.map(f => ({ key: f.key, flag: f.flag, cardOnly: false })),
       ...CARD_ONLY_USAGE.map(c => ({ key: c.key, flag: c.flag, cardOnly: true })),
@@ -130,7 +130,10 @@ export const featuresUsageMethods = {
     // Sichtbarkeit, nicht Belegung: `asideSlot` bleibt stehen, während die
     // Leiste mit ihrer Wirtskarte ausgeblendet ist (app-root-getters.js).
     const open = [];
-    if (this.editorAsideOpen) open.push(...[this.asideSlot, this.asideSecond, this.asideSecond && 'pair'].filter(Boolean));
+    if (this.editorAsideOpen) {
+      const shown = [this.asideSlot, this.asideSecond].filter(s => s && s !== this.asideBehindAblage);
+      open.push(...shown, ...(shown.length > 1 ? ['pair'] : []));
+    }
     const dock = (this.showEditorCard || this.showBookEditorCard) && this.ablageDock();
     if (dock) open.push('ablage');
     // Neben dem Notebook-Editor steht sie auch allein in der Spalte: kein Paar.
@@ -193,7 +196,7 @@ export const featuresUsageMethods = {
 
   async _trackFeatureUsage(key, { cardOnly = false } = {}) {
     // Quelle: die Markierung der Palette, wenn sie zu genau dieser Oeffnung
-    // gehoert, sonst die letzte Geste (Sidebar, Kopfzeile, Kuerzel …) bzw.
+    // gehoert, sonst die letzte Geste (Seitenbaum, Kopfzeile, Kuerzel …) bzw.
     // 'auto' ohne Geste kurz davor (usage-source.js). Die Geste wird in jedem
     // Fall verbraucht.
     const pending = _pendingUsageSource;

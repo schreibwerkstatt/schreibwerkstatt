@@ -64,7 +64,7 @@
         :data-tip="redaktionTip(page.id)"
         x-text="redaktionLabel(redaktionOf(page.id).status)"></span>
 </template>
-<!-- Umfang wie in der Sidebar; zwischen Plakette und Auswahlfeldern, damit er
+<!-- Umfang wie im Seitenbaum; zwischen Plakette und Auswahlfeldern, damit er
      in allen Zeilen in derselben Spalte steht. -->
 <template x-if="$app.tokEsts[page.id]">
   <span class="size-text" x-text="$app.charBadge($app.tokEsts[page.id].chars)"></span>

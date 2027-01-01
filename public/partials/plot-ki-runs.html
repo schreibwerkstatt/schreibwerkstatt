@@ -4,7 +4,7 @@
 <div x-data="{ checkId: 'konsistenz' }">
   <!-- @include plot-check-head -->
 </div>
-<div x-job-progress="{ active: consistencyLoading, progress: consistencyProgress, status: consistencyStatus, cancel: () => cancelConsistency() }"></div>
+<div x-job-progress="{ active: consistencyLoading, progress: consistencyProgress, status: consistencyStatus }"></div>
 <div x-bind="panel" x-cloak>
 <div class="plot-check-body">
 <p class="card-hint" x-text="$app.t('plot.consistency.runTip')"></p>

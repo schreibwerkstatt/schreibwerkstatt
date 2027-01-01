@@ -13,6 +13,8 @@ import { scrollToWhenReady } from '../utils/scroll-when-ready.js';
 import { notebookReadView } from '../editor/notebook/read-view.js';
 import { NORMAL_SELECTOR } from '../editor/shared/active-editor.js';
 import { escapeRegex } from '../utils/escape.js';
+import { domTextIndex, rangeAt, RUNTIME_TEXT_SEL } from '../shared/dom-text.js';
+import { passageLocator } from './idee-passage.js';
 import { locateQuote, quoteIndex } from '../shared/text-search/quotes.js';
 
 const HL_NAME = 'passage-hit';
@@ -34,14 +36,6 @@ function _hold() {
   // Der auslösende Sprung-Klick liegt schon zurück — die Markierung entsteht
   // erst Frames später, nachdem der Abschnitt gerendert ist.
   document.addEventListener('pointerdown', _onPointer, true);
-}
-
-function _textNodes(root) {
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
-  const nodes = [];
-  let n;
-  while ((n = walker.nextNode())) nodes.push(n);
-  return nodes;
 }
 
 // Ein Wort des Snippets als Muster. `loose`: die Faltungen des Wortschatz-
@@ -81,13 +75,10 @@ export function snippetPattern(snippet, { loose = false } = {}) {
   return { phrase, word: longest ? _wordPattern(longest, loose) : null };
 }
 
-// Range über die konkatenierten Text-Nodes bilden (Muster: snippetPattern).
+// Range über den zusammengesetzten Text bilden (Muster: snippetPattern).
 function _findRange(root, snippet, { loose = false } = {}) {
-  const nodes = _textNodes(root);
-  if (!nodes.length) return null;
-  const starts = [];
-  let acc = 0;
-  const hay = nodes.map(n => { starts.push(acc); acc += n.nodeValue.length; return n.nodeValue; }).join('').toLowerCase();
+  const index = domTextIndex(root);
+  const hay = index.text.toLowerCase();
   if (!hay.trim()) return null;
 
   const pat = snippetPattern(snippet, { loose });
@@ -108,49 +99,20 @@ function _findRange(root, snippet, { loose = false } = {}) {
     if (!m) return null;
   }
 
-  return _rangeAt(nodes, starts, m.index, m.index + m[0].length);
+  return rangeAt(index, m.index, m.index + m[0].length);
 }
 
-// Range aus Positionen im zusammengesetzten Text (`starts[i]` = Anfang von nodes[i]).
-function _rangeAt(nodes, starts, gStart, gEnd) {
-  const map = (g) => {
-    for (let i = 0; i < nodes.length; i++) {
-      const s = starts[i];
-      const e = s + nodes[i].nodeValue.length;
-      if (g >= s && g <= e) return { node: nodes[i], offset: g - s };
-    }
-    return null;
-  };
-  const a = map(gStart);
-  const b = map(gEnd);
-  if (!a || !b) return null;
-  const r = document.createRange();
-  try { r.setStart(a.node, a.offset); r.setEnd(b.node, b.offset); } catch (_) { return null; }
-  return r;
-}
-
-// Wörtliches Zitat (shared/text-search/quotes.js): alle Wörter oder nichts. Zwischen
-// zwei Blöcken steht ein Umbruch, sonst klebten deren Randwörter zusammen.
-const BLOCK_SEL = 'p,li,h1,h2,h3,h4,h5,h6,blockquote,pre,td,th,div,figcaption';
+// Wörtliches Zitat (shared/text-search/quotes.js): alle Wörter oder nichts.
 function _findQuoteRange(root, quote) {
-  const nodes = _textNodes(root);
-  const starts = [];
-  let text = '', block = null;
-  for (const n of nodes) {
-    const b = n.parentElement?.closest(BLOCK_SEL);
-    if (text && b !== block) text += '\n';
-    block = b;
-    starts.push(text.length);
-    text += n.nodeValue;
-  }
-  const hit = locateQuote(quoteIndex(text), quote);
-  return hit ? _rangeAt(nodes, starts, hit.start, hit.end) : null;
+  const index = domTextIndex(root, { skip: RUNTIME_TEXT_SEL });
+  const hit = locateQuote(quoteIndex(index.text), quote);
+  return hit && rangeAt(index, hit.start, hit.end);
 }
 
 // Der gerade sichtbare Text des Abschnitts: im Bearbeiten-Modus der
 // Schreibbereich, sonst die Leseansicht. Markiert wird nur über die
 // Highlight-API, der Text selbst bleibt in beiden unberührt.
-function _shownText() {
+export function shownPageText() {
   const app = window.__app;
   return app?.editMode && !app.focusActive ? document.querySelector(NORMAL_SELECTOR) : notebookReadView();
 }
@@ -174,19 +136,21 @@ function _plainSnippet(snippet) {
 // Markierung möglich (Stelle nicht gefunden, Highlight-API fehlt) — der
 // Aufrufer hat dann noch nicht gescrollt. `onHit`: Stelle markiert.
 // `exact`: der Snippet ist ein Zitat; ohne Rückfall auf ein einzelnes Wort.
-export function highlightOccurrenceOnPage(snippet, { pageId = null, onMiss = null, onHit = null, loose = false, exact = false } = {}) {
+// `passage`: gemerkte Textstelle einer Idee (idee-passage.js) statt eines Snippets.
+export function highlightOccurrenceOnPage(snippet, { pageId = null, onMiss = null, onHit = null, loose = false, exact = false, passage = null } = {}) {
   _clear();
   const miss = () => { try { onMiss?.(); } catch (e) { console.error('[passage-highlight onMiss]', e); } };
-  const text = exact ? String(snippet || '').trim() : _plainSnippet(snippet);
+  const text = passage ? passage.quote : exact ? String(snippet || '').trim() : _plainSnippet(snippet);
   if (!text || !window.CSS?.highlights || typeof window.Highlight === 'undefined') { miss(); return; }
   let tries = 0;
   const attempt = () => {
     const onTarget = pageId == null || String(window.__app?.currentPage?.id) === String(pageId);
     // Nicht das erste `.page-content-view` im Dokument — davor stehen der (im
     // Read-Modus leere) Edit-Container und der Revisions-Viewer.
-    const root = onTarget ? _shownText() : null;
+    const root = onTarget ? shownPageText() : null;
     if (root && root.textContent && root.textContent.trim()) {
-      const r = exact ? _findQuoteRange(root, text) : _findRange(root, text, { loose });
+      const r = passage ? passageLocator(root)(passage)
+        : exact ? _findQuoteRange(root, text) : _findRange(root, text, { loose });
       if (r) {
         try {
           window.CSS.highlights.set(HL_NAME, new window.Highlight(r));

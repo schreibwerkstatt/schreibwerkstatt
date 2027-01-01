@@ -182,7 +182,7 @@ test('Sortables sind waehrend einer Speicherung gesperrt', () => {
   assert.deepEqual(opts, [['disabled', false]]);
 });
 
-test('Suche faltet Akzente und Gross-/Kleinschreibung wie die Sidebar', () => {
+test('Suche faltet Akzente und Gross-/Kleinschreibung wie der Seitenbaum', () => {
   const card = makeCard({ organizerSearch: 'zurich' });
   seedWork(card);
   const hit = card.filteredWorkTree();
@@ -291,7 +291,7 @@ test('Neues Kapitel-Tree-Item traegt priority aus dem Server-Feld position', () 
   assert.equal(it.priority, 4);
 });
 
-test('Neue Seite im Kapitel laeuft ueber den Root-Helper der Sidebar', () => {
+test('Neue Seite im Kapitel laeuft ueber den Root-Helper des Seitenbaums', () => {
   navStore.tree = [{ type: 'chapter', id: 1, name: 'Eins', depth: 1, parent_id: null, solo: false, pages: [] }];
   navStore.pages = [];
   rootStub.insertedPages = [];
@@ -517,7 +517,7 @@ test('Kapitel löschen: neuer Inhalt während der Rückfrage bricht ab', async (
   assert.deepEqual(await run(3, (ch) => ch.pages.push({ id: 301, name: 'Neu', chapter_id: 3 })), []);
 });
 
-test('Kapitel löschen in der Seitenleiste: neuer Inhalt während der Rückfrage bricht ab', async () => {
+test('Kapitel löschen im Seitenbaum: neuer Inhalt während der Rückfrage bricht ab', async () => {
   const { treeContextMenuMethods } = await import('../../public/js/book/tree-context-menu.js');
   const run = async (single, pages, during) => {
     const gone = [];

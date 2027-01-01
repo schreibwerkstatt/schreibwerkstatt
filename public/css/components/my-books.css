@@ -23,7 +23,7 @@
 /* ── Tabelle ─────────────────────────────────────────────────────────────── */
 /* Grundform `.data-table.data-table--dense` (components/data-table.css), Zahlen
    `.num`. Abweichung: kein Umbruch und oben ausgerichtet (Zweitzeilen stehen
-   unter dem Wert). Elf Spalten passen neben der Seitenleiste nicht in die
+   unter dem Wert). Elf Spalten passen neben dem Seitenbaum nicht in die
    Kartenbreite: die Tabelle scrollt im `.table-scroll`, die Aktions-Spalte
    klebt rechts (unten). */
 .mybooks-table th,

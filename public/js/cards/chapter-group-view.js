@@ -5,13 +5,15 @@
 // In Alpine.data spreaden; braucht `memoMethods` (card-memo.js). Einträge tragen
 // `id` und `kapitel: [{ chapter_id, name }]`.
 import { chapterRef, groupByChapter, ungrouped, groupByChapterItem } from '../chapter-groups.js';
+import { isSearching } from '../search-rank.js';
 
 /** Grundansicht in `Alpine.store('catalogUi')[scope]`, pro Buch gemerkt (FILTER_SCOPES). */
 export const CHAPTER_VIEW_DEFAULTS = Object.freeze({ groupByChapter: false });
 
 /** `scope`: Feld im Store catalogUi. `listOf(card)`: gefilterte, sortierte Liste.
+ *  `queryOf()`: Suchtext der Karte (die Liste steht dann nach Treffergüte).
  *  `offered(card)`: ob die Karte die Gruppierung gerade anbietet. */
-export function chapterGroupViewMethods(scope, listOf, offered = () => true) {
+export function chapterGroupViewMethods(scope, listOf, queryOf, offered = () => true) {
   const view = () => Alpine.store('catalogUi')[scope];
   return {
     kapitelGruppiert() { return !!view().groupByChapter; },
@@ -19,10 +21,11 @@ export function chapterGroupViewMethods(scope, listOf, offered = () => true) {
       const root = window.__app;
       const list = listOf(this);
       const grouped = this.kapitelGruppiert();
-      return this._memo('kapitelAnsicht', [list, grouped, root._chapterLabelMap, root._chapterIdOrderMap], () => (grouped
+      const ranked = isSearching(queryOf());
+      return this._memo('kapitelAnsicht', [list, grouped, ranked, root._chapterLabelMap, root._chapterIdOrderMap], () => (grouped
         ? groupByChapter(list, x => chapterRef((x.kapitel || []).map(k => k.chapter_id), {
           labelOf: id => root._kapitelLabel(id), idxOf: id => root._chapterIdIdx(id),
-        }))
+        }), undefined, { ranked })
         : ungrouped(list)));
     },
     kapitelListe() { return this._kapitelAnsicht().list; },

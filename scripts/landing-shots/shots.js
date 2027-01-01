@@ -406,7 +406,7 @@ async function captureAll({ base, seed, outDir }) {
     // Identität setzen wir vorher, sonst öffnet beim ersten Laden das
     // Namens-Modal und verdeckt genau den Teil, den der Screenshot zeigen soll.
     // Breiter Viewport: ab 1100 px stellt der Leser die Kommentare als
-    // Seitenleiste neben den Text (Google-Docs-Stil) — genau die Ansicht, die
+    // Kommentarleiste neben den Text (Google-Docs-Stil) — genau die Ansicht, die
     // «Kommentare hängen an der Textstelle» erzählt.
     const readerCtx = await browser.newContext({ viewport: { width: 1400, height: 1000 }, deviceScaleFactor: 2 });
     await readerCtx.addInitScript(() => {

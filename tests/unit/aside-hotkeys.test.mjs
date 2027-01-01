@@ -99,10 +99,61 @@ test('⌘/Strg+Shift+7: zwischen den zwei letzten Leisten, gesperrte übersprung
   assert.deepEqual(opened, ['ideen', 'chat'], 'zweites Mal ohne Vorgeschichte');
 });
 
+// «Kontinuität» geht beim Abschnittswechsel mit, auch auf einen Abschnitt ohne
+// Befunde, und der Chat bleibt neben einem leer gelöschten Text: öffnen dürfte man
+// beide dort nicht, hinkommen und schliessen schon.
+test('Eine offene Leiste bleibt per Kürzel erreichbar, auch wenn sie nicht neu aufgehen dürfte', async () => {
+  const focused = [], toggled = [];
+  const doc = { activeElement: null, querySelector: (sel) => ({ sel, contains: () => false, closest: () => sel }) };
+  const root = {
+    ...asideHotkeyMethods, showEditorCard: true, focusActive: false, currentPage: { id: 1 },
+    asideSlot: 'chat', asideSecond: 'kontinuitaet', showChatCard: true, kontinuitaetAsideVisible: true,
+    canOpenPageAside: () => false, toggleChatCard() { toggled.push('chat'); },
+    focusPageAside(s) { focused.push(s); }, returnFromAside() {},
+  };
+  globalThis.document = doc;
+  try {
+    doc.activeElement = { closest: () => '#partial-chat .chat-input' };
+    await root.goLastAside();
+    assert.deepEqual(focused, ['kontinuitaet'], 'Sprung in die andere Hälfte');
+    const input = doc.activeElement = { closest: () => null };
+    doc.querySelector = (sel) => (sel === 'dialog[open]' ? null : input);
+    const e = { ctrlKey: true, shiftKey: true, code: 'Digit1', preventDefault() { this.prevented = true; } };
+    root.handleAsideHotkey(e);
+    assert.ok(e.prevented);
+    await null;
+    assert.deepEqual(toggled, ['chat'], 'aus dem Eingabefeld: schliessen');
+    root.showChatCard = false;
+    const shut = { ...e, prevented: false };
+    root.handleAsideHotkey(shut);
+    assert.ok(!shut.prevented, 'zu und gesperrt: weiterhin nichts');
+  } finally { delete globalThis.document; }
+});
+
 test('⌘/Strg+Shift+Punkt: gross, wieder zurück; ohne offene Leiste geht die letzte gross auf', async () => {
   const root = { ...asideHotkeyMethods, editorColumnOpen: true, asideZoom: false, async goLastAside() { this.editorColumnOpen = true; } };
   await root.toggleAsideZoom(); assert.equal(root.asideZoom, true);
   await root.toggleAsideZoom(); assert.equal(root.asideZoom, false);
   root.editorColumnOpen = false;
   await root.toggleAsideZoom(); assert.equal(root.asideZoom, true);
+});
+
+test('gehaltene Taste und offener Dialog: die Leisten bleiben, wie sie sind', () => {
+  const calls = [];
+  const root = {
+    ...asideHotkeyMethods, canOpenPageAside: () => true,
+    openPageAsideFromKeyboard(s) { calls.push(s); }, goLastAside() { calls.push('last'); }, toggleAsideZoom() { calls.push('zoom'); },
+  };
+  const press = (code, o = {}) => {
+    const e = { ctrlKey: true, shiftKey: true, code, preventDefault() { this.prevented = true; }, ...o };
+    root.handleAsideHotkey(e);
+    return !!e.prevented;
+  };
+  const codes = ['Digit1', 'Digit2', 'Digit9', 'Digit0', 'Digit7', 'Period'];
+  for (const c of codes) assert.ok(press(c, { repeat: true }), `${c}: auch gehalten nicht an den Browser`);
+  assert.deepEqual(calls, []);
+  globalThis.document = { querySelector: (sel) => (sel === 'dialog[open]' ? {} : null) };
+  for (const c of codes) press(c);
+  delete globalThis.document;
+  assert.deepEqual(calls, []);
 });

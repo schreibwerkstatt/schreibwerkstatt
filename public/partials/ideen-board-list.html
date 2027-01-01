@@ -2,7 +2,8 @@
      ideen-board.html; Scope = ideenBoardCard, Logik ideen-board/list.js).
      Derselbe Bestand nach demselben Filter wie das Raster, flach als Tabelle:
      Ort in Buch-Reihenfolge, Stufe, Alter. Sammelaktionen wirken nur auf die
-     ausgewaehlten SICHTBAREN Zeilen. -->
+     ausgewaehlten SICHTBAREN Zeilen. Zeilen gibt es nur in dieser Ansicht, Karten
+     nur im Raster: sonst baute jedes Oeffnen beides auf. -->
 <div class="ideen-list-wrap" x-show="!loading && isListView() && listRows().length > 0" x-cloak>
   <!-- Auswahl-Leiste (DESIGN.md „Auswahl-Leiste", selection-bar.js): die Haken
        stehen in der Tabelle immer, die Leiste erscheint ab der ersten Markierung. -->
@@ -26,7 +27,8 @@
 
   <table class="data-table ideen-list"
          x-data="sortableTable({
-           rows: () => listRows(),
+           rows: () => isListView() ? listRows() : [],
+           query: () => query,
            defaultKey: 'laneIndex',
            persistKey: 'ideenBoard.list',
            types: { laneIndex: 'number', statusRank: 'number', created: 'date', statusAt: 'date', due: 'date', text: 'string' },
@@ -56,7 +58,7 @@
           </td>
           <td class="ideen-list-place">
             <template x-if="r.idee.page_id != null">
-              <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: r.idee.page_id }"></button>
+              <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: r.idee.page_id, snippet: r.idee.passage?.quote }"></button>
             </template>
             <template x-if="r.idee.page_id == null && r.idee.chapter_id != null">
               <button type="button" class="entity-ref" x-entity-ref="{ type: 'kapitel', id: r.idee.chapter_id }"></button>

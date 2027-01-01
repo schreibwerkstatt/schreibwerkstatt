@@ -55,6 +55,8 @@ export const HOTKEYS = {
   pageReference: { mod: true, shift: true, key: '9' },
   // Leiste kurz gross: hängt am Spaltengriff neben dem Editor (aside-resize.js).
   asideZoom:     { mod: true, shift: true, key: '.' },
+  // Höhe zweier Leisten übereinander, drei Stufen reihum (app/pane-hotkeys.js).
+  asideSplit:    { mod: true, key: 'F6' },
   // Seitenbaum aus-/einblenden (app/pane-hotkeys.js).
   sidebarToggle: { mod: true, shift: true, key: ',' },
   // «Abschnitt daneben»; Blättern und Tauschen gelten mit dem Fokus auf dem Text der Leiste.

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { isOpenChatHotkey, handleOpenChatHotkey, bookChatHotkeyMethods } from '../../public/js/chat/chat-open-hotkey.js';
+import { isOpenChatHotkey, handleOpenChatHotkey, handleLeaveChatKey, bookChatHotkeyMethods } from '../../public/js/chat/chat-open-hotkey.js';
 
 const ev = (over = {}) => ({
   code: 'Digit1', key: '+', ctrlKey: true, metaKey: false, shiftKey: true, altKey: false,
@@ -29,17 +29,26 @@ test('Panel zu → öffnen; offen mit Fokus anderswo → nur hineinspringen', as
   const a = panel({ active: card });
   await handleOpenChatHotkey(ev(), a.deps);
   assert.deepEqual(a.calls, ['toggle']);
-  assert.equal(a.origin.el, card);
   const b = panel({ open: true, active: card });
   await handleOpenChatHotkey(ev(), b.deps);
   assert.deepEqual(b.calls, ['focus']);
+  assert.equal(b.origin.el, card);
 });
 
-test('Fokus im Eingabefeld → schliessen, Fokus zurück an die alte Stelle', async () => {
-  const { calls, deps, origin } = panel({ open: true, active: 'field' });
-  origin.el = { isConnected: true, focus: () => calls.push('back') };
+test('Fokus im Eingabefeld → schliessen', async () => {
+  const { calls, deps } = panel({ open: true, active: 'field' });
   await handleOpenChatHotkey(ev(), deps);
-  assert.deepEqual(calls, ['toggle', 'back']);
+  assert.deepEqual(calls, ['toggle']);
+});
+
+test('Esc gilt nur im Eingabefeld des offenen Chats', () => {
+  const { deps } = panel({ open: true, active: 'field' });
+  for (const o of [{ target: {} }, { target: deps.input(), isComposing: true }, { target: deps.input(), defaultPrevented: true }]) {
+    const e = ev({ key: 'Escape', ...o });
+    deps.origin.el = { isConnected: true, getClientRects: () => assert.fail('kein Rücksprung') };
+    handleLeaveChatKey(e, deps);
+    assert.ok(deps.origin.el);
+  }
 });
 
 test('gehaltene oder schon verbrauchte Taste löst nichts aus', async () => {

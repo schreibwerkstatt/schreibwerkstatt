@@ -1,4 +1,4 @@
-// Kapitel-Hierarchie in Sidebar und Nachbar-Karten: Kennzahlen am Kapitelkopf
+// Kapitel-Hierarchie im Seitenbaum und Nachbar-Karten: Kennzahlen am Kapitelkopf
 // rechnen am echten Baum-Item ueber den ganzen Unterbaum (nie an der gefilterten
 // Kopie der Suche), Labels kommen aus der Kapitel-Label-Map, und der
 // Strukturstand zieht den Baum nur bei echter Abweichung nach.

@@ -169,6 +169,9 @@ test('Ablage: Bild überlebt das Löschen des Herkunfts-Abschnitts und verschwin
   const row = (await srv.api('POST', `/stash/${bookId}`, { html: figure(src), page_id: pageIdOf(page) })).json;
   const own = imgIdIn(row.html);
   assert.ok(own && own !== src, 'Passage zeigt auf ihre eigene Kopie');
+  const [entry] = (await srv.api('GET', `/stash/${bookId}?q=legende`)).json.entries;
+  assert.deepEqual([entry.images, entry.image_count, entry.captions, entry.preview, entry.chars],
+    [[{ src: `/content/page-image/${own}`, alt: 'A' }], 1, 'Legende', '', 0], 'Liste nennt das Bild, die Suche findet die Legende');
 
   await cs.deletePage(pageIdOf(page), reqCtx());
   assert.equal(pageImages.getPageImage(src), undefined);
@@ -236,6 +239,9 @@ test('Ablage: Löschen rückgängig, mehrere auf einmal, nur im eigenen Buch und
   assert.deepEqual(del.json.ids, [a, b], 'nur was hier lag');
   assert.deepEqual(await list(), [c]);
   assert.deepEqual(await list(other.bookId), [foreign]);
+  const count = (as) => srv.api('GET', `/stash/${bookId}/count`, null, { as });
+  assert.deepEqual((await count(VIEWER)).json, { count: 1 }, 'Gelöschtes und fremde Bücher zählen nicht');
+  assert.equal((await count(STRANGER)).status, 403);
   assert.equal((await srv.api('GET', `/stash/${bookId}/${a}`)).status, 404);
   assert.equal((await srv.api('PATCH', `/stash/${bookId}/${a}`, { note: 'x' })).status, 404);
   assert.equal((await srv.api('DELETE', `/stash/${bookId}/${a}`)).status, 404);

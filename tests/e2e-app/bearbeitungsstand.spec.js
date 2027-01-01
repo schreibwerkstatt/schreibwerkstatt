@@ -1,7 +1,7 @@
 // Bearbeitungsstand gegen die ECHTE App (docs/bearbeitungsstand.md): Setzen per
 // Rechtsklick im Seitenbaum, Anzeige an Abschnitt + Kapitelkopf, Kachel in der
 // Buchübersicht. Hier statt im Harness, weil der Weg Root (Kontextmenü,
-// tree/edit-status.js), Store, Sidebar-Template und Server zusammen braucht.
+// tree/edit-status.js), Store, Seitenbaum-Template und Server zusammen braucht.
 
 const { test, expect } = require('@playwright/test');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard.js');

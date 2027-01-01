@@ -93,7 +93,7 @@ export function charsToNormseiten(chars) {
   return Math.round((n / CHARS_PER_NORMSEITE) * 10) / 10;
 }
 
-// Kompakte Zeichen-Plakette der Sidebar/Editor-Leisten: unter 1000 die genaue
+// Kompakte Zeichen-Plakette des Seitenbaums/Editor-Leisten: unter 1000 die genaue
 // Zahl, darueber auf Tausender gerundet mit Tilde. Die EINHEIT kommt als
 // Parameter herein (`t('bookstats.unit.z')` — de „Z", en „c"); ohne das stand
 // sie in fuenf Templates als Literal „Z" und blieb in der englischen UI deutsch,
@@ -123,7 +123,7 @@ export function aggregateLiveBookStats(tokEsts) {
 // Live-Σ nur, wenn sie das GANZE Buch abdeckt — sonst `null`, und der Aufrufer
 // faellt auf den Cron-Snapshot zurueck. `tokEsts` fuellt sich nach einem
 // Buchwechsel schrittweise (Cache-Treffer, dann Hintergrund-Abgleich, dann
-// sichtbare Sidebar-Zeilen); eine Teilsumme sieht aus wie ein Buch, das
+// sichtbare Seitenbaum-Zeilen); eine Teilsumme sieht aus wie ein Buch, das
 // geschrumpft ist, und ergaebe im Heute-Ring und in der 7-Tage-Bilanz einen
 // grossen negativen Tag. Summiert wird ueber `pages` (die Seiten des Buchs),
 // nicht ueber alle Keys: ein Eintrag einer inzwischen geloeschten Seite zaehlt

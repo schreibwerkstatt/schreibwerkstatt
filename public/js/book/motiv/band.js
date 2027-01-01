@@ -7,7 +7,7 @@
 // OB, nicht WO. Rein rückwärtsgewandt/überwachend, nie generativ im Text.
 //
 // Kein eigener Datenpfad: occChapters [{ chapterId, n }] kommt aus GET /motifs
-// (getGraph), die Kapitel-Reihenfolge + Namen aus dem geladenen Sidebar-Tree.
+// (getGraph), die Kapitel-Reihenfolge + Namen aus dem geladenen Seitenbaum.
 
 import { fetchJson } from '../../utils.js';
 import { isSelectedBook } from '../../cards/book-guard.js';
@@ -28,7 +28,7 @@ export const bandMethods = {
     if (next === 'graph') this.$nextTick(() => { this.renderMotivGraph(); this.fitGraph(); });
   },
 
-  // Kapitel in Lesereihenfolge (depth-first) aus dem Sidebar-Tree — nur echte
+  // Kapitel in Lesereihenfolge (depth-first) aus dem Seitenbaum — nur echte
   // Kapitel (keine Solo-Seiten-Pseudo-Kapitel; occChapters kennt nur echte
   // chapter_ids, Top-Level-Seiten fallen server-seitig raus).
   // `name` ist das Auswertungs-Label mit Kapitelnummer (app-ui.js#_kapitelLabel),

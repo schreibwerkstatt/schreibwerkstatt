@@ -5,7 +5,7 @@ import { dateInsertIndex, diaryDayKey } from '../diary-date.js';
 
 // Struktur-Pflege des Seitenbaums ohne Reload: frisch angelegte Abschnitte
 // einhaengen, den ersten Abschnitt eines neuen Kapitels anlegen, ein geloeschtes
-// Kapitel entfernen. Konsumenten: Sidebar-Kontextmenue (tree-context-menu.js)
+// Kapitel entfernen. Konsumenten: Seitenbaum-Kontextmenue (tree-context-menu.js)
 // und Kapitel-Anlage (tree/load.js#createChapter). `this` = die Alpine-Komponente.
 
 export const treeStructureMethods = {
@@ -19,7 +19,7 @@ export const treeStructureMethods = {
     // Das Kapitel im LEBENDEN Baum aufloesen: zwischen Nachschlagen und
     // Einhaengen liegen Namensdialog und Server-Roundtrip, und der leise Nachzug
     // (tree/catchup.js) kann nav.tree in der Zeit durch neue Objekte ersetzen.
-    // Am alten Objekt fehlte der Abschnitt in der Sidebar.
+    // Am alten Objekt fehlte der Abschnitt im Seitenbaum.
     const item = this._findTreeChapter?.(chapterItem.id) || chapterItem;
     // Hat der Nachzug den Abschnitt schon aus dem Server-Baum geholt, nicht
     // doppelt einhaengen (doppelter x-for-Key, doppelte Zeile).
@@ -58,7 +58,7 @@ export const treeStructureMethods = {
     this._bumpTreeRev();
     this._rebuildTreeOrderMaps();
     // Kapitel (und alle Vorfahren) aufklappen, sonst springt der Editor auf
-    // eine Seite, die in der Sidebar unsichtbar unter einem zugeklappten
+    // eine Seite, die im Seitenbaum unsichtbar unter einem zugeklappten
     // Parent haengt.
     for (let cur = item; cur; cur = cur.parent_id ? this._findTreeChapter(cur.parent_id) : null) {
       cur.open = true;
@@ -99,7 +99,7 @@ export const treeStructureMethods = {
 
   // Buch aus lauter Ein-Abschnitt-Kapiteln (tree/stats.js#
   // _bookUsesSingleSectionChapters): zum neuen Kapitel entsteht der erste
-  // Abschnitt gleich mit — gleichnamig, also eine Sidebar-Zeile ohne Doppel-
+  // Abschnitt gleich mit — gleichnamig, also eine Seitenbaum-Zeile ohne Doppel-
   // Ueberschrift — und oeffnet sich. Sonst kostete jedes Kapitel einen zweiten
   // Schritt mit zweiter Namensabfrage. Scheitert nur dieser Teil, bleibt das
   // leere Kapitel stehen; ein Klick darauf fuehrt wie immer zum Anlegen.
@@ -126,7 +126,7 @@ export const treeStructureMethods = {
 
   // Umbenanntes Kapitel in den Store spiegeln: Name am Baum-Item, die
   // `chapterName`-Aliase seiner Abschnitte (Palette, Editorkopf, Filter) und die
-  // namens-keyenden Sortier-Indexe. SSoT fuer beide Umbenenn-Wege — Sidebar
+  // namens-keyenden Sortier-Indexe. SSoT fuer beide Umbenenn-Wege — Seitenbaum
   // (tree-context-menu.js#renameChapterById) und Buchorganizer
   // (book-organizer/crud.js#_doRenameChapter). Kein Event: das setzt der Aufrufer
   // (der Organizer darf sich nicht selbst neu rendern, das kostete den Fokus).

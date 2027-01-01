@@ -66,9 +66,31 @@ test('ereignisse: Figurenspuren zeigen jedes Ereignis, Jahreszahl schränkt ein'
   await chip.locator('.chip-remove').click();
   await expect(card.locator('.gz-item')).toHaveCount(23);
 
+  // Esc leert die Suche, auch solange das verzögerte x-model den Text noch nicht kennt.
+  const search = card.locator('.filter-search-input');
+  await search.fill('Früh');
+  await expect(card.locator('.gz-item')).toHaveCount(1);
+  await search.pressSequentially('x');
+  await search.press('Escape');
+  await page.waitForTimeout(300); // Verzögerung des x-model abwarten
+  await expect(search).toHaveValue('');
+  await expect(card.locator('.gz-item')).toHaveCount(23);
+
   // Undatiertes lässt sich von der Liste aus in der Grafik zeigen.
   await card.locator(`.gz-item[data-event-id="${id - 1}"] .gz-datum`).click();
   await expect(card.locator('.gz-ev--selected')).toHaveAttribute('data-ev-index', '22');
+
+  // Kennt der Katalog die Auftritte, stehen die Figuren unter dem Kapitel des ersten.
+  const namen = await page.evaluate(() => {
+    const ids = [...window.__app._chapterIdOrderMap.keys()].slice(0, 2);
+    window.Alpine.store('catalog').figuren = [
+      { id: 'Anna', name: 'Anna', kapitel: [{ chapter_id: ids[1], haeufigkeit: 1 }] },
+      { id: 'Ben', name: 'Ben', kapitel: [...ids].reverse().map(chapter_id => ({ chapter_id, haeufigkeit: 1 })) },
+    ];
+    return ids.map(id => window.__app._kapitelLabel(id));
+  });
+  expect(namen).toHaveLength(2);
+  await expect(card.locator('.gz-plot-label')).toHaveText(['übrige', namen[0], 'Ben', namen[1], 'Anna']);
 });
 
 test('ereignisse: Ansicht «Ereigniszeit und Textstellen», Zoom und Pfeiltasten', async ({ page }) => {

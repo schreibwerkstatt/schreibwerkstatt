@@ -26,7 +26,7 @@
 import { analyzeStyleText, STYLE_KINDS } from '../../shared/style-analysis.js';
 import { STYLE_WORD_RE } from '../../shared/sentence-split.js';
 import { highlightRegistry, registerHighlight } from '../shared/highlights.js';
-import { locateOffsets } from './entities.js';
+import { locateOffsets } from '../../shared/dom-text.js';
 import { HL_KEYS as LT_HL_KEYS } from '../../cards/editor-spellcheck/categories.js';
 import { CITE_SEL } from '../../sources/cite-html.js';
 import { XREF_SEL } from '../../xrefs/xref-html.js';

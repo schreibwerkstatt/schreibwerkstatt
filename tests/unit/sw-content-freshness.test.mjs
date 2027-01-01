@@ -278,7 +278,7 @@ test('Ohne no-cache bleibt es bei SWR — die Ansage ist eine Ausnahme, keine Um
 
 // ── Nachzug nach Revalidierung ────────────────────────────────────────────
 // Stale-While-Revalidate liefert den Cache-Stand an die UI und die Netzantwort
-// nur in den Cache. Ohne Meldung erfaehrt die schon gerenderte Sidebar davon nie
+// nur in den Cache. Ohne Meldung erfaehrt der schon gerenderte Seitenbaum davon nie
 // — deshalb zeigt der erste Reload den Baum vom letzten Besuch und erst der
 // zweite den aktuellen. Genau das ist das gemeldete „ich muss zu oft reloaden".
 

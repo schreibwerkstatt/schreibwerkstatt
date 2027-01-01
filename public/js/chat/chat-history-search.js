@@ -1,6 +1,7 @@
-// Alpine.data('chatHistorySearch') — Suche im eigenen Verlauf, verschachtelt in
-// die Verlaufs-Sektion aller fünf Chats (`chatHistorySearch('page'|'book'|
-// 'research'|'plot'|'ideen')`), Markup: partials/chat-history-search.html.
+// Alpine.data('chatHistorySearch') — «Frühere Gespräche» aller fünf Chats: die
+// Liste in Schritten (list-window.js) und die Suche im eigenen Verlauf.
+// `chatHistorySearch('page'|'book'|'research'|'plot'|'ideen', <label>SessionList())`,
+// Markup: partials/chat-history.html.
 // Server: GET /chat/search/:book_id (Wortlaut + Bedeutung, docs/chats.md#suche-im-verlauf).
 //
 // Ein Klick lädt das Gespräch über die Lade-Methode der umgebenden Karte
@@ -19,6 +20,7 @@
 
 import { fetchJson } from '../utils.js';
 import { tFetchError } from '../i18n.js';
+import { listWindowState, listWindowMethods } from '../list-window.js';
 
 const MIN_CHARS = 2;
 // Chat-Art → Lade-Methode der Karte (makeChatMethods: `load${label}Session`).
@@ -27,10 +29,14 @@ const LOAD_METHOD = {
   plot: 'loadPlotChatSession', ideen: 'loadIdeenChatSession',
 };
 const DEBOUNCE_MS = 350;
+const PAGE = 5; // Gespräche je Schritt
 
 export function registerChatHistorySearch() {
   if (typeof window === 'undefined' || !window.Alpine) return;
-  window.Alpine.data('chatHistorySearch', (kind) => ({
+  window.Alpine.data('chatHistorySearch', (kind, sessionList) => ({
+    sessionList,
+    ...listWindowState(PAGE),
+    ...listWindowMethods,
     histKind: LOAD_METHOD[kind] ? kind : 'page',
     histQuery: '',
     // Suche läuft/steht statt der Gesprächsliste. Gesetzt in onHistInput, NACH dem
@@ -45,9 +51,31 @@ export function registerChatHistorySearch() {
     _histGen: 0,
     _histTimer: null,
     _histEl: null,
+    _histHidden: null,
 
-    init() { this._histEl = this.$el; },
-    destroy() { clearTimeout(this._histTimer); },
+    init() {
+      this._histEl = this.$el;
+      // Chat geschlossen: beim nächsten Öffnen steht die Liste wieder am Anfang, ohne alte Suche.
+      const card = this.$el.closest('.card--chat');
+      if (!card || typeof ResizeObserver === 'undefined') return;
+      this._histHidden = new ResizeObserver(() => {
+        if (card.getClientRects().length) return;
+        Object.assign(this, listWindowState(PAGE));
+        this.clearHistSearch();
+      });
+      this._histHidden.observe(card);
+    },
+
+    // Gewählt: eine Leiste scrollt als Ganzes, das Gespräch steht über der Liste.
+    _showConversation() {
+      this._histEl?.closest('.card--chat')?.scrollTo({ top: 0 });
+    },
+    openHistSession(id) {
+      this._showConversation();
+      return this.sessionList.load(id);
+    },
+
+    destroy() { clearTimeout(this._histTimer); this._histHidden?.disconnect(); },
 
     onHistInput() {
       clearTimeout(this._histTimer);
@@ -63,7 +91,7 @@ export function registerChatHistorySearch() {
     _holdHistHeight() {
       const el = this._histEl;
       if (this.histActive || !el) return;
-      el.style.setProperty('--hist-hold-h', `${el.offsetHeight}px`);
+      el.style.setProperty('--hist-hold-h', `${el.getBoundingClientRect().height}px`);
       el.classList.add('chat-hist-active');
     },
 
@@ -135,6 +163,7 @@ export function registerChatHistorySearch() {
     },
 
     async openHistHit(hit) {
+      this._showConversation();
       const opts = { jumpToMsgId: hit.message_id };
       if (this.histKind !== 'page') return this[LOAD_METHOD[this.histKind]](hit.session_id, opts);
       const root = window.__app;

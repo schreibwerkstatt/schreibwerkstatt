@@ -1,6 +1,15 @@
 @layer components {
-/* Suche im Chat-Verlauf (partials/chat-history-search.html) — alle fünf
+/* «Frühere Gespräche» (partials/chat-history.html) samt Suche — alle fünf
    Chats. Grundform der Treffer-Zeile ist .chat-session-item (chat.css), die Suchzeile .filter-bar (card-blocks.css); hier nur die Abweichungen. */
+
+.chat-history-title {
+  font-size: var(--font-size-xs);
+  font-weight: var(--fw-regular);
+  color: var(--color-muted);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-caps);
+  margin-bottom: var(--space-6);
+}
 
 /* Sitzt direkt über der Gesprächsliste: kein Trennstrich, kleiner Abstand. */
 .chat-hist-search {
@@ -15,17 +24,9 @@
 .chat-hist-search .filter-search-wrap .filter-search-input { width: 100%; }
 
 /* Während der Suche steht die Sektion still (chat-history-search.js
-   #_holdHistHeight): mindestens so hoch wie die Gesprächsliste davor. In der
-   Leiste (eigener Scroll, aside-split.css) feste Höhe und reservierter Balken —
-   sonst wandern Suchfeld und Zeilenbreite mit jeder Trefferzahl. */
+   #_holdHistHeight): mindestens so hoch wie die Gesprächsliste davor.
+   In der Leiste feste Höhe mit eigenem Scroll: layout/aside-split.css. */
 .chat-hist-active { min-height: var(--hist-hold-h, 0); }
-@media (min-width: 1280px) {
-  .aside-split--on .aside-split-aside .chat-hist-active {
-    height: 30dvh;
-    min-height: 0;
-    scrollbar-gutter: stable;
-  }
-}
 
 /* Alte Treffer bleiben gedimmt stehen, bis die neuen da sind (verzögert wie
    .search-results--stale: eine schnelle Antwort dimmt nicht). */
