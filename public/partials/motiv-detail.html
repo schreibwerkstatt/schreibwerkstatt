@@ -18,9 +18,9 @@
                   :aria-label="$app.t('motiv.motif.backToList')">
             <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-left"/></svg>
           </button>
-          <input type="text" class="motiv-name-input" x-model="editName" data-spellcheck="spelling"
-                 :aria-label="$app.t('motiv.motif.name')"
-                 @keydown.enter="$enter($event, () => saveMotifEdit())">
+          <textarea class="motiv-name-input" rows="1" x-model="editName" x-fit-height="editName" data-spellcheck="spelling"
+                    :aria-label="$app.t('motiv.motif.name')"
+                    @keydown.enter="$enter($event, () => saveMotifEdit())"></textarea>
           <button type="button" class="icon-btn icon-btn--ghost" @click="deleteMotif(selectedMotif())"
                   :data-tip="$app.t('motiv.motif.delete')" :aria-label="$app.t('motiv.motif.delete')">
             <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
@@ -59,8 +59,8 @@
         <template x-if="detailHost === 'outline'">
           <div class="motiv-field">
             <label class="motiv-field-label" :for="$id('fld4')" x-text="$app.t('motiv.motif.name')"></label>
-            <input type="text" class="motiv-inline-input motiv-name-input" x-model="editName" data-spellcheck="spelling" :id="$id('fld4')"
-                   @keydown.enter="$enter($event, () => saveMotifEdit())">
+            <textarea class="motiv-inline-input motiv-name-input" rows="1" x-model="editName" x-fit-height="editName" data-spellcheck="spelling" :id="$id('fld4')"
+                      @keydown.enter="$enter($event, () => saveMotifEdit())"></textarea>
           </div>
         </template>
         <div class="motiv-field">

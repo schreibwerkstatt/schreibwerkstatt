@@ -13,9 +13,9 @@
                   :aria-label="$app.t(detailHost === 'outline' ? 'motiv.outline.collapse' : 'motiv.theme.backToList')">
             <svg class="icon" aria-hidden="true"><use :href="detailHost === 'outline' ? '/icons.svg#chevron-up' : '/icons.svg#arrow-left'"/></svg>
           </button>
-          <input type="text" class="motiv-name-input motiv-theme-name-input" x-model="editThemeName" data-spellcheck="spelling"
-                 :aria-label="$app.t('motiv.theme.name')"
-                 @keydown.enter="$enter($event, () => saveThemeEdit())">
+          <textarea class="motiv-name-input motiv-theme-name-input" rows="1" x-model="editThemeName" x-fit-height="editThemeName" data-spellcheck="spelling"
+                    :aria-label="$app.t('motiv.theme.name')"
+                    @keydown.enter="$enter($event, () => saveThemeEdit())"></textarea>
           <button type="button" class="icon-btn icon-btn--ghost" @click="deleteTheme(selectedTheme())"
                   :data-tip="$app.t('motiv.graph.menu.deleteTheme')" :aria-label="$app.t('motiv.graph.menu.deleteTheme')">
             <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>

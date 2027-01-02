@@ -6,6 +6,7 @@
 import { fetchJson, sendJson } from '../../utils.js';
 import { bookStill, isSelectedBook } from '../../cards/book-guard.js';
 import { rebaseDraft, changedFields, pickFields, sameField } from '../../utils/draft-base.js';
+import { singleLineName } from '../../utils/text-clip.js';
 import { focusWhenVisible } from '../../utils/focus-when-visible.js';
 import { syncFilterUsage } from '../../filter-usage.js';
 import { THEME_COLOR_KEYS, defaultThemeColorKey } from './graph.js';
@@ -104,7 +105,7 @@ export const crudMethods = {
   async _saveThemeEditNow() {
     const t = this.selectedTheme();
     if (!t || !this.themeDirty()) return;
-    const name = (this.editThemeName || '').trim();
+    const name = singleLineName(this.editThemeName).trim();
     if (!name) { this.errorMessage = window.__app.t('motiv.error.nameRequired'); return; }
     this.busy = true;
     const form = { editThemeName: this.editThemeName, editThemeBeschreibung: this.editThemeBeschreibung };
@@ -352,7 +353,7 @@ export const crudMethods = {
     if (!m || !this.motifDirty()) return;
     const coreDirty = this._coreDirty();
     const linksDirty = this.linksDirty();
-    const name = (this.editName || '').trim();
+    const name = singleLineName(this.editName).trim();
     if (coreDirty && !name) { this.errorMessage = window.__app.t('motiv.error.nameRequired'); return; }
     const triggers = this._bufferTriggerTerms();
     const triggersChanged = !sameField(triggers, m.trigger_terms || []);

@@ -33,22 +33,32 @@ export function fitTextareaHeight(el) {
   if (h > 0) el.style.height = (h + el.offsetHeight - el.clientHeight) + 'px';
 }
 
-// Hält die gemessene Höhe (`fit`: eine der beiden Messungen oben) richtig, wenn sich der Umbruch ohne
-// Eingabe ändert: neue Feldbreite (Gerät gedreht, Nachbar im Kopf eingeblendet,
-// Karte erst jetzt sichtbar) und nachgeladene Schrift — letztere ändert die
-// Breite des Feldes nicht. Gibt das Aufräumen zurück.
+// Direktive `x-fit-height` (app/register-cards.js): hält die gemessene Höhe
+// (`fit`: eine der beiden Messungen oben) richtig. Gemessen wird bei Eingabe,
+// bei Fokus/Blur (Polster), bei neuer Feldbreite (Gerät gedreht, Nachbar im
+// Kopf eingeblendet, Karte erst jetzt sichtbar) und nach dem Laden einer
+// Schrift — letzteres ändert die Breite des Feldes nicht. Den Blur-Handler des
+// Feldes, der den Wert zurücksetzen kann, deckt die Messung im nächsten Frame.
+// Setzt Code den Wert, misst die Direktive über ihren Ausdruck.
 export function keepTextareaHeight(el, fit = fitTextareaHeight) {
   let width = 0;
+  const refit = () => { if (width) fit(el); };
+  const onBlur = () => { refit(); requestAnimationFrame(refit); };
   const sizes = new ResizeObserver(() => {
     if (el.offsetWidth === width) return;
     width = el.offsetWidth;
-    if (width) fit(el);
+    refit();
   });
-  const refit = () => { if (width) fit(el); };
   sizes.observe(el);
+  el.addEventListener('input', refit);
+  el.addEventListener('focusin', refit);
+  el.addEventListener('blur', onBlur);
   document.fonts?.addEventListener('loadingdone', refit);
   return () => {
     sizes.disconnect();
+    el.removeEventListener('input', refit);
+    el.removeEventListener('focusin', refit);
+    el.removeEventListener('blur', onBlur);
     document.fonts?.removeEventListener('loadingdone', refit);
   };
 }

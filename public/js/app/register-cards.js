@@ -158,14 +158,17 @@ export function registerAppMagics() {
   // Magic `$enter($event, () => …, { multiline? })` — Enter als Absenden in
   // Textfeldern mit IME-Guard (public/CLAUDE.md «Enter in Textfeldern»).
   Alpine.magic('enter', () => handleEnterKey);
-  // Magic `$fitHeight()` — Auto-Grow-Höhe der aktuellen Textarea inkl. Rahmen
-  // (utils/textarea.js#fitTextareaHeight). Für Felder, deren Polster beim Fokus
-  // wechselt: auch an @focus/@blur hängen. Gehört zusammen mit `x-fit-height`
-  // am selben Feld: misst nach, wenn Feldbreite oder Schrift sich ändern.
-  // `.auto` für Felder mit CSS `field-sizing` (misst nur, wo es fehlt).
-  Alpine.magic('fitHeight', (el) => () => fitTextareaHeight(el));
-  Alpine.directive('fit-height', (el, { modifiers }, { cleanup }) => cleanup(
-    keepTextareaHeight(el, modifiers.includes('auto') ? autosizeTextarea : fitTextareaHeight)));
+  // Direktive `x-fit-height="wert"` — Textarea so hoch wie ihr Inhalt
+  // (utils/textarea.js#keepTextareaHeight); der Ausdruck ist der angezeigte Wert
+  // und misst neu, wenn Code ihn setzt. `.auto` für Felder mit CSS
+  // `field-sizing` (misst nur, wo es fehlt).
+  Alpine.directive('fit-height', (el, { expression, modifiers }, { evaluateLater, effect, cleanup }) => {
+    const fit = modifiers.includes('auto') ? autosizeTextarea : fitTextareaHeight;
+    cleanup(keepTextareaHeight(el, fit));
+    if (!expression) return;
+    const value = evaluateLater(expression);
+    effect(() => value(() => Alpine.nextTick(() => fit(el))));
+  });
   // Magic `$clampNeeded($height, long)` — gehört der Text gekappt? Aus x-resize am
   // inneren Textelement (utils/text-clamp.js).
   Alpine.magic('clampNeeded', (el) => (height, prev) => measureClamp(el, height, prev));

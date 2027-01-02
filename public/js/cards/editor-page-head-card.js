@@ -26,6 +26,7 @@
 // Felder über den Selbst-Ref `window.__editorPageHeadCard` nach (`headFlush`) —
 // beim Schliessen per Tastatur entfernt Alpine das Feld, ohne dass `@blur` läuft.
 
+import { handleEnterKey } from '../utils/keys.js';
 import { EVT } from '../events.js';
 import { fetchJson, sendJson } from '../utils/net.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
@@ -129,7 +130,10 @@ export function registerEditorPageHeadCard() {
     },
 
     headFields() { return HEADLINE_HEAD_FIELDS; },
-    headIsLong(feld) { return HEADLINE_LONG_FIELDS.includes(feld); },
+    /** Enter beendet Dachzeile und Titel (einzeilig); im Lead bleibt er Umbruch. */
+    headKeydown(feld, ev) {
+      if (!HEADLINE_LONG_FIELDS.includes(feld)) handleEnterKey(ev, () => ev.target.blur());
+    },
     headFieldLabel(feld) { return window.__app.t(fieldLabelKey(feld)); },
 
     /** Steht im Lesemodus überhaupt etwas da? Ein leerer Kopf soll dort keinen

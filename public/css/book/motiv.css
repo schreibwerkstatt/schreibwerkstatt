@@ -187,12 +187,22 @@
 .motiv-editor-titlerow .motiv-name-input {
   flex: 1;
   min-width: 0;
+  box-sizing: border-box;
   padding: var(--space-2xs) var(--space-xs);
-  border-color: transparent;
+  border: var(--border-thin) solid transparent;
   border-radius: var(--radius-none);
   background: transparent;
+  color: var(--color-text);
+  font-size: var(--font-size-base);
   font-weight: var(--fw-semibold);
+  line-height: var(--lh-tight);
 }
+/* iOS zoomt beim Fokus in Felder unter 16px (wie form-elements.css). */
+@media (max-width: 768px) {
+  .motiv-editor-titlerow .motiv-name-input { font-size: var(--font-size-reading); }
+}
+/* Ein langer Name umbricht; die Höhe misst `x-fit-height`. */
+.motiv-name-input { resize: none; overflow: hidden; }
 .motiv-editor-titlerow .motiv-name-input:hover { border-color: var(--color-border); }
 .motiv-editor-titlerow .motiv-name-input:focus { border-color: var(--color-border-focus); background: var(--color-bg); outline: none; }
 .motiv-field-label {

@@ -199,12 +199,9 @@
      0: jede Verschiebung zwischen Lese- und Eingabe-Form wäre ein Sprung beim
      Moduswechsel.
 
-     Der Vorfahr-Selektor ist NÖTIG, nicht Kosmetik: components/card-form/
-     form-elements.css gibt jedem `input[type="text"]` Rahmen, Radius und
-     Padding (0,1,1) und schlüge eine blosse Klasse (0,1,0). Der Lead entkommt
-     dem nur, weil er ein `textarea` ist — verlassen kann man sich darauf nicht.
-     Gleiche Lage wie bei `.card-title--input`, das denselben span-artigen Satz
-     braucht. */
+     Der Vorfahr-Selektor hebt die Regel über die generischen Feld-Regeln aus
+     components/card-form/form-elements.css (`textarea:focus`, 0,1,1), die eine
+     blosse Klasse schlügen. */
   .page-head .page-head__input {
     display: block;
     width: 100%;

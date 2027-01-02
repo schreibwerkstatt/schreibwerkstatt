@@ -1,0 +1,16 @@
+{
+  "version": "7.8.7",
+  "date": "2027-01-02",
+  "entries": [
+    {
+      "kind": "behoben",
+      "de": "Notebook-Editor: Lange Titel und Dachzeilen über dem Text brechen beim Bearbeiten jetzt um, statt am rechten Rand zu verschwinden. Du siehst sie ganz, so wie in der Leseansicht.",
+      "en": "Notebook editor: long titles and kickers above the text now wrap while you edit instead of disappearing at the right edge. You see them in full, just as in the reading view."
+    },
+    {
+      "kind": "behoben",
+      "de": "Motiv-Werkstatt: Lange Namen von Motiven und Themen sind beim Bearbeiten ganz lesbar. Das Feld wächst mit dem Text, Enter speichert wie bisher.",
+      "en": "Motif workshop: long motif and theme names are fully readable while you edit them. The field grows with the text, and Enter still saves."
+    }
+  ]
+}

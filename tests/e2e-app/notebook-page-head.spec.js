@@ -397,6 +397,14 @@ test.describe('Notebook: Titel-Kopf des Beitrags', () => {
     // warnt, das Speichern läuft trotzdem.
     await expect(page.locator(`${HEAD} .page-head__field--titel .page-head__count`))
       .toHaveClass(/page-head__count--zulang/);
+    // Der lange Titel umbricht wie in der Leseansicht, statt am Rand hinauszulaufen.
+    const titel = page.locator(`${HEAD} #page-head-titel`);
+    await expect.poll(() => titel.evaluate(el =>
+      el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight), 'Titel ganz lesbar').toBe(true);
+    // Titel und Dachzeile bleiben einzeilige Werte: Enter verlässt das Feld.
+    await titel.press('Enter');
+    await expect(titel).not.toBeFocused();
+    await expect(titel).toHaveValue(zulang);
     await page.locator(`${HEAD} #page-head-dachzeile`).click();
     await expect
       .poll(async () => (await headlineOf(page, pageId))?.titel, { timeout: 5000 })

@@ -25,14 +25,8 @@
       <template x-if="currentPage && canEdit()">
         <textarea class="card-title card-title--input" rows="1"
                   :value="currentPage.name"
-                  x-fit-height
-                  x-init="const fit = () => $nextTick(() => $fitHeight());
-                          fit();
-                          $watch('currentPage?.id', fit);
-                          $watch('currentPage?.name', fit);"
-                  @input="$fitHeight()"
-                  @focusin="$fitHeight()"
-                  @blur="$fitHeight(); renameCurrentPage($event)"
+                  x-fit-height="currentPage?.name"
+                  @blur="renameCurrentPage($event)"
                   @keydown.enter="$enter($event, () => $event.target.blur())"
                   :disabled="editMode || focusActive"
                   autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other"

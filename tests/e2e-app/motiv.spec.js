@@ -9,6 +9,13 @@ const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 test.describe.configure({ mode: 'serial' });
 
+// Ein langer Name umbricht im Feld, statt am Rand hinauszulaufen.
+const LONG_NAME = 'Das verlassene Haus am Fluss und die immer wiederkehrende Erinnerung an den letzten gemeinsamen Sommer, '.repeat(3).trim();
+async function expectFullyReadable(field) {
+  await expect.poll(() => field.evaluate(el =>
+    el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight), 'langer Name ganz lesbar').toBe(true);
+}
+
 test('Motiv-Werkstatt: anlegen, verknüpfen, Graph — ohne Konsolenfehler', async ({ page }) => {
   const guard = attachConsoleGuard(page);
   await bootApp(page);
@@ -286,7 +293,15 @@ test('Motiv-Werkstatt: Baum im Panel öffnet Motive, Zurück hebt die Graph-Mark
     'unter seinem Thema').toHaveCount(1);
 
   await row.locator('.motiv-tree-name').click();
-  await expect(page.locator('.motiv-panel .motiv-editor .motiv-name-input')).toHaveValue('Baum-Motiv');
+  const nameInput = page.locator('.motiv-panel .motiv-editor .motiv-name-input');
+  await expect(nameInput).toHaveValue('Baum-Motiv');
+  await nameInput.fill(LONG_NAME);
+  await expectFullyReadable(nameInput);
+  // Enter speichert; ein eingefügter Umbruch wird dabei ein Leerzeichen.
+  await nameInput.fill('Baum\nMotiv');
+  await nameInput.press('Enter');
+  await expect.poll(() => page.evaluate((id) =>
+    window.Alpine.$data(document.querySelector('.card--motiv')).motifById(id)?.name, ids.motifId)).toBe('Baum Motiv');
 
   await page.waitForFunction(() => !!window.Alpine.$data(document.querySelector('.card--motiv'))._motivNetwork, null, { timeout: 10000 });
   await page.locator('.motiv-panel .motiv-editor-titlerow .icon-btn').first().click();
@@ -332,6 +347,8 @@ test.describe('frischer Start', () => {
     await expect(nameInput).toHaveValue('Gliederung-Motiv');
     await expect(page.locator('.motiv-panel .motiv-editor'), 'nicht zugleich im Panel').toHaveCount(0);
 
+    await nameInput.fill(LONG_NAME);
+    await expectFullyReadable(nameInput);
     await nameInput.fill('Gliederung umbenannt');
     await page.locator('.motiv-outline-filter .filter-search-input').click(); // Klick daneben
     await page.waitForFunction((id) => {
@@ -404,6 +421,8 @@ test('Motiv-Werkstatt: Konstellation baut weder Gliederung noch geschlossene Far
   await page.evaluate(() => window.Alpine.$data(document.querySelector('.card--motiv')).setMotivView('outline'));
   await page.locator('.motiv-outline-group .motiv-outline-name--theme', { hasText: thema }).click();
   const detail = page.locator('.motiv-outline-detail');
+  await detail.locator('.motiv-theme-name-input').fill(LONG_NAME);
+  await expectFullyReadable(detail.locator('.motiv-theme-name-input'));
   await detail.locator('.motiv-theme-name-input').fill('Farb-Entwurf');
   await detail.locator('.color-picker__swatch').click();
   const picked = page.waitForResponse(r => r.request().method() === 'PATCH' && r.url().includes('/motifs/themes/'));
