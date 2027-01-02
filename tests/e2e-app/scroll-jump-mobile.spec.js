@@ -12,7 +12,13 @@ const { bootApp, selectSeededBook } = require('./_helpers/app');
 test.use({ viewport: { width: 360, height: 740 }, hasTouch: true });
 
 async function runPalette(page, query) {
-  await page.evaluate(() => window.dispatchEvent(new CustomEvent('palette:open')));
+  // Die Palette zieht zuletzt benutzte Karten vor, und die Nutzung hängt am Konto,
+  // das sich alle Specs des Shards teilen: ohne Leeren träfe «Figuren» nach einem
+  // Spec der Figuren-Werkstatt deren Karte.
+  await page.evaluate(() => {
+    window.__app.recentFeatureKeys = [];
+    window.dispatchEvent(new CustomEvent('palette:open'));
+  });
   const input = page.locator('.palette-input');
   await expect(input).toBeVisible();
   await input.fill(query);
