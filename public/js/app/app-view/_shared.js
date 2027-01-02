@@ -66,7 +66,7 @@ const SHOW_LOAD_WAIT_MS = 250;
 // blendet über ihr eigenes `cardFadeIn` ein.
 //
 // Aufgenommen wird nur die alte Ansicht im Hauptbereich (Name hier, Blende in
-// layout/twocolumn.css): sie blendet über der neuen aus, die neue steht schon echt
+// layout/view-switch.css): sie blendet über der neuen aus, die neue steht schon echt
 // darunter und blendet per `cardFadeIn` ein. Was die Transition aufnimmt, nimmt bis zu
 // ihrem Ende keinen Klick an: weder das Fenster noch die neue Karte gehören darum hinein.
 // Was fest über dem Hauptbereich liegt, braucht ein eigenes Bild über der alten Ansicht.

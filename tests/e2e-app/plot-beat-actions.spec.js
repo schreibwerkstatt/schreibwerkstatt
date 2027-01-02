@@ -6,7 +6,7 @@
 // (Textstellen-Chip, Konflikt-Warnung) — der Klick aufs Chip traf dann das
 // Löschen-Icon. Der ⋯-Knopf steht darum im Fluss der Zeile. Gegen die echte App,
 // weil die Mechanik am vollen CSS hängt (components/hover-reveal.css + plot/board.css).
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 
 // Akt + Beat anlegen; der Akt fällt am Ende wieder weg (seine Beats per CASCADE).
 async function seedBeat(page, titel, status = 'geplant') {

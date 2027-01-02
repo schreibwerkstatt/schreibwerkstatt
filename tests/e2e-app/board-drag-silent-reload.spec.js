@@ -7,7 +7,7 @@
 // wartet es, bis losgelassen und gespeichert ist (sortable-dnd.js#dragIdle).
 // Zwei Zeitpunkte je Karte: zwischen Druecken und Zugbeginn (SortableJS startet
 // erst nach 5 px) und mitten im Zug.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const PREFIX = 'E2E-Halt ';

@@ -11,7 +11,7 @@
 // damit ungetestet. Hier werden die Endpoints per Route-Interception befüllt,
 // sodass alle fünf Tiles wirklich durch den Alpine-Template-Baum laufen.
 
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_helpers/warm-app');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
 
 // Die Kapitel-IDs des Seed-Buchs stehen erst zur Laufzeit fest; die Mocks

@@ -1,7 +1,7 @@
 // Verifiziert die SortableJS-Beat-DnD der Plot-Werkstatt end-to-end gegen die echte
 // App (Smoke-Layer): Board per API seeden, Beat per Drag umsortieren, persistierte
 // sort_order prüfen. Deckt den Drag-Pfad ab, den der reine Card-Open-Smoke nicht testet.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 
 test('plot: Beat per SortableJS-Drag umsortieren persistiert', async ({ page }) => {
   await page.goto('/');

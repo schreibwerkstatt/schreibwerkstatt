@@ -107,6 +107,26 @@ test('Namens-Autovervollständigung: Default aus, nur boolesch', async () => {
   assert.equal((await srv.api('GET', '/me/settings')).json.name_autocomplete, false);
 });
 
+test('Fensteraufteilung: feldweise zusammengeführt, Ungültiges fällt weg, null setzt zurück', async () => {
+  const layout = async () => (await srv.api('GET', '/me/settings')).json.layout;
+  const patch = (v) => srv.api('PATCH', '/me/settings', { layout: v });
+  assert.deepEqual(await layout(), {}, 'Default');
+
+  assert.equal((await patch({ sidebarWidth: 340, sidebarHidden: true })).status, 200);
+  // Zweites Gerät ändert nur die Höhe: die Breite bleibt.
+  await patch({ asideStackTop: 62.5, fremd: 1, asideWidth: 'breit' });
+  assert.deepEqual(await layout(), { sidebarWidth: 340, asideStackTop: 62.5, sidebarHidden: true });
+  const cfg = await srv.api('GET', '/config');
+  assert.deepEqual(cfg.json.userSettings.layout, await layout());
+  assert.deepEqual((await srv.api('GET', '/me/settings', undefined, { as: OIDC })).json.layout, {}, 'anderes Konto');
+
+  await patch({ sidebarWidth: null, sidebarHidden: null });
+  assert.deepEqual(await layout(), { asideStackTop: 62.5 });
+  assert.equal((await patch([1])).json.params.field, 'layout');
+  await patch(null);
+  assert.equal(db.prepare('SELECT layout_json AS v FROM app_users WHERE email = ?').get(LOCAL).v, null);
+});
+
 test('Stilmarkierungen: Default aus, normalisiert, fremde Keys bleiben, null setzt zurück', async () => {
   const d = (await srv.api('GET', '/me/settings')).json.style_marks;
   assert.equal(d.enabled, false, 'Default aus');

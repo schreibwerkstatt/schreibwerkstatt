@@ -1,3 +1,4 @@
+import { boardChatOpen } from './board-chat.js';
 import { makeChatMethods } from './chat-base.js';
 import { escHtml, renderChatMarkdown } from '../utils.js';
 import {
@@ -26,7 +27,7 @@ export { installResearchChatAskBridge, RESEARCH_CHAT_ASK_PENDING } from './resea
 // SearXNG (Gate: lib/research-chat-gate.js, Suchweg: lib/websearch#webSearchMode).
 
 export const researchChatMethods = {
-  // toggleResearchChat kommt aus makeChatMethods (openProp).
+  // toggleResearchChat kommt aus makeChatMethods (`board`).
 
   // Vorbelegte Frage aus einer anderen Oberfläche (Event `research-chat:ask`,
   // research-chat-ask.js) übernehmen: Panel auf, NEUE Session, Eingabefeld
@@ -36,7 +37,7 @@ export const researchChatMethods = {
   async _consumeResearchChatAsk() {
     const ask = takePendingResearchAsk(window.Alpine?.store('nav')?.selectedBookId);
     if (!ask) return;
-    if (!this.researchChatOpen) await this.toggleResearchChat();
+    if (!boardChatOpen('recherche')) await this.toggleResearchChat();
     await this.prepareResearchChatDraft(ask.question);
   },
 
@@ -88,7 +89,7 @@ export const researchChatMethods = {
     label: 'ResearchChat',
     emptyText: () => ['recherche.chat.empty'],
     starters: ['recherche.chat.starter.fakten', 'recherche.chat.starter.orte', 'recherche.chat.starter.verlage'],
-    openProp: 'researchChatOpen',
+    board: 'recherche',
     inputSelector: '.research-chat-input',
     props: {
       sessions: 'researchChatSessions',

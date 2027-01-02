@@ -19,7 +19,9 @@ const shell = { boardChats: {}, asidePairFits: true, ablageColumnFits: true };
 const nav = { selectedBookId: 1, pages: [] };
 globalThis.Alpine = { store: (name) => ({ shell, nav }[name]) };
 
-const { asideMethods, ASIDE_PAIR_MQ, ABLAGE_COLUMN_MQ } = await import('../../public/js/app/app-view/aside.js');
+const { asideMethods } = await import('../../public/js/app/app-view/aside.js');
+const { ASIDE_PAIR_MQ, ABLAGE_COLUMN_MQ, mirrorLayoutMq, layoutFits } = await import('../../public/js/app/layout-mq.js');
+layoutFits('asidePairFits'); layoutFits('ablageColumnFits');
 const { rootGetterDescriptors } = await import('../../public/js/app/app-root-getters.js');
 const { ablagePanelMethods } = await import('../../public/js/ablage/ablage-panel.js');
 const { rememberPageView } = await import('../../public/js/app/page-view-memory.js');
@@ -40,13 +42,13 @@ function root(state) {
     ...asideMethods, ...ablagePanelMethods, asideRecent: [], showEditorCard: true, ideenScope: 'page',
     currentPage: { id: 1 }, lektoratFindings: [], $store: { shell, nav },
     canReview: () => true, canOpenPageAside: () => true, _ensurePartial: async () => true, t: (k) => k,
-    focusPageAside() {}, returnFromAside() {}, _focusMainPane() {},
+    closeStaleDrawer() {}, focusPageAside() {}, returnFromAside() {}, _focusMainPane() {},
   };
   for (const k of GETTERS) Object.defineProperty(r, k, rootGetterDescriptors[k]);
   FIELDS.forEach((k, i) => { r[k] = state[i]; });
   for (const q of queries.values()) q.on = [];
   setWidth(state[5]);
-  r._initAsidePair();
+  mirrorLayoutMq(shell, { onChange: (f) => r._onLayoutMq(f) });
   return r;
 }
 const stateOf = (r) => [...FIELDS.map(k => r[k] ?? null), width()];
@@ -151,4 +153,58 @@ test('Jede Aktion aus jedem erreichbaren Zustand hält die Regeln der Leiste ein
   assert.deepEqual([...faults].map(([f, way]) => `${f}: ${way}`), []);
   // Schrumpft der Suchraum, prüft der Rundgang nichts mehr.
   assert.ok(paths.size > 250 && steps > 4000, `${paths.size} Zustände, ${steps} Schritte`);
+});
+
+// ── Übrige Ansichten und Seitenbaum (app/window-layout.js) ──────────────────
+
+const { asideLayout, treeMode } = await import('../../public/js/app/window-layout.js');
+const FITS = {
+  breit: { pairFits: true, ablageColumnFits: true, besideFits: true },
+  niedrig: { pairFits: false, ablageColumnFits: false, besideFits: true },
+  mittel: { pairFits: false, ablageColumnFits: true, besideFits: false },
+  schmal: { pairFits: false, ablageColumnFits: false, besideFits: false },
+};
+
+test('Boards und Kapitelbewertung: eine Spalte, nur mit offener Leiste halbierbar, Ablage sonst oben rechts', () => {
+  const ablage = { ablageOpen: true, ablageShown: true, ablageOnTop: false };
+  for (const view of ['plot', 'ideen', 'recherche', 'kapitel']) {
+    const open = view === 'kapitel' ? { slot: 'ideen', ideenScope: 'chapter', ablageOnTop: true } : { chatOpen: true };
+    for (const [name, fit] of Object.entries(FITS)) {
+      const at = (x) => asideLayout({ view, slot: null, second: null, ideenScope: 'page', ...fit, ...x });
+      const beside = ['breit', 'niedrig'].includes(name) ? view : null;
+      assert.deepEqual([at({}).beside, at({}).stacked, at({}).ablage], [null, null, null], `${view} ${name}: nichts offen`);
+      assert.equal(at(open).beside, beside, `${view} ${name}: Leiste daneben`);
+      assert.equal(at(open).stacked, null);
+      assert.deepEqual([at(ablage).ablage, at(ablage).beside], ['top', null], `${view} ${name}: Ablage allein bekommt keine Spalte`);
+      const both = at({ ...ablage, ...open });
+      assert.deepEqual([both.ablage, both.stacked, both.beside, both.top],
+        name === 'breit' ? [view, view, view, 'ablage'] : ['top', null, beside, 'ablage'], `${view} ${name}: beides`);
+    }
+  }
+  const other = asideLayout({ view: null, slot: null, second: null, chatOpen: true, ...ablage, ...FITS.breit });
+  assert.deepEqual([other.ablage, other.beside, other.stacked], ['top', null, null], 'Karte ohne Leiste');
+});
+
+test('Seitenbaum: Platz geht vor Wahl, ohne Buch gibt es ihn nicht', () => {
+  const at = (x) => treeMode({ has: true, narrow: false, bookEditor: false, away: false, hidden: false, ...x });
+  assert.equal(at({}), 'column');
+  assert.equal(at({ hidden: true }), 'hidden');
+  for (const why of ['narrow', 'bookEditor', 'away']) {
+    for (const hidden of [false, true]) assert.equal(at({ [why]: true, hidden }), 'drawer', `${why}, ausgeblendet: ${hidden}`);
+    assert.equal(at({ [why]: true, has: false }), 'none');
+  }
+  const solo = asideLayout({ view: 'notebook', slot: null, second: null, ideenScope: 'page', ablageOpen: true, ablageShown: true, ...FITS.mittel });
+  assert.deepEqual([solo.solo, solo.treeAway, solo.beside], [true, true, 'notebook']);
+});
+
+test('Seitenbaum weicht für die Befundliste nur, wenn eine Spalte daneben steht und es ihm an Platz fehlt', () => {
+  const base = { view: 'notebook', slot: 'chat', second: 'ideen', ideenScope: 'page', findings: true, findingsNeedTree: true, ...FITS.breit };
+  const away = (x) => asideLayout({ ...base, ...x }).treeAway;
+  assert.equal(away({}), true);
+  assert.equal(away({ slot: null, second: null, ablageOpen: true, ablageShown: true }), true, 'auch neben der Ablage');
+  assert.equal(away({ findings: false }), false, 'Prüfmodus zu');
+  assert.equal(away({ findingsNeedTree: false }), false, 'Platz reicht oder reichte auch ohne Baum nicht');
+  assert.equal(away({ slot: null, second: null }), false, 'keine Leiste');
+  assert.equal(away({ view: 'plot', chatOpen: true }), false, 'andere Ansicht');
+  assert.equal(away(FITS.mittel), false, 'Leiste steht unter dem Text');
 });

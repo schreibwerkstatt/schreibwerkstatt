@@ -29,6 +29,12 @@
 const fs = require('fs');
 const path = require('path');
 
+//
+// Ohne `SMOKE_SHARD` reserviert der Lauf lokal selbst eine freie Nummer
+// (scripts/test-ports.js): mehrere Sitzungen starten nebeneinander, ohne sich
+// abzusprechen. Die Worker erben sie ueber die Umgebung und reservieren nie selbst.
+const AUTO_SHARD = !process.env.SMOKE_SHARD && !process.env.CI && !process.env.TEST_WORKER_INDEX;
+if (AUTO_SHARD) process.env.SMOKE_SHARD = String(require('./scripts/test-ports').claimShards());
 const SHARD = Number(process.env.SMOKE_SHARD) || 0;
 const ENGINES = (process.env.SMOKE_ENGINES || 'chromium,firefox').split(',');
 const SUFFIX = SHARD ? `-s${SHARD}` : '';
@@ -36,6 +42,14 @@ const DB = `./tests/.tmp/smoke${SUFFIX}.db`;
 const PORT = 8766 + SHARD * 2;
 const DB_FF = `./tests/.tmp/smoke-firefox${SUFFIX}.db`;
 const PORT_FF = 8767 + SHARD * 2;
+// Reservierte Nummern wechseln je Lauf; ihre DBs blieben sonst alle liegen.
+if (AUTO_SHARD) {
+  process.on('exit', () => {
+    for (const db of [DB, DB_FF]) {
+      for (const s of ['', '-wal', '-shm', '.migration-lock']) fs.rmSync(path.join(__dirname, db) + s, { force: true });
+    }
+  });
+}
 
 // Eigene Wegwerf-DB fuer den Testprozess selbst: Specs duerfen Server-Module laden
 // (word-review.spec.js → DOCX-Export → db/connection). Ohne das oeffnen sie die
@@ -106,7 +120,7 @@ module.exports = {
     // Server-Start. Ein wiederverwendeter Rest-Server haelt die vom Vorlauf
     // vollgeschriebene DB, und die Specs, die exakte Zeilen des gemeinsamen
     // Seeds zaehlen, scheitern dann an fremdem Zustand. Ist der Port belegt,
-    // bricht Playwright lieber laut ab (Rest-Server beenden: lsof -i :8766).
+    // bricht Playwright lieber laut ab (nur bei von Hand gesetztem SMOKE_SHARD moeglich).
     // Kein dedizierter Health-Endpoint — in LOCAL_DEV_MODE liefert `/` die SPA
     // (Auth-Guard via Dev-Session gebypasst), reicht als Readiness-Signal.
     ENGINES.includes('chromium') && {

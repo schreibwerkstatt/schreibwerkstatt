@@ -4,7 +4,7 @@
 //  - Einstellungen/Neuanlage: Rückfrage; Esc bleibt samt Eingabe UND URL
 //  - Buchwechsel: die Rückfrage kommt, solange das alte Buch gewählt ist
 //  - Tab schliessen: der Browser warnt
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, ensureSecondBook, postJson, selectSeededBook } = require('./_helpers/app');
 
 const dialog = (page) => page.locator('#app-confirm-dialog');

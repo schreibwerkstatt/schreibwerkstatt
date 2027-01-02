@@ -7,7 +7,7 @@
 // WARUM DIESE SCHICHT: das Zusammenspiel aus klickbarer Zeile, x-entity-ref-
 // Direktive und Seitenbaum sieht nur die gebootete App.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook, focusUntilItSticks } = require('./_helpers/app');
 
 test('Split-Revision: Badge + Verweis auf die andere Hälfte, Klick springt dorthin', async ({ page }) => {

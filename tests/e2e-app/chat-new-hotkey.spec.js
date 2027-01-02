@@ -4,7 +4,7 @@
 // WARUM DIESE SCHICHT: das Kürzel hängt am Window-Listener jeder Karte und an
 // deren echter Sichtbarkeit — nur die gebootete App zeigt, dass genau der offene
 // Chat reagiert.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const CHATS = [

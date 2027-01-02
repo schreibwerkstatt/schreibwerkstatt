@@ -5,7 +5,7 @@
 // «Regeln» (user-settings-rules.html): ausgeblendete Stilmarkierungs-
 // Kategorien (global + je Buch) und «Wieder einschalten».
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, reboot } = require('./_helpers/app');
 
 const WORDS = ['Zwerglingx', 'Zwergling', 'Zwerglings'];

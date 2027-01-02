@@ -11,12 +11,9 @@
 //      ausserhalb Fokus räumt saveEdit editMode + Listener auf.
 //  I4  resetPage Reset-Reihenfolge: exitFocusMode → _stopAutosave → resetChat
 //      → editMode/editDirty=false → checkDone=false.
-//  I5  Chat-Snapshot: chat-base#onVisible schreibt _checkDoneBeforeChat = checkDone
-//      bevor checkDone auf false gesetzt wird.
-//  I6  Verlässt die Leiste den Seiten-Chat (Schliessen oder Ablösung durch
-//      Ideen/Referenz), restauriert `_setAside` checkDone aus
-//      _checkDoneBeforeChat, wenn Findings vorhanden; alle Leisten-Toggles
-//      laufen darüber.
+//  I5  Chat und Prüfmodus stehen nebeneinander: weder der Abschnitts-Chat noch das
+//      Wechseln der Leiste fasst checkDone an, ein Verlaufseintrag schliesst den Chat nicht.
+//  I6  Alle Leisten-Toggles laufen über `_setAside`.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -127,49 +124,26 @@ test('I4: resetPage hält Reset-Reihenfolge: focus → autosave → chat → edi
     'editMode=false vor checkDone=false (Lektorat-State zuletzt)');
 });
 
-// ── I5: Seiten-Chat-onShow Snapshot-Reihenfolge ─────────────────────────────
-// Nur der Seiten-Chat (chat-card.js) verbirgt die Findings; die geteilte
-// chat-base.js fasst checkDone nicht an (Buch-/Recherche-Chat liegen nicht
-// neben dem Editor).
-test('I5: chat-card#onShow snapshotet checkDone bevor es auf false geht', () => {
-  const src = read('public/js/cards/chat-card.js');
-  const m = src.match(/onShow:\s*async\s*\(\)\s*=>\s*\{[\s\S]*?\n        \}/);
-  assert.ok(m, 'onShow gefunden');
-  const body = m[0];
-  assert.doesNotMatch(read('public/js/chat/chat-base.js'), /checkDone/,
-    'chat-base.js (alle drei Chats) darf den Lektorat-State nicht anfassen');
-
-  const pSnapshot = body.search(/root\._checkDoneBeforeChat\s*=\s*root\.checkDone/);
-  const pClear    = body.search(/root\.checkDone\s*=\s*false/);
-  assert.ok(pSnapshot >= 0 && pClear >= 0, 'Snapshot+Clear vorhanden');
-  assert.ok(pSnapshot < pClear,
-    'Snapshot von checkDone MUSS vor dem Clear erfolgen — sonst speichert wir den geräumten Wert');
+// ── I5: Chat und Prüfmodus nebeneinander ────────────────────────────────────
+test('I5: Chat und Leistenwechsel lassen den Prüfmodus stehen, der Verlauf den Chat', () => {
+  for (const f of ['public/js/cards/chat-card.js', 'public/js/chat/chat-base.js', 'public/js/app/app-view/aside.js']) {
+    assert.doesNotMatch(read(f), /checkDone\s*=[^=]/, f);
+  }
+  assert.doesNotMatch(read('public/js/book/history.js'), /showChatCard\s*=[^=]/);
 });
 
-// ── I6: Restore beim Verlassen des Seiten-Chats ─────────────────────────────
-test('I6: _setAside restauriert checkDone aus _checkDoneBeforeChat', () => {
-  const src = read('public/js/app/app-view.js');
-  const m = src.match(/_setAside\s*\(slot, second[^{]*\{[\s\S]*?\n  \}/);
-  assert.ok(m, '_setAside gefunden');
-  const body = m[0];
-  assert.match(body, /this\.asideSlot\s*===\s*'chat'\s*&&\s*slot\s*!==\s*'chat'/,
-    'Restore nur beim Verlassen des Chats');
-  assert.match(body, /_checkDoneBeforeChat\s*&&\s*this\.lektoratFindings/,
-    'Restore-Bedingung: nur wenn Snapshot true UND Findings vorhanden');
-  assert.match(body, /this\.checkDone\s*=\s*true/,
-    'Restore setzt checkDone wieder true');
-  assert.match(body, /this\._checkDoneBeforeChat\s*=\s*false/,
-    'Snapshot-Flag wird nach Restore zurückgesetzt');
-});
-
+// ── I6: ein Weg in die Leiste ───────────────────────────────────────────────
 test('I6: Leisten-Toggles belegen die Leiste nur über _setAside', () => {
   const src = read('public/js/app/app-view.js');
   // Öffnen und Schliessen haben je einen Weg (mit Bewegung, app/layout-move.js); beide enden in _setAside.
   const expected = {
     closeAside: [/this\._setAside\(/], _openAside: [/this\._setAside\(/],
-    ...Object.fromEntries(['toggleChatCard', 'toggleIdeenCard', 'toggleChapterIdeenCard', 'toggleReferenceCard']
+    ...Object.fromEntries(['toggleAside', 'toggleChapterIdeenCard']
       .map(name => [name, [/this\.closeAside\(/, /this\._openAside\(/]])),
   };
+  for (const [name, slot] of Object.entries({ toggleChatCard: 'chat', toggleIdeenCard: 'ideen', toggleReferenceCard: 'reference', toggleKontinuitaetAsideCard: 'kontinuitaet', toggleSectionPeekCard: 'peek' })) {
+    assert.ok(src.includes(`async ${name}() { return this.toggleAside('${slot}'); }`), `${name} geht über toggleAside`);
+  }
   for (const [name, calls] of Object.entries(expected)) {
     const m = src.match(new RegExp(`\\n  (?:async )?${name}\\s*\\([^)]*\\)\\s*\\{[\\s\\S]*?\\n  \\}`));
     assert.ok(m, `${name} gefunden`);

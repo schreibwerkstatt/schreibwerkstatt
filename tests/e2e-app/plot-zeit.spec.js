@@ -2,7 +2,7 @@
 // Zeit-Messung an der Karte, gestrichelter Zeit-Tag bei unverstandener Angabe,
 // „verstanden als" im Beat-Edit. Gegen die echte App, weil Plakette und Tag am
 // vollen CSS (plot/board.css + plot/zeit.css) und am echten Template hängen.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 
 test('plot: Zeit-Befund an der Karte, unverstandene Angabe, verstanden als', async ({ page }) => {
   await page.goto('/');
@@ -55,72 +55,76 @@ test('plot: Zeit-Befund an der Karte, unverstandene Angabe, verstanden als', asy
   }
 });
 
-test('plot: Durchsicht der Zeitvorschläge — Belege sichtbar, nur eindeutige vorausgewählt, ein Undo-Schritt', async ({ page }) => {
-  await page.goto('/');
-  await page.waitForFunction(() => window.__app && window.Alpine.store('nav').selectedBookId);
-  const bookId = await page.evaluate(() => window.Alpine.store('nav').selectedBookId);
-  const ids = await page.evaluate(async (bookId) => {
-    const post = (url, body) => fetch(url, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-    }).then(r => r.json());
-    const act = await post('/plot/acts', { book_id: bookId, name: 'Vorschlag-Akt' });
-    const a = await post('/plot/beats', { book_id: bookId, act_id: act.id, titel: 'Vorschlag-A', status: 'im_buch' });
-    const b = await post('/plot/beats', { book_id: bookId, act_id: act.id, titel: 'Vorschlag-B', status: 'im_buch' });
-    return { actId: act.id, a: a.id, b: b.id };
-  }, bookId);
+// Eigener Start: haengt am Ausgangsstand der Karte, den die geteilte App nicht zuruecksetzt.
+test.describe('eigener Start', () => {
+  test.use({ freshApp: true });
+  test('plot: Durchsicht der Zeitvorschläge — Belege sichtbar, nur eindeutige vorausgewählt, ein Undo-Schritt', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForFunction(() => window.__app && window.Alpine.store('nav').selectedBookId);
+    const bookId = await page.evaluate(() => window.Alpine.store('nav').selectedBookId);
+    const ids = await page.evaluate(async (bookId) => {
+      const post = (url, body) => fetch(url, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      }).then(r => r.json());
+      const act = await post('/plot/acts', { book_id: bookId, name: 'Vorschlag-Akt' });
+      const a = await post('/plot/beats', { book_id: bookId, act_id: act.id, titel: 'Vorschlag-A', status: 'im_buch' });
+      const b = await post('/plot/beats', { book_id: bookId, act_id: act.id, titel: 'Vorschlag-B', status: 'im_buch' });
+      return { actId: act.id, a: a.id, b: b.id };
+    }, bookId);
 
-  // Die Ableitung (beste Fundstelle → Ereignisse) ist serverseitig getestet; hier zählt
-  // die Oberfläche — darum die Vorschlagsliste gestubbt, PATCH/Undo echt.
-  await page.route('**/plot/zeit-vorschlaege?*', route => route.fulfill({
-    json: { vorschlaege: [
-      { beat_id: ids.a, zeit: '1999', page_id: 1, page_name: 'Das nächste Drama', n: 1, spread: 0, eindeutig: true,
-        belege: [{ datum: '1999', ereignis: 'Renate ist schwanger' }] },
-      { beat_id: ids.b, zeit: '1980–1999', page_id: 1, page_name: 'Das nächste Drama', n: 2, spread: 19, eindeutig: false,
-        belege: [{ datum: '1980', ereignis: 'Adrian wird Pfarrer' }, { datum: '1999', ereignis: 'Renate ist schwanger' }] },
-    ] },
-  }));
-
-  try {
-    await page.evaluate(() => window.__app.togglePlotCard());
-    await page.locator('.card--plot .plot-view-tabs .tabs-btn').nth(2).click();
-    await expect(page.locator('.card--plot .plot-zeit .plot-check-status')).toContainText('2 Zeitvorschläge');
-    // Alle Prüfungen teilen einen Kasten (.plot-fold) und einen Kopf (plot-check-head.html).
-    // Vor dem ersten Klick: der Zeiger auf einem Kopf färbt ihn (hover).
-    const boxes = await page.evaluate(() => ['.plot-zeit', '.plot-strang', '.plot-coverage', '.plot-abgleich', '.plot-konsistenz'].map(sel => {
-      const el = document.querySelector(`.card--plot ${sel}`);
-      const s = getComputedStyle(el);
-      const t = getComputedStyle(el.querySelector('.collapsible-toggle'));
-      return [s.borderTopWidth, s.borderTopStyle, s.borderTopColor, s.borderTopLeftRadius, s.backgroundColor,
-        s.padding, s.marginBottom, t.fontSize, t.color, t.padding].join(' | ');
+    // Die Ableitung (beste Fundstelle → Ereignisse) ist serverseitig getestet; hier zählt
+    // die Oberfläche — darum die Vorschlagsliste gestubbt, PATCH/Undo echt.
+    await page.route('**/plot/zeit-vorschlaege?*', route => route.fulfill({
+      json: { vorschlaege: [
+        { beat_id: ids.a, zeit: '1999', page_id: 1, page_name: 'Das nächste Drama', n: 1, spread: 0, eindeutig: true,
+          belege: [{ datum: '1999', ereignis: 'Renate ist schwanger' }] },
+        { beat_id: ids.b, zeit: '1980–1999', page_id: 1, page_name: 'Das nächste Drama', n: 2, spread: 19, eindeutig: false,
+          belege: [{ datum: '1980', ereignis: 'Adrian wird Pfarrer' }, { datum: '1999', ereignis: 'Renate ist schwanger' }] },
+      ] },
     }));
-    expect(boxes[0]).toContain('1px | solid');
-    expect(new Set(boxes).size, boxes.join('\n')).toBe(1);
-    await page.locator('.card--plot .plot-zeit .collapsible-toggle').click();
-    const review = page.locator('.card--plot .plot-zeit-review');
-    await expect(review).toBeVisible();
-    const rows = review.locator('.plot-zeit-review-row');
-    await expect(rows).toHaveCount(2);
-    await expect(rows.nth(0)).toContainText('Renate ist schwanger');
-    await expect(rows.nth(0).locator('.entity-ref--seite')).toContainText('Das nächste Drama');
-    // Nur der eindeutige Vorschlag ist vorausgewählt; der breite trägt den Hinweis.
-    await expect(rows.nth(0).locator('input[type=checkbox]')).toBeChecked();
-    await expect(rows.nth(1).locator('input[type=checkbox]')).not.toBeChecked();
-    // Je Zeile drei mögliche Hinweise (breit, andere Szene, ausserhalb Akt): hier nur «breit».
-    await expect(rows.nth(1).locator('.badge').filter({ visible: true })).toHaveText(['breit']);
-    await expect(rows.nth(0).locator('.badge').filter({ visible: true })).toHaveCount(0);
 
-    await review.locator('.plot-zeit-review-actions .btn-compact').first().click();
-    const zeitOf = id => page.evaluate(id => Alpine.$data(document.querySelector('.card--plot')).beats.find(b => b.id === id)?.zeit ?? null, id);
-    await expect.poll(() => zeitOf(ids.a)).toBe('1999');
-    expect(await zeitOf(ids.b)).toBeNull();
+    try {
+      await page.evaluate(() => window.__app.togglePlotCard());
+      await page.locator('.card--plot .plot-view-tabs .tabs-btn').nth(2).click();
+      await expect(page.locator('.card--plot .plot-zeit .plot-check-status')).toContainText('2 Zeitvorschläge');
+      // Alle Prüfungen teilen einen Kasten (.plot-fold) und einen Kopf (plot-check-head.html).
+      // Vor dem ersten Klick: der Zeiger auf einem Kopf färbt ihn (hover).
+      const boxes = await page.evaluate(() => ['.plot-zeit', '.plot-strang', '.plot-coverage', '.plot-abgleich', '.plot-konsistenz'].map(sel => {
+        const el = document.querySelector(`.card--plot ${sel}`);
+        const s = getComputedStyle(el);
+        const t = getComputedStyle(el.querySelector('.collapsible-toggle'));
+        return [s.borderTopWidth, s.borderTopStyle, s.borderTopColor, s.borderTopLeftRadius, s.backgroundColor,
+          s.padding, s.marginBottom, t.fontSize, t.color, t.padding].join(' | ');
+      }));
+      expect(boxes[0]).toContain('1px | solid');
+      expect(new Set(boxes).size, boxes.join('\n')).toBe(1);
+      await page.locator('.card--plot .plot-zeit .collapsible-toggle').click();
+      const review = page.locator('.card--plot .plot-zeit-review');
+      await expect(review).toBeVisible();
+      const rows = review.locator('.plot-zeit-review-row');
+      await expect(rows).toHaveCount(2);
+      await expect(rows.nth(0)).toContainText('Renate ist schwanger');
+      await expect(rows.nth(0).locator('.entity-ref--seite')).toContainText('Das nächste Drama');
+      // Nur der eindeutige Vorschlag ist vorausgewählt; der breite trägt den Hinweis.
+      await expect(rows.nth(0).locator('input[type=checkbox]')).toBeChecked();
+      await expect(rows.nth(1).locator('input[type=checkbox]')).not.toBeChecked();
+      // Je Zeile drei mögliche Hinweise (breit, andere Szene, ausserhalb Akt): hier nur «breit».
+      await expect(rows.nth(1).locator('.badge').filter({ visible: true })).toHaveText(['breit']);
+      await expect(rows.nth(0).locator('.badge').filter({ visible: true })).toHaveCount(0);
 
-    // Ein Undo-Schritt nimmt die Sammel-Übernahme zurück.
-    await page.evaluate(() => Alpine.$data(document.querySelector('.card--plot')).historyUndo());
-    await expect.poll(() => zeitOf(ids.a)).toBeNull();
-  } finally {
-    await page.unroute('**/plot/zeit-vorschlaege?*');
-    await page.evaluate((id) => fetch(`/plot/acts/${id}`, { method: 'DELETE' }), ids.actId);
-  }
+      await review.locator('.plot-zeit-review-actions .btn-compact').first().click();
+      const zeitOf = id => page.evaluate(id => Alpine.$data(document.querySelector('.card--plot')).beats.find(b => b.id === id)?.zeit ?? null, id);
+      await expect.poll(() => zeitOf(ids.a)).toBe('1999');
+      expect(await zeitOf(ids.b)).toBeNull();
+
+      // Ein Undo-Schritt nimmt die Sammel-Übernahme zurück.
+      await page.evaluate(() => Alpine.$data(document.querySelector('.card--plot')).historyUndo());
+      await expect.poll(() => zeitOf(ids.a)).toBeNull();
+    } finally {
+      await page.unroute('**/plot/zeit-vorschlaege?*');
+      await page.evaluate((id) => fetch(`/plot/acts/${id}`, { method: 'DELETE' }), ids.actId);
+    }
+  });
 });
 
 test('plot: Alters-Chip der Strang-Figur an der Karte', async ({ page }) => {

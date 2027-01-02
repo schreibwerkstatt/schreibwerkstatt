@@ -8,7 +8,7 @@
 //
 // Die App-Suite teilt EINEN Seed-Stand; ideen-board.spec.js erwartet vier
 // Spalten. Darum stellt dieses Spec die Stufen am Ende wieder auf alle vier.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const ALL = ['offen', 'in_arbeit', 'erledigt', 'verworfen'];

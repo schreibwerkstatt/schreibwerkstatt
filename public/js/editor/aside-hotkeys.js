@@ -30,27 +30,7 @@ import { passageFromRange } from '../book/idee-passage.js';
 import { focusWhenVisible } from '../utils/focus-when-visible.js';
 import { moveLayout } from '../app/layout-move.js';
 import { dialogOpen, focusMainContent, leaveSplitHandle } from '../app/pane-focus.js';
-
-const SLOT_BY_CODE = { Digit1: 'chat', Digit2: 'ideen', Digit9: 'reference', Digit0: 'peek' };
-
-// Eingabefeld der jeweiligen Leiste (partials/chat.html bzw. ideen.html).
-const INPUT_SEL = {
-  chat: '#partial-chat .chat-input',
-  ideen: '#ideen-card .ideen-input',
-  kontinuitaet: '#kontinuitaet-aside-card .kont-aside-scroll',
-  reference: '#reference-card .tabs-btn[aria-selected="true"]',
-  peek: '#section-peek-card .section-peek__body',
-  ablage: '#ablage-panel .ablage-scroll',
-};
-
-// Toggle je Leiste (Root-Methoden aus app-view/cards.js bzw. ideen).
-const TOGGLE_BY_SLOT = { chat: 'toggleChatCard', ideen: 'toggleIdeenCard', kontinuitaet: 'toggleKontinuitaetAsideCard', reference: 'toggleReferenceCard', peek: 'toggleSectionPeekCard' };
-
-// Leisten ohne Eingabefeld: der Fokus geht in die Liste bzw. auf den Reiter, kein Zitat.
-const LIST_SLOTS = new Set(['kontinuitaet', 'reference', 'peek']);
-
-// «Fokus schon in der Leiste», wo das Fokusziel nicht die ganze Leiste umfasst.
-const INSIDE_SEL = { reference: '#reference-card', peek: '#section-peek-card' };
+import { ASIDE_MODULES, asideModule } from '../app/aside-modules.js';
 
 // Textstelle, an die Esc und F6 zurückführen: die letzte Auswahl im Abschnittstext
 // (selectionchange). So findet auch der Weg über die Palette zurück, bei dem die
@@ -108,25 +88,19 @@ export function applyQuoteToInput(component, field, inputEl, selected) {
   });
 }
 
-const _focusInput = (slot) => focusWhenVisible(INPUT_SEL[slot]);
+const _focusInput = (slot) => focusWhenVisible(asideModule(slot).focus);
 
 export const asideHotkeyMethods = {
   // Darf die Leiste `slot` gerade per Tastatur/Palette auf? Dieselben
   // Bedingungen wie die Knöpfe in editor-page-actions.html.
   canOpenPageAside(slot) {
     if (!this.showEditorCard || !this.currentPage || this.focusActive) return false;
-    if (slot === 'chat') return !!this.canReview?.() && !this.currentPageEmpty;
-    if (slot === 'kontinuitaet') return this.$store.kontinuitaet.openCount(this.currentPage.id) > 0;
-    if (slot === 'peek') return (this.$store.nav.pages || []).length > 1;
-    return slot === 'ideen' || slot === 'reference';
+    return !!asideModule(slot)?.canOpen?.(this);
   },
 
   _asideOpen(slot) {
-    if (slot === 'chat') return !!this.showChatCard;
-    if (slot === 'kontinuitaet') return !!this.kontinuitaetAsideVisible;
-    if (slot === 'reference') return !!this.referenceCardVisible;
-    if (slot === 'peek') return !!this.peekCardVisible;
-    return !!this.ideenCardVisible && this.ideenScope === 'page';
+    return [this.asideSlot, this.asideSecond].includes(slot) && slot !== this.asideBehindAblage
+      && (slot !== 'ideen' || this.ideenScope === 'page');
   },
 
   // Per Tastatur hinkommen (und schliessen) darf man auch zu einer Leiste, die schon
@@ -144,7 +118,7 @@ export const asideHotkeyMethods = {
   async goLastAside() {
     if (this.asideSecond && !this.asideBehindAblage) {
       const inFirst = document.activeElement?.closest?.('.aside-split-aside')
-        === document.querySelector(INPUT_SEL[this.asideSlot])?.closest('.aside-split-aside');
+        === document.querySelector(asideModule(this.asideSlot).focus)?.closest('.aside-split-aside');
       const there = inFirst ? this.asideSecond : this.asideSlot;
       await this.openPageAsideFromKeyboard(there, { fromPalette: true });
       return;
@@ -177,7 +151,7 @@ export const asideHotkeyMethods = {
       if (event.code === 'Digit7') this.goLastAside(); else this.toggleAsideZoom();
       return;
     }
-    const slot = SLOT_BY_CODE[event.code];
+    const slot = ASIDE_MODULES.find(m => m.code && m.code === event.code)?.slot;
     if (!slot) return;
     if (!this._canReachAside(slot)) return;
     event.preventDefault();
@@ -189,29 +163,29 @@ export const asideHotkeyMethods = {
   // «hingehen» (palette-card.js#activateItem).
   async openPageAsideFromKeyboard(slot, { fromPalette = false } = {}) {
     if (!this._canReachAside(slot)) return;
-    const input = document.querySelector(INSIDE_SEL[slot] || INPUT_SEL[slot]);
+    const { focus, inside: whole, list } = asideModule(slot);
+    const input = document.querySelector(whole || focus);
     const open = this._asideOpen(slot);
-    const inside = input && (document.activeElement === input || (LIST_SLOTS.has(slot) && input.contains(document.activeElement)));
+    const inside = input && (document.activeElement === input || (list && input.contains(document.activeElement)));
     if (!fromPalette && open && inside) {
-      await this[TOGGLE_BY_SLOT[slot]]();
+      await this.toggleAside(slot);
       this.returnFromAside();
       return;
     }
     // Zitat nur aus der Auswahl, die JETZT im Text steht.
     const spot = captureTextSpot();
     if (spot) _lastTextSpot = spot; // selectionchange kommt erst nach dem Fokuswechsel
-    if (LIST_SLOTS.has(slot)) {
-      if (!open) await this[TOGGLE_BY_SLOT[slot]]();
+    if (list) {
+      if (!open) await this.toggleAside(slot);
       this.focusPageAside(slot);
       return;
     }
     const selected = spot?.text?.trim() ? spot.text : '';
-    const toggle = slot === 'chat' ? () => this.toggleChatCard() : () => this.toggleIdeenCard();
     const key = slot === 'chat' ? CARD_REQUEST.PAGE_CHAT_QUOTE : CARD_REQUEST.IDEEN_QUOTE;
     // Die Idee merkt sich zum Zitat auch die Stelle; ihr Anker sind die Block-IDs, die
     // frisch getippte Absätze erst hier bekommen.
     const wish = slot === 'ideen' && selected ? { text: selected, ...this._ideePassageAt(spot.range) } : selected;
-    await openCardWith(key, wish, open ? null : toggle);
+    await openCardWith(key, wish, open ? null : () => this.toggleAside(slot));
     if (!selected) _focusInput(slot);
   },
 

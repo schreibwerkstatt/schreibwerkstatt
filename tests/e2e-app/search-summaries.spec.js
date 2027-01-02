@@ -4,7 +4,7 @@
 // Status neu. Job und Status sind abgefangen — den Job selbst prüft
 // tests/integration/book-knowledge.test.js.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 test('Suchkarte: Inhaltsangaben erstellen startet den Job', async ({ page }) => {

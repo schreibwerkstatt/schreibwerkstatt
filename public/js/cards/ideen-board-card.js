@@ -11,6 +11,7 @@
 // User-privat wie die Ideen selbst: `ideen.user_email` ist Sichtbarkeits-Scope,
 // nicht Attribution — auf einem geteilten Buch sieht jeder sein eigenes Brett.
 
+import { setBoardChat } from '../chat/board-chat.js';
 import { CARD_REQUEST } from './card-request.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { EVT } from '../events.js';
@@ -166,10 +167,10 @@ export function registerIdeenBoardCard() {
         // Reset + bei offener Karte gleich das neue Buch laden — sonst bliebe
         // das Board leer stehen, bis jemand es neu öffnet.
         onBookChanged: () => {
-          this.resetBoard(); this.resetIdeenChat(); this.ideenChatOpen = false;
+          this.resetBoard(); this.resetIdeenChat(); setBoardChat('ideen', false);
           if (window.__app?.showIdeenBoardCard && Alpine.store('nav').selectedBookId) { this.loadChatProposals(); return this.loadBoard(); }
         },
-        onViewReset: () => { this.resetBoard(); this.resetIdeenChat(); this.ideenChatOpen = false; },
+        onViewReset: () => { this.resetBoard(); this.resetIdeenChat(); setBoardChat('ideen', false); },
         // Offline vorgemerkte Ideen sind auf dem Server: neu laden, damit die
         // temporären IDs den echten weichen (repo/ideen-queue.js).
         extraListeners: [

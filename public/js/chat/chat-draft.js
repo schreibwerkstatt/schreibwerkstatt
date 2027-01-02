@@ -10,7 +10,8 @@
 // Daneben das Auf-/Zuklappen der Chat-Panels (makeToggleMethod), das denselben
 // Eingabefeld-Selektor braucht.
 
-import { setAsideZoom } from './chat-open-hotkey.js';
+import { boardChatOpen, setBoardChat } from './board-chat.js';
+import { notePanelChoice } from '../usage-sessions.js';
 import { moveLayout } from '../app/layout-move.js';
 import { chatOrigin, rememberOrigin, focusOrigin, keyboardInAside } from '../app/pane-focus.js';
 
@@ -47,24 +48,24 @@ export function makeDraftMethod({ props, loadSessions, startNewSession, gen, fai
   };
 }
 
+// Name in den Nutzungs-Events (lib/usage-events.js#PANELS).
+const BOARD_PANEL = { plot: 'plot-chat', ideen: 'ideen-chat', recherche: 'research-chat' };
+
 /**
  * Factory: Panel eines Chats neben seiner Werkstatt auf-/zuklappen (`toggle<L>`;
  * Plot-, Ideen-, Recherche-Chat). Beim Öffnen Sessions laden (onVisible-Pfad)
  * und das Eingabefeld fokussieren.
  * @param {object} cfg
- * @param {string} cfg.openProp          Sichtbarkeits-Prop der Karte (z.B. `plotChatOpen`)
+ * @param {string} cfg.board             'plot' | 'ideen' | 'recherche' (board-chat.js)
  * @param {Function} cfg.onVisible        Öffnen-Pfad der Basis
  * @param {string} [cfg.inputSelector]   Selektor des Eingabefelds (Default `.chat-input`)
  */
-export function makeToggleMethod({ openProp, onVisible, inputSelector = '.chat-input' }) {
+export function makeToggleMethod({ board, onVisible, inputSelector = '.chat-input' }) {
   return async function () {
     const inside = keyboardInAside();
-    if (!this[openProp]) rememberOrigin(chatOrigin);
-    moveLayout(() => {
-      this[openProp] = !this[openProp];
-      setAsideZoom(this, false); // «kurz gross» endet mit dem Zuklappen
-    });
-    if (!this[openProp]) { if (inside) focusOrigin(chatOrigin); return; }
+    if (!boardChatOpen(board)) { rememberOrigin(chatOrigin); notePanelChoice(BOARD_PANEL[board]); }
+    moveLayout(() => setBoardChat(board, !boardChatOpen(board)));
+    if (!boardChatOpen(board)) { if (inside) focusOrigin(chatOrigin); return; }
     await onVisible.call(this);
     this.$nextTick(() => this.$root?.querySelector(inputSelector)?.focus());
   };

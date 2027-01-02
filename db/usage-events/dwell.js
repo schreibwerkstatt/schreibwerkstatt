@@ -8,6 +8,7 @@
 const { db } = require('../connection');
 const { localIsoDate } = require('../../lib/local-date');
 const { _bump, _median } = require('./_shared');
+const { USAGE_EVENTS } = require('../../lib/usage-events');
 
 function _dur(e) {
   return Number.isInteger(e.meta.durationSec) ? e.meta.durationSec : null;
@@ -28,22 +29,38 @@ function cardDwell(evts) {
   return new Map([...acc].map(([key, c]) => [key, { medianSec: _median(c.durations), totalSec: c.totalSec }]));
 }
 
-// Werkzeuge am Abschnitt: je Werkzeug und Editor Öffnungen, Personen, Median
-// und Summe der Dauer.
+// Leisten und Werkzeuge: je Werkzeug, Editor und Paar Öffnungen, Personen, Median und
+// Summe der Dauer. `chosen`/`shortcut` = davon selbst geöffnet bzw. per Kürzel; null, wo
+// kein Event `via` trägt (Werkzeuge ohne, Stände vor dessen Einführung). `known` =
+// Öffnungen mit `via`. Nie Genutztes steht als Nullzeile da.
+const PANEL_NAMES = USAGE_EVENTS['panel.open'].meta.panel.values.filter(p => !p.startsWith('pair'));
+
 function panels(evts) {
   const acc = new Map();
   for (const e of evts) {
-    const { panel, editor } = e.meta;
+    const { panel, editor, combo, via } = e.meta;
     if (!panel) continue;
-    const p = _bump(acc, `${panel}:${editor || ''}`, () => ({ panel, editor: editor || null, opens: 0, users: new Set(), durations: [], totalSec: 0 }));
+    const p = _bump(acc, `${panel}:${editor || ''}:${combo || ''}`, () => ({ panel, editor: editor || null, combo: combo || null, opens: 0, known: 0, chosen: 0, shortcut: 0, users: new Set(), durations: [], totalSec: 0 }));
     p.users.add(e.user_email);
-    if (e.event === 'panel.open') p.opens += 1;
-    else {
+    if (e.event === 'panel.open') {
+      p.opens += 1;
+      if (via) p.known += 1;
+      if (via && via !== 'auto') p.chosen += 1;
+      if (via === 'shortcut') p.shortcut += 1;
+    } else {
       const d = _dur(e);
       if (d != null) { p.durations.push(d); p.totalSec += d; }
     }
   }
-  return [...acc.values()].map(({ durations, users, ...p }) => ({ ...p, users: users.size, medianSec: _median(durations) }));
+  const rows = [...acc.values()].map(({ durations, users, ...p }) => ({
+    ...p, users: users.size, medianSec: _median(durations),
+    chosen: p.known ? p.chosen : null, shortcut: p.known ? p.shortcut : null,
+  }));
+  const used = new Set(rows.map(r => r.panel));
+  for (const panel of PANEL_NAMES) {
+    if (!used.has(panel)) rows.push({ panel, editor: null, combo: null, opens: 0, known: 0, chosen: null, shortcut: null, users: 0, totalSec: 0, medianSec: null });
+  }
+  return rows;
 }
 
 // Abschnitts-Besuche je Person: Besuche, verschiedene Abschnitte, Lese- und

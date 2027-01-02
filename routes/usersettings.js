@@ -2,6 +2,7 @@
 const express = require('express');
 const appUsers = require('../db/app-users');
 const { setAutoCheck: setIdeenAutoCheck } = require('../db/ideen-check');
+const { layoutOf, patchLayout } = require('../db/user-layout');
 const { visibleUserDirectory } = require('../db/user-directory');
 const { onboardingSteps, usedFeatures } = require('../db/onboarding');
 const { db } = require('../db/connection');
@@ -96,6 +97,7 @@ function toResponse(u) {
     name_autocomplete: u.name_autocomplete === 1,
     style_marks:       appUsers.styleMarksOf(u),
     contact:           appUsers.contactOf(u),
+    layout:            layoutOf(u.email),
   };
 }
 
@@ -204,6 +206,13 @@ router.patch('/settings', jsonBody, (req, res) => {
     return res.status(400).json({ error_code: 'INVALID_VALUE', params: { field: 'contact', allowed: 'object, null' } });
   }
 
+  // Fensteraufteilung — Teil-Objekt, feldweise zusammengeführt (db/user-layout.js);
+  // Unbekanntes und Ungültiges fällt weg. null setzt alles zurück.
+  const lay = body.layout;
+  if (lay !== undefined && lay !== null && (typeof lay !== 'object' || Array.isArray(lay))) {
+    return res.status(400).json({ error_code: 'INVALID_VALUE', params: { field: 'layout', allowed: 'object, null' } });
+  }
+
   // Sprache und Region müssen zusammenpassen (de: CH/DE, en: US/GB) — geprüft
   // am wirksamen Paar (Body-Wert, sonst gespeicherter), aber nur, wenn der
   // Request eines der beiden anfasst: ein Theme-PATCH scheitert nicht an
@@ -241,6 +250,7 @@ router.patch('/settings', jsonBody, (req, res) => {
     if (typeof nac === 'boolean') appUsers.setNameAutocomplete(email, nac);
     if (sm !== undefined) appUsers.setStyleMarks(email, sm);
     if (ct !== undefined) appUsers.setContact(email, ct);
+    if (lay !== undefined) patchLayout(email, lay);
     if (displayName !== undefined) appUsers.setDisplayName(email, displayName);
   })();
   // Sitzung mitziehen: /config liefert den Namen aus req.session.user.

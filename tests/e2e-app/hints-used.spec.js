@@ -1,6 +1,6 @@
 // Feature-Tipps entfallen für schon Genutztes — am echten Template: Buchorganizer
 // → Buch-Chat, Ideen-Board → Ideen-Chat, Ideen-Karte → Ideen-Board.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 // Store auf «nichts weggeklickt, nichts genutzt» — der Stand auf dem Testserver

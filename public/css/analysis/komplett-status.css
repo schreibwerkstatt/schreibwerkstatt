@@ -29,7 +29,6 @@
      kürzt mit Ellipse. */
   width: 17rem;
   padding: var(--space-md);
-  animation: cardFadeIn var(--transition-base) both;
 }
 .komplett-progress-label {
   display: flex;

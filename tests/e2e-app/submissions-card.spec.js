@@ -4,7 +4,7 @@
 // aus Formular → /submissions → Fassung einfrieren → Tabelle mit Plakette und
 // Nachfass-Markierung, und beim Sprint um Popover → Start → Beenden → Bilanz →
 // /me/sprints.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 test('einreichungen: anlegen mit eingefrorener Fassung, Nachfassen faellig, loeschen', async ({ page }) => {

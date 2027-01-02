@@ -3,7 +3,7 @@
 // (Abschnitts-Chat, Ideen), schrumpft die Editor-Karte — die Find-Leiste muss
 // mitwandern, sonst steht sie ueber dem Panel. Beim Schliessen muss sie
 // zurueckwandern.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 // Rechte Kante der Find-Leiste und der Editor-Karte.

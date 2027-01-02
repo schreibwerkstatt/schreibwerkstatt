@@ -3,35 +3,31 @@
 //
 // `asideSlot` ist die zuletzt geöffnete Leiste und steht oben, `asideSecond` die zweite
 // darunter (`asideTop`, app-root-getters.js). Zu zweit stehen sie, wenn das Fenster breit
-// und hoch genug ist (`ASIDE_PAIR_MQ`), in jeder Kombination; eine dritte löst die untere
+// und hoch genug ist (layout-mq.js), in jeder Kombination; eine dritte löst die untere
 // ab. Die Ablage ist keine Leiste: sie nimmt die freie Hälfte einer offenen, bei zweien
-// die einer davon, nie die des Chats (`asideBehindAblage`), oder, ohne offene, die Spalte neben dem Notebook-Editor (ablage/ablage-panel.js#ablageDock).
+// die einer davon, nie die des Chats (`asideBehindAblage`), oder, ohne offene, die Spalte neben dem Notebook-Editor (window-layout.js).
 // Was in welcher Hälfte steht, wählt auch das Menü am Titel (aside-areas.js).
 // Geometrie: layout/aside-split.css.
-import { asidePartial, recallPageView } from '../page-view-memory.js';
+import { recallPageView } from '../page-view-memory.js';
+import { asideModule, asidePartial } from '../aside-modules.js';
 import { watchNav } from '../nav-intent.js';
 import { moveLayout } from '../layout-move.js';
 import { keyboardInAside } from '../pane-focus.js';
 import { asideAreaMethods } from './aside-areas.js';
-
-// Breite: ab hier steht die Leiste neben dem Text (aside-split.css). Höhe: darunter
-// bliebe jeder Hälfte weniger als Kopf, zwei Einträge und Eingabefeld.
-export const ASIDE_PAIR_MQ = '(min-width: 1280px) and (min-height: 720px)';
-// Ablage allein neben dem Notebook-Editor: dafür reicht weniger Breite, weil der
-// Seitenbaum solange zur Schublade wird (`.aside-split--solo`, gleiche Schwelle).
-export const ABLAGE_COLUMN_MQ = '(min-width: 1080px) and (min-height: 720px)';
-
-const mqOf = (q) => (typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(q) : null);
-const pairMQ = mqOf(ASIDE_PAIR_MQ);
-const ablageMQ = mqOf(ABLAGE_COLUMN_MQ);
+import { layoutFits } from '../layout-mq.js';
+import { layoutOf } from '../window-layout.js';
+import { notePanelChoice } from '../../usage-sessions.js';
 
 export const asideMethods = {
   ...asideAreaMethods,
 
+  // Ganze Aufteilung für Templates (window-layout.js).
+  layoutNow() { return layoutOf(this); },
+
   // Leiste, die unter einer neu gewählten `slot` stehen bleibt: die bisher obere.
   _asideBeside(slot) {
     const open = [this.asideSlot, this.asideSecond].filter(Boolean);
-    if (!slot || open.includes(slot) || !pairMQ?.matches || !this.showEditorCard) return null;
+    if (!slot || open.includes(slot) || !layoutFits('asidePairFits') || !this.showEditorCard) return null;
     // Kapitel-Ideen stehen neben der Kapitelbewertung, nicht hier.
     const here = (s) => s !== 'ideen' || this.ideenScope === 'page';
     return (here(slot) && open.find(s => here(s) && s !== this.asideBehindAblage)) || null;
@@ -44,17 +40,9 @@ export const asideMethods = {
 
   // Leiste belegen ('chat' | 'ideen' | 'reference' | 'kontinuitaet' | 'peek' |
   // null). Ein schon offener Platz gilt danach allein, `second` bestimmt den
-  // unteren selbst. Hier auch, was beim Verlassen des Seiten-Chats passiert: er
-  // verbirgt die Lektorat-Befunde, solange er offen ist (Snapshot in
-  // chat-card.js#onShow), und gibt sie beim Gehen zurück — egal, was ihn ablöst.
+  // unteren selbst.
   _setAside(slot, second = this._asideBeside(slot)) {
     const opened = slot && slot !== this.asideSlot && slot !== this.asideSecond;
-    const leavesChat = second !== 'chat'
-      && ((this.asideSlot === 'chat' && slot !== 'chat') || (this.asideSecond === 'chat' && slot !== 'chat'));
-    if (leavesChat && this._checkDoneBeforeChat && this.lektoratFindings?.length > 0) {
-      this.checkDone = true;
-      this._checkDoneBeforeChat = false;
-    }
     this._asideSeq = (this._asideSeq || 0) + 1;
     const wasOpen = this.editorColumnOpen;
     if (slot) this.asideRecent = [...new Set([slot, this.asideSlot, ...this.asideRecent])].filter(Boolean).slice(0, 3);
@@ -75,9 +63,20 @@ export const asideMethods = {
     const still = watchNav(this);
     if (!(await this._ensurePartial(asidePartial(slot)))) return false;
     if (nr !== this._asideSeq || !still()) return false;
+    notePanelChoice(slot);
     moveLayout(() => { prepare?.(); if (place) place(); else this._setAside(slot); });
     if (slot === 'chat') this.logAuditEvent?.('chatOpened', { book: this.$store.nav.selectedBookId, page: this.currentPage?.id });
     return true;
+  },
+
+  // Knopf, Kürzel und Palette: Leiste auf, zu, oder hinter der Ablage hervor.
+  // false = ging nicht auf.
+  async toggleAside(slot) {
+    if (this._asideFromBehindAblage(slot)) return;
+    const pageIdeen = slot === 'ideen';
+    if ([this.asideSlot, this.asideSecond].includes(slot) && (!pageIdeen || this.ideenScope === 'page')) return this.closeAside(slot);
+    if (!this.currentPage && !asideModule(slot).anyPage) return false;
+    return this._openAside(slot, pageIdeen ? () => { this.ideenScope = 'page'; this.ideenChapterId = null; } : null);
   },
 
   // Leiste hinter der Ablage hervorholen: die Ablage schliesst, die Leiste kommt als
@@ -85,6 +84,7 @@ export const asideMethods = {
   _asideFromBehindAblage(slot) {
     if (this.asideBehindAblage !== slot) return false;
     const other = this._asideLeft(slot);
+    notePanelChoice(slot);
     moveLayout(() => { this.ablagePanelOpen = false; this._placeAsides([slot, other]); });
     this.focusPageAside(slot);
     return true;
@@ -108,13 +108,13 @@ export const asideMethods = {
     // Ohne Spalte ist «kurz gross» zu Ende; der gemerkte Stand unten geht an `_setAside` vorbei auf.
     if (!this.editorColumnOpen) this.asideZoom = false;
     const allowed = (slot) => slot && (slot !== 'chat' || this.canReview());
-    const stays = (slot) => ['kontinuitaet', 'peek', 'chat'].includes(slot) || (slot === 'ideen' && this.ideenScope === 'page');
+    const stays = (slot) => asideModule(slot).follows && (slot !== 'ideen' || this.ideenScope === 'page');
     const open = [this.asideSlot, this.asideSecond].filter(slot => allowed(slot) && stays(slot));
     // Der gemerkte Stand geht vor, auch ein gemerktes «zu».
     const memo = restoreView ? recallPageView(p.id) : null;
     const known = memo ? [memo, memo.second].filter(v => allowed(v?.slot)) : [];
     const show = memo && !open.includes('peek')
-      ? known.map(v => v.slot).slice(0, pairMQ?.matches ? 2 : 1) : open;
+      ? known.map(v => v.slot).slice(0, layoutFits('asidePairFits') ? 2 : 1) : open;
     const keep = show.filter(slot => open.includes(slot));
     const views = [];
     for (const slot of show) {
@@ -134,17 +134,8 @@ export const asideMethods = {
 
   // Fenster unter der Mindestgrösse: die obere Leiste bleibt, aber nie eine, die gerade
   // hinter der Ablage steht: sonst tauschte die sichtbare gegen die verdeckte.
-  _initAsidePair() {
-    const sync = () => {
-      if (!this.$store) return;
-      this.$store.shell.asidePairFits = !!pairMQ?.matches;
-      this.$store.shell.ablageColumnFits = !!ablageMQ?.matches;
-    };
-    sync();
-    ablageMQ?.addEventListener('change', sync, { signal: this._abortCtrl?.signal });
-    pairMQ?.addEventListener('change', () => {
-      sync();
-      if (!pairMQ.matches && this.asideSecond) this._setAside(this._asideLeft(this.asideBehindAblage));
-    }, { signal: this._abortCtrl?.signal });
+  _onLayoutMq(field) {
+    if (field === 'asidePairFits' && !layoutFits(field) && this.asideSecond) this._setAside(this._asideLeft(this.asideBehindAblage));
+    if (field === 'narrowLayout') this.closeStaleDrawer();
   },
 };

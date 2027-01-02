@@ -5,7 +5,7 @@
    Recherche | Recherche-Chat und Board | Chat in Plot-Werkstatt und Ideen-Board.
 
    Markup:
-     <div class="aside-split" :class="{ 'aside-split--on': offen }">
+     <div class="aside-split" :class="{ 'aside-split--beside': layoutNow().beside === '…' }">
        …Hauptinhalt…
        <div class="aside-split-aside">          ← klebt, scrollt als Ganzes
          … <div class="aside-split-scroll">…</div>  ← Verlauf, füllt den Rest (optional)
@@ -106,138 +106,121 @@
 .aside-split-handle,
 .aside-stack-handle { display: none; }
 
-/* Ablage allein neben dem Notebook-Editor in einem schmaleren Fenster
-   (ablage-panel.js#ablageTakesTree, Schwelle = ABLAGE_COLUMN_MQ): der Seitenbaum ist
-   dann Schublade. Ohne gewaehlte Breite so schmal wie erlaubt, der Text geht vor. */
-@media (min-width: 1080px) and (max-width: 1279.98px) {
-  .aside-split--solo {
-    --aside-w-eff: clamp(var(--aside-w-min), var(--col-live, var(--aside-w-user, var(--aside-w-min))), 36vw);
-    position: relative;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) var(--aside-w-eff);
-    column-gap: var(--layout-gap);
-    align-items: start;
-  }
-  .aside-split--solo.aside-split--zoom { --aside-w-eff: 64%; }
-  .aside-split--solo .aside-split-aside {
-    position: sticky;
-    top: var(--sticky-top);
-    max-height: calc(100dvh - var(--sticky-top) - var(--sticky-bottom) - var(--aside-drop, 0px));
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-  }
-  .main-aside-split.aside-split--solo .aside-split-aside { height: calc(100dvh - var(--sticky-top) - var(--sticky-bottom) - var(--aside-drop, 0px)); }
-  .aside-split--solo .aside-split-aside > .aside-split-scroll {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-  }
-  .aside-split--solo:not(.aside-split--zoom) > .aside-split-handle {
-    display: block;
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    grid-column: 2;
-    left: calc((var(--layout-gap) + var(--col-resize-w)) / -2);
-  }
-  .aside-split--solo > .aside-split-handle::before {
-    position: sticky;
-    top: calc(50dvh - 20px);
-  }
+/* `--beside`: die Spalte steht neben dem Hauptinhalt. Ob sie offen ist und das Fenster
+   dafuer reicht, entscheidet app/window-layout.js; darum hier keine Media Query. */
+.aside-split--beside {
+  --aside-w-eff: clamp(var(--aside-w-min), var(--col-live, var(--aside-w-user, var(--aside-w))), min(var(--aside-w-max), 50vw));
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--aside-w-eff);
+  column-gap: var(--layout-gap);
+  align-items: start;
+}
+/* Ablage allein in einem schmaleren Fenster; der Seitenbaum ist dann Schublade. Ohne
+   gewaehlte Breite so schmal wie erlaubt, der Text geht vor. */
+.aside-split--beside.aside-split--solo {
+  --aside-w-eff: clamp(var(--aside-w-min), var(--col-live, var(--aside-w-user, var(--aside-w-min))), 36vw);
+}
+/* Kurz gross (Root `asideZoom`): die gewaehlte Breite bleibt liegen, darum ruht auch der Griff. */
+.aside-split--beside.aside-split--zoom { --aside-w-eff: 64%; }
+.aside-split--beside.aside-split--zoom > .aside-split-handle { display: none; }
+.aside-split--beside .aside-split-aside {
+  order: 0;
+  position: sticky;
+  top: var(--sticky-top);
+  max-height: calc(100dvh - var(--sticky-top) - var(--sticky-bottom) - var(--aside-drop, 0px));
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+/* Auch mit wenig Inhalt volle Hoehe: schliesst die eine von zwei Leisten, nimmt
+   die andere ihren Platz. Im Stapel zaehlt flex-basis statt dieser Hoehe. */
+.main-aside-split.aside-split--beside .aside-split-aside { height: calc(100dvh - var(--sticky-top) - var(--sticky-bottom) - var(--aside-drop, 0px)); }
+:is(.aside-split--beside .aside-split-aside, .aside-split-aside[data-leaving]) > .aside-split-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+}
+/* Die Gespraechsliste drueckt den Verlauf nicht zusammen: er behaelt rund die
+   halbe Leiste, die Liste ragt unten hinaus. */
+:is(.aside-split--beside .aside-split-aside, .aside-split-aside[data-leaving]) > .chat-history { flex-shrink: 0; }
+.aside-split--beside .card--chat > .aside-split-scroll { min-height: clamp(80px, calc(55dvh - 120px - var(--aside-drop, 0px)), 560px); }
+/* Suche in den Gespraechen: feste Hoehe und reservierter Balken, sonst wandern
+   Suchfeld und Zeilenbreite mit jeder Trefferzahl (chat-history-search.js). */
+.aside-split--beside .aside-split-aside .chat-hist-active {
+  height: max(var(--hist-hold-h, 0px), 240px);
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.aside-split--beside > .aside-split-stack {
+  position: sticky;
+  top: var(--sticky-top);
+  height: calc(100dvh - var(--sticky-top) - var(--sticky-bottom) - var(--aside-drop, 0px));
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.aside-split--beside > .aside-split-stack .aside-split-aside {
+  position: static;
+  order: 2;
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: none;
+}
+.aside-split--beside > .aside-split-stack .aside-split-aside--top {
+  order: 0;
+  flex: 0 0 var(--col-live, var(--aside-stack-top, 38%));
+}
+.aside-split--beside > .aside-split-stack .card--chat.aside-split-aside--top {
+  flex-basis: var(--col-live, calc(100% - var(--aside-stack-top, 38%) - var(--layout-gap)));
+}
+.aside-split--beside > .aside-split-stack > .aside-stack-handle {
+  display: block;
+  order: 1;
+  flex: 0 0 var(--layout-gap);
+}
+/* Halbe Hoehe: das Gespraech bekommt alles neben Kopf, Eingabe und der Ueberschrift
+   der Gespraechsliste (zusammen rund 256px ohne Kartenrand); zur Liste scrollt man. */
+.aside-split--beside > .aside-split-stack .card--chat > .aside-split-scroll { min-height: max(56px, calc(100% - 256px)); }
+.aside-split--beside > .aside-split-stack .chat-history { margin-top: var(--space-sm); }
+
+/* Ausblende einer eben geschlossenen Leiste und des Seitenbaums (app/layout-move.js, das
+   auch Lage und Groesse setzt; Baum als Schublade: sidebar.css): aus dem Fluss, das Raster steht schon in der Endlage.
+   `!important` gegen das Inline-`display: none` von x-show. */
+.aside-split-aside[data-leaving],
+.layout-sidebar[data-leaving] {
+  position: fixed;
+  display: flex !important;
+  flex-direction: column;
+  max-height: none;
+  overflow: hidden;
+  pointer-events: none;
+  animation: none;
+}
+/* Wieder im Bild, begaenne jeder Eintritt darin von vorn. */
+:is(.aside-split-aside, .layout-sidebar)[data-leaving] * {
+  animation: none !important;
+  transition: none !important;
 }
 
-@media (min-width: 1280px) {
-  .aside-split--on {
-    --aside-w-eff: clamp(var(--aside-w-min), var(--col-live, var(--aside-w-user, var(--aside-w))), min(var(--aside-w-max), 50vw));
-    position: relative;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) var(--aside-w-eff);
-    column-gap: var(--layout-gap);
-    align-items: start;
-  }
-  /* Kurz gross (Root `asideZoom`): die gewaehlte Breite bleibt liegen, darum ruht auch der Griff. */
-  .aside-split--on.aside-split--zoom { --aside-w-eff: 64%; }
-  .aside-split--on.aside-split--zoom > .aside-split-handle { display: none; }
-  .aside-split--on .aside-split-aside {
-    order: 0;
-    position: sticky;
-    top: var(--sticky-top);
-    max-height: calc(100dvh - var(--sticky-top) - var(--sticky-bottom) - var(--aside-drop, 0px));
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-  }
-  /* Auch mit wenig Inhalt volle Hoehe: schliesst die eine von zwei Leisten, nimmt
-     die andere ihren Platz. Im Stapel zaehlt flex-basis statt dieser Hoehe. */
-  .main-aside-split.aside-split--on .aside-split-aside { height: calc(100dvh - var(--sticky-top) - var(--sticky-bottom) - var(--aside-drop, 0px)); }
-  .aside-split--on .aside-split-aside > .aside-split-scroll {
-    flex: 1 1 auto;
-    min-height: 0;
-    max-height: none;
-    overflow-y: auto;
-  }
-  /* Die Gespraechsliste drueckt den Verlauf nicht zusammen: er behaelt rund die
-     halbe Leiste, die Liste ragt unten hinaus. */
-  .aside-split--on .aside-split-aside > .chat-history { flex-shrink: 0; }
-  .aside-split--on .card--chat > .aside-split-scroll { min-height: clamp(80px, calc(55dvh - 120px - var(--aside-drop, 0px)), 560px); }
-  /* Suche in den Gespraechen: feste Hoehe und reservierter Balken, sonst wandern
-     Suchfeld und Zeilenbreite mit jeder Trefferzahl (chat-history-search.js). */
-  .aside-split--on .aside-split-aside .chat-hist-active {
-    height: max(var(--hist-hold-h, 0px), 240px);
-    min-height: 0;
-    overflow-y: auto;
-    scrollbar-gutter: stable;
-  }
-  .aside-split--on > .aside-split-stack {
-    position: sticky;
-    top: var(--sticky-top);
-    height: calc(100dvh - var(--sticky-top) - var(--sticky-bottom) - var(--aside-drop, 0px));
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-  }
-  .aside-split--on > .aside-split-stack .aside-split-aside {
-    position: static;
-    order: 2;
-    flex: 1 1 0;
-    min-height: 0;
-    max-height: none;
-  }
-  .aside-split--on > .aside-split-stack .aside-split-aside--top {
-    order: 0;
-    flex: 0 0 var(--col-live, var(--aside-stack-top, 38%));
-  }
-  .aside-split--on > .aside-split-stack .card--chat.aside-split-aside--top {
-    flex-basis: var(--col-live, calc(100% - var(--aside-stack-top, 38%) - var(--layout-gap)));
-  }
-  .aside-split-stack > .aside-stack-handle {
-    display: block;
-    order: 1;
-    flex: 0 0 var(--layout-gap);
-  }
-  /* Halbe Hoehe: das Gespraech bekommt alles neben Kopf, Eingabe und der Ueberschrift
-     der Gespraechsliste (zusammen rund 256px ohne Kartenrand); zur Liste scrollt man. */
-  .aside-split--on > .aside-split-stack .card--chat > .aside-split-scroll { min-height: max(56px, calc(100% - 256px)); }
-  .aside-split--on > .aside-split-stack .chat-history { margin-top: var(--space-sm); }
-
-  /* Mitte des Spaltenabstands (Bezug ist die Spur der Leiste, `grid-column`),
-     ueber die ganze Hoehe des Splits — wie der
-     Griff des Seitenbaums (twocolumn.css). Optik: components/col-resize.css. */
-  .aside-split--on > .aside-split-handle {
-    display: block;
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    grid-column: 2;
-    left: calc((var(--layout-gap) + var(--col-resize-w)) / -2);
-  }
-  /* Der Split wird so hoch wie der Abschnitt: der Strich klebt in der
-     Fenstermitte, statt in der Mitte des Textes wegzuscrollen. */
-  .aside-split--on > .aside-split-handle::before {
-    position: sticky;
-    top: calc(50dvh - 20px);
-  }
+/* Mitte des Spaltenabstands (Bezug ist die Spur der Leiste, `grid-column`),
+   ueber die ganze Hoehe des Splits — wie der
+   Griff des Seitenbaums (sidebar.css). Optik: components/col-resize.css. */
+.aside-split--beside > .aside-split-handle {
+  display: block;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  grid-column: 2;
+  left: calc((var(--layout-gap) + var(--col-resize-w)) / -2);
+}
+/* Der Split wird so hoch wie der Abschnitt: der Strich klebt in der
+   Fenstermitte, statt in der Mitte des Textes wegzuscrollen. */
+.aside-split--beside > .aside-split-handle::before {
+  position: sticky;
+  top: calc(50dvh - 20px);
 }
 
 }

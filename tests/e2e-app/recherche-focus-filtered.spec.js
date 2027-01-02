@@ -3,7 +3,7 @@
 // Filterleiste mit Persistenz-Layer, aufgeklappte Zeile).
 // Erwartung: Filter zurücksetzen, neu laden, Detail öffnen. Ohne das blieb der
 // Sprungwunsch still liegen und die Karte zeigte nur die gefilterte Liste.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 test('recherche: Sprung auf ausgefiltertes Fundstück setzt den Filter zurück und öffnet es', async ({ page }) => {

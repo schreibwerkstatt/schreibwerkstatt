@@ -217,19 +217,16 @@ test('toggleChatCard: schliesst Ideen-Card (gleicher Slot neben Editor)', async 
     'Ideen und Chat teilen den Slot – nur eines aktiv');
 });
 
-test('Leiste: Referenz löst Chat ab und gibt die Lektorat-Befunde zurück', async () => {
-  // Der Seiten-Chat verbirgt die Befunde (Snapshot in chat-card.js#onShow);
-  // wer ihn ablöst — hier die Referenz —, stellt sie wieder her.
+test('Leiste: Chat auf, Referenz löst ihn ab — der Prüfmodus bleibt', async () => {
   const c = makeCtx();
   c.lektoratFindings = [{}];
+  c.checkDone = true;
   await c.toggleChatCard();
-  c._checkDoneBeforeChat = true;
-  c.checkDone = false;
+  assert.equal(c.checkDone, true);
   await c.toggleReferenceCard();
   assert.equal(c.asideSlot, 'reference');
   assert.equal(c.showChatCard, false);
-  assert.equal(c.checkDone, true, 'Befunde wieder sichtbar');
-  assert.equal(c._checkDoneBeforeChat, false);
+  assert.equal(c.checkDone, true);
 });
 
 test('Leiste: verspätetes showChatCard = false schliesst nicht die neue Karte', () => {

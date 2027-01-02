@@ -2,7 +2,7 @@
 // erzählt, Jahres-Filter mit Chip in der Filterleiste), «Bearbeitung verwerfen»/«Löschen» im
 // Aktionsmenü nur bei gepflegten Ereignissen, Chronologie-Umschalter und das
 // aus einer Altersangabe gerechnete Jahr. Der Zeitstrahl kommt aus page.route.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 
 const _ev = (id, year, ereignis, extra = {}) => ({
   id, datum: String(year ?? ''), datum_label: String(year ?? ''), datum_year: year, datum_month: null, datum_day: null,

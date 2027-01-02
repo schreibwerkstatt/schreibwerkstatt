@@ -5,7 +5,7 @@
 // - Eigene Zeile der Benutzertabelle: Rolle und Sperren gesperrt.
 // Hängt am echten Alpine-Baum (settingField im Scope der Karte, tabs()-Panels).
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp } = require('./_helpers/app');
 
 const KEY = 'auth.registration.expire_days';

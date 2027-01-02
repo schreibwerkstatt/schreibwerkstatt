@@ -13,9 +13,14 @@
 // eines Snaps (CI, normales Terminal) ist die Variable nicht gesetzt → no-op.
 delete process.env.GIO_MODULE_DIR;
 
-// E2E_PORT: eigener Port fuer einen zweiten, gleichzeitigen Lauf (scripts/release-verify.js
-// testet einen Release-Schnappschuss neben dem Arbeitsbaum). Specs adressieren
-// den Harness relativ ueber baseURL, nie mit festem Host.
+// E2E_PORT: Port des Fixture-Servers. Ohne Vorgabe reserviert der Lauf lokal einen
+// freien (scripts/test-ports.js), damit Sitzungen nebeneinander testen; Worker und
+// Server erben ihn ueber die Umgebung. Specs adressieren den Harness relativ ueber
+// baseURL, nie mit festem Host.
+if (!process.env.E2E_PORT && !process.env.CI && !process.env.TEST_WORKER_INDEX) {
+  const { claimShards, portOf } = require('./scripts/test-ports');
+  process.env.E2E_PORT = String(portOf(claimShards()));
+}
 const E2E_PORT = Number(process.env.E2E_PORT) || 8765;
 
 module.exports = {
@@ -26,8 +31,8 @@ module.exports = {
   // Eigener Unterordner statt des Defaults `test-results/`: Playwright leert
   // seinen outputDir beim Start, und in CI laufen die App-Shards
   // (test-results/app-sN) gleichzeitig — der Default wuerde deren Traces
-  // mitten im Lauf wegputzen.
-  outputDir: './test-results/e2e',
+  // mitten im Lauf wegputzen. Je Port einer, sonst leert ihn die Nachbar-Sitzung.
+  outputDir: `./test-results/e2e-${E2E_PORT}`,
   fullyParallel: false,
   // CI läuft auf lokalem Runner über Ceph-RBD-Storage; IO-Stalls bremsen
   // Chromium → reine Setup/Navigations-Timeouts. Sequenziell (worker=1)
@@ -63,6 +68,8 @@ module.exports = {
     command: 'exec env SW_PARENT_WATCHDOG=1 node tests/server.js',
     url: `http://localhost:${E2E_PORT}/tests/fixtures/focus-harness.html`,
     timeout: process.env.CI ? 30000 : 10000,
-    reuseExistingServer: !process.env.CI,
+    // Nie mitbenutzen: der fremde Server liefert den Stand einer anderen Sitzung aus
+    // und verschwindet mit deren Lauf.
+    reuseExistingServer: false,
   },
 };

@@ -8,7 +8,7 @@ const contentStore = require('../lib/content-store');
 const { loadMentionIndex, writeCatalogMentionsForPage } = require('../lib/catalog-mentions');
 const { linkFirstMentions } = require('../db/first-mentions');
 const { writePageIndex, writeFigureMentionsForPageAllUsers, loadBookFiguresForMentions } = require('../lib/page-index');
-const { PAGE_BATCH, computeStats, upsertPageStats, styleIndexContext, pageTextForms, computePageStyle, reindexStaleStyle } = require('../lib/page-style-index');
+const { PAGE_BATCH, computeStats, upsertPageStats, styleIndexContext, measurePage, reindexStaleStyle } = require('../lib/page-style-index');
 const { invalidateBookPageCache } = require('./jobs/chat');
 const { localIsoDate } = require('../lib/local-date');
 const searchIndex = require('../lib/search');
@@ -211,14 +211,13 @@ async function syncBook(bookId, ctx, { day = null } = {}) {
 
   const previewItems = [];
   const indexItems = [];
-  const computePage = (p, pd) => {
-    const forms = pageTextForms(pd.html || '');
-    const { words, chars, tok } = computeStats(pd.html || '');
-    const preview = forms.text.trim().slice(0, PREVIEW_CHARS);
-    // `updated_at` des geladenen Texts: daran misst der Stil-Stempel (metrics_src).
-    return { page_id: p.id, book_id: bookId, tok, words, chars, updated_at: p.updated_at || null, cached_at: now, preview, forms, srcStamp: pd.updated_at || p.updated_at || null };
-  };
   const pace = createPacer();
+  const computePage = async (p, pd) => {
+    const { stats: { words, chars, tok }, text, index } = await measurePage(pd.html || '', styleCtx, pace);
+    const preview = text.trim().slice(0, PREVIEW_CHARS);
+    // `updated_at` des geladenen Texts: daran misst der Stil-Stempel (metrics_src).
+    return { page_id: p.id, book_id: bookId, tok, words, chars, updated_at: p.updated_at || null, cached_at: now, preview, text, index, srcStamp: pd.updated_at || p.updated_at || null };
+  };
   for (let i = 0; i < pages.length; i += PAGE_BATCH) {
     await pace();
     const batch = pages.slice(i, i + PAGE_BATCH);
@@ -229,9 +228,9 @@ async function syncBook(bookId, ctx, { day = null } = {}) {
     for (const pd of loaded) {
       await pace();
       let value;
-      try { value = computePage(metaById.get(pd.id) || pd, pd); }
+      try { value = await computePage(metaById.get(pd.id) || pd, pd); }
       catch (e) { logger.warn(`Sync Buch ${bookId}: Seite ${pd.id} übersprungen: ${e.message}`); continue; }
-      const { preview, forms, srcStamp, ...statsItem } = value;
+      const { preview, text, index, srcStamp, ...statsItem } = value;
       statsItems.push(statsItem);
       previewItems.push({ page_id: value.page_id, preview_text: preview || '' });
       totalWords += value.words;
@@ -240,9 +239,7 @@ async function syncBook(bookId, ctx, { day = null } = {}) {
 
       // Stil-Index auf dem Prosatext, Figuren-Erwaehnungen auf dem Volltext:
       // eine in einer Tabellenzelle genannte Figur ist genannt.
-      await pace();
-      const indexResult = computePageStyle(forms, styleCtx);
-      indexItems.push({ page_id: value.page_id, index: indexResult, fullText: forms.text, stamp: { at: now, src: srcStamp } });
+      indexItems.push({ page_id: value.page_id, index, fullText: text, stamp: { at: now, src: srcStamp } });
     }
   }
   // Buch-Satzlänge = Σ Wörter in Sätzen / Σ Sätze aus dem Stil-Index — dieselbe

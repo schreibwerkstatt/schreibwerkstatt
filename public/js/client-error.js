@@ -39,6 +39,23 @@
 
   window.__reportClientError = report;
 
+  // Das Tracking-SDK startet erst nach `/config` (error-tracking.js). Fehler
+  // davor haelt dieser Puffer fest; `__takeEarlyErrors()` gibt sie einmal heraus
+  // und beendet das Puffern, danach faengt das SDK selbst. Nur Werte mit
+  // Aussage: ErrorEvents ohne `error` (ResizeObserver, fremde Scripts) sind
+  // Rauschen, offline meldet auch das SDK nicht (error-tracking.js#isNoise).
+  var early = [];
+  function keepEarly(value) {
+    if (!early || value == null || early.length >= MAX_REPORTS) return;
+    if (navigator.onLine === false) return;
+    early.push(value);
+  }
+  window.__takeEarlyErrors = function () {
+    var list = early || [];
+    early = null;
+    return list;
+  };
+
   // Netz-Diagnose fuer einen Ladefehler: der Server-/Proxy-Log zeigt nur, was
   // ankam — ob der Browser den Request ueberhaupt abgeschickt hat, sieht man
   // nur hier. Fehlt die Resource-Timing-Zeile, hat der Browser ihn nie
@@ -113,6 +130,7 @@
       return;
     }
 
+    keepEarly(e.error);
     report({
       kind: 'error',
       message: String(e.message),
@@ -126,6 +144,7 @@
 
   window.addEventListener('unhandledrejection', function (e) {
     var reason = e ? e.reason : null;
+    keepEarly(reason);
     var message, stack = null;
     if (reason instanceof Error) {
       message = reason.message || String(reason);

@@ -6,8 +6,7 @@
 //   npm run test:affected -- --list [datei]  nur auflisten
 // Folgt den statischen Importen rueckwaerts (bis MAX_DEPTH Ebenen) und nimmt
 // Tests dazu, die eine Datei per Pfad nennen (Harness, Quelltext-Gates). Unit und
-// Integration laufen, Browser-Specs werden nur genannt — sie brauchen eigene
-// Ports. Schnelle Rueckmeldung waehrend der Arbeit, KEIN Ersatz fuer die volle
+// Integration laufen, Browser-Specs werden nur genannt (npm run test:spec). Schnelle Rueckmeldung waehrend der Arbeit, KEIN Ersatz fuer die volle
 // Suite: Gates, die ganze Ordner scannen, nennen ihre Dateien nicht.
 
 const { spawnSync } = require('node:child_process');
@@ -87,7 +86,7 @@ if (require.main === module) {
   if (run.length > picked.length) {
     console.log(`[affected] Es laufen nur die ${MAX_RUN} naechstliegenden — ${run.length - MAX_RUN} NICHT gefahren (Dateien einzeln angeben oder volle Suite).`);
   }
-  if (browser.length) console.log('[affected] Browser-Specs (nicht gefahren):\n  ' + browser.join('\n  '));
+  if (browser.length) console.log('[affected] Browser-Specs (nicht gefahren, `npm run test:spec -- <spec> …`):\n  ' + browser.join('\n  '));
   if (listOnly) { console.log(run.join('\n')); process.exit(0); }
   if (!picked.length) process.exit(0);
   const res = spawnSync(process.execPath, ['--test', '--test-concurrency=4', '--test-reporter=dot', ...picked], {

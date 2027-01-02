@@ -5,7 +5,7 @@
 // entstehen können: Liste, Status-PATCH und Gespräche sind abgefangen.
 // Server-Seite: tests/integration/ideen-chat-routes.test.js.
 const { test, expect } = require('../e2e/_helpers/fixtures');
-const { bootApp, selectSeededBook, jsonResponse } = require('./_helpers/app');
+const { bootApp, selectSeededBook, jsonResponse, openFold } = require('./_helpers/app');
 
 const NOW = new Date().toISOString();
 const SID = { book: 881001, page: 881002, ideen: 881003 };
@@ -46,7 +46,7 @@ test('ideen-from-chats: zeigen, festhalten, verwerfen, ins Gespräch springen', 
   await expect(box.locator('.count-badge')).toHaveText('3');
   const rows = box.locator('[data-chat-proposal]');
   await expect(rows.first()).toBeHidden();
-  await box.locator('.collapsible-toggle').click();
+  await openFold(box.locator('.collapsible-toggle'));
   await expect(rows).toHaveCount(3);
   if (process.env.SHOT) { await page.waitForTimeout(500); await page.locator('#ideen-board-card').screenshot({ path: process.env.SHOT }); }
 

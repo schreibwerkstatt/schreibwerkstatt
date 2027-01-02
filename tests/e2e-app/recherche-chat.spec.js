@@ -39,7 +39,7 @@ test('recherche-chat: Toggle schaltet das Panel, Eingabefeld + Close arbeiten na
   // Eigene Karte als Leiste des Splits (wie der Abschnitts-Chat neben dem
   // Editor), nicht mehr ein Panel innerhalb der Recherche-Karte.
   await expect(page.locator('#recherche-card #research-chat-card')).toHaveCount(0);
-  await expect(page.locator('.recherche-split.aside-split--on > div > #research-chat-card.card--chat')).toHaveCount(1);
+  await expect(page.locator('.recherche-split.aside-split--beside > div > #research-chat-card.card--chat')).toHaveCount(1);
   const textarea = page.locator('#research-chat-messages ~ .chat-input-row textarea.research-chat-input');
   await expect(textarea).toBeVisible();
   await expect(page.locator('#research-chat-card .chat-send-btn')).toBeVisible();
@@ -70,7 +70,7 @@ test('recherche-chat: Toggle schaltet das Panel, Eingabefeld + Close arbeiten na
   await expect(page.locator('#research-chat-card .research-chat-queries')).toHaveCount(0);
 
   // Schliessen-Knopf im Kartenkopf (`.btn-card-close`, wie Abschnitts-Chat)
-  // legt researchChatOpen=false → Chat-Karte zu, Recherche-Karte bleibt.
+  // schliesst das Panel (chat/board-chat.js) → Chat-Karte zu, Recherche-Karte bleibt.
   await page.locator('#research-chat-card .btn-card-close').click();
   await expect(page.locator('#research-chat-card')).toBeHidden();
   await expect(page.locator('#recherche-card')).toBeVisible();

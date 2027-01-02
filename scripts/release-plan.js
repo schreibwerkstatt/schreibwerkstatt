@@ -4,16 +4,18 @@
 
 const { execFileSync } = require('node:child_process');
 const { ROOT, MODULES, listModuleFiles, fingerprint, readStamp } = require('./stable-modules');
-const { affectedTests } = require('./affected-tests');
 
-// Oeffnet jede Karte: findet, was die Betroffenheit per Import nicht sieht.
+// Oeffnet jede Karte. Bewusst keine Auswahl «betroffener» Specs per Import: sie nahm
+// 50 bis 160 Specs, und in 6 von 9 roten CI-Laeufen (30.12.2026–01.01.2027) fehlten die
+// roten darin. Was eine Aenderung an Partial oder CSS trifft, zeigt nur die volle Suite.
 const ALWAYS = ['tests/e2e-app/smoke.spec.js'];
 
-/** Reine Auswahl: betroffene Specs + jede Spec der geaenderten stabilisierten Module. */
-function releasePlan({ affected, changedModules, testsOf }) {
-  const all = new Set([...ALWAYS, ...affected, ...changedModules.flatMap(testsOf)]);
-  const pick = (dir) => [...all].filter((f) => f.startsWith(dir)).sort();
-  return { harness: pick('tests/e2e/'), app: pick('tests/e2e-app/'), modules: [...changedModules] };
+/** Reine Auswahl: geaenderte App-Specs + jede Spec der geaenderten stabilisierten Module.
+ *  Das Fixture-Harness faehrt test-ci.js immer ganz (gut 2 min, neben Firefox). */
+function releasePlan({ changed, changedModules, testsOf }) {
+  const all = new Set([...ALWAYS, ...changed, ...changedModules.flatMap(testsOf)]);
+  const app = [...all].filter((f) => /^tests\/e2e-app\/[^/]+\.spec\.js$/.test(f)).sort();
+  return { app, modules: [...changedModules] };
 }
 
 const lines = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(Boolean);
@@ -23,7 +25,7 @@ function currentReleasePlan() {
   const tag = lines('describe', '--tags', '--abbrev=0', '--match', 'v*')[0];
   const changed = [...lines('diff', '--name-only', '--diff-filter=d', tag), ...lines('ls-files', '--others', '--exclude-standard')];
   const changedModules = Object.keys(MODULES).filter((n) => readStamp(n)?.fingerprint !== fingerprint(n));
-  return { tag, ...releasePlan({ affected: affectedTests(changed).browser, changedModules, testsOf: (n) => listModuleFiles(n).tests }) };
+  return { tag, ...releasePlan({ changed, changedModules, testsOf: (n) => listModuleFiles(n).tests }) };
 }
 
 module.exports = { releasePlan, currentReleasePlan };

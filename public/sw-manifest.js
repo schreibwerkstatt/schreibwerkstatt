@@ -5,7 +5,7 @@
 // __SHELL_BUILD: content hash over all listed assets → drives SHELL_CACHE.
 // __SHELL_MANIFEST: the coherent set precached atomically at SW install.
 // __VENDOR_SET: current vendor/ + fonts/ files — VENDOR_CACHE prune list.
-self.__SHELL_BUILD = "8914bdfcf80c57c0";
+self.__SHELL_BUILD = "d897da99b5c1cf68";
 self.__SHELL_MANIFEST = [
   "/css/admin/admin-backup.css",
   "/css/admin/admin-home.css",
@@ -97,6 +97,7 @@ self.__SHELL_MANIFEST = [
   "/css/components/dot.css",
   "/css/components/drag-grip.css",
   "/css/components/edit-status-badge.css",
+  "/css/components/enter-fade.css",
   "/css/components/entity-ref.css",
   "/css/components/feature-tiles.css",
   "/css/components/feature-tip.css",
@@ -206,8 +207,10 @@ self.__SHELL_MANIFEST = [
   "/css/layout/aside-split.css",
   "/css/layout/base.css",
   "/css/layout/layout-base.css",
+  "/css/layout/sidebar.css",
   "/css/layout/twocolumn.css",
   "/css/layout/utilities.css",
+  "/css/layout/view-switch.css",
   "/css/page/diary-anniversary.css",
   "/css/page/page-content-skeleton.css",
   "/css/page/page-list.css",
@@ -301,6 +304,7 @@ self.__SHELL_MANIFEST = [
   "/js/app/app-view/page.js",
   "/js/app/app-view/scroll.js",
   "/js/app/app-view/share.js",
+  "/js/app/aside-modules.js",
   "/js/app/boot/busy-lock.js",
   "/js/app/boot/content-updated.js",
   "/js/app/boot/day-watch.js",
@@ -317,6 +321,8 @@ self.__SHELL_MANIFEST = [
   "/js/app/boot/x-show-guard.js",
   "/js/app/job-toast.js",
   "/js/app/layout-move.js",
+  "/js/app/layout-mq.js",
+  "/js/app/layout-prefs.js",
   "/js/app/nav-intent.js",
   "/js/app/page-view-memory.js",
   "/js/app/pane-focus.js",
@@ -324,6 +330,7 @@ self.__SHELL_MANIFEST = [
   "/js/app/pending-prefs.js",
   "/js/app/register-cards.js",
   "/js/app/view-switch.js",
+  "/js/app/window-layout.js",
   "/js/aside-drop.js",
   "/js/aside-resize.js",
   "/js/avatar.js",
@@ -820,6 +827,7 @@ self.__SHELL_MANIFEST = [
   "/js/catalog-filter.js",
   "/js/chapter-filter.js",
   "/js/chapter-groups.js",
+  "/js/chat/board-chat.js",
   "/js/chat/book-chat.js",
   "/js/chat/chat-adapters.js",
   "/js/chat/chat-base.js",
@@ -1292,6 +1300,7 @@ self.__SHELL_MANIFEST = [
   "/js/shared/function-words-de.js",
   "/js/shared/function-words-en.js",
   "/js/shared/idb-store.js",
+  "/js/shared/layout-fields.js",
   "/js/shared/lemma.js",
   "/js/shared/month-name.js",
   "/js/shared/morfologik.js",

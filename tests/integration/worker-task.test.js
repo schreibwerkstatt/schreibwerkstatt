@@ -47,6 +47,18 @@ test('dichtes Markup speichern: gleiches Ergebnis wie direkt, Event-Loop bleibt 
   assert.ok(max < directMs / 2, `Pause ${Math.round(max)} ms, direkt ${Math.round(directMs)} ms`);
 });
 
+test('sehr langer Abschnitt im Sync: Stil-Index wie direkt, Event-Loop bleibt frei', async () => {
+  const { measurePage, measurePageNow, styleIndexContext } = require('../../lib/page-style-index');
+  const html = '<p>Anna ging langsam durch den Regen nach Hause und dachte an Zürich.</p>'.repeat(8000);
+  const ctx = styleIndexContext(1);
+  const t0 = performance.now();
+  const direct = measurePageNow(html, ctx);
+  const directMs = performance.now() - t0;
+  const { value, max } = await longestPause(() => measurePage(html, ctx));
+  assert.deepEqual(value, direct);
+  assert.ok(max < directMs / 2, `Pause ${Math.round(max)} ms, direkt ${Math.round(directMs)} ms`);
+});
+
 test('Store-Weg: dichtes Markup landet bereinigt in der DB', async () => {
   const p = await contentStore.createPage({ book_id: 1, name: 'Dicht', html: DENSE });
   await contentStore.savePage(p.id, { html: `${DENSE}<p><img src="x" onerror="alert(1)"></p>` });

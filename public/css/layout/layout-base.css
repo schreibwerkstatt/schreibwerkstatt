@@ -91,7 +91,7 @@ body.focus-mode .session-banner--offline:hover { opacity: 1; }
    Zwei Zeilen über dem Layout: oben Titel und Aktionen, darunter Buchwahl +
    Palette-Trigger als volle Zeile (`order`, Optik in search.css). Ist der
    Seitenbaum eine Schublade (unter 960px, Bucheditor offen), steht links sein
-   Knopf (layout/twocolumn.css). */
+   Knopf (layout/sidebar.css). */
 .site-header-row {
   display: flex;
   align-items: center;

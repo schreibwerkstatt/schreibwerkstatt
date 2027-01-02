@@ -4,7 +4,7 @@
 // weil das Formular per string-seitigem Include im x-for steht und Combobox,
 // $editKeys und Band-Marker nur dort im echten Template-Baum zusammenkommen.
 // Der Zeitstrahl kommt aus page.route — es gibt keine Route, die Ereignisse anlegt.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 
 const _ev = (id, year, ereignis, extra = {}) => ({
   id, datum: String(year), datum_label: String(year), datum_year: year, datum_month: null, datum_day: null,

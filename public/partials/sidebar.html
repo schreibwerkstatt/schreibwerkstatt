@@ -2,7 +2,7 @@
 <div class="card" :class="{ 'tree-card--loading': treeSwitching }">
   <div class="card-header">
     <div class="card-actions">
-      <button type="button" class="icon-btn icon-btn--ghost sidebar-hide-btn" x-show="!sidebarForcedDrawer()"
+      <button type="button" class="icon-btn icon-btn--ghost sidebar-hide-btn" x-show="sidebarState() !== 'drawer'"
               data-hotkey="sidebarToggle" @click="toggleSidebar()"
               :data-tip="withHotkey(t($store.shell.sidebarHidden ? 'sidebar.pin' : 'sidebar.hide'), 'sidebarToggle')"
               :aria-label="t($store.shell.sidebarHidden ? 'sidebar.pin' : 'sidebar.hide')">

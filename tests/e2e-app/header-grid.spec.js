@@ -7,7 +7,7 @@
 // nicht im Fixture-Harness. Mutationsgeprüft: ohne `--grid`-Regel bzw. mit
 // `--sidebar-w` wieder auf `.layout` fallen die Bündig-Fälle.
 const { test, expect } = require('../e2e/_helpers/fixtures');
-const { bootApp } = require('./_helpers/app');
+const { bootApp, reboot } = require('./_helpers/app');
 
 // Rand 0,5 px (`--border-thin`) rundet je nach Zoom auf ±1 px.
 const TOL = 1.5;
@@ -41,11 +41,19 @@ test('App-Kopf: bleibt bündig, wenn der Griff den Seitenbaum verbreitert', asyn
   await page.mouse.move(handle.x + handle.width / 2, y);
   await page.mouse.down();
   await page.mouse.move(handle.x + 120, y, { steps: 8 });
+  const saved = page.waitForResponse((r) => r.url().endsWith('/me/settings') && r.request().method() === 'PATCH');
   await page.mouse.up();
   const after = await edges(page);
   expect(after.mainLeft - before.mainLeft).toBeGreaterThan(60);
   expect(Math.abs(after.palLeft - after.mainLeft)).toBeLessThanOrEqual(TOL);
-  await page.evaluate(() => localStorage.removeItem('sidebar-width'));
+
+  // Die Breite gehoert dem Konto: ein Browser ohne eigene Kopie zeigt sie auch.
+  expect((await saved).ok()).toBe(true);
+  await page.evaluate(() => localStorage.clear());
+  await reboot(page);
+  await expect.poll(async () => Math.abs((await edges(page)).mainLeft - after.mainLeft)).toBeLessThanOrEqual(TOL);
+  await page.locator('.sidebar-resize-handle').dblclick();
+  await expect.poll(async () => Math.abs((await edges(page)).mainLeft - before.mainLeft)).toBeLessThanOrEqual(TOL);
 });
 
 test('App-Kopf: im Drawer-Modus (Bucheditor) eigene Buchwahl-Breite statt Spaltenbreite', async ({ page }) => {

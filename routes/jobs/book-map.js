@@ -37,7 +37,7 @@ const semanticChunks = require('../../db/semantic-chunks');
 const { toIntId } = require('../../lib/validate');
 const bm = require('../../lib/book-map');
 const { throwIfAborted } = require('../../lib/abort.js');
-const { setImmediate: yieldToLoop } = require('timers/promises');
+const { yieldToLoop } = require('../../lib/yield-loop');
 
 const bookMapRouter = express.Router();
 
@@ -163,7 +163,7 @@ async function runBookMapJob(jobId, bookId, userEmail, opts = { granularity: 'pa
 
     updateJob(jobId, { statusText: 'job.phase.bookMapLoad', progress: 5 });
     const order = await _pageOrder(bookId, userEmail);
-    const chunks = semanticChunks.loadPageChunksWithChapter(bookId, model);
+    const chunks = await semanticChunks.loadPageChunksWithChapter(bookId, model);
     const lastIndexedAt = semanticChunks.lastIndexedAt(bookId, model);
     const candidates = semanticChunks.listPoleCandidates(bookId, userEmail, model);
     await step();

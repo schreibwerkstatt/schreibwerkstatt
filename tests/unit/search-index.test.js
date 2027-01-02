@@ -246,3 +246,17 @@ test('Abschnitts-Treffer tragen ihr Kapitel (ID + Name), auch im Trigram-Fallbac
     assert.equal(fb.hits[0].chapter_id, chapterId);
   } finally { teardown(); }
 });
+
+test('optimize: faltet den Index schrittweise auf ein Segment, Treffer bleiben', async () => {
+  const { db, search, teardown } = _bootstrap();
+  try {
+    const bookId = _seedBook(db, 'Segmentbuch');
+    for (let i = 0; i < 12; i++) search.upsertPage(_seedPage(db, bookId, `S${i}`, `<p>Leuchtturm Nummer${i}</p>`));
+    const segments = (t) => db.prepare(`SELECT COUNT(DISTINCT segid) FROM ${t}_idx`).pluck().get();
+    assert.ok(segments('search_index') > 1, 'Ausgangslage: mehrere Segmente');
+    await search.optimize();
+    assert.equal(segments('search_index'), 1);
+    assert.equal(segments('search_trigram'), 1);
+    assert.equal(search.query('leuchtturm', { bookId, limit: 50 }).hits.length, 12);
+  } finally { teardown(); }
+});

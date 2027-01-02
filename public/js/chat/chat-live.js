@@ -13,7 +13,8 @@ import { fetchJson } from '../utils.js';
 import { EVT } from '../events.js';
 import { handleNewChatHotkey } from './chat-new-hotkey.js';
 import { chatOrigin as origin, dialogOpen, leaveSplitHandle } from '../app/pane-focus.js';
-import { handleOpenChatHotkey, handleLeaveChatKey, handleAsideZoomHotkey, setAsideZoom } from './chat-open-hotkey.js';
+import { boardChatOpen, boardChatZoomed, setBoardChatZoom } from './board-chat.js';
+import { handleOpenChatHotkey, handleLeaveChatKey, handleAsideZoomHotkey } from './chat-open-hotkey.js';
 import { takeCardRequest } from '../cards/card-request.js';
 import { chatJumpKey } from './chat-jump.js';
 import { moveLayout } from '../app/layout-move.js';
@@ -62,7 +63,7 @@ export function addChatLive(m, cfg, deps) {
   };
 
   const cardReady = (ctx) => !!window.__app?.[cfg.cardFlag] && cfg.canOpen(ctx);
-  const visible = (ctx) => cardReady(ctx) && (!cfg.openProp || !!ctx[cfg.openProp]);
+  const visible = (ctx) => cardReady(ctx) && (!cfg.board || boardChatOpen(cfg.board));
 
   // Von der Karte in init() aufgerufen, `signal` aus setupCardLifecycle.
   m[`_bind${L}Live`] = function (signal) {
@@ -79,24 +80,25 @@ export function addChatLive(m, cfg, deps) {
     window.addEventListener(EVT.CARD_REQUEST, (e) => {
       if (e.detail?.key !== jumpKey || !cardReady(this)) return;
       // Panel zu: Aufklappen holt den Sprung über onVisible ab.
-      if (cfg.openProp && !this[cfg.openProp]) this[`toggle${L}`]();
+      if (cfg.board && !boardChatOpen(cfg.board)) this[`toggle${L}`]();
       else takeJump.call(this);
     }, { signal });
     const input = () => this.$root?.querySelector(cfg.inputSelector || '.chat-input');
     // ⌘/Strg+Shift+1 für die Panels neben einer Werkstatt; Abschnitts- und
     // Buch-Chat öffnet der Root (chat-open-hotkey.js).
-    if (cfg.openProp) {
+    if (cfg.board) {
       window.addEventListener('keydown', (e) => {
         if (!cardReady(this) || dialogOpen()) return;
-        const isOpen = () => !!this[cfg.openProp];
+        const isOpen = () => boardChatOpen(cfg.board);
         const toggle = () => this[`toggle${L}`]();
         handleOpenChatHotkey(e, { isOpen, toggle, input, origin });
         handleLeaveChatKey(e, { isOpen, input, origin });
         handleAsideZoomHotkey(e, { isOpen, toggle, zoom: (v) => {
           moveLayout(() => {
-            setAsideZoom(this, v);
-            if (this.chatAsideZoom) leaveSplitHandle();
-            if (this.chatAsideZoom) trackLayout('zoom', cfg.activeJobType.replace('-chat', ''));
+            setBoardChatZoom(cfg.board, v);
+            if (!boardChatZoomed(cfg.board)) return;
+            leaveSplitHandle();
+            trackLayout('zoom', cfg.activeJobType.replace('-chat', ''));
           });
         } });
       }, { signal });

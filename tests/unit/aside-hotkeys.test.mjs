@@ -107,8 +107,8 @@ test('Eine offene Leiste bleibt per Kürzel erreichbar, auch wenn sie nicht neu 
   const doc = { activeElement: null, querySelector: (sel) => ({ sel, contains: () => false, closest: () => sel }) };
   const root = {
     ...asideHotkeyMethods, showEditorCard: true, focusActive: false, currentPage: { id: 1 },
-    asideSlot: 'chat', asideSecond: 'kontinuitaet', showChatCard: true, kontinuitaetAsideVisible: true,
-    canOpenPageAside: () => false, toggleChatCard() { toggled.push('chat'); },
+    asideSlot: 'chat', asideSecond: 'kontinuitaet',
+    canOpenPageAside: () => false, toggleAside(s) { toggled.push(s); },
     focusPageAside(s) { focused.push(s); }, returnFromAside() {},
   };
   globalThis.document = doc;
@@ -123,7 +123,7 @@ test('Eine offene Leiste bleibt per Kürzel erreichbar, auch wenn sie nicht neu 
     assert.ok(e.prevented);
     await null;
     assert.deepEqual(toggled, ['chat'], 'aus dem Eingabefeld: schliessen');
-    root.showChatCard = false;
+    root.asideSlot = null;
     const shut = { ...e, prevented: false };
     root.handleAsideHotkey(shut);
     assert.ok(!shut.prevented, 'zu und gesperrt: weiterhin nichts');

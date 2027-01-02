@@ -16,7 +16,7 @@ for (const name of Object.keys(MODULES)) {
   const mod = MODULES[name];
 
   test(`${name}: npm-Skript laeuft ueber den gemeinsamen Runner`, () => {
-    assert.equal(pkg.scripts[`test:${name}`], `node scripts/test-stable.js ${name}`);
+    assert.equal(pkg.scripts[`test:${name}`], `node scripts/in-snapshot.js node scripts/test-stable.js ${name}`);
   });
 
   test(`${name}: steht in der Tabelle der Regel-Doku`, () => {

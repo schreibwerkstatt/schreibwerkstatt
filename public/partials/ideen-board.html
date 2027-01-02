@@ -18,7 +18,7 @@
      Schmal steht der Chat ueber dem Board (`--aside-first`). -->
 <div class="aside-split main-aside-split aside-split--aside-first ideen-split fullscreen-shell" id="ideen-board-split"
      x-data="ideenBoardCard" x-show="$app.showIdeenBoardCard" x-cloak
-     x-aside-resize="'asideZoom'" :class="{ 'aside-split--on': ideenChatOpen, 'aside-split--zoom': chatAsideZoom }">
+     x-aside-resize="'asideZoom'" :class="{ 'aside-split--beside': $app.layoutNow().beside === 'ideen', 'aside-split--zoom': $store.shell.boardChats.ideen.zoom }">
 <div class="card card--ideenboard" id="ideen-board-card">
   <div class="card-header card-header--subline">
     <div class="card-header-titlebar">
@@ -35,7 +35,7 @@
             :disabled="!_redoStack.length || busy"
             :data-tip="$app.withHotkey($app.t('ideenBoard.history.redoTip'), 'redo')" :aria-label="$app.t('ideenBoard.history.redo')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#redo"/></svg></button>
     <!-- Ideen-Chat-Karte (chat/ideen-chat.js): Vorschläge an die Ideen, einzeln übernehmen -->
-    <button type="button" data-hotkey="chatOpen" class="icon-btn icon-btn--ghost" :class="{ 'is-active': ideenChatOpen }" :aria-pressed="ideenChatOpen" @click="toggleIdeenChat()" :aria-label="$app.t('ideenBoard.chat.toggle')" :data-tip="$app.withHotkey($app.t('ideenBoard.chat.toggle'), 'chatOpen')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg></button>
+    <button type="button" data-hotkey="chatOpen" class="icon-btn icon-btn--ghost" :class="{ 'is-active': $store.shell.boardChats.ideen.open }" :aria-pressed="$store.shell.boardChats.ideen.open" @click="toggleIdeenChat()" :aria-label="$app.t('ideenBoard.chat.toggle')" :data-tip="$app.withHotkey($app.t('ideenBoard.chat.toggle'), 'chatOpen')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg></button>
     <button type="button" class="icon-btn icon-btn--ghost" :class="{ 'is-active': ideenBoardFullscreen }" :aria-pressed="ideenBoardFullscreen" @click="toggleIdeenBoardFullscreen()" :aria-label="ideenBoardFullscreen ? $app.t('ideenBoard.fullscreenExit.tip') : $app.t('ideenBoard.fullscreen.tip')" :data-tip="ideenBoardFullscreen ? $app.t('ideenBoard.fullscreenExit.tip') : $app.t('ideenBoard.fullscreen.tip')"><svg class="icon" aria-hidden="true"><use :href="ideenBoardFullscreen ? '/icons.svg#minimize-2' : '/icons.svg#maximize-2'"/></svg></button>
   </div>
 
@@ -103,7 +103,7 @@
   <!-- @include ideen-board-menu -->
 </div><!-- /.card--ideenboard -->
 
-<div :class="$app.ablageDock() === 'ideen' ? 'aside-split-stack' : 'display-contents'" x-effect="$store.shell.boardChats.ideen = ideenChatOpen">
+<div :class="$app.layoutNow().stacked === 'ideen' ? 'aside-split-stack' : 'display-contents'">
 <div class="display-contents" data-ablage-dock="ideen"></div>
 <!-- @include ideen-chat -->
 <div class="aside-stack-handle" x-aside-stack-resize></div>

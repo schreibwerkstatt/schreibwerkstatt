@@ -4,8 +4,12 @@
 // Karten-Registry (EXCLUSIVE_CARDS/Hash), echter /sources-API, sortableTable,
 // typabhaengigem Formular und dem eigenen /citation-Schreibpfad der
 // Bucheinstellungen. Der Smoke deckt davon nur „oeffnet ohne Konsolenfehler" ab.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { discardEdit } = require('./_helpers/notebook');
+
+// Geteilte App: Ungespeichertes verwerfen, sonst bekommt es der naechste Test.
+test.afterEach(async ({ page }) => { await discardEdit(page); });
 
 test('quellen: anlegen, filtern, bearbeiten, archivieren, loeschen, Fundstellen + Zitierstil', async ({ page }) => {
   await bootApp(page);

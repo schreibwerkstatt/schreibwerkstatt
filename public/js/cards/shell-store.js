@@ -24,19 +24,19 @@
 //   viewSwitching   — Kartenwechsel läuft (alte Ansicht gedimmt, Balken oben);
 //                   geschaltet ausschliesslich von app/view-switch.js.
 //   bossScreenActive— Chef-Taste (F9 im Seiten-Editor): schwarzer Vollbild-Vorhang.
-//   narrowLayout    — Fenster einspaltig (< 960px), per matchMedia nachgeführt
-//                   (app-chrome.js#_initSidebarDrawer); Seitenbaum ist Schublade.
+//   narrowLayout    — Fenster einspaltig (< 960px); Seitenbaum ist Schublade. Wie die
+//                   drei folgenden gespiegelt aus app/layout-mq.js.
+//   asideBeside     — die Leiste steht neben dem Hauptinhalt statt darunter.
 //   sidebarDrawerOpen — Seitenbaum-Schublade offen; geschaltet ausschliesslich
 //                   über toggle/closeSidebarDrawer (app-chrome.js), die auch
 //                   `html.sidebar-drawer-open` setzen.
-//   sidebarHidden   — Seitenbaum am Desktop ausgeblendet (dann Schublade), je Gerät
-//                   (localStorage 'sidebar-hidden', app-chrome.js#toggleSidebar).
-//   asidePairFits   — das Fenster hat Platz für zwei Leisten übereinander
-//                   (app-view/aside.js#_initAsidePair, gelesen von ablage/ablage-panel.js).
-//   ablageColumnFits — das Fenster hat Platz für die Ablage allein neben dem
-//                   Notebook-Editor (ebenda; unter asidePairFits weicht der Seitenbaum).
-//   boardChats      — welcher Board-Chat offen ist ({ plot, ideen, recherche }), gespiegelt
-//                   aus dem Split der Karte; der Zustand selbst lebt dort.
+//   sidebarHidden   — Seitenbaum am Desktop ausgeblendet (dann Schublade), je Konto
+//                   (layout-prefs.js, geschaltet von app-chrome.js#toggleSidebar).
+//   asidePairFits   — Platz für zwei Leisten übereinander.
+//   ablageColumnFits — Platz für die Ablage allein neben dem Notebook-Editor (ohne
+//                   asidePairFits weicht dafür der Seitenbaum).
+//   boardChats      — Chat neben einer Werkstatt: offen, kurz gross ({ plot, ideen,
+//                   recherche }); geschaltet nur über chat/board-chat.js.
 //   themePref       — Theme-Wahl ('auto'|'light'|'dark'), in localStorage gespiegelt.
 //   uiLocale        — UI-Sprache ('de'|'en'); Quelle für t()/tRaw() + Date-Locale.
 //   unitTerm        — Gliederungseinheit des offenen Buchs ('section'|'post'|'entry',
@@ -82,11 +82,12 @@ export function registerShellStore() {
     viewSwitching: false,
     bossScreenActive: false,
     narrowLayout: false,
+    asideBeside: false,
     sidebarDrawerOpen: false,
     sidebarHidden: false,
     asidePairFits: false,
     ablageColumnFits: false,
-    boardChats: { plot: false, ideen: false, recherche: false },
+    boardChats: { plot: { open: false, zoom: false }, ideen: { open: false, zoom: false }, recherche: { open: false, zoom: false } },
     themePref: 'auto',
     uiLocale: '',
     unitTerm: 'section',

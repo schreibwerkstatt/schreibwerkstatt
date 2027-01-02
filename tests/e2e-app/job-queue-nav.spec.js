@@ -1,7 +1,7 @@
 // Klick auf eine Job-Pill im Footer (navigateToJob) gegen die ECHTE App: Ziele,
 // deren Reiter bzw. Session die Karte selbst hält, laufen über
 // cards/card-request.js — die Karte ist beim Sprung oft noch nicht gemountet.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 test('Exposé-Job öffnet die Bucheinstellungen auf dem Reiter Exposé', async ({ page }) => {

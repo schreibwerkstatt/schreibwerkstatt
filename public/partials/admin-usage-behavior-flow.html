@@ -8,23 +8,27 @@
 <div class="table-scroll" x-show="adminUsageBehaviorPanels().length">
   <table class="data-table"
          x-data="sortableTable({ rows: () => adminUsageBehaviorPanels(), defaultKey: 'opens', defaultDir: 'desc', persistKey: 'admin.usage.behavior.panels',
-           types: { opens: 'number', medianSec: 'number', totalSec: 'number', users: 'number' } })">
+           types: { opens: 'number', chosen: 'number', shortcut: 'number', medianSec: 'number', totalSec: 'number', users: 'number' } })">
     <thead>
       <tr>
         <th x-bind="sortTh('label')" x-text="$app.t('admin.usage.behavior.col.tool')"></th>
         <th x-bind="sortTh('editorLabel')" x-text="$app.t('admin.usage.behavior.col.editor')"></th>
         <th x-bind="sortTh('opens')" x-text="$app.t('admin.usage.behavior.col.opens')"></th>
+        <th x-bind="sortTh('chosen')" x-text="$app.t('admin.usage.behavior.col.chosen')"></th>
+        <th x-bind="sortTh('shortcut')" x-text="$app.t('admin.usage.behavior.col.viaShortcut')"></th>
         <th x-bind="sortTh('medianSec')" x-text="$app.t('admin.usage.behavior.col.medianDwell')"></th>
         <th x-bind="sortTh('totalSec')" x-text="$app.t('admin.usage.behavior.col.totalTime')"></th>
         <th x-bind="sortTh('users')" x-text="$app.t('admin.usage.behavior.col.users')"></th>
       </tr>
     </thead>
     <tbody>
-      <template x-for="p in sorted" :key="p.panel + ':' + p.editor">
+      <template x-for="p in sorted" :key="p.panel + ':' + p.editor + ':' + p.combo">
         <tr>
           <td x-text="p.label"></td>
           <td x-text="p.editorLabel"></td>
           <td class="num" x-text="adminUsageInt(p.opens)"></td>
+          <td class="num" x-text="p.chosen == null ? '—' : adminUsageInt(p.chosen)"></td>
+          <td class="num" x-text="p.shortcut == null ? '—' : adminUsageInt(p.shortcut)"></td>
           <td class="num" x-text="p.medianSec == null ? '—' : adminUsageHhmm(p.medianSec)"></td>
           <td class="num" x-text="p.totalSec ? adminUsageHhmm(p.totalSec) : '—'"></td>
           <td class="num" x-text="adminUsageInt(p.users)"></td>

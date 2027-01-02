@@ -8,7 +8,7 @@
 //  - Hash-Routing aus der Registry: #admin/<slug> öffnet die Karte und bleibt
 //    beim Öffnen per Toggle identisch.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp } = require('./_helpers/app');
 
 test('Backup: vorgemerkter Restore erscheint als Hinweis und lässt sich verwerfen', async ({ page }) => {

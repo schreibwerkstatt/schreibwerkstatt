@@ -27,6 +27,7 @@ const { checkFile: drift } = require('./drift-reminders');
 const { checkFile: i18n } = require('./i18n-check');
 const { checkText: style } = require('./style-guard');
 const { regenFor } = require('./regen-sw-manifest');
+const { record } = require('./_session-ledger');
 
 // Mehr Dateien auf einmal sind ein Skriptlauf ueber den Bestand; die Syntax
 // prueft dann das Import-Gate am Turn-Ende.
@@ -102,6 +103,10 @@ if (require.main === module) {
     try { payload = JSON.parse(raw || '{}'); } catch { process.exit(0); }
     const files = touchedFiles(payload);
     if (!files.length) process.exit(0);
+    try {
+      record(ROOT, payload.session_id, files, payload.tool_name === 'Bash'
+        ? { command: String(payload.tool_input?.command || ''), ms: Number(payload.duration_ms) || 0 } : {});
+    } catch { /* ohne Protokoll gilt die Datei am Turn-Ende als eigene */ }
     regenFor(files);
     const { urgent, hints } = collect(files, { viaBash: payload.tool_name === 'Bash' });
     const out = [...urgent, ...unseen(hints, payload.session_id)];

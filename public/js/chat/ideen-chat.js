@@ -1,4 +1,5 @@
 import { makeChatMethods } from './chat-base.js';
+import { boardChatOpen } from './board-chat.js';
 import { noteChatUsed } from '../cards/hints-store.js';
 import { ideenProposalMethods } from './ideen-chat-proposals.js';
 import { makeResearchAskMethods } from './research-chat-ask.js';
@@ -13,8 +14,6 @@ import { IDEEN_CHECK_MIN, openAnchoredIdeenCount } from '../book/ideen-shared.js
 /** Zusatz-State der Karte (Sessions/Verlauf/Lauf). */
 export function ideenChatState() {
   return {
-    ideenChatOpen: false,
-    chatAsideZoom: false, // ⌘/Strg+Shift+Punkt (chat-open-hotkey.js)
     ideenChatSessions: [],
     ideenChatMessages: [],
     ideenChatSessionId: null,
@@ -30,7 +29,7 @@ export function ideenChatState() {
 }
 
 export const ideenChatMethods = {
-  // toggleIdeenChat kommt aus makeChatMethods (openProp).
+  // toggleIdeenChat kommt aus makeChatMethods (`board`).
 
   // Auftrag per Key abschicken (Feature-Tipp unten; die Beispielfragen im leeren
   // Panel laufen über chat-empty.html); ein Entwurf im Eingabefeld bleibt stehen.
@@ -44,7 +43,7 @@ export const ideenChatMethods = {
   // (die Karte sendet nur einen zur Zeit), liegt die Frage in einem neuen
   // Gespräch im Eingabefeld bereit, statt dass der Klick verpufft.
   async startIdeenErledigtCheck() {
-    if (!this.ideenChatOpen) await this.toggleIdeenChat();
+    if (!boardChatOpen('ideen')) await this.toggleIdeenChat();
     const key = 'ideenBoard.chat.starter.erledigt';
     if (this.ideenChatLoading) { await this.prepareIdeenChatDraft(window.__app.t(key)); return; }
     await this.startNewIdeenChatSession();
@@ -53,7 +52,7 @@ export const ideenChatMethods = {
 
   // Tipp nur, wenn genug offene Ideen an Abschnitten/Kapiteln hängen.
   ideenCheckTipDue() {
-    return !this.ideenChatOpen && openAnchoredIdeenCount(this.ideen) >= IDEEN_CHECK_MIN;
+    return !boardChatOpen('ideen') && openAnchoredIdeenCount(this.ideen) >= IDEEN_CHECK_MIN;
   },
 
   ...ideenProposalMethods,
@@ -64,7 +63,7 @@ export const ideenChatMethods = {
     label: 'IdeenChat',
     emptyText: () => ['ideenBoard.chat.empty'],
     starters: ['ideenBoard.chat.starter.erledigt', 'ideenBoard.chat.starter.orte', 'ideenBoard.chat.starter.dubletten', 'ideenBoard.chat.starter.alt'],
-    openProp: 'ideenChatOpen',
+    board: 'ideen',
     inputSelector: '.ideen-chat-input',
     props: {
       sessions: 'ideenChatSessions',

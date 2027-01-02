@@ -173,14 +173,7 @@ export const cardsMethods = {
 
 
   // Seiten-Ideen: lebt parallel zum Editor wie Seiten-Chat, in derselben Leiste.
-  async toggleIdeenCard() {
-    if (this._asideFromBehindAblage('ideen')) return;
-    if (this.showIdeenCard && this.ideenScope === 'page') {
-      return this.closeAside('ideen');
-    }
-    if (!this.currentPage) return;
-    await this._openAside('ideen', () => { this.ideenScope = 'page'; this.ideenChapterId = null; });
-  },
+  async toggleIdeenCard() { return this.toggleAside('ideen'); },
 
   // „Ähnliche Stellen zu dieser Figur/Szene/Seite" (semantische Suche): öffnet
   // die Such-Karte und stösst dort die Entity-Ähnlichkeitssuche an. Von den
@@ -274,17 +267,9 @@ export const cardsMethods = {
     }
   },
 
-  // Seiten-Chat: lebt neben dem Editor, schließt NICHT den Editor. Toggle
-  // merkt sich checkDone-Snapshot (Chat soll Findings temporär verbergen).
-  // checkDoneBeforeChat wird in chat-card.js beim onShow gesetzt.
-  // Teilt die Leiste mit Ideen und Referenz (`_setAside`).
-  async toggleChatCard() {
-    if (this.showChatCard) {
-      return this.closeAside('chat');
-    }
-    if (!this.currentPage) return false;
-    if (!(await this._openAside('chat'))) return false;
-  },
+  // Seiten-Chat: lebt neben dem Editor, schließt NICHT den Editor; die
+  // Lektorat-Befunde bleiben daneben stehen (editor/lektorat-tuck.js). Teilt die Leiste mit Ideen und Referenz (`_setAside`).
+  async toggleChatCard() { return this.toggleAside('chat'); },
 
   // Frage in ein neues Gespräch des Abschnitts-Chats legen (Eingabefeld, nicht
   // gesendet): der Autor ergänzt meist eine eigene Idee. Öffnet die Karte, falls zu.
@@ -316,35 +301,15 @@ export const cardsMethods = {
   // Ereignisse/Recherche/Quellen/Verwandt), teilt die Leiste mit Seiten-Chat + Ideen.
   // Kein currentPage-Zwang — der Buch-Scope funktioniert auch ohne offene Seite;
   // erreichbar ist der Toggle ohnehin nur aus der Editor-Toolbar.
-  async toggleReferenceCard() {
-    if (this._asideFromBehindAblage('reference')) return;
-    if (this.showReferenceCard) {
-      return this.closeAside('reference');
-    }
-    return this._openAside('reference');
-  },
+  async toggleReferenceCard() { return this.toggleAside('reference'); },
 
   // Kontinuitäts-Slot: offene Befunde des Abschnitts (book/kontinuitaet-aside.js).
   // Die Hauptkarte mit allen Befunden ist toggleKontinuitaetCard.
-  async toggleKontinuitaetAsideCard() {
-    if (this._asideFromBehindAblage('kontinuitaet')) return;
-    if (this.showKontinuitaetAsideCard) {
-      return this.closeAside('kontinuitaet');
-    }
-    if (!this.currentPage) return;
-    return this._openAside('kontinuitaet');
-  },
+  async toggleKontinuitaetAsideCard() { return this.toggleAside('kontinuitaet'); },
 
   // «Abschnitt daneben»: ein zweiter Abschnitt zum Lesen neben dem Text
   // (cards/section-peek-card.js). Bleibt beim Abschnittswechsel stehen.
-  async toggleSectionPeekCard() {
-    if (this._asideFromBehindAblage('peek')) return;
-    if (this.showSectionPeekCard) {
-      return this.closeAside('peek');
-    }
-    if (!this.currentPage) return;
-    return this._openAside('peek');
-  },
+  async toggleSectionPeekCard() { return this.toggleAside('peek'); },
 
   // Bestimmten Abschnitt daneben zeigen (Seitenbaum-Menü, Palette). Der Fokus
   // geht in die Leiste, damit Blättern und Tauschen gleich per Taste gehen.

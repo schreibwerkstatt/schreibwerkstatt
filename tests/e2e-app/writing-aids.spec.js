@@ -5,7 +5,7 @@
 // Highlight-API im Notebook-Editor und am Speichern-Knopf der Bucheinstellungen;
 // die Normalisierung selbst prüft tests/unit/writing-aids.test.mjs.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, reboot, selectSeededBook } = require('./_helpers/app');
 const { enterNotebookEdit, seedCaret } = require('./_helpers/notebook');
 

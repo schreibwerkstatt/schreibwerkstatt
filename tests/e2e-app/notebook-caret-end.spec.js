@@ -2,7 +2,7 @@
 // scrollt ihn ins Bild (edit/caret-end.js#placeCaretAtEditorEnd). Kein neuer
 // leerer Absatz (das ist der Auto-Slot des Fokusmodus, nicht dieses Editors).
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const EDIT_SEL = '#editor-card .page-content-view--editing';

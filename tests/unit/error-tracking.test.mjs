@@ -9,7 +9,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { isNoise, DATA_COLLECTION as BROWSER_DATA_COLLECTION } from '../../public/js/error-tracking.js';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { initErrorTracking, isNoise, DATA_COLLECTION as BROWSER_DATA_COLLECTION } from '../../public/js/error-tracking.js';
 
 const require = createRequire(import.meta.url);
 const SENTRY_PATH = require.resolve('../../lib/sentry.js');
@@ -102,6 +104,66 @@ test('isNoise (Browser): offline, Abbruch, Netzfehler und 4xx fallen weg, 5xx un
   assert.equal(isNoise({}, { originalException: Object.assign(new TypeError('Failed to fetch'), { status: 0 }) }), true);
   assert.equal(isNoise({}, { originalException: Object.assign(new Error('HTTP 502'), { status: 502 }) }), false);
   assert.equal(isNoise({}, { originalException: new TypeError('x is undefined') }), false);
+});
+
+// client-error.js ist ein klassisches Script: mit einem Fenster-Ersatz ausführen.
+function loadClientError({ onLine = true } = {}) {
+  const handlers = {};
+  const window = { addEventListener: (type, fn) => { handlers[type] = fn; } };
+  vm.runInNewContext(
+    readFileSync(new URL('../../public/js/client-error.js', import.meta.url), 'utf8'),
+    { window, navigator: { onLine }, location: { href: 'http://x/' }, fetch: () => Promise.resolve(), Error },
+  );
+  return {
+    window,
+    error: (error, message = error?.message) => handlers.error({ error, message }),
+    reject: (reason) => handlers.unhandledrejection({ reason }),
+  };
+}
+
+test('Fehler vor dem SDK-Start gehen nach init genau einmal raus, spätere nur über das SDK', async (t) => {
+  const page = loadClientError();
+  globalThis.window = page.window;
+  t.after(() => { delete globalThis.window; });
+  const early = new ReferenceError('listWindowed is not defined');
+  const rejected = new Error('abgelehnt');
+  page.error(early);
+  page.error(null, 'ResizeObserver loop completed with undelivered notifications.');
+  page.reject(rejected);
+
+  const calls = [];
+  const sdk = {
+    init: () => calls.push('init'),
+    breadcrumbsIntegration: () => ({}),
+    captureException: (e, hint) => { calls.push(e); assert.equal(hint.mechanism.handled, false); },
+  };
+  const cfg = { dsn: 'https://k@errors.example.test/1' };
+  // Scheitert das Laden (offline), bleiben die Fehler für den nächsten Versuch.
+  await initErrorTracking(cfg, async () => { throw new Error('offline'); });
+  await initErrorTracking(cfg, async () => sdk);
+  assert.deepEqual(calls, ['init', early, rejected]);
+
+  page.error(new Error('nach init'));
+  assert.equal(page.window.__takeEarlyErrors().length, 0);
+});
+
+test('Puffer früher Fehler: begrenzt, offline leer, ohne DSN verworfen', async (t) => {
+  const page = loadClientError();
+  for (let i = 0; i < 40; i++) page.error(new Error('e' + i));
+  assert.equal(page.window.__takeEarlyErrors().length, 25);
+
+  const offline = loadClientError({ onLine: false });
+  offline.error(new Error('x'));
+  assert.equal(offline.window.__takeEarlyErrors().length, 0);
+
+  const noDsn = loadClientError();
+  globalThis.window = noDsn.window;
+  t.after(() => { delete globalThis.window; });
+  noDsn.error(new Error('x'));
+  // Eigene Modul-Instanz: «gestartet» ist Modul-Zustand.
+  const fresh = await import('../../public/js/error-tracking.js?ohne-dsn');
+  await fresh.initErrorTracking(null);
+  assert.equal(noDsn.window.__takeEarlyErrors().length, 0);
 });
 
 // SDK 11 sammelt ohne `dataCollection` ALLES (Bodies, Header, Cookies, Query,

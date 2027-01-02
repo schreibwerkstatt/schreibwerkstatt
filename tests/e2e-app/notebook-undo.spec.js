@@ -5,8 +5,8 @@
 // eine Änderung daran sieht, zeigt nur der gerenderte Button — ein Unit-Test
 // auf `notebookCanUndo()` ist grün, während der Button grau bleibt.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
-const { EDIT_SEL, openPageInEdit } = require('./_helpers/notebook');
+const { test, expect } = require('./_helpers/warm-app');
+const { EDIT_SEL, openPageInEdit, discardEdit } = require('./_helpers/notebook');
 
 const UNDO_BTN = '.page-editor-toolbar button:has(use[href="/icons.svg#undo"])';
 const REDO_BTN = '.page-editor-toolbar button:has(use[href="/icons.svg#redo"])';
@@ -57,8 +57,7 @@ test('Undo-/Redo-Buttons werden nach dem Tippen aktiv und wirken per Klick', asy
   await expect(ed).toContainText('KNOPFPROBE');
   await expect(page.locator(REDO_BTN)).toBeDisabled();
 
-  // Nicht awaiten: nach Änderungen wartet cancelEdit auf den Verwerfen-Dialog.
-  await page.evaluate(() => { window.__app.cancelEdit(); });
+  await discardEdit(page);
 });
 
 test('Strg+Z nach dem Tippen setzt den Caret an die Einfügestelle, nicht an den Anfang', async ({ page }) => {
@@ -69,8 +68,7 @@ test('Strg+Z nach dem Tippen setzt den Caret an die Einfügestelle, nicht an den
   await page.keyboard.press('Control+z');
   await expect(page.locator(EDIT_SEL)).not.toContainText('CARETPROBE');
   expect(await caretOffset(page)).toBe(endOffset);
-  // Nicht awaiten: nach Änderungen wartet cancelEdit auf den Verwerfen-Dialog.
-  await page.evaluate(() => { window.__app.cancelEdit(); });
+  await discardEdit(page);
 });
 
 // Absatzgrenze: «Ende Absatz 1» und «Anfang Absatz 2» sind derselbe Text-Offset.
@@ -96,8 +94,7 @@ test('Undo am Absatzanfang lässt den Caret im eigenen Absatz', async ({ page })
     return { text: block?.textContent, offsetInBlock: r.toString().length };
   });
   expect(where).toEqual({ text: 'GRENZPROBE', offsetInBlock: 0 });
-  // Nicht awaiten: nach Änderungen wartet cancelEdit auf den Verwerfen-Dialog.
-  await page.evaluate(() => { window.__app.cancelEdit(); });
+  await discardEdit(page);
 });
 
 // Reine Formatierung (Text unverändert): Undo lässt die Auswahl stehen, damit
@@ -124,8 +121,7 @@ test('Undo von Fett lässt das markierte Wort markiert', async ({ page }) => {
   await page.keyboard.press('Control+z');
   await expect(page.locator(`${EDIT_SEL} :is(b, strong)`, { hasText: 'FETTPROBE' })).toHaveCount(0);
   expect(await page.evaluate(() => getSelection().toString())).toBe('FETTPROBE');
-  // Nicht awaiten: nach Änderungen wartet cancelEdit auf den Verwerfen-Dialog.
-  await page.evaluate(() => { window.__app.cancelEdit(); });
+  await discardEdit(page);
 });
 
 // Klick auf «Anführungszeichen» direkt nach dem Tippen: der 500-ms-Debounce hat
@@ -142,8 +138,7 @@ test('Undo nach «Anführungszeichen» lässt das eben Getippte stehen', async (
   await expect.poll(() => editorText(page)).not.toContain('"ZITATPROBE"');
   await page.keyboard.press('Control+z');
   await expect.poll(() => editorText(page)).toContain('"ZITATPROBE"');
-  // Nicht awaiten: nach Änderungen wartet cancelEdit auf den Verwerfen-Dialog.
-  await page.evaluate(() => { window.__app.cancelEdit(); });
+  await discardEdit(page);
 });
 
 test('«Anführungszeichen» wirkt nicht auf eine Session, die während des Ladens gewechselt hat', async ({ page }) => {
@@ -162,6 +157,5 @@ test('«Anführungszeichen» wirkt nicht auf eine Session, die während des Lade
   await answered;
   await page.waitForTimeout(300);
   expect(await editorText(page)).toContain('"WECHSELPROBE"');
-  // Nicht awaiten: nach Änderungen wartet cancelEdit auf den Verwerfen-Dialog.
-  await page.evaluate(() => { window.__app.cancelEdit(); });
+  await discardEdit(page);
 });

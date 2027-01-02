@@ -2,7 +2,7 @@
 // der Zeilen, Merken über ein Neuladen, Sprung aus der Suche, Markieren samt
 // Speichern (Server stempelt die Stufe auf den gespeicherten Text).
 
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_helpers/warm-app');
 const { card, data, openBookEditor, typeInFirstBlock } = require('./_helpers/book-editor');
 
 const CH = [{ id: 9001, name: 'Der Vater', parentId: null }, { id: 9003, name: 'Der Künstler', parentId: null }];

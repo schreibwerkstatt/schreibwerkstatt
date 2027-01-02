@@ -1,7 +1,7 @@
 // Kartenwechsel-Indikator: solange die Hauptansicht wechselt (Karte ↔ Karte,
 // Karte → Editor), steht die alte Ansicht gedimmt und oben läuft ein schmaler
 // Balken. Zustand: `$store.shell.viewSwitching`; Optik: `.layout-main.is-view-switching`
-// in css/layout/twocolumn.css. DESIGN.md „Kartenwechsel: View Transition".
+// in css/layout/view-switch.css. DESIGN.md „Kartenwechsel: View Transition".
 //
 // Warum es das braucht: ein Kaltstart einer Karte (Partial holen, Alpine.initTree
 // über ein paar hundert Knoten, Lade-Hook) dauert auf einem echten Gerät

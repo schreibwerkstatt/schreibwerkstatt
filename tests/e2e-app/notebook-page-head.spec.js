@@ -17,7 +17,7 @@
 //   6. Das Zeichen-Lineal färbt sich, validiert aber nichts (zu lang wird
 //      gespeichert).
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, reboot, selectSeededBook, setBuchtyp } = require('./_helpers/app');
 
 const HEAD = '#editor-card .page-head';

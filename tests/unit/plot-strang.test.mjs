@@ -23,7 +23,8 @@ const app = {
 };
 globalThis.window = globalThis.window || {};
 window.__app = app;
-window.Alpine = { store: () => badges };
+const boardChats = { plot: { open: false, zoom: false } };
+window.Alpine = { store: (name) => (name === 'shell' ? { boardChats } : badges) };
 globalThis.Alpine = window.Alpine;
 const { threadGaps, ideenByChapterTree, strangMethods } = await import('../../public/js/book/plot/strang.js');
 
@@ -76,10 +77,13 @@ test('ideenByChapterTree: Kapitel, seine Abschnitte und Unterkapitel zählen zus
   assert.deepEqual(ideenByChapterTree([], [1], { 1: 2 }, {}), { 1: 2 }, 'Baum noch nicht geladen: wenigstens das Kapitel selbst');
 });
 
+let toggles = [];
+test.beforeEach(() => { boardChats.plot.open = false; toggles = []; });
 const card = (x = {}) => Object.assign({
   _memos: {}, _memo: (_k, _d, f) => f(), acts, beats: [beat(1, 10, 1)], threads: [{ id: 10, name: 'Dennis', position: 0 }],
-  plotChatOpen: false, plotChatInput: '', closed: 0, drafts: [],
+  plotChatInput: '', closed: 0, drafts: [],
   $nextTick() {},
+  async togglePlotChat() { boardChats.plot.open = !boardChats.plot.open; toggles.push(boardChats.plot.open); },
   closeActionMenu() { this.closed++; },
   async preparePlotChatDraft(text) { this.drafts.push(text); this.plotChatInput = text; },
 }, strangMethods, x);
@@ -87,7 +91,10 @@ const card = (x = {}) => Object.assign({
 test('developThread: öffnet den Chat, bereitet die Frage vor und sendet nicht', async () => {
   const c = card();
   await c.developThread(c.threads[0]);
-  assert.equal(c.plotChatOpen, true);
+  assert.deepEqual(toggles, [true], 'über denselben Weg wie der Knopf, der Absprung für Esc bleibt gemerkt');
+  await c.developThread(c.threads[0]);
+  assert.equal(toggles.length, 1, 'schon offen: kein Zuklappen');
+  c.closed = 1; c.drafts.length = 1;
   assert.equal(c.closed, 1);
   assert.equal(c.drafts.length, 1);
   assert.match(c.drafts[0], /plot\.strang\.frage\.start\|Dennis/);

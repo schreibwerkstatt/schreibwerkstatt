@@ -1,7 +1,7 @@
 // Plot-Werkstatt, Reiter «Verknüpfungen»: Pfeil ins Leere (neuer oder bestehender
 // Beat), Suche beim Antippen, Kette. In der echten App, weil Ablagestelle und
 // Fensterlage aus der gemessenen Geometrie kommen.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 
 async function seed(page) {
   await page.goto('/');

@@ -25,31 +25,13 @@ const DIR = new URL('../e2e-app/', import.meta.url).pathname;
 const MIN_TESTS = 3;
 
 const LEGACY_OWN_START = new Set(`
-action-menu.spec.js admin-console.spec.js admin-openai-compat-settings.spec.js admin-usage.spec.js
-aside-hotkeys.spec.js board-drag-silent-reload.spec.js book-chat-extras.spec.js book-editor-head.spec.js
-book-editor-spacing.spec.js book-editor-undo.spec.js book-organizer-drag-keys.spec.js
-book-organizer-layout.spec.js book-series-world-facts.spec.js buchlandkarte-card.spec.js bundle.spec.js
-card-loading-skeleton.spec.js catalog-history.spec.js changelog.spec.js context-menu-views.spec.js
-entity-merge-row.spec.js ereignisse-edit.spec.js ereignisse-zoom.spec.js
-figur-werkstatt-safety.spec.js finetune-profile.spec.js fullscreen-popover-anchoring.spec.js
-header-grid.spec.js header-mobile.spec.js history-row-a11y.spec.js
-ideen-board-add.spec.js job-queue-nav.spec.js kapitel-dashboard.spec.js live-sync.spec.js
-manuscript-import.spec.js motiv.spec.js my-books.spec.js my-stats-goal-jumps.spec.js nav-hotkey.spec.js
-notebook-block-ids.spec.js notebook-bubble-layout.spec.js notebook-caret-end.spec.js
-notebook-diagram.spec.js notebook-find-panel.spec.js notebook-image-height.spec.js notebook-image.spec.js
-notebook-lost-save-response.spec.js notebook-lt-popover-edit.spec.js
-notebook-page-head.spec.js notebook-readability-gutter.spec.js notebook-remote-after-wake.spec.js
-notebook-stt-tts-review.spec.js notebook-todo-readmode.spec.js notebook-toolbar-review.spec.js
-notebook-typing-restyle.spec.js notebook-undo.spec.js notebook-visible-marks.spec.js notebook-xref.spec.js
-palette-focus.spec.js palette-jump-targets.spec.js palette-layout.spec.js plot-beat-actions.spec.js
-plot-history.spec.js plot-links-pick.spec.js plot-links.spec.js plot-zeit.spec.js recherche-chat.spec.js
-recherche-item-menu.spec.js recherche-overview.spec.js recherche-permalink.spec.js recherche-status.spec.js
-reference-entity-jump.spec.js run-history.spec.js scroll-jump-mobile.spec.js semantic-feedback.spec.js
-server-unreachable.spec.js settings-rail-geometry.spec.js share-review.spec.js shortcut-hint.spec.js
-shortcuts-overlay.spec.js smoke.spec.js songs-detail.spec.js stil-mehrsprachig.spec.js
-style-hidden-section.spec.js submissions-cover-letter.spec.js szenen-card.spec.js table-action-menu.spec.js
-touch-ipad.spec.js unsaved-forms.spec.js usage-events.spec.js view-switch-indicator.spec.js
-word-review.spec.js workshop-history.spec.js writing-aids.spec.js
+action-menu.spec.js admin-usage.spec.js book-editor-undo.spec.js bundle.spec.js
+card-loading-skeleton.spec.js changelog.spec.js fullscreen-popover-anchoring.spec.js header-grid.spec.js
+kapitel-dashboard.spec.js manuscript-import.spec.js motiv.spec.js my-books.spec.js
+notebook-bubble-layout.spec.js notebook-stt-tts-review.spec.js notebook-typing-restyle.spec.js
+palette-layout.spec.js recherche-chat.spec.js recherche-item-menu.spec.js reference-entity-jump.spec.js
+server-unreachable.spec.js share-review.spec.js shortcut-hint.spec.js shortcuts-overlay.spec.js
+smoke.spec.js szenen-card.spec.js table-action-menu.spec.js view-switch-indicator.spec.js
 `.trim().split(/\s+/));
 
 const LEGACY_CONTENT_IMPORT = new Set(`

@@ -1,7 +1,7 @@
 // Meine Statistik → «Bücher & Ziele»: Buchname springt in die Übersicht des
 // Buchs, die Ziel-Zelle in die Bucheinstellungen auf den Reiter «Ziele». Beide
 // wechseln vorher ins angeklickte Buch (app-navigation.js#_switchToBook).
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 // Zweites Seed-Buch (LOCAL_DEV_SEED legt zwei eigene Bücher mit Text an; ein

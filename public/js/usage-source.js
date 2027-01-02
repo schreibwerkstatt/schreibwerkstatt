@@ -66,6 +66,13 @@ export function takeGestureSource(now = Date.now()) {
   return g.source;
 }
 
+/** Wie eine Leiste aufging (`panel.open`, `via`). Verbraucht die Geste nicht: die
+ *  Karten-Öffnung holt sie selbst ab. */
+export function gestureVia(now = Date.now()) {
+  if (!_last || now - _last.at > GESTURE_WINDOW_MS) return 'auto';
+  return ['palette', 'shortcut', 'auto'].includes(_last.source) ? _last.source : 'click';
+}
+
 let _installed = false;
 export function installUsageSourceTracking(win = window) {
   if (_installed || !win?.addEventListener) return;

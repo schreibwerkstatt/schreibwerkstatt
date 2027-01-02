@@ -3,7 +3,7 @@
 // prüft tests/integration/languagetool-proxy.test.js; hier die Kette in der echten
 // App: Speichern → Neuprüfung des offenen Editors, dazu Hinweise und Weg im Profil.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { enterNotebookEdit, seedCaret } = require('./_helpers/notebook');
 
 const saveCats = (page, cats) => page.evaluate(async (c) => {

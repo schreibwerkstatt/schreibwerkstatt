@@ -5,7 +5,8 @@
 // Gemeldet werden unbehandelte Fehler und Promise-Rejections (Default-
 // Integrationen des SDK), ohne Tracing, ohne Replay, ohne Release-Health-
 // Sessions. Unabhängig davon meldet client-error.js weiter an
-// /telemetry/js-error (Admin «JS-Fehler»), auch Boot-Fehler vor `/config`.
+// /telemetry/js-error (Admin «JS-Fehler»). Fehler vor dem SDK-Start (Partials
+// laden vor `/config`) puffert client-error.js; sie gehen nach `init` nach.
 //
 // Datenschutz: keine Console-Breadcrumbs (Log-Ausgaben können Text tragen),
 // `DATA_COLLECTION` mit jedem Schalter aus (SDK 11 sammelt ohne Angabe alles;
@@ -54,12 +55,16 @@ export const DATA_COLLECTION = Object.freeze({
 
 let _started = false;
 
+// Gibt die gepufferten Fehler einmal heraus und beendet das Puffern.
+const takeEarlyErrors = () => window.__takeEarlyErrors?.() || [];
+
 /** Einmal nach `/config`; still bei fehlendem DSN oder Ladefehler (offline). */
-export async function initErrorTracking(cfg) {
-  if (_started || !cfg?.dsn) return;
+export async function initErrorTracking(cfg, load = loadSentryBrowser) {
+  if (_started) return;
+  if (!cfg?.dsn) { takeEarlyErrors(); return; }
   _started = true;
   try {
-    const Sentry = await loadSentryBrowser();
+    const Sentry = await load();
     Sentry.init({
       dsn: cfg.dsn,
       environment: cfg.environment || 'production',
@@ -75,6 +80,14 @@ export async function initErrorTracking(cfg) {
       ],
       beforeSend: (event, hint) => (isNoise(event, hint, navigator.onLine !== false) ? null : event),
     });
+    // Synchron nach init: ab hier fängt das SDK selbst, kein Fehler doppelt.
+    // Filter (ignoreErrors, denyUrls, beforeSend) gelten auch hier.
+    for (const err of takeEarlyErrors()) {
+      Sentry.captureException(err, {
+        mechanism: { type: 'early-boot', handled: false },
+        captureContext: { tags: { phase: 'boot' } },
+      });
+    }
   } catch (_) {
     _started = false; // nächster Boot versucht es wieder
   }

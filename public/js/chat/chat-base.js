@@ -319,8 +319,8 @@ export function makeChatMethods(cfg) {
     props: p, loadSessions, startNewSession, gen, inputSelector: cfg.inputSelector,
     failStatus: () => statusHtml('error', window.__app.t('chat.draftNoSession')),
   });
-  // Panel neben einer Werkstatt auf-/zuklappen (`cfg.openProp`: Plot, Ideen, Recherche).
-  if (cfg.openProp) m[`toggle${L}`] = makeToggleMethod({ openProp: cfg.openProp, onVisible, inputSelector: cfg.inputSelector });
+  // Panel neben einer Werkstatt auf-/zuklappen (`cfg.board`: Plot, Ideen, Recherche; board-chat.js).
+  if (cfg.board) m[`toggle${L}`] = makeToggleMethod({ board: cfg.board, onVisible, inputSelector: cfg.inputSelector });
 
   m[`delete${L}Session`] = async function (id) {
     const root = window.__app;

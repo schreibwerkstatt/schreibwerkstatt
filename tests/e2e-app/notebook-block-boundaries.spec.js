@@ -24,8 +24,11 @@
 //      nur ohne Inline-`style` (Chromium bäckt ihn ab Version 158 auch dort ein).
 //   5. Über die Wrapper-Grenze verschwindet kein Block spurlos.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
-const { enterNotebookEdit, readHtml } = require('./_helpers/notebook');
+const { test, expect } = require('./_helpers/warm-app');
+const { enterNotebookEdit, readHtml, discardEdit } = require('./_helpers/notebook');
+
+// Geteilte App: Ungespeichertes verwerfen, sonst bekommt es der naechste Test.
+test.afterEach(async ({ page }) => { await discardEdit(page); });
 
 // 1x1-GIF als data-URI: der Test braucht kein echtes Asset, nur ein <img>.
 const PX = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';

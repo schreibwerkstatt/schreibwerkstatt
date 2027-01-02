@@ -19,23 +19,22 @@ test('Stempel nur mit den Gates', () => {
 
 test('Release-Plan: geaendertes Modul bringt alle seine Specs, der Rundgang laeuft immer', () => {
   const plan = releasePlan({
-    affected: ['tests/e2e/a.spec.js', 'tests/e2e-app/b.spec.js'],
+    changed: ['public/js/x.js', 'tests/e2e/a.spec.js', 'tests/e2e-app/b.spec.js', 'tests/e2e-app/_helpers/app.js'],
     changedModules: ['focus'],
     testsOf: () => ['tests/unit/x.test.mjs', 'tests/e2e/focus.spec.js', 'tests/e2e-app/b.spec.js', 'tests/e2e-app/focus-app.spec.js'],
   });
-  assert.deepEqual(plan.harness, ['tests/e2e/a.spec.js', 'tests/e2e/focus.spec.js']);
   assert.deepEqual(plan.app, ['tests/e2e-app/b.spec.js', 'tests/e2e-app/focus-app.spec.js', 'tests/e2e-app/smoke.spec.js']);
   assert.deepEqual(plan.modules, ['focus']);
-  assert.deepEqual(releasePlan({ affected: [], changedModules: [], testsOf: () => [] }),
-    { harness: [], app: ['tests/e2e-app/smoke.spec.js'], modules: [] });
+  assert.deepEqual(releasePlan({ changed: [], changedModules: [], testsOf: () => [] }),
+    { app: ['tests/e2e-app/smoke.spec.js'], modules: [] });
 });
 
 test('Release-Plan am echten Baum: gestempelt wird nur, was der Plan ganz enthaelt', (t) => {
   let plan;
   try { plan = currentReleasePlan(); } catch { t.skip('kein Tag im Checkout (CI: fetch-depth 1)'); return; }
-  const run = new Set([...plan.harness, ...plan.app]);
+  const run = new Set(plan.app);
   for (const m of plan.modules) {
-    for (const f of listModuleFiles(m).tests.filter((x) => x.startsWith('tests/e2e'))) assert.ok(run.has(f), `${m}: ${f} fehlt`);
+    for (const f of listModuleFiles(m).tests.filter((x) => x.startsWith('tests/e2e-app/'))) assert.ok(run.has(f), `${m}: ${f} fehlt`);
   }
 });
 

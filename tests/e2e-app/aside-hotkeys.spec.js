@@ -5,8 +5,12 @@
 // `@keydown.window` der Shell, am Lazy-Partial der Karten (das Zitat muss die
 // Karte erreichen, die beim Druck noch nicht gemountet ist) und an echter
 // Selection/Fokus-Logik zwischen contenteditable und Textarea.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { discardEdit } = require('./_helpers/notebook');
+
+// Geteilte App: Ungespeichertes verwerfen, sonst bekommt es der naechste Test.
+test.afterEach(async ({ page }) => { await discardEdit(page); });
 
 const EDIT_SEL = '#editor-card .page-content-view--editing';
 const IDEEN_INPUT = '#ideen-card .ideen-input-row .ideen-input';

@@ -15,8 +15,11 @@
 //      auch wenn der weit ausserhalb des Sichtbands liegt.
 //   5) Nichts davon landet im Editor-DOM (gespeichertes HTML, Undo, LanguageTool).
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
-const { EDIT_SEL, enterNotebookEdit } = require('./_helpers/notebook');
+const { test, expect } = require('./_helpers/warm-app');
+const { EDIT_SEL, enterNotebookEdit, discardEdit } = require('./_helpers/notebook');
+
+// Geteilte App: Ungespeichertes verwerfen, sonst bekommt es der naechste Test.
+test.afterEach(async ({ page }) => { await discardEdit(page); });
 
 const BAD = 'Die ausserordentlich komplizierten Verwaltungsvorschriften der kantonalen Behörden verursachten erhebliche Verzögerungen bei sämtlichen Genehmigungsverfahren, obwohl zahlreiche Antragsteller wiederholt ausführliche Stellungnahmen eingereicht hatten und die zuständigen Sachbearbeiter grundsätzlich kooperationsbereit erschienen, weshalb niemand die tatsächlichen Hintergründe nachvollziehen konnte.';
 const OK = 'Er ging nach Hause. Es war spät. Sie sah ihn an und sagte nichts. Der Hund lag im Gras. Dann kam der Regen und alle liefen ins Haus. Er trank Tee. Sie las ein Buch und war froh.';

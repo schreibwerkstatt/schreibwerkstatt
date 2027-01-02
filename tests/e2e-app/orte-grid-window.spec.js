@@ -3,7 +3,7 @@
 // weil jede Zeile mehrere Entitäts-Referenzen trägt. Geprüft wird gegen die echte
 // App: Fenster greift, Sortierung läuft über die ganze Menge (nicht nur das
 // Fenster), «Weitere anzeigen» lädt nach.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const CARD = '.card--orte';

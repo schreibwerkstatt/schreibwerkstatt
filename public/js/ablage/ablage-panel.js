@@ -9,17 +9,17 @@
 // (`_closeOtherMainCards`), nicht beim Klick daneben und nicht beim Einfügen.
 // Geometrie: layout/aside-split.css bzw. editor/ablage.css (`.ablage-hang`).
 
+import { notePanelChoice } from '../usage-sessions.js';
 import { focusWhenVisible } from '../utils/focus-when-visible.js';
 import { exitFullscreenOnNavigation } from '../fullscreen.js';
 import { watchNav } from '../app/nav-intent.js';
 import { moveLayout, afterLayout } from '../app/layout-move.js';
+import { asideModule } from '../app/aside-modules.js';
+import { layoutOf } from '../app/window-layout.js';
 
-// Boards mit Chat-Leiste: Platz → Flag der Karte. Ob der Chat offen ist: $store.shell.boardChats.
-const BOARD_FLAGS = { plot: 'showPlotCard', ideen: 'showIdeenBoardCard', recherche: 'showRechercheCard' };
 const BUTTON_SEL = '.header-ablage-btn';
 const PANEL_SEL = '#ablage-panel';
 const LIST_SEL = '#ablage-panel .ablage-scroll';
-const BEHIND_SEL = { ideen: '#ideen-card', peek: '#section-peek-card', reference: '#reference-card', kontinuitaet: '#kontinuitaet-aside-card' };
 
 // Im Vollbild liegt der Kopf dahinter: dort hängt sie am Rand des Vollbilds, falls es dafür einen Platz hat.
 const _dockHost = (dock) => (dock === 'top' && document.fullscreenElement?.querySelector?.('[data-ablage-hang]'))
@@ -40,18 +40,7 @@ export const ablagePanelMethods = {
   // Wo das Panel steht: 'notebook' | 'kapitel' | 'plot' | 'ideen' | 'recherche' (zweiter
   // Abschnitt der offenen Leiste, 'notebook' auch allein), 'top' (oben rechts), null = zu.
   ablageDock() {
-    if (!this.ablagePanelShown()) return null;
-    const { asidePairFits, ablageColumnFits, boardChats } = window.Alpine.store('shell');
-    if (!asidePairFits) return ablageColumnFits && this.showEditorCard && !this.editorAsideOpen ? 'notebook' : 'top';
-    if (this.showEditorCard) return 'notebook';
-    if (this.kapitelAsideOpen) return 'kapitel';
-    return Object.keys(BOARD_FLAGS).find(b => this[BOARD_FLAGS[b]] && boardChats[b]) || 'top';
-  },
-
-  // Spalte in einem Fenster, das für Seitenbaum, Text und Ablage zu schmal ist: der
-  // Baum wird solange zur Schublade (app-chrome.js#sidebarIsDrawer).
-  ablageTakesTree() {
-    return this.ablageDock() === 'notebook' && !window.Alpine.store('shell').asidePairFits;
+    return layoutOf(this).ablage;
   },
 
   // `focus`: per Tastatur. Neben dem Notebook-Editor springt das Kürzel aus dem Text
@@ -64,6 +53,7 @@ export const ablagePanelMethods = {
     }
     const still = watchNav(this);
     if (!await this._ensurePartial('ablage-panel') || !still()) return;
+    notePanelChoice('ablage');
     moveLayout(() => {
       // «Kurz gross» gilt nur, solange eine Spalte offen ist.
       if (!this.editorColumnOpen) this.asideZoom = false;
@@ -72,7 +62,7 @@ export const ablagePanelMethods = {
     const full = document.fullscreenElement;
     if (full && !full.contains(_dockHost(this.ablageDock()))) exitFullscreenOnNavigation();
     // Der Cursor stand in der Leiste, deren Platz sie nimmt: er fiele sonst auf <body>.
-    const behind = BEHIND_SEL[this.asideBehindAblage];
+    const behind = asideModule(this.asideBehindAblage)?.card;
     if (focus || (behind && document.activeElement?.closest?.(behind))) focusWhenVisible(LIST_SEL);
   },
 

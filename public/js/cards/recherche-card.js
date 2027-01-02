@@ -1,6 +1,7 @@
 // Alpine.data('rechercheCard') — Sub-Komponente der Recherche-/Wissensboard-Karte.
 // Buchweit geteiltes Archiv (alle Editoren sehen dieselben Schnipsel). Eigener
 // fachlicher State + Lifecycle; Root-Zugriffe via window.__app / $app.
+import { setBoardChat } from '../chat/board-chat.js';
 import { CARD_REQUEST } from './card-request.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { attachFullscreenSync } from '../fullscreen.js';
@@ -169,8 +170,6 @@ export function registerRechercheCard() {
 
     // Recherche-Chat-Panel (Claude-only, mit Web-Suche). Eigener Sub-State neben
     // dem Board; Methoden aus researchChatMethods (makeChatMethods-Factory).
-    researchChatOpen: false,
-    chatAsideZoom: false, // ⌘/Strg+Shift+Punkt (chat-open-hotkey.js)
     researchChatSessions: [],
     researchChatMessages: [],
     researchChatSessionId: null,
@@ -254,14 +253,14 @@ export function registerRechercheCard() {
           Object.assign(this, rechercheInterviewState());
           this.resetRecherche();
           this.resetResearchChat();
-          this.researchChatOpen = false;
+          setBoardChat('recherche', false);
           if (root.showRechercheCard && Alpine.store('nav').selectedBookId) {
             this._filterVia = 'book';
             return this.loadRecherche().then((res) => res !== LOAD_FAILED);
           }
         },
         onViewReset: () => {
-          this.resetRecherche(); this.resetResearchChat(); this.researchChatOpen = false;
+          this.resetRecherche(); this.resetResearchChat(); setBoardChat('recherche', false);
           Object.assign(this, rechercheInterviewState());
         },
         onHide: () => this._rechercheHidden(),

@@ -187,9 +187,12 @@ test('Buch-Chat (ohne Leiste): Seite scrollt beim Suchen nicht hoch, erster Tref
   await page.evaluate(() => window.__app.toggleBookChatCard());
   const section = page.locator('#book-chat-card .chat-history');
   await expect(section.locator('.chat-session-item:not(.chat-hist-hit)')).toHaveCount(5);
-  await section.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 200));
+  // Bis die Karte fertig eingeblendet ist, ist die Seite evtl. noch nicht scrollbar.
+  await expect.poll(() => section.evaluate((el) => {
+    window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 200);
+    return window.scrollY;
+  })).toBeGreaterThan(0);
   const before = await page.evaluate(() => Math.round(window.scrollY));
-  expect(before).toBeGreaterThan(0);
 
   await recordFrames(section);
   await section.locator('.chat-hist-search input').pressSequentially('trennung', { delay: 30 });

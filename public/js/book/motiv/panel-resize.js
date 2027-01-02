@@ -5,9 +5,8 @@
 // einer Zeichenfläche, keine Chat-/Ideen-Leiste.
 
 import { bindColumnResize } from '../../column-resize.js';
-import { lsGet, lsSet, lsRemove } from '../../safe-storage.js';
+import { layoutPref, setLayoutPref } from '../../app/layout-prefs.js';
 
-const KEY = 'sw:motiv:panel-width';
 export const PANEL_W_MIN = 260;
 export const PANEL_W_MAX = 720;
 
@@ -17,8 +16,8 @@ export function clampPanelWidth(w) {
 
 export const panelResizeMethods = {
   _readPanelWidth() {
-    const v = parseInt(lsGet(KEY), 10);
-    return Number.isFinite(v) ? clampPanelWidth(v) : null;
+    const v = layoutPref('motivPanelWidth');
+    return v === null ? null : clampPanelWidth(v);
   },
   // Inline-Variable am Layout; ohne Wahl gilt der CSS-Default.
   motivPanelVars() {
@@ -36,10 +35,10 @@ export const panelResizeMethods = {
       measure: () => Math.round(panel()?.getBoundingClientRect().width || 0),
       apply: (w) => { this.motivPanelWidth = clampPanelWidth(w); },
       persist: () => {
-        if (this.motivPanelWidth) lsSet(KEY, String(this.motivPanelWidth));
+        if (this.motivPanelWidth) setLayoutPref('motivPanelWidth', this.motivPanelWidth);
         redraw();
       },
-      reset: () => { this.motivPanelWidth = null; lsRemove(KEY); redraw(); },
+      reset: () => { this.motivPanelWidth = null; setLayoutPref('motivPanelWidth', null); redraw(); },
     });
     handle.setAttribute('aria-label', window.__app.t('motiv.panel.resize'));
     handle.dataset.tip = window.__app.t('colResize.tip');

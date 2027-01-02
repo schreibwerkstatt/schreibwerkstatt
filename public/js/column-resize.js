@@ -1,4 +1,5 @@
 import { EVT } from './events.js';
+import { setLayoutPref, showLayoutPref } from './app/layout-prefs.js';
 
 // Spaltengriff (ARIA «Window Splitter»): Ziehen, Pfeiltasten, Home/End,
 // Doppelklick setzt zurück. Geteilt von Seitenbaum (app-chrome.js), der Leiste
@@ -47,6 +48,35 @@ export function liveColumn(targets) {
       for (const el of els || []) el.style.removeProperty('--col-live');
       els = null;
     },
+  };
+}
+
+/**
+ * Gespeicherte Spaltenbreite für `bindColumnResize`: `{ min, max, measure, apply, persist,
+ * reset }`. Während des Ziehens steht die Breite nur an `targets` (`liveColumn`), danach geht
+ * die gerenderte über `setLayoutPref` nach <html>, in den Browser und ans Konto: über einen vw-Deckel im
+ * CSS hinaus gezogen gilt der Deckel. Stellt den gespeicherten Wert gleich her; er bleibt
+ * stehen, auch wenn das Fenster gerade schmaler ist, beim Verbreitern kehrt er zurück.
+ * Grenzen: Tokens `minVar`/`maxVar` (tokens/spacing.css).
+ */
+export function storedColumnWidth({ field, minVar, maxVar, targets, measure }) {
+  const root = document.documentElement;
+  const token = (name) => parseFloat(getComputedStyle(root).getPropertyValue(name));
+  const min = token(minVar);
+  const max = token(maxVar);
+  const live = liveColumn(targets);
+  showLayoutPref(field);
+  return {
+    min, max, measure,
+    apply: (w) => live.set(Math.max(min, Math.min(max, Math.round(w))) + 'px'),
+    persist: () => {
+      if (!live.active) return;
+      const actual = measure();
+      // Eine unsichtbare Spalte misst 0: nichts übernehmen.
+      if (actual > 0) setLayoutPref(field, actual);
+      live.clear();
+    },
+    reset: () => setLayoutPref(field, null),
   };
 }
 
@@ -125,6 +155,8 @@ export function bindColumnResize(handle, { min, max, measure, apply, persist, re
   handle.addEventListener('dblclick', () => { reset(); syncAria(); });
   // Fensterbreite ändert die vw-Deckel und damit die gerenderte Breite.
   window.addEventListener('resize', syncAria);
+  // Ein Wert vom Konto (layout-prefs.js) kommt erst nach dem Aufbau des Griffs.
+  handle.addEventListener('focus', syncAria);
   syncAria();
   // Verborgen misst die Spalte 0: nachlesen, sobald der Griff erscheint (nicht bei
   // jeder Höhenänderung, der Griff ist so hoch wie der Text daneben).

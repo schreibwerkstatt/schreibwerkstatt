@@ -1,8 +1,7 @@
 // Teil von appViewMethods (siehe Facade app-view.js).
 import { EXCLUSIVE_CARDS } from './_shared.js';
+import { layoutFits } from '../layout-mq.js';
 import { scrollToWhenReady, cancelPendingScroll } from '../../utils/scroll-when-ready.js';
-
-const isMobileLayout = () => window.matchMedia('(max-width: 959.98px)').matches;
 
 // Nur ein gerendertes Element taugt als Ziel: während des Karten-Cross-Fades
 // oder vor dem x-show-Effekt steht die Karte noch auf display:none.
@@ -18,7 +17,7 @@ export const scrollMethods = {
   // ist und eine zufahrende Bildschirmtastatur unten ist — ein Smooth-Scroll in
   // ein noch springendes Layout endet auf dem Handy neben der Karte.
   _scrollToCard(find) {
-    if (isMobileLayout()) {
+    if (layoutFits('narrowLayout')) {
       scrollToWhenReady(() => rendered(find()), { block: 'start' });
       return;
     }

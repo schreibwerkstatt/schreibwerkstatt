@@ -2,7 +2,7 @@
 // Ereignisse) gegen die echte App: jede geöffnete Zeile ist ein eigener Schritt
 // im Verlauf, Listenfilter überleben Zurück, ein Link auf einen fehlenden Eintrag
 // sagt das. Gegenstück zu section-history.spec.js (Abschnitte).
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const KINDS = [

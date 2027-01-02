@@ -105,8 +105,8 @@ function _wrapMatchedRange(matched, markOpen) {
 /**
  * Baut eine HTML-Version mit <mark>-Tags um Fehlerstellen und optional
  * Chat-Änderungsvorschläge. Iteriert von hinten nach vorne, damit Offsets
- * stabil bleiben. Bei Überschneidung gewinnt die höhere Position; Lektorat
- * und Chat teilen sich denselben Overlap-Filter.
+ * stabil bleiben. Bei Überschneidung gewinnt der Lektorat-Befund vor dem
+ * Chat-Vorschlag (den zeigt der Chat daneben), sonst die höhere Position.
  */
 export function buildHighlightedHtml(html, errors, selected, chatProposals = []) {
   if (!html || (!errors?.length && !chatProposals.length)) return html || '';
@@ -129,7 +129,8 @@ export function buildHighlightedHtml(html, errors, selected, chatProposals = [])
     }
   }
 
-  positions.sort((a, b) => b.idx - a.idx);
+  const rank = (p) => (p.kind === 'lektorat' ? 0 : 1);
+  positions.sort((a, b) => rank(a) - rank(b) || b.idx - a.idx);
 
   const seen = new Set();
   const unique = positions.filter(p => {
@@ -138,7 +139,7 @@ export function buildHighlightedHtml(html, errors, selected, chatProposals = [])
     }
     seen.add({ start: p.idx, end: p.idx + p.len });
     return true;
-  });
+  }).sort((a, b) => b.idx - a.idx);
 
   let result = html;
   for (const p of unique) {

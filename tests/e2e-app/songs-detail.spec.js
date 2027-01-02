@@ -4,7 +4,7 @@
 // (eine Zeile je Rolle, Figuren ohne Rolle unter «Figuren» am Schluss), zeigt eine
 // als Kapitelname aufgelöste «Erste Erwähnung» als Kapitel-Verweis, und die Suche
 // trifft auch die Stimmung.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 test('Songs: Figuren nach Rolle gruppiert, erste Erwähnung als Kapitel, Suche über Stimmung', async ({ page }) => {

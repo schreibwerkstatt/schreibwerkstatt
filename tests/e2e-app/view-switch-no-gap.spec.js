@@ -8,7 +8,7 @@
 // - Karte → Abschnitt: selectPage lädt den Inhalt vor und schaltet in einem
 //   Schritt um (app-view/page.js, `deferClose`).
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 async function watchGaps(page, predicate) {

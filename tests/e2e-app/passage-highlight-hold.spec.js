@@ -1,7 +1,7 @@
 // Markierung nach einem Sprung auf einen Abschnitt (book/passage-highlight.js):
 // steht bis zu 10 s, ein Klick irgendwo räumt sie vorher ab. Einzelwort-
 // Snippets treffen zuerst das ganze Wort, nicht einen Wortteil.
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const hasHit = (page) => page.evaluate(() => window.CSS.highlights.has('passage-hit'));

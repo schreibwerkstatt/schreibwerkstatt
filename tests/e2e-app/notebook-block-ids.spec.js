@@ -16,8 +16,12 @@
 //     speichern nicht unter dem offenen Modal und setzen die Entscheidungen
 //     nicht zurueck, Abbrechen nur mit Bestaetigung + lokale Sicherung.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { discardEdit } = require('./_helpers/notebook');
+
+// Geteilte App: Ungespeichertes verwerfen, sonst bekommt es der naechste Test.
+test.afterEach(async ({ page }) => { await discardEdit(page); });
 
 const EDIT_SEL = '#editor-card .page-content-view--editing';
 const OTHER_DEVICE = '0b5e8c1e-1111-4222-8333-444455556668';

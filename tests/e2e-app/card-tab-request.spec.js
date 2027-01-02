@@ -7,7 +7,7 @@
 // den Frames dazwischen auf dem gemerkten Graph-Reiter (sichtbares Aufblitzen).
 // Gemessen wird deterministisch im `open`-Callback, also nach dem Einblenden
 // und vor dem Event.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 test('figuren: Reiter-Wunsch greift beim Einblenden, nicht erst nach dem Event', async ({ page }) => {

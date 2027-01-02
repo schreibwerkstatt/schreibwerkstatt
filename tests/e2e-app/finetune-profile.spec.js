@@ -4,7 +4,7 @@
 // und deren max_seq_length dem Export-Feld folgt. Die Ergebnis-Partial
 // (finetune-export-result.html) lädt verschachtelt in die Karte.
 
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_helpers/warm-app');
 const fs = require('node:fs');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
 const { bootApp, selectSeededBook } = require('./_helpers/app');

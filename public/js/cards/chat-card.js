@@ -8,7 +8,7 @@
 // Geteilt über Alpine.store('pageChat'): die offenen Vorschläge als Inline-
 //   Marken der Leseansicht (cards/page-chat-store.js).
 // Root behält: showChatCard (Hash-Router), currentPage, originalHtml,
-//   saveApplying, lektoratFindings, checkDone, _checkDoneBeforeChat,
+//   saveApplying, lektoratFindings,
 //   _loadApplyAndSave, _applyTextReplacement, renameCurrentPage,
 //   updatePageView, quickSave, _pullRemoteIntoEditor, _refetchCurrentPage,
 //   cancelJob, canEdit, t.
@@ -56,15 +56,7 @@ export function registerChatCard() {
         showFlag: 'showChatCard',
         timerKeys: ['_chatPollTimer', '_chatTitleTimer'],
         onShow: async () => {
-          // Seiten-Chat verbirgt die Lektorat-Findings, solange er offen ist;
-          // app-view/cards.js#_setAside stellt checkDone aus dem Snapshot
-          // wieder her, sobald die Leiste den Chat verlaesst. Nur hier: Buch- und Recherche-Chat liegen nicht neben
-          // dem Editor und fassen den Lektorat-State nicht an.
           const root = window.__app;
-          if (root?.currentPage) {
-            root._checkDoneBeforeChat = root.checkDone;
-            root.checkDone = false;
-          }
           const requested = takeCardRequest(CARD_REQUEST.PAGE_CHAT_SESSION);
           const draft = takeCardRequest(CARD_REQUEST.PAGE_CHAT_DRAFT);
           this._chatShown = true;

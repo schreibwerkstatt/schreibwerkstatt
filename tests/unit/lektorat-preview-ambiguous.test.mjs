@@ -27,3 +27,12 @@ test('mehrfache Stelle, angehakt → markiert, aber nicht als korrigiert', () =>
   assert.match(out, /<mark class="lektorat-mark lektorat-mark--selected"/);
   assert.equal(ins(out).length, 0);
 });
+
+test('Befund und Chat-Vorschlag an derselben Stelle: nur der Befund ist markiert', () => {
+  const html = '<p>Er ging langsam nach Hause und schlief.</p>';
+  const befund = [{ typ: 'grammatik', original: 'ging langsam', korrektur: 'lief langsam' }];
+  const chat = [{ msgIdx: 0, vIdx: 0, original: 'langsam nach Hause', ersatz: 'heim' }, { msgIdx: 0, vIdx: 1, original: 'schlief', ersatz: 'döste' }];
+  const out = buildHighlightedHtml(html, befund, [false], chat);
+  assert.match(out, /<mark class="lektorat-mark" data-error-idx="0">ging langsam<\/mark>/);
+  assert.deepEqual(out.match(/data-chat-v-idx="\d"/g), ['data-chat-v-idx="1"'], 'der andere Vorschlag bleibt markiert');
+});

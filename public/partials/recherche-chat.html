@@ -3,9 +3,9 @@
      Recherchiert + sammelt; Fundstuecke werden als Vorschlaege angeboten und
      erst per Klick gespeichert (POST /research). Fragment (string-seitiger
      @include) im Split von recherche.html; Scope + Methoden kommen aus
-     rechercheCard, Sichtbarkeit aus `researchChatOpen`.
+     rechercheCard, Sichtbarkeit aus `$store.shell.boardChats.recherche.open`.
      Deep-Doc: docs/recherche-chat.md -->
-<div class="card card--chat research-chat-card aside-split-aside" id="research-chat-card" x-show="researchChatOpen" x-cloak>
+<div class="card card--chat research-chat-card aside-split-aside" id="research-chat-card" x-show="$store.shell.boardChats.recherche.open" x-cloak>
   <div class="card-header">
     <div class="card-header-titlebar">
       <span class="card-eyebrow" x-text="$app.selectedBookName || '–'"></span>
@@ -16,7 +16,7 @@
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>
       </button>
     </div>
-    <button type="button" class="btn-card-close" data-hotkey="chatOpen" @click="researchChatOpen && toggleResearchChat()" :data-tip="$app.withHotkey($app.t('common.close'), 'chatOpen')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+    <button type="button" class="btn-card-close" data-hotkey="chatOpen" @click="$store.shell.boardChats.recherche.open && toggleResearchChat()" :data-tip="$app.withHotkey($app.t('common.close'), 'chatOpen')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
   </div>
 
   <div x-job-progress="{ active: isResearchChatSessionRunning(researchChatSessionId), progress: researchChatProgress, status: researchChatStatus }"></div>

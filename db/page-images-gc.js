@@ -26,6 +26,7 @@
 // einem eigenen db/-Modul).
 
 const { db } = require('./connection');
+const { runSteps } = require('../lib/yield-loop');
 
 const GRACE_DAYS = 30;
 const REF_RE = /\/content\/page-image\/(\d+)/g;
@@ -45,14 +46,18 @@ function _tableHas(table, column) {
   } catch { return false; }
 }
 
-/** Alle Bild-IDs, die irgendwo noch referenziert sind. */
-function referencedPageImageIds() {
+/** Alle Bild-IDs, die irgendwo noch referenziert sind. Zeile für Zeile mit
+ *  Pausenstellen: die Suche liest jeden gespeicherten Text. `pages` kommt zuletzt
+ *  noch einmal dran — wer währenddessen einen alten Stand zurückholt, bringt eine
+ *  Referenz in eine schon gelesene Tabelle. */
+function* referencedPageImageIdsSteps() {
   const ids = new Set();
-  for (const { table, column } of REFERENCE_SOURCES) {
+  for (const { table, column } of [...REFERENCE_SOURCES, REFERENCE_SOURCES[0]]) {
     if (!_tableHas(table, column)) continue;
-    const stmt = db.prepare(`SELECT ${column} AS t FROM ${table} WHERE ${column} LIKE ?`);
-    for (const row of stmt.iterate(NEEDLE)) {
-      for (const m of String(row.t || '').matchAll(REF_RE)) ids.add(Number(m[1]));
+    const stmt = db.prepare(`SELECT ${column} FROM ${table} WHERE rowid = ? AND ${column} LIKE ?`).pluck();
+    for (const rowid of db.prepare(`SELECT rowid FROM ${table}`).pluck().all()) {
+      yield;
+      for (const m of String(stmt.get(rowid, NEEDLE) || '').matchAll(REF_RE)) ids.add(Number(m[1]));
     }
   }
   if (_tableHas('page_blog_meta', 'featured_image_id')) {
@@ -63,19 +68,25 @@ function referencedPageImageIds() {
   return ids;
 }
 
+const referencedPageImageIds = () => runSteps(referencedPageImageIdsSteps());
+
 /** Verwaiste Bilder loeschen. `now` (Date) und `graceDays` fuer Tests.
  *  Liefert die Zahl der geloeschten Zeilen. */
-function pruneOrphanPageImages({ now = new Date(), graceDays = GRACE_DAYS } = {}) {
+function* pruneOrphanPageImagesSteps({ now = new Date(), graceDays = GRACE_DAYS } = {}) {
   const cutoff = new Date(now.getTime() - graceDays * 86400000).toISOString();
   const candidates = db.prepare('SELECT id FROM page_images WHERE created_at < ?').all(cutoff).map((r) => Number(r.id));
   if (!candidates.length) return 0;
-  const keep = referencedPageImageIds();
+  const keep = yield* referencedPageImageIdsSteps();
   const drop = candidates.filter((id) => !keep.has(id));
   if (!drop.length) return 0;
   const del = db.prepare('DELETE FROM page_images WHERE id = ?');
   let removed = 0;
-  db.transaction(() => { for (const id of drop) removed += del.run(id).changes; })();
+  for (const id of drop) {
+    removed += del.run(id).changes;
+    yield;
+  }
   return removed;
 }
+const pruneOrphanPageImages = (opts) => runSteps(pruneOrphanPageImagesSteps(opts));
 
-module.exports = { pruneOrphanPageImages, referencedPageImageIds, GRACE_DAYS, REFERENCE_SOURCES };
+module.exports = { pruneOrphanPageImages, pruneOrphanPageImagesSteps, referencedPageImageIds, GRACE_DAYS, REFERENCE_SOURCES };

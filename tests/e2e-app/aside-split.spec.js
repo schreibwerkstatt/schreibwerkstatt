@@ -73,7 +73,7 @@ test('Leiste per Griff verbreitern, gespeichert, Doppelklick zurück', async ({ 
   });
   const chat = page.locator('#chat-card');
   await expect(chat).toBeVisible();
-  const handle = page.locator('.main-aside-split.aside-split--on > .aside-split-handle');
+  const handle = page.locator('.main-aside-split.aside-split--beside > .aside-split-handle');
   await expect(handle).toBeVisible();
   await expect(handle).not.toHaveAttribute('aria-label', 'aside.resizeHandle');
   // In Ruhe sichtbar: der Strich steht im Fenster, auch bei langem Abschnitt.

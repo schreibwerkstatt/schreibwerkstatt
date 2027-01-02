@@ -5,7 +5,7 @@
 //    «Speichern» schreibt den Stand noch auf das Buch, «Verwerfen» nicht
 //  - gespeichert werden nur geänderte Pfade (kein /publication-PUT, wenn nur
 //    der Buchkontext geändert wurde)
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 async function openContext(page) {

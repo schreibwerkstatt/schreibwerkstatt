@@ -14,8 +14,12 @@
 //   4. `updated_at` wird mitgezogen, sodass der Folgeklick keinen 409 baut
 //   5. Klicks waehrend eines laufenden Saves gehen nicht verloren
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { discardEdit } = require('./_helpers/notebook');
+
+// Geteilte App: Ungespeichertes verwerfen, sonst bekommt es der naechste Test.
+test.afterEach(async ({ page }) => { await discardEdit(page); });
 
 const EDIT_SEL = '#editor-card .page-content-view--editing';
 const VIEW_SEL = '#editor-card .page-view-wrap .page-content-view';

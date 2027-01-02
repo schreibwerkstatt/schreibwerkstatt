@@ -15,7 +15,7 @@
 -->
 <div class="aside-split main-aside-split aside-split--aside-first plot-split fullscreen-shell" id="plot-split"
      x-data="plotCard" x-show="$app.showPlotCard" x-cloak
-     x-aside-resize="'asideZoom'" :class="{ 'aside-split--on': plotChatOpen, 'aside-split--zoom': chatAsideZoom }">
+     x-aside-resize="'asideZoom'" :class="{ 'aside-split--beside': $app.layoutNow().beside === 'plot', 'aside-split--zoom': $store.shell.boardChats.plot.zoom }">
 <div class="card card--plot" :class="{ 'plot--compact': plotDensity === 'compact' }">
   <div class="card-header card-header--subline">
     <div class="card-header-titlebar">
@@ -64,8 +64,8 @@
         </button>
         <span class="action-sep" aria-hidden="true"></span>
         <!-- Plot-Chat-Karte (chat/plot-chat.js): Vorschläge ans Board, einzeln übernehmen -->
-        <button type="button" data-hotkey="chatOpen" class="icon-btn icon-btn--ghost" :class="{ 'is-active': plotChatOpen }"
-                :aria-pressed="plotChatOpen" @click="togglePlotChat()"
+        <button type="button" data-hotkey="chatOpen" class="icon-btn icon-btn--ghost" :class="{ 'is-active': $store.shell.boardChats.plot.open }"
+                :aria-pressed="$store.shell.boardChats.plot.open" @click="togglePlotChat()"
                 :aria-label="$app.t('plot.chat.toggle')" :data-tip="$app.withHotkey($app.t('plot.chat.toggle'), 'chatOpen')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg></button>
         <button type="button" class="icon-btn icon-btn--ghost"
                 :class="{ 'is-active': plotFullscreen }"
@@ -197,7 +197,7 @@
   <!-- @include plot-actions-menu -->
 </div><!-- /.card--plot -->
 
-<div :class="$app.ablageDock() === 'plot' ? 'aside-split-stack' : 'display-contents'" x-effect="$store.shell.boardChats.plot = plotChatOpen">
+<div :class="$app.layoutNow().stacked === 'plot' ? 'aside-split-stack' : 'display-contents'">
 <div class="display-contents" data-ablage-dock="plot"></div>
 <!-- @include plot-chat -->
 <div class="aside-stack-handle" x-aside-stack-resize></div>

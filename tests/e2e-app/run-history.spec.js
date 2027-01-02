@@ -10,7 +10,7 @@
 //   - Motiv-Brainstorm: Öffnen scrollt zum Vorschlags-Panel der KARTE — die
 //     Kartenmethode läuft über den Adapter mit dem `$root` der Karte, nicht
 //     dem der Verlaufsleiste (verschachteltes x-data).
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook, json } = require('./_helpers/app');
 
 const DIALOG = '#app-confirm-dialog';

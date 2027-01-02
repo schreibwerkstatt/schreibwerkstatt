@@ -33,6 +33,7 @@
 .combobox-chevron {
   flex-shrink: 0;
   opacity: var(--opacity-muted);
+  transition: transform var(--transition-slow);
 }
 .combobox-chevron--open { transform: rotate(180deg); }
 /* Position kommt von x-anchor (Floating UI, `.fixed`-Strategie) — entkommt

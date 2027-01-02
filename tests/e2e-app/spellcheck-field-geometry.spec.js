@@ -5,7 +5,7 @@
 // Warum hier: die Geometrie haengt am vollen CSS der App (Flex-/Grid-Eltern je Karte).
 const fs = require('fs');
 const path = require('path');
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const DIR = path.join(__dirname, '..', '..', 'public', 'partials');

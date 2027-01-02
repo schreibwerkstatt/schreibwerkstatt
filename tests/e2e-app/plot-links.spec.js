@@ -2,7 +2,7 @@
 // Beat-Karten zeichnen, durch Ziehen verknüpfen, Typ/Richtung ändern, löschen,
 // rückgängig. Gegen die echte App, weil Pfeillage und Ziehziel aus der gemessenen
 // Geometrie der gerenderten Karten kommen.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 
 async function seedBoard(page) {
   await page.goto('/');
@@ -337,26 +337,30 @@ test('plot: Ziel dicht am unteren Rand bleibt treffbar (kein Wegscrollen unter d
   } finally { await cleanup(page, ids); }
 });
 
-test('plot: im Akt steht die Folge rechts ihrer Ursache, Unverknüpftes darunter, der Akt-Kopf so breit wie seine Schritte', async ({ page }) => {
-  const ids = await seedBoard(page);
-  try {
-    // b3 → b2 im selben Akt, gegen die Board-Reihenfolge; dazu ein unverknüpfter Beat.
-    const lose = await page.evaluate(async (ids) => {
-      const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ book_id: ids.book_id, ...body }) }).then(r => r.json());
-      await post('/plot/beat-relations', { from_beat_id: ids.b3, to_beat_id: ids.b2, typ: 'fuehrt-zu' });
-      return (await post('/plot/beats', { act_id: ids.acts[1], titel: 'Link-Lose' })).id;
-    }, ids);
-    await page.goto(`/#book/${ids.book_id}/plot/links`);
-    await page.reload();
-    await page.locator('.plot-links-bar [data-tab="all"]').click();
-    const box = (id) => page.locator(`[data-link-beat="${id}"]`).boundingBox();
-    await expect(page.locator(`[data-link-beat="${lose}"]`)).toBeVisible();
-    const [cause, effect, loose] = [await box(ids.b3), await box(ids.b2), await box(lose)];
-    expect(effect.x).toBeGreaterThan(cause.x + cause.width);
-    expect(Math.abs(effect.y - cause.y)).toBeLessThan(2);
-    expect(loose.y).toBeGreaterThan(cause.y + cause.height);
-    const head = await page.locator('.plot-links-act', { hasText: 'Link-Akt 2' }).boundingBox();
-    expect(Math.abs(head.x + head.width - (effect.x + effect.width))).toBeLessThan(2);
-    await page.evaluate((id) => fetch(`/plot/beats/${id}`, { method: 'DELETE' }), lose);
-  } finally { await cleanup(page, ids); }
+// Eigener Start: haengt am Ausgangsstand der Karte, den die geteilte App nicht zuruecksetzt.
+test.describe('eigener Start', () => {
+  test.use({ freshApp: true });
+  test('plot: im Akt steht die Folge rechts ihrer Ursache, Unverknüpftes darunter, der Akt-Kopf so breit wie seine Schritte', async ({ page }) => {
+    const ids = await seedBoard(page);
+    try {
+      // b3 → b2 im selben Akt, gegen die Board-Reihenfolge; dazu ein unverknüpfter Beat.
+      const lose = await page.evaluate(async (ids) => {
+        const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ book_id: ids.book_id, ...body }) }).then(r => r.json());
+        await post('/plot/beat-relations', { from_beat_id: ids.b3, to_beat_id: ids.b2, typ: 'fuehrt-zu' });
+        return (await post('/plot/beats', { act_id: ids.acts[1], titel: 'Link-Lose' })).id;
+      }, ids);
+      await page.goto(`/#book/${ids.book_id}/plot/links`);
+      await page.reload();
+      await page.locator('.plot-links-bar [data-tab="all"]').click();
+      const box = (id) => page.locator(`[data-link-beat="${id}"]`).boundingBox();
+      await expect(page.locator(`[data-link-beat="${lose}"]`)).toBeVisible();
+      const [cause, effect, loose] = [await box(ids.b3), await box(ids.b2), await box(lose)];
+      expect(effect.x).toBeGreaterThan(cause.x + cause.width);
+      expect(Math.abs(effect.y - cause.y)).toBeLessThan(2);
+      expect(loose.y).toBeGreaterThan(cause.y + cause.height);
+      const head = await page.locator('.plot-links-act', { hasText: 'Link-Akt 2' }).boundingBox();
+      expect(Math.abs(head.x + head.width - (effect.x + effect.width))).toBeLessThan(2);
+      await page.evaluate((id) => fetch(`/plot/beats/${id}`, { method: 'DELETE' }), lose);
+    } finally { await cleanup(page, ids); }
+  });
 });

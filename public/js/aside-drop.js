@@ -2,11 +2,11 @@
 //
 // Dort beginnen sie unter dem App-Kopf statt an ihrer Klebekante
 // (`--sticky-top`). Um diesen Weg sind sie kürzer: `--aside-drop` bzw. `--tree-drop`,
-// abgezogen vom Deckel in layout/aside-split.css bzw. layout/twocolumn.css. Ohne ihn
+// abgezogen vom Deckel in layout/aside-split.css bzw. layout/sidebar.css. Ohne ihn
 // lägen das Eingabefeld des Chats und das Ende des Baums unter dem Fensterrand, bis
 // der User scrollt.
 //
-// `--aside-drop` steht am Wrapper der Leisten, nicht am Split. Why: sie vererbt sich,
+// `--aside-drop` steht am Wrapper der Leisten (ohne Wrapper an der Leiste), nicht am Split. Why: sie vererbt sich,
 // und am Split rechnete jeder Scroll-Frame die Stile eines langen Abschnitts neu.
 // `--tree-drop` wird nicht vererbt (`@property`): ein Baum hat hunderte Zeilen.
 
@@ -54,7 +54,8 @@ function track(el, name, target) {
 
 /** Split anmelden (aus `x-aside-resize`, das jeder Split mit Leiste trägt). */
 export function trackAsideDrop(split) {
-  track(split, '--aside-drop', () => split.querySelector('[data-ablage-dock]')?.parentElement);
+  track(split, '--aside-drop', () => split.querySelector('[data-ablage-dock]')?.parentElement
+    || split.querySelector('.aside-split-aside'));
 }
 
 /** Seitenbaum anmelden. Gemessen wird `layout`: der Baum selbst klebt. */

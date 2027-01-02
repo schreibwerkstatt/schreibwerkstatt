@@ -1,0 +1,56 @@
+/* Sanfter Eintritt (DESIGN.md «Motion-Patterns», Punkt 2): was neu erscheint, blendet
+   kurz ein statt aufzuspringen. Nur Opacity, damit Lage und Höhe beim Messen stimmen.
+   Der Austritt bleibt sofort. Hier stehen die Flächen ohne eigenen Eintritt; eigene haben
+   context-menu, combobox, picker-popover, dialog-shell und die Kopf-Popovers.
+   Ohne Eintritt bleibt das Wort-Popover (word-popover.css ist sein einziger Ort und liegt
+   im Bundle der nativen Clients). Diese Datei liegt nicht im Editor-Bundle (lib/editor-bundle.js).
+   Der Focus-Editor bleibt ohne Bewegung: seine Popups liegen über dem Schreibtext. */
+
+@layer components {
+
+  /* Über allem liegende Flächen: Palette, Fassungs-Reader, Konfliktauflösung. */
+  .palette-overlay,
+  .snapshot-reader,
+  body:not(.focus-mode) .conflict-overlay,
+  /* Popovers am Text und an Knöpfen. */
+  body:not(.focus-mode) :is(.synonym-picker, .figur-lookup),
+  .entity-popover,
+  .entity-ref-preview,
+  .edit-slash-menu,
+  .color-picker__popover,
+  .graph-tooltip,
+  .book-editor-find,
+  /* Inhalt eines Reiters. */
+  [role="tabpanel"],
+  .export-tab-panel,
+  .card--settings-tabs .settings-section {
+    transition: opacity var(--transition-base);
+  }
+
+  /* Neue Nachricht und die Platzhalter-Zeilen davor; nicht der ganze Verlauf beim Öffnen. */
+  .chat-msg:nth-last-child(-n + 3),
+  .chat-skeleton-wrapper,
+  /* Hinweisbalken schieben den Inhalt darunter, darum etwas langsamer. */
+  body:not(.focus-mode) .status-banner {
+    transition: opacity var(--transition-slow);
+  }
+
+  @starting-style {
+    .palette-overlay,
+    .snapshot-reader,
+    body:not(.focus-mode) .conflict-overlay,
+    body:not(.focus-mode) :is(.synonym-picker, .figur-lookup),
+    .entity-popover,
+    .entity-ref-preview,
+    .edit-slash-menu,
+    .color-picker__popover,
+    .graph-tooltip,
+    .book-editor-find,
+    [role="tabpanel"],
+    .export-tab-panel,
+    .card--settings-tabs .settings-section,
+    .chat-msg:nth-last-child(-n + 3),
+    .chat-skeleton-wrapper,
+    body:not(.focus-mode) .status-banner { opacity: 0; }
+  }
+}

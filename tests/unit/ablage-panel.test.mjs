@@ -58,20 +58,20 @@ test('ablageDock: zweiter Abschnitt einer offenen Leiste, im Notebook-Editor auc
     try { return ablagePanelMethods.ablageDock.call({ ...ablagePanelMethods, ablagePanelOpen: true, ...flags }); } finally { Object.assign(shell, { asidePairFits: true, boardChats: {} }); }
   };
   for (const [key, flag] of [['plot', 'showPlotCard'], ['ideen', 'showIdeenBoardCard'], ['recherche', 'showRechercheCard']]) {
-    assert.equal(dock({ [flag]: true }, { chats: { [key]: true } }), key);
+    assert.equal(dock({ [flag]: true }, { chats: { [key]: { open: true } } }), key);
     assert.equal(dock({ [flag]: true }), 'top', `${key}: Chat zu, keine eigene Spalte`);
-    assert.equal(dock({ [flag]: true }, { chats: { [key]: true }, fits: false }), 'top', `${key}: Fenster zu klein oder zu niedrig`);
-    assert.equal(dock({ showBookChatCard: true }, { chats: { [key]: true } }), 'top', 'Chat einer verlassenen Karte zählt nicht');
+    assert.equal(dock({ [flag]: true }, { chats: { [key]: { open: true } }, fits: false }), 'top', `${key}: Fenster zu klein oder zu niedrig`);
+    assert.equal(dock({ showBookChatCard: true }, { chats: { [key]: { open: true } } }), 'top', 'Chat einer verlassenen Karte zählt nicht');
   }
-  assert.equal(dock({ showEditorCard: true, editorAsideOpen: true }), 'notebook');
-  assert.equal(dock({ showEditorCard: true, editorAsideOpen: true, asideSecond: 'ideen' }), 'notebook', 'beide Hälften belegt: an der Stelle der Ideen');
+  assert.equal(dock({ showEditorCard: true, asideSlot: 'chat' }), 'notebook');
+  assert.equal(dock({ showEditorCard: true, asideSlot: 'chat', asideSecond: 'ideen' }), 'notebook', 'beide Hälften belegt: an der Stelle der Ideen');
   assert.equal(dock({ showEditorCard: true }), 'notebook', 'keine Leiste offen: eigene Spalte');
   assert.equal(dock({ showEditorCard: true }, { fits: false }), 'top', 'Fenster zu klein');
   const narrow = { fits: false, solo: true };
   assert.equal(dock({ showEditorCard: true }, narrow), 'notebook', 'schmaler: allein reicht der Platz');
-  assert.equal(dock({ showEditorCard: true, editorAsideOpen: true }, narrow), 'top', 'schmaler: die Leiste steht unter dem Text');
+  assert.equal(dock({ showEditorCard: true, asideSlot: 'chat' }, narrow), 'top', 'schmaler: die Leiste steht unter dem Text');
   assert.equal(dock({ showBookOverviewCard: true }, narrow), 'top');
-  assert.equal(dock({ showKapitelReviewCard: true, kapitelAsideOpen: true }), 'kapitel');
+  assert.equal(dock({ showKapitelReviewCard: true, asideSlot: 'ideen', ideenScope: 'chapter' }), 'kapitel');
   assert.equal(dock({ showBookEditorCard: true }), 'top');
   assert.equal(dock({ showBookOverviewCard: true }), 'top');
   assert.equal(dock({ ablagePanelOpen: false }), null);
@@ -82,7 +82,7 @@ test('Schmales Fenster: neben der Ablage wird der Seitenbaum zur Schublade, ohne
   const { appChromeMethods } = await import('../../public/js/app/app-chrome.js');
   const store = { shell: Object.assign(shell, { asidePairFits: false, ablageColumnFits: true, narrowLayout: false, sidebarHidden: false }) };
   let drawer = 0;
-  const r = { ...ablagePanelMethods, ...appChromeMethods, $store: store, showEditorCard: true, ablagePanelOpen: true, toggleSidebarDrawer: () => { drawer++; } };
+  const r = { ...ablagePanelMethods, ...appChromeMethods, $store: store, hasSidebar: true, showEditorCard: true, ablagePanelOpen: true, toggleSidebarDrawer: () => { drawer++; } };
   try {
     assert.equal(r.sidebarIsDrawer(), true);
     r.toggleSidebar();

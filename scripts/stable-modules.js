@@ -225,7 +225,9 @@ function fingerprint(name) {
   return h.digest('hex');
 }
 
-const stampFile = (name) => path.join(ROOT, 'tests', '.tmp', `stable-${name}.json`);
+// Aus einer Kopie heraus (in-snapshot.js) gehoert der Stempel in den Checkout: er nennt
+// den geprueften Stand, und `stable:status` vergleicht ihn dort mit dem aktuellen.
+const stampFile = (name) => path.join(process.env.SNAPSHOT_OF || ROOT, 'tests', '.tmp', `stable-${name}.json`);
 
 function readStamp(name) {
   try { return JSON.parse(fs.readFileSync(stampFile(name), 'utf8')); } catch { return null; }

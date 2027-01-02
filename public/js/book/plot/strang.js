@@ -3,6 +3,7 @@
 // nie von selbst: ein Chat-Lauf kostet, und der Autor ergänzt oft einen Gedanken.
 // Anzeige: plot-strang.html im Reiter «Prüfen», dazu der Eintrag im Strang-Menü.
 
+import { boardChatOpen } from '../../chat/board-chat.js';
 import { childChapterMap, findChapterItem } from '../tree/chapter-items.js';
 
 const hasText = (s) => !!String(s || '').trim();
@@ -100,7 +101,7 @@ export const strangMethods = {
     const own = typed === this._strangFrage ? '' : typed;
     const text = [this._threadQuestion(thread), own].filter(Boolean).join('\n\n');
     this._strangFrage = own ? null : text;
-    this.plotChatOpen = true;
+    if (!boardChatOpen('plot')) await this.togglePlotChat();
     await this.preparePlotChatDraft(text);
     // Aus dem Kasten heraus zeigt `$root` auf dessen collapsible, nicht auf die Karte:
     // der Fokus der Draft-Methode fände das Eingabefeld nicht.

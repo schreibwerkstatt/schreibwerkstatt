@@ -7,7 +7,7 @@
 // Editor statt `:has()`, damit Enter/Backspace nicht den Editor neu
 // stilberechnen (Elementzahl gegated in notebook-typing-restyle.spec.js).
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { enterNotebookEdit, EDIT_SEL } = require('./_helpers/notebook');
 
 const BLOCKS = 200;

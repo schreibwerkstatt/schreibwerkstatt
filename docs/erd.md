@@ -1,6 +1,6 @@
 # ERD — schreibwerkstatt
 
-Stand: Schema-Version 441, 223 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
+Stand: Schema-Version 442, 223 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
 
 Quelle: Squashed-Schema-Snapshot in [db/squashed-schema.js](../db/squashed-schema.js) (regeneriert via `npm run squash:regen`) + [db/migrations.js](../db/migrations.js). Drift gegen die Legacy-Migration-Kette ist durch [tests/unit/squash-drift.test.mjs](../tests/unit/squash-drift.test.mjs) gegated. Mermaid-Diagramme — in VSCode mit „Markdown Preview Mermaid Support" (oder GitHub) direkt sichtbar.
 
@@ -2285,6 +2285,7 @@ erDiagram
     INTEGER name_autocomplete "0|1, Namens-Autovervollständigung im Notebook-Editor (Mig 407, Default 0)"
     TEXT    style_marks "JSON, Live-Stilmarkierungen im Notebook-Editor (Mig 409, NULL = aus)"
     TEXT    contact_json "JSON {name, address, email, phone, website}, Kontakt für Einreichungen (Mig 411, NULL = nie gesetzt)"
+    TEXT    layout_json "JSON, Fensteraufteilung: Breiten, Höhenteilung, Seitenbaum ausgeblendet (Mig 442, NULL = Default)"
   }
   user_invites {
     INTEGER id              PK "AUTOINCREMENT"

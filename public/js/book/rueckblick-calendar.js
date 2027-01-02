@@ -7,6 +7,7 @@
 import { localeTag, tzOpts } from '../utils.js';
 import { buildYmHeatRows, ymHeatCellClass } from './ymheatmap.js';
 import { scrollToWhenReady } from '../utils/scroll-when-ready.js';
+import { layoutFits } from '../app/layout-mq.js';
 
 export const rueckblickCalendarMethods = {
   // ── Zustand des Hauptbereichs ──────────────────────────────────────────────
@@ -43,7 +44,7 @@ export const rueckblickCalendarMethods = {
   // springen, sonst bliebe der Klick ohne sichtbare Folge.
   _revealRueckblickMain() {
     if (typeof window === 'undefined' || !window.matchMedia) return;
-    if (window.matchMedia('(min-width: 1280px)').matches) return;
+    if (layoutFits('asideBeside')) return;
     scrollToWhenReady('#tagebuch-rueckblick-card', { block: 'start' });
   },
 

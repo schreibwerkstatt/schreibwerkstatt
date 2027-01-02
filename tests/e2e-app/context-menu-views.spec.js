@@ -7,7 +7,7 @@
 //   * Schauplatz-Karte-Marker → Schauplatz-Menü (Leaflet `contextmenu`)
 // Warum hier: teleportierte Menüs, Aufruf aus einer Unterkarte über `$app` und
 // Canvas-/Leaflet-Ereignisse zeigt nur die gebootete App.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 const { card: bookEditorCard, openBookEditor } = require('./_helpers/book-editor');
 

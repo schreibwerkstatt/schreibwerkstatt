@@ -8,7 +8,7 @@
 //                 (book-editor/remote.js)
 // Kein Test ruft selbst einen Lade-Pfad auf — sonst bewiese er nichts.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const VIEW_SEL = '#editor-card .page-content-view:not(.page-content-view--editing)';
@@ -122,22 +122,26 @@ test('Buch-Chat: Folgefrage von anderswo erscheint im offenen Gespräch', async 
   }
 });
 
-test('Meta-Echo: eigener Tab löst keinen Nachlade-Lauf aus', async ({ page }) => {
-  await bootApp(page);
-  const bookId = await selectSeededBook(page);
-  await streamOpen(page);
-  // Zähler auf dem Nachlade-Pfad: ein Anstoss an DIESEN Tab riefe ihn.
-  await page.evaluate(() => {
-    window.__metaRuns = 0;
-    window.addEventListener('book-meta:changed', () => { window.__metaRuns++; });
+// Eigener Start: haengt am Ausgangsstand der Karte, den die geteilte App nicht zuruecksetzt.
+test.describe('eigener Start', () => {
+  test.use({ freshApp: true });
+  test('Meta-Echo: eigener Tab löst keinen Nachlade-Lauf aus', async ({ page }) => {
+    await bootApp(page);
+    const bookId = await selectSeededBook(page);
+    await streamOpen(page);
+    // Zähler auf dem Nachlade-Pfad: ein Anstoss an DIESEN Tab riefe ihn.
+    await page.evaluate(() => {
+      window.__metaRuns = 0;
+      window.addEventListener('book-meta:changed', () => { window.__metaRuns++; });
+    });
+    const ideeId = await page.evaluate(async (bid) => {
+      const r = await fetch('/ideen', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ book_id: bid, content: 'Eigene Idee' }) });
+      return (await r.json()).id;
+    }, bookId);
+    await page.waitForTimeout(1200);
+    expect(await page.evaluate(() => window.__metaRuns)).toBe(0);
+    await page.evaluate(async (id) => { await fetch('/ideen/' + id, { method: 'DELETE' }); }, ideeId);
   });
-  const ideeId = await page.evaluate(async (bid) => {
-    const r = await fetch('/ideen', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ book_id: bid, content: 'Eigene Idee' }) });
-    return (await r.json()).id;
-  }, bookId);
-  await page.waitForTimeout(1200);
-  expect(await page.evaluate(() => window.__metaRuns)).toBe(0);
-  await page.evaluate(async (id) => { await fetch('/ideen/' + id, { method: 'DELETE' }); }, ideeId);
 });
 
 test('Bucheditor: fremder Save auf einen unveränderten Block erscheint live', async ({ page }) => {

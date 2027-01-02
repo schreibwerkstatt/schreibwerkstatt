@@ -1,6 +1,6 @@
 // Breite der Leiste eines `.aside-split` per Griff (layout/aside-split.css).
 //
-//   <div class="aside-split" x-aside-resize :class="{ 'aside-split--on': offen }">
+//   <div class="aside-split" x-aside-resize :class="{ 'aside-split--beside': … }">
 //
 // Optionaler Wert = Kürzel-ID für den Hinweis nach dem Ziehen (shortcut-hint.js):
 // `x-aside-resize="'asideZoom'"`, nur wo «Leiste kurz gross» gilt (Notebook-Editor,
@@ -9,31 +9,23 @@
 // Die Direktive hängt den Griff an das Split-Element; die CSS setzt ihn an die
 // Spaltengrenze und zeigt ihn nur, solange die Leiste daneben steht. Eine
 // Breite für alle Leisten: der Griff schreibt `--aside-w-user` auf <html>,
-// gespeichert in localStorage('aside-width'). Ohne Eintrag gilt die `--aside-w`
+// gespeichert am Konto (app/layout-prefs.js, `asideWidth`). Ohne Eintrag gilt die `--aside-w`
 // des Splits (Default bzw. `-wide`). Grenzen nur in tokens/spacing.css
 // (`--aside-w-min/-max`); die CSS deckelt zusätzlich auf 50vw. Während des
 // Ziehens steht die Breite nur am Split (`liveColumn`), danach geht die
 // gerenderte nach <html>: über den vw-Deckel hinaus gezogen gilt der Deckel.
 import { trackLayout } from './usage-layout.js';
-import { bindColumnResize, liveColumn } from './column-resize.js';
+import { bindColumnResize, liveColumn, storedColumnWidth } from './column-resize.js';
 import { trackAsideDrop } from './aside-drop.js';
-import { lsGet, lsSet, lsRemove } from './safe-storage.js';
+import { setLayoutPref, showLayoutPref } from './app/layout-prefs.js';
 import { moveLayout } from './app/layout-move.js';
 import { shown } from './app/pane-focus.js';
 
-const KEY = 'aside-width';
-const VAR = '--aside-w-user';
-
-const STACK_KEY = 'aside-stack-top';
-const STACK_VAR = '--aside-stack-top';
 const STACK_MIN = 20;
 const STACK_MAX = 75;
 // Feste Stufen (⌘/Strg+F6, Menü am Titel): Anteil der oberen Leiste an der Höhe
 // ohne den Griff, in der Reihenfolge des Kürzels.
 const STACK_LEVELS = { top: 2 / 3, equal: 1 / 2, bottom: 1 / 3 };
-
-const root = () => document.documentElement;
-const token = (name) => parseFloat(getComputedStyle(root()).getPropertyValue(name));
 
 // Gerenderte Breite der Leistenspalte: letzte Spur des Rasters.
 function measure(split) {
@@ -44,17 +36,12 @@ function measure(split) {
 
 export function registerAsideResize() {
   if (typeof window === 'undefined' || !window.Alpine) return;
-  const saved = parseInt(lsGet(KEY), 10);
-  if (Number.isFinite(saved)) root().style.setProperty(VAR, saved + 'px');
+  showLayoutPref('asideWidth');
   registerStackResize();
 
   window.Alpine.directive('aside-resize', (split, { expression }, { evaluateLater, effect }) => {
     if (split.querySelector(':scope > .aside-split-handle')) return;
     trackAsideDrop(split);
-    const MIN = token('--aside-w-min');
-    const MAX = token('--aside-w-max');
-    const live = liveColumn(() => [split]);
-
     const handle = document.createElement('div');
     handle.className = 'aside-split-handle';
     // Reaktiv: index.html initialisiert die Direktive vor dem Laden der Locale.
@@ -70,24 +57,11 @@ export function registerAsideResize() {
     split.appendChild(handle);
 
     bindColumnResize(handle, {
-      min: MIN,
-      max: MAX,
+      ...storedColumnWidth({
+        field: 'asideWidth', minVar: '--aside-w-min', maxVar: '--aside-w-max',
+        targets: () => [split], measure: () => measure(split),
+      }),
       grow: -1,
-      measure: () => measure(split),
-      apply: (w) => live.set(Math.max(MIN, Math.min(MAX, Math.round(w))) + 'px'),
-      persist: () => {
-        if (!live.active) return;
-        const actual = measure(split);
-        if (actual > 0) {
-          root().style.setProperty(VAR, actual + 'px');
-          lsSet(KEY, String(actual));
-        }
-        live.clear();
-      },
-      reset: () => {
-        root().style.removeProperty(VAR);
-        lsRemove(KEY);
-      },
     });
   });
 }
@@ -126,8 +100,7 @@ export function setStackLevel(level = null) {
   if (!now) return false;
   const top = STACK_LEVELS[level || nextStackLevel(now.top)] * now.rest;
   const share = Math.round(100 * (now.chatOnTop ? now.rest - top : top)) / 100;
-  moveLayout(() => root().style.setProperty(STACK_VAR, share + '%'));
-  lsSet(STACK_KEY, String(share));
+  moveLayout(() => setLayoutPref('asideStackTop', share));
   now.handle.setAttribute('aria-valuenow', String(Math.round(10 * top) / 10));
   trackLayout('stack-resize');
   return true;
@@ -138,8 +111,7 @@ export function setStackLevel(level = null) {
 // Steht der Chat oben, ist es der Anteil der unteren (aside-split.css).
 //   <div class="aside-stack-handle" x-aside-stack-resize></div>
 function registerStackResize() {
-  const saved = parseFloat(lsGet(STACK_KEY));
-  if (Number.isFinite(saved)) root().style.setProperty(STACK_VAR, saved + '%');
+  showLayoutPref('asideStackTop');
 
   window.Alpine.directive('aside-stack-resize', (handle, _, { evaluateLater, effect }) => {
     const label = evaluateLater("$app.t('aside.stackHandle')");
@@ -168,15 +140,11 @@ function registerStackResize() {
       },
       persist: () => {
         if (!live.active) return;
-        root().style.setProperty(STACK_VAR, share + '%');
+        setLayoutPref('asideStackTop', Math.round(100 * share) / 100);
         live.clear();
-        lsSet(STACK_KEY, String(share));
         trackLayout('stack-resize');
       },
-      reset: () => {
-        root().style.removeProperty(STACK_VAR);
-        lsRemove(STACK_KEY);
-      },
+      reset: () => setLayoutPref('asideStackTop', null),
     });
   });
 }

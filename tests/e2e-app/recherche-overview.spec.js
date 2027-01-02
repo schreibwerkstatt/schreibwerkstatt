@@ -5,7 +5,7 @@
 // sind CSS-Geometrie (nur ein Browser mit dem VOLLEN Shell-CSS sieht, ob
 // abgeschnitten wird). Der Smoke oeffnet die Karte, prueft aber kein Verhalten. Nichts
 // gestubbt: Anlegen, Bild-Upload und Klicks laufen ueber die echten Routen.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 // Text, der den Listen-Cap in JEDER Spaltenbreite ueberschreitet.

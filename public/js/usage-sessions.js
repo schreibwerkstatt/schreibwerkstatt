@@ -11,6 +11,7 @@
 // Alpine-State. Nicht im OTA-Editor-Bundle verwenden.
 
 import { trackUsageEvent } from './usage-event.js';
+import { gestureVia } from './usage-source.js';
 
 export const MAX_SESSION_SEC = 4 * 3600;
 // Kürzere Abschnitts-Besuche sind Durchklicken, kein Lesen.
@@ -59,20 +60,43 @@ function _currentBookId() {
 // Mehrere zugleich möglich (Befundliste + Abschnitts-Chat). Je Werkzeug eine
 // Sitzung; ein zweites «offen» derselben Art ist ein No-op.
 const _panels = new Map();
+// Ohne `via`: Paare (ergeben sich aus den Leisten) und Werkzeuge, die keine Leiste sind.
+const NO_VIA = new Set(['pair', 'pair-ablage', 'lektorat', 'find', 'comments', 'revisions']);
+// Vom User gewählte Leiste, deren Öffnung gleich gemeldet wird. Alles andere, was
+// aufgeht, hat der Abschnittswechsel oder ein gemerkter Stand geöffnet.
+const CHOICE_MS = 2000;
+let _chosen = null;
+
+/** Der User öffnet jetzt die Leiste `panel` (an den Öffnen-Wegen gerufen, vor dem Zeigen). */
+export function notePanelChoice(panel, now = Date.now()) {
+  _chosen = { panel, via: gestureVia(now), at: now };
+}
+
+function _takeVia(panel, now = Date.now()) {
+  if (NO_VIA.has(panel)) return undefined;
+  // Kapitel-Ideen belegen denselben Platz wie die Ideen zum Abschnitt.
+  const name = panel === 'ideen-chapter' ? 'ideen' : panel;
+  if (_chosen?.panel !== name || now - _chosen.at > CHOICE_MS) return 'auto';
+  const { via } = _chosen;
+  _chosen = null;
+  return via;
+}
 
 /**
  * Offen-Zustand eines Werkzeugs melden. Idempotent: nur Wechsel erzeugen ein
- * Event. `editor`: in welchem Editor das Werkzeug lief (notebook/focus/book).
+ * Event. `editor`: in welchem Editor das Werkzeug lief (notebook/focus/book), null =
+ * neben keinem. `panel` eines Paars trägt die beiden Leisten: `pair:chat.ideen`.
  */
 export function setPanelOpen(panel, open, editor = 'notebook') {
   const cur = _panels.get(panel);
+  const [name, combo] = panel.split(':');
   if (open && !cur) {
     const bookId = _currentBookId();
     _panels.set(panel, { since: visibleClock(), editor, bookId });
-    trackUsageEvent('panel.open', { panel, editor }, bookId);
+    trackUsageEvent('panel.open', { panel: name, combo, editor: editor || undefined, via: _takeVia(name) }, bookId);
   } else if (!open && cur) {
     _panels.delete(panel);
-    trackUsageEvent('panel.close', { panel, editor: cur.editor, durationSec: visibleSecSince(cur.since) }, cur.bookId);
+    trackUsageEvent('panel.close', { panel: name, combo, editor: cur.editor || undefined, durationSec: visibleSecSince(cur.since) }, cur.bookId);
   }
 }
 

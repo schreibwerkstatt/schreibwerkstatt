@@ -22,8 +22,12 @@
 // über den ganzen Lauf, und die neue Seite stünde sonst als `pages[0]` in den
 // Specs, die per Index öffnen.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { discardEdit } = require('./_helpers/notebook');
+
+// Geteilte App: Ungespeichertes verwerfen, sonst bekommt es der naechste Test.
+test.afterEach(async ({ page }) => { await discardEdit(page); });
 
 const EDIT_SEL = '#editor-card .page-content-view--editing';
 const READ_SEL = '#editor-card .page-content-view:not(.page-content-view--editing)';

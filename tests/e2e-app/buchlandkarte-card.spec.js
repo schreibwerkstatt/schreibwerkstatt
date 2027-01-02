@@ -8,7 +8,7 @@
 // Canvas, Achsen-Enden, Verlaufsfärbung, der Tab „Verlauf" mit Matrix und
 // Bruchstellen, Wiederherstellen aus dem Sitzungs-Cache ohne zweiten Lauf — und
 // der Fall, dass der Index-Status nicht abfragbar ist.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook, jsonResponse } = require('./_helpers/app');
 
 const CARD = '#buchlandkarte-panel-map';
@@ -222,92 +222,96 @@ test('buchlandkarte: Tabs — #redundanz öffnet „Doppelungen", Tab-Wechsel sc
   await expect(page.locator('#buchlandkarte-panel-redundanz')).toBeHidden();
 });
 
-test('buchlandkarte: eigene Pole gehen in den Lauf, KI-Benennung beschriftet die Achsen', async ({ page }) => {
-  await bootApp(page);
-  await selectSeededBook(page);
-  // Die KI-Benennung braucht vier Abschnitte je Achsenende — das Seed-Buch hat
-  // weniger; Abschnitte, die die Navigationsliste nicht kennt, zeigt die Karte
-  // mit Ersatznamen.
-  const navIds = await page.evaluate(() => window.Alpine.store('nav').pages.map(p => p.id));
-  const ids = [...navIds, ...Array.from({ length: Math.max(0, 10 - navIds.length) }, (_, i) => 900001 + i)];
-  const chapterOf = () => null;
+// Eigener Start: haengt am Ausgangsstand der Karte, den die geteilte App nicht zuruecksetzt.
+test.describe('eigener Start', () => {
+  test.use({ freshApp: true });
+  test('buchlandkarte: eigene Pole gehen in den Lauf, KI-Benennung beschriftet die Achsen', async ({ page }) => {
+    await bootApp(page);
+    await selectSeededBook(page);
+    // Die KI-Benennung braucht vier Abschnitte je Achsenende — das Seed-Buch hat
+    // weniger; Abschnitte, die die Navigationsliste nicht kennt, zeigt die Karte
+    // mit Ersatznamen.
+    const navIds = await page.evaluate(() => window.Alpine.store('nav').pages.map(p => p.id));
+    const ids = [...navIds, ...Array.from({ length: Math.max(0, 10 - navIds.length) }, (_, i) => 900001 + i)];
+    const chapterOf = () => null;
 
-  await page.route('**/search/semantic/status*', (route) => route.fulfill(jsonResponse({
-    enabled: true, indexed: true, byKind: [{ kind: 'page', chunks: 40 }],
-  })));
-  const mapBodies = [];
-  let labelBody = null;
-  await page.route('**/jobs/book-map', (route) => {
-    const body = JSON.parse(route.request().postData() || '{}');
-    mapBodies.push(body);
-    return route.fulfill(jsonResponse({ jobId: body.poles ? 'bm-poles' : 'bm-pca' }));
-  });
-  await page.route('**/jobs/book-map-label', (route) => {
-    labelBody = JSON.parse(route.request().postData() || '{}');
-    return route.fulfill(jsonResponse({ jobId: 'bm-label' }));
-  });
-  const base = (mode, axes, poles) => ({
-    model: 'bge-m3',
-    options: { granularity: 'page', poles },
-    pages: ids.map(id => ({ id, chapterId: null, chunks: 1 })),
-    projection: {
-      mode, granularity: 'page', thinned: 0, axes,
-      points: ids.map((id, i) => ({ id, chapterId: null, ix: null, c: axes.map((_, k) => ((i + k) % ids.length) / ids.length - 0.5) })),
-    },
-    matrix: { size: ids.length, bins: ids.map(id => [id]), data: matrixFor(ids, chapterOf), kernel: 4, novelty: ids.map(() => null), boundaries: [], echoes: [] },
-    poleCandidates: [{ kind: 'figure', id: 7, name: 'Tony' }],
-    chapters: [], outliers: [], explainedVariance: mode === 'pca' ? 0.2 : null,
-    truncatedPages: 0, totalPages: ids.length, missingPages: 0, stalePages: 0, lastIndexedAt: null, computedAt: '2026-02-02T00:00:00.000Z',
-  });
-  await page.route('**/jobs/bm-pca', (route) => route.fulfill(jsonResponse({
-    id: 'bm-pca', type: 'book-map', status: 'done', progress: 100,
-    result: base('pca', [{ kind: 'pc', variance: 0.12 }, { kind: 'pc', variance: 0.08 }, { kind: 'pc', variance: 0.05 }], null),
-  })));
-  await page.route('**/jobs/bm-label', (route) => route.fulfill(jsonResponse({
-    id: 'bm-label', type: 'book-map-label', status: 'done', progress: 100,
-    result: { axes: [
-      { neg: 'Kontor', pos: 'Salon', diff: 'Geschäft gegen Familie.' },
-      { neg: 'Szene', pos: 'Rückblick', diff: 'Gegenwart gegen Erinnerung.' },
-      { neg: 'Stadt', pos: 'Land', diff: 'Ort.' },
-    ] },
-  })));
-  await page.route('**/jobs/bm-poles', (route) => route.fulfill(jsonResponse({
-    id: 'bm-poles', type: 'book-map', status: 'done', progress: 100,
-    result: base('poles', [{ kind: 'pole', variance: 0.04, poles: ['Tony', 'Geschäft'] }],
-      { x: [{ kind: 'figure', id: 7 }, { kind: 'text', text: 'Geschäft' }], y: null }),
-  })));
+    await page.route('**/search/semantic/status*', (route) => route.fulfill(jsonResponse({
+      enabled: true, indexed: true, byKind: [{ kind: 'page', chunks: 40 }],
+    })));
+    const mapBodies = [];
+    let labelBody = null;
+    await page.route('**/jobs/book-map', (route) => {
+      const body = JSON.parse(route.request().postData() || '{}');
+      mapBodies.push(body);
+      return route.fulfill(jsonResponse({ jobId: body.poles ? 'bm-poles' : 'bm-pca' }));
+    });
+    await page.route('**/jobs/book-map-label', (route) => {
+      labelBody = JSON.parse(route.request().postData() || '{}');
+      return route.fulfill(jsonResponse({ jobId: 'bm-label' }));
+    });
+    const base = (mode, axes, poles) => ({
+      model: 'bge-m3',
+      options: { granularity: 'page', poles },
+      pages: ids.map(id => ({ id, chapterId: null, chunks: 1 })),
+      projection: {
+        mode, granularity: 'page', thinned: 0, axes,
+        points: ids.map((id, i) => ({ id, chapterId: null, ix: null, c: axes.map((_, k) => ((i + k) % ids.length) / ids.length - 0.5) })),
+      },
+      matrix: { size: ids.length, bins: ids.map(id => [id]), data: matrixFor(ids, chapterOf), kernel: 4, novelty: ids.map(() => null), boundaries: [], echoes: [] },
+      poleCandidates: [{ kind: 'figure', id: 7, name: 'Tony' }],
+      chapters: [], outliers: [], explainedVariance: mode === 'pca' ? 0.2 : null,
+      truncatedPages: 0, totalPages: ids.length, missingPages: 0, stalePages: 0, lastIndexedAt: null, computedAt: '2026-02-02T00:00:00.000Z',
+    });
+    await page.route('**/jobs/bm-pca', (route) => route.fulfill(jsonResponse({
+      id: 'bm-pca', type: 'book-map', status: 'done', progress: 100,
+      result: base('pca', [{ kind: 'pc', variance: 0.12 }, { kind: 'pc', variance: 0.08 }, { kind: 'pc', variance: 0.05 }], null),
+    })));
+    await page.route('**/jobs/bm-label', (route) => route.fulfill(jsonResponse({
+      id: 'bm-label', type: 'book-map-label', status: 'done', progress: 100,
+      result: { axes: [
+        { neg: 'Kontor', pos: 'Salon', diff: 'Geschäft gegen Familie.' },
+        { neg: 'Szene', pos: 'Rückblick', diff: 'Gegenwart gegen Erinnerung.' },
+        { neg: 'Stadt', pos: 'Land', diff: 'Ort.' },
+      ] },
+    })));
+    await page.route('**/jobs/bm-poles', (route) => route.fulfill(jsonResponse({
+      id: 'bm-poles', type: 'book-map', status: 'done', progress: 100,
+      result: base('poles', [{ kind: 'pole', variance: 0.04, poles: ['Tony', 'Geschäft'] }],
+        { x: [{ kind: 'figure', id: 7 }, { kind: 'text', text: 'Geschäft' }], y: null }),
+    })));
 
-  await page.evaluate(() => {
-    window.Alpine.store('config').semanticSearchEnabled = true;
-    window.__app.toggleBuchlandkarteCard();
+    await page.evaluate(() => {
+      window.Alpine.store('config').semanticSearchEnabled = true;
+      window.__app.toggleBuchlandkarteCard();
+    });
+    const card = page.locator(CARD);
+    await card.locator('.buchlandkarte-toolbar > button.btn-compact').click();
+    await page.waitForFunction(() => !!window.Chart?.getChart(document.getElementById('bookMapCanvas')));
+
+    // KI-Benennung: drei Achsen mit je vier Abschnitten pro Ende, Labels landen im Achsentitel.
+    await card.locator('.buchlandkarte-section-head button').click();
+    await expect.poll(() => labelBody?.axes?.length).toBe(3);
+    expect(labelBody.axes[0].neg.length).toBeGreaterThan(0);
+    await expect(card.locator('.buchlandkarte-axis-diff').first()).toHaveText('Geschäft gegen Familie.');
+    await expect.poll(() => page.evaluate(() =>
+      window.Chart.getChart(document.getElementById('bookMapCanvas')).options.scales.x.title.text)).toContain('Kontor');
+
+    // Eigene Pole: Figur gegen freien Begriff; ohne senkrechtes Paar läuft y durchs Buch.
+    await card.locator('.buchlandkarte-options .seg-toggle').nth(1).locator('button').nth(1).click();
+    const poles = card.locator('.buchlandkarte-poles .buchlandkarte-pole');
+    await poles.nth(0).locator('.combobox-trigger').click();
+    await poles.nth(0).locator('.combobox-option').filter({ hasText: 'Tony' }).click();
+    await poles.nth(1).locator('.combobox-trigger').click();
+    await poles.nth(1).locator('.combobox-option').filter({ hasText: /Freier Begriff|Free term/ }).click();
+    await poles.nth(1).locator('.buchlandkarte-pole-text').fill('Geschäft');
+    await card.locator('.buchlandkarte-toolbar > button.btn-compact').click();
+    await expect.poll(() => mapBodies.length).toBe(2);
+    expect(mapBodies[1].poles).toEqual({ x: [{ kind: 'figure', id: 7 }, { kind: 'text', text: 'Geschäft' }], y: null });
+    await expect.poll(() => page.evaluate(() => {
+      const c = window.Chart.getChart(document.getElementById('bookMapCanvas'));
+      return c ? [c.options.scales.x.title.text, c.options.scales.y.title.text].join(' | ') : '';
+    })).toMatch(/Geschäft.*Tony.*\|.*(Buchverlauf|Reading order)/);
   });
-  const card = page.locator(CARD);
-  await card.locator('.buchlandkarte-toolbar > button.btn-compact').click();
-  await page.waitForFunction(() => !!window.Chart?.getChart(document.getElementById('bookMapCanvas')));
-
-  // KI-Benennung: drei Achsen mit je vier Abschnitten pro Ende, Labels landen im Achsentitel.
-  await card.locator('.buchlandkarte-section-head button').click();
-  await expect.poll(() => labelBody?.axes?.length).toBe(3);
-  expect(labelBody.axes[0].neg.length).toBeGreaterThan(0);
-  await expect(card.locator('.buchlandkarte-axis-diff').first()).toHaveText('Geschäft gegen Familie.');
-  await expect.poll(() => page.evaluate(() =>
-    window.Chart.getChart(document.getElementById('bookMapCanvas')).options.scales.x.title.text)).toContain('Kontor');
-
-  // Eigene Pole: Figur gegen freien Begriff; ohne senkrechtes Paar läuft y durchs Buch.
-  await card.locator('.buchlandkarte-options .seg-toggle').nth(1).locator('button').nth(1).click();
-  const poles = card.locator('.buchlandkarte-poles .buchlandkarte-pole');
-  await poles.nth(0).locator('.combobox-trigger').click();
-  await poles.nth(0).locator('.combobox-option').filter({ hasText: 'Tony' }).click();
-  await poles.nth(1).locator('.combobox-trigger').click();
-  await poles.nth(1).locator('.combobox-option').filter({ hasText: /Freier Begriff|Free term/ }).click();
-  await poles.nth(1).locator('.buchlandkarte-pole-text').fill('Geschäft');
-  await card.locator('.buchlandkarte-toolbar > button.btn-compact').click();
-  await expect.poll(() => mapBodies.length).toBe(2);
-  expect(mapBodies[1].poles).toEqual({ x: [{ kind: 'figure', id: 7 }, { kind: 'text', text: 'Geschäft' }], y: null });
-  await expect.poll(() => page.evaluate(() => {
-    const c = window.Chart.getChart(document.getElementById('bookMapCanvas'));
-    return c ? [c.options.scales.x.title.text, c.options.scales.y.title.text].join(' | ') : '';
-  })).toMatch(/Geschäft.*Tony.*\|.*(Buchverlauf|Reading order)/);
 });
 
 test('buchlandkarte: Pole vor dem ersten Lauf wählbar, gescheiterter Lauf lässt Karte und Auswahl stehen', async ({ page }) => {

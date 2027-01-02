@@ -4,7 +4,7 @@
 // Daumen rechts oben neben Art und Plakette. Dazu die Filterleiste: Sortierung und
 // Buch-Umfang rücken linksbündig unter die Art-Chips.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const FEEDBACK = { task: 'search', modelKey: 'm', label: 0 };

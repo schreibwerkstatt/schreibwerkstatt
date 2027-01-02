@@ -9,43 +9,13 @@
 // Umfang: scripts/stable-modules.js. Regel: docs/stabilisiert.md.
 //
 // Bricht bei der ersten roten Stufe ab. Hat sich der Modul-Stand waehrend des
-// Laufs geaendert (parallele Sitzung, Auto-Commit), wird nicht gestempelt.
+// Laufs geaendert, wird nicht gestempelt. Ueber `npm run test:<modul>` laeuft sie auf
+// einer Kopie (in-snapshot.js), die sich nicht aendert; der Stempel gilt deren Stand.
 
 const { spawnSync } = require('node:child_process');
-const net = require('node:net');
 const { ROOT, MODULES, listModuleFiles, fingerprint, readStamp, writeStamp } = require('./stable-modules');
 const { appGroups, firefoxSpecs, runGroups } = require('./pw-groups');
-
-// Freie Ports statt der Standard-Ports: parallele Sitzungen und Rest-Server
-// belegen 8765/8766 oft, und die App-Config bricht bei belegtem Port bewusst
-// ab. E2E_PORT (Harness) und SMOKE_SHARD (App-Suite: eigene Ports + eigene DB)
-// sind die vorgesehenen Schalter der beiden Playwright-Configs. Die Bereiche
-// liegen ueber denen von test:ci/release:verify; der Startpunkt haengt an der
-// PID, damit zwei gleichzeitig gestartete Sonderpruefungen nicht dieselben
-// (noch freien) Ports waehlen.
-function portFree(port) {
-  return new Promise((resolve) => {
-    const srv = net.createServer().once('error', () => resolve(false))
-      .once('listening', () => srv.close(() => resolve(true)));
-    srv.listen(port);
-  });
-}
-async function pickPorts(shardCount) {
-  const slot = process.pid % 10;
-  let e2ePort = null;
-  for (let i = 0; i < 20 && !e2ePort; i++) {
-    const p = 9100 + (slot * 2 + i) % 20;
-    if (await portFree(p)) e2ePort = p;
-  }
-  // Zusammenhaengender Block von SMOKE_SHARDs (je zwei Ports: 8766/8767 + 2·Shard).
-  for (let b = 0; b < 10; b++) {
-    const first = 60 + ((slot + b) % 10) * 8;
-    let free = true;
-    for (let p = 8766 + first * 2; free && p < 8766 + (first + shardCount) * 2; p++) free = await portFree(p);
-    if (e2ePort && free) return { e2ePort, firstShard: first };
-  }
-  throw new Error('keine freien Test-Ports gefunden (9100–9119 bzw. SMOKE_SHARD 60–139)');
-}
+const { claimShards, portOf } = require('./test-ports');
 
 // Billig vor teuer: Unit und Integration als Gate, danach alles, was einen
 // Browser braucht, gleichzeitig (scripts/pw-groups.js).
@@ -96,7 +66,9 @@ async function run(name) {
   }
 
   const plan = appPlan(name, tests);
-  const ports = await pickPorts(plan.reduce((n, e) => n + e.count, 0));
+  // Freie Nummern (test-ports.js): eine fuer den Harness, dann eine je App-Gruppe.
+  const first = claimShards(1 + plan.reduce((n, e) => n + e.count, 0));
+  const ports = { e2ePort: portOf(first), firstShard: first + 1 };
   const groups = browserGroups(tests, plan, ports);
   console.log(`\n${tag} Browser gleichzeitig: ${groups.map((g) => g.name).join(', ')} (E2E_PORT=${ports.e2ePort}, SMOKE_SHARD ab ${ports.firstShard})`);
   if (!await runGroups(groups, { t0 })) rot('Browser');

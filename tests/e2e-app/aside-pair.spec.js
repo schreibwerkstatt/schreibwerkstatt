@@ -379,6 +379,15 @@ test('Fensteraufteilung wird protokolliert: Paar, Baum, kurz gross, mitgehender 
   await page.locator('#ideen-card .btn-card-close').click();
   const pair = () => seen.filter(e => e.meta?.panel === 'pair').map(e => e.event);
   await expect.poll(pair).toEqual(['panel.open', 'panel.close']);
+  expect(seen.find(e => e.meta?.panel === 'pair').meta.combo).toBe('chat.ideen');
+  // Kürzel, Klick, Chat neben einer Werkstatt.
+  await page.keyboard.press(`${MOD}+Shift+Digit2`);
+  await page.evaluate(() => window.__app.togglePlotCard());
+  await page.locator('#plot-split').waitFor();
+  await page.keyboard.press(`${MOD}+Shift+Digit1`);
+  const last = (panel) => seen.filter(e => e.event === 'panel.open' && e.meta.panel === panel).at(-1)?.meta;
+  await expect.poll(() => last('plot-chat')).toEqual({ panel: 'plot-chat', via: 'shortcut' });
+  expect(last('ideen').via).toBe('shortcut');
 });
 
 // app/layout-move.js
@@ -388,7 +397,7 @@ test('Leisten und Baum bewegen sich, und der Text nimmt dabei schon Klicks an', 
   await expect.poll(() => page.evaluate(() => document.getAnimations().some(a => a.effect?.pseudoElement?.startsWith('::view-transition')))).toBe(false);
   const step = (act) => page.evaluate(async (a) => {
     const app = window.__app;
-    await ({ auf: () => app.toggleIdeenCard(), zu: () => app.closeAside(), baum: () => app.toggleSidebar() })[a]();
+    await ({ auf: () => app.toggleIdeenCard(), baum: () => app.toggleSidebar() })[a]();
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     const runs = (sel) => document.querySelector(sel).getAnimations().filter(x => !x.animationName && !x.transitionProperty).length;
     const p = [...document.querySelectorAll('#editor-card .page-content-view p')].find(e => e.getClientRects().length);
@@ -400,8 +409,25 @@ test('Leisten und Baum bewegen sich, und der Text nimmt dabei schon Klicks an', 
     return r;
   }, act);
   expect(await step('auf')).toEqual({ karte: 1, leiste: 1, baum: 0, treffer: true });
-  expect(await step('zu')).toEqual({ karte: 1, leiste: 0, baum: 0, treffer: true });
-  expect((await step('baum')).karte).toBe(1);
+  // Zugehen: die Leiste blendet an ihrer alten Stelle aus und ist danach weg.
+  const leave = (sel, act) => page.evaluate(async ([s, a]) => {
+    const el = document.querySelector(s);
+    const at = () => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); };
+    const inner = el.querySelector('.card-header, .card') || el;
+    const was = at(), innerWas = Math.round(inner.getBoundingClientRect().top);
+    window.__app[a]();
+    // In Microtasks warten: ein Timer verpasst die 150 ms auf einer belasteten Maschine.
+    for (let i = 0; i < 50 && !el.hasAttribute('data-leaving'); i++) await null;
+    const left = el.hasAttribute('data-leaving');
+    for (const x of el.getAnimations()) { x.pause(); x.currentTime = 0; }
+    const now = at(), innerNow = Math.round(inner.getBoundingClientRect().top);
+    for (const x of el.getAnimations()) x.play();
+    await new Promise(r => setTimeout(r, 400));
+    return { left, gleich: String(was) === String(now) && innerWas === innerNow || { was, now, innerWas, innerNow }, weg: (el.getClientRects().length === 0 || el.getBoundingClientRect().right <= 0) && !el.hasAttribute('data-leaving') };
+  }, [sel, act]);
+  const gone = { left: true, gleich: true, weg: true };
+  expect(await leave('#ideen-card', 'closeAside')).toEqual(gone);
+  expect(await leave('#layout-sidebar', 'toggleSidebar')).toEqual(gone);
   expect(await step('baum')).toEqual({ karte: 1, leiste: 0, baum: 1, treffer: true });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   expect(await step('auf')).toEqual({ karte: 0, leiste: 0, baum: 0, treffer: true });

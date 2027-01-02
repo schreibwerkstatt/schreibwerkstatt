@@ -8,9 +8,12 @@
 // dem OCC-Guard des Servers. Jedes Teilstueck einzeln ist trivial; gebrochen
 // waere die Verdrahtung.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
-const { EDIT_SEL, openPageInEdit } = require('./_helpers/notebook');
+const { test, expect } = require('./_helpers/warm-app');
+const { EDIT_SEL, openPageInEdit, discardEdit } = require('./_helpers/notebook');
 const { readDraftRecord } = require('./_helpers/drafts');
+
+// Geteilte App: Ungespeichertes verwerfen, sonst bekommt es der naechste Test.
+test.afterEach(async ({ page }) => { await discardEdit(page); });
 
 // Fremdes Geraet: gueltige UUID, damit der Server sie als device_id annimmt
 // und der /changes-Feed den Save nicht als Echo dieses Browsers ausfiltert.

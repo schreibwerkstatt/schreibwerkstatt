@@ -1,7 +1,7 @@
 // Markierter Chat-Text → Idee gegen die ECHTE App: Menü an der Markierung, Stelle
 // wählen, POST /ideen. Die Antwort kommt aus einer abgefangenen Sitzung (kein
 // KI-Job), Karte, Partial, Combobox und Ideen-Route laufen echt.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const SID = 987700;

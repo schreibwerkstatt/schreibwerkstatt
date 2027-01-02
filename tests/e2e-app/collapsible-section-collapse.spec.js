@@ -15,7 +15,7 @@
 // Mutationsprobe: `.collapsible-section` wieder `padding: var(--space-6) …
 // var(--space-10); margin: var(--space-sm) 0` geben → `closeMin` bleibt bei der
 // Padding-Hoehe stehen, und die letzte Hoehe vor dem Verschwinden ist > 6px.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp } = require('./_helpers/app');
 
 // Zwei Formen: die geteilte `.collapsible-section` (Text direkt im Panel) und

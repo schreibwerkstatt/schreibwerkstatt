@@ -45,7 +45,7 @@ const { bus: bookBus } = require('../../lib/book-events');
 const { sessionEmail, requireBook } = require('../../lib/acl');
 const logger = require('../../logger');
 const { throwIfAborted: throwIfSignalAborted } = require('../../lib/abort.js');
-const { mapPaced } = require('../../lib/yield-loop');
+const { createPacer, mapPaced } = require('../../lib/yield-loop');
 
 const embedIndexRouter = express.Router();
 
@@ -150,6 +150,7 @@ async function runEmbedIndexJob(jobId, bookId, userEmail) {
     let totalChunks = 0;
     let unchanged = 0;
     let rehomed = 0;
+    const pace = createPacer();
 
     for (const kind of KINDS) {
       // Hash-Nachschlagewerk über Entitäts-Grenzen, lazy je kind (nur geladen,
@@ -160,6 +161,7 @@ async function runEmbedIndexJob(jobId, bookId, userEmail) {
         return kindCache.get(hash);
       };
       for (const ent of entities[kind]) {
+        await pace();
         const chunks = chunkText(ent.text);
         // Kein Chunk (nur Leerraum) → wie leerer Text: nicht in presentIds,
         // pruneMissing räumt alte Chunks der Entität.
@@ -234,9 +236,9 @@ async function runEmbedIndexJob(jobId, bookId, userEmail) {
 
     // Verbleibende Entitäten (nur aus Cache-Chunks, kein pending) atomar schreiben,
     // dann Orphans räumen.
-    for (const key of [...rowsByEntity.keys()]) persistEntity(key);
+    for (const key of [...rowsByEntity.keys()]) { await pace(); persistEntity(key); }
     let pruned = 0;
-    for (const kind of KINDS) pruned += semanticChunks.pruneMissing(bookId, model, kind, presentIds[kind]);
+    for (const kind of KINDS) { await pace(); pruned += semanticChunks.pruneMissing(bookId, model, kind, presentIds[kind]); }
     // Erst jetzt gilt der Index als vollständig — Konsumenten, die „kein Treffer"
     // als „kommt nicht vor" werten, verlassen sich darauf (isIndexed). Gestempelt
     // wird der Lauf-BEGINN: was nach dem Sammeln geändert wurde, steht nicht im

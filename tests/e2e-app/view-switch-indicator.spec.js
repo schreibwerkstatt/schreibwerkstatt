@@ -1,5 +1,5 @@
 // Kartenwechsel-Indikator gegen die ECHTE App (app/view-switch.js,
-// `.layout-main.is-view-switching` in css/layout/twocolumn.css).
+// `.layout-main.is-view-switching` in css/layout/view-switch.css).
 //
 // Aussagen:
 //  1. Kalter Wechsel Abschnitt → Karte: solange das Partial lädt, steht die alte
@@ -52,7 +52,7 @@ test.describe('Kartenwechsel-Indikator', () => {
     await expect(main(page)).toHaveClass(/is-view-switching/);
     await expect(main(page)).toHaveAttribute('aria-busy', 'true');
     // Alte Ansicht steht noch (kein leerer Zwischen-Frame) — gedimmt, ohne Klicks.
-    const editorWrap = page.locator('.layout-main > .main-aside-split.aside-split--on, .layout-main > .main-aside-split:has(#editor-card)').last();
+    const editorWrap = page.locator('.layout-main > .main-aside-split.aside-split--beside, .layout-main > .main-aside-split:has(#editor-card)').last();
     await expect(page.locator('#editor-card')).toBeVisible();
     const dim = await editorWrap.evaluate(el => ({ o: getComputedStyle(el).opacity, pe: getComputedStyle(el).pointerEvents }));
     expect(Number(dim.o)).toBeLessThan(1);

@@ -1,6 +1,7 @@
 require('dotenv').config();
 // Fehler-Tracking vor express laden (Instrumentierung), aus ohne SENTRY_DSN: lib/sentry.js.
 require('./lib/sentry').initSentry();
+require('./lib/net-defaults').applyNetDefaults();
 const crypto = require('crypto');
 const express = require('express');
 const compression = require('compression');

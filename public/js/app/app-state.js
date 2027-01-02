@@ -445,7 +445,7 @@ const lektoratState = () => ({
   // «Korrekturen rückgängig» nach dem Speichern (editor/lektorat-undo.js), sonst null.
   lektoratUndo: null,
   checkDone: false,
-  findingsNarrow: false, commentsNarrow: false, // Textkörper zu schmal für Text + Befunde bzw. Kommentare neben der Leiste (editor/lektorat-tuck.js)
+  findingsNarrow: false, commentsNarrow: false, findingsNeedTree: false, // Textkörper zu schmal für Text + Befunde bzw. Kommentare neben der Leiste; Platz reicht ohne Seitenbaum (editor/lektorat-tuck.js)
   checkLoading: false,
   checkProgress: 0,
   checkStatus: '',
@@ -534,11 +534,6 @@ const figurenState = () => ({
   _figuresPollTimer: null,
 });
 
-// _checkDoneBeforeChat wird von toggleChatCard + resetPage verwendet (Editor-nah).
-const chatsState = () => ({
-  _checkDoneBeforeChat: false,
-});
-
 // Feature-Usage: getrackte Karten nach Recency, gespeist aus /usage/recent
 // (features-usage.js#loadRecentFeatures). Ohne Tracking-Daten leer — die
 // «Zuletzt»-Sektion der Palette füllt mit DEFAULT_RECENT_KEYS auf.
@@ -593,7 +588,6 @@ export function initialLektoratState() {
     ...bookReviewState(),
     ...kapitelReviewState(),
     ...figurenState(),
-    ...chatsState(),
     ...featuresUsageState(),
     ...entitiesState(),
   };

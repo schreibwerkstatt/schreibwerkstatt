@@ -28,11 +28,11 @@ const { hasBookRole } = require('../../db/book-access');
 const { contentSig: _contentSig, isRunStale } = require('../../lib/redundancy-staleness');
 const { decorateRedundancyPairs } = require('../../lib/semantic-learning/redundancy');
 const {
-  FIGURE_DUPE_THRESHOLD, prepare, scanBlock, pairsBefore, nextBlockEnd, finalizePairs, findFigureDuplicates,
-  pageStamps, changedPages, poolFromBest, seedFromPool, scanChangedBlock, splitLearnedPairs,
+  FIGURE_DUPE_THRESHOLD, preparePaced, scanBlock, pairsBefore, nextBlockEnd, finalizePairs, findFigureDuplicates,
+  pageStampsSteps, changedPages, poolFromBest, seedFromPool, scanChangedBlock, splitLearnedPairs,
 } = require('../../lib/redundancy');
 const { throwIfAborted } = require('../../lib/abort.js');
-const { setImmediate: yieldToLoop } = require('timers/promises');
+const { runStepsPaced, yieldToLoop } = require('../../lib/yield-loop');
 
 const redundancyRouter = express.Router();
 
@@ -109,13 +109,13 @@ async function runRedundancyJob(jobId, bookId, opts, userEmail) {
     updateJob(jobId, { statusText: 'job.phase.redundancyLoad', progress: 5 });
     const contentSig = await _contentSig(bookId, userEmail);
     const order = await redundancyPageOrder(bookId, userEmail);
-    const chunks = semanticChunks.loadChunksForPairing(bookId, model, KINDS)
+    const chunks = (await semanticChunks.loadChunksForPairing(bookId, model, KINDS))
       .filter(c => order.has(Number(c.entity_id)))
       .sort((x, y) => (order.get(Number(x.entity_id)).pos - order.get(Number(y.entity_id)).pos) || (x.chunk_ix - y.chunk_ix));
 
     // Erst filtern (zu kurz / Nullvektor), dann kappen: sonst belegten
     // unvergleichbare Chunks Plätze unter dem Cap.
-    let { vecs, metas } = prepare(chunks);
+    let { vecs, metas } = await preparePaced(chunks);
     let truncatedChunks = 0;
     if (vecs.length > MAX_CHUNKS) {
       truncatedChunks = vecs.length - MAX_CHUNKS;
@@ -137,7 +137,7 @@ async function runRedundancyJob(jobId, bookId, opts, userEmail) {
       return Math.abs(pa.pos - pb.pos) === 1 && pa.chapterId === pb.chapterId;
     };
 
-    const stamps = pageStamps(metas, order);
+    const stamps = await runStepsPaced(pageStampsSteps(metas, order));
     const last = incremental ? redundancyDb.getLastRun(bookId, userEmail) : null;
     const plan = last
       ? _incrementalPlan(last, { model, threshold, skipAdjacent, truncatedChunks, stamps, dismissed, metas })
@@ -180,6 +180,7 @@ async function runRedundancyJob(jobId, bookId, opts, userEmail) {
       }
     }
     const { pool, truncated: poolTruncated } = poolFromBest(best, POOL_MAX);
+    await yieldToLoop();
 
     // Das Lernmodell sieht mehr Kandidaten, als die Liste zeigt: abgelehnte Paare
     // fallen heraus, das nächste rückt nach. Abgelehnte bleiben als hiddenPairs
@@ -197,6 +198,7 @@ async function runRedundancyJob(jobId, bookId, opts, userEmail) {
     updateJob(jobId, { statusText: 'job.phase.redundancyFigures', progress: 97 });
     let figures = { pairs: [], totalFound: 0, truncated: false, figuresCompared: 0, threshold: FIGURE_DUPE_THRESHOLD };
     let learningFilteredFigures = 0;
+    await yieldToLoop();
     try {
       const figVecs = semanticChunks.loadFigureVectorsForPairing(bookId, userEmail, model);
       const figRes = figVecs.length >= 2
@@ -218,6 +220,7 @@ async function runRedundancyJob(jobId, bookId, opts, userEmail) {
       logger.warn(`Figuren-Dubletten übersprungen (${bookId}): ${e.message}`);
     }
 
+    await yieldToLoop();
     const now = new Date().toISOString();
     const result = {
       model, threshold, skipAdjacent, comparedChunks: n, comparedPairs,

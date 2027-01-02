@@ -2,7 +2,7 @@
 // aufgeklappten Zeile — gegen die ECHTE App (Hash-Router, nav.rechercheItemId,
 // items.js#openDetail/closeDetail). Geprüft werden die Wege, auf denen die ID
 // stehen bleiben könnte, obwohl keine Zeile (sichtbar) offen ist.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 async function seed(page, bookId, titles) {

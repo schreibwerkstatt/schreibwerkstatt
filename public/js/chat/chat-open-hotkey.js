@@ -53,9 +53,6 @@ export function handleLeaveChatKey(event, { isOpen, input, origin }) {
   focusOrigin(origin);
 }
 
-/** «Kurz gross» eines Panels setzen; `null` schaltet um. Feld an den drei Werkstatt-Karten. */
-export function setAsideZoom(card, on = null) { card.chatAsideZoom = on ?? !card.chatAsideZoom; }
-
 /** ⌘/Strg+Shift+Punkt: Chat-Panel neben einer Werkstatt kurz gross (wie neben dem
  *  Notebook-Editor, aside-hotkeys.js#toggleAsideZoom). Zu → geht gross auf. */
 export async function handleAsideZoomHotkey(event, { isOpen, toggle, zoom }) {

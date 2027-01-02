@@ -1,0 +1,46 @@
+{
+  "version": "7.8.5",
+  "date": "2027-01-02",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Deine Fensteraufteilung gehört jetzt zu deinem Konto: Breite von Seitenbaum und Leisten, ihre Höhe und ein ausgeblendeter Seitenbaum sind auf jedem Gerät so, wie du sie eingestellt hast.",
+      "en": "Your window layout now belongs to your account: the width of the page tree and side panels, their height and a hidden page tree are the way you set them on every device."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Notebook-Editor: Öffnest du den Chat, bleiben die Lektorat-Befunde stehen. Wird es eng, macht zuerst der Seitenbaum Platz und kommt danach zurück.",
+      "en": "Notebook editor: proofreading findings now stay visible when you open the chat. If space gets tight, the page tree makes room first and comes back afterwards."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Menü am Titel einer Leiste: Die Einträge sind jetzt nach «Hier anzeigen» und «Dazu öffnen» geordnet. So siehst du gleich, was die Leiste ersetzt und was danebenkommt.",
+      "en": "Menu next to a panel's title: entries are now grouped by what replaces the panel and what opens alongside it, so you can tell the two apart at a glance."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Menüs, Reiter und kleine Fenster blenden sanft ein, statt aufzuspringen.",
+      "en": "Menus, tabs and small windows now fade in gently instead of popping up."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Die App reagiert flüssiger, während im Hintergrund grosse Bücher ausgewertet werden oder nachts aufgeräumt wird.",
+      "en": "The app stays more responsive while large books are being analysed in the background or nightly clean-up is running."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Fehler gleich beim Start der App werden jetzt ebenfalls gemeldet. So lassen sie sich schneller finden und beheben.",
+      "en": "Errors that occur right as the app starts are now reported too, so they can be found and fixed faster."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Nutzungsdaten halten neu auch die Grösse von Fenster und Bildschirm fest und wie du eine Leiste öffnest, weiterhin ohne Textinhalte. Die Datenschutzerklärung ist ergänzt.",
+      "en": "Usage data now also records the size of your window and screen and how you open a side panel, still without any text content. The privacy policy has been updated."
+    },
+    {
+      "kind": "behoben",
+      "de": "KI-Anfragen und Abrufe aus dem Web brachen vereinzelt sofort mit einem Verbindungsfehler ab, wenn die App gerade stark beschäftigt war.",
+      "en": "AI requests and web lookups occasionally failed at once with a connection error while the app was very busy."
+    }
+  ]
+}

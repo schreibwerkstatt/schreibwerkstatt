@@ -6,7 +6,7 @@
 // Die Antwort selbst kommt aus einem KI-Job und ist hier nicht erzeugbar: die zwei
 // Leserouten der Karte (Sessions-Liste + Session) werden abgefangen und mit einer
 // realistischen Antwort bedient; Karte, Templates und Methoden laufen echt.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const CARD = '#book-chat-card';

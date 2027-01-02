@@ -6,7 +6,7 @@
 //
 // Karten mit Leiste ÜBER einer festen Werkzeugzeile (Szenen, Orte, Plot, Motive …)
 // fehlen: dort wechselt nur, was unter der Zeile steht.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootSeededBook, json } = require('./_helpers/app');
 
 const KARTEN = [

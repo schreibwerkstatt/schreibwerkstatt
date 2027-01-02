@@ -183,15 +183,24 @@ test.describe('Tagebuch: Seitenbaum-Kalender', () => {
   });
 
   test('Zeitraum über viele Einträge zeigt sie schrittweise', async ({ page }) => {
+    // Die Einträge stehen nur im Browser: weder der leise Nachzug noch ein Ladelauf
+    // aus dem Vorspann darf sie durch die echten ersetzen.
     await page.evaluate(() => {
+      window.__app._catchUpTree = async () => {};
+      window.__app.loadPages = async () => {};
+    });
+    const fill = () => page.evaluate(() => {
       const start = Date.UTC(2010, 0, 1);
       window.Alpine.store('nav').pages = Array.from({ length: 1000 }, (_, i) => ({
         id: 9e6 + i, name: new Date(start + i * 864e5).toISOString().slice(0, 10), preview_text: 'Text',
       }));
       window.__app.diaryRangeFrom = '2010-01-01';
     });
+    await expect(async () => {
+      await fill(); // ein schon laufender Ladelauf kann noch dazwischenkommen
+      await expect(page.locator('.diary-range .list-window-more')).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 15000 });
     await expect(page.locator('.diary-range li').first()).toBeVisible();
     expect(await page.locator('.diary-range li').count()).toBeLessThan(500);
-    await expect(page.locator('.diary-range .list-window-more')).toBeVisible();
   });
 });

@@ -4,7 +4,7 @@
 // Geometrie — am CSS-Text nicht ablesbar (`content-visibility` schneidet ab,
 // `position: sticky` klebt nur im eigenen Elternelement).
 
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_helpers/warm-app');
 const { card, data, openBookEditor, settleActivation } = require('./_helpers/book-editor');
 
 const absatz = (n) => '<p>In der Kindheit schienen sie unzertrennbar: Bäche stauen, Wälder erkunden, Hütten bauen. Es war eine Verbindung, die funktionierte.</p>'.repeat(n);

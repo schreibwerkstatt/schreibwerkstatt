@@ -1,32 +1,75 @@
 // Befundliste und Leiste neben dem Notebook-Editor (docs/lektorat.md,
 // „Befundliste und Leiste"): stehen beide neben dem Text, bleibt ihm auf einem
 // Laptop kaum ein Drittel der Karte. Reicht der Textkörper nicht für zwei lesbare
-// Spalten, tritt die Liste hinter die Leiste zurück (`findingsTucked`,
-// app/app-root-getters.js); ein Knopf über dem Text holt sie zurück. Dasselbe gilt
-// in der Leseansicht für die Leser-Kommentare (`commentsTucked`).
+// Spalten, weicht zuerst der Seitenbaum (`findingsNeedTree` → `treeAway`,
+// app/window-layout.js). Genügt auch das nicht, tritt die Liste hinter die Leiste
+// zurück (`findingsTucked`, app/app-root-getters.js); ein Knopf über dem Text holt sie
+// zurück. In der Leseansicht treten die Leser-Kommentare zurück (`commentsTucked`),
+// für sie weicht der Baum nicht.
 
 import { EVT } from '../events.js';
+import { layoutFits } from '../app/layout-mq.js';
+import { moveLayout } from '../app/layout-move.js';
 
-// Textkörper, ab dem Text und Befunde nebeneinander lesbar sind (je ~440 px).
-export const FINDINGS_MIN_BODY_PX = 900;
+// Textkörper, ab dem Text und Befunde nebeneinander lesbar sind (je ~430 px).
+// Ohne Seitenbaum erreicht ihn ein Fenster von 1440 px mit Leiste (887 px).
+export const FINDINGS_MIN_BODY_PX = 880;
 // Dasselbe für Text (~440 px) + Kommentar-Leiste (bis 340 px, notebook/comments-rail.css).
 export const COMMENTS_MIN_BODY_PX = 800;
 
-// Erst ab hier steht die Leiste neben dem Editor (layout/aside-split.css);
-// darunter liegt sie unter ihm und nimmt keine Breite weg.
-const asideMQ = typeof window !== 'undefined' && window.matchMedia
-  ? window.matchMedia('(min-width: 1280px)') : null;
-
 export function isFindingsNarrow(bodyWidth, asideBeside, min = FINDINGS_MIN_BODY_PX) {
   return !!asideBeside && bodyWidth > 0 && bodyWidth < min;
+}
+
+/** Fehlt den Befunden nur der Platz des Seitenbaums? `free` = Textkörper ohne ihn. */
+export function needsTreeRoom(free, tree, min = FINDINGS_MIN_BODY_PX) {
+  return free >= min && free - tree < min;
+}
+
+// Platz des Seitenbaums samt Spaltenabstand; zuletzt gemessen, als er Spalte war.
+let treeRoom = 296;
+function measureTreeRoom() {
+  const tree = document.getElementById('layout-sidebar');
+  const w = tree?.getBoundingClientRect().width || 0;
+  if (w > 0) treeRoom = w + (parseFloat(getComputedStyle(tree.parentElement).columnGap) || 0);
+  return treeRoom;
 }
 
 export const findingsTuckMethods = {
   // Breite von .editor-body-wrap (x-resize). Sie hängt nicht davon ab, ob die
   // Liste steht — sonst pendelte die Anzeige.
   measureFindingsRoom(width) {
-    this.findingsNarrow = isFindingsNarrow(width, asideMQ?.matches);
-    this.commentsNarrow = isFindingsNarrow(width, asideMQ?.matches, COMMENTS_MIN_BODY_PX);
+    this._measureTreeNeed(width);
+    // Weicht der Baum, wird der Körper erst im nächsten Bild breit.
+    this.findingsNarrow = (this.asideZoom || !this.findingsNeedTree) && isFindingsNarrow(width, layoutFits('asideBeside'));
+    this.commentsNarrow = isFindingsNarrow(width, layoutFits('asideBeside'), COMMENTS_MIN_BODY_PX);
+  },
+
+  // Gerechnet wird mit dem Platz ohne Baum, ob er gerade steht oder nicht: sonst käme er
+  // zurück, sobald er gewichen ist.
+  _measureTreeNeed(width) {
+    // «Kurz gross» ist vorübergehend: der Baum soll dafür nicht kommen und gehen.
+    if (!(width > 0) || this.asideZoom) return;
+    // Am Griff des Baums gezogen: nicht unter der Maus wegnehmen.
+    if (document.body.classList.contains('col-resizing')) {
+      this._roomWidth = width;
+      if (this._roomWaits) return;
+      this._roomWaits = true;
+      const done = () => {
+        if (!this._roomWaits) return;
+        this._roomWaits = false;
+        this.measureFindingsRoom(this._roomWidth);
+      };
+      // `pointerup` des Griffs steht schon an, dieser kommt danach.
+      for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, done, { once: true });
+      return;
+    }
+    const tree = this.sidebarState() === 'column' ? measureTreeRoom() : 0;
+    const need = needsTreeRoom(width + tree, treeRoom);
+    if (need === this.findingsNeedTree) return;
+    const set = () => { this.findingsNeedTree = need; };
+    // Ohne Befunde bewegt sich nichts: eine laufende Bewegung der Leisten nicht neu starten.
+    if (this.checkDone && this.editorColumnOpen) moveLayout(set); else set();
   },
 
   // Leiste und Ablage räumen die Spalte neben dem Text.

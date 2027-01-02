@@ -3,7 +3,7 @@
 // Gegen die echte Suche (FTS-Index des Seed-Buchs), nicht gegen eine
 // abgefangene Antwort: der Snippet-Aufbau des Servers (<mark>, «…») ist genau
 // das, was die Markierung im Abschnittstext wiederfinden muss.
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 test('Volltext-Treffer markiert die Fundstelle im Abschnitt', async ({ page }) => {

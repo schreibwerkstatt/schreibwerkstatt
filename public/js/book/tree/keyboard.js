@@ -52,7 +52,7 @@ function visibleItems(root) {
 }
 
 // Naechster eigene Scroll-Container (utils/scroll-parent.js). Auf Desktop ist
-// das die Seitenbaum-Karte (twocolumn.css); mobil scrollt die ganze Seite — dort
+// das die Seitenbaum-Karte (sidebar.css); mobil scrollt die ganze Seite — dort
 // NICHT scrollen, sonst risse das Aufdecken den Blick vom gerade geoeffneten
 // Editor weg.
 

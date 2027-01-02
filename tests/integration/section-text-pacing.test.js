@@ -47,13 +47,15 @@ function slowDown(mod, name) {
     const p = probe;
     if (p) {
       if (p.calls++ === 0) setImmediate(() => { p.seenAt = p.calls; });
+      if (p.run++ === 0) setImmediate(() => { p.run = 0; });
+      p.maxRun = Math.max(p.maxRun, p.run);
       Atomics.wait(cell, 0, 0, 3);
     }
     return orig(...a);
   };
 }
 async function withSlowText(fn) {
-  const p = probe = { calls: 0, seenAt: null };
+  const p = probe = { calls: 0, seenAt: null, run: 0, maxRun: 0 };
   try { return { result: await fn(), ...p }; }
   finally { probe = null; }
 }
@@ -99,6 +101,37 @@ test('Suchindex-Lauf: gibt beim Einsammeln frei, alle Abschnitte landen im Index
   assert.equal(r.result.status, 'done', r.result.error);
   const { db } = require('../../db/connection');
   assert.equal(db.prepare("SELECT COUNT(DISTINCT entity_id) FROM semantic_chunks WHERE book_id = ? AND kind = 'page'").pluck().get(bookId), N);
+});
+
+// Zweiter Lauf ohne Änderung: das Abgleichen der Chunks gegen den Bestand ist die Arbeit.
+test('Suchindex-Lauf ohne Änderung: gibt beim Abgleichen frei', async () => {
+  const semanticChunks = require('../../db/semantic-chunks');
+  const orig = semanticChunks.getEntityChunks;
+  slowDown(semanticChunks, 'getEntityChunks');
+  let r;
+  try {
+    r = await withSlowText(() => waitForJob(shared, embedIndex.enqueueEmbedIndexJob(bookId), { timeoutMs: 10000 }));
+  } finally { semanticChunks.getEntityChunks = orig; }
+  assert.equal(r.result.status, 'done', r.result.error);
+  assert.ok(r.maxRun < N, `${r.maxRun} Umwandlungen und Abgleiche ohne Pause`);
+});
+
+test('Redundanz-Laden: gibt zwischendurch frei, Reihenfolge unverändert', async () => {
+  const { loadChunksForPairing } = require('../../db/semantic-chunks');
+  let ticks = 0;
+  const tick = () => { if (ticks >= 0) { ticks++; setImmediate(tick); } };
+  const realNow = performance.now;
+  let clock = 0;
+  performance.now = () => (clock += 5); // jede Zeitabfrage kostet 5 ms
+  let rows;
+  setImmediate(tick);
+  try { rows = await loadChunksForPairing(bookId, 'test-embed', ['page']); }
+  finally { performance.now = realNow; }
+  const seen = ticks; ticks = -1;
+  assert.ok(seen >= 3, `nur ${seen} Pausen`);
+  assert.equal(rows.length, N);
+  assert.deepEqual(rows.map(c => c.entity_id), [...rows.map(c => c.entity_id)].sort((a, b) => a - b));
+  assert.equal(rows[0].vector.length, 3);
 });
 
 test('Regex-Suche im Chat: gibt beim Umwandeln frei, Treffer in Buch-Reihenfolge', async () => {

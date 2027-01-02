@@ -7,32 +7,22 @@ import { keyboardInAside } from '../pane-focus.js';
 import { setStackLevel, stackLevel } from '../../aside-resize.js';
 import { trackLayout } from '../../usage-layout.js';
 import { hotkeyText } from '../../hotkeys.js';
+import { ASIDE_MODULES, ABLAGE_MODULE } from '../aside-modules.js';
+import { layoutFits } from '../layout-mq.js';
+import { layoutOf } from '../window-layout.js';
 
-const MODULES = [
-  { slot: 'ideen', icon: 'lightbulb', label: 'ideen.title' },
-  { slot: 'chat', icon: 'message-square', label: 'chat.title' },
-  { slot: 'reference', icon: 'book-open', label: 'reference.title' },
-  { slot: 'kontinuitaet', icon: 'git-compare', label: 'kontinuitaet.title' },
-  { slot: 'peek', icon: 'columns', label: 'sectionPeek.title' },
-];
 // Höhe der beiden Hälften (Kürzel: pane-hotkeys.js).
 const SPLITS = [
   { level: 'top', icon: 'panel-bottom', label: 'aside.split.top' },
   { level: 'equal', icon: 'rows-2', label: 'aside.split.equal' },
   { level: 'bottom', icon: 'panel-top', label: 'aside.split.bottom' },
 ];
-// Ab hier steht die Leiste neben dem Text (layout/aside-split.css), nur dort wirkt «kurz gross».
-const besideMQ = globalThis.matchMedia?.('(min-width: 1280px)');
-const ABLAGE = { slot: 'ablage', icon: 'package', label: 'ablage.title' };
 
 export const asideAreaMethods = {
   // Was in der Hälfte zu sehen ist; eine allein zählt als 'top'.
   asideAt(area) {
-    const docked = this.ablageDock() === 'notebook';
-    const top = docked || this.editorAsideOpen ? this.asideTop : null;
-    if (area === 'top') return top;
-    return [docked && 'ablage', this.asideSlot, this.asideSecond]
-      .find(s => s && s !== top && s !== this.asideBehindAblage) || null;
+    const { column, top, bottom } = layoutOf(this);
+    return area === 'top' ? (column ? top : null) : bottom;
   },
 
   swapAsides() {
@@ -81,21 +71,20 @@ export const asideAreaMethods = {
     const fits = this.$store.shell.asidePairFits;
     const pair = !!this.asideAt('bottom');
     const area = this.asideAt('bottom') === here ? 'bottom' : 'top';
-    const list = [...MODULES.filter(m => m.slot === here || this.canOpenPageAside(m.slot)), ...(fits ? [ABLAGE] : [])];
-    const entries = (to, from) => from.map(m => ({ key: `${to}-${m.slot}`, slot: m.slot, area: to, icon: m.icon, label: this.t(m.label), on: m.slot === here }));
+    const list = [...ASIDE_MODULES.filter(m => m.slot === here || this.canOpenPageAside(m.slot)), ...(fits ? [ABLAGE_MODULE] : [])];
+    const entries = (to, from) => from.map(m => ({ key: `${to}-${m.slot}`, slot: m.slot, area: to, icon: m.icon, label: this.t(m.label), hotkey: m.hotkey, on: m.slot === here }));
     const items = entries(area, list);
-    if (besideMQ?.matches) {
-      items.push({ key: 'sep' }, { key: 'zoom', icon: this.asideZoom ? 'minimize-2' : 'maximize-2', label: this.t('aside.zoom'),
+    if (fits && !pair) items.push({ key: 'sep', sep: true }, { key: 'head', label: this.t('aside.openBeside') }, ...entries('add', list.filter(m => m.slot !== here)));
+    // «Kurz gross» wirkt nur, wo die Leiste neben dem Text steht.
+    if (layoutFits('asideBeside')) {
+      items.push({ key: 'sep-zoom', sep: true }, { key: 'zoom', icon: this.asideZoom ? 'minimize-2' : 'maximize-2', label: this.t('aside.zoom'),
         keys: hotkeyText('asideZoom', !!this.$store.shell.isMac), on: !!this.asideZoom });
     }
-    if (!fits) return items;
-    if (pair) {
+    if (fits && pair) {
       const level = stackLevel();
       items.push({ key: 'split', label: this.t('aside.split'), levels: SPLITS.map(s => ({ ...s, label: this.t(s.label), on: s.level === level })) });
       const up = area === 'bottom';
       items.push({ key: 'move', icon: up ? 'arrow-up' : 'arrow-down', label: this.t(up ? 'aside.moveUp' : 'aside.moveDown') });
-    } else {
-      items.push({ key: 'head', label: this.t('aside.openBeside') }, ...entries('add', list.filter(m => m.slot !== here)));
     }
     return items;
   },

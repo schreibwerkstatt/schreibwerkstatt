@@ -8,7 +8,7 @@
 // Engine (lib/author-profile.js), nicht aus einer handgeschriebenen Attrappe —
 // sonst könnte die Form der Antwort von der Karte wegdriften, ohne dass es auffällt.
 
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_helpers/warm-app');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 const { computeAuthorProfile, AUTHOR_PROFILE_THRESHOLDS: T } = require('../../lib/author-profile');

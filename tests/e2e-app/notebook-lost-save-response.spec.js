@@ -3,10 +3,13 @@
 // Konflikt-Modal öffnen. Der PUT erreicht den Server (route.fetch), die
 // Antwort erreicht den Client nicht (route.abort).
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
-const { EDIT_SEL } = require('./_helpers/notebook');
+const { EDIT_SEL, discardEdit } = require('./_helpers/notebook');
 const { loseNextSaveResponse } = require('./_helpers/book-editor');
+
+// Geteilte App: Ungespeichertes verwerfen, sonst bekommt es der naechste Test.
+test.afterEach(async ({ page }) => { await discardEdit(page); });
 
 // Eigener, frisch angelegter Abschnitt je Test: die geseedeten Abschnitte
 // teilen sich alle Specs eines Shards, und eine Vorgänger-Spec hinterlässt dort

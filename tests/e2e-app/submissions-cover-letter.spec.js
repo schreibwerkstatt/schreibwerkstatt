@@ -2,7 +2,7 @@
 // gegen die ECHTE App: Fragment-Includes, Alpine-Ausdrücke, Dialog-Mechanik,
 // Speichern über /submissions/:book/:id/cover-letter. Kein KI-Lauf (der Job ist
 // in tests/integration/cover-letter.test.js gedeckt).
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 test('anschreiben: Dialog aus dem Aktionsmenü, tippen, speichern, Word erst nach dem Speichern', async ({ page }) => {

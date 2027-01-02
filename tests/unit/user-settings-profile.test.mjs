@@ -67,6 +67,69 @@ test('Boot: ausstehender Wert gewinnt gegen den Server und wird erneut geschickt
   assert.match(read('public/js/i18n.js'), /persistPref\([^)]*'locale'/);
 });
 
+// Frisches Modul je Fall: Konto und Vorlauf sind Modulzustand.
+let layoutRun = 0;
+async function layoutPrefs(t) {
+  mem.clear();
+  const props = new Map();
+  const prevDoc = globalThis.document;
+  globalThis.document = { documentElement: { style: { setProperty: (k, v) => props.set(k, v), removeProperty: (k) => props.delete(k) } } };
+  t.after(() => { globalThis.document = prevDoc; });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const calls = [];
+  globalThis.fetch = async (url, opts) => { calls.push(JSON.parse(opts.body)); return { ok: true }; };
+  return { ...(await import(`../../public/js/app/layout-prefs.js?run=${++layoutRun}`)), props, calls };
+}
+
+test('Fensteraufteilung: das Konto gewinnt beim Start, auch über die Kopie eines anderen', async (t) => {
+  const { initLayoutPrefs, layoutPref, props } = await layoutPrefs(t);
+  mem.set('layout-owner', 'b@x');
+  mem.set('sidebar-width', '500');
+  mem.set('sidebar-hidden', '1');
+  initLayoutPrefs('a@x', { asideWidth: 420, asideStackTop: 62.5 });
+  assert.equal(layoutPref('sidebarWidth'), null);
+  assert.equal(layoutPref('sidebarHidden'), null);
+  assert.deepEqual(Object.fromEntries(props), { '--aside-w-user': '420px', '--aside-stack-top': '62.5%' });
+  assert.deepEqual(pendingPrefs('a@x'), {}, 'nichts vom anderen Konto übernommen');
+});
+
+test('Fensteraufteilung: bisher nur im Browser Gespeichertes geht einmal ans Konto', async (t) => {
+  const { initLayoutPrefs, layoutPref } = await layoutPrefs(t);
+  mem.set('sidebar-width', '500');
+  mem.set('aside-width', '700');
+  assert.equal(initLayoutPrefs('a@x', undefined), false, 'alte /config-Kopie: nichts anfassen');
+  assert.equal(layoutPref('sidebarWidth'), 500);
+  initLayoutPrefs('a@x', { asideWidth: 420 });
+  assert.equal(layoutPref('asideWidth'), 420, 'Konto gewinnt');
+  assert.deepEqual(pendingPrefs('a@x'), { layout: { sidebarWidth: 500 } });
+});
+
+test('Fensteraufteilung: Verstelltes wird gesammelt geschickt und übersteht einen Fehlschlag', async (t) => {
+  const { initLayoutPrefs, setLayoutPref, layoutPref, calls, props } = await layoutPrefs(t);
+  setLayoutPref('asideStackTop', 40); // schneller als /config
+  initLayoutPrefs('a@x', { asideStackTop: 60, sidebarWidth: 300 });
+  assert.equal(layoutPref('asideStackTop'), 40);
+  setLayoutPref('sidebarWidth', 310);
+  setLayoutPref('sidebarWidth', 320);
+  setLayoutPref('sidebarHidden', false);
+  assert.equal(props.get('--sidebar-w'), '320px');
+  const okFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new TypeError('offline'); };
+  t.mock.timers.tick(1000);
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual(pendingPrefs('a@x').layout, { asideStackTop: 40, sidebarWidth: 320, sidebarHidden: null });
+  // Beim nächsten Start gewinnt das Ausstehende gegen den alten Serverwert.
+  initLayoutPrefs('a@x', { sidebarWidth: 300, sidebarHidden: true });
+  assert.equal(layoutPref('sidebarWidth'), 320);
+  assert.equal(layoutPref('sidebarHidden'), null);
+
+  // Während des Schickens erneut verstellt: das Neue bleibt ausstehend.
+  globalThis.fetch = async (...a) => { setLayoutPref('sidebarWidth', 333); return okFetch(...a); };
+  await flushPendingPrefs('a@x');
+  assert.deepEqual(calls, [{ layout: { asideStackTop: 40, sidebarWidth: 320, sidebarHidden: null } }]);
+  assert.deepEqual(pendingPrefs('a@x'), { layout: { sidebarWidth: 333 } });
+});
+
 function shellStore() {
   return {
     promptConfig: { buchtypen: {

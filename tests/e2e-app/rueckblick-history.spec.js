@@ -199,3 +199,17 @@ test('Verlauf und Kalender/Liste sind Schritte, ein Link auf den Verlauf bleibt 
   await go(page, base + '/verlauf'); await is('/verlauf', 'verlauf', 'cal');
   await restore();
 });
+
+test('Lange Liste in der Leiste endet im Fenster, auch ganz oben auf der Seite', async ({ page }) => {
+  const { server, restore } = await start(page);
+  for (let i = 0; i < 60; i++) server.entries.push(entry(100 + i, `${2018 - Math.floor(i / 12)}-${String(12 - (i % 12)).padStart(2, '0')}`));
+  await page.setViewportSize({ width: 1440, height: 720 });
+  await open(page);
+  await page.locator('.rb-nav [data-tab="list"]').click();
+  const nav = page.locator('.rb-nav');
+  // Die Liste füllt die Leiste bis zum Deckel, sonst bewiese der Test nichts.
+  await expect.poll(() => page.locator('.rb-history-list').evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect.poll(() => nav.evaluate(el => Math.round(el.getBoundingClientRect().bottom - window.innerHeight))).toBeLessThanOrEqual(0);
+  await restore();
+});

@@ -3,7 +3,7 @@
 // Befunds. Beide müssen serverseitig landen — geprüft über GET /plot, nicht nur
 // am DOM. Der Drag-Pfad selbst liegt in plot-dnd.spec.js; hier geht es um die
 // Tastatur-/Touch-Alternative, die dieselbe _dropBeat-Mechanik nutzt.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 
 const BOARD = '#partial-plot-board-flat';
 

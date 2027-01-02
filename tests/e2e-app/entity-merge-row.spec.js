@@ -12,7 +12,7 @@
 // Katalog-Store gesetzt (die Zeile braucht nur `stale`). Figuren und Schauplätze
 // mergen echt; Szenen lassen sich nicht per API anlegen — dort prüft eine
 // Route-Interception den Request-Body.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const RUN = String(Date.now()).slice(-6);

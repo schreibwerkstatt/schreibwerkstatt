@@ -60,7 +60,7 @@ function tryHold(file) {
   });
 }
 
-module.exports = async function acquirePlaywrightSlot() {
+async function acquirePlaywrightSlot() {
   if (process.env.CI || process.env.PW_SLOTS === '0' || process.env.PW_SLOT_HELD) return undefined;
   const slots = Math.max(1, Number(process.env.PW_SLOTS) || 3);
   fs.mkdirSync(DIR, { recursive: true });
@@ -84,4 +84,8 @@ module.exports = async function acquirePlaywrightSlot() {
     }
     await new Promise((r) => setTimeout(r, POLL_MS));
   }
-};
+}
+
+module.exports = acquirePlaywrightSlot;
+// Sperre ohne Aufraeumpflicht, auch fuer hooks/stop-run-unit-tests.js.
+module.exports.tryHold = tryHold;

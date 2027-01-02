@@ -15,7 +15,7 @@
 //   4. Im Blog ist die Struktur-Karte da und zeigt «Vor der Freigabe offen»
 //      für einen Beitrag mit verfehlter Form.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook, setBuchtyp } = require('./_helpers/app');
 const { card } = require('./_helpers/book-editor');
 

@@ -8,8 +8,8 @@
 //   2. Unit, Integration
 //   3. gleichzeitig: E2E-Harness (Port E2E_PORT, Default 8765), App-Specs Chromium in
 //      TEST_CI_SHARDS Shards (Default 8, wie auf der CI-VM: gleicher Zuschnitt, gleiche Vorgaenger;
-//      SMOKE_SHARD ab TEST_CI_SHARD_BASE → Ports 8788/8790/…). Rund drei Viertel
-//      der Shards fahren gegen das Prod-Bündel (tests/.tmp/bundle, frisch gebaut),
+//      SMOKE_SHARD ab TEST_CI_SHARD_BASE, lokal reserviert). Sieben von
+//      acht Shards fahren gegen das Prod-Bündel (tests/.tmp/bundle, frisch gebaut),
 //      der Rest gegen die Einzeldateien: welche Spec wohin, scripts/app-spec-sets.js.
 //      Why: ein Test gegen das Bündel braucht die halbe CPU (3,8 statt 8,1 CPU-s,
 //      gemessen auf der CI-VM), und Prod liefert genau diese Fassung aus.
@@ -19,10 +19,10 @@
 // Shards, ein Ort fuer lokal und CI.
 //
 // `--release` (`npm run test:release`): der lokale Teil eines Releases. Gates, Unit
-// und Integration wie oben; im Browser nur, was CI nicht faehrt oder was die
-// Aenderungen seit dem letzten Tag trifft (scripts/release-plan.js): die
-// Firefox-Specs der stabilisierten Module, der Karten-Rundgang, die betroffenen
-// Specs und jede Spec eines seit seinem Stempel geaenderten stabilisierten Moduls.
+// und Integration wie oben; im Browser nur (scripts/release-plan.js) die
+// Firefox-Specs der stabilisierten Module, das Fixture-Harness, der Karten-Rundgang,
+// die seit dem letzten Tag geaenderten Specs und jede Spec eines seit seinem Stempel
+// geaenderten stabilisierten Moduls.
 // Die volle Chromium-Suite faehrt CI nach dem Push; getaggt wird erst, wenn sie
 // gruen ist (scripts/ci-wait.js, .claude/commands/release.md). Gestempelt wird nur
 // ein Modul, dessen Specs dieser Lauf alle enthielt und dessen Dateien gleich blieben.
@@ -40,11 +40,22 @@ const { currentReleasePlan } = require('./release-plan');
 const ROOT = path.join(__dirname, '..');
 // Mindestens zwei: je einer fuer Bündel und Einzeldateien (scripts/app-spec-sets.js).
 const SHARDS = Math.max(2, Number(process.env.TEST_CI_SHARDS) || 8);
-const SINGLE_SHARDS = Math.max(1, Math.round(SHARDS / 4));
+// Nach gemessener Testzeit: der Einzeldatei-Satz braucht rund ein Achtel (CI, 01.01.2027:
+// mit zwei von acht waren seine Shards nach 4–6 min fertig, die des Bündels nach 10).
+const SINGLE_SHARDS = Math.max(1, Math.round(SHARDS / 8));
 const BUNDLE_SHARDS = SHARDS - SINGLE_SHARDS;
-// Eigener SMOKE_SHARD-Bereich (Default 10 → Ports ab 8786), damit ein parallel
-// laufendes `npm run test:smoke` (8768–8773) weder Port noch DB teilt.
-const BASE = Number(process.env.TEST_CI_SHARD_BASE) || 10;
+// Erster SMOKE_SHARD minus eins. Lokal reserviert (test-ports.js), damit Laeufe
+// mehrerer Sitzungen weder Port noch DB teilen; Umfang: App-Shards, zwei fuer
+// Firefox (--release), je einer fuer Boot-Smoke und Fixture-Harness.
+let BASE = Number(process.env.TEST_CI_SHARD_BASE) || 10;
+function claimPorts() {
+  if (process.env.CI || process.env.TEST_CI_SHARD_BASE) return;
+  const { claimShards, portOf } = require('./test-ports');
+  const first = claimShards(SHARDS + 4);
+  BASE = first - 1;
+  process.env.BOOT_SMOKE_PORT ||= String(portOf(first + SHARDS + 2));
+  process.env.E2E_PORT ||= String(portOf(first + SHARDS + 3));
+}
 // Summe der App-Spec-Testzeit ueber alle Shards, ab der die volle Suite warnt (nie
 // rot, scripts/pw-times.js). 55 min = Stand vor der geteilten App (_helpers/warm-app.js);
 // sinkt die gemessene Zeit in CI, diesen Wert nachziehen.
@@ -102,10 +113,10 @@ function releaseGroups(bundleDir) {
   const bn = shards(b.length, BUNDLE_SHARDS);
   const en = shards(e.length, SINGLE_SHARDS);
   return {
-    text: `${plan.harness.length} Harness- und ${plan.app.length} App-Specs seit ${plan.tag}, Firefox (stabilisierte Module); volle Suite: CI`,
+    text: `Harness und ${plan.app.length} App-Specs (geaendert seit ${plan.tag}), Firefox (stabilisierte Module); volle Suite: CI`,
     modules: plan.modules,
     groups: [
-      ...(plan.harness.length ? [{ name: 'E2E (Fixture-Harness)', args: ['test', '--reporter=list', ...plan.harness] }] : []),
+      { name: 'E2E (Fixture-Harness)', args: ['test', '--reporter=list'] },
       ...app('Bündel', 'buendel', bn, 0, { BUNDLE_DIR: bundleDir }, { specs: b, args: ['--pass-with-no-tests'] }),
       ...app('Einzeldateien', 'einzel', en, bn, {}, { specs: e, args: ['--pass-with-no-tests'] }),
       ...appGroups({
@@ -117,6 +128,7 @@ function releaseGroups(bundleDir) {
 }
 
 async function main() {
+  claimPorts();
   const before = STAMP ? fingerprints() : null;
   if (!PLAYWRIGHT_ONLY) {
     await gate('Import-Gate', 'npm', ['run', '--silent', 'test:imports']);

@@ -14,8 +14,11 @@
 // Prüft Mobile UND Desktop, damit der Flip die Desktop-Vorzugsrichtung nicht
 // still umdreht.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
-const { enterNotebookEdit } = require('./_helpers/notebook');
+const { test, expect } = require('./_helpers/warm-app');
+const { enterNotebookEdit, discardEdit } = require('./_helpers/notebook');
+
+// Geteilte App: Ungespeichertes verwerfen, sonst bekommt es der naechste Test.
+test.afterEach(async ({ page }) => { await discardEdit(page); });
 
 const GAP_TOL = 12;   // Abstand Menü↔Block: 4 px Soll + Sub-Pixel/Zeilenrundung
 

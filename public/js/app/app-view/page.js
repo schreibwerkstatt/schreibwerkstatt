@@ -3,7 +3,8 @@ import { singleLineName } from '../../utils/text-clip.js';
 import { EVT, _withCardTransition, clearDraft, endViewSwitch, startViewSwitch, contentRepo, decorateMentions, escHtml, fetchJson, getDeviceId, readDraft, setLastPageId, settleUnsaved, unsavedBlocks } from './_shared.js';
 import { lsSet, lsRemove } from '../../safe-storage.js';
 import { markLeadingEmptyParas } from '../../editor/notebook/read-view.js';
-import { asidePartial, flushAsideRestore, offerAsideRestore, rememberPageView, restoreTextAnchor } from '../page-view-memory.js';
+import { asidePartial } from '../aside-modules.js';
+import { flushAsideRestore, offerAsideRestore, rememberPageView, restoreTextAnchor } from '../page-view-memory.js';
 import { tFetchError } from '../../i18n.js';
 import { claimNav, lockHash, unlockHash } from '../nav-intent.js';
 import { isEmptyManuscript } from '../../editor/shared/empty-content.js';
@@ -539,12 +540,9 @@ export const pageMethods = {
     // Leiste schliessen — Chat, Ideen (beide Scopes: Chapter-Scope ist an die
     // Kapitelbewertung gekoppelt, die `_closeOtherMainCards` ebenfalls
     // schliesst) und Referenz. Ohne Editor stuende sie sonst auf voller Breite.
-    // Direkt aufs Feld, nicht ueber `_setAside`: der Lektorat-Snapshot gilt der
-    // verlassenen Seite und wird unten verworfen.
     this._placeAsides([]);
     this.ideenChapterId = null;
     this.ideenScope = 'page';
-    this._checkDoneBeforeChat = false;
     this.currentPage = null;
     this.pageLastEditor = null;
     this.currentPageEmpty = false;

@@ -14,18 +14,20 @@
 // Prozesse, Ausgabe und Zusammenfassung: scripts/pw-groups.js.
 
 const { appGroups, runGroups } = require('./pw-groups');
+const { claimShards } = require('./test-ports');
 
 const extra = process.argv.slice(2);
 const engines = (process.env.SMOKE_ENGINES || 'chromium,firefox').split(',');
 const shards = extra.length ? 1 : Math.max(1, Number(process.env.SMOKE_CHROMIUM_SHARDS) || 2);
 const args = ['--pass-with-no-tests'];
 
+const first = claimShards(shards + 1);
 const groups = [];
 if (engines.includes('chromium')) {
-  groups.push(...appGroups({ label: 'chromium', engine: 'chromium', count: shards, firstShard: 1, args, specs: extra }));
+  groups.push(...appGroups({ label: 'chromium', engine: 'chromium', count: shards, firstShard: first, args, specs: extra }));
 }
 if (engines.includes('firefox')) {
-  groups.push(...appGroups({ label: 'firefox', engine: 'firefox', count: 1, firstShard: shards + 1, args, specs: extra }));
+  groups.push(...appGroups({ label: 'firefox', engine: 'firefox', count: 1, firstShard: first + shards, args, specs: extra }));
 }
 
 runGroups(groups).then((ok) => process.exit(ok ? 0 : 1));

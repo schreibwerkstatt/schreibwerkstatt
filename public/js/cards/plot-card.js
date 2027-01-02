@@ -3,6 +3,7 @@
 // (Brainstorm, Consistency) + Plot-Chat-Panel (Vorschläge ans Board). Fachdaten leben lokal in der Karte (nicht im
 // catalog-store), weil sie rein planend und nicht mit Figuren/Orten geteilt sind.
 
+import { setBoardChat } from '../chat/board-chat.js';
 import { plotMethods } from '../book/plot.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { attachFullscreenSync } from '../fullscreen.js';
@@ -310,7 +311,7 @@ export function registerPlotCard() {
           this._destroySortables();
           this.resetPlot();
           this.resetPlotChat();
-          this.plotChatOpen = false;
+          setBoardChat('plot', false);
           const bookId = Alpine.store('nav').selectedBookId;
           if (window.__app.showPlotCard && bookId) {
             // book:changed hat den Katalog-Store geleert; der Figuren-Picker
@@ -321,7 +322,7 @@ export function registerPlotCard() {
         },
         onViewReset: () => {
           this._destroySortables(); this.resetPlot();
-          this.resetPlotChat(); this.plotChatOpen = false;
+          this.resetPlotChat(); setBoardChat('plot', false);
         },
         onCardRefresh: () => this.loadBoard(),
         wake: () => this.loadBoard({ silent: true }),

@@ -7,27 +7,31 @@
 
 const { db } = require('../connection');
 const { blobToVector } = require('../../lib/embed-chunk');
+const { mapPaced } = require('../../lib/yield-loop');
+
+// Ganze Bücher (Text + Vektor je Chunk, beim grössten rund 15 000) erst als
+// Schlüsselliste, dann Zeile für Zeile in Scheiben: am Stück hielte das Laden
+// den Prozess über eine Sekunde an. Zeilen, die dazwischen verschwinden, entfallen.
+async function _loadPaced(ids, stmt, toRow) {
+  return (await mapPaced(ids, id => { const r = stmt.get(id); return r ? toRow(r) : null; })).filter(Boolean);
+}
 
 // Volle Zeilen (mit Text) für den Redundanz-Radar. ORDER BY macht dessen
 // MAX_CHUNKS-Kappung deterministisch: ohne stabile Reihenfolge schnitte .slice()
 // in SQLite-rowid-Ordnung, und welche Passagen bei einem Buch über dem Cap
 // fehlen, wäre zwischen Läufen nicht reproduzierbar.
-const _selBookKinds = db.prepare(
-  'SELECT kind, entity_id, chunk_ix, text, vector FROM semantic_chunks WHERE book_id = ? AND model = ? ORDER BY entity_id, chunk_ix'
+const _selBookIds = db.prepare(
+  'SELECT id, kind FROM semantic_chunks WHERE book_id = ? AND model = ? ORDER BY entity_id, chunk_ix'
 );
+const _selChunk = db.prepare('SELECT entity_id, chunk_ix, text, vector FROM semantic_chunks WHERE id = ?');
 
 // Alle Chunks eines Buches unter einem Modell für den Redundanz-Radar laden:
 // pro Chunk { entity_id, chunk_ix, text, vector:Float32Array }, gefiltert auf die
 // angegebenen kinds (Redundanz vergleicht nur Seiten). Basis des All-Pairs-
 // Cosinus in lib/redundancy.js — kein Embedding-Call, die Vektoren liegen schon.
-function loadChunksForPairing(bookId, model, kinds = ['page']) {
-  const kindSet = new Set(kinds);
-  const out = [];
-  for (const r of _selBookKinds.all(bookId, model)) {
-    if (!kindSet.has(r.kind)) continue;
-    out.push({ entity_id: r.entity_id, chunk_ix: r.chunk_ix, text: r.text, vector: blobToVector(r.vector) });
-  }
-  return out;
+async function loadChunksForPairing(bookId, model, kinds = ['page']) {
+  const ids = _selBookIds.all(bookId, model).filter(r => kinds.includes(r.kind)).map(r => r.id);
+  return _loadPaced(ids, _selChunk, r => ({ ...r, vector: blobToVector(r.vector) }));
 }
 
 // Gemittelte Profil-Vektoren aller Figuren eines Buchs für den Figuren-Dubletten-
@@ -81,22 +85,18 @@ function loadFigureVectorsForPairing(bookId, userEmail, model) {
 // `book_id` doppelt geprueft (an den Chunks UND an der Seite): Chunks und Seite
 // muessen im selben Buch liegen, sonst gehoert der Punkt nicht in diese Landkarte.
 // Rueckgabe: [{ entity_id, chunk_ix, chapter_id, text, vector:Float32Array }].
-function loadPageChunksWithChapter(bookId, model) {
+async function loadPageChunksWithChapter(bookId, model) {
   const rows = db.prepare(`
-    SELECT sc.entity_id, sc.chunk_ix, sc.text, sc.vector, p.chapter_id
+    SELECT sc.id, p.chapter_id
       FROM semantic_chunks sc
       JOIN pages p ON p.page_id = sc.entity_id
      WHERE sc.book_id = ? AND sc.model = ? AND sc.kind = 'page'
        AND p.book_id = ?
      ORDER BY sc.entity_id, sc.chunk_ix
   `).all(bookId, model, bookId);
-  return rows.map(r => ({
-    entity_id: r.entity_id,
-    chunk_ix: r.chunk_ix,
-    chapter_id: r.chapter_id ?? null,
-    text: r.text,
-    vector: blobToVector(r.vector),
-  }));
+  const chapterOf = new Map(rows.map(r => [r.id, r.chapter_id ?? null]));
+  return _loadPaced([...chapterOf.keys()], db.prepare('SELECT id, entity_id, chunk_ix, text, vector FROM semantic_chunks WHERE id = ?'),
+    ({ id, ...r }) => ({ ...r, chapter_id: chapterOf.get(id), vector: blobToVector(r.vector) }));
 }
 
 // Pol-Kandidaten der Buchlandkarte: Figuren und Schauplätze des Users, die im

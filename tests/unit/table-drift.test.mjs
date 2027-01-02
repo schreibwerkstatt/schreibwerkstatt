@@ -95,8 +95,9 @@ test('Stil-Metriken laufen auf dem Prosatext, Figuren-Erwaehnungen auf dem Vollt
     'computePageIndex braucht den Text ohne Tabellen');
   assert.match(lib, /computePageIndex\(forms\.styleText/);
   assert.match(lib, /const text = htmlToPlainText\(html \|\| ''\)/, 'Volltext ohne Tabellen-Schnitt');
+  assert.equal(lib.match(/text: forms\.text, index: computePageStyle\(/g)?.length, 2, 'measurePage liefert den Volltext');
   const src = read('routes/sync.js');
-  assert.match(src, /indexItems\.push\(\{[^}]*fullText: forms\.text/,
+  assert.match(src, /indexItems\.push\(\{[^}]*fullText: text,/,
     'Figuren-Erwaehnungen bleiben auf dem Volltext — eine in einer Zelle genannte Figur ist genannt');
 });
 

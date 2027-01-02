@@ -1,7 +1,7 @@
 // Buchorganizer gegen das ECHTE CSS: ruhige Namen, klebende Koepfe, Umfang,
 // Menue-Wege «Abschnitt öffnen» und «Umbenennen».
 
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_helpers/warm-app');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard.js');
 const { bootApp, selectSeededBook } = require('./_helpers/app.js');
 const { openOrganizer, seedChapter, cleanupSeedsAfterEach } = require('./_helpers/organizer.js');

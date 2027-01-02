@@ -6,6 +6,7 @@ import { installShortcutHints } from '../shortcut-hint.js';
 import { installFilterSearchHotkey } from '../filter-search-hotkey.js';
 import { fetchJson, configureTokenEstimate, configureAppTimezone, configureLocaleRegion, effectiveRegion, localeTag } from '../utils.js';
 import { pendingPrefs, flushPendingPrefs } from './pending-prefs.js';
+import { initLayoutPrefs } from './layout-prefs.js';
 import { configurePrompts } from '../prompts.js';
 import { dropJumpFiltersOf, watchFilterScopes } from '../filter-persist.js';
 import { watchFilterUsage } from '../filter-usage.js';
@@ -201,8 +202,8 @@ export const appInitMethods = {
       document.documentElement.setAttribute('lang', fallbackLocale);
       await this._loadEssentialPartials();
       this._initSidebarResize();
+      this._initLayoutMq();
       this._initSidebarDrawer();
-      this._initAsidePair();
       this._initSidebarScrollFade();
     } catch (e) {
       console.error('[init:shell]', e);
@@ -295,6 +296,8 @@ export const appInitMethods = {
       }
       if (cfg.user) {
         const email = cfg.user.email;
+        // Vor dem Nachreichen: die Übernahme merkt Werte dieses Browsers vor.
+        if (initLayoutPrefs(email, cfg.userSettings?.layout)) this.syncSidebarHidden();
         flushPendingPrefs(email);
         onReconnect(() => flushPendingPrefs(email));
         onReconnect(() => flushOfflineRevisions());

@@ -5,7 +5,7 @@
 // Legt zwei eigene Abschnitte am Ende des ersten Kapitels an — die Seed-
 // Abschnitte teilen sich alle Specs.
 
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_helpers/warm-app');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard.js');
 const { bootApp, selectSeededBook } = require('./_helpers/app.js');
 

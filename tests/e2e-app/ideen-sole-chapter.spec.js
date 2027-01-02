@@ -8,7 +8,7 @@
 // Warum e2e-app: der Ort kommt aus `$store.nav.tree` — ob der echte Baum die
 // Kapitel-Abschnitt-Beziehung so liefert, wie die Karte sie liest, sieht nur
 // die gebootete App.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 test('ideen-karte: Einabschnitts-Kapitel zeigt Abschnitt + Kapitel als einen Ort', async ({ page }) => {

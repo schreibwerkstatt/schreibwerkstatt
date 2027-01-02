@@ -8,12 +8,13 @@
     <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-down"/></svg>
   </button>
   <div class="context-menu context-menu--dropdown" x-bind="panel" x-cloak>
+    <div class="context-menu-header" x-text="$app.t('aside.showHere')"></div>
     <template x-for="it in (open ? $app.asideMenu(asideHere) : [])" :key="it.key">
       <div role="none">
         <template x-if="it.slot">
-          <button type="button" class="context-menu-item context-menu-item--icon" role="menuitemradio"
-                  :class="{ 'context-menu-item--on': it.on }" :aria-checked="it.on ? 'true' : 'false'"
-                  @click="$app.placeAside(it.slot, it.area)">
+          <button type="button" class="context-menu-item context-menu-item--icon" :role="it.area === 'add' ? 'menuitem' : 'menuitemradio'"
+                  :class="{ 'context-menu-item--on': it.on }" :aria-checked="it.area === 'add' ? null : (it.on ? 'true' : 'false')"
+                  :data-hotkey="it.hotkey" @click="$app.placeAside(it.slot, it.area)">
             <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + it.icon"/></svg>
             <span x-text="it.label"></span>
           </button>
@@ -21,7 +22,7 @@
         <template x-if="it.key === 'zoom'">
           <button type="button" class="context-menu-item context-menu-item--icon" role="menuitemcheckbox"
                   :class="{ 'context-menu-item--on': it.on }" :aria-checked="it.on ? 'true' : 'false'"
-                  @click="$app.toggleAsideZoom()">
+                  data-hotkey="asideZoom" @click="$app.toggleAsideZoom()">
             <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + it.icon"/></svg>
             <span x-text="it.label"></span>
             <span class="context-menu-kbd" x-text="it.keys"></span>
@@ -45,7 +46,7 @@
             </template>
           </div>
         </template>
-        <template x-if="it.key === 'sep'">
+        <template x-if="it.sep">
           <div class="context-menu-sep" role="separator"></div>
         </template>
         <template x-if="it.key === 'head'">

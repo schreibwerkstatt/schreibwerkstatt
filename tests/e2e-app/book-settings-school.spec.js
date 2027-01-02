@@ -2,7 +2,7 @@
 // (docs/figur-lebenslauf.md «Schullaufbahn»): Schalter ein (HarmoS als Start),
 // Vorlage per Combobox wechseln, Stufen-Jahre erscheinen, Speichern schreibt ueber
 // /booksettings/:id/schulsystem und die Antwort kommt normalisiert zurueck.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 test('schulsystem: Vorlage waehlen, Jahre editieren, speichern', async ({ page }) => {

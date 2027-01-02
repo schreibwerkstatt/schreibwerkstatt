@@ -18,9 +18,12 @@
 // Konventionen wie notebook-diagram.spec.js: Inhalt wird ANGEHÄNGT, und jeder
 // Test arbeitet auf einer eigenen Seite — die Smoke-DB lebt über den ganzen Lauf.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootSeededBook, serverHtml } = require('./_helpers/app');
-const { EDIT_SEL, openPageInEdit } = require('./_helpers/notebook');
+const { EDIT_SEL, openPageInEdit, discardEdit } = require('./_helpers/notebook');
+
+// Geteilte App: Ungespeichertes verwerfen, sonst bekommt es der naechste Test.
+test.afterEach(async ({ page }) => { await discardEdit(page); });
 
 const READ_SEL = '#editor-card .page-content-view:not(.page-content-view--editing)';
 

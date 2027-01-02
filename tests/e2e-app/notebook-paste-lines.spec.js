@@ -1,8 +1,11 @@
 // Mehrere Zeilen in eine Checkbox- oder Verlaufszeile einfügen, gegen die ECHTE
 // App: `insertText` und der Caret danach gehören dem Browser. Der Text hinter dem
 // Caret muss hinter dem Eingefügten stehen, nicht zwischen dessen Zeilen.
-const { test, expect } = require('../e2e/_helpers/fixtures');
-const { EDIT_SEL, enterNotebookEdit, seedCaret, paste, readHtml } = require('./_helpers/notebook');
+const { test, expect } = require('./_helpers/warm-app');
+const { EDIT_SEL, enterNotebookEdit, seedCaret, paste, readHtml, discardEdit } = require('./_helpers/notebook');
+
+// Geteilte App: Ungespeichertes verwerfen, sonst bekommt es der naechste Test.
+test.afterEach(async ({ page }) => { await discardEdit(page); });
 
 const todo = (inner) => `<ul class="todo"><li class="todo-item"><input type="checkbox"><span class="todo-text">${inner}</span></li></ul>`;
 const chat = (inner) => `<div class="msg-thread"><p class="msg-out">${inner}</p></div>`;

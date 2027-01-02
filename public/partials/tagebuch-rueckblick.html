@@ -16,7 +16,7 @@
 -->
 <div class="aside-split aside-split--aside-first rb-split" id="tagebuch-rueckblick-split"
      x-data="tagebuchRueckblickCard" x-show="$app.showTagebuchRueckblickCard" x-cloak
-     x-aside-resize :class="{ 'aside-split--on': rbHasCalendar() }">
+     x-aside-resize :class="{ 'aside-split--beside': $store.shell.asideBeside && rbHasCalendar() }">
 <div class="card card--tagebuchRueckblick" id="tagebuch-rueckblick-card">
   <div class="card-header">
     <div class="card-header-titlebar">

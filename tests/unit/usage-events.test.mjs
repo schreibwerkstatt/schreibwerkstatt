@@ -32,6 +32,8 @@ test('sanitizeMeta: nur Felder der Spec, nur kategoriale Werte', () => {
   assert.equal(sanitizeMeta('chat.proposal', { chat: 'other', kind: 'ein ganzer Satz', count: -1 }), null);
   assert.equal(sanitizeMeta('editor.close', { editor: 'focus', durationSec: 1.5 })?.durationSec, undefined);
   assert.equal(sanitizeMeta('nope', { a: 1 }), null);
+  const size = { winW: 1440, winH: 800, screenW: 1512, screenH: 982 };
+  assert.deepEqual(sanitizeMeta('session.start', { ...size, userAgent: 'x' }), size);
 });
 
 test('isEvent: Client darf keine Server-Events schreiben', () => {
@@ -501,12 +503,21 @@ test('Fensteraufteilung: Paar als Werkzeug, Aktionen als Zeilen', async () => {
   const { featuresUsageMethods } = await import('../../public/js/features-usage.js');
   const panelsOf = (root) => featuresUsageMethods._rootPanels.call({ showEditorCard: true, editorAsideOpen: true, asideSlot: 'chat', asideSecond: null, ablageDock: () => null, ...root });
   assert.deepEqual(panelsOf({}), ['chat']);
-  assert.deepEqual(panelsOf({ asideSecond: 'ideen' }), ['chat', 'ideen', 'pair']);
-  assert.deepEqual(panelsOf({ ablageDock: () => 'notebook' }), ['chat', 'ablage', 'pair-ablage']);
-  assert.deepEqual(panelsOf({ asideSecond: 'ideen', asideBehindAblage: 'ideen', ablageDock: () => 'notebook' }), ['chat', 'ablage', 'pair-ablage'], 'verdeckte Ideen zählen nicht');
+  assert.deepEqual(panelsOf({ asideSecond: 'ideen' }), ['chat', 'ideen', 'pair:chat.ideen']);
+  assert.deepEqual(panelsOf({ asideSlot: 'ideen', asideSecond: 'chat' }).at(-1), 'pair:chat.ideen', 'oben/unten zählt nicht');
+  assert.deepEqual(panelsOf({ ablageDock: () => 'notebook' }), ['chat', 'pair-ablage:ablage.chat', 'ablage']);
+  assert.deepEqual(panelsOf({ asideSecond: 'ideen', asideBehindAblage: 'ideen', ablageDock: () => 'notebook' }), ['chat', 'pair-ablage:ablage.chat', 'ablage'], 'verdeckte Ideen zählen nicht');
   assert.deepEqual(panelsOf({ editorAsideOpen: false, ablageDock: () => 'top' }), ['ablage']);
   assert.deepEqual(panelsOf({ editorAsideOpen: false, ablageDock: () => 'notebook' }), ['ablage'], 'allein in der Spalte ist kein Paar');
   assert.deepEqual(panelsOf({ asideSecond: 'ideen', editorAsideOpen: false }), []);
+  // Chat neben einer Werkstatt: nur solange sie zu sehen ist.
+  const hadWindow = globalThis.window;
+  globalThis.window = { Alpine: { store: () => ({ boardChats: { plot: { open: true } } }) } };
+  const board = { showEditorCard: false, editorAsideOpen: false };
+  assert.deepEqual(panelsOf({ ...board, showPlotCard: true }), ['plot-chat']);
+  assert.deepEqual(panelsOf({ ...board, showPlotCard: true, ablageDock: () => 'plot' }), ['plot-chat', 'pair-ablage:ablage.plot-chat', 'ablage']);
+  assert.deepEqual(panelsOf(board), []);
+  globalThis.window = hadWindow;
 
   appUsers.createUser({ email: 'lay@ex.com' });
   const rec = (event, meta) => recordUsageEvent({ userEmail: 'lay@ex.com', event, meta });
@@ -520,6 +531,41 @@ test('Fensteraufteilung: Paar als Werkzeug, Aktionen als Zeilen', async () => {
   const tools = Object.fromEntries(r.tools.map(t => [t.event, t.count]));
   assert.equal(tools['layout.action.tree-hide'], 1);
   assert.equal(tools['layout.action.zoom'], 1);
+});
+
+test('Leisten: selbst geöffnet, per Kürzel, von allein; Paar mit Namen; Nullzeilen', async () => {
+  const { setPanelOpen, notePanelChoice, closeAllPanels } = await import('../../public/js/usage-sessions.js');
+  const { noteGesture } = await import('../../public/js/usage-source.js');
+  const sent = [];
+  const hadFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => { sent.push(JSON.parse(opts.body)); return { ok: true }; };
+  closeAllPanels();
+  sent.length = 0;
+  const open = (panel, gesture) => {
+    if (gesture) { noteGesture(gesture); notePanelChoice(panel); }
+    setPanelOpen(panel, true);
+    setPanelOpen(panel, false);
+  };
+  open('reference', 'shortcut');
+  open('reference', 'header');
+  open('reference', 'palette');
+  open('reference');
+  noteGesture('sidebar'); // Abschnitt im Baum gewählt: die Leiste ging von allein mit auf
+  open('reference');
+  open('pair:peek.reference');
+  globalThis.fetch = hadFetch;
+  const opened = sent.filter(e => e.event === 'panel.open');
+  assert.deepEqual(opened.map(e => e.meta.via), ['shortcut', 'click', 'palette', 'auto', 'auto', undefined]);
+
+  appUsers.createUser({ email: 'via@ex.com' });
+  for (const e of sent) recordUsageEvent({ userEmail: 'via@ex.com', event: e.event, meta: e.meta });
+  const rows = behaviorReport(RANGE).panels;
+  const ref = rows.find(p => p.panel === 'reference' && p.editor === 'notebook');
+  assert.deepEqual([ref.opens, ref.chosen, ref.shortcut], [5, 3, 1]);
+  const pair = rows.find(p => p.combo === 'peek.reference');
+  assert.deepEqual([pair.panel, pair.opens, pair.chosen], ['pair', 1, null]);
+  const never = rows.find(p => p.panel === 'research-chat');
+  assert.deepEqual([never.opens, never.users, never.medianSec], [0, 0, null]);
 });
 
 test('trackLayout: eine F6-Folge zählt einmal, jeder andere Griff einzeln', async () => {

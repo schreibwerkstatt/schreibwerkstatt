@@ -1,4 +1,4 @@
-// Klebender Seitenbaum am Seitenende (layout/base.css, layout/twocolumn.css):
+// Klebender Seitenbaum am Seitenende (layout/base.css, layout/sidebar.css):
 // der untere Rand des Body und der untere Klebe-Abstand sind derselbe Wert
 // (`--sticky-bottom`). Ist der Rand grösser, schiebt das Ende von `.layout` die
 // Leiste nach oben — bei nachladenden Listen (list-window.js) springt sie dann
@@ -153,7 +153,7 @@ test('Langer Baum endet auf jeder Scrollhöhe im Fenster, bündig mit der Leiste
     expect(Math.abs(baum - 676), JSON.stringify(geo)).toBeLessThanOrEqual(1);
   }
   // Die Striche beider Griffe stehen auf gleicher Höhe, in der Fenstermitte.
-  const marks = await page.evaluate(() => ['.sidebar-resize-handle', '.aside-split--on > .aside-split-handle'].map(s => {
+  const marks = await page.evaluate(() => ['.sidebar-resize-handle', '.aside-split--beside > .aside-split-handle'].map(s => {
     const cs = getComputedStyle(document.querySelector(s), '::before');
     return [cs.position, cs.top];
   }));

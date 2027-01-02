@@ -10,7 +10,7 @@
 // Kern (`_hApplyPlacements`: nur abweichende Beats, Quell- + Ziel-Zelle
 // persistieren) liegt in tests/unit/plot-history.test.mjs.
 
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_helpers/warm-app');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard.js');
 const { bootApp, selectSeededBook } = require('./_helpers/app.js');
 

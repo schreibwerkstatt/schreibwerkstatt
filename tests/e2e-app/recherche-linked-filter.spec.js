@@ -3,7 +3,7 @@
 // synct asynchron (Effect-Flush) — im combobox-change-Handler stand noch der
 // alte Wert. Vom Kapitel-Indikator gefiltert, liess „Alle Einträge" den Filter
 // deshalb unverändert stehen; eine konkrete Auswahl griff erst einen Schritt später.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 test('recherche: vom Kapitel gefiltert, „Alle Einträge" hebt den Filter auf', async ({ page }) => {

@@ -18,8 +18,14 @@ async function firstChapter(page) {
   });
 }
 
-async function pickStatus(page, label) {
-  await page.locator('.pagetree-context-menu [role="menuitemradio"]', { hasText: label }).click();
+// Menü an `row` öffnen und die Stufe wählen. Nachfassen: lädt der Baum im Hintergrund
+// nach, kann das Menü zwischen Öffnen und Klick wieder zugehen.
+async function pickStatus(page, row, label) {
+  await expect(async () => {
+    const entry = page.locator('.pagetree-context-menu [role="menuitemradio"]', { hasText: label });
+    if (!(await entry.isVisible())) await row.click({ button: 'right', timeout: 2000 });
+    await entry.click({ timeout: 2000 });
+  }).toPass({ timeout: 20000 });
 }
 
 test('Stand per Rechtsklick setzen: Abschnitt, Kapitel, Übersicht', async ({ page }) => {
@@ -41,8 +47,7 @@ test('Stand per Rechtsklick setzen: Abschnitt, Kapitel, Übersicht', async ({ pa
   await expect(firstPage).toBeVisible();
 
   // Abschnitt auf «redigiert».
-  await firstPage.click({ button: 'right' });
-  await pickStatus(page, 'redigiert');
+  await pickStatus(page, firstPage, 'redigiert');
   await expect(firstPage).toHaveClass(/edit-status--2/);
   // Die Segment-Anzeige ist ein echtes Element mit eigenem Tooltip.
   await firstPage.locator('.edit-status-meter').hover();
@@ -60,7 +65,7 @@ test('Stand per Rechtsklick setzen: Abschnitt, Kapitel, Übersicht', async ({ pa
     await page.waitForTimeout(400); // Einblend-Transition des Menüs
     await page.screenshot({ path: `${SHOT}/menu-page.png`, clip: { x: 0, y: 380, width: 640, height: 520 } });
   }
-  await pickStatus(page, 'redigiert');
+  await pickStatus(page, firstPage, 'redigiert');
   await expect(firstPage).toHaveClass(/edit-status--none/);
 
   // Ganzes Kapitel auf «final» — Kapitelkopf zeigt den abgeleiteten Stand. Eine
@@ -71,8 +76,7 @@ test('Stand per Rechtsklick setzen: Abschnitt, Kapitel, Übersicht', async ({ pa
     window.__app.appConfirm = async (o) => { window.__offers.push(o.message); return false; };
   });
   const header = page.locator(`.tree-chapter-header[data-tree-key="c${ch.id}"]`);
-  await header.click({ button: 'right' });
-  await pickStatus(page, 'final');
+  await pickStatus(page, header, 'final');
   await expect(header).toHaveClass(/edit-status--3/);
   await expect(firstPage).toHaveClass(/edit-status--3/);
   await header.locator('.edit-status-meter').hover();

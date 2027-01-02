@@ -69,6 +69,9 @@ async function reset({ page, storage }, viewport) {
   return Promise.race([limit, page.evaluate(async (stored) => {
     const b = window.__warmBase;
     if (!b) return false; // der Test hat selbst neu geladen
+    // Der Browser haelt hoechstens 50 Verlaufseintraege: voll zaehlte `history.length`
+    // in Specs, die Schritte zaehlen, nicht mehr weiter.
+    if (history.length > 35) return false;
     const root = window.__app;
     // Der Bucheditor speichert Ungespeichertes beim Schliessen: der Testtext stuende
     // danach im Seed-Buch, das sich alle Specs des Shards teilen.

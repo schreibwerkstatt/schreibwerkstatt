@@ -4,7 +4,7 @@
 // Warum E2E: die Wirkung hängt an der Kette Menü/Popover → Route → Store →
 // Highlight-API; die Regel selbst prüft tests/unit/writing-aids.test.mjs.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { enterNotebookEdit, seedCaret } = require('./_helpers/notebook');
 
 const MENU = '.page-editor-toolbar__style';

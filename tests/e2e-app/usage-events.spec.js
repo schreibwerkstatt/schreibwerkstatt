@@ -3,7 +3,7 @@
 // offenen Flaeche (Bucheditor › Fokus › Notebook) — nur im vollen Baum mit den
 // echten Show-Flags pruefbar.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 function eventsOf(page) {
@@ -20,6 +20,9 @@ test('Boot meldet session.start; Bucheditor oeffnen/schliessen meldet eine Sitzu
   await expect.poll(() => seen.find(e => e.event === 'session.start')).toBeTruthy();
   const start = seen.find(e => e.event === 'session.start');
   expect(['browser', 'pwa']).toContain(start.meta.surface);
+  const { winW, winH, screenW, screenH } = start.meta;
+  expect({ winW, winH, screenW, screenH }).toEqual(await page.evaluate(() => (
+    { winW: innerWidth, winH: innerHeight, screenW: screen.width, screenH: screen.height })));
 
   await page.evaluate(() => { window.__app.showBookEditorCard = true; });
   await expect.poll(() => seen.find(e => e.event === 'editor.open')?.meta).toEqual({ editor: 'book' });

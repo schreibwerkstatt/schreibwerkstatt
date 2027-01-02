@@ -701,6 +701,20 @@ test('_applyHash: Karte während des Buchwechsels geöffnet → bleibt offen, UR
   assert.equal(synced, 1);
 });
 
+// Adresse gewechselt, während das Buch lädt, `hashchange` dazu steht noch aus: die
+// Landung des ersten Sprungs darf das neue Ziel nicht als ihr eigenes ersetzen.
+test('_applyHash: neue Adresse während des Buchwechsels → der überholte Sprung landet nicht und überschreibt sie nicht', async () => {
+  const c = makeCtx({ hash: '#book/99' });
+  c.selectedBookId = '42';
+  c._initialApplyDone = true;
+  c._hashInitialized = true;
+  c.loadPages = async () => { globalThis.location.hash = '#book/42'; };
+  c._maybeOpenBookOverview = async () => { c.showBookOverviewCard = true; };
+  await c._applyHash();
+  assert.deepEqual(globalThis.history.calls, []);
+  assert.equal(globalThis.location.hash, '#book/42');
+});
+
 test('_applyHash: Karte stand schon vor dem Buchwechsel offen → die Landung schliesst sie', async () => {
   const c = makeCtx({ hash: '#book/99' });
   c.selectedBookId = '42';

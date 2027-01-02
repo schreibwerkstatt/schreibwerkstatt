@@ -23,7 +23,7 @@ window.__app = {
   tn: (k, n) => `TN:${k}:${n}`,
   appConfirm: async () => false,
 };
-window.Alpine = { store: (name) => (name === 'nav' ? navStore : name === 'badges' ? {} : {}) };
+window.Alpine = { store: (name) => (name === 'nav' ? navStore : name === 'shell' ? { boardChats: { ideen: { open: true, zoom: false } } } : {}) };
 window.dispatchEvent = () => {};
 globalThis.Alpine = window.Alpine;
 
@@ -196,7 +196,7 @@ test('Erledigt-Check während eines Laufs: Frage landet im Eingabefeld, nichts v
   let sent = 0;
   const card = {
     ...ideenChatMethods,
-    ideenChatOpen: true, ideenChatLoading: true,
+    ideenChatLoading: true,
     prepareIdeenChatDraft: async (text) => { drafts.push(text); },
     sendIdeenChatMessage: async () => { sent++; },
     startNewIdeenChatSession: async () => {},

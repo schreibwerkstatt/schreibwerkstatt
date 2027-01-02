@@ -35,6 +35,8 @@
   <link rel="stylesheet" href="css/layout/base.css">
   <link rel="stylesheet" href="css/layout/layout-base.css">
   <link rel="stylesheet" href="css/layout/twocolumn.css">
+  <link rel="stylesheet" href="css/layout/sidebar.css">
+  <link rel="stylesheet" href="css/layout/view-switch.css">
   <link rel="stylesheet" href="css/layout/aside-split.css">
   <link rel="stylesheet" href="css/layout/utilities.css">
   <!-- components -->
@@ -46,6 +48,7 @@
   <link rel="stylesheet" href="css/components/combobox.css">
   <link rel="stylesheet" href="css/components/color-picker.css">
   <link rel="stylesheet" href="css/components/picker-popover.css">
+  <link rel="stylesheet" href="css/components/enter-fade.css">
   <link rel="stylesheet" href="css/components/word-popover.css">
   <link rel="stylesheet" href="css/components/selection-bar.css">
   <link rel="stylesheet" href="css/components/chip.css">
@@ -499,15 +502,15 @@
      ist die Buchwahl so breit wie er und die Befehlszeile beginnt bündig über
      dem Hauptbereich (`--grid`). Wo der Seitenbaum aus Platzgründen
      Schublade ist (unter 960px, Bucheditor), öffnet sie der Baum-Knopf; einen
-     selbst ausgeblendeten holt `.sidebar-edge` zurück (layout/twocolumn.css). -->
+     selbst ausgeblendeten holt `.sidebar-edge` zurück (layout/sidebar.css). -->
 <!-- Platz der Ablage oben rechts, ohne Höhe an der Oberkante des Kopfs: sie hängt wie
      dessen Popovers unter den Knöpfen und bleibt beim Scrollen dort stehen
      (editor/ablage.css, ablage/ablage-panel.js). -->
 <div class="ablage-hang" id="partial-ablage-panel" data-ablage-dock="top"></div>
 <header class="site-header-row"
-        :class="{ 'site-header-row--grid': hasSidebar && !sidebarIsDrawer() }">
+        :class="{ 'site-header-row--grid': sidebarState() === 'column' }">
   <button type="button" class="icon-btn icon-btn--ghost sidebar-drawer-toggle"
-          x-show="hasSidebar && sidebarForcedDrawer()" x-cloak
+          x-show="sidebarState() === 'drawer'" x-cloak
           @click="toggleSidebarDrawer()"
           :aria-expanded="$store.shell.sidebarDrawerOpen ? 'true' : 'false'"
           aria-controls="layout-sidebar"
@@ -711,7 +714,7 @@
 
 <!-- Ohne ein einziges Buch hat der Seitenbaum nichts zu zeigen (nur
      ausgegraute Werkzeuge) — der Seitenbaum fällt dann weg wie beim Admin-Konto. -->
-<div class="layout" :class="{ 'layout--no-sidebar': !hasSidebar, 'layout--sidebar-drawer': hasSidebar && sidebarIsDrawer() }" x-effect="syncTopEdge()">
+<div class="layout" :class="{ 'layout--no-sidebar': !hasSidebar, 'layout--sidebar-drawer': sidebarIsDrawer() }" x-effect="syncTopEdge()">
 <div class="sidebar-drawer-backdrop" x-show="$store.shell.sidebarDrawerOpen" x-cloak x-transition.opacity.duration.300ms @click="closeSidebarDrawer()" aria-hidden="true"></div>
 <div class="layout-sidebar" id="layout-sidebar" x-show="hasSidebar" x-cloak
      x-trap.inert.noscroll="$store.shell.sidebarDrawerOpen"
@@ -720,7 +723,7 @@
 </div><!-- end layout-sidebar -->
 <!-- Ausgeblendeter Seitenbaum: Streifen am linken Rand, auch gescrollt erreichbar. -->
 <button type="button" class="sidebar-edge" data-hotkey="sidebarToggle"
-        x-show="hasSidebar && $store.shell.sidebarHidden && !sidebarForcedDrawer()" x-cloak
+        x-show="sidebarState() === 'hidden'" x-cloak
         @mousedown.prevent @click="toggleSidebar()"
         :data-tip="withHotkey(t('sidebar.pin'), 'sidebarToggle')" :aria-label="t('sidebar.pin')">
   <span class="sidebar-edge-track"><svg class="icon" aria-hidden="true"><use href="/icons.svg#panel-left-open"/></svg></span>
@@ -734,9 +737,9 @@
      und Editor | Chat/Ideen/Referenz/Kontinuität/Abschnitt; die Ablage nimmt die freie
      Hälfte, neben dem Editor auch die ganze Spalte. Ob die Leiste steht, sagen die Root-
      Getter kapitelAsideOpen / editorColumnOpen (app-root-getters.js). -->
-<div class="aside-split main-aside-split" x-aside-resize :class="{ 'aside-split--on': kapitelAsideOpen }">
+<div class="aside-split main-aside-split" x-aside-resize :class="{ 'aside-split--beside': layoutNow().beside === 'kapitel' }">
   <div id="partial-kapitelreview" class="display-contents"></div>
-  <div :class="ablageDock() === 'kapitel' ? 'aside-split-stack' : 'display-contents'">
+  <div :class="layoutNow().stacked === 'kapitel' ? 'aside-split-stack' : 'display-contents'">
     <div id="kapitel-ideen-slot" class="display-contents"></div>
     <div class="display-contents" data-ablage-dock="kapitel"></div>
     <div class="aside-stack-handle" x-aside-stack-resize></div>
@@ -764,9 +767,9 @@
 <div id="partial-wortschatz"></div>
 <div id="partial-struktur"></div>
 <div id="partial-titelwerkstatt"></div>
-<div class="aside-split main-aside-split" x-aside-resize="'asideZoom'" :class="{ 'aside-split--on': editorColumnOpen, 'aside-split--solo': ablageTakesTree(), 'aside-split--zoom': asideZoom }">
+<div class="aside-split main-aside-split" x-aside-resize="'asideZoom'" :class="{ 'aside-split--beside': layoutNow().beside === 'notebook', 'aside-split--solo': layoutNow().solo, 'aside-split--zoom': asideZoom }">
   <div id="partial-editor-notebook" class="display-contents"></div>
-  <div :class="asideSecond || (editorAsideOpen && ablageDock() === 'notebook') ? 'aside-split-stack' : 'display-contents'">
+  <div :class="layoutNow().stacked === 'notebook' ? 'aside-split-stack' : 'display-contents'">
     <div id="partial-chat" class="display-contents"></div>
     <div id="partial-ideen" class="display-contents"></div>
     <div id="partial-reference" class="display-contents"></div>

@@ -13,6 +13,7 @@ import { EVT } from './events.js';
 import { trackUsageEvent, flushUsageEventQueue } from './usage-event.js';
 import { onReconnect } from './app/boot/reachability.js';
 import { installUsageSourceTracking, takeGestureSource } from './usage-source.js';
+import { boardChatOpen } from './chat/board-chat.js';
 import { visibleClock, visibleSecSince, setPanelOpen, closeAllPanels, setPageView, setPageEditing } from './usage-sessions.js';
 
 // Einmal-Quelle fuer den naechsten /usage/track-Call einer Karte. Die Palette
@@ -48,6 +49,15 @@ function _viewportClass() {
 let _editorSession = null;
 const _openCards = new Map();
 
+// Chats neben einer Werkstatt: Flag der Karte, Board (chat/board-chat.js), Werkzeug.
+const BOARD_CHATS = [
+  ['showPlotCard', 'plot', 'plot-chat'],
+  ['showIdeenBoardCard', 'ideen', 'ideen-chat'],
+  ['showRechercheCard', 'recherche', 'research-chat'],
+];
+// Name eines Paars samt seinen zwei Leisten; die Reihenfolge oben/unten zählt nicht.
+const pairKey = (kind, slots) => `${kind}:${[...slots].sort().join('.')}`;
+
 // Länge der Recency-Liste (Deckel von GET /usage/recent).
 export const RECENT_FEATURES_MAX = 20;
 
@@ -81,6 +91,8 @@ export const featuresUsageMethods = {
     trackUsageEvent('session.start', {
       surface: window.matchMedia?.('(display-mode: standalone)')?.matches ? 'pwa' : 'browser',
       viewport: _viewportClass(),
+      winW: window.innerWidth, winH: window.innerHeight,
+      screenW: window.screen?.width, screenH: window.screen?.height,
       locale: this.$store.shell?.uiLocale,
     }, null);
     this._setupEditorSessionTracking();
@@ -131,14 +143,15 @@ export const featuresUsageMethods = {
     // Leiste mit ihrer Wirtskarte ausgeblendet ist (app-root-getters.js).
     const open = [];
     if (this.editorAsideOpen) {
-      const shown = [this.asideSlot, this.asideSecond].filter(s => s && s !== this.asideBehindAblage);
-      open.push(...shown, ...(shown.length > 1 ? ['pair'] : []));
+      open.push(...[this.asideSlot, this.asideSecond].filter(s => s && s !== this.asideBehindAblage));
     }
-    const dock = (this.showEditorCard || this.showBookEditorCard) && this.ablageDock();
-    if (dock) open.push('ablage');
-    // Neben dem Notebook-Editor steht sie auch allein in der Spalte: kein Paar.
-    if (dock && dock !== 'top' && this.editorAsideOpen) open.push('pair-ablage');
     if (this.kapitelAsideOpen) open.push('ideen-chapter');
+    for (const [flag, board, panel] of BOARD_CHATS) if (this[flag] && boardChatOpen(board)) open.push(panel);
+    const dock = this.ablageDock();
+    if (open.length > 1) open.push(pairKey('pair', open));
+    // Neben dem Notebook-Editor steht die Ablage auch allein in der Spalte: kein Paar.
+    else if (open.length && dock && dock !== 'top') open.push(pairKey('pair-ablage', ['ablage', open[0]]));
+    if (dock) open.push('ablage');
     if (this.showEditorCard && this.checkDone) open.push('lektorat');
     if (this.showEditorCard && this.pageCommentRailOpen && !this.commentsTucked) open.push('comments');
     return open;
@@ -148,7 +161,8 @@ export const featuresUsageMethods = {
     let prev = [];
     const sync = () => {
       const next = this._rootPanels();
-      const editor = this._activeEditor() === 'focus' ? 'focus' : (this.showBookEditorCard ? 'book' : 'notebook');
+      const editor = this._activeEditor() === 'focus' ? 'focus' : (this.showBookEditorCard ? 'book'
+        : (this.showEditorCard || this.showKapitelReviewCard ? 'notebook' : null));
       for (const p of prev) if (!next.includes(p)) setPanelOpen(p, false);
       for (const p of next) setPanelOpen(p, true, editor);
       prev = next;

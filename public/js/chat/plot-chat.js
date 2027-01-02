@@ -11,8 +11,6 @@ import { makeResearchAskMethods } from './research-chat-ask.js';
 /** Zusatz-State der Karte (Sessions/Verlauf/Lauf). */
 export function plotChatState() {
   return {
-    plotChatOpen: false,
-    chatAsideZoom: false, // ⌘/Strg+Shift+Punkt (chat-open-hotkey.js)
     plotChatSessions: [],
     plotChatMessages: [],
     plotChatSessionId: null,
@@ -28,7 +26,7 @@ export function plotChatState() {
 }
 
 export const plotChatMethods = {
-  // togglePlotChat kommt aus makeChatMethods (openProp).
+  // togglePlotChat kommt aus makeChatMethods (`board`).
   ...plotProposalMethods,
   // Ideen-Vorschläge (propose_idee → idee_create), Fragment chat-idee-vorschlaege.html.
   ...makeChatIdeeProposalMethods('plot'),
@@ -39,7 +37,7 @@ export const plotChatMethods = {
     label: 'PlotChat',
     emptyText: () => ['plot.chat.empty'],
     starters: ['plot.chat.starter.spannung', 'plot.chat.starter.mitte', 'plot.chat.starter.payoff'],
-    openProp: 'plotChatOpen',
+    board: 'plot',
     inputSelector: '.plot-chat-input',
     props: {
       sessions: 'plotChatSessions',

@@ -4,7 +4,7 @@
 // ist unit-getestet, aber die Kapitel-Liste, die Summen-Badges und der Fehler-
 // Hinweis des Readers haengen am echten Template-Baum. Der Smoke oeffnet die
 // Karte nur ohne Fassungen — Vergleich und Reader rendern dort nicht.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 test('fassungen: umbenanntes Kapitel verschiebt keine Abschnitte; Reader ohne aktuellen Stand zeigt keinen Loesch-Diff', async ({ page, consoleGuard }) => {

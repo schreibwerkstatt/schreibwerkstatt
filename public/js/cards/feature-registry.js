@@ -56,6 +56,8 @@
 // haette dort kein Ziel, wuerde aber Zeit und Tokens kosten. SSoT fuer die drei
 // Einstiegspunkte: Header-Button (komplett-status.html), Palette-Aktion
 // (`action.komplett`) und das CTA-Tile der Buch-Uebersicht.
+import { ASIDE_SLOTS } from '../app/aside-modules.js';
+
 export const KOMPLETT_HIDDEN_BUCHTYPEN = ['journalismus'];
 
 export function komplettHiddenFor(buchtyp) {
@@ -524,7 +526,7 @@ export function featureCtx() {
     cloudModelEffective: (window.Alpine.store('config')?.effectiveProviderClass || 'cloud') === 'cloud',
     config: configFlags(),
     // Leiste neben dem Notebook-Editor (action.page*); die Ablage gibt es mit Buch überall.
-    pageAside: Object.fromEntries(['chat', 'ideen', 'ablage', 'kontinuitaet', 'reference', 'peek'].map(s => [s, s === 'ablage' ? !!nav.selectedBookId && !root.focusActive : !!root.canOpenPageAside?.(s)])),
+    pageAside: Object.fromEntries([...ASIDE_SLOTS, 'ablage'].map(s => [s, s === 'ablage' ? !!nav.selectedBookId && !root.focusActive : !!root.canOpenPageAside?.(s)])),
   };
 }
 export function configSatisfied(feature, config) {

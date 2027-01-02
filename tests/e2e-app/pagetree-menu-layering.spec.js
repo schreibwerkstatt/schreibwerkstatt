@@ -2,7 +2,7 @@
 // Pagetree liegen, und das Pagetree-Rechtsklickmenü muss trotzdem über allem
 // Inhalt stehen. Beides hängt am Stacking-Context des `position: sticky`-Seitenbaums
 // und am echten Shell-CSS, darum hier und nicht im Fixture-Harness.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 test('pagetree: Job-Queue-Leiste liegt über dem Seitenbaum, Kontextmenü bleibt bedienbar', async ({ page }) => {

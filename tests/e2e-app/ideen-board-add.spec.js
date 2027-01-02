@@ -5,7 +5,7 @@
 // Bahn aus `$store.nav.tree`), am Bestaetigungsdialog der Shell und daran, dass
 // das Board offen BLEIBT — der Seitenbaum-Weg oeffnet den neuen Abschnitt sonst
 // zum Schreiben. Nichts gestubbt.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const DIALOG = '#app-confirm-dialog[open]';

@@ -6,7 +6,7 @@
 //
 // Das Seed-Buch ist geteilt: jeder Test räumt hinter sich auf (Reihe verlassen,
 // Fakt löschen), Namen tragen einen Lauf-Suffix (reuseExistingServer).
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const RUN = String(Date.now()).slice(-6);

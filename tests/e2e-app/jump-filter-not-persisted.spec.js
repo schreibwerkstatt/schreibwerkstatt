@@ -4,7 +4,7 @@
 // Karte, bis sie geschlossen oder erneut angeklickt wird. Gespeichert bleibt der Stand der Filterleiste:
 // nach dem Schliessen und nach einem Neuladen steht er wieder da. Ohne das kam
 // ein Sprung-Filter beim nächsten normalen Öffnen unsichtbar zurück.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 test('Recherche: Abschnitts-Sprung filtert nur bis zum Schliessen', async ({ page }) => {

@@ -85,13 +85,25 @@ test('Leisten neben dem Editor: öffnen, ×, blättern und Breite ziehen nennen 
 
   // Griff: «Leiste kurz gross» statt des Kürzels der Leiste.
   await page.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished.catch(() => {}))));
-  const box = await page.locator('.main-aside-split.aside-split--on > .aside-split-handle').boundingBox();
+  const box = await page.locator('.main-aside-split.aside-split--beside > .aside-split-handle').boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + 40);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 - 60, box.y + 40, { steps: 4 });
   await page.mouse.up();
   await expect(text('.shortcut-hint-label')).toHaveText(await page.evaluate(() => `${window.__app.t('palette.action.asideZoom')}:`));
   await expect(text('kbd')).toContainText('.');
+
+  // Menü am Titel: jeder Eintrag nennt das Kürzel seiner Leiste.
+  const pick = async (card, key) => {
+    await page.locator(`${card} .aside-picker [aria-haspopup]`).click();
+    const name = await page.evaluate(k => window.__app.t(k), key);
+    await page.locator(`${card} .aside-picker .context-menu-item`).filter({ hasText: name }).first().click();
+    await expect(text('.shortcut-hint-label')).toHaveText(`${name}:`);
+  };
+  await pick('#chat-card', 'reference.title');
+  await expect(text('kbd')).toContainText('9');
+  await pick('#reference-card', 'chat.title');
+  await expect(text('kbd')).toContainText('1');
 
   const close = await page.evaluate(() => `${window.__app.t('common.close')}:`);
   await closed('#chat-card');

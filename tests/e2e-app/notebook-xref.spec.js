@@ -23,9 +23,12 @@
 // den Text auf < 20 % kuerzt, oeffnet den Bestaetigungsdialog), und jeder Test
 // arbeitet auf einer eigenen Seite — die Smoke-DB lebt ueber den ganzen Lauf.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { reboot, selectSeededBook, bootSeededBook, serverHtml } = require('./_helpers/app');
-const { openPageInEdit } = require('./_helpers/notebook');
+const { openPageInEdit, discardEdit } = require('./_helpers/notebook');
+
+// Geteilte App: Ungespeichertes verwerfen, sonst bekommt es der naechste Test.
+test.afterEach(async ({ page }) => { await discardEdit(page); });
 
 async function appendAndSave(page, html) {
   await page.evaluate((h) => {

@@ -6,7 +6,7 @@
 // Die Bildschirmtastatur selbst gibt es in Desktop-Chromium nicht. Der dritte
 // Test ersetzt darum `window.visualViewport` durch ein Objekt mit kleinerer Höhe
 // und prüft, dass scrollToWhenReady wartet, bis die Tastatur unten ist.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 test.use({ viewport: { width: 360, height: 740 }, hasTouch: true });

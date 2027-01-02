@@ -7,7 +7,7 @@
 // den Neuaufbau jetzt vor (persist.js#_requestRerender) und holt ihn am
 // Zug-Ende nach.
 
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_helpers/warm-app');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard.js');
 const { bootApp, selectSeededBook } = require('./_helpers/app.js');
 const { openOrganizer, seedChapter, cleanupChapter, cleanupSeedsAfterEach, organizerData } = require('./_helpers/organizer.js');

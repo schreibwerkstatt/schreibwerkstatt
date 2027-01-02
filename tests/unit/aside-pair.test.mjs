@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const mq = { matches: true, addEventListener: (_, fn) => { mq.change = fn; } };
+const mq = { matches: true, on: [], addEventListener: (_, fn) => { mq.on.push(fn); }, change: () => mq.on.forEach(fn => fn()) };
 const data = new Map();
 globalThis.sessionStorage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => { data.set(k, String(v)); } };
 globalThis.window = globalThis;
@@ -11,9 +11,12 @@ globalThis.matchMedia = () => mq;
 globalThis.document = { querySelector: () => null, querySelectorAll: () => [], addEventListener: () => {}, createElement: () => ({ style: {} }) };
 
 const { asideMethods } = await import('../../public/js/app/app-view/aside.js');
+const { mirrorLayoutMq } = await import('../../public/js/app/layout-mq.js');
 const { asideFlagDescriptors, rootGetterDescriptors } = await import('../../public/js/app/app-root-getters.js');
 const { rememberPageView, recallPageView, registerAsideMemory, offerAsideRestore, flushAsideRestore } = await import('../../public/js/app/page-view-memory.js');
 const { nextStackLevel } = await import('../../public/js/aside-resize.js');
+const { ASIDE_MODULES } = await import('../../public/js/app/aside-modules.js');
+const { HOTKEYS } = await import('../../public/js/hotkeys.js');
 const { nextPane } = await import('../../public/js/app/pane-hotkeys.js');
 
 const root = (over = {}) => Object.assign(Object.defineProperties({
@@ -42,7 +45,7 @@ test('Zwei beliebige Leisten stehen zusammen: die neue oben, die untere weicht',
 // Flächen samt Ablage (app-view/aside-areas.js), wie in der App verdrahtet.
 function areas(over = {}) {
   const r = root({ ablagePanelOpen: false, ablageOnTop: false, focusPageAside: () => {}, t: (k) => k,
-    ablageDock() { return this.ablagePanelOpen ? 'notebook' : null; },
+    ablageDock() { return this.ablagePanelOpen ? 'notebook' : null; }, ablagePanelShown() { return this.ablagePanelOpen; },
     _ensurePartial: async () => true, $store: { shell: { asidePairFits: true }, nav: {} }, ...over });
   for (const k of ['editorAsideOpen', 'editorColumnOpen', 'kapitelAsideOpen', 'asideBehindAblage', 'asideTop']) Object.defineProperty(r, k, rootGetterDescriptors[k]);
   return r;
@@ -62,10 +65,8 @@ test('Menü am Titel: Inhalt einer Fläche wählen, dazu öffnen, tauschen', asy
   assert.deepEqual(shownIn(r), ['chat', 'reference']);
   r.swapAsides();
   assert.deepEqual(shownIn(r), ['reference', 'chat']);
-  // Der Chat weicht über das Menü: die Lektorat-Befunde kommen zurück.
-  Object.assign(r, { lektoratFindings: [{}], _checkDoneBeforeChat: true, checkDone: false });
   await r.placeAside('peek', 'bottom');
-  assert.deepEqual([...shownIn(r), r.checkDone], ['reference', 'peek', true]);
+  assert.deepEqual(shownIn(r), ['reference', 'peek']);
 });
 
 test('Menü am Titel: die Ablage zählt als Inhalt einer Fläche', async () => {
@@ -93,19 +94,23 @@ test('Einträge des Menüs: allein mit «dazu öffnen», zu zweit mit Verschiebe
   const keys = (here) => r.asideMenu(here).map(i => i.key + (i.on ? '*' : ''));
   r._setAside('ideen');
   assert.deepEqual(keys('ideen'), ['top-ideen*', 'top-chat', 'top-reference', 'top-peek', 'top-ablage',
-    'sep', 'zoom', 'head', 'add-chat', 'add-reference', 'add-peek', 'add-ablage']);
+    'sep', 'head', 'add-chat', 'add-reference', 'add-peek', 'add-ablage', 'sep-zoom', 'zoom']);
   r._setAside('chat');
-  assert.deepEqual(keys('ideen').slice(-4), ['sep', 'zoom', 'split', 'move']);
+  assert.deepEqual(keys('ideen').slice(-4), ['sep-zoom', 'zoom', 'split', 'move']);
   assert.equal(r.asideMenu('ideen').at(-1).label, 'aside.moveUp');
   const zoom = () => r.asideMenu('ideen').find(i => i.key === 'zoom');
   assert.deepEqual([zoom().on, zoom().icon], [false, 'maximize-2']);
   assert.ok(zoom().keys, 'das Kürzel steht daneben');
+  // Hinweis nach dem Mausklick: jeder Eintrag nennt das Kürzel, das ihn auch öffnet.
+  const hints = Object.fromEntries(r.asideMenu('ideen').filter(i => i.slot).map(i => [i.slot, i.hotkey]));
+  assert.deepEqual(hints, { ideen: 'pageIdeen', chat: 'chatOpen', reference: 'pageReference', peek: 'pagePeek', ablage: 'pageAblage' });
+  for (const m of ASIDE_MODULES) assert.equal(m.code, m.hotkey && `Digit${HOTKEYS[m.hotkey].key}`, m.slot);
   r.asideZoom = true;
   assert.deepEqual([zoom().on, zoom().icon], [true, 'minimize-2']);
   r.asideZoom = false;
   // Breit genug, aber zu niedrig für zwei: «kurz gross» wirkt trotzdem.
   r.$store.shell.asidePairFits = false;
-  assert.deepEqual(keys('ideen').slice(-2), ['sep', 'zoom']);
+  assert.deepEqual(keys('ideen').slice(-2), ['sep-zoom', 'zoom']);
   mq.matches = false;
   r._setAside('ideen');
   assert.deepEqual(keys('ideen'), ['top-ideen*', 'top-chat', 'top-reference', 'top-peek']);
@@ -210,18 +215,46 @@ test('«Kurz gross» gilt, solange die Spalte steht, auch wenn nur die Ablage da
   assert.equal(r.asideZoom, false, 'Spalte zu');
 });
 
-test('Lektorat-Befunde kommen zurück, sobald der Chat geht — nicht, wenn nur die Ideen dazukommen', () => {
-  const r = root({ asideSlot: 'chat', lektoratFindings: [{}], _checkDoneBeforeChat: true, checkDone: false });
-  r._setAside('ideen');
-  assert.equal(r.checkDone, false);
-  r.closeAside('chat');
-  assert.equal(r.checkDone, true);
+test('Befundliste neben einer Leiste: erst weicht der Seitenbaum, dann die Liste', async () => {
+  const { findingsTuckMethods } = await import('../../public/js/editor/lektorat-tuck.js');
+  const TREE = 296;
+  const had = globalThis.document;
+  const handlers = [];
+  const classes = new Set();
+  globalThis.document = { ...had, body: { classList: { contains: (c) => classes.has(c) } },
+    getElementById: () => ({ getBoundingClientRect: () => ({ width: 280 }), parentElement: {} }) };
+  globalThis.getComputedStyle = () => ({ columnGap: '16px' });
+  globalThis.addEventListener = (type, fn) => handlers.push(fn);
+  const r = Object.assign(root({ findingsNeedTree: false, tree: 'column' }), findingsTuckMethods);
+  r.sidebarState = () => r.tree;
+  const at = (w) => { r.measureFindingsRoom(w); return [r.findingsNeedTree, r.findingsNarrow]; };
+  assert.deepEqual(at(943), [false, false], 'Platz für alles');
+  assert.deepEqual(at(539), [false, true], 'auch ohne Baum zu schmal');
+  assert.deepEqual(at(591), [true, false], 'ohne Baum reicht es');
+  // Der Baum ist weg, der Textkörper breiter: dieselbe Antwort, kein Pendeln.
+  r.tree = 'drawer';
+  assert.deepEqual(at(591 + TREE), [true, false]);
+  assert.deepEqual(at(879 + TREE), [true, false]);
+  assert.deepEqual(at(880 + TREE), [false, false], 'breit genug: der Baum kommt zurück');
+  assert.deepEqual(at(591 + TREE), [true, false]);
+  r.asideZoom = true;
+  assert.deepEqual(at(400), [true, true], 'kurz gross: die Liste weicht, der Baum bleibt weg');
+  r.asideZoom = false;
+  // Am Griff gezogen wird erst beim Loslassen entschieden.
+  r.tree = 'column';
+  at(943);
+  classes.add('col-resizing');
+  assert.deepEqual(at(700), [false, true]);
+  classes.clear();
+  handlers.forEach(fn => fn());
+  assert.deepEqual([r.findingsNeedTree, r.findingsNarrow], [true, false]);
+  globalThis.document = had;
 });
 
 test('Fenster wird zu klein: die zuletzt gewählte bleibt', () => {
   const shell = {};
-  const r = root({ asideSlot: 'chat', asideSecond: 'ideen', $store: { shell } });
-  r._initAsidePair();
+  const r = root({ asideSlot: 'chat', asideSecond: 'ideen', $store: { shell }, closeStaleDrawer() {} });
+  mirrorLayoutMq(shell, { onChange: (f) => r._onLayoutMq(f) });
   assert.equal(shell.asidePairFits, true);
   mq.matches = false;
   mq.change();
@@ -266,12 +299,15 @@ test('mehrere Stände werden einzeln zugestellt', () => {
   offs.forEach(f => f());
 });
 
-test('Leser-Kommentare treten im schmalen Textbereich hinter die Leiste zurück, der Knopf holt sie', async () => {
+test('Leser-Kommentare treten im schmalen Textbereich hinter die Leiste zurück, der Knopf holt sie', async (t) => {
   const { findingsTuckMethods } = await import('../../public/js/editor/lektorat-tuck.js');
   const { editorAsideOpen, editorColumnOpen, commentsTucked, findingsTucked } = rootGetterDescriptors;
   const r = Object.defineProperties(Object.assign(root({ pageCommentRailOpen: true, checkDone: false }), findingsTuckMethods), { editorAsideOpen, editorColumnOpen, commentsTucked, findingsTucked });
-  r.ablageDock = () => (r.ablagePanelOpen ? 'notebook' : null);
-  r.measureFindingsRoom(700);
+  Object.assign(r, { $store: { shell: { asidePairFits: true } }, ablagePanelShown() { return this.ablagePanelOpen; }, sidebarState: () => 'hidden' });
+  const had = globalThis.document;
+  globalThis.document = { ...had, body: { classList: { contains: () => false } } };
+  t.after(() => { globalThis.document = had; });
+  r.measureFindingsRoom(540);
   assert.equal(r.commentsTucked, false, 'ohne Leiste stehen sie neben dem Text');
   r._setAside('chat');
   assert.equal(r.commentsTucked, true);

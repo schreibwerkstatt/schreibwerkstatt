@@ -84,7 +84,10 @@ try {
   process.exit(1);
 }
 
-const CACHE_DIR = path.join(ROOT, 'node_modules', '.cache', 'check-imports');
+// Auf einer Kopie (in-snapshot.js) liegt der Zwischenstand nie im geteilten
+// node_modules: er traegt Pfade relativ zu seinem Ort und verdraengte den des Checkouts.
+const CACHE_DIR = process.env.CHECK_IMPORTS_CACHE
+  || path.join(ROOT, ...(process.env.SNAPSHOT_OF ? ['tests', '.tmp'] : ['node_modules', '.cache']), 'check-imports');
 
 function runTsc(area) {
   const args = [tscBin, '-p', area.project, '--pretty', 'false'];

@@ -9,6 +9,7 @@
 
 import { aggregateLiveBookStats, charsToNormseiten } from '../utils.js';
 import { ADMIN_CARDS } from '../cards/feature-registry.js';
+import { layoutOf } from './window-layout.js';
 
 // Sichtbarkeit einer Leistenkarte als Sicht auf `asideSlot`/`asideSecond` (app-state.js).
 // Lesend wie ein gewoehnliches Flag (Templates, `setupCardLifecycle({ showFlag })`,
@@ -47,6 +48,12 @@ function asideVisible(flag, slot) {
   };
 }
 
+const fromLayout = (pick) => ({
+  enumerable: true,
+  configurable: true,
+  get() { return pick(layoutOf(this)); },
+});
+
 export const rootGetterDescriptors = {
   // Admin-Startseite (admin-home.html): Kacheln aus der Karten-Registry
   // (`admin`-Feld in EXCLUSIVE_CARDS), ausgeblendet, sobald eine Admin-Karte
@@ -64,46 +71,15 @@ export const rootGetterDescriptors = {
 
   ...asideFlagDescriptors,
 
-  // Splits mit Leiste der Hauptebene (index.html, layout/aside-split.css).
-  // Ideen stehen je nach Scope neben dem Editor ('page') oder neben der
-  // Kapitelbewertung ('chapter') — ideen-card.js haengt die Karte dafuer um.
-  editorAsideOpen: {
-    enumerable: true,
-    configurable: true,
-    get() {
-      const slot = this.asideSlot;
-      return !!(this.showEditorCard && slot && (slot !== 'ideen' || this.ideenScope === 'page'));
-    },
-  },
-  // Steht neben dem Editor eine Spalte: eine Leiste oder die Ablage allein
-  // (ablage/ablage-panel.js#ablageDock)?
-  editorColumnOpen: {
-    enumerable: true,
-    configurable: true,
-    get() { return this.editorAsideOpen || (!!this.ablagePanelOpen && this.ablageDock() === 'notebook'); },
-  },
-  // Zwei Leisten belegen beide Hälften der Spalte, und die Ablage ist offen: sie nimmt
-  // die Stelle einer davon ein, zuerst der Ideen, nie des Chats. Die behält ihren
-  // Platz (`asideSlot`/`asideSecond`, `show…Card`) und ist samt Entwurf wieder da,
-  // sobald die Ablage oder die andere Leiste schliesst.
-  asideBehindAblage: {
-    enumerable: true,
-    configurable: true,
-    get() {
-      if (!this.ablagePanelOpen || !this.editorAsideOpen || !this.asideSecond) return null;
-      return ['ideen', 'peek', 'kontinuitaet', 'reference'].find(s => s === this.asideSlot || s === this.asideSecond) || null;
-    },
-  },
-  // Was in der geteilten Spalte oben steht: das zuletzt Geöffnete ('ablage' oder der
-  // Name der Leiste). Neben einem Board-Chat steht die Ablage immer oben.
-  asideTop: {
-    enumerable: true,
-    configurable: true,
-    get() {
-      if (this.ablagePanelOpen && (this.ablageOnTop || !(this.editorAsideOpen || this.kapitelAsideOpen))) return 'ablage';
-      return this.asideSlot && this.asideSlot === this.asideBehindAblage ? this.asideSecond : this.asideSlot;
-    },
-  },
+  // Splits mit Leiste der Hauptebene (index.html, layout/aside-split.css), abgeleitet in
+  // window-layout.js. Neben dem Editor steht eine Leiste:
+  editorAsideOpen: fromLayout(l => l.notebookAside),
+  // … oder eine Spalte, sei es nur die Ablage:
+  editorColumnOpen: fromLayout(l => l.column),
+  // Leiste, deren Hälfte gerade die Ablage einnimmt:
+  asideBehindAblage: fromLayout(l => l.behind),
+  // Was in der geteilten Spalte oben steht ('ablage' oder der Name der Leiste):
+  asideTop: fromLayout(l => l.top),
   ideenCardVisible: asideVisible('showIdeenCard', 'ideen'),
   peekCardVisible: asideVisible('showSectionPeekCard', 'peek'),
   referenceCardVisible: asideVisible('showReferenceCard', 'reference'),
@@ -121,13 +97,7 @@ export const rootGetterDescriptors = {
     configurable: true,
     get() { return !!(this.pageCommentRailOpen && !this.checkDone && this.commentsNarrow && this.editorColumnOpen); },
   },
-  kapitelAsideOpen: {
-    enumerable: true,
-    configurable: true,
-    get() {
-      return !!(this.showKapitelReviewCard && this.asideSlot === 'ideen' && this.ideenScope === 'chapter');
-    },
-  },
+  kapitelAsideOpen: fromLayout(l => l.kapitelAside),
 
   // Seitenbaum-Spalte: nur angemeldet, nicht fuer das Admin-Konto und nicht
   // ohne ein einziges Buch (der Baum haette nichts zu zeigen). Eine Bedingung

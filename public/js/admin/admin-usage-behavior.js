@@ -196,7 +196,8 @@ export const adminUsageBehaviorMethods = {
     const t = window.__app.t.bind(window.__app);
     return _derive(b, 'panels', () => (b.panels || []).map(p => ({
       ...p,
-      label: t(`admin.usage.behavior.panelName.${p.panel}`),
+      label: [p.panel, ...(p.combo ? [p.combo.split('.').map(s => t(`admin.usage.behavior.panelName.${s}`)).join(' + ')] : [])]
+        .map((s, i) => (i ? s : t(`admin.usage.behavior.panelName.${s}`))).join(': '),
       editorLabel: p.editor ? t(`admin.usage.behavior.editor.${p.editor}`) : '—',
     })));
   },

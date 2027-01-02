@@ -9,7 +9,7 @@
 //   4. Dreifachklick (Chromium: Ende im Folgeabsatz): im markierten Absatz.
 
 const { test, expect } = require('./_helpers/warm-app');
-const { EDIT_SEL, enterNotebookEdit, selectRange } = require('./_helpers/notebook');
+const { EDIT_SEL, enterNotebookEdit, discardEdit, selectRange } = require('./_helpers/notebook');
 
 const CITE = '<span class="cite" data-src="7" data-loc="44">(Alt, 1920, S. 44)</span>';
 const doc = (a, b, c) => `<p id="a" data-bid="aaaaaaaaaaaaaaa1">${a}</p><p id="b" data-bid="aaaaaaaaaaaaaaa2">${b}</p><p id="c" data-bid="aaaaaaaaaaaaaaa3">${c}</p>`;
@@ -37,6 +37,10 @@ const commit = (page, kind) => page.evaluate((k) => {
   if (k === 'cite') c._commitCite({ id: 8, title: 'Das Schloss', year: '1926', authors: [{ family: 'Kafka' }] });
   else c._commitXref(c.xrefTargets[0]);
 }, kind);
+
+// Die App ist geteilt: ein liegengebliebener Entwurf oder ein Autosave des Testtexts
+// öffnete im nächsten Test den Konfliktdialog über dem Editor.
+test.afterEach(async ({ page }) => { await discardEdit(page); });
 
 for (const kind of ['cite', 'xref']) {
   const mark = kind === 'cite' ? '(Kafka, 1926)' : 'Kapitel 1';

@@ -4,7 +4,7 @@
 //
 // WARUM DIESE SCHICHT: Root- und Karten-Listener hängen beide am Fenster — nur
 // die gebootete App zeigt, dass genau einer reagiert.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const PRESS = 'Control+Shift+Digit1';

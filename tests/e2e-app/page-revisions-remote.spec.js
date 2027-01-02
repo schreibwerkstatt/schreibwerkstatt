@@ -6,7 +6,7 @@
 // dispatcht `page-revisions:changed` selbst — der fremde Save kommt ueber den
 // Collab-Weg, und ob dort die Liste mitkommt, sieht nur die gebootete App.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const OTHER_DEVICE = '7c1d9e44-2f3b-4a6c-9d5e-1b8a0c2f4e60';

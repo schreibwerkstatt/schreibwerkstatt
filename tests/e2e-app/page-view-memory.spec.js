@@ -95,6 +95,9 @@ test('aus dem Bearbeitungsmodus: Zurück in die Leseansicht an derselben Textste
     return [...v.children].find(b => b.getBoundingClientRect().bottom > top + 1)?.textContent;
   }, sel);
   const EDIT = '#editor-card .page-content-view--editing';
+  // startEdit scrollt den Caret ans Textende, evtl. erst nach `editMode`: das abwarten,
+  // sonst läuft es über die hier gesetzte Stelle hinweg.
+  await expect.poll(() => scrollTop(page, EDIT)).toBeGreaterThan(1000);
   await app(page, (s) => { document.querySelector(s).scrollTop = 900; }, EDIT);
   const before = await topBlock(EDIT);
   expect(before).not.toContain('Absatz 0 ');

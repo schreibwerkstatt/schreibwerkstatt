@@ -1,7 +1,7 @@
 // Motiv-Konstellation: Beziehungen im Bild anlegen, ändern, drehen, löschen und
 // zurückholen (book/motiv/graph-edit.js). Gegen die echte App, weil Treffer auf
 // Knoten und Linien aus dem gezeichneten vis-Canvas kommen.
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_helpers/warm-app');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 

@@ -166,7 +166,6 @@
 .avatar-menu-panel {
   padding: var(--space-sm);
   min-width: 260px;
-  animation: cardFadeIn var(--transition-base) both;
   display: flex;
   flex-direction: column;
   gap: var(--space-2xs);

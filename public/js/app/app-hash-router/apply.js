@@ -392,9 +392,9 @@ export const hashApplyMethods = {
       const entered = this._enterSelectedBook(targetBookId, { awaitRole: true });
       const still = watchNav(this);
       await entered;
-      // Inzwischen ein anderes Buch gewählt oder etwas angeklickt, das noch
-      // lädt: der Sprung ist überholt.
-      if (!still() || String(this.$store.nav.selectedBookId) !== targetBookId) { this._resyncAfterApply(target); return; }
+      // Inzwischen ein anderes Buch gewählt, etwas angeklickt, das noch lädt, oder
+      // die Adresse gewechselt (ihr `hashchange` folgt erst): der Sprung ist überholt.
+      if (!still() || location.hash !== target || String(this.$store.nav.selectedBookId) !== targetBookId) { this._resyncAfterApply(target); return; }
       // Der User hat während des Ladens schon eine Karte geöffnet: die gilt,
       // die Landung schlösse sie ihm wieder.
       const opened = this._openMainCardKey();
@@ -480,7 +480,7 @@ export const hashApplyMethods = {
           // verarbeitet.
           window.dispatchEvent(new CustomEvent(EVT.FIGUR_WERKSTATT_SELECT, { detail: { draftId: parseInt(arg) } }));
         } else {
-          this._resyncAfterApply(location.hash);
+          this._resyncAfterApply(listTarget);
         }
         break;
       case 'plot': {
@@ -534,7 +534,7 @@ export const hashApplyMethods = {
         const verlauf = args[0] === 'verlauf';
         if (!verlauf) this.$store.nav.rueckblickEntryId = entryId;
         await this._openCardOnUrlSubTab('tagebuchRueckblick', verlauf ? 'verlauf' : null, args[verlauf || entryId ? 1 : 0]);
-        if (!entryId) this._resyncAfterApply(location.hash);
+        if (!entryId) this._resyncAfterApply(listTarget);
         break;
       }
       case 'kapitel':

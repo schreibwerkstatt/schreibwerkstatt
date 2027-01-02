@@ -6,6 +6,7 @@ const { MAX_TOKENS_OUT, CHARS_PER_TOKEN, resolveProvider, providerClass } = requ
 const { aiSetting } = require('../lib/ai/profile');
 const { getBookLocale } = require('../db/schema');
 const appUsers = require('../db/app-users');
+const { layoutOf } = require('../db/user-layout');
 const { getPromptConfig } = require('../lib/prompts-loader');
 const { toIntId } = require('../lib/validate');
 const appSettings = require('../lib/app-settings');
@@ -71,6 +72,7 @@ router.get('/config', (req, res) => {
         overview_tools_collapsed: appUser.overview_tools_collapsed === 1,
         name_autocomplete: appUser.name_autocomplete === 1,
         style_marks:       appUsers.styleMarksOf(appUser),
+        layout:            layoutOf(appUser.email),
       };
       changelogSeen = appUser.changelog_seen_version || null;
     }

@@ -2,7 +2,7 @@
 // EPUB-Fragment kommt per `@include` in den Struktur-Tab, die Auswahllisten aus
 // dem geteilten Slice — beides sieht erst der volle Template-Baum. Geprueft wird
 // das Ein-/Ausblenden, das an Linien und Nummerierung haengt.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const label = (page, key) => page.evaluate((k) => window.__app.t(k), key);

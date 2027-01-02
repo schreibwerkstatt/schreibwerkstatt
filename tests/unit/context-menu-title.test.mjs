@@ -12,7 +12,7 @@ import { parseHTML } from 'linkedom';
 import { PARTIALS_DIR } from './_helpers/scan.mjs';
 
 // Auslöser zeigt den Wert, der Titel nennt, was gewählt wird.
-const VALUE_MENUS = new Set(['editor-page-status.html', 'book-editor-scope.html']);
+const VALUE_MENUS = new Set(['aside-picker.html', 'editor-page-status.html', 'book-editor-scope.html']);
 // Zweige ohne Element: Rechtsklick auf die leere Fläche.
 const NO_ELEMENT = [['motiv-graph-menu.html', "graphMenuKind() === 'canvas'"]];
 

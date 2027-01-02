@@ -3,7 +3,7 @@
 // Modus), Reiter von «Profil & Einstellungen» und «Neuigkeiten».
 // Die Karten holen den Wunsch über cards/card-request.js ab — kalt (Karte erst
 // durch den Sprung gemountet) und warm (Karte schon offen) sind zwei Wege.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 async function runPalette(page, query) {

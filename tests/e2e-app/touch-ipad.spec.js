@@ -6,7 +6,7 @@
 // Weg aus der Praxis: Recherche-Fundstueck aufgeklappt → «Verknuepfen» →
 // Picker mit zwei Comboboxen. Dazu Tooltip nach Tap und das
 // Offenbleiben der Combobox, wenn der Browser beim Tippen ins Suchfeld scrollt.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 test.use({ viewport: { width: 1194, height: 834 }, hasTouch: true, isMobile: true });

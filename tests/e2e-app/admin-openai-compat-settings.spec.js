@@ -4,7 +4,7 @@
 // Toggle zählt Abweichungen vom Registry-Default, damit ein eigener Wert nicht hinter dem
 // Einklappen verschwindet (collapsible + adminSettingsForm).
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, openFold } = require('./_helpers/app');
 
 async function openTab(page) {
@@ -58,17 +58,21 @@ test('OpenAI-kompatibel: Grundfelder sichtbar, Rest eingeklappt, Zähler zeigen 
 
 // Der erste Load stellt den Unterreiter auf den aktiven Provider — aber nicht
 // über eine Wahl hinweg, die der User getroffen hat, während er lief.
-test('Provider-Reiter gewählt, während die Einstellungen noch laden: die Wahl bleibt', async ({ page }) => {
-  await bootApp(page);
-  let release;
-  const held = new Promise((r) => { release = r; });
-  await page.route('**/admin/settings', async (route) => { await held; await route.fallback(); });
-  const card = await openTab(page);
-  release();
-  const panel = card.locator('[x-bind="panel(\'openai-compat\')"]');
-  await expect.poll(() => page.evaluate(() =>
-    window.Alpine.$data(document.querySelector('[x-data="adminSettingsCard"]')).adminSettingsLoadedOnce)).toBe(true);
-  await expect(panel).toBeVisible();
+// Eigener Start: haengt am Ausgangsstand der Karte, den die geteilte App nicht zuruecksetzt.
+test.describe('eigener Start', () => {
+  test.use({ freshApp: true });
+  test('Provider-Reiter gewählt, während die Einstellungen noch laden: die Wahl bleibt', async ({ page }) => {
+    await bootApp(page);
+    let release;
+    const held = new Promise((r) => { release = r; });
+    await page.route('**/admin/settings', async (route) => { await held; await route.fallback(); });
+    const card = await openTab(page);
+    release();
+    const panel = card.locator('[x-bind="panel(\'openai-compat\')"]');
+    await expect.poll(() => page.evaluate(() =>
+      window.Alpine.$data(document.querySelector('[x-data="adminSettingsCard"]')).adminSettingsLoadedOnce)).toBe(true);
+    await expect(panel).toBeVisible();
+  });
 });
 
 test('OpenAI-kompatibel: Modellstufen mit Thinking je Stufe, Komplett vorbelegt auf «max»', async ({ page }) => {
@@ -102,34 +106,38 @@ test('OpenAI-kompatibel: Modellstufen mit Thinking je Stufe, Komplett vorbelegt 
   expect(value).toBe('standard');
 });
 
-test('KI-Profil: Überschreibungen eingeklappt, Badge zählt nur für den Provider sichtbare Felder', async ({ page }) => {
-  await bootApp(page);
-  const card = await openTab(page);
-  await page.evaluate(() => {
-    window.Alpine.$data(document.querySelector('[x-data="adminSettingsCard"]')).adminSettingsProviderSubtab = 'profiles';
+// Eigener Start: haengt am Ausgangsstand der Karte, den die geteilte App nicht zuruecksetzt.
+test.describe('eigener Start', () => {
+  test.use({ freshApp: true });
+  test('KI-Profil: Überschreibungen eingeklappt, Badge zählt nur für den Provider sichtbare Felder', async ({ page }) => {
+    await bootApp(page);
+    const card = await openTab(page);
+    await page.evaluate(() => {
+      window.Alpine.$data(document.querySelector('[x-data="adminSettingsCard"]')).adminSettingsProviderSubtab = 'profiles';
+    });
+    await card.getByRole('button', { name: /Profil anlegen|Create profile|Neues Profil/i }).first().click();
+    const form = card.locator('fieldset.admin-profiles-form');
+    await expect(form).toBeVisible();
+
+    const rowOf = (label) => form.locator('.card-form-row').filter({ hasText: label }).first();
+    const toggle = form.locator('.admin-settings-advanced:not(.admin-tier) > .collapsible-toggle');
+    const badge = toggle.locator('.admin-settings-active-badge');
+    await expect(rowOf(/Thinking/)).toBeVisible();
+    await expect(rowOf(/Kontextfenster|Context window/)).toBeHidden();
+    await expect(badge).toBeHidden();
+
+    const setProfile = (v) => page.evaluate((x) => {
+      Object.assign(window.Alpine.$data(document.querySelector('[x-data="adminSettingsCard"]')).adminProfilesForm, x);
+    }, v);
+    await setProfile({ provider: 'openai-compat', context_window: 196608, max_parallel: 2, temperature: 0.3 });
+    await expect(badge).toContainText('3');
+    // Claude zeigt weder Parallelität noch Temperatur → zählen nicht mit.
+    await setProfile({ provider: 'claude' });
+    await expect(badge).toContainText('1');
+
+    await toggle.click();
+    await expect(rowOf(/Kontextfenster|Context window/)).toBeVisible();
   });
-  await card.getByRole('button', { name: /Profil anlegen|Create profile|Neues Profil/i }).first().click();
-  const form = card.locator('fieldset.admin-profiles-form');
-  await expect(form).toBeVisible();
-
-  const rowOf = (label) => form.locator('.card-form-row').filter({ hasText: label }).first();
-  const toggle = form.locator('.admin-settings-advanced:not(.admin-tier) > .collapsible-toggle');
-  const badge = toggle.locator('.admin-settings-active-badge');
-  await expect(rowOf(/Thinking/)).toBeVisible();
-  await expect(rowOf(/Kontextfenster|Context window/)).toBeHidden();
-  await expect(badge).toBeHidden();
-
-  const setProfile = (v) => page.evaluate((x) => {
-    Object.assign(window.Alpine.$data(document.querySelector('[x-data="adminSettingsCard"]')).adminProfilesForm, x);
-  }, v);
-  await setProfile({ provider: 'openai-compat', context_window: 196608, max_parallel: 2, temperature: 0.3 });
-  await expect(badge).toContainText('3');
-  // Claude zeigt weder Parallelität noch Temperatur → zählen nicht mit.
-  await setProfile({ provider: 'claude' });
-  await expect(badge).toContainText('1');
-
-  await toggle.click();
-  await expect(rowOf(/Kontextfenster|Context window/)).toBeVisible();
 });
 
 test('KI-Profil: Modellstufen nur bei openai-compat, Badge je Stufe zählt gesetzte Felder', async ({ page }) => {

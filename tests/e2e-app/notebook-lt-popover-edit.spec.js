@@ -12,7 +12,7 @@
 // Der Controller ist für alle drei Editoren derselbe; Notebook steht hier, weil
 // es der Editor der aktiven Nutzerin ist, die das gemeldet hat.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const EDIT_SEL = '#editor-card .page-content-view--editing';

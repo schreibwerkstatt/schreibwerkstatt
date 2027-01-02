@@ -7,7 +7,7 @@
 // danach neu gebunden), dem echten `PATCH /research/:id` (der Status ist ein
 // CHECK-gegatetes Spaltenfeld, kein Client-Zustand) und dem Shell-CSS (dass die
 // Spalten nebeneinander stehen, ist eine Layout-Aussage). Nichts gestubbt.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const COLUMNS = ['offen', 'in_arbeit', 'eingearbeitet', 'verworfen'];

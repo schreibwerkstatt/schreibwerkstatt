@@ -4,7 +4,7 @@
 // zeigt: dass jede Kachel uebersetzt rendert (kein Rohkey), die Suche filtert
 // und „Oeffnen" ueber den Root-Toggle tatsaechlich die Zielkarte oeffnet.
 
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_helpers/warm-app');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
 const { bootApp } = require('./_helpers/app');
 

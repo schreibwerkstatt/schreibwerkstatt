@@ -2,7 +2,7 @@
 // die echte App: jeder geöffnete Eintrag ist ein eigener Schritt im Verlauf, und
 // die Karte folgt der Adresse. Anders als in den Katalog-Karten
 // (catalog-history.spec.js) hält hier die Karte selbst, was offen ist.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook, postJson } = require('./_helpers/app');
 
 const GONE = 'Diesen Eintrag gibt es nicht mehr.';

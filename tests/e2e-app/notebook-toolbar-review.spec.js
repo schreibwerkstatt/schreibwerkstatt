@@ -9,8 +9,11 @@
 //   3. Die Bubble bleibt im Viewport, wenn die Selektion am linken Rand steht
 //      (computePopoverPos statt CSS-translate(-50%) über die Selektion).
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
-const { EDIT_SEL, enterNotebookEdit } = require('./_helpers/notebook');
+const { test, expect } = require('./_helpers/warm-app');
+const { EDIT_SEL, enterNotebookEdit, discardEdit } = require('./_helpers/notebook');
+
+// Geteilte App: Ungespeichertes verwerfen, sonst bekommt es der naechste Test.
+test.afterEach(async ({ page }) => { await discardEdit(page); });
 
 // Inhalt setzen, Caret an den Anfang von `caretSel`. Kein input-Event → der
 // Seed wird nicht gespeichert.

@@ -157,7 +157,6 @@ export const historyMethods = {
     this.hasErrors = hardErrors.length > 0;
 
     this.checkDone = true;
-    if (this.showChatCard) { this.showChatCard = false; this._checkDoneBeforeChat = false; }
     this.lastCheckId = entry.id;
     this.activeHistoryEntryId = entry.id;
 

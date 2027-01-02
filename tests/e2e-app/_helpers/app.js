@@ -17,6 +17,8 @@ const bootHooks = new WeakMap();
 // App-Boot abwarten: Alpine-Root in window.__app verfuegbar + Buecher geladen.
 async function bootApp(page) {
   if (warmPages.delete(page)) return;
+  // Die Fensteraufteilung haengt am Konto, das sich alle Specs des Shards teilen.
+  await page.request.patch('/me/settings', { data: { layout: null } });
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await waitBooted(page);
 }
@@ -73,13 +75,22 @@ async function reboot(page) {
 // Seed-Buch auswaehlen + Seiten laden (via Hash-Deeplink → _applyHash).
 async function selectSeededBook(page) {
   const bookId = await page.evaluate(() => window.Alpine.store('nav').books[0].id);
-  await page.evaluate((id) => { location.hash = '#book/' + id; }, bookId);
+  // Auf das Ende des Sprungs warten, nicht nur auf `selectedBookId`: das steht schon,
+  // wenn `nav.pages` noch die Abschnitte des vorigen Buchs traegt.
+  await page.evaluate((id) => new Promise((resolve) => {
+    const hash = '#book/' + id;
+    if (location.hash === hash) { resolve(); return; }
+    window.addEventListener('hashchange', () => resolve(), { once: true });
+    location.hash = hash;
+  }), bookId);
   await page.waitForFunction(
     (id) => String(window.Alpine.store('nav').selectedBookId) === String(id)
             && Array.isArray(window.Alpine.store('nav').pages) && window.Alpine.store('nav').pages.length > 0,
     bookId,
     { timeout: 20000 },
   );
+  // Hoechstens kurz: haengt die Landung an einer Route, die der Test zurueckhaelt, geht es weiter.
+  await page.waitForFunction(() => !window.__app._hashJumps, null, { timeout: 5000 }).catch(() => {});
   return bookId;
 }
 

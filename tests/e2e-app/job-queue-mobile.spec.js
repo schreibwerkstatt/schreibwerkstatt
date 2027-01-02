@@ -1,7 +1,7 @@
 // Job-Leiste auf dem Handy gegen die ECHTE App: zugeklappt eine Zeile (Anzahl,
 // laufender Job, Fortschritt), Antippen klappt die Liste mit «Abbrechen» auf.
 // Am Desktop stehen die Jobs ohne Zusammenfassung nebeneinander.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const JOBS = [

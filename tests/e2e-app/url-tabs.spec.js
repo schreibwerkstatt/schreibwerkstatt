@@ -6,7 +6,7 @@
 // liest den Store-Spiegel (`$store.nav.cardTab`), den setupCardLifecycle über
 // `tabRequest.current` schreibt. Ob Spiegel, Lazy-Partial und Reiter-Wunsch beim
 // Deep-Link zusammenspielen, sieht nur die gebootete App.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, waitBooted } = require('./_helpers/app');
 
 // view: Hash ohne Reiter ({id} = Buch-ID); tab: ein Nicht-Grund-Reiter; def: Grund-Reiter.

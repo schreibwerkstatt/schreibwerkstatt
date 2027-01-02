@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { makeTmpDir } from './_helpers/tmp-dir.js';
+import { installHooks, runStopHook } from './_helpers/hook-repo.js';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
@@ -102,32 +103,26 @@ test('settings.json: Bash ist erfasst, auch wenn der Aufruf fehlschlaegt', () =>
 
 // Hook in ein Wegwerf-Repo kopiert (ROOT = Ordner ueber scripts/hooks), mit
 // Attrappen statt der echten Suiten.
-function stopHook({ unit, imports, payload = {}, change = { 'lib/a.js': '2;\n' } }) {
+async function stopHook({ unit, imports, payload = {}, change = { 'lib/a.js': '2;\n' } }) {
   const root = repo({
     'lib/a.js': '1;\n',
     'package.json': JSON.stringify({ scripts: { 'test:unit': unit, 'test:imports': imports } }),
   });
-  fs.cpSync(path.join(ROOT, 'scripts/hooks'), path.join(root, 'scripts/hooks'), { recursive: true });
+  installHooks(root);
   execFileSync('git', ['add', '-A'], { cwd: root });
   execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'hooks'], { cwd: root });
   write(root, change);
-  const res = spawnSync(process.execPath, [path.join(root, 'scripts/hooks/stop-run-unit-tests.js')], {
-    input: JSON.stringify(payload), encoding: 'utf8',
-  });
-  assert.equal(res.status, 0, res.stderr);
-  return res.stdout ? JSON.parse(res.stdout) : null;
+  return runStopHook(root, payload);
 }
 
-test('Stop-Gate: rot blockt mit Grund, gruen/besetzt/Fortsetzung/sauber nicht', () => {
-  const rot = stopHook({ unit: "echo 'test at tests/unit/x.test.js:1:1'; exit 1", imports: 'echo KEIN_IMPORT; exit 1' });
+test('Stop-Gate: rot blockt mit Grund, gruen/Fortsetzung/sauber nicht', async () => {
+  const rot = await stopHook({ unit: "echo 'test at tests/unit/x.test.js:1:1'; exit 1", imports: 'echo KEIN_IMPORT; exit 1' });
   assert.equal(rot.decision, 'block');
   assert.match(rot.reason, /KEIN_IMPORT[\s\S]*node --test tests\/unit\/x\.test\.js/);
-  assert.match(stopHook({ unit: 'exit 75', imports: 'echo KEIN_IMPORT; exit 1' }).reason, /KEIN_IMPORT/);
-  assert.equal(stopHook({ unit: 'exit 0', imports: 'exit 0' }), null);
-  assert.equal(stopHook({ unit: 'exit 75', imports: 'exit 0' }), null);
-  assert.equal(stopHook({ unit: 'exit 1', imports: 'exit 1', payload: { stop_hook_active: true } }), null);
-  assert.equal(stopHook({ unit: 'exit 1', imports: 'exit 1', change: {} }), null);
-  assert.equal(stopHook({ unit: 'exit 0', imports: 'exit 1', change: { 'README.md': 'x' } }), null); // kein JS
+  assert.equal(await stopHook({ unit: 'exit 0', imports: 'exit 0' }), null);
+  assert.equal(await stopHook({ unit: 'exit 1', imports: 'exit 1', payload: { stop_hook_active: true } }), null);
+  assert.equal(await stopHook({ unit: 'exit 1', imports: 'exit 1', change: {} }), null);
+  assert.equal(await stopHook({ unit: 'exit 0', imports: 'exit 1', change: { 'README.md': 'x' } }), null); // kein JS
 });
 
 test('Stop-Gate trennt rote von nicht gelaufenen Test-Dateien', () => {

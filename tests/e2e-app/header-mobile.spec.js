@@ -3,7 +3,7 @@
 // Kopf, solange sie läuft oder ihr Status offen ist; gestartet wird sie dort
 // über Palette und Buchübersicht. Der Umbruch entsteht aus echten Breiten
 // (Tokens, `pointer: coarse`), darum hier und nicht im Fixture-Harness.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootSeededBook } = require('./_helpers/app');
 
 test.use({ hasTouch: true, viewport: { width: 390, height: 800 } });

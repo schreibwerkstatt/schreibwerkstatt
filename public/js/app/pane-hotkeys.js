@@ -12,7 +12,7 @@ import { NORMAL_SELECTOR } from '../editor/shared/active-editor.js';
 import { setStackLevel } from '../aside-resize.js';
 import { shown, firstShown, focusAside, focusMainContent, dialogOpen } from './pane-focus.js';
 
-const ASIDE = '.aside-split--on .aside-split-aside, #ablage-panel';
+const ASIDE = '.aside-split-aside';
 
 /** Nächster Bereich im Kreis. `current` -1 (Fokus nirgends) zählt als Hauptbereich `main`. */
 export function nextPane(count, current, delta, main = 0) {

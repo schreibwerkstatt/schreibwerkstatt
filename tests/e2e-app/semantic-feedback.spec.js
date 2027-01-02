@@ -1,6 +1,6 @@
 // Explizites semantisches Treffer-Feedback in der echten Alpine-App: dieselbe
 // Direktive öffnet keine Navigation, persistiert +1/-1 und nimmt sie zurück.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 
 async function seedBeat(page) {
   const bookId = await page.evaluate(() => window.Alpine.store('nav').selectedBookId);

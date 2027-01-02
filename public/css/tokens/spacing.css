@@ -44,7 +44,7 @@
      Eine Stufe fuer jede Spaltengrenze: Seitenbaum | Hauptbereich und
      Hauptinhalt | Leiste (Chat/Ideen/Referenz). Benannt, damit beide
      Grenzen dieselbe Entscheidung bleiben; der Seitenbaum-Resize-Griff rechnet
-     seine Mittellage daraus. Konsumenten: layout/twocolumn.css. */
+     seine Mittellage daraus. Konsumenten: layout/sidebar.css, layout/aside-split.css. */
   --layout-gap: var(--space-lg);  /* 16px */
 
   /* === Spalten-Geometrie — Seitenbaum, Leiste, Klebe-Abstand ===

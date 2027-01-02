@@ -1,6 +1,6 @@
 // Browser-Verhalten, das keine Attrappe nachstellt: wohin focus() die Marke in
 // einem Textfeld setzt, und der MutationObserver für `.internal-link`.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 
 test('Menü zu: die Schreibmarke steht wieder dort, wo das Menü aufging', async ({ page }) => {
   await page.goto('/');

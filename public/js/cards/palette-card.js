@@ -20,6 +20,7 @@ import { buildPaletteSections } from './palette-sections.js';
 import { memoMethods } from './card-memo.js';
 import { logSearchChoice } from './search-choice-log.js';
 import { markNextUsageSource, trackUsageEvent } from '../features-usage.js';
+import { noteGesture } from '../usage-source.js';
 import { isTextEntry } from '../utils/scroll-when-ready.js';
 import { EVT } from '../events.js';
 import { mountInTopLayer } from '../fullscreen.js';
@@ -197,6 +198,8 @@ export function registerPaletteCard() {
     // Event; ohne Auswahl zählt das Schliessen als verworfen.
     closePalette({ jump = false, choice = null } = {}) {
       if (this.paletteOpen) {
+        // Auch mit Enter gewählt: die Taste im Suchfeld zählt sonst nicht als Geste.
+        if (choice) noteGesture('palette');
         trackUsageEvent('palette.close', paletteCloseMeta(this.paletteQuery, this._blockedClicks, choice));
       }
       this.paletteOpen = false;

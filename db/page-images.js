@@ -6,7 +6,7 @@
 // GET /content/page-image/:id sowie direkt von den Export-Buildern (PDF/EPUB/DOCX),
 // der Fassungs-/Migrations-Serialisierung und dem Share-Reader.
 
-const { setImmediate: yieldToLoop } = require('timers/promises');
+const { yieldToLoop } = require('../lib/yield-loop');
 const { db } = require('./connection');
 require('./migrations');
 const { NOW_ISO_SQL } = require('./now');

@@ -15,7 +15,7 @@
 //   - Geometrie mobil: Löschen klebt bei gescrollter Zeile rechts (Innenkante)
 //     und ist das Element unter dem Zeiger — Wächter, dass der Umbau die
 //     Geometrie nicht verschiebt.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook, focusUntilItSticks, json } = require('./_helpers/app');
 
 const NESTED = 'button button, button [role="button"], [role="button"] button, [role="button"] [role="button"]';

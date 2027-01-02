@@ -30,6 +30,7 @@ const { CHARS_PER_TOKEN } = require('../lib/ai');
 const { NOW_ISO_SQL } = require('./now');
 const { htmlToPlainText } = require('../lib/html-text');
 const { recordActivity } = require('./writing-activity');
+const { runSteps } = require('../lib/yield-loop');
 const logger = require('../logger');
 
 const VALID_SOURCES = new Set([
@@ -354,12 +355,19 @@ function setPin(id, { pinned, label }) {
   return get(id);
 }
 
-// Tiered Retention (GFS) + Floor. Single-Statement via CTE.
+// `pinned` prüft erst das Löschen: inzwischen angeheftete Revisionen bleiben.
+const PRUNE_BATCH = 20;
+const _delUnpinnedStmt = db.prepare('DELETE FROM page_revisions WHERE id = ? AND pinned = 0');
+
+// Tiered Retention (GFS) + Floor. Erst die Auswahl (nur Index-Spalten), dann das
+// Löschen in kleinen Gruppen mit Pausenstellen (lib/yield-loop.js `runStepsPaced`).
+// Why getrennt: ein `DELETE … WHERE pinned = 0 AND id NOT IN (…)` liest für jede
+// Revision die Zeile hinter dem Text und damit den ganzen Bestand von der Platte.
 // `floor`: Mindestanzahl jueng­ste Revisions pro page_id, die zusaetzlich zum
 // Bucket-Schema garantiert behalten werden.
 // `now` (optional): ISO-Timestamp-Override; Default = SQLite 'now'. Nur fuer
 // Tests; Produktion ruft ohne Argument auf.
-function pruneTiered({ floor, now = null } = {}) {
+function* pruneTieredSteps({ floor, now = null } = {}) {
   const n = parseInt(floor, 10);
   if (!Number.isInteger(n) || n <= 0) throw new Error('pruneTiered: floor must be positive int');
   const nowExpr = now ? '@now' : "'now'";
@@ -397,14 +405,22 @@ function pruneTiered({ floor, now = null } = {}) {
           FROM page_revisions
       ) WHERE rn <= @floor
     )
-    DELETE FROM page_revisions
-     WHERE pinned = 0
-       AND id NOT IN (SELECT id FROM keep_buckets)
+    SELECT id FROM classified
+     WHERE id NOT IN (SELECT id FROM keep_buckets)
        AND id NOT IN (SELECT id FROM keep_floor)
   `;
   const params = now ? { floor: n, now } : { floor: n };
-  return db.prepare(sql).run(params).changes;
+  const ids = db.prepare(sql).pluck().all(params);
+  let removed = 0;
+  for (let i = 0; i < ids.length; i += PRUNE_BATCH) {
+    yield;
+    db.transaction(() => {
+      for (const id of ids.slice(i, i + PRUNE_BATCH)) removed += _delUnpinnedStmt.run(id).changes;
+    })();
+  }
+  return removed;
 }
+const pruneTiered = (opts) => runSteps(pruneTieredSteps(opts));
 
 // Stand eines Abschnitts zu einem Zeitpunkt (Body + Meta): die jüngste Revision
 // bis `iso`; gibt es keine, die älteste danach — der früheste bekannte Stand.
@@ -510,7 +526,7 @@ module.exports = {
   hasAny,
   listPinned,
   setPin,
-  pruneTiered,
+  pruneTiered, pruneTieredSteps,
   canonicalHtml,
   canonHash,
   sameContent,
